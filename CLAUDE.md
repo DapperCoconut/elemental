@@ -45,15 +45,13 @@ interface Ability { id: string; name: string; description: string; displayKey: s
 
 The `CastContext` (defined in `src/elements/Ability.ts`) is a large object passed to every `cast()` call. It exposes 60+ arena methods: `dealAoeDamage`, `dashCaster`, `healCaster`, `spawnPuddle`, etc., plus element-specific methods for every element. ArenaScene builds this context via `buildPlayerContext()` and `buildNpcContext()`.
 
-**Ability registration flow** — adding a new ability or element requires touching:
-1. `src/elements/[id].ts` — define the ability and add it to the element's array
-2. `src/elements/Ability.ts` — add any new context methods to `CastContext`
-3. `src/elements/kits/[Element]Kit.ts` — implement the element kit (see ElementKit pattern below)
-4. `src/scenes/ArenaScene.ts` — wire the kit in (import, field, adapter, call sites); add ability bar color in the color map
-5. `src/scenes/BootScene.ts` — generate any new projectile/element textures
-6. `src/entities/NpcOpponent.ts` — implement `do[Element]Abilities()` and wire it in `doAI()`; add any new fields to `NpcAiState`
-7. `src/data/ElementRoster.ts` — add to `ELEMENTS` / `COMBINED_ELEMENTS` / `VAULT_ELEMENTS` etc., and to `ELEMENT_DATA_MAP`. This one table feeds every element-selection screen (menu, campaign, gauntlet, online lobby) — nothing else needs touching to make an element appear in a mode.
-8. `src/data/Recipes.ts` — if it's a combined element, add the recipe
+**Ability registration flow** — adding a new element (registered kit; see Kit Registry below) touches:
+1. `src/elements/[id].ts` — define the abilities; `cast()` calls `ctx.kit<FooKit>('id').doX(ownerOf(ctx), …)` (no new `CastContext` methods)
+2. `src/elements/kits/[Element]Kit.ts` — the kit, `implements KitModule`, bot included
+3. `src/scenes/ArenaScene.ts` — one line in `registerKits()`; ability bar color in the color map
+4. `src/scenes/BootScene.ts` — generate any new projectile/element textures
+5. `src/data/ElementRoster.ts` — add to `ELEMENTS` / `COMBINED_ELEMENTS` / `VAULT_ELEMENTS` etc., and to `ELEMENT_DATA_MAP`. This one table feeds every element-selection screen (menu, campaign, gauntlet, online lobby) — nothing else needs touching to make an element appear in a mode.
+6. `src/data/Recipes.ts` — if it's a combined element, add the recipe
 
 ### Element Selection Screens
 
@@ -69,9 +67,19 @@ The workshop menus (Shop, Labs, Vault, trophy hall, kit bag) are drawn rooms wit
 business only** (prices, effects, "buy?", results — no banter). Details and the `.shot-menu.mjs` screenshot
 tool: `docs/claude/menu-dioramas.md`.
 
-### ElementKit Pattern
+### Kit Registry (all new elements)
 
-New elements must be implemented as a kit in `src/elements/kits/[Element]Kit.ts` rather than inline in ArenaScene. See `MagnetKit.ts`, `LightKit.ts`, `GunpowderKit.ts`, or `TechnologyKit.ts` for full examples.
+New elements are **registered kits**: `src/elements/kits/KitModule.ts` holds `KitModule` (the hooks ArenaScene and
+the bot call — all optional but `id`/`reset`/`update`), `KitArenaApi` (the shared adapter, built by
+`ArenaScene.kitApi(id, extras?)`), `KitBot` (what `bot()` gets) and `KitRegistry`. Template: **`FearKit.ts`** (id
+`silence`). A new element adds **one line** to `ArenaScene.registerKits()` and nothing to `CastContext`,
+`NpcAiState`, `NpcOpponent` or any ArenaScene chain. Need a hook the registry lacks? Add it to `KitModule` +
+`KitRegistry` + one call site, so every later kit gets it. If the kit needs something from the arena, add it to
+`KitArenaApi` when other kits could use it too; use `kitApi` extras only for one-offs.
+
+### ElementKit Pattern (legacy hand-wired kits)
+
+The kits before Fear are wired by hand, as below. Don't migrate them unless asked. See `MagnetKit.ts`, `LightKit.ts`, `GunpowderKit.ts`, or `TechnologyKit.ts`.
 
 **Structure:**
 - `[Element]ArenaApi` interface — the narrow surface the kit needs from ArenaScene. Use property getters (`get player()`, `get npc()`, etc.) in the adapter object so references stay live across match restarts.
@@ -129,9 +137,9 @@ element gate.
 
 **Bot synergy contract** (mandatory for every new or reworked element): every kit has internal synergies — casts only worth making because of something else the kit already put on the field (Fear's Gaze and Grasp do nothing without a phobia standing where the target is; its slasher cuts down an own phobia for speed). Bots must execute these deliberately, not by accident:
 
-- The **kit** computes each opportunity owner-side and publishes it as an `NpcAiState` field (a cast position or a "combo is live" flag). The kit owns the geometry and upgrade checks; the AI never re-derives either. Reads must be side-effect-free.
-- `do[Element]Abilities` checks opportunity fields **first**, before its generic rotation.
-- When implementing an element's bot, enumerate the kit's synergies ("X enables Y") and wire each through this pattern. A bot that never plays its kit's synergies is an incomplete implementation. Canonical examples: `npcFearGazeCovers`, `npcFearGraspAim`, `npcMagmaChargeTarget`, `npcHarvestHeartAim`.
+- The **kit** computes each opportunity owner-side (a cast position or a "combo is live" read). The kit owns the geometry and upgrade checks; the AI never re-derives either. Reads must be side-effect-free. Registered kits read them directly in `bot()`; legacy kits publish them as `NpcAiState` fields.
+- The bot (`bot()` / `do[Element]Abilities`) checks opportunities **first**, before its generic rotation.
+- When implementing an element's bot, enumerate the kit's synergies ("X enables Y") and wire each through this pattern. A bot that never plays its kit's synergies is an incomplete implementation. Canonical example: `FearKit.bot()`; legacy: `npcMagmaChargeTarget`, `npcHarvestHeartAim`.
 
 The bot-overhaul roadmap (per-element batch checklist, remaining elements, and hard-won gotchas like reaction-tick probability retuning) lives in `docs/bot-overhaul.md` — read it before any bot/AI work, and keep it current as batches land.
 

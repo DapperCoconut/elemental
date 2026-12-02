@@ -7,6 +7,11 @@ export interface CastContext {
   targetX: number;
   targetY: number;
   isPlayerCaster: boolean;
+  /**
+   * A registered element kit (`kits/KitModule.ts`), by element id: `ctx.kit<FearKit>('silence')
+   * .doPhobia(ownerOf(ctx), …)`. Raid casters get a kit whose every method is a no-op.
+   */
+  kit: <T>(elementId: string) => T;
   projectiles: Phaser.Physics.Arcade.Group;
   /** Maps a fire visual color through the caster's equipped skin (identity without one). */
   fireColor: (base: number) => number;
@@ -213,17 +218,6 @@ export interface CastContext {
   techZipCast: (tx: number, ty: number) => void;
   techWebDragCast: () => void;
   techAdminCast: () => void;
-  // Fear (element id `silence`)
-  fearPhobia: (tx: number, ty: number) => void;
-  fearGrasp: (tx: number, ty: number) => void;
-  fearGaze: () => void;
-  fearManifest: () => void;
-  fearClaustrophobia: () => void;
-  fearMassacre: (tx: number, ty: number) => void;
-  fearHaunt: () => void;
-  fearSignature: () => void;
-  fearDescent: () => void;
-  fearFall: () => void;
   // Echo (abstract combined: fate + light)
   echoEcholocation: (tx: number, ty: number) => void;
   echoGuess: (tx: number, ty: number) => void;

@@ -1,0 +1,180 @@
+import Phaser from 'phaser';
+import type { Fighter } from '../../entities/Fighter';
+import type { CastContext } from '../Ability';
+import type { SummonPurgeTarget } from '../../combat/SummonPurge';
+import type { FormRevertTarget } from '../../combat/FormRevert';
+
+/**
+ * The kit registry — how an element kit plugs into ArenaScene and NpcOpponent without either
+ * file learning its name. A kit implements `KitModule`, gets its adapter from
+ * `ArenaScene.kitApi(id)` (the shared `KitArenaApi`, plus any extras the kit declares), and is
+ * registered with one line in `ArenaScene.registerKits()`. Every hook below is optional; the
+ * registry calls the ones a kit has. Abilities reach their kit with `ctx.kit<FooKit>('foo')`
+ * and `ownerOf(ctx)`, so no per-element `CastContext` methods are needed.
+ *
+ * Pilot and template: `FearKit` (element id `silence`). Older kits are still wired by hand.
+ */
+
+export type Owner = 'player' | 'npc';
+
+/** The adapter every registered kit gets. Getters stay live across match restarts. */
+export interface KitArenaApi {
+  get scene(): Phaser.Scene;
+  get player(): Fighter;
+  get npc(): Fighter;
+  /** The player's enemies: `[npc]` in a duel, the husks in an Invasion. */
+  get enemies(): Fighter[];
+  get projectiles(): Phaser.Physics.Arcade.Group;
+  /** Ability keys, routed for Quantum (a carried kit gets inert stand-ins). */
+  get eKey(): Phaser.Input.Keyboard.Key;
+  get rKey(): Phaser.Input.Keyboard.Key;
+  get fKey(): Phaser.Input.Keyboard.Key;
+  get qKey(): Phaser.Input.Keyboard.Key;
+  get wKey(): Phaser.Input.Keyboard.Key;
+  get aKey(): Phaser.Input.Keyboard.Key;
+  get sKey(): Phaser.Input.Keyboard.Key;
+  get dKey(): Phaser.Input.Keyboard.Key;
+  get pointer(): Phaser.Input.Pointer;
+  /** The player's live element as this kit sees it (Quantum reports a carried kit as itself). */
+  get elementId(): string;
+  get npcElementId(): string;
+  get bounds(): Phaser.Geom.Rectangle;
+  get isOnline(): boolean;
+  /** Invasion: the npc slot is a placeholder or a co-op *ally*, never an enemy. */
+  get isInvasion(): boolean;
+  get width(): number;
+  get height(): number;
+  /** 0 (flawless) … ~0.5 (easy): the bot's `castSkipChance`. */
+  get npcSlack(): number;
+  /** Bot difficulty level, 0–4 (3 when unknown). */
+  get npcLevel(): number;
+  get abilityBars(): Array<{ abilityId: string; lbl?: Phaser.GameObjects.Text; desc?: Phaser.GameObjects.Text }>;
+  isTargetable(f: Fighter): boolean;
+  /** A colour through the owner's equipped skin (identity without one). */
+  color(owner: Owner, base: number): number;
+  skinId(owner: Owner): string | null;
+  /** Shop upgrade owned for this kit's element (`click` / `e` / `r` / `f` / `q`). */
+  hasUpgrade(owner: Owner, slot: string): boolean;
+  /** The ability id the player's mastery binds over this slot, or null. */
+  masteryBind(slot: string): string | null;
+  buildPlayerContext(x: number, y: number): CastContext;
+  /** Online: relay something only the owner's sim decides as a pseudo-cast (comes back via `replayNet`). */
+  broadcast(id: string): void;
+}
+
+/**
+ * What a kit's bot gets each decision tick (the reaction cadence is already applied). Movement
+ * has run; the bot only picks what to press, and may steer. The kit reads its own state for
+ * every synergy check (the bot synergy contract): no `NpcAiState` fields needed.
+ */
+export interface KitBot {
+  readonly self: Fighter;
+  readonly target: Fighter;
+  readonly time: number;
+  readonly dist: number;
+  readonly hpRatio: number;
+  /** Aim with the difficulty's angular error already applied. */
+  readonly aimX: number;
+  readonly aimY: number;
+  /** True this tick when the difficulty's `castSkipChance` says to hold specials back. */
+  readonly skipSpecials: boolean;
+  /** Cast if off cooldown; aims at (aimX, aimY) unless given a point. */
+  cast(id: string, x?: number, y?: number): boolean;
+  /** Steer straight at a point at full speed; stops inside `within` px or when stationary. */
+  moveToward(x: number, y: number, within?: number): void;
+  stop(): void;
+}
+
+export interface KitModule {
+  /** The element id this kit runs (note the id traps: Fear is `silence`). */
+  readonly id: string;
+  /** Every match start. */
+  reset(): void;
+  /** Every frame, unconditionally — idle yourself when nobody is playing the element. */
+  update(time: number, delta: number): void;
+  /** Only while this is the player's live element. */
+  handleInput?(time: number, pointer: Phaser.Input.Pointer, mouseX: number, mouseY: number): void;
+  /** Multiplied in while the player or the npc is this element (return 1 when no effect). */
+  getPlayerSpeedMult?(): number;
+  getNpcSpeedMult?(): number;
+  /** Tray fill for an ability card, or null to leave the card to the cooldown. */
+  getBarRatio?(abilityId: string, time: number): number | null;
+  /** The player's WASD/dodge are taken away (e.g. dragged, feared). */
+  isPlayerControlLost?(): boolean;
+  /** The bot may not act at all this frame. */
+  locksNpc?(time: number): boolean;
+  /** The bot cannot see its target: it wanders. */
+  npcBlinded?(): boolean;
+  /** Somewhere the bot must go and break, overriding everything (Fear's rune). */
+  npcObjective?(): { x: number; y: number } | null;
+  /** Any AoE anywhere — for destructible field objects. */
+  notifyAoeDamage?(x: number, y: number, radius: number, attacker: Owner, damage: number): void;
+  purgeSummons?: SummonPurgeTarget['purgeSummons'];
+  revertForms?: FormRevertTarget['revertForms'];
+  /** Online pseudo-cast from `api.broadcast`; return true if it was this kit's. */
+  replayNet?(id: string): boolean;
+  /** The bot's ability choice when the npc is this element. Return the cast id, or null. */
+  bot?(b: KitBot): string | null;
+}
+
+/** The caster's side, for kit calls from `cast()`. */
+export function ownerOf(ctx: CastContext): Owner {
+  return ctx.isPlayerCaster ? 'player' : 'npc';
+}
+
+/** Stand-in for `ctx.kit()` where no kit runs (raid casters): every method is a no-op. */
+export const NOOP_KIT: unknown = new Proxy({}, { get: () => () => undefined });
+
+export class KitRegistry {
+  readonly all: KitModule[] = [];
+  private readonly byId = new Map<string, KitModule>();
+
+  get size(): number { return this.all.length; }
+
+  add<T extends KitModule>(kit: T): T {
+    if (this.byId.has(kit.id)) throw new Error(`kit '${kit.id}' registered twice`);
+    this.byId.set(kit.id, kit);
+    this.all.push(kit);
+    return kit;
+  }
+
+  has(id: string): boolean { return this.byId.has(id); }
+  get(id: string): KitModule | undefined { return this.byId.get(id); }
+
+  resetAll(): void { for (const k of this.all) k.reset(); }
+  updateAll(time: number, delta: number): void { for (const k of this.all) k.update(time, delta); }
+
+  barRatio(abilityId: string, time: number): number | null {
+    for (const k of this.all) {
+      const r = k.getBarRatio?.(abilityId, time);
+      if (r !== undefined && r !== null) return r;
+    }
+    return null;
+  }
+
+  playerControlLost(): boolean { return this.all.some((k) => k.isPlayerControlLost?.() ?? false); }
+  locksNpc(time: number): boolean { return this.all.some((k) => k.locksNpc?.(time) ?? false); }
+  npcBlinded(): boolean { return this.all.some((k) => k.npcBlinded?.() ?? false); }
+
+  npcObjective(): { x: number; y: number } | undefined {
+    for (const k of this.all) {
+      const o = k.npcObjective?.();
+      if (o) return o;
+    }
+    return undefined;
+  }
+
+  notifyAoeDamage(x: number, y: number, radius: number, attacker: Owner, damage: number): void {
+    for (const k of this.all) k.notifyAoeDamage?.(x, y, radius, attacker, damage);
+  }
+
+  replayNet(id: string): boolean { return this.all.some((k) => k.replayNet?.(id) ?? false); }
+
+  purgeTargets(): SummonPurgeTarget[] {
+    return this.all.filter((k): k is KitModule & SummonPurgeTarget => !!k.purgeSummons);
+  }
+
+  revertTargets(): FormRevertTarget[] {
+    return this.all.filter((k): k is KitModule & FormRevertTarget => !!k.revertForms);
+  }
+}

@@ -100,7 +100,8 @@ import { OilKit, OilArenaApi } from '../elements/kits/OilKit';
 import { FateKit, FateArenaApi } from '../elements/kits/FateKit';
 import { SoundKit, SoundArenaApi } from '../elements/kits/SoundKit';
 import { RubberKit, RubberArenaApi } from '../elements/kits/RubberKit';
-import { FearKit, FearArenaApi } from '../elements/kits/FearKit';
+import { FearKit } from '../elements/kits/FearKit';
+import { KitRegistry, KitArenaApi, NOOP_KIT } from '../elements/kits/KitModule';
 import { FireKit, FireArenaApi } from '../elements/kits/FireKit';
 import { AirKit, AirArenaApi } from '../elements/kits/AirKit';
 import { GunpowderKit, GunpowderArenaApi } from '../elements/kits/GunpowderKit';
@@ -786,8 +787,8 @@ export class ArenaScene extends Phaser.Scene {
   private justiceGroundFills: AbilityBarEntry[] = [];
   private justiceFlightFills: AbilityBarEntry[] = [];
 
-  // ── Fear (element id `silence`) — managed by FearKit ─────────────
-  private fearKit!: FearKit;
+  /** Registered kits (`kits/KitModule.ts`) — Fear and every element after it. See `registerKits()`. */
+  private readonly kits = new KitRegistry();
   private fearPlayerYankUntil = 0; // read by movement lock, written by kit via api
   /** Bleed is a generic status (Amber mutation, husk statuses) — Hunt no longer applies it. */
   private playerBleeding = false;
@@ -1271,44 +1272,9 @@ export class ArenaScene extends Phaser.Scene {
       this.huntKit = new HuntKit(huntApi);
     }
 
-    // Fear kit (element id `silence`)
+    // Registered kits (Fear, and every element added after it): built once, reset every match.
     this.fearPlayerYankUntil = 0;
-    if (this.fearKit) {
-      this.fearKit.reset();
-    } else {
-      const arena = this;
-      const fearApi: FearArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get projectiles() { return arena.projectiles; },
-        get eKey() { return arena.keyFor('silence', arena.eKey); },
-        get rKey() { return arena.keyFor('silence', arena.rKey); },
-        get fKey() { return arena.keyFor('silence', arena.fKey); },
-        get qKey() { return arena.keyFor('silence', arena.qKey); },
-        get wKey() { return arena.wKey; },
-        get aKey() { return arena.aKey; },
-        get sKey() { return arena.sKey; },
-        get dKey() { return arena.dKey; },
-        get elementId() { return arena.liveElementFor('silence'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get bounds() { return arena.physics.world.bounds; },
-        get isOnline() { return arena.isOnline; },
-        get isInvasion() { return arena.isInvasion; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        get npcSlack() { return arena.npcDifficulty?.castSkipChance ?? 0; },
-        get abilityBars() { return arena.abilityBars; },
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        fearColor: (owner, base) => arena.skinsKit.silenceColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setPlayerYankUntil: (t) => { arena.fearPlayerYankUntil = Math.max(arena.fearPlayerYankUntil, t); },
-        broadcast: (id) => arena.broadcastMasteryCast(id),
-      };
-      this.fearKit = new FearKit(fearApi);
-    }
+    if (this.kits.size) this.kits.resetAll(); else this.registerKits();
 
     // Time kit reset
     if (this.timeKit) { this.timeKit.reset(); }
@@ -5442,12 +5408,8 @@ export class ArenaScene extends Phaser.Scene {
       this.emotionKit.replayNet(enhId);
       return;
     }
-    // Fear: the meter, the rune, the statues' secret and the maze. `fear-mp` (a maze position) comes
-    // back from whatever the victim is playing.
-    if (enhId.startsWith('fear-') && !this.npcElement.abilities.some((a) => a.id === enhId)) {
-      this.fearKit.replayNet(enhId);
-      return;
-    }
+    // Registered kits claim their own pseudo-casts (Fear: the meter, the rune, the statues, the maze).
+    if (this.kits.replayNet(enhId)) return;
     // Math: pillar counts, the ring's cursor and the exam's seed come from a Math opponent; the
     // verdict on each of *our* exam's problems (`math-ans`) comes from whatever they are playing.
     if (enhId.startsWith('math-') && !this.npcElement.abilities.some((a) => a.id === enhId)) {
@@ -6414,6 +6376,7 @@ export class ArenaScene extends Phaser.Scene {
       targetX,
       targetY,
       isPlayerCaster: true,
+      kit: (id) => this.kits.get(id) as never,
       projectiles: this.projectiles,
       fireColor: (base) => this.skinsKit.fireColor('player', base),
       waterColor: (base) => this.skinsKit.waterColor('player', base),
@@ -6558,17 +6521,6 @@ export class ArenaScene extends Phaser.Scene {
       huntHook: (tx, ty) => this.huntKit.doHook(tx, ty, 'player'),
       huntAdrenaline: () => this.huntKit.doAdrenaline('player'),
       huntGiveIn: () => this.huntKit.doGiveIn('player'),
-      // Silence
-      fearPhobia: (tx, ty) => this.fearKit.doPhobia('player', tx, ty),
-      fearGrasp: (tx, ty) => this.fearKit.doGrasp('player', tx, ty),
-      fearGaze: () => this.fearKit.doGaze('player'),
-      fearManifest: () => this.fearKit.doManifest('player'),
-      fearClaustrophobia: () => this.fearKit.doClaustro('player'),
-      fearMassacre: (tx, ty) => this.fearKit.doMassacre('player', tx, ty),
-      fearHaunt: () => this.fearKit.doHaunt('player'),
-      fearSignature: () => this.fearKit.doSignature('player'),
-      fearDescent: () => this.fearKit.doDescent('player'),
-      fearFall: () => this.fearKit.doFall('player'),
       // Time
       timeBarrage: () => { /* firing handled in TimeKit.handleInput */ },
       timeWarp: (tx, ty) => this.timeKit.doTimeLasso(tx, ty, 'player'),
@@ -6858,6 +6810,7 @@ export class ArenaScene extends Phaser.Scene {
       targetX,
       targetY,
       isPlayerCaster: false,
+      kit: (id) => this.kits.get(id) as never,
       projectiles: this.projectiles,
       fireColor: (base) => this.skinsKit.fireColor('npc', base),
       waterColor: (base) => this.skinsKit.waterColor('npc', base),
@@ -6984,16 +6937,6 @@ export class ArenaScene extends Phaser.Scene {
       huntAdrenaline: () => this.huntKit.doAdrenaline('npc'),
       huntGiveIn: () => this.huntKit.doGiveIn('npc'),
       // Silence (NPC)
-      fearPhobia: (tx, ty) => this.fearKit.doPhobia('npc', tx, ty),
-      fearGrasp: (tx, ty) => this.fearKit.doGrasp('npc', tx, ty),
-      fearGaze: () => this.fearKit.doGaze('npc'),
-      fearManifest: () => this.fearKit.doManifest('npc'),
-      fearClaustrophobia: () => this.fearKit.doClaustro('npc'),
-      fearMassacre: (tx, ty) => this.fearKit.doMassacre('npc', tx, ty),
-      fearHaunt: () => this.fearKit.doHaunt('npc'),
-      fearSignature: () => this.fearKit.doSignature('npc'),
-      fearDescent: () => this.fearKit.doDescent('npc'),
-      fearFall: () => this.fearKit.doFall('npc'),
       // Time (NPC)
       timeBarrage: () => { /* NPC revolver handled in TimeKit.update */ },
       timeWarp: (tx, ty) => this.timeKit.doTimeLasso(tx, ty, 'npc'),
@@ -7280,6 +7223,7 @@ export class ArenaScene extends Phaser.Scene {
       targetX,
       targetY,
       isPlayerCaster: false,
+      kit: () => NOOP_KIT as never,
       projectiles: projGroup,
       fireColor: (base) => base, // raid NPCs have no skins
       waterColor: (base) => base,
@@ -7448,17 +7392,6 @@ export class ArenaScene extends Phaser.Scene {
       techZipCast: () => {},
       techWebDragCast: () => {},
       techAdminCast: () => {},
-      // Fear — no-ops for clone
-      fearPhobia: () => {},
-      fearGrasp: () => {},
-      fearGaze: () => {},
-      fearManifest: () => {},
-      fearClaustrophobia: () => {},
-      fearMassacre: () => {},
-      fearHaunt: () => {},
-      fearSignature: () => {},
-      fearDescent: () => {},
-      fearFall: () => {},
       subterfugeCutter: () => {},
       subterfugeSpray: () => {},
       subterfugeRecruit: () => {},
@@ -7729,6 +7662,57 @@ export class ArenaScene extends Phaser.Scene {
    */
   private playerIs(elementId: string): boolean {
     return this.elementId === elementId || this.loadoutSet.has(elementId);
+  }
+
+  /**
+   * Every registered kit, one line each: `this.kits.add(new FooKit(this.kitApi('foo')))`. Extras
+   * beyond `KitArenaApi` go in `kitApi`'s second argument — keep them few; widen `KitArenaApi`
+   * instead when more than one kit would want the same thing.
+   */
+  private registerKits(): void {
+    this.kits.add(new FearKit(this.kitApi('silence', {
+      setPlayerYankUntil: (t: number) => { this.fearPlayerYankUntil = Math.max(this.fearPlayerYankUntil, t); },
+    })));
+  }
+
+  /** The shared kit adapter for element `id` (live getters), with a kit's own extras laid on top. */
+  private kitApi<E extends object = object>(id: string, extras?: E): KitArenaApi & E {
+    const arena = this;
+    const api: KitArenaApi = {
+      get scene(): Phaser.Scene { return arena; },
+      get player() { return arena.player; },
+      get npc() { return arena.npc; },
+      get enemies() { return arena.reachableEnemies; },
+      get projectiles() { return arena.projectiles; },
+      get eKey() { return arena.keyFor(id, arena.eKey); },
+      get rKey() { return arena.keyFor(id, arena.rKey); },
+      get fKey() { return arena.keyFor(id, arena.fKey); },
+      get qKey() { return arena.keyFor(id, arena.qKey); },
+      get wKey() { return arena.wKey; },
+      get aKey() { return arena.aKey; },
+      get sKey() { return arena.sKey; },
+      get dKey() { return arena.dKey; },
+      get pointer() { return arena.pointerFor(id); },
+      get elementId() { return arena.liveElementFor(id); },
+      get npcElementId() { return arena.npcElement.id; },
+      get bounds() { return arena.physics.world.bounds; },
+      get isOnline() { return arena.isOnline; },
+      get isInvasion() { return arena.isInvasion; },
+      get width() { return arena.scale.width; },
+      get height() { return arena.scale.height; },
+      get npcSlack() { return arena.npcDifficulty?.castSkipChance ?? 0; },
+      get npcLevel() { return arena.npcDifficulty?.level ?? 3; },
+      get abilityBars() { return arena.abilityBars; },
+      isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
+      color: (owner, base) => arena.skinsKit.colorFor(owner, base),
+      skinId: (owner) => arena.skinsKit.skinId(owner),
+      hasUpgrade: (owner, slot) => (owner === 'player' ? arena.hasUpgradeFor(id, slot) : arena.hasNpcUpgrade(slot)),
+      masteryBind: (slot) => arena.masteryBindForElement(id, slot),
+      buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
+      broadcast: (enhId) => arena.broadcastMasteryCast(enhId),
+    };
+    if (extras) Object.defineProperties(api, Object.getOwnPropertyDescriptors(extras));
+    return api as KitArenaApi & E;
   }
 
   /** What a kit's `elementId` getter reports: its own id while carried, else the live element. */
@@ -10557,7 +10541,6 @@ export class ArenaScene extends Phaser.Scene {
       shadow: (t, d) => { if (!skip('shadow')) this.shadowKit.update(t, d, false, false); },
       light: (t, d) => { if (!skip('light')) this.lightKit.update(t, d, false, false); },
       ice: (t, d) => { if (!skip('ice')) this.iceKit.update(t, d, false, false); },
-      silence: (t, d) => { if (!skip('silence')) this.fearKit.update(t, d); },
       sound: (t, d) => { if (!skip('sound')) this.soundKit.update(t, d, false, false); },
       magnet: (t, d) => { if (!skip('magnet')) this.magnetKit.update(t, d, false, false); },
       echo: (t, d) => { if (!skip('echo')) this.echoKit.update(t, d, false, false); },
@@ -10976,8 +10959,6 @@ export class ArenaScene extends Phaser.Scene {
     } else if (this.elementId === 'life') {
       // Lotus essence: the stride a dash-spent lotus leaves behind.
       this.playerSpeedMult = this.lifeKit.getPlayerSpeedMult();
-    } else if (this.elementId === 'silence') {
-      this.playerSpeedMult = 1;
     } else if (this.elementId === 'sand') {
       this.playerSpeedMult = this.timeKit.getPlayerSpeedMult();
     } else if (this.elementId === 'earth') {
@@ -11037,17 +11018,15 @@ export class ArenaScene extends Phaser.Scene {
       this.playerSpeedMult = time < this.playerGeyserBuffUntil ? 1.5 : 1;
     }
 
-    // Fear: the slasher's crawl, Haunt and the haul on its user; cut legs and a cut head on its
-    // victim. Pulled here because FearKit.update() runs after movement has resolved.
-    if (this.playerIs('silence') || this.npcElement.id === 'silence') {
-      this.playerSpeedMult *= this.fearKit.getPlayerSpeedMult();
-      this.npcSpeedMult *= this.fearKit.getNpcSpeedMult();
-    }
+    // Registered kits, while either side is their element (Fear: the slasher's crawl, cut legs).
+    const kitsInPlay = this.kits.all.filter((k) => this.playerIs(k.id) || this.npcElement.id === k.id);
+    for (const k of kitsInPlay) this.playerSpeedMult *= k.getPlayerSpeedMult?.() ?? 1;
 
     this.npcSpeedMult = 1;
     const fireNpcSpeed = this.fireKit.getNpcSpeedMult();
     if (fireNpcSpeed !== null) this.npcSpeedMult = fireNpcSpeed;
     else if (time < this.npcGeyserBuffUntil) this.npcSpeedMult = 1.5;
+    for (const k of kitsInPlay) this.npcSpeedMult *= k.getNpcSpeedMult?.() ?? 1;
     // Creation NPC: Speed Potion + Leaden hex
     if (this.npcElement.id === 'creation') {
       this.npcSpeedMult = this.creationKit.computeNpcSpeedMult(time, this.npcSpeedMult);
@@ -11663,8 +11642,8 @@ export class ArenaScene extends Phaser.Scene {
       this.emotionKit.handleInput(time, pointer, mouseX, mouseY);
     } else if (this.elementId === 'passion') {
       this.passionKit.handleInput(time, pointer, mouseX, mouseY);
-    } else if (this.elementId === 'silence') {
-      this.fearKit.handleInput(time, pointer, mouseX, mouseY);
+    } else if (this.kits.has(this.elementId)) {
+      this.kits.get(this.elementId)!.handleInput?.(time, pointer, mouseX, mouseY);
     } else if (this.elementId === 'sand') {
       this.timeKit.handleInput(time, pointer, mouseX, mouseY);
     } else if (this.elementId === 'gravity') {
@@ -11848,7 +11827,7 @@ export class ArenaScene extends Phaser.Scene {
       && Phaser.Input.Keyboard.JustDown(this.spaceKey)
       // Clay's Slipstream (F+) banks dashes: a stored charge is the gate rather than the cooldown.
       && ((this.playerIs('clay') && this.hasUpgrade('f')) ? this.clayKit.hasSlipstreamCharge('player') : !this.dodgeOnCooldown)
-      && !this.isDodging && !this.clayKit.isLeaping('player') && !this.nukeChanneling && !this.cardSluggishDisableDodge && !this.fearKit.isPlayerControlLost() && time >= this.player.highGravityUntil
+      && !this.isDodging && !this.clayKit.isLeaping('player') && !this.nukeChanneling && !this.cardSluggishDisableDodge && !this.kits.playerControlLost() && time >= this.player.highGravityUntil
       && time >= this.player.mobilityBlockedUntil
       // Savor's Sugar Diffusion: low blood sugar takes the dodge away just after an ability.
       && time >= this.player.savorNoDodgeUntil) {
@@ -11868,7 +11847,7 @@ export class ArenaScene extends Phaser.Scene {
 
     // ── Echo Q+ Hypersense: auto-dodge incoming attacks during the 4s reveal ──
     if (this.playerIs('echo') && this.echoKit.isHypersenseActive() && !this.isDodging
-        && !this.nukeChanneling && !this.cardSluggishDisableDodge && !this.fearKit.isPlayerControlLost()
+        && !this.nukeChanneling && !this.cardSluggishDisableDodge && !this.kits.playerControlLost()
         && time >= this.echoHypersenseNextDodgeAt) {
       const threat = this.findHypersenseThreat();
       if (threat) {
@@ -11880,7 +11859,7 @@ export class ArenaScene extends Phaser.Scene {
 
     // ── NPC AI ───────────────────────────────────────────────────
     const aiState: NpcAiState = {
-      isLocked: this.npcNukeChanneling || this.npc.frozenUntil > time || (this.npc.magicChainBound && time < this.npc.magicChainBoundEnd) || time < this.fearKit.getNpcYankUntil() || time < this.emotionKit.getNpcYankUntil() || this.airKit.locksNpc() || (this.npcElement.id === 'rubber' && this.rubberKit.isBounceFormActive('npc')) || this.waterKit.isNpcSplit() || this.npc.chickenUntil > Date.now() || this.techKit.isNpcDragged() || this.crystalKit.isCarried(this.npc) || this.justiceKit.isLocked('npc') || this.justiceKit.isOnTrial(this.npc) || this.justiceKit.isBeingKicked(this.npc) || this.dreamKit.locksNpcAi() || this.sandKit.locksNpcAbilities() || this.fireKit.isSupernovaActive('npc') || this.marrowKit.locksNpc() || this.mythKit.isTrapped(this.npc),
+      isLocked: this.npcNukeChanneling || this.npc.frozenUntil > time || (this.npc.magicChainBound && time < this.npc.magicChainBoundEnd) || this.kits.locksNpc(time) || time < this.emotionKit.getNpcYankUntil() || this.airKit.locksNpc() || (this.npcElement.id === 'rubber' && this.rubberKit.isBounceFormActive('npc')) || this.waterKit.isNpcSplit() || this.npc.chickenUntil > Date.now() || this.techKit.isNpcDragged() || this.crystalKit.isCarried(this.npc) || this.justiceKit.isLocked('npc') || this.justiceKit.isOnTrial(this.npc) || this.justiceKit.isBeingKicked(this.npc) || this.dreamKit.locksNpcAi() || this.sandKit.locksNpcAbilities() || this.fireKit.isSupernovaActive('npc') || this.marrowKit.locksNpc() || this.mythKit.isTrapped(this.npc),
       hasActiveGeyser: this.geysers.some((g) => g.owner === 'npc'),
       flameBodyActive: this.fireKit.isNpcFlameBodyActive(),
       // Fire: a charge that would light the bot's own booze around its target (Alcohol → R),
@@ -11953,7 +11932,7 @@ export class ArenaScene extends Phaser.Scene {
       npcGunpowderArsenalSize: this.gunpowderKit.getArsenalSize('npc'),
       // Radiation Mastery — X-Ray Vision: a radiologist bot sees an outline whether or not there is a body.
       targetInvisible: !this.radiationKit.seesInvisible('npc') && (
-        this.fearKit.npcBlinded()
+        this.kits.npcBlinded()
         || (this.playerIs('technology') && (this.techKit.isPlayerSheltered() || this.techKit.isPlayerAdminInvisible()))
         || this.depthsKit.isCamoFull('player')
         // Air — Cloud Cover: wrapped in rain, there is nothing to see.
@@ -11964,19 +11943,8 @@ export class ArenaScene extends Phaser.Scene {
         || this.waxKit.hidesFrom('player', this.npc)
         // Myth Mastery — gone through the bot's own Wormhole.
         || this.mythKit.isTrapped(this.player)),
-      fearObjective: this.fearKit.npcObjective() ?? undefined,
-      npcFearBusy: this.fearKit.npcFearBusy(),
-      npcFearSlasher: this.fearKit.isSlasher('npc'),
-      npcFearHaunting: this.fearKit.npcFearHaunting(),
-      npcFearDragTo: this.fearKit.npcFearDragTo() ?? undefined,
-      npcFearPhobias: this.fearKit.npcFearPhobias(),
-      npcFearManifestReady: this.fearKit.npcFearManifestReady(),
-      npcFearGraspAim: this.fearKit.npcFearGraspAim() ?? undefined,
-      npcFearGazeCovers: this.fearKit.npcFearGazeCovers(),
-      npcFearPhobiaSpot: this.fearKit.npcFearPhobiaSpot() ?? undefined,
-      npcFearClaustroOpen: this.fearKit.npcFearClaustroOpen(),
-      npcFearFodder: this.fearKit.npcFearFodder() ?? undefined,
-      npcFearShouldDescend: this.fearKit.npcFearShouldDescend(),
+      objective: this.kits.npcObjective(),
+      kitBot: this.kits.get(this.npcElement.id),
       echoAttachActive: this.npcElement.id === 'echo' ? this.echoKit.isNpcBatAttaching() : false,
       subMoney: this.npcElement.id === 'subterfuge' ? this.subterfugeKit.getNpcMoney() : 0,
       subBullets: this.npcElement.id === 'subterfuge' ? this.subterfugeKit.getNpcBullets() : 0,
@@ -12498,8 +12466,8 @@ export class ArenaScene extends Phaser.Scene {
       }
     }
 
-    // ── Fear per-frame (idles itself when nobody is playing it) ──
-    this.fearKit.update(time, delta);
+    // ── Registered kits per-frame (each idles itself when nobody is playing it) ──
+    this.kits.updateAll(time, delta);
 
     // ── Mutation effects per-frame ───────────────────────────────
     this.updateMutationEffects(time, delta);
@@ -12806,8 +12774,9 @@ export class ArenaScene extends Phaser.Scene {
     for (const entry of this.abilityBars) {
       // Creation's Build Mode borrows all five slots for a second loadout with its own
       // timers, so it gets first refusal on every card before the per-ability chain below.
-      const buildRatio = this.playerIs('creation')
-        ? this.creationKit.buildModeBarRatio(entry.abilityId, time) : null;
+      // Registered kits likewise own their cards' fill when they return a ratio.
+      const buildRatio = (this.playerIs('creation')
+        ? this.creationKit.buildModeBarRatio(entry.abilityId, time) : null) ?? this.kits.barRatio(entry.abilityId, time);
       if (buildRatio !== null) {
         entry.fill.setSize(entry.maxWidth * buildRatio, entry.fill.height);
       } else if (entry.abilityId === 'heatwave') {
@@ -12966,9 +12935,6 @@ export class ArenaScene extends Phaser.Scene {
         entry.fill.setSize(entry.maxWidth * this.psychicKit.getBarRatio(entry.abilityId, time), entry.fill.height);
       } else if (entry.abilityId === 'unstable-orbital') {
         entry.fill.setSize(entry.maxWidth * this.plasmaKit.getOrbitalCooldownRatio(time), entry.fill.height);
-      } else if (entry.abilityId.startsWith('fear-')) {
-        // As the slasher the five cards are the slasher's five keys; Manifest's fills with fear.
-        entry.fill.setSize(entry.maxWidth * this.fearKit.getBarRatio(entry.abilityId), entry.fill.height);
       } else if (entry.abilityId === 'tarot-of-fate') {
         entry.fill.setSize(entry.maxWidth * this.fateKit.getTarotCooldownRatio(time), entry.fill.height);
       } else if ((entry.abilityId === 'fate-dice-of-doom' || entry.abilityId === 'fate-cursed-talisman')
@@ -13275,10 +13241,10 @@ export class ArenaScene extends Phaser.Scene {
   ): number {
     const kits: SummonPurgeTarget[] = [
       this.emotionKit, this.soulKit, this.subterfugeKit, this.creationKit, this.huntKit,
-      this.growthKit, this.oilKit, this.crystalKit, this.fearKit, this.shadowKit,
+      this.growthKit, this.oilKit, this.crystalKit, this.shadowKit,
       this.soundKit, this.magmaKit, this.lifeKit, this.techKit, this.illusionKit,
       this.paperKit, this.sandKit, this.quantumCoreKit, this.clothKit, this.marrowKit, this.chalkKit, this.waxKit, this.clayKit,
-      this.depthsKit, this.psychicKit, this.passionKit,
+      this.depthsKit, this.psychicKit, this.passionKit, ...this.kits.purgeTargets(),
     ];
     let razed = 0;
     for (const kit of kits) razed += kit?.purgeSummons(cx, cy, radius, exceptOwner, report) ?? 0;
@@ -13302,9 +13268,9 @@ export class ArenaScene extends Phaser.Scene {
     // Rubber's uber, Depths' megalodon) are deliberately absent: none of those is a body.
     const kits: FormRevertTarget[] = [
       this.huntKit, this.justiceKit, this.earthKit, this.fireKit, this.clayKit,
-      this.magnetKit, this.slimeKit, this.lightKit, this.fearKit,
+      this.magnetKit, this.slimeKit, this.lightKit,
       this.sandKit, this.creationKit, this.growthKit, this.illusionKit, this.psychicKit,
-      this.clothKit,
+      this.clothKit, ...this.kits.revertTargets(),
     ];
     const broken: string[] = [];
     for (const kit of kits) broken.push(...(kit?.revertForms(f) ?? []));
@@ -13397,7 +13363,7 @@ export class ArenaScene extends Phaser.Scene {
 
   private dealAoeDamageFromOwner(cx: number, cy: number, radius: number, damage: number, owner: 'player' | 'npc', except?: Fighter): void {
     // Any AoE can chip Fear's rune and its marble statues.
-    this.fearKit.notifyAoeDamage(cx, cy, radius, owner, damage);
+    this.kits.notifyAoeDamage(cx, cy, radius, owner, damage);
     // ...and an Illusion Guise clone, which banks the blast rather than taking it.
     this.illusionKit.notifyAoe(cx, cy, radius, damage, owner);
     // ...and a Radiation Test Dummy, which is a hit on its owner down the link.

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { Fighter } from './Fighter';
 import { Element } from '../elements/Element';
 import { CastContext } from '../elements/Ability';
+import type { KitBot, KitModule } from '../elements/kits/KitModule';
 import { Projectile } from '../combat/Projectile';
 import { slimeElement } from '../elements/slime';
 import { HP_SCALE } from '../data/Balance';
@@ -283,11 +284,12 @@ export interface NpcAiState {
   npcMathDeriveCovers?: boolean;
   /** The bot's own exam is still being sat. */
   npcMathExamRunning?: boolean;
-  // Fear (element id `silence`)
   /** The NPC's target cannot be seen (Fear's slasher has cut its sight to a flashlight) — wander, don't fight. */
   targetInvisible?: boolean;
-  /** Somewhere to walk to and hit instead of fighting: Fear's rune, or a Claustrophobia statue. */
-  fearObjective?: { x: number; y: number };
+  /** Somewhere to walk to and hit instead of fighting (a registered kit's `npcObjective`, e.g. Fear's rune). */
+  objective?: { x: number; y: number };
+  /** The npc's element runs on a registered kit (`kits/KitModule.ts`): its `bot()` picks the casts. */
+  kitBot?: Pick<KitModule, 'bot'>;
   // ── Air (the assassin) — every one is AirKit's answer; the AI derives none of them ──
   /** Lunging, spinning as the Blade, or levitating: nothing can be cast. */
   npcAirBusy?: boolean;
@@ -305,8 +307,6 @@ export interface NpcAiState {
   npcAirFieldLive?: boolean;
   /** A Combo ring is up: the kit presses F for the bot. */
   npcAirComboLive?: boolean;
-  /** Mid-move (the maze, a frenzy, Signature Move): press nothing. */
-  npcFearBusy?: boolean;
   /** Technology: the admin console is already open — a second Q only burns the charge. */
   npcTechConsoleOpen?: boolean;
   /** Technology → Ban: the target is under 15% HP, so opening the console ends it. */
@@ -315,26 +315,6 @@ export interface NpcAiState {
   npcTechZipAdrift?: boolean;
   /** Jail / restart / lag freeze → Zip Bomb: the target cannot walk away from a slow file. */
   npcTechTargetPinned?: boolean;
-  /** Transformed: the keys are Massacre / Haunt / Signature Move / Shadowy Descent / They Will Fall. */
-  npcFearSlasher?: boolean;
-  npcFearHaunting?: boolean;
-  /** Fear: Haunt's hook → butcher's hook. Somebody is on the chain; walk here to hang them up. */
-  npcFearDragTo?: { x: number; y: number };
-  npcFearPhobias?: number;
-  /** Fear → Manifest: 50 fear is on the field. */
-  npcFearManifestReady?: boolean;
-  /** Phobia → Grasp: the target is in a phobia's reach — claw here. */
-  npcFearGraspAim?: { x: number; y: number };
-  /** Phobia → Gaze: the target stands in the line between a phobia and us. */
-  npcFearGazeCovers?: boolean;
-  /** Where the next phobia belongs (just past the target), or nothing if the set is good as it is. */
-  npcFearPhobiaSpot?: { x: number; y: number };
-  /** Phobias → Claustrophobia: enough statues that one will be occupied. */
-  npcFearClaustroOpen?: boolean;
-  /** Slasher: an own phobia in machete reach with the target out of it — cut it down for the speed. */
-  npcFearFodder?: { x: number; y: number };
-  /** Slasher: the form has run its course — sink back. */
-  npcFearShouldDescend?: boolean;
   // Echo — no persistent ai state needed
   echoAttachActive?: boolean;
   // Quantum
@@ -1170,8 +1150,8 @@ export class NpcOpponent extends Fighter {
     // immediately charge before moving.
     if (this.lastChargeDecision < 0) this.lastChargeDecision = time;
 
-    // ── Invisible target (Silence): wander naturally instead of fighting ──
-    if (aiState.fearObjective) return this.doFearObjective(aiState.fearObjective, buildContext);
+    // ── Objective (a kit's), or an invisible target: wander naturally instead of fighting ──
+    if (aiState.objective) return this.doObjective(aiState.objective, buildContext);
     if (aiState.targetInvisible) {
       return this.doBlindBehavior(buildContext, time, false);
     }
@@ -1681,6 +1661,7 @@ export class NpcOpponent extends Fighter {
     this.nextDecisionAt = time + tickMs * Phaser.Math.FloatBetween(0.75, 1.25);
 
     // ── Ability decisions ─────────────────────────────────────────
+    if (aiState.kitBot?.bot) return aiState.kitBot.bot(this.kitBotDriver(target, buildContext, time, dist, hpRatio, aimX, aimY));
     if (this.element.id === 'fire') {
       return this.doFireAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
     }
@@ -1761,9 +1742,6 @@ export class NpcOpponent extends Fighter {
     }
     if (this.element.id === 'technology') {
       return this.doTechnologyAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
-    }
-    if (this.element.id === 'silence') {
-      return this.doFearAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
     }
     if (this.element.id === 'echo') {
       return this.doEchoAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
@@ -5222,80 +5200,32 @@ export class NpcOpponent extends Fighter {
     return null;
   }
 
-  /**
-   * Fear (element id `silence`). The gentleman builds fear with his phobias and cashes it in by
-   * becoming the slasher; every read of "would this key do anything" is the kit's (see the
-   * NpcAiState synergy contract), so this is only the order the keys are tried in.
-   */
-  private doFearAbilities(
-    _target: Fighter,
+  /** The `KitBot` a registered kit's `bot()` gets: this tick's reads, and casting/steering that respect this bot. */
+  private kitBotDriver(
+    target: Fighter,
     buildContext: (tX: number, tY: number) => CastContext,
-    _time: number,
-    dist: number,
-    _hpRatio: number,
-    aimX: number,
-    aimY: number,
-    aiState: NpcAiState,
-  ): string | null {
-    if (aiState.npcFearBusy) return null;
-    const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-    const cast = (id: string, x = aimX, y = aimY): boolean => this.castAbility(id, buildContext(x, y));
-
-    // ── The slasher ──
-    // Invincible and very slow: there is no wrong time to swing, only wrong keys to waste.
-    if (aiState.npcFearSlasher) {
-      // Haunt → butcher's hook: somebody is on the chain. Haul them to the nearest hook; the kit
-      // hangs them up when they get there, or throws them down when the five seconds run out.
-      const haul = aiState.npcFearDragTo;
-      if (haul) {
-        const body = this.body as Phaser.Physics.Arcade.Body;
-        const a = Math.atan2(haul.y - this.y, haul.x - this.x);
-        if (this.stationary || Phaser.Math.Distance.Between(this.x, this.y, haul.x, haul.y) < 8) body.setVelocity(0, 0);
-        else body.setVelocity(Math.cos(a) * this.speed, Math.sin(a) * this.speed);
-        return null;
-      }
-      // The gentleman keeps his distance; the slasher does not. Walk straight at them.
-      if (!this.stationary && dist > 70) {
-        const a = Math.atan2(_target.y - this.y, _target.x - this.x);
-        (this.body as Phaser.Physics.Arcade.Body).setVelocity(Math.cos(a) * this.speed, Math.sin(a) * this.speed);
-      }
-      // Haunt is charging, or its hook is going round — the kit lets go of it, and the hook only
-      // finds them if we keep walking; pressing anything else would throw it away.
-      if (aiState.npcFearHaunting) return null;
-      if (dist < 118 && cast('fear-massacre')) return 'fear-massacre';
-      // Massacre ← own phobia: run it through — the speed is the only thing the slasher is short of.
-      const fodder = aiState.npcFearFodder;
-      if (fodder && cast('fear-massacre', fodder.x, fodder.y)) return 'fear-massacre';
-      if (skipSpecials) return null;
-      if (cast('fear-fall')) return 'fear-fall';
-      if (dist > 230 && cast('fear-signature')) return 'fear-signature';
-      if (dist < 330 && cast('fear-haunt')) return 'fear-haunt';
-      if (aiState.npcFearShouldDescend && cast('fear-descent')) return 'fear-descent';
-      return null;
-    }
-
-    if (!skipSpecials) {
-      // Fear → Manifest: the whole kit is a run-up to this.
-      if (aiState.npcFearManifestReady && cast('fear-manifest')) return 'fear-manifest';
-      // Phobia → Gaze: they are standing in an eye's line right now.
-      if (aiState.npcFearGazeCovers && cast('fear-gaze')) return 'fear-gaze';
-      // Phobia → Grasp.
-      const grasp = aiState.npcFearGraspAim;
-      if (grasp && cast('fear-grasp', grasp.x, grasp.y)) return 'fear-grasp';
-      // Phobias → Claustrophobia.
-      if (aiState.npcFearClaustroOpen && cast('fear-claustrophobia')) return 'fear-claustrophobia';
-    }
-    // The click: keep a phobia just past the target, so they stand between it and us.
-    const spot = aiState.npcFearPhobiaSpot;
-    if (spot && cast('fear-phobia', spot.x, spot.y)) return 'fear-phobia';
-    return null;
+    time: number, dist: number, hpRatio: number, aimX: number, aimY: number,
+  ): KitBot {
+    const body = this.body as Phaser.Physics.Arcade.Body;
+    const stop = (): void => { body.setVelocity(0, 0); };
+    return {
+      self: this, target, time, dist, hpRatio, aimX, aimY,
+      skipSpecials: this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance,
+      cast: (id, x = aimX, y = aimY) => this.castAbility(id, buildContext(x, y)),
+      moveToward: (x, y, within = 8) => {
+        if (this.stationary || Phaser.Math.Distance.Between(this.x, this.y, x, y) <= within) { stop(); return; }
+        const a = Math.atan2(y - this.y, x - this.x);
+        body.setVelocity(Math.cos(a) * this.speed, Math.sin(a) * this.speed);
+      },
+      stop,
+    };
   }
 
   /**
-   * Fear has given the bot something to break — its rune, or a marble statue. Walk onto it
+   * A kit has given the bot something to break — Fear's rune, or a marble statue. Walk onto it
    * (standing on it wears it down) and throw the click at it on the way.
    */
-  private doFearObjective(
+  private doObjective(
     at: { x: number; y: number },
     buildContext: (tX: number, tY: number) => CastContext,
   ): string | null {

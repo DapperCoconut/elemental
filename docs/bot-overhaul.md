@@ -51,16 +51,12 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
 4. **Synergy pass (mandatory)** — enumerate the kit's internal synergies ("X enables
    Y") and wire EACH as a kit-published `NpcAiState` opportunity field executed FIRST
    in the AI rotation. See the "Bot synergy contract" section in CLAUDE.md and the doc
-   comment on `NpcAiState`. Fear's are the current canon (Silence, whose fields these
-   replaced on 2026-11-24, no longer exists): `npcFearPhobiaSpot` (place a phobia just past
-   the target) → `npcFearGazeCovers` / `npcFearGraspAim` (the target is in a phobia's line
-   or reach) → `npcFearManifestReady` (50 fear banked) → as the slasher, `npcFearFodder`
-   (run an own phobia through for speed while the target is out of reach) and
-   `npcFearDragTo` (Haunt's hook has somebody on the chain: haul them onto the nearest
-   butcher's hook; `npcFearHaunting` also covers the hook's spin, when the bot must keep
-   walking at the target and press nothing). `fearObjective`
-   is the other direction: a bot *fighting* Fear is told where the rune or its chosen
-   statue is, and walks there instead of running its rotation.
+   comment on `NpcAiState`. A registered kit (`kits/KitModule.ts`) skips the fields:
+   its `bot(b: KitBot)` reads the kit's own opportunity methods first. `FearKit.bot()` is
+   the canon: phobia spot → Gaze covers / Grasp aim → Manifest ready → as the slasher,
+   fodder and drag-to (Haunt's hook: haul them onto the nearest butcher's hook). A kit's
+   `npcObjective()` (Fear's rune or statue) goes the other way: it sends a bot *fighting*
+   that element to the spot instead of its rotation.
 5. **Movement profile** — tune the element's `MOVEMENT_PROFILES` entry alongside the
    rewrite.
 

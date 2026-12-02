@@ -13,6 +13,7 @@ import {
   drawMacheteStab, drawPhobia, drawRedacted, drawRune, drawSignatureCone, drawStatue, drawVignette,
 } from './FearVisuals';
 import { FearMazeRun } from './FearMazeRun';
+import type { KitArenaApi, KitBot, KitModule } from './KitModule';
 
 type Owner = 'player' | 'npc';
 type Body = Phaser.Physics.Arcade.Body;
@@ -34,6 +35,7 @@ export const FEAR_ID = {
   descent: 'fear-descent',
   fall: 'fear-fall',
 } as const;
+const FEAR_ABILITY_IDS: ReadonlySet<string> = new Set(Object.values(FEAR_ID));
 
 /** The slasher's five keys, in tray order, against the gentleman's five. */
 const SLASHER_OF: Record<string, string> = {
@@ -311,41 +313,10 @@ interface Maze {
 
 // ── Arena API ────────────────────────────────────────────────────────────────
 
-export interface FearArenaApi {
-  get scene(): Phaser.Scene;
-  get player(): Fighter;
-  get npc(): Fighter;
-  /** The player's enemies: `[npc]` in a duel, the husks in an Invasion. */
-  get enemies(): Fighter[];
-  get projectiles(): Phaser.Physics.Arcade.Group;
-  get eKey(): Phaser.Input.Keyboard.Key;
-  get rKey(): Phaser.Input.Keyboard.Key;
-  get fKey(): Phaser.Input.Keyboard.Key;
-  get qKey(): Phaser.Input.Keyboard.Key;
-  get wKey(): Phaser.Input.Keyboard.Key;
-  get aKey(): Phaser.Input.Keyboard.Key;
-  get sKey(): Phaser.Input.Keyboard.Key;
-  get dKey(): Phaser.Input.Keyboard.Key;
-  /** The player's live element as this kit sees it (Quantum reports a carried Fear as itself). */
-  get elementId(): string;
-  get npcElementId(): string;
-  get bounds(): Phaser.Geom.Rectangle;
-  get isOnline(): boolean;
-  /** Invasion: the npc slot is a placeholder or a co-op *ally*, never an enemy. */
-  get isInvasion(): boolean;
-  get width(): number;
-  get height(): number;
-  /** 0 (flawless) … ~0.5 (easy): the bot's `castSkipChance`. */
-  get npcSlack(): number;
-  get abilityBars(): Array<{ abilityId: string; lbl?: Phaser.GameObjects.Text; desc?: Phaser.GameObjects.Text }>;
-  isTargetable(f: Fighter): boolean;
-  fearColor(owner: Owner, base: number): number;
-  skinId(owner: Owner): string | null;
-  buildPlayerContext(x: number, y: number): CastContext;
+/** Fear's adapter: the shared one, plus the movement lock it shares with Emotion. */
+export interface FearArenaApi extends KitArenaApi {
   /** While in the future, WASD is blocked and whatever velocity the kit set stands. */
   setPlayerYankUntil(t: number): void;
-  /** Online: relay something only the owner's sim decides as a pseudo-cast. */
-  broadcast(id: string): void;
 }
 
 // ── FearKit ──────────────────────────────────────────────────────────────────
@@ -373,7 +344,8 @@ export interface FearArenaApi {
  * Each side has its own state. Online the owner's sim decides every hit and every roll; what the
  * other machine cannot derive travels as `fear-*` pseudo-casts (see `replayNet`).
  */
-export class FearKit {
+export class FearKit implements KitModule {
+  readonly id = FEAR_ELEMENT_ID;
   private api: FearArenaApi;
   private readonly pcol: FearColorFn;
   private readonly ncol: FearColorFn;
@@ -412,8 +384,8 @@ export class FearKit {
 
   constructor(api: FearArenaApi) {
     this.api = api;
-    this.pcol = (base) => api.fearColor('player', base);
-    this.ncol = (base) => api.fearColor('npc', base);
+    this.pcol = (base) => api.color('player', base);
+    this.ncol = (base) => api.color('npc', base);
     this.pfx = new FearFx(api.scene, this.pcol);
     this.nfx = new FearFx(api.scene, this.ncol);
   }
@@ -1780,7 +1752,14 @@ export class FearKit {
    * A `fear-*` pseudo-cast from the other machine. Everything here is about the *opponent's* Fear
    * (`npc` on this machine) — except `fear-mp`, which is whoever we are in the maze with.
    */
-  replayNet(id: string): void {
+  /** Online pseudo-casts (`fear-lv`, `fear-mp`, …): anything `fear-` that is not one of the ten casts. */
+  replayNet(id: string): boolean {
+    if (!id.startsWith('fear-') || FEAR_ABILITY_IDS.has(id)) return false;
+    this.applyNet(id);
+    return true;
+  }
+
+  private applyNet(id: string): void {
     const parts = id.split(':');
     const n = (i: number): number => { const v = Number(parts[i]); return Number.isFinite(v) ? v : 0; };
     const s = this.sides.npc;
@@ -1935,7 +1914,7 @@ export class FearKit {
 
   getPlayerSpeedMult(): number { return this.speedFor('player'); }
   getNpcSpeedMult(): number { return this.speedFor('npc'); }
-  getNpcYankUntil(): number { return this.npcYankUntil; }
+  locksNpc(time: number): boolean { return time < this.npcYankUntil; }
 
   /** No dodge roll: held by fear, on a chain or a hook, down the hole, or wearing a body far too heavy for one. */
   isPlayerControlLost(): boolean {
@@ -1950,7 +1929,8 @@ export class FearKit {
   /** Invasion: husks leave a player alone while they are down the hole. Nothing else hides Fear. */
   isPlayerHidden(): boolean { return false; }
 
-  getBarRatio(abilityId: string): number {
+  getBarRatio(abilityId: string): number | null {
+    if (!FEAR_ABILITY_IDS.has(abilityId)) return null;
     const p = this.api.player;
     const s = this.sides.player;
     if (s.form === 'slasher') {
@@ -2111,6 +2091,52 @@ export class FearKit {
   /** The player's slasher is out: a bot sees a flashlight's worth and wanders. */
   npcBlinded(): boolean {
     return this.isSlasher('player') && !this.api.isInvasion && !this.maze;
+  }
+
+  /**
+   * The bot (registry `bot` hook). The gentleman builds fear with his phobias and cashes it in by
+   * becoming the slasher. Every "would this key do anything" is one of the kit's own reads above,
+   * checked before the plain rotation — the bot synergy contract.
+   */
+  bot(b: KitBot): string | null {
+    if (this.npcFearBusy()) return null;
+    const cast = (id: string, x?: number, y?: number): string | null => (b.cast(id, x, y) ? id : null);
+
+    // ── The slasher ── invincible and very slow: no wrong time to swing, only wrong keys to waste.
+    if (this.isSlasher('npc')) {
+      // Haunt → butcher's hook: someone is on the chain. Haul them to the nearest hook; the kit
+      // hangs them up when they get there, or throws them down when the five seconds run out.
+      const haul = this.npcFearDragTo();
+      if (haul) { b.moveToward(haul.x, haul.y, 8); return null; }
+      // The gentleman keeps his distance; the slasher does not.
+      if (b.dist > 70) b.moveToward(b.target.x, b.target.y, 0);
+      // Haunt is charging or its hook is going round: pressing anything else would throw it away.
+      if (this.npcFearHaunting()) return null;
+      if (b.dist < 118) { const c = cast(FEAR_ID.massacre); if (c) return c; }
+      // Massacre ← own phobia: run it through — the speed is the only thing the slasher is short of.
+      const fodder = this.npcFearFodder();
+      if (fodder) { const c = cast(FEAR_ID.massacre, fodder.x, fodder.y); if (c) return c; }
+      if (b.skipSpecials) return null;
+      return cast(FEAR_ID.fall)
+        ?? (b.dist > 230 ? cast(FEAR_ID.signature) : null)
+        ?? (b.dist < 330 ? cast(FEAR_ID.haunt) : null)
+        ?? (this.npcFearShouldDescend() ? cast(FEAR_ID.descent) : null);
+    }
+
+    if (!b.skipSpecials) {
+      // Fear → Manifest: the whole kit is a run-up to this.
+      if (this.npcFearManifestReady()) { const c = cast(FEAR_ID.manifest); if (c) return c; }
+      // Phobia → Gaze: they are standing in an eye's line right now.
+      if (this.npcFearGazeCovers()) { const c = cast(FEAR_ID.gaze); if (c) return c; }
+      // Phobia → Grasp.
+      const grasp = this.npcFearGraspAim();
+      if (grasp) { const c = cast(FEAR_ID.grasp, grasp.x, grasp.y); if (c) return c; }
+      // Phobias → Claustrophobia.
+      if (this.npcFearClaustroOpen()) { const c = cast(FEAR_ID.claustro); if (c) return c; }
+    }
+    // The click: keep a phobia just past the target, so they stand between it and us.
+    const spot = this.npcFearPhobiaSpot();
+    return spot ? cast(FEAR_ID.phobia, spot.x, spot.y) : null;
   }
 
   /**

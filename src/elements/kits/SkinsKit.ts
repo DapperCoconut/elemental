@@ -70,6 +70,8 @@ export class SkinsKit {
   // One per element so each kit's arena API can name the mapper it cares about. All of them
   // are `remap` — see the note there.
 
+  /** Element-agnostic: a registered kit's `api.color` (kits/KitModule.ts). */
+  colorFor(owner: Owner, base: number): number { return this.remap(owner, base); }
   fireColor(owner: Owner, base: number): number { return this.remap(owner, base); }
   waterColor(owner: Owner, base: number): number { return this.remap(owner, base); }
   lifeColor(owner: Owner, base: number): number { return this.remap(owner, base); }
