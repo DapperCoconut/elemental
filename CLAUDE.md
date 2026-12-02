@@ -31,6 +31,7 @@ TitleScene → RankedScene → RankedBanScene → RankedSelectScene → ArenaSce
 - **BootScene**: Runs once. Generates *all* sprite textures dynamically via Phaser's graphics API — there are no image assets. Every element icon and projectile shape is drawn in code here.
 - **MenuScene**: Three-phase UI — pick player element, pick enemy element, pick difficulty. Also where mutations are selected.
 - **ArenaScene**: The combat loop orchestrator. Handles input dispatch, per-frame updates, projectile collision, NPC AI ticks, and HUD rendering. Per-element logic is progressively being moved into `src/elements/kits/[Element]Kit.ts` files — see ElementKit Pattern below.
+  Its biggest pieces are free functions taking `arena: ArenaScene` in `src/scenes/arena/`: legacy kit adapters (`ArenaKitSetup`), mode kits (`ArenaModeSetup`), overlaps + damage events (`ArenaCombatEvents`), CastContexts (`ArenaCastContexts`), `NpcAiStateBuilder`, the speed-mult chain (`ArenaSpeedMults`), HUD build/tick (`ArenaHud`, `ArenaHudUpdate`), the original mutations (`LegacyMutationEffects`) and `NpcMasteryReplay`. A legacy kit's adapter goes in `ArenaKitSetup`; a member those modules need cannot be `private`.
 - **LabScene**: Drag two base elements into slots and spend a Nucleus to unlock a combined element.
 - **ShopScene**: Spend shards to buy element-specific upgrades (5 slots per base element).
 

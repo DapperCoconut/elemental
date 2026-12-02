@@ -54,7 +54,7 @@ export const NEW_MUTATION_IDS = [
   'vault', 'roulette', 'warden', 'oracle',
 ] as const;
 
-/** Matches ArenaScene's BOSS_MUTATION_SPEED_MULT — a boss body is slower on purpose. */
+/** Matches BOSS_MUTATION_SPEED_MULT in scenes/arena/LegacyMutationEffects — a boss body is slower on purpose. */
 const BOSS_SPEED_MULT = 0.66;
 
 // ── per-mutation world objects ────────────────────────────────────────────

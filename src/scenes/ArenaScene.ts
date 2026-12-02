@@ -183,12 +183,20 @@ import { drawCampaignBackground } from './CampaignBackground';
 import * as UI from '../ui';
 import { abilityTags } from '../data/AbilityTags';
 import { Sfx, Music } from '../audio';
+import { setUpCoreKits, resetLegacyMutations, setUpLaterKits } from './arena/ArenaKitSetup';
+import { buildPlayerCastContext, buildNpcCastContext, buildRaidCastContext } from './arena/ArenaCastContexts';
+import { applyMutationsToNpc, updateMutationEffects } from './arena/LegacyMutationEffects';
+import { createArenaHud } from './arena/ArenaHud';
+import { replayNpcMastery } from './arena/NpcMasteryReplay';
+import { updateArenaHud } from './arena/ArenaHudUpdate';
+import { buildNpcAiState } from './arena/NpcAiStateBuilder';
+import { computeSpeedMults } from './arena/ArenaSpeedMults';
+import { DUMMY_COMBO_WINDOW_MS, ELEMENT_TEXTURES } from './arena/arenaConstants';
+import { setUpModeKits } from './arena/ArenaModeSetup';
+import { wireCombatEvents } from './arena/ArenaCombatEvents';
 
 /** `DIFFICULTY_PRESETS[3]` — the "Expert" rung, named for the achievements that gate on it. */
 const EXPERT_DIFFICULTY_LEVEL = 4;
-
-/** Practice range: how long a damage tally runs before it rolls over. */
-const DUMMY_COMBO_WINDOW_MS = 5000;
 
 /**
  * Apprehension's flashlight. The fog cut-out and the "is the boss lit?" test must
@@ -198,15 +206,7 @@ const DUMMY_COMBO_WINDOW_MS = 5000;
 const APPREHENSION_LIGHT_RANGE = 280;
 const APPREHENSION_LIGHT_HALF_DEG = 45;
 
-/**
- * What the four boss mutations are meant to feel like: a big healthy thing that
- * takes its time. Every one of them walks at ~2/3 pace, so the pressure comes from
- * what it *does* — beams, tridents, hordes, the dark — rather than from a heavy
- * body that also outruns you.
- */
-const BOSS_MUTATION_SPEED_MULT = 0.66;
-
-interface AbilityBarEntry {
+export interface AbilityBarEntry {
   fill: Phaser.GameObjects.Rectangle;
   abilityId: string;
   maxWidth: number;
@@ -316,223 +316,157 @@ interface TinkerBuilding {
  */
 const BOT_QUANTUM_POOL = ['fire', 'water', 'life', 'air', 'earth', 'ice', 'electricity', 'shadow', 'metal', 'plasma'];
 
-const ELEMENT_TEXTURES: Record<string, string> = {
-  fire:   'elem-fire',
-  water:  'elem-water',
-  life:   'elem-life',
-  air:    'elem-air',
-  earth:  'elem-earth',
-  oil:    'elem-oil',
-  shadow: 'elem-shadow',
-  ice:     'elem-ice',
-  growth:  'elem-growth',
-  crystal: 'elem-crystal',
-  soul:    'elem-soul',
-  hunt:    'elem-hunt',
-  sand:    'elem-sand',
-  gravity: 'elem-gravity',
-  creation: 'elem-creation',
-  electricity: 'elem-electricity',
-  slime: 'elem-slime',
-  fate: 'elem-fate',
-  sound: 'elem-sound',
-  light: 'elem-light',
-  magnet: 'elem-magnet',
-  metal: 'elem-metal',
-  plasma: 'elem-plasma',
-  gunpowder: 'elem-gunpowder',
-  rubber: 'elem-rubber',
-  magic: 'elem-magic',
-  technology: 'elem-technology',
-  silence: 'elem-silence',
-  echo: 'elem-echo',
-  subterfuge: 'elem-subterfuge',
-  quantum: 'elem-quantum',
-  king: 'elem-king',
-  justice: 'elem-justice',
-  dream: 'elem-dream',
-  chalk: 'elem-chalk',
-  wax: 'elem-wax',
-  clay: 'elem-clay',
-  illusion: 'elem-illusion',
-  depths: 'elem-depths',
-  conquest: 'elem-conquest',
-  passion: 'elem-passion',
-  ruin: 'elem-ruin',
-  dune: 'elem-dune',
-  paper: 'elem-paper',
-  death: 'elem-death',
-  fortune: 'elem-fortune',
-  amber: 'elem-amber',
-  psychic: 'elem-psychic',
-  radiation: 'elem-radiation',
-  bind: 'elem-bind',
-  gum: 'elem-gum',
-  gluttony: 'elem-gluttony',
-  pressure: 'elem-pressure',
-  ink: 'elem-ink',
-  astra: 'elem-astra',
-  memory: 'elem-memory',
-  string: 'elem-string',
-  magma: 'elem-magma',
-  // Cloth and Marrow paint their own torso in their avatar's `drawBody`, so they take the
-  // empty body rather than falling through to the `elem-fire` default underneath everything.
-  cloth: 'elem-bodyless',
-  marrow: 'elem-bodyless',
-  // Tempest too — and being bodyless is what lets TempestKit paint the character lifted off the floor.
-  tempest: 'elem-bodyless',
-  myth: 'elem-myth',
-};
-
+/** What a scene start hands ArenaScene: the elements, the mode and everything each mode carries. */
+export type ArenaSceneData = { elementId: string; enemyElementId?: string; difficulty?: number; mutations?: string[]; starredMutations?: string[]; mode?: string; invasionDifficulty?: string; invasionMap?: 'city' | 'mansion'; invasionParty?: number; gauntlet?: import('../data/GauntletData').GauntletState; playerPerk?: string | null; npcPerk?: string | null; npcLoadout?: import('../data/NpcLoadout').NpcLoadout; campaign?: { slot: 0 | 1 | 2; worldId: string; fightId: string; isChallenge: boolean; hardMode?: boolean }; npcQuantumForms?: string[]; hpMult?: number; npcOutgoingDamageMult?: number; bounty?: { key: string; reward: number }; bossHard?: boolean; bossId?: string; isles?: IslesFightPayload; tagTeam?: TagTeamState; secretMode?: string; secretMap?: string; duoEnemyElementId?: string; secretTag?: SecretTagState; stabilize?: { result: string }; reality?: RealityRunPayload; online?: { isHost: boolean; npcUpgrades?: string[]; npcMasteryBinds?: Record<string, string>; npcMasteryOn?: boolean; npcSkin?: string | null; mySlot?: number; npcSlot?: number; extraAllies?: CoopAllySpec[] }; ranked?: import('../data/RankedData').RankedSeries; npcDifficulty?: DifficultyConfig };
 
 export class ArenaScene extends Phaser.Scene {
-  private player!: Player;
-  private npc!: Fighter;
-  private projectiles!: Phaser.Physics.Arcade.Group;
+  player!: Player;
+  npc!: Fighter;
+  projectiles!: Phaser.Physics.Arcade.Group;
   /** Kit-local projectiles shared for cross-cutting effects (goose bullet theft). */
-  private techProjReg = new ProjectileRegistry();
-  private playerElement!: Element;
-  private npcElement!: Element;
+  techProjReg = new ProjectileRegistry();
+  playerElement!: Element;
+  npcElement!: Element;
   /**
    * The element the player is *being* right now. For everything except Quantum this is
    * simply what they picked; for Quantum it is whichever half of the bond is live, which
    * is why it is not readonly and why `applyPlayerElement` exists. Every per-element gate
    * in this file keys off it, so re-pointing it is the whole of a Quantum swap.
    */
-  private elementId = 'fire';
+  elementId = 'fire';
   /** What the player actually chose at the menu — `'quantum'` when they picked Quantum. */
-  private selectedElementId = 'fire';
-  private npcElementId = 'water';
+  selectedElementId = 'fire';
+  npcElementId = 'water';
   /** The same distinction on the npc side. */
-  private npcSelectedElementId = 'water';
-  private npcDifficulty!: DifficultyConfig;
-  private isInvasion = false;
+  npcSelectedElementId = 'water';
+  npcDifficulty!: DifficultyConfig;
+  isInvasion = false;
   /** The Disgraced King fight. Drives the npc slot itself — see DisgracedKingKit. */
-  private isBossFight = false;
+  isBossFight = false;
   /** Hard mode: the Devourer of Kings behind the King. */
-  private isBossHard = false;
+  isBossHard = false;
   /** Which ending the player took, once the Devourer offers the choice. */
-  private bossOutcome: BossOutcome | null = null;
-  private bossKit: DisgracedKingKit | null = null;
+  bossOutcome: BossOutcome | null = null;
+  bossKit: DisgracedKingKit | null = null;
   /** A campaign world's Sovereign (mode 'worldboss') — the world id doubles as the boss id. */
-  private worldBossId: string | null = null;
-  private worldBossKit: WorldBossKit | null = null;
+  worldBossId: string | null = null;
+  worldBossKit: WorldBossKit | null = null;
   /** The Reality dungeon/boss mode — null everywhere else. See src/reality/. */
-  private reality: RealityRunPayload | null = null;
-  private realityDungeonKit: RealityDungeonKit | null = null;
-  private realityBossKit: RealityBossKit | null = null;
+  reality: RealityRunPayload | null = null;
+  realityDungeonKit: RealityDungeonKit | null = null;
+  realityBossKit: RealityBossKit | null = null;
   /** Campaign fight formats (horde/survival/flood) — see CampaignFormatKit. */
-  private formatKit: CampaignFormatKit | null = null;
+  formatKit: CampaignFormatKit | null = null;
   /** The campaign world's standing arena rule — see GimmickKit. */
-  private gimmickKit: GimmickKit | null = null;
+  gimmickKit: GimmickKit | null = null;
   /** Ten Isles: the court rule, charm scripts and genome for an `isles` fight. */
-  private islesKit: IslesFightKit | null = null;
-  private isles: IslesFightPayload | null = null;
+  islesKit: IslesFightKit | null = null;
+  isles: IslesFightPayload | null = null;
   /** Tag-team bout state; non-null only mid-run. */
-  private tagTeam: TagTeamState | null = null;
+  tagTeam: TagTeamState | null = null;
   /** The create() payload, kept for tag-team scene restarts. */
   private bootData: Record<string, unknown> = {};
   /** Bounty contract this fight is settling, if any. Paid out by GameOverScene. */
   private bounty: { key: string; reward: number } | null = null;
 
   // ── Online multiplayer ─────────────────────────────────────────
-  private isOnline = false;
+  isOnline = false;
   private onlineKit: OnlineKit | null = null;
   private onlineEndReason: string | null = null;
   private onlineForfeitArmedUntil = 0;
   private onlinePingText: Phaser.GameObjects.Text | null = null;
-  private campaign: { slot: 0 | 1 | 2; worldId: string; fightId: string; isChallenge: boolean; hardMode?: boolean } | null = null;
-  private enemies: Fighter[] = [];
-  private enemyGroup!: Phaser.Physics.Arcade.Group;
+  campaign: { slot: 0 | 1 | 2; worldId: string; fightId: string; isChallenge: boolean; hardMode?: boolean } | null = null;
+  enemies: Fighter[] = [];
+  enemyGroup!: Phaser.Physics.Arcade.Group;
   /** Extra hit bodies of the player's own (String's abdomen): npc shots overlap these too. */
-  private playerParts!: Phaser.Physics.Arcade.Group;
-  private invasionKit!: InvasionKit;
-  private invasionCoopKit: InvasionCoopKit | null = null;
+  playerParts!: Phaser.Physics.Arcade.Group;
+  invasionKit!: InvasionKit;
+  invasionCoopKit: InvasionCoopKit | null = null;
   /**
    * City invasion (solo): the run starts bare — Click and E only, no upgrades, perk or
    * mastery — and the wave-end draft builds it back up through `cityLoadout()`.
    */
-  private cityRun = false;
+  cityRun = false;
   private cityMasteryOn = false;
   private cityLockedKeys = new Set<string>();
 
 
   // Dummy mode keys (arrow keys move the target, P fires, O wakes its abilities up)
-  private dummyUpKey!: Phaser.Input.Keyboard.Key;
-  private dummyDownKey!: Phaser.Input.Keyboard.Key;
-  private dummyLeftKey!: Phaser.Input.Keyboard.Key;
-  private dummyRightKey!: Phaser.Input.Keyboard.Key;
+  dummyUpKey!: Phaser.Input.Keyboard.Key;
+  dummyDownKey!: Phaser.Input.Keyboard.Key;
+  dummyLeftKey!: Phaser.Input.Keyboard.Key;
+  dummyRightKey!: Phaser.Input.Keyboard.Key;
   private dummyFireKey!: Phaser.Input.Keyboard.Key;
   private dummyToggleKey!: Phaser.Input.Keyboard.Key;
   private dummyBackBtn: Phaser.GameObjects.Text | null = null;
 
   // ── Secret modes ───────────────────────────────────────────────────
   /** Which secret mode this bout is, if any. See `src/data/SecretModes.ts`. */
-  private secretMode: string | null = null;
+  secretMode: string | null = null;
   /**
    * Dummy mode. The opponent is the real element the player picked, standing
    * still and unable to die, with a five-second damage tally over its head.
    */
-  private dummyPractice = false;
+  dummyPractice = false;
   /** O toggles the target's abilities back on. It still never moves on its own. */
   private dummyAttacksOn = false;
-  private dummyComboDamage = 0;
-  private dummyComboResetAt = 0;
+  dummyComboDamage = 0;
+  dummyComboResetAt = 0;
   private dummyComboText: Phaser.GameObjects.Text | null = null;
   private dummyBestCombo = 0;
   private dummyHudTexts: Phaser.GameObjects.Text[] = [];
   private dummyHudPlate: Phaser.GameObjects.Graphics | null = null;
   /** Tag Team: three of yours against three of theirs. */
-  private secretTag: SecretTagState | null = null;
+  secretTag: SecretTagState | null = null;
   /** Set when this tag chain is settling an unstable forge — see the Disgraced Lab's second tier. */
   private stabilize: { result: string } | null = null;
   /** World Shift's five arenas. Idle (mapId null) in every other mode. */
-  private secretMapKit!: SecretMapKit;
+  secretMapKit!: SecretMapKit;
   /** Duo's second opponent. */
-  private duoKit!: DuoKit;
+  duoKit!: DuoKit;
 
   // Input keys
-  private wKey!: Phaser.Input.Keyboard.Key;
-  private aKey!: Phaser.Input.Keyboard.Key;
-  private sKey!: Phaser.Input.Keyboard.Key;
-  private dKey!: Phaser.Input.Keyboard.Key;
-  private qKey!: Phaser.Input.Keyboard.Key;
-  private eKey!: Phaser.Input.Keyboard.Key;
-  private rKey!: Phaser.Input.Keyboard.Key;
-  private fKey!: Phaser.Input.Keyboard.Key;
+  wKey!: Phaser.Input.Keyboard.Key;
+  aKey!: Phaser.Input.Keyboard.Key;
+  sKey!: Phaser.Input.Keyboard.Key;
+  dKey!: Phaser.Input.Keyboard.Key;
+  qKey!: Phaser.Input.Keyboard.Key;
+  eKey!: Phaser.Input.Keyboard.Key;
+  rKey!: Phaser.Input.Keyboard.Key;
+  fKey!: Phaser.Input.Keyboard.Key;
   /** Quantum Mastery's sixth slot. Unused by any kit directly — see `keyFor`, which hands it over as a kit's R/F/Q. */
   private gKey!: Phaser.Input.Keyboard.Key;
-  private spaceKey!: Phaser.Input.Keyboard.Key;
+  spaceKey!: Phaser.Input.Keyboard.Key;
   /** slot ('e'/'r'/'f'/'q') -> mastery enhancement id bound over that ability this match. */
-  private masterySlotBinds: Record<string, string> = {};
+  masterySlotBinds: Record<string, string> = {};
   private pausedAt = 0;
 
   // Shared state — reset in create()
-  private abilityBars: AbilityBarEntry[] = [];
+  abilityBars: AbilityBarEntry[] = [];
   // Top-of-screen player health bar
   private hpBarFill?: Phaser.GameObjects.Rectangle;
   private hpBarShield?: Phaser.GameObjects.Rectangle;
   private hpBarClotted?: Phaser.GameObjects.Rectangle;
   private hpBarText?: Phaser.GameObjects.Text;
-  private readonly hpBarY = 18;
+  readonly hpBarY = 18;
   private hpGauge?: UI.PlayerHpGauge;
-  private trayFx?: UI.AbilityTrayFx;
-  private readonly hpBarW = 420;
-  private readonly hpBarH = 24;
+  trayFx?: UI.AbilityTrayFx;
+  readonly hpBarW = 420;
+  readonly hpBarH = 24;
   private dodgeOnCooldown = false;
-  private isDodging = false;
+  isDodging = false;
   /** `time.now` of the player's last dodge. Magma's Blunderblast only kicks straight out of one. */
-  private lastDodgeAt = -99999;
+  lastDodgeAt = -99999;
   private echoHypersenseNextDodgeAt = 0; // Echo Q+ Hypersense: internal auto-dodge throttle
-  private gameEnded = false;
-  private playerSpeedMult = 1;
-  private gauntletState: import('../data/GauntletData').GauntletState | null = null;
+  gameEnded = false;
+  playerSpeedMult = 1;
+  gauntletState: import('../data/GauntletData').GauntletState | null = null;
   /** Ranked best-of-3 series in flight — scored by RankedIntermissionScene, not here. */
   private rankedSeries: import('../data/RankedData').RankedSeries | null = null;
   private gauntletSpeedMult = 1;
   // Card-system state (reset each match start)
-  private cardCrippleActive = false;
-  private cardCrippleSlowUntil = 0;
+  cardCrippleActive = false;
+  cardCrippleSlowUntil = 0;
   private cardSluggishDisableDodge = false;
   private cardDodgeLengthMult = 1;
   private cardDodgeCdMult = 1;
@@ -540,13 +474,13 @@ export class ArenaScene extends Phaser.Scene {
   private cardBomberStacks = 0;
 
   // (Player fire state moved to FireKit)
-  private pointerWasDown = false;
-  private rightPointerWasDown = false;
+  pointerWasDown = false;
+  rightPointerWasDown = false;
   // Set true at match start if the mouse button that clicked the MenuScene
   // difficulty/start button is still physically held. While set, all pointer-down
   // input is suppressed until the button is released once, so no click-bound
   // ability auto-fires on the opening frames. Cleared by a one-shot pointerup.
-  private pointerInputLatched = false;
+  pointerInputLatched = false;
   // Held-click auto-fire: a plain click ability (no HOLD tag) re-casts for as long as the left
   // button stays down. Every kit reads its own press edge off the pointer, so rather than
   // teaching each one, the frame the ability comes off cooldown masks the button up for one
@@ -555,16 +489,16 @@ export class ArenaScene extends Phaser.Scene {
   // until the next real cast; `pulsed` remembers to put the button back after dispatch.
   private clickAutoFireArmed = false;
   private clickAutoFirePulsed = false;
-  private nukeChanneling = false;
-  private nukeChannelEnd = 0;
-  private nukeLockStartTime = 0;
+  nukeChanneling = false;
+  nukeChannelEnd = 0;
+  nukeLockStartTime = 0;
 
   // WaterKit
-  private waterKit!: WaterKit;
-  private lifeKit!: LifeKit;
+  waterKit!: WaterKit;
+  lifeKit!: LifeKit;
 
   // Player water-specific state (Splash's downpour window lives in WaterKit)
-  private playerGeyserBuffUntil = 0;
+  playerGeyserBuffUntil = 0;
 
   // Life state lives in LifeKit — see src/elements/kits/LifeKit.ts
 
@@ -572,306 +506,306 @@ export class ArenaScene extends Phaser.Scene {
   // live in AirKit — see src/elements/kits/AirKit.ts.
 
   // NPC mirror state
-  private npcSpeedMult = 1;
+  npcSpeedMult = 1;
   // (NPC fire state moved to FireKit)
-  private npcNukeChanneling = false;
-  private npcNukeChannelEnd = 0;
-  private npcGeyserBuffUntil = 0;
+  npcNukeChanneling = false;
+  npcNukeChannelEnd = 0;
+  npcGeyserBuffUntil = 0;
 
   // SoundKit (manages all sound state)
-  private soundKit!: SoundKit;
+  soundKit!: SoundKit;
 
   // Earth kit
-  private earthKit!: EarthKit;
+  earthKit!: EarthKit;
 
   // Shadow kit
-  private shadowKit!: ShadowKit;
+  shadowKit!: ShadowKit;
 
   // Mutations
-  private mutations: Set<string> = new Set();
-  private starredMutations: Set<string> = new Set();
+  mutations: Set<string> = new Set();
+  starredMutations: Set<string> = new Set();
   // Molten mutation state
-  private moltenSpawnAccum = 0;
-  private moltenLastNpcX = 0;
-  private moltenLastNpcY = 0;
+  moltenSpawnAccum = 0;
+  moltenLastNpcX = 0;
+  moltenLastNpcY = 0;
   // Blustery mutation state
-  private blusteryProximityAccum = 0;
-  private blusteryBonusSpeedMult = 1;
-  private blusteryDodgeChanceTarget = 0;
+  blusteryProximityAccum = 0;
+  blusteryBonusSpeedMult = 1;
+  blusteryDodgeChanceTarget = 0;
   // Titanic mutation state
-  private titanicShields: Array<{ sprite: Phaser.GameObjects.Arc }> = [];
-  private titanicOrbitAngle = 0;
+  titanicShields: Array<{ sprite: Phaser.GameObjects.Arc }> = [];
+  titanicOrbitAngle = 0;
   // Parasitic mutation state
-  private parasiticRegenAccum = 0;
-  private parasiticLastPlayerHp = 0;
+  parasiticRegenAccum = 0;
+  parasiticLastPlayerHp = 0;
   // Chaos mutation state
-  private chaosExplodeAccum = 0;
+  chaosExplodeAccum = 0;
   // Abyss mutation state
-  private abyssInvincibleUntil = 0;
-  private abyssNextActivateAt = 0;
-  private abyssTrailSpawnAccum = 0;
+  abyssInvincibleUntil = 0;
+  abyssNextActivateAt = 0;
+  abyssTrailSpawnAccum = 0;
   // Tinker mutation state
-  private tinkerSpawnAccum = 0;
-  private tinkerBuildings: TinkerBuilding[] = [];
+  tinkerSpawnAccum = 0;
+  tinkerBuildings: TinkerBuilding[] = [];
   // Phantom mutation state
-  private phantomNextTeleportAt = 0;
-  private phantomInvisibleUntil = 0;
+  phantomNextTeleportAt = 0;
+  phantomInvisibleUntil = 0;
   // Pain mutation state
-  private painTriggered = false;
-  private painInvincUntil = 0;
-  private painLabel: Phaser.GameObjects.Text | null = null;
+  painTriggered = false;
+  painInvincUntil = 0;
+  painLabel: Phaser.GameObjects.Text | null = null;
   // Clot mutation state
-  private clotTree: ClotTree | null = null;
-  private clotLink: Phaser.GameObjects.Graphics | null = null;
-  private clotProjectiles: Array<{ sprite: Phaser.GameObjects.Arc; vx: number; vy: number; active: boolean }> = [];
-  private clotBurstAccum = 0;
+  clotTree: ClotTree | null = null;
+  clotLink: Phaser.GameObjects.Graphics | null = null;
+  clotProjectiles: Array<{ sprite: Phaser.GameObjects.Arc; vx: number; vy: number; active: boolean }> = [];
+  clotBurstAccum = 0;
   // Encroach mutation state
-  private encroachMines: Array<{ sprite: Phaser.GameObjects.Arc; inner: Phaser.GameObjects.Arc; x: number; y: number; armed: boolean }> = [];
-  private encroachSlowStacks: number[] = [];
-  private encroachLastPlayerHp = 0;
-  private encroachWallGfx: Phaser.GameObjects.Graphics | null = null;
+  encroachMines: Array<{ sprite: Phaser.GameObjects.Arc; inner: Phaser.GameObjects.Arc; x: number; y: number; armed: boolean }> = [];
+  encroachSlowStacks: number[] = [];
+  encroachLastPlayerHp = 0;
+  encroachWallGfx: Phaser.GameObjects.Graphics | null = null;
   // Empyreon boss mutation state
-  private empyreonNextBeamAt = 0;
-  private empyreonBeamOrientation: 'h' | 'v' = 'h';
-  private empyreonBeams: Array<{ sprite: Phaser.GameObjects.Rectangle; expiresAt: number; lastTickAt: number; isH: boolean; fixedCoord: number; halfThick: number }> = [];
-  private empyreonPhase2 = false;
-  private empyreonNextTeleportAt = 0;
+  empyreonNextBeamAt = 0;
+  empyreonBeamOrientation: 'h' | 'v' = 'h';
+  empyreonBeams: Array<{ sprite: Phaser.GameObjects.Rectangle; expiresAt: number; lastTickAt: number; isH: boolean; fixedCoord: number; halfThick: number }> = [];
+  empyreonPhase2 = false;
+  empyreonNextTeleportAt = 0;
   // Archfiend boss mutation state
-  private archfiendNextBarrageAt = 0;
-  private archfiendTridents: Array<{ sprite: Phaser.GameObjects.Rectangle; vx: number; vy: number; stuck: boolean; returnsAt: number }> = [];
-  private archfiendPhase2 = false;
-  private archfiendFirePoolAccum = 0;
+  archfiendNextBarrageAt = 0;
+  archfiendTridents: Array<{ sprite: Phaser.GameObjects.Rectangle; vx: number; vy: number; stuck: boolean; returnsAt: number }> = [];
+  archfiendPhase2 = false;
+  archfiendFirePoolAccum = 0;
   /** Summoner boss mutation — owns the whole risen horde (see SummonerKit). */
-  private summonerKit!: SummonerKit;
+  summonerKit!: SummonerKit;
   /**
    * The twenty later mutations, and the repaint layer for the originals. Everything
    * about them — rules, world objects and art — lives in src/mutations/; the scene
    * only arms them, ticks them, and pulls their speed multipliers.
    */
-  private mutationKit!: MutationKit;
-  private legacyMutationGfx: Phaser.GameObjects.Graphics | null = null;
-  private legacyMutationTopGfx: Phaser.GameObjects.Graphics | null = null;
+  mutationKit!: MutationKit;
+  legacyMutationGfx: Phaser.GameObjects.Graphics | null = null;
+  legacyMutationTopGfx: Phaser.GameObjects.Graphics | null = null;
   // Nuclear mutation state
-  private nuclearStartedAt = 0;
-  private nuclearDurationMs = 0;
-  private nuclearText: Phaser.GameObjects.Text | null = null;
-  private nuclearDetonated = false;
+  nuclearStartedAt = 0;
+  nuclearDurationMs = 0;
+  nuclearText: Phaser.GameObjects.Text | null = null;
+  nuclearDetonated = false;
   // Amber mutation state
-  private amberDino: AmberDino | null = null;
-  private amberMountRing: Phaser.GameObjects.Arc | null = null;
-  private amberAttackAccum = 0;
-  private amberAttackKind = 0; // 0=claw, 1=bite, 2=breath(starred)
-  private amberBreathActive = false;
-  private amberBreathEndAt = 0;
-  private amberBreathTickAccum = 0;
-  private amberBreathGfx: Phaser.GameObjects.Graphics | null = null;
-  private amberSlowStacks: number[] = [];
-  private amberPlayerBleedUntil = 0;
-  private amberPlayerBleedTickAccum = 0;
+  amberDino: AmberDino | null = null;
+  amberMountRing: Phaser.GameObjects.Arc | null = null;
+  amberAttackAccum = 0;
+  amberAttackKind = 0; // 0=claw, 1=bite, 2=breath(starred)
+  amberBreathActive = false;
+  amberBreathEndAt = 0;
+  amberBreathTickAccum = 0;
+  amberBreathGfx: Phaser.GameObjects.Graphics | null = null;
+  amberSlowStacks: number[] = [];
+  amberPlayerBleedUntil = 0;
+  amberPlayerBleedTickAccum = 0;
   // Apprehension boss mutation state
-  private apprehensionMazeWalls: Array<{ rect: Phaser.GameObjects.Rectangle; x: number; y: number; w: number; h: number }> = [];
-  private apprehensionFogRT: Phaser.GameObjects.RenderTexture | null = null;
-  private apprehensionFogEraser: Phaser.GameObjects.Graphics | null = null;
-  private apprehensionPhase2 = false;
-  private apprehensionNextTeleportAt = 0;
-  private apprehensionNpcLitByFlashlight = false;
-  private apprehensionEyeSprite: Phaser.GameObjects.Arc | null = null;
+  apprehensionMazeWalls: Array<{ rect: Phaser.GameObjects.Rectangle; x: number; y: number; w: number; h: number }> = [];
+  apprehensionFogRT: Phaser.GameObjects.RenderTexture | null = null;
+  apprehensionFogEraser: Phaser.GameObjects.Graphics | null = null;
+  apprehensionPhase2 = false;
+  apprehensionNextTeleportAt = 0;
+  apprehensionNpcLitByFlashlight = false;
+  apprehensionEyeSprite: Phaser.GameObjects.Arc | null = null;
   // Wither mutation state
-  private playerWitherStacks = 0;
-  private playerWitherTickAccum = 0;
-  private playerWitherAura: Phaser.GameObjects.Arc | null = null;
-  private witherTickInProgress = false;
+  playerWitherStacks = 0;
+  playerWitherTickAccum = 0;
+  playerWitherAura: Phaser.GameObjects.Arc | null = null;
+  witherTickInProgress = false;
   // Honor mutation state
-  private honorPlayerTally = 0;
-  private honorNpcTally = 0;
-  private honorPlayerCdUntil = 0;
-  private honorNpcCdUntil = 0;
-  private honorPlayerTallyTexts: Phaser.GameObjects.Text[] = [];
-  private honorNpcTallyTexts: Phaser.GameObjects.Text[] = [];
+  honorPlayerTally = 0;
+  honorNpcTally = 0;
+  honorPlayerCdUntil = 0;
+  honorNpcCdUntil = 0;
+  honorPlayerTallyTexts: Phaser.GameObjects.Text[] = [];
+  honorNpcTallyTexts: Phaser.GameObjects.Text[] = [];
   // Golf mutation state
-  private golfBall: { sprite: Phaser.Physics.Arcade.Image; vx: number; vy: number; lastEnemyHitAt: number; radius: number } | null = null;
-  private golfBallSpeedLabel: Phaser.GameObjects.Text | null = null;
+  golfBall: { sprite: Phaser.Physics.Arcade.Image; vx: number; vy: number; lastEnemyHitAt: number; radius: number } | null = null;
+  golfBallSpeedLabel: Phaser.GameObjects.Text | null = null;
 
   // Growth — managed by GrowthKit
-  private growthKit!: GrowthKit;
+  growthKit!: GrowthKit;
   // Generic toxic DOT status applied to the player (used by Death/Life kits)
-  private playerToxicUntil = 0;
-  private playerToxicDps = 0;
-  private playerToxicTickAccum = 0;
-  private playerToxicAura: Phaser.GameObjects.Arc | null = null;
+  playerToxicUntil = 0;
+  playerToxicDps = 0;
+  playerToxicTickAccum = 0;
+  playerToxicAura: Phaser.GameObjects.Arc | null = null;
 
   /**
    * Hunt's HUD only. Everything else about the element — all three forms, their abilities and
    * every world object they leave behind — lives in HuntKit; the scene keeps the three card
    * sets because the ability tray is its own furniture.
    */
-  private huntNormalHudCards: Phaser.GameObjects.GameObject[] = [];
-  private huntBeastHudCards: Phaser.GameObjects.GameObject[] = [];
-  private huntHybridHudCards: Phaser.GameObjects.GameObject[] = [];
-  private huntNormalFills: AbilityBarEntry[] = [];
-  private huntBeastFills: AbilityBarEntry[] = [];
-  private huntHybridFills: AbilityBarEntry[] = [];
+  huntNormalHudCards: Phaser.GameObjects.GameObject[] = [];
+  huntBeastHudCards: Phaser.GameObjects.GameObject[] = [];
+  huntHybridHudCards: Phaser.GameObjects.GameObject[] = [];
+  huntNormalFills: AbilityBarEntry[] = [];
+  huntBeastFills: AbilityBarEntry[] = [];
+  huntHybridFills: AbilityBarEntry[] = [];
 
   /**
    * Justice — managed by JusticeKit. Same deal as Hunt: two stances, so two card rows,
    * and the scene owns nothing else about the element.
    */
-  private justiceKit!: JusticeKit;
+  justiceKit!: JusticeKit;
   /** Dream — managed by DreamKit. Drowsiness, the Sandmen and their recoil, and Delve's dreams. */
-  private dreamKit!: DreamKit;
+  dreamKit!: DreamKit;
 
   /** Paint (element id `chalk`) — managed by PaintKit. Canvases, painted floor, walls and Still Lifes. */
-  private chalkKit!: PaintKit;
+  chalkKit!: PaintKit;
   /** Wax (test element) — managed by WaxKit. The foil, the bees, the candles, hives and bombs. */
-  private waxKit!: WaxKit;
+  waxKit!: WaxKit;
   /** Clay (test element) — managed by ClayKit. The golem, the drawn shield, the wall run and the fused body. */
-  private clayKit!: ClayKit;
+  clayKit!: ClayKit;
   /** Magma — managed by MagmaKit. The blunderbuss, the flintlocks, the drink, the core and the ship. */
-  private magmaKit!: MagmaKit;
+  magmaKit!: MagmaKit;
   /** Illusion (test element) — managed by IllusionKit. Panes, folds, corner-hops and the crack. */
-  private illusionKit!: IllusionKit;
+  illusionKit!: IllusionKit;
   /** Depths (test element) — managed by DepthsKit. The lure, the drowning, the fish and the shark. */
-  private depthsKit!: DepthsKit;
+  depthsKit!: DepthsKit;
   /** Wood (element id `gluttony`, test element) — managed by GluttonyKit. Sap, birches, sprouts and the scythe. */
-  private gluttonyKit!: GluttonyKit;
+  gluttonyKit!: GluttonyKit;
   /** Pressure (test element) — managed by PressureKit. Held charges, the gauntlet, orbs, vents and the floor. */
-  private pressureKit!: PressureKit;
+  pressureKit!: PressureKit;
   /** Astra (test element) — managed by AstraKit. Mass from space dust, antimatter, the comet, the Singularity. */
-  private astraKit!: AstraKit;
+  astraKit!: AstraKit;
   /** Memory (test element) — managed by MemoryKit. Guilt, the shards' static, the snatch, Rebirth, the copy, the wounds. */
-  private memoryKit!: MemoryKit;
+  memoryKit!: MemoryKit;
   /** String (test element) — managed by StringKit. The strings, the spiders, the hex strand, the puppet, the tomb. */
-  private stringKit!: StringKit;
+  stringKit!: StringKit;
   /** Ink (test element) — managed by InkKit. Finger guns, peels, the bounce, the anvil and Foux World. */
-  private inkKit!: InkKit;
+  inkKit!: InkKit;
   /** The player's tray cards, for Ink's Fourth Wall (Q+) to throw. Built only when the player is Ink. */
-  private inkHudCards: InkHudCard[] = [];
+  inkHudCards: InkHudCard[] = [];
   /** The real E/R/F/Q keys while an Ink anvil has shuffled them. Null when they are in place. */
   private inkKeyBase: Phaser.Input.Keyboard.Key[] | null = null;
   /** Emotion (element id `conquest`) — managed by EmotionKit: the flag, the army and what it is feeling. */
-  private emotionKit!: EmotionKit;
+  emotionKit!: EmotionKit;
   /** Passion (test element) — managed by PassionKit. The love bars, the pistol, the rose and the pose. */
-  private passionKit!: PassionKit;
+  passionKit!: PassionKit;
   /** Ruin (test element) — managed by RuinKit. The wedge, the locks, the skewer, the spikes and the rot. */
-  private ruinKit!: RuinKit;
+  ruinKit!: RuinKit;
   /** Sand (test element, id `dune`) — managed by SandKit. The jump, the obbies, the storm and the worm. */
-  private sandKit!: SandKit;
+  sandKit!: SandKit;
   /** Paper (test element) — managed by PaperKit. The three storybooks, and the Journal behind them. */
-  private paperKit!: PaperKit;
+  paperKit!: PaperKit;
   /** Death (test element) — managed by DeathKit. The doomsday clock, the katana and the deal. */
-  private deathKit!: DeathKit;
+  deathKit!: DeathKit;
   /** Gold (element id `fortune`, test element) — managed by FortuneKit. */
-  private fortuneKit!: FortuneKit;
+  fortuneKit!: FortuneKit;
   /** Cloth (test element) — managed by ClothKit. The scarf, the pins and the loom. */
-  private clothKit!: ClothKit;
+  clothKit!: ClothKit;
   /** Marrow (test element) — managed by MarrowKit. The bone bar, the fever and the cells. */
-  private marrowKit!: MarrowKit;
+  marrowKit!: MarrowKit;
   /** Tempest (test element) — managed by TempestKit. The wind, the walls and the second axis. */
-  private tempestKit!: TempestKit;
+  tempestKit!: TempestKit;
   /** Myth (test element) — managed by MythKit. The crowd, the shards, the beast and Final Destiny. */
-  private mythKit!: MythKit;
+  mythKit!: MythKit;
   /** Psychic (test element) — managed by PsychicKit. Foreknowledge, stress and the whip. */
-  private psychicKit!: PsychicKit;
+  psychicKit!: PsychicKit;
   /** Radiation (test element) — managed by RadiationKit. The tracer chain, the cone and the bunker. */
-  private radiationKit!: RadiationKit;
+  radiationKit!: RadiationKit;
   /** Bind (test element) — managed by BindKit. The patron, its anger, and everything it charges. */
-  private bindKit!: BindKit;
+  bindKit!: BindKit;
   /** Savor (id `gum`) — managed by SavorKit. Sugar and Salt on one body; Space flips them. */
-  private savorKit!: SavorKit;
-  private savorSugarHudCards: Phaser.GameObjects.GameObject[] = [];
-  private savorSaltHudCards: Phaser.GameObjects.GameObject[] = [];
-  private savorSugarFills: AbilityBarEntry[] = [];
-  private savorSaltFills: AbilityBarEntry[] = [];
-  private justiceGroundHudCards: Phaser.GameObjects.GameObject[] = [];
-  private justiceFlightHudCards: Phaser.GameObjects.GameObject[] = [];
-  private justiceGroundFills: AbilityBarEntry[] = [];
-  private justiceFlightFills: AbilityBarEntry[] = [];
+  savorKit!: SavorKit;
+  savorSugarHudCards: Phaser.GameObjects.GameObject[] = [];
+  savorSaltHudCards: Phaser.GameObjects.GameObject[] = [];
+  savorSugarFills: AbilityBarEntry[] = [];
+  savorSaltFills: AbilityBarEntry[] = [];
+  justiceGroundHudCards: Phaser.GameObjects.GameObject[] = [];
+  justiceFlightHudCards: Phaser.GameObjects.GameObject[] = [];
+  justiceGroundFills: AbilityBarEntry[] = [];
+  justiceFlightFills: AbilityBarEntry[] = [];
 
   /** Registered kits (`kits/KitModule.ts`) — Fear and every element after it. See `registerKits()`. */
-  private readonly kits = new KitRegistry();
-  private fearPlayerYankUntil = 0; // read by movement lock, written by kit via api
+  readonly kits = new KitRegistry();
+  fearPlayerYankUntil = 0; // read by movement lock, written by kit via api
   /** Bleed is a generic status (Amber mutation, husk statuses) — Hunt no longer applies it. */
-  private playerBleeding = false;
-  private playerBleedingUntil = 0;
-  private playerBleedAura: Phaser.GameObjects.Arc | null = null;
+  playerBleeding = false;
+  playerBleedingUntil = 0;
+  playerBleedAura: Phaser.GameObjects.Arc | null = null;
 
   // Time kit (replaces all inline sand/Time state)
-  private timeKit!: TimeKit;
+  timeKit!: TimeKit;
 
   // Player upgrade state
-  private activeUpgrades: string[] = [];
+  activeUpgrades: string[] = [];
   /** Online: the remote player's owned upgrade slots (from the lobby handshake). */
-  private npcUpgrades: string[] = [];
+  npcUpgrades: string[] = [];
   /** Online: the remote player's mastery slot binds (from the lobby handshake). */
   private npcMasteryBinds: Record<string, string> = {};
   /** Online: whether the remote player has Element Mastery enabled. */
-  private npcMasteryOn = false;
+  npcMasteryOn = false;
   // Mastered Flameshredder — player burns from NPC fireballs
-  private playerBurningUntil = 0;
-  private playerBurnTickAccum = 0;
-  private playerBurnAura: Phaser.GameObjects.Arc | null = null;
-  private playerIntoxicationBar: Phaser.GameObjects.Rectangle | null = null;
+  playerBurningUntil = 0;
+  playerBurnTickAccum = 0;
+  playerBurnAura: Phaser.GameObjects.Arc | null = null;
+  playerIntoxicationBar: Phaser.GameObjects.Rectangle | null = null;
   // (Pressure Charge / Flame Body / Flame Charge state moved to FireKit)
-  private fKeyHeldSince = 0;
-  private fKeyWasDown = false;
+  fKeyHeldSince = 0;
+  fKeyWasDown = false;
 
   // Electricity kit
-  private electricityKit!: ElectricityKit;
+  electricityKit!: ElectricityKit;
 
-  private lightKit!: LightKit;
-  private iceKit!: IceKit;
-  private crystalKit!: CrystalKit;
-  private techKit!: TechnologyKit;
+  lightKit!: LightKit;
+  iceKit!: IceKit;
+  crystalKit!: CrystalKit;
+  techKit!: TechnologyKit;
   // Shared NPC cast ID field — set each frame after doAI() returns
-  private npcCastId: string | null = null;
+  npcCastId: string | null = null;
 
   // Slime kit
-  private slimeKit!: SlimeKit;
+  slimeKit!: SlimeKit;
 
   // (Fate state is now managed by FateKit)
 
   // Gravity kit
-  private gravityKit!: GravityKit;
+  gravityKit!: GravityKit;
 
   // Creation — managed by CreationKit
-  private creationKit!: CreationKit;
+  creationKit!: CreationKit;
 
   // ── Magnet (electricity + slime abstract combined) ───────────────────
-  private magnetKit!: MagnetKit;
+  magnetKit!: MagnetKit;
 
   // ── Metal (electricity + fate abstract combined) — managed by MetalKit ─
-  private metalKit!: MetalKit;
+  metalKit!: MetalKit;
 
   // ── Soul — managed by SoulKit ─────────────────────────────────────────
-  private soulKit!: SoulKit;
+  soulKit!: SoulKit;
 
   // ── Plasma (electricity + light abstract combined) — managed by PlasmaKit ─
-  private plasmaKit!: PlasmaKit;
+  plasmaKit!: PlasmaKit;
 
   // ── Gunpowder — managed by GunpowderKit ──────────────────────────
-  private gunpowderKit!: GunpowderKit;
+  gunpowderKit!: GunpowderKit;
 
   /**
    * Hunt Mastery only (Weak Points + Beastling). Base Hunt is still inline above —
    * the kit reads the state it needs through its adapter.
    */
-  private huntKit!: HuntKit;
-  private huntMasteryOn = false;
+  huntKit!: HuntKit;
+  huntMasteryOn = false;
 
   // ── Rubber — managed by RubberKit ────────────────────────────────
-  private rubberKit!: RubberKit;
+  rubberKit!: RubberKit;
 
   // ── Math (element id `magic`, abstract combined: slime + light) — managed by MathKit ──
-  private mathKit!: MathKit;
+  mathKit!: MathKit;
 
 
   // ── Echo (abstract combined: fate + light) kit ───────────────────────
-  private echoKit!: EchoKit;
+  echoKit!: EchoKit;
 
   // ── Quantum (bonds two elements; the dodge key swaps between them) kit ─
-  private quantumKit!: QuantumKit;
+  quantumKit!: QuantumKit;
   /** Non-null only when the player picked Quantum: the five-slot loadout. */
-  private playerLoadout: QuantumLoadout | null = null;
+  playerLoadout: QuantumLoadout | null = null;
   /**
    * Quantum: every element the loadout carries. `playerIs(id)` is true for all of them, so a
    * carried element's forms, auras, passives and mastery keep running while another is live.
@@ -892,119 +826,119 @@ export class ArenaScene extends Phaser.Scene {
   private inertKeys = new Map<Phaser.Input.Keyboard.Key, Phaser.Input.Keyboard.Key>();
   private inertPointer: Phaser.Input.Pointer | null = null;
   /** Non-null only when the npc side is Quantum: the elements it rotates through, first = start. */
-  private npcQuantumForms: string[] | null = null;
+  npcQuantumForms: string[] | null = null;
   /** Kept so a mid-match re-key can re-issue skin loadouts without losing the npc's. */
-  private npcSkinId: string | null = null;
+  npcSkinId: string | null = null;
 
   // ── Quantum's Third State (the bond's third stop) — managed by QuantumCoreKit ──
-  private quantumCoreKit!: QuantumCoreKit;
+  quantumCoreKit!: QuantumCoreKit;
 
   // ── Subterfuge (abstract combined: slime + fate) kit ──────────────────
-  private subterfugeKit!: SubterfugeKit;
+  subterfugeKit!: SubterfugeKit;
   /** True while Dark Treachery replays a foreign element's Q — hasUpgrade() reports
    * false so copied ultimates never pick up Q+/upgrade behavior. */
-  private foreignCastSuppress = false;
+  foreignCastSuppress = false;
 
   // ── Oil kit ───────────────────────────────────────────────────────────
-  private oilKit!: OilKit;
+  oilKit!: OilKit;
 
   // ── Fire kit ──────────────────────────────────────────────────────────
-  private fireKit!: FireKit;
-  private skinsKit!: SkinsKit;
+  fireKit!: FireKit;
+  skinsKit!: SkinsKit;
   /** Top-right status effect tray. Reads the local player's Fighter, so it works in every mode. */
-  private statusHudKit!: StatusHudKit;
-  private fireMasteryOn = false;
-  private fireBurstWindow: { time: number; dmg: number }[] = [];
-  private fireMasteryTrackedEnemies = new WeakSet<Fighter>();
+  statusHudKit!: StatusHudKit;
+  fireMasteryOn = false;
+  fireBurstWindow: { time: number; dmg: number }[] = [];
+  fireMasteryTrackedEnemies = new WeakSet<Fighter>();
 
   // ── Water mastery ─────────────────────────────────────────────────────
-  private waterMasteryOn = false;
+  waterMasteryOn = false;
   /** Rolling kill timestamps for the Riptide challenge (5 kills inside 3s). */
-  private waterKillWindow: number[] = [];
-  private waterMasteryTrackedEnemies = new WeakSet<Fighter>();
+  waterKillWindow: number[] = [];
+  waterMasteryTrackedEnemies = new WeakSet<Fighter>();
 
   // ── Air kit (mastery only — base air abilities still live in this scene) ──
-  private airKit!: AirKit;
+  airKit!: AirKit;
 
   // ── Oil mastery ───────────────────────────────────────────────────────
-  private oilMasteryOn = false;
+  oilMasteryOn = false;
 
   // ── Earth mastery ─────────────────────────────────────────────────────
-  private earthMasteryOn = false;
+  earthMasteryOn = false;
   // ── Metal mastery ─────────────────────────────────────────────────────
-  private metalMasteryOn = false;
+  metalMasteryOn = false;
   // ── Acid (slime) mastery ──────────────────────────────────────────────
-  private slimeMasteryOn = false;
+  slimeMasteryOn = false;
   // ── Magnet mastery ────────────────────────────────────────────────────
   // ── Time (sand) mastery ───────────────────────────────────────────────
-  private timeMasteryOn = false;
+  timeMasteryOn = false;
   // ── Echo mastery ──────────────────────────────────────────────────────
-  private echoMasteryOn = false;
+  echoMasteryOn = false;
   // ── Soul mastery ──────────────────────────────────────────────────────
-  private soulMasteryOn = false;
+  soulMasteryOn = false;
   // ── Light mastery ─────────────────────────────────────────────────────
-  private lightMasteryOn = false;
+  lightMasteryOn = false;
 
   // ── Shadow mastery ─────────────────────────────────────────────────────
-  private shadowMasteryOn = false;
-  private iceMasteryOn = false;
-  private shadowMasteryTrackedEnemies = new WeakSet<Fighter>();
+  shadowMasteryOn = false;
+  iceMasteryOn = false;
+  shadowMasteryTrackedEnemies = new WeakSet<Fighter>();
 
   // ── Crystal mastery ──────────────────────────────────────────────────
-  private crystalMasteryOn = false;
+  crystalMasteryOn = false;
 
   // ── Electricity mastery ────────────────────────────────────────────────
-  private electricityMasteryOn = false;
+  electricityMasteryOn = false;
 
   // ── Gravity mastery ─────────────────────────────────────────────────────
-  private gravityMasteryOn = false;
+  gravityMasteryOn = false;
 
   // ── Life mastery ──────────────────────────────────────────────────────
-  private lifeMasteryOn = false;
+  lifeMasteryOn = false;
 
   // ── Creation mastery ──────────────────────────────────────────────────
-  private creationMasteryOn = false;
-  private rubberMasteryOn = false;
-  private technologyMasteryOn = false;
-  private gunpowderMasteryOn = false;
-  private growthMasteryOn = false;
-  private subterfugeMasteryOn = false;
-  private plasmaMasteryOn = false;
-  private soundMasteryOn = false;
-  private illusionMasteryOn = false;
-  private duneMasteryOn = false;
-  private passionMasteryOn = false;
-  private magmaMasteryOn = false;
-  private bindMasteryOn = false;
-  private deathMasteryOn = false;
-  private chalkMasteryOn = false;
-  private psychicMasteryOn = false;
-  private depthsMasteryOn = false;
-  private ruinMasteryOn = false;
-  private marrowMasteryOn = false;
-  private waxMasteryOn = false;
-  private dreamMasteryOn = false;
-  private tempestMasteryOn = false;
-  private mythMasteryOn = false;
-  private clayMasteryOn = false;
-  private gluttonyMasteryOn = false;
-  private fortuneMasteryOn = false;
-  private magnetMasteryOn = false;
-  private radiationMasteryOn = false;
-  private paperMasteryOn = false;
-  private justiceMasteryOn = false;
+  creationMasteryOn = false;
+  rubberMasteryOn = false;
+  technologyMasteryOn = false;
+  gunpowderMasteryOn = false;
+  growthMasteryOn = false;
+  subterfugeMasteryOn = false;
+  plasmaMasteryOn = false;
+  soundMasteryOn = false;
+  illusionMasteryOn = false;
+  duneMasteryOn = false;
+  passionMasteryOn = false;
+  magmaMasteryOn = false;
+  bindMasteryOn = false;
+  deathMasteryOn = false;
+  chalkMasteryOn = false;
+  psychicMasteryOn = false;
+  depthsMasteryOn = false;
+  ruinMasteryOn = false;
+  marrowMasteryOn = false;
+  waxMasteryOn = false;
+  dreamMasteryOn = false;
+  tempestMasteryOn = false;
+  mythMasteryOn = false;
+  clayMasteryOn = false;
+  gluttonyMasteryOn = false;
+  fortuneMasteryOn = false;
+  magnetMasteryOn = false;
+  radiationMasteryOn = false;
+  paperMasteryOn = false;
+  justiceMasteryOn = false;
 
   // ── Items kit ─────────────────────────────────────────────────────────
   private itemsKit!: ItemsKit;
   private artifactsKit!: ArtifactsKit;
 
   // ── Fate kit ──────────────────────────────────────────────────────────
-  private fateKit!: FateKit;
-  private fateMasteryOn = false;
+  fateKit!: FateKit;
+  fateMasteryOn = false;
 
   // Shared world effects (owner-aware)
-  private puddles: Puddle[] = [];
-  private geysers: Geyser[] = [];
+  puddles: Puddle[] = [];
+  geysers: Geyser[] = [];
   private painRainShadows: PainRainShadow[] = [];
 
   // ── Perk state ───────────────────────────────────────────────
@@ -1014,18 +948,18 @@ export class ArenaScene extends Phaser.Scene {
   private purgePriorCooldownMult = 1;
   private purgePulseTween: Phaser.Tweens.Tween | null = null;
   // Rage perk (Hunt): rage meter
-  private playerHuntRage = 0;
+  playerHuntRage = 0;
   private npcHuntRage    = 0;
   private playerHuntRageBar: Phaser.GameObjects.Rectangle | null = null;
   private npcHuntRageBar: Phaser.GameObjects.Rectangle | null = null;
-  private playerHuntRageTriggeredBeast = false;
+  playerHuntRageTriggeredBeast = false;
   private npcHuntRageTriggeredBeast    = false;
 
   constructor() {
     super({ key: 'ArenaScene' });
   }
 
-  create(data: { elementId: string; enemyElementId?: string; difficulty?: number; mutations?: string[]; starredMutations?: string[]; mode?: string; invasionDifficulty?: string; invasionMap?: 'city' | 'mansion'; invasionParty?: number; gauntlet?: import('../data/GauntletData').GauntletState; playerPerk?: string | null; npcPerk?: string | null; npcLoadout?: import('../data/NpcLoadout').NpcLoadout; campaign?: { slot: 0 | 1 | 2; worldId: string; fightId: string; isChallenge: boolean; hardMode?: boolean }; npcQuantumForms?: string[]; hpMult?: number; npcOutgoingDamageMult?: number; bounty?: { key: string; reward: number }; bossHard?: boolean; bossId?: string; isles?: IslesFightPayload; tagTeam?: TagTeamState; secretMode?: string; secretMap?: string; duoEnemyElementId?: string; secretTag?: SecretTagState; stabilize?: { result: string }; reality?: RealityRunPayload; online?: { isHost: boolean; npcUpgrades?: string[]; npcMasteryBinds?: Record<string, string>; npcMasteryOn?: boolean; npcSkin?: string | null; mySlot?: number; npcSlot?: number; extraAllies?: CoopAllySpec[] }; ranked?: import('../data/RankedData').RankedSeries; npcDifficulty?: DifficultyConfig }): void {
+  create(data: ArenaSceneData): void {
     this.selectedElementId = data.elementId ?? 'fire';
     // ── Secret modes ────────────────────────────────────────────────
     this.secretMode = data.secretMode ?? null;
@@ -1179,2735 +1113,9 @@ export class ArenaScene extends Phaser.Scene {
 
     this.npcCastId = null;
 
-    // Soul kit construction / reset
-    if (this.soulKit) {
-      this.soulKit.reset();
-    } else {
-      const arena = this;
-      const soulApi: SoulArenaApi = {
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get scene() { return arena as Phaser.Scene; },
-        get projectiles() { return arena.projectiles; },
-        get eKey() { return arena.keyFor('soul', arena.eKey); },
-        get rKey() { return arena.keyFor('soul', arena.rKey); },
-        get fKey() { return arena.keyFor('soul', arena.fKey); },
-        get qKey() { return arena.keyFor('soul', arena.qKey); },
-        get elementId() { return arena.liveElementFor('soul'); },
-        get npcElementId() { return arena.npcElementId; },
-        get isInvasion() { return arena.isInvasion; },
-        get isAmalgamBoss() { return arena.worldBossId === 'amalgam'; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        hasUpgrade: (slot) => arena.hasUpgradeFor('soul', slot),
-        hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
-        broadcastMasteryCast: (id) => arena.broadcastMasteryCast(id),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        soulColor: (owner, base) => arena.skinsKit.soulColor(owner, base),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        dealAoeDamageFromOwner: (x, y, r, d, owner) => arena.dealAoeDamageFromOwner(x, y, r, d, owner),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        buildNpcContext: (x, y) => arena.buildNpcContext(x, y),
-        get masteryActive() { return arena.soulMasteryOn && arena.playerIs('soul'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'soul'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('soul', slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('soul')) PlayerData.addMasteryStat('soul', key, amount);
-        },
-      };
-      this.soulKit = new SoulKit(soulApi);
-    }
-
-    this.playerBleeding = false;
-    if (this.playerBleedAura) { this.playerBleedAura.destroy(); this.playerBleedAura = null; }
-    this.huntNormalHudCards = []; this.huntBeastHudCards = []; this.huntHybridHudCards = [];
-    this.justiceGroundHudCards = []; this.justiceFlightHudCards = [];
-    this.savorSugarHudCards = []; this.savorSaltHudCards = []; this.savorSugarFills = []; this.savorSaltFills = [];
-    this.justiceGroundFills = []; this.justiceFlightFills = [];
-    this.huntNormalFills = []; this.huntBeastFills = []; this.huntHybridFills = [];
-
-    // Hunt kit construction / reset — all three forms plus the mastery layer
-    if (this.huntKit) {
-      this.huntKit.reset();
-    } else {
-      const arena = this;
-      const huntApi: HuntArenaApi = {
-        get scene() { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get eKey() { return arena.keyFor('hunt', arena.eKey); },
-        get rKey() { return arena.keyFor('hunt', arena.rKey); },
-        get fKey() { return arena.keyFor('hunt', arena.fKey); },
-        get qKey() { return arena.keyFor('hunt', arena.qKey); },
-        get pointerWasDown() { return arena.pointerWasDown; },
-        get elementId() { return arena.liveElementFor('hunt'); },
-        get npcElementId() { return arena.npcElementId; },
-        get isDodging() { return arena.isDodging; },
-        set isDodging(v: boolean) { arena.isDodging = v; },
-        get aimX() { return arena.input.activePointer.worldX; },
-        get aimY() { return arena.input.activePointer.worldY; },
-        huntColor: (owner, base) => arena.skinsKit.huntColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        hasUpgrade: (slot) => arena.hasUpgradeFor('hunt', slot),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        dealAoeDamageFromOwner: (x, y, r, d, o, ex) => arena.dealAoeDamageFromOwner(x, y, r, d, o, ex),
-        getNearestEnemy: (x, y) => arena.getNearestEnemy(x, y),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setHudForm: (form) => arena.huntSetHudForm(form),
-        get masteryActive() { return arena.huntMasteryOn && arena.playerIs('hunt'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'hunt'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('hunt', slot),
-        broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('hunt')) PlayerData.addMasteryStat('hunt', key, amount);
-        },
-        setStatusIndicator: (id, status) => arena.setStatusIndicator(id, status),
-      };
-      this.huntKit = new HuntKit(huntApi);
-    }
-
-    // Registered kits (Fear, and every element added after it): built once, reset every match.
-    this.fearPlayerYankUntil = 0;
-    if (this.kits.size) this.kits.resetAll(); else this.registerKits();
-
-    // Time kit reset
-    if (this.timeKit) { this.timeKit.reset(); }
-
-    // Creation reset
-    if (this.creationKit) {
-      this.creationKit.reset();
-    } else {
-      const arena = this;
-      const creationApi: CreationArenaApi = {
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get scene(): Phaser.Scene { return arena; },
-        get projectiles() { return arena.projectiles; },
-        get eKey() { return arena.keyFor('creation', arena.eKey); },
-        get rKey() { return arena.keyFor('creation', arena.rKey); },
-        get fKey() { return arena.keyFor('creation', arena.fKey); },
-        get qKey() { return arena.keyFor('creation', arena.qKey); },
-        get spaceKey() { return arena.keyFor('creation', arena.spaceKey); },
-        get elementId() { return arena.liveElementFor('creation'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        get isDodging() { return arena.isDodging; },
-        get pointerWasDown() { return arena.pointerWasDown; },
-        get aimX() { return arena.input.activePointer.worldX; },
-        get aimY() { return arena.input.activePointer.worldY; },
-        get npcSpeedMult() { return arena.npcSpeedMult; },
-        set npcSpeedMult(v: number) { arena.npcSpeedMult = v; },
-        hasUpgrade: (slot) => arena.hasUpgradeFor('creation', slot),
-        hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        getNearestEnemy: (x, y) => arena.getNearestEnemy(x, y),
-        setStatusIndicator: (id, status) => arena.setStatusIndicator(id, status),
-        pushFighterOutOfRect: (body, bx, by, bw, bh) => arena.pushFighterOutOfRect(body, bx, by, bw, bh),
-        creationColor: (owner, base) => arena.skinsKit.creationColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        get abilityBars() { return arena.abilityBars; },
-        get masteryActive() { return arena.creationMasteryOn && arena.playerIs('creation'); },
-        masteryBindFor: (slot) => arena.masteryBindForElement('creation', slot),
-        broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('creation')) PlayerData.addMasteryStat('creation', key, amount);
-        },
-      };
-      this.creationKit = new CreationKit(creationApi);
-    }
-
-    // Gravity reset
-    if (this.gravityKit) {
-      this.gravityKit.reset();
-    } else {
-      const arena = this;
-      const gravityApi: GravityArenaApi = {
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get scene(): Phaser.Scene { return arena; },
-        get projectiles() { return arena.projectiles; },
-        get eKey() { return arena.keyFor('gravity', arena.eKey); },
-        get fKey() { return arena.keyFor('gravity', arena.fKey); },
-        get rKey() { return arena.keyFor('gravity', arena.rKey); },
-        get qKey() { return arena.keyFor('gravity', arena.qKey); },
-        get wKey() { return arena.wKey; },
-        get aKey() { return arena.aKey; },
-        get sKey() { return arena.sKey; },
-        get dKey() { return arena.dKey; },
-        get elementId() { return arena.liveElementFor('gravity'); },
-        get npcElementId() { return arena.npcElementId; },
-        get aimX() { return arena.input.activePointer.worldX; },
-        get aimY() { return arena.input.activePointer.worldY; },
-        gravityColor: (owner, base) => arena.skinsKit.gravityColor(owner, base),
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        hasUpgrade: (slot) => arena.hasUpgradeFor('gravity', slot),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        spawnQuakeWave: (owner, x, y) => arena.earthKit.spawnQuakeWave(owner, x, y),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        getNearestEnemy: (x, y) => arena.getNearestEnemy(x, y),
-        get masteryActive() { return arena.gravityMasteryOn && arena.playerIs('gravity'); },
-        masteryBindFor: (slot) => arena.masteryBindForElement('gravity', slot),
-        broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('gravity')) PlayerData.addMasteryStat('gravity', key, amount);
-        },
-      };
-      this.gravityKit = new GravityKit(gravityApi);
-    }
-
-    // Growth reset
-    if (this.growthKit) {
-      this.growthKit.reset();
-    } else {
-      const arena = this;
-      const growthApi: GrowthArenaApi = {
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get scene(): Phaser.Scene { return arena; },
-        get enemies() { return arena.reachableEnemies; },
-        get projectiles() { return arena.projectiles; },
-        get elementId() { return arena.liveElementFor('growth'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get width() { return arena.scale.width; },
-        get hpBarY() { return arena.hpBarY; },
-        get hpBarW() { return arena.hpBarW; },
-        get hpBarH() { return arena.hpBarH; },
-        get eKey() { return arena.keyFor('growth', arena.eKey); },
-        get rKey() { return arena.keyFor('growth', arena.rKey); },
-        get fKey() { return arena.keyFor('growth', arena.fKey); },
-        get qKey() { return arena.keyFor('growth', arena.qKey); },
-        get spaceKey() { return arena.keyFor('growth', arena.spaceKey); },
-        get pointerWasDown() { return arena.pointerWasDown; },
-        get nukeChanneling() { return arena.nukeChanneling; },
-        get abilityBars() { return arena.abilityBars; },
-        hasUpgrade: (slot) => arena.hasUpgradeFor('growth', slot),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        growthColor: (owner, base) => arena.skinsKit.growthColor(owner, base),
-        getNearestEnemy: (x, y) => arena.getNearestEnemy(x, y),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        buildNpcContext: (x, y) => arena.buildNpcContext(x, y),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('growth')) PlayerData.addMasteryStat('growth', key, amount);
-        },
-        recordMasteryBest: (key, value) => {
-          if (arena.playerIs('growth')) PlayerData.recordMasteryBest('growth', key, value);
-        },
-        getMasteryStat: (key) => PlayerData.getMasteryStat('growth', key),
-        get masteryActive() { return arena.growthMasteryOn && arena.playerIs('growth'); },
-        get npcMasteryActive() { return arena.npcMasteryActive && arena.npcElement.id === 'growth'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('growth', slot),
-      };
-      this.growthKit = new GrowthKit(growthApi);
-    }
-    this.playerToxicUntil = 0; this.playerToxicDps = 0; this.playerToxicTickAccum = 0;
-    if (this.playerToxicAura) { this.playerToxicAura.destroy(); this.playerToxicAura = null; }
-
-    // Each player always uses their own equipped upgrades — online too. The peer's
-    // sim reproduces the opponent's upgraded abilities via the lobby handshake
-    // (npcUpgrades → hasNpcUpgrade, honored in each kit's NPC replay path).
-    this.activeUpgrades = this.cityRun ? []
-      : this.playerLoadout ? upgradesFor(this.playerLoadout, this.elementId)
-      : PlayerData.getActiveUpgrades(this.elementId);
-    this.playerElement = withAltUlt(this.playerElement, this.activeUpgrades);
-    this.playerBurningUntil = 0;
-    this.playerBurnTickAccum = 0;
-    this.playerBurnAura = null;
-    this.playerIntoxicationBar = null;
-    this.fKeyHeldSince = 0;
-    this.fKeyWasDown = false;
-    // Quantum's binds are answered live by `quantumBindFor` rather than read from a table.
-    this.masterySlotBinds = PlayerData.isMasteryEnabled(this.elementId) && !this.cityRun && !this.playerLoadout
-      ? PlayerData.getMasteryBinds(this.elementId)
-      : {};
-    this.fireBurstWindow = [];
-    this.fireMasteryTrackedEnemies = new WeakSet<Fighter>();
-    this.applyMasteryFlags();
-    if (this.cityRun) this.setOwnMastery(false);
-    this.waterKillWindow = [];
-    this.waterMasteryTrackedEnemies = new WeakSet<Fighter>();
-    this.shadowMasteryTrackedEnemies = new WeakSet<Fighter>();
-    // FireKit adapter
-    if (this.fireKit) {
-      this.fireKit.reset();
-    } else {
-      const arena = this;
-      const fireApi: FireArenaApi = {
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get scene(): Phaser.Scene { return arena; },
-        get projectiles() { return arena.projectiles; },
-        get eKey() { return arena.keyFor('fire', arena.eKey); },
-        get fKey() { return arena.keyFor('fire', arena.fKey); },
-        get rKey() { return arena.keyFor('fire', arena.rKey); },
-        get qKey() { return arena.keyFor('fire', arena.qKey); },
-        get nukeChanneling() { return arena.nukeChanneling; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        get masteryActive() { return arena.fireMasteryOn && arena.playerIs('fire'); },
-        get isOnline() { return arena.isOnline; },
-        get playerBurning() { return arena.playerBurningUntil > arena.time.now; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('fire', slot),
-        broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-        lockCaster: (ms) => { arena.nukeChanneling = true; arena.nukeChannelEnd = arena.time.now + ms; (arena.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0); },
-        hasUpgrade: (slot) => arena.hasUpgradeFor('fire', slot),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        fireColor: (owner, base) => arena.skinsKit.fireColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        unlockAchievement: (id) => arena.unlockAchievement(id),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        damagePlayerTargets: (cx, cy, r, d, col) => arena.damagePlayerTargets(cx, cy, r, d, col),
-        dealFlameNukeDamage: (cx, cy, r, d) => arena.dealFlameNukeDamage(cx, cy, r, d),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('fire')) PlayerData.addMasteryStat('fire', key, amount);
-        },
-        setStatusIndicator: (id, status) => arena.setStatusIndicator(id, status),
-        clearPlayerDots: () => {
-          arena.playerBurningUntil = 0;
-          arena.playerToxicUntil = 0;
-          arena.playerBleeding = false;
-          arena.playerBleedingUntil = 0;
-        },
-      };
-      this.fireKit = new FireKit(fireApi);
-    }
-    // SkinsKit adapter — renders each side's equipped skin
-    if (this.skinsKit) {
-      this.skinsKit.reset();
-    } else {
-      const arena = this;
-      const skinsApi: SkinsArenaApi = {
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get scene(): Phaser.Scene { return arena; },
-        get projectiles() { return arena.projectiles; },
-        bodyLocked: (owner) => owner === 'player' ? !!arena.playerLoadout : arena.npcSelectedElementId === 'quantum',
-      };
-      this.skinsKit = new SkinsKit(skinsApi);
-    }
-    this.npcSkinId = data.online?.npcSkin ?? null;
-    this.skinsKit.setLoadouts(PlayerData.getEquippedSkin(this.elementId), this.npcSkinId);
-    // StatusHudKit adapter — top-left effect indicator tray
-    if (this.statusHudKit) {
-      this.statusHudKit.reset();
-    } else {
-      const arena = this;
-      const statusHudApi: StatusHudArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get isInvasion() { return arena.isInvasion; },
-      };
-      this.statusHudKit = new StatusHudKit(statusHudApi);
-    }
-    // WaterKit adapter
-    if (this.waterKit) {
-      this.waterKit.reset();
-    } else {
-      const arena = this;
-      const waterApi: WaterArenaApi = {
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get scene(): Phaser.Scene { return arena; },
-        get projectiles() { return arena.projectiles; },
-        get isInvasion() { return arena.isInvasion; },
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        dealAoeDamageFromOwner: (x, y, r, d, o, ex) => arena.dealAoeDamageFromOwner(x, y, r, d, o, ex),
-        get eKey() { return arena.keyFor('water', arena.eKey); },
-        get rKey() { return arena.keyFor('water', arena.rKey); },
-        get fKey() { return arena.keyFor('water', arena.fKey); },
-        get qKey() { return arena.keyFor('water', arena.qKey); },
-        get geysers() { return arena.geysers; },
-        get puddles() { return arena.puddles; },
-        get nukeChanneling() { return arena.nukeChanneling; },
-        get npcAimOffsetDeg() { return arena.npcDifficulty.aimOffsetDeg; },
-        get masteryActive() { return arena.waterMasteryOn && arena.playerIs('water'); },
-        broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-        masteryBindFor: (slot) => arena.masteryBindForElement('water', slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('water')) PlayerData.addMasteryStat('water', key, amount);
-        },
-        isPlayerWater: () => arena.playerIs('water'),
-        isNpcWater: () => arena.npcElement.id === 'water',
-        waterColor: (owner, base) => arena.skinsKit.waterColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        unlockAchievement: (id) => arena.unlockAchievement(id),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        hasUpgrade: (slot) => arena.hasUpgradeFor('water', slot),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        lockCaster: (ms) => { arena.nukeChanneling = true; arena.nukeChannelEnd = arena.time.now + ms; (arena.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0); },
-        releaseCaster: () => { arena.nukeChanneling = false; },
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        removeGeyser: (g) => {
-          const idx = arena.geysers.indexOf(g);
-          if (idx !== -1) { g.sprite.destroy(); arena.geysers.splice(idx, 1); }
-        },
-        setPlayerGeyserBuffUntil: (t) => { arena.playerGeyserBuffUntil = t; },
-        setNpcGeyserBuffUntil: (t) => { arena.npcGeyserBuffUntil = t; },
-      };
-      this.waterKit = new WaterKit(waterApi);
-    }
-    // AirKit adapter
-    if (this.airKit) {
-      this.airKit.reset();
-    } else {
-      const arena = this;
-      const airApi: AirArenaApi = {
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get scene(): Phaser.Scene { return arena; },
-        get projectiles() { return arena.projectiles; },
-        get eKey() { return arena.keyFor('air', arena.eKey); },
-        get rKey() { return arena.keyFor('air', arena.rKey); },
-        get fKey() { return arena.keyFor('air', arena.fKey); },
-        get qKey() { return arena.keyFor('air', arena.qKey); },
-        get nukeChanneling() { return arena.nukeChanneling; },
-        get isPlayerAir() { return arena.playerIs('air'); },
-        get isNpcAir() { return arena.npcElement.id === 'air'; },
-        get isOnline() { return arena.isOnline; },
-        get isInvasion() { return arena.isInvasion; },
-        get npcSlack() { return arena.npcDifficulty?.castSkipChance ?? 0; },
-        // The lunge and the Tornado Blade drive the player's body, so they have to *set* this.
-        get isDodging() { return arena.isDodging; },
-        set isDodging(v: boolean) { arena.isDodging = v; },
-        get pointerX() { return arena.input.activePointer.worldX; },
-        get pointerY() { return arena.input.activePointer.worldY; },
-        get worldBounds() { return arena.physics.world.bounds; },
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        spawnDamageNumber: (x, y, amount) => arena.spawnDamageNumber(x, y, amount),
-        spawnHitFlash: (x, y, color) => arena.spawnHitFlash(x, y, color),
-        airColor: (owner, base) => arena.skinsKit.airColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        unlockAchievement: (id) => arena.unlockAchievement(id),
-        broadcast: (id) => arena.broadcastMasteryCast(id),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-      };
-      this.airKit = new AirKit(airApi);
-    }
-    // LifeKit adapter
-    if (this.lifeKit) {
-      this.lifeKit.reset();
-    } else {
-      const arena = this;
-      const lifeApi: LifeArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get projectiles() { return arena.projectiles; },
-        get eKey() { return arena.keyFor('life', arena.eKey); },
-        get rKey() { return arena.keyFor('life', arena.rKey); },
-        get fKey() { return arena.keyFor('life', arena.fKey); },
-        get qKey() { return arena.keyFor('life', arena.qKey); },
-        isPlayerLife: () => arena.playerIs('life'),
-        isNpcLife: () => arena.npcElementId === 'life',
-        get masteryActive() { return arena.lifeMasteryOn && arena.playerIs('life'); },
-        masteryBindFor: (slot) => arena.masteryBindForElement('life', slot),
-        lifeColor: (owner, base) => arena.skinsKit.lifeColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('life')) PlayerData.addMasteryStat('life', key, amount);
-        },
-        hasUpgrade: (slot) => arena.hasUpgradeFor('life', slot),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
-        get isDodging() { return arena.isDodging; },
-        broadcast: (id) => arena.broadcastMasteryCast(id),
-        get isOnline() { return arena.isOnline; },
-      };
-      this.lifeKit = new LifeKit(lifeApi);
-    }
-    // ElectricityKit adapter
-    if (!this.electricityKit) {
-      const arena = this;
-      const electricityApi: ElectricityArenaApi = {
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get scene(): Phaser.Scene { return arena; },
-        get projectiles() { return arena.projectiles; },
-        get eKey() { return arena.keyFor('electricity', arena.eKey); },
-        get fKey() { return arena.keyFor('electricity', arena.fKey); },
-        get rKey() { return arena.keyFor('electricity', arena.rKey); },
-        get qKey() { return arena.keyFor('electricity', arena.qKey); },
-        get elementId() { return arena.liveElementFor('electricity'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get npcCastId() { return arena.npcCastId; },
-        hasUpgrade: (slot) => arena.hasUpgradeFor('electricity', slot),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        electricityColor: (owner, base) => arena.skinsKit.electricityColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        get playerSpeedMult() { return arena.playerSpeedMult; },
-        set playerSpeedMult(v: number) { arena.playerSpeedMult = v; },
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        getNearestEnemy: (x, y) => arena.getNearestEnemy(x, y),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        get masteryActive() { return arena.electricityMasteryOn && arena.playerIs('electricity'); },
-        masteryBindFor: (slot) => arena.masteryBindForElement('electricity', slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('electricity')) PlayerData.addMasteryStat('electricity', key, amount);
-        },
-      };
-      this.electricityKit = new ElectricityKit(electricityApi);
-    }
-    this.electricityKit.reset(this.playerIs('electricity'));
-
-    // SoundKit adapter
-    if (this.soundKit) {
-      this.soundKit.reset();
-    } else {
-      const arena = this;
-      const soundApi: SoundArenaApi = {
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get scene(): Phaser.Scene { return arena; },
-        get eKey() { return arena.keyFor('sound', arena.eKey); },
-        get rKey() { return arena.keyFor('sound', arena.rKey); },
-        get fKey() { return arena.keyFor('sound', arena.fKey); },
-        get qKey() { return arena.keyFor('sound', arena.qKey); },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        get isOnline() { return arena.isOnline; },
-        get npcLevel() { return arena.npcDifficulty?.level ?? 3; },
-        get masteryActive() { return arena.soundMasteryOn && arena.playerIs('sound'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'sound'; },
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        hasUpgrade: (owner, slot) => (owner === 'player' ? arena.hasUpgradeFor('sound', slot) : arena.hasNpcUpgrade(slot)),
-        isSound: (owner) => (owner === 'player' ? arena.elementId : arena.npcElement.id) === 'sound',
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        setStatusIndicator: (id, st) => arena.setStatusIndicator(id, st),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        soundColor: (owner, base) => arena.skinsKit.soundColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        broadcastMasteryCast: (id) => arena.broadcastMasteryCast(id),
-        get isInvasion() { return arena.isInvasion; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('sound', slot),
-        npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('sound')) PlayerData.addMasteryStat('sound', key, amount);
-        },
-        get hpBarY() { return arena.hpBarY; },
-        get hpBarH() { return arena.hpBarH; },
-      };
-      this.soundKit = new SoundKit(soundApi);
-    }
-
-    // LightKit adapter
-    if (this.lightKit) {
-      this.lightKit.reset();
-    } else {
-      const arena = this;
-      const lightApi: LightArenaApi = {
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get scene(): Phaser.Scene { return arena; },
-        get projectiles() { return arena.projectiles; },
-        get eKey() { return arena.keyFor('light', arena.eKey); },
-        get fKey() { return arena.keyFor('light', arena.fKey); },
-        get rKey() { return arena.keyFor('light', arena.rKey); },
-        get qKey() { return arena.keyFor('light', arena.qKey); },
-        get npcCastId() { return arena.npcCastId; },
-        get enemies() { return arena.reachableEnemies; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        get hpBarY() { return arena.hpBarY; },
-        get hpBarW() { return arena.hpBarW; },
-        get hpBarH() { return arena.hpBarH; },
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        getNearestEnemy: (x, y) => arena.getNearestEnemy(x, y),
-        hasUpgrade: (slot) => arena.hasUpgradeFor('light', slot),
-        hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        lightColor: (owner, base) => arena.skinsKit.lightColor(owner, base),
-        get masteryActive() { return arena.lightMasteryOn && arena.playerIs('light'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'light'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('light', slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('light')) PlayerData.addMasteryStat('light', key, amount);
-        },
-        broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-        get isOnline() { return arena.isOnline; },
-        setStatusIndicator: (id, status) => arena.setStatusIndicator(id, status),
-      };
-      this.lightKit = new LightKit(lightApi);
-    }
-
-    // IceKit adapter
-    if (this.iceKit) {
-      this.iceKit.reset();
-    } else {
-      const arena = this;
-      const iceApi: IceArenaApi = {
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get scene(): Phaser.Scene { return arena; },
-        get projectiles() { return arena.projectiles; },
-        get eKey() { return arena.keyFor('ice', arena.eKey); },
-        get fKey() { return arena.keyFor('ice', arena.fKey); },
-        get rKey() { return arena.keyFor('ice', arena.rKey); },
-        get qKey() { return arena.keyFor('ice', arena.qKey); },
-        get pointerWasDown() { return arena.pointerWasDown; },
-        get nukeChanneling() { return arena.nukeChanneling; },
-        get isInvasion() { return arena.isInvasion; },
-        hasUpgrade: (slot) => arena.hasUpgradeFor('ice', slot),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        applyNpcSpeedMult: (f) => { arena.npcSpeedMult *= f; },
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        pointToSegmentDist: (px, py, ax, ay, bx, by) => arena.pointToSegmentDist(px, py, ax, ay, bx, by),
-        iceColor: (owner, base) => arena.skinsKit.iceColor(owner, base),
-        get masteryActive() { return arena.iceMasteryOn && arena.playerIs('ice'); },
-        masteryBindFor: (slot) => arena.masteryBindForElement('ice', slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('ice')) PlayerData.addMasteryStat('ice', key, amount);
-        },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'ice'; },
-        npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-        get npcAutonomous() { return !arena.isOnline; },
-      };
-      this.iceKit = new IceKit(iceApi);
-    }
-
-    // CrystalKit adapter
-    if (this.crystalKit) {
-      this.crystalKit.reset();
-    } else {
-      const arena = this;
-      const crystalApi: CrystalArenaApi = {
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get scene(): Phaser.Scene { return arena; },
-        get projectiles() { return arena.projectiles; },
-        get eKey() { return arena.keyFor('crystal', arena.eKey); },
-        get fKey() { return arena.keyFor('crystal', arena.fKey); },
-        get rKey() { return arena.keyFor('crystal', arena.rKey); },
-        get qKey() { return arena.keyFor('crystal', arena.qKey); },
-        get nukeChanneling() { return arena.nukeChanneling; },
-        get elementId() { return arena.liveElementFor('crystal'); },
-        get npcElementId() { return arena.npcElement.id; },
-        hasUpgrade: (slot) => arena.hasUpgradeFor('crystal', slot),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        crystalColor: (owner, base) => arena.skinsKit.crystalColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        get masteryActive() { return arena.crystalMasteryOn && arena.playerIs('crystal'); },
-        masteryBindFor: (slot) => arena.masteryBindForElement('crystal', slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('crystal')) PlayerData.addMasteryStat('crystal', key, amount);
-        },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'crystal'; },
-        npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-        get npcAutonomous() { return !arena.isOnline; },
-      };
-      this.crystalKit = new CrystalKit(crystalApi);
-    }
-
-    // EarthKit adapter
-    if (this.earthKit) {
-      this.earthKit.reset();
-    } else {
-      const arena = this;
-      const earthApi: EarthArenaApi = {
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get scene(): Phaser.Scene { return arena; },
-        get enemies() { return arena.reachableEnemies; },
-        get eKey() { return arena.keyFor('earth', arena.eKey); },
-        get fKey() { return arena.keyFor('earth', arena.fKey); },
-        get rKey() { return arena.keyFor('earth', arena.rKey); },
-        get qKey() { return arena.keyFor('earth', arena.qKey); },
-        get npcCastId() { return arena.npcCastId; },
-        get pointerWasDown() { return arena.pointerWasDown; },
-        get elementId() { return arena.liveElementFor('earth'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        get playerAbilities() { return arena.playerElement.abilities; },
-        get abilityBars() { return arena.abilityBars; },
-        get isDodging() { return arena.isDodging; },
-        set isDodging(v: boolean) { arena.isDodging = v; },
-        hasUpgrade: (slot) => arena.hasUpgradeFor('earth', slot),
-        hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        get masteryActive() { return arena.earthMasteryOn && arena.playerIs('earth'); },
-        masteryBindFor: (slot) => arena.masteryBindForElement('earth', slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('earth')) PlayerData.addMasteryStat('earth', key, amount);
-        },
-        earthColor: (owner, base) => arena.skinsKit.earthColor(owner, base),
-      };
-      this.earthKit = new EarthKit(earthApi);
-      this.earthKit.reset();
-    }
-
-    // ShadowKit adapter
-    if (this.shadowKit) {
-      this.shadowKit.reset();
-    } else {
-      const arena = this;
-      const shadowApi: ShadowArenaApi = {
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get scene(): Phaser.Scene { return arena; },
-        get eKey() { return arena.keyFor('shadow', arena.eKey); },
-        get fKey() { return arena.keyFor('shadow', arena.fKey); },
-        get rKey() { return arena.keyFor('shadow', arena.rKey); },
-        get qKey() { return arena.keyFor('shadow', arena.qKey); },
-        get nukeChanneling() { return arena.nukeChanneling; },
-        get pointerWasDown() { return arena.pointerWasDown; },
-        get isOnline() { return arena.isOnline; },
-        get elementId() { return arena.liveElementFor('shadow'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        get npcSpeedMult() { return arena.npcSpeedMult; },
-        get npcNukeChanneling() { return arena.npcNukeChanneling; },
-        set npcNukeChanneling(v: boolean) { arena.npcNukeChanneling = v; },
-        get hpBarY() { return arena.hpBarY; },
-        get hpBarW() { return arena.hpBarW; },
-        get hpBarH() { return arena.hpBarH; },
-        hasUpgrade: (slot) => arena.hasUpgradeFor('shadow', slot),
-        hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        shadowColor: (owner, base) => arena.skinsKit.shadowColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        unlockAchievement: (id) => arena.unlockAchievement(id),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        get masteryActive() { return arena.shadowMasteryOn && arena.playerIs('shadow'); },
-        masteryBindFor: (slot) => arena.masteryBindForElement('shadow', slot),
-        broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('shadow')) PlayerData.addMasteryStat('shadow', key, amount);
-        },
-      };
-      this.shadowKit = new ShadowKit(shadowApi);
-    }
-
-    if (this.slimeKit) {
-      this.slimeKit.reset();
-    } else {
-      const arena = this;
-      const slimeApi: SlimeArenaApi = {
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get scene(): Phaser.Scene { return arena; },
-        get eKey() { return arena.keyFor('slime', arena.eKey); },
-        get fKey() { return arena.keyFor('slime', arena.fKey); },
-        get rKey() { return arena.keyFor('slime', arena.rKey); },
-        get qKey() { return arena.keyFor('slime', arena.qKey); },
-        get pointerWasDown() { return arena.pointerWasDown; },
-        get projectiles() { return arena.projectiles; },
-        get projectileRegistry() { return arena.techProjReg; },
-        get elementId() { return arena.liveElementFor('slime'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get bounds() { return arena.physics.world.bounds; },
-        get isOnline() { return arena.isOnline; },
-        get isInvasion() { return arena.isInvasion; },
-        get playerDodging() { return arena.isDodging; },
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        acidColor: (owner, base) => arena.skinsKit.acidColor(owner, base),
-        hasUpgrade: (owner, slot) => (owner === 'player' ? arena.hasUpgradeFor('slime', slot) : arena.hasNpcUpgrade(slot)),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        broadcast: (id) => arena.broadcastMasteryCast(id),
-        get masteryActive() { return arena.slimeMasteryOn && arena.playerIs('slime'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'slime'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('slime', slot),
-        npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('slime')) PlayerData.addMasteryStat('slime', key, amount);
-        },
-        recordMasteryBest: (key, value) => {
-          if (arena.playerIs('slime')) PlayerData.recordMasteryBest('slime', key, value);
-        },
-      };
-      this.slimeKit = new SlimeKit(slimeApi);
-    }
-
-    this.soundKit.reset();
-
-    // The later mutations. Built once, reset every match like every other kit —
-    // it decides for itself whether any of the twenty it owns are actually on.
-    if (!this.mutationKit) {
-      const arena = this;
-      const mutApi: MutationArenaApi = {
-        get scene() { return arena as Phaser.Scene; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get gameEnded() { return arena.gameEnded; },
-        addEnemy: (f) => { arena.enemies.push(f); arena.enemyGroup.add(f, true); },
-        removeEnemy: (f) => {
-          arena.enemies = arena.enemies.filter((e) => e !== f);
-          arena.enemyGroup.remove(f, false, false);
-        },
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
-        setStatusIndicator: (id, st) => arena.setStatusIndicator(id, st),
-      };
-      this.mutationKit = new MutationKit(mutApi);
-    }
-    this.mutationKit.reset();
-    // Two layers the original mutations' art is repainted onto each frame — see
-    // src/mutations/LegacyMutationArt.ts for why they stopped being flat shapes.
-    // Under the fighters (the enemy rides the dinosaur), and over them (the ball).
-    this.legacyMutationGfx = this.add.graphics().setDepth(4);
-    this.legacyMutationTopGfx = this.add.graphics().setDepth(9);
-
-    this.mutations = new Set();
-    this.starredMutations = new Set();
-    this.moltenSpawnAccum = 0;
-    this.moltenLastNpcX = 0;
-    this.moltenLastNpcY = 0;
-    this.blusteryProximityAccum = 0;
-    this.blusteryBonusSpeedMult = 1;
-    this.blusteryDodgeChanceTarget = 0;
-    for (const sh of this.titanicShields) sh.sprite.destroy();
-    this.titanicShields = [];
-    this.titanicOrbitAngle = 0;
-    this.parasiticRegenAccum = 0;
-    this.parasiticLastPlayerHp = 0;
-    this.chaosExplodeAccum = 0;
-    this.abyssInvincibleUntil = 0;
-    this.abyssNextActivateAt = 0;
-    this.abyssTrailSpawnAccum = 0;
-    this.tinkerSpawnAccum = 0;
-    for (const b of this.tinkerBuildings) this.destroyTinkerBuilding(b);
-    this.tinkerBuildings = [];
-    this.phantomNextTeleportAt = 0;
-    this.phantomInvisibleUntil = 0;
-    this.painTriggered = false;
-    this.painInvincUntil = 0;
-    if (this.painLabel) { this.painLabel.destroy(); this.painLabel = null; }
-    // Scene restart already destroyed the tree's display objects, hitbox, and
-    // the old enemyGroup — just drop the stale reference (don't touch the group).
-    this.clotTree = null;
-    if (this.clotLink) { this.clotLink.destroy(); this.clotLink = null; }
-    for (const p of this.clotProjectiles) p.sprite.destroy();
-    this.clotProjectiles = [];
-    this.clotBurstAccum = 0;
-    for (const m of this.encroachMines) { m.sprite.destroy(); m.inner.destroy(); }
-    this.encroachMines = [];
-    this.encroachSlowStacks = [];
-    this.encroachLastPlayerHp = 0;
-    if (this.encroachWallGfx) { this.encroachWallGfx.destroy(); this.encroachWallGfx = null; }
-    for (const b of this.empyreonBeams) b.sprite.destroy();
-    this.empyreonBeams = [];
-    this.empyreonNextBeamAt = 0;
-    this.empyreonBeamOrientation = 'h';
-    this.empyreonPhase2 = false;
-    this.empyreonNextTeleportAt = 0;
-    for (const t of this.archfiendTridents) t.sprite.destroy();
-    this.archfiendTridents = [];
-    this.archfiendNextBarrageAt = 0;
-    this.archfiendPhase2 = false;
-    this.archfiendFirePoolAccum = 0;
-    if (!this.summonerKit) {
-      const arena = this;
-      const summonerApi: SummonerArenaApi = {
-        get scene() { return arena as Phaser.Scene; },
-        get player() { return arena.player as Fighter; },
-        get npc() { return arena.npc as Fighter; },
-        plantTargets: () => arena.lifeKit.getPlantTargets('player'),
-        addEnemy: (f) => arena.addMapEnemy(f),
-        removeEnemy: (f) => arena.removeMapEnemy(f),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
-        spawnToxicPuddle: (x, y, r, ms) => arena.spawnToxicPuddle(x, y, r, ms),
-      };
-      this.summonerKit = new SummonerKit(summonerApi);
-    }
-    this.summonerKit.reset();
-    if (this.nuclearText) { this.nuclearText.destroy(); this.nuclearText = null; }
-    this.nuclearStartedAt = 0;
-    this.nuclearDurationMs = 0;
-    this.nuclearDetonated = false;
-    if (this.amberDino) {
-      this.amberDino.sprite.destroy();
-      this.amberDino.hpBg.destroy();
-      this.amberDino.hpBar.destroy();
-      this.amberDino.hpLabel.destroy();
-      this.amberDino = null;
-    }
-    if (this.amberMountRing) { this.amberMountRing.destroy(); this.amberMountRing = null; }
-    if (this.amberBreathGfx) { this.amberBreathGfx.destroy(); this.amberBreathGfx = null; }
-    this.amberAttackAccum = 0;
-    this.amberAttackKind = 0;
-    this.amberBreathActive = false;
-    this.amberBreathEndAt = 0;
-    this.amberBreathTickAccum = 0;
-    this.amberSlowStacks = [];
-    this.amberPlayerBleedUntil = 0;
-    this.amberPlayerBleedTickAccum = 0;
-    for (const w of this.apprehensionMazeWalls) w.rect.destroy();
-    this.apprehensionMazeWalls = [];
-    if (this.apprehensionFogRT) { this.apprehensionFogRT.destroy(); this.apprehensionFogRT = null; }
-    if (this.apprehensionFogEraser) { this.apprehensionFogEraser.destroy(); this.apprehensionFogEraser = null; }
-    if (this.apprehensionEyeSprite) { this.apprehensionEyeSprite.destroy(); this.apprehensionEyeSprite = null; }
-    this.apprehensionPhase2 = false;
-    this.apprehensionNpcLitByFlashlight = false;
-    this.apprehensionNextTeleportAt = 0;
-    // Wither mutation reset
-    this.playerWitherStacks = 0;
-    this.playerWitherTickAccum = 0;
-    this.witherTickInProgress = false;
-    if (this.playerWitherAura) { this.playerWitherAura.destroy(); this.playerWitherAura = null; }
-    // Honor mutation reset
-    this.honorPlayerTally = 0;
-    this.honorNpcTally = 0;
-    this.honorPlayerCdUntil = 0;
-    this.honorNpcCdUntil = 0;
-    for (const t of this.honorPlayerTallyTexts) t.destroy();
-    this.honorPlayerTallyTexts = [];
-    for (const t of this.honorNpcTallyTexts) t.destroy();
-    this.honorNpcTallyTexts = [];
-    // Golf mutation reset
-    if (this.golfBall) { this.golfBall.sprite.destroy(); this.golfBall = null; }
-    if (this.golfBallSpeedLabel) { this.golfBallSpeedLabel.destroy(); this.golfBallSpeedLabel = null; }
-
-    // Magnet kit
-    if (this.magnetKit) {
-      this.magnetKit.reset();
-    } else {
-      const arena = this;
-      const magnetApi: MagnetArenaApi = {
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get scene(): Phaser.Scene { return arena; },
-        get projectiles() { return arena.projectiles; },
-        get eKey() { return arena.keyFor('magnet', arena.eKey); },
-        get fKey() { return arena.keyFor('magnet', arena.fKey); },
-        get rKey() { return arena.keyFor('magnet', arena.rKey); },
-        get qKey() { return arena.keyFor('magnet', arena.qKey); },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        get elementId() { return arena.liveElementFor('magnet'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get isOnline() { return arena.isOnline; },
-        get isInvasion() { return arena.isInvasion; },
-        get playerAbilities() { return arena.playerElement.abilities; },
-        get abilityBars() { return arena.abilityBars; },
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        blockHuskShot: (x, y, r) => arena.isInvasion && arena.invasionKit.blockShotNear(x, y, r),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        hasUpgrade: (owner, slot) => (owner === 'player' ? arena.hasUpgradeFor('magnet', slot) : arena.hasNpcUpgrade(slot)),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        broadcast: (id) => arena.broadcastMasteryCast(id),
-        magnetColor: (owner, base) => arena.skinsKit.magnetColor(owner, base),
-        deflectHuskShots: (x, y, r, rad, seen) => (arena.isInvasion ? arena.invasionKit.deflectShotsNear(x, y, r, rad, seen) : 0),
-        get masteryActive() { return arena.magnetMasteryOn && arena.playerIs('magnet'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'magnet'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('magnet', slot),
-        npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('magnet')) PlayerData.addMasteryStat('magnet', key, amount);
-        },
-      };
-      this.magnetKit = new MagnetKit(magnetApi);
-    }
-
-    // Metal kit
-    if (this.metalKit) {
-      this.metalKit.reset();
-    } else {
-      const arena = this;
-      const metalApi: MetalArenaApi = {
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get scene(): Phaser.Scene { return arena; },
-        get eKey() { return arena.keyFor('metal', arena.eKey); },
-        get fKey() { return arena.keyFor('metal', arena.fKey); },
-        get rKey() { return arena.keyFor('metal', arena.rKey); },
-        get qKey() { return arena.keyFor('metal', arena.qKey); },
-        get pointerWasDown() { return arena.pointerWasDown; },
-        get elementId() { return arena.liveElementFor('metal'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get npcCastId() { return arena.npcCastId; },
-        metalColor: (owner, base) => arena.skinsKit.metalColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        hasUpgrade: (slot) => arena.hasUpgradeFor('metal', slot),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        get projectiles() { return arena.projectiles; },
-        get masteryActive() { return arena.metalMasteryOn && arena.playerIs('metal'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'metal'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('metal', slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('metal')) PlayerData.addMasteryStat('metal', key, amount);
-        },
-      };
-      this.metalKit = new MetalKit(metalApi);
-    }
-
-    // Plasma kit
-    if (this.plasmaKit) {
-      this.plasmaKit.reset();
-    } else {
-      const arena = this;
-      const plasmaApi: PlasmaArenaApi = {
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get scene(): Phaser.Scene { return arena; },
-        get eKey() { return arena.keyFor('plasma', arena.eKey); },
-        get rKey() { return arena.keyFor('plasma', arena.rKey); },
-        get fKey() { return arena.keyFor('plasma', arena.fKey); },
-        get qKey() { return arena.keyFor('plasma', arena.qKey); },
-        get nukeChanneling() { return arena.nukeChanneling; },
-        get pointerWasDown() { return arena.pointerWasDown; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        get elementId() { return arena.liveElementFor('plasma'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get npcCastId() { return arena.npcCastId; },
-        plasmaColor: (owner, base) => arena.skinsKit.plasmaColor(owner, base),
-        hasUpgrade: (slot) => arena.hasUpgradeFor('plasma', slot),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        buildPlayerContext: (mx, my) => arena.buildPlayerContext(mx, my),
-        dealAoeDamage: (cx, cy, radius, damage, owner) => arena.dealAoeDamageFromOwner(cx, cy, radius, damage, owner),
-        get masteryActive() { return arena.plasmaMasteryOn && arena.playerIs('plasma'); },
-        get npcMasteryActive() { return arena.npcMasteryActive && arena.npcElement.id === 'plasma'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('plasma', slot),
-        broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('plasma')) PlayerData.addMasteryStat('plasma', key, amount);
-        },
-      };
-      this.plasmaKit = new PlasmaKit(plasmaApi);
-    }
-
-    // ── Gunpowder kit ─────────────────────────────────────────
-    if (this.gunpowderKit) {
-      this.gunpowderKit.reset();
-    } else {
-      const arena = this;
-      const gunpowderApi: GunpowderArenaApi = {
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get scene(): Phaser.Scene { return arena; },
-        get projectiles() { return arena.projectiles; },
-        get eKey() { return arena.keyFor('gunpowder', arena.eKey); },
-        get fKey() { return arena.keyFor('gunpowder', arena.fKey); },
-        get rKey() { return arena.keyFor('gunpowder', arena.rKey); },
-        get qKey() { return arena.keyFor('gunpowder', arena.qKey); },
-        get nukeChanneling() { return arena.nukeChanneling; },
-        get pointerWasDown() { return arena.pointerWasDown; },
-        get elementId() { return arena.liveElementFor('gunpowder'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get npcCastId() { return arena.npcCastId; },
-        gunpowderColor: (owner, base) => arena.skinsKit.gunpowderColor(owner, base),
-        get isDodging() { return arena.isDodging; },
-        set isDodging(v: boolean) { arena.isDodging = v; },
-        hasUpgrade: (slot) => arena.hasUpgradeFor('gunpowder', slot),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        applyNpcSpeedMult: (f) => { arena.npcSpeedMult *= f; },
-        applyPlayerSpeedMult: (f) => { arena.playerSpeedMult *= f; },
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        spawnFloatingText: (x, y, t, c) => arena.spawnFloatingText(x, y, t, c),
-        dealAoeDamageFromOwner: (x, y, r, d, o, ex) => arena.dealAoeDamageFromOwner(x, y, r, d, o, ex),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        buildNpcContext: (x, y) => arena.buildNpcContext(x, y),
-        get masteryActive() { return arena.gunpowderMasteryOn && arena.playerIs('gunpowder'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'gunpowder'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('gunpowder', slot),
-        broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('gunpowder')) PlayerData.addMasteryStat('gunpowder', key, amount);
-        },
-        recordMasteryBestStat: (key, value) => {
-          if (arena.playerIs('gunpowder')) PlayerData.recordMasteryBest('gunpowder', key, value);
-        },
-        getMasteryStat: (key) => PlayerData.getMasteryStat('gunpowder', key),
-      };
-      this.gunpowderKit = new GunpowderKit(gunpowderApi);
-    }
-
-    // ── Justice kit ───────────────────────────────────────────
-    if (this.justiceKit) {
-      this.justiceKit.reset();
-    } else {
-      const arena = this;
-      const justiceApi: JusticeArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get projectiles() { return arena.projectiles; },
-        get eKey() { return arena.keyFor('justice', arena.eKey); },
-        get rKey() { return arena.keyFor('justice', arena.rKey); },
-        get fKey() { return arena.keyFor('justice', arena.fKey); },
-        get qKey() { return arena.keyFor('justice', arena.qKey); },
-        get pointerWasDown() { return arena.pointerWasDown; },
-        get elementId() { return arena.liveElementFor('justice'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        justiceColor: (owner, base) => arena.skinsKit.justiceColor(owner, base),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        dealAoeDamageFromOwner: (x, y, r, d, o, ex) => arena.dealAoeDamageFromOwner(x, y, r, d, o, ex),
-        getNearestEnemy: (x, y) => arena.getNearestEnemy(x, y),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setHudForm: (form) => arena.justiceSetHudForm(form),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        hasUpgrade: (slot) => arena.hasUpgradeFor('justice', slot),
-        hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
-        get masteryActive() { return arena.justiceMasteryOn && arena.playerIs('justice'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'justice'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('justice', slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('justice')) PlayerData.addMasteryStat('justice', key, amount);
-        },
-        recordMasteryBestStat: (key, value) => {
-          if (arena.playerIs('justice')) PlayerData.recordMasteryBest('justice', key, value);
-        },
-      };
-      this.justiceKit = new JusticeKit(justiceApi);
-    }
-
-    // ── Dream kit ─────────────────────────────────────────────
-    if (this.dreamKit) {
-      this.dreamKit.reset();
-    } else {
-      const arena = this;
-      const dreamApi: DreamArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get eKey() { return arena.keyFor('dream', arena.eKey); },
-        get rKey() { return arena.keyFor('dream', arena.rKey); },
-        get fKey() { return arena.keyFor('dream', arena.fKey); },
-        get qKey() { return arena.keyFor('dream', arena.qKey); },
-        get elementId() { return arena.liveElementFor('dream'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        get isOnline() { return arena.isOnline; },
-        get isInvasion() { return arena.isInvasion; },
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        dreamColor: (owner, base) => arena.skinsKit.dreamColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        broadcast: (id) => arena.broadcastMasteryCast(id),
-        relabelCard: (id, name, desc) => arena.relabelAbilityCard(id, name, desc),
-        hasUpgrade: (owner, slot) => (owner === 'player' ? arena.hasUpgradeFor('dream', slot) : arena.hasNpcUpgrade(slot)),
-        get masteryActive() { return arena.dreamMasteryOn && arena.playerIs('dream'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'dream'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('dream', slot),
-        npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('dream')) PlayerData.addMasteryStat('dream', key, amount);
-        },
-      };
-      this.dreamKit = new DreamKit(dreamApi);
-    }
-
-    // ── Paint kit (element id `chalk`) ───────────────────────
-    if (this.chalkKit) {
-      this.chalkKit.reset();
-    } else {
-      const arena = this;
-      const chalkApi: PaintArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        get projectiles() { return arena.projectiles; },
-        get eKey() { return arena.keyFor('chalk', arena.eKey); },
-        get rKey() { return arena.keyFor('chalk', arena.rKey); },
-        get fKey() { return arena.keyFor('chalk', arena.fKey); },
-        get qKey() { return arena.keyFor('chalk', arena.qKey); },
-        get pointerWasDown() { return arena.pointerWasDown; },
-        get rightPointerWasDown() { return arena.rightPointerWasDown; },
-        get elementId() { return arena.liveElementFor('chalk'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        get isInvasion() { return arena.isInvasion; },
-        get abilityBars() { return arena.abilityBars; },
-        paintColor: (owner, base) => arena.skinsKit.chalkColor(owner, base),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        getNearestEnemy: (x, y) => arena.getNearestEnemy(x, y),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        get masteryActive() { return arena.chalkMasteryOn && arena.playerIs('chalk'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'chalk'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('chalk', slot),
-        npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('chalk')) PlayerData.addMasteryStat('chalk', key, amount);
-        },
-        get isOnline() { return arena.isOnline; },
-        sendPaintMsg: (msg) => Net.send(msg),
-        hasUpgrade: (slot) => arena.hasUpgradeFor('chalk', slot),
-        hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
-      };
-      this.chalkKit = new PaintKit(chalkApi);
-    }
-
-    // ── Wax kit (test element) ────────────────────────────────
-    if (this.waxKit) {
-      this.waxKit.reset();
-    } else {
-      const arena = this;
-      const waxApi: WaxArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get eKey() { return arena.keyFor('wax', arena.eKey); },
-        get rKey() { return arena.keyFor('wax', arena.rKey); },
-        get fKey() { return arena.keyFor('wax', arena.fKey); },
-        get qKey() { return arena.keyFor('wax', arena.qKey); },
-        get pointerWasDown() { return arena.pointerWasDown; },
-        get elementId() { return arena.liveElementFor('wax'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get npcAutonomous() { return !arena.isOnline; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        waxColor: (owner, base) => arena.skinsKit.waxColor(owner, base),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        hasUpgrade: (slot) => arena.hasUpgradeFor('wax', slot),
-        hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
-        broadcastSpecialCast: (id) => arena.broadcastMasteryCast(id),
-        get masteryActive() { return arena.waxMasteryOn && arena.playerIs('wax'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'wax'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('wax', slot),
-        npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('wax')) PlayerData.addMasteryStat('wax', key, amount);
-        },
-      };
-      this.waxKit = new WaxKit(waxApi);
-    }
-
-    // ── Clay kit (test element) ───────────────────────────────
-    if (this.clayKit) {
-      this.clayKit.reset();
-    } else {
-      const arena = this;
-      const clayApi: ClayArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get projectiles() { return arena.projectiles; },
-        get projectileRegistry() { return arena.techProjReg; },
-        get eKey() { return arena.keyFor('clay', arena.eKey); },
-        get rKey() { return arena.keyFor('clay', arena.rKey); },
-        get fKey() { return arena.keyFor('clay', arena.fKey); },
-        get qKey() { return arena.keyFor('clay', arena.qKey); },
-        get pointerWasDown() { return arena.pointerWasDown; },
-        get elementId() { return arena.liveElementFor('clay'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get npcAutonomous() { return !arena.isOnline; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        clayColor: (owner, base) => arena.skinsKit.clayColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        purgeDebuffs: (f) => arena.purgeDebuffs(f),
-        hasUpgrade: (slot) => arena.hasUpgradeFor('clay', slot),
-        hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
-        get masteryActive() { return arena.clayMasteryOn && arena.playerIs('clay'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'clay'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('clay', slot),
-        npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('clay')) PlayerData.addMasteryStat('clay', key, amount);
-        },
-        broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-      };
-      this.clayKit = new ClayKit(clayApi);
-    }
-
-    // ── Magma kit (test element) ──────────────────────────────
-    if (this.magmaKit) {
-      this.magmaKit.reset();
-    } else {
-      const arena = this;
-      const magmaApi: MagmaArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get eKey() { return arena.keyFor('magma', arena.eKey); },
-        get rKey() { return arena.keyFor('magma', arena.rKey); },
-        get fKey() { return arena.keyFor('magma', arena.fKey); },
-        get qKey() { return arena.keyFor('magma', arena.qKey); },
-        get projectiles() { return arena.projectiles; },
-        get lastDodgeAt() { return arena.lastDodgeAt; },
-        get pointerWasDown() { return arena.pointerWasDown; },
-        get elementId() { return arena.liveElementFor('magma'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        magmaColor: (owner, base) => arena.skinsKit.magmaColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        getNearestEnemy: (x, y) => arena.getNearestEnemy(x, y),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        get masteryActive() { return arena.magmaMasteryOn && arena.playerIs('magma'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'magma'; },
-        barFor: (id) => arena.abilityBars.find((e) => e.abilityId === id),
-      };
-      this.magmaKit = new MagmaKit(magmaApi);
-    }
-
-    // ── Illusion kit (test element) ───────────────────────────
-    if (this.illusionKit) {
-      this.illusionKit.reset();
-    } else {
-      const arena = this;
-      const illusionApi: IllusionArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get projectiles() { return arena.projectiles; },
-        get eKey() { return arena.keyFor('illusion', arena.eKey); },
-        get rKey() { return arena.keyFor('illusion', arena.rKey); },
-        get fKey() { return arena.keyFor('illusion', arena.fKey); },
-        get qKey() { return arena.keyFor('illusion', arena.qKey); },
-        get pointerWasDown() { return arena.pointerWasDown; },
-        get elementId() { return arena.liveElementFor('illusion'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        get isOnline() { return arena.isOnline && !arena.isInvasion; },
-        get isInvasion() { return arena.isInvasion; },
-        illusionColor: (owner, base) => arena.skinsKit.illusionColor(owner, base),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        getNearestEnemy: (x, y) => arena.getNearestEnemy(x, y),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        sendIllusionMsg: (msg) => Net.send(msg),
-        get masteryActive() { return arena.illusionMasteryOn && arena.playerIs('illusion'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'illusion'; },
-        hasUpgrade: (slot) => arena.hasUpgradeFor('illusion', slot),
-        hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
-        masteryBindFor: (slot) => arena.masteryBindForElement('illusion', slot),
-        npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('illusion')) PlayerData.addMasteryStat('illusion', key, amount);
-        },
-      };
-      this.illusionKit = new IllusionKit(illusionApi);
-    }
-
-    // ── Depths kit (test element) ─────────────────────────────
-    if (this.depthsKit) {
-      this.depthsKit.reset();
-    } else {
-      const arena = this;
-      const depthsApi: DepthsArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get projectiles() { return arena.projectiles; },
-        get eKey() { return arena.keyFor('depths', arena.eKey); },
-        get rKey() { return arena.keyFor('depths', arena.rKey); },
-        get fKey() { return arena.keyFor('depths', arena.fKey); },
-        get qKey() { return arena.keyFor('depths', arena.qKey); },
-        get pointerWasDown() { return arena.pointerWasDown; },
-        get elementId() { return arena.liveElementFor('depths'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        depthsColor: (owner, base) => arena.skinsKit.depthsColor(owner, base),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        getNearestEnemy: (x, y) => arena.getNearestEnemy(x, y),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        get masteryActive() { return arena.depthsMasteryOn && arena.playerIs('depths'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'depths'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('depths', slot),
-        npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('depths')) PlayerData.addMasteryStat('depths', key, amount);
-        },
-        hasUpgrade: (slot) => arena.hasUpgradeFor('depths', slot),
-        hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
-      };
-      this.depthsKit = new DepthsKit(depthsApi);
-    }
-
-    // ── Wood kit (element id `gluttony`, test element) ────────
-    if (this.gluttonyKit) {
-      this.gluttonyKit.reset();
-    } else {
-      const arena = this;
-      const gluttonyApi: GluttonyArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get eKey() { return arena.keyFor('gluttony', arena.eKey); },
-        get rKey() { return arena.keyFor('gluttony', arena.rKey); },
-        get fKey() { return arena.keyFor('gluttony', arena.fKey); },
-        get qKey() { return arena.keyFor('gluttony', arena.qKey); },
-        get elementId() { return arena.liveElementFor('gluttony'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get bounds() { return arena.physics.world.bounds; },
-        get isOnline() { return arena.isOnline; },
-        get isInvasion() { return arena.isInvasion; },
-        get projectiles() { return arena.projectiles; },
-        get projectileRegistry() { return arena.techProjReg; },
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        gluttonyColor: (owner, base) => arena.skinsKit.gluttonyColor(owner, base),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        broadcast: (id) => arena.broadcastMasteryCast(id),
-        coopTeammates: () => (arena.isInvasion && arena.isOnline ? arena.invasionCoopKit?.teammates() ?? [] : []),
-        sendWoodGift: (slot, sap, heal, brewMs) => arena.invasionCoopKit?.sendWoodGift(slot, sap, heal, brewMs),
-        hasUpgrade: (owner, slot) => (owner === 'player' ? arena.hasUpgradeFor('gluttony', slot) : arena.hasNpcUpgrade(slot)),
-        get masteryActive() { return arena.gluttonyMasteryOn && arena.playerIs('gluttony'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'gluttony'; },
-      };
-      this.gluttonyKit = new GluttonyKit(gluttonyApi);
-    }
-
-    // ── Pressure kit (test element) ───────────────────────────
-    if (this.pressureKit) {
-      this.pressureKit.reset();
-    } else {
-      const arena = this;
-      const pressureApi: PressureArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get eKey() { return arena.keyFor('pressure', arena.eKey); },
-        get rKey() { return arena.keyFor('pressure', arena.rKey); },
-        get fKey() { return arena.keyFor('pressure', arena.fKey); },
-        get qKey() { return arena.keyFor('pressure', arena.qKey); },
-        get elementId() { return arena.liveElementFor('pressure'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get bounds() { return arena.physics.world.bounds; },
-        get isOnline() { return arena.isOnline; },
-        get isInvasion() { return arena.isInvasion; },
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        pressureColor: (owner, base) => arena.skinsKit.pressureColor(owner, base),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        broadcast: (id) => arena.broadcastMasteryCast(id),
-        hasUpgrade: (owner, slot) => (owner === 'player' ? arena.hasUpgradeFor('pressure', slot) : arena.hasNpcUpgrade(slot)),
-        // No mastery exists yet; the rig's tell is ready for one.
-        get masteryActive() { return false; },
-        get npcMasteryActive() { return false; },
-      };
-      this.pressureKit = new PressureKit(pressureApi);
-    }
-
-    // ── Astra kit (test element) ──────────────────────────────
-    if (this.astraKit) {
-      this.astraKit.reset();
-    } else {
-      const arena = this;
-      const astraApi: AstraArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get eKey() { return arena.keyFor('astra', arena.eKey); },
-        get rKey() { return arena.keyFor('astra', arena.rKey); },
-        get fKey() { return arena.keyFor('astra', arena.fKey); },
-        get qKey() { return arena.keyFor('astra', arena.qKey); },
-        get elementId() { return arena.liveElementFor('astra'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get bounds() { return arena.physics.world.bounds; },
-        get isOnline() { return arena.isOnline; },
-        get isInvasion() { return arena.isInvasion; },
-        get worldW() { return arena.scale.width; },
-        get projectiles() { return arena.projectiles; },
-        get projectileRegistry() { return arena.techProjReg; },
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        purgeSummons: (x, y, r, except) => arena.purgeSummonsInCircle(x, y, r, except),
-        astraColor: (owner, base) => arena.skinsKit.astraColor(owner, base),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        broadcast: (id) => arena.broadcastMasteryCast(id),
-        relabelCard: (id, name, desc) => arena.relabelAbilityCard(id, name, desc),
-      };
-      this.astraKit = new AstraKit(astraApi);
-    }
-
-    // ── Memory kit (test element) ─────────────────────────────
-    if (this.memoryKit) {
-      this.memoryKit.reset();
-    } else {
-      const arena = this;
-      const memoryApi: MemoryArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get eKey() { return arena.keyFor('memory', arena.eKey); },
-        get rKey() { return arena.keyFor('memory', arena.rKey); },
-        get fKey() { return arena.keyFor('memory', arena.fKey); },
-        get qKey() { return arena.keyFor('memory', arena.qKey); },
-        get elementId() { return arena.liveElementFor('memory'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get bounds() { return arena.physics.world.bounds; },
-        get isOnline() { return arena.isOnline; },
-        get isInvasion() { return arena.isInvasion; },
-        get worldW() { return arena.scale.width; },
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        memoryColor: (owner, base) => arena.skinsKit.memoryColor(owner, base),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        buildNpcContext: (x, y) => arena.buildNpcContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        broadcast: (id) => arena.broadcastMasteryCast(id),
-        rebirthDrain: (owner) => arena.memoryRebirthDrain(owner),
-        hasUpgrade: (owner, slot) => (owner === 'player' ? arena.hasUpgradeFor('memory', slot) : arena.hasNpcUpgrade(slot)),
-        hudRects: () => ({
-          hpGauge: { x: arena.scale.width / 2 - arena.hpBarW / 2, y: arena.hpBarY - arena.hpBarH / 2, w: arena.hpBarW, h: arena.hpBarH },
-          cards: arena.abilityBars.filter((b) => b.fill.visible).map((b) => ({
-            x: b.fill.x, y: b.fill.y - b.fill.height / 2, w: b.maxWidth, h: b.fill.height,
-          })),
-        }),
-      };
-      this.memoryKit = new MemoryKit(memoryApi);
-    }
-
-    // ── String kit (test element) ─────────────────────────────
-    if (this.stringKit) {
-      this.stringKit.reset();
-    } else {
-      const arena = this;
-      const stringApi: StringArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get projectiles() { return arena.projectiles; },
-        get projectileRegistry() { return arena.techProjReg; },
-        get eKey() { return arena.keyFor('string', arena.eKey); },
-        get rKey() { return arena.keyFor('string', arena.rKey); },
-        get fKey() { return arena.keyFor('string', arena.fKey); },
-        get qKey() { return arena.keyFor('string', arena.qKey); },
-        get upKey() { return arena.keyFor('string', arena.dummyUpKey); },
-        get downKey() { return arena.keyFor('string', arena.dummyDownKey); },
-        get leftKey() { return arena.keyFor('string', arena.dummyLeftKey); },
-        get rightKey() { return arena.keyFor('string', arena.dummyRightKey); },
-        get elementId() { return arena.liveElementFor('string'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get bounds() { return arena.physics.world.bounds; },
-        get isOnline() { return arena.isOnline; },
-        get isInvasion() { return arena.isInvasion; },
-        get worldW() { return arena.scale.width; },
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        hasUpgrade: (owner, slot) => (owner === 'player' ? arena.hasUpgradeFor('string', slot) : arena.hasNpcUpgrade(slot)),
-        huskShots: () => (arena.isInvasion ? arena.invasionKit.liveShots() : []),
-        stringColor: (owner, base) => arena.skinsKit.stringColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        buildNpcContext: (x, y) => arena.buildNpcContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        broadcast: (id) => arena.broadcastMasteryCast(id),
-        addBodySection: (owner, f) => (owner === 'npc' ? arena.addMapEnemy(f) : arena.playerParts.add(f)),
-        removeBodySection: (owner, f) => (owner === 'npc' ? arena.removeMapEnemy(f) : arena.playerParts.remove(f, false, false)),
-      };
-      this.stringKit = new StringKit(stringApi);
-    }
-
-    // ── Ink kit (test element) ────────────────────────────────
-    if (this.inkKit) {
-      this.inkKit.reset();
-    } else {
-      const arena = this;
-      const inkApi: InkArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get eKey() { return arena.keyFor('ink', arena.eKey); },
-        get rKey() { return arena.keyFor('ink', arena.rKey); },
-        get fKey() { return arena.keyFor('ink', arena.fKey); },
-        get qKey() { return arena.keyFor('ink', arena.qKey); },
-        get elementId() { return arena.liveElementFor('ink'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get isOnline() { return arena.isOnline; },
-        get isInvasion() { return arena.isInvasion; },
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        inkColor: (owner, base) => arena.skinsKit.inkColor(owner, base),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        broadcast: (id) => arena.broadcastMasteryCast(id),
-        hasUpgrade: (owner, slot) => (owner === 'player' ? arena.hasUpgradeFor('ink', slot) : arena.hasNpcUpgrade(slot)),
-        // No mastery exists yet; the rig's tell is ready for one.
-        get masteryActive() { return false; },
-        get npcMasteryActive() { return false; },
-        setKeyShuffle: (order) => arena.setInkKeyShuffle(order),
-        get hudCards() { return arena.inkHudCards; },
-      };
-      this.inkKit = new InkKit(inkApi);
-    }
-
-    // ── Devotion kit (id `passion`) ───────────────────────────
-    if (this.passionKit) {
-      this.passionKit.reset();
-    } else {
-      const arena = this;
-      const passionApi: PassionArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get projectiles() { return arena.projectiles; },
-        get projectileRegistry() { return arena.techProjReg; },
-        get eKey() { return arena.keyFor('passion', arena.eKey); },
-        get rKey() { return arena.keyFor('passion', arena.rKey); },
-        get fKey() { return arena.keyFor('passion', arena.fKey); },
-        get qKey() { return arena.keyFor('passion', arena.qKey); },
-        get pointerWasDown() { return arena.pointerWasDown; },
-        get elementId() { return arena.liveElementFor('passion'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        get isOnline() { return arena.isOnline && !arena.isInvasion; },
-        get isInvasion() { return arena.isInvasion; },
-        get bossFight() { return arena.isBossFight || !!arena.worldBossId; },
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        huskShotsNear: (x, y, r) => (arena.isInvasion ? arena.invasionKit.huskShotsNear(x, y, r) : []),
-        passionColor: (owner, base) => arena.skinsKit.passionColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        hasUpgrade: (owner, slot) => (owner === 'player' ? arena.hasUpgradeFor('passion', slot) : arena.hasNpcUpgrade(slot)),
-        purgeDebuffs: (f) => arena.purgeDebuffs(f),
-        disarmHuskShotsNear: (x, y, r, dmg, spd, color) => (arena.isInvasion
-          ? arena.invasionKit.disarmShotsNear(x, y, r, dmg, spd, color) : []),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        get masteryActive() { return arena.passionMasteryOn && arena.playerIs('passion'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'passion'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('passion', slot),
-        npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('passion')) PlayerData.addMasteryStat('passion', key, amount);
-        },
-        get pointer() { return { x: arena.input.activePointer.worldX, y: arena.input.activePointer.worldY }; },
-        broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-      };
-      this.passionKit = new PassionKit(passionApi);
-    }
-
-    // ── Ruin kit (test element) ───────────────────────────────
-    if (this.ruinKit) {
-      this.ruinKit.reset();
-    } else {
-      const arena = this;
-      const ruinApi: RuinArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get projectiles() { return arena.projectiles; },
-        get eKey() { return arena.keyFor('ruin', arena.eKey); },
-        get rKey() { return arena.keyFor('ruin', arena.rKey); },
-        get fKey() { return arena.keyFor('ruin', arena.fKey); },
-        get qKey() { return arena.keyFor('ruin', arena.qKey); },
-        get pointerWasDown() { return arena.pointerWasDown; },
-        get elementId() { return arena.liveElementFor('ruin'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        ruinColor: (owner, base) => arena.skinsKit.ruinColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        getNearestEnemy: (x, y) => arena.getNearestEnemy(x, y),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        purgeSummons: (x, y, r, except, report) => arena.purgeSummonsInCircle(x, y, r, except, report),
-        shredRegisteredProjectiles: (owner, x, y, r) => {
-          const found = arena.techProjReg.within(owner, x, y, r);
-          for (const p of found) arena.techProjReg.steal(p);
-          return found.length;
-        },
-        hasUpgrade: (slot) => arena.hasUpgradeFor('ruin', slot),
-        hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
-        get masteryActive() { return arena.ruinMasteryOn && arena.playerIs('ruin'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'ruin'; },
-        get isOnline() { return arena.isOnline && !arena.isInvasion; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('ruin', slot),
-        npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('ruin')) PlayerData.addMasteryStat('ruin', key, amount);
-        },
-        recordMasteryBestStat: (key, value) => {
-          if (arena.playerIs('ruin')) PlayerData.recordMasteryBest('ruin', key, value);
-        },
-        broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-        revertForms: (f) => arena.revertFormsOn(f),
-      };
-      this.ruinKit = new RuinKit(ruinApi);
-    }
-
-    // ── Sand kit (test element, id `dune`) ────────────────────
-    if (this.sandKit) {
-      this.sandKit.reset();
-    } else {
-      const arena = this;
-      const sandApi: SandArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get eKey() { return arena.keyFor('dune', arena.eKey); },
-        get rKey() { return arena.keyFor('dune', arena.rKey); },
-        get fKey() { return arena.keyFor('dune', arena.fKey); },
-        get qKey() { return arena.keyFor('dune', arena.qKey); },
-        get spaceKey() { return arena.keyFor('dune', arena.spaceKey); },
-        get pointerWasDown() { return arena.pointerWasDown; },
-        get elementId() { return arena.liveElementFor('dune'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        duneColor: (owner, base) => arena.skinsKit.duneColor(owner, base),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        hasUpgrade: (slot) => arena.hasUpgradeFor('dune', slot),
-        hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
-        get masteryActive() { return arena.duneMasteryOn && arena.playerIs('dune'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'dune'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('dune', slot),
-        npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-        broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('dune')) PlayerData.addMasteryStat('dune', key, amount);
-        },
-      };
-      this.sandKit = new SandKit(sandApi);
-    }
-
-    // ── Paper kit (test element) ──────────────────────────────
-    if (this.paperKit) {
-      this.paperKit.reset();
-    } else {
-      const arena = this;
-      const paperApi: PaperArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get projectiles() { return arena.projectiles; },
-        get projectileRegistry() { return arena.techProjReg; },
-        get eKey() { return arena.keyFor('paper', arena.eKey); },
-        get rKey() { return arena.keyFor('paper', arena.rKey); },
-        get fKey() { return arena.keyFor('paper', arena.fKey); },
-        get qKey() { return arena.keyFor('paper', arena.qKey); },
-        get pointerWasDown() { return arena.pointerWasDown; },
-        get rightPointerWasDown() { return arena.rightPointerWasDown; },
-        get elementId() { return arena.liveElementFor('paper'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        get isDodging() { return arena.isDodging; },
-        set isDodging(v: boolean) { arena.isDodging = v; },
-        paperColor: (owner, base) => arena.skinsKit.paperColor(owner, base),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        get masteryActive() { return arena.paperMasteryOn && arena.playerIs('paper'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'paper'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('paper', slot),
-        npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('paper')) PlayerData.addMasteryStat('paper', key, amount);
-        },
-        recordMasteryBestStat: (key, value) => {
-          if (arena.playerIs('paper')) PlayerData.recordMasteryBest('paper', key, value);
-        },
-        broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-        get isOnline() { return arena.isOnline; },
-        hasUpgrade: (slot) => arena.hasUpgradeFor('paper', slot),
-        hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
-      };
-      this.paperKit = new PaperKit(paperApi);
-    }
-
-    // ── Death kit (test element) ──────────────────────────────
-    if (this.deathKit) {
-      this.deathKit.reset();
-    } else {
-      const arena = this;
-      const deathApi: DeathArenaApi = {
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get projectiles() { return arena.projectiles; },
-        get projectileRegistry() { return arena.techProjReg; },
-        get eKey() { return arena.keyFor('death', arena.eKey); },
-        get rKey() { return arena.keyFor('death', arena.rKey); },
-        get fKey() { return arena.keyFor('death', arena.fKey); },
-        get qKey() { return arena.keyFor('death', arena.qKey); },
-        get pointerWasDown() { return arena.pointerWasDown; },
-        get elementId() { return arena.liveElementFor('death'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        get isInvasion() { return arena.isInvasion; },
-        get isDodging() { return arena.isDodging; },
-        set isDodging(v: boolean) { arena.isDodging = v; },
-        deathColor: (owner, base) => arena.skinsKit.deathColor(owner, base),
-        hasUpgrade: (slot) => arena.hasUpgradeFor('death', slot),
-        hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
-        elementColorOf: (owner) => (owner === 'player' ? arena.playerElement.color : arena.npcElement.color),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        getNearestEnemy: (x, y) => arena.getNearestEnemy(x, y),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        get masteryActive() { return arena.deathMasteryOn && arena.playerIs('death'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'death'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('death', slot),
-        npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('death')) PlayerData.addMasteryStat('death', key, amount);
-        },
-      };
-      this.deathKit = new DeathKit(deathApi);
-    }
-
-    // ── Gold kit (element id `fortune`, test element) ─────────
-    if (this.fortuneKit) {
-      this.fortuneKit.reset();
-    } else {
-      const arena = this;
-      const fortuneApi: FortuneArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get eKey() { return arena.keyFor('fortune', arena.eKey); },
-        get rKey() { return arena.keyFor('fortune', arena.rKey); },
-        get fKey() { return arena.keyFor('fortune', arena.fKey); },
-        get qKey() { return arena.keyFor('fortune', arena.qKey); },
-        get elementId() { return arena.liveElementFor('fortune'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        get isOnline() { return arena.isOnline; },
-        get isInvasion() { return arena.isInvasion; },
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        fortuneColor: (owner, base) => arena.skinsKit.fortuneColor(owner, base),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        spendShards: (n) => PlayerData.spendShards(n),
-        get shards() { return PlayerData.getShards(); },
-        hasUpgrade: (owner, slot) => (owner === 'player' ? arena.hasUpgradeFor('fortune', slot) : arena.hasNpcUpgrade(slot)),
-        broadcastMasteryCast: (id) => arena.broadcastMasteryCast(id),
-        get masteryActive() { return arena.fortuneMasteryOn && arena.playerIs('fortune'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'fortune'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('fortune', slot),
-        npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('fortune')) PlayerData.addMasteryStat('fortune', key, amount);
-        },
-      };
-      this.fortuneKit = new FortuneKit(fortuneApi);
-    }
-
-    // ── Cloth kit (test element) ─────────────────────────────
-    if (this.clothKit) {
-      this.clothKit.reset();
-    } else {
-      const arena = this;
-      const clothApi: ClothArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get projectiles() { return arena.projectiles; },
-        get projectileRegistry() { return arena.techProjReg; },
-        get eKey() { return arena.keyFor('cloth', arena.eKey); },
-        get rKey() { return arena.keyFor('cloth', arena.rKey); },
-        get fKey() { return arena.keyFor('cloth', arena.fKey); },
-        get qKey() { return arena.keyFor('cloth', arena.qKey); },
-        get upKey() { return arena.keyFor('cloth', arena.dummyUpKey); },
-        get downKey() { return arena.keyFor('cloth', arena.dummyDownKey); },
-        get leftKey() { return arena.keyFor('cloth', arena.dummyLeftKey); },
-        get rightKey() { return arena.keyFor('cloth', arena.dummyRightKey); },
-        get elementId() { return arena.liveElementFor('cloth'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get isDodging() { return arena.isDodging; },
-        get isOnline() { return arena.isOnline; },
-        get isInvasion() { return arena.isInvasion; },
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        clothColor: (owner, base) => arena.skinsKit.clothColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        broadcast: (id) => arena.broadcastMasteryCast(id),
-        hasUpgrade: (owner, slot) => (owner === 'player'
-          ? arena.hasUpgradeFor('cloth', slot)
-          : arena.hasNpcUpgrade(slot)),
-      };
-      this.clothKit = new ClothKit(clothApi);
-    }
-
-    // ── Marrow kit (test element) ─────────────────────────────
-    if (this.marrowKit) {
-      this.marrowKit.reset();
-    } else {
-      const arena = this;
-      const marrowApi: MarrowArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get projectiles() { return arena.projectiles; },
-        get projectileRegistry() { return arena.techProjReg; },
-        get eKey() { return arena.keyFor('marrow', arena.eKey); },
-        get rKey() { return arena.keyFor('marrow', arena.rKey); },
-        get fKey() { return arena.keyFor('marrow', arena.fKey); },
-        get qKey() { return arena.keyFor('marrow', arena.qKey); },
-        get wKey() { return arena.wKey; },
-        get aKey() { return arena.aKey; },
-        get sKey() { return arena.sKey; },
-        get dKey() { return arena.dKey; },
-        get isOnline() { return arena.isOnline && !arena.isInvasion; },
-        get isInvasion() { return arena.isInvasion; },
-        get elementId() { return arena.liveElementFor('marrow'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        marrowColor: (owner, base) => arena.skinsKit.marrowColor(owner, base),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        purgeSummons: (x, y, r, except) => arena.purgeSummonsInCircle(x, y, r, except),
-        hasUpgrade: (owner, slot) => (owner === 'player'
-          ? arena.hasUpgradeFor('marrow', slot)
-          : arena.hasNpcUpgrade(slot)),
-        get masteryActive() { return arena.marrowMasteryOn && arena.playerIs('marrow'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'marrow'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('marrow', slot),
-        npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('marrow')) PlayerData.addMasteryStat('marrow', key, amount);
-        },
-        broadcast: (id) => arena.broadcastMasteryCast(id),
-      };
-      this.marrowKit = new MarrowKit(marrowApi);
-    }
-
-    // ── Tempest kit (test element) ────────────────────────────
-    if (this.tempestKit) {
-      this.tempestKit.reset();
-    } else {
-      const arena = this;
-      const tempestApi: TempestArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get projectileRegistry() { return arena.techProjReg; },
-        get eKey() { return arena.keyFor('tempest', arena.eKey); },
-        get rKey() { return arena.keyFor('tempest', arena.rKey); },
-        get fKey() { return arena.keyFor('tempest', arena.fKey); },
-        get qKey() { return arena.keyFor('tempest', arena.qKey); },
-        get elementId() { return arena.liveElementFor('tempest'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        get bounds() { return arena.physics.world.bounds; },
-        tempestColor: (owner, base) => arena.skinsKit.tempestColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        get masteryActive() { return arena.tempestMasteryOn && arena.playerIs('tempest'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'tempest'; },
-        hasUpgrade: (owner, slot) => (owner === 'player' ? arena.hasUpgradeFor('tempest', slot) : arena.hasNpcUpgrade(slot)),
-        masteryBindFor: (slot) => arena.masteryBindForElement('tempest', slot),
-        npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('tempest')) PlayerData.addMasteryStat('tempest', key, amount);
-        },
-        broadcast: (id) => arena.broadcastMasteryCast(id),
-        get isOnline() { return arena.isOnline && !arena.isInvasion; },
-      };
-      this.tempestKit = new TempestKit(tempestApi);
-    }
-
-    // ── Myth kit (test element) ───────────────────────────────
-    if (this.mythKit) {
-      this.mythKit.reset();
-    } else {
-      const arena = this;
-      const mythApi: MythArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get projectiles() { return arena.projectiles; },
-        get projectileRegistry() { return arena.techProjReg; },
-        get eKey() { return arena.keyFor('myth', arena.eKey); },
-        get rKey() { return arena.keyFor('myth', arena.rKey); },
-        get fKey() { return arena.keyFor('myth', arena.fKey); },
-        get qKey() { return arena.keyFor('myth', arena.qKey); },
-        get wKey() { return arena.wKey; },
-        get aKey() { return arena.aKey; },
-        get sKey() { return arena.sKey; },
-        get dKey() { return arena.dKey; },
-        get elementId() { return arena.liveElementFor('myth'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        get bounds() { return arena.physics.world.bounds; },
-        get isOnline() { return arena.isOnline; },
-        get isInvasion() { return arena.isInvasion; },
-        get playerAbilities() { return arena.playerElement.abilities; },
-        get abilityBars() { return arena.abilityBars; },
-        mythColor: (owner, base) => arena.skinsKit.mythColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        broadcastMasteryCast: (id) => arena.broadcastMasteryCast(id),
-        hasUpgrade: (owner, slot) => (owner === 'player' ? arena.hasUpgradeFor('myth', slot) : arena.hasNpcUpgrade(slot)),
-        get masteryActive() { return arena.mythMasteryOn && arena.playerIs('myth'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'myth'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('myth', slot),
-        npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('myth')) PlayerData.addMasteryStat('myth', key, amount);
-        },
-      };
-      this.mythKit = new MythKit(mythApi);
-    }
-
-    // ── Psychic kit (test element) ────────────────────────────
-    if (this.psychicKit) {
-      this.psychicKit.reset();
-    } else {
-      const arena = this;
-      const psychicApi: PsychicArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get eKey() { return arena.keyFor('psychic', arena.eKey); },
-        get rKey() { return arena.keyFor('psychic', arena.rKey); },
-        get fKey() { return arena.keyFor('psychic', arena.fKey); },
-        get qKey() { return arena.keyFor('psychic', arena.qKey); },
-        get elementId() { return arena.liveElementFor('psychic'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        get isOnline() { return arena.isOnline; },
-        get isInvasion() { return arena.isInvasion; },
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        psychicColor: (owner, base) => arena.skinsKit.psychicColor(owner, base),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        sendPsychicMsg: (msg) => Net.send(msg),
-        hasUpgrade: (owner, slot) => (owner === 'player'
-          ? arena.hasUpgradeFor('psychic', slot)
-          : arena.hasNpcUpgrade(slot)),
-        get masteryActive() { return arena.psychicMasteryOn && arena.playerIs('psychic'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'psychic'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('psychic', slot),
-        npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('psychic')) PlayerData.addMasteryStat('psychic', key, amount);
-        },
-        get wKey() { return arena.wKey; },
-        get aKey() { return arena.aKey; },
-        get sKey() { return arena.sKey; },
-        get dKey() { return arena.dKey; },
-        get spaceKey() { return arena.keyFor('psychic', arena.spaceKey); },
-        get pointer() { return arena.pointerFor('psychic'); },
-      };
-      this.psychicKit = new PsychicKit(psychicApi);
-    }
-
-    // ── Radiation kit (test element) ──────────────────────────
-    if (this.radiationKit) {
-      this.radiationKit.reset();
-    } else {
-      const arena = this;
-      const radiationApi: RadiationArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get eKey() { return arena.keyFor('radiation', arena.eKey); },
-        get rKey() { return arena.keyFor('radiation', arena.rKey); },
-        get fKey() { return arena.keyFor('radiation', arena.fKey); },
-        get qKey() { return arena.keyFor('radiation', arena.qKey); },
-        get elementId() { return arena.liveElementFor('radiation'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        get isOnline() { return arena.isOnline; },
-        get npcAimOffsetDeg() { return arena.npcDifficulty.aimOffsetDeg; },
-        get projectiles() { return arena.projectiles; },
-        blockHuskShot: (x, y, r) => arena.isInvasion && arena.invasionKit.blockShotNear(x, y, r),
-        radiationColor: (owner, base) => arena.skinsKit.radiationColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        hasUpgrade: (owner, slot) => (owner === 'player'
-          ? arena.hasUpgradeFor('radiation', slot)
-          : arena.hasNpcUpgrade(slot)),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        get isInvasion() { return arena.isInvasion; },
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        get masteryActive() { return arena.radiationMasteryOn && arena.playerIs('radiation'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'radiation'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('radiation', slot),
-        npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('radiation')) PlayerData.addMasteryStat('radiation', key, amount);
-        },
-        broadcast: (id) => arena.broadcastMasteryCast(id),
-      };
-      this.radiationKit = new RadiationKit(radiationApi);
-    }
-
-    // ── Bind kit (test element) ───────────────────────────────
-    if (this.bindKit) {
-      this.bindKit.reset();
-    } else {
-      const arena = this;
-      const bindApi: BindArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get eKey() { return arena.keyFor('bind', arena.eKey); },
-        get rKey() { return arena.keyFor('bind', arena.rKey); },
-        get fKey() { return arena.keyFor('bind', arena.fKey); },
-        get qKey() { return arena.keyFor('bind', arena.qKey); },
-        get elementId() { return arena.liveElementFor('bind'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get bounds() { return arena.physics.world.bounds; },
-        get isOnline() { return arena.isOnline; },
-        get isInvasion() { return arena.isInvasion; },
-        get worldW() { return arena.scale.width; },
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        bindColor: (owner, base) => arena.skinsKit.bindColor(owner, base),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        broadcast: (id) => arena.broadcastMasteryCast(id),
-        get masteryActive() { return arena.bindMasteryOn && arena.playerIs('bind'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'bind'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('bind', slot),
-        npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('bind')) PlayerData.addMasteryStat('bind', key, amount);
-        },
-        hasUpgrade: (slot) => arena.hasUpgradeFor('bind', slot),
-        hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
-      };
-      this.bindKit = new BindKit(bindApi);
-    }
-
-    // ── Savor kit (id `gum`) ──────────────────────────────────
-    if (this.savorKit) {
-      this.savorKit.reset();
-    } else {
-      const arena = this;
-      const savorApi: SavorArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get eKey() { return arena.keyFor('gum', arena.eKey); },
-        get rKey() { return arena.keyFor('gum', arena.rKey); },
-        get fKey() { return arena.keyFor('gum', arena.fKey); },
-        get qKey() { return arena.keyFor('gum', arena.qKey); },
-        get elementId() { return arena.liveElementFor('gum'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get isOnline() { return arena.isOnline; },
-        get isInvasion() { return arena.isInvasion; },
-        get npcLevel() { return arena.npcDifficulty?.level ?? 3; },
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        savorColor: (owner, base) => arena.skinsKit.gumColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-        broadcast: (id) => arena.broadcastMasteryCast(id),
-        setHudForm: (form) => arena.savorSetHudForm(form),
-        drainBars: (owner) => arena.memoryRebirthDrain(owner),
-      };
-      this.savorKit = new SavorKit(savorApi);
-    }
-
-    // ── Emotion kit (element id `conquest`) ───────────────────
-    if (this.emotionKit) {
-      this.emotionKit.reset();
-    } else {
-      const arena = this;
-      const emotionApi: EmotionArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get projectiles() { return arena.projectiles; },
-        get eKey() { return arena.keyFor('conquest', arena.eKey); },
-        get rKey() { return arena.keyFor('conquest', arena.rKey); },
-        get fKey() { return arena.keyFor('conquest', arena.fKey); },
-        get qKey() { return arena.keyFor('conquest', arena.qKey); },
-        get elementId() { return arena.liveElementFor('conquest'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get bounds() { return arena.physics.world.bounds; },
-        get isOnline() { return arena.isOnline; },
-        get isInvasion() { return arena.isInvasion; },
-        get width() { return arena.scale.width; },
-        get npcSlack() { return arena.npcDifficulty?.castSkipChance ?? 0; },
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        emotionColor: (owner, base) => arena.skinsKit.conquestColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        setPlayerYankUntil: (t) => { arena.fearPlayerYankUntil = Math.max(arena.fearPlayerYankUntil, t); },
-        addEnemyBody: (f) => arena.addMapEnemy(f),
-        removeEnemyBody: (f) => arena.removeMapEnemy(f),
-        broadcast: (id) => arena.broadcastMasteryCast(id),
-      };
-      this.emotionKit = new EmotionKit(emotionApi);
-    }
-
-    // Rubber kit construction / reset
-    if (this.rubberKit) {
-      this.rubberKit.reset();
-    } else {
-      const arena = this;
-      const rubberApi: RubberArenaApi = {
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get scene() { return arena as Phaser.Scene; },
-        get projectiles() { return arena.projectiles; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        get pointerWasDown() { return arena.pointerWasDown; },
-        get eKey() { return arena.keyFor('rubber', arena.eKey); },
-        get rKey() { return arena.keyFor('rubber', arena.rKey); },
-        get fKey() { return arena.keyFor('rubber', arena.fKey); },
-        get qKey() { return arena.keyFor('rubber', arena.qKey); },
-        setIsDodging: (v) => { arena.isDodging = v; },
-        applyPlayerSpeedMult: (f) => { arena.playerSpeedMult *= f; },
-        applyNpcSpeedMult: (f) => { arena.npcSpeedMult *= f; },
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        buildNpcContext: (x, y) => arena.buildNpcContext(x, y),
-        hasUpgrade: (slot) => arena.hasUpgradeFor('rubber', slot),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        get isPlayerRubber() { return arena.playerIs('rubber'); },
-        get isNpcRubber() { return arena.npcElement?.id === 'rubber'; },
-        rubberColor: (owner, base) => arena.skinsKit.rubberColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-        get isDodging() { return arena.isDodging; },
-        setStatusIndicator: (id, status) => arena.setStatusIndicator(id, status),
-        get masteryActive() { return arena.rubberMasteryOn && arena.playerIs('rubber'); },
-        masteryBindFor: (slot) => arena.masteryBindForElement('rubber', slot),
-        broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('rubber')) PlayerData.addMasteryStat('rubber', key, amount);
-        },
-      };
-      this.rubberKit = new RubberKit(rubberApi);
-    }
-    // Math kit (element id `magic`)
-    if (this.mathKit) {
-      this.mathKit.reset();
-    } else {
-      const arena = this;
-      const mathApi: MathArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get eKey() { return arena.keyFor('magic', arena.eKey); },
-        get rKey() { return arena.keyFor('magic', arena.rKey); },
-        get fKey() { return arena.keyFor('magic', arena.fKey); },
-        get qKey() { return arena.keyFor('magic', arena.qKey); },
-        get elementId() { return arena.liveElementFor('magic'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get bounds() { return arena.physics.world.bounds; },
-        get isOnline() { return arena.isOnline; },
-        get isInvasion() { return arena.isInvasion; },
-        get worldW() { return arena.scale.width; },
-        get npcSlack() { return arena.npcDifficulty?.castSkipChance ?? 0; },
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        mathColor: (owner, base) => arena.skinsKit.magicColor(owner, base),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        broadcast: (id) => arena.broadcastMasteryCast(id),
-      };
-      this.mathKit = new MathKit(mathApi);
-    }
-    // Technology kit
-    if (this.techKit) {
-      this.techKit.reset();
-    } else {
-      const arena = this;
-      const techApi: TechArenaApi = {
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get scene(): Phaser.Scene { return arena; },
-        get elementId() { return arena.liveElementFor('technology'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get isInvasion() { return arena.isInvasion; },
-        get isOnline() { return arena.isOnline; },
-        get eKey() { return arena.keyFor('technology', arena.eKey); },
-        get rKey() { return arena.keyFor('technology', arena.rKey); },
-        get fKey() { return arena.keyFor('technology', arena.fKey); },
-        get qKey() { return arena.keyFor('technology', arena.qKey); },
-        get nukeChanneling() { return arena.nukeChanneling; },
-        get projReg() { return arena.techProjReg; },
-        hasUpgrade: (owner, slot) => owner === 'player'
-          ? arena.hasUpgradeFor('technology', slot)
-          : arena.isOnline && arena.npcUpgrades.includes(slot),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        sendTechMsg: (msg) => { if (arena.isOnline) Net.send(msg); },
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        spawnFloatingText: (x, y, t, c) => arena.spawnFloatingText(x, y, t, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        get masteryActive() { return arena.technologyMasteryOn && arena.playerIs('technology'); },
-        masteryBindFor: (slot) => arena.masteryBindForElement('technology', slot),
-        broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('technology')) PlayerData.addMasteryStat('technology', key, amount);
-        },
-        recordMasteryBest: (key, value) => {
-          if (arena.playerIs('technology')) PlayerData.recordMasteryBest('technology', key, value);
-        },
-        setStatusIndicator: (id, status) => arena.setStatusIndicator(id, status),
-        technologyColor: (owner, base) => arena.skinsKit.technologyColor(owner, base),
-      };
-      this.techKit = new TechnologyKit(techApi);
-    }
-    // Time kit
-    if (!this.timeKit) {
-      const arena = this;
-      const timeApi: TimeArenaApi = {
-        get player() { return arena.player as Fighter; },
-        get npc() { return arena.npc; },
-        get scene(): Phaser.Scene { return arena; },
-        get projectiles() { return arena.projectiles; },
-        get elementId() { return arena.liveElementFor('sand'); },
-        get npcElementId() { return arena.npcElement?.id ?? ''; },
-        get eKey() { return arena.keyFor('sand', arena.eKey); },
-        get rKey() { return arena.keyFor('sand', arena.rKey); },
-        get fKey() { return arena.keyFor('sand', arena.fKey); },
-        get qKey() { return arena.keyFor('sand', arena.qKey); },
-        get nukeChanneling() { return arena.nukeChanneling; },
-        get aimX() { return arena.input.activePointer.worldX; },
-        get aimY() { return arena.input.activePointer.worldY; },
-        hasUpgrade: (slot) => arena.hasUpgradeFor('sand', slot),
-        sandColor: (owner, base) => arena.skinsKit.sandColor(owner, base),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-        buildNpcContext: (x, y) => arena.buildNpcContext(x, y),
-        dealAoeDamageFromOwner: (x, y, r, d, o) => arena.dealAoeDamageFromOwner(x, y, r, d, o),
-        get masteryActive() { return arena.timeMasteryOn && arena.playerIs('sand'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'sand'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('sand', slot),
-        broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('sand')) PlayerData.addMasteryStat('sand', key, amount);
-        },
-        setStatusIndicator: (id, status) => arena.setStatusIndicator(id, status),
-      };
-      this.timeKit = new TimeKit(timeApi);
-    }
-    // Echo kit
-    if (!this.echoKit) {
-      const arena = this;
-      const echoApi: EchoArenaApi = {
-        get player() { return arena.player as Fighter; },
-        get npc() { return arena.npc; },
-        get scene(): Phaser.Scene { return arena; },
-        get pointer() { return arena.pointerFor('echo'); },
-        get eKey() { return arena.keyFor('echo', arena.eKey); },
-        get rKey() { return arena.keyFor('echo', arena.rKey); },
-        get fKey() { return arena.keyFor('echo', arena.fKey); },
-        get qKey() { return arena.keyFor('echo', arena.qKey); },
-        get spaceKey() { return arena.keyFor('echo', arena.spaceKey); },
-        get projectiles() { return arena.projectiles; },
-        get nukeChanneling() { return arena.nukeChanneling; },
-        get npcElementId() { return arena.npcElement?.id ?? ''; },
-        get npcCastId() { return arena.npcCastId; },
-        get masteryActive() { return arena.echoMasteryOn && arena.playerIs('echo'); },
-        masteryBindFor: (slot) => arena.masteryBindForElement('echo', slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('echo')) PlayerData.addMasteryStat('echo', key, amount);
-        },
-        broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        dealAoeDamageToNpc: (cx, cy, r, d) => arena.dealAoeDamageFromOwner(cx, cy, r, d, 'player'),
-        dealAoeDamageToPlayer: (cx, cy, r, d) => arena.dealAoeDamageFromOwner(cx, cy, r, d, 'npc'),
-        lockCaster: (owner, ms) => {
-          if (owner === 'player') {
-            arena.nukeChanneling = true;
-            arena.nukeChannelEnd = arena.time.now + ms;
-          } else {
-            arena.npcNukeChanneling = true;
-            arena.npcNukeChannelEnd = arena.time.now + ms;
-          }
-        },
-        healCaster: (owner, amt) => {
-          if (owner === 'player') arena.player.heal(amt);
-          else arena.npc.heal(amt);
-        },
-        startCooldown: (owner, abilityId) => {
-          if (owner === 'player') arena.player.startCooldown(abilityId);
-          else arena.npc.startCooldown(abilityId);
-        },
-        getSceneWidth: () => arena.scale.width,
-        getSceneHeight: () => arena.scale.height,
-        isEclipseRevealActive: () => arena.echoKit?.isEclipseRevealActive() ?? false,
-        hasUpgrade: (slot) => arena.hasUpgradeFor('echo', slot),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        echoColor: (owner, base) => arena.skinsKit.echoColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-      };
-      this.echoKit = new EchoKit(echoApi);
-    }
-    // The fog is the Echo user's own blindness — only the local player's screen goes dark.
-    this.echoKit.reset(this.playerIs('echo'));
-
-    // Subterfuge kit
-    if (this.subterfugeKit) {
-      this.subterfugeKit.reset();
-    } else {
-      const arena = this;
-      /** Run a Dark Treachery copy with upgrade lookups suppressed (no Q+ effects). */
-      const foreign = (fn: () => void): void => {
-        arena.foreignCastSuppress = true;
-        try { fn(); } finally { arena.foreignCastSuppress = false; }
-      };
-      const subterfugeApi: SubterfugeArenaApi = {
-        get player() { return arena.player as Fighter; },
-        get npc() { return arena.npc; },
-        get scene(): Phaser.Scene { return arena; },
-        get pointer() { return arena.pointerFor('subterfuge'); },
-        get eKey() { return arena.keyFor('subterfuge', arena.eKey); },
-        get rKey() { return arena.keyFor('subterfuge', arena.rKey); },
-        get fKey() { return arena.keyFor('subterfuge', arena.fKey); },
-        get qKey() { return arena.keyFor('subterfuge', arena.qKey); },
-        get spaceKey() { return arena.keyFor('subterfuge', arena.spaceKey); },
-        moveAxis: () => ({
-          x: (arena.keyFor('subterfuge', arena.dKey).isDown ? 1 : 0) - (arena.keyFor('subterfuge', arena.aKey).isDown ? 1 : 0),
-          y: (arena.keyFor('subterfuge', arena.sKey).isDown ? 1 : 0) - (arena.keyFor('subterfuge', arena.wKey).isDown ? 1 : 0),
-        }),
-        get enemies() { return arena.reachableEnemies; },
-        cardRects: () => arena.abilityBars.filter((b) => b.fill.visible).map((b) => ({
-          abilityId: b.abilityId, x: b.fill.x, y: b.fill.y - b.fill.height / 2, w: b.maxWidth, h: b.fill.height,
-        })),
-        get projectiles() { return arena.projectiles; },
-        get nukeChanneling() { return arena.nukeChanneling; },
-        get elementId() { return arena.liveElementFor('subterfuge'); },
-        get npcElementId() { return arena.npcElement.id; },
-        get sceneWidth() { return arena.scale.width; },
-        get sceneHeight() { return arena.scale.height; },
-        hasUpgrade: (slot) => arena.hasUpgradeFor('subterfuge', slot),
-        hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        dealAoeDamage: (owner, cx, cy, r, d) => arena.dealAoeDamageFromOwner(cx, cy, r, d, owner),
-        castForeignQ: (elementId, owner) => {
-          const el = ELEMENT_MAP[elementId];
-          const q = el?.abilities.find((a) => a.isUltimate);
-          if (!q) return false;
-          foreign(() => {
-            if (owner === 'player') {
-              const ptr = arena.input.activePointer;
-              q.cast(arena.buildPlayerContext(ptr.worldX, ptr.worldY));
-            } else {
-              q.cast(arena.buildNpcContext(arena.player.x, arena.player.y));
-            }
-          });
-          return true;
-        },
-        earthBiomeBuilder: (owner) => foreign(() => arena.earthKit.castForeignBiomeBuilder(owner)),
-        oilTrain: (owner) => foreign(() => arena.oilKit.doStartTrainMorph(owner)),
-        iceFrozenSolidNoFrost: (owner, tx, ty) => foreign(() => {
-          if (owner === 'player') arena.iceKit.doFireFrozenSolid(tx, ty, true);
-          else arena.iceKit.doNpcFireFrozenSolid(tx, ty, true);
-        }),
-        timeAlwaysNoonForced: (owner) => foreign(() => arena.timeKit.doTimeAlwaysNoon(owner, true)),
-        lightSupernova: (owner) => foreign(() => arena.lightKit.startNova(owner, arena.time.now)),
-        echoEclipseDirect: (owner) => foreign(() => {
-          const target = owner === 'player' ? arena.npc : arena.player;
-          arena.echoKit.doEclipse(target.x, target.y, owner);
-        }),
-        magicNecronomicon: (owner) => foreign(() => arena.mathKit.doFortyTwo(owner)),
-        crystalClonePositions: (owner) => arena.crystalKit.getClonePositions(owner === 'player'),
-        get masteryActive() { return arena.subterfugeMasteryOn && arena.playerIs('subterfuge'); },
-        get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'subterfuge'; },
-        masteryBindFor: (slot) => arena.masteryBindForElement('subterfuge', slot),
-        broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('subterfuge')) PlayerData.addMasteryStat('subterfuge', key, amount);
-        },
-        recordMasteryBestStat: (key, value) => {
-          if (arena.playerIs('subterfuge')) PlayerData.recordMasteryBest('subterfuge', key, value);
-        },
-        getMasteryStat: (key) => PlayerData.getMasteryStat('subterfuge', key),
-        allElementIds: () => Object.keys(ELEMENT_MAP),
-        setStatusIndicator: (id, status) => arena.setStatusIndicator(id, status),
-        subterfugeColor: (owner, base) => arena.skinsKit.subterfugeColor(owner, base),
-      };
-      this.subterfugeKit = new SubterfugeKit(subterfugeApi);
-    }
-
-    // Quantum's Third State kit. Ahead of QuantumKit because the bond's third stop is one of
-    // the things the dormant-tick table below has to be able to reach.
-    if (this.quantumCoreKit) {
-      this.quantumCoreKit.reset();
-    } else {
-      const arena = this;
-      const quantumCoreApi: QuantumCoreArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player as Fighter; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get projectiles() { return arena.projectiles; },
-        get eKey() { return arena.keyFor('quantum', arena.eKey); },
-        get rKey() { return arena.keyFor('quantum', arena.rKey); },
-        get fKey() { return arena.keyFor('quantum', arena.fKey); },
-        get qKey() { return arena.keyFor('quantum', arena.qKey); },
-        get elementId() { return arena.liveElementFor('quantum'); },
-        get npcElementId() { return arena.npcElementId; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        setStatusIndicator: (id, status) => arena.setStatusIndicator(id, status),
-      };
-      this.quantumCoreKit = new QuantumCoreKit(quantumCoreApi);
-    }
-
-    // QuantumKit adapter. Built last of the element kits on purpose: the dormant-tick table
-    // it takes references every other kit, so they all have to exist first.
-    if (this.quantumKit) {
-      this.quantumKit.reset();
-    } else {
-      const arena = this;
-      const quantumApi: QuantumArenaApi = {
-        get scene(): Phaser.Scene { return arena; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        get elementId() { return arena.elementId; },
-        get npcElementId() { return arena.npcElementId; },
-        get pointer() { return arena.input.activePointer; },
-        get playerIsQuantum() { return arena.selectedElementId === 'quantum'; },
-        get npcIsQuantum() { return arena.npcSelectedElementId === 'quantum'; },
-        get npcDifficultyLevel() { return arena.npcDifficulty?.level ?? 3; },
-        get isOnline() { return arena.isOnline; },
-        applyPlayerElement: (id) => arena.applyPlayerElement(id),
-        applyNpcElement: (id) => arena.applyNpcElement(id),
-        setLiveSlot: (slot) => arena.setQuantumLiveSlot(slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.selectedElementId === 'quantum') PlayerData.addMasteryStat('quantum', key, amount);
-        },
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        setStatusIndicator: (id, status) => arena.setStatusIndicator(id, status),
-        elementName: (id) => ELEMENT_MAP[id]?.name ?? id,
-        elementColor: (id) => ELEMENT_MAP[id]?.color ?? 0x7df9ff,
-        elementEmoji: (id) => ELEMENT_MAP[id]?.emoji ?? '⚛️',
-      };
-      this.quantumKit = new QuantumKit(quantumApi, this.buildDormantTicks());
-    }
-    if (this.playerLoadout) this.quantumKit.setPlayerLoadout(this.playerLoadout);
-    if (this.npcQuantumForms) this.quantumKit.setNpcForms(this.npcQuantumForms);
-
-    // Oil kit
-    if (this.oilKit) {
-      this.oilKit.reset();
-    } else {
-      const arena = this;
-      const oilApi: OilArenaApi = {
-        get player() { return arena.player as Fighter; },
-        get npc() { return arena.npc; },
-        get scene(): Phaser.Scene { return arena; },
-        get pointer() { return arena.pointerFor('oil'); },
-        get eKey() { return arena.keyFor('oil', arena.eKey); },
-        get rKey() { return arena.keyFor('oil', arena.rKey); },
-        get fKey() { return arena.keyFor('oil', arena.fKey); },
-        get qKey() { return arena.keyFor('oil', arena.qKey); },
-        get wKey() { return arena.wKey; },
-        get aKey() { return arena.aKey; },
-        get sKey() { return arena.sKey; },
-        get dKey() { return arena.dKey; },
-        get projectiles() { return arena.projectiles; },
-        get enemies() { return arena.reachableEnemies; },
-        get isInvasion() { return arena.isInvasion; },
-        isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-        get nukeChanneling() { return arena.nukeChanneling; },
-        set nukeChanneling(v: boolean) { arena.nukeChanneling = v; },
-        get nukeChannelEnd() { return arena.nukeChannelEnd; },
-        set nukeChannelEnd(v: number) { arena.nukeChannelEnd = v; },
-        get npcNukeChanneling() { return arena.npcNukeChanneling; },
-        set npcNukeChanneling(v: boolean) { arena.npcNukeChanneling = v; },
-        get npcNukeChannelEnd() { return arena.npcNukeChannelEnd; },
-        set npcNukeChannelEnd(v: number) { arena.npcNukeChannelEnd = v; },
-        hasUpgrade: (slot) => arena.hasUpgradeFor('oil', slot),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        damagePlayerTargets: (cx, cy, r, d, color) => arena.damagePlayerTargets(cx, cy, r, d, color),
-        damagePlayerTargetsCounted: (cx, cy, r, d, color) => arena.damagePlayerTargetsCounted(cx, cy, r, d, color),
-        damageNpcTarget: (cx, cy, r, d) => arena.dealAoeDamageFromOwner(cx, cy, r, d, 'npc'),
-        pointToSegmentDist: (px, py, ax, ay, bx, by) => arena.pointToSegmentDist(px, py, ax, ay, bx, by),
-        getSceneWidth: () => arena.scale.width,
-        getSceneHeight: () => arena.scale.height,
-        get masteryActive() { return arena.oilMasteryOn && arena.playerIs('oil'); },
-        masteryBindFor: (slot) => arena.masteryBindForElement('oil', slot),
-        broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('oil')) PlayerData.addMasteryStat('oil', key, amount);
-        },
-        oilColor: (owner, base) => arena.skinsKit.oilColor(owner, base),
-        skinId: (owner) => arena.skinsKit.skinId(owner),
-      };
-      this.oilKit = new OilKit(oilApi);
-    }
-
-    // Fate kit
-    if (this.fateKit) {
-      this.fateKit.reset();
-    } else {
-      const arena = this;
-      const fApi: FateArenaApi = {
-        get player() { return arena.player as Fighter; },
-        get npc() { return arena.npc; },
-        get enemies() { return arena.reachableEnemies; },
-        get scene(): Phaser.Scene { return arena; },
-        get projectiles() { return arena.projectiles; },
-        get eKey() { return arena.eKey; },
-        get rKey() { return arena.rKey; },
-        get fKey() { return arena.fKey; },
-        get qKey() { return arena.qKey; },
-        get nukeChanneling() { return arena.nukeChanneling; },
-        get rightPointerWasDown() { return arena.rightPointerWasDown; },
-        get isPlayerFate() { return arena.playerIs('fate'); },
-        fateColor: (owner, base) => arena.skinsKit.fateColor(owner, base),
-        hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-        hasUpgrade: (slot) => arena.hasUpgrade(slot),
-        hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
-        get masteryActive() { return arena.fateMasteryOn && arena.playerIs('fate'); },
-        masteryBindFor: (slot) => arena.masteryBindFor(slot),
-        recordMasteryStat: (key, amount) => {
-          if (arena.playerIs('fate')) PlayerData.addMasteryStat('fate', key, amount);
-        },
-        applyPlayerSpeedMult: (f) => { arena.playerSpeedMult *= f; },
-        applyNpcSpeedMult: (f) => { arena.npcSpeedMult *= f; },
-        spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
-      };
-      this.fateKit = new FateKit(fApi);
-    }
+    setUpCoreKits(this, data);
+    resetLegacyMutations(this);
+    setUpLaterKits(this);
     this.puddles = [];
     this.geysers = [];
     this.painRainShadows = [];
@@ -4120,379 +1328,7 @@ export class ArenaScene extends Phaser.Scene {
       this.npc.outgoingDamageMult *= data.npcOutgoingDamageMult;
     }
 
-    // ── Unified player-projectile vs enemy overlap ─────────────────
-    this.physics.add.overlap(
-      this.projectiles,
-      this.enemyGroup,
-      (a, b) => {
-        // `a` is always the this.projectiles member and `b` the enemyGroup member —
-        // Phaser's overlap(group1, group2, cb) always calls back as (group1Member, group2Member).
-        // (Projectiles obtained via group.get() are plain ArcadeSprites, not `instanceof Projectile`,
-        // so an instanceof-based swap here would silently misidentify proj/target and eat the hit.)
-        const proj = a as Projectile;
-        const target = b as Fighter;
-        if (!proj.active || !target.active || target.hp <= 0) return;
-        if (isStrikeTarget(target)) {
-          // A lever, prism or pylon an Isles rule put on the floor: it reports the blow and
-          // never takes damage. Either side's shots count.
-          if (strikeTargetHit(target, proj, proj.isFromPlayer ? 'player' : 'npc')) {
-            proj.setActive(false).setVisible(false);
-            (proj.body as Phaser.Physics.Arcade.Body).stop();
-          }
-          return;
-        }
-        if (!proj.isFromPlayer) {
-          // An npc-owned shot normally only ever looks for the player. On a map
-          // that puts a third party on the field, it can also hit that — which
-          // is what lets a bot earn its own runic charge in the Graveyard.
-          if (!this.secretMapKit.ownsBody(target)) return;
-          if (target.projectilePhase) return;
-          target.lastDamageOwner = 'npc';
-          target.takeDamage(proj.damage);
-          this.spawnHitFlash(proj.x, proj.y, 0xff6655);
-          this.spawnDamageNumber(proj.x, proj.y - 20, proj.damage);
-          proj.setActive(false).setVisible(false);
-          (proj.body as Phaser.Physics.Arcade.Body).stop();
-          return;
-        }
-        // Illusion Dance: shots go straight through. Deliberately before every on-hit rider
-        // below, so a phased hit applies nothing at all rather than landing its side effects.
-        if (target.projectilePhase) return;
-        if (target instanceof Husk) {
-          // A possessing demon is untouchable — shots pass straight through it.
-          if (target.possessing) return;
-          // Mansion invasion: a husk gnawing on another room is out of sight
-          // and out of reach — shots only land in the room you're standing in.
-          if (this.isInvasion && !this.invasionKit.isHuskTargetable(target)) return;
-          if (target.netGhost) {
-            // Co-op guest: replicas never simulate — report damage/statuses to the host.
-            this.invasionKit.onProjectileHitHusk(proj, target);
-          } else {
-            // Solo / co-op host: full on-hit pipeline, same as hitting the 1v1 npc.
-            this.applyProjectileToEnemy(proj, target);
-          }
-        } else if (this.bossKit?.ownsEnemy(target) || this.realityBossKit?.ownsEnemy(target)) {
-          // Boss-owned hitboxes (the King's destructible dark orbs, Chaos in
-          // Reality's split phase). Without this the fall-through below would
-          // send the shot into the boss instead.
-          this.applyProjectileToEnemy(proj, target);
-        } else if (this.duoKit.owns(target) || this.secretMapKit.ownsBody(target) || this.emotionKit.ownsBody(target)) {
-          // Duo's second opponent and the Graveyard's risen have bodies of their
-          // own. Without this they would fall through to the `this.npc` route
-          // below and quietly damage the front bot instead of themselves.
-          this.applyProjectileToEnemy(proj, target);
-        } else if (target instanceof BodySection) {
-          // A lobe of the npc's own body (String's abdomen): hit as itself, so a shot that
-          // passes through bodies bills each one, and the section multiplies what it forwards.
-          this.applyProjectileToEnemy(proj, target);
-        } else if (this.clotTree && target === this.clotTree.hitbox) {
-          if (!proj.isHeal) {
-            target.setIncomingCritContext(this.player.critChance, this.player.critMult);
-            target.takeDamage(Math.round(proj.damage * this.player.cardOutgoingDamageMult));
-            proj.setActive(false).setVisible(false);
-            (proj.body as Phaser.Physics.Arcade.Body).stop();
-          }
-        } else {
-          if (this.growthKit.trySporeBlock('npc', proj)) return;
-          // Note: deliberately this.npc, not `target` — preserves the original
-          // routing where any non-husk, non-clot overlap applied to the npc.
-          this.applyProjectileToEnemy(proj, this.npc);
-        }
-      },
-      undefined,
-      this,
-    );
-
-    // `partMult` — the shot landed on one of the player's extra bodies (String's abdomen) rather
-    // than on the player: same hit, same riders, multiplied by what that section takes.
-    const npcShotHitsPlayer = (proj: Projectile, partMult = 1): void => {
-        if (!proj.active || proj.isFromPlayer) return;
-        // Illusion Dance — see the twin check in the enemy overlap above.
-        if (this.player.projectilePhase) return;
-        // Invasion co-op: every npc-owned projectile here came out of an ally's
-        // replayed cast (husks fire their own shots, not Projectiles). Ignoring it
-        // whole stops the on-hit riders — burns, poisons, frost, stuns — as well as
-        // the damage, which the block in Fighter.takeDamage alone wouldn't.
-        if (this.player.allyDamageBlocked) return;
-        if (this.growthKit.trySporeBlock('player', proj)) return;
-        // Time lasso orb (NPC fires): route to TimeKit
-        if (proj.texture.key === 'proj-time-lasso-orb') {
-          this.timeKit.onLassoHitPlayer(proj);
-          return;
-        }
-        // Diamond Shard (crystal kite) that rebounded off a moving mirror: pierces enemies
-        if (proj.texture.key === 'proj-crystal-kite' && (proj as any).kitePierce) {
-          this.crystalKit.onKiteHitEnemy(proj, this.player);
-          return; // proj NOT deactivated — keeps flying through
-        }
-        // E+ shadow consume: immune to damage while consuming
-        if (this.playerIs('shadow') && this.shadowKit.isConsumeActive()) {
-          proj.setActive(false).setVisible(false);
-          (proj.body as Phaser.Physics.Arcade.Body).stop();
-          return;
-        }
-        // Air's stealth dodge is not checked here: it is installed as the fighter's damage
-        // absorber by AirKit, so it covers area and tick damage too rather than projectiles
-        // alone. A dodged projectile is stopped below when takeDamage reports nothing landed.
-        // Gravity Mastery — Gravity Aura: 20% chance to catch the projectile instead of taking the hit.
-        if (this.playerIs('gravity') && this.gravityKit.tryCatchProjectile(proj)) {
-          return;
-        }
-        // Fighter.dodgeChance roll (stacks from Light upgrades and other sources)
-        if (this.player.rollDodge()) {
-          this.spawnDamageNumber(this.player.x, this.player.y - 34, -1); // DODGED
-          proj.setActive(false).setVisible(false);
-          (proj.body as Phaser.Physics.Arcade.Body).stop();
-          return;
-        }
-        // Illusion Click+ — see the twin check in the enemy overlap above, dodge roll included.
-        if (proj.texture.key === 'proj-illusion-crack' && this.illusionKit.onCrackShotHit(proj, this.player)) {
-          return; // proj NOT deactivated — keeps flying through
-        }
-        // Ruin Click+: see the twin check in applyProjectileToEnemy.
-        if (proj.ruinRusted && this.ruinKit.applyRustedHit(proj, this.player)) return;
-        // Apply attacker's crit context before damage
-        this.player.setIncomingCritContext(this.npc.critChance, this.npc.critMult);
-        let _playerDmg = Math.round(proj.damage * this.npc.outgoingDamageMult * partMult);
-        // Paint's Still Life F+: a shot landing on a painted-red part of you hits harder.
-        if (this.player.paintZoneMult) _playerDmg = Math.round(_playerDmg * this.player.paintZoneMult(proj.x, proj.y));
-        // Phantom: back-hit multiplier (2× base, 3× starred)
-        if (this.mutations.has('phantom')) {
-          const ptr = this.input.activePointer;
-          const facingAngle = Math.atan2(ptr.worldY - this.player.y, ptr.worldX - this.player.x);
-          const npcAngle = Math.atan2(this.npc.y - this.player.y, this.npc.x - this.player.x);
-          const angDiff = Math.abs(Phaser.Math.Angle.ShortestBetween(
-            Phaser.Math.RadToDeg(npcAngle), Phaser.Math.RadToDeg(facingAngle),
-          ));
-          if (angDiff > 90) {
-            const mult = this.starredMutations.has('phantom') ? 3 : 2;
-            _playerDmg = Math.round(_playerDmg * mult);
-            this.showFloatingText(this.player.x, this.player.y - 38, `👻 BACK HIT ×${mult}`, '#ccccff');
-          }
-        }
-        // Water: the opponent's dehydration (Siphon / Dehydration upgrade) amplifies the hit online.
-        if (this.npcElement.id === 'water') {
-          _playerDmg = Math.round(_playerDmg * this.waterKit.computeOutgoingMultiplier(this.player, 'npc'));
-        }
-        // An opponent's Blaze fireball: bonus on a burning target, molten fire with their Click+.
-        if (proj.texture.key === 'proj-fire' && (proj as Projectile & { fireBlaze?: boolean }).fireBlaze) {
-          _playerDmg = this.fireKit.onFireballHit(proj, this.player, _playerDmg, this.hasNpcUpgrade('click'));
-        }
-        this.player.takeDamage(_playerDmg);
-        this.spawnHitFlash(proj.x, proj.y, 0x00aaff);
-        // An opponent's Water Cut: Splashy's splash and Poseidon's shove.
-        if (proj.texture.key === 'proj-water' && this.npcElement.id === 'water') this.waterKit.onWaterCutHit(this.player, 'npc', proj);
-        // Fate Infect: applies the poison DOT on top of the direct hit above
-        if ((proj as any).fateInfectDps) {
-          this.fateKit.applyPoison(this.player, (proj as any).fateInfectDps, this.time.now, (proj as any).fateInfectDurMs ?? 3000);
-        }
-        // Honor parry: if this was a parried player projectile, force-tally
-        this.applyHonorParriedHit(proj);
-        // Molten★: 20% chance to apply Fire DOT on hit
-        if (this.mutations.has('molten') && this.starredMutations.has('molten') && Math.random() < 0.20) {
-          this.playerBurningUntil = Math.max(this.playerBurningUntil, this.time.now + 3000);
-        }
-        // Ice spike: frost stacks + unfreeze bonus
-        if (proj.texture.key === 'proj-ice') {
-          this.iceKit.onIceSpikeHitPlayer(this.time.now);
-        }
-        // Venom: a Shed Skin dart lays toxin; an Inject shot lays toxin, its poison and a puddle.
-        if (proj.texture.key === 'proj-acid-whip') this.slimeKit.onWhipHit(this.player, proj);
-        if (proj.texture.key === 'proj-venom-blob') {
-          this.slimeKit.onInjectHit(this.player, proj);
-        }
-        // Gunpowder Corruption perk: an npc musket ball leaves rot in the player
-        if ((proj as any).isMusketShot && this.npcElementId === 'gunpowder') {
-          this.gunpowderKit.onNpcMusketHitPlayer(this.player);
-        }
-        proj.setActive(false).setVisible(false);
-        (proj.body as Phaser.Physics.Arcade.Body).stop();
-    };
-    // Unlike the group-vs-group overlaps, Phaser's dispatcher swaps argument order when one side
-    // is a single body instead of a group: since `this.player` is a lone sprite it internally
-    // calls collideSpriteVsGroup(this.player, this.projectiles, ...), so the callback always
-    // receives (this.player, projectileMember) — `b` is the projectile here.
-    this.physics.add.overlap(this.projectiles, this.player, (_a, b) => npcShotHitsPlayer(b as Projectile));
-    this.physics.add.overlap(this.projectiles, this.playerParts, (a, b) => {
-      const part = b as BodySection;
-      if (part.active && part.hp > 0) npcShotHitsPlayer(a as Projectile, part.damageMult);
-    });
-
-    // ── Defeat + damage events ────────────────────────────────────
-    this.player.once('defeated', () => {
-      // Reality's mirror: every real loss is filed under the element that dealt
-      // it. Only roster elements count — husk waves, kings and dungeon hazards
-      // have no one element to blame (`findElementDef` is the roster test).
-      if (!this.isInvasion && !this.isBossFight && !this.reality
-          && findElementDef(this.npcSelectedElementId)) {
-        PlayerData.recordDeathToElement(this.npcSelectedElementId);
-      }
-      // Invasion co-op: dying doesn't end the run — InvasionCoopKit handles downed/revive.
-      if (this.isInvasion && this.isOnline) return;
-      // City invasion: the bots (or the plinth) pick you back up; only the All-Element can lose the run.
-      if (this.isInvasion && this.invasionKit.isCity) return;
-      // Reality: trials restart at the first room; the chapel burns an element
-      // and re-picks — unless the kit owns this death (the scripted opening).
-      if (this.reality) {
-        if (this.reality.kind === 'trials') {
-          this.realityTrialsFailed();
-        } else {
-          if (this.realityBossKit?.interceptPlayerDeath()) return;
-          this.realityTagSwapOut(true);
-        }
-        return;
-      }
-      // The King is a tag team too, but it is not a campaign fight — it is
-      // loaded out at the door, so it goes back there rather than to the
-      // campaign's element picker.
-      if (this.isBossFight && isPledgeFight(this.tagTeam)) {
-        this.bossTagSwapOut();
-        return;
-      }
-      // Tag-team: falling burns this element and offers a fresh one. The
-      // opponent keeps every scratch it took.
-      if (this.tagTeam && this.campaign) {
-        this.tagTeamSwapOut();
-        return;
-      }
-      // Secret Tag Team: the bench was picked up front, so there is nobody to
-      // ask — the next element simply walks on.
-      if (this.secretTag) {
-        this.secretTagSwapIn();
-        return;
-      }
-      this.endGame(false);
-    });
-
-    // Electricity: gain kinetic power on any damage; overcharge/auto-restart prevents death
-    this.player.on('damaged', (amount: number) => {
-      if (!this.playerIs('electricity') || amount <= 0) return;
-      this.electricityKit.onDamageReceived(amount, this.time.now);
-    });
-    // Time: accrue bounty when player takes damage (NPC is the time element)
-    this.player.on('damaged', (amount: number) => {
-      if (amount <= 0) return;
-      this.timeKit.onDamageReceived('player', amount);
-    });
-    // Time: accrue bounty when NPC takes damage (player is the time element)
-    this.npc.on('damaged', (amount: number) => {
-      if (amount <= 0) return;
-      this.timeKit.onDamageReceived('npc', amount);
-    });
-
-    // Practice range: the five-second tally. Reading the `damaged` event rather
-    // than `onDamaged` on purpose — that callback already belongs to other
-    // systems, and a combo counter has no business evicting one.
-    if (this.dummyPractice) {
-      this.npc.on('damaged', (amount: number) => {
-        if (amount <= 0) return;
-        // The first hit of a window starts its clock, so a tally always measures
-        // five seconds of *fighting* rather than five seconds of standing still.
-        if (this.dummyComboDamage === 0) this.dummyComboResetAt = this.time.now + DUMMY_COMBO_WINDOW_MS;
-        this.dummyComboDamage += amount;
-      });
-    }
-
-    // Wither + Honor: react to player taking damage from enemy
-    this.player.on('damaged', (amount: number) => {
-      if (amount <= 0) return;
-      if (this.mutations.has('wither') && !this.witherTickInProgress) {
-        this.playerWitherStacks += 1;
-        this.showFloatingText(this.player.x, this.player.y - 30, `Wither x${this.playerWitherStacks}`, '#88ee44');
-      }
-      if (this.mutations.has('honor') && !this.witherTickInProgress && this.time.now >= this.honorNpcCdUntil) {
-        this.addHonorTally('npc');
-        this.honorNpcCdUntil = this.time.now + 2000;
-      }
-    });
-    // Honor: react to NPC taking damage from player
-    this.npc.on('damaged', (amount: number) => {
-      if (amount <= 0) return;
-      if (this.mutations.has('honor') && this.time.now >= this.honorPlayerCdUntil) {
-        this.addHonorTally('player');
-        this.honorPlayerCdUntil = this.time.now + 2000;
-      }
-    });
-
-    // Card — Thorns: reflect fraction of damage taken back to enemy
-    this.player.on('damaged', (amount: number) => {
-      if (amount <= 0 || this.player.reflectFraction <= 0) return;
-      if (!this.npc.active || this.npc.hp <= 0) return;
-      const reflected = Math.max(1, Math.round(amount * this.player.reflectFraction));
-      this.npc.takeDamage(reflected);
-      this.showFloatingText(this.npc.x, this.npc.y - 20, `🌵 ${reflected}`, '#88cc44');
-    });
-    // Card — Cripple: slow NPC for 2s on any hit dealt by player
-    this.npc.on('damaged', (amount: number) => {
-      if (amount <= 0 || !this.cardCrippleActive) return;
-      this.cardCrippleSlowUntil = this.time.now + 2000;
-    });
-
-    // Subterfuge Mastery — Smoke Break: every hit taken burns a second off the cigarette
-    this.player.on('damaged', (amount: number) => {
-      this.subterfugeKit.onDamageReceived('player', amount);
-    });
-    this.npc.on('damaged', (amount: number) => {
-      this.subterfugeKit.onDamageReceived('npc', amount);
-    });
-
-    // Plasma Mastery — Unstable Orbital: damage dealt shoves the caster's orbital back out.
-    // A hit landing on the NPC is damage the player dealt, and vice versa.
-    this.npc.on('damaged', (amount: number) => {
-      if (this.npc.damageWasSelfInflicted) return;
-      this.plasmaKit.onDamageDealt('player', amount);
-    });
-    this.player.on('damaged', (amount: number) => {
-      if (this.player.damageWasSelfInflicted) return;
-      this.plasmaKit.onDamageDealt('npc', amount);
-    });
-
-    // Metal: passive blood puddle every 50 damage dealt
-    this.npc.on('damaged', (amount: number) => {
-      if (!this.playerIs('metal') || amount <= 0) return;
-      this.metalKit.onDamageDealt('player', amount);
-    });
-    this.player.on('damaged', (amount: number) => {
-      if (this.npcElement.id !== 'metal' || amount <= 0) return;
-      this.metalKit.onDamageDealt('npc', amount);
-    });
-
-    // Reality decides for itself what an npc death means: the trials' fifth
-    // room opens its door, and a chapel body down is a phase, not the fight.
-    // `.on`, not `.once` — `defeated` fires on every hit at 0 HP and the boss
-    // body dies once per phase; the kit is idempotent about both.
-    if (this.reality) {
-      this.npc.on('defeated', () => {
-        if (this.reality!.kind === 'trials') this.realityDungeonKit?.onDuelWon();
-        else this.realityBossKit?.onBodyDefeated();
-      });
-    }
-
-    // Invasion husks manage their own defeat handlers in the InvasionKit; skip here.
-    // Bosses also skip it — their first "death" is only the end of a phase, so
-    // the boss kit decides when the fight is actually over (bossVictory()).
-    if (!this.isInvasion && !this.isBossFight && !this.worldBossId && !this.reality) {
-      this.npc.once('defeated', () => {
-        // Tag-team: this was one head of the hydra, not the bout.
-        if (this.tagTeam && this.tagTeam.index + 1 < this.tagTeam.enemies.length) {
-          this.tagTeamNextEnemy();
-          return;
-        }
-        // Secret Tag Team: same idea, its own chain — see `secretTagNextEnemy`.
-        if (this.secretTag && this.secretTag.enemyIndex + 1 < this.secretTag.enemies.length) {
-          this.secretTagNextEnemy();
-          return;
-        }
-        // Duo: the other one is still standing, so this is not the bout either.
-        if (this.duoKit.isActive) {
-          this.showFloatingText(this.npc.x, this.npc.y - 50, '☠ ONE DOWN', '#ffd27a');
-          return;
-        }
-        this.endGame(true);
-      });
-    }
-    this.npc.once('defeated', () => { this.waterKit.onFighterDefeated(this.npc); });
-
+    wireCombatEvents(this);
     // ── Online multiplayer wiring ─────────────────────────────────
     // PvP uses OnlineKit; invasion co-op uses InvasionCoopKit (wired further
     // below, alongside the rest of the invasion mode setup).
@@ -4648,420 +1484,7 @@ export class ArenaScene extends Phaser.Scene {
     // ── HUD ────────────────────────────────────────────────────────
     this.createHUD(screenW, screenH);
 
-    // ── Invasion mode setup ────────────────────────────────────────
-    if (this.isInvasion) {
-      const invasionDifficulty = getInvasionDifficulty(data.invasionDifficulty);
-
-      // InvasionKit itself is cheap to construct (no side effects until
-      // reset()/update() run), so it's always built — an invasion co-op guest
-      // never resets/updates it, but still needs it for onProjectileHitHusk().
-      if (!this.invasionKit) {
-        const arena = this;
-        const invasionApi: InvasionArenaApi = {
-          get scene() { return arena as Phaser.Scene; },
-          get player() { return arena.player; },
-          get enemies() { return arena.enemies; },
-          addEnemy: (h) => { arena.enemies.push(h); arena.enemyGroup.add(h, true); },
-          removeEnemy: (h) => {
-            arena.enemies = arena.enemies.filter((e) => e !== h);
-            arena.enemyGroup.remove(h, false, false);
-          },
-          showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-          spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-          spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
-          endRun: () => { if (arena.isOnline) arena.invasionCoopKit?.leaveRun(); else arena.endGame(false); },
-          plantTargets: () => arena.lifeKit.getPlantTargets('player'),
-          hasUpgrade: (slot) => arena.hasUpgrade(slot),
-          get elementId() { return arena.elementId; },
-          unlockAchievement: (id) => arena.unlockAchievement(id),
-          addFrostStackTo: (t) => arena.iceKit.addFrostStackTo(t),
-          applyBleedVisual: (t) => arena.applyBleedVisualTo(t),
-          // Wax Mastery — Smoke-out hides the player from husks.
-          isSilencePlayerHidden: () => arena.waxKit.isSmokeHidden('player'),
-          silenceStalkerHunt: () => false,
-          tryHitSilenceStalker: () => false,
-          huskTargetsView: (list) => arena.radiationKit.huskTargetsView(arena.illusionKit.huskTargetsView(list)),
-          absorbDecoyHit: (t, amount) => arena.illusionKit.absorbDecoyHit(t, amount)
-            || arena.radiationKit.absorbDecoyHit(t, amount),
-          tryHitIllusionClone: (x, y, r, damage) => arena.illusionKit.tryHitClone(x, y, r, damage),
-          notifyHuskDefeated: (h) => { if (arena.playerIs('soul')) arena.soulKit.onRealHuskKilled(h); },
-          aim: () => {
-            // Myth's Final Destiny aims down the first-person facing; the cursor is captured.
-            const fps = arena.mythKit?.netAim();
-            if (fps) return fps;
-            const p = arena.input.activePointer;
-            return { x: p.worldX, y: p.worldY };
-          },
-          get cityLoadout() { return arena.cityRun ? arena.cityLoadout() : null; },
-          latchPointer: () => {
-            arena.pointerInputLatched = true;
-            arena.input.once('pointerup', () => { arena.pointerInputLatched = false; });
-          },
-          get projectiles() { return arena.projectiles; },
-        };
-        this.invasionKit = new InvasionKit(invasionApi);
-      }
-
-      if (this.isOnline) {
-        // Co-op: the ally replica lives in the 1v1 `npc` slot (parked in solo
-        // invasion), kept active here and driven by InvasionCoopKit.
-        if (!this.invasionCoopKit) {
-          const arena = this;
-          const coopApi: InvasionCoopArenaApi = {
-            get scene() { return arena as Phaser.Scene; },
-            get player() { return arena.player; },
-            get npc() { return arena.npc; },
-            get enemies() { return arena.enemies; },
-            get invasionKit() { return arena.invasionKit; },
-            addEnemy: (h) => { arena.enemies.push(h); arena.enemyGroup.add(h, true); },
-            removeEnemy: (h) => {
-              arena.enemies = arena.enemies.filter((e) => e !== h);
-              arena.enemyGroup.remove(h, false, false);
-            },
-            buildNpcContext: (tx, ty) => arena.buildNpcContext(tx, ty),
-            aim: () => {
-              const p = arena.input.activePointer;
-              return { x: p.worldX, y: p.worldY };
-            },
-            spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
-            showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-            spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-            endCoopRun: (waves, shards) => arena.endCoopRun(waves, shards),
-            get cityLoadout() { return arena.cityRun ? arena.cityLoadout() : null; },
-            onWoodGift: (sap, heal, brewMs) => arena.gluttonyKit.receiveGift(sap, heal, brewMs),
-            replayNpcMastery: (enhId, tx, ty) => arena.replayNpcMastery(enhId, tx, ty),
-            latchPointer: () => {
-              arena.pointerInputLatched = true;
-              arena.input.once('pointerup', () => { arena.pointerInputLatched = false; });
-            },
-          };
-          this.invasionCoopKit = new InvasionCoopKit(coopApi);
-        }
-        this.invasionCoopKit.reset(Net.isHost, invasionDifficulty,
-          this.cityRun ? { partySize: data.invasionParty ?? 2 } : null,
-          { npcSlot: data.online?.npcSlot ?? (Net.isHost ? 1 : 0), extras: data.online?.extraAllies ?? [] });
-        this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.invasionCoopKit?.detach());
-      } else {
-        // Solo: park the unused 1v1 opponent — invasion enemies are wave-spawned husks.
-        this.npc.setHealthBarVisible(false);
-        this.npc.setActive(false).setVisible(false);
-        (this.npc.body as Phaser.Physics.Arcade.Body).enable = false;
-        // A campaign invasion is themed to its world: element-tinted manor,
-        // kin-only elemental husks.
-        // The City is the main mode; the mansion stays as the legacy map (and the campaign's).
-        this.invasionKit.reset(invasionDifficulty, null, data.campaign?.worldId ?? null,
-          data.invasionMap === 'city' ? { partySize: data.invasionParty ?? 2 } : null);
-      }
-      // The props, the book, the sky and the fog all hold display objects.
-      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.invasionKit?.destroyContents());
-
-      // Husks shove each other and the player instead of stacking. Bodies in
-      // different mansion rooms share screen coordinates, so the process
-      // callbacks keep a kitchen husk from invisibly body-blocking the cellar.
-      this.physics.add.collider(this.enemyGroup, this.enemyGroup, undefined, (a, b) => {
-        const ha = a as Fighter;
-        const hb = b as Fighter;
-        if (ha instanceof Husk && hb instanceof Husk) return ha.roomIndex === hb.roomIndex;
-        return true;
-      });
-      this.physics.add.collider(this.player, this.enemyGroup, undefined, (_p, e) => {
-        const husk = e as Fighter;
-        if (this.player.soulWalking) return false;
-        return !(husk instanceof Husk) || this.invasionKit.isHuskTargetable(husk);
-      });
-    }
-
-    // ── Disgraced King setup ───────────────────────────────────────
-    // Sits after the npc is built, since the fight takes that body over.
-    if (this.isBossFight) {
-      if (!this.bossKit) {
-        const arena = this;
-        const bossApi: DisgracedKingArenaApi = {
-          get scene() { return arena as Phaser.Scene; },
-          get player() { return arena.player; },
-          get npc() { return arena.npc; },
-          get enemies() { return arena.enemies; },
-          get width() { return arena.scale.width; },
-          get height() { return arena.scale.height; },
-          addEnemy: (f) => { arena.enemies.push(f); arena.enemyGroup.add(f, true); },
-          removeEnemy: (f) => {
-            arena.enemies = arena.enemies.filter((e) => e !== f);
-            arena.enemyGroup.remove(f, false, false);
-          },
-          showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-          spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-          spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
-          bossVictory: (outcome) => {
-            // Hard mode's ending decides which element is granted; the kit has
-            // already written the unlock, this only carries it to the results.
-            arena.bossOutcome = outcome ?? null;
-            arena.endGame(true);
-          },
-          setPointerLatched: (latched) => { arena.pointerInputLatched = latched; },
-        };
-        this.bossKit = new DisgracedKingKit(bossApi);
-      }
-      // A tag-team switch hands the fight on: the King resumes on the body, at
-      // the health, and with the set piece the element that just fell left him.
-      this.bossKit.reset(this.isBossHard, this.tagTeam?.bossResume ?? null);
-    }
-
-    // ── World Sovereign setup ──────────────────────────────────────
-    // Same npc-slot takeover as the King, driven by a WorldBossDef. Hard mode
-    // is the campaign's own Hard Mode toggle rather than a separate flag.
-    if (this.worldBossId) {
-      const bossDef = getWorldBossDef(this.worldBossId);
-      if (bossDef) {
-        if (!this.worldBossKit) {
-          const arena = this;
-          const api: WorldBossArenaApi = {
-            get scene() { return arena as Phaser.Scene; },
-            get player() { return arena.player; },
-            get npc() { return arena.npc; },
-            get width() { return arena.scale.width; },
-            get height() { return arena.scale.height; },
-            addEnemy: (f) => { arena.enemies.push(f); arena.enemyGroup.add(f, true); },
-            removeEnemy: (f) => {
-              arena.enemies = arena.enemies.filter((e) => e !== f);
-              arena.enemyGroup.remove(f, false, false);
-            },
-            showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-            spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-            bossVictory: () => arena.endGame(true),
-            shotsNear: (x, y, r) => shotsNear(arena.projectiles, arena.techProjReg, x, y, r),
-          };
-          this.worldBossKit = new WorldBossKit(api);
-        }
-        // A pledge fight hands the body on: the Sovereign resumes on the phase and at the
-        // HP the last element left it, rather than standing back up whole.
-        this.worldBossKit.reset(
-          bossDef, this.campaign?.hardMode === true || this.isles?.hard === true, this.tagTeam?.bossResume ?? null,
-        );
-      }
-    }
-
-    // ── Reality setup ──────────────────────────────────────────────
-    // The dungeon's trials in one kit, the chapel fight in the other — both in
-    // the boss mould: constructed once, reset every match, updated last.
-    if (this.reality) {
-      const arena = this;
-      if (this.reality.kind === 'trials') {
-        if (!this.realityDungeonKit) {
-          const api: RealityDungeonArenaApi = {
-            get scene() { return arena as Phaser.Scene; },
-            get player() { return arena.player; },
-            get npc() { return arena.npc; },
-            get width() { return arena.scale.width; },
-            get height() { return arena.scale.height; },
-            spaceDown: () => arena.spaceKey.isDown,
-            addEnemy: (f) => { arena.enemies.push(f); arena.enemyGroup.add(f, true); },
-            removeEnemy: (f) => {
-              arena.enemies = arena.enemies.filter((e) => e !== f);
-              arena.enemyGroup.remove(f, false, false);
-            },
-            showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-            spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-            setPointerLatched: (latched) => { arena.pointerInputLatched = latched; },
-            restartTrials: () => arena.realityTrialsFailed(),
-            enterBoss: () => arena.realityEnterBoss(),
-            leave: () => arena.realityLeave(),
-            setNpcElement: (id) => {
-              // Same machinery as a Quantum bond swap, plus the body texture —
-              // the kits re-derive "is the npc X" from npcElement every frame.
-              arena.applyNpcElement(id);
-              arena.npc.setTexture(ELEMENT_TEXTURES[id] ?? 'elem-water');
-            },
-          };
-          this.realityDungeonKit = new RealityDungeonKit(api);
-        }
-        this.realityDungeonKit.reset(this.reality.roomIdx ?? 0, this.reality.mirrorId ?? null);
-      } else {
-        if (!this.realityBossKit) {
-          const api: RealityBossArenaApi = {
-            get scene() { return arena as Phaser.Scene; },
-            get player() { return arena.player; },
-            get npc() { return arena.npc; },
-            get width() { return arena.scale.width; },
-            get height() { return arena.scale.height; },
-            addEnemy: (f) => { arena.enemies.push(f); arena.enemyGroup.add(f, true); },
-            removeEnemy: (f) => {
-              arena.enemies = arena.enemies.filter((e) => e !== f);
-              arena.enemyGroup.remove(f, false, false);
-            },
-            showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-            spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-            setPointerLatched: (latched) => { arena.pointerInputLatched = latched; },
-            elementId: () => arena.selectedElementId,
-            elementColor: () => arena.playerElement.color,
-            fakeDeathRepick: () => arena.realityTagSwapOut(false),
-            bossVictory: () => arena.endGame(true),
-            leave: () => arena.realityLeave(),
-          };
-          this.realityBossKit = new RealityBossKit(api);
-        }
-        this.realityBossKit.reset(this.tagTeam ?? null);
-      }
-    }
-
-    // ── Standing arena rules: formats, gimmicks, secret modes ──────
-    // Formats come off the fight def; the gimmick is the world's standing rule
-    // and also runs under boss fights. Invasion and gauntlet nodes get neither
-    // (their ids resolve to no def, and their modes carry their own machinery).
-    // World Shift's map kit and Duo's second opponent are built here too — they
-    // are the same shape of thing: a rule the whole arena is playing under.
-    {
-      const arena = this;
-      if (!this.formatKit) {
-        const api: CampaignFormatArenaApi = {
-          get scene() { return arena as Phaser.Scene; },
-          get player() { return arena.player; },
-          get npc() { return arena.npc; },
-          get width() { return arena.scale.width; },
-          get height() { return arena.scale.height; },
-          addEnemy: (f) => { arena.enemies.push(f); arena.enemyGroup.add(f, true); },
-          removeEnemy: (f) => {
-            arena.enemies = arena.enemies.filter((e) => e !== f);
-            arena.enemyGroup.remove(f, false, false);
-          },
-          showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-          formatVictory: () => arena.endGame(true),
-        };
-        this.formatKit = new CampaignFormatKit(api);
-      }
-      const fightDef = this.campaign && !this.isInvasion && !this.gauntletState && !this.worldBossId
-        ? getEffectiveFightDef(this.campaign.fightId, this.campaign.hardMode === true)
-        : undefined;
-      this.formatKit.reset(fightDef?.format ?? null, this.npcDifficulty.level);
-
-      if (!this.gimmickKit) {
-        const api: GimmickArenaApi = {
-          get scene() { return arena as Phaser.Scene; },
-          get player() { return arena.player; },
-          get npc() { return arena.npc; },
-          get width() { return arena.scale.width; },
-          get height() { return arena.scale.height; },
-          showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        };
-        this.gimmickKit = new GimmickKit(api);
-      }
-      this.gimmickKit.reset(
-        this.campaign && !this.isInvasion && !this.gauntletState ? this.campaign.worldId : null,
-      );
-
-      // ── Ten Isles ────────────────────────────────────────────────
-      if (!this.islesKit) {
-        this.islesKit = new IslesFightKit({
-          get scene() { return arena as Phaser.Scene; },
-          get player() { return arena.player; },
-          get npc() { return arena.npc; },
-          get width() { return arena.scale.width; },
-          get height() { return arena.scale.height; },
-          get elementId() { return arena.elementId; },
-          get projectiles() { return arena.projectiles; },
-          get projectileRegistry() { return arena.techProjReg; },
-          gameEnded: () => arena.gameEnded,
-          addEnemy: (f) => { arena.enemies.push(f); arena.enemyGroup.add(f, true); },
-          removeEnemy: (f) => {
-            arena.enemies = arena.enemies.filter((e) => e !== f);
-            arena.enemyGroup.remove(f, false, false);
-          },
-          showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-          spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-          victory: () => arena.endGame(true),
-          defeat: () => arena.endGame(false),
-        });
-      }
-      this.islesKit.reset(this.isles);
-
-      // ── World Shift ──────────────────────────────────────────────
-      // The kit is built against a roster rather than against the npc slot, so
-      // the same five arenas can later be handed a co-op team or an invasion
-      // run without anything in SecretMapKit changing. Nothing does that today.
-      if (!this.secretMapKit) {
-        const api: SecretMapArenaApi = {
-          get scene() { return arena as Phaser.Scene; },
-          get width() { return arena.scale.width; },
-          get height() { return arena.scale.height; },
-          get allies() { return [arena.player as Fighter]; },
-          get foes() {
-            const second = arena.duoKit?.second;
-            return second && second.active && second.hp > 0 ? [arena.npc, second] : [arena.npc];
-          },
-          get projectiles() { return arena.projectiles; },
-          addEnemy: (f) => arena.addMapEnemy(f),
-          removeEnemy: (f) => arena.removeMapEnemy(f),
-          showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-          spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-          get aimX() { return arena.input.activePointer.worldX; },
-          get aimY() { return arena.input.activePointer.worldY; },
-          get playerDashing() { return arena.isDodging; },
-        };
-        this.secretMapKit = new SecretMapKit(api);
-      }
-      this.secretMapKit.reset(data.secretMap ?? null);
-
-      // ── Duo ──────────────────────────────────────────────────────
-      if (!this.duoKit) {
-        const api: DuoArenaApi = {
-          get scene() { return arena as Phaser.Scene; },
-          get player() { return arena.player as Fighter; },
-          get projectiles() { return arena.projectiles; },
-          get width() { return arena.scale.width; },
-          get height() { return arena.scale.height; },
-          get gameEnded() { return arena.gameEnded; },
-          addEnemy: (f) => arena.addMapEnemy(f),
-          removeEnemy: (f) => arena.removeMapEnemy(f),
-          showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-          withNpcSlot: (f, el, fn) => arena.withNpcSlot(f, el, fn),
-          buildNpcContext: (tx, ty) => arena.buildNpcContext(tx, ty),
-          mapSeekPointFor: (f) => arena.secretMapKit.seekPointFor(f),
-        };
-        this.duoKit = new DuoKit(api);
-      }
-      this.duoKit.reset();
-      this.duoKit.destroyNameplate();
-      if (this.secretMode === 'duo' && data.duoEnemyElementId) {
-        const secondEl = ELEMENT_MAP[data.duoEnemyElementId] ?? waterElement;
-        const secondTex = ELEMENT_TEXTURES[data.duoEnemyElementId] ?? 'elem-water';
-        const second = this.duoKit.spawn(secondEl, secondTex, difficultyConfig, W - 180, cy + 120);
-        second.onHeal = (amt) => { this.npcHealNumAccum += amt; };
-        // Both of them have to go down; the first one falling is not the bout.
-        second.once('defeated', () => {
-          this.duoKit.destroyNameplate();
-          if (!this.npc.active || this.npc.hp <= 0) this.endGame(true);
-          else this.showFloatingText(second.x, second.y - 50, '☠ ONE DOWN', '#ffd27a');
-        });
-      }
-
-      // A tag-team enemy carries its wounds across the player's element swap. A boss does
-      // too, but through its own kit — its HP is a per-phase pool, not one bar.
-      if (this.tagTeam?.enemyHp != null && !this.worldBossId && !this.isBossFight && !this.reality) {
-        this.npc.hp = Math.max(1, Math.min(this.npc.maxHp, this.tagTeam.enemyHp));
-      }
-      // Reality's roster-wide lives get their own standing readout from the
-      // kit — fifty pips is a smear, not a display.
-      if (isPledgeFight(this.tagTeam) && !this.reality) {
-        // Every burned element cost exactly one pledge, so the two numbers rebuild the
-        // original count without carrying it around.
-        const left = this.tagTeam!.pledgesLeft ?? 0;
-        const pips = `${'●'.repeat(left)}${'○'.repeat(this.tagTeam!.usedElements.length)}`;
-        // Same machinery, two names: the Sovereigns pledge, the King is a tag team.
-        const label = this.isBossFight ? '⟳ TAGS' : '🛡 PLEDGES';
-        this.showFloatingText(W / 2, 172, `${label}  ${pips}`, '#8ad2ff');
-        // …and a standing readout, because how many Sovereigns are left is a decision the
-        // player makes all fight, not an announcement they hear once. Only changes on a
-        // scene restart, so it never needs a per-frame update.
-        this.add.text(24, 46, `${this.isBossFight ? '⟳' : '🛡'} ${pips}`, {
-          fontSize: '15px', color: '#8ad2ff', stroke: '#0a0510', strokeThickness: 3,
-          letterSpacing: 2,
-        }).setOrigin(0, 0.5).setDepth(21);
-      } else if (this.tagTeam) {
-        const total = this.tagTeam.enemies.length;
-        this.showFloatingText(W / 2, 172,
-          `⚔ FOE ${this.tagTeam.index + 1} / ${total}`, '#ffd27a');
-      }
-    }
-
+    setUpModeKits(this, data, difficultyConfig, W, cy);
     // ── Arena labels ───────────────────────────────────────────────
     if (!this.isInvasion && !this.isBossFight && !this.worldBossId && !this.reality && this.isles?.kind !== 'voyage') {
       this.add.text(180, 20, `${this.playerElement.emoji} YOU`, {
@@ -5185,7 +1608,7 @@ export class ArenaScene extends Phaser.Scene {
    * routed key press in a Quantum fight, because the sixth slot's element is only mastered
    * while it is the element reached through G.
    */
-  private applyMasteryFlags(): void {
+  applyMasteryFlags(): void {
     this.fireMasteryOn = this.masteryOnFor('fire');
     this.waterMasteryOn = this.masteryOnFor('water');
     this.oilMasteryOn = this.masteryOnFor('oil');
@@ -5262,7 +1685,7 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   /** QuantumKit reports which key the live element was reached through — see `quantumLiveSlot`. */
-  private setQuantumLiveSlot(slot: QuantumLiveSlot): void {
+  setQuantumLiveSlot(slot: QuantumLiveSlot): void {
     if (slot === this.quantumLiveSlot) return;
     this.quantumLiveSlot = slot;
     this.applyMasteryFlags();
@@ -5283,7 +1706,7 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   /** The mastery enhancement id bound over the given ability slot this match, or null. */
-  private masteryBindFor(slot: string): string | null {
+  masteryBindFor(slot: string): string | null {
     if (slot === 'e') return null; // E is never replaceable, like Click
     if (this.playerLoadout) return this.quantumBindFor(this.elementId, slot);
     return this.masterySlotBinds[slot] ?? null;
@@ -5323,7 +1746,7 @@ export class ArenaScene extends Phaser.Scene {
    * that owns that body (a relayed `memory-reborn` lands here for our own player). Returns short
    * labels of what was taken, for the floating text.
    */
-  private memoryRebirthDrain(owner: 'player' | 'npc'): string[] {
+  memoryRebirthDrain(owner: 'player' | 'npc'): string[] {
     const out: string[] = [];
     // MEMORY-DRAINS (one dispatch per element; the kits own the numbers)
     const is = (id: string): boolean => (owner === 'player' ? this.playerIs(id) : this.npcElement.id === id);
@@ -5345,337 +1768,7 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   replayNpcMastery(enhId: string, tx: number, ty: number): void {
-    // Myth: the four shard recasts are presses that never touch a cooldown — and the mastery's
-    // wormhole, its catch and the last stand all travel the same way.
-    if (enhId.startsWith('myth-')) {
-      if (this.npcElement.id === 'myth') this.mythKit.replayNet(enhId, tx, ty);
-      return;
-    }
-    // Shadow: which trap the remote shadow's last (or next) R planted — see ShadowKit.trapKindFor.
-    if (enhId.startsWith('shadow-trap:')) {
-      this.shadowKit.noteNpcTrapKind(enhId.slice('shadow-trap:'.length), tx, ty);
-      return;
-    }
-    // Tempest Mastery: Gale Uppercut runs off the kit's own clock.
-    if (enhId === 'tempest-gale-uppercut') {
-      if (this.npcElement.id === 'tempest') this.tempestKit.replayNet(enhId, tx, ty);
-      return;
-    }
-    // Subterfuge: money-bar purchases and Hijack rides never touch a cooldown.
-    if (enhId.startsWith('subx-')) {
-      if (this.npcElement.id === 'subterfuge') this.subterfugeKit.replayNet(enhId, tx, ty);
-      return;
-    }
-    // Oil: arm-laser shots, drones off the line and drone volleys are presses, not cooldown casts.
-    if (enhId.startsWith('oil-')) {
-      if (this.npcElement.id === 'oil') this.oilKit.replayNet(enhId);
-      return;
-    }
-    // Sound: the baton's position, the free detonation and the solo's notes are not cooldown casts.
-    if (enhId.startsWith('sound-')) {
-      if (this.npcElement.id === 'sound') this.soundKit.replayNet(enhId, tx, ty);
-      return;
-    }
-    // Dream: surfacing from a dream and pulling a leech never touch a cooldown.
-    if (enhId.startsWith('dream-')) {
-      if (this.npcElement.id === 'dream') this.dreamKit.replayNet(enhId);
-      return;
-    }
-    // Wood: the arc flip, the re-carve, the brew's boil and spill, sprout deaths and apples — the
-    // events only the owner's sim decides; an index rides in the id.
-    if (enhId.startsWith('wood-')) {
-      if (this.npcElement.id === 'gluttony') this.gluttonyKit.replayNet(enhId);
-      return;
-    }
-    // Venom: surfacing from Burrow, pulling the bomb out and bursting it are presses, not casts.
-    if (enhId.startsWith('acid-')) {
-      if (this.npcElement.id === 'slime') this.slimeKit.replayNet(enhId);
-      return;
-    }
-    // Pressure: holds, banks, compressions and the level the next cast goes off at. (Real ability
-    // ids never come through here — OnlineKit replays those as casts.)
-    if (enhId.startsWith('pressure-')) {
-      if (this.npcElement.id === 'pressure') this.pressureKit.replayNet(enhId);
-      return;
-    }
-    // Air: the sky, the stab as it actually landed, the cloak, the Combo's presses and the Blade.
-    if (enhId.startsWith('airx-')) {
-      this.airKit.replayNet(enhId);
-      return;
-    }
-    // Emotion: the army's snapshot, what was taken off one of our soldiers, and the standard's slam.
-    if (enhId.startsWith('emx-')) {
-      this.emotionKit.replayNet(enhId);
-      return;
-    }
-    // Registered kits claim their own pseudo-casts (Fear: the meter, the rune, the statues, the maze).
-    if (this.kits.replayNet(enhId)) return;
-    // Math: pillar counts, the ring's cursor and the exam's seed come from a Math opponent; the
-    // verdict on each of *our* exam's problems (`math-ans`) comes from whatever they are playing.
-    if (enhId.startsWith('math-') && !this.npcElement.abilities.some((a) => a.id === enhId)) {
-      this.mathKit.replayNet(enhId);
-      return;
-    }
-    // Astra: its mass and pickups, early detonations, the comet's catch and throw, and what the
-    // black hole does to a body — which lands on our own, so only we may apply it.
-    if (enhId.startsWith('astra-') && !this.npcElement.abilities.some((a) => a.id === enhId)) {
-      if (this.npcElement.id === 'astra') this.astraKit.replayNet(enhId);
-      return;
-    }
-    // String: where a string landed, a snap, the puppet's arrows and the tomb — and `string-yank`,
-    // our own string broken by their body on their machine, which comes from whatever they play.
-    if (enhId.startsWith('string-') && !this.npcElement.abilities.some((a) => a.id === enhId)) {
-      this.stringKit.replayNet(enhId);
-      return;
-    }
-    // Memory: Rebirth's strike, and the snatch and the drain — which land on our own body — and
-    // `memory-ultgive`, what our own Shutdown took from their bank, which comes from whatever they play.
-    if (enhId.startsWith('memory-') && !this.npcElement.abilities.some((a) => a.id === enhId)) {
-      if (this.npcElement.id === 'memory' || enhId.startsWith('memory-ultgive:')) this.memoryKit.replayNet(enhId);
-      return;
-    }
-    // Bind: the curse, detonations, chains, souls, revenants, cultists, the ritual and the idol.
-    if (enhId.startsWith('bind-') && !this.npcElement.abilities.some((a) => a.id === enhId)) {
-      if (this.npcElement.id === 'bind') this.bindKit.replayNet(enhId);
-      return;
-    }
-    // Savor: forms, stacks, candies, loans, drains, the stalactite's release and the race.
-    if (enhId.startsWith('savor-') && !this.npcElement.abilities.some((a) => a.id === enhId)) {
-      this.savorKit.replayNet(enhId);
-      return;
-    }
-    // Cloth: throws, wraps, carries, flings, the jacket's steering, cushion punches and the
-    // self-pin — the owner's sim decides them; coordinates ride in the id, already mirrored.
-    if (enhId.startsWith('cloth-') && !this.npcElement.abilities.some((a) => a.id === enhId)) {
-      if (this.npcElement.id === 'cloth') this.clothKit.replayNet(enhId);
-      return;
-    }
-    // Ink: peels, pops, slams, crushes, the hand and the item-get — the owner's sim names them.
-    if (enhId.startsWith('ink-')) {
-      if (this.npcElement.id === 'ink') this.inkKit.replayNet(enhId);
-      return;
-    }
-    // Wax Mastery: the smoker is held, not cast, and the Honey Shell cracks and sets on the owner's sim.
-    if (enhId === 'wax-smoke-out' || enhId === 'wax-smoke-end' || enhId === 'wax-honey-pop' || enhId === 'wax-honey-up') {
-      if (this.npcElement.id === 'wax') this.waxKit.replayNet(enhId, tx, ty);
-      return;
-    }
-    // Marrow Mastery: Brainstem is taken and let go of off the kit's own clock; the cell rides in the id.
-    if (enhId.startsWith('marrow-brainstem')) {
-      if (this.npcElement.id === 'marrow') this.marrowKit.replayNet(enhId);
-      return;
-    }
-    // Soul: the beam release is a held press, not a cooldown cast — its charge rides in the id.
-    if (enhId.startsWith('soul-beam:')) {
-      if (this.npcElement.id === 'soul') this.soulKit.replayBeam(enhId, tx, ty);
-      return;
-    }
-    // Fire: Supernova's aim and its early stop never touch a cooldown.
-    if (enhId.startsWith('fire-')) {
-      if (this.npcElement.id === 'fire') this.fireKit.replayNet(enhId, tx, ty);
-      return;
-    }
-    // Light: likewise its Supernova's aim, and the stop — the replica can't know the speed it had.
-    if (enhId.startsWith('light-nova-')) {
-      if (this.npcElement.id === 'light') this.lightKit.replayNet(enhId, tx, ty);
-      return;
-    }
-        // Life: the seed the peer just picked — their next planting grows it.
-    if (enhId.startsWith('life-seed:')) {
-      if (this.npcElement.id === 'life') this.lifeKit.setNpcSeed(enhId);
-      return;
-    }
-    // Devotion: how long the peer preached their next sermon, sent just ahead of the cast.
-    if (enhId.startsWith('devotion-charge:')) {
-      if (this.npcElement.id === 'passion') this.passionKit.setNpcSermonCharge(enhId);
-      return;
-    }
-    // Devotion upgrades: the pocket crucifix (F+) and the sky ride's fire pillars (Q+) bypass
-    // `castAbility`, so each action rides its own pseudo-cast.
-    // Gold: tycoon pads, the life-support switch, a rebirth's machine, cue shots and the mastery
-    // dagger are all decided on the alchemist's own machine and never go through `castAbility`.
-    if (enhId.startsWith('gold-net:')) {
-      if (this.npcElement.id === 'fortune') this.fortuneKit.replayNet(enhId);
-      return;
-    }
-    // Magnet Mastery: Mag-Lev is cast off the kit's own clock, and every patch of the track is
-    // relayed with the cursor it was laid toward.
-    if (enhId === 'mag-lev' || enhId.startsWith('maglev-step:')) {
-      if (this.npcElement.id === 'magnet') this.magnetKit.replayNet(enhId, tx, ty);
-      return;
-    }
-    // Magnet Q+ Salvage Salvo: each part picked while the scrap gathers.
-    if (enhId.startsWith('salvo-pick:')) {
-      if (this.npcElement.id === 'magnet') this.magnetKit.replayNet(enhId, tx, ty);
-      return;
-    }
-    // Radiation Mastery: the Test Dummy is thrown off the kit's own clock, and its HP and its
-    // breaking are decided on the thrower's machine.
-    if (enhId === 'test-dummy' || enhId.startsWith('rad-dummy-')) {
-      if (this.npcElement.id === 'radiation') this.radiationKit.replayNet(enhId, tx, ty);
-      return;
-    }
-    // Devotion Mastery: the Ark is set down off the kit's own clock.
-    if (enhId === ARK_ID) {
-      if (this.npcElement.id === 'passion') this.passionKit.replayArk(tx, ty);
-      return;
-    }
-    if (enhId.startsWith('devotion-') && enhId !== 'devotion-crash') {
-      if (this.npcElement.id === 'passion') this.passionKit.replayNpcUpgradeAct(enhId, tx, ty);
-      return;
-    }
-    switch (enhId) {
-      case 'starfall':
-        if (this.npcElement.id === 'gravity') this.gravityKit.doNpcStarfall(tx, ty);
-        break;
-      case 'beastling':
-        if (this.npcElement.id === 'hunt') this.huntKit.doNpcBeastling();
-        break;
-      case 'heatwave':
-        if (this.npcElement.id === 'fire') this.fireKit.doNpcHeatwave(tx, ty);
-        break;
-      case 'kinetic-bomb':
-        if (this.npcElement.id === 'electricity') this.electricityKit.doNpcKineticBomb(tx, ty);
-        break;
-      case 'siphon':
-        if (this.npcElement.id === 'water') this.waterKit.doNpcSiphon(tx, ty);
-        break;
-      // Devotion: the chariot dropped the peer's priest — draw the crash where it landed.
-      case 'devotion-crash':
-        if (this.npcElement.id === 'passion') this.passionKit.doNpcCrash(tx, ty);
-        break;
-      // Ruin Mastery — Screeching Steel. The shriek is a full circle centred on the caster, so no
-      // aim crosses the wire; it has to throw our player on this sim, the one that owns the body.
-      case 'screeching-steel':
-        if (this.npcElement.id === 'ruin') this.ruinKit.doNpcScreechingSteel();
-        break;
-      // Paper Mastery — Restructure. The aim carries, because the cursor is the point the
-      // pieces reassemble at and therefore where the opponent's body ends up on this sim too.
-      case 'restructure':
-        if (this.npcElement.id === 'paper') this.paperKit.doNpcRestructure(tx, ty);
-        break;
-      // Wax — the three presses that bypass the cooldown: strapping the bombs on, and the two
-      // kinds of detonation. The replica's own bombs are what go off, so no aim crosses the wire.
-      // Clay Mastery — only the fact of it crosses the wire. What the opponent drew is three
-      // seconds of their mouse, so the replica wakes the bot's own star.
-      case 'give-life':
-        if (this.npcElement.id === 'clay') this.clayKit.doNpcGiveLife(tx, ty);
-        break;
-      case 'wax-rule-beetanica':
-        if (this.npcElement.id === 'wax') this.waxKit.doNpcRuleBeetanica();
-        break;
-      case 'wax-detonate':
-        if (this.npcElement.id === 'wax') this.waxKit.doNpcDetonate(false);
-        break;
-      case 'wax-detonate-self':
-        if (this.npcElement.id === 'wax') this.waxKit.doNpcDetonate(true);
-        break;
-      // Paint Mastery — Yin-Yang travels as its own `pnt` message (what was painted where), so
-      // there is nothing to replay here.
-      case 'shadow-beacon':
-        if (this.npcElement.id === 'shadow') this.shadowKit.doNpcShadowBeacon(tx, ty);
-        break;
-      case 'curling-bomb':
-        if (this.npcElement.id === 'ice') this.iceKit.doNpcCurlingBomb(tx, ty);
-        break;
-      case 'crystal-shredder':
-        if (this.npcElement.id === 'crystal') this.crystalKit.doNpcShredder(tx, ty);
-        break;
-      case 'dust-screen':
-        if (this.npcElement.id === 'earth') this.earthKit.doNpcDustScreen(tx, ty);
-        break;
-      // Death: the window is entirely about the caster's own body and clock, so the replay only
-      // has to open the same eight seconds on the replica — there is no aim to carry.
-      case 'delay-the-inevitable':
-        if (this.npcElement.id === 'death') this.deathKit.doNpcDelay();
-        break;
-      // Psychic: Pre-move was cast, and the psychic is choosing a key. Only the tell is drawn
-      // here — the key itself arrives as `k:'premove'`, and this sim is the one that arms it.
-      case 'pre-move':
-        if (this.npcElement.id === 'psychic') this.psychicKit.doNpcPremoveCast();
-        break;
-      // Depths: the kraken is placed at a point, so the aim is the whole of the replay.
-      case 'release-the-kraken':
-        if (this.npcElement.id === 'depths') this.depthsKit.doNpcKraken(tx, ty);
-        break;
-      case 'turret':
-        if (this.npcElement.id === 'oil') this.oilKit.doNpcTurret(tx, ty);
-        break;
-      case 'steel-shield':
-        if (this.npcElement.id === 'metal') this.metalKit.doNpcSteelShield(tx, ty);
-        break;
-      case 'shed-skin':
-        if (this.npcElement.id === 'slime') this.slimeKit.doNpcShed();
-        break;
-      // Magnet: the presses that never touch a cooldown — holding coins, ripping nails out,
-      // riding to a spike, and every key of the mech.
-      case 'magnet-hover-on': case 'magnet-hover-off': case 'magnet-recall': case 'magnet-zip': case 'magnet-spike-land':
-      case 'mecha-smash': case 'mecha-rail': case 'mecha-avalanche': case 'mecha-cannon': case 'mecha-destruct': case 'mecha-end':
-        if (this.npcElement.id === 'magnet') this.magnetKit.replayNet(enhId, tx, ty);
-        break;
-      // Sand: one signal for both edges. Tempered Temptation is a toggle, and the kit's own
-      // handler already reads "am I glass right now?" to decide which way this press goes.
-      case 'tempered-temptation':
-        if (this.npcElement.id === 'dune') this.sandKit.doNpcTemperedTemptation();
-        break;
-      // Time Bomb is three separate signals: throw, arm, detonate (the caster owns the timing).
-      case 'time-bomb':
-        if (this.npcElement.id === 'sand') this.timeKit.doNpcTimeBomb(tx, ty);
-        break;
-      case 'time-bomb-arm':
-        if (this.npcElement.id === 'sand') this.timeKit.doNpcTimeBombArm();
-        break;
-      case 'time-bomb-boom':
-        if (this.npcElement.id === 'sand') this.timeKit.doNpcTimeBombDetonate(false);
-        break;
-      case 'time-bomb-boom-perfect':
-        if (this.npcElement.id === 'sand') this.timeKit.doNpcTimeBombDetonate(true);
-        break;
-      // Echo Bloom is four separate signals: plant, shoot, hop, warp.
-      case 'echo-bloom':
-        if (this.npcElement.id === 'echo') this.echoKit.doNpcEchoBloom(tx, ty);
-        break;
-      case 'echo-bloom-shot':
-        if (this.npcElement.id === 'echo') this.echoKit.doNpcBloomShot(tx, ty);
-        break;
-      case 'echo-bloom-cycle':
-        if (this.npcElement.id === 'echo') this.echoKit.doNpcBloomCycle();
-        break;
-      case 'echo-bloom-warp':
-        if (this.npcElement.id === 'echo') this.echoKit.doNpcBloomWarp();
-        break;
-      case 'killer-kebab':
-        if (this.npcElement.id === 'light') this.lightKit.doNpcKillerKebab();
-        break;
-      case 'mortar-command':
-        if (this.npcElement.id === 'creation') this.creationKit.doNpcMortarCommand(tx, ty);
-        break;
-      case 'unstable-orbital':
-        if (this.npcElement.id === 'plasma') this.plasmaKit.doNpcUnstableOrbital();
-        break;
-      // Plasma: recasting R halts a current mid-flight — a press that never touches a cooldown.
-      case 'plasma-current-halt':
-        if (this.npcElement.id === 'plasma') this.plasmaKit.doNpcHaltCurrents();
-        break;
-      case 'atom-nhilego':
-        if (this.npcElement.id === 'rubber') this.rubberKit.doNpcAtomNhilego();
-        break;
-      case 'overload':
-        if (this.npcElement.id === 'gunpowder') this.gunpowderKit.doNpcOverload();
-        break;
-      case 'plague-pal':
-        if (this.npcElement.id === 'growth') this.growthKit.doNpcPlaguePal(tx, ty);
-        break;
-      // Smoke Break is two signals: lighting up, then flicking the butt away.
-      case 'smoke-break':
-        if (this.npcElement.id === 'subterfuge') this.subterfugeKit.doNpcSmokeBreak();
-        break;
-      case 'smoke-break-toss':
-        if (this.npcElement.id === 'subterfuge') this.subterfugeKit.doNpcSmokeToss(tx, ty);
-        break;
-      default:
-        break;
-    }
+    replayNpcMastery(this, enhId, tx, ty);
   }
 
   /**
@@ -5702,545 +1795,11 @@ export class ArenaScene extends Phaser.Scene {
   // ── HUD ─────────────────────────────────────────────────────────
 
   private createHUD(W: number, H: number): void {
-    const hudY = H - 30;
-    const cardW = 130;
-    const cardH = 48;
-    // Hunt, Silence, Gunpowder, Justice and Myth (its Final Destiny guns) have extra abilities
-    // beyond the first 5; only show 5 at a time.
-    const MULTI_FORM_ELEMENTS = ['hunt', 'silence', 'gunpowder', 'justice', 'myth', 'gum']; // `silence` is Fear
-    const trayAbilities = (id: string): Ability[] => {
-      // The player's own element may carry an alternate ultimate, so read the fighter's copy.
-      const el = id === this.elementId ? this.playerElement : ELEMENT_MAP[id];
-      if (!el) return [];
-      return MULTI_FORM_ELEMENTS.includes(id) ? el.abilities.slice(0, 5) : el.abilities;
-    };
-    // Quantum: one tray, up to five elements — each card remembers whose it is, because the
-    // mastery bind and the cooldown read both have to be asked of that element, not the live one.
-    const lo = this.playerLoadout;
-    const cards: Array<{ ab: Ability; el: string }> = lo
-      ? QUANTUM_SLOTS.flatMap((k) => { const ab = slotAbility(lo.slots[k], k, lo.altQ); return ab ? [{ ab, el: lo.slots[k] }] : []; })
-      : trayAbilities(this.elementId).map((ab) => ({ ab, el: this.elementId }));
-    // Quantum Mastery's sixth key gets a card of its own: a stand-in ability carrying the
-    // enhancement's text, so the loop below can draw it like any other and the bind lookup
-    // (keyed off the G slot) gold-frames it.
-    const six = lo?.sixth;
-    const sixEnh = six ? getEnhancement(six.elementId, six.enhId) : undefined;
-    if (six && sixEnh) {
-      cards.push({
-        el: six.elementId,
-        ab: { id: sixEnh.id, name: sixEnh.name, description: sixEnh.description, displayKey: SIXTH_SLOT_KEY, cooldown: 0, cast: () => {} },
-      });
-    }
-    const abilities = cards.map((c) => c.ab);
-
-    // Ability tray: a machined band, not a flat strip. Lit rule along the top
-    // edge with etched ticks, so the bar reads as part of the same UI as the
-    // menus rather than a black box taped to the screen.
-    const trayTop = hudY - (cardH + 4) / 2;
-    const trayAccent = lo ? quantumElement.color : (ELEMENT_MAP[this.elementId]?.color ?? UI.C.arcane);
-    UI.drawAbilityTrayBand(this.add.graphics().setDepth(20), W, trayTop, cardH + 4, trayAccent);
-
-    const totalWidth = Math.max(5, abilities.length) * cardW; // 5-wide, or 6 for a mastered Quantum
-    const startX = W / 2 - totalWidth / 2 + cardW / 2;
-
-    const fillColors: Record<string, number> = {
-      'clay-slam':           0x9a5c32,
-      'clay-rupture':        0xc38352,
-      'clay-clot':           0x4e9cff,
-      'clay-slink':          0x704128,
-      'clay-fuse':           0xe0a36d,
-      'give-life':           0x9fd0ff,
-      'wax-stinger-strikes': 0xffefad,
-      'wax-swarm':           0xd99518,
-      'wax-candle-mount':    0xf2c85b,
-      'wax-hive-hearth':     0xe5a92f,
-      'wax-sticky-bombs':    0x8d641c,
-      'paint-splotch':     0xe0457b,
-      'paint-orange':      0xff8a1f,
-      'paint-congeal':     0xb08a5a,
-      'paint-still-life':  0xf3ead6,
-      'paint-masterpiece': 0x2f7bff,
-      'yin-yang':          0xfaf8f0,
-      'pre-move':          0xb98cff,
-      'release-the-kraken': 0x6e3f8f,
-      // Pale gold rather than the Expansion's own — both are money, and the mastery card has to
-      // read apart from the ability whose key it may well be sitting on.
-      market:              0xf7e08a,
-      'magma-blunder':     0xff7733,
-      'magma-hotshot':     0xffc44a,
-      'magma-drink':       0x9fe8ff,
-      'magma-core':        0xff5a1e,
-      'magma-limoncello':  0xffe36a,
-      'illusion-crack-shot': 0xff3b4a,
-      'illusion-veil':       0x8a6cff,
-      'illusion-relocate':   0xb45cff,
-      'illusion-guise':      0xff4dd2,
-      'illusion-dance':      0xff4dd2,
-      masquerade:            0xffc94a,
-      'ruin-shred':            0xc4392c,
-      'ruin-lockdown':         0xa4552a,
-      'ruin-skewer':           0x6b524a,
-      'ruin-spikes':           0xff6a4d,
-      'ruin-decay':            0xb08a3a,
-      // Bone rather than any of the reds: the shed layer is the one thing this element makes
-      // that isn't rusted, and the card has to read apart from whichever key it is sitting on.
-      'screeching-steel':      0xe6d8cf,
-      // Paper takes its card colours from the three storybooks: green knight, blue alien,
-      // red fantasy — and the three keys that belong to no book stay paper-coloured.
-      'paper-storybook':       0x6ef0a8,
-      'paper-plane':           0xf2ead6,
-      'paper-shuriken':        0xc8324a,
-      'paper-mache':           0xa8996f,
-      'paper-climax':          0xd45cf0,
-      // Sand runs its cards up the course: iron for the gun, grey stone for the short obby,
-      // gold for the pyramid at the end of the long one, storm-sand for the F, and the worm.
-      'dune-striker':          0x8e8078,
-      'dune-ruins':            0x8d8b86,
-      'dune-pyramid':          0xffd54a,
-      'dune-sandwalk':         0xd9ab63,
-      'dune-final-trail':      0xd4441c,
-      // Death paints its cards with the things it is allowed to be coloured by: the river, the
-      // afterimage, the steel and the clock. Amputate takes the blood, which the kit otherwise
-      // spends only on midnight.
-      // Gold: grass, gold, the powder, the cane and the curse.
-      'fortune-fray':          0x7ccf5a,
-      'fortune-advance':       0xfff0a8,
-      'fortune-billiards':     0xf0c33c,
-      'fortune-heart':         0xe0a030,
-      'fortune-rebirth':       0xffd34d,
-      // …and the car is rust, which is the one thing in the element that is not worth anything.
-      'drive-by-flex':         0x8c5c31,
-      // Savor: sugar white, candy pinks and the chocolate; then salt greys.
-      'savor-sugar-slam':      0xf6eefc,
-      'savor-sweet-tooth':     0xff5f9e,
-      'savor-sugar-diffusion': 0xfff2c4,
-      'savor-caring-share':    0x9a6a44,
-      'savor-sugar-rush':      0x8a6bff,
-      'savor-salt-slice':      0xe8eef2,
-      'savor-salt-shield':     0xaab7c2,
-      'savor-salt-infusion':   0x58e070,
-      'savor-salt-wounds':     0xff4a4a,
-      'savor-salt-crash':      0x5d6b77,
-      // Cloth: the scarf's red, needle steel, undyed wool for the bola, the tomato cushion, and fire.
-      'cloth-scarf-hand':     0xd1435c,
-      'cloth-needle-nexus':   0xd8dfe8,
-      'cloth-constraining-cloth': 0xe8ddc4,
-      'cloth-pincushion':     0xd33b2c,
-      'cloth-burning-man':    0xff9130,
-      // Marrow: bone for the antibody, then each cell's own hue — violet, green, cyan, magenta.
-      'marrow-antibody':       0xf1e7d0,
-      'marrow-macrosma':       0x7b6cd9,
-      'marrow-neutralize':     0x2fc79b,
-      'marrow-dendricles':     0x46c8f5,
-      'marrow-mastacre':       0xf05fa8,
-      // Tempest: pale wind for the three throws, sky for the current, lightning for the Eye.
-      'tempest-gale':          0xc9e3ff,
-      'tempest-kick':          0xf4f9ff,
-      'tempest-front':         0x7fb4ff,
-      'tempest-updraft':       0x4f6d99,
-      'tempest-forecast':      0xfff3a6,
-      // Pressure: steel for the punch, slab for the slam, pain red, steam, and the red-hot boiler.
-      'pressure-punch':        0xc4cad1,
-      'pressure-slam':         0x9a8b78,
-      'pressure-point':        0xe0232f,
-      'pressure-release':      0xeef1f3,
-      'pressure-exceed':       0xff5a36,
-      // Astra: mercury antimatter, supernova orange, furnace red, comet ice, the black hole's rim.
-      'astra-antimatter':      0xb9c4d6,
-      'astra-supernova':       0xff7a1a,
-      'astra-fusion':          0xff4d2e,
-      'astra-comet':           0x9fe6ff,
-      'astra-singularity':     0xfff6d0,
-      // Memory: obsidian for the shards, static grey, Rebirth's white, the grey record, Trauma red.
-      'memory-forget':         0x5d527a,
-      'memory-snatch':         0x8d8a99,
-      'memory-rebirth':        0xf4f2ff,
-      'memory-repression':     0x9a97a6,
-      'memory-trauma':         0xd0213a,
-      // String: cream silk, the spiders' velvet, hex purple, the control bar's wood, silk.
-      'string-snag':           0xf2ece0,
-      'string-spider-dance':   0x463a4e,
-      'string-hexing-strand':  0x9b3dff,
-      'string-marionette':     0xd9b98a,
-      'string-linen-tomb':     0xbdb19c,
-      // Ink — black and white only: ink, paper and the greys between
-      'ink-finger-guns':       0xe8e4da,
-      'ink-banana':            0xbdbab2,
-      'ink-skedaddle':         0x8a8780,
-      'ink-anvil':             0x4a4a4a,
-      'ink-foux-world':        0xffffff,
-      // Myth: violet for the whip and the beast, gold for the blade and the oath, void for the guns.
-      'myth-whip':             0x7d5cff,
-      'myth-truth':            0xffd166,
-      'myth-determination':    0xffc83d,
-      'myth-beast':            0x3b2a6b,
-      'myth-destiny':          0xfff6d5,
-      'myth-pistol':           0xb39dff,
-      'myth-shotgun':          0xb39dff,
-      'myth-grenades':         0xb39dff,
-      'myth-rifle':            0xb39dff,
-      'myth-rocket':           0xff4a5e,
-      'bleed-stop':           0xf2ede4,
-      // Wood: carved wood, tea, birch bark, new leaves and the scythe's amber edge.
-      'wood-carverang':        0xa8743f,
-      'wood-oakbrew':          0xc08a4a,
-      'wood-commensalism':     0xd9d3c3,
-      'wood-digest':           0x9ccf5a,
-      'wood-final-harvest':    0xd98a1c,
-      'death-styx':            0x54cbb2,
-      'death-disarm':          0xf5e14a,
-      'death-riposte':         0xd6dde8,
-      'death-amputate':        0xc42a3a,
-      'death-deal':            0xd9b23a,
-      'depths-piranha':        0xc4243a,
-      'depths-lungfish':       0x3fd8e8,
-      'depths-eutrophication': 0x7ac64b,
-      'depths-angler':         0xc8ffa4,
-      'depths-megalodon':      0x4a6672,
-      // Devotion: letters in pale gold, holy water in blue, the grenade in gilt, the crucifix in
-      // wood and the chariot in fire.
-      'passion-sermon':        0xf5e08a,
-      'passion-holy-water':    0x8fd3ff,
-      'passion-grenade':       0xe8b93a,
-      'passion-crucifix':      0xc08a50,
-      'passion-ascendance':    0xff9a2e,
-      'emotion-stab':          0xe8503c,
-      'emotion-rile':          0xd6dde6,
-      'emotion-depress':       0x4a72b8,
-      'emotion-euphoria':      0xffe24a,
-      'emotion-nationalism':   0xe8c23a,
-      'fireball':       0xff6600,
-      'flame-dash':     0xff3300,
-      'pressure-bomb':  0xff8800,
-      'flame-body':     0xff9900,
-      'flame-nuke':     0xcc2200,
-      'supernova':      0xff8800,
-      'water-cut':      0x0099ff,
-      'splash':         0x00aadd,
-      'geyser':         0x00ffcc,
-      'pressure-dagger': 0x0044bb,
-      'pain-rain':      0x0033aa,
-      'bubble-barrage': 0x55ccff,
-      'petal-shotgun':  0x66dd44,
-      'plant':          0x22aa22,
-      'grow':           0x44ff88,
-      'thorns':         0xcc2222,
-      'thorn-drag':     0x116611,
-      'pierce-the-skies': 0xccddff,
-      'air-knock':      0x88ddff,
-      'cloud-cover':    0xe4f2ff,
-      'air-combo':      0x6699cc,
-      'tornado-blade':  0x2255aa,
-      'curling-bomb':   0x88ccff,
-      'stab':           0xaa8844,
-      'shield-up':      0x997744,
-      'shield-slam':    0xbb9955,
-      'shield-break':   0xcc8833,
-      'bull-rush':      0xcc4400,
-      'drone-command':  0xffaa00,
-      'barrel-roll':    0xcc7700,
-      'drone-destroy':  0xff6600,
-      'shield-gen':     0xff8800,
-      'train-morph':    0xff4400,
-      'shadow-caltrop': 0x660088,
-      'grim-gloom':     0x440066,
-      'tentacle':       0x440066,
-      'snap-trap':      0x550077,
-      'tentacle-wall':  0x220044,
-      'black-hole':     0x110033,
-      'soul-lantern':         0xccaaff,
-      'soul-arise':           0x9966cc,
-      'soul-grave':           0x7722aa,
-      'soul-death-whistle':   0x553388,
-      'soul-turn':            0x9955ee,
-      // Hunt — human
-      'hunt-crossbow':      0xcc4400,
-      'hunt-blast':         0xff6600,
-      'hunt-grenade':       0xff8822,
-      'hunt-trail':         0xcc3300,
-      'hunt-release-beast': 0x882200,
-      // Hunt — beast
-      'hunt-slash':         0xff2200,
-      'hunt-pounce':        0xdd4400,
-      'hunt-roar':          0xbb0011,
-      'hunt-grapple':       0xaa2233,
-      'hunt-blood-scent':   0x880000,
-      // Hunt — hybrid
-      'hunt-hybrid-shotgun': 0xdddde6,
-      'hunt-roll':           0x99a3ad,
-      'hunt-hook':           0xaab4c0,
-      'hunt-adrenaline':     0x66cc88,
-      'hunt-give-in':        0x663322,
-      'time-barrage':     0xffdd44,
-      'time-warp':        0xffffaa,
-      'time-remain':      0xffee66,
-      'time-halt':        0xddcc00,
-      'time-timeless':    0xffffff,
-      'space-slash':      0x8844cc,
-      'meteor-rain':      0xaa66ee,
-      'space-slam':       0x6622aa,
-      'grav-bomb':        0xcc88ff,
-      'lunar-landing':    0x4422aa,
-      'dagger-spray':     0xcc6622,
-      'charged-bolt':     0xddaa44,
-      'wrench-plans':     0xbb8844,
-      'creation-block':   0x884422,
-      'self-destruct':    0xdd2233,
-      'electro-ball':       0xffee00,
-      'electro-dash':       0xffcc00,
-      'kinetic-discharge':  0xffaa00,
-      'pain-battery':       0xdd8800,
-      'restart':            0xffffff,
-      'venom-inject':       0x66cc44,
-      'pick-your-poison':   0xcc55ff,
-      'acid-reflux':        0x33ff33,
-      'venom-burrow':       0x448822,
-      'acid-apocalypse':    0x225511,
-      'fate-card-throw':   0x88eecc,
-      'fate-side-shuffle': 0x44aacc,
-      'fate-dice-of-doom': 0xffcc44,
-      'fate-cursed-talisman': 0x7733cc,
-      'fate-all-in':       0xff4400,
-      'baton':              0xa82c48,
-      'crescendo':          0xf0c04e,
-      'fermata':            0xc9c43a,
-      'hum':                0xff3b4a,
-      'call-of-the-void':   0xd9a441,
-      // Magnet
-      'magnet-coin':        0xffd060,
-      'magnet-repulse':     0x3399ff,
-      'magnet-nail':        0xccddee,
-      'magnet-spike':       0x88ccff,
-      'magnet-mecha':       0x1f5fbf,
-      // Metal
-      'metal-slash':        0x8899aa,
-      'metal-fire-at-will': 0xffcc66,
-      'metal-reinforce':    0x446688,
-      'metal-chain-tether': 0x667788,
-      'metal-blood-clot':   0x882233,
-      // Plasma
-      'plasma-burst':           0xcc44ff,
-      'plasma-arena':           0xaa22cc,
-      'plasma-current':         0xbb33ff,
-      'plasma-chaos-blades':    0xdd44ff,
-      'plasma-pure-chaos':      0xff88ff,
-      // Light
-      'light-lance':    0xfff4a8,
-      'blink':          0x88ddff,
-      'prism-ramp':     0x66ddff,
-      'light-trick':    0xffdd66,
-      'light-supernova': 0xffdd44,
-      // Death (Gunpowder)
-      'gunpowder-musket-shot':    0x3a2a1a,
-      'gunpowder-explosive-retreat': 0xffaa33,
-      'gunpowder-fire-at-will':   0xdd8833,
-      'gunpowder-arsenal-expansion': 0xddaa44,
-      'gunpowder-blunderblast': 0xcfd4da,
-      // Adrenaline
-      'rubber-punch':       0xff5577,
-      'rubber-sling':       0xff77aa,
-      'rubber-bounce-form': 0xffaacc,
-      'rubber-band':        0x222222,
-      'rubberage':          0xff2244,
-      // Math
-      'math-crunch':    0x5ee6c8,
-      'math-integrate': 0x3fd0ae,
-      'math-rate':      0xff3b4e,
-      'math-derive':    0xffd866,
-      'math-42':        0xf2f6ea,
-      // Technology
-      'tech-cruncher': 0x33ff88,
-      'tech-ads':      0x44ccaa,
-      'tech-zip':      0xffcc44,
-      'tech-webdrag':  0x66eecc,
-      'tech-admin':    0xff4444,
-      // Echo (abstract combined: fate + light)
-      'echo-shot':     0xccccff,
-      'echo-guess':    0xaaaadd,
-      'echo-lantern':  0xffffaa,
-      'echo-bat':      0x8888cc,
-      'echo-eclipse':  0xffffff,
-      // Subterfuge (abstract combined: slime + fate)
-      'sub-cutter':    0xdd2233,
-      'sub-spray':     0xff4444,
-      'sub-recruit':   0x881122,
-      'sub-bribe':     0x66dd66,
-      'sub-treachery': 0x330033,
-      // Growth (bacterium rework)
-      'growth-click':      0x55cc44,
-      'growth-evolve':     0x44ddaa,
-      'growth-virus':      0x77dd33,
-      'spore-spray':       0x338822,
-      'auxiliary-growth':  0x88bb22,
-      // Fear (element id `silence`)
-      'fear-phobia':         0x8f8a99,
-      'fear-grasp':          0x3a3640,
-      'fear-gaze':           0xc9b25a,
-      'fear-manifest':       0xb3521e,
-      'fear-claustrophobia': 0x8a1420,
-      // Justice (divine) — gold on the ground, pale blue in the air
-      'justice-stab':           0xc9a13a,
-      'justice-coliseum':       0x9c9382,
-      'justice-sheer-will':     0x2f7bff,
-      'justice-flight':         0xa8ccff,
-      'justice-judgement-day':  0xf0d68a,
-      'justice-spear-throw':    0xfff3cf,
-      'justice-bind':           0x7d5f22,
-      'justice-pillar':         0xff7a1f,
-      'justice-descend':        0xe6e1d2,
-      'justice-seraphim':       0xffffff,
-      // Dream (divine) — the Sandmen's gold, the pillow, the dagger's silver, the nightmare's red
-      'dream-sandmen':          0xd7b25a,
-      'dream-delve':            0x8b5cf6,
-      'dream-pillow-fight':     0xbfd0ff,
-      'dream-sleep-tight':      0xc8d4ff,
-      'dream-nightmare':        0xff3b6b,
-      'vigilante-vengeance':    0xff8a3c,
-      // Sound Mastery — the brass of the stave the composition is written on
-      compose:                  0xffe9a8,
-      // Quantum's Third State — cyan for the certain half of each split, violet for the ghost
-      'quantum-splicers':       0x7df9ff,
-      'quantum-ability-split':  0xb07dff,
-      'quantum-arena-split':    0x5fd8ea,
-      'quantum-effect-split':   0xeaffff,
-      'quantum-parasite':       0x9de8ff,
-    };
-
-    // What a card's face is told about its ability: the name the tags belong to, the tags, and
-    // whether it is an ultimate paid for in charge.
-    const cardNames = new Map<string, string>();
-    const resolveCard = (id: string): UI.CardFaceInfo => ({
-      name: cardNames.get(id),
-      tags: abilityTags(id),
-      ult: this.player.isChargedUltimateId(id),
-    });
-    // Quantum's Q card may belong to an element that is not live; the charge bank still has to
-    // know what it is saving toward.
-    this.player.ultExtraDefs = abilities.filter((a) => a.displayKey === 'Q');
-
-    abilities.forEach((ab, i) => {
-      const x = startX + i * cardW;
-
-      // A bound mastery ability takes over this slot's card entirely — name, blurb, and cooldown id.
-      const cardEl = cards[i].el;
-      const slotKey = ab.displayKey.toLowerCase();
-      // Quantum's five slots carry no binds of their own; its one mastery ability is the sixth card.
-      const bind = lo ? (slotKey === SIXTH_SLOT_KEY.toLowerCase() ? lo.sixth?.enhId ?? null : null)
-        : this.masteryBindFor(slotKey);
-      const boundEnh = getEnhancement(cardEl, bind ?? '');
-      const cardId = boundEnh ? boundEnh.id : ab.id;
-      const cardColor = boundEnh ? 0xffaa00 : (fillColors[ab.id] ?? 0x4466aa);
-
-      // The card is its own accent: a notched plate tinted by the ability
-      // colour, gold-framed when a mastery ability has taken the slot.
-      const bg = this.add.graphics().setDepth(21);
-      const px = x - (cardW - 4) / 2;
-      const py = hudY - (cardH - 4) / 2;
-      UI.drawAbilityCardPlate(bg, px, py, cardW - 4, cardH - 4, cardColor, !!boundEnh);
-
-      const fill = this.add
-        .rectangle(x - (cardW - 4) / 2, hudY, 0, cardH - 4, cardColor, 0.45)
-        .setOrigin(0, 0.5)
-        .setDepth(22);
-
-      // The label and sub-label are kept as hidden text: kits still rename cards by writing
-      // them, and the face reads the label back. The tray itself prints no descriptions.
-      const lbl = this.add.text(x, hudY, `${ab.displayKey}  ${boundEnh ? boundEnh.name : ab.name}`, {
-        fontSize: '11px', fontFamily: UI.FONT_DISPLAY,
-      }).setVisible(false);
-      const desc = this.add.text(x, hudY, boundEnh ? (boundEnh.hudDescription ?? boundEnh.description) : ab.description, {
-        fontSize: '9px', fontFamily: UI.FONT_UI,
-      }).setVisible(false);
-      cardNames.set(cardId, boundEnh ? boundEnh.name : ab.name);
-      const face = new UI.AbilityCardFace(this, px, py, cardW - 4, cardH - 4, cardColor,
-        ab.displayKey, !!boundEnh, resolveCard);
-
-      this.abilityBars.push({
-        fill, abilityId: cardId, maxWidth: cardW - 4, lbl, desc, baseFillColor: cardColor,
-        ability: lo && !boundEnh ? ab : undefined, face,
-      });
-      if (this.elementId === 'ink') {
-        this.inkHudCards.push({ objs: [bg, fill, ...face.objects()], x, y: hudY, w: cardW - 4, h: cardH - 4, key: ab.displayKey, abilityId: cardId, lbl });
-      }
-
-      if (this.elementId === 'hunt') {
-        this.huntNormalHudCards.push(bg, fill, ...face.objects());
-      } else if (this.elementId === 'justice') {
-        this.justiceGroundHudCards.push(bg, fill, ...face.objects());
-      } else if (this.elementId === 'gum') {
-        this.savorSugarHudCards.push(bg, fill, ...face.objects());
-      }
-    });
-
-    // Form-swapping elements get a hidden card row per extra form, built on the same plates
-    // as the first row so a transform swaps the tray's contents without changing its look.
-    const buildRow = (
-      list: Ability[], fills: AbilityBarEntry[], cards: Phaser.GameObjects.GameObject[], fallback: number,
-      elId?: string,
-    ) => {
-      // A row belonging to another element carries that element's binds, not the live one's —
-      // Quantum's dormant half is a different element with its own mastery loadout.
-      const binds = elId && PlayerData.isMasteryEnabled(elId) ? PlayerData.getMasteryBinds(elId) : {};
-      list.forEach((ab, i) => {
-        const x = startX + i * cardW;
-        const boundEnh = elId ? getEnhancement(elId, binds[ab.displayKey.toLowerCase()] ?? '') : null;
-        const cardColor = boundEnh ? 0xffaa00 : (fillColors[ab.id] ?? fallback);
-        const bg = this.add.graphics().setDepth(21).setVisible(false);
-        const px = x - (cardW - 4) / 2;
-        const py = hudY - (cardH - 4) / 2;
-        UI.drawAbilityCardPlate(bg, px, py, cardW - 4, cardH - 4, cardColor, !!boundEnh);
-        const fill = this.add.rectangle(px, hudY, 0, cardH - 4, cardColor, 0.45)
-          .setOrigin(0, 0.5).setDepth(22).setVisible(false);
-        const lbl = this.add.text(x, hudY, `${ab.displayKey}  ${boundEnh ? boundEnh.name : ab.name}`, {
-          fontSize: '11px', fontFamily: UI.FONT_DISPLAY,
-        }).setVisible(false);
-        const desc = this.add.text(x, hudY,
-          boundEnh ? (boundEnh.hudDescription ?? boundEnh.description) : ab.description, {
-            fontSize: '9px', fontFamily: UI.FONT_UI,
-          }).setVisible(false);
-        cardNames.set(boundEnh ? boundEnh.id : ab.id, boundEnh ? boundEnh.name : ab.name);
-        const face = new UI.AbilityCardFace(this, px, py, cardW - 4, cardH - 4, cardColor,
-          ab.displayKey, !!boundEnh, resolveCard);
-        face.setVisible(false);
-        fills.push({
-          fill, abilityId: boundEnh ? boundEnh.id : ab.id,
-          maxWidth: cardW - 4, lbl, desc, baseFillColor: cardColor, face,
-        });
-        cards.push(bg, fill, ...face.objects());
-      });
-    };
-
-    if (this.elementId === 'hunt') {
-      this.huntNormalFills = [...this.abilityBars];
-      buildRow(this.playerElement.abilities.slice(5, 10), this.huntBeastFills, this.huntBeastHudCards, 0xaa2233);
-      buildRow(this.playerElement.abilities.slice(10, 15), this.huntHybridFills, this.huntHybridHudCards, 0xcc5522);
-    } else if (this.elementId === 'justice') {
-      this.justiceGroundFills = [...this.abilityBars];
-      // The element id is passed so the flight row carries the mastery bind too: Vigilante
-      // Vengeance is one ability sitting on one slot, and that slot exists in both stances.
-      buildRow(this.playerElement.abilities.slice(5, 10), this.justiceFlightFills,
-        this.justiceFlightHudCards, 0xa8ccff, 'justice');
-    } else if (this.elementId === 'gum' && !lo) {
-      this.savorSugarFills = [...this.abilityBars];
-      buildRow(this.playerElement.abilities.slice(5, 10), this.savorSaltFills, this.savorSaltHudCards, 0xc9d3db);
-    }
-
-    UI.drawDodgeKeycap(this.add.graphics().setDepth(21), W - 50, hudY, trayAccent);
-    this.add.text(W - 50, hudY - 3, 'SPACE', {
-      fontSize: '10px', fontFamily: UI.FONT_DISPLAY, color: UI.T.bright, letterSpacing: 1,
-    }).setOrigin(0.5).setDepth(23);
-    this.add.text(W - 50, hudY + 9, 'Dodge', {
-      fontSize: '9px', fontFamily: UI.FONT_UI, color: UI.T.dim,
-    }).setOrigin(0.5).setDepth(23);
-
-    const [cornerTop, cornerBottom] = UI.trayCornerColors(trayAccent);
-    this.trayFx = new UI.AbilityTrayFx(this, () => this.abilityBars, cornerTop, cornerBottom);
-
-    this.createPlayerHpBar(W);
+    createArenaHud(this, W, H);
   }
 
   /** Large player health bar pinned to the top-centre of the screen, with a numeric HP readout. */
-  private createPlayerHpBar(W: number): void {
+  createPlayerHpBar(W: number): void {
     const barY = this.hpBarY;
     const left = W / 2 - this.hpBarW / 2;
 
@@ -6281,7 +1840,7 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   /** Refresh the top health bar's width, colour, shield overlay and numeric readout. */
-  private updatePlayerHpBar(): void {
+  updatePlayerHpBar(): void {
     if (!this.hpBarFill || !this.hpBarShield || !this.hpBarClotted || !this.hpBarText) return;
 
     const maxHp = Math.max(1, this.player.maxHp);
@@ -6315,7 +1874,7 @@ export class ArenaScene extends Phaser.Scene {
   // ── Context builders ────────────────────────────────────────────
 
   /** Fire Mastery — Nuclear Cleansing: same AoE as dealAoeDamage, but tracks the best single-detonation husk kill count. */
-  private dealFlameNukeDamage(cx: number, cy: number, radius: number, damage: number): void {
+  dealFlameNukeDamage(cx: number, cy: number, radius: number, damage: number): void {
     let kills = 0;
     for (const t of this.reachableEnemies) {
       if (!t.active || t.hp <= 0) continue;
@@ -6339,7 +1898,7 @@ export class ArenaScene extends Phaser.Scene {
    * touching any of them. Two casts in three go 20–35° wide; the rest land honestly, because a
    * debuff that misses *everything* stops reading as distress and starts reading as a stun.
    */
-  private scatterAim(caster: Fighter, tx: number, ty: number): { x: number; y: number } {
+  scatterAim(caster: Fighter, tx: number, ty: number): { x: number; y: number } {
     // Silence's Stalk and Air's Knock: a Stalked or winded fighter can only cast down the way they are slowly turning,
     // whatever the cursor says. The distance to the cursor is kept so ground-targeted casts
     // still land as far out as asked.
@@ -6365,1218 +1924,21 @@ export class ArenaScene extends Phaser.Scene {
     return { x: caster.x + Math.cos(ang) * dist, y: caster.y + Math.sin(ang) * dist };
   }
 
-  private buildPlayerContext(targetX: number, targetY: number): CastContext {
-    const aim = this.scatterAim(this.player, targetX, targetY);
-    targetX = aim.x;
-    targetY = aim.y;
-    return {
-      scene: this,
-      casterX: this.player.x,
-      casterY: this.player.y,
-      targetX,
-      targetY,
-      isPlayerCaster: true,
-      kit: (id) => this.kits.get(id) as never,
-      projectiles: this.projectiles,
-      fireColor: (base) => this.skinsKit.fireColor('player', base),
-      waterColor: (base) => this.skinsKit.waterColor('player', base),
-      lifeColor: (base) => this.skinsKit.lifeColor('player', base),
-      airColor: (base) => this.skinsKit.airColor('player', base),
-      dealAoeDamage: (cx, cy, radius, damage) => {
-        for (const t of this.reachableEnemies) {
-          if (!t.active || t.hp <= 0) continue;
-          if (Phaser.Math.Distance.Between(cx, cy, t.x, t.y) <= radius) {
-            t.takeDamage(damage);
-            this.spawnHitFlash(t.x, t.y, 0xff6600);
-          }
-        }
-      },
-      dealFlameNukeDamage: (cx, cy, radius, damage) => this.dealFlameNukeDamage(cx, cy, radius, damage),
-      fireSupernova: () => this.fireKit.startNova('player', targetX, targetY),
-      fireDamageMult: () => this.fireKit.damageMult('player'),
-      fireAimJitter: () => this.fireKit.castAimJitter('player'),
-      fireBoozeTrail: (x0, y0, x1, y1) => this.fireKit.layBoozeTrail('player', x0, y0, x1, y1),
-      fireIgniteBooze: (x, y, r) => this.fireKit.igniteBooze('player', x, y, r),
-      fireMeltPuff: (x, y) => this.fireKit.doMeltPuff('player', x, y),
-      fireLobPressureBomb: (x, y, damage) => this.fireKit.lobPressureBomb(x, y, damage, 'player'),
-      dashCaster: (vx, vy) => {
-        // High Gravity kills every dash-style movement ability at the one place they all pass
-        // through. A Splash+ pool does the same for as long as you are standing in it.
-        if (this.time.now < this.player.highGravityUntil) return;
-        if (this.time.now < this.player.mobilityBlockedUntil) return;
-        (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(vx, vy);
-        this.isDodging = true;
-        this.player.isInvincible = true;
-        this.time.delayedCall(280, () => {
-          if (this.player.active) {
-            this.player.isInvincible = false;
-            this.isDodging = false;
-          }
-        });
-      },
-      healCaster: (amount) => { this.player.heal(amount); },
-      damageCaster: (amount) => this.player.applySelfDamage(amount),
-      setCasterSpeedMultiplier: (mult) => { this.playerSpeedMult = mult; },
-      lockCaster: (durationMs) => {
-        this.nukeChanneling = true;
-        this.nukeLockStartTime = this.time.now;
-        this.nukeChannelEnd = this.time.now + durationMs;
-        (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
-      },
-      addShieldCharge: () => { this.player.shieldCharges += 1; },
-      spawnPuddle: (_x, _y) => { /* drops managed by ArenaScene per splashActiveUntil */ },
-      spawnGeyser: (x, y) => this.createGeyser(x, y, 'player'),
-      spawnPainRain: () => {
-        this.createPainRain('player', 200);
-      },
-      spawnPlant: (x, y) => this.lifeKit.createPlant(x, y, 'player'),
-      growPlants: () => this.lifeKit.doFertilize('player'),
-      thornPlants: () => this.lifeKit.doRootShield('player', targetX, targetY),
-      startThornDrag: () => this.lifeKit.doThrive(),
-      airPierce: (x, y) => this.airKit.doPierce('player', x, y),
-      airKnock: (x, y) => this.airKit.doKnock('player', x, y),
-      airCloudCover: () => this.airKit.doCloudCover('player'),
-      airCombo: (x, y) => this.airKit.doCombo('player', x, y),
-      airTornadoBlade: () => this.airKit.doTornadoBlade('player'),
-      addShieldHp: (amount) => { this.player.shieldHp = Math.min(100, this.player.shieldHp + amount); },
-      getShieldHp: () => this.player.shieldHp,
-      setShieldHp: (amount) => { this.player.shieldHp = Math.max(0, amount); },
-      slamCaster: () => { /* earth kit reworked — no longer used via context */ },
-      dealMeleeDamage: (range, damage, knockback = 0) => {
-        const pointer = this.input.activePointer;
-        const dirX = pointer.worldX - this.player.x;
-        const dirY = pointer.worldY - this.player.y;
-        const dirLen = Math.sqrt(dirX * dirX + dirY * dirY) || 1;
-        for (const t of this.reachableEnemies) {
-          if (!t.active || t.hp <= 0) continue;
-          const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, t.x, t.y);
-          if (dist > range) continue;
-          // Tempest — Flight: a swing passes under an airborne body.
-          if (t.airborne) continue;
-          const toX = t.x - this.player.x;
-          const toY = t.y - this.player.y;
-          const dot = (dirX / dirLen) * (toX / dist) + (dirY / dirLen) * (toY / dist);
-          if (dot > 0.4) {
-            t.takeDamage(damage);
-            this.spawnHitFlash(t.x, t.y, 0xaa8844);
-            if (knockback > 0) {
-              const nb = t.body as Phaser.Physics.Arcade.Body;
-              nb.setVelocity((toX / dist) * knockback, (toY / dist) * knockback);
-            }
-          }
-        }
-      },
-      startBullRush: () => { /* earth kit reworked — no longer used via context */ },
-      spawnDrone: () => { /* oil kit handles via handleInput */ },
-      commandDrones: (_x, _y) => { /* oil kit handles via handleInput */ },
-      oilArmLaser: () => { /* oil kit handles via handleInput */ },
-      launchDrone: (_x, _y) => { /* oil kit handles via handleInput */ },
-      placeFirewall: (_x, _y) => { /* oil kit handles via handleInput */ },
-      startOverdrive: (_x, _y) => { /* oil kit handles via handleInput */ },
-      throwCaltrop: (x, y) => this.shadowKit.doThrowCaltrop(x, y, true),
-      shadowGrimGloom: () => this.shadowKit.doGrimGloom('player'),
-      waterBubbleBarrage: () => this.waterKit.doBubbleBarrage('player', targetX, targetY),
-      activateTentacle: (x, y) => this.shadowKit.doActivateTentacle(x, y, true),
-      placeSnapTrap: () => this.shadowKit.doPlaceSnapTrap(true),
-      summonTentacleWall: (x, y) => this.shadowKit.doSummonTentacleWall(x, y, true),
-      startBlackHole: (x, y) => this.shadowKit.doStartBlackHole(x, y),
-      // Ice
-      fireIceSpike: (tx, ty) => this.iceKit.doFireIceSpike(tx, ty),
-      fireFrostBlast: (tx, ty) => this.iceKit.doFireFrostBlast(tx, ty),
-      toggleBlockUp: () => this.iceKit.doToggleBlockUp(),
-      startSkate: () => this.iceKit.doStartSkate(),
-      fireFrozenSolid: (tx, ty) => this.iceKit.doFireFrozenSolid(tx, ty),
-      // Growth
-      fireGrowthClick: (tx, ty) => { this.growthKit.doBacterium(tx, ty, 'player'); },
-      growthToggleEvolve: () => { this.growthKit.doToggleEvolve('player'); },
-      growthVirus: (tx, ty) => { this.growthKit.doVirus(tx, ty, 'player'); },
-      growthSporeSpray: (tx, ty) => { this.growthKit.doSporeSpray(tx, ty, 'player'); },
-      growthAuxiliaryGrowth: (tx, ty) => { this.growthKit.doAuxiliaryGrowth(tx, ty, 'player'); },
-      // Crystal
-      fireCrystalLaser: (tx, ty) => this.crystalKit.fireCrystalLaser(true, tx, ty),
-      placeCrystalNode: (tx, ty) => this.crystalKit.placeCrystalNode(true, tx, ty),
-      activateCrystalAtune: () => this.crystalKit.activateCrystalAtune(true),
-      placeCrystalPortal: (tx, ty) => this.crystalKit.placeCrystalPortal(true, tx, ty),
-      activateCrystalTrick: () => this.crystalKit.activateCrystalTrick(true),
-      // Soul
-      soulLantern: (tx, ty) => this.soulKit.doLantern(tx, ty, 'player'),
-      soulBeam: () => {},
-      soulArise: () => this.soulKit.doArise('player'),
-      soulGrave: (tx, ty) => this.soulKit.doGrave(tx, ty, 'player'),
-      soulDeathWhistle: (tx, ty) => this.soulKit.doDeathWhistle(tx, ty, 'player'),
-      soulTurn: () => this.soulKit.doTurn('player'),
-      // Hunt — every form delegates straight into HuntKit
-      huntCrossbow: (tx, ty) => this.huntKit.doCrossbow(tx, ty, 'player'),
-      huntBlast: (tx, ty, chargeMs) => this.huntKit.doBlast(tx, ty, chargeMs, 'player'),
-      huntGrenade: (tx, ty) => this.huntKit.doGrenade(tx, ty, 'player'),
-      huntTrail: () => this.huntKit.doTrail('player'),
-      huntReleaseBeast: () => this.huntKit.doReleaseBeast('player'),
-      huntSlash: (tx, ty) => this.huntKit.doSlash(tx, ty, 'player'),
-      huntPounce: (tx, ty) => this.huntKit.doPounce(tx, ty, 'player'),
-      huntRoar: (tx, ty) => this.huntKit.doRoar(tx, ty, 'player'),
-      huntGrapple: (tx, ty) => this.huntKit.doGrapple(tx, ty, 'player'),
-      huntBloodScent: () => this.huntKit.doBloodScent('player'),
-      huntHybridShotgun: (tx, ty) => this.huntKit.doHybridShotgun(tx, ty, 'player'),
-      huntRoll: (tx, ty) => this.huntKit.doRoll(tx, ty, 'player'),
-      huntHook: (tx, ty) => this.huntKit.doHook(tx, ty, 'player'),
-      huntAdrenaline: () => this.huntKit.doAdrenaline('player'),
-      huntGiveIn: () => this.huntKit.doGiveIn('player'),
-      // Time
-      timeBarrage: () => { /* firing handled in TimeKit.handleInput */ },
-      timeWarp: (tx, ty) => this.timeKit.doTimeLasso(tx, ty, 'player'),
-      timeRemain: () => this.timeKit.doTimeRemain('player'),
-      timeHalt: () => this.timeKit.doTimeBounty('player'),
-      timeTimeless: () => this.timeKit.doTimeAlwaysNoon('player'),
-      // Gravity
-      gravitySlash: (x1, y1, x2, y2) => this.gravityKit.doGravitySlash(x1, y1, x2, y2, 'player'),
-      gravityMeteorShadow: (x, y) => this.gravityKit.doMeteorShadow(x, y, 'player', false),
-      gravityMeteorRainNpcBurst: (tx, ty) => this.gravityKit.doMeteorRainNpcBurst(tx, ty, 'player'),
-      gravitySpaceSlam: () => this.gravityKit.doSpaceSlam('player'),
-      gravityGravBombSnap: (x, y) => this.gravityKit.doGravBombSnap(x, y, 'player'),
-      gravityLunarLanding: () => this.gravityKit.doLunarLanding('player'),
-      // Legacy sand no-ops (keep for compiler compatibility)
-      sandFlintlock: () => {},
-      sandBlindingSand: () => {},
-      sandToggleTornado: () => {},
-      sandMirage: () => {},
-      sandActivateGlass: () => {},
-      // Creation
-      creationDaggerSpray: (tx, ty, count) => {
-        this.creationKit.spawnDaggers(this.player.x, this.player.y, tx, ty, count, 'player');
-      },
-      creationBolt: (tx, ty, tier) => {
-        this.creationKit.spawnBolt(this.player.x, this.player.y, tx, ty, tier, 'player');
-      },
-      creationWrench: (tx, ty) => {
-        this.creationKit.spawnWrench(this.player.x, this.player.y, tx, ty, 'player');
-      },
-      creationBlock: (x, y, w, h) => { this.creationKit.spawnBlocker(x, y, w, h, 'player'); },
-      creationSelfDestruct: () => this.creationKit.selfDestruct('player'),
-      // Fate
-      fateThrowCard: (tx, ty) => this.fateKit.doThrowCard(tx, ty, 'player'),
-      fateSideShuffle: () => this.fateKit.doSideShuffle('player'),
-      fateDiceOfDoom: () => this.fateKit.doDice('player'),
-      fateCursedTalisman: () => this.fateKit.doTalisman('player'),
-      fateAllIn: () => this.fateKit.doAllIn('player'),
-      // Magnet
-      magnetCoin: (tx, ty) => this.magnetKit.doCoin('player', tx, ty),
-      magnetRepulse: (tx, ty) => this.magnetKit.doRepulse('player', tx, ty),
-      magnetNail: (tx, ty) => this.magnetKit.doNail('player', tx, ty),
-      magnetSpike: (tx, ty) => this.magnetKit.doSpike('player', tx, ty),
-      magnetMecha: () => this.magnetKit.doMecha('player'),
-      magnetRecall: () => this.magnetKit.doRecall('player'),
-      magnetZip: (tx, ty) => this.magnetKit.doZip('player', tx, ty),
-      magnetHover: (on) => this.magnetKit.doHover('player', on),
-      // Metal
-      metalSlash: (tx, ty) => { this.metalKit.doMetalSlash(tx, ty, 'player'); },
-      metalFlailCraft: () => { this.metalKit.doMetalFlailCraft('player'); },
-      metalTriggerFlailSwing: () => { this.metalKit.triggerFlailSwing('player'); },
-      metalBloodTransfusionTick: () => { this.metalKit.doMetalBloodTransfusionTick('player'); },
-      metalChainTether: (tx, ty) => { this.metalKit.doMetalChainTether(tx, ty, 'player'); },
-      metalClotArmor: () => { this.metalKit.doMetalClotArmor('player'); },
-      // Plasma
-      plasmaBurst: (tx, ty) => { this.plasmaKit.doPlasmaBurst(tx, ty, 'player'); },
-      plasmaUnstableArena: (tx, ty) => { this.plasmaKit.doPlasmaUnstableArena(tx, ty, 'player'); },
-      plasmaCurrentLaunch: (tx, ty) => { this.plasmaKit.doPlasmaCurrentLaunch(tx, ty, 'player'); },
-      plasmaChaosBlades: () => { this.plasmaKit.doPlasmaChaosBlades('player'); },
-      plasmaPureChaos: () => { this.plasmaKit.doPlasmaPureChaos('player'); },
-      // Gunpowder
-      gunpowderMusketShot: (tx, ty) => { this.gunpowderKit.doGunpowderMusketShot(tx, ty, 'player'); },
-      gunpowderExplosiveRetreat: (tx, ty) => { this.gunpowderKit.doGunpowderExplosiveRetreat(tx, ty, 'player'); },
-      gunpowderFireAtWill: (tx, ty) => { this.gunpowderKit.doGunpowderFireAtWill(tx, ty, 'player'); },
-      gunpowderArsenalExpansion: () => { this.gunpowderKit.doGunpowderArsenalExpansion('player'); },
-      gunpowderBlunderBlast: (tx, ty) => { this.gunpowderKit.doGunpowderBlunderBlast(tx, ty, 'player'); },
-      // Rubber
-      rubberPunch: (tx, ty, r) => { this.rubberKit.doRubberPunch(tx, ty, r, 'player'); },
-      rubberSlingShotStart: (angle) => { this.rubberKit.doRubberSlingShotStart(angle, 'player'); },
-      rubberSlingShotRelease: (vx, vy) => { this.rubberKit.doRubberSlingShotRelease(vx, vy, 'player'); },
-      rubberBounceForm: () => { this.rubberKit.doRubberBounceForm('player'); },
-      rubberBandStart: () => { this.rubberKit.doRubberBandStart('player'); },
-      rubberage: () => { this.rubberKit.doRubberage('player'); },
-      // Math
-      mathCrunch: (tx, ty) => this.mathKit.doCrunch('player', tx, ty),
-      mathIntegrate: () => this.mathKit.doIntegrate('player'),
-      mathRate: () => this.mathKit.doRate('player'),
-      mathDerive: () => this.mathKit.doDerive('player'),
-      mathFortyTwo: () => this.mathKit.doFortyTwo('player'),
-      // Technology
-      techCruncherFire: (tx, ty) => { this.techKit.doTechCruncherFire('player', tx, ty); },
-      techAdsCast: () => { this.techKit.doTechAdsCast('player'); },
-      techZipCast: (tx, ty) => { this.techKit.doTechZipCast('player', tx, ty); },
-      techWebDragCast: () => { this.techKit.doTechWebDragCast('player'); },
-      techAdminCast: () => { this.techKit.doTechAdminCast('player'); },
-      // Echo (player input handled entirely in echoKit.handleInput; these are stubs for ability cast registration)
-      echoEcholocation: () => { /* handled in handleInput */ },
-      echoGuess: () => { /* handled in handleInput */ },
-      echoLantern: () => { /* handled in handleInput */ },
-      echoBatForm: () => { /* handled in handleInput */ },
-      echoEclipse: () => { /* handled in handleInput */ },
-      // Subterfuge (dispatched from kit via handleInput; these are direct entries)
-      subterfugeCutter: (tx, ty) => { this.subterfugeKit.doPlayerCutter(tx, ty); },
-      subterfugeSpray: () => { /* hold-to-fire handled in SubterfugeKit.handleInput */ },
-      subterfugeRecruit: () => { /* handled in SubterfugeKit.handleInput */ },
-      subterfugeBribe: () => { /* handled in SubterfugeKit.handleInput */ },
-      subterfugeTreachery: () => { /* handled in SubterfugeKit.handleInput */ },
-      // Justice
-      justiceStab: (tx, ty) => this.justiceKit.doStab(tx, ty, 'player'),
-      justiceColiseum: () => this.justiceKit.doColiseum('player'),
-      justiceSheerWill: () => this.justiceKit.doSheerWill('player'),
-      justiceFlight: () => this.justiceKit.doFlight('player'),
-      justiceJudgementDay: () => this.justiceKit.doJudgementDay('player'),
-      justiceSpearThrow: (tx, ty) => this.justiceKit.doSpearThrow(tx, ty, 'player'),
-      justiceBind: (tx, ty) => this.justiceKit.doBind(tx, ty, 'player'),
-      justicePillar: (tx, ty) => this.justiceKit.doPillar(tx, ty, 'player'),
-      justiceDescend: () => this.justiceKit.doDescend('player'),
-      justiceSeraphim: () => this.justiceKit.doSeraphim('player'),
-      // Dream
-      dreamSandmen: (tx, ty) => this.dreamKit.doSandmen('player', tx, ty),
-      dreamDelve: () => this.dreamKit.doDelve('player'),
-      dreamPillowFight: (tx, ty) => this.dreamKit.doPillowFight('player', tx, ty),
-      dreamSleepTight: (tx, ty) => this.dreamKit.doSleepTight('player', tx, ty),
-      dreamNightmare: (tx, ty) => this.dreamKit.doNightmare('player', tx, ty),
-      waxStingerStrikes: (tx, ty) => this.waxKit.doStingerStrikes('player', tx, ty),
-      waxSwarm: (tx, ty) => this.waxKit.doSwarm('player', tx, ty),
-      waxCandleMount: (tx, ty) => this.waxKit.doCandleMount('player', tx, ty),
-      waxHiveHearth: (tx, ty) => this.waxKit.doHiveHearth('player', tx, ty),
-      waxStickyBombs: (tx, ty) => this.waxKit.doStickyBombs('player', tx, ty),
-      claySlam: () => this.clayKit.doSlam('player'),
-      clayRupture: () => this.clayKit.doRupture('player'),
-      clayClot: () => this.clayKit.doClot('player'),
-      claySlink: (tx, ty) => this.clayKit.doSlink('player', tx, ty),
-      clayFuse: () => this.clayKit.doFuse('player'),
-      paintSplotch: (tx, ty) => this.chalkKit.doSplotch('player', tx, ty),
-      paintOrange: () => this.chalkKit.doOrange('player'),
-      paintCongeal: () => this.chalkKit.doCongeal('player'),
-      paintStillLife: () => this.chalkKit.doStillLife('player'),
-      paintMasterpiece: () => this.chalkKit.doMasterpiece('player'),
-      magmaBlunder: (tx, ty) => this.magmaKit.doBlunder('player', tx, ty),
-      magmaHotshot: () => this.magmaKit.doHotshot('player'),
-      magmaDrink: () => this.magmaKit.doDrink('player'),
-      magmaCore: () => this.magmaKit.doCore('player'),
-      magmaLimoncello: () => this.magmaKit.doLimoncello('player'),
-      illusionCrackShot: (tx, ty) => this.illusionKit.doCrackShot('player', tx, ty),
-      illusionVeil: (tx, ty) => this.illusionKit.doVeil('player', tx, ty),
-      illusionRelocate: () => this.illusionKit.doRelocate('player'),
-      illusionGuise: (tx, ty) => this.illusionKit.doGuise('player', tx, ty),
-      illusionRetrick: () => this.illusionKit.doRetrick('player'),
-      illusionDance: () => this.illusionKit.doDance('player'),
-      ruinShred: (tx, ty) => this.ruinKit.doShred('player', tx, ty),
-      ruinLockdown: (tx, ty) => this.ruinKit.doLockdown('player', tx, ty),
-      ruinSkewer: (tx, ty) => this.ruinKit.doSkewer('player', tx, ty),
-      ruinSpikes: () => this.ruinKit.doSpikes('player'),
-      ruinDecay: () => this.ruinKit.doDecay('player'),
-      duneStriker: (tx, ty) => this.sandKit.doStriker('player', tx, ty),
-      duneRuins: () => this.sandKit.doRuins('player'),
-      dunePyramid: () => this.sandKit.doPyramid('player'),
-      duneSandwalk: (tx, ty) => this.sandKit.doSandwalk('player', tx, ty),
-      duneFinalTrail: () => this.sandKit.doFinalTrail('player'),
-      deathStyxShot: (tx, ty) => this.deathKit.doStyxShot('player', tx, ty),
-      deathDisarm: (tx, ty) => this.deathKit.doDisarm('player', tx, ty),
-      deathRiposte: (tx, ty) => this.deathKit.doRiposte('player', tx, ty),
-      deathAmputate: (tx, ty) => this.deathKit.doAmputate('player', tx, ty),
-      deathDeal: (tx, ty) => this.deathKit.doDeal('player', tx, ty),
-      fortuneFray: (tx, ty) => this.fortuneKit.doFray('player', tx, ty),
-      fortuneAdvance: () => this.fortuneKit.doAdvance('player'),
-      fortuneBilliards: (tx, ty) => this.fortuneKit.doBilliards('player', tx, ty),
-      fortuneHeart: (tx, ty) => this.fortuneKit.doHeart('player', tx, ty),
-      fortuneRebirth: () => this.fortuneKit.doRebirth('player'),
-      clothGrab: (tx, ty) => this.clothKit.doGrab('player', tx, ty),
-      clothNeedles: (tx, ty) => this.clothKit.doNeedles('player', tx, ty),
-      clothBola: (tx, ty) => this.clothKit.doBola('player', tx, ty),
-      clothCushion: (tx, ty) => this.clothKit.doCushion('player', tx, ty),
-      clothBurningMan: () => this.clothKit.doBurningMan('player'),
-      marrowAntibody: (tx, ty) => this.marrowKit.doAntibody('player', tx, ty),
-      marrowMacrosma: () => this.marrowKit.doMacrosma('player'),
-      marrowNeutralize: () => this.marrowKit.doNeutralize('player'),
-      marrowDendricles: (tx, ty) => this.marrowKit.doDendricles('player', tx, ty),
-      marrowMastacre: () => this.marrowKit.doMastacre('player'),
-      tempestGale: (tx, ty) => this.tempestKit.doGale('player', tx, ty),
-      tempestKick: (tx, ty) => this.tempestKit.doKick('player', tx, ty),
-      tempestFront: (tx, ty) => this.tempestKit.doFront('player', tx, ty),
-      tempestUpdraft: () => this.tempestKit.doUpdraft('player'),
-      tempestForecast: (tx, ty) => this.tempestKit.doForecast('player', tx, ty),
-      mythWhip: (tx, ty) => this.mythKit.doWhip('player', tx, ty),
-      mythTruth: (tx, ty) => this.mythKit.doTruth('player', tx, ty),
-      mythDetermination: () => this.mythKit.doParry('player'),
-      mythBeast: (tx, ty) => this.mythKit.doBeast('player', tx, ty),
-      mythDestiny: (tx, ty) => this.mythKit.doDestiny('player', tx, ty),
-      mythPistol: (tx, ty) => this.mythKit.doPistol('player', tx, ty),
-      mythShotgun: (tx, ty) => this.mythKit.doShotgun('player', tx, ty),
-      mythGrenades: (tx, ty) => this.mythKit.doGrenades('player', tx, ty),
-      mythRifle: (tx, ty) => this.mythKit.doRifle('player', tx, ty),
-      mythRocket: (tx, ty) => this.mythKit.doRocket('player', tx, ty),
-      // Psychic
-      psychicEnPassant: (tx, ty) => this.psychicKit.doEnPassant('player', tx, ty),
-      psychicBishop: (tx, ty) => this.psychicKit.doBishop('player', tx, ty),
-      psychicKnight: (tx, ty) => this.psychicKit.doKnight('player', tx, ty),
-      psychicRook: (tx, ty) => this.psychicKit.doRook('player', tx, ty),
-      psychicQueen: () => this.psychicKit.doQueen('player'),
-      psychicMovePiece: () => {},
-      radiationRailgun: (tx, ty) => this.radiationKit.doRailgun('player', tx, ty),
-      radiationBarrage: (tx, ty) => this.radiationKit.doBarrage('player', tx, ty),
-      radiationBunker: () => this.radiationKit.doBunker('player'),
-      radiationBaton: (tx, ty) => this.radiationKit.doBaton('player', tx, ty),
-      soundCast: (id, tx, ty) => this.soundKit.cast('player', id, tx, ty),
-      radiationExtermination: () => this.radiationKit.doExtermination('player'),
-      bindDaggers: (tx, ty) => this.bindKit.doDaggers('player', tx, ty),
-      bindChain: (tx, ty) => this.bindKit.doChain('player', tx, ty),
-      bindEyes: () => this.bindKit.doEyes('player'),
-      bindSiphon: (tx, ty) => this.bindKit.doSiphon('player', tx, ty),
-      bindRitual: () => this.bindKit.doRitual('player'),
-      // Slime
-      savorSugarSlam: (tx, ty) => this.savorKit.doSugarSlam('player', tx, ty),
-      savorSweetTooth: (tx, ty) => this.savorKit.doSweetTooth('player', tx, ty),
-      savorSugarDiffusion: () => this.savorKit.doSugarDiffusion('player'),
-      savorCaringShare: (tx, ty) => this.savorKit.doCaringShare('player', tx, ty),
-      savorSugarRush: () => this.savorKit.doSugarRush('player'),
-      savorSaltSlice: (tx, ty) => this.savorKit.doSaltSlice('player', tx, ty),
-      savorSaltShield: () => this.savorKit.doSaltShield('player'),
-      savorSaltInfusion: (tx, ty) => this.savorKit.doSaltInfusion('player', tx, ty),
-      savorSaltWounds: (tx, ty) => this.savorKit.doSaltWounds('player', tx, ty),
-      savorSaltCrash: () => this.savorKit.doSaltCrash('player'),
-      quantumSplicers: () => this.quantumCoreKit.doSplicers('player'),
-      quantumAbilitySplit: () => this.quantumCoreKit.doAbilitySplit('player'),
-      quantumArenaSplit: () => this.quantumCoreKit.doArenaSplit('player'),
-      quantumEffectSplit: () => this.quantumCoreKit.doEffectSplit('player'),
-      quantumParasite: (tx, ty) => this.quantumCoreKit.doParasite('player', tx, ty),
-      // Wood (id `gluttony`)
-      woodCarverang: (tx, ty) => this.gluttonyKit.doCarverang('player', tx, ty),
-      woodOakbrew: () => this.gluttonyKit.doOakbrew('player'),
-      woodCommensalism: (tx, ty) => this.gluttonyKit.doCommensalism('player', tx, ty),
-      woodDigest: () => this.gluttonyKit.doDigest('player'),
-      woodFinalHarvest: (tx, ty) => this.gluttonyKit.doFinalHarvest('player', tx, ty),
-      pressurePunch: (tx, ty) => this.pressureKit.doPunch('player', tx, ty),
-      pressureSlam: (tx, ty) => this.pressureKit.doSlam('player', tx, ty),
-      pressurePoint: (tx, ty) => this.pressureKit.doPoint('player', tx, ty),
-      pressureRelease: (tx, ty) => this.pressureKit.doRelease('player', tx, ty),
-      pressureExceed: () => this.pressureKit.doExceed('player'),
-      astraAntimatter: (tx, ty) => this.astraKit.doAntimatter('player', tx, ty),
-      astraSupernova: () => this.astraKit.doSupernova('player'),
-      astraFusion: () => this.astraKit.doFusion('player'),
-      astraComet: (tx, ty) => this.astraKit.doComet('player', tx, ty),
-      astraSingularity: () => this.astraKit.doSingularity('player'),
-      memoryForget: (tx, ty) => this.memoryKit.doForget('player', tx, ty),
-      memorySnatch: (tx, ty) => this.memoryKit.doSnatch('player', tx, ty),
-      memoryRebirth: (tx, ty) => this.memoryKit.doRebirth('player', tx, ty),
-      memoryRepression: (tx, ty) => this.memoryKit.doRepression('player', tx, ty),
-      memoryTrauma: () => this.memoryKit.doTrauma('player'),
-      stringSnag: (tx, ty) => this.stringKit.doSnag('player', tx, ty),
-      stringSpiders: () => this.stringKit.doSpiders('player'),
-      stringHex: (tx, ty) => this.stringKit.doHex('player', tx, ty),
-      stringMarionette: (tx, ty) => this.stringKit.doMarionette('player', tx, ty),
-      stringTomb: (tx, ty) => this.stringKit.doTomb('player', tx, ty),
-      inkFingerGun: (tx, ty) => this.inkKit.doFingerGun('player', tx, ty),
-      inkBanana: (tx, ty) => this.inkKit.doBanana('player', tx, ty),
-      inkSkedaddle: (tx, ty) => this.inkKit.doSkedaddle('player', tx, ty),
-      inkAnvil: (tx, ty) => this.inkKit.doAnvil('player', tx, ty),
-      inkFouxWorld: () => this.inkKit.doFouxWorld('player'),
-      acidInject: (tx, ty) => this.slimeKit.doInject('player', tx, ty),
-      acidPoison: (tx, ty) => this.slimeKit.doPoison('player', tx, ty),
-      acidBomb: (tx, ty) => this.slimeKit.doBomb('player', tx, ty),
-      acidBurrow: () => this.slimeKit.doBurrow('player'),
-      acidApocalypse: () => this.slimeKit.doApocalypse('player'),
-      paperStorybook: (tx, ty) => this.paperKit.doStorybook('player', tx, ty),
-      paperPlane: (tx, ty) => this.paperKit.doPlane('player', tx, ty),
-      paperShuriken: (tx, ty) => this.paperKit.doShuriken('player', tx, ty),
-      paperMache: () => this.paperKit.doMache('player'),
-      paperClimax: (tx, ty) => this.paperKit.doClimax('player', tx, ty),
-      depthsPiranha: (tx, ty) => this.depthsKit.doPiranha('player', tx, ty),
-      depthsLungfish: (tx, ty) => this.depthsKit.doLungfish('player', tx, ty),
-      depthsEutrophication: () => this.depthsKit.doEutrophication('player'),
-      depthsAngler: (tx, ty) => this.depthsKit.doAngler('player', tx, ty),
-      depthsMegalodon: (tx, ty) => this.depthsKit.doMegalodon('player', tx, ty),
-      passionSermon: (tx, ty) => this.passionKit.doSermon('player', tx, ty),
-      passionHolyWater: (tx, ty) => this.passionKit.doHolyWater('player', tx, ty),
-      passionGrenade: (tx, ty) => this.passionKit.doGrenade('player', tx, ty),
-      passionCrucifix: (tx, ty) => this.passionKit.doCrucifix('player', tx, ty),
-      passionAscendance: (tx, ty) => this.passionKit.doAscendance('player', tx, ty),
-      emotionStab: () => this.emotionKit.doStab('player', targetX, targetY),
-      emotionRile: () => this.emotionKit.doRile('player'),
-      emotionDepress: () => this.emotionKit.doDepress('player', targetX, targetY),
-      emotionEuphoria: () => this.emotionKit.doEuphoria('player', targetX, targetY),
-      emotionNationalism: () => this.emotionKit.doNationalism('player'),
-      hasPerk: (perkId) => this.hasPerk('player', perkId),
-    };
+  buildPlayerContext(targetX: number, targetY: number): CastContext {
+    return buildPlayerCastContext(this, targetX, targetY);
   }
 
-  private buildNpcContext(targetX: number, targetY: number): CastContext {
-    const aim = this.scatterAim(this.npc, targetX, targetY);
-    targetX = aim.x;
-    targetY = aim.y;
-    return {
-      scene: this,
-      casterX: this.npc.x,
-      casterY: this.npc.y,
-      targetX,
-      targetY,
-      isPlayerCaster: false,
-      kit: (id) => this.kits.get(id) as never,
-      projectiles: this.projectiles,
-      fireColor: (base) => this.skinsKit.fireColor('npc', base),
-      waterColor: (base) => this.skinsKit.waterColor('npc', base),
-      lifeColor: (base) => this.skinsKit.lifeColor('npc', base),
-      airColor: (base) => this.skinsKit.airColor('npc', base),
-      dealAoeDamage: (cx, cy, radius, damage) => {
-        if (Phaser.Math.Distance.Between(cx, cy, this.player.x, this.player.y) <= radius) {
-          this.player.takeDamage(damage);
-        }
-      },
-      dealFlameNukeDamage: (cx, cy, radius, damage) => {
-        if (Phaser.Math.Distance.Between(cx, cy, this.player.x, this.player.y) <= radius) {
-          this.player.takeDamage(damage);
-        }
-      },
-      fireSupernova: () => this.fireKit.startNova('npc', targetX, targetY),
-      fireDamageMult: () => this.fireKit.damageMult('npc'),
-      fireAimJitter: () => this.fireKit.castAimJitter('npc'),
-      fireBoozeTrail: (x0, y0, x1, y1) => this.fireKit.layBoozeTrail('npc', x0, y0, x1, y1),
-      fireIgniteBooze: (x, y, r) => this.fireKit.igniteBooze('npc', x, y, r),
-      fireMeltPuff: (x, y) => this.fireKit.doMeltPuff('npc', x, y),
-      fireLobPressureBomb: (x, y, damage) => this.fireKit.lobPressureBomb(x, y, damage, 'npc'),
-      dashCaster: (vx, vy) => {
-        if (this.time.now < this.npc.highGravityUntil) return;
-        if (this.time.now < this.npc.mobilityBlockedUntil) return;
-        (this.npc.body as Phaser.Physics.Arcade.Body).setVelocity(vx, vy);
-      },
-      healCaster: (amount) => this.npc.heal(amount),
-      damageCaster: (amount) => this.npc.applySelfDamage(amount),
-      setCasterSpeedMultiplier: (mult) => { this.npcSpeedMult = mult; },
-      lockCaster: (durationMs) => {
-        this.npcNukeChanneling = true;
-        this.npcNukeChannelEnd = this.time.now + durationMs;
-        (this.npc.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
-      },
-      addShieldCharge: () => { this.npc.shieldCharges += 1; },
-      spawnPuddle: (_x, _y) => { /* managed via npcSplashActiveUntil */ },
-      spawnGeyser: (x, y) => this.createGeyser(x, y, 'npc'),
-      spawnPainRain: () => this.createPainRain('npc', 200),
-      spawnPlant: (x, y) => this.lifeKit.createPlant(x, y, 'npc'),
-      growPlants: () => this.lifeKit.doFertilize('npc'),
-      thornPlants: () => this.lifeKit.doRootShield('npc', targetX, targetY),
-      startThornDrag: () => { /* state set in NPC cast reaction */ },
-      airPierce: (x, y) => this.airKit.doPierce('npc', x, y),
-      airKnock: (x, y) => this.airKit.doKnock('npc', x, y),
-      airCloudCover: () => this.airKit.doCloudCover('npc'),
-      airCombo: (x, y) => this.airKit.doCombo('npc', x, y),
-      airTornadoBlade: () => this.airKit.doTornadoBlade('npc'),
-      addShieldHp: (amount) => { if (this.npcElement.id !== 'earth') this.npc.shieldHp = Math.min(100, this.npc.shieldHp + amount); },
-      getShieldHp: () => this.npc.shieldHp,
-      setShieldHp: (amount) => { this.npc.shieldHp = Math.max(0, amount); },
-      slamCaster: () => { /* earth kit reworked — no longer used via context */ },
-      dealMeleeDamage: (range, damage, knockback = 0) => {
-        const dist = Phaser.Math.Distance.Between(this.npc.x, this.npc.y, this.player.x, this.player.y);
-        if (dist > range) return;
-        // Tempest — Flight: a swing passes under an airborne body.
-        if (this.player.airborne) return;
-        this.player.takeDamage(damage);
-        this.spawnHitFlash(this.player.x, this.player.y, 0xaa8844);
-        if (knockback > 0) {
-          const toPlayerX = this.player.x - this.npc.x;
-          const toPlayerY = this.player.y - this.npc.y;
-          const pb = this.player.body as Phaser.Physics.Arcade.Body;
-          pb.setVelocity((toPlayerX / dist) * knockback, (toPlayerY / dist) * knockback);
-        }
-      },
-      startBullRush: () => { /* earth kit reworked — no longer used via context */ },
-      spawnDrone: () => this.oilKit.doNpcSpawnDrone(),
-      commandDrones: (x, y) => this.oilKit.doNpcCommandDrones(x, y),
-      oilArmLaser: (x, y) => this.oilKit.doNpcArmLaser(x, y),
-      launchDrone: (x, y) => this.oilKit.doNpcLaunchDrone(x, y),
-      // The AI never picks these two, but an online opponent can — replay them so the
-      // wall and the overdrive rig show up on this sim too.
-      placeFirewall: (x, y) => this.oilKit.doPlaceFirewallNpc(x, y),
-      startOverdrive: (x, y) => this.oilKit.doStartOverdrive(x, y, 'npc'),
-      throwCaltrop: (x, y) => this.shadowKit.doThrowCaltrop(x, y, false),
-      shadowGrimGloom: () => this.shadowKit.doGrimGloom('npc'),
-      waterBubbleBarrage: () => this.waterKit.doBubbleBarrage('npc', targetX, targetY),
-      activateTentacle: (x, y) => this.shadowKit.doActivateTentacle(x, y, false),
-      placeSnapTrap: () => this.shadowKit.doPlaceSnapTrap(false, targetX, targetY),
-      summonTentacleWall: (x, y) => this.shadowKit.doSummonTentacleWall(x, y, false),
-      startBlackHole: (_x, _y) => { /* NPC does not use black hole */ },
-      // Ice
-      fireIceSpike: (tx, ty) => this.iceKit.doNpcFireIceSpike(tx, ty),
-      fireFrostBlast: (tx, ty) => this.iceKit.doNpcFireFrostBlast(tx, ty),
-      toggleBlockUp: () => this.iceKit.doNpcToggleBlockUp(),
-      startSkate: () => this.iceKit.doNpcStartSkate(),
-      fireFrozenSolid: (tx, ty) => this.iceKit.doNpcFireFrozenSolid(tx, ty),
-      // Growth
-      fireGrowthClick: (tx, ty) => { this.growthKit.doBacterium(tx, ty, 'npc'); },
-      growthToggleEvolve: () => { this.growthKit.doToggleEvolve('npc'); },
-      growthVirus: (tx, ty) => { this.growthKit.doVirus(tx, ty, 'npc'); },
-      growthSporeSpray: (tx, ty) => { this.growthKit.doSporeSpray(tx, ty, 'npc'); },
-      growthAuxiliaryGrowth: (tx, ty) => { this.growthKit.doAuxiliaryGrowth(tx, ty, 'npc'); },
-      // Crystal
-      fireCrystalLaser: (tx, ty) => this.crystalKit.fireCrystalLaser(false, tx, ty),
-      placeCrystalNode: (tx, ty) => this.crystalKit.placeCrystalNode(false, tx, ty),
-      activateCrystalAtune: () => this.crystalKit.activateCrystalAtune(false),
-      placeCrystalPortal: (tx, ty) => this.crystalKit.placeCrystalPortal(false, tx, ty),
-      activateCrystalTrick: () => this.crystalKit.activateCrystalTrick(false),
-      // Soul
-      soulLantern: (tx, ty) => this.soulKit.doLantern(tx, ty, 'npc'),
-      soulBeam: (tx, ty) => this.soulKit.doBeamCharge(tx, ty, 'npc'),
-      soulArise: () => this.soulKit.doArise('npc'),
-      soulGrave: (tx, ty) => this.soulKit.doGrave(tx, ty, 'npc'),
-      soulDeathWhistle: (tx, ty) => this.soulKit.doDeathWhistle(tx, ty, 'npc'),
-      soulTurn: () => this.soulKit.doTurn('npc'),
-      // Hunt (NPC)
-      huntCrossbow: (tx, ty) => this.huntKit.doCrossbow(tx, ty, 'npc'),
-      huntBlast: (tx, ty, chargeMs) => this.huntKit.doBlast(tx, ty, chargeMs, 'npc'),
-      huntGrenade: (tx, ty) => this.huntKit.doGrenade(tx, ty, 'npc'),
-      huntTrail: () => this.huntKit.doTrail('npc'),
-      huntReleaseBeast: () => this.huntKit.doReleaseBeast('npc'),
-      huntSlash: (tx, ty) => this.huntKit.doSlash(tx, ty, 'npc'),
-      huntPounce: (tx, ty) => this.huntKit.doPounce(tx, ty, 'npc'),
-      huntRoar: (tx, ty) => this.huntKit.doRoar(tx, ty, 'npc'),
-      huntGrapple: (tx, ty) => this.huntKit.doGrapple(tx, ty, 'npc'),
-      huntBloodScent: () => this.huntKit.doBloodScent('npc'),
-      // The AI never reaches hybrid form — it has no upgrades to unlock the door — but an
-      // online opponent does, and their casts replay through here.
-      huntHybridShotgun: (tx, ty) => this.huntKit.doHybridShotgun(tx, ty, 'npc'),
-      huntRoll: (tx, ty) => this.huntKit.doRoll(tx, ty, 'npc'),
-      huntHook: (tx, ty) => this.huntKit.doHook(tx, ty, 'npc'),
-      huntAdrenaline: () => this.huntKit.doAdrenaline('npc'),
-      huntGiveIn: () => this.huntKit.doGiveIn('npc'),
-      // Silence (NPC)
-      // Time (NPC)
-      timeBarrage: () => { /* NPC revolver handled in TimeKit.update */ },
-      timeWarp: (tx, ty) => this.timeKit.doTimeLasso(tx, ty, 'npc'),
-      timeRemain: () => this.timeKit.doTimeRemain('npc'),
-      timeHalt: () => this.timeKit.doTimeBounty('npc'),
-      timeTimeless: () => this.timeKit.doTimeAlwaysNoon('npc'),
-      // Gravity (NPC)
-      gravitySlash: (x1, y1, x2, y2) => this.gravityKit.doGravitySlash(x1, y1, x2, y2, 'npc'),
-      gravityMeteorShadow: (x, y) => this.gravityKit.doMeteorShadow(x, y, 'npc', false),
-      gravityMeteorRainNpcBurst: (tx, ty) => this.gravityKit.doMeteorRainNpcBurst(tx, ty, 'npc'),
-      gravitySpaceSlam: () => this.gravityKit.doSpaceSlam('npc'),
-      gravityGravBombSnap: (x, y) => this.gravityKit.doGravBombSnap(x, y, 'npc'),
-      gravityLunarLanding: () => this.gravityKit.doLunarLanding('npc'),
-      // Legacy sand no-ops
-      sandFlintlock: () => {},
-      sandBlindingSand: () => {},
-      sandToggleTornado: () => {},
-      sandMirage: () => {},
-      sandActivateGlass: () => {},
-      // Creation (NPC)
-      creationDaggerSpray: (tx, ty, count) => {
-        this.creationKit.spawnDaggers(this.npc.x, this.npc.y, tx, ty, count, 'npc');
-      },
-      creationBolt: (tx, ty, tier) => {
-        this.creationKit.spawnBolt(this.npc.x, this.npc.y, tx, ty, tier, 'npc');
-      },
-      creationWrench: (tx, ty) => {
-        this.creationKit.spawnWrench(this.npc.x, this.npc.y, tx, ty, 'npc');
-      },
-      creationBlock: (x, y, w, h) => { this.creationKit.spawnBlocker(x, y, w, h, 'npc'); },
-      creationSelfDestruct: () => this.creationKit.selfDestruct('npc'),
-      // Fate
-      fateThrowCard: (tx, ty) => this.fateKit.doThrowCard(tx, ty, 'npc'),
-      fateSideShuffle: () => this.fateKit.doSideShuffle('npc'),
-      fateDiceOfDoom: () => this.fateKit.doDice('npc'),
-      fateCursedTalisman: () => this.fateKit.doTalisman('npc'),
-      fateAllIn: () => this.fateKit.doAllIn('npc'),
-      // Magnet
-      magnetCoin: (tx, ty) => this.magnetKit.doCoin('npc', tx, ty),
-      magnetRepulse: (tx, ty) => this.magnetKit.doRepulse('npc', tx, ty),
-      magnetNail: (tx, ty) => this.magnetKit.doNail('npc', tx, ty),
-      magnetSpike: (tx, ty) => this.magnetKit.doSpike('npc', tx, ty),
-      magnetMecha: () => this.magnetKit.doMecha('npc'),
-      magnetRecall: () => this.magnetKit.doRecall('npc'),
-      magnetZip: (tx, ty) => this.magnetKit.doZip('npc', tx, ty),
-      magnetHover: (on) => this.magnetKit.doHover('npc', on),
-      // Metal
-      metalSlash: (tx, ty) => { this.metalKit.doMetalSlash(tx, ty, 'npc'); },
-      metalFlailCraft: () => { this.metalKit.doMetalFlailCraft('npc'); },
-      metalTriggerFlailSwing: () => { this.metalKit.triggerFlailSwing('npc'); },
-      metalBloodTransfusionTick: () => { this.metalKit.doMetalBloodTransfusionTick('npc'); },
-      metalChainTether: (tx, ty) => { this.metalKit.doMetalChainTether(tx, ty, 'npc'); },
-      metalClotArmor: () => { this.metalKit.doMetalClotArmor('npc'); },
-      // Plasma
-      plasmaBurst: (tx, ty) => { this.plasmaKit.doPlasmaBurst(tx, ty, 'npc'); },
-      plasmaUnstableArena: (tx, ty) => { this.plasmaKit.doPlasmaUnstableArena(tx, ty, 'npc'); },
-      plasmaCurrentLaunch: (tx, ty) => { this.plasmaKit.doPlasmaCurrentLaunch(tx, ty, 'npc'); },
-      plasmaChaosBlades: () => { this.plasmaKit.doPlasmaChaosBlades('npc'); },
-      plasmaPureChaos: () => { this.plasmaKit.doPlasmaPureChaos('npc'); },
-      // Gunpowder
-      gunpowderMusketShot: (tx, ty) => { this.gunpowderKit.doGunpowderMusketShot(tx, ty, 'npc'); },
-      gunpowderExplosiveRetreat: (tx, ty) => { this.gunpowderKit.doGunpowderExplosiveRetreat(tx, ty, 'npc'); },
-      gunpowderFireAtWill: (tx, ty) => { this.gunpowderKit.doGunpowderFireAtWill(tx, ty, 'npc'); },
-      gunpowderArsenalExpansion: () => { this.gunpowderKit.doGunpowderArsenalExpansion('npc'); },
-      gunpowderBlunderBlast: (tx, ty) => { this.gunpowderKit.doGunpowderBlunderBlast(tx, ty, 'npc'); },
-      // Rubber
-      rubberPunch: (tx, ty, r) => { this.rubberKit.doRubberPunch(tx, ty, r, 'npc'); },
-      rubberSlingShotStart: (angle) => { this.rubberKit.doRubberSlingShotStart(angle, 'npc'); },
-      rubberSlingShotRelease: (vx, vy) => { this.rubberKit.doRubberSlingShotRelease(vx, vy, 'npc'); },
-      rubberBounceForm: () => { this.rubberKit.doRubberBounceForm('npc'); },
-      rubberBandStart: () => { this.rubberKit.doRubberBandStart('npc'); },
-      rubberage: () => { this.rubberKit.doRubberage('npc'); },
-      // Math (NPC mirrors)
-      mathCrunch: (tx, ty) => this.mathKit.doCrunch('npc', tx, ty),
-      mathIntegrate: () => this.mathKit.doIntegrate('npc'),
-      mathRate: () => this.mathKit.doRate('npc'),
-      mathDerive: () => this.mathKit.doDerive('npc'),
-      mathFortyTwo: () => this.mathKit.doFortyTwo('npc'),
-      // Technology
-      techCruncherFire: (tx, ty) => { this.techKit.doTechCruncherFire('npc', tx, ty); },
-      techAdsCast: () => { this.techKit.doTechAdsCast('npc'); },
-      techZipCast: (tx, ty) => { this.techKit.doTechZipCast('npc', tx, ty); },
-      techWebDragCast: () => { this.techKit.doTechWebDragCast('npc'); },
-      techAdminCast: () => { this.techKit.doTechAdminCast('npc'); },
-      // Echo
-      echoEcholocation: (tx, ty) => this.echoKit.doNpcEcholocation(tx, ty),
-      echoGuess: (tx, ty) => this.echoKit.doNpcGuess(tx, ty),
-      echoLantern: (tx, ty) => this.echoKit.doNpcLantern(tx, ty),
-      echoBatForm: (tx, ty) => this.echoKit.doNpcBatForm(tx, ty),
-      echoEclipse: (tx, ty) => this.echoKit.doNpcEclipse(tx, ty),
-      // Subterfuge
-      subterfugeCutter: (tx, ty) => this.subterfugeKit.doNpcCutter(tx, ty),
-      subterfugeSpray: (tx, ty) => this.subterfugeKit.doNpcSpray(tx, ty),
-      subterfugeRecruit: (tx, ty) => this.subterfugeKit.doNpcRecruit(tx, ty),
-      subterfugeBribe: (tx, ty) => this.subterfugeKit.doNpcBribe(tx, ty),
-      subterfugeTreachery: () => this.subterfugeKit.doNpcTreachery(),
-      // Justice
-      justiceStab: (tx, ty) => this.justiceKit.doStab(tx, ty, 'npc'),
-      justiceColiseum: () => this.justiceKit.doColiseum('npc'),
-      justiceSheerWill: () => this.justiceKit.doSheerWill('npc'),
-      justiceFlight: () => this.justiceKit.doFlight('npc'),
-      justiceJudgementDay: () => this.justiceKit.doJudgementDay('npc'),
-      justiceSpearThrow: (tx, ty) => this.justiceKit.doSpearThrow(tx, ty, 'npc'),
-      justiceBind: (tx, ty) => this.justiceKit.doBind(tx, ty, 'npc'),
-      justicePillar: (tx, ty) => this.justiceKit.doPillar(tx, ty, 'npc'),
-      justiceDescend: () => this.justiceKit.doDescend('npc'),
-      justiceSeraphim: () => this.justiceKit.doSeraphim('npc'),
-      // Dream
-      dreamSandmen: (tx, ty) => this.dreamKit.doSandmen('npc', tx, ty),
-      dreamDelve: () => this.dreamKit.doDelve('npc'),
-      dreamPillowFight: (tx, ty) => this.dreamKit.doPillowFight('npc', tx, ty),
-      dreamSleepTight: (tx, ty) => this.dreamKit.doSleepTight('npc', tx, ty),
-      dreamNightmare: (tx, ty) => this.dreamKit.doNightmare('npc', tx, ty),
-      waxStingerStrikes: (tx, ty) => this.waxKit.doStingerStrikes('npc', tx, ty),
-      waxSwarm: (tx, ty) => this.waxKit.doSwarm('npc', tx, ty),
-      waxCandleMount: (tx, ty) => this.waxKit.doCandleMount('npc', tx, ty),
-      waxHiveHearth: (tx, ty) => this.waxKit.doHiveHearth('npc', tx, ty),
-      waxStickyBombs: (tx, ty) => this.waxKit.doStickyBombs('npc', tx, ty),
-      claySlam: () => this.clayKit.doSlam('npc'),
-      clayRupture: () => this.clayKit.doRupture('npc'),
-      clayClot: () => this.clayKit.doClot('npc'),
-      claySlink: (tx, ty) => this.clayKit.doSlink('npc', tx, ty),
-      clayFuse: () => this.clayKit.doFuse('npc'),
-      paintSplotch: (tx, ty) => this.chalkKit.doSplotch('npc', tx, ty),
-      paintOrange: () => this.chalkKit.doOrange('npc'),
-      paintCongeal: () => this.chalkKit.doCongeal('npc'),
-      paintStillLife: () => this.chalkKit.doStillLife('npc'),
-      paintMasterpiece: () => this.chalkKit.doMasterpiece('npc'),
-      magmaBlunder: (tx, ty) => this.magmaKit.doBlunder('npc', tx, ty),
-      magmaHotshot: () => this.magmaKit.doHotshot('npc'),
-      magmaDrink: () => this.magmaKit.doDrink('npc'),
-      magmaCore: () => this.magmaKit.doCore('npc'),
-      magmaLimoncello: () => this.magmaKit.doLimoncello('npc'),
-      illusionCrackShot: (tx, ty) => this.illusionKit.doCrackShot('npc', tx, ty),
-      illusionVeil: (tx, ty) => this.illusionKit.doVeil('npc', tx, ty),
-      illusionRelocate: () => this.illusionKit.doRelocate('npc'),
-      illusionGuise: (tx, ty) => this.illusionKit.doGuise('npc', tx, ty),
-      illusionRetrick: () => this.illusionKit.doRetrick('npc'),
-      illusionDance: () => this.illusionKit.doDance('npc'),
-      ruinShred: (tx, ty) => this.ruinKit.doShred('npc', tx, ty),
-      ruinLockdown: (tx, ty) => this.ruinKit.doLockdown('npc', tx, ty),
-      ruinSkewer: (tx, ty) => this.ruinKit.doSkewer('npc', tx, ty),
-      ruinSpikes: () => this.ruinKit.doSpikes('npc'),
-      ruinDecay: () => this.ruinKit.doDecay('npc'),
-      duneStriker: (tx, ty) => this.sandKit.doStriker('npc', tx, ty),
-      duneRuins: () => this.sandKit.doRuins('npc'),
-      dunePyramid: () => this.sandKit.doPyramid('npc'),
-      duneSandwalk: (tx, ty) => this.sandKit.doSandwalk('npc', tx, ty),
-      duneFinalTrail: () => this.sandKit.doFinalTrail('npc'),
-      deathStyxShot: (tx, ty) => this.deathKit.doStyxShot('npc', tx, ty),
-      deathDisarm: (tx, ty) => this.deathKit.doDisarm('npc', tx, ty),
-      deathRiposte: (tx, ty) => this.deathKit.doRiposte('npc', tx, ty),
-      deathAmputate: (tx, ty) => this.deathKit.doAmputate('npc', tx, ty),
-      deathDeal: (tx, ty) => this.deathKit.doDeal('npc', tx, ty),
-      fortuneFray: (tx, ty) => this.fortuneKit.doFray('npc', tx, ty),
-      fortuneAdvance: () => this.fortuneKit.doAdvance('npc'),
-      fortuneBilliards: (tx, ty) => this.fortuneKit.doBilliards('npc', tx, ty),
-      fortuneHeart: (tx, ty) => this.fortuneKit.doHeart('npc', tx, ty),
-      fortuneRebirth: () => this.fortuneKit.doRebirth('npc'),
-      clothGrab: (tx, ty) => this.clothKit.doGrab('npc', tx, ty),
-      clothNeedles: (tx, ty) => this.clothKit.doNeedles('npc', tx, ty),
-      clothBola: (tx, ty) => this.clothKit.doBola('npc', tx, ty),
-      clothCushion: (tx, ty) => this.clothKit.doCushion('npc', tx, ty),
-      clothBurningMan: () => this.clothKit.doBurningMan('npc'),
-      marrowAntibody: (tx, ty) => this.marrowKit.doAntibody('npc', tx, ty),
-      marrowMacrosma: () => this.marrowKit.doMacrosma('npc'),
-      marrowNeutralize: () => this.marrowKit.doNeutralize('npc'),
-      marrowDendricles: (tx, ty) => this.marrowKit.doDendricles('npc', tx, ty),
-      marrowMastacre: () => this.marrowKit.doMastacre('npc'),
-      tempestGale: (tx, ty) => this.tempestKit.doGale('npc', tx, ty),
-      tempestKick: (tx, ty) => this.tempestKit.doKick('npc', tx, ty),
-      tempestFront: (tx, ty) => this.tempestKit.doFront('npc', tx, ty),
-      tempestUpdraft: () => this.tempestKit.doUpdraft('npc'),
-      tempestForecast: (tx, ty) => this.tempestKit.doForecast('npc', tx, ty),
-      mythWhip: (tx, ty) => this.mythKit.doWhip('npc', tx, ty),
-      mythTruth: (tx, ty) => this.mythKit.doTruth('npc', tx, ty),
-      mythDetermination: () => this.mythKit.doParry('npc'),
-      mythBeast: (tx, ty) => this.mythKit.doBeast('npc', tx, ty),
-      mythDestiny: (tx, ty) => this.mythKit.doDestiny('npc', tx, ty),
-      mythPistol: (tx, ty) => this.mythKit.doPistol('npc', tx, ty),
-      mythShotgun: (tx, ty) => this.mythKit.doShotgun('npc', tx, ty),
-      mythGrenades: (tx, ty) => this.mythKit.doGrenades('npc', tx, ty),
-      mythRifle: (tx, ty) => this.mythKit.doRifle('npc', tx, ty),
-      mythRocket: (tx, ty) => this.mythKit.doRocket('npc', tx, ty),
-      // Psychic
-      psychicEnPassant: (tx, ty) => this.psychicKit.doEnPassant('npc', tx, ty),
-      psychicBishop: (tx, ty) => this.psychicKit.doBishop('npc', tx, ty),
-      psychicKnight: (tx, ty) => this.psychicKit.doKnight('npc', tx, ty),
-      psychicRook: (tx, ty) => this.psychicKit.doRook('npc', tx, ty),
-      psychicQueen: () => this.psychicKit.doQueen('npc'),
-      psychicMovePiece: (tx, ty) => this.psychicKit.doNpcCommand(tx, ty),
-      radiationRailgun: (tx, ty) => this.radiationKit.doRailgun('npc', tx, ty),
-      radiationBarrage: (tx, ty) => this.radiationKit.doBarrage('npc', tx, ty),
-      radiationBunker: () => this.radiationKit.doBunker('npc'),
-      radiationBaton: (tx, ty) => this.radiationKit.doBaton('npc', tx, ty),
-      soundCast: (id, tx, ty) => this.soundKit.cast('npc', id, tx, ty),
-      radiationExtermination: () => this.radiationKit.doExtermination('npc'),
-      bindDaggers: (tx, ty) => this.bindKit.doDaggers('npc', tx, ty),
-      bindChain: (tx, ty) => this.bindKit.doChain('npc', tx, ty),
-      bindEyes: () => this.bindKit.doEyes('npc'),
-      bindSiphon: (tx, ty) => this.bindKit.doSiphon('npc', tx, ty),
-      bindRitual: () => this.bindKit.doRitual('npc'),
-      // Slime
-      savorSugarSlam: (tx, ty) => this.savorKit.doSugarSlam('npc', tx, ty),
-      savorSweetTooth: (tx, ty) => this.savorKit.doSweetTooth('npc', tx, ty),
-      savorSugarDiffusion: () => this.savorKit.doSugarDiffusion('npc'),
-      savorCaringShare: (tx, ty) => this.savorKit.doCaringShare('npc', tx, ty),
-      savorSugarRush: () => this.savorKit.doSugarRush('npc'),
-      savorSaltSlice: (tx, ty) => this.savorKit.doSaltSlice('npc', tx, ty),
-      savorSaltShield: () => this.savorKit.doSaltShield('npc'),
-      savorSaltInfusion: (tx, ty) => this.savorKit.doSaltInfusion('npc', tx, ty),
-      savorSaltWounds: (tx, ty) => this.savorKit.doSaltWounds('npc', tx, ty),
-      savorSaltCrash: () => this.savorKit.doSaltCrash('npc'),
-      quantumSplicers: () => this.quantumCoreKit.doSplicers('npc'),
-      quantumAbilitySplit: () => this.quantumCoreKit.doAbilitySplit('npc'),
-      quantumArenaSplit: () => this.quantumCoreKit.doArenaSplit('npc'),
-      quantumEffectSplit: () => this.quantumCoreKit.doEffectSplit('npc'),
-      quantumParasite: (tx, ty) => this.quantumCoreKit.doParasite('npc', tx, ty),
-      // Wood (id `gluttony`)
-      woodCarverang: (tx, ty) => this.gluttonyKit.doCarverang('npc', tx, ty),
-      woodOakbrew: () => this.gluttonyKit.doOakbrew('npc'),
-      woodCommensalism: (tx, ty) => this.gluttonyKit.doCommensalism('npc', tx, ty),
-      woodDigest: () => this.gluttonyKit.doDigest('npc'),
-      woodFinalHarvest: (tx, ty) => this.gluttonyKit.doFinalHarvest('npc', tx, ty),
-      pressurePunch: (tx, ty) => this.pressureKit.doPunch('npc', tx, ty),
-      pressureSlam: (tx, ty) => this.pressureKit.doSlam('npc', tx, ty),
-      pressurePoint: (tx, ty) => this.pressureKit.doPoint('npc', tx, ty),
-      pressureRelease: (tx, ty) => this.pressureKit.doRelease('npc', tx, ty),
-      pressureExceed: () => this.pressureKit.doExceed('npc'),
-      astraAntimatter: (tx, ty) => this.astraKit.doAntimatter('npc', tx, ty),
-      astraSupernova: () => this.astraKit.doSupernova('npc'),
-      astraFusion: () => this.astraKit.doFusion('npc'),
-      astraComet: (tx, ty) => this.astraKit.doComet('npc', tx, ty),
-      astraSingularity: () => this.astraKit.doSingularity('npc'),
-      memoryForget: (tx, ty) => this.memoryKit.doForget('npc', tx, ty),
-      memorySnatch: (tx, ty) => this.memoryKit.doSnatch('npc', tx, ty),
-      memoryRebirth: (tx, ty) => this.memoryKit.doRebirth('npc', tx, ty),
-      memoryRepression: (tx, ty) => this.memoryKit.doRepression('npc', tx, ty),
-      memoryTrauma: () => this.memoryKit.doTrauma('npc'),
-      stringSnag: (tx, ty) => this.stringKit.doSnag('npc', tx, ty),
-      stringSpiders: () => this.stringKit.doSpiders('npc'),
-      stringHex: (tx, ty) => this.stringKit.doHex('npc', tx, ty),
-      stringMarionette: (tx, ty) => this.stringKit.doMarionette('npc', tx, ty),
-      stringTomb: (tx, ty) => this.stringKit.doTomb('npc', tx, ty),
-      inkFingerGun: (tx, ty) => this.inkKit.doFingerGun('npc', tx, ty),
-      inkBanana: (tx, ty) => this.inkKit.doBanana('npc', tx, ty),
-      inkSkedaddle: (tx, ty) => this.inkKit.doSkedaddle('npc', tx, ty),
-      inkAnvil: (tx, ty) => this.inkKit.doAnvil('npc', tx, ty),
-      inkFouxWorld: () => this.inkKit.doFouxWorld('npc'),
-      acidInject: (tx, ty) => this.slimeKit.doInject('npc', tx, ty),
-      acidPoison: (tx, ty) => this.slimeKit.doPoison('npc', tx, ty),
-      acidBomb: (tx, ty) => this.slimeKit.doBomb('npc', tx, ty),
-      acidBurrow: () => this.slimeKit.doBurrow('npc'),
-      acidApocalypse: () => this.slimeKit.doApocalypse('npc'),
-      paperStorybook: (tx, ty) => this.paperKit.doStorybook('npc', tx, ty),
-      paperPlane: (tx, ty) => this.paperKit.doPlane('npc', tx, ty),
-      paperShuriken: (tx, ty) => this.paperKit.doShuriken('npc', tx, ty),
-      paperMache: () => this.paperKit.doMache('npc'),
-      paperClimax: (tx, ty) => this.paperKit.doClimax('npc', tx, ty),
-      depthsPiranha: (tx, ty) => this.depthsKit.doPiranha('npc', tx, ty),
-      depthsLungfish: (tx, ty) => this.depthsKit.doLungfish('npc', tx, ty),
-      depthsEutrophication: () => this.depthsKit.doEutrophication('npc'),
-      depthsAngler: (tx, ty) => this.depthsKit.doAngler('npc', tx, ty),
-      depthsMegalodon: (tx, ty) => this.depthsKit.doMegalodon('npc', tx, ty),
-      passionSermon: (tx, ty) => this.passionKit.doSermon('npc', tx, ty),
-      passionHolyWater: (tx, ty) => this.passionKit.doHolyWater('npc', tx, ty),
-      passionGrenade: (tx, ty) => this.passionKit.doGrenade('npc', tx, ty),
-      passionCrucifix: (tx, ty) => this.passionKit.doCrucifix('npc', tx, ty),
-      passionAscendance: (tx, ty) => this.passionKit.doAscendance('npc', tx, ty),
-      emotionStab: () => this.emotionKit.doStab('npc', targetX, targetY),
-      emotionRile: () => this.emotionKit.doRile('npc'),
-      emotionDepress: () => this.emotionKit.doDepress('npc', targetX, targetY),
-      emotionEuphoria: () => this.emotionKit.doEuphoria('npc', targetX, targetY),
-      emotionNationalism: () => this.emotionKit.doNationalism('npc'),
-      hasPerk: (perkId) => this.hasPerk('npc', perkId),
-    };
+  buildNpcContext(targetX: number, targetY: number): CastContext {
+    return buildNpcCastContext(this, targetX, targetY);
   }
 
   private buildRaidContext(raidNpc: NpcOpponent, projGroup: Phaser.Physics.Arcade.Group, targetX: number, targetY: number): CastContext {
-    return {
-      scene: this,
-      casterX: raidNpc.x,
-      casterY: raidNpc.y,
-      targetX,
-      targetY,
-      isPlayerCaster: false,
-      kit: () => NOOP_KIT as never,
-      projectiles: projGroup,
-      fireColor: (base) => base, // raid NPCs have no skins
-      waterColor: (base) => base,
-      lifeColor: (base) => base,
-      airColor: (base) => base,
-
-      dealAoeDamage: (cx, cy, radius, damage) => {
-        if (Phaser.Math.Distance.Between(cx, cy, this.player.x, this.player.y) <= radius) {
-          this.player.takeDamage(damage);
-        }
-      },
-      dealFlameNukeDamage: (cx, cy, radius, damage) => {
-        if (Phaser.Math.Distance.Between(cx, cy, this.player.x, this.player.y) <= radius) {
-          this.player.takeDamage(damage);
-        }
-      },
-      dashCaster: (vx, vy) => { (raidNpc.body as Phaser.Physics.Arcade.Body).setVelocity(vx, vy); },
-      healCaster: (amount) => raidNpc.heal(amount),
-      damageCaster: (amount) => raidNpc.applySelfDamage(amount),
-      setCasterSpeedMultiplier: () => {},
-      lockCaster: () => {},
-      addShieldCharge: () => {},
-      spawnPuddle: () => {},
-      spawnGeyser: () => {},
-      spawnPainRain: () => {},
-      spawnPlant: () => {},
-      growPlants: () => {},
-      thornPlants: () => {},
-      startThornDrag: () => {},
-      airPierce: () => {},
-      airKnock: () => {},
-      airCloudCover: () => {},
-      airCombo: () => {},
-      airTornadoBlade: () => {},
-      addShieldHp: () => {},
-      getShieldHp: () => 0,
-      setShieldHp: () => {},
-      slamCaster: () => {},
-      dealMeleeDamage: (range, damage) => {
-        const dist = Phaser.Math.Distance.Between(raidNpc.x, raidNpc.y, this.player.x, this.player.y);
-        if (dist <= range) {
-          this.player.takeDamage(damage);
-          this.spawnHitFlash(this.player.x, this.player.y, 0xaa8844);
-        }
-      },
-      startBullRush: () => {},
-      spawnDrone: () => {},
-      commandDrones: () => {},
-      oilArmLaser: () => {},
-      launchDrone: () => {},
-      placeFirewall: () => {},
-      startOverdrive: () => {},
-      throwCaltrop: () => {},
-      activateTentacle: () => {},
-      placeSnapTrap: () => {},
-      summonTentacleWall: () => {},
-      startBlackHole: () => {},
-      fireIceSpike: () => {},
-      fireFrostBlast: () => {},
-      toggleBlockUp: () => {},
-      startSkate: () => {},
-      fireFrozenSolid: () => {},
-      fireGrowthClick: () => {},
-      growthToggleEvolve: () => {},
-      growthVirus: () => {},
-      growthSporeSpray: () => {},
-      growthAuxiliaryGrowth: () => {},
-      fireCrystalLaser: () => {},
-      placeCrystalNode: () => {},
-      activateCrystalAtune: () => {},
-      placeCrystalPortal: () => {},
-      activateCrystalTrick: () => {},
-      soulLantern: () => {},
-      soulBeam: () => {},
-      soulArise: () => {},
-      soulGrave: () => {},
-      soulDeathWhistle: () => {},
-      soulTurn: () => {},
-      huntCrossbow: () => {},
-      huntBlast: () => {},
-      huntGrenade: () => {},
-      huntTrail: () => {},
-      huntReleaseBeast: () => {},
-      huntSlash: () => {},
-      huntPounce: () => {},
-      huntRoar: () => {},
-      huntGrapple: () => {},
-      huntBloodScent: () => {},
-      huntHybridShotgun: () => {},
-      huntRoll: () => {},
-      huntHook: () => {},
-      huntAdrenaline: () => {},
-      huntGiveIn: () => {},
-      timeBarrage: () => {},
-      timeWarp: () => {},
-      timeRemain: () => {},
-      timeHalt: () => {},
-      timeTimeless: () => {},
-      sandFlintlock: () => {},
-      sandBlindingSand: () => {},
-      sandToggleTornado: () => {},
-      sandMirage: () => {},
-      sandActivateGlass: () => {},
-      gravitySlash: () => {},
-      gravityMeteorShadow: () => {},
-      gravityMeteorRainNpcBurst: () => {},
-      gravitySpaceSlam: () => {},
-      gravityGravBombSnap: () => {},
-      gravityLunarLanding: () => {},
-      creationDaggerSpray: () => {},
-      creationBolt: () => {},
-      creationWrench: () => {},
-      creationBlock: () => {},
-      creationSelfDestruct: () => false,
-      // Fate (raid stubs)
-      fateThrowCard: () => {},
-      fateSideShuffle: () => {},
-      fateDiceOfDoom: () => {},
-      fateCursedTalisman: () => {},
-      fateAllIn: () => {},
-      // Echo (raid stubs)
-      echoEcholocation: () => {},
-      echoGuess: () => {},
-      echoLantern: () => {},
-      echoBatForm: () => {},
-      echoEclipse: () => {},
-      // Magnet stubs (no-ops for clone/raid)
-      magnetCoin: () => {},
-      magnetRepulse: () => {},
-      magnetNail: () => {},
-      magnetSpike: () => {},
-      magnetMecha: () => {},
-      magnetRecall: () => {},
-      magnetZip: () => {},
-      magnetHover: () => {},
-      // Metal stubs (no-ops for clone/raid)
-      metalSlash: () => {},
-      metalFlailCraft: () => {},
-      metalTriggerFlailSwing: () => {},
-      metalBloodTransfusionTick: () => {},
-      metalChainTether: () => {},
-      metalClotArmor: () => {},
-      // Plasma stubs (no-ops for clone/raid)
-      plasmaBurst: () => {},
-      plasmaUnstableArena: () => {},
-      plasmaCurrentLaunch: () => {},
-      plasmaChaosBlades: () => {},
-      plasmaPureChaos: () => {},
-      // Gunpowder stubs (no-ops for clone/raid)
-      gunpowderMusketShot: () => {},
-      gunpowderExplosiveRetreat: () => {},
-      gunpowderFireAtWill: () => {},
-      gunpowderArsenalExpansion: () => {},
-      gunpowderBlunderBlast: () => {},
-      // Rubber stubs
-      rubberPunch: () => {}, rubberSlingShotStart: () => {}, rubberSlingShotRelease: () => {},
-      rubberBounceForm: () => {}, rubberBandStart: () => {}, rubberage: () => {},
-      // Math — no-op stubs for raid
-      mathCrunch: () => {},
-      mathIntegrate: () => {},
-      mathRate: () => {},
-      mathDerive: () => {},
-      mathFortyTwo: () => {},
-      techCruncherFire: () => {},
-      techAdsCast: () => {},
-      techZipCast: () => {},
-      techWebDragCast: () => {},
-      techAdminCast: () => {},
-      subterfugeCutter: () => {},
-      subterfugeSpray: () => {},
-      subterfugeRecruit: () => {},
-      subterfugeBribe: () => {},
-      subterfugeTreachery: () => {},
-      justiceStab: () => {},
-      justiceColiseum: () => {},
-      justiceSheerWill: () => {},
-      justiceFlight: () => {},
-      justiceJudgementDay: () => {},
-      justiceSpearThrow: () => {},
-      justiceBind: () => {},
-      justicePillar: () => {},
-      justiceDescend: () => {},
-      justiceSeraphim: () => {},
-      dreamSandmen: () => {},
-      dreamDelve: () => {},
-      dreamPillowFight: () => {},
-      dreamSleepTight: () => {},
-      dreamNightmare: () => {},
-      waxStingerStrikes: () => {},
-      waxSwarm: () => {},
-      waxCandleMount: () => {},
-      waxHiveHearth: () => {},
-      waxStickyBombs: () => {},
-      claySlam: () => {},
-      clayRupture: () => {},
-      clayClot: () => {},
-      claySlink: () => {},
-      clayFuse: () => {},
-      paintSplotch: () => {},
-      paintOrange: () => {},
-      paintCongeal: () => {},
-      paintStillLife: () => {},
-      paintMasterpiece: () => {},
-      magmaBlunder: () => {},
-      magmaHotshot: () => {},
-      magmaDrink: () => {},
-      magmaCore: () => {},
-      magmaLimoncello: () => {},
-      illusionCrackShot: () => {},
-      illusionVeil: () => {},
-      illusionRelocate: () => {},
-      illusionGuise: () => {},
-      illusionRetrick: () => {},
-      illusionDance: () => {},
-      ruinShred: () => {},
-      ruinLockdown: () => {},
-      ruinSkewer: () => {},
-      ruinSpikes: () => {},
-      ruinDecay: () => {},
-      duneStriker: () => {},
-      duneRuins: () => {},
-      dunePyramid: () => {},
-      duneSandwalk: () => {},
-      duneFinalTrail: () => {},
-      paperStorybook: () => {},
-      paperPlane: () => {},
-      paperShuriken: () => {},
-      paperMache: () => {},
-      paperClimax: () => {},
-      deathStyxShot: () => {},
-      deathDisarm: () => {},
-      deathRiposte: () => {},
-      deathAmputate: () => {},
-      deathDeal: () => {},
-      fortuneFray: () => {},
-      fortuneAdvance: () => {},
-      fortuneBilliards: () => {},
-      fortuneHeart: () => {},
-      fortuneRebirth: () => {},
-      clothGrab: () => {},
-      clothNeedles: () => {},
-      clothBola: () => {},
-      clothCushion: () => {},
-      clothBurningMan: () => {},
-      marrowAntibody: () => {},
-      marrowMacrosma: () => {},
-      marrowNeutralize: () => {},
-      marrowDendricles: () => {},
-      marrowMastacre: () => {},
-      tempestGale: () => {},
-      tempestKick: () => {},
-      tempestFront: () => {},
-      tempestUpdraft: () => {},
-      tempestForecast: () => {},
-      mythWhip: () => {},
-      mythTruth: () => {},
-      mythDetermination: () => {},
-      mythBeast: () => {},
-      mythDestiny: () => {},
-      mythPistol: () => {},
-      mythShotgun: () => {},
-      mythGrenades: () => {},
-      mythRifle: () => {},
-      mythRocket: () => {},
-      psychicEnPassant: () => {},
-      psychicBishop: () => {},
-      psychicKnight: () => {},
-      psychicRook: () => {},
-      psychicQueen: () => {},
-      psychicMovePiece: () => {},
-      radiationRailgun: () => {},
-      radiationBarrage: () => {},
-      radiationBunker: () => {},
-      radiationBaton: () => {},
-      soundCast: () => {},
-      radiationExtermination: () => {},
-      bindDaggers: () => {},
-      bindChain: () => {},
-      bindEyes: () => {},
-      bindSiphon: () => {},
-      bindRitual: () => {},
-      savorSugarSlam: () => {},
-      savorSweetTooth: () => {},
-      savorSugarDiffusion: () => {},
-      savorCaringShare: () => {},
-      savorSugarRush: () => {},
-      savorSaltSlice: () => {},
-      savorSaltShield: () => {},
-      savorSaltInfusion: () => {},
-      savorSaltWounds: () => {},
-      savorSaltCrash: () => {},
-      quantumSplicers: () => {},
-      quantumAbilitySplit: () => {},
-      quantumArenaSplit: () => {},
-      quantumEffectSplit: () => {},
-      quantumParasite: () => {},
-      woodCarverang: () => {},
-      woodOakbrew: () => {},
-      woodCommensalism: () => {},
-      woodDigest: () => {},
-      woodFinalHarvest: () => {},
-      pressurePunch: () => {},
-      pressureSlam: () => {},
-      pressurePoint: () => {},
-      pressureRelease: () => {},
-      pressureExceed: () => {},
-      astraAntimatter: () => {},
-      astraSupernova: () => {},
-      astraFusion: () => {},
-      astraComet: () => {},
-      astraSingularity: () => {},
-      memoryForget: () => {},
-      memorySnatch: () => {},
-      memoryRebirth: () => {},
-      memoryRepression: () => {},
-      memoryTrauma: () => {},
-      stringSnag: () => {},
-      stringSpiders: () => {},
-      stringHex: () => {},
-      stringMarionette: () => {},
-      stringTomb: () => {},
-      inkFingerGun: () => {},
-      inkBanana: () => {},
-      inkSkedaddle: () => {},
-      inkAnvil: () => {},
-      inkFouxWorld: () => {},
-      acidInject: () => {},
-      acidPoison: () => {},
-      acidBomb: () => {},
-      acidBurrow: () => {},
-      acidApocalypse: () => {},
-      depthsPiranha: () => {},
-      depthsLungfish: () => {},
-      depthsEutrophication: () => {},
-      depthsAngler: () => {},
-      depthsMegalodon: () => {},
-      passionSermon: () => {},
-      passionHolyWater: () => {},
-      passionGrenade: () => {},
-      passionCrucifix: () => {},
-      passionAscendance: () => {},
-      emotionStab: () => {},
-      emotionRile: () => {},
-      emotionDepress: () => {},
-      emotionEuphoria: () => {},
-      emotionNationalism: () => {},
-      hasPerk: () => false,
-    };
+    return buildRaidCastContext(this, raidNpc, projGroup, targetX, targetY);
   }
 
   // ── World effect helpers ─────────────────────────────────────────
 
-  private createGeyser(x: number, y: number, owner: 'player' | 'npc'): void {
+  createGeyser(x: number, y: number, owner: 'player' | 'npc'): void {
     const ownerIsWater = (owner === 'player' && this.playerIs('water')) ||
                          (owner === 'npc' && this.npcElement.id === 'water');
     // Water geysers are always permanent; cap at 2, remove oldest when placing a 3rd
@@ -7598,7 +1960,7 @@ export class ArenaScene extends Phaser.Scene {
     }
   }
 
-  private createPainRain(
+  createPainRain(
     owner: 'player' | 'npc',
     count = 100,
     minDelay = 50,
@@ -7637,7 +1999,7 @@ export class ArenaScene extends Phaser.Scene {
 
   // ── Game over ────────────────────────────────────────────────────
 
-  private hasUpgrade(slot: string): boolean {
+  hasUpgrade(slot: string): boolean {
     if (this.foreignCastSuppress) return false;
     return this.activeUpgrades.includes(slot);
   }
@@ -7647,7 +2009,7 @@ export class ArenaScene extends Phaser.Scene {
    * live element; for one of Quantum's *carried* elements it reads that element's own list,
    * because a carried kit's passives keep running while another element is live.
    */
-  private hasUpgradeFor(elementId: string, slot: string): boolean {
+  hasUpgradeFor(elementId: string, slot: string): boolean {
     if (this.foreignCastSuppress) return false;
     if (elementId === this.elementId || this.cityRun) return this.activeUpgrades.includes(slot);
     return (this.loadoutUpgrades.get(elementId) ?? []).includes(slot);
@@ -7660,7 +2022,7 @@ export class ArenaScene extends Phaser.Scene {
    * passives and mastery running while another one is live. The two places that must know the
    * *live* element — the input dispatch and the speed-multiplier chain — read `elementId`.
    */
-  private playerIs(elementId: string): boolean {
+  playerIs(elementId: string): boolean {
     return this.elementId === elementId || this.loadoutSet.has(elementId);
   }
 
@@ -7669,7 +2031,7 @@ export class ArenaScene extends Phaser.Scene {
    * beyond `KitArenaApi` go in `kitApi`'s second argument — keep them few; widen `KitArenaApi`
    * instead when more than one kit would want the same thing.
    */
-  private registerKits(): void {
+  registerKits(): void {
     this.kits.add(new FearKit(this.kitApi('silence', {
       setPlayerYankUntil: (t: number) => { this.fearPlayerYankUntil = Math.max(this.fearPlayerYankUntil, t); },
     })));
@@ -7716,12 +2078,12 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   /** What a kit's `elementId` getter reports: its own id while carried, else the live element. */
-  private liveElementFor(elementId: string): string {
+  liveElementFor(elementId: string): string {
     return this.loadoutSet.has(elementId) ? elementId : this.elementId;
   }
 
   /** `masteryBindFor` for a kit that knows which element it is — a carried kit reads its own binds. */
-  private masteryBindForElement(elementId: string, slot: string): string | null {
+  masteryBindForElement(elementId: string, slot: string): string | null {
     if (slot === 'e') return null;
     if (this.playerLoadout) return this.quantumBindFor(elementId, slot);
     return this.masteryBindFor(slot);
@@ -7740,7 +2102,7 @@ export class ArenaScene extends Phaser.Scene {
    * drives the i-th ability (E, R, F, Q). Swapping the key fields themselves reaches every element
    * and kit at once, since they all read the keys through these fields. Null puts them back.
    */
-  private setInkKeyShuffle(order: number[] | null): void {
+  setInkKeyShuffle(order: number[] | null): void {
     if (!order) {
       if (this.inkKeyBase) [this.eKey, this.rKey, this.fKey, this.qKey] = this.inkKeyBase;
       this.inkKeyBase = null;
@@ -7751,7 +2113,7 @@ export class ArenaScene extends Phaser.Scene {
     [this.eKey, this.rKey, this.fKey, this.qKey] = [base[order[0]], base[order[1]], base[order[2]], base[order[3]]];
   }
 
-  private keyFor(elementId: string, key: Phaser.Input.Keyboard.Key): Phaser.Input.Keyboard.Key {
+  keyFor(elementId: string, key: Phaser.Input.Keyboard.Key): Phaser.Input.Keyboard.Key {
     const lo = this.playerLoadout;
     if (!lo) return key;
     if (elementId === this.elementId) {
@@ -7788,7 +2150,7 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   /** The pointer a kit may read — see `keyFor`. The stand-in still aims (worldX/worldY) but no button is ever down. */
-  private pointerFor(elementId: string): Phaser.Input.Pointer {
+  pointerFor(elementId: string): Phaser.Input.Pointer {
     const real = this.input.activePointer;
     if (!this.playerLoadout || elementId === this.elementId) return real;
     if (!this.inertPointer) {
@@ -8010,819 +2372,14 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   private applyMutationsToNpc(): void {
-    if (this.mutations.has('molten')) {
-      const starred = this.starredMutations.has('molten');
-      this.npc.setTint(starred ? 0xff5511 : 0xff8844);
-      this.player.incomingDamageMultiplier *= starred ? 2 : 1.5;
-      this.moltenLastNpcX = this.npc.x;
-      this.moltenLastNpcY = this.npc.y;
-    }
-    if (this.mutations.has('blustery')) {
-      const starred = this.starredMutations.has('blustery');
-      this.npc.setTint(starred ? 0xeeffff : 0xddddff);
-      this.npc.speed *= starred ? 1.5 : 1.25;
-      this.blusteryDodgeChanceTarget = starred ? 0.35 : 0.20;
-      this.npc.dodgeChance = this.blusteryDodgeChanceTarget;
-    }
-    if (this.mutations.has('titanic')) {
-      const starred = this.starredMutations.has('titanic');
-      this.npc.setTint(starred ? 0x884422 : 0xaa6644);
-      const scale = starred ? 1.75 : 1.5;
-      this.npc.setScale(scale);
-      if (starred) {
-        (this.npc.body as Phaser.Physics.Arcade.Body).setCircle(38, -14, -14);
-      } else {
-        (this.npc.body as Phaser.Physics.Arcade.Body).setCircle(33, -9, -9);
-      }
-      const hpMult = starred ? 3 : 2;
-      this.npc.maxHp = Math.round(this.npc.maxHp * hpMult);
-      this.npc.hp = this.npc.maxHp;
-      this.npc.speed = Math.round(this.npc.speed * (starred ? 0.25 : 0.5));
-      const count = starred ? 2 : 1;
-      for (let i = 0; i < count; i++) {
-        // Invisible: it stays the position and the projectile-eating radius, and
-        // LegacyMutationArt paints the aegis on top of it every frame.
-        const spr = this.add.circle(this.npc.x, this.npc.y, 18, 0x88aaff, 0.85)
-          .setDepth(6).setStrokeStyle(2, 0xffffff, 0.5).setVisible(false);
-        this.titanicShields.push({ sprite: spr });
-      }
-    }
-    if (this.mutations.has('parasitic')) {
-      const starred = this.starredMutations.has('parasitic');
-      this.npc.setTint(starred ? 0xaa44aa : 0x884488);
-      this.parasiticLastPlayerHp = this.player.hp;
-      if (starred) {
-        this.player.healStopUntil = Number.MAX_SAFE_INTEGER;
-      }
-    }
-    if (this.mutations.has('chaos')) {
-      const starred = this.starredMutations.has('chaos');
-      this.npc.setTint(starred ? 0xff66cc : 0xff3399);
-      const scale = starred ? 0.3 : 0.5;
-      this.npc.setScale(scale);
-      if (starred) {
-        (this.npc.body as Phaser.Physics.Arcade.Body).setCircle(7, 17, 17);
-      } else {
-        (this.npc.body as Phaser.Physics.Arcade.Body).setCircle(11, 13, 13);
-      }
-      if (starred) this.npc.speed = Math.round(this.npc.speed * 1.3);
-    }
-    if (this.mutations.has('order')) {
-      const starred = this.starredMutations.has('order');
-      this.npc.setTint(starred ? 0x66aaff : 0x4488ff);
-      (this.npc as any).difficulty.aimOffsetDeg = starred ? 0 : 2;
-    }
-    if (this.mutations.has('abyss')) {
-      const starred = this.starredMutations.has('abyss');
-      this.npc.setTint(starred ? 0x110033 : 0x222244);
-      if (starred) {
-        this.abyssInvincibleUntil = Number.MAX_SAFE_INTEGER;
-        this.npc.setAlpha(0);
-      } else {
-        this.abyssNextActivateAt = this.time.now + 10000;
-      }
-    }
-    if (this.mutations.has('tinker')) {
-      this.tinkerSpawnAccum = 0;
-    }
-    if (this.mutations.has('phantom')) {
-      const starred = this.starredMutations.has('phantom');
-      void starred;
-      this.phantomNextTeleportAt = this.time.now + 6000;
-      this.phantomInvisibleUntil = 0;
-    }
-    if (this.mutations.has('pain')) {
-      this.painTriggered = false;
-      this.painInvincUntil = 0;
-    }
-    if (this.mutations.has('clot')) {
-      const starred = this.starredMutations.has('clot');
-      const wb = this.physics.world.bounds;
-      const tx = wb.x + wb.width / 2;
-      const ty = wb.y + 56;
-      const maxHp = starred ? 100 : 50;
-      this.spawnClotTree(tx, ty, maxHp);
-      this.npc.isInvincible = true;
-      this.clotLink = this.add.graphics().setDepth(4);
-      this.clotBurstAccum = 0;
-    }
-    if (this.mutations.has('encroach')) {
-      const starred = this.starredMutations.has('encroach');
-      if (starred) this.applyEncroachShrink();
-      for (let i = 0; i < 5; i++) this.spawnEncroachMine();
-      this.encroachLastPlayerHp = this.player.hp;
-    }
-    if (this.mutations.has('empyreon')) {
-      this.npc.setTint(0xfff4a8);
-      this.npc.setScale(1.5);
-      (this.npc.body as Phaser.Physics.Arcade.Body).setCircle(33, -9, -9);
-      this.npc.maxHp = Math.round(this.npc.maxHp * 1.5);
-      this.npc.hp = this.npc.maxHp;
-      this.npc.speed = Math.round(this.npc.speed * BOSS_MUTATION_SPEED_MULT);
-      this.empyreonNextBeamAt = this.time.now + 10000;
-      this.empyreonBeamOrientation = 'h';
-      this.empyreonPhase2 = false;
-    }
-    if (this.mutations.has('archfiend')) {
-      this.npc.setTint(0xff3311);
-      this.npc.setScale(1.5);
-      (this.npc.body as Phaser.Physics.Arcade.Body).setCircle(33, -9, -9);
-      this.npc.maxHp = Math.round(this.npc.maxHp * 1.5);
-      this.npc.hp = this.npc.maxHp;
-      this.npc.outgoingDamageMult *= 1.1;
-      this.npc.speed = Math.round(this.npc.speed * BOSS_MUTATION_SPEED_MULT);
-      this.archfiendNextBarrageAt = this.time.now + 14000;
-      this.archfiendPhase2 = false;
-    }
-    if (this.mutations.has('summoner')) {
-      this.npc.setTint(0x55cc44);
-      this.npc.setScale(1.5);
-      (this.npc.body as Phaser.Physics.Arcade.Body).setCircle(33, -9, -9);
-      this.npc.maxHp = Math.round(this.npc.maxHp * 1.5);
-      this.npc.hp = this.npc.maxHp;
-      this.npc.incomingDamageMultiplier *= 0.92;
-      this.npc.speed = Math.round(this.npc.speed * BOSS_MUTATION_SPEED_MULT);
-      this.summonerKit.begin(this.time.now);
-    }
-    if (this.mutations.has('nuclear')) {
-      const starred = this.starredMutations.has('nuclear');
-      this.nuclearDurationMs = starred ? 30_000 : 60_000;
-      this.nuclearStartedAt = this.time.now;
-      this.nuclearDetonated = false;
-      this.nuclearText = this.add.text(this.npc.x, this.npc.y - 40, '60', {
-        fontSize: '16px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif',
-        color: '#ffaa00', stroke: '#220000', strokeThickness: 4,
-      }).setOrigin(0.5).setDepth(20);
-    }
-    if (this.mutations.has('amber')) {
-      const starred = this.starredMutations.has('amber');
-      const maxHp = starred ? 100 : 50;
-      const speed = starred ? 240 : 160;
-      // Both are hidden: the ring and the body are still the mount's position and
-      // its 22px reach, but the dinosaur itself is painted by LegacyMutationArt.
-      this.amberMountRing = this.add.circle(this.npc.x, this.npc.y, 32, 0x33cc55, 0)
-        .setStrokeStyle(3, 0x33cc55, 0.9).setDepth(6).setVisible(false);
-      const sprite = this.add.circle(this.npc.x, this.npc.y + 14, 22, 0x2a8a3a, 0.9)
-        .setStrokeStyle(2, 0x114d20).setDepth(5).setVisible(false);
-      const hpBg = this.add.rectangle(this.npc.x, this.npc.y + 38, 44, 5, 0x440000).setDepth(7);
-      const hpBar = this.add.rectangle(this.npc.x - 22, this.npc.y + 38, 44, 5, 0x33cc55)
-        .setOrigin(0, 0.5).setDepth(8);
-      const hpLabel = this.add.text(this.npc.x, this.npc.y + 48, `${maxHp}`, {
-        fontSize: '11px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif',
-        color: '#dfffd0', stroke: '#000', strokeThickness: 2,
-      }).setOrigin(0.5).setDepth(8);
-      this.amberDino = { sprite, hpBg, hpBar, hpLabel, hp: maxHp, maxHp, speed };
-      this.amberAttackKind = 0;
-    }
-    if (this.mutations.has('apprehension')) {
-      this.npc.setTint(0x6644aa);
-      this.npc.setScale(0.75);
-      (this.npc.body as Phaser.Physics.Arcade.Body).setCircle(16, 8, 8);
-      this.npc.maxHp = Math.round(this.npc.maxHp * 1.10);
-      this.npc.hp = this.npc.maxHp;
-      this.npc.speed = Math.round(this.npc.speed * BOSS_MUTATION_SPEED_MULT);
-      this.spawnApprehensionMaze();
-      this.initApprehensionFog();
-      this.apprehensionPhase2 = false;
-      this.apprehensionNextTeleportAt = this.time.now + 7000;
-    }
-    if (this.mutations.has('wither')) {
-      this.npc.setTint(0x88ee44);
-      if (this.starredMutations.has('wither')) {
-        this.player.healStopUntil = Number.MAX_SAFE_INTEGER;
-      }
-    }
-    if (this.mutations.has('honor')) {
-      this.player.setHealthBarVisible(false);
-      this.npc.setHealthBarVisible(false);
-      this.spawnHonorTallyHud();
-      if (this.starredMutations.has('honor')) {
-        this.npc.speed = Math.round(this.npc.speed * 1.5);
-      }
-    }
-    if (this.mutations.has('golf')) {
-      (this.npc as NpcOpponent).stationary = true;
-      this.npc.damageAbsorber = (_amt) => true;
-      this.spawnGolfBall(this.starredMutations.has('golf'));
-    }
-    // Everything added after the original seventeen lives in MutationKit; it picks
-    // out the ids it owns and ignores the rest.
-    this.mutationKit.apply(this.mutations, this.starredMutations);
+    applyMutationsToNpc(this);
   }
 
   private updateMutationEffects(time: number, delta: number): void {
-    if (this.gameEnded) return;
-
-    // Recompute player incoming damage multiplier when Order adds a distance component
-    if (this.mutations.has('order') && this.npc.active && this.player.active) {
-      let _damageMult = 1;
-      if (this.mutations.has('molten')) _damageMult *= this.starredMutations.has('molten') ? 2 : 1.5;
-      const dist = Phaser.Math.Distance.Between(this.npc.x, this.npc.y, this.player.x, this.player.y);
-      const t = Math.min(dist / 600, 1);
-      const cap = this.starredMutations.has('order') ? 2.0 : 1.5;
-      _damageMult *= 1 + (cap - 1) * t;
-      this.player.incomingDamageMultiplier = _damageMult;
-    }
-
-    if (this.mutations.has('molten') && this.npc.active) {
-      const starred = this.starredMutations.has('molten');
-      this.npc.setTint(starred ? 0xff5511 : 0xff8844);
-
-      this.moltenSpawnAccum += delta;
-      if (this.moltenSpawnAccum >= 1500) {
-        this.moltenSpawnAccum -= 1500;
-        if (Phaser.Math.Distance.Between(this.npc.x, this.npc.y, this.moltenLastNpcX, this.moltenLastNpcY) > 4) {
-          this.spawnLavaPuddle(this.npc.x, this.npc.y, starred);
-        }
-        this.moltenLastNpcX = this.npc.x;
-        this.moltenLastNpcY = this.npc.y;
-      }
-    }
-
-    if (this.mutations.has('blustery') && this.npc.active) {
-      const starred = this.starredMutations.has('blustery');
-      this.npc.setTint(starred ? 0xeeffff : 0xddddff);
-      this.npc.dodgeChance = this.blusteryDodgeChanceTarget;
-
-      if (starred && this.blusteryBonusSpeedMult > 1) {
-        this.npcSpeedMult *= this.blusteryBonusSpeedMult;
-      }
-
-      const distToPlayer = Phaser.Math.Distance.Between(this.player.x, this.player.y, this.npc.x, this.npc.y);
-      if (distToPlayer < 130) {
-        this.blusteryProximityAccum += delta;
-        if (this.blusteryProximityAccum >= 2000) {
-          this.blusteryProximityAccum = 0;
-          this.doBlusteryTeleport(starred);
-        }
-      } else {
-        this.blusteryProximityAccum = Math.max(0, this.blusteryProximityAccum - delta * 0.5);
-      }
-    }
-
-    if (this.mutations.has('titanic') && this.npc.active) {
-      const starred = this.starredMutations.has('titanic');
-      this.npc.setTint(starred ? 0x884422 : 0xaa6644);
-      const count = starred ? 2 : 1;
-      const orbitR = starred ? 75 : 60;
-      this.titanicOrbitAngle += delta * 0.0025;
-      for (let i = 0; i < this.titanicShields.length && i < count; i++) {
-        const ang = this.titanicOrbitAngle + i * (Math.PI * 2 / count);
-        this.titanicShields[i].sprite.setPosition(
-          this.npc.x + Math.cos(ang) * orbitR,
-          this.npc.y + Math.sin(ang) * orbitR,
-        );
-      }
-    }
-
-    if (this.mutations.has('parasitic') && this.npc.active) {
-      const starred = this.starredMutations.has('parasitic');
-      this.npc.setTint(starred ? 0xaa44aa : 0x884488);
-      this.parasiticRegenAccum += delta;
-      while (this.parasiticRegenAccum >= 1000) {
-        this.parasiticRegenAccum -= 1000;
-        this.npc.heal(starred ? 5 : 2);
-      }
-      if (this.player.active) {
-        const dmg = this.parasiticLastPlayerHp - this.player.hp;
-        if (dmg > 0) this.npc.heal(Math.round(dmg * (starred ? 0.25 : 0.10)));
-        this.parasiticLastPlayerHp = this.player.hp;
-      }
-    }
-
-    if (this.mutations.has('chaos') && this.npc.active) {
-      const starred = this.starredMutations.has('chaos');
-      this.npc.setTint(starred ? 0xff66cc : 0xff3399);
-      if (this.player.active) {
-        const dx = this.player.x - this.npc.x;
-        const dy = this.player.y - this.npc.y;
-        const len = Math.hypot(dx, dy) || 1;
-        const spd = this.npc.speed * this.npcSpeedMult;
-        (this.npc.body as Phaser.Physics.Arcade.Body).setVelocity((dx / len) * spd, (dy / len) * spd);
-      }
-      this.chaosExplodeAccum += delta;
-      if (this.chaosExplodeAccum >= 3000) {
-        this.chaosExplodeAccum -= 3000;
-        const radius = starred ? 200 : 140;
-        const ring = this.add.circle(this.npc.x, this.npc.y, radius, 0xff3399, 0.45).setDepth(8);
-        this.tweens.add({ targets: ring, scaleX: 1.5, scaleY: 1.5, alpha: 0, duration: 500, onComplete: () => ring.destroy() });
-        this.npc.takeDamage(starred ? 10 : 20);
-        this.showFloatingText(this.npc.x, this.npc.y - 30, '💥 CHAOS', '#ff3399');
-        if (this.player.active && Phaser.Math.Distance.Between(this.npc.x, this.npc.y, this.player.x, this.player.y) <= radius) {
-          this.player.takeDamage(starred ? 30 : 20);
-          this.spawnHitFlash(this.player.x, this.player.y, 0xff3399);
-        }
-      }
-    }
-
-    if (this.mutations.has('order') && this.npc.active && this.player.active) {
-      const starred = this.starredMutations.has('order');
-      this.npc.setTint(starred ? 0x66aaff : 0x4488ff);
-      const dist = Phaser.Math.Distance.Between(this.npc.x, this.npc.y, this.player.x, this.player.y);
-      if (dist < 380) {
-        const dx = this.npc.x - this.player.x;
-        const dy = this.npc.y - this.player.y;
-        const len = Math.hypot(dx, dy) || 1;
-        const spd = this.npc.speed * this.npcSpeedMult;
-        (this.npc.body as Phaser.Physics.Arcade.Body).setVelocity((dx / len) * spd, (dy / len) * spd);
-      } else {
-        const body = this.npc.body as Phaser.Physics.Arcade.Body;
-        body.setVelocity(body.velocity.x * 0.1, body.velocity.y * 0.1);
-      }
-      if (starred) {
-        for (const go of this.projectiles.getChildren() as Projectile[]) {
-          if (!go.active || go.isFromPlayer || (go as any)._orderSpeedApplied) continue;
-          (go as any)._orderSpeedApplied = true;
-          const pb = go.body as Phaser.Physics.Arcade.Body;
-          pb.setVelocity(pb.velocity.x * 3, pb.velocity.y * 3);
-        }
-      }
-    }
-
-    if (this.mutations.has('abyss') && this.npc.active) {
-      const starred = this.starredMutations.has('abyss');
-      this.npc.setTint(starred ? 0x110033 : 0x222244);
-      if (starred) {
-        this.npc.setAlpha(0);
-      } else {
-        if (time >= this.abyssNextActivateAt && this.abyssInvincibleUntil <= time) {
-          this.abyssInvincibleUntil = time + 7000;
-          this.abyssNextActivateAt = time + 17000;
-          this.showFloatingText(this.npc.x, this.npc.y - 30, '🌑 ABYSS', '#8866ff');
-        }
-        this.npc.setAlpha(time < this.abyssInvincibleUntil ? 0.4 : 1.0);
-      }
-      if (time < this.abyssInvincibleUntil) {
-        this.abyssTrailSpawnAccum += delta;
-        if (this.abyssTrailSpawnAccum >= 120) {
-          this.abyssTrailSpawnAccum -= 120;
-          this.spawnAbyssTrail(this.npc.x, this.npc.y);
-        }
-      }
-    }
-
-    // ── Tinker ─────────────────────────────────────────────────────────
-    if (this.mutations.has('tinker') && this.npc.active) {
-      const starred = this.starredMutations.has('tinker');
-      this.tinkerSpawnAccum += delta;
-      if (this.tinkerSpawnAccum >= 5000) {
-        this.tinkerSpawnAccum -= 5000;
-        this.spawnTinkerBuilding(starred);
-      }
-      this.updateTinkerBuildings(time, delta);
-    }
-
-    // ── Phantom ────────────────────────────────────────────────────────
-    if (this.mutations.has('phantom') && this.npc.active && this.player.active) {
-      const starred = this.starredMutations.has('phantom');
-      // Teleport timer
-      if (time >= this.phantomNextTeleportAt) {
-        this.phantomNextTeleportAt = time + 6000;
-        this.doPhantomTeleport(starred);
-      }
-      // Invisibility: keep alpha at 0 during window; restore after
-      if (time < this.phantomInvisibleUntil) {
-        this.npc.setAlpha(0);
-        this.npc.forceInvisible = true;
-      } else if (this.npc.forceInvisible) {
-        this.npc.forceInvisible = false;
-        this.npc.setAlpha(1);
-      }
-    }
-
-    // ── Pain ───────────────────────────────────────────────────────────
-    if (this.mutations.has('pain') && this.npc.active) {
-      const starred = this.starredMutations.has('pain');
-      const t = Math.max(0, 1 - this.npc.hp / this.npc.maxHp);
-      // Damage + speed ramp (applied each frame; use base values scaled by t)
-      this.npc.outgoingDamageMult = 1 + t;
-      this.npcSpeedMult *= (1 + 0.5 * t);
-      // Trigger 1-HP invincibility
-      if (this.npc.hp <= 1 && !this.painTriggered) {
-        this.painTriggered = true;
-        const duration = starred ? 5000 : 3000;
-        this.painInvincUntil = time + duration;
-        if (starred) {
-          // Starred: redirect all damage back to player via absorber
-          const arena = this;
-          this.npc.damageAbsorber = (amt) => {
-            if (!arena.player.active) return true;
-            arena.player.takeDamage(amt);
-            arena.spawnHitFlash(arena.player.x, arena.player.y, 0xff3344);
-            arena.showFloatingText(arena.player.x, arena.player.y - 28, '↩ REFLECTED', '#ff6677');
-            return true;
-          };
-        } else {
-          this.npc.isInvincible = true;
-        }
-        // Floating label pinned to NPC
-        if (this.painLabel) this.painLabel.destroy();
-        this.painLabel = this.add.text(this.npc.x, this.npc.y - 50, 'I WONT DIE', {
-          fontSize: '18px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif',
-          color: '#ff3344', stroke: '#000000', strokeThickness: 5,
-        }).setOrigin(0.5).setDepth(25);
-        this.showFloatingText(this.npc.x, this.npc.y - 30, '😣 PAIN', '#ff3344');
-      }
-      // During window: pin label, keep NPC at 1 HP
-      if (time < this.painInvincUntil) {
-        this.npc.hp = 1;
-        if (this.painLabel) this.painLabel.setPosition(this.npc.x, this.npc.y - 50);
-      } else if (this.painTriggered && this.painInvincUntil > 0 && time >= this.painInvincUntil) {
-        // Expire window once
-        this.painInvincUntil = 0;
-        this.npc.isInvincible = false;
-        this.npc.damageAbsorber = null;
-        if (this.painLabel) { this.painLabel.destroy(); this.painLabel = null; }
-      }
-    }
-
-    if (this.mutations.has('clot') && this.npc.active) {
-      this.updateClotTree(time, delta);
-    }
-
-    if (this.mutations.has('encroach') && this.npc.active) {
-      this.updateEncroachMines(time);
-      this.updateEncroachSlow(time);
-    }
-
-    // ── Empyreon boss mutation ────────────────────────────────────────
-    if (this.mutations.has('empyreon') && this.npc.active) {
-      // Phase 2 latch at 50% HP
-      if (!this.empyreonPhase2 && this.npc.hp <= this.npc.maxHp * 0.5) {
-        this.empyreonPhase2 = true;
-        this.npc.speed = Math.round(this.npc.speed * 1.25);
-        this.empyreonNextTeleportAt = time + 7000;
-        this.showFloatingText(this.npc.x, this.npc.y - 40, '☀️ PHASE 2', '#fff4a8');
-      }
-      // Phase 2 teleport
-      if (this.empyreonPhase2 && time >= this.empyreonNextTeleportAt) {
-        this.empyreonNextTeleportAt = time + 7000;
-        const wb = this.physics.world.bounds;
-        const tx = Phaser.Math.Between(wb.x + 70, wb.x + wb.width - 70);
-        const ty = Phaser.Math.Between(wb.y + 70, wb.y + wb.height - 70);
-        const fromX = this.npc.x;
-        const fromY = this.npc.y;
-        for (const [rx, ry] of [[fromX, fromY], [tx, ty]] as [number, number][]) {
-          const ring = this.add.circle(rx, ry, 28, 0xfff4a8, 0.7).setDepth(9);
-          this.tweens.add({ targets: ring, scaleX: 3, scaleY: 3, alpha: 0, duration: 600, onComplete: () => ring.destroy() });
-        }
-        (this.npc.body as Phaser.Physics.Arcade.Body).reset(tx, ty);
-        this.showFloatingText(tx, ty - 30, '☀️ TELEPORT', '#fff4a8');
-      }
-      // Beam attack
-      const beamCooldown = this.empyreonPhase2 ? 7000 : 10000;
-      if (time >= this.empyreonNextBeamAt) {
-        this.empyreonNextBeamAt = time + beamCooldown;
-        const wb = this.physics.world.bounds;
-        // Six bars with 11px of half-thickness leave a gap you can stand in without
-        // pixel-perfect placement; eight fat ones did not, which made the sweep a
-        // damage tax rather than something to dodge.
-        const count = 6;
-        const orientation = this.empyreonBeamOrientation;
-        this.empyreonBeamOrientation = orientation === 'h' ? 'v' : 'h';
-        const halfThick = 11;
-        const beamDuration = 1400;
-        for (let i = 0; i < count; i++) {
-          let bx: number, by: number, bw: number, bh: number;
-          const isH = orientation === 'h';
-          if (isH) {
-            const spacing = wb.height / (count + 1);
-            bx = wb.x + wb.width / 2;
-            by = wb.y + spacing * (i + 1);
-            bw = wb.width;
-            bh = halfThick * 2;
-          } else {
-            const spacing = wb.width / (count + 1);
-            bx = wb.x + spacing * (i + 1);
-            by = wb.y + wb.height / 2;
-            bw = halfThick * 2;
-            bh = wb.height;
-          }
-          const spr = this.add.rectangle(bx, by, bw, bh, 0xfff4a8, 0.1).setDepth(5);
-          this.tweens.add({ targets: spr, fillAlpha: 0.65, duration: 400 });
-          this.empyreonBeams.push({ sprite: spr, expiresAt: time + beamDuration, lastTickAt: 0, isH, fixedCoord: isH ? by : bx, halfThick });
-        }
-        this.showFloatingText(this.npc.x, this.npc.y - 50, '☀️ LIGHT BEAMS', '#fff4a8');
-      }
-      // Tick beam damage + expire
-      for (let i = this.empyreonBeams.length - 1; i >= 0; i--) {
-        const b = this.empyreonBeams[i];
-        if (time > b.expiresAt) {
-          this.tweens.add({ targets: b.sprite, fillAlpha: 0, duration: 300, onComplete: () => b.sprite.destroy() });
-          this.empyreonBeams.splice(i, 1);
-          continue;
-        }
-        if (!this.player.active) continue;
-        const inBeam = b.isH
-          ? Math.abs(this.player.y - b.fixedCoord) <= b.halfThick
-          : Math.abs(this.player.x - b.fixedCoord) <= b.halfThick;
-        if (inBeam && time - b.lastTickAt >= 300) {
-          b.lastTickAt = time;
-          this.player.takeDamage(6);
-          this.spawnHitFlash(this.player.x, this.player.y, 0xfff4a8);
-        }
-      }
-    }
-
-    // ── Archfiend boss mutation ───────────────────────────────────────
-    if (this.mutations.has('archfiend') && this.npc.active) {
-      // Phase 2 latch
-      if (!this.archfiendPhase2 && this.npc.hp <= this.npc.maxHp * 0.5) {
-        this.archfiendPhase2 = true;
-        this.npc.outgoingDamageMult *= 1.1;
-        this.archfiendFirePoolAccum = 0;
-        this.showFloatingText(this.npc.x, this.npc.y - 40, '🔱 PHASE 2', '#ff4422');
-      }
-      // Trident barrage
-      const tridentCooldown = this.archfiendPhase2 ? 12000 : 14000;
-      if (time >= this.archfiendNextBarrageAt) {
-        this.archfiendNextBarrageAt = time + tridentCooldown;
-        const count = 4;
-        const spreadRad = Math.PI / 3;
-        const baseAngle = Math.atan2(this.player.y - this.npc.y, this.player.x - this.npc.x);
-        for (let i = 0; i < count; i++) {
-          const angle = baseAngle + spreadRad * (i / (count - 1) - 0.5);
-          const speed = 320;
-          const vx = Math.cos(angle) * speed;
-          const vy = Math.sin(angle) * speed;
-          // Invisible carrier: position and rotation only — the trident is painted.
-          const spr = this.add.rectangle(this.npc.x, this.npc.y, 28, 8, 0xcc4422, 1)
-            .setDepth(5).setRotation(angle).setVisible(false);
-          this.archfiendTridents.push({ sprite: spr, vx, vy, stuck: false, returnsAt: time + 3000 });
-        }
-        this.showFloatingText(this.npc.x, this.npc.y - 50, '🔱 TRIDENTS', '#ff4422');
-      }
-      // Update tridents
-      const wb2 = this.physics.world.bounds;
-      for (let i = this.archfiendTridents.length - 1; i >= 0; i--) {
-        const t = this.archfiendTridents[i];
-        if (time >= t.returnsAt) {
-          // Returning toward npc
-          const dx = this.npc.x - t.sprite.x;
-          const dy = this.npc.y - t.sprite.y;
-          const dist = Math.hypot(dx, dy);
-          if (dist < 22) {
-            this.npc.hp = Math.min(this.npc.maxHp, this.npc.hp + 2);
-            this.showFloatingText(this.npc.x, this.npc.y - 28, '+2', '#ff8866');
-            t.sprite.destroy();
-            this.archfiendTridents.splice(i, 1);
-            continue;
-          }
-          const returnSpeed = 420;
-          t.vx = (dx / dist) * returnSpeed;
-          t.vy = (dy / dist) * returnSpeed;
-          t.sprite.x += t.vx * (delta / 1000);
-          t.sprite.y += t.vy * (delta / 1000);
-          t.sprite.setRotation(Math.atan2(t.vy, t.vx));
-          // Damage player if returning trident hits
-          if (this.player.active && Phaser.Math.Distance.Between(t.sprite.x, t.sprite.y, this.player.x, this.player.y) < 20) {
-            this.player.takeDamage(Math.round(7 * this.npc.outgoingDamageMult));
-            this.spawnHitFlash(this.player.x, this.player.y, 0xcc4422);
-            this.showFloatingText(this.player.x, this.player.y - 28, '🔱 TRIDENT', '#ff4422');
-            t.sprite.destroy();
-            this.archfiendTridents.splice(i, 1);
-          }
-        } else if (!t.stuck) {
-          // Flying outward
-          t.sprite.x += t.vx * (delta / 1000);
-          t.sprite.y += t.vy * (delta / 1000);
-          // Stick to wall
-          if (t.sprite.x < wb2.x + 14 || t.sprite.x > wb2.x + wb2.width - 14 ||
-              t.sprite.y < wb2.y + 14 || t.sprite.y > wb2.y + wb2.height - 14) {
-            t.sprite.x = Phaser.Math.Clamp(t.sprite.x, wb2.x + 14, wb2.x + wb2.width - 14);
-            t.sprite.y = Phaser.Math.Clamp(t.sprite.y, wb2.y + 14, wb2.y + wb2.height - 14);
-            t.stuck = true;
-          }
-          // Damage player on contact
-          if (this.player.active && Phaser.Math.Distance.Between(t.sprite.x, t.sprite.y, this.player.x, this.player.y) < 20) {
-            this.player.takeDamage(Math.round(7 * this.npc.outgoingDamageMult));
-            this.spawnHitFlash(this.player.x, this.player.y, 0xcc4422);
-            this.showFloatingText(this.player.x, this.player.y - 28, '🔱 TRIDENT', '#ff4422');
-            t.sprite.destroy();
-            this.archfiendTridents.splice(i, 1);
-          }
-        }
-      }
-      // Phase 2: fire pools around the arena
-      if (this.archfiendPhase2) {
-        this.archfiendFirePoolAccum += delta;
-        // One pool every 3s living 4s means at most two burning at once — at the old
-        // 1.5s/6s the floor filled up faster than it drained and phase 2 became a
-        // room with no clean tiles left in it.
-        if (this.archfiendFirePoolAccum >= 3000) {
-          this.archfiendFirePoolAccum -= 3000;
-          const wb3 = this.physics.world.bounds;
-          const px = Phaser.Math.Between(wb3.x + 40, wb3.x + wb3.width - 40);
-          const py = Phaser.Math.Between(wb3.y + 40, wb3.y + wb3.height - 40);
-          const spr = this.add.circle(px, py, 30, 0xff4422, 0.55).setDepth(2)
-            .setStrokeStyle(1, 0xff8844, 0.6);
-          this.tweens.add({ targets: spr, fillAlpha: 0.3, yoyo: true, repeat: -1, duration: 800 });
-          this.puddles.push({ sprite: spr, expiresAt: time + 4000, x: px, y: py, radius: 30, tickAccum: 0, owner: 'npc', kind: 'lava' });
-        }
-      }
-    }
-
-    // ── Summoner boss mutation ────────────────────────────────────────
-    // The horde is real invasion husks registered in `enemies`, so every player
-    // damage path reaches it for free — SummonerKit owns all of it.
-    if (this.mutations.has('summoner')) this.summonerKit.update(time, delta);
-
-    // ── Nuclear mutation ─────────────────────────────────────────────
-    if (this.mutations.has('nuclear') && !this.nuclearDetonated && this.nuclearText && this.npc.active) {
-      this.nuclearText.setPosition(this.npc.x, this.npc.y - 40);
-      const elapsed = time - this.nuclearStartedAt;
-      const remainMs = Math.max(0, this.nuclearDurationMs - elapsed);
-      const secs = Math.ceil(remainMs / 1000);
-      this.nuclearText.setText(`☢ ${secs}`);
-      if (remainMs <= 5000) this.nuclearText.setColor('#ff3333');
-      else if (remainMs <= 15000) this.nuclearText.setColor('#ffcc33');
-      else this.nuclearText.setColor('#ffaa00');
-      if (remainMs <= 0) {
-        this.nuclearDetonated = true;
-        this.nuclearText.setText('');
-        const blast = this.add.circle(this.npc.x, this.npc.y, 40, 0xffffff, 0.9).setDepth(30);
-        this.tweens.add({ targets: blast, scale: 30, alpha: 0, duration: 700, onComplete: () => blast.destroy() });
-        this.cameras.main.flash(400, 255, 240, 200);
-        this.cameras.main.shake(400, 0.02);
-        this.showFloatingText(this.npc.x, this.npc.y - 60, '☢️ MELTDOWN', '#ffffff');
-        this.player.applySelfDamage(99999);
-      }
-    }
-
-    // ── Amber mutation ───────────────────────────────────────────────
-    if (this.mutations.has('amber')) {
-      // Dino movement + NPC position pin
-      if (this.amberDino && this.npc.active) {
-        const dino = this.amberDino;
-        const starred = this.starredMutations.has('amber');
-        const dx = this.player.x - dino.sprite.x;
-        const dy = this.player.y - dino.sprite.y;
-        const dist = Math.hypot(dx, dy) || 1;
-        dino.sprite.x += (dx / dist) * dino.speed * (delta / 1000);
-        dino.sprite.y += (dy / dist) * dino.speed * (delta / 1000);
-        const wb = this.physics.world.bounds;
-        dino.sprite.x = Phaser.Math.Clamp(dino.sprite.x, wb.x + 22, wb.x + wb.width - 22);
-        dino.sprite.y = Phaser.Math.Clamp(dino.sprite.y, wb.y + 22, wb.y + wb.height - 22);
-        (this.npc.body as Phaser.Physics.Arcade.Body).reset(dino.sprite.x, dino.sprite.y - 14);
-        this.amberMountRing!.setPosition(this.npc.x, this.npc.y);
-        dino.hpBg.setPosition(dino.sprite.x, dino.sprite.y + 26);
-        dino.hpBar.setPosition(dino.sprite.x - 22, dino.sprite.y + 26);
-        dino.hpLabel.setPosition(dino.sprite.x, dino.sprite.y + 36)
-          .setText(`${Math.max(0, Math.round(dino.hp))}`);
-        this.amberAttackAccum += delta;
-        if (this.amberAttackAccum >= 1800 && dist < 48 && this.player.active) {
-          this.amberAttackAccum = 0;
-          this.executeAmberAttack(time, starred);
-        }
-        // Breath visual and tick
-        if (this.amberBreathActive) {
-          if (time < this.amberBreathEndAt) {
-            if (!this.amberBreathGfx) this.amberBreathGfx = this.add.graphics().setDepth(9);
-            const aimDx = this.player.x - dino.sprite.x;
-            const aimDy = this.player.y - dino.sprite.y;
-            const aimAngle = Math.atan2(aimDy, aimDx);
-            const half = Phaser.Math.DegToRad(28);
-            this.amberBreathGfx.clear();
-            this.amberBreathGfx.fillStyle(0xff6600, 0.35);
-            this.amberBreathGfx.beginPath();
-            this.amberBreathGfx.moveTo(dino.sprite.x, dino.sprite.y);
-            this.amberBreathGfx.arc(dino.sprite.x, dino.sprite.y, 110, aimAngle - half, aimAngle + half, false);
-            this.amberBreathGfx.closePath();
-            this.amberBreathGfx.fillPath();
-            this.amberBreathTickAccum += delta;
-            if (this.amberBreathTickAccum >= 200) {
-              this.amberBreathTickAccum -= 200;
-              const pAngle = Math.atan2(this.player.y - dino.sprite.y, this.player.x - dino.sprite.x);
-              const angleDiff = Phaser.Math.Angle.Wrap(pAngle - aimAngle);
-              if (Math.abs(angleDiff) <= half && dist < 110 && this.player.active) {
-                this.player.applySelfDamage(4);
-                this.spawnHitFlash(this.player.x, this.player.y, 0xff6600);
-                if (this.playerBurningUntil < time + 3000) {
-                  this.playerBurningUntil = time + 3000;
-                }
-              }
-            }
-          } else {
-            this.amberBreathActive = false;
-            if (this.amberBreathGfx) this.amberBreathGfx.clear();
-          }
-        }
-      } else {
-        // Dino gone — clear breath gfx
-        if (this.amberBreathGfx) this.amberBreathGfx.clear();
-      }
-      // Claw slow stacks (apply regardless of dino state)
-      this.amberSlowStacks = this.amberSlowStacks.filter((t) => t > time);
-      if (this.amberSlowStacks.length > 0) {
-        this.playerSpeedMult *= Math.pow(0.9, this.amberSlowStacks.length);
-      }
-      // Bleed DOT tick (applies regardless of dino state)
-      if (this.amberPlayerBleedUntil > time && this.player.active) {
-        this.amberPlayerBleedTickAccum += delta;
-        if (this.amberPlayerBleedTickAccum >= 500) {
-          this.amberPlayerBleedTickAccum -= 500;
-          this.player.applySelfDamage(3);
-          this.spawnHitFlash(this.player.x, this.player.y, 0xcc0000);
-        }
-      } else {
-        this.amberPlayerBleedTickAccum = 0;
-      }
-    }
-
-    // ── Apprehension boss mutation ───────────────────────────────────
-    if (this.mutations.has('apprehension') && this.npc.active) {
-      this.updateApprehensionFog();
-      // Phase 2 latch
-      if (!this.apprehensionPhase2 && this.npc.hp <= this.npc.maxHp * 0.5) {
-        this.apprehensionPhase2 = true;
-        for (const w of this.apprehensionMazeWalls) w.rect.destroy();
-        this.apprehensionMazeWalls = [];
-        this.npc.setTint(0x111111);
-        this.apprehensionEyeSprite = this.add.circle(this.npc.x, this.npc.y, 7, 0xffffff, 1).setDepth(11);
-        // Triple speed on something you can only hurt while it is lit was unplayable —
-        // it crossed the arena faster than the flashlight could follow it.
-        this.npc.speed = Math.round(this.npc.speed * 1.7);
-        this.npc.outgoingDamageMult *= 1.2;
-        this.apprehensionNextTeleportAt = time + 7000;
-        this.showFloatingText(this.npc.x, this.npc.y - 44, '👁️ AWAKENED', '#ff5577');
-        this.cameras.main.shake(300, 0.015);
-        this.npc.cooldownMult = 1;
-      }
-      // Phase 1: restrict NPC to near-player + LOS attacks only
-      if (!this.apprehensionPhase2) {
-        const distToPlayer = Phaser.Math.Distance.Between(
-          this.npc.x, this.npc.y, this.player.x, this.player.y,
-        );
-        const losClear = !this.apprehensionLosBlocked(
-          this.npc.x, this.npc.y, this.player.x, this.player.y,
-        );
-        if (distToPlayer < 200 && losClear) this.npc.cooldownMult = 1;
-        else this.npc.cooldownMult = 999;
-        // Maze wall push-out and projectile blocking (phase 1 only)
-        const allProjApp = this.projectiles.getChildren() as Projectile[];
-        for (const mw of this.apprehensionMazeWalls) {
-          // Block all projectiles (both sides)
-          for (const proj of allProjApp) {
-            if (!proj.active) continue;
-            if (Math.abs(proj.x - mw.x) <= mw.w / 2 && Math.abs(proj.y - mw.y) <= mw.h / 2) {
-              proj.setActive(false).setVisible(false);
-              (proj.body as Phaser.Physics.Arcade.Body).stop();
-            }
-          }
-          // Push both fighters out of walls
-          this.pushFighterOutOfRect(this.player.body as Phaser.Physics.Arcade.Body, mw.x, mw.y, mw.w, mw.h);
-          this.pushFighterOutOfRect(this.npc.body as Phaser.Physics.Arcade.Body, mw.x, mw.y, mw.w, mw.h);
-        }
-      }
-      // Phase 2: check flashlight + eye sprite + border teleport
-      if (this.apprehensionPhase2) {
-        this.apprehensionNpcLitByFlashlight = this.isInPlayerFlashlightCone(this.npc.x, this.npc.y);
-        if (this.apprehensionEyeSprite) {
-          this.apprehensionEyeSprite.setPosition(this.npc.x, this.npc.y);
-        }
-        if (time >= this.apprehensionNextTeleportAt) {
-          this.apprehensionNextTeleportAt = time + 7000;
-          this.doApprehensionBorderTeleport();
-        }
-      }
-    }
-
-    // Wither: tick DOT proportional to stacks
-    if (this.mutations.has('wither') && this.playerWitherStacks > 0 && this.player.active) {
-      if (!this.playerWitherAura) {
-        this.playerWitherAura = this.add.circle(this.player.x, this.player.y, 28, 0x44bb22, 0.25).setDepth(7);
-      }
-      this.playerWitherAura.setPosition(this.player.x, this.player.y);
-      this.playerWitherTickAccum += delta;
-      const interval = this.starredMutations.has('wither') ? 1000 : 2000;
-      if (this.playerWitherTickAccum >= interval) {
-        this.playerWitherTickAccum -= interval;
-        this.witherTickInProgress = true;
-        this.player.applySelfDamage(this.playerWitherStacks);
-        this.witherTickInProgress = false;
-        this.spawnHitFlash(this.player.x, this.player.y, 0x44bb22);
-        this.spawnDamageNumber(this.player.x, this.player.y - 20, this.playerWitherStacks);
-      }
-    } else if (this.playerWitherAura && this.playerWitherStacks === 0) {
-      this.playerWitherAura.destroy();
-      this.playerWitherAura = null;
-    }
-
-    // Honor: update tally HUD positions + starred parry check
-    if (this.mutations.has('honor')) {
-      this.updateHonorTallyPositions();
-      if (this.starredMutations.has('honor') && this.npc.active) {
-        this.checkHonorParry(time);
-      }
-    }
-
-    // Golf: update ball physics + player projectile kicks + enemy collision
-    if (this.mutations.has('golf') && this.golfBall) {
-      this.updateGolfBall(time, delta);
-    }
+    updateMutationEffects(this, time, delta);
   }
 
-  private spawnTinkerBuilding(starred: boolean): void {
+  spawnTinkerBuilding(starred: boolean): void {
     const kinds: Array<TinkerBuilding['kind']> = starred
       ? ['turret+', 'dispenser+', 'shredder']
       : ['turret', 'dispenser'];
@@ -8874,14 +2431,14 @@ export class ArenaScene extends Phaser.Scene {
     return m[kind];
   }
 
-  private destroyTinkerBuilding(b: TinkerBuilding): void {
+  destroyTinkerBuilding(b: TinkerBuilding): void {
     b.sprite.destroy(); b.hpBar.destroy(); b.hpBg.destroy(); b.hpLabel.destroy();
     if (b.aura) b.aura.destroy();
   }
 
   // ── Clot mutation helpers ─────────────────────────────────────────────
 
-  private spawnClotTree(x: number, y: number, maxHp: number): void {
+  spawnClotTree(x: number, y: number, maxHp: number): void {
     const barW = 50;
     // Trunk and canopy are hidden carriers — LegacyMutationArt paints the tree.
     const trunk = this.add.rectangle(x, y + 10, 12, 38, 0x661111, 1).setDepth(5).setVisible(false);
@@ -8950,7 +2507,7 @@ export class ArenaScene extends Phaser.Scene {
     this.clotTree = null;
   }
 
-  private updateClotTree(time: number, delta: number): void {
+  updateClotTree(time: number, delta: number): void {
     const tree = this.clotTree;
     // If tree already gone, ensure NPC invincibility is off
     if (!tree) {
@@ -9020,7 +2577,7 @@ export class ArenaScene extends Phaser.Scene {
 
   // ── Encroach mutation helpers ─────────────────────────────────────────
 
-  private applyEncroachShrink(): void {
+  applyEncroachShrink(): void {
     const wb = this.physics.world.bounds;
     const insetX = Math.round(wb.width * 0.067);
     const insetY = Math.round(wb.height * 0.067);
@@ -9053,7 +2610,7 @@ export class ArenaScene extends Phaser.Scene {
     }
   }
 
-  private spawnEncroachMine(): void {
+  spawnEncroachMine(): void {
     const wb = this.physics.world.bounds;
     let x = 0;
     let y = 0;
@@ -9079,7 +2636,7 @@ export class ArenaScene extends Phaser.Scene {
     this.encroachMines.push({ sprite, inner, x, y, armed: true });
   }
 
-  private updateEncroachMines(time: number): void {
+  updateEncroachMines(time: number): void {
     for (let i = this.encroachMines.length - 1; i >= 0; i--) {
       const mine = this.encroachMines[i];
       if (!mine.armed) continue;
@@ -9106,7 +2663,7 @@ export class ArenaScene extends Phaser.Scene {
     void time;
   }
 
-  private updateEncroachSlow(time: number): void {
+  updateEncroachSlow(time: number): void {
     const currentHp = this.player.hp;
     if (this.player.active && currentHp < this.encroachLastPlayerHp) {
       this.encroachSlowStacks.push(time + 3000);
@@ -9121,7 +2678,7 @@ export class ArenaScene extends Phaser.Scene {
     }
   }
 
-  private updateTinkerBuildings(time: number, delta: number): void {
+  updateTinkerBuildings(time: number, delta: number): void {
     const { width: W, height: H } = this.scale;
     for (let i = this.tinkerBuildings.length - 1; i >= 0; i--) {
       const b = this.tinkerBuildings[i];
@@ -9217,7 +2774,7 @@ export class ArenaScene extends Phaser.Scene {
     (proj as any)._homingTarget = this.player;
   }
 
-  private doPhantomTeleport(starred: boolean): void {
+  doPhantomTeleport(starred: boolean): void {
     const W = this.scale.width;
     const H = this.scale.height;
     const ptr = this.input.activePointer;
@@ -9254,7 +2811,7 @@ export class ArenaScene extends Phaser.Scene {
     }
   }
 
-  private spawnLavaPuddle(x: number, y: number, starred: boolean): void {
+  spawnLavaPuddle(x: number, y: number, starred: boolean): void {
     const radius  = starred ? 52 : 35;
     const lifetime = starred ? 4500 : 3000;
     const spr = this.add.circle(x, y, radius, 0xff4422, 0.55).setDepth(2)
@@ -9263,7 +2820,7 @@ export class ArenaScene extends Phaser.Scene {
     this.puddles.push({ sprite: spr, expiresAt: this.time.now + lifetime, x, y, radius, tickAccum: 0, owner: 'npc', kind: 'lava' });
   }
 
-  private doBlusteryTeleport(starred: boolean): void {
+  doBlusteryTeleport(starred: boolean): void {
     const dx  = this.npc.x - this.player.x;
     const dy  = this.npc.y - this.player.y;
     const len = Math.hypot(dx, dy) || 1;
@@ -9299,7 +2856,7 @@ export class ArenaScene extends Phaser.Scene {
 
   // ── Honor helpers ──────────────────────────────────────────────────────────
 
-  private spawnHonorTallyHud(): void {
+  spawnHonorTallyHud(): void {
     const W = this.scale.width;
     for (let i = 0; i < 3; i++) {
       const pt = this.add.text(W / 2 - 80 + i * 28, 60, '|', {
@@ -9321,7 +2878,7 @@ export class ArenaScene extends Phaser.Scene {
     this.honorPlayerTallyTexts.push(label);
   }
 
-  private addHonorTally(side: 'player' | 'npc'): void {
+  addHonorTally(side: 'player' | 'npc'): void {
     if (side === 'player') {
       this.honorPlayerTally = Math.min(3, this.honorPlayerTally + 1);
       for (let i = 0; i < 3; i++) {
@@ -9343,11 +2900,11 @@ export class ArenaScene extends Phaser.Scene {
     }
   }
 
-  private updateHonorTallyPositions(): void {
+  updateHonorTallyPositions(): void {
     // HUD is fixed-position; no update needed. No-op placeholder.
   }
 
-  private checkHonorParry(time: number): void {
+  checkHonorParry(time: number): void {
     const PARRY_RADIUS = 80;
     for (const go of this.projectiles.getChildren()) {
       const proj = go as import('../combat/Projectile').Projectile;
@@ -9378,14 +2935,14 @@ export class ArenaScene extends Phaser.Scene {
     }
   }
 
-  private applyHonorParriedHit(proj: import('../combat/Projectile').Projectile): void {
+  applyHonorParriedHit(proj: import('../combat/Projectile').Projectile): void {
     const cb = (proj as unknown as Record<string, unknown>)['_honorParryHitCb'] as (() => void) | undefined;
     if (cb) { cb(); delete (proj as unknown as Record<string, unknown>)['_honorParryHitCb']; }
   }
 
   // ── Golf helpers ────────────────────────────────────────────────────────────
 
-  private spawnGolfBall(starred: boolean): void {
+  spawnGolfBall(starred: boolean): void {
     const W = this.scale.width;
     const H = this.scale.height;
     const radius = starred ? 15 : 20;
@@ -9404,7 +2961,7 @@ export class ArenaScene extends Phaser.Scene {
     this.showFloatingText(W / 2, H / 2 - 60, '⛳ GOLF!', '#ffffff');
   }
 
-  private updateGolfBall(time: number, delta: number): void {
+  updateGolfBall(time: number, delta: number): void {
     const ball = this.golfBall!;
     if (!ball.sprite.active) return;
 
@@ -9493,7 +3050,7 @@ export class ArenaScene extends Phaser.Scene {
     }
   }
 
-  private executeAmberAttack(time: number, starred: boolean): void {
+  executeAmberAttack(time: number, starred: boolean): void {
     const dino = this.amberDino!;
     const maxKind = starred ? 3 : 2;
     const kind = this.amberAttackKind % maxKind;
@@ -9523,7 +3080,7 @@ export class ArenaScene extends Phaser.Scene {
     }
   }
 
-  private spawnApprehensionMaze(): void {
+  spawnApprehensionMaze(): void {
     const W = this.scale.width;
     const H = this.scale.height;
     const wallCount = 16;
@@ -9544,14 +3101,14 @@ export class ArenaScene extends Phaser.Scene {
     }
   }
 
-  private initApprehensionFog(): void {
+  initApprehensionFog(): void {
     const { width: W, height: H } = this.scale;
     this.apprehensionFogRT = this.add.renderTexture(0, 0, W, H)
       .setDepth(16).setScrollFactor(0).setOrigin(0, 0);
     this.apprehensionFogEraser = this.add.graphics({ x: 0, y: 0 }).setVisible(false);
   }
 
-  private updateApprehensionFog(): void {
+  updateApprehensionFog(): void {
     if (!this.apprehensionFogRT || !this.apprehensionFogEraser) return;
     const rt = this.apprehensionFogRT;
     rt.clear();
@@ -9573,7 +3130,7 @@ export class ArenaScene extends Phaser.Scene {
     rt.erase(this.apprehensionFogEraser, 0, 0);
   }
 
-  private isInPlayerFlashlightCone(x: number, y: number): boolean {
+  isInPlayerFlashlightCone(x: number, y: number): boolean {
     const ptr = this.input.activePointer;
     const aim = Math.atan2(ptr.worldY - this.player.y, ptr.worldX - this.player.x);
     const angleToTarget = Math.atan2(y - this.player.y, x - this.player.x);
@@ -9583,7 +3140,7 @@ export class ArenaScene extends Phaser.Scene {
       && Math.abs(angleDiff) <= Phaser.Math.DegToRad(APPREHENSION_LIGHT_HALF_DEG);
   }
 
-  private apprehensionLosBlocked(ax: number, ay: number, bx: number, by: number): boolean {
+  apprehensionLosBlocked(ax: number, ay: number, bx: number, by: number): boolean {
     const line = new Phaser.Geom.Line(ax, ay, bx, by);
     for (const mw of this.apprehensionMazeWalls) {
       const rect = new Phaser.Geom.Rectangle(mw.x - mw.w / 2, mw.y - mw.h / 2, mw.w, mw.h);
@@ -9592,7 +3149,7 @@ export class ArenaScene extends Phaser.Scene {
     return false;
   }
 
-  private doApprehensionBorderTeleport(): void {
+  doApprehensionBorderTeleport(): void {
     const wb = this.physics.world.bounds;
     const edge = Phaser.Math.Between(0, 3);
     let tx: number, ty: number;
@@ -9612,7 +3169,7 @@ export class ArenaScene extends Phaser.Scene {
     this.showFloatingText(tx, ty - 28, '👁️ HUNT', '#ff5577');
   }
 
-  private spawnAbyssTrail(x: number, y: number): void {
+  spawnAbyssTrail(x: number, y: number): void {
     const spr = this.add.circle(x, y, 28, 0x4422aa, 0.45).setDepth(2)
       .setStrokeStyle(1, 0x8866ff, 0.5);
     this.tweens.add({ targets: spr, alpha: 0.1, duration: 2800, onComplete: () => spr.destroy() });
@@ -9769,7 +3326,7 @@ export class ArenaScene extends Phaser.Scene {
   // ── Tag-team transitions ──────────────────────────────────────────
 
   /** The current foe fell but the chain continues — restart into the next one. */
-  private tagTeamNextEnemy(): void {
+  tagTeamNextEnemy(): void {
     if (this.gameEnded || !this.tagTeam) return;
     this.gameEnded = true;
     const next = this.tagTeam.enemies[this.tagTeam.index + 1];
@@ -9791,7 +3348,7 @@ export class ArenaScene extends Phaser.Scene {
    * element picker. The foe keeps its current HP — progress is never wasted,
    * which is what makes the format generous rather than punishing.
    */
-  private tagTeamSwapOut(): void {
+  tagTeamSwapOut(): void {
     if (this.gameEnded || !this.tagTeam || !this.campaign) return;
 
     // A pledge fight is a bounded number of falls, not the whole roster: when the last
@@ -9847,7 +3404,7 @@ export class ArenaScene extends Phaser.Scene {
    * rather than inside the delayed call — the fight keeps running underneath the
    * defeat sting, and by the time the scene changes the King has moved on.
    */
-  private bossTagSwapOut(): void {
+  bossTagSwapOut(): void {
     if (this.gameEnded || !this.tagTeam) return;
     const left = this.tagTeam.pledgesLeft ?? 0;
     if (left <= 0) {
@@ -9881,7 +3438,7 @@ export class ArenaScene extends Phaser.Scene {
   // ── Reality (the crack behind the title screen) ────────────────────
 
   /** A trial killed the run: same element, back to the first room. */
-  private realityTrialsFailed(): void {
+  realityTrialsFailed(): void {
     if (this.gameEnded) return;
     this.gameEnded = true;
     Music.stop(0.5);
@@ -9901,7 +3458,7 @@ export class ArenaScene extends Phaser.Scene {
    * The LEAVE button, trials or chapel: no defeat screen, no reward — the
    * fountain flag is the only thing a walk-out keeps.
    */
-  private realityLeave(): void {
+  realityLeave(): void {
     if (this.gameEnded) return;
     this.gameEnded = true;
     Music.stop(0.4);
@@ -9912,7 +3469,7 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   /** Through the fountain's arch: the chapel, with the whole roster as lives. */
-  private realityEnterBoss(): void {
+  realityEnterBoss(): void {
     this.gameEnded = true;
     const rosterSize = allSelectableElements().length;
     this.scene.start('ArenaScene', {
@@ -9931,7 +3488,7 @@ export class ArenaScene extends Phaser.Scene {
    * death screen's re-pick, which costs nothing). Out of lives, the attempt
    * ends and the fountain holds the player's place for the next one.
    */
-  private realityTagSwapOut(burnLife: boolean): void {
+  realityTagSwapOut(burnLife: boolean): void {
     if (this.gameEnded || !this.tagTeam) return;
     const left = this.tagTeam.pledgesLeft ?? 0;
     if (burnLife && left <= 0) {
@@ -10104,7 +3661,7 @@ export class ArenaScene extends Phaser.Scene {
    * chain was chosen up front, so unlike the campaign's tag team there is no
    * picker to go back to.
    */
-  private secretTagNextEnemy(): void {
+  secretTagNextEnemy(): void {
     if (this.gameEnded || !this.secretTag) return;
     this.gameEnded = true;
     const tag = this.secretTag;
@@ -10128,7 +3685,7 @@ export class ArenaScene extends Phaser.Scene {
    * You fell. The next element on your bench takes the floor and the foe keeps
    * every wound you put in it. Run out of bench and the bout is lost.
    */
-  private secretTagSwapIn(): void {
+  secretTagSwapIn(): void {
     if (this.gameEnded || !this.secretTag) return;
     const tag = this.secretTag;
     const nextIdx = tag.playerIndex + 1;
@@ -10157,7 +3714,7 @@ export class ArenaScene extends Phaser.Scene {
     });
   }
 
-  private endGame(playerWon: boolean): void {
+  endGame(playerWon: boolean): void {
     if (this.gameEnded) return;
     this.gameEnded = true;
     if (this.isOnline) this.onlineKit?.onMatchEnded();
@@ -10291,7 +3848,7 @@ export class ArenaScene extends Phaser.Scene {
 
   // ── Visual helpers ───────────────────────────────────────────────
 
-  private spawnHitFlash(x: number, y: number, color: number): void {
+  spawnHitFlash(x: number, y: number, color: number): void {
     const flash = this.add.circle(x, y, 8, color, 0.9).setDepth(4);
     this.tweens.add({
       targets: flash,
@@ -10315,7 +3872,7 @@ export class ArenaScene extends Phaser.Scene {
    * Disabled: the ~700 ability/status flavour pop-ups were cluttering the screen.
    * Kept as a no-op so every existing call site still compiles.
    */
-  private showFloatingText(_x: number, _y: number, _text: string, _color: string): void {
+  showFloatingText(_x: number, _y: number, _text: string, _color: string): void {
     /* intentionally empty */
   }
 
@@ -10323,7 +3880,7 @@ export class ArenaScene extends Phaser.Scene {
   // Heal numbers are batched per fighter so smooth (per-frame) healing shows
   // as a few readouts rather than a flood of tiny "+0"s.
   private playerHealNumAccum = 0;
-  private npcHealNumAccum = 0;
+  npcHealNumAccum = 0;
   private playerHealNumTimer = 0;
   private npcHealNumTimer = 0;
 
@@ -10373,7 +3930,7 @@ export class ArenaScene extends Phaser.Scene {
     }
   }
 
-  private spawnDamageNumber(x: number, y: number, amount: number): void {
+  spawnDamageNumber(x: number, y: number, amount: number): void {
     const isBlocked = amount === 0;
     const isDodged = amount === -1;
     const isReflected = amount === -2;
@@ -10406,7 +3963,7 @@ export class ArenaScene extends Phaser.Scene {
     });
   }
 
-  private pushFighterOutOfRect(body: Phaser.Physics.Arcade.Body, bx: number, by: number, bw: number, bh: number): void {
+  pushFighterOutOfRect(body: Phaser.Physics.Arcade.Body, bx: number, by: number, bw: number, bh: number): void {
     // Bind's Blackened Eyes: a body walking as its inner soul goes straight through.
     if ((body.gameObject as Fighter | undefined)?.soulWalking) return;
     const cx = body.x + body.width / 2;
@@ -10422,7 +3979,7 @@ export class ArenaScene extends Phaser.Scene {
     else body.y += (dy < 0 ? -oy : oy);
   }
 
-  private pointToSegmentDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  pointToSegmentDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
     const dx = bx - ax;
     const dy = by - ay;
     const len2 = dx * dx + dy * dy;
@@ -10434,7 +3991,7 @@ export class ArenaScene extends Phaser.Scene {
   // ── Hunt helpers ─────────────────────────────────────────────
 
   /** Swap the ability tray to whichever of Hunt's three forms the player is wearing. */
-  private huntSetHudForm(form: 'human' | 'beast' | 'hybrid'): void {
+  huntSetHudForm(form: 'human' | 'beast' | 'hybrid'): void {
     const show = (objs: Phaser.GameObjects.GameObject[], on: boolean) => {
       for (const o of objs) (o as unknown as { setVisible: (v: boolean) => void }).setVisible(on);
     };
@@ -10448,7 +4005,7 @@ export class ArenaScene extends Phaser.Scene {
   // ── Justice helpers ──────────────────────────────────────────
 
   /** Swap the ability tray between Justice's ground and flight stances. */
-  private justiceSetHudForm(form: JusticeForm): void {
+  justiceSetHudForm(form: JusticeForm): void {
     const show = (objs: Phaser.GameObjects.GameObject[], on: boolean) => {
       for (const o of objs) (o as unknown as { setVisible: (v: boolean) => void }).setVisible(on);
     };
@@ -10460,7 +4017,7 @@ export class ArenaScene extends Phaser.Scene {
   // ── Savor helpers ────────────────────────────────────────────
 
   /** Swap the ability tray between Savor's Sugar and Salt rows. */
-  private savorSetHudForm(form: SavorForm): void {
+  savorSetHudForm(form: SavorForm): void {
     if (!this.savorSaltFills.length) return;
     const show = (objs: Phaser.GameObjects.GameObject[], on: boolean) => {
       for (const o of objs) (o as unknown as { setVisible: (v: boolean) => void }).setVisible(on);
@@ -10477,7 +4034,7 @@ export class ArenaScene extends Phaser.Scene {
    * something else for as long as it lasts; the cooldown fills underneath are untouched, since
    * every dream version shares its waking key's cooldown.
    */
-  private relabelAbilityCard(abilityId: string, name: string, desc: string): void {
+  relabelAbilityCard(abilityId: string, name: string, desc: string): void {
     const entry = this.abilityBars.find((e) => e.abilityId === abilityId);
     const ab = this.playerElement.abilities.find((a) => a.id === abilityId);
     if (!entry || !ab) return;
@@ -10533,7 +4090,7 @@ export class ArenaScene extends Phaser.Scene {
    * narrower `updateNpc` — if the opponent is one of those, a dormant half of the same
    * element pauses until it is swapped back in.
    */
-  private buildDormantTicks(): DormantTicks {
+  buildDormantTicks(): DormantTicks {
     // Already ticked by the main dispatch when the npc wears it — or when the player carries it.
     const skip = (id: string): boolean => this.npcElement.id === id || this.playerIs(id);
     return {
@@ -10586,7 +4143,7 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   /** Flip the local player's own mastery flag (every one is `<id>MasteryOn`, Time's is `time…`). */
-  private setOwnMastery(on: boolean): void {
+  setOwnMastery(on: boolean): void {
     const field = `${this.playerIs('sand') ? 'time' : this.elementId}MasteryOn`;
     if (field in this) (this as unknown as Record<string, boolean>)[field] = on;
   }
@@ -10604,7 +4161,7 @@ export class ArenaScene extends Phaser.Scene {
     bar.desc?.setText(enh ? (enh.hudDescription ?? enh.description) : ab.description);
   }
 
-  private cityLoadout(): CityLoadoutApi {
+  cityLoadout(): CityLoadoutApi {
     const arena = this;
     return {
       get elementId() { return arena.elementId; },
@@ -10645,7 +4202,7 @@ export class ArenaScene extends Phaser.Scene {
    * refreshed here. Nothing about the Fighter itself changes — same body, same HP, same
    * shields, same status effects, same cooldown timestamps.
    */
-  private applyPlayerElement(id: string): void {
+  applyPlayerElement(id: string): void {
     const lo = this.playerLoadout;
     this.elementId = id;
     // What the element brings is the loadout's call: only the upgrades switched on for the
@@ -10672,7 +4229,7 @@ export class ArenaScene extends Phaser.Scene {
    * The npc-side equivalent. `loadout` is present only for an online opponent's collapse: a
    * local npc has no save to read upgrades or a skin out of, so it simply changes element.
    */
-  private applyNpcElement(
+  applyNpcElement(
     id: string,
     loadout?: { upgrades: string[]; masteryBinds: Record<string, string>; masteryOn: boolean; skin: string | null },
   ): void {
@@ -10688,7 +4245,7 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   /** Bleed aura + drips on any enemy Fighter. The per-frame loop repositions and expires it. */
-  private applyBleedVisualTo(t: Fighter): void {
+  applyBleedVisualTo(t: Fighter): void {
     if (!t.bleedVisual) {
       t.bleedVisual = this.add.circle(t.x, t.y, 26, 0xcc0000, 0.3)
         .setStrokeStyle(2, 0xff2222, 0.5).setDepth(3);
@@ -10948,417 +4505,7 @@ export class ArenaScene extends Phaser.Scene {
       }
     }
 
-    // ── Speed multipliers ─────────────────────────────────────────
-    if (this.elementId === 'fire') {
-      this.playerSpeedMult = this.fireKit.getPlayerSpeedMult();
-      if (this.player.intoxicationSlowUntil > time) this.playerSpeedMult *= 0.5;
-    } else if (this.elementId === 'hunt') {
-      // Form, trail, adrenaline and every other hunt contribution arrive together below,
-      // through HuntKit.getPlayerSpeedMult().
-      this.playerSpeedMult = 1;
-    } else if (this.elementId === 'life') {
-      // Lotus essence: the stride a dash-spent lotus leaves behind.
-      this.playerSpeedMult = this.lifeKit.getPlayerSpeedMult();
-    } else if (this.elementId === 'sand') {
-      this.playerSpeedMult = this.timeKit.getPlayerSpeedMult();
-    } else if (this.elementId === 'earth') {
-      this.playerSpeedMult = 1;
-      if (this.earthKit.isRepairActive()) this.playerSpeedMult *= 0.2;
-      if (this.earthKit.isTitanActive()) this.playerSpeedMult = 0; // Q+ Titan Form: you are the golem, rooted
-      if (this.earthKit.isBiomeRiteActive()) this.playerSpeedMult = 0; // Q Biome Builder: on the dais, choosing
-      if (this.hasPerk('player', 'obsidian')) this.playerSpeedMult *= 0.85;
-    } else if (this.elementId === 'crystal') {
-      this.playerSpeedMult = time < this.playerGeyserBuffUntil ? 1.5 : 1;
-      // F+: 20% speed boost for 3s after portal teleport
-      if (time < this.crystalKit.getPortalSpeedBuffUntil()) this.playerSpeedMult *= 1.2;
-      // Mastery — Resonance: 3x speed for 0.2s after getting hit by your own Diamond Shard
-      if (time < this.crystalKit.getResonanceSpeedUntil()) this.playerSpeedMult *= 3;
-    } else if (this.elementId === 'creation') {
-      this.playerSpeedMult = this.creationKit.computePlayerSpeedMult(
-        time, time < this.playerGeyserBuffUntil ? 1.5 : 1,
-      );
-    } else if (this.elementId === 'slime') {
-      this.playerSpeedMult = this.slimeKit.getPlayerSpeedMult();
-    } else if (this.elementId === 'fate') {
-      this.playerSpeedMult = 1;
-      // Kit applies Buff/Dice of Doom speed mods via applyPlayerSpeedMult
-    } else if (this.elementId === 'light') {
-      // Light Lance drives the player body directly (car-mode physics) while held —
-      // see LightKit.update(). This mult only matters for the moments it isn't.
-      this.playerSpeedMult = time < this.playerGeyserBuffUntil ? 1.5 : 1;
-    } else if (this.elementId === 'echo') {
-      this.playerSpeedMult = time < this.playerGeyserBuffUntil ? 1.5 : 1;
-      this.playerSpeedMult *= this.echoKit.getPlayerSpeedMult();
-    } else if (this.elementId === 'oil') {
-      this.playerSpeedMult = time < this.playerGeyserBuffUntil ? 1.5 : 1;
-      this.playerSpeedMult *= this.oilKit.getPlayerSpeedMult();
-    } else if (this.elementId === 'sound') {
-      this.playerSpeedMult = time < this.playerGeyserBuffUntil ? 1.5 : 1;
-      this.playerSpeedMult *= this.soundKit.getPlayerSpeedMult();
-    } else if (this.elementId === 'subterfuge') {
-      this.playerSpeedMult = time < this.playerGeyserBuffUntil ? 1.5 : 1;
-      this.playerSpeedMult *= this.subterfugeKit.getPlayerSpeedMult();
-    } else if (this.elementId === 'water') {
-      this.playerSpeedMult = time < this.playerGeyserBuffUntil ? 1.5 : 1;
-      // Water Mastery — Slipstream: +25% while standing in your own water.
-      this.playerSpeedMult *= this.waterKit.getPlayerSpeedMult();
-    } else if (this.elementId === 'air') {
-      this.playerSpeedMult = time < this.playerGeyserBuffUntil ? 1.5 : 1;
-      // Air: the held barrage is thrown standing nearly still.
-      this.playerSpeedMult *= this.airKit.getPlayerSpeedMult();
-    } else if (this.elementId === 'technology') {
-      this.playerSpeedMult = time < this.playerGeyserBuffUntil ? 1.5 : 1;
-      // Adrenaline dose + the admin console's ;fly and ;speed
-      this.playerSpeedMult *= this.techKit.getPlayerSpeedMult();
-    } else if (this.elementId === 'growth') {
-      this.playerSpeedMult = time < this.playerGeyserBuffUntil ? 1.5 : 1;
-      // Growth Mastery — Viral Consumption: +20% after eating a healthy virus.
-      this.playerSpeedMult *= this.growthKit.getPlayerSpeedMult();
-    } else {
-      this.playerSpeedMult = time < this.playerGeyserBuffUntil ? 1.5 : 1;
-    }
-
-    // Registered kits, while either side is their element (Fear: the slasher's crawl, cut legs).
-    const kitsInPlay = this.kits.all.filter((k) => this.playerIs(k.id) || this.npcElement.id === k.id);
-    for (const k of kitsInPlay) this.playerSpeedMult *= k.getPlayerSpeedMult?.() ?? 1;
-
-    this.npcSpeedMult = 1;
-    const fireNpcSpeed = this.fireKit.getNpcSpeedMult();
-    if (fireNpcSpeed !== null) this.npcSpeedMult = fireNpcSpeed;
-    else if (time < this.npcGeyserBuffUntil) this.npcSpeedMult = 1.5;
-    for (const k of kitsInPlay) this.npcSpeedMult *= k.getNpcSpeedMult?.() ?? 1;
-    // Creation NPC: Speed Potion + Leaden hex
-    if (this.npcElement.id === 'creation') {
-      this.npcSpeedMult = this.creationKit.computeNpcSpeedMult(time, this.npcSpeedMult);
-    }
-    // Air NPC: likewise, while the kit is jabbing for it.
-    if (this.npcElement.id === 'air') {
-      this.npcSpeedMult *= this.airKit.getNpcSpeedMult();
-    }
-    // Water NPC: a Sulphur eruption they set off under themselves.
-    if (this.npcElement.id === 'water') {
-      this.npcSpeedMult *= this.waterKit.getNpcSpeedMult();
-    }
-    // Technology NPC: the admin console's ;fly and ;speed.
-    if (this.npcElement.id === 'technology') {
-      this.npcSpeedMult *= this.techKit.getNpcSpeedMult();
-    }
-    // Sound: the bot's soul song and its Crescendo dance.
-    if (this.npcElement.id === 'sound') {
-      this.npcSpeedMult *= this.soundKit.getNpcSpeedMult();
-    }
-    // Time kit speed mults (puddles, bounty aura, speed aura)
-    if (this.playerIs('sand') || this.npcElement.id === 'sand') {
-      if (!this.playerIs('sand')) this.playerSpeedMult *= this.timeKit.getPlayerSpeedMult();
-      this.npcSpeedMult *= this.timeKit.getNpcSpeedMult();
-    }
-
-    // Soul: clouds of decay (E+) slow anything standing in the rot.
-    if (this.playerIs('soul') || this.npcElement.id === 'soul') {
-      this.playerSpeedMult *= this.soulKit.getPlayerSpeedMult();
-      this.npcSpeedMult *= this.soulKit.getNpcSpeedMult();
-    }
-
-    // Life: a Frost Lily shard's chill, on whichever duelist it rimed. Pulled for the same
-    // reason Soul's is — LifeKit.update() runs after the frame's movement has resolved.
-    if (this.playerIs('life') || this.npcElement.id === 'life') {
-      this.playerSpeedMult *= this.lifeKit.getChillSpeedMult(this.player);
-      this.npcSpeedMult *= this.lifeKit.getChillSpeedMult(this.npc);
-    }
-
-    // Oil puddle slows — managed by OilKit
-    if (this.playerIs('oil') || this.npcElement.id === 'oil') {
-      this.npcSpeedMult *= this.oilKit.getNpcSpeedMult();
-    }
-    // Echo NPC speed (bat form, attach)
-    if (this.npcElement.id === 'echo') {
-      this.npcSpeedMult *= this.echoKit.getNpcSpeedMult();
-    }
-    // Shadow String-perk tripline slows
-    if (this.playerIs('shadow') || this.npcElement.id === 'shadow') {
-      this.npcSpeedMult *= this.shadowKit.getNpcSpeedMult(time);
-      this.playerSpeedMult *= this.shadowKit.getPlayerSpeedMult(time);
-    }
-    // Mutations: Frostbite's freeze, Quicksand's drag, a Duel's haste, an Anchor face on the
-    // roulette wheel and the Warden's chains. Pulled for the same reason Fortune is — the kit
-    // updates long after this block has resolved the frame's movement.
-    this.playerSpeedMult *= this.mutationKit.getPlayerSpeedMult();
-    this.npcSpeedMult *= this.mutationKit.getNpcSpeedMult();
-    // Gold (id `fortune`): Stride, Gilded Augment and a heart attack's stop. Pulled for the same
-    // reason Justice is — FortuneKit.update() runs long after movement has resolved — and
-    // unconditional, because a heart attack outlives whoever caused it.
-    this.playerSpeedMult *= this.fortuneKit.getPlayerSpeedMult();
-    this.npcSpeedMult *= this.fortuneKit.getNpcSpeedMult();
-    // Magnet: rooted while the Mecha Massacre gathers and while piloting, and the stun of a mech
-    // slam or a live shard. Pulled for the same reason Gold is.
-    this.playerSpeedMult *= this.magnetKit.getPlayerSpeedMult();
-    this.npcSpeedMult *= this.magnetKit.getNpcSpeedMult();
-    // Paper: the Journal's footwork entries against this specific opponent (player-side only —
-    // the journal lives in the save, so an npc Paper has nothing written up), plus both halves of
-    // the mastery's stance, which either side can be wearing: the Fantasy book's stride, and the
-    // Bible book's slow on whoever its holder is fighting. Pulled for the same reason Justice is:
-    // PaperKit.update() runs long after movement has resolved.
-    if (this.playerIs('paper') || this.npcElement.id === 'paper') {
-      this.playerSpeedMult *= this.paperKit.getPlayerSpeedMult();
-      this.npcSpeedMult *= this.paperKit.getNpcSpeedMult();
-    }
-    // Justice: Sheer Will and Flight on whoever is wearing it, plus the flame pillar's
-    // wade on whoever is standing in one. Pulled, not pushed — JusticeKit.update() runs
-    // long after this block has already resolved the frame's movement.
-    if (this.playerIs('justice') || this.npcElement.id === 'justice') {
-      this.playerSpeedMult *= this.justiceKit.getPlayerSpeedMult();
-      this.npcSpeedMult *= this.justiceKit.getNpcSpeedMult();
-    }
-    // Paint: blue paint and the slows it throws. Pulled for the same reason Justice is —
-    // PaintKit.update() runs after the frame's movement resolves.
-    if (this.playerIs('chalk') || this.npcElement.id === 'chalk') {
-      this.playerSpeedMult *= this.chalkKit.getPlayerSpeedMult();
-      this.npcSpeedMult *= this.chalkKit.getNpcSpeedMult();
-    }
-    // Emotion: winding up Euphoria (rooted) or carrying the grand standard (faster).
-    // Pulled for the same reason Justice is — EmotionKit.update() runs after movement resolves.
-    if (this.playerIs('conquest') || this.npcElement.id === 'conquest') {
-      this.playerSpeedMult *= this.emotionKit.getPlayerSpeedMult();
-      this.npcSpeedMult *= this.emotionKit.getNpcSpeedMult();
-    }
-    // Dream: a Good Dream's haste on the dreamer, and a Night Terror's exhaustion on whoever
-    // came out of the corridor. Pulled for the same reason — DreamKit.update() runs after the
-    // frame's movement has already resolved.
-    if (this.playerIs('dream') || this.npcElement.id === 'dream') {
-      this.playerSpeedMult *= this.dreamKit.getPlayerSpeedMult();
-      this.npcSpeedMult *= this.dreamKit.getNpcSpeedMult();
-    }
-    // Earth: Symbiosis' Ocean haste on its owner, and an enemy Ice quarter's slow on whoever
-    // is standing in it. Pulled for the same reason — and kept alive past the Earth check
-    // because Dark Treachery can leave weather behind with no Earth in the match.
-    if (this.playerIs('earth') || this.npcElement.id === 'earth' || this.earthKit.hasActiveBiomeWorld()) {
-      this.playerSpeedMult *= this.earthKit.getPlayerBiomeSpeedMult();
-      this.npcSpeedMult *= this.earthKit.getNpcBiomeSpeedMult();
-    }
-    // Clay: the fused body's haste on whoever is wearing it, and a slip puddle's slow on whoever
-    // is standing in one. Pulled for the same reason — ClayKit.update() runs after movement.
-    if (this.playerIs('clay') || this.npcElement.id === 'clay') {
-      this.playerSpeedMult *= this.clayKit.getPlayerSpeedMult();
-      this.npcSpeedMult *= this.clayKit.getNpcSpeedMult();
-    }
-    // Depths: the lure's feeding frenzy and an icefish's chill, on whoever is wearing either.
-    // Pulled for the same reason Chalk and Magma are — DepthsKit.update() runs after the
-    // frame's movement has already resolved.
-    if (this.playerIs('depths') || this.npcElement.id === 'depths') {
-      this.playerSpeedMult *= this.depthsKit.getPlayerSpeedMult();
-      this.npcSpeedMult *= this.depthsKit.getNpcSpeedMult();
-    }
-    // Ruin: Unstoppable Decay's 10%-per-stack slow, on whoever the rot is working against.
-    // Pulled for the same reason Depths and Magma are — RuinKit.update() runs after the
-    // frame's movement has already resolved.
-    if (this.playerIs('ruin') || this.npcElement.id === 'ruin') {
-      this.playerSpeedMult *= this.ruinKit.getPlayerSpeedMult();
-      this.npcSpeedMult *= this.ruinKit.getNpcSpeedMult();
-    }
-    // Death: a Styx brand's 15%-per-stack slow on whoever is wearing it, plus Disarm's and the
-    // Deal's boosts on the reaper. Pulled for the same reason Ruin is — DeathKit.update() runs
-    // after the frame's movement has already resolved.
-    if (this.playerIs('death') || this.npcElement.id === 'death') {
-      this.playerSpeedMult *= this.deathKit.getPlayerSpeedMult();
-      this.npcSpeedMult *= this.deathKit.getNpcSpeedMult();
-    }
-    // Illusion: a Phantom's blast leaves whoever it caught 30% slower. Pulled for the same
-    // reason Death and Ruin are — IllusionKit.update() runs after movement has resolved.
-    if (this.playerIs('illusion') || this.npcElement.id === 'illusion') {
-      this.playerSpeedMult *= this.illusionKit.getPlayerSpeedMult();
-      this.npcSpeedMult *= this.illusionKit.getNpcSpeedMult();
-    }
-    // Cloth's bound bodies are slowed and a wall-pinned one cannot move; the bot tailor lurches
-    // on an imaginary scarf — pulled here, after movement has resolved, because the kit runs last.
-    if (this.playerIs('cloth') || this.npcElement.id === 'cloth') {
-      this.playerSpeedMult *= this.clothKit.getPlayerSpeedMult();
-      this.npcSpeedMult *= this.clothKit.getNpcSpeedMult();
-    }
-    // Marrow's fever is a haste on its own host and its NETs are a slow on whoever is standing
-    // in one — both pulled here, after movement has resolved, because the kit's update runs last.
-    if (this.playerIs('marrow') || this.npcElement.id === 'marrow') {
-      this.playerSpeedMult *= this.marrowKit.getPlayerSpeedMult();
-      this.npcSpeedMult *= this.marrowKit.getNpcSpeedMult();
-    }
-    // Tempest drifts at half speed in the air. Pulled for the same reason the kits above are.
-    if (this.playerIs('tempest') || this.npcElement.id === 'tempest') {
-      this.playerSpeedMult *= this.tempestKit.getPlayerSpeedMult();
-      this.npcSpeedMult *= this.tempestKit.getNpcSpeedMult();
-    }
-    // Pressure walks slowly while a key is held. Pulled for the same reason.
-    if (this.playerIs('pressure') || this.npcElement.id === 'pressure') {
-      this.playerSpeedMult *= this.pressureKit.getPlayerSpeedMult();
-      this.npcSpeedMult *= this.pressureKit.getNpcSpeedMult();
-    }
-    // Astra's mass slows it; the punch's wind-up and the finale root it. Pulled for the same reason.
-    if (this.playerIs('astra') || this.npcElement.id === 'astra') {
-      this.playerSpeedMult *= this.astraKit.getPlayerSpeedMult();
-      this.npcSpeedMult *= this.astraKit.getNpcSpeedMult();
-    }
-    // Memory walks slowly while its cane spins up a Snatch.
-    if (this.playerIs('memory') || this.npcElement.id === 'memory') {
-      this.playerSpeedMult *= this.memoryKit.getPlayerSpeedMult();
-      this.npcSpeedMult *= this.memoryKit.getNpcSpeedMult();
-    }
-    // Ink hauls and holds its anvil at a walk. Pulled for the same reason.
-    if (this.playerIs('ink') || this.npcElement.id === 'ink') {
-      this.playerSpeedMult *= this.inkKit.getPlayerSpeedMult();
-      this.npcSpeedMult *= this.inkKit.getNpcSpeedMult();
-    }
-    // Myth: the flip's 20% and a World Shatter rift's 30%. Pulled for the same reason.
-    if (this.playerIs('myth') || this.npcElement.id === 'myth') {
-      this.playerSpeedMult *= this.mythKit.getPlayerSpeedMult();
-      this.npcSpeedMult *= this.mythKit.getNpcSpeedMult();
-    }
-    // Psychic: knight auras, and the queen, who has no legs at all. Pulled here rather than
-    // pushed onto the body for the same reason Death and Ruin are — the kit updates last.
-    this.playerSpeedMult *= this.psychicKit.getPlayerSpeedMult();
-    this.npcSpeedMult *= this.psychicKit.getNpcSpeedMult();
-    // Radiation's Rod Baton pins a stunned body outright. Bind's is the permanent tithe the patron charges for the
-    // barrage. Both are pulled here for the same reason Psychic is — the kits update after
-    // the frame's movement has already resolved.
-    this.playerSpeedMult *= this.radiationKit.getPlayerSpeedMult();
-    this.npcSpeedMult *= this.radiationKit.getNpcSpeedMult();
-    this.playerSpeedMult *= this.bindKit.getPlayerSpeedMult();
-    this.npcSpeedMult *= this.bindKit.getNpcSpeedMult();
-    // Savor's Lemon candies, Diffusion, Sugar Rush, a drained body's slump and the Salt Crash
-    // spears. Pulled here for the same reason the two above are.
-    this.playerSpeedMult *= this.savorKit.getPlayerSpeedMult();
-    this.npcSpeedMult *= this.savorKit.getNpcSpeedMult();
-    // Ice: frost/permafrost slow, block-up slow, own-trail boost, Rink perk (NPC)
-    this.npcSpeedMult *= this.iceKit.getNpcSpeedMultContribution(time);
-    // Ice: frost/permafrost slow, block-up slow, skate-trail boost, Rink perk (player)
-    this.playerSpeedMult *= this.iceKit.getPlayerSpeedMultContribution(time, this.playerIs('ice'));
-
-    // Hunt: form, trail, adrenaline, roar slows and the Beastling's own roar all arrive
-    // as one number per side. Pulled here rather than pushed from HuntKit.update(), which
-    // runs after player movement has already resolved for the frame.
-    if (this.playerIs('hunt') || this.npcElement.id === 'hunt') {
-      this.playerSpeedMult *= this.huntKit.getPlayerSpeedMult(time);
-      if (!this.isInvasion) this.npcSpeedMult *= this.huntKit.getNpcSpeedMult(time);
-    }
-    // Rage perk: standing in the tracks builds the meter, and 100 forces the beast out early.
-    if (this.playerIs('hunt') && this.hasPerk('player', 'rage')) {
-      if (this.huntKit.isPlayerOnOwnTrail()) {
-        this.playerHuntRage = Math.min(100, this.playerHuntRage + 10 * (delta / 1000));
-      }
-      if (this.playerHuntRage >= 100 && !this.huntKit.isBeastForm('player') && !this.huntKit.isHybridForm('player')) {
-        this.playerHuntRage = 0;
-        this.playerHuntRageTriggeredBeast = true;
-        this.huntKit.forceBeast('player');
-        const burst = this.add.circle(this.player.x, this.player.y, 20, 0xcc2233, 0.8).setDepth(8);
-        this.tweens.add({ targets: burst, scaleX: 3, scaleY: 3, alpha: 0, duration: 350, onComplete: () => burst.destroy() });
-        this.showFloatingText(this.player.x, this.player.y - 30, '🩸 RAGE', '#cc2233');
-      }
-    }
-    // Card — Cripple: 15% slow on NPC for 2s after any player hit
-    if (this.cardCrippleActive && time < this.cardCrippleSlowUntil) this.npcSpeedMult *= 0.70;
-
-    // ── Online PvP: the slow the opponent's sim is applying to us ─────
-    // Their machine owns every slow they land (see OnlineKit's `fx` mirror), so it is
-    // folded in here as one factor rather than relying on each kit's npc-side replay.
-    if (this.isOnline && !this.isInvasion) this.playerSpeedMult *= this.player.netSpeedMult;
-
-    // ── Disgraced King: cleaves and grasping hands leave you wading ───
-    if (this.isBossFight && this.bossKit) this.playerSpeedMult *= this.bossKit.getPlayerSpeedMult();
-    if (this.reality?.kind === 'boss' && this.realityBossKit) this.playerSpeedMult *= this.realityBossKit.getPlayerSpeedMult();
-    // ── World Sovereigns hold their slows the same way ────────────────
-    if (this.worldBossId && this.worldBossKit) this.playerSpeedMult *= this.worldBossKit.getPlayerSpeedMult();
-    if (this.isles && this.islesKit) this.playerSpeedMult *= this.islesKit.getPlayerSpeedMult();
-
-    // ── World Shift: what the ground itself is doing to you ───────────
-    // Pulled, like every other contribution on this chain — the whole value is
-    // rebuilt each frame, so a map that wrote into it would be overwritten.
-    if (this.secretMapKit.mapId) this.playerSpeedMult *= this.secretMapKit.speedMultFor(this.player);
-
-    // ── Ruin's spikes: a speed buff comes back as the same-sized slow ──
-    // The one-shot flip in RuinKit can only reach fields on `Fighter`; a boost owned by some
-    // other kit is only ever visible here, as a number greater than 1.
-    if (time < this.player.buffsInvertedUntil && this.playerSpeedMult > 1) {
-      this.playerSpeedMult = Math.max(0.25, 2 - this.playerSpeedMult);
-    }
-    if (time < this.npc.buffsInvertedUntil && this.npcSpeedMult > 1) {
-      this.npcSpeedMult = Math.max(0.25, 2 - this.npcSpeedMult);
-    }
-
-    // ── Quantum's Effect Split: half strength, whichever way it points ─
-    // The other half of the ability lives in `Fighter.takeDamage`; between the two, every
-    // generic multiplier in the game is covered without any kit having to know about it. After
-    // Ruin's flip on purpose — a split buff turned inside out should still be a split.
-    if (time < this.player.effectSplitUntil) this.playerSpeedMult = 1 + (this.playerSpeedMult - 1) * 0.5;
-    if (time < this.npc.effectSplitUntil) this.npcSpeedMult = 1 + (this.npcSpeedMult - 1) * 0.5;
-
-    // ── Venom: an npc serpent under the acid, or shed down to quicker scales ──
-    this.npcSpeedMult *= this.slimeKit.getNpcSpeedMult();
-    // ── Venom Purge: suppress positive speed multipliers while purged ──
-    if (time < this.player.purgedUntil) this.playerSpeedMult = Math.min(this.playerSpeedMult, 1);
-    if (time < this.npc.purgedUntil) this.npcSpeedMult = Math.min(this.npcSpeedMult, 1);
-    // ── Silence F+ Despress: 10% slower per stack ──
-    this.playerSpeedMult *= this.player.despressSlowMult();
-    this.npcSpeedMult *= this.npc.despressSlowMult();
-    // ── Devotion Q+: the yellow-fire pillars. Online the opponent's copy reaches us in `spd`. ──
-    if (!this.isOnline) this.playerSpeedMult *= this.player.devotionSlowMult();
-    this.npcSpeedMult *= this.npc.devotionSlowMult();
-    // ── Wood: gummed up in an ent's sap. Online, likewise, through `spd`. ──
-    if (!this.isOnline) this.playerSpeedMult *= this.player.woodSlowMult();
-    this.npcSpeedMult *= this.npc.woodSlowMult();
-    // ── Pressure: punched, vented or steamed. Online, likewise, through `spd`. ──
-    if (!this.isOnline) this.playerSpeedMult *= this.player.pressureSlowMult();
-    this.npcSpeedMult *= this.npc.pressureSlowMult();
-    // ── Astra: smitten. Online, likewise, through `spd`. ──
-    if (!this.isOnline) this.playerSpeedMult *= this.player.astraSlowMult();
-    this.npcSpeedMult *= this.npc.astraSlowMult();
-    // ── Air: winded and out of stamina. Online, likewise, through `spd`. ──
-    if (!this.isOnline) this.playerSpeedMult *= this.player.airWindedSpeedMult();
-    this.npcSpeedMult *= this.npc.airWindedSpeedMult();
-    // ── Emotion: depressed. Online, likewise, through `spd`. ──
-    if (!this.isOnline) this.playerSpeedMult *= this.player.emotionSlowMult();
-    this.npcSpeedMult *= this.npc.emotionSlowMult();
-    // ── Ink: flattened by an anvil. Online, likewise, through `spd`. ──
-    if (!this.isOnline) this.playerSpeedMult *= this.player.inkFlatSlowMult();
-    this.npcSpeedMult *= this.npc.inkFlatSlowMult();
-    // ── String: hexed or snared. Online, likewise, through `spd`. ──
-    if (!this.isOnline) this.playerSpeedMult *= this.player.stringSlowMult();
-    this.npcSpeedMult *= this.npc.stringSlowMult();
-    // ── Sound Mastery: Dissonance, two Out of Tune stacks. Online it reaches us in `spd` too. ──
-    if (!this.isOnline) this.playerSpeedMult *= this.player.soundDissonanceSlowMult();
-    this.npcSpeedMult *= this.npc.soundDissonanceSlowMult();
-
-    // ── Light Mastery — Unstoppable: no slow and no hard control sticks ──
-    // Runs after every other speed contribution (Purge included) so it always wins.
-    if (this.player.unstoppable) {
-      this.playerSpeedMult = Math.max(this.playerSpeedMult, 1);
-      this.player.walkSpeedMult = Math.max(this.player.walkSpeedMult, 1);
-      this.player.purgeSpeedMult = 1;
-      this.player.frozenUntil = 0;
-      this.player.magicChainBound = false;
-      this.player.earthStunnedUntil = 0;
-      this.player.stunnedUntil = 0;
-      this.player.highGravityUntil = 0;
-      if (this.iceKit.getPlayerFrozenUntil() > 0) this.iceKit.setPlayerFrozenUntil(0);
-    }
-    if (this.npc.unstoppable) {
-      this.npcSpeedMult = Math.max(this.npcSpeedMult, 1);
-      this.npc.walkSpeedMult = Math.max(this.npc.walkSpeedMult, 1);
-      this.npc.purgeSpeedMult = 1;
-      this.npc.frozenUntil = 0;
-      this.npc.magicChainBound = false;
-      this.npc.earthStunnedUntil = 0;
-      this.npc.stunnedUntil = 0;
-      this.npc.highGravityUntil = 0;
-    }
-
-    // ── High Gravity (Gravity F+/Q+): every movement *effect* is dead weight ──
-    // Runs last so it beats Unstoppable's floor — Unstoppable already cleared the
-    // timer above, so anything still crushed here is genuinely crushed.
-    if (time < this.player.highGravityUntil) {
-      this.playerSpeedMult = Math.min(this.playerSpeedMult, 1);
-      this.player.walkSpeedMult = Math.min(this.player.walkSpeedMult, 1);
-    }
-    if (time < this.npc.highGravityUntil) {
-      this.npcSpeedMult = Math.min(this.npcSpeedMult, 1);
-      this.npc.walkSpeedMult = Math.min(this.npc.walkSpeedMult, 1);
-    }
+    computeSpeedMults(this, time, delta);
 
     // ── Player movement ─────────────────────────────────────────
     const playerBody = this.player.body as Phaser.Physics.Arcade.Body;
@@ -11858,433 +5005,7 @@ export class ArenaScene extends Phaser.Scene {
     }
 
     // ── NPC AI ───────────────────────────────────────────────────
-    const aiState: NpcAiState = {
-      isLocked: this.npcNukeChanneling || this.npc.frozenUntil > time || (this.npc.magicChainBound && time < this.npc.magicChainBoundEnd) || this.kits.locksNpc(time) || time < this.emotionKit.getNpcYankUntil() || this.airKit.locksNpc() || (this.npcElement.id === 'rubber' && this.rubberKit.isBounceFormActive('npc')) || this.waterKit.isNpcSplit() || this.npc.chickenUntil > Date.now() || this.techKit.isNpcDragged() || this.crystalKit.isCarried(this.npc) || this.justiceKit.isLocked('npc') || this.justiceKit.isOnTrial(this.npc) || this.justiceKit.isBeingKicked(this.npc) || this.dreamKit.locksNpcAi() || this.sandKit.locksNpcAbilities() || this.fireKit.isSupernovaActive('npc') || this.marrowKit.locksNpc() || this.mythKit.isTrapped(this.npc),
-      hasActiveGeyser: this.geysers.some((g) => g.owner === 'npc'),
-      flameBodyActive: this.fireKit.isNpcFlameBodyActive(),
-      // Fire: a charge that would light the bot's own booze around its target (Alcohol → R),
-      // and Blaze + Melt leaving it no click to fall back on.
-      npcFireBoozeBombAt: this.npcElement.id === 'fire' ? this.fireKit.npcBoozeBombTarget() ?? undefined : undefined,
-      npcFireNoClick: this.hasPerk('npc', 'fire-blaze') && this.hasPerk('npc', 'fire-melt'),
-      projectiles: this.projectiles,
-      plantCount: this.lifeKit.getPlantCount('npc'),
-      thornDragActive: false,
-      enemyNearPlant: this.lifeKit.getPlantCount('npc') > 0,
-      // Life: the kit's planting plan (seed + spot), a ripe lotus orb worth walking to, a
-      // cluster worth Fertilizing and a plant under pressure worth Root Shielding.
-      ...(this.npcElement.id === 'life' ? {
-        npcLifePlantAt: this.lifeKit.npcPlantPlan() ?? undefined,
-        lifeSeekPoint: this.lifeKit.npcLotusOrb() ?? undefined,
-        npcLifeFertilize: this.lifeKit.npcFertilizeReady(),
-        npcLifeShieldAt: this.lifeKit.npcShieldTarget() ?? undefined,
-      } : {}),
-      npcAirBusy: this.airKit.npcAirBusy(),
-      npcAirPierceReach: this.airKit.npcAirPierceReach(),
-      npcAirBigStab: this.airKit.npcAirBigStab(),
-      npcAirBackstab: this.airKit.npcAirBackstab(),
-      npcAirTargetWinded: this.airKit.npcAirTargetWinded(),
-      npcAirCoverPays: this.airKit.npcAirCoverPays(),
-      npcAirFieldLive: this.airKit.npcAirFieldLive(),
-      npcAirComboLive: this.airKit.npcAirComboLive(),
-      earthShieldHp: this.earthKit.getNpcShieldHp(),
-      npcEarthRocksActive: this.earthKit.getNpcRocksActive(),
-      // Biome Builder: the target standing on the bot's own mountain turns a Quake into a rockfall,
-      // a spike inside the plate's reach turns a Bash into a 30-damage shot, and Symbiosis is
-      // only ever paid for standing in the weather — three synergies the kit computes owner-side.
-      npcEarthBiomes: this.earthKit.getNpcBiomeCount(),
-      earthMountainQuakePoint: this.earthKit.npcMountainQuakePoint() ?? undefined,
-      npcEarthSpikeReady: this.earthKit.npcSpikeReady(),
-      earthBiomePoint: this.earthKit.npcBiomePoint() ?? undefined,
-      oilDroneCount: this.oilKit.getNpcDroneCount(),
-      npcOilArmLaserReady: this.oilKit.npcOilArmLaserReady(),
-      shadowPlayerSnared: this.shadowKit.isPlayerSnared(time),
-      npcShadowGloomCaltropAim: this.shadowKit.npcGloomCaltropAim(),
-      npcWaterBubbleSplash: this.waterKit.npcBubbleSplashReady(),
-      playerFrostStacks: this.iceKit.getPlayerFrostStacks(),
-      iceBlockActive: this.iceKit.isNpcBlockUpActive(),
-      npcIceBombSlot: this.iceKit.npcBombSlot(),
-      npcIceBombAim: this.iceKit.npcBombShotAim(),
-      npcCrystalShredderSlot: this.crystalKit.npcShredderSlot(),
-      npcGrowthDna: this.growthKit.getDna('npc'),
-      npcGrowthHasNestOrClone: this.growthKit.hasNest('npc') || this.growthKit.hasClone('npc'),
-      crystalNodeCount: this.crystalKit.getNpcCrystalNodeCount(),
-      npcSoulCorpseCount: this.soulKit.corpseCount('npc'),
-      npcSoulAmalgamCount: this.soulKit.amalgamCount('npc'),
-      npcSoulGraveCount: this.soulKit.graveCount('npc'),
-      npcSoulLanternTarget: this.soulKit.npcLanternTarget(),
-      npcSoulBeamAim: this.soulKit.npcBeamAim(),
-      npcSoulTurnValue: this.soulKit.npcTurnValue(),
-      npcHuntBeastForm: this.huntKit.isBeastForm('npc'),
-      npcHuntTrailActive: this.huntKit.isTrailActive('npc'),
-      npcHuntBlastCharges: this.huntKit.getBlastCharges('npc'),
-      playerBleeding: this.playerBleeding,
-      npcTimeRemainActive: this.timeKit.isNpcRemainActive(),
-      npcTimeHaltActive: this.timeKit.isNpcBountyAuraActive(),
-      npcTimeBountyAuraActive: this.timeKit.isNpcBountyAuraActive(),
-      npcTimeBounty: this.timeKit.getNpcBounty(),
-      npcTimeTimelessReady: this.timeKit.getNpcTimelessCharge() >= 10000,
-      // Fate
-      fateNpcHandTypes: this.npcElement.id === 'fate' ? this.fateKit.getNpcHandTypes() : undefined,
-      fateNpcHints: this.npcElement.id === 'fate' ? this.fateKit.getNpcAiHints() : undefined,
-      npcMetalHasFlail: this.metalKit.hasFlail('npc'),
-      npcMetalFlailSwinging: this.metalKit.isFlailSwinging('npc'),
-      npcMetalBlood: this.metalKit.getBlood('npc'),
-      npcGunpowderArsenalSize: this.gunpowderKit.getArsenalSize('npc'),
-      // Radiation Mastery — X-Ray Vision: a radiologist bot sees an outline whether or not there is a body.
-      targetInvisible: !this.radiationKit.seesInvisible('npc') && (
-        this.kits.npcBlinded()
-        || (this.playerIs('technology') && (this.techKit.isPlayerSheltered() || this.techKit.isPlayerAdminInvisible()))
-        || this.depthsKit.isCamoFull('player')
-        // Air — Cloud Cover: wrapped in rain, there is nothing to see.
-        || this.airKit.isCloaked('player')
-        // Paper Mastery — Restructure: there is no body there at all, only shards.
-        || (this.playerIs('paper') && this.paperKit.isTorn('player'))
-        // Wax Mastery — Smoke-out: in the smoke, or behind it.
-        || this.waxKit.hidesFrom('player', this.npc)
-        // Myth Mastery — gone through the bot's own Wormhole.
-        || this.mythKit.isTrapped(this.player)),
-      objective: this.kits.npcObjective(),
-      kitBot: this.kits.get(this.npcElement.id),
-      echoAttachActive: this.npcElement.id === 'echo' ? this.echoKit.isNpcBatAttaching() : false,
-      subMoney: this.npcElement.id === 'subterfuge' ? this.subterfugeKit.getNpcMoney() : 0,
-      subBullets: this.npcElement.id === 'subterfuge' ? this.subterfugeKit.getNpcBullets() : 0,
-      subLackeys: this.npcElement.id === 'subterfuge' ? this.subterfugeKit.getNpcLackeyCount() : 0,
-      subCanRecruit: this.npcElement.id === 'subterfuge' && this.subterfugeKit.getNpcCanRecruit(),
-      subBribeAim: this.npcElement.id === 'subterfuge' ? this.subterfugeKit.getNpcBribeAim() : null,
-      npcJusticeWill: this.justiceKit.getWill('npc'),
-      npcJusticeFlying: this.justiceKit.getForm('npc') === 'flight',
-      npcJusticeSheer: this.justiceKit.isSheerWillActive('npc'),
-      npcJusticeAnchored: this.justiceKit.hasAnchor('npc'),
-      justicePillarX: this.justiceKit.getHostilePillarX(this.npc) ?? undefined,
-      justicePillarHalfWidth: this.justiceKit.pillarAvoidHalfWidth,
-      npcDream: this.dreamKit.npcAiInfo(),
-      dreamSeekPoint: this.dreamKit.npcSeekPoint(),
-      // Wax: the whole kit is an economy of things it placed — candles to stand in, hives to
-      // feed and cash in, bombs that want a second press. Every one of those is a synergy the
-      // kit computes owner-side; see `NpcAiState`.
-      // Clay: a golem on the target is a Slam that lands, shots in the air are a Clot worth
-      // drawing, a nearly-spent fused body is a split worth six shards a layer — see `NpcAiState`.
-      npcClayFused: this.clayKit.isFused('npc'),
-      npcClayFusing: this.clayKit.isFusing('npc'),
-      npcClayFuseHits: this.clayKit.fuseHitsLeft('npc'),
-      npcClaySlinking: this.clayKit.isSlinking('npc'),
-      npcClaySlinkBursts: this.clayKit.slinkBurstsLeft('npc'),
-      npcClayShieldPieces: this.clayKit.shieldPieces('npc'),
-      npcClayGolemOnTarget: this.clayKit.golemOnTarget('npc'),
-      npcClayShotsIncoming: this.clayKit.shotsIncoming('npc'),
-      npcClayGiveLifeSlot: this.clayKit.npcGiveLifeSlot() ?? undefined,
-      npcWaxCandles: this.waxKit.candleCount('npc'),
-      npcWaxInCandle: this.waxKit.inCandle('npc'),
-      waxCandlePoint: this.waxKit.candlePoint('npc') ?? undefined,
-      npcWaxHives: this.waxKit.hiveCount('npc'),
-      waxHiveFeedPoint: this.waxKit.hiveFeedPoint('npc') ?? undefined,
-      waxHiveRedeemPoint: this.waxKit.hiveRedeemPoint('npc') ?? undefined,
-      npcWaxBombsOut: this.waxKit.bombsOut('npc'),
-      npcWaxBombLaneBlocked: this.waxKit.bombLaneBlocked('npc'),
-      npcWaxSelfBombs: this.waxKit.hasStrappedBombs('npc'),
-      npcWaxTargetPoisoned: this.waxKit.targetPoisoned('npc'),
-      npcWaxSmokeSlot: this.waxKit.npcSmokeSlot(),
-      waxSmokePoint: this.waxKit.smokePoint('npc') ?? undefined,
-      npcWaxRangedClick: this.hasNpcUpgrade('click'),
-      npcPaintBusy: this.chalkKit.isBusy('npc'),
-      npcPaintMasterpiece: this.chalkKit.isMasterpieceActive('npc'),
-      npcPaintTargetStilled: this.npcElement.id === 'chalk' && this.chalkKit.npcTargetStilled(),
-      npcPaintShotsIncoming: this.npcElement.id === 'chalk' ? this.chalkKit.npcShotsIncoming() : 0,
-      npcPaintYinYangSlot: this.chalkKit.npcYinYangSlot(),
-      npcIllusionDancing: this.illusionKit.isDancing('npc'),
-      npcIllusionHasVeil: this.illusionKit.hasVeil('npc'),
-      npcIllusionGuised: this.illusionKit.isGuised('npc'),
-      npcIllusionRetrick: this.illusionKit.npcRetrickReady(),
-      illusionSeekPoint: this.illusionKit.npcVeilWalkPoint() ?? undefined,
-      npcIllusionDanceBombs: this.illusionKit.npcDanceRelocateReady(),
-      // The player's Guise: their shots are invisible, so there is nothing for a bot to dodge.
-      playerShotsUnseen: this.playerIs('illusion') && this.illusionKit.isGuised('player'),
-      npcIllusionMaskSlot: this.illusionKit.npcMaskSlot(),
-      // Math: the kit owns the graph and the ring; these are its reads of what each key would do.
-      npcMathBusy: this.mathKit.npcMathBusy(),
-      npcMathPillars: this.mathKit.npcMathPillars(),
-      npcMathVolleyAim: this.mathKit.npcMathVolleyAim() ?? undefined,
-      npcMathRateCovers: this.mathKit.npcMathRateCovers(),
-      npcMathRateActive: this.mathKit.npcMathRateActive(),
-      npcMathIntegrateCovers: this.mathKit.npcMathIntegrateCovers(),
-      npcMathDeriveHits: this.mathKit.npcMathDeriveHits(),
-      npcMathDeriveCovers: this.mathKit.npcMathDeriveCovers(),
-      npcMathExamRunning: this.mathKit.npcMathExamRunning(),
-      npcLightTrickRamp: this.npcElement.id === 'light' && this.lightKit.npcTrickRampReady(),
-      npcLightNovaReady: this.npcElement.id === 'light' && this.lightKit.npcNovaReady(),
-      // Magma: the kit's reads of its own synergies — a core still holding (damage now cracks
-      // it), a gun worth lighting and the deck beside it, and the anchor lined up on the player.
-      npcMagmaBusy: this.magmaKit.npcBusy(),
-      npcMagmaBlunderCharges: this.magmaKit.npcBlunderCharges(),
-      npcMagmaHotRounds: this.magmaKit.npcHotRounds(),
-      npcMagmaNumb: this.magmaKit.npcNumb(),
-      npcMagmaCoreHolding: this.magmaKit.npcCoreHolding(),
-      npcMagmaCoreInReach: this.magmaKit.npcCoreInReach(),
-      npcMagmaShip: this.magmaKit.npcHasShip(),
-      npcMagmaCannonAim: this.magmaKit.npcCannonAim() ?? undefined,
-      npcMagmaSeekPoint: this.npcElement.id === 'magma' ? this.magmaKit.npcSeekPoint() ?? undefined : undefined,
-      npcMagmaAnchorAim: this.magmaKit.npcAnchorAim() ?? undefined,
-      // Depths: the seek point is the only one of these that moves the body, and it is
-      // deliberately live for a Depths *player* too — the lure exists to be walked into.
-      depthsSeekPoint: this.depthsKit.npcSeekPoint() ?? undefined,
-      npcDepthsFishing: this.depthsKit.isFishing('npc'),
-      npcDepthsHasFish: this.depthsKit.hasFish('npc'),
-      npcDepthsSharkOut: this.depthsKit.isSharkOut('npc'),
-      npcDepthsTargetLatches: this.depthsKit.latchCount(this.player),
-      npcDepthsDrowning: this.depthsKit.isDrowning(this.npc),
-      npcDepthsKrakenSlot: this.depthsKit.npcKrakenSlot() ?? undefined,
-      npcDepthsKrakenStun: this.depthsKit.npcKrakenStunTarget() ?? undefined,
-      npcDepthsSkeleMeal: this.depthsKit.npcSkeleMeal() ?? undefined,
-      npcDepthsCamoed: this.depthsKit.isCamoFull('npc'),
-      // Wood: the seek point walks the bot to its apples (F+) or onto its sprouts while its
-      // Digest aura can feed them (R+).
-      woodSeekPoint: this.gluttonyKit.npcSeekPoint(),
-      npcWoodRecarve: this.gluttonyKit.npcRecarveReady(),
-      npcWoodCanExecute: this.gluttonyKit.npcCanExecute(),
-      npcWoodExecuteNeedsSap: this.gluttonyKit.npcExecuteNeedsSap(),
-      npcWoodDigestValue: this.gluttonyKit.npcDigestValue(),
-      npcWoodCooking: this.gluttonyKit.npcCooking(),
-      npcWoodTreeAim: this.gluttonyKit.npcTreeAim(),
-      npcWoodPruneAim: this.gluttonyKit.npcPruneAim(),
-      // Pressure: the kit holds the bot's keys for it, so the rotation only needs to know when its
-      // hands are full, and the synergies — a pinned target to wind up on, a vent worth spending,
-      // its own orb to walk into (R+), and when Exceed is worth the crash.
-      npcPressureCharging: this.pressureKit.npcCharging(),
-      npcPressureTargetPinned: this.pressureKit.npcTargetPinned(),
-      npcPressureVentShot: this.pressureKit.npcVentShot(),
-      pressureCompressPoint: this.pressureKit.npcCompressPoint() ?? undefined,
-      npcPressureExceedReady: this.pressureKit.npcExceedReady(),
-      // Astra: busy hands, where to walk (a comet to catch, dust to gather), and the synergies —
-      // mass worth throwing, a furnace with something in it, a comet to call, a full bar to collapse.
-      npcAstraBusy: this.astraKit.npcAstraBusy(),
-      astraSeekPoint: this.astraKit.astraSeekPoint() ?? undefined,
-      npcAstraNovaShot: this.astraKit.npcAstraNovaShot(),
-      npcAstraFusionShot: this.astraKit.npcAstraFusionShot(),
-      npcAstraCometShot: this.astraKit.npcAstraCometShot(),
-      npcAstraSingReady: this.astraKit.npcAstraSingReady(),
-      // Memory: busy hands, and the synergies — Snatch on a target sitting on ready abilities,
-      // Trauma's window over a burst (the beam, the copy's replay, a deep Guilt).
-      npcMemoryBusy: this.memoryKit.npcMemoryBusy(),
-      npcMemorySnatchShot: this.memoryKit.npcMemorySnatchShot(),
-      npcMemoryRebirthWorth: this.memoryKit.npcMemoryRebirthWorth(),
-      npcMemoryRepressReady: this.memoryKit.npcMemoryRepressReady(),
-      npcMemoryTraumaReady: this.memoryKit.npcMemoryTraumaReady(),
-      npcMemoryInTrauma: this.memoryKit.npcMemoryInTrauma(),
-      npcStringSpiderReady: this.stringKit.npcStringSpiderReady(),
-      npcStringHexShot: this.stringKit.npcStringHexShot(),
-      npcStringPuppetShot: this.stringKit.npcStringPuppetShot(),
-      npcStringTombReady: this.stringKit.npcStringTombReady(),
-      npcStringSpooling: this.stringKit.npcStringSpooling(),
-      npcStringPuppetPlay: this.stringKit.npcStringPuppetPlay(),
-      // Ink: busy hands, a helpless target to wind a long bounce or the anvil on, a peel lane,
-      // where to walk (the hungry anvil, or out through the foam), and when Foux World is worth it.
-      npcInkBusy: this.inkKit.npcBusy(),
-      npcInkTargetHelpless: this.inkKit.npcTargetHelpless(),
-      npcInkPeelLane: this.inkKit.npcPeelLane(),
-      inkSeekPoint: this.inkKit.npcSeekPoint(),
-      npcInkFouxReady: this.inkKit.npcFouxReady(),
-      npcInkGunReady: this.inkKit.npcGunReady(),
-      // Venom: the kit surfaces and sheds for the bot; the rotation reads where acid helps.
-      npcAcidBurrowed: this.slimeKit.npcBurrowed(),
-      npcAcidBurrowReady: this.slimeKit.npcBurrowReady(),
-      acidSeekPoint: this.slimeKit.npcAcidSeekPoint() ?? undefined,
-      npcAcidApocalypseReady: this.slimeKit.npcApocalypseReady(),
-      npcAcidInjectReady: this.slimeKit.npcInjectReady(),
-      npcAcidBombShot: this.slimeKit.npcBombShotAim() ?? undefined,
-      npcAcidPoisonWorth: this.slimeKit.npcPoisonWorth(),
-      npcAcidBombWorth: this.slimeKit.npcBombWorth(),
-      npcAcidShedSlot: this.slimeKit.npcShedSlot(),
-      // Emotion: the kit plays the army; these are what the bot's own casts hang on.
-      npcEmotionBusy: this.emotionKit.npcEmotionBusy(),
-      npcEmotionStance: this.emotionKit.npcEmotionStance(),
-      npcEmotionTroops: this.emotionKit.npcEmotionTroops(),
-      npcEmotionEcstasyCount: this.emotionKit.npcEmotionEcstasyCount(),
-      npcEmotionRallyCount: this.emotionKit.npcEmotionRallyCount(),
-      npcEmotionDepressEdge: this.emotionKit.npcEmotionDepressEdge(),
-      // Sound: the kit keeps the bot's metronome and baton itself; the rotation reads whether the
-      // Fermata detonation is worth pressing, the song it wants, and whether it is on stage.
-      npcSoundDetonate: this.soundKit.npcDetonateReady(),
-      npcSoundWantedSong: this.soundKit.npcWantedSong(),
-      npcSoundSong: this.soundKit.npcSong(),
-      npcSoundSoloing: this.soundKit.npcSoloing(),
-      npcSoundHarmonyReady: this.soundKit.npcHarmonyReady(),
-      npcSoundHarmonyRelease: this.soundKit.npcHarmonyRelease(),
-      npcSoundDeaf: this.soundKit.npcDeaf(),
-      npcSoundVictimDancing: this.soundKit.npcVictimDancing(),
-      npcSoundPianoSlot: this.soundKit.npcPianoSlot(),
-      npcSoundDoubleStack: this.soundKit.npcWantsDoubleStack(),
-      // Devotion: faith decides everything, and the kit computes every synergy cast point.
-      npcDevotionFaith: this.passionKit.faithRatio(this.player),
-      npcDevotionRiding: this.passionKit.isRiding('npc'),
-      npcDevotionWaterCharges: this.passionKit.npcWaterCharges(),
-      npcDevotion: this.npcElement.id === 'passion' ? this.passionKit.npcOpportunities() : undefined,
-      npcDevotionArkSlot: this.passionKit.npcArkSlot(),
-      // Ruin: three of its five refuse to be cast twice, so the bot is told what is already out.
-      npcRuinRingUp: this.ruinKit.hasRing('npc'),
-      npcRuinSkewerOut: this.ruinKit.hasSkewer('npc'),
-      npcRuinDecayStacks: this.ruinKit.decayStacks('npc'),
-      npcRuinCanLock: this.ruinKit.canLock(this.player),
-      npcRuinSteelSlot: this.ruinKit.npcSteelSlot(),
-      // Paper: which book is open decides what the click and the Q even are, so the bot has to
-      // be told rather than guessing — and the Alien book refuses the click on its own clocks.
-      npcPaperBook: this.paperKit.getBook('npc'),
-      npcPaperLaserBusy: this.paperKit.isLaserBusy('npc'),
-      npcPaperRiding: this.paperKit.isRiding('npc'),
-      npcPaperMaches: this.paperKit.macheCount('npc'),
-      // Mastery: a bot in pieces has no hands, and the key it gave up for Restructure no longer
-      // holds the ability underneath it.
-      npcPaperTorn: this.paperKit.isTorn('npc'),
-      npcPaperRestructureSlot: this.paperKit.npcRestructureSlot(),
-      // Sand: a course in progress owns the body, and three of its five live behind kit state
-      // (a reloading gun, a worm already in the sand, an idol already awake) that no cooldown
-      // could tell the bot about.
-      npcDuneOnCourse: this.sandKit.isOnCourse('npc'),
-      npcDuneReloaded: this.sandKit.isReloaded('npc'),
-      npcDuneTrailUp: this.sandKit.isTrailActive(),
-      npcDunePyramidAwake: this.sandKit.isPyramidAwake('npc'),
-      // Death: three of its five refuse to be cast twice, and the handshake takes the body away
-      // entirely — none of which the bot can see from where it stands.
-      npcDeathBusy: this.deathKit.isBusy('npc'),
-      npcDeathGuarding: this.deathKit.isGuarding('npc'),
-      npcDeathDealing: this.deathKit.isDealing('npc'),
-      npcDeathLimbsTaken: this.deathKit.limbsTaken(this.player),
-      npcDeathTargetStyx: this.deathKit.markStacks('npc', this.player),
-      npcDeathClock: this.deathKit.clockSeconds('npc'),
-      // Mastery: the slot Delay The Inevitable was dropped on. The kit presses the delay itself,
-      // so all the AI needs is to stop pressing the ability that is no longer under that key.
-      npcDeathDelaySlot: this.deathKit.npcDelaySlot(),
-      // Disarmed by the Death upgrade: its weapon is on the floor and none of its keys work
-      // until it walks over it, so fetching the thing outranks fighting entirely.
-      deathWeaponPoint: this.deathKit.weaponPointFor(this.npc),
-
-      // Magnet: every opportunity the kit can see — coins to fire, a nail to rip out and re-fire,
-      // a spike to ride to and launch, where to hang the next spike, when to hold the coins.
-      // Creation: the player is standing in the blast of something the bot built — push the button.
-      npcCreationDetonate: this.npcElement.id === 'creation' && this.creationKit.npcSelfDestructReady(),
-
-      npcMagnetBusy: this.magnetKit.npcBusy(),
-      npcMagnetRepulseAt: this.magnetKit.npcRepulseAt(),
-      npcMagnetRecall: this.magnetKit.npcRecallNow(),
-      npcMagnetZipTo: this.magnetKit.npcZipTo(),
-      npcMagnetSpikeAt: this.magnetKit.npcSpikeAt(),
-      npcMagnetCoinAim: this.magnetKit.npcCoinAim(),
-      npcMagnetHover: this.magnetKit.npcWantsHover(),
-      npcMagnetMagLevSlot: this.magnetKit.npcMagLevSlot(),
-
-      // Gold: the purse, and every synergy the kit can see — a hearted target to plume, a curse
-      // laying floor to stand on, loot to collect, and a gravity-corrected aim for the grass.
-      npcGoldCoins: this.fortuneKit.coinsOf('npc'),
-      npcGoldCanAdvance: this.fortuneKit.npcCanAdvance(),
-      npcGoldLunging: this.fortuneKit.npcLunging(),
-      npcGoldHeartLive: this.fortuneKit.npcHeartLive(),
-      npcGoldCanRebirth: this.fortuneKit.npcCanRebirth(),
-      npcGoldCueOut: this.fortuneKit.npcCueOut(),
-      npcGoldFrayAim: this.fortuneKit.npcFrayAim(),
-      goldSeekPoint: this.fortuneKit.npcSeekPoint(),
-      npcGoldPainSlot: this.fortuneKit.npcPainSlot(),
-
-      // Cloth: bind then throw, cushion then punch, burn then needle. The kit owns the reach and
-      // the geometry, so the AI is handed each opportunity rather than left to re-derive it.
-      npcClothNeedles: this.clothKit.npcNeedlesReady(),
-      npcClothTargetWrapped: this.clothKit.npcTargetWrapped(),
-      npcClothCushionPunch: this.clothKit.npcCushionPunch(),
-      npcClothHasCushion: this.clothKit.npcHasCushion(),
-      npcClothBurning: this.clothKit.npcBurning(),
-
-      // Marrow: every decision the bot makes is about the five sockets and the fever, and it
-      // can see both only because the kit publishes them here.
-      npcMarrowCells: this.marrowKit.summonCount('npc'),
-      npcMarrowMasts: this.marrowKit.mastCount('npc'),
-      npcMarrowInflammation: this.marrowKit.inflammationOf('npc'),
-      npcMarrowTcellArmed: this.marrowKit.isTcellArmed('npc'),
-      npcMarrowBrainstemSlot: this.marrowKit.npcBrainstemSlot(),
-
-      // Tempest: altitude, charges and every combination worth flying for are the kit's to
-      // know, so the bot is handed them rather than left to re-derive the geometry.
-      npcTempestAirborne: this.tempestKit.isAirborne('npc'),
-      npcTempestCharges: this.tempestKit.galeCharges('npc'),
-      npcTempestFronts: this.tempestKit.frontCount('npc'),
-      npcTempestCanSlam: this.tempestKit.canFrontSlam('npc'),
-      npcTempestLandingSoon: this.tempestKit.landingSoon('npc'),
-      npcTempestGrabbing: this.tempestKit.isGrabbing('npc'),
-      npcTempestEyeLive: this.tempestKit.eyeLive('npc'),
-      tempestCurrentPoint: this.tempestKit.currentSeek('npc') ?? undefined,
-      npcTempestWallShot: this.tempestKit.wallShot('npc') ?? undefined,
-      tempestFloatPoint: this.tempestKit.floatPoint('npc') ?? undefined,
-      npcTempestCloudShot: this.tempestKit.cloudShot('npc'),
-      npcTempestCycloneReady: this.tempestKit.cycloneReady('npc'),
-      npcTempestUppercutSlot: this.tempestKit.npcUppercutSlot(),
-      tempestJuggleShot: this.tempestKit.juggleShot('npc') ?? undefined,
-
-      // Technology: an open console, a ban that would land, a file to haul, a target that cannot leave.
-      npcTechConsoleOpen: this.techKit.npcConsoleOpen(),
-      npcTechBanLive: this.techKit.npcBanLive(),
-      npcTechZipAdrift: this.techKit.npcZipAdrift(),
-      npcTechTargetPinned: this.techKit.npcTargetPinned(),
-
-      // Myth: the shards, every open window, and where to stand to be run over by its own beast.
-      npcMythShards: this.mythKit.shardsOf('npc'),
-      npcMythTipStunLive: this.mythKit.tipStunLive('npc'),
-      npcMythTruthWindow: this.mythKit.truthWindowOpen('npc'),
-      npcMythIndomitable: this.mythKit.indomitable('npc'),
-      npcMythParrying: this.mythKit.parrying('npc'),
-      npcMythParryCue: this.mythKit.is('npc') ? this.mythKit.parryCue('npc') : false,
-      npcMythBeastLive: this.mythKit.beastLive('npc'),
-      npcMythDestiny: this.mythKit.destinyLive('npc'),
-      npcMythCheerClose: this.mythKit.cheerClose('npc'),
-      npcMythVulnStacks: this.mythKit.vulnStacksOn(this.player),
-      mythFlipPoint: this.mythKit.flipPoint('npc') ?? undefined,
-      npcMythWormSlot: this.mythKit.npcWormSlot(),
-      npcMythLastStand: this.mythKit.standLive('npc'),
-      mythPortalPoint: this.mythKit.portalPoint('npc') ?? undefined,
-
-      // Psychic: the board is the kit's. It plans which piece to move where and where to stand
-      // the next one, so the AI never has to know how a bishop moves.
-      npcPsychicMove: this.psychicKit.npcMove(),
-      npcPsychicQueen: this.psychicKit.npcIsQueen(),
-      npcPsychicPieces: this.psychicKit.npcPieceCount(),
-      npcPsychicBishopAt: this.psychicKit.npcPlaceFor('bishop'),
-      npcPsychicKnightAt: this.psychicKit.npcPlaceFor('knight'),
-      npcPsychicRookAt: this.psychicKit.npcPlaceFor('rook'),
-      npcPsychicMasterySlot: this.psychicKit.npcMasterySlot(),
-      npcPsychicCheckmate: this.psychicKit.npcCheckmateSetup(),
-
-      // Radiation: two chains the arena cannot see (tracers planted, flare gun out), the Barrage
-      // channel, and the three synergies the kit computes: a dosed target (rod stuns, Barrage hits
-      // for 8), a stunned one (a lock it cannot walk out of), and an airdrop the bunker can eat.
-      npcRadiationTracers: this.radiationKit.tracersOn('npc'),
-      npcRadiationFlares: this.radiationKit.flaresOut('npc'),
-      npcRadiationBarraging: this.radiationKit.isBarraging('npc'),
-      npcRadiationTargetDosed: this.radiationKit.targetIrradiated('npc'),
-      npcRadiationTargetStunned: this.radiationKit.targetStunned('npc'),
-      npcRadiationNeedsCover: this.radiationKit.needsCover('npc'),
-      npcRadiationSheltered: this.radiationKit.isSheltered('npc'),
-      npcRadiationFlickReady: this.radiationKit.flickReady('npc'),
-      npcRadiationWantsDose: this.radiationKit.wantsDose('npc'),
-      npcRadiationKeepDose: this.radiationKit.keepDose('npc'),
-      npcRadiationDummySlot: this.radiationKit.npcDummySlot(),
-      npcRadiationDummyCoverReady: this.radiationKit.npcDummyCoverReady(),
-
-      // Bind: souls to walk to and chain, what to drink, and how much the ritual would be paid.
-      npcBindEyesOpen: this.bindKit.npcEyesOpen(),
-      npcBindSiphoning: this.bindKit.npcSiphoning(),
-      npcBindSouls: this.bindKit.npcSoulCount(),
-      npcBindOffering: this.bindKit.npcOffering(),
-      npcBindRevenants: this.bindKit.npcRevenants(),
-      npcBindSeek: this.bindKit.npcSoulSeek() ?? undefined,
-      npcBindChainAim: this.bindKit.npcBindAim() ?? undefined,
-      npcBindSiphonAim: this.bindKit.npcSiphonAim() ?? undefined,
-      npcBindIdolSlot: this.bindKit.npcIdolSlot() ?? undefined,
-      // Slime: the bot's whole decision surface is what its one hand is currently able to do.
-      npcSavorForm: this.savorKit.npcForm(),
-      npcSavorAiming: this.savorKit.npcAiming(),
-      npcSavorRacing: this.savorKit.npcRacing(),
-      npcSavorLoanLive: this.savorKit.npcLoanLive(),
-      npcSavorWound: this.savorKit.npcWound(),
-      npcSavorStacks: this.savorKit.npcStacks(),
-      npcSavorCandies: this.savorKit.npcCandiesOut(),
-      npcSavorTargetDrained: this.savorKit.npcTargetDrained(),
-    };
+    const aiState = buildNpcAiState(this, time);
 
     // ── World Shift steering ──────────────────────────────────────
     // The map is allowed to override where the bot walks (a campfire it is about
@@ -12766,215 +5487,7 @@ export class ArenaScene extends Phaser.Scene {
     // Campaign shop items with a per-second cost (Hot Sauce and friends).
     this.itemsKit?.update(delta);
 
-    // ── Update HUD cooldown bars ─────────────────────────────────
-    this.updatePlayerHpBar();
-    this.statusHudKit.update(delta);
-    this.trayFx?.update(time);
-
-    for (const entry of this.abilityBars) {
-      // Creation's Build Mode borrows all five slots for a second loadout with its own
-      // timers, so it gets first refusal on every card before the per-ability chain below.
-      // Registered kits likewise own their cards' fill when they return a ratio.
-      const buildRatio = (this.playerIs('creation')
-        ? this.creationKit.buildModeBarRatio(entry.abilityId, time) : null) ?? this.kits.barRatio(entry.abilityId, time);
-      if (buildRatio !== null) {
-        entry.fill.setSize(entry.maxWidth * buildRatio, entry.fill.height);
-      } else if (entry.abilityId === 'heatwave') {
-        entry.fill.setSize(entry.maxWidth * this.fireKit.getHeatwaveCooldownRatio(time), entry.fill.height);
-      } else if (entry.abilityId === 'siphon') {
-        entry.fill.setSize(entry.maxWidth * this.waterKit.getSiphonCooldownRatio(time), entry.fill.height);
-      } else if (entry.abilityId === 'turret') {
-        entry.fill.setSize(entry.maxWidth * this.oilKit.getTurretCooldownRatio(time), entry.fill.height);
-      } else if (entry.abilityId === 'reap') {
-        entry.fill.setSize(entry.maxWidth * this.lifeKit.getReapCooldownRatio(time), entry.fill.height);
-      } else if (entry.abilityId === 'dust-screen') {
-        entry.fill.setSize(entry.maxWidth * this.earthKit.getDustScreenCooldownRatio(time), entry.fill.height);
-      } else if (entry.abilityId === 'shadow-beacon') {
-        entry.fill.setSize(entry.maxWidth * this.shadowKit.getShadowBeaconCooldownRatio(time), entry.fill.height);
-      } else if (entry.abilityId === 'curling-bomb') {
-        entry.fill.setSize(entry.maxWidth * this.iceKit.getCurlingBombCooldownRatio(time), entry.fill.height);
-      } else if (entry.abilityId === 'kinetic-bomb') {
-        entry.fill.setSize(entry.maxWidth * this.electricityKit.getKineticBombCooldownRatio(time), entry.fill.height);
-      } else if (entry.abilityId === 'starfall') {
-        entry.fill.setSize(entry.maxWidth * this.gravityKit.getStarfallCooldownRatio(time), entry.fill.height);
-      } else if (entry.abilityId === 'crystal-shredder') {
-        entry.fill.setSize(entry.maxWidth * this.crystalKit.getShredderCooldownRatio(time), entry.fill.height);
-      } else if (entry.abilityId === 'steel-shield') {
-        entry.fill.setSize(entry.maxWidth * this.metalKit.getSteelShieldCooldownRatio(time), entry.fill.height);
-      } else if (entry.abilityId === 'shed-skin') {
-        entry.fill.setSize(entry.maxWidth * this.slimeKit.getShedRatio(), entry.fill.height);
-      } else if ((entry.abilityId === 'growth-virus' || entry.abilityId === 'spore-spray')
-          && this.playerIs('growth') && this.growthKit.hasSweating()) {
-        entry.fill.setSize(entry.maxWidth * this.growthKit.getChargeBarRatio(entry.abilityId, time), entry.fill.height);
-      } else if (entry.abilityId === 'test-dummy') {
-        entry.fill.setSize(entry.maxWidth * this.radiationKit.getDummyCooldownRatio(), entry.fill.height);
-      } else if (entry.abilityId === ARK_ID) {
-        entry.fill.setSize(entry.maxWidth * this.passionKit.getArkCooldownRatio(), entry.fill.height);
-      } else if (entry.abilityId === 'forte-piano') {
-        entry.fill.setSize(entry.maxWidth * this.soundKit.getPianoCooldownRatio(), entry.fill.height);
-      } else if (entry.abilityId === 'mag-lev') {
-        entry.fill.setSize(entry.maxWidth * this.magnetKit.getMagLevCooldownRatio(), entry.fill.height);
-      } else if (this.playerIs('magnet') && entry.abilityId.startsWith('magnet-')) {
-        entry.fill.setSize(entry.maxWidth * this.magnetKit.getBarRatio(entry.abilityId), entry.fill.height);
-      } else if (entry.abilityId === 'time-bomb') {
-        entry.fill.setSize(entry.maxWidth * this.timeKit.getBombCooldownRatio(time), entry.fill.height);
-      } else if (entry.abilityId === 'echo-bloom') {
-        entry.fill.setSize(entry.maxWidth * this.echoKit.getBloomCooldownRatio(time), entry.fill.height);
-      } else if (entry.abilityId === 'killer-kebab') {
-        entry.fill.setSize(entry.maxWidth * this.lightKit.getKebabCooldownRatio(time), entry.fill.height);
-      } else if (entry.abilityId === 'grave-mistake') {
-        entry.fill.setSize(entry.maxWidth * this.soulKit.getGraveMistakeCooldownRatio(time), entry.fill.height);
-      } else if (entry.abilityId === 'mortar-command') {
-        entry.fill.setSize(entry.maxWidth * this.creationKit.getMortarCooldownRatio(time), entry.fill.height);
-      } else if (entry.abilityId === 'atom-nhilego') {
-        entry.fill.setSize(entry.maxWidth * this.rubberKit.getAtomNhilegoCooldownRatio(time), entry.fill.height);
-      } else if (entry.abilityId === 'overload') {
-        entry.fill.setSize(entry.maxWidth * this.gunpowderKit.getOverloadCooldownRatio(time), entry.fill.height);
-      } else if (entry.abilityId === 'plague-pal') {
-        entry.fill.setSize(entry.maxWidth * this.growthKit.getPalCooldownRatio(), entry.fill.height);
-      } else if (entry.abilityId === 'hijack' || entry.abilityId === 'sub-cutter') {
-        entry.fill.setSize(entry.maxWidth * this.subterfugeKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-      } else if (entry.abilityId === 'smoke-break') {
-        entry.fill.setSize(entry.maxWidth * this.subterfugeKit.getSmokeBreakCooldownRatio(time), entry.fill.height);
-      } else if (entry.abilityId === 'give-life') {
-        entry.fill.setSize(entry.maxWidth * this.clayKit.getGiveLifeCooldownRatio('player'), entry.fill.height);
-      } else if (entry.abilityId === 'beastling') {
-        entry.fill.setSize(entry.maxWidth * this.huntKit.getBeastlingCooldownRatio(time), entry.fill.height);
-      } else if (entry.abilityId === 'no-pain-no-gain') {
-        entry.fill.setSize(entry.maxWidth * this.fortuneKit.getPainCooldownRatio(), entry.fill.height);
-      } else if (entry.abilityId.startsWith('dream-')) {
-        // Sandmen's card is the magazine (or the reload), not a 125ms cooldown — the kit owns it.
-        entry.fill.setSize(entry.maxWidth * this.dreamKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-      } else if (entry.abilityId.startsWith('paint-') || entry.abilityId === 'yin-yang') {
-        // Paint's cards spend much of their life showing a painting window, a canvas clock or
-        // the Masterpiece rather than a cooldown — and Yin-Yang has no Fighter cooldown at all.
-        entry.fill.setSize(entry.maxWidth * this.chalkKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-      } else if (entry.abilityId.startsWith('illusion-') || entry.abilityId === 'masquerade') {
-        // The pane's remaining seconds, the dance's own clock and a mask that has no duration
-        // at all outlast their cooldowns.
-        entry.fill.setSize(entry.maxWidth * this.illusionKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-      } else if (entry.abilityId.startsWith('ruin-') || entry.abilityId === 'screeching-steel') {
-        // The spike ring's two-second fuse is the only thing worth counting on these cards, and
-        // Screeching Steel runs on the kit's own clock.
-        entry.fill.setSize(entry.maxWidth * this.ruinKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-      } else if (entry.abilityId.startsWith('paper-') || entry.abilityId === 'restructure') {
-        // The click is gated by the Alien book's burst and reload rather than by its own
-        // cooldown whenever that book is open, and a torn body's card counts the rebuild rather
-        // than a cooldown nobody can spend — so the kit decides what these cards are counting.
-        entry.fill.setSize(entry.maxWidth * this.paperKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-      } else if (entry.abilityId.startsWith('dune-') || entry.abilityId === 'tempered-temptation') {
-        // The click counts a reload the golden orb can halve, the two obby cards count how much
-        // course is left to climb, and the Q counts a fuse and then a worm. Tempered Temptation
-        // counts the glass down while it is up and its own cooldown afterwards.
-        entry.fill.setSize(entry.maxWidth * this.sandKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-      } else if (entry.abilityId.startsWith('fortune-')) {
-        // Advance fills with the purse as well as the cooldown, and Rebirth fills with the tycoon.
-        entry.fill.setSize(entry.maxWidth * this.fortuneKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-      } else if (entry.abilityId.startsWith('myth-')) {
-        // In Final Destiny the five cards are the five guns, and E's card counts the recast
-        // window while a shard could still spend it.
-        entry.fill.setSize(entry.maxWidth * this.mythKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-      } else if (entry.abilityId.startsWith('ink-')) {
-        // Skedaddle's run, the anvil's pull and hold, and Click+'s count to the thrown hand.
-        entry.fill.setSize(entry.maxWidth * this.inkKit.getBarRatio(entry.abilityId), entry.fill.height);
-      } else if (entry.abilityId.startsWith('string-')) {
-        // R stays lit while the hex strand is out: the press snaps it.
-        entry.fill.setSize(entry.maxWidth * this.stringKit.getBarRatio(entry.abilityId), entry.fill.height);
-      } else if (entry.abilityId.startsWith('memory-')) {
-        // E fills with the cane's spin, R stays lit while the line sweeps, F with the recording,
-        // and Q counts Trauma's window.
-        entry.fill.setSize(entry.maxWidth * this.memoryKit.getBarRatio(entry.abilityId), entry.fill.height);
-      } else if (entry.abilityId.startsWith('astra-')) {
-        // Q is the mass bar and F the comet's spin; in the Singularity each card is that form's clock.
-        entry.fill.setSize(entry.maxWidth * this.astraKit.getBarRatio(entry.abilityId), entry.fill.height);
-      } else if (entry.abilityId.startsWith('pressure-')) {
-        // A held key shows the pressure it has built, the click the gear (Click+), and Release
-        // its bank — all only once the cooldown underneath is done.
-        entry.fill.setSize(entry.maxWidth * this.pressureKit.getBarRatio(entry.abilityId), entry.fill.height);
-      } else if (entry.abilityId.startsWith('tempest-')) {
-        // The click is two charges earned by walking, and the Q is a three-second hold — the
-        // kit decides what every card is showing.
-        entry.fill.setSize(entry.maxWidth * this.tempestKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-      } else if (entry.abilityId.startsWith('marrow-')) {
-        // F is a strike until Dendricles arms it, and the kit decides what every card is showing.
-        entry.fill.setSize(entry.maxWidth * this.marrowKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-      } else if (entry.abilityId === 'wax-smoke-out') {
-        // Wax Mastery: a held smoker, so the card is what is left in it.
-        entry.fill.setSize(entry.maxWidth * this.waxKit.getSmokeRatio(), entry.fill.height);
-      } else if (entry.abilityId.startsWith('death-') || entry.abilityId === 'delay-the-inevitable') {
-        // A blade being held out, the ten seconds of a deal and the mastery's eight all outlast
-        // their own cooldowns, so the kit decides what those cards are counting.
-        entry.fill.setSize(entry.maxWidth * this.deathKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-      } else if (entry.abilityId.startsWith('depths-') || entry.abilityId === 'release-the-kraken') {
-        // The line coming in, the drowning clock, the shark's eight seconds and the kraken's
-        // twenty-five all outlast their own cooldowns, so the kit decides what these count.
-        entry.fill.setSize(entry.maxWidth * this.depthsKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-      } else if (entry.abilityId.startsWith('passion-')) {
-        // Devotion: a held sermon, two bottles of holy water and the chariot's wind-up.
-        entry.fill.setSize(entry.maxWidth * this.passionKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-      } else if (entry.abilityId.startsWith('bind-') || entry.abilityId === 'false-idol') {
-        // False Idol (mastery) is cast off the kit's own timer, not the cooldown map.
-        entry.fill.setSize(entry.maxWidth * this.bindKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-      } else if (entry.abilityId.startsWith('magma-')) {
-        // The click's charges, drawn pistols, the numb window, an erupting core and the hull
-        // all outlast their own cooldowns, so the kit decides what these five cards count.
-        entry.fill.setSize(entry.maxWidth * this.magmaKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-      } else if (entry.abilityId.startsWith('justice-') || entry.abilityId === 'vigilante-vengeance') {
-        // Sheer Will, Flight and a hooked chain are states, not cooldowns, and Vigilante
-        // Vengeance rides a private timer rather than the cooldown map — the kit owns the bar.
-        entry.fill.setSize(entry.maxWidth * this.justiceKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-      } else if (entry.abilityId.startsWith('hunt-')) {
-        // Blast counts charges and Q counts the beast's own clock, so the kit owns every hunt bar.
-        entry.fill.setSize(entry.maxWidth * this.huntKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-      } else if (entry.abilityId.startsWith('emotion-')) {
-        // Euphoria's card fills with its wind-up and Nationalism's drains with the standard.
-        entry.fill.setSize(entry.maxWidth * this.emotionKit.getBarRatio(entry.abilityId), entry.fill.height);
-      } else if (entry.abilityId === 'pre-move') {
-        // Pre-move is on the kit's own clock: the card shows the choosing/armed window, then
-        // the cooldown.
-        entry.fill.setSize(entry.maxWidth * this.psychicKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-      } else if (entry.abilityId === 'unstable-orbital') {
-        entry.fill.setSize(entry.maxWidth * this.plasmaKit.getOrbitalCooldownRatio(time), entry.fill.height);
-      } else if (entry.abilityId === 'tarot-of-fate') {
-        entry.fill.setSize(entry.maxWidth * this.fateKit.getTarotCooldownRatio(time), entry.fill.height);
-      } else if ((entry.abilityId === 'fate-dice-of-doom' || entry.abilityId === 'fate-cursed-talisman')
-          && this.playerIs('fate') && this.fateKit.isCurseLocked(entry.abilityId)) {
-        // Purging curse holds these shut for 20s, well past their own cooldowns.
-        entry.fill.setSize(entry.maxWidth * this.fateKit.getCurseLockRatio(entry.abilityId, time), entry.fill.height);
-      } else if (entry.abilityId === 'flame-body') {
-        entry.fill.setSize(this.fireKit.isFlameBodyActive() ? entry.maxWidth : 0, entry.fill.height);
-      } else if (entry.abilityId === 'splash') {
-        if (this.waterKit.isSplashActive(time)) {
-          entry.fill.setSize(entry.maxWidth, entry.fill.height);
-        } else {
-          entry.fill.setSize(entry.maxWidth * this.player.getCooldownRatio('splash'), entry.fill.height);
-        }
-      } else if (entry.abilityId === 'cloud-cover' && this.airKit.isCloaked('player')) {
-        // While the cloak is on the card is its health, not a cooldown.
-        entry.fill.setSize(entry.maxWidth * this.airKit.getCoverRatio(), entry.fill.height);
-      } else if (entry.abilityId === 'tornado-blade' && this.airKit.isBladeActive('player')) {
-        // Likewise the Blade: the card is the stamina it is spinning on.
-        entry.fill.setSize(entry.maxWidth * this.airKit.getBladeRatio(), entry.fill.height);
-      } else if (entry.abilityId === 'grav-bomb') {
-        if (this.gravityKit.isGravBombHolding()) {
-          entry.fill.setSize(entry.maxWidth * this.player.chargeRatio, entry.fill.height);
-        } else {
-          entry.fill.setSize(entry.maxWidth * this.player.getCooldownRatio('grav-bomb'), entry.fill.height);
-        }
-      } else if (entry.abilityId === 'time-remain' && this.timeKit.isRemainPurgeLocked()) {
-        entry.fill.setFillStyle(0x555555, 0.6);
-        entry.fill.setSize(entry.maxWidth, entry.fill.height);
-        if (!entry.lockedIcon) {
-          entry.lockedIcon = this.add.text(
-            entry.fill.x, entry.fill.y, '🔒',
-            { fontSize: '10px', fontFamily: 'Arial' },
-          ).setOrigin(0.5).setDepth(entry.fill.depth + 1);
-        }
-        entry.lockedIcon.setPosition(entry.fill.x, entry.fill.y);
-      } else {
-        entry.fill.setSize(entry.maxWidth * this.player.getCooldownRatio(entry.abilityId, entry.ability), entry.fill.height);
-      }
-    }
+    updateArenaHud(this, time, delta);
 
     // ── Disgraced King ────────────────────────────────────────────────
     // Runs last on purpose: the boss body has `moves = false` and is placed by
@@ -13001,7 +5514,7 @@ export class ArenaScene extends Phaser.Scene {
    * gated on `isNpc` and preserve their exact 1v1 behaviour; everything else
    * applies to whichever Fighter was actually hit.
    */
-  private applyProjectileToEnemy(proj: Projectile, target: Fighter): void {
+  applyProjectileToEnemy(proj: Projectile, target: Fighter): void {
     const isNpc = target === this.npc || (target instanceof BodySection && target.owner === this.npc);
     if (proj.isHeal) return; // heal projectiles don't damage the enemy
     // Kill credit — see Fighter.lastDamageOwner. Stamped before any of the
@@ -13213,7 +5726,7 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   /** Returns the nearest active enemy to (fromX, fromY), or `this.npc` as a positional fallback. */
-  private getNearestEnemy(fromX: number, fromY: number): Fighter {
+  getNearestEnemy(fromX: number, fromY: number): Fighter {
     let best: Fighter = this.npc;
     let bestDist = Infinity;
     for (const e of this.reachableEnemies) {
@@ -13235,7 +5748,7 @@ export class ArenaScene extends Phaser.Scene {
    * flight. Fighters are never touched by this: husks, bots and players are enemies, not
    * structures, and they take the ring's damage like anyone else.
    */
-  private purgeSummonsInCircle(
+  purgeSummonsInCircle(
     cx: number, cy: number, radius: number, exceptOwner: 'player' | 'npc',
     report?: (px: number, py: number) => void,
   ): number {
@@ -13261,7 +5774,7 @@ export class ArenaScene extends Phaser.Scene {
    * form knows how to end it without stranding a texture swap, an ability tray or a damage
    * absorber behind, so each one answers `revertForms` for its own.
    */
-  private revertFormsOn(f: Fighter): string[] {
+  revertFormsOn(f: Fighter): string[] {
     // Every kit that owns a *form* — a body a fighter transformed into, not a buff they are
     // wearing. Elements whose strongest state is a window, a stance-flavoured status or a thing
     // they built (Sound's performance bar, Chalk's Masterpiece, Death's sheath, Bind's wrath,
@@ -13277,7 +5790,7 @@ export class ArenaScene extends Phaser.Scene {
     return broken;
   }
 
-  private damagePlayerTargets(cx: number, cy: number, radius: number, damage: number, color: number): void {
+  damagePlayerTargets(cx: number, cy: number, radius: number, damage: number, color: number): void {
     this.waterKit.notifyAoe(cx, cy, radius, damage, 'player');
     for (const t of this.reachableEnemies) {
       if (!t.active || t.hp <= 0) continue;
@@ -13289,7 +5802,7 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   /** Same AoE as damagePlayerTargets, but reports how many targets it hit and killed. */
-  private damagePlayerTargetsCounted(
+  damagePlayerTargetsCounted(
     cx: number, cy: number, radius: number, damage: number, color: number,
   ): { hits: number; kills: number } {
     let hits = 0;
@@ -13309,12 +5822,12 @@ export class ArenaScene extends Phaser.Scene {
   // ── Secret-mode plumbing ─────────────────────────────────────────
 
   /** Register a body a secret mode brought with it (map husks, Duo's partner). */
-  private addMapEnemy(f: Fighter): void {
+  addMapEnemy(f: Fighter): void {
     this.enemies.push(f);
     this.enemyGroup.add(f, true);
   }
 
-  private removeMapEnemy(f: Fighter): void {
+  removeMapEnemy(f: Fighter): void {
     this.enemies = this.enemies.filter((e) => e !== f);
     this.enemyGroup.remove(f, false, false);
   }
@@ -13324,7 +5837,7 @@ export class ArenaScene extends Phaser.Scene {
    * expires and reads exactly like every other hazard on the floor. Summoner's
    * bursting zombielings are the only thing that leaves one.
    */
-  private spawnToxicPuddle(x: number, y: number, radius: number, durationMs: number): void {
+  spawnToxicPuddle(x: number, y: number, radius: number, durationMs: number): void {
     const sprite = this.add.circle(x, y, radius, 0x33cc22, 0.5).setDepth(2)
       .setStrokeStyle(1, 0x77ee44, 0.5);
     this.tweens.add({ targets: sprite, fillAlpha: 0.15, duration: durationMs });
@@ -13361,7 +5874,7 @@ export class ArenaScene extends Phaser.Scene {
     }
   }
 
-  private dealAoeDamageFromOwner(cx: number, cy: number, radius: number, damage: number, owner: 'player' | 'npc', except?: Fighter): void {
+  dealAoeDamageFromOwner(cx: number, cy: number, radius: number, damage: number, owner: 'player' | 'npc', except?: Fighter): void {
     // Any AoE can chip Fear's rune and its marble statues.
     this.kits.notifyAoeDamage(cx, cy, radius, owner, damage);
     // ...and an Illusion Guise clone, which banks the blast rather than taking it.
@@ -13407,7 +5920,7 @@ export class ArenaScene extends Phaser.Scene {
     }
   }
 
-  private spawnFloatingText(x: number, y: number, label: string, color: string): void {
+  spawnFloatingText(x: number, y: number, label: string, color: string): void {
     const txt = this.add.text(x, y, label, {
       fontSize: '12px', fontFamily: 'monospace', color, stroke: '#000033', strokeThickness: 3,
     }).setOrigin(0.5).setDepth(30);
