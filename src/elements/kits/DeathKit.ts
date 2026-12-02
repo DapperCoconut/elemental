@@ -53,8 +53,10 @@ const STYX_LIFE_MS = 1500;
 const STYX_HIT_R = 17;
 const STYX_MS = 3000;
 const STYX_MAX = 3;
-/** Slow *and* damage cut, per stack. */
+/** Damage cut, per stack. */
 const STYX_STEP = 0.15;
+/** Slow, per stack — gentler than the damage cut. */
+const STYX_SLOW_STEP = 0.08;
 /** Three stars, three stacks — but only if all three connect. */
 const STYX_COUNT = 3;
 /** Angle between adjacent stars. ~14°, so the fan is a cone rather than a wall. */
@@ -74,6 +76,8 @@ const DISARM_HASTE_MS = 5000;
 const DISARM_HASTE = 1.30;
 /** How long the yellow afterimage hangs in the air after the blade has gone. */
 const DISARM_AFTER_MS = 700;
+/** Anyone caught in Disarm's arc cannot be branded by Styx for this long. */
+const DISARM_STYX_IMMUNE_MS = 5000;
 
 // ── Riposte (R) ──────────────────────────────────────────────────────────────
 const RIPOSTE_MS = 3000;
@@ -576,6 +580,8 @@ export class DeathKit {
   private afterimages: Afterimage[] = [];
   /** Brands, per the side that applied them. Both sides can be Death at once. */
   private marks: Record<Owner, Map<Fighter, Mark>> = { player: new Map(), npc: new Map() };
+  /** Bodies a Disarm arc caught, per the side that swung it: no Styx brand lands until the time. */
+  private styxImmune: Record<Owner, Map<Fighter, number>> = { player: new Map(), npc: new Map() };
   /**
    * What each body has lost, keyed by the body rather than by who took it. Legs and arms are a
    * property of the person standing there, not of the reaper — and the two-limb budget is a
@@ -880,6 +886,7 @@ export class DeathKit {
     this.halves = [];
     this.afterimages = [];
     this.marks = { player: new Map(), npc: new Map() };
+    this.styxImmune = { player: new Map(), npc: new Map() };
     this.amputations.clear();
     this.weapons = [];
     this.bleeds = { player: new Map(), npc: new Map() };
@@ -1176,6 +1183,7 @@ export class DeathKit {
       const to = Math.atan2(t.y - f.y, t.x - f.x);
       if (Math.abs(Phaser.Math.Angle.Wrap(to - ang)) > DISARM_HALF) continue;
       hits++;
+      this.styxImmune[owner].set(t, this.now + DISARM_STYX_IMMUNE_MS);
       this.api.spawnHitFlash(t.x, t.y, this.col(owner)(DEA.after));
       this.fx(owner).spark(t.x, t.y, ang);
 
@@ -1572,6 +1580,7 @@ export class DeathKit {
       s.guardPowered = false;
       s.guardBlocked = 0;
       this.marks[owner].clear();
+      this.styxImmune[owner].clear();
       if (owner === 'player') this.picking = false;
     }
     this.syncDodgeClaim();
@@ -1733,15 +1742,20 @@ export class DeathKit {
     // Ruin's Combo Breaker halves every meter in the game. A brand is a whole stack, so the
     // halving is carried rather than rounded — every other river shot marks nobody.
     if (meterStep(this.fighter(owner), 'styx') <= 0) return;
+    if (this.now < (this.styxImmune[owner].get(victim) ?? 0)) {
+      this.api.showFloatingText(victim.x, victim.y - 40, '🌊 IMMUNE', this.hex(DEA.pale));
+      return;
+    }
     const cur = this.markOn(owner, victim);
     const stacks = Math.min(STYX_MAX, (cur?.stacks ?? 0) + 1);
     this.marks[owner].set(victim, { stacks, until: this.now + STYX_MS });
 
     const pct = Math.round(STYX_STEP * stacks * 100);
+    const slowPct = Math.round(STYX_SLOW_STEP * stacks * 100);
     this.fx(owner).brand(victim.x, victim.y, 24, 10);
     this.api.spawnHitFlash(victim.x, victim.y, this.col(owner)(DEA.styx));
     this.api.showFloatingText(victim.x, victim.y - 40, `🌊 STYX ×${stacks}`, this.hex(DEA.styx));
-    this.api.showFloatingText(victim.x, victim.y - 24, `−${pct}% SPEED · −${pct}% DAMAGE`, this.hex(DEA.deep));
+    this.api.showFloatingText(victim.x, victim.y - 24, `−${slowPct}% SPEED · −${pct}% DAMAGE`, this.hex(DEA.deep));
     Sfx.playAt('status-slow', victim.x, { volume: 0.6, rate: 1 + stacks * 0.12 });
   }
 
@@ -3366,24 +3380,25 @@ export class DeathKit {
     // Branded — on you, by them.
     const onMe = this.markOn('npc', p);
     const myPct = onMe ? Math.round(STYX_STEP * onMe.stacks * 100) : 0;
+    const mySlow = onMe ? Math.round(STYX_SLOW_STEP * onMe.stacks * 100) : 0;
     this.api.setStatusIndicator('death-styx-on-me', onMe ? {
       name: 'Styx', emoji: '🌊', color: DEA.styx,
-      description: `The river is in you: ${myPct}% slower and ${myPct}% less damage against whoever branded you. Three stacks, three seconds each, refreshed by every shot.`,
+      description: `The river is in you: ${mySlow}% slower and ${myPct}% less damage against whoever branded you. Three stacks, three seconds each, refreshed by every shot.`,
       until: onMe.until, count: onMe.stacks, priority: 8,
     } : null);
 
     // Branded — by you, on them. Worth a box of its own: it is the whole reason you survive.
-    let theirs: { stacks: number; until: number; pct: number } | null = null;
+    let theirs: { stacks: number; until: number; pct: number; slow: number } | null = null;
     if (playerIs) {
       for (const [victim, m] of this.marks.player) {
         if (!this.alive(victim) || this.now >= m.until) continue;
         const pct = Math.round(STYX_STEP * m.stacks * 100);
-        if (!theirs || pct > theirs.pct) theirs = { stacks: m.stacks, until: m.until, pct };
+        if (!theirs || pct > theirs.pct) theirs = { stacks: m.stacks, until: m.until, pct, slow: Math.round(STYX_SLOW_STEP * m.stacks * 100) };
       }
     }
     this.api.setStatusIndicator('death-styx-out', theirs ? {
       name: 'Branded', emoji: '⚰️', color: DEA.deep,
-      description: `Your enemy is carrying ${theirs.stacks} Styx stack${theirs.stacks === 1 ? '' : 's'} — ${theirs.pct}% slower, and ${theirs.pct}% less damage against you.`,
+      description: `Your enemy is carrying ${theirs.stacks} Styx stack${theirs.stacks === 1 ? '' : 's'} — ${theirs.slow}% slower, and ${theirs.pct}% less damage against you.`,
       until: theirs.until, count: theirs.stacks, priority: 118,
     } : null);
 
@@ -3573,7 +3588,7 @@ export class DeathKit {
 
     const foe = this.other(owner);
     const m = this.markOn(foe, f);
-    if (m) mult *= Math.max(0.1, 1 - this.amped(f, STYX_STEP * m.stacks));
+    if (m) mult *= Math.max(0.1, 1 - this.amped(f, STYX_SLOW_STEP * m.stacks));
 
     // The upgrade slows, all of them read off the body rather than off the reaper: an open
     // wound, a parting wave still ringing, and the gashes he is dragging behind him.

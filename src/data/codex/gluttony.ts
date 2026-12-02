@@ -63,14 +63,14 @@ const gluttony: ElementCodex = {
         'Throws a big wooden boomerang that flies a full circle out to the cursor and back to your '
         + 'hand. The loop\'s far side is the cursor: its diameter is the distance to it, between 150 '
         + 'and 400px. It takes 0.66 seconds plus 1.5ms per pixel of that diameter to come back, and '
-        + 'the return leg homes onto wherever you are now. It pierces: 12 damage to every enemy it '
+        + 'the return leg homes onto wherever you are now. It pierces: 6 damage to every enemy it '
         + 'passes through, once each per loop. Right-click swaps which way the loop curls.\n\n'
         + '**Re-carve:** throw again while one of yours is in the last stretch of its loop (the final '
         + '28%) and that one does not come home — it swings round and flies a fresh loop out to the '
         + 'cursor, and can cut everything again. Keep timing it and the same boomerang never lands.',
       cast: 'Click (a press — each throw is its own click), at the cursor. Right-click flips the curl. 0.65s cooldown.',
       effects: [
-        { tag: 'damage', label: 'Cut', detail: '12 to each enemy the loop passes through, once per loop.' },
+        { tag: 'damage', label: 'Cut', detail: '6 to each enemy the loop passes through, once per loop.' },
         { tag: 'area', label: 'The loop', detail: 'Diameter = cursor distance, clamped 150–400px. 0.66s + 1.5ms/px round trip.' },
         { tag: 'utility', label: 'Re-carve', detail: 'A throw while one is coming home (last 28% of its loop) sends that one back out on a fresh loop.' },
       ],

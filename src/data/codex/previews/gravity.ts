@@ -787,11 +787,11 @@ export const masteryStarfall: PreviewScript = {
       float(ctx, ctx.cx, ctx.cy - 40, '🌙 STARFALL', '#ccbbee');
     });
 
-    // Twenty stars from random points across the width, all falling at 480 px/s.
+    // Twenty stars from random points across the width, falling at 480 px/s, staggered ~75ms apart.
     let grounded = 0;
     for (let i = 0; i < 20; i++) {
       const x = 20 + Math.random() * (ctx.w - 40);
-      const born = castAt + Math.random() * 260;
+      const born = castAt + i * 75 + Math.random() * 75;
       const g = ctx.adopt(ctx.scene.add.graphics().setDepth(8));
       let hit = false;
       let done = false;

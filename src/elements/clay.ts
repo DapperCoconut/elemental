@@ -22,7 +22,7 @@ const slam: Ability = {
 const rupture: Ability = {
   id: 'clay-rupture',
   name: 'Rupture',
-  description: 'The golem bursts into 8 piercing shards, 25 each, flung in every direction',
+  description: 'The golem bursts into 8 piercing shards, 5 each, flung in every direction',
   displayKey: 'E',
   cooldown: 8000,
   cast(ctx: CastContext) { ctx.clayRupture(); },

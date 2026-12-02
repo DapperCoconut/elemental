@@ -29,7 +29,7 @@ const TREE_STEP = 120;
 const TREE_REGROW_MS = 25_000;
 
 // ── Click: Carverang ─────────────────────────────────────────────────────────
-const CARVE_DAMAGE = 12;
+const CARVE_DAMAGE = 6;
 const LOOP_MIN = 150;
 const LOOP_MAX = 400;
 const LOOP_BASE_MS = 660;

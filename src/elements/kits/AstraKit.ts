@@ -39,8 +39,6 @@ const MASS_MAX = 100;
 const MASS_ABSORB = 0.75;
 /** At full mass the body's radius is this many times its own. */
 const MASS_SIZE = 3.2;
-/** At full mass Astra moves at this fraction of its speed. */
-const MASS_SLOW = 0.5;
 const BODY_R = 22;
 const DUST_MASS = 10;
 const DUST_R = 20;
@@ -327,7 +325,7 @@ export interface AstraArenaApi {
  * Astra — the cracked shell with a dwarf star inside, gathering a body of dust round itself.
  *
  * - **Space Dust** (passive) — dust clouds drift in; walking into one adds to the mass bar. Mass
- *   slows Astra and swells its hitbox, and soaks 75% of every hit, losing itself instead.
+ *   swells Astra's hitbox (without slowing it), and soaks 75% of every hit, losing itself instead.
  * - **Anti-Matter** — a mercury blob that does nothing to a body, and annihilates in a wide
  *   shockwave on anything else physical: a shot, a summon, a held shield, a built wall. Each cast also
  *   blast throws off three photons that chase the cursor and strike what they reach.
@@ -1902,7 +1900,7 @@ export class AstraKit {
 
   // ── Arena readers ──────────────────────────────────────────────────────────
 
-  /** Mass is slow; the finale and the punch's wind-up hold Astra still. */
+  /** Mass no longer slows; the finale and the punch's wind-up hold Astra still. */
   getPlayerSpeedMult(): number { return this.speedMult('player'); }
   getNpcSpeedMult(): number { return this.speedMult('npc'); }
 
@@ -1910,8 +1908,7 @@ export class AstraKit {
     if (!this.isAstra(owner)) return 1;
     const s = this.side(owner);
     if (this.doom || s.punch) return 0;
-    if (s.singSince > 0) return 1;
-    return 1 - MASS_SLOW * Phaser.Math.Clamp(s.mass / MASS_MAX, 0, 1);
+    return 1;
   }
 
   /** Double rewards for beating a bot Astra chose to let out of the black hole. */

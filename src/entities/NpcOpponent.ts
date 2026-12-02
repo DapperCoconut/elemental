@@ -575,10 +575,6 @@ export interface NpcAiState {
   pressureCompressPoint?: { x: number; y: number };
   /** Exceed is worth its crash right now. */
   npcPressureExceedReady?: boolean;
-  /** Its own gas is in reach of its sparks and the chain of clouds ends on the target: hold a key to 100. */
-  npcPressureIgnite?: boolean;
-  /** It is holding for the sparks: stand here, back to the cloud, until they have caught. */
-  pressureStandPoint?: { x: number; y: number };
 
   // Astra
   /** The black hole, the finale or a comet being swung — the kit has the bot's hands. */
@@ -1479,10 +1475,8 @@ export class NpcOpponent extends Fighter {
     }
 
     // ── Pressure: walking into its own pain orb (R+ Compression Charge) ──
-    // …or standing its ground with its back to its own gas while a held key throws sparks into it.
-    const pressureSeek = aiState.pressureStandPoint ?? aiState.pressureCompressPoint;
-    if (pressureSeek) {
-      const seek = pressureSeek;
+    if (aiState.pressureCompressPoint) {
+      const seek = aiState.pressureCompressPoint;
       const d = Phaser.Math.Distance.Between(this.x, this.y, seek.x, seek.y);
       if (d > 6) {
         const a = Phaser.Math.Angle.Between(this.x, this.y, seek.x, seek.y);
@@ -2089,18 +2083,14 @@ export class NpcOpponent extends Fighter {
   }
 
   /**
-   * Gas (id `pressure`). Every key is a hold, and the kit holds it: `castAbility` starts the charge, the kit
+   * Pressure. Every key is a hold, and the kit holds it: `castAbility` starts the charge, the kit
    * plans the pressure (it knows the breakpoints and the synergies) and lets go when the target is
    * in reach. While it does, the bot's hands are full (`npcPressureCharging`). Synergies first:
    *
-   * - **Gas clouds → sparks → the chain** (`npcPressureIgnite`): Release's jet (and E+ vents)
-   *   leave clouds; when one is in reach of the bot's sparks and the chain from it ends on the
-   *   target, it holds the punch to 100 with its back to the cloud (the kit turns it and pins it
-   *   there, `pressureStandPoint`), the sparks light the chain, and the 100 goes into the target.
    * - **Slam 100 / punch 100 / vent blast → a pinned target**: wind a punch up on it — the kit
-   *   plans as much pressure as the pin leaves time for.
-   * - **Release bank**: the jet is where the gas comes from, so it is vented whenever it will
-   *   land — held back only while F+ makes a 75+ bank worth more kept (harder hits, puddles).
+   *   plans as much pressure as the pin leaves time for, or (E+) a quick 30+ to Shell-Shock it.
+   * - **Release bank**: vent it only when it is not worth more kept (a full bank speeds every
+   *   key; F+ turns 75+ into damage), unless it finishes them or peels them off.
    * - **Pressure Point → Compression** (R+): walk into its own orb (the seek above).
    * - **Exceed → everything at 100**: the kit plans full charges while it runs.
    *
@@ -2122,9 +2112,6 @@ export class NpcOpponent extends Fighter {
     if (aiState.npcPressureCharging) return null;
     const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
 
-    if (!skipSpecials && aiState.npcPressureIgnite) {
-      if (this.castAbility('pressure-punch', buildContext(aimX, aimY))) return 'pressure-punch';
-    }
     if (aiState.npcPressureTargetPinned && dist < 300) {
       if (this.castAbility('pressure-punch', buildContext(aimX, aimY))) return 'pressure-punch';
     }

@@ -1323,6 +1323,7 @@ export class MagmaKit {
     });
 
     this.updateAnchor(owner, ship, time, dt);
+    this.repelBoarders(owner, ship);
 
     // The hull stops shots. Theirs only; yours sail through. Snapshotted, because destroying
     // a child while iterating the live group array skips every other shot.
@@ -1333,6 +1334,33 @@ export class MagmaKit {
       if (!this.onDeck(ship, proj.x, proj.y)) continue;
       this.hurtShip(ship, Math.max(1, proj.damage));
       proj.destroy();
+    }
+  }
+
+  /**
+   * The deck is hers alone: any enemy standing on it is put back over the rail by the shortest
+   * way off — never through a wall, so a ship hugging the top edge sends them out below.
+   */
+  private repelBoarders(owner: Owner, ship: Ship): void {
+    const hw = SHIP_W / 2 - 10, hh = SHIP_H / 2 - 2;
+    const pad = 6;
+    for (const t of this.targetsOf(owner)) {
+      const r = Math.max(8, (t.body as Phaser.Physics.Arcade.Body | null)?.halfWidth ?? 12);
+      const dx = t.x - ship.x, dy = t.y - ship.y;
+      if (Math.abs(dx) >= hw + r || Math.abs(dy) >= hh + r) continue;
+      const exits = [
+        { x: ship.x - hw - r - pad, y: t.y },
+        { x: ship.x + hw + r + pad, y: t.y },
+        { x: t.x, y: ship.y - hh - r - pad },
+        { x: t.x, y: ship.y + hh + r + pad },
+      ].filter((p) => p.x >= this.left && p.x <= this.right && p.y >= this.top && p.y <= this.bottom);
+      if (exits.length === 0) continue;
+      let best = exits[0], bestD = Infinity;
+      for (const p of exits) {
+        const d = Math.abs(p.x - t.x) + Math.abs(p.y - t.y);
+        if (d < bestD) { bestD = d; best = p; }
+      }
+      t.setPosition(best.x, best.y);
     }
   }
 

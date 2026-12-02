@@ -19,7 +19,7 @@ import { Ability, CastContext } from './Ability';
 const carverang: Ability = {
   id: 'wood-carverang',
   name: 'Carverang',
-  description: 'Throw a big wooden boomerang that flies a full loop out to the cursor and back to your hand. 12 damage to everything it passes through — it pierces. Right-click swaps which way the loop curls. Throw again just as one is coming home and the returning boomerang swings round and flies back out to the cursor.',
+  description: 'Throw a big wooden boomerang that flies a full loop out to the cursor and back to your hand. 6 damage to everything it passes through — it pierces. Right-click swaps which way the loop curls. Throw again just as one is coming home and the returning boomerang swings round and flies back out to the cursor.',
   displayKey: 'Click',
   cooldown: 650,
   cast(ctx: CastContext) { ctx.woodCarverang(ctx.targetX, ctx.targetY); },

@@ -57,7 +57,7 @@ const SPLOTCH_LIFE_MS = 1250;
  */
 const SPLOTCH_TICK_MS = 16;
 /** Contact damage per tick for a reference-sized shape. */
-const SPLOTCH_TICK_DMG = 3.5;
+const SPLOTCH_TICK_DMG = 2;
 /** The dab count a "normal" shape has — fewer concentrates the damage, more spreads it. */
 const SPLOTCH_REF_DABS = 10;
 const SPLOTCH_CONC_MIN = 0.3;
@@ -69,7 +69,7 @@ const SPLOTCH_RED_BONUS = 0.9;
 const SPLOTCH_BLUE_SLOW = 0.5;
 const SPLOTCH_SLOW_MS = 1400;
 /** Click+: an all-green shape leaves this much poison a second. */
-const SPLOTCH_GREEN_DPS = 10;
+const SPLOTCH_GREEN_DPS = 5.5;
 const SPLOTCH_DOT_MS = 4000;
 const SHAPE_DAB_R = 5;
 const CANVAS_PX = 220;
@@ -83,7 +83,7 @@ const BRUSH_INK = 55;
 const ORANGE_DRAW_MS = 2000;
 const ORANGE_FUSE_MS = 800;
 const ORANGE_STAGGER_MS = 50;
-const ORANGE_DAMAGE = 10;
+const ORANGE_DAMAGE = 6;
 const ORANGE_RADIUS = 38;
 const ORANGE_STEP = 16;
 const ORANGE_W = 18;
@@ -110,8 +110,8 @@ const WALL_BODY_PAD = 5;
 /** How close the painter has to be to a wall dab to be "touching" it. */
 const WALL_TOUCH_R = 24;
 // R+.
-const WALL_RED_DPS = 14;
-const WALL_RED_THROWER_DMG = 8;
+const WALL_RED_DPS = 8;
+const WALL_RED_THROWER_DMG = 4;
 const WALL_BLUE_MULT = 1.35;
 const WALL_BLUE_TOUCH_MS = 600;
 const WALL_BLUE_HIT_MS = 2500;
@@ -151,7 +151,7 @@ const MP_CANVAS_W = 330;
 const MP_CANVAS_H = 220;
 /** Enough ink to cover the whole sheet — and so the whole floor — with the big brush. */
 const MP_INK = 320;
-const MP_RED_DPS = 18;
+const MP_RED_DPS = 10;
 const MP_GREEN_HPS = 10;
 const MP_GREEN_RESIST = 0.7;
 const MP_BLUE_SPEED = 1.4;
@@ -163,14 +163,14 @@ const CHIP_MAX = 6;
 const CHIP_LIFE_MS = 5000;
 const CHIP_R = 7;
 const CHIP_RED_SPEED = 200;
-const CHIP_RED_DMG = 5;
+const CHIP_RED_DMG = 3;
 const CHIP_RED_ATK_MS = 350;
 const CHIP_RED_REACH = 16;
 const CHIP_BLUE_SPEED = 55;
 const CHIP_BLUE_RANGE = 200;
 const CHIP_BLUE_ATK_MS = 1100;
 const PELLET_SPEED = 320;
-const PELLET_DMG = 10;
+const PELLET_DMG = 6;
 const PELLET_LIFE_MS = 1200;
 const CHIP_GREEN_SPEED = 170;
 const CHIP_GREEN_HPS = 4;

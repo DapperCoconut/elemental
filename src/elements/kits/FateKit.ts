@@ -136,7 +136,7 @@ export const CARD_USES = 3;
 
 export const BASE_HAND_SIZE = 3;
 export const UPGRADED_HAND_SIZE = 4; // R+ "Wonder Glyphs"
-export const DRAW_INTERVAL_MS = 2500;
+export const DRAW_INTERVAL_MS = 5000;
 
 // ── E: Side Shuffle ──
 export const SHUFFLE_DIST = 160;

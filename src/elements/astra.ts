@@ -5,7 +5,7 @@ import { Ability, CastContext } from './Ability';
  * Astra — a test element, reachable only from a cheat-mode save for now.
  *
  * A cracked shell of deep space with a dwarf star inside it, gathering a body of space dust round
- * itself. Mass is the whole kit: it makes Astra slow and huge and soaks most of every hit, it is
+ * itself. Mass is the whole kit: it makes Astra huge and soaks most of every hit, it is
  * what Supernova throws and what Nuclear Fusion feeds — and a full bar of it collapses into the
  * Singularity, a black hole with five abilities of its own.
  *

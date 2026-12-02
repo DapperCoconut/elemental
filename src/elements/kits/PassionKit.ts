@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { Fighter, GAZE_AVERT_CONE } from '../../entities/Fighter';
+import { blockOutOfCircles } from './CircleBlock';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import { Sfx } from '../../audio';
@@ -1554,25 +1555,10 @@ export class PassionKit implements SummonPurgeTarget {
       for (const t of this.targetsOf(c.owner)) {
         const d = Phaser.Math.Distance.Between(t.x, t.y, c.x, c.y);
         if (d >= AURA_R || !this.canMove(t)) continue;
-        const a = d < 0.5 ? Math.random() * Math.PI * 2 : Math.atan2(t.y - c.y, t.x - c.x);
-        const rim = this.rimPoint(c, t, a);
-        // No spot on the rim the body fits (the aura fills a corner): leave it be rather than
-        // fighting the world bounds every frame.
-        if (!rim) continue;
-        const { x: nx, y: ny } = rim;
-        // `reset` zeroes velocity. Hand back everything but the push into the aura, so a body
-        // on the rim slides around it instead of sticking to it.
-        const b = this.body(t);
-        const vx = b?.velocity.x ?? 0;
-        const vy = b?.velocity.y ?? 0;
-        t.setPosition(nx, ny);
-        b?.reset(nx, ny);
-        if (b) {
-          const ox = Math.cos(rim.ang);
-          const oy = Math.sin(rim.ang);
-          const out = vx * ox + vy * oy;
-          b.setVelocity(out < 0 ? vx - out * ox : vx, out < 0 ? vy - out * oy : vy);
-        }
+        // Set down on the nearest clear spot of the rim (inside the arena), keeping velocity
+        // along it. No clear spot at all: leave the body be so it can walk out — never pinned.
+        if (!blockOutOfCircles(this.api.scene, t, [{ x: c.x, y: c.y, r: AURA_R }])) continue;
+        const nx = t.x, ny = t.y;
         if (c.flareUntil < this.now) {
           this.fx(c.owner).blessShot(nx, ny);
           Sfx.playAt('ui-denied', nx, { volume: 0.25, rate: 1.4 });
@@ -1581,31 +1567,6 @@ export class PassionKit implements SummonPurgeTarget {
       }
       this.blessShots(c);
     }
-  }
-
-  /**
-   * Where on the aura's rim to set a body down: straight out along `ang` if it fits inside the
-   * arena, otherwise the nearest rim angle that does. A crucifix planted near a wall has part of
-   * its rim outside the world bounds, and a body pushed there is pushed straight back in by the
-   * bounds every frame — that tug-of-war is what pinned players in place.
-   */
-  private rimPoint(c: Crucifix, t: Fighter, ang: number): { x: number; y: number; ang: number } | null {
-    const wb = this.api.scene.physics.world.bounds;
-    const b = this.body(t);
-    const rx = (b?.halfWidth ?? 22) + 1;
-    const ry = (b?.halfHeight ?? 22) + 1;
-    const fits = (x: number, y: number): boolean =>
-      x >= wb.left + rx && x <= wb.right - rx && y >= wb.top + ry && y <= wb.bottom - ry;
-    const step = Math.PI / 36;
-    for (let k = 0; k <= 36; k++) {
-      for (const sign of k === 0 ? [1] : [1, -1]) {
-        const a = ang + sign * k * step;
-        const x = c.x + Math.cos(a) * AURA_R;
-        const y = c.y + Math.sin(a) * AURA_R;
-        if (fits(x, y)) return { x, y, ang: a };
-      }
-    }
-    return null;
   }
 
   private blessShots(c: Crucifix): void {

@@ -906,12 +906,6 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
    */
   public pressureGroundedUntil = 0;
   /**
-   * Gas (id `pressure`): breathed an enemy's gas for too long — until this `Date.now()` timestamp
-   * the body runs about at random. PressureKit drives the legs on whichever sim moves the body, and
-   * the gas owner's sim deals the damage that comes with it.
-   */
-  public gasPanicUntil = 0;
-  /**
    * Astra R (Celestial Smite): struck by the purple bolt — heavily slowed until this `Date.now()`
    * timestamp. Read through `astraSlowMult()` by every mover.
    */

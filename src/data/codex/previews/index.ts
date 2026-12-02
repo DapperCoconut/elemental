@@ -876,7 +876,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'gluttony:passive:haunting-hollows': gluttony.hauntingHollows,
   'gluttony:passive:sap-hp': gluttony.sapHp,
   'pressure:passive:pressure': pressure.pressureGauge,
-  'pressure:passive:gas': pressure.gasPassive,
   'astra:passive:space-dust': astra.spaceDust,
   'memory:passive:guilt': memory.guilt,
   'quantum:passive:entangled': quantum.entangled,

@@ -2124,7 +2124,7 @@ export const ALL_UPGRADES: ElementUpgrades[] = [
       },
     ],
   },
-  // Gas (id `pressure`, test element). Its first five, 2026-10-25; E and F reworked with the gas, 2026-11-25.
+  // Pressure (test element). Its first five, 2026-10-25.
   {
     elementId: 'pressure',
     upgrades: [
@@ -2139,8 +2139,8 @@ export const ALL_UPGRADES: ElementUpgrades[] = [
       {
         slot: 'e',
         displayKey: 'E',
-        name: 'Gas Vents',
-        description: 'Seismic Slam splits the floor where the gauntlet comes down. The vent lasts 20 seconds and breathes out a fresh gas cloud every 1.3s — up to three vents at once. One spark sets off every cloud they have made.',
+        name: 'Shell-Shock',
+        description: 'Anyone driven into the floor who is hit by one of your abilities charged to 30 or more is knocked loose as normal — and stunned for 5 more seconds.',
         price: 200,
         currency: 'corrupt',
       },
@@ -2156,7 +2156,7 @@ export const ALL_UPGRADES: ElementUpgrades[] = [
         slot: 'f',
         displayKey: 'F',
         name: 'Depressurize',
-        description: 'While Release has 75 or more pressure banked, every hit of yours does 20% more damage and leaves a gas puddle under the target. Puddles are see-through and never fade (up to 12 at once), and anyone who stands in one too long panics like in any other gas.',
+        description: 'While Release has 75 or more pressure banked, every Pressure hit does 20% more damage and bursts a puff of steam off the target: 6 damage and a 25% slow for 1.5s to everyone within 60px of them.',
         price: 500,
         currency: 'corrupt',
       },

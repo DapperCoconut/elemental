@@ -83,7 +83,7 @@ const death: ElementCodex = {
         + 'another Death\'s Riposte can cut one out of the air. 0.62s cooldown.',
       cast: 'Click, aimed at the cursor. 0.62s cooldown. The three stars go out at about 14° apart, so the middle one is straight down the aim.',
       effects: [
-        { tag: 'debuff', label: 'The brand', detail: '−15% move speed and −15% damage dealt per stack, to 3 stacks and −45% of each. One shared 3-second timer, refreshed by every new star that lands.' },
+        { tag: 'debuff', label: 'The brand', detail: '−8% move speed and −15% damage dealt per stack, to 3 stacks: −24% speed and −45% damage. One shared 3-second timer, refreshed by every new star that lands.' },
         { tag: 'damage', label: 'No damage at all', detail: 'Exactly 0. A star cannot finish anybody, cannot break a shield, and cannot proc anything that keys off being hit.' },
         { tag: 'area', label: 'The stars', detail: '780 px/s for 1.5 seconds, landing on anything within 29px of one. Each star is spent on the first body it touches.' },
         { tag: 'utility', label: 'Close range brands to the cap', detail: 'At knife range the cone has not opened yet, so all three connect and the target is at −45% in one throw. At distance the fan means one star, maybe two.' },
@@ -117,13 +117,14 @@ const death: ElementCodex = {
         + 'disarmed, and no stacks means no stun at all. Every stack is removed to pay for it; the cleave '
         + 'is the only thing in the kit that consumes them. It also grants +30% move speed for 5 seconds '
         + 'unconditionally, on the swing, into a crowd or into an empty room, which is why it is always '
-        + 'worth pressing. 6s cooldown.',
-      cast: 'E, aimed at the cursor. A 120° cleave, 126px deep. 6s cooldown.',
+        + 'worth pressing. Everyone caught in the arc is immune to Styx brands for 5 seconds after. 12s cooldown.',
+      cast: 'E, aimed at the cursor. A 120° cleave, 126px deep. 12s cooldown.',
       effects: [
         { tag: 'control', label: 'The stun', detail: '1 second per Styx stack — 3 at the cap — and it is a full lock: velocity pinned at zero and every ability disarmed for the duration. No stacks means no stun at all.' },
         { tag: 'resource', label: 'The brands are spent', detail: 'Every stack is removed to pay for it. The cleave is the only thing in the kit that consumes them.' },
         { tag: 'movement', label: 'The quickening', detail: '+30% move speed for 5 seconds, paid unconditionally on the swing — into a crowd, into a clean target, or into an empty room. It is why the cleave is always worth pressing.' },
         { tag: 'area', label: 'The arc', detail: '126px of reach and 60° either side of the aim, landing on everybody inside it at once.' },
+        { tag: 'cost', label: 'Washed clean', detail: 'Everyone the arc catches cannot be branded by Styx again for 5 seconds.' },
       ],
       upgrade: {
         basics:

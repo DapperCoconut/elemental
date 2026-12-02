@@ -20,7 +20,7 @@ import { Ability, CastContext } from './Ability';
 const styxShurikens: Ability = {
   id: 'death-styx',
   name: 'Styx Shurikens',
-  description: 'Fan three shurikens of the river out in a cone. They deal no damage — instead each one that touches somebody brands them for 3 seconds: 15% slower, and 15% less damage against you. Stacks three times, to 45% of each, so all three landing at close range brands them to the cap in one throw. Passive — Midnight: a clock runs in the corner from the moment the fight starts. When it strikes midnight your enemy dies where they stand, with no catch and no save.',
+  description: 'Fan three shurikens of the river out in a cone. They deal no damage — instead each one that touches somebody brands them for 3 seconds: 8% slower, and 15% less damage against you. Stacks three times, to 24% slower and 45% less damage, so all three landing at close range brands them to the cap in one throw. Passive — Midnight: a clock runs in the corner from the moment the fight starts. When it strikes midnight your enemy dies where they stand, with no catch and no save.',
   displayKey: 'Click',
   cooldown: 620,
   cast(ctx: CastContext) { ctx.deathStyxShot(ctx.targetX, ctx.targetY); },
@@ -29,9 +29,9 @@ const styxShurikens: Ability = {
 const disarm: Ability = {
   id: 'death-disarm',
   name: 'Disarm',
-  description: 'Bring the katana down through everything in front of you, leaving a yellow afterimage hanging in the air. Deals no damage. Anyone caught in the arc is stunned for 1 second per Styx stack they are carrying — 3 seconds at the cap — and every stack is stripped off them to pay for it. You take the 30% speed boost for 5 seconds either way, stacks or no stacks.',
+  description: 'Bring the katana down through everything in front of you, leaving a yellow afterimage hanging in the air. Deals no damage. Anyone caught in the arc is stunned for 1 second per Styx stack they are carrying — 3 seconds at the cap — and every stack is stripped off them to pay for it. You take the 30% speed boost for 5 seconds either way, stacks or no stacks. Anyone caught in the arc cannot be branded by Styx again for 5 seconds.',
   displayKey: 'E',
-  cooldown: 6000,
+  cooldown: 12000,
   cast(ctx: CastContext) { ctx.deathDisarm(ctx.targetX, ctx.targetY); },
 };
 

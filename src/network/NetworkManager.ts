@@ -3,8 +3,8 @@ import type { InvasionFx, HuskStatus } from '../invasion/InvasionKit';
 import type { NetStatusEntry } from './NetStatusSync';
 import type { IslesMsg } from '../isles/net/IslesMsg';
 
-/** Bump when the wire protocol or gameplay sync changes incompatibly. (61: Savor replaces Slime — `savor-*` relays. 64: Venom rework — new cast ids, `venom-*` status timers, `acid-pick/bomb-hold/cluster` relays. 68: Gas — `pressure-gc/gx/gp` relays, `gas-panic` status timer. 69: Magma rework — new cast ids, the click replays cannons/flintlocks. 70: Astra mass rework — new cast ids, `astra-m/pk/eat/boom/cg/cs/cl/cx/out/zap/aura/doom/wind/drag/snap/parry/kneel` relays. 72: Technology rework — `tech-zip` cast id, NetTechMsg rewritten (`ads/adx/mv/bugs/bugx/zipx/restart/console/cmd`). 73: Gold tycoon rework — `fortune-billiards`/`fortune-rebirth` cast ids, `gold-net:` relays, `ghp` in state.) */
-export const NET_PROTOCOL_VERSION = 73;
+/** Bump when the wire protocol or gameplay sync changes incompatibly. (61: Savor replaces Slime — `savor-*` relays. 64: Venom rework — new cast ids, `venom-*` status timers, `acid-pick/bomb-hold/cluster` relays. 68: Gas — `pressure-gc/gx/gp` relays, `gas-panic` status timer. 69: Magma rework — new cast ids, the click replays cannons/flintlocks. 70: Astra mass rework — new cast ids, `astra-m/pk/eat/boom/cg/cs/cl/cx/out/zap/aura/doom/wind/drag/snap/parry/kneel` relays. 72: Technology rework — `tech-zip` cast id, NetTechMsg rewritten (`ads/adx/mv/bugs/bugx/zipx/restart/console/cmd`). 73: Gold tycoon rework — `fortune-billiards`/`fortune-rebirth` cast ids, `gold-net:` relays, `ghp` in state. 74: Gas reverted to Pressure — `pressure-gc/gx/gp` relays and `gas-panic` dropped.) */
+export const NET_PROTOCOL_VERSION = 74;
 
 /** A co-op room holds the host plus up to three guests. PvP still needs exactly two. */
 export const MAX_PLAYERS = 4;

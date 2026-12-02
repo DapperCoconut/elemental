@@ -46,14 +46,14 @@ const PAD = 32;
 /** Where a fighter's body actually stops against the arena wall: the pad plus its 22px radius. */
 const RAIL = PAD + 22;
 
-const GOLEM_SPEED = 285;
+const GOLEM_SPEED = 142;
 const GOLEM_RUSH_SPEED = 650;
 const GOLEM_RADIUS = 35;
 const GOLEM_EASE = 9;
 const SLAM_RADIUS = 118;
 const SLAM_DAMAGE = 20;
 const SLAM_SHOVE = 250;
-const SHARD_DAMAGE = 25;
+const SHARD_DAMAGE = 5;
 const SHARD_SPEED = 475;
 const SHARD_HIT_R = 11;
 const SHARD_LIFE_MS = 1800;

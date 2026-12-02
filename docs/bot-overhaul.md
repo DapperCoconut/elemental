@@ -535,22 +535,16 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
   extra AI beyond the fields above. E+ Brewmaster is kit-played: the bot's Oakbrew puts the cup on
   and `GluttonyKit.updateCooking` drinks it after a random 1.2–3s boil, or spills it on a hit;
   `npcWoodCooking` keeps the rotation off E meanwhile. No mastery yet.
-- **Gas (id `pressure`; was Pressure, renamed + gas added 2026-11-25), steps 3–5.** Every key is a hold, so the kit holds
+- **Pressure (new test element, 2026-10-25), steps 3–5.** Every key is a hold, so the kit holds
   them for the bot: `castAbility` *starts* the charge (`PressureKit.botBegins`), the kit plans the
   pressure (`botPlan`) and lets go in `updateBotHolds` once the plan is reached and the target is
   in reach (or after a 2.5s grace). `npcPressureCharging` keeps the rotation off every key
   meanwhile. Release is banked in the background whenever its hands are free. Synergies, checked
   first: `npcPressureTargetPinned` (target grounded or stunned for >0.9s — slam 100, punch 100,
-  vent blast) → punch, which the kit plans to as much pressure as the pin leaves
-  time for; `npcPressureIgnite` (gas clouds → sparks → chain: an unlit cloud of its own within
-  spark reach and a cloud-to-cloud chain from it that ends on the target, `PressureKit.ignitePlan`)
-  → a punch hold the kit turns into an *ignite hold* — plan 100, pinned at `pressureStandPoint`
-  with its back to the nearest unlit cloud until the sparks have caught, then it turns and the
-  100 goes into the target; `npcPressureVentShot`
-  (≥50 banked and the target in the jet — the jet is where the clouds come from, so the bank is
-  only sat on while F+ makes 75–99 worth more kept, unless it finishes them, peels them off, or
-  they are pinned) → Release; E+ Gas Vents needs no AI (every slam opens one and its clouds feed
-  the ignite check);
+  vent blast, Shell-Shock) → punch, which the kit plans to as much pressure as the pin leaves
+  time for, or (E+) a quick 35 on a grounded target to Shell-Shock it; `npcPressureVentShot`
+  (≥50 banked, target in the jet, and the bank not worth more kept — a full bank's +20% charge
+  rate, F+ at 75+ — unless it finishes them, peels them off, or they are pinned) → Release;
   `npcPressureExceedReady` (inside 320px, above 35% health) → Exceed, after which `botPlan`
   asks for full charges. `pressureCompressPoint` (R+) walks it into its own orb above 50% health.
   Rotation: slam inside 170px, orb 130–460px, punch inside 300px. Movement profile: brawler

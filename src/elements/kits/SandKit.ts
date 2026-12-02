@@ -812,6 +812,13 @@ export class SandKit implements SummonPurgeTarget {
         // `updateMovingPlatforms` — so all that is left is to sit at its height.
         s.z = p.z;
         s.vz = 0;
+        // Standing on your own goal *is* finishing the course, however you got onto it. The
+        // landing normally claims it; this makes sure no route onto the goal can leave the
+        // course unclaimed — and the drop off it, when it comes down, charged as a fall.
+        const c = s.course;
+        if (p.goal && c && p.courseId === c.id && !c.claimed && !this.laneOfPlatform(p)) {
+          this.claimCourse(owner, c, p);
+        }
         return;
       }
     }
@@ -854,9 +861,12 @@ export class SandKit implements SummonPurgeTarget {
       s.fellFromCourse = -1;
       // Unsatiable: the floor is what breaks the chain, whatever the fall cost.
       if (wasFall && !devil) this.breakCombo(owner);
-      // Tempered Temptation: while you are glass, the floor is not a 20. It is the end of you.
-      // The devil still catches you — being caught is not landing.
-      if (wasFall && !devil && this.glassOn(owner)) { this.shatterFighter(owner); return; }
+      // Tempered Temptation: while you are glass, the floor is not a 20. It is the end of you —
+      // but only where the 20 would have applied. A finished course the kit pulls down under
+      // you (or a slab that belongs to no live course) is a free drop for glass too; shattering
+      // someone for the teardown that follows their own win was punishing success.
+      // The devil still catches you — being caught is not landing (`punished` excludes it).
+      if (punished && this.glassOn(owner)) { this.shatterFighter(owner); return; }
       if (devil) {
         if (prevZ > AIRBORNE_Z) {
           this.fx(owner).puff(f.x, f.y + 10, 10, 22, 420, SND.stoneWarmLit);

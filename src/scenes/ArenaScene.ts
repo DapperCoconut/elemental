@@ -733,7 +733,7 @@ export class ArenaScene extends Phaser.Scene {
   private depthsKit!: DepthsKit;
   /** Wood (element id `gluttony`, test element) — managed by GluttonyKit. Sap, birches, sprouts and the scythe. */
   private gluttonyKit!: GluttonyKit;
-  /** Gas (id `pressure`, test element) — managed by PressureKit. Held charges, the gauntlet, orbs, the jet and its gas clouds. */
+  /** Pressure (test element) — managed by PressureKit. Held charges, the gauntlet, orbs, vents and the floor. */
   private pressureKit!: PressureKit;
   /** Astra (test element) — managed by AstraKit. Mass from space dust, antimatter, the comet, the Singularity. */
   private astraKit!: AstraKit;
@@ -2670,7 +2670,7 @@ export class ArenaScene extends Phaser.Scene {
       this.gluttonyKit = new GluttonyKit(gluttonyApi);
     }
 
-    // ── Gas kit (id `pressure`, test element) ─────────────────
+    // ── Pressure kit (test element) ───────────────────────────
     if (this.pressureKit) {
       this.pressureKit.reset();
     } else {
@@ -5877,11 +5877,11 @@ export class ArenaScene extends Phaser.Scene {
       'tempest-front':         0x7fb4ff,
       'tempest-updraft':       0x4f6d99,
       'tempest-forecast':      0xfff3a6,
-      // Gas (id `pressure`): steel for the punch, slab for the slam, pain red, smog purple, and the red-hot boiler.
+      // Pressure: steel for the punch, slab for the slam, pain red, steam, and the red-hot boiler.
       'pressure-punch':        0xc4cad1,
       'pressure-slam':         0x9a8b78,
       'pressure-point':        0xe0232f,
-      'pressure-release':      0xa35be0,
+      'pressure-release':      0xeef1f3,
       'pressure-exceed':       0xff5a36,
       // Astra: mercury antimatter, supernova orange, furnace red, comet ice, the black hole's rim.
       'astra-antimatter':      0xb9c4d6,
@@ -12086,8 +12086,6 @@ export class ArenaScene extends Phaser.Scene {
       npcPressureVentShot: this.pressureKit.npcVentShot(),
       pressureCompressPoint: this.pressureKit.npcCompressPoint() ?? undefined,
       npcPressureExceedReady: this.pressureKit.npcExceedReady(),
-      npcPressureIgnite: this.pressureKit.npcIgniteReady(),
-      pressureStandPoint: this.pressureKit.npcIgniteStand() ?? undefined,
       // Astra: busy hands, where to walk (a comet to catch, dust to gather), and the synergies —
       // mass worth throwing, a furnace with something in it, a comet to call, a full bar to collapse.
       npcAstraBusy: this.astraKit.npcAstraBusy(),

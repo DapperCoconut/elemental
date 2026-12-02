@@ -20,7 +20,7 @@ const astra: ElementCodex = {
       basics:
         'Clouds of space dust drift into the arena — one every 2.2s, up to five of yours at a time. '
         + 'Walk your hitbox into one for 10 mass, shown on the bar over your head (max 100). Mass '
-        + 'makes you slower and much bigger, but it takes 75% of every hit instead of you, losing '
+        + 'makes you much bigger (but no slower), and it takes 75% of every hit instead of you, losing '
         + 'one point per point of damage. Enemies can walk inside your swollen hitbox.',
       effects: [
         { tag: 'resource', label: 'Mass', detail: '0–100. Dust cloud +10, comet shard +8, a shot melted by Nuclear Fusion +5.' },

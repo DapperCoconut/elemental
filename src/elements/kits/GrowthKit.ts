@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { Fighter } from '../../entities/Fighter';
+import { blockOutOfCircles } from './CircleBlock';
 import { CastContext } from '../Ability';
 import { Projectile } from '../../combat/Projectile';
 import { HealthBar } from '../../combat/HealthBar';
@@ -2485,19 +2486,28 @@ export class GrowthKit {
         }
       }
 
-      // Body-block enemy fighters: shove them back out of the wall.
-      for (const t of this.targetsOf(s.owner)) {
+    }
+    this.blockFightersFromSpores();
+    this.separateCrawlingSpores(delta);
+  }
+
+  /**
+   * Spores are walls to the other side's fighters. Each body is resolved against every opposing
+   * spore at once, so a cluster of overlapping spores (or one against the arena edge) sets it
+   * down on a clear spot instead of ping-ponging it — and velocity is kept, so it never sticks.
+   */
+  private blockFightersFromSpores(): void {
+    for (const owner of ['player', 'npc'] as const) {
+      const walls = this.spores
+        .filter((s) => s.owner === owner)
+        .map((s) => ({ x: s.x, y: s.y, r: this.sporeRadius(s) + SPORE_BLOCK_PAD }));
+      if (walls.length === 0) continue;
+      for (const t of this.targetsOf(owner)) {
         if (!t.active || t.hp <= 0) continue;
         if (t.soulWalking) continue; // Bind's Blackened Eyes walks through.
-        const d = Phaser.Math.Distance.Between(s.x, s.y, t.x, t.y);
-        const minD = radius + SPORE_BLOCK_PAD;
-        if (d < minD && d > 0.001) {
-          const nx = (t.x - s.x) / d, ny = (t.y - s.y) / d;
-          (t.body as Phaser.Physics.Arcade.Body).reset(s.x + nx * minD, s.y + ny * minD);
-        }
+        blockOutOfCircles(this.arena.scene, t, walls);
       }
     }
-    this.separateCrawlingSpores(delta);
   }
 
   /** Crawling spores are solid to each other — they jostle apart instead of stacking up. */

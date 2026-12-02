@@ -27,7 +27,7 @@ const splotch: Ability = {
 const orange: Ability = {
   id: 'paint-orange',
   name: 'Volatile Orange',
-  description: 'Paint orange under your cursor for 2s. A moment later the line explodes from where you started to where you finished — 10 dmg a blast.',
+  description: 'Paint orange under your cursor for 2s. A moment later the line explodes from where you started to where you finished — 6 dmg a blast.',
   displayKey: 'E',
   cooldown: 9000,
   cast(ctx: CastContext) { ctx.paintOrange(); },

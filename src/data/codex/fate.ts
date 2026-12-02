@@ -23,13 +23,13 @@ const fate: ElementCodex = {
       name: 'The Hand',
       basics:
         'You play from a hand of 3 cards, or 4 with Wonder Glyphs, drawn at random from the pool, '
-        + 'with one card refilling into an empty slot automatically every 2.5 seconds. Click a card in the '
+        + 'with one card refilling into an empty slot automatically every 5 seconds. Click a card in the '
         + 'fan or press 1–3 (1–4 upgraded) to highlight it; a clicked die acts on whatever is '
         + 'highlighted. Every card is a real playing card that survives 3 throws, tearing a little more '
         + 'each time, and is shredded on the last one.',
       effects: [
         { tag: 'utility', label: 'The hand', detail: '3 cards, or 4 with Wonder Glyphs. Drawn at random from the pool.' },
-        { tag: 'utility', label: 'The refill', detail: '1 card back every 2.5 seconds into an empty slot, automatically.' },
+        { tag: 'utility', label: 'The refill', detail: '1 card back every 5 seconds into an empty slot, automatically.' },
         { tag: 'utility', label: 'Choosing one', detail: 'Click a card in the fan, or press 1–3 (1–4 upgraded), to highlight it. A clicked die acts on the highlighted card.' },
         { tag: 'utility', label: 'Three throws a card', detail: 'Each card can be thrown 3 times before it is shredded. The pips along its foot count what is left, and it frays, rips and stains as it wears. A die rolled 2 repairs it.' },
       ],

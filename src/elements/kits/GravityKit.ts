@@ -122,6 +122,7 @@ const AURA_DURATION_MS = 10000;
 const AURA_MAX_ORBS = 4;
 const STARFALL_COOLDOWN_MS = 18000;
 const STARFALL_FALL_SPEED = 480; // px/s
+const STARFALL_STAGGER_MS = 75; // gap between successive stars landing
 const GROUNDED_DURATION_MS = 10000;
 const GROUNDED_JUMP_DURATION_MS = 420;
 const GROUNDED_JUMP_HEIGHT = 34;
@@ -1256,7 +1257,11 @@ export class GravityKit {
     const W = this.arena.width;
     for (let i = 0; i < 20; i++) {
       const x = 20 + Math.random() * (W - 40);
-      const sprite = scene.add.graphics().setDepth(8).setPosition(x, -20);
+      // Stagger the rain: each star starts higher above the arena so they land one
+      // after another over ~1.5s instead of all at once.
+      const delayS = (i * STARFALL_STAGGER_MS + Math.random() * STARFALL_STAGGER_MS) / 1000;
+      const y = -20 - delayS * STARFALL_FALL_SPEED;
+      const sprite = scene.add.graphics().setDepth(8).setPosition(x, y);
       this.starfallOrbs.push({ sprite, hitSet: new Set(), owner });
     }
   }
