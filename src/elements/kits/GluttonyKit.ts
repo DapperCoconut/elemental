@@ -393,7 +393,7 @@ export class GluttonyKit {
   private isSlowed(f: Fighter): boolean {
     return f.woodSlowMult() < 1 || f.devotionSlowMult() < 1 || f.despressSlowMult() < 1 || f.premoveSlowMult() < 1
       || f.soundDissonanceSlowMult() < 1 || f.dreamSlowMult < 1 || f.paintSlowMult < 1 || f.magnetSlowMult < 1
-      || f.tempestSlowMult < 1 || f.goldSpeedMult < 1 || f.netSpeedMult < 0.999;
+      || f.tempestSlowMult < 1 || f.snowSlowMult < 1 || f.leatherSlowMult < 1 || f.gooSlowMult < 1 || f.goldSpeedMult < 1 || f.netSpeedMult < 0.999;
   }
 
   /** How much more Sap HP `f` may take: health + sap stops at max health plus the overflow. */

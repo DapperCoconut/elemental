@@ -31,6 +31,7 @@ export function wireCombatEvents(arena: ArenaScene): void {
       const proj = a as Projectile;
       const target = b as Fighter;
       if (!proj.active || !target.active || target.hp <= 0) return;
+      if (arena.kits.blocksProjectile(proj)) return;
       if (isStrikeTarget(target)) {
         // A lever, prism or pylon an Isles rule put on the floor: it reports the blow and
         // never takes damage. Either side's shots count.
@@ -106,6 +107,7 @@ export function wireCombatEvents(arena: ArenaScene): void {
   // than on the player: same hit, same riders, multiplied by what that section takes.
   const npcShotHitsPlayer = (proj: Projectile, partMult = 1): void => {
       if (!proj.active || proj.isFromPlayer) return;
+      if (arena.kits.blocksProjectile(proj)) return;
       // Illusion Dance — see the twin check in the enemy overlap above.
       if (arena.player.projectilePhase) return;
       // Invasion co-op: every npc-owned projectile here came out of an ally's
@@ -113,6 +115,7 @@ export function wireCombatEvents(arena: ArenaScene): void {
       // whole stops the on-hit riders — burns, poisons, frost, stuns — as well as
       // the damage, which the block in Fighter.takeDamage alone wouldn't.
       if (arena.player.allyDamageBlocked) return;
+      if (proj.hitOverride?.(arena.player)) return;
       if (arena.growthKit.trySporeBlock('player', proj)) return;
       // Time lasso orb (NPC fires): route to TimeKit
       if (proj.texture.key === 'proj-time-lasso-orb') {

@@ -41,6 +41,52 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   // Ice
   'block-up': ['recast'],
   skate: ['recast'],
+  'snow-shovel': ['recast'],
+  // Leather: hold the click to drag the whip; E again on the reload dial; R again hauls them in
+  'leather-whip': ['hold'],
+  'leather-barrel': ['recast'],
+  'leather-lasso': ['recast'],
+  // Flint: the click is held (and is the barrage under Flaming Hands)
+  'flint-starter': ['hold'],
+  // Laser: hold the click to keep firing
+  'laser-refraction': ['hold'],
+  // Steel: hold the wrench to keep swinging; under Wrangle hold click to aim the turrets, right-click for missiles
+  'steel-wrench': ['hold'],
+  // Authority: hold the baton to keep swinging
+  'authority-cripple': ['hold'],
+  // Gas: hold the click to keep flicking matches; R again turns Full of Gas off
+  'gas-match': ['hold'],
+  'gas-push': ['recast'],
+  // Lead: click again recalls the bullet (and the shrapnel); right-click picks the gun Disposal throws; Q again closes the intake
+  'lead-handgun': ['recast'],
+  'lead-disposal': ['rmb'],
+  'lead-builder': ['recast'],
+  // Amber: hold the click and swing the mouse round to whirl the sling
+  'amber-sling': ['hold'],
+  // Nature: hold the click to keep the thorns growing
+  'nature-thorn': ['hold'],
+  // Magic (id `arcana`): right click opens the element circle menu; R is held to re-pick its spell; F toggles; Life's E is recast to swap
+  'arcana-crux': ['rmb'],
+  'arcana-spellbook': ['recast'],
+  'arcana-side': ['hold'],
+  'arcana-meditate': ['recast'],
+  // Obsidian: hold the click to pull back the bow
+  'obsidian-arrow': ['hold'],
+  // Spore: right-click and drag steers the drone, during Shell Game too
+  'spore-burst': ['hold'],
+  'spore-shell': ['rmb'],
+  // Void: right-click cashes in the hollow (Collapse); hold E for the creature ring
+  'void-shard': ['rmb'],
+  'void-horn': ['hold'],
+  // Corrosion: drag to draw the current; hold E for the rust wheel
+  'crs-current': ['hold'],
+  'crs-rust': ['hold'],
+  // Alcohol: Auto-brewery is a toggle
+  'alcohol-brewery': ['recast'],
+  'steel-wrangle': ['rmb', 'hold'],
+  // Space
+  'space-constrict': ['hold'],
+  'space-swap': ['recast'],
   // Crystal
   'crystal-portal': ['recast'],
   // Soul

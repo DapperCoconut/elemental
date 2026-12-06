@@ -2660,47 +2660,6 @@ export class BootScene extends Phaser.Scene {
     gfx.generateTexture('elem-fortune', 48, 48);
     gfx.clear();
 
-    // Amber — a nugget of resin with a mosquito trapped in it. The nugget is an irregular
-    // polygon, not a circle, with a bevelled lit face and a dark rind; the insect inside is drawn
-    // properly (thorax, abdomen, wings, six legs) because it is the whole idea of the element.
-    const nug = [
-      new Phaser.Geom.Point(24, 2), new Phaser.Geom.Point(41, 12),
-      new Phaser.Geom.Point(45, 30), new Phaser.Geom.Point(33, 45),
-      new Phaser.Geom.Point(13, 44), new Phaser.Geom.Point(3, 28),
-      new Phaser.Geom.Point(7, 10),
-    ];
-    gfx.fillStyle(0x1a0f05, 1);
-    gfx.fillPoints(nug, true);
-    gfx.fillStyle(0x8a4a08, 1);
-    gfx.fillPoints(nug.map((p) => new Phaser.Geom.Point(24 + (p.x - 24) * 0.93, 24 + (p.y - 24) * 0.93)), true);
-    gfx.fillStyle(0xd98b1f, 1);
-    gfx.fillPoints(nug.map((p) => new Phaser.Geom.Point(23 + (p.x - 24) * 0.8, 23 + (p.y - 24) * 0.8)), true);
-    gfx.fillStyle(0xf7c25a, 1);
-    gfx.fillPoints(nug.map((p) => new Phaser.Geom.Point(20 + (p.x - 24) * 0.5, 19 + (p.y - 24) * 0.5)), true);
-    // Trapped mosquito: wings behind, then legs, abdomen, thorax, head and proboscis.
-    gfx.fillStyle(0xffe9a8, 0.55);
-    gfx.fillEllipse(22, 20, 15, 7);
-    gfx.fillEllipse(22, 28, 15, 7);
-    gfx.lineStyle(1.2, 0x1a0f05, 0.85);
-    for (let i = 0; i < 3; i++) {
-      gfx.lineBetween(24 - i * 3, 25, 16 - i * 4, 33 + i * 3);
-      gfx.lineBetween(24 - i * 3, 23, 17 - i * 4, 14 - i * 2);
-    }
-    gfx.fillStyle(0x9e1f22, 1);
-    gfx.fillEllipse(17, 25, 17, 8);
-    gfx.fillStyle(0xd4413f, 1);
-    gfx.fillEllipse(15, 23, 9, 4);
-    gfx.fillStyle(0x3f2917, 1);
-    gfx.fillEllipse(28, 24, 10, 9);
-    gfx.fillStyle(0x6f4a2c, 1);
-    gfx.fillEllipse(27, 22, 6, 4);
-    gfx.fillStyle(0x1a0f05, 1);
-    gfx.fillCircle(34, 24, 3.4);
-    gfx.lineStyle(1.6, 0xe4d9bb, 1);
-    gfx.lineBetween(36, 25, 45, 27);
-    gfx.generateTexture('elem-amber', 48, 48);
-    gfx.clear();
-
     // Psychic — a plain polished-ebony orb (the PSY board ladder), lit in silver. The ivory
     // king's crown with the third eye in its band is the rig's accessory, not part of the body.
     bakeOrb(gfx, { rim: 0x050506, shell: 0x141417, body: 0x1f1f24, mid: 0x2b2b32, core: 0x45454e, light: 0xa9a9b3, glint: 0xf7f3e8 });
@@ -2830,6 +2789,384 @@ export class BootScene extends Phaser.Scene {
     gfx.lineStyle(1.4, 0xeadfc8, 0.35);
     gfx.lineBetween(24, 10, 24, 22);
     gfx.generateTexture('elem-string', 48, 48);
+    gfx.clear();
+
+    // elem-snow — 48×48: a packed snowball. Cool blue shadow at the rim up to a white crest; the
+    // beanie, scarf and carrot are the rig's (SnowVisuals), so the body stays one hue.
+    bakeOrb(gfx, {
+      rim: 0x6f86a6, shell: 0x9fb6d2, body: 0xc4d6ea, mid: 0xdae7f5,
+      core: 0xeaf2fb, light: 0xf8fbff, glint: 0xffffff,
+    });
+    // A few packed lumps so it reads as snow rather than porcelain.
+    gfx.fillStyle(0xb2c6de, 0.55);
+    for (const [lx, ly, lr] of [[15, 30, 3], [31, 34, 2.6], [34, 20, 2.2], [20, 37, 2]]) gfx.fillCircle(lx, ly, lr);
+    gfx.generateTexture('elem-snow', 48, 48);
+    gfx.clear();
+
+    // elem-space — 48×48: a white orb with a hard red rim. The drifting hollow squares are the
+    // rig's (SpaceVisuals); a faint square inlay on the body keeps it Space with no rig at all.
+    bakeOrb(gfx, {
+      rim: 0x8c0f1a, shell: 0xe3202f, body: 0xf3dede, mid: 0xf8eaea,
+      core: 0xfcf4f4, light: 0xffffff, glint: 0xffffff,
+    });
+    gfx.lineStyle(1.6, 0xe3202f, 0.7);
+    gfx.strokeRect(17, 17, 14, 14);
+    gfx.lineStyle(1, 0xe3202f, 0.4);
+    gfx.strokeRect(21, 21, 6, 6);
+    gfx.generateTexture('elem-space', 48, 48);
+    gfx.clear();
+
+    // elem-joviality — 48×48: the elf's rosy face. Warm peach from a soft shaded rim to a bright
+    // crest; the striped hat, pointed ears and bell collar are the rig's (JovialityVisuals).
+    bakeOrb(gfx, {
+      rim: 0xb36a4e, shell: 0xd99375, body: 0xf0b896, mid: 0xf9cbab,
+      core: 0xffdcc0, light: 0xffeedd, glint: 0xffffff,
+    });
+    // Rosy cheeks, so it reads as a face with no rig at all.
+    gfx.fillStyle(0xff8f8f, 0.45);
+    gfx.fillCircle(15, 28, 4);
+    gfx.fillCircle(33, 28, 4);
+    gfx.generateTexture('elem-joviality', 48, 48);
+    gfx.clear();
+
+    // elem-leather — 48×48: the cowboy's sun-browned face. Warm tan from a leathery rim to a bright
+    // crest; the hat, mustache, bandana, jacket and holster are the rig's (LeatherVisuals).
+    bakeOrb(gfx, {
+      rim: 0x7a4a26, shell: 0xa86c3e, body: 0xc98d5c, mid: 0xdba571,
+      core: 0xe8b886, light: 0xf4d0a6, glint: 0xffffff,
+    });
+    // A hint of stubble along the jaw, so it reads as a weathered face with no rig at all.
+    gfx.fillStyle(0x7a4a26, 0.35);
+    for (const [sx, sy] of [[17, 33], [20, 35], [24, 36], [28, 35], [31, 33]]) gfx.fillCircle(sx, sy, 1.2);
+    gfx.generateTexture('elem-leather', 48, 48);
+    gfx.clear();
+
+    // elem-romance — 48×48: Passion's rosy face. Blush pink from a deep rose rim to a pale crest;
+    // the fedora, rose, dinner jacket, bow tie and heart pistol are the rig's (RomanceVisuals).
+    bakeOrb(gfx, {
+      rim: 0xa8285e, shell: 0xd94a88, body: 0xf06aa2, mid: 0xff8cba,
+      core: 0xffaed0, light: 0xffd6e8, glint: 0xffffff,
+    });
+    // Two soft cheek blushes, so it reads as a charmer's face with no rig at all.
+    gfx.fillStyle(0xff3d6e, 0.35);
+    gfx.fillEllipse(14, 29, 8, 4);
+    gfx.fillEllipse(34, 29, 8, 4);
+    gfx.generateTexture('elem-romance', 48, 48);
+    gfx.clear();
+
+    // elem-stone — 48×48: the shaman's granite face. Weathered grey from a dark cracked rim to a
+    // pale crest; the hood, beard, necklace and glowing runes are the rig's (StoneVisuals).
+    bakeOrb(gfx, {
+      rim: 0x37342f, shell: 0x5d5952, body: 0x7a756d, mid: 0x8a857d,
+      core: 0x9e988e, light: 0xb9b2a6, glint: 0xffffff,
+    });
+    // A couple of carved purple rune-marks, so it reads as a runed stone with no rig at all.
+    gfx.lineStyle(1.6, 0x9b4dff, 0.8);
+    gfx.lineBetween(14, 24, 14, 34);
+    gfx.lineBetween(14, 28, 18, 25);
+    gfx.lineBetween(34, 24, 34, 34);
+    gfx.lineBetween(34, 27, 31, 24);
+    gfx.lineBetween(34, 27, 37, 24);
+    gfx.generateTexture('elem-stone', 48, 48);
+    gfx.clear();
+
+    // elem-friction — 48×48: the skater's charcoal face. Soot-grey from a near-black rim to a
+    // smoky crest; the snapback, bandana, chain and flint skates are the rig's (FrictionVisuals).
+    bakeOrb(gfx, {
+      rim: 0x17181c, shell: 0x2c2d33, body: 0x3e4047, mid: 0x4b4d55,
+      core: 0x5c5f68, light: 0x7d808b, glint: 0xffffff,
+    });
+    // Two hot scratch-marks across the cheek, so it reads as flint-and-sparks with no rig at all.
+    gfx.lineStyle(1.4, 0xff8a1e, 0.85);
+    gfx.lineBetween(30, 26, 38, 33);
+    gfx.lineBetween(28, 29, 35, 36);
+    gfx.fillStyle(0xffd25a, 0.9);
+    gfx.fillCircle(38, 33, 1.2);
+    gfx.generateTexture('elem-friction', 48, 48);
+    gfx.clear();
+
+    // elem-goo — 48×48: the caretaker's jelly body. Lime from a deep green rim to a pale glossy
+    // crest; the straw hat, treat pouch and drips are the rig's (GooVisuals).
+    bakeOrb(gfx, {
+      rim: 0x17532a, shell: 0x2f8f3a, body: 0x4cbf4a, mid: 0x5fd35a,
+      core: 0x7fe474, light: 0xa8f59a, glint: 0xffffff,
+    });
+    // A couple of bubbles caught in the jelly, so it reads as slime with no rig at all.
+    gfx.lineStyle(1.2, 0xd8ffd0, 0.75);
+    gfx.strokeCircle(30, 31, 2.6);
+    gfx.strokeCircle(18, 34, 1.8);
+    gfx.strokeCircle(33, 22, 1.4);
+    gfx.generateTexture('elem-goo', 48, 48);
+    gfx.clear();
+
+    // elem-mute — 48×48: Silence's chalk-white face, an ink rim fading to paper. The fedora,
+    // the crossed-out eye, the cigarette and both weapons are the rig's (SilenceVisuals).
+    bakeOrb(gfx, {
+      rim: 0x111114, shell: 0x6e6e74, body: 0xc4c4c4, mid: 0xdedede,
+      core: 0xececea, light: 0xffffff, glint: 0xffffff,
+    });
+    // A thin scar across the left of the face, so it reads as the assassin with no rig at all.
+    gfx.lineStyle(1.6, 0x7a0a10, 0.85);
+    gfx.lineBetween(12, 14, 20, 32);
+    gfx.generateTexture('elem-mute', 48, 48);
+    gfx.clear();
+
+    // elem-flint — 48×48: a knapped flint nodule. Near-black at the rim up to a smoky grey crest,
+    // with pale conchoidal ripples; the mask and the flames licking round it are the rig's (FlintVisuals).
+    bakeOrb(gfx, {
+      rim: 0x120f0d, shell: 0x26221f, body: 0x34302d, mid: 0x3e3a38,
+      core: 0x4f4a46, light: 0x6f6863, glint: 0xd8cfc6,
+    });
+    gfx.lineStyle(1.2, 0xa39a92, 0.5);
+    gfx.beginPath(); gfx.arc(17, 31, 7, 3.6, 5.6); gfx.strokePath();
+    gfx.beginPath(); gfx.arc(32, 30, 6, 3.9, 5.8); gfx.strokePath();
+    // A glowing ember crack, so it reads as fire in stone with no rig at all.
+    gfx.lineStyle(1.6, 0xff6a14, 0.85);
+    gfx.lineBetween(22, 36, 25, 32);
+    gfx.lineBetween(25, 32, 23, 28);
+    gfx.generateTexture('elem-flint', 48, 48);
+    gfx.clear();
+
+    // elem-laser — 48×48: a gunmetal orb with a red visor bar across it; the scope, antenna and
+    // circuit traces are the rig's (LaserVisuals).
+    bakeOrb(gfx, {
+      rim: 0x0f1114, shell: 0x171a1f, body: 0x22262d, mid: 0x2b3038,
+      core: 0x3a414b, light: 0x59626f, glint: 0xc8d0da,
+    });
+    gfx.fillStyle(0x0b0d10, 1);
+    gfx.fillRoundedRect(10, 16, 28, 9, 4);
+    gfx.fillStyle(0xff2a4a, 0.95);
+    gfx.fillRoundedRect(12, 19.5, 24, 2.4, 1.2);
+    gfx.generateTexture('elem-laser', 48, 48);
+    gfx.clear();
+
+    // elem-steel — 48×48: an olive camo orb with brown and khaki blots and a grease smear; the
+    // patrol cap, goggles, dog tags and wrench are the rig's (SteelVisuals).
+    bakeOrb(gfx, {
+      rim: 0x2c331a, shell: 0x3c4522, body: 0x4a5428, mid: 0x5d6a32,
+      core: 0x6f7d3c, light: 0x93a25a, glint: 0xd8dcc0,
+    });
+    gfx.fillStyle(0x5b4a2e, 0.85);
+    gfx.fillEllipse(16, 30, 10, 6);
+    gfx.fillEllipse(31, 18, 8, 5);
+    gfx.fillStyle(0xa39f6a, 0.8);
+    gfx.fillEllipse(30, 32, 7, 4);
+    gfx.fillStyle(0x1b1914, 0.6);
+    gfx.fillEllipse(14, 22, 7, 2.6);
+    gfx.generateTexture('elem-steel', 48, 48);
+    gfx.clear();
+
+    // elem-authority — 48×48: a police-blue orb with a navy belt of armour and a gold badge; the
+    // riot helmet, visor, pauldrons, baton and shield are the rig's and the kit's (AuthorityVisuals).
+    bakeOrb(gfx, {
+      rim: 0x0d1533, shell: 0x121c44, body: 0x1d2f6b, mid: 0x23409a,
+      core: 0x2a5bd7, light: 0x5b86f0, glint: 0xdce6ff,
+    });
+    gfx.fillStyle(0x121c44, 0.85);
+    gfx.fillRect(9, 27, 30, 5);
+    gfx.fillStyle(0xffd23a, 0.9);
+    gfx.fillRect(9, 28.5, 30, 1.6);
+    gfx.fillStyle(0xe9b949, 1);
+    gfx.fillTriangle(15, 20, 21, 20, 18, 25);
+    gfx.fillCircle(18, 20.5, 2.6);
+    gfx.generateTexture('elem-authority', 48, 48);
+    gfx.clear();
+
+    // elem-gas — 48×48: a glass flask of green gas sitting in a riveted steel bowl; the dome's slosh,
+    // lid, valve and gauge are the rig's (GasVisuals).
+    bakeOrb(gfx, {
+      rim: 0x23272c, shell: 0x3c5e1c, body: 0x5e8f2a, mid: 0x7fae3a,
+      core: 0xa8d84e, light: 0xcfe9a0, glint: 0xf4fbff,
+    });
+    gfx.fillStyle(0x4d545c, 1);
+    gfx.fillRect(6, 26, 36, 4);
+    gfx.fillStyle(0x8a939c, 1);
+    gfx.beginPath(); gfx.arc(24, 28, 17, 0.15, Math.PI - 0.15); gfx.closePath(); gfx.fillPath();
+    gfx.fillStyle(0xdfe5ea, 1);
+    for (const rx of [11, 18, 24, 30, 37]) gfx.fillCircle(rx, 28, 1);
+    gfx.lineStyle(1.4, 0xf4fbff, 0.6);
+    gfx.beginPath(); gfx.arc(24, 22, 12, Math.PI * 1.1, Math.PI * 1.45); gfx.strokePath();
+    gfx.generateTexture('elem-gas', 48, 48);
+    gfx.clear();
+
+    // elem-lead — 48×48: a dull lead-grey orb; the trench coat, fedora and floating slug are the rig's
+    // (LeadVisuals).
+    bakeOrb(gfx, {
+      rim: 0x23262b, shell: 0x3a3f47, body: 0x50565f, mid: 0x6c7480,
+      core: 0x8b939e, light: 0xb4bcc8, glint: 0xe6eaf0,
+    });
+    gfx.generateTexture('elem-lead', 48, 48);
+    gfx.clear();
+
+    // proj-lead-bullet — 12×6: a lead slug, nose to the right (the sprite is rotated along its flight).
+    gfx.fillStyle(0xffb35a, 0.35);
+    gfx.fillRect(0, 1.5, 4, 3);
+    gfx.fillStyle(0x7d8591, 1);
+    gfx.fillRect(2, 1, 7, 4);
+    gfx.fillCircle(9, 3, 2);
+    gfx.fillStyle(0x464c55, 1);
+    gfx.fillRect(2, 1, 1.5, 4);
+    gfx.fillStyle(0xc4cad3, 0.9);
+    gfx.fillRect(4, 1.5, 5, 1);
+    gfx.generateTexture('proj-lead-bullet', 12, 6);
+    gfx.clear();
+
+    // proj-lead-pellet — 6×6: a round lead shot.
+    gfx.fillStyle(0x464c55, 1);
+    gfx.fillCircle(3, 3, 2.6);
+    gfx.fillStyle(0x9aa2ad, 1);
+    gfx.fillCircle(2.6, 2.6, 1.8);
+    gfx.fillStyle(0xe6eaf0, 0.9);
+    gfx.fillCircle(2.2, 2, 0.7);
+    gfx.generateTexture('proj-lead-pellet', 6, 6);
+    gfx.clear();
+
+    // elem-alcohol — 48×48: a wine-purple orb; the toga and grape branch are the rig's (AlcoholVisuals).
+    bakeOrb(gfx, {
+      rim: 0x34164f, shell: 0x4a1f6e, body: 0x6a2e98, mid: 0x8a3fbf,
+      core: 0xa45dd6, light: 0xc996ec, glint: 0xf2e2fb,
+    });
+    gfx.generateTexture('elem-alcohol', 48, 48);
+    gfx.clear();
+
+    // proj-alcohol-flask — 12×12: a round-bellied flask of amber liquor, cork up.
+    gfx.fillStyle(0xcfe9e4, 0.6);
+    gfx.fillCircle(6, 7.5, 4.4);
+    gfx.fillStyle(0xd9a441, 1);
+    gfx.fillCircle(6, 8, 3.6);
+    gfx.fillStyle(0xcfe9e4, 0.8);
+    gfx.fillRect(5, 1.5, 2, 3);
+    gfx.fillStyle(0xa87a48, 1);
+    gfx.fillRect(4.8, 0.5, 2.4, 1.6);
+    gfx.fillStyle(0xffffff, 0.8);
+    gfx.fillCircle(4.4, 6.6, 0.9);
+    gfx.generateTexture('proj-alcohol-flask', 12, 12);
+    gfx.clear();
+
+    // proj-alcohol-molotov — 14×14: a wine bottle with a burning rag in the neck.
+    gfx.fillStyle(0x8e1b3a, 1);
+    gfx.fillRect(4, 6, 6, 7);
+    gfx.fillRect(5.5, 3.5, 3, 3);
+    gfx.fillStyle(0xd2466c, 0.6);
+    gfx.fillRect(5, 7, 1.5, 5);
+    gfx.fillStyle(0xf3ecd9, 1);
+    gfx.fillRect(6, 1.5, 2, 2.5);
+    gfx.fillStyle(0xff8a2a, 0.9);
+    gfx.fillEllipse(7.5, 1.5, 4, 3.5);
+    gfx.fillStyle(0xffe066, 1);
+    gfx.fillEllipse(7.5, 1.8, 2, 1.8);
+    gfx.generateTexture('proj-alcohol-molotov', 14, 14);
+    gfx.clear();
+
+    // elem-miracle — 48×48: a pearl-white orb with a warm gold core; the halo, ornaments and wings are the rig's (MiracleVisuals).
+    bakeOrb(gfx, {
+      rim: 0x8f8670, shell: 0xb8b0a0, body: 0xdcd5c4, mid: 0xf0ebdd,
+      core: 0xfff6dc, light: 0xffffff, glint: 0xffffff,
+    });
+    gfx.generateTexture('elem-miracle', 48, 48);
+    gfx.clear();
+
+    // elem-debt — 48×48: a weathered leather-brown orb; the hat, brim shadow, bandana and rifle are the rig's (DebtVisuals).
+    bakeOrb(gfx, {
+      rim: 0x1c130b, shell: 0x3a2818, body: 0x5a4030, mid: 0x7a5a44,
+      core: 0x8c6a52, light: 0xa88468, glint: 0xd8c0a0,
+    });
+    gfx.generateTexture('elem-debt', 48, 48);
+    gfx.clear();
+
+    // elem-amber — 48×48: a glowing honey-amber orb; the rune stone, string, brush and trapped mosquito are the rig's (AmberVisuals).
+    bakeOrb(gfx, {
+      rim: 0x6a3608, shell: 0xa85a12, body: 0xd4821e, mid: 0xe89a2c,
+      core: 0xffb848, light: 0xffd88a, glint: 0xfff4d8,
+    });
+    gfx.generateTexture('elem-amber', 48, 48);
+    gfx.clear();
+
+    // elem-nature — 48×48: a leafy green orb; the lotus, vine and leaves are the rig's (NatureVisuals).
+    bakeOrb(gfx, {
+      rim: 0x1f4a18, shell: 0x2f6a24, body: 0x449030, mid: 0x5aa83c,
+      core: 0x74c04c, light: 0x9cdc70, glint: 0xeaffd8,
+    });
+    gfx.generateTexture('elem-nature', 48, 48);
+    gfx.clear();
+
+    // elem-arcana — 48×48: a deep violet orb; the starry hat, the wand and the familiar are the rig's (ArcanaVisuals).
+    bakeOrb(gfx, {
+      rim: 0x140a2a, shell: 0x2a1650, body: 0x4a2a8a, mid: 0x5e36a8,
+      core: 0x7a4ad0, light: 0xb08cff, glint: 0xf2e6ff,
+    });
+    gfx.generateTexture('elem-arcana', 48, 48);
+    gfx.clear();
+
+    // elem-obsidian — 48×48: a glassy black-violet orb; the bow, quiver, woven sash and the eagle are the rig's (ObsidianVisuals).
+    bakeOrb(gfx, {
+      rim: 0x0c0912, shell: 0x1a1424, body: 0x2a2236, mid: 0x3c3150,
+      core: 0x4c3e66, light: 0x7a68a0, glint: 0xe2d8ff,
+    });
+    gfx.generateTexture('elem-obsidian', 48, 48);
+    gfx.clear();
+
+    // proj-obs-arrow — 22×6: a wooden arrow, knapped obsidian head to the right, cream fletching on the left.
+    gfx.fillStyle(0x8a5a2e, 1);
+    gfx.fillRect(3, 2.4, 13, 1.4);
+    gfx.fillStyle(0xf2e6c8, 1);
+    gfx.fillTriangle(0, 0.4, 5, 3, 1.5, 3);
+    gfx.fillTriangle(0, 5.6, 5, 3, 1.5, 3);
+    gfx.fillStyle(0x120e1a, 1);
+    gfx.fillTriangle(15, 0.2, 22, 3, 15, 5.8);
+    gfx.fillStyle(0xb8a0ff, 0.9);
+    gfx.fillTriangle(16, 1.4, 21, 3, 16.4, 3);
+    gfx.generateTexture('proj-obs-arrow', 22, 6);
+    gfx.clear();
+
+    // proj-obs-shard — 26×14: a big blade of knapped glass, point to the right, with a faceted sheen.
+    gfx.fillStyle(0xb8a0ff, 0.28);
+    gfx.fillEllipse(13, 7, 26, 14);
+    gfx.fillStyle(0x0c0912, 1);
+    gfx.fillTriangle(0, 2, 26, 7, 3, 12.5);
+    gfx.fillStyle(0x2a2236, 1);
+    gfx.fillTriangle(2, 3.2, 24, 7, 4, 11);
+    gfx.fillStyle(0x5a4a78, 1);
+    gfx.fillTriangle(3, 3.6, 23, 6.6, 6, 7);
+    gfx.fillStyle(0xe2d8ff, 0.9);
+    gfx.fillTriangle(5, 4.4, 22, 6.6, 8, 6);
+    gfx.generateTexture('proj-obs-shard', 26, 14);
+    gfx.clear();
+
+    // elem-spore — 48×48: a soft mauve orb of mushroom flesh; the cap, gills and spores are the rig's (SporeVisuals).
+    bakeOrb(gfx, {
+      rim: 0x2c1640, shell: 0x4a2766, body: 0x6c3d8f, mid: 0x8a55b0,
+      core: 0xa874cc, light: 0xd2b2ea, glint: 0xf6ecff,
+    });
+    gfx.generateTexture('elem-spore', 48, 48);
+    gfx.clear();
+
+    // elem-void — 48×48: a near-black orb of dark energy with a violet core; the horns and the
+    // drifting motes are the rig's (VoidVisuals).
+    bakeOrb(gfx, {
+      rim: 0x07030e, shell: 0x140a24, body: 0x22123a, mid: 0x341c56,
+      core: 0x4e2a80, light: 0x8a5cd0, glint: 0xd8c4ff,
+    });
+    gfx.generateTexture('elem-void', 48, 48);
+    gfx.clear();
+
+    // elem-corrosion — 48×48: a brass diving helmet gone green and rusty; the glass port, rivets,
+    // barnacles, hose and bubbles are the rig's (CorrosionVisuals).
+    bakeOrb(gfx, {
+      rim: 0x3a2a12, shell: 0x5e4620, body: 0x8a6a30, mid: 0xa8843e,
+      core: 0xc29c50, light: 0xe0c27a, glint: 0xfff0c8,
+    });
+    gfx.generateTexture('elem-corrosion', 48, 48);
+    gfx.clear();
+
+    // proj-void-shard — 20×8: a thin black splinter, pointing right, with a violet edge.
+    gfx.fillStyle(0x9b5cff, 0.45);
+    gfx.fillTriangle(0, 1, 20, 4, 0, 7);
+    gfx.fillStyle(0x0a0614, 1);
+    gfx.fillTriangle(1, 2, 19, 4, 1, 6);
+    gfx.fillStyle(0xc9a8ff, 0.9);
+    gfx.fillTriangle(6, 3.4, 18, 4, 6, 4.2);
+    gfx.generateTexture('proj-void-shard', 20, 8);
     gfx.clear();
 
     // A deliberately empty 48×48 body, for the elements whose avatar paints its own torso.

@@ -54,12 +54,18 @@ The `CastContext` (defined in `src/elements/Ability.ts`) is a large object passe
 5. `src/data/ElementRoster.ts` — add to `ELEMENTS` / `COMBINED_ELEMENTS` / `VAULT_ELEMENTS` etc., and to `ELEMENT_DATA_MAP`. This one table feeds every element-selection screen (menu, campaign, gauntlet, online lobby) — nothing else needs touching to make an element appear in a mode.
 6. `src/data/Recipes.ts` — if it's a combined element, add the recipe
 
+**Summons look like the cast.** Anything an element puts on the field that walks, flies or has a face (animals,
+soldiers, pets, critters) uses the critter body plan in `src/elements/kits/ElementVisuals.ts` (`drawCritterOrb`,
+`drawCritterBall`, `drawCritterEyes`, `drawCritterGlint`): round orb body, ball feet/hands, big round eyes, the
+animal's identity as accessories (horns, ears, snout, tail). No stick legs or realistic silhouettes. See Nature's
+`drawCow`/`drawWolf`.
+
 ### Element Selection Screens
 
 Menu, campaign, gauntlet and online lobby all read `src/data/ElementRoster.ts` — **never hand-copy the roster**.
 Cards come from `src/ui/ElementSelectGrid.ts` (no emoji on a card; live portrait), profiles from
 `src/data/ElementProfiles.ts` (a new element needs an entry). Id traps: `sand` is Time, `dune` is Sand, `slime`
-is Venom, `gum` is Savor, `chalk` is Paint, `magic` is Math (kit: `MathKit`), `silence` is Fear (kit: `FearKit`), `conquest` is Emotion (kit: `EmotionKit`). Details: `docs/claude/element-selection.md`.
+is Venom, `goo` is Slime, `gum` is Savor, `chalk` is Paint, `magic` is Math (kit: `MathKit`), `silence` is Fear (kit: `FearKit`), `mute` is Silence (kit: `SilenceKit`), `conquest` is Emotion (kit: `EmotionKit`), `arcana` is Magic (kit: `ArcanaKit`). Details: `docs/claude/element-selection.md`.
 
 ### Menu Dioramas
 

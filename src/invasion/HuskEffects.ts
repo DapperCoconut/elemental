@@ -195,6 +195,106 @@ export class HuskEffectEngine {
       case 'plasma':
         this.applyDot(target, 'plasma', 2 + p, 2500, '🔮', '#cc66ff');
         break;
+      case 'space':
+        // A square snaps shut round them: a hard, brief slow.
+        this.world.slowPlayer(Math.max(0.35, 0.6 - p * 0.04), 600, target);
+        break;
+      case 'stone':
+        // A cursed rune-blow: the feet go heavy.
+        this.world.slowPlayer(Math.max(0.5, 0.72 - p * 0.04), 900, target);
+        break;
+      case 'authority':
+        // A baton across the knees: crippled for a moment.
+        this.world.slowPlayer(Math.max(0.5, 0.8 - p * 0.04), 1200, target);
+        break;
+      case 'steel':
+        // A slow turret shell: it knocks the wind out of you.
+        this.world.slowPlayer(Math.max(0.5, 0.75 - p * 0.04), 600, target);
+        break;
+      case 'laser':
+        // A sniper's beam: it marks you, and the next hits land harder.
+        this.applyDot(target, 'laser', 1 + p * 0.6, 1500, '🔴', '#ff2a4a');
+        break;
+      case 'lead':
+        // A heavy lead slug: it lodges, and the weight drags at your feet.
+        this.world.slowPlayer(Math.max(0.55, 0.78 - p * 0.04), 700, target);
+        break;
+      case 'debt':
+        // A rifle round that puts you in the red: the interest bleeds you a little longer.
+        this.applyDot(target, 'debt', 1 + p * 0.5, 2000, '💸', '#8fdc8a');
+        break;
+      case 'arcana':
+        // A sputtering bolt of whichever element the husk last picked: it smoulders a moment.
+        this.applyDot(target, 'arcana', 1 + p * 0.5, 1500, '🪄', '#b08cff');
+        break;
+      case 'obsidian':
+        // An obsidian arrowhead: it snaps off in the wound and keeps cutting.
+        this.applyDot(target, 'obsidian', 1 + p * 0.5, 1600, '🦅', '#b8a0ff');
+        break;
+      case 'spore':
+        // A puff of purple spores in the face: Shroomed — the field fogs over and the eyes spin.
+        target.shroomedUntil = Math.max(target.shroomedUntil, Date.now() + 1400 + p * 250);
+        break;
+      case 'void':
+        // A hollow shard: it eats a sliver of you from the inside, a little at a time.
+        this.applyDot(target, 'void', 1 + p * 0.5, 2000, '🕳️', '#9b5cff');
+        break;
+      case 'corrosion':
+        // A swing of the rusted anchor: it drags your legs down like deep water.
+        this.world.slowPlayer(Math.max(0.5, 0.7 - p * 0.04), 900, target);
+        break;
+      case 'nature':
+        // A fistful of thorns: they stick in, and every step stings.
+        this.applyDot(target, 'nature', 1 + p * 0.4, 1800, '🌿', '#8fd45e');
+        break;
+      case 'amber':
+        // A cube of old amber: the resin clings, and the legs drag.
+        this.world.slowPlayer(Math.max(0.5, 0.75 - p * 0.04), 800, target);
+        break;
+      case 'miracle':
+        // A stray bolt of somebody else's luck: the legs lock for a moment.
+        this.world.slowPlayer(Math.max(0.5, 0.7 - p * 0.04), 500, target);
+        break;
+      case 'alcohol':
+        // A lobbed flask of wine: it splashes, and you get drunker.
+        target.drunkenness = Math.min(100, target.drunkenness + 8 + p * 2);
+        break;
+      case 'gas':
+        // A puff of gas in the face: the screen fogs over for a moment.
+        target.gasHazeUntil = Math.max(target.gasHazeUntil, Date.now() + 1500 + p * 300);
+        break;
+      case 'flint':
+        // A flaming flint shard: it catches and keeps burning.
+        this.applyDot(target, 'flint', 1.5 + p * 0.8, 3000, '🔥', '#ff6a14');
+        break;
+      case 'mute':
+        // A knife from behind: it leaves you bleeding.
+        this.applyDot(target, 'mute', 1.5 + p * 0.8, 2000, '🩸', '#c0101a');
+        break;
+      case 'goo':
+        // A lobbed gob of slime: it sticks, and the feet drag.
+        this.world.slowPlayer(Math.max(0.5, 0.7 - p * 0.04), 1200, target);
+        break;
+      case 'friction':
+        // A flint-skate kick: the sparks catch and burn a little.
+        this.applyDot(target, 'friction', 1 + p * 0.8, 1500, '⛸️', '#ff8a1e');
+        break;
+      case 'romance':
+        // A wilted love bite: the knees go weak for a moment.
+        this.world.slowPlayer(Math.max(0.55, 0.75 - p * 0.04), 700, target);
+        break;
+      case 'leather':
+        // A lash of cracked hide: a sting and a half-step stagger.
+        this.world.slowPlayer(Math.max(0.5, 0.7 - p * 0.04), 500, target);
+        break;
+      case 'joviality':
+        // A shard of a broken bauble: glass cuts and stings.
+        this.world.slowPlayer(Math.max(0.6, 0.8 - p * 0.04), 900, target);
+        break;
+      case 'snow':
+        // Wet snow: a milder slow than ice's, but it lingers.
+        this.world.slowPlayer(Math.max(0.55, 0.85 - p * 0.05), 2400, target);
+        break;
       case 'ice':
         this.world.slowPlayer(Math.max(0.45, 0.8 - p * 0.06), 1500, target);
         if (target.visible) this.world.showFloatingText(target.x, target.y - 30, '🧊 CHILLED', '#aaddff');

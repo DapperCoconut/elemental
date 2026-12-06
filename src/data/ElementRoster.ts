@@ -69,6 +69,31 @@ import { pressureElement } from '../elements/pressure';
 import { astraElement } from '../elements/astra';
 import { memoryElement } from '../elements/memory';
 import { stringElement } from '../elements/string';
+import { snowElement } from '../elements/snow';
+import { spaceElement } from '../elements/space';
+import { jovialityElement } from '../elements/joviality';
+import { leatherElement } from '../elements/leather';
+import { romanceElement } from '../elements/romance';
+import { stoneElement } from '../elements/stone';
+import { frictionElement } from '../elements/friction';
+import { gooElement } from '../elements/goo';
+import { muteElement } from '../elements/mute';
+import { flintElement } from '../elements/flint';
+import { gasElement } from '../elements/gas';
+import { leadElement } from '../elements/lead';
+import { debtElement } from '../elements/debt';
+import { amberElement } from '../elements/amber';
+import { natureElement } from '../elements/nature';
+import { arcanaElement } from '../elements/arcana';
+import { obsidianElement } from '../elements/obsidian';
+import { sporeElement } from '../elements/spore';
+import { voidElement } from '../elements/void';
+import { corrosionElement } from '../elements/corrosion';
+import { alcoholElement } from '../elements/alcohol';
+import { miracleElement } from '../elements/miracle';
+import { laserElement } from '../elements/laser';
+import { steelElement } from '../elements/steel';
+import { authorityElement } from '../elements/authority';
 import { inkElement } from '../elements/ink';
 
 /**
@@ -126,6 +151,31 @@ export const ELEMENT_DATA_MAP: Record<string, Element> = {
   astra: astraElement,
   memory: memoryElement,
   string: stringElement,
+  snow: snowElement,
+  space: spaceElement,
+  joviality: jovialityElement,
+  leather: leatherElement,
+  romance: romanceElement,
+  stone: stoneElement,
+  friction: frictionElement,
+  goo: gooElement,
+  mute: muteElement,
+  flint: flintElement,
+  laser: laserElement,
+  steel: steelElement,
+  authority: authorityElement,
+  gas: gasElement,
+  lead: leadElement,
+  debt: debtElement,
+  amber: amberElement,
+  nature: natureElement,
+  arcana: arcanaElement,
+  obsidian: obsidianElement,
+  spore: sporeElement,
+  void: voidElement,
+  corrosion: corrosionElement,
+  alcohol: alcoholElement,
+  miracle: miracleElement,
   ink: inkElement,
 };
 
@@ -323,6 +373,56 @@ export const TEST_ELEMENTS: ElementDef[] = [
   { id: 'memory', name: 'Memory', emoji: '🎩', color: 0x4a4458, available: true },
   // A big velvet spider: taut hooked strings, spiders walking them, a puppet and a silk tomb.
   { id: 'string', name: 'String', emoji: '🕸️', color: 0xd9c8a6, available: true },
+  // A snowman in a beanie and scarf: a blizzard that chills the still, and slows that stack.
+  { id: 'snow', name: 'Snow', emoji: '☃️', color: 0xdcecff, available: true },
+  // Space the concept, not the place: red and white hollow squares, cuts in the arena, a dash into walls.
+  { id: 'space', name: 'Space', emoji: '🔲', color: 0xe3202f, available: true },
+  // A Christmas elf: ornaments that shatter, gifts that lure, a wishlist, and a tree full of presents.
+  { id: 'joviality', name: 'Joviality', emoji: '🧝', color: 0x2fa84f, available: true },
+  // A cowboy: a bullwhip, a revolver on a strap, a lasso, a branding iron and a leather horse.
+  { id: 'leather', name: 'Leather', emoji: '🤠', color: 0x8b5a2b, available: true },
+  // A pink gentleman (id `romance` — `passion` is Devotion): a heart pistol, kisses, chocolates and a dating sim.
+  { id: 'romance', name: 'Passion', emoji: '🌹', color: 0xff5fa2, available: true },
+  // An ancient shaman covered in stony runes: curses, runestones, a voodoo pin and the Ancients' lightning.
+  { id: 'stone', name: 'Stone', emoji: '🗿', color: 0x8a857d, available: true },
+  // A street thug on flint ice skates: scratch trails that blow when they close, spark dashes, wall grinds and a fault line.
+  { id: 'friction', name: 'Friction', emoji: '⛸️', color: 0x4b4d55, available: true },
+  // Slime (id `goo` — `slime` is Venom): a blobby caretaker of three slimes — Slammy, Sticky and Stocky.
+  { id: 'goo', name: 'Slime', emoji: '🫧', color: 0x5fd35a, available: true },
+  // Silence (id `mute` — `silence` is Fear): a black-and-white assassin with a reverse-grip dagger and a pistol.
+  { id: 'mute', name: 'Silence', emoji: '🔇', color: 0xdedede, available: true },
+  // A fire-starter in a flint mask: burns with a heat counter, a shard barrage, a fractal shard, flint on steel and a molten eruption.
+  { id: 'flint', name: 'Flint', emoji: '🔥', color: 0xff6a14, available: true },
+  // A gunmetal sniper with a red visor: lasers that bounce off walls and hit harder each time, prisms, a tripwire, a photon blink and a charged splice.
+  { id: 'laser', name: 'Laser', emoji: '🔴', color: 0xff2a4a, available: true },
+  // A military mechanic in camo and grease with a giant wrench: spider-legged turrets that merge, boosters, a joystick and a cargo plane of elite turrets.
+  { id: 'steel', name: 'Steel', emoji: '🔧', color: 0x6f7d3c, available: true },
+  // A blue riot cop: a shield held out to the right, a crippling baton, protestors, tear gas, a taser and Martial Law.
+  { id: 'authority', name: 'Authority', emoji: '🚔', color: 0x2a5bd7, available: true },
+  // A body of glass and steel full of gas: a gas bar, clouds that chain-explode off a flicked match, gas ghouls, a gas-jet sprint and a dome emptied all at once.
+  { id: 'gas', name: 'Gas', emoji: '🫙', color: 0x9cc94a, available: true },
+  // A shady gunman who bends lead with magic: a floating bullet that comes back, a floating arsenal fired all at once, guns thrown into shrapnel and a shotgun that swallows shots.
+  { id: 'lead', name: 'Lead', emoji: '🔫', color: 0x6c7480, available: true },
+  // A purple Greek god of wine in a toga, a grape branch out of his head: flasks, Molotovs, puddles of alcohol, drunkenness for everyone, a drunken rage and a poisoned toast.
+  { id: 'alcohol', name: 'Alcohol', emoji: '🍷', color: 0x8a3fbf, available: true },
+  // A white being with golden eyes held shut and floating golden ornaments: luck so extreme it never opens its eyes — blessed shots that never miss, wandering lightning, a tunnel, a body burst to pieces and a Hail Mary.
+  { id: 'miracle', name: 'Miracle', emoji: '😇', color: 0xf4eedc, available: true },
+  // A ruthless bounty hunter, eyes lost under his brim: whoever hurts him runs up a debt — a bolt-action rifle, a braced block that shoots back, a claw and a kickflip, hired guns up to a tank, and a shroud where only the debt matters.
+  { id: 'debt', name: 'Debt', emoji: '💸', color: 0x3f7a45, available: true },
+  // A paleontologist with a giant rune strapped to their back and a brush on their belt: digsites at the corners hold runes, a whirled amber sling, mosquito drones that drink, bone dinosaurs, and the T-Rex king.
+  { id: 'amber', name: 'Amber', emoji: '🦖', color: 0xe89a2c, available: true },
+  // A peaceful nature being with a lotus on their head: a life simulation all fight — grass, thorns, cows that graze and breed, a red wolf that eats them, and a natural apocalypse.
+  { id: 'nature', name: 'Nature', emoji: '🪷', color: 0x5aa83c, available: true },
+  // A wizard in a tall starry hat who casts all five base elements, picked from a circle menu: a familiar of the chosen element fights beside them, mana orbs while meditating, and teleports the fight into a volcano, ocean, jungle, desert or cave. (`magic` is Math.)
+  { id: 'arcana', name: 'Magic', emoji: '🪄', color: 0x7a4ad0, available: true },
+  // An archer of black volcanic glass with a carved bow: an obsidian eagle circles the arena's edge, catches arrowheads, marks foes with a beam of light, molts blade maelstroms, swaps places with you, and splits into four.
+  { id: 'obsidian', name: 'Obsidian', emoji: '🦅', color: 0x5a4a78, available: true },
+  // A living mushroom warrior: a dense sporefield over the whole arena, a spider-legged drone that hides in it, decoys, hidden spore mines, healing through the drone, and becoming part of the field.
+  { id: 'spore', name: 'Spore', emoji: '🍄', color: 0x9a5cc8, available: true },
+  // A being of dark energy that can't be hurt: a shadow crystal takes its hits, hollow shards, projectile-hunting horn creatures, a soul-stealing march
+  { id: 'void', name: 'Void', emoji: '🕳️', color: 0x3a1a5c, available: true },
+  // A deep-sea diver in rusted, barnacled metal armour dragging a giant anchor: immune to debuffs, a rusted bar that targets one of the enemy's abilities, drawn currents, rusts, misfires, sea mines and a whirlpool that scatters their abilities as plates.
+  { id: 'corrosion', name: 'Corrosion', emoji: '⚓', color: 0x3e8a80, available: true },
 ];
 
 /** Abstract combined elements — created by fusing two abstract elements in a Lvl 1+ Lab. */

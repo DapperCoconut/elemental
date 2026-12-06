@@ -13,6 +13,13 @@ export class Projectile extends Phaser.Physics.Arcade.Image {
    * instead, at the two projectile chokepoints in ArenaScene.
    */
   public ruinRusted = false;
+  /**
+   * A kit's claim on this shot's hit, consulted first at both projectile chokepoints (the
+   * player hitting an enemy, the npc hitting the player). Return true and the kit has handled
+   * the whole hit (the shot is spent); false and the ordinary pipeline runs. Stone's cursed
+   * shots heal the Stone user instead of hurting them.
+   */
+  public hitOverride: ((target: Phaser.GameObjects.GameObject) => boolean) | null = null;
 
   constructor(
     scene: Phaser.Scene,

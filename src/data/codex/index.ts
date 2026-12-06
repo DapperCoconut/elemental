@@ -41,6 +41,31 @@ import ink from './ink';
 import astra from './astra';
 import memory from './memory';
 import string from './string';
+import snow from './snow';
+import space from './space';
+import joviality from './joviality';
+import leather from './leather';
+import romance from './romance';
+import stone from './stone';
+import friction from './friction';
+import goo from './goo';
+import mute from './mute';
+import flint from './flint';
+import laser from './laser';
+import steel from './steel';
+import authority from './authority';
+import gas from './gas';
+import lead from './lead';
+import debt from './debt';
+import amber from './amber';
+import nature from './nature';
+import arcana from './arcana';
+import obsidian from './obsidian';
+import spore from './spore';
+import voidCodex from './void';
+import corrosion from './corrosion';
+import alcohol from './alcohol';
+import miracle from './miracle';
 import quantum from './quantum';
 import illusion from './illusion';
 import passion from './passion';
@@ -110,6 +135,31 @@ export const CODEX: Record<string, ElementCodex> = {
   astra,
   memory,
   string,
+  snow,
+  space,
+  joviality,
+  leather,
+  romance,
+  stone,
+  friction,
+  goo,
+  mute,
+  flint,
+  laser,
+  steel,
+  authority,
+  gas,
+  lead,
+  debt,
+  amber,
+  nature,
+  arcana,
+  obsidian,
+  spore,
+  void: voidCodex,
+  corrosion,
+  alcohol,
+  miracle,
   quantum,
   illusion,
   passion,

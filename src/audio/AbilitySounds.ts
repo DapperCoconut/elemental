@@ -366,6 +366,159 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'string-snag': ['whip', 1.5, 0.45],
   'string-spider-dance': ['tentacle', 1.5, 0.7],
   'string-hexing-strand': ['curse-cast', 1.1, 0.7],
+
+  // ── Snow ── (SnowKit plays the impacts; these are the cast cues)
+  'snow-ball': ['whoosh', 1.4, 0.4],
+  'snow-shovel': ['whoosh', 0.8, 0.5],
+  'snow-blow': ['skate', 0.7, 0.6],
+  'snow-machine': ['stone-rise', 1.5, 0.5],
+  'snow-bite': ['frost-blast', 0.7, 0.7],
+
+  // ── Space ── (SpaceKit plays the impacts; these are the cast cues)
+  'space-slice': ['stab', 1.2, 0.35],
+  'space-constrict': ['space-slash', 0.9, 0.6],
+  'space-swap': ['portal', 1.3, 0.5],
+  'space-blitz': ['electric-charge', 1.4, 0.55],
+  'space-crumple': ['blink', 0.7, 0.8],
+
+  // ── Joviality ── (JovialityKit plays the shatters, unwrapping and tree; these are the cast cues)
+  'jov-ornament': ['whoosh', 1.6, 0.35],
+  'jov-gift': ['crystal-chime', 1.2, 0.5],
+  'jov-wishlist': ['crystal-chime', 0.8, 0.45],
+  'jov-pacify': ['skate', 1.4, 0.6],
+  'jov-tree': ['stone-rise', 1.3, 0.6],
+  // ── Stone ── (StoneKit plays the impales, blasts, pins and lightning; these are the cast cues)
+  'stone-sail': ['curse-cast', 1.5, 0.25],
+  'stone-rune': ['stone-rise', 1.0, 0.4],
+  'stone-pin': ['nail', 1.4, 0.4],
+  'stone-awaken': ['stone-rise', 0.7, 0.5],
+  'stone-call': ['golem-ritual', 0.8, 0.6],
+  // ── Friction ── (FrictionKit plays the grinds, blasts, sparks and the slip; these are the cast cues)
+  'fric-slide': ['dash', 1.3, 0.3],
+  'fric-grind': ['skate', 0.8, 0.4],
+  'fric-eight': ['blink', 1.4, 0.3],
+  'fric-dance': ['whoosh', 1.2, 0.35],
+  'fric-fault': ['quake', 0.5, 0.5],
+
+  // ── Slime (id `goo`) ── (GooKit plays the splats, slams, catches and the rain; these are the cast cues)
+  'goo-launch': ['boing', 1.1, 0.25],
+  'goo-snack': ['bubble', 1.4, 0.3],
+  'goo-shield': ['slime-splat', 0.9, 0.35],
+  'goo-slide': ['slime-splat', 0.7, 0.35],
+  'goo-rain': ['slime-splat', 0.6, 0.5],
+  // ── Silence (id `mute`) ── (SilenceKit plays the shots, stabs, reloads and blood; these are the cast cues)
+  'mute-technique': null,
+  'mute-hollow': ['cast-e', 0.8, 0.2],
+  'mute-sanctuary': ['status-silence', 0.8, 0.4],
+  'mute-focus': ['cast-f', 0.7, 0.3],
+  'mute-muffle': ['hush', 0.7, 0.5],
+  // ── Flint ── (FlintKit plays the throws, sparks, bursts and eruptions; these are the cast cues)
+  'flint-starter': null,
+  'flint-hands': ['flame-burst', 1.2, 0.4],
+  'flint-fractile': ['rock-throw', 1.1, 0.45],
+  'flint-refine': null,
+  'flint-shock': ['inferno', 1.0, 0.6],
+  // ── Laser ── (LaserKit plays the beams, prisms, tripwire and blink itself)
+  'laser-refraction': null,
+  'laser-prism': null,
+  'laser-tripwire': null,
+  'laser-photon': null,
+  'laser-splice': null,
+  // ── Steel ── (SteelKit plays the swings, guns, merges and the plane; these are the cast cues)
+  'steel-wrench': null,
+  'steel-construct': null,
+  'steel-strapon': null,
+  'steel-wrangle': null,
+  'steel-behemoth': ['engine', 0.5, 0.7],
+  // ── Authority ── (AuthorityKit plays the swings, darts, crowd and helicopters; these are the cast cues)
+  'authority-cripple': null,
+  'authority-riot': null,
+  'authority-gas': null,
+  'authority-tase': null,
+  'authority-martial': null,
+  // ── Gas ── (GasKit plays the match, ghouls, clouds and every blast)
+  'gas-match': null,
+  'gas-ghouls': null,
+  'gas-push': null,
+  'gas-release': null,
+  // ── Lead ── (LeadKit plays the shots, recalls, blasts and the shotgun)
+  'lead-handgun': null,
+  'lead-barrage': null,
+  'lead-accumulate': null,
+  'lead-disposal': null,
+  'lead-builder': null,
+  // ── Alcohol ── (AlcoholKit plays the throws, bursts, fire and the toast)
+  'alcohol-flask': null,
+  'alcohol-molotov': null,
+  'alcohol-brewery': null,
+  'alcohol-rage': null,
+  'alcohol-toast': null,
+  // ── Miracle ── (MiracleKit plays the bursts, strikes, teleports, blasts and the beam)
+  'miracle-fortune': null,
+  'miracle-twice': null,
+  'miracle-tunnel': null,
+  'miracle-combust': null,
+  'miracle-hailmary': null,
+  // ── Debt ── (DebtKit plays the rifle, the bolt, the shotgun, the claw and the Hessians)
+  'debt-bolt': null,
+  'debt-cycle': null,
+  'debt-shark': null,
+  'debt-hessians': null,
+  'debt-taxes': null,
+  // ── Amber ── (AmberKit plays the sling, the drones, the bones, the roar and the bite)
+  'amber-sling': null,
+  'amber-moskeeters': null,
+  'amber-summon': null,
+  'amber-ponder': null,
+  'amber-king': null,
+  // ── Nature ── (NatureKit plays the thorns, the sun, the cows, the wolf and the disasters)
+  'nature-thorn': null,
+  'nature-photo': null,
+  'nature-cows': null,
+  'nature-wolf': null,
+  'nature-apocalypse': null,
+  // ── Obsidian ── (ObsidianKit plays the bow, the eagle, the shards)
+  // ── Magic (id `arcana`) ── (ArcanaKit plays every school's own sounds)
+  'arcana-crux': null,
+  'arcana-spellbook': null,
+  'arcana-side': null,
+  'arcana-meditate': null,
+  'arcana-teleport': null,
+  'obsidian-arrow': null,
+  'obsidian-perch': null,
+  'obsidian-molt': null,
+  'obsidian-become': null,
+  'obsidian-watch': null,
+  // ── Spore ── (SporeKit plays the bursts, the drone, the mines and the clouds)
+  'spore-burst': null,
+  'spore-shell': null,
+  'spore-mine': null,
+  'spore-decompose': null,
+  'spore-field': null,
+  // ── Corrosion ── (CorrosionKit plays the waves, blasts and clanks; these are the cast cues)
+  'crs-current': ['water-jet', 0.8, 0.35],
+  'crs-rust': ['sizzle', 0.7, 0.4],
+  'crs-misfire': ['error-popup', 0.8, 0.4],
+  'crs-mines': ['trap-set', 0.8, 0.45],
+  'crs-mount': ['geyser', 0.6, 0.6],
+  // ── Void ── (VoidKit plays its own sounds)
+  'void-shard': null,
+  'void-horn': null,
+  'void-saw': null,
+  'void-repulse': null,
+  'void-kin': null,
+  // ── Leather ── (LeatherKit plays the cracks, shots, tramples and fire; these are the cast cues)
+  'leather-whip': ['whoosh', 1.3, 0.3],
+  'leather-barrel': ['reload', 1.1, 0.45],
+  'leather-lasso': ['whoosh', 0.7, 0.4],
+  'leather-brand': ['sizzle', 0.9, 0.45],
+  'leather-steed': ['roar', 1.4, 0.55],
+  // ── Passion (id `romance`) ── (RomanceKit plays the kisses, bursts and the date; these are the cast cues)
+  'romance-bite': ['boing', 1.7, 0.25],
+  'romance-smooch': ['whoosh', 1.4, 0.4],
+  'romance-chocolates': ['grenade-throw', 1.3, 0.4],
+  'romance-makeout': ['whoosh', 1.0, 0.45],
+  'romance-shot': ['crystal-chime', 1.1, 0.6],
   'string-marionette': ['clang', 1.4, 0.6],
   'string-linen-tomb': ['stretch', 0.6, 0.9],
 
@@ -615,7 +768,7 @@ const ELEMENT_PITCH: Record<string, number> = {
   creation: 1.0, dream: 1.2, justice: 0.95, king: 0.6, chalk: 1.35, illusion: 1.15, conquest: 0.85,
   magma: 0.7, wax: 1.3, clay: 0.88, depths: 0.72, passion: 1.28, ruin: 0.7, dune: 0.76, paper: 1.18,
   death: 0.6, fortune: 1.08, cloth: 1.12, marrow: 0.92, tempest: 1.15, psychic: 1.22, myth: 0.78,
-  radiation: 1.12, bind: 0.66, gum: 0.86, gluttony: 0.82, pressure: 0.8, ink: 1.1,
+  radiation: 1.12, bind: 0.66, gum: 0.86, gluttony: 0.82, pressure: 0.8, ink: 1.1, snow: 1.15, space: 1.05, joviality: 1.2, leather: 0.9, romance: 1.25, stone: 0.7, friction: 1.0, goo: 1.15, mute: 0.85, flint: 0.95, laser: 1.1, steel: 0.78, authority: 0.9, gas: 0.95, lead: 0.82, alcohol: 0.9, miracle: 1.3, debt: 0.8, nature: 1.05, obsidian: 0.95, spore: 0.85, corrosion: 0.72, void: 0.75,
 };
 
 /** Key → generic recipe. Shapes an unlisted ability by how big its slot implies it is. */

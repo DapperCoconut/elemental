@@ -45,6 +45,8 @@ const MIRRORED_TIMERS = new Set([
   'string-hexed', 'string-snared', 'string-infested',
   'ink-slip', 'ink-flat',
   'sound-dance', 'sound-dissonant', 'dream-nightmare', 'dream-clawed', 'dream-paralysis', 'turned-around',
+  'gas-haze', 'shroomed',
+  'arcana-algae', 'arcana-caught',
 ]);
 
 const TIMER_DESCRIPTORS: StatusDescriptor[] = STATUS_DESCRIPTORS
@@ -74,6 +76,10 @@ const NUMERIC_FIELDS: NetNumericField[] = [
   { i: 'aimoff', read: (f) => f.aimOffsetBonusDeg, apply: (f, v) => { f.aimOffsetBonusDeg = Math.max(f.aimOffsetBonusDeg, v); }, clear: (f) => { f.aimOffsetBonusDeg = 0; } },
   { i: 'stoke', read: (f) => f.fireStokeBonus, apply: (f, v) => { f.fireStokeBonus = Math.max(f.fireStokeBonus, v); }, clear: (f) => { f.fireStokeBonus = 0; } },
   { i: 'darkv', read: (f) => f.darkVulnStacks, apply: (f, v) => { f.darkVulnStacks = Math.max(f.darkVulnStacks, v); }, clear: (f) => { f.darkVulnStacks = 0; } },
+  // Alcohol: the attacker's flasks and puddles make its replica of us drunk; we keep the larger.
+  { i: 'drunk', read: (f) => Math.round(f.drunkenness), apply: (f, v) => { f.drunkenness = Math.max(f.drunkenness, v); }, clear: () => {} },
+  // Magic (id `arcana`): the ocean realm's salt thirst, kept at the larger.
+  { i: 'arcthirst', read: (f) => Math.round(f.arcanaThirst), apply: (f, v) => { f.arcanaThirst = Math.max(f.arcanaThirst, v); }, clear: () => {} },
   { i: 'hope', read: (f) => f.hopelessness, apply: (f, v) => { f.hopelessness = Math.max(f.hopelessness, v); }, clear: (f) => { f.hopelessness = 0; } },
   // Silence F+ Despress: the stack count rides with its own expiry (stacks without a clock
   // would never lapse on the victim's side).

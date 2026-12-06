@@ -165,6 +165,13 @@ export abstract class BaseAvatar {
    */
   static rigFilter: ((avatar: BaseAvatar, x: number, y: number) => boolean) | null = null;
 
+  /**
+   * Shrinks applied to whatever rig stands at (x, y), whoever owns it — for a kit that resizes
+   * an *enemy* (Space's Crumple), whose rig it does not hold. Each returns a factor (1 = none);
+   * they multiply onto the rig's own {@link rigScale}. The adder removes its entry on shutdown.
+   */
+  static readonly rigScalers = new Set<(x: number, y: number) => number>();
+
   /** Every rig that has been built and not destroyed — see {@link handsAt}. */
   private static readonly rigs = new Set<BaseAvatar>();
   private anchorX = NaN;
@@ -340,7 +347,8 @@ export abstract class BaseAvatar {
     for (const e of this.eyeObjs) { e.white.setVisible(visible); e.pupil.setVisible(visible); }
 
     // ── Hands ───────────────────────────────────────────────────────────
-    const rs = this.rigScale;
+    let rs = this.rigScale;
+    for (const sc of BaseAvatar.rigScalers) rs *= sc(x, y);
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? -1 : 1;
       const pose = this.poseFor(side);
@@ -604,6 +612,112 @@ export abstract class BaseAvatar {
       }
       default:
         return this.extraHoldPose(hold, side, idle);
+    }
+  }
+}
+
+// ── Critters ──────────────────────────────────────────────────────────────
+
+/*
+ * The fighters' body plan in miniature, for everything an element summons that walks or flies
+ * on its own: cows, wolves, soldiers, pets, turrets with faces. A summon drawn from these sits
+ * in the arena as one of the cast, not as a sticker from a different game:
+ *   - the body is a round orb — rim → shell → body → lit core, a rim light, a glint;
+ *   - feet and hands are plain balls, never stick legs;
+ *   - two big round eyes look where it is going;
+ *   - what makes it *that* animal (horns, ears, a snout, a tail) sits on the orb as an accessory.
+ * Every colour comes from the caller, already through its owner's skin mapper.
+ */
+
+const mixRgb = (a: number, b: number, k: number): number => {
+  const ar = (a >> 16) & 0xff, ag = (a >> 8) & 0xff, ab = a & 0xff;
+  const br = (b >> 16) & 0xff, bg = (b >> 8) & 0xff, bb = b & 0xff;
+  return (Math.round(ar + (br - ar) * k) << 16) | (Math.round(ag + (bg - ag) * k) << 8) | Math.round(ab + (bb - ab) * k);
+};
+/** `c` pushed `k` of the way to black. */
+export const shadeDark = (c: number, k: number): number => mixRgb(c, 0x000000, k);
+/** `c` pushed `k` of the way to white. */
+export const shadeLight = (c: number, k: number): number => mixRgb(c, 0xffffff, k);
+
+/** A critter's body: the fighters' orb at radius `r`. */
+export function drawCritterOrb(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, base: number, alpha: number): void {
+  g.fillStyle(shadeDark(base, 0.55), alpha);
+  g.fillCircle(x, y, r);
+  g.fillStyle(shadeDark(base, 0.18), alpha);
+  g.fillCircle(x, y, r * 0.86);
+  g.fillStyle(base, alpha);
+  g.fillCircle(x, y + r * 0.06, r * 0.7);
+  g.fillStyle(shadeLight(base, 0.22), alpha);
+  g.fillCircle(x, y + r * 0.16, r * 0.5);
+  g.fillStyle(shadeLight(base, 0.45), alpha * 0.6);
+  g.fillEllipse(x, y + r * 0.5, r * 0.9, r * 0.36);
+  if (r >= 6) {
+    g.lineStyle(Math.max(1, r * 0.1), shadeLight(base, 0.55), alpha * 0.6);
+    g.beginPath();
+    g.arc(x, y, r * 0.8, Math.PI * 1.15, Math.PI * 1.85);
+    g.strokePath();
+  }
+}
+
+/** The orb's glint. Paint it after any markings so the body still reads as a lit ball. */
+export function drawCritterGlint(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, alpha: number): void {
+  g.fillStyle(0xffffff, alpha * 0.8);
+  g.fillEllipse(x - r * 0.32, y - r * 0.36, r * 0.4, r * 0.24);
+}
+
+/** A ball hand or foot: rim, lit centre, a glint. */
+export function drawCritterBall(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, base: number, alpha: number): void {
+  g.fillStyle(shadeDark(base, 0.5), alpha);
+  g.fillCircle(x, y, r);
+  g.fillStyle(shadeLight(base, 0.12), alpha);
+  g.fillCircle(x, y - r * 0.08, r * 0.72);
+  g.fillStyle(0xffffff, alpha * 0.55);
+  g.fillCircle(x - r * 0.3, y - r * 0.3, r * 0.26);
+}
+
+/**
+ * Two eyes on an orb of radius `r` centred at (x, y), looking along `ang`. `glow` swaps the pupils
+ * for lit sockets (rage, a hunting predator); `squint` 0…1 narrows them; `brow` > 0 draws angry
+ * brows slanting in, < 0 worried ones slanting out.
+ */
+export function drawCritterEyes(
+  g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, ang: number, alpha: number,
+  opts: { glow?: number; squint?: number; brow?: number; browColor?: number } = {},
+): void {
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  const er = r * 0.25;
+  const sep = r * 0.36;
+  const lx = ca * r * 0.28, ly = sa * r * 0.14 - r * 0.12;
+  const sq = 1 - 0.55 * (opts.squint ?? 0);
+  for (const side of [-1, 1]) {
+    // The far eye sits a touch smaller when it looks sideways, so the face turns.
+    const far = side * ca < 0 ? 1 - Math.abs(ca) * 0.18 : 1;
+    const ex = x + side * sep * (1 - Math.abs(ca) * 0.25) + lx;
+    const ey = y + ly;
+    const rr = er * far;
+    if (opts.glow !== undefined) {
+      g.fillStyle(opts.glow, alpha * 0.35);
+      g.fillEllipse(ex, ey, rr * 3.2, rr * 3.2 * sq);
+      g.fillStyle(opts.glow, alpha);
+      g.fillEllipse(ex, ey, rr * 1.8, rr * 1.8 * sq);
+      g.fillStyle(0xffffff, alpha * 0.85);
+      g.fillCircle(ex, ey, rr * 0.38);
+    } else {
+      g.fillStyle(0xffffff, alpha);
+      g.fillEllipse(ex, ey, rr * 2, rr * 2 * sq);
+      g.fillStyle(0x16121e, alpha);
+      g.fillCircle(ex + ca * rr * 0.35, ey + sa * rr * 0.3, rr * 0.62 * Math.min(1, sq + 0.2));
+      g.fillStyle(0xffffff, alpha * 0.9);
+      g.fillCircle(ex + ca * rr * 0.35 - rr * 0.22, ey - rr * 0.25, rr * 0.2);
+    }
+    const brow = opts.brow ?? 0;
+    if (brow !== 0) {
+      // Inner end is the one nearer the face's centre line.
+      const inner = -side;
+      const bx0 = ex - rr * 1.1 * inner, bx1 = ex + rr * 1.1 * inner;
+      const by = ey - rr * 1.25;
+      g.lineStyle(Math.max(1, r * 0.11), opts.browColor ?? 0x16121e, alpha);
+      g.lineBetween(bx0, by - rr * 0.45 * brow, bx1, by + rr * 0.45 * brow);
     }
   }
 }

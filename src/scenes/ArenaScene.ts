@@ -101,6 +101,31 @@ import { FateKit, FateArenaApi } from '../elements/kits/FateKit';
 import { SoundKit, SoundArenaApi } from '../elements/kits/SoundKit';
 import { RubberKit, RubberArenaApi } from '../elements/kits/RubberKit';
 import { FearKit } from '../elements/kits/FearKit';
+import { SnowKit } from '../elements/kits/SnowKit';
+import { SpaceKit } from '../elements/kits/SpaceKit';
+import { JovialityKit } from '../elements/kits/JovialityKit';
+import { LeatherKit } from '../elements/kits/LeatherKit';
+import { RomanceKit } from '../elements/kits/RomanceKit';
+import { StoneKit } from '../elements/kits/StoneKit';
+import { FrictionKit } from '../elements/kits/FrictionKit';
+import { GooKit } from '../elements/kits/GooKit';
+import { SilenceKit } from '../elements/kits/SilenceKit';
+import { FlintKit } from '../elements/kits/FlintKit';
+import { LaserKit } from '../elements/kits/LaserKit';
+import { SteelKit } from '../elements/kits/SteelKit';
+import { AuthorityKit } from '../elements/kits/AuthorityKit';
+import { GasKit } from '../elements/kits/GasKit';
+import { LeadKit } from '../elements/kits/LeadKit';
+import { AlcoholKit } from '../elements/kits/AlcoholKit';
+import { MiracleKit } from '../elements/kits/MiracleKit';
+import { DebtKit } from '../elements/kits/DebtKit';
+import { AmberKit } from '../elements/kits/AmberKit';
+import { NatureKit } from '../elements/kits/NatureKit';
+import { ArcanaKit } from '../elements/kits/ArcanaKit';
+import { ObsidianKit } from '../elements/kits/ObsidianKit';
+import { SporeKit } from '../elements/kits/SporeKit';
+import { VoidKit } from '../elements/kits/VoidKit';
+import { CorrosionKit } from '../elements/kits/CorrosionKit';
 import { KitRegistry, KitArenaApi, NOOP_KIT } from '../elements/kits/KitModule';
 import { FireKit, FireArenaApi } from '../elements/kits/FireKit';
 import { AirKit, AirArenaApi } from '../elements/kits/AirKit';
@@ -1907,6 +1932,22 @@ export class ArenaScene extends Phaser.Scene {
       tx = caster.x + Math.cos(caster.facingAngle) * d;
       ty = caster.y + Math.sin(caster.facingAngle) * d;
     }
+    // Alcohol: a drunk fighter's aim wanders — up to 18° off at full drunkenness.
+    if (caster && caster.drunkenness > 5) {
+      const d = Phaser.Math.Distance.Between(caster.x, caster.y, tx, ty);
+      const a = Phaser.Math.Angle.Between(caster.x, caster.y, tx, ty)
+        + (Math.random() * 2 - 1) * Phaser.Math.DegToRad(18 * (caster.drunkenness / 100));
+      tx = caster.x + Math.cos(a) * d;
+      ty = caster.y + Math.sin(a) * d;
+    }
+    // Gas: a fighter who breathed too much of it casts a few degrees off, every time.
+    if (caster && Date.now() < caster.gasHazeUntil) {
+      const d = Phaser.Math.Distance.Between(caster.x, caster.y, tx, ty);
+      const a = Phaser.Math.Angle.Between(caster.x, caster.y, tx, ty)
+        + (Math.random() < 0.5 ? -1 : 1) * Phaser.Math.DegToRad(3 + Math.random() * 4);
+      tx = caster.x + Math.cos(a) * d;
+      ty = caster.y + Math.sin(a) * d;
+    }
     // Memory's Forget: a bot carrying a shard cannot quite see the Memory it is aiming at.
     if (caster && caster !== this.player && !caster.netGhost && this.playerIs('memory')
         && caster.memoryShardCount() >= 1 && Math.random() < 0.4) {
@@ -2035,6 +2076,33 @@ export class ArenaScene extends Phaser.Scene {
     this.kits.add(new FearKit(this.kitApi('silence', {
       setPlayerYankUntil: (t: number) => { this.fearPlayerYankUntil = Math.max(this.fearPlayerYankUntil, t); },
     })));
+    this.kits.add(new SnowKit(this.kitApi('snow')));
+    this.kits.add(new SpaceKit(this.kitApi('space')));
+    this.kits.add(new JovialityKit(this.kitApi('joviality')));
+    this.kits.add(new LeatherKit(this.kitApi('leather')));
+    this.kits.add(new RomanceKit(this.kitApi('romance')));
+    this.kits.add(new StoneKit(this.kitApi('stone')));
+    this.kits.add(new FrictionKit(this.kitApi('friction', {
+      setPlayerYankUntil: (t: number) => { this.fearPlayerYankUntil = Math.max(this.fearPlayerYankUntil, t); },
+    })));
+    this.kits.add(new GooKit(this.kitApi('goo', { stripTop: () => this.hpBarY + this.hpBarH / 2 + 8 })));
+    this.kits.add(new SilenceKit(this.kitApi('mute')));
+    this.kits.add(new FlintKit(this.kitApi('flint')));
+    this.kits.add(new LaserKit(this.kitApi('laser')));
+    this.kits.add(new SteelKit(this.kitApi('steel')));
+    this.kits.add(new AuthorityKit(this.kitApi('authority')));
+    this.kits.add(new GasKit(this.kitApi('gas', { stripTop: () => this.hpBarY + this.hpBarH / 2 + 8 })));
+    this.kits.add(new LeadKit(this.kitApi('lead')));
+    this.kits.add(new AlcoholKit(this.kitApi('alcohol', { stripTop: () => this.hpBarY + this.hpBarH / 2 + 8 })));
+    this.kits.add(new MiracleKit(this.kitApi('miracle')));
+    this.kits.add(new DebtKit(this.kitApi('debt')));
+    this.kits.add(new AmberKit(this.kitApi('amber', { stripTop: () => this.hpBarY + this.hpBarH / 2 + 8 })));
+    this.kits.add(new NatureKit(this.kitApi('nature')));
+    this.kits.add(new ArcanaKit(this.kitApi('arcana')));
+    this.kits.add(new ObsidianKit(this.kitApi('obsidian')));
+    this.kits.add(new SporeKit(this.kitApi('spore')));
+    this.kits.add(new VoidKit(this.kitApi('void')));
+    this.kits.add(new CorrosionKit(this.kitApi('corrosion', { stripTop: () => this.hpBarY + this.hpBarH / 2 + 8 })));
   }
 
   /** The shared kit adapter for element `id` (live getters), with a kit's own extras laid on top. */
@@ -2066,11 +2134,14 @@ export class ArenaScene extends Phaser.Scene {
       get npcLevel() { return arena.npcDifficulty?.level ?? 3; },
       get abilityBars() { return arena.abilityBars; },
       isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
+      speedMultOf: (f) => (f === arena.player ? arena.playerSpeedMult : f === arena.npc ? arena.npcSpeedMult : 1),
       color: (owner, base) => arena.skinsKit.colorFor(owner, base),
       skinId: (owner) => arena.skinsKit.skinId(owner),
       hasUpgrade: (owner, slot) => (owner === 'player' ? arena.hasUpgradeFor(id, slot) : arena.hasNpcUpgrade(slot)),
       masteryBind: (slot) => arena.masteryBindForElement(id, slot),
       buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
+      buildNpcContext: (x, y) => arena.buildNpcContext(x, y),
+      notifyAoe: (x, y, r, attacker, dmg) => arena.kits.notifyAoeDamage(x, y, r, attacker, dmg),
       broadcast: (enhId) => arena.broadcastMasteryCast(enhId),
     };
     if (extras) Object.defineProperties(api, Object.getOwnPropertyDescriptors(extras));
@@ -4509,6 +4580,8 @@ export class ArenaScene extends Phaser.Scene {
 
     // ── Player movement ─────────────────────────────────────────
     const playerBody = this.player.body as Phaser.Physics.Arcade.Body;
+    const kitDrive = this.isDodging ? null : this.kits.playerVelocity(this.player.speed * this.playerSpeedMult
+      * this.gauntletSpeedMult * (this.isInvasion ? this.invasionKit.playerHazardSpeedMult(time) : 1));
 
     if (this.playerIs('gravity') && this.gravityKit.drivesPlayerBody()) {
       // Anti-Grav flight, the Moon Rider orbit and the dismount finale all place the
@@ -4538,6 +4611,9 @@ export class ArenaScene extends Phaser.Scene {
         * (this.isInvasion ? this.invasionKit.playerHazardSpeedMult(time) : 1);
       const v = this.mythKit.playerVelocity(this.player.speed * moveMult);
       playerBody.setVelocity(v.vx, v.vy);
+    } else if (kitDrive) {
+      // A registered kit is driving the body (Snow's snowblower).
+      playerBody.setVelocity(kitDrive.vx, kitDrive.vy);
     } else if (this.playerIs('ice') && this.iceKit.isPlayerSkaterActive() && !this.isDodging) {
       // Skater mode: cursor-following movement overrides WASD
       const moveMult = this.playerSpeedMult * this.gauntletSpeedMult
@@ -5517,6 +5593,7 @@ export class ArenaScene extends Phaser.Scene {
   applyProjectileToEnemy(proj: Projectile, target: Fighter): void {
     const isNpc = target === this.npc || (target instanceof BodySection && target.owner === this.npc);
     if (proj.isHeal) return; // heal projectiles don't damage the enemy
+    if (proj.hitOverride?.(target)) return;
     // Kill credit — see Fighter.lastDamageOwner. Stamped before any of the
     // on-hit riders below, so a shot that kills through a status still counts.
     target.lastDamageOwner = 'player';

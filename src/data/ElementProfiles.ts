@@ -22,7 +22,7 @@ export interface ElementProfile {
    * at draw time, so write it in caps here only where the word genuinely is one.
    */
   archetype: string;
-  /** One sentence of class fantasy. Kept short — it is set at 10px in a 150px column. */
+  /** One sentence of class fantasy, **80 characters max** — it is set at 10px in a 150px column. */
   blurb: string;
   /** 1–5. See the scale above. */
   complexity: number;
@@ -342,6 +342,131 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
   string: {
     archetype: 'Weaver',
     blurb: 'Web-building trapper who strings up the arena and sends spiders along it.',
+    complexity: 4,
+  },
+  snow: {
+    archetype: 'Frostbinder',
+    blurb: 'Bundled-up snowman whose slows stack until the enemy can barely move.',
+    complexity: 3,
+  },
+  space: {
+    archetype: 'Spacebender',
+    blurb: 'Spacebender who cuts the arena down and dashes enemies into the walls.',
+    complexity: 4,
+  },
+  joviality: {
+    archetype: 'Gift-giver',
+    blurb: 'Christmas elf who hands out buffing gifts, then takes them all back.',
+    complexity: 4,
+  },
+  romance: {
+    archetype: 'Charmer',
+    blurb: 'Pink gentleman who wears enemies down, then dates them into the ground.',
+    complexity: 4,
+  },
+  stone: {
+    archetype: 'Shaman',
+    blurb: 'Ancient shaman who curses enemy shots into heals and plants runestones.',
+    complexity: 4,
+  },
+  laser: {
+    archetype: 'Trickshotter',
+    blurb: 'Trickshotter whose lasers hit harder with every bounce — even on himself.',
+    complexity: 5,
+  },
+  steel: {
+    archetype: 'Engineer',
+    blurb: 'Military mechanic who builds spider turrets and merges them into bigger ones.',
+    complexity: 4,
+  },
+  authority: {
+    archetype: 'Enforcer',
+    blurb: 'Riot cop with a shield, a baton and a crowd of protestors he can\'t control.',
+    complexity: 4,
+  },
+  gas: {
+    archetype: 'Demolitionist',
+    blurb: 'Glass tank of gas who fills the arena with clouds, then lights the chain.',
+    complexity: 4,
+  },
+  arcana: {
+    archetype: 'Elementalist',
+    blurb: 'Wizard who casts all five base elements, a little familiar at their side.',
+    complexity: 5,
+  },
+  obsidian: {
+    archetype: 'Marksman',
+    blurb: 'Obsidian archer whose glass eagle circles the arena, catching arrowheads.',
+    complexity: 4,
+  },
+  spore: {
+    archetype: 'Hide-and-Seeker',
+    blurb: 'Mushroom warrior who hides a spider-legged drone in a field of spores.',
+    complexity: 5,
+  },
+  void: {
+    archetype: 'Juggernaut',
+    blurb: 'Untouchable dark being: hit its shadow crystal, or be hollowed from within.',
+    complexity: 5,
+  },
+  corrosion: {
+    archetype: 'Disruptor',
+    blurb: 'Rusted deep-sea diver dragging an anchor; jams your abilities and mines the sea.',
+    complexity: 5,
+  },
+  nature: {
+    archetype: 'Summoner',
+    blurb: 'Lotus-crowned nature spirit running a whole food chain: grass, cows, a wolf.',
+    complexity: 4,
+  },
+  amber: {
+    archetype: 'Summoner',
+    blurb: 'Paleontologist who digs up runes and raises dinosaurs made of bone.',
+    complexity: 4,
+  },
+  debt: {
+    archetype: 'Bounty Hunter',
+    blurb: 'Shadow-eyed bounty hunter: hurt him and you owe him. He always collects.',
+    complexity: 4,
+  },
+  miracle: {
+    archetype: 'Gambler',
+    blurb: 'Eyes-shut angel whose luck turns your shots around and never misses.',
+    complexity: 4,
+  },
+  alcohol: {
+    archetype: 'Brawler',
+    blurb: 'Purple god of wine who gets everyone drunk, himself most of all.',
+    complexity: 3,
+  },
+  lead: {
+    archetype: 'Gunslinger',
+    blurb: 'Shady gunman who bends bullets with magic and collects a floating arsenal.',
+    complexity: 4,
+  },
+  flint: {
+    archetype: 'Fire-starter',
+    blurb: 'Masked fire-starter whose every shard stokes a burn, then detonates it.',
+    complexity: 3,
+  },
+  mute: {
+    archetype: 'Assassin',
+    blurb: 'Chain-smoking assassin: pistol at range, knife up close, silence all round.',
+    complexity: 4,
+  },
+  goo: {
+    archetype: 'Caretaker',
+    blurb: 'Blobby keeper of three slimes who sends them out to slam, stick and swallow.',
+    complexity: 4,
+  },
+  friction: {
+    archetype: 'Skater',
+    blurb: 'Street thug on flint skates who builds speed and grinds walls into sparks.',
+    complexity: 4,
+  },
+  leather: {
+    archetype: 'Wrangler',
+    blurb: 'Cowboy who lassos and brands his mark, then whips it from a leather horse.',
     complexity: 4,
   },
   astra: {

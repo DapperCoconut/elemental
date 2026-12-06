@@ -297,6 +297,45 @@ export const STATUS_DESCRIPTORS: StatusDescriptor[] = [
     write: (f, t) => { f.highGravityUntil = t; },
   },
   {
+    id: 'gas-haze', name: 'Gassed', emoji: '🌫️', color: 0xa8d84e, priority: 35.5, kind: 'timer',
+    description: 'Too much gas in your lungs: your screen is fuzzy and your shots go slightly off.',
+    read: (f) => f.gasHazeUntil,
+    write: (f, t) => { f.gasHazeUntil = t; },
+  },
+  {
+    id: 'shroomed', name: 'Shroomed', emoji: '🍄', color: 0xb07ae0, priority: 35.55, kind: 'timer',
+    description: 'Spores in your head: your eyes spin, and purple fog covers the sporefield so you can barely see the mushrooms.',
+    read: (f) => f.shroomedUntil,
+    write: (f, t) => { f.shroomedUntil = t; },
+  },
+  {
+    id: 'void-hollow', name: 'Hollowed', emoji: '🕳️', color: 0x9b5cff, priority: 35.58, kind: 'amount',
+    description: 'Part of your health has been hollowed out by the Void (the purple slice of your bar). It drains into real damage, except inside the crystal\'s shadow, and the Void user can collapse it all at once.',
+    read: (f) => (f.voidHollow >= 1 ? Math.round(f.voidHollow) : 0),
+  },
+  {
+    id: 'arcana-algae', name: 'Algae', emoji: '🦠', color: 0x3a8a3a, priority: 35.7, kind: 'timer',
+    description: 'Algae has grown on you from the salt sea: every blast reaches you from further away and hits half again as hard.',
+    read: (f) => f.arcanaAlgaeUntil,
+    write: (f, t) => { f.arcanaAlgaeUntil = t; },
+  },
+  {
+    id: 'arcana-caught', name: 'Caught in a Tornado', emoji: '🌪️', color: 0xaaddff, priority: 8.5, kind: 'timer',
+    description: 'Spinning in a tornado. You cannot move until it lets you go.',
+    read: (f) => f.arcanaCaughtUntil,
+    write: (f, t) => { f.arcanaCaughtUntil = t; },
+  },
+  {
+    id: 'arcana-thirst', name: 'Thirsty', emoji: '🧂', color: 0xe8e8d8, priority: 35.8, kind: 'amount', suffix: '%',
+    description: 'The salt sea is drying you out. At 100% algae grows on you.',
+    read: (f) => (f.arcanaThirst >= 1 ? Math.round(f.arcanaThirst) : 0),
+  },
+  {
+    id: 'drunk', name: 'Drunk', emoji: '🍷', color: 0x8a3fbf, priority: 35.6, kind: 'amount',
+    description: 'Drunk. Your aim wanders, you stumble about, and the room swims — worse the drunker you are. It wears off 4 a second.',
+    read: (f) => (f.drunkenness >= 1 ? Math.round(f.drunkenness) : 0),
+  },
+  {
     id: 'turned-around', name: 'Turned Around', emoji: '🌀', color: 0xff4dd2, priority: 36, kind: 'timer',
     description: 'A Bomb Dance blast spun you round — your whole view is turned the wrong way until it rights itself.',
     read: (f) => (f.viewTurnQuarter > 0 ? f.viewTurnedUntil : 0),

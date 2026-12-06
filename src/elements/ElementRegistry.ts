@@ -25,6 +25,31 @@ import { pressureElement } from './pressure';
 import { astraElement } from './astra';
 import { memoryElement } from './memory';
 import { stringElement } from './string';
+import { snowElement } from './snow';
+import { spaceElement } from './space';
+import { jovialityElement } from './joviality';
+import { leatherElement } from './leather';
+import { romanceElement } from './romance';
+import { stoneElement } from './stone';
+import { frictionElement } from './friction';
+import { gooElement } from './goo';
+import { muteElement } from './mute';
+import { flintElement } from './flint';
+import { laserElement } from './laser';
+import { steelElement } from './steel';
+import { authorityElement } from './authority';
+import { gasElement } from './gas';
+import { leadElement } from './lead';
+import { debtElement } from './debt';
+import { amberElement } from './amber';
+import { natureElement } from './nature';
+import { arcanaElement } from './arcana';
+import { obsidianElement } from './obsidian';
+import { sporeElement } from './spore';
+import { voidElement } from './void';
+import { corrosionElement } from './corrosion';
+import { alcoholElement } from './alcohol';
+import { miracleElement } from './miracle';
 import { inkElement } from './ink';
 import { gravityElement } from './gravity';
 import { growthElement } from './growth';
@@ -137,6 +162,31 @@ export const ELEMENT_MAP: Record<string, Element> = {
   astra: astraElement,
   memory: memoryElement,
   string: stringElement,
+  snow: snowElement,
+  space: spaceElement,
+  joviality: jovialityElement,
+  leather: leatherElement,
+  romance: romanceElement,
+  stone: stoneElement,
+  friction: frictionElement,
+  goo: gooElement,
+  mute: muteElement,
+  flint: flintElement,
+  laser: laserElement,
+  steel: steelElement,
+  authority: authorityElement,
+  gas: gasElement,
+  lead: leadElement,
+  debt: debtElement,
+  amber: amberElement,
+  nature: natureElement,
+  arcana: arcanaElement,
+  obsidian: obsidianElement,
+  spore: sporeElement,
+  void: voidElement,
+  corrosion: corrosionElement,
+  alcohol: alcoholElement,
+  miracle: miracleElement,
   ink: inkElement,
 };
 for (const el of Object.values(ELEMENT_MAP)) {

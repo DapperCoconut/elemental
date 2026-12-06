@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { Fighter } from './Fighter';
 import { Element } from '../elements/Element';
 import { CastContext } from '../elements/Ability';
-import type { KitBot, KitModule } from '../elements/kits/KitModule';
+import type { KitBot, KitModule, KitObjective } from '../elements/kits/KitModule';
 import { Projectile } from '../combat/Projectile';
 import { slimeElement } from '../elements/slime';
 import { HP_SCALE } from '../data/Balance';
@@ -99,6 +99,15 @@ const MOVEMENT_PROFILES: Record<string, MovementProfile> = {
   astra:       { archetype: 'zoner',      range: [200, 340], retreatHp: 0.25 },
   memory:      { archetype: 'zoner',      range: [220, 380], retreatHp: 0.3 },
   string:      { archetype: 'zoner',      range: [200, 360], retreatHp: 0.3 },
+  snow:        { archetype: 'skirmisher', range: [140, 300], retreatHp: 0.25 },
+  space:       { archetype: 'skirmisher', range: [110, 240], retreatHp: 0.2 },
+  joviality:   { archetype: 'skirmisher', range: [180, 340], retreatHp: 0.3 },
+  leather:     { archetype: 'brawler',    range: [110, 200], retreatHp: 0.2 },
+  romance:     { archetype: 'skirmisher', range: [150, 300], retreatHp: 0.25 },
+  stone:       { archetype: 'brawler',    range: [120, 220], retreatHp: 0.25 },
+  friction:    { archetype: 'skirmisher', range: [90, 220], retreatHp: 0.2 },
+  goo:         { archetype: 'zoner',      range: [200, 340], retreatHp: 0.3 },
+  mute:        { archetype: 'skirmisher', range: [80, 260], retreatHp: 0.2 },
 };
 
 /**
@@ -286,8 +295,11 @@ export interface NpcAiState {
   npcMathExamRunning?: boolean;
   /** The NPC's target cannot be seen (Fear's slasher has cut its sight to a flashlight) — wander, don't fight. */
   targetInvisible?: boolean;
-  /** Somewhere to walk to and hit instead of fighting (a registered kit's `npcObjective`, e.g. Fear's rune). */
-  objective?: { x: number; y: number };
+  /**
+   * Somewhere to walk to and hit instead of fighting (a registered kit's `npcObjective`, e.g. Fear's rune).
+   * `standoff`: a ranged bot shoots it from this far away instead of walking onto it (brawlers still walk in).
+   */
+  objective?: KitObjective;
   /** The npc's element runs on a registered kit (`kits/KitModule.ts`): its `bot()` picks the casts. */
   kitBot?: Pick<KitModule, 'bot'>;
   // ── Air (the assassin) — every one is AirKit's answer; the AI derives none of them ──
@@ -5226,21 +5238,44 @@ export class NpcOpponent extends Fighter {
    * (standing on it wears it down) and throw the click at it on the way.
    */
   private doObjective(
-    at: { x: number; y: number },
+    at: KitObjective,
     buildContext: (tX: number, tY: number) => CastContext,
   ): string | null {
     const body = this.body as Phaser.Physics.Arcade.Body;
     const d = Phaser.Math.Distance.Between(this.x, this.y, at.x, at.y);
-    if (d > 14 && !this.stationary) {
-      const a = Math.atan2(at.y - this.y, at.x - this.x);
+    const a = Math.atan2(at.y - this.y, at.x - this.x);
+    const keepAway = at.standoff !== undefined && this.profile.archetype !== 'brawler';
+    let reach = 320;
+    if (this.stationary) {
+      body.setVelocity(0, 0);
+    } else if (keepAway) {
+      // Hold a ring around the objective and strafe along it, shooting in.
+      const want = at.standoff!;
+      reach = Math.max(reach, want + 60);
+      if (d > want + 30) {
+        body.setVelocity(Math.cos(a) * this.speed, Math.sin(a) * this.speed);
+      } else if (d < want - 30) {
+        body.setVelocity(-Math.cos(a) * this.speed, -Math.sin(a) * this.speed);
+      } else {
+        const now = this.scene.time.now;
+        if (now >= this.objectiveStrafeFlipAt) {
+          this.objectiveStrafeFlipAt = now + Phaser.Math.Between(900, 2200);
+          this.objectiveStrafeDir = Math.random() < 0.5 ? -1 : 1;
+        }
+        const s = this.objectiveStrafeDir * this.speed * 0.6;
+        body.setVelocity(-Math.sin(a) * s, Math.cos(a) * s);
+      }
+    } else if (d > 14) {
       body.setVelocity(Math.cos(a) * this.speed, Math.sin(a) * this.speed);
     } else {
       body.setVelocity(0, 0);
     }
     const clickId = this.element.abilities[0]?.id;
-    if (clickId && d < 320 && this.castAbility(clickId, buildContext(at.x, at.y))) return clickId;
+    if (clickId && d < reach && this.castAbility(clickId, buildContext(at.x, at.y))) return clickId;
     return null;
   }
+  private objectiveStrafeDir = 1;
+  private objectiveStrafeFlipAt = 0;
 
   /**
    * The target cannot be seen (Fear's slasher): amble around like nothing is there.

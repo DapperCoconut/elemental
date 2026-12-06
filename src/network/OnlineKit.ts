@@ -292,7 +292,9 @@ export class OnlineKit {
         // Wood's Oakbrew, likewise self-granted.
         * p.woodIncomingMult
         // Savor's Mint candies, likewise self-granted.
-        * p.savorArmorMult * 1000) / 1000,
+        * p.savorArmorMult
+        // Amber's Ponder (Spiked), likewise self-granted.
+        * p.amberIncomingMult * 1000) / 1000,
       fr: p.flatDamageReduction,
       dc: p.hardDamageCap,
       sap: Math.round(p.sapHp),

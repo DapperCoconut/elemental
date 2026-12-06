@@ -24,6 +24,31 @@ import { PressureAvatar } from './PressureVisuals';
 import { AstraAvatar } from './AstraVisuals';
 import { MemoryAvatar } from './MemoryVisuals';
 import { StringAvatar } from './StringVisuals';
+import { SnowAvatar } from './SnowVisuals';
+import { SpaceAvatar } from './SpaceVisuals';
+import { JovialityAvatar } from './JovialityVisuals';
+import { LeatherAvatar } from './LeatherVisuals';
+import { RomanceAvatar } from './RomanceVisuals';
+import { StoneAvatar } from './StoneVisuals';
+import { FrictionAvatar } from './FrictionVisuals';
+import { GooAvatar } from './GooVisuals';
+import { SilenceAvatar } from './SilenceVisuals';
+import { FlintAvatar } from './FlintVisuals';
+import { GasAvatar } from './GasVisuals';
+import { LeadAvatar } from './LeadVisuals';
+import { AlcoholAvatar } from './AlcoholVisuals';
+import { MiracleAvatar } from './MiracleVisuals';
+import { DebtAvatar } from './DebtVisuals';
+import { AmberAvatar } from './AmberVisuals';
+import { NatureAvatar } from './NatureVisuals';
+import { ArcanaAvatar } from './ArcanaVisuals';
+import { ObsidianAvatar } from './ObsidianVisuals';
+import { SporeAvatar } from './SporeVisuals';
+import { VoidAvatar } from './VoidVisuals';
+import { CorrosionAvatar } from './CorrosionVisuals';
+import { LaserAvatar } from './LaserVisuals';
+import { SteelAvatar } from './SteelVisuals';
+import { AuthorityAvatar } from './AuthorityVisuals';
 import { InkAvatar } from './InkVisuals';
 import { GravityAvatar } from './GravityVisuals';
 import { GrowthAvatar } from './GrowthVisuals';
@@ -145,6 +170,31 @@ const ELEMENT_AVATARS: Record<string, ElementAvatarFactory> = {
   astra: (s, t) => new AstraAvatar(s, t),
   memory: (s, t) => new MemoryAvatar(s, t),
   string: (s, t) => new StringAvatar(s, t),
+  snow: (s, t) => new SnowAvatar(s, t),
+  space: (s, t) => new SpaceAvatar(s, t),
+  joviality: (s, t) => new JovialityAvatar(s, t),
+  leather: (s, t) => new LeatherAvatar(s, t),
+  romance: (s, t) => new RomanceAvatar(s, t),
+  stone: (s, t) => new StoneAvatar(s, t),
+  friction: (s, t) => new FrictionAvatar(s, t),
+  goo: (s, t) => new GooAvatar(s, t),
+  mute: (s, t) => new SilenceAvatar(s, t),
+  flint: (s, t) => new FlintAvatar(s, t),
+  laser: (s, t) => new LaserAvatar(s, t),
+  steel: (s, t) => new SteelAvatar(s, t),
+  authority: (s, t) => new AuthorityAvatar(s, t),
+  gas: (s, t) => new GasAvatar(s, t),
+  lead: (s, t) => new LeadAvatar(s, t),
+  alcohol: (s, t) => new AlcoholAvatar(s, t),
+  miracle: (s, t) => new MiracleAvatar(s, t),
+  debt: (s, t) => new DebtAvatar(s, t),
+  amber: (s, t) => new AmberAvatar(s, t),
+  nature: (s, t) => new NatureAvatar(s, t),
+  arcana: (s, t) => new ArcanaAvatar(s, t),
+  obsidian: (s, t) => new ObsidianAvatar(s, t),
+  spore: (s, t) => new SporeAvatar(s, t),
+  void: (s, t) => new VoidAvatar(s, t),
+  corrosion: (s, t) => new CorrosionAvatar(s, t),
   ink: (s, t) => new InkAvatar(s, t),
   // Not in AVATAR_CLASSES below on purpose: Quantum's rig is never one of the carried rigs the
   // arena vetoes on a Quantum body — it is the one that draws in their place.
@@ -217,6 +267,31 @@ const AVATAR_CLASSES: Record<string, abstract new (...args: never[]) => BaseAvat
   astra: AstraAvatar,
   memory: MemoryAvatar,
   string: StringAvatar,
+  snow: SnowAvatar,
+  space: SpaceAvatar,
+  joviality: JovialityAvatar,
+  leather: LeatherAvatar,
+  romance: RomanceAvatar,
+  stone: StoneAvatar,
+  friction: FrictionAvatar,
+  goo: GooAvatar,
+  mute: SilenceAvatar,
+  flint: FlintAvatar,
+  laser: LaserAvatar,
+  steel: SteelAvatar,
+  authority: AuthorityAvatar,
+  gas: GasAvatar,
+  lead: LeadAvatar,
+  alcohol: AlcoholAvatar,
+  miracle: MiracleAvatar,
+  debt: DebtAvatar,
+  amber: AmberAvatar,
+  nature: NatureAvatar,
+  arcana: ArcanaAvatar,
+  obsidian: ObsidianAvatar,
+  spore: SporeAvatar,
+  void: VoidAvatar,
+  corrosion: CorrosionAvatar,
   ink: InkAvatar,
 };
 

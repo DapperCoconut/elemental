@@ -844,3 +844,257 @@ pick every 650–1100ms, never online) runs ban → invincible (under 30% HP, fr
 **As a victim** a bot swats virus critters 4.5–7.5s after they land and Ransomware after 8.5–11.5s
 (`Bug.autoClearAt`), and takes the Zip Bomb's restart half the time (`botRestartAt`).
 **Not played:** Glitch Abuse (mastery passive, player-only) and Q+ Admin Abuse (bots own no upgrades offline).
+
+## Snow — new element 2026-12-02 (registered kit, `SnowKit.bot()`)
+
+Synergies, each read owner-side by the kit (side-effect-free) and checked before the rotation:
+- **Pile → Shovel** — `npcSnowShovelAim()`: empty-handed, E at a pile in reach scoops it; carrying, E is
+  thrown at the target once it is inside the cone's reach (`npcSnowCarryTarget()` walks it there), or
+  at the target anyway just before the pile would spill.
+- **Wet snow → Snow Machine** — same read: a dark machine within cone range is also a scoop target.
+- **Slows → Frost's Bite** — `npcSnowBiteWorth(target)`: combined Snow slow ≥ 15% or chill ≥ 30.
+- **Snow Machine → Blizzard** — F on the target when no own machine already covers them (crawling builds chill).
+- **Snowblow → piles** — the ride drops piles where it circles; the scoop read picks them up later.
+  While riding, `locksNpc` holds the bot and the kit drives the npc body toward its target.
+- Movement nudge: `npcSnowPileToFetch()` walks to a pile near both us and the target.
+
+Not runtime-tested.
+
+## Space — new element 2026-12-02 (registered kit, `SpaceKit.bot()`)
+
+Synergies, each read owner-side by the kit (side-effect-free) and checked before the rotation:
+- **Swap → recast** — `npcSpaceSwapWorth(target)`: the cluster has stunned the target (or dragged it within
+  80px) and we are 110px+ from it — R again teleports onto them.
+- **Swap → Crumple / Slice** — `npcSpaceClusterAt(target)`: drop the cluster a third of the way toward the
+  target so it hauls them into melee; Q fires once they are inside 75% of the circle.
+- **Walls → Blitz** — `npcSpaceBlitzAim(target)`: ray-marches toward (and ±0.25/0.5 rad around) the target
+  for the arena edge, a live Constrict seam or a Swap square; dashes only if the wall stops us next to the
+  target with ≥ 35% of the eruption's power left. Blitz holds the bot (`locksNpc`); the kit drives the body.
+- **Constrict → squeeze** — `npcSpaceCutLine(target)`: a seam 45px past the target, square to us, so they
+  are cut and shoved back toward us. The bot sets `pressAt` (the drag start) itself before casting E.
+- In Crumple the bot walks the (15%-speed) circle onto the target and keeps stabbing.
+
+Not runtime-tested.
+
+## Joviality — new element 2026-12-02 (registered kit, `JovialityKit.bot()`)
+
+Synergies, each read owner-side by the kit (side-effect-free) and checked before the rotation:
+- **Gift → Ornament** — `npcJovLureShot(target)`: a lured target walks a known line to the gift; break the
+  ornament ~50px short of where they will be in 0.35s so the five-shard fan goes through them.
+- **Gift → position** — `npcJovGiftSpot(target)`: target 300px+ away and no gift out: drop one 110px in front
+  of us to walk them into ornament range.
+- **Pacify → Tree** — `npcJovPacifyWorth(target)` (hit in the last 0.3s, or target inside 130px) spins; every
+  hit turned away throws a gift, i.e. banks a present. `npcJovTreeWorth()` casts Q once 3+ gifts are banked.
+- **Tree → presents** — `npcJovPresentToFetch()`: walks the presents up (steers before the rotation).
+- **Wishlist** — `npcJovWishWorth()`: written down after 2s unhit (damage pushes wishes back); picks an
+  element whose boons include Might or Ward.
+- When the *player* is Joviality, a lured bot goes through `npcObjective()` (the gift).
+
+Not runtime-tested.
+
+## Leather — new element 2026-12-02 (registered kit, `LeatherKit.bot()`)
+
+Synergies, each read owner-side by the kit and checked before the rotation:
+- **Lasso → Yank → Brand** — `npcYankWorth(target)`: the lasso holds them, Brand is ready, they are unbranded
+  and out of the iron's 82px reach → R again hauls them in; Brand fires on the next tick.
+- **Lasso → Yank before it snaps** — the same read also spends a rope under 25% tightness on a haul.
+- **Brand → Steed** — Q only on a branded target inside 380px (the rifle does 75 instead of 30); while riding
+  the kit drives the body through the target and fires the rifle, waiting for a brand when time allows.
+- **Brand → Barrel Whip quick reload** — the kit's reload tick presses the band for the bot, hit chance
+  0.3 + 0.15 × level, decided when the dial opens.
+- **Brand → fire / rope burn** — Barrel Whip and Lasso are pressed first on a branded target.
+- **Whip crack** — the bot holds ~150px (85% of the whip) so the lash lands with the edge.
+
+Not runtime-tested.
+
+## Passion (id `romance`) — new element 2026-12-02 (registered kit, `RomanceKit.bot()`)
+
+Synergies, each read owner-side by the kit (`tier(f)`, `canMakeout`, `npcSwoonReady`, `dateTarget`) and checked
+before the rotation:
+- **Vulnerable → Make-out swoon** — `npcSwoonReady(target)`: tier 2+, under 15% and in the dash → F first (a kill).
+- **Vulnerable → Make-out** — F at tier 2+ whenever `canMakeout` (the cast does not exist below that).
+- **Vulnerable → Shoot Your Shot** — Q at tier 2+ (the date's blow is +20% per tier). In the date the bot answers
+  right with chance 0.3 + 0.13 × level, after 1.5–4s.
+- **Vulnerable → Smooch / Chocolates** — both scale with the tier: E inside the dash at tier 1+, R on the
+  150–270px landing ring at tier 1+ or right after a throw (the fling lands them on that ring).
+- **Love Bite** — pays for hitting the centre; the bot aims at the centre and holds ~220px.
+
+Not runtime-tested.
+
+## Stone — new element 2026-12-02 (registered kit, `StoneKit.bot()`)
+
+Synergies, each read owner-side by the kit (side-effect-free) and checked before the rotation:
+- **Runestones → Call of the Ancients** — `npcCallWorth(target)`: ≥2 runestones, two within a bolt's reach
+  of the target (or one plus ≥0.8 total charge).
+- **Runestone → Awaken** — `npcAwakenWorth(target)`: the target, or a doll of theirs, inside a rune's spikes.
+- **Voodoo Pin → Summon Rune** — `npcDollSpot(target)`: a rune is planted on the doll (the impale hurts it,
+  and the rune then sits by it for Awaken). R is thrown whenever the target has no doll.
+- **Sailing Stone → runestone ram** — `npcRamAim(target)`: a rune in the wave's reach lined up on the target
+  is clicked so it lurches into them.
+- Out of rune range, E plants a stone between bot and target to soak their shots (charge).
+
+Not runtime-tested.
+
+## Friction — new element 2026-12-02 (registered kit, `FrictionKit.bot()`)
+
+Synergies, each read owner-side by the kit (side-effect-free) and checked before the rotation:
+- **Build-up → loop blast** — `npcLoopSteer(target)`: within 260px the bot skates a ring round the target
+  (always the same way round) so its scratch closes on them.
+- **Spark Slide → re-dash** — `npcSlideThrough(target)`: slide only with the target inside the dash's reach,
+  so it passes through and chains.
+- **Wall Grind → corner burst** — `npcGrindAim(target)`: near a wall, grind toward the corner whose burst (or
+  whose stretch of wall) covers the target.
+- **Spark Dance → cooldown refund** — `npcDanceWorth(target)`: dance with the target inside the spray.
+- **Spark Dance ×2 → flip** — `npcFlipWorth(target)`: the second charge inside the combo window, target ahead.
+- **Final Fault → ride + barrage** — `npcFaultSpot()`: with a live fault and a dance charge, steer onto the
+  line and dance off it.
+
+Not runtime-tested.
+
+## Slime (id `goo`) — new element 2026-12-02 (registered kit, `GooKit.bot()`)
+
+Synergies, each read owner-side by the kit (side-effect-free) and checked before the rotation:
+- **Snack → mark** — no mark yet and ≥2 slimes home: E at the target; every launch then homes in.
+- **Snack → mutation** — `npcFeedSpot()`: an unmutated slime sitting out in the field (still a while
+  left) within treat range; fed once a mark is up.
+- **Sticky → Slammy** — the bot reorders its own queue each tick: Stocky first while hostile shots are
+  in the air, Slammy first on a slowed target (Frosty shatter), Sticky first on a fresh one.
+- **Slide → recall** — `npcSlideAim()`: a slide line that runs over ≥2 of its slimes out in the field
+  (they come home and catch the rider's mutation). Low and crowded, it slides away on the trail instead.
+- Shield under 60% HP, or Slammy next in line and the target close (the shield's stun slam).
+  While sliding, `locksNpc` holds the bot and the kit drives the npc body.
+
+Not runtime-tested.
+
+## Silence (id `mute`) — new element 2026-12-03 (registered kit, `SilenceKit.bot()`)
+
+Synergies, each read owner-side by the kit (side-effect-free) and checked before the rotation:
+- **Marks → Deadly Focus detonation** — `npcFocusWorth(target)`: two or three marks up (hollow plus,
+  silence, aura), or one with ≥12 aura stacks.
+- **Sanctuary → silence → detonation** — `npcSanctuaryWorth(target)`: the target within 75% of the circle
+  of the bot's feet (it lands where the bot stands).
+- **Hollow Point / Muffle slices → knife** — `npcWantsKnife(target)`: a red plus or ≥4 slices on them, so
+  the bot closes in and the click becomes the doubled stab that bursts the slices.
+- **Execution → bleeding → bullets** — while the target bleeds, the bot backs off and shoots.
+- Muffle: dash + execution inside 140px, the barrage from range. The execution rings are answered with a
+  per-difficulty chance (45%–95%).
+
+Not runtime-tested.
+
+## Alcohol (id `alcohol`) — new element 2026-12-04 (registered kit, `AlcoholKit.bot()`)
+
+Synergies, each read owner-side by the kit (side-effect-free) and checked before the rotation:
+- **Flask puddles → Molotov** — `npcIgnitePoint(target)`: an own unlit puddle under/beside the target;
+  the Molotov lands between it and the target so the fire spreads through the alcohol.
+- **Drunk → High on Life + Drunken Rage** — brews while under 60 drunkenness (and through a rage, which
+  stretches it), rages only at ≥55 drunkenness with the target inside 300px.
+- **Own flask → self-drunk** — inside 110px the flask lands between the two, catching both.
+- **Till Death** — toasted only when it evens a losing fight (bot <70 HP, target >140), then it presses.
+
+Not runtime-tested.
+
+## Miracle (id `miracle`) — new element 2026-12-04 (registered kit, `MiracleKit.bot()`)
+
+Synergies, each read owner-side by the kit (side-effect-free) and checked before the rotation:
+- **Enemy shots → Undeniable Fortune** — `npcBlessable()`: player shots already inside the burst; the bot
+  bursts so they glow and can rebound off a wall. The burst does no damage, so it is never cast otherwise;
+  the bot holds mid range (~280px) and does its damage with lightning, Combustion, rebounds and Hail Mary.
+- **Enemy shots → Quantum Tunnel** — `npcTunnelPoint()`: shots closing in (120–300px, flying at it); the
+  tunnel goes sideways to their summed heading (toward mid-arena) so the aura lies across their lane.
+- **Combustion → Never Twice** — `npcShatterPoint()`: the spot its burst-apart target recombines on; the
+  lightning is aimed there so it lands as the pieces come back.
+- **Combustion needs quiet** — cast the moment `canCombust('npc')` (3s untouched) with the target in 560px.
+- **Hail Mary** — only at ≤50 HP, when the target is ≤90 HP (the 80 beam can finish it) or the bot ≤25 HP.
+
+Not runtime-tested.
+
+## Debt (id `debt`) — new element 2026-12-04 (registered kit, `DebtKit.bot()`)
+
+The tab (`debtOf('npc', target)`) is the resource every synergy reads; checked before the rotation:
+- **Cycle of Debt grows the tab** — braces when `npcIncomingShots()` sees a shot closing (260px) or the target
+  is in melee (<110px); the first answer adds 15%. It holds still while braced.
+- **Debt → Loan Shark** — the kick scales with the tab, so the claw waits for ≥45 owed and a target inside reach.
+- **Debt → Hessians** — `hessianTier('npc')`: casts at the tank tier (150), the helicopter (60) only when below
+  half health, hitmen only to harass at range on a near-empty tab.
+- **Debt → Death and Taxes** — at ≥70 owed; then it walks in (their hits can't hurt it) and shoots the tab down.
+- **Bolt** — the bot works its bolt automatically (`BOT_BOLT_MS` by difficulty, 950→470ms).
+
+Not runtime-tested.
+
+## Amber (id `amber`) — new element 2026-12-04 (registered kit, `AmberKit.bot()`)
+
+Runes in the sack (`runesOf('npc')`) are the resource; checked before the rotation:
+- **Digsite → runes** — with fewer than 3 runes and the target not close (>220px, or the bot above 65% health)
+  it walks to `nearestReadySite('npc')`; standing at one (`siteAt('npc')`) it brushes every `BOT_STROKE_MS`
+  (520→260ms by difficulty) until it has 4.
+- **Ponder → Summon** — Ponder does not spend runes and Terror's damage buff carries onto the dinosaurs, so
+  with ≥2 runes including Terror or Rushing, and Summon ready, it ponders first; Summon goes at ≥3 runes, or
+  ≥1 while pondering / the target is under 35%. Spiked-only Ponder is a defensive cast below half health.
+- **Swing → Sling** — the bot whirls the sling (`BOT_SPIN_RATE`) and lets go at `BOT_RELEASE_AT` charge
+  (0.3→0.85 by difficulty), or after 1.6s.
+- **Moskeeters heal** — thrown inside 420px when hurt (<80%) or when the target is close, so the drink comes home.
+- **King Rune** — cast as soon as it is charged.
+
+Not runtime-tested.
+
+## Nature (id `nature`) — new element 2026-12-04 (registered kit, `NatureKit.bot()`)
+
+The grass coverage (`photoPower()`, `grassAt`) and the herd are the resources; checked before the rotation:
+- **Thorn Prod → stampede** — a calm own cow within 200px of the target (`stampedeCow('npc', target)`) gets a thorn
+  grown under it first, so it charges through the target.
+- **Grass → Thorn Prod** — otherwise thorns go on the target inside 460px (they are doubled on grass).
+- **Grass → Photosynthesis** — below 35% health always; below 75% only once coverage power is ≥ 0.55.
+- **Grass → Consumerism** — cows while under 4 of them, if there is ≥15% grass (or fewer than 2 cows) and the
+  earth is not scalded.
+- **Consumerism → Predation** — a wolf (cap 2) once there are ≥2 cows, or the target is within 260px.
+- **Natural Apocalypse** — it scalds the grass, so it goes when the field is thin (power < 0.4 or already
+  scalded) or the target is under 40%, inside 520px.
+
+Not runtime-tested.
+
+## Spore (id `spore`) — new element 2026-12-05 (registered kit, `SporeKit.bot()`)
+
+The drone is the resource; F and Q end the moment it dies. Checked before the rotation:
+- **Drone found → Shell Game** — `shellWanted('npc')`: the drone was hurt in the last 1.2s or an enemy is within
+  200px of it (and no decoys are out). The scatter runs the real drone to the far side of the field (`farFrom`).
+- **Shell Game → Decompose / Shroom in a Sporefield** — F (below 80%) and Q (below 60%, or the target is >320px off)
+  only while `droneHidden('npc')` (planted, unhurt 3s, no enemy within 260px). With E ready, E goes first and the
+  payoff is queued (`Side.combo`, 1.4s).
+- **Chase → Loaded Spore** — `mineSpot('npc')`: the target is 50–240px away and closing at >50px/s; drop the mine
+  under the bot's feet (none of its own within 70px).
+- The bot's drone itself is steered in `update` (`tickNpcDroneBrain`), not `bot()`, so it still runs while the bot
+  is rooted in Q: a stamped-on drone with E on cooldown runs for it.
+
+**Enemy bots vs a Spore player** (`SporeKit.npcObjective` + `tickHunter`): they never read the drone's position.
+Suspects are drones seen scuttling inside sight (200 + 45·level px), planted drones walked within notice range
+(46 + 10·level px), and phantom spots (7→3 by level). Picks are weighted random; Expert/Nightmare weight the real
+drone ×5 after watching it planted 5.5s / 3s (its breathing). Shroomed: half sight, 0.6× notice, no tell. They hunt
+always during Q; during Decompose in 5s-hunt / 3s-fight spells while above 30% health.
+
+Not runtime-tested.
+
+## Void (id `void`) — new element 2026-12-05 (registered kit, `VoidKit.bot()`)
+
+- **Hollow → Collapse** — `collapseWanted('npc')`: Collapse (a kit call, not a cast) the moment hollow ≥ the target's HP
+  (`executes`), at ≥45 hollow while the target is in the shadow (no drain there, so it banks), at ≥26 outside it.
+- **Dark Domain → Hollow Shards** — the shadow holds the drain and hollows ×1.5; shards keep coming while the target is in it.
+- **Voided Kin → shards / saw** — during the march the bot stands behind its lead creature (`kinFront`), so shards
+  heal the creatures on the way out, and it runs the saw alongside them for the haste.
+- **Shadow Saw** — the body can't be hurt, so the bot dives onto the target with the saw up.
+- **Repulse** — `repulseWanted`: target within 150 of the crystal, or 3+ enemy shots within 200 of it.
+- **Void Horn** — `hornPick`: Legion vs 4+ shots in the air, Cluster vs a target near the crystal, Wanderer vs a far target, else Squid.
+
+**Enemy bots vs a Void player** (`VoidKit.npcObjective`, `standoff`): ranged bots hold a ring just outside the shadow and strafe while shooting the crystal (brawlers walk in — `NpcOpponent.doObjective` reads the movement profile); during Voided Kin, chase
+the creature closest to the soul; nothing while the crystal is warded.
+
+## Corrosion (id `corrosion`) — new element 2026-12-06 (registered kit, `CorrosionKit.bot()`)
+
+Synergies, all read owner-side by the kit:
+- **Rusted Bar** — `npcBestSlot`: the bot selects the target's most-cast E/R/F/Q (counted off `Fighter`'s `'cast'` event).
+- **Rust → Misfire** — `npcMisfireWorth`: once the selected ability carries Lockdown (or Destroy with mines near the target, or Drain with charge to take), Misfire forces the target to use it.
+- **Minefield → Destroy** — `npcRustPick`: mines near the target → Destroy (their own casts blow the mines); shields → Purify; selected Q → Drain; else Lockdown/Breaker.
+- **Minefield → Mount** — `npcMountReady`: Mount once 3+ mines are out (the whirlpool drags them round with the victim) or Minefield is far off.
+- **Wild Current → anchor** — `npcCurrentPath`: the current is drawn from behind the anchor through the target, kicking the anchor into them.
+- **Anchored fling** — the bot runs in and stops at ~115px, so the anchor's stop-fling carries on into the target.
+
+**Enemy bots vs a Corrosion player** (`CorrosionKit.npcObjective`): after Mount the bot walks to its nearest ability plate until all are picked up; `locksNpc` holds it while whirled.

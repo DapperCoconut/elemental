@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { Fighter } from '../../entities/Fighter';
+import type { Projectile } from '../../combat/Projectile';
 import type { CastContext } from '../Ability';
 import type { SummonPurgeTarget } from '../../combat/SummonPurge';
 import type { FormRevertTarget } from '../../combat/FormRevert';
@@ -16,6 +17,9 @@ import type { FormRevertTarget } from '../../combat/FormRevert';
  */
 
 export type Owner = 'player' | 'npc';
+
+/** Where `npcObjective` sends a bot. `standoff`: a ranged bot shoots it from this far instead of walking onto it. */
+export interface KitObjective { x: number; y: number; standoff?: number }
 
 /** The adapter every registered kit gets. Getters stay live across match restarts. */
 export interface KitArenaApi {
@@ -50,6 +54,8 @@ export interface KitArenaApi {
   get npcLevel(): number;
   get abilityBars(): Array<{ abilityId: string; lbl?: Phaser.GameObjects.Text; desc?: Phaser.GameObjects.Text }>;
   isTargetable(f: Fighter): boolean;
+  /** A duellist's movement multiplier this frame, every slow and haste included (1 for anyone else). */
+  speedMultOf(f: Fighter): number;
   /** A colour through the owner's equipped skin (identity without one). */
   color(owner: Owner, base: number): number;
   skinId(owner: Owner): string | null;
@@ -58,6 +64,10 @@ export interface KitArenaApi {
   /** The ability id the player's mastery binds over this slot, or null. */
   masteryBind(slot: string): string | null;
   buildPlayerContext(x: number, y: number): CastContext;
+  /** The npc's cast context — for a kit that makes the bot (or the remote's replica) use an ability. */
+  buildNpcContext(x: number, y: number): CastContext;
+  /** Tell every registered kit's field objects about an AoE (see `KitModule.notifyAoeDamage`). */
+  notifyAoe(x: number, y: number, radius: number, attacker: Owner, damage: number): void;
   /** Online: relay something only the owner's sim decides as a pseudo-cast (comes back via `replayNet`). */
   broadcast(id: string): void;
 }
@@ -97,6 +107,11 @@ export interface KitModule {
   /** Multiplied in while the player or the npc is this element (return 1 when no effect). */
   getPlayerSpeedMult?(): number;
   getNpcSpeedMult?(): number;
+  /**
+   * The player's velocity while the kit is driving the body (a ridden vehicle), or null to walk.
+   * `speed` is the player's speed with every movement multiplier already applied.
+   */
+  playerVelocity?(speed: number): { vx: number; vy: number } | null;
   /** Tray fill for an ability card, or null to leave the card to the cooldown. */
   getBarRatio?(abilityId: string, time: number): number | null;
   /** The player's WASD/dodge are taken away (e.g. dragged, feared). */
@@ -106,9 +121,15 @@ export interface KitModule {
   /** The bot cannot see its target: it wanders. */
   npcBlinded?(): boolean;
   /** Somewhere the bot must go and break, overriding everything (Fear's rune). */
-  npcObjective?(): { x: number; y: number } | null;
+  npcObjective?(): KitObjective | null;
   /** Any AoE anywhere — for destructible field objects. */
   notifyAoeDamage?(x: number, y: number, radius: number, attacker: Owner, damage: number): void;
+  /**
+   * A shared-group projectile is touching a body. Return true if a kit barrier (Authority's riot
+   * shield) stopped it first — the kit deals with the shot; the hit is skipped. Runs inside the
+   * physics overlap, so it beats the hit that would otherwise land the same step.
+   */
+  blocksProjectile?(proj: Projectile): boolean;
   purgeSummons?: SummonPurgeTarget['purgeSummons'];
   revertForms?: FormRevertTarget['revertForms'];
   /** Online pseudo-cast from `api.broadcast`; return true if it was this kit's. */
@@ -152,11 +173,19 @@ export class KitRegistry {
     return null;
   }
 
+  playerVelocity(speed: number): { vx: number; vy: number } | null {
+    for (const k of this.all) {
+      const v = k.playerVelocity?.(speed);
+      if (v) return v;
+    }
+    return null;
+  }
+
   playerControlLost(): boolean { return this.all.some((k) => k.isPlayerControlLost?.() ?? false); }
   locksNpc(time: number): boolean { return this.all.some((k) => k.locksNpc?.(time) ?? false); }
   npcBlinded(): boolean { return this.all.some((k) => k.npcBlinded?.() ?? false); }
 
-  npcObjective(): { x: number; y: number } | undefined {
+  npcObjective(): KitObjective | undefined {
     for (const k of this.all) {
       const o = k.npcObjective?.();
       if (o) return o;
@@ -169,6 +198,8 @@ export class KitRegistry {
   }
 
   replayNet(id: string): boolean { return this.all.some((k) => k.replayNet?.(id) ?? false); }
+
+  blocksProjectile(proj: Projectile): boolean { return this.all.some((k) => k.blocksProjectile?.(proj) ?? false); }
 
   purgeTargets(): SummonPurgeTarget[] {
     return this.all.filter((k): k is KitModule & SummonPurgeTarget => !!k.purgeSummons);

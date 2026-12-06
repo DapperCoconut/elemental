@@ -40,7 +40,7 @@ export const HUSK_BUILDS: Record<HuskBuildId, HuskBuild> = {
 const FAMILY_BUILD: Record<string, HuskBuildId> = {
   // Tanks and juggernauts — slow walls of health.
   earth: 'tank', metal: 'tank', crystal: 'tank', ruin: 'tank', marrow: 'tank', astra: 'tank',
-  gluttony: 'juggernaut', pressure: 'juggernaut',
+  gluttony: 'juggernaut', pressure: 'juggernaut', authority: 'tank',
   // Brutes.
   gravity: 'brute', conquest: 'brute', creation: 'brute', magma: 'brute', plasma: 'brute',
   gunpowder: 'brute', bind: 'brute', death: 'brute', soul: 'brute',
@@ -51,7 +51,7 @@ const FAMILY_BUILD: Record<string, HuskBuildId> = {
   growth: 'swarm', paper: 'swarm', echo: 'swarm', cloth: 'swarm',
   // Skirmishers.
   air: 'skirmisher', fate: 'skirmisher', magic: 'skirmisher', depths: 'skirmisher', silence: 'skirmisher',
-  sound: 'skirmisher', magnet: 'skirmisher', oil: 'skirmisher', myth: 'skirmisher', memory: 'skirmisher', string: 'skirmisher',
+  sound: 'skirmisher', magnet: 'skirmisher', oil: 'skirmisher', myth: 'skirmisher', memory: 'skirmisher', string: 'skirmisher', snow: 'skirmisher', space: 'skirmisher', joviality: 'skirmisher', leather: 'skirmisher', romance: 'skirmisher', stone: 'skirmisher', friction: 'skirmisher', goo: 'skirmisher', mute: 'skirmisher', flint: 'skirmisher', laser: 'skirmisher', steel: 'skirmisher', gas: 'skirmisher', lead: 'skirmisher', alcohol: 'skirmisher', miracle: 'skirmisher', debt: 'skirmisher', amber: 'skirmisher', nature: 'skirmisher', obsidian: 'skirmisher', arcana: 'skirmisher', spore: 'skirmisher', void: 'skirmisher', corrosion: 'skirmisher',
 };
 
 /** The build a variant walks with. Bosses and decoys are always standard (they have their own numbers). */
