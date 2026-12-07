@@ -525,6 +525,36 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'crs-misfire':       0xd8783e,
     'crs-mines':         0x5a6064,
     'crs-mount':         0x3e8a80,
+    // Eclipse
+    'ecl-strike':        0xf2a52e,
+    'ecl-barrage':       0xff6a1e,
+    'ecl-mask':          0xe8c14a,
+    'ecl-path':          0xb8c8e6,
+    'ecl-penumbra':      0x4a3a78,
+    // Copper
+    'copper-pylon':      0xb87333,
+    'copper-chain':      0x9ff3ff,
+    'copper-emp':        0x3fb8e8,
+    'copper-short':      0xd9b34a,
+    'copper-overload':   0xffffff,
+    // Glass
+    'glass-blow':         0x7fd8d0,
+    'glass-forge':        0x4fb3e8,
+    'glass-temper':       0xff9a3c,
+    'glass-defenestrate': 0xeafffb,
+    'glass-purpose':      0xf07ab8,
+    // Atom
+    // Mirror
+    'mir-flare':          0x2a2236,
+    'mir-slam':           0x7d8b99,
+    'mir-leech':          0x5a0f1c,
+    'mir-swap':           0xc9d4de,
+    'mir-fortunes':       0x07060a,
+    'atom-electron':      0x7ff6ff,
+    'atom-chaos':         0x4fc3ff,
+    'atom-fluorine':      0xd8f05a,
+    'atom-bond':          0xfff3a0,
+    'atom-intrusion':     0xff5a4e,
     // Leather
     'leather-whip':   0x8b5a2b,
     'leather-barrel': 0x9aa3ad,

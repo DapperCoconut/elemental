@@ -81,6 +81,36 @@ export class ElementPortrait {
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.destroy());
   }
 
+  /**
+   * Photograph a portrait into a texture once and return its key — for rosters that show
+   * dozens of characters at once, where a live rig (container, mask, update hook) per tile
+   * would cost a frame. The texture is drawn at 2× so it stays crisp under the supersampled
+   * camera; show it with `setDisplaySize(w, h)`. Cached in the texture manager under `key`.
+   */
+  static bake(
+    scene: Phaser.Scene, key: string,
+    opts: { elementId: string; mastered: boolean; w: number; h: number; scale: number },
+  ): string {
+    if (scene.textures.exists(key)) return key;
+    const RES = 2;
+    const p = new ElementPortrait(scene, {
+      x: -4000, y: -4000, w: opts.w, h: opts.h,
+      elementId: opts.elementId, mastered: opts.mastered, depth: 0, scale: opts.scale,
+    });
+    try {
+      // A few ticks put the hands, eyes and mastered silhouette where they rest.
+      p.nextIdleAt = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < 3; i++) p.step(16);
+      p.container.clearMask();
+      p.container.setPosition(0, 0).setScale(opts.scale * RES);
+      const tex = scene.textures.addDynamicTexture(key, opts.w * RES, opts.h * RES);
+      tex?.draw(p.container, 0, 0);
+    } finally {
+      p.destroy();
+    }
+    return key;
+  }
+
   /** A one-shot flourish — the grid fires one when the pointer enters the card. */
   poke(gesture: ArmGesture = 'raise'): void {
     this.avatar?.play(gesture, -Math.PI / 2);

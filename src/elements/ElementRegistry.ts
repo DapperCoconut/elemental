@@ -48,6 +48,11 @@ import { obsidianElement } from './obsidian';
 import { sporeElement } from './spore';
 import { voidElement } from './void';
 import { corrosionElement } from './corrosion';
+import { eclipseElement } from './eclipse';
+import { copperElement } from './copper';
+import { glassElement } from './glass';
+import { atomElement } from './atom';
+import { mirrorElement } from './mirror';
 import { alcoholElement } from './alcohol';
 import { miracleElement } from './miracle';
 import { inkElement } from './ink';
@@ -185,6 +190,11 @@ export const ELEMENT_MAP: Record<string, Element> = {
   spore: sporeElement,
   void: voidElement,
   corrosion: corrosionElement,
+  eclipse: eclipseElement,
+  copper: copperElement,
+  glass: glassElement,
+  atom: atomElement,
+  mirror: mirrorElement,
   alcohol: alcoholElement,
   miracle: miracleElement,
   ink: inkElement,

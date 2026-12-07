@@ -658,6 +658,7 @@ export class InvasionCoopKit {
       fa: p.facingAngle,
       sap: Math.round(p.sapHp),
       ghp: Math.round(p.goldHp),
+      tmp: Math.round(p.temperedHp),
     });
   }
 
@@ -1037,6 +1038,7 @@ export class InvasionCoopKit {
         ally.fighter.netSyncVitals(msg.hp, msg.maxHp, msg.shieldHp, msg.shieldCharges);
         ally.fighter.sapHp = msg.sap ?? 0;
         ally.fighter.goldHp = msg.ghp ?? 0;
+        ally.fighter.temperedHp = msg.tmp ?? 0;
         ally.downed = msg.downed ?? false;
         ally.fighter.downed = ally.downed;
         const moved = ally.room !== (msg.room ?? 0);

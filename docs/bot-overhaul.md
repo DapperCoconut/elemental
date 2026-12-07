@@ -1098,3 +1098,57 @@ Synergies, all read owner-side by the kit:
 - **Anchored fling** — the bot runs in and stops at ~115px, so the anchor's stop-fling carries on into the target.
 
 **Enemy bots vs a Corrosion player** (`CorrosionKit.npcObjective`): after Mount the bot walks to its nearest ability plate until all are picked up; `locksNpc` holds it while whirled.
+
+## Eclipse (id `eclipse`) — new element 2026-12-06 (registered kit, `EclipseKit.bot()`)
+
+Synergies, all read owner-side by the kit:
+- **Marks → combos** — `npcPlan` picks a combo per series of marks (blue flame when hurt, blood moon vs a hasted target, solar when Mask of Light is up/ready, else chill); `npcWantForm` swaps to the form whose mark the plan still needs (sun first: they take 5 hits).
+- **Sunburnt → claymore** — `npcWantForm` returns moon while the target is sunburnt, so the big cleaves land as true damage.
+- **Mask of Light → solar** — the bot masks before a solar blast (2+ sun marks) so the burn scorches; with one mask on it swaps and wears the other (125 hp pool, both bonuses).
+- **Barrage swap finale** — in `tickBarrage` the bot swaps once at stage 1, then ends on `npcFinaleForm` (sun icy stab vs a runner, moon exploding slam + cracks up close).
+- **Path of Flame → slam** — `tickMove` swaps to moon when the dash reaches the target; **Moonleap → flurry** when the target walks up during the charge.
+- **Penumbra** — knight when below 50% hp, four-armed otherwise; Bloodmoon when the target is under 35%, Frostsun when the bot is.
+
+`locksNpc` holds the bot while the kit drives the body (Barrage, dash, leap, flurry).
+
+## Copper (id `copper`) — new element 2026-12-06 (registered kit, `CopperKit.bot()`)
+
+Synergies, all read owner-side by the kit:
+- **Pylon → Chain** — `npcPylonSpot` mirrors the nearest pylon across the target so the new wire runs through them; `npcChainHits` fires E when a link of the wiring already crosses them.
+- **Pylon → Pulse** — `npcPulseAim` finds an aim whose wave launches a pylon along a line through the target (target beyond the pylon); failing that, a direct hit that stuns them and arcs the nearest pylon at them.
+- **Pylon → Short Circuit / Overload** — `npcPylonsNear` counts pylons in blast range: F at 1+, Q at 2+ (or 1+ with 4+ on the field).
+- The bot keeps at most 9 pylons (`BOT_MAX_PYLONS`) and holds a middle distance (150–320px).
+
+## Glass (id `glass`) — new element 2026-12-06 (registered kit, `GlassKit.bot()`)
+
+Synergies, all read owner-side by the kit:
+- **Forge → Glorious Purpose** — `npcPurposeReady`: the rush only goes with 2+ weapons on the rack (1 when the target is under 35%).
+- **Temper → Glorious Purpose** — `npcWantsTemper`: tempers when the rush is next (or under 60% hp with <15 tempered), so the tempered layer soaks the rush's vulnerability.
+- **Defenestrate → everything** — `npcThrowLine` (target inside dash reach): throws first, and holds Q until the throw is spent or the target already carries shards.
+- **Glorious Purpose → orbit / burst** — during the rush the bot closes to 40px and swings when `npcSwingReach` (the next weapon's reach) covers the target.
+- While the target is out through the wall the bot walks to the landing spot and forges.
+
+`locksNpc` holds the bot while it dashes or is being thrown.
+
+## Atom (id `atom`) — new element 2026-12-06 (registered kit, `AtomKit.bot()`)
+
+Synergies, all read owner-side by the kit:
+- **Size → electrons** — `npcWantSize`: grows to 1.4× with 4+ electrons inside 160px (harder hits, tight orbit), shrinks to 0.6× when under 35% hp or past 320px.
+- **Chaos → Chaos** — `npcClashAim`: fires E at an atom already within 120px of the target, so the live atom clashes there for the big blast.
+- **Chaos → Fluorine Drain** — `npcDrainAim`: picks the aim whose cone holds the most atoms with electrons (+1 for the target); drains at 2+, or 1+ with under 3 electrons in orbit.
+- **Chaos → Bondsmith** — `npcBondReady`: bonds an atom in reach with 2+ electrons when the target is inside the swing (BOND_R + 140).
+- **Electrons → close range** — with 3+ electrons the bot walks in to orbit distance; otherwise it holds 150–300px.
+- **Intrusion** — cast when the target is in reach with >20 hp; inside, `botInside` chases electrons / bare atoms and throws at the atom with the most neighbours (chain) or when the stash reaches 4.
+
+`locksNpc` holds the bot through the leap and the 8s inside.
+
+## Mirror (id `mirror`) — new element 2026-12-06 (registered kit, `MirrorKit.bot()`)
+
+Synergies, all read owner-side by the kit:
+- **Shatter Slam → realm → ghoul hunt** — the bot slams within 140px; while its victim is in the mirror realm the bot is a ghoul (`isGhoul`) and chases them with claws, screech and reflections. A bot *victim* walks to the exit mirror through `npcObjective`, and mashes Space at a rate set by its level.
+- **Screech → Beyond Flare** — a fleeing target gets its shadow pool laid 150px ahead of the retreat (`npcFlareAim`).
+- **Soul Leech → pick-up → inject** — the bot walks to its own fed, crawling leech (`npcLeechPickup`), and injects a dose once E and F are spent with the target inside 320px (`canInject`, `soulTarget`).
+- **Shard Storm through the target** — a dead bot stands so the target is between its shards and itself, then pulls (`npcStormSpot`); that also moves its reform point.
+- **Bad Fortunes as a ghoul** — with over 6s before it reforms, it emerges through the mirror to keep fighting.
+- **Mirrored Positioning** — an escape when below 45% and the mirror point is 150px+ farther from the target.
+- The bot cannot see a hidden Mirror ghoul (`npcBlinded`) unless it has emerged.

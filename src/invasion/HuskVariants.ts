@@ -199,6 +199,11 @@ export const HUSK_FAMILIES: HuskFamily[] = [
   { elementId: 'romance', name: 'Passion', emoji: '🌹', color: 0xff5fa2, category: 'corrupt', behavior: 'ranged', marker: 'orb', quirk: 'halo', hp: 0.95, speed: 1.05, damage: 0.95, preferredRange: 250 },
   { elementId: 'void', name: 'Void', emoji: '🕳️', color: 0x3a1a5c, category: 'corrupt', behavior: 'ranged', marker: 'crescent', quirk: 'halo', hp: 1.0, speed: 0.95, damage: 1.0, preferredRange: 280 },
   { elementId: 'corrosion', name: 'Corrosion', emoji: '⚓', color: 0x3e8a80, category: 'corrupt', behavior: 'melee', marker: 'chain', quirk: 'bulk', hp: 1.6, speed: 0.75, damage: 1.2, size: 1.1 },
+  { elementId: 'eclipse', name: 'Eclipse', emoji: '🌗', color: 0xe8a33a, category: 'corrupt', behavior: 'melee', marker: 'crescent', quirk: 'horns', hp: 1.25, speed: 1.0, damage: 1.15 },
+  { elementId: 'copper', name: 'Copper', emoji: '⚙️', color: 0xb87333, category: 'corrupt', behavior: 'ranged', marker: 'gear', quirk: 'bulk', hp: 1.15, speed: 0.9, damage: 1.0, preferredRange: 240 },
+  { elementId: 'atom', name: 'Atom', emoji: '⚛️', color: 0x4fc3ff, category: 'corrupt', behavior: 'ranged', marker: 'orb', quirk: 'halo', hp: 0.95, speed: 1.0, damage: 1.1, preferredRange: 200 },
+  { elementId: 'mirror', name: 'Mirror', emoji: '🪞', color: 0x9aa7b8, category: 'corrupt', behavior: 'ranged', marker: 'ghost', quirk: 'halo', hp: 0.75, speed: 1.05, damage: 1.2, preferredRange: 220 },
+  { elementId: 'glass', name: 'Glass', emoji: '🪟', color: 0x7fd8d0, category: 'corrupt', behavior: 'ranged', marker: 'gem', quirk: 'halo', hp: 0.8, speed: 1.05, damage: 1.25, preferredRange: 230 },
 ];
 
 /** Wave a tier first appears on. */
@@ -545,6 +550,11 @@ export const ELEMENT_KIN: Record<string, string[]> = {
   spore: ['spore', 'growth', 'nature', 'slime'],
   void: ['void', 'shadow', 'astra', 'soul'],
   corrosion: ['corrosion', 'water', 'metal', 'depths'],
+  eclipse: ['eclipse', 'light', 'fire', 'ice'],
+  copper: ['copper', 'metal', 'electricity', 'technology'],
+  glass: ['glass', 'crystal', 'fire', 'light'],
+  atom: ['atom', 'radiation', 'electricity', 'magnet'],
+  mirror: ['mirror', 'glass', 'shadow', 'soul'],
   growth: ['growth', 'life', 'slime', 'gum', 'gluttony'],
   crystal: ['crystal', 'earth', 'ice', 'light'],
   soul: ['soul', 'shadow', 'death', 'psychic'],

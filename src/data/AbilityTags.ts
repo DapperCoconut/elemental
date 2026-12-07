@@ -81,6 +81,19 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   // Corrosion: drag to draw the current; hold E for the rust wheel
   'crs-current': ['hold'],
   'crs-rust': ['hold'],
+  // Eclipse: hold the click; right-click swaps sun/moon at any time, and mid-Barrage, mid-Path and
+  // in Penumbra the swap changes what the ability does
+  'ecl-strike': ['rmb', 'hold'],
+  'ecl-barrage': ['rmb'],
+  'ecl-path': ['rmb'],
+  'ecl-penumbra': ['rmb'],
+  // Glass: hold the click to keep blowing (or swinging in Glorious Purpose)
+  'glass-blow': ['hold'],
+  // Atom: hold the click to keep calling electrons; inside a body during Intrusion it throws them
+  'atom-electron': ['hold'],
+  // Mirror: hold the click to keep blowing the flute; hold R to inject a banked soul dose
+  'mir-flare': ['hold'],
+  'mir-leech': ['hold'],
   // Alcohol: Auto-brewery is a toggle
   'alcohol-brewery': ['recast'],
   'steel-wrangle': ['rmb', 'hold'],

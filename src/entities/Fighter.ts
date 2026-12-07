@@ -405,6 +405,43 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
   public corrosionSlowMult = 1;
   public corrosionIncomingMult = 1;
   /**
+   * Eclipse: the chill/blood-moon/frost slows (EclipseKit writes it on the bodies its machine owns;
+   * Husk.moveSpeed reads it, the duel pair get it through the kit's speed mults), the Eclipse body's
+   * own resistance (Mask of Dusk, Penumbra), and the mask pool, which soaks a hit before every
+   * shield and answers with what is left of it (`pierce` = true damage, which only Dusk soaks).
+   */
+  public eclipseSlowMult = 1;
+  public eclipseIncomingMult = 1;
+  public eclipseMaskAbsorb: ((amount: number, pierce: boolean) => number) | null = null;
+  /**
+   * Copper: the Chain slow (CopperKit writes it on the bodies its machine owns; Husk.moveSpeed reads
+   * it, the duel pair get it through the kit's speed mults). CopperKit is its one writer.
+   */
+  public copperSlowMult = 1;
+  /**
+   * Glass (Temper): tempered health — health of its own, spent before sap/gold. A hit on it is cut
+   * to 60% and it never loses more than 20 to one hit: a bigger hit is soaked whole while any is
+   * left. Drawn as hardened glass in the health bar. GlassKit converts health into it.
+   */
+  public temperedHp = 0;
+  /** Glass (Defenestrate): glass shards embedded in this body, +5% damage taken each, all match. */
+  public glassShards = 0;
+  /** Glass (Glorious Purpose): the self-vulnerability while it runs. GlassKit is its one writer. */
+  public glassIncomingMult = 1;
+  /** Glass (Defenestrate): thrown out through the arena wall — nothing lands until they fall back in. */
+  public glassAway = false;
+  /** Atom (Intrusion): hidden inside another body — nothing lands on them until they come out. */
+  public atomInside = false;
+  /** Mirror (Shatter Soul / ghoul form): an invisible ghost — nothing lands until it reforms. */
+  public mirrorGhost = false;
+  /** Mirror: the goo of Bad Fortunes dragging at the legs. MirrorKit is its one writer. */
+  public mirrorSlowMult = 1;
+  /**
+   * Consulted the moment health reaches 0, before `defeated` fires. Return true to refuse the death
+   * (the owner has already put the body into some other state). Mirror's Shatter Soul uses it.
+   */
+  public deathDefier: (() => boolean) | null = null;
+  /**
    * Dream E+ (Lucid Dream): the chance a hit misses a dreamer who has dreamt themselves stronger.
    * Rolled on the body's own machine; DreamKit is its one writer.
    */
@@ -1184,6 +1221,8 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
   public claySizeMult = 1;
   /** Space's Crumple: the body folded smaller inside the frenzy. Its own factor, like the others. */
   public spaceSizeMult = 1;
+  /** Atom's Atomic Manipulation: the size the Atom user has dialled in. AtomKit is its one writer. */
+  public atomSizeMult = 1;
   /**
    * Illusion Dance: projectiles pass straight through this fighter. Checked by ArenaScene's
    * two projectile-overlap handlers — the only place in the game where a shot decides whether
@@ -1717,7 +1756,7 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
     // Every kit's size field rides on top of the others, so any system calling this keeps
     // a Guise, a swell or a shrink rather than quietly cancelling it.
     const scale = this.sizeMult * this.shapeSizeMult * this.oozeSizeMult * this.ruinSizeMult
-      * this.claySizeMult * this.spaceSizeMult;
+      * this.claySizeMult * this.spaceSizeMult * this.atomSizeMult;
     this.setScale(scale);
     const baseRadius = 22;
     // `hitboxMult` deliberately misses `setScale` above: an X-rayed target is easier to hit
@@ -1763,6 +1802,9 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
     // Invasion co-op: friendly fire from the ally replica never lands. Checked
     // before anything else so a blocked hit can't consume a buff or a shield.
     if (this.allyDamageBlocked && Fighter.nonAllyDepth === 0) return;
+    // Glass's Defenestrate: out through the wall, nobody can reach them until they fall back in.
+    // A relayed hit was already decided on the attacker's sim (the wall itself, landing late).
+    if ((this.glassAway || this.atomInside || this.mirrorGhost) && amount > 0 && !opts?.selfInflicted && !opts?.netApplied) return;
     // Online PvP: only relayed hits change our health — see `netAuthoritativeDamage`.
     if (this.netAuthoritativeDamage && !opts?.netApplied && !opts?.selfInflicted) return;
     // Void's Dark Domain: the body itself cannot be hurt — only its crystal can.
@@ -1850,7 +1892,7 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
       // Tallied here: after the crit roll (a crit really is a bigger hit) but before every
       // mitigation multiplier on the line below, which is what "damage aimed at you" means.
       this.rawDamageTaken += amount;
-      let mitigation = trueDamage ? 1 : this.incomingDamageMultiplier * this.gauntletDamageTakenMult * this.bribeIncomingMult * this.smokeIncomingMult * this.cardDamageTakenMult * this.droneArmorMult * this.kineticShieldMult * this.steelShieldMult * this.empoweredIncomingMult * this.potionArmorMult * this.hopelessIncomingMult * this.justiceIncomingMult * this.magmaIncomingMult * this.waxIncomingMult * this.clayIncomingMult * this.conquestIncomingMult * this.passionIncomingMult * this.quantumIncomingMult * this.deathIncomingMult * this.journalIncomingMult * this.paperIncomingMult * this.psychicIncomingMult * this.bindIncomingMult * this.illusionIncomingMult * this.soundIncomingMult * this.artifactIncomingMult * this.clothIncomingMult * this.marrowIncomingMult * this.woodIncomingMult * this.orderIncomingMult * this.wardIncomingMult * this.soulTankIncomingMult * this.bossWardIncomingMult * this.fortuneIncomingMult * this.dreamIncomingMult * this.duneIncomingMult * this.radiationIncomingMult * this.lifeIncomingMult * this.magicIncomingMult * this.mutationIncomingMult * this.mapArmorMult * this.starIncomingMult * this.earthBiomeIncomingMult * this.perkIncomingMult * this.paintIncomingMult * this.venomMeltIncomingMult * this.venomVulnMult() * this.savorArmorMult * this.savorIncomingMult * this.netDefenseMult * this.islesIncomingMult * this.bossSigIncomingMult * this.giftIncomingMult * this.leatherIncomingMult * this.romanceIncomingMult * this.gooIncomingMult * this.alcoholIncomingMult * this.amberIncomingMult * this.corrosionIncomingMult
+      let mitigation = trueDamage ? 1 : this.incomingDamageMultiplier * this.gauntletDamageTakenMult * this.bribeIncomingMult * this.smokeIncomingMult * this.cardDamageTakenMult * this.droneArmorMult * this.kineticShieldMult * this.steelShieldMult * this.empoweredIncomingMult * this.potionArmorMult * this.hopelessIncomingMult * this.justiceIncomingMult * this.magmaIncomingMult * this.waxIncomingMult * this.clayIncomingMult * this.conquestIncomingMult * this.passionIncomingMult * this.quantumIncomingMult * this.deathIncomingMult * this.journalIncomingMult * this.paperIncomingMult * this.psychicIncomingMult * this.bindIncomingMult * this.illusionIncomingMult * this.soundIncomingMult * this.artifactIncomingMult * this.clothIncomingMult * this.marrowIncomingMult * this.woodIncomingMult * this.orderIncomingMult * this.wardIncomingMult * this.soulTankIncomingMult * this.bossWardIncomingMult * this.fortuneIncomingMult * this.dreamIncomingMult * this.duneIncomingMult * this.radiationIncomingMult * this.lifeIncomingMult * this.magicIncomingMult * this.mutationIncomingMult * this.mapArmorMult * this.starIncomingMult * this.earthBiomeIncomingMult * this.perkIncomingMult * this.paintIncomingMult * this.venomMeltIncomingMult * this.venomVulnMult() * this.savorArmorMult * this.savorIncomingMult * this.netDefenseMult * this.islesIncomingMult * this.bossSigIncomingMult * this.giftIncomingMult * this.leatherIncomingMult * this.romanceIncomingMult * this.gooIncomingMult * this.alcoholIncomingMult * this.amberIncomingMult * this.corrosionIncomingMult * this.eclipseIncomingMult * this.glassIncomingMult * (1 + 0.05 * this.glassShards)
         * (opts?.source instanceof Fighter && opts.source !== this ? opts.source.romanceOutgoingMult : 1);
       // Ruin's spikes turn armour inside out — 25% less damage taken comes back as 25% more.
       // Only a net *buff* is flipped; a fighter already taking extra damage is left alone.
@@ -1933,6 +1975,11 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
       return;
     }
 
+    // Eclipse's masks: soaked before every shield; Mask of Dusk soaks true damage too.
+    if (this.eclipseMaskAbsorb && amount > 0 && !opts?.selfInflicted) {
+      amount = Math.max(0, Math.round(this.eclipseMaskAbsorb(amount, pierce)));
+      if (amount <= 0) { this.lastIncomingDamage = 0; this.emit('damaged', 0); return; }
+    }
     // Astra's mass: part of the hit comes off the gathered mass instead of the body. Unlike the
     // absorbers below it answers with what is *left* of the hit, which carries on down the chain.
     if (!pierce && this.massAbsorb && amount > 0) {
@@ -2008,6 +2055,16 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
       sapSpent += goldSpent;
       this.onGoldHpAbsorb?.(goldSpent);
     }
+    // Glass: tempered health. Hardened — a hit on it is cut to 60%, and it loses at most 20 to any
+    // one hit; while it holds, the whole hit stops there. Counted with the sap as part of the hit.
+    if (!pierce && this.temperedHp > 0 && amount > 0) {
+      const bite = Math.min(20, amount * 0.6);
+      const spent = Math.min(this.temperedHp, bite);
+      this.temperedHp = Math.max(0, this.temperedHp - spent);
+      amount = spent >= bite - 0.001 ? 0 : Math.max(0, Math.round(amount - spent / 0.6));
+      sapSpent += spent;
+      if (spent > 0) Sfx.playAt('shield-absorb', this.x, { rate: 1.5, volume: 0.7 });
+    }
 
     // Metal R+ (Blood Clottage): clotted HP is spent before normal HP and soaks
     // damage at half rate — 50 incoming removes 25 clotted and deals 25 through.
@@ -2074,6 +2131,7 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
       });
     }
 
+    if (this.hp <= 0 && this.deathDefier?.()) return;
     if (this.hp <= 0) {
       this.emit('defeated');
       if (!this.quietDeath) Sfx.playAt(this.isPlayerFighter ? 'death-player' : 'death-npc', this.x);
@@ -2176,6 +2234,7 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
       });
     }
 
+    if (this.hp <= 0 && this.deathDefier?.()) return;
     if (this.hp <= 0) {
       this.emit('defeated');
       Sfx.playAt(this.isPlayerFighter ? 'death-player' : 'death-npc', this.x);
@@ -2624,7 +2683,8 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
     super.preUpdate(time, delta);
     // Weak HP decays steadily at 3/s.
     if (this.weakHp > 0) this.weakHp = Math.max(0, this.weakHp - 3 * (delta / 1000));
-    this.healthBar.update(this.x, this.y, this.hp, this.shieldHp, this.chargeRatio, this.clottedHp, this.weakHp, this.chargeColor, this.sapHp, this.goldHp);
+    if (this.glassAway || this.atomInside || this.mirrorGhost) this.healthBar.blank();
+    else this.healthBar.update(this.x, this.y, this.hp, this.shieldHp, this.chargeRatio, this.clottedHp, this.weakHp, this.chargeColor, this.sapHp, this.goldHp, this.temperedHp);
   }
 
   destroy(fromScene?: boolean): void {

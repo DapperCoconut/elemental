@@ -89,6 +89,11 @@ import { obsidianElement } from '../elements/obsidian';
 import { sporeElement } from '../elements/spore';
 import { voidElement } from '../elements/void';
 import { corrosionElement } from '../elements/corrosion';
+import { eclipseElement } from '../elements/eclipse';
+import { copperElement } from '../elements/copper';
+import { glassElement } from '../elements/glass';
+import { atomElement } from '../elements/atom';
+import { mirrorElement } from '../elements/mirror';
 import { alcoholElement } from '../elements/alcohol';
 import { miracleElement } from '../elements/miracle';
 import { laserElement } from '../elements/laser';
@@ -174,6 +179,11 @@ export const ELEMENT_DATA_MAP: Record<string, Element> = {
   spore: sporeElement,
   void: voidElement,
   corrosion: corrosionElement,
+  eclipse: eclipseElement,
+  copper: copperElement,
+  glass: glassElement,
+  atom: atomElement,
+  mirror: mirrorElement,
   alcohol: alcoholElement,
   miracle: miracleElement,
   ink: inkElement,
@@ -423,6 +433,16 @@ export const TEST_ELEMENTS: ElementDef[] = [
   { id: 'void', name: 'Void', emoji: '🕳️', color: 0x3a1a5c, available: true },
   // A deep-sea diver in rusted, barnacled metal armour dragging a giant anchor: immune to debuffs, a rusted bar that targets one of the enemy's abilities, drawn currents, rusts, misfires, sea mines and a whirlpool that scatters their abilities as plates.
   { id: 'corrosion', name: 'Corrosion', emoji: '⚓', color: 0x3e8a80, available: true },
+  // A brawler whose face is half sun, half moon: right-click swaps sun daggers for a lunar claymore at any time, marks that combo four ways, masks, and a true form.
+  { id: 'eclipse', name: 'Eclipse', emoji: '🌗', color: 0xe8a33a, available: true },
+  // A steampunk copper robot: plants pylons anywhere, chains them with electricity, pulses them into enemies, shorts them out and overloads them all at once.
+  { id: 'copper', name: 'Copper', emoji: '⚙️', color: 0xb87333, available: true },
+  // A glass cannon, a mosaic of many colours: blows splitting glass bulbs, forges glass weapons for one rush, tempers its health and throws enemies out through the arena wall.
+  { id: 'glass', name: 'Glass', emoji: '🪟', color: 0x7fd8d0, available: true },
+  // A fighter who is an atom: dials its own size, orbits electrons, launches bouncing atoms, drains them with fluorine, bonds them into flails and climbs inside enemies.
+  { id: 'atom', name: 'Atom', emoji: '⚛️', color: 0x4fc3ff, available: true },
+  // A fragile, cracked glass being with a bone flute: a quarter of the health, but it dies three times and comes back as a ghoul through the great mirror.
+  { id: 'mirror', name: 'Mirror', emoji: '🪞', color: 0x9aa7b8, available: true },
 ];
 
 /** Abstract combined elements — created by fusing two abstract elements in a Lvl 1+ Lab. */

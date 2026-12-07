@@ -51,7 +51,7 @@ const FAMILY_BUILD: Record<string, HuskBuildId> = {
   growth: 'swarm', paper: 'swarm', echo: 'swarm', cloth: 'swarm',
   // Skirmishers.
   air: 'skirmisher', fate: 'skirmisher', magic: 'skirmisher', depths: 'skirmisher', silence: 'skirmisher',
-  sound: 'skirmisher', magnet: 'skirmisher', oil: 'skirmisher', myth: 'skirmisher', memory: 'skirmisher', string: 'skirmisher', snow: 'skirmisher', space: 'skirmisher', joviality: 'skirmisher', leather: 'skirmisher', romance: 'skirmisher', stone: 'skirmisher', friction: 'skirmisher', goo: 'skirmisher', mute: 'skirmisher', flint: 'skirmisher', laser: 'skirmisher', steel: 'skirmisher', gas: 'skirmisher', lead: 'skirmisher', alcohol: 'skirmisher', miracle: 'skirmisher', debt: 'skirmisher', amber: 'skirmisher', nature: 'skirmisher', obsidian: 'skirmisher', arcana: 'skirmisher', spore: 'skirmisher', void: 'skirmisher', corrosion: 'skirmisher',
+  sound: 'skirmisher', magnet: 'skirmisher', oil: 'skirmisher', myth: 'skirmisher', memory: 'skirmisher', string: 'skirmisher', snow: 'skirmisher', space: 'skirmisher', joviality: 'skirmisher', leather: 'skirmisher', romance: 'skirmisher', stone: 'skirmisher', friction: 'skirmisher', goo: 'skirmisher', mute: 'skirmisher', flint: 'skirmisher', laser: 'skirmisher', steel: 'skirmisher', gas: 'skirmisher', lead: 'skirmisher', alcohol: 'skirmisher', miracle: 'skirmisher', debt: 'skirmisher', amber: 'skirmisher', nature: 'skirmisher', obsidian: 'skirmisher', arcana: 'skirmisher', spore: 'skirmisher', void: 'skirmisher', corrosion: 'skirmisher', eclipse: 'skirmisher', copper: 'skirmisher', glass: 'skirmisher', atom: 'skirmisher', mirror: 'skirmisher',
 };
 
 /** The build a variant walks with. Bosses and decoys are always standard (they have their own numbers). */

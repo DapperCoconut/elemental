@@ -243,6 +243,28 @@ export class HuskEffectEngine {
         // A swing of the rusted anchor: it drags your legs down like deep water.
         this.world.slowPlayer(Math.max(0.5, 0.7 - p * 0.04), 900, target);
         break;
+      case 'eclipse':
+        // Sun stance (even feedStacks): a dagger nick that burns. Moon stance: the claymore's
+        // cleave, which chills the legs.
+        if (st.feedStacks % 2 === 0) this.applyDot(target, 'eclipse', 1 + p * 0.5, 2000, '☀️', '#ffcf5a');
+        else this.world.slowPlayer(Math.max(0.45, 0.65 - p * 0.04), 1100, target);
+        break;
+      case 'copper':
+        // A crackling bolt off the boiler: the shock leaves the legs twitching.
+        this.world.slowPlayer(Math.max(0.5, 0.7 - p * 0.04), 800, target);
+        break;
+      case 'atom':
+        // A loose electron: the jolt leaves the legs buzzing and slow.
+        this.world.slowPlayer(Math.max(0.5, 0.72 - p * 0.04), 700, target);
+        break;
+      case 'mirror':
+        // Black claws out of the dark: the cuts keep bleeding shadow for a moment.
+        this.applyDot(target, 'mirror', 1 + p * 0.5, 1600, '🪞', '#9aa7b8');
+        break;
+      case 'glass':
+        // A burst of splinters: they stay in the wound and keep cutting.
+        this.applyDot(target, 'glass', 1 + p * 0.5, 1800, '🪟', '#7fd8d0');
+        break;
       case 'nature':
         // A fistful of thorns: they stick in, and every step stings.
         this.applyDot(target, 'nature', 1 + p * 0.4, 1800, '🌿', '#8fd45e');
@@ -525,6 +547,99 @@ export class HuskEffectEngine {
     }
 
     switch (st.elementId) {
+      case 'eclipse':
+        // Swaps stance every few seconds: sun = a fast dagger flurry (quick feet), moon = a slow,
+        // heavy claymore cleave (dragging feet, harder bites). `feedStacks` parity is the stance.
+        if (time >= st.nextActionAt) {
+          st.feedStacks++;
+          const moon = st.feedStacks % 2 === 1;
+          st.nextActionAt = time + (moon ? 2600 : 3400);
+          husk.effectHasteUntil = st.nextActionAt;
+          husk.effectSpeedMult = moon ? 0.8 : 1.3 + p * 0.04;
+          husk.effectRageUntil = st.nextActionAt;
+          husk.effectDamageMult = moon ? 1.45 + p * 0.06 : 0.85;
+        }
+        if (inView && g) {
+          const moon = st.feedStacks % 2 === 1;
+          g.lineStyle(2, moon ? 0xb8c8ec : 0xffc24a, 0.35 + Math.sin(time / 180) * 0.12);
+          g.strokeCircle(husk.x, husk.y, (moon ? 34 : 26) + p * 2);
+        }
+        break;
+      case 'atom':
+        // Atomic Manipulation: it swells (slow and hitting hard) and shrinks (quick, light hits)
+        // every few seconds. `feedStacks` parity is the size.
+        if (time >= st.nextActionAt) {
+          st.feedStacks++;
+          const big = st.feedStacks % 2 === 1;
+          st.nextActionAt = time + (big ? 2800 : 3200);
+          husk.effectHasteUntil = st.nextActionAt;
+          husk.effectSpeedMult = big ? 0.8 : 1.3 + p * 0.04;
+          husk.effectRageUntil = st.nextActionAt;
+          husk.effectDamageMult = big ? 1.4 + p * 0.06 : 0.85;
+        }
+        if (inView && g) {
+          const big = st.feedStacks % 2 === 1;
+          const r = big ? 34 : 24;
+          for (let i = 0; i < 3; i++) {
+            const tilt = (i * Math.PI) / 3 + time / 900;
+            const ph = time / 140 + i * 2.1;
+            const ex = Math.cos(ph) * r;
+            const ey = Math.sin(ph) * r * 0.36;
+            g.fillStyle(0x7ff6ff, 0.85);
+            g.fillCircle(husk.x + ex * Math.cos(tilt) - ey * Math.sin(tilt), husk.y + ex * Math.sin(tilt) + ey * Math.cos(tilt), 2.5);
+          }
+        }
+        break;
+      case 'mirror':
+        // Plays its flute every few seconds: a pool of shadow opens under its nearest target, and
+        // claws in it nibble and drag whoever stands there.
+        if (time >= st.nextActionAt && nearest) {
+          st.nextActionAt = time + 3800;
+          this.addZone(nearest.x, nearest.y + 6, 30 + p * 4, 0x07060a, room, time + 3000, {
+            tickDamage: Math.round(1 + p * 0.6), slowMult: Math.max(0.6, 0.8 - p * 0.03),
+          });
+        }
+        if (inView && g) {
+          g.fillStyle(0x07060a, 0.25 + Math.sin(time / 220) * 0.1);
+          g.fillCircle(husk.x, husk.y + 14, 16);
+        }
+        break;
+      case 'glass':
+        // A glass cannon: every few seconds it rushes — fast and hitting hard for a moment — then
+        // falls back to lobbing glass.
+        if (time >= st.nextActionAt) {
+          st.nextActionAt = time + 5200;
+          husk.effectHasteUntil = time + 1800;
+          husk.effectSpeedMult = 1.45 + p * 0.04;
+          husk.effectRageUntil = time + 1800;
+          husk.effectDamageMult = 1.4 + p * 0.06;
+        }
+        if (inView && g && time < husk.effectRageUntil) {
+          const a0 = time / 140;
+          for (let i = 0; i < 3; i++) {
+            const a = a0 + (i / 3) * Math.PI * 2;
+            g.fillStyle([0xe8504a, 0x4fb3e8, 0xf2b33d][i], 0.8);
+            g.fillTriangle(husk.x + Math.cos(a) * 26, husk.y + Math.sin(a) * 26,
+              husk.x + Math.cos(a + 0.2) * 20, husk.y + Math.sin(a + 0.2) * 20,
+              husk.x + Math.cos(a - 0.2) * 20, husk.y + Math.sin(a - 0.2) * 20);
+          }
+        }
+        break;
+      case 'copper':
+        // Plants a little sparking pylon at its feet every few seconds: a small live patch that
+        // nibbles and slows whoever stands in it.
+        if (time >= st.nextActionAt) {
+          st.nextActionAt = time + 3600;
+          this.addZone(husk.x, husk.y + 8, 24 + p * 4, 0x9ff3ff, room, time + 4000, {
+            tickDamage: Math.round(1 + p * 0.5), slowMult: Math.max(0.55, 0.75 - p * 0.04),
+          });
+        }
+        if (inView && g && Math.random() < 0.15) {
+          const a = Math.random() * Math.PI * 2;
+          g.lineStyle(1.5, 0x9ff3ff, 0.8);
+          g.lineBetween(husk.x, husk.y - 10, husk.x + Math.cos(a) * 16, husk.y - 10 + Math.sin(a) * 16);
+        }
+        break;
       case 'water':
         if (time >= st.nextActionAt) {
           st.nextActionAt = time + 1000;

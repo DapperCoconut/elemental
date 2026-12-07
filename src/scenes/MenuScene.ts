@@ -163,9 +163,9 @@ export class MenuScene extends Phaser.Scene {
 
     // Footer: controls first, mission statement beneath it.
     const controlsHint = 'WASD MOVE     ·     LMB / E / R / F / Q ABILITIES     ·     SPACE DODGE';
-    this.add.text(cx, height - 42, controlsHint, {
+    this.footerTexts = [this.add.text(cx, height - 42, controlsHint, {
       fontSize: '10px', fontFamily: FONT_DISPLAY, color: T.faint, letterSpacing: 1.5,
-    }).setOrigin(0.5).setDepth(DEPTH.content);
+    }).setOrigin(0.5).setDepth(DEPTH.content)];
 
     const mission = this.isInvasion ? 'Survive as long as you can.'
       : this.isBossHard ? 'Four phases. No heals. Three elements, two tags. One decision at the end of it.'
@@ -174,9 +174,9 @@ export class MenuScene extends Phaser.Scene {
       : this.stabilize
         ? `Put down all three and ${stabiliseRecipe?.resultName ?? 'the forge'} is yours. Fall, and the Nucleus goes with it.`
       : 'Defeat the enemy to win.';
-    this.add.text(cx, height - 22, mission, {
+    this.footerTexts.push(this.add.text(cx, height - 22, mission, {
       fontSize: '12px', fontFamily: FONT_UI, color: T.ghost,
-    }).setOrigin(0.5).setDepth(DEPTH.content);
+    }).setOrigin(0.5).setDepth(DEPTH.content));
 
     addBackButton(this, () => this.goBack());
 
@@ -206,6 +206,9 @@ export class MenuScene extends Phaser.Scene {
     this.renderPhase(width, height, cx);
   }
 
+  /** Controls hint + mission line; hidden while the element roster fills the screen. */
+  private footerTexts: Phaser.GameObjects.Text[] = [];
+
   private renderPhase(width: number, height: number, cx: number): void {
     this.input.off('wheel', this.mutationScrollHandler);
     for (const obj of this.rewardsPanelDynObjects) {
@@ -216,6 +219,10 @@ export class MenuScene extends Phaser.Scene {
       if (obj.active) (obj as Phaser.GameObjects.GameObject & { destroy(): void }).destroy();
     }
     this.phaseObjects = [];
+
+    // The element roster runs to the bottom edge; the footer would show through it.
+    const elementPhase = this.selectionPhase !== 'difficulty' && this.selectionPhase !== 'mapSelect';
+    for (const t of this.footerTexts) t.setVisible(!elementPhase);
 
     if (this.selectionPhase === 'difficulty' && this.isInvasion) {
       const playerEl = findElementDef(this.playerChoice ?? '');

@@ -143,6 +143,11 @@ export function audioContext(): AudioContext | null {
   return ctx;
 }
 
+/** The sound-effects bus, for a kit that builds its own WebAudio graph (Mirror's screech). */
+export function sfxBusNode(): GainNode | null {
+  return ctx ? sfxBus : null;
+}
+
 export function musicBusNode(): GainNode | null {
   return ctx ? musicBus : null;
 }

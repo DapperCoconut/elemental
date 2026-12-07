@@ -3159,6 +3159,225 @@ export class BootScene extends Phaser.Scene {
     gfx.generateTexture('elem-corrosion', 48, 48);
     gfx.clear();
 
+    // elem-eclipse — 48×48: a round face split down the middle; the left half a pale silver-blue
+    // moon with craters, the right half a gold sun with short rays. The rig (EclipseVisuals) paints
+    // the face, the eyes and the weapons.
+    {
+      const cx = 24, cy = 24, r = 17;
+      // Sun rays, right half only.
+      gfx.fillStyle(0xf6c04a, 1);
+      for (let i = 0; i < 5; i++) {
+        const a = -Math.PI / 2 + (i + 0.5) * (Math.PI / 5);
+        const tip = r + 6;
+        gfx.fillTriangle(
+          cx + Math.cos(a - 0.17) * (r - 1), cy + Math.sin(a - 0.17) * (r - 1),
+          cx + Math.cos(a) * tip, cy + Math.sin(a) * tip,
+          cx + Math.cos(a + 0.17) * (r - 1), cy + Math.sin(a + 0.17) * (r - 1),
+        );
+      }
+      // Moon half (left).
+      gfx.fillStyle(0x6f7f9e, 1);
+      gfx.beginPath(); gfx.moveTo(cx, cy); gfx.arc(cx, cy, r + 1, Math.PI / 2, Math.PI * 1.5); gfx.closePath(); gfx.fillPath();
+      gfx.fillStyle(0xc8d4ea, 1);
+      gfx.beginPath(); gfx.moveTo(cx, cy); gfx.arc(cx, cy, r, Math.PI / 2, Math.PI * 1.5); gfx.closePath(); gfx.fillPath();
+      gfx.fillStyle(0xe8eefa, 0.8);
+      gfx.beginPath(); gfx.moveTo(cx, cy); gfx.arc(cx - 3, cy - 4, r - 7, Math.PI / 2, Math.PI * 1.5); gfx.closePath(); gfx.fillPath();
+      // Craters.
+      gfx.fillStyle(0x93a2c0, 1);
+      gfx.fillCircle(cx - 9, cy - 6, 3);
+      gfx.fillCircle(cx - 6, cy + 8, 2.4);
+      gfx.fillCircle(cx - 13, cy + 3, 1.6);
+      gfx.fillStyle(0xdfe7f6, 1);
+      gfx.fillCircle(cx - 9.6, cy - 6.6, 1.2);
+      // Sun half (right).
+      gfx.fillStyle(0xb8661a, 1);
+      gfx.beginPath(); gfx.moveTo(cx, cy); gfx.arc(cx, cy, r + 1, -Math.PI / 2, Math.PI / 2); gfx.closePath(); gfx.fillPath();
+      gfx.fillStyle(0xe8a33a, 1);
+      gfx.beginPath(); gfx.moveTo(cx, cy); gfx.arc(cx, cy, r, -Math.PI / 2, Math.PI / 2); gfx.closePath(); gfx.fillPath();
+      gfx.fillStyle(0xffd36a, 1);
+      gfx.beginPath(); gfx.moveTo(cx, cy); gfx.arc(cx, cy, r - 5, -Math.PI / 2, Math.PI / 2); gfx.closePath(); gfx.fillPath();
+      gfx.fillStyle(0xfff4c8, 0.9);
+      gfx.fillCircle(cx + 7, cy - 7, 2.6);
+      // The seam.
+      gfx.lineStyle(1.5, 0x3a2a40, 0.8);
+      gfx.lineBetween(cx, cy - r, cx, cy + r);
+    }
+    gfx.generateTexture('elem-eclipse', 48, 48);
+    gfx.clear();
+
+    // elem-copper — 48×48: a round copper-boiler robot face with rivets, a cog behind its right
+    // shoulder, a little smokestack on top and two glowing blue-white electric eyes.
+    {
+      const cx = 23, cy = 26, r = 15;
+      // Cog behind (upper right).
+      const gx = 36, gy = 14;
+      gfx.fillStyle(0x7a4a22, 1);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        gfx.fillCircle(gx + Math.cos(a) * 8, gy + Math.sin(a) * 8, 2.4);
+      }
+      gfx.fillStyle(0xa8642e, 1);
+      gfx.fillCircle(gx, gy, 8);
+      gfx.fillStyle(0x5a3416, 1);
+      gfx.fillCircle(gx, gy, 3);
+      // Smokestack.
+      gfx.fillStyle(0x6b3f1d, 1);
+      gfx.fillRect(cx - 9, cy - r - 7, 6, 9);
+      gfx.fillStyle(0x8a5228, 1);
+      gfx.fillRect(cx - 10, cy - r - 8, 8, 2.5);
+      gfx.fillStyle(0xcfd6dc, 0.55);
+      gfx.fillCircle(cx - 5, cy - r - 11, 2.4);
+      gfx.fillCircle(cx - 2, cy - r - 14, 1.8);
+      // Boiler body.
+      gfx.fillStyle(0x6b3f1d, 1);
+      gfx.fillCircle(cx, cy, r + 1.5);
+      gfx.fillStyle(0xb87333, 1);
+      gfx.fillCircle(cx, cy, r);
+      gfx.fillStyle(0xd99a5c, 0.85);
+      gfx.fillCircle(cx - 4, cy - 5, r - 7);
+      gfx.fillStyle(0xf2c493, 0.7);
+      gfx.fillCircle(cx - 7, cy - 8, 2.4);
+      // Band and rivets.
+      gfx.lineStyle(1.5, 0x7a4a22, 0.9);
+      gfx.lineBetween(cx - r + 1, cy + 6, cx + r - 1, cy + 6);
+      gfx.fillStyle(0x7a4a22, 1);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        gfx.fillCircle(cx + Math.cos(a) * (r - 2.5), cy + Math.sin(a) * (r - 2.5), 1.1);
+      }
+      // Electric eyes: dark sockets, cyan glow, white core.
+      for (const ex of [cx - 5.5, cx + 5.5]) {
+        gfx.fillStyle(0x2a1a10, 1);
+        gfx.fillCircle(ex, cy - 1, 4);
+        gfx.fillStyle(0x9ff3ff, 0.5);
+        gfx.fillCircle(ex, cy - 1, 3.6);
+        gfx.fillStyle(0x9ff3ff, 1);
+        gfx.fillCircle(ex, cy - 1, 2.6);
+        gfx.fillStyle(0xffffff, 1);
+        gfx.fillCircle(ex, cy - 1, 1.2);
+      }
+      // A spark off the eye.
+      gfx.lineStyle(1.2, 0xe8fdff, 0.9);
+      gfx.lineBetween(cx + 9, cy - 4, cx + 12, cy - 7);
+      gfx.lineBetween(cx + 12, cy - 7, cx + 11, cy - 3);
+      gfx.lineBetween(cx + 11, cy - 3, cx + 14, cy - 5);
+    }
+    gfx.generateTexture('elem-copper', 48, 48);
+    gfx.clear();
+
+    // elem-glass — 48×48: a stained-glass orb — a ring of coloured panes round a gold centre pane,
+    // dark leading between them, a white glint, and three coloured shards drifting round it.
+    {
+      const cx = 24, cy = 25, R = 15;
+      const mosaic = [0xe8504a, 0xf2b33d, 0x4fb3e8, 0x6fcf6a, 0xa86fe0, 0xf07ab8, 0x48d6c8];
+      gfx.fillStyle(0x5fa9a8, 1);
+      gfx.fillCircle(cx, cy, R + 1);
+      gfx.fillStyle(0xbfe9e6, 1);
+      gfx.fillCircle(cx, cy, R);
+      const n = 7;
+      for (let i = 0; i < n; i++) {
+        const a0 = (i / n) * Math.PI * 2;
+        const a1 = ((i + 1) / n) * Math.PI * 2;
+        gfx.fillStyle(mosaic[i], 0.85);
+        gfx.beginPath();
+        gfx.moveTo(cx + Math.cos(a0) * 5.5, cy + Math.sin(a0) * 5.5);
+        gfx.lineTo(cx + Math.cos(a0) * (R - 1.5), cy + Math.sin(a0) * (R - 1.5));
+        gfx.lineTo(cx + Math.cos(a1) * (R - 1.5), cy + Math.sin(a1) * (R - 1.5));
+        gfx.lineTo(cx + Math.cos(a1) * 5.5, cy + Math.sin(a1) * 5.5);
+        gfx.closePath();
+        gfx.fillPath();
+      }
+      gfx.fillStyle(0xe8c45a, 1);
+      gfx.fillCircle(cx, cy, 5);
+      gfx.lineStyle(1.3, 0x26303b, 0.9);
+      gfx.strokeCircle(cx, cy, 5.5);
+      gfx.strokeCircle(cx, cy, R - 0.5);
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        gfx.lineBetween(cx + Math.cos(a) * 5.5, cy + Math.sin(a) * 5.5, cx + Math.cos(a) * (R - 0.5), cy + Math.sin(a) * (R - 0.5));
+      }
+      gfx.fillStyle(0xffffff, 0.75);
+      gfx.fillEllipse(cx - 5, cy - 8, 8, 4);
+      // Shards drifting round it.
+      const shard = (x: number, y: number, a: number, c: number): void => {
+        gfx.fillStyle(c, 0.9);
+        gfx.fillTriangle(x + Math.cos(a) * 5, y + Math.sin(a) * 5, x + Math.cos(a + 2.4) * 3, y + Math.sin(a + 2.4) * 3, x + Math.cos(a - 2.4) * 3, y + Math.sin(a - 2.4) * 3);
+        gfx.lineStyle(0.8, 0xffffff, 0.9);
+        gfx.lineBetween(x + Math.cos(a) * 5, y + Math.sin(a) * 5, x + Math.cos(a + 2.4) * 3, y + Math.sin(a + 2.4) * 3);
+      };
+      shard(41, 9, -0.6, mosaic[0]);
+      shard(6, 14, 2.4, mosaic[2]);
+      shard(42, 40, 0.8, mosaic[1]);
+    }
+    gfx.generateTexture('elem-glass', 48, 48);
+    gfx.clear();
+
+    // elem-atom — 48×48: a blue electron-cloud orb with a red/slate nucleus showing through it,
+    // three tilted orbital rings and an electron on each.
+    {
+      const cx = 24, cy = 24;
+      gfx.fillStyle(0x4fc3ff, 0.18);
+      gfx.fillCircle(cx, cy, 22);
+      gfx.fillStyle(0x1f6fb8, 1);
+      gfx.fillCircle(cx, cy, 13);
+      gfx.fillStyle(0x4fc3ff, 1);
+      gfx.fillCircle(cx - 0.4, cy - 0.6, 12);
+      const nuc: Array<[number, number, number]> = [[0, 0, 0xff5a4e], [-3, -2, 0x8a98b8], [3, -2, 0xff5a4e], [-3, 2.5, 0xff5a4e], [3, 2.5, 0x8a98b8], [0, -4, 0x8a98b8], [0, 4, 0xff5a4e]];
+      for (const [dx, dy, c] of nuc) {
+        gfx.fillStyle(c, 1);
+        gfx.fillCircle(cx + dx, cy + dy, 2.6);
+      }
+      gfx.fillStyle(0xffffff, 0.5);
+      gfx.fillEllipse(cx - 5, cy - 8, 8, 3.5);
+      for (let i = 0; i < 3; i++) {
+        const tilt = (i * Math.PI) / 3;
+        const ct = Math.cos(tilt), st = Math.sin(tilt);
+        const pt = (ph: number): [number, number] => {
+          const ex = Math.cos(ph) * 20, ey = Math.sin(ph) * 20 * 0.36;
+          return [cx + ex * ct - ey * st, cy + ex * st + ey * ct];
+        };
+        gfx.lineStyle(1.2, 0x9fe4ff, 0.85);
+        gfx.beginPath();
+        for (let k = 0; k <= 24; k++) {
+          const [x, y] = pt((k / 24) * Math.PI * 2);
+          if (k === 0) gfx.moveTo(x, y); else gfx.lineTo(x, y);
+        }
+        gfx.strokePath();
+        const [ex, ey] = pt(0.9 + i * 2.1);
+        gfx.fillStyle(0x7ff6ff, 1);
+        gfx.fillCircle(ex, ey, 2.6);
+        gfx.fillStyle(0xffffff, 1);
+        gfx.fillCircle(ex - 0.6, ey - 0.6, 1.1);
+      }
+    }
+    gfx.generateTexture('elem-atom', 48, 48);
+    gfx.clear();
+
+    // elem-mirror — 48×48: a cracked silvered-glass orb in a dark metal rim, a darker reflection band
+    // across it and a chip missing. The rig (MirrorVisuals) paints the cracks, eyes and bone flute.
+    {
+      const cx = 24, cy = 24, r = 17;
+      gfx.fillStyle(0x4a5462, 1);
+      gfx.fillCircle(cx, cy, r + 2);
+      gfx.fillStyle(0x7d8b99, 1);
+      gfx.fillCircle(cx, cy, r);
+      gfx.fillStyle(0xc9d4de, 1);
+      gfx.fillCircle(cx - 0.5, cy - 0.5, r - 1.5);
+      gfx.fillStyle(0x7d8b99, 0.5);
+      gfx.fillEllipse(cx + 3, cy + 5, r * 1.3, r * 0.7);
+      gfx.fillStyle(0xf2f7fb, 0.85);
+      gfx.fillEllipse(cx - 6, cy - 8, 9, 5);
+      gfx.lineStyle(1, 0x1b2027, 0.8);
+      gfx.lineBetween(cx + 12, cy - 9, cx + 3, cy - 2);
+      gfx.lineBetween(cx + 3, cy - 2, cx + 6, cy + 7);
+      gfx.lineBetween(cx + 3, cy - 2, cx - 6, cy + 1);
+      gfx.lineBetween(cx - 13, cy + 6, cx - 5, cy + 10);
+      gfx.fillStyle(0x07060a, 0.9);
+      gfx.fillTriangle(cx + 9, cy - 12, cx + 14, cy - 8, cx + 8, cy - 6);
+    }
+    gfx.generateTexture('elem-mirror', 48, 48);
+    gfx.clear();
+
     // proj-void-shard — 20×8: a thin black splinter, pointing right, with a violet edge.
     gfx.fillStyle(0x9b5cff, 0.45);
     gfx.fillTriangle(0, 1, 20, 4, 0, 7);

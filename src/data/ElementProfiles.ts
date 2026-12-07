@@ -414,6 +414,31 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
     blurb: 'Rusted deep-sea diver dragging an anchor; jams your abilities and mines the sea.',
     complexity: 5,
   },
+  eclipse: {
+    archetype: 'Brawler',
+    blurb: 'Half sun, half moon: swaps twin daggers for a lunar claymore mid-swing.',
+    complexity: 4,
+  },
+  mirror: {
+    archetype: 'Controller',
+    blurb: 'Cracked glass with a bone flute: 100 health, three ghoul deaths.',
+    complexity: 5,
+  },
+  atom: {
+    archetype: 'Controller',
+    blurb: 'An atom: dials its size, orbits electrons and climbs inside foes.',
+    complexity: 5,
+  },
+  glass: {
+    archetype: 'Assassin',
+    blurb: 'Glass cannon who stores up power, then spends it all in one rush.',
+    complexity: 4,
+  },
+  copper: {
+    archetype: 'Controller',
+    blurb: 'Steampunk boiler robot: plants copper pylons, then wires, fires or blows them.',
+    complexity: 4,
+  },
   nature: {
     archetype: 'Summoner',
     blurb: 'Lotus-crowned nature spirit running a whole food chain: grass, cows, a wolf.',

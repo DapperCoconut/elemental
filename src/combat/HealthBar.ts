@@ -15,7 +15,7 @@ export class HealthBar {
     this.graphics.setDepth(10);
   }
 
-  update(x: number, y: number, hp: number, shieldHp = 0, chargeRatio = 0, clottedHp = 0, weakHp = 0, chargeColor = 0xffdd00, sapHp = 0, goldHp = 0): void {
+  update(x: number, y: number, hp: number, shieldHp = 0, chargeRatio = 0, clottedHp = 0, weakHp = 0, chargeColor = 0xffdd00, sapHp = 0, goldHp = 0, temperedHp = 0): void {
     this.graphics.clear();
     if (!this.visible) return;
 
@@ -39,7 +39,7 @@ export class HealthBar {
     // lying over the top of it: when health + sap runs past max health the whole bar rescales
     // to hold both, and nothing is ever hidden.
     const safeHp = Math.max(0, hp);
-    const span = Math.max(this.maxHp, safeHp + clottedHp + sapHp + goldHp);
+    const span = Math.max(this.maxHp, safeHp + clottedHp + sapHp + goldHp + temperedHp);
 
     // HP fill — coloured by real health against max health, whatever the bar's scale.
     const hpFrac = safeHp / this.maxHp;
@@ -90,6 +90,27 @@ export class HealthBar {
       fillEnd += goldRatio;
     }
 
+    // Tempered health (Glass's Temper): hardened glass — a pale teal pane with a bright bevel,
+    // a darker lower lip and diagonal glints across it.
+    if (temperedHp > 0) {
+      const tRatio = Math.min(temperedHp / span, 1 - fillEnd);
+      const tx = bx + this.barW * fillEnd;
+      const tw = this.barW * tRatio;
+      this.graphics.fillStyle(0x7fd8d0, 1);
+      this.graphics.fillRect(tx, by, tw, this.barH);
+      this.graphics.fillStyle(0xeafffb, 0.95);
+      this.graphics.fillRect(tx, by, tw, 1.5);
+      this.graphics.fillStyle(0x2e8a86, 1);
+      this.graphics.fillRect(tx, by + this.barH - 1.5, tw, 1.5);
+      this.graphics.lineStyle(1, 0xffffff, 0.75);
+      for (let gx = tx + 3; gx < tx + tw - 1; gx += 7) this.graphics.lineBetween(gx, by + this.barH - 1.5, Math.min(tx + tw, gx + 3), by + 1.5);
+      if (fillEnd > 0) {
+        this.graphics.fillStyle(0x1f5e5a, 1);
+        this.graphics.fillRect(tx, by, 1, this.barH);
+      }
+      fillEnd += tRatio;
+    }
+
     // Shield fill (blue) — bonus HP beyond your health total.
     if (shieldHp > 0) {
       const shieldRatio = Math.min(shieldHp / span, 1 - fillEnd);
@@ -106,6 +127,9 @@ export class HealthBar {
       fillEnd += weakRatio;
     }
   }
+
+  /** Draw nothing this frame (the body is out of the arena), without turning the bar off. */
+  blank(): void { this.graphics.clear(); }
 
   setMaxHp(newMax: number): void {
     this.maxHp = newMax;

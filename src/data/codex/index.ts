@@ -64,6 +64,11 @@ import obsidian from './obsidian';
 import spore from './spore';
 import voidCodex from './void';
 import corrosion from './corrosion';
+import eclipse from './eclipse';
+import copper from './copper';
+import glass from './glass';
+import atom from './atom';
+import mirror from './mirror';
 import alcohol from './alcohol';
 import miracle from './miracle';
 import quantum from './quantum';
@@ -158,6 +163,11 @@ export const CODEX: Record<string, ElementCodex> = {
   spore,
   void: voidCodex,
   corrosion,
+  eclipse,
+  copper,
+  glass,
+  atom,
+  mirror,
   alcohol,
   miracle,
   quantum,

@@ -126,6 +126,11 @@ import { ObsidianKit } from '../elements/kits/ObsidianKit';
 import { SporeKit } from '../elements/kits/SporeKit';
 import { VoidKit } from '../elements/kits/VoidKit';
 import { CorrosionKit } from '../elements/kits/CorrosionKit';
+import { EclipseKit } from '../elements/kits/EclipseKit';
+import { CopperKit } from '../elements/kits/CopperKit';
+import { GlassKit } from '../elements/kits/GlassKit';
+import { AtomKit } from '../elements/kits/AtomKit';
+import { MirrorKit } from '../elements/kits/MirrorKit';
 import { KitRegistry, KitArenaApi, NOOP_KIT } from '../elements/kits/KitModule';
 import { FireKit, FireArenaApi } from '../elements/kits/FireKit';
 import { AirKit, AirArenaApi } from '../elements/kits/AirKit';
@@ -2103,6 +2108,14 @@ export class ArenaScene extends Phaser.Scene {
     this.kits.add(new SporeKit(this.kitApi('spore')));
     this.kits.add(new VoidKit(this.kitApi('void')));
     this.kits.add(new CorrosionKit(this.kitApi('corrosion', { stripTop: () => this.hpBarY + this.hpBarH / 2 + 8 })));
+    this.kits.add(new EclipseKit(this.kitApi('eclipse')));
+    this.kits.add(new CopperKit(this.kitApi('copper')));
+    this.kits.add(new GlassKit(this.kitApi('glass')));
+    this.kits.add(new AtomKit(this.kitApi('atom')));
+    this.kits.add(new MirrorKit(this.kitApi('mirror', {
+      applyPlayerElement: (id: string) => this.applyPlayerElement(id),
+      applyNpcElement: (id: string) => this.applyNpcElement(id),
+    })));
   }
 
   /** The shared kit adapter for element `id` (live getters), with a kit's own extras laid on top. */

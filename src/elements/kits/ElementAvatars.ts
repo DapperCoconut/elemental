@@ -46,6 +46,11 @@ import { ObsidianAvatar } from './ObsidianVisuals';
 import { SporeAvatar } from './SporeVisuals';
 import { VoidAvatar } from './VoidVisuals';
 import { CorrosionAvatar } from './CorrosionVisuals';
+import { EclipseAvatar } from './EclipseVisuals';
+import { CopperAvatar } from './CopperVisuals';
+import { GlassAvatar } from './GlassVisuals';
+import { AtomAvatar } from './AtomVisuals';
+import { MirrorAvatar } from './MirrorVisuals';
 import { LaserAvatar } from './LaserVisuals';
 import { SteelAvatar } from './SteelVisuals';
 import { AuthorityAvatar } from './AuthorityVisuals';
@@ -195,6 +200,11 @@ const ELEMENT_AVATARS: Record<string, ElementAvatarFactory> = {
   spore: (s, t) => new SporeAvatar(s, t),
   void: (s, t) => new VoidAvatar(s, t),
   corrosion: (s, t) => new CorrosionAvatar(s, t),
+  eclipse: (s, t) => new EclipseAvatar(s, t),
+  copper: (s, t) => new CopperAvatar(s, t),
+  glass: (s, t) => new GlassAvatar(s, t),
+  atom: (s, t) => new AtomAvatar(s, t),
+  mirror: (s, t) => new MirrorAvatar(s, t),
   ink: (s, t) => new InkAvatar(s, t),
   // Not in AVATAR_CLASSES below on purpose: Quantum's rig is never one of the carried rigs the
   // arena vetoes on a Quantum body — it is the one that draws in their place.
@@ -292,6 +302,11 @@ const AVATAR_CLASSES: Record<string, abstract new (...args: never[]) => BaseAvat
   spore: SporeAvatar,
   void: VoidAvatar,
   corrosion: CorrosionAvatar,
+  eclipse: EclipseAvatar,
+  copper: CopperAvatar,
+  glass: GlassAvatar,
+  atom: AtomAvatar,
+  mirror: MirrorAvatar,
   ink: InkAvatar,
 };
 

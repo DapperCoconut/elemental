@@ -1302,7 +1302,10 @@ export class CorrosionKit implements KitModule {
     this.prevLeft = left;
     if (this.wheelOpenAt < 0) {
       if (pressed) {
-        const hit = this.barShown() ? this.barRects().find((r) => Math.abs(pointer.x - r.x) <= BAR_W / 2 && Math.abs(pointer.y - r.y) <= BAR_H / 2) : undefined;
+        // The bar is a scroll-free HUD in logical space: pointer.x/y are canvas pixels (2× supersampled), so use world minus scroll.
+        const cam = this.api.scene.cameras.main;
+        const sx = pointer.worldX - cam.scrollX, sy = pointer.worldY - cam.scrollY;
+        const hit = this.barShown() ? this.barRects().find((r) => Math.abs(sx - r.x) <= BAR_W / 2 && Math.abs(sy - r.y) <= BAR_H / 2) : undefined;
         if (hit) { this.select('player', hit.slot); this.barLatch = true; }
         else if (p.getCooldownRatio(CORROSION_ID.current) >= 1) this.drawing = [{ x: mouseX, y: mouseY }];
       }

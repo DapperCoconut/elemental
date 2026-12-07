@@ -501,6 +501,36 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'crs-misfire': ['error-popup', 0.8, 0.4],
   'crs-mines': ['trap-set', 0.8, 0.45],
   'crs-mount': ['geyser', 0.6, 0.6],
+  // ── Eclipse ── (EclipseKit plays every strike, slam, mask and roar itself)
+  'ecl-strike': null,
+  'ecl-barrage': null,
+  'ecl-mask': null,
+  'ecl-path': null,
+  'ecl-penumbra': null,
+  // ── Copper ── (CopperKit plays every clank, zap and blast itself)
+  'copper-pylon': null,
+  'copper-chain': null,
+  'copper-emp': null,
+  'copper-short': null,
+  'copper-overload': null,
+  // ── Glass ── (GlassKit plays every chime, shatter and slash itself)
+  'glass-blow': null,
+  'glass-forge': null,
+  'glass-temper': null,
+  'glass-defenestrate': null,
+  'glass-purpose': null,
+  // ── Atom ── (AtomKit plays every zap, pull and blast itself)
+  // ── Mirror ── (MirrorKit plays every flute note, slam, screech and shatter itself)
+  'mir-flare': null,
+  'mir-slam': null,
+  'mir-leech': null,
+  'mir-swap': null,
+  'mir-fortunes': null,
+  'atom-electron': null,
+  'atom-chaos': null,
+  'atom-fluorine': null,
+  'atom-bond': null,
+  'atom-intrusion': null,
   // ── Void ── (VoidKit plays its own sounds)
   'void-shard': null,
   'void-horn': null,
@@ -768,7 +798,7 @@ const ELEMENT_PITCH: Record<string, number> = {
   creation: 1.0, dream: 1.2, justice: 0.95, king: 0.6, chalk: 1.35, illusion: 1.15, conquest: 0.85,
   magma: 0.7, wax: 1.3, clay: 0.88, depths: 0.72, passion: 1.28, ruin: 0.7, dune: 0.76, paper: 1.18,
   death: 0.6, fortune: 1.08, cloth: 1.12, marrow: 0.92, tempest: 1.15, psychic: 1.22, myth: 0.78,
-  radiation: 1.12, bind: 0.66, gum: 0.86, gluttony: 0.82, pressure: 0.8, ink: 1.1, snow: 1.15, space: 1.05, joviality: 1.2, leather: 0.9, romance: 1.25, stone: 0.7, friction: 1.0, goo: 1.15, mute: 0.85, flint: 0.95, laser: 1.1, steel: 0.78, authority: 0.9, gas: 0.95, lead: 0.82, alcohol: 0.9, miracle: 1.3, debt: 0.8, nature: 1.05, obsidian: 0.95, spore: 0.85, corrosion: 0.72, void: 0.75,
+  radiation: 1.12, bind: 0.66, gum: 0.86, gluttony: 0.82, pressure: 0.8, ink: 1.1, snow: 1.15, space: 1.05, joviality: 1.2, leather: 0.9, romance: 1.25, stone: 0.7, friction: 1.0, goo: 1.15, mute: 0.85, flint: 0.95, laser: 1.1, steel: 0.78, authority: 0.9, gas: 0.95, lead: 0.82, alcohol: 0.9, miracle: 1.3, debt: 0.8, nature: 1.05, obsidian: 0.95, spore: 0.85, corrosion: 0.72, void: 0.75, eclipse: 1.0, copper: 0.9, glass: 1.25, atom: 1.15, mirror: 0.85,
 };
 
 /** Key → generic recipe. Shapes an unlisted ability by how big its slot implies it is. */

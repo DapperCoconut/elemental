@@ -294,11 +294,14 @@ export class OnlineKit {
         // Savor's Mint candies, likewise self-granted.
         * p.savorArmorMult
         // Amber's Ponder (Spiked), likewise self-granted.
-        * p.amberIncomingMult * 1000) / 1000,
+        * p.amberIncomingMult
+        // Glass's Glorious Purpose vulnerability, likewise self-granted.
+        * p.glassIncomingMult * 1000) / 1000,
       fr: p.flatDamageReduction,
       dc: p.hardDamageCap,
       sap: Math.round(p.sapHp),
       ghp: Math.round(p.goldHp),
+      tmp: Math.round(p.temperedHp),
     });
   }
 
@@ -400,6 +403,7 @@ export class OnlineKit {
         // never spends it — hits on it are resolved, and soaked, on their own sim.
         npc.sapHp = msg.sap ?? 0;
         npc.goldHp = msg.ghp ?? 0;
+        npc.temperedHp = msg.tmp ?? 0;
         // Their defences, applied when our sim resolves a hit on them.
         npc.netDefenseMult = msg.dm ?? 1;
         npc.netFlatReduction = msg.fr ?? 0;
