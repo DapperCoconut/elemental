@@ -10,7 +10,7 @@ const laser: ElementCodex = {
   identity:
     'A gunmetal sniper behind a red visor. Every laser bounces off the arena walls and hits harder '
     + 'with each reflection — so the best shot is rarely the straight one. Bank shots off walls, '
-    + 'through prisms and across your tripwire, and mind where the beam comes back: it can hit you.',
+    + 'into your laser field and across your tripwire, and mind where the beam comes back: it can hit you.',
 
   passives: [
     {
@@ -18,7 +18,7 @@ const laser: ElementCodex = {
       emoji: '🔴',
       basics:
         'Every laser hits harder for each reflection it has made before it reaches someone: a wall bounce, '
-        + 'a prism and passing through your own tripwire each count. Lasers pierce, hit each body once, and '
+        + 'a bounce inside a laser field and passing through your own tripwire each count. Lasers pierce, hit each body once, and '
         + 'once a laser has reflected it can hit you too.',
       effects: [
         { tag: 'damage', label: 'Scaling', detail: '×1 / ×1.6 / ×2.3 / ×3.1 / ×4.0 for 0–4+ reflections.' },
@@ -38,13 +38,16 @@ const laser: ElementCodex = {
         { tag: 'utility', label: 'Aiming line', detail: 'Only you see it. Faint while on cooldown.' },
       ],
     },
-    'laser-prism': {
+    'laser-field': {
       basics:
-        'Set down a mechanical prism where you stand, facing your cursor. A laser that hits it leaves the way '
-        + 'it faces, and the redirect counts as a reflection. Each prism redirects a laser once.',
-      cast: 'E. 5s cooldown. Up to 2 at once (a third replaces the oldest); each lasts 12s.',
+        'Create a circle made of lasers at your cursor. Foes inside take slight damage over time. Any shot '
+        + 'that crosses it, from either side, is chopped into 6 pieces fanned out along its path that share '
+        + 'its damage. A laser that enters it bounces round inside 5 times, then leaves.',
+      cast: 'E. 7s cooldown. One at a time (a new one replaces it); lasts 6s.',
       effects: [
-        { tag: 'summon', label: 'Redirect', detail: '+1 reflection, out along its facing.' },
+        { tag: 'damage', label: 'Burn', detail: '2 damage every 0.5s to foes inside.' },
+        { tag: 'utility', label: 'Chop', detail: 'A shot becomes 6, each with a sixth of its damage (at least 1).' },
+        { tag: 'damage', label: 'Trap', detail: '+5 reflections. A body inside is hit once, at the most reflections the laser reached.' },
       ],
     },
     'laser-tripwire': {
@@ -67,13 +70,13 @@ const laser: ElementCodex = {
     },
     'laser-splice': {
       basics:
-        'Charge for 1 second (slowed), then fire the most devastating laser there is along the aim you had when '
-        + 'you pressed it. It deals nothing until it has bounced off a wall once — then a massive amount, more '
-        + 'with every reflection. No aiming line, and it can hit you.',
-      cast: 'Q. Charged ultimate. 1s charge at 45% speed.',
+        'A huge railgun appears on your back and fires a giant red laser that slowly sweeps round the arena, '
+        + 'shredding every foe it crosses. Right-click reverses the sweep. You keep moving and casting while '
+        + 'it fires. The beam stops at the wall, but a laser field still traps it and your tripwire still boosts it.',
+      cast: 'Q. Charged ultimate. Lasts 6s; right-click to reverse (at most every 0.4s).',
       effects: [
-        { tag: 'damage', label: 'Splice', detail: '0 before the first reflection, then 32 / 46 / 62 / 80.' },
-        { tag: 'utility', label: 'Heavy beam', detail: 'Wider than Refraction; up to 4 wall bounces.' },
+        { tag: 'damage', label: 'Shred', detail: '4 every 0.125s to each body on the beam (32/s), × reflections.' },
+        { tag: 'utility', label: 'Sweep', detail: 'About 43° a second.' },
       ],
     },
   },

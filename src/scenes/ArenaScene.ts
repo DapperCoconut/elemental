@@ -109,6 +109,7 @@ import { RomanceKit } from '../elements/kits/RomanceKit';
 import { StoneKit } from '../elements/kits/StoneKit';
 import { FrictionKit } from '../elements/kits/FrictionKit';
 import { GooKit } from '../elements/kits/GooKit';
+import { SavorKit } from '../elements/kits/SavorKit';
 import { SilenceKit } from '../elements/kits/SilenceKit';
 import { FlintKit } from '../elements/kits/FlintKit';
 import { LaserKit } from '../elements/kits/LaserKit';
@@ -131,6 +132,18 @@ import { CopperKit } from '../elements/kits/CopperKit';
 import { GlassKit } from '../elements/kits/GlassKit';
 import { AtomKit } from '../elements/kits/AtomKit';
 import { MirrorKit } from '../elements/kits/MirrorKit';
+import { CodeKit } from '../elements/kits/CodeKit';
+import { SignalKit } from '../elements/kits/SignalKit';
+import { MercuryKit } from '../elements/kits/MercuryKit';
+import { EconomyKit } from '../elements/kits/EconomyKit';
+import { updateMoneyHpBar } from './arena/MoneyHpBar';
+import { updateRushHpBar } from './arena/RushHpBar';
+import { SugarKit } from '../elements/kits/SugarKit';
+import { AdrenalineKit } from '../elements/kits/AdrenalineKit';
+import { AlkalineKit } from '../elements/kits/AlkalineKit';
+import { ForsakeKit } from '../elements/kits/ForsakeKit';
+import { HarvestKit } from '../elements/kits/HarvestKit';
+import { ImmortalityKit } from '../elements/kits/ImmortalityKit';
 import { KitRegistry, KitArenaApi, NOOP_KIT } from '../elements/kits/KitModule';
 import { FireKit, FireArenaApi } from '../elements/kits/FireKit';
 import { AirKit, AirArenaApi } from '../elements/kits/AirKit';
@@ -159,8 +172,6 @@ import { MythKit, MythArenaApi } from '../elements/kits/MythKit';
 import { PsychicKit, PsychicArenaApi } from '../elements/kits/PsychicKit';
 import { RadiationKit, RadiationArenaApi } from '../elements/kits/RadiationKit';
 import { BindKit, BindArenaApi } from '../elements/kits/BindKit';
-import { SavorKit, SavorArenaApi } from '../elements/kits/SavorKit';
-import type { SavorForm } from '../elements/kits/SavorVisuals';
 import { GluttonyKit, GluttonyArenaApi } from '../elements/kits/GluttonyKit';
 import { PressureKit, PressureArenaApi } from '../elements/kits/PressureKit';
 import { AstraKit, AstraArenaApi } from '../elements/kits/AstraKit';
@@ -478,6 +489,9 @@ export class ArenaScene extends Phaser.Scene {
   private hpBarShield?: Phaser.GameObjects.Rectangle;
   private hpBarClotted?: Phaser.GameObjects.Rectangle;
   private hpBarText?: Phaser.GameObjects.Text;
+  /** Economy: the bill ticks and million pips over the top bar (made on first need). */
+  private hpBarMoney?: Phaser.GameObjects.Graphics;
+  private hpBarRush?: Phaser.GameObjects.Graphics;
   readonly hpBarY = 18;
   private hpGauge?: UI.PlayerHpGauge;
   trayFx?: UI.AbilityTrayFx;
@@ -740,12 +754,6 @@ export class ArenaScene extends Phaser.Scene {
   radiationKit!: RadiationKit;
   /** Bind (test element) — managed by BindKit. The patron, its anger, and everything it charges. */
   bindKit!: BindKit;
-  /** Savor (id `gum`) — managed by SavorKit. Sugar and Salt on one body; Space flips them. */
-  savorKit!: SavorKit;
-  savorSugarHudCards: Phaser.GameObjects.GameObject[] = [];
-  savorSaltHudCards: Phaser.GameObjects.GameObject[] = [];
-  savorSugarFills: AbilityBarEntry[] = [];
-  savorSaltFills: AbilityBarEntry[] = [];
   justiceGroundHudCards: Phaser.GameObjects.GameObject[] = [];
   justiceFlightHudCards: Phaser.GameObjects.GameObject[] = [];
   justiceGroundFills: AbilityBarEntry[] = [];
@@ -1787,7 +1795,6 @@ export class ArenaScene extends Phaser.Scene {
       ['growth', this.growthKit], ['marrow', this.marrowKit], ['justice', this.justiceKit],
       ['pressure', this.pressureKit], ['astra', this.astraKit], ['bind', this.bindKit],
       ['gluttony', this.gluttonyKit], ['magnet', this.magnetKit], ['myth', this.mythKit],
-      ['gum', this.savorKit],
     ];
     for (const [id, kit] of drains) {
       if (!kit || !is(id)) continue;
@@ -1832,6 +1839,8 @@ export class ArenaScene extends Phaser.Scene {
   createPlayerHpBar(W: number): void {
     const barY = this.hpBarY;
     const left = W / 2 - this.hpBarW / 2;
+    this.hpBarMoney = undefined;
+    this.hpBarRush = undefined;
 
     // Housing, crest, damage ghost, gloss and low-health pulse all live in the gauge;
     // the fills below stay plain rectangles this scene sizes every frame.
@@ -1875,6 +1884,20 @@ export class ArenaScene extends Phaser.Scene {
 
     const maxHp = Math.max(1, this.player.maxHp);
     const hp = Math.max(0, this.player.hp);
+    if (this.player.moneyPerHp > 0 || this.hpBarMoney?.visible) {
+      if (!this.hpBarMoney) this.hpBarMoney = this.add.graphics().setDepth(21.5).setScrollFactor(this.hpBarFill.scrollFactorX);
+      if (updateMoneyHpBar(this, {
+        fill: this.hpBarFill, under: this.hpBarClotted, shield: this.hpBarShield, text: this.hpBarText,
+        marks: this.hpBarMoney, gauge: this.hpGauge, w: this.hpBarW, h: this.hpBarH,
+      })) return;
+    }
+    if (this.player.rushBar || this.hpBarRush?.visible) {
+      if (!this.hpBarRush) this.hpBarRush = this.add.graphics().setDepth(21.5).setScrollFactor(this.hpBarFill.scrollFactorX);
+      if (updateRushHpBar(this, {
+        fill: this.hpBarFill, under: this.hpBarClotted, shield: this.hpBarShield, text: this.hpBarText,
+        marks: this.hpBarRush, gauge: this.hpGauge, w: this.hpBarW, h: this.hpBarH,
+      })) return;
+    }
     const ratio = Math.min(1, hp / maxHp);
 
     this.hpBarFill.setSize(this.hpBarW * ratio, this.hpBarH);
@@ -2090,6 +2113,7 @@ export class ArenaScene extends Phaser.Scene {
     this.kits.add(new FrictionKit(this.kitApi('friction', {
       setPlayerYankUntil: (t: number) => { this.fearPlayerYankUntil = Math.max(this.fearPlayerYankUntil, t); },
     })));
+    this.kits.add(new SavorKit(this.kitApi('gum')));
     this.kits.add(new GooKit(this.kitApi('goo', { stripTop: () => this.hpBarY + this.hpBarH / 2 + 8 })));
     this.kits.add(new SilenceKit(this.kitApi('mute')));
     this.kits.add(new FlintKit(this.kitApi('flint')));
@@ -2115,6 +2139,22 @@ export class ArenaScene extends Phaser.Scene {
     this.kits.add(new MirrorKit(this.kitApi('mirror', {
       applyPlayerElement: (id: string) => this.applyPlayerElement(id),
       applyNpcElement: (id: string) => this.applyNpcElement(id),
+    })));
+    this.kits.add(new CodeKit(this.kitApi('code')));
+    this.kits.add(new SignalKit(this.kitApi('signal')));
+    this.kits.add(new MercuryKit(this.kitApi('mercury')));
+    this.kits.add(new EconomyKit(this.kitApi('economy')));
+    this.kits.add(new HarvestKit(this.kitApi('harvest')));
+    this.kits.add(new ImmortalityKit(this.kitApi('immortality')));
+    this.kits.add(new SugarKit(this.kitApi('sugar')));
+    this.kits.add(new AdrenalineKit(this.kitApi('adrenaline', {
+      stripTop: () => this.hpBarY + this.hpBarH / 2 + 8,
+      lastDodgeAt: () => this.lastDodgeAt,
+    })));
+    this.kits.add(new ForsakeKit(this.kitApi('forsake')));
+    this.kits.add(new AlkalineKit(this.kitApi('alkaline', {
+      stripTop: () => this.hpBarY + this.hpBarH / 2 + 8,
+      spaceKey: () => this.keyFor('alkaline', this.spaceKey),
     })));
   }
 
@@ -2156,6 +2196,8 @@ export class ArenaScene extends Phaser.Scene {
       buildNpcContext: (x, y) => arena.buildNpcContext(x, y),
       notifyAoe: (x, y, r, attacker, dmg) => arena.kits.notifyAoeDamage(x, y, r, attacker, dmg),
       broadcast: (enhId) => arena.broadcastMasteryCast(enhId),
+      interruptBody: (f) => [...arena.revertFormsOn(f), ...arena.kits.cancelCharges(f)],
+      setStatusIndicator: (sid, status) => arena.setStatusIndicator(sid, status),
     };
     if (extras) Object.defineProperties(api, Object.getOwnPropertyDescriptors(extras));
     return api as KitArenaApi & E;
@@ -2307,8 +2349,6 @@ export class ArenaScene extends Phaser.Scene {
 
     // A teleport and a dash are different moves and should not share a sound.
     Sfx.playAt(this.cardPsychoActive ? 'teleport' : 'dash', this.player.x);
-    // Savor: every dodge flips between Sugar and Salt.
-    if (this.playerIs('gum')) this.savorKit.onDodge('player');
 
     // Death Mastery — Delay The Inevitable: three times as far for the eight seconds.
     const deathDash = this.playerIs('death') ? this.deathKit.getDodgeLengthMult() : 1;
@@ -4098,19 +4138,6 @@ export class ArenaScene extends Phaser.Scene {
     this.abilityBars = form === 'flight' ? this.justiceFlightFills : this.justiceGroundFills;
   }
 
-  // ── Savor helpers ────────────────────────────────────────────
-
-  /** Swap the ability tray between Savor's Sugar and Salt rows. */
-  savorSetHudForm(form: SavorForm): void {
-    if (!this.savorSaltFills.length) return;
-    const show = (objs: Phaser.GameObjects.GameObject[], on: boolean) => {
-      for (const o of objs) (o as unknown as { setVisible: (v: boolean) => void }).setVisible(on);
-    };
-    show(this.savorSugarHudCards, form === 'sugar');
-    show(this.savorSaltHudCards, form === 'salt');
-    this.abilityBars = form === 'salt' ? this.savorSaltFills : this.savorSugarFills;
-  }
-
   // ── Dream helpers ────────────────────────────────────────────
 
   /**
@@ -4415,6 +4442,12 @@ export class ArenaScene extends Phaser.Scene {
     // around in. Mask the pointer the same way, so paging the bestiary doesn't
     // also swing at the bookshelf behind it.
     if (this.isInvasion && this.invasionKit?.isOverlayOpen()) {
+      pointer.isDown = false;
+      pointer.buttons &= ~1;
+    }
+
+    // A kit's own screen (Signal's TV) takes the press before any ability can.
+    if (this.kits.capturesPointer(pointer)) {
       pointer.isDown = false;
       pointer.buttons &= ~1;
     }
@@ -4872,8 +4905,6 @@ export class ArenaScene extends Phaser.Scene {
       this.radiationKit.handleInput(time, pointer, mouseX, mouseY);
     } else if (this.elementId === 'bind') {
       this.bindKit.handleInput(time, pointer, mouseX, mouseY);
-    } else if (this.elementId === 'gum') {
-      this.savorKit.handleInput(time, pointer, mouseX, mouseY);
     } else if (this.elementId === 'conquest') {
       this.emotionKit.handleInput(time, pointer, mouseX, mouseY);
     } else if (this.elementId === 'passion') {
@@ -5059,14 +5090,14 @@ export class ArenaScene extends Phaser.Scene {
       && !this.soundKit.suppressesDodge()
       // Subterfuge's Hijack: Space is the car door while you are in a ride or beside one.
       && !this.subterfugeKit.claimsSpace()
+      // Alkaline: Space swaps forms.
+      && !this.kits.claimsSpace()
       && !(this.reality?.kind === 'trials' && this.realityDungeonKit?.claimsSpace())
       && Phaser.Input.Keyboard.JustDown(this.spaceKey)
       // Clay's Slipstream (F+) banks dashes: a stored charge is the gate rather than the cooldown.
       && ((this.playerIs('clay') && this.hasUpgrade('f')) ? this.clayKit.hasSlipstreamCharge('player') : !this.dodgeOnCooldown)
       && !this.isDodging && !this.clayKit.isLeaping('player') && !this.nukeChanneling && !this.cardSluggishDisableDodge && !this.kits.playerControlLost() && time >= this.player.highGravityUntil
-      && time >= this.player.mobilityBlockedUntil
-      // Savor's Sugar Diffusion: low blood sugar takes the dodge away just after an ability.
-      && time >= this.player.savorNoDodgeUntil) {
+      && time >= this.player.mobilityBlockedUntil) {
       let dx = (this.dKey.isDown ? 1 : 0) - (this.aKey.isDown ? 1 : 0);
       let dy = (this.sKey.isDown ? 1 : 0) - (this.wKey.isDown ? 1 : 0);
       if (dx === 0 && dy === 0) {
@@ -5445,9 +5476,6 @@ export class ArenaScene extends Phaser.Scene {
     // only thing that hands any of them back. Both early-out themselves.
     this.radiationKit.update(time, delta);
     this.bindKit.update(time, delta);
-    // Unconditional for the same reason Bind is: candies, loans, drained bodies and a Salt Crash
-    // pile of slimeballs all outlive the slime that made them. It early-outs itself.
-    this.savorKit.update(time, delta);
     // Unconditional: soldiers, arrows and a Depressed status outlive a Quantum swap. It early-outs itself.
     this.emotionKit.update(time, delta);
     if (this.playerIs('passion') || this.npcElement.id === 'passion') {

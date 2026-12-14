@@ -1,125 +1,71 @@
 import { Element } from './Element';
 import { Ability, CastContext } from './Ability';
+import type { SavorKit } from './kits/SavorKit';
+import { ownerOf } from './kits/KitModule';
+
+const savor = (ctx: CastContext): SavorKit => ctx.kit<SavorKit>('gum');
 
 /**
- * Savor — two characters on one body, and Space swaps them.
+ * Savor — a line cook with three butcher's cleavers and a plate balanced on its toque.
  *
- * The id is still `gum` (this slot used to be Slime; `slime` is Acid's), so saves, campaign
- * worlds and husk tables keep working. Everything the player sees says Savor.
+ * The id is still `gum` (this slot used to be Slime; `slime` is Venom's), so saves, campaign
+ * worlds and husk tables keep working. Everything lives in `SavorKit` (a registered kit).
  *
- * **Sugar** is soft and generous: candy bombs that leave sweet trails, a bag of sweets thrown on
- * the floor to be picked up for small permanent buffs, a loop round the enemy that steals their
- * blood sugar, a chocolate ball that *lends* them your buffs (and then takes it back with a
- * crash), and a Sugar Rush ultimate.
- *
- * **Salt** is hard and mean: a fast shard that bites harder into bigger health pools, a crust of
- * shield that builds over time, a stalactite fired off a timing bar that soaks up the colour of
- * whatever buffs it passes through, a cone that stings for half of what you just dealt, and a
- * Salt Crash ultimate that lifts everyone onto spears for a race.
- *
- * Abilities 0–4 are Sugar's row, 5–9 Salt's — the tray swaps rows like Justice's stances. Every
- * `cast` is a one-line delegate into SavorKit.
+ * Passive — **Order Up**: a line of customers waits along the top wall, the one at the front
+ * asking for a food or a mix. Serve them for buffs and health by what they ate, bigger the fuller
+ * their patience bar; serve them in time and the restaurant's stars go up.
  */
 
-const sugarSlam: Ability = {
-  id: 'savor-sugar-slam',
-  name: 'Sugar Slam',
-  description: 'Lob a sugar bomb to the cursor. It bursts for 22 damage, leaves a sugar cloud where it lands and a trail of sugar along the way it flew — both sting anyone standing in them.',
+const cleave: Ability = {
+  id: 'savor-cleave',
+  name: 'Cleave',
+  description: 'Throw one of your three butcher\'s knives: 22 damage, piercing through every enemy in its way. It sticks in the wall it hits and has to be walked over to pick back up. A knife that went through an enemy carries a lump of grey paste.',
   displayKey: 'Click',
-  cooldown: 700,
-  cast(ctx: CastContext) { ctx.savorSugarSlam(ctx.targetX, ctx.targetY); },
+  cooldown: 380,
+  cast(ctx: CastContext) { savor(ctx).doCleave(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const sweetTooth: Ability = {
-  id: 'savor-sweet-tooth',
-  name: 'Sweet Tooth',
-  description: 'Tear open a bag of candies and scatter five around you. Walk over one to eat it for a small buff that lasts the whole match: Cinnamon (damage), Mint (resistance), Lemon (speed), Fruit Punch (dodge chance). Rainbow Lollipops raise all four — Black Licorice lowers all four.',
+const serve: Ability = {
+  id: 'savor-serve',
+  name: 'Serve',
+  description: 'Throw the whole plate off your head. The customer at the front of the line catches it — a meal that matches their order gives buffs and health (wheat/bread: resistance, meat: damage but raw meat hurts you, veg: speed). Hit an enemy instead and the food debuffs them: wheat/bread make them take more damage, meat makes them deal less (raw meat also poisons), veg slows them.',
   displayKey: 'E',
-  cooldown: 5000,
-  cast(ctx: CastContext) { ctx.savorSweetTooth(ctx.targetX, ctx.targetY); },
+  cooldown: 600,
+  cast(ctx: CastContext) { savor(ctx).doServe(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const sugarDiffusion: Ability = {
-  id: 'savor-sugar-diffusion',
-  name: 'Sugar Diffusion',
-  description: '+50% speed for 5 seconds. Run a full loop round an enemy and you drain their blood sugar into a cube over your head: they are slower for the rest of the match, sluggish and unable to dodge just after using an ability, and weaker every time they repeat the same attack. While it lasts it also drains their bars.',
+const season: Ability = {
+  id: 'savor-season',
+  name: 'Season',
+  description: 'Throw a dash of seasoning in a cone. Enemies lose a little of every stat for 4 seconds and take 25% of the damage they took in the last 3 seconds. Paste in the cone turns into wheat, raw meat or raw veg on your plate — most likely what the front customer wants.',
   displayKey: 'R',
-  cooldown: 15000,
-  cast(ctx: CastContext) { ctx.savorSugarDiffusion(); },
+  cooldown: 6000,
+  cast(ctx: CastContext) { savor(ctx).doSeason(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const caringShare: Ability = {
-  id: 'savor-caring-share',
-  name: 'Caring Share',
-  description: 'Throw a ball of chocolate. It hits for 16 and lends the target 150% of your candy buffs for 5 seconds — then they crash for 5 seconds with the same amount as penalties, and drop 3 candies for you to pick up.',
+const cook: Ability = {
+  id: 'savor-cook',
+  name: 'Cook',
+  description: 'Slam down an oven in front of you: 20 damage and a knockback around it. Walk into it (or Serve into it) to cook raw food — wheat into bread, raw meat and veg into cooked — which flies back onto your plate. Enemies who walk into it are pulled in and burned for 2 seconds, then spat out. Lasts 12 seconds.',
   displayKey: 'F',
-  cooldown: 12000,
-  cast(ctx: CastContext) { ctx.savorCaringShare(ctx.targetX, ctx.targetY); },
+  cooldown: 14000,
+  cast(ctx: CastContext) { savor(ctx).doCook(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const sugarRush: Ability = {
-  id: 'savor-sugar-rush',
-  name: 'Sugar Rush!',
-  description: 'For 12 seconds: triple speed, and every candy buff you have counts double. The screen goes wide and rainbow.',
+const lunchRush: Ability = {
+  id: 'savor-lunch-rush',
+  name: 'Lunch Rush',
+  description: 'The whole line rushes across the arena, trampling enemies — more customers and more damage the more stars your restaurant has. Everything on your plate is eaten on the spot as a perfect order, for its buffs and stars.',
   displayKey: 'Q',
   isUltimate: true,
   cooldown: 40000,
-  cast(ctx: CastContext) { ctx.savorSugarRush(); },
-};
-
-const saltSlice: Ability = {
-  id: 'savor-salt-slice',
-  name: 'Salt Slice',
-  description: 'Fire a fast shard of salt: 12 damage plus 3% of the target\'s max health, so bigger health pools bleed faster. It stops at the first body it hits.',
-  displayKey: 'Click',
-  cooldown: 500,
-  cast(ctx: CastContext) { ctx.savorSaltSlice(ctx.targetX, ctx.targetY); },
-};
-
-const saltShield: Ability = {
-  id: 'savor-salt-shield',
-  name: 'Salt Shield',
-  description: 'Salt crusts over you as shield, 2 a second and climbing to 5 a second. It stops once you reach 75 shield — or the moment your shield is knocked down to nothing.',
-  displayKey: 'E',
-  cooldown: 12000,
-  cast(ctx: CastContext) { ctx.savorSaltShield(); },
-};
-
-const saltInfusion: Ability = {
-  id: 'savor-salt-infusion',
-  name: 'Salt Infusion',
-  description: 'Grow a stalactite in front of you with a timing bar underneath. Press R again to fire it: 48 damage in the green, 32 in the yellow, 18 in the red. It pierces, soaks up the colour of every buff on whoever it passes through, and drops where it stops — pick the coated crystal up for permanent candy stacks to match.',
-  displayKey: 'R',
-  cooldown: 10000,
-  cast(ctx: CastContext) { ctx.savorSaltInfusion(ctx.targetX, ctx.targetY); },
-};
-
-const saltWounds: Ability = {
-  id: 'savor-salt-wounds',
-  name: 'Salt in the Wounds',
-  description: 'Spray a cone of stinging salt. Each enemy in it takes half of all the damage you dealt them in the last 2 seconds.',
-  displayKey: 'F',
-  cooldown: 9000,
-  cast(ctx: CastContext) { ctx.savorSaltWounds(ctx.targetX, ctx.targetY); },
-};
-
-const saltCrash: Ability = {
-  id: 'savor-salt-crash',
-  name: 'Salt Crash',
-  description: 'Salt spears burst up under every enemy for 30 and hold them in the air. Nobody can attack while a race plays out: press the salt crystals that pop up on screen. Out-press them and they take 40 more and your candies turn Salted — every stack also cuts your cooldowns for 10 seconds.',
-  displayKey: 'Q',
-  isUltimate: true,
-  cooldown: 40000,
-  cast(ctx: CastContext) { ctx.savorSaltCrash(); },
+  cast(ctx: CastContext) { savor(ctx).doRush(ownerOf(ctx)); },
 };
 
 export const gumElement: Element = {
   id: 'gum',
   name: 'Savor',
   color: 0xf7b2d0,
-  emoji: '🍬',
-  abilities: [
-    sugarSlam, sweetTooth, sugarDiffusion, caringShare, sugarRush,
-    saltSlice, saltShield, saltInfusion, saltWounds, saltCrash,
-  ],
+  emoji: '🍳',
+  abilities: [cleave, serve, season, cook, lunchRush],
 };

@@ -257,6 +257,46 @@ export class HuskEffectEngine {
         // A loose electron: the jolt leaves the legs buzzing and slow.
         this.world.slowPlayer(Math.max(0.5, 0.72 - p * 0.04), 700, target);
         break;
+      case 'immortality':
+        // A gilded blade: the cut keeps bleeding gold for a moment.
+        this.applyDot(target, 'immortality', 1 + p * 0.5, 1800, '👑', '#ffd34a');
+        break;
+      case 'harvest':
+        // A purple seed that takes root in the wound: thorns keep working for a moment.
+        this.applyDot(target, 'harvest', 1 + p * 0.5, 1800, '🎃', '#9a4fd6');
+        break;
+      case 'economy':
+        // A fistful of coins: the sting lingers a moment.
+        this.applyDot(target, 'economy', 1 + p * 0.4, 1400, '📈', '#f2c53d');
+        break;
+      case 'alkaline':
+        // A splash of bleach and acid at once: your legs go slack for a moment.
+        this.world.slowPlayer(Math.max(0.55, 0.78 - p * 0.04), 700, target);
+        break;
+      case 'forsake':
+        // A drill to the ribs: the weight of the deep settles on you for a moment.
+        this.world.slowPlayer(Math.max(0.5, 0.75 - p * 0.04), 800, target);
+        break;
+      case 'sugar':
+        // A taped fist full of sugar: it sticks to your legs for a moment.
+        this.world.slowPlayer(Math.max(0.55, 0.8 - p * 0.04), 600, target);
+        break;
+      case 'adrenaline':
+        // A full-speed tackle: it knocks the wind out of your legs for a moment.
+        this.world.slowPlayer(Math.max(0.55, 0.78 - p * 0.04), 700, target);
+        break;
+      case 'mercury':
+        // A heavy slug of mercury: the weight of it drags at your feet.
+        this.world.slowPlayer(Math.max(0.55, 0.78 - p * 0.04), 700, target);
+        break;
+      case 'signal':
+        // A face out of the static: the crackle leaves your legs slow for a moment.
+        this.world.slowPlayer(Math.max(0.5, 0.75 - p * 0.04), 800, target);
+        break;
+      case 'code':
+        // A code bolt: the corrupted bits keep burning for a moment.
+        this.applyDot(target, 'code', 1 + p * 0.5, 1500, '💻', '#22ff66');
+        break;
       case 'mirror':
         // Black claws out of the dark: the cuts keep bleeding shadow for a moment.
         this.applyDot(target, 'mirror', 1 + p * 0.5, 1600, '🪞', '#9aa7b8');
@@ -588,6 +628,96 @@ export class HuskEffectEngine {
             g.fillStyle(0x7ff6ff, 0.85);
             g.fillCircle(husk.x + ex * Math.cos(tilt) - ey * Math.sin(tilt), husk.y + ex * Math.sin(tilt) + ey * Math.cos(tilt), 2.5);
           }
+        }
+        break;
+      case 'immortality':
+        // Calls a golden rock down on its nearest target every few seconds: the shadow lands first, then it hurts.
+        if (time >= st.nextActionAt && nearest) {
+          st.nextActionAt = time + 4800;
+          this.addZone(nearest.x, nearest.y + 6, 32 + p * 4, 0xffd34a, room, time + 1600, {
+            tickDamage: Math.round(2 + p),
+          });
+        }
+        break;
+      case 'harvest':
+        // Sows a patch of thorns under its nearest target every few seconds.
+        if (time >= st.nextActionAt && nearest) {
+          st.nextActionAt = time + 4400;
+          this.addZone(nearest.x, nearest.y + 6, 30 + p * 4, 0x9a4fd6, room, time + 2800, {
+            tickDamage: Math.round(1 + p * 0.5),
+          });
+        }
+        break;
+      case 'economy':
+        // Every few seconds a gold bar drops out of nowhere onto its nearest target.
+        if (time >= st.nextActionAt && nearest) {
+          st.nextActionAt = time + 5000;
+          this.addZone(nearest.x, nearest.y + 6, 28 + p * 3, 0xf2c53d, room, time + 1400, {
+            tickDamage: Math.round(2 + p * 0.6),
+          });
+        }
+        break;
+      case 'alkaline':
+        // Calls a bomb down on its nearest target every few seconds: a scorched crater.
+        if (time >= st.nextActionAt && nearest) {
+          st.nextActionAt = time + 5200;
+          this.addZone(nearest.x, nearest.y + 6, 36 + p * 3, 0x5cff3a, room, time + 1500, {
+            tickDamage: Math.round(2 + p * 0.5),
+          });
+        }
+        break;
+      case 'forsake':
+        // It throws a stick of dynamite at its nearest target every few seconds: a burning crater.
+        if (time >= st.nextActionAt && nearest) {
+          st.nextActionAt = time + 5200;
+          this.addZone(nearest.x, nearest.y + 6, 34 + p * 3, 0xc81e1e, room, time + 1500, {
+            tickDamage: Math.round(2 + p * 0.5),
+          });
+        }
+        break;
+      case 'adrenaline':
+        // Slams a basketball into the floor under its nearest target every few seconds: the earth cracks.
+        if (time >= st.nextActionAt && nearest) {
+          st.nextActionAt = time + 5000;
+          this.addZone(nearest.x, nearest.y + 6, 34 + p * 3, 0xe8731f, room, time + 1600, {
+            tickDamage: Math.round(1 + p * 0.5),
+          });
+        }
+        break;
+      case 'sugar':
+        // Its cane stalks spit a sugar blast onto its nearest target every few seconds.
+        if (time >= st.nextActionAt && nearest) {
+          st.nextActionAt = time + 4600;
+          this.addZone(nearest.x, nearest.y + 6, 28 + p * 3, 0xff8fb8, room, time + 1800, {
+            tickDamage: Math.round(1 + p * 0.5),
+          });
+        }
+        break;
+      case 'mercury':
+        // Spits a puddle of mercury under its nearest target every few seconds: heavy going for whoever stands in it.
+        if (time >= st.nextActionAt && nearest) {
+          st.nextActionAt = time + 4400;
+          this.addZone(nearest.x, nearest.y + 6, 30 + p * 4, 0xb8c4ce, room, time + 3200, {
+            slowMult: Math.max(0.6, 0.8 - p * 0.03),
+          });
+        }
+        break;
+      case 'signal':
+        // A patch of static snows down on the nearest target every few seconds.
+        if (time >= st.nextActionAt && nearest) {
+          st.nextActionAt = time + 4600;
+          this.addZone(nearest.x, nearest.y, 32 + p * 4, 0xff4fa3, room, time + 2200, {
+            tickDamage: Math.round(1 + p * 0.5),
+          });
+        }
+        break;
+      case 'code':
+        // Its terminal drops onto the nearest target every few seconds: a burning green square.
+        if (time >= st.nextActionAt && nearest) {
+          st.nextActionAt = time + 4200;
+          this.addZone(nearest.x, nearest.y, 34 + p * 4, 0x22ff66, room, time + 2600, {
+            tickDamage: Math.round(1 + p * 0.6),
+          });
         }
         break;
       case 'mirror':

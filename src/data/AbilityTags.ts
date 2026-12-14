@@ -15,6 +15,8 @@
 export type AbilityTag = 'rmb' | 'hold' | 'recast';
 
 export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
+  // Joviality: right-click swaps the ornament's aim between the cursor and yourself
+  'jov-ornament': ['rmb'],
   // Fire
   'flame-body': ['recast'],
   // Fear (element id `silence`): Haunt is recast to swing the hook, and again to slam whoever it caught
@@ -50,6 +52,8 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   'flint-starter': ['hold'],
   // Laser: hold the click to keep firing
   'laser-refraction': ['hold'],
+  // Laser: right-click reverses the Molecular Splicer's sweep
+  'laser-splice': ['rmb'],
   // Steel: hold the wrench to keep swinging; under Wrangle hold click to aim the turrets, right-click for missiles
   'steel-wrench': ['hold'],
   // Authority: hold the baton to keep swinging
@@ -93,6 +97,36 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   'atom-electron': ['hold'],
   // Mirror: hold the click to keep blowing the flute; hold R to inject a banked soul dose
   'mir-flare': ['hold'],
+  // Code: right click swaps the click's modifier, hold to keep firing; E and R again close their apps
+  'cde-blast': ['rmb', 'hold'],
+  'cde-if': ['recast'],
+  'cde-codex': ['recast'],
+  'sig-broadcast': ['hold'],
+  'sig-appraise': ['recast'],
+  // Mercury: Splatter's thermometer is stopped by a second E; Metallurgy's click holds for spikes
+  'mercury-shot': ['hold'],
+  'mercury-splatter': ['recast'],
+  // Economy: hold to keep throwing; Financial Ruin's hold mortgages; Trickle Down holds to raise the stake
+  'eco-coins': ['hold'],
+  'eco-ruin': ['hold'],
+  'eco-trickle': ['hold'],
+  // Sugar: hold to keep punching; Siphon charges while R is held
+  'sugar-brawl': ['hold'],
+  'sugar-siphon': ['hold'],
+  // Adrenaline: hold the click to swing harder (right-click springs); hold R; F and Q again ram / dunk
+  'adr-putt': ['hold', 'rmb'],
+  'adr-batter': ['hold'],
+  'adr-sk8r': ['recast'],
+  'adr-dunk': ['recast'],
+  'forsake-drill': ['hold'],
+  // Alkaline: hold the click on a building to hammer it (drag a fortification), right-click sends troops; Q again ends either mode
+  'alk-click': ['hold', 'rmb'],
+  'alk-q': ['recast'],
+  // Harvest: hold to keep sowing
+  'hrv-sow': ['hold'],
+  // Immortality: the Gunsman holds to stream bullets; the Abyss Juggernaut holds Q to charge
+  'imm-click': ['hold'],
+  'imm-q': ['hold'],
   'mir-leech': ['hold'],
   // Alcohol: Auto-brewery is a toggle
   'alcohol-brewery': ['recast'],
@@ -202,8 +236,6 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   'bind-daggers': ['rmb', 'hold'],
   'bind-chain': ['recast'],
   'bind-siphon': ['recast'],
-  // Savor (id gum)
-  'savor-salt-infusion': ['recast'],
   // Wood
   'wood-carverang': ['rmb'],
   // Pressure: everything is held to charge. Release banks its charge and fires on a tap.
@@ -214,7 +246,8 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   // Ink: Skedaddle is held to run; the anvil is pulled with F and dropped with a click.
   'ink-skedaddle': ['hold'],
   'ink-anvil': ['recast'],
-  // Memory
+  // Memory: Right click swaps the camera's lens; F frames the shot with a click-drag.
+  'memory-forget': ['rmb'],
   'memory-rebirth': ['recast'],
   // String: R again snaps the hex strand.
   'string-hexing-strand': ['recast'],

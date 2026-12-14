@@ -9,10 +9,11 @@ import { ElementCodex } from '../AbilityCodex';
  */
 const memory: ElementCodex = {
   identity:
-    'A dark figure in a top hat, leaning on a long cane, whose face is nothing but static. Every hit '
-    + 'makes its enemies guiltier. Its shards fill their screen with static, its beam snatches back the '
-    + 'time their abilities sat idle, Practice hits harder every time it is used, '
-    + 'Repression turns their own click against them, and Trauma makes them relive a wound every second.',
+    'A dark figure in a top hat, with a cane in one hand and an old camera in the other, whose face is '
+    + 'nothing but static. Every hit makes its enemies guiltier. Its flash stuns and fills their screen '
+    + 'with static, its beam snatches back the time their abilities sat idle, Practice hits harder every '
+    + 'time it is used, Burning Memory films the fight and plays it back against them, and Trauma makes '
+    + 'them relive a wound every second.',
 
   passives: [
     {
@@ -31,17 +32,23 @@ const memory: ElementCodex = {
   abilities: {
     'memory-forget': {
       basics:
-        'Launch an obsidian shard. On a hit it does 6 damage, grows legs out of its blunt end and latches '
-        + 'on for 5s. Up to 3 can be latched; a fourth replaces the oldest. What the victim sees depends on '
-        + 'how many are in them.',
-      cast: 'Click (hold to keep firing). 0.5s cooldown.',
+        'Raise your camera and stand perfectly still for 3s, then the flash goes off down a cone in the '
+        + 'direction you aimed when you pressed — moving the cursor afterwards does not move the shot. '
+        + 'Everyone in the cone takes damage, is stunned and gets a stack of static. Right click swaps the '
+        + 'lens: the tighter the cone, the harder it hits and the longer it stuns. What the victim sees '
+        + 'depends on how many stacks of static they carry.',
+      cast: 'Click. 3.6s cooldown (3s of it is the wind-up). Right click: next lens.',
       effects: [
-        { tag: 'damage', label: 'Shard', detail: '6 damage. 700px/s, 620px range.' },
-        { tag: 'debuff', label: '1 shard', detail: 'Memory and its health bar are lost in static on their screen. Bots aiming at you go 16–32° wide 40% of the time.' },
-        { tag: 'debuff', label: '2 shards', detail: 'Their own health bar is static too.' },
-        { tag: 'debuff', label: '3 shards', detail: 'Their cooldown bars are static. Bots: every 0.8s, a 45% chance they cannot use anything but their click.' },
-        { tag: 'area', label: 'Latch', detail: '5s each, up to 3; a fourth replaces the oldest.' },
+        { tag: 'damage', label: 'Wide lens', detail: '10 damage, 0.5s stun. 80° cone, 300px.' },
+        { tag: 'damage', label: 'Standard lens', detail: '18 damage, 1s stun. 44° cone, 400px.' },
+        { tag: 'damage', label: 'Zoom lens', detail: '30 damage, 1.7s stun. 18° cone, 520px.' },
+        { tag: 'cost', label: 'Wind-up', detail: '3s standing still. A stun or disarm puts the camera down.' },
+        { tag: 'debuff', label: '1 static', detail: 'Memory and its health bar are lost in static on their screen. Bots aiming at you go 16–32° wide 40% of the time.' },
+        { tag: 'debuff', label: '2 static', detail: 'Their own health bar is static too.' },
+        { tag: 'debuff', label: '3 static', detail: 'Their cooldown bars are static. Bots: every 0.8s, a 45% chance they cannot use anything but their click.' },
+        { tag: 'area', label: 'Static', detail: '5s per stack, up to 3; a fourth replaces the oldest.' },
       ],
+      notes: ['The cone is drawn on the floor while it charges, so the enemy can see it coming.'],
     },
 
     'memory-snatch': {
@@ -85,7 +92,7 @@ const memory: ElementCodex = {
         { tag: 'buff', label: 'Practice', detail: '+4 beam damage per use, permanent for the match.' },
         { tag: 'area', label: 'Sweep', detail: '≈0.75 turns/s round the cursor; auto-fires at 3s.' },
       ],
-      notes: ['While the line sweeps, Click strikes it instead of throwing a shard.'],
+      notes: ['While the line sweeps, Click strikes it instead of taking a photo.'],
       upgrade: {
         basics:
           'Brain Drain: a strike also seals the passives of everyone it hits for 8s and drains part of '
@@ -100,24 +107,32 @@ const memory: ElementCodex = {
 
     'memory-repression': {
       basics:
-        'A grey aura records your opponent for 6s — every step and every click. Then a static copy of '
-        + 'them appears where they stood and walks their path, casting their real click again each time '
-        + 'they clicked — same projectile, same mechanics — aimed at your cursor and hurting them instead.',
-      cast: 'F. 15s cooldown.',
+        'Press F, then click and drag a frame over part of the arena. Everything inside it is recorded for '
+        + '5s. Then the tape plays back on the same spot: a static copy of every enemy and of you that was in '
+        + 'frame walks exactly the steps it took and casts each ability again at the moment it did. Enemy '
+        + 'copies cast their real abilities, aimed at your cursor and hurting them. Your copy repeats your '
+        + 'own moves (all but R). A copy that walked out of frame drops off the tape until it walks back in. '
+        + 'Any summon in the frame when the tape ends is burnt into a static glitch that throws static shots '
+        + 'at your enemies for the playback.',
+      cast: 'F, then click-drag the frame. F again cancels. 15s cooldown.',
       effects: [
-        { tag: 'summon', label: 'Static copy', detail: '6s of recording, then 6s of replay along their path.' },
-        { tag: 'damage', label: 'Their click', detail: 'Their own click ability, cast from the copy at your cursor, at its own damage.' },
-        { tag: 'utility', label: 'Clicks only', detail: 'E, R, F and Q are not copied. A held click is copied as a single tap.' },
+        { tag: 'area', label: 'Frame', detail: '70–440px a side, dragged out.' },
+        { tag: 'summon', label: 'Static copies', detail: '5s recording, then 5s of playback where it was filmed.' },
+        { tag: 'damage', label: 'Their casts', detail: 'Every ability they cast in frame, cast again from the copy at your cursor at the same moment of the 5s tape, at its own damage.' },
+        { tag: 'summon', label: 'Your copy', detail: 'Repeats your flashes, Snatches and Trauma in frame. Not Practice, not Burning Memory.' },
+        { tag: 'summon', label: 'Static glitch', detail: 'Each summon in frame is destroyed and replaced by a glitch (up to 8) for the playback.' },
+        { tag: 'damage', label: 'Static shot', detail: '6 damage and a stack of static. Every 0.9s, 560px reach.' },
       ],
+      notes: ['A held ability is copied as a single tap.'],
       upgrade: {
         basics:
-          'Unforgettable: a static copy stays out for 8s — when the recording runs out it walks it back the '
-          + 'other way, clicking again as it goes. A recording also records every static copy on the field, '
-          + 'and when it ends a copy of each one steps out too, up to 10 at a time. When a recording ends, 7s '
-          + 'of Repression\'s cooldown come back so the next one can catch the copies still walking.',
+          'Unforgettable: a static copy stays out for 8s — when the tape runs out it plays it back the other '
+          + 'way, casting again as it goes. A recording also films every static copy in the frame, and when it '
+          + 'ends a copy of each one steps out too, up to 10 at a time. When a recording ends, 7s of Burning '
+          + 'Memory\'s cooldown come back so the next one can catch the copies still walking.',
         effects: [
-          { tag: 'summon', label: 'Copy', detail: '8s, walking the 6s recording forward and then back.', requiresUpgrade: 'f' },
-          { tag: 'summon', label: 'Copies of copies', detail: 'Every copy out while recording is copied. 10 at most; the oldest goes first.', requiresUpgrade: 'f' },
+          { tag: 'summon', label: 'Copy', detail: '8s, playing the 5s tape forward and then back.', requiresUpgrade: 'f' },
+          { tag: 'summon', label: 'Copies of copies', detail: 'Every copy in frame while recording is copied. 10 at most; the oldest goes first.', requiresUpgrade: 'f' },
           { tag: 'utility', label: 'Refund', detail: '−7s cooldown when a recording ends (8s between casts).', requiresUpgrade: 'f' },
         ],
       },

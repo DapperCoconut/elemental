@@ -4,8 +4,8 @@ import { Ability, CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import { Sfx } from '../../audio';
 import {
-  MEMORY, MemoryAvatar, MemoryColorFn, MemoryFx, latchedShard, rebirthLine, saltBall, saltBorder, saltPhantom,
-  shardBody, staticBubble, staticDisc, staticEcho, staticRect, woundMark,
+  MEMORY, MemoryAvatar, MemoryColorFn, MemoryFx, flashCone, latchedShard, rebirthLine, saltBall, saltBorder, saltPhantom,
+  staticBubble, staticDisc, staticEcho, staticGlitch, staticRect, viewfinder, woundMark,
 } from './MemoryVisuals';
 
 type Owner = 'player' | 'npc';
@@ -20,11 +20,18 @@ const ID = {
   q: 'memory-trauma',
 };
 
-// ── Click: Forget ────────────────────────────────────────────────────────────
-const SHARD_SPEED = 700;
-const SHARD_RANGE = 620;
-const SHARD_R = 6;
-const SHARD_DMG = 6;
+// ── Click: the camera flash (id still `memory-forget`) ───────────────────────
+/** Stand still this long with the camera up; the flash goes down the cone locked at the press. */
+const FLASH_CHARGE_MS = 3000;
+interface Lens { name: string; half: number; range: number; dmg: number; stunMs: number }
+/** Right click cycles them. The tighter the cone, the harder the flash hits and the longer it stuns. */
+export const LENSES: Lens[] = [
+  { name: 'Wide', half: Phaser.Math.DegToRad(40), range: 300, dmg: 10, stunMs: 500 },
+  { name: 'Standard', half: Phaser.Math.DegToRad(22), range: 400, dmg: 18, stunMs: 1000 },
+  { name: 'Zoom', half: Phaser.Math.DegToRad(9), range: 520, dmg: 30, stunMs: 1700 },
+];
+const DEFAULT_LENS = 1;
+/** The static a flash (or a glitch's shot) leaves in its victim: one stack per hit, as Forget's shards did. */
 const LATCH_MS = 5000;
 const MAX_LATCH = 3;
 // One shard: a bot aiming at the Memory it carries a shard from goes wide 40% of the time (ArenaScene.scatterAim).
@@ -61,9 +68,23 @@ const PRACTICE_DMG_PER_USE = 4;
 /** Brain Drain (R+): the old Rebirth's seal on their passives, and how long it lasts. */
 const SEAL_MS = 8000;
 
-// ── F: Repression ────────────────────────────────────────────────────────────
-const RECORD_MS = 6000;
-const SAMPLE_MS = 60;
+// ── F: Burning Memory (id still `memory-repression`) ─────────────────────────
+const RECORD_MS = 5000;
+const SAMPLE_MS = 50;
+/** The frame dragged out: each side clamped to this, and given up on if never dragged. */
+const FRAME_MIN = 70;
+const FRAME_MAX = 440;
+const FRAME_TIMEOUT_MS = 6000;
+/** The purge tiles the frame with circles this far apart (ArenaScene only purges circles). */
+const PURGE_CELL = 40;
+/** Summons caught on film: static glitches that throw static shots for the length of the playback. */
+const MAX_GLITCHES = 8;
+const GLITCH_SHOT_MS = 900;
+const GLITCH_REACH = 560;
+const SHARD_SPEED = 640;
+const SHARD_RANGE = 600;
+const SHARD_R = 6;
+const SHARD_DMG = 6;
 const ECHO_R = 20;
 const ECHO_BOLT_SPEED = 620;
 const ECHO_BOLT_RANGE = 600;
@@ -113,6 +134,9 @@ const NPC_REBIRTH_OFFSET = 90;
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
+interface Rect { x: number; y: number; w: number; h: number }
+
+/** A glitch's static shot: flies, bites for a little and leaves a stack of static. */
 interface Shard {
   owner: Owner;
   x: number;
@@ -134,29 +158,40 @@ interface Sweep {
   trail: { x0: number; y0: number; x1: number; y1: number }[];
 }
 
-interface Sample { t: number; x: number; y: number }
+/** Where a recorded body was, and whether it was inside the frame (a copy is only seen when it was). */
+interface Sample { t: number; x: number; y: number; on: boolean }
 
-/** One of their clicks: the real ability, run again from the copy (`castEchoClick`). */
+/** One of their casts, made inside the frame: the real ability, run again from the copy. */
 interface CastRec { t: number; ability: Ability }
 
-interface Recording {
-  start: number;
-  target: Fighter;
-  samples: Sample[];
-  casts: CastRec[];
-  nextSample: number;
-  hook: (abilityId: string) => void;
-  /** Unforgettable: the copies being recorded too. */
-  tracks: Track[];
-}
-
-/** Unforgettable: a static copy already on the field, recorded alongside the opponent. */
+/** One body being filmed: an enemy, the Memory itself, or (Unforgettable) a copy already out. */
 interface Track {
-  echo: Echo;
+  fighter: Fighter | null;
+  echo: Echo | null;
+  self: boolean;
   color: number;
   samples: Sample[];
   casts: CastRec[];
 }
+
+interface Recording {
+  start: number;
+  rect: Rect;
+  tracks: Track[];
+  nextSample: number;
+  hooks: { f: Fighter; fn: (abilityId: string) => void }[];
+}
+
+/** A playback: the frame on the floor while its copies replay. */
+interface Screen { owner: Owner; rect: Rect; start: number; until: number }
+
+/** A camera flash winding up — Memory's own, or a copy of Memory's repeating one. */
+interface Flash { owner: Owner; echo: Echo | null; start: number; ang: number; lens: number }
+
+/** A copy of Memory repeating a Memory Snatch: the spin, then the beam from where the copy stands. */
+interface EchoSpin { owner: Owner; echo: Echo; start: number }
+
+interface Glitch { owner: Owner; x: number; y: number; color: number; until: number; nextShot: number; aim: number; seed: number }
 
 interface Echo {
   start: number;
@@ -170,6 +205,10 @@ interface Echo {
   /** How long the recording runs, and how long the copy stays out. */
   dur: number;
   life: number;
+  /** A copy of the Memory itself (drawn in its hat). */
+  self: boolean;
+  /** Inside the frame at this moment of the recording — out of it, the copy is not on the tape. */
+  on: boolean;
 }
 
 interface Phantom {
@@ -237,12 +276,20 @@ interface Side {
   practice: number;
   /** Bot: where it plants Rebirth's pivot. */
   botPivot: { x: number; y: number } | null;
+  /** The camera's lens (index into `LENSES`). */
+  lens: number;
+  wasRight: boolean;
+  /** Burning Memory being framed: F pressed, the click drags the frame out (player only). */
+  framing: { start: number; dragging: boolean; x0: number; y0: number; x1: number; y1: number } | null;
+  /** The frame just dragged out (or relayed), for the cast to pick up. */
+  pendingFrame: Rect | null;
 }
 
 function makeSide(): Side {
   return {
     aimX: 0, aimY: 0, spin: null, sweep: null, rec: null, echoes: [], salt: null, traumaUntil: 0,
     traumaTaken: new Map(), traumaLastHp: new Map(), traumaHooks: new Map(), wasLeft: false, practice: 0, botPivot: null,
+    lens: DEFAULT_LENS, wasRight: false, framing: null, pendingFrame: null,
   };
 }
 
@@ -280,6 +327,8 @@ export interface MemoryArenaApi {
   hasUpgrade(owner: Owner, slot: string): boolean;
   /** The local player's HUD: the top health gauge and every ability card, in screen space. */
   hudRects(): { hpGauge: HudRect | null; cards: HudRect[] };
+  /** Kill every summon in the circle not owned by `except`; `report` hears where each one was. */
+  purgeSummons(x: number, y: number, r: number, except: Owner, report?: (px: number, py: number) => void): number;
 }
 
 // ── MemoryKit ────────────────────────────────────────────────────────────────
@@ -289,17 +338,22 @@ export interface MemoryArenaApi {
  *
  * - **Guilt** (passive) — every hit an enemy of Memory takes is +1% on every hit after it. The
  *   kit only keeps `guiltMarked` on the right bodies; `Fighter.takeDamage` does the rest.
- * - **Forget** — an obsidian shard that latches for 5s, up to three. The static they cause is
- *   drawn here on the *victim's* screen: one hides Memory and its bar, two the victim's own
- *   health, three their cooldown cards. Bots go wide on one (`ArenaScene.scatterAim`) and lose
- *   track of their bars on three (`memoryBlindUntil`).
+ * - **Camera flash** (Click, id `memory-forget`) — stand still 3s with the camera up, then the
+ *   flash fills the cone locked at the press: damage and a stun by lens (Right click cycles wide /
+ *   standard / zoom). Every camera hit latches a stack of static for 5s, up to three, drawn here on
+ *   the *victim's* screen: one hides Memory and its bar, two the victim's own health, three their
+ *   cooldown cards. Bots go wide on one (`ArenaScene.scatterAim`) and lose track of their bars on
+ *   three (`memoryBlindUntil`).
  * - **Memory Snatch** — a two-second cane spin, then a static beam to the cursor that splits into
  *   two slices sweeping out into a cone. The beam resets their ready abilities and gives Memory the
  *   time they sat idle; the slices lock theirs for 2s and give 2s back.
  * - **Practice** — a wall-to-wall line through the cursor that sweeps round; Click strikes along it.
  *   Every strike adds damage for the rest of the match.
- * - **Repression** — six seconds of recording the opponent's steps and clicks, then a static copy
- *   walks the steps and casts each click again — their real click, aimed at Memory's cursor.
+ * - **Burning Memory** (F, id `memory-repression`) — drag a frame; five seconds of everything in
+ *   it are recorded. Then the tape plays back: a static copy of every enemy and of the Memory that
+ *   was in frame walks its steps and casts each ability again when it did (enemy copies cast their
+ *   real abilities at Memory's cursor; Memory's own copy repeats everything but R and F). Summons in
+ *   the frame are burnt into static glitches that throw static shots for the playback.
  * - **Trauma** — a five-second window; afterwards each enemy relives 5% of what it took in it,
  *   every second, for the rest of the match. A new window replaces the old wounds.
  *
@@ -333,6 +387,12 @@ export class MemoryKit {
 
   private sides: Record<Owner, Side> = { player: makeSide(), npc: makeSide() };
   private shards: Shard[] = [];
+  private flashes: Flash[] = [];
+  private echoSpins: EchoSpin[] = [];
+  private glitches: Glitch[] = [];
+  private screens: Screen[] = [];
+  /** Bodies this kit stunned, held still until then (scene clock). */
+  private stuns = new Map<Fighter, number>();
   private echoBolts: EchoBolt[] = [];
   private saltBalls: SaltBall[] = [];
   /** Which way each latched shard sits on a body, parallel to `Fighter.memoryShards`. */
@@ -475,6 +535,11 @@ export class MemoryKit {
     for (const owner of BOTH) { this.stopRecording(owner); this.unhookTrauma(owner); }
     this.sides = { player: makeSide(), npc: makeSide() };
     this.shards = [];
+    this.flashes = [];
+    this.echoSpins = [];
+    this.glitches = [];
+    this.screens = [];
+    this.stuns.clear();
     this.echoBolts = [];
     this.saltBalls = [];
     this.latchAngles.clear();
@@ -495,7 +560,7 @@ export class MemoryKit {
     this.npcAvatar?.destroy(); this.npcAvatar = null;
     for (const g of [this.airGfx, this.lineGfx, this.veilGfx, this.hudGfx]) g?.destroy();
     this.airGfx = this.lineGfx = this.veilGfx = this.hudGfx = null;
-    for (const id of ['memory-spin', 'memory-sweep', 'memory-record', 'memory-replay', 'memory-trauma']) {
+    for (const id of ['memory-spin', 'memory-sweep', 'memory-flash', 'memory-frame', 'memory-record', 'memory-replay', 'memory-trauma']) {
       this.api.setStatusIndicator(id, null);
     }
   }
@@ -529,7 +594,19 @@ export class MemoryKit {
     const left = pointer.leftButtonDown();
     const leftJust = left && !s.wasLeft;
     s.wasLeft = left;
-    if (!this.alive(p)) return;
+    const right = pointer.rightButtonDown();
+    const rightJust = right && !s.wasRight;
+    s.wasRight = right;
+    if (!this.alive(p)) { s.framing = null; return; }
+
+    // Right click: the next lens, whatever else is going on.
+    if (rightJust) this.cycleLens('player');
+
+    // Framing Burning Memory owns the mouse: press, drag, let go to take the picture.
+    if (s.framing) {
+      this.handleFraming(mouseX, mouseY, left, leftJust);
+      return;
+    }
 
     // Rebirth's sweep owns the click: the press strikes the line.
     if (s.sweep) {
@@ -539,11 +616,80 @@ export class MemoryKit {
       return;
     }
 
-    if (left && !s.spin && this.canAct(p, 'click')) p.castAbility(ID.click, this.api.buildPlayerContext(mouseX, mouseY));
-    if (Phaser.Input.Keyboard.JustDown(this.api.eKey) && !s.spin) p.castAbility(ID.e, this.api.buildPlayerContext(mouseX, mouseY));
-    if (Phaser.Input.Keyboard.JustDown(this.api.rKey) && !s.spin) p.castAbility(ID.r, this.api.buildPlayerContext(mouseX, mouseY));
-    if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) p.castAbility(ID.f, this.api.buildPlayerContext(mouseX, mouseY));
+    const flashing = this.bodyFlash('player') !== null;
+    const busy = !!s.spin || flashing;
+    if (left && !busy && this.canAct(p, 'click')) p.castAbility(ID.click, this.api.buildPlayerContext(mouseX, mouseY));
+    if (Phaser.Input.Keyboard.JustDown(this.api.eKey) && !busy) p.castAbility(ID.e, this.api.buildPlayerContext(mouseX, mouseY));
+    if (Phaser.Input.Keyboard.JustDown(this.api.rKey) && !busy) p.castAbility(ID.r, this.api.buildPlayerContext(mouseX, mouseY));
+    if (Phaser.Input.Keyboard.JustDown(this.api.fKey) && p.getCooldownRatio(ID.f) >= 1 && this.canAct(p, 'other')) {
+      s.framing = { start: this.now, dragging: false, x0: mouseX, y0: mouseY, x1: mouseX, y1: mouseY };
+    }
     if (Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility(ID.q, this.api.buildPlayerContext(mouseX, mouseY));
+  }
+
+  /**
+   * Burning Memory's frame. F again (or six seconds idle, or a stun) puts the camera down with
+   * nothing spent; a press anchors a corner, the drag pulls the frame out, and letting go takes the
+   * picture — that is the cast.
+   */
+  private handleFraming(mouseX: number, mouseY: number, left: boolean, leftJust: boolean): void {
+    const s = this.sides.player;
+    const p = this.api.player;
+    const fr = s.framing!;
+    if (Phaser.Input.Keyboard.JustDown(this.api.fKey) || !this.canAct(p, 'other')
+        || (!fr.dragging && this.now - fr.start > FRAME_TIMEOUT_MS)) {
+      s.framing = null;
+      return;
+    }
+    if (!fr.dragging) {
+      fr.x0 = fr.x1 = mouseX;
+      fr.y0 = fr.y1 = mouseY;
+      if (leftJust) fr.dragging = true;
+      return;
+    }
+    fr.x1 = mouseX;
+    fr.y1 = mouseY;
+    if (left) return;
+    const rect = this.frameRect(fr.x0, fr.y0, fr.x1, fr.y1);
+    s.framing = null;
+    s.pendingFrame = rect;
+    // Online the frame goes ahead of the cast, so the far side films the same patch.
+    this.relay('player', `memory-frame:${Math.round(rect.x)}:${Math.round(rect.y)}:${Math.round(rect.w)}:${Math.round(rect.h)}`);
+    if (!p.castAbility(ID.f, this.api.buildPlayerContext(rect.x + rect.w / 2, rect.y + rect.h / 2))) s.pendingFrame = null;
+  }
+
+  /** The frame between two dragged corners: at least `FRAME_MIN`, at most `FRAME_MAX` a side, inside the arena. */
+  private frameRect(x0: number, y0: number, x1: number, y1: number): Rect {
+    const b = this.api.bounds;
+    const sideOf = (a: number, c: number): [number, number] => {
+      let lo = Math.min(a, c);
+      let len = Math.abs(c - a);
+      if (len < FRAME_MIN) { lo -= (FRAME_MIN - len) / 2; len = FRAME_MIN; }
+      // Clamped from the anchor, so the corner pressed first stays put.
+      if (len > FRAME_MAX) { lo = c < a ? a - FRAME_MAX : a; len = FRAME_MAX; }
+      return [lo, len];
+    };
+    let [x, w] = sideOf(x0, x1);
+    let [y, h] = sideOf(y0, y1);
+    w = Math.min(w, b.width);
+    h = Math.min(h, b.height);
+    x = Phaser.Math.Clamp(x, b.left, b.right - w);
+    y = Phaser.Math.Clamp(y, b.top, b.bottom - h);
+    return { x, y, w, h };
+  }
+
+  private inRect(r: Rect, x: number, y: number, pad = 0): boolean {
+    return x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
+  }
+
+  private cycleLens(owner: Owner, to?: number): void {
+    const s = this.side(owner);
+    s.lens = to ?? (s.lens + 1) % LENSES.length;
+    this.avatar(owner)?.setLens(s.lens);
+    if (owner === 'player' && this.isMemory('player')) {
+      this.relay('player', `memory-lens:${s.lens}`);
+      Sfx.playAt('glitch', this.api.player.x, { rate: 2.2, volume: 0.25 });
+    }
   }
 
   /**
@@ -585,22 +731,34 @@ export class MemoryKit {
       if (this.alive(me)) this.drain('npc', me, 'player');
     } else if (head === 'memory-salt') {
       this.replaySaltThrow(Math.floor(n(1)), this.api.worldW - n(2), n(3), Math.PI - n(4) / 1000);
+    } else if (head === 'memory-lens') {
+      this.cycleLens('npc', Phaser.Math.Clamp(Math.floor(n(1)), 0, LENSES.length - 1));
+    } else if (head === 'memory-frame') {
+      // Their frame, seen from across the arena. The cast may already have opened a guess at it.
+      const rect = { x: this.api.worldW - n(1) - n(3), y: n(2), w: n(3), h: n(4) };
+      const rec = this.sides.npc.rec;
+      if (rec && this.now - rec.start < 1000) rec.rect = rect;
+      else this.sides.npc.pendingFrame = rect;
+    } else if (head === 'memory-stunned') {
+      // Their flash caught us: our body is ours to hold still.
+      if (this.alive(me)) this.stun('npc', me, n(1));
     }
   }
 
   // ── Ability entry points (called from build*Context) ───────────────────────
 
-  /** Click — Forget. One obsidian shard. */
+  /** Click — the camera comes up. The cone is locked now; the flash goes in three seconds. */
   doForget(owner: Owner, tx: number, ty: number): void {
     const f = this.fighter(owner);
     if (!this.alive(f)) return;
     this.ensureLayers();
+    this.ensureAvatars();
+    if (this.bodyFlash(owner)) return;
+    // A bot picks its lens for the shot it is lining up.
+    if (owner === 'npc' && this.simulates('npc')) this.cycleLens('npc', this.botLens());
     const ang = Math.atan2(ty - f.y, tx - f.x);
-    const x = f.x + Math.cos(ang) * 20;
-    const y = f.y + Math.sin(ang) * 20;
-    this.shards.push({ owner, x, y, vx: Math.cos(ang) * SHARD_SPEED, vy: Math.sin(ang) * SHARD_SPEED, travelled: 0 });
-    this.avatar(owner)?.play('punch', ang);
-    this.fx(owner).shardLaunch(x, y, ang);
+    this.flashes.push({ owner, echo: null, start: this.now, ang, lens: this.side(owner).lens });
+    this.fx(owner).shutter(f.x + Math.cos(ang) * 22, f.y + Math.sin(ang) * 22);
   }
 
   /** E — Memory Snatch. The wind-up; the beam goes when it ends. */
@@ -636,33 +794,26 @@ export class MemoryKit {
     this.avatar(owner)?.play('raise', -Math.PI / 2, 380);
   }
 
-  /** F — Repression. Six seconds of the opponent, recorded. */
+  /**
+   * F — Burning Memory. The picture is taken: five seconds of everything inside the frame are
+   * recorded. The player's frame was dragged out (`pendingFrame`); a bot's is chosen here; a
+   * replica's arrives as `memory-frame`, and until it does the cast's aim point stands in.
+   */
   doRepression(owner: Owner, tx: number, ty: number): void {
-    void tx; void ty;
     const f = this.fighter(owner);
     if (!this.alive(f)) return;
     this.ensureLayers();
-    const t = this.nearestTarget(owner) ?? (owner === 'npc' ? this.api.player : null);
-    if (!t) return;
-    this.stopRecording(owner);
     const s = this.side(owner);
-    const rec: Recording = {
-      start: this.now, target: t, samples: [{ t: 0, x: t.x, y: t.y }], casts: [], nextSample: this.now + SAMPLE_MS,
-      hook: (abilityId: string) => {
-        // Only their clicks are copied.
-        const a = t.element.abilities.find((ab) => ab.id === abilityId);
-        if (a?.displayKey === 'Click') rec.casts.push({ t: this.now - rec.start, ability: a });
-      },
-      // Unforgettable: every copy already out is recorded too, and comes back as a copy of a copy.
-      tracks: this.up(owner, 'f')
-        ? s.echoes.map((e) => ({ echo: e, color: e.color, samples: [{ t: 0, x: e.x, y: e.y }], casts: [] }))
-        : [],
-    };
-    for (const tr of rec.tracks) this.fx(owner).repressMark(tr.echo.x, tr.echo.y, true);
-    t.on('cast', rec.hook);
-    s.rec = rec;
-    this.fx(owner).repressMark(f.x, f.y, true);
-    this.avatar(owner)?.play('flex');
+    let rect = s.pendingFrame;
+    s.pendingFrame = null;
+    if (!rect) rect = owner === 'npc' && this.simulates('npc') ? this.botFrame() : this.frameRect(tx - 130, ty - 100, tx + 130, ty + 100);
+    this.startRecording(owner, rect);
+    const cx = rect.x + rect.w / 2;
+    const cy = rect.y + rect.h / 2;
+    const ang = Math.atan2(cy - f.y, cx - f.x);
+    this.fx(owner).shutter(f.x + Math.cos(ang) * 22, f.y + Math.sin(ang) * 22);
+    this.fx(owner).repressMark(cx, cy, true);
+    this.avatar(owner)?.play('punch', ang);
   }
 
   /** Q — Trauma. The window opens. */
@@ -681,7 +832,94 @@ export class MemoryKit {
     if (this.up(owner, 'q')) this.startSalt(owner);
   }
 
-  // ── Forget ─────────────────────────────────────────────────────────────────
+  // ── The camera flash ───────────────────────────────────────────────────────
+
+  /** This side's own flash winding up, if any (a copy's flashes don't hold the body still). */
+  private bodyFlash(owner: Owner): Flash | null {
+    return this.flashes.find((fl) => fl.owner === owner && !fl.echo) ?? null;
+  }
+
+  /** Where a flash is shot from: the Memory's camera, or the copy repeating it. */
+  private flashOrigin(fl: Flash): { x: number; y: number } | null {
+    if (fl.echo) {
+      if (!this.side(fl.owner).echoes.includes(fl.echo)) return null;
+      return { x: fl.echo.x + Math.cos(fl.ang) * 16, y: fl.echo.y + Math.sin(fl.ang) * 16 };
+    }
+    const f = this.fighter(fl.owner);
+    return { x: f.x + Math.cos(fl.ang) * 22, y: f.y - 2 + Math.sin(fl.ang) * 22 };
+  }
+
+  private updateFlashes(): void {
+    for (const fl of this.flashes.slice()) {
+      const drop = (): void => { this.flashes.splice(this.flashes.indexOf(fl), 1); };
+      if (!this.isMemory(fl.owner)) { drop(); continue; }
+      if (!fl.echo) {
+        // Knocked out of the shot: a stun, a disarm or death puts the camera down.
+        const f = this.fighter(fl.owner);
+        if (!this.alive(f) || !this.canAct(f, 'click')) { drop(); continue; }
+      }
+      const o = this.flashOrigin(fl);
+      if (!o) { drop(); continue; }
+      if (this.now - fl.start < FLASH_CHARGE_MS) continue;
+      drop();
+      this.fireFlash(fl, o.x, o.y);
+    }
+  }
+
+  /** The flash: the cone goes white. Everyone in it is hurt, stunned and left with a stack of static. */
+  private fireFlash(fl: Flash, ox: number, oy: number): void {
+    const owner = fl.owner;
+    const L = LENSES[fl.lens] ?? LENSES[DEFAULT_LENS];
+    this.fx(owner).cameraFlash(ox, oy, fl.ang, L.half, L.range);
+    if (!fl.echo) this.avatar(owner)?.play('punch', fl.ang, 160);
+    Sfx.playAt('light-beam', ox, { rate: 1.9, volume: 0.65 });
+    const inCone = (t: Fighter): boolean => {
+      const r = this.bodyR(t);
+      const d = Phaser.Math.Distance.Between(ox, oy, t.x, t.y);
+      if (d > L.range + r) return false;
+      if (d <= r) return true;
+      const off = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(t.y - oy, t.x - ox) - fl.ang));
+      return off <= L.half + Math.asin(Math.min(1, r / Math.max(d, 1)));
+    };
+    // Caught in someone else's flash: our own screen goes white for a moment.
+    const me = this.api.player;
+    if (owner === 'npc' && !this.api.isInvasion && this.alive(me) && inCone(me)) {
+      this.api.scene.cameras.main.flash(180, 255, 255, 255, false);
+    }
+    if (!this.simulates(owner)) return;
+    for (const t of this.targetsOf(owner)) {
+      if (!inCone(t)) continue;
+      this.fx(owner).flashHit(t.x, t.y);
+      this.hit(owner, t, L.dmg);
+      this.stun(owner, t, L.stunMs);
+      this.latch(owner, t, Math.atan2(oy - t.y, ox - t.x));
+    }
+  }
+
+  /**
+   * The flash's stun: a cast lock, the generic `stunnedUntil` and a post-movement hold. A replica's
+   * body belongs to its own machine, so the stun is sent there (`memory-stunned`).
+   */
+  private stun(owner: Owner, t: Fighter, ms: number): void {
+    if (ms <= 0 || t.unstoppable) return;
+    if (t.netGhost) { this.relay(owner, `memory-stunned:${Math.round(ms)}`); return; }
+    t.applyDisarm(ms);
+    t.stunnedUntil = Math.max(t.stunnedUntil, Date.now() + ms);
+    if (t !== this.api.player) t.earthStunnedUntil = Math.max(t.earthStunnedUntil, this.now + ms);
+    this.stuns.set(t, Math.max(this.stuns.get(t) ?? 0, this.now + ms));
+  }
+
+  private updateStuns(): void {
+    for (const [f, until] of [...this.stuns]) {
+      if (this.now < until && f.active && !f.unstoppable) {
+        (f.body as Phaser.Physics.Arcade.Body | null)?.setVelocity(0, 0);
+        continue;
+      }
+      this.stuns.delete(f);
+    }
+  }
+
+  // ── Static stacks (the latch) ──────────────────────────────────────────────
 
   private latch(owner: Owner, t: Fighter, fromAng: number): void {
     const now = Date.now();
@@ -768,19 +1006,33 @@ export class MemoryKit {
     this.releaseSnatch(owner, aim.x, aim.y);
   }
 
-  private releaseSnatch(owner: Owner, tx: number, ty: number): void {
+  /** A copy of Memory repeating a Snatch: it spins where it stands, then the beam goes from there. */
+  private updateEchoSpins(): void {
+    for (const sp of this.echoSpins.slice()) {
+      const alive = this.side(sp.owner).echoes.includes(sp.echo) && this.alive(this.fighter(sp.owner));
+      if (alive && this.now - sp.start < SPIN_MS) continue;
+      this.echoSpins.splice(this.echoSpins.indexOf(sp), 1);
+      if (!alive) continue;
+      const aim = this.aimOf(sp.owner);
+      this.releaseSnatch(sp.owner, aim.x, aim.y, { x: sp.echo.x, y: sp.echo.y });
+    }
+  }
+
+  /** The beam and its slices, from the Memory — or from `from`, a copy of it. */
+  private releaseSnatch(owner: Owner, tx: number, ty: number, from?: { x: number; y: number }): void {
     const f = this.fighter(owner);
-    const ang = Math.atan2(ty - f.y, tx - f.x);
-    const len = Phaser.Math.Clamp(Phaser.Math.Distance.Between(f.x, f.y, tx, ty), SNATCH_MIN, SNATCH_MAX);
-    const x0 = f.x + Math.cos(ang) * 16;
-    const y0 = f.y + Math.sin(ang) * 16;
-    const x1 = f.x + Math.cos(ang) * len;
-    const y1 = f.y + Math.sin(ang) * len;
+    const o = from ?? { x: f.x, y: f.y };
+    const ang = Math.atan2(ty - o.y, tx - o.x);
+    const len = Phaser.Math.Clamp(Phaser.Math.Distance.Between(o.x, o.y, tx, ty), SNATCH_MIN, SNATCH_MAX);
+    const x0 = o.x + Math.cos(ang) * 16;
+    const y0 = o.y + Math.sin(ang) * 16;
+    const x1 = o.x + Math.cos(ang) * len;
+    const y1 = o.y + Math.sin(ang) * len;
     const fx = this.fx(owner);
     fx.snatchBeam(x0, y0, x1, y1, SNATCH_W);
     fx.snatchSlice(x0, y0, ang, ang - SLICE_HALF_ANGLE, len, SLICE_SWEEP_MS, SLICE_W);
     fx.snatchSlice(x0, y0, ang, ang + SLICE_HALF_ANGLE, len, SLICE_SWEEP_MS, SLICE_W);
-    this.avatar(owner)?.play('sweep', ang);
+    if (!from) this.avatar(owner)?.play('sweep', ang);
     // The cast's own voice played at the wind-up; the release gets one of its own.
     Sfx.playAt('glitch', f.x, { rate: 1.1, volume: 0.8 });
     if (!this.simulates(owner)) return;
@@ -793,9 +1045,9 @@ export class MemoryKit {
         this.snatchCooldowns(owner, t, true);
         continue;
       }
-      const d = Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y);
+      const d = Phaser.Math.Distance.Between(o.x, o.y, t.x, t.y);
       if (d > len + r) continue;
-      const off = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(t.y - f.y, t.x - f.x) - ang));
+      const off = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(t.y - o.y, t.x - o.x) - ang));
       const pad = Math.asin(Math.min(1, r / Math.max(d, 1)));
       if (off > SLICE_HALF_ANGLE + pad) continue;
       // The blade reaches them partway through its swing.
@@ -986,12 +1238,51 @@ export class MemoryKit {
     });
   }
 
-  // ── Repression ─────────────────────────────────────────────────────────────
+  // ── Burning Memory ─────────────────────────────────────────────────────────
+
+  /**
+   * Start filming `rect`: every enemy, the Memory itself and (Unforgettable) every static copy
+   * already out. Each is sampled all the way through; a cast counts only if it was made in frame.
+   */
+  private startRecording(owner: Owner, rect: Rect): void {
+    this.stopRecording(owner);
+    const s = this.side(owner);
+    const me = this.fighter(owner);
+    const rec: Recording = { start: this.now, rect, tracks: [], nextSample: this.now + SAMPLE_MS, hooks: [] };
+    const film = (f: Fighter, self: boolean): void => {
+      const tr: Track = {
+        fighter: f, echo: null, self, color: self ? this.col(owner)(MEMORY.slate) : f.element.color,
+        samples: [{ t: 0, x: f.x, y: f.y, on: this.inRect(rect, f.x, f.y) }], casts: [],
+      };
+      rec.tracks.push(tr);
+      const fn = (abilityId: string): void => {
+        if (!this.alive(f) || !this.inRect(rec.rect, f.x, f.y)) return;
+        // The copy of Memory repeats everything but Practice and Burning Memory itself.
+        if (self && (abilityId === ID.r || abilityId === ID.f)) return;
+        const ab = f.element.abilities.find((x) => x.id === abilityId);
+        if (ab) tr.casts.push({ t: this.now - rec.start, ability: ab });
+      };
+      f.on('cast', fn);
+      rec.hooks.push({ f, fn });
+    };
+    for (const t of this.targetsOf(owner)) film(t, false);
+    film(me, true);
+    // Unforgettable: copies on the field are filmed too, and come back as copies of copies.
+    if (this.up(owner, 'f')) {
+      for (const e of s.echoes) {
+        rec.tracks.push({
+          fighter: null, echo: e, self: e.self, color: e.color,
+          samples: [{ t: 0, x: e.x, y: e.y, on: e.on && this.inRect(rect, e.x, e.y) }], casts: [],
+        });
+      }
+    }
+    s.rec = rec;
+  }
 
   private stopRecording(owner: Owner): void {
     const rec = this.sides[owner]?.rec;
     if (!rec) return;
-    rec.target.off('cast', rec.hook);
+    for (const h of rec.hooks) h.f.off('cast', h.fn);
     this.sides[owner].rec = null;
   }
 
@@ -1000,48 +1291,66 @@ export class MemoryKit {
     const rec = s.rec;
     if (!rec) return;
     const f = this.fighter(owner);
-    const t = rec.target;
     if (!this.alive(f)) { this.stopRecording(owner); return; }
-    if (this.now >= rec.nextSample) {
+    while (this.now >= rec.nextSample) {
       rec.nextSample += SAMPLE_MS;
-      const at = this.now - rec.start;
-      if (this.alive(t)) rec.samples.push({ t: at, x: t.x, y: t.y });
-      // A copy that has gone stops being recorded where it went.
-      for (const tr of rec.tracks) if (s.echoes.includes(tr.echo)) tr.samples.push({ t: at, x: tr.echo.x, y: tr.echo.y });
+      const at = Math.min(RECORD_MS, rec.nextSample - SAMPLE_MS - rec.start);
+      for (const tr of rec.tracks) {
+        const last = tr.samples[tr.samples.length - 1];
+        let x = last.x;
+        let y = last.y;
+        let live = false;
+        if (tr.fighter && this.alive(tr.fighter)) { x = tr.fighter.x; y = tr.fighter.y; live = true; }
+        else if (tr.echo && s.echoes.includes(tr.echo)) { x = tr.echo.x; y = tr.echo.y; live = tr.echo.on; }
+        tr.samples.push({ t: at, x, y, on: live && this.inRect(rec.rect, x, y) });
+      }
     }
     if (this.now - rec.start < RECORD_MS) return;
-    // The recording ends; each copy steps out where its original stood when it began.
-    const tracks = rec.tracks;
+    // The tape runs out. Everything that was ever in frame comes back as a copy, and plays back
+    // where it was filmed; the summons in frame are burnt into static glitches.
     this.stopRecording(owner);
-    this.addEcho(owner, rec.samples, rec.casts, t.element.color);
-    for (const tr of tracks) this.addEcho(owner, tr.samples, tr.casts, tr.color);
+    const unforgettable = this.up(owner, 'f');
+    const life = unforgettable ? ECHO_UP_MS : RECORD_MS + 200;
+    let any = false;
+    for (const tr of rec.tracks) {
+      if (!tr.samples.some((p) => p.on)) continue;
+      this.addEcho(owner, tr);
+      any = true;
+    }
+    const glitches = this.burnSummons(owner, rec.rect, life);
+    if (any || glitches > 0) this.screens.push({ owner, rect: rec.rect, start: this.now, until: this.now + life });
+    else this.fx(owner).echoFade(rec.rect.x + rec.rect.w / 2, rec.rect.y + rec.rect.h / 2, MEMORY.staticMid);
     // Unforgettable: most of the wait is given back, so the next recording catches these copies.
-    if (this.up(owner, 'f')) f.reduceCooldown(ID.f, UNFORGETTABLE_REFUND_MS);
+    if (unforgettable) f.reduceCooldown(ID.f, UNFORGETTABLE_REFUND_MS);
   }
 
   /**
-   * A new static copy. Plain, it walks the recording once. Unforgettable keeps it out for 8s:
-   * when the recording runs out it walks it back the other way, clicking again as it goes.
+   * A new static copy, playing its track back from the top. Plain, once. Unforgettable keeps it out
+   * for 8s: when the tape runs out it plays it back the other way, casting again as it goes.
    */
-  private addEcho(owner: Owner, samples: Sample[], casts: CastRec[], color: number): void {
+  private addEcho(owner: Owner, tr: Track): void {
     const s = this.side(owner);
+    const samples = tr.samples;
     const first = samples[0];
     const dur = samples[samples.length - 1].t;
     const unforgettable = this.up(owner, 'f');
-    const life = unforgettable ? ECHO_UP_MS : Math.max(RECORD_MS, dur + 200);
-    let schedule: CastRec[] = casts.slice();
+    const life = unforgettable ? ECHO_UP_MS : dur + 200;
+    let schedule: CastRec[] = tr.casts.slice();
     if (unforgettable && dur >= 300) {
       schedule = [];
       for (let pass = 0; pass * dur < life; pass++) {
-        for (const c of casts) {
+        for (const c of tr.casts) {
           const at = pass % 2 === 0 ? pass * dur + c.t : (pass + 1) * dur - c.t;
           if (at <= life) schedule.push({ t: at, ability: c.ability });
         }
       }
       schedule.sort((a, b) => a.t - b.t);
     }
-    s.echoes.push({ start: this.now, color, samples, casts: schedule, next: 0, x: first.x, y: first.y, dur, life });
-    this.fx(owner).repressMark(first.x, first.y, false);
+    s.echoes.push({
+      start: this.now, color: tr.color, samples, casts: schedule, next: 0, x: first.x, y: first.y, dur, life,
+      self: tr.self, on: first.on,
+    });
+    if (first.on) this.fx(owner).repressMark(first.x, first.y, false);
     while (s.echoes.length > MAX_ECHOES) {
       const old = s.echoes.shift()!;
       this.fx(owner).echoFade(old.x, old.y, old.color);
@@ -1055,21 +1364,25 @@ export class MemoryKit {
     for (const e of s.echoes.slice()) {
       const el = this.now - e.start;
       if (el > e.life || !memoryAlive) {
-        this.fx(owner).echoFade(e.x, e.y, e.color);
+        if (e.on) this.fx(owner).echoFade(e.x, e.y, e.color);
         s.echoes.splice(s.echoes.indexOf(e), 1);
         continue;
       }
-      // Where they were at this moment of the recording — walked back again once it runs out.
+      // Where they were at this moment of the recording — played back the other way once it runs out.
       const phase = e.dur > 0 ? el % (2 * e.dur) : 0;
-      const r = phase <= e.dur ? phase : 2 * e.dur - phase;
+      const r = Math.min(e.dur, phase <= e.dur ? phase : 2 * e.dur - phase);
       let i = 0;
       while (i < e.samples.length - 1 && e.samples[i + 1].t <= r) i++;
       const a = e.samples[i];
       const b = e.samples[Math.min(i + 1, e.samples.length - 1)];
       const k = b.t > a.t ? Phaser.Math.Clamp((r - a.t) / (b.t - a.t), 0, 1) : 0;
       const p = this.clampToArena(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, 20);
+      const wasOn = e.on;
       e.x = p.x;
       e.y = p.y;
+      e.on = a.on;
+      // Walking into or out of the picture: it tears in or out of the static.
+      if (wasOn !== e.on) this.fx(owner).echoFade(e.x, e.y, e.color);
       while (e.next < e.casts.length && e.casts[e.next].t <= el) {
         this.echoCast(owner, e, e.casts[e.next]);
         e.next++;
@@ -1078,18 +1391,102 @@ export class MemoryKit {
   }
 
   /**
-   * One of their clicks, cast again from the copy at Memory's cursor — the real ability, run
-   * through Memory's own context with Memory's body standing in the copy's place for the call.
-   * Online the owner's sim casts it and relays `memory-click`; the receiver casts it there.
+   * One cast off the tape. A copy of an enemy casts their real ability again at Memory's cursor
+   * (online: the owner's sim casts it and relays `memory-click`). A copy of a Memory repeats the
+   * Memory's own move from where it stands — on every sim, since only the owner's deals damage.
    */
   private echoCast(owner: Owner, e: Echo, c: CastRec): void {
-    // Unforgettable: a recording running now copies this click into the copy of this copy.
+    // Unforgettable: a recording running now copies this cast into the copy of this copy.
     const rec = this.side(owner).rec;
-    rec?.tracks.find((tr) => tr.echo === e)?.casts.push({ t: this.now - rec.start, ability: c.ability });
+    if (rec && e.on && this.inRect(rec.rect, e.x, e.y)) {
+      rec.tracks.find((tr) => tr.echo === e)?.casts.push({ t: this.now - rec.start, ability: c.ability });
+    }
+    if (c.ability.id.startsWith('memory-')) { this.memoryEchoCast(owner, e, c.ability.id); return; }
     if (owner === 'npc' && this.api.isOnline) return;
     const aim = this.aimOf(owner);
     this.castEchoClick(owner, c.ability, e.x, e.y, aim.x, aim.y, e.color);
     this.relay(owner, `memory-click:${c.ability.id}:${Math.round(e.x)}:${Math.round(e.y)}:${Math.round(aim.x)}:${Math.round(aim.y)}`);
+  }
+
+  /** A copy of a Memory, doing what the Memory did: the flash, the Snatch, Trauma. */
+  private memoryEchoCast(owner: Owner, e: Echo, abilityId: string): void {
+    if (!this.alive(this.fighter(owner))) return;
+    const aim = this.aimOf(owner);
+    if (abilityId === ID.click) {
+      const ang = Math.atan2(aim.y - e.y, aim.x - e.x);
+      this.flashes.push({ owner, echo: e, start: this.now, ang, lens: this.side(owner).lens });
+      this.fx(owner).shutter(e.x + Math.cos(ang) * 16, e.y + Math.sin(ang) * 16);
+    } else if (abilityId === ID.e) {
+      this.echoSpins.push({ owner, echo: e, start: this.now });
+    } else if (abilityId === ID.q) {
+      this.fx(owner).traumaPulse(e.x, e.y);
+      this.doTrauma(owner);
+    }
+  }
+
+  /**
+   * The summons in frame when the tape runs out are burnt: each one is purged, and a static glitch
+   * stands where it was for the playback, throwing static shots. Returns how many.
+   */
+  private burnSummons(owner: Owner, rect: Rect, life: number): number {
+    // An Invasion's npc slot is a co-op ally: its summons are friends, and husks build none.
+    if (this.api.isInvasion) return 0;
+    const spots: { x: number; y: number }[] = [];
+    const cols = Math.max(1, Math.ceil(rect.w / PURGE_CELL));
+    const rows = Math.max(1, Math.ceil(rect.h / PURGE_CELL));
+    const cw = rect.w / cols;
+    const ch = rect.h / rows;
+    const r = Math.hypot(cw, ch) / 2;
+    for (let i = 0; i < cols; i++) {
+      for (let j = 0; j < rows; j++) {
+        const cx = rect.x + cw * (i + 0.5);
+        const cy = rect.y + ch * (j + 0.5);
+        let heard = 0;
+        const n = this.api.purgeSummons(cx, cy, r, owner, (px, py) => {
+          heard++;
+          spots.push({ x: Phaser.Math.Clamp(px, rect.x, rect.x + rect.w), y: Phaser.Math.Clamp(py, rect.y, rect.y + rect.h) });
+        });
+        // A kit that purges without saying where: the glitch stands in the middle of the cell.
+        for (let k = heard; k < n; k++) spots.push({ x: cx, y: cy });
+      }
+    }
+    const n = Math.min(MAX_GLITCHES, spots.length);
+    for (let i = 0; i < n; i++) {
+      const p = spots[i];
+      const color = SALT_COLORS[i % SALT_COLORS.length];
+      this.glitches.push({
+        owner, x: p.x, y: p.y, color, until: this.now + life, nextShot: this.now + 300 + i * 140, aim: 0, seed: i * 2.3 + Math.random(),
+      });
+      this.fx(owner).echoBurst(p.x, p.y, 26, color);
+    }
+    return n;
+  }
+
+  private updateGlitches(): void {
+    for (const gl of this.glitches.slice()) {
+      if (this.now >= gl.until || !this.alive(this.fighter(gl.owner))) {
+        this.fx(gl.owner).echoFade(gl.x, gl.y, gl.color);
+        this.glitches.splice(this.glitches.indexOf(gl), 1);
+        continue;
+      }
+      let best: Fighter | null = null;
+      let bestD = GLITCH_REACH;
+      for (const t of this.targetsOf(gl.owner)) {
+        const d = Phaser.Math.Distance.Between(gl.x, gl.y, t.x, t.y);
+        if (d < bestD) { bestD = d; best = t; }
+      }
+      if (!best) continue;
+      gl.aim = Math.atan2(best.y - gl.y, best.x - gl.x);
+      if (this.now < gl.nextShot) continue;
+      gl.nextShot = this.now + GLITCH_SHOT_MS;
+      // Every sim throws its own (only the owner's bite); the shots fly at what each one sees.
+      const x = gl.x + Math.cos(gl.aim) * 12;
+      const y = gl.y + Math.sin(gl.aim) * 12;
+      this.shards.push({ owner: gl.owner, x, y, vx: Math.cos(gl.aim) * SHARD_SPEED, vy: Math.sin(gl.aim) * SHARD_SPEED, travelled: 0 });
+      this.fx(gl.owner).echoBolt(x, y, gl.aim, gl.color);
+      Sfx.playAt('glitch', x, { rate: 1.7, volume: 0.3 });
+    }
+    this.screens = this.screens.filter((sc) => this.now < sc.until);
   }
 
   private castEchoClick(owner: Owner, ab: Ability, x: number, y: number, ax: number, ay: number, color: number): void {
@@ -1346,7 +1743,7 @@ export class MemoryKit {
     const playerIs = this.isMemory('player');
     const npcIs = this.isMemory('npc');
     const anyState = this.shards.length || this.echoBolts.length || this.saltBalls.length || this.wounds.size || this.playerAvatar
-      || this.api.player?.memoryShardCount() > 0;
+      || this.flashes.length || this.glitches.length || this.stuns.size || this.api.player?.memoryShardCount() > 0;
     if (!playerIs && !npcIs && !anyState) {
       if (this.marked.size) this.updateGuilt();
       return;
@@ -1360,6 +1757,7 @@ export class MemoryKit {
     for (const owner of BOTH) {
       if (!this.isMemory(owner)) {
         if (this.side(owner).rec) this.stopRecording(owner);
+        this.side(owner).framing = null;
         continue;
       }
       this.updateSpin(owner);
@@ -1369,6 +1767,10 @@ export class MemoryKit {
       this.updateTrauma(owner);
       this.updateSalt(owner);
     }
+    this.updateFlashes();
+    this.updateEchoSpins();
+    this.updateGlitches();
+    this.updateStuns();
     this.updateShards(dt);
     this.updateEchoBolts(dt);
     this.updateSaltBalls(dt);
@@ -1393,7 +1795,46 @@ export class MemoryKit {
       if (salt) this.paintSalt(air, owner, salt, t);
     }
     for (const b of this.saltBalls) saltBall(air, this.col(b.owner), b.x, b.y, b.trail, SALT_R, t);
-    for (const sh of this.shards) shardBody(air, this.col(sh.owner), sh.x, sh.y, Math.atan2(sh.vy, sh.vx), 1, 1);
+    // The playbacks under everything else: the frame on the floor with the tape running in it.
+    for (const sc of this.screens) {
+      const k = Phaser.Math.Clamp((this.now - sc.start) / Math.max(1, sc.until - sc.start), 0, 1);
+      const fade = Phaser.Math.Clamp((sc.until - this.now) / 250, 0, 1);
+      viewfinder(air, this.col(sc.owner), sc.rect.x, sc.rect.y, sc.rect.w, sc.rect.h, 'play', k, t, 0.9 * fade);
+    }
+    for (const owner of BOTH) {
+      const s = this.side(owner);
+      if (s.rec) {
+        const k = (this.now - s.rec.start) / RECORD_MS;
+        viewfinder(air, this.col(owner), s.rec.rect.x, s.rec.rect.y, s.rec.rect.w, s.rec.rect.h, 'rec', k, t, 0.95);
+      }
+    }
+    // The local player dragging a frame out.
+    const fr = this.sides.player.framing;
+    if (fr) {
+      if (fr.dragging) {
+        const r = this.frameRect(fr.x0, fr.y0, fr.x1, fr.y1);
+        viewfinder(line, this.pcol, r.x, r.y, r.w, r.h, 'frame', 0, t, 0.95);
+      } else {
+        viewfinder(line, this.pcol, fr.x0 - 34, fr.y0 - 26, 68, 52, 'frame', 0, t, 0.5 + 0.3 * Math.sin(t * 6));
+      }
+    }
+    for (const gl of this.glitches) {
+      const a = Phaser.Math.Clamp((gl.until - this.now) / 300, 0, 1);
+      staticGlitch(air, this.col(gl.owner), gl.x, gl.y, gl.color, gl.aim, t, a, gl.seed);
+    }
+    for (const sh of this.shards) {
+      air.fillStyle(this.col(sh.owner)(MEMORY.white), 0.35);
+      air.fillCircle(sh.x, sh.y, SHARD_R + 3);
+      staticDisc(air, this.col(sh.owner), sh.x, sh.y, SHARD_R, t, 1, 2, 77);
+    }
+    // Shots being lined up: the cone the flash will fill.
+    for (const fl of this.flashes) {
+      const o = this.flashOrigin(fl);
+      if (!o) continue;
+      const L = LENSES[fl.lens] ?? LENSES[DEFAULT_LENS];
+      const k = Phaser.Math.Clamp((this.now - fl.start) / FLASH_CHARGE_MS, 0, 1);
+      flashCone(line, this.col(fl.owner), o.x, o.y, fl.ang, L.half, L.range, k, fl.echo ? 0.6 : 0.9);
+    }
     for (const b of this.echoBolts) {
       air.fillStyle(b.color, 0.45);
       air.fillCircle(b.x, b.y, 8);
@@ -1423,7 +1864,8 @@ export class MemoryKit {
       }
       const aim = this.aimOf(owner);
       for (const e of s.echoes) {
-        staticEcho(air, this.col(owner), e.x, e.y, ECHO_R, e.color, Math.atan2(aim.y - e.y, aim.x - e.x), t, 0.92);
+        if (!e.on) continue;
+        staticEcho(air, this.col(owner), e.x, e.y, ECHO_R, e.color, Math.atan2(aim.y - e.y, aim.x - e.x), t, 0.92, e.self);
       }
     }
   }
@@ -1497,8 +1939,13 @@ export class MemoryKit {
       if (s.traumaUntil > 0) av.setAura('red', 1 - Phaser.Math.Clamp((s.traumaUntil - this.now) / TRAUMA_MS, 0, 1));
       else if (s.rec) av.setAura('grey');
       else av.setAura(null);
+      const fl = this.bodyFlash(owner);
+      av.setLens(s.lens);
+      av.setShot(fl ? fl.ang : null, fl ? Phaser.Math.Clamp((this.now - fl.start) / FLASH_CHARGE_MS, 0, 1) : 0);
+      if (fl) av.setFacing(fl.ang);
       if (s.spin) av.setHold('charge', Math.atan2(aim.y - f.y, aim.x - f.x));
       else if (s.sweep) av.setHold('reach', Math.atan2(s.sweep.py - f.y, s.sweep.px - f.x));
+      else if (fl) av.setHold('gun', fl.ang);
       else av.setHold(null);
       av.setMastered(false);
       av.update(delta, f.x, f.y, f.alpha);
@@ -1518,16 +1965,27 @@ export class MemoryKit {
       description: `Click to strike the line (${this.practiceDamage('player')} damage). It strikes on its own when time runs out.`,
       until: s.sweep.start + SWEEP_MAX_MS,
     } : null);
+    const fl = this.bodyFlash('player');
+    const lens = LENSES[s.lens] ?? LENSES[DEFAULT_LENS];
+    set('memory-flash', playerIs && fl ? {
+      name: `Flash — ${lens.name} lens`, emoji: '📷', color: MEMORY.white, priority: 150,
+      description: `Hold still. The flash fills the cone: ${lens.dmg} damage and a ${(lens.stunMs / 1000).toFixed(1)}s stun.`,
+      until: fl.start + FLASH_CHARGE_MS,
+    } : null);
+    set('memory-frame', playerIs && s.framing ? {
+      name: 'Burning Memory', emoji: '🎞️', color: MEMORY.grey, priority: 153,
+      description: s.framing.dragging ? 'Let go to take the picture.' : 'Click and drag over the area to film. F to put the camera down.',
+    } : null);
     set('memory-record', playerIs && s.rec ? {
-      name: 'Repression', emoji: '📼', color: MEMORY.grey, priority: 152,
-      description: 'Recording your opponent. Then a static copy of them replays it all at your cursor.',
+      name: 'Burning Memory', emoji: '📼', color: MEMORY.grey, priority: 152,
+      description: 'Recording everything in the frame. Then it all plays back as static copies.',
       until: s.rec.start + RECORD_MS,
     } : null);
     set('memory-replay', playerIs && s.echoes.length ? {
-      name: 'Replaying', emoji: '📼', color: MEMORY.grey, priority: 152,
+      name: 'Playback', emoji: '📼', color: MEMORY.grey, priority: 152,
       description: s.echoes.length > 1
-        ? `${s.echoes.length} static copies are replaying steps and casts at your cursor.`
-        : 'The static copy is replaying their steps and casts at your cursor.',
+        ? `${s.echoes.length} static copies are replaying the tape — enemies' casts go at your cursor.`
+        : 'A static copy is replaying the tape.',
       count: s.echoes.length > 1 ? s.echoes.length : undefined,
       until: Math.max(...s.echoes.map((e) => e.start + e.life)),
     } : null);
@@ -1554,6 +2012,8 @@ export class MemoryKit {
 
   private speedMult(owner: Owner): number {
     if (!this.isMemory(owner)) return 1;
+    // Standing still for the photo.
+    if (this.bodyFlash(owner)) return 0;
     return this.side(owner).spin ? SPIN_SPEED_MULT : 1;
   }
 
@@ -1561,6 +2021,8 @@ export class MemoryKit {
   getBarRatio(abilityId: string): number {
     const p = this.api.player;
     const s = this.sides.player;
+    const fl = this.bodyFlash('player');
+    if (abilityId === ID.click && fl) return Phaser.Math.Clamp((this.now - fl.start) / FLASH_CHARGE_MS, 0, 1);
     if (abilityId === ID.e && s.spin) return Phaser.Math.Clamp((this.now - s.spin.start) / SPIN_MS, 0, 1);
     if (abilityId === ID.r && s.sweep) return 1;
     if (abilityId === ID.f && s.rec) return Phaser.Math.Clamp((this.now - s.rec.start) / RECORD_MS, 0, 1);
@@ -1570,10 +2032,48 @@ export class MemoryKit {
 
   // ── Readers for the bot (side-effect-free) ─────────────────────────────────
 
-  /** Spinning the cane or sweeping the line — the kit has the bot's hands. */
+  /** Spinning the cane, sweeping the line or holding still for a photo — the kit has the bot's hands. */
   npcMemoryBusy(): boolean {
     const s = this.sides.npc;
-    return !!s.spin || !!s.sweep;
+    return !!s.spin || !!s.sweep || this.bodyFlash('npc') !== null;
+  }
+
+  /**
+   * The lens for the shot: a target that will still be stunned when the flash goes (the last
+   * flash's stun, a slice-lock stumble) gets the zoom; otherwise the widest lens that reaches.
+   */
+  private botLens(): number {
+    const f = this.api.npc;
+    const t = this.nearestTarget('npc');
+    if (!t) return DEFAULT_LENS;
+    const d = Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y);
+    const heldFor = Math.max(t.stunnedUntil - Date.now(), (this.stuns.get(t) ?? 0) - this.now);
+    if (heldFor > FLASH_CHARGE_MS * 0.85 && d < LENSES[2].range * 0.9) return 2;
+    for (let i = 0; i < LENSES.length; i++) if (d < LENSES[i].range * 0.8) return i;
+    return LENSES.length - 1;
+  }
+
+  /** The flash has a shot: the target is in reach of some lens, and the bot is not already lining one up. */
+  npcMemoryFlashShot(): boolean {
+    const f = this.api.npc;
+    const t = this.nearestTarget('npc');
+    if (!t || !this.alive(f) || this.bodyFlash('npc')) return false;
+    return Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) < LENSES[LENSES.length - 1].range * 0.85;
+  }
+
+  /**
+   * Burning Memory's frame for a bot: close, both of them — so its own copy repeats its casts and
+   * theirs replays at it; far, the target and the ground around it (summons included).
+   */
+  private botFrame(): Rect {
+    const f = this.api.npc;
+    const t = this.nearestTarget('npc');
+    if (!t) return this.frameRect(f.x - 120, f.y - 100, f.x + 120, f.y + 100);
+    if (Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) < 380) {
+      const pad = 70;
+      return this.frameRect(Math.min(f.x, t.x) - pad, Math.min(f.y, t.y) - pad, Math.max(f.x, t.x) + pad, Math.max(f.y, t.y) + pad);
+    }
+    return this.frameRect(t.x - 150, t.y - 120, t.x + 150, t.y + 120);
   }
 
   /**
@@ -1597,8 +2097,9 @@ export class MemoryKit {
   }
 
   /**
-   * Repression is worth recording: the target is close and fighting, so the copy will have
-   * casts to replay — or a Trauma window is about to open over the replay.
+   * Burning Memory is worth filming: the target is close and fighting, so its copy will have casts
+   * to replay and the bot's own will too (the frame takes both) — or, with Unforgettable, copies
+   * on the field still have time to walk.
    */
   npcMemoryRepressReady(): boolean {
     const f = this.api.npc;
@@ -1621,7 +2122,7 @@ export class MemoryKit {
     if (!t || s.traumaUntil > 0) return false;
     if (s.spin && this.now - s.spin.start > SPIN_MS - 900) return true;
     if (s.echoes.reduce((n, e) => n + e.casts.length - e.next, 0) >= 2) return true;
-    if (s.rec && this.now - s.rec.start > RECORD_MS - 1200 && s.rec.casts.length >= 2) return true;
+    if (s.rec && this.now - s.rec.start > RECORD_MS - 1200 && s.rec.tracks.reduce((n, tr) => n + tr.casts.length, 0) >= 2) return true;
     return t.guiltStacks >= 40;
   }
 

@@ -879,8 +879,12 @@ Not runtime-tested.
 ## Joviality — new element 2026-12-02 (registered kit, `JovialityKit.bot()`)
 
 Synergies, each read owner-side by the kit (side-effect-free) and checked before the rotation:
-- **Gift → Ornament** — `npcJovLureShot(target)`: a lured target walks a known line to the gift; break the
-  ornament ~50px short of where they will be in 0.35s so the five-shard fan goes through them.
+- **Ornament colour** (2026-12-13 rework: no cooldown, red damages / green heals whoever it hits, RMB aims
+  at self) — `npcJovOrnamentPlan(dist)`: red → at the enemy; green → into ourselves when missing ≥7 HP;
+  never green at the enemy (a stale green is thrown away from them after 1.2s). The bot toggles the aim to
+  match, and is throttled to one throw per 190ms.
+- **Gift → Ornament** — `npcJovLureShot(target)`: a lured target walks a known line to the gift; lead the
+  throw onto where they will be when it arrives.
 - **Gift → position** — `npcJovGiftSpot(target)`: target 300px+ away and no gift out: drop one 110px in front
   of us to walk them into ornament range.
 - **Pacify → Tree** — `npcJovPacifyWorth(target)` (hit in the last 0.3s, or target inside 130px) spins; every
@@ -1152,3 +1156,96 @@ Synergies, all read owner-side by the kit:
 - **Bad Fortunes as a ghoul** — with over 6s before it reforms, it emerges through the mirror to keep fighting.
 - **Mirrored Positioning** — an escape when below 45% and the mirror point is 150px+ farther from the target.
 - The bot cannot see a hidden Mirror ghoul (`npcBlinded`) unless it has emerged.
+
+## Code (id `code`) — new element 2026-12-12 (registered kit, `CodeKit.bot()`)
+
+Synergies, all read owner-side by the kit:
+- **Terminal → burn + `foe.under`** — the bot drags its terminal (55 px/s) over the target, led by their velocity (`npcTermGoal`), and steps out from under it itself (`npcOffTerminal`).
+- **Force Quit → detonation** — it snaps when the target is in the red block, or when an app is open in any terminal over the target (`npcQuitValue`).
+- **Modifier ↔ range** — right-clicks toward String Splicer under 170px, Bad Processing past 380px, Code Loop past 270px, else Fragmenting/Dupe Glitch (`npcWantMod`).
+- **If[]** — each E writes a random statement (random trigger + 1–2 effects) into a free slot, as designed ("bots make random ones").
+- **Codex** — R spends all five edits at once on the target's non-Q abilities (cooldown up, or damage/speed/size down).
+- **Mod Editor** — Q on charge within 520px: 5s rooted and invulnerable, then random action + 1–2 drawbacks per slot.
+- A bot *modded* by a Code casts the mods through its normal rotation (`Fighter.abilityOverride`); reversed controls blind it (`npcBlinded`) for 2s.
+
+## Signal (id `signal`) — new element 2026-12-12 (registered kit, `SignalKit.bot()`)
+
+Synergies, all read owner-side by the kit:
+- **Broadcast → the face flies home** — the bot drops its TV 80px *past* the target (`npcBroadcastPoint`), so the face's run back passes through them.
+- **Rig → the live channel** — F only when the channel's Rig pays right now (`npcRigValue` → `TvGame.rigValue`): an unanswered question with 2.5s+ left, a dish on the stove or plate, lined up in the 8-bit lane, 0.8s+ before the draw, penguins still being aimed.
+- **Change Channels** — R when the TV is off, the channel is 24s old, or 9s+ in and its health trails the target's by 15% (`npcWantsNewChannel`).
+- **Appraisal** — E to hold; it throws when a pricey valuable comes up (crown+ when sharp, trophy+ mid, ring+ sloppy), a skill-scaled reaction late, so it sometimes throws the next one (`tickAppraisal`).
+- **Minigames** — the bot plays both sides' channels at a skill from `npcLevel`/`npcSlack` (`SignalKit.skill`): trivia accuracy 30–80% (+35% rigged), chop speed and heat-zone error, 8-bit dodging and lane-matching, lane reads from the player's stand history, penguin aim error.
+- **Overstimulate** — Q on charge whenever a channel is on; during it the arena is frozen (`locksNpc`) and the rounds play the bot through the same minigame AI.
+
+## Mercury (id `mercury`) — new element 2026-12-12 (registered kit, `MercuryKit.bot()`)
+
+Synergies, all read owner-side by the kit:
+- **Momentum Shot → Splatter** — the shot's vulnerability doubles into Splatter's bonus, so E starts once the target is +12% vulnerable (`npcSplatterReady`) or point-blank; the thermometer is released when it reaches the grade the bot rolled by `npcSlack` (`botWant`, checked in `tickThermos`).
+- **Puddles → Slick-Slide** — R toward the target when one of its puddles lies on the way (`npcSlideLine`), steering through it while sliding.
+- **Puddles → slime speed** — melted, it rolls over its nearest puddle for the burst (`npcPuddleSpot`) before closing in to Slime Dash.
+- **Puddles → Recall** — R as a slime when puddles would fly through the target or there are many (`npcRecallValue` ≥ 3).
+- **Bead → melt** — as a slime it heads for its own stored bead to reform early with the melt refunded (`npcBeadSpot`); solid below 50% it walks to one to heal. F (store) only above 80% health and 300px+ away.
+- **Rune Splay** — F at once each melt; Tough from the third melt on, Damage up close, Speed otherwise.
+- **Poison → Extreme Metallurgy** — Q once the target carries 3+ stacks (2+ as a slime) or below 30% health; the flood is played in `tickBotMetal`: wall spikes on a target within 80px of a wall, sharks that haul the target into its own puddles, spikes otherwise.
+
+## Economy (id `economy`) — new element 2026-12-12 (registered kit, `EconomyKit.bot()`)
+
+Synergies, all read owner-side by the kit:
+- **Insurance → Trickle Down** — the stake is paid out of what is left of the $150k insurance cover, so with Q charged the bot casts F first and rains while insured (`npcInsuredStake` sizes the stake, keeping $250k in hand).
+- **Stocks → Trickle Down** — the rain sells every share first; a portfolio worth $150k+ lets it rain without waiting for insurance.
+- **Stocks** — a 25% chance a decision tick to sell a stock 12% over its average or buy one 12% under it, only while above $450k (`npcStockTrade`).
+- **Self-Invest → mortgage** — once E is maxed it does nothing, so the bot mortgages it and presses it five times for $150k (`npcMortgageE`).
+- **Loan → survival** — R only below 55% health and only when money + portfolio covers the $250k repayment with $250k to spare (`npcLoanSafe`).
+- **Rain → coin piles** — it walks over its own rain's coin piles within 260px to take the money back (`npcPileSpot`).
+- Coins hold back below 20% health unless the target is within 260px (every miss is money thrown away). Invests only while staying above $550k.
+
+## Harvest (id `harvest`) — new element 2026-12-12 (registered kit, `HarvestKit.bot()`)
+
+Synergies, all read owner-side by the kit:
+- **Grown plant → Harvest → pollen** — F through one of its own stage 2+ purple/red plants when the target sits within 0.45 rad of that line and 300px of the plant, so the spores are thrown at them (`npcReapLine`).
+- **Pollen → Ritual → Mimic** — a target carrying its pollen with no torment running (`npcMimicReady`) is ritualised inside the 160px ring; outside it the bot walks them down first.
+- **Pollen → Harvest → sanguine seed** — with Ritual spent (or a torment already on them) it knifes the pollinated target for a seed instead.
+- **Plants → Ritual → amalgams** — R when 3+ stage 2+ plants stand in the ring, or 2+ with a stage 3 among them (`npcRitualWorth`).
+- **Sanguine → Egg → Ritual → Being** — Q once a sanguine plant exists to feed the egg (or below 40% health); it walks to the egg and stabs when the egg is level 2+ or it is losing (`npcEggSpot`).
+- **Sanguine bloom → heal** — below 60% health it walks over a ready stage 2+ sanguine plant (`npcHealSpot`).
+- **Sowing** — in range it throws at the target (a miss plants); out of range it sows the ground between. Seed Mortar on cooldown inside 480px; the knife also makes room inside 90px.
+- As a victim: it mashes out of the Being's grab at a rate set by `npcLevel`, and turns its light on a rushing Mimic with a 20–80% chance by level.
+
+## Sugar (id `sugar`) — new element 2026-12-12 (registered kit, `SugarKit.bot()`)
+
+Synergies, all read owner-side by the kit:
+- **Uppercut → Whirlwind Kick** — a launched target counts as flying and the kick hurts flying bodies ×1.75, so E goes up while the target is in the air and in reach (`npcLaunchedInReach`).
+- **Dunking Slam → uppercut** — a landed slam makes the next click an uppercut; the bot is in fist range after the slam and its click rotation spends it (which feeds the kick above). F from 90–260px, not on a launched target.
+- **Siphon → lump → Whirlwind Kick** — while E is cooling it walks onto its own sugar lump within 360px (`npcLumpSpot`) to ready the kick.
+- **Whirlwind reflects** — E when a player shot within 140px is heading at it (`npcShotIncoming`).
+- **Siphon charge** — it holds the vortex just long enough to reach the target (range 200 + 400 × charge), standing still meanwhile.
+- **Grit** — Siphon and Slam are held until they would land, banking grit.
+- **Unceasing** — Q within 280px once 2+ of E/R/F are cooling (`npcResetValue`), or in RUSH below half; then E on any slot not yet landed (`npcUnlanded`), and it fights from inside its own sugar patches (`npcPatchSpot`).
+- **RUSH** — reborn, it keeps 30 RUSH in reserve above each ability's cost (costs are its health).
+
+## Forsake (id `forsake`) — new element 2026-12-12 (registered kit, `ForsakeKit.bot()`)
+
+Synergies, all read owner-side by the kit:
+- **Dynamite → drill bat** — after E it revs and walks so the drill tip meets the stick where it lands (`npcBatSpot`); the kit's stick tick bats it at the target (bigger blast).
+- **Predestination → Dynamite** — the bot's rail is planned through the target's lead position (`planRail`); while it goes down the bot throws E to load the cart.
+- **Digging → pressure → Crawl of Sins** — F when 2+ tiles at depth ≥3 sit near the target (`npcDeepNear`) or the enemy has missed it 6+ times (`npcSins`).
+- **Hole → Crawl of Sins** — with its Q hole open and the target within 250px of it, F's hands come out of the rim and drag the target in.
+- **Ore** — at range with nothing to hit, it walks onto ore within two levels of the surface and drills it out (`npcOreSpot`).
+- **Q** — once it has dug to circle III+ (`npcCircle`) or is below 40% health, with the target within 260px of the middle. While the target is in hell it keeps drilling to dig deeper.
+
+## Alkaline (id `alkaline`) — new element 2026-12-13 (registered kit, `AlkalineKit.bot()`)
+
+Two forms (Space), a grid of buildings paid for with authority, troops that only shoot the marked, and two Q modes. The
+bot's economy runs on a think tick (`botThinkAt`, slower at low difficulty); every read below is side-effect free.
+
+- **Factory → everything**: `npcWants` orders the build queue (two factories first, a barracks, a wall toward the target, rockets, a forcefield) and names the form each needs; the bot swaps to it and casts.
+- **Hammer → form**: `npcUpgradePick` returns the cheapest affordable upgrade and its form; the bot swaps and sets `botHammerId` (the kit ticks the hammer).
+- **Spear → troops**: `npcMarkWorth` counts troops in rifle range; with any, the bot fights in Acid so its spear keeps the target skull-marked.
+- **Troops → mark**: every 2.8s `orderTroops` stands the army 150px off the target.
+- **Cube → buildings**: `npcBankShot` finds a cube aim that banks off a building into the target (uses the projectile's own `cubeBounce`).
+- **Two health bars**: under 30% with a healthier reserve pool, it swaps.
+- **Dictatorship** at 1000 authority: bombing run at 60–294px, convoy inside 520px, air lift when hurt or crowded, interceptor only with `npcIncoming` ≥ 2.
+- **Anarchy** with ≥2 troops in range and under 150 authority: radar until demon-marked, then **Radar → Sniper**; **Flag → troops** only with un-flagged troops in reach; **Torch** only when `npcTorchWorth`.
+
+Gotcha: the Fighter cooldowns are a 250ms debounce; the real ones are the kit's. Always go through `canCast(owner, slot, x, y)` before `b.cast`, or a refused cast is still relayed online.

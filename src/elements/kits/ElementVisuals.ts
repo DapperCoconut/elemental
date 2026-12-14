@@ -222,6 +222,8 @@ export abstract class BaseAvatar {
   protected hold: ArmHold = null;
   /** Eyes held shut (a serene or sleeping character) rather than blinking. */
   protected eyesShut = false;
+  /** Eyes not drawn at all this frame (Signal's face has left its screen). */
+  protected eyesHidden = false;
   protected holdAngle = 0;
 
   private blinkAt = 0;
@@ -399,7 +401,8 @@ export abstract class BaseAvatar {
       const ey = y + (-4 + Math.sin(look) * 2.0 + bob) * rs;
       e.white.setPosition(ex, ey);
       e.white.setScale(rs, open * rs);
-      e.white.setVisible(visible);
+      e.white.setVisible(visible && !this.eyesHidden);
+      e.pupil.setVisible(visible && !this.eyesHidden);
       e.white.setAlpha(alpha);
       e.pupil.setPosition(ex + Math.cos(look) * 1.8 * rs, ey + Math.sin(look) * 1.6 * rs);
       e.pupil.setScale(rs, open * rs);
@@ -629,7 +632,7 @@ export abstract class BaseAvatar {
  * Every colour comes from the caller, already through its owner's skin mapper.
  */
 
-const mixRgb = (a: number, b: number, k: number): number => {
+export const mixRgb = (a: number, b: number, k: number): number => {
   const ar = (a >> 16) & 0xff, ag = (a >> 8) & 0xff, ab = a & 0xff;
   const br = (b >> 16) & 0xff, bg = (b >> 8) & 0xff, bb = b & 0xff;
   return (Math.round(ar + (br - ar) * k) << 16) | (Math.round(ag + (bg - ag) * k) << 8) | Math.round(ab + (bb - ab) * k);

@@ -69,6 +69,16 @@ import copper from './copper';
 import glass from './glass';
 import atom from './atom';
 import mirror from './mirror';
+import code from './code';
+import signal from './signal';
+import mercury from './mercury';
+import economy from './economy';
+import sugar from './sugar';
+import adrenaline from './adrenaline';
+import forsake from './forsake';
+import alkaline from './alkaline';
+import harvest from './harvest';
+import immortality from './immortality';
 import alcohol from './alcohol';
 import miracle from './miracle';
 import quantum from './quantum';
@@ -168,6 +178,16 @@ export const CODEX: Record<string, ElementCodex> = {
   glass,
   atom,
   mirror,
+  code,
+  signal,
+  mercury,
+  economy,
+  sugar,
+  adrenaline,
+  forsake,
+  alkaline,
+  harvest,
+  immortality,
   alcohol,
   miracle,
   quantum,

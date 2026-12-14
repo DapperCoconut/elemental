@@ -13,9 +13,9 @@ const jov = (ctx: CastContext): JovialityKit => ctx.kit<JovialityKit>('joviality
 const ornament: Ability = {
   id: 'jov-ornament',
   name: 'Ornament',
-  description: 'Throw a glass ornament at your cursor. It does no damage itself, but there it shatters into five shards that fly on, each dealing solid damage.',
+  description: 'Throw an ornament with every click, no cooldown. Red ones damage, green ones heal — whoever they hit, so you can heal the enemy. Your hat and the bauble over your head show the next colour. Right-click swaps between throwing at your cursor and smashing it on yourself (which can hurt you).',
   displayKey: 'Click',
-  cooldown: 700,
+  cooldown: 0,
   cast(ctx: CastContext) { jov(ctx).doOrnament(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 

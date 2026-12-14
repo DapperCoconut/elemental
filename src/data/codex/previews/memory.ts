@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
 import { PreviewScript, PreviewCtx } from '../../../ui/AbilityPreview';
 import {
-  MEMORY, MemoryAvatar, MemoryFx, latchedShard, rebirthLine, saltBall, saltBorder, saltPhantom, shardBody,
-  staticBubble, staticEcho, staticRect, woundMark,
+  MEMORY, MemoryAvatar, MemoryFx, flashCone, latchedShard, rebirthLine, saltBall, saltBorder, saltPhantom,
+  staticBubble, staticEcho, staticGlitch, staticRect, viewfinder, woundMark,
 } from '../../../elements/kits/MemoryVisuals';
+import { LENSES } from '../../../elements/kits/MemoryKit';
 
 /**
  * Memory's showcases.
@@ -13,7 +14,7 @@ import {
  */
 
 // ── Kit numbers the loops replay ───────────────────────────────────────
-const SHARD_SPEED = 700;
+const FLASH_CHARGE_MS = 3000;
 const SPIN_MS = 2000;
 const SNATCH_W = 22;
 const SLICE_HALF_ANGLE = Phaser.Math.DegToRad(30);
@@ -71,26 +72,15 @@ function stand(ctx: PreviewCtx): MemoryAvatar | null {
   return av;
 }
 
-/** A shard flown from the caster to `to`, painted by the kit's own `shardBody`; `onHit` when it lands. */
-function throwShard(ctx: PreviewCtx, to: { x: number; y: number }, onHit: () => void): void {
+/** A camera flash at `to` from the caster, down the given lens; `onHit` as it lands. */
+function snap(ctx: PreviewCtx, to: { x: number; y: number }, lens: number, onHit: () => void): void {
   const fx = fxOf(ctx);
   const c = ctx.casterAt();
   const ang = Math.atan2(to.y - c.y, to.x - c.x);
-  const from = { x: c.x + Math.cos(ang) * 20, y: c.y + Math.sin(ang) * 20 };
-  const dist = Phaser.Math.Distance.Between(from.x, from.y, to.x, to.y) - 17;
-  const ms = (dist / SHARD_SPEED) * 1000;
-  fx.shardLaunch(from.x, from.y, ang);
-  const g = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
-  let el = 0;
-  let done = false;
-  ctx.onFrame((dt) => {
-    if (done) return;
-    el += dt;
-    g.clear();
-    const k = Math.min(1, el / ms);
-    shardBody(g, ctx.tint, from.x + Math.cos(ang) * dist * k, from.y + Math.sin(ang) * dist * k, ang, 1, 1);
-    if (k >= 1) { done = true; g.clear(); onHit(); }
-  });
+  const L = LENSES[lens];
+  fx.cameraFlash(c.x + Math.cos(ang) * 22, c.y + Math.sin(ang) * 22, ang, L.half, L.range);
+  fx.flashHit(to.x, to.y);
+  onHit();
 }
 
 // ══ PASSIVE ════════════════════════════════════════════════════════════
@@ -107,8 +97,8 @@ export const guilt: PreviewScript = {
     let n = 0;
     for (let i = 0; i < 8; i++) {
       ctx.at(300 + i * 480, () => {
-        av?.play('punch', 0);
-        throwShard(ctx, victim, () => {
+        av?.play('punch', 0, 160);
+        snap(ctx, victim, 1, () => {
           const dmg = 6 * (1 + 0.01 * n);
           n++;
           float(ctx, victim.x, victim.y - 30, `-${dmg.toFixed(2)}`, MEMORY.staticHi);
@@ -123,55 +113,58 @@ export const guilt: PreviewScript = {
 // ══ Click — Forget ═════════════════════════════════════════════════════
 
 export const forget: PreviewScript = {
-  duration: 5400,
-  scale: 0.85,
-  caption: 'Click — an obsidian shard latches on for 5s. 1: you vanish into static on their screen. 2: their health. 3: their cooldowns',
+  duration: 9000,
+  scale: 0.75,
+  caption: 'Click — stand still 3s, then the flash fills the cone: damage, a stun and static. Right click swaps lens',
   run(ctx) {
     const av = stand(ctx);
     const victim = dummy(ctx, { x: ctx.cx + 170, y: ctx.cy });
-    const fx = fxOf(ctx);
     const readout = label(ctx, ctx.w * 0.5, 14, hex(MEMORY.staticHi), 11);
+    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
     let latched = 0;
-    const latchG = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
-    // A miniature of the victim's screen: the caster's bar, their own bar, their cards.
-    const screenG = ctx.adopt(ctx.scene.add.graphics().setDepth(18));
-    const sx = ctx.w * 0.5 - 90;
-    const sy = ctx.h - 54;
+    let lens = 1;
+    let chargeAt = -1;
     const angs = [Math.PI - 0.5, Math.PI + 0.5, Math.PI];
+    const CHARGE = FLASH_CHARGE_MS * 0.5;
     ctx.onFrame((_dt, e) => {
       const t = e / 1000;
-      latchG.clear();
-      for (let i = 0; i < latched; i++) latchedShard(latchG, ctx.tint, victim.x, victim.y, 17, angs[i], t + i, 1);
-      screenG.clear();
-      screenG.fillStyle(0x0d0b12, 0.85);
-      screenG.fillRect(sx - 6, sy - 6, 192, 52);
-      screenG.fillStyle(0x22dd55, 1);
-      screenG.fillRect(sx, sy, 80, 8);
-      screenG.fillRect(sx + 100, sy, 80, 8);
-      for (let i = 0; i < 5; i++) {
-        screenG.fillStyle(0x4466aa, 0.8);
-        screenG.fillRect(sx + i * 37, sy + 16, 33, 22);
-      }
-      if (latched >= 1) staticRect(screenG, ctx.tint, sx, sy - 1, 80, 10, t, 0.95, 3, 1);
-      if (latched >= 2) staticRect(screenG, ctx.tint, sx + 100, sy - 1, 80, 10, t, 0.95, 3, 2);
-      if (latched >= 3) for (let i = 0; i < 5; i++) staticRect(screenG, ctx.tint, sx + i * 37, sy + 16, 33, 22, t, 0.93, 4, 3 + i);
+      g.clear();
+      for (let i = 0; i < latched; i++) latchedShard(g, ctx.tint, victim.x, victim.y, 17, angs[i], t + i, 1);
+      if (chargeAt >= 0) {
+        const c = ctx.casterAt();
+        const L = LENSES[lens];
+        const k = Math.min(1, (e - chargeAt) / CHARGE);
+        flashCone(g, ctx.tint, c.x + 22, c.y - 2, 0, L.half, Math.min(L.range, ctx.w * 0.6), k, 0.9);
+        av?.setShot(0, k);
+      } else av?.setShot(null);
     });
-    const tierText = ['', '1 shard — you and your bar are static (bots miss)', '2 — their own health is static', '3 — their cooldowns are static (bots lose track)'];
-    for (let i = 0; i < 3; i++) {
-      ctx.at(400 + i * 1100, () => {
-        av?.play('punch', 0);
-        throwShard(ctx, victim, () => {
-          fx.shardHit(victim.x - 17, victim.y);
-          float(ctx, victim.x, victim.y - 30, '-6', MEMORY.staticHi);
-          latched = i + 1;
-          readout.setText(tierText[latched]);
-        });
+    const shot = (at: number, l: number, text: string, after: string): void => {
+      ctx.at(at, () => {
+        lens = l;
+        av?.setLens(l);
+        av?.setHold('gun', 0);
+        chargeAt = at;
+        readout.setText(text);
       });
-    }
-    ctx.at(4700, () => {
+      ctx.at(at + CHARGE, () => {
+        chargeAt = -1;
+        av?.setHold(null);
+        av?.play('punch', 0, 160);
+        snap(ctx, victim, l, () => {
+          float(ctx, victim.x, victim.y - 30, `-${LENSES[l].dmg}  STUN ${(LENSES[l].stunMs / 1000).toFixed(1)}s`, MEMORY.staticHi);
+          latched = Math.min(3, latched + 1);
+        });
+        readout.setText(after);
+      });
+    };
+    shot(300, 1, 'Standard lens — hold still while it charges (shown at 2× speed)', '18 damage, 1s stun, one stack of static');
+    shot(2400, 0, 'Right click: Wide lens — a big cone, a light hit', '10 damage, 0.5s stun — two stacks: their health is static');
+    shot(4500, 2, 'Right click: Zoom lens — a thin cone that reaches far', '30 damage, 1.7s stun — three stacks: their cooldowns are static');
+    ctx.at(7800, () => {
+      const fx = fxOf(ctx);
       for (let i = 0; i < latched; i++) fx.shardBreak(victim.x + Math.cos(angs[i]) * 22, victim.y + Math.sin(angs[i]) * 22);
       latched = 0;
-      readout.setText('after 5s they crumble');
+      readout.setText('after 5s the static fades');
     });
   },
 };
@@ -263,60 +256,83 @@ export const rebirth: PreviewScript = {
 // ══ F — Repression ═════════════════════════════════════════════════════
 
 export const repression: PreviewScript = {
-  duration: 7200,
-  scale: 0.75,
-  caption: 'F — record them for 6s, then a static copy walks their steps and casts their real click — at your cursor',
+  duration: 9200,
+  scale: 0.7,
+  caption: 'F — drag a frame; 5s in it are recorded, then play back as static copies — their casts at your cursor, summons become glitches',
   run(ctx) {
     const av = stand(ctx);
     const fx = fxOf(ctx);
-    const foe = dummy(ctx, { x: ctx.cx + 220, y: ctx.cy - 60 });
+    const caster = ctx.casterAt();
+    const foe = dummy(ctx, { x: ctx.cx + 170, y: ctx.cy - 40 });
     const readout = label(ctx, ctx.w * 0.5, 14, hex(MEMORY.grey), 11);
-    const cursor = { x: ctx.cx + 200, y: ctx.cy + 90 };
-    const path = (k: number) => ({ x: ctx.cx + 220 - 60 * Math.sin(k * Math.PI), y: ctx.cy - 60 + 40 * Math.sin(k * Math.PI * 2) });
+    const cursor = { x: ctx.cx + 150, y: ctx.cy + 110 };
+    const rect = { x: caster.x - 40, y: ctx.cy - 110, w: 300, h: 190 };
+    const summon = { x: ctx.cx + 60, y: ctx.cy + 40 };
+    const path = (k: number) => ({ x: ctx.cx + 170 - 50 * Math.sin(k * Math.PI), y: ctx.cy - 40 + 40 * Math.sin(k * Math.PI * 2) });
     const g = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
-    const REC = 2400;
-    let echoAt = -1;
+    const REC = 2600;
+    const DRAG = 700;
+    const T0 = 1100;
+    let dragAt = -1;
+    let recAt = -1;
+    let playAt = -1;
     ctx.onFrame((_dt, e) => {
+      const t = e / 1000;
       g.clear();
       g.lineStyle(1.5, 0xffffff, 0.8);
       g.strokeCircle(cursor.x, cursor.y, 7);
-      if (e < 300 + REC) {
-        const p = path(Phaser.Math.Clamp((e - 300) / REC, 0, 1));
+      if (playAt < 0) {
+        // A summon standing in the field, in its owner's colour.
+        g.fillStyle(0xff6a2a, 0.9); g.fillCircle(summon.x, summon.y, 9);
+        g.fillStyle(0xffffff, 0.9); g.fillCircle(summon.x - 3, summon.y - 2, 2); g.fillCircle(summon.x + 3, summon.y - 2, 2);
+      }
+      if (dragAt >= 0 && recAt < 0) {
+        const k = Math.min(1, (e - dragAt) / DRAG);
+        viewfinder(g, ctx.tint, rect.x, rect.y, Math.max(20, rect.w * k), Math.max(20, rect.h * k), 'frame', 0, t, 0.95);
+      }
+      if (recAt >= 0 && playAt < 0) {
+        const k = (e - recAt) / REC;
+        viewfinder(g, ctx.tint, rect.x, rect.y, rect.w, rect.h, 'rec', k, t, 0.95);
+        const p = path(Math.min(1, k));
         foe.x = p.x; foe.y = p.y;
       }
-      if (echoAt >= 0 && e - echoAt < REC) {
-        const p = path((e - echoAt) / REC);
-        staticEcho(g, ctx.tint, p.x, p.y + 0, ECHO_R, 0xff6a2a, Math.atan2(cursor.y - p.y, cursor.x - p.x), e / 1000, 0.92);
+      if (playAt >= 0 && e - playAt < REC) {
+        const k = (e - playAt) / REC;
+        viewfinder(g, ctx.tint, rect.x, rect.y, rect.w, rect.h, 'play', k, t, 0.9);
+        const p = path(k);
+        staticEcho(g, ctx.tint, p.x, p.y, ECHO_R, 0xff6a2a, Math.atan2(cursor.y - p.y, cursor.x - p.x), t, 0.92);
+        staticEcho(g, ctx.tint, caster.x, caster.y + 34, ECHO_R, MEMORY.slate, 0, t, 0.92, true);
+        staticGlitch(g, ctx.tint, summon.x, summon.y, 0xff6a2a, Math.atan2(foe.y - summon.y, foe.x - summon.x), t, 1, 3);
       }
     });
-    ctx.at(300, () => {
-      av?.setAura('grey');
-      const c = ctx.casterAt();
-      fx.repressMark(c.x, c.y, true);
-      readout.setText('the grey aura records their steps and their clicks (shown at 0.4× speed)');
+    ctx.at(200, () => { dragAt = 200; readout.setText('F, then drag a frame over the fight'); });
+    ctx.at(T0, () => {
+      recAt = T0;
+      av?.play('punch', 0);
+      fx.shutter(caster.x + 22, caster.y);
+      readout.setText('5s of everything in frame is recorded (shown at half length)');
     });
-    ctx.at(1100, () => fx.echoBurst(ctx.casterAt().x, ctx.casterAt().y, 30, 0xff6a2a));
-    ctx.at(1900, () => fx.echoBurst(ctx.casterAt().x, ctx.casterAt().y, 30, 0xff6a2a));
-    ctx.at(300 + REC + 200, () => {
-      av?.setAura(null);
-      const p = path(0);
-      fx.repressMark(p.x, p.y, false);
-      echoAt = 300 + REC + 200;
-      readout.setText('a static copy steps out and casts their click again — at your cursor');
+    ctx.at(T0 + 900, () => fx.echoBurst(caster.x, caster.y, 30, 0xff6a2a));
+    ctx.at(T0 + 1800, () => { av?.play('punch', 0, 160); snap(ctx, foe, 1, () => float(ctx, foe.x, foe.y - 30, '-18', MEMORY.staticHi)); });
+    const P0 = T0 + REC + 100;
+    ctx.at(P0, () => {
+      playAt = P0;
+      fx.echoBurst(summon.x, summon.y, 26, 0xff6a2a);
+      readout.setText('playback: their copy, your copy (in its hat) — and the summon is a glitch now');
     });
-    ctx.at(300 + REC + 200 + 800, () => {
-      const p = path(800 / REC);
+    ctx.at(P0 + 900, () => {
+      const p = path(900 / REC);
       fx.echoLine(p.x, p.y, cursor.x, cursor.y, 10, 0xff6a2a);
       fx.echoBurst(cursor.x, cursor.y, 22, 0xff6a2a);
     });
-    ctx.at(300 + REC + 200 + 1600, () => {
-      const p = path(1600 / REC);
-      fx.echoLine(p.x, p.y, cursor.x, cursor.y, 10, 0xff6a2a);
-      fx.echoBurst(cursor.x, cursor.y, 22, 0xff6a2a);
-    });
-    ctx.at(300 + REC * 2 + 200, () => {
-      const p = path(1);
-      fx.echoFade(p.x, p.y, 0xff6a2a);
+    [1300, 2200].forEach((d) => ctx.at(P0 + d, () => {
+      fx.echoBolt(summon.x, summon.y, Math.atan2(foe.y - summon.y, foe.x - summon.x), 0xff6a2a);
+      fx.shardHit(foe.x, foe.y);
+    }));
+    ctx.at(P0 + 1800, () => {
+      const L = LENSES[1];
+      fx.cameraFlash(caster.x + 16, caster.y + 34, 0, L.half, L.range * 0.6);
+      readout.setText('your copy flashes again, right when you did');
     });
   },
 };
@@ -454,7 +470,7 @@ export const rebirthUpgraded: PreviewScript = {
 export const repressionUpgraded: PreviewScript = {
   duration: 7600,
   scale: 0.75,
-  caption: 'F+ Unforgettable — copies last 8s, walking the recording back; a recording copies the copies too, up to 10',
+  caption: 'F+ Unforgettable — copies last 8s, playing the tape back; a recording films the copies too, up to 10',
   run(ctx) {
     const av = stand(ctx);
     const fx = fxOf(ctx);

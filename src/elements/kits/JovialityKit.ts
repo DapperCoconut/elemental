@@ -5,8 +5,8 @@ import type { CastContext } from '../Ability';
 import { makeSkinAvatar } from './skins/SkinAvatars';
 import type { KitArenaApi, KitBot, KitModule, Owner } from './KitModule';
 import {
-  JovialityAvatar, JovialityColorFn, JOV, ORNAMENT_HUES,
-  drawGift, drawGiftPips, drawHeldScroll, drawLure, drawOrnament, drawPacify, drawScroll, drawShard, drawShatter,
+  JovialityAvatar, JovialityColorFn, JOV,
+  drawAimTag, drawGift, drawGiftPips, drawHeldScroll, drawLure, drawOrnament, drawPacify, drawScroll, drawShatter,
   drawTree, drawUnwrap,
 } from './JovialityVisuals';
 import { BaseAvatar } from './ElementVisuals';
@@ -28,15 +28,18 @@ export const JOV_ID = {
 };
 
 // ── Ornament (Click) ──────────────────────────────────────────────────────────
-const ORN_RANGE = 460;
-const ORN_SPEED = 700;
+// No cooldown: one ornament per click. Each is red (damages) or green (heals) — whoever it hits.
+const ORN_RANGE = 520;
+const ORN_SPEED = 640;
 const ORN_R = 8;
-const SHARD_ANGLES = [-0.44, -0.22, 0, 0.22, 0.44];
-const SHARD_SPEED = 560;
-const SHARD_MS = 300;
-const SHARD_DMG = 11;
-const SHARD_PAD = 7;
+const ORN_PAD = 6;
+const ORN_DMG = 7;
+const ORN_HEAL = 7;
+/** Thrown "into yourself": a little hop up off the hand and down onto your own head. */
+const SELF_TOSS_MS = 260;
 const SHATTER_MS = 320;
+/** The bot has no click finger: it throws at most this often. */
+const BOT_THROW_MS = 190;
 
 // ── Gift! (E) ─────────────────────────────────────────────────────────────────
 const GIFT_RANGE = 400;
@@ -88,6 +91,10 @@ export const BOON_COLOR: Record<BoonKind, number> = {
 };
 const BOON_RIBBON: Record<BoonKind, number> = {
   might: JOV.gold, ward: JOV.white, haste: JOV.gold, vigor: JOV.white, cheer: JOV.red, quick: JOV.gold, shield: JOV.red,
+};
+/** The status-tray icon for each buff. */
+const BOON_EMOJI: Record<BoonKind, string> = {
+  might: '💪', ward: '🛡️', haste: '👟', vigor: '❤️', cheer: '🎶', quick: '⏳', shield: '🔰',
 };
 export const BOON_NAME: Record<BoonKind, string> = {
   might: 'Might', ward: 'Ward', haste: 'Haste', vigor: 'Vigor', cheer: 'Cheer', quick: 'Quickness', shield: 'Shield',
@@ -164,8 +171,7 @@ function wishRoster(): ElementDef[] {
 }
 
 interface Pt { x: number; y: number }
-interface Ornament { x0: number; y0: number; x: number; y: number; tx: number; ty: number; ang: number; born: number; dur: number; hue: number }
-interface Shard { x: number; y: number; ang: number; born: number; hue: number; rot: number; dead: boolean }
+interface Ornament { x: number; y: number; ang: number; born: number; red: boolean; self: boolean; travelled: number; dead: boolean }
 interface Burst { x: number; y: number; born: number; color: number; ms: number; kind: 'shatter' | 'unwrap' }
 interface Gift { x: number; y: number; kind: BoonKind; born: number; until: number; lureUntil: number; recipient: Fighter | null }
 interface Toss { x0: number; y0: number; target: Fighter; kind: BoonKind; born: number }
@@ -175,7 +181,11 @@ interface Tree { x: number; y: number; born: number; until: number }
 
 interface Side {
   ornaments: Ornament[];
-  shards: Shard[];
+  /** The colour of the next ornament (shown by the hat and the bauble over the head). */
+  nextRed: boolean;
+  /** Right-click: the next ornaments go straight into yourself, not at the enemy. */
+  selfAim: boolean;
+  lastThrowAt: number;
   bursts: Burst[];
   gifts: Gift[];
   tosses: Toss[];
@@ -198,7 +208,7 @@ interface Side {
 }
 
 const makeSide = (): Side => ({
-  ornaments: [], shards: [], bursts: [], gifts: [], tosses: [], wishes: [], pendingWish: null,
+  ornaments: [], nextRed: Math.random() < 0.5, selfAim: false, lastThrowAt: -99999, bursts: [], gifts: [], tosses: [], wishes: [], pendingWish: null,
   pacifyUntil: 0, pacifyBorn: 0, pacifyGifts: 0, pacifyFlash: 0, prevAbsorber: null, absorber: null,
   tree: null, presents: [], given: [], lastHp: -1, lastHitAt: -99999,
 });
@@ -230,7 +240,9 @@ interface Menu {
 /**
  * Joviality — a Christmas elf. See `src/elements/joviality.ts` for the five keys.
  *
- * - **Ornament** — a glass bauble flies to the cursor and shatters into five shards that fly on.
+ * - **Ornament** — no cooldown, one per click: red damages, green heals, whoever it hits. The hat
+ *   and a bauble over the head show the next colour; right-click swaps between throwing at the
+ *   cursor and smashing it on yourself.
  * - **Gift!** — a wrapped gift at the cursor; the enemy is drawn to it and, opening it, keeps a
  *   random buff (the wrapping's colour) for the rest of the match.
  * - **Wishlist** — the elf unrolls a scroll of every element; the one picked joins a wishlist in
@@ -260,12 +272,15 @@ export class JovialityKit implements KitModule {
   private hudGfx: Phaser.GameObjects.Graphics | null = null;
   private hudTexts: Phaser.GameObjects.Text[] = [];
   private hudKey = '';
+  /** Gift buffs currently shown in the player's status tray (cleared when they go). */
+  private trayIds = new Set<string>();
 
   private sides: Record<Owner, Side> = { player: makeSide(), npc: makeSide() };
   private boons = new Map<Fighter, Boons>();
   private menu: Menu | null = null;
   /** A click that closed the menu must be let go before it throws an ornament. */
   private clickLatched = false;
+  private rmbLatched = false;
   private t = 0;
 
   constructor(api: KitArenaApi) {
@@ -403,6 +418,46 @@ export class JovialityKit implements KitModule {
     }
   }
 
+  /** What one buff does at `n` gifts, for the tray tooltip. */
+  private boonText(f: Fighter, k: BoonKind, n: number): string {
+    const pct = (v: number): string => `${Math.round(v * 100)}%`;
+    switch (k) {
+      case 'might': return `Gifted: you deal ${pct(this.mightOf(f) - 1)} more damage.`;
+      case 'ward': return `Gifted: you take ${pct(1 - this.wardOf(f))} less damage.`;
+      case 'haste': return `Gifted: you move ${pct(this.hasteOf(f) - 1)} faster.`;
+      case 'vigor': return `Gifted: +${VIGOR_HP * n} max HP.`;
+      case 'cheer': return `Gifted: you heal ${+(CHEER_HPS * n).toFixed(1)} HP a second.`;
+      case 'quick': return `Gifted: your cooldowns are ${pct(1 - Math.max(QUICK_FLOOR, Math.pow(QUICK_PER, n)))} shorter.`;
+      case 'shield': return `Gifted: a one-hit shield every ${(Math.max(SHIELD_MIN, SHIELD_EVERY / n) / 1000).toFixed(1)}s.`;
+    }
+  }
+
+  /** Every gift buff on the local player, one tray box each, the count = gifts of that kind. */
+  private updateTray(): void {
+    const p = this.api.player;
+    const b = p && p.active ? this.boons.get(p) : undefined;
+    const live = new Set<string>();
+    if (b) {
+      for (const k of BOON_KINDS) {
+        const n = b.units[k];
+        if (n <= 0) continue;
+        const id = `jov-gift-${k}`;
+        live.add(id);
+        this.api.setStatusIndicator(id, {
+          name: `Gift: ${BOON_NAME[k]}`, emoji: BOON_EMOJI[k], color: BOON_COLOR[k],
+          description: this.boonText(p, k, n), count: n, priority: 125,
+        });
+      }
+    }
+    for (const id of this.trayIds) if (!live.has(id)) this.api.setStatusIndicator(id, null);
+    this.trayIds = live;
+  }
+
+  private clearTray(): void {
+    for (const id of this.trayIds) this.api.setStatusIndicator(id, null);
+    this.trayIds.clear();
+  }
+
   private clearBoonFields(f: Fighter): void {
     f.giftIncomingMult = 1;
     f.giftCooldownMult = 1;
@@ -412,16 +467,44 @@ export class JovialityKit implements KitModule {
   // ── Casts ──────────────────────────────────────────────────────────────────
 
   doOrnament(owner: Owner, tx: number, ty: number): void {
+    const s = this.side(owner);
     const f = this.fighter(owner);
-    const p = this.within(f, tx, ty, ORN_RANGE, 12);
-    const d = Math.max(20, Math.hypot(p.x - f.x, p.y - f.y));
-    const ang = Math.atan2(p.y - f.y, p.x - f.x);
-    const hue = ORNAMENT_HUES[Math.floor(Math.random() * ORNAMENT_HUES.length)];
-    this.side(owner).ornaments.push({
-      x0: f.x, y0: f.y, x: f.x, y: f.y, tx: p.x, ty: p.y, ang, born: this.now, dur: (d / ORN_SPEED) * 1000, hue,
-    });
-    this.avatar(owner)?.play('punch', ang, 200);
-    this.sfx(owner, 'whoosh', f.x, 1.5, 0.35);
+    const ang = Math.atan2(ty - f.y, tx - f.x);
+    s.ornaments.push({ x: f.x, y: f.y, ang, born: this.now, red: s.nextRed, self: s.selfAim, travelled: 0, dead: false });
+    s.lastThrowAt = this.now;
+    this.avatar(owner)?.play('punch', s.selfAim ? -Math.PI / 2 : ang, 140);
+    this.sfx(owner, 'whoosh', f.x, 1.6, 0.3);
+    // The next one is rolled by whoever throws it (an online opponent's arrives as `jvl-next`).
+    if (this.simulates(owner)) {
+      s.nextRed = Math.random() < 0.5;
+      this.relay(owner, `jvl-next:${s.nextRed ? 'r' : 'g'}`);
+    }
+  }
+
+  /** Right-click: throw at the cursor ⇄ straight into yourself. */
+  private toggleAim(owner: Owner): void {
+    const s = this.side(owner);
+    s.selfAim = !s.selfAim;
+    this.relay(owner, `jvl-aim:${s.selfAim ? 's' : 'e'}`);
+    this.sfx(owner, 'crystal-chime', this.fighter(owner).x, s.selfAim ? 1.4 : 1.8, 0.3);
+  }
+
+  /** An ornament lands on `t`: red hurts, green heals — friend or foe. */
+  private smash(owner: Owner, o: Ornament, t: Fighter): void {
+    const s = this.side(owner);
+    s.bursts.push({ x: t.x, y: t.y - (o.self ? 10 : 0), born: this.now, color: o.red ? JOV.red : JOV.green, ms: SHATTER_MS, kind: 'shatter' });
+    this.sfx(owner, 'crystal-shatter', t.x, 1.3 + Math.random() * 0.2, 0.4);
+    if (!this.simulates(owner)) return;
+    const f = this.fighter(owner);
+    if (o.red) {
+      if (t === f) Fighter.asNonAllyDamage(() => f.takeDamage(ORN_DMG));
+      else this.hit(owner, t, ORN_DMG);
+    } else if (t.netGhost) {
+      // Their machine owns their health: tell it.
+      if (t === this.api.npc && this.duelOnline) this.api.broadcast(`jvl-heal:${ORN_HEAL}`);
+    } else {
+      t.heal(ORN_HEAL);
+    }
   }
 
   doGift(owner: Owner, tx: number, ty: number): void {
@@ -530,11 +613,13 @@ export class JovialityKit implements KitModule {
     this.sides = { player: makeSide(), npc: makeSide() };
     this.t = 0;
     this.clickLatched = false;
+    this.rmbLatched = false;
     this.playerAvatar?.destroy(); this.playerAvatar = null;
     this.npcAvatar?.destroy(); this.npcAvatar = null;
     for (const g of [this.groundGfx, this.airGfx, this.hudGfx]) g?.destroy();
     this.groundGfx = this.airGfx = this.hudGfx = null;
     this.clearHudTexts();
+    this.trayIds.clear(); // the tray's own reset already dropped them
   }
 
   private clearHudTexts(): void {
@@ -562,7 +647,7 @@ export class JovialityKit implements KitModule {
 
   private busy(owner: Owner): boolean {
     const s = this.side(owner);
-    return !!(s.ornaments.length || s.shards.length || s.bursts.length || s.gifts.length || s.tosses.length
+    return !!(s.ornaments.length || s.bursts.length || s.gifts.length || s.tosses.length
       || s.wishes.length || s.tree || s.presents.length || this.now < s.pacifyUntil || s.absorber);
   }
 
@@ -574,6 +659,7 @@ export class JovialityKit implements KitModule {
 
   update(_time: number, delta: number): void {
     if (this.idle()) {
+      this.clearTray();
       if (this.groundGfx || this.airGfx || this.hudGfx) {
         for (const g of [this.groundGfx, this.airGfx, this.hudGfx]) g?.destroy();
         this.groundGfx = this.airGfx = this.hudGfx = null;
@@ -596,8 +682,7 @@ export class JovialityKit implements KitModule {
       }
       if (s.absorber && this.now >= s.pacifyUntil) this.endPacify(owner);
       s.pacifyFlash = Math.max(0, s.pacifyFlash - dt * 4);
-      this.tickOrnaments(owner);
-      this.tickShards(owner, dt);
+      this.tickOrnaments(owner, dt);
       this.tickGifts(owner, dt);
       this.tickTosses(owner);
       this.tickWishes(owner, dt);
@@ -605,47 +690,42 @@ export class JovialityKit implements KitModule {
       s.bursts = s.bursts.filter((b) => this.now - b.born < b.ms);
     }
     this.applyBoons(dt);
+    this.updateTray();
     this.draw();
     this.drawHud();
     this.updateMenu();
     this.updateAvatars(delta);
   }
 
-  private tickOrnaments(owner: Owner): void {
+  private tickOrnaments(owner: Owner, dt: number): void {
     const s = this.side(owner);
-    const now = this.now;
-    s.ornaments = s.ornaments.filter((o) => {
-      const k = Math.min(1, (now - o.born) / o.dur);
-      o.x = o.x0 + (o.tx - o.x0) * k;
-      o.y = o.y0 + (o.ty - o.y0) * k;
-      if (k < 1) return true;
-      // At the cursor: it breaks, and five shards fly on the way it was going.
-      for (const da of SHARD_ANGLES) {
-        s.shards.push({ x: o.tx, y: o.ty, ang: o.ang + da, born: now, hue: o.hue, rot: Math.random() * 6, dead: false });
-      }
-      s.bursts.push({ x: o.tx, y: o.ty, born: now, color: o.hue, ms: SHATTER_MS, kind: 'shatter' });
-      this.sfx(owner, 'crystal-shatter', o.tx, 1.2 + Math.random() * 0.2, 0.5);
-      return false;
-    });
-  }
-
-  private tickShards(owner: Owner, dt: number): void {
-    const s = this.side(owner);
-    const now = this.now;
+    const f = this.fighter(owner);
     const targets = this.targetsOf(owner);
-    for (const sh of s.shards) {
-      sh.x += Math.cos(sh.ang) * SHARD_SPEED * dt;
-      sh.y += Math.sin(sh.ang) * SHARD_SPEED * dt;
-      sh.rot += dt * 14;
+    const b = this.api.bounds;
+    for (const o of s.ornaments) {
+      if (o.self) {
+        if (this.now - o.born < SELF_TOSS_MS) continue;
+        o.dead = true;
+        if (this.alive(f)) this.smash(owner, o, f);
+        continue;
+      }
+      const step = ORN_SPEED * dt;
+      o.x += Math.cos(o.ang) * step;
+      o.y += Math.sin(o.ang) * step;
+      o.travelled += step;
       for (const t of targets) {
-        if (Math.hypot(t.x - sh.x, t.y - sh.y) <= this.bodyR(t) + SHARD_PAD) {
-          this.hit(owner, t, SHARD_DMG);
-          sh.dead = true;
-          break;
-        }
+        if (Math.hypot(t.x - o.x, t.y - o.y) > this.bodyR(t) + ORN_PAD) continue;
+        o.dead = true;
+        this.smash(owner, o, t);
+        break;
+      }
+      if (o.dead) continue;
+      if (o.travelled >= ORN_RANGE || o.x < b.left || o.x > b.right || o.y < b.top || o.y > b.bottom) {
+        o.dead = true;
+        s.bursts.push({ x: o.x, y: o.y, born: this.now, color: o.red ? JOV.red : JOV.green, ms: SHATTER_MS, kind: 'shatter' });
       }
     }
-    s.shards = s.shards.filter((sh) => !sh.dead && now - sh.born < SHARD_MS);
+    s.ornaments = s.ornaments.filter((o) => !o.dead);
   }
 
   private tickGifts(owner: Owner, dt: number): void {
@@ -775,10 +855,22 @@ export class JovialityKit implements KitModule {
         drawPacify(ag, col, f.x, f.y, t, a, s.pacifyFlash);
       }
       for (const o of s.ornaments) {
-        const k = Math.min(1, (now - o.born) / o.dur);
-        drawOrnament(ag, col, o.x, o.y - Math.sin(k * Math.PI) * 18, ORN_R, o.hue, t * 9);
+        const hue = o.red ? JOV.red : JOV.green;
+        if (o.self) {
+          // Up off the hand and back down onto the head.
+          if (!this.alive(f)) continue;
+          const k = Math.min(1, (now - o.born) / SELF_TOSS_MS);
+          drawOrnament(ag, col, f.x, f.y - 14 - Math.sin(k * Math.PI) * 46, ORN_R, hue, t * 9);
+        } else {
+          drawOrnament(ag, col, o.x, o.y - 6, ORN_R, hue, t * 9);
+        }
       }
-      for (const sh of s.shards) drawShard(ag, col, sh.x, sh.y, sh.ang, sh.rot, sh.hue, 1 - (now - sh.born) / SHARD_MS * 0.5);
+      // The next ornament's colour floats over the elf's head (and which way it will go).
+      if (this.isJov(owner) && this.alive(f) && f.visible && f.alpha > 0.2) {
+        const bob = Math.sin(t * 3) * 1.5;
+        drawOrnament(ag, col, f.x, f.y - 60 + bob, 5, s.nextRed ? JOV.red : JOV.green, t * 2);
+        if (s.selfAim) drawAimTag(ag, col, f.x + 11, f.y - 61 + bob);
+      }
       for (const ts of s.tosses) {
         const k = Math.min(1, (now - ts.born) / TOSS_MS);
         const x = ts.x0 + (ts.target.x - ts.x0) * k;
@@ -815,7 +907,8 @@ export class JovialityKit implements KitModule {
     g.clear();
     const W = this.api.width;
     const x = W - 196;
-    const y = 58;
+    // Under the status tray (two rows from y 60, shifted a row in Invasion), not behind it.
+    const y = 60 + 2 * 38 + 8 + (this.api.isInvasion ? 38 : 0);
     const rowH = 30;
     const h = 30 + s.wishes.length * rowH;
     const key = s.wishes.map((w) => w.id).join(',');
@@ -894,9 +987,15 @@ export class JovialityKit implements KitModule {
   private updateMenu(): void {
     const m = this.menu;
     if (!m) return;
-    const view = this.api.scene.cameras.main.worldView;
-    const cx = view.centerX;
-    const cy = view.centerY - 10;
+    // Not `worldView`: under the 2× supersample patch it is canvas-sized and centres off screen.
+    const cam = this.api.scene.cameras.main;
+    const vw = this.api.width / cam.zoom;
+    const vh = this.api.height / cam.zoom;
+    const midX = cam.scrollX + this.api.width / 2; // zoom pivots on the camera's centre
+    const midY = cam.scrollY + this.api.height / 2;
+    const view = { x: midX - vw / 2, y: midY - vh / 2, width: vw, height: vh };
+    const cx = midX;
+    const cy = midY - 10;
     const W = 560;
     const H = 380;
     const unroll = (this.now - m.openedAt) / SCROLL_UNROLL_MS;
@@ -963,7 +1062,7 @@ export class JovialityKit implements KitModule {
         if (t) ang = Math.atan2(t.y - f.y, t.x - f.x);
       }
       const spinning = now < s.pacifyUntil;
-      if (av instanceof JovialityAvatar) av.spin = spinning ? 1 : 0;
+      if (av instanceof JovialityAvatar) { av.spin = spinning ? 1 : 0; av.hatRed = s.nextRed; }
       if (!spinning) av.setFacing(ang);
       av.setMastered(false);
       const reading = owner === 'player' && !!this.menu;
@@ -974,7 +1073,7 @@ export class JovialityKit implements KitModule {
 
   // ── Registry hooks ─────────────────────────────────────────────────────────
 
-  /** The player's keys. Click (hold to keep throwing), E, R (opens the scroll), F, Q. */
+  /** The player's keys. Click (one ornament each), right-click (aim at the enemy ⇄ yourself), E, R (opens the scroll), F, Q. */
   handleInput(_time: number, pointer: Phaser.Input.Pointer, mouseX: number, mouseY: number): void {
     if (!this.isJov('player')) { this.closeMenu(); return; }
     const p = this.api.player;
@@ -985,9 +1084,12 @@ export class JovialityKit implements KitModule {
     const { eKey, rKey, fKey, qKey } = this.api;
     const down = pointer.leftButtonDown();
     if (!down) this.clickLatched = false;
+    const rdown = pointer.rightButtonDown();
+    const rjust = rdown && !this.rmbLatched;
+    this.rmbLatched = rdown;
 
     if (this.menu) {
-      if (just(rKey) || pointer.rightButtonDown()) { this.closeMenu(); return; }
+      if (just(rKey) || rjust) { this.closeMenu(); return; }
       if (down && !this.clickLatched) {
         this.clickLatched = true;
         const pick = this.menuPick(mouseX, mouseY);
@@ -998,8 +1100,13 @@ export class JovialityKit implements KitModule {
           this.closeMenu();
         }
       }
-    } else if (down && !this.clickLatched) {
-      p.castAbility(JOV_ID.ornament, ctx());
+    } else {
+      if (rjust) this.toggleAim('player');
+      // One ornament per click (no cooldown to hold it down against).
+      if (down && !this.clickLatched) {
+        this.clickLatched = true;
+        p.castAbility(JOV_ID.ornament, ctx());
+      }
     }
 
     if (just(eKey)) p.castAbility(JOV_ID.gift, ctx());
@@ -1091,6 +1198,16 @@ export class JovialityKit implements KitModule {
         }
         break;
       }
+      case 'jvl-next':
+        this.sides.npc.nextRed = parts[1] === 'r';
+        break;
+      case 'jvl-aim':
+        this.sides.npc.selfAim = parts[1] === 's';
+        break;
+      case 'jvl-heal':
+        // Their green ornament hit us.
+        this.api.player.heal(Math.max(0, Math.min(50, n(1))));
+        break;
       case 'jvl-toss':
         this.toss('npc', kindAt(1));
         break;
@@ -1116,28 +1233,39 @@ export class JovialityKit implements KitModule {
 
   // ── Bot ────────────────────────────────────────────────────────────────────
   // Synergies (the bot synergy contract):
-  //   Gift → Ornament: a lured enemy walks a known line to the gift — break an ornament just short
-  //     of them on it, so all five shards fly through them.
+  //   Ornament colour: red at the enemy; green into ourselves when hurt — never green at the enemy
+  //     (right-click flips the aim to match the colour showing on the hat).
+  //   Gift → Ornament: a lured enemy walks a known line to the gift — lead the throw onto it.
   //   Gift → position: a far-off enemy is fetched into ornament range by a gift dropped near us.
   //   Pacify → tree: every hit turned away is a gift thrown, i.e. one more present under the tree.
   //   Tree → presents: walk the presents up before they go.
   //   Wishlist: write it down while nobody is hitting us (damage pushes it back).
 
-  /** Where to break an ornament on a lured target: just short of them along our throw. */
+  /** Where to throw at a lured target: where they will be when the ornament gets there. */
   npcJovLureShot(target: Fighter): Pt | null {
     const g = this.lureFor(target);
     const n = this.api.npc;
     if (!g || !this.alive(n)) return null;
-    // Where they will be ~0.35s from now, walking to the gift.
+    const dist = Math.hypot(target.x - n.x, target.y - n.y);
+    if (dist > ORN_RANGE) return null;
+    const lead = dist / ORN_SPEED;
     const d = Math.hypot(g.x - target.x, g.y - target.y);
-    const step = Math.min(d, target.speed * 0.35);
-    const fx = target.x + (d > 0 ? ((g.x - target.x) / d) * step : 0);
-    const fy = target.y + (d > 0 ? ((g.y - target.y) / d) * step : 0);
-    const ang = Math.atan2(fy - n.y, fx - n.x);
-    const dist = Math.hypot(fx - n.x, fy - n.y);
-    if (dist > ORN_RANGE + 120) return null;
-    const k = Math.max(30, dist - 50);
-    return { x: n.x + Math.cos(ang) * k, y: n.y + Math.sin(ang) * k };
+    const step = Math.min(d, target.speed * lead);
+    return {
+      x: target.x + (d > 0 ? ((g.x - target.x) / d) * step : 0),
+      y: target.y + (d > 0 ? ((g.y - target.y) / d) * step : 0),
+    };
+  }
+
+  /**
+   * What the next ornament should do: 'enemy' (red, in range), 'self' (green, and we are missing
+   * health worth it), or null (hold it — a green is never thrown at the enemy).
+   */
+  npcJovOrnamentPlan(dist: number): 'enemy' | 'self' | null {
+    const s = this.sides.npc;
+    const n = this.api.npc;
+    if (s.nextRed) return dist < ORN_RANGE ? 'enemy' : null;
+    return n.hp <= n.maxHp - ORN_HEAL ? 'self' : null;
   }
 
   /** A gift close to us when the target is far, to walk them into range. */
@@ -1213,15 +1341,23 @@ export class JovialityKit implements KitModule {
       const spot = this.npcJovGiftSpot(t);
       if (spot) { const c = cast(JOV_ID.gift, spot.x, spot.y); if (c) return c; }
     }
+    // Ornaments: flip the aim (right-click) to match the colour on the hat, then throw.
+    if (this.now - s.lastThrowAt < BOT_THROW_MS) return null;
+    const plan = this.npcJovOrnamentPlan(b.dist);
+    if (!plan) {
+      // A green and nothing to heal: toss it away from them rather than wait forever.
+      if (!s.nextRed && this.now - s.lastThrowAt > 1200) {
+        if (s.selfAim) this.toggleAim('npc');
+        const n = b.self;
+        return cast(JOV_ID.ornament, n.x - (b.aimX - n.x), n.y - (b.aimY - n.y));
+      }
+      return null;
+    }
+    if ((plan === 'self') !== s.selfAim) this.toggleAim('npc');
+    if (plan === 'self') return cast(JOV_ID.ornament, b.self.x, b.self.y);
     const lureShot = this.npcJovLureShot(t);
     if (lureShot) return cast(JOV_ID.ornament, lureShot.x, lureShot.y);
-    if (b.dist < ORN_RANGE + 100) {
-      // Break it just short of them, so the shards fan through.
-      const n = b.self;
-      const ang = Math.atan2(b.aimY - n.y, b.aimX - n.x);
-      const k = Math.max(30, b.dist - 50);
-      return cast(JOV_ID.ornament, n.x + Math.cos(ang) * k, n.y + Math.sin(ang) * k);
-    }
+    return cast(JOV_ID.ornament, b.aimX, b.aimY);
     return null;
   }
 }

@@ -887,19 +887,19 @@ export const DREAM_LINES: Record<string, DreamLines> = {
   },
   gum: {
     intro: [
-      'Mm. Spun sugar and a pinch of salt. Savor is skipping through my dream again.',
-      'Dodge to flip between Sugar and Salt. Eat your candies, lend them out, then salt the wound.',
-      'Sweeten the lanes and keep the husks off my plinth. Do not drop licorice near me.',
+      'Mm. Something sizzling. Savor is cooking in my dream again.',
+      'Cleave the husks, season the scraps, and serve the line. A fed cook is a strong cook.',
+      'Keep the husks off my plinth. And keep the raw meat away from me.',
     ],
     milestones: [
-      'Five waves. You ran a loop round a husk and drank its blood sugar. Bravo.',
-      'Ten. Candy wrappers all down the red lane. You ate every good one.',
-      'Fifteen. Salt crystals glittering on every street. The husks sting just walking past.',
+      'Five waves. Every customer served with a smile. Bravo.',
+      'Ten. Cleavers stuck in every wall of the red lane.',
+      'Fifteen. Five stars on the sign. The lunch rush flattened half the street.',
     ],
-    hurt: 'They are on me, Savor. Something sweet, quickly. Or something sharp.',
-    saved: 'Twenty. The city is saved, sugared and salted. Have a lollipop. You earned it.',
-    fallen: 'Sugar crash. Nothing left but crumbs.',
-    downed: 'Crumbled? Shake the salt off and get up.',
+    hurt: 'They are on me, Savor. Something hot from the oven, quickly.',
+    saved: 'Twenty. The city is saved, and fed. The kitchen is yours.',
+    fallen: 'Kitchen closed. Nothing left but crumbs.',
+    downed: 'Burnt? Scrape yourself off the pan and get up.',
   },
   gluttony: {
     intro: [

@@ -583,10 +583,12 @@ export interface NpcAiState {
   npcAstraSingReady?: boolean;
 
   // Memory
-  /** Spinning the cane up for a Snatch, or sweeping Rebirth's line — the kit has the bot's hands. */
+  /** Spinning the cane up for a Snatch, sweeping Rebirth's line or holding still for a photo — the kit has the bot's hands. */
   npcMemoryBusy?: boolean;
   /** Snatch is worth the wind-up: two or more of the target's abilities sit ready, or it is held still. */
   npcMemorySnatchShot?: boolean;
+  /** The camera flash has a target in reach of some lens (the kit picks the lens). */
+  npcMemoryFlashShot?: boolean;
   /** Practice has a target (while it strips kits: the target's passives are not already sealed). */
   npcMemoryRebirthWorth?: boolean;
   /** The target is close and fighting — the recording will have casts to replay. */
@@ -916,24 +918,6 @@ export interface NpcAiState {
   /** Bind Mastery: the slot False Idol took. The kit plants the idol; the rotation leaves that key alone. */
   npcBindIdolSlot?: string;
 
-  // Savor (id: gum)
-  /** Which row the bot is on. The kit flips it (the bot has no Space of its own for it). */
-  npcSavorForm?: 'sugar' | 'salt';
-  /** A stalactite is hanging and the kit fires it on the timing bar — R is not to be pressed again. */
-  npcSavorAiming?: boolean;
-  /** Salt Crash's race is running: nobody can attack. */
-  npcSavorRacing?: boolean;
-  /** Synergy: the target wears a Caring Share loan. A stalactite through them comes out coated in it. */
-  npcSavorLoanLive?: boolean;
-  /** Synergy: what Salt in the Wounds would deal the target right now (half the last 2s of damage). */
-  npcSavorWound?: number;
-  /** Candy stacks held — Sugar Rush doubles them, Caring Share lends 150% of them. */
-  npcSavorStacks?: number;
-  /** The bot's own sweets still on the floor (the kit walks it onto them). */
-  npcSavorCandies?: number;
-  /** The target is already fully drained — another Sugar Diffusion loop buys only the bar drain. */
-  npcSavorTargetDrained?: boolean;
-
   // Paper
   /** Which storybook is open: 0 Knight, 1 Alien, 2 Fantasy. Decides what Click and Q even are. */
   npcPaperBook?: number;
@@ -1245,7 +1229,7 @@ export class NpcOpponent extends Fighter {
       body.setVelocity(this.trueDodgeVx, this.trueDodgeVy);
       dodging = true;
     }
-    if (!dodging && this.difficulty.dodgeRange > 0 && !aiState.playerShotsUnseen && time >= this.savorNoDodgeUntil
+    if (!dodging && this.difficulty.dodgeRange > 0 && !aiState.playerShotsUnseen
         && this.scene.time.now >= this.mobilityBlockedUntil) {
       const projs = aiState.projectiles.getChildren();
       for (const go of projs) {
@@ -1827,9 +1811,6 @@ export class NpcOpponent extends Fighter {
     if (this.element.id === 'bind') {
       return this.doBindAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
     }
-    if (this.element.id === 'gum') {
-      return this.doSavorAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
-    }
     if (this.element.id === 'gluttony') {
       return this.doGluttonyAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
     }
@@ -1920,11 +1901,14 @@ export class NpcOpponent extends Fighter {
    *   window is a wound the target relives every second.
    * - **Snatch on idle bars**: E only when the target is sitting on two or more ready abilities
    *   (that is the time it steals), or is stunned and cannot walk out of the wind-up.
-   * - **Repression before Trauma**: F while the target is close and fighting, so the replay has
-   *   casts in it — and then the Trauma reader times the window over the replay.
+   * - **Burning Memory before Trauma**: F while the target is close and fighting — the kit frames
+   *   both bodies, so the bot's own copy repeats the flashes and Snatches it makes while filming —
+   *   and then the Trauma reader times the window over the playback.
    * - **Practice early and often**: R whenever there is a target — every use adds damage for good.
+   * - **Zoom on the held**: the kit puts the zoom lens on when the target will still be stunned when
+   *   the flash goes (a previous flash's stun), the widest lens that reaches otherwise.
    *
-   * Then the rotation: shards, to keep three latched (the target goes blind on its own bars).
+   * Then the rotation: the camera flash, to keep static stacked (the target goes blind on its bars).
    */
   private doMemoryAbilities(
     target: Fighter,
@@ -1957,7 +1941,7 @@ export class NpcOpponent extends Fighter {
     }
 
     // ── Rotation ──
-    if (dist < 600) {
+    if (aiState.npcMemoryFlashShot) {
       if (this.castAbility('memory-forget', buildContext(aimX, aimY))) return 'memory-forget';
     }
     return null;
@@ -2183,73 +2167,6 @@ export class NpcOpponent extends Fighter {
     if (dist < 460) {
       if (this.castAbility('wood-carverang', buildContext(aimX, aimY))) return 'wood-carverang';
     }
-    return null;
-  }
-
-  /**
-   * Savor. The kit owns the form flip (with a dash, since a flip is a dodge), the walk onto its own
-   * sweets, the loop round the target during Sugar Diffusion and the stalactite's release on the
-   * timing bar. What is left here is which key to press on the row it is standing in.
-   *
-   * Synergies first: a Caring Share loan on the target is what Salt Infusion's coat feeds on, so
-   * with a loan live the stalactite is the first thing grown; a big wound window is what Salt in the
-   * Wounds is for. Sugar side, the loan is only worth throwing with stacks to lend, Sugar Rush only
-   * with stacks to double, and the bag only while the floor is short of sweets.
-   */
-  private doSavorAbilities(
-    target: Fighter,
-    buildContext: (tX: number, tY: number) => CastContext,
-    time: number,
-    dist: number,
-    hpRatio: number,
-    aimX: number,
-    aimY: number,
-    aiState: NpcAiState,
-  ): string | null {
-    void target;
-    void time;
-    if (aiState.npcSavorRacing) return null;
-    const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-    const cast = (id: string, x = aimX, y = aimY): string | null =>
-      (this.castAbility(id, buildContext(x, y)) ? id : null);
-    const stacks = aiState.npcSavorStacks ?? 0;
-
-    if (aiState.npcSavorForm === 'salt') {
-      // Synergy: the loan is on them — grow the stalactite now so it comes out coated.
-      if (!skipSpecials && aiState.npcSavorLoanLive && !aiState.npcSavorAiming && dist < 520) {
-        const r = cast('savor-salt-infusion', this.leadX, this.leadY); if (r) return r;
-      }
-      // Synergy: the last two seconds hurt them — salt the wound.
-      if (!skipSpecials && (aiState.npcSavorWound ?? 0) >= 18 && dist < 190) {
-        const r = cast('savor-salt-wounds'); if (r) return r;
-      }
-      if (!skipSpecials && dist < 300 && hpRatio < 0.85) {
-        const r = cast('savor-salt-crash'); if (r) return r;
-      }
-      if (!skipSpecials && hpRatio < 0.7 && dist < 340) {
-        const r = cast('savor-salt-shield'); if (r) return r;
-      }
-      if (!skipSpecials && !aiState.npcSavorAiming && dist < 460) {
-        const r = cast('savor-salt-infusion', this.leadX, this.leadY); if (r) return r;
-      }
-      if (dist < 560) return cast('savor-salt-slice', this.leadX, this.leadY);
-      return null;
-    }
-
-    // Sugar.
-    if (!skipSpecials && stacks >= 6 && dist < 420) {
-      const r = cast('savor-sugar-rush'); if (r) return r;
-    }
-    if (!skipSpecials && stacks >= 2 && dist < 380) {
-      const r = cast('savor-caring-share', this.leadX, this.leadY); if (r) return r;
-    }
-    if (!skipSpecials && !aiState.npcSavorTargetDrained && dist < 240) {
-      const r = cast('savor-sugar-diffusion'); if (r) return r;
-    }
-    if (!skipSpecials && (aiState.npcSavorCandies ?? 0) < 3) {
-      const r = cast('savor-sweet-tooth'); if (r) return r;
-    }
-    if (dist < 440) return cast('savor-sugar-slam', this.leadX, this.leadY);
     return null;
   }
 

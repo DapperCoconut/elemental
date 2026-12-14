@@ -17,7 +17,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
   const cardH = 48;
   // Hunt, Silence, Gunpowder, Justice and Myth (its Final Destiny guns) have extra abilities
   // beyond the first 5; only show 5 at a time.
-  const MULTI_FORM_ELEMENTS = ['hunt', 'silence', 'gunpowder', 'justice', 'myth', 'gum']; // `silence` is Fear
+  const MULTI_FORM_ELEMENTS = ['hunt', 'silence', 'gunpowder', 'justice', 'myth']; // `silence` is Fear
   const trayAbilities = (id: string): Ability[] => {
     // The player's own element may carry an alternate ultimate, so read the fighter's copy.
     const el = id === arena.elementId ? arena.playerElement : ELEMENT_MAP[id];
@@ -120,17 +120,6 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'fortune-rebirth':       0xffd34d,
     // …and the car is rust, which is the one thing in the element that is not worth anything.
     'drive-by-flex':         0x8c5c31,
-    // Savor: sugar white, candy pinks and the chocolate; then salt greys.
-    'savor-sugar-slam':      0xf6eefc,
-    'savor-sweet-tooth':     0xff5f9e,
-    'savor-sugar-diffusion': 0xfff2c4,
-    'savor-caring-share':    0x9a6a44,
-    'savor-sugar-rush':      0x8a6bff,
-    'savor-salt-slice':      0xe8eef2,
-    'savor-salt-shield':     0xaab7c2,
-    'savor-salt-infusion':   0x58e070,
-    'savor-salt-wounds':     0xff4a4a,
-    'savor-salt-crash':      0x5d6b77,
     // Cloth: the scarf's red, needle steel, undyed wool for the bola, the tomato cushion, and fire.
     'cloth-scarf-hand':     0xd1435c,
     'cloth-needle-nexus':   0xd8dfe8,
@@ -438,7 +427,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'flint-shock':    0xd2231a,
     // Laser
     'laser-refraction': 0xff2a4a,
-    'laser-prism':      0x9fe8ff,
+    'laser-field':      0xd81c3c,
     'laser-tripwire':   0xff7a8a,
     'laser-photon':     0xfff0f2,
     'laser-splice':     0x8a0a1c,
@@ -550,6 +539,65 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'mir-leech':          0x5a0f1c,
     'mir-swap':           0xc9d4de,
     'mir-fortunes':       0x07060a,
+    // Code
+    'cde-blast':          0x22ff66,
+    'cde-if':             0xffab19,
+    'cde-codex':          0x4c97ff,
+    'cde-quit':           0xff3344,
+    'cde-mod':            0x0b3a1a,
+    // Signal
+    'sig-broadcast':      0x8ff0ff,
+    'sig-appraise':       0xffc93c,
+    'sig-channel':        0xff4fa3,
+    'sig-rig':            0xb06cff,
+    'sig-over':           0xff2d7a,
+    // Mercury
+    'mercury-shot':       0xc8d2dc,
+    'mercury-splatter':   0x9be05a,
+    'mercury-slide':      0x9fc4e0,
+    'mercury-bead':       0xe0483a,
+    'mercury-metallurgy': 0xdce4ea,
+    // Economy
+    'eco-coins':          0xf2c53d,
+    'eco-invest':         0x3fdc6a,
+    'eco-ruin':           0xd23a3a,
+    'eco-insure':         0x66b8ff,
+    'eco-trickle':        0xfff1b0,
+    // Sugar
+    'sugar-brawl':        0xf6f1e6,
+    'sugar-whirlwind':    0xff8fb8,
+    'sugar-siphon':       0xd84c86,
+    'sugar-dunk':         0xd8283a,
+    'sugar-unceasing':    0xff2a2a,
+    // Adrenaline
+    'adr-putt':           0xffffff,
+    'adr-touchdown':      0x8a4a22,
+    'adr-batter':         0xd9a35a,
+    'adr-sk8r':           0xff5a1f,
+    'adr-dunk':           0xe8731f,
+    'forsake-drill':      0x6a6876,
+    'forsake-dynamite':   0xc81e1e,
+    'forsake-predestination': 0x8a8a92,
+    'forsake-crawl':      0xff5a1a,
+    'forsake-own-making': 0x7a0a0a,
+    // Alkaline
+    'alk-click':          0xe9f1ff,
+    'alk-factory':        0x2f7bff,
+    'alk-defense':        0x5cff3a,
+    'alk-barricade':      0x9aa6b8,
+    'alk-q':              0xf2c14a,
+    // Harvest
+    'hrv-sow':            0x9a4fd6,
+    'hrv-mortar':         0xd8343a,
+    'hrv-ritual':         0xb3121f,
+    'hrv-reap':           0xb8c0c8,
+    'hrv-egg':            0x2c2228,
+    // Immortality (the champion's slots)
+    'imm-click':          0xffd34a,
+    'imm-e':              0xfff0b0,
+    'imm-r':              0x9fc4ff,
+    'imm-f':              0xff9a4a,
+    'imm-q':              0xffffff,
     'atom-electron':      0x7ff6ff,
     'atom-chaos':         0x4fc3ff,
     'atom-fluorine':      0xd8f05a,
@@ -656,8 +704,6 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
       arena.huntNormalHudCards.push(bg, fill, ...face.objects());
     } else if (arena.elementId === 'justice') {
       arena.justiceGroundHudCards.push(bg, fill, ...face.objects());
-    } else if (arena.elementId === 'gum') {
-      arena.savorSugarHudCards.push(bg, fill, ...face.objects());
     }
   });
 
@@ -709,16 +755,13 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     // Vengeance is one ability sitting on one slot, and that slot exists in both stances.
     buildRow(arena.playerElement.abilities.slice(5, 10), arena.justiceFlightFills,
       arena.justiceFlightHudCards, 0xa8ccff, 'justice');
-  } else if (arena.elementId === 'gum' && !lo) {
-    arena.savorSugarFills = [...arena.abilityBars];
-    buildRow(arena.playerElement.abilities.slice(5, 10), arena.savorSaltFills, arena.savorSaltHudCards, 0xc9d3db);
   }
 
   UI.drawDodgeKeycap(arena.add.graphics().setDepth(21), W - 50, hudY, trayAccent);
   arena.add.text(W - 50, hudY - 3, 'SPACE', {
     fontSize: '10px', fontFamily: UI.FONT_DISPLAY, color: UI.T.bright, letterSpacing: 1,
   }).setOrigin(0.5).setDepth(23);
-  arena.add.text(W - 50, hudY + 9, 'Dodge', {
+  arena.add.text(W - 50, hudY + 9, arena.elementId === 'alkaline' ? 'Swap' : 'Dodge', {
     fontSize: '9px', fontFamily: UI.FONT_UI, color: UI.T.dim,
   }).setOrigin(0.5).setDepth(23);
 

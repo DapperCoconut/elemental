@@ -2290,7 +2290,7 @@ export const ALL_UPGRADES: ElementUpgrades[] = [
         slot: 'f',
         displayKey: 'F',
         name: 'Unforgettable',
-        description: 'Static copies last 8 seconds: when the recording runs out they walk it back the other way, clicking again as they go. Repression also records every static copy on the field and makes a copy of each one — up to 10 at a time — and once a recording ends, 7 seconds of its cooldown come back so the next one can catch them.',
+        description: 'Static copies last 8 seconds: when the tape runs out they play it back the other way, casting again as they go. Burning Memory also films every static copy in the frame and makes a copy of each one — up to 10 at a time — and once a recording ends, 7 seconds of its cooldown come back so the next one can catch them.',
         price: 500,
         currency: 'corrupt',
       },

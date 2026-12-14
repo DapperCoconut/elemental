@@ -70,6 +70,8 @@ export class JovialityAvatar extends BaseAvatar {
   private speed = 0;
   /** 0…1: Pacify's spin — the whole rig whirls. */
   spin = 0;
+  /** The next ornament's colour, worn as the hat (null: the plain green-and-red hat, e.g. a portrait). */
+  hatRed: boolean | null = null;
 
   constructor(scene: Phaser.Scene, tint: JovialityColorFn, depth = 6) {
     super(scene, tint, depth, JOV_AVATAR);
@@ -171,14 +173,18 @@ export class JovialityAvatar extends BaseAvatar {
       const py = i === 0 ? baseY : prev.y + Math.sin(ang) * step;
       pts.push({ x: px, y: py, w: 12 * (1 - k) + 1.2 });
     }
-    const hatCol = JOV.hat;
-    const hatDark = JOV.hatDark;
+    // The hat is the colour of the next ornament (red or green, white stripes).
+    const worn = this.hatRed;
+    const hatCol = worn === null ? JOV.hat : worn ? JOV.red : JOV.green;
+    const hatDark = worn === null ? JOV.hatDark : worn ? 0x8e1717 : JOV.hatDark;
+    const stripe = worn === null ? JOV.hatStripe : JOV.trim;
+    const stripeDark = worn === null ? 0xa31d1d : JOV.trimShade;
     for (let i = 0; i < segs; i++) {
       const p = pts[i];
       const q = pts[i + 1];
       const nAng = Math.atan2(q.y - p.y, q.x - p.x) + Math.PI / 2;
-      const c = i % 2 === 1 ? JOV.hatStripe : hatCol;
-      g.fillStyle(col(i % 2 === 1 ? 0xa31d1d : hatDark), alpha);
+      const c = i % 2 === 1 ? stripe : hatCol;
+      g.fillStyle(col(i % 2 === 1 ? stripeDark : hatDark), alpha);
       g.fillTriangle(
         p.x + Math.cos(nAng) * (p.w + 1), p.y + Math.sin(nAng) * (p.w + 1),
         p.x - Math.cos(nAng) * (p.w + 1), p.y - Math.sin(nAng) * (p.w + 1),
@@ -266,6 +272,22 @@ function lighten(c: number, k: number): number {
 // ── Ornament (Click) ────────────────────────────────────────────────────────
 
 /** A glass bauble: a gold cap and hook, a band of frost, and a hard window highlight. */
+/** Beside the head bauble while aiming at yourself: a little arrow curling back down onto the elf. */
+export function drawAimTag(g: Phaser.GameObjects.Graphics, col: JovialityColorFn, x: number, y: number): void {
+  g.lineStyle(3.4, col(JOV.ink), 0.55);
+  g.beginPath();
+  g.arc(x, y + 4, 5, -Math.PI * 0.9, Math.PI * 0.35, false);
+  g.strokePath();
+  g.lineStyle(2, col(JOV.gold), 1);
+  g.beginPath();
+  g.arc(x, y + 4, 5, -Math.PI * 0.9, Math.PI * 0.35, false);
+  g.strokePath();
+  const ax = x + Math.cos(Math.PI * 0.35) * 5;
+  const ay = y + 4 + Math.sin(Math.PI * 0.35) * 5;
+  g.fillStyle(col(JOV.gold), 1);
+  g.fillTriangle(ax - 4, ay - 1, ax + 3, ay - 2, ax - 1, ay + 4);
+}
+
 export function drawOrnament(
   g: Phaser.GameObjects.Graphics, col: JovialityColorFn, x: number, y: number, r: number, hue: number, spin: number,
 ): void {

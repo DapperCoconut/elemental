@@ -315,8 +315,8 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
   },
   // `gum` is Savor — Acid/Venom holds the `slime` id.
   gum: {
-    archetype: 'Shapeshifter',
-    blurb: 'Two-form shapeshifter who flips between Sugar and Salt and snacks on buffs.',
+    archetype: 'Line Cook',
+    blurb: 'Cleaver-throwing cook who turns hits into food and serves it for buffs.',
     complexity: 5,
   },
   gluttony: {
@@ -336,7 +336,7 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
   },
   memory: {
     archetype: 'Haunter',
-    blurb: 'Psychological haunter who piles on guilt and steals the enemy’s cooldowns.',
+    blurb: 'Haunter with a camera: flashes that stun, and recordings that replay the fight.',
     complexity: 4,
   },
   string: {
@@ -418,6 +418,56 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
     archetype: 'Brawler',
     blurb: 'Half sun, half moon: swaps twin daggers for a lunar claymore mid-swing.',
     complexity: 4,
+  },
+  immortality: {
+    archetype: 'Summoner',
+    blurb: 'A golden god with 400 power: builds champions, with mods, to fight for it.',
+    complexity: 5,
+  },
+  harvest: {
+    archetype: 'Summoner',
+    blurb: 'A wendigo-skull cultist: growing seeds, amalgams, pollen and the Mimic.',
+    complexity: 5,
+  },
+  alkaline: {
+    archetype: 'Ruler',
+    blurb: 'Two forms, two health bars: build, hammer and rule as Dictator or Anarchist.',
+    complexity: 5,
+  },
+  forsake: {
+    archetype: 'Excavator',
+    blurb: 'A horned hell-knight with a drill: dig the floor to hell, then drop them in.',
+    complexity: 5,
+  },
+  adrenaline: {
+    archetype: 'Athlete',
+    blurb: 'Every sport at once: golf, football, baseball, skating and a dunk.',
+    complexity: 5,
+  },
+  sugar: {
+    archetype: 'Brawler',
+    blurb: 'A street brawler: punch combos, a whirlwind kick, a rainbow RUSH rebirth.',
+    complexity: 4,
+  },
+  economy: {
+    archetype: 'Gambler',
+    blurb: 'A stockbroker whose health is money: coins, loans, stocks, gold rain.',
+    complexity: 5,
+  },
+  mercury: {
+    archetype: 'Skirmisher',
+    blurb: 'Liquid metal: 100 health, melts into a slime three times, poison puddles.',
+    complexity: 4,
+  },
+  signal: {
+    archetype: 'Showrunner',
+    blurb: 'A gameshow host in a TV: five minigame channels both fighters play.',
+    complexity: 5,
+  },
+  code: {
+    archetype: 'Controller',
+    blurb: 'A hacker of green code: a burning terminal, If statements, enemy mods.',
+    complexity: 5,
   },
   mirror: {
     archetype: 'Controller',

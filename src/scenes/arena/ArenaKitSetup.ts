@@ -58,7 +58,6 @@ import { MythKit, MythArenaApi } from '../../elements/kits/MythKit';
 import { PsychicKit, PsychicArenaApi } from '../../elements/kits/PsychicKit';
 import { RadiationKit, RadiationArenaApi } from '../../elements/kits/RadiationKit';
 import { BindKit, BindArenaApi } from '../../elements/kits/BindKit';
-import { SavorKit, SavorArenaApi } from '../../elements/kits/SavorKit';
 import { GluttonyKit, GluttonyArenaApi } from '../../elements/kits/GluttonyKit';
 import { PressureKit, PressureArenaApi } from '../../elements/kits/PressureKit';
 import { AstraKit, AstraArenaApi } from '../../elements/kits/AstraKit';
@@ -124,7 +123,6 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
   if (arena.playerBleedAura) { arena.playerBleedAura.destroy(); arena.playerBleedAura = null; }
   arena.huntNormalHudCards = []; arena.huntBeastHudCards = []; arena.huntHybridHudCards = [];
   arena.justiceGroundHudCards = []; arena.justiceFlightHudCards = [];
-  arena.savorSugarHudCards = []; arena.savorSaltHudCards = []; arena.savorSugarFills = []; arena.savorSaltFills = [];
   arena.justiceGroundFills = []; arena.justiceFlightFills = [];
   arena.huntNormalFills = []; arena.huntBeastFills = []; arena.huntHybridFills = [];
 
@@ -1599,6 +1597,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
       broadcast: (id) => arena.broadcastMasteryCast(id),
       rebirthDrain: (owner) => arena.memoryRebirthDrain(owner),
+      purgeSummons: (x, y, r, except, report) => arena.purgeSummonsInCircle(x, y, r, except, report),
       hasUpgrade: (owner, slot) => (owner === 'player' ? arena.hasUpgradeFor('memory', slot) : arena.hasNpcUpgrade(slot)),
       hudRects: () => ({
         hpGauge: { x: arena.scale.width / 2 - arena.hpBarW / 2, y: arena.hpBarY - arena.hpBarH / 2, w: arena.hpBarW, h: arena.hpBarH },
@@ -2247,40 +2246,6 @@ export function setUpLaterKits(arena: ArenaScene): void {
       hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
     };
     arena.bindKit = new BindKit(bindApi);
-  }
-
-  // ── Savor kit (id `gum`) ──────────────────────────────────
-  if (arena.savorKit) {
-    arena.savorKit.reset();
-  } else {
-    const savorApi: SavorArenaApi = {
-      get scene(): Phaser.Scene { return arena; },
-      get player() { return arena.player; },
-      get npc() { return arena.npc; },
-      get enemies() { return arena.reachableEnemies; },
-      get eKey() { return arena.keyFor('gum', arena.eKey); },
-      get rKey() { return arena.keyFor('gum', arena.rKey); },
-      get fKey() { return arena.keyFor('gum', arena.fKey); },
-      get qKey() { return arena.keyFor('gum', arena.qKey); },
-      get elementId() { return arena.liveElementFor('gum'); },
-      get npcElementId() { return arena.npcElement.id; },
-      get isOnline() { return arena.isOnline; },
-      get isInvasion() { return arena.isInvasion; },
-      get npcLevel() { return arena.npcDifficulty?.level ?? 3; },
-      isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-      get width() { return arena.scale.width; },
-      get height() { return arena.scale.height; },
-      savorColor: (owner, base) => arena.skinsKit.gumColor(owner, base),
-      skinId: (owner) => arena.skinsKit.skinId(owner),
-      spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-      showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-      buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-      setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-      broadcast: (id) => arena.broadcastMasteryCast(id),
-      setHudForm: (form) => arena.savorSetHudForm(form),
-      drainBars: (owner) => arena.memoryRebirthDrain(owner),
-    };
-    arena.savorKit = new SavorKit(savorApi);
   }
 
   // ── Emotion kit (element id `conquest`) ───────────────────

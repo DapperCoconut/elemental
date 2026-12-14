@@ -51,6 +51,16 @@ import { CopperAvatar } from './CopperVisuals';
 import { GlassAvatar } from './GlassVisuals';
 import { AtomAvatar } from './AtomVisuals';
 import { MirrorAvatar } from './MirrorVisuals';
+import { CodeAvatar } from './CodeVisuals';
+import { SignalAvatar } from './SignalVisuals';
+import { MercuryAvatar } from './MercuryVisuals';
+import { EconomyAvatar } from './EconomyVisuals';
+import { SugarAvatar } from './SugarVisuals';
+import { AdrenalineAvatar } from './AdrenalineVisuals';
+import { AlkalineAvatar } from './AlkalineVisuals';
+import { ForsakeAvatar } from './ForsakeVisuals';
+import { HarvestAvatar } from './HarvestVisuals';
+import { ImmortalityAvatar } from './ImmortalityVisuals';
 import { LaserAvatar } from './LaserVisuals';
 import { SteelAvatar } from './SteelVisuals';
 import { AuthorityAvatar } from './AuthorityVisuals';
@@ -205,6 +215,16 @@ const ELEMENT_AVATARS: Record<string, ElementAvatarFactory> = {
   glass: (s, t) => new GlassAvatar(s, t),
   atom: (s, t) => new AtomAvatar(s, t),
   mirror: (s, t) => new MirrorAvatar(s, t),
+  code: (s, t) => new CodeAvatar(s, t),
+  signal: (s, t) => new SignalAvatar(s, t),
+  mercury: (s, t) => new MercuryAvatar(s, t),
+  economy: (s, t) => new EconomyAvatar(s, t),
+  sugar: (s, t) => new SugarAvatar(s, t),
+  adrenaline: (s, t) => new AdrenalineAvatar(s, t),
+  forsake: (s, t) => new ForsakeAvatar(s, t),
+  alkaline: (s, t) => new AlkalineAvatar(s, t),
+  harvest: (s, t) => new HarvestAvatar(s, t),
+  immortality: (s, t) => new ImmortalityAvatar(s, t),
   ink: (s, t) => new InkAvatar(s, t),
   // Not in AVATAR_CLASSES below on purpose: Quantum's rig is never one of the carried rigs the
   // arena vetoes on a Quantum body — it is the one that draws in their place.
@@ -307,6 +327,16 @@ const AVATAR_CLASSES: Record<string, abstract new (...args: never[]) => BaseAvat
   glass: GlassAvatar,
   atom: AtomAvatar,
   mirror: MirrorAvatar,
+  code: CodeAvatar,
+  signal: SignalAvatar,
+  mercury: MercuryAvatar,
+  economy: EconomyAvatar,
+  sugar: SugarAvatar,
+  adrenaline: AdrenalineAvatar,
+  forsake: ForsakeAvatar,
+  alkaline: AlkalineAvatar,
+  harvest: HarvestAvatar,
+  immortality: ImmortalityAvatar,
   ink: InkAvatar,
 };
 

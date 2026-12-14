@@ -355,7 +355,7 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
 
   // ── Memory ──
   // A flicked shard, the static beam letting go, a white sweep, a recording and a pulse of dread.
-  'memory-forget': ['ice-shard', 0.7, 0.45],
+  'memory-forget': ['glitch', 2.0, 0.4],
   'memory-snatch': ['glitch', 0.8, 0.85],
   'memory-rebirth': ['light-beam', 1.3, 0.7],
   'memory-repression': ['glitch', 0.6, 0.75],
@@ -418,9 +418,9 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'flint-fractile': ['rock-throw', 1.1, 0.45],
   'flint-refine': null,
   'flint-shock': ['inferno', 1.0, 0.6],
-  // ── Laser ── (LaserKit plays the beams, prisms, tripwire and blink itself)
+  // ── Laser ── (LaserKit plays the beams, field, tripwire, blink and railgun itself)
   'laser-refraction': null,
-  'laser-prism': null,
+  'laser-field': null,
   'laser-tripwire': null,
   'laser-photon': null,
   'laser-splice': null,
@@ -526,6 +526,41 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'mir-leech': null,
   'mir-swap': null,
   'mir-fortunes': null,
+  // ── Code ── (CodeKit plays every zap, keystroke, snap and crash itself)
+  'cde-blast': null,
+  'cde-if': null,
+  'cde-codex': null,
+  'cde-quit': null,
+  'cde-mod': null,
+  'sig-broadcast': null,
+  'sig-appraise': null,
+  'sig-channel': null,
+  'sig-rig': null,
+  'sig-over': null,
+  // ── Mercury ── (MercuryKit plays its own splashes and chimes)
+  'mercury-shot': null,
+  'mercury-splatter': null,
+  'mercury-slide': null,
+  'mercury-bead': null,
+  'mercury-metallurgy': null,
+  // ── Economy ── (EconomyKit plays its own coins, clangs and cash)
+  'eco-coins': null,
+  'eco-invest': null,
+  'eco-ruin': null,
+  'eco-insure': null,
+  'eco-trickle': null,
+  // ── Harvest ── (HarvestKit plays its own sounds; the horrors are in HarvestSounds)
+  'hrv-sow': null,
+  'hrv-mortar': null,
+  'hrv-ritual': null,
+  'hrv-reap': null,
+  'hrv-egg': null,
+  // ── Immortality ── (ImmortalityKit plays its own sounds)
+  'imm-click': null,
+  'imm-e': null,
+  'imm-r': null,
+  'imm-f': null,
+  'imm-q': null,
   'atom-electron': null,
   'atom-chaos': null,
   'atom-fluorine': null,
@@ -631,16 +666,11 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'bind-ritual': ['judgement', 0.7, 1.0],
 
   // ── Savor (id: gum) ──
-  'savor-sugar-slam': ['grenade-throw', 1.25, 0.7],
-  'savor-sweet-tooth': ['sparkle', 1.0, 0.9],
-  'savor-sugar-diffusion': ['dash', 0.9, 0.9],
-  'savor-caring-share': ['slime-splat', 0.8, 0.9],
-  'savor-sugar-rush': ['jackpot', 1.0, 1.0],
-  'savor-salt-slice': ['ice-shard', 1.2, 0.75],
-  'savor-salt-shield': ['shield-up', 0.9, 0.9],
-  'savor-salt-infusion': ['crystal-chime', 0.8, 0.9],
-  'savor-salt-wounds': ['acid-spray', 1.3, 0.9],
-  'savor-salt-crash': ['crystal-shatter', 0.7, 1.0],
+  'savor-cleave': ['slash', 1.2, 0.7],
+  'savor-serve': ['whoosh', 1.0, 0.8],
+  'savor-season': ['sparkle', 1.3, 0.8],
+  'savor-cook': ['stone-slam', 0.9, 0.9],
+  'savor-lunch-rush': ['roar', 1.1, 1.0],
 
   // ── Quantum's Third State ──
   // Every one of these is a *split*, so the row is built out of things that come apart: a
@@ -798,7 +828,7 @@ const ELEMENT_PITCH: Record<string, number> = {
   creation: 1.0, dream: 1.2, justice: 0.95, king: 0.6, chalk: 1.35, illusion: 1.15, conquest: 0.85,
   magma: 0.7, wax: 1.3, clay: 0.88, depths: 0.72, passion: 1.28, ruin: 0.7, dune: 0.76, paper: 1.18,
   death: 0.6, fortune: 1.08, cloth: 1.12, marrow: 0.92, tempest: 1.15, psychic: 1.22, myth: 0.78,
-  radiation: 1.12, bind: 0.66, gum: 0.86, gluttony: 0.82, pressure: 0.8, ink: 1.1, snow: 1.15, space: 1.05, joviality: 1.2, leather: 0.9, romance: 1.25, stone: 0.7, friction: 1.0, goo: 1.15, mute: 0.85, flint: 0.95, laser: 1.1, steel: 0.78, authority: 0.9, gas: 0.95, lead: 0.82, alcohol: 0.9, miracle: 1.3, debt: 0.8, nature: 1.05, obsidian: 0.95, spore: 0.85, corrosion: 0.72, void: 0.75, eclipse: 1.0, copper: 0.9, glass: 1.25, atom: 1.15, mirror: 0.85,
+  radiation: 1.12, bind: 0.66, gum: 0.86, gluttony: 0.82, pressure: 0.8, ink: 1.1, snow: 1.15, space: 1.05, joviality: 1.2, leather: 0.9, romance: 1.25, stone: 0.7, friction: 1.0, goo: 1.15, mute: 0.85, flint: 0.95, laser: 1.1, steel: 0.78, authority: 0.9, gas: 0.95, lead: 0.82, alcohol: 0.9, miracle: 1.3, debt: 0.8, nature: 1.05, obsidian: 0.95, spore: 0.85, corrosion: 0.72, void: 0.75, eclipse: 1.0, copper: 0.9, glass: 1.25, atom: 1.15, mirror: 0.85, code: 1.2, signal: 1.15, mercury: 0.95, economy: 1.05, harvest: 0.8, immortality: 1.0, sugar: 1.1, forsake: 0.7, alkaline: 0.92, adrenaline: 1.15,
 };
 
 /** Key → generic recipe. Shapes an unlisted ability by how big its slot implies it is. */

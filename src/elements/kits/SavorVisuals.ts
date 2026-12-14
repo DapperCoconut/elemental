@@ -1,379 +1,406 @@
 import Phaser from 'phaser';
-import { AvatarSpec, ArmHold, ArmPose, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import {
+  AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, drawCritterBall, drawCritterEyes, drawCritterGlint, drawCritterOrb,
+  easeOut, shadeDark,
+} from './ElementVisuals';
 
 /**
- * Savor's look. Two characters on one body, swapped with every dodge:
+ * Savor's look (id `gum`) — a line cook. A soft pink orb in a white chef's toque with a red
+ * neckerchief, a butcher's cleaver in the right hand, and a plate balanced on top of the toque that
+ * carries whatever food it is holding. Everything the kit puts on the field is drawn here: the
+ * cleavers (the element's primitive), the grey paste they carve off, the six foods, the oven, the
+ * customers waiting in line (critter body plan) with their order bubbles, the star sign, and the
+ * season cone.
  *
- * - **Sugar** — a soft, happy ball of white sugar with glittering grains, a sugar cane slung on
- *   its back like a backpack, and a wide smile. Candy-coloured everything.
- * - **Salt** — the same ball gone hard and crystalline: grey-white facets, salt spikes on the
- *   crown, a black scar where the left eye should be, and a scowl.
- *
- * The element's two primitives are the wrapped candy (`candy`) and the salt shard (`saltShard`).
- * Every painter takes a `ColorFn` so a skin can recolour it, and the codex previews call the
- * same functions the kit does.
+ * Every painter takes a `ColorFn` so a skin can recolour it.
  */
 
 export const SAVOR = {
-  ink: 0x161218,
-  sugar: 0xfbf7ff,
-  sugarShade: 0xe2d8ec,
-  sugarRim: 0xb7aac4,
-  sugarLit: 0xffffff,
-  sparkle: 0xfff2c4,
-  caneRed: 0xe0384a,
-  caneRedDark: 0x9c1f30,
-  caneWhite: 0xfff8f8,
-  cinnamon: 0xe0402f,
-  cinnamonLit: 0xff8a6a,
-  mint: 0x4fdcaa,
-  mintLit: 0xb8ffe4,
-  lemon: 0xffd93a,
-  lemonLit: 0xfff3a8,
-  punch: 0xff5f9e,
-  punchLit: 0xffb8d4,
-  licorice: 0x1c1418,
-  licoriceHi: 0x5c4a54,
-  violet: 0x8a6bff,
-  sky: 0x4aa8ff,
-  choco: 0x5a3420,
-  chocoLit: 0x9a6a44,
-  chocoDark: 0x2a160c,
-  salt: 0xe8eef2,
-  saltShade: 0xaab7c2,
-  saltDark: 0x5d6b77,
-  saltRim: 0x34404a,
-  saltEdge: 0xffffff,
-  scar: 0x120e12,
-  scarRed: 0x7a1e2a,
-  zoneGreen: 0x58e070,
-  zoneYellow: 0xffd84a,
-  zoneRed: 0xff4a4a,
+  body: 0xf7b2d0,
+  bodyLit: 0xffd8e8,
+  bodyDark: 0xc0708f,
+  ink: 0x1a1216,
   white: 0xffffff,
+  toque: 0xf6f3ee,
+  toqueShade: 0xd8d2c8,
+  scarf: 0xd8343e,
+  scarfDark: 0x8e1a24,
+  plate: 0xf2f4f6,
+  plateRim: 0xa9b3bd,
+  steel: 0xc9d1d9,
+  steelLit: 0xf2f6fa,
+  steelDark: 0x6d7782,
+  handle: 0x5a3420,
+  handleLit: 0x8a5a3a,
+  rivet: 0xe8d38a,
+  paste: 0x8f9296,
+  pasteLit: 0xc4c7ca,
+  pasteDark: 0x55585c,
+  wheat: 0xe8c45a,
+  wheatDark: 0xa98428,
+  bread: 0xc98a3e,
+  breadLit: 0xeab774,
+  breadDark: 0x7a4a1c,
+  rawMeat: 0xe2566a,
+  rawMeatLit: 0xffa3ae,
+  meat: 0x8a4a2a,
+  meatLit: 0xc07a4a,
+  meatDark: 0x4a2412,
+  fat: 0xfff0ea,
+  carrot: 0xff8a2a,
+  carrotDark: 0xb85412,
+  leaf: 0x4fbf4a,
+  leafDark: 0x247a2a,
+  vegCooked: 0x3f9a3a,
+  steam: 0xf4f4f4,
+  oven: 0x4a4f57,
+  ovenLit: 0x7a828c,
+  ovenDark: 0x23262b,
+  fire: 0xff7a1a,
+  fireHot: 0xffd25a,
+  star: 0xffcf3a,
+  starDim: 0x5a5040,
+  bubble: 0xfffdf6,
+  timerOk: 0x5fd35a,
+  timerMid: 0xf2c93a,
+  timerLow: 0xe0402f,
+  pepper: 0x3a2e2a,
+  salt: 0xf4f0ea,
+  herb: 0x6fbf4a,
+  gold: 0xffd34a,
 };
 
-export type SavorColorFn = ColorFn;
-export type SavorForm = 'sugar' | 'salt';
-export type CandyKind = 'cinnamon' | 'mint' | 'lemon' | 'punch' | 'licorice' | 'rainbow';
-/** The four buffs a candy can carry. Licorice and the lollipop move all four at once. */
-export type BuffKind = 'cinnamon' | 'mint' | 'lemon' | 'punch';
-export const BUFF_KINDS: BuffKind[] = ['cinnamon', 'mint', 'lemon', 'punch'];
+export type FoodKind = 'wheat' | 'meat' | 'veg';
+export interface Food { kind: FoodKind; cooked: boolean }
 
-export const CANDY_COLOR: Record<CandyKind, number> = {
-  cinnamon: SAVOR.cinnamon,
-  mint: SAVOR.mint,
-  lemon: SAVOR.lemon,
-  punch: SAVOR.punch,
-  licorice: SAVOR.licorice,
-  rainbow: SAVOR.violet,
+const SAVOR_AVATAR: AvatarSpec = {
+  hands: [
+    { r: 7.2, color: SAVOR.bodyDark, alpha: 0.9 },
+    { r: 6.2, color: SAVOR.body, alpha: 0.95 },
+    { r: 4.6, color: SAVOR.bodyLit, alpha: 0.95, ox: -0.5, oy: -0.5 },
+    { r: 1.6, color: SAVOR.white, alpha: 0.95, ox: -1.6, oy: -1.6 },
+  ],
+  eyeWhite: 0xffffff,
+  eyePupil: SAVOR.ink,
+  squash: { div: 14, x: 0.3, y: 0.2 },
 };
-const CANDY_LIT: Record<CandyKind, number> = {
-  cinnamon: SAVOR.cinnamonLit,
-  mint: SAVOR.mintLit,
-  lemon: SAVOR.lemonLit,
-  punch: SAVOR.punchLit,
-  licorice: SAVOR.licoriceHi,
-  rainbow: SAVOR.white,
-};
-const RAINBOW = [SAVOR.cinnamon, SAVOR.lemon, SAVOR.mint, SAVOR.sky, SAVOR.violet, SAVOR.punch];
 
-export function hexStr(c: number): string { return `#${c.toString(16).padStart(6, '0')}`; }
-
-/** A seeded random so a sparkle pattern holds still on a body and does not boil. */
-function seeded(seed: number): () => number {
-  let s = Math.floor(Math.abs(seed) * 9301 + 49297) % 233280;
-  if (s <= 0) s += 233280;
-  return () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
-}
-
-// ── Primitives ───────────────────────────────────────────────────────────────
+// ── The cleaver (the element's primitive) ─────────────────────────────────────
 
 /**
- * The element's primitive: a wrapped sweet with a twist of wrapper either side. Licorice is a
- * twisted black rope instead; the lollipop is a rainbow swirl on a stick.
+ * A butcher's cleaver pointing along `ang` from its handle end at (x, y): a broad steel blade
+ * with a lit edge and a hanging hole, a riveted wooden handle. `paste` hangs a grey blob on it.
  */
-export function candy(
-  g: Phaser.GameObjects.Graphics, tint: ColorFn, x: number, y: number, kind: CandyKind,
-  scale: number, t: number, alpha: number, ang = 0,
+export function drawCleaver(
+  g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, scale: number, alpha: number,
+  col: ColorFn, paste = false,
 ): void {
-  const c = Math.cos(ang);
-  const s = Math.sin(ang);
-  const P = (px: number, py: number) => ({ x: x + (px * c - py * s) * scale, y: y + (px * s + py * c) * scale });
-  // Shadow, so a sweet on the floor sits on it.
-  g.fillStyle(tint(SAVOR.ink), alpha * 0.28);
-  g.fillEllipse(x, y + 7 * scale, 18 * scale, 5 * scale);
-  if (kind === 'licorice') {
-    g.lineStyle(5 * scale, tint(SAVOR.licorice), alpha);
-    g.beginPath();
-    g.moveTo(P(-9, 2).x, P(-9, 2).y);
-    for (let i = 1; i <= 8; i++) {
-      const px = -9 + i * 2.25;
-      const p = P(px, 2 - Math.sin(i * 0.8) * 3);
-      g.lineTo(p.x, p.y);
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  // Local (u along the knife, v across it) → world.
+  const P = (u: number, v: number): Phaser.Math.Vector2 =>
+    new Phaser.Math.Vector2(x + (ca * u - sa * v) * scale, y + (sa * u + ca * v) * scale);
+  const poly = (pts: [number, number][], c: number, a = alpha): void => {
+    g.fillStyle(col(c), a);
+    g.fillPoints(pts.map(([u, v]) => P(u, v)), true);
+  };
+  // Handle.
+  poly([[0, -2.2], [10, -2.6], [10, 2.6], [0, 2.2]], SAVOR.handle);
+  poly([[1, -1.4], [9.5, -1.6], [9.5, -0.2], [1, -0.1]], SAVOR.handleLit);
+  for (const u of [3, 7]) {
+    const p = P(u, 0);
+    g.fillStyle(col(SAVOR.rivet), alpha);
+    g.fillCircle(p.x, p.y, 0.9 * scale);
+  }
+  // Bolster.
+  poly([[10, -3.4], [12, -3.4], [12, 3.4], [10, 3.4]], SAVOR.steelDark);
+  // Blade: spine on the −v side, the edge bellies out on +v.
+  poly([[12, -4], [30, -4.6], [31.5, -2], [31, 8.5], [12, 7]], SAVOR.steelDark);
+  poly([[12.5, -3.4], [29.6, -4], [30.6, -1.8], [30.2, 7.4], [12.5, 6.2]], SAVOR.steel);
+  poly([[13, 4.6], [30, 5.8], [30.1, 7.3], [12.8, 6.1]], SAVOR.steelLit);
+  // The hole near the spine.
+  const h = P(26.5, -1.3);
+  g.fillStyle(col(SAVOR.steelDark), alpha);
+  g.fillCircle(h.x, h.y, 1.5 * scale);
+  if (paste) {
+    const p = P(21, 2);
+    drawPaste(g, p.x, p.y, 4.6 * scale, alpha, col, 1.7);
+  }
+}
+
+/** A lump of grey squishy paste. */
+export function drawPaste(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, alpha: number, col: ColorFn, seed = 0): void {
+  g.fillStyle(col(SAVOR.pasteDark), alpha);
+  g.fillEllipse(x, y + r * 0.2, r * 2.3, r * 1.7);
+  g.fillStyle(col(SAVOR.paste), alpha);
+  for (let i = 0; i < 4; i++) {
+    const a = seed + i * 1.6;
+    g.fillCircle(x + Math.cos(a) * r * 0.45, y + Math.sin(a) * r * 0.32, r * 0.62);
+  }
+  g.fillStyle(col(SAVOR.pasteLit), alpha * 0.8);
+  g.fillCircle(x - r * 0.35, y - r * 0.3, r * 0.3);
+}
+
+// ── Foods ────────────────────────────────────────────────────────────────────
+
+/** One food item, centred at (x, y), about 16px across at scale 1. */
+export function drawFood(g: Phaser.GameObjects.Graphics, x: number, y: number, f: Food, scale: number, alpha: number, col: ColorFn): void {
+  const s = scale;
+  if (f.kind === 'wheat' && !f.cooked) {
+    // A sheaf: stalks tied in the middle, ears fanned out on top.
+    g.lineStyle(1.3 * s, col(SAVOR.wheatDark), alpha);
+    for (const dx of [-3, -1, 1, 3]) g.lineBetween(x + dx * 0.4 * s, y + 7 * s, x + dx * s, y - 3 * s);
+    for (const dx of [-3.5, 0, 3.5]) {
+      g.fillStyle(col(SAVOR.wheatDark), alpha);
+      g.fillEllipse(x + dx * s, y - 5 * s, 3.4 * s, 7 * s);
+      g.fillStyle(col(SAVOR.wheat), alpha);
+      g.fillEllipse(x + dx * s - 0.3 * s, y - 5.4 * s, 2.4 * s, 5.8 * s);
     }
-    g.strokePath();
-    g.lineStyle(1.4 * scale, tint(SAVOR.licoriceHi), alpha);
-    for (let i = 0; i < 5; i++) {
-      const a = P(-8 + i * 4, -0.5);
-      const b = P(-6 + i * 4, 3.5);
-      g.lineBetween(a.x, a.y, b.x, b.y);
+    g.fillStyle(col(SAVOR.scarf), alpha);
+    g.fillRect(x - 2.6 * s, y + 1.5 * s, 5.2 * s, 1.6 * s);
+  } else if (f.kind === 'wheat') {
+    // A loaf with three slashes.
+    g.fillStyle(col(SAVOR.breadDark), alpha);
+    g.fillEllipse(x, y + 0.8 * s, 17 * s, 10.5 * s);
+    g.fillStyle(col(SAVOR.bread), alpha);
+    g.fillEllipse(x, y, 15.5 * s, 9 * s);
+    g.fillStyle(col(SAVOR.breadLit), alpha * 0.9);
+    g.fillEllipse(x - 1.5 * s, y - 1.8 * s, 9 * s, 3.4 * s);
+    g.lineStyle(1.1 * s, col(SAVOR.breadDark), alpha);
+    for (const dx of [-4, 0, 4]) g.lineBetween(x + dx * s - 1.4 * s, y + 1.6 * s, x + dx * s + 1.4 * s, y - 2.2 * s);
+  } else if (f.kind === 'meat') {
+    // A steak with a bone: raw is pink with fat marbling, cooked is browned with grill bars.
+    const base = f.cooked ? SAVOR.meat : SAVOR.rawMeat;
+    const lit = f.cooked ? SAVOR.meatLit : SAVOR.rawMeatLit;
+    g.fillStyle(col(f.cooked ? SAVOR.meatDark : shadeDark(SAVOR.rawMeat, 0.35)), alpha);
+    g.fillEllipse(x - 1 * s, y + 0.6 * s, 15 * s, 11 * s);
+    g.fillStyle(col(base), alpha);
+    g.fillEllipse(x - 1 * s, y, 13.5 * s, 9.6 * s);
+    g.fillStyle(col(lit), alpha * 0.8);
+    g.fillEllipse(x - 3 * s, y - 2 * s, 6 * s, 3 * s);
+    g.fillStyle(col(SAVOR.fat), alpha);
+    g.fillCircle(x + 5.6 * s, y - 1 * s, 2 * s);
+    g.fillCircle(x + 7.4 * s, y + 0.6 * s, 1.8 * s);
+    if (f.cooked) {
+      g.lineStyle(1.2 * s, col(SAVOR.meatDark), alpha);
+      for (const dx of [-5, -1.5, 2]) g.lineBetween(x + dx * s - 1.5 * s, y + 3 * s, x + dx * s + 1.5 * s, y - 3 * s);
+    } else {
+      g.lineStyle(0.8 * s, col(SAVOR.fat), alpha * 0.8);
+      g.lineBetween(x - 6 * s, y - 0.5 * s, x - 1 * s, y + 2 * s);
+      g.lineBetween(x - 3 * s, y - 3 * s, x + 2 * s, y - 1 * s);
     }
-    return;
-  }
-  if (kind === 'rainbow') {
-    const st0 = P(0, 2);
-    const st1 = P(0, 13);
-    g.lineStyle(2.2 * scale, tint(SAVOR.caneWhite), alpha);
-    g.lineBetween(st0.x, st0.y, st1.x, st1.y);
-    const ctr = P(0, -3);
-    g.fillStyle(tint(SAVOR.white), alpha);
-    g.fillCircle(ctr.x, ctr.y, 8.4 * scale);
-    for (let i = 0; i < 6; i++) {
-      g.lineStyle(2.2 * scale, tint(RAINBOW[i]), alpha);
-      g.beginPath();
-      const r = (2 + i * 1.1) * scale;
-      g.arc(ctr.x, ctr.y, r, t * 2 + i * 1.05, t * 2 + i * 1.05 + Math.PI * 1.3, false);
-      g.strokePath();
-    }
-    g.fillStyle(tint(SAVOR.white), alpha * 0.8);
-    g.fillCircle(ctr.x - 2.6 * scale, ctr.y - 3 * scale, 1.6 * scale);
-    return;
-  }
-  const col = tint(CANDY_COLOR[kind]);
-  const lit = tint(CANDY_LIT[kind]);
-  // The twists.
-  g.fillStyle(col, alpha * 0.9);
-  for (const side of [-1, 1]) {
-    const a = P(side * 6, 0);
-    const b = P(side * 12, -4.5);
-    const d = P(side * 12, 4.5);
-    g.fillTriangle(a.x, a.y, b.x, b.y, d.x, d.y);
-  }
-  g.fillStyle(lit, alpha * 0.7);
-  for (const side of [-1, 1]) {
-    const a = P(side * 7, 0);
-    const b = P(side * 11.5, -3.5);
-    const d = P(side * 10, -0.5);
-    g.fillTriangle(a.x, a.y, b.x, b.y, d.x, d.y);
-  }
-  // The sweet.
-  const ctr = P(0, 0);
-  g.fillStyle(col, alpha);
-  g.fillEllipse(ctr.x, ctr.y, 15 * scale, 11 * scale);
-  // A stripe of the lit colour, so the four candies differ by more than hue.
-  g.lineStyle(1.6 * scale, lit, alpha * 0.9);
-  if (kind === 'cinnamon') {
-    for (let i = -1; i <= 1; i++) { const a = P(i * 3.5 - 1.5, -4); const b = P(i * 3.5 + 1.5, 4); g.lineBetween(a.x, a.y, b.x, b.y); }
-  } else if (kind === 'mint') {
-    g.strokeCircle(ctr.x, ctr.y, 3.2 * scale);
-  } else if (kind === 'lemon') {
-    const a = P(-5, 0); const b = P(5, 0); g.lineBetween(a.x, a.y, b.x, b.y);
+  } else if (!f.cooked) {
+    // Raw veg: a carrot and a leafy top.
+    g.fillStyle(col(SAVOR.carrotDark), alpha);
+    g.fillTriangle(x - 4 * s, y - 3 * s, x + 4 * s, y - 3 * s, x + 0.5 * s, y + 8 * s);
+    g.fillStyle(col(SAVOR.carrot), alpha);
+    g.fillTriangle(x - 3.2 * s, y - 2.6 * s, x + 3 * s, y - 2.6 * s, x + 0.2 * s, y + 6.6 * s);
+    g.lineStyle(0.8 * s, col(SAVOR.carrotDark), alpha);
+    g.lineBetween(x - 1.6 * s, y, x + 0.4 * s, y);
+    g.lineBetween(x - 0.6 * s, y + 2.6 * s, x + 1.2 * s, y + 2.6 * s);
+    g.fillStyle(col(SAVOR.leaf), alpha);
+    g.fillEllipse(x - 2.4 * s, y - 5.5 * s, 3 * s, 5 * s);
+    g.fillEllipse(x + 2.4 * s, y - 5.5 * s, 3 * s, 5 * s);
+    g.fillStyle(col(SAVOR.leafDark), alpha);
+    g.fillEllipse(x, y - 6.4 * s, 2.6 * s, 5.6 * s);
   } else {
-    for (const off of [-2.6, 2.6]) { const p = P(off, 0.5); g.fillStyle(lit, alpha); g.fillCircle(p.x, p.y, 1.6 * scale); }
-  }
-  g.fillStyle(tint(SAVOR.white), alpha * 0.85);
-  const gl = P(-3, -2.6);
-  g.fillCircle(gl.x, gl.y, 1.5 * scale);
-}
-
-/** A faceted shard of salt: dark rim, two lit faces, one hard white edge. Optional coat colours. */
-export function saltShard(
-  g: Phaser.GameObjects.Graphics, tint: ColorFn, x: number, y: number, ang: number,
-  len: number, halfW: number, alpha: number, coat: number[] = [],
-): void {
-  const c = Math.cos(ang);
-  const s = Math.sin(ang);
-  const P = (a: number, b: number) => ({ x: x + a * c - b * s, y: y + a * s + b * c });
-  const tip = P(len * 0.55, 0);
-  const tail = P(-len * 0.45, 0);
-  const l = P(-len * 0.05, -halfW);
-  const r = P(-len * 0.1, halfW);
-  g.fillStyle(tint(SAVOR.saltRim), alpha);
-  g.fillPoints([P(len * 0.6, 0), P(-len * 0.05, -halfW - 1.5), P(-len * 0.5, 0), P(-len * 0.1, halfW + 1.5)], true);
-  g.fillStyle(tint(SAVOR.saltShade), alpha);
-  g.fillPoints([tip, r, tail], true);
-  g.fillStyle(tint(SAVOR.salt), alpha);
-  g.fillPoints([tip, l, tail], true);
-  g.lineStyle(1.2, tint(SAVOR.saltEdge), alpha);
-  g.lineBetween(tip.x, tip.y, tail.x, tail.y);
-  // Coats: each enemy buff the shard soaked up is a band of colour across it.
-  coat.forEach((col, i) => {
-    const k = 0.15 + i * 0.18;
-    const a = P(len * (0.4 - k), -halfW * (0.95 - k * 0.6));
-    const b = P(len * (0.4 - k), halfW * (0.95 - k * 0.6));
-    g.lineStyle(3, tint(col), alpha * 0.85);
-    g.lineBetween(a.x, a.y, b.x, b.y);
-  });
-}
-
-/** A puffy cloud of icing sugar: overlapping lumps, shaded under, sparkling on top. */
-export function sugarCloud(
-  g: Phaser.GameObjects.Graphics, tint: ColorFn, x: number, y: number, r: number, t: number, alpha: number, seed = 1,
-): void {
-  const rnd = seeded(seed);
-  const lumps = 7 + Math.floor(r / 14);
-  g.fillStyle(tint(SAVOR.sugarRim), alpha * 0.35);
-  g.fillEllipse(x, y + r * 0.25, r * 2.1, r * 1.1);
-  for (let pass = 0; pass < 2; pass++) {
-    g.fillStyle(tint(pass ? SAVOR.sugar : SAVOR.sugarShade), alpha * (pass ? 0.75 : 0.6));
-    for (let i = 0; i < lumps; i++) {
-      const a = rnd() * TAU + t * 0.3 * (i % 2 ? 1 : -1);
-      const d = rnd() * r * 0.62;
-      const lr = r * (0.3 + rnd() * 0.24) * (pass ? 0.8 : 1);
-      g.fillCircle(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.7 - (pass ? 2 : 0), lr);
+    // Cooked veg: a little sauté — broccoli florets and carrot coins, glossy.
+    g.fillStyle(col(SAVOR.carrotDark), alpha);
+    g.fillEllipse(x + 3.8 * s, y + 2.6 * s, 6 * s, 3.8 * s);
+    g.fillStyle(col(SAVOR.carrot), alpha);
+    g.fillEllipse(x + 3.8 * s, y + 2.2 * s, 5 * s, 3 * s);
+    g.fillStyle(col(SAVOR.leafDark), alpha);
+    g.fillRect(x - 3.2 * s, y + 0.5 * s, 2.2 * s, 5 * s);
+    for (const [dx, dy, r] of [[-4.4, -1.5, 3.2], [-1.4, -3.4, 3.4], [1.6, -1.2, 3]] as const) {
+      g.fillStyle(col(SAVOR.leafDark), alpha);
+      g.fillCircle(x + dx * s, y + dy * s, r * s);
+      g.fillStyle(col(SAVOR.vegCooked), alpha);
+      g.fillCircle(x + dx * s - 0.4 * s, y + dy * s - 0.4 * s, r * 0.72 * s);
     }
   }
-  for (let i = 0; i < 5; i++) {
-    const a = rnd() * TAU;
-    const d = rnd() * r * 0.7;
-    const tw = 0.5 + 0.5 * Math.sin(t * 7 + i * 2.1);
-    g.fillStyle(tint(SAVOR.sparkle), alpha * tw);
-    g.fillRect(x + Math.cos(a) * d - 1, y + Math.sin(a) * d * 0.7 - 1, 2, 2);
-  }
 }
 
-/** One crumb of the bomb's sugar trail. */
-export function sugarGrain(g: Phaser.GameObjects.Graphics, tint: ColorFn, x: number, y: number, r: number, alpha: number, t: number): void {
-  g.fillStyle(tint(SAVOR.sugarShade), alpha * 0.5);
-  g.fillCircle(x, y, r);
-  g.fillStyle(tint(SAVOR.sugar), alpha * 0.85);
-  g.fillCircle(x - r * 0.2, y - r * 0.25, r * 0.65);
-  g.fillStyle(tint(SAVOR.sparkle), alpha * (0.4 + 0.6 * Math.abs(Math.sin(t * 6 + x))));
-  g.fillRect(x - 0.8, y - 0.8, 1.6, 1.6);
-}
-
-/** The sugar bomb in flight: a white ball wrapped in a pink ribbon, with a sparkling fuse. */
-export function sugarBomb(g: Phaser.GameObjects.Graphics, tint: ColorFn, x: number, y: number, r: number, t: number, alpha: number): void {
-  g.fillStyle(tint(SAVOR.sugarRim), alpha);
-  g.fillCircle(x, y, r + 1.5);
-  g.fillStyle(tint(SAVOR.sugar), alpha);
-  g.fillCircle(x, y, r);
-  g.lineStyle(2.4, tint(SAVOR.punch), alpha);
-  g.beginPath();
-  g.arc(x, y, r * 0.75, t * 4, t * 4 + Math.PI, false);
-  g.strokePath();
-  g.fillStyle(tint(SAVOR.white), alpha);
-  g.fillCircle(x - r * 0.35, y - r * 0.4, r * 0.28);
-  const fx = x + r * 0.6;
-  const fy = y - r * 0.9;
-  g.lineStyle(1.4, tint(SAVOR.choco), alpha);
-  g.lineBetween(x + r * 0.3, y - r * 0.7, fx, fy);
-  const fl = 2 + Math.abs(Math.sin(t * 30)) * 2;
-  g.fillStyle(tint(SAVOR.lemon), alpha);
-  g.fillCircle(fx, fy, fl);
-  g.fillStyle(tint(SAVOR.white), alpha);
-  g.fillCircle(fx, fy, fl * 0.45);
-}
-
-/** A sugar cube, drawn as a little isometric block. */
-export function sugarCube(g: Phaser.GameObjects.Graphics, tint: ColorFn, x: number, y: number, s: number, alpha: number): void {
-  const h = s * 0.5;
-  g.fillStyle(tint(SAVOR.sugar), alpha);
-  g.fillPoints([{ x, y: y - h }, { x: x + s, y: y - h * 0.5 - h }, { x, y: y - 2 * h }, { x: x - s, y: y - h * 0.5 - h }].map((p) => ({ x: p.x, y: p.y + h })), true);
-  g.fillStyle(tint(SAVOR.sugarShade), alpha);
-  g.fillPoints([{ x: x - s, y: y }, { x, y: y + h }, { x, y: y + h + s }, { x: x - s, y: y + s }], true);
-  g.fillStyle(tint(SAVOR.sugarRim), alpha);
-  g.fillPoints([{ x: x + s, y: y }, { x, y: y + h }, { x, y: y + h + s }, { x: x + s, y: y + s }], true);
-  g.fillStyle(tint(SAVOR.sparkle), alpha);
-  g.fillRect(x - s * 0.4, y - h * 0.1, 1.6, 1.6);
-  g.fillRect(x + s * 0.3, y + h * 0.9, 1.4, 1.4);
-}
-
-/** The chocolate ball of Caring Share: glossy, with a drizzle of icing and sprinkles. */
-export function chocoBall(g: Phaser.GameObjects.Graphics, tint: ColorFn, x: number, y: number, r: number, t: number, alpha: number): void {
-  g.fillStyle(tint(SAVOR.chocoDark), alpha);
-  g.fillCircle(x, y, r + 1.5);
-  g.fillStyle(tint(SAVOR.choco), alpha);
-  g.fillCircle(x, y, r);
-  g.fillStyle(tint(SAVOR.chocoLit), alpha * 0.8);
-  g.fillCircle(x - r * 0.3, y - r * 0.3, r * 0.5);
-  g.lineStyle(2, tint(SAVOR.sugar), alpha * 0.9);
-  g.beginPath();
-  for (let i = 0; i <= 10; i++) {
-    const px = x - r * 0.8 + (i / 10) * r * 1.6;
-    const py = y - r * 0.15 + Math.sin(i * 1.4 + t * 3) * r * 0.22;
-    if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
-  }
-  g.strokePath();
-  for (let i = 0; i < 5; i++) {
-    const a = i * 1.3 + 0.4;
-    g.fillStyle(tint(RAINBOW[i % RAINBOW.length]), alpha);
-    g.fillRect(x + Math.cos(a) * r * 0.55 - 1, y + Math.sin(a) * r * 0.55 - 0.6, 2.2, 1.2);
-  }
-  g.fillStyle(tint(SAVOR.white), alpha * 0.9);
-  g.fillCircle(x - r * 0.45, y - r * 0.5, r * 0.18);
-}
-
-/** A tall salt spear out of the ground, tip up. `k` 0..1 is how far it has risen. */
-export function saltSpear(g: Phaser.GameObjects.Graphics, tint: ColorFn, x: number, y: number, h: number, k: number, alpha: number, lean = 0): void {
-  const top = y - h * k;
-  const w = 6 + h * 0.06;
-  const tx = x + lean * h * k;
-  g.fillStyle(tint(SAVOR.saltRim), alpha);
-  g.fillTriangle(x - w - 1.5, y + 2, x + w + 1.5, y + 2, tx, top - 2);
-  g.fillStyle(tint(SAVOR.saltShade), alpha);
-  g.fillTriangle(x, y, x + w, y, tx, top);
-  g.fillStyle(tint(SAVOR.salt), alpha);
-  g.fillTriangle(x - w, y, x, y, tx, top);
-  g.lineStyle(1.2, tint(SAVOR.saltEdge), alpha * 0.9);
-  g.lineBetween(x, y, tx, top);
-}
+// ── The oven ─────────────────────────────────────────────────────────────────
 
 /**
- * The timing bar under the salt user while a stalactite hangs: red → yellow → green → yellow →
- * red, with a marker sweeping across it. `k` is the marker, 0..1.
+ * The oven: a squat iron box on stubby feet with a glowing door window and a chimney. `open`
+ * 0…1 swings the door down (swallowing an enemy, spitting it out); `heat` 0…1 brightens the fire.
  */
-export function timingBar(g: Phaser.GameObjects.Graphics, tint: ColorFn, x: number, y: number, w: number, k: number, alpha: number, greenHalf: number, yellowHalf: number): void {
-  const h = 8;
-  const left = x - w / 2;
-  g.fillStyle(tint(SAVOR.ink), alpha * 0.85);
-  g.fillRoundedRect(left - 3, y - h / 2 - 3, w + 6, h + 6, 4);
-  g.fillStyle(tint(SAVOR.zoneRed), alpha);
-  g.fillRect(left, y - h / 2, w, h);
-  g.fillStyle(tint(SAVOR.zoneYellow), alpha);
-  g.fillRect(left + w * (0.5 - yellowHalf), y - h / 2, w * yellowHalf * 2, h);
-  g.fillStyle(tint(SAVOR.zoneGreen), alpha);
-  g.fillRect(left + w * (0.5 - greenHalf), y - h / 2, w * greenHalf * 2, h);
-  const mx = left + w * k;
-  g.fillStyle(tint(SAVOR.white), alpha);
-  g.fillTriangle(mx - 4, y - h / 2 - 6, mx + 4, y - h / 2 - 6, mx, y - h / 2);
-  g.fillRect(mx - 1, y - h / 2, 2, h);
-}
-
-/** One target in Salt Crash's race: a fat glinting crystal that pulses until it is pressed. */
-export function crashCrystal(g: Phaser.GameObjects.Graphics, tint: ColorFn, x: number, y: number, r: number, t: number, alpha: number): void {
-  const p = 1 + Math.sin(t * 9) * 0.08;
-  g.fillStyle(tint(SAVOR.white), alpha * 0.25);
-  g.fillCircle(x, y, r * 1.5 * p);
+export function drawOven(
+  g: Phaser.GameObjects.Graphics, x: number, y: number, t: number, open: number, heat: number, alpha: number, col: ColorFn,
+): void {
+  // Shadow.
+  g.fillStyle(0x000000, 0.28 * alpha);
+  g.fillEllipse(x, y + 20, 56, 14);
+  // Feet.
+  g.fillStyle(col(SAVOR.ovenDark), alpha);
+  g.fillRect(x - 20, y + 13, 6, 6);
+  g.fillRect(x + 14, y + 13, 6, 6);
+  // Chimney with smoke.
+  g.fillStyle(col(SAVOR.ovenDark), alpha);
+  g.fillRect(x + 10, y - 32, 8, 14);
+  g.fillStyle(col(SAVOR.ovenLit), alpha);
+  g.fillRect(x + 9, y - 34, 10, 3);
   for (let i = 0; i < 3; i++) {
-    const a = -Math.PI / 2 + (i - 1) * 0.55;
-    saltShard(g, tint, x + Math.cos(a) * r * 0.3, y + Math.sin(a) * r * 0.3, a, r * 1.6 * p, r * 0.42, alpha);
+    const k = (t * 0.6 + i / 3) % 1;
+    g.fillStyle(col(SAVOR.steam), 0.35 * (1 - k) * alpha);
+    g.fillCircle(x + 14 + Math.sin(t * 2 + i) * 3, y - 36 - k * 22, 3 + k * 4);
   }
+  // Body.
+  g.fillStyle(col(SAVOR.ovenDark), alpha);
+  g.fillRoundedRect(x - 25, y - 22, 50, 38, 6);
+  g.fillStyle(col(SAVOR.oven), alpha);
+  g.fillRoundedRect(x - 23, y - 20, 46, 34, 5);
+  g.fillStyle(col(SAVOR.ovenLit), alpha * 0.7);
+  g.fillRoundedRect(x - 21, y - 19, 42, 4, 2);
+  // Knobs.
+  for (const dx of [-14, -6, 2]) {
+    g.fillStyle(col(SAVOR.ovenDark), alpha);
+    g.fillCircle(x + dx, y - 12, 2.4);
+    g.fillStyle(col(SAVOR.steel), alpha);
+    g.fillCircle(x + dx - 0.5, y - 12.5, 1.2);
+  }
+  // Fire inside, glimpsed through the door.
+  const fire = 0.55 + 0.45 * heat;
+  g.fillStyle(col(SAVOR.ovenDark), alpha);
+  g.fillRoundedRect(x - 17, y - 6, 34, 18, 3);
+  for (let i = 0; i < 5; i++) {
+    const fx = x - 12 + i * 6;
+    const fh = (5 + 4 * Math.sin(t * 9 + i * 1.7)) * fire;
+    g.fillStyle(col(SAVOR.fire), 0.9 * alpha);
+    g.fillTriangle(fx - 3, y + 11, fx + 3, y + 11, fx, y + 11 - fh - 3);
+    g.fillStyle(col(SAVOR.fireHot), 0.9 * alpha);
+    g.fillTriangle(fx - 1.5, y + 11, fx + 1.5, y + 11, fx, y + 11 - fh * 0.6);
+  }
+  // The door: a window panel that swings down when open.
+  if (open < 0.95) {
+    const dh = 18 * (1 - open);
+    g.fillStyle(col(SAVOR.ovenLit), alpha);
+    g.fillRoundedRect(x - 18, y - 6 + (18 - dh), 36, dh, 3);
+    g.fillStyle(col(SAVOR.fire), (0.35 + 0.3 * heat) * alpha);
+    g.fillRoundedRect(x - 13, y - 3 + (18 - dh) * 1.0, 26, Math.max(0, dh - 6), 2);
+    g.fillStyle(col(SAVOR.steel), alpha);
+    g.fillRect(x - 8, y - 5 + (18 - dh), 16, 1.6);
+  } else {
+    g.fillStyle(col(SAVOR.ovenLit), alpha);
+    g.fillRoundedRect(x - 18, y + 12, 36, 5, 2);
+  }
+  // Heat glow.
+  g.fillStyle(col(SAVOR.fire), 0.12 * heat * alpha);
+  g.fillCircle(x, y + 3, 34);
 }
 
-/** Sugar Rush's screen: rainbow edges, a speed-line tunnel and a hue wash, on a fixed-to-camera layer. */
-export function rushScreen(g: Phaser.GameObjects.Graphics, tint: ColorFn, w: number, h: number, t: number, k: number): void {
-  if (k <= 0) return;
-  const cx = w / 2;
-  const cy = h / 2;
-  // A hue wash that cycles.
-  const hue = RAINBOW[Math.floor(t * 4) % RAINBOW.length];
-  g.fillStyle(tint(hue), 0.05 * k);
-  g.fillRect(-w * 0.25, -h * 0.25, w * 1.5, h * 1.5);
-  // Rainbow bands round the edge.
-  for (let i = 0; i < RAINBOW.length; i++) {
-    const inset = i * 7;
-    g.lineStyle(7, tint(RAINBOW[(i + Math.floor(t * 10)) % RAINBOW.length]), 0.22 * k);
-    g.strokeRect(inset - 40, inset - 40, w + 80 - inset * 2, h + 80 - inset * 2);
+// ── Customers ────────────────────────────────────────────────────────────────
+
+const CUSTOMER_TINTS = [0x7fc8ff, 0xffb35a, 0x9be37a, 0xc9a2ff, 0xff8fa8, 0xffe07a, 0x7ae0d0, 0xd9b38c];
+
+export interface CustomerLook {
+  seed: number;
+  /** Where they look. */
+  look: number;
+  /** 0 calm … 1 furious (timer running out). */
+  mood: number;
+  /** Walking: feet swing. */
+  walk: number;
+  /** 0…1 bounce of delight (just fed). */
+  happy: number;
+  alpha: number;
+  scale?: number;
+}
+
+/** A customer: a critter orb with ball feet and big eyes; the seed picks colour and a hat. */
+export function drawCustomer(g: Phaser.GameObjects.Graphics, x: number, y: number, c: CustomerLook, col: ColorFn): void {
+  const s = c.scale ?? 1;
+  const base = col(CUSTOMER_TINTS[Math.floor(c.seed) % CUSTOMER_TINTS.length]);
+  const hop = -Math.abs(Math.sin(c.walk * 9)) * 3 * s - c.happy * 6 * s;
+  const r = 11 * s;
+  const by = y + hop;
+  g.fillStyle(0x000000, 0.22 * c.alpha);
+  g.fillEllipse(x, y + r + 2 * s, r * 1.8, r * 0.5);
+  const sw = Math.sin(c.walk * 9) * 3 * s;
+  drawCritterBall(g, x - r * 0.5 + sw, y + r * 0.9, 3.6 * s, shadeDark(base, 0.15), c.alpha);
+  drawCritterBall(g, x + r * 0.5 - sw, y + r * 0.9, 3.6 * s, shadeDark(base, 0.15), c.alpha);
+  drawCritterOrb(g, x, by, r, base, c.alpha);
+  // Hats by seed: none, a cap, a bow, a top hat.
+  const hat = Math.floor(c.seed * 7) % 4;
+  if (hat === 1) {
+    g.fillStyle(col(0x3a6ad8), c.alpha);
+    g.fillEllipse(x, by - r * 0.78, r * 1.4, r * 0.7);
+    g.fillRect(x, by - r * 0.86, r * 0.95, r * 0.24);
+  } else if (hat === 2) {
+    g.fillStyle(col(0xff4f8a), c.alpha);
+    g.fillTriangle(x + r * 0.25, by - r * 0.8, x + r * 0.85, by - r * 1.05, x + r * 0.85, by - r * 0.5);
+    g.fillTriangle(x + r * 0.25, by - r * 0.8, x - r * 0.3, by - r * 1.05, x - r * 0.3, by - r * 0.5);
+    g.fillCircle(x + r * 0.25, by - r * 0.8, r * 0.18);
+  } else if (hat === 3) {
+    g.fillStyle(col(0x2a2228), c.alpha);
+    g.fillRect(x - r * 0.75, by - r * 0.92, r * 1.5, r * 0.18);
+    g.fillRect(x - r * 0.45, by - r * 1.6, r * 0.9, r * 0.72);
   }
-  // Speed lines rushing out of the centre.
-  for (let i = 0; i < 26; i++) {
-    const a = (i / 26) * TAU + Math.sin(i * 7.7) * 0.2;
-    const ph = (t * 1.6 + i * 0.137) % 1;
-    const d0 = 160 + ph * 420;
-    const d1 = d0 + 40 + ph * 70;
-    g.lineStyle(2 + ph * 2, tint(RAINBOW[i % RAINBOW.length]), 0.35 * k * ph);
-    g.lineBetween(cx + Math.cos(a) * d0, cy + Math.sin(a) * d0, cx + Math.cos(a) * d1, cy + Math.sin(a) * d1);
+  drawCritterEyes(g, x, by, r, c.look, c.alpha, { brow: c.mood > 0.6 ? 1 : 0, squint: c.happy > 0.2 ? 0.6 : 0 });
+  drawCritterGlint(g, x, by, r, c.alpha);
+  // Mouth: a smile when happy, a flat line when cross.
+  g.lineStyle(1.2 * s, col(SAVOR.ink), c.alpha);
+  g.beginPath();
+  if (c.mood > 0.6) {
+    g.arc(x, by + r * 0.65, r * 0.28, Math.PI * 1.15, Math.PI * 1.85);
+  } else {
+    g.arc(x, by + r * 0.25, r * 0.28, 0.25, Math.PI - 0.25);
+  }
+  g.strokePath();
+}
+
+/** An order bubble under a customer: the foods they want and a patience bar. */
+export function drawOrderBubble(
+  g: Phaser.GameObjects.Graphics, x: number, y: number, order: Food[], strict: boolean[], timer: number, alpha: number, col: ColorFn,
+): void {
+  const w = 10 + order.length * 20;
+  const h = 26;
+  g.fillStyle(col(SAVOR.ink), 0.35 * alpha);
+  g.fillRoundedRect(x - w / 2 + 1, y + 1, w, h, 7);
+  g.fillStyle(col(SAVOR.bubble), 0.96 * alpha);
+  g.fillRoundedRect(x - w / 2, y, w, h, 7);
+  g.fillTriangle(x - 5, y + 1, x + 5, y + 1, x, y - 6);
+  order.forEach((f, i) => {
+    const fx = x - w / 2 + 15 + i * 20;
+    drawFood(g, fx, y + 11, f, 0.82, alpha, col);
+    if (!strict[i]) return;
+    // "Has to be cooked": a little flame tag.
+    g.fillStyle(col(SAVOR.fire), alpha);
+    g.fillTriangle(fx + 5, y + 6, fx + 9, y + 6, fx + 7, y + 1);
+  });
+  // Patience bar.
+  const bw = w - 10;
+  const c = timer > 0.5 ? SAVOR.timerOk : timer > 0.25 ? SAVOR.timerMid : SAVOR.timerLow;
+  g.fillStyle(col(SAVOR.ink), 0.5 * alpha);
+  g.fillRoundedRect(x - bw / 2, y + h - 5, bw, 3.4, 1.7);
+  g.fillStyle(col(c), alpha);
+  g.fillRoundedRect(x - bw / 2, y + h - 5, Math.max(1, bw * Phaser.Math.Clamp(timer, 0, 1)), 3.4, 1.7);
+}
+
+/** A five-pointed star. */
+export function drawStar(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, color: number, alpha: number, rot = 0): void {
+  const pts: Phaser.Math.Vector2[] = [];
+  for (let i = 0; i < 10; i++) {
+    const a = rot - Math.PI / 2 + (i * Math.PI) / 5;
+    const rr = i % 2 === 0 ? r : r * 0.45;
+    pts.push(new Phaser.Math.Vector2(x + Math.cos(a) * rr, y + Math.sin(a) * rr));
+  }
+  g.fillStyle(color, alpha);
+  g.fillPoints(pts, true);
+}
+
+/** The restaurant's star sign: five stars, filled to `stars` (0…5, halves shown). */
+export function drawStarSign(g: Phaser.GameObjects.Graphics, x: number, y: number, stars: number, alpha: number, col: ColorFn): void {
+  g.fillStyle(col(SAVOR.handle), 0.92 * alpha);
+  g.fillRoundedRect(x - 46, y - 9, 92, 18, 5);
+  g.lineStyle(1.2, col(SAVOR.handleLit), alpha);
+  g.strokeRoundedRect(x - 46, y - 9, 92, 18, 5);
+  for (let i = 0; i < 5; i++) {
+    const sx = x - 34 + i * 17;
+    drawStar(g, sx, y, 6.5, col(SAVOR.starDim), alpha);
+    const fill = Phaser.Math.Clamp(stars - i, 0, 1);
+    if (fill >= 0.99) drawStar(g, sx, y, 6.5, col(SAVOR.star), alpha);
+    else if (fill > 0.01) drawStar(g, sx, y, 6.5 * (0.4 + 0.6 * fill), col(SAVOR.star), alpha);
   }
 }
 
@@ -382,474 +409,269 @@ export function rushScreen(g: Phaser.GameObjects.Graphics, tint: ColorFn, w: num
 export class SavorFx extends FxBase {
   constructor(scene: Phaser.Scene, tint: ColorFn) { super(scene, tint); }
 
-  /** The bomb leaves the hand: a puff of icing sugar and a ribbon flick. */
-  slamLaunch(x: number, y: number, ang: number): void {
-    this.anim(8.5, 240, (g, t) => {
-      sugarCloud(g, this.tint, x + Math.cos(ang) * 6 * t, y + Math.sin(ang) * 6 * t, 6 + easeOut(t) * 10, t, 1 - t, 3);
-      g.lineStyle(2, this.tint(SAVOR.punch), (1 - t) * 0.8);
-      g.strokeCircle(x, y, 4 + t * 12);
+  /** Season: a cone of salt, pepper and herb flecks thrown off the hand. */
+  seasonCone(x: number, y: number, ang: number, range: number, half: number): void {
+    const col = this.tint;
+    const flecks = Array.from({ length: 46 }, () => ({
+      a: ang + (Math.random() * 2 - 1) * half,
+      d: 0.35 + Math.random() * 0.65,
+      c: [SAVOR.pepper, SAVOR.salt, SAVOR.herb, SAVOR.fire][Math.floor(Math.random() * 4)],
+      r: 1 + Math.random() * 1.6,
+    }));
+    this.anim(7, 420, (g, t) => {
+      const e = easeOut(t);
+      g.fillStyle(col(SAVOR.salt), 0.14 * (1 - t));
+      g.slice(x, y, range * e, ang - half, ang + half, false);
+      g.fillPath();
+      for (const f of flecks) {
+        const d = range * f.d * e;
+        g.fillStyle(col(f.c), (1 - t) * 0.95);
+        g.fillCircle(x + Math.cos(f.a) * d, y + Math.sin(f.a) * d, f.r);
+      }
     });
   }
 
-  /** The sugar bomb goes off: flash, lumpy body, rings, sprinkle shrapnel, settling cloud. */
-  slamBurst(x: number, y: number, r: number): void {
-    this.anim(9, 520, (g, t) => {
-      const e = easeOut(t);
-      if (t < 0.25) {
-        g.fillStyle(this.tint(SAVOR.white), (1 - t * 4) * 0.9);
-        g.fillCircle(x, y, r * 0.5 * (0.6 + t * 2));
-      }
-      sugarCloud(g, this.tint, x, y, r * (0.35 + e * 0.7), t * 2, (1 - easeIn(t)) * 0.95, 7);
-      for (let ring = 0; ring < 2; ring++) {
-        const k = Math.max(0, t - ring * 0.15) / (1 - ring * 0.15);
-        if (k <= 0) continue;
-        const rr = r * (0.3 + easeOut(k) * 0.9);
-        const segs = Math.max(14, Math.floor(rr / 3));
-        g.lineStyle(3 - ring, this.tint(ring ? SAVOR.punch : SAVOR.sugar), (1 - k) * 0.85);
-        g.beginPath();
-        for (let i = 0; i <= segs; i++) {
-          const a = (i / segs) * TAU;
-          const j = rr + Math.sin(i * 3.7 + ring) * 2.5;
-          if (i === 0) g.moveTo(x + Math.cos(a) * j, y + Math.sin(a) * j); else g.lineTo(x + Math.cos(a) * j, y + Math.sin(a) * j);
-        }
-        g.strokePath();
-      }
-      for (let i = 0; i < 14; i++) {
-        const a = (i / 14) * TAU + i * 0.37;
-        const d = r * (0.2 + e * (0.9 + (i % 3) * 0.15));
-        g.fillStyle(this.tint(RAINBOW[i % RAINBOW.length]), 1 - t);
-        g.fillRect(x + Math.cos(a) * d - 1.5, y + Math.sin(a) * d - 0.8, 3, 1.6);
-      }
-    });
-    this.scene.cameras.main.shake(90, 0.003);
-  }
-
-  /** A bag of sweets torn open: the bag puffs and wrappers flick out. */
-  bagBurst(x: number, y: number): void {
-    this.anim(8.5, 360, (g, t) => {
-      const e = easeOut(t);
-      g.fillStyle(this.tint(SAVOR.punchLit), (1 - t) * 0.9);
-      g.fillRoundedRect(x - 9, y - 12 - e * 6, 18, 16, 4);
-      g.fillStyle(this.tint(SAVOR.punch), (1 - t));
-      g.fillRect(x - 9, y - 12 - e * 6, 18, 3);
+  /** A paste lump turning into food: a poof of flecks and a sparkle. */
+  transmute(x: number, y: number, color: number): void {
+    const col = this.tint;
+    this.flashIn(x, y, 14, SAVOR.white, color, 8);
+    this.anim(8, 460, (g, t) => {
       for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * TAU - Math.PI / 2;
-        const d = 6 + e * 26;
-        g.fillStyle(this.tint(RAINBOW[i % RAINBOW.length]), 1 - t);
-        g.fillTriangle(x + Math.cos(a) * d, y + Math.sin(a) * d, x + Math.cos(a + 0.3) * (d - 5), y + Math.sin(a + 0.3) * (d - 5),
-          x + Math.cos(a - 0.3) * (d - 5), y + Math.sin(a - 0.3) * (d - 5));
-      }
-    });
-  }
-
-  /** A candy eaten: a pop of its own colour and a ring of grains. */
-  pickup(x: number, y: number, kind: CandyKind): void {
-    const col = kind === 'rainbow' ? SAVOR.violet : CANDY_COLOR[kind];
-    this.anim(9, 360, (g, t) => {
-      const e = easeOut(t);
-      g.lineStyle(3 * (1 - t) + 0.5, this.tint(col), 1 - t);
-      g.strokeCircle(x, y, 6 + e * 22);
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * TAU;
-        const d = 4 + e * 18;
-        g.fillStyle(this.tint(kind === 'rainbow' ? RAINBOW[i % RAINBOW.length] : col), 1 - t);
+        const a = (i / 8) * TAU + 0.4;
+        const d = 6 + 20 * easeOut(t);
+        g.fillStyle(col(i % 2 ? color : SAVOR.salt), 1 - t);
         g.fillCircle(x + Math.cos(a) * d, y + Math.sin(a) * d, 2 * (1 - t) + 0.6);
       }
     });
   }
 
-  /** Blood sugar pulled out of a body: a stream of grains from victim to caster, forming a cube. */
-  drain(fromX: number, fromY: number, toX: number, toY: number): void {
-    this.anim(9.5, 520, (g, t) => {
-      for (let i = 0; i < 10; i++) {
-        const k = Phaser.Math.Clamp(t * 1.6 - i * 0.06, 0, 1);
-        if (k <= 0 || k >= 1) continue;
-        const bend = Math.sin(k * Math.PI) * 26 * (i % 2 ? 1 : -1);
-        const nx = -(toY - fromY);
-        const ny = toX - fromX;
-        const nl = Math.hypot(nx, ny) || 1;
-        const px = fromX + (toX - fromX) * k + (nx / nl) * bend;
-        const py = fromY + (toY - fromY) * k + (ny / nl) * bend;
-        sugarGrain(g, this.tint, px, py, 3, 1, t + i);
-      }
-      g.lineStyle(2, this.tint(SAVOR.cinnamon), (1 - t) * 0.8);
-      g.strokeCircle(fromX, fromY, 10 + t * 16);
-    });
-  }
-
-  /** Caring Share lands: a chocolate splat, then a golden ribbon of borrowed buffs. */
-  chocoSplat(x: number, y: number): void {
-    this.anim(9, 460, (g, t) => {
-      const e = easeOut(t);
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * TAU + 0.2;
-        const d = 6 + e * (18 + (i % 3) * 6);
-        g.fillStyle(this.tint(i % 2 ? SAVOR.chocoLit : SAVOR.choco), 1 - t);
-        g.fillCircle(x + Math.cos(a) * d, y + Math.sin(a) * d, 4 * (1 - t) + 1);
-      }
-      g.lineStyle(2.4, this.tint(SAVOR.lemon), (1 - t));
-      g.strokeCircle(x, y, 10 + e * 26);
-    });
-  }
-
-  /** A sugar crash: the borrowed glow drains out downward, grey. */
-  crash(x: number, y: number): void {
-    this.anim(9, 620, (g, t) => {
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * TAU;
-        const px = x + Math.cos(a) * 14;
-        const py = y + Math.sin(a) * 10 + easeIn(t) * 26;
-        g.fillStyle(this.tint(SAVOR.saltDark), (1 - t) * 0.8);
-        g.fillCircle(px, py, 3 * (1 - t) + 1);
-      }
-      g.lineStyle(2, this.tint(SAVOR.licoriceHi), 1 - t);
-      g.strokeEllipse(x, y + 16, 30 + t * 20, 8 + t * 4);
-    });
-  }
-
-  /** Sugar Rush ignites: a rainbow ring, a burst of sweets, a flash. */
-  rushIgnite(x: number, y: number): void {
-    this.anim(9.5, 700, (g, t) => {
-      const e = easeOut(t);
-      for (let i = 0; i < RAINBOW.length; i++) {
-        g.lineStyle(4, this.tint(RAINBOW[i]), (1 - t) * 0.9);
-        g.strokeCircle(x, y, 14 + e * (60 + i * 9));
-      }
-      if (t < 0.2) { g.fillStyle(this.tint(SAVOR.white), 1 - t * 5); g.fillCircle(x, y, 26); }
-    });
-    this.scene.cameras.main.flash(180, 255, 220, 250);
-  }
-
-  /** Space: the body flips between sugar and salt in a puff of the new one. */
-  shift(x: number, y: number, to: SavorForm): void {
-    this.anim(9, 380, (g, t) => {
-      const e = easeOut(t);
-      if (to === 'sugar') {
-        sugarCloud(g, this.tint, x, y, 14 + e * 18, t, (1 - t) * 0.85, 11);
-      } else {
-        for (let i = 0; i < 8; i++) {
-          const a = (i / 8) * TAU + 0.2;
-          saltShard(g, this.tint, x + Math.cos(a) * (8 + e * 22), y + Math.sin(a) * (8 + e * 22), a, 10 * (1 - t) + 3, 2.5, 1 - t);
-        }
-      }
-      g.lineStyle(2, this.tint(to === 'sugar' ? SAVOR.punch : SAVOR.saltEdge), 1 - t);
-      g.strokeCircle(x, y, 18 + e * 14);
-    });
-  }
-
-  /** A salt shard leaves the hand: a crack of white and a few flecks. */
-  sliceLaunch(x: number, y: number, ang: number): void {
-    this.anim(8.5, 180, (g, t) => {
-      for (let i = 0; i < 5; i++) {
-        const a = ang + Math.PI + (i - 2) * 0.45;
-        const d = 3 + easeOut(t) * 12;
-        g.fillStyle(this.tint(i % 2 ? SAVOR.salt : SAVOR.saltShade), 1 - t);
-        g.fillRect(x + Math.cos(a) * d - 1, y + Math.sin(a) * d - 1, 2, 2);
-      }
-      g.lineStyle(1.6, this.tint(SAVOR.saltEdge), 1 - t);
-      g.lineBetween(x, y, x + Math.cos(ang) * (10 + t * 16), y + Math.sin(ang) * (10 + t * 16));
-    });
-  }
-
-  /** A salt shard shatters on a body or a wall. */
-  shatter(x: number, y: number, ang: number, big = false): void {
-    const n = big ? 12 : 7;
-    this.anim(9, big ? 420 : 280, (g, t) => {
-      const e = easeOut(t);
-      for (let i = 0; i < n; i++) {
-        const a = ang + Math.PI + (i / n - 0.5) * 2.4;
-        const d = 4 + e * (big ? 34 : 20);
-        saltShard(g, this.tint, x + Math.cos(a) * d, y + Math.sin(a) * d, a, (big ? 9 : 6) * (1 - t) + 2, 2, 1 - t);
-      }
-      g.fillStyle(this.tint(SAVOR.white), (1 - t) * 0.7);
-      g.fillCircle(x, y, (big ? 10 : 6) * (1 - t));
-    });
-  }
-
-  /** The shield cracks to nothing. */
-  shieldBreak(x: number, y: number): void {
-    this.anim(9, 420, (g, t) => {
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * TAU;
-        const d = 24 + easeOut(t) * 22;
-        saltShard(g, this.tint, x + Math.cos(a) * d, y + Math.sin(a) * d, a, 8 * (1 - t) + 2, 2.2, 1 - t);
-      }
-    });
-  }
-
-  /** Salt in the Wounds: a cone of glittering spray, redder the harder it stings. */
-  woundSpray(x: number, y: number, ang: number, half: number, range: number, sting: number): void {
-    this.anim(9, 380, (g, t) => {
-      const e = easeOut(t);
-      g.fillStyle(this.tint(SAVOR.salt), (1 - t) * 0.22);
-      g.slice(x, y, range * e, ang - half, ang + half, false);
-      g.fillPath();
-      for (let i = 0; i < 26; i++) {
-        const a = ang + (((i * 37) % 26) / 26 - 0.5) * half * 2;
-        const d = range * e * (0.35 + ((i * 13) % 10) / 15);
-        g.fillStyle(this.tint(i % 3 === 0 && sting > 0.3 ? SAVOR.zoneRed : SAVOR.saltEdge), (1 - t));
-        g.fillRect(x + Math.cos(a) * d - 1.2, y + Math.sin(a) * d - 1.2, 2.4, 2.4);
-      }
-    });
-  }
-
-  /** The wound stings: a red flare on the body, sized by the damage. */
-  sting(x: number, y: number, k: number): void {
-    this.anim(9.2, 320, (g, t) => {
-      g.lineStyle(2 + k * 3, this.tint(SAVOR.zoneRed), (1 - t));
+  /** The oven slamming down: dust ring, cracks, a bang of heat. */
+  ovenSlam(x: number, y: number, r: number): void {
+    const col = this.tint;
+    this.flashIn(x, y, r * 0.5, SAVOR.fireHot, SAVOR.fire, 6);
+    this.anim(3.4, 520, (g, t) => {
+      g.lineStyle(3 * (1 - t), col(SAVOR.ovenDark), 0.7 * (1 - t));
+      g.strokeEllipse(x, y + 12, r * 2 * easeOut(t), r * 0.9 * easeOut(t));
       for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * TAU + 0.4;
-        g.lineBetween(x + Math.cos(a) * 6, y + Math.sin(a) * 6, x + Math.cos(a) * (12 + k * 14 * easeOut(t)), y + Math.sin(a) * (12 + k * 14 * easeOut(t)));
+        const a = (i / 6) * TAU + 0.3;
+        g.lineStyle(2, col(SAVOR.ovenDark), 0.6 * (1 - t));
+        g.lineBetween(x + Math.cos(a) * 18, y + 12 + Math.sin(a) * 7, x + Math.cos(a) * (24 + r * 0.5 * t), y + 12 + Math.sin(a) * (9 + r * 0.2 * t));
       }
     });
-  }
-
-  /** Spears break the floor under someone. */
-  spearsErupt(x: number, y: number): void {
-    this.anim(9, 520, (g, t) => {
-      const e = easeOut(Math.min(1, t * 2));
-      g.fillStyle(this.tint(SAVOR.saltRim), (1 - t) * 0.6);
-      g.fillEllipse(x, y + 12, 50, 14);
-      for (let i = 0; i < 5; i++) {
-        const ox = (i - 2) * 9;
-        saltSpear(g, this.tint, x + ox, y + 14, 40 + (2 - Math.abs(i - 2)) * 14, e, 1 - easeIn(t), -ox * 0.006);
-      }
-    });
-    this.scene.cameras.main.shake(160, 0.006);
-  }
-
-  /** A coat soaked up from an enemy's buffs. */
-  coatFlash(x: number, y: number, cols: number[]): void {
-    this.anim(9.3, 360, (g, t) => {
-      cols.forEach((c, i) => {
-        g.lineStyle(3, this.tint(c), 1 - t);
-        g.strokeCircle(x, y, 8 + i * 5 + easeOut(t) * 14);
-      });
-    });
-  }
-
-  /** A sparkle of salt over sweets — the salted state. */
-  salted(x: number, y: number): void {
-    this.anim(9.3, 480, (g, t) => {
+    this.anim(6.5, 640, (g, t) => {
       for (let i = 0; i < 10; i++) {
         const a = (i / 10) * TAU;
-        const d = 10 + easeOut(t) * 26;
-        g.fillStyle(this.tint(SAVOR.saltEdge), 1 - t);
-        g.fillRect(x + Math.cos(a) * d - 1.2, y + Math.sin(a) * d - 1.2 - t * 8, 2.4, 2.4);
+        const d = 14 + r * easeOut(t);
+        g.fillStyle(col(SAVOR.steam), 0.45 * (1 - t));
+        g.fillCircle(x + Math.cos(a) * d, y + 10 + Math.sin(a) * d * 0.4, 5 + 6 * t);
       }
+    });
+  }
+
+  /** Something hot spat out of the oven: a puff of smoke and embers. */
+  spit(x: number, y: number, ang: number): void {
+    const col = this.tint;
+    this.anim(6.5, 520, (g, t) => {
+      for (let i = 0; i < 9; i++) {
+        const a = ang + (i - 4) * 0.16;
+        const d = 10 + 60 * easeOut(t) * (0.6 + (i % 3) * 0.2);
+        g.fillStyle(col(i % 2 ? SAVOR.fire : SAVOR.fireHot), 1 - t);
+        g.fillCircle(x + Math.cos(a) * d, y + Math.sin(a) * d, 2.2 * (1 - t) + 0.5);
+        g.fillStyle(col(SAVOR.steam), 0.3 * (1 - t));
+        g.fillCircle(x + Math.cos(a) * d * 0.7, y + Math.sin(a) * d * 0.7, 4 + 5 * t);
+      }
+    });
+  }
+
+  /** A meal landing: sauce splat and crumbs. */
+  splat(x: number, y: number, color: number): void {
+    const col = this.tint;
+    this.anim(4, 700, (g, t) => {
+      g.fillStyle(col(color), 0.6 * (1 - t));
+      g.fillEllipse(x, y, 26 + 10 * t, 12 + 4 * t);
+      for (let i = 0; i < 7; i++) {
+        const a = i * 0.9;
+        const d = 8 + 18 * easeOut(t);
+        g.fillStyle(col(color), 1 - t);
+        g.fillCircle(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.6, 2.2);
+      }
+    });
+  }
+
+  /** A served customer: hearts and a gold star popping up. */
+  served(x: number, y: number, good: boolean): void {
+    const col = this.tint;
+    this.anim(9, 800, (g, t) => {
+      const yy = y - 26 * easeOut(t);
+      if (good) drawStar(g, x, yy - 8, 7 * (1 - t * 0.3), col(SAVOR.star), 1 - t, t * 3);
+      for (let i = 0; i < 4; i++) {
+        const a = -Math.PI / 2 + (i - 1.5) * 0.6;
+        const d = 10 + 18 * easeOut(t);
+        g.fillStyle(col(good ? SAVOR.rawMeatLit : SAVOR.paste), 1 - t);
+        g.fillCircle(x + Math.cos(a) * d, y + Math.sin(a) * d, 2.4);
+      }
+    });
+  }
+
+  /** A customer who gave up: an angry puff. */
+  stormOff(x: number, y: number): void {
+    const col = this.tint;
+    this.anim(9, 600, (g, t) => {
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * TAU;
+        g.fillStyle(col(SAVOR.paste), 0.6 * (1 - t));
+        g.fillCircle(x + Math.cos(a) * 14 * easeOut(t), y + Math.sin(a) * 10 * easeOut(t), 5 + 4 * t);
+      }
+      g.lineStyle(2, col(SAVOR.timerLow), 1 - t);
+      g.lineBetween(x - 5, y - 20 - 6 * t, x + 5, y - 14 - 6 * t);
+      g.lineBetween(x + 5, y - 20 - 6 * t, x - 5, y - 14 - 6 * t);
+    });
+  }
+
+  /** A cleaver striking a wall: sparks. */
+  clang(x: number, y: number, ang: number): void {
+    const col = this.tint;
+    this.anim(7, 260, (g, t) => {
+      for (let i = 0; i < 6; i++) {
+        const a = ang + Math.PI + (i - 2.5) * 0.4;
+        const d = 4 + 16 * easeOut(t);
+        g.lineStyle(1.4, col(i % 2 ? SAVOR.fireHot : SAVOR.steelLit), 1 - t);
+        g.lineBetween(x + Math.cos(a) * d * 0.5, y + Math.sin(a) * d * 0.5, x + Math.cos(a) * d, y + Math.sin(a) * d);
+      }
+    });
+  }
+
+  /** Feeding yourself (Lunch Rush): food dissolving into sparkles of each buff colour. */
+  gulp(x: number, y: number, colors: number[]): void {
+    const col = this.tint;
+    this.anim(8, 700, (g, t) => {
+      colors.forEach((c, i) => {
+        for (let k = 0; k < 5; k++) {
+          const a = (k / 5) * TAU + i;
+          const d = 30 * (1 - easeOut(t));
+          g.fillStyle(col(c), 1 - t * 0.7);
+          g.fillCircle(x + Math.cos(a) * d, y - 30 * (1 - t) + Math.sin(a) * d * 0.5, 2.2);
+        }
+      });
     });
   }
 }
 
-// ── The rig ──────────────────────────────────────────────────────────────────
+/** The colour that stands for a food in effects. */
+export function foodColor(f: Food): number {
+  if (f.kind === 'wheat') return f.cooked ? SAVOR.bread : SAVOR.wheat;
+  if (f.kind === 'meat') return f.cooked ? SAVOR.meat : SAVOR.rawMeat;
+  return f.cooked ? SAVOR.vegCooked : SAVOR.carrot;
+}
 
-const SUGAR_HANDS = [
-  { r: 9, color: SAVOR.sparkle, alpha: 0.2 },
-  { r: 6.6, color: SAVOR.sugarRim, alpha: 1 },
-  { r: 5.4, color: SAVOR.sugar, alpha: 1 },
-  { r: 1.7, color: SAVOR.white, alpha: 0.95, ox: -1.5, oy: -1.6 },
-];
-const SALT_HAND_COLORS = [SAVOR.saltShade, SAVOR.saltRim, SAVOR.salt, SAVOR.saltEdge];
+// ── The cook ─────────────────────────────────────────────────────────────────
 
-const SAVOR_AVATAR: AvatarSpec = {
-  hands: SUGAR_HANDS,
-  eyeWhite: SAVOR.white,
-  eyePupil: SAVOR.ink,
-  squash: { div: 15, x: 0.4, y: 0.24 },
-};
-
-/**
- * One body, two characters. The sprite underneath is a white sugar orb; Salt paints its facets
- * over it in `drawBody`, and swaps the hands to crystal. Sugar wears the sugar cane on its back
- * (drawn in the glow layer, under the sprite, so only the crook shows over the shoulder) and a
- * smile; Salt wears a crown of salt spikes, a black scar across its left eye, and a scowl.
- */
 export class SavorAvatar extends BaseAvatar {
-  private form: SavorForm = 'sugar';
-  private cubes = 0;
-  private shieldK = 0;
-  private rush = 0;
+  /** The food balanced on the plate, bottom first. */
+  private stack: Food[] = [];
+  /** Cleavers still in hand (0–3): the held one is drawn while any are left. */
+  private knives = 3;
+  private jiggle = 0;
 
   constructor(scene: Phaser.Scene, tint: ColorFn, depth = 6) {
     super(scene, tint, depth, SAVOR_AVATAR);
   }
 
-  setForm(form: SavorForm): void {
-    if (form === this.form) return;
-    this.form = form;
-    for (let layer = 0; layer < 4; layer++) {
-      const col = form === 'salt' ? SALT_HAND_COLORS[layer] : SUGAR_HANDS[layer].color;
-      this.forEachHandLayer(layer, (arc) => arc.setFillStyle(this.tint(col), arc.fillAlpha));
-    }
+  setStack(stack: Food[]): void {
+    if (stack.length !== this.stack.length) this.jiggle = 1;
+    this.stack = stack.slice();
   }
+  setKnives(n: number): void { this.knives = n; }
 
-  /** Sugar cubes floating over the head — one per drain this match. */
-  setCubes(n: number): void { this.cubes = n; }
-  /** 0..1, how close the salt crust is to full. */
-  setShield(k: number): void { this.shieldK = k; }
-  /** Sugar Rush: 0..1. */
-  setRush(k: number): void { this.rush = k; this.setIntensity(k > 0 ? 1.4 : 1); }
+  update(delta: number, x: number, y: number, alpha: number): void {
+    this.jiggle = Math.max(0, this.jiggle - delta / 420);
+    super.update(delta, x, y, alpha);
+  }
 
   protected applyMastery(on: boolean): void {
-    // Savor has no mastery yet. The tell is ready: the glints turn gold.
-    this.forEachHandLayer(3, (arc) => arc.setFillStyle(this.tint(on ? SAVOR.lemon : SAVOR.white), 0.95));
+    // No mastery yet; the tell is ready — gold glints on the hands.
+    this.forEachHandLayer(3, (arc) => arc.setFillStyle(this.tint(on ? SAVOR.gold : SAVOR.white), 0.95));
   }
 
-  protected extraHoldPose(hold: ArmHold, side: number, idle: ArmPose): ArmPose | null {
-    void hold; void side; void idle;
-    return null;
-  }
-
-  protected drawGlow(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
-    g.fillStyle(this.tint(SAVOR.ink), a * 0.45);
-    g.fillEllipse(x, y + 18, 46, 13);
-    if (this.form === 'sugar') {
-      // The sugar cane backpack: slung diagonally behind the body, the crook over the right shoulder.
-      const bx = x - 12;
-      const by = y + 14;
-      const tx = x + 9;
-      const ty = y - 24;
-      g.lineStyle(7, this.tint(SAVOR.caneRedDark), alpha);
-      g.lineBetween(bx, by, tx, ty);
-      g.lineStyle(5.5, this.tint(SAVOR.caneWhite), alpha);
-      g.lineBetween(bx, by, tx, ty);
-      // Stripes.
-      g.lineStyle(2.4, this.tint(SAVOR.caneRed), alpha);
-      for (let i = 0; i < 6; i++) {
-        const k = i / 6 + 0.05;
-        const px = bx + (tx - bx) * k;
-        const py = by + (ty - by) * k;
-        g.lineBetween(px - 2.6, py - 1.2, px + 2.6, py + 1.6);
-      }
-      // The crook.
-      g.lineStyle(5.5, this.tint(SAVOR.caneWhite), alpha);
-      g.beginPath();
-      g.arc(tx + 6, ty, 6, Math.PI, 0, false);
-      g.strokePath();
-      g.lineStyle(2.4, this.tint(SAVOR.caneRed), alpha);
-      g.beginPath();
-      g.arc(tx + 6, ty, 6, Math.PI * 1.1, Math.PI * 1.4, false);
-      g.strokePath();
-      g.beginPath();
-      g.arc(tx + 6, ty, 6, Math.PI * 1.65, Math.PI * 1.95, false);
-      g.strokePath();
-    } else if (this.shieldK > 0) {
-      // The salt crust building up round the body.
-      const r = 26 + this.shieldK * 6;
-      g.fillStyle(this.tint(SAVOR.salt), alpha * (0.12 + this.shieldK * 0.18));
-      g.fillCircle(x, y, r);
-    }
-    if (this.rush > 0) {
-      for (let i = 0; i < RAINBOW.length; i++) {
-        g.lineStyle(2, this.tint(RAINBOW[(i + Math.floor(this.t * 12)) % RAINBOW.length]), a * 0.6 * this.rush);
-        g.strokeCircle(x, y, 26 + i * 3);
-      }
+  protected drawGlow(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number): void {
+    const col = this.tint;
+    g.fillStyle(0x000000, 0.2 * a);
+    g.fillEllipse(x, y + 20, 40, 10);
+    g.fillStyle(col(SAVOR.body), 0.12 * a);
+    g.fillCircle(x, y, 30);
+    if (this.mastered) {
+      g.lineStyle(1.6, col(SAVOR.gold), 0.6 * a);
+      g.strokeEllipse(x, y + 19, 50, 13);
     }
   }
 
-  protected drawBody(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
-    void a;
-    if (this.form === 'sugar') {
-      // Glittering grains on the soft white body — the one bit of texture it gets.
-      const rnd = seeded(5);
-      for (let i = 0; i < 9; i++) {
-        const ang = rnd() * TAU;
-        const d = 6 + rnd() * 12;
-        const tw = 0.4 + 0.6 * Math.abs(Math.sin(this.t * 3 + i * 1.7));
-        g.fillStyle(this.tint(i % 3 ? SAVOR.sparkle : SAVOR.punchLit), alpha * tw);
-        g.fillRect(x + Math.cos(ang) * d - 0.9, y + Math.sin(ang) * d + 3 - 0.9, 1.8, 1.8);
-      }
-      return;
-    }
-    // Salt: the body goes hard. Grey facets over the white, edges caught by the light.
-    const R = 21;
-    g.fillStyle(this.tint(SAVOR.saltRim), alpha);
-    g.fillCircle(x, y, R + 0.5);
-    const facets = 7;
-    for (let i = 0; i < facets; i++) {
-      const a0 = (i / facets) * TAU - 0.3;
-      const a1 = ((i + 1) / facets) * TAU - 0.3;
-      const lit = Math.cos((a0 + a1) / 2 + 2.3);
-      const col = lit > 0.4 ? SAVOR.salt : lit > -0.3 ? SAVOR.saltShade : SAVOR.saltDark;
-      g.fillStyle(this.tint(col), alpha);
-      g.fillTriangle(x + 2, y - 3, x + Math.cos(a0) * R, y + Math.sin(a0) * R, x + Math.cos(a1) * R, y + Math.sin(a1) * R);
-    }
-    g.lineStyle(1, this.tint(SAVOR.saltEdge), alpha * 0.7);
-    for (let i = 0; i < facets; i++) {
-      const a0 = (i / facets) * TAU - 0.3;
-      g.lineBetween(x + 2, y - 3, x + Math.cos(a0) * R, y + Math.sin(a0) * R);
-    }
-    if (this.shieldK > 0) {
-      g.lineStyle(2 + this.shieldK * 2, this.tint(SAVOR.saltEdge), alpha * (0.4 + this.shieldK * 0.5));
-      g.strokeCircle(x, y, R + 3 + this.shieldK * 4);
-    }
-  }
+  protected drawExtras(g: Phaser.GameObjects.Graphics, x: number, y: number, _a: number, alpha: number): void {
+    const col = this.tint;
+    const t = this.t;
 
-  protected drawExtras(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
-    void a;
-    const look = this.facing;
-    const bob = Math.sin(this.t * 2.6) * 1.1;
-    const fx = x + Math.cos(look) * 2.4;
-    const fy = y + Math.sin(look) * 2 + bob;
-    if (this.form === 'sugar') {
-      // A wide happy smile and two pink cheeks.
-      g.lineStyle(2, this.tint(SAVOR.ink), alpha);
-      g.beginPath();
-      g.arc(fx, fy + 3, 6, 0.25, Math.PI - 0.25, false);
-      g.strokePath();
-      g.fillStyle(this.tint(SAVOR.punchLit), alpha * 0.75);
-      g.fillEllipse(fx - 11, fy + 2, 5, 3);
-      g.fillEllipse(fx + 11, fy + 2, 5, 3);
-    } else {
-      // The scar: a black gash where the left eye was, a red seam down its middle.
-      const ex = fx - 7.2;
-      const ey = fy - 4;
-      g.fillStyle(this.tint(SAVOR.scar), alpha);
-      g.fillPoints([
-        { x: ex - 6, y: ey - 9 }, { x: ex - 2.5, y: ey - 10 }, { x: ex + 5.5, y: ey + 8 }, { x: ex + 2, y: ey + 9.5 },
-      ], true);
-      g.fillCircle(ex, ey, 4.8);
-      g.lineStyle(1, this.tint(SAVOR.scarRed), alpha);
-      g.lineBetween(ex - 4, ey - 8.5, ex + 3.6, ey + 8.4);
-      // Angry brow over the good eye.
-      g.lineStyle(2.4, this.tint(SAVOR.saltRim), alpha);
-      g.lineBetween(fx + 3, fy - 10.5, fx + 11.5, fy - 8);
-      // Scowl.
-      g.lineStyle(2, this.tint(SAVOR.ink), alpha);
-      g.beginPath();
-      g.arc(fx, fy + 10, 5, Math.PI + 0.45, -0.45, false);
-      g.strokePath();
-      // The crown of salt spikes.
-      for (let i = 0; i < 5; i++) {
-        const ang = -Math.PI / 2 + (i - 2) * 0.36;
-        const len = i === 2 ? 15 : i % 2 ? 12 : 9;
-        saltShard(g, this.tint, x + Math.cos(ang) * 19, y + Math.sin(ang) * 19, ang, len, 3, alpha);
-      }
-    }
-    // Drained sugar, floating overhead as cubes.
-    for (let i = 0; i < this.cubes; i++) {
-      const ox = (i - (this.cubes - 1) / 2) * 13;
-      const oy = -40 + Math.sin(this.t * 2.4 + i) * 2;
-      sugarCube(g, this.tint, x + ox, y + oy, 5, alpha);
-    }
-    if (this.rush > 0 && Math.floor(this.t * 20) % 2 === 0) {
-      g.fillStyle(this.tint(RAINBOW[Math.floor(this.t * 9) % RAINBOW.length]), alpha * 0.8);
-      g.fillCircle(x + Math.cos(this.t * 11) * 26, y + Math.sin(this.t * 11) * 26, 2.4);
-    }
-  }
+    // ── The neckerchief: a red scarf knotted at the chin, its tail flicking. ──
+    g.fillStyle(col(SAVOR.scarfDark), alpha);
+    g.fillEllipse(x, y + 16, 26, 7);
+    g.fillStyle(col(SAVOR.scarf), alpha);
+    g.fillEllipse(x, y + 15.2, 24, 5.4);
+    g.fillStyle(col(SAVOR.scarf), alpha);
+    const flick = Math.sin(t * 5) * 1.5;
+    g.fillTriangle(x + 4, y + 16, x + 11 + flick, y + 24, x + 6, y + 23);
+    g.fillStyle(col(SAVOR.scarfDark), alpha);
+    g.fillCircle(x + 4, y + 16, 2.6);
+    // A few white polka dots on the scarf.
+    g.fillStyle(col(SAVOR.white), 0.85 * alpha);
+    for (const dx of [-8, -3, 8]) g.fillCircle(x + dx, y + 15.4, 0.9);
 
-  protected emitTrail(x: number, y: number): void {
-    if (this.form !== 'sugar') return;
-    this.anim(4.8, 420, (g, t) => sugarGrain(g, this.tint, x, y + t * 6, 2.4 * (1 - t) + 0.5, 1 - t, t));
-  }
+    // ── The toque: a band, then a puffed crown. ──
+    const ty = y - 17;
+    g.fillStyle(col(SAVOR.toqueShade), alpha);
+    g.fillRoundedRect(x - 12, ty - 4, 24, 7, 2);
+    g.fillStyle(col(SAVOR.toque), alpha);
+    g.fillRoundedRect(x - 11.5, ty - 4, 23, 5.5, 2);
+    if (this.mastered) {
+      g.fillStyle(col(SAVOR.gold), alpha);
+      g.fillRect(x - 11.5, ty - 1.4, 23, 1.6);
+    }
+    for (const [dx, dy, r] of [[-8, -9, 6.5], [8, -9, 6.5], [0, -12, 7.5]] as const) {
+      g.fillStyle(col(SAVOR.toqueShade), alpha);
+      g.fillCircle(x + dx, ty + dy + 0.8, r);
+    }
+    for (const [dx, dy, r] of [[-8, -9, 5.6], [8, -9, 5.6], [0, -12, 6.6]] as const) {
+      g.fillStyle(col(SAVOR.toque), alpha);
+      g.fillCircle(x + dx, ty + dy, r);
+    }
+    g.lineStyle(0.8, col(SAVOR.toqueShade), 0.8 * alpha);
+    g.lineBetween(x - 3.5, ty - 4, x - 4, ty - 12);
+    g.lineBetween(x + 3.5, ty - 4, x + 4, ty - 12);
 
-  private anim(depth: number, duration: number, draw: (g: Phaser.GameObjects.Graphics, t: number) => void): void {
-    const g = this.scene.add.graphics().setDepth(depth);
-    this.scene.tweens.addCounter({
-      from: 0, to: 1, duration,
-      onUpdate: (tw) => { g.clear(); draw(g, tw.getValue() ?? 0); },
-      onComplete: () => g.destroy(),
-      onStop: () => g.destroy(),
+    // ── The plate on top, and whatever is on it. ──
+    const sway = Math.sin(t * 2.4) * 1.2 + Math.sin(t * 14) * 1.6 * this.jiggle;
+    const py = ty - 19;
+    g.fillStyle(col(SAVOR.plateRim), alpha);
+    g.fillEllipse(x + sway * 0.5, py + 1.2, 32, 8);
+    g.fillStyle(col(SAVOR.plate), alpha);
+    g.fillEllipse(x + sway * 0.5, py, 30, 6.4);
+    g.lineStyle(0.9, col(this.mastered ? SAVOR.gold : SAVOR.plateRim), alpha);
+    g.strokeEllipse(x + sway * 0.5, py, 21, 3.8);
+    this.stack.forEach((f, i) => {
+      drawFood(g, x + sway * (0.6 + i * 0.25), py - 5 - i * 8.5, f, 0.72, alpha, col);
     });
+
+    // ── The cleaver in the right hand (when there is one to hold). ──
+    if (this.knives > 0) {
+      const h = this.handPos(1);
+      const ang = this.facing - 0.9 + Math.sin(t * 2) * 0.08;
+      drawCleaver(g, h.x - Math.cos(ang) * 3, h.y - Math.sin(ang) * 3, ang, 0.62, alpha, col);
+    }
+
+    // ── Mastered: gold stars circling the plate. ──
+    if (this.mastered) {
+      for (let i = 0; i < 3; i++) {
+        const a = t * 1.6 + (i * TAU) / 3;
+        drawStar(g, x + Math.cos(a) * 22, py - 6 + Math.sin(a) * 6, 3.2, col(SAVOR.gold), alpha, t);
+      }
+    }
+
   }
 }

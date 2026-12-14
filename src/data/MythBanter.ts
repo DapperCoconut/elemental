@@ -872,18 +872,18 @@ export const MYTH_BANTER: Record<string, BanterSet> = {
   },
   gum: {
     opener: [
-      m('Savor. Sugar on one side, salt on the other, and every dodge flips the coin.'),
-      f('Have a sweet. Have another. You will want them back in a minute.'),
-      m('It lends you its buffs with a chocolate ball, then takes them back with a crash.'),
-      f('Sharing is caring. Crashing is just physics.'),
+      m('Savor. A cook in a white toque, three cleavers, and a plate balanced on its head.'),
+      f('Order up, storyteller. The line is already out the door.'),
+      m('Every cleaver that finds a body comes back with something grey on it.'),
+      f('A pinch of seasoning, and grey becomes dinner.'),
     ],
     mid: [
-      m('A loop round the enemy, and there goes their blood sugar. A cube over its head.'),
-      f('Salt in the wound, storyteller. Half of everything you just took, again.'),
+      m('It fed the customers in the line and walked away stronger. Bread, meat, greens.'),
+      f('And whatever the customers will not eat, the opponent wears.'),
     ],
     closer: [
-      m('Every sugar high comes down eventually, Shapeshifter.'),
-      f('Then I will just turn to salt.'),
+      m('Last orders, Line Cook. The kitchen is closing.'),
+      f('Not before the lunch rush.'),
     ],
   },
   gluttony: {

@@ -35,12 +35,15 @@ const joviality: ElementCodex = {
   abilities: {
     'jov-ornament': {
       basics:
-        'Throw a glass ornament at the cursor. It does no damage on the way; where it lands it shatters, and '
-        + 'five shards fly on in a fan the way it was going. Break it just short of the enemy.',
-      cast: 'Click (hold to keep throwing). 0.7s cooldown.',
+        'Throw an ornament with every click. Each one is red or green at random: red damages and green heals, '
+        + 'whoever it hits — throw a green at the enemy and you heal them. Your hat and the little bauble over your '
+        + 'head show the colour of the next one. Right-click swaps between throwing at the cursor and smashing it '
+        + 'straight onto yourself: greens heal you, reds hurt you.',
+      cast: 'Click, once per ornament. No cooldown. Right-click: aim at the cursor ⇄ at yourself.',
       effects: [
-        { tag: 'damage', label: 'Shards', detail: '5 shards, 11 damage each; each hits one enemy. They fly 560px/s for 0.3s (about 170px).' },
-        { tag: 'area', label: 'Throw', detail: 'Up to 460px; the fan spans about 50°.' },
+        { tag: 'damage', label: 'Red', detail: '7 damage to whoever it hits — you too, when aimed at yourself.' },
+        { tag: 'heal', label: 'Green', detail: 'Heals 7 HP to whoever it hits — the enemy too.' },
+        { tag: 'area', label: 'Throw', detail: 'Flies 640px/s up to 520px; stops on the first body.' },
       ],
     },
     'jov-gift': {

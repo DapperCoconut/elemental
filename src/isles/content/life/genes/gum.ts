@@ -2,29 +2,25 @@ import type { GeneTree } from '../../../IslesTypes';
 import { behavior, cast, cut, effect, enlightened, fade, flat, gain, gene, linear, onCast, stat } from '../../fire/genes/helpers';
 
 /**
- * Sweet and Salt — Savor's gene tree (element id `gum`).
+ * Salt and Fire — Savor's gene tree (element id `gum`). Savor is a line cook: Click is Cleave,
+ * E is Serve, R is Season, F is Cook, Q is Lunch Rush. Gene rules key off the KEY. The node ids
+ * are kept from the older Sugar/Salt tree so saved progress carries over; the names and text are
+ * the kitchen's. Three jars: **Seasoning** (the cleavers and the cone — opening the foe),
+ * **Service** (the plate and the line — speed, cooldowns) and **Cure** (the crust — shield,
+ * brine).
  *
- * Savor is two rows on one body and Space flips them, and gene rules key off the KEY, so every
- * slot rule names both: Click is Sugar Slam / Salt Slice, E is Sweet Tooth / Salt Shield, R is
- * Sugar Diffusion / Salt Infusion, F is Caring Share / Salt in the Wounds, Q is Sugar Rush! /
- * Salt Crash. The tree has three jars: **Seasoning** (the bombs and shards and the cone that
- * stings for what you just dealt — opening the foe), **Confection** (the candy bag and the
- * sugar loop — speed, cooldowns, the bag refilling) and **Cure** (the salt crust — shield,
- * hard candy, brine).
- *
- * Salt Slice fires every 500ms, so the Click window is 0.5s. Gene grants cannot touch candy
- * stacks or blood sugar, so the candy-flavoured nodes speak in the ordinary stats those candies
- * stand for (Cinnamon → damage, Mint → resistance, Lemon → speed, Fruit Punch → dodge).
+ * Cleave fires every 380ms, so the Click window is 0.5s. Gene grants cannot touch the food buffs,
+ * so the food-flavoured nodes speak in the ordinary stats those foods stand for.
  */
 export const SAVOR_GENE_TREE: GeneTree = {
   element: 'gum',
-  name: 'Sweet and Salt',
+  name: 'Salt and Fire',
   nodes: [
     // ── Tier 0 — the three roots ─────────────────────────────────────
-    /** Offence root: sugar in the eyes, salt in the cut. */
+    /** Offence root: a keen edge on every cleaver. */
     gene({
-      id: 'gene-savor-rock-candy', name: 'Rock Candy', tier: 0, col: 0,
-      text: 'Click casts (Sugar Slam, Salt Slice) make the foe take +2% damage for 0.5s',
+      id: 'gene-savor-rock-candy', name: 'Sharp Edge', tier: 0, col: 0,
+      text: 'Click casts (Cleave) make the foe take +2% damage for 0.5s',
       maxLevel: 4, cost: linear(5, 2),
       grant: cast('click', (lv) => ({ damageMult: gain(0.02)(lv), ms: 500 })),
       mastery: {
@@ -33,14 +29,14 @@ export const SAVOR_GENE_TREE: GeneTree = {
         grant: behavior({ trigger: 'onHitDealt', chance: 0.1, cooldownSec: 3, action: 'sear', amount: 10, durationMs: 3000 }),
       },
     }),
-    /** Identity root: the loop round the foe goes quicker on a sugar high. */
+    /** Identity root: a pinch of seasoning, a quicker step. */
     gene({
-      id: 'gene-savor-sugar-high', name: 'Sugar High', tier: 0, col: 1,
-      text: 'R casts (Sugar Diffusion, Salt Infusion) give +6% move speed for 3s',
+      id: 'gene-savor-sugar-high', name: 'Order Up', tier: 0, col: 1,
+      text: 'R casts (Season) give +6% move speed for 3s',
       maxLevel: 4, cost: linear(5, 2),
       grant: cast('r', (lv) => ({ speedMult: gain(0.06)(lv), ms: 3000 })),
       mastery: {
-        name: 'Lemon Drop', cost: 12,
+        name: 'Fast Hands', cost: 12,
         text: '+5% move speed',
         grant: effect({ speedMult: 1.05 }),
       },
@@ -48,21 +44,21 @@ export const SAVOR_GENE_TREE: GeneTree = {
     /** Defence root: a salt crust that forms a little faster. */
     gene({
       id: 'gene-savor-salt-crust', name: 'Salt Crust', tier: 0, col: 2,
-      text: 'E casts (Sweet Tooth, Salt Shield) give 3 shield HP',
+      text: 'E casts (Serve) give 3 shield HP',
       maxLevel: 4, cost: linear(5, 2),
       grant: cast('e', (lv) => ({ shield: flat(3)(lv) })),
       mastery: {
-        name: 'Hard Candy Shell', cost: 12,
-        text: 'Start every fight in a 20 HP hard-candy shell (shield)',
+        name: 'Cast Iron', cost: 12,
+        text: 'Start every fight behind a 20 HP cast-iron lid (shield)',
         grant: effect({ shieldHp: 20 }),
       },
     }),
 
     // ── Tier 1 ────────────────────────────────────────────────────────
-    /** Seasoning: a chocolate ball or a salt cone, and the foe is dressed for eating. */
+    /** Seasoning: the oven slams down and the foe is dressed for eating. */
     gene({
       id: 'gene-savor-seasoning', name: 'Seasoning', tier: 1, col: 0, needs: ['gene-savor-rock-candy'],
-      text: 'F casts (Caring Share, Salt in the Wounds) make the foe take +4% damage for 4s',
+      text: 'F casts (Cook) make the foe take +4% damage for 4s',
       maxLevel: 4, cost: linear(6, 3),
       grant: cast('f', (lv) => ({ damageMult: gain(0.04)(lv), ms: 4000 })),
       mastery: {
@@ -71,14 +67,14 @@ export const SAVOR_GENE_TREE: GeneTree = {
         grant: onCast('f', { burst: { damage: 14, radius: 110 } }),
       },
     }),
-    /** Candy Bag: tearing the bag open frees up the rest of the kit. */
+    /** Full Plate: a served meal frees up the rest of the kit. */
     gene({
-      id: 'gene-savor-candy-bag', name: 'Candy Bag', tier: 1, col: 1, needs: ['gene-savor-sugar-high'],
-      text: 'E casts (Sweet Tooth, Salt Shield) shave 200ms off every other cooldown',
+      id: 'gene-savor-candy-bag', name: 'Full Plate', tier: 1, col: 1, needs: ['gene-savor-sugar-high'],
+      text: 'E casts (Serve) shave 200ms off every other cooldown',
       maxLevel: 4, cost: linear(6, 3),
       grant: cast('e', (lv) => ({ refundOthers: flat(200)(lv) })),
       mastery: {
-        name: 'Bottomless Bag', cost: 16,
+        name: 'Seconds', cost: 16,
         text: 'E casts have a 15% chance to come straight back off cooldown',
         grant: onCast('e', { refundSelfChance: 0.15 }),
       },
@@ -86,7 +82,7 @@ export const SAVOR_GENE_TREE: GeneTree = {
     /** Cured: salted all the way through. */
     gene({
       id: 'gene-savor-cured', name: 'Cured', tier: 1, col: 2, needs: ['gene-savor-salt-crust'],
-      text: '−2% damage taken (Mint)',
+      text: '−2% damage taken (bread)',
       maxLevel: 4, cost: linear(6, 3),
       grant: stat((lv) => ({ damageTakenMult: cut(0.02)(lv) })),
       mastery: {
@@ -97,10 +93,10 @@ export const SAVOR_GENE_TREE: GeneTree = {
     }),
 
     // ── Tier 2 ────────────────────────────────────────────────────────
-    /** Caramelised: sugar taken right to the edge of burning. */
+    /** Caramelised: seared right to the edge of burning. */
     gene({
       id: 'gene-savor-caramelised', name: 'Caramelised', tier: 2, col: 0, needs: ['gene-savor-seasoning'],
-      text: '+3% damage dealt (Cinnamon)',
+      text: '+3% damage dealt (meat)',
       maxLevel: 4, cost: linear(8, 3),
       grant: stat((lv) => ({ damageMult: gain(0.03)(lv) })),
       mastery: {
@@ -109,15 +105,15 @@ export const SAVOR_GENE_TREE: GeneTree = {
         grant: effect({ critChance: 0.05 }),
       },
     }),
-    /** Sugar Glaze: the clouds and trails Sugar Slam leaves sting longer. */
+    /** Glaze: seasoning and poison cling longer. */
     gene({
-      id: 'gene-savor-sugar-glaze', name: 'Sugar Glaze', tier: 2, col: 1, needs: ['gene-savor-candy-bag'],
+      id: 'gene-savor-sugar-glaze', name: 'Glaze', tier: 2, col: 1, needs: ['gene-savor-candy-bag'],
       text: '+4% status damage and +4% status duration',
       maxLevel: 4, cost: linear(8, 3),
       grant: stat((lv) => ({ statusDmgMult: gain(0.04)(lv), statusDurMult: gain(0.04)(lv) })),
       mastery: {
-        name: 'Rainbow Lollipop', cost: 20,
-        text: 'Every 10s a lick of the lollipop: +15% damage for 3s',
+        name: 'Taste Test', cost: 20,
+        text: 'Every 10s a taste of the sauce: +15% damage for 3s',
         grant: behavior({ trigger: 'everyNSec', periodSec: 10, action: 'tempDamage', mult: 1.15, durationMs: 3000 }),
       },
     }),
@@ -128,30 +124,30 @@ export const SAVOR_GENE_TREE: GeneTree = {
       maxLevel: 4, cost: linear(8, 3),
       grant: stat((lv) => ({ reflectFraction: flat(0.03)(lv) })),
       mastery: {
-        name: 'Fruit Punch', cost: 20,
+        name: 'Light on Your Feet', cost: 20,
         text: '+5% dodge chance',
         grant: effect({ dodgeChance: 0.05 }),
       },
     }),
 
     // ── Tier 3 ────────────────────────────────────────────────────────
-    /** Sugar Crash: the rush (or the crash) comes round sooner. */
+    /** Rush Hour: the lunch rush comes round sooner. */
     gene({
-      id: 'gene-savor-sugar-crash', name: 'Sugar Crash', tier: 3, col: 0, needs: ['gene-savor-caramelised'],
-      text: '−5% ultimate cooldown (Sugar Rush! or Salt Crash)',
+      id: 'gene-savor-sugar-crash', name: 'Rush Hour', tier: 3, col: 0, needs: ['gene-savor-caramelised'],
+      text: '−5% ultimate cooldown (Lunch Rush)',
       maxLevel: 3, cost: linear(13, 4),
       grant: stat((lv) => ({ ultimateCooldownMult: cut(0.05)(lv) })),
       mastery: {
-        name: 'Spun Sugar', cost: 26,
-        text: 'Q casts (Sugar Rush!, Salt Crash) make the foe take +20% damage for 6s',
+        name: 'Trampled Flat', cost: 26,
+        text: 'Q casts (Lunch Rush) make the foe take +20% damage for 6s',
         grant: onCast('q', { damageMult: 1.2, ms: 6000 }),
       },
     }),
-    /** Comfort Food: crosses Seasoning and Confection — sharing the chocolate feeds you too. */
+    /** Comfort Food: crosses Seasoning and Service — the oven's warmth feeds you too. */
     gene({
       id: 'gene-savor-comfort-food', name: 'Comfort Food', tier: 3, col: 1,
       needs: ['gene-savor-sugar-glaze', 'gene-savor-caramelised'],
-      text: 'F casts (Caring Share, Salt in the Wounds) heal 3 HP',
+      text: 'F casts (Cook) heal 3 HP',
       maxLevel: 4, cost: linear(10, 4),
       grant: cast('f', (lv) => ({ heal: flat(3)(lv) })),
       mastery: {
@@ -180,7 +176,7 @@ export const SAVOR_GENE_TREE: GeneTree = {
       text: '+0.4% damage dealt',
       grant: stat((lv) => ({ damageMult: gain(0.004)(lv) })),
     }),
-    /** Enlightened: the next sugar rush, always a little sooner. */
+    /** Enlightened: the next lunch rush, always a little sooner. */
     enlightened({
       id: 'gene-savor-enl-rush', name: 'Enlightened Rush', col: 1, needs: ['gene-savor-comfort-food'],
       text: '−0.3% cooldowns (compounding)',

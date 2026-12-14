@@ -513,6 +513,16 @@ export class AmberKit implements KitModule {
   slingCharge(owner: Owner): number { return this.side(owner).charge; }
   winding(owner: Owner): boolean { return this.side(owner).wind; }
 
+  /** Code's Force Quit: a sling being whirled drops its charge. */
+  cancelCharges(f: Fighter): string[] {
+    const owner: Owner | null = f === this.api.player ? 'player' : f === this.api.npc ? 'npc' : null;
+    if (!owner || !this.side(owner).wind) return [];
+    const s = this.side(owner);
+    s.wind = false;
+    s.charge = 0;
+    return ['Sling'];
+  }
+
   private startWind(owner: Owner, auto: boolean): void {
     const s = this.side(owner);
     s.wind = true;

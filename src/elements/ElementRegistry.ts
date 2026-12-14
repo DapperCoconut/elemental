@@ -53,6 +53,16 @@ import { copperElement } from './copper';
 import { glassElement } from './glass';
 import { atomElement } from './atom';
 import { mirrorElement } from './mirror';
+import { codeElement } from './code';
+import { signalElement } from './signal';
+import { mercuryElement } from './mercury';
+import { economyElement } from './economy';
+import { sugarElement } from './sugar';
+import { adrenalineElement } from './adrenaline';
+import { forsakeElement } from './forsake';
+import { alkalineElement } from './alkaline';
+import { harvestElement } from './harvest';
+import { immortalityElement } from './immortality';
 import { alcoholElement } from './alcohol';
 import { miracleElement } from './miracle';
 import { inkElement } from './ink';
@@ -195,6 +205,16 @@ export const ELEMENT_MAP: Record<string, Element> = {
   glass: glassElement,
   atom: atomElement,
   mirror: mirrorElement,
+  code: codeElement,
+  signal: signalElement,
+  mercury: mercuryElement,
+  economy: economyElement,
+  sugar: sugarElement,
+  adrenaline: adrenalineElement,
+  forsake: forsakeElement,
+  alkaline: alkalineElement,
+  harvest: harvestElement,
+  immortality: immortalityElement,
   alcohol: alcoholElement,
   miracle: miracleElement,
   ink: inkElement,

@@ -120,6 +120,11 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
    */
   public damageBudget = -1;
 
+  /** Economy: health is money and has no ceiling — heals and earnings may carry `hp` past `maxHp`. EconomyKit writes it. */
+  public uncappedHp = false;
+  /** Economy: dollars per point of health; non-zero draws the health bar as a money bar. EconomyKit writes it. */
+  public moneyPerHp = 0;
+
   /**
    * Myth — Final Destiny's pistol: each hit is a stack of 5% more damage taken, up to four,
    * for five seconds (`Date.now()` clock). Victim-side, mirrored online as `mythv`. The
@@ -373,6 +378,23 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
   public romanceIncomingMult = 1;
   public romanceOutgoingMult = 1;
   /**
+   * Code: everything this fighter deals is multiplied by this (Codex damage edits while the edited
+   * ability's cast window is open; a modded Overclock). Read off the hit's `source`, like
+   * `romanceOutgoingMult`. CodeKit is the one writer, every frame.
+   */
+  public codeOutgoingMult = 1;
+  /**
+   * Code's Codex: a per-ability cooldown multiplier (1 = untouched), consulted by
+   * `storedCooldown`, so the refusal, the tray and `reduceCooldowns` agree. CodeKit owns it.
+   */
+  public readonly abilityCooldownMults = new Map<string, number>();
+  /**
+   * Code's Mod Editor: a press of `abilityId` is handed here first. Return true/false to say the
+   * press was handled (cast / refused) — the real ability, its cooldown and its relay are skipped;
+   * return undefined to let the press through untouched. CodeKit is the one writer.
+   */
+  public abilityOverride: ((abilityId: string, ctx: CastContext) => boolean | undefined) | null = null;
+  /**
    * Slime (id `goo`): every slime slow at once (puddles, trails, Sticky, Frosty), and Stocky's
    * damage resist while sliding. GooKit is the one writer of both, every frame; Husk.moveSpeed
    * reads the slow (the duel pair get it through the kit's speed mults).
@@ -436,6 +458,45 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
   public mirrorGhost = false;
   /** Mirror: the goo of Bad Fortunes dragging at the legs. MirrorKit is its one writer. */
   public mirrorSlowMult = 1;
+  /** Code: a husk's slow from If[] / a Mod Editor rewrite (Husk.moveSpeed). Duellists use the kit's speed mult. CodeKit writes it. */
+  public codeSlowMult = 1;
+  /** Mercury (Extreme Metallurgy / split beads): poured into the floor — nothing lands until it reforms. MercuryKit writes it. */
+  public mercuryGhost = false;
+  /** Mercury: a husk slogging through Extreme Metallurgy's flood (Husk.moveSpeed). Duellists use the kit's speed mult. */
+  public mercurySlowMult = 1;
+  /** Mercury: Momentum Shot's poison vulnerability on a victim, the Tough rune's resistance on the Mercury body. MercuryKit is the one writer. */
+  public mercuryIncomingMult = 1;
+  /** Sugar (Undying): mid-rebirth — nothing lands until the lightning settles. SugarKit writes it. */
+  public sugarGhost = false;
+  /** Sugar: a husk launched by an uppercut or siphoned (Husk.moveSpeed). Duellists use the kit's speed mult. */
+  public sugarSlowMult = 1;
+  /** Adrenaline: a husk standing on earth cracked by a dunk (Husk.moveSpeed). Duellists use the kit's speed mult. */
+  public adrenalineSlowMult = 1;
+  /**
+   * Alkaline: low authority, Rule of Fear, a perimeter and the sniper's vulnerability (incoming); low authority,
+   * the Anarchy buff, a standpoint and the hangar helicopter's nerf (outgoing, read off the hit's `source`); the
+   * sniper's slow (Husk.moveSpeed; duellists use the kit's speed mults). AlkalineKit is the one writer of all three.
+   */
+  public alkalineIncomingMult = 1;
+  public alkalineOutgoingMult = 1;
+  public alkalineSlowMult = 1;
+  /** Sugar (Undying): health is the RUSH bar — the health bar draws as a rainbow. SugarKit writes it. */
+  public rushBar = false;
+  /** Immortality: no champion on the field (the god is creating one) — nothing lands. ImmortalityKit writes it. */
+  public immortalityGhost = false;
+  /** Forsake (Hell of Your Own Making): down in a ring of hell — nothing in the arena lands. ForsakeKit writes it. */
+  public forsakeHell = false;
+  /** Forsake: a husk under depth pressure / held by sinner hands (Husk.moveSpeed). Duellists use the kit's speed mult. */
+  public forsakeSlowMult = 1;
+  /** Forsake: depth pressure weakens what this fighter deals. Read off the hit's `source`. ForsakeKit is the one writer. */
+  public forsakeOutgoingMult = 1;
+  /** Immortality: the champion's body size (Ninja smaller, Juggernaut/Commando bigger). ImmortalityKit is its one writer. */
+  public immortalitySizeMult = 1;
+  /**
+   * Immortality: the champion's mods get first look at every hit that is not self-inflicted (resist, Ninja's dodge,
+   * Burnout's immunity, the Juggernaut's shield). Returns what is left of the hit; 0 refuses it. ImmortalityKit writes it.
+   */
+  public immortalityHitFilter: ((amount: number, opts?: DamageOpts) => number) | null = null;
   /**
    * Consulted the moment health reaches 0, before `defeated` fires. Return true to refuse the death
    * (the owner has already put the body into some other state). Mirror's Shatter Soul uses it.
@@ -983,18 +1044,19 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
   /** 0–1+ probability that an incoming hit is dodged (can exceed 1.0, stacks). Each dodge subtracts 0.2. */
   public dodgeChance = 0;
   /**
-   * Savor's candy buffs, written every frame by SavorKit and handed back on reset:
-   * - `savorArmorMult`: self-granted Mint resistance (or a crash's vulnerability). Travels online in `dm`.
-   * - `savorIncomingMult`: the attacker's Cinnamon, and a drained attacker's repetition penalty.
-   * - `savorDodge`: Fruit Punch — the chance a hit misses outright. Rolled by the victim.
-   * - `savorCooldownMult`: Salted — every candy stack shortens cooldowns.
-   * - `savorNoDodgeUntil`: `scene.time.now` before which Space does nothing (low blood sugar).
+   * Savor's food buffs and debuffs, written every frame by SavorKit (the single writer) and handed
+   * back on reset:
+   * - `savorArmorMult`: the eater's own bread/wheat resistance. Travels online in `dm`.
+   * - `savorIncomingMult`: what is done *to* this body — served wheat's vulnerability, Season's
+   *   cut — times, in a duel, the opposing duellist's meat boost / served-meat nerf.
+   * - `savorOutgoingMult`: Invasion only — a husk's served-meat nerf, read off the hit's source.
+   * - `savorSlowMult`: Invasion only — a husk's served-veg / Season slow (duellists go through the
+   *   kit's speed hooks).
    */
   public savorArmorMult = 1;
   public savorIncomingMult = 1;
-  public savorDodge = 0;
-  public savorCooldownMult = 1;
-  public savorNoDodgeUntil = 0;
+  public savorOutgoingMult = 1;
+  public savorSlowMult = 1;
   /**
    * Air's stealth dodge: the chance (0–0.33) its banked stealth gives it to slip a hit. Separate
    * from `dodgeChance` because AirKit rolls it itself, in its damage absorber, and rewrites this
@@ -1756,7 +1818,7 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
     // Every kit's size field rides on top of the others, so any system calling this keeps
     // a Guise, a swell or a shrink rather than quietly cancelling it.
     const scale = this.sizeMult * this.shapeSizeMult * this.oozeSizeMult * this.ruinSizeMult
-      * this.claySizeMult * this.spaceSizeMult * this.atomSizeMult;
+      * this.claySizeMult * this.spaceSizeMult * this.atomSizeMult * this.immortalitySizeMult;
     this.setScale(scale);
     const baseRadius = 22;
     // `hitboxMult` deliberately misses `setScale` above: an X-rayed target is easier to hit
@@ -1776,7 +1838,7 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
 
   reduceMaxHp(amount: number): void {
     this.maxHp = Math.max(1, this.maxHp - amount);
-    this.hp = Math.min(this.hp, this.maxHp);
+    if (!this.uncappedHp) this.hp = Math.min(this.hp, this.maxHp);
     this.healthBar.setMaxHp(this.maxHp);
   }
 
@@ -1804,9 +1866,14 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
     if (this.allyDamageBlocked && Fighter.nonAllyDepth === 0) return;
     // Glass's Defenestrate: out through the wall, nobody can reach them until they fall back in.
     // A relayed hit was already decided on the attacker's sim (the wall itself, landing late).
-    if ((this.glassAway || this.atomInside || this.mirrorGhost) && amount > 0 && !opts?.selfInflicted && !opts?.netApplied) return;
+    if ((this.glassAway || this.atomInside || this.mirrorGhost || this.mercuryGhost || this.immortalityGhost || this.sugarGhost || this.forsakeHell) && amount > 0 && !opts?.selfInflicted && !opts?.netApplied) return;
     // Online PvP: only relayed hits change our health — see `netAuthoritativeDamage`.
     if (this.netAuthoritativeDamage && !opts?.netApplied && !opts?.selfInflicted) return;
+    // Immortality: the champion's mods (resist, dodge, Burnout, the Juggernaut's shield) see the hit first.
+    if (this.immortalityHitFilter && amount > 0 && !opts?.selfInflicted) {
+      amount = this.immortalityHitFilter(amount, opts);
+      if (amount <= 0) { this.lastIncomingDamage = 0; return; }
+    }
     // Void's Dark Domain: the body itself cannot be hurt — only its crystal can.
     if (this.voidWarded && amount > 0 && !opts?.voidCrystal && !opts?.netApplied && !opts?.selfInflicted) {
       this.lastIncomingDamage = 0;
@@ -1838,11 +1905,6 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
       if (this.fateSureDodges > 0) this.fateSureDodges--;
       this.lastIncomingDamage = 0;
       this.onFateDodge?.();
-      return;
-    }
-    // Savor's Fruit Punch. Same rules: the victim rolls.
-    if (!pierce && !opts?.selfInflicted && amount > 0 && this.savorDodge > 0 && Math.random() < this.savorDodge) {
-      this.lastIncomingDamage = 0;
       return;
     }
     // Growth's Plague Pal — Jelly Membrane. Same rules: the victim rolls.
@@ -1892,8 +1954,8 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
       // Tallied here: after the crit roll (a crit really is a bigger hit) but before every
       // mitigation multiplier on the line below, which is what "damage aimed at you" means.
       this.rawDamageTaken += amount;
-      let mitigation = trueDamage ? 1 : this.incomingDamageMultiplier * this.gauntletDamageTakenMult * this.bribeIncomingMult * this.smokeIncomingMult * this.cardDamageTakenMult * this.droneArmorMult * this.kineticShieldMult * this.steelShieldMult * this.empoweredIncomingMult * this.potionArmorMult * this.hopelessIncomingMult * this.justiceIncomingMult * this.magmaIncomingMult * this.waxIncomingMult * this.clayIncomingMult * this.conquestIncomingMult * this.passionIncomingMult * this.quantumIncomingMult * this.deathIncomingMult * this.journalIncomingMult * this.paperIncomingMult * this.psychicIncomingMult * this.bindIncomingMult * this.illusionIncomingMult * this.soundIncomingMult * this.artifactIncomingMult * this.clothIncomingMult * this.marrowIncomingMult * this.woodIncomingMult * this.orderIncomingMult * this.wardIncomingMult * this.soulTankIncomingMult * this.bossWardIncomingMult * this.fortuneIncomingMult * this.dreamIncomingMult * this.duneIncomingMult * this.radiationIncomingMult * this.lifeIncomingMult * this.magicIncomingMult * this.mutationIncomingMult * this.mapArmorMult * this.starIncomingMult * this.earthBiomeIncomingMult * this.perkIncomingMult * this.paintIncomingMult * this.venomMeltIncomingMult * this.venomVulnMult() * this.savorArmorMult * this.savorIncomingMult * this.netDefenseMult * this.islesIncomingMult * this.bossSigIncomingMult * this.giftIncomingMult * this.leatherIncomingMult * this.romanceIncomingMult * this.gooIncomingMult * this.alcoholIncomingMult * this.amberIncomingMult * this.corrosionIncomingMult * this.eclipseIncomingMult * this.glassIncomingMult * (1 + 0.05 * this.glassShards)
-        * (opts?.source instanceof Fighter && opts.source !== this ? opts.source.romanceOutgoingMult : 1);
+      let mitigation = trueDamage ? 1 : this.incomingDamageMultiplier * this.gauntletDamageTakenMult * this.bribeIncomingMult * this.smokeIncomingMult * this.cardDamageTakenMult * this.droneArmorMult * this.kineticShieldMult * this.steelShieldMult * this.empoweredIncomingMult * this.potionArmorMult * this.hopelessIncomingMult * this.justiceIncomingMult * this.magmaIncomingMult * this.waxIncomingMult * this.clayIncomingMult * this.conquestIncomingMult * this.passionIncomingMult * this.quantumIncomingMult * this.deathIncomingMult * this.journalIncomingMult * this.paperIncomingMult * this.psychicIncomingMult * this.bindIncomingMult * this.illusionIncomingMult * this.soundIncomingMult * this.artifactIncomingMult * this.clothIncomingMult * this.marrowIncomingMult * this.woodIncomingMult * this.orderIncomingMult * this.wardIncomingMult * this.soulTankIncomingMult * this.bossWardIncomingMult * this.fortuneIncomingMult * this.dreamIncomingMult * this.duneIncomingMult * this.radiationIncomingMult * this.lifeIncomingMult * this.magicIncomingMult * this.mutationIncomingMult * this.mapArmorMult * this.starIncomingMult * this.earthBiomeIncomingMult * this.perkIncomingMult * this.paintIncomingMult * this.venomMeltIncomingMult * this.venomVulnMult() * this.savorArmorMult * this.savorIncomingMult * this.netDefenseMult * this.islesIncomingMult * this.bossSigIncomingMult * this.giftIncomingMult * this.leatherIncomingMult * this.romanceIncomingMult * this.gooIncomingMult * this.alcoholIncomingMult * this.amberIncomingMult * this.corrosionIncomingMult * this.eclipseIncomingMult * this.glassIncomingMult * this.mercuryIncomingMult * this.alkalineIncomingMult * (1 + 0.05 * this.glassShards)
+        * (opts?.source instanceof Fighter && opts.source !== this ? opts.source.romanceOutgoingMult * opts.source.savorOutgoingMult * opts.source.codeOutgoingMult * opts.source.forsakeOutgoingMult * opts.source.alkalineOutgoingMult : 1);
       // Ruin's spikes turn armour inside out — 25% less damage taken comes back as 25% more.
       // Only a net *buff* is flipped; a fighter already taking extra damage is left alone.
       if (mitigation < 1 && this.scene.time.now < this.buffsInvertedUntil) mitigation = 2 - mitigation;
@@ -2178,7 +2240,9 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
     const before = this.hp;
     // Clotted HP occupies part of the max-HP pool — normal HP can only refill
     // up to what isn't clotted, so total (hp + clottedHp) never exceeds maxHp.
-    this.hp = Math.min(this.maxHp - this.clottedHp, this.hp + amount);
+    this.hp = this.uncappedHp ? this.hp + amount : Math.min(this.maxHp - this.clottedHp, this.hp + amount);
+    // Already above max (an uncapped body that lost the flag): a heal never takes health away.
+    if (this.hp < before) this.hp = before;
     const actual = this.hp - before;
     // Regeneration ticks call this many times a second; the recipe's own minGap
     // collapses those into an occasional chime rather than a continuous tone.
@@ -2259,6 +2323,10 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
   castAbility(abilityId: string, ctx: CastContext): boolean {
     const ability = this.element.abilities.find((a) => a.id === abilityId);
     if (!ability) return false;
+    if (this.abilityOverride) {
+      const handled = this.abilityOverride(abilityId, ctx);
+      if (handled !== undefined) return handled;
+    }
 
     const now = Date.now();
     if (now < this.disarmedUntil || now < this.chickenUntil) return false;
@@ -2340,12 +2408,13 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
     const ultimateExtra = ability.isUltimate ? this.ultimateCooldownMult : 1;
     return ability.cooldown * (this.cooldownMult || 1) * this.netCooldownMult
       * this.amputationCooldownMult * this.deathDelayCooldownMult * this.dreamCooldownMult
-      * this.justiceCooldownMult * this.perkCooldownMult * this.psychicCooldownMult * this.techCooldownMult * this.clothCooldownMult * this.goldCooldownMult * this.bindCooldownMult * this.savorCooldownMult * this.fearCooldownMult * this.giftCooldownMult * this.amberCooldownMult * this.airShredCooldownMult() * ultimateExtra;
+      * this.justiceCooldownMult * this.perkCooldownMult * this.psychicCooldownMult * this.techCooldownMult * this.clothCooldownMult * this.goldCooldownMult * this.bindCooldownMult * this.fearCooldownMult * this.giftCooldownMult * this.amberCooldownMult * this.airShredCooldownMult() * ultimateExtra;
   }
 
   /** As {@link effectiveCooldown}, including whatever split was banked when this id was stamped. */
   private storedCooldown(abilityId: string, ability: { cooldown: number; isUltimate?: boolean }): number {
-    return this.effectiveCooldown(ability) * (this.cooldownScales.get(abilityId) ?? 1);
+    return this.effectiveCooldown(ability) * (this.cooldownScales.get(abilityId) ?? 1)
+      * (this.abilityCooldownMults.get(abilityId) ?? 1);
   }
 
   // ── Ultimate charge ───────────────────────────────────────────────
@@ -2683,8 +2752,8 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
     super.preUpdate(time, delta);
     // Weak HP decays steadily at 3/s.
     if (this.weakHp > 0) this.weakHp = Math.max(0, this.weakHp - 3 * (delta / 1000));
-    if (this.glassAway || this.atomInside || this.mirrorGhost) this.healthBar.blank();
-    else this.healthBar.update(this.x, this.y, this.hp, this.shieldHp, this.chargeRatio, this.clottedHp, this.weakHp, this.chargeColor, this.sapHp, this.goldHp, this.temperedHp);
+    if (this.glassAway || this.atomInside || this.mirrorGhost || this.forsakeHell) this.healthBar.blank();
+    else this.healthBar.update(this.x, this.y, this.hp, this.shieldHp, this.chargeRatio, this.clottedHp, this.weakHp, this.chargeColor, this.sapHp, this.goldHp, this.temperedHp, this.moneyPerHp, this.rushBar);
   }
 
   destroy(fromScene?: boolean): void {

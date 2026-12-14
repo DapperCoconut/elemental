@@ -48,7 +48,6 @@ import * as ruin from './ruin';
 import * as chalk from './chalk';
 import * as bind from './bind';
 import * as depths from './depths';
-import * as gum from './gum';
 import * as paper from './paper';
 import * as death from './death';
 import * as echo from './echo';
@@ -692,17 +691,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'depths:depths-megalodon': depths.megalodon,
   'depths:depths-megalodon:up': depths.megalodonUpgraded,
 
-  // ── Savor (id `gum`) ──
-  'gum:savor-sugar-slam': gum.sugarSlam,
-  'gum:savor-sweet-tooth': gum.sweetTooth,
-  'gum:savor-sugar-diffusion': gum.sugarDiffusion,
-  'gum:savor-caring-share': gum.caringShare,
-  'gum:savor-sugar-rush': gum.sugarRush,
-  'gum:savor-salt-slice': gum.saltSlice,
-  'gum:savor-salt-shield': gum.saltShield,
-  'gum:savor-salt-infusion': gum.saltInfusion,
-  'gum:savor-salt-wounds': gum.saltWounds,
-  'gum:savor-salt-crash': gum.saltCrash,
 
   // ── Paper ──
   'paper:paper-storybook': paper.storybook,
@@ -906,8 +894,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'depths:passive:feeding-frenzy': depths.feedingFrenzy,
   'depths:mastery:camo-fade': depths.masteryCamoFade,
   'depths:mastery:release-the-kraken': depths.masteryReleaseTheKraken,
-  'gum:passive:sugar-and-salt': gum.sugarAndSalt,
-  'gum:passive:candy-buffs': gum.candyBuffs,
   'paper:passive:the-journal': paper.theJournal,
   'paper:passive:the-shelf': paper.theShelf,
   'paper:mastery:spirit-of-the-story': paper.masterySpirit,

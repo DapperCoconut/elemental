@@ -306,22 +306,222 @@ export function woundMark(g: Phaser.GameObjects.Graphics, tint: ColorFn, x: numb
  */
 export function staticEcho(
   g: Phaser.GameObjects.Graphics, tint: ColorFn, x: number, y: number, r: number, color: number, aim: number, t: number, alpha: number,
+  hat = false,
 ): void {
-  g.fillStyle(color, alpha * 0.28);
-  g.fillCircle(x, y, r + 6);
-  staticDisc(g, tint, x, y, r, t, alpha * 0.85, 4, 11);
-  g.fillStyle(color, alpha * 0.35);
-  g.fillCircle(x, y, r);
-  g.lineStyle(2, color, alpha * 0.9);
-  g.strokeCircle(x, y, r);
   // Horizontal jitter: every so often the whole copy slips sideways a few pixels.
   const slip = Math.sin(t * 37) > 0.93 ? 4 : 0;
+  g.fillStyle(color, alpha * 0.28);
+  g.fillCircle(x + slip, y, r + 6);
+  staticDisc(g, tint, x + slip, y, r, t, alpha * 0.85, 4, 11);
+  g.fillStyle(color, alpha * 0.35);
+  g.fillCircle(x + slip, y, r);
+  g.lineStyle(2, color, alpha * 0.9);
+  g.strokeCircle(x + slip, y, r);
+  // Scan lines across the body — it is a recording, not a body.
+  g.fillStyle(tint(MEMORY.ink), alpha * 0.3);
+  for (let k = -r + 3; k < r; k += 5) {
+    const half = Math.sqrt(Math.max(0, r * r - k * k));
+    g.fillRect(x + slip - half, y + k, half * 2, 1.4);
+  }
+  if (hat) {
+    // A copy of Memory itself: the top hat, in static.
+    g.fillStyle(tint(MEMORY.ink), alpha * 0.9);
+    g.fillEllipse(x + slip, y - r + 3, r * 1.7, 6);
+    staticRect(g, tint, x + slip - r * 0.5, y - r - 17, r, 18, t, alpha * 0.9, 3, 17);
+    g.fillStyle(tint(MEMORY.band), alpha * 0.85);
+    g.fillRect(x + slip - r * 0.5, y - r - 2, r, 3);
+  }
   for (const side of [-1, 1]) {
     const ex = x + slip + side * 7 + Math.cos(aim) * 2.5;
     const ey = y - 4 + Math.sin(aim) * 2;
     g.fillStyle(tint(MEMORY.white), alpha * 0.9);
     g.fillEllipse(ex, ey, 6, 3.4);
   }
+}
+
+// ── The camera (Click) ───────────────────────────────────────────────────────
+
+/**
+ * The camera's barrel for each lens, wide → zoom: a short fat barrel, a middling one, and a long
+ * thin telephoto. Indexed like MemoryKit's `LENSES`.
+ */
+const LENS_BARREL = [
+  { r: 5.4, len: 3.5 },
+  { r: 4.4, len: 7 },
+  { r: 3.6, len: 13 },
+];
+
+/**
+ * An old box camera held out along `ang`: a black body with a silver top plate, a viewfinder hump,
+ * the lens barrel of the current lens, a flash window on top and a red tally light. `charge` 0–1
+ * while it is being wound up for a flash (−1 at rest): the tally blinks faster and the flash
+ * window warms to white.
+ */
+export function memoryCamera(
+  g: Phaser.GameObjects.Graphics, tint: ColorFn, x: number, y: number, ang: number, lens: number, charge: number,
+  t: number, alpha: number,
+): void {
+  const c = Math.cos(ang);
+  const s = Math.sin(ang);
+  // Never upside down: facing left, the camera's top stays up.
+  const flip = c < 0 ? -1 : 1;
+  const P = (px: number, py: number) => ({ x: x + px * c - py * flip * s, y: y + px * s + py * flip * c });
+  const quad = (x0: number, y0: number, x1: number, y1: number) => [P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)];
+  const b = LENS_BARREL[Phaser.Math.Clamp(lens, 0, LENS_BARREL.length - 1)];
+  // Barrel and glass.
+  g.fillStyle(tint(MEMORY.ink), alpha);
+  g.fillPoints(quad(5, -b.r, 5 + b.len, b.r), true);
+  g.fillStyle(tint(MEMORY.coatLit), alpha * 0.9);
+  g.fillPoints(quad(5 + b.len - 1.6, -b.r - 0.8, 5 + b.len, b.r + 0.8), true);
+  const glass = P(5 + b.len + 0.6, 0);
+  g.fillStyle(tint(MEMORY.obsidianEdge), alpha);
+  g.fillCircle(glass.x, glass.y, b.r * 0.8);
+  g.fillStyle(tint(MEMORY.obsidianSheen), alpha * 0.85);
+  g.fillCircle(glass.x - 0.8, glass.y - 0.8, b.r * 0.32);
+  // Body, top plate, viewfinder hump.
+  g.fillStyle(tint(MEMORY.coat), alpha);
+  g.fillPoints(quad(-8, -6, 6, 6), true);
+  g.fillStyle(tint(MEMORY.silver), alpha);
+  g.fillPoints(quad(-8, -6, 6, -3.6), true);
+  g.fillStyle(tint(MEMORY.ink), alpha);
+  g.fillPoints(quad(-4, -9, 1, -6), true);
+  // The flash window, warming as the shot builds.
+  const warm = charge < 0 ? 0 : charge;
+  g.fillStyle(tint(warm > 0.05 ? MEMORY.white : MEMORY.gloveShade), alpha * (0.55 + 0.45 * warm));
+  g.fillPoints(quad(2, -9.5, 6, -6), true);
+  if (warm > 0.05) {
+    const f = P(4, -8);
+    g.fillStyle(tint(MEMORY.white), alpha * warm * 0.35);
+    g.fillCircle(f.x, f.y, 3 + warm * 6);
+  }
+  // The tally light: steady at rest, blinking faster and faster as the shot builds.
+  const blinkHz = charge < 0 ? 0 : 2 + charge * 10;
+  const lit = blinkHz === 0 ? 0.55 : (Math.sin(t * blinkHz * TAU) > 0 ? 1 : 0.25);
+  const tl = P(-5.5, 2);
+  g.fillStyle(tint(MEMORY.redHot), alpha * lit);
+  g.fillCircle(tl.x, tl.y, 1.6);
+}
+
+/**
+ * The shot being lined up: the cone the flash will fill, faint, with a white arc that crawls out
+ * to its far edge as the three seconds run down. `k` 0–1 is how far through the wind-up.
+ */
+export function flashCone(
+  g: Phaser.GameObjects.Graphics, tint: ColorFn, x: number, y: number, ang: number, half: number, range: number,
+  k: number, alpha: number,
+): void {
+  g.fillStyle(tint(MEMORY.white), alpha * (0.04 + 0.08 * k));
+  g.slice(x, y, range, ang - half, ang + half, false);
+  g.fillPath();
+  g.lineStyle(1.2, tint(MEMORY.white), alpha * (0.25 + 0.35 * k));
+  g.lineBetween(x, y, x + Math.cos(ang - half) * range, y + Math.sin(ang - half) * range);
+  g.lineBetween(x, y, x + Math.cos(ang + half) * range, y + Math.sin(ang + half) * range);
+  g.beginPath();
+  g.arc(x, y, range, ang - half, ang + half, false);
+  g.strokePath();
+  // The countdown: an arc sweeping outward.
+  g.lineStyle(2, tint(MEMORY.white), alpha * (0.4 + 0.5 * k));
+  g.beginPath();
+  g.arc(x, y, Math.max(4, range * k), ang - half, ang + half, false);
+  g.strokePath();
+}
+
+// ── Burning Memory (F) ───────────────────────────────────────────────────────
+
+/**
+ * A camera viewfinder over a patch of the arena. `frame`: being dragged out — white corner
+ * brackets and a centre cross. `rec`: recording — brackets, a blinking red dot and a grey wash.
+ * `play`: the playback — a ragged border of static, scan lines and a play mark. `k` 0–1 is how far
+ * through recording or playback (a progress bar runs along the bottom).
+ */
+export function viewfinder(
+  g: Phaser.GameObjects.Graphics, tint: ColorFn, x: number, y: number, w: number, h: number,
+  mode: 'frame' | 'rec' | 'play', k: number, t: number, alpha: number,
+): void {
+  if (alpha <= 0.01 || w <= 0 || h <= 0) return;
+  const arm = Math.min(22, w / 4, h / 4);
+  const corner = (cx: number, cy: number, sx: number, sy: number) => {
+    g.lineBetween(cx, cy, cx + arm * sx, cy);
+    g.lineBetween(cx, cy, cx, cy + arm * sy);
+  };
+  if (mode === 'rec') {
+    g.fillStyle(tint(MEMORY.staticMid), alpha * 0.1);
+    g.fillRect(x, y, w, h);
+  }
+  if (mode === 'play') {
+    g.fillStyle(tint(MEMORY.staticLo), alpha * 0.16);
+    g.fillRect(x, y, w, h);
+    // Scan lines rolling down the picture.
+    g.fillStyle(tint(MEMORY.staticHi), alpha * 0.07);
+    const off = (t * 40) % 6;
+    for (let yy = y + off; yy < y + h; yy += 6) g.fillRect(x, yy, w, 1.4);
+    // A ragged band of static all the way round.
+    const band = 5;
+    staticRect(g, tint, x, y, w, band, t, alpha * 0.75, 3, 41);
+    staticRect(g, tint, x, y + h - band, w, band, t, alpha * 0.75, 3, 42);
+    staticRect(g, tint, x, y + band, band, h - band * 2, t, alpha * 0.75, 3, 43);
+    staticRect(g, tint, x + w - band, y + band, band, h - band * 2, t, alpha * 0.75, 3, 44);
+  }
+  g.lineStyle(mode === 'frame' ? 2 : 2.4, tint(MEMORY.white), alpha * (mode === 'play' ? 0.6 : 0.9));
+  corner(x, y, 1, 1);
+  corner(x + w, y, -1, 1);
+  corner(x, y + h, 1, -1);
+  corner(x + w, y + h, -1, -1);
+  if (mode === 'frame') {
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    g.lineStyle(1, tint(MEMORY.white), alpha * 0.6);
+    g.lineBetween(cx - 7, cy, cx + 7, cy);
+    g.lineBetween(cx, cy - 7, cx, cy + 7);
+    g.lineStyle(1, tint(MEMORY.white), alpha * 0.25);
+    g.strokeRect(x, y, w, h);
+    return;
+  }
+  if (mode === 'rec') {
+    if (Math.sin(t * TAU * 1.5) > -0.2) {
+      g.fillStyle(tint(MEMORY.red), alpha);
+      g.fillCircle(x + 12, y + 12, 4.5);
+      g.fillStyle(tint(MEMORY.redHot), alpha * 0.4);
+      g.fillCircle(x + 12, y + 12, 7.5);
+    }
+  } else {
+    g.fillStyle(tint(MEMORY.white), alpha * 0.85);
+    g.fillTriangle(x + 9, y + 7, x + 9, y + 17, x + 17, y + 12);
+  }
+  // Progress along the bottom edge.
+  const px = x + 8;
+  const pw = Math.max(0, w - 16);
+  g.fillStyle(tint(MEMORY.ink), alpha * 0.6);
+  g.fillRect(px, y + h - 9, pw, 3);
+  g.fillStyle(tint(mode === 'rec' ? MEMORY.redHot : MEMORY.white), alpha * 0.9);
+  g.fillRect(px, y + h - 9, pw * Phaser.Math.Clamp(k, 0, 1), 3);
+}
+
+/**
+ * A summon caught on film: what is left of it is a block of glitching static in its own colour,
+ * torn into misaligned horizontal strips with red and cyan ghosts either side.
+ */
+export function staticGlitch(
+  g: Phaser.GameObjects.Graphics, tint: ColorFn, x: number, y: number, color: number, aim: number, t: number,
+  alpha: number, seed: number,
+): void {
+  if (alpha <= 0.01) return;
+  const rnd = seeded(Math.floor(t * 14) + seed * 31);
+  const size = 22;
+  g.fillStyle(0xff2a4a, alpha * 0.25);
+  g.fillRect(x - size / 2 - 3, y - size / 2, size, size);
+  g.fillStyle(0x2ae8ff, alpha * 0.25);
+  g.fillRect(x - size / 2 + 3, y - size / 2, size, size);
+  for (let i = 0; i < 5; i++) {
+    const sh = (rnd() - 0.5) * 8;
+    const yy = y - size / 2 + i * (size / 5);
+    g.fillStyle(color, alpha * 0.55);
+    g.fillRect(x - size / 2 + sh, yy, size, size / 5);
+  }
+  staticRect(g, tint, x - size / 2 + 3, y - size / 2 + 3, size - 6, size - 6, t, alpha * 0.85, 3, seed);
+  // Where it is about to throw.
+  g.fillStyle(tint(MEMORY.white), alpha * 0.85);
+  g.fillRect(x + Math.cos(aim) * 8 - 2, y + Math.sin(aim) * 8 - 2, 4, 4);
 }
 
 // ── Salt in the Wound (Q+) ───────────────────────────────────────────────────
@@ -460,6 +660,62 @@ export class MemoryFx extends FxBase {
       }
       g.lineStyle(2, this.tint(MEMORY.obsidianEdge), (1 - t) * 0.8);
       g.strokeCircle(x, y, 4 + t * 10);
+    });
+  }
+
+  /**
+   * The shot: the cone goes white all at once and burns out, a starburst at the lens, and a
+   * scatter of static motes left hanging in the light.
+   */
+  cameraFlash(x: number, y: number, ang: number, half: number, range: number): void {
+    this.anim(9.3, 380, (g, t) => {
+      const a = (1 - t) * (1 - t);
+      g.fillStyle(this.tint(MEMORY.white), a * 0.85);
+      g.slice(x, y, range * (0.85 + 0.15 * easeOut(t)), ang - half, ang + half, false);
+      g.fillPath();
+      g.lineStyle(3 * (1 - t) + 0.5, this.tint(MEMORY.white), a);
+      g.lineBetween(x, y, x + Math.cos(ang - half) * range, y + Math.sin(ang - half) * range);
+      g.lineBetween(x, y, x + Math.cos(ang + half) * range, y + Math.sin(ang + half) * range);
+      g.fillStyle(this.tint(MEMORY.white), a);
+      g.fillCircle(x, y, 10 + easeOut(t) * 18);
+      for (let i = 0; i < 8; i++) {
+        const sa = (i / 8) * TAU + 0.2;
+        const d0 = 8 + t * 10;
+        const d1 = 20 + easeOut(t) * 26;
+        g.lineStyle(2, this.tint(MEMORY.white), a);
+        g.lineBetween(x + Math.cos(sa) * d0, y + Math.sin(sa) * d0, x + Math.cos(sa) * d1, y + Math.sin(sa) * d1);
+      }
+    });
+    this.anim(9.2, 700, (g, t) => {
+      const rnd = seeded(Math.floor(x * 3 + y * 7));
+      for (let i = 0; i < 14; i++) {
+        const sa = ang + (rnd() * 2 - 1) * half;
+        const d = range * (0.2 + rnd() * 0.75);
+        const v = rnd();
+        g.fillStyle(this.tint(v > 0.5 ? MEMORY.staticHi : MEMORY.staticMid), (1 - t) * 0.8);
+        g.fillRect(x + Math.cos(sa) * d - 1.5, y + Math.sin(sa) * d - 1.5 - t * 8, 3, 3);
+      }
+    });
+  }
+
+  /** Someone caught in the flash: a white burst and a ring of static. */
+  flashHit(x: number, y: number): void {
+    this.anim(9.4, 420, (g, t) => {
+      g.fillStyle(this.tint(MEMORY.white), (1 - t) * 0.75);
+      g.fillCircle(x, y, 14 + easeOut(t) * 10);
+      staticDisc(g, this.tint, x, y, 12 + easeOut(t) * 8, t * 2, (1 - t) * 0.7, 3, 6);
+    });
+  }
+
+  /** The shutter: a click of the aperture closing in on the lens. */
+  shutter(x: number, y: number): void {
+    this.anim(9.4, 200, (g, t) => {
+      const r = 10 * (1 - easeIn(t));
+      g.lineStyle(2, this.tint(MEMORY.white), 1 - t);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * TAU + t * 1.4;
+        g.lineBetween(x + Math.cos(a) * r, y + Math.sin(a) * r, x + Math.cos(a + 1.3) * (r + 6), y + Math.sin(a + 1.3) * (r + 6));
+      }
     });
   }
 
@@ -760,8 +1016,8 @@ const MEMORY_AVATAR: AvatarSpec = {
 
 /**
  * The Memory rig: white gloves on a dark coat with a red cravat, a tall top hat with a red band
- * tipped to one side, a long black cane with a silver knob in the right hand, and a face that is
- * a block of rolling static. The cane spins in the hand through Memory Snatch's wind-up.
+ * tipped to one side, a long black cane with a silver knob in the left hand, an old box camera in
+ * the right, and a face that is a block of rolling static. The cane spins in the hand through Memory Snatch's wind-up.
  * Repression wraps the body in grey, Trauma in red.
  */
 export class MemoryAvatar extends BaseAvatar {
@@ -769,12 +1025,19 @@ export class MemoryAvatar extends BaseAvatar {
   private spinAng = 0;
   private aura: 'grey' | 'red' | null = null;
   private auraK = 0;
+  /** The camera: which lens is on it, and — while a flash winds up — where it points and how far along. */
+  private lens = 1;
+  private camAim: number | null = null;
+  private camCharge = -1;
 
   constructor(scene: Phaser.Scene, tint: ColorFn, depth = 6) {
     super(scene, tint, depth, MEMORY_AVATAR);
   }
 
   setSpin(on: boolean): void { this.spinning = on; }
+  setLens(lens: number): void { this.lens = lens; }
+  /** Lining up a shot: `aim` the locked direction, `k` 0–1 through the wind-up. Null to lower it. */
+  setShot(aim: number | null, k = 0): void { this.camAim = aim; this.camCharge = aim === null ? -1 : k; }
   /** `k` 0..1 is how far through the window the aura is. */
   setAura(kind: 'grey' | 'red' | null, k = 0): void { this.aura = kind; this.auraK = k; }
 
@@ -838,9 +1101,11 @@ export class MemoryAvatar extends BaseAvatar {
     g.fillPoints([P(-11.3, -5), P(-11.3, -6), P(11.3, -6), P(11.3, -5)], true);
     g.fillStyle(this.tint(MEMORY.coatLit), alpha);
     g.fillEllipse(P(0, -22).x, P(0, -22).y, 24, 4);
-    // The cane, in the right hand: planted down and out while idle, spun on its middle in the wind-up.
-    const hxr = this.armX[1];
-    const hyr = this.armY[1];
+    // The camera, in the right hand: held out along the gaze, or levelled down the locked shot.
+    memoryCamera(g, this.tint, this.armX[1], this.armY[1] - 2, this.camAim ?? look, this.lens, this.camCharge, t, alpha);
+    // The cane, in the left hand: planted down and out while idle, spun on its middle in the wind-up.
+    const hxr = this.armX[0];
+    const hyr = this.armY[0];
     const len = 44;
     if (this.spinning) {
       const ang = this.spinAng;

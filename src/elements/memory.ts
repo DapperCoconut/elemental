@@ -4,22 +4,22 @@ import { Ability, CastContext } from './Ability';
 /**
  * Memory — a test element, reachable only from a cheat-mode save for now.
  *
- * A dark figure in a top hat, leaning on a long cane, whose face is nothing but static. Its
- * passive is Guilt: every time an enemy takes damage, they take 1% more for the rest of the
- * match, without limit. Its shards latch on and fill the victim's screen with static; its beam
- * snatches back the time their ready abilities have been sitting idle; its Practice beam hits
- * harder every time it is used; its Repression replays what they did against them;
- * and its Trauma makes them relive a wound every second for the rest of the match.
+ * A dark figure in a top hat, with a cane in one hand and an old camera in the other, whose face is
+ * nothing but static. Its passive is Guilt: every time an enemy takes damage, they take 1% more for
+ * the rest of the match, without limit. Its camera flash stuns and fills the victim's screen with
+ * static; its beam snatches back the time their ready abilities have been sitting idle; its
+ * Practice beam hits harder every time it is used; Burning Memory films a patch of the arena and
+ * plays it back as static copies; and its Trauma makes them relive a wound every second.
  *
  * Every `cast` below is a one-line delegate; the whole simulation lives in MemoryKit.
  */
 
 const forget: Ability = {
   id: 'memory-forget',
-  name: 'Forget',
-  description: 'Launch an obsidian shard. On a hit it does 6 damage, grows legs and latches on for 5s (up to 3; a fourth replaces the oldest). 1 shard: you and your health bar are lost in static on their screen (bots miss more). 2: their own health bar is static. 3: their cooldown bars are static (bots lose track of what is ready).',
+  name: 'Flash',
+  description: 'Raise your camera and stand still for 3s, then the flash fills a cone in the direction you aimed when you pressed: damage, a stun and a stack of static (5s, up to 3). Right click swaps lens — Wide: 10 damage, 0.5s stun, big cone. Standard: 18, 1s. Zoom: 30, 1.7s, a narrow cone that reaches further. Static: 1 stack hides you and your bar on their screen, 2 their own health, 3 their cooldowns.',
   displayKey: 'Click',
-  cooldown: 500,
+  cooldown: 3600,
   cast(ctx: CastContext) { ctx.memoryForget(ctx.targetX, ctx.targetY); },
 };
 
@@ -43,8 +43,8 @@ const rebirth: Ability = {
 
 const repression: Ability = {
   id: 'memory-repression',
-  name: 'Repression',
-  description: 'A grey aura records your opponent for 6s. Then a static copy of them appears and walks every step they took, casting their own click again each time they clicked — the real attack, aimed at your cursor.',
+  name: 'Burning Memory',
+  description: 'Press F, then click and drag over the area to film. Everything in it is recorded for 5s, then plays back as static copies. Enemy copies walk their steps and cast their real abilities again, aimed at your cursor. Your copy repeats your moves, except R. Summons in the frame become static glitches that throw static shots at your enemies.',
   displayKey: 'F',
   cooldown: 15000,
   cast(ctx: CastContext) { ctx.memoryRepression(ctx.targetX, ctx.targetY); },

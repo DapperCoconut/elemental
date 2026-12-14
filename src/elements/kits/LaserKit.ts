@@ -2,12 +2,14 @@ import Phaser from 'phaser';
 import { Fighter } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
+import { Projectile } from '../../combat/Projectile';
 import { BaseAvatar } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
 import type { KitArenaApi, KitBot, KitModule, Owner } from './KitModule';
 import {
   BeamSeg, LaserAvatar, LaserColorFn,
-  drawAimLine, drawBeam, drawEmitterShot, drawMark, drawPhoton, drawPrism, drawTripwire,
+  drawAimLine, drawBeam, drawEmitterShot, drawLaserField, drawMark, drawPhoton, drawRailgun, drawSplicerBeam,
+  drawTripwire,
 } from './LaserVisuals';
 
 const BOTH: Owner[] = ['player', 'npc'];
@@ -15,14 +17,14 @@ const BOTH: Owner[] = ['player', 'npc'];
 export const LASER_ELEMENT_ID = 'laser';
 export const LASER_ID = {
   refraction: 'laser-refraction',
-  prism: 'laser-prism',
+  field: 'laser-field',
   tripwire: 'laser-tripwire',
   photon: 'laser-photon',
   splice: 'laser-splice',
 };
 
 // ── Reflection scaling (shared by every laser) ────────────────────────────────
-/** Damage multiplier by reflections so far (walls, prisms and a tripwire crossing), capped at 4. */
+/** Damage multiplier by reflections so far (walls, bounces inside a laser field and a tripwire crossing), capped at 4. */
 const REFL_MULT = [1, 1.6, 2.3, 3.1, 4.0];
 const REFL_CAP = REFL_MULT.length - 1;
 /** No beam is longer than this, however it bounces. */
@@ -35,10 +37,20 @@ const CLICK_WALLS = 3;
 const CLICK_PAD = 5;
 const CLICK_FX_MS = 320;
 
-// ── Prism (E) ─────────────────────────────────────────────────────────────────
-const PRISM_R = 16;
-const PRISM_MS = 12000;
-const PRISM_MAX = 2;
+// ── Laser Field (E) ───────────────────────────────────────────────────────────
+const FIELD_R = 85;
+const FIELD_MS = 6000;
+/** One field per caster: a new one replaces the old. */
+const FIELD_MAX = 1;
+const FIELD_TICK_MS = 500;
+/** Per tick to each foe inside — a slight burn, not the point of the field. */
+const FIELD_DMG = 2;
+/** A laser that enters a field bounces round inside it this many times before it leaves. */
+const FIELD_BOUNCES = 5;
+/** A shot that crosses a field is chopped into this many pieces, the damage shared between them. */
+const CHOP_PIECES = 6;
+/** Total spread of the chopped pieces' fan, radians. */
+const CHOP_FAN = 1.2;
 
 // ── Tripwire (R) ──────────────────────────────────────────────────────────────
 const TRIP_MS = 8000;
@@ -53,17 +65,25 @@ const MARK_MULT = 1.25;
 const PHOTON_DIST = 230;
 const PHOTON_FX_MS = 380;
 
-// ── Molecular Splice (Q) ──────────────────────────────────────────────────────
-const SPLICE_DMG = 20;
-const SPLICE_WALLS = 4;
-const SPLICE_PAD = 13;
-const SPLICE_CHARGE_MS = 1000;
-const SPLICE_SPEED_MULT = 0.45;
-const SPLICE_FX_MS = 700;
+// ── Molecular Splicer (Q) ─────────────────────────────────────────────────────
+const SPLICER_MS = 6000;
+/** How fast the beam sweeps round, radians a second (about 43°/s). */
+const SPLICER_TURN = 0.75;
+const SPLICER_TICK_MS = 125;
+/** Per tick to each body on the beam, × the reflection multiplier. */
+const SPLICER_DMG = 4;
+const SPLICER_PAD = 16;
+/** Right-click can reverse the sweep at most this often. */
+const SPLICER_SWAP_MS = 400;
+/** The railgun's muzzle sits this far out from the body along the beam. */
+const RAIL_LEN = 40;
+const RAIL_LIFT = 6;
 
-type LaserKind = 'click' | 'splice';
+type LaserKind = 'click' | 'splicer';
 
-interface Prism { owner: Owner; x: number; y: number; ang: number; until: number; seed: number; flashAt: number }
+interface Field {
+  owner: Owner; x: number; y: number; born: number; until: number; seed: number; flashAt: number; tickAt: number;
+}
 
 interface Tripwire {
   ax: number; ay: number; bx: number; by: number;
@@ -76,40 +96,54 @@ interface Tripwire {
 
 interface Hit { f: Fighter; refl: number; x: number; y: number }
 
-interface Trace { segs: BeamSeg[]; hits: Hit[]; prisms: Prism[]; throughTrip: boolean }
+interface Trace { segs: BeamSeg[]; hits: Hit[]; fields: Field[]; throughTrip: boolean }
 
-interface Beam { kind: LaserKind; segs: BeamSeg[]; born: number }
+interface Beam { segs: BeamSeg[]; born: number }
 interface Blink { pts: { x: number; y: number }[]; born: number; seed: number }
 
 interface Side {
   beams: Beam[];
   blinks: Blink[];
   trip: Tripwire | null;
-  /** Molecular Splice: fires at this time (0 = not charging), along `spliceAng`. */
-  spliceAt: number;
-  spliceAng: number;
+  /** Molecular Splicer: the beam is up until this time (0 = off). */
+  splicerUntil: number;
+  splicerBorn: number;
+  splicerAng: number;
+  /** +1 clockwise (screen), -1 counter-clockwise. */
+  splicerDir: number;
+  splicerTickAt: number;
+  splicerSwapAt: number;
+  /** This frame's beam path, for drawing. */
+  splicerSegs: BeamSeg[];
 }
 
-const makeSide = (): Side => ({ beams: [], blinks: [], trip: null, spliceAt: 0, spliceAng: 0 });
+const makeSide = (): Side => ({
+  beams: [], blinks: [], trip: null,
+  splicerUntil: 0, splicerBorn: 0, splicerAng: 0, splicerDir: 1, splicerTickAt: 0, splicerSwapAt: 0, splicerSegs: [],
+});
 
 /**
  * Laser — a high-skill sniper. See `src/elements/laser.ts` for the keys.
  *
  * - **Reflection** (passive) — every laser hits harder for each reflection before it reaches a body:
- *   ×1 / 1.6 / 2.3 / 3.1 / 4.0. A wall bounce, a prism and a pass through the owner's tripwire each
- *   count. Every laser pierces, hits a body at most once, and can hit its own caster once it has
+ *   ×1 / 1.6 / 2.3 / 3.1 / 4.0. A wall bounce, a bounce inside a laser field and a pass through the
+ *   owner's tripwire each count. Every laser pierces, hits a body at most once, and can hit its own caster once it has
  *   reflected at least once.
  * - **Refraction** — a hitscan laser, up to 3 wall bounces, with an aiming line for the owner.
- * - **Prism** — set down where you stand, facing the cursor; a laser that meets it leaves along its
- *   facing. Up to two, 12s each. Any Laser user's beams use every prism on the field.
+ * - **Laser Field** — a circle of lasers at the cursor. Foes inside take a slight burn; any shot that
+ *   crosses it is chopped into 6 pieces sharing its damage; a laser that enters it bounces round
+ *   inside 5 times before it leaves, and a body it crosses in there is hit once, at the highest
+ *   reflection count it reached. Any Laser user's beams use every field.
  * - **Tripwire** — an emitter shot to the wall along the aim; a beam straight across to the opposite
  *   wall hurts and marks enemies who cross it (+25% from reflected lasers for 4s).
  * - **Photon Step** — a 230px blink toward the cursor that bounces off one wall.
- * - **Molecular Splice** — 1s charge (slowed), then a heavy laser along the aim locked at cast: no
- *   damage until its first reflection, ×reflections after, 4 wall bounces, no aiming line.
+ * - **Molecular Splicer** — a railgun on the back fires a giant beam for 6s that sweeps slowly round
+ *   the arena, shredding what it crosses (damage ticks). Right-click reverses the sweep. The caster
+ *   keeps moving and casting. The beam stops at the wall but fields and the tripwire still work on it.
  *
  * Online the casts replay on both machines (the geometry is deterministic); only the owner's sim
- * deals damage. `lzr-mk:ms` tells the victim's machine to draw its mark. Invasion: `api.enemies`.
+ * deals damage. `lzr-mk:ms` tells the victim's machine to draw its mark; `lzr-sw:ang:dir` syncs a
+ * Splicer reversal. Invasion: `api.enemies`.
  */
 export class LaserKit implements KitModule {
   readonly id = LASER_ELEMENT_ID;
@@ -124,7 +158,11 @@ export class LaserKit implements KitModule {
   private hudGfx: Phaser.GameObjects.Graphics | null = null;
 
   private sides: Record<Owner, Side> = { player: makeSide(), npc: makeSide() };
-  private prisms: Prism[] = [];
+  private fields: Field[] = [];
+  /** Shots already chopped (or born of a chop): never chopped again. */
+  private chopped = new WeakSet<Projectile>();
+  private railGfx: Phaser.GameObjects.Graphics | null = null;
+  private prevRight = false;
   /** Marks: body → (who marked it, until). */
   private marks: { f: Fighter; by: Owner; until: number }[] = [];
   private t = 0;
@@ -205,22 +243,38 @@ export class LaserKit implements KitModule {
     return t;
   }
 
+  /** Where a ray from (x, y) along (dx, dy) enters field `fd`, or null (missed, or starts inside). */
+  private fieldEntry(x: number, y: number, dx: number, dy: number, fd: Field): number | null {
+    const fx = fd.x - x;
+    const fy = fd.y - y;
+    const d2 = fx * fx + fy * fy;
+    if (d2 <= FIELD_R * FIELD_R) return null;
+    const proj = fx * dx + fy * dy;
+    if (proj <= 0.5) return null;
+    const perp2 = d2 - proj * proj;
+    if (perp2 >= FIELD_R * FIELD_R) return null;
+    return Math.max(0.5, proj - Math.sqrt(FIELD_R * FIELD_R - perp2));
+  }
+
   /**
-   * Walk a laser from (ox, oy) along `ang`: wall bounces, prism redirects and a pass through the
-   * owner's tripwire each add a reflection. Returns the segments and, in path order, every body it
-   * would hit with the reflections it had when it got there. Side-effect free — the aiming line,
-   * the bot and the cast all use it.
+   * Walk a laser from (ox, oy) along `ang`: wall bounces, bounces inside a laser field and a pass
+   * through the owner's tripwire each add a reflection. A laser that enters a field bounces round
+   * inside it `FIELD_BOUNCES` times, then leaves along its last chord; a body it crosses in there
+   * is hit once, at the highest reflection count it reached. Returns the segments and, in path
+   * order, every body it would hit with the reflections it had when it got there. Side-effect
+   * free — the aiming line, the bot and the casts all use it.
    */
   trace(owner: Owner, ox: number, oy: number, ang: number, kind: LaserKind): Trace {
     const caster = this.fighter(owner);
-    const maxWalls = kind === 'splice' ? SPLICE_WALLS : CLICK_WALLS;
-    const pad = kind === 'splice' ? SPLICE_PAD : CLICK_PAD;
+    const maxWalls = kind === 'splicer' ? 0 : CLICK_WALLS;
+    const pad = kind === 'splicer' ? SPLICER_PAD : CLICK_PAD;
     const bodies = this.targetsOf(owner);
     if (this.alive(caster) && !bodies.includes(caster)) bodies.push(caster);
     const trip = this.side(owner).trip;
     const segs: BeamSeg[] = [];
     const hits: Hit[] = [];
-    const usedPrisms: Prism[] = [];
+    const usedFields: Field[] = [];
+    const trapped: Field[] = [];
     const hitSet = new Set<Fighter>();
     let tripUsed = !trip;
     let through = false;
@@ -231,36 +285,39 @@ export class LaserKit implements KitModule {
     let refl = 0;
     let walls = 0;
     let budget = BEAM_MAX_LEN;
+    const live = this.fields.filter((fd) => this.now < fd.until);
+    // A field the laser starts inside never traps it.
+    for (const fd of live) if (Math.hypot(fd.x - ox, fd.y - oy) <= FIELD_R) usedFields.push(fd);
 
-    for (let guard = 0; guard < 16 && budget > 0; guard++) {
-      const wall = this.toWall(x, y, dx, dy);
-      let prism: Prism | null = null;
-      let tPrism = Infinity;
-      for (const p of this.prisms) {
-        if (usedPrisms.includes(p) || this.now >= p.until) continue;
-        const fx = p.x - x;
-        const fy = p.y - y;
-        const proj = fx * dx + fy * dy;
-        if (proj <= 0.5) continue;
-        const perp2 = fx * fx + fy * fy - proj * proj;
-        if (perp2 > PRISM_R * PRISM_R) continue;
-        const tt = Math.max(0.5, proj - Math.sqrt(PRISM_R * PRISM_R - perp2));
-        if (tt < tPrism) { tPrism = tt; prism = p; }
-      }
-      const tEnd = Math.min(wall.t, tPrism, budget);
-      const startRefl = refl;
-
-      // Events along this segment, in order.
-      const evs: { t: number; f: Fighter | null }[] = [];
+    /** Bodies crossed along x,y → +d·len that are not yet hit, as distances along it. */
+    const crossed = (len: number): { t: number; f: Fighter }[] => {
+      const out: { t: number; f: Fighter }[] = [];
       for (const f of bodies) {
         if (hitSet.has(f)) continue;
         const fx = f.x - x;
         const fy = f.y - y;
         const proj = fx * dx + fy * dy;
-        if (proj < 0 || proj > tEnd) continue;
+        if (proj < 0 || proj > len) continue;
         if (Math.abs(fx * dy - fy * dx) > this.bodyR(f) + pad) continue;
-        evs.push({ t: proj, f });
+        out.push({ t: proj, f });
       }
+      return out;
+    };
+
+    for (let guard = 0; guard < 16 && budget > 0; guard++) {
+      const wall = this.toWall(x, y, dx, dy);
+      let field: Field | null = null;
+      let tField = Infinity;
+      for (const fd of live) {
+        if (usedFields.includes(fd)) continue;
+        const tt = this.fieldEntry(x, y, dx, dy, fd);
+        if (tt !== null && tt < tField) { tField = tt; field = fd; }
+      }
+      const tEnd = Math.min(wall.t, tField, budget);
+      const startRefl = refl;
+
+      // Events along this segment, in order.
+      const evs: { t: number; f: Fighter | null }[] = crossed(tEnd);
       if (!tripUsed && trip) {
         const tc = this.crossAt(x, y, dx, dy, tEnd, trip.ax, trip.ay, trip.bx, trip.by);
         if (tc !== null) evs.push({ t: tc, f: null });
@@ -281,13 +338,32 @@ export class LaserKit implements KitModule {
       y += dy * tEnd;
       if (spent) break;
 
-      if (prism && tPrism <= wall.t) {
-        usedPrisms.push(prism);
-        refl++;
-        x = prism.x;
-        y = prism.y;
-        dx = Math.cos(prism.ang);
-        dy = Math.sin(prism.ang);
+      if (field && tField <= wall.t) {
+        // Trapped: chord after chord round the inside of the circle, a reflection at each bounce.
+        usedFields.push(field);
+        trapped.push(field);
+        const inside = new Map<Fighter, Hit>();
+        for (let k = 0; k <= FIELD_BOUNCES && budget > 0; k++) {
+          const len = Math.min(budget, Math.max(0, -2 * ((x - field.x) * dx + (y - field.y) * dy)));
+          for (const c of crossed(len)) {
+            if (c.f === caster && refl === 0) continue;
+            const prev = inside.get(c.f);
+            if (!prev || refl > prev.refl) inside.set(c.f, { f: c.f, refl, x: x + dx * c.t, y: y + dy * c.t });
+          }
+          segs.push({ x0: x, y0: y, x1: x + dx * len, y1: y + dy * len, refl });
+          budget -= len;
+          x += dx * len;
+          y += dy * len;
+          if (k === FIELD_BOUNCES) break;
+          // Reflect off the rim: d' = d − 2(d·n)n.
+          const nx = (x - field.x) / FIELD_R;
+          const ny = (y - field.y) / FIELD_R;
+          const dn = dx * nx + dy * ny;
+          dx -= 2 * dn * nx;
+          dy -= 2 * dn * ny;
+          refl++;
+        }
+        for (const h of inside.values()) { hitSet.add(h.f); hits.push(h); }
         continue;
       }
       if (walls >= maxWalls) break;
@@ -295,13 +371,12 @@ export class LaserKit implements KitModule {
       refl++;
       if (wall.axis === 'x') dx = -dx; else dy = -dy;
     }
-    return { segs, hits, prisms: usedPrisms, throughTrip: through };
+    return { segs, hits, fields: trapped, throughTrip: through };
   }
 
-  /** What a hit does: the base times the reflection multiplier (and the mark), nothing for a cold splice. */
+  /** What a hit does: the base times the reflection multiplier (and the mark). */
   private hitDamage(owner: Owner, kind: LaserKind, h: Hit): number {
-    if (kind === 'splice' && h.refl === 0) return 0;
-    const base = kind === 'splice' ? SPLICE_DMG : CLICK_DMG;
+    const base = kind === 'splicer' ? SPLICER_DMG : CLICK_DMG;
     let d = base * REFL_MULT[Math.min(REFL_CAP, h.refl)];
     if (h.refl > 0 && h.f !== this.fighter(owner) && this.isMarked(h.f, owner)) d *= MARK_MULT;
     return Math.round(d);
@@ -312,12 +387,15 @@ export class LaserKit implements KitModule {
     return { x: f.x + Math.cos(ang) * MUZZLE, y: f.y + Math.sin(ang) * MUZZLE };
   }
 
-  /** Fire a laser for real: draw it, and on the owner's sim deal every hit. */
-  private fire(owner: Owner, ang: number, kind: LaserKind): void {
-    const m = this.muzzle(owner, ang);
-    const tr = this.trace(owner, m.x, m.y, ang, kind);
-    this.side(owner).beams.push({ kind, segs: tr.segs, born: this.now });
-    for (const p of tr.prisms) p.flashAt = this.now;
+  /** The railgun's muzzle on `owner`'s back, pointing along `ang`. */
+  private railMuzzle(owner: Owner, ang: number): { x: number; y: number } {
+    const f = this.fighter(owner);
+    return { x: f.x + Math.cos(ang) * RAIL_LEN, y: f.y - RAIL_LIFT + Math.sin(ang) * RAIL_LEN };
+  }
+
+  /** Light up what a traced laser touched, and on the owner's sim deal every hit. */
+  private land(owner: Owner, kind: LaserKind, tr: Trace, loud: boolean): void {
+    for (const fd of tr.fields) fd.flashAt = this.now;
     const trip = this.side(owner).trip;
     if (trip && tr.throughTrip) trip.flashAt = this.now;
     if (!this.simulates(owner)) return;
@@ -330,8 +408,16 @@ export class LaserKit implements KitModule {
       } else {
         h.f.takeDamage(dmg, { source: caster, sourceX: h.x, sourceY: h.y });
       }
-      this.sfx(owner, 'hit-heavy', h.f.x, 1.3 - Math.min(4, h.refl) * 0.08, 0.3 + Math.min(4, h.refl) * 0.07);
+      if (loud) this.sfx(owner, 'hit-heavy', h.f.x, 1.3 - Math.min(4, h.refl) * 0.08, 0.3 + Math.min(4, h.refl) * 0.07);
     }
+  }
+
+  /** Fire a Refraction for real: draw it, and on the owner's sim deal every hit. */
+  private fire(owner: Owner, ang: number): void {
+    const m = this.muzzle(owner, ang);
+    const tr = this.trace(owner, m.x, m.y, ang, 'click');
+    this.side(owner).beams.push({ segs: tr.segs, born: this.now });
+    this.land(owner, 'click', tr, true);
   }
 
   // ── Casts ──────────────────────────────────────────────────────────────────
@@ -340,23 +426,82 @@ export class LaserKit implements KitModule {
   doRefraction(owner: Owner, tx: number, ty: number): void {
     const f = this.fighter(owner);
     const ang = Math.atan2(ty - f.y, tx - f.x);
-    this.fire(owner, ang, 'click');
+    this.fire(owner, ang);
     this.avatar(owner)?.play('punch', ang);
     this.flare(owner);
     this.sfx(owner, 'beam-fire', f.x, 1.6, 0.45);
     this.sfx(owner, 'air-snipe', f.x, 1.3, 0.3);
   }
 
-  /** E: a prism where the caster stands, facing the cursor. */
-  doPrism(owner: Owner, tx: number, ty: number): void {
+  /** E: a circle of lasers at the cursor (inside the arena). */
+  doField(owner: Owner, tx: number, ty: number): void {
     const f = this.fighter(owner);
-    const ang = Math.atan2(ty - f.y, tx - f.x);
-    const mine = this.prisms.filter((p) => p.owner === owner && this.now < p.until);
-    if (mine.length >= PRISM_MAX) this.prisms.splice(this.prisms.indexOf(mine[0]), 1);
-    this.prisms.push({ owner, x: f.x, y: f.y, ang, until: this.now + PRISM_MS, seed: Math.random() * 10, flashAt: this.now });
-    this.avatar(owner)?.play('slam', ang);
-    this.sfx(owner, 'prism', f.x, 1, 0.5);
-    this.sfx(owner, 'gear-turn', f.x, 1.4, 0.3);
+    const b = this.api.bounds;
+    const x = Phaser.Math.Clamp(tx, b.left + FIELD_R * 0.5, b.right - FIELD_R * 0.5);
+    const y = Phaser.Math.Clamp(ty, b.top + FIELD_R * 0.5, b.bottom - FIELD_R * 0.5);
+    const mine = this.fields.filter((fd) => fd.owner === owner);
+    if (mine.length >= FIELD_MAX) this.fields.splice(this.fields.indexOf(mine[0]), 1);
+    const now = this.now;
+    this.fields.push({ owner, x, y, born: now, until: now + FIELD_MS, seed: Math.random() * 10, flashAt: now, tickAt: now + FIELD_TICK_MS });
+    this.avatar(owner)?.play('punch', Math.atan2(y - f.y, x - f.x));
+    this.flare(owner);
+    this.sfx(owner, 'beam-charge', x, 1.5, 0.45);
+    this.sfx(owner, 'zap', x, 0.9, 0.35);
+  }
+
+  /** E's burn and chop, every frame. */
+  private tickFields(): void {
+    const now = this.now;
+    for (const fd of this.fields) {
+      if (now >= fd.tickAt && this.simulates(fd.owner)) {
+        fd.tickAt = now + FIELD_TICK_MS;
+        const caster = this.fighter(fd.owner);
+        for (const f of this.targetsOf(fd.owner)) {
+          if (Math.hypot(f.x - fd.x, f.y - fd.y) > FIELD_R + this.bodyR(f) * 0.5) continue;
+          f.takeDamage(FIELD_DMG, { source: caster, sourceX: fd.x, sourceY: fd.y });
+        }
+      }
+    }
+    const group = this.api.projectiles;
+    if (!group || !this.fields.length) return;
+    for (const obj of group.getChildren().slice()) {
+      if (!(obj instanceof Projectile) || !obj.active || this.chopped.has(obj)) continue;
+      const fd = this.fields.find((q) => Math.hypot(obj.x - q.x, obj.y - q.y) <= FIELD_R);
+      if (fd) this.chop(obj, fd);
+    }
+  }
+
+  /** Cut a shot into `CHOP_PIECES` that share its damage, fanned round its heading. */
+  private chop(p: Projectile, fd: Field): void {
+    this.chopped.add(p);
+    const body = p.body as Phaser.Physics.Arcade.Body | null;
+    const vx = body?.velocity.x ?? 0;
+    const vy = body?.velocity.y ?? 0;
+    const speed = Math.hypot(vx, vy);
+    if (speed < 1) return;
+    const base = Math.atan2(vy, vx);
+    const dmg = Math.max(1, Math.round(p.damage / CHOP_PIECES));
+    const { scene, projectiles } = this.api;
+    for (let i = 0; i < CHOP_PIECES; i++) {
+      const a = base + (i / (CHOP_PIECES - 1) - 0.5) * CHOP_FAN;
+      const piece = new Projectile(scene, p.x, p.y, p.texture.key, dmg, p.isFromPlayer);
+      piece.isPowered = p.isPowered;
+      piece.perkBoost = p.perkBoost;
+      piece.isHeal = p.isHeal;
+      piece.portalUsed = p.portalUsed;
+      piece.ruinRusted = p.ruinRusted;
+      piece.hitOverride = p.hitOverride;
+      piece.setScale(p.scaleX * 0.6, p.scaleY * 0.6);
+      piece.setTint(p.tintTopLeft);
+      piece.setRotation(a);
+      this.chopped.add(piece);
+      // The group's create-callback replaces the body on add: velocity only after.
+      projectiles.add(piece);
+      piece.launch(Math.cos(a) * speed, Math.sin(a) * speed);
+    }
+    p.destroy();
+    fd.flashAt = this.now;
+    this.sfx(fd.owner, 'zap', fd.x, 1.8, 0.3);
   }
 
   /** R: an emitter onto the wall along the aim, and a beam straight across from it. */
@@ -413,39 +558,86 @@ export class LaserKit implements KitModule {
     if (body) body.reset(end.x, end.y); else f.setPosition(end.x, end.y);
   }
 
-  /** Q: lock the aim and start the charge. It fires in `update`. */
+  /** Whether `owner`'s Molecular Splicer beam is up. */
+  splicing(owner: Owner): boolean { return this.side(owner).splicerUntil > this.now; }
+
+  /** Q: the railgun comes up on the back and the beam starts its sweep from the aim. */
   doSplice(owner: Owner, tx: number, ty: number): void {
     const f = this.fighter(owner);
     const s = this.side(owner);
-    s.spliceAng = Math.atan2(ty - f.y, tx - f.x);
-    s.spliceAt = this.now + SPLICE_CHARGE_MS;
-    this.avatar(owner)?.setHold('charge', s.spliceAng);
-    this.sfx(owner, 'beam-charge', f.x, 0.8, 0.7);
+    const now = this.now;
+    s.splicerAng = Math.atan2(ty - f.y, tx - f.x);
+    s.splicerDir = 1;
+    s.splicerBorn = now;
+    s.splicerUntil = now + SPLICER_MS;
+    s.splicerTickAt = now;
+    s.splicerSwapAt = 0;
+    this.flare(owner);
+    this.sfx(owner, 'beam-charge', f.x, 0.7, 0.7);
+    this.sfx(owner, 'beam-fire', f.x, 0.6, 0.9);
+    this.api.scene.cameras.main.shake(200, 0.005);
   }
 
-  /** Whether `owner` is charging a splice. */
-  charging(owner: Owner): boolean { return this.side(owner).spliceAt > 0; }
+  /** Right-click: reverse the sweep. Returns whether it turned. */
+  swapSplicer(owner: Owner): boolean {
+    const s = this.side(owner);
+    if (!this.splicing(owner) || this.now < s.splicerSwapAt) return false;
+    s.splicerDir = -s.splicerDir;
+    s.splicerSwapAt = this.now + SPLICER_SWAP_MS;
+    this.sfx(owner, 'gear-turn', this.fighter(owner).x, 1.6, 0.4);
+    this.relay(owner, `lzr-sw:${s.splicerAng.toFixed(3)}:${s.splicerDir}`);
+    return true;
+  }
+
+  /** The Splicer, every frame: turn, trace, and shred on the tick. */
+  private tickSplicer(owner: Owner, dt: number): void {
+    const s = this.side(owner);
+    s.splicerSegs = [];
+    if (s.splicerUntil <= 0) return;
+    const f = this.fighter(owner);
+    if (!this.splicing(owner) || !this.isLaser(owner) || !this.alive(f)) { s.splicerUntil = 0; return; }
+    s.splicerAng = Phaser.Math.Angle.Wrap(s.splicerAng + s.splicerDir * SPLICER_TURN * dt);
+    const m = this.railMuzzle(owner, s.splicerAng);
+    const tr = this.trace(owner, m.x, m.y, s.splicerAng, 'splicer');
+    s.splicerSegs = tr.segs;
+    if (this.now < s.splicerTickAt) return;
+    s.splicerTickAt = this.now + SPLICER_TICK_MS;
+    this.land(owner, 'splicer', tr, false);
+    if (tr.hits.length) this.sfx(owner, 'zap', tr.hits[0].f.x, 0.7 + Math.random() * 0.2, 0.25);
+  }
+
+  /** Code's Force Quit: a Splicer beam still sweeping is shut off. */
+  cancelCharges(f: Fighter): string[] {
+    const owner: Owner | null = f === this.api.player ? 'player' : f === this.api.npc ? 'npc' : null;
+    if (!owner || !this.splicing(owner)) return [];
+    this.side(owner).splicerUntil = 0;
+    return ['Molecular Splicer'];
+  }
 
   // ── Frame ──────────────────────────────────────────────────────────────────
 
   reset(): void {
     this.sides = { player: makeSide(), npc: makeSide() };
-    this.prisms = [];
+    this.fields = [];
+    this.chopped = new WeakSet();
     this.marks = [];
     this.t = 0;
+    this.prevRight = false;
     this.playerAvatar?.destroy(); this.playerAvatar = null;
     this.npcAvatar?.destroy(); this.npcAvatar = null;
     this.destroyLayers();
   }
 
   private destroyLayers(): void {
-    for (const g of [this.groundGfx, this.airGfx, this.hudGfx]) g?.destroy();
-    this.groundGfx = this.airGfx = this.hudGfx = null;
+    for (const g of [this.groundGfx, this.railGfx, this.airGfx, this.hudGfx]) g?.destroy();
+    this.groundGfx = this.railGfx = this.airGfx = this.hudGfx = null;
   }
 
   private ensureLayers(): void {
     const { scene } = this.api;
     if (!this.groundGfx) this.groundGfx = scene.add.graphics().setDepth(3.3);
+    // Over the fighter sprite, under the rig's body: the railgun rides behind the torso.
+    if (!this.railGfx) this.railGfx = scene.add.graphics().setDepth(5.5);
     if (!this.airGfx) this.airGfx = scene.add.graphics().setDepth(6.2);
     if (!this.hudGfx) this.hudGfx = scene.add.graphics().setDepth(9.5);
   }
@@ -463,10 +655,10 @@ export class LaserKit implements KitModule {
 
   private idle(): boolean {
     if (this.isLaser('player') || this.isLaser('npc')) return false;
-    if (this.prisms.length || this.marks.length || this.playerAvatar || this.npcAvatar) return false;
+    if (this.fields.length || this.marks.length || this.playerAvatar || this.npcAvatar) return false;
     return !BOTH.some((o) => {
       const s = this.side(o);
-      return s.beams.length || s.blinks.length || s.trip || s.spliceAt;
+      return s.beams.length || s.blinks.length || s.trip || s.splicerUntil;
     });
   }
 
@@ -480,25 +672,16 @@ export class LaserKit implements KitModule {
     const now = this.now;
     this.ensureLayers();
     this.ensureAvatars();
+    this.fields = this.fields.filter((fd) => now < fd.until);
     for (const owner of BOTH) {
       const s = this.side(owner);
-      const f = this.fighter(owner);
-      if (!(this.isLaser(owner) && this.alive(f))) s.spliceAt = 0;
-      if (s.spliceAt > 0 && now >= s.spliceAt) {
-        s.spliceAt = 0;
-        this.fire(owner, s.spliceAng, 'splice');
-        this.avatar(owner)?.play('punch', s.spliceAng, 500);
-        this.flare(owner);
-        this.sfx(owner, 'beam-fire', f.x, 0.7, 0.9);
-        this.sfx(owner, 'explosion-medium', f.x, 1.4, 0.4);
-        this.api.scene.cameras.main.shake(180, 0.006);
-      }
-      s.beams = s.beams.filter((b) => now - b.born < (b.kind === 'splice' ? SPLICE_FX_MS : CLICK_FX_MS));
+      this.tickSplicer(owner, dt);
+      s.beams = s.beams.filter((b) => now - b.born < CLICK_FX_MS);
       s.blinks = s.blinks.filter((b) => now - b.born < PHOTON_FX_MS);
       if (s.trip && now >= s.trip.until) s.trip = null;
       this.tickTrip(owner);
     }
-    this.prisms = this.prisms.filter((p) => now < p.until);
+    this.tickFields();
     this.marks = this.marks.filter((m) => now < m.until && this.alive(m.f));
     this.draw();
     this.updateAvatars(delta);
@@ -530,18 +713,20 @@ export class LaserKit implements KitModule {
 
   private draw(): void {
     const gg = this.groundGfx!;
+    const rg = this.railGfx!;
     const ag = this.airGfx!;
     const hg = this.hudGfx!;
     gg.clear();
+    rg.clear();
     ag.clear();
     hg.clear();
     const now = this.now;
     const t = this.t;
 
-    for (const p of this.prisms) {
-      const fade = Math.min(1, (p.until - now) / 400);
-      const flash = Math.max(0, 1 - (now - p.flashAt) / 300);
-      drawPrism(gg, this.col(p.owner), p.x, p.y, p.ang, t, p.seed, fade, flash);
+    for (const fd of this.fields) {
+      const fade = Math.min(1, (fd.until - now) / 400, (now - fd.born) / 180);
+      const flash = Math.max(0, 1 - (now - fd.flashAt) / 280);
+      drawLaserField(gg, this.col(fd.owner), fd.x, fd.y, FIELD_R, t, fd.seed, fade, flash);
     }
 
     for (const owner of BOTH) {
@@ -558,11 +743,14 @@ export class LaserKit implements KitModule {
           drawTripwire(gg, col, tr.ax, tr.ay, tr.bx, tr.by, t, fade, flash);
         }
       }
-      for (const b of s.beams) {
-        const k = (now - b.born) / (b.kind === 'splice' ? SPLICE_FX_MS : CLICK_FX_MS);
-        drawBeam(ag, col, b.segs, k, b.kind === 'splice', b.kind === 'splice');
-      }
+      for (const b of s.beams) drawBeam(ag, col, b.segs, (now - b.born) / CLICK_FX_MS, false, false);
       for (const bl of s.blinks) drawPhoton(ag, col, bl.pts, (now - bl.born) / PHOTON_FX_MS, bl.seed);
+      if (this.splicing(owner)) {
+        const f = this.fighter(owner);
+        const rise = Math.min(1, (now - s.splicerBorn) / 220, (s.splicerUntil - now) / 220);
+        if (f.visible) drawRailgun(rg, col, f.x, f.y - RAIL_LIFT, s.splicerAng, RAIL_LEN, t, rise, f.alpha);
+        drawSplicerBeam(ag, col, s.splicerSegs, t, rise);
+      }
     }
 
     for (const m of this.marks) {
@@ -570,9 +758,9 @@ export class LaserKit implements KitModule {
       drawMark(hg, this.col(m.by), m.f.x, m.f.y, this.bodyR(m.f), t, Math.min(1, (m.until - now) / 300));
     }
 
-    // The aiming line — only the owner sees it, and never for the splice.
+    // The aiming line — only the owner sees it.
     const me = this.api.player;
-    if (this.isLaser('player') && this.alive(me) && !this.charging('player')) {
+    if (this.isLaser('player') && this.alive(me)) {
       const p = this.api.pointer;
       const ang = Math.atan2(p.worldY - me.y, p.worldX - me.x);
       const m = this.muzzle('player', ang);
@@ -587,12 +775,10 @@ export class LaserKit implements KitModule {
       if (!av) continue;
       const f = this.fighter(owner);
       if (!this.alive(f)) { av.update(delta, f?.x ?? 0, f?.y ?? 0, 0); continue; }
-      const s = this.side(owner);
-      const ang = s.spliceAt > 0 ? s.spliceAng : this.aimOf(owner);
+      const ang = this.aimOf(owner);
       av.setFacing(ang);
       av.setMastered(false);
-      av.setHold(s.spliceAt > 0 ? 'charge' : 'gun', ang);
-      if (av instanceof LaserAvatar) av.charge = s.spliceAt > 0 ? 1 - Math.max(0, s.spliceAt - this.now) / SPLICE_CHARGE_MS : 0;
+      av.setHold('gun', ang);
       av.update(delta, f.x, f.y, f.forceInvisible ? 0 : f.alpha);
     }
   }
@@ -621,22 +807,27 @@ export class LaserKit implements KitModule {
     const ctx = (): CastContext => this.api.buildPlayerContext(mouseX, mouseY);
     const just = (k: Phaser.Input.Keyboard.Key): boolean => Phaser.Input.Keyboard.JustDown(k);
     const { eKey, rKey, fKey, qKey } = this.api;
-    const charging = this.charging('player');
 
-    if (pointer.leftButtonDown() && !charging) p.castAbility(LASER_ID.refraction, ctx());
-    if (just(eKey)) p.castAbility(LASER_ID.prism, ctx());
+    // Right-click reverses the Splicer's sweep.
+    const right = pointer.rightButtonDown();
+    if (right && !this.prevRight) this.swapSplicer('player');
+    this.prevRight = right;
+
+    if (pointer.leftButtonDown()) p.castAbility(LASER_ID.refraction, ctx());
+    if (just(eKey)) p.castAbility(LASER_ID.field, ctx());
     if (just(rKey)) p.castAbility(LASER_ID.tripwire, ctx());
     if (just(fKey)) p.castAbility(LASER_ID.photon, ctx());
-    if (just(qKey) && !charging) p.castAbility(LASER_ID.splice, ctx());
+    if (just(qKey) && !this.splicing('player')) p.castAbility(LASER_ID.splice, ctx());
   }
-
-  getPlayerSpeedMult(): number { return this.charging('player') ? SPLICE_SPEED_MULT : 1; }
-  getNpcSpeedMult(): number { return this.charging('npc') ? SPLICE_SPEED_MULT : 1; }
 
   getBarRatio(abilityId: string, time: number): number | null {
     const s = this.sides.player;
-    if (abilityId === LASER_ID.splice && s.spliceAt > 0) return 1 - Math.max(0, s.spliceAt - time) / SPLICE_CHARGE_MS;
+    if (abilityId === LASER_ID.splice && s.splicerUntil > time) return Math.max(0, s.splicerUntil - time) / SPLICER_MS;
     if (abilityId === LASER_ID.tripwire && s.trip) return Math.max(0, s.trip.until - time) / TRIP_MS;
+    if (abilityId === LASER_ID.field) {
+      const fd = this.fields.find((q) => q.owner === 'player');
+      if (fd) return Math.max(0, fd.until - time) / FIELD_MS;
+    }
     return null;
   }
 
@@ -650,6 +841,13 @@ export class LaserKit implements KitModule {
       const ms = Number(parts[1]);
       this.marks = this.marks.filter((m) => !(m.f === me && m.by === 'npc'));
       this.marks.push({ f: me, by: 'npc', until: this.now + (Number.isFinite(ms) ? ms : MARK_MS) });
+    } else if (parts[0] === 'lzr-sw') {
+      // Their Splicer reversed: take their angle and direction so the beams agree.
+      const s = this.side('npc');
+      const ang = Number(parts[1]);
+      const dir = Number(parts[2]);
+      if (Number.isFinite(ang)) s.splicerAng = ang;
+      if (dir === 1 || dir === -1) s.splicerDir = dir;
     }
     return true;
   }
@@ -658,17 +856,19 @@ export class LaserKit implements KitModule {
   // Synergies (the bot synergy contract):
   //   Walls → Refraction: search for a bank shot — the aim that reaches the target with the most
   //     reflections without crossing ourselves — before any straight shot.
-  //   Prism → reflections: set a prism facing the target, then the bank-shot search routes through it.
+  //   Laser Field → reflections: drop the field on the target; the bank-shot search then routes a
+  //     laser into it (5 bounces inside), and the Splicer sweeping through it hits at ×4.
+  //   Laser Field → chop: a hostile shot closing on us gets a field in its path.
   //   Tripwire → mark + reflection: lay the beam right across the target's row or column (instant
   //     mark), and the search counts the extra reflection of shooting through it.
-  //   Molecular Splice: only fire when a searched path reaches the target after a wall, and not us.
+  //   Splicer → right-click: reverse the sweep whenever the target is behind it (`npcSplicerShouldSwap`).
   //   Self-hits: every search scores our own crossing as a heavy penalty.
 
   /**
-   * The best aim for `kind` from the npc at `t`: the angle whose traced path deals the most to the
-   * target net of what it would deal to us. Side-effect free.
+   * The best aim for a Refraction from the npc at `t`: the angle whose traced path deals the most
+   * to the target net of what it would deal to us. Side-effect free.
    */
-  npcBestAim(t: Fighter, kind: LaserKind): { ang: number; score: number; refl: number } | null {
+  npcBestAim(t: Fighter): { ang: number; score: number; refl: number } | null {
     const n = this.api.npc;
     let best: { ang: number; score: number; refl: number } | null = null;
     const direct = Math.atan2(t.y - n.y, t.x - n.x);
@@ -677,11 +877,11 @@ export class LaserKit implements KitModule {
     for (let i = 0; i < N; i++) angles.push(i / N * Math.PI * 2);
     for (const ang of angles) {
       const m = this.muzzle('npc', ang);
-      const tr = this.trace('npc', m.x, m.y, ang, kind);
+      const tr = this.trace('npc', m.x, m.y, ang, 'click');
       let score = 0;
       let refl = -1;
       for (const h of tr.hits) {
-        const d = this.hitDamage('npc', kind, h);
+        const d = this.hitDamage('npc', 'click', h);
         if (h.f === n) score -= d * 2;
         else if (h.f === t) { score += d; refl = h.refl; } else score += d * 0.5;
       }
@@ -689,6 +889,39 @@ export class LaserKit implements KitModule {
       if (!best || score > best.score) best = { ang, score, refl };
     }
     return best;
+  }
+
+  /** Whether the npc's sweeping beam is turning away from `t` (it should reverse). Side-effect free. */
+  npcSplicerShouldSwap(t: Fighter): boolean {
+    const s = this.sides.npc;
+    if (!this.splicing('npc') || this.now < s.splicerSwapAt) return false;
+    const n = this.api.npc;
+    const to = Math.atan2(t.y - (n.y - RAIL_LIFT), t.x - n.x);
+    const diff = Phaser.Math.Angle.Wrap(to - s.splicerAng);
+    // Behind the sweep by more than a beam's width: turn back onto them.
+    return diff * s.splicerDir < -0.12;
+  }
+
+  /** A hostile shot that will cross near the npc soon, or null. Side-effect free. */
+  npcIncomingShot(): Projectile | null {
+    if (this.api.isInvasion) return null;
+    const n = this.api.npc;
+    const group = this.api.projectiles;
+    if (!group) return null;
+    for (const obj of group.getChildren()) {
+      if (!(obj instanceof Projectile) || !obj.active || !obj.isFromPlayer || obj.isHeal || this.chopped.has(obj)) continue;
+      const body = obj.body as Phaser.Physics.Arcade.Body | null;
+      if (!body) continue;
+      const fx = n.x - obj.x;
+      const fy = n.y - obj.y;
+      const d = Math.hypot(fx, fy);
+      if (d > 320 || d < 70) continue;
+      const v = Math.hypot(body.velocity.x, body.velocity.y);
+      if (v < 1) continue;
+      const dot = (fx * body.velocity.x + fy * body.velocity.y) / (d * v);
+      if (dot > 0.94) return obj;
+    }
+    return null;
   }
 
   bot(b: KitBot): string | null {
@@ -700,8 +933,10 @@ export class LaserKit implements KitModule {
     const t = b.target;
     const self = b.self;
     const s = this.sides.npc;
-    if (s.spliceAt > 0) { b.stop(); return null; }
     const bounds = this.api.bounds;
+
+    // The Splicer's right-click: keep the sweep on them.
+    if (this.npcSplicerShouldSwap(t)) this.swapSplicer('npc');
 
     // Rushed: blink away.
     if (b.dist < 140 || (b.hpRatio < 0.35 && b.dist < 240)) {
@@ -711,14 +946,26 @@ export class LaserKit implements KitModule {
     }
 
     if (!b.skipSpecials) {
-      // Splice: a searched path that reaches them after a wall.
-      if (self.getCooldownRatio(LASER_ID.splice) >= 1) {
-        const sp = this.npcBestAim(t, 'splice');
-        if (sp && sp.refl >= 1 && sp.score >= SPLICE_DMG * REFL_MULT[1]) {
-          const [x, y] = aimAt(sp.ang);
-          const c = cast(LASER_ID.splice, x, y);
-          if (c) return c;
-        }
+      const fieldReady = self.getCooldownRatio(LASER_ID.field) >= 1;
+      // A shot closing on us: chop it with a field in its path.
+      const shot = fieldReady ? this.npcIncomingShot() : null;
+      if (shot) {
+        const c = cast(LASER_ID.field, (shot.x + self.x) / 2, (shot.y + self.y) / 2);
+        if (c) return c;
+      }
+      const splicerReady = self.getCooldownRatio(LASER_ID.splice) >= 1 && !this.splicing('npc');
+      // A field on them first, so the Splicer (and the bank shots) bounce inside it.
+      const myField = this.fields.find((fd) => fd.owner === 'npc');
+      const fieldOnThem = !!myField && Math.hypot(myField.x - t.x, myField.y - t.y) < FIELD_R;
+      if (fieldReady && !fieldOnThem && b.dist < 650) {
+        const c = cast(LASER_ID.field, t.x, t.y);
+        if (c) return c;
+      }
+      // Splicer: start the sweep right on them (best with the field on them).
+      if (splicerReady && b.dist < 700 && (fieldOnThem || !fieldReady)) {
+        const ang = Math.atan2(t.y - (self.y - RAIL_LIFT), t.x - self.x);
+        const c = cast(LASER_ID.splice, self.x + Math.cos(ang) * 120, self.y + Math.sin(ang) * 120);
+        if (c) return c;
       }
       // Tripwire across the target's row (or column), from the nearer side wall.
       if (!s.trip && b.dist > 120) {
@@ -726,12 +973,6 @@ export class LaserKit implements KitModule {
         const wx = horizontal ? (self.x < (bounds.left + bounds.right) / 2 ? bounds.left : bounds.right) : t.x;
         const wy = horizontal ? t.y : (self.y < (bounds.top + bounds.bottom) / 2 ? bounds.top : bounds.bottom);
         const c = cast(LASER_ID.tripwire, wx, wy);
-        if (c) return c;
-      }
-      // A prism facing the target.
-      const mine = this.prisms.filter((p) => p.owner === 'npc').length;
-      if (mine < 1 && b.dist > 180 && b.dist < 650) {
-        const c = cast(LASER_ID.prism, t.x, t.y);
         if (c) return c;
       }
     }
@@ -748,7 +989,7 @@ export class LaserKit implements KitModule {
     }
 
     if (self.getCooldownRatio(LASER_ID.refraction) < 1) return null;
-    const best = this.npcBestAim(t, 'click');
+    const best = this.npcBestAim(t);
     if (best && best.score > 0) {
       const [x, y] = aimAt(best.ang);
       return cast(LASER_ID.refraction, x, y);

@@ -8,7 +8,8 @@ const lzr = (ctx: CastContext): LaserKit => ctx.kit<LaserKit>('laser');
 /**
  * Laser — a high-skill sniper pulsing with laser energy. Hitscan beams that bounce off the arena
  * walls and hit harder with every reflection (yours included — a bounced laser can hit you), a
- * prism that redirects them, a tripwire across the arena, a photon blink and a charged splice.
+ * laser field that traps beams and chops bullets, a tripwire across the arena, a photon blink and a
+ * sweeping railgun beam.
  * Everything lives in `LaserKit`.
  */
 
@@ -21,13 +22,13 @@ const refraction: Ability = {
   cast(ctx: CastContext) { lzr(ctx).doRefraction(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const prism: Ability = {
-  id: 'laser-prism',
-  name: 'Prism',
-  description: 'Set down a mechanical prism where you stand, facing your cursor. A laser that hits it is redirected the way it faces, and counts as a reflection. Up to 2 at once.',
+const field: Ability = {
+  id: 'laser-field',
+  name: 'Laser Field',
+  description: 'Create a circle made of lasers at your cursor. Foes inside it take slight damage over time, and any bullet that passes through is chopped into 6 pieces that share its damage. A laser that goes into the field bounces around inside it up to 5 times.',
   displayKey: 'E',
-  cooldown: 5000,
-  cast(ctx: CastContext) { lzr(ctx).doPrism(ownerOf(ctx), ctx.targetX, ctx.targetY); },
+  cooldown: 7000,
+  cast(ctx: CastContext) { lzr(ctx).doField(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
 const tripwire: Ability = {
@@ -50,8 +51,8 @@ const photon: Ability = {
 
 const splice: Ability = {
   id: 'laser-splice',
-  name: 'Molecular Splice',
-  description: 'Charge for 1 second, then fire the most devastating laser there is, the way you aimed when you pressed it. It deals nothing until it has bounced off a wall once — then a massive amount, more with every reflection. It can hit you. No aiming line.',
+  name: 'Molecular Splicer',
+  description: 'A huge railgun appears on your back and fires a giant red laser that slowly sweeps around the arena, shredding every foe it crosses. Right-click to reverse the sweep. You can keep moving and using abilities while it fires.',
   displayKey: 'Q',
   isUltimate: true,
   cooldown: 30000,
@@ -63,5 +64,5 @@ export const laserElement: Element = {
   name: 'Laser',
   color: 0xff2a4a,
   emoji: '🔴',
-  abilities: [refraction, prism, tripwire, photon, splice],
+  abilities: [refraction, field, tripwire, photon, splice],
 };

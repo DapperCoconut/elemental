@@ -115,7 +115,8 @@ interface GhostShot {
  * against a shared, unmirrored arena belong here. `emx-`: Emotion's army.
  */
 export function isCoopRelayId(id: string): boolean {
-  return id.startsWith('emx-');
+  // Alkaline's relays share the `alk-` prefix with its real cast ids, so they are named one by one.
+  return id.startsWith('emx-') || /^alk-(s|x|fm|db|ig|ak)(:|$)/.test(id);
 }
 
 /**

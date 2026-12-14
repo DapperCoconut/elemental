@@ -213,6 +213,7 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     // Trauma's window over a burst (the beam, the copy's replay, a deep Guilt).
     npcMemoryBusy: arena.memoryKit.npcMemoryBusy(),
     npcMemorySnatchShot: arena.memoryKit.npcMemorySnatchShot(),
+    npcMemoryFlashShot: arena.memoryKit.npcMemoryFlashShot(),
     npcMemoryRebirthWorth: arena.memoryKit.npcMemoryRebirthWorth(),
     npcMemoryRepressReady: arena.memoryKit.npcMemoryRepressReady(),
     npcMemoryTraumaReady: arena.memoryKit.npcMemoryTraumaReady(),
@@ -423,13 +424,5 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcBindSiphonAim: arena.bindKit.npcSiphonAim() ?? undefined,
     npcBindIdolSlot: arena.bindKit.npcIdolSlot() ?? undefined,
     // Slime: the bot's whole decision surface is what its one hand is currently able to do.
-    npcSavorForm: arena.savorKit.npcForm(),
-    npcSavorAiming: arena.savorKit.npcAiming(),
-    npcSavorRacing: arena.savorKit.npcRacing(),
-    npcSavorLoanLive: arena.savorKit.npcLoanLive(),
-    npcSavorWound: arena.savorKit.npcWound(),
-    npcSavorStacks: arena.savorKit.npcStacks(),
-    npcSavorCandies: arena.savorKit.npcCandiesOut(),
-    npcSavorTargetDrained: arena.savorKit.npcTargetDrained(),
   };
 }

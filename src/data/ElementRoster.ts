@@ -94,6 +94,16 @@ import { copperElement } from '../elements/copper';
 import { glassElement } from '../elements/glass';
 import { atomElement } from '../elements/atom';
 import { mirrorElement } from '../elements/mirror';
+import { codeElement } from '../elements/code';
+import { signalElement } from '../elements/signal';
+import { mercuryElement } from '../elements/mercury';
+import { economyElement } from '../elements/economy';
+import { sugarElement } from '../elements/sugar';
+import { adrenalineElement } from '../elements/adrenaline';
+import { forsakeElement } from '../elements/forsake';
+import { alkalineElement } from '../elements/alkaline';
+import { harvestElement } from '../elements/harvest';
+import { immortalityElement } from '../elements/immortality';
 import { alcoholElement } from '../elements/alcohol';
 import { miracleElement } from '../elements/miracle';
 import { laserElement } from '../elements/laser';
@@ -184,6 +194,16 @@ export const ELEMENT_DATA_MAP: Record<string, Element> = {
   glass: glassElement,
   atom: atomElement,
   mirror: mirrorElement,
+  code: codeElement,
+  signal: signalElement,
+  mercury: mercuryElement,
+  economy: economyElement,
+  sugar: sugarElement,
+  adrenaline: adrenalineElement,
+  forsake: forsakeElement,
+  alkaline: alkalineElement,
+  harvest: harvestElement,
+  immortality: immortalityElement,
   alcohol: alcoholElement,
   miracle: miracleElement,
   ink: inkElement,
@@ -331,7 +351,7 @@ export const VAULT_ELEMENTS: ElementDef[] = [
   { id: 'death', name: 'Death', emoji: '⚰️', color: 0x4a4468, available: true },
   { id: 'fortune', name: 'Gold', emoji: '🪙', color: 0xd8a531, available: true },
   // Savor keeps the id `gum` (the slot was Slime's) — `slime` still belongs to Acid/Venom.
-  { id: 'gum', name: 'Savor', emoji: '🍬', color: 0xf7b2d0, available: true },
+  { id: 'gum', name: 'Savor', emoji: '🍳', color: 0xf7b2d0, available: true },
   { id: 'gluttony', name: 'Wood', emoji: '🌳', color: 0xd9d3c3, available: true },
 ];
 
@@ -373,6 +393,8 @@ export const TEST_ELEMENTS: ElementDef[] = [
   { id: 'tempest', name: 'Tempest', emoji: '🌪️', color: 0x7fb4ff, available: true },
   // The ultimate element. Its obtainment is undecided, so it waits here with the others.
   { id: 'myth', name: 'Myth', emoji: '🌠', color: 0x7d5cff, available: true },
+  // A golden god who cannot be hurt: it spends 400 power building champions (host + mods) to fight for it.
+  { id: 'immortality', name: 'Immortality', emoji: '👑', color: 0xffd34a, available: true },
   // A steam robot with a giant gauntlet; every key is held to build pressure.
   { id: 'pressure', name: 'Pressure', emoji: '🔩', color: 0xc7462e, available: true },
   // A black-and-white rubber-hose cartoon: finger guns, banana peels and a six-ton anvil.
@@ -443,6 +465,24 @@ export const TEST_ELEMENTS: ElementDef[] = [
   { id: 'atom', name: 'Atom', emoji: '⚛️', color: 0x4fc3ff, available: true },
   // A fragile, cracked glass being with a bone flute: a quarter of the health, but it dies three times and comes back as a ghoul through the great mirror.
   { id: 'mirror', name: 'Mirror', emoji: '🪞', color: 0x9aa7b8, available: true },
+  // A green-and-black hacker made of code: a dragged terminal that burns, five click modifiers, If[] statements, Codex stat edits, Force Quit and a Mod Editor that rewrites the enemy.
+  { id: 'code', name: 'Code', emoji: '💻', color: 0x22ff66, available: true },
+  // A gameshow host who lives in a TV: a studio TV over the arena whose five channels are minigames both fighters play, a face that flies home through enemies, valuables to appraise and throw, and Overstimulate.
+  { id: 'signal', name: 'Signal', emoji: '📺', color: 0xff4fa3, available: true },
+  // A wobbling being of liquid metal: 100 health, but it melts into a slime three times instead of dying; puddles that never dry and poison, a thermometer-timed Splatter, and a floor flooded with mercury.
+  { id: 'mercury', name: 'Mercury', emoji: '🌡️', color: 0xb8c4ce, available: true },
+  // A cultist in a wendigo skull: seeds that plant themselves and grow, a Ritual that mutates them into amalgams, a knife that harvests pollen, the Mimic that hunts by flashlight, and the Egg of Fate.
+  { id: 'harvest', name: 'Harvest', emoji: '🎃', color: 0x8a4fc4, available: true },
+  // A stockbroker whose health is a $1M bank balance: coins that pay back double, self-investment, loans and mortgages, insurance, a stock market on the back wall, and gold bars raining down.
+  { id: 'economy', name: 'Economy', emoji: '📈', color: 0x2f9e5a, available: true },
+  // A combo street brawler with sugar cane on his back: punch chains that end in an uppercut, a projectile-reflecting whirlwind kick, a sugar vortex, a dunk, and a rainbow RUSH bar when he refuses to die.
+  { id: 'sugar', name: 'Sugar', emoji: '🍬', color: 0xff4f7a, available: true },
+  // An all-sports athlete in a football helmet: golf balls that bounce and score their strokes, springs, a touchdown pass to wide receivers, a baseball bat that drives balls and knocks shots back on fire, a skateboard with tricks and rails, and a dunk that cracks the floor. Sprints on a stamina bar.
+  { id: 'adrenaline', name: 'Adrenaline', emoji: '🏈', color: 0xff5a1f, available: true },
+  // A horned knight in black infernal armour with a huge drill: the whole floor digs down nine levels toward hell, enemies in the deep are crushed by pressure, dynamite, a minecart rail, hellfire hands, and a hole to Dante's circles.
+  { id: 'forsake', name: 'Forsake', emoji: '⛏️', color: 0xb01e1e, available: true },
+  // The hundredth element, in two forms on Space with a health bar each: bleach-white Basic (dictatorship, white buildings) and acid-green Acid (anarchism, black buildings). Builds factories, defenses and walls on a grid with an authority bar, hammers them into upgrades, marks enemies for its troops, and rules as the Dictator or riots as the Anarchist.
+  { id: 'alkaline', name: 'Alkaline', emoji: '🧪', color: 0xe9f1ff, available: true },
 ];
 
 /** Abstract combined elements — created by fusing two abstract elements in a Lvl 1+ Lab. */

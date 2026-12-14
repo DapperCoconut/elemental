@@ -100,11 +100,6 @@ export function replayNpcMastery(arena: ArenaScene, enhId: string, tx: number, t
     if (arena.npcElement.id === 'bind') arena.bindKit.replayNet(enhId);
     return;
   }
-  // Savor: forms, stacks, candies, loans, drains, the stalactite's release and the race.
-  if (enhId.startsWith('savor-') && !arena.npcElement.abilities.some((a) => a.id === enhId)) {
-    arena.savorKit.replayNet(enhId);
-    return;
-  }
   // Cloth: throws, wraps, carries, flings, the jacket's steering, cushion punches and the
   // self-pin — the owner's sim decides them; coordinates ride in the id, already mirrored.
   if (enhId.startsWith('cloth-') && !arena.npcElement.abilities.some((a) => a.id === enhId)) {

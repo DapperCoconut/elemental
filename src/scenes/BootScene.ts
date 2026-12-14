@@ -2714,15 +2714,9 @@ export class BootScene extends Phaser.Scene {
     gfx.generateTexture('elem-bind', 48, 48);
     gfx.clear();
 
-    // Savor (id: gum) — a soft white sugar orb. Salt's facets, scar and spikes are painted over it
-    // by SavorAvatar, so the one texture serves both forms; Sugar reads first because a match
-    // starts in Sugar.
-    bakeOrb(gfx, { rim: 0xb7aac4, shell: 0xe2d8ec, body: 0xf3eef8, mid: 0xfbf7ff, core: 0xffffff, light: 0xffe8f4, glint: 0xffffff });
-    // A few grains of sugar, and a blush of candy pink at the base.
-    gfx.fillStyle(0xff8fc0, 0.28);
-    gfx.fillEllipse(24, 34, 22, 7);
-    gfx.fillStyle(0xfff2c4, 0.95);
-    for (const [gx, gy] of [[15, 20], [30, 17], [33, 29], [18, 32], [26, 24]]) gfx.fillRect(gx - 1, gy - 1, 2, 2);
+    // Savor (id: gum) — a plain orb of candy-floss pink (SAVOR.body). The toque, the neckerchief,
+    // the plate and the cleaver are the rig's.
+    bakeOrb(gfx, { rim: 0x8a4a64, shell: 0xc0708f, body: 0xe596b6, mid: 0xf7b2d0, core: 0xffc8de, light: 0xffe2ee, glint: 0xffffff });
     gfx.generateTexture('elem-gum', 48, 48);
     gfx.clear();
 
@@ -3376,6 +3370,256 @@ export class BootScene extends Phaser.Scene {
       gfx.fillTriangle(cx + 9, cy - 12, cx + 14, cy - 8, cx + 8, cy - 6);
     }
     gfx.generateTexture('elem-mirror', 48, 48);
+    gfx.clear();
+
+    // elem-code — 48×48: a black orb with a neon-green rim, green rain dashes inside and a `>_`
+    // prompt. The rig (CodeVisuals) paints the eyes, the drifting glyphs and the floating screens.
+    {
+      const cx = 24, cy = 24, r = 17;
+      gfx.fillStyle(0x060a07, 1);
+      gfx.fillCircle(cx, cy, r + 1);
+      gfx.fillStyle(0x0b140e, 1);
+      gfx.fillCircle(cx, cy, r - 1);
+      for (let i = 0; i < 6; i++) {
+        const x = cx - 11 + i * 4.5;
+        gfx.fillStyle(0x22ff66, 0.5);
+        gfx.fillRect(x, cy - 8 + ((i * 7) % 12), 1.2, 5);
+      }
+      gfx.lineStyle(2.2, 0x22ff66, 1);
+      gfx.strokeCircle(cx, cy, r);
+      gfx.fillStyle(0x22ff66, 1);
+      gfx.fillTriangle(cx - 6, cy + 5, cx - 2, cy + 8, cx - 6, cy + 11);
+      gfx.fillRect(cx, cy + 10, 6, 1.5);
+    }
+    gfx.generateTexture('elem-code', 48, 48);
+    gfx.clear();
+
+    // elem-signal — 48×48: a purple CRT body with a glowing blue screen and pink-tipped rabbit ears.
+    // The rig (SignalVisuals) paints the TV casing, the face, the antennae and the microphone.
+    {
+      const cx = 24, cy = 26;
+      gfx.lineStyle(1.5, 0x9a9aa8, 1);
+      gfx.lineBetween(cx - 3, cy - 14, cx - 10, cy - 22);
+      gfx.lineBetween(cx + 3, cy - 14, cx + 11, cy - 22);
+      gfx.fillStyle(0xff4fa3, 1);
+      gfx.fillCircle(cx - 10, cy - 22, 2.2);
+      gfx.fillCircle(cx + 11, cy - 22, 2.2);
+      gfx.fillStyle(0x261a3d, 1);
+      gfx.fillRoundedRect(cx - 18, cy - 15, 36, 30, 8);
+      gfx.fillStyle(0x4a3470, 1);
+      gfx.fillRoundedRect(cx - 16, cy - 13, 32, 26, 7);
+      gfx.fillStyle(0x0c1824, 1);
+      gfx.fillRoundedRect(cx - 13, cy - 11, 26, 17, 3);
+      gfx.fillStyle(0x8ff0ff, 0.35);
+      gfx.fillRoundedRect(cx - 13, cy - 11, 26, 17, 3);
+      gfx.fillStyle(0xff4fa3, 1);
+      gfx.fillCircle(cx + 10, cy + 10, 1.8);
+    }
+    gfx.generateTexture('elem-signal', 48, 48);
+    gfx.clear();
+
+    // elem-harvest — 48×48: a dark plum orb, the cultist's hooded body.
+    // The rig (HarvestVisuals) paints the wendigo skull, antlers, charms and knife over it.
+    {
+      const cx = 24, cy = 25;
+      gfx.fillStyle(0x140c1a, 1);
+      gfx.fillCircle(cx, cy, 18);
+      gfx.fillStyle(0x2a1a36, 1);
+      gfx.fillCircle(cx, cy, 16);
+      gfx.fillStyle(0x3a2548, 1);
+      gfx.fillCircle(cx, cy + 1, 13);
+      gfx.fillStyle(0x4c3260, 1);
+      gfx.fillCircle(cx, cy + 3, 9);
+      gfx.fillStyle(0x6a4a86, 0.6);
+      gfx.fillEllipse(cx, cy + 9, 16, 6);
+      gfx.fillStyle(0xffffff, 0.55);
+      gfx.fillEllipse(cx - 6, cy - 7, 7, 4);
+    }
+    gfx.generateTexture('elem-harvest', 48, 48);
+    gfx.clear();
+
+    // elem-mercury — 48×48: a wobbling silver blob of liquid metal with a bright highlight.
+    // The rig (MercuryVisuals) paints the rippling body, eyes and droplet hands over it.
+    {
+      const cx = 24, cy = 25;
+      gfx.fillStyle(0x4a5560, 1);
+      gfx.fillEllipse(cx, cy + 1, 36, 32);
+      gfx.fillStyle(0xa9b5c0, 1);
+      gfx.fillEllipse(cx, cy, 32, 28);
+      gfx.fillStyle(0x6f7b87, 0.6);
+      gfx.fillEllipse(cx, cy + 7, 24, 11);
+      gfx.fillStyle(0xdce4ea, 0.95);
+      gfx.fillEllipse(cx - 6, cy - 7, 13, 6);
+      gfx.fillStyle(0xffffff, 1);
+      gfx.fillCircle(cx - 8, cy - 8, 2);
+      gfx.fillStyle(0xa9b5c0, 1);
+      gfx.fillCircle(cx + 15, cy + 12, 3);
+      gfx.fillCircle(cx - 16, cy + 11, 2.2);
+    }
+    gfx.generateTexture('elem-mercury', 48, 48);
+    gfx.clear();
+
+    // elem-economy — 48×48: a navy pinstripe suit orb with a white shirt front, a red tie and a
+    // green banker's visor. The rig (EconomyVisuals) paints the full suit, eyes and gloves over it.
+    {
+      const cx = 24, cy = 25;
+      gfx.fillStyle(0x121c33, 1);
+      gfx.fillCircle(cx, cy + 1, 18);
+      gfx.fillStyle(0x1f2d4f, 1);
+      gfx.fillCircle(cx, cy, 17);
+      gfx.lineStyle(1, 0x5a6f9e, 0.5);
+      for (let i = -3; i <= 3; i++) gfx.lineBetween(cx + i * 5, cy - 14, cx + i * 5, cy + 14);
+      gfx.fillStyle(0xf2f4f8, 1);
+      gfx.fillTriangle(cx - 7, cy + 2, cx + 7, cy + 2, cx, cy + 16);
+      gfx.fillStyle(0xd23a3a, 1);
+      gfx.fillTriangle(cx - 2.4, cy + 5, cx + 2.4, cy + 5, cx, cy + 15);
+      gfx.fillStyle(0x2f9e5a, 1);
+      gfx.fillEllipse(cx, cy - 10.5, 32, 6);
+      gfx.fillStyle(0xf2c53d, 1);
+      gfx.fillCircle(cx + 9, cy - 13, 2);
+    }
+    gfx.generateTexture('elem-economy', 48, 48);
+    gfx.clear();
+
+    // elem-sugar — 48×48: a caramel brawler orb in a red headband, white-taped fists, and the tips
+    // of four sugar canes over the back. The rig (SugarVisuals) paints the full character over it.
+    {
+      const cx = 24, cy = 27;
+      gfx.fillStyle(0x8fa856, 1);
+      for (let i = 0; i < 4; i++) gfx.fillRect(cx - 9 + i * 5, 3, 3.4, 14);
+      gfx.fillStyle(0xdfe8a2, 1);
+      for (let i = 0; i < 4; i++) gfx.fillRect(cx - 8.5 + i * 5, 3, 2.2, 14);
+      gfx.fillStyle(0x9a5530, 1);
+      gfx.fillCircle(cx, cy + 1, 17);
+      gfx.fillStyle(0xe39a62, 1);
+      gfx.fillCircle(cx, cy, 16);
+      gfx.fillStyle(0xffc996, 0.6);
+      gfx.fillEllipse(cx - 5, cy - 7, 13, 6);
+      gfx.fillStyle(0xd8283a, 1);
+      gfx.fillRect(cx - 16, cy - 12, 32, 4);
+      gfx.fillStyle(0xf6f1e6, 1);
+      gfx.fillCircle(cx - 15, cy + 10, 5);
+      gfx.fillCircle(cx + 15, cy + 10, 5);
+    }
+    gfx.generateTexture('elem-sugar', 48, 48);
+    gfx.clear();
+
+    // elem-adrenaline — 48×48: a red-jersey football player orb in a gold helmet with a white stripe
+    // and a grey face mask, white-gloved fists. The rig (AdrenalineVisuals) paints the full character.
+    {
+      const cx = 24, cy = 26;
+      gfx.fillStyle(0x8a1a14, 1);
+      gfx.fillCircle(cx, cy + 1, 17);
+      gfx.fillStyle(0xd8342c, 1);
+      gfx.fillCircle(cx, cy, 16);
+      gfx.fillStyle(0xb8740a, 1);
+      gfx.slice(cx, cy - 5, 19, Math.PI * 0.94, Math.PI * 2.06, false);
+      gfx.fillPath();
+      gfx.fillStyle(0xffb21e, 1);
+      gfx.slice(cx, cy - 5.6, 17.5, Math.PI * 0.97, Math.PI * 2.03, false);
+      gfx.fillPath();
+      gfx.fillStyle(0xffffff, 1);
+      gfx.fillRect(cx - 1.6, cy - 22, 3.2, 16);
+      gfx.lineStyle(2, 0x4a525a, 1);
+      gfx.lineBetween(cx - 11, cy + 4, cx + 11, cy + 4);
+      gfx.lineBetween(cx - 9, cy + 8, cx + 9, cy + 8);
+      gfx.fillStyle(0xf6f6f6, 1);
+      gfx.fillCircle(cx - 15, cy + 10, 5);
+      gfx.fillCircle(cx + 15, cy + 10, 5);
+    }
+    gfx.generateTexture('elem-adrenaline', 48, 48);
+    gfx.clear();
+
+    // elem-alkaline — 48×48: an orb split down the middle. Left half bleach white with a white square over
+    // its eye, right half acid green with a black dripping circle over its eye. The rig (AlkalineVisuals)
+    // paints whichever form is live.
+    {
+      const cx = 24, cy = 25;
+      gfx.fillStyle(0x9aa6b8, 1);
+      gfx.fillCircle(cx, cy + 1, 17);
+      gfx.fillStyle(0xf6f8fb, 1);
+      gfx.slice(cx, cy, 16, Math.PI * 0.5, Math.PI * 1.5, false);
+      gfx.fillPath();
+      gfx.fillStyle(0x1c7a16, 1);
+      gfx.slice(cx, cy + 1, 17, Math.PI * 1.5, Math.PI * 2.5, false);
+      gfx.fillPath();
+      gfx.fillStyle(0x44d62c, 1);
+      gfx.slice(cx, cy, 16, Math.PI * 1.5, Math.PI * 2.5, false);
+      gfx.fillPath();
+      gfx.fillStyle(0xc2ff9a, 0.8);
+      gfx.fillEllipse(cx + 7, cy - 9, 7, 4);
+      gfx.fillStyle(0xffffff, 1);
+      gfx.fillRect(cx - 13, cy - 9, 10, 10);
+      gfx.lineStyle(1.4, 0x2f7bff, 1);
+      gfx.strokeRect(cx - 13, cy - 9, 10, 10);
+      gfx.fillStyle(0x08090b, 1);
+      gfx.fillCircle(cx + 8, cy - 4, 5.6);
+      gfx.fillRect(cx + 4.4, cy - 2, 2.4, 8);
+      gfx.fillRect(cx + 8, cy - 2, 2.4, 11);
+      gfx.fillRect(cx + 11, cy - 2, 2, 6);
+      gfx.lineStyle(1.2, 0x2f7bff, 1);
+      gfx.lineBetween(cx, cy - 16, cx, cy + 16);
+    }
+    gfx.generateTexture('elem-alkaline', 48, 48);
+    gfx.clear();
+
+    // elem-forsake — 48×48: a black-iron knight orb with a T-visor of red eyes, curled goat horns
+    // and a dark drill. The rig (ForsakeVisuals) paints the full character over it.
+    {
+      const cx = 24, cy = 27;
+      gfx.lineStyle(5, 0x3a2e28, 1);
+      gfx.beginPath(); gfx.arc(cx - 13, cy - 14, 7, Math.PI * 0.2, Math.PI * 1.4, false); gfx.strokePath();
+      gfx.beginPath(); gfx.arc(cx + 13, cy - 14, 7, Math.PI * 1.6, Math.PI * 0.8, false); gfx.strokePath();
+      gfx.fillStyle(0x0e090b, 1);
+      gfx.fillCircle(cx, cy + 1, 17);
+      gfx.fillStyle(0x2a2226, 1);
+      gfx.fillCircle(cx, cy, 16);
+      gfx.fillStyle(0x4a3c42, 0.6);
+      gfx.fillEllipse(cx - 5, cy - 7, 12, 5);
+      gfx.fillStyle(0x000000, 1);
+      gfx.fillRect(cx - 9, cy - 5, 18, 3);
+      gfx.fillRect(cx - 1.5, cy - 5, 3, 8);
+      gfx.fillStyle(0xff1a0a, 1);
+      gfx.fillCircle(cx - 5, cy - 3.5, 1.6);
+      gfx.fillCircle(cx + 5, cy - 3.5, 1.6);
+      gfx.lineStyle(1.4, 0xff4a1a, 0.8);
+      gfx.lineBetween(cx, cy + 5, cx, cy + 14);
+      gfx.fillStyle(0x34323a, 1);
+      gfx.fillTriangle(cx + 10, cy + 4, cx + 10, cy + 16, cx + 24, cy + 10);
+      gfx.fillStyle(0xff3a1a, 1);
+      gfx.fillCircle(cx + 22, cy + 10, 1.6);
+    }
+    gfx.generateTexture('elem-forsake', 48, 48);
+    gfx.clear();
+
+    // elem-immortality — 48×48: a radiant gold orb wearing a three-pointed crown.
+    {
+      const cx = 24, cy = 28;
+      gfx.fillStyle(0xffd34a, 0.25);
+      gfx.fillCircle(cx, cy, 20);
+      gfx.fillStyle(0x9a6a10, 1);
+      gfx.fillCircle(cx, cy + 1, 15);
+      gfx.fillStyle(0xffd34a, 1);
+      gfx.fillCircle(cx, cy, 14);
+      gfx.fillStyle(0xfff0b0, 0.9);
+      gfx.fillEllipse(cx - 5, cy - 6, 10, 5);
+      // crown band + three points
+      gfx.fillStyle(0xb8860b, 1);
+      gfx.fillRect(cx - 11, cy - 15, 22, 5);
+      gfx.fillTriangle(cx - 11, cy - 15, cx - 7, cy - 15, cx - 11, cy - 23);
+      gfx.fillTriangle(cx - 4, cy - 15, cx + 4, cy - 15, cx, cy - 25);
+      gfx.fillTriangle(cx + 7, cy - 15, cx + 11, cy - 15, cx + 11, cy - 23);
+      gfx.fillStyle(0xffe27a, 1);
+      gfx.fillRect(cx - 10, cy - 14, 20, 2);
+      gfx.fillStyle(0xff4a6a, 1);
+      gfx.fillCircle(cx, cy - 12.5, 1.8);
+      gfx.fillStyle(0x6ad4ff, 1);
+      gfx.fillCircle(cx - 7, cy - 12.5, 1.3);
+      gfx.fillCircle(cx + 7, cy - 12.5, 1.3);
+      gfx.fillStyle(0xffffff, 1);
+      gfx.fillCircle(cx, cy - 25, 1.4);
+    }
+    gfx.generateTexture('elem-immortality', 48, 48);
     gfx.clear();
 
     // proj-void-shard — 20×8: a thin black splinter, pointing right, with a violet edge.

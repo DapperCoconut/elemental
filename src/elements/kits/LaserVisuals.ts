@@ -4,8 +4,8 @@ import { AvatarSpec, BaseAvatar, ColorFn, TAU } from './ElementVisuals';
 /**
  * Laser — a gunmetal sniper with a red visor, circuit traces pulsing across the plating, a scope
  * on the crown and emitter lenses in the palms. Everything the kit casts is drawn here: the aiming
- * line, the beams (Refraction and Molecular Splice), the prisms, the tripwire, the mark it leaves,
- * the splice charge and the photon blink.
+ * line, the beams (Refraction and Molecular Splicer), the laser field, the railgun, the tripwire,
+ * the mark it leaves and the photon blink.
  */
 
 export type LaserColorFn = ColorFn;
@@ -45,8 +45,6 @@ function rnd(seed: number, i: number): number {
 // ── The sniper ──────────────────────────────────────────────────────────────
 
 export class LaserAvatar extends BaseAvatar {
-  /** 0…1 while Molecular Splice charges: energy converges on the body. */
-  charge = 0;
   /** 0…1 flare on a shot. Decays on its own. */
   flare = 0;
 
@@ -68,9 +66,9 @@ export class LaserAvatar extends BaseAvatar {
   protected drawGlow(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number): void {
     const col = this.tint;
     const p = this.pulse();
-    const hot = 0.12 + 0.1 * p + 0.25 * this.flare + 0.3 * this.charge;
+    const hot = 0.12 + 0.1 * p + 0.25 * this.flare;
     g.fillStyle(col(LZ.red), hot * a);
-    g.fillCircle(x, y, 28 + 3 * p + 8 * this.charge);
+    g.fillCircle(x, y, 28 + 3 * p);
     g.fillStyle(col(LZ.metalDark), 0.4 * a);
     g.fillEllipse(x, y + 20, 36, 9);
   }
@@ -153,20 +151,6 @@ export class LaserAvatar extends BaseAvatar {
     const u = (t * 0.7) % 1;
     g.lineStyle(1, col(LZ.red), (1 - u) * 0.45 * alpha);
     g.strokeCircle(x, y, 18 + u * 9);
-    // Molecular Splice charging: light pulled in from all round onto the chest.
-    if (this.charge > 0.01) {
-      const k = this.charge;
-      for (let i = 0; i < 10; i++) {
-        const ang = i / 10 * TAU + t * 1.5;
-        const r0 = 54 - 34 * ((t * 1.6 + i * 0.13) % 1);
-        g.lineStyle(1.4, col(i % 2 ? LZ.core : LZ.red), 0.75 * k * alpha);
-        g.lineBetween(x + Math.cos(ang) * r0, y + Math.sin(ang) * r0, x + Math.cos(ang) * (r0 - 9), y + Math.sin(ang) * (r0 - 9));
-      }
-      g.fillStyle(col(LZ.core), 0.7 * k * alpha);
-      g.fillCircle(x, y + 2, 3 + 4 * k);
-      g.lineStyle(2, col(LZ.red), 0.8 * k * alpha);
-      g.strokeCircle(x, y, 22 + 6 * Math.sin(t * 20) * k);
-    }
   }
 }
 
@@ -241,57 +225,132 @@ export function drawAimLine(g: Phaser.GameObjects.Graphics, col: LaserColorFn, s
 
 // ── Field pieces ────────────────────────────────────────────────────────────
 
-/** The prism: an open metal frame round a glass core, its nose pointing where it redirects. */
-export function drawPrism(
-  g: Phaser.GameObjects.Graphics, col: LaserColorFn, x: number, y: number, ang: number, t: number, seed: number,
+/**
+ * Laser Field: a ring of emitter nodes with beams strung between them — a circle *made of lasers*,
+ * an inner star of crossing chords turning the other way, and a faint red haze where it burns.
+ */
+export function drawLaserField(
+  g: Phaser.GameObjects.Graphics, col: LaserColorFn, x: number, y: number, r: number, t: number, seed: number,
   fade: number, flash: number,
 ): void {
-  const R = 16;
-  const ca = Math.cos(ang);
-  const sa = Math.sin(ang);
-  const pt = (fx: number, fy: number): [number, number] => [x + fx * ca - fy * sa, y + fx * sa + fy * ca];
-  g.fillStyle(col(LZ.metalDark), 0.35 * fade);
-  g.fillEllipse(x, y + 12, 30, 8);
-  // Glass core, faintly lit, brighter on a hit.
-  const tri = [pt(R, 0), pt(-R * 0.6, -R * 0.8), pt(-R * 0.6, R * 0.8)];
-  g.fillStyle(col(LZ.glass), (0.18 + 0.4 * flash) * fade);
-  g.fillTriangle(tri[0][0], tri[0][1], tri[1][0], tri[1][1], tri[2][0], tri[2][1]);
-  // The frame: three struts with gaps at the corners — metal parts, not a solid shape.
-  g.lineStyle(3, col(LZ.metal), fade);
-  for (let i = 0; i < 3; i++) {
-    const p0 = tri[i];
-    const p1 = tri[(i + 1) % 3];
-    const ax = p0[0] + (p1[0] - p0[0]) * 0.16;
-    const ay = p0[1] + (p1[1] - p0[1]) * 0.16;
-    const bx = p0[0] + (p1[0] - p0[0]) * 0.84;
-    const by = p0[1] + (p1[1] - p0[1]) * 0.84;
+  if (fade <= 0) return;
+  g.fillStyle(col(LZ.red), (0.07 + 0.05 * Math.sin(t * 5 + seed) + 0.12 * flash) * fade);
+  g.fillCircle(x, y, r);
+  const N = 9;
+  const spin = t * 0.6 + seed;
+  const node = (i: number, rr: number, rot: number): [number, number] => {
+    const a = rot + i / N * TAU;
+    return [x + Math.cos(a) * rr, y + Math.sin(a) * rr];
+  };
+  // The rim: beam segments node to node, a glow under a hot core.
+  for (let i = 0; i < N; i++) {
+    const [ax, ay] = node(i, r, spin);
+    const [bx, by] = node(i + 1, r, spin);
+    const buzz = 0.75 + 0.25 * Math.sin(t * 22 + i * 1.7 + seed);
+    g.lineStyle(6, col(LZ.red), 0.25 * fade * buzz);
+    g.lineBetween(ax, ay, bx, by);
+    g.lineStyle(2.2, col(LZ.red), (0.85 + 0.15 * flash) * fade * buzz);
+    g.lineBetween(ax, ay, bx, by);
+    g.lineStyle(1, col(LZ.core), (0.7 + 0.3 * flash) * fade);
     g.lineBetween(ax, ay, bx, by);
   }
-  g.lineStyle(1, col(LZ.metalLit), fade);
-  for (let i = 0; i < 3; i++) {
-    const p0 = tri[i];
-    const p1 = tri[(i + 1) % 3];
-    g.lineBetween(p0[0] + (p1[0] - p0[0]) * 0.2, p0[1] + (p1[1] - p0[1]) * 0.2 - 0.8,
-      p0[0] + (p1[0] - p0[0]) * 0.5, p0[1] + (p1[1] - p0[1]) * 0.5 - 0.8);
+  // The inner star: every fourth node, turning against the rim.
+  g.lineStyle(1, col(LZ.redLit), (0.32 + 0.4 * flash) * fade);
+  for (let i = 0; i < N; i++) {
+    const [ax, ay] = node(i, r * 0.96, -spin * 0.7);
+    const [bx, by] = node(i + 4, r * 0.96, -spin * 0.7);
+    g.lineBetween(ax, ay, bx, by);
   }
-  // Corner bolts and a turning inner ring.
-  for (const p of tri) {
-    g.fillStyle(col(LZ.steel), fade);
-    g.fillCircle(p[0], p[1], 2);
+  // Emitter nodes: small metal studs with a red lens.
+  for (let i = 0; i < N; i++) {
+    const [nx, ny] = node(i, r, spin);
+    g.fillStyle(col(LZ.metalDark), fade);
+    g.fillCircle(nx, ny, 4.2);
+    g.fillStyle(col(LZ.metal), fade);
+    g.fillCircle(nx - 0.4, ny - 0.4, 3.2);
+    g.fillStyle(col(LZ.red), (0.7 + 0.3 * Math.sin(t * 7 + i)) * fade);
+    g.fillCircle(nx, ny, 1.6 + flash);
   }
-  g.lineStyle(1, col(LZ.steel), 0.7 * fade);
-  g.beginPath();
-  g.arc(x, y, 6, t * 2 + seed, t * 2 + seed + Math.PI * 1.2);
-  g.strokePath();
-  // The emitter nose, pulsing.
-  const nose = pt(R + 3, 0);
-  g.fillStyle(col(LZ.red), (0.6 + 0.4 * Math.sin(t * 6 + seed) * 0.5 + flash * 0.4) * fade);
-  g.fillCircle(nose[0], nose[1], 2.6 + flash * 2);
-  // A faint guide showing where it sends light.
-  g.lineStyle(1, col(LZ.red), 0.22 * fade);
-  const g0 = pt(R + 6, 0);
-  const g1 = pt(R + 30, 0);
-  g.lineBetween(g0[0], g0[1], g1[0], g1[1]);
+}
+
+/**
+ * Molecular Splicer's railgun, mounted on the back and swung round with the beam: twin rails with
+ * coil bands, a breech block behind the shoulder and a muzzle glowing at `len` along `ang`.
+ */
+export function drawRailgun(
+  g: Phaser.GameObjects.Graphics, col: LaserColorFn, x: number, y: number, ang: number, len: number, t: number,
+  rise: number, alpha: number,
+): void {
+  const a = alpha * Math.max(0, rise);
+  if (a <= 0) return;
+  const ca = Math.cos(ang);
+  const sa = Math.sin(ang);
+  const pt = (along: number, side: number): [number, number] => [x + ca * along - sa * side, y + sa * along + ca * side];
+  const L = len * (0.55 + 0.45 * rise);
+  // The breech block behind the shoulder.
+  const br = [pt(-16, -8), pt(-2, -8), pt(-2, 8), pt(-16, 8)];
+  g.fillStyle(col(LZ.metalDark), a);
+  g.fillPoints(br.map(([px, py]) => ({ x: px, y: py })), true);
+  g.lineStyle(1, col(LZ.metalLit), 0.8 * a);
+  g.strokePoints(br.map(([px, py]) => ({ x: px, y: py })), true);
+  // Twin rails with the charged gap between them.
+  for (const side of [-4.5, 4.5]) {
+    const [ax, ay] = pt(-4, side);
+    const [bx, by] = pt(L, side);
+    g.lineStyle(4, col(LZ.metal), a);
+    g.lineBetween(ax, ay, bx, by);
+    g.lineStyle(1, col(LZ.steel), 0.8 * a);
+    g.lineBetween(ax, ay, bx, by);
+  }
+  const [gx0, gy0] = pt(0, 0);
+  const [gx1, gy1] = pt(L, 0);
+  g.lineStyle(3, col(LZ.red), (0.6 + 0.3 * Math.sin(t * 30)) * a);
+  g.lineBetween(gx0, gy0, gx1, gy1);
+  // Coil bands, a pulse running up them toward the muzzle.
+  for (let i = 0; i < 4; i++) {
+    const along = 6 + i * (L - 10) / 3;
+    const hot = Math.max(0, 1 - Math.abs(((t * 3) % 1) * 4 - i));
+    const [c0x, c0y] = pt(along, -7);
+    const [c1x, c1y] = pt(along, 7);
+    g.lineStyle(3, col(hot > 0.2 ? LZ.redLit : LZ.metalLit), a);
+    g.lineBetween(c0x, c0y, c1x, c1y);
+  }
+  // The muzzle.
+  const [mx, my] = pt(L, 0);
+  g.fillStyle(col(LZ.red), 0.45 * a);
+  g.fillCircle(mx, my, 9 + 2 * Math.sin(t * 25));
+  g.fillStyle(col(LZ.core), a);
+  g.fillCircle(mx, my, 4);
+}
+
+/** Molecular Splicer's beam: huge, flickering, sparks shearing off where it meets the wall. */
+export function drawSplicerBeam(g: Phaser.GameObjects.Graphics, col: LaserColorFn, segs: BeamSeg[], t: number, rise: number): void {
+  if (!segs.length || rise <= 0) return;
+  const flick = 0.85 + 0.15 * Math.sin(t * 40);
+  for (const s of segs) {
+    const pow = Math.min(4, s.refl);
+    const w = (18 + pow * 4) * (0.4 + 0.6 * rise) * flick;
+    g.lineStyle(w * 2.4, col(LZ.redDeep), 0.18 * rise);
+    g.lineBetween(s.x0, s.y0, s.x1, s.y1);
+    g.lineStyle(w * 1.5, col(LZ.red), 0.35 * rise);
+    g.lineBetween(s.x0, s.y0, s.x1, s.y1);
+    g.lineStyle(w, col(LZ.red), 0.9 * rise);
+    g.lineBetween(s.x0, s.y0, s.x1, s.y1);
+    g.lineStyle(w * 0.4, col(LZ.core), rise);
+    g.lineBetween(s.x0, s.y0, s.x1, s.y1);
+  }
+  // Sparks shearing off the end.
+  const e = segs[segs.length - 1];
+  const back = Math.atan2(e.y0 - e.y1, e.x0 - e.x1);
+  for (let i = 0; i < 7; i++) {
+    const u = (t * 5 + i * 0.37) % 1;
+    const a = back + Math.sin(i * 12.9 + Math.floor(t * 5 + i * 0.37) * 3.1) * 1.3;
+    const d0 = 6 + u * 40;
+    g.lineStyle(2, col(i % 2 ? LZ.core : LZ.redLit), (1 - u) * rise);
+    g.lineBetween(e.x1 + Math.cos(a) * d0, e.y1 + Math.sin(a) * d0, e.x1 + Math.cos(a) * (d0 + 8), e.y1 + Math.sin(a) * (d0 + 8));
+  }
+  g.fillStyle(col(LZ.core), 0.9 * rise);
+  g.fillCircle(e.x1, e.y1, 10 * flick);
 }
 
 /** The tripwire: an emitter on one wall, a thin buzzing beam across to the other, a receiver. */

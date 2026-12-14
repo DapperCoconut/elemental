@@ -294,10 +294,6 @@ export function computeSpeedMults(arena: ArenaScene, time: number, delta: number
   arena.npcSpeedMult *= arena.radiationKit.getNpcSpeedMult();
   arena.playerSpeedMult *= arena.bindKit.getPlayerSpeedMult();
   arena.npcSpeedMult *= arena.bindKit.getNpcSpeedMult();
-  // Savor's Lemon candies, Diffusion, Sugar Rush, a drained body's slump and the Salt Crash
-  // spears. Pulled here for the same reason the two above are.
-  arena.playerSpeedMult *= arena.savorKit.getPlayerSpeedMult();
-  arena.npcSpeedMult *= arena.savorKit.getNpcSpeedMult();
   // Ice: frost/permafrost slow, block-up slow, own-trail boost, Rink perk (NPC)
   arena.npcSpeedMult *= arena.iceKit.getNpcSpeedMultContribution(time);
   // Ice: frost/permafrost slow, block-up slow, skate-trail boost, Rink perk (player)

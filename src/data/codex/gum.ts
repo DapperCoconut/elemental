@@ -1,166 +1,95 @@
 import { ElementCodex } from '../AbilityCodex';
 
 /**
- * Savor (id `gum`) — Sugar and Salt on one body.
+ * Savor (id `gum`) — a line cook with three cleavers and a plate on its head.
  *
  * Verified against `src/elements/gum.ts` and `kits/SavorKit.ts`; every figure below is a constant
- * at the top of the kit. Savor has no shop upgrades, perks or mastery (the Slime ones this slot
- * used to carry were retired with the 2026-10-26 rework).
+ * at the top of the kit. No shop upgrades, perks or mastery.
  */
 const gum: ElementCodex = {
   identity:
-    'A ball of sugar that turns to salt every time it dodges. Sugar collects candies off the floor for '
-    + 'small permanent buffs, steals blood sugar by running loops round the enemy, and lends the enemy '
-    + 'its own buffs before taking them back with a crash. Salt is the cash-in: a shard that bites '
-    + 'harder into big health bars, a building crust of shield, a stalactite that soaks up whatever '
-    + 'buffs it passes through, and a cone that stings for half of what you just dealt.',
+    'A line cook who fights with three butcher\'s cleavers. Cleavers that cut an enemy come back with '
+    + 'paste; seasoning the paste turns it into food on the plate on your head; the oven cooks it; and '
+    + 'serving it to the customers waiting in line buffs you — or throw it at the enemy to debuff them.',
 
   passives: [
     {
-      emoji: '🔁',
-      name: 'Sugar and Salt',
+      emoji: '🧾',
+      name: 'Order Up',
       basics:
-        'You have two rows of five abilities. Every dodge (Space) flips you to the other row on the way, '
-        + 'and the tray swaps with you. Each row keeps its own cooldowns; the two ultimates share one '
-        + 'charge meter. A match starts in Sugar.',
+        'Four customers wait along the top wall. The one at the front asks for a food or a mix of up to '
+        + 'three, some of it cooked (a flame tag), and has a patience bar. Serve a meal that has everything '
+        + 'they asked for and you eat it for buffs and health; serve it in time and the restaurant\'s '
+        + 'star rating goes up. Buffs last 10 seconds and stack with each meal.',
       effects: [
-        { tag: 'utility', label: 'The flip', detail: 'Space dodges exactly as normal and flips the form. A stalactite still hanging falls apart, and a Salt Shield that is still growing stops (the shield it grew stays).' },
-        { tag: 'utility', label: 'Separate cooldowns', detail: 'Sugar Slam and Salt Slice, Sweet Tooth and Salt Shield and so on are different abilities — flipping is how you get more casts out of a fight.' },
+        { tag: 'buff', label: 'Wheat / Bread', detail: '+8% / +15% resistance per item (cap 45%); heals 3 / 8.' },
+        { tag: 'buff', label: 'Raw meat / Meat', detail: '+10% / +16% damage per item (cap 60%). Raw meat heals nothing and hurts you for 6; meat heals 8.' },
+        { tag: 'buff', label: 'Raw veg / Veg', detail: '+10% / +18% speed per item (cap 60%); heals 3 / 8.' },
+        { tag: 'buff', label: 'Patience', detail: 'Everything scales from ×0.5 (bar empty) to ×1 (bar full).' },
+        { tag: 'buff', label: 'Mixes', detail: 'Each ingredient the order asked for counts ×1.3 for a two-item mix, ×1.6 for three.' },
+        { tag: 'utility', label: 'Stars', detail: 'Start at 1, up to 5. A matched order adds 0.3 + 0.4 × patience left; a wrong meal −0.2 (it is still eaten at 40%); a customer who gives up −0.4.' },
       ],
-      notes: ['The bot has no Space for it: the kit flips it with a short dash, towards Salt when a loan is live on you or a wound is worth salting, otherwise towards whichever row has more ready.'],
-    },
-    {
-      emoji: '🍭',
-      name: 'Candy Buffs',
-      basics:
-        'Four stacking buffs that last the whole match, carried across both forms: Cinnamon Spice +6% '
-        + 'damage, Minty Fresh 6% resistance, Zippy Lemon +5% speed and Fruit Punch +4% dodge chance, a '
-        + 'stack. Each caps at 10 stacks and never drops below 0.',
-      effects: [
-        { tag: 'buff', label: 'Cinnamon Spice', detail: '+6% damage dealt per stack (your hits on your opponents are multiplied on their side of the hit).' },
-        { tag: 'buff', label: 'Minty Fresh', detail: 'Damage taken ÷ (1 + 0.06 per stack).' },
-        { tag: 'buff', label: 'Zippy Lemon', detail: '+5% movement speed per stack.' },
-        { tag: 'buff', label: 'Fruit Punch', detail: '+4% chance per stack that a hit misses you outright, up to 45%.' },
-        { tag: 'debuff', label: 'Below zero', detail: 'Only a loan\'s crash can push a buff negative: then Cinnamon cuts damage, Mint becomes extra damage taken, Lemon slows (down to 40%) and a negative Fruit Punch gives the *other* side that much dodge chance.' },
-      ],
+      notes: ['Patience: 18s, +7s per extra item, +4s per cooked item. A meal reaching the top wall within 150px of the front customer is caught.'],
     },
   ],
 
   abilities: {
-    'savor-sugar-slam': {
+    'savor-cleave': {
       basics:
-        'Lob a sugar bomb at the cursor (up to 420px). It bursts for 22 in a 70px radius, leaves a sugar '
-        + 'cloud for 2.6s and a trail of sugar along its whole flight for 3s. Enemies in a cloud take 3 '
-        + 'and on the trail 2, every half second.',
-      cast: 'Click (hold to keep throwing). 0.7s cooldown. Sugar form.',
+        'Throw one of three cleavers. It pierces every enemy on its way and sticks in the wall. Walk over '
+        + 'it to pick it up. A cleaver that cut an enemy carries a lump of grey paste; picking it up scrapes '
+        + 'the paste onto the floor, where it stays for 15 seconds.',
+      cast: 'Click (hold to keep throwing). 0.38s cooldown. Needs a cleaver in hand.',
       effects: [
-        { tag: 'damage', label: 'The burst', detail: '22 damage within 70px of where it lands.' },
-        { tag: 'dot', label: 'Sugar cloud', detail: '56px cloud for 2.6s: 3 damage every 0.5s to enemies inside.' },
-        { tag: 'dot', label: 'Sugar trail', detail: 'A crumb every 26px of flight, lasting 3s: 2 damage every 0.5s to enemies touching one.' },
+        { tag: 'damage', label: 'Cleaver', detail: '22 damage to each enemy it passes through; 860 px/s.' },
+        { tag: 'utility', label: 'Paste', detail: 'Season turns it into food.' },
       ],
-      notes: ['Cloud and trail ticks are counted once per body per half second, however many overlap.'],
     },
-    'savor-sweet-tooth': {
+    'savor-serve': {
       basics:
-        'Tear open a bag and toss five candies 70–150px around you. They last 14s; walk over one to eat '
-        + 'it. Each of the four flavours is +1 stack of its buff; a Rainbow Lollipop is +1 to all four; '
-        + 'Black Licorice is −1 to all four. Only you can eat your own candies.',
-      cast: 'E. 5s cooldown. Sugar form.',
+        'Throw the whole plate (up to 5 items). The front customer catches it; your own oven takes it in to '
+        + 'cook; an enemy is hit by it.',
+      cast: 'E. 0.6s cooldown. Needs food on the plate.',
       effects: [
-        { tag: 'resource', label: 'The bag', detail: '5 candies: 12% Black Licorice, ~18% Rainbow Lollipop, the rest split evenly between the four flavours.' },
-        { tag: 'summon', label: 'Candies', detail: 'Last 14s (blinking for the last 2.5s). At most 15 of yours on the floor; the oldest goes first.' },
-        { tag: 'buff', label: 'Eating', detail: 'Walk within 24px. Permanent for the match.' },
+        { tag: 'damage', label: 'Hit', detail: '4 + 3 per item.' },
+        { tag: 'debuff', label: 'Wheat / Bread', detail: 'They take +6% / +12% damage per item for 5s (cap 50%).' },
+        { tag: 'debuff', label: 'Raw meat / Meat', detail: 'They deal −8% / −14% damage per item for 5s (cap 50%). Raw meat also poisons 4/s for 4s.' },
+        { tag: 'debuff', label: 'Raw veg / Veg', detail: '15% / 25% slow per item for 5s (cap 60%).' },
       ],
     },
-    'savor-sugar-diffusion': {
+    'savor-season': {
       basics:
-        '+50% speed for 5s. Run a full loop round an enemy within 280px and you drain their blood '
-        + 'sugar into a cube over your head (up to 3 per enemy). Every 1.25s it also drains the bars of '
-        + 'every enemy within 280px.',
-      cast: 'R. 15s cooldown. Sugar form.',
+        'A cone of seasoning, 180px. Enemies in it lose a little of everything and take a quarter of the '
+        + 'damage they took in the last 3 seconds. Paste in the cone becomes wheat, raw meat or raw veg on '
+        + 'the plate — three times as likely to be something the front customer wants.',
+      cast: 'R. 6s cooldown.',
       effects: [
-        { tag: 'buff', label: 'Speed', detail: '×1.5 movement for 5s.' },
-        { tag: 'control', label: 'A cube', detail: 'Each cube: 10% slower for the rest of the match (up to 3 cubes, 30%).' },
-        { tag: 'debuff', label: 'Sluggish', detail: 'A drained enemy who uses any ability is 40% slower and cannot dodge for 1.5s.' },
-        { tag: 'debuff', label: 'Repetition', detail: 'A drained enemy\'s damage drops ×0.88 for every consecutive repeat of the same ability (floor 60%), forgotten after 4s without a cast.' },
-        { tag: 'debuff', label: 'Bar drain', detail: 'Every 1.25s, each enemy in range loses a bite of whatever their element has built up — the same drain Memory\'s Rebirth uses (weapons, gold, meters, stacks).' },
+        { tag: 'debuff', label: 'Seasoned', detail: '+8% damage taken, −8% damage dealt, 8% slow for 4s.' },
+        { tag: 'damage', label: 'Sting', detail: '25% of the damage they took in the last 3s.' },
+        { tag: 'utility', label: 'Paste to food', detail: 'One food per lump, while the plate has room.' },
       ],
-      notes: ['The loop is counted as angle swept round the enemy; leaving 280px resets it.'],
     },
-    'savor-caring-share': {
+    'savor-cook': {
       basics:
-        'Throw a ball of chocolate. It hits for 16 and lends the target 150% of your current candy buffs '
-        + 'for 5s — then they crash for 5s with the same amounts as penalties, and drop 3 candies (never '
-        + 'licorice) for you to pick up.',
-      cast: 'F. 12s cooldown. Sugar form. Stops at the first body.',
+        'Slam an oven down in front of you. Walk into it (or Serve into it) and the raw food on your plate '
+        + 'goes in; 2.4 seconds later it flies back cooked — wheat as bread. An enemy who walks into it is '
+        + 'swallowed, burned and spat back out.',
+      cast: 'F. 14s cooldown. The oven lasts 12s; a new one replaces the old.',
       effects: [
-        { tag: 'damage', label: 'The ball', detail: '16 damage. 560 px/s, 0.9s flight.' },
-        { tag: 'buff', label: 'The loan', detail: 'For 5s the target has round(1.5 × your felt stacks) of each buff — Sugar Rush doubling included.' },
-        { tag: 'debuff', label: 'The crash', detail: 'For the next 5s the same numbers count negative.' },
-        { tag: 'resource', label: 'The spill', detail: 'When the crash starts, 3 candies drop 40–110px around them for you.' },
-      ],
-      notes: ['The pairing is Salt Infusion: a stalactite through a body still wearing the loan comes out coated in it.'],
-    },
-    'savor-sugar-rush': {
-      basics: 'For 12 seconds: triple speed, and every candy stack counts double. The camera pulls back and the screen goes rainbow.',
-      cast: 'Q. Ultimate (charged). Sugar form.',
-      effects: [
-        { tag: 'buff', label: 'Speed', detail: '×3 movement for 12s, on top of Lemon.' },
-        { tag: 'buff', label: 'Double candy', detail: 'All four buffs count ×2 for 12s — and so does anything Caring Share lends in that time.' },
+        { tag: 'damage', label: 'Slam', detail: '20 damage and a knockback within 72px.' },
+        { tag: 'utility', label: 'Cooking', detail: 'Four items at a time. Whatever is inside when the oven closes comes home as it is.' },
+        { tag: 'control', label: 'Swallowed', detail: 'Held 2s, 5 damage every 0.4s, then spat out 150px. Not swallowed again for 4s.' },
       ],
     },
-    'savor-salt-slice': {
-      basics: 'A fast shard of salt: 12 damage plus 3% of the target\'s max health. It stops at the first body it hits.',
-      cast: 'Click (hold to keep firing). 0.5s cooldown. Salt form.',
-      effects: [
-        { tag: 'damage', label: 'The shard', detail: '12 + 3% of the target\'s max HP. 950 px/s, 0.6s flight. Does not pierce.' },
-      ],
-    },
-    'savor-salt-shield': {
+    'savor-lunch-rush': {
       basics:
-        'Salt crusts over you as shield HP: 2 a second, climbing by 1 a second each second to 5 a second. '
-        + 'It stops at 75 shield, or the moment your shield is knocked down to nothing.',
-      cast: 'E. 12s cooldown. Salt form. Flipping to Sugar stops the growth (the shield stays).',
+        'The whole line rushes across the arena, trampling enemies, and the plate is eaten on the spot as a '
+        + 'perfect order. A fresh line arrives 3 seconds later.',
+      cast: 'Q. Charged ultimate.',
       effects: [
-        { tag: 'shield', label: 'Growth', detail: '2 → 5 shield per second, capped at 75 total shield.' },
-        { tag: 'utility', label: 'Breaks', detail: 'Ends if your shield reaches 0 after the first 0.3s.' },
+        { tag: 'damage', label: 'Stampede', detail: '3 + 2 per star customers, each 10 + 2 per star damage to every enemy it runs into, with a shove.' },
+        { tag: 'buff', label: 'Eat the plate', detail: 'Full buffs (×1, every ingredient counted as a mix) and +0.15 stars per item.' },
       ],
-    },
-    'savor-salt-infusion': {
-      basics:
-        'Grow a stalactite in front of you with a timing bar under your feet. Press R again to fire it: '
-        + '48 damage in the green, 32 in the yellow, 18 in the red. It pierces, soaks up the buffs on '
-        + 'everyone it passes through, and drops where it stops as a coated crystal — walk over it for '
-        + 'permanent candy stacks to match. Left hanging, it fires itself after 3s.',
-      cast: 'R, then R again. 10s cooldown. Salt form. The marker crosses the bar every 0.55s.',
-      effects: [
-        { tag: 'damage', label: 'Timing', detail: 'Green (middle 16% of the bar) 48, yellow (middle 44%) 32, red 18. Pierces every enemy once.' },
-        { tag: 'resource', label: 'The coat', detail: 'Per buff the target is wearing: its own candies and any loan (half, rounded up, max 4); otherwise a shield is Mint 1, dodge is Fruit Punch 1, an outgoing damage boost is Cinnamon 1.' },
-        { tag: 'buff', label: 'The crystal', detail: 'Only if coated. Lasts 12s where the stalactite stopped; walk within 26px for the stacks.' },
-      ],
-    },
-    'savor-salt-wounds': {
-      basics: 'Spray a cone of salt (180px, about 36° either side of the aim). Each enemy in it takes half of all the damage they took in the last 2 seconds (at least 4).',
-      cast: 'F. 9s cooldown. Salt form.',
-      effects: [
-        { tag: 'damage', label: 'The sting', detail: '50% of the target\'s damage taken over the last 2s, minimum 4.' },
-      ],
-      notes: ['Lead with a Salt Infusion in the green or a Salt Crash and the sting follows it up.'],
-    },
-    'savor-salt-crash': {
-      basics:
-        'Salt spears burst up under every enemy for 30 and hold them in the air for 4.5s. Nobody can '
-        + 'attack or move; instead both sides race to press the salt crystals that pop up on screen. '
-        + 'Out-press them and they take 40 more and you are Salted for 10s — every candy stack also cuts '
-        + '3% off your cooldowns (to half at most). A tie is a loss.',
-      cast: 'Q. Ultimate (charged). Salt form.',
-      effects: [
-        { tag: 'damage', label: 'The spears', detail: '30 to every enemy.' },
-        { tag: 'control', label: 'Held up', detail: 'You and every speared enemy: no movement, no abilities, for 4.5s.' },
-        { tag: 'damage', label: 'Winning', detail: '+40 to every speared enemy.' },
-        { tag: 'buff', label: 'Salted', detail: 'For 10s, cooldowns × (1 − 0.03 per candy stack you hold), floor 0.5.' },
-      ],
-      notes: ['Bots press 1.0 (Easy) to 3.0 (True Nightmare) crystals a second; a husk pack presses 1.5.'],
     },
   },
 };

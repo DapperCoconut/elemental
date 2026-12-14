@@ -4,6 +4,7 @@ import type { Projectile } from '../../combat/Projectile';
 import type { CastContext } from '../Ability';
 import type { SummonPurgeTarget } from '../../combat/SummonPurge';
 import type { FormRevertTarget } from '../../combat/FormRevert';
+import type { CustomStatus } from './StatusHudKit';
 
 /**
  * The kit registry — how an element kit plugs into ArenaScene and NpcOpponent without either
@@ -70,6 +71,17 @@ export interface KitArenaApi {
   notifyAoe(x: number, y: number, radius: number, attacker: Owner, damage: number): void;
   /** Online: relay something only the owner's sim decides as a pseudo-cast (comes back via `replayNet`). */
   broadcast(id: string): void;
+  /**
+   * Interrupt `f`: end every form they transformed into (the FormRevert contract) and cancel every
+   * charge-up or wind-up they are holding (`KitModule.cancelCharges`). Returns the names of what ended.
+   * Only the machine that owns `f` should call it online.
+   */
+  interruptBody(f: Fighter): string[];
+  /**
+   * Show (or with `null`, clear) a kit effect on the local player in the top-right status tray.
+   * Call every frame while it lasts. Player-side only: never register the npc's copy.
+   */
+  setStatusIndicator(id: string, status: CustomStatus | null): void;
 }
 
 /**
@@ -116,6 +128,8 @@ export interface KitModule {
   getBarRatio?(abilityId: string, time: number): number | null;
   /** The player's WASD/dodge are taken away (e.g. dragged, feared). */
   isPlayerControlLost?(): boolean;
+  /** Space belongs to this kit right now (Alkaline's form swap): the dodge is not offered it. */
+  claimsSpace?(): boolean;
   /** The bot may not act at all this frame. */
   locksNpc?(time: number): boolean;
   /** The bot cannot see its target: it wanders. */
@@ -132,8 +146,20 @@ export interface KitModule {
   blocksProjectile?(proj: Projectile): boolean;
   purgeSummons?: SummonPurgeTarget['purgeSummons'];
   revertForms?: FormRevertTarget['revertForms'];
+  /**
+   * Cancel any charge-up / wind-up / held cast `f` is in the middle of in this kit (Code's Force
+   * Quit). Only touch `f`'s side; end it as the kit's own cancel path does, with nothing fired.
+   * Return the display name of each one cancelled.
+   */
+  cancelCharges?(f: Fighter): string[];
   /** Online pseudo-cast from `api.broadcast`; return true if it was this kit's. */
   replayNet?(id: string): boolean;
+  /**
+   * Every frame, before any element's input runs, with the unmasked pointer: return true to keep
+   * this frame's left button from every element's abilities (a press on Signal's TV plays the
+   * minigame, it never fires). Runs whatever the player's element is.
+   */
+  capturesPointer?(pointer: Phaser.Input.Pointer): boolean;
   /** The bot's ability choice when the npc is this element. Return the cast id, or null. */
   bot?(b: KitBot): string | null;
 }
@@ -182,6 +208,7 @@ export class KitRegistry {
   }
 
   playerControlLost(): boolean { return this.all.some((k) => k.isPlayerControlLost?.() ?? false); }
+  claimsSpace(): boolean { return this.all.some((k) => k.claimsSpace?.() ?? false); }
   locksNpc(time: number): boolean { return this.all.some((k) => k.locksNpc?.(time) ?? false); }
   npcBlinded(): boolean { return this.all.some((k) => k.npcBlinded?.() ?? false); }
 
@@ -199,10 +226,22 @@ export class KitRegistry {
 
   replayNet(id: string): boolean { return this.all.some((k) => k.replayNet?.(id) ?? false); }
 
+  capturesPointer(pointer: Phaser.Input.Pointer): boolean {
+    let any = false;
+    for (const k of this.all) if (k.capturesPointer?.(pointer)) any = true;
+    return any;
+  }
+
   blocksProjectile(proj: Projectile): boolean { return this.all.some((k) => k.blocksProjectile?.(proj) ?? false); }
 
   purgeTargets(): SummonPurgeTarget[] {
     return this.all.filter((k): k is KitModule & SummonPurgeTarget => !!k.purgeSummons);
+  }
+
+  cancelCharges(f: Fighter): string[] {
+    const out: string[] = [];
+    for (const k of this.all) out.push(...(k.cancelCharges?.(f) ?? []));
+    return out;
   }
 
   revertTargets(): FormRevertTarget[] {
