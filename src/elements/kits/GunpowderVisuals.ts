@@ -986,11 +986,57 @@ export class GunpowderAvatar extends BaseAvatar {
   private accent: number;
   /** Muskets still loaded — lights the pompom. */
   private ammo = 3;
+  /**
+   * The musket in hand. `ready`: levelled along the aim in the lead fist (`heat` glows the barrel
+   * just after a shot). `reload`: stood upright and loaded, `p` 0→1 through prime, cartridge,
+   * ramrod and shoulder. `thrust`: run out on the bayonet. `slam`: turned round, butt first.
+   * `none`: no gun drawn (portraits keep the old shako-only look by never calling `setGun`).
+   */
+  private gunMode: 'ready' | 'reload' | 'thrust' | 'slam' | 'none' = 'none';
+  private gunP = 0;
+  private gunHeat = 0;
 
   constructor(scene: Phaser.Scene, tint: GunpowderColorFn, owner: 'player' | 'npc' = 'player', depth = 6) {
     super(scene, tint, depth, GUNPOWDER_AVATAR);
     this.fx = new GunpowderFx(scene, tint);
     this.accent = owner === 'player' ? GUNPOWDER.blaze : GUNPOWDER.orchid;
+  }
+
+  /** What the musket is doing this frame (see `gunMode`). `p` is the reload's progress. */
+  setGun(mode: 'ready' | 'reload' | 'thrust' | 'slam' | 'none', p = 0, heat = 0): void {
+    this.gunMode = mode;
+    this.gunP = Phaser.Math.Clamp(p, 0, 1);
+    this.gunHeat = Phaser.Math.Clamp(heat, 0, 1);
+  }
+
+  /** Where the reload's two hands and the upright musket sit, relative to the body centre. */
+  private reloadRig(): { gx: number; gy: number; ang: number; rod: number; mx: number; my: number; hx: number; hy: number } {
+    const p = this.gunP;
+    const f = this.facing;
+    const up = -Math.PI / 2;
+    // Tilt up out of the aim, stay upright, tip back down onto the aim at the end.
+    let k = 1;
+    if (p < 0.12) k = easeOut(p / 0.12);
+    else if (p > 0.9) k = 1 - easeIn((p - 0.9) / 0.1);
+    let d = up - f;
+    while (d > Math.PI) d -= TAU;
+    while (d < -Math.PI) d += TAU;
+    const ang = f + d * k;
+    const gx = Math.cos(f) * 12, gy = Math.sin(f) * 5 + 3;
+    const hl = 21;
+    const mx = gx + Math.cos(ang) * hl, my = gy + Math.sin(ang) * hl;
+    // Ramrod: how far it stands out of the muzzle (negative = down inside the barrel).
+    let rod = 0;
+    if (p >= 0.34 && p < 0.5) rod = 26 * easeOut((p - 0.34) / 0.16);
+    else if (p >= 0.5 && p < 0.8) rod = 6 + 9 * Math.abs(Math.cos(((p - 0.5) / 0.3) * Math.PI * 3));
+    else if (p >= 0.8 && p < 0.9) rod = 26 * (1 - easeIn((p - 0.8) / 0.1));
+    // The free hand: at the lock (prime), at the mouth (bite), over the muzzle (pour), on the rod.
+    let hx = gx, hy = gy - 4;
+    if (p < 0.12) { hx = gx + 4; hy = gy; }
+    else if (p < 0.2) { hx = Math.cos(f) * 4; hy = -8; }
+    else if (p < 0.34) { hx = mx; hy = my - 5; }
+    else if (p < 0.9) { hx = mx; hy = my - rod - 2; }
+    return { gx, gy, ang, rod, mx, my, hx, hy };
   }
 
   /** Live ammo count, so the rig visibly shows whether it can still fire. */
@@ -1023,6 +1069,12 @@ export class GunpowderAvatar extends BaseAvatar {
   /** Both hands hauled in behind a guard — the reload, and the braced blunderbuss. */
   protected extraHoldPose(hold: ArmHold, side: number, idle: ArmPose): ArmPose | null {
     if (hold !== 'brace') return null;
+    if (this.gunMode === 'reload') {
+      const r = this.reloadRig();
+      const px = side < 0 ? r.gx - 1 : r.hx;
+      const py = side < 0 ? r.gy + 2 : r.hy;
+      return { ang: Math.atan2(py, px), dist: Math.max(6, Math.hypot(px, py)), scale: idle.scale * 0.95 };
+    }
     const shake = 0.5 + 0.5 * Math.sin(this.t * 8);
     return {
       ang: this.facing + side * (0.34 + shake * 0.12),
@@ -1106,6 +1158,7 @@ export class GunpowderAvatar extends BaseAvatar {
     const lean = Math.cos(this.facing) * 2.2;
     shako(g, this.tint, x, y - 13, lean, 1 + (this.intensity - 1) * 0.3, alpha, this.t,
       this.ammo > 0, this.mastered);
+    this.drawGun(g, x, y, alpha);
     // Mastered: three lit fuses ride a ring round the fusilier, each a hot spark trailing smoke
     // and embers — the whole man is primed.
     if (this.mastered) {
@@ -1124,6 +1177,59 @@ export class GunpowderAvatar extends BaseAvatar {
         g.fillStyle(this.tint(GUNPOWDER.white), alpha);
         g.fillCircle(ox, oy, 1);
       }
+    }
+  }
+
+  /** The musket, in whichever fist leads along the aim (or stood up for the reload). */
+  private drawGun(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
+    if (this.gunMode === 'none') return;
+    const f = this.facing;
+    if (this.gunMode === 'reload') {
+      const r = this.reloadRig();
+      const cx = x + r.gx + Math.cos(r.ang) * 1, cy = y + r.gy + Math.sin(r.ang) * 1;
+      // Ramrod first, so the barrel sits over the part still inside it.
+      if (r.rod !== 0) {
+        g.lineStyle(1.6, this.tint(GUNPOWDER.steel), alpha);
+        const mx = x + r.mx, my = y + r.my;
+        g.lineBetween(mx, my + 8, mx, my - r.rod);
+        g.fillStyle(this.tint(GUNPOWDER.chrome), alpha);
+        g.fillCircle(mx, my - r.rod, 1.6);
+      }
+      musket(g, this.tint, cx, cy, r.ang, 42, 0, alpha, true);
+      const p = this.gunP;
+      if (p >= 0.12 && p < 0.34) {
+        // The paper cartridge, bitten open and poured down the muzzle.
+        const hx = x + r.hx, hy = y + r.hy;
+        g.fillStyle(this.tint(GUNPOWDER.linen), alpha);
+        g.fillRect(hx - 1.5, hy - 5, 3, 6);
+        if (p >= 0.2) {
+          g.fillStyle(this.tint(GUNPOWDER.void), alpha * 0.9);
+          for (let i = 0; i < 4; i++) {
+            const u = (this.t * 3 + i / 4) % 1;
+            g.fillCircle(x + r.mx + Math.sin(i * 2.1) * 0.8, hy + 2 + u * (y + r.my - hy - 2), 0.8);
+          }
+        }
+      }
+      return;
+    }
+    // Lead hand: the one furthest along the aim.
+    const cf = Math.cos(f), sf = Math.sin(f);
+    const d0 = (this.armX[0] - x) * cf + (this.armY[0] - y) * sf;
+    const d1 = (this.armX[1] - x) * cf + (this.armY[1] - y) * sf;
+    const i = d1 >= d0 ? 1 : 0;
+    const hx = this.armX[i], hy = this.armY[i];
+    if (Math.hypot(hx - x, hy - y) > 70) return; // first frame: hands still at the origin
+    if (this.gunMode === 'slam') {
+      // Turned round: the butt leads, the barrel trails back past the body.
+      musket(g, this.tint, hx - cf * 8, hy - sf * 8, f + Math.PI, 42, 0, alpha, true);
+      return;
+    }
+    const reach = this.gunMode === 'thrust' ? 16 : 9;
+    musket(g, this.tint, hx + cf * reach, hy + sf * reach, f, 42, this.gunHeat, alpha, true);
+    if (this.gunHeat > 0.05) {
+      // A curl of smoke still leaving the muzzle after the shot.
+      const mx = hx + cf * (reach + 23), my = hy + sf * (reach + 23);
+      smokePuff(g, this.tint, mx + Math.sin(this.t * 3) * 2, my - 6 * (1 - this.gunHeat), 3 + 3 * (1 - this.gunHeat), this.t, GUNPOWDER.smoke, 0.35 * this.gunHeat);
     }
   }
 }

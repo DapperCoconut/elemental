@@ -1,85 +1,75 @@
 import { Element } from './Element';
 import { Ability, CastContext } from './Ability';
+import type { SpliceKit } from './kits/SpliceKit';
+import { ownerOf } from './kits/KitModule';
 
 /**
- * Quantum — the element built out of other elements' abilities.
+ * Splice (element id `quantum` — kept from when this element was Quantum, so no save migrates).
  *
- * Quantum has no kit of its own in the ordinary sense. Each of its five keys carries one other
- * element's ability for that same key, chosen on its customization page from whatever the
- * player has entangled in the Entanglement Lab (`QuantumBonds.ts`, `QuantumLoadout.ts`). In
- * the fight, pressing a key re-keys the whole player side onto that key's element before the
- * press reaches it — upgrades, mastery binds, skin — so the ability casts exactly as it would
- * on its own element (`QuantumKit.routeInput`). One body: the same HP, the same status
- * effects, the same shields, the same cooldown timestamps across every element carried.
+ * Splice fights with two sets of five. Its own five, below, and the loadout's five: each key
+ * carrying one entangled element's ability for that key, chosen on the customization page
+ * (`QuantumLoadout.ts`, routed by `QuantumKit.routeInput`). Right click flips the keys between
+ * the two sets; the tray shows both, every card cut in half.
  *
- * ── Third State ──
- * The one upgrade Quantum sells (`Upgrades.ts`, slot `click`) makes Quantum *itself* one of the
- * elements that can be slotted. The five abilities below are that kit. They are the only
- * abilities in the game that belong to no element's subject matter — every one of them splits
- * something: the caster's own body into a ring of blades, an ability's cooldown, the arena,
- * the effects riding on you, and finally a parasite that answers being cut in half by becoming
- * two parasites. Without the upgrade nothing can put them on a key.
+ * Passive (whichever set is live): the first bullet that would hit you every 8 seconds finds you
+ * split in half around it, and passes through.
  *
- * The cost of carrying several kits is Quantum Instability — see `QuantumKit`. Every hit
- * taken adds 1% incoming-damage vulnerability (capped at 50%, decaying 1 per 2s).
- *
- * Obtained by finishing the campaign: it is the sealed 43rd element behind the Amalgam,
- * granted on the profile when that challenge is cleared (see `GameOverScene`).
- *
- * Note the id: Subterfuge held `quantum` until this element arrived and took the name
- * back. Saves written before that are migrated in `PlayerData`/`CampaignProgress`.
+ * Everything else is a cut — and the domination zone (E) makes every cut bigger. See
+ * `kits/SpliceKit.ts`.
  */
 
-const atomSplicers: Ability = {
-  id: 'quantum-splicers',
-  name: 'Atom Splicers',
-  description: 'Five blades hold station around you and never leave. Each one cuts for 8 as it sweeps through somebody. Hold to drive the ring out wide and spin it fast — it covers far more ground, but a faster blade is not a heavier one.',
+const kit = (ctx: CastContext): SpliceKit => ctx.kit<SpliceKit>('quantum');
+
+const slash: Ability = {
+  id: 'splice-slash',
+  name: 'Splice',
+  description: 'Drag the mouse to draw a slash and let go to cut along it, dealing true damage to everyone it crosses. Inside your domination zone the cut runs right across the whole zone and hits harder.',
   displayKey: 'Click',
-  cooldown: 900,
-  cast(ctx: CastContext) { ctx.quantumSplicers(); },
+  cooldown: 650,
+  cast(ctx: CastContext) { kit(ctx).doSlash(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const abilitySplit: Ability = {
-  id: 'quantum-ability-split',
-  name: 'Ability Split',
-  description: 'Halve the cooldown of the next ability you use. The charge sits on your body, not on this kit, so it survives a shift — arm it here, spend it on any other key.',
+const domination: Ability = {
+  id: 'splice-domination',
+  name: 'Domination Zone',
+  description: 'Mark a large green circle of domination at your mouse. Inside it you hit harder, move faster, every Splice ability is stronger, and your dodge teleports you to your mouse (if your mouse is inside it too). Casting again moves the circle.',
   displayKey: 'E',
-  cooldown: 11000,
-  cast(ctx: CastContext) { ctx.quantumAbilitySplit(); },
+  cooldown: 6000,
+  cast(ctx: CastContext) { kit(ctx).doZone(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const arenaSplit: Ability = {
-  id: 'quantum-arena-split',
-  name: 'Arena Split',
-  description: 'Cut the room down the middle for 15 seconds. The enemy cannot cross the seam and neither can anything either of you shoots. You can walk straight through it — your shots still cannot.',
+const divide: Ability = {
+  id: 'splice-divide',
+  name: 'Area Divide',
+  description: 'Make up to 4 cuts by dragging. If they close a shape, that piece of the floor is lifted into the sky: click it, then click where it should fall to slam down for area damage that grows with its size. Cuts that close nothing stay on the ground and hurt foes who cross them. In your domination zone the cuts are far longer, and the lifted piece tears up every enemy summon or building on it, each one making the slam stronger.',
   displayKey: 'R',
-  cooldown: 24000,
-  cast(ctx: CastContext) { ctx.quantumArenaSplit(); },
+  cooldown: 14000,
+  cast(ctx: CastContext) { kit(ctx).doDivide(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const effectSplit: Ability = {
-  id: 'quantum-effect-split',
-  name: 'Effect Split',
-  description: 'Split every effect currently riding on you along its own length: half the strength, two and a half times the duration. Buffs and debuffs alike, and it reaches whatever your other elements left on you.',
+const graft: Ability = {
+  id: 'splice-graft',
+  name: 'Graft',
+  description: 'Cut a slash at your mouse. Every enemy summon, turret or building it touches is grafted onto your side and fights for you from then on. Your own summons that it touches are grafted too, gaining health and damage (up to twice). Standing in your domination zone, it grafts everything inside the whole zone at once.',
   displayKey: 'F',
-  cooldown: 15000,
-  cast(ctx: CastContext) { ctx.quantumEffectSplit(); },
+  cooldown: 14000,
+  cast(ctx: CastContext) { kit(ctx).doGraft(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const quantumParasite: Ability = {
-  id: 'quantum-parasite',
-  name: 'Quantum Parasite',
-  description: 'A ten-segment parasite tears out of the floor and bounces around the room, biting for 35. Its eight middle segments have 35 HP each and anyone — including you — can cut them. Every cut leaves two parasites where there was one; the mouth and the tail can never be killed.',
+const millionCuts: Ability = {
+  id: 'splice-cuts',
+  name: 'Death by a Million Cuts',
+  description: 'For 5 seconds a storm of slashes fills the area around you, cutting every enemy inside it over and over. You move slowly, but your dodge teleports you to your mouse. Cast inside your domination zone, the storm fills the entire zone instead.',
   displayKey: 'Q',
   isUltimate: true,
-  cooldown: 26000,
-  cast(ctx: CastContext) { ctx.quantumParasite(ctx.targetX, ctx.targetY); },
+  cooldown: 32000,
+  cast(ctx: CastContext) { kit(ctx).doCuts(ownerOf(ctx)); },
 };
 
 export const quantumElement: Element = {
   id: 'quantum',
-  name: 'Quantum',
-  color: 0x7df9ff,
-  emoji: '⚛️',
-  abilities: [atomSplicers, abilitySplit, arenaSplit, effectSplit, quantumParasite],
+  name: 'Splice',
+  color: 0x5dff8a,
+  emoji: '✂️',
+  abilities: [slash, domination, divide, graft, millionCuts],
 };

@@ -15,9 +15,9 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
   const hudY = H - 30;
   const cardW = 130;
   const cardH = 48;
-  // Hunt, Silence, Gunpowder, Justice and Myth (its Final Destiny guns) have extra abilities
+  // Hunt, Silence, Justice and Myth (its Final Destiny guns) have extra abilities
   // beyond the first 5; only show 5 at a time.
-  const MULTI_FORM_ELEMENTS = ['hunt', 'silence', 'gunpowder', 'justice', 'myth']; // `silence` is Fear
+  const MULTI_FORM_ELEMENTS = ['hunt', 'silence', 'justice', 'myth']; // `silence` is Fear
   const trayAbilities = (id: string): Ability[] => {
     // The player's own element may carry an alternate ultimate, so read the fighter's copy.
     const el = id === arena.elementId ? arena.playerElement : ELEMENT_MAP[id];
@@ -270,11 +270,11 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'hunt-hook':           0xaab4c0,
     'hunt-adrenaline':     0x66cc88,
     'hunt-give-in':        0x663322,
-    'time-barrage':     0xffdd44,
-    'time-warp':        0xffffaa,
-    'time-remain':      0xffee66,
-    'time-halt':        0xddcc00,
-    'time-timeless':    0xffffff,
+    'time-strike':      0xffdd44,
+    'time-bad-time':    0xff8844,
+    'time-bubble':      0x55aaff,
+    'time-anomaly':     0x9cff4a,
+    'time-full-stop':   0xcccccc,
     'space-slash':      0x8844cc,
     'meteor-rain':      0xaa66ee,
     'space-slam':       0x6622aa,
@@ -329,12 +329,12 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'prism-ramp':     0x66ddff,
     'light-trick':    0xffdd66,
     'light-supernova': 0xffdd44,
-    // Death (Gunpowder)
-    'gunpowder-musket-shot':    0x3a2a1a,
-    'gunpowder-explosive-retreat': 0xffaa33,
-    'gunpowder-fire-at-will':   0xdd8833,
-    'gunpowder-arsenal-expansion': 0xddaa44,
-    'gunpowder-blunderblast': 0xcfd4da,
+    // Gunpowder
+    'gunpowder-fire':           0x8d97a3,
+    'gunpowder-powder-slam':    0x6b5f66,
+    'gunpowder-mortar-battery': 0xd9a441,
+    'gunpowder-cannon-barrage': 0x5c4326,
+    'gunpowder-fire-at-will':   0xffaa33,
     // Adrenaline
     'rubber-punch':       0xff5577,
     'rubber-sling':       0xff77aa,
@@ -372,11 +372,11 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'spore-spray':       0x338822,
     'auxiliary-growth':  0x88bb22,
     // Fear (element id `silence`)
-    'fear-phobia':         0x8f8a99,
-    'fear-grasp':          0x3a3640,
-    'fear-gaze':           0xc9b25a,
-    'fear-manifest':       0xb3521e,
-    'fear-claustrophobia': 0x8a1420,
+    'fear-needle':         0xd8d2c4,
+    'fear-cage':           0x8a4a22,
+    'fear-dark':           0xff2030,
+    'fear-pincer':         0x4a3f5a,
+    'fear-agora':          0xd0182c,
     // Snow
     'snow-ball':    0xdcecff,
     'snow-shovel':  0x9aa4b0,
@@ -396,11 +396,11 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'jov-pacify':   0xff3b3b,
     'jov-tree':     0x1f7a3a,
     // Stone
-    'stone-sail':   0x9b4dff,
-    'stone-rune':   0x8a857d,
-    'stone-pin':    0xd42a4a,
-    'stone-awaken': 0xb47bff,
-    'stone-call':   0x55209a,
+    'stone-lob':       0x8a857d,
+    'stone-form':      0xb9b2a6,
+    'stone-statue':    0x5d5952,
+    'stone-rend':      0x5fb6e8,
+    'stone-catacombs': 0x9b4dff,
     // Friction
     'fric-slide':   0xffd25a,
     'fric-grind':   0xb9c0cc,
@@ -534,11 +534,11 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'glass-purpose':      0xf07ab8,
     // Atom
     // Mirror
-    'mir-flare':          0x2a2236,
-    'mir-slam':           0x7d8b99,
-    'mir-leech':          0x5a0f1c,
-    'mir-swap':           0xc9d4de,
-    'mir-fortunes':       0x07060a,
+    'mir-flare':          0xc9d4de,
+    'mir-slam':           0xd8b45a,
+    'mir-leech':          0x7d8b99,
+    'mir-swap':           0xb89cff,
+    'mir-fortunes':       0x2a1530,
     // Code
     'cde-blast':          0x22ff66,
     'cde-if':             0xffab19,
@@ -598,11 +598,11 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'imm-r':              0x9fc4ff,
     'imm-f':              0xff9a4a,
     'imm-q':              0xffffff,
-    'atom-electron':      0x7ff6ff,
-    'atom-chaos':         0x4fc3ff,
-    'atom-fluorine':      0xd8f05a,
-    'atom-bond':          0xfff3a0,
-    'atom-intrusion':     0xff5a4e,
+    'atom-click':         0x7ff6ff,
+    'atom-cut':           0x4fc3ff,
+    'atom-r':             0xff5a4e,
+    'atom-f':             0xd8f05a,
+    'atom-q':             0xfff3a0,
     // Leather
     'leather-whip':   0x8b5a2b,
     'leather-barrel': 0x9aa3ad,
@@ -635,12 +635,12 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'vigilante-vengeance':    0xff8a3c,
     // Sound Mastery — the brass of the stave the composition is written on
     compose:                  0xffe9a8,
-    // Quantum's Third State — cyan for the certain half of each split, violet for the ghost
-    'quantum-splicers':       0x7df9ff,
-    'quantum-ability-split':  0xb07dff,
-    'quantum-arena-split':    0x5fd8ea,
-    'quantum-effect-split':   0xeaffff,
-    'quantum-parasite':       0x9de8ff,
+    // Splice (id `quantum`) — the domination green, the pale of a fresh cut, the lifted stone
+    'splice-slash':          0xd8ffe4,
+    'splice-domination':     0x5dff8a,
+    'splice-divide':         0x9a8a6a,
+    'splice-graft':          0x3fcf9a,
+    'splice-cuts':           0x2fff6a,
   };
 
   // What a card's face is told about its ability: the name the tags belong to, the tags, and
@@ -653,13 +653,30 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
   });
   // Quantum's Q card may belong to an element that is not live; the charge bank still has to
   // know what it is saving toward.
-  arena.player.ultExtraDefs = abilities.filter((a) => a.displayKey === 'Q');
+  // Splice: its own five ride on the same keys, so each slot's card is cut in half — Splice's
+  // ability on the top half, the loadout's on the bottom. Right click flips which half is live
+  // (SpliceKit dims the other, reading `spliceTrayRows`).
+  const spliceAbs = lo ? quantumElement.abilities : [];
+  arena.player.ultExtraDefs = [...abilities, ...spliceAbs].filter((a) => a.displayKey === 'Q');
+  arena.spliceTrayRows = lo ? { splice: [], loadout: [] } : null;
+  const halfH = (cardH - 4 - 2) / 2;
 
+  const cardsToBuild: Array<{ ab: Ability; el: string; i: number; top: number; h: number; row?: 'splice' | 'loadout' }> = [];
   abilities.forEach((ab, i) => {
+    const full = hudY - (cardH - 4) / 2;
+    if (lo && i < spliceAbs.length) {
+      cardsToBuild.push({ ab: spliceAbs[i], el: 'quantum', i, top: full, h: halfH, row: 'splice' });
+      cardsToBuild.push({ ab, el: cards[i].el, i, top: full + halfH + 2, h: halfH, row: 'loadout' });
+    } else {
+      cardsToBuild.push({ ab, el: cards[i].el, i, top: full, h: cardH - 4 });
+    }
+  });
+
+  cardsToBuild.forEach(({ ab, el: cardEl, i, top, h, row }) => {
     const x = startX + i * cardW;
+    const compact = !!row;
 
     // A bound mastery ability takes over this slot's card entirely — name, blurb, and cooldown id.
-    const cardEl = cards[i].el;
     const slotKey = ab.displayKey.toLowerCase();
     // Quantum's five slots carry no binds of their own; its one mastery ability is the sixth card.
     const bind = lo ? (slotKey === SIXTH_SLOT_KEY.toLowerCase() ? lo.sixth?.enhId ?? null : null)
@@ -672,11 +689,12 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     // colour, gold-framed when a mastery ability has taken the slot.
     const bg = arena.add.graphics().setDepth(21);
     const px = x - (cardW - 4) / 2;
-    const py = hudY - (cardH - 4) / 2;
-    UI.drawAbilityCardPlate(bg, px, py, cardW - 4, cardH - 4, cardColor, !!boundEnh);
+    const py = top;
+    UI.drawAbilityCardPlate(bg, px, py, cardW - 4, h, cardColor, !!boundEnh);
+    if (row) arena.spliceTrayRows?.[row].push(new Phaser.Geom.Rectangle(px, py, cardW - 4, h));
 
     const fill = arena.add
-      .rectangle(x - (cardW - 4) / 2, hudY, 0, cardH - 4, cardColor, 0.45)
+      .rectangle(x - (cardW - 4) / 2, py + h / 2, 0, h, cardColor, 0.45)
       .setOrigin(0, 0.5)
       .setDepth(22);
 
@@ -689,8 +707,8 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
       fontSize: '9px', fontFamily: UI.FONT_UI,
     }).setVisible(false);
     cardNames.set(cardId, boundEnh ? boundEnh.name : ab.name);
-    const face = new UI.AbilityCardFace(arena, px, py, cardW - 4, cardH - 4, cardColor,
-      ab.displayKey, !!boundEnh, resolveCard);
+    const face = new UI.AbilityCardFace(arena, px, py, cardW - 4, h, cardColor,
+      ab.displayKey, !!boundEnh, resolveCard, 23, compact);
 
     arena.abilityBars.push({
       fill, abilityId: cardId, maxWidth: cardW - 4, lbl, desc, baseFillColor: cardColor,

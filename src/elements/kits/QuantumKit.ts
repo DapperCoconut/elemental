@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import { Fighter } from '../../entities/Fighter';
 import type { CustomStatus } from './StatusHudKit';
 import { Sfx } from '../../audio';
-import { FONT_DISPLAY } from '../../ui/Theme';
 import { QuantumLoadout, QuantumSixth, QuantumSlot, loadoutElements } from '../../data/QuantumLoadout';
 import { QuantumAvatar } from './QuantumAvatar';
 
@@ -37,14 +36,13 @@ const NPC_SWAP_JITTER_MS = 2500;
 /** Below this HP fraction the npc spends its one out-of-rhythm swap. */
 const NPC_PANIC_HP = 0.45;
 
-/** Colour of the loadout readout and the shift ring. Matches `quantumElement.color`. */
+/** Colour of the shift ring. Matches `quantumElement.color`. */
 const Q_CYAN = 0x7df9ff;
+/** Splice's own kit is the element `quantum` — the id was kept when Quantum became Splice. */
+const SPLICE_ID = 'quantum';
+/** The domination green, for the ring when flipping onto Splice's own keys. */
+const SPLICE_GREEN = 0x5dff8a;
 
-/** HUD geometry. Depth 21–23 is the arena's tray band — see `ArenaScene.createHUD`. */
-const HUD_DEPTH = 23;
-/** Per element carried, so the plate grows with the loadout rather than cramping. */
-const HUD_SLOT_W = 86;
-const HUD_H = 40;
 
 /** The one body texture a Quantum wears, whatever element is live — see `QuantumAvatar`. */
 const BODY_TEXTURE = 'quantum-body';
@@ -138,6 +136,14 @@ export class QuantumKit {
   private npcForms: string[] = [];
   private playerIdx = 0;
   private npcIdx = 0;
+  /**
+   * Splice: true while the keys cast Splice's own five abilities (element `quantum`), false while
+   * they cast the loadout's. Right click flips it. The fight opens on Splice's own.
+   */
+  private spliceMode = true;
+  /** The loadout element last routed to, so flipping back out of Splice lands on it. */
+  private lastLoadoutEl: string | null = null;
+  private rightWas = false;
 
   private instability: Record<Owner, number> = { player: 0, npc: 0 };
   /** Carries the sub-millisecond remainder so decay is frame-rate independent. */
@@ -153,9 +159,6 @@ export class QuantumKit {
   /** An npc gets one free "things are going badly" swap per fight, outside its rhythm. */
   private npcPanicSwapUsed = false;
 
-  private hud: Phaser.GameObjects.Graphics | null = null;
-  /** One label per stop on the cycle, built to match `playerForms` the first time it is drawn. */
-  private hudLabels: Phaser.GameObjects.Text[] = [];
 
   constructor(api: QuantumArenaApi, dormantTicks: DormantTicks) {
     this.api = api;
@@ -176,6 +179,9 @@ export class QuantumKit {
     this.npcForms = [];
     this.playerIdx = 0;
     this.npcIdx = 0;
+    this.spliceMode = true;
+    this.lastLoadoutEl = null;
+    this.rightWas = false;
     this.instability = { player: 0, npc: 0 };
     this.decayAccum = { player: 0, npc: 0 };
     this.npcNextSwapAt = 0;
@@ -185,17 +191,16 @@ export class QuantumKit {
     this.avatars.npc?.destroy();
     this.avatars = { player: null, npc: null };
     this.playerMastered = false;
-    this.hud?.destroy(); this.hud = null;
-    for (const t of this.hudLabels) t.destroy();
-    this.hudLabels = [];
   }
 
   /** Called from `create()` once the loadout for this fight is known. */
   setPlayerLoadout(lo: QuantumLoadout): void {
     this.playerSlots = { ...lo.slots };
     this.playerSixth = lo.sixth;
-    this.playerForms = loadoutElements(lo);
+    // Splice's own kit (element `quantum`) is always the first form: the fight opens on it.
+    this.playerForms = [SPLICE_ID, ...loadoutElements(lo).filter((id) => id !== SPLICE_ID)];
     this.playerIdx = 0;
+    this.spliceMode = true;
     this.playerMastered = lo.mastered;
   }
 
@@ -210,7 +215,7 @@ export class QuantumKit {
    * shifts then arrive as `qswap` messages — {@link noteNpcSwapped} adopts anything new.
    */
   setNpcForms(forms: string[]): void {
-    this.npcForms = [...new Set(forms)];
+    this.npcForms = [...new Set([SPLICE_ID, ...forms])];
     this.npcIdx = 0;
   }
 
@@ -272,18 +277,23 @@ export class QuantumKit {
   routeInput(
     keys: Record<Exclude<QuantumSlot, 'click'>, Phaser.Input.Keyboard.Key> & { x6: Phaser.Input.Keyboard.Key },
     pointerDown: boolean,
+    rightDown = false,
   ): void {
     const slots = this.playerSlots;
     if (!slots) return;
+    // Right click flips between Splice's own five and the loadout's five, at once.
+    if (rightDown && !this.rightWas) this.toggleSpliceMode();
+    this.rightWas = rightDown;
     const justDown = (k: Phaser.Input.Keyboard.Key): boolean => (k as unknown as { _justDown: boolean })._justDown;
+    const slotEl = (k: QuantumSlot): string => (this.spliceMode ? SPLICE_ID : slots[k]);
     let want: string | null = null;
     let via: QuantumLiveSlot | null = null;
     for (const k of ['e', 'r', 'f', 'q'] as const) {
-      if (justDown(keys[k])) { want = slots[k]; via = k; }
+      if (justDown(keys[k])) { want = slotEl(k); via = k; }
     }
     // The sixth key only exists with the mastery; without one it is an ordinary unused key.
     if (this.playerSixth && justDown(keys.x6)) { want = this.playerSixth.elementId; via = 'x6'; }
-    if (!want && pointerDown) { want = slots.click; via = 'click'; }
+    if (!want && pointerDown) { want = slotEl('click'); via = 'click'; }
     if (!want || !via) return;
     const at = this.playerForms.indexOf(want);
     if (at < 0) return;
@@ -292,12 +302,38 @@ export class QuantumKit {
     // mastery ability on G are the same element reached two ways, and only the slot tells the
     // arena which of the two the kit should see.
     this.api.setLiveSlot(via);
+    if (want !== SPLICE_ID) this.lastLoadoutEl = want;
     if (want === this.api.elementId) return;
     this.playerIdx = at;
     this.api.applyPlayerElement(want);
     this.api.recordMasteryStat('shifts', 1);
     const who = this.api.player;
     if (who?.active) this.collapseRing(who.x, who.y, this.api.elementColor(want));
+  }
+
+  /** Splice: whether the keys are casting Splice's own five right now. */
+  isPlayerSpliceMode(): boolean {
+    return this.playerForms.length > 0 && this.spliceMode;
+  }
+
+  /**
+   * Right click: swap the keys between Splice's own abilities and the loadout's, re-keying the
+   * player straight away so the tray, passives and held casts follow on this frame.
+   */
+  toggleSpliceMode(): void {
+    const slots = this.playerSlots;
+    if (!slots) return;
+    this.spliceMode = !this.spliceMode;
+    const want = this.spliceMode ? SPLICE_ID : (this.lastLoadoutEl ?? slots.click);
+    const at = this.playerForms.indexOf(want);
+    if (at < 0) return;
+    this.api.setLiveSlot('click');
+    Sfx.playAt('whoosh', this.api.player?.x ?? 0, { rate: this.spliceMode ? 1.4 : 1.1, volume: 0.35 });
+    if (want === this.api.elementId) return;
+    this.playerIdx = at;
+    this.api.applyPlayerElement(want);
+    const who = this.api.player;
+    if (who?.active) this.collapseRing(who.x, who.y, this.spliceMode ? SPLICE_GREEN : this.api.elementColor(want));
   }
 
   /** Everything an npc collapse does beyond the re-key: the ring and the announcement. */
@@ -349,7 +385,6 @@ export class QuantumKit {
     this.tickDormant(time, delta);
     this.updateBody('player', this.api.player, delta);
     this.updateBody('npc', this.api.npc, delta);
-    this.drawHud();
   }
 
   /**
@@ -530,130 +565,5 @@ export class QuantumKit {
     }
     this.npcIdx = at;
     if (this.api.npc?.active) this.collapseRing(this.api.npc.x, this.api.npc.y, this.api.elementColor(elementId));
-  }
-
-  // ── Loadout readout ────────────────────────────────────────────────────────
-
-  /**
-   * A slot per element carried, above the ability tray: the live one lit and named, the
-   * dormant ones dimmed. Screen-space, so it does not move with the camera. The plate is sized
-   * off `playerForms`, so a fuller loadout widens it instead of squeezing the slots.
-   */
-  private drawHud(): void {
-    const forms = this.playerForms;
-    if (forms.length < 2 || !this.api.playerIsQuantum) return;
-
-    const cx = this.api.width / 2;
-    const y = this.api.height - 92;
-    const totalW = HUD_SLOT_W * forms.length;
-    const half = totalW / 2;
-
-    if (!this.hud) {
-      this.hud = this.api.scene.add.graphics().setDepth(HUD_DEPTH - 1).setScrollFactor(0);
-    }
-    while (this.hudLabels.length < forms.length) {
-      this.hudLabels.push(this.api.scene.add.text(0, y, '', {
-        fontSize: '11px', fontFamily: FONT_DISPLAY, stroke: '#031018', strokeThickness: 3,
-      }).setOrigin(0.5).setDepth(HUD_DEPTH).setScrollFactor(0));
-    }
-
-    const t = this.api.scene.time.now / 1000;
-    const g = this.hud;
-    g.clear();
-    const left = cx - half, top = y - HUD_H / 2;
-
-    // Plate: drop shadow, deep cyan glass, a faint standing wave across it, a double rim and
-    // corner brackets — a readout off a lab instrument.
-    g.fillStyle(0x000000, 0.4);
-    g.fillRoundedRect(left + 2, top + 3, totalW, HUD_H, 9);
-    g.fillStyle(0x041016, 0.92);
-    g.fillRoundedRect(left, top, totalW, HUD_H, 9);
-    g.fillStyle(0x0d3a52, 0.35);
-    g.fillRoundedRect(left + 3, top + 3, totalW - 6, HUD_H / 2 - 3, { tl: 7, tr: 7, bl: 0, br: 0 });
-    g.lineStyle(1, Q_CYAN, 0.16);
-    for (let k = 0; k < 2; k++) {
-      g.beginPath();
-      for (let xx = 0; xx <= totalW - 12; xx += 4) {
-        const yy = y + Math.sin(xx * 0.09 + t * (2.2 + k) + k * 1.7) * (HUD_H * 0.28) * Math.sin(t * 0.8 + k);
-        if (xx === 0) g.moveTo(left + 6 + xx, yy); else g.lineTo(left + 6 + xx, yy);
-      }
-      g.strokePath();
-    }
-    g.lineStyle(1.5, Q_CYAN, 0.6);
-    g.strokeRoundedRect(left, top, totalW, HUD_H, 9);
-    g.lineStyle(1, 0xb07dff, 0.35);
-    g.strokeRoundedRect(left + 2.5, top + 2.5, totalW - 5, HUD_H - 5, 7);
-    const br = 7;
-    g.lineStyle(2, 0xeaffff, 0.85);
-    for (const [bx, by, sx, sy] of [[left, top, 1, 1], [left + totalW, top, -1, 1], [left, top + HUD_H, 1, -1], [left + totalW, top + HUD_H, -1, -1]]) {
-      g.beginPath();
-      g.moveTo(bx + sx * br, by + sy * 1);
-      g.lineTo(bx + sx * 1, by + sy * 1);
-      g.lineTo(bx + sx * 1, by + sy * br);
-      g.strokePath();
-    }
-
-    // Entanglement between neighbouring stops: a wavy link with a photon running along it.
-    for (let i = 0; i < forms.length - 1; i++) {
-      const jx = left + (i + 1) * HUD_SLOT_W + 2;
-      g.lineStyle(1.2, Q_CYAN, 0.5);
-      g.beginPath();
-      for (let k = 0; k <= 8; k++) {
-        const yy = top + 7 + (k / 8) * (HUD_H - 14);
-        const xx = jx + Math.sin(k * 1.2 + t * 6) * 2.2;
-        if (k === 0) g.moveTo(xx, yy); else g.lineTo(xx, yy);
-      }
-      g.strokePath();
-      const ph = (t * 1.4 + i * 0.5) % 1;
-      g.fillStyle(0xeaffff, 0.9);
-      g.fillCircle(jx + Math.sin(ph * 9.6 + t * 6) * 2.2, top + 7 + ph * (HUD_H - 14), 1.6);
-    }
-
-    // The live stop is a lit capsule in its own colour with an electron circling it; the
-    // dormant ones are ghosts — a hairline with a faint offset double, plainly "somewhere else".
-    for (let i = 0; i < forms.length; i++) {
-      const live = i === this.playerIdx;
-      const sx = left + 6 + i * HUD_SLOT_W;
-      const sw = HUD_SLOT_W - 8;
-      const sy = top + 6, sh = HUD_H - 12;
-      const col = this.api.elementColor(forms[i]);
-      if (live) {
-        const pulse = 0.85 + 0.15 * Math.sin(t * 4);
-        g.fillStyle(col, 0.16 * pulse);
-        g.fillRoundedRect(sx - 3, sy - 3, sw + 6, sh + 6, 9);
-        g.fillStyle(col, 0.38 * pulse);
-        g.fillRoundedRect(sx, sy, sw, sh, 6);
-        g.fillStyle(0xffffff, 0.14);
-        g.fillRoundedRect(sx + 2, sy + 1.5, sw - 4, sh * 0.4, { tl: 5, tr: 5, bl: 0, br: 0 });
-        g.lineStyle(1.6, col, 0.95);
-        g.strokeRoundedRect(sx, sy, sw, sh, 6);
-        // Electron on an orbit round the capsule.
-        const oa = t * 3.2;
-        const ex = sx + sw / 2 + Math.cos(oa) * (sw / 2 + 1);
-        const ey = sy + sh / 2 + Math.sin(oa) * (sh / 2 + 1);
-        g.lineStyle(0.8, col, 0.4);
-        g.strokeEllipse(sx + sw / 2, sy + sh / 2, sw + 2, sh + 2);
-        g.fillStyle(col, 0.5);
-        g.fillCircle(ex, ey, 3.4);
-        g.fillStyle(0xffffff, 1);
-        g.fillCircle(ex, ey, 1.6);
-      } else {
-        const jx = Math.sin(t * 2.3 + i * 1.7) * 1.5, jy = Math.cos(t * 1.9 + i) * 1;
-        g.lineStyle(1, 0xb07dff, 0.22);
-        g.strokeRoundedRect(sx + jx, sy + jy, sw, sh, 6);
-        g.fillStyle(col, 0.06);
-        g.fillRoundedRect(sx, sy, sw, sh, 6);
-        g.lineStyle(1, col, 0.32);
-        g.strokeRoundedRect(sx, sy, sw, sh, 6);
-      }
-
-      const label = this.hudLabels[i];
-      label.setPosition(sx + sw / 2, y);
-      label.setText(`${this.api.elementEmoji(forms[i])} ${this.api.elementName(forms[i])}`);
-      label.setColor(live ? '#ffffff' : '#6f8a92');
-      label.setAlpha(live ? 1 : 0.75);
-      label.setVisible(true);
-    }
-    for (let i = forms.length; i < this.hudLabels.length; i++) this.hudLabels[i].setVisible(false);
   }
 }

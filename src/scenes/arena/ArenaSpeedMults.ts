@@ -32,8 +32,6 @@ export function computeSpeedMults(arena: ArenaScene, time: number, delta: number
   } else if (arena.elementId === 'life') {
     // Lotus essence: the stride a dash-spent lotus leaves behind.
     arena.playerSpeedMult = arena.lifeKit.getPlayerSpeedMult();
-  } else if (arena.elementId === 'sand') {
-    arena.playerSpeedMult = arena.timeKit.getPlayerSpeedMult();
   } else if (arena.elementId === 'earth') {
     arena.playerSpeedMult = 1;
     if (arena.earthKit.isRepairActive()) arena.playerSpeedMult *= 0.2;
@@ -119,11 +117,6 @@ export function computeSpeedMults(arena: ArenaScene, time: number, delta: number
   // Sound: the bot's soul song and its Crescendo dance.
   if (arena.npcElement.id === 'sound') {
     arena.npcSpeedMult *= arena.soundKit.getNpcSpeedMult();
-  }
-  // Time kit speed mults (puddles, bounty aura, speed aura)
-  if (arena.playerIs('sand') || arena.npcElement.id === 'sand') {
-    if (!arena.playerIs('sand')) arena.playerSpeedMult *= arena.timeKit.getPlayerSpeedMult();
-    arena.npcSpeedMult *= arena.timeKit.getNpcSpeedMult();
   }
 
   // Soul: clouds of decay (E+) slow anything standing in the rot.
@@ -354,8 +347,6 @@ export function computeSpeedMults(arena: ArenaScene, time: number, delta: number
   // The other half of the ability lives in `Fighter.takeDamage`; between the two, every
   // generic multiplier in the game is covered without any kit having to know about it. After
   // Ruin's flip on purpose — a split buff turned inside out should still be a split.
-  if (time < arena.player.effectSplitUntil) arena.playerSpeedMult = 1 + (arena.playerSpeedMult - 1) * 0.5;
-  if (time < arena.npc.effectSplitUntil) arena.npcSpeedMult = 1 + (arena.npcSpeedMult - 1) * 0.5;
 
   // ── Venom: an npc serpent under the acid, or shed down to quicker scales ──
   arena.npcSpeedMult *= arena.slimeKit.getNpcSpeedMult();

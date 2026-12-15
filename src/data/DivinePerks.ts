@@ -145,16 +145,6 @@ export const DIVINE_PERKS: PerkDef[] = [
     elementId: 'fate',
   },
   {
-    id: 'anger',
-    name: 'Anger',
-    emoji: '😡',
-    color: 0xffdd33,
-    description: 'Hold R for 3 seconds to smash your whole arsenal. In exchange you go berserk for 8s: yellow, trailing afterimages, +100% attack speed and 33% less damage taken. You cannot shoot — you hold a bayoneted musket out front, and ramming an enemy runs them through for 35.',
-    ingredients: ['fire', 'sound'],
-    tier: 'divine',
-    elementId: 'gunpowder',
-  },
-  {
     id: 'torch',
     name: 'Torch',
     emoji: '🔥',

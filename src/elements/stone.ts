@@ -6,54 +6,55 @@ import { ownerOf } from './kits/KitModule';
 const stn = (ctx: CastContext): StoneKit => ctx.kit<StoneKit>('stone');
 
 /**
- * Stone — an ancient shaman covered in stony runes. Curses, runestones, a voodoo pin and the
- * Ancients' lightning. Everything lives in `StoneKit`.
+ * Stone — the rune shaman under Stone Force: gravity holds him to the bottom of the arena, Space
+ * jumps, he climbs the walls and hangs from the top, and everything he throws falls hard.
+ * Everything lives in `StoneKit`.
  */
 
-const sail: Ability = {
-  id: 'stone-sail',
-  name: 'Sailing Stone',
-  description: 'Cast out a cone of repulsing purple energy. Enemies hit are pushed back and cursed: a third of their projectiles turn into big purple cursed shots that heal you instead of hurting you. Runestones it hits lurch forward and ram whoever is in the way.',
+const lob: Ability = {
+  id: 'stone-lob',
+  name: 'Lob',
+  description: 'Throw a rock toward the cursor. Gravity drags it down hard — the further it falls, the more damage it deals.',
   displayKey: 'Click',
-  cooldown: 650,
-  cast(ctx: CastContext) { stn(ctx).doSail(ownerOf(ctx), ctx.targetX, ctx.targetY); },
+  cooldown: 550,
+  cast(ctx: CastContext) { stn(ctx).doLob(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const rune: Ability = {
-  id: 'stone-rune',
-  name: 'Summon Rune',
-  description: 'Summon a runestone at the cursor, impaling anyone standing there. Projectiles that hit a runestone charge it (cursed shots pass through). Fully charged, it detonates in a cursing blast that damages foes and heals you for a good chunk.',
+const form: Ability = {
+  id: 'stone-form',
+  name: 'Rock Formation',
+  description: 'Hold E and drag the mouse to raise a stone slab between the two points. Stand on it, and it soaks up bullets until it breaks.',
   displayKey: 'E',
-  cooldown: 4500,
-  cast(ctx: CastContext) { stn(ctx).doRune(ownerOf(ctx), ctx.targetX, ctx.targetY); },
+  cooldown: 5000,
+  cast(ctx: CastContext) { stn(ctx).doForm(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const pin: Ability = {
-  id: 'stone-pin',
-  name: 'Voodoo Pin',
-  description: 'Launch a pin forward; it passes through runestones. If it hits an enemy it makes a voodoo doll of them. Whatever hurts the doll hurts them too, until the doll has taken 35 damage and shatters.',
+const statue: Ability = {
+  id: 'stone-statue',
+  name: 'Statue',
+  description: 'Turn into a solid stone statue and slam straight down. Where it lands — the floor, a platform or a foe — it bursts in a huge quake that knocks rocks up into the air. The further the fall, the bigger the hit.',
   displayKey: 'R',
-  cooldown: 10000,
-  cast(ctx: CastContext) { stn(ctx).doPin(ownerOf(ctx), ctx.targetX, ctx.targetY); },
+  cooldown: 7000,
+  cast(ctx: CastContext) { stn(ctx).doStatue(ownerOf(ctx)); },
 };
 
-const awaken: Ability = {
-  id: 'stone-awaken',
-  name: 'Awaken',
-  description: 'Every one of your runestones grows purple spikes that pierce nearby enemies for good damage.',
+const rend: Ability = {
+  id: 'stone-rend',
+  name: 'Earth-rend',
+  description: 'Slam the surface beneath you and a geyser of water bursts out, launching you upward. Works on your platforms too. Rocks, stalactites and statues dropped onto it bounce back up — and a statue lands twice.',
   displayKey: 'F',
-  cooldown: 9000,
-  cast(ctx: CastContext) { stn(ctx).doAwaken(ownerOf(ctx)); },
+  cooldown: 6000,
+  cast(ctx: CastContext) { stn(ctx).doRend(ownerOf(ctx)); },
 };
 
-const call: Ability = {
-  id: 'stone-call',
-  name: 'Call of the Ancients',
-  description: 'Dark shadows gather as Norse glyphs cover the enemy\'s whole screen. After 2 seconds lightning strikes every runestone and they detonate in explosive blasts — far stronger the more they were charged.',
+const cata: Ability = {
+  id: 'stone-catacombs',
+  name: 'Catacombs',
+  description: 'Only while hanging from the ceiling. Glow with old magic as stalactites grow along the roof, then the whole ceiling erupts: stalactites and rock rain down, and every platform you made falls with them.',
   displayKey: 'Q',
   isUltimate: true,
   cooldown: 40000,
-  cast(ctx: CastContext) { stn(ctx).doCall(ownerOf(ctx)); },
+  cast(ctx: CastContext) { stn(ctx).doCata(ownerOf(ctx)); },
 };
 
 export const stoneElement: Element = {
@@ -61,5 +62,5 @@ export const stoneElement: Element = {
   name: 'Stone',
   color: 0x8a857d,
   emoji: '🗿',
-  abilities: [sail, rune, pin, awaken, call],
+  abilities: [lob, form, statue, rend, cata],
 };

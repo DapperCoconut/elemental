@@ -5,6 +5,7 @@ import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
 import { BaseAvatar } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
+import { GRAFT_HP_MULT, GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
 import type { KitArenaApi, KitBot, KitModule, Owner } from './KitModule';
 import {
   AuthorityAvatar, AuthorityColorFn, ProtestorKind, ThrowKind,
@@ -129,6 +130,8 @@ interface Protestor {
   fleeing: boolean;
   /** Death: fading out from this time (0 = alive). */
   diedAt: number;
+  /** Grafted over by Splice: it fights for its new owner and leaves that owner alone. */
+  turned?: boolean;
 }
 
 interface Thrown {
@@ -136,6 +139,8 @@ interface Thrown {
   kind: ThrowKind;
   x: number; y: number; vx: number; vy: number;
   dmg: number; until: number; spin: number;
+  /** Thrown by a Grafted-over protestor: it passes through its owner. */
+  turned?: boolean;
 }
 
 interface Gas {
@@ -749,14 +754,16 @@ export class AuthorityKit implements KitModule {
       const revo = this.martial(p.owner);
       if (revo !== p.revo) {
         const st = STATS[p.kind][revo ? 'revo' : 'calm'];
-        p.hp = (p.hp / p.maxHp) * st.hp;
-        p.maxHp = st.hp;
+        const maxHp = st.hp * GRAFT_HP_MULT ** graftStacks(p);
+        p.hp = (p.hp / p.maxHp) * maxHp;
+        p.maxHp = maxHp;
         p.revo = revo;
       }
       const st = STATS[p.kind][p.revo ? 'revo' : 'calm'];
-      if (now >= p.retargetAt || !this.alive(p.target) || !crowd.includes(p.target)) {
+      const pool = p.turned ? crowd.filter((f) => f !== this.fighter(p.owner)) : crowd;
+      if (now >= p.retargetAt || !this.alive(p.target) || !pool.includes(p.target)) {
         p.retargetAt = now + RETARGET_MS;
-        p.target = this.nearestOf(crowd, p.x, p.y);
+        p.target = this.nearestOf(pool, p.x, p.y);
       }
       if (now < p.stunUntil) { p.fleeing = false; continue; }
 
@@ -816,7 +823,7 @@ export class AuthorityKit implements KitModule {
       if (gas) p.slowUntil = Math.max(p.slowUntil, now + GAS_ATTACK_SLOW_MS);
       if (p.kind === 'brawler') {
         const mult = tg === this.fighter(p.owner) ? SUMMONER_MULT : 1;
-        this.hurt(p.owner, tg, st.dmg * mult, p.x, p.y, false);
+        this.hurt(p.owner, tg, st.dmg * mult * graftDamageMult(p), p.x, p.y, false);
         this.sfx(p.owner, 'hit-medium', p.x, p.revo ? 1.1 : 0.9, 0.35);
       } else {
         this.throwAt(p, tg, st);
@@ -837,7 +844,8 @@ export class AuthorityKit implements KitModule {
       owner: p.owner, kind,
       x: p.x + Math.cos(a) * 12, y: p.y + Math.sin(a) * 12,
       vx: Math.cos(a) * st.throwSpeed, vy: Math.sin(a) * st.throwSpeed,
-      dmg: st.dmg, until: this.now + (st.reach * 1.4 / st.throwSpeed) * 1000, spin: Math.random() * 6,
+      dmg: st.dmg * graftDamageMult(p), until: this.now + (st.reach * 1.4 / st.throwSpeed) * 1000, spin: Math.random() * 6,
+      turned: p.turned,
     });
     p.attackAt = this.now;
     this.sfx(p.owner, p.revo ? 'musket' : 'whoosh', p.x, p.revo ? 1.4 : 1.3, p.revo ? 0.3 : 0.25);
@@ -860,6 +868,7 @@ export class AuthorityKit implements KitModule {
       if (blocker) { this.flashShield(blocker, u.x); continue; }
       let hit = false;
       for (const f of crowd) {
+        if (u.turned && f === this.fighter(u.owner)) continue;
         if (Math.hypot(f.x - u.x, f.y - u.y) > this.bodyR(f) + 5) continue;
         const mult = f === this.fighter(u.owner) ? SUMMONER_MULT : 1;
         this.hurt(u.owner, f, u.dmg * mult, u.x, u.y, false);
@@ -937,6 +946,41 @@ export class AuthorityKit implements KitModule {
         break;
       }
     }
+  }
+
+  /**
+   * Splice's Graft: enemy protestors in the circle are turned — they change hands (fresh id on the
+   * caster's side) and from then on go for the caster's enemies only. The caster's own get tougher
+   * and hit harder (blows and throws).
+   */
+  graftSummons(x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun?: boolean): number {
+    let n = 0;
+    for (const p of this.liveProtestors()) {
+      if (Math.hypot(p.x - x, p.y - y) > radius + PROTESTOR_R) continue;
+      if (p.owner !== caster) {
+        if (!dryRun) {
+          p.owner = caster;
+          p.id = this.side(caster).nextId++;
+          p.turned = true;
+          p.target = null;
+          p.retargetAt = 0;
+          p.burstLeft = 0;
+        }
+        report?.(p.x, p.y, true);
+        n++;
+      } else if (dryRun) {
+        if (graftStacks(p) >= GRAFT_MAX_STACKS) continue;
+        report?.(p.x, p.y, false);
+        n++;
+      } else if (graftBoost(p)) {
+        p.maxHp *= GRAFT_HP_MULT;
+        p.hp *= GRAFT_HP_MULT;
+        report?.(p.x, p.y, false);
+        n++;
+      }
+    }
+    return n;
   }
 
   notifyAoeDamage(x: number, y: number, radius: number, _attacker: Owner, damage: number): void {

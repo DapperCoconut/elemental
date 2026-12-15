@@ -98,7 +98,8 @@ import { SoulAvatar } from './SoulVisuals';
 import { SoundAvatar } from './SoundVisuals';
 import { SubterfugeAvatar } from './SubterfugeVisuals';
 import { TechnologyAvatar } from './TechnologyVisuals';
-import { TimeAvatar } from './TimeVisuals';
+import { TimeEraAvatar } from './TimeEraVisuals';
+import { getTimeEvolution } from '../../data/PlayerData';
 import { QuantumAvatar } from './QuantumAvatar';
 import { WaterAvatar } from './WaterVisuals';
 
@@ -111,7 +112,7 @@ import { WaterAvatar } from './WaterVisuals';
  * selection screens are exactly that case: five portraits a page, chosen from fifty.
  *
  * Two ids are traps and both are load-bearing here:
- *   `sand` is **Time** (TimeAvatar); `dune` is the actual sand element (SandAvatar).
+ *   `sand` is **Time** (TimeEraAvatar, drawn in the era last picked); `dune` is the actual sand element (SandAvatar).
  *   `slime` is **Acid** (AcidAvatar); `gum` is **Savor** (SavorAvatar).
  *
  * Every avatar constructor is `(scene, tint, …defaulted extras)`, so a two-argument call
@@ -134,7 +135,7 @@ const ELEMENT_AVATARS: Record<string, ElementAvatarFactory> = {
   crystal: (s, t) => new CrystalAvatar(s, t),
   soul: (s, t) => new SoulAvatar(s, t),
   hunt: (s, t) => new HuntAvatar(s, t),
-  sand: (s, t) => new TimeAvatar(s, t),
+  sand: (s, t) => new TimeEraAvatar(s, t, getTimeEvolution().selected),
   gravity: (s, t) => new GravityAvatar(s, t),
   creation: (s, t) => new CreationAvatar(s, t),
 
@@ -251,7 +252,7 @@ const AVATAR_CLASSES: Record<string, abstract new (...args: never[]) => BaseAvat
   crystal: CrystalAvatar,
   soul: SoulAvatar,
   hunt: HuntAvatar,
-  sand: TimeAvatar,
+  sand: TimeEraAvatar,
   gravity: GravityAvatar,
   creation: CreationAvatar,
   electricity: ElectricityAvatar,

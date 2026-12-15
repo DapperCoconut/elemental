@@ -36,8 +36,10 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
 1. **Kit owner-awareness** — every upgrade branch reachable from an NPC path goes
    through the `up(owner, slot)` pattern (`hasUpgrade` vs `hasNpcUpgrade`). Kits still
    player-only as of Batch 0: Fire, Water, Life, Air, Earth, Oil, Ice, Growth, Crystal,
-   Soul, Hunt, Time, Gravity, Creation, Electricity, Sound, Light, Magnet,
-   Metal, Plasma, Gunpowder, Rubber, Magic, Technology, Echo, Fate.
+   Soul, Hunt, Gravity, Creation, Electricity, Sound, Light, Magnet,
+   Metal, Plasma, Rubber, Magic, Technology, Echo, Fate. (Gunpowder left this list on
+   2026-12-14: revamped onto the kit registry with a synergy-first `bot()`; it has no upgrades.
+   Time left it the same day: the evolution revamp, `TimeKit.bot()` + `TimeArsenal.bot()`.)
 2. **NPC mastery** — npc mirror state for the passive; a kit-side cast path for the
    bound ability driven by `arena.npcMasteryBindFor(slot)` (enhancement ids are NOT in
    `element.abilities`, so `Fighter.castAbility(enhId)` does nothing — the online
@@ -53,10 +55,10 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
    in the AI rotation. See the "Bot synergy contract" section in CLAUDE.md and the doc
    comment on `NpcAiState`. A registered kit (`kits/KitModule.ts`) skips the fields:
    its `bot(b: KitBot)` reads the kit's own opportunity methods first. `FearKit.bot()` is
-   the canon: phobia spot → Gaze covers / Grasp aim → Manifest ready → as the slasher,
-   fodder and drag-to (Haunt's hook: haul them onto the nearest butcher's hook). A kit's
-   `npcObjective()` (Fear's rune or statue) goes the other way: it sends a bot *fighting*
-   that element to the spot instead of its rotation.
+   the canon (remade 2026-12-14): scare ready in our dark → lurk spot in the dark → pincer
+   stab → smoke our own cage → Agoraphobia on a scared target → teeth on the floor. A kit's
+   `npcObjective()` goes the other way: it sends a bot *fighting* that element to a spot
+   (something to break) instead of its rotation.
 5. **Movement profile** — tune the element's `MOVEMENT_PROFILES` entry alongside the
    rewrite.
 
@@ -387,6 +389,12 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
   check bare `hasUpgrade`), Soul's mastery is passive-only as noted at the top of this file, and
   the movement profile has not been retuned.
 
+- **Time — superseded 2026-12-14.** The evolution revamp moved Time onto the kit registry.
+  `TimeKit.bot()` plays the shared synergies first (Full Stop when the target stands in its
+  bubbles, bubbles dropped on the frozen target, arc-flip a poisoned target's bubble to yellow,
+  cusp through a bubble on the line), then `TimeArsenal.bot()` plays the era's Click/E (a bot
+  picks a random era up to `3 + 2 × level`). Time Bomb is used when the loadout binds it. Not
+  runtime-tested. The 2026-08-16 note below is history.
 - **Time (2026-08-16), no bot work — recorded so the next batch does not trip on it.** Time's
   mastery passive changed from **Passive Manipulation** to **Reputation Repair**
   (`reputation-repair`), which removes the only thing in the game that scaled

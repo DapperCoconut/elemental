@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { Fighter } from '../../entities/Fighter';
 import type { Projectile } from '../../combat/Projectile';
+import { GRAFT_HP_MULT, GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
 import { ALKALINE_ID, ALKALINE_TEXT, AlkalineState, alkalineElement } from '../alkaline';
@@ -160,6 +161,8 @@ interface Troop {
   nextShot: number; volley: number; trainedUntil: number; anarchy: boolean;
   born: number; hitAt: number; diedAt: number; shotAt: number;
   walkT: number; moving: boolean; seed: number;
+  /** Taken by Splice's Graft: it fires on any foe in range, not only the skull-marked. */
+  grafted?: boolean;
 }
 
 interface Guard {
@@ -224,7 +227,6 @@ const makeSide = (): Side => ({
 
 export interface AlkalineExtras {
   stripTop: () => number;
-  spaceKey: () => Phaser.Input.Keyboard.Key;
 }
 
 /**
@@ -840,7 +842,7 @@ export class AlkalineKit implements KitModule {
       if (b.kind === 'tank') b.aggroUntil = this.now + TANK.aggroMs;
       const atk = this.attackerOf(from, b.owner);
       if (atk) {
-        if (b.kind === 'fort') this.hurt(b.owner, atk, Math.min(FORT_THORNS_MAX, dmg * FORT_THORNS), b.x, b.y);
+        if (b.kind === 'fort') this.hurt(b.owner, atk, Math.min(FORT_THORNS_MAX, dmg * FORT_THORNS) * graftDamageMult(b), b.x, b.y);
         if (b.burning && b.burnBy === b.owner) this.hurt(b.owner, atk, BURN.attack, b.x, b.y);
       }
     }
@@ -962,7 +964,7 @@ export class AlkalineKit implements KitModule {
           if (!tg) break;
           b.heliShotAt = now + HANGAR.every;
           b.fireAt = now;
-          this.gunfire(owner, hx, hy, tg, HANGAR.dmg, ALK.green);
+          this.gunfire(owner, hx, hy, tg, HANGAR.dmg * graftDamageMult(b), ALK.green);
           this.applyDebuff(owner, tg, 0, 0, HANGAR.nerfMs);
           break;
         }
@@ -976,13 +978,13 @@ export class AlkalineKit implements KitModule {
           if (b.burst > 0 && now >= b.burstAt) {
             b.burst--;
             b.burstAt = now + BATTERY.gap;
-            this.fireRocket(owner, b.x, b.y - 8, tg.x + (Math.random() - 0.5) * 30, tg.y + (Math.random() - 0.5) * 30, st.dmg, st.r, 'acid', false);
+            this.fireRocket(owner, b.x, b.y - 8, tg.x + (Math.random() - 0.5) * 30, tg.y + (Math.random() - 0.5) * 30, st.dmg * graftDamageMult(b), st.r, 'acid', false);
             b.fireAt = now;
           }
           if (now >= b.nextAt && b.burst <= 0) {
             b.nextAt = now + st.every * speed;
             if (batt) { b.burst = BATTERY.burst; b.burstAt = now; } else {
-              this.fireRocket(owner, b.x, b.y - 8, tg.x, tg.y, st.dmg, st.r, 'acid', false);
+              this.fireRocket(owner, b.x, b.y - 8, tg.x, tg.y, st.dmg * graftDamageMult(b), st.r, 'acid', false);
               b.fireAt = now;
             }
           }
@@ -994,7 +996,7 @@ export class AlkalineKit implements KitModule {
           if (!sim || !tg || dictator || now < b.nextAt) break;
           b.nextAt = now + STANDPOINT.every;
           b.fireAt = now;
-          this.gunfire(owner, b.x + (Math.random() < 0.5 ? -8 : 8), b.y - 14, tg, STANDPOINT.dmg, ALK.green);
+          this.gunfire(owner, b.x + (Math.random() < 0.5 ? -8 : 8), b.y - 14, tg, STANDPOINT.dmg * graftDamageMult(b), ALK.green);
           break;
         }
         case 'tank': {
@@ -1011,12 +1013,12 @@ export class AlkalineKit implements KitModule {
           }
           if (d <= TANK.mgRange && now >= b.mgAt) {
             b.mgAt = now + TANK.mgEvery;
-            this.gunfire(owner, b.x, b.y, tg, TANK.mgDmg, ALK.blueLit);
+            this.gunfire(owner, b.x, b.y, tg, TANK.mgDmg * graftDamageMult(b), ALK.blueLit);
           }
           if (now >= b.nextAt) {
             b.nextAt = now + TANK.rocketEvery;
             b.fireAt = now;
-            this.fireRocket(owner, b.x + Math.cos(b.aim) * 24, b.y + Math.sin(b.aim) * 24, tg.x, tg.y, TANK.rocketDmg, 40, 'basic', false);
+            this.fireRocket(owner, b.x + Math.cos(b.aim) * 24, b.y + Math.sin(b.aim) * 24, tg.x, tg.y, TANK.rocketDmg * graftDamageMult(b), 40, 'basic', false);
           }
           break;
         }
@@ -1139,7 +1141,9 @@ export class AlkalineKit implements KitModule {
       const range = st.range * (trained ? TRAINED.range : 1);
       const speed = st.speed * (trained ? TRAINED.speed : 1);
       const marked = this.liveMarks(t.owner);
-      const tg = s.mode === 'dictator' ? null : this.nearestOf(marked, t.x, t.y);
+      // A grafted troop has no skulls to follow (its new owner may not even be Alkaline): any foe in reach.
+      const tg = s.mode === 'dictator' ? null
+        : this.nearestOf(marked, t.x, t.y) ?? (t.grafted ? this.nearestOf(this.targetsOf(t.owner), t.x, t.y, range * 1.5) : null);
       let gx = t.postX;
       let gy = t.postY;
       let stopAt = 3;
@@ -1154,9 +1158,9 @@ export class AlkalineKit implements KitModule {
             t.volley++;
             let dmg = st.dmg * (trained ? TRAINED.dmg : 1);
             if (t.anarchy) dmg += ANARCHY_SOLDIERS.mg;
-            this.gunfire(t.owner, t.x, t.y, tg, dmg, ALK.green);
+            this.gunfire(t.owner, t.x, t.y, tg, dmg * graftDamageMult(t), ALK.green);
             if (t.anarchy && t.volley % ANARCHY_SOLDIERS.rocketEvery === 0) {
-              this.fireRocket(t.owner, t.x, t.y - 8, tg.x, tg.y, ANARCHY_SOLDIERS.rocketDmg, ANARCHY_SOLDIERS.rocketR, 'acid', false);
+              this.fireRocket(t.owner, t.x, t.y - 8, tg.x, tg.y, ANARCHY_SOLDIERS.rocketDmg * graftDamageMult(t), ANARCHY_SOLDIERS.rocketR, 'acid', false);
             }
           }
         } else {
@@ -1221,7 +1225,7 @@ export class AlkalineKit implements KitModule {
       if (tg && s.mode !== 'dictator' && now >= g.nextShot) {
         g.nextShot = now + GUARD.every;
         g.shotAt = now;
-        this.gunfire(g.owner, g.x, g.y, tg, GUARD.dmg, ALK.blueLit);
+        this.gunfire(g.owner, g.x, g.y, tg, GUARD.dmg * graftDamageMult(g), ALK.blueLit);
       }
     }
   }
@@ -2012,7 +2016,9 @@ export class AlkalineKit implements KitModule {
   // ── Online ─────────────────────────────────────────────────────────────────
 
   private tickSync(): void {
-    if (!this.net || !this.isAlk('player') || this.now < this.syncAt) return;
+    if (!this.net || this.now < this.syncAt) return;
+    // A non-Alkaline side still reports what Splice's Graft handed it.
+    if (!this.isAlk('player') && !this.live().some((b) => b.owner === 'player') && !this.liveTroops().some((t) => t.owner === 'player')) return;
     this.syncAt = this.now + SYNC_MS;
     const s = this.side('player');
     const f = this.api.player;
@@ -2122,6 +2128,56 @@ export class AlkalineKit implements KitModule {
       g.moving = v[6] === '1';
     }
     for (const g of this.guards) if (g.owner === 'npc' && !g.diedAt && !seenG.has(g.id)) g.diedAt = now;
+  }
+
+  /**
+   * Splice's Graft. Enemy buildings and troops in the circle change sides (ids shifted the same way
+   * on both machines, so the `alk-s` snapshots keep matching); bodyguards walk at their owner's
+   * shoulder and stay. The caster's own buildings, troops and guards are grafted.
+   */
+  graftSummons(x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun?: boolean): number {
+    let n = 0;
+    const inRange = (px: number, py: number): boolean => Math.hypot(px - x, py - y) <= radius;
+    const own = (o: { hp: number; maxHp: number }): boolean => {
+      if (dryRun) return graftStacks(o) < GRAFT_MAX_STACKS;
+      if (!graftBoost(o)) return false;
+      o.hp *= GRAFT_HP_MULT;
+      o.maxHp *= GRAFT_HP_MULT;
+      return true;
+    };
+    for (const b of this.live()) {
+      if (!inRange(b.x, b.y)) continue;
+      if (b.owner !== caster) {
+        if (!dryRun) {
+          b.owner = caster;
+          b.id += 100000;
+          b.aggroUntil = 0; b.heliFireUntil = 0; b.burst = 0; b.hammer = 0;
+        }
+        n++; report?.(b.x, b.y, true);
+      } else if (own(b)) {
+        n++; report?.(b.x, b.y, false);
+      }
+    }
+    for (const t of this.liveTroops()) {
+      if (!inRange(t.x, t.y)) continue;
+      if (t.owner !== caster) {
+        if (!dryRun) {
+          t.owner = caster;
+          t.id += 100000;
+          t.home = -1;
+          t.grafted = true;
+          t.postX = t.x; t.postY = t.y;
+        }
+        n++; report?.(t.x, t.y, true);
+      } else if (own(t)) {
+        n++; report?.(t.x, t.y, false);
+      }
+    }
+    for (const g of this.liveGuards()) {
+      if (g.owner === caster && inRange(g.x, g.y) && own(g)) { n++; report?.(g.x, g.y, false); }
+    }
+    return n;
   }
 
   /** Online pseudo-casts: anything `alk-`. They describe the sender — our `npc` side. */
@@ -2416,7 +2472,7 @@ export class AlkalineKit implements KitModule {
       else if (!s.mode && (slot === 'e' || slot === 'r' || slot === 'f') && s.authority < COST[slot]) s.authFlash = 1;
     };
 
-    if (just(this.api.spaceKey())) this.swapForm('player');
+    if (just(this.api.spaceKey)) this.swapForm('player');
 
     const right = pointer.rightButtonDown();
     if (right && !s.wasRight && !s.mode) this.orderTroops('player', mouseX, mouseY);

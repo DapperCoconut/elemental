@@ -1,50 +1,64 @@
 import { Element } from './Element';
-import { Ability } from './Ability';
+import { Ability, CastContext } from './Ability';
+import type { GunpowderKit } from './kits/GunpowderKit';
+import { ownerOf } from './kits/KitModule';
 
-const gunpowderMusketShotAbility: Ability = {
-  id: 'gunpowder-musket-shot',
-  name: 'Musket Shot',
-  description: 'Fire a high-power musket ball (35 dmg) toward your cursor. You carry 3 muskets — each fired one drops behind you, glowing hot for 6s before it can be picked back up.',
+const kit = (ctx: CastContext): GunpowderKit => ctx.kit<GunpowderKit>('gunpowder');
+
+/**
+ * Gunpowder — a Napoleonic line infantryman (revamped 2026-12-14). One musket and a five-second
+ * reload, a powder-coating butt-stroke, a mortar battery, a field cannon and a whole firing line
+ * made of powder. Passive Self-Destruct: death lights the fuse instead of ending the fight.
+ * Everything lives in `GunpowderKit` (a registered kit).
+ */
+
+export const GUNPOWDER_SELF_DESTRUCT_TEXT =
+  'Self-Destruct (passive): dying does not kill you — you glow white-hot and cannot move, then explode in a huge radius for 50 damage. If that kills the enemy, you win. If it does not, you still die.';
+
+const fire: Ability = {
+  id: 'gunpowder-fire',
+  name: 'Fire!',
+  description: 'Fire a high-power musket ball (30 dmg) that pierces through everything in its path, in a cloud of smoke. Then you must reload — 5 whole seconds. While reloading, click to thrust your bayonet (12 dmg, close range); each thrust sets the reload back 0.7s.',
   displayKey: 'Click',
-  cooldown: 350,
-  cast(ctx) { ctx.gunpowderMusketShot(ctx.targetX, ctx.targetY); },
+  cooldown: 100,
+  cast(ctx: CastContext) { kit(ctx).doClick(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const gunpowderExplosiveRetreatAbility: Ability = {
-  id: 'gunpowder-explosive-retreat',
-  name: 'Explosive Retreat',
-  description: 'Detonate a blast in front of you (20 dmg) and get launched backward — a quick burst of escape distance.',
+const powderSlam: Ability = {
+  id: 'gunpowder-powder-slam',
+  name: 'Powder Slam',
+  description: 'Lunge forward and slam the butt of your musket: 8 dmg, stuns for 1.5s and coats the enemy in powder for 6s. A powdered enemy explodes whenever an attack hits them — 18 dmg in a huge radius (at most every 0.7s). Slam into a wall and it explodes (14 dmg), launching you backwards.',
   displayKey: 'E',
-  cooldown: 7000,
-  cast(ctx) { ctx.gunpowderExplosiveRetreat(ctx.targetX, ctx.targetY); },
+  cooldown: 8000,
+  cast(ctx: CastContext) { kit(ctx).doE(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const gunpowderFireAtWillAbility: Ability = {
-  id: 'gunpowder-fire-at-will',
-  name: 'Fire at Will',
-  description: 'Fire every weapon in your arsenal at once, toward your cursor.',
+const mortarBattery: Ability = {
+  id: 'gunpowder-mortar-battery',
+  name: 'Mortar Battery',
+  description: 'Set down a Napoleonic mortar that lobs a bomb at your cursor (22 dmg blast) after a short delay, then keeps firing at that same spot every 8s by itself. Up to 3 mortars; they never fade (a 4th replaces the oldest). Hold R to re-aim every mortar at your cursor for its next shot — this puts R on a 16s cooldown.',
   displayKey: 'R',
-  cooldown: 9000,
-  cast(ctx) { ctx.gunpowderFireAtWill(ctx.targetX, ctx.targetY); },
+  cooldown: 3500,
+  cast(ctx: CastContext) { kit(ctx).doR(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const gunpowderArsenalExpansionAbility: Ability = {
-  id: 'gunpowder-arsenal-expansion',
-  name: 'Arsenal Expansion',
-  description: "Choose 1 of 3 offered weapons to add to your arsenal (max 3, fired together by Fire at Will). Can't be used with a full arsenal — right-click a weapon in the HUD to discard it.",
+const cannonBarrage: Ability = {
+  id: 'gunpowder-cannon-barrage',
+  name: 'Cannon Barrage',
+  description: 'Roll out a Napoleonic field cannon that turns to follow your cursor. Press F again to fire: a roundshot that flies in a straight line, dealing 34 dmg, knocking enemies back and piercing everything. The cannon disappears 3s after it fires.',
   displayKey: 'F',
-  cooldown: 1500,
-  cast(ctx) { ctx.gunpowderArsenalExpansion(); },
+  cooldown: 11000,
+  cast(ctx: CastContext) { kit(ctx).doF(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const gunpowderBlunderBlastAbility: Ability = {
-  id: 'gunpowder-blunderblast',
-  name: 'BlunderBlast',
-  description: 'Open a silver vacuum cone in front of you for 5s — any enemy projectile that drifts into it is swallowed. Once the cone closes, your next Musket Shot coughs the whole hoard back out in a fan, each shot dealing 100% more damage.',
+const fireAtWill: Ability = {
+  id: 'gunpowder-fire-at-will',
+  name: 'Fire at Will!',
+  description: 'Throw clouds of gunpowder around you that coalesce into 8 powder soldiers, 4 on each side, each with a musket. They all fire toward your cursor at once (10 dmg each, not perfectly accurate), then explode 3s later (16 dmg each). If your cannon is on the field, one soldier mans it and fires it too.',
   displayKey: 'Q',
   isUltimate: true,
-  cooldown: 20000,
-  cast(ctx) { ctx.gunpowderBlunderBlast(ctx.targetX, ctx.targetY); },
+  cooldown: 30000,
+  cast(ctx: CastContext) { kit(ctx).doQ(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
 export const gunpowderElement: Element = {
@@ -52,11 +66,5 @@ export const gunpowderElement: Element = {
   name: 'Gunpowder',
   color: 0x440066,
   emoji: '💀',
-  abilities: [
-    gunpowderMusketShotAbility,
-    gunpowderExplosiveRetreatAbility,
-    gunpowderFireAtWillAbility,
-    gunpowderArsenalExpansionAbility,
-    gunpowderBlunderBlastAbility,
-  ],
+  abilities: [fire, powderSlam, mortarBattery, cannonBarrage, fireAtWill],
 };

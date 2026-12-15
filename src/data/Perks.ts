@@ -224,21 +224,6 @@ export const ALL_PERKS: ElementPerks[] = [
     ],
   },
   {
-    elementId: 'sand',
-    perks: [
-      {
-        id: 'purge',
-        name: 'Purge',
-        emoji: '⏳',
-        color: 0xff3300,
-        description: 'Recast Remain while active to extend it 3s and turn the aura red. After it ends you take no damage. One-shot — locks Remain for the rest of the match.',
-        ingredients: ['fire', 'earth', 'air'],
-        tier: 'triple',
-        elementId: 'sand',
-      },
-    ],
-  },
-  {
     elementId: 'growth',
     perks: [
       {
@@ -346,33 +331,6 @@ export const ALL_PERKS: ElementPerks[] = [
         ingredients: ['electricity', 'sound', 'light'],
         tier: 'abstract-triple',
         elementId: 'technology',
-      },
-    ],
-  },
-  {
-    elementId: 'gunpowder',
-    perks: [
-      {
-        // Corruption used to rot the River Styx; it now rots the arsenal itself.
-        id: 'corruption',
-        name: 'Corruption',
-        emoji: '☠️',
-        color: 0x668822,
-        description: 'Your powder is corrupted. Musket balls leave rot on hit — 3 dmg/s for 5s, stacking to 3 — and every dropped hot musket festers, poisoning any enemy that walks over it while it cools.',
-        ingredients: ['slime', 'fate', 'sound'],
-        tier: 'abstract-triple',
-        elementId: 'gunpowder',
-      },
-      {
-        // The 1000 Blades demon is gone; the demon now loads the guns instead.
-        id: 'demon',
-        name: 'Demon',
-        emoji: '😈',
-        color: 0xcc2200,
-        description: 'A demon rises behind you when you Fire at Will and echoes the whole volley 0.6s later — hellfire rounds at 60% damage that home in on their target. Below 35% HP it fires a third volley for free.',
-        ingredients: ['fate', 'sound', 'light'],
-        tier: 'abstract-triple',
-        elementId: 'gunpowder',
       },
     ],
   },

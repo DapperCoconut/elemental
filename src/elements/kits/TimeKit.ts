@@ -1,1902 +1,1670 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
-import { CastContext } from '../Ability';
-import { Projectile } from '../../combat/Projectile';
-import { CustomStatus } from './StatusHudKit';
+import type { Fighter } from '../../entities/Fighter';
+import type { Projectile } from '../../combat/Projectile';
+import { Sfx } from '../../audio';
+import type { CastContext } from '../Ability';
+import { BaseAvatar, TAU } from './ElementVisuals';
+import { makeSkinAvatar } from './skins/SkinAvatars';
+import type { KitArenaApi, KitBot, KitModule, Owner } from './KitModule';
+import { sandElement } from '../sand';
+import { TimeFx } from './TimeVisuals';
+import { TIME_ERAS, TIME_ERA_COUNT, TIME_ID, erasUnlocked, eraProgress, type TimeEraId } from '../../data/TimeEras';
+import * as PlayerData from '../../data/PlayerData';
 import {
-  FROZEN_TONES, HEAT_TONES, MINT_TONES, NOON_TONES, NPC_TONES, TIME, TimeAvatar, TimeColorFn,
-  TimeDial, TimeFx, TimeTones, tonesFor,
-} from './TimeVisuals';
-import { FONT_DISPLAY } from '../../ui/Theme';
+  ERA_INK, TimeEraAvatar, drawBomb, drawBubble, drawLaserMark, drawStopOverlay, drawTimingRing, drawToxin,
+  drawWave, drawWaveCharge, eraTones,
+} from './TimeEraVisuals';
+import { TimeArsenal } from './TimeArsenal';
 
-/**
- * Every time ability — the player's and the NPC's alike — is cast through this kit, so each one
- * drives its own arm gesture right where it fires. That covers the local player, the AI opponent
- * and an online peer's replayed casts from one place, which is why this kit has no separate
- * npc-cast-id gesture table.
- */
+const BOTH: Owner[] = ['player', 'npc'];
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
+export const TIME_ELEMENT_ID = 'sand';
+export { TIME_ID };
 
-function ptSegDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
-  const dx = bx - ax, dy = by - ay;
-  const lenSq = dx * dx + dy * dy;
-  if (lenSq === 0) return Math.hypot(px - ax, py - ay);
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+/** What `ArenaScene.registerKits()` lays on top of the shared adapter for this kit. */
+export interface TimeExtras {
+  /** Time Mastery is on for the player. */
+  masteryOn(): boolean;
+  /** …for the opponent (a Nightmare bot, or the remote player online). */
+  npcMasteryOn(): boolean;
+  addMasteryStat(key: string, amount: number): void;
+  /** The mastery ability the opponent's loadout binds over `slot`, or null. */
+  npcMasteryBind(slot: string): string | null;
 }
 
-function clamp01(v: number): number { return Math.max(0, Math.min(1, v)); }
-function lerpN(a: number, b: number, t: number): number { return Math.round(a + (b - a) * t); }
+// ── R: Time Bubble ────────────────────────────────────────────────────────────
+const BUBBLE_R = 100;
+const BUBBLE_MAX_R = 160;
+const BUBBLE_LIFE_MS = 18000;
+const BUBBLE_MAX = 3;
+const BLUE_SLOW = 0.5;
+const BLUE_PROJ = 1 / 3;
+const YELLOW_HASTE = 1.5;
+const YELLOW_PROJ = 3;
+const BUBBLE_CD_RATE = 0.5;
+/** Medieval's bubbles hit harder; a hexed foe feels any bubble harder still. */
+const MEDIEVAL_STRENGTH = 1.35;
+const HEX_STRENGTH = 1.6;
+const AURA_R = 72;
+const AURA_MS = 6000;
+const AURA_BLUE_SLOW = 0.75;
+const AURA_BLUE_PROJ = 0.2;
 
-// ── Local interfaces ──────────────────────────────────────────────────────────
+// ── F: Anomaly ────────────────────────────────────────────────────────────────
+const CUSP_MS = 2000;
+const ARC_DMG = 12;
+const ARC_SPEED = 520;
+const ARC_RANGE = 440;
+const ARC_HALF = 40;
+const CUSP_DMG = 18;
+const CUSP_SPEED = 780;
+const CUSP_RANGE = 580;
+const CUSP_HALF = 12;
+const REWIND_MS = 2000;
+const BUBBLE_KNOCK = 70;
 
-interface TimePuddle {
-  /** Repainted every frame — a sundial pressed into the ground with its shadow sweeping. */
-  sprite: Phaser.GameObjects.Graphics;
-  expiresAt: number; x: number; y: number; radius: number;
-  owner: 'player' | 'npc';
-  /** Own clock, so neighbouring dials aren't in lockstep. */
-  t: number;
-  /** Total lifetime, so the face can fade over its own span. */
-  lifeMs: number;
-}
+// ── Time Toxin ────────────────────────────────────────────────────────────────
+const TOX_BASE = 2;
+const TOX_GROW = 1;
+const TOX_MS = 5000;
+const TOX_IVL = 1000;
+const BLUE_TOX_DRAIN = 3;
+const YELLOW_TOX_RATE = 2;
+const RED_TOX_MULT = 1.5;
 
-interface PosSnapshot { x: number; y: number; t: number; hp: number; }
+// ── Q: Full Stop ──────────────────────────────────────────────────────────────
+const STOP_MS = 8000;
+const STOP_BLAST_DMG = 15;
 
-interface RevolverBullet {
-  proj: Projectile; spawnAt: number;
-  baseDmg: number; maxDmg: number; rampMs: number;
-  /** Time since this round's last shrapnel cough. Only ticks once it is fully aged. */
-  shrapnelAccum: number;
-}
+// ── Evolution ─────────────────────────────────────────────────────────────────
+const XP_FLUSH_MS = 2000;
+const ERA_SWAP_CD = 600;
+const ERA_SYNC_MS = 4000;
 
-interface RifleBeam {
-  fromX: number; fromY: number; toX: number; toY: number;
-  npcFrozenX: number; npcFrozenY: number; damage: number;
-  gfx: Phaser.GameObjects.Graphics;
-  coreGfx: Phaser.GameObjects.Graphics;
-}
-
-// ── TimeArenaApi ──────────────────────────────────────────────────────────────
-
-export interface TimeArenaApi {
-  readonly player: Fighter;
-  readonly npc: Fighter;
-  readonly scene: Phaser.Scene;
-  readonly projectiles: Phaser.Physics.Arcade.Group;
-  readonly elementId: string;
-  readonly npcElementId: string;
-  readonly eKey: Phaser.Input.Keyboard.Key;
-  readonly rKey: Phaser.Input.Keyboard.Key;
-  readonly fKey: Phaser.Input.Keyboard.Key;
-  readonly qKey: Phaser.Input.Keyboard.Key;
-  readonly nukeChanneling: boolean;
-  /** Aim point the player's rig faces — ArenaScene already tracks the cursor. */
-  readonly aimX: number;
-  readonly aimY: number;
-  hasUpgrade(slot: string): boolean;
-  /** Skins: maps a time visual color through the owner's skin. */
-  sandColor(owner: 'player' | 'npc', base: number): number;
-  hasPerk(owner: 'player' | 'npc', perkId: string): boolean;
-  spawnHitFlash(x: number, y: number, color: number): void;
-  spawnDamageNumber(x: number, y: number, amount: number): void;
-  showFloatingText(x: number, y: number, text: string, color: string): void;
-  buildPlayerContext(x: number, y: number): CastContext;
-  buildNpcContext(x: number, y: number): CastContext;
-  dealAoeDamageFromOwner(cx: number, cy: number, radius: number, damage: number, owner: 'player' | 'npc'): void;
-  /** True only when the player is time (sand) AND Time Mastery is switched on. */
-  get masteryActive(): boolean;
-  /** True only when the online opponent is time AND has Time Mastery on. */
-  get npcMasteryActive(): boolean;
-  masteryBindFor(slot: string): string | null;
-  /** Online: tell the peer's sim a bindable mastery ability just fired here. */
-  broadcastMasteryCast(enhId: string): void;
-  recordMasteryStat(key: string, amount: number): void;
-  /** Show/clear an element-specific effect in the top-right status tray (player-side only). */
-  setStatusIndicator(id: string, status: CustomStatus | null): void;
-}
-
-// ── Click: the ageing round ───────────────────────────────────────────────────
-const BULLET_BASE_DMG = 12;
-const BULLET_MAX_DMG = 15;
-const BULLET_RAMP_MS = 2000;
-/** Long enough that a fully-aged round gets real time to hunt and shed shrapnel. */
-const BULLET_LIFE_MS = 5000;
-/** How hard a fully-aged round can turn, in radians per second. */
-const BULLET_HOMING_TURN = 2.6;
-const SHRAPNEL_INTERVAL_MS = 1000;
-const SHRAPNEL_COUNT = 5;
-const SHRAPNEL_DMG = 3;
-const SHRAPNEL_SPEED = 210;
-const SHRAPNEL_LIFE_MS = 420;
-
-/** Click+'s perfect band, as a fraction of the reload cycle the dial's hand sweeps. */
-const PERFECT_ZONE: [number, number] = [0.45, 0.55];
-/** Q+'s three bands, in the same units. */
-const RIFLE_ZONES: { start: number; end: number }[] = [
-  { start: 0.10, end: 0.25 },
-  { start: 0.42, end: 0.57 },
-  { start: 0.72, end: 0.87 },
-];
-
-// ── Mastery: Reputation Repair ────────────────────────────────────────────────
-/** Damage inside REPAIR_WINDOW_MS that trips the rewind. */
+// ── Mastery: Reputation Repair (passive) ──────────────────────────────────────
 const REPAIR_THRESHOLD = 75;
 const REPAIR_WINDOW_MS = 2000;
-/** How far back the rewind reaches. The position history keeps 4s, so this always resolves. */
 const REPAIR_REWIND_MS = 3000;
 const REPAIR_COOLDOWN_MS = 20000;
-const REPAIR_PUDDLES = 6;
 
-// ── Mastery: Time Bomb ────────────────────────────────────────────────────────
+// ── Mastery: Time Bomb (bindable) ─────────────────────────────────────────────
+const BOMB_ID = 'time-bomb';
 const BOMB_SPEED = 430;
-const BOMB_RANGE = 560;          // dies unspent if it gets this far without landing
+const BOMB_RANGE = 560;
 const BOMB_STICK_RADIUS = 26;
 const BOMB_BODY_RADIUS = 13;
 const BOMB_BASE_DMG = 10;
 const BOMB_MAX_DMG = 50;
-const BOMB_RAMP_MS = 30000;      // base → max as it ripens on the victim
+const BOMB_RAMP_MS = 30000;
 const BOMB_AOE_RADIUS = 72;
-const BOMB_ARM_MS = 1400;        // how long the white ring takes to close in
+const BOMB_ARM_MS = 1400;
 const BOMB_RING_START_R = 130;
-/** How close the ring has to be to the casing for a re-cast to count as on the beat. */
 const BOMB_PERFECT_TOL = 12;
 const BOMB_PERFECT_MULT = 1.5;
 const BOMB_COOLDOWN_MS = 14000;
 
-interface TimeBomb {
-  owner: 'player' | 'npc';
-  /** `flight` → still travelling, `stuck` → riding the victim, `armed` → ring closing in. */
-  phase: 'flight' | 'stuck' | 'armed';
-  gfx: Phaser.GameObjects.Graphics;
-  ringGfx: Phaser.GameObjects.Graphics | null;
-  x: number; y: number;
-  vx: number; vy: number;
-  travelled: number;
-  /** When it landed — the damage ramp runs from here. */
-  stuckAt: number;
-  armedAt: number;
-  /** Where on the victim's body it landed, so it rides a shoulder rather than dead centre. */
-  ox: number; oy: number;
-  /** Own clock for the face and the tick beat. */
-  t: number;
-  tickAccum: number;
+export type BubbleKind = 'blue' | 'yellow';
+export interface Pt { x: number; y: number }
+export interface Bubble {
+  id: number; owner: Owner; x: number; y: number; r: number; kind: BubbleKind;
+  born: number; until: number; focus: number; flipAt: number;
+  /** A knock in progress: glide to (tx, ty). */
+  tx: number; ty: number;
+}
+interface Aura { owner: Owner; kind: BubbleKind; until: number; born: number }
+interface Toxin { by: Owner; left: number; ivl: number; nextIn: number; ticks: number; total: number }
+interface Mark { by: Owner; until: number }
+interface LaserMark { by: Owner; kind: 'purple' | 'red'; until: number }
+interface Wave {
+  owner: Owner; x: number; y: number; ang: number; cusp: boolean; travelled: number; range: number;
+  hit: Set<Fighter>; hitBubbles: Set<number>; live: boolean;
+}
+interface Snap { x: number; y: number; t: number; hp: number }
+interface Yank { vx: number; vy: number; until: number }
+interface Stop {
+  owner: Owner; start: number; until: number;
+  frozen: Map<Projectile, { vx: number; vy: number }>;
+  pending: { t: Fighter; dmg: number; x: number; y: number; aoe: boolean }[];
+}
+interface Bomb {
+  owner: Owner; phase: 'flight' | 'stuck' | 'armed'; x: number; y: number; vx: number; vy: number;
+  travelled: number; stuckAt: number; armedAt: number; ox: number; oy: number; victim: Fighter | null;
+}
+interface Side {
+  era: number;
+  nextBubbleId: number;
+  fChargeStart: number | null;
+  pendingCusp: boolean | null;
+  aura: Aura | null;
+  lastEraSwap: number;
+  ptrWasDown: boolean;
+  bomb: Bomb | null;
+  bombLastCastAt: number;
+  // Bot bookkeeping.
+  botHoldF: { until: number; x: number; y: number } | null;
+}
+function makeSide(): Side {
+  return {
+    era: 0, nextBubbleId: 1, fChargeStart: null, pendingCusp: null, aura: null, lastEraSwap: -99999,
+    ptrWasDown: false, bomb: null, bombLastCastAt: -BOMB_COOLDOWN_MS, botHoldF: null,
+  };
 }
 
-// ── TimeKit ───────────────────────────────────────────────────────────────────
+/**
+ * Time (element id `sand`) — revamped 2026-12-14 into an evolving element on the kit registry.
+ *
+ * - Evolution: damage dealt as Time is banked in `PlayerData.timeEvolution` and unlocks the next
+ *   era (`data/TimeEras.ts`). Space steps through the eras reached; a new unlock switches to it.
+ *   Each era has its own body colour, headwear and weapon, and a stopwatch on its back.
+ * - Click / E: the era's weapon and heavy attack, run by `TimeArsenal`.
+ * - R, Time Bubble: blue bubbles slow the enemy, their cooldowns and their shots. Yellow ones
+ *   (flipped by Anomaly) haste you, your cooldowns and your shots.
+ * - F, Anomaly: hold to charge an arc; at 2s it sharpens into a cusp. Arcs rewind whoever they hit
+ *   2s and flip/knock bubbles; cusps apply Time Toxin and burst bubbles into a personal aura.
+ * - Q, Full Stop: 8s where the enemy is frozen; you act, but nothing you do moves or lands until
+ *   time resumes. Then every bubble explodes and leaves Time Toxin.
+ * - Mastery (carried over): Reputation Repair (passive) and Time Bomb (bindable).
+ *
+ * Online: the Time player's own sim decides every hit (`simulates`). Casts replay through the
+ * normal relay; the rest rides `tmx-` pseudo-casts: `era:i` (era in hand), `fk:c` (the next F is
+ * a cusp), `st:ms` / `kb:vx:vy:ms` / `rw` (stun, knockback, rewind — applied by the victim to its
+ * own body), `tx:ms:ivl` (toxin shown on you), `bs:id` / `bb:id` / `bk:id:x:y` / `bm:id:x:y` /
+ * `bg:id:r` (a bubble flipped, burst, knocked, moved, grown), `rb:x:y` (repair bubble), and the
+ * arsenal's own `tmx-a*` (see `TimeArsenal`).
+ */
+export class TimeKit implements KitModule {
+  readonly id = TIME_ELEMENT_ID;
+  readonly api: KitArenaApi & TimeExtras;
+  readonly arsenal: TimeArsenal;
+  private playerAvatar: BaseAvatar | null = null;
+  private npcAvatar: BaseAvatar | null = null;
+  private fxBy: Record<Owner, TimeFx | null> = { player: null, npc: null };
 
-export class TimeKit {
-  // ── Visuals ───────────────────────────────────────────────────────
-  /** Colour mappers + effect painters, one per owner so a skin recolours one side. */
-  private readonly pcol: TimeColorFn;
-  private readonly ncol: TimeColorFn;
-  private readonly pfx: TimeFx;
-  private readonly nfx: TimeFx;
-  /** The gunslinger rig (brass fists, eyes, wide-brim hat) for each time fighter. */
-  private playerAvatar: TimeAvatar | null = null;
-  private npcAvatar: TimeAvatar | null = null;
+  groundGfx: Phaser.GameObjects.Graphics | null = null;
+  bodyGfx: Phaser.GameObjects.Graphics | null = null;
+  airGfx: Phaser.GameObjects.Graphics | null = null;
+  uiGfx: Phaser.GameObjects.Graphics | null = null;
+  private overlayGfx: Phaser.GameObjects.Graphics | null = null;
 
-  // ── Shared world ──────────────────────────────────────────────────
-  private timePuddles: TimePuddle[] = [];
-  private playerPosHistory: PosSnapshot[] = [];
-  private npcPosHistory: PosSnapshot[] = [];
-  private posHistoryAccum = 0;
+  private sides: Record<Owner, Side> = { player: makeSide(), npc: makeSide() };
+  bubbles: Bubble[] = [];
+  private waves: Wave[] = [];
+  private toxins = new Map<Fighter, Toxin>();
+  private hexes = new Map<Fighter, Mark>();
+  private lasers = new Map<Fighter, LaserMark>();
+  private stuns = new Map<Fighter, { until: number; by: Owner }>();
+  private yanks = new Map<Fighter, Yank>();
+  private history = new Map<Fighter, Snap[]>();
+  private projMults = new Map<Projectile, number>();
+  private stop: Stop | null = null;
+  private historyAt = 0;
+  t = 0;
 
-  // ── Player revolver ───────────────────────────────────────────────
-  private playerAmmo = 6;
-  private playerLastShotAt = -99999;
-  private playerShotInterval = 250;
-  private playerReloading = false;
-  private playerReloadStart = 0;
-  private playerReloadDuration = 3000;
-  /** Repainted every frame — the revolver cylinder swung out, chambers filling as it reloads. */
-  private playerChamberSprite: Phaser.GameObjects.Graphics | null = null;
-  private playerChamberAngle = 0;
-  private playerRevolverBullets: RevolverBullet[] = [];
-  private playerPointerWasDown = false;
-  private playerReloadFailed = false;   // true after a miss-click during reload (the dial goes red)
-  /** Click+ reload minigame — one repainted clock face, drawn beside the swung-out cylinder. */
-  private playerReloadDial: Phaser.GameObjects.Graphics | null = null;
-  private playerReloadDialT = 0;
+  // Evolution.
+  private xpBank = 0;
+  private xpPending = 0;
+  private xpFlushAt = 0;
+  private unlocked = 1;
+  private eraSyncAt = 0;
+  private barsMode = '';
 
-  // ── NPC revolver ──────────────────────────────────────────────────
-  private npcAmmo = 6;
-  private npcLastShotAt = -99999;
-  private npcShotInterval = 250;
-  private npcReloading = false;
-  private npcReloadStart = 0;
-  private npcChamberSprite: Phaser.GameObjects.Graphics | null = null;
-  private npcChamberAngle = 0;
-  private npcRevolverBullets: RevolverBullet[] = [];
-
-  // ── Player lasso (E / E+) ─────────────────────────────────────────
-  private playerLassoProj: Projectile | null = null;
-  private playerLassoRope: Phaser.GameObjects.Graphics | null = null;
-  private timeNpcTeleporting = false;
-  private timeNpcTeleportStart = 0;
-  private timeNpcTeleportFromX = 0; private timeNpcTeleportFromY = 0;
-  private timeNpcTeleportToX = 0;   private timeNpcTeleportToY = 0;
-  private timeNpcTeleportPuddleAccum = 0;
-  private playerDragRope: Phaser.GameObjects.Graphics | null = null;
-  private lastTimeWarpCast = -99999;
-  // E+ Delayed Warp
-  private timeWarpSavedPos: { x: number; y: number } | null = null;
-  private timeWarpSavedMarker: Phaser.GameObjects.Graphics | null = null;
-  private timeWarpTriggerPending = false;
-
-  // ── NPC lasso (E) ─────────────────────────────────────────────────
-  private npcLassoProj: Projectile | null = null;
-  private npcLassoRope: Phaser.GameObjects.Graphics | null = null;
-  private npcPlayerTeleporting = false;
-  private npcPlayerTeleportStart = 0;
-  private npcPlayerTeleportFromX = 0; private npcPlayerTeleportFromY = 0;
-  private npcPlayerTeleportToX = 0;   private npcPlayerTeleportToY = 0;
-  private npcPlayerTeleportPuddleAccum = 0;
-  private npcDragRope: Phaser.GameObjects.Graphics | null = null;
-
-  // ── Remain (R) — player ───────────────────────────────────────────
-  private timeRemainActive = false;
-  private timeRemainEnd = 0;
-  private timeRemainAbsorbed = 0;
-  private timeRemainAura: TimeDial | null = null;
-  private timeRemainPurgeUsed = false;
-  // R+ Frozen Field
-  private timeFrozenFieldActive = false;
-  private timeFrozenFieldEnd = 0;
-  private timeFrozenFieldAura: TimeDial | null = null;
-  private timeFrozenFieldProjs: Map<Projectile, { vx: number; vy: number }> = new Map();
-
-  // ── Remain (R) — NPC ──────────────────────────────────────────────
-  private npcRemainActive = false;
-  private npcRemainEnd = 0;
-  private npcRemainAbsorbed = 0;
-  private npcRemainAura: TimeDial | null = null;
-
-  // ── Bounty (F) — player side ──────────────────────────────────────
-  private playerBountyFloat = 0;         // fractional accumulator
-  private playerBountyAccum = 0;         // synced floor(float)
-  private playerHighestBountyEver = 0;
-  private playerBountyLabel: Phaser.GameObjects.Text | null = null;
-  /** The WANTED handbill the bounty label is printed on. */
-  private playerBountyTag: Phaser.GameObjects.Graphics | null = null;
-  private playerBountyAuraActive = false;
-  private playerBountyAuraEnd = 0;
-  /** Cast timestamp, so the dial can show what fraction of the sentence is left. */
-  private playerBountyAuraStart = 0;
-  private playerBountyAura: TimeDial | null = null;
-  private playerBountySlowedProjs: Map<Projectile, { vx: number; vy: number }> = new Map();
-  // F+ Bounty Hunter player speed aura
-  private playerSpeedAuraActive = false;
-  private playerSpeedAuraEnd = 0;
-  private playerSpeedAuraStart = 0;
-  private playerSpeedAura: TimeDial | null = null;
-  private playerSpeedAuraSpedProjs: Map<Projectile, { vx: number; vy: number }> = new Map();
-  private npcBountyHunterSlowUntil = 0;
-
-  // ── Bounty (F) — NPC side ─────────────────────────────────────────
-  private npcBountyFloat = 0;
-  private npcBountyAccum = 0;
-  private npcHighestBountyEver = 0;
-  private npcBountyLabel: Phaser.GameObjects.Text | null = null;
-  private npcBountyTag: Phaser.GameObjects.Graphics | null = null;
-  private npcBountyAuraActive = false;
-  private npcBountyAuraEnd = 0;
-  private npcBountyAuraStart = 0;
-  private npcBountyAura: TimeDial | null = null;
-  private npcBountySlowedProjs: Map<Projectile, { vx: number; vy: number }> = new Map();
-  private playerBountyHunterSlowUntil = 0;
-
-  // ── Always Noon (Q) ───────────────────────────────────────────────
-  private timelessActive = false;
-  private timelessEnd = 0;
-  private timelessCharge = 0;
-  private timelessChargeBar: Phaser.GameObjects.Rectangle | null = null;
-  private timelessFrozenProjs: Map<Projectile, { vx: number; vy: number }> = new Map();
-  private timelessFrozenNpcVelX = 0;
-  private timelessFrozenNpcVelY = 0;
-  private rifleShotsRemaining = 0;
-  private rifleBeams: RifleBeam[] = [];
-  private timelessOverlay: Phaser.GameObjects.Rectangle | null = null;
-  // Q+: Rifle.Reload minigame
-  private rifleReloading = false;
-  private rifleReloadStart = 0;
-  private readonly rifleReloadDuration = 1500;
-  private rifleReloadBarsHit: [boolean, boolean, boolean] = [false, false, false];
-  /** Q+ reload minigame — the same clock face, with three windows around it instead of one. */
-  private rifleReloadDial: Phaser.GameObjects.Graphics | null = null;
-  private rifleReloadDialT = 0;
-
-  // ── NPC Q ─────────────────────────────────────────────────────────
-  private npcTimelessActive = false;
-  private npcTimelessEnd = 0;
-  private npcTimelessCharge = 0;
-
-  // ── Mastery: Reputation Repair + Time Bomb ────────────────────────────
-  /** Damage the player has taken recently, so the 2 second window can be summed each frame. */
+  // Mastery passive ledger.
   private repairHits: { at: number; amount: number }[] = [];
   private repairLastFiredAt = -REPAIR_COOLDOWN_MS;
-  /** One bomb per side at a time — a second cast is always an arm or a detonation. */
-  private bombs: { player: TimeBomb | null; npc: TimeBomb | null } = { player: null, npc: null };
-  private bombLastCastAt = -BOMB_COOLDOWN_MS;
+  private lastPlayerHp = -1;
 
-  constructor(private arena: TimeArenaApi) {
-    this.pcol = (base) => arena.sandColor('player', base);
-    this.ncol = (base) => arena.sandColor('npc', base);
-    this.pfx = new TimeFx(arena.scene, this.pcol);
-    this.nfx = new TimeFx(arena.scene, this.ncol);
+  constructor(api: KitArenaApi & TimeExtras) {
+    this.api = api;
+    this.arsenal = new TimeArsenal(this);
+    // The first match runs on a fresh kit with no reset() before it.
+    this.loadEvolution();
+    // Leaving the arena mid-fight still banks what was dealt since the last flush.
+    api.scene.events.on('shutdown', () => this.bankXpQuietly());
   }
 
-  /** Colour mapper for a side. */
-  private col(owner: 'player' | 'npc'): TimeColorFn { return owner === 'player' ? this.pcol : this.ncol; }
-  /** Effect painter for a side. */
-  private fx(owner: 'player' | 'npc'): TimeFx { return owner === 'player' ? this.pfx : this.nfx; }
-  /** Character rig for a side, if that side is time this match. */
-  private avatar(owner: 'player' | 'npc'): TimeAvatar | null {
-    return owner === 'player' ? this.playerAvatar : this.npcAvatar;
+  private bankXpQuietly(): void {
+    if (this.xpPending <= 0) return;
+    const add = this.xpPending;
+    this.xpPending = 0;
+    this.xpBank += add;
+    if (this.isTime('player')) this.api.addMasteryStat('eraDamage', Math.round(add));
+    const n = erasUnlocked(this.xpBank);
+    if (n > this.unlocked) { this.unlocked = n; this.sides.player.era = n - 1; }
+    PlayerData.saveTimeEvolution(add, this.sides.player.era);
   }
 
-  // ── Public accessors ──────────────────────────────────────────────
+  // ── Small helpers (the arsenal uses these too) ─────────────────────────────
 
-  isTimelessActive(): boolean { return this.timelessActive; }
-  isNpcTimelessActive(): boolean { return this.npcTimelessActive; }
-  isPlayerReloading(): boolean { return this.playerReloading; }
-  getPlayerAmmo(): number { return this.playerAmmo; }
-  isNpcRemainActive(): boolean { return this.npcRemainActive; }
-  isRemainPurgeLocked(): boolean { return this.timeRemainPurgeUsed; }
-  isNpcBountyAuraActive(): boolean { return this.npcBountyAuraActive; }
-  getNpcBounty(): number { return Math.floor(this.npcBountyAccum); }
-  getPlayerBounty(): number { return Math.floor(this.playerBountyAccum); }
-  getNpcTimelessCharge(): number { return this.npcTimelessCharge; }
-  getTimePuddles(): TimePuddle[] { return this.timePuddles; }
+  get now(): number { return this.api.scene.time.now; }
+  side(owner: Owner): Side { return this.sides[owner]; }
+  fighter(owner: Owner): Fighter { return owner === 'player' ? this.api.player : this.api.npc; }
+  alive(f: Fighter | null | undefined): f is Fighter { return !!f && f.active && f.hp > 0; }
+  bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
+  owns(f: Fighter): boolean { return !f.netGhost; }
+  get online(): boolean { return this.api.isOnline && !this.api.isInvasion; }
+  mx(x: number): number { return this.api.width - x; }
+  ma(a: number): number { return Math.PI - a; }
+  send(id: string): void { if (this.online) this.api.broadcast(id); }
 
-  getPlayerSpeedMult(): number {
-    let m = 1;
-    if (this.playerSpeedAuraActive) m *= 1.5;
-    if (this.npcBountyAuraActive) m *= 0.5; // NPC's bounty aura slows player
-    if (this.arena.scene.time.now < this.playerBountyHunterSlowUntil) m *= 0.75;
-    const { player } = this.arena;
-    if (this.timePuddles.some(p => p.owner === 'npc' && Phaser.Math.Distance.Between(p.x, p.y, player.x, player.y) <= p.radius)) m *= 0.75;
-    return m;
+  isTime(owner: Owner): boolean {
+    if (owner === 'npc' && this.api.isInvasion) return false;
+    return owner === 'player' ? this.api.elementId === TIME_ELEMENT_ID : this.api.npcElementId === TIME_ELEMENT_ID;
   }
 
-  getNpcSpeedMult(): number {
-    let m = 1;
-    if (this.playerBountyAuraActive) m *= 0.5;
-    if (this.arena.scene.time.now < this.npcBountyHunterSlowUntil) m *= 0.75;
-    const { npc } = this.arena;
-    if (this.timePuddles.some(p => p.owner === 'player' && Phaser.Math.Distance.Between(p.x, p.y, npc.x, npc.y) <= p.radius)) m *= 0.75;
-    return m;
+  /** This sim decides `owner`'s hits: always our own; the npc's only when it is a local bot. */
+  simulates(owner: Owner): boolean {
+    return owner === 'player' || (!this.api.isOnline && !this.api.isInvasion);
   }
 
-  getPlayerCooldownMult(): number { return this.playerSpeedAuraActive ? 0.5 : 1; }
-  getNpcCooldownMult(): number { return this.playerBountyAuraActive ? 2.0 : 1; }
-
-  // ── Lifecycle ─────────────────────────────────────────────────────
-
-  reset(): void {
-    const { player, npc } = this.arena;
-
-    // Visuals — every GameObject dies with the old scene run, so rebuild lazily in update().
-    if (this.playerAvatar) { this.playerAvatar.destroy(); this.playerAvatar = null; }
-    if (this.npcAvatar) { this.npcAvatar.destroy(); this.npcAvatar = null; }
-
-    for (const p of this.timePuddles) p.sprite.destroy();
-    this.timePuddles = [];
-    this.playerPosHistory = []; this.npcPosHistory = []; this.posHistoryAccum = 0;
-
-    this.playerAmmo = 6; this.playerLastShotAt = -99999; this.playerReloading = false;
-    this.playerReloadFailed = false; this.playerReloadDuration = 3000; this.playerChamberAngle = 0;
-    this.playerChamberSprite?.destroy(); this.playerChamberSprite = null;
-    this.playerRevolverBullets = []; this.playerPointerWasDown = false;
-    this.playerReloadDial?.destroy(); this.playerReloadDial = null;
-    this.playerReloadDialT = 0;
-
-    this.npcAmmo = 6; this.npcLastShotAt = -99999; this.npcReloading = false;
-    this.npcChamberAngle = 0;
-    this.npcChamberSprite?.destroy(); this.npcChamberSprite = null;
-    this.npcRevolverBullets = [];
-
-    this.playerLassoProj = null;
-    this.playerLassoRope?.destroy(); this.playerLassoRope = null;
-    this.timeNpcTeleporting = false;
-    this.playerDragRope?.destroy(); this.playerDragRope = null;
-    this.lastTimeWarpCast = -99999;
-    this.timeWarpSavedPos = null;
-    this.timeWarpSavedMarker?.destroy(); this.timeWarpSavedMarker = null;
-    this.timeWarpTriggerPending = false;
-
-    this.npcLassoProj = null;
-    this.npcLassoRope?.destroy(); this.npcLassoRope = null;
-    this.npcPlayerTeleporting = false;
-    this.npcDragRope?.destroy(); this.npcDragRope = null;
-
-    this.timeRemainActive = false; this.timeRemainAbsorbed = 0;
-    this.timeRemainAura?.destroy(); this.timeRemainAura = null;
-    this.timeRemainPurgeUsed = false;
-    player.damageAbsorber = null;
-    this.timeFrozenFieldActive = false;
-    for (const [p, v] of this.timeFrozenFieldProjs) if (p.active) (p.body as Phaser.Physics.Arcade.Body).setVelocity(v.vx, v.vy);
-    this.timeFrozenFieldProjs.clear();
-    this.timeFrozenFieldAura?.destroy(); this.timeFrozenFieldAura = null;
-
-    this.npcRemainActive = false; this.npcRemainAbsorbed = 0;
-    this.npcRemainAura?.destroy(); this.npcRemainAura = null;
-    npc.damageAbsorber = null;
-
-    this.playerBountyFloat = 0; this.playerBountyAccum = 0; this.playerHighestBountyEver = 0;
-    this.playerBountyLabel?.destroy(); this.playerBountyLabel = null;
-    this.playerBountyTag?.destroy(); this.playerBountyTag = null;
-    this.playerBountyAuraActive = false;
-    this.playerBountyAura?.destroy(); this.playerBountyAura = null;
-    if (npc.cooldownMult > 1) npc.cooldownMult = 1;
-    for (const [p, v] of this.playerBountySlowedProjs) if (p.active) (p.body as Phaser.Physics.Arcade.Body).setVelocity(v.vx, v.vy);
-    this.playerBountySlowedProjs.clear();
-    this.playerSpeedAuraActive = false;
-    this.playerSpeedAura?.destroy(); this.playerSpeedAura = null;
-    for (const [p, v] of this.playerSpeedAuraSpedProjs) if (p.active) (p.body as Phaser.Physics.Arcade.Body).setVelocity(v.vx, v.vy);
-    this.playerSpeedAuraSpedProjs.clear();
-    this.npcBountyHunterSlowUntil = 0;
-    if (player.cooldownMult < 1) player.cooldownMult = 1;
-
-    this.npcBountyFloat = 0; this.npcBountyAccum = 0; this.npcHighestBountyEver = 0;
-    this.npcBountyLabel?.destroy(); this.npcBountyLabel = null;
-    this.npcBountyTag?.destroy(); this.npcBountyTag = null;
-    this.npcBountyAuraActive = false;
-    this.npcBountyAura?.destroy(); this.npcBountyAura = null;
-    if (player.cooldownMult > 1) player.cooldownMult = 1;
-    for (const [p, v] of this.npcBountySlowedProjs) if (p.active) (p.body as Phaser.Physics.Arcade.Body).setVelocity(v.vx, v.vy);
-    this.npcBountySlowedProjs.clear();
-    this.playerBountyHunterSlowUntil = 0;
-
-    this.timelessActive = false; this.timelessCharge = 0;
-    this.timelessChargeBar?.destroy(); this.timelessChargeBar = null;
-    this.timelessOverlay?.destroy(); this.timelessOverlay = null;
-    for (const [p, v] of this.timelessFrozenProjs) if (p.active) (p.body as Phaser.Physics.Arcade.Body).setVelocity(v.vx, v.vy);
-    this.timelessFrozenProjs.clear();
-    this.rifleShotsRemaining = 0;
-    for (const b of this.rifleBeams) { b.gfx.destroy(); b.coreGfx.destroy(); }
-    this.rifleBeams = [];
-    this.rifleReloading = false; this.rifleReloadStart = 0;
-    this.rifleReloadBarsHit = [false, false, false];
-    this.destroyRifleReloadDial();
-
-    this.npcTimelessActive = false; this.npcTimelessCharge = 0;
-    if (npc.cooldownMult < 0.01) npc.cooldownMult = 1;
-
-    // Mastery — Reputation Repair + Time Bomb
-    this.repairHits = [];
-    this.repairLastFiredAt = -REPAIR_COOLDOWN_MS;
-    this.arena.setStatusIndicator('time-repair', null);
-    for (const owner of ['player', 'npc'] as const) this.discardBomb(owner);
-    this.bombLastCastAt = -BOMB_COOLDOWN_MS;
-    this.arena.setStatusIndicator('time-bomb', null);
-    player.walkSpeedMult = 1;
+  targetsOf(owner: Owner): Fighter[] {
+    if (owner === 'npc' && this.api.isInvasion) return [];
+    const list = owner === 'player' ? this.api.enemies : this.api.player.bodies();
+    return list.filter((f) => this.alive(f) && this.api.isTargetable(f));
   }
 
-  // ── handleInput ───────────────────────────────────────────────────
-
-  handleInput(time: number, pointer: Phaser.Input.Pointer, mouseX: number, mouseY: number): void {
-    if (this.arena.nukeChanneling) return;
-    const playerCtx = this.arena.buildPlayerContext(mouseX, mouseY);
-    const pointerJustDown = pointer.isDown && !this.playerPointerWasDown;
-    this.playerPointerWasDown = pointer.isDown;
-
-    // Reputation Repair is a passive with no key of its own — it watches the damage ledger.
-    const bombSlot = this.arena.masteryActive ? this.bombSlot() : null;
-    // Time Bomb takes over its bound slot (throw, arm, then detonate).
-    if (bombSlot && Phaser.Input.Keyboard.JustDown(this.keyFor(bombSlot))) this.tryCastBomb(time, mouseX, mouseY);
-    /** True when this slot still belongs to Time's own ability rather than the mastery one. */
-    const own = (slot: 'e' | 'r' | 'f' | 'q'): boolean => bombSlot !== slot;
-
-    // Time-stop mode — rifle replaces click; Q+ allows reloading
-    if (this.timelessActive) {
-      if (this.rifleReloading) {
-        if (pointerJustDown) this.checkRifleReloadHit(time);
-      } else if (pointerJustDown && this.rifleShotsRemaining > 0) {
-        this.fireRifle(mouseX, mouseY, time);
-      }
-      return;
-    }
-
-    // Revolver click
-    if (this.playerReloading) {
-      if (pointerJustDown && this.arena.hasUpgrade('click') && time - this.playerReloadStart >= 200) {
-        if (this.isInPerfectZone(time)) {
-          this.perfectReloadFire(mouseX, mouseY, time);
-        } else if (!this.playerReloadFailed) {
-          this.playerReloadFailed = true;
-        }
-      }
-    } else if (pointer.isDown && this.playerAmmo > 0 && time - this.playerLastShotAt >= this.playerShotInterval) {
-      this.fireRevolverShot('player', mouseX, mouseY, time);
-    }
-
-    // E: Lasso
-    if (own('e') && Phaser.Input.Keyboard.JustDown(this.arena.eKey)) this.castLasso(mouseX, mouseY, playerCtx);
-    // R: Remain (or Purge recast while active)
-    if (own('r') && Phaser.Input.Keyboard.JustDown(this.arena.rKey)) {
-      if (this.timeRemainActive && this.arena.hasPerk('player', 'purge') && !this.timeRemainPurgeUsed) {
-        // Purge recast: extend duration 3s, turn the dial red, lock for rest of match
-        this.timeRemainEnd += 3000;
-        this.timeRemainAura?.setTones(HEAT_TONES);
-        this.playerAvatar?.play('flex');
-        this.pfx.ring(this.arena.player.x, this.arena.player.y, 12, 76, TIME.heat, 460, 4, 5);
-        this.timeRemainPurgeUsed = true;
-        this.arena.showFloatingText(this.arena.player.x, this.arena.player.y - 40, '⏳ PURGE — locked', '#ff4444');
-      } else if (!this.timeRemainPurgeUsed) {
-        this.arena.player.castAbility('time-remain', playerCtx);
-      }
-    }
-    // F: Bounty / Bounty Hunter recast
-    if (own('f') && Phaser.Input.Keyboard.JustDown(this.arena.fKey)) this.castBountyOrRecast(time, playerCtx);
-    // Q: Always Noon
-    if (own('q') && Phaser.Input.Keyboard.JustDown(this.arena.qKey)) this.doTimeAlwaysNoon('player');
+  /** Which side a body fights for (null for anyone neither duellist owns). */
+  sideOf(f: Fighter): Owner | null {
+    if (f === this.api.player) return 'player';
+    if (f === this.api.npc && !this.api.isInvasion) return 'npc';
+    if (this.api.isInvasion && f !== this.api.player) return 'npc';
+    return null;
   }
 
-  private keyFor(slot: 'e' | 'r' | 'f' | 'q'): Phaser.Input.Keyboard.Key {
-    return slot === 'e' ? this.arena.eKey
-      : slot === 'r' ? this.arena.rKey
-        : slot === 'f' ? this.arena.fKey : this.arena.qKey;
+  eraOf(owner: Owner): TimeEraId { return TIME_ERAS[this.side(owner).era].id; }
+
+  gfx(owner: Owner): TimeFx {
+    let fx = this.fxBy[owner];
+    if (!fx) { fx = new TimeFx(this.api.scene, (c) => this.api.color(owner, c)); this.fxBy[owner] = fx; }
+    return fx;
   }
 
-  private castLasso(mouseX: number, mouseY: number, playerCtx: CastContext): void {
-    if (this.arena.hasUpgrade('e') && this.timeWarpSavedPos) {
-      this.timeWarpTriggerPending = true;
-    } else {
-      this.arena.player.castAbility('time-warp', playerCtx);
-    }
+  col(owner: Owner): (base: number) => number { return (base) => this.api.color(owner, base); }
+  tones(owner: Owner) { return eraTones(this.side(owner).era); }
+
+  sfx(owner: Owner, name: string, x: number, rate = 1, volume = 0.6): void {
+    Sfx.playAt(name, x, { rate, volume: owner === 'player' ? volume : volume * 0.7 });
   }
 
-  private castBountyOrRecast(time: number, playerCtx: CastContext): void {
-    if (this.playerBountyAuraActive && this.arena.hasUpgrade('f')) {
-      this.doBountyHunterRecast('player', time);
-    } else if (!this.playerBountyAuraActive && this.playerBountyAccum >= 1) {
-      this.arena.player.castAbility('time-halt', playerCtx);
-    }
+  shake(owner: Owner, ms: number, k: number): void {
+    if (owner === 'player' || !this.api.isInvasion) this.api.scene.cameras.main.shake(ms, k);
   }
 
-  // ── update ────────────────────────────────────────────────────────
-
-  update(time: number, delta: number): void {
-    const isPlayer = this.arena.elementId === 'sand';
-    const isNpc = this.arena.npcElementId === 'sand';
-    this.updateAvatars(delta, isPlayer, isNpc);
-
-    // Position snapshot every 100ms
-    this.posHistoryAccum += delta;
-    while (this.posHistoryAccum >= 100) {
-      this.posHistoryAccum -= 100;
-      this.npcPosHistory.push({ x: this.arena.npc.x, y: this.arena.npc.y, t: time, hp: this.arena.npc.hp });
-      this.playerPosHistory.push({ x: this.arena.player.x, y: this.arena.player.y, t: time, hp: this.arena.player.hp });
-      while (this.npcPosHistory.length > 40) this.npcPosHistory.shift();
-      while (this.playerPosHistory.length > 40) this.playerPosHistory.shift();
-    }
-
-    // Mastery — Reputation Repair's damage ledger + Time Bombs (both owners).
-    this.updateReputationRepair(time);
-    this.updateTimeBombs(time, delta);
-
-    if (isPlayer) {
-      this.updatePlayerRevolver(time, delta);
-      this.updateBulletRamp('player', this.playerRevolverBullets, time, delta);
-      this.updatePlayerLasso(time, delta);
-      this.updatePlayerRemain(time, delta);
-      this.updateFrozenField(time, delta);
-      this.updatePlayerBountyAura(time, delta);
-      this.updatePlayerSpeedAura(time, delta);
-      this.updateTimeless(time, delta);
-      this.updateTimelessCharge(time, delta);
-    }
-
-    if (isNpc) {
-      this.updateNpcRevolver(time, delta);
-      this.updateBulletRamp('npc', this.npcRevolverBullets, time, delta);
-      this.updateNpcLasso(time, delta);
-      this.updateNpcRemain(time, delta);
-      this.updateNpcBountyAura(time, delta);
-      this.updateNpcTimeless(time, delta);
-    }
-
-    // Puddle expiry, and the sundial face each one wears.
-    for (let i = this.timePuddles.length - 1; i >= 0; i--) {
-      const p = this.timePuddles[i];
-      if (time >= p.expiresAt) { p.sprite.destroy(); this.timePuddles.splice(i, 1); continue; }
-      p.t += delta / 1000;
-      const life = Phaser.Math.Clamp((p.expiresAt - time) / p.lifeMs, 0, 1);
-      p.sprite.clear();
-      TimeFx.drawPuddle(p.sprite, this.col(p.owner), tonesFor(p.owner), p.x, p.y, p.radius, p.t, 0.4 + life * 0.6);
-    }
+  aimPoint(owner: Owner): Pt {
+    const f = this.fighter(owner);
+    if (owner === 'player') return { x: this.api.pointer.worldX, y: this.api.pointer.worldY };
+    const tg = this.nearest(this.targetsOf(owner), f.x, f.y);
+    return tg ? { x: tg.x, y: tg.y } : { x: f.x + Math.cos(f.facingAngle) * 100, y: f.y + Math.sin(f.facingAngle) * 100 };
   }
 
-  // ── Character rig ─────────────────────────────────────────────────
-
-  /**
-   * Builds (on first frame) and drives the gunslinger avatar for whichever fighters are time.
-   * The player faces the cursor; the NPC faces whoever it is fighting. The mastery passive's
-   * focus/rush mode is fed straight into the rig, so which way your clock is running is legible
-   * off the character rather than off a floating label that has already faded.
-   */
-  private updateAvatars(delta: number, isPlayer: boolean, isNpc: boolean): void {
-    const { scene, player, npc } = this.arena;
-
-    if (isPlayer && player?.active) {
-      if (!this.playerAvatar) this.playerAvatar = new TimeAvatar(scene, this.pcol, NOON_TONES);
-      const av = this.playerAvatar;
-      av.setFacing(Math.atan2(this.arena.aimY - player.y, this.arena.aimX - player.x));
-      av.setRepairReady(this.arena.masteryActive ? this.isRepairReady(scene.time.now) : null);
-      av.setFrozen(this.timelessActive);
-      av.setIntensity(this.timelessActive ? 1.4 : this.playerSpeedAuraActive ? 1.25 : 1);
-      av.setMastered(this.arena.masteryActive);
-      av.update(delta, player.x, player.y, player.forceInvisible ? 0 : player.alpha);
-    } else if (this.playerAvatar) {
-      this.playerAvatar.destroy();
-      this.playerAvatar = null;
-    }
-
-    if (isNpc && npc?.active) {
-      if (!this.npcAvatar) this.npcAvatar = new TimeAvatar(scene, this.ncol, NPC_TONES);
-      const av = this.npcAvatar;
-      av.setFacing(Math.atan2(player.y - npc.y, player.x - npc.x));
-      av.setFrozen(this.npcTimelessActive);
-      av.setIntensity(this.npcTimelessActive ? 1.35 : 1);
-      av.setMastered(this.arena.npcMasteryActive);
-      av.update(delta, npc.x, npc.y, npc.forceInvisible ? 0 : npc.alpha);
-    } else if (this.npcAvatar) {
-      this.npcAvatar.destroy();
-      this.npcAvatar = null;
-    }
+  aimAngle(owner: Owner): number {
+    const f = this.fighter(owner);
+    const p = this.aimPoint(owner);
+    return Math.atan2(p.y - f.y, p.x - f.x);
   }
 
-  // ── Player update helpers ─────────────────────────────────────────
-
-  private updatePlayerRevolver(time: number, delta: number): void {
-    const { player, scene } = this.arena;
-    if (!this.playerReloading) {
-      this.playerChamberSprite?.destroy(); this.playerChamberSprite = null;
-      this.playerReloadDial?.destroy(); this.playerReloadDial = null;
-      return;
+  nearest(list: Fighter[], x: number, y: number, max = Infinity): Fighter | null {
+    let best: Fighter | null = null;
+    let bd = max;
+    for (const f of list) {
+      const d = Math.hypot(f.x - x, f.y - y);
+      if (d < bd) { bd = d; best = f; }
     }
-    const progress = Math.min(1, (time - this.playerReloadStart) / this.playerReloadDuration);
-    // The cylinder swung out beside the hand, chambers filling as the reload runs.
-    if (!this.playerChamberSprite) this.playerChamberSprite = scene.add.graphics().setDepth(13);
-    this.playerChamberAngle += delta * 0.006;
-    const cR = 22;
-    const cx = player.x + Math.cos(this.playerChamberAngle) * cR;
-    const cy = player.y + Math.sin(this.playerChamberAngle) * cR;
-    this.playerChamberSprite.clear();
-    TimeFx.drawCylinder(this.playerChamberSprite, this.pcol, NOON_TONES, cx, cy, 9,
-      this.playerChamberAngle * 2, Math.floor(progress * 6));
-    if (this.arena.hasUpgrade('click')) this.drawReloadDial(time, delta, player.x, player.y);
-    if (progress >= 1) this.completeReload('player');
-  }
-
-  /**
-   * Rounds age in flight from 12 to 15 damage, and the last state of that ramp is a different
-   * bullet entirely: a fully-aged round stops flying straight and starts hunting, coughing a
-   * ring of shrapnel out of itself once a second. That is the whole reason to let a shot travel
-   * rather than pressing the muzzle to somebody — the ramp is small, but what it turns into is not.
-   */
-  private updateBulletRamp(owner: 'player' | 'npc', bullets: RevolverBullet[], time: number, delta: number): void {
-    const foe = owner === 'player' ? this.arena.npc : this.arena.player;
-    for (let i = bullets.length - 1; i >= 0; i--) {
-      const b = bullets[i];
-      if (!b.proj.active) { bullets.splice(i, 1); continue; }
-      const t = clamp01((time - b.spawnAt) / b.rampMs);
-      const dmg = Math.round(b.baseDmg + (b.maxDmg - b.baseDmg) * t);
-      (b.proj as unknown as { damage: number }).damage = dmg;
-      b.proj.setTint(Phaser.Display.Color.GetColor(0xff, lerpN(0xee, 0x22, t), lerpN(0x44, 0x11, t)));
-      if (t < 1) continue;
-
-      // Fully aged: it turns toward whoever it was fired at, at a bounded rate, so it can be
-      // outmanoeuvred but not simply walked away from.
-      const body = b.proj.body as Phaser.Physics.Arcade.Body;
-      if (foe.active && foe.hp > 0) {
-        const speed = Math.hypot(body.velocity.x, body.velocity.y) || 380;
-        const cur = Math.atan2(body.velocity.y, body.velocity.x);
-        const want = Math.atan2(foe.y - b.proj.y, foe.x - b.proj.x);
-        const turn = Phaser.Math.Clamp(
-          Phaser.Math.Angle.Wrap(want - cur), -BULLET_HOMING_TURN * (delta / 1000), BULLET_HOMING_TURN * (delta / 1000),
-        );
-        const next = cur + turn;
-        body.setVelocity(Math.cos(next) * speed, Math.sin(next) * speed);
-      }
-
-      b.shrapnelAccum += delta;
-      while (b.shrapnelAccum >= SHRAPNEL_INTERVAL_MS) {
-        b.shrapnelAccum -= SHRAPNEL_INTERVAL_MS;
-        this.spitShrapnel(owner, b.proj.x, b.proj.y, Math.atan2(body.velocity.y, body.velocity.x));
-      }
-    }
-  }
-
-  /** The ring of splinters a ripe round sheds — cheap on its own, punishing to stand next to. */
-  private spitShrapnel(owner: 'player' | 'npc', x: number, y: number, heading: number): void {
-    const { scene, projectiles } = this.arena;
-    for (let i = 0; i < SHRAPNEL_COUNT; i++) {
-      // Thrown backwards off the round rather than forwards, so it seeds the lane behind it.
-      const a = heading + Math.PI + (i / SHRAPNEL_COUNT - 0.5) * 2.4;
-      const frag = new Projectile(scene, x, y, 'proj-time-bullet', SHRAPNEL_DMG, owner === 'player');
-      projectiles.add(frag);
-      frag.setScale(0.45).setTint(TIME.powder);
-      frag.launch(Math.cos(a) * SHRAPNEL_SPEED, Math.sin(a) * SHRAPNEL_SPEED);
-      scene.time.delayedCall(SHRAPNEL_LIFE_MS, () => {
-        if (frag.active) { frag.setActive(false).setVisible(false); (frag.body as Phaser.Physics.Arcade.Body).stop(); }
-      });
-    }
-    this.fx(owner).hands(x, y, 3, { speed: 90, size: 2, life: 300, depth: 7, fall: 8, tones: HEAT_TONES });
-    this.fx(owner).flash(x, y, 9, 7, HEAT_TONES);
-  }
-
-  private updatePlayerLasso(time: number, delta: number): void {
-    const { player, npc, scene } = this.arena;
-
-    // Rope from player to in-flight lasso
-    if (this.playerLassoProj && this.playerLassoProj.active) {
-      if (!this.playerLassoRope) this.playerLassoRope = scene.add.graphics().setDepth(7);
-      this.playerLassoRope.clear();
-      TimeFx.drawRope(this.playerLassoRope, this.pcol, NOON_TONES,
-        player.x, player.y, this.playerLassoProj.x, this.playerLassoProj.y, time / 1000, true);
-    } else {
-      if (!this.playerLassoProj?.active) { this.playerLassoRope?.clear(); this.playerLassoProj = null; }
-    }
-
-    // E+ Delayed Warp: trigger drag to saved position
-    if (this.timeWarpTriggerPending && this.timeWarpSavedPos && !this.timeNpcTeleporting) {
-      this.timeWarpTriggerPending = false;
-      this.timeNpcTeleporting = true;
-      this.timeNpcTeleportStart = time;
-      this.timeNpcTeleportFromX = npc.x; this.timeNpcTeleportFromY = npc.y;
-      this.timeNpcTeleportToX = this.timeWarpSavedPos.x;
-      this.timeNpcTeleportToY = this.timeWarpSavedPos.y;
-      this.timeNpcTeleportPuddleAccum = 0;
-      this.timeWarpSavedPos = null;
-      this.timeWarpSavedMarker?.destroy(); this.timeWarpSavedMarker = null;
-      this.arena.showFloatingText(player.x, player.y - 32, '⏩ Drag!', '#ffdd44');
-    }
-
-    // NPC drag animation
-    if (this.timeNpcTeleporting) {
-      const progress = Math.min(1, (time - this.timeNpcTeleportStart) / 1000);
-      const nx = this.timeNpcTeleportFromX + (this.timeNpcTeleportToX - this.timeNpcTeleportFromX) * progress;
-      const ny = this.timeNpcTeleportFromY + (this.timeNpcTeleportToY - this.timeNpcTeleportFromY) * progress;
-      npc.setPosition(nx, ny);
-      this.timeNpcTeleportPuddleAccum += delta;
-      while (this.timeNpcTeleportPuddleAccum >= 200) {
-        this.timeNpcTeleportPuddleAccum -= 200;
-        this.spawnTimePuddle(nx, ny, 'player');
-      }
-      if (!this.playerDragRope) this.playerDragRope = scene.add.graphics().setDepth(7);
-      this.playerDragRope.clear();
-      TimeFx.drawRope(this.playerDragRope, this.pcol, NOON_TONES, player.x, player.y, nx, ny, time / 1000, false);
-      if (progress >= 1) {
-        this.timeNpcTeleporting = false;
-        this.playerDragRope.destroy(); this.playerDragRope = null;
-      }
-    } else {
-      this.playerDragRope?.clear();
-    }
-  }
-
-  private updatePlayerRemain(time: number, delta: number): void {
-    const { player } = this.arena;
-    // The dial counts the 3s down on the caster's body, so the window is readable at a glance.
-    this.timeRemainAura?.update(delta, player.x, player.y,
-      Phaser.Math.Clamp((this.timeRemainEnd - time) / 3000, 0, 1), player.alpha);
-    if (this.timeRemainActive && time >= this.timeRemainEnd) {
-      this.timeRemainActive = false;
-      player.damageAbsorber = null;
-      this.timeRemainAura?.destroy(); this.timeRemainAura = null;
-      if (!this.timeRemainPurgeUsed) {
-        const dmg = Math.round(this.timeRemainAbsorbed * 0.8);
-        if (dmg > 0) {
-          player.takeDamage(dmg);
-          // Everything it swallowed comes back out at once.
-          this.pfx.detonate(player.x, player.y, 46 + Math.min(70, dmg), {
-            tones: HEAT_TONES, shells: 4, smoke: 2, duration: 460, burn: false,
-          });
-        }
-      }
-      this.timeRemainAbsorbed = 0;
-    }
-  }
-
-  private updateFrozenField(time: number, delta: number): void {
-    const { player, projectiles } = this.arena;
-    if (!this.timeFrozenFieldActive) return;
-    this.timeFrozenFieldAura?.update(delta, player.x, player.y,
-      Phaser.Math.Clamp((this.timeFrozenFieldEnd - time) / 3000, 0, 1), player.alpha);
-    if (time >= this.timeFrozenFieldEnd) {
-      this.timeFrozenFieldActive = false;
-      this.timeFrozenFieldAura?.destroy(); this.timeFrozenFieldAura = null;
-      for (const [p, v] of this.timeFrozenFieldProjs) if (p.active) (p.body as Phaser.Physics.Arcade.Body).setVelocity(v.vx, v.vy);
-      this.timeFrozenFieldProjs.clear();
-      return;
-    }
-    for (const child of projectiles.getChildren()) {
-      const proj = child as Projectile;
-      if (!proj.active) continue;
-      const body = proj.body as Phaser.Physics.Arcade.Body;
-      if (Phaser.Math.Distance.Between(proj.x, proj.y, player.x, player.y) <= 60) {
-        if (!this.timeFrozenFieldProjs.has(proj)) this.timeFrozenFieldProjs.set(proj, { vx: body.velocity.x, vy: body.velocity.y });
-        body.setVelocity(0, 0);
-      } else if (this.timeFrozenFieldProjs.has(proj)) {
-        const v = this.timeFrozenFieldProjs.get(proj)!;
-        body.setVelocity(v.vx, v.vy);
-        this.timeFrozenFieldProjs.delete(proj);
-      }
-    }
-  }
-
-  private updatePlayerBountyAura(time: number, delta: number): void {
-    const { npc, scene, projectiles } = this.arena;
-
-    // Bounty label above enemy
-    this.paintBountyTag('player', Math.floor(this.playerBountyAccum), npc.x, npc.y - 58, time);
-
-    if (!this.playerBountyAuraActive) return;
-    // The bounty dial rides the marked fighter and counts their sentence down.
-    this.playerBountyAura?.update(delta, npc.x, npc.y,
-      Phaser.Math.Clamp((this.playerBountyAuraEnd - time) / Math.max(1, this.playerBountyAuraEnd - this.playerBountyAuraStart), 0, 1), npc.alpha);
-    if (time >= this.playerBountyAuraEnd) { this.endBountyAura('player'); return; }
-
-    npc.cooldownMult = 2.0;
-
-    for (const child of projectiles.getChildren()) {
-      const proj = child as Projectile;
-      if (!proj.active) continue;
-      const body = proj.body as Phaser.Physics.Arcade.Body;
-      if (Phaser.Math.Distance.Between(proj.x, proj.y, npc.x, npc.y) <= 120) {
-        if (!this.playerBountySlowedProjs.has(proj)) this.playerBountySlowedProjs.set(proj, { vx: body.velocity.x, vy: body.velocity.y });
-        const orig = this.playerBountySlowedProjs.get(proj)!;
-        body.setVelocity(orig.vx * 0.15, orig.vy * 0.15);
-      } else if (this.playerBountySlowedProjs.has(proj)) {
-        const v = this.playerBountySlowedProjs.get(proj)!;
-        body.setVelocity(v.vx, v.vy);
-        this.playerBountySlowedProjs.delete(proj);
-      }
-    }
-  }
-
-  private updatePlayerSpeedAura(time: number, delta: number): void {
-    const { player, projectiles } = this.arena;
-    if (!this.playerSpeedAuraActive) return;
-    this.playerSpeedAura?.update(delta, player.x, player.y,
-      Phaser.Math.Clamp((this.playerSpeedAuraEnd - time) / Math.max(1, this.playerSpeedAuraEnd - this.playerSpeedAuraStart), 0, 1), player.alpha);
-    if (time >= this.playerSpeedAuraEnd) {
-      this.playerSpeedAuraActive = false;
-      this.playerSpeedAura?.destroy(); this.playerSpeedAura = null;
-      for (const [p, v] of this.playerSpeedAuraSpedProjs) if (p.active) (p.body as Phaser.Physics.Arcade.Body).setVelocity(v.vx, v.vy);
-      this.playerSpeedAuraSpedProjs.clear();
-      this.playerReloadDuration = 3000;
-      if (player.cooldownMult < 1) player.cooldownMult = 1;
-      return;
-    }
-    for (const child of projectiles.getChildren()) {
-      const proj = child as Projectile;
-      if (!proj.active) continue;
-      const body = proj.body as Phaser.Physics.Arcade.Body;
-      if (Phaser.Math.Distance.Between(proj.x, proj.y, player.x, player.y) <= 120) {
-        if (!this.playerSpeedAuraSpedProjs.has(proj)) this.playerSpeedAuraSpedProjs.set(proj, { vx: body.velocity.x, vy: body.velocity.y });
-        const orig = this.playerSpeedAuraSpedProjs.get(proj)!;
-        body.setVelocity(orig.vx * 1.5, orig.vy * 1.5);
-      } else if (this.playerSpeedAuraSpedProjs.has(proj)) {
-        const v = this.playerSpeedAuraSpedProjs.get(proj)!;
-        body.setVelocity(v.vx, v.vy);
-        this.playerSpeedAuraSpedProjs.delete(proj);
-      }
-    }
-  }
-
-  private updateTimeless(time: number, delta: number): void {
-    const { npc, projectiles } = this.arena;
-    if (!this.timelessActive) return;
-
-    // Timeless is always player-cast (it freezes the npc), so this only ever shows on your tray.
-    // Registered every frame while active; cleared in the expiry branch below.
-    this.arena.setStatusIndicator('timeless', {
-      name: 'Timeless', emoji: '⏳', color: 0xffdd88, priority: 109, until: this.timelessEnd,
-      description: 'Time is stopped. Enemies and projectiles are frozen and your cooldowns are free.',
-    });
-
-    // Freeze all projectiles (including newly spawned)
-    for (const child of projectiles.getChildren()) {
-      const proj = child as Projectile;
-      if (!proj.active) continue;
-      const body = proj.body as Phaser.Physics.Arcade.Body;
-      if (!this.timelessFrozenProjs.has(proj)) this.timelessFrozenProjs.set(proj, { vx: body.velocity.x, vy: body.velocity.y });
-      body.setVelocity(0, 0);
-    }
-    // Keep NPC frozen
-    (npc.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
-
-    // Q+: rifle reload minigame tick
-    if (this.rifleReloading) {
-      this.drawRifleReloadDial(time, delta, this.arena.player.x, this.arena.player.y);
-      if (time - this.rifleReloadStart >= this.rifleReloadDuration) {
-        const allHit = this.rifleReloadBarsHit[0] && this.rifleReloadBarsHit[1] && this.rifleReloadBarsHit[2];
-        this.completeRifleReload(allHit);
-      }
-    }
-
-    if (time >= this.timelessEnd) {
-      this.timelessActive = false;
-      this.arena.setStatusIndicator('timeless', null);
-      if (this.rifleReloading) { this.rifleReloading = false; this.destroyRifleReloadDial(); }
-      for (const [p, v] of this.timelessFrozenProjs) if (p.active) (p.body as Phaser.Physics.Arcade.Body).setVelocity(v.vx, v.vy);
-      this.timelessFrozenProjs.clear();
-      (npc.body as Phaser.Physics.Arcade.Body).setVelocity(this.timelessFrozenNpcVelX, this.timelessFrozenNpcVelY);
-      this.timelessOverlay?.destroy(); this.timelessOverlay = null;
-      this.resolveRifleBeams();
-      this.rifleShotsRemaining = 0;
-    }
-  }
-
-  private updateTimelessCharge(time: number, delta: number): void {
-    const { player, scene } = this.arena;
-    if (!this.timelessChargeBar) {
-      this.timelessChargeBar = scene.add.rectangle(player.x, player.y - 40, 0, 5, 0xffdd44, 0.85)
-        .setDepth(12).setOrigin(0, 0.5);
-    }
-    const maxW = 40;
-    this.timelessChargeBar.setPosition(player.x - maxW / 2, player.y - 40);
-    this.timelessChargeBar.setSize(Math.min(maxW, (this.timelessCharge / 10000) * maxW), 5);
-    const barColor = this.timelessCharge >= 10000 ? 0x4488ff : 0xffdd44;
-    this.timelessChargeBar.setFillStyle(barColor, 0.85);
-
-    // Charge from standing in player-owned puddles
-    if (!this.timelessActive) {
-      const inPuddle = this.timePuddles.some(p => p.owner === 'player' && Phaser.Math.Distance.Between(p.x, p.y, player.x, player.y) <= p.radius);
-      if (inPuddle) this.timelessCharge = Math.min(10000, this.timelessCharge + delta);
-    }
-  }
-
-  // ── NPC update helpers ────────────────────────────────────────────
-
-  private updateNpcRevolver(time: number, delta: number): void {
-    const { npc, player, scene } = this.arena;
-    if (this.npcReloading) {
-      const progress = Math.min(1, (time - this.npcReloadStart) / 3000);
-      if (!this.npcChamberSprite) this.npcChamberSprite = scene.add.graphics().setDepth(13);
-      this.npcChamberAngle += delta * 0.006;
-      this.npcChamberSprite.clear();
-      TimeFx.drawCylinder(this.npcChamberSprite, this.ncol, NPC_TONES,
-        npc.x + Math.cos(this.npcChamberAngle) * 22, npc.y + Math.sin(this.npcChamberAngle) * 22,
-        9, this.npcChamberAngle * 2, Math.floor(progress * 6));
-      if (progress >= 1) this.completeReload('npc');
-    } else {
-      this.npcChamberSprite?.destroy(); this.npcChamberSprite = null;
-      const dist = Phaser.Math.Distance.Between(npc.x, npc.y, player.x, player.y);
-      if (dist <= 400 && !this.npcRemainActive && !this.npcTimelessActive && this.npcAmmo > 0) {
-        if (time - this.npcLastShotAt >= this.npcShotInterval) {
-          // Add aim offset for NPC (slight spread)
-          const aimOff = (Math.random() * 2 - 1) * 0.12;
-          const baseAngle = Math.atan2(player.y - npc.y, player.x - npc.x);
-          const tx = npc.x + Math.cos(baseAngle + aimOff) * 400;
-          const ty = npc.y + Math.sin(baseAngle + aimOff) * 400;
-          this.fireRevolverShot('npc', tx, ty, time);
-        }
-      }
-    }
-  }
-
-  private updateNpcLasso(time: number, delta: number): void {
-    const { npc, player, scene } = this.arena;
-    if (this.npcLassoProj?.active) {
-      if (!this.npcLassoRope) this.npcLassoRope = scene.add.graphics().setDepth(7);
-      this.npcLassoRope.clear();
-      TimeFx.drawRope(this.npcLassoRope, this.ncol, NPC_TONES,
-        npc.x, npc.y, this.npcLassoProj.x, this.npcLassoProj.y, time / 1000, true);
-    } else {
-      if (this.npcLassoProj && !this.npcLassoProj.active) { this.npcLassoRope?.clear(); this.npcLassoProj = null; }
-    }
-    if (this.npcPlayerTeleporting) {
-      const progress = Math.min(1, (time - this.npcPlayerTeleportStart) / 1000);
-      const px = this.npcPlayerTeleportFromX + (this.npcPlayerTeleportToX - this.npcPlayerTeleportFromX) * progress;
-      const py = this.npcPlayerTeleportFromY + (this.npcPlayerTeleportToY - this.npcPlayerTeleportFromY) * progress;
-      player.setPosition(px, py);
-      this.npcPlayerTeleportPuddleAccum += delta;
-      while (this.npcPlayerTeleportPuddleAccum >= 200) {
-        this.npcPlayerTeleportPuddleAccum -= 200;
-        this.spawnTimePuddle(px, py, 'npc');
-      }
-      if (!this.npcDragRope) this.npcDragRope = scene.add.graphics().setDepth(7);
-      this.npcDragRope.clear();
-      TimeFx.drawRope(this.npcDragRope, this.ncol, NPC_TONES, npc.x, npc.y, px, py, time / 1000, false);
-      if (progress >= 1) {
-        this.npcPlayerTeleporting = false;
-        this.npcDragRope.destroy(); this.npcDragRope = null;
-      }
-    } else {
-      this.npcDragRope?.clear();
-    }
-  }
-
-  private updateNpcRemain(time: number, delta: number): void {
-    const { npc } = this.arena;
-    this.npcRemainAura?.update(delta, npc.x, npc.y,
-      Phaser.Math.Clamp((this.npcRemainEnd - time) / 3000, 0, 1), npc.alpha);
-    if (this.npcRemainActive && time >= this.npcRemainEnd) {
-      this.npcRemainActive = false;
-      npc.damageAbsorber = null;
-      this.npcRemainAura?.destroy(); this.npcRemainAura = null;
-      const dmg = Math.round(this.npcRemainAbsorbed * 0.8);
-      if (dmg > 0) npc.takeDamage(dmg);
-      this.npcRemainAbsorbed = 0;
-    }
-  }
-
-  private updateNpcBountyAura(time: number, delta: number): void {
-    const { player, scene, projectiles } = this.arena;
-
-    this.paintBountyTag('npc', Math.floor(this.npcBountyAccum), player.x, player.y - 58, time);
-
-    if (!this.npcBountyAuraActive) return;
-    this.npcBountyAura?.update(delta, player.x, player.y,
-      Phaser.Math.Clamp((this.npcBountyAuraEnd - time) / Math.max(1, this.npcBountyAuraEnd - this.npcBountyAuraStart), 0, 1), player.alpha);
-    if (time >= this.npcBountyAuraEnd) { this.endBountyAura('npc'); return; }
-
-    player.cooldownMult = 2.0;
-
-    for (const child of projectiles.getChildren()) {
-      const proj = child as Projectile;
-      if (!proj.active) continue;
-      const body = proj.body as Phaser.Physics.Arcade.Body;
-      if (Phaser.Math.Distance.Between(proj.x, proj.y, player.x, player.y) <= 120) {
-        if (!this.npcBountySlowedProjs.has(proj)) this.npcBountySlowedProjs.set(proj, { vx: body.velocity.x, vy: body.velocity.y });
-        const orig = this.npcBountySlowedProjs.get(proj)!;
-        body.setVelocity(orig.vx * 0.15, orig.vy * 0.15);
-      } else if (this.npcBountySlowedProjs.has(proj)) {
-        const v = this.npcBountySlowedProjs.get(proj)!;
-        body.setVelocity(v.vx, v.vy);
-        this.npcBountySlowedProjs.delete(proj);
-      }
-    }
-  }
-
-  private updateNpcTimeless(time: number, delta: number): void {
-    if (this.npcTimelessActive) {
-      if (time >= this.npcTimelessEnd) {
-        this.npcTimelessActive = false;
-        this.arena.npc.cooldownMult = 1;
-      }
-    } else {
-      // Charge from NPC-owned puddles
-      const inOwnPuddle = this.timePuddles.some(
-        p => p.owner === 'npc' && Phaser.Math.Distance.Between(p.x, p.y, this.arena.npc.x, this.arena.npc.y) <= p.radius,
-      );
-      if (inOwnPuddle) this.npcTimelessCharge = Math.min(10000, this.npcTimelessCharge + delta);
-    }
-  }
-
-  // ── Public do* methods (called from CastContext) ──────────────────
-
-  doTimeQuickShot(): void { /* handled in handleInput */ }
-
-  doTimeLasso(tx: number, ty: number, owner: 'player' | 'npc'): void {
-    const { scene, player, npc, projectiles } = this.arena;
-    const caster = owner === 'player' ? player : npc;
-    const dx = tx - caster.x, dy = ty - caster.y;
-    const len = Math.sqrt(dx * dx + dy * dy) || 1;
-    const lasso = new Projectile(scene, caster.x, caster.y, 'proj-time-lasso-orb', 0, owner === 'player');
-    projectiles.add(lasso);
-    lasso.launch((dx / len) * 260, (dy / len) * 260);
-    scene.time.delayedCall(3000, () => {
-      if (lasso.active) { lasso.setActive(false).setVisible(false); (lasso.body as Phaser.Physics.Arcade.Body).stop(); }
-      if (owner === 'player') { this.playerLassoRope?.clear(); this.playerLassoProj = null; }
-      else { this.npcLassoRope?.clear(); this.npcLassoProj = null; }
-    });
-    if (owner === 'player') this.playerLassoProj = lasso;
-    else this.npcLassoProj = lasso;
-    // The throw: an overhand cast, and the rope leaving the hand.
-    this.avatar(owner)?.play('sweep', Math.atan2(dy, dx));
-    this.fx(owner).bloom(caster.x, caster.y, 22, 7, 5, tonesFor(owner));
-  }
-
-  doTimeRemain(owner: 'player' | 'npc'): void {
-    const { scene, player, npc } = this.arena;
-    const fighter = owner === 'player' ? player : npc;
-    if (owner === 'player') {
-      this.timeRemainActive = true;
-      this.timeRemainEnd = scene.time.now + 3000;
-      this.timeRemainAbsorbed = 0;
-      this.timeRemainAura?.destroy();
-      this.timeRemainAura = new TimeDial(scene, this.pcol, NOON_TONES, 40, 4);
-      // Arms slammed together in front: the guard that swallows the next three seconds.
-      this.avatar('player')?.play('clap');
-      this.pfx.bloom(fighter.x, fighter.y, 40, 10, 5, NOON_TONES);
-      fighter.damageAbsorber = (amount) => {
-        const prev = Math.floor(this.timeRemainAbsorbed / 10);
-        this.timeRemainAbsorbed += amount;
-        this.arena.recordMasteryStat('remainAbsorbed', amount);
-        const next = Math.floor(this.timeRemainAbsorbed / 10);
-        for (let i = prev; i < next; i++) {
-          const a = Math.random() * Math.PI * 2, r = 20 + Math.random() * 40;
-          this.spawnTimePuddle(fighter.x + Math.cos(a) * r, fighter.y + Math.sin(a) * r, 'player');
-        }
-        return true;
-      };
-      // R+ Frozen Field: also summon a projectile-freeze zone
-      if (this.arena.hasUpgrade('r')) {
-        this.timeFrozenFieldActive = true;
-        this.timeFrozenFieldEnd = scene.time.now + 3000;
-        this.timeFrozenFieldProjs.clear();
-        this.timeFrozenFieldAura?.destroy();
-        this.timeFrozenFieldAura = new TimeDial(scene, this.pcol, FROZEN_TONES, 60, 3, false);
-        this.pfx.ring(fighter.x, fighter.y, 8, 60, TIME.frost, 420, 3.5, 4);
-      }
-    } else {
-      this.npcRemainActive = true;
-      this.npcRemainEnd = scene.time.now + 3000;
-      this.npcRemainAbsorbed = 0;
-      this.npcRemainAura?.destroy();
-      this.npcRemainAura = new TimeDial(scene, this.ncol, NPC_TONES, 40, 4);
-      this.avatar('npc')?.play('clap');
-      this.nfx.bloom(fighter.x, fighter.y, 40, 10, 5, NPC_TONES);
-      fighter.damageAbsorber = (amount) => {
-        const prev = Math.floor(this.npcRemainAbsorbed / 10);
-        this.npcRemainAbsorbed += amount;
-        const next = Math.floor(this.npcRemainAbsorbed / 10);
-        for (let i = prev; i < next; i++) {
-          const a = Math.random() * Math.PI * 2, r = 20 + Math.random() * 40;
-          this.spawnTimePuddle(fighter.x + Math.cos(a) * r, fighter.y + Math.sin(a) * r, 'npc');
-        }
-        return true;
-      };
-    }
-  }
-
-  doTimeBounty(owner: 'player' | 'npc'): void {
-    const { scene, npc, player } = this.arena;
-    const bounty = owner === 'player' ? this.playerBountyAccum : this.npcBountyAccum;
-    if (bounty < 1) return;
-    const target = owner === 'player' ? npc : player;
-    const durationMs = Math.max(1000, Math.floor(bounty) * 1000);
-
-    if (owner === 'player') {
-      this.playerBountyAuraActive = true;
-      this.playerBountyAuraEnd = scene.time.now + durationMs;
-      this.playerBountySlowedProjs.clear();
-      this.playerBountyAura?.destroy();
-      this.playerBountyAura = new TimeDial(scene, this.pcol, NOON_TONES, 120, 3, false);
-      this.playerBountyAuraStart = scene.time.now;
-      target.cooldownMult = 2.0;
-      // The warrant landing on them: a dial slamming shut around the mark.
-      this.avatar('player')?.play('punch', Math.atan2(target.y - player.y, target.x - player.x));
-      this.pfx.bloom(target.x, target.y, 60, 12, 6, NOON_TONES);
-      this.pfx.ring(target.x, target.y, 20, 120, TIME.gold, 480, 4.5, 6);
-      this.arena.showFloatingText(player.x, player.y - 36, 'BOUNTY!', '#ffdd44');
-      // Bounty is spent on cast; reset after
-      this.playerBountyFloat = 0; this.playerBountyAccum = 0;
-    } else {
-      this.npcBountyAuraActive = true;
-      this.npcBountyAuraEnd = scene.time.now + durationMs;
-      this.npcBountySlowedProjs.clear();
-      this.npcBountyAura?.destroy();
-      this.npcBountyAura = new TimeDial(scene, this.ncol, NPC_TONES, 120, 3, false);
-      this.npcBountyAuraStart = scene.time.now;
-      target.cooldownMult = 2.0;
-      this.avatar('npc')?.play('punch');
-      this.nfx.bloom(target.x, target.y, 60, 12, 6, NPC_TONES);
-      this.nfx.ring(target.x, target.y, 20, 120, TIME.gold, 480, 4.5, 6);
-      this.npcBountyFloat = 0; this.npcBountyAccum = 0;
-    }
-  }
-
-  /** `force` — Subterfuge's Dark Treachery time-Q copy activates without any bounty charge. */
-  doTimeAlwaysNoon(owner: 'player' | 'npc', force = false): void {
-    const { scene, player, npc, projectiles } = this.arena;
-    const time = scene.time.now;
-
-    if (owner === 'player') {
-      const wasAtMax = force || this.timelessCharge >= 10000;
-      // Convert bounty → energy (overflow discarded)
-      this.timelessCharge = Math.min(10000, this.timelessCharge + this.playerBountyFloat * 1000);
-      this.playerBountyFloat = 0; this.playerBountyAccum = 0;
-      this.playerBountyLabel?.setText('');
-      if (!wasAtMax || this.timelessActive) return;
-      this.timelessActive = true;
-      this.timelessEnd = time + 5000;
-      this.timelessCharge = 0;
-      // Fired straight from input, never through castAbility — report it so cast hooks see it.
-      player.onKitCast?.('time-timeless');
-      this.rifleShotsRemaining = 3;
-      this.rifleBeams = [];
-      this.timelessFrozenProjs.clear();
-      for (const child of projectiles.getChildren()) {
-        const proj = child as Projectile;
-        if (!proj.active) continue;
-        const body = proj.body as Phaser.Physics.Arcade.Body;
-        this.timelessFrozenProjs.set(proj, { vx: body.velocity.x, vy: body.velocity.y });
-        body.setVelocity(0, 0);
-      }
-      const npcBody = npc.body as Phaser.Physics.Arcade.Body;
-      this.timelessFrozenNpcVelX = npcBody.velocity.x;
-      this.timelessFrozenNpcVelY = npcBody.velocity.y;
-      npcBody.setVelocity(0, 0);
-      // The sun stopping overhead: the dial sweeps out, then locks.
-      this.avatar('player')?.play('raise');
-      this.pfx.sunstop(player.x, player.y, 150, 12, NOON_TONES);
-      scene.cameras.main.shake(260, 0.005);
-      this.arena.showFloatingText(player.x, player.y - 40, 'ALWAYS NOON', '#ffdd44');
-      // Gray battlefield overlay
-      const { width, height } = scene.scale;
-      this.timelessOverlay?.destroy();
-      this.timelessOverlay = (scene as Phaser.Scene).add
-        .rectangle(width / 2, height / 2, width, height, 0x888888, 0.35)
-        .setDepth(6).setScrollFactor(0);
-    } else {
-      const wasAtMax = force || this.npcTimelessCharge >= 10000;
-      this.npcTimelessCharge = Math.min(10000, this.npcTimelessCharge + this.npcBountyFloat * 1000);
-      this.npcBountyFloat = 0; this.npcBountyAccum = 0;
-      if (!wasAtMax || this.npcTimelessActive) return;
-      this.npcTimelessActive = true;
-      this.npcTimelessEnd = time + 3000;
-      this.npcTimelessCharge = 0;
-      npc.cooldownMult = 0.001;
-      this.avatar('npc')?.play('raise');
-      this.nfx.sunstop(npc.x, npc.y, 130, 12, NPC_TONES);
-    }
-  }
-
-  // Called from ArenaScene's damaged event listeners
-  onDamageReceived(victim: 'player' | 'npc', amount: number): void {
-    if (amount <= 0) return;
-    // Victim = player and player is Time → enemy accrues bounty on the player
-    if (victim === 'player' && this.arena.elementId === 'sand') {
-      // Mastery — Reputation Repair reads the same hits the bounty does.
-      if (this.arena.masteryActive) this.repairHits.push({ at: this.arena.scene.time.now, amount });
-      const prev = Math.floor(this.playerBountyFloat);
-      this.playerBountyFloat += amount / 5.0;
-      this.playerBountyAccum = this.playerBountyFloat;
-      if (this.playerBountyAccum > this.playerHighestBountyEver) this.playerHighestBountyEver = this.playerBountyAccum;
-      if (this.playerBountyLabel && Math.floor(this.playerBountyAccum) > prev) {
-        this.arena.scene.tweens.add({ targets: this.playerBountyLabel, scaleX: 1.3, scaleY: 1.3, yoyo: true, duration: 120 });
-      }
-    }
-    // Victim = npc and npc is Time → player accrues bounty on the npc
-    if (victim === 'npc' && this.arena.npcElementId === 'sand') {
-      this.npcBountyFloat += amount / 5.0;
-      this.npcBountyAccum = this.npcBountyFloat;
-      if (this.npcBountyAccum > this.npcHighestBountyEver) this.npcHighestBountyEver = this.npcBountyAccum;
-    }
-  }
-
-  // Called from ArenaScene's applyProjectileToNpc
-  onLassoHitNpc(proj: Projectile): void {
-    const { npc, player, scene } = this.arena;
-    npc.takeDamage(20);
-    this.arena.spawnHitFlash(npc.x, npc.y, this.pcol(0xffdd44));
-    this.arena.recordMasteryStat('lassos', 1);
-    this.arena.showFloatingText(npc.x, npc.y - 24, '20', '#ffdd44');
-
-    this.pfx.detonate(npc.x, npc.y, 40, { tones: NOON_TONES, shells: 2, smoke: 1, duration: 320, burn: false });
-    if (this.arena.hasUpgrade('e') && this.npcPosHistory.length > 0) {
-      // E+ Delayed Warp: save position
-      const best = this.bestSnapshot(this.npcPosHistory, scene.time.now - 3000);
-      this.timeWarpSavedPos = { x: best.x, y: best.y };
-      this.timeWarpSavedMarker?.destroy();
-      this.timeWarpSavedMarker = scene.add.graphics().setDepth(6);
-      // A dial pinned to the moment you saved, so the mark is unmistakably a *time*.
-      TimeFx.drawDial(this.timeWarpSavedMarker, this.pcol, NOON_TONES, best.x, best.y, 18, 0, 1, 0.85);
-      scene.tweens.add({ targets: this.timeWarpSavedMarker, alpha: 0.35, yoyo: true, repeat: -1, duration: 600 });
-      this.arena.showFloatingText(player.x, player.y - 32, '⏱ Saved!', '#ffdd44');
-    } else if (!this.timeNpcTeleporting && this.npcPosHistory.length > 0) {
-      const best = this.bestSnapshot(this.npcPosHistory, scene.time.now - 3000);
-      this.timeNpcTeleporting = true;
-      this.timeNpcTeleportStart = scene.time.now;
-      this.timeNpcTeleportFromX = npc.x; this.timeNpcTeleportFromY = npc.y;
-      this.timeNpcTeleportToX = best.x; this.timeNpcTeleportToY = best.y;
-      this.timeNpcTeleportPuddleAccum = 0;
-    }
-
-    proj.setActive(false).setVisible(false);
-    (proj.body as Phaser.Physics.Arcade.Body).stop();
-    this.playerLassoRope?.clear(); this.playerLassoProj = null;
-  }
-
-  // Called from ArenaScene's player-hit overlap callback
-  onLassoHitPlayer(proj: Projectile): void {
-    const { player } = this.arena;
-    if (!this.npcPlayerTeleporting && this.playerPosHistory.length > 0) {
-      const best = this.bestSnapshot(this.playerPosHistory, this.arena.scene.time.now - 3000);
-      this.npcPlayerTeleporting = true;
-      this.npcPlayerTeleportStart = this.arena.scene.time.now;
-      this.npcPlayerTeleportFromX = player.x; this.npcPlayerTeleportFromY = player.y;
-      this.npcPlayerTeleportToX = best.x; this.npcPlayerTeleportToY = best.y;
-      this.npcPlayerTeleportPuddleAccum = 0;
-      this.arena.spawnHitFlash(player.x, player.y, this.ncol(0xffdd44));
-    }
-    proj.setActive(false).setVisible(false);
-    (proj.body as Phaser.Physics.Arcade.Body).stop();
-    this.npcLassoRope?.clear(); this.npcLassoProj = null;
-  }
-
-  // Called from ArenaScene when proj-time-chamber hits NPC
-  detonateChamber(x: number, y: number): void {
-    this.pfx.detonate(x, y, 48, { tones: HEAT_TONES, shells: 5, smoke: 2, duration: 460 });
-    this.arena.scene.cameras.main.shake(160, 0.005);
-    this.arena.dealAoeDamageFromOwner(x, y, 40, 30, 'player');
-    this.arena.showFloatingText(x, y - 20, '30 BOOM', '#ff6633');
-  }
-
-  // ── Private helpers ───────────────────────────────────────────────
-
-  private fireRevolverShot(owner: 'player' | 'npc', tx: number, ty: number, time: number): void {
-    const { scene, projectiles } = this.arena;
-    const caster = owner === 'player' ? this.arena.player : this.arena.npc;
-    // The revolver fires straight from input, never through castAbility — report it so cast hooks see it.
-    caster.onKitCast?.('time-barrage');
-    const dx = tx - caster.x, dy = ty - caster.y;
-    const len = Math.sqrt(dx * dx + dy * dy) || 1;
-    const bullet = new Projectile(scene, caster.x, caster.y, 'proj-time-bullet', BULLET_BASE_DMG, owner === 'player');
-    projectiles.add(bullet);
-    bullet.launch((dx / len) * 380, (dy / len) * 380);
-    scene.time.delayedCall(BULLET_LIFE_MS, () => {
-      if (bullet.active) { bullet.setActive(false).setVisible(false); (bullet.body as Phaser.Physics.Arcade.Body).stop(); }
-    });
-    // Recoil at the barrel, brass out the side.
-    const ang = Math.atan2(dy, dx);
-    this.avatar(owner)?.play('punch', ang);
-    this.fx(owner).muzzleFire(caster.x + Math.cos(ang) * 18, caster.y + Math.sin(ang) * 18, ang, 1, 9, HEAT_TONES);
-    const entry: RevolverBullet = {
-      proj: bullet, spawnAt: time,
-      baseDmg: BULLET_BASE_DMG, maxDmg: BULLET_MAX_DMG, rampMs: BULLET_RAMP_MS,
-      shrapnelAccum: 0,
-    };
-    if (owner === 'player') {
-      this.playerRevolverBullets.push(entry);
-      this.playerLastShotAt = time;
-      this.playerAmmo--;
-      if (this.playerAmmo <= 0) this.beginReload('player', time);
-    } else {
-      this.npcRevolverBullets.push(entry);
-      this.npcLastShotAt = time;
-      this.npcAmmo--;
-      if (this.npcAmmo <= 0) this.beginReload('npc', time);
-    }
-  }
-
-  private beginReload(owner: 'player' | 'npc', time: number): void {
-    if (owner === 'player') {
-      this.playerReloading = true; this.playerReloadStart = time; this.playerReloadFailed = false;
-    } else { this.npcReloading = true; this.npcReloadStart = time; }
-  }
-
-  private completeReload(owner: 'player' | 'npc'): void {
-    if (owner === 'player') {
-      this.playerAmmo = 6; this.playerReloading = false; this.playerReloadFailed = false;
-      this.playerReloadDial?.destroy(); this.playerReloadDial = null;
-    } else {
-      this.npcAmmo = 6; this.npcReloading = false;
-    }
-  }
-
-  /**
-   * The bounty count over a marked fighter, printed on a swaying WANTED handbill. Same text and
-   * position as the old floating label; the label object is kept (the hit-pulse tweens it).
-   */
-  private paintBountyTag(side: 'player' | 'npc', count: number, x: number, y: number, time: number): void {
-    const { scene } = this.arena;
-    const tint = side === 'player' ? this.pcol : this.ncol;
-    let label = side === 'player' ? this.playerBountyLabel : this.npcBountyLabel;
-    let tag = side === 'player' ? this.playerBountyTag : this.npcBountyTag;
-    if (count < 1) {
-      label?.setText('');
-      tag?.clear();
-      return;
-    }
-    if (!label) {
-      label = scene.add.text(0, 0, '', {
-        fontFamily: FONT_DISPLAY, fontSize: '9px', color: '#4a2a10', align: 'center', lineSpacing: -2,
-      }).setOrigin(0.5).setDepth(20);
-      if (side === 'player') this.playerBountyLabel = label; else this.npcBountyLabel = label;
-    }
-    if (!tag) {
-      tag = scene.add.graphics().setDepth(19.5);
-      if (side === 'player') this.playerBountyTag = tag; else this.npcBountyTag = tag;
-    }
-    label.setText(`WANTED\nBounty: ${count}`).setPosition(x + Math.sin(time / 1000 * 2.4) * 0.8, y + 1);
-    const w = Math.max(48, label.width + 10), h = label.height + 8;
-    tag.clear();
-    TimeFx.drawBountyTag(tag, tint, x, y, w * label.scaleX, h * label.scaleY, time / 1000);
-  }
-
-  /**
-   * Click+'s perfect-reload window, drawn as a clock face above the character: one gold arc at
-   * 45–55% of the cycle and a hand sweeping onto it. A forfeited window turns the whole dial
-   * red and drops the arc, so a failed reload is unmistakable without reading any text.
-   */
-  private drawReloadDial(time: number, delta: number, px: number, py: number): void {
-    const progress = Math.min(1, (time - this.playerReloadStart) / this.playerReloadDuration);
-    const { scene } = this.arena;
-    const failed = this.playerReloadFailed;
-    if (!this.playerReloadDial) this.playerReloadDial = scene.add.graphics().setDepth(15);
-    this.playerReloadDialT += delta / 1000;
-    const g = this.playerReloadDial;
-    g.clear();
-    TimeFx.drawReloadDial(
-      g, this.pcol, NOON_TONES, px, py - 52, 17, progress, this.playerReloadDialT,
-      failed ? [] : [{ start: PERFECT_ZONE[0], end: PERFECT_ZONE[1], state: 'pending' }],
-      failed,
-    );
-  }
-
-  private isInPerfectZone(time: number): boolean {
-    if (this.playerReloadFailed) return false;
-    const progress = Math.min(1, (time - this.playerReloadStart) / this.playerReloadDuration);
-    return progress >= PERFECT_ZONE[0] && progress <= PERFECT_ZONE[1];
-  }
-
-  private perfectReloadFire(tx: number, ty: number, time: number): void {
-    const { player, scene, projectiles } = this.arena;
-    const dx = tx - player.x, dy = ty - player.y;
-    const len = Math.sqrt(dx * dx + dy * dy) || 1;
-    const chamber = new Projectile(scene, player.x, player.y, 'proj-time-chamber', 0, true);
-    projectiles.add(chamber);
-    chamber.launch((dx / len) * 300, (dy / len) * 300);
-    scene.time.delayedCall(2000, () => {
-      if (chamber.active) {
-        this.detonateChamber(chamber.x, chamber.y);
-        chamber.setActive(false).setVisible(false);
-        (chamber.body as Phaser.Physics.Arcade.Body).stop();
-      }
-    });
-    this.playerReloadDial?.destroy(); this.playerReloadDial = null;
-    this.playerChamberSprite?.destroy(); this.playerChamberSprite = null;
-    this.completeReload('player');
-    // A perfect reload flings the whole loaded cylinder downrange.
-    this.avatar('player')?.play('slam', Math.atan2(dy, dx));
-    this.pfx.muzzleFire(player.x, player.y, Math.atan2(dy, dx), 1.3, 9, NOON_TONES);
-    this.pfx.ring(player.x, player.y, 8, 54, TIME.noon, 380, 3.5, 8);
-    this.arena.recordMasteryStat('perfectReloads', 1);
-    this.arena.showFloatingText(player.x, player.y - 36, 'PERFECT!', '#ffff44');
-  }
-
-  private endBountyAura(owner: 'player' | 'npc'): void {
-    if (owner === 'player') {
-      this.playerBountyAuraActive = false;
-      this.playerBountyAura?.destroy(); this.playerBountyAura = null;
-      if (this.arena.npc.cooldownMult > 1) this.arena.npc.cooldownMult = 1.0;
-      for (const [p, v] of this.playerBountySlowedProjs) if (p.active) (p.body as Phaser.Physics.Arcade.Body).setVelocity(v.vx, v.vy);
-      this.playerBountySlowedProjs.clear();
-    } else {
-      this.npcBountyAuraActive = false;
-      this.npcBountyAura?.destroy(); this.npcBountyAura = null;
-      if (this.arena.player.cooldownMult > 1) this.arena.player.cooldownMult = 1.0;
-      for (const [p, v] of this.npcBountySlowedProjs) if (p.active) (p.body as Phaser.Physics.Arcade.Body).setVelocity(v.vx, v.vy);
-      this.npcBountySlowedProjs.clear();
-    }
-  }
-
-  private doBountyHunterRecast(owner: 'player' | 'npc', time: number): void {
-    const { scene, npc, player } = this.arena;
-    if (owner === 'player') {
-      this.endBountyAura('player');
-      this.npcBountyHunterSlowUntil = time + 5000;
-      this.arena.showFloatingText(npc.x, npc.y - 24, '-25% slow', '#ffaa44');
-      const duration = Math.max(3000, Math.floor(this.playerHighestBountyEver) * 1000);
-      this.playerSpeedAuraActive = true;
-      this.playerSpeedAuraEnd = time + duration;
-      this.playerSpeedAura?.destroy();
-      this.playerSpeedAura = new TimeDial(scene, this.pcol, MINT_TONES, 120, 3, false);
-      this.playerSpeedAuraStart = time;
-      this.avatar('player')?.play('flex');
-      this.pfx.bloom(player.x, player.y, 52, 10, 5, MINT_TONES);
-      this.pfx.ring(player.x, player.y, 14, 120, TIME.mint, 460, 4, 5);
-      player.cooldownMult = 0.5;
-      this.playerReloadDuration = 1500;
-      this.arena.showFloatingText(player.x, player.y - 40, 'BOUNTY HUNTER!', '#44ffaa');
-    } else {
-      this.endBountyAura('npc');
-      this.playerBountyHunterSlowUntil = time + 5000;
-      const duration = Math.max(3000, Math.floor(this.npcHighestBountyEver) * 1000);
-      // NPC speed aura: just set cooldownMult buff duration
-      npc.cooldownMult = 0.5;
-      scene.time.delayedCall(duration, () => { if (npc.cooldownMult < 1) npc.cooldownMult = 1; });
-    }
-  }
-
-  // ── Q+: Rifle.Reload minigame helpers ─────────────────────────────────
-
-  private startRifleReload(time: number): void {
-    this.rifleReloading = true;
-    this.rifleReloadStart = time;
-    this.rifleReloadBarsHit = [false, false, false];
-    this.arena.showFloatingText(this.arena.player.x, this.arena.player.y - 36, 'Reloading…', '#88ffaa');
-  }
-
-  private checkRifleReloadHit(time: number): void {
-    if (!this.rifleReloading) return;
-    if (time - this.rifleReloadStart < 200) return;
-    const progress = (time - this.rifleReloadStart) / this.rifleReloadDuration;
-    for (let i = 0; i < 3; i++) {
-      if (!this.rifleReloadBarsHit[i] && progress >= RIFLE_ZONES[i].start && progress <= RIFLE_ZONES[i].end) {
-        this.rifleReloadBarsHit[i] = true;
-        this.arena.showFloatingText(this.arena.player.x, this.arena.player.y - 42, `✓ ${i + 1}/3`, '#44ff44');
-        return;
-      }
-    }
-  }
-
-  /**
-   * The same clock face as the revolver's, carrying all three windows at once — which is the
-   * point of the shape here. On a bar the third band was always the one you were still walking
-   * toward; on a dial you can see the hand's whole route round the three of them, in frozen
-   * blue so it never reads as the gold revolver reload.
-   */
-  private drawRifleReloadDial(time: number, delta: number, px: number, py: number): void {
-    const progress = Math.min(1, (time - this.rifleReloadStart) / this.rifleReloadDuration);
-    const { scene } = this.arena;
-    if (!this.rifleReloadDial) this.rifleReloadDial = scene.add.graphics().setDepth(15);
-    this.rifleReloadDialT += delta / 1000;
-    const g = this.rifleReloadDial;
-    g.clear();
-    TimeFx.drawReloadDial(
-      g, this.pcol, FROZEN_TONES, px, py - 56, 20, progress, this.rifleReloadDialT,
-      RIFLE_ZONES.map((z, i) => ({
-        start: z.start, end: z.end,
-        state: this.rifleReloadBarsHit[i] ? 'hit' : progress > z.end ? 'missed' : 'pending',
-      })),
-      false,
-    );
-  }
-
-  private destroyRifleReloadDial(): void {
-    this.rifleReloadDial?.destroy(); this.rifleReloadDial = null;
-    this.rifleReloadDialT = 0;
-  }
-
-  private completeRifleReload(success: boolean): void {
-    this.rifleReloading = false;
-    this.destroyRifleReloadDial();
-    if (success) {
-      this.rifleShotsRemaining = 3;
-      this.arena.showFloatingText(this.arena.player.x, this.arena.player.y - 36, 'RELOADED! ×3', '#ffdd44');
-    } else {
-      this.arena.showFloatingText(this.arena.player.x, this.arena.player.y - 36, 'RELOAD FAILED', '#ff4444');
-    }
-  }
-
-  private fireRifle(tx: number, ty: number, time: number): void {
-    if (this.rifleShotsRemaining <= 0) return;
-    this.rifleShotsRemaining--;
-    const { player, npc, scene } = this.arena;
-    const dx = tx - player.x, dy = ty - player.y;
-    const len = Math.sqrt(dx * dx + dy * dy) || 1;
-    const endX = player.x + (dx / len) * 900, endY = player.y + (dy / len) * 900;
-    // Time is stopped, so the shot hangs in the air until it resumes: a held beam with the
-    // dust it knocked loose still sitting in the channel.
-    const gfx = scene.add.graphics().setDepth(8);
-    TimeFx.drawBeam(gfx, this.pcol, FROZEN_TONES, player.x, player.y, endX, endY, 0, 1);
-    const coreGfx = scene.add.graphics().setDepth(9);
-    TimeFx.drawBeam(coreGfx, this.pcol, HEAT_TONES, player.x, player.y, endX, endY, 0, 0.5);
-    this.pfx.muzzleFire(player.x, player.y, Math.atan2(dy, dx), 1.5, 10, FROZEN_TONES);
-    this.avatar('player')?.play('punch', Math.atan2(dy, dx));
-    this.rifleBeams.push({ fromX: player.x, fromY: player.y, toX: endX, toY: endY, npcFrozenX: npc.x, npcFrozenY: npc.y, damage: 25, gfx, coreGfx });
-    if (this.rifleShotsRemaining === 0 && this.arena.hasUpgrade('q')) {
-      this.startRifleReload(scene.time.now);
-    } else {
-      this.arena.showFloatingText(player.x, player.y - 24, `${this.rifleShotsRemaining} shot${this.rifleShotsRemaining !== 1 ? 's' : ''} left`, '#ff8888');
-    }
-  }
-
-  private resolveRifleBeams(): void {
-    const { npc, scene } = this.arena;
-    for (const beam of this.rifleBeams) {
-      if (ptSegDist(npc.x, npc.y, beam.fromX, beam.fromY, beam.toX, beam.toY) <= 30) {
-        npc.takeDamage(beam.damage);
-        this.arena.spawnHitFlash(npc.x, npc.y, this.pcol(0xff4444));
-        // Time resumes and the round arrives all at once.
-        this.pfx.detonate(npc.x, npc.y, 54, { tones: HEAT_TONES, shells: 3, smoke: 2, duration: 420, burn: false });
-        this.arena.recordMasteryStat('rifleHits', 1);
-      }
-      scene.tweens.add({ targets: [beam.gfx, beam.coreGfx], alpha: 0, duration: 350, onComplete: () => { beam.gfx.destroy(); beam.coreGfx.destroy(); } });
-    }
-    this.rifleBeams = [];
-  }
-
-  private spawnTimePuddle(x: number, y: number, owner: 'player' | 'npc'): void {
-    const { scene } = this.arena;
-    this.timePuddles.push({
-      sprite: scene.add.graphics().setDepth(2),
-      expiresAt: scene.time.now + 5000, x, y, radius: 28, owner,
-      t: Math.random() * 10, lifeMs: 5000,
-    });
-  }
-
-  private bestSnapshot(history: PosSnapshot[], targetT: number): PosSnapshot {
-    let best = history[0];
-    for (const s of history) if (Math.abs(s.t - targetT) < Math.abs(best.t - targetT)) best = s;
     return best;
   }
 
-  // ── Mastery — Reputation Repair ───────────────────────────────────────
-  //
-  // A gunslinger's reputation is only worth what the last exchange did to it, and this one
-  // refuses to let a bad exchange stand. Take more than 75 damage inside two seconds and the
-  // last three seconds are simply taken back: your health and your position both revert to the
-  // snapshot the kit was already keeping for Lasso, and the ground you were dragged through
-  // comes up as time puddles. It cannot be aimed and it cannot be held — it fires on the
-  // ledger, which makes the counterplay chipping you down rather than opening on you.
-
-  /** True while the rewind is charged. Drives the rig's tell and the status tray. */
-  private isRepairReady(time: number): boolean {
-    return time - this.repairLastFiredAt >= REPAIR_COOLDOWN_MS;
+  clamp(x: number, y: number, pad = 24): Pt {
+    const b = this.api.bounds;
+    return { x: Phaser.Math.Clamp(x, b.left + pad, b.right - pad), y: Phaser.Math.Clamp(y, b.top + pad, b.bottom - pad) };
   }
 
-  private updateReputationRepair(time: number): void {
-    if (!this.arena.masteryActive || this.arena.elementId !== 'sand') {
-      if (this.repairHits.length) this.repairHits = [];
-      return;
-    }
-    // Only the last two seconds of the ledger can ever add up to a trigger.
-    const cutoff = time - REPAIR_WINDOW_MS;
-    while (this.repairHits.length && this.repairHits[0].at < cutoff) this.repairHits.shift();
+  segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+    const dx = bx - ax, dy = by - ay;
+    const l2 = dx * dx + dy * dy;
+    const u = l2 > 0 ? Phaser.Math.Clamp(((px - ax) * dx + (py - ay) * dy) / l2, 0, 1) : 0;
+    return Math.hypot(px - (ax + dx * u), py - (ay + dy * u));
+  }
 
-    if (!this.isRepairReady(time)) {
-      this.arena.setStatusIndicator('time-repair', {
-        name: 'Reputation Repair', emoji: '⏪', color: TIME.frost, priority: 107,
-        until: this.repairLastFiredAt + REPAIR_COOLDOWN_MS,
-        description: 'Your rewind has been spent. Once it recovers, the next 75 damage inside two seconds is undone.',
-      });
+  angDiff(a: number, b: number): number {
+    let d = a - b;
+    while (d > Math.PI) d -= TAU;
+    while (d < -Math.PI) d += TAU;
+    return d;
+  }
+
+  stat(owner: Owner, key: string, n = 1): void {
+    if (owner === 'player' && this.isTime('player')) this.api.addMasteryStat(key, n);
+  }
+
+  avatarOf(owner: Owner): BaseAvatar | null { return owner === 'player' ? this.playerAvatar : this.npcAvatar; }
+
+  // ── Damage, stun, knockback ────────────────────────────────────────────────
+
+  /**
+   * Every hit Time's own sim decides. Held in the caster's own Full Stop and delivered when time
+   * resumes. Banks evolution damage for the player. Returns what landed (0 while held).
+   */
+  hurt(owner: Owner, t: Fighter, base: number, x: number, y: number, aoe = false): number {
+    if (!this.simulates(owner) || !this.alive(t) || base <= 0) return 0;
+    if (this.stop && this.stop.owner === owner) {
+      this.stop.pending.push({ t, dmg: base, x, y, aoe });
+      return 0;
+    }
+    t.lastDamageOwner = owner;
+    t.lastIncomingDamage = 0;
+    t.takeDamage(Math.max(1, Math.round(base)), { source: this.fighter(owner), sourceX: x, sourceY: y, aoe });
+    const landed = Math.max(0, t.lastIncomingDamage);
+    if (landed > 0 && owner === 'player' && this.isTime('player')) this.xpPending += landed;
+    return landed;
+  }
+
+  /** Hit every foe of `owner` within `r` of (x, y). Returns the bodies it reached. */
+  blast(owner: Owner, x: number, y: number, r: number, dmg: number, except?: Fighter): Fighter[] {
+    const hit: Fighter[] = [];
+    for (const t of this.targetsOf(owner)) {
+      if (t === except) continue;
+      if (Math.hypot(t.x - x, t.y - y) > r + this.bodyR(t) * 0.5) continue;
+      this.hurt(owner, t, dmg, x, y, true);
+      hit.push(t);
+    }
+    if (this.simulates(owner)) this.api.notifyAoe(x, y, r, owner, dmg);
+    return hit;
+  }
+
+  stun(f: Fighter, ms: number, by: Owner): void {
+    if (ms <= 0 || f.unstoppable) return;
+    if (f.netGhost) {
+      if (by === 'player' && f === this.api.npc) this.send(`tmx-st:${Math.round(ms)}`);
       return;
     }
-    this.arena.setStatusIndicator('time-repair', {
-      name: 'Reputation Repair', emoji: '⏪', color: TIME.gold, priority: 107,
-      count: Math.round(this.repairHits.reduce((s, h) => s + h.amount, 0)), suffix: `/${REPAIR_THRESHOLD}`,
-      description: 'Take more than 75 damage inside two seconds and the last three seconds are undone — health, position and all.',
+    f.applyDisarm(ms);
+    f.stunnedUntil = Math.max(f.stunnedUntil, Date.now() + ms);
+    if (f !== this.api.player) f.earthStunnedUntil = Math.max(f.earthStunnedUntil, this.now + ms);
+    const cur = this.stuns.get(f);
+    this.stuns.set(f, { until: Math.max(cur?.until ?? 0, this.now + ms), by });
+  }
+
+  isStunned(f: Fighter): boolean {
+    const s = this.stuns.get(f);
+    return (!!s && this.now < s.until) || f.earthStunnedUntil > this.now || f.stunnedUntil > Date.now();
+  }
+
+  knock(f: Fighter, vx: number, vy: number, ms: number, by: Owner): void {
+    if (f.unstoppable) return;
+    if (f.netGhost) {
+      if (by === 'player' && f === this.api.npc) this.send(`tmx-kb:${Math.round(-vx)}:${Math.round(vy)}:${Math.round(ms)}`);
+      return;
+    }
+    this.yanks.set(f, { vx, vy, until: this.now + ms });
+  }
+
+  /** Send a body `ms` back along its own history. */
+  rewind(f: Fighter, by: Owner, ms = REWIND_MS): void {
+    if (f.unstoppable || !this.alive(f)) return;
+    if (f.netGhost) {
+      if (by === 'player' && f === this.api.npc) this.send('tmx-rw');
+      return;
+    }
+    const h = this.history.get(f);
+    if (!h || h.length === 0) return;
+    const want = this.now - ms;
+    let best = h[0];
+    for (const s of h) if (Math.abs(s.t - want) < Math.abs(best.t - want)) best = s;
+    const fromX = f.x, fromY = f.y;
+    const p = this.clamp(best.x, best.y, this.bodyR(f));
+    f.setPosition(p.x, p.y);
+    (f.body as Phaser.Physics.Arcade.Body | null)?.setVelocity(0, 0);
+    this.gfx(by).rewind(fromX, fromY, p.x, p.y, 6, this.tones(by));
+    this.sfx(by, 'rewind', p.x, 1.1, 0.6);
+  }
+
+  private tickHistory(): void {
+    const now = this.now;
+    if (now < this.historyAt) return;
+    this.historyAt = now + 100;
+    const bodies = new Set<Fighter>([this.api.player, ...this.api.enemies]);
+    if (this.api.npc && !this.api.isInvasion) bodies.add(this.api.npc);
+    for (const f of bodies) {
+      if (!this.alive(f)) continue;
+      let h = this.history.get(f);
+      if (!h) { h = []; this.history.set(f, h); }
+      h.push({ x: f.x, y: f.y, t: now, hp: f.hp });
+      while (h.length && now - h[0].t > 3300) h.shift();
+    }
+    for (const f of [...this.history.keys()]) if (!f.active) this.history.delete(f);
+  }
+
+  private tickStuns(): void {
+    const now = this.now;
+    for (const [f, s] of this.stuns) if (!f.active || now >= s.until) this.stuns.delete(f);
+  }
+
+  private tickYanks(dt: number): void {
+    const now = this.now;
+    for (const [f, y] of this.yanks) {
+      if (!f.active || now >= y.until) { this.yanks.delete(f); continue; }
+      if (f === this.api.player) continue; // the player's is a ridden velocity
+      const p = this.clamp(f.x + y.vx * dt, f.y + y.vy * dt, this.bodyR(f));
+      f.setPosition(p.x, p.y);
+    }
+  }
+
+  // ── Marks: hex, lasers ─────────────────────────────────────────────────────
+
+  hex(f: Fighter, by: Owner, ms: number): void {
+    const cur = this.hexes.get(f);
+    this.hexes.set(f, { by, until: Math.max(cur?.until ?? 0, this.now + ms) });
+  }
+
+  isHexedBy(f: Fighter, by: Owner): boolean {
+    const h = this.hexes.get(f);
+    return !!h && h.by === by && this.now < h.until;
+  }
+
+  laser(f: Fighter, by: Owner, kind: 'purple' | 'red', ms: number): void {
+    const cur = this.lasers.get(f);
+    if (cur && cur.kind === 'red' && kind === 'purple' && cur.until > this.now) {
+      cur.until = Math.max(cur.until, this.now + ms * 0.5);
+      return;
+    }
+    this.lasers.set(f, { by, kind, until: Math.max(cur?.until ?? 0, this.now + ms) });
+  }
+
+  private laserOn(f: Fighter): LaserMark | null {
+    const l = this.lasers.get(f);
+    return l && this.now < l.until ? l : null;
+  }
+
+  // ── R: Time Bubble ─────────────────────────────────────────────────────────
+
+  doR(owner: Owner, tx: number, ty: number): void {
+    const f = this.fighter(owner);
+    if (!this.alive(f)) return;
+    const p = this.clamp(tx, ty, 30);
+    this.spawnBubble(owner, p.x, p.y, 'blue');
+    const av = this.avatarOf(owner);
+    if (av) av.play('flex');
+  }
+
+  spawnBubble(owner: Owner, x: number, y: number, kind: BubbleKind, r = BUBBLE_R): Bubble {
+    const s = this.side(owner);
+    const mine = this.bubbles.filter((b) => b.owner === owner);
+    if (mine.length >= BUBBLE_MAX) this.removeBubble(mine[0], false);
+    const b: Bubble = {
+      id: s.nextBubbleId++, owner, x, y, r, kind, born: this.now, until: this.now + BUBBLE_LIFE_MS,
+      focus: 0, flipAt: -99999, tx: x, ty: y,
+    };
+    this.bubbles.push(b);
+    this.gfx(owner).ring(x, y, 10, r, kind === 'blue' ? ERA_INK.blue : ERA_INK.yellow, 360, 3, 3);
+    this.sfx(owner, 'bubble', x, 0.7, 0.55);
+    this.sfx(owner, 'clock-tick', x, 0.9, 0.4);
+    return b;
+  }
+
+  bubbleById(owner: Owner, id: number): Bubble | undefined {
+    return this.bubbles.find((b) => b.owner === owner && b.id === id);
+  }
+
+  removeBubble(b: Bubble, pop = true): void {
+    const i = this.bubbles.indexOf(b);
+    if (i < 0) return;
+    this.bubbles.splice(i, 1);
+    if (pop) this.gfx(b.owner).ring(b.x, b.y, b.r * 0.6, b.r * 1.2, b.kind === 'blue' ? ERA_INK.blue : ERA_INK.yellow, 320, 2, 3);
+  }
+
+  flipBubble(b: Bubble, relay = true): void {
+    b.kind = b.kind === 'blue' ? 'yellow' : 'blue';
+    b.flipAt = this.now;
+    b.until = Math.max(b.until, this.now + 6000);
+    this.gfx(b.owner).ring(b.x, b.y, b.r * 0.4, b.r, b.kind === 'blue' ? ERA_INK.blue : ERA_INK.yellow, 300, 3, 3);
+    this.sfx(b.owner, 'time-warp', b.x, b.kind === 'yellow' ? 1.3 : 0.8, 0.5);
+    this.stat(b.owner, 'bubbleFlips');
+    if (relay && b.owner === 'player') this.send(`tmx-bs:${b.id}`);
+  }
+
+  knockBubble(b: Bubble, ang: number, dist: number, relay = true): void {
+    const p = this.clamp(b.x + Math.cos(ang) * dist, b.y + Math.sin(ang) * dist, 30);
+    b.tx = p.x; b.ty = p.y;
+    if (relay && b.owner === 'player') this.send(`tmx-bk:${b.id}:${Math.round(this.mx(p.x))}:${Math.round(p.y)}`);
+  }
+
+  moveBubble(b: Bubble, x: number, y: number, relay = true): void {
+    const p = this.clamp(x, y, 30);
+    this.gfx(b.owner).rewind(b.x, b.y, p.x, p.y, 3, this.tones(b.owner));
+    b.x = b.tx = p.x; b.y = b.ty = p.y;
+    b.until = Math.max(b.until, this.now + 4000);
+    if (relay && b.owner === 'player') this.send(`tmx-bm:${b.id}:${Math.round(this.mx(p.x))}:${Math.round(p.y)}`);
+  }
+
+  growBubble(b: Bubble, dr: number, relay = true): void {
+    const r = Math.min(BUBBLE_MAX_R, b.r + dr);
+    if (r === b.r) return;
+    b.r = r;
+    if (relay && b.owner === 'player') this.send(`tmx-bg:${b.id}:${Math.round(r)}`);
+  }
+
+  /** Burst a bubble into a small copy of itself around its owner (cusps, Cowboy focus, Medieval E). */
+  burstBubble(b: Bubble, relay = true): void {
+    this.removeBubble(b);
+    this.giveAura(b.owner, b.kind);
+    this.gfx(b.owner).hands(b.x, b.y, 10, { speed: 160, size: 3, life: 520, depth: 8, tones: this.tones(b.owner) });
+    this.sfx(b.owner, 'bubble', b.x, 1.4, 0.7);
+    if (relay && b.owner === 'player') this.send(`tmx-bb:${b.id}`);
+  }
+
+  giveAura(owner: Owner, kind: BubbleKind): void {
+    this.side(owner).aura = { owner, kind, until: this.now + AURA_MS, born: this.now };
+    const f = this.fighter(owner);
+    if (f) this.gfx(owner).ring(f.x, f.y, 20, AURA_R, kind === 'blue' ? ERA_INK.blue : ERA_INK.yellow, 300, 3, 7);
+  }
+
+  private auraOf(owner: Owner): Aura | null {
+    const a = this.side(owner).aura;
+    if (!a) return null;
+    if (this.now >= a.until || !this.isTime(owner)) { this.side(owner).aura = null; return null; }
+    return a;
+  }
+
+  inside(x: number, y: number, b: Bubble, pad = 0): boolean {
+    return Math.hypot(x - b.x, y - b.y) <= b.r + pad;
+  }
+
+  /** How hard a bubble of `b.owner` bites on `f`. */
+  private strength(b: { owner: Owner }, f: Fighter | null): number {
+    let k = 1;
+    if (this.eraOf(b.owner) === 'medieval' && this.isTime(b.owner)) k *= MEDIEVAL_STRENGTH;
+    if (f && this.isHexedBy(f, b.owner)) k *= HEX_STRENGTH;
+    return k;
+  }
+
+  /** Movement multiplier the bubbles and auras put on a body. */
+  private bubbleSpeed(f: Fighter): number {
+    const s = this.sideOf(f);
+    if (!s || !this.alive(f)) return 1;
+    let m = 1;
+    for (const b of this.bubbles) {
+      if (!this.inside(f.x, f.y, b, this.bodyR(f) * 0.4)) continue;
+      if (b.kind === 'blue' && b.owner !== s) m *= 1 - Math.min(0.85, BLUE_SLOW * this.strength(b, f));
+      else if (b.kind === 'yellow' && b.owner === s && this.isTime(s)) m *= 1 + (YELLOW_HASTE - 1) * this.strength(b, null);
+    }
+    for (const o of BOTH) {
+      const a = this.auraOf(o);
+      if (!a) continue;
+      if (a.kind === 'yellow' && o === s) m *= YELLOW_HASTE;
+      else if (a.kind === 'blue' && o !== s) {
+        const c = this.fighter(o);
+        if (c && Math.hypot(f.x - c.x, f.y - c.y) <= AURA_R + this.bodyR(f)) m *= 1 - AURA_BLUE_SLOW;
+      }
+    }
+    return m;
+  }
+
+  /** Speed multiplier for a Time projectile of `owner` at (x, y) — kit shots and shared ones. */
+  projMult(owner: Owner, x: number, y: number): number {
+    let m = 1;
+    for (const b of this.bubbles) {
+      if (!this.inside(x, y, b)) continue;
+      if (b.kind === 'yellow' && b.owner === owner) m *= YELLOW_PROJ;
+      else if (b.kind === 'blue' && b.owner !== owner) m *= Math.pow(BLUE_PROJ, this.strength(b, null));
+    }
+    for (const o of BOTH) {
+      const a = this.auraOf(o);
+      if (!a) continue;
+      const c = this.fighter(o);
+      if (!c || Math.hypot(x - c.x, y - c.y) > AURA_R) continue;
+      if (a.kind === 'yellow' && o === owner) m *= YELLOW_PROJ;
+      else if (a.kind === 'blue' && o !== owner) m *= AURA_BLUE_PROJ;
+    }
+    return m;
+  }
+
+  /** True while any Full Stop holds the world (every kit shot hangs where it is). */
+  frozen(): boolean { return !!this.stop; }
+
+  /** `owner`'s body is held still by someone else's Full Stop. */
+  stoppedOut(owner: Owner): boolean { return !!this.stop && this.stop.owner !== owner; }
+
+  /** Is `f` inside a bubble of `owner` of this kind? (Cowboy's slow lock decay, WW spin-up.) */
+  inBubble(f: Fighter, owner: Owner | null, kind: BubbleKind): boolean {
+    return this.bubbles.some((b) => b.kind === kind && (owner === null || b.owner === owner) && this.inside(f.x, f.y, b, this.bodyR(f) * 0.4));
+  }
+
+  /** Is the body of `owner` inside one of its own yellow bubbles (or wearing a yellow aura)? */
+  inOwnYellow(owner: Owner): boolean {
+    const f = this.fighter(owner);
+    if (!f) return false;
+    return this.inBubble(f, owner, 'yellow') || this.auraOf(owner)?.kind === 'yellow';
+  }
+
+  private tickBubbles(dt: number): void {
+    const now = this.now;
+    const dms = dt * 1000;
+    for (let i = this.bubbles.length - 1; i >= 0; i--) {
+      const b = this.bubbles[i];
+      if (!this.stop && now >= b.until) { this.removeBubble(b); continue; }
+      if (b.tx !== b.x || b.ty !== b.y) {
+        const k = Math.min(1, dt * 8);
+        b.x += (b.tx - b.x) * k; b.y += (b.ty - b.y) * k;
+        if (Math.hypot(b.tx - b.x, b.ty - b.y) < 0.5) { b.x = b.tx; b.y = b.ty; }
+      }
+    }
+    if (this.stop) return;
+    // Cooldowns run at half speed for enemies in blue, 1.5x for Time in yellow.
+    const bodies = new Set<Fighter>([this.api.player, ...this.api.enemies]);
+    if (this.api.npc && !this.api.isInvasion) bodies.add(this.api.npc);
+    for (const f of bodies) {
+      if (!this.alive(f) || !this.owns(f)) continue;
+      const s = this.sideOf(f);
+      if (!s) continue;
+      let slow = 0, haste = 0;
+      for (const b of this.bubbles) {
+        if (!this.inside(f.x, f.y, b, this.bodyR(f) * 0.4)) continue;
+        if (b.kind === 'blue' && b.owner !== s) slow = Math.max(slow, BUBBLE_CD_RATE * this.strength(b, f));
+        else if (b.kind === 'yellow' && b.owner === s && this.isTime(s)) haste = Math.max(haste, BUBBLE_CD_RATE * this.strength(b, null));
+      }
+      const a = this.auraOf(s);
+      if (a && a.kind === 'yellow') haste = Math.max(haste, BUBBLE_CD_RATE);
+      if (slow > 0 && typeof f.delayCooldowns === 'function') f.delayCooldowns(dms * Math.min(0.9, slow));
+      if (haste > 0 && typeof f.reduceCooldowns === 'function') f.reduceCooldowns(dms * haste);
+      // Husks walk on their own chain: hand them the slow as a field.
+      if (this.api.isInvasion && f !== this.api.player) f.timeSlowMult = this.bubbleSpeed(f);
+    }
+  }
+
+  /** Shared-group shots: scale their speed by the bubbles they are in. */
+  private tickSharedProjectiles(): void {
+    if (this.stop) return;
+    for (const [p] of this.projMults) if (!p.active) this.projMults.delete(p);
+    if (this.bubbles.length === 0 && !this.sides.player.aura && !this.sides.npc.aura && this.projMults.size === 0) return;
+    for (const child of this.api.projectiles.getChildren()) {
+      const p = child as Projectile;
+      if (!p.active) continue;
+      const body = p.body as Phaser.Physics.Arcade.Body | null;
+      if (!body) continue;
+      const want = this.projMult(p.isFromPlayer ? 'player' : 'npc', p.x, p.y);
+      const had = this.projMults.get(p) ?? 1;
+      if (Math.abs(want - had) < 0.001) continue;
+      body.velocity.x *= want / had;
+      body.velocity.y *= want / had;
+      if (want === 1) this.projMults.delete(p); else this.projMults.set(p, want);
+    }
+  }
+
+  private restoreSharedProjectiles(): void {
+    for (const [p, m] of this.projMults) {
+      const body = p.body as Phaser.Physics.Arcade.Body | null;
+      if (p.active && body && m > 0) { body.velocity.x /= m; body.velocity.y /= m; }
+    }
+    this.projMults.clear();
+  }
+
+  // ── F: Anomaly ─────────────────────────────────────────────────────────────
+
+  /** Start gathering the arc (player key-down, or the bot). */
+  beginAnomaly(owner: Owner): void {
+    const s = this.side(owner);
+    if (s.fChargeStart === null) s.fChargeStart = this.now;
+  }
+
+  chargeOf(owner: Owner): number {
+    const s = this.side(owner);
+    return s.fChargeStart === null ? 0 : Phaser.Math.Clamp((this.now - s.fChargeStart) / CUSP_MS, 0, 1);
+  }
+
+  doF(owner: Owner, tx: number, ty: number): void {
+    const s = this.side(owner);
+    const f = this.fighter(owner);
+    let cusp: boolean;
+    if (s.pendingCusp !== null) cusp = s.pendingCusp;
+    else cusp = s.fChargeStart !== null && this.now - s.fChargeStart >= CUSP_MS;
+    s.pendingCusp = null;
+    s.fChargeStart = null;
+    if (!this.alive(f)) return;
+    const ang = Math.atan2(ty - f.y, tx - f.x);
+    this.waves.push({
+      owner, x: f.x + Math.cos(ang) * 24, y: f.y + Math.sin(ang) * 24, ang, cusp, travelled: 0,
+      range: cusp ? CUSP_RANGE : ARC_RANGE, hit: new Set(), hitBubbles: new Set(), live: this.simulates(owner),
     });
-
-    const total = this.repairHits.reduce((s, h) => s + h.amount, 0);
-    if (total > REPAIR_THRESHOLD) this.fireReputationRepair(time);
+    this.sfx(owner, cusp ? 'space-slash' : 'time-warp', f.x, cusp ? 1.2 : 1, 0.65);
+    const av = this.avatarOf(owner);
+    if (av) av.play(cusp ? 'punch' : 'sweep', ang);
   }
 
-  private fireReputationRepair(time: number): void {
-    const { player, scene } = this.arena;
-    if (this.playerPosHistory.length === 0) return;
-    const snap = this.bestSnapshot(this.playerPosHistory, time - REPAIR_REWIND_MS);
-    const fromX = player.x, fromY = player.y;
-
-    this.repairLastFiredAt = time;
-    this.repairHits = [];
-
-    // Health first, so the bar is already right when the body lands.
-    if (snap.hp > player.hp) player.heal(Math.round(snap.hp - player.hp));
-    player.setPosition(snap.x, snap.y);
-    (player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
-
-    // The ground you are being pulled back through comes up as puddles, so a rewind leaves
-    // the field slowed behind it rather than just relocating you.
-    for (let i = 0; i <= REPAIR_PUDDLES; i++) {
-      const p = i / REPAIR_PUDDLES;
-      this.spawnTimePuddle(fromX + (snap.x - fromX) * p, fromY + (snap.y - fromY) * p, 'player');
+  private tickWaves(dt: number): void {
+    for (let i = this.waves.length - 1; i >= 0; i--) {
+      const w = this.waves[i];
+      if (this.frozen()) continue;
+      const sp = (w.cusp ? CUSP_SPEED : ARC_SPEED) * this.projMult(w.owner, w.x, w.y);
+      const ox = w.x, oy = w.y;
+      w.x += Math.cos(w.ang) * sp * dt;
+      w.y += Math.sin(w.ang) * sp * dt;
+      w.travelled += sp * dt;
+      const half = w.cusp ? CUSP_HALF : ARC_HALF;
+      // Bodies.
+      for (const t of this.targetsOf(w.owner)) {
+        if (w.hit.has(t)) continue;
+        if (!this.waveTouches(w, ox, oy, t.x, t.y, this.bodyR(t) + half)) continue;
+        w.hit.add(t);
+        if (w.live) this.waveHit(w, t);
+        this.gfx(w.owner).flash(t.x, t.y, 18, 9, this.tones(w.owner));
+      }
+      // Bubbles (only the caster's sim decides; the replica hears it by relay).
+      if (w.live) {
+        for (const b of [...this.bubbles]) {
+          if (w.hitBubbles.has(b.id)) continue;
+          if (b.owner !== w.owner) continue;
+          if (!this.waveTouches(w, ox, oy, b.x, b.y, b.r * 0.85 + half)) continue;
+          w.hitBubbles.add(b.id);
+          if (w.cusp) this.burstBubble(b);
+          else { this.flipBubble(b); this.knockBubble(b, w.ang, BUBBLE_KNOCK); }
+        }
+      }
+      if (w.travelled >= w.range || !this.api.bounds.contains(w.x, w.y)) this.waves.splice(i, 1);
     }
-
-    this.playerAvatar?.play('raise');
-    this.pfx.rewind(fromX, fromY, snap.x, snap.y, 6, FROZEN_TONES);
-    this.pfx.sunstop(snap.x, snap.y, 110, 12, FROZEN_TONES);
-    this.pfx.ring(snap.x, snap.y, 12, 96, TIME.frost, 480, 4.5, 7);
-    this.pfx.hands(snap.x, snap.y, 8, { speed: 150, size: 3, life: 620, depth: 8, tones: FROZEN_TONES });
-    scene.cameras.main.shake(200, 0.005);
-    this.arena.showFloatingText(snap.x, snap.y - 48, '⏪ REPUTATION REPAIR', '#88aaff');
-    this.arena.showFloatingText(snap.x, snap.y - 32, '−3s', '#ccddff');
   }
 
-  // ── Mastery — Time Bomb ───────────────────────────────────────────────
-  //
-  // Three presses, one key. Throw it, arm it, then land the third press on the beat as the
-  // white ring closes onto the casing for 1.5x. The bomb itself is happy to be forgotten —
-  // its damage climbs from 10 to 50 over 30 seconds and the cooldown runs from the throw, so
-  // the real decision is how long you dare leave it on someone.
+  private waveTouches(w: Wave, ox: number, oy: number, x: number, y: number, reach: number): boolean {
+    return this.segDist(x, y, ox, oy, w.x, w.y) <= reach;
+  }
 
-  private bombSlot(): 'e' | 'r' | 'f' | 'q' | null {
-    for (const s of ['e', 'r', 'f', 'q'] as const) {
-      if (this.arena.masteryBindFor(s) === 'time-bomb') return s;
+  private waveHit(w: Wave, t: Fighter): void {
+    this.hurt(w.owner, t, w.cusp ? CUSP_DMG : ARC_DMG, t.x, t.y);
+    this.rewind(t, w.owner);
+    if (w.cusp) this.poison(t, w.owner, TOX_MS, TOX_IVL);
+  }
+
+  // ── Time Toxin ─────────────────────────────────────────────────────────────
+
+  poison(t: Fighter, by: Owner, ms: number, ivl: number): void {
+    if (!this.alive(t)) return;
+    const cur = this.toxins.get(t);
+    if (cur) {
+      cur.left = Math.max(cur.left, ms);
+      cur.ivl = Math.min(cur.ivl, ivl);
+      cur.by = by;
+    } else {
+      this.toxins.set(t, { by, left: ms, ivl, nextIn: ivl, ticks: 0, total: 0 });
+    }
+    if (t.netGhost && by === 'player' && t === this.api.npc) this.send(`tmx-tx:${Math.round(ms)}:${Math.round(ivl)}`);
+  }
+
+  private tickToxins(dt: number): void {
+    if (this.stop) return;
+    const dms = dt * 1000;
+    for (const [t, x] of this.toxins) {
+      if (!this.alive(t)) { this.toxins.delete(t); continue; }
+      const blue = this.inBubble(t, x.by, 'blue');
+      const yellow = this.inBubble(t, x.by, 'yellow');
+      const mark = this.laserOn(t);
+      if (!mark) x.left -= dms * (blue ? BLUE_TOX_DRAIN : 1);
+      x.nextIn -= dms * (yellow ? YELLOW_TOX_RATE : 1);
+      while (x.nextIn <= 0 && x.left > 0) {
+        x.nextIn += x.ivl;
+        const dmg = (TOX_BASE + TOX_GROW * x.ticks) * (mark?.kind === 'red' ? RED_TOX_MULT : 1);
+        x.ticks++;
+        if (this.simulates(x.by)) {
+          this.hurt(x.by, t, dmg, t.x, t.y);
+          this.stat(x.by, 'toxinTicks');
+        }
+        this.gfx(x.by).hands(t.x, t.y - 6, 2, { speed: 40, size: 2.2, life: 420, depth: 9, fall: 10, tones: this.tones(x.by) });
+      }
+      if (x.left <= 0) this.toxins.delete(t);
+    }
+    // Statuses shown to the local player.
+    const me = this.api.player;
+    const tx = this.toxins.get(me);
+    this.api.setStatusIndicator('time-toxin', tx ? {
+      name: 'Time Toxin', emoji: '☠️', color: ERA_INK.toxin, priority: 108, count: TOX_BASE + TOX_GROW * tx.ticks, suffix: '/tick',
+      description: 'Each tick hits harder than the last. A yellow bubble ticks it twice as often; a blue one burns it out 3x faster.',
+    } : null);
+    const lm = this.laserOn(me);
+    this.api.setStatusIndicator('time-laser', lm ? {
+      name: lm.kind === 'red' ? 'Red Laser' : 'Purple Laser', emoji: '🔆', color: lm.kind === 'red' ? 0xff3355 : 0xb050ff,
+      until: lm.until, priority: 109,
+      description: lm.kind === 'red' ? 'Your damage over time does not run out and hits 50% harder.' : 'Your damage over time does not run out.',
+    } : null);
+  }
+
+  // ── Q: Full Stop ───────────────────────────────────────────────────────────
+
+  doQ(owner: Owner, _tx: number, _ty: number, forced = false): void {
+    const f = this.fighter(owner);
+    if (!this.alive(f) || this.stop) return;
+    void forced;
+    this.stop = { owner, start: this.now, until: this.now + STOP_MS, frozen: new Map(), pending: [] };
+    // The victims: every body of the other side that this sim owns is held for the full stop.
+    for (const t of this.targetsOf(owner)) {
+      if (!this.owns(t)) continue;
+      t.applyDisarm(STOP_MS);
+      t.stunnedUntil = Math.max(t.stunnedUntil, Date.now() + STOP_MS);
+      if (t !== this.api.player) t.earthStunnedUntil = Math.max(t.earthStunnedUntil, this.now + STOP_MS);
+    }
+    const av = this.avatarOf(owner);
+    if (av) av.play('raise');
+    this.gfx(owner).sunstop(f.x, f.y, 170, 12, this.tones(owner));
+    this.sfx(owner, 'time-halt', f.x, 0.8, 1);
+    this.sfx(owner, 'clock-tick', f.x, 0.5, 0.8);
+    this.shake(owner, 280, 0.006);
+  }
+
+  /** Subterfuge's borrowed Time ult. */
+  forceFullStop(owner: Owner): void { this.doQ(owner, 0, 0, true); }
+
+  private tickStop(): void {
+    const st = this.stop;
+    if (!st) return;
+    const now = this.now;
+    // Every shot of the stopped side hangs in the air (new ones too).
+    for (const child of this.api.projectiles.getChildren()) {
+      const p = child as Projectile;
+      if (!p.active) continue;
+      const pOwner: Owner = p.isFromPlayer ? 'player' : 'npc';
+      if (pOwner === st.owner) continue;
+      const body = p.body as Phaser.Physics.Arcade.Body | null;
+      if (!body) continue;
+      if (!st.frozen.has(p)) st.frozen.set(p, { vx: body.velocity.x, vy: body.velocity.y });
+      body.setVelocity(0, 0);
+    }
+    for (const t of this.targetsOf(st.owner)) {
+      if (this.owns(t)) (t.body as Phaser.Physics.Arcade.Body | null)?.setVelocity(0, 0);
+    }
+    if (st.owner === 'player') {
+      this.api.setStatusIndicator('time-stop', {
+        name: 'Full Stop', emoji: '⏸️', color: 0xcccccc, until: st.until, priority: 110,
+        description: 'Time is stopped. Nothing you do moves or lands until it resumes — then every bubble explodes.',
+      });
+    }
+    if (now < st.until) return;
+    this.resume();
+  }
+
+  private resume(): void {
+    const st = this.stop;
+    if (!st) return;
+    this.stop = null;
+    if (st.owner === 'player') this.api.setStatusIndicator('time-stop', null);
+    for (const [p, v] of st.frozen) {
+      const body = p.body as Phaser.Physics.Arcade.Body | null;
+      if (p.active && body) body.setVelocity(v.vx, v.vy);
+    }
+    // Everything held lands at once.
+    for (const h of st.pending) this.hurt(st.owner, h.t, h.dmg, h.x, h.y, h.aoe);
+    // And every bubble goes off.
+    const fx = this.gfx(st.owner);
+    for (const b of this.bubbles.filter((x) => x.owner === st.owner)) {
+      const hit = this.blast(st.owner, b.x, b.y, b.r, STOP_BLAST_DMG);
+      for (const t of hit) {
+        if (!this.simulates(st.owner)) continue;
+        if (b.kind === 'yellow') this.poison(t, st.owner, 5000, 500);
+        else this.poison(t, st.owner, 10000, 1000);
+        this.stat(st.owner, 'stopBlasts');
+      }
+      fx.detonate(b.x, b.y, b.r, { tones: this.tones(st.owner), shells: 3, smoke: 2, duration: 520 });
+      fx.ring(b.x, b.y, b.r * 0.3, b.r * 1.3, b.kind === 'blue' ? ERA_INK.blue : ERA_INK.yellow, 480, 5, 9);
+      this.removeBubble(b, false);
+    }
+    const f = this.fighter(st.owner);
+    if (f) this.sfx(st.owner, 'explosion-medium', f.x, 0.9, 0.8);
+    this.shake(st.owner, 260, 0.009);
+  }
+
+  // ── Evolution ──────────────────────────────────────────────────────────────
+
+  private loadEvolution(): void {
+    const ev = PlayerData.getTimeEvolution();
+    this.xpBank = ev.xp;
+    this.xpPending = 0;
+    this.unlocked = erasUnlocked(ev.xp);
+    this.sides.player.era = Phaser.Math.Clamp(ev.selected, 0, this.unlocked - 1);
+  }
+
+  private flushXp(): void {
+    if (this.xpPending <= 0 || this.now < this.xpFlushAt) return;
+    this.xpFlushAt = this.now + XP_FLUSH_MS;
+    const add = this.xpPending;
+    this.xpPending = 0;
+    this.xpBank += add;
+    this.stat('player', 'eraDamage', Math.round(add));
+    const n = erasUnlocked(this.xpBank);
+    if (n > this.unlocked) {
+      this.unlocked = n;
+      this.setEra('player', n - 1, true);
+    }
+    PlayerData.saveTimeEvolution(add, this.sides.player.era);
+  }
+
+  /** Switch `owner` into era `i` (a cosmetic + weapon swap; the arsenal clears the old era's kit). */
+  setEra(owner: Owner, i: number, fanfare = false, relay = true): void {
+    const s = this.side(owner);
+    i = Phaser.Math.Clamp(Math.round(i), 0, TIME_ERA_COUNT - 1);
+    if (s.era === i) return;
+    this.arsenal.leaveEra(owner);
+    s.era = i;
+    this.arsenal.enterEra(owner);
+    this.barsMode = '';
+    const av = this.avatarOf(owner);
+    if (av instanceof TimeEraAvatar) av.setEra(i);
+    const f = this.fighter(owner);
+    if (f && this.isTime(owner)) {
+      const fx = this.gfx(owner);
+      fx.ring(f.x, f.y, 10, fanfare ? 140 : 70, eraTones(i).lit, fanfare ? 620 : 360, fanfare ? 5 : 3, 9);
+      fx.hands(f.x, f.y, fanfare ? 12 : 5, { speed: 140, size: 3, life: 520, depth: 9, tones: eraTones(i) });
+      this.sfx(owner, fanfare ? 'level-up' : 'clock-tick', f.x, 1, fanfare ? 0.7 : 0.5);
+      if (av) av.play(fanfare ? 'raise' : 'flex');
+    }
+    if (owner === 'player') {
+      if (relay) this.send(`tmx-era:${i}`);
+      PlayerData.saveTimeEvolution(0, i);
+    }
+  }
+
+  /** Space: the next era already reached (wrapping). */
+  cycleEra(): void {
+    const s = this.side('player');
+    if (this.now - s.lastEraSwap < ERA_SWAP_CD || this.unlocked <= 1) return;
+    if (this.arsenal.busy('player')) return;
+    s.lastEraSwap = this.now;
+    this.setEra('player', (s.era + 1) % this.unlocked);
+  }
+
+  private showEraStatus(): void {
+    if (!this.isTime('player')) { this.api.setStatusIndicator('time-era', null); return; }
+    const era = TIME_ERAS[this.sides.player.era];
+    const total = this.xpBank + this.xpPending;
+    const n = erasUnlocked(total);
+    const next = n < TIME_ERA_COUNT ? TIME_ERAS[n].name : null;
+    this.api.setStatusIndicator('time-era', {
+      name: `${era.name} Era`, emoji: '⏱️', color: era.tones.mid, priority: 100,
+      count: next ? Math.floor(eraProgress(total) * 100) : n, suffix: next ? '%' : '/11',
+      description: next
+        ? `Damage you deal fills toward the ${next} era (${Math.floor(eraProgress(total) * 100)}%). Space steps through the ${this.unlocked} eras you have reached.`
+        : 'Every era reached. Space steps through all eleven.',
+    });
+  }
+
+  // ── Mastery: Reputation Repair (passive) ───────────────────────────────────
+
+  private masteryFor(owner: Owner): boolean {
+    return this.isTime(owner) && (owner === 'player' ? this.api.masteryOn() : this.api.npcMasteryOn());
+  }
+
+  private tickRepair(): void {
+    const me = this.api.player;
+    if (!this.masteryFor('player') || !this.alive(me)) {
+      this.repairHits = [];
+      this.lastPlayerHp = me?.hp ?? -1;
+      this.api.setStatusIndicator('time-repair', null);
+      return;
+    }
+    const now = this.now;
+    if (this.lastPlayerHp >= 0 && me.hp < this.lastPlayerHp) this.repairHits.push({ at: now, amount: this.lastPlayerHp - me.hp });
+    this.lastPlayerHp = me.hp;
+    while (this.repairHits.length && this.repairHits[0].at < now - REPAIR_WINDOW_MS) this.repairHits.shift();
+    const ready = now - this.repairLastFiredAt >= REPAIR_COOLDOWN_MS;
+    const total = this.repairHits.reduce((s, h) => s + h.amount, 0);
+    this.api.setStatusIndicator('time-repair', ready ? {
+      name: 'Reputation Repair', emoji: '⏪', color: 0xffdd44, priority: 107, count: Math.round(total), suffix: `/${REPAIR_THRESHOLD}`,
+      description: 'Take more than 75 damage inside two seconds and the last three seconds are undone — health, position and all.',
+    } : {
+      name: 'Reputation Repair', emoji: '⏪', color: 0x88aaff, priority: 107, until: this.repairLastFiredAt + REPAIR_COOLDOWN_MS,
+      description: 'Your rewind has been spent. Once it recovers, the next 75 damage inside two seconds is undone.',
+    });
+    if (ready && total > REPAIR_THRESHOLD) this.fireRepair();
+  }
+
+  private fireRepair(): void {
+    const me = this.api.player;
+    const h = this.history.get(me);
+    if (!h || h.length === 0) return;
+    const want = this.now - REPAIR_REWIND_MS;
+    let snap = h[0];
+    for (const s of h) if (Math.abs(s.t - want) < Math.abs(snap.t - want)) snap = s;
+    const fromX = me.x, fromY = me.y;
+    this.repairLastFiredAt = this.now;
+    this.repairHits = [];
+    if (snap.hp > me.hp) me.heal(Math.round(snap.hp - me.hp));
+    this.lastPlayerHp = me.hp;
+    const p = this.clamp(snap.x, snap.y, this.bodyR(me));
+    me.setPosition(p.x, p.y);
+    (me.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+    // The ground you are hauled back off comes up as a blue bubble.
+    const at = this.clamp(fromX, fromY, 30);
+    this.spawnBubble('player', at.x, at.y, 'blue', BUBBLE_R * 0.8);
+    this.send(`tmx-rb:${Math.round(this.mx(at.x))}:${Math.round(at.y)}`);
+    this.playerAvatar?.play('raise');
+    const fx = this.gfx('player');
+    fx.rewind(fromX, fromY, p.x, p.y, 6, this.tones('player'));
+    fx.sunstop(p.x, p.y, 110, 12, this.tones('player'));
+    this.api.scene.cameras.main.shake(200, 0.005);
+  }
+
+  // ── Mastery: Time Bomb (bindable) ──────────────────────────────────────────
+
+  bombSlotFor(owner: Owner): string | null {
+    if (!this.masteryFor(owner)) return null;
+    for (const s of ['e', 'r', 'f', 'q']) {
+      const bind = owner === 'player' ? this.api.masteryBind(s) : this.api.npcMasteryBind(s);
+      if (bind === BOMB_ID) return s;
     }
     return null;
   }
 
-  getBombCooldownRatio(time: number): number {
-    // A live bomb means the slot is armed for the next press, so the bar reads full.
-    if (this.bombs.player) return 1;
-    return Math.min(1, (time - this.bombLastCastAt) / BOMB_COOLDOWN_MS);
-  }
-
-  /** Damage the bomb has ripened into, before any on-the-beat bonus. */
-  private bombDamage(b: TimeBomb, time: number): number {
+  private bombDamage(b: Bomb): number {
     if (b.phase === 'flight') return BOMB_BASE_DMG;
-    const t = clamp01((time - b.stuckAt) / BOMB_RAMP_MS);
-    return Math.round(BOMB_BASE_DMG + (BOMB_MAX_DMG - BOMB_BASE_DMG) * t);
+    const k = Phaser.Math.Clamp((this.now - b.stuckAt) / BOMB_RAMP_MS, 0, 1);
+    return Math.round(BOMB_BASE_DMG + (BOMB_MAX_DMG - BOMB_BASE_DMG) * k);
   }
 
-  /** Radius of the closing ring — collapses from BOMB_RING_START_R onto the casing. */
-  private bombRingRadius(b: TimeBomb, time: number): number {
-    const t = clamp01((time - b.armedAt) / BOMB_ARM_MS);
-    return BOMB_RING_START_R + (BOMB_BODY_RADIUS - BOMB_RING_START_R) * t;
+  private bombRing(b: Bomb): number {
+    const k = Phaser.Math.Clamp((this.now - b.armedAt) / BOMB_ARM_MS, 0, 1);
+    return BOMB_RING_START_R + (BOMB_BODY_RADIUS - BOMB_RING_START_R) * k;
   }
 
-  private bombOnBeat(b: TimeBomb, time: number): boolean {
-    return b.phase === 'armed' && Math.abs(this.bombRingRadius(b, time) - BOMB_BODY_RADIUS) <= BOMB_PERFECT_TOL;
+  private bombOnBeat(b: Bomb): boolean {
+    return b.phase === 'armed' && Math.abs(this.bombRing(b) - BOMB_BODY_RADIUS) <= BOMB_PERFECT_TOL;
   }
 
-  private tryCastBomb(time: number, mouseX: number, mouseY: number): void {
-    const b = this.bombs.player;
+  /** One press of the bomb key: throw, arm, or detonate. */
+  pressBomb(owner: Owner, tx: number, ty: number): void {
+    const s = this.side(owner);
+    const b = s.bomb;
     if (b) {
-      if (b.phase === 'flight') return;                 // still in the air — nothing to press yet
+      if (b.phase === 'flight') return;
       if (b.phase === 'stuck') {
-        this.armBomb('player', time);
-        this.arena.broadcastMasteryCast('time-bomb-arm');
+        this.armBomb(owner);
+        if (owner === 'player') this.api.broadcast('time-bomb-arm');
         return;
       }
-      this.detonateBomb('player', time, this.bombOnBeat(b, time));
+      const beat = this.bombOnBeat(b);
+      this.detonateBomb(owner, beat);
       return;
     }
-    if (time - this.bombLastCastAt < BOMB_COOLDOWN_MS) return;
-    this.bombLastCastAt = time;
-    this.throwBomb('player', mouseX, mouseY, time);
-    this.arena.broadcastMasteryCast('time-bomb');
+    if (this.now - s.bombLastCastAt < BOMB_COOLDOWN_MS) return;
+    s.bombLastCastAt = this.now;
+    this.throwBomb(owner, tx, ty);
+    if (owner === 'player') this.api.broadcast('time-bomb');
   }
 
-  /** Online replay: the remote time player lobbed a bomb at us. */
-  doNpcTimeBomb(tx: number, ty: number): void {
-    this.discardBomb('npc');
-    this.throwBomb('npc', tx, ty, this.arena.scene.time.now);
+  /** Online replay entry points (`NpcMasteryReplay`). */
+  replayBomb(kind: 'throw' | 'arm' | 'boom' | 'beat', tx: number, ty: number): void {
+    const s = this.side('npc');
+    if (kind === 'throw') { s.bomb = null; this.throwBomb('npc', tx, ty); return; }
+    if (kind === 'arm') { if (s.bomb && s.bomb.phase === 'stuck') this.armBomb('npc'); return; }
+    if (s.bomb) this.detonateBomb('npc', kind === 'beat', false);
   }
 
-  /** Online replay: they armed the bomb riding us — start the ring closing on our sim too. */
-  doNpcTimeBombArm(): void {
-    const b = this.bombs.npc;
-    if (b && b.phase === 'stuck') this.armBomb('npc', this.arena.scene.time.now);
-  }
-
-  /** Online replay: they detonated. Whether it landed on the beat is their call, not ours. */
-  doNpcTimeBombDetonate(onBeat: boolean): void {
-    if (this.bombs.npc) this.detonateBomb('npc', this.arena.scene.time.now, onBeat);
-  }
-
-  private throwBomb(owner: 'player' | 'npc', aimX: number, aimY: number, time: number): void {
-    const { scene } = this.arena;
-    const origin = owner === 'player' ? this.arena.player : this.arena.npc;
-    const ang = Math.atan2(aimY - origin.y, aimX - origin.x);
-    this.bombs[owner] = {
-      owner, phase: 'flight',
-      gfx: scene.add.graphics().setDepth(11),
-      ringGfx: null,
-      x: origin.x + Math.cos(ang) * 20, y: origin.y + Math.sin(ang) * 20,
-      vx: Math.cos(ang) * BOMB_SPEED, vy: Math.sin(ang) * BOMB_SPEED,
-      travelled: 0, stuckAt: time, armedAt: 0, ox: 0, oy: 0,
-      t: 0, tickAccum: 0,
+  private throwBomb(owner: Owner, tx: number, ty: number): void {
+    const f = this.fighter(owner);
+    if (!this.alive(f)) return;
+    const ang = Math.atan2(ty - f.y, tx - f.x);
+    this.side(owner).bomb = {
+      owner, phase: 'flight', x: f.x + Math.cos(ang) * 20, y: f.y + Math.sin(ang) * 20,
+      vx: Math.cos(ang) * BOMB_SPEED, vy: Math.sin(ang) * BOMB_SPEED, travelled: 0, stuckAt: this.now, armedAt: 0,
+      ox: 0, oy: 0, victim: null,
     };
-    this.avatar(owner)?.play('punch', ang);
-    this.fx(owner).muzzleFire(origin.x + Math.cos(ang) * 18, origin.y + Math.sin(ang) * 18, ang, 0.9, 9, NOON_TONES);
-    this.arena.showFloatingText(origin.x, origin.y - 40, '⏱️ TIME BOMB', '#ffcc44');
+    this.avatarOf(owner)?.play('punch', ang);
+    this.sfx(owner, 'grenade-throw', f.x, 1, 0.6);
   }
 
-  private armBomb(owner: 'player' | 'npc', time: number): void {
-    const b = this.bombs[owner];
+  private armBomb(owner: Owner): void {
+    const b = this.side(owner).bomb;
     if (!b) return;
     b.phase = 'armed';
-    b.armedAt = time;
-    b.ringGfx = this.arena.scene.add.graphics().setDepth(12);
-    this.avatar(owner)?.play('flex');
-    this.fx(owner).ring(b.x, b.y, BOMB_RING_START_R, BOMB_RING_START_R + 20, TIME.white, 260, 2, 12);
-    const origin = owner === 'player' ? this.arena.player : this.arena.npc;
-    this.arena.showFloatingText(origin.x, origin.y - 44, '⏱️ ARMED — time it!', '#ffffff');
+    b.armedAt = this.now;
+    this.avatarOf(owner)?.play('flex');
+    this.gfx(owner).ring(b.x, b.y, BOMB_RING_START_R, BOMB_RING_START_R + 20, 0xffffff, 260, 2, 12);
+    this.sfx(owner, 'clock-tick', b.x, 1.4, 0.7);
   }
 
-  private updateTimeBombs(time: number, delta: number): void {
-    for (const owner of ['player', 'npc'] as const) {
-      const b = this.bombs[owner];
+  private tickBombs(dt: number): void {
+    for (const owner of BOTH) {
+      const s = this.side(owner);
+      const b = s.bomb;
       if (!b) continue;
-      const victim = owner === 'player' ? this.arena.npc : this.arena.player;
-      b.t += delta / 1000;
-
       if (b.phase === 'flight') {
-        const step = delta / 1000;
-        b.x += b.vx * step; b.y += b.vy * step;
-        b.travelled += Math.hypot(b.vx, b.vy) * step;
-
-        if (victim.active && victim.hp > 0
-            && Phaser.Math.Distance.Between(b.x, b.y, victim.x, victim.y) <= BOMB_STICK_RADIUS) {
-          this.stickBomb(b, victim, time);
+        if (this.frozen()) continue;
+        b.x += b.vx * dt; b.y += b.vy * dt;
+        b.travelled += BOMB_SPEED * dt;
+        const v = this.nearest(this.targetsOf(owner), b.x, b.y, BOMB_STICK_RADIUS + 10);
+        if (v) {
+          b.phase = 'stuck'; b.stuckAt = this.now; b.victim = v;
+          const a = Math.atan2(b.y - v.y, b.x - v.x);
+          b.ox = Math.cos(a) * 14; b.oy = Math.sin(a) * 14 - 6;
+          this.gfx(owner).flash(b.x, b.y, 16, 11, this.tones(owner));
+          this.sfx(owner, 'trap-snap', b.x, 1.2, 0.6);
         } else if (b.travelled >= BOMB_RANGE) {
-          this.fx(owner).smoke(b.x, b.y, 3, 16);
-          const origin = owner === 'player' ? this.arena.player : this.arena.npc;
-          this.arena.showFloatingText(origin.x, origin.y - 40, 'MISSED', '#886644');
-          this.discardBomb(owner);
+          s.bomb = null;
           continue;
         }
       } else {
-        // Riding the victim: if they died the bomb goes with them.
-        if (!victim.active || victim.hp <= 0) { this.discardBomb(owner); continue; }
-        b.x = victim.x + b.ox;
-        b.y = victim.y + b.oy;
-      }
-
-      const heat = b.phase === 'flight' ? 0 : clamp01((time - b.stuckAt) / BOMB_RAMP_MS);
-
-      // A tick of clock hands every second, faster as it ripens — it is audibly running.
-      if (b.phase !== 'flight') {
-        b.tickAccum += delta;
-        const period = 1000 - 600 * heat;
-        if (b.tickAccum >= period) {
-          b.tickAccum -= period;
-          this.fx(owner).hands(b.x, b.y, 1, {
-            speed: 40, size: 2, life: 420, depth: 11, fall: 10,
-            tones: heat > 0.5 ? HEAT_TONES : tonesFor(owner),
+        const v = b.victim;
+        if (!this.alive(v)) { s.bomb = null; continue; }
+        b.x = v.x + b.ox; b.y = v.y + b.oy;
+        if (b.phase === 'armed' && this.now - b.armedAt >= BOMB_ARM_MS) { this.detonateBomb(owner, false); continue; }
+        if (owner === 'npc' && v === this.api.player) {
+          this.api.setStatusIndicator('time-bomb', {
+            name: 'Time Bomb', emoji: '⏱️', color: 0xff4422, priority: 108, count: this.bombDamage(b), suffix: ' dmg',
+            description: 'A time bomb is strapped to you. The longer it rides, the harder it hits when it goes off.',
           });
         }
       }
+    }
+    if (!this.sides.npc.bomb) this.api.setStatusIndicator('time-bomb', null);
+  }
 
-      b.gfx.clear();
-      TimeFx.drawBomb(b.gfx, this.col(owner), tonesFor(owner), b.x, b.y, BOMB_BODY_RADIUS, b.t, heat, 1);
+  private detonateBomb(owner: Owner, onBeat: boolean, relay = true): void {
+    const s = this.side(owner);
+    const b = s.bomb;
+    if (!b) return;
+    const dmg = Math.round(this.bombDamage(b) * (onBeat ? BOMB_PERFECT_MULT : 1));
+    this.blast(owner, b.x, b.y, BOMB_AOE_RADIUS, dmg);
+    const fx = this.gfx(owner);
+    fx.detonate(b.x, b.y, BOMB_AOE_RADIUS, { tones: this.tones(owner), shells: 3, smoke: 2, duration: 520 });
+    if (onBeat) fx.ring(b.x, b.y, BOMB_BODY_RADIUS, BOMB_AOE_RADIUS * 1.5, 0xffffff, 420, 5, 13);
+    this.sfx(owner, 'explosion-medium', b.x, onBeat ? 1.2 : 1, 0.8);
+    this.shake(owner, 180, 0.007);
+    s.bomb = null;
+    if (relay && owner === 'player') this.api.broadcast(onBeat ? 'time-bomb-boom-perfect' : 'time-bomb-boom');
+  }
 
-      if (b.phase === 'armed' && b.ringGfx) {
-        b.ringGfx.clear();
-        TimeFx.drawTimingRing(b.ringGfx, this.col(owner), b.x, b.y,
-          this.bombRingRadius(b, time), b.t, this.bombOnBeat(b, time));
-        // Left alone, the ring lands and the bomb goes off by itself — no bonus for waiting.
-        if (time - b.armedAt >= BOMB_ARM_MS) { this.detonateBomb(owner, time, false); continue; }
+  private bombRatio(owner: Owner): number {
+    const s = this.side(owner);
+    if (s.bomb) return 1;
+    return Math.min(1, (this.now - s.bombLastCastAt) / BOMB_COOLDOWN_MS);
+  }
+
+  // ── Click / E (the arsenal does the work) ──────────────────────────────────
+
+  doClick(owner: Owner, tx: number, ty: number): void {
+    if (!this.alive(this.fighter(owner))) return;
+    this.arsenal.click(owner, tx, ty);
+  }
+
+  doE(owner: Owner, tx: number, ty: number): void {
+    const f = this.fighter(owner);
+    if (!this.alive(f)) return;
+    this.arsenal.heavy(owner, tx, ty);
+  }
+
+  // ── Lifecycle ──────────────────────────────────────────────────────────────
+
+  reset(): void {
+    this.bankXpQuietly();
+    this.restoreSharedProjectiles();
+    if (this.stop) {
+      for (const [p, v] of this.stop.frozen) {
+        const body = p.body as Phaser.Physics.Arcade.Body | null;
+        if (p.active && body) body.setVelocity(v.vx, v.vy);
       }
+    }
+    this.arsenal.reset();
+    this.sides = { player: makeSide(), npc: makeSide() };
+    this.bubbles = [];
+    this.waves = [];
+    this.toxins.clear();
+    this.hexes.clear();
+    this.lasers.clear();
+    this.stuns.clear();
+    this.yanks.clear();
+    this.history.clear();
+    this.stop = null;
+    this.historyAt = 0;
+    this.t = 0;
+    this.barsMode = '';
+    this.repairHits = [];
+    this.repairLastFiredAt = -REPAIR_COOLDOWN_MS;
+    this.lastPlayerHp = -1;
+    this.eraSyncAt = 0;
+    this.fxBy = { player: null, npc: null };
+    this.playerAvatar?.destroy(); this.playerAvatar = null;
+    this.npcAvatar?.destroy(); this.npcAvatar = null;
+    this.destroyLayers();
+    this.loadEvolution();
+    this.npcEraChosen = false;
+  }
 
-      // Only the bomb strapped to *you* belongs in your status tray.
-      if (owner === 'npc' && b.phase !== 'flight') {
-        this.arena.setStatusIndicator('time-bomb', {
-          name: 'Time Bomb', emoji: '⏱️', color: TIME.heat, priority: 108,
-          count: this.bombDamage(b, time), suffix: ' dmg',
-          description: 'A time bomb is strapped to you. The longer it rides, the harder it hits when it goes off.',
-        });
+  private npcEraChosen = false;
+
+  /** A bot picks an era by difficulty; a remote player's arrives by relay. */
+  private chooseNpcEra(): void {
+    if (this.npcEraChosen || !this.isTime('npc')) return;
+    this.npcEraChosen = true;
+    if (this.api.isOnline) return;
+    const top = Math.min(TIME_ERA_COUNT - 1, 3 + this.api.npcLevel * 2);
+    this.sides.npc.era = Phaser.Math.Between(0, top);
+    this.arsenal.enterEra('npc');
+  }
+
+  private destroyLayers(): void {
+    for (const g of [this.groundGfx, this.bodyGfx, this.airGfx, this.uiGfx, this.overlayGfx]) g?.destroy();
+    this.groundGfx = this.bodyGfx = this.airGfx = this.uiGfx = this.overlayGfx = null;
+  }
+
+  private ensureLayers(): void {
+    const { scene } = this.api;
+    if (!this.groundGfx) this.groundGfx = scene.add.graphics().setDepth(2.6);
+    if (!this.bodyGfx) this.bodyGfx = scene.add.graphics().setDepth(4.9);
+    if (!this.airGfx) this.airGfx = scene.add.graphics().setDepth(9.6);
+    if (!this.uiGfx) this.uiGfx = scene.add.graphics().setDepth(10.2);
+    if (!this.overlayGfx) this.overlayGfx = scene.add.graphics().setDepth(8.8).setScrollFactor(0);
+  }
+
+  private makeAvatar(owner: Owner): BaseAvatar {
+    return makeSkinAvatar(this.api.skinId(owner), this.api.scene)
+      ?? new TimeEraAvatar(this.api.scene, this.col(owner), this.side(owner).era);
+  }
+
+  private ensureAvatars(): void {
+    if (this.isTime('player') && !this.playerAvatar) this.playerAvatar = this.makeAvatar('player');
+    if (!this.isTime('player') && this.playerAvatar) { this.playerAvatar.destroy(); this.playerAvatar = null; }
+    if (this.isTime('npc') && !this.npcAvatar) this.npcAvatar = this.makeAvatar('npc');
+    if (!this.isTime('npc') && this.npcAvatar) { this.npcAvatar.destroy(); this.npcAvatar = null; }
+  }
+
+  private updateAvatars(delta: number): void {
+    for (const owner of BOTH) {
+      const av = this.avatarOf(owner);
+      if (!av) continue;
+      const f = this.fighter(owner);
+      const ang = this.aimAngle(owner);
+      av.setFacing(ang);
+      av.setMastered(this.masteryFor(owner));
+      if (av instanceof TimeEraAvatar) {
+        av.setEra(this.side(owner).era);
+        av.setFrozen(this.stoppedOut(owner));
+        av.setHidden(this.arsenal.hidden(owner));
       }
+      const hold = this.side(owner).fChargeStart !== null ? 'charge' : this.arsenal.hold(owner);
+      av.setHold(hold, ang);
+      const vis = this.alive(f) && !this.arsenal.hidden(owner) ? 1 : 0;
+      av.update(delta, f?.x ?? 0, f?.y ?? 0, vis);
     }
   }
 
-  private stickBomb(b: TimeBomb, victim: Fighter, time: number): void {
-    b.phase = 'stuck';
-    b.stuckAt = time;
-    b.tickAccum = 0;
-    // Lands where it hit, so it reads as stuck to that side of them rather than centred.
-    const ang = Math.atan2(b.y - victim.y, b.x - victim.x);
-    b.ox = Math.cos(ang) * 14;
-    b.oy = Math.sin(ang) * 14 - 6;
-    const fx = this.fx(b.owner);
-    fx.flash(b.x, b.y, 16, 11, NOON_TONES);
-    fx.ring(b.x, b.y, 8, 40, TIME.gold, 320, 2, 11);
-    this.arena.spawnHitFlash(victim.x, victim.y, this.col(b.owner)(TIME.gold));
-    this.arena.showFloatingText(victim.x, victim.y - 40, '⏱️ STUCK!', '#ffdd44');
+  private anyTime(): boolean { return BOTH.some((o) => this.isTime(o)); }
+
+  private idle(): boolean {
+    if (this.anyTime()) return false;
+    if (this.playerAvatar || this.npcAvatar) return false;
+    return !(this.bubbles.length || this.waves.length || this.toxins.size || this.stuns.size || this.yanks.size
+      || this.stop || this.arsenal.active() || this.sides.player.bomb || this.sides.npc.bomb);
   }
 
-  private detonateBomb(owner: 'player' | 'npc', time: number, onBeat: boolean): void {
-    const b = this.bombs[owner];
-    if (!b) return;
-    const damage = Math.round(this.bombDamage(b, time) * (onBeat ? BOMB_PERFECT_MULT : 1));
-    const heat = clamp01((time - b.stuckAt) / BOMB_RAMP_MS);
-    const fx = this.fx(owner);
+  update(_time: number, delta: number): void {
+    if (this.idle()) {
+      if (this.groundGfx) {
+        this.destroyLayers();
+        for (const id of ['time-era', 'time-toxin', 'time-laser', 'time-stop', 'time-repair', 'time-bomb', 'time-drone']) this.api.setStatusIndicator(id, null);
+      }
+      return;
+    }
+    const dt = Math.min(0.05, delta / 1000);
+    this.t += dt;
+    this.ensureLayers();
+    this.chooseNpcEra();
+    this.ensureAvatars();
+    this.tickHistory();
+    this.tickStop();
+    this.tickBubbles(dt);
+    this.tickSharedProjectiles();
+    this.tickWaves(dt);
+    this.arsenal.tick(dt);
+    this.tickToxins(dt);
+    this.tickBombs(dt);
+    this.tickStuns();
+    this.tickYanks(dt);
+    this.tickRepair();
+    for (const [f, h] of this.hexes) if (!f.active || this.now >= h.until) this.hexes.delete(f);
+    for (const [f, l] of this.lasers) if (!f.active || this.now >= l.until) this.lasers.delete(f);
+    for (const o of BOTH) this.auraOf(o);
+    if (this.isTime('player')) {
+      this.flushXp();
+      if (this.online && this.now >= this.eraSyncAt) {
+        this.eraSyncAt = this.now + ERA_SYNC_MS;
+        this.send(`tmx-era:${this.sides.player.era}`);
+      }
+    }
+    this.showEraStatus();
+    this.relabelBars();
+    this.draw();
+    this.updateAvatars(delta);
+  }
 
-    this.arena.dealAoeDamageFromOwner(b.x, b.y, BOMB_AOE_RADIUS, damage, owner);
-    fx.detonate(b.x, b.y, BOMB_AOE_RADIUS, {
-      tones: HEAT_TONES, shells: 3, smoke: 2, duration: 460 + Math.round(heat * 220),
+  /** The tray: Click and E carry the era's weapon names. */
+  private relabelBars(): void {
+    if (!this.isTime('player')) { this.barsMode = ''; return; }
+    const era = TIME_ERAS[this.sides.player.era];
+    const mode = `${era.id}|${this.arsenal.label('player') ?? ''}`;
+    if (mode === this.barsMode) return;
+    this.barsMode = mode;
+    this.api.abilityBars.forEach((bar) => {
+      const ab = sandElement.abilities.find((a) => a.id === bar.abilityId);
+      if (!ab) return;
+      let name = ab.name;
+      if (ab.id === TIME_ID.click) name = `${era.click}`;
+      if (ab.id === TIME_ID.e) name = this.arsenal.label('player') ?? era.e;
+      bar.lbl?.setText(`${ab.displayKey}  ${name}`);
+      if (ab.id === TIME_ID.click) bar.desc?.setText(era.clickText);
+      if (ab.id === TIME_ID.e) bar.desc?.setText(era.eText);
     });
-    fx.hands(b.x, b.y, 6 + Math.round(heat * 8), { speed: 190, size: 3.6, life: 620, depth: 12, tones: HEAT_TONES });
-    if (onBeat) {
-      // The bonus gets its own read: a second front snapping out on the beat you hit.
-      fx.ring(b.x, b.y, BOMB_BODY_RADIUS, BOMB_AOE_RADIUS * 1.5, TIME.white, 420, 5, 13);
-      fx.flash(b.x, b.y, BOMB_AOE_RADIUS * 0.6, 13, NOON_TONES);
-    }
-    this.arena.showFloatingText(b.x, b.y - 46,
-      onBeat ? '⏱️ ON THE BEAT! ×1.5' : '💥 TIME BOMB', onBeat ? '#ffffff' : '#ff6633');
-
-    if (owner === 'player') this.arena.broadcastMasteryCast(onBeat ? 'time-bomb-boom-perfect' : 'time-bomb-boom');
-    this.discardBomb(owner);
   }
 
-  /** Tears a bomb down without setting it off — miss, victim death, or match restart. */
-  private discardBomb(owner: 'player' | 'npc'): void {
-    const b = this.bombs[owner];
-    if (!b) return;
-    b.gfx.destroy();
-    b.ringGfx?.destroy();
-    this.bombs[owner] = null;
-    if (owner === 'npc') this.arena.setStatusIndicator('time-bomb', null);
+  // ── Drawing ────────────────────────────────────────────────────────────────
+
+  private draw(): void {
+    const gg = this.groundGfx, bg = this.bodyGfx, ag = this.airGfx, ug = this.uiGfx, og = this.overlayGfx;
+    if (!gg || !bg || !ag || !ug || !og) return;
+    gg.clear(); bg.clear(); ag.clear(); ug.clear(); og.clear();
+    const now = this.now;
+    const t = this.t;
+
+    for (const b of this.bubbles) {
+      const age = (now - b.born) / 300;
+      const fade = this.stop ? 1 : Phaser.Math.Clamp((b.until - now) / 800, 0, 1);
+      const flip = Phaser.Math.Clamp(1 - (now - b.flipAt) / 400, 0, 1);
+      drawBubble(gg, ag, this.col(b.owner), b.x, b.y, b.r * Math.min(1, age), b.kind, t, fade, flip, b.focus / 50, this.stop?.owner === b.owner);
+    }
+    for (const o of BOTH) {
+      const a = this.auraOf(o);
+      const f = this.fighter(o);
+      if (!a || !f || !this.alive(f)) continue;
+      const fade = Phaser.Math.Clamp((a.until - now) / 600, 0, 1);
+      drawBubble(gg, ag, this.col(o), f.x, f.y, AURA_R, a.kind, t, fade, 0, 0, false, true);
+    }
+
+    this.arsenal.draw(gg, bg, ag, ug);
+
+    for (const w of this.waves) {
+      const k = Phaser.Math.Clamp(w.travelled / w.range, 0, 1);
+      drawWave(ag, this.col(w.owner), this.tones(w.owner), w.x, w.y, w.ang, w.cusp, k, t);
+    }
+    for (const o of BOTH) {
+      const s = this.side(o);
+      const f = this.fighter(o);
+      if (s.fChargeStart === null || !this.alive(f)) continue;
+      const av = this.avatarOf(o);
+      const hand = av ? av.handPos(1) : { x: f.x, y: f.y };
+      drawWaveCharge(ag, this.col(o), this.tones(o), hand.x, hand.y, this.aimAngle(o), this.chargeOf(o), t);
+    }
+
+    for (const [f, x] of this.toxins) {
+      if (!this.alive(f) || f.forceInvisible) continue;
+      drawToxin(ag, f.x, f.y, this.bodyR(f), x.ticks, t);
+    }
+    for (const [f, l] of this.lasers) {
+      if (!this.alive(f) || f.forceInvisible || now >= l.until) continue;
+      drawLaserMark(ag, f.x, f.y, this.bodyR(f), l.kind, t);
+    }
+    for (const [f, h] of this.hexes) {
+      if (!this.alive(f) || f.forceInvisible || now >= h.until) continue;
+      ag.lineStyle(1.5, ERA_INK.hex, 0.7);
+      for (let i = 0; i < 3; i++) {
+        const a = t * 2 + (i / 3) * TAU;
+        ag.strokeCircle(f.x + Math.cos(a) * (this.bodyR(f) + 6), f.y - 4 + Math.sin(a) * 6, 2.4);
+      }
+    }
+
+    for (const o of BOTH) {
+      const b = this.side(o).bomb;
+      if (!b) continue;
+      const heat = b.phase === 'flight' ? 0 : Phaser.Math.Clamp((now - b.stuckAt) / BOMB_RAMP_MS, 0, 1);
+      drawBomb(ag, this.col(o), b.x, b.y, BOMB_BODY_RADIUS, t, heat);
+      if (b.phase === 'armed') drawTimingRing(ug, b.x, b.y, this.bombRing(b), t, this.bombOnBeat(b));
+    }
+
+    if (this.stop) {
+      const k = Math.min(Phaser.Math.Clamp((now - this.stop.start) / 300, 0, 1), Phaser.Math.Clamp((this.stop.until - now) / 400, 0, 1));
+      drawStopOverlay(og, this.api.width, this.api.height, k, (now - this.stop.start) / STOP_MS);
+    }
+  }
+
+  // ── Input ──────────────────────────────────────────────────────────────────
+
+  claimsSpace(): boolean { return this.isTime('player'); }
+
+  handleInput(_time: number, pointer: Phaser.Input.Pointer, mouseX: number, mouseY: number): void {
+    if (!this.isTime('player')) return;
+    const p = this.api.player;
+    const s = this.side('player');
+    const down = pointer.leftButtonDown();
+    const pressed = down && !s.ptrWasDown;
+    const released = !down && s.ptrWasDown;
+    s.ptrWasDown = down;
+    if (!this.alive(p)) { s.fChargeStart = null; return; }
+    const ctx = (): CastContext => this.api.buildPlayerContext(mouseX, mouseY);
+    const just = (k: Phaser.Input.Keyboard.Key): boolean => Phaser.Input.Keyboard.JustDown(k);
+    const { eKey, rKey, fKey, qKey, spaceKey } = this.api;
+    const denied = (): void => Sfx.play('ui-denied', { volume: 0.3 });
+    const bombSlot = this.bombSlotFor('player');
+
+    if (just(spaceKey)) this.cycleEra();
+
+    this.arsenal.pointer('player', down, pressed, released, ctx, mouseX, mouseY);
+    const locked = this.arsenal.locksAbilities('player');
+
+    const slot = (key: Phaser.Input.Keyboard.Key, name: string, cast: () => void): void => {
+      if (!just(key)) return;
+      if (bombSlot === name) { this.pressBomb('player', mouseX, mouseY); return; }
+      if (locked) { denied(); return; }
+      cast();
+    };
+
+    slot(eKey, 'e', () => {
+      if (this.arsenal.recastE('player', mouseX, mouseY)) return;
+      if (!p.castAbility(TIME_ID.e, ctx())) denied();
+    });
+    slot(rKey, 'r', () => { if (!p.castAbility(TIME_ID.r, ctx())) denied(); });
+    slot(qKey, 'q', () => { if (!p.castAbility(TIME_ID.q, ctx())) denied(); });
+
+    // F: hold to gather, release to throw.
+    if (bombSlot === 'f') {
+      if (just(fKey)) this.pressBomb('player', mouseX, mouseY);
+    } else if (fKey.isDown) {
+      if (s.fChargeStart === null && just(fKey)) {
+        if (locked || p.getCooldownRatio(TIME_ID.f) < 1) denied();
+        else this.beginAnomaly('player');
+      }
+    } else if (s.fChargeStart !== null) {
+      const cusp = this.now - s.fChargeStart >= CUSP_MS;
+      this.send(`tmx-fk:${cusp ? 1 : 0}`);
+      if (!p.castAbility(TIME_ID.f, ctx())) { s.fChargeStart = null; denied(); }
+    }
+  }
+
+  // ── Registry hooks ─────────────────────────────────────────────────────────
+
+  private moveOf(owner: Owner): Yank | 'held' | null {
+    const f = this.fighter(owner);
+    if (!f) return null;
+    if (this.stoppedOut(owner)) return 'held';
+    const st = this.stuns.get(f);
+    if (st && this.now < st.until) return 'held';
+    if (this.isTime(owner)) {
+      const m = this.arsenal.moveOf(owner);
+      if (m) return m;
+    }
+    return this.yanks.get(f) ?? null;
+  }
+
+  playerVelocity(_speed: number): { vx: number; vy: number } | null {
+    const m = this.moveOf('player');
+    if (!m) return null;
+    if (m === 'held') return { vx: 0, vy: 0 };
+    return { vx: m.vx, vy: m.vy };
+  }
+
+  isPlayerControlLost(): boolean { return !!this.moveOf('player'); }
+
+  locksNpc(): boolean {
+    const n = this.api.npc;
+    if (!n || !this.owns(n)) return false;
+    return !!this.moveOf('npc');
+  }
+
+  npcBlinded(): boolean { return this.arsenal.hidden('player'); }
+
+  getPlayerSpeedMult(): number {
+    const p = this.api.player;
+    if (!p) return 1;
+    let m = this.bubbleSpeed(p);
+    if (this.isTime('player')) m *= this.arsenal.speedMult('player');
+    return m;
+  }
+
+  getNpcSpeedMult(): number {
+    const n = this.api.npc;
+    if (!n || this.api.isInvasion) return 1;
+    let m = this.bubbleSpeed(n);
+    if (this.isTime('npc')) m *= this.arsenal.speedMult('npc');
+    return m;
+  }
+
+  blocksProjectile(proj: Projectile): boolean { return this.arsenal.blocksProjectile(proj); }
+
+  notifyAoeDamage(x: number, y: number, radius: number, attacker: Owner, damage: number): void {
+    this.arsenal.notifyAoe(x, y, radius, attacker, damage);
+  }
+
+  getBarRatio(abilityId: string, _time: number): number | null {
+    if (!this.isTime('player')) return null;
+    if (abilityId === BOMB_ID) return this.bombRatio('player');
+    if (abilityId === TIME_ID.f && this.sides.player.fChargeStart !== null) return this.chargeOf('player');
+    return this.arsenal.barRatio('player', abilityId);
+  }
+
+  cancelCharges(f: Fighter): string[] {
+    const out: string[] = [];
+    for (const o of BOTH) {
+      if (this.fighter(o) !== f) continue;
+      const s = this.side(o);
+      if (s.fChargeStart !== null) { s.fChargeStart = null; out.push('Anomaly'); }
+      out.push(...this.arsenal.cancel(o));
+    }
+    return out;
+  }
+
+  /** Online pseudo-casts, all `tmx-`. Coordinates arrive in the sender's frame (mirrored here). */
+  replayNet(id: string): boolean {
+    if (!id.startsWith('tmx-')) return false;
+    if (id.startsWith('tmx-a')) return this.arsenal.replayNet(id);
+    const [head, ...rest] = id.split(':');
+    const n = (i: number): number => Number(rest[i]) || 0;
+    const me = this.api.player;
+    const bub = (): Bubble | undefined => this.bubbleById('npc', n(0));
+    switch (head) {
+      case 'tmx-era': this.setEra('npc', n(0), false, false); break;
+      case 'tmx-fk': this.side('npc').pendingCusp = n(0) === 1; break;
+      case 'tmx-bs': { const b = bub(); if (b) this.flipBubble(b, false); break; }
+      case 'tmx-bb': { const b = bub(); if (b) this.burstBubble(b, false); break; }
+      case 'tmx-bk': { const b = bub(); if (b) { const p = this.clamp(this.mx(n(1)), n(2), 30); b.tx = p.x; b.ty = p.y; } break; }
+      case 'tmx-bm': { const b = bub(); if (b) this.moveBubble(b, this.mx(n(1)), n(2), false); break; }
+      case 'tmx-bg': { const b = bub(); if (b) b.r = Math.min(BUBBLE_MAX_R, n(1)); break; }
+      case 'tmx-rb': this.spawnBubble('npc', this.mx(n(0)), n(1), 'blue', BUBBLE_R * 0.8); break;
+      // Applied by our own sim to our own body.
+      case 'tmx-st': if (this.alive(me)) this.stun(me, n(0), 'npc'); break;
+      case 'tmx-kb': if (this.alive(me)) this.knock(me, n(0), n(1), n(2), 'npc'); break;
+      case 'tmx-rw': if (this.alive(me)) this.rewind(me, 'npc'); break;
+      case 'tmx-tx': if (this.alive(me)) this.poison(me, 'npc', n(0), n(1) || TOX_IVL); break;
+    }
+    return true;
+  }
+
+  // ── Bot ────────────────────────────────────────────────────────────────────
+  // Synergies (the bot synergy contract), every geometry check kit-side:
+  //   Bubble → Full Stop: Q when the target stands in our bubbles, and drop more bubbles on the
+  //     frozen target while time is stopped (they all go off on resume) — `npcStopValue`.
+  //   Cusp → toxin → yellow: once the target is poisoned, flip the bubble it stands in to yellow
+  //     with an arc so the toxin ticks twice as fast — `npcFlipForToxin`.
+  //   Arc → yellow haste: a blue bubble we are fighting inside is flipped to yellow for us —
+  //     `npcFlipForSelf`.
+  //   Cusp → aura: with the target near a bubble of ours, charge a cusp through it to burst it into
+  //     a personal aura — `npcBurstLine`.
+  //   Era kits (arsenal.bot): Medieval hexes then bubbles; Cowboy kegs into bubbles; Renaissance
+  //     shocks its tank near the target; Modern parks the drone on itself when hurt; Future marks
+  //     before toxin.
+
+  /** Bubbles of ours the target stands in (the value of a Full Stop now). */
+  npcStopValue(target: Fighter): number {
+    return this.bubbles.filter((b) => b.owner === 'npc' && this.inside(target.x, target.y, b, this.bodyR(target))).length;
+  }
+
+  /** A blue bubble of ours holding a poisoned target: flip it yellow. Returns the bubble. */
+  npcFlipForToxin(target: Fighter): Bubble | null {
+    const x = this.toxins.get(target);
+    if (!x || x.by !== 'npc') return null;
+    return this.bubbles.find((b) => b.owner === 'npc' && b.kind === 'blue' && this.inside(target.x, target.y, b, this.bodyR(target))) ?? null;
+  }
+
+  /** A blue bubble of ours we stand in while the target does not: flip it yellow for the haste. */
+  npcFlipForSelf(target: Fighter): Bubble | null {
+    const me = this.fighter('npc');
+    return this.bubbles.find((b) => b.owner === 'npc' && b.kind === 'blue'
+      && this.inside(me.x, me.y, b) && !this.inside(target.x, target.y, b, this.bodyR(target))) ?? null;
+  }
+
+  /** A bubble of ours roughly on the line to the target, to burst with a cusp on the way. */
+  npcBurstLine(target: Fighter): Bubble | null {
+    const me = this.fighter('npc');
+    return this.bubbles.find((b) => b.owner === 'npc'
+      && this.segDist(b.x, b.y, me.x, me.y, target.x, target.y) < b.r * 0.7) ?? null;
+  }
+
+  bot(b: KitBot): string | null {
+    const cast = (id: string, x?: number, y?: number): string | null => (b.cast(id, x, y) ? id : null);
+    const s = this.side('npc');
+    const tgt = b.target;
+    const now = this.now;
+    if (this.stoppedOut('npc')) return null;
+    const ready = (id: string): boolean => b.self.getCooldownRatio(id) >= 1;
+    const bombSlot = this.bombSlotFor('npc');
+
+    // A held F: release it on schedule.
+    if (s.fChargeStart !== null) {
+      const hold = s.botHoldF;
+      if (!hold || now >= hold.until) {
+        const x = hold?.x ?? tgt.x, y = hold?.y ?? tgt.y;
+        s.botHoldF = null;
+        if (b.cast(TIME_ID.f, x, y)) return TIME_ID.f;
+        s.fChargeStart = null;
+      }
+      return this.arsenal.bot('npc', b, true);
+    }
+
+    if (this.arsenal.locksAbilities('npc')) return this.arsenal.bot('npc', b, true);
+
+    if (!b.skipSpecials) {
+      // Time Bomb, when bound.
+      if (bombSlot && !s.bomb && now - s.bombLastCastAt >= BOMB_COOLDOWN_MS && b.dist < 420) {
+        this.pressBomb('npc', tgt.x, tgt.y);
+        return null;
+      }
+      if (bombSlot && s.bomb?.phase === 'stuck' && now - s.bomb.stuckAt > 6000) { this.pressBomb('npc', tgt.x, tgt.y); return null; }
+      if (bombSlot && s.bomb?.phase === 'armed' && this.bombOnBeat(s.bomb)) { this.pressBomb('npc', tgt.x, tgt.y); return null; }
+
+      // Full Stop: worth most with the target in our bubbles.
+      if (bombSlot !== 'q' && ready(TIME_ID.q) && (this.npcStopValue(tgt) >= 1 || b.hpRatio < 0.3) && b.dist < 600) {
+        const c = cast(TIME_ID.q); if (c) return c;
+      }
+      // During our own stop: pile bubbles onto the frozen target.
+      if (this.stop?.owner === 'npc' && bombSlot !== 'r' && ready(TIME_ID.r) && this.npcStopValue(tgt) < 2) {
+        const c = cast(TIME_ID.r, tgt.x, tgt.y); if (c) return c;
+      }
+      if (bombSlot !== 'f' && ready(TIME_ID.f)) {
+        const flip = this.npcFlipForToxin(tgt) ?? this.npcFlipForSelf(tgt);
+        if (flip) { this.beginAnomaly('npc'); s.botHoldF = { until: now + 150, x: flip.x, y: flip.y }; return null; }
+        const line = this.npcBurstLine(tgt);
+        if (line || (b.dist > 220 && b.dist < 560)) {
+          this.beginAnomaly('npc');
+          s.botHoldF = { until: now + CUSP_MS + 120, x: tgt.x, y: tgt.y };
+          return null;
+        }
+        if (b.dist < 200) { this.beginAnomaly('npc'); s.botHoldF = { until: now + 120, x: b.aimX, y: b.aimY }; return null; }
+      }
+      if (bombSlot !== 'r' && ready(TIME_ID.r) && b.dist < 620 && this.npcStopValue(tgt) === 0) {
+        const tv = (tgt.body as Phaser.Physics.Arcade.Body | null)?.velocity;
+        const c = cast(TIME_ID.r, tgt.x + (tv?.x ?? 0) * 0.4, tgt.y + (tv?.y ?? 0) * 0.4);
+        if (c) return c;
+      }
+    }
+    return this.arsenal.bot('npc', b, false);
   }
 }

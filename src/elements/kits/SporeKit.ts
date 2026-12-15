@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { Fighter } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import type { Projectile } from '../../combat/Projectile';
+import { GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
 import type { CastContext } from '../Ability';
 import { BaseAvatar } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
@@ -121,9 +122,11 @@ interface Drone {
   breathBase: number;
   /** Field mushrooms standing in front of the planted spot — redrawn over it so it sits in the field. */
   front: FieldShroom[];
+  /** Splice's Graft took this decoy from the other side: it outlives its old owner's kit. */
+  grafted?: boolean;
 }
 
-interface Mine { id: number; owner: Owner; x: number; y: number; armAt: number; cap: number }
+interface Mine { id: number; owner: Owner; x: number; y: number; armAt: number; cap: number; grafted?: boolean }
 
 interface Cloud {
   owner: Owner; x: number; y: number; r: number; born: number; ms: number; seed: number;
@@ -458,7 +461,7 @@ export class SporeKit implements KitModule {
     const now = this.now;
     for (const owner of BOTH) {
       if (!this.isSpore(owner)) {
-        if (this.drones.some((d) => d.owner === owner)) this.drones = this.drones.filter((d) => d.owner !== owner);
+        if (this.drones.some((d) => d.owner === owner && !d.grafted)) this.drones = this.drones.filter((d) => d.owner !== owner || d.grafted);
         continue;
       }
       if (this.realDrone(owner)) continue;
@@ -719,7 +722,7 @@ export class SporeKit implements KitModule {
     if (!d) return;
     // An online opponent's decoys arrive with their own relay (`spr-e`).
     if (!this.simulates(owner)) return;
-    this.drones = this.drones.filter((x) => !(x.owner === owner && x.decoy));
+    this.drones = this.drones.filter((x) => !(x.owner === owner && x.decoy && !x.grafted));
     const base = Math.random() * Math.PI * 2;
     const dirs: number[] = [];
     for (let i = 0; i < DECOYS + 1; i++) dirs.push(base + i * (Math.PI * 2 / (DECOYS + 1)) + (Math.random() - 0.5) * 0.6);
@@ -786,7 +789,7 @@ export class SporeKit implements KitModule {
     s.mineSeq++;
     const mine: Mine = { id: s.mineSeq, owner, x: f.x, y: f.y + this.bodyR(f) * 0.6, armAt: this.now + MINE_ARM_MS, cap: rollLook(Math.random).cap };
     this.mines.push(mine);
-    const mineList = this.mines.filter((m) => m.owner === owner);
+    const mineList = this.mines.filter((m) => m.owner === owner && !m.grafted);
     if (mineList.length > MINE_MAX) this.mines = this.mines.filter((m) => m !== mineList[0]);
     // No animation, no sound: only the owner hears a faint click.
     if (owner === 'player') Sfx.playAt('trap-set', f.x, { rate: 1.8, volume: 0.12 });
@@ -813,7 +816,7 @@ export class SporeKit implements KitModule {
     if (this.simulates(m.owner)) {
       for (const t of this.targetsOf(m.owner)) {
         if (Math.hypot(t.x - m.x, t.y - m.y) > MINE_R + this.bodyR(t)) continue;
-        this.hurt(m.owner, t, MINE_DMG, m.x, m.y);
+        this.hurt(m.owner, t, MINE_DMG * graftDamageMult(m), m.x, m.y);
         this.shroom(t, MINE_SHROOM_MS);
       }
     }
@@ -1330,6 +1333,33 @@ export class SporeKit implements KitModule {
     return n;
   }
 
+  /**
+   * Splice's Graft: the same scope as {@link purgeSummons} (decoys and mines; the real drone is a
+   * passive). Enemy ones change sides; converted ones get ids/idx far from any the new owner rolls,
+   * which both machines do identically, so the `spr-mx` / `spr-dp` relays still find them.
+   */
+  graftSummons(x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun?: boolean): number {
+    let n = 0;
+    const inRange = (px: number, py: number): boolean => Math.hypot(px - x, py - y) <= radius;
+    for (const d of this.drones) {
+      // Own decoys pop at the first touch and deal no damage: nothing to graft.
+      if (!d.decoy || d.owner === caster || !inRange(d.x, d.y)) continue;
+      if (!dryRun) { d.owner = caster; d.grafted = true; d.idx += 100; }
+      n++; report?.(d.x, d.y, true);
+    }
+    for (const m of this.mines) {
+      if (!inRange(m.x, m.y)) continue;
+      if (m.owner !== caster) {
+        if (!dryRun) { m.owner = caster; m.grafted = true; m.id += 100000; }
+        n++; report?.(m.x, m.y, true);
+      } else if (dryRun ? graftStacks(m) < GRAFT_MAX_STACKS : graftBoost(m)) {
+        n++; report?.(m.x, m.y, false);
+      }
+    }
+    return n;
+  }
+
   /** Online pseudo-casts: anything `spr-`. */
   replayNet(id: string): boolean {
     if (!id.startsWith('spr-')) return false;
@@ -1366,7 +1396,7 @@ export class SporeKit implements KitModule {
         break;
       case 'spr-e': {
         if (n.length < 2 + DECOYS * 3 || !n.every(Number.isFinite)) break;
-        this.drones = this.drones.filter((x) => !(x.owner === 'npc' && x.decoy));
+        this.drones = this.drones.filter((x) => !(x.owner === 'npc' && x.decoy && !x.grafted));
         for (let i = 0; i < DECOYS; i++) {
           const o = 2 + i * 3;
           this.addDecoy('npc', i + 1, n[0], n[1], n[o], n[o + 1], n[o + 2]);

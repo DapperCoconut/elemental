@@ -487,7 +487,7 @@ export const BATCH3_TOWERS: Record<string, TowerDef> = {
     signature: { name: 'Mortar Crew', desc: 'Unlimited range. Set a target point and it shells that spot.' },
     traits: {},
     attacks: {
-      shell: ab(65, 1500, { kind: 'bolt', look: 'shell', color: 0x553377, speed: 600, lob: true, splash: 50 }, 'Musket Shot: a mortar shell.', { name: 'Mortar Shell' }),
+      shell: ab(65, 1500, { kind: 'bolt', look: 'shell', color: 0x553377, speed: 600, lob: true, splash: 50 }, 'Mortar Battery: a mortar shell.', { name: 'Mortar Battery' }),
     },
     paths: [
       path('Cannonade', 'Bigger shells, more of them', [
@@ -510,13 +510,13 @@ export const BATCH3_TOWERS: Record<string, TowerDef> = {
       ]),
       path('Demolition', 'Mines and the biggest bang there is', [
         up('Powder Mines', 180, 'Drops two mines on the road where it aims.', 'spikes', {
-          add: { mines: ab(50, 5000, { kind: 'trap', count: 2, hits: 1, ms: 15000, color: 0xff6633, look: 'mine', blast: 55 }, 'Mines dropped where it aims.', { name: 'Explosive Retreat', gesture: 'e' }) },
+          add: { mines: ab(50, 5000, { kind: 'trap', count: 2, hits: 1, ms: 15000, color: 0xff6633, look: 'mine', blast: 55 }, 'Mines dropped where it aims.', { name: 'Powder Slam', gesture: 'e' }) },
         }),
         up('Big Bang', 460, 'Mines ×1.8 and three at a time.', 'spikes', {
           mods: { mines: { damageMult: 1.8, countAdd: 1 } },
         }),
-        up('BlunderBlast', 1650, 'ABILITY — BlunderBlast: one enormous 700-damage shell on the lead husk.', { kind: 'skull', color: 0xff7722 }, {
-          active: { name: 'BlunderBlast', desc: 'One enormous 700-damage shell on the lead husk.', cooldown: 25000, global: true, cast: ab(700, 0, { kind: 'splash', radius: 160, color: 0xff7722, delayMs: 1200, shape: 'strike' }, 'One enormous shell.', { rider: { stun: 600 } }) },
+        up('Cannon Barrage', 1650, 'ABILITY — Cannon Barrage: one enormous 700-damage roundshot on the lead husk.', { kind: 'skull', color: 0xff7722 }, {
+          active: { name: 'Cannon Barrage', desc: 'One enormous 700-damage roundshot on the lead husk.', cooldown: 25000, global: true, cast: ab(700, 0, { kind: 'splash', radius: 160, color: 0xff7722, delayMs: 1200, shape: 'strike' }, 'One enormous shell.', { rider: { stun: 600 } }) },
         }),
         up('Powder Kegs', 4300, 'Everything ×1.8; mines blast wider and shove.', { kind: 'barrel', color: 0xff6633 }, {
           mods: { '*': { damageMult: 1.8 }, mines: { areaMult: 1.4, rider: { knockback: 30 } } },

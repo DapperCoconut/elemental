@@ -94,8 +94,8 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
   },
   // The element id `sand` is Time; `dune` below is the actual sand element.
   sand: {
-    archetype: 'Gunslinger',
-    blurb: 'Six-shot gunslinger with a habit of rewinding and stopping time.',
+    archetype: 'Evolver',
+    blurb: 'Grows through eleven eras; bubbles, rewinds and a full stop of time.',
     complexity: 4,
   },
   gravity: {
@@ -154,8 +154,8 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
     complexity: 4,
   },
   gunpowder: {
-    archetype: 'Arsenal',
-    blurb: 'Scaling gunner with an arsenal that grows all match, and the recoil to match.',
+    archetype: 'Artillery',
+    blurb: 'Line infantry: one slow musket, mortars, a cannon — and dies in a blast.',
     complexity: 3,
   },
   echo: {
@@ -179,9 +179,9 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
     complexity: 4,
   },
   silence: {
-    archetype: 'Slasher',
-    blurb: 'Horror slasher who feeds on the enemy’s fear, then becomes it.',
-    complexity: 5,
+    archetype: 'Phobia',
+    blurb: 'Toothless shadow: needles, cages, dark and ghosts — scared foes hit harder.',
+    complexity: 4,
   },
   subterfuge: {
     archetype: 'Thief',
@@ -203,8 +203,8 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
 
   // ── Finale ──────────────────────────────────────────────────────────
   quantum: {
-    archetype: 'Entangled',
-    blurb: 'Mix-and-match hybrid built from five abilities of five other elements.',
+    archetype: 'Spliced',
+    blurb: 'Slicer with its own five cuts plus five borrowed abilities, flipped on RMB.',
     complexity: 5,
   },
 
@@ -366,7 +366,7 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
   },
   stone: {
     archetype: 'Shaman',
-    blurb: 'Ancient shaman who curses enemy shots into heals and plants runestones.',
+    blurb: 'Gravity-bound shaman who climbs, hangs from the roof and drops rocks.',
     complexity: 4,
   },
   laser: {
@@ -471,12 +471,12 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
   },
   mirror: {
     archetype: 'Controller',
-    blurb: 'Cracked glass with a bone flute: 100 health, three ghoul deaths.',
+    blurb: 'Fights with your kit: fractal copies, a stolen ability, a house of mirrors.',
     complexity: 5,
   },
   atom: {
-    archetype: 'Controller',
-    blurb: 'An atom: dials its size, orbits electrons and climbs inside foes.',
+    archetype: 'Shapeshifter',
+    blurb: 'An atom: grows huge or cuts itself down; every size, a new kit.',
     complexity: 5,
   },
   glass: {

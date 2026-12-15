@@ -5,6 +5,7 @@ import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
 import { BaseAvatar, TAU } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
+import { GRAFT_HP_MULT, GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
 import type { KitArenaApi, KitBot, KitModule, Owner } from './KitModule';
 import { FONT_UI } from '../../ui/Theme';
 import {
@@ -113,9 +114,10 @@ interface Shot {
   splash: number;
 }
 
-interface Hitman { x: number; y: number; hx: number; hy: number; hp: number; nextAt: number; flashAt: number; ang: number; dead: boolean }
-interface Heli { x: number; y: number; dir: number; hp: number; nextAt: number; flashAt: number; ang: number; crashAt: number; endAt: number }
-interface Tank { x: number; y: number; dir: number; hp: number; mgAt: number; shellAt: number; mgFlashAt: number; shellFlashAt: number; ang: number; runAt: Map<Fighter, number> }
+// `maxHp` is set only once a unit is grafted (Splice); otherwise the HP constants stand.
+interface Hitman { x: number; y: number; hx: number; hy: number; hp: number; maxHp?: number; nextAt: number; flashAt: number; ang: number; dead: boolean }
+interface Heli { x: number; y: number; dir: number; hp: number; maxHp?: number; nextAt: number; flashAt: number; ang: number; crashAt: number; endAt: number }
+interface Tank { x: number; y: number; dir: number; hp: number; maxHp?: number; mgAt: number; shellAt: number; mgFlashAt: number; shellFlashAt: number; ang: number; runAt: Map<Fighter, number> }
 interface Squad { hitmen: Hitman[]; until: number }
 
 interface Claw {
@@ -838,6 +840,67 @@ export class DebtKit implements KitModule {
     }
   }
 
+  /**
+   * Splice's Graft on the Hessians. An enemy hitman in the circle defects to the caster's squad (a
+   * copy joins the end of it, the original is marked dead in place so both sims' unit indices stay
+   * aligned); an enemy helicopter or tank changes sides only if the caster has none of that kind
+   * (one per side). The caster's own get more health and harder-hitting guns.
+   */
+  graftSummons(x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun?: boolean): number {
+    const mine = this.side(caster);
+    const foe = this.side(caster === 'player' ? 'npc' : 'player');
+    const now = this.now;
+    let n = 0;
+    const boost = (o: Hitman | Heli | Tank, base: number, px: number, py: number): void => {
+      if (dryRun) {
+        if (graftStacks(o) >= GRAFT_MAX_STACKS) return;
+      } else {
+        if (!graftBoost(o)) return;
+        o.maxHp = (o.maxHp ?? base) * GRAFT_HP_MULT;
+        o.hp *= GRAFT_HP_MULT;
+      }
+      report?.(px, py, false);
+      n++;
+    };
+    // The caster's own first, so a defector is not boosted by the same cast.
+    for (const h of mine.squad?.hitmen ?? []) {
+      if (!h.dead && Math.hypot(h.x - x, h.y - y) <= radius + HITMAN_R) boost(h, HITMAN_HP, h.x, h.y);
+    }
+    if (mine.heli && !mine.heli.crashAt && Math.hypot(mine.heli.x - x, mine.heli.y - y) <= radius + HELI_R) {
+      boost(mine.heli, HELI_HP, mine.heli.x, mine.heli.y);
+    }
+    if (mine.tank && Math.abs(mine.tank.x - x) <= TANK_L + radius && Math.abs(mine.tank.y - y) <= TANK_W + radius) {
+      boost(mine.tank, TANK_HP, mine.tank.x, mine.tank.y);
+    }
+    if (foe.squad) {
+      const sq = foe.squad;
+      for (const h of sq.hitmen) {
+        if (h.dead || Math.hypot(h.x - x, h.y - y) > radius + HITMAN_R) continue;
+        report?.(h.x, h.y, true);
+        n++;
+        if (dryRun) continue;
+        const copy: Hitman = { ...h, nextAt: now + 400, flashAt: 0 };
+        h.dead = true;
+        if (mine.squad) mine.squad.hitmen.push(copy);
+        else mine.squad = { hitmen: [copy], until: sq.until };
+      }
+    }
+    const heli = foe.heli;
+    if (heli && !heli.crashAt && !mine.heli && Math.hypot(heli.x - x, heli.y - y) <= radius + HELI_R) {
+      report?.(heli.x, heli.y, true);
+      n++;
+      if (!dryRun) { mine.heli = heli; foe.heli = null; heli.nextAt = now + 400; }
+    }
+    const tank = foe.tank;
+    if (tank && !mine.tank && Math.abs(tank.x - x) <= TANK_L + radius && Math.abs(tank.y - y) <= TANK_W + radius) {
+      report?.(tank.x, tank.y, true);
+      n++;
+      if (!dryRun) { mine.tank = tank; foe.tank = null; tank.runAt = new Map(); tank.mgAt = tank.shellAt = now + 400; }
+    }
+    return n;
+  }
+
   notifyAoeDamage(x: number, y: number, radius: number, attacker: Owner, damage: number): void {
     if (this.api.isInvasion) return;
     const owner: Owner = attacker === 'player' ? 'npc' : 'player';
@@ -863,7 +926,7 @@ export class DebtKit implements KitModule {
           h.nextAt = now + HITMAN_GAP_MS + Math.random() * 160;
           h.flashAt = now;
           const mz = hitmanMuzzle(h.x, h.y, h.ang);
-          this.fire(owner, 'smg', mz.x, mz.y, h.ang + (Math.random() - 0.5) * 2 * HITMAN_SPREAD, 640, HITMAN_DMG, 1500);
+          this.fire(owner, 'smg', mz.x, mz.y, h.ang + (Math.random() - 0.5) * 2 * HITMAN_SPREAD, 640, HITMAN_DMG * graftDamageMult(h), 1500);
           this.sfx(owner, 'musket', h.x, 2.2, 0.12);
         }
       }
@@ -890,7 +953,7 @@ export class DebtKit implements KitModule {
         if (t && now >= h.nextAt && h.x > b.left - 20 && h.x < b.right + 20) {
           h.nextAt = now + HELI_GAP_MS;
           h.flashAt = now;
-          this.fire(owner, 'heli', h.x + Math.cos(h.ang) * 14, h.y + Math.sin(h.ang) * 14, h.ang + (Math.random() - 0.5) * 2 * HELI_SPREAD, 780, HELI_DMG, 1400);
+          this.fire(owner, 'heli', h.x + Math.cos(h.ang) * 14, h.y + Math.sin(h.ang) * 14, h.ang + (Math.random() - 0.5) * 2 * HELI_SPREAD, 780, HELI_DMG * graftDamageMult(h), 1400);
           this.sfx(owner, 'musket', h.x, 1.9, 0.14);
         }
         if (h.x > b.right + 100 || now > h.endAt + 1500) s.heli = null;
@@ -910,7 +973,7 @@ export class DebtKit implements KitModule {
         k.mgFlashAt = now;
         const hx = k.x - k.dir * 4 - Math.cos(k.ang) * 6;
         const hy = k.y - Math.sin(k.ang) * 6;
-        this.fire(owner, 'mg', hx + Math.cos(k.ang) * 18, hy + Math.sin(k.ang) * 18, k.ang + (Math.random() - 0.5) * 2 * TANK_MG_SPREAD, 700, TANK_MG_DMG, 1300);
+        this.fire(owner, 'mg', hx + Math.cos(k.ang) * 18, hy + Math.sin(k.ang) * 18, k.ang + (Math.random() - 0.5) * 2 * TANK_MG_SPREAD, 700, TANK_MG_DMG * graftDamageMult(k), 1300);
         this.sfx(owner, 'musket', k.x, 2.4, 0.1);
       }
       if (t && onField && now >= k.shellAt) {
@@ -919,7 +982,7 @@ export class DebtKit implements KitModule {
         const bx = k.x - k.dir * 4 + Math.cos(k.ang) * 58;
         const by = k.y + Math.sin(k.ang) * 58;
         const life = Math.min(1600, (Math.hypot(t.x - bx, t.y - by) / 560) * 1000 + 60);
-        this.fire(owner, 'shell', bx, by, k.ang, 560, TANK_SHELL_DMG, life, TANK_SHELL_SPLASH);
+        this.fire(owner, 'shell', bx, by, k.ang, 560, TANK_SHELL_DMG * graftDamageMult(k), life, TANK_SHELL_SPLASH);
         this.sfx(owner, 'explosion-small', k.x, 0.6, 0.6);
         this.api.scene.cameras.main.shake(80, 0.003);
       }
@@ -929,7 +992,7 @@ export class DebtKit implements KitModule {
         if (Math.abs(v.x - k.x) > TANK_L + r || Math.abs(v.y - k.y) > TANK_W + r) continue;
         if (now - (k.runAt.get(v) ?? -1e9) < TANK_RUN_GAP_MS) continue;
         k.runAt.set(v, now);
-        this.hurt(owner, v, TANK_RUN_DMG, k.x, k.y);
+        this.hurt(owner, v, TANK_RUN_DMG * graftDamageMult(k), k.x, k.y);
         const side = v.y >= k.y ? 1 : -1;
         this.knock(v, k.dir * 30, side * 90, owner);
         this.sfx(owner, 'hit-heavy', v.x, 0.6, 0.7);
@@ -1135,13 +1198,13 @@ export class DebtKit implements KitModule {
       if (s.tank) {
         const k = s.tank;
         drawTank(gg, col, k.x, k.y, k.dir, k.ang, Math.max(0, 1 - (now - k.shellFlashAt) / 300), Math.max(0, 1 - (now - k.mgFlashAt) / 70), t, 1);
-        drawUnitHp(ag, k.x, k.y - TANK_W - 18, 70, k.hp / TANK_HP);
+        drawUnitHp(ag, k.x, k.y - TANK_W - 18, 70, k.hp / (k.maxHp ?? TANK_HP));
       }
       if (s.squad) {
         for (const h of s.squad.hitmen) {
           if (h.dead) continue;
           drawHitman(ag, col, h.x, h.y, this.api.bounds.right, h.ang, Math.max(0, 1 - (now - h.flashAt) / 80), t, 1);
-          drawUnitHp(ag, h.x - 6, h.y - HITMAN_BODY_R - 18, 22, h.hp / HITMAN_HP);
+          drawUnitHp(ag, h.x - 6, h.y - HITMAN_BODY_R - 18, 22, h.hp / (h.maxHp ?? HITMAN_HP));
         }
       }
       if (s.heli) {
@@ -1149,7 +1212,7 @@ export class DebtKit implements KitModule {
         const crash = h.crashAt ? Math.min(1, (now - h.crashAt) / 900) : 0;
         const tilt = h.crashAt ? crash * 2.6 : 0.12;
         drawHelicopter(sg, col, h.x, h.y, h.dir, tilt, h.ang, Math.max(0, 1 - (now - h.flashAt) / 70), t, 1, h.crashAt ? 1 : 0);
-        if (!h.crashAt) drawUnitHp(sg, h.x, h.y - 34, 50, h.hp / HELI_HP);
+        if (!h.crashAt) drawUnitHp(sg, h.x, h.y - 34, 50, h.hp / (h.maxHp ?? HELI_HP));
       }
 
       // The claw on its cable.

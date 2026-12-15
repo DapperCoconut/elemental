@@ -8,6 +8,7 @@ import {
 import { BaseAvatar } from './ElementVisuals';
 import { FONT_DISPLAY } from '../../ui/Theme';
 import { makeSkinAvatar } from './skins/SkinAvatars';
+import { GRAFT_HP_MULT, GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
 
 /**
  * Every shadow ability — the player's and the NPC's alike — is cast through the `do*` methods
@@ -867,7 +868,7 @@ export class ShadowKit {
 
   /** Someone stepped on one: a little damage, a lump of despair, and with Click+ a limp. */
   private treadOnCaltrop(c: Caltrop, v: Fighter, time: number, crippling: boolean): void {
-    v.takeDamage(CALTROP_DAMAGE, { source: c, sourceX: c.x, sourceY: c.y });
+    v.takeDamage(CALTROP_DAMAGE * graftDamageMult(c), { source: c, sourceX: c.x, sourceY: c.y });
     this.applyHopelessness(v, CALTROP_HOPELESS);
     this.arena.spawnHitFlash(v.x, v.y, this.col(c.owner)(SHADOW.mauve));
     this.fx(c.owner).tendrilBurst(c.x, c.y, 18, 4, 6);
@@ -1690,7 +1691,7 @@ export class ShadowKit {
         for (const t of victims) {
           if (!t.active || t.hp <= 0) continue;
           if (Phaser.Math.Distance.Between(trap.x, trap.y, t.x, t.y) > MINE_RADIUS) continue;
-          t.takeDamage(MINE_DAMAGE, { source: trap, sourceX: trap.x, sourceY: trap.y });
+          t.takeDamage(MINE_DAMAGE * graftDamageMult(trap), { source: trap, sourceX: trap.x, sourceY: trap.y });
           this.applyHopelessness(t, MINE_HOPELESS);
           this.arena.spawnHitFlash(t.x, t.y, this.col(owner)(SHADOW.blood));
           fx.tendrilBurst(t.x, t.y, 34, 8, 8);
@@ -1722,7 +1723,7 @@ export class ShadowKit {
       // ── Plume: the trap bites, then comes apart into pools. ───────────────
       case 'plume': {
         trap.triggered = true;
-        victim.takeDamage(20, { source: trap, sourceX: trap.x, sourceY: trap.y });
+        victim.takeDamage(20 * graftDamageMult(trap), { source: trap, sourceX: trap.x, sourceY: trap.y });
         this.applyHopelessness(victim, 20);
         this.arena.spawnHitFlash(victim.x, victim.y, this.col(owner)(SHADOW.mauve));
         this.snapTrapBite(trap, victim);
@@ -1739,7 +1740,7 @@ export class ShadowKit {
       // ── Venom: no stun — a flood of despair and a poison that lingers. ────
       case 'venom': {
         trap.triggered = true;
-        victim.takeDamage(VENOM_DAMAGE, { source: trap, sourceX: trap.x, sourceY: trap.y });
+        victim.takeDamage(VENOM_DAMAGE * graftDamageMult(trap), { source: trap, sourceX: trap.x, sourceY: trap.y });
         this.applyHopelessness(victim, VENOM_HOPELESS);
         this.venomed.set(victim, { until: time + Math.round(VENOM_DOT_MS * victim.statusDurMult), acc: 0, owner });
         this.arena.spawnHitFlash(victim.x, victim.y, this.col(owner)(SHADOW.venom));
@@ -1755,7 +1756,7 @@ export class ShadowKit {
         const victims = owner === 'player' ? this.arena.enemies : [this.arena.player];
         for (const t of victims) {
           if (!t.active || t.hp <= 0 || !this.inClaymoreSight(trap, t, CLAYMORE_BLAST)) continue;
-          t.takeDamage(CLAYMORE_DAMAGE, { source: trap, sourceX: trap.x, sourceY: trap.y });
+          t.takeDamage(CLAYMORE_DAMAGE * graftDamageMult(trap), { source: trap, sourceX: trap.x, sourceY: trap.y });
           this.applyHopelessness(t, CLAYMORE_HOPELESS);
           this.arena.spawnHitFlash(t.x, t.y, this.col(owner)(SHADOW.blood));
           fx.tendrilBurst(t.x, t.y, 30, 7, 8);
@@ -1773,7 +1774,7 @@ export class ShadowKit {
       // ── Shinobi: the bite, then a ring of caltrops; a slow, never a stun. ──
       case 'shinobi': {
         trap.triggered = true;
-        victim.takeDamage(20, { source: trap, sourceX: trap.x, sourceY: trap.y });
+        victim.takeDamage(20 * graftDamageMult(trap), { source: trap, sourceX: trap.x, sourceY: trap.y });
         this.applyHopelessness(victim, 20);
         this.arena.spawnHitFlash(victim.x, victim.y, this.col(owner)(SHADOW.mauve));
         this.snapTrapBite(trap, victim);
@@ -1790,7 +1791,7 @@ export class ShadowKit {
       // ── Base: the jaws Shadow has always set. ─────────────────────────────
       default: {
         trap.triggered = true;
-        victim.takeDamage(20);
+        victim.takeDamage(20 * graftDamageMult(trap));
         this.applyHopelessness(victim, 20);
         this.arena.spawnHitFlash(victim.x, victim.y, this.col(owner)(SHADOW.mauve));
         this.snapTrapBite(trap, victim);
@@ -2078,7 +2079,7 @@ export class ShadowKit {
           if (Phaser.Math.Distance.Between(t.x, t.y, v.x, v.y) > WALL_HIT_RADIUS) continue;
           if (time - (wall.lastHit.get(v) ?? -Infinity) < WALL_HIT_CD_MS) continue;
           wall.lastHit.set(v, time);
-          v.takeDamage(WALL_TENTACLE_DAMAGE + (wall.abyss ? ABYSS_SPIKE_DAMAGE : 0));
+          v.takeDamage((WALL_TENTACLE_DAMAGE + (wall.abyss ? ABYSS_SPIKE_DAMAGE : 0)) * graftDamageMult(t));
           this.applyHopelessness(v, WALL_TENTACLE_HOPELESS);
           this.arena.spawnHitFlash(v.x, v.y, this.col(wall.owner)(wall.abyss ? SHADOW.blood : SHADOW.orchid));
           this.fx(wall.owner).wisps(v.x, v.y, 3, { speed: 70, size: 2.4, life: 340, rise: 14, depth: 7 });
@@ -2411,7 +2412,7 @@ export class ShadowKit {
       for (const v of victims) {
         if (!v.active || v.hp <= 0) continue;
         if (Phaser.Math.Distance.Between(b.dotX, b.dotY, v.x, v.y) > BEACON_BLAST_RADIUS) continue;
-        v.takeDamage(BEACON_DAMAGE);
+        v.takeDamage(BEACON_DAMAGE * graftDamageMult(b));
         this.applyHopelessness(v, BEACON_HOPELESS);
         this.arena.spawnHitFlash(v.x, v.y, this.col(b.owner)(SHADOW.lilac));
       }
@@ -2508,7 +2509,7 @@ export class ShadowKit {
         if (!v.active || v.hp <= 0) continue;
         if (this.distToSegment(v.x, v.y, line.a.x, line.a.y, line.b.x, line.b.y) > 16) continue;
         line.lastTripAt = time;
-        v.takeDamage(TRIPLINE_DAMAGE);
+        v.takeDamage(TRIPLINE_DAMAGE * Math.max(graftDamageMult(line.a), graftDamageMult(line.b)));
         this.applyHopelessness(v, TRIPLINE_HOPELESS);
         this.slowedUntil.set(v, time + TRIPLINE_SLOW_MS);
         v.walkSpeedMult = Math.min(v.walkSpeedMult, TRIPLINE_SLOW_MULT);
@@ -3069,5 +3070,96 @@ export class ShadowKit {
       razed++;
     }
     return razed;
+  }
+
+  /**
+   * Splice's Graft (see `combat/SummonGraft.ts`). Same scope as `purgeSummons`: tentacles,
+   * mortar beacons, landed caltrops and snap traps. Enemy tentacles inside are cut out of
+   * their wall into a fresh wall of the caster's (nothing left to grow); a converted stake takes
+   * its tripline and partner stake with it, since a line belongs to the pair.
+   */
+  graftSummons(
+    x: number, y: number, radius: number, caster: 'player' | 'npc',
+    report?: (px: number, py: number, converted: boolean) => void,
+    dryRun?: boolean,
+  ): number {
+    const inside = (px: number, py: number) => Phaser.Math.Distance.Between(x, y, px, py) <= radius;
+    let n = 0;
+    /** Own summon: count it (dry run only while it can still stack) and boost it. */
+    const own = (obj: object, px: number, py: number): void => {
+      if (dryRun) {
+        if (graftStacks(obj) >= GRAFT_MAX_STACKS) return;
+      } else if (!graftBoost(obj)) return;
+      report?.(px, py, false);
+      n++;
+    };
+    const flip = (px: number, py: number): void => { report?.(px, py, true); n++; };
+
+    // Tentacle walls: per tentacle.
+    const newWalls: TentacleWall[] = [];
+    for (const w of this.walls) {
+      const hit = w.tentacles.filter((t) => inside(t.x, t.y));
+      if (hit.length === 0) continue;
+      if (w.owner === caster) { for (const t of hit) own(t, t.x, t.y); continue; }
+      for (const t of hit) flip(t.x, t.y);
+      if (dryRun) continue;
+      for (const t of hit) w.tentacles.splice(w.tentacles.indexOf(t), 1);
+      newWalls.push({
+        tentacles: hit, expiresAt: w.expiresAt, owner: caster, lastHit: new Map(),
+        pending: 0, nextSpawnAt: Infinity,
+        lastX: hit[hit.length - 1].x, lastY: hit[hit.length - 1].y,
+        watchers: w.watchers, abyss: w.abyss,
+      });
+      if (w.tentacles.length === 0) { w.pending = 0; this.wallAim.delete(w); }
+    }
+    if (!dryRun) {
+      this.walls = this.walls.filter((w) => w.tentacles.length > 0 || w.pending > 0);
+      this.walls.push(...newWalls);
+    }
+
+    for (const b of this.beacons) {
+      if (!inside(b.x, b.y)) continue;
+      if (b.owner === caster) { own(b, b.x, b.y); continue; }
+      flip(b.x, b.y);
+      if (dryRun) continue;
+      b.owner = caster;
+      b.armed = false; // the new owner steps off and back on to fire it
+    }
+
+    for (const c of this.caltrops) {
+      if (!c.landed || !inside(c.x, c.y)) continue;
+      if (c.owner === caster) { own(c, c.x, c.y); continue; }
+      flip(c.x, c.y);
+      if (!dryRun) c.owner = caster;
+    }
+
+    const flipped = new Set<SnapTrap>();
+    for (const t of this.shadowSnapTraps) {
+      if (t.triggered || flipped.has(t) || !inside(t.x, t.y)) continue;
+      if (t.owner === caster) { own(t, t.x, t.y); continue; }
+      flip(t.x, t.y);
+      flipped.add(t);
+      // A strung stake goes over with its partner and the line between them.
+      for (const line of this.triplines) {
+        if (line.a !== t && line.b !== t) continue;
+        const other = line.a === t ? line.b : line.a;
+        if (other.owner !== caster && !flipped.has(other)) {
+          flipped.add(other);
+          flip(other.x, other.y);
+        }
+      }
+    }
+    if (!dryRun) {
+      for (const t of flipped) {
+        const was = t.owner;
+        if (this.pendingStake[was] === t) this.pendingStake[was] = null;
+        this.releaseGrab(t);
+        t.owner = caster;
+      }
+      for (const line of this.triplines) {
+        if (flipped.has(line.a) || flipped.has(line.b)) { line.owner = caster; line.lastTripAt = -Infinity; }
+      }
+    }
+    return n;
   }
 }

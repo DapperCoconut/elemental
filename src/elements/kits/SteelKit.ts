@@ -5,6 +5,7 @@ import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
 import { BaseAvatar } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
+import { GRAFT_HP_MULT, GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
 import type { KitArenaApi, KitBot, KitModule, Owner } from './KitModule';
 import {
   Sheen, SteelAvatar, SteelColorFn, TurretView,
@@ -142,6 +143,8 @@ interface Rocket {
   owner: Owner; sheen: Sheen;
   x: number; y: number; sx: number; sy: number; tx: number; ty: number;
   born: number; ms: number;
+  /** Damage multiplier of the turret that fired it (Graft). */
+  mult?: number;
 }
 
 interface Boom { x: number; y: number; r: number; born: number; ms: number; big: boolean }
@@ -602,7 +605,7 @@ export class SteelKit implements KitModule {
           if (now < (t.ramRearm.get(e) ?? 0)) continue;
           t.ramRearm.set(e, now + RAM_REARM_MS);
           const a = Math.atan2(e.y - t.y, e.x - t.x);
-          this.hurt(t.owner, e, RAM_DMG, e.x, e.y);
+          this.hurt(t.owner, e, RAM_DMG * graftDamageMult(t), e.x, e.y);
           this.push(e, a, RAM_PUSH_PX, WRENCH_PUSH_MS);
           // The turret glances off.
           const vn = t.vx * Math.cos(a) + t.vy * Math.sin(a);
@@ -720,7 +723,7 @@ export class SteelKit implements KitModule {
     const reach = this.wrangling(t.owner) && this.side(t.owner).wrangleHold ? WRANGLE_RANGE : this.range(t) * 1.25;
     this.bullets.push({
       owner: t.owner, sheen: t.sheen, x, y, vx: Math.cos(ang) * st.speed, vy: Math.sin(ang) * st.speed,
-      dmg: st.dmg, until: this.now + (reach / st.speed) * 1000, kind: st.kind,
+      dmg: st.dmg * graftDamageMult(t), until: this.now + (reach / st.speed) * 1000, kind: st.kind,
     });
     t.flashAt = this.now;
     if (st.kind === 'shell') this.sfx(t.owner, 'musket', x, t.tier === 2 ? 1.25 : 1, 0.32);
@@ -736,7 +739,7 @@ export class SteelKit implements KitModule {
     const tx = t.salvoX + (((t.seed * 100 + slot * 37) % 7) - 3) * 9;
     const ty = t.salvoY + (((t.seed * 100 + slot * 53) % 7) - 3) * 9;
     const d = Math.hypot(tx - sx, ty - sy);
-    this.rockets.push({ owner: t.owner, sheen: t.sheen, x: sx, y: sy, sx, sy, tx, ty, born: this.now, ms: Math.max(220, d / ROCKET_SPEED * 1000) });
+    this.rockets.push({ owner: t.owner, sheen: t.sheen, x: sx, y: sy, sx, sy, tx, ty, born: this.now, ms: Math.max(220, d / ROCKET_SPEED * 1000), mult: graftDamageMult(t) });
     this.sfx(t.owner, 'mortar-launch', sx, 1.4, 0.35);
   }
 
@@ -794,6 +797,11 @@ export class SteelKit implements KitModule {
     n.booster = bo ? { ...bo } : null;
     n.flashAt = this.now;
     n.dirty = true;
+    // A grafted turret keeps its graft through a merge.
+    for (let k = Math.max(graftStacks(a), graftStacks(c)); k > 0 && graftBoost(n); k--) {
+      n.maxHp *= GRAFT_HP_MULT;
+      n.hp *= GRAFT_HP_MULT;
+    }
     this.turrets = this.turrets.filter((q) => q !== a && q !== c);
     this.turrets.push(n);
     this.merges.push({ x, y, r: TIERS[tier].r * 2, born: this.now, sheen });
@@ -876,12 +884,12 @@ export class SteelKit implements KitModule {
       this.sfx(r.owner, 'explosion-medium', gx, 1.2, 0.45);
       for (const e of this.targetsOf(r.owner)) {
         if (Math.hypot(e.x - gx, e.y - gy) > ROCKET_R + this.bodyR(e) * 0.5) continue;
-        this.hurt(r.owner, e, ROCKET_DMG, gx, gy);
+        this.hurt(r.owner, e, ROCKET_DMG * (r.mult ?? 1), gx, gy);
       }
       if (!this.api.isInvasion) {
         for (const t of [...this.turrets]) {
           if (t.owner === r.owner || t.state === 'crate') continue;
-          if (Math.hypot(t.x - gx, t.y - gy) < ROCKET_R + this.stats(t).r) this.damageTurret(t, ROCKET_DMG);
+          if (Math.hypot(t.x - gx, t.y - gy) < ROCKET_R + this.stats(t).r) this.damageTurret(t, ROCKET_DMG * (r.mult ?? 1));
         }
       }
     }
@@ -1082,6 +1090,42 @@ export class SteelKit implements KitModule {
   }
 
   /** Online pseudo-casts: anything `stl-`. They always describe the sender's own turrets — our `npc` side. */
+  /**
+   * Splice's Graft: enemy turrets in the circle (scaffolds and landed crates too) become the
+   * caster's, with a fresh id on the caster's side and any burst/salvo called off; the caster's own
+   * get more health and hit harder (shells, rounds, rockets and rams).
+   */
+  graftSummons(x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun?: boolean): number {
+    let n = 0;
+    for (const t of this.turrets) {
+      if (t.hp <= 0 || Math.hypot(t.x - x, t.y - y) > radius + this.stats(t).r) continue;
+      if (t.owner !== caster) {
+        if (!dryRun) {
+          t.owner = caster;
+          t.id = this.allocId(caster);
+          t.burstLeft = 0;
+          t.salvoLeft = 0;
+          t.ramRearm = new Map();
+          t.dirty = true;
+        }
+        report?.(t.x, t.y, true);
+        n++;
+      } else if (dryRun) {
+        if (graftStacks(t) >= GRAFT_MAX_STACKS) continue;
+        report?.(t.x, t.y, false);
+        n++;
+      } else if (graftBoost(t)) {
+        t.maxHp *= GRAFT_HP_MULT;
+        t.hp *= GRAFT_HP_MULT;
+        t.dirty = true;
+        report?.(t.x, t.y, false);
+        n++;
+      }
+    }
+    return n;
+  }
+
   replayNet(id: string): boolean {
     if (!id.startsWith('stl-')) return false;
     const [head, ...rest] = id.split(':');

@@ -13,7 +13,6 @@ import { Element } from '../../elements/Element';
 import { isStrikeTarget, strikeTargetHit } from '../../boss/framework/StrikeTargets';
 import { BodySection } from '../../entities/BodySection';
 import { AirKit } from '../../elements/kits/AirKit';
-import { TimeKit } from '../../elements/kits/TimeKit';
 import * as PlayerData from '../../data/PlayerData';
 import { DUMMY_COMBO_WINDOW_MS } from './arenaConstants';
 import type { ArenaScene } from '../ArenaScene';
@@ -117,11 +116,6 @@ export function wireCombatEvents(arena: ArenaScene): void {
       if (arena.player.allyDamageBlocked) return;
       if (proj.hitOverride?.(arena.player)) return;
       if (arena.growthKit.trySporeBlock('player', proj)) return;
-      // Time lasso orb (NPC fires): route to TimeKit
-      if (proj.texture.key === 'proj-time-lasso-orb') {
-        arena.timeKit.onLassoHitPlayer(proj);
-        return;
-      }
       // Diamond Shard (crystal kite) that rebounded off a moving mirror: pierces enemies
       if (proj.texture.key === 'proj-crystal-kite' && (proj as any).kitePierce) {
         arena.crystalKit.onKiteHitEnemy(proj, arena.player);
@@ -203,10 +197,6 @@ export function wireCombatEvents(arena: ArenaScene): void {
       if (proj.texture.key === 'proj-venom-blob') {
         arena.slimeKit.onInjectHit(arena.player, proj);
       }
-      // Gunpowder Corruption perk: an npc musket ball leaves rot in the player
-      if ((proj as any).isMusketShot && arena.npcElementId === 'gunpowder') {
-        arena.gunpowderKit.onNpcMusketHitPlayer(arena.player);
-      }
       proj.setActive(false).setVisible(false);
       (proj.body as Phaser.Physics.Arcade.Body).stop();
   };
@@ -270,16 +260,6 @@ export function wireCombatEvents(arena: ArenaScene): void {
   arena.player.on('damaged', (amount: number) => {
     if (!arena.playerIs('electricity') || amount <= 0) return;
     arena.electricityKit.onDamageReceived(amount, arena.time.now);
-  });
-  // Time: accrue bounty when player takes damage (NPC is the time element)
-  arena.player.on('damaged', (amount: number) => {
-    if (amount <= 0) return;
-    arena.timeKit.onDamageReceived('player', amount);
-  });
-  // Time: accrue bounty when NPC takes damage (player is the time element)
-  arena.npc.on('damaged', (amount: number) => {
-    if (amount <= 0) return;
-    arena.timeKit.onDamageReceived('npc', amount);
   });
 
   // Practice range: the five-second tally. Reading the `damaged` event rather

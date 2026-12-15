@@ -4,6 +4,7 @@ import { blockOutOfCircles } from './CircleBlock';
 import { CastContext } from '../Ability';
 import { Projectile } from '../../combat/Projectile';
 import { HealthBar } from '../../combat/HealthBar';
+import { graftBoost, graftDamageMult, graftStacks, GRAFT_HP_MULT, GRAFT_MAX_STACKS } from '../../combat/SummonGraft';
 import {
   CULTURE_TONES, GROWTH, GrowthAvatar, GrowthColorFn, GrowthCulture, GrowthFx, GrowthTones,
   NPC_TONES, SICK_TONES, growthPod, tonesFor,
@@ -763,7 +764,13 @@ export class GrowthKit {
 
   private bacteriumDamage(body: BodyState, owner: Owner): number {
     const base = BACT_DAMAGE + 3 * this.lvl(body, 'teeth') + 4 * this.lvl(body, 'more-teeth');
-    return Math.round(base * (body.variant === 'red' ? VARIANT_DMG_MULT : 1) * this.dmgBoost(owner));
+    return Math.round(base * (body.variant === 'red' ? VARIANT_DMG_MULT : 1) * this.dmgBoost(owner) * this.cloneGraftMult(body));
+  }
+
+  /** Splice's Graft: a grafted clone's attacks hit harder (keyed by the body it fights with). */
+  private cloneGraftMult(body: BodyState): number {
+    const c = this.clones.find((o) => o.body === body);
+    return c ? graftDamageMult(c) : 1;
   }
 
   private dnaThreshold(owner: Owner): number {
@@ -2217,7 +2224,7 @@ export class GrowthKit {
 
   private virusHitDamage(owner: Owner, srcBody: BodyState): number {
     const base = VIRUS_DAMAGE + 2 * this.lvl(srcBody, 'viral-spikes');
-    return Math.round(base * (srcBody.variant === 'red' ? VARIANT_DMG_MULT : 1) * this.dmgBoost(owner));
+    return Math.round(base * (srcBody.variant === 'red' ? VARIANT_DMG_MULT : 1) * this.dmgBoost(owner) * this.cloneGraftMult(srcBody));
   }
 
   /** Virus perk: a plague strain runs longer and coughs more often than a plain infection. */
@@ -2544,7 +2551,7 @@ export class GrowthKit {
         this.sporeSpikeAccum[s.owner] -= SPIKED_SPORE_THRESHOLD;
         const victim = this.nearestOf(s.x, s.y, this.targetsOf(s.owner));
         if (victim) {
-          const dmg = 2 * s.spikedTier;
+          const dmg = Math.round(2 * s.spikedTier * graftDamageMult(s));
           victim.takeDamage(dmg);
           this.arena.spawnHitFlash(victim.x, victim.y, this.col(s.owner)(0xaaff44));
           this.floatText(victim.x, victim.y - 26, `🌵 ${dmg}`, '#aaff66');
@@ -2853,18 +2860,18 @@ export class GrowthKit {
     for (const c of this.clones) {
       const cloneTier = this.lvl(c.body, 'spiked-shell');
       if (cloneTier > 0) {
-        this.tickContact(c.sprite.x, c.sprite.y, CLONE_HIT_RADIUS, cloneTier, c.owner, c.contactNext, time);
+        this.tickContact(c.sprite.x, c.sprite.y, CLONE_HIT_RADIUS, cloneTier, c.owner, c.contactNext, time, graftDamageMult(c));
       }
     }
   }
 
-  private tickContact(x: number, y: number, radius: number, tier: number, owner: Owner, nextMap: Map<Fighter, number>, time: number): void {
+  private tickContact(x: number, y: number, radius: number, tier: number, owner: Owner, nextMap: Map<Fighter, number>, time: number, dmgMult = 1): void {
     for (const t of this.targetsOf(owner)) {
       if (!t.active || t.hp <= 0) continue;
       if (Phaser.Math.Distance.Between(x, y, t.x, t.y) > radius + CONTACT_RADIUS_PAD) continue;
       if (time < (nextMap.get(t) ?? 0)) continue;
       nextMap.set(t, time + CONTACT_TICK_MS);
-      const dmg = 5 * tier;
+      const dmg = Math.round(5 * tier * dmgMult);
       t.takeDamage(dmg);
       this.arena.spawnHitFlash(t.x, t.y, this.col(owner)(0x8a5a2b));
       this.registerDamage(owner, t, dmg);
@@ -3825,5 +3832,63 @@ export class GrowthKit {
       razed++;
     }
     return razed;
+  }
+
+  /**
+   * Splice's Graft (see `combat/SummonGraft.ts`): clones, nests and spore walls change hands —
+   * a turned nest hatches for the caster, a turned clone fights (and can be inhabited) for them.
+   * A clone carrying somebody's own body after a Body Swap is that person, not a summon, and is
+   * left alone. Grafting your own: clones and spore walls gain health, clones and spiked walls
+   * hit harder. A nest's health is its gestation, so your own nests are not grafted.
+   */
+  graftSummons(
+    x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun = false,
+  ): number {
+    const inside = (px: number, py: number): boolean => Phaser.Math.Distance.Between(x, y, px, py) <= radius;
+    let n = 0;
+    for (const c of this.clones) {
+      const cx = c.sprite.x, cy = c.sprite.y;
+      if (!c.body.isCloneBody || c.hp <= 0 || !inside(cx, cy)) continue;
+      if (c.owner !== caster) {
+        report?.(cx, cy, true);
+        n++;
+        if (dryRun) continue;
+        c.owner = caster;
+        c.contactNext.clear();
+        this.applyCloneTint(c);
+        this.fx(caster).burst(cx, cy, 50, { pods: 8, haze: 1, duration: 360, tones: tonesFor(caster) });
+      } else if (dryRun) {
+        if (graftStacks(c) < GRAFT_MAX_STACKS) { report?.(cx, cy, false); n++; }
+      } else if (graftBoost(c)) {
+        c.maxHp *= GRAFT_HP_MULT;
+        c.hp *= GRAFT_HP_MULT;
+        c.healthBar.setMaxHp(c.maxHp);
+        report?.(cx, cy, false);
+        n++;
+      }
+    }
+    for (const nest of this.nests) {
+      if (nest.owner === caster || !inside(nest.x, nest.y)) continue;
+      report?.(nest.x, nest.y, true);
+      n++;
+      if (!dryRun) nest.owner = caster;
+    }
+    for (const w of this.spores) {
+      if (w.hp <= 0 || !inside(w.x, w.y)) continue;
+      if (w.owner !== caster) {
+        report?.(w.x, w.y, true);
+        n++;
+        if (!dryRun) w.owner = caster;
+      } else if (dryRun) {
+        if (graftStacks(w) < GRAFT_MAX_STACKS) { report?.(w.x, w.y, false); n++; }
+      } else if (graftBoost(w)) {
+        w.maxHp *= GRAFT_HP_MULT;
+        w.hp *= GRAFT_HP_MULT;
+        report?.(w.x, w.y, false);
+        n++;
+      }
+    }
+    return n;
   }
 }

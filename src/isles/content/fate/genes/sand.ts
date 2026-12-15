@@ -5,28 +5,21 @@ import { PRICE } from './prices';
 /**
  * Long Noon — Time's gene tree (element id `sand`).
  *
- * Time is a gunslinger at high noon: Quick Shot fans a six-round revolver whose bullets age
- * harder, Lasso yanks the foe back to where they stood 3s ago, Remain swallows every blow for
- * 3s and pays 80% of it afterwards, Bounty spends what you have been hit for on a slowing
- * warrant, and Always Noon banks bounty until it can stop the world. Three lines: **Lasso** (the
- * rope), **Standstill** (Remain — the dial that holds the hour) and **Warrant** (Bounty and the
- * duster that has taken the hits that pay for it).
- *
- * Engine note — why no rule here rides Click or Q: the kit fires the revolver and Always Noon
- * from its own input (`fireRevolverShot`, `doTimeAlwaysNoon`) and never stamps either, so a
- * per-cast rule on those slots would never fire; Always Noon also has no cooldown, so an
- * ultimate-cost node would buy nothing. The revolver is served by flat damage and crit instead.
- * Less damage taken also means a little less bounty (one per 5 taken) — the trade is honest.
+ * Time (revamped 2026-12-14) evolves through eleven eras — its Click and E change with the era,
+ * so the lines here ride the slots, not the era: **Bad Time** (E, whatever the era swings),
+ * **Standstill** (R, the time bubble that holds the hour) and **Warrant** (F, the Anomaly that sends
+ * a foe back and the coat that has taken the hits). Text names the slot's ability; the rules are
+ * per-cast and fire in every era. (The tree predates the revamp; its line names are kept.)
  */
 export const TIME_GENE_TREE: GeneTree = {
   element: 'sand',
   name: 'Long Noon',
   nodes: [
     // ── Tier 0 — the three roots ─────────────────────────────────────
-    /** Lasso root: a foe dragged backwards through their own afternoon is a foe off balance. */
+    /** Bad Time root: a foe dragged backwards through their own afternoon is a foe off balance. */
     gene({
       id: 'gene-time-rawhide-rope', name: 'Rawhide Rope', tier: 0, col: 0,
-      text: 'Lasso casts make the foe take +3% damage for 3s',
+      text: 'Bad Time casts make the foe take +3% damage for 3s',
       maxLevel: 4, cost: PRICE.root,
       grant: cast('e', (lv) => ({ damageMult: gain(0.03)(lv), ms: 3000 })),
       mastery: {
@@ -38,12 +31,12 @@ export const TIME_GENE_TREE: GeneTree = {
     /** Standstill root: while the dial holds, every other clock keeps running for you. */
     gene({
       id: 'gene-time-sundial', name: 'Sundial', tier: 0, col: 1,
-      text: 'Remain casts shave 400ms off every other cooldown',
+      text: 'Time Bubble casts shave 400ms off every other cooldown',
       maxLevel: 4, cost: PRICE.root,
       grant: cast('r', (lv) => ({ refundOthers: flat(400)(lv) })),
       mastery: {
         name: 'Noon Bell', cost: PRICE.rootMastery,
-        text: 'Remain casts strike twelve: 14 to everything within 100px',
+        text: 'Time Bubble casts strike twelve: 14 to everything within 100px',
         grant: onCast('r', { burst: { damage: 14, radius: 100 } }),
       },
     }),
@@ -64,19 +57,19 @@ export const TIME_GENE_TREE: GeneTree = {
     /** Long Throw: the rope goes out, and the roper goes after it. */
     gene({
       id: 'gene-time-long-throw', name: 'Long Throw', tier: 1, col: 0, needs: ['gene-time-rawhide-rope'],
-      text: 'Lasso casts make you 5% faster for 2s',
+      text: 'Bad Time casts make you 5% faster for 2s',
       maxLevel: 4, cost: PRICE.t1,
       grant: cast('e', (lv) => ({ speedMult: gain(0.05)(lv), ms: 2000 })),
       mastery: {
         name: 'Second Loop', cost: PRICE.t1Mastery,
-        text: 'Lasso casts have a 15% chance to come straight back — a second coil was on the saddle',
+        text: 'Bad Time casts have a 15% chance to come straight back',
         grant: onCast('e', { refundSelfChance: 0.15 }),
       },
     }),
     /** Hold Still: three seconds where nothing reaches you is three seconds to mend. */
     gene({
       id: 'gene-time-hold-still', name: 'Hold Still', tier: 1, col: 1, needs: ['gene-time-sundial'],
-      text: 'Remain casts heal you 3 HP',
+      text: 'Time Bubble casts heal you 3 HP',
       maxLevel: 4, cost: PRICE.t1,
       grant: cast('r', (lv) => ({ heal: flat(3)(lv) })),
       mastery: {
@@ -88,12 +81,12 @@ export const TIME_GENE_TREE: GeneTree = {
     /** Wanted Poster: their face on every wall, and every hand against them. */
     gene({
       id: 'gene-time-wanted-poster', name: 'Wanted Poster', tier: 1, col: 2, needs: ['gene-time-dust-coat'],
-      text: 'Bounty casts make the foe take +4% damage for 4s',
+      text: 'Anomaly casts make the foe take +4% damage for 4s',
       maxLevel: 4, cost: PRICE.t1,
       grant: cast('f', (lv) => ({ damageMult: gain(0.04)(lv), ms: 4000 })),
       mastery: {
         name: 'Dead or Alive', cost: PRICE.t1Mastery,
-        text: 'Bounty casts fire a warning shot into the dirt: 14 to everything within 120px of you',
+        text: 'Anomaly casts fire a warning blast: 14 to everything within 120px of you',
         grant: onCast('f', { burst: { damage: 14, radius: 120 } }),
       },
     }),
@@ -149,11 +142,11 @@ export const TIME_GENE_TREE: GeneTree = {
         grant: effect({ critMult: 2.4 }),
       },
     }),
-    /** Borrowed Minute: crosses Lasso and Standstill — the warrant is served, and you breathe. */
+    /** Borrowed Minute: crosses Bad Time and Standstill — the warrant is served, and you breathe. */
     gene({
       id: 'gene-time-borrowed-minute', name: 'Borrowed Minute', tier: 3, col: 1,
       needs: ['gene-time-slow-hours', 'gene-time-aged-rounds'],
-      text: 'Bounty casts heal you 4 HP',
+      text: 'Anomaly casts heal you 4 HP',
       maxLevel: 4, cost: PRICE.cross,
       grant: cast('f', (lv) => ({ heal: flat(4)(lv) })),
       mastery: {
@@ -165,7 +158,7 @@ export const TIME_GENE_TREE: GeneTree = {
     /** Last Light: the warrant is out, and the coat is buttoned for what comes back. */
     gene({
       id: 'gene-time-last-light', name: 'Last Light', tier: 3, col: 2, needs: ['gene-time-hard-bargain'],
-      text: 'Bounty casts give you 8 shield HP',
+      text: 'Anomaly casts give you 8 shield HP',
       maxLevel: 3, cost: PRICE.t3,
       grant: cast('f', (lv) => ({ shield: flat(8)(lv) })),
       mastery: {

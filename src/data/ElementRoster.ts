@@ -273,7 +273,7 @@ export const DIVINE_ELEMENTS: ElementDef[] = [
  * pair has been bonded to it in the Entanglement Lab.
  */
 export const FINALE_ELEMENTS: ElementDef[] = [
-  { id: 'quantum', name: 'Quantum', emoji: '⚛️', color: 0x7df9ff, available: true },
+  { id: 'quantum', name: 'Splice', emoji: '✂️', color: 0x5dff8a, available: true },
 ];
 
 /**
@@ -415,7 +415,7 @@ export const TEST_ELEMENTS: ElementDef[] = [
   { id: 'leather', name: 'Leather', emoji: '🤠', color: 0x8b5a2b, available: true },
   // A pink gentleman (id `romance` — `passion` is Devotion): a heart pistol, kisses, chocolates and a dating sim.
   { id: 'romance', name: 'Passion', emoji: '🌹', color: 0xff5fa2, available: true },
-  // An ancient shaman covered in stony runes: curses, runestones, a voodoo pin and the Ancients' lightning.
+  // A rune shaman under Stone Force: side-on gravity, lobbed rocks, slabs, a falling statue, geysers and a collapsing roof.
   { id: 'stone', name: 'Stone', emoji: '🗿', color: 0x8a857d, available: true },
   // A street thug on flint ice skates: scratch trails that blow when they close, spark dashes, wall grinds and a fault line.
   { id: 'friction', name: 'Friction', emoji: '⛸️', color: 0x4b4d55, available: true },

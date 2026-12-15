@@ -3,6 +3,7 @@ import { Fighter } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
 import type { ProjectileRegistry } from '../../combat/ProjectileRegistry';
 import type { SummonPurgeTarget } from '../../combat/SummonPurge';
+import { graftBoost, graftDamageMult, graftStacks, GRAFT_MAX_STACKS, type SummonGraftTarget } from '../../combat/SummonGraft';
 import type { FormRevertTarget } from '../../combat/FormRevert';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
@@ -381,7 +382,7 @@ export interface ClothArenaApi {
  * cushion punch and the self-pin travel as `cloth-*` pseudo-casts; replica-owned objects here are
  * pictures that touch nobody.
  */
-export class ClothKit implements SummonPurgeTarget, FormRevertTarget {
+export class ClothKit implements SummonPurgeTarget, SummonGraftTarget, FormRevertTarget {
   private api: ClothArenaApi;
 
   // ── Visuals ──
@@ -1194,7 +1195,7 @@ export class ClothKit implements SummonPurgeTarget, FormRevertTarget {
     const off = Math.random() * TAU;
     for (let i = 0; i < count; i++) {
       const a = off + (i / count) * TAU;
-      this.spawnPin(owner, c.x, c.y, a, CUSHION_PIN_DAMAGE, hot);
+      this.spawnPin(owner, c.x, c.y, a, CUSHION_PIN_DAMAGE * graftDamageMult(c), hot);
     }
     this.fx(owner).barrage(c.x, c.y, 44, c.purple ? CLT.pinnedLit : CLT.clothPale);
   }
@@ -1425,6 +1426,38 @@ export class ClothKit implements SummonPurgeTarget, FormRevertTarget {
       if (!c || Phaser.Math.Distance.Between(x, y, c.x, c.y) > radius) continue;
       report?.(c.x, c.y);
       this.popCushion(owner);
+      n++;
+    }
+    return n;
+  }
+
+  /**
+   * Splice's Graft. An enemy pincushion moves into the caster's cushion slot (only when that slot
+   * is empty — a side holds one cushion) and its pins fly for them from then on. The caster's own
+   * cushion is grafted: no health, but its barrages hit harder.
+   */
+  graftSummons(
+    x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun = false,
+  ): number {
+    let n = 0;
+    const mine = this.side(caster).cushion;
+    const enemy: Owner = caster === 'player' ? 'npc' : 'player';
+    const theirs = this.side(enemy).cushion;
+    if (mine && Phaser.Math.Distance.Between(x, y, mine.x, mine.y) <= radius) {
+      if (dryRun ? graftStacks(mine) < GRAFT_MAX_STACKS : graftBoost(mine)) {
+        report?.(mine.x, mine.y, false);
+        n++;
+      }
+    }
+    if (theirs && !mine && Phaser.Math.Distance.Between(x, y, theirs.x, theirs.y) <= radius) {
+      if (!dryRun) {
+        this.side(enemy).cushion = null;
+        theirs.owner = caster;
+        theirs.touching = false;
+        this.side(caster).cushion = theirs;
+      }
+      report?.(theirs.x, theirs.y, true);
       n++;
     }
     return n;

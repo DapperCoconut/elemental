@@ -121,7 +121,11 @@ const BITE_SNAP_MS = 420;
 interface Pt { x: number; y: number }
 interface Ball { x: number; y: number; vx: number; vy: number; traveled: number; seed: number; rot: number; trail: Pt[] }
 interface Pile { x: number; y: number; size: number; born: number; seed: number; bump: number }
-interface Machine { x: number; y: number; litUntil: number; fadeUntil: number; born: number; seed: number }
+interface Machine {
+  x: number; y: number; litUntil: number; fadeUntil: number; born: number; seed: number;
+  /** Taken by Splice's Graft: its aura slows its new owner's foes even if they never touched snow. */
+  grafted?: boolean;
+}
 interface Swing { x: number; y: number; ang: number; born: number }
 interface Cone { x: number; y: number; ang: number; size: number; born: number; seed: number }
 interface Snap { x: number; y: number; born: number; seed: number }
@@ -731,6 +735,12 @@ export class SnowKit implements KitModule {
     const s = this.side(owner);
     const now = this.now;
     s.machines = s.machines.filter((m) => now < m.fadeUntil);
+    for (const m of s.machines) {
+      if (!m.grafted || now >= m.litUntil) continue;
+      for (const t of this.targetsOf(owner)) {
+        if (!this.victims.has(t) && Math.hypot(t.x - m.x, t.y - m.y) <= MACHINE_AURA_R + this.bodyR(t) * 0.5) this.victim(t, owner);
+      }
+    }
   }
 
   private tickBite(owner: Owner): void {
@@ -976,6 +986,28 @@ export class SnowKit implements KitModule {
       });
     }
     return killed;
+  }
+
+  /**
+   * Splice's Graft: enemy snow machines in the circle change sides (their slow aura now works for
+   * the caster). A machine has no health and deals no damage, so the caster's own are left alone.
+   */
+  graftSummons(x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun?: boolean): number {
+    let n = 0;
+    const from = this.side(caster === 'player' ? 'npc' : 'player');
+    const to = this.side(caster);
+    from.machines = from.machines.filter((m) => {
+      if (Math.hypot(m.x - x, m.y - y) > radius) return true;
+      n++;
+      report?.(m.x, m.y, true);
+      if (dryRun) return true;
+      m.grafted = true;
+      to.machines.push(m);
+      return false;
+    });
+    if (!dryRun) while (to.machines.length > MACHINE_CAP + 3) to.machines.shift();
+    return n;
   }
 
   /** Online pseudo-casts: anything `snow-` that is not one of the five casts. */

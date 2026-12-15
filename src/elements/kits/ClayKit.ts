@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { Projectile } from '../../combat/Projectile';
 import { ProjectileRegistry, RegisteredProjectile } from '../../combat/ProjectileRegistry';
 import { SummonPurgeTarget } from '../../combat/SummonPurge';
+import { graftBoost, graftDamageMult, graftStacks, GRAFT_MAX_STACKS, type SummonGraftTarget } from '../../combat/SummonGraft';
 import { FormRevertTarget } from '../../combat/FormRevert';
 import { Fighter } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
@@ -237,7 +238,7 @@ export interface ClayArenaApi {
   broadcastMasteryCast(enhId: string): void;
 }
 
-export class ClayKit implements SummonPurgeTarget, FormRevertTarget {
+export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevertTarget {
   private readonly pcol: ClayColorFn;
   private readonly ncol: ClayColorFn;
   private readonly pfx: ClayFx;
@@ -1188,7 +1189,7 @@ export class ClayKit implements SummonPurgeTarget, FormRevertTarget {
           c.y += Math.sin(c.angle) * c.speed * dt;
         } else if (time >= c.nextHitAt) {
           c.nextHitAt = time + CREATURE_HIT_MS;
-          this.hit(c.owner, target, c.damage, c, c.x, c.y);
+          this.hit(c.owner, target, c.damage * graftDamageMult(c), c, c.x, c.y);
           this.api.spawnHitFlash(target.x, target.y, CLAY.light);
           this.fx(c.owner).clods(target.x, target.y, 3, 80, 300);
         }
@@ -1359,6 +1360,31 @@ export class ClayKit implements SummonPurgeTarget, FormRevertTarget {
       razed++;
     }
     return razed;
+  }
+
+  /**
+   * Splice's Graft. A drawn creature changes hands and hunts the caster's enemies (its clay is
+   * then worn by the other side's shots). Own creatures are grafted: their health is their clay
+   * nodes, which cannot be scaled, so a graft only sharpens their bite.
+   */
+  graftSummons(
+    x: number, y: number, radius: number, caster: ClayOwner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun = false,
+  ): number {
+    let n = 0;
+    for (const c of this.creatures) {
+      if (Phaser.Math.Distance.Between(x, y, c.x, c.y) > radius) continue;
+      if (c.owner === caster) {
+        if (dryRun ? graftStacks(c) >= GRAFT_MAX_STACKS : !graftBoost(c)) continue;
+        report?.(c.x, c.y, false);
+        n++;
+        continue;
+      }
+      if (!dryRun) { c.owner = caster; c.nextHitAt = 0; }
+      report?.(c.x, c.y, true);
+      n++;
+    }
+    return n;
   }
 
   revertForms(f: Fighter): string[] {

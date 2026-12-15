@@ -108,6 +108,8 @@ interface SaveData {
   altUltsUnlocked: string[];
   /** Element ids that fight with the alternate ultimate in place of their base Q. */
   altUltsEquipped: string[];
+  /** Time's evolution (2026-12-14): lifetime damage dealt as Time, and the era picked last. */
+  timeEvolution: { xp: number; selected: number };
 }
 
 /** A forge waiting on its three-on-three. */
@@ -327,6 +329,7 @@ function load(): SaveData {
         strongholdBest: parsed.strongholdBest ?? {},
         altUltsUnlocked: parsed.altUltsUnlocked ?? [],
         altUltsEquipped: parsed.altUltsEquipped ?? [],
+        timeEvolution: { xp: parsed.timeEvolution?.xp ?? 0, selected: parsed.timeEvolution?.selected ?? 0 },
       };
       if (!d.migratedSubterfugeId) {
         migrateSubterfugeId(d);
@@ -361,7 +364,7 @@ function load(): SaveData {
     // corrupted save — start fresh
   }
   // A save that never existed has nothing to migrate — born already stamped.
-  return { shards: 0, owned: {}, active: {}, nuclei: 0, unlockedElements: [], gauntletUnlocked: false, gauntletsCompleted: [], gauntletHardUnlocked: false, gauntletsCompletedHard: [], labLevel: 0, corruptShards: 0, huskJournal: [], apocalypseSeen: false, unlockedPerks: {}, equippedPerks: {}, unlockedMutations: [], infinityBestFightNormal: 0, infinityBestFightHard: 0, masteryProgress: {}, masteryEnabled: {}, masteryBinds: {}, achievements: [], equippedSkins: {}, divineNuclei: 0, kingDefeated: false, devourerDefeated: false, devourerChoice: '', bountyRerollOffset: 0, completedBountyKeys: [], passionQTaps: 0, passionQCensored: false, paperJournal: {}, quantumSlots: {}, quantumResearched: [], quantumResearching: '', quantumQuestProgress: {}, quantumUpgrades: {}, quantumPassive: '', quantumSixth: '', quantumAltQ: false, migratedSubterfugeId: true, restoredMagmaChalk: true, retiredMagicKit: true, screwdriverFound: false, screwdriverPage: -1, screwsRemoved: {}, secretModesUnlocked: [], pendingUnstable: null, deathsByElement: {}, realityFountainLit: false, realityIntroSeen: false, realityDefeated: false, realityKillOrder: '', strongholdBest: {}, altUltsUnlocked: [], altUltsEquipped: [] };
+  return { shards: 0, owned: {}, active: {}, nuclei: 0, unlockedElements: [], gauntletUnlocked: false, gauntletsCompleted: [], gauntletHardUnlocked: false, gauntletsCompletedHard: [], labLevel: 0, corruptShards: 0, huskJournal: [], apocalypseSeen: false, unlockedPerks: {}, equippedPerks: {}, unlockedMutations: [], infinityBestFightNormal: 0, infinityBestFightHard: 0, masteryProgress: {}, masteryEnabled: {}, masteryBinds: {}, achievements: [], equippedSkins: {}, divineNuclei: 0, kingDefeated: false, devourerDefeated: false, devourerChoice: '', bountyRerollOffset: 0, completedBountyKeys: [], passionQTaps: 0, passionQCensored: false, paperJournal: {}, quantumSlots: {}, quantumResearched: [], quantumResearching: '', quantumQuestProgress: {}, quantumUpgrades: {}, quantumPassive: '', quantumSixth: '', quantumAltQ: false, migratedSubterfugeId: true, restoredMagmaChalk: true, retiredMagicKit: true, screwdriverFound: false, screwdriverPage: -1, screwsRemoved: {}, secretModesUnlocked: [], pendingUnstable: null, deathsByElement: {}, realityFountainLit: false, realityIntroSeen: false, realityDefeated: false, realityKillOrder: '', strongholdBest: {}, altUltsUnlocked: [], altUltsEquipped: [], timeEvolution: { xp: 0, selected: 0 } };
 }
 
 function save(data: SaveData): void {
@@ -1324,4 +1327,22 @@ export function recordStrongholdBest(difficultyId: string, wavesCleared: number)
   data.strongholdBest = { ...data.strongholdBest, [difficultyId]: wavesCleared };
   save(data);
   return true;
+}
+
+// ── Time's evolution ─────────────────────────────────────────────────
+
+/** Lifetime damage dealt as Time and the era last picked (see `data/TimeEras.ts`). */
+export function getTimeEvolution(): { xp: number; selected: number } {
+  const t = load().timeEvolution;
+  return { xp: t.xp, selected: t.selected };
+}
+
+/** Bank damage toward Time's next era and/or remember the era in hand. */
+export function saveTimeEvolution(addXp: number, selected?: number): void {
+  const data = load();
+  data.timeEvolution = {
+    xp: Math.max(0, data.timeEvolution.xp + Math.max(0, addXp)),
+    selected: selected ?? data.timeEvolution.selected,
+  };
+  save(data);
 }

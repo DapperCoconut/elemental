@@ -20,7 +20,6 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   // Fire
   'flame-body': ['recast'],
   // Fear (element id `silence`): Haunt is recast to swing the hook, and again to slam whoever it caught
-  'fear-haunt': ['recast'],
   // Emotion (element id `conquest`): the click also drags soldiers; Q again slams the standard down
   'emotion-stab': ['hold'],
   'emotion-nationalism': ['recast'],
@@ -46,6 +45,9 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   'snow-shovel': ['recast'],
   // Leather: hold the click to drag the whip; E again on the reload dial; R again hauls them in
   'leather-whip': ['hold'],
+  // Stone: hold the click to keep lobbing; hold E and drag to shape the slab
+  'stone-lob': ['hold'],
+  'stone-form': ['hold'],
   'leather-barrel': ['recast'],
   'leather-lasso': ['recast'],
   // Flint: the click is held (and is the barrage under Flaming Hands)
@@ -93,10 +95,12 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   'ecl-penumbra': ['rmb'],
   // Glass: hold the click to keep blowing (or swinging in Glorious Purpose)
   'glass-blow': ['hold'],
-  // Atom: hold the click to keep calling electrons; inside a body during Intrusion it throws them
-  'atom-electron': ['hold'],
-  // Mirror: hold the click to keep blowing the flute; hold R to inject a banked soul dose
+  // Atom: hold the click to keep dashing / adding electrons / slamming; split (medium Q), recast to recombine
+  'atom-click': ['hold'],
+  'atom-q': ['recast'],
+  // Mirror: hold the click to keep casting the fractal; hold E to copy a different ability
   'mir-flare': ['hold'],
+  'mir-slam': ['hold'],
   // Code: right click swaps the click's modifier, hold to keep firing; E and R again close their apps
   'cde-blast': ['rmb', 'hold'],
   'cde-if': ['recast'],
@@ -127,7 +131,6 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   // Immortality: the Gunsman holds to stream bullets; the Abyss Juggernaut holds Q to charge
   'imm-click': ['hold'],
   'imm-q': ['hold'],
-  'mir-leech': ['hold'],
   // Alcohol: Auto-brewery is a toggle
   'alcohol-brewery': ['recast'],
   'steel-wrangle': ['rmb', 'hold'],
@@ -141,11 +144,11 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   // Hunt
   'hunt-hook': ['recast'],
   // Time
-  'time-barrage': ['hold'],
+  'time-anomaly': ['hold'],
+  'time-bad-time': ['recast'],
   // Fate
   'fate-dice-of-doom': ['hold', 'recast'],
   'fate-all-in': ['recast'],
-  'time-timeless': ['recast'],
   // Gravity
   'space-slash': ['hold'],
   'meteor-rain': ['hold'],
@@ -176,7 +179,8 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   // Plasma
   'plasma-current': ['hold', 'recast'],
   // Gunpowder
-  'gunpowder-arsenal-expansion': ['rmb'],
+  'gunpowder-mortar-battery': ['hold'],
+  'gunpowder-cannon-barrage': ['recast'],
   // Rubber
   'rubber-punch': ['hold'],
   'rubber-sling': ['hold'],
@@ -188,8 +192,9 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   // Subterfuge
   'sub-spray': ['hold'],
   hijack: ['hold', 'recast'],
-  // Quantum
-  'quantum-splicers': ['hold'],
+  // Splice (id `quantum`)
+  'splice-slash': ['hold'],
+  'splice-divide': ['recast'],
   // Justice
   'justice-sheer-will': ['recast'],
   'justice-bind': ['recast'],

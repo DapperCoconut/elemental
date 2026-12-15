@@ -1,31 +1,27 @@
 import Phaser from 'phaser';
-import { AvatarSpec, BaseAvatar, ColorFn, TAU, drawCritterBall, drawCritterOrb } from './ElementVisuals';
+import { AvatarSpec, BaseAvatar, ColorFn, TAU } from './ElementVisuals';
 
 /**
- * Mirror — a fragile, cracked being of silvered glass held together by bands of dark metal, with
- * a bone flute (blackened, finger holes, a little skull at the mouthpiece) in its right hand.
- * Everything MirrorKit puts on the field is painted here: the shadow pools of Beyond Flare and the
- * claws in them, the shattered floor and the black hand, the leech, the ghoul (a black ghost with
- * hollow eyes), the shadow figures that stand behind the mirror realm, the goo, the four kinds of
- * monstrosity from Bad Fortunes, the corrupted reflections, the great mirror's frame and the
- * jumpscare face.
+ * Mirror — a being of silvered glass held in bands of dark metal with gilded trim, an ornate hand
+ * mirror in its right hand. Everything MirrorKit puts on screen is painted here: the glass of the
+ * Distorted Fractal, the gilded Copycat / Alterations cards, the shatter and reform of Positional
+ * Reflect, the alteration reflections, and the House of Mirrors (standing panes, funhouse frames,
+ * the darkness the enemy sees through).
  */
 
 export const MR = {
   glass: 0xc9d4de,
   glassLit: 0xf2f7fb,
   glassDeep: 0x7d8b99,
+  silver: 0xe3e9ef,
   metal: 0x4a5462,
   metalLit: 0xaab6c4,
-  bone: 0x2b2522,
-  boneLit: 0x5c514a,
+  gold: 0xd8b45a,
+  goldLit: 0xfbe7a4,
+  goldDeep: 0x7a5a1c,
   crack: 0x1b2027,
-  shadow: 0x07060a,
-  shadowLit: 0x2a2236,
-  goo: 0x050407,
-  gooLit: 0x2c2a33,
-  red: 0xff2a2a,
-  teeth: 0xf8f8f0,
+  ink: 0x10141a,
+  velvet: 0x2a1530,
   white: 0xffffff,
 };
 
@@ -41,6 +37,7 @@ const MIRROR_AVATAR: AvatarSpec = {
   squash: { div: 18, x: 0.14, y: 0.1 },
 };
 
+/** Deterministic 0..1 noise. */
 export function rnd(seed: number, i: number): number {
   const v = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453;
   return v - Math.floor(v);
@@ -71,9 +68,10 @@ export function drawCrackLine(
   }
 }
 
-/** A flat sliver of silvered glass. */
+/** A flat sliver of silvered glass pointing along `ang`, with a lit edge and a dark one. */
 export function drawGlassShard(
   g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, len: number, alpha: number, col: ColorFn = (c) => c,
+  tint?: number,
 ): void {
   const c = Math.cos(ang), s = Math.sin(ang);
   const w = len * 0.34;
@@ -85,47 +83,87 @@ export function drawGlassShard(
   ];
   g.fillStyle(col(MR.glass), 0.85 * alpha);
   g.fillPoints(pts, true);
+  if (tint !== undefined) {
+    // What the shard is reflecting: the enemy's colour in the glass.
+    g.fillStyle(tint, 0.35 * alpha);
+    g.fillTriangle(pts[0].x, pts[0].y, pts[1].x, pts[1].y, pts[2].x, pts[2].y);
+  }
   g.lineStyle(1, col(MR.glassLit), 0.9 * alpha);
   g.lineBetween(pts[0].x, pts[0].y, pts[1].x, pts[1].y);
   g.lineStyle(0.8, col(MR.metal), 0.7 * alpha);
   g.lineBetween(pts[1].x, pts[1].y, pts[2].x, pts[2].y);
 }
 
-/** The bone flute, held along `ang` with its mouthpiece at (x, y). */
-export function drawFlute(g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, alpha: number, col: ColorFn): void {
+/**
+ * The ornate hand mirror, held by its handle at (x, y) and pointing along `ang`: a gilded oval
+ * frame with scrollwork knobs, silvered glass with a sweep of light, and a turned gold handle.
+ * `glow` 0..1 flashes the glass on a cast; `reflect` is a colour seen in it (a borrowed kit).
+ */
+export function drawHandMirror(
+  g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, alpha: number, col: ColorFn,
+  glow = 0, reflect: number | null = null,
+): void {
   const c = Math.cos(ang), s = Math.sin(ang);
-  const len = 22;
-  const ex = x + c * len, ey = y + s * len;
-  g.lineStyle(5, col(MR.bone), alpha);
-  g.lineBetween(x, y, ex, ey);
-  g.lineStyle(2, col(MR.boneLit), alpha * 0.9);
-  g.lineBetween(x - s * 1.2, y + c * 1.2, ex - s * 1.2, ey + c * 1.2);
-  // Knuckle of bone at each end.
-  g.fillStyle(col(MR.bone), alpha);
-  g.fillCircle(x, y, 3.4);
-  g.fillCircle(ex, ey, 3);
-  // Finger holes.
-  g.fillStyle(0x000000, alpha);
-  for (let i = 1; i <= 3; i++) g.fillCircle(x + c * len * (0.3 + i * 0.16), y + s * len * (0.3 + i * 0.16), 0.9);
-  // The little skull at the mouthpiece.
-  g.fillStyle(col(MR.boneLit), alpha);
-  g.fillCircle(x - c * 2, y - s * 2, 2.6);
-  g.fillStyle(0x000000, alpha);
-  g.fillCircle(x - c * 2 - s * 1, y - s * 2 + c * 1, 0.7);
-  g.fillCircle(x - c * 2 + s * 1, y - s * 2 - c * 1, 0.7);
+  const hl = 9;
+  const hx = x + c * hl, hy = y + s * hl;
+  // The handle: a turned gold rod with a knob at the end.
+  g.lineStyle(3.2, col(MR.goldDeep), alpha);
+  g.lineBetween(x - c * 2, y - s * 2, hx, hy);
+  g.lineStyle(1.6, col(MR.gold), alpha);
+  g.lineBetween(x - c * 2, y - s * 2, hx, hy);
+  g.fillStyle(col(MR.gold), alpha);
+  g.fillCircle(x - c * 3, y - s * 3, 2.2);
+  g.fillCircle(x + c * 4, y + s * 4, 1.8);
+  // The head: an oval along the aim.
+  const cx = hx + c * 9, cy = hy + s * 9;
+  const pts = (rx: number, ry: number): Phaser.Geom.Point[] => {
+    const out: Phaser.Geom.Point[] = [];
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * TAU;
+      const lx = Math.cos(a) * rx, ly = Math.sin(a) * ry;
+      out.push(P(cx + lx * c - ly * s, cy + lx * s + ly * c));
+    }
+    return out;
+  };
+  g.fillStyle(col(MR.goldDeep), alpha);
+  g.fillPoints(pts(11, 8.6), true);
+  g.fillStyle(col(MR.gold), alpha);
+  g.fillPoints(pts(10, 7.6), true);
+  g.fillStyle(col(MR.glassDeep), alpha);
+  g.fillPoints(pts(7.8, 5.6), true);
+  g.fillStyle(col(MR.silver), alpha);
+  g.fillPoints(pts(7, 4.9), true);
+  if (reflect !== null) {
+    g.fillStyle(reflect, 0.45 * alpha);
+    g.fillPoints(pts(6.2, 4.2), true);
+  }
+  // Sweep of light across the glass.
+  g.fillStyle(col(MR.white), (0.55 + glow * 0.45) * alpha);
+  g.fillTriangle(cx - s * 3 - c * 4, cy + c * 3 - s * 4, cx - s * 1 - c * 1, cy + c * 1 - s * 1, cx + s * 2 - c * 5, cy - c * 2 - s * 5);
+  // Scrollwork knobs round the rim.
+  g.fillStyle(col(MR.goldLit), alpha);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * TAU + 0.4;
+    const lx = Math.cos(a) * 10.6, ly = Math.sin(a) * 8.2;
+    g.fillCircle(cx + lx * c - ly * s, cy + lx * s + ly * c, 1.2);
+  }
+  // The crest at the top of the head.
+  g.fillCircle(cx + c * 11.5, cy + s * 11.5, 2);
+  if (glow > 0.05) {
+    g.lineStyle(2, col(MR.white), 0.6 * glow * alpha);
+    g.strokePoints(pts(12.5 + glow * 3, 10 + glow * 3), true);
+  }
 }
 
 // ── The rig ──────────────────────────────────────────────────────────────────
 
 export class MirrorAvatar extends BaseAvatar {
-  /** 1 on a cast, decays: the cracks light up. */
+  /** 1 on a cast, decays: the cracks and the hand mirror light up. */
   flare = 0;
-  /** 0..1 how shattered the body looks (ghost form fades the rig out; this is the reform). */
-  reform = 0;
-  /** 0..1 soul-stuffed: a red-black haze behind the glass. */
-  soul = 0;
-  /** How many lives are spent (0..3): the body cracks a little more each time. */
-  cracks = 0;
+  /** A borrowed kit's colour, seen in the glass of the body and the hand mirror (null when none). */
+  reflect: number | null = null;
+  /** 0..1 how glassy and ghostly the body is drawn (House of Mirrors reflections are partly see-through). */
+  ghost = 0;
 
   constructor(scene: Phaser.Scene, tint: ColorFn, depth = 6) {
     super(scene, tint, depth, MIRROR_AVATAR);
@@ -137,437 +175,260 @@ export class MirrorAvatar extends BaseAvatar {
   }
 
   protected applyMastery(on: boolean): void {
-    this.forEachHandLayer(0, (arc) => arc.setFillStyle(this.tint(on ? 0xc9a34a : MR.metal), 0.95));
+    this.forEachHandLayer(0, (arc) => arc.setFillStyle(this.tint(on ? MR.gold : MR.metal), 0.95));
   }
 
   protected drawGlow(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number): void {
     const col = this.tint;
-    g.fillStyle(col(MR.shadow), 0.32 * a);
+    g.fillStyle(col(MR.ink), 0.28 * a);
     g.fillEllipse(x, y + 20, 36, 9);
-    if (this.soul > 0) {
-      g.fillStyle(col(0x3a0610), 0.3 * this.soul * a);
-      g.fillCircle(x, y, 26 + Math.sin(this.t * 6) * 2);
+    if (this.reflect !== null) {
+      g.fillStyle(this.reflect, (0.16 + Math.sin(this.t * 4) * 0.04) * a);
+      g.fillCircle(x, y, 25);
     }
   }
 
   protected drawBody(g: Phaser.GameObjects.Graphics, x: number, y: number, _a: number, alpha: number): void {
     const col = this.tint;
     const R = 17;
+    const k = alpha * (1 - this.ghost * 0.35);
     // Silvered glass orb.
-    g.fillStyle(col(MR.glassDeep), alpha);
+    g.fillStyle(col(MR.glassDeep), k);
     g.fillCircle(x, y, R + 0.6);
-    g.fillStyle(col(MR.glass), alpha);
+    g.fillStyle(col(MR.glass), k);
     g.fillCircle(x - 0.4, y - 0.6, R - 0.8);
+    // Whatever the glass is reflecting right now.
+    if (this.reflect !== null) {
+      g.fillStyle(this.reflect, 0.32 * k);
+      g.fillEllipse(x + 2, y + 4, R * 1.4, R * 0.9);
+    }
     // The reflection band: a darker sweep with a bright edge, like the room behind you.
-    g.fillStyle(col(MR.glassDeep), 0.45 * alpha);
+    g.fillStyle(col(MR.glassDeep), 0.45 * k);
     g.fillEllipse(x + 3, y + 5, R * 1.3, R * 0.7);
-    g.fillStyle(col(MR.glassLit), 0.75 * alpha);
+    g.fillStyle(col(MR.glassLit), 0.75 * k);
     g.fillEllipse(x - 6, y - 8, 9, 5);
-    // Metal: a band round the waist, a rim, two rivets.
-    g.lineStyle(2.4, col(MR.metal), alpha);
+    // Metal rim with a gilded inner line, and a gilded waist band.
+    g.lineStyle(2.4, col(MR.metal), k);
     g.strokeCircle(x, y, R);
-    g.lineStyle(1, col(MR.metalLit), 0.8 * alpha);
+    g.lineStyle(1, col(MR.gold), 0.85 * k);
     g.beginPath();
-    g.arc(x, y, R - 1.2, Math.PI * 1.1, Math.PI * 1.6);
+    g.arc(x, y, R - 1.4, Math.PI * 1.05, Math.PI * 1.7);
     g.strokePath();
-    g.lineStyle(3, col(MR.metal), alpha);
+    g.lineStyle(3, col(MR.goldDeep), k);
     g.beginPath();
     g.arc(x, y + 2, R - 0.5, Math.PI * 0.12, Math.PI * 0.88);
     g.strokePath();
-    g.fillStyle(col(MR.metalLit), alpha);
-    g.fillCircle(x - 11, y + 11, 1.4);
-    g.fillCircle(x + 11, y + 11, 1.4);
-    // Cracks — more with every life spent, and they glow on a cast.
-    const n = 3 + this.cracks * 2;
+    g.lineStyle(1.2, col(MR.gold), k);
+    g.beginPath();
+    g.arc(x, y + 2, R - 0.5, Math.PI * 0.16, Math.PI * 0.84);
+    g.strokePath();
+    g.fillStyle(col(MR.goldLit), k);
+    g.fillCircle(x - 11, y + 11, 1.5);
+    g.fillCircle(x + 11, y + 11, 1.5);
+    g.fillCircle(x, y + 18.6, 1.8);
+    // Hairline cracks — they light up on a cast.
     const lit = this.flare;
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < 4; i++) {
       const a0 = rnd(7, i) * TAU;
       const sx = x + Math.cos(a0) * R * 0.95, sy = y + Math.sin(a0) * R * 0.95;
-      drawCrackLine(g, sx, sy, a0 + Math.PI + (rnd(3, i) - 0.5) * 0.8, R * (0.6 + rnd(5, i) * 0.5), i * 3.1,
-        col(lit > 0.05 ? 0xff5050 : MR.crack), (0.65 + lit * 0.35) * alpha, 1);
+      drawCrackLine(g, sx, sy, a0 + Math.PI + (rnd(3, i) - 0.5) * 0.8, R * (0.5 + rnd(5, i) * 0.4), i * 3.1,
+        col(lit > 0.05 ? MR.white : MR.crack), (0.5 + lit * 0.5) * k, 1);
     }
-    // A missing chip, showing the dark inside.
-    g.fillStyle(col(MR.shadow), 0.9 * alpha);
-    g.fillTriangle(x + 9, y - 12, x + 14, y - 8, x + 8, y - 6);
   }
 
   protected drawExtras(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
-    // The bone flute in the right hand, along the aim.
     const h = this.handPos(1);
     if (!Number.isFinite(h.x)) return;
-    const ang = this.facing + (this.hold ? 0 : 0.6);
-    drawFlute(g, h.x - Math.cos(ang) * 6, h.y - Math.sin(ang) * 6, ang, alpha, this.tint);
+    const ang = this.facing + (this.hold ? 0 : 0.5);
+    drawHandMirror(g, h.x - Math.cos(ang) * 4, h.y - Math.sin(ang) * 4, ang, alpha, this.tint, this.flare, this.reflect);
     if (this.flare > 0.1) {
-      // Notes of shadow drifting off the flute.
-      for (let i = 0; i < 3; i++) {
-        const k = (this.t * 1.6 + i / 3) % 1;
-        g.fillStyle(this.tint(MR.shadowLit), (1 - k) * this.flare * a * 0.8);
-        g.fillCircle(h.x + Math.cos(ang) * (22 + k * 20) + Math.sin(this.t * 5 + i) * 4, h.y + Math.sin(ang) * (22 + k * 20) - k * 10, 3 - k * 2);
+      // Glints thrown off the glass.
+      for (let i = 0; i < 4; i++) {
+        const k = (this.t * 2 + i / 4) % 1;
+        const ga = ang + (i - 1.5) * 0.5;
+        g.fillStyle(this.tint(MR.white), (1 - k) * this.flare * a * 0.9);
+        g.fillCircle(h.x + Math.cos(ga) * (24 + k * 22), h.y + Math.sin(ga) * (24 + k * 22), 2.2 - k * 1.6);
       }
     }
-    void y; void x;
+    void x; void y;
   }
 }
 
 // ── Field painters ───────────────────────────────────────────────────────────
 
-/** The ghoul: a black ghost with a tattered tail and hollow white eyes. */
-export function drawGhoul(
-  g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, t: number, alpha: number,
-  body: number, eye: number, emerged = false,
+/** A burst of glass flying apart from (x, y): `k` 0..1 through it. */
+export function drawShatter(
+  g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, k: number, seed: number, col: ColorFn, inward = false,
 ): void {
-  const bob = Math.sin(t * 3) * 3;
-  const cy = y + bob;
-  const r = emerged ? 20 : 17;
-  g.fillStyle(body, 0.25 * alpha);
-  g.fillCircle(x, cy, r + 8);
-  g.fillStyle(body, 0.92 * alpha);
-  g.fillCircle(x, cy - 4, r);
-  // Tattered tail.
-  const pts: Phaser.Geom.Point[] = [P(x - r, cy - 4)];
-  for (let i = 0; i <= 6; i++) {
-    const k = i / 6;
-    const wx = x - r + k * r * 2;
-    const wy = cy + 12 + Math.sin(t * 7 + i * 1.7) * 4 + (i % 2 ? 8 : 0);
-    pts.push(P(wx, wy));
-  }
-  pts.push(P(x + r, cy - 4));
-  g.fillPoints(pts, true);
-  // Hollow eyes, drooping.
-  const ex = Math.cos(ang) * 3, ey = Math.sin(ang) * 2;
-  g.fillStyle(eye, alpha);
-  g.fillEllipse(x - 6 + ex, cy - 7 + ey, 6, 9);
-  g.fillEllipse(x + 6 + ex, cy - 7 + ey, 6, 9);
-  // A mouth that is just a darker hole.
-  g.fillStyle(eye, 0.5 * alpha);
-  g.fillEllipse(x + ex, cy + 3 + ey, 5, 8);
-}
-
-/** A tall shadow figure with red eyes, standing at the edge of the mirror realm. */
-export function drawShadowFigure(
-  g: Phaser.GameObjects.Graphics, x: number, y: number, h: number, t: number, seed: number, alpha: number,
-  body: number, eye: number,
-): void {
-  const sway = Math.sin(t * 0.8 + seed) * 3;
-  const w = h * 0.22;
-  g.fillStyle(body, 0.85 * alpha);
-  // Long body, thin at the neck.
-  g.fillTriangle(x - w + sway * 0.3, y, x + w + sway * 0.3, y, x + sway, y - h * 0.8);
-  g.fillCircle(x + sway, y - h * 0.82, w * 0.62);
-  // Arms that hang too low.
-  g.lineStyle(3, body, 0.8 * alpha);
-  g.lineBetween(x + sway - w * 0.4, y - h * 0.65, x - w * 1.2, y - h * 0.05);
-  g.lineBetween(x + sway + w * 0.4, y - h * 0.65, x + w * 1.2, y - h * 0.02);
-  // Red eyes — every few seconds they blink out together.
-  const blink = Math.sin(t * 0.5 + seed * 3) > 0.96;
-  if (!blink) {
-    g.fillStyle(eye, 0.3 * alpha);
-    g.fillCircle(x + sway - 4, y - h * 0.84, 4);
-    g.fillCircle(x + sway + 4, y - h * 0.84, 4);
-    g.fillStyle(eye, alpha);
-    g.fillCircle(x + sway - 4, y - h * 0.84, 1.6);
-    g.fillCircle(x + sway + 4, y - h * 0.84, 1.6);
-  }
-}
-
-/** Beyond Flare: a pool of shadow that swallows light — a dark disc with smoky, curling edges. */
-export function drawShadowPool(
-  g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, t: number, alpha: number, seed: number, col: ColorFn,
-): void {
-  g.fillStyle(col(MR.shadow), 0.35 * alpha);
-  g.fillCircle(x, y, r * 1.08);
-  g.fillStyle(col(MR.shadow), 0.7 * alpha);
-  g.fillCircle(x, y, r * 0.9);
-  // Curling edge wisps.
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * TAU + t * 0.6 + seed;
-    const rr = r * (0.88 + Math.sin(t * 3 + i * 2.3) * 0.08);
-    g.fillStyle(col(MR.shadow), 0.55 * alpha);
-    g.fillCircle(x + Math.cos(a) * rr, y + Math.sin(a) * rr, r * 0.2);
-  }
-  g.lineStyle(1.2, col(MR.shadowLit), 0.5 * alpha);
-  g.strokeCircle(x, y, r * 0.95);
-}
-
-/** Three curved black claw slashes along `ang`, `k` 0..1 through the swipe. */
-export function drawClaws(
-  g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, len: number, k: number, alpha: number, color: number, edge: number,
-): void {
-  const fade = k < 0.5 ? 1 : 1 - (k - 0.5) / 0.5;
-  const sweep = -0.7 + k * 1.4;
-  for (let i = -1; i <= 1; i++) {
-    const off = i * 7;
-    const nx = -Math.sin(ang) * off, ny = Math.cos(ang) * off;
-    const a0 = ang + sweep - 0.5, a1 = ang + sweep + 0.5;
-    const pts: Phaser.Geom.Point[] = [];
-    for (let j = 0; j <= 8; j++) {
-      const a = a0 + (a1 - a0) * (j / 8);
-      const rr = len * (0.55 + Math.sin((j / 8) * Math.PI) * 0.45);
-      pts.push(P(x + nx + Math.cos(a) * rr * 0.6, y + ny + Math.sin(a) * rr * 0.6));
-    }
-    g.lineStyle(4, color, fade * alpha);
-    g.strokePoints(pts, false);
-    g.lineStyle(1.2, edge, fade * alpha * 0.8);
-    g.strokePoints(pts, false);
-  }
-}
-
-/** The black hand reaching out of the crack: `k` 0..1 how far out, `grip` closes the fingers. */
-export function drawHand(
-  g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, k: number, grip: number, alpha: number, col: ColorFn,
-): void {
-  const c = Math.cos(ang), s = Math.sin(ang);
-  const reach = 18 + k * 40;
-  const wx = x + c * reach, wy = y + s * reach - k * 6;
-  // Forearm.
-  g.lineStyle(10, col(MR.shadow), alpha);
-  g.lineBetween(x, y, wx, wy);
-  // Palm.
-  g.fillStyle(col(MR.shadow), alpha);
-  g.fillCircle(wx, wy, 9);
-  // Five long fingers, curling as it grips.
-  for (let i = -2; i <= 2; i++) {
-    const fa = ang + i * (0.32 - grip * 0.18);
-    const fl = 16 - Math.abs(i) * 2;
-    const mx = wx + Math.cos(fa) * fl * 0.6, my = wy + Math.sin(fa) * fl * 0.6;
-    const ta = fa + grip * 1.2 * (i <= 0 ? 1 : -1) * 0.5;
-    const tx = mx + Math.cos(ta) * fl * 0.6, ty = my + Math.sin(ta) * fl * 0.6;
-    g.lineStyle(3.4, col(MR.shadow), alpha);
-    g.lineBetween(wx, wy, mx, my);
-    g.lineBetween(mx, my, tx, ty);
-    g.fillStyle(col(MR.shadowLit), alpha);
-    g.fillCircle(tx, ty, 1.2);
-  }
-}
-
-/** The leech: a fat black segmented slug with a round sucker mouth ringed in teeth. */
-export function drawLeech(
-  g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, t: number, alpha: number, fat: number, col: ColorFn,
-): void {
-  const c = Math.cos(ang), s = Math.sin(ang);
-  for (let i = 3; i >= 0; i--) {
-    const wob = Math.sin(t * 10 - i * 1.3) * 2;
-    const px = x - c * i * 6 - s * wob, py = y - s * i * 6 + c * wob;
-    const r = (6.5 - i * 0.9) * (1 + fat * 0.4);
-    g.fillStyle(col(MR.shadow), alpha);
-    g.fillCircle(px, py, r);
-    g.fillStyle(col(0x3a0a14), 0.35 * alpha * (0.5 + fat));
-    g.fillCircle(px - s * 1, py + c * 1, r * 0.55);
-  }
-  const mx = x + c * 4, my = y + s * 4;
-  g.fillStyle(col(0x4a0a12), alpha);
-  g.fillCircle(mx, my, 3.2);
-  g.fillStyle(col(MR.teeth), alpha);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * TAU;
-    g.fillCircle(mx + Math.cos(a) * 2.6, my + Math.sin(a) * 2.6, 0.7);
-  }
-}
-
-export type CreatureKind = 'grinner' | 'stalker' | 'maw' | 'watcher';
-
-/**
- * The things in the mirror, all on the critter body plan: black orb bodies, ball hands and feet,
- * big round eyes (white, or none at all) — and teeth that shine.
- */
-export function drawCreature(
-  g: Phaser.GameObjects.Graphics, kind: CreatureKind, x: number, y: number, ang: number, t: number, alpha: number,
-  seed: number, col: ColorFn,
-): void {
-  const body = col(0x0c0a10);
-  const step = Math.sin(t * 12 + seed) * 2;
-  const c = Math.cos(ang), s = Math.sin(ang);
-  if (kind === 'grinner') {
-    const r = 9;
-    drawCritterBall(g, x - 5, y + r - 1 + step * 0.5, 3, body, alpha);
-    drawCritterBall(g, x + 5, y + r - 1 - step * 0.5, 3, body, alpha);
-    drawCritterOrb(g, x, y, r, body, alpha);
-    drawCritterBall(g, x - r - 1, y + 2 + step, 2.8, body, alpha);
-    drawCritterBall(g, x + r + 1, y + 2 - step, 2.8, body, alpha);
-    // The grin: a wide crescent of shining teeth, nothing else on the face.
-    g.fillStyle(col(MR.teeth), alpha);
-    g.slice(x + c * 2, y + 1, r * 0.7, 0.15, Math.PI - 0.15, false);
-    g.fillPath();
-    g.lineStyle(0.8, body, alpha);
-    for (let i = -3; i <= 3; i++) g.lineBetween(x + c * 2 + i * 1.8, y + 1, x + c * 2 + i * 1.6, y + 1 + r * 0.55);
-    g.fillStyle(col(MR.white), alpha);
-    g.fillCircle(x - 3 + c * 2, y - 3, 1.3);
-    g.fillCircle(x + 3 + c * 2, y - 3, 1.3);
-  } else if (kind === 'stalker') {
-    // Tall and thin: a small orb high on a stack of orbs, hands on long reaching chains of balls.
-    const r = 8;
-    drawCritterBall(g, x - 4, y + 16 + step * 0.4, 3.2, body, alpha);
-    drawCritterBall(g, x + 4, y + 16 - step * 0.4, 3.2, body, alpha);
-    drawCritterOrb(g, x, y + 7, r * 0.9, body, alpha);
-    drawCritterOrb(g, x, y - 6, r, body, alpha);
-    for (const side of [-1, 1]) {
-      for (let i = 1; i <= 4; i++) {
-        const k = i / 4;
-        drawCritterBall(g, x + side * (6 + k * 8) + c * k * 16, y - 2 + k * 6 + s * k * 16 + (side > 0 ? step : -step) * k, 2.4 + k * 0.8, body, alpha);
-      }
-    }
-    // Two pinprick white eyes and a long thin row of teeth.
-    g.fillStyle(col(MR.white), alpha);
-    g.fillCircle(x - 3 + c * 2, y - 8, 1.1);
-    g.fillCircle(x + 3 + c * 2, y - 8, 1.1);
-    g.fillStyle(col(MR.teeth), alpha);
-    g.fillRect(x - 4 + c * 2, y - 4, 8, 2);
-  } else if (kind === 'maw') {
-    // A big round mouth on little feet: the body is mostly teeth.
-    const r = 14;
-    drawCritterBall(g, x - 7, y + r - 2 + step * 0.4, 3.6, body, alpha);
-    drawCritterBall(g, x + 7, y + r - 2 - step * 0.4, 3.6, body, alpha);
-    drawCritterOrb(g, x, y, r, body, alpha);
-    const open = 0.5 + 0.5 * Math.abs(Math.sin(t * 4 + seed));
-    g.fillStyle(col(0x2a0508), alpha);
-    g.fillEllipse(x + c * 3, y + 2, r * 1.3, r * 0.9 * open);
-    g.fillStyle(col(MR.teeth), alpha);
-    for (let i = 0; i < 8; i++) {
-      const tx = x + c * 3 - r * 0.6 + i * (r * 1.2 / 7);
-      g.fillTriangle(tx - 1.6, y + 2 - r * 0.45 * open, tx + 1.6, y + 2 - r * 0.45 * open, tx, y + 2 - r * 0.1 * open);
-      g.fillTriangle(tx - 1.6, y + 2 + r * 0.45 * open, tx + 1.6, y + 2 + r * 0.45 * open, tx, y + 2 + r * 0.1 * open);
-    }
-  } else {
-    // Watcher: a floating orb covered in round white eyes, a row of teeth underneath.
-    const r = 11;
-    const hover = Math.sin(t * 2.2 + seed) * 3;
-    g.fillStyle(0x000000, 0.25 * alpha);
-    g.fillEllipse(x, y + 18, 18, 5);
-    drawCritterOrb(g, x, y + hover, r, body, alpha);
-    drawCritterBall(g, x - r - 2, y + 4 + hover, 2.8, body, alpha);
-    drawCritterBall(g, x + r + 2, y + 4 + hover, 2.8, body, alpha);
-    for (let i = 0; i < 5; i++) {
-      const a = rnd(seed, i) * TAU;
-      const rr = rnd(seed, i + 9) * r * 0.6;
-      const ex = x + Math.cos(a) * rr, ey = y + hover + Math.sin(a) * rr - 2;
-      g.fillStyle(col(MR.white), alpha);
-      g.fillCircle(ex, ey, 2.2);
-      g.fillStyle(col(MR.red), alpha);
-      g.fillCircle(ex + c * 0.8, ey + s * 0.8, 1);
-    }
-    g.fillStyle(col(MR.teeth), alpha);
-    g.fillRect(x - 5, y + hover + r * 0.55, 10, 1.6);
-  }
-}
-
-/** Black goo: a lumpy puddle with a wet highlight. */
-export function drawGooBlob(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, t: number, alpha: number, base: number, lit: number): void {
-  g.fillStyle(base, alpha);
-  g.fillCircle(x, y, r);
-  g.fillCircle(x + r * 0.55, y + Math.sin(t * 2 + x) * r * 0.15, r * 0.6);
-  g.fillCircle(x - r * 0.5, y + r * 0.2, r * 0.55);
-  g.fillStyle(lit, alpha * 0.5);
-  g.fillEllipse(x - r * 0.25, y - r * 0.35, r * 0.5, r * 0.22);
-}
-
-/** The great mirror's frame round (x, y, w, h): dark metal, filigree, rivets, cracks if shattered. */
-export function drawMirrorFrame(
-  g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, t: number, shatter: number, col: ColorFn,
-): void {
-  const b = 7;
-  g.fillStyle(col(0x1d2129), 1);
-  g.fillRoundedRect(x - b - 2, y - b - 2, w + (b + 2) * 2, h + (b + 2) * 2, 8);
-  g.fillStyle(col(MR.metal), 1);
-  g.fillRoundedRect(x - b, y - b, w + b * 2, h + b * 2, 6);
-  g.lineStyle(1.5, col(MR.metalLit), 0.9);
-  g.strokeRoundedRect(x - b + 2, y - b + 2, w + b * 2 - 4, h + b * 2 - 4, 5);
-  // Crest at the top: a little bone skull between curls.
-  g.fillStyle(col(MR.metal), 1);
-  g.fillCircle(x + w / 2, y - b - 2, 9);
-  g.fillStyle(col(MR.boneLit), 1);
-  g.fillCircle(x + w / 2, y - b - 3, 5);
-  g.fillStyle(0x000000, 1);
-  g.fillCircle(x + w / 2 - 2, y - b - 4, 1.2);
-  g.fillCircle(x + w / 2 + 2, y - b - 4, 1.2);
-  // Rivets.
-  g.fillStyle(col(MR.metalLit), 1);
-  for (const [rx, ry] of [[x - b + 3, y - b + 3], [x + w + b - 3, y - b + 3], [x - b + 3, y + h + b - 3], [x + w + b - 3, y + h + b - 3]]) {
-    g.fillCircle(rx, ry, 1.8);
-  }
-  // A faint pulse in the metal: something behind it.
-  g.lineStyle(2, col(0x5a1018), 0.25 + 0.2 * Math.sin(t * 1.4));
-  g.strokeRoundedRect(x - 2, y - 2, w + 4, h + 4, 3);
-  void shatter;
-}
-
-/** Cracks and missing panes over the glass of the great mirror (drawn on top of the reflection). */
-export function drawMirrorCracks(
-  g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, shatter: number, gooK: number, t: number,
-): void {
-  // A sheen across the glass.
-  g.fillStyle(0xffffff, 0.06);
-  g.fillTriangle(x + w * 0.1, y, x + w * 0.35, y, x, y + h * 0.7);
-  g.fillStyle(0xffffff, 0.04);
-  g.fillTriangle(x + w * 0.5, y, x + w * 0.62, y, x + w * 0.2, y + h);
-  // Permanent hairline cracks from one corner.
-  drawCrackLine(g, x + w * 0.85, y + h * 0.15, 2.4, w * 0.35, 4.2, 0xe8eef4, 0.45, 1);
-  if (shatter > 0) {
-    const cx = x + w / 2, cy = y + h / 2;
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * TAU + 0.3;
-      drawCrackLine(g, cx, cy, a, Math.min(w, h) * 0.6 * Math.min(1, shatter * 1.5), i * 1.7, 0xf2f7fb, 0.8 * Math.min(1, shatter * 2), 1.2);
-    }
-    // Missing panes show black behind.
-    g.fillStyle(0x000000, Math.min(0.9, shatter));
-    g.fillTriangle(cx - 6, cy - 4, cx + 10, cy - 10, cx + 4, cy + 8);
-    g.fillTriangle(cx - 22, cy + 6, cx - 10, cy + 2, cx - 16, cy + 16);
-  }
-  if (gooK > 0) {
-    // Goo running down out of the bottom edge.
-    for (let i = 0; i < 6; i++) {
-      const gx = x + w * (0.12 + i * 0.15);
-      const len = h * 0.25 * gooK * (0.6 + rnd(2, i) * 0.8) + Math.sin(t * 2 + i) * 2;
-      g.fillStyle(MR.goo, 0.95);
-      g.fillRect(gx - 2.5, y + h - len, 5, len);
-      g.fillCircle(gx, y + h - len, 3);
-    }
-  }
-}
-
-/**
- * The jumpscare face, centred at (cx, cy) in screen space and `s` wide. A long, wrong face: pale
- * and cracked like the glass, hollow black eyes with pinprick red irises, a mouth stretched far
- * too wide and crowded with teeth. `k` 0..1 through the scare, `jit` the shake.
- */
-export function drawScareFace(g: Phaser.GameObjects.Graphics, cx: number, cy: number, s: number, k: number, t: number): void {
-  const grow = 0.8 + Math.min(1, k * 6) * 0.4;
-  const W = s * grow, H = s * 1.35 * grow;
-  const jx = (Math.random() - 0.5) * 18 * (1 - k), jy = (Math.random() - 0.5) * 18 * (1 - k);
-  const x = cx + jx, y = cy + jy;
-  // Skin — grey glass, faintly blue.
-  g.fillStyle(0xb9c2c9, 1);
-  g.fillEllipse(x, y, W, H);
-  g.fillStyle(0x8c959e, 1);
-  g.fillEllipse(x, y + H * 0.08, W * 0.86, H * 0.8);
-  // Cracks across the face.
-  for (let i = 0; i < 7; i++) drawCrackLine(g, x + (rnd(11, i) - 0.5) * W * 0.6, y - H * 0.4 + rnd(13, i) * H * 0.3, 1.2 + rnd(17, i) * 1.2, W * 0.4, i, 0x1b2027, 0.85, 3);
-  // Eyes: deep black holes, one larger than the other, pinprick red pupils.
-  const ey = y - H * 0.12;
-  g.fillStyle(0x000000, 1);
-  g.fillEllipse(x - W * 0.2, ey, W * 0.24, H * 0.2);
-  g.fillEllipse(x + W * 0.21, ey + 6, W * 0.28, H * 0.23);
-  g.fillStyle(MR.red, 1);
-  g.fillCircle(x - W * 0.2 + Math.sin(t * 40) * 2, ey, 3.5);
-  g.fillCircle(x + W * 0.21 + Math.sin(t * 37) * 2, ey + 6, 4);
-  g.fillStyle(0xffd0d0, 1);
-  g.fillCircle(x - W * 0.2, ey, 1.2);
-  g.fillCircle(x + W * 0.21, ey + 6, 1.3);
-  // The mouth: stretched almost ear to ear and hanging open.
-  const my = y + H * 0.24, mw = W * 0.72, mh = H * 0.28 * (0.7 + Math.min(1, k * 4) * 0.3);
-  g.fillStyle(0x140306, 1);
-  g.fillEllipse(x, my, mw, mh);
-  g.fillStyle(MR.teeth, 1);
-  const n = 16;
+  const n = 12;
+  const kk = inward ? 1 - k : k;
   for (let i = 0; i < n; i++) {
-    const tx = x - mw * 0.46 + (i / (n - 1)) * mw * 0.92;
-    const edge = Math.sqrt(Math.max(0, 1 - ((tx - x) / (mw * 0.5)) ** 2));
-    const top = my - mh * 0.5 * edge, bot = my + mh * 0.5 * edge;
-    const tl = mh * 0.32 * edge;
-    g.fillTriangle(tx - 5, top, tx + 5, top, tx + (rnd(i, 1) - 0.5) * 3, top + tl);
-    g.fillTriangle(tx - 5, bot, tx + 5, bot, tx + (rnd(i, 2) - 0.5) * 3, bot - tl);
+    const a = (i / n) * TAU + rnd(seed, i) * 0.6;
+    const d = r * (0.25 + kk * (0.75 + rnd(seed, i + 20) * 0.4));
+    drawGlassShard(g, x + Math.cos(a) * d, y + Math.sin(a) * d, a + k * 3 * (rnd(seed, i + 40) - 0.5), 7 + rnd(seed, i + 60) * 6, 1 - k * 0.8, col);
   }
-  // A dark smear from the eyes.
-  g.fillStyle(0x000000, 0.6);
-  g.fillRect(x - W * 0.21, ey + H * 0.08, 4, H * 0.18);
-  g.fillRect(x + W * 0.2, ey + H * 0.1, 5, H * 0.22);
+  g.lineStyle(2, col(MR.white), 0.7 * (1 - k));
+  g.strokeCircle(x, y, r * (inward ? 1 - k * 0.8 : 0.3 + k * 0.7));
+}
+
+/** The gilded mirror frame a reflection stands in for a moment (Reflection alteration, reform). */
+export function drawStandingMirror(
+  g: Phaser.GameObjects.Graphics, x: number, y: number, h: number, alpha: number, t: number, col: ColorFn,
+): void {
+  const w = h * 0.55;
+  g.fillStyle(col(MR.goldDeep), alpha);
+  g.fillRoundedRect(x - w / 2 - 4, y - h / 2 - 4, w + 8, h + 8, w * 0.45);
+  g.fillStyle(col(MR.gold), alpha);
+  g.fillRoundedRect(x - w / 2 - 2, y - h / 2 - 2, w + 4, h + 4, w * 0.42);
+  g.fillStyle(col(MR.glassDeep), alpha);
+  g.fillRoundedRect(x - w / 2 + 1, y - h / 2 + 1, w - 2, h - 2, w * 0.38);
+  g.fillStyle(col(MR.silver), 0.7 * alpha);
+  g.fillRoundedRect(x - w / 2 + 2.5, y - h / 2 + 2.5, w - 5, h - 5, w * 0.34);
+  // A moving sweep of light.
+  const sw = ((t * 0.6) % 1) * (w + 10) - w / 2 - 5;
+  g.fillStyle(col(MR.white), 0.35 * alpha);
+  g.fillTriangle(x + sw, y - h / 2 + 3, x + sw + 6, y - h / 2 + 3, x + sw - 8, y + h / 2 - 3);
+  g.fillStyle(col(MR.goldLit), alpha);
+  g.fillCircle(x, y - h / 2 - 4, 3);
+}
+
+/**
+ * One of the House of Mirrors' standing panes: a tall gilded pane seen edge-on from above — a
+ * long sliver of silvered glass with gold caps, a sheen that slides along it.
+ */
+export function drawHousePane(
+  g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, len: number, alpha: number, t: number, seed: number,
+): void {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const ax = x - c * len / 2, ay = y - s * len / 2, bx = x + c * len / 2, by = y + s * len / 2;
+  // The pane's shadow on the floor.
+  g.lineStyle(9, MR.ink, 0.22 * alpha);
+  g.lineBetween(ax + 3, ay + 6, bx + 3, by + 6);
+  g.lineStyle(7, MR.glassDeep, 0.85 * alpha);
+  g.lineBetween(ax, ay, bx, by);
+  g.lineStyle(4, MR.silver, 0.9 * alpha);
+  g.lineBetween(ax, ay, bx, by);
+  const k = (t * 0.35 + rnd(seed, 1)) % 1;
+  const sx = ax + (bx - ax) * k, sy = ay + (by - ay) * k;
+  g.lineStyle(4, MR.white, 0.8 * alpha);
+  g.lineBetween(sx - c * 10, sy - s * 10, sx + c * 10, sy + s * 10);
+  g.fillStyle(MR.gold, alpha);
+  g.fillCircle(ax, ay, 4.2);
+  g.fillCircle(bx, by, 4.2);
+  g.fillStyle(MR.goldLit, alpha);
+  g.fillCircle(ax - 1, ay - 1, 1.6);
+  g.fillCircle(bx - 1, by - 1, 1.6);
+}
+
+/** A funhouse frame round one of the House of Mirrors' reflecting panes. */
+export function drawFunhouseFrame(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, t: number): void {
+  const b = 7;
+  g.fillStyle(MR.goldDeep, 1);
+  g.fillRoundedRect(x - b - 2, y - b - 2, w + (b + 2) * 2, h + (b + 2) * 2, 10);
+  g.fillStyle(MR.gold, 1);
+  g.fillRoundedRect(x - b, y - b, w + b * 2, h + b * 2, 8);
+  g.lineStyle(1.5, MR.goldLit, 0.9);
+  g.strokeRoundedRect(x - b + 2, y - b + 2, w + b * 2 - 4, h + b * 2 - 4, 6);
+  // Bulbs round the frame, chasing.
+  const per = 2 * (w + h);
+  const n = Math.max(8, Math.round(per / 22));
+  for (let i = 0; i < n; i++) {
+    let d = (i / n) * per;
+    let px: number, py: number;
+    if (d < w) { px = x + d; py = y - b + 1; } else if ((d -= w) < h) { px = x + w + b - 1; py = y + d; } else if ((d -= h) < w) { px = x + w - d; py = y + h + b - 1; } else { d -= w; px = x - b + 1; py = y + h - d; }
+    const on = (Math.floor(t * 6) + i) % 3 === 0;
+    g.fillStyle(on ? 0xfff6c8 : 0x8a6a2a, 1);
+    g.fillCircle(px, py, on ? 2.2 : 1.6);
+  }
+  g.fillStyle(MR.goldLit, 1);
+  g.fillCircle(x + w / 2, y - b - 4, 5);
+}
+
+/** The sheen over a funhouse pane's glass (drawn on top of the camera's reflection). */
+export function drawPaneSheen(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number): void {
+  g.fillStyle(0xffffff, 0.07);
+  g.fillTriangle(x + w * 0.1, y, x + w * 0.35, y, x, y + h * 0.7);
+  g.fillStyle(0xffffff, 0.05);
+  g.fillTriangle(x + w * 0.55, y, x + w * 0.66, y, x + w * 0.25, y + h);
+}
+
+/**
+ * The enemy's sight inside the House of Mirrors: everything beyond `r` round (x, y) is dark, with
+ * a soft edge. Drawn as nested thick rings, which is cheap and needs no mask.
+ */
+export function drawSightFog(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, alpha: number): void {
+  const T = 2600;
+  g.lineStyle(T, MR.ink, 0.94 * alpha);
+  g.strokeCircle(x, y, r + 40 + T / 2);
+  for (let i = 0; i < 5; i++) {
+    g.lineStyle(9, MR.ink, (0.16 + i * 0.15) * alpha);
+    g.strokeCircle(x, y, r + i * 8 + 4);
+  }
+  // Silver glints in the dark: the panes catching what little light there is.
+  for (let i = 0; i < 6; i++) {
+    const a = rnd(11, i) * TAU;
+    const d = r + 60 + rnd(13, i) * 160;
+    g.fillStyle(MR.silver, 0.22 * alpha);
+    g.fillRect(x + Math.cos(a) * d, y + Math.sin(a) * d - 8, 2, 16);
+  }
+}
+
+/**
+ * One gilded card of the Copycat / Alterations mirror: a frame of gold scrollwork round a pane of
+ * silvered glass. `hover` lifts it, `chosen` fills it with light, `dim` greys it out.
+ */
+export function drawOrnateCard(
+  g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, t: number,
+  o: { hover?: boolean; chosen?: boolean; dim?: boolean; accent?: number; drop?: number },
+): void {
+  const k = o.drop ?? 1;
+  const yy = y - (1 - k) * 12 - (o.hover ? 3 : 0);
+  const a = k * (o.dim ? 0.55 : 1);
+  const left = x - w / 2, top = yy - h / 2;
+  // Shadow.
+  g.fillStyle(MR.ink, 0.45 * a);
+  g.fillRoundedRect(left + 3, top + 5, w, h, 10);
+  // Gold frame, two tones.
+  g.fillStyle(MR.goldDeep, a);
+  g.fillRoundedRect(left, top, w, h, 10);
+  g.fillStyle(o.hover ? MR.goldLit : MR.gold, a);
+  g.fillRoundedRect(left + 2, top + 2, w - 4, h - 4, 9);
+  // Silvered glass.
+  g.fillStyle(MR.glassDeep, a);
+  g.fillRoundedRect(left + 6, top + 6, w - 12, h - 12, 6);
+  g.fillStyle(o.chosen ? MR.white : MR.silver, 0.92 * a);
+  g.fillRoundedRect(left + 7, top + 7, w - 14, h - 14, 5);
+  if (o.accent !== undefined) {
+    g.fillStyle(o.accent, 0.22 * a);
+    g.fillRoundedRect(left + 7, top + h * 0.55, w - 14, h * 0.45 - 7, { tl: 0, tr: 0, bl: 5, br: 5 });
+  }
+  // A sweep of light that travels across the glass.
+  // Kept inside the glass: the triangle reaches 14px left and 10px right of `sw`.
+  const sw = 21 + ((t * 0.45 + x * 0.003) % 1) * Math.max(0, w - 38);
+  g.fillStyle(MR.white, 0.28 * a);
+  g.fillTriangle(left + sw, top + 7, left + sw + 10, top + 7, left + sw - 14, top + h - 7);
+  // Scrollwork: corner knobs and a crest.
+  g.fillStyle(MR.goldLit, a);
+  for (const [cx, cy] of [[left + 5, top + 5], [left + w - 5, top + 5], [left + 5, top + h - 5], [left + w - 5, top + h - 5]]) {
+    g.fillCircle(cx, cy, 3);
+  }
+  g.fillStyle(MR.gold, a);
+  g.fillEllipse(x, top - 1, 22, 9);
+  g.fillStyle(MR.goldLit, a);
+  g.fillCircle(x, top - 2, 2.6);
+  if (o.hover) {
+    g.lineStyle(2, MR.white, 0.6 * a);
+    g.strokeRoundedRect(left - 2, top - 2, w + 4, h + 4, 11);
+  }
+}
+
+/** The velvet-and-gold header plate the cards hang from. */
+export function drawCardRail(g: Phaser.GameObjects.Graphics, x0: number, x1: number, y: number, alpha: number): void {
+  g.fillStyle(MR.velvet, 0.92 * alpha);
+  g.fillRoundedRect(x0, y - 11, x1 - x0, 22, 8);
+  g.lineStyle(2, MR.gold, alpha);
+  g.strokeRoundedRect(x0, y - 11, x1 - x0, 22, 8);
+  g.fillStyle(MR.goldLit, alpha);
+  g.fillCircle(x0 + 8, y, 2.5);
+  g.fillCircle(x1 - 8, y, 2.5);
 }

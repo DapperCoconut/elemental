@@ -1,4 +1,19 @@
-# Quantum and the `playerIs` gate
+# Quantum (now Splice) and the `playerIs` gate
+
+**2026-12-14: Quantum became Splice** (id still `quantum`, no migration). Splice has its *own* five
+abilities (`src/elements/quantum.ts`, registered `SpliceKit`, art in `SpliceVisuals.ts`) on the same
+keys as the five-slot loadout below. Right click flips the keys between the two sets
+(`QuantumKit.toggleSpliceMode` / `isPlayerSpliceMode`); the fight opens on Splice's own. The tray
+cuts every slot card in half (`ArenaHud`: Splice's row on top, the loadout's below, compact
+`AbilityCardFace`; `ArenaScene.spliceTrayRows` → SpliceKit dims the idle row). `quantum` is always
+in `loadoutSet`, so `playerIs('quantum')` is true all fight and SpliceKit's `api.elementId` always
+reads `quantum` — ask `spliceMode()` for the live set. Splice's kit is no longer slottable;
+Third State is now only the per-slot upgrade switches. New registry hooks: `graftSummons`
+(`src/combat/SummonGraft.ts`, Graft's contract; legacy kits are duck-typed in
+`ArenaScene.graftSummonsInCircle`) and `dodgeTeleport` (zone/storm dodge teleports). The npc's forms
+always start with `quantum`. Known gap: in loadout mode a carried kit that reads the right button
+also sees the RMB flip.
+
 
 <!-- Moved out of CLAUDE.md to keep it short; CLAUDE.md links here. -->
 

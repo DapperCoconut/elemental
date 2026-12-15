@@ -5,6 +5,7 @@ import type { Projectile } from '../../combat/Projectile';
 import type { CastContext } from '../Ability';
 import { BaseAvatar, TAU } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
+import { GRAFT_HP_MULT, GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
 import type { KitArenaApi, KitBot, KitModule, Owner } from './KitModule';
 import {
   NatureAvatar, NatureColorFn, NT,
@@ -140,6 +141,8 @@ interface Cow {
   x: number; y: number;
   dir: number;
   hp: number;
+  /** Max health: COW_HP unless grafted. */
+  maxHp?: number;
   fullness: number;
   hungryAt: number;
   /** When it last ate (or became hungry): starving starts COW_STARVE_GRACE_MS after. */
@@ -166,6 +169,8 @@ interface Wolf {
   x: number; y: number;
   dir: number;
   hp: number;
+  /** Max health: WOLF_HP unless grafted. */
+  maxHp?: number;
   hungryAt: number;
   fedAt: number;
   state: 'fight' | 'hunt' | 'eat' | 'flee';
@@ -567,8 +572,8 @@ export class NatureKit implements KitModule {
     this.sfx(owner, 'heal', f.x, 1.1, 0.4);
     if (!this.simulates(owner)) return;
     f.heal(Math.round(PHOTO_MIN + (PHOTO_MAX - PHOTO_MIN) * power));
-    for (const c of this.cows) if (c.owner === owner) c.hp = Math.min(COW_HP, c.hp + COW_HP * PHOTO_ANIMAL_HEAL);
-    for (const w of this.wolves) if (w.owner === owner) w.hp = Math.min(WOLF_HP, w.hp + WOLF_HP * PHOTO_ANIMAL_HEAL);
+    for (const c of this.cows) if (c.owner === owner) c.hp = Math.min(c.maxHp ?? COW_HP, c.hp + (c.maxHp ?? COW_HP) * PHOTO_ANIMAL_HEAL);
+    for (const w of this.wolves) if (w.owner === owner) w.hp = Math.min(w.maxHp ?? WOLF_HP, w.hp + (w.maxHp ?? WOLF_HP) * PHOTO_ANIMAL_HEAL);
   }
 
   // ── R: Consumerism (the cows) ──────────────────────────────────────────────
@@ -677,7 +682,7 @@ export class NatureKit implements KitModule {
           if (now < (c.trampled.get(t) ?? 0)) continue;
           if (Math.hypot(t.x - c.x, t.y - c.y) > COW_R * this.cowScale(c) + this.bodyR(t)) continue;
           c.trampled.set(t, now + COW_TRAMPLE_CD_MS);
-          this.hurt(c.owner, t, COW_TRAMPLE_DMG, c.x, c.y);
+          this.hurt(c.owner, t, COW_TRAMPLE_DMG * graftDamageMult(c), c.x, c.y);
           if (this.simulates(c.owner)) {
             const sp = Math.hypot(c.vx, c.vy) || 1;
             this.knock(t, (c.vx / sp) * COW_TRAMPLE_KNOCK, (c.vy / sp) * COW_TRAMPLE_KNOCK, c.owner);
@@ -696,7 +701,7 @@ export class NatureKit implements KitModule {
             this.eatCell(c.goalCell);
             c.fullness = Math.min(1, c.fullness + COW_BITE_FULL);
             c.fedAt = now;
-            if (this.simulates(c.owner)) c.hp = Math.min(COW_HP, c.hp + COW_BITE_HEAL);
+            if (this.simulates(c.owner)) c.hp = Math.min(c.maxHp ?? COW_HP, c.hp + COW_BITE_HEAL);
           }
           c.goalCell = -1;
           c.retargetAt = 0;
@@ -852,7 +857,7 @@ export class NatureKit implements KitModule {
       const sim = this.simulates(w.owner);
       const hungry = now >= w.hungryAt;
       if (hungry && now - w.fedAt > WOLF_STARVE_GRACE_MS && sim) w.hp -= WOLF_STARVE_DPS * dt;
-      const ratio = w.hp / WOLF_HP;
+      const ratio = w.hp / (w.maxHp ?? WOLF_HP);
       if (w.state === 'eat') {
         if (now >= w.eatUntil) { w.state = 'fight'; w.prey = 0; }
         continue;
@@ -872,7 +877,7 @@ export class NatureKit implements KitModule {
           w.biteAt = now;
           w.hungryAt = now + WOLF_SATED_MS;
           w.fedAt = w.hungryAt;
-          if (sim) w.hp = WOLF_HP;
+          if (sim) w.hp = w.maxHp ?? WOLF_HP;
           this.puff(cow.x, cow.y, 22, NT.heart, 500);
           this.sfx(w.owner, 'claw', cow.x, 0.8, 0.5);
           this.sfx(w.owner, 'trap-snap', cow.x, 0.9, 0.35);
@@ -898,8 +903,8 @@ export class NatureKit implements KitModule {
       if (d <= reach && now >= w.nextBiteAt) {
         w.nextBiteAt = now + WOLF_BITE_MS;
         w.biteAt = now;
-        const dealt = this.hurt(w.owner, t, WOLF_BITE_DMG, w.x, w.y);
-        if (dealt > 0) w.hp = Math.min(WOLF_HP, w.hp + dealt * WOLF_BITE_HEAL * 0.25);
+        const dealt = this.hurt(w.owner, t, WOLF_BITE_DMG * graftDamageMult(w), w.x, w.y);
+        if (dealt > 0) w.hp = Math.min(w.maxHp ?? WOLF_HP, w.hp + dealt * WOLF_BITE_HEAL * 0.25);
         this.sfx(w.owner, 'claw', t.x, 1.1, 0.4);
       }
     }
@@ -950,6 +955,49 @@ export class NatureKit implements KitModule {
     const group = this.api.projectiles;
     if (!group) return;
     for (const obj of group.getChildren()) this.blocksProjectile(obj as Projectile);
+  }
+
+  /**
+   * Splice's Graft: enemy cows and wolves in the circle join the caster's herd (a stampede, a
+   * mating or a hunt is called off); the caster's own get tougher and hit harder.
+   */
+  graftSummons(x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun?: boolean): number {
+    let n = 0;
+    const take = (o: Cow | Wolf, r: number, base: number, flip: () => void): void => {
+      if (o.hp <= 0 || Math.hypot(o.x - x, o.y - y) > radius + r) return;
+      if (o.owner !== caster) {
+        if (!dryRun) { o.owner = caster; flip(); }
+        report?.(o.x, o.y, true);
+        n++;
+      } else if (dryRun) {
+        if (graftStacks(o) >= GRAFT_MAX_STACKS) return;
+        report?.(o.x, o.y, false);
+        n++;
+      } else if (graftBoost(o)) {
+        o.maxHp = (o.maxHp ?? base) * GRAFT_HP_MULT;
+        o.hp *= GRAFT_HP_MULT;
+        report?.(o.x, o.y, false);
+        n++;
+      }
+    };
+    for (const c of this.cows) {
+      take(c, COW_R, COW_HP, () => {
+        c.state = 'roam';
+        c.mate = 0;
+        c.stampedeUntil = 0;
+        c.trampled = new Map();
+        c.vx = 0; c.vy = 0;
+        c.retargetAt = 0;
+      });
+    }
+    for (const w of this.wolves) {
+      take(w, WOLF_R, WOLF_HP, () => {
+        if (w.state !== 'eat') w.state = 'fight';
+        w.prey = 0;
+      });
+    }
+    return n;
   }
 
   notifyAoeDamage(x: number, y: number, radius: number, attacker: Owner, damage: number): void {
@@ -1247,7 +1295,7 @@ export class NatureKit implements KitModule {
           const chew = c.state === 'eat' ? 0.6 + 0.4 * Math.sin(t * 9) : 0;
           drawCow(ag, col, c.x, c.y, c.dir, c.walk, sc, 1, chew, c.state === 'stampede', c.seed);
           if (c.flash > 0) { ag.fillStyle(0xffffff, 0.45 * c.flash); ag.fillCircle(c.x, c.y - 2 * sc, 12.5 * sc); }
-          if (c.hp < COW_HP) drawHpPip(ag, c.x, c.y - 22 * sc, 24 * sc, c.hp / COW_HP, 0.9);
+          if (c.hp < (c.maxHp ?? COW_HP)) drawHpPip(ag, c.x, c.y - 22 * sc, 24 * sc, c.hp / (c.maxHp ?? COW_HP), 0.9);
           if (c.fullness >= 1 && c.state === 'roam') drawHeart(ag, col(NT.heart), c.x, c.y - 28 * sc, 3, 0.6 + 0.3 * Math.sin(t * 5));
           else if (now >= c.hungryAt && now - c.fedAt > COW_STARVE_GRACE_MS) {
             ag.fillStyle(col(NT.hpLow), 0.8);
@@ -1264,7 +1312,7 @@ export class NatureKit implements KitModule {
           const bite = w.biteAt ? Math.max(0, 1 - (now - w.biteAt) / 300) : 0;
           drawWolf(ag, col, w.x, w.y, w.dir, w.run, 1.05, 1, w.state === 'eat' ? 0.5 + 0.5 * Math.sin(t * 14) : bite, w.state === 'flee');
           if (w.flash > 0) { ag.fillStyle(0xffffff, 0.45 * w.flash); ag.fillCircle(w.x, w.y - 3, 12.6); }
-          drawHpPip(ag, w.x, w.y - 22, 26, w.hp / WOLF_HP, 0.9);
+          drawHpPip(ag, w.x, w.y - 22, 26, w.hp / (w.maxHp ?? WOLF_HP), 0.9);
         },
       });
     }

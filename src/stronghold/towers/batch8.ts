@@ -196,64 +196,64 @@ export const BATCH8_TOWERS: Record<string, TowerDef> = {
     ],
   },
   stone: {
-    cost: 160, range: 200, role: 'control', body: { kind: 'ground' },
-    blurb: 'An ancient shaman covered in stony runes. A cursing wave, runestones that burst, a voodoo pin and the Ancients\' lightning.',
-    signature: { name: 'Curse', desc: 'The Sailing Stone curses every husk it shoves: cursed husks take ×1.1 from everything.' },
+    cost: 160, range: 210, role: 'control', body: { kind: 'ground' },
+    blurb: 'A gravity-bound rune shaman. Lobbed rocks, stone slabs, a falling statue, geysers and a collapsing roof.',
+    signature: { name: 'Stone Force', desc: 'Everything this tower throws falls: rocks drop onto their husk from above and splash.' },
     traits: {},
     attacks: {
-      sail: ab(10, 750, { kind: 'line', length: 190, width: 60, color: 0x9b4dff }, 'Sailing Stone: a wave of purple force that shoves and curses.', { name: 'Sailing Stone', rider: { weaken: { mult: 1.1, ms: 4000 }, knockback: 25 } }),
+      lob: ab(12, 800, { kind: 'bolt', look: 'shard', color: 0x8a857d, speed: 420, lob: true, splash: 30, splashMult: 0.5, size: 1.2 }, 'Lob: a rock dropped from on high.', { name: 'Lob', dtype: 'blast' }),
     },
     paths: [
-      path('Sailing Stone', 'A heavier wave, a deeper curse', [
-        up('Heavy Wave', 140, 'Sailing Stone +7 and shoves further.', 'motes', {
-          mods: { sail: { damageAdd: 7, rider: { knockback: 45 } } },
+      path('Lob', 'Heavier rocks from higher up', [
+        up('Heavy Rocks', 140, 'Lob +6 and a wider splash.', 'motes', {
+          mods: { lob: { damageAdd: 6, fx: { splash: 44 } } },
         }),
-        up('Deep Curse', 450, 'Cursed husks take ×1.25.', 'eye', {
-          mods: { sail: { rider: { weaken: { mult: 1.25, ms: 5000 } } } },
+        up('High Arc', 450, 'Lob reaches 25% further and throws 25% faster.', 'eye', {
+          mods: { lob: { rangeMult: 1.25, cooldownMult: 0.75 } },
         }),
-        up('Repulse', 1400, 'Sailing Stone ×2 and reaches 230px.', 'sparks', {
-          mods: { sail: { damageMult: 2, fx: { length: 230 } } },
+        up('Boulders', 1400, 'Lob ×2, and throws two rocks.', 'sparks', {
+          mods: { lob: { damageMult: 2, fx: { count: 2, spread: 0.3 } } },
         }),
-        up('Hex Storm', 3900, 'Everything ×2. The wave slows what it curses.', 'halo', {
-          mods: { '*': { damageMult: 2 }, sail: { rider: { slow: { mult: 0.7, ms: 2000 } } } },
+        up('Rockslide', 3900, 'Everything ×2. Rocks shove husks back.', 'bricks', {
+          mods: { '*': { damageMult: 2 }, lob: { rider: { knockback: 30 } } },
         }),
-        up('Doom of Ages', 11500, 'Everything ×3. Cursed husks take ×1.5.', 'crown', {
-          mods: { '*': { damageMult: 3 }, sail: { rider: { weaken: { mult: 1.5, ms: 6000 } } } },
+        up('Avalanche', 11500, 'Everything ×3. Lob throws four rocks.', 'crown', {
+          mods: { '*': { damageMult: 3 }, lob: { fx: { count: 4, spread: 0.6 } } },
         }),
       ]),
-      path('Runestones', 'Stones on the road, and the Ancients above them', [
-        up('Summon Rune', 220, 'Adds Summon Rune: runestones on the road impale husks that cross them.', 'crystals', {
-          add: { rune: ab(18, 3500, { kind: 'trap', count: 1, hits: 3, ms: 12000, color: 0x8a857d, look: 'rune', blast: 60 }, 'Summon Rune: a runestone that impales.', { name: 'Summon Rune', gesture: 'e' }) },
+      path('Catacombs', 'Stalactites and the falling roof', [
+        up('Stalactites', 260, 'Adds Stalactites: fangs of rock drop onto the husks below.', 'spikes', {
+          add: { stal: ab(16, 2600, { kind: 'bolt', look: 'shard', color: 0x5d5952, speed: 520, lob: true, pierce: 2 }, 'Stalactites: a fang of rock falls.', { name: 'Stalactites', dtype: 'sharp', gesture: 'q' }) },
         }),
-        up('Awaken', 600, 'Adds Awaken: purple spikes burst out around the tower.', 'spikes', {
-          add: { awaken: ab(24, 3000, { kind: 'nova', radius: 110, color: 0xb47bff }, 'Awaken: purple spikes.', { name: 'Awaken', gesture: 'f' }) },
+        up('Longer Fangs', 650, 'Stalactites +12 and pierce 4.', 'motes', {
+          mods: { stal: { damageAdd: 12, pierceAdd: 2 } },
         }),
-        up('Call of the Ancients', 2100, 'ABILITY — Call of the Ancients: lightning blasts every husk near the tower.', 'horns', {
-          active: { name: 'Call of the Ancients', desc: 'Lightning strikes all around the tower in cursing blasts.', cooldown: 40000, cast: ab(160, 0, { kind: 'nova', radius: 260, color: 0xf2e8ff }, 'Call of the Ancients.', { rider: { weaken: { mult: 1.25, ms: 5000 } } }) },
+        up('Catacombs', 2100, 'ABILITY — Catacombs: the roof erupts and stalactites rain on every husk near the tower.', 'horns', {
+          active: { name: 'Catacombs', desc: 'Stalactites and rock rain down all around the tower.', cooldown: 40000, cast: ab(160, 0, { kind: 'nova', radius: 260, color: 0x9b4dff }, 'Catacombs.', { dtype: 'sharp' }) },
         }),
-        up('Charged Runes', 5000, 'Runestones and Awaken ×2.5.', 'gold-trim', {
-          mods: { rune: { damageMult: 2.5 }, awaken: { damageMult: 2.5 } },
+        up('Cave-in', 5000, 'Stalactites ×2.5, three at a time.', 'gold-trim', {
+          mods: { stal: { damageMult: 2.5, fx: { count: 3, spread: 0.5 } } },
         }),
-        up('Ragnarök', 14000, 'Everything ×3. The Ancients strike ×2.', 'crown', {
+        up('Collapse', 14000, 'Everything ×3. The whole roof comes down.', 'crown', {
           mods: { '*': { damageMult: 3 } },
-          active: { name: 'Ragnarök', desc: 'The Ancients loose every bolt they have on the road.', cooldown: 40000, cast: ab(420, 0, { kind: 'nova', radius: 300, color: 0xf2e8ff }, 'Ragnarök.', { rider: { weaken: { mult: 1.4, ms: 6000 } } }) },
+          active: { name: 'Collapse', desc: 'The ceiling falls in: stalactites, rock and slabs crash down on the road.', cooldown: 40000, cast: ab(420, 0, { kind: 'nova', radius: 300, color: 0x9b4dff }, 'Collapse.', { dtype: 'sharp', rider: { knockback: 40 } }) },
         }),
       ]),
-      path('Voodoo', 'Pins and the doll', [
-        up('Voodoo Pin', 260, 'Adds Voodoo Pin: a pin that leaves its husk exposed.', 'chains', {
-          add: { pin: ab(14, 2600, { kind: 'bolt', look: 'needle', color: 0xd42a4a, speed: 720, pierce: 2 }, 'Voodoo Pin: a pin through the doll.', { name: 'Voodoo Pin', rider: { expose: 2500 }, gesture: 'r' }) },
+      path('Statue', 'Slabs on the road and a falling statue', [
+        up('Rock Formation', 220, 'Adds Rock Formation: a stone slab rises across the road; husks must chew through it.', 'bricks', {
+          add: { slab: ab(0, 8000, { kind: 'barrier', ms: 6000, hp: 140, color: 0x8a857d, label: 'slab' }, 'Rock Formation: a slab across the road.', { name: 'Rock Formation', gesture: 'e' }) },
         }),
-        up('Sharper Pins', 650, 'Voodoo Pin +12 and flies through 4.', 'motes', {
-          mods: { pin: { damageAdd: 12, pierceAdd: 2 } },
+        up('Statue', 600, 'Adds Statue: the shaman turns to stone and slams down in a quake.', 'runes', {
+          add: { statue: ab(30, 4000, { kind: 'splash', radius: 100, color: 0x5d5952, shape: 'crater' }, 'Statue: a stone slam.', { name: 'Statue', dtype: 'blast', rider: { knockback: 30 }, gesture: 'r' }) },
         }),
-        up('Stitched Doll', 1900, 'Pinned husks take ×1.3 for a while.', 'eye', {
-          mods: { pin: { rider: { weaken: { mult: 1.3, ms: 4000 } } } },
+        up('Earth-rend', 2100, 'Adds Earth-rend: a geyser bursts under the road and hurls husks back.', 'crystals', {
+          add: { rend: ab(40, 5000, { kind: 'splash', radius: 80, color: 0x5fb6e8, shape: 'geyser' }, 'Earth-rend: a geyser out of the road.', { name: 'Earth-rend', rider: { knockback: 50 }, gesture: 'f' }) },
         }),
-        up('Pincushion', 4600, 'Voodoo Pin ×3 and fires 40% sooner.', 'sparks', {
-          mods: { pin: { damageMult: 3, cooldownMult: 0.6 } },
+        up('Granite', 5000, 'Statue ×2.5; slabs twice as tough.', 'gold-trim', {
+          mods: { statue: { damageMult: 2.5 }, slab: { fx: { hp: 280 } } },
         }),
-        up('Effigy', 13000, 'Everything ×3. Pins bleed their husk.', 'crown', {
-          mods: { '*': { damageMult: 3 }, pin: { rider: { bleed: 3000 } } },
+        up('Monolith', 14000, 'Everything ×3. The Statue and Earth-rend strike twice as often.', 'crown', {
+          mods: { '*': { damageMult: 3 }, statue: { cooldownMult: 0.5 }, rend: { cooldownMult: 0.5 } },
         }),
       ]),
     ],

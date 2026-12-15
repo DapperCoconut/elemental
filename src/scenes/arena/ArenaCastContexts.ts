@@ -6,7 +6,6 @@ import { CastContext } from '../../elements/Ability';
 import { SubterfugeKit } from '../../elements/kits/SubterfugeKit';
 import { NOOP_KIT } from '../../elements/kits/KitModule';
 import { HuntKit } from '../../elements/kits/HuntKit';
-import { TimeKit } from '../../elements/kits/TimeKit';
 import type { ArenaScene } from '../ArenaScene';
 
 export function buildPlayerCastContext(arena: ArenaScene, targetX: number, targetY: number): CastContext {
@@ -166,11 +165,6 @@ export function buildPlayerCastContext(arena: ArenaScene, targetX: number, targe
     huntAdrenaline: () => arena.huntKit.doAdrenaline('player'),
     huntGiveIn: () => arena.huntKit.doGiveIn('player'),
     // Time
-    timeBarrage: () => { /* firing handled in TimeKit.handleInput */ },
-    timeWarp: (tx, ty) => arena.timeKit.doTimeLasso(tx, ty, 'player'),
-    timeRemain: () => arena.timeKit.doTimeRemain('player'),
-    timeHalt: () => arena.timeKit.doTimeBounty('player'),
-    timeTimeless: () => arena.timeKit.doTimeAlwaysNoon('player'),
     // Gravity
     gravitySlash: (x1, y1, x2, y2) => arena.gravityKit.doGravitySlash(x1, y1, x2, y2, 'player'),
     gravityMeteorShadow: (x, y) => arena.gravityKit.doMeteorShadow(x, y, 'player', false),
@@ -224,12 +218,6 @@ export function buildPlayerCastContext(arena: ArenaScene, targetX: number, targe
     plasmaCurrentLaunch: (tx, ty) => { arena.plasmaKit.doPlasmaCurrentLaunch(tx, ty, 'player'); },
     plasmaChaosBlades: () => { arena.plasmaKit.doPlasmaChaosBlades('player'); },
     plasmaPureChaos: () => { arena.plasmaKit.doPlasmaPureChaos('player'); },
-    // Gunpowder
-    gunpowderMusketShot: (tx, ty) => { arena.gunpowderKit.doGunpowderMusketShot(tx, ty, 'player'); },
-    gunpowderExplosiveRetreat: (tx, ty) => { arena.gunpowderKit.doGunpowderExplosiveRetreat(tx, ty, 'player'); },
-    gunpowderFireAtWill: (tx, ty) => { arena.gunpowderKit.doGunpowderFireAtWill(tx, ty, 'player'); },
-    gunpowderArsenalExpansion: () => { arena.gunpowderKit.doGunpowderArsenalExpansion('player'); },
-    gunpowderBlunderBlast: (tx, ty) => { arena.gunpowderKit.doGunpowderBlunderBlast(tx, ty, 'player'); },
     // Rubber
     rubberPunch: (tx, ty, r) => { arena.rubberKit.doRubberPunch(tx, ty, r, 'player'); },
     rubberSlingShotStart: (angle) => { arena.rubberKit.doRubberSlingShotStart(angle, 'player'); },
@@ -368,11 +356,6 @@ export function buildPlayerCastContext(arena: ArenaScene, targetX: number, targe
     bindSiphon: (tx, ty) => arena.bindKit.doSiphon('player', tx, ty),
     bindRitual: () => arena.bindKit.doRitual('player'),
     // Slime
-    quantumSplicers: () => arena.quantumCoreKit.doSplicers('player'),
-    quantumAbilitySplit: () => arena.quantumCoreKit.doAbilitySplit('player'),
-    quantumArenaSplit: () => arena.quantumCoreKit.doArenaSplit('player'),
-    quantumEffectSplit: () => arena.quantumCoreKit.doEffectSplit('player'),
-    quantumParasite: (tx, ty) => arena.quantumCoreKit.doParasite('player', tx, ty),
     // Wood (id `gluttony`)
     woodCarverang: (tx, ty) => arena.gluttonyKit.doCarverang('player', tx, ty),
     woodOakbrew: () => arena.gluttonyKit.doOakbrew('player'),
@@ -572,11 +555,6 @@ export function buildNpcCastContext(arena: ArenaScene, targetX: number, targetY:
     huntGiveIn: () => arena.huntKit.doGiveIn('npc'),
     // Silence (NPC)
     // Time (NPC)
-    timeBarrage: () => { /* NPC revolver handled in TimeKit.update */ },
-    timeWarp: (tx, ty) => arena.timeKit.doTimeLasso(tx, ty, 'npc'),
-    timeRemain: () => arena.timeKit.doTimeRemain('npc'),
-    timeHalt: () => arena.timeKit.doTimeBounty('npc'),
-    timeTimeless: () => arena.timeKit.doTimeAlwaysNoon('npc'),
     // Gravity (NPC)
     gravitySlash: (x1, y1, x2, y2) => arena.gravityKit.doGravitySlash(x1, y1, x2, y2, 'npc'),
     gravityMeteorShadow: (x, y) => arena.gravityKit.doMeteorShadow(x, y, 'npc', false),
@@ -630,12 +608,6 @@ export function buildNpcCastContext(arena: ArenaScene, targetX: number, targetY:
     plasmaCurrentLaunch: (tx, ty) => { arena.plasmaKit.doPlasmaCurrentLaunch(tx, ty, 'npc'); },
     plasmaChaosBlades: () => { arena.plasmaKit.doPlasmaChaosBlades('npc'); },
     plasmaPureChaos: () => { arena.plasmaKit.doPlasmaPureChaos('npc'); },
-    // Gunpowder
-    gunpowderMusketShot: (tx, ty) => { arena.gunpowderKit.doGunpowderMusketShot(tx, ty, 'npc'); },
-    gunpowderExplosiveRetreat: (tx, ty) => { arena.gunpowderKit.doGunpowderExplosiveRetreat(tx, ty, 'npc'); },
-    gunpowderFireAtWill: (tx, ty) => { arena.gunpowderKit.doGunpowderFireAtWill(tx, ty, 'npc'); },
-    gunpowderArsenalExpansion: () => { arena.gunpowderKit.doGunpowderArsenalExpansion('npc'); },
-    gunpowderBlunderBlast: (tx, ty) => { arena.gunpowderKit.doGunpowderBlunderBlast(tx, ty, 'npc'); },
     // Rubber
     rubberPunch: (tx, ty, r) => { arena.rubberKit.doRubberPunch(tx, ty, r, 'npc'); },
     rubberSlingShotStart: (angle) => { arena.rubberKit.doRubberSlingShotStart(angle, 'npc'); },
@@ -774,11 +746,6 @@ export function buildNpcCastContext(arena: ArenaScene, targetX: number, targetY:
     bindSiphon: (tx, ty) => arena.bindKit.doSiphon('npc', tx, ty),
     bindRitual: () => arena.bindKit.doRitual('npc'),
     // Slime
-    quantumSplicers: () => arena.quantumCoreKit.doSplicers('npc'),
-    quantumAbilitySplit: () => arena.quantumCoreKit.doAbilitySplit('npc'),
-    quantumArenaSplit: () => arena.quantumCoreKit.doArenaSplit('npc'),
-    quantumEffectSplit: () => arena.quantumCoreKit.doEffectSplit('npc'),
-    quantumParasite: (tx, ty) => arena.quantumCoreKit.doParasite('npc', tx, ty),
     // Wood (id `gluttony`)
     woodCarverang: (tx, ty) => arena.gluttonyKit.doCarverang('npc', tx, ty),
     woodOakbrew: () => arena.gluttonyKit.doOakbrew('npc'),
@@ -941,11 +908,6 @@ export function buildRaidCastContext(arena: ArenaScene, raidNpc: NpcOpponent, pr
     huntHook: () => {},
     huntAdrenaline: () => {},
     huntGiveIn: () => {},
-    timeBarrage: () => {},
-    timeWarp: () => {},
-    timeRemain: () => {},
-    timeHalt: () => {},
-    timeTimeless: () => {},
     sandFlintlock: () => {},
     sandBlindingSand: () => {},
     sandToggleTornado: () => {},
@@ -996,12 +958,6 @@ export function buildRaidCastContext(arena: ArenaScene, raidNpc: NpcOpponent, pr
     plasmaCurrentLaunch: () => {},
     plasmaChaosBlades: () => {},
     plasmaPureChaos: () => {},
-    // Gunpowder stubs (no-ops for clone/raid)
-    gunpowderMusketShot: () => {},
-    gunpowderExplosiveRetreat: () => {},
-    gunpowderFireAtWill: () => {},
-    gunpowderArsenalExpansion: () => {},
-    gunpowderBlunderBlast: () => {},
     // Rubber stubs
     rubberPunch: () => {}, rubberSlingShotStart: () => {}, rubberSlingShotRelease: () => {},
     rubberBounceForm: () => {}, rubberBandStart: () => {}, rubberage: () => {},
@@ -1129,11 +1085,6 @@ export function buildRaidCastContext(arena: ArenaScene, raidNpc: NpcOpponent, pr
     bindEyes: () => {},
     bindSiphon: () => {},
     bindRitual: () => {},
-    quantumSplicers: () => {},
-    quantumAbilitySplit: () => {},
-    quantumArenaSplit: () => {},
-    quantumEffectSplit: () => {},
-    quantumParasite: () => {},
     woodCarverang: () => {},
     woodOakbrew: () => {},
     woodCommensalism: () => {},

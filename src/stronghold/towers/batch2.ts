@@ -290,48 +290,48 @@ export const BATCH2_TOWERS: Record<string, TowerDef> = {
 
   sand: {
     cost: 300, range: 200, role: 'control', body: { kind: 'ground' },
-    blurb: 'Gunslinger out of time. Fast six-gun fire, a clock that slows the road, a noon that stops it.',
-    signature: { name: 'Quick Shot', desc: 'Six-gun fire four times a second.' },
+    blurb: 'A traveller through the ages. Era strikes, a bubble that slows the road, a full stop of time.',
+    signature: { name: 'Time Strike', desc: 'An era weapon four times a second.' },
     traits: {},
     attacks: {
-      quickshot: ab(12, 250, { kind: 'bolt', look: 'dart', color: 0xffdd44, speed: 820 }, 'Six-gun fire.', { name: 'Quick Shot' }),
+      quickshot: ab(12, 250, { kind: 'bolt', look: 'dart', color: 0xffdd44, speed: 820 }, 'An era weapon.', { name: 'Time Strike' }),
     },
     paths: [
-      path('Gunslinger', 'The fastest gun on the road', [
-        up('Fan the Hammer', 250, 'Shots hit +3 and come 15% faster.', 'hat', {
+      path('Ages', 'Every era, one after another', [
+        up('Bronze Age', 250, 'Strikes hit +3 and come 15% faster.', 'hat', {
           mods: { quickshot: { damageAdd: 3, cooldownMult: 0.85 } },
         }),
-        up('Deadeye', 500, '15% of shots crit for ×3.', 'scope', {
+        up('Iron Age', 500, '15% of shots crit for ×3.', 'scope', {
           traits: { crit: { chance: 0.15, mult: 3 } },
         }),
-        up('Six-Shooter', 1800, 'Fires in bursts of two at ×1.5.', 'barrel', {
+        up('Gunpowder Age', 1800, 'Strikes in bursts of two at ×1.5.', 'barrel', {
           mods: { quickshot: { damageMult: 1.5, fx: { salvo: 2 } } },
         }),
-        up('High Noon Duel', 4500, 'All hits ×2 and pierce one more; 25% crit chance.', 'star', {
+        up('Machine Age', 4500, 'All hits ×2 and pierce one more; 25% crit chance.', 'star', {
           mods: { '*': { damageMult: 2, pierceAdd: 1 } },
           traits: { crit: { chance: 0.25, mult: 3 } },
         }),
-        up('Quickdraw Legend', 13000, 'Bursts of three at ×2.5; 30% of shots crit ×4.', { kind: 'star', color: 0xffd700 }, {
+        up('Future Age', 13000, 'Bursts of three at ×2.5; 30% of strikes crit ×4.', { kind: 'star', color: 0xffd700 }, {
           mods: { quickshot: { damageMult: 2.5, fx: { salvo: 3 } } },
           traits: { crit: { chance: 0.3, mult: 4 } },
         }),
       ]),
       path('Clockwork', 'Slow the clock, then stop it', [
-        up('Lasso', 200, 'Adds a lasso that drags a husk 80px back through time.', 'gears', {
-          add: { lasso: ab(12, 3500, { kind: 'bolt', color: 0xd8b04a, speed: 600, size: 1.2 }, 'Ropes a husk and drags it back.', { name: 'Lasso', rider: { knockback: 80 }, gesture: 'e' }) },
+        up('Anomaly', 200, 'Adds an Anomaly arc that sends a husk 80px back through time.', 'gears', {
+          add: { lasso: ab(12, 3500, { kind: 'bolt', color: 0x9cff4a, speed: 600, size: 1.2 }, 'Sends a husk back through time.', { name: 'Anomaly', rider: { knockback: 80 }, gesture: 'e' }) },
         }),
-        up('Slow Time', 450, 'Time runs slow around the tower: husks within 120px move at 65%.', 'gears', {
-          add: { slowfield: ab(0, 500, { kind: 'aura', radius: 120, color: 0xffdd44, look: 'pulse' }, 'Husks nearby move at 65%.', { name: 'Slow Time', rider: { slow: { mult: 0.65, ms: 700 } } }) },
+        up('Time Bubble', 450, 'A blue time bubble round the tower: husks within 120px move at 65%.', 'gears', {
+          add: { slowfield: ab(0, 500, { kind: 'aura', radius: 120, color: 0x55aaff, look: 'pulse' }, 'Husks nearby move at 65%.', { name: 'Time Bubble', rider: { slow: { mult: 0.65, ms: 700 } } }) },
         }),
-        up('Remain', 1700, 'ABILITY — Remain: every husk on the map takes 50 and stands frozen in time for 2.5s.', 'eye', {
-          active: { name: 'Remain', desc: 'Stops every husk on the map for 2.5s (bosses less).', cooldown: 40000, global: true, cast: ab(50, 0, { kind: 'field', color: 0xffdd44 }, 'Time halts.', { rider: { stun: 2500 } }) },
+        up('Pause', 1700, 'ABILITY — Pause: every husk on the map takes 50 and stands frozen in time for 2.5s.', 'eye', {
+          active: { name: 'Pause', desc: 'Stops every husk on the map for 2.5s (bosses less).', cooldown: 40000, global: true, cast: ab(50, 0, { kind: 'field', color: 0xffdd44 }, 'Time halts.', { rider: { stun: 2500 } }) },
         }),
-        up('Rewind', 3800, 'Lasso drags 200px back, 40% faster; the slow deepens to 45%.', 'runes', {
+        up('Cusp', 3800, 'Anomaly sends 200px back, 40% faster; the bubble slows to 45%.', 'runes', {
           mods: { lasso: { cooldownMult: 0.6, rider: { knockback: 200 } }, slowfield: { rider: { slow: { mult: 0.45, ms: 700 } } } },
         }),
-        up('Always Noon', 12000, 'ABILITY — Always Noon: 800 to every husk, stopped 3s and rewound 120px. All hits ×1.5.', { kind: 'sun', color: 0xffee88 }, {
+        up('Full Stop', 12000, 'ABILITY — Full Stop: 800 to every husk, stopped 3s and rewound 120px. All hits ×1.5.', { kind: 'sun', color: 0xdddddd }, {
           mods: { '*': { damageMult: 1.5 } },
-          active: { name: 'Always Noon', desc: '800 to every husk on the map; stopped 3s and rewound.', cooldown: 50000, global: true, cast: ab(800, 0, { kind: 'field', color: 0xffee88 }, 'It is always noon.', { rider: { stun: 3000, knockback: 120 } }) },
+          active: { name: 'Full Stop', desc: '800 to every husk on the map; stopped 3s and rewound.', cooldown: 50000, global: true, cast: ab(800, 0, { kind: 'field', color: 0xffee88 }, 'Time stops.', { rider: { stun: 3000, knockback: 120 } }) },
         }),
       ]),
       path('Bounty', 'Time is money', [

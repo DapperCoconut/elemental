@@ -143,12 +143,6 @@ export interface CastContext {
   sandToggleTornado: () => void;
   sandMirage: (tx: number, ty: number) => void;
   sandActivateGlass: () => void;
-  // Time (replaces Sand)
-  timeBarrage: (tx: number, ty: number) => void;
-  timeWarp: (tx: number, ty: number) => void;
-  timeRemain: () => void;
-  timeHalt: () => void;
-  timeTimeless: () => void;
   // Gravity
   gravitySlash: (x1: number, y1: number, x2: number, y2: number) => void;
   gravityMeteorShadow: (x: number, y: number) => void;
@@ -193,12 +187,6 @@ export interface CastContext {
   plasmaCurrentLaunch: (tx: number, ty: number) => void;
   plasmaChaosBlades: () => void;
   plasmaPureChaos: () => void;
-  // Gunpowder (abstract combined: fate + sound)
-  gunpowderMusketShot: (tx: number, ty: number) => void;
-  gunpowderExplosiveRetreat: (tx: number, ty: number) => void;
-  gunpowderFireAtWill: (tx: number, ty: number) => void;
-  gunpowderArsenalExpansion: () => void;
-  gunpowderBlunderBlast: (tx: number, ty: number) => void;
   // Rubber (abstract combined: slime + fate)
   rubberPunch: (tx: number, ty: number, pullRatio: number) => void;
   rubberSlingShotStart: (cursorAngle: number) => void;
@@ -386,12 +374,6 @@ export interface CastContext {
   bindSiphon: (tx: number, ty: number) => void;
   bindRitual: () => void;
 
-  // Quantum's Third State — the kit the bond's third stop supplies (QuantumCoreKit)
-  quantumSplicers: () => void;
-  quantumAbilitySplit: () => void;
-  quantumArenaSplit: () => void;
-  quantumEffectSplit: () => void;
-  quantumParasite: (tx: number, ty: number) => void;
   // Wood (element id `gluttony`, test element: cheat mode only for now).
   woodCarverang: (tx: number, ty: number) => void;
   woodOakbrew: () => void;

@@ -7,6 +7,7 @@ import { Sfx } from '../../audio';
 import { Projectile } from '../../combat/Projectile';
 import type { ProjectileRegistry, RegisteredProjectile } from '../../combat/ProjectileRegistry';
 import type { SummonPurgeTarget } from '../../combat/SummonPurge';
+import { graftBoost, graftStacks, GRAFT_MAX_STACKS, type SummonGraftTarget } from '../../combat/SummonGraft';
 import {
   DEV, PassionAvatar, PassionColorFn, PassionFx, ascendBand, chariot, crashMark,
   crucifixAura, crucifixPost, faithBar, firePillar, glory, halo, handGrenade, holyWaterPuddle,
@@ -420,7 +421,7 @@ export interface PassionArenaApi {
 
 // ── PassionKit ───────────────────────────────────────────────────────────────
 
-export class PassionKit implements SummonPurgeTarget {
+export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
   private api: PassionArenaApi;
 
   // ── Visuals ──
@@ -2210,6 +2211,40 @@ export class PassionKit implements SummonPurgeTarget {
       this.fx(a.owner).sparkle(a.x, a.y - 20, 12, 34, DEV.gold, 700);
     }
     return razed;
+  }
+
+  /**
+   * Splice's Graft. A standing crucifix or an Ark changes hands only for a caster playing Devotion
+   * (both do nothing for anybody else) and only while that side has none of its own — the kit
+   * keeps one of each per side. A crucifix in the priest's hand is part of the priest and stays.
+   * Own ones take a graft stack; neither has health or deals damage, so nothing scales.
+   */
+  graftSummons(
+    x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun = false,
+  ): number {
+    let n = 0;
+    const devotion = this.isDevotion(caster);
+    const visit = <T extends { owner: Owner; x: number; y: number }>(list: T[], skip: (o: T) => boolean): void => {
+      let slotFree = !list.some((o) => o.owner === caster);
+      for (const o of list) {
+        if (skip(o) || Phaser.Math.Distance.Between(x, y, o.x, o.y) > radius) continue;
+        if (o.owner === caster) {
+          if (dryRun ? graftStacks(o) >= GRAFT_MAX_STACKS : !graftBoost(o)) continue;
+          report?.(o.x, o.y, false);
+          n++;
+          continue;
+        }
+        if (!devotion || !slotFree) continue;
+        slotFree = false;
+        if (!dryRun) o.owner = caster;
+        report?.(o.x, o.y, true);
+        n++;
+      }
+    };
+    visit(this.crucifixes, (c) => c.held);
+    visit(this.arks, () => false);
+    return n;
   }
 
   // ── Accessors read by ArenaScene / the NPC ─────────────────────────────────

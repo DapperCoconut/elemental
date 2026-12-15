@@ -2,13 +2,16 @@ import Phaser from 'phaser';
 import type { Fighter } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
+import type { Projectile } from '../../combat/Projectile';
 import { BaseAvatar, ColorFn } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
 import type { KitArenaApi, KitBot, KitModule, Owner } from './KitModule';
 import { findElementDef } from '../../data/ElementRoster';
+import { ATOM_TEXT, type AtomTier } from '../../data/AtomForms';
 import {
-  AT, AtomAvatar, RING_TILTS, drawAtom, drawBlast, drawBond, drawElectron, drawFluorine, drawFlyingElectron,
-  drawInterior, drawNucleus, drawRing, drawTinySelf, mix, orbitPoint,
+  AT, AtomAvatar, FLESH, RING_TILTS, drawAtom, drawBite, drawBlast, drawBond, drawCut, drawElectron, drawFleshCavity,
+  drawFlyingElectron, drawGiant, drawHeart, drawInflated, drawRing, drawShard, drawSlam, drawSlash, drawSplitLaser,
+  drawStomach, drawStomachView, drawStunStars, drawTinySelf, drawUnstable, drawVessel, orbitPoint,
 } from './AtomVisuals';
 
 const BOTH: Owner[] = ['player', 'npc'];
@@ -16,188 +19,295 @@ const TAU = Math.PI * 2;
 
 export const ATOM_ELEMENT_ID = 'atom';
 export const ATOM_ID = {
-  electron: 'atom-electron',
-  chaos: 'atom-chaos',
-  fluorine: 'atom-fluorine',
-  bond: 'atom-bond',
-  intrusion: 'atom-intrusion',
+  click: 'atom-click',
+  cut: 'atom-cut',
+  r: 'atom-r',
+  f: 'atom-f',
+  q: 'atom-q',
 };
 
-// ── Atomic Manipulation (passive) ─────────────────────────────────────────────
-export const SIZE_MIN = 0.35;
-export const SIZE_MAX = 1.5;
-/** One wheel notch. */
-const SIZE_STEP = 0.1;
-/** Per second while an arrow key is held. */
-const SIZE_RATE = 1.2;
-/** How fast the body eases to the size asked for. */
-const SIZE_EASE = 10;
+export type { AtomTier } from '../../data/AtomForms';
+
+// ── Massive (passive) ────────────────────────────────────────────────────────
+export const SIZE_MIN = 0.5;
+export const SIZE_MAX = 2;
+const SIZE_START = 1;
+/** Per second while space is held. */
+const GROW_RATE = 0.45;
+export const SMALL_BELOW = 0.85;
+export const LARGE_FROM = 1.45;
+/** How fast the body eases to its size. */
+const SIZE_EASE = 9;
 /** Online: at most one size relay this often. */
 const SIZE_SEND_MS = 120;
+/** Speed: +60% of the shrink below 1, −45% of the growth above it. */
+const SMALL_SPEED = 0.6;
+const BIG_SLOW = 0.45;
+/** Damage taken: −40% of the growth above 1 (0.6× at the biggest). */
+const BIG_ARMOR = 0.4;
 
-// ── Electron Attraction (Click) ───────────────────────────────────────────────
-const CLICK_CAP = 8;
-/** Drained electrons may push the orbit past the click cap, up to this. */
-const ORBIT_CAP = 12;
-const ELECTRON_SPIN = 3.6;
-/** Damage at the smallest and largest size. */
-const ELECTRON_DMG_MIN = 3;
-const ELECTRON_DMG_MAX = 8;
-/** Orbit radius past the body's edge at the largest size, plus this much more at the smallest. */
-const ORBIT_PAD = 12;
-const ORBIT_EXTRA = 50;
+// ── Click ────────────────────────────────────────────────────────────────────
+/** The click's ability cooldown is the slam's; the others hand the difference back. */
+const CLICK_CD = 1000;
+const DASH_CD = 800;
+const ELECTRON_CD = 380;
+const DASH_RANGE = 150;
+const DASH_MS = 140;
+const DASH_DMG = 8;
+const DASH_SLASH_R = 62;
+const DASH_SLASH_HALF = 1.0;
+const DASH_SLASH_DMG = 12;
+/** Electron shells, like a real atom's. */
+export const SHELLS = [2, 8, 18];
+const SHELL_PAD = 14;
+const SHELL_STEP = 15;
+const ELECTRON_SPIN = 3.4;
+const ELECTRON_DMG = 5;
 const ELECTRON_FLY_MS = 220;
+const MAGNET_R = 130;
+const MAGNET_RATE = 3;
+const SLAM_R = 80;
+const SLAM_DMG = 20;
+const SLAM_KNOCK = 220;
 
-// ── Subatomic Chaos (E) ───────────────────────────────────────────────────────
-const ATOM_SPEED = 380;
-const ATOM_DAMP = 0.55;
-const ATOM_JITTER = 70;
-const ATOM_MIN_DRIFT = 28;
-const NUC_R = 11;
-const ATOM_ORBIT = 30;
-const ATOM_ELECTRONS = 4;
-const ATOM_ELECTRON_DMG = 6;
-/** One enemy can strip at most one electron off one atom this often. */
+// ── E: Cut Down ──────────────────────────────────────────────────────────────
+const CUT_SHARDS_MIN = 3;
+const CUT_SHARDS_PER = 10;
+const SHARD_SPEED = 430;
+const SHARD_LIFE = 0.75;
+const SHARD_DMG = 6;
+
+// ── R ────────────────────────────────────────────────────────────────────────
+const R_CD = 8000;
+const TEAR_CD = 7000;
+const BOND_CD = 6000;
+const TEAR_RANGE = 210;
+const TEAR_MS = 190;
+const TEAR_SLASHES = 7;
+const TEAR_GAP_MS = 95;
+const TEAR_DMG = 4;
+const TEAR_FRAIL = 30;
+const TEAR_FRAIL_MS = 6000;
+/** Bond order by size: single (long, weak), double, triple (short, strong). */
+const BOND_LEN = { small: 140, medium: 105, large: 80 } as const;
+const BOND_HP = { small: 20, medium: 40, large: 65 } as const;
+const BOND_ORDER = { small: 1, medium: 2, large: 3 } as const;
+const BOND_SPIN = 2.2;
+const BOND_PICKUP_R = 230;
+const BONDED_ELECTRONS = 4;
+const RAM_DMG = 9;
+const RAM_COST = 6;
+const RAM_GAP_MS = 600;
+const ATOM_E_DMG = 5;
 const ATOM_HIT_GAP_MS = 300;
-const ATOM_LIFE_MS = 15000;
-const ATOM_MAX = 4;
-/** A launched atom is "live" this long: hitting another atom then sets both off. */
-const ATOM_LIVE_MS = 1400;
-const COLLAPSE_DELAY_MS = 260;
-const COLLAPSE_R = 80;
-const COLLAPSE_DMG = 14;
-const CLASH_R = 100;
-const CLASH_DMG = 24;
-const PUSH_KICK = 90;
+const NUC_R = 10;
+const ATOM_ORBIT = 26;
+const ATOM_BLAST_R = 75;
+const ATOM_BLAST_DMG = 16;
+const DROPPED_LIFE_MS = 14000;
+const DROP_DAMP = 1.6;
+const CLOBBER_R = 105;
+const CLOBBER_HALF = 0.9;
+const CLOBBER_DMG = 16;
+const CLOBBER_STUN_MS = 900;
+const CLOBBER_MS = 5000;
+const CLOBBER_SLOW = 0.6;
+const CLOBBER_INFLATE = 1.6;
 
-// ── Fluorine Drain (R) ────────────────────────────────────────────────────────
-const DRAIN_RANGE = 340;
-const DRAIN_HALF = 0.62;
-const DRAIN_MS = 500;
-const DRAIN_BODY_DMG = 4;
-const FLY_HOME_MS = 420;
+// ── F ────────────────────────────────────────────────────────────────────────
+const F_CD = 12000;
+const DRAIN_CD = 8000;
+const CONSUME_CD = 11000;
+const SLIP_MS = 4000;
+const SLIP_SIZE = 0.25;
+/** The rest of the game runs at this speed during Atom Slip (offline); the slipper is compensated. */
+const SLIP_GAME_SPEED = 1 / 3;
+const SLIP_ZOOM = 0.75;
+const DRAIN_RANGE = 180;
+const DRAIN_MS = 170;
+const DRAIN_DMG = 6;
+const DRAIN_ELECTRONS = 3;
+const UNSTABLE_MS = 6000;
+const UNSTABLE_VULN = 1.25;
+const SPIN_BOOST_MS = 3000;
+const SPIN_FADE_MS = 2000;
+const CONSUME_R = 95;
+const CONSUME_HALF = 0.8;
+const CONSUME_MS = 3500;
+const ACID_DPS = 7;
+const GUT_CUT = 0.2;
+const SPIT_SPEED = 520;
 
-// ── Bondsmith (F) ─────────────────────────────────────────────────────────────
-const BOND_RANGE = 300;
-const BOND_R = 95;
-const BOND_SPIN = 3.0;
-const BOND_HP = 45;
-const BOND_SMASH_DMG = 10;
-const BOND_SMASH_COST = 12;
-const BOND_HIT_GAP_MS = 550;
-const BOND_REEL_MS = 400;
-
-// ── Intrusion (Q) ─────────────────────────────────────────────────────────────
-const INTRUDE_RANGE = 380;
-const INTRUDE_AIM_SNAP = 160;
+// ── Q ────────────────────────────────────────────────────────────────────────
+const INVADE_RANGE = 380;
+const INVADE_AIM_SNAP = 160;
 const LEAP_MS = 380;
-const INSIDE_MS = 8000;
-/** The inside of a body, in its own coordinates (drawn centred on the screen at 1:1). */
-const IR = 250;
+const INSIDE_MAX_MS = 10000;
+/** The body's inside, in its own coordinates (drawn centred on the screen at 1:1). */
+const IR = 260;
+const HEART_R = 46;
+const VESSELS = 6;
+const VESSEL_HP = 3;
+const VESSEL_HIT_DMG = 3;
+const VESSEL_SEVER_DMG = 8;
+const HEART_HIT_DMG = 4;
+const ALL_SEVERED_DMG = 45;
+const HEART_FRAIL_MS = 1500;
 const ME_R = 9;
-const ME_SPEED = 230;
-const INNER_ATOMS = 7;
-const INNER_NUC_R = 10;
-const INNER_ORBIT = 24;
-const INNER_SPAWN_MS = 1200;
-const STEAL_E_DMG = 2;
-const STEAL_ATOM_DMG = 5;
-const BLOW_PENDING = 8;
-const CHAIN_R = 85;
-const STASH_CAP = 10;
-const THROW_SPEED = 460;
-const THROW_GAP_MS = 180;
-const THROW_LIFE = 0.9;
+const ME_SPEED = 240;
+const INNER_SLASH_R = 36;
+const INNER_SLASH_MS = 260;
+/** Kicked out: the meter only starts after this, and fills with how fast the host moves. */
+const EJECT_GRACE_MS = 2500;
+const EJECT_SPEED_REF = 220;
+const EJECT_FILL_S = 2.6;
+const SPLIT_DMG = 20;
+const SPLIT_LASER_W = 22;
+const SPLIT_BLAST_R = 170;
+const SPLIT_BLAST_DMG = 30;
+const SPLIT_GAP = 46;
+const TWIN_HP_FRAC = 0.35;
+const TWIN_MERGE_MS = 380;
+const GIANT_MOVE_MS = 450;
+const GIANT_GROW_MS = 1400;
+const GIANT_HOLD_MS = 350;
+const GIANT_SHRINK_MS = 500;
+const GIANT_TOUCH_DMG = 10;
+const GIANT_SMASH_DMG = 30;
+const GIANT_STUN_MS = 2500;
+const GIANT_ARMOR = 0.5;
 
 interface Pt { x: number; y: number }
 
-interface Electron { ring: number; ph: number; born: number; fx: number; fy: number }
+/** Where a cast comes from: the Atom itself, or (Atomic Split) its other half. */
+type Who = 'main' | 'twin';
 
-interface FreeAtom {
+interface Electron { shell: number; ring: number; ph: number; born: number; fx: number; fy: number; pull: number; px: number; py: number }
+
+interface Atom {
   owner: Owner;
   x: number; y: number; vx: number; vy: number;
-  /** One phase per live electron; the ring is the index mod 3. */
   electrons: number[];
   spin: number;
-  born: number;
-  liveUntil: number;
   seed: number;
+  /** Ram cooldown per enemy. */
   hits: Map<Fighter, number>;
-  /** When the last electron went: it collapses a beat later. */
-  bareAt: number;
+  /** Electron-strip cooldown per enemy. */
+  zaps: Map<Fighter, number>;
   bond: Bond | null;
+  droppedAt: number;
   dead: boolean;
 }
 
-interface Bond { owner: Owner; atom: FreeAtom; hp: number; ang: number; r: number; t0: number; hits: Map<Fighter, number> }
+interface Bond { atom: Atom; hp: number; maxHp: number; slot: number; reel: number }
+
+interface Dash {
+  kind: 'click' | 'tear' | 'drain';
+  sx: number; sy: number; ex: number; ey: number;
+  t0: number; ms: number; ang: number;
+  hit: Set<Fighter>;
+}
+
+interface Twin {
+  x: number; y: number;
+  hp: number; maxHp: number;
+  lastFx: number; lastFy: number;
+  merging: number;
+  dash: Dash | null;
+  avatar: BaseAvatar | null;
+}
 
 interface Flyer { owner: Owner; sx: number; sy: number; t0: number; ms: number }
+interface Shard { owner: Owner; x: number; y: number; vx: number; vy: number; life: number; seed: number }
+interface Barrage { owner: Owner; victim: Fighter; left: number; nextAt: number; seed: number }
+interface Fx {
+  kind: 'blast' | 'pop' | 'slash' | 'slam' | 'bite' | 'beam-fire' | 'cut';
+  owner: Owner; x: number; y: number; r: number; ang: number; born: number; ms: number; seed: number; big: boolean;
+}
 
-interface Fx { kind: 'blast' | 'pop'; owner: Owner; x: number; y: number; r: number; born: number; ms: number; seed: number; big: boolean }
+interface Vessel { ang: number; hp: number; seed: number; hurtAt: number }
+interface InnerFx { x: number; y: number; born: number; ang: number; kind: 'slash' | 'spray' }
 
-interface InnerAtom { x: number; y: number; vx: number; vy: number; electrons: number[]; seed: number; dead: boolean; born: number }
-interface InnerShot { x: number; y: number; vx: number; vy: number; life: number }
-interface InnerFx { x: number; y: number; born: number; big: boolean; seed: number }
-
-interface Intrusion {
+interface Invasion {
   victim: Fighter;
   phase: 'leap' | 'inside';
   t0: number;
-  until: number;
   sx: number; sy: number;
   body: number;
   me: { x: number; y: number; vx: number; vy: number; face: number };
-  atoms: InnerAtom[];
-  shots: InnerShot[];
+  vessels: Vessel[];
+  heartHurtAt: number;
   fx: InnerFx[];
-  stash: number;
-  pending: number;
-  nextThrowAt: number;
-  nextSpawnAt: number;
+  nextSlashAt: number;
+  eject: number;
+  lastVx: number; lastVy: number;
+  inHeart: boolean;
   botThinkAt: number;
   botGoal: Pt | null;
   wasInvisible: boolean;
   hidden: boolean;
 }
 
+interface Stomach { victims: Array<{ f: Fighter; wasInvisible: boolean; seed: number }>; until: number; ang: number }
+
+interface Giant {
+  phase: 'move' | 'grow' | 'hold' | 'shrink';
+  t0: number;
+  sx: number; sy: number; cx: number; cy: number;
+  r: number;
+  touched: Set<Fighter>;
+  smashed: Set<Fighter>;
+}
+
 interface Side {
   size: number;
-  sizeTarget: number;
+  growing: boolean;
   applied: number;
   sentSize: number;
   sizeSentAt: number;
   electrons: Electron[];
-  drainUntil: number;
-  drainAng: number;
-  bond: Bond | null;
-  intr: Intrusion | null;
+  bonds: Bond[];
+  bondTier: AtomTier;
+  bondSpin: number;
+  spinBoostAt: number;
+  dash: Dash | null;
+  slipUntil: number;
+  stomach: Stomach | null;
+  intr: Invasion | null;
+  giant: Giant | null;
+  twin: Twin | null;
 }
 const makeSide = (): Side => ({
-  size: 1, sizeTarget: 1, applied: 1, sentSize: 1, sizeSentAt: 0, electrons: [],
-  drainUntil: 0, drainAng: 0, bond: null, intr: null,
+  size: SIZE_START, growing: false, applied: 1, sentSize: SIZE_START, sizeSentAt: 0, electrons: [], bonds: [],
+  bondTier: 'medium', bondSpin: 0, spinBoostAt: -1e9, dash: null, slipUntil: 0, stomach: null, intr: null, giant: null,
+  twin: null,
 });
 
+interface Mark { owner: Owner; until: number }
+
 /**
- * Atom — a fighter who is an atom. See `src/elements/atom.ts`.
+ * Atom — a fighter who is an atom, and whose size is its whole kit. See `src/elements/atom.ts`.
  *
- * - **Atomic Manipulation** (passive): the wheel or ↑/↓ set the body's size, 0.35×–1.5×
- *   (`Fighter.atomSizeMult`; the rig through `setRigScale`). Big: harder-hitting electrons on a
- *   tight orbit. Small: weaker electrons on a wide one.
- * - **Electron Attraction**: an electron joins the orbit (8 from the click, 12 with drained ones);
- *   tilted rings, the atom-symbol look. An electron that touches an enemy hits and is used up.
- * - **Subatomic Chaos**: a kit-owned free atom with 4 electrons drifts and bounces, shoved by any
- *   body; electrons strip off on enemies; bare, it collapses in a blast. A freshly launched atom
- *   that meets another sets both off in a bigger blast.
- * - **Fluorine Drain**: a cone tears one electron off every atom in it (anyone's) and off every
- *   enemy body in it; they fly home into the orbit. An atom drained bare blows for the drainer.
- * - **Bondsmith**: the nearest atom in reach is bonded and swung round the caster; it smashes foes
- *   until the bond (45 hp: smashes and enemy AoEs wear it) breaks or the atom collapses.
- * - **Intrusion**: leap into an enemy for 8s (`Fighter.atomInside`: hidden, body off, unhittable).
- *   The player sees the inside of the body; stealing electrons and bare atoms hurts now, blowing
- *   atoms up with thrown electrons banks damage dealt on the way out.
+ * - **Massive** (passive): hold space to grow (0.5×–2×; `Fighter.atomSizeMult`, the rig through
+ *   `setRigScale`). Bigger is slower and takes less damage (`Fighter.atomArmorMult`). Below 0.85× the
+ *   Atom is *small*, from 1.45× *large*, *medium* between; every slot but E changes with the size.
+ * - **Click**: small Dash Cut (a dash that cuts, then a slash); medium Electron Shells (2 / 8 / 18,
+ *   consumed on a hit); large Slam.
+ * - **Cut Down** (E): half the size, the lost mass flung off as shards.
+ * - **R**: small Muscle Tear (dash; a barrage of slashes; `Fighter.atomFrailHp`, blood-red health that
+ *   takes 50% more); medium Bond (kit-owned bonded atoms orbiting on single/double/triple bonds by size,
+ *   ramming and losing electrons; a broken bond drops the atom, a Bond near it picks it up again; as many
+ *   bonds as electrons in the outer shell); large Clobber (stun, slow, `Fighter.atomInflateMult`).
+ * - **F**: small Atom Slip (tiny, camera in, the world slowed offline); medium Fluorine Drain (dash, +3
+ *   electrons a victim, Unstable: `Fighter.atomVulnMult` and homing electrons, a spin boost); large
+ *   Consume (`Fighter.atomSwallowedBy`; acid; `Fighter.atomHitFilter` cuts hits from inside to 20%).
+ * - **Q**: small Invade (`Fighter.atomInside`; heart, vessels and frail health inside; the host shakes
+ *   the Atom out by moving); medium Atomic Split (a kit-owned twin that copies every cast it can; recast
+ *   to recombine — no charge); large Super-Size Me (fills the arena, wall smash and stun).
  *
- * Online, casts replay on both machines; the owner's sim alone deals damage. Relay: `atm-sz:N`
- * (the owner's size ×100). Invasion: `api.enemies`.
+ * Online, casts replay on both machines; the owner's sim alone deals damage, and the victim's machine
+ * moves the victim. Relays: `atm-sz:N` (size ×100), `atm-cl:ms`, `atm-fr:hp:ms`, `atm-un:ms`,
+ * `atm-eat:ms`, `atm-spit`, `atm-ix`, `atm-rc`, `atm-tx`. Invasion: `api.enemies`.
  */
 export class AtomKit implements KitModule {
   readonly id = ATOM_ELEMENT_ID;
@@ -213,19 +323,25 @@ export class AtomKit implements KitModule {
   private overlay: Phaser.GameObjects.Graphics | null = null;
 
   private sides: Record<Owner, Side> = { player: makeSide(), npc: makeSide() };
-  private atoms: FreeAtom[] = [];
+  private atoms: Atom[] = [];
   private flyers: Flyer[] = [];
+  private shards: Shard[] = [];
+  private barrages: Barrage[] = [];
   private fx: Fx[] = [];
+  private unstable = new Map<Fighter, Mark>();
+  private clobbered = new Map<Fighter, Mark>();
+  /** Every body this kit has written an `atom*` field on, to hand them back. */
+  private touched = new Set<Fighter>();
   private t = 0;
+  private barsTier = '';
 
-  private keyUp: Phaser.Input.Keyboard.Key | null = null;
-  private keyDown: Phaser.Input.Keyboard.Key | null = null;
-  private wheelHooked = false;
-  private readonly onWheel = (_p: unknown, _o: unknown, _dx: number, dy: number): void => {
-    if (!this.isAtom('player') || !dy) return;
-    const s = this.side('player');
-    s.sizeTarget = Phaser.Math.Clamp(s.sizeTarget - Math.sign(dy) * SIZE_STEP, SIZE_MIN, SIZE_MAX);
-  };
+  // Atom Slip's camera and clock.
+  private camRef: Phaser.Cameras.Scene2D.Camera | null = null;
+  private camZoomF = 1;
+  private camDX = 0;
+  private camDY = 0;
+  private drama = 0;
+  private slowed = false;
 
   constructor(api: KitArenaApi) {
     this.api = api;
@@ -256,19 +372,15 @@ export class AtomKit implements KitModule {
     return owner === 'player' || (!this.api.isOnline && !this.api.isInvasion);
   }
 
+  /** The side that owns `f` as a duellist, if any. */
+  private ownerOfFighter(f: Fighter): Owner | null {
+    return f === this.api.player ? 'player' : f === this.api.npc ? 'npc' : null;
+  }
+
   private targetsOf(owner: Owner): Fighter[] {
     if (owner === 'npc' && this.api.isInvasion) return [];
     const list = owner === 'player' ? this.api.enemies : this.api.player.bodies();
-    return list.filter((f) => this.alive(f) && this.api.isTargetable(f) && !f.glassAway && !f.atomInside);
-  }
-
-  /** Every body on the floor that can shove an atom about. */
-  private shovers(): Fighter[] {
-    const out = new Set<Fighter>();
-    for (const f of [this.api.player, this.api.npc, ...this.api.enemies]) {
-      if (this.alive(f) && !f.glassAway && !f.atomInside && (f.body as Phaser.Physics.Arcade.Body | null)?.enable) out.add(f);
-    }
-    return [...out];
+    return list.filter((f) => this.alive(f) && this.api.isTargetable(f) && !f.glassAway && !f.atomInside && !f.atomSwallowedBy);
   }
 
   private send(id: string): void { if (this.online) this.api.broadcast(id); }
@@ -292,21 +404,16 @@ export class AtomKit implements KitModule {
     f.takeDamage(Math.max(1, Math.round(dmg)), { source: this.fighter(owner), sourceX: x, sourceY: y, aoe });
   }
 
+  private addFx(kind: Fx['kind'], owner: Owner, x: number, y: number, r: number, ms: number, ang = 0, big = false): void {
+    this.fx.push({ kind, owner, x, y, r, ang, born: this.now, ms, seed: Math.random() * TAU, big });
+  }
+
   private blast(owner: Owner, x: number, y: number, r: number, dmg: number, big: boolean): void {
     for (const e of this.targetsOf(owner)) {
       if (Math.hypot(e.x - x, e.y - y) <= r + this.bodyR(e) * 0.6) this.hurt(owner, e, dmg, x, y, true);
     }
     if (this.simulates(owner)) this.api.notifyAoe(x, y, r, owner, dmg);
-    this.fx.push({ kind: 'blast', owner, x, y, r, born: this.now, ms: big ? 620 : 460, seed: Math.random() * TAU, big });
-    // The blast shoves every loose atom away.
-    for (const a of this.atoms) {
-      if (a.dead || a.bond) continue;
-      const d = Math.hypot(a.x - x, a.y - y);
-      if (d > r * 1.4 || d < 1) continue;
-      const k = (1 - d / (r * 1.4)) * 320;
-      a.vx += ((a.x - x) / d) * k;
-      a.vy += ((a.y - y) / d) * k;
-    }
+    this.addFx('blast', owner, x, y, r, big ? 620 : 460, 0, big);
     this.sfx(owner, big ? 'explosion-medium' : 'explosion-small', x, big ? 1 : 1.2, big ? 0.6 : 0.45);
     this.api.scene.cameras.main.shake(big ? 160 : 90, big ? 0.005 : 0.003);
   }
@@ -337,26 +444,83 @@ export class AtomKit implements KitModule {
     return a.x === f.x && a.y === f.y ? f.facingAngle : Math.atan2(a.y - f.y, a.x - f.x);
   }
 
+  private stun(f: Fighter, ms: number): void {
+    if (!this.alive(f) || f.unstoppable) return;
+    f.applyDisarm(ms);
+    f.stunnedUntil = Math.max(f.stunnedUntil, Date.now() + ms);
+    if (f !== this.api.player) f.earthStunnedUntil = Math.max(f.earthStunnedUntil, this.now + ms);
+    (f.body as Phaser.Physics.Arcade.Body | null)?.setVelocity(0, 0);
+  }
+
+  private stunned(f: Fighter): boolean { return Date.now() < f.stunnedUntil; }
+
+  private makeFrail(f: Fighter, amount: number, ms: number): void {
+    if (!this.alive(f)) return;
+    f.atomFrailHp = Math.min(f.hp, Math.max(f.atomFrailHp, amount));
+    f.atomFrailUntil = Math.max(f.atomFrailUntil, Date.now() + ms);
+  }
+
+  // ── Bodies (the Atom and its other half) ───────────────────────────────────
+
+  private posOf(owner: Owner, who: Who): Pt {
+    if (who === 'twin') { const tw = this.side(owner).twin; if (tw) return { x: tw.x, y: tw.y }; }
+    const f = this.fighter(owner);
+    return { x: f.x, y: f.y };
+  }
+
+  private moveBody(owner: Owner, who: Who, x: number, y: number): void {
+    const f = this.fighter(owner);
+    const p = this.clamp(x, y, this.bodyR(f) + 2);
+    if (who === 'twin') {
+      const tw = this.side(owner).twin;
+      if (tw) { tw.x = p.x; tw.y = p.y; }
+      return;
+    }
+    if (this.owns(f)) (f.body as Phaser.Physics.Arcade.Body | null)?.reset(p.x, p.y);
+  }
+
+  /** Every body a cast goes off from: the Atom, and its other half while split. */
+  private bodiesOf(owner: Owner): Who[] {
+    const tw = this.side(owner).twin;
+    return tw && !tw.merging ? ['main', 'twin'] : ['main'];
+  }
+
   // ── Size ───────────────────────────────────────────────────────────────────
 
-  /** 0 at the smallest size, 1 at the largest. */
-  private sizeK(owner: Owner): number {
-    return (this.side(owner).size - SIZE_MIN) / (SIZE_MAX - SIZE_MIN);
+  tier(owner: Owner): AtomTier {
+    const s = this.side(owner).size;
+    return s < SMALL_BELOW ? 'small' : s >= LARGE_FROM ? 'large' : 'medium';
   }
 
-  /** How far out this side's electrons orbit: tight when big, wide when small. */
-  orbitR(owner: Owner): number {
-    const f = this.fighter(owner);
-    return (f ? this.bodyR(f) : 20) + ORBIT_PAD + ORBIT_EXTRA * (1 - this.sizeK(owner));
+  /** Size × whatever is shrinking or swelling the body this moment (Slip, the leap into a body). */
+  private shownSize(owner: Owner): number {
+    const s = this.side(owner);
+    if (s.intr?.phase === 'leap') return s.size * (1 - Math.min(1, (this.now - s.intr.t0) / LEAP_MS) * 0.85);
+    if (this.now < s.slipUntil) return SLIP_SIZE;
+    return s.size;
   }
 
-  electronDmg(owner: Owner): number {
-    return ELECTRON_DMG_MIN + (ELECTRON_DMG_MAX - ELECTRON_DMG_MIN) * this.sizeK(owner);
+  private sizeSpeed(owner: Owner): number {
+    const s = this.side(owner).size;
+    return s < 1 ? 1 + (1 - s) * SMALL_SPEED : 1 - (s - 1) * BIG_SLOW;
   }
 
-  /** Set the size this side is easing toward (the bot, and the online relay). */
-  setSizeTarget(owner: Owner, v: number): void {
-    this.side(owner).sizeTarget = Phaser.Math.Clamp(v, SIZE_MIN, SIZE_MAX);
+  private sizeArmor(owner: Owner): number {
+    const s = this.side(owner);
+    let m = s.size > 1 ? 1 - (s.size - 1) * BIG_ARMOR : 1;
+    if (s.giant) m *= GIANT_ARMOR;
+    return m;
+  }
+
+  /** Set the size directly (the online relay). */
+  setSize(owner: Owner, v: number): void {
+    this.side(owner).size = Phaser.Math.Clamp(v, SIZE_MIN, SIZE_MAX);
+  }
+
+  /** Whether the body may grow right now. */
+  private canGrow(owner: Owner): boolean {
+    const s = this.side(owner);
+    return !s.intr && !s.giant && !s.dash && this.now >= s.slipUntil;
   }
 
   private tickSize(owner: Owner, dt: number): void {
@@ -364,55 +528,89 @@ export class AtomKit implements KitModule {
     const f = this.fighter(owner);
     if (!f) return;
     const atom = this.isAtom(owner);
-    const leap = s.intr?.phase === 'leap' ? Math.min(1, (this.now - s.intr.t0) / LEAP_MS) : 0;
-    const want = atom ? s.sizeTarget : 1;
-    s.size += (want - s.size) * Math.min(1, SIZE_EASE * dt);
-    if (Math.abs(want - s.size) < 0.002) s.size = want;
-    // Leaping in, the body shrinks to a speck.
-    const shown = s.size * (1 - leap * 0.85);
-    if (Math.abs(shown - s.applied) > 0.004 || (shown === 1 && s.applied !== 1)) {
+    if (atom && s.growing && this.canGrow(owner) && this.simulates(owner)) s.size = Math.min(SIZE_MAX, s.size + GROW_RATE * dt);
+    const want = atom ? this.shownSize(owner) : 1;
+    const eased = s.applied + (want - s.applied) * Math.min(1, SIZE_EASE * dt);
+    const shown = Math.abs(want - eased) < 0.003 ? want : eased;
+    if (Math.abs(shown - s.applied) > 0.003 || (shown === 1 && s.applied !== 1)) {
       s.applied = shown;
       f.atomSizeMult = shown;
       if (f.active && f.body) f.applySizeMult();
     }
     this.avatar(owner)?.setRigScale(shown);
-    if (owner === 'player' && atom && this.online && Math.abs(s.sizeTarget - s.sentSize) > 0.005 && this.now - s.sizeSentAt >= SIZE_SEND_MS) {
-      s.sentSize = s.sizeTarget;
-      s.sizeSentAt = this.now;
-      this.send(`atm-sz:${Math.round(s.sizeTarget * 100)}`);
-    }
+    if (owner === 'player' && atom) this.syncSize(false);
+  }
+
+  /** Online: the size the other machine should see. `force` sends it now (before a cast). */
+  private syncSize(force: boolean): void {
+    const s = this.side('player');
+    if (!this.online || !this.isAtom('player')) return;
+    if (Math.abs(s.size - s.sentSize) <= 0.005) return;
+    if (!force && this.now - s.sizeSentAt < SIZE_SEND_MS) return;
+    s.sentSize = s.size;
+    s.sizeSentAt = this.now;
+    this.send(`atm-sz:${Math.round(s.size * 100)}`);
   }
 
   // ── State reads ────────────────────────────────────────────────────────────
 
   electronCount(owner: Owner): number { return this.side(owner).electrons.length; }
-  intruding(owner: Owner): boolean { return !!this.side(owner).intr; }
-  private inside(owner: Owner): boolean { return this.side(owner).intr?.phase === 'inside'; }
+  private shellCount(owner: Owner, shell: number): number { return this.side(owner).electrons.filter((e) => e.shell === shell).length; }
 
-  canClick(owner: Owner): boolean { return !this.intruding(owner) && this.side(owner).electrons.length < CLICK_CAP; }
-
-  /** The atom Bondsmith would take: the nearest in reach not already ours. */
-  bondPick(owner: Owner): FreeAtom | null {
-    const f = this.fighter(owner);
-    if (!this.alive(f)) return null;
-    let best: FreeAtom | null = null;
-    let bd = BOND_RANGE;
-    for (const a of this.atoms) {
-      if (a.dead || a.bareAt) continue;
-      if (a.bond && a.bond.owner === owner) continue;
-      const d = Math.hypot(a.x - f.x, a.y - f.y);
-      if (d < bd) { bd = d; best = a; }
+  /** Electrons in the outermost shell that has any: the most bonds this side can hold (at least 1). */
+  bondCap(owner: Owner): number {
+    for (let i = SHELLS.length - 1; i >= 0; i--) {
+      const n = this.shellCount(owner, i);
+      if (n) return n;
     }
-    return best;
+    return 1;
   }
 
-  /** Who Intrusion would jump into: the enemy nearest the aim, else nearest the caster, in reach. */
-  intrusionTarget(owner: Owner, tx: number, ty: number): Fighter | null {
+  private shellR(owner: Owner, shell: number): number {
+    const f = this.fighter(owner);
+    return (f ? this.bodyR(f) : 20) + SHELL_PAD + SHELL_STEP * shell;
+  }
+
+  private spinMult(owner: Owner): number {
+    const age = this.now - this.side(owner).spinBoostAt;
+    if (age < SPIN_BOOST_MS) return 2;
+    if (age < SPIN_BOOST_MS + SPIN_FADE_MS) return 2 - (age - SPIN_BOOST_MS) / SPIN_FADE_MS;
+    return 1;
+  }
+
+  /** Busy with something that owns the body: no casting, no walking. */
+  busy(owner: Owner): boolean {
+    const s = this.side(owner);
+    return !!(s.dash || s.intr || s.giant);
+  }
+
+  private shellsFull(owner: Owner): boolean { return this.electronCount(owner) >= SHELLS.reduce((a, b) => a + b, 0); }
+
+  canClick(owner: Owner): boolean {
+    if (this.busy(owner)) return false;
+    return this.tier(owner) !== 'medium' || !this.shellsFull(owner);
+  }
+
+  canCut(owner: Owner): boolean { return !this.busy(owner) && this.side(owner).size > SIZE_MIN + 0.06; }
+
+  isUnstable(f: Fighter): boolean { const m = this.unstable.get(f); return !!m && this.now < m.until; }
+  isClobbered(f: Fighter): boolean { const m = this.clobbered.get(f); return !!m && this.now < m.until; }
+  split(owner: Owner): boolean { return !!this.side(owner).twin; }
+
+  /** Dropped atoms Bond could pick up from here. */
+  private droppedNear(owner: Owner): Atom[] {
+    const f = this.fighter(owner);
+    return this.atoms.filter((a) => !a.dead && !a.bond && a.electrons.length && Math.hypot(a.x - f.x, a.y - f.y) <= BOND_PICKUP_R)
+      .sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y));
+  }
+
+  /** Who Invade would jump into: the enemy nearest the aim, else nearest the caster, in reach. */
+  invadeTarget(owner: Owner, tx: number, ty: number): Fighter | null {
     const f = this.fighter(owner);
     if (!this.alive(f)) return null;
-    const inReach = this.targetsOf(owner).filter((e) => Math.hypot(e.x - f.x, e.y - f.y) <= INTRUDE_RANGE);
+    const inReach = this.targetsOf(owner).filter((e) => Math.hypot(e.x - f.x, e.y - f.y) <= INVADE_RANGE);
     let best: Fighter | null = null;
-    let bd = INTRUDE_AIM_SNAP;
+    let bd = INVADE_AIM_SNAP;
     for (const e of inReach) {
       const d = Math.hypot(e.x - tx, e.y - ty);
       if (d < bd) { bd = d; best = e; }
@@ -426,117 +624,416 @@ export class AtomKit implements KitModule {
     return best;
   }
 
+  /** Whether a Q press does anything now (Invade needs someone in reach; split recombines). */
+  canQ(owner: Owner, tx: number, ty: number): boolean {
+    if (this.busy(owner)) return false;
+    const tier = this.tier(owner);
+    if (tier === 'small') return !!this.invadeTarget(owner, tx, ty);
+    return true;
+  }
+
   // ── Casts ──────────────────────────────────────────────────────────────────
 
-  /** Click: an electron joins the orbit. */
-  doElectron(owner: Owner): void {
-    if (!this.canClick(owner)) return;
+  private cdRefund(owner: Owner, id: string, full: number, want: number): void {
+    if (want < full && this.simulates(owner)) this.fighter(owner).reduceCooldown(id, full - want);
+  }
+
+  private beginCast(owner: Owner): boolean {
+    if (owner === 'player') this.syncSize(true);
+    return this.alive(this.fighter(owner));
+  }
+
+  /** Click. */
+  doClick(owner: Owner, tx: number, ty: number): void {
+    if (!this.beginCast(owner)) return;
+    const tier = this.tier(owner);
+    for (const who of this.bodiesOf(owner)) {
+      const o = this.posOf(owner, who);
+      const ang = Math.atan2(ty - o.y, tx - o.x);
+      if (tier === 'small') this.startDash(owner, who, 'click', ang, DASH_RANGE, DASH_MS);
+      else if (tier === 'medium') this.addElectron(owner, who);
+      else this.slam(owner, who);
+    }
+    if (tier === 'small') this.cdRefund(owner, ATOM_ID.click, CLICK_CD, DASH_CD);
+    if (tier === 'medium') this.cdRefund(owner, ATOM_ID.click, CLICK_CD, ELECTRON_CD);
+  }
+
+  /** E: Cut Down. */
+  doCut(owner: Owner): void {
+    if (!this.beginCast(owner)) return;
     const s = this.side(owner);
+    const before = s.size;
+    s.size = Math.max(SIZE_MIN, s.size / 2);
+    const lost = before - s.size;
+    const n = CUT_SHARDS_MIN + Math.round(lost * CUT_SHARDS_PER);
+    for (const who of this.bodiesOf(owner)) {
+      const o = this.posOf(owner, who);
+      const r = this.bodyR(this.fighter(owner));
+      const spin = Math.random() * TAU;
+      for (let i = 0; i < n; i++) {
+        const a = spin + (i / n) * TAU + (Math.random() - 0.5) * 0.3;
+        const sp = SHARD_SPEED * (0.8 + Math.random() * 0.4);
+        this.shards.push({ owner, x: o.x + Math.cos(a) * r, y: o.y + Math.sin(a) * r, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: SHARD_LIFE, seed: Math.random() });
+      }
+      this.addFx('pop', owner, o.x, o.y, r + 14, 320, 0, true);
+    }
+    this.flare(owner);
+    this.avatar(owner)?.play('flex');
+    this.sfx(owner, 'crystal-shatter', this.fighter(owner).x, 1.4, 0.5);
+    this.sfx(owner, 'whoosh', this.fighter(owner).x, 1.5, 0.35);
+  }
+
+  /** R. */
+  doR(owner: Owner, tx: number, ty: number): void {
+    if (!this.beginCast(owner)) return;
+    const tier = this.tier(owner);
+    if (tier === 'medium') { this.bond(owner); this.cdRefund(owner, ATOM_ID.r, R_CD, BOND_CD); return; }
+    for (const who of this.bodiesOf(owner)) {
+      const o = this.posOf(owner, who);
+      const ang = Math.atan2(ty - o.y, tx - o.x);
+      if (tier === 'small') this.startDash(owner, who, 'tear', ang, TEAR_RANGE, TEAR_MS);
+      else this.clobber(owner, who, ang);
+    }
+    if (tier === 'small') this.cdRefund(owner, ATOM_ID.r, R_CD, TEAR_CD);
+  }
+
+  /** F. */
+  doF(owner: Owner, tx: number, ty: number): void {
+    if (!this.beginCast(owner)) return;
+    const tier = this.tier(owner);
     const f = this.fighter(owner);
-    const av = this.avatar(owner);
-    const hand = av ? av.castHand() : { x: f.x, y: f.y };
-    s.electrons.push({ ring: s.electrons.length % 3, ph: Math.random() * TAU, born: this.now, fx: hand.x, fy: hand.y });
+    if (tier === 'small') {
+      this.side(owner).slipUntil = this.now + SLIP_MS;
+      this.flare(owner);
+      this.addFx('pop', owner, f.x, f.y, 30, 360, 0, true);
+      this.sfx(owner, 'teleport', f.x, 1.8, 0.45);
+      return;
+    }
+    if (tier === 'large') {
+      this.consume(owner, Math.atan2(ty - f.y, tx - f.x));
+      this.cdRefund(owner, ATOM_ID.f, F_CD, CONSUME_CD);
+      return;
+    }
+    for (const who of this.bodiesOf(owner)) {
+      const o = this.posOf(owner, who);
+      this.startDash(owner, who, 'drain', Math.atan2(ty - o.y, tx - o.x), DRAIN_RANGE, DRAIN_MS);
+    }
+    this.side(owner).spinBoostAt = this.now;
+    this.cdRefund(owner, ATOM_ID.f, F_CD, DRAIN_CD);
+  }
+
+  /** Q. A split Atom's recast is `recombine`, never a cast. */
+  doQ(owner: Owner, tx: number, ty: number): void {
+    if (!this.beginCast(owner)) return;
+    const tier = this.tier(owner);
+    if (tier === 'small') this.invade(owner, tx, ty);
+    else if (tier === 'medium') this.atomicSplit(owner);
+    else this.superSize(owner);
+  }
+
+  // ── Click pieces ───────────────────────────────────────────────────────────
+
+  private startDash(owner: Owner, who: Who, kind: Dash['kind'], ang: number, range: number, ms: number): void {
+    const s = this.side(owner);
+    const o = this.posOf(owner, who);
+    const f = this.fighter(owner);
+    const end = this.clamp(o.x + Math.cos(ang) * range, o.y + Math.sin(ang) * range, this.bodyR(f) + 2);
+    const dash: Dash = { kind, sx: o.x, sy: o.y, ex: end.x, ey: end.y, t0: this.now, ms, ang, hit: new Set() };
+    if (who === 'twin') { if (s.twin) s.twin.dash = dash; } else s.dash = dash;
+    if (who === 'main') this.avatar(owner)?.play('dash', ang);
+    this.flare(owner);
+    this.sfx(owner, kind === 'drain' ? 'magnet-pull' : 'whoosh', o.x, kind === 'tear' ? 1.4 : 1.7, 0.45);
+  }
+
+  private tickDash(owner: Owner, who: Who, dash: Dash): boolean {
+    const k = Math.min(1, (this.now - dash.t0) / dash.ms);
+    const e = 1 - (1 - k) * (1 - k);
+    const x = dash.sx + (dash.ex - dash.sx) * e;
+    const y = dash.sy + (dash.ey - dash.sy) * e;
+    this.moveBody(owner, who, x, y);
+    const me = this.bodyR(this.fighter(owner));
+    for (const tg of this.targetsOf(owner)) {
+      if (dash.hit.has(tg) || Math.hypot(tg.x - x, tg.y - y) > me + this.bodyR(tg) + 4) continue;
+      dash.hit.add(tg);
+      if (dash.kind === 'click') {
+        this.hurt(owner, tg, DASH_DMG, x, y);
+        this.addFx('cut', owner, tg.x, tg.y, this.bodyR(tg) * 2.4, 260, dash.ang + 0.5);
+        this.sfx(owner, 'slash', tg.x, 1.5, 0.45);
+      } else if (dash.kind === 'tear') {
+        this.barrages.push({ owner, victim: tg, left: TEAR_SLASHES, nextAt: this.now, seed: Math.random() * TAU });
+        if (this.simulates(owner)) {
+          this.makeFrail(tg, TEAR_FRAIL, TEAR_FRAIL_MS);
+          if (tg === this.api.npc && owner === 'player') this.send(`atm-fr:${TEAR_FRAIL}:${TEAR_FRAIL_MS}`);
+        }
+        this.sfx(owner, 'slash', tg.x, 1.1, 0.55);
+      } else {
+        this.hurt(owner, tg, DRAIN_DMG, x, y);
+        this.unstable.set(tg, { owner, until: this.now + UNSTABLE_MS });
+        if (tg === this.api.npc && owner === 'player') this.send(`atm-un:${UNSTABLE_MS}`);
+        for (let i = 0; i < DRAIN_ELECTRONS; i++) this.flyers.push({ owner, sx: tg.x + (Math.random() - 0.5) * 20, sy: tg.y + (Math.random() - 0.5) * 20, t0: this.now + i * 60, ms: 420 });
+        this.sfx(owner, 'dark-drain', tg.x, 1.5, 0.45);
+      }
+    }
+    if (k < 1) return true;
+    if (dash.kind === 'click') {
+      // The slash that ends the dash.
+      for (const tg of this.targetsOf(owner)) {
+        const d = Math.hypot(tg.x - x, tg.y - y);
+        if (d > DASH_SLASH_R + this.bodyR(tg)) continue;
+        if (d > 16 && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(tg.y - y, tg.x - x) - dash.ang)) > DASH_SLASH_HALF) continue;
+        this.hurt(owner, tg, DASH_SLASH_DMG, x, y);
+      }
+      this.addFx('slash', owner, x + Math.cos(dash.ang) * 14, y + Math.sin(dash.ang) * 14, DASH_SLASH_R * 0.8, 240, dash.ang);
+      if (who === 'main') this.avatar(owner)?.play('sweep', dash.ang);
+      this.sfx(owner, 'slash', x, 1.25, 0.5);
+    }
+    return false;
+  }
+
+  private addElectron(owner: Owner, who: Who): void {
+    if (this.shellsFull(owner)) return;
+    const s = this.side(owner);
+    let shell = 0;
+    while (shell < SHELLS.length - 1 && this.shellCount(owner, shell) >= SHELLS[shell]) shell++;
+    const av = who === 'main' ? this.avatar(owner) : null;
+    const o = this.posOf(owner, who);
+    const hand = av ? av.castHand() : o;
+    s.electrons.push({ shell, ring: s.electrons.length % 3, ph: Math.random() * TAU, born: this.now, fx: hand.x, fy: hand.y, pull: 0, px: hand.x, py: hand.y });
     av?.play('punch', this.aimOf(owner));
     this.flare(owner);
-    this.sfx(owner, 'zap', f.x, 1.7, 0.3);
+    this.sfx(owner, 'zap', o.x, 1.7 + shell * 0.15, 0.28);
   }
 
-  /** E: launch a free atom. */
-  doChaos(owner: Owner, tx: number, ty: number): void {
+  private slam(owner: Owner, who: Who): void {
+    const o = this.posOf(owner, who);
     const f = this.fighter(owner);
-    if (!this.alive(f)) return;
-    const mine = this.atoms.filter((a) => !a.dead && a.owner === owner && !a.bond);
-    if (mine.length >= ATOM_MAX) this.collapse(mine[0]);
-    const ang = Math.atan2(ty - f.y, tx - f.x);
-    const off = this.bodyR(f) + NUC_R + 6;
-    const p = this.clamp(f.x + Math.cos(ang) * off, f.y + Math.sin(ang) * off, NUC_R + 2);
-    const electrons: number[] = [];
-    for (let i = 0; i < ATOM_ELECTRONS; i++) electrons.push((i / ATOM_ELECTRONS) * TAU + Math.random() * 0.4);
-    this.atoms.push({
-      owner, x: p.x, y: p.y, vx: Math.cos(ang) * ATOM_SPEED, vy: Math.sin(ang) * ATOM_SPEED, electrons,
-      spin: Math.random() * TAU, born: this.now, liveUntil: this.now + ATOM_LIVE_MS, seed: Math.random() * 10,
-      hits: new Map(), bareAt: 0, bond: null, dead: false,
-    });
-    this.avatar(owner)?.play('punch', ang);
+    const r = SLAM_R * Math.max(1, this.side(owner).size * 0.75) + this.bodyR(f) * 0.4;
+    for (const tg of this.targetsOf(owner)) {
+      const d = Math.hypot(tg.x - o.x, tg.y - o.y);
+      if (d > r + this.bodyR(tg) * 0.6) continue;
+      this.hurt(owner, tg, SLAM_DMG, o.x, o.y, true);
+      if (this.owns(tg) && d > 1) (tg.body as Phaser.Physics.Arcade.Body | null)?.setVelocity(((tg.x - o.x) / d) * SLAM_KNOCK, ((tg.y - o.y) / d) * SLAM_KNOCK);
+    }
+    if (this.simulates(owner)) this.api.notifyAoe(o.x, o.y, r, owner, SLAM_DMG);
+    this.addFx('slam', owner, o.x, o.y, r, 480);
+    if (who === 'main') this.avatar(owner)?.play('slam', this.aimOf(owner));
     this.flare(owner);
-    this.sfx(owner, 'plasma-arc', f.x, 1.3, 0.45);
-    this.sfx(owner, 'whoosh', f.x, 1.2, 0.3);
+    this.sfx(owner, 'stone-slam', o.x, 1.1, 0.55);
+    this.api.scene.cameras.main.shake(110, 0.004);
   }
 
-  /** R: the fluorine atom comes out and rips an electron off everything in the cone. */
-  doFluorine(owner: Owner, tx: number, ty: number): void {
-    const s = this.side(owner);
-    const f = this.fighter(owner);
-    if (!this.alive(f)) return;
-    const ang = Math.atan2(ty - f.y, tx - f.x);
-    s.drainUntil = this.now + DRAIN_MS;
-    s.drainAng = ang;
-    const inCone = (x: number, y: number, pad: number): boolean => {
-      const d = Math.hypot(x - f.x, y - f.y);
-      if (d > DRAIN_RANGE + pad) return false;
-      return d < 16 || Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(y - f.y, x - f.x) - ang)) <= DRAIN_HALF + Math.atan2(pad, Math.max(d, 1));
-    };
-    for (const a of this.atoms) {
-      if (a.dead || !a.electrons.length || !inCone(a.x, a.y, NUC_R)) continue;
-      const ph = a.electrons.pop()!;
-      const p = orbitPoint(a.x, a.y, ATOM_ORBIT, RING_TILTS[a.electrons.length % 3] + a.spin, ph);
-      this.flyers.push({ owner, sx: p.x, sy: p.y, t0: this.now, ms: FLY_HOME_MS });
-      // Drained bare, it blows for whoever drained it.
-      if (!a.electrons.length) a.owner = owner;
-    }
-    for (const e of this.targetsOf(owner)) {
-      if (!inCone(e.x, e.y, this.bodyR(e))) continue;
-      // Another Atom loses one of its own orbiting electrons; anyone else gives one up from inside.
-      const other: Owner | null = e === this.api.npc ? 'npc' : e === this.api.player ? 'player' : null;
-      if (other && other !== owner && this.isAtom(other) && this.side(other).electrons.length) this.side(other).electrons.pop();
-      this.hurt(owner, e, DRAIN_BODY_DMG, f.x, f.y);
-      this.flyers.push({ owner, sx: e.x, sy: e.y, t0: this.now, ms: FLY_HOME_MS + 80 });
-    }
-    const av = this.atomAv(owner);
-    if (av) av.draining = 1;
-    this.avatar(owner)?.play('raise', ang);
-    this.sfx(owner, 'magnet-pull', f.x, 1.3, 0.5);
-    this.sfx(owner, 'dark-drain', f.x, 1.4, 0.35);
+  // ── R pieces ───────────────────────────────────────────────────────────────
+
+  private newAtom(owner: Owner, x: number, y: number): Atom {
+    const electrons: number[] = [];
+    for (let i = 0; i < BONDED_ELECTRONS; i++) electrons.push((i / BONDED_ELECTRONS) * TAU + Math.random() * 0.4);
+    const a: Atom = { owner, x, y, vx: 0, vy: 0, electrons, spin: Math.random() * TAU, seed: Math.random() * 10, hits: new Map(), zaps: new Map(), bond: null, droppedAt: 0, dead: false };
+    this.atoms.push(a);
+    return a;
   }
 
-  /** F: bond the nearest atom in reach and swing it round. */
-  doBond(owner: Owner): void {
-    const a = this.bondPick(owner);
-    const f = this.fighter(owner);
-    if (!a || !this.alive(f)) return;
+  private attach(owner: Owner, a: Atom): void {
     const s = this.side(owner);
-    if (s.bond) this.breakBond(s.bond, false);
-    if (a.bond) this.breakBond(a.bond, false);
-    const bond: Bond = {
-      owner, atom: a, hp: BOND_HP, ang: Math.atan2(a.y - f.y, a.x - f.x), r: Math.hypot(a.x - f.x, a.y - f.y),
-      t0: this.now, hits: new Map(),
-    };
+    const tier = this.tier(owner);
+    const f = this.fighter(owner);
+    const bond: Bond = { atom: a, hp: BOND_HP[tier], maxHp: BOND_HP[tier], slot: 0, reel: Math.hypot(a.x - f.x, a.y - f.y) };
     a.bond = bond;
     a.owner = owner;
-    a.liveUntil = 0;
-    a.born = this.now;
-    s.bond = bond;
-    this.avatar(owner)?.play('clap', bond.ang);
+    a.droppedAt = 0;
+    s.bonds.push(bond);
+    s.bondTier = tier;
+  }
+
+  /** Too many bonds for the outer shell: the oldest let go. */
+  private enforceCap(owner: Owner): void {
+    const s = this.side(owner);
+    const cap = this.bondCap(owner);
+    while (s.bonds.length > cap) this.detach(owner, s.bonds[0], false);
+  }
+
+  private bond(owner: Owner): void {
+    const f = this.fighter(owner);
+    const ang = this.aimOf(owner);
+    const off = this.bodyR(f) + NUC_R + 8;
+    const p = this.clamp(f.x + Math.cos(ang) * off, f.y + Math.sin(ang) * off, NUC_R + 2);
+    // A dropped atom close by is picked up as well, room permitting.
+    const pick = this.droppedNear(owner)[0] ?? null;
+    if (pick && this.side(owner).bonds.length + 2 <= this.bondCap(owner)) this.attach(owner, pick);
+    this.attach(owner, this.newAtom(owner, p.x, p.y));
+    this.enforceCap(owner);
+    this.avatar(owner)?.play('clap', ang);
     this.flare(owner);
-    this.sfx(owner, 'chain', a.x, 1.4, 0.5);
+    this.sfx(owner, 'chain', f.x, 1.4, 0.5);
     this.sfx(owner, 'electric-charge', f.x, 1.2, 0.35);
   }
 
-  /** Q: leap into an enemy. */
-  doIntrusion(owner: Owner, tx: number, ty: number): void {
+  private detach(owner: Owner, bond: Bond, snapped: boolean): void {
+    const s = this.side(owner);
+    s.bonds = s.bonds.filter((b) => b !== bond);
+    const a = bond.atom;
+    if (a.bond === bond) a.bond = null;
+    if (a.dead) return;
+    const f = this.fighter(owner);
+    const ang = Math.atan2(a.y - f.y, a.x - f.x);
+    const sp = BOND_SPIN * this.spinMult(owner) * Math.hypot(a.x - f.x, a.y - f.y);
+    a.vx = -Math.sin(ang) * sp;
+    a.vy = Math.cos(ang) * sp;
+    a.droppedAt = this.now;
+    if (snapped) {
+      this.addFx('pop', owner, a.x, a.y, 22, 320, 0, true);
+      this.sfx(owner, 'snap-back', a.x, 1.3, 0.5);
+    }
+  }
+
+  private explodeAtom(a: Atom): void {
+    if (a.dead) return;
+    a.dead = true;
+    if (a.bond) this.detach(a.owner, a.bond, false);
+    this.blast(a.owner, a.x, a.y, ATOM_BLAST_R, ATOM_BLAST_DMG, false);
+  }
+
+  private clobber(owner: Owner, who: Who, ang: number): void {
+    const o = this.posOf(owner, who);
+    const r = CLOBBER_R * Math.max(1, this.side(owner).size * 0.7);
+    for (const tg of this.targetsOf(owner)) {
+      const d = Math.hypot(tg.x - o.x, tg.y - o.y);
+      if (d > r + this.bodyR(tg)) continue;
+      if (d > 18 && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(tg.y - o.y, tg.x - o.x) - ang)) > CLOBBER_HALF) continue;
+      this.hurt(owner, tg, CLOBBER_DMG, o.x, o.y);
+      this.clobbered.set(tg, { owner, until: this.now + CLOBBER_MS });
+      if (this.simulates(owner)) this.stun(tg, CLOBBER_STUN_MS);
+      if (tg === this.api.npc && owner === 'player') this.send(`atm-cl:${CLOBBER_STUN_MS}`);
+      this.addFx('pop', owner, tg.x, tg.y, this.bodyR(tg) + 16, 360, 0, true);
+    }
+    this.addFx('slash', owner, o.x + Math.cos(ang) * r * 0.45, o.y + Math.sin(ang) * r * 0.45, r * 0.6, 300, ang, true);
+    if (who === 'main') this.avatar(owner)?.play('sweep', ang);
+    this.flare(owner);
+    this.sfx(owner, 'hit-heavy', o.x, 0.9, 0.6);
+  }
+
+  // ── F pieces ───────────────────────────────────────────────────────────────
+
+  private consume(owner: Owner, ang: number): void {
+    const s = this.side(owner);
+    const f = this.fighter(owner);
+    const r = CONSUME_R * Math.max(1, s.size * 0.7);
+    this.addFx('bite', owner, f.x, f.y, r, 420, ang);
+    this.avatar(owner)?.play('clap', ang);
+    this.sfx(owner, 'trap-snap', f.x, 0.8, 0.6);
+    if (!this.simulates(owner)) return;
+    const caught: Fighter[] = [];
+    for (const tg of this.targetsOf(owner)) {
+      const d = Math.hypot(tg.x - f.x, tg.y - f.y);
+      if (d > r + this.bodyR(tg)) continue;
+      if (d > 18 && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(tg.y - f.y, tg.x - f.x) - ang)) > CONSUME_HALF) continue;
+      caught.push(tg);
+    }
+    if (!caught.length) return;
+    this.swallow(owner, caught, ang);
+    if (owner === 'player' && caught.includes(this.api.npc)) this.send(`atm-eat:${CONSUME_MS}`);
+  }
+
+  private swallow(owner: Owner, victims: Fighter[], ang: number): void {
+    const s = this.side(owner);
+    if (!s.stomach) s.stomach = { victims: [], until: this.now + CONSUME_MS, ang };
+    for (const v of victims) {
+      if (s.stomach.victims.some((e) => e.f === v)) continue;
+      s.stomach.victims.push({ f: v, wasInvisible: v.forceInvisible, seed: Math.random() * TAU });
+      v.atomSwallowedBy = this.fighter(owner);
+      v.forceInvisible = true;
+      v.setAlpha(0);
+      this.touched.add(v);
+    }
+    s.stomach.until = this.now + CONSUME_MS;
+    this.sfx(owner, 'slime-splat', this.fighter(owner).x, 1, 0.6);
+  }
+
+  private spit(owner: Owner): void {
+    const s = this.side(owner);
+    const st = s.stomach;
+    if (!st) return;
+    s.stomach = null;
+    const f = this.fighter(owner);
+    const ang = this.alive(f) ? this.aimOf(owner) : st.ang;
+    for (const e of st.victims) {
+      const v = e.f;
+      v.atomSwallowedBy = null;
+      v.forceInvisible = e.wasInvisible;
+      if (!v.active) continue;
+      v.setAlpha(v.forceInvisible ? 0 : 1);
+      if (!this.owns(v)) continue;
+      const d = this.bodyR(f) + this.bodyR(v) + 12;
+      const p = this.clamp(f.x + Math.cos(ang) * d, f.y + Math.sin(ang) * d, this.bodyR(v) + 2);
+      const body = v.body as Phaser.Physics.Arcade.Body | null;
+      body?.reset(p.x, p.y);
+      body?.setVelocity(Math.cos(ang) * SPIT_SPEED, Math.sin(ang) * SPIT_SPEED);
+    }
+    this.addFx('pop', owner, f.x + Math.cos(ang) * this.bodyR(f), f.y + Math.sin(ang) * this.bodyR(f), 26, 360, 0, true);
+    this.sfx(owner, 'slime-splat', f.x, 0.9, 0.55);
+  }
+
+  private tickStomach(owner: Owner, dt: number): void {
+    const s = this.side(owner);
+    const st = s.stomach;
+    const f = this.fighter(owner);
+    if (f) f.atomHitFilter = null;
+    if (!st) return;
+    if (!this.alive(f) || this.now >= st.until) { this.spit(owner); return; }
+    st.victims = st.victims.filter((e) => {
+      if (e.f.active && e.f.hp > 0) return true;
+      e.f.atomSwallowedBy = null;
+      e.f.forceInvisible = e.wasInvisible;
+      return false;
+    });
+    if (!st.victims.length) { s.stomach = null; return; }
+    for (const e of st.victims) {
+      const v = e.f;
+      if (this.owns(v)) {
+        const body = v.body as Phaser.Physics.Arcade.Body | null;
+        body?.reset(f.x, f.y);
+      }
+      this.hurtDot(owner, v, ACID_DPS * dt);
+    }
+    // Their blows from inside barely land.
+    const inside = st.victims.map((e) => e.f);
+    f.atomHitFilter = (amount, opts) => {
+      if (opts?.netApplied) return amount;
+      const src = opts?.source;
+      if (src && inside.some((v) => v === src)) return amount * GUT_CUT;
+      if (!src && opts?.sourceX !== undefined && opts.sourceY !== undefined && Math.hypot(opts.sourceX - f.x, opts.sourceY - f.y) <= this.bodyR(f) + 8) return amount * GUT_CUT;
+      if (!src && opts?.sourceX === undefined && !this.api.isInvasion) return amount * GUT_CUT;
+      return amount;
+    };
+  }
+
+  /** Damage over time, banked until it makes a whole point. */
+  private dotBank = new Map<Fighter, number>();
+  private hurtDot(owner: Owner, f: Fighter, amount: number): void {
+    if (!this.simulates(owner)) return;
+    const bank = (this.dotBank.get(f) ?? 0) + amount;
+    const whole = Math.floor(bank);
+    this.dotBank.set(f, bank - whole);
+    if (whole > 0) this.hurt(owner, f, whole, f.x, f.y);
+  }
+
+  // ── Q pieces ───────────────────────────────────────────────────────────────
+
+  private invade(owner: Owner, tx: number, ty: number): void {
     const s = this.side(owner);
     const f = this.fighter(owner);
     if (s.intr || !this.alive(f)) return;
-    const v = this.intrusionTarget(owner, tx, ty);
+    const v = this.invadeTarget(owner, tx, ty);
     if (!v) return;
-    if (s.bond) this.breakBond(s.bond, false);
+    for (const b of [...s.bonds]) this.detach(owner, b, false);
+    const vessels: Vessel[] = [];
+    const turn = Math.random() * TAU;
+    for (let i = 0; i < VESSELS; i++) vessels.push({ ang: turn + (i / VESSELS) * TAU + (Math.random() - 0.5) * 0.3, hp: VESSEL_HP, seed: Math.random() * TAU, hurtAt: 0 });
     s.intr = {
-      victim: v, phase: 'leap', t0: this.now, until: 0, sx: f.x, sy: f.y, body: this.bodyColorOf(v),
-      me: { x: 0, y: IR * 0.6, vx: 0, vy: 0, face: -Math.PI / 2 }, atoms: [], shots: [], fx: [],
-      stash: 0, pending: 0, nextThrowAt: 0, nextSpawnAt: 0, botThinkAt: 0, botGoal: null,
+      victim: v, phase: 'leap', t0: this.now, sx: f.x, sy: f.y, body: this.bodyColorOf(v),
+      me: { x: 0, y: IR * 0.72, vx: 0, vy: 0, face: -Math.PI / 2 }, vessels, heartHurtAt: 0, fx: [],
+      nextSlashAt: 0, eject: 0, lastVx: v.x, lastVy: v.y, inHeart: false, botThinkAt: 0, botGoal: null,
       wasInvisible: f.forceInvisible, hidden: false,
     };
-    for (let i = 0; i < INNER_ATOMS; i++) s.intr.atoms.push(this.innerAtom(i));
     this.avatar(owner)?.play('dash', Math.atan2(v.y - f.y, v.x - f.x));
     this.flare(owner);
     this.sfx(owner, 'teleport', f.x, 1.5, 0.5);
@@ -550,51 +1047,102 @@ export class AtomKit implements KitModule {
     return (id && findElementDef(id)?.color) || 0xc0506a;
   }
 
-  private innerAtom(i: number): InnerAtom {
-    const a = i * 2.4 + Math.random() * 0.6;
-    const d = IR * (0.2 + Math.random() * 0.6);
-    const n = 2 + Math.floor(Math.random() * 3);
-    const electrons: number[] = [];
-    for (let k = 0; k < n; k++) electrons.push((k / n) * TAU + Math.random());
-    const sp = 25 + Math.random() * 35;
-    const dir = Math.random() * TAU;
-    return { x: Math.cos(a) * d, y: Math.sin(a) * d, vx: Math.cos(dir) * sp, vy: Math.sin(dir) * sp, electrons, seed: Math.random() * 10, dead: false, born: this.now };
+  private atomicSplit(owner: Owner): void {
+    const s = this.side(owner);
+    const f = this.fighter(owner);
+    if (s.twin) return;
+    const b = this.api.bounds;
+    // The laser: straight across the arena through the Atom.
+    this.addFx('beam-fire', owner, b.left, f.y, b.right, 700);
+    for (const tg of this.targetsOf(owner)) {
+      if (Math.abs(tg.y - f.y) <= SPLIT_LASER_W + this.bodyR(tg)) this.hurt(owner, tg, SPLIT_DMG, tg.x, f.y);
+    }
+    this.blast(owner, f.x, f.y, SPLIT_BLAST_R, SPLIT_BLAST_DMG, true);
+    const up = this.clamp(f.x, f.y - SPLIT_GAP, this.bodyR(f) + 2);
+    const down = this.clamp(f.x, f.y + SPLIT_GAP, this.bodyR(f) + 2);
+    this.moveBody(owner, 'main', up.x, up.y);
+    const maxHp = Math.round(f.maxHp * TWIN_HP_FRAC);
+    s.twin = { x: down.x, y: down.y, hp: maxHp, maxHp, lastFx: up.x, lastFy: up.y, merging: 0, dash: null, avatar: this.makeAvatar(owner) };
+    this.avatar(owner)?.play('raise');
+    this.flare(owner);
+    this.sfx(owner, 'beam-fire', f.x, 1.2, 0.6);
+    this.api.scene.cameras.main.shake(260, 0.008);
+  }
+
+  /** Recast Q while split: the halves come back together. No charge spent. */
+  recombine(owner: Owner): void {
+    const tw = this.side(owner).twin;
+    if (!tw || tw.merging) return;
+    tw.merging = this.now;
+    tw.dash = null;
+    this.sfx(owner, 'magnet-pull', tw.x, 1.4, 0.45);
+    if (owner === 'player') this.send('atm-rc');
+  }
+
+  private killTwin(owner: Owner, pop: boolean): void {
+    const s = this.side(owner);
+    const tw = s.twin;
+    if (!tw) return;
+    s.twin = null;
+    tw.avatar?.destroy();
+    if (pop) {
+      this.addFx('blast', owner, tw.x, tw.y, 40, 460);
+      this.sfx(owner, 'explosion-small', tw.x, 1.3, 0.45);
+    }
+  }
+
+  private superSize(owner: Owner): void {
+    const s = this.side(owner);
+    const f = this.fighter(owner);
+    if (s.giant) return;
+    const b = this.api.bounds;
+    for (const bd of [...s.bonds]) this.detach(owner, bd, false);
+    s.giant = {
+      phase: 'move', t0: this.now, sx: f.x, sy: f.y, cx: b.centerX, cy: b.centerY, r: this.bodyR(f),
+      touched: new Set(), smashed: new Set(),
+    };
+    this.avatar(owner)?.play('raise');
+    this.flare(owner);
+    this.sfx(owner, 'robot-power', f.x, 0.7, 0.6);
   }
 
   // ── Frame ──────────────────────────────────────────────────────────────────
 
   reset(): void {
     for (const owner of BOTH) {
-      const intr = this.sides[owner].intr;
-      if (intr?.hidden) this.unhide(owner, intr, false);
+      const s = this.sides[owner];
+      if (s.intr?.hidden) this.unhide(owner, s.intr, false);
+      if (s.stomach) this.spit(owner);
+      s.twin?.avatar?.destroy();
       const f = this.fighter(owner);
       // On a rematch these are the old, destroyed bodies: only write plain fields on them.
-      if (f) { f.atomSizeMult = 1; f.atomInside = false; if (f.active && f.body) f.applySizeMult(); }
+      if (f) { f.atomSizeMult = 1; f.atomInside = false; f.atomHitFilter = null; f.atomArmorMult = 1; if (f.active && f.body) f.applySizeMult(); }
     }
+    for (const f of this.touched) this.handBack(f);
+    this.touched.clear();
+    this.restoreDrama();
     this.sides = { player: makeSide(), npc: makeSide() };
     this.atoms = [];
     this.flyers = [];
+    this.shards = [];
+    this.barrages = [];
     this.fx = [];
+    this.unstable.clear();
+    this.clobbered.clear();
+    this.dotBank.clear();
     this.t = 0;
+    this.barsTier = '';
     this.playerAvatar?.destroy(); this.playerAvatar = null;
     this.npcAvatar?.destroy(); this.npcAvatar = null;
-    this.unhookWheel();
-    this.keyUp = this.keyDown = null;
     this.destroyLayers();
   }
 
-  private hookWheel(): void {
-    if (this.wheelHooked) return;
-    this.wheelHooked = true;
-    const scene = this.api.scene;
-    scene.input.on('wheel', this.onWheel);
-    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.unhookWheel());
-  }
-
-  private unhookWheel(): void {
-    if (!this.wheelHooked) return;
-    this.wheelHooked = false;
-    this.api.scene?.input?.off('wheel', this.onWheel);
+  private handBack(f: Fighter): void {
+    f.atomVulnMult = 1;
+    f.atomSlowMult = 1;
+    f.atomSwallowedBy = null;
+    f.atomFrailHp = 0;
+    if (f.atomInflateMult !== 1) { f.atomInflateMult = 1; if (f.active && f.body) f.applySizeMult(); }
   }
 
   private destroyLayers(): void {
@@ -607,7 +1155,7 @@ export class AtomKit implements KitModule {
     if (!this.backGfx) this.backGfx = scene.add.graphics().setDepth(5.7);
     if (!this.fxGfx) this.fxGfx = scene.add.graphics().setDepth(6.4);
     if (!this.topGfx) this.topGfx = scene.add.graphics().setDepth(9.4);
-    // The inside of a body: over the whole floor, under the HUD (depth 20+).
+    // The inside of a body / a stomach: over the whole floor, under the HUD (depth 20+).
     if (!this.overlay) this.overlay = scene.add.graphics().setDepth(19.5).setScrollFactor(0);
   }
 
@@ -624,10 +1172,13 @@ export class AtomKit implements KitModule {
 
   private idle(): boolean {
     if (this.isAtom('player') || this.isAtom('npc')) return false;
-    if (this.playerAvatar || this.npcAvatar) return false;
-    if (this.sides.player.intr || this.sides.npc.intr) return false;
-    if (this.sides.player.applied !== 1 || this.sides.npc.applied !== 1) return false;
-    return !(this.atoms.length || this.flyers.length || this.fx.length);
+    if (this.playerAvatar || this.npcAvatar || this.slowed || this.camZoomF !== 1) return false;
+    for (const owner of BOTH) {
+      const s = this.sides[owner];
+      if (s.intr || s.stomach || s.twin || s.giant || s.applied !== 1) return false;
+    }
+    if (this.touched.size) return false;
+    return !(this.atoms.length || this.flyers.length || this.fx.length || this.shards.length || this.barrages.length);
   }
 
   update(_time: number, delta: number): void {
@@ -639,221 +1190,232 @@ export class AtomKit implements KitModule {
     this.t += dt;
     this.ensureLayers();
     this.ensureAvatars();
-    if (this.isAtom('player')) this.hookWheel();
 
     for (const owner of BOTH) {
       this.tickSize(owner, dt);
+      this.tickDashes(owner);
       this.tickOrbit(owner, dt);
-      this.tickBond(owner, dt);
-      this.tickIntrusion(owner, dt);
+      this.tickBonds(owner, dt);
+      this.tickStomach(owner, dt);
+      this.tickInvasion(owner, dt);
+      this.tickGiant(owner);
+      this.tickTwin(owner, dt);
     }
     this.tickAtoms(dt);
     this.tickFlyers();
+    this.tickShards(dt);
+    this.tickBarrages();
+    this.tickMarks();
+    this.updateDrama(delta);
 
     const now = this.now;
     this.fx = this.fx.filter((e) => now - e.born < e.ms);
     this.draw();
     this.updateAvatars(delta);
+    this.relabelBars();
+    this.statusTray();
   }
 
-  /** The electrons round a fighter: spin, and strike any enemy they pass through. */
+  private tickDashes(owner: Owner): void {
+    const s = this.side(owner);
+    if (s.dash && !this.alive(this.fighter(owner))) s.dash = null;
+    if (s.dash && !this.tickDash(owner, 'main', s.dash)) s.dash = null;
+    const tw = s.twin;
+    if (tw?.dash && !this.tickDash(owner, 'twin', tw.dash)) tw.dash = null;
+  }
+
+  /** Electrons round the Atom: spin on their shells, home in on the Unstable, strike what they touch. */
   private tickOrbit(owner: Owner, dt: number): void {
     const s = this.side(owner);
     if (!s.electrons.length) return;
     const f = this.fighter(owner);
     if (!this.alive(f)) { s.electrons = []; return; }
     if (s.intr) return;
-    const r = this.orbitR(owner);
-    const dmg = this.electronDmg(owner);
-    const spin = this.t * 0.5;
+    const spin = this.spinMult(owner);
     const targets = this.targetsOf(owner);
+    const tilt = this.t * 0.5;
+    let lost = false;
     for (let i = s.electrons.length - 1; i >= 0; i--) {
       const e = s.electrons[i];
-      e.ph += ELECTRON_SPIN * dt * (1 + (2 - e.ring) * 0.08);
-      if (this.now - e.born < ELECTRON_FLY_MS) continue;
-      const p = orbitPoint(f.x, f.y, r, RING_TILTS[e.ring] + spin, e.ph);
+      e.ph += (ELECTRON_SPIN / (1 + e.shell * 0.35)) * spin * dt;
+      const p = orbitPoint(f.x, f.y, this.shellR(owner, e.shell), RING_TILTS[e.ring] + tilt, e.ph);
+      if (this.now - e.born < ELECTRON_FLY_MS) { e.px = p.x; e.py = p.y; continue; }
+      // Magnetised: an Unstable enemy close by pulls the electron off its shell.
+      let mag: Fighter | null = null;
+      for (const tg of targets) if (this.isUnstable(tg) && Math.hypot(tg.x - p.x, tg.y - p.y) <= MAGNET_R) { mag = tg; break; }
+      e.pull = Phaser.Math.Clamp(e.pull + (mag ? MAGNET_RATE : -MAGNET_RATE) * dt, 0, 1);
+      e.px = mag ? p.x + (mag.x - p.x) * e.pull : p.x;
+      e.py = mag ? p.y + (mag.y - p.y) * e.pull : p.y;
       for (const tg of targets) {
-        if (Math.hypot(tg.x - p.x, tg.y - p.y) > this.bodyR(tg) + 4) continue;
-        this.hurt(owner, tg, dmg, p.x, p.y);
+        if (Math.hypot(tg.x - e.px, tg.y - e.py) > this.bodyR(tg) + 4) continue;
+        this.hurt(owner, tg, ELECTRON_DMG, e.px, e.py);
         s.electrons.splice(i, 1);
-        this.fx.push({ kind: 'pop', owner, x: p.x, y: p.y, r: 14, born: this.now, ms: 240, seed: Math.random() * TAU, big: false });
-        this.sfx(owner, 'zap', p.x, 2, 0.3);
+        lost = true;
+        this.addFx('pop', owner, e.px, e.py, 14, 240);
+        this.sfx(owner, 'zap', e.px, 2, 0.3);
         break;
       }
     }
+    if (lost) this.enforceCap(owner);
+  }
+
+  private tickBonds(owner: Owner, dt: number): void {
+    const s = this.side(owner);
+    if (!s.bonds.length) return;
+    const f = this.fighter(owner);
+    if (!this.alive(f)) { for (const b of [...s.bonds]) this.detach(owner, b, false); return; }
+    // The bond order follows the size: hp keeps its share of the new maximum.
+    const tier = this.tier(owner);
+    if (tier !== s.bondTier) {
+      s.bondTier = tier;
+      for (const b of s.bonds) { const k = b.hp / b.maxHp; b.maxHp = BOND_HP[tier]; b.hp = k * b.maxHp; }
+      this.sfx(owner, 'chain', f.x, tier === 'large' ? 0.9 : 1.5, 0.35);
+    }
+    s.bondSpin += BOND_SPIN * this.spinMult(owner) * dt;
+    const len = BOND_LEN[tier] * (0.6 + 0.4 * Math.min(1.4, s.size));
+    const n = s.bonds.length;
+    s.bonds.forEach((b, i) => {
+      const a = b.atom;
+      b.reel += (len - b.reel) * Math.min(1, dt * 5);
+      const ang = s.bondSpin + (i / n) * TAU;
+      const p = this.clamp(f.x + Math.cos(ang) * b.reel, f.y + Math.sin(ang) * b.reel, NUC_R);
+      a.vx = (p.x - a.x) / Math.max(dt, 1e-3);
+      a.vy = (p.y - a.y) / Math.max(dt, 1e-3);
+      a.x = p.x;
+      a.y = p.y;
+      for (const e of this.targetsOf(owner)) {
+        if (this.now < (a.hits.get(e) ?? 0)) continue;
+        if (Math.hypot(e.x - a.x, e.y - a.y) > this.bodyR(e) + NUC_R + 2) continue;
+        a.hits.set(e, this.now + RAM_GAP_MS);
+        this.hurt(owner, e, RAM_DMG, a.x, a.y);
+        b.hp -= RAM_COST;
+        this.addFx('pop', owner, a.x, a.y, 20, 280, 0, true);
+        this.sfx(owner, 'hit-medium', e.x, 1.2, 0.5);
+      }
+    });
+    for (const b of [...s.bonds]) if (b.hp <= 0) this.detach(owner, b, true);
   }
 
   private tickAtoms(dt: number): void {
     const b = this.api.bounds;
     const now = this.now;
-    const bodies = this.shovers();
     for (const a of this.atoms) {
       if (a.dead) continue;
-      a.spin += dt * 0.6;
-      for (let i = 0; i < a.electrons.length; i++) a.electrons[i] += dt * 4.2 * (1 + (i % 3) * 0.1);
+      a.spin += dt * 0.6 * this.spinMult(a.owner);
+      for (let i = 0; i < a.electrons.length; i++) a.electrons[i] += dt * 4.2 * this.spinMult(a.owner) * (1 + (i % 3) * 0.1);
       if (!a.bond) {
-        // Free: drift, jitter, damp, bounce.
-        a.vx += (Math.random() - 0.5) * ATOM_JITTER * dt * 2;
-        a.vy += (Math.random() - 0.5) * ATOM_JITTER * dt * 2;
-        const damp = Math.exp(-ATOM_DAMP * dt);
+        // Dropped: slides to a stop and waits to be picked up.
+        const damp = Math.exp(-DROP_DAMP * dt);
         a.vx *= damp;
         a.vy *= damp;
-        const sp = Math.hypot(a.vx, a.vy);
-        if (sp < ATOM_MIN_DRIFT) {
-          const dir = sp > 1 ? Math.atan2(a.vy, a.vx) : Math.random() * TAU;
-          a.vx = Math.cos(dir) * ATOM_MIN_DRIFT;
-          a.vy = Math.sin(dir) * ATOM_MIN_DRIFT;
-        }
         a.x += a.vx * dt;
         a.y += a.vy * dt;
-        if (a.x < b.left + NUC_R) { a.x = b.left + NUC_R; a.vx = Math.abs(a.vx) * 0.92; }
-        if (a.x > b.right - NUC_R) { a.x = b.right - NUC_R; a.vx = -Math.abs(a.vx) * 0.92; }
-        if (a.y < b.top + NUC_R) { a.y = b.top + NUC_R; a.vy = Math.abs(a.vy) * 0.92; }
-        if (a.y > b.bottom - NUC_R) { a.y = b.bottom - NUC_R; a.vy = -Math.abs(a.vy) * 0.92; }
-        // Any body shoves it.
-        for (const f of bodies) {
-          const d = Math.hypot(a.x - f.x, a.y - f.y);
-          const min = this.bodyR(f) + NUC_R;
-          if (d >= min || d < 0.01) continue;
-          const nx = (a.x - f.x) / d;
-          const ny = (a.y - f.y) / d;
-          a.x = f.x + nx * min;
-          a.y = f.y + ny * min;
-          const fv = f.body as Phaser.Physics.Arcade.Body | null;
-          const rel = (a.vx - (fv?.velocity.x ?? 0)) * nx + (a.vy - (fv?.velocity.y ?? 0)) * ny;
-          const kick = Math.max(0, -rel) + PUSH_KICK;
-          a.vx += nx * kick;
-          a.vy += ny * kick;
-        }
+        if (a.x < b.left + NUC_R) { a.x = b.left + NUC_R; a.vx = Math.abs(a.vx); }
+        if (a.x > b.right - NUC_R) { a.x = b.right - NUC_R; a.vx = -Math.abs(a.vx); }
+        if (a.y < b.top + NUC_R) { a.y = b.top + NUC_R; a.vy = Math.abs(a.vy); }
+        if (a.y > b.bottom - NUC_R) { a.y = b.bottom - NUC_R; a.vy = -Math.abs(a.vy); }
+        if (now - a.droppedAt >= DROPPED_LIFE_MS) { this.explodeAtom(a); continue; }
+        continue;
       }
-      // Electrons strip off on the owner's enemies.
-      if (a.electrons.length && !a.bareAt) {
-        for (const e of this.targetsOf(a.owner)) {
-          if (now < (a.hits.get(e) ?? 0)) continue;
-          let hitAt = -1;
-          for (let i = 0; i < a.electrons.length; i++) {
-            const p = orbitPoint(a.x, a.y, ATOM_ORBIT, RING_TILTS[i % 3] + a.spin, a.electrons[i]);
-            if (Math.hypot(e.x - p.x, e.y - p.y) <= this.bodyR(e) + 4) { hitAt = i; break; }
-          }
-          if (hitAt < 0) continue;
-          const p = orbitPoint(a.x, a.y, ATOM_ORBIT, RING_TILTS[hitAt % 3] + a.spin, a.electrons[hitAt]);
-          a.electrons.splice(hitAt, 1);
-          a.hits.set(e, now + ATOM_HIT_GAP_MS);
-          this.hurt(a.owner, e, ATOM_ELECTRON_DMG, p.x, p.y);
-          this.fx.push({ kind: 'pop', owner: a.owner, x: p.x, y: p.y, r: 14, born: now, ms: 240, seed: Math.random() * TAU, big: false });
-          this.sfx(a.owner, 'zap', p.x, 1.8, 0.3);
-          if (!a.electrons.length) break;
+      // Bonded: its electrons strike the owner's enemies and are used up.
+      for (const e of this.targetsOf(a.owner)) {
+        if (now < (a.zaps.get(e) ?? 0)) continue;
+        let hitAt = -1;
+        for (let i = 0; i < a.electrons.length; i++) {
+          const p = orbitPoint(a.x, a.y, ATOM_ORBIT, RING_TILTS[i % 3] + a.spin, a.electrons[i]);
+          if (Math.hypot(e.x - p.x, e.y - p.y) <= this.bodyR(e) + 4 + (this.isUnstable(e) ? 14 : 0)) { hitAt = i; break; }
         }
+        if (hitAt < 0) continue;
+        const p = orbitPoint(a.x, a.y, ATOM_ORBIT, RING_TILTS[hitAt % 3] + a.spin, a.electrons[hitAt]);
+        a.electrons.splice(hitAt, 1);
+        a.zaps.set(e, now + ATOM_HIT_GAP_MS);
+        this.hurt(a.owner, e, ATOM_E_DMG, p.x, p.y);
+        this.addFx('pop', a.owner, p.x, p.y, 14, 240);
+        this.sfx(a.owner, 'zap', p.x, 1.8, 0.3);
+        if (!a.electrons.length) break;
       }
-      if (!a.electrons.length && !a.bareAt) a.bareAt = now;
-      if (a.bareAt && now - a.bareAt >= COLLAPSE_DELAY_MS) { this.collapse(a); continue; }
-      if (!a.bond && now - a.born >= ATOM_LIFE_MS) { this.collapse(a); continue; }
-    }
-    // Atom on atom: a live one sets both off; otherwise they bounce.
-    for (let i = 0; i < this.atoms.length; i++) {
-      const a = this.atoms[i];
-      if (a.dead) continue;
-      for (let j = i + 1; j < this.atoms.length; j++) {
-        const c = this.atoms[j];
-        if (c.dead) continue;
-        const d = Math.hypot(a.x - c.x, a.y - c.y);
-        if (d >= NUC_R * 2 + 4) continue;
-        const live = now < a.liveUntil ? a : now < c.liveUntil ? c : null;
-        if (live) { this.clash(live, live === a ? c : a); break; }
-        if (d < 0.01) continue;
-        const nx = (c.x - a.x) / d;
-        const ny = (c.y - a.y) / d;
-        const rel = (a.vx - c.vx) * nx + (a.vy - c.vy) * ny;
-        const push = (NUC_R * 2 + 4 - d) / 2;
-        if (!a.bond) { a.x -= nx * push; a.y -= ny * push; }
-        if (!c.bond) { c.x += nx * push; c.y += ny * push; }
-        if (rel > 0) {
-          if (!a.bond) { a.vx -= nx * rel; a.vy -= ny * rel; }
-          if (!c.bond) { c.vx += nx * rel; c.vy += ny * rel; }
-        }
-      }
+      if (!a.electrons.length) this.explodeAtom(a);
     }
     this.atoms = this.atoms.filter((a) => !a.dead);
-  }
-
-  private collapse(a: FreeAtom): void {
-    if (a.dead) return;
-    a.dead = true;
-    if (a.bond) this.breakBond(a.bond, false);
-    this.blast(a.owner, a.x, a.y, COLLAPSE_R, COLLAPSE_DMG, false);
-  }
-
-  private clash(live: FreeAtom, other: FreeAtom): void {
-    live.dead = true;
-    other.dead = true;
-    if (live.bond) this.breakBond(live.bond, false);
-    if (other.bond) this.breakBond(other.bond, false);
-    this.blast(live.owner, (live.x + other.x) / 2, (live.y + other.y) / 2, CLASH_R, CLASH_DMG, true);
-  }
-
-  private breakBond(bond: Bond, snapped: boolean): void {
-    const s = this.side(bond.owner);
-    if (s.bond === bond) s.bond = null;
-    const a = bond.atom;
-    if (a.bond === bond) a.bond = null;
-    if (!a.dead) {
-      // Flung off along the swing.
-      const sp = BOND_SPIN * bond.r;
-      a.vx = -Math.sin(bond.ang) * sp;
-      a.vy = Math.cos(bond.ang) * sp;
-      a.born = this.now;
-    }
-    if (snapped) {
-      this.fx.push({ kind: 'pop', owner: bond.owner, x: a.x, y: a.y, r: 22, born: this.now, ms: 320, seed: Math.random() * TAU, big: true });
-      this.sfx(bond.owner, 'snap-back', a.x, 1.3, 0.5);
-    }
-  }
-
-  private tickBond(owner: Owner, dt: number): void {
-    const s = this.side(owner);
-    const bond = s.bond;
-    if (!bond) return;
-    const f = this.fighter(owner);
-    const a = bond.atom;
-    if (!this.alive(f) || a.dead) { this.breakBond(bond, false); return; }
-    bond.ang += BOND_SPIN * dt;
-    // Reeled in to the orbit over the first moments.
-    bond.r += (BOND_R - bond.r) * Math.min(1, dt * 1000 / BOND_REEL_MS * 2.2);
-    const p = this.clamp(f.x + Math.cos(bond.ang) * bond.r, f.y + Math.sin(bond.ang) * bond.r, NUC_R);
-    a.vx = (p.x - a.x) / Math.max(dt, 1e-3);
-    a.vy = (p.y - a.y) / Math.max(dt, 1e-3);
-    a.x = p.x;
-    a.y = p.y;
-    // Smash.
-    for (const e of this.targetsOf(owner)) {
-      if (this.now < (bond.hits.get(e) ?? 0)) continue;
-      if (Math.hypot(e.x - a.x, e.y - a.y) > this.bodyR(e) + NUC_R + 2) continue;
-      bond.hits.set(e, this.now + BOND_HIT_GAP_MS);
-      this.hurt(owner, e, BOND_SMASH_DMG, a.x, a.y);
-      bond.hp -= BOND_SMASH_COST;
-      this.fx.push({ kind: 'pop', owner, x: a.x, y: a.y, r: 20, born: this.now, ms: 280, seed: Math.random() * TAU, big: true });
-      this.sfx(owner, 'hit-medium', e.x, 1.2, 0.5);
-    }
-    if (bond.hp <= 0) this.breakBond(bond, true);
   }
 
   private tickFlyers(): void {
     const now = this.now;
     for (const fl of this.flyers) {
       if (now - fl.t0 < fl.ms) continue;
-      const s = this.side(fl.owner);
       const f = this.fighter(fl.owner);
-      if (this.alive(f) && s.electrons.length < ORBIT_CAP && !s.intr) {
-        s.electrons.push({ ring: s.electrons.length % 3, ph: Math.random() * TAU, born: now - ELECTRON_FLY_MS, fx: f.x, fy: f.y });
+      const s = this.side(fl.owner);
+      if (this.alive(f) && !s.intr && !this.shellsFull(fl.owner)) {
+        let shell = 0;
+        while (shell < SHELLS.length - 1 && this.shellCount(fl.owner, shell) >= SHELLS[shell]) shell++;
+        s.electrons.push({ shell, ring: s.electrons.length % 3, ph: Math.random() * TAU, born: now - ELECTRON_FLY_MS, fx: f.x, fy: f.y, pull: 0, px: f.x, py: f.y });
         this.sfx(fl.owner, 'cast-click', f.x, 1.6, 0.2);
       }
     }
     this.flyers = this.flyers.filter((fl) => now - fl.t0 < fl.ms);
   }
 
-  // ── Intrusion ──────────────────────────────────────────────────────────────
+  private tickShards(dt: number): void {
+    const b = this.api.bounds;
+    for (const sh of this.shards) {
+      sh.life -= dt;
+      sh.x += sh.vx * dt;
+      sh.y += sh.vy * dt;
+      if (sh.x < b.left || sh.x > b.right || sh.y < b.top || sh.y > b.bottom) { sh.life = 0; continue; }
+      for (const tg of this.targetsOf(sh.owner)) {
+        if (Math.hypot(tg.x - sh.x, tg.y - sh.y) > this.bodyR(tg) + 5) continue;
+        this.hurt(sh.owner, tg, SHARD_DMG, sh.x, sh.y);
+        this.addFx('pop', sh.owner, sh.x, sh.y, 12, 220);
+        sh.life = 0;
+        break;
+      }
+    }
+    this.shards = this.shards.filter((sh) => sh.life > 0);
+  }
 
-  private hide(owner: Owner, intr: Intrusion): void {
+  private tickBarrages(): void {
+    const now = this.now;
+    for (const br of this.barrages) {
+      if (now < br.nextAt || br.left <= 0) continue;
+      const v = br.victim;
+      if (!this.alive(v)) { br.left = 0; continue; }
+      br.left--;
+      br.nextAt = now + TEAR_GAP_MS;
+      const ang = br.seed + br.left * 2.3;
+      this.hurt(br.owner, v, TEAR_DMG, v.x - Math.cos(ang) * 30, v.y - Math.sin(ang) * 30);
+      this.addFx('cut', br.owner, v.x, v.y, this.bodyR(v) * 2.6, 220, ang);
+      this.sfx(br.owner, 'slash', v.x, 1.3 + Math.random() * 0.4, 0.35);
+    }
+    this.barrages = this.barrages.filter((br) => br.left > 0);
+  }
+
+  /** Unstable and Clobber on their victims, and every `atom*` field this kit writes. */
+  private tickMarks(): void {
+    const now = this.now;
+    for (const [f, m] of this.unstable) if (now >= m.until || !f.active) this.unstable.delete(f);
+    for (const [f, m] of this.clobbered) if (now >= m.until || !f.active) this.clobbered.delete(f);
+    const all = new Set<Fighter>([...this.touched, ...this.unstable.keys(), ...this.clobbered.keys()]);
+    for (const f of all) {
+      if (!f.active) { this.touched.delete(f); continue; }
+      this.touched.add(f);
+      f.atomVulnMult = this.isUnstable(f) ? UNSTABLE_VULN : 1;
+      const clob = this.isClobbered(f);
+      f.atomSlowMult = clob && !this.ownerOfFighter(f) ? CLOBBER_SLOW : 1;
+      const inflate = clob ? CLOBBER_INFLATE : 1;
+      if (f.atomInflateMult !== inflate) { f.atomInflateMult = inflate; if (f.body) f.applySizeMult(); }
+      if (!clob && !this.isUnstable(f) && !f.atomSwallowedBy && f.atomFrailHp <= 0) this.touched.delete(f);
+    }
+    for (const owner of BOTH) {
+      const f = this.fighter(owner);
+      if (!f) continue;
+      // The armour of a big body; a ghost's arrives in `dm` instead.
+      f.atomArmorMult = this.isAtom(owner) && !f.netGhost ? this.sizeArmor(owner) : 1;
+    }
+  }
+
+  // ── Invade ─────────────────────────────────────────────────────────────────
+
+  private hide(owner: Owner, intr: Invasion): void {
     const f = this.fighter(owner);
     if (intr.hidden || !f) return;
     intr.hidden = true;
@@ -865,7 +1427,7 @@ export class AtomKit implements KitModule {
     if (body) { body.setVelocity(0, 0); body.enable = false; }
   }
 
-  private unhide(owner: Owner, intr: Intrusion, place: boolean): void {
+  private unhide(owner: Owner, intr: Invasion, place: boolean): void {
     const f = this.fighter(owner);
     if (!intr.hidden || !f) return;
     intr.hidden = false;
@@ -878,9 +1440,8 @@ export class AtomKit implements KitModule {
     body.enable = true;
     const v = intr.victim;
     if (place && this.owns(f) && v.active) {
-      // Out the side facing where the leap came from.
-      const ang = Math.atan2(intr.sy - v.y, intr.sx - v.x);
-      const d = this.bodyR(v) + 26;
+      const ang = Math.atan2(intr.sy - v.y, intr.sx - v.x) + (Math.random() - 0.5) * 1.2;
+      const d = this.bodyR(v) + 30;
       const p = this.clamp(v.x + Math.cos(ang) * d, v.y + Math.sin(ang) * d, 24);
       body.reset(p.x, p.y);
     } else {
@@ -888,17 +1449,17 @@ export class AtomKit implements KitModule {
     }
   }
 
-  private tickIntrusion(owner: Owner, dt: number): void {
+  private tickInvasion(owner: Owner, dt: number): void {
     const s = this.side(owner);
     const intr = s.intr;
     if (!intr) return;
     const f = this.fighter(owner);
     const v = intr.victim;
     const now = this.now;
-    if (!this.alive(f)) { this.endIntrusion(owner, false); return; }
+    if (!this.alive(f)) { this.endInvasion(owner, false); return; }
     if (intr.phase === 'leap') {
       const k = Math.min(1, (now - intr.t0) / LEAP_MS);
-      if (this.owns(f) && this.simulates(owner) && v.active) {
+      if (this.owns(f) && v.active) {
         const arc = Math.sin(k * Math.PI) * 30;
         (f.body as Phaser.Physics.Arcade.Body | null)?.reset(intr.sx + (v.x - intr.sx) * k, intr.sy + (v.y - intr.sy) * k - arc);
       }
@@ -907,37 +1468,73 @@ export class AtomKit implements KitModule {
         this.hide(owner, intr);
         intr.phase = 'inside';
         intr.t0 = now;
-        intr.until = now + INSIDE_MS;
-        this.fx.push({ kind: 'pop', owner, x: v.x, y: v.y, r: 26, born: now, ms: 360, seed: 0, big: true });
-        this.sfx(owner, 'bubble', v.x, 0.8, 0.55);
+        intr.lastVx = v.x;
+        intr.lastVy = v.y;
+        this.addFx('pop', owner, v.x, v.y, 26, 360, 0, true);
+        this.sfx(owner, 'slime-splat', v.x, 0.8, 0.55);
       }
       return;
     }
-    if (!this.alive(v) || now >= intr.until) { this.endIntrusion(owner, true); return; }
+    // The host shakes the Atom loose by moving about: measured off its position, so it works on a ghost too.
+    const moved = Math.hypot(v.x - intr.lastVx, v.y - intr.lastVy);
+    intr.lastVx = v.x;
+    intr.lastVy = v.y;
+    if (now - intr.t0 >= EJECT_GRACE_MS && dt > 0) {
+      const speed = Math.min(600, moved / dt);
+      intr.eject = Math.min(1, intr.eject + (speed / EJECT_SPEED_REF) * dt / EJECT_FILL_S);
+    }
+    if (intr.inHeart && this.simulates(owner)) {
+      this.makeFrail(v, v.hp, HEART_FRAIL_MS);
+      if (v === this.api.npc && owner === 'player' && now >= (intr.botThinkAt || 0)) {
+        intr.botThinkAt = now + 500;
+        this.send(`atm-fr:${Math.round(v.hp)}:${HEART_FRAIL_MS}`);
+      }
+    }
     if (!this.simulates(owner)) return;
+    if (!this.alive(v) || intr.eject >= 1 || now - intr.t0 >= INSIDE_MAX_MS) { this.endInvasion(owner, true); return; }
     this.tickInside(owner, intr, dt);
   }
 
-  private endIntrusion(owner: Owner, burst: boolean): void {
+  private endInvasion(owner: Owner, kicked: boolean): void {
     const s = this.side(owner);
     const intr = s.intr;
     if (!intr) return;
     s.intr = null;
     const v = intr.victim;
-    if (burst && v.active) {
-      if (intr.pending > 0) this.hurt(owner, v, intr.pending, v.x, v.y, true);
-      this.fx.push({ kind: 'blast', owner, x: v.x, y: v.y, r: 40 + Math.min(60, intr.pending), born: this.now, ms: 600, seed: Math.random() * TAU, big: intr.pending > 0 });
-      this.sfx(owner, intr.pending > 0 ? 'explosion-large' : 'teleport', v.x, 1.1, 0.55);
-      if (intr.pending > 0) this.api.scene.cameras.main.shake(220, 0.006);
+    if (kicked && v.active) {
+      this.addFx('blast', owner, v.x, v.y, 40, 500);
+      this.sfx(owner, 'slime-splat', v.x, 1.1, 0.55);
     }
     this.unhide(owner, intr, true);
     this.flare(owner);
+    if (owner === 'player' && this.simulates(owner)) this.send('atm-ix');
   }
 
-  /** The play inside a body: move, steal, throw. The owner's sim only. */
-  private tickInside(owner: Owner, intr: Intrusion, dt: number): void {
-    const now = this.now;
-    const v = intr.victim;
+  /** The heart's middle is (0,0); a vessel runs from the heart's rim out to the wall. */
+  private vesselEnds(vs: Vessel): { x0: number; y0: number; x1: number; y1: number } {
+    return {
+      x0: Math.cos(vs.ang) * HEART_R * 0.8, y0: Math.sin(vs.ang) * HEART_R * 0.8,
+      x1: Math.cos(vs.ang) * IR, y1: Math.sin(vs.ang) * IR,
+    };
+  }
+
+  /** Distance from a point to a vessel (its curve, sampled). */
+  private vesselDist(vs: Vessel, x: number, y: number): number {
+    const { x0, y0, x1, y1 } = this.vesselEnds(vs);
+    const mx = (x0 + x1) / 2 + Math.sin(vs.seed) * 24;
+    const my = (y0 + y1) / 2 + Math.cos(vs.seed) * 24;
+    let best = Infinity;
+    for (let i = 0; i <= 12; i++) {
+      const k = i / 12;
+      const px = (1 - k) * (1 - k) * x0 + 2 * (1 - k) * k * mx + k * k * x1;
+      const py = (1 - k) * (1 - k) * y0 + 2 * (1 - k) * k * my + k * k * y1;
+      best = Math.min(best, Math.hypot(px - x, py - y));
+    }
+    return best;
+  }
+
+  /** The play inside a body: move about, cut vessels and the heart. The owner's sim only. */
+  private tickInside(owner: Owner, intr: Invasion, dt: number): void {
     const me = intr.me;
     if (owner === 'player') {
       const { wKey, aKey, sKey, dKey } = this.api;
@@ -957,131 +1554,264 @@ export class AtomKit implements KitModule {
     me.y += me.vy * dt;
     const md = Math.hypot(me.x, me.y);
     if (md > IR - ME_R) { me.x *= (IR - ME_R) / md; me.y *= (IR - ME_R) / md; }
+    intr.inHeart = Math.hypot(me.x, me.y) <= HEART_R + ME_R;
+    intr.fx = intr.fx.filter((e) => this.now - e.born < 520);
+  }
 
-    // The body's atoms drift about the cell.
-    for (const a of intr.atoms) {
-      if (a.dead) continue;
-      for (let i = 0; i < a.electrons.length; i++) a.electrons[i] += dt * 3.6 * (1 + (i % 3) * 0.12);
-      a.x += a.vx * dt;
-      a.y += a.vy * dt;
-      const d = Math.hypot(a.x, a.y);
-      if (d > IR - INNER_ORBIT) {
-        const nx = a.x / d;
-        const ny = a.y / d;
-        const dot = a.vx * nx + a.vy * ny;
-        if (dot > 0) { a.vx -= 2 * dot * nx; a.vy -= 2 * dot * ny; }
-        a.x = nx * (IR - INNER_ORBIT);
-        a.y = ny * (IR - INNER_ORBIT);
-      }
-      // Steal electrons by touching them.
-      for (let i = a.electrons.length - 1; i >= 0; i--) {
-        const p = orbitPoint(a.x, a.y, INNER_ORBIT, RING_TILTS[i % 3], a.electrons[i]);
-        if (Math.hypot(p.x - me.x, p.y - me.y) > ME_R + 5) continue;
-        a.electrons.splice(i, 1);
-        intr.stash = Math.min(STASH_CAP, intr.stash + 1);
-        this.hurt(owner, v, STEAL_E_DMG, v.x, v.y);
-        this.sfx(owner, 'sparkle', v.x, 1.6, 0.3);
-      }
-      // A bare nucleus can be stolen whole.
-      if (!a.electrons.length && Math.hypot(a.x - me.x, a.y - me.y) <= INNER_NUC_R + ME_R) {
-        a.dead = true;
-        intr.stash = Math.min(STASH_CAP, intr.stash + 1);
-        this.hurt(owner, v, STEAL_ATOM_DMG, v.x, v.y);
-        intr.fx.push({ x: a.x, y: a.y, born: now, big: false, seed: a.seed });
-        this.sfx(owner, 'magnet-pull', v.x, 1.8, 0.4);
-      }
+  /** A cut inside the body, toward `ang`: vessels in reach, then the heart. */
+  private innerSlash(owner: Owner, intr: Invasion, ang: number): void {
+    if (this.now < intr.nextSlashAt) return;
+    intr.nextSlashAt = this.now + INNER_SLASH_MS;
+    const me = intr.me;
+    const v = intr.victim;
+    const hx = me.x + Math.cos(ang) * INNER_SLASH_R * 0.6;
+    const hy = me.y + Math.sin(ang) * INNER_SLASH_R * 0.6;
+    intr.fx.push({ x: hx, y: hy, born: this.now, ang, kind: 'slash' });
+    let hit = false;
+    for (const vs of intr.vessels) {
+      if (vs.hp <= 0 || this.vesselDist(vs, hx, hy) > INNER_SLASH_R) continue;
+      vs.hp--;
+      vs.hurtAt = this.now;
+      hit = true;
+      this.hurt(owner, v, vs.hp <= 0 ? VESSEL_SEVER_DMG : VESSEL_HIT_DMG, v.x, v.y);
+      intr.fx.push({ x: hx, y: hy, born: this.now, ang, kind: 'spray' });
+      this.sfx(owner, vs.hp <= 0 ? 'slime-splat' : 'slash', v.x, vs.hp <= 0 ? 0.8 : 1.5, 0.5);
+      break;
     }
-    // Thrown electrons blow atoms up, and the blast runs on through their neighbours.
-    for (const sh of intr.shots) {
-      sh.life -= dt;
-      sh.x += sh.vx * dt;
-      sh.y += sh.vy * dt;
-      if (Math.hypot(sh.x, sh.y) > IR) { sh.life = 0; continue; }
-      const hit = intr.atoms.find((a) => !a.dead && Math.hypot(a.x - sh.x, a.y - sh.y) <= INNER_NUC_R + 5);
-      if (!hit) continue;
-      sh.life = 0;
-      const queue = [hit];
-      hit.dead = true;
-      while (queue.length) {
-        const a = queue.shift()!;
-        intr.pending += BLOW_PENDING;
-        intr.fx.push({ x: a.x, y: a.y, born: now, big: true, seed: a.seed });
-        for (const n of intr.atoms) {
-          if (n.dead || Math.hypot(n.x - a.x, n.y - a.y) > CHAIN_R) continue;
-          n.dead = true;
-          queue.push(n);
-        }
-      }
-      this.sfx(owner, 'explosion-small', v.x, 1.5, 0.45);
+    if (!hit && Math.hypot(hx, hy) <= HEART_R + INNER_SLASH_R * 0.5) {
+      intr.heartHurtAt = this.now;
+      this.hurt(owner, v, HEART_HIT_DMG, v.x, v.y);
+      this.sfx(owner, 'hit-medium', v.x, 0.7, 0.5);
+      hit = true;
     }
-    intr.shots = intr.shots.filter((sh) => sh.life > 0);
-    intr.atoms = intr.atoms.filter((a) => !a.dead);
-    intr.fx = intr.fx.filter((e) => now - e.born < 520);
-    // More atoms drift in from the edge.
-    if (intr.atoms.length < INNER_ATOMS && now >= intr.nextSpawnAt) {
-      intr.nextSpawnAt = now + INNER_SPAWN_MS;
-      const a = this.innerAtom(Math.floor(Math.random() * 9));
-      const ang = Math.random() * TAU;
-      a.x = Math.cos(ang) * (IR - INNER_ORBIT - 2);
-      a.y = Math.sin(ang) * (IR - INNER_ORBIT - 2);
-      a.vx = -Math.cos(ang + (Math.random() - 0.5)) * 45;
-      a.vy = -Math.sin(ang + (Math.random() - 0.5)) * 45;
-      intr.atoms.push(a);
+    if (!hit) this.sfx(owner, 'whoosh', v.x, 1.9, 0.2);
+    // Every vessel cut: the heart gives out — the payout, and out you come.
+    if (intr.vessels.every((vs) => vs.hp <= 0)) {
+      this.hurt(owner, v, ALL_SEVERED_DMG, v.x, v.y);
+      this.api.scene.cameras.main.shake(260, 0.008);
+      this.sfx(owner, 'explosion-large', v.x, 0.9, 0.6);
+      this.endInvasion(owner, true);
     }
   }
 
-  /** Throw a stashed electron inside the body, toward `ang`. */
-  private innerThrow(intr: Intrusion, ang: number): void {
-    if (intr.stash <= 0 || this.now < intr.nextThrowAt) return;
-    intr.stash--;
-    intr.nextThrowAt = this.now + THROW_GAP_MS;
-    intr.shots.push({ x: intr.me.x, y: intr.me.y, vx: Math.cos(ang) * THROW_SPEED, vy: Math.sin(ang) * THROW_SPEED, life: THROW_LIFE });
-  }
-
-  /** The bot inside a body: chase electrons, steal bare atoms, blow up clumps. */
-  private botInside(intr: Intrusion): void {
+  /** The bot inside a body: go for the nearest living vessel, and cut it. */
+  private botInside(intr: Invasion): void {
     const me = intr.me;
     const now = this.now;
     const slack = this.api.npcSlack;
     if (now >= intr.botThinkAt) {
-      intr.botThinkAt = now + 250 + slack * 400;
-      // Blow up the atom with the most neighbours, when it would chain or the stash is full.
-      let best: InnerAtom | null = null;
-      let bestN = -1;
-      for (const a of intr.atoms) {
-        const n = intr.atoms.filter((o) => o !== a && Math.hypot(o.x - a.x, o.y - a.y) <= CHAIN_R).length;
-        if (n > bestN) { bestN = n; best = a; }
-      }
-      if (best && intr.stash > 0 && (bestN >= 1 || intr.stash >= 4)) {
-        this.innerThrow(intr, Math.atan2(best.y - me.y, best.x - me.x) + (Math.random() - 0.5) * slack * 0.6);
-      }
-      // Head for the nearest electron, or a bare nucleus.
+      intr.botThinkAt = now + 200 + slack * 400;
       let goal: Pt | null = null;
       let gd = Infinity;
-      for (const a of intr.atoms) {
-        if (!a.electrons.length) {
-          const d = Math.hypot(a.x - me.x, a.y - me.y);
-          if (d < gd) { gd = d; goal = { x: a.x, y: a.y }; }
-          continue;
-        }
-        for (let i = 0; i < a.electrons.length; i++) {
-          const p = orbitPoint(a.x, a.y, INNER_ORBIT, RING_TILTS[i % 3], a.electrons[i]);
-          const d = Math.hypot(p.x - me.x, p.y - me.y);
-          if (d < gd) { gd = d; goal = { x: a.x, y: a.y }; }
-        }
+      for (const vs of intr.vessels) {
+        if (vs.hp <= 0) continue;
+        const { x0, y0, x1, y1 } = this.vesselEnds(vs);
+        const p = { x: (x0 + x1) / 2 + Math.sin(vs.seed) * 12, y: (y0 + y1) / 2 + Math.cos(vs.seed) * 12 };
+        const d = Math.hypot(p.x - me.x, p.y - me.y);
+        if (d < gd) { gd = d; goal = p; }
       }
-      intr.botGoal = goal;
+      intr.botGoal = goal ?? { x: 0, y: 0 };
     }
     const g = intr.botGoal;
     if (!g) { me.vx = me.vy = 0; return; }
     const d = Math.hypot(g.x - me.x, g.y - me.y);
     const sp = ME_SPEED * (1 - slack * 0.4);
     me.face = Math.atan2(g.y - me.y, g.x - me.x);
-    me.vx = d > 3 ? Math.cos(me.face) * sp : 0;
-    me.vy = d > 3 ? Math.sin(me.face) * sp : 0;
+    me.vx = d > INNER_SLASH_R * 0.6 ? Math.cos(me.face) * sp : 0;
+    me.vy = d > INNER_SLASH_R * 0.6 ? Math.sin(me.face) * sp : 0;
+    if (d <= INNER_SLASH_R * 1.2) this.innerSlash('npc', intr, me.face);
   }
 
   private screenCentre(): Pt { return { x: this.api.width / 2, y: this.api.height / 2 }; }
+
+  // ── Super-Size Me / the twin ────────────────────────────────────────────────
+
+  private tickGiant(owner: Owner): void {
+    const s = this.side(owner);
+    const gi = s.giant;
+    if (!gi) return;
+    const f = this.fighter(owner);
+    if (!this.alive(f)) { s.giant = null; return; }
+    const now = this.now;
+    const b = this.api.bounds;
+    const maxR = Math.hypot(b.width / 2, b.height / 2) + 20;
+    const base = this.bodyR(f);
+    const el = now - gi.t0;
+    if (gi.phase === 'move') {
+      const k = Math.min(1, el / GIANT_MOVE_MS);
+      const e = k * k * (3 - 2 * k);
+      this.moveBody(owner, 'main', gi.sx + (gi.cx - gi.sx) * e, gi.sy + (gi.cy - gi.sy) * e - Math.sin(k * Math.PI) * 40);
+      gi.r = base * (1 + k * 0.6);
+      if (k >= 1) { gi.phase = 'grow'; gi.t0 = now; this.sfx(owner, 'stretch', f.x, 0.6, 0.65); }
+      return;
+    }
+    this.moveBody(owner, 'main', gi.cx, gi.cy);
+    if (gi.phase === 'grow') {
+      const k = Math.min(1, el / GIANT_GROW_MS);
+      gi.r = base * 1.6 + (maxR - base * 1.6) * (k * k);
+      this.giantPush(owner, gi);
+      if (k >= 1) {
+        gi.phase = 'hold';
+        gi.t0 = now;
+        // Everyone is against a wall now.
+        for (const tg of this.targetsOf(owner)) this.giantSmash(owner, gi, tg);
+        this.api.scene.cameras.main.shake(380, 0.014);
+        this.sfx(owner, 'explosion-large', gi.cx, 0.6, 0.7);
+      }
+    } else if (gi.phase === 'hold') {
+      this.giantPush(owner, gi);
+      if (el >= GIANT_HOLD_MS) { gi.phase = 'shrink'; gi.t0 = now; this.sfx(owner, 'snap-back', f.x, 0.8, 0.55); }
+    } else {
+      const k = Math.min(1, el / GIANT_SHRINK_MS);
+      gi.r = maxR + (base - maxR) * (1 - (1 - k) * (1 - k));
+      if (k >= 1) s.giant = null;
+    }
+  }
+
+  private giantPush(owner: Owner, gi: Giant): void {
+    for (const tg of this.targetsOf(owner)) {
+      const d = Math.hypot(tg.x - gi.cx, tg.y - gi.cy);
+      const need = gi.r + this.bodyR(tg);
+      if (d >= need) continue;
+      if (!gi.touched.has(tg)) { gi.touched.add(tg); this.hurt(owner, tg, GIANT_TOUCH_DMG, gi.cx, gi.cy); }
+      const ang = d > 1 ? Math.atan2(tg.y - gi.cy, tg.x - gi.cx) : Math.random() * TAU;
+      const want = { x: gi.cx + Math.cos(ang) * need, y: gi.cy + Math.sin(ang) * need };
+      const p = this.clamp(want.x, want.y, this.bodyR(tg));
+      if (this.owns(tg)) (tg.body as Phaser.Physics.Arcade.Body | null)?.reset(p.x, p.y);
+      // Pinned to the wall: smashed.
+      if (Math.hypot(p.x - want.x, p.y - want.y) > 6) this.giantSmash(owner, gi, tg);
+    }
+  }
+
+  private giantSmash(owner: Owner, gi: Giant, tg: Fighter): void {
+    if (gi.smashed.has(tg)) return;
+    gi.smashed.add(tg);
+    this.hurt(owner, tg, GIANT_SMASH_DMG, gi.cx, gi.cy);
+    // The stun lands where the body is moved: its own machine.
+    if (this.owns(tg)) this.stun(tg, GIANT_STUN_MS);
+    this.addFx('slam', owner, tg.x, tg.y, 50, 500);
+    this.sfx(owner, 'hit-heavy', tg.x, 0.7, 0.65);
+  }
+
+  private tickTwin(owner: Owner, dt: number): void {
+    const s = this.side(owner);
+    const tw = s.twin;
+    if (!tw) return;
+    const f = this.fighter(owner);
+    if (!this.alive(f)) { this.killTwin(owner, false); return; }
+    if (tw.merging) {
+      const k = Math.min(1, (this.now - tw.merging) / TWIN_MERGE_MS);
+      tw.x += (f.x - tw.x) * Math.min(1, k * 0.5 + dt * 8);
+      tw.y += (f.y - tw.y) * Math.min(1, k * 0.5 + dt * 8);
+      if (k >= 1) {
+        this.killTwin(owner, false);
+        this.addFx('pop', owner, f.x, f.y, 34, 380, 0, true);
+        this.flare(owner);
+        this.sfx(owner, 'robot-power', f.x, 1.4, 0.45);
+      }
+      return;
+    }
+    // It walks alongside, step for step.
+    if (!tw.dash && !s.dash) {
+      const p = this.clamp(tw.x + (f.x - tw.lastFx), tw.y + (f.y - tw.lastFy), this.bodyR(f) + 2);
+      tw.x = p.x;
+      tw.y = p.y;
+    }
+    tw.lastFx = f.x;
+    tw.lastFy = f.y;
+    // Hit by enemy shots: a body of its own with its own health.
+    const r = this.bodyR(f);
+    const fromPlayer = owner !== 'player';
+    this.api.projectiles.getChildren().forEach((go) => {
+      const pr = go as Projectile;
+      if (!pr.active || pr.isFromPlayer !== fromPlayer || pr.isHeal) return;
+      if (Math.hypot(pr.x - tw.x, pr.y - tw.y) > r + 6) return;
+      tw.hp -= pr.damage;
+      this.addFx('pop', owner, pr.x, pr.y, 14, 240);
+      pr.destroy();
+    });
+    if (tw.hp <= 0 && this.simulates(owner)) {
+      this.killTwin(owner, true);
+      if (owner === 'player') this.send('atm-tx');
+    }
+  }
+
+  // ── Atom Slip's camera and clock ────────────────────────────────────────────
+
+  private slipping(owner: Owner): boolean { return this.isAtom(owner) && this.now < this.side(owner).slipUntil; }
+
+  private updateDrama(delta: number): void {
+    const scene = this.api.scene;
+    const cam = scene.cameras.main;
+    if (!cam) return;
+    if (this.camRef !== cam) { this.camRef = cam; this.camZoomF = 1; this.camDX = 0; this.camDY = 0; }
+    const mine = this.slipping('player');
+    const goal = mine ? 1 : 0;
+    if (this.drama === goal && !mine && this.camZoomF === 1) {
+      this.tickSlow();
+      return;
+    }
+    const k = 1 - Math.exp(-(delta / 1000) * 6);
+    this.drama += (goal - this.drama) * k;
+    if (Math.abs(goal - this.drama) < 0.004) this.drama = goal;
+    const zf = 1 + SLIP_ZOOM * this.drama;
+    cam.setZoom((cam.zoom / this.camZoomF) * zf);
+    this.camZoomF = zf;
+    cam.scrollX -= this.camDX;
+    cam.scrollY -= this.camDY;
+    const halfW = scene.scale.width / 2;
+    const halfH = scene.scale.height / 2;
+    const roomX = halfW * (1 - 1 / zf);
+    const roomY = halfH * (1 - 1 / zf);
+    const p = this.api.player;
+    if (mine && p) {
+      this.camDX = Phaser.Math.Clamp(p.x - (cam.scrollX + halfW), -roomX, roomX);
+      this.camDY = Phaser.Math.Clamp(p.y - (cam.scrollY + halfH), -roomY, roomY);
+    } else {
+      this.camDX = Phaser.Math.Clamp(this.camDX, -roomX, roomX);
+      this.camDY = Phaser.Math.Clamp(this.camDY, -roomY, roomY);
+    }
+    cam.scrollX += this.camDX;
+    cam.scrollY += this.camDY;
+    scene.input.activePointer.updateWorldPoint(cam);
+    if (this.drama === 0 && this.camZoomF !== 1) { cam.setZoom(cam.zoom / this.camZoomF); this.camZoomF = 1; }
+    this.tickSlow();
+  }
+
+  /** Offline, a slipping Atom slows the whole game but itself (one clock to keep, as Air's drama does). */
+  private tickSlow(): void {
+    const scene = this.api.scene;
+    const want = !this.api.isOnline && BOTH.some((o) => this.slipping(o));
+    if (want && !this.slowed) {
+      this.slowed = true;
+      scene.physics.world.timeScale = 1 / SLIP_GAME_SPEED;
+      scene.tweens.timeScale = SLIP_GAME_SPEED;
+    } else if (!want && this.slowed) {
+      this.slowed = false;
+      scene.physics.world.timeScale = 1;
+      scene.tweens.timeScale = 1;
+    }
+  }
+
+  private restoreDrama(): void {
+    const scene = this.api.scene;
+    const cam = scene?.cameras?.main;
+    if (cam && cam === this.camRef) {
+      if (this.camZoomF !== 1) cam.setZoom(cam.zoom / this.camZoomF);
+      cam.scrollX -= this.camDX;
+      cam.scrollY -= this.camDY;
+    }
+    if (this.slowed) {
+      if (scene?.physics?.world) scene.physics.world.timeScale = 1;
+      if (scene?.tweens) scene.tweens.timeScale = 1;
+    }
+    this.slowed = false;
+    this.drama = 0;
+    this.camZoomF = 1;
+    this.camDX = 0;
+    this.camDY = 0;
+    this.camRef = null;
+  }
 
   // ── Drawing ────────────────────────────────────────────────────────────────
 
@@ -1099,7 +1829,19 @@ export class AtomKit implements KitModule {
     const now = this.now;
     const t = this.t;
 
-    // Orbiting electrons round each Atom.
+    // Unstable: the red atom behind its victim. Clobbered: the swollen outline and stars.
+    for (const [f] of this.unstable) {
+      if (!this.alive(f) || !this.isUnstable(f)) continue;
+      drawUnstable(bg, f.x, f.y, this.bodyR(f), t, Math.max(0.4, this.shownAlpha(f)));
+    }
+    for (const [f] of this.clobbered) {
+      if (!this.alive(f) || !this.isClobbered(f)) continue;
+      const a = Math.max(0.4, this.shownAlpha(f));
+      drawInflated(tg, f.x, f.y, this.bodyR(f), t, a);
+      if (this.stunned(f) || this.now < f.earthStunnedUntil) drawStunStars(tg, f.x, f.y - this.bodyR(f) - 8, t, a);
+    }
+
+    // Electron shells round each Atom.
     for (const owner of BOTH) {
       const s = this.side(owner);
       const f = this.fighter(owner);
@@ -1107,322 +1849,450 @@ export class AtomKit implements KitModule {
       const alpha = this.shownAlpha(f);
       if (alpha <= 0) continue;
       const col = this.col(owner);
-      const r = this.orbitR(owner);
-      const spin = t * 0.5;
-      const rings = new Set(s.electrons.map((e) => e.ring));
-      for (const ring of rings) drawRing(bg, f.x, f.y, r, RING_TILTS[ring] + spin, col(AT.ring), 0.22 * alpha);
-      for (const e of s.electrons) {
-        const p = orbitPoint(f.x, f.y, r, RING_TILTS[e.ring] + spin, e.ph);
-        const k = Math.min(1, (now - e.born) / ELECTRON_FLY_MS);
-        const x = e.fx + (p.x - e.fx) * k;
-        const y = e.fy + (p.y - e.fy) * k;
-        drawElectron(p.front ? fg : bg, x, y, 3.4, col(AT.electron), alpha * (p.front ? 1 : 0.7));
+      const tilt = t * 0.5;
+      const rings = new Set(s.electrons.map((e) => `${e.shell}:${e.ring}`));
+      for (const key of rings) {
+        const [shell, ring] = key.split(':').map(Number);
+        drawRing(bg, f.x, f.y, this.shellR(owner, shell), RING_TILTS[ring] + tilt, col(AT.ring), 0.18 * alpha);
       }
+      s.electrons.forEach((e) => {
+        const p = orbitPoint(f.x, f.y, this.shellR(owner, e.shell), RING_TILTS[e.ring] + tilt, e.ph);
+        const k = Math.min(1, (now - e.born) / ELECTRON_FLY_MS);
+        const x = k < 1 ? e.fx + (p.x - e.fx) * k : e.px;
+        const y = k < 1 ? e.fy + (p.y - e.fy) * k : e.py;
+        drawElectron(p.front || e.pull > 0.2 ? fg : bg, x, y, 3.2, col(AT.electron), alpha * (p.front ? 1 : 0.7), e.pull > 0.2 ? Math.atan2(y - p.y, x - p.x) : undefined);
+      });
     }
 
-    // Bonds under the atoms.
+    // Bonds under their atoms.
     for (const owner of BOTH) {
-      const bond = this.side(owner).bond;
+      const s = this.side(owner);
       const f = this.fighter(owner);
-      if (!bond || !this.alive(f)) continue;
-      drawBond(bg, this.col(owner), f.x, f.y, bond.atom.x, bond.atom.y, bond.hp / BOND_HP, t, this.shownAlpha(f) || 0.6);
+      if (!s.bonds.length || !this.alive(f)) continue;
+      const order = BOND_ORDER[this.tier(owner)];
+      for (const b of s.bonds) drawBond(bg, this.col(owner), f.x, f.y, b.atom.x, b.atom.y, b.hp / b.maxHp, t, this.shownAlpha(f) || 0.6, order);
     }
-
     for (const a of this.atoms) {
-      const life = a.bond ? 1 : Math.min(1, (ATOM_LIFE_MS - (now - a.born)) / 600);
-      const live = now < a.liveUntil ? 1 : 0;
-      drawAtom(fg, this.col(a.owner), a.x, a.y, NUC_R, ATOM_ORBIT, a.electrons, a.spin, Math.max(0.2, life), t, a.seed, live + (a.bond ? 0.5 : 0));
+      const life = a.bond ? 1 : Math.min(1, (DROPPED_LIFE_MS - (now - a.droppedAt)) / 800);
+      drawAtom(fg, this.col(a.owner), a.x, a.y, NUC_R, ATOM_ORBIT, a.electrons, a.spin, Math.max(0.25, a.bond ? 1 : 0.65 * life), t, a.seed, a.bond ? 0.5 : 0);
     }
 
     for (const fl of this.flyers) {
       const f = this.fighter(fl.owner);
-      if (!f) continue;
+      if (!f || now < fl.t0) continue;
       const k = Math.min(1, (now - fl.t0) / fl.ms);
       const e = k * k * (3 - 2 * k);
-      // A curve that swings out to one side on the way home.
       const mx = (fl.sx + f.x) / 2 + (f.y - fl.sy) * 0.25;
       const my = (fl.sy + f.y) / 2 - (f.x - fl.sx) * 0.25;
       const x = (1 - e) * (1 - e) * fl.sx + 2 * (1 - e) * e * mx + e * e * f.x;
       const y = (1 - e) * (1 - e) * fl.sy + 2 * (1 - e) * e * my + e * e * f.y;
       drawFlyingElectron(tg, this.col(fl.owner), x, y, Math.atan2(f.y - y, f.x - x), 1);
     }
+    for (const sh of this.shards) drawShard(tg, this.col(sh.owner), sh.x, sh.y, Math.atan2(sh.vy, sh.vx), sh.seed, Math.min(1, sh.life / 0.2));
 
     for (const e of this.fx) {
       const k = Phaser.Math.Clamp((now - e.born) / e.ms, 0, 1);
-      drawBlast(tg, this.col(e.owner), e.x, e.y, e.r, k, e.seed, e.big);
+      const col = this.col(e.owner);
+      if (e.kind === 'blast' || e.kind === 'pop') drawBlast(tg, col, e.x, e.y, e.r, k, e.seed, e.big);
+      else if (e.kind === 'slash') drawSlash(tg, e.x, e.y, e.r, e.ang, k, col(e.big ? AT.bond : AT.cloudLit), e.big ? 5 : 3);
+      else if (e.kind === 'cut') drawCut(tg, e.x, e.y, e.r, e.ang, k);
+      else if (e.kind === 'slam') drawSlam(fg, col, e.x, e.y, e.r, k, e.seed);
+      else if (e.kind === 'bite') drawBite(tg, col, e.x, e.y, e.r, e.ang, k);
+      else if (e.kind === 'beam-fire') drawSplitLaser(tg, e.x, e.r, e.y, k, t);
     }
 
     for (const owner of BOTH) {
       const s = this.side(owner);
       const f = this.fighter(owner);
       if (!this.alive(f)) continue;
-      // The fluorine atom and its cone.
-      if (now < s.drainUntil) {
-        const k = 1 - (s.drainUntil - now) / DRAIN_MS;
-        drawFluorine(tg, f.x, f.y, s.drainAng, DRAIN_RANGE, DRAIN_HALF, k, t);
+      const col = this.col(owner);
+      // Fluorine Drain's dash leaves a yellow-green wake.
+      for (const d of [s.dash, s.twin?.dash]) {
+        if (!d || d.kind === 'click') continue;
+        const k = Math.min(1, (now - d.t0) / d.ms);
+        const x = d.sx + (d.ex - d.sx) * k;
+        const y = d.sy + (d.ey - d.sy) * k;
+        tg.lineStyle(10, d.kind === 'drain' ? AT.fluorine : FLESH.vesselLit, 0.25);
+        tg.lineBetween(d.sx, d.sy, x, y);
+        tg.lineStyle(2.5, 0xffffff, 0.7);
+        tg.lineBetween(d.sx, d.sy, x, y);
       }
-      // Someone is inside this body: it glows and something small races about in it.
+      // The stomach, worn on the belly.
+      if (s.stomach) {
+        const r = this.bodyR(f) * 0.72;
+        drawStomach(tg, f.x, f.y + this.bodyR(f) * 0.15, r, t, Math.max(0.5, this.shownAlpha(f)),
+          s.stomach.victims.map((e) => ({ color: this.bodyColorOf(e.f), seed: e.seed })));
+      }
+      // The giant.
+      if (s.giant && s.giant.phase !== 'move') drawGiant(fg, col, s.giant.cx, s.giant.cy, s.giant.r, this.aimOf(owner), t, 0.94);
+      // Someone is inside this body: it squirms, and a meter shows how close it is to shaking them out.
       const intr = s.intr;
       if (intr && intr.phase === 'inside' && intr.victim.active) {
         const v = intr.victim;
         const va = this.shownAlpha(v) || 0.5;
         const r = this.bodyR(v);
-        const col = this.col(owner);
-        tg.lineStyle(2.5, col(AT.cloud), (0.45 + Math.sin(t * 12) * 0.2) * va);
-        tg.strokeCircle(v.x, v.y, r + 5);
-        tg.fillStyle(col(AT.cloud), (0.12 + Math.min(0.3, intr.pending / 200)) * va);
-        tg.fillCircle(v.x, v.y, r + 3);
+        tg.lineStyle(2.5, FLESH.vesselLit, (0.45 + Math.sin(t * 12) * 0.2) * va);
+        tg.strokeCircle(v.x + Math.sin(t * 20) * 1.5, v.y, r + 5);
         const ix = v.x + (intr.me.x / IR) * r * 0.85;
         const iy = v.y + (intr.me.y / IR) * r * 0.85;
         drawElectron(tg, ix, iy, 2.6, col(AT.electron), va);
-        drawRing(tg, v.x, v.y, r + 9, t * 3, col(AT.ring), 0.5 * va);
+        if (intr.eject > 0) {
+          tg.lineStyle(3, 0xffffff, 0.8 * va);
+          tg.beginPath();
+          tg.arc(v.x, v.y, r + 11, -Math.PI / 2, -Math.PI / 2 + intr.eject * TAU);
+          tg.strokePath();
+        }
       }
     }
 
-    // The player is inside someone: show them the inside.
+    // What the local player sees: the inside of a body, or the stomach they are in.
     const pi = this.sides.player.intr;
     if (pi && pi.phase === 'inside') this.drawInside(ov, pi);
+    const eater = this.api.player?.atomSwallowedBy;
+    if (eater && eater.active) {
+      const cam = this.api.scene.cameras.main;
+      const sx = (eater.x - cam.scrollX) * cam.zoom;
+      const sy = (eater.y - cam.scrollY) * cam.zoom;
+      drawStomachView(ov, this.api.width, this.api.height, sx, sy, (this.bodyR(eater) + 26) * cam.zoom, t, 1);
+    }
   }
 
-  private drawInside(g: Phaser.GameObjects.Graphics, intr: Intrusion): void {
+  private drawInside(g: Phaser.GameObjects.Graphics, intr: Invasion): void {
     const now = this.now;
     const t = this.t;
-    const W = this.api.width;
-    const H = this.api.height;
     const c = this.screenCentre();
-    const fadeIn = Math.min(1, (now - intr.t0) / 250);
-    const fadeOut = Math.min(1, (intr.until - now) / 250);
-    const fade = Math.max(0, Math.min(fadeIn, fadeOut));
-    drawInterior(g, W, H, c.x, c.y, IR, intr.body, t, fade);
-    const col = this.pcol;
-    const lit = mix(intr.body, 0xffffff, 0.5);
-    // The body's own atoms, in its own colour.
-    for (const a of intr.atoms) {
-      const age = Math.min(1, (now - a.born) / 300);
-      drawAtom(g, (base) => (base === AT.electron ? lit : base === AT.cloud || base === AT.ring ? mix(intr.body, 0xffffff, 0.25) : base),
-        c.x + a.x, c.y + a.y, INNER_NUC_R, INNER_ORBIT, a.electrons, 0, fade * age, t, a.seed, 0, mix(intr.body, 0xffffff, 0.15));
+    const fade = Math.min(1, (now - intr.t0) / 250);
+    drawFleshCavity(g, this.api.width, this.api.height, c.x, c.y, IR, t, fade);
+    for (const vs of intr.vessels) {
+      const { x0, y0, x1, y1 } = this.vesselEnds(vs);
+      const hurt = now - vs.hurtAt < 140 ? 0.6 : 1;
+      drawVessel(g, c.x + x0, c.y + y0, c.x + x1, c.y + y1, vs.hp / VESSEL_HP, t, fade * hurt, vs.seed);
     }
-    for (const sh of intr.shots) drawElectron(g, c.x + sh.x, c.y + sh.y, 3.6, col(AT.electron), fade, Math.atan2(sh.vy, sh.vx));
+    drawHeart(g, c.x, c.y, HEART_R, intr.body, t, fade, Math.max(0, 1 - (now - intr.heartHurtAt) / 200));
+    if (intr.inHeart) {
+      g.lineStyle(3, FLESH.vesselLit, (0.6 + Math.sin(t * 10) * 0.3) * fade);
+      g.strokeCircle(c.x, c.y, HEART_R + 8);
+    }
     for (const e of intr.fx) {
       const k = Math.min(1, (now - e.born) / 520);
-      drawBlast(g, col, c.x + e.x, c.y + e.y, e.big ? CHAIN_R * 0.8 : 26, k, e.seed, e.big);
+      if (e.kind === 'slash') drawSlash(g, c.x + e.x, c.y + e.y, INNER_SLASH_R * 0.7, e.ang, k * 1.6, this.pcol(AT.cloudLit));
+      else {
+        for (let i = 0; i < 6; i++) {
+          const a = e.ang + Math.PI + (i - 2.5) * 0.35;
+          g.fillStyle(FLESH.blood, (1 - k) * fade);
+          g.fillCircle(c.x + e.x + Math.cos(a) * 30 * k, c.y + e.y + Math.sin(a) * 30 * k, 3.5 - k * 2);
+        }
+      }
     }
-    // You, tiny, with the stolen electrons circling.
     const me = intr.me;
-    drawTinySelf(g, col, c.x + me.x, c.y + me.y, me.face, t, fade);
-    for (let i = 0; i < intr.stash; i++) {
-      const p = orbitPoint(c.x + me.x, c.y + me.y, 18, RING_TILTS[i % 3] + t * 0.5, t * 4 + (i / Math.max(1, intr.stash)) * TAU);
-      drawElectron(g, p.x, p.y, 2.4, col(AT.electron), fade);
-    }
-    // The time left: a ring round the membrane that runs down; banked blast damage glows red in it.
-    const left = Phaser.Math.Clamp((intr.until - now) / INSIDE_MS, 0, 1);
-    g.lineStyle(4, col(AT.cloudLit), 0.8 * fade);
+    drawTinySelf(g, this.pcol, c.x + me.x, c.y + me.y, me.face, t, fade);
+    // The eject meter: fills as the host moves; full and you are out.
+    const left = Phaser.Math.Clamp(1 - (now - intr.t0) / INSIDE_MAX_MS, 0, 1);
+    g.lineStyle(4, this.pcol(AT.cloudLit), 0.7 * fade);
     g.beginPath();
-    g.arc(c.x, c.y, IR + 16, -Math.PI / 2, -Math.PI / 2 + left * TAU);
+    g.arc(c.x, c.y, IR + 18, -Math.PI / 2, -Math.PI / 2 + left * TAU);
     g.strokePath();
-    if (intr.pending > 0) {
-      g.lineStyle(3, AT.proton, (0.5 + Math.sin(t * 10) * 0.2) * fade);
-      g.strokeCircle(c.x, c.y, IR + 24 + Math.min(18, intr.pending / 6));
-      drawNucleus(g, c.x, c.y - IR - 40, 6 + Math.min(10, intr.pending / 10), fade, 1, t);
+    if (intr.eject > 0) {
+      g.lineStyle(6, 0xffffff, 0.85 * fade);
+      g.beginPath();
+      g.arc(c.x, c.y, IR + 28, -Math.PI / 2, -Math.PI / 2 + intr.eject * TAU);
+      g.strokePath();
     }
   }
 
   private updateAvatars(delta: number): void {
     for (const owner of BOTH) {
       const av = this.avatar(owner);
-      if (!av) continue;
-      const f = this.fighter(owner);
-      if (!this.alive(f)) { const g = f as Fighter | null; av.update(delta, g?.x ?? 0, g?.y ?? 0, 0); continue; }
       const s = this.side(owner);
-      const ang = this.aimOf(owner);
-      av.setFacing(ang);
-      av.setMastered(false);
-      const aav = this.atomAv(owner);
-      if (aav) {
-        aav.draining = this.now < s.drainUntil ? Math.min(1, (s.drainUntil - this.now) / 200) : 0;
-        aav.leaping = s.intr?.phase === 'leap' ? Math.min(1, (this.now - s.intr.t0) / LEAP_MS) : 0;
+      const f = this.fighter(owner);
+      if (av) {
+        if (!this.alive(f)) {
+          const g = f as Fighter | null;
+          av.update(delta, g?.x ?? 0, g?.y ?? 0, 0);
+        } else {
+          const ang = this.aimOf(owner);
+          av.setFacing(ang);
+          av.setMastered(false);
+          const aav = this.atomAv(owner);
+          if (aav) {
+            const age = this.now - s.spinBoostAt;
+            aav.draining = age < SPIN_BOOST_MS ? 1 : 0;
+            aav.leaping = s.intr?.phase === 'leap' ? Math.min(1, (this.now - s.intr.t0) / LEAP_MS) : 0;
+          }
+          av.setHold(s.stomach ? 'brace' : null, ang);
+          // The giant is drawn by the kit; the rig steps aside while it is out.
+          const hidden = s.giant && s.giant.phase !== 'move';
+          av.update(delta, f.x, f.y, hidden ? 0 : this.shownAlpha(f));
+        }
       }
-      av.setHold(this.now < s.drainUntil ? 'reach' : null, ang);
-      av.update(delta, f.x, f.y, this.shownAlpha(f));
+      const tw = s.twin;
+      if (tw?.avatar) {
+        tw.avatar.setRigScale(s.applied);
+        tw.avatar.setFacing(this.alive(f) ? this.aimOf(owner) : 0);
+        const a = this.alive(f) ? this.shownAlpha(f) * (tw.merging ? 0.6 : 0.88) : 0;
+        tw.avatar.update(delta, tw.x, tw.y, a);
+      }
     }
   }
 
+  /** The tray: every slot's name in the live size. */
+  private relabelBars(): void {
+    const tier = this.isAtom('player') ? this.tier('player') : '';
+    if (tier === this.barsTier) return;
+    this.barsTier = tier;
+    if (!tier) return;
+    const text = ATOM_TEXT[tier];
+    this.api.abilityBars.forEach((bar) => {
+      const tx = text[bar.abilityId];
+      if (!tx) return;
+      const key = bar.abilityId === ATOM_ID.click ? 'Click' : bar.abilityId === ATOM_ID.cut ? 'E' : bar.abilityId === ATOM_ID.r ? 'R' : bar.abilityId === ATOM_ID.f ? 'F' : 'Q';
+      bar.lbl?.setText(`${key}  ${tx.name}`);
+      bar.desc?.setText(tx.description);
+    });
+  }
+
+  /** The local player's own Atom-made troubles, in the status tray. */
+  private statusTray(): void {
+    const p = this.api.player;
+    if (!p) return;
+    const um = this.unstable.get(p);
+    this.api.setStatusIndicator('atm-unstable', um && this.now < um.until ? {
+      name: 'Unstable', emoji: '⚛️', color: 0xff4a4a, until: um.until,
+      description: 'You take 25% more damage, and the Atom\'s electrons home in on you.',
+    } : null);
+    const cm = this.clobbered.get(p);
+    this.api.setStatusIndicator('atm-clobbered', cm && this.now < cm.until ? {
+      name: 'Clobbered', emoji: '🎈', color: 0xffd060, until: cm.until,
+      description: 'Slowed, and your hitbox is swollen much bigger.',
+    } : null);
+    const fr = p.atomFrailHp > 0;
+    this.api.setStatusIndicator('atm-frail', fr ? {
+      name: 'Frail', emoji: '🩸', color: 0xd8283c, until: this.now + Math.max(0, p.atomFrailUntil - Date.now()),
+      description: 'The blood-red part of your health takes 50% more damage.',
+    } : null);
+    const eaten = this.sides.npc.stomach;
+    this.api.setStatusIndicator('atm-eaten', eaten && p.atomSwallowedBy ? {
+      name: 'Swallowed', emoji: '👄', color: FLESH.acid, until: eaten.until,
+      description: 'Stomach acid! Your attacks hit the Atom from inside at 20%.',
+    } : null);
+    const inMe = this.sides.npc.intr;
+    this.api.setStatusIndicator('atm-invaded', inMe && inMe.phase === 'inside' && inMe.victim === p ? {
+      name: 'Invaded', emoji: '🫀', color: FLESH.vesselLit, until: inMe.t0 + INSIDE_MAX_MS,
+      description: 'An Atom is inside you, cutting at your heart. Keep moving to shake it out!',
+    } : null);
+  }
+
   // ── Registry hooks ─────────────────────────────────────────────────────────
+
+  claimsSpace(): boolean { return this.isAtom('player'); }
 
   handleInput(_time: number, pointer: Phaser.Input.Pointer, mouseX: number, mouseY: number): void {
     if (!this.isAtom('player')) return;
     const p = this.api.player;
     if (!this.alive(p)) return;
-    const kb = this.api.scene.input.keyboard;
-    if (kb && !this.keyUp) {
-      this.keyUp = kb.addKey(Phaser.Input.Keyboard.KeyCodes.UP);
-      this.keyDown = kb.addKey(Phaser.Input.Keyboard.KeyCodes.DOWN);
-    }
     const s = this.side('player');
-    const dt = Math.min(0.05, this.api.scene.game.loop.delta / 1000);
-    if (this.keyUp?.isDown) s.sizeTarget = Math.min(SIZE_MAX, s.sizeTarget + SIZE_RATE * dt);
-    if (this.keyDown?.isDown) s.sizeTarget = Math.max(SIZE_MIN, s.sizeTarget - SIZE_RATE * dt);
-
+    s.growing = this.api.spaceKey.isDown;
     if (s.intr) {
-      // Inside: the click throws a stolen electron at the cursor.
-      if (s.intr.phase === 'inside' && pointer.leftButtonDown()) this.innerThrow(s.intr, s.intr.me.face);
+      if (s.intr.phase === 'inside' && pointer.leftButtonDown()) this.innerSlash('player', s.intr, s.intr.me.face);
       return;
     }
+    if (this.busy('player')) return;
     const ctx = (): CastContext => this.api.buildPlayerContext(mouseX, mouseY);
     const just = (k: Phaser.Input.Keyboard.Key): boolean => Phaser.Input.Keyboard.JustDown(k);
     const { eKey, rKey, fKey, qKey } = this.api;
-    if (pointer.leftButtonDown() && this.canClick('player')) p.castAbility(ATOM_ID.electron, ctx());
-    if (just(eKey)) p.castAbility(ATOM_ID.chaos, ctx());
-    if (just(rKey)) p.castAbility(ATOM_ID.fluorine, ctx());
-    if (just(fKey) && this.bondPick('player')) p.castAbility(ATOM_ID.bond, ctx());
-    if (just(qKey) && this.intrusionTarget('player', mouseX, mouseY)) p.castAbility(ATOM_ID.intrusion, ctx());
+    if (pointer.leftButtonDown() && this.canClick('player')) p.castAbility(ATOM_ID.click, ctx());
+    if (just(eKey) && this.canCut('player')) p.castAbility(ATOM_ID.cut, ctx());
+    if (just(rKey)) p.castAbility(ATOM_ID.r, ctx());
+    if (just(fKey) && !(this.tier('player') === 'small' && this.now < s.slipUntil)) p.castAbility(ATOM_ID.f, ctx());
+    if (just(qKey)) {
+      if (s.twin && this.tier('player') === 'medium') this.recombine('player');
+      else if (this.canQ('player', mouseX, mouseY)) p.castAbility(ATOM_ID.q, ctx());
+    }
   }
 
-  playerVelocity(): { vx: number; vy: number } | null {
-    return this.sides.player.intr ? { vx: 0, vy: 0 } : null;
+  playerVelocity(speed: number): { vx: number; vy: number } | null {
+    const s = this.sides.player;
+    if (this.isAtom('player') && (s.intr || s.dash || s.giant)) return { vx: 0, vy: 0 };
+    if (this.api.player?.atomSwallowedBy) return { vx: 0, vy: 0 };
+    if (this.isPlayerControlLost()) return { vx: 0, vy: 0 };
+    void speed;
+    return null;
   }
 
-  locksNpc(): boolean { return !!this.sides.npc.intr; }
+  isPlayerControlLost(): boolean {
+    const p = this.api.player;
+    if (!p || p.unstoppable) return false;
+    const m = this.clobbered.get(p);
+    return !!m && this.stunned(p) && this.now < m.until;
+  }
+
+  private speedFor(owner: Owner): number {
+    const f = this.fighter(owner);
+    let m = 1;
+    if (this.isAtom(owner)) {
+      m *= this.sizeSpeed(owner);
+      if (this.side(owner).stomach) m *= 0.85;
+      // The slipper runs at full pace while the physics clock crawls.
+      if (this.slowed && this.slipping(owner)) m /= SLIP_GAME_SPEED;
+    }
+    if (f && this.isClobbered(f)) m *= CLOBBER_SLOW;
+    return m;
+  }
+
+  getPlayerSpeedMult(): number { return this.speedFor('player'); }
+  getNpcSpeedMult(): number { return this.speedFor('npc'); }
+
+  locksNpc(): boolean {
+    const s = this.sides.npc;
+    return !!(s.intr || s.dash || s.giant);
+  }
 
   getBarRatio(abilityId: string, time: number): number | null {
     const s = this.sides.player;
-    if (abilityId === ATOM_ID.intrusion && s.intr?.phase === 'inside') return Math.max(0, s.intr.until - time) / INSIDE_MS;
-    if (abilityId === ATOM_ID.bond && s.bond) return Math.max(0, s.bond.hp) / BOND_HP;
-    if (abilityId === ATOM_ID.electron && s.electrons.length >= CLICK_CAP) return 1;
+    if (!this.isAtom('player')) return null;
+    if (abilityId === ATOM_ID.q && s.intr?.phase === 'inside') return Math.max(0, 1 - s.intr.eject);
+    if (abilityId === ATOM_ID.q && s.twin) return Math.max(0, s.twin.hp / s.twin.maxHp);
+    if (abilityId === ATOM_ID.f && time < s.slipUntil) return Math.max(0, s.slipUntil - time) / SLIP_MS;
+    if (abilityId === ATOM_ID.f && s.stomach) return Math.max(0, s.stomach.until - time) / CONSUME_MS;
+    if (abilityId === ATOM_ID.click && this.tier('player') === 'medium' && this.shellsFull('player')) return 1;
     return null;
   }
 
   notifyAoeDamage(x: number, y: number, radius: number, attacker: Owner, damage: number): void {
     for (const owner of BOTH) {
-      const bond = this.side(owner).bond;
-      if (!bond || owner === attacker) continue;
-      if (Math.hypot(bond.atom.x - x, bond.atom.y - y) <= radius + NUC_R) {
-        bond.hp -= damage;
-        if (bond.hp <= 0) this.breakBond(bond, true);
+      if (owner === attacker) continue;
+      const s = this.side(owner);
+      for (const b of [...s.bonds]) {
+        if (Math.hypot(b.atom.x - x, b.atom.y - y) > radius + NUC_R) continue;
+        b.hp -= damage;
+        if (b.hp <= 0) this.detach(owner, b, true);
+      }
+      const tw = s.twin;
+      if (tw && !tw.merging && Math.hypot(tw.x - x, tw.y - y) <= radius + 20) {
+        tw.hp -= damage;
+        if (tw.hp <= 0 && this.simulates(owner)) { this.killTwin(owner, true); if (owner === 'player') this.send('atm-tx'); }
       }
     }
   }
 
-  /** Online pseudo-casts: `atm-sz:N`. Our `npc` side is the sender's Atom. */
+  /** Online pseudo-casts. Our `npc` side is the sender's Atom; `api.player` is its victim here. */
   replayNet(id: string): boolean {
     if (!id.startsWith('atm-')) return false;
     const [head, ...rest] = id.split(':');
-    if (head === 'atm-sz') this.setSizeTarget('npc', (Number(rest[0]) || 100) / 100);
+    const me = this.api.player;
+    const n = (i: number, d: number): number => { const v = Number(rest[i]); return Number.isFinite(v) ? v : d; };
+    switch (head) {
+      case 'atm-sz': this.setSize('npc', n(0, 100) / 100); break;
+      case 'atm-cl':
+        if (this.alive(me)) { this.clobbered.set(me, { owner: 'npc', until: this.now + CLOBBER_MS }); this.stun(me, n(0, CLOBBER_STUN_MS)); }
+        break;
+      case 'atm-fr': if (this.alive(me)) { this.makeFrail(me, n(0, TEAR_FRAIL), n(1, TEAR_FRAIL_MS)); this.touched.add(me); } break;
+      case 'atm-un': if (this.alive(me)) this.unstable.set(me, { owner: 'npc', until: this.now + n(0, UNSTABLE_MS) }); break;
+      case 'atm-eat':
+        if (this.alive(me)) { this.swallow('npc', [me], this.aimOf('npc')); const st = this.sides.npc.stomach; if (st) st.until = this.now + n(0, CONSUME_MS); }
+        break;
+      case 'atm-spit': this.spit('npc'); break;
+      case 'atm-ix': this.endInvasion('npc', true); break;
+      case 'atm-rc': this.recombine('npc'); break;
+      case 'atm-tx': this.killTwin('npc', true); break;
+      default: break;
+    }
     return true;
   }
 
   // ── Bot ────────────────────────────────────────────────────────────────────
   // Synergies (the bot synergy contract), each read owner-side and side-effect free:
-  //   Size → electrons: big hits harder on a tight orbit, so the bot grows to brawl with a full
-  //     orbit and shrinks when hurt or at range (`npcWantSize`).
-  //   Subatomic Chaos → Subatomic Chaos: a live atom that meets another blows both in a bigger
-  //     blast, so the bot fires E at an atom already sitting by the target (`npcClashAim`).
-  //   Subatomic Chaos → Fluorine Drain: drain when the cone holds 2+ atoms with electrons, or
-  //     one plus the target (`npcDrainAim`). Drained-bare enemy atoms blow for the bot.
-  //   Subatomic Chaos → Bondsmith: bond an atom in reach when the target is near enough for the
-  //     swing to smash them (`npcBondReady`).
-  //   Electrons → close range: the orbit only hits what it passes, so with 3+ electrons the bot
-  //     walks in to orbit distance.
+  //   Massive → every slot: the bot grows (space) toward the size whose kit it wants this moment and
+  //     cuts down (E) when it wants to be small (`npcWantTier`); Cut Down's shards are only worth it
+  //     with the target close (`npcCutHits`).
+  //   Clobber → Consume / Slam: a stunned, swollen target is easy to bite and slam, so a large bot
+  //     follows a Clobber straight up (`isClobbered`).
+  //   Muscle Tear → big hits: frail health takes 50% more, so a bot that tore grows for the Slam.
+  //   Fluorine Drain → electrons: Unstable pulls electrons home, so a drained target is walked into
+  //     with full shells; a Drain is thrown first when the shells are low (it refills 3 a hit).
+  //   Bond → dropped atoms: a Bond near a dropped atom picks it up, so the bot bonds when one lies
+  //     in reach and the outer shell has room (`npcBondPickup`).
+  //   Atomic Split → recast: recombine when the twin is nearly dead.
 
-  npcWantSize(self: Fighter, target: Fighter): number {
+  /** The size the bot wants: small when hurt or the target is far, large up close with big slots ready. */
+  npcWantTier(self: Fighter, target: Fighter): AtomTier {
     const hp = self.hp / Math.max(1, self.maxHp);
     const d = Math.hypot(target.x - self.x, target.y - self.y);
-    if (hp < 0.35 || d > 320) return 0.6;
-    if (this.electronCount('npc') >= 4 && d < 160) return 1.4;
-    return 1;
+    const ready = (id: string): boolean => self.getCooldownRatio(id) >= 1;
+    if (this.isClobbered(target) || target.atomFrailHp > 0) return 'large';
+    if (hp < 0.3 && ready(ATOM_ID.f)) return 'small';
+    if (d < 170 && (ready(ATOM_ID.r) || ready(ATOM_ID.f))) return 'large';
+    if (d > 380) return 'small';
+    return 'medium';
   }
 
-  /** An atom already sitting by the target, in E's reach: a clash there. */
-  npcClashAim(self: Fighter, target: Fighter): Pt | null {
-    let best: Pt | null = null;
-    let bd = 120;
-    for (const a of this.atoms) {
-      if (a.dead || a.bond || a.bareAt) continue;
-      const dt = Math.hypot(a.x - target.x, a.y - target.y);
-      if (dt >= bd || Math.hypot(a.x - self.x, a.y - self.y) > 460) continue;
-      bd = dt;
-      best = { x: a.x, y: a.y };
-    }
-    return best;
+  npcCutHits(self: Fighter, target: Fighter): boolean {
+    return Math.hypot(target.x - self.x, target.y - self.y) < SHARD_SPEED * SHARD_LIFE * 0.45;
   }
 
-  /** Where to point the drain: the aim covering the most atoms with electrons (+1 for the target). */
-  npcDrainAim(self: Fighter, target: Fighter): { x: number; y: number; score: number } | null {
-    const aims: Pt[] = [{ x: target.x, y: target.y }];
-    for (const a of this.atoms) if (!a.dead && a.electrons.length) aims.push({ x: a.x, y: a.y });
-    let best: { x: number; y: number; score: number } | null = null;
-    for (const aim of aims) {
-      const ang = Math.atan2(aim.y - self.y, aim.x - self.x);
-      const inCone = (x: number, y: number): boolean => {
-        const d = Math.hypot(x - self.x, y - self.y);
-        return d <= DRAIN_RANGE && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(y - self.y, x - self.x) - ang)) <= DRAIN_HALF;
-      };
-      let score = 0;
-      for (const a of this.atoms) if (!a.dead && a.electrons.length && inCone(a.x, a.y)) score++;
-      if (inCone(target.x, target.y)) score++;
-      if (!best || score > best.score) best = { x: aim.x, y: aim.y, score };
-    }
-    return best;
-  }
-
-  npcBondReady(self: Fighter, target: Fighter): boolean {
-    const a = this.bondPick('npc');
-    if (!a || a.electrons.length < 2) return false;
-    return Math.hypot(target.x - self.x, target.y - self.y) < BOND_R + 140;
+  npcBondPickup(): boolean {
+    return this.droppedNear('npc').length > 0 && this.side('npc').bonds.length + 2 <= this.bondCap('npc');
   }
 
   bot(b: KitBot): string | null {
     const cast = (id: string, x?: number, y?: number): string | null => (b.cast(id, x, y) ? id : null);
     const self = b.self;
     const tgt = b.target;
-    if (this.intruding('npc')) return null;
-    this.setSizeTarget('npc', this.npcWantSize(self, tgt));
+    const s = this.side('npc');
+    if (this.busy('npc')) { s.growing = false; return null; }
     const ready = (id: string): boolean => self.getCooldownRatio(id) >= 1;
+    const tier = this.tier('npc');
+    const want = this.npcWantTier(self, tgt);
+    const order = { small: 0, medium: 1, large: 2 } as const;
+    s.growing = order[want] > order[tier];
+
+    // Split: come back together before the other half dies.
+    if (s.twin && !s.twin.merging && s.twin.hp < s.twin.maxHp * 0.3 && tier === 'medium') { this.recombine('npc'); return null; }
+
+    if (order[want] < order[tier] && this.canCut('npc') && ready(ATOM_ID.cut) && !b.skipSpecials) {
+      const c = cast(ATOM_ID.cut);
+      if (c) return c;
+    }
 
     if (!b.skipSpecials) {
-      if (ready(ATOM_ID.intrusion) && b.dist < INTRUDE_RANGE * 0.85 && tgt.hp > 20 && this.intrusionTarget('npc', tgt.x, tgt.y)) {
-        const c = cast(ATOM_ID.intrusion, tgt.x, tgt.y);
-        if (c) return c;
+      if (ready(ATOM_ID.q) && this.canQ('npc', tgt.x, tgt.y) && !(tier === 'medium' && s.twin)) {
+        const go = tier === 'small' ? b.dist < INVADE_RANGE * 0.85 && tgt.hp > 25
+          : tier === 'large' ? true
+            : b.dist < SPLIT_BLAST_R + 40;
+        if (go) { const c = cast(ATOM_ID.q, tgt.x, tgt.y); if (c) return c; }
       }
-      if (ready(ATOM_ID.bond) && !this.side('npc').bond && this.npcBondReady(self, tgt)) {
-        const c = cast(ATOM_ID.bond);
-        if (c) return c;
+      if (tier === 'large') {
+        if (ready(ATOM_ID.f) && b.dist < CONSUME_R * Math.max(1, s.size * 0.7) + 20 && (this.isClobbered(tgt) || !ready(ATOM_ID.r))) {
+          const c = cast(ATOM_ID.f, tgt.x, tgt.y); if (c) return c;
+        }
+        if (ready(ATOM_ID.r) && b.dist < CLOBBER_R * Math.max(1, s.size * 0.7) + 20) { const c = cast(ATOM_ID.r, tgt.x, tgt.y); if (c) return c; }
+      } else if (tier === 'medium') {
+        if (ready(ATOM_ID.r) && (this.npcBondPickup() || s.bonds.length < Math.min(2, this.bondCap('npc')))) { const c = cast(ATOM_ID.r); if (c) return c; }
+        if (ready(ATOM_ID.f) && b.dist < DRAIN_RANGE + 30 && (this.electronCount('npc') < 6 || !this.isUnstable(tgt))) {
+          const c = cast(ATOM_ID.f, tgt.x, tgt.y); if (c) return c;
+        }
+      } else {
+        if (ready(ATOM_ID.r) && b.dist < TEAR_RANGE) { const c = cast(ATOM_ID.r, tgt.x, tgt.y); if (c) return c; }
+        if (ready(ATOM_ID.f) && b.hpRatio < 0.5 && b.dist < 260) { const c = cast(ATOM_ID.f); if (c) return c; }
       }
-      if (ready(ATOM_ID.fluorine)) {
-        const aim = this.npcDrainAim(self, tgt);
-        if (aim && (aim.score >= 2 || (aim.score >= 1 && this.electronCount('npc') < 3))) {
-          const c = cast(ATOM_ID.fluorine, aim.x, aim.y);
-          if (c) return c;
-        }
-      }
-      if (ready(ATOM_ID.chaos)) {
-        const clash = this.npcClashAim(self, tgt);
-        if (clash) {
-          const c = cast(ATOM_ID.chaos, clash.x, clash.y);
-          if (c) return c;
-        }
-        const mine = this.atoms.filter((a) => !a.dead && a.owner === 'npc').length;
-        if (mine < 3 && b.dist < 440) {
-          const c = cast(ATOM_ID.chaos);
-          if (c) return c;
-        }
+      if (ready(ATOM_ID.cut) && this.canCut('npc') && this.npcCutHits(self, tgt) && order[want] <= order[tier] && tier !== 'small') {
+        const c = cast(ATOM_ID.cut); if (c) return c;
       }
     }
 
     if (this.canClick('npc')) {
-      const c = cast(ATOM_ID.electron);
-      if (c) return c;
+      const inReach = tier === 'small' ? b.dist < DASH_RANGE + 40 : tier === 'large' ? b.dist < SLAM_R * Math.max(1, s.size * 0.75) + 30 : true;
+      if (inReach) { const c = cast(ATOM_ID.click, tgt.x, tgt.y); if (c) return c; }
     }
 
-    // With a full-ish orbit, walk in until the electrons sweep through them; otherwise keep a gap.
-    const orbit = this.orbitR('npc');
-    if (this.electronCount('npc') >= 3) b.moveToward(tgt.x, tgt.y, Math.max(20, orbit - this.bodyR(tgt) * 0.5));
-    else if (b.dist > 300) b.moveToward(tgt.x, tgt.y, 260);
-    else if (b.dist < 150) {
-      const a = Math.atan2(self.y - tgt.y, self.x - tgt.x);
-      b.moveToward(self.x + Math.cos(a) * 120, self.y + Math.sin(a) * 120, 10);
+    // Walk: in close when there is something to land, a gap otherwise.
+    if (tier === 'medium') {
+      const reach = this.shellR('npc', 1);
+      if (this.electronCount('npc') >= 3 || s.bonds.length) b.moveToward(tgt.x, tgt.y, Math.max(20, reach - this.bodyR(tgt) * 0.5));
+      else if (b.dist > 300) b.moveToward(tgt.x, tgt.y, 260);
+    } else {
+      b.moveToward(tgt.x, tgt.y, tier === 'large' ? 40 : DASH_RANGE * 0.7);
     }
     return null;
   }
 }
-

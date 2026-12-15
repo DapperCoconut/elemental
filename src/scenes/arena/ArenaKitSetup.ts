@@ -26,7 +26,6 @@ import { EchoKit, EchoArenaApi } from '../../elements/kits/EchoKit';
 import { ELEMENT_MAP } from '../../elements/ElementRegistry';
 import { QuantumKit, QuantumArenaApi } from '../../elements/kits/QuantumKit';
 import { upgradesFor } from '../../data/QuantumLoadout';
-import { QuantumCoreKit, QuantumCoreArenaApi } from '../../elements/kits/QuantumCoreKit';
 import { SubterfugeKit, SubterfugeArenaApi } from '../../elements/kits/SubterfugeKit';
 import { OilKit, OilArenaApi } from '../../elements/kits/OilKit';
 import { FateKit, FateArenaApi } from '../../elements/kits/FateKit';
@@ -34,7 +33,6 @@ import { SoundKit, SoundArenaApi } from '../../elements/kits/SoundKit';
 import { RubberKit, RubberArenaApi } from '../../elements/kits/RubberKit';
 import { FireKit, FireArenaApi } from '../../elements/kits/FireKit';
 import { AirKit, AirArenaApi } from '../../elements/kits/AirKit';
-import { GunpowderKit, GunpowderArenaApi } from '../../elements/kits/GunpowderKit';
 import { HuntKit, HuntArenaApi } from '../../elements/kits/HuntKit';
 import { JusticeKit, JusticeArenaApi } from '../../elements/kits/JusticeKit';
 import { DreamKit, DreamArenaApi } from '../../elements/kits/DreamKit';
@@ -65,7 +63,7 @@ import { MemoryKit, MemoryArenaApi } from '../../elements/kits/MemoryKit';
 import { StringKit, StringArenaApi } from '../../elements/kits/StringKit';
 import { InkKit, InkArenaApi } from '../../elements/kits/InkKit';
 import { MathKit, MathArenaApi } from '../../elements/kits/MathKit';
-import { TimeKit, TimeArenaApi } from '../../elements/kits/TimeKit';
+import type { TimeKit } from '../../elements/kits/TimeKit';
 import { PlasmaKit, PlasmaArenaApi } from '../../elements/kits/PlasmaKit';
 import { MetalKit, MetalArenaApi } from '../../elements/kits/MetalKit';
 import { GravityKit, GravityArenaApi } from '../../elements/kits/GravityKit';
@@ -171,9 +169,6 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
   // Registered kits (Fear, and every element added after it): built once, reset every match.
   arena.fearPlayerYankUntil = 0;
   if (arena.kits.size) arena.kits.resetAll(); else arena.registerKits();
-
-  // Time kit reset
-  if (arena.timeKit) { arena.timeKit.reset(); }
 
   // Creation reset
   if (arena.creationKit) {
@@ -1109,54 +1104,6 @@ export function setUpLaterKits(arena: ArenaScene): void {
       },
     };
     arena.plasmaKit = new PlasmaKit(plasmaApi);
-  }
-
-  // ── Gunpowder kit ─────────────────────────────────────────
-  if (arena.gunpowderKit) {
-    arena.gunpowderKit.reset();
-  } else {
-    const gunpowderApi: GunpowderArenaApi = {
-      get player() { return arena.player; },
-      get npc() { return arena.npc; },
-      get enemies() { return arena.reachableEnemies; },
-      get scene(): Phaser.Scene { return arena; },
-      get projectiles() { return arena.projectiles; },
-      get eKey() { return arena.keyFor('gunpowder', arena.eKey); },
-      get fKey() { return arena.keyFor('gunpowder', arena.fKey); },
-      get rKey() { return arena.keyFor('gunpowder', arena.rKey); },
-      get qKey() { return arena.keyFor('gunpowder', arena.qKey); },
-      get nukeChanneling() { return arena.nukeChanneling; },
-      get pointerWasDown() { return arena.pointerWasDown; },
-      get elementId() { return arena.liveElementFor('gunpowder'); },
-      get npcElementId() { return arena.npcElement.id; },
-      get npcCastId() { return arena.npcCastId; },
-      gunpowderColor: (owner, base) => arena.skinsKit.gunpowderColor(owner, base),
-      get isDodging() { return arena.isDodging; },
-      set isDodging(v: boolean) { arena.isDodging = v; },
-      hasUpgrade: (slot) => arena.hasUpgradeFor('gunpowder', slot),
-      hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-      applyNpcSpeedMult: (f) => { arena.npcSpeedMult *= f; },
-      applyPlayerSpeedMult: (f) => { arena.playerSpeedMult *= f; },
-      spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-      spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
-      showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-      spawnFloatingText: (x, y, t, c) => arena.spawnFloatingText(x, y, t, c),
-      dealAoeDamageFromOwner: (x, y, r, d, o, ex) => arena.dealAoeDamageFromOwner(x, y, r, d, o, ex),
-      buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-      buildNpcContext: (x, y) => arena.buildNpcContext(x, y),
-      get masteryActive() { return arena.gunpowderMasteryOn && arena.playerIs('gunpowder'); },
-      get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'gunpowder'; },
-      masteryBindFor: (slot) => arena.masteryBindForElement('gunpowder', slot),
-      broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-      recordMasteryStat: (key, amount) => {
-        if (arena.playerIs('gunpowder')) PlayerData.addMasteryStat('gunpowder', key, amount);
-      },
-      recordMasteryBestStat: (key, value) => {
-        if (arena.playerIs('gunpowder')) PlayerData.recordMasteryBest('gunpowder', key, value);
-      },
-      getMasteryStat: (key) => PlayerData.getMasteryStat('gunpowder', key),
-    };
-    arena.gunpowderKit = new GunpowderKit(gunpowderApi);
   }
 
   // ── Justice kit ───────────────────────────────────────────
@@ -2393,42 +2340,6 @@ export function setUpLaterKits(arena: ArenaScene): void {
     };
     arena.techKit = new TechnologyKit(techApi);
   }
-  // Time kit
-  if (!arena.timeKit) {
-    const timeApi: TimeArenaApi = {
-      get player() { return arena.player as Fighter; },
-      get npc() { return arena.npc; },
-      get scene(): Phaser.Scene { return arena; },
-      get projectiles() { return arena.projectiles; },
-      get elementId() { return arena.liveElementFor('sand'); },
-      get npcElementId() { return arena.npcElement?.id ?? ''; },
-      get eKey() { return arena.keyFor('sand', arena.eKey); },
-      get rKey() { return arena.keyFor('sand', arena.rKey); },
-      get fKey() { return arena.keyFor('sand', arena.fKey); },
-      get qKey() { return arena.keyFor('sand', arena.qKey); },
-      get nukeChanneling() { return arena.nukeChanneling; },
-      get aimX() { return arena.input.activePointer.worldX; },
-      get aimY() { return arena.input.activePointer.worldY; },
-      hasUpgrade: (slot) => arena.hasUpgradeFor('sand', slot),
-      sandColor: (owner, base) => arena.skinsKit.sandColor(owner, base),
-      hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-      spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-      spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
-      showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-      buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-      buildNpcContext: (x, y) => arena.buildNpcContext(x, y),
-      dealAoeDamageFromOwner: (x, y, r, d, o) => arena.dealAoeDamageFromOwner(x, y, r, d, o),
-      get masteryActive() { return arena.timeMasteryOn && arena.playerIs('sand'); },
-      get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'sand'; },
-      masteryBindFor: (slot) => arena.masteryBindForElement('sand', slot),
-      broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-      recordMasteryStat: (key, amount) => {
-        if (arena.playerIs('sand')) PlayerData.addMasteryStat('sand', key, amount);
-      },
-      setStatusIndicator: (id, status) => arena.setStatusIndicator(id, status),
-    };
-    arena.timeKit = new TimeKit(timeApi);
-  }
   // Echo kit
   if (!arena.echoKit) {
     const echoApi: EchoArenaApi = {
@@ -2544,7 +2455,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
         if (owner === 'player') arena.iceKit.doFireFrozenSolid(tx, ty, true);
         else arena.iceKit.doNpcFireFrozenSolid(tx, ty, true);
       }),
-      timeAlwaysNoonForced: (owner) => foreign(() => arena.timeKit.doTimeAlwaysNoon(owner, true)),
+      timeAlwaysNoonForced: (owner) => foreign(() => (arena.kits.get('sand') as TimeKit | undefined)?.forceFullStop(owner)),
       lightSupernova: (owner) => foreign(() => arena.lightKit.startNova(owner, arena.time.now)),
       echoEclipseDirect: (owner) => foreign(() => {
         const target = owner === 'player' ? arena.npc : arena.player;
@@ -2568,32 +2479,6 @@ export function setUpLaterKits(arena: ArenaScene): void {
       subterfugeColor: (owner, base) => arena.skinsKit.subterfugeColor(owner, base),
     };
     arena.subterfugeKit = new SubterfugeKit(subterfugeApi);
-  }
-
-  // Quantum's Third State kit. Ahead of QuantumKit because the bond's third stop is one of
-  // the things the dormant-tick table below has to be able to reach.
-  if (arena.quantumCoreKit) {
-    arena.quantumCoreKit.reset();
-  } else {
-    const quantumCoreApi: QuantumCoreArenaApi = {
-      get scene(): Phaser.Scene { return arena; },
-      get player() { return arena.player as Fighter; },
-      get npc() { return arena.npc; },
-      get enemies() { return arena.reachableEnemies; },
-      get projectiles() { return arena.projectiles; },
-      get eKey() { return arena.keyFor('quantum', arena.eKey); },
-      get rKey() { return arena.keyFor('quantum', arena.rKey); },
-      get fKey() { return arena.keyFor('quantum', arena.fKey); },
-      get qKey() { return arena.keyFor('quantum', arena.qKey); },
-      get elementId() { return arena.liveElementFor('quantum'); },
-      get npcElementId() { return arena.npcElementId; },
-      get width() { return arena.scale.width; },
-      get height() { return arena.scale.height; },
-      spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-      showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-      setStatusIndicator: (id, status) => arena.setStatusIndicator(id, status),
-    };
-    arena.quantumCoreKit = new QuantumCoreKit(quantumCoreApi);
   }
 
   // QuantumKit adapter. Built last of the element kits on purpose: the dormant-tick table

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { Fighter } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import { Projectile } from '../../combat/Projectile';
+import { GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
 import type { CastContext } from '../Ability';
 import { BaseAvatar } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
@@ -537,7 +538,7 @@ export class ObsidianKit implements KitModule {
         for (let k = 0; k < m.count; k++) {
           for (let arm = 0; arm < MOLT_ARMS; arm++) {
             const ang = m.spin + age * MOLT_SPIN + (k / m.count + arm) * (Math.PI * 2 / MOLT_ARMS);
-            this.spawnShot(e.owner, 'molt', TEX_OBS_SHARD, e.x + Math.cos(ang) * 16, e.y + Math.sin(ang) * 16, ang, MOLT_SPEED, MOLT_DMG, MOLT_LIFE_MS, e);
+            this.spawnShot(e.owner, 'molt', TEX_OBS_SHARD, e.x + Math.cos(ang) * 16, e.y + Math.sin(ang) * 16, ang, MOLT_SPEED, MOLT_DMG * graftDamageMult(e), MOLT_LIFE_MS, e);
           }
         }
         m.nextAt += MOLT_GAP_MS;
@@ -584,7 +585,7 @@ export class ObsidianKit implements KitModule {
       e.slashAt = now;
       e.slashPower = e.shards / EAGLE_MAX_SHARDS;
       this.addFx('slash', ox, oy, SLASH_R, 420, e.slashPower);
-      const dmg = SLASH_DMG + SLASH_DMG_PER_SHARD * e.shards;
+      const dmg = (SLASH_DMG + SLASH_DMG_PER_SHARD * e.shards) * graftDamageMult(e);
       for (const t of this.targetsOf(owner)) {
         if (Math.hypot(t.x - ox, t.y - oy) <= SLASH_R + this.bodyR(t)) this.hurt(owner, t, dmg, ox, oy);
       }
@@ -692,7 +693,7 @@ export class ObsidianKit implements KitModule {
           if (!this.alive(t) || now >= e.stateUntil) { e.state = 'return'; e.target = null; break; }
           const d = this.moveEagle(e, t.x, t.y, SWOOP_SPEED, dt);
           if (d <= this.bodyR(t) + 6) {
-            this.hurt(e.owner, t, SWOOP_DMG + SWOOP_DMG_PER_SHARD * e.shards, e.x, e.y);
+            this.hurt(e.owner, t, (SWOOP_DMG + SWOOP_DMG_PER_SHARD * e.shards) * graftDamageMult(e), e.x, e.y);
             this.addFx('slash', t.x, t.y, 30, 260, e.shards / EAGLE_MAX_SHARDS);
             this.sfx(e.owner, 'claw', t.x, 1.2, 0.4);
             e.state = 'return';
@@ -728,7 +729,7 @@ export class ObsidianKit implements KitModule {
     const ang = Math.atan2(t.y - e.y, t.x - e.x);
     for (let i = 0; i < n; i++) {
       const off = n === 1 ? 0 : (i / (n - 1) - 0.5) * GUARD_SPREAD * Math.min(1, n / 3);
-      this.spawnShot(e.owner, 'guard', TEX_OBS_SHARD, e.x, e.y, ang + off, GUARD_SPEED + (i % 3) * 30, GUARD_DMG, GUARD_LIFE_MS, e);
+      this.spawnShot(e.owner, 'guard', TEX_OBS_SHARD, e.x, e.y, ang + off, GUARD_SPEED + (i % 3) * 30, GUARD_DMG * graftDamageMult(e), GUARD_LIFE_MS, e);
     }
     this.addFx('spark', e.x, e.y, 20, 300);
     this.sfx(e.owner, 'ice-shard', e.x, 1.2, 0.4);
@@ -913,6 +914,23 @@ export class ObsidianKit implements KitModule {
   getBarRatio(abilityId: string): number | null {
     if (abilityId !== OBSIDIAN_ID.arrow || !this.side('player').drawing) return null;
     return this.drawK('player');
+  }
+
+  /**
+   * Splice's Graft. The eagles are Obsidian's own passive (they only exist for an Obsidian side and
+   * Become swaps the body with them), so an enemy's never changes sides; the caster's own are grafted
+   * (no health: harder swoops, slashes and shards).
+   */
+  graftSummons(x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun?: boolean): number {
+    let n = 0;
+    for (const e of this.eagles) {
+      if (e.owner !== caster || Math.hypot(e.x - x, e.y - y) > radius) continue;
+      if (dryRun ? graftStacks(e) >= GRAFT_MAX_STACKS : !graftBoost(e)) continue;
+      n++;
+      report?.(e.x, e.y, false);
+    }
+    return n;
   }
 
   /** Online pseudo-casts: anything `obs-`. */

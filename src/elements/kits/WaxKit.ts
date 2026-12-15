@@ -3,6 +3,7 @@ import { Fighter } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import { SummonPurgeTarget } from '../../combat/SummonPurge';
+import { graftBoost, graftStacks, GRAFT_MAX_STACKS, type SummonGraftTarget } from '../../combat/SummonGraft';
 import { Sfx } from '../../audio';
 import {
   WAX, WaxAvatar, WaxColorFn, WaxFx, combCell, strokeComb, drawStrapGauge, drawBee, drawCandle, drawCandleAura, drawDart, drawGrapple,
@@ -333,7 +334,7 @@ function segmentDistanceSq(px: number, py: number, ax: number, ay: number, bx: n
   return dx * dx + dy * dy;
 }
 
-export class WaxKit implements SummonPurgeTarget {
+export class WaxKit implements SummonPurgeTarget, SummonGraftTarget {
   private readonly pcol: WaxColorFn;
   private readonly ncol: WaxColorFn;
   private readonly pfx: WaxFx;
@@ -1267,12 +1268,14 @@ export class WaxKit implements SummonPurgeTarget {
       vuln += this.poisons.filter((p) => p.target === f && p.until > time).reduce((sum, p) => sum + p.stacks * 0.01, 0);
       let resist = 1;
       const owner: Owner | null = f === this.api.player ? 'player' : f === this.api.npc ? 'npc' : null;
-      if (owner && this.isWax(owner)) {
+      if (owner) {
+        // A side not playing Wax only has candles a Graft handed it, and their light works for it too.
         const s = this.side(owner);
+        const wax = this.isWax(owner);
         const candle = Math.min(CANDLE_RESIST_CAP, CANDLE_RESIST * this.candleStacks(owner));
-        const melting = s.melting.filter((u) => u > time).length * MELTING_PER_HIT;
+        const melting = wax ? s.melting.filter((u) => u > time).length * MELTING_PER_HIT : 0;
         resist = Math.max(0.3, 1 - candle - melting);
-        if (this.selfBombs(owner).length > 0) vuln += SELF_BOMB_VULN;
+        if (wax && this.selfBombs(owner).length > 0) vuln += SELF_BOMB_VULN;
       }
       f.waxIncomingMult = resist * (1 + vuln);
     }
@@ -1695,6 +1698,35 @@ export class WaxKit implements SummonPurgeTarget {
       razed++;
     }
     return razed;
+  }
+
+  /**
+   * Splice's Graft. An enemy candle changes hands: its light now shields the caster. A hive only
+   * goes to a caster playing Wax — nobody else can redeem one, so it would sit there inert. Own
+   * candles and hives take a graft stack (they have no health and deal no damage themselves).
+   */
+  graftSummons(
+    x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun = false,
+  ): number {
+    let n = 0;
+    const visit = (o: Candle | Hive, canTake: boolean): void => {
+      if (Phaser.Math.Distance.Between(x, y, o.x, o.y) > radius) return;
+      if (o.owner === caster) {
+        if (dryRun ? graftStacks(o) >= GRAFT_MAX_STACKS : !graftBoost(o)) return;
+        report?.(o.x, o.y, false);
+        n++;
+        return;
+      }
+      if (!canTake) return;
+      if (!dryRun) o.owner = caster;
+      report?.(o.x, o.y, true);
+      n++;
+    };
+    for (const c of this.candles) visit(c, true);
+    const waxCaster = this.isWax(caster);
+    for (const h of this.hives) visit(h, waxCaster);
+    return n;
   }
 
   // ── Reads for the bot ────────────────────────────────────────────────────

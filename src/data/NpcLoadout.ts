@@ -48,7 +48,7 @@ const NPC_MASTERY_BINDS: Record<string, { enhId: string; slot: MasterySlot }> = 
   creation: { enhId: 'mortar-command', slot: 'f' },
   rubber: { enhId: 'atom-nhilego', slot: 'f' },
   // Technology's mastery is one passive (Glitch Abuse) since 2026-11-25 — nothing to bind.
-  gunpowder: { enhId: 'overload', slot: 'f' },
+  // Gunpowder's mastery is one passive (Fireworks) since its 2026-12-14 revamp — nothing to bind.
   light: { enhId: 'killer-kebab', slot: 'f' },
   echo: { enhId: 'echo-bloom', slot: 'r' },
   // Subterfuge's mastery ability is Hijack (2026-11-25): a bot cannot drive, so it keeps Bribe.

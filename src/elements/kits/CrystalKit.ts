@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { Fighter } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import { Projectile } from '../../combat/Projectile';
+import { graftBoost, graftDamageMult, graftStacks, GRAFT_HP_MULT, GRAFT_MAX_STACKS } from '../../combat/SummonGraft';
 import {
   ATTUNED_TONES, CLEAR_TONES, CRYSTAL, CrystalAvatar, CrystalColorFn, CrystalFx, CrystalHalo,
   CrystalTones, NPC_TONES, tonesFor,
@@ -847,12 +848,12 @@ export class CrystalKit {
       const wallBounce = this.arena.hasUpgrade('click');
       this.spawnKite(player.x, player.y, tx, ty, 15, true, wallBounce);
       for (const cl of this.crystalClones) {
-        this.spawnKite(player.x + cl.offsetX, player.y + cl.offsetY, tx, ty, 6, true, wallBounce);
+        this.spawnKite(player.x + cl.offsetX, player.y + cl.offsetY, tx, ty, Math.round(6 * graftDamageMult(cl)), true, wallBounce);
       }
     } else {
       this.spawnKite(npc.x, npc.y, tx, ty, 8, false, false);
       for (const cl of this.npcCrystalClones) {
-        this.spawnKite(npc.x + cl.offsetX, npc.y + cl.offsetY, tx, ty, 8, false, false);
+        this.spawnKite(npc.x + cl.offsetX, npc.y + cl.offsetY, tx, ty, Math.round(8 * graftDamageMult(cl)), false, false);
       }
     }
   }
@@ -1604,7 +1605,7 @@ export class CrystalKit {
         for (const t of shardTargets) {
           if (!t.active || t.hp <= 0) continue;
           if (Phaser.Math.Distance.Between(sx, sy, t.x, t.y) > CrystalKit.SHREDDER_SHARD_HIT_R) continue;
-          t.takeDamage(2);
+          t.takeDamage(Math.round(2 * graftDamageMult(s)));
           this.arena.spawnHitFlash(t.x, t.y, CRYSTAL.prism);
           s.shardsAlive[i] = false;
           // A blade in them is a hook: while the chakram is travelling it takes them along.
@@ -1703,6 +1704,64 @@ export class CrystalKit {
       razed++;
     }
     return razed;
+  }
+
+  /**
+   * Splice's Graft (see `combat/SummonGraft.ts`).
+   * - Nodes: an enemy lance moves into the caster's lattice (it has no health or damage of its
+   *   own, so your own are not grafted). One locked onto an orbit or attuned to its owner's aim
+   *   is mid-trick and left alone.
+   * - Parked shredders change hands; your own parked ones cut harder. One in flight is a shot.
+   * - Mirage clones stand at a fixed offset from their caster — part of them — so they never
+   *   change sides; your own gain health and their kites hit harder.
+   * - Portal gates are a linked pair, not a summon that fights, and are left alone.
+   */
+  graftSummons(
+    x: number, y: number, radius: number, caster: 'player' | 'npc',
+    report?: (px: number, py: number, converted: boolean) => void, dryRun = false,
+  ): number {
+    const inside = (px: number, py: number): boolean => Phaser.Math.Distance.Between(x, y, px, py) <= radius;
+    let n = 0;
+    const theirNodes = caster === 'player' ? this.npcCrystalNodes : this.crystalNodes;
+    const myNodes = caster === 'player' ? this.crystalNodes : this.npcCrystalNodes;
+    for (let i = theirNodes.length - 1; i >= 0; i--) {
+      const node = theirNodes[i];
+      if (node.circling || node.attuned || !inside(node.x, node.y)) continue;
+      report?.(node.x, node.y, true);
+      n++;
+      if (dryRun) continue;
+      theirNodes.splice(i, 1);
+      node.owner = caster;
+      node.lastPortalTime = this.arena.scene.time.now;
+      myNodes.push(node);
+    }
+    for (const sh of this.shredders) {
+      if (sh.moving || sh.carried.length || !inside(sh.x, sh.y)) continue;
+      if (sh.owner !== caster) {
+        report?.(sh.x, sh.y, true);
+        n++;
+        if (!dryRun) sh.owner = caster;
+      } else if (dryRun) {
+        if (graftStacks(sh) < GRAFT_MAX_STACKS) { report?.(sh.x, sh.y, false); n++; }
+      } else if (graftBoost(sh)) {
+        report?.(sh.x, sh.y, false);
+        n++;
+      }
+    }
+    const owner = caster === 'player' ? this.arena.player : this.arena.npc;
+    for (const cl of caster === 'player' ? this.crystalClones : this.npcCrystalClones) {
+      const cx = owner.x + cl.offsetX, cy = owner.y + cl.offsetY;
+      if (!inside(cx, cy)) continue;
+      if (dryRun) {
+        if (graftStacks(cl) < GRAFT_MAX_STACKS) { report?.(cx, cy, false); n++; }
+      } else if (graftBoost(cl)) {
+        cl.maxHp *= GRAFT_HP_MULT;
+        cl.hp *= GRAFT_HP_MULT;
+        report?.(cx, cy, false);
+        n++;
+      }
+    }
+    return n;
   }
 }
 

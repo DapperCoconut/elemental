@@ -103,10 +103,13 @@ export function getQuantumLoadout(): QuantumLoadout {
   return { slots, thirdState, upgrades, mastered, passive, sixth, altQ };
 }
 
-/** Which elements a slot may draw from: anything entangled, plus Quantum's own Third State kit once bought. */
+/**
+ * Which elements a slot may draw from: anything entangled. Splice's own kit (`quantum`) is never
+ * slotted — it always rides on the same keys, flipped to with right click.
+ */
 export function isSlotElementAllowed(elementId: string): boolean {
   if (!ELEMENT_MAP[elementId]) return false;
-  if (elementId === 'quantum') return hasThirdState();
+  if (elementId === 'quantum') return false;
   return PlayerData.isElementEntangled(elementId);
 }
 

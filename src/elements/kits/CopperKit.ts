@@ -6,6 +6,7 @@ import type { CastContext } from '../Ability';
 import { BaseAvatar } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
 import type { KitArenaApi, KitBot, KitModule, Owner } from './KitModule';
+import { GRAFT_HP_MULT, GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
 import {
   CopperAvatar, CopperColorFn, PylonView,
   drawArc, drawChainLink, drawPlaceGhost, drawPulse, drawPylon, drawPylonWreck, drawShock, drawSkyBolt, drawStunSparks,
@@ -80,6 +81,8 @@ interface Pylon {
   owner: Owner;
   x: number; y: number; vx: number; vy: number;
   hp: number;
+  /** Max health (PYLON_HP unless grafted). */
+  maxHp?: number;
   born: number;
   hitAt: number;
   /** Charged (electrified, ramming) while moving fast, and at least until this time. */
@@ -289,12 +292,12 @@ export class CopperKit implements KitModule {
     this.pylons.splice(i, 1);
     this.wrecks.push({ x: p.x, y: p.y, born: this.now, seed: p.seed });
     if (cause === 'death') {
-      this.blast(p.owner, p.x, p.y, DEATH_R, DEATH_DMG, false);
+      this.blast(p.owner, p.x, p.y, DEATH_R, DEATH_DMG * graftDamageMult(p), false);
       this.sfx(p.owner, 'explosion-small', p.x, 1.25, 0.45);
       this.sfx(p.owner, 'status-shock', p.x, 1.1, 0.4);
       if (this.simulates(p.owner)) this.sendFor(p.owner, `cpr-dx:${p.id}`);
     } else if (cause === 'overload') {
-      this.blast(p.owner, p.x, p.y, OVERLOAD_R, OVERLOAD_DMG, true);
+      this.blast(p.owner, p.x, p.y, OVERLOAD_R, OVERLOAD_DMG * graftDamageMult(p), true);
       this.sfx(p.owner, 'explosion-medium', p.x, 1.1, 0.55);
     }
   }
@@ -368,10 +371,10 @@ export class CopperKit implements KitModule {
     this.avatar(owner)?.play('clap');
     this.flare(owner);
     const list = this.mine(owner).filter((p) => this.landed(p));
-    for (const p of list) this.blast(owner, p.x, p.y, SHORT_R, SHORT_DMG, false);
+    for (const p of list) this.blast(owner, p.x, p.y, SHORT_R, SHORT_DMG * graftDamageMult(p), false);
     for (const p of list) {
       if (!this.pylons.includes(p)) continue;
-      p.hp -= PYLON_HP / 3;
+      p.hp -= (p.maxHp ?? PYLON_HP) / 3;
       p.hitAt = this.now;
       p.dirty = true;
       // The owner's sim decides who dies; the other copy waits for its `cpr-dx`.
@@ -501,7 +504,7 @@ export class CopperKit implements KitModule {
         if (p.rammed.has(e)) continue;
         if (Math.hypot(e.x - p.x, e.y - p.y) > PYLON_R + this.bodyR(e)) continue;
         p.rammed.add(e);
-        this.hurt(p.owner, e, RAM_DMG, p.x, p.y);
+        this.hurt(p.owner, e, RAM_DMG * graftDamageMult(p), p.x, p.y);
         this.shocks.push({ x: e.x, y: e.y, r: 34, born: now, ms: 240, big: false, seed: p.id * 7 });
         this.sfx(p.owner, 'zap', e.x, 1.3, 0.45);
       }
@@ -537,7 +540,7 @@ export class CopperKit implements KitModule {
         const [hitter, struck, sx, sy] = ach ? [a, c, nx, ny] : [c, a, -nx, -ny];
         // Pylons of the other side just take the hit.
         if (struck.owner !== hitter.owner) {
-          this.damagePylon(struck, RAM_DMG);
+          this.damagePylon(struck, RAM_DMG * graftDamageMult(hitter));
           const v = this.speedOf(hitter);
           hitter.vx *= 0.4; hitter.vy *= 0.4;
           if (this.simulates(struck.owner) && this.pylons.includes(struck)) { struck.vx = sx * v * 0.6; struck.vy = sy * v * 0.6; struck.dirty = true; }
@@ -750,7 +753,7 @@ export class CopperKit implements KitModule {
     for (const p of sorted) {
       const view: PylonView = {
         x: p.x, y: p.y, t, seed: p.seed,
-        hpFrac: Math.max(0, p.hp / PYLON_HP),
+        hpFrac: Math.max(0, Math.min(1, p.hp / (p.maxHp ?? PYLON_HP))),
         hit: Math.max(0, 1 - (now - p.hitAt) / 180),
         charged: this.charged(p) ? 1 : 0,
         born: Math.min(1, (now - p.born) / DROP_MS),
@@ -854,6 +857,42 @@ export class CopperKit implements KitModule {
       report?.(p.x, p.y);
       this.destroyPylon(p, 'silent');
       n++;
+    }
+    return n;
+  }
+
+  /**
+   * Splice's Graft: enemy pylons in the circle become the caster's (fresh id on the caster's side,
+   * any Overload doom or charge cleared); the caster's own pylons are grafted (more health, and
+   * their ram / death / Short Circuit / Overload blasts hit harder).
+   */
+  graftSummons(x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun?: boolean): number {
+    let n = 0;
+    for (const p of [...this.pylons]) {
+      if (Math.hypot(p.x - x, p.y - y) > radius + PYLON_R) continue;
+      if (p.owner !== caster) {
+        if (!dryRun) {
+          p.owner = caster;
+          p.id = this.side(caster).nextId++;
+          p.doomAt = 0;
+          p.chargedUntil = 0;
+          p.rammed = new Set();
+          p.dirty = true;
+        }
+        report?.(p.x, p.y, true);
+        n++;
+      } else if (dryRun) {
+        if (graftStacks(p) >= GRAFT_MAX_STACKS) continue;
+        report?.(p.x, p.y, false);
+        n++;
+      } else if (graftBoost(p)) {
+        p.maxHp = (p.maxHp ?? PYLON_HP) * GRAFT_HP_MULT;
+        p.hp *= GRAFT_HP_MULT;
+        p.dirty = true;
+        report?.(p.x, p.y, false);
+        n++;
+      }
     }
     return n;
   }

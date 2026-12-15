@@ -633,7 +633,7 @@ export class BootScene extends Phaser.Scene {
     gfx.generateTexture('proj-creation-scythe', 16, 10);
 
     // Time element texture: a plain orb of polished brass — leather-dark rim to a noon-gold core.
-    // The gunslinger's hat (TimeAvatar) carries the character; the body only says "time".
+    // The arena repaints it in the era's colour (TimeEraAvatar); portraits and husks keep the brass.
     bakeOrb(gfx, { rim: 0x3a2610, shell: 0x5a3a18, body: 0xb8862b, mid: 0xd9a838, core: 0xffdd44, light: 0xffee88, glint: 0xfff6c8 });
     gfx.generateTexture('elem-sand', 48, 48);
 
@@ -1539,9 +1539,9 @@ export class BootScene extends Phaser.Scene {
     //
     // One texture: the menu icon / body orb. Everything else is drawn per frame by FearVisuals.
 
-    // elem-silence — Fear's body (the element id is still `silence`): a plain orb of suit
-    // charcoal, near-black rim to a slate core. The mask, lapels and rose are FearAvatar's.
-    bakeOrb(gfx, { rim: 0x050506, shell: 0x121317, body: 0x24262d, mid: 0x30333d, core: 0x3f4350, light: 0x5a5f70, glint: 0xb4bcc5 });
+    // elem-silence — Fear's body (the element id is still `silence`): an orb of shadow, ink at
+    // the rim to a bruised violet core. The goo, the mouth and the pincer are FearAvatar's.
+    bakeOrb(gfx, { rim: 0x050506, shell: 0x0b0a10, body: 0x141220, mid: 0x1d1a26, core: 0x2a2538, light: 0x3a3350, glint: 0x6a5f88 });
     gfx.generateTexture('elem-silence', 48, 48);
     gfx.clear();
 

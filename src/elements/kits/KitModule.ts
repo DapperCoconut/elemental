@@ -3,6 +3,7 @@ import type { Fighter } from '../../entities/Fighter';
 import type { Projectile } from '../../combat/Projectile';
 import type { CastContext } from '../Ability';
 import type { SummonPurgeTarget } from '../../combat/SummonPurge';
+import type { SummonGraftTarget } from '../../combat/SummonGraft';
 import type { FormRevertTarget } from '../../combat/FormRevert';
 import type { CustomStatus } from './StatusHudKit';
 
@@ -39,6 +40,8 @@ export interface KitArenaApi {
   get aKey(): Phaser.Input.Keyboard.Key;
   get sKey(): Phaser.Input.Keyboard.Key;
   get dKey(): Phaser.Input.Keyboard.Key;
+  /** Space, routed for Quantum. Only a kit that `claimsSpace()` should act on it. */
+  get spaceKey(): Phaser.Input.Keyboard.Key;
   get pointer(): Phaser.Input.Pointer;
   /** The player's live element as this kit sees it (Quantum reports a carried kit as itself). */
   get elementId(): string;
@@ -145,6 +148,13 @@ export interface KitModule {
    */
   blocksProjectile?(proj: Projectile): boolean;
   purgeSummons?: SummonPurgeTarget['purgeSummons'];
+  /** Splice's Graft: enemy summons in the circle change sides, the caster's own get stronger (see `SummonGraft`). */
+  graftSummons?: SummonGraftTarget['graftSummons'];
+  /**
+   * The player just dodged: return a point to teleport there instead of dashing (Splice inside
+   * its domination zone), or null to dash as normal.
+   */
+  dodgeTeleport?(mouseX: number, mouseY: number): { x: number; y: number } | null;
   revertForms?: FormRevertTarget['revertForms'];
   /**
    * Cancel any charge-up / wind-up / held cast `f` is in the middle of in this kit (Code's Force
@@ -160,6 +170,13 @@ export interface KitModule {
    * minigame, it never fires). Runs whatever the player's element is.
    */
   capturesPointer?(pointer: Phaser.Input.Pointer): boolean;
+  /**
+   * Every frame, before the player's live element is chosen for input and the cast context is
+   * built (where Quantum routes its keys), whatever the player's element is. A kit that re-keys
+   * the player onto a borrowed element (Mirror's Copycat) does it here, so the kit that owns the
+   * press is the one that sees it.
+   */
+  routeInput?(pointer: Phaser.Input.Pointer): void;
   /** The bot's ability choice when the npc is this element. Return the cast id, or null. */
   bot?(b: KitBot): string | null;
 }
@@ -232,10 +249,24 @@ export class KitRegistry {
     return any;
   }
 
+  routeInput(pointer: Phaser.Input.Pointer): void { for (const k of this.all) k.routeInput?.(pointer); }
+
   blocksProjectile(proj: Projectile): boolean { return this.all.some((k) => k.blocksProjectile?.(proj) ?? false); }
 
   purgeTargets(): SummonPurgeTarget[] {
     return this.all.filter((k): k is KitModule & SummonPurgeTarget => !!k.purgeSummons);
+  }
+
+  graftTargets(): SummonGraftTarget[] {
+    return this.all.filter((k): k is KitModule & SummonGraftTarget => !!k.graftSummons);
+  }
+
+  dodgeTeleport(mouseX: number, mouseY: number): { x: number; y: number } | null {
+    for (const k of this.all) {
+      const p = k.dodgeTeleport?.(mouseX, mouseY);
+      if (p) return p;
+    }
+    return null;
   }
 
   cancelCharges(f: Fighter): string[] {

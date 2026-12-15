@@ -10,6 +10,7 @@ import {
   ILL, IllusionAvatar, IllusionColorFn, IllusionFx,
   illusionBomb, phantomFigure, spentTint, warpPane,
 } from './IllusionVisuals';
+import { GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
 
 type Owner = 'player' | 'npc';
 
@@ -196,6 +197,8 @@ interface Decoy {
   /** The real bullet it was split from, which lies on top of it at birth and must not pop it. */
   parent: Projectile | null;
   img: Phaser.GameObjects.Image;
+  /** Splice's Graft on the pane that threw it off: scales its crack. */
+  mult?: number;
 }
 
 /**
@@ -1473,7 +1476,7 @@ export class IllusionKit {
   }
 
   /** The bullet splits, and the split goes looking for whoever it was supposed to hit. */
-  private crack(owner: Owner, x: number, y: number, inwardAng: number): void {
+  private crack(owner: Owner, x: number, y: number, inwardAng: number, mult = 1): void {
     const fx = this.fx(owner);
     fx.wallCrack(x, y, inwardAng, ILL.crimson);
     this.sfx(owner, 'crystal-shatter', x, { volume: 0.55, rate: 1.35 });
@@ -1481,7 +1484,7 @@ export class IllusionKit {
     const target = this.enemyOf(owner);
     if (!target) return;
     fx.crackBeam(x, y, target.x, target.y, ILL.crimson);
-    target.takeDamage(CRACK_DAMAGE);
+    target.takeDamage(CRACK_DAMAGE * mult);
     this.api.spawnHitFlash(target.x, target.y, this.col(owner)(ILL.crimson));
     // The splinter counts towards Off The Wall exactly as the bullet does — the requirement is
     // about landing the click, and this element gives the click two ways to land.
@@ -1604,7 +1607,7 @@ export class IllusionKit {
       this.decoyShots.push({
         owner: v.owner, x: parent.x, y: parent.y,
         vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, ang,
-        bornAt: now, diesAt: now + DECOY_LIFE_MS, parent, img,
+        bornAt: now, diesAt: now + DECOY_LIFE_MS, parent, img, mult: graftDamageMult(v),
       });
     }
     this.fx(v.owner).split(parent.x, parent.y, heading, Phaser.Math.DegToRad(22), ILL.crimson);
@@ -1665,7 +1668,7 @@ export class IllusionKit {
     if (!d) return;
     this.decoyShots.splice(i, 1);
     d.img.destroy();
-    this.crack(d.owner, d.x, d.y, d.ang + Math.PI);
+    this.crack(d.owner, d.x, d.y, d.ang + Math.PI, d.mult ?? 1);
   }
 
   /** Every illusion bullet inside a circle, popped — the way a blast reaches them. */
@@ -2381,5 +2384,43 @@ export class IllusionKit {
       razed++;
     }
     return razed;
+  }
+
+  /**
+   * Splice's Graft (see `combat/SummonGraft.ts`). Same scope as `purgeSummons`: warp panes
+   * and un-detonated Phantoms. An enemy pane now bends the old owner's shots and fans the
+   * caster's; an enemy Phantom marks the caster's foes. Own panes throw off decoys that crack
+   * harder. Neither has health; a Phantom deals no damage, so its graft only counts.
+   */
+  graftSummons(
+    x: number, y: number, radius: number, caster: 'player' | 'npc',
+    report?: (px: number, py: number, converted: boolean) => void,
+    dryRun?: boolean,
+  ): number {
+    let n = 0;
+    const touch = (obj: { owner: Owner; x: number; y: number }): boolean => {
+      if (Phaser.Math.Distance.Between(x, y, obj.x, obj.y) > radius) return false;
+      if (obj.owner === caster) {
+        if (dryRun ? graftStacks(obj) >= GRAFT_MAX_STACKS : !graftBoost(obj)) return false;
+        report?.(obj.x, obj.y, false);
+        n++;
+        return false;
+      }
+      report?.(obj.x, obj.y, true);
+      n++;
+      return !dryRun;
+    };
+    for (const v of this.veils) {
+      const was = v.owner;
+      if (!touch(v)) continue;
+      // The old owner can no longer be doubling off a pane that is not theirs.
+      if (this.side(was).dupVeil === v) this.side(was).dupVeil = null;
+      v.owner = caster;
+      v.bent.clear();
+    }
+    for (const p of this.phantoms) {
+      if (touch(p)) p.owner = caster;
+    }
+    return n;
   }
 }

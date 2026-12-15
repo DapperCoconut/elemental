@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { Fighter } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
+import { graftBoost, graftDamageMult, graftStacks, GRAFT_MAX_STACKS } from '../../combat/SummonGraft';
 import {
   ArmGesture, DroneArrayLattice, OilAvatar, OilCoat, OilColorFn, OilFx, oilFlame, OIL, laserGun, laserGunMuzzle,
 } from './OilVisuals';
@@ -1053,7 +1054,7 @@ export class OilKit {
             const ang = Math.atan2(npc.y - drone.gfx.y, npc.x - drone.gfx.x);
             this.pfx.sparks(npc.x, npc.y, 6, { angle: ang + Math.PI, spread: 1, speed: 170, life: 300 });
             this.pfx.ring(npc.x, npc.y, 4, 22, OIL.gold, 240, 3, 8);
-            this.arena.damagePlayerTargets(drone.gfx.x, drone.gfx.y, 25, 5, OIL.gold);
+            this.arena.damagePlayerTargets(drone.gfx.x, drone.gfx.y, 25, Math.round(5 * graftDamageMult(drone)), OIL.gold);
             drone.meleeCooldownUntil = time + 1000;
           }
         }
@@ -1187,7 +1188,7 @@ export class OilKit {
       }
 
       if (owner === 'player') {
-        this.arena.damagePlayerTargets(tx, ty, 40, 3, OIL.gold);
+        this.arena.damagePlayerTargets(tx, ty, 40, Math.round(3 * graftDamageMult(drone)), OIL.gold);
         // Shield generator recharge check
         if (this.playerShieldGen && !this.playerShieldGen.charged) {
           const genDist = Phaser.Math.Distance.Between(tx, ty, this.playerShieldGen.x, this.playerShieldGen.y);
@@ -1199,7 +1200,7 @@ export class OilKit {
         // NPC drones damage player
         const player = this.arena.player;
         if (player.hp > 0 && Phaser.Math.Distance.Between(drone.gfx.x, drone.gfx.y, player.x, player.y) <= 40) {
-          player.takeDamage(3);
+          player.takeDamage(Math.round(3 * graftDamageMult(drone)));
           this.arena.spawnHitFlash(player.x, player.y, OIL.gold);
         }
       }
@@ -1279,9 +1280,10 @@ export class OilKit {
         fx.ring(tx, ty, 6, 40, OIL.gold, 280, 3, 9);
         scene.cameras.main.shake(90, 0.003);
         const victim = owner === 'player' ? this.arena.npc : this.arena.player;
-        if (owner === 'player') this.arena.damagePlayerTargets(tx, ty, 46, BASH_DRONE_DAMAGE, OIL.gold);
+        const bashDmg = Math.round(BASH_DRONE_DAMAGE * graftDamageMult(drone));
+        if (owner === 'player') this.arena.damagePlayerTargets(tx, ty, 46, bashDmg, OIL.gold);
         else if (victim.hp > 0 && Phaser.Math.Distance.Between(tx, ty, victim.x, victim.y) <= 46) {
-          victim.takeDamage(BASH_DRONE_DAMAGE);
+          victim.takeDamage(bashDmg);
           this.arena.spawnHitFlash(victim.x, victim.y, OIL.gold);
         }
         // Knockback lands on the duellist — husks take the damage but keep their footing.
@@ -1302,6 +1304,7 @@ export class OilKit {
     const scene = this.arena.scene;
     const fx = owner === 'player' ? this.pfx : this.nfx;
     const from = { x: drone.gfx.x, y: drone.gfx.y };
+    const blastDmg = Math.round(BLAST_DRONE_DAMAGE * graftDamageMult(drone));
     const bomb = scene.add.graphics().setDepth(9);
     OilFx.drawBomb(bomb, owner === 'player' ? this.pcol : this.ncol);
     bomb.setPosition(from.x, from.y);
@@ -1314,11 +1317,11 @@ export class OilKit {
         bomb.destroy();
         fx.explosion(tx, ty, 52, { debris: 5, smoke: 2 });
         if (owner === 'player') {
-          this.arena.damagePlayerTargets(tx, ty, 52, BLAST_DRONE_DAMAGE, OIL.flame);
+          this.arena.damagePlayerTargets(tx, ty, 52, blastDmg, OIL.flame);
         } else {
           const player = this.arena.player;
           if (player.hp > 0 && Phaser.Math.Distance.Between(tx, ty, player.x, player.y) <= 52) {
-            player.takeDamage(BLAST_DRONE_DAMAGE);
+            player.takeDamage(blastDmg);
             this.arena.spawnHitFlash(player.x, player.y, OIL.flame);
           }
         }
@@ -1349,7 +1352,7 @@ export class OilKit {
     if (drones.length === 0) return;
     const drone = drones.pop()!;
     // Gasoline — a Blast-Drone is packed with ordnance, so the kamikaze run hits twice as hard.
-    const dmg = drone.kind === 'blast' ? 40 : 20;
+    const dmg = Math.round((drone.kind === 'blast' ? 40 : 20) * graftDamageMult(drone));
     const scene = this.arena.scene;
 
     // R+ Overclock takes over the whole launch.
@@ -1405,7 +1408,7 @@ export class OilKit {
     const scene = this.arena.scene;
     const shots = Math.max(0, drone.shotsLeft);
     // A Blast-Drone doubles whatever the magazine was worth.
-    const blastDmg = (5 * shots + 5) * (drone.kind === 'blast' ? 2 : 1);
+    const blastDmg = Math.round((5 * shots + 5) * (drone.kind === 'blast' ? 2 : 1) * graftDamageMult(drone));
     const fx = this.pfx;
     this.detachedDrones.push(drone);
 
@@ -1444,7 +1447,7 @@ export class OilKit {
         gfx.setPosition(restX - Math.cos(shotAngle) * 6, restY - Math.sin(shotAngle) * 6);
         scene.tweens.add({ targets: gfx, x: restX, y: restY, duration: 70 });
 
-        this.arena.damagePlayerTargets(c.x, c.y, 40, 4, OIL.teal);
+        this.arena.damagePlayerTargets(c.x, c.y, 40, Math.round(4 * graftDamageMult(drone)), OIL.teal);
       });
     }
 
@@ -2738,5 +2741,51 @@ export class OilKit {
       razed++;
     }
     return razed;
+  }
+
+  /**
+   * Splice's Graft (see `combat/SummonGraft.ts`): an orbiting drone in the circle peels off its
+   * owner's ring and joins the caster's (when the caster's ring has room — 6 for the player,
+   * 4 for the npc), keeping its rounds and its Gasoline kind. A drone mid-run (bash lunge,
+   * kamikaze, overclock) is a shot in flight and is left alone. Drones have no health, so a
+   * grafted drone of your own only hits harder.
+   */
+  graftSummons(
+    x: number, y: number, radius: number, caster: 'player' | 'npc',
+    report?: (px: number, py: number, converted: boolean) => void, dryRun = false,
+  ): number {
+    const now = this.arena.scene.time.now;
+    const mine = caster === 'player' ? this.playerDrones : this.npcDrones;
+    const theirs = caster === 'player' ? this.npcDrones : this.playerDrones;
+    const cap = caster === 'player' ? 6 : 4;
+    const inside = (d: Drone): boolean => d.gfx.active && now >= d.busyUntil
+      && Phaser.Math.Distance.Between(x, y, d.gfx.x, d.gfx.y) <= radius;
+    let n = 0;
+    let room = cap - mine.length;
+    for (const d of mine) {
+      if (!inside(d)) continue;
+      if (dryRun) {
+        if (graftStacks(d) < GRAFT_MAX_STACKS) { report?.(d.gfx.x, d.gfx.y, false); n++; }
+      } else if (graftBoost(d)) {
+        report?.(d.gfx.x, d.gfx.y, false);
+        n++;
+      }
+    }
+    for (let i = theirs.length - 1; i >= 0 && room > 0; i--) {
+      const d = theirs[i];
+      if (!inside(d)) continue;
+      report?.(d.gfx.x, d.gfx.y, true);
+      n++;
+      room--;
+      if (dryRun) continue;
+      theirs.splice(i, 1);
+      d.owner = caster;
+      d.meleeCooldownUntil = 0;
+      d.healCdUntil = 0;
+      mine.push(d);
+      this.drawDrone(d);
+      (caster === 'player' ? this.pfx : this.nfx).sparks(d.gfx.x, d.gfx.y, 6, { speed: 100, life: 300, depth: 9 });
+    }
+    return n;
   }
 }

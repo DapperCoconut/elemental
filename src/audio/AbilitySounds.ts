@@ -92,11 +92,12 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'soul-turn': 'ghost-wail',
 
   // ── Time (element id `sand`) ──
-  'time-barrage': ['sand', 1.5, 0.85],
-  'time-warp': 'time-warp',
-  'time-remain': 'rewind',
-  'time-halt': 'time-halt',
-  'time-timeless': ['time-halt', 0.7, 1.15],
+  // Time: the kit voices each era's weapon itself; the cast sounds are for the shared three.
+  'time-strike': null,
+  'time-bad-time': null,
+  'time-bubble': null,
+  'time-anomaly': null,
+  'time-full-stop': null,
 
   // ── Crystal ──
   'crystal-laser': ['light-beam', 1.15],
@@ -188,11 +189,12 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'auxiliary-growth': ['mutate', 0.7, 1.2],
 
   // ── Gunpowder ──
-  'gunpowder-musket-shot': 'musket',
-  'gunpowder-explosive-retreat': 'explosion-small',
-  'gunpowder-fire-at-will': ['musket', 1.15, 0.85],
-  'gunpowder-arsenal-expansion': 'reload',
-  'gunpowder-blunderblast': ['shotgun', 0.75, 1.25],
+  // The kit plays its own (musket, slam, mortar, cannon, volley), timed to what happens.
+  'gunpowder-fire': null,
+  'gunpowder-powder-slam': null,
+  'gunpowder-mortar-battery': null,
+  'gunpowder-cannon-barrage': null,
+  'gunpowder-fire-at-will': null,
 
   // ── Hunt — hunter form ──
   'hunt-crossbow': 'crossbow',
@@ -222,16 +224,11 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
 
   // ── Silence ──
   // Fear (element id `silence`) — FearKit plays each ability's own sound; these are the cast cues under them.
-  'fear-phobia': ['hush', 1.35, 0.6],
-  'fear-grasp': ['tentacle', 0.9, 0.7],
-  'fear-gaze': ['dark-drain', 0.8, 0.7],
-  'fear-manifest': 'curse-cast',
-  'fear-claustrophobia': ['quake', 0.7],
-  'fear-massacre': ['whoosh', 0.7, 0.8],
-  'fear-haunt': ['heartbeat', 0.8],
-  'fear-signature': ['hush', 0.7],
-  'fear-descent': ['dark-drain', 0.6],
-  'fear-fall': ['stone-rise', 0.6],
+  'fear-needle': ['whoosh', 1.8, 0.4],
+  'fear-cage': ['chain', 0.7, 0.7],
+  'fear-dark': ['dark-drain', 0.8, 0.6],
+  'fear-pincer': ['tentacle', 0.8, 0.7],
+  'fear-agora': ['heartbeat', 0.8],
 
   // ── Technology ──
   'tech-cruncher': 'glitch',
@@ -387,12 +384,12 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'jov-wishlist': ['crystal-chime', 0.8, 0.45],
   'jov-pacify': ['skate', 1.4, 0.6],
   'jov-tree': ['stone-rise', 1.3, 0.6],
-  // ── Stone ── (StoneKit plays the impales, blasts, pins and lightning; these are the cast cues)
-  'stone-sail': ['curse-cast', 1.5, 0.25],
-  'stone-rune': ['stone-rise', 1.0, 0.4],
-  'stone-pin': ['nail', 1.4, 0.4],
-  'stone-awaken': ['stone-rise', 0.7, 0.5],
-  'stone-call': ['golem-ritual', 0.8, 0.6],
+  // ── Stone ── (StoneKit plays the landings, quakes, splashes and the roof; these are the cast cues)
+  'stone-lob': ['stone-slam', 1.6, 0.2],
+  'stone-form': ['stone-rise', 1.3, 0.25],
+  'stone-statue': ['stone-slam', 0.7, 0.35],
+  'stone-rend': ['water-jet', 0.9, 0.4],
+  'stone-catacombs': ['golem-ritual', 0.8, 0.6],
   // ── Friction ── (FrictionKit plays the grinds, blasts, sparks and the slip; these are the cast cues)
   'fric-slide': ['dash', 1.3, 0.3],
   'fric-grind': ['skate', 0.8, 0.4],
@@ -520,7 +517,7 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'glass-defenestrate': null,
   'glass-purpose': null,
   // ── Atom ── (AtomKit plays every zap, pull and blast itself)
-  // ── Mirror ── (MirrorKit plays every flute note, slam, screech and shatter itself)
+  // ── Mirror ── (MirrorKit plays its own glass; a borrowed ability voices itself)
   'mir-flare': null,
   'mir-slam': null,
   'mir-leech': null,
@@ -561,11 +558,11 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'imm-r': null,
   'imm-f': null,
   'imm-q': null,
-  'atom-electron': null,
-  'atom-chaos': null,
-  'atom-fluorine': null,
-  'atom-bond': null,
-  'atom-intrusion': null,
+  'atom-click': null,
+  'atom-cut': null,
+  'atom-r': null,
+  'atom-f': null,
+  'atom-q': null,
   // ── Void ── (VoidKit plays its own sounds)
   'void-shard': null,
   'void-horn': null,
@@ -672,15 +669,12 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'savor-cook': ['stone-slam', 0.9, 0.9],
   'savor-lunch-rush': ['roar', 1.1, 1.0],
 
-  // ── Quantum's Third State ──
-  // Every one of these is a *split*, so the row is built out of things that come apart: a
-  // shatter, a teleport's fold, a stretch. The Click is near-silent on purpose — the blades are
-  // permanent, and a ring that chimed every 900ms would be unbearable.
-  'quantum-splicers': ['whoosh', 1.6, 0.25],
-  'quantum-ability-split': ['teleport', 1.5, 0.7],
-  'quantum-arena-split': ['crystal-shatter', 0.6, 1.0],
-  'quantum-effect-split': ['stretch', 0.75, 0.9],
-  'quantum-parasite': ['beast-transform', 0.6, 1.0],
+  // ── Splice (id `quantum`) ── every one of them is a cut.
+  'splice-slash': ['space-slash', 1.25, 0.6],
+  'splice-domination': ['portal', 0.8, 0.7],
+  'splice-divide': ['slash', 0.7, 0.7],
+  'splice-graft': ['stab', 0.9, 0.8],
+  'splice-cuts': ['space-slash', 0.7, 1.0],
 
   // ── Wood (id `gluttony`) ──
   // Silent here: GluttonyKit voices every cast itself, at the moment it actually happens (the
@@ -758,7 +752,6 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'natural-clot': 'status-regen',
   'springboard': ['boing', 1.1],
   'atom-nhilego': ['explosion-large', 1.2],
-  'overload': ['musket', 0.9, 1.15],
   'unstoppable': 'status-invincible',
   'vibration-detection': 'echo-ping',
   'big-pockets': 'money',

@@ -187,8 +187,12 @@ export class AbilityCardFace {
     private readonly bound: boolean,
     private readonly resolve: (abilityId: string) => CardFaceInfo,
     depth = 23,
+    /** A half-height card (Splice's split tray): smaller keycap, no tag row — only the ult pill, beside the name. */
+    private readonly compact = false,
   ) {
     this.cy = y0 + h / 2;
+    const KEYCAP = this.KEYCAP;
+    const NAME_X = this.NAME_X;
     this.key = scene.add.graphics().setDepth(depth);
     this.keyText = scene.add.text(x0 + 7 + KEYCAP / 2, this.cy - 1, '', {
       fontSize: '12px', fontFamily: FONT_DISPLAY, color: T.bright,
@@ -243,11 +247,14 @@ export class AbilityCardFace {
     }
   }
 
+  private get KEYCAP(): number { return this.compact ? 15 : KEYCAP; }
+  private get NAME_X(): number { return this.compact ? 26 : NAME_X; }
+
   private fitName(name: string): void {
-    const avail = this.w - NAME_X - 7;
+    const avail = this.w - this.NAME_X - 7 - (this.compact && this.isUlt ? 38 : 0);
     const t = this.name;
     t.setText(name);
-    for (const size of [11, 10, 9]) {
+    for (const size of this.compact ? [10, 9, 8] : [11, 10, 9]) {
       t.setFontSize(size);
       if (t.width <= avail) return;
     }
@@ -259,6 +266,7 @@ export class AbilityCardFace {
   }
 
   private drawKeycap(): void {
+    const KEYCAP = this.KEYCAP;
     const g = this.key;
     g.clear();
     const kx = this.x0 + 7;
@@ -279,17 +287,19 @@ export class AbilityCardFace {
       this.keyText.setText('');
       const mx = kx + KEYCAP / 2;
       const my = ky + KEYCAP / 2 - 0.5;
+      const m = this.compact ? 0.7 : 1;
+      const hw = 5 * m, hh = 7.5 * m, rr = 5 * m;
       g.fillStyle(0x0a0a14, 0.9);
-      g.fillRoundedRect(mx - 5, my - 7.5, 10, 15, 5);
+      g.fillRoundedRect(mx - hw, my - hh, hw * 2, hh * 2, rr);
       g.fillStyle(lighten(this.accent, 0.45), 1);
-      g.fillRoundedRect(mx - 5, my - 7.5, 5, 7, { tl: 5, tr: 0, bl: 0, br: 0 });
+      g.fillRoundedRect(mx - hw, my - hh, hw, 7 * m, { tl: rr, tr: 0, bl: 0, br: 0 });
       g.lineStyle(1, 0xe8e8ff, 0.85);
-      g.strokeRoundedRect(mx - 5, my - 7.5, 10, 15, 5);
-      g.beginPath(); g.moveTo(mx - 5, my - 0.5); g.lineTo(mx + 5, my - 0.5); g.strokePath();
-      g.beginPath(); g.moveTo(mx, my - 7.5); g.lineTo(mx, my - 0.5); g.strokePath();
+      g.strokeRoundedRect(mx - hw, my - hh, hw * 2, hh * 2, rr);
+      g.beginPath(); g.moveTo(mx - hw, my - 0.5 * m); g.lineTo(mx + hw, my - 0.5 * m); g.strokePath();
+      g.beginPath(); g.moveTo(mx, my - hh); g.lineTo(mx, my - 0.5 * m); g.strokePath();
     } else {
       this.keyText.setText(this.keyId);
-      this.keyText.setFontSize(this.keyId.length > 1 ? 8 : 12);
+      this.keyText.setFontSize(this.keyId.length > 1 ? 8 : this.compact ? 10 : 12);
       this.keyText.setColor(this.isUlt ? T.gold : T.bright);
     }
     if (this.bound) fillStar(g, kx + KEYCAP - 1, ky + 1, 3.5, C.gold, 1);
@@ -305,13 +315,14 @@ export class AbilityCardFace {
         ? { label: 'READY', color: C.gold, strong: true }
         : { label: `${this.lastPct}%`, color: C.gold });
     }
-    for (const tag of this.shownTags) items.push(TAG_STYLE[tag]);
+    if (!this.compact) for (const tag of this.shownTags) items.push(TAG_STYLE[tag]);
 
-    // A card with nothing under its name centres the name in the card.
-    this.name.setY(items.length ? this.cy - 7 : this.cy);
-    const rowY = this.cy + 8;
+    // A card with nothing under its name centres the name in the card. A compact card puts its
+    // one pill (the ult charge) at the right end of the name's own row.
+    this.name.setY(items.length && !this.compact ? this.cy - 7 : this.cy);
+    const rowY = this.compact ? this.cy : this.cy + 8;
     const right = this.x0 + this.w - 7;
-    let px = this.x0 + NAME_X;
+    let px = this.compact ? right - 36 : this.x0 + this.NAME_X;
     this.pillTexts.forEach((t, i) => {
       const it = items[i];
       if (!it) { t.setText(''); return; }

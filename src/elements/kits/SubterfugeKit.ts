@@ -13,6 +13,7 @@ import { RIDE_BY_TIER, RIDE_SPECS, SubterfugeRides } from './SubterfugeRide';
 import { RideKind, drawHijackCharge } from './SubterfugeRideVisuals';
 import { FONT_DISPLAY } from '../../ui/Theme';
 import { meterGain } from '../../combat/Meters';
+import { graftBoost, graftDamageMult, graftStacks, GRAFT_HP_MULT, GRAFT_MAX_STACKS } from '../../combat/SummonGraft';
 
 // ── Arena API ────────────────────────────────────────────────────────────────
 
@@ -1847,7 +1848,7 @@ export class SubterfugeKit {
         const hit = this._crewHitscan(l, aim, dmg, SNIPER_RANGE, headshot ? SUB.gold : SUB.steelHi, l.level >= 2, 3.2);
         for (const f of hit) {
           // High Caliber: a little of it nothing can stop.
-          if (l.level >= 1 && f.active && f.hp > 0) f.takeDamage(SNIPER_TRUE_DMG_L1, { trueDamage: true });
+          if (l.level >= 1 && f.active && f.hp > 0) f.takeDamage(SNIPER_TRUE_DMG_L1 * graftDamageMult(l), { trueDamage: true });
           if (headshot) this.fx(l.owner).ring(f.x, f.y, 6, 40, SUB.gold, 360, D_AIR, 3);
         }
         return;
@@ -1878,6 +1879,7 @@ export class SubterfugeKit {
       .filter((f) => f.active && f.hp > 0 && this._pointToSegmentDist(f.x, f.y, sx, sy, ex, ey) <= 24)
       .sort((a, b) => Phaser.Math.Distance.Between(sx, sy, a.x, a.y) - Phaser.Math.Distance.Between(sx, sy, b.x, b.y));
     const hit = pierce ? onLine : onLine.slice(0, 1);
+    dmg *= graftDamageMult(l);
     for (const f of hit) {
       f.takeDamage(dmg);
       this.api.spawnHitFlash(f.x, f.y, this.col(l.owner)(color));
@@ -2397,7 +2399,6 @@ export class SubterfugeKit {
       case 'magic': api.magicNecronomicon(owner); break;
 
       // ── Not yet supported ──
-      case 'gunpowder':
       case 'rubber':
         api.showFloatingText(caster.x, caster.y - 40, '🚫 No Contract', '#888888');
         stole = false;
@@ -2523,7 +2524,7 @@ export class SubterfugeKit {
         b.nextShotAt = time + DISCO_SHOT_INTERVAL;
         const enemy = b.owner === 'player' ? this.api.npc : this.api.player;
         if (enemy.active && enemy.hp > 0) {
-          enemy.takeDamage(DISCO_DMG);
+          enemy.takeDamage(DISCO_DMG * graftDamageMult(b));
           // The beam it picks you out with, and the light that lands on you.
           const hue = (time * 0.15) % 360;
           const color = Phaser.Display.Color.HSLToColor(hue / 360, 0.8, 0.6).color;
@@ -3686,5 +3687,54 @@ export class SubterfugeKit {
       razed++;
     }
     return razed;
+  }
+
+  /**
+   * Splice's Graft (see `combat/SummonGraft.ts`): a hire in the circle takes the other boss's
+   * money now; the disco ball plays for them. A grafted man of your own stays loyal longer (his
+   * loyalty is his health) and shoots harder. A man on the helicopter's hook is cargo and is
+   * left alone. The payroll number is kept so the `subx-gone` that eventually retires him still
+   * names him on the other machine.
+   */
+  graftSummons(
+    x: number, y: number, radius: number, caster: 'player' | 'npc',
+    report?: (px: number, py: number, converted: boolean) => void, dryRun = false,
+  ): number {
+    const inside = (px: number, py: number): boolean => Phaser.Math.Distance.Between(x, y, px, py) <= radius;
+    let n = 0;
+    for (const l of this.lackeys) {
+      if (l.lifted || this.heliLifts.some((h) => h.crew === l) || !inside(l.x, l.y)) continue;
+      if (l.owner !== caster) {
+        report?.(l.x, l.y, true);
+        n++;
+        if (dryRun) continue;
+        l.owner = caster;
+        l.seat = -1;
+        l.healing = false;
+        l.healAccumMs = 0;
+        this.fx(caster).smoke(l.x, l.y, 4, { speed: 40, size: 6, life: 520, depth: D_WORLD - 1 });
+      } else if (dryRun) {
+        if (graftStacks(l) < GRAFT_MAX_STACKS) { report?.(l.x, l.y, false); n++; }
+      } else if (graftBoost(l)) {
+        l.loyaltyMaxMs *= GRAFT_HP_MULT;
+        l.loyaltyMs *= GRAFT_HP_MULT;
+        report?.(l.x, l.y, false);
+        n++;
+      }
+    }
+    for (const b of this.discoBalls) {
+      if (!inside(b.x, b.y)) continue;
+      if (b.owner !== caster) {
+        report?.(b.x, b.y, true);
+        n++;
+        if (!dryRun) b.owner = caster;
+      } else if (dryRun) {
+        if (graftStacks(b) < GRAFT_MAX_STACKS) { report?.(b.x, b.y, false); n++; }
+      } else if (graftBoost(b)) {
+        report?.(b.x, b.y, false);
+        n++;
+      }
+    }
+    return n;
   }
 }

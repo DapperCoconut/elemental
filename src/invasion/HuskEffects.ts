@@ -200,7 +200,7 @@ export class HuskEffectEngine {
         this.world.slowPlayer(Math.max(0.35, 0.6 - p * 0.04), 600, target);
         break;
       case 'stone':
-        // A cursed rune-blow: the feet go heavy.
+        // A stone blow: the feet go heavy as rock.
         this.world.slowPlayer(Math.max(0.5, 0.72 - p * 0.04), 900, target);
         break;
       case 'authority':
@@ -298,7 +298,7 @@ export class HuskEffectEngine {
         this.applyDot(target, 'code', 1 + p * 0.5, 1500, '💻', '#22ff66');
         break;
       case 'mirror':
-        // Black claws out of the dark: the cuts keep bleeding shadow for a moment.
+        // Shards of silvered glass: the cuts keep bleeding for a moment.
         this.applyDot(target, 'mirror', 1 + p * 0.5, 1600, '🪞', '#9aa7b8');
         break;
       case 'glass':
@@ -721,17 +721,19 @@ export class HuskEffectEngine {
         }
         break;
       case 'mirror':
-        // Plays its flute every few seconds: a pool of shadow opens under its nearest target, and
-        // claws in it nibble and drag whoever stands there.
+        // Positional Reflect: every few seconds it shatters and reforms on the far side of its
+        // target, flanking them, and the glass cuts whoever is close where it lands.
         if (time >= st.nextActionAt && nearest) {
-          st.nextActionAt = time + 3800;
-          this.addZone(nearest.x, nearest.y + 6, 30 + p * 4, 0x07060a, room, time + 3000, {
-            tickDamage: Math.round(1 + p * 0.6), slowMult: Math.max(0.6, 0.8 - p * 0.03),
-          });
+          st.nextActionAt = time + 4600;
+          // The mirror image, pulled in close behind them so the glass can reach.
+          const d = Math.max(1, Math.hypot(nearest.x - husk.x, nearest.y - husk.y));
+          this.blinkTo(husk, nearest.x + ((nearest.x - husk.x) / d) * 42, nearest.y + ((nearest.y - husk.y) / d) * 42, inView, 0xc9d4de);
+          this.nova(husk.x, husk.y, 46 + p * 3, 0xe3e9ef, room, Math.round(3 + p * 0.8));
         }
         if (inView && g) {
-          g.fillStyle(0x07060a, 0.25 + Math.sin(time / 220) * 0.1);
-          g.fillCircle(husk.x, husk.y + 14, 16);
+          // A sweep of silver light across it.
+          g.fillStyle(0xf2f7fb, 0.18 + Math.sin(time / 260) * 0.08);
+          g.fillEllipse(husk.x - 4, husk.y - 6, 14, 7);
         }
         break;
       case 'glass':

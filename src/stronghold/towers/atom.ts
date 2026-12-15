@@ -5,64 +5,64 @@ import { ab, path, up } from './helpers';
 export const ATOM_TOWERS: Record<string, TowerDef> = {
   atom: {
     cost: 260, range: 170, role: 'attack', body: { kind: 'ground' },
-    blurb: 'A glowing blue atom with its electrons racing round it. It flicks electrons at husks, lobs loose atoms that bounce down the road and go off when they run dry, and can climb right inside a husk to tear it apart from within.',
+    blurb: 'A glowing blue atom that changes its size to change its whole kit. It keeps electrons in its shells to zap husks, sheds chunks of itself down the road, and can go tiny enough to climb inside a husk, or huge enough to flatten one.',
     traits: {},
-    signature: { name: 'Electron Attraction', desc: 'Electrons race round the tower and zap any husk that walks through the orbit.' },
+    signature: { name: 'Massive', desc: 'The tower grows and shrinks, and its attacks change with it.' },
     attacks: {
-      electrons: ab(4, 450, { kind: 'aura', radius: 60, color: 0x7ff6ff, look: 'orbit' }, 'Electron Attraction: electrons orbiting the tower, zapping husks that pass.', { name: 'Electron Attraction', dtype: 'energy', gesture: 'click' }),
-      chaos: ab(14, 2600, { kind: 'bolt', look: 'orb', color: 0x4fc3ff, speed: 260, bounces: 3, splash: 70, splashMult: 0.6 }, 'Subatomic Chaos: a loose atom that bounces about, then blows.', { name: 'Subatomic Chaos', dtype: 'energy', gesture: 'e' }),
+      electrons: ab(4, 450, { kind: 'aura', radius: 60, color: 0x7ff6ff, look: 'orbit' }, 'Electron Shells: electrons orbiting the tower, zapping husks that pass.', { name: 'Electron Shells', dtype: 'energy', gesture: 'click' }),
+      cut: ab(10, 2600, { kind: 'bolt', look: 'orb', color: 0x4fc3ff, speed: 320, bounces: 1, splash: 50, splashMult: 0.6 }, 'Cut Down: a chunk of the atom flung down the road.', { name: 'Cut Down', dtype: 'energy', gesture: 'e' }),
     },
     paths: [
-      path('Electron Shells', 'A fuller, faster orbit', [
-        up('Second Shell', 190, 'Electron Attraction +3 and reaches further.', 'orbit', {
-          mods: { electrons: { damageAdd: 3, areaMult: 1.25 } },
+      path('Small', 'Quick, sharp and inside them', [
+        up('Dash Cut', 190, 'Electron Shells +3: the small atom cuts what it passes.', 'sparks', {
+          mods: { electrons: { damageAdd: 3, cooldownMult: 0.85 } },
         }),
-        up('Excited State', 560, 'Electrons zap faster and leave husks slowed.', 'sparks', {
-          mods: { electrons: { cooldownMult: 0.7, rider: { slow: { mult: 0.75, ms: 900 } } } },
-        }),
-        up('Ionising Orbit', 1700, 'Electrons leave husks brittle.', 'motes', {
+        up('Muscle Tear', 600, 'Hits leave husks torn: brittle, taking more damage.', 'motes', {
           mods: { electrons: { rider: { brittle: { add: 3, ms: 3000 } } } },
         }),
-        up('Big Atom', 4600, 'Everything ×2. Atomic Manipulation: the tower swells and its orbit hits harder.', 'gold-trim', {
-          mods: { '*': { damageMult: 2 }, electrons: { areaMult: 1.2 } },
+        up('Invade', 2000, 'Adds Invade: the atom climbs inside a husk and cuts at its heart.', 'halo', {
+          add: { invade: ab(36, 5000, { kind: 'bolt', look: 'orb', color: 0xff5a4e, speed: 520, size: 0.6 }, 'Invade: inside a husk, cutting its heart and vessels.', { name: 'Invade', dtype: 'energy', rider: { pct: 0.06, weaken: { mult: 1.25, ms: 4000 } }, gesture: 'q' }) },
         }),
-        up('Noble Gas', 13500, 'Everything ×3. A full shell: the orbit never stops.', 'crown', {
-          mods: { '*': { damageMult: 3 }, electrons: { cooldownMult: 0.6 } },
+        up('Severed Vessels', 4900, 'Everything ×2. Invade leaves the husk weaker for longer.', 'eye', {
+          mods: { '*': { damageMult: 2 }, invade: { rider: { pct: 0.08, weaken: { mult: 1.35, ms: 6000 } } } },
         }),
-      ]),
-      path('Chain Reaction', 'Atoms that set each other off', [
-        up('Heavier Nucleus', 230, 'Subatomic Chaos +8 and blasts wider.', 'crystals', {
-          mods: { chaos: { damageAdd: 8, areaMult: 1.25 } },
-        }),
-        up('Fluorine Drain', 720, 'Adds Fluorine Drain: a cone that rips electrons out of husks.', 'antenna', {
-          add: { drain: ab(10, 3000, { kind: 'line', length: 200, width: 60, color: 0xd8f05a }, 'Fluorine Drain: a cone that tears electrons loose.', { name: 'Fluorine Drain', dtype: 'energy', rider: { slow: { mult: 0.7, ms: 1200 } }, gesture: 'r' }) },
-        }),
-        up('Bondsmith', 2400, 'ABILITY — Bondsmith: an atom swung round the tower on a bond, smashing husks.', 'chains', {
-          active: { name: 'Bondsmith', desc: 'A bonded atom swings round the tower, smashing every husk it meets.', cooldown: 25000, cast: ab(24, 300, { kind: 'aura', radius: 95, color: 0xfff3a0, look: 'orbit' }, 'A bonded atom on a swing.', { name: 'Bondsmith', rider: { knockback: 30 }, gesture: 'f' }) },
-        }),
-        up('Chain Reaction', 5800, 'Everything ×2.5. Atoms bounce more and their blasts set off more blasts.', 'gears', {
-          mods: { '*': { damageMult: 2.5 }, chaos: { fx: { bounces: 6, splashMult: 0.85 } } },
-        }),
-        up('Critical Mass', 15500, 'Everything ×3. Two atoms at a time; Bondsmith swings harder and wider.', 'crown', {
-          mods: { '*': { damageMult: 3 }, chaos: { countAdd: 1, rider: { stun: 400 } } },
-          active: { name: 'Bondsmith', desc: 'Two bonded atoms swing round the tower, smashing every husk they meet.', cooldown: 20000, cast: ab(40, 250, { kind: 'aura', radius: 120, color: 0xfff3a0, look: 'orbit' }, 'Two bonded atoms on a swing.', { name: 'Bondsmith', rider: { knockback: 45, stun: 300 }, gesture: 'f' }) },
+        up('Heart Stopper', 14000, 'Everything ×3. Invade tears a chunk of the husk\'s health away.', 'crown', {
+          mods: { '*': { damageMult: 3 }, invade: { rider: { pct: 0.14, weaken: { mult: 1.5, ms: 8000 } } } },
         }),
       ]),
-      path('Intrusion', 'Inside the husk', [
-        up('Subatomic', 210, 'Electrons strip husk armour: they leave them exposed.', 'eye', {
-          mods: { electrons: { rider: { expose: 2000 } } },
+      path('Medium', 'Shells, bonds and unstable husks', [
+        up('Second Shell', 230, 'Electron Shells +3 and reaches further.', 'orbit', {
+          mods: { electrons: { damageAdd: 3, areaMult: 1.25 } },
         }),
-        up('Quick Orbit', 640, 'Everything recharges faster.', 'scope', {
-          mods: { '*': { cooldownMult: 0.8 } },
+        up('Fluorine Drain', 720, 'Adds Fluorine Drain: a lunge that leaves husks Unstable and slowed.', 'antenna', {
+          add: { drain: ab(10, 3000, { kind: 'line', length: 180, width: 60, color: 0xd8f05a }, 'Fluorine Drain: a lunge that leaves husks Unstable.', { name: 'Fluorine Drain', dtype: 'energy', rider: { slow: { mult: 0.7, ms: 1200 }, expose: 2000 }, gesture: 'f' }) },
         }),
-        up('Intrusion', 2000, 'Adds Intrusion: the atom climbs inside a husk and tears it apart from within.', 'halo', {
-          add: { intrude: ab(36, 5000, { kind: 'bolt', look: 'orb', color: 0xff5a4e, speed: 520, size: 0.8 }, 'Intrusion: inside a husk, stealing its electrons.', { name: 'Intrusion', dtype: 'energy', rider: { pct: 0.06, weaken: { mult: 1.25, ms: 4000 } }, gesture: 'q' }) },
+        up('Bond', 2400, 'ABILITY — Bond: a bonded atom orbits the tower, ramming every husk it meets.', 'chains', {
+          active: { name: 'Bond', desc: 'A bonded atom orbits the tower, ramming every husk it meets.', cooldown: 25000, cast: ab(24, 300, { kind: 'aura', radius: 95, color: 0xfff3a0, look: 'orbit' }, 'A bonded atom on a double bond.', { name: 'Bond', rider: { knockback: 30 }, gesture: 'r' }) },
         }),
-        up('Stolen Electrons', 4900, 'Everything ×2. Intrusion leaves the husk weaker for longer.', 'sparks', {
-          mods: { '*': { damageMult: 2 }, intrude: { rider: { pct: 0.08, weaken: { mult: 1.35, ms: 6000 } } } },
+        up('Third Shell', 5800, 'Everything ×2.5. A third shell of electrons.', 'gears', {
+          mods: { '*': { damageMult: 2.5 }, electrons: { cooldownMult: 0.7, areaMult: 1.15 } },
         }),
-        up('Total Fission', 14000, 'Everything ×3. Intrusion tears a chunk of the husk\'s health away.', 'crown', {
-          mods: { '*': { damageMult: 3 }, intrude: { rider: { pct: 0.14, weaken: { mult: 1.5, ms: 8000 } } } },
+        up('Atomic Split', 15500, 'Everything ×3. Split in two: two chunks flung at a time; Bond holds a triple bond.', 'crown', {
+          mods: { '*': { damageMult: 3 }, cut: { countAdd: 1 } },
+          active: { name: 'Bond', desc: 'Two atoms on triple bonds orbit the tower, ramming every husk they meet.', cooldown: 20000, cast: ab(40, 250, { kind: 'aura', radius: 120, color: 0xfff3a0, look: 'orbit' }, 'Two bonded atoms.', { name: 'Bond', rider: { knockback: 45, stun: 300 }, gesture: 'r' }) },
+        }),
+      ]),
+      path('Large', 'Slam, clobber, swallow', [
+        up('Heavier Nucleus', 210, 'Cut Down +8 and blasts wider.', 'crystals', {
+          mods: { cut: { damageAdd: 8, areaMult: 1.25 } },
+        }),
+        up('Slam', 640, 'Adds Slam: the big atom pounds the ground round the tower.', 'scope', {
+          add: { slam: ab(16, 1800, { kind: 'aura', radius: 80, color: 0x4fc3ff }, 'Slam: the ground round the tower pounded.', { name: 'Slam', dtype: 'blast', rider: { knockback: 25 }, gesture: 'click' }) },
+        }),
+        up('Clobber', 2000, 'Slam leaves husks stunned and slowed.', 'gold-trim', {
+          mods: { slam: { rider: { stun: 400, slow: { mult: 0.6, ms: 2000 } } } },
+        }),
+        up('Consume', 5200, 'Everything ×2. Slam bites a share of a husk\'s health away.', 'halo', {
+          mods: { '*': { damageMult: 2 }, slam: { rider: { pct: 0.05 } } },
+        }),
+        up('Super-Size Me', 14500, 'Everything ×3. Slam fills the road and smashes husks back.', 'crown', {
+          mods: { '*': { damageMult: 3 }, slam: { areaMult: 1.6, rider: { knockback: 60, stun: 700 } } },
         }),
       ]),
     ],

@@ -3,6 +3,7 @@ import { Fighter } from '../../entities/Fighter';
 import { Husk, HuskWorld } from '../../invasion/Husk';
 import { BASIC_HUSK, HUSK_VARIANTS, HuskVariantDef, huskTextureKey } from '../../invasion/HuskVariants';
 import { Projectile } from '../../combat/Projectile';
+import { graftBoost, graftDamageMult, graftStacks, GRAFT_HP_MULT, GRAFT_MAX_STACKS } from '../../combat/SummonGraft';
 import { CastContext } from '../Ability';
 import {
   ANGERED_TONES, GOLD_TONES, NPC_TONES, ROT_TONES, SOUL, SPIRIT_TONES, SoulAmalgamBody,
@@ -1598,7 +1599,7 @@ export class SoulKit {
   }
 
   private effectiveDamage(rec: Amalgam, base: number, time: number): number {
-    return rec.carrionUntil > time ? Math.round(base * CARRION_DMG_MULT) : base;
+    return Math.round(base * (rec.carrionUntil > time ? CARRION_DMG_MULT : 1) * graftDamageMult(rec));
   }
 
   private amalgamTargets(owner: Owner): Fighter[] {
@@ -1954,7 +1955,7 @@ export class SoulKit {
     this.arena.showFloatingText(ox, oy - 46, '🧟 ALPHA JOINS YOU', '#cc88ff');
   }
 
-  private fireAlphaCone(from: Husk, target: Fighter, hitsCaster: boolean, antiHeal: boolean, owner: Owner = 'player'): void {
+  private fireAlphaCone(from: Husk, target: Fighter, hitsCaster: boolean, antiHeal: boolean, owner: Owner = 'player', dmgMult = 1): void {
     const scene = this.arena.scene;
     const base = Math.atan2(target.y - from.y, target.x - from.x);
     const spread = Phaser.Math.DegToRad(42);
@@ -1967,7 +1968,7 @@ export class SoulKit {
       this.soulShots.push({
         gfx: scene.add.graphics().setDepth(7), x: from.x, y: from.y,
         vx: Math.cos(ang) * SOUL_SHOT_SPEED, vy: Math.sin(ang) * SOUL_SHOT_SPEED,
-        damage: ALPHA_CONE_DAMAGE, owner, hitsCaster, antiHeal,
+        damage: Math.round(ALPHA_CONE_DAMAGE * dmgMult), owner, hitsCaster, antiHeal,
         tones: ROT_TONES, t: Math.random() * 6,
         expiresAt: scene.time.now + SOUL_SHOT_LIFETIME_MS,
       });
@@ -2011,7 +2012,7 @@ export class SoulKit {
       rec.alphaNextConeAt = time + ALPHA_CONE_INTERVAL_MS;
       if (this.arena.isInvasion) continue;
       const foe = rec.owner === 'player' ? this.arena.npc : this.arena.player;
-      if (foe.active && foe.hp > 0) this.fireAlphaCone(rec.husk, foe, false, false, rec.owner);
+      if (foe.active && foe.hp > 0) this.fireAlphaCone(rec.husk, foe, false, false, rec.owner, graftDamageMult(rec));
     }
   }
 
@@ -2155,7 +2156,8 @@ export class SoulKit {
     const tones = zRec ? ROT_TONES : this.tonesOf(owner);
     this.fx(owner).muzzleWisp(from.x + Math.cos(ang) * 14, from.y + Math.sin(ang) * 14, ang, 0.9, 7, tones);
     this.soulShots.push({
-      gfx: scene.add.graphics().setDepth(7), x: from.x, y: from.y, vx, vy, damage, owner,
+      gfx: scene.add.graphics().setDepth(7), x: from.x, y: from.y, vx, vy,
+      damage: aRec ? Math.round(damage * graftDamageMult(aRec)) : damage, owner,
       hitsCaster: !!zRec, tones, t: Math.random() * 6,
       expiresAt: scene.time.now + SOUL_SHOT_LIFETIME_MS,
     });
@@ -2554,5 +2556,72 @@ export class SoulKit {
       razed++;
     }
     return razed;
+  }
+
+  /**
+   * Splice's Graft (see `combat/SummonGraft.ts`). Changing sides goes the way Turn already does
+   * it: the body is taken off quietly and stood up again as the caster's amalgam (an Alpha as the
+   * caster's Alpha). The enemy's headstones become the caster's. Grave zombies hunt their own
+   * raiser, so the enemy's are turned into the caster's amalgams and the caster's own are left
+   * alone (boosting them would only hurt the caster). The Corpse Prince never turns. In Invasion
+   * the other side is a co-op ally, so only the caster's own are grafted.
+   */
+  graftSummons(
+    x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun = false,
+  ): number {
+    const inside = (px: number, py: number): boolean => Phaser.Math.Distance.Between(x, y, px, py) <= radius;
+    const coop = this.arena.isInvasion;
+    const now = this.arena.scene.time.now;
+    let n = 0;
+    if (!coop) {
+      for (const g of this.graves) {
+        if (g.owner === caster || !inside(g.x, g.y)) continue;
+        report?.(g.x, g.y, true);
+        n++;
+        if (dryRun) continue;
+        g.owner = caster;
+        g.nextSpawnAt = now + GRAVE_SPAWN_INTERVAL_MS;
+        this.fx(caster).bloom(g.x, g.y + 6, 26, 8, 4, this.tonesOf(caster));
+      }
+      for (const gz of [...this.graveZombies]) {
+        const h = gz.husk;
+        if (gz.owner === caster || !h.active || h.hp <= 0 || !inside(h.x, h.y)) continue;
+        report?.(h.x, h.y, true);
+        n++;
+        if (dryRun) continue;
+        const corpse: Corpse = { maxHp: h.maxHp, variant: gz.variant.id !== 'basic' ? gz.variant : undefined, angered: gz.angered || undefined };
+        const hx = h.x, hy = h.y, hp = h.hp;
+        this.removeGraveZombieQuietly(gz);
+        this.spawnAmalgam(caster, corpse, { x: hx, y: hy, hp, quiet: true });
+      }
+    }
+    for (const rec of [...this.amalgams]) {
+      const h = rec.husk;
+      if (!h.active || h.hp <= 0 || !inside(h.x, h.y)) continue;
+      if (rec.owner !== caster) {
+        if (coop || rec.prince) continue;
+        report?.(h.x, h.y, true);
+        n++;
+        if (dryRun) continue;
+        const hx = h.x, hy = h.y, hp = h.hp;
+        this.removeAmalgamQuietly(rec);
+        if (rec.isAlpha) {
+          this.spawnFriendlyAlpha(caster, { x: hx, y: hy, hp });
+        } else {
+          const corpse: Corpse = { maxHp: h.maxHp, variant: rec.variant.id !== 'basic' ? rec.variant : undefined, angered: rec.angered || undefined };
+          this.spawnAmalgam(caster, corpse, { x: hx, y: hy, hp, quiet: true });
+        }
+      } else if (dryRun) {
+        if (graftStacks(rec) < GRAFT_MAX_STACKS) { report?.(h.x, h.y, false); n++; }
+      } else if (graftBoost(rec)) {
+        h.maxHp *= GRAFT_HP_MULT;
+        h.hp *= GRAFT_HP_MULT;
+        h.biteDamage = this.effectiveDamage(rec, rec.dashUntil > 0 ? rec.dashBiteDamage : rec.baseBiteDamage, now);
+        report?.(h.x, h.y, false);
+        n++;
+      }
+    }
+    return n;
   }
 }

@@ -254,11 +254,6 @@ export interface NpcAiState {
   /** Blast is charge-gated inside HuntKit; its ability cooldown says nothing about that. */
   npcHuntBlastCharges?: number;
   playerBleeding?: boolean;
-  npcTimeRemainActive?: boolean;
-  npcTimeHaltActive?: boolean;
-  npcTimeBountyAuraActive?: boolean;
-  npcTimeBounty?: number;
-  npcTimeTimelessReady?: boolean;
   // Fate (alt-life)
   fateNpcHandTypes?: string[];
   /** FateKit.getNpcAiHints — the kit's read of its own synergies (dodge window, curse window, counter-aim). */
@@ -267,8 +262,6 @@ export interface NpcAiState {
   npcMetalHasFlail?: boolean;
   npcMetalFlailSwinging?: boolean;
   npcMetalBlood?: number;
-  // Gunpowder
-  npcGunpowderArsenalSize?: number;
   // Rubber
   npcRubberBounceFormActive?: boolean;
   npcRubberageActive?: boolean;
@@ -1694,9 +1687,6 @@ export class NpcOpponent extends Fighter {
     if (this.element.id === 'hunt') {
       return this.doHuntAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState, angleToTarget);
     }
-    if (this.element.id === 'sand') {
-      return this.doTimeAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState, angleToTarget);
-    }
     if (this.element.id === 'gravity') {
       return this.doGravityAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState, angleToTarget);
     }
@@ -1726,9 +1716,6 @@ export class NpcOpponent extends Fighter {
     }
     if (this.element.id === 'plasma') {
       return this.doPlasmaAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
-    }
-    if (this.element.id === 'gunpowder') {
-      return this.doGunpowderAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
     }
     if (this.element.id === 'rubber') {
       return this.doRubberAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
@@ -4612,48 +4599,6 @@ export class NpcOpponent extends Fighter {
     return null;
   }
 
-  private doTimeAbilities(
-    target: Fighter,
-    buildContext: (tX: number, tY: number) => CastContext,
-    time: number,
-    dist: number,
-    hpRatio: number,
-    aimX: number,
-    aimY: number,
-    aiState: NpcAiState,
-    angleToTarget: number,
-  ): string | null {
-    const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-    // Remain active: skip abilities (absorbing damage phase)
-    if (aiState.npcTimeRemainActive) return null;
-
-    if (!skipSpecials) {
-      // Always Noon — when charged
-      if (aiState.npcTimeTimelessReady) {
-        if (this.castAbility('time-timeless', buildContext(this.x, this.y))) return 'time-timeless';
-      }
-
-      // Remain — activate when HP is low
-      if (hpRatio < 0.40) {
-        if (this.castAbility('time-remain', buildContext(this.x, this.y))) return 'time-remain';
-      }
-
-      // Bounty — when bounty >= 2 and no aura active
-      const npcBounty = aiState.npcTimeBounty ?? 0;
-      if (npcBounty >= 2 && !aiState.npcTimeBountyAuraActive) {
-        if (this.castAbility('time-halt', buildContext(this.x, this.y))) return 'time-halt';
-      }
-
-      // Lasso — when at medium range
-      if (dist > 80 && dist < 400) {
-        if (this.castAbility('time-warp', buildContext(aimX, aimY))) return 'time-warp';
-      }
-    }
-
-    // Revolver auto-fire handled in TimeKit.update
-    return null;
-  }
-
   private doHuntAbilities(
     target: Fighter,
     buildContext: (tX: number, tY: number) => CastContext,
@@ -4882,47 +4827,6 @@ export class NpcOpponent extends Fighter {
     if (dist <= 130) {
       if (this.castAbility('plasma-burst', buildContext(aimX, aimY))) return 'plasma-burst';
     }
-
-    return null;
-  }
-
-  private doGunpowderAbilities(
-    _target: Fighter,
-    buildContext: (tX: number, tY: number) => CastContext,
-    time: number,
-    dist: number,
-    hpRatio: number,
-    aimX: number,
-    aimY: number,
-    aiState: NpcAiState,
-  ): string | null {
-    void time;
-    const skip = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-
-    if (!skip) {
-      // Keep building out the arsenal until full
-      if ((aiState.npcGunpowderArsenalSize ?? 0) < 3) {
-        if (this.castAbility('gunpowder-arsenal-expansion', buildContext(aimX, aimY))) return 'gunpowder-arsenal-expansion';
-      }
-
-      // BlunderBlast — open the vacuum cone toward the enemy when in range
-      if (dist < 500) {
-        if (this.castAbility('gunpowder-blunderblast', buildContext(aimX, aimY))) return 'gunpowder-blunderblast';
-      }
-
-      // Fire at Will as the main damage dump once weapons are equipped
-      if ((aiState.npcGunpowderArsenalSize ?? 0) > 0 && dist < 450) {
-        if (this.castAbility('gunpowder-fire-at-will', buildContext(aimX, aimY))) return 'gunpowder-fire-at-will';
-      }
-
-      // Explosive Retreat to bail out when low HP and the enemy is close
-      if (hpRatio < 0.35 && dist < 150) {
-        if (this.castAbility('gunpowder-explosive-retreat', buildContext(aimX, aimY))) return 'gunpowder-explosive-retreat';
-      }
-    }
-
-    // Musket Shot — steady filler damage
-    if (this.castAbility('gunpowder-musket-shot', buildContext(aimX, aimY))) return 'gunpowder-musket-shot';
 
     return null;
   }

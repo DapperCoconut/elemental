@@ -251,7 +251,7 @@ const subterfuge: ElementCodex = {
           { emoji: '🎵', name: 'Sound', description: 'A disco ball for 12 seconds, firing every 3 seconds for 10 damage.' },
           { emoji: '⚡', name: 'Electricity', description: 'Overcharged for 5 seconds: die inside the window and you come back at 25% health.' },
           { emoji: '🧪', name: 'Venom', description: 'Acid falls on the entire screen for 8 seconds at a quarter strength — 1.5 damage every half second, everywhere.' },
-          { emoji: '🪨', name: 'Earth · Oil · Ice · Time · Light · Echo · Math', description: 'Routed straight into those kits — a golem, the train, Frozen Solid without the frost, Always Noon, a Supernova, a direct Eclipse and 42.' },
+          { emoji: '🪨', name: 'Earth · Oil · Ice · Time · Light · Echo · Math', description: 'Routed straight into those kits — a golem, the train, Frozen Solid without the frost, Full Stop, a Supernova, a direct Eclipse and 42.' },
           { emoji: '🚫', name: 'Gunpowder · Rubber', description: 'No contract. The ultimate is spent and nothing happens.' },
         ],
       },

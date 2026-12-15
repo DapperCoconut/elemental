@@ -1,50 +1,68 @@
 import { Element } from './Element';
 import { Ability, CastContext } from './Ability';
+import type { TimeKit } from './kits/TimeKit';
+import { ownerOf } from './kits/KitModule';
 
-const timeBarrage: Ability = {
-  id: 'time-barrage',
-  name: 'Quick Shot',
-  description: 'Fire a revolver-style shot at the cursor (250ms cadence). 6-bullet magazine; auto-reloads in 3s. Bullets shift yellow→red as they age, dealing 12→15 damage over 2s. A fully aged round homes in on the enemy and coughs out a burst of low-damage shrapnel once a second.',
+const kit = (ctx: CastContext): TimeKit => ctx.kit<TimeKit>('sand');
+
+/**
+ * Time (element id `sand`) — revamped 2026-12-14 into an element that evolves. Damage dealt as
+ * Time unlocks the next era (Tribal → Future, banked between battles); Space steps between the
+ * eras already reached. Click and E change with the era; the time bubbles, the Anomaly and Full
+ * Stop are the same in every era. Everything lives in `TimeKit` (a registered kit) and its
+ * per-era arsenal, `TimeArsenal`. The era table is `data/TimeEras.ts`.
+ */
+
+export const TIME_EVOLUTION_TEXT =
+  'Evolution (passive): every point of damage you deal as Time counts toward the next era, and '
+  + 'what you reach stays reached between battles — Tribal, Farmer, Medieval, Viking, Roman, '
+  + 'Dynasty, Renaissance, Cowboy, World War, Modern, Future. Press Space to step to another era '
+  + 'you have unlocked. Each era has its own look, colour, Click and E — and a stopwatch on its back.';
+
+const timeStrike: Ability = {
+  id: 'time-strike',
+  name: 'Time Strike',
+  description: 'Your era\'s weapon. Tribal: spear throw. Farmer: a spinning scythe you call back. Medieval: helix wand bolts that hex. Viking: a charged hammer sweep that stuns. Roman: a spear thrust, plus a scutum and galea. Dynasty: three escalating shuriken. Renaissance: chain lightning. Cowboy: click a foe to lock on, then the rifle fires. World War: a spun-up machine gun. Modern: a combat drone. Future: a 3-charge laser rifle.',
   displayKey: 'Click',
   cooldown: 0,
-  cast(ctx: CastContext) { ctx.timeBarrage(ctx.targetX, ctx.targetY); },
+  cast(ctx: CastContext) { kit(ctx).doClick(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const timeWarp: Ability = {
-  id: 'time-warp',
-  name: 'Lasso',
-  description: 'Throw a lasso. On hit, yank the enemy back to where they were 3s ago, dropping puddles along the rope. Puddles slow 25% and charge Q. 3s CD.',
+const badTime: Ability = {
+  id: 'time-bad-time',
+  name: 'Bad Time',
+  description: 'Your era\'s heavy attack. Tribal: slingshot rocks. Farmer: a healing red sweep. Medieval: call your nearest bubble to the cursor. Viking: a crack that follows the cursor. Roman: a Trojan horse you burst out of. Dynasty: smoke bomb and orbiting shuriken. Renaissance: a Da Vinci tank. Cowboy: an exploding keg. World War: a rocket that pins them to the wall. Modern: 8 drone rockets. Future: an arc grenade (2 charges).',
   displayKey: 'E',
-  cooldown: 3000,
-  cast(ctx: CastContext) { ctx.timeWarp(ctx.targetX, ctx.targetY); },
-};
-
-const timeRemain: Ability = {
-  id: 'time-remain',
-  name: 'Remain',
-  description: '3s yellow aura: absorb all damage. Afterwards take 80%. Every 10 absorbed damage spawns a puddle. 12s CD.',
-  displayKey: 'R',
-  cooldown: 12000,
-  cast(ctx: CastContext) { ctx.timeRemain(); },
-};
-
-const timeHalt: Ability = {
-  id: 'time-halt',
-  name: 'Bounty',
-  description: 'Spend accumulated bounty (+1 per 5 dmg taken): drop a slowing aura on the enemy lasting (bounty) seconds. Slows 50%, doubles cooldowns, slows projectiles 15%. 10s CD.',
-  displayKey: 'F',
   cooldown: 10000,
-  cast(ctx: CastContext) { ctx.timeHalt(); },
+  cast(ctx: CastContext) { kit(ctx).doE(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const timeTimeless: Ability = {
-  id: 'time-timeless',
-  name: 'Always Noon',
-  description: 'Convert bounty to Time Energy (1 bounty = 1000ms toward 10s). If energy was already full before pressing, freeze the world for 5s; revolver becomes a 3-shot 25-dmg rifle whose beams resolve when time resumes.',
+const timeBubble: Ability = {
+  id: 'time-bubble',
+  name: 'Time Bubble',
+  description: 'A blue time bubble at the cursor (up to 3, 18s). Enemies inside move 50% slower, their cooldowns run at half speed and their shots crawl at a third of their speed. Anomaly flips a bubble yellow: then YOU move 50% faster in it, your cooldowns run 50% faster and your shots fly 3x as fast.',
+  displayKey: 'R',
+  cooldown: 6000,
+  cast(ctx: CastContext) { kit(ctx).doR(ownerOf(ctx), ctx.targetX, ctx.targetY); },
+};
+
+const anomaly: Ability = {
+  id: 'time-anomaly',
+  name: 'Anomaly',
+  description: 'Hold F to gather an arc of time in your hand; release to throw it (12 dmg) and send whoever it hits 2 seconds back in time. Bubbles it hits flip blue ⇄ yellow and are knocked forward. Held 2s it sharpens into a cusp: 18 dmg and Time Toxin (5s, each tick hits harder; faster in yellow bubbles, shorter in blue). A cusp bursts a bubble into a small one around you.',
+  displayKey: 'F',
+  cooldown: 5000,
+  cast(ctx: CastContext) { kit(ctx).doF(ownerOf(ctx), ctx.targetX, ctx.targetY); },
+};
+
+const fullStop: Ability = {
+  id: 'time-full-stop',
+  name: 'Full Stop',
+  description: 'Stop all time for 8 seconds. The enemy is frozen and cannot act; you keep acting, but nothing you do moves or lands until time resumes. When it does, every bubble explodes (15): yellow ones leave a fast Time Toxin (2 ticks/s, 5s), blue ones a long one (1 tick/s, 10s).',
   displayKey: 'Q',
   isUltimate: true,
-  cooldown: 0,
-  cast(ctx: CastContext) { ctx.timeTimeless(); },
+  cooldown: 45000,
+  cast(ctx: CastContext) { kit(ctx).doQ(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
 export const sandElement: Element = {
@@ -52,5 +70,5 @@ export const sandElement: Element = {
   name: 'Time',
   color: 0xffdd44,
   emoji: '⏳',
-  abilities: [timeBarrage, timeWarp, timeRemain, timeHalt, timeTimeless],
+  abilities: [timeStrike, badTime, timeBubble, anomaly, fullStop],
 };

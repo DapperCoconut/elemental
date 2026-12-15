@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { Fighter } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import { Projectile } from '../../combat/Projectile';
+import { GRAFT_HP_MULT, GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
 import type { CastContext } from '../Ability';
 import { BaseAvatar } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
@@ -130,6 +131,8 @@ interface HornShot {
 interface Kin {
   id: number; owner: Owner; kind: KinKind; x: number; y: number; hp: number; maxHp: number; walk: number;
   flash: number; hasteUntil: number; nextHit: number; born: number; ang: number; wob: number;
+  /** Splice's Graft took it: it hunts its new owner's foes on its own and fades at this time. */
+  graftUntil?: number;
 }
 interface KinCast {
   at: number; wardUntil: number; endAt: number; spawnIdx: number; blastR: number; hit: Set<Fighter>;
@@ -668,7 +671,7 @@ export class VoidKit implements KitModule {
       m.fire = Math.max(0, m.fire - dt * 6);
       const tg = this.hornTarget(m);
       if (tg) m.aim = Math.atan2(tg.y - m.y, tg.x - m.x);
-      const amt = HORN_STATS[m.kind].void;
+      const amt = HORN_STATS[m.kind].void * graftDamageMult(m);
       switch (m.kind) {
         case 'squid':
           if (tg && now >= m.nextAt) {
@@ -968,6 +971,11 @@ export class VoidKit implements KitModule {
 
   /** Where a creature is headed: the soul in a duel, the nearest husk in an Invasion. */
   private kinGoal(c: Kin): { x: number; y: number; husk: Fighter | null } | null {
+    if (c.graftUntil !== undefined) {
+      // A grafted creature has no march of its own: it walks onto the nearest foe and claws.
+      const h = this.nearestTarget(c.owner, c.x, c.y);
+      return h ? { x: h.x, y: h.y, husk: h } : null;
+    }
     const k = this.side(c.owner).kin;
     if (!k) return null;
     if (this.api.isInvasion) {
@@ -981,6 +989,7 @@ export class VoidKit implements KitModule {
     const now = this.now;
     for (const c of [...this.kin]) {
       c.flash = Math.max(0, c.flash - dt * 5);
+      if (c.graftUntil !== undefined && now >= c.graftUntil) { this.killKin(c, false); continue; }
       const st = KIN_STATS[c.kind];
       const goal = this.kinGoal(c);
       if (!goal) continue;
@@ -998,7 +1007,7 @@ export class VoidKit implements KitModule {
       } else if (now >= c.nextHit) {
         c.nextHit = now + KIN_HIT_EVERY;
         const victim = goal.husk ?? this.duelFoe(c.owner);
-        if (victim) this.hurt(c.owner, victim, st.dmg, c.x, c.y);
+        if (victim) this.hurt(c.owner, victim, st.dmg * graftDamageMult(c), c.x, c.y);
         const k = this.side(c.owner).kin;
         if (k && !goal.husk) k.soulHurt = 1;
         Sfx.playAt('claw', c.x, { rate: c.kind === 'titan' ? 0.7 : 1.3, volume: 0.25 });
@@ -1136,6 +1145,45 @@ export class VoidKit implements KitModule {
     for (const owner of BOTH) {
       const s = this.side(owner).saw;
       if (s && !keep(owner, s.x, s.y)) this.side(owner).saw = null;
+    }
+    return n;
+  }
+
+  /**
+   * Splice's Graft: horns and Kin creatures (the saw trails its owner and stays). An enemy creature
+   * leaves its march and hunts the caster's foes until its old march would have ended; its id is
+   * shifted the same way on both machines so `vd-ck` still finds it.
+   */
+  graftSummons(x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun?: boolean): number {
+    let n = 0;
+    const inRange = (px: number, py: number): boolean => Math.hypot(px - x, py - y) <= radius;
+    const own = (o: object): boolean => (dryRun ? graftStacks(o) < GRAFT_MAX_STACKS : graftBoost(o));
+    for (const m of this.summons) {
+      if (!inRange(m.x, m.y)) continue;
+      if (m.owner !== caster) {
+        if (!dryRun) { m.owner = caster; m.charge = 0; }
+        n++; report?.(m.x, m.y, true);
+      } else if (own(m)) {
+        n++; report?.(m.x, m.y, false);
+      }
+    }
+    for (const c of this.kin) {
+      if (!inRange(c.x, c.y)) continue;
+      if (c.owner !== caster) {
+        if (!dryRun) {
+          const k = this.side(c.owner).kin;
+          c.graftUntil = Math.max(this.now + 4000, k ? k.endAt : this.now + 8000);
+          c.owner = caster;
+          c.id += 100000;
+          c.hasteUntil = 0;
+          c.nextHit = 0;
+        }
+        n++; report?.(c.x, c.y, true);
+      } else if (own(c)) {
+        if (!dryRun) { c.hp *= GRAFT_HP_MULT; c.maxHp *= GRAFT_HP_MULT; }
+        n++; report?.(c.x, c.y, false);
+      }
     }
     return n;
   }

@@ -124,9 +124,9 @@ this.[element]Kit.handleInput(dt);
 this.[element]Kit.update(dt);
 ```
 
-### Quantum and the `playerIs` gate
+### Quantum (Splice) and the `playerIs` gate
 
-Quantum carries several elements live at once. In ArenaScene a per-element gate is **`this.playerIs('x')`, never
+Quantum — renamed **Splice**, id still `quantum`, with its own five on RMB (`SpliceKit`) — carries several elements live at once. In ArenaScene a per-element gate is **`this.playerIs('x')`, never
 `this.elementId === 'x'`** (only the `handleInput` chain and the speed-mult chain read `elementId`). Kit adapters
 report `liveElementFor('x')`, `hasUpgradeFor`, `masteryBindFor`, and read keys via `arena.keyFor('x', key)` /
 `arena.pointerFor('x')`. Read `docs/claude/quantum.md` before touching Quantum, a kit adapter, or any
@@ -142,7 +142,7 @@ element gate.
 
 `castSkipChance` in difficulty presets causes lower-difficulty NPCs to randomly skip special abilities. `aimOffsetDeg` adds angular error to hitscan calculations.
 
-**Bot synergy contract** (mandatory for every new or reworked element): every kit has internal synergies — casts only worth making because of something else the kit already put on the field (Fear's Gaze and Grasp do nothing without a phobia standing where the target is; its slasher cuts down an own phobia for speed). Bots must execute these deliberately, not by accident:
+**Bot synergy contract** (mandatory for every new or reworked element): every kit has internal synergies — casts only worth making because of something else the kit already put on the field (Fear's jumpscare only exists inside its own dark; smoking its own cage traps the target in that dark). Bots must execute these deliberately, not by accident:
 
 - The **kit** computes each opportunity owner-side (a cast position or a "combo is live" read). The kit owns the geometry and upgrade checks; the AI never re-derives either. Reads must be side-effect-free. Registered kits read them directly in `bot()`; legacy kits publish them as `NpcAiState` fields.
 - The bot (`bot()` / `do[Element]Abilities`) checks opportunities **first**, before its generic rotation.

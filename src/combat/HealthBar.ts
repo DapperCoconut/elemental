@@ -16,7 +16,7 @@ export class HealthBar {
     this.graphics.setDepth(10);
   }
 
-  update(x: number, y: number, hp: number, shieldHp = 0, chargeRatio = 0, clottedHp = 0, weakHp = 0, chargeColor = 0xffdd00, sapHp = 0, goldHp = 0, temperedHp = 0, moneyPerHp = 0, rush = false): void {
+  update(x: number, y: number, hp: number, shieldHp = 0, chargeRatio = 0, clottedHp = 0, weakHp = 0, chargeColor = 0xffdd00, sapHp = 0, goldHp = 0, temperedHp = 0, moneyPerHp = 0, rush = false, frailHp = 0): void {
     this.graphics.clear();
     if (!this.visible) return;
     if (moneyPerHp > 0) { this.drawMoney(x, y, hp * moneyPerHp, shieldHp, chargeRatio, chargeColor); return; }
@@ -52,6 +52,19 @@ export class HealthBar {
     this.graphics.fillRect(bx, by, this.barW * ratio, this.barH);
 
     let fillEnd = ratio;
+
+    // Frail health (Atom's Muscle Tear): the last stretch of real health, turned blood red — it
+    // takes extra damage. Drawn over the end of the health fill, not after it.
+    if (frailHp > 0 && safeHp > 0) {
+      const fr = Math.min(frailHp, safeHp) / span;
+      const fx = bx + this.barW * (ratio - fr);
+      this.graphics.fillStyle(0x8a0010, 1);
+      this.graphics.fillRect(fx, by, this.barW * fr, this.barH);
+      this.graphics.fillStyle(0xd8283c, 0.9);
+      this.graphics.fillRect(fx, by, this.barW * fr, 2);
+      this.graphics.fillStyle(0x3a0006, 1);
+      this.graphics.fillRect(fx, by, 1, this.barH);
+    }
 
     // Clotted HP (dark red — Metal R+ Blood Clottage). Part of your health, not
     // a bonus: drawn right after normal HP, turning that slice of the bar dark red.

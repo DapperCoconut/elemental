@@ -4,10 +4,10 @@ import { behavior, cast, cut, effect, enlightened, fade, flat, gain, gene, linea
 /**
  * Powderhorn — Gunpowder's gene tree.
  *
- * A soldier's drill book in three columns: **Musketry** (Musket Shot's reload rhythm and the
- * BlunderBlast cough-back), **Armoury** (Arsenal Expansion and Fire at Will — a bigger, faster
- * volley) and **Retreat** (Explosive Retreat as a real defensive tool: blast shields, smoke,
- * and a rally drum that gets you back up).
+ * A soldier's drill book in three columns: **Musketry** (Fire!'s reload rhythm and the Fire at
+ * Will! line), **Armoury** (Cannon Barrage and Mortar Battery — the artillery park) and
+ * **Retreat** (Powder Slam as a real defensive tool: blast shields, smoke, and a rally drum that
+ * gets you back up). Ability names updated for the 2026-12-14 revamp; the slots are unchanged.
  */
 export const GUNPOWDER_GENE_TREE: GeneTree = {
   element: 'gunpowder',
@@ -17,7 +17,7 @@ export const GUNPOWDER_GENE_TREE: GeneTree = {
     /** Rifled Barrel: a musket ball that spins leaves a wound that stays open. */
     gene({
       id: 'gene-gunpowder-rifled-barrel', name: 'Rifled Barrel', tier: 0, col: 0,
-      text: 'Musket Shot casts make the foe take +2% damage for 1.2s',
+      text: 'Fire! casts make the foe take +2% damage for 1.2s',
       maxLevel: 5, cost: linear(3, 2),
       grant: cast('click', (lv) => ({ damageMult: gain(0.02)(lv), ms: 1200 })),
       mastery: {
@@ -29,12 +29,12 @@ export const GUNPOWDER_GENE_TREE: GeneTree = {
     /** Quartermaster: drawing a new weapon squares the rest of the kit away. */
     gene({
       id: 'gene-gunpowder-quartermaster', name: 'Quartermaster', tier: 0, col: 1,
-      text: 'Arsenal Expansion casts shave 300ms off every other cooldown',
+      text: 'Cannon Barrage casts shave 300ms off every other cooldown',
       maxLevel: 4, cost: linear(4, 2),
       grant: cast('f', (lv) => ({ refundOthers: flat(300)(lv) })),
       mastery: {
         name: 'Spoils of War', cost: 10,
-        text: 'Arsenal Expansion casts also strap on 15 shield',
+        text: 'Cannon Barrage casts also strap on 15 shield',
         grant: onCast('f', { shield: 15 }),
       },
     }),
@@ -55,12 +55,12 @@ export const GUNPOWDER_GENE_TREE: GeneTree = {
     /** Ramrod Rhythm: each musket fired keeps the drill moving. */
     gene({
       id: 'gene-gunpowder-ramrod-rhythm', name: 'Ramrod Rhythm', tier: 1, col: 0, needs: ['gene-gunpowder-rifled-barrel'],
-      text: 'Musket Shot casts shave 60ms off every other cooldown',
+      text: 'Fire! casts shave 60ms off every other cooldown',
       maxLevel: 4, cost: linear(5, 3),
       grant: cast('click', (lv) => ({ refundOthers: flat(60)(lv) })),
       mastery: {
         name: 'Hot Barrels', cost: 14,
-        text: 'Musket Shot casts give +8% move speed for 1s — fire, step, fire',
+        text: 'Fire! casts give +8% move speed for 1s — fire, step, fire',
         grant: onCast('click', { speedMult: 1.08, ms: 1000 }),
       },
     }),
@@ -68,24 +68,24 @@ export const GUNPOWDER_GENE_TREE: GeneTree = {
     gene({
       id: 'gene-gunpowder-volley-drill', name: 'Volley Drill', tier: 1, col: 1,
       needs: ['gene-gunpowder-quartermaster', 'gene-gunpowder-rifled-barrel'],
-      text: 'Fire at Will casts make the foe take +4% damage for 2.5s',
+      text: 'Mortar Battery casts make the foe take +4% damage for 2.5s',
       maxLevel: 4, cost: linear(5, 3),
       grant: cast('r', (lv) => ({ damageMult: gain(0.04)(lv), ms: 2500 })),
       mastery: {
         name: 'Broadside', cost: 14,
-        text: 'Fire at Will casts also blow powder smoke into everything within 110px for 16',
+        text: 'Mortar Battery casts also blow powder smoke into everything within 110px for 16',
         grant: onCast('r', { burst: { damage: 16, radius: 110 } }),
       },
     }),
     /** Blast Shield: Explosive Retreat throws a plate up between you and the blast. */
     gene({
       id: 'gene-gunpowder-blast-shield', name: 'Blast Shield', tier: 1, col: 2, needs: ['gene-gunpowder-powder-burns'],
-      text: 'Explosive Retreat casts grant 6 shield',
+      text: 'Powder Slam casts grant 6 shield',
       maxLevel: 4, cost: linear(5, 3),
       grant: cast('e', (lv) => ({ shield: flat(6)(lv) })),
       mastery: {
         name: 'Smoke Cloak', cost: 14,
-        text: 'Explosive Retreat casts give +25% move speed for 2s',
+        text: 'Powder Slam casts give +25% move speed for 2s',
         grant: onCast('e', { speedMult: 1.25, ms: 2000 }),
       },
     }),
@@ -106,12 +106,12 @@ export const GUNPOWDER_GENE_TREE: GeneTree = {
     /** Armoury: a well-kept rack sometimes hands you a loaded volley straight back. */
     gene({
       id: 'gene-gunpowder-armoury', name: 'Armoury', tier: 2, col: 1, needs: ['gene-gunpowder-volley-drill'],
-      text: 'Fire at Will casts have a 7% chance to come straight back off cooldown',
+      text: 'Mortar Battery casts have a 7% chance to come straight back off cooldown',
       maxLevel: 3, cost: linear(9, 4),
       grant: cast('r', (lv) => ({ refundSelfChance: flat(0.07)(lv) })),
       mastery: {
         name: 'Powder Monkey', cost: 18,
-        text: 'Fire at Will casts also shave 600ms off every other cooldown',
+        text: 'Mortar Battery casts also shave 600ms off every other cooldown',
         grant: onCast('r', { refundOthers: 600 }),
       },
     }),
@@ -132,12 +132,12 @@ export const GUNPOWDER_GENE_TREE: GeneTree = {
     /** Swallowed Shot: BlunderBlast's vacuum opens more often. */
     gene({
       id: 'gene-gunpowder-swallowed-shot', name: 'Swallowed Shot', tier: 3, col: 0, needs: ['gene-gunpowder-match-cord'],
-      text: '−5% BlunderBlast (ultimate) cooldown',
+      text: '−5% Fire at Will! (ultimate) cooldown',
       maxLevel: 3, cost: linear(12, 4),
       grant: stat((lv) => ({ ultimateCooldownMult: cut(0.05)(lv) })),
       mastery: {
         name: 'Gutful of Lead', cost: 24,
-        text: 'BlunderBlast casts make the foe take +15% damage for 5s — long enough for the cough-back',
+        text: 'Fire at Will! casts make the foe take +15% damage for 5s — long enough for the powder men to go off',
         grant: onCast('q', { damageMult: 1.15, ms: 5000 }),
       },
     }),
@@ -157,7 +157,7 @@ export const GUNPOWDER_GENE_TREE: GeneTree = {
     /** Retreat in Good Order: falling back is how you live to reload. */
     gene({
       id: 'gene-gunpowder-good-order', name: 'Retreat in Good Order', tier: 3, col: 2, needs: ['gene-gunpowder-dug-in'],
-      text: 'Explosive Retreat casts heal 4 HP',
+      text: 'Powder Slam casts heal 4 HP',
       maxLevel: 3, cost: linear(12, 4),
       grant: cast('e', (lv) => ({ heal: flat(4)(lv) })),
       mastery: {

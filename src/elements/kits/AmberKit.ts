@@ -4,6 +4,7 @@ import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
 import { BaseAvatar, TAU } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
+import { GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
 import type { KitArenaApi, KitBot, KitModule, Owner } from './KitModule';
 import {
   AmberAvatar, AmberColorFn, RuneKind,
@@ -668,7 +669,7 @@ export class AmberKit implements KitModule {
         if (now >= m.tickAt) {
           m.tickAt = now + MOSK_TICK_MS;
           m.ticks++;
-          if (this.simulates(m.owner)) m.drained += this.hurt(m.owner, t, MOSK_TICK_DMG, m.x, m.y);
+          if (this.simulates(m.owner)) m.drained += this.hurt(m.owner, t, MOSK_TICK_DMG * graftDamageMult(m), m.x, m.y);
           else m.drained += MOSK_TICK_DMG;
           if (m.ticks >= MOSK_TICKS) { m.phase = 'back'; this.sfx(m.owner, 'drone-buzz', m.x, 2, 0.2); }
         }
@@ -754,7 +755,7 @@ export class AmberKit implements KitModule {
             for (const t of this.targetsOf(p.owner)) {
               if (Math.hypot(t.x - p.x, t.y - p.y) > PTERO_HIT_R + this.bodyR(t)) continue;
               p.hit = true;
-              this.hurt(p.owner, t, PTERO_DMG, p.x, p.y);
+              this.hurt(p.owner, t, PTERO_DMG * graftDamageMult(p), p.x, p.y);
               this.sfx(p.owner, 'claw', t.x, 1, 0.5);
               this.shake(80, 0.003);
               break;
@@ -844,7 +845,7 @@ export class AmberKit implements KitModule {
           const near = pk.raptors.some((r) => Math.hypot(r.x - t.x, r.y - t.y) <= RAPTOR_CONTACT + this.bodyR(t));
           if (!near || now < (pk.tickAt.get(t) ?? 0)) continue;
           pk.tickAt.set(t, now + RAPTOR_TICK_MS);
-          this.hurt(pk.owner, t, RAPTOR_DPS * RAPTOR_TICK_MS / 1000, t.x, t.y);
+          this.hurt(pk.owner, t, RAPTOR_DPS * RAPTOR_TICK_MS / 1000 * graftDamageMult(pk), t.x, t.y);
         }
       }
       const b = this.api.bounds;
@@ -886,7 +887,7 @@ export class AmberKit implements KitModule {
         if (tr.hit.has(t) || t.y < y0 - 10 || t.y > y1 + 10) continue;
         if (Math.abs(t.x - (tr.x + tr.dir * 20 * tr.scale)) > 50 * tr.scale) continue;
         tr.hit.add(t);
-        this.hurt(tr.owner, t, TRIKE_DMG, tr.x, t.y);
+        this.hurt(tr.owner, t, TRIKE_DMG * graftDamageMult(tr), tr.x, t.y);
         const side = tr.top ? -1 : 1;
         this.knock(t, tr.dir * TRIKE_KNOCK, side * 40, tr.owner);
         this.sfx(tr.owner, 'hit-heavy', t.x, 0.6, 0.7);
@@ -940,7 +941,7 @@ export class AmberKit implements KitModule {
           if (Math.abs(t.y - st.y) > STEGO_BAND + this.bodyR(t) * 0.5) continue;
           if (Math.abs(t.x - st.edgeX) > reach) continue;
           st.hit.add(t);
-          this.hurt(st.owner, t, STEGO_DMG, t.x, st.y);
+          this.hurt(st.owner, t, STEGO_DMG * graftDamageMult(st), t.x, st.y);
           this.sfx(st.owner, 'hit-heavy', t.x, 0.9, 0.55);
         }
       }
@@ -954,6 +955,61 @@ export class AmberKit implements KitModule {
         if (t) st.y = Phaser.Math.Clamp(t.y, b.top + 30, b.bottom - 30);
       }
     }
+  }
+
+  // ── Splice's Graft ─────────────────────────────────────────────────────────
+
+  /**
+   * Splice's Graft on the bone dinosaurs and moskeeters (none of them has health, so a graft on
+   * your own is damage only). An enemy one in the circle turns on its summoner's foes: target
+   * locks and hit lists are cleared, a latched moskeeter lets go (and what it drank is lost). A
+   * raptor pack goes over whole if any of it is inside; a stegosaurus by its tail.
+   */
+  graftSummons(x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun?: boolean): number {
+    let n = 0;
+    const take = (o: { owner: Owner }, px: number, py: number, flip: () => void): void => {
+      if (o.owner !== caster) {
+        if (!dryRun) { o.owner = caster; flip(); }
+        report?.(px, py, true);
+        n++;
+      } else if (dryRun ? graftStacks(o) < GRAFT_MAX_STACKS : graftBoost(o)) {
+        report?.(px, py, false);
+        n++;
+      }
+    };
+    for (const m of this.mosks) {
+      if (Math.hypot(m.x - x, m.y - y) > radius + 8) continue;
+      take(m, m.x, m.y, () => {
+        m.target = null;
+        m.drained = 0;
+        m.ticks = 0;
+        if (m.phase === 'latch') m.phase = 'out';
+      });
+    }
+    for (const p of this.pteros) {
+      if (Math.hypot(p.x - x, p.y - y) > radius + PTERO_HIT_R * 0.6) continue;
+      take(p, p.x, p.y, () => { p.diveAt = 0; p.hit = false; p.nextDiveAt = this.now + 400; });
+    }
+    for (const pk of this.packs) {
+      const r = pk.raptors.find((q) => Math.hypot(q.x - x, q.y - y) <= radius + RAPTOR_CONTACT * 0.5);
+      if (!r) continue;
+      take(pk, r.x, r.y, () => { pk.target = this.nearestTarget(caster); pk.tickAt = new Map(); });
+    }
+    for (const tr of this.trikes) {
+      if (Math.hypot(tr.x - x, tr.y - y) > radius + 50 * tr.scale) continue;
+      take(tr, tr.x, tr.y, () => { tr.hit = new Set(); });
+    }
+    for (const st of this.stegos) {
+      // Nearest point of the tail (edge → tip) to the centre.
+      const tip = st.edgeX + st.dir * this.stegoReach(st);
+      const lo = Math.min(st.edgeX, tip);
+      const hi = Math.max(st.edgeX, tip);
+      const px = Phaser.Math.Clamp(x, lo, hi);
+      if (Math.hypot(px - x, st.y - y) > radius + STEGO_BAND) continue;
+      take(st, px, st.y, () => { st.hit = new Set(); });
+    }
+    return n;
   }
 
   // ── F: Ponder ──────────────────────────────────────────────────────────────

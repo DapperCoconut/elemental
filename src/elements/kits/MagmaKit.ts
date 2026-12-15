@@ -14,6 +14,7 @@ import {
 } from './MagmaPirateVisuals';
 import type { BaseAvatar } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
+import { GRAFT_HP_MULT, GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
 import { CelebrationFx, candyPool, wrappedCandy, RAINBOW } from './skins/CelebrationFx';
 
 type Owner = 'player' | 'npc';
@@ -211,6 +212,8 @@ interface Cannon {
 
 interface Ball {
   owner: Owner;
+  /** Graft damage multiplier of the ship that fired it. */
+  mult?: number;
   x0: number;
   y0: number;
   tx: number;
@@ -236,6 +239,8 @@ interface Ship {
   x: number;
   y: number;
   hp: number;
+  /** Raised above SHIP_HP by Splice's Graft. */
+  maxHp?: number;
   seed: number;
   riseFrom: number;
   flashUntil: number;
@@ -928,7 +933,7 @@ export class MagmaKit {
       const whole = Math.floor(c.burnAcc);
       if (whole > 0) {
         c.burnAcc -= whole;
-        this.strike(c.owner, h, whole);
+        this.strike(c.owner, h, whole * graftDamageMult(c));
       }
       // …lava wherever they are standing…
       if (time >= c.nextPoolAt) {
@@ -965,7 +970,7 @@ export class MagmaKit {
     this.api.scene.cameras.main.shake(320, 0.01);
     for (const t of this.targetsOf(c.owner)) {
       if (t !== h && Phaser.Math.Distance.Between(h.x, h.y, t.x, t.y) > CORE_BLAST_R) continue;
-      this.strike(c.owner, t, CORE_BLAST_DMG, { aoe: true });
+      this.strike(c.owner, t, CORE_BLAST_DMG * graftDamageMult(c), { aoe: true });
       this.api.spawnHitFlash(t.x, t.y, this.col(c.owner)(MAG.white));
       if (t !== h) this.shove(t, Math.atan2(t.y - h.y, t.x - h.x), CORE_BLAST_SHOVE);
     }
@@ -1175,6 +1180,7 @@ export class MagmaKit {
     this.balls.push({
       owner, x0: mx, y0: my, tx: this.clampX(aim.x), ty: this.clampY(aim.y),
       from: time, landAt: time + BALL_FLIGHT_MS, seed: Math.random() * 999,
+      mult: graftDamageMult(ship),
     });
     const fx = this.fx(owner);
     fx.erupt(mx, my, 40, MAG.white);
@@ -1195,7 +1201,7 @@ export class MagmaKit {
     this.api.scene.cameras.main.shake(220, 0.008);
     for (const t of this.targetsOf(b.owner)) {
       if (Phaser.Math.Distance.Between(b.tx, b.ty, t.x, t.y) > BALL_R) continue;
-      this.strike(b.owner, t, BALL_DMG, { aoe: true });
+      this.strike(b.owner, t, BALL_DMG * (b.mult ?? 1), { aoe: true });
       this.api.spawnHitFlash(t.x, t.y, this.col(b.owner)(MAG.gold));
       this.shove(t, Math.atan2(t.y - b.ty, t.x - b.tx), BALL_SHOVE);
     }
@@ -1291,7 +1297,7 @@ export class MagmaKit {
         if (Phaser.Math.Distance.Between(a.x, a.y, t.x, t.y) > ANCHOR_HIT_R) continue;
         if (time < (a.hitAt.get(t) ?? 0)) continue;
         a.hitAt.set(t, time + ANCHOR_HIT_GAP_MS);
-        this.strike(owner, t, ANCHOR_DMG);
+        this.strike(owner, t, ANCHOR_DMG * graftDamageMult(ship));
         this.api.spawnHitFlash(t.x, t.y, this.col(owner)(MAG.white));
         this.shove(t, a.ang, ANCHOR_SHOVE);
         this.fx(owner).erupt(t.x, t.y, 30, MAG.gold);
@@ -1524,7 +1530,7 @@ export class MagmaKit {
       if (rise < 1) meltPuddle(g, tint, ship.x, ship.y, SHIP_W * 0.42, 1 - rise * 0.6, this.vizT, ship.seed);
       const flash = ship.flashUntil > time ? (ship.flashUntil - time) / 110 : 0;
       galleon(g, tint, ship.x, ship.y + (1 - rise) * 10, SHIP_W, SHIP_H, this.vizT,
-        ship.hp / SHIP_HP, ship.seed, 'hull', rise, flash);
+        ship.hp / (ship.maxHp ?? SHIP_HP), ship.seed, 'hull', rise, flash);
       if (rise < 1) continue;
 
       const f = this.fighter(owner);
@@ -1553,10 +1559,10 @@ export class MagmaKit {
       const tint = this.col(owner);
       const rise = Phaser.Math.Clamp((time - ship.riseFrom) / RISE_MS, 0, 1);
       galleon(g, tint, ship.x, ship.y + (1 - rise) * 10, SHIP_W, SHIP_H, this.vizT,
-        ship.hp / SHIP_HP, ship.seed, 'rig', rise);
+        ship.hp / (ship.maxHp ?? SHIP_HP), ship.seed, 'rig', rise);
       if (rise < 1) continue;
       // The hull's gauge, over the quarterdeck.
-      pressureGauge(g, tint, ship.x, ship.y - SHIP_H / 2 - 6, 96, ship.hp / SHIP_HP, MAG.gold);
+      pressureGauge(g, tint, ship.x, ship.y - SHIP_H / 2 - 6, 96, ship.hp / (ship.maxHp ?? SHIP_HP), MAG.gold);
 
       const a = ship.anchor;
       const hx = ship.x + HAWSE_AT[0], hy = ship.y + HAWSE_AT[1];
@@ -1711,7 +1717,7 @@ export class MagmaKit {
       description: this.aboard('player', p)
         ? `The hull takes every hit meant for you while you stand on it, and stops enemy shots. Click a gun you are standing by to light its fuse: each covers a third of the arena for ${BALL_DMG} and leaves lava. Blast the anchor to send it swinging on its chain for ${ANCHOR_DMG}.`
         : `Still afloat, still stopping shots, burning down ${SHIP_DECAY_PER_S} a second. Walk back onto the deck to man the guns; the anchor can be blasted from anywhere.`,
-      count: Math.max(0, Math.round(ship.hp)), suffix: ` / ${SHIP_HP}`, priority: 102,
+      count: Math.max(0, Math.round(ship.hp)), suffix: ` / ${Math.round(ship.maxHp ?? SHIP_HP)}`, priority: 102,
     } : null);
 
     // The victim side: hostile lava under the local player's feet, and a hostile core on them.
@@ -1906,7 +1912,7 @@ export class MagmaKit {
       const erupting = mine.find((c) => c.eruptUntil > 0);
       if (erupting) return Phaser.Math.Clamp((erupting.eruptUntil - time) / CORE_ERUPT_MS, 0, 1);
     }
-    if (abilityId === 'magma-limoncello' && s.ship) return Phaser.Math.Clamp(s.ship.hp / SHIP_HP, 0, 1);
+    if (abilityId === 'magma-limoncello' && s.ship) return Phaser.Math.Clamp(s.ship.hp / (s.ship.maxHp ?? SHIP_HP), 0, 1);
     return p.getCooldownRatio(abilityId);
   }
 
@@ -1940,6 +1946,42 @@ export class MagmaKit {
       razed++;
     }
     return razed;
+  }
+
+  /**
+   * Splice's Graft (see `combat/SummonGraft.ts`). Same scope as `purgeSummons`: cores and the
+   * ship. Neither changes sides: a core is clamped onto a body (it would burn whoever wears
+   * it, caster included), and the ship is the owner's vehicle (its hull soaks the owner's
+   * hits, one per side). The caster's own core is grafted for damage (its shell is a fuse,
+   * not health); the caster's own ship for hull and guns.
+   */
+  graftSummons(
+    x: number, y: number, radius: number, caster: 'player' | 'npc',
+    report?: (px: number, py: number, converted: boolean) => void,
+    dryRun?: boolean,
+  ): number {
+    let n = 0;
+    const boost = (obj: object): boolean =>
+      dryRun ? graftStacks(obj) < GRAFT_MAX_STACKS : graftBoost(obj);
+    for (const c of this.cores) {
+      if (c.owner !== caster || Phaser.Math.Distance.Between(x, y, c.host.x, c.host.y) > radius) continue;
+      if (!boost(c)) continue;
+      report?.(c.host.x, c.host.y, false);
+      n++;
+    }
+    const ship = this.side(caster).ship;
+    if (ship) {
+      const cx = Phaser.Math.Clamp(x, ship.x - SHIP_W / 2, ship.x + SHIP_W / 2);
+      if (Phaser.Math.Distance.Between(x, y, cx, ship.y) <= radius && boost(ship)) {
+        if (!dryRun) {
+          ship.maxHp = (ship.maxHp ?? SHIP_HP) * GRAFT_HP_MULT;
+          ship.hp *= GRAFT_HP_MULT;
+        }
+        report?.(cx, ship.y, false);
+        n++;
+      }
+    }
+    return n;
   }
 }
 

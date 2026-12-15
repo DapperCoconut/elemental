@@ -55,8 +55,6 @@ export function updateArenaHud(arena: ArenaScene, time: number, delta: number): 
       entry.fill.setSize(entry.maxWidth * arena.magnetKit.getMagLevCooldownRatio(), entry.fill.height);
     } else if (arena.playerIs('magnet') && entry.abilityId.startsWith('magnet-')) {
       entry.fill.setSize(entry.maxWidth * arena.magnetKit.getBarRatio(entry.abilityId), entry.fill.height);
-    } else if (entry.abilityId === 'time-bomb') {
-      entry.fill.setSize(entry.maxWidth * arena.timeKit.getBombCooldownRatio(time), entry.fill.height);
     } else if (entry.abilityId === 'echo-bloom') {
       entry.fill.setSize(entry.maxWidth * arena.echoKit.getBloomCooldownRatio(time), entry.fill.height);
     } else if (entry.abilityId === 'killer-kebab') {
@@ -67,8 +65,6 @@ export function updateArenaHud(arena: ArenaScene, time: number, delta: number): 
       entry.fill.setSize(entry.maxWidth * arena.creationKit.getMortarCooldownRatio(time), entry.fill.height);
     } else if (entry.abilityId === 'atom-nhilego') {
       entry.fill.setSize(entry.maxWidth * arena.rubberKit.getAtomNhilegoCooldownRatio(time), entry.fill.height);
-    } else if (entry.abilityId === 'overload') {
-      entry.fill.setSize(entry.maxWidth * arena.gunpowderKit.getOverloadCooldownRatio(time), entry.fill.height);
     } else if (entry.abilityId === 'plague-pal') {
       entry.fill.setSize(entry.maxWidth * arena.growthKit.getPalCooldownRatio(), entry.fill.height);
     } else if (entry.abilityId === 'hijack' || entry.abilityId === 'sub-cutter') {
@@ -200,16 +196,6 @@ export function updateArenaHud(arena: ArenaScene, time: number, delta: number): 
       } else {
         entry.fill.setSize(entry.maxWidth * arena.player.getCooldownRatio('grav-bomb'), entry.fill.height);
       }
-    } else if (entry.abilityId === 'time-remain' && arena.timeKit.isRemainPurgeLocked()) {
-      entry.fill.setFillStyle(0x555555, 0.6);
-      entry.fill.setSize(entry.maxWidth, entry.fill.height);
-      if (!entry.lockedIcon) {
-        entry.lockedIcon = arena.add.text(
-          entry.fill.x, entry.fill.y, '🔒',
-          { fontSize: '10px', fontFamily: 'Arial' },
-        ).setOrigin(0.5).setDepth(entry.fill.depth + 1);
-      }
-      entry.lockedIcon.setPosition(entry.fill.x, entry.fill.y);
     } else {
       entry.fill.setSize(entry.maxWidth * arena.player.getCooldownRatio(entry.abilityId, entry.ability), entry.fill.height);
     }

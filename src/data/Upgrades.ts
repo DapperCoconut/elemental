@@ -447,46 +447,6 @@ export const ALL_UPGRADES: ElementUpgrades[] = [
     ],
   },
   {
-    elementId: 'sand',
-    upgrades: [
-      {
-        slot: 'click',
-        displayKey: 'Click',
-        name: 'Perfect Reload',
-        description: 'During reload a clock face appears above you with a gold window on it. Click while the sweeping hand is inside the window for an instant reload plus an explosive chamber projectile (30 AOE dmg). Miss and the whole dial goes red — no second try.',
-        price: 20,
-      },
-      {
-        slot: 'e',
-        displayKey: 'E',
-        name: 'Delayed Warp',
-        description: 'Lasso saves the enemy position instead of instantly dragging them back. Press E again to drag them to the saved spot along a visible rope, leaving puddles.',
-        price: 40,
-      },
-      {
-        slot: 'r',
-        displayKey: 'R',
-        name: 'Frozen Field',
-        description: 'Casting R also spawns a small follow-zone that freezes ALL projectiles (including yours) inside for 3s.',
-        price: 70,
-      },
-      {
-        slot: 'f',
-        displayKey: 'F',
-        name: 'Bounty Hunter',
-        description: 'Recast F while the bounty aura is on the enemy: aura ends, enemy gets 25% flat slow for 5s, and you gain a 1.5x speed / 0.5x cooldown aura whose duration equals your highest-ever bounty.',
-        price: 100,
-      },
-      {
-        slot: 'q',
-        displayKey: 'Q',
-        name: 'Rifle.Reload',
-        description: 'During time-stop, emptying the rifle opens a 1.5-second reload minigame on a frozen-blue clock face: three windows sit around the dial — click each one as the hand sweeps through it to reload all 3 shots.',
-        price: 150,
-      },
-    ],
-  },
-  {
     elementId: 'gravity',
     upgrades: [
       {
@@ -563,51 +523,6 @@ export const ALL_UPGRADES: ElementUpgrades[] = [
         name: 'Scrapnel',
         description: 'Everything Self-Destruct blows up leaves the floor littered with a heap of sharp scrap — dozens of pieces per wall or mech, each cutting the first foe across it for 4. Flung shrapnel lands as scrap too. The Nexus leaves none.',
         price: 150,
-      },
-    ],
-  },
-  {
-    elementId: 'gunpowder',
-    upgrades: [
-      {
-        slot: 'click',
-        displayKey: 'Click',
-        name: 'Attached Bayonet',
-        description: 'Muskets grow a bayonet and are thrown to your cursor instead of fired forward — 10 dmg on the way, plus 10 dmg (1s internal cooldown) to anyone who steps over it while it lies on the ground.',
-        price: 100,
-        currency: 'corrupt',
-      },
-      {
-        slot: 'e',
-        displayKey: 'E',
-        name: 'Double Barrel',
-        description: 'Explosive Retreat also detonates behind you, dealing 20 dmg and knocking the enemy back if they\'re caught in it.',
-        price: 200,
-        currency: 'corrupt',
-      },
-      {
-        slot: 'r',
-        displayKey: 'R',
-        name: 'Expanded Arsenal',
-        description: 'Arsenal capacity increases to 6. Right-clicking a weapon to discard it now makes it misfire instead — it fires one last time on your next Fire at Will before being removed.',
-        price: 350,
-        currency: 'corrupt',
-      },
-      {
-        slot: 'f',
-        displayKey: 'F',
-        name: 'Weapons Depot',
-        description: 'Arsenal Expansion can now also offer 7 new weapons: Flamethrower, RPG, Minigun, Sniper, Ray-Gun, Freeze-Ray, and Gunblade — each with its own drawback while in your arsenal.',
-        price: 500,
-        currency: 'corrupt',
-      },
-      {
-        slot: 'q',
-        displayKey: 'Q',
-        name: 'Vortex Cannon',
-        description: "BlunderBlast's vacuum cone is bigger and wider, and the swallowed hoard comes back out on fire — every bullet deals 125% more damage instead of 100%, sets whoever it hits burning, and bursts into a small fire AOE on impact.",
-        price: 750,
-        currency: 'corrupt',
       },
     ],
   },
@@ -1969,19 +1884,17 @@ export const ALL_UPGRADES: ElementUpgrades[] = [
   // Magma's five (Mag-Mortar, Supercritical, Bloat Bomb, Pressure Gauge, Pirate King) were retired
   // with the 2026-11-25 pirate rework; new ones are owed.
   {
-    // Quantum owns exactly one upgrade, and it is not an ability upgrade at all: it makes
-    // Quantum's *own* five abilities available to the loadout's slots. Everything they *do*
-    // lives in `quantumElement`, which is why the description below is a summary rather than a
-    // slot's worth of detail. Filed under `click` because the shop is built around the five
-    // ability slots and the splicers are what Quantum's Click is — the other four plates read
-    // COMING SOON.
+    // Splice (id `quantum`) owns exactly one upgrade, and it is not an ability upgrade at all: it
+    // lets each loadout slot switch on that element's own upgrade for the key. (Before Splice it
+    // also made Quantum's own kit slottable; Splice's own five now always ride on the same keys.)
+    // Filed under `click`; the other four plates read COMING SOON.
     elementId: 'quantum',
     upgrades: [
       {
         slot: 'click',
         displayKey: 'Click',
         name: 'Third State',
-        description: 'Quantum finally has a kit of its own, and every piece of it can be slotted onto your keys like any entangled element: five orbiting Atom Splicers, an Ability Split that halves the cooldown of your next ability (whichever element it belongs to), an Arena Split that walls the enemy into half the room for 15 seconds, an Effect Split that halves the strength of everything on you and stretches it to two and a half times as long, and a ten-segment Quantum Parasite that becomes two parasites every time somebody cuts it in half.',
+        description: 'The abilities on your loadout keys bring their own shop upgrades with them: each slot gets an upgrade switch on Splice\'s customization page, which works whenever you own that element\'s upgrade for that key.',
         price: 2000,
       },
     ],

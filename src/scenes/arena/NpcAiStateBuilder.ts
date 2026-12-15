@@ -65,18 +65,12 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcHuntTrailActive: arena.huntKit.isTrailActive('npc'),
     npcHuntBlastCharges: arena.huntKit.getBlastCharges('npc'),
     playerBleeding: arena.playerBleeding,
-    npcTimeRemainActive: arena.timeKit.isNpcRemainActive(),
-    npcTimeHaltActive: arena.timeKit.isNpcBountyAuraActive(),
-    npcTimeBountyAuraActive: arena.timeKit.isNpcBountyAuraActive(),
-    npcTimeBounty: arena.timeKit.getNpcBounty(),
-    npcTimeTimelessReady: arena.timeKit.getNpcTimelessCharge() >= 10000,
     // Fate
     fateNpcHandTypes: arena.npcElement.id === 'fate' ? arena.fateKit.getNpcHandTypes() : undefined,
     fateNpcHints: arena.npcElement.id === 'fate' ? arena.fateKit.getNpcAiHints() : undefined,
     npcMetalHasFlail: arena.metalKit.hasFlail('npc'),
     npcMetalFlailSwinging: arena.metalKit.isFlailSwinging('npc'),
     npcMetalBlood: arena.metalKit.getBlood('npc'),
-    npcGunpowderArsenalSize: arena.gunpowderKit.getArsenalSize('npc'),
     // Radiation Mastery — X-Ray Vision: a radiologist bot sees an outline whether or not there is a body.
     targetInvisible: !arena.radiationKit.seesInvisible('npc') && (
       arena.kits.npcBlinded()

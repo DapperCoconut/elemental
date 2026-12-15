@@ -10,6 +10,7 @@ import {
   laserSpinner, lavaTide, miniIdol, pillar, poisonPatch, pyramidIdol, sandBeam, sandBridge, sandVeil,
 } from './SandVisuals';
 import { meterStep } from '../../combat/Meters';
+import { GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
 
 type Owner = 'player' | 'npc';
 
@@ -2649,7 +2650,7 @@ export class SandKit implements SummonPurgeTarget {
         owner: m.owner, x1: at.x, y1: at.y, x2: best.x, y2: best.y,
         bornAt: time, golden: false, seed: Math.random() * 999,
       });
-      best.takeDamage(MINI_IDOL_DAMAGE);
+      best.takeDamage(MINI_IDOL_DAMAGE * graftDamageMult(m));
       this.api.spawnHitFlash(best.x, best.y, this.col(m.owner)(SND.glassLit));
       this.fx(m.owner).ping(best.x, best.y, 14, SND.glass);
       Sfx.playAt('beam-fire', at.x, { rate: 1.6, volume: 0.32 });
@@ -3210,5 +3211,53 @@ export class SandKit implements SummonPurgeTarget {
       this.miniIdols.splice(i, 1);
     }
     return razed;
+  }
+
+  /**
+   * Splice's Graft (see `combat/SummonGraft.ts`). Of `purgeSummons`' scope, Sandwalk decks and
+   * dust devils change sides (only their owner can ride or be thrown by one, so they become the
+   * caster's to use). Course pillars never do: each is one step of its owner's course chain
+   * (goal, curses, jets and the climb are all keyed to that course). Mini idols never do either:
+   * they orbit their owner. The caster's own mini idols are grafted for damage; nothing here
+   * has health.
+   */
+  graftSummons(
+    x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void,
+    dryRun?: boolean,
+  ): number {
+    let n = 0;
+    const inside = (px: number, py: number) => Phaser.Math.Distance.Between(x, y, px, py) <= radius;
+    const own = (obj: object, px: number, py: number): void => {
+      if (dryRun ? graftStacks(obj) >= GRAFT_MAX_STACKS : !graftBoost(obj)) return;
+      report?.(px, py, false);
+      n++;
+    };
+    for (const b of this.bridges) {
+      const mx = (b.x1 + b.x2) / 2;
+      const my = (b.y1 + b.y2) / 2;
+      if (!inside(mx, my)) continue;
+      if (b.owner === caster) { own(b, mx, my); continue; }
+      report?.(mx, my, true);
+      n++;
+      if (dryRun) continue;
+      // Whoever was riding it is no longer on a deck of theirs.
+      const was = this.sides[b.owner];
+      if (was.onBridge === b) was.onBridge = null;
+      b.owner = caster;
+    }
+    for (const d of this.devils) {
+      if (!inside(d.x, d.y)) continue;
+      if (d.owner === caster) { own(d, d.x, d.y); continue; }
+      report?.(d.x, d.y, true);
+      n++;
+      if (!dryRun) d.owner = caster;
+    }
+    for (const m of this.miniIdols) {
+      if (m.owner !== caster) continue;
+      const at = this.miniIdolPos(m);
+      if (inside(at.x, at.y)) own(m, at.x, at.y);
+    }
+    return n;
   }
 }

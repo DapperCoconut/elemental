@@ -5,6 +5,7 @@ import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import type { NetPsychicMsg } from '../../network/NetworkManager';
 import type { SummonPurgeTarget } from '../../combat/SummonPurge';
+import { graftBoost, graftDamageMult, graftStacks, GRAFT_MAX_STACKS, type SummonGraftTarget } from '../../combat/SummonGraft';
 import type { FormRevertTarget } from '../../combat/FormRevert';
 import { Sfx } from '../../audio';
 import {
@@ -388,7 +389,7 @@ export interface PsychicArenaApi {
  * on their own sim and relays the queue back. Piece spawns ride the ordinary cast relay; piece
  * moves are kit messages addressed by a per-owner spawn serial.
  */
-export class PsychicKit implements SummonPurgeTarget, FormRevertTarget {
+export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRevertTarget {
   private api: PsychicArenaApi;
 
   // ── Visuals ──
@@ -1010,7 +1011,7 @@ export class PsychicKit implements SummonPurgeTarget, FormRevertTarget {
       const ny = m.fy + (m.ty - m.fy) * e;
       if (!m.leap) {
         const dmg = pc.kind === 'rook' ? ROOK_DAMAGE : BISHOP_DAMAGE;
-        this.sweepHits(pc.owner, m, pc.x, pc.y, nx, ny, dmg);
+        this.sweepHits(pc.owner, m, pc.x, pc.y, nx, ny, dmg * graftDamageMult(pc));
         if (pc.kind === 'rook') this.captureAlong(pc, pc.x, pc.y, nx, ny);
       }
       pc.x = nx;
@@ -1018,7 +1019,7 @@ export class PsychicKit implements SummonPurgeTarget, FormRevertTarget {
       if (k < 1) continue;
       pc.move = null;
       pc.readyAt = this.now + PIECE_SETTLE_MS;
-      if (m.leap) this.blast(pc.owner, pc.x, pc.y, KNIGHT_BLAST_R, KNIGHT_DAMAGE);
+      if (m.leap) this.blast(pc.owner, pc.x, pc.y, KNIGHT_BLAST_R, KNIGHT_DAMAGE * graftDamageMult(pc));
       else this.fx(pc.owner).slide(m.fx, m.fy, m.tx, m.ty);
       if (pc.kind === 'bishop' && this.up(pc.owner, 'e')) this.lightDiagonal(pc.owner, m.fx, m.fy, m.tx, m.ty);
     }
@@ -1041,7 +1042,7 @@ export class PsychicKit implements SummonPurgeTarget, FormRevertTarget {
           if (pw.touched.has(t)) continue;
           if (this.segDist(pw.x, pw.y, nx, ny, t.x, t.y) > PAWN_TOUCH_R + this.bodyR(t)) continue;
           pw.touched.add(t);
-          t.takeDamage(PAWN_TOUCH_DAMAGE);
+          t.takeDamage(PAWN_TOUCH_DAMAGE * graftDamageMult(pw));
           this.smash(pw.owner);
           this.api.spawnHitFlash(t.x, t.y, this.col(pw.owner)(PSY.violetLit));
         }
@@ -1089,7 +1090,7 @@ export class PsychicKit implements SummonPurgeTarget, FormRevertTarget {
       }
       if (!caught) continue;
       any = true;
-      t.takeDamage(PAWN_STRIKE_DAMAGE);
+      t.takeDamage(PAWN_STRIKE_DAMAGE * graftDamageMult(pw));
       this.smash(pw.owner);
       this.fx(pw.owner).pieceHit(t.x, t.y, pw.ang);
       this.api.spawnHitFlash(t.x, t.y, this.col(pw.owner)(PSY.gold));
@@ -2638,6 +2639,53 @@ export class PsychicKit implements SummonPurgeTarget, FormRevertTarget {
       this.fx(pw.owner).vanish(pw.x, pw.y);
     }
     return razed;
+  }
+
+  /**
+   * Splice's Graft. Pawns walk and strike on their own, so they change hands for anybody. Pieces
+   * only move when their psychic commands them and their auras only reach a psychic, so they go
+   * only to a caster playing Psychic — renumbered from that side's serial (both sims hand them
+   * out in the same order, so online moves addressed by serial still agree). Own pieces and
+   * pawns are grafted: they have no health, so only their hits grow.
+   */
+  graftSummons(
+    x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun = false,
+  ): number {
+    let n = 0;
+    const inside = (px: number, py: number): boolean => Phaser.Math.Distance.Between(x, y, px, py) <= radius;
+    const own = (o: object, px: number, py: number): void => {
+      if (dryRun ? graftStacks(o) >= GRAFT_MAX_STACKS : !graftBoost(o)) return;
+      report?.(px, py, false);
+      n++;
+    };
+    const psychic = this.isPsychic(caster);
+    for (const pc of this.pieces) {
+      if (!inside(pc.x, pc.y)) continue;
+      if (pc.owner === caster) { own(pc, pc.x, pc.y); continue; }
+      if (!psychic) continue;
+      if (!dryRun) {
+        this.dropSelection(pc);
+        pc.owner = caster;
+        pc.id = this.side(caster).serial++;
+        // A slide in progress finishes where it was going, but on nobody's orders.
+        if (pc.move) { pc.x = pc.move.tx; pc.y = pc.move.ty; pc.move = null; }
+        pc.readyAt = this.now + PIECE_SETTLE_MS;
+      }
+      report?.(pc.x, pc.y, true);
+      n++;
+    }
+    for (const pw of this.pawns) {
+      if (!inside(pw.x, pw.y)) continue;
+      if (pw.owner === caster) { own(pw, pw.x, pw.y); continue; }
+      if (!dryRun) {
+        pw.owner = caster;
+        pw.touched = new Set();
+      }
+      report?.(pw.x, pw.y, true);
+      n++;
+    }
+    return n;
   }
 
   /** The queen is a form. Ending it gives her legs back. */

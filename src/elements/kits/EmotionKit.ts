@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { Fighter, DamageOpts } from '../../entities/Fighter';
 import { TroopBody } from '../../entities/TroopBody';
 import { Projectile } from '../../combat/Projectile';
+import { graftBoost, graftDamageMult, graftStacks, GRAFT_HP_MULT, GRAFT_MAX_STACKS } from '../../combat/SummonGraft';
 import { CastContext } from '../Ability';
 import { Sfx } from '../../audio';
 import { BaseAvatar } from './ElementVisuals';
@@ -474,7 +475,7 @@ export class EmotionKit {
   }
 
   private troopDmg(tr: Troop): number {
-    return this.stats(tr).dmg * (tr.rallied ? 1 + RALLY_DMG * this.buffScale(tr) : 1);
+    return this.stats(tr).dmg * (tr.rallied ? 1 + RALLY_DMG * this.buffScale(tr) : 1) * graftDamageMult(tr);
   }
 
   /** Who this soldier should be fighting: whoever it was sent at, else whoever wanders near its post. */
@@ -1176,6 +1177,62 @@ export class EmotionKit {
       }
     }
     return razed;
+  }
+
+  /**
+   * Splice's Graft (see `combat/SummonGraft.ts`): the other side's soldiers inside the circle
+   * change colours; the caster's own come back tougher. The commander is not a summon.
+   */
+  graftSummons(
+    x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun = false,
+  ): number {
+    let n = 0;
+    for (const owner of BOTH) {
+      for (const tr of [...this.side(owner).troops]) {
+        if (this.dist(x, y, tr.x, tr.y) > radius || !tr.body.active) continue;
+        if (owner !== caster) {
+          report?.(tr.x, tr.y, true);
+          n++;
+          if (!dryRun) this.turnTroop(tr, caster);
+        } else if (dryRun) {
+          if (graftStacks(tr) < GRAFT_MAX_STACKS) { report?.(tr.x, tr.y, false); n++; }
+        } else if (graftBoost(tr)) {
+          tr.body.maxHp *= GRAFT_HP_MULT;
+          tr.body.hp *= GRAFT_HP_MULT;
+          report?.(tr.x, tr.y, false);
+          n++;
+        }
+      }
+    }
+    return n;
+  }
+
+  /** Hand a soldier to the other side: its list, its body's team and its orders all change. */
+  private turnTroop(tr: Troop, to: Owner): void {
+    const from = this.side(tr.owner);
+    const i = from.troops.indexOf(tr);
+    if (i >= 0) from.troops.splice(i, 1);
+    if (from.drag === tr) from.drag = null;
+    if (tr.owner === 'npc' && !this.api.isInvasion) this.api.removeEnemyBody(tr.body);
+    else { const p = this.api.player; if (p) p.bodySections = p.bodySections.filter((b) => b !== tr.body); }
+    const s = this.side(to);
+    tr.owner = to;
+    // Online the ids are per side; a fresh one keeps it from colliding with the new side's own.
+    tr.id = s.nextId++;
+    tr.quarry = null;
+    tr.foe = null;
+    tr.postX = tr.x; tr.postY = tr.y;
+    tr.netSeenAt = this.now; tr.netX = tr.x; tr.netY = tr.y;
+    tr.body.netAuthoritativeDamage = to === 'player' && this.duelOnline;
+    if (to === 'npc' && !this.api.isInvasion) this.api.addEnemyBody(tr.body);
+    else this.api.player.bodySections.push(tr.body);
+    s.troops.push(tr);
+    this.fx(to).rise(tr.x, tr.y, this.stats(tr).r * 1.4);
+    if (this.simulates(to) && s.troops.length > TROOP_CAP) {
+      const old = s.troops.find((o) => o.kind === 'knight' && o !== tr) ?? s.troops[0];
+      if (old !== tr) this.removeTroop(old, true);
+    }
   }
 
   /** Memory's Rebirth: the struck side loses part of what it has built up. Returns a label, or null. */

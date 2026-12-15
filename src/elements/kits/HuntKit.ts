@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { Fighter } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
+import { graftBoost, graftDamageMult, graftStacks, GRAFT_MAX_STACKS } from '../../combat/SummonGraft';
 import type { CustomStatus } from './StatusHudKit';
 import {
   BEAST_TONES, HELL_TONES, HUNT, HUNTER_TONES, HuntAura, HuntAvatar, HuntColorFn, HuntForm,
@@ -2288,7 +2289,7 @@ export class HuntKit {
     // A pup goes for the bolt already sticking out of them.
     if (this.stuckCount(target) > 0) dmg *= BITE_BOLT_MULT;
     if (moon) dmg *= MOON_DMG_MULT;
-    dmg = Math.round(dmg);
+    dmg = Math.round(dmg * graftDamageMult(pup));
 
     this.hit(target, dmg, pup.owner, moon ? 0xcc2222 : 0xd9a066);
     pup.lungeUntil = time + 200;
@@ -2480,5 +2481,34 @@ export class HuntKit {
       razed++;
     }
     return razed;
+  }
+
+  /**
+   * Splice's Graft (see `combat/SummonGraft.ts`): the beastling pup goes to heel for the caster
+   * (dropping anything it was fetching for its old master); the caster's own bites harder. It
+   * has no health to boost.
+   */
+  graftSummons(
+    x: number, y: number, radius: number, caster: 'player' | 'npc',
+    report?: (px: number, py: number, converted: boolean) => void, dryRun = false,
+  ): number {
+    let n = 0;
+    for (const b of this.beastlings) {
+      if (Phaser.Math.Distance.Between(x, y, b.x, b.y) > radius) continue;
+      if (b.owner !== caster) {
+        report?.(b.x, b.y, true);
+        n++;
+        if (dryRun) continue;
+        this.releaseCarried(b, this.now);
+        b.owner = caster;
+        this.fx(caster).bloom(b.x, b.y, 22, 7, 5, this.tones(caster));
+      } else if (dryRun) {
+        if (graftStacks(b) < GRAFT_MAX_STACKS) { report?.(b.x, b.y, false); n++; }
+      } else if (graftBoost(b)) {
+        report?.(b.x, b.y, false);
+        n++;
+      }
+    }
+    return n;
   }
 }

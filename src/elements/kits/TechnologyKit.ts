@@ -10,6 +10,7 @@ import {
 } from './TechnologyVisuals';
 import { FONT_MONO } from '../../ui/Theme';
 import { meterGain } from '../../combat/Meters';
+import { GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
 
 type Owner = 'player' | 'npc';
 const OWNERS: Owner[] = ['player', 'npc'];
@@ -201,6 +202,8 @@ interface Bug {
   /** Bots swat theirs on a timer; 0 means somebody has to click it. */
   autoClearAt: number;
   phase: number;
+  /** Splice's Graft on the popup it came out of: scales its bite. */
+  mult?: number;
 }
 
 interface ZipBomb {
@@ -1508,7 +1511,7 @@ export class TechnologyKit {
       if (ad.owner === 'npc' && this.arena.isOnline) continue;
       const toucher = this.enemiesOf(ad.owner).find((f) => this.rectContains(ad, f.x, f.y));
       if (!toucher) continue;
-      this.infect(toucher, ad.owner, time);
+      this.infect(toucher, ad.owner, time, graftDamageMult(ad));
       if (ad.owner === 'player' && this.arena.isOnline) this.arena.sendTechMsg({ t: 'tech', k: 'adx', id: ad.id });
       this.popAd(i, true);
     }
@@ -1523,17 +1526,19 @@ export class TechnologyKit {
   private bugOnUi(b: Bug): boolean { return b.victim === this.arena.player; }
 
   /** A popup was touched: a couple of critters, and with E+ every third popup a Ransomware bug. */
-  private infect(victim: Fighter, casterOwner: Owner, time: number): void {
+  private infect(victim: Fighter, casterOwner: Owner, time: number, mult = 1): void {
     const touched = (this.popupsTouched.get(victim) ?? 0) + 1;
     this.popupsTouched.set(victim, touched);
     const ids: number[] = [];
     for (let i = 0; i < BUGS_PER_POPUP; i++) {
       const b = this.spawnBug(victim, casterOwner, 'virus', time);
-      if (b) ids.push(b.id);
+      if (b) { b.mult = mult; ids.push(b.id); }
     }
     let ransom = -1;
     if (this.arena.hasUpgrade(casterOwner, 'e') && touched % RANSOM_POPUPS === 0) {
-      ransom = this.spawnBug(victim, casterOwner, 'ransom', time)?.id ?? -1;
+      const rb = this.spawnBug(victim, casterOwner, 'ransom', time);
+      if (rb) rb.mult = mult;
+      ransom = rb?.id ?? -1;
     }
     if (this.arena.isOnline && casterOwner === 'player' && victim === this.arena.npc) {
       this.arena.sendTechMsg({ t: 'tech', k: 'bugs', ids, ransom });
@@ -1682,7 +1687,7 @@ export class TechnologyKit {
         // Files encrypted: nothing but the click works while it lives.
         b.victim.silencedUntil = Math.max(b.victim.silencedUntil, wall + 250);
       } else if (time - b.bornAt >= BUG_INCUBATE_MS) {
-        draining.set(b.victim, (draining.get(b.victim) ?? 0) + 1);
+        draining.set(b.victim, (draining.get(b.victim) ?? 0) + (b.mult ?? 1));
       }
     }
 
@@ -1692,7 +1697,7 @@ export class TechnologyKit {
       if (next === undefined) { this.bugDrainAt.set(f, time + BUG_TICK_MS); continue; }
       if (time < next) continue;
       this.bugDrainAt.set(f, time + BUG_TICK_MS);
-      f.takeDamage(n * BUG_TICK_DMG);
+      f.takeDamage(Math.round(n * BUG_TICK_DMG));
     }
     for (const f of [...this.bugDrainAt.keys()]) if (!draining.has(f)) this.bugDrainAt.delete(f);
   }
@@ -3097,5 +3102,34 @@ export class TechnologyKit {
       razed++;
     }
     return razed;
+  }
+
+  /**
+   * Splice's Graft (see `combat/SummonGraft.ts`). Same scope as `purgeSummons`: ad boxes. An
+   * enemy popup becomes the caster's (it now infects the caster's foes and shelters the
+   * caster); one of the caster's own popups lets out harder-biting critters. Popups have no
+   * health. Online the ad keeps its id, and each machine flips its own copy the same way.
+   */
+  graftSummons(
+    x: number, y: number, radius: number, caster: 'player' | 'npc',
+    report?: (px: number, py: number, converted: boolean) => void,
+    dryRun?: boolean,
+  ): number {
+    let n = 0;
+    for (const ad of this.ads) {
+      const nx = Phaser.Math.Clamp(x, ad.x, ad.x + ad.w);
+      const ny = Phaser.Math.Clamp(y, ad.y, ad.y + ad.h);
+      if (Phaser.Math.Distance.Between(x, y, nx, ny) > radius) continue;
+      const cx = ad.x + ad.w / 2, cy = ad.y + ad.h / 2;
+      if (ad.owner === caster) {
+        if (dryRun ? graftStacks(ad) >= GRAFT_MAX_STACKS : !graftBoost(ad)) continue;
+        report?.(cx, cy, false);
+      } else {
+        if (!dryRun) ad.owner = caster;
+        report?.(cx, cy, true);
+      }
+      n++;
+    }
+    return n;
   }
 }

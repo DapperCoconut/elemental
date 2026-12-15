@@ -3,6 +3,7 @@ import { Fighter } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import type { SummonPurgeTarget } from '../../combat/SummonPurge';
+import { graftBoost, graftDamageMult, graftStacks, GRAFT_HP_MULT, GRAFT_MAX_STACKS, type SummonGraftTarget } from '../../combat/SummonGraft';
 import type { ProjectileRegistry, RegisteredProjectile } from '../../combat/ProjectileRegistry';
 import { Projectile } from '../../combat/Projectile';
 import { Sfx } from '../../audio';
@@ -255,6 +256,8 @@ interface Cyto {
   vy: number;
   seed: number;
   diesAt: number;
+  /** Graft: the damage multiplier of the neutrophil that fired it. */
+  mult?: number;
 }
 
 /** R+ — the mark the pellets leave. One record per body, refreshed rather than stacked in time. */
@@ -460,7 +463,7 @@ export interface MarrowArenaApi {
 
 // ── MarrowKit ────────────────────────────────────────────────────────────────
 
-export class MarrowKit implements SummonPurgeTarget {
+export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
   private api: MarrowArenaApi;
 
   // ── Visuals ──
@@ -490,6 +493,8 @@ export class MarrowKit implements SummonPurgeTarget {
   private volleys: Volley[] = [];
   private bcells: BCell[] = [];
   private cytos: Cyto[] = [];
+  /** Cells and mast cells Splice's Graft handed to a side that may not be playing Marrow. */
+  private turned = new WeakSet<object>();
   private vulns: Vuln[] = [];
   private walls: WallCell[] = [];
 
@@ -1292,7 +1297,7 @@ export class MarrowKit implements SummonPurgeTarget {
       c.anim = Math.max(0, c.anim - dt * 2.6);
       const home = this.fighter(c.owner);
 
-      if (c.hp <= 0 || !this.alive(home) || !this.isMarrow(c.owner)) { this.killCell(c); continue; }
+      if (c.hp <= 0 || !this.alive(home) || (!this.isMarrow(c.owner) && !this.turned.has(c))) { this.killCell(c); continue; }
 
       c.dash = Math.max(0, c.dash - dt * 3);
       const auto = this.isAuto(c.owner);
@@ -1434,6 +1439,7 @@ export class MarrowKit implements SummonPurgeTarget {
    */
   private strike(c: Summon, t: Fighter, amount: number): void {
     const home = this.fighter(c.owner);
+    amount *= graftDamageMult(c);
     t.takeDamage(amount, t === home ? { selfInflicted: true } : undefined);
     if (!this.isAuto(c.owner)) return;
 
@@ -1469,7 +1475,7 @@ export class MarrowKit implements SummonPurgeTarget {
     c.ang = a;
 
     const seg = new Phaser.Geom.Line(x0, y0, c.x, c.y);
-    const dmg = KILLER_DASH_DAMAGE * c.dmgMult * (this.isAuto(c.owner) ? AUTO_DAMAGE : 1);
+    const dmg = KILLER_DASH_DAMAGE * c.dmgMult * graftDamageMult(c) * (this.isAuto(c.owner) ? AUTO_DAMAGE : 1);
     const caught = this.isAuto(c.owner) && !this.targetsOf(c.owner).length
       ? [this.fighter(c.owner)] : this.targetsOf(c.owner);
     for (const v of caught) {
@@ -1501,6 +1507,7 @@ export class MarrowKit implements SummonPurgeTarget {
         vy: Math.sin(a) * speed,
         seed: Math.random() * 999,
         diesAt: this.now + CYTO_LIFE_MS,
+        mult: graftDamageMult(c),
       });
     }
     this.fx(c.owner).cytoBlast(c.x, c.y, c.ang);
@@ -1716,7 +1723,7 @@ export class MarrowKit implements SummonPurgeTarget {
       let hit = false;
       for (const t of this.targetsOf(p.owner)) {
         if (Phaser.Math.Distance.Between(p.x, p.y, t.x, t.y) > CYTO_R + 10 * t.sizeMult) continue;
-        t.takeDamage(CYTO_DAMAGE * (this.isAuto(p.owner) ? AUTO_DAMAGE : 1));
+        t.takeDamage(CYTO_DAMAGE * (p.mult ?? 1) * (this.isAuto(p.owner) ? AUTO_DAMAGE : 1));
         this.markVuln(t);
         this.api.spawnHitFlash(t.x, t.y, this.col(p.owner)(MRW.neutLit));
         hit = true;
@@ -1772,7 +1779,7 @@ export class MarrowKit implements SummonPurgeTarget {
       const m = this.masts[i];
       m.hurt = Math.max(0, m.hurt - dt * 3);
       const home = this.fighter(m.owner);
-      if (!this.alive(home) || !this.isMarrow(m.owner)) { this.masts.splice(i, 1); continue; }
+      if (!this.alive(home) || (!this.isMarrow(m.owner) && !this.turned.has(m))) { this.masts.splice(i, 1); continue; }
 
       if (m.hp <= 0 || this.now >= m.explodeAt) { this.masts.splice(i, 1); this.detonate(m); continue; }
 
@@ -1787,7 +1794,7 @@ export class MarrowKit implements SummonPurgeTarget {
 
   private detonate(m: Mast): void {
     const auto = this.isAuto(m.owner);
-    const dmg = MAST_DAMAGE * (auto ? AUTO_DAMAGE : 1);
+    const dmg = MAST_DAMAGE * graftDamageMult(m) * (auto ? AUTO_DAMAGE : 1);
     for (const t of this.targetsOf(m.owner)) {
       if (Phaser.Math.Distance.Between(m.x, m.y, t.x, t.y) > MAST_BLAST_R + 8 * t.sizeMult) continue;
       t.takeDamage(dmg);
@@ -2801,5 +2808,63 @@ export class MarrowKit implements SummonPurgeTarget {
     // A razed board is still a board that died: the janitors clean up after it too.
     if (razed > 0) this.janitorTidy(this.other(exceptOwner));
     return razed;
+  }
+
+  // ── SummonGraftTarget ──────────────────────────────────────────────────────
+
+  /**
+   * Splice's Graft. Cells and mast cells change sides (they would otherwise lyse the next frame
+   * on a side not playing Marrow, so a turned one is exempt from that check). A cell its owner is
+   * riding (Brainstem) stays theirs, and the mastery wall is the owner's border, not a summon to
+   * hand over. Own cells and masts are grafted: tougher, and every bite, lunge, pellet and blast
+   * hits harder.
+   */
+  graftSummons(
+    x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun = false,
+  ): number {
+    let n = 0;
+    const inside = (px: number, py: number): boolean => Phaser.Math.Distance.Between(x, y, px, py) <= radius;
+    const own = (o: object, px: number, py: number, boost: () => void): void => {
+      if (dryRun ? graftStacks(o) >= GRAFT_MAX_STACKS : !graftBoost(o)) return;
+      if (!dryRun) boost();
+      report?.(px, py, false);
+      n++;
+    };
+    for (const c of this.summons) {
+      if (!inside(c.x, c.y)) continue;
+      if (c.owner === caster) {
+        own(c, c.x, c.y, () => { c.hp *= GRAFT_HP_MULT; c.maxHp *= GRAFT_HP_MULT; });
+        continue;
+      }
+      if (this.sides[c.owner].brain === c) continue;
+      if (!dryRun) {
+        const s = this.sides[c.owner];
+        if (s.killerTarget === c) { s.killerTarget = null; s.killerWindowUntil = this.now; }
+        c.owner = caster;
+        c.target = null;
+        c.help = null;
+        c.reach = 0;
+        this.turned.add(c);
+      }
+      report?.(c.x, c.y, true);
+      n++;
+    }
+    // Anybody still nursing a cell that just changed sides lets go of it.
+    if (!dryRun) for (const c of this.summons) if (c.help && c.help.owner !== c.owner) c.help = null;
+    for (const m of this.masts) {
+      if (!inside(m.x, m.y)) continue;
+      if (m.owner === caster) {
+        own(m, m.x, m.y, () => { m.hp *= GRAFT_HP_MULT; });
+        continue;
+      }
+      if (!dryRun) {
+        m.owner = caster;
+        this.turned.add(m);
+      }
+      report?.(m.x, m.y, true);
+      n++;
+    }
+    return n;
   }
 }

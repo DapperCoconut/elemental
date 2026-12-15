@@ -9,6 +9,7 @@ import {
 import { BaseAvatar } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
 import { FONT_UI } from '../../ui/Theme';
+import { GRAFT_HP_MULT, GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
 
 // ── Seed catalogue ────────────────────────────────────────────────────────────
 
@@ -920,6 +921,8 @@ export class LifeKit {
     // Revitalize: a plant that has been brought to life is a hardier thing than a plant.
     if (p.living) hp *= 1.25;
     hp *= 1 + 0.1 * p.permStacks;
+    // Splice's Graft: each stack keeps its toughness through every rescale.
+    hp *= Math.pow(GRAFT_HP_MULT, graftStacks(p));
     return Math.max(1, Math.round(hp));
   }
 
@@ -943,7 +946,7 @@ export class LifeKit {
     let mult = 1 + (now < p.fertUntil ? 0.25 : 0) + 0.05 * p.permStacks
       + (now < p.wateredUntil ? WATERED_POWER : 0);
     if (p.type === 'mushroom' && p.owner === 'player' && this.hasReapBuff('mushroom')) mult *= 1.5;
-    return mult;
+    return mult * graftDamageMult(p);
   }
 
   private isFertilized(p: Plant): boolean {
@@ -1639,8 +1642,9 @@ export class LifeKit {
           p.accum2 -= 750;
           const victim = this.nearestHostile(p.x, p.y, hostiles, 240);
           if (victim) {
-            victim.takeDamage(10, { source: p, sourceX: p.x, sourceY: p.y });
-            if (owner === 'player') this.api.recordMasteryStat('plantDamage', 10);
+            const lash = Math.round(10 * graftDamageMult(p));
+            victim.takeDamage(lash, { source: p, sourceX: p.x, sourceY: p.y });
+            if (owner === 'player') this.api.recordMasteryStat('plantDamage', lash);
             victim.walkSpeedMult = Math.min(victim.walkSpeedMult, 0.85);
             this.scheduleSlowClear(victim, 3000);
             f.vineLash(p.x, p.y, victim.x, victim.y, LIFE.rose, 6);
@@ -2733,5 +2737,46 @@ export class LifeKit {
     cull(this.playerPlants, 'player');
     cull(this.npcPlants, 'npc');
     return razed;
+  }
+
+  /**
+   * Splice's Graft (see `combat/SummonGraft.ts`). Same scope as `purgeSummons`: plants. An
+   * enemy plant moves into the caster's garden list, so it shoots the caster's foes, is
+   * chased by them (`getPlantTargets`) and is chipped by their shots. Its sunflower link is cut.
+   */
+  graftSummons(
+    x: number, y: number, radius: number, caster: 'player' | 'npc',
+    report?: (px: number, py: number, converted: boolean) => void,
+    dryRun?: boolean,
+  ): number {
+    let n = 0;
+    const mine = caster === 'player' ? this.playerPlants : this.npcPlants;
+    const theirs = caster === 'player' ? this.npcPlants : this.playerPlants;
+    for (const p of mine) {
+      if (Phaser.Math.Distance.Between(x, y, p.x, p.y) > radius) continue;
+      if (dryRun ? graftStacks(p) >= GRAFT_MAX_STACKS : !graftBoost(p)) continue;
+      if (!dryRun) {
+        p.hitbox.maxHp *= GRAFT_HP_MULT;
+        p.hitbox.hp *= GRAFT_HP_MULT;
+      }
+      report?.(p.x, p.y, false);
+      n++;
+    }
+    let moved = false;
+    for (let i = theirs.length - 1; i >= 0; i--) {
+      const p = theirs[i];
+      if (Phaser.Math.Distance.Between(x, y, p.x, p.y) > radius) continue;
+      report?.(p.x, p.y, true);
+      n++;
+      if (dryRun) continue;
+      theirs.splice(i, 1);
+      p.owner = caster;
+      p.link = null;
+      p.targetX = p.x; p.targetY = p.y;
+      mine.push(p);
+      moved = true;
+    }
+    if (moved) { this.rescaleAll(mine); this.rescaleAll(theirs); }
+    return n;
   }
 }

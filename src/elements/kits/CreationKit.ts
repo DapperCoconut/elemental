@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { Fighter } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import { Projectile } from '../../combat/Projectile';
+import { graftBoost, graftDamageMult, graftStacks, GRAFT_HP_MULT, GRAFT_MAX_STACKS } from '../../combat/SummonGraft';
 import { CustomStatus } from './StatusHudKit';
 import { seedEffectSnapshot, stretchNewEffects } from '../../combat/StatusEffects';
 import {
@@ -973,7 +974,6 @@ export class CreationKit {
       for (const a of mech.arms) if (a.kind === 'shield') a.view.fire = 1;
       this.pfx.ring(mech.x, mech.y - 10, 14, 62, MECH_ARM_TONES.shield, 340, 4, 10);
       this.pfx.flash(mech.x, mech.y - 10, 22, 10);
-      this.api.showFloatingText(mech.x, mech.y - 58, 'BLOCKED', '#66aaff');
       return true;
     }
     mech.hp -= amount;
@@ -2032,7 +2032,7 @@ export class CreationKit {
         const ddx = a.x - enemy.x, ddy = a.y - enemy.y;
         if (ddx * ddx + ddy * ddy < 24 * 24) {
           a.meleeCooldownUntil = time + AUTOMATON_MELEE_CD_MS;
-          enemy.takeDamage(AUTOMATON_DAMAGE);
+          enemy.takeDamage(AUTOMATON_DAMAGE * graftDamageMult(a));
           this.api.spawnHitFlash(a.x, a.y, CREATION.nexus);
           this.fx(a.owner).sparks(a.x, a.y, 6,
             { angle: Math.atan2(-ddy, -ddx), spread: 0.9, speed: 150, size: 2.2, life: 380, depth: 6 });
@@ -3051,7 +3051,7 @@ export class CreationKit {
         }
         // Deal contact damage to enemy while launched
         if (bl.owner === 'player' && Math.abs(this.npc.x - bl.x) <= bl.w / 2 + 18 && Math.abs(this.npc.y - bl.y) <= bl.h / 2 + 18) {
-          this.npc.takeDamage(20);
+          this.npc.takeDamage(20 * graftDamageMult(bl));
           this.api.spawnHitFlash(this.npc.x, this.npc.y, CREATION.tan);
           // A wall thrown into someone bursts into its own boards.
           this.pfx.bloom(bl.x, bl.y, Math.max(bl.w, bl.h) * 0.6, 10);
@@ -3122,7 +3122,7 @@ export class CreationKit {
           }
           // Check NPC hit
           if (sp.owner === 'player' && Math.abs(this.npc.x - sp.x) <= sp.w / 2 + 18 && Math.abs(this.npc.y - sp.y) <= sp.h / 2 + 18) {
-            this.npc.takeDamage(12);
+            this.npc.takeDamage(12 * graftDamageMult(sp));
             this.api.spawnHitFlash(this.npc.x, this.npc.y, CREATION.steel);
             this.pfx.shrapnel(sp.x, sp.y, 8, 28, 7);
             // Apply slow to NPC
@@ -3161,7 +3161,7 @@ export class CreationKit {
             continue;
           }
           if (sb.owner === 'player' && Math.abs(this.npc.x - sb.x) <= sb.w / 2 + 18 && Math.abs(this.npc.y - sb.y) <= sb.h / 2 + 18) {
-            this.npc.takeDamage(25);
+            this.npc.takeDamage(25 * graftDamageMult(sb));
             this.api.spawnHitFlash(this.npc.x, this.npc.y, CREATION.rust);
             this.pfx.shrapnel(sb.x, sb.y, 12, 34, 7);
             this.api.showFloatingText(this.npc.x, this.npc.y - 30, '25', '#cc2222');
@@ -3177,7 +3177,7 @@ export class CreationKit {
           for (const sbTarget of (sb.owner === 'player' ? this.api.enemies : this.player.bodies())) {
             if (!sbTarget.active || sbTarget.hp <= 0) continue;
             if (Math.abs(sbTarget.x - sb.x) <= sb.w / 2 + 22 && Math.abs(sbTarget.y - sb.y) <= sb.h / 2 + 22) {
-              sbTarget.takeDamage(5);
+              sbTarget.takeDamage(5 * graftDamageMult(sb));
               this.api.spawnHitFlash(sbTarget.x, sbTarget.y, CREATION.rust);
               this.fx(sb.owner).sparks(sbTarget.x, sbTarget.y, 3, { speed: 80, size: 1.6, life: 300, depth: 7 });
             }
@@ -3272,5 +3272,42 @@ export class CreationKit {
     dropRects(this.creatSpeedPads);
     dropRects(this.creatSpikedBlocks);
     return razed;
+  }
+
+  /**
+   * Splice's Graft (see `combat/SummonGraft.ts`): the same things Spikes of Ruin would raze —
+   * automatons, blockers, speed pads, spiked blocks — change hands; your own come back sturdier
+   * (the placed blocks' health) and hit harder. The Nexus and the mech stay out of it, as they
+   * do for Spikes. A turned block keeps the colours it was built in.
+   */
+  graftSummons(
+    x: number, y: number, radius: number, caster: 'player' | 'npc',
+    report?: (px: number, py: number, converted: boolean) => void, dryRun = false,
+  ): number {
+    let n = 0;
+    const one = (o: { x: number; y: number; owner: 'player' | 'npc'; hp?: number; maxHp?: number;
+      hpBar?: Phaser.GameObjects.Rectangle; w?: number }): void => {
+      if (Phaser.Math.Distance.Between(x, y, o.x, o.y) > radius) return;
+      if (o.owner !== caster) {
+        report?.(o.x, o.y, true);
+        n++;
+        if (!dryRun) o.owner = caster;
+      } else if (dryRun) {
+        if (graftStacks(o) < GRAFT_MAX_STACKS) { report?.(o.x, o.y, false); n++; }
+      } else if (graftBoost(o)) {
+        if (o.hp !== undefined && o.maxHp !== undefined) {
+          o.maxHp *= GRAFT_HP_MULT;
+          o.hp *= GRAFT_HP_MULT;
+          if (o.hpBar && o.w !== undefined) o.hpBar.setSize(Math.max(0, o.hp / o.maxHp) * o.w, 4);
+        }
+        report?.(o.x, o.y, false);
+        n++;
+      }
+    };
+    for (const a of this.automatons) one(a);
+    for (const b of this.creatBlockers) one(b);
+    for (const b of this.creatSpeedPads) one(b);
+    for (const b of this.creatSpikedBlocks) one(b);
+    return n;
   }
 }

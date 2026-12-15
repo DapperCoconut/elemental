@@ -1,3 +1,5 @@
+import { ATOM_TEXT, type AtomTier } from './AtomForms';
+
 export interface AbilityVariant {
   emoji?: string;
   name: string;
@@ -16,7 +18,22 @@ export interface AbilityVariantSet {
 // Keyed by elementId -> ability displayKey (lowercased) -> the full set of outcomes that
 // ability can produce. Ability descriptions only have room to say "random" or "one of" —
 // this is the place to spell out every possibility so the info panel can list them all.
+/** Atom: every slot but E is a different ability in each size. */
+function atomSlot(id: string, label: string): AbilityVariantSet {
+  const sizes: Array<[AtomTier, string, string]> = [['small', '🔹', 'Small'], ['medium', '⚛️', 'Medium'], ['large', '🔵', 'Large']];
+  return {
+    label,
+    variants: sizes.map(([tier, emoji, size]) => ({ emoji, name: `${size} — ${ATOM_TEXT[tier][id].name}`, description: ATOM_TEXT[tier][id].description })),
+  };
+}
+
 const ABILITY_VARIANTS: Record<string, Partial<Record<string, AbilityVariantSet>>> = {
+  atom: {
+    click: atomSlot('atom-click', 'By size (hold space to grow, E to shrink)'),
+    r: atomSlot('atom-r', 'By size (hold space to grow, E to shrink)'),
+    f: atomSlot('atom-f', 'By size (hold space to grow, E to shrink)'),
+    q: atomSlot('atom-q', 'By size (hold space to grow, E to shrink)'),
+  },
   creation: {
     e: {
       label: 'Nexus potions (load 2 bolts of any tiers to brew — walk onto the Nexus to drink)',
@@ -38,26 +55,6 @@ const ABILITY_VARIANTS: Record<string, Partial<Record<string, AbilityVariantSet>
         { emoji: '🛡️', name: 'Protection Potion — Shield Arm', description: '+25 mech HP, and every 5th hit the mech takes is blocked outright. Two shield arms block every 3rd.', requiresUpgrade: 'r' },
         { emoji: '🚀', name: 'Speed Potion — Barrage Arm', description: 'Every 8s it fires 3 homing rockets, each dealing 5 damage plus a small blast.', requiresUpgrade: 'r' },
         { emoji: '⚙️', name: 'Reload Potion — Overclock Arm', description: '+25% mech speed, and it supercharges whatever is on the other arm — more damage, more healing, shorter cooldowns. Everything you build while overclocked comes out steel-plated with double health.', requiresUpgrade: 'r' },
-      ],
-    },
-  },
-  gunpowder: {
-    f: {
-      label: 'Arsenal weapons (choose 1 of 3 offered; max 3 in your arsenal, 6 with R+; F+ unlocks 7 more weapon types)',
-      variants: [
-        { emoji: '🔫', name: 'Pistol', description: 'Hitscan, 10 dmg. Each copy in your arsenal: -10% Fire at Will cooldown (stacks).' },
-        { emoji: '💥', name: 'AR', description: '3 hitscan shots in quick succession, 6 dmg each.' },
-        { emoji: '💨', name: 'Shotgun', description: 'Cone of 10 pellets at short range, 2 dmg each.' },
-        { emoji: '🎯', name: 'Rifle', description: 'Large long-range hitscan, 15 dmg. Each copy in your arsenal: +25% Musket Shot damage (stacks).' },
-        { emoji: '💣', name: 'Grenade Launcher', description: 'Lobs a grenade that explodes after a short fuse (25 dmg AoE).' },
-        { emoji: '🔥', name: 'Machine Gun', description: '20 hitscan shots, 2 dmg each, up to 10° inaccurate.' },
-        { emoji: '🧯', name: 'Flamethrower', description: 'Launches 10 flame clouds ahead, 3 dmg each — fade after 3s or on contact. Each copy in your arsenal: muskets cool 20% slower (stacks).', requiresUpgrade: 'f' },
-        { emoji: '🚀', name: 'RPG', description: 'Explosive rocket, 20 dmg in a large AoE. Each copy in your arsenal: +20% Fire at Will cooldown (stacks).', requiresUpgrade: 'f' },
-        { emoji: '🌪️', name: 'Minigun', description: '30 hitscan shots, 2 dmg each — slows you 50% while firing. Each copy in your arsenal: muskets cool 35% slower (stacks).', requiresUpgrade: 'f' },
-        { emoji: '🔭', name: 'Sniper', description: 'Hitscan, 20 dmg. Only fires every other Fire at Will — its arsenal slot turns red when it\'s about to be skipped.', requiresUpgrade: 'f' },
-        { emoji: '🟢', name: 'Ray-Gun', description: 'Bouncy green bullet that pierces the enemy and bounces off walls, 5 dmg + knockback per hit, up to 3 hits total.', requiresUpgrade: 'f' },
-        { emoji: '❄️', name: 'Freeze-Ray', description: 'Hitscan, 3 dmg + 1s stun. Each copy in your arsenal: muskets cool 20% faster (stacks).', requiresUpgrade: 'f' },
-        { emoji: '⚔️', name: 'Gunblade', description: 'Long-range shot (10 dmg), or a point-blank slash (15 dmg) if the enemy is close. Grants 20% damage reduction for 2s after any Fire at Will.', requiresUpgrade: 'f' },
       ],
     },
   },

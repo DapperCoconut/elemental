@@ -296,7 +296,13 @@ export class OnlineKit {
         // Amber's Ponder (Spiked), likewise self-granted.
         * p.amberIncomingMult
         // Glass's Glorious Purpose vulnerability, likewise self-granted.
-        * p.glassIncomingMult * 1000) / 1000,
+        * p.glassIncomingMult
+        // Stone's Statue armour, likewise self-granted.
+        * p.stoneIncomingMult
+        // Time's drone cover (Modern era), likewise self-granted.
+        * p.timeIncomingMult
+        // Atom's big-body armour, likewise self-granted.
+        * p.atomArmorMult * 1000) / 1000,
       fr: p.flatDamageReduction,
       dc: p.hardDamageCap,
       sap: Math.round(p.sapHp),

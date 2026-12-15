@@ -11,7 +11,6 @@ import * as growth from './growth';
 import * as crystal from './crystal';
 import * as soul from './soul';
 import * as hunt from './hunt';
-import * as sand from './sand';
 import * as gravity from './gravity';
 import * as creation from './creation';
 import * as electricity from './electricity';
@@ -57,7 +56,6 @@ import * as fate from './fate';
 import * as sound from './sound';
 import * as technology from './technology';
 import * as conquest from './conquest';
-import * as silence from './silence';
 import * as subj from './subjects';
 
 /**
@@ -243,18 +241,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'hunt:hunt-give-in': hunt.giveIn,
   'hunt:hunt-give-in:up': hunt.giveInUpgraded,
 
-  // ── Time (element id `sand`) ──
-  'sand:time-barrage': sand.quickShot,
-  'sand:time-barrage:up': sand.quickShotUpgraded,
-  'sand:time-warp': sand.lasso,
-  'sand:time-warp:up': sand.lassoUpgraded,
-  'sand:time-remain': sand.remain,
-  'sand:time-remain:up': sand.remainUpgraded,
-  'sand:time-halt': sand.bounty,
-  'sand:time-halt:up': sand.bountyUpgraded,
-  'sand:time-timeless': sand.alwaysNoon,
-  'sand:time-timeless:up': sand.alwaysNoonUpgraded,
-
   // ── Gravity ──
   'gravity:space-slash': gravity.spaceSlash,
   'gravity:space-slash:up': gravity.spaceSlashUpgraded,
@@ -356,16 +342,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'plasma:plasma-pure-chaos:up': plasma.pureChaosUpgraded,
 
   // ── Gunpowder ──
-  'gunpowder:gunpowder-musket-shot': gunpowder.musketShot,
-  'gunpowder:gunpowder-musket-shot:up': gunpowder.musketShotUpgraded,
-  'gunpowder:gunpowder-explosive-retreat': gunpowder.explosiveRetreat,
-  'gunpowder:gunpowder-explosive-retreat:up': gunpowder.explosiveRetreatUpgraded,
-  'gunpowder:gunpowder-fire-at-will': gunpowder.fireAtWill,
-  'gunpowder:gunpowder-fire-at-will:up': gunpowder.fireAtWillUpgraded,
-  'gunpowder:gunpowder-arsenal-expansion': gunpowder.arsenalExpansion,
-  'gunpowder:gunpowder-arsenal-expansion:up': gunpowder.arsenalExpansionUpgraded,
-  'gunpowder:gunpowder-blunderblast': gunpowder.blunderBlast,
-  'gunpowder:gunpowder-blunderblast:up': gunpowder.blunderBlastUpgraded,
 
   // ── Math (id `magic`) ──
   'magic:math-crunch': magic.crunch,
@@ -613,11 +589,11 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'string:string-linen-tomb:up': string.linenTombUpgraded,
 
   // ── Quantum (the Third State's five; the bond itself is in the passives) ──
-  'quantum:quantum-splicers': quantum.splicers,
-  'quantum:quantum-ability-split': quantum.abilitySplit,
-  'quantum:quantum-arena-split': quantum.arenaSplit,
-  'quantum:quantum-effect-split': quantum.effectSplit,
-  'quantum:quantum-parasite': quantum.parasite,
+  'quantum:splice-slash': quantum.slash,
+  'quantum:splice-domination': quantum.domination,
+  'quantum:splice-divide': quantum.divide,
+  'quantum:splice-graft': quantum.graft,
+  'quantum:splice-cuts': quantum.millionCuts,
 
   // ── Illusion ──
   'illusion:illusion-crack-shot': illusion.crackShot,
@@ -794,19 +770,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'conquest:emotion-depress': conquest.depress,
   'conquest:emotion-euphoria': conquest.euphoria,
   'conquest:emotion-nationalism': conquest.nationalism,
-  // ── Fear (id `silence`) ──
-  'silence:fear-phobia': silence.phobia,
-  'silence:fear-grasp': silence.grasp,
-  'silence:fear-gaze': silence.gaze,
-  'silence:fear-manifest': silence.manifest,
-  'silence:fear-claustrophobia': silence.claustrophobia,
-  'silence:fear-massacre': silence.massacre,
-  'silence:fear-haunt': silence.haunt,
-  'silence:fear-signature': silence.signature,
-  'silence:fear-descent': silence.descent,
-  'silence:fear-fall': silence.fall,
-  'silence:passive:fear': silence.passiveFear,
-  'silence:passive:reassurance': silence.passiveReassurance,
 
   // ── Passives ──
   'air:passive:clouds': air.passiveClouds,
@@ -827,9 +790,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'hunt:passive:buried-bolts': hunt.passiveBuriedBolts,
   'hunt:passive:the-beast-s-body': hunt.passiveBeastBody,
   'hunt:passive:possession': hunt.passivePossession,
-  'sand:passive:the-bounty': sand.passiveBounty,
-  'sand:passive:time-puddles': sand.passivePuddles,
-  'sand:passive:time-energy': sand.passiveEnergy,
   'creation:passive:the-nexus': creation.passiveNexus,
   'creation:passive:the-six-brews': creation.passiveBrews,
   'electricity:passive:kinetic-power': electricity.passiveKineticPower,
@@ -842,8 +802,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'metal:passive:aggressive-bleeding': metal.passiveAggressiveBleeding,
   'plasma:passive:it-hits-you-too': plasma.passiveItHitsYouToo,
   'plasma:passive:chaos': plasma.passiveChaos,
-  'gunpowder:passive:three-muskets': gunpowder.passiveThreeMuskets,
-  'gunpowder:passive:the-arsenal': gunpowder.passiveTheArsenal,
   'magic:passive:the-graph': magic.passiveTheGraph,
   'dream:passive:drowsiness': dream.passiveDrowsiness,
   'psychic:passive:opened-eyes': psychic.openedEyes,
@@ -866,8 +824,9 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'pressure:passive:pressure': pressure.pressureGauge,
   'astra:passive:space-dust': astra.spaceDust,
   'memory:passive:guilt': memory.guilt,
+  'quantum:passive:split': quantum.split,
+  'quantum:passive:two-sets-of-five': quantum.twoSets,
   'quantum:passive:entangled': quantum.entangled,
-  'quantum:passive:shift': quantum.shift,
   'quantum:passive:quantum-instability': quantum.instability,
   'illusion:passive:never-quite-there': illusion.neverQuiteThere,
   'illusion:passive:the-clone': illusion.theClone,
@@ -939,7 +898,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'soul:perk:call-of-the-void': soul.perkCallOfTheVoid,
   'hunt:perk:rage': hunt.perkRage,
   'hunt:perk:hell': hunt.perkHell,
-  'sand:perk:purge': sand.perkPurge,
   'gravity:perk:quake': gravity.perkQuake,
   'creation:perk:automaton': creation.perkAutomaton,
   'electricity:perk:phoenix': electricity.perkPhoenix,
@@ -947,8 +905,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'magnet:perk:blade': magnet.perkBlade,
   'metal:perk:gunpowder': metal.perkExsanguinate,
   'plasma:perk:solar': plasma.perkSolar,
-  'gunpowder:perk:corruption': gunpowder.perkCorruption,
-  'gunpowder:perk:demon': gunpowder.perkDemon,
 
   'echo:perk:beacon': echo.perkBeacon,
   'subterfuge:perk:sonic-boom': subterfuge.perkSonicBoom,
@@ -983,8 +939,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'soul:mastery:grave-mistake': soul.masteryGraveMistake,
   'hunt:mastery:weak-points': hunt.masteryWeakPoints,
   'hunt:mastery:beastling': hunt.masteryBeastling,
-  'sand:mastery:reputation-repair': sand.masteryReputationRepair,
-  'sand:mastery:time-bomb': sand.masteryTimeBomb,
   'gravity:mastery:gravity-aura': gravity.masteryGravityAura,
   'gravity:mastery:starfall': gravity.masteryStarfall,
   'creation:mastery:springboard': creation.masterySpringboard,
@@ -1001,7 +955,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'plasma:mastery:chaos-storm': plasma.masteryChaosStorm,
   'plasma:mastery:unstable-orbital': plasma.masteryUnstableOrbital,
   'gunpowder:mastery:fireworks': gunpowder.masteryFireworks,
-  'gunpowder:mastery:overload': gunpowder.masteryOverload,
   'echo:mastery:vibration-detection': echo.masteryVibrationDetection,
   'echo:mastery:echo-bloom': echo.masteryEchoBloom,
   'subterfuge:mastery:big-pockets': subterfuge.masteryBigPockets,

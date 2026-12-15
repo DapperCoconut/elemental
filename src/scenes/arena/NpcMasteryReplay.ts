@@ -4,6 +4,7 @@ import { OnlineKit } from '../../network/OnlineKit';
 import { ShadowKit } from '../../elements/kits/ShadowKit';
 import { ARK_ID } from '../../elements/kits/PassionKit';
 import type { ArenaScene } from '../ArenaScene';
+import type { TimeKit } from '../../elements/kits/TimeKit';
 
 export function replayNpcMastery(arena: ArenaScene, enhId: string, tx: number, ty: number): void {
   // Myth: the four shard recasts are presses that never touch a cooldown — and the mastery's
@@ -276,17 +277,15 @@ export function replayNpcMastery(arena: ArenaScene, enhId: string, tx: number, t
       break;
     // Time Bomb is three separate signals: throw, arm, detonate (the caster owns the timing).
     case 'time-bomb':
-      if (arena.npcElement.id === 'sand') arena.timeKit.doNpcTimeBomb(tx, ty);
-      break;
     case 'time-bomb-arm':
-      if (arena.npcElement.id === 'sand') arena.timeKit.doNpcTimeBombArm();
-      break;
     case 'time-bomb-boom':
-      if (arena.npcElement.id === 'sand') arena.timeKit.doNpcTimeBombDetonate(false);
+    case 'time-bomb-boom-perfect': {
+      const tk = arena.kits.get('sand') as TimeKit | undefined;
+      if (!tk || arena.npcElement.id !== 'sand') break;
+      const kind = enhId === 'time-bomb' ? 'throw' : enhId === 'time-bomb-arm' ? 'arm' : enhId === 'time-bomb-boom' ? 'boom' : 'beat';
+      tk.replayBomb(kind, tx, ty);
       break;
-    case 'time-bomb-boom-perfect':
-      if (arena.npcElement.id === 'sand') arena.timeKit.doNpcTimeBombDetonate(true);
-      break;
+    }
     // Echo Bloom is four separate signals: plant, shoot, hop, warp.
     case 'echo-bloom':
       if (arena.npcElement.id === 'echo') arena.echoKit.doNpcEchoBloom(tx, ty);
@@ -315,9 +314,6 @@ export function replayNpcMastery(arena: ArenaScene, enhId: string, tx: number, t
       break;
     case 'atom-nhilego':
       if (arena.npcElement.id === 'rubber') arena.rubberKit.doNpcAtomNhilego();
-      break;
-    case 'overload':
-      if (arena.npcElement.id === 'gunpowder') arena.gunpowderKit.doNpcOverload();
       break;
     case 'plague-pal':
       if (arena.npcElement.id === 'growth') arena.growthKit.doNpcPlaguePal(tx, ty);

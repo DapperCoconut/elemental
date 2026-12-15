@@ -3,6 +3,7 @@ import { Sfx } from '../../audio';
 import { Fighter } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
 import type { SummonPurgeTarget } from '../../combat/SummonPurge';
+import { graftBoost, graftDamageMult, graftStacks, GRAFT_MAX_STACKS, type SummonGraftTarget } from '../../combat/SummonGraft';
 import type { NetPaintMsg } from '../../network/NetworkManager';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
@@ -309,7 +310,7 @@ interface Chip {
   seed: number;
 }
 
-interface Pellet { owner: Owner; x: number; y: number; vx: number; vy: number; until: number }
+interface Pellet { owner: Owner; x: number; y: number; vx: number; vy: number; until: number; /** Graft: the firing chip's damage mult. */ mult?: number }
 
 /** A dab of Yin-Yang paint on an ability bar, in that bar's own 0–1 coordinates. */
 interface BarDab { slot: number; u: number; v: number; until: number; seed: number }
@@ -531,7 +532,7 @@ export interface PaintArenaApi {
 
 // ── PaintKit ─────────────────────────────────────────────────────────────────
 
-export class PaintKit implements SummonPurgeTarget {
+export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
   private api: PaintArenaApi;
 
   private readonly pcol: PaintColorFn;
@@ -1974,7 +1975,7 @@ export class PaintKit implements SummonPurgeTarget {
         step(t.x, t.y, CHIP_RED_SPEED, this.bodyR(t) + CHIP_R * 0.5);
         if (d <= this.bodyR(t) + CHIP_R + CHIP_RED_REACH && time >= c.nextAtk) {
           c.nextAtk = time + CHIP_RED_ATK_MS;
-          this.hurt(t, CHIP_RED_DMG);
+          this.hurt(t, CHIP_RED_DMG * graftDamageMult(c));
           this.fx(c.owner).flecks(t.x, t.y, 2, 10, 'red', 240);
         }
       } else {
@@ -1987,7 +1988,7 @@ export class PaintKit implements SummonPurgeTarget {
         if (time >= c.nextAtk && d < CHIP_BLUE_RANGE + 80) {
           c.nextAtk = time + CHIP_BLUE_ATK_MS;
           const a = Math.atan2(t.y - c.y, t.x - c.x);
-          this.pellets.push({ owner: c.owner, x: c.x, y: c.y, vx: Math.cos(a) * PELLET_SPEED, vy: Math.sin(a) * PELLET_SPEED, until: time + PELLET_LIFE_MS });
+          this.pellets.push({ owner: c.owner, x: c.x, y: c.y, vx: Math.cos(a) * PELLET_SPEED, vy: Math.sin(a) * PELLET_SPEED, until: time + PELLET_LIFE_MS, mult: graftDamageMult(c) });
         }
       }
       c.x = Phaser.Math.Clamp(c.x, this.left, this.right);
@@ -2010,7 +2011,7 @@ export class PaintKit implements SummonPurgeTarget {
       if (!done) {
         for (const t of this.targetsOf(p.owner)) {
           if (Phaser.Math.Distance.Between(p.x, p.y, t.x, t.y) > this.bodyR(t) + 4) continue;
-          this.hurt(t, Math.round(PELLET_DMG * (t.paintZoneMult?.(p.x, p.y) ?? 1)));
+          this.hurt(t, Math.round(PELLET_DMG * (p.mult ?? 1) * (t.paintZoneMult?.(p.x, p.y) ?? 1)));
           this.fx(p.owner).splat(p.x, p.y, 10, 'blue', 260);
           done = true;
           break;
@@ -2940,6 +2941,33 @@ export class PaintKit implements SummonPurgeTarget {
       razed++;
     }
     return razed;
+  }
+
+  /**
+   * Splice's Graft. A red or blue chip, or a green one still walking home, changes hands and
+   * hunts (or heals) for the caster. A green chip already latched onto its painter is orbiting
+   * their body and stays. Own chips are grafted: they have no health, so only their bites and
+   * pellets grow.
+   */
+  graftSummons(
+    x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun = false,
+  ): number {
+    let n = 0;
+    for (const c of this.chips) {
+      if (Phaser.Math.Distance.Between(x, y, c.x, c.y) > radius) continue;
+      if (c.owner === caster) {
+        if (dryRun ? graftStacks(c) >= GRAFT_MAX_STACKS : !graftBoost(c)) continue;
+        report?.(c.x, c.y, false);
+        n++;
+        continue;
+      }
+      if (c.kind === 'green' && c.latched) continue;
+      if (!dryRun) c.owner = caster;
+      report?.(c.x, c.y, true);
+      n++;
+    }
+    return n;
   }
 
   /**

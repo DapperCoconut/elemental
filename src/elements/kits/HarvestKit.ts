@@ -5,6 +5,7 @@ import type { CastContext } from '../Ability';
 import { BaseAvatar, TAU } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
 import type { KitArenaApi, KitBot, KitModule, Owner } from './KitModule';
+import { GRAFT_HP_MULT, GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
 import { ELEMENT_MAP } from '../ElementRegistry';
 import {
   playHarvestCrack, playHarvestDrone, playHarvestGroan, playHarvestMusicBox, playHarvestStinger, playHarvestWhisper,
@@ -434,7 +435,7 @@ export class HarvestKit implements KitModule {
     return this.plants.some((f) => f !== p && f.owner === p.owner && f.amalgam && f.kind === 'sanguine' && f.stage >= 3
       && Math.hypot(f.x - p.x, f.y - p.y) <= FEAST_AURA_R);
   }
-  private mult(p: Plant): number { return this.boosted(p) ? FEAST_AURA_MULT : 1; }
+  private mult(p: Plant): number { return (this.boosted(p) ? FEAST_AURA_MULT : 1) * graftDamageMult(p); }
 
   /** Is this plant tied to a level-3 sanguine plant's red thread? */
   private linked(p: Plant): Plant | null {
@@ -466,6 +467,8 @@ export class HarvestKit implements KitModule {
       if (sim && p.hp <= 0) { this.removePlant(p, true); continue; }
       if (p.amalgam) {
         if (sim && now >= p.until) { this.removePlant(p, true); continue; }
+        // A replica whose removal never arrives (a Graft gave it a fresh id) still dies of old age.
+        if (!sim && now >= p.until + 1500) { this.plants.splice(this.plants.indexOf(p), 1); continue; }
         if (p.kind === 'purple') this.tickGun(p, targets);
         else if (p.kind === 'red') this.tickMortarPlant(p, targets);
         else this.tickFeaster(p, targets, dt);
@@ -624,7 +627,7 @@ export class HarvestKit implements KitModule {
       this.addFx('ring', p.owner, p.x, p.y, { r: FEAST_NOVA_R, ms: 320, tone: 'sanguine' });
       for (let i = 0; i < 6; i++) this.addFx('claw', p.owner, p.x + Math.cos((i / 6) * TAU) * 50, p.y + Math.sin((i / 6) * TAU) * 50, { ang: (i / 6) * TAU + 1.2, r: 34, ms: 260, tone: 'sanguine' });
       for (const v of this.inRadius(p.owner, p.x, p.y, FEAST_NOVA_R)) this.hurt(p.owner, v, FEAST_NOVA_DMG * this.mult(p), p.x, p.y, true);
-      if (this.simulates(p.owner)) this.api.notifyAoe(p.x, p.y, FEAST_NOVA_R, p.owner, FEAST_NOVA_DMG);
+      if (this.simulates(p.owner)) this.api.notifyAoe(p.x, p.y, FEAST_NOVA_R, p.owner, FEAST_NOVA_DMG * graftDamageMult(p));
       this.sfx(p.owner, 'slash', p.x, 0.6, 0.6);
     }
   }
@@ -1702,6 +1705,39 @@ export class HarvestKit implements KitModule {
       n++;
       if (this.simulates(p.owner)) this.removePlant(p, true);
       else p.hp = 0;
+    }
+    return n;
+  }
+
+  /**
+   * Splice's Graft, same scope as the purge (amalgams): an enemy amalgam in the circle becomes the
+   * caster's (fresh id, keeps its kind, stage and remaining life); the caster's own get tougher and
+   * hit harder (folded into `mult`).
+   */
+  graftSummons(x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun?: boolean): number {
+    let n = 0;
+    for (const p of this.plants) {
+      if (!p.amalgam || p.hp <= 0 || Math.hypot(p.x - x, p.y - y) > radius) continue;
+      if (p.owner !== caster) {
+        if (!dryRun) {
+          p.owner = caster;
+          p.id = this.nextId++;
+          p.burst = 0;
+          p.frozen = false;
+          p.syncAt = 0;
+        }
+        report?.(p.x, p.y, true);
+        n++;
+      } else if (dryRun) {
+        if (graftStacks(p) >= GRAFT_MAX_STACKS) continue;
+        report?.(p.x, p.y, false);
+        n++;
+      } else if (graftBoost(p)) {
+        p.hp *= GRAFT_HP_MULT;
+        report?.(p.x, p.y, false);
+        n++;
+      }
     }
     return n;
   }

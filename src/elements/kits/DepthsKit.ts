@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { Fighter } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
 import type { SummonPurgeTarget } from '../../combat/SummonPurge';
+import { graftBoost, graftDamageMult, graftStacks, GRAFT_HP_MULT, GRAFT_MAX_STACKS, type SummonGraftTarget } from '../../combat/SummonGraft';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import { Sfx } from '../../audio';
@@ -500,7 +501,7 @@ export interface DepthsArenaApi {
 
 // ── DepthsKit ────────────────────────────────────────────────────────────────
 
-export class DepthsKit implements SummonPurgeTarget {
+export class DepthsKit implements SummonPurgeTarget, SummonGraftTarget {
   private api: DepthsArenaApi;
 
   // ── Visuals ──
@@ -1984,7 +1985,7 @@ export class DepthsKit implements SummonPurgeTarget {
       if (t && time >= k.biteAt
         && Phaser.Math.Distance.Between(k.x, k.y, t.x, t.y) <= SKELE_R + 14) {
         k.biteAt = time + SKELE_BITE_MS;
-        t.takeDamage(SKELE_BITE);
+        t.takeDamage(SKELE_BITE * graftDamageMult(k));
         this.api.spawnHitFlash(t.x, t.y, this.col(k.owner)(DPT.skele));
         this.fx(k.owner).chomp(t.x, t.y, Math.atan2(t.y - k.y, t.x - k.x), 22, DPT.blood);
         Sfx.playAt('claw', t.x, { volume: 0.55, rate: 1.5 });
@@ -2868,5 +2869,55 @@ export class DepthsKit implements SummonPurgeTarget {
       this.skeles.splice(i, 1);
     }
     return razed;
+  }
+
+  /**
+   * Splice's Graft. A kraken or a walking skele-fish changes hands; a kraken lets go of anybody
+   * on the caster's side it was holding. Own skele-fish are grafted (tougher, harder bite); an
+   * own kraken takes a stack but has neither health nor damage to scale.
+   */
+  graftSummons(
+    x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun = false,
+  ): number {
+    let n = 0;
+    const inside = (px: number, py: number): boolean => Phaser.Math.Distance.Between(x, y, px, py) <= radius;
+    const own = (o: object): boolean => (dryRun ? graftStacks(o) < GRAFT_MAX_STACKS : graftBoost(o));
+    for (const k of this.krakens) {
+      if (!inside(k.x, k.y)) continue;
+      if (k.owner === caster) {
+        if (!own(k)) continue;
+        report?.(k.x, k.y, false);
+        n++;
+        continue;
+      }
+      if (!dryRun) {
+        k.owner = caster;
+        const foes = new Set(this.targetsOf(caster));
+        for (const a of k.arms) {
+          if (a.state !== 'holding' || !a.victim || foes.has(a.victim)) continue;
+          const v = a.victim;
+          if (v.earthStunnedUntil === a.until) v.earthStunnedUntil = this.now;
+          a.state = 'ready';
+          a.victim = null;
+        }
+      }
+      report?.(k.x, k.y, true);
+      n++;
+    }
+    for (const k of this.skeles) {
+      if (!inside(k.x, k.y)) continue;
+      if (k.owner === caster) {
+        if (!own(k)) continue;
+        if (!dryRun) k.hp *= GRAFT_HP_MULT;
+        report?.(k.x, k.y, false);
+        n++;
+        continue;
+      }
+      if (!dryRun) { k.owner = caster; k.biteAt = 0; }
+      report?.(k.x, k.y, true);
+      n++;
+    }
+    return n;
   }
 }

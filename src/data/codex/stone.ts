@@ -1,82 +1,85 @@
 import { ElementCodex } from '../AbilityCodex';
 
 /**
- * Stone — an ancient shaman covered in stony runes.
+ * Stone — the rune shaman under Stone Force.
  *
  * Verified against `src/elements/stone.ts` and `kits/StoneKit.ts`; every number is a constant at
  * the top of the kit. No upgrades, mastery or perks yet.
  */
 const stone: ElementCodex = {
   identity:
-    'An ancient shaman who wins the long fight. Curse them and their own shots start healing you; plant '
-    + 'runestones that drink up their fire until they burst; pin a voodoo doll of them where your runes can '
-    + 'reach it — then wake the stones, or call the Ancients down on every one at once.',
+    'The one element that lives side-on. Gravity holds the shaman to the bottom of the arena; he jumps, '
+    + 'climbs the walls and hangs from the roof, and everything he throws falls — harder the further it '
+    + 'drops. Build slabs to stand on, ride geysers up, and bring the ceiling down.',
 
   passives: [
     {
-      name: 'Cursed',
-      emoji: '🔮',
+      name: 'Stone Force',
+      emoji: '🪨',
       basics:
-        'The Sailing Stone and every runestone blast curse whoever they hit for 6 seconds. Faint runes fade '
-        + 'in and out across a cursed player\'s screen. A third of a cursed enemy\'s projectiles come out '
-        + 'cursed — twice the size, purple — and heal you for what they would have dealt.',
+        'Gravity pulls you to the bottom of the arena. A and D walk, Space jumps (let go early for a short '
+        + 'hop). Hold W against a side wall to climb it. Reach the top and you hang from it: A and D shuffle '
+        + 'along, S or Space lets go. S + Space drops through a slab you are standing on. Only you fall — '
+        + 'your foes still move freely.',
       effects: [
-        { tag: 'debuff', label: 'Cursed shots', detail: '33% of their projectiles: ×2 size, heal you instead of hurting you.' },
-        { tag: 'utility', label: 'Passes runes', detail: 'Cursed shots fly straight through runestones.' },
+        { tag: 'movement', label: 'Jump', detail: '~150px high. Wall jump (once per airtime, resets on landing or hanging): Space while pressed against a side wall or the end of a rock formation.' },
+        { tag: 'movement', label: 'Hang', detail: 'Cling to the ceiling and move along it at 85% speed.' },
       ],
     },
   ],
 
   abilities: {
-    'stone-sail': {
+    'stone-lob': {
       basics:
-        'Cast out a cone of repulsing purple energy. Enemies in it are shoved back and cursed. A runestone in '
-        + 'the cone lurches forward and rams anyone in its path — and gains a little charge.',
-      cast: 'Click (hold to keep casting). 0.65s cooldown.',
+        'Throw a rock toward the cursor. Gravity drags it down hard, so it arcs; the further it falls from '
+        + 'the top of its arc, the harder it hits. Lob from above.',
+      cast: 'Click (hold to keep throwing). 0.55s cooldown.',
       effects: [
-        { tag: 'damage', label: 'Wave', detail: '9 damage in a 190px cone; shoves 60px.' },
-        { tag: 'debuff', label: 'Curse', detail: '6s (see Cursed).' },
-        { tag: 'damage', label: 'Ram', detail: 'A hit runestone lurches 150px: 18 damage to whoever it rams. +20% charge.' },
+        { tag: 'damage', label: 'Rock', detail: '8 damage, +7 per 100px it fell, up to 46.' },
       ],
     },
-    'stone-rune': {
+    'stone-form': {
       basics:
-        'A big runestone erupts at the cursor, impaling anyone standing there. It is solid — nobody walks '
-        + 'through it, and anyone it rises under is shoved clear. Enemy projectiles that hit it are '
-        + 'soaked up and charge it. Once full, it detonates in a cursing blast and heals you.',
-      cast: 'E, at the cursor (up to 420px). 4.5s cooldown. Up to 4 runestones; each lasts 25s.',
+        'Hold E and drag the mouse: a stone slab rises between where you pressed and where you let go '
+        + '(a tap raises a plank). Land on it from above; jump up through it from below. Enemy bullets '
+        + 'that hit it are stopped, and it cracks until it breaks.',
+      cast: 'Hold E, drag, release. 5s cooldown. Up to 3 slabs; each lasts 20s.',
       effects: [
-        { tag: 'damage', label: 'Impale', detail: '16 damage and a 0.3s root.' },
-        { tag: 'utility', label: 'Charge', detail: 'Full after soaking 60 projectile damage.' },
-        { tag: 'damage', label: 'Detonate', detail: '30 damage in 110px, curses, and heals you 22.' },
+        { tag: 'summon', label: 'Platform', detail: 'Up to 260×140px.' },
+        { tag: 'shield', label: 'Wall', detail: '70 hp, +1 per 180px² of slab.' },
       ],
     },
-    'stone-pin': {
+    'stone-statue': {
       basics:
-        'Launch a pin that flies through runestones. If it hits an enemy, a voodoo doll of them drops between '
-        + 'you. Every one of your hits that reaches the doll — the wave, an impale, a ram, spikes, a blast — '
-        + 'hurts them the same, until the doll has taken 35 damage and shatters.',
-      cast: 'R, along the aim (540px). 10s cooldown. Up to 2 dolls; each lasts 15s.',
+        'Turn into a solid stone statue and slam straight down. Hitting the floor, a slab or a foe bursts '
+        + 'in a quake that knocks rocks up into the air — they come back down on whoever is near. On the '
+        + 'ground, you hop first. Land on your own geyser and you bounce off it for a second impact.',
+      cast: 'R. 7s cooldown.',
       effects: [
-        { tag: 'damage', label: 'Pin', detail: '10 damage.' },
-        { tag: 'summon', label: 'Voodoo doll', detail: 'Damage to the doll is dealt to its victim too, up to 35.' },
+        { tag: 'damage', label: 'Impact', detail: '12 + 40 per 360px fallen (up to 84), in 70–196px; knocks foes up.' },
+        { tag: 'shield', label: 'Stone', detail: 'Take 40% damage while a statue.' },
       ],
     },
-    'stone-awaken': {
-      basics: 'Every runestone you have grows purple spikes that pierce enemies (and dolls) around it.',
-      cast: 'F. 9s cooldown. Needs at least one runestone.',
+    'stone-rend': {
+      basics:
+        'Slam the surface beneath you — the floor or a slab — and a geyser of water bursts out, launching '
+        + 'you high. Anything that falls onto it (rocks, stalactites, a falling slab, a statue) bounces back '
+        + 'up, and the jet keeps pushing whatever is inside it.',
+      cast: 'F. 6s cooldown. Up to 2 geysers; each lasts 14.4s.',
       effects: [
-        { tag: 'damage', label: 'Spikes', detail: '26 damage within 95px of each runestone; each extra stone deals half.' },
+        { tag: 'damage', label: 'Eruption', detail: '12 damage to foes in the column and knocks them up; 4 every 0.5s after.' },
+        { tag: 'movement', label: 'Launch', detail: '~340px straight up.' },
       ],
     },
-    'stone-call': {
+    'stone-catacombs': {
       basics:
-        'Dark shadows gather and Norse glyphs cover the enemy\'s whole screen. Two seconds later lightning '
-        + 'strikes every runestone and they all detonate — harder the more each was charged.',
-      cast: 'Q. Charged ultimate.',
+        'Only while hanging from the ceiling. You glow with old magic as stalactites grow along the whole '
+        + 'roof; 1.5 seconds later it erupts. Every stalactite and a rain of rock fall, and every slab you '
+        + 'made falls with them, crushing what is underneath.',
+      cast: 'Q while hanging. Charged ultimate.',
       effects: [
-        { tag: 'damage', label: 'Lightning', detail: '30 damage in 130px around each runestone, +45 at full charge; curses.' },
-        { tag: 'control', label: 'Glyphs', detail: 'The victim\'s screen is written over for 2s.' },
+        { tag: 'damage', label: 'Stalactites', detail: '36 + 5 per 100px fallen, up to 64; they pierce.' },
+        { tag: 'damage', label: 'Falling slabs', detail: '28–48 to everyone under one.' },
       ],
     },
   },

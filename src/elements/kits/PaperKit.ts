@@ -17,6 +17,7 @@ import {
   lightSlab, lotusBloom, paperPlaneShape, paperShard, paperSheet, pinwheelShape, portalTear,
   reloadTome, shurikenShape, targetRing,
 } from './PaperVisuals';
+import { GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
 
 type Owner = 'player' | 'npc';
 
@@ -1982,7 +1983,7 @@ export class PaperKit implements SummonPurgeTarget {
           if (sh.hits.has(t)) continue;
           if (Phaser.Math.Distance.Between(sh.x, sh.y, t.x, t.y) > this.reach(t, r)) continue;
           sh.hits.add(t);
-          this.cutAndBleed(sh.owner, t);
+          this.cutAndBleed(sh.owner, t, graftDamageMult(sh));
         }
 
         // It does not stop at the wall, it buries itself in it — so the stuck position is clamped
@@ -2007,7 +2008,7 @@ export class PaperKit implements SummonPurgeTarget {
         if (Phaser.Math.Distance.Between(sh.x, sh.y, t.x, t.y) > this.reach(t, r)) continue;
         if (time < (sh.gate.get(t) ?? 0)) continue;
         sh.gate.set(t, time + SHURIKEN_STUCK_GATE_MS);
-        this.cutAndBleed(sh.owner, t);
+        this.cutAndBleed(sh.owner, t, graftDamageMult(sh));
       }
 
       // Anything flying past a pinwheel spins it off the wall. Either side's shots count and the
@@ -2056,8 +2057,8 @@ export class PaperKit implements SummonPurgeTarget {
     Sfx.playAt('whoosh', sh.x, { volume: 0.6, rate: 1.5 });
   }
 
-  private cutAndBleed(owner: Owner, t: Fighter): void {
-    t.takeDamage(SHURIKEN_DAMAGE);
+  private cutAndBleed(owner: Owner, t: Fighter, mult = 1): void {
+    t.takeDamage(SHURIKEN_DAMAGE * mult);
     this.api.spawnHitFlash(t.x, t.y, this.col(owner)(PAP.blood));
     this.fx(owner).splat(t.x, t.y, 24, PAP.blood);
     this.applyBleed(owner, t);
@@ -2121,7 +2122,7 @@ export class PaperKit implements SummonPurgeTarget {
           m.spin += dt * (m.enraged ? 6 : 3.4);
           m.open = 0.6 + Math.sin(this.vizT * (m.enraged ? 16 : 8)) * 0.4;
           if (Phaser.Math.Distance.Between(m.x, m.y, t.x, t.y) <= this.reach(t, MACHE_BITE_R)) {
-            t.takeDamage(damage);
+            t.takeDamage(damage * graftDamageMult(m));
             this.api.spawnHitFlash(t.x, t.y, this.col(m.owner)(PAP.pulp));
             this.fx(m.owner).shred(t.x, t.y, 7, 22, 420, 10);
             this.api.showFloatingText(t.x, t.y - 36, '👹 CHOMP', this.hex(PAP.crease));
@@ -2146,7 +2147,7 @@ export class PaperKit implements SummonPurgeTarget {
       let bit = false;
       for (const t of this.targetsOf(m.owner)) {
         if (Phaser.Math.Distance.Between(m.x, m.y, t.x, t.y) > this.reach(t, MACHE_BITE_R)) continue;
-        t.takeDamage(MACHE_BITE_DAMAGE);
+        t.takeDamage(MACHE_BITE_DAMAGE * graftDamageMult(m));
         this.api.spawnHitFlash(t.x, t.y, this.col(m.owner)(PAP.pulp));
         this.fx(m.owner).shred(m.x, m.y, 6, 20, 400, 10);
         this.api.showFloatingText(t.x, t.y - 34, '👹 BITE', this.hex(PAP.crease));
@@ -2865,6 +2866,44 @@ export class PaperKit implements SummonPurgeTarget {
       razed++;
     }
     return razed;
+  }
+
+  /**
+   * Splice's Graft (see `combat/SummonGraft.ts`). Same scope as `purgeSummons`: mâché monsters
+   * and buried shuriken. An enemy monster drops its target and hunts (or waits for) the caster's
+   * foes, and now eats their shots; a buried shuriken cuts the caster's foes. Neither has health.
+   */
+  graftSummons(
+    x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void,
+    dryRun?: boolean,
+  ): number {
+    let n = 0;
+    const touch = (obj: { owner: Owner; x: number; y: number }): boolean => {
+      if (Phaser.Math.Distance.Between(x, y, obj.x, obj.y) > radius) return false;
+      if (obj.owner === caster) {
+        if (dryRun ? graftStacks(obj) >= GRAFT_MAX_STACKS : !graftBoost(obj)) return false;
+        report?.(obj.x, obj.y, false);
+        n++;
+        return false;
+      }
+      report?.(obj.x, obj.y, true);
+      n++;
+      return !dryRun;
+    };
+    for (const m of this.maches) {
+      if (!touch(m)) continue;
+      m.owner = caster;
+      m.target = m.alive ? this.nearestTarget(caster, m.x, m.y) : null;
+    }
+    for (const sh of this.shurikens) {
+      if (sh.stuckUntil === 0) continue;
+      if (!touch(sh)) continue;
+      sh.owner = caster;
+      sh.gate.clear();
+      sh.hits.clear();
+    }
+    return n;
   }
 
   // ── Accessors read by ArenaScene / the NPC ─────────────────────────────────

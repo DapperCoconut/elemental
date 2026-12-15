@@ -94,7 +94,8 @@ import {
 } from '../data/QuantumLoadout';
 import { BaseAvatar } from '../elements/kits/ElementVisuals';
 import { QuantumAvatar } from '../elements/kits/QuantumAvatar';
-import { QuantumCoreKit, QuantumCoreArenaApi } from '../elements/kits/QuantumCoreKit';
+import { SpliceKit } from '../elements/kits/SpliceKit';
+import type { SummonGraftTarget } from '../combat/SummonGraft';
 import { SubterfugeKit, SubterfugeArenaApi } from '../elements/kits/SubterfugeKit';
 import { OilKit, OilArenaApi } from '../elements/kits/OilKit';
 import { FateKit, FateArenaApi } from '../elements/kits/FateKit';
@@ -137,6 +138,7 @@ import { SignalKit } from '../elements/kits/SignalKit';
 import { MercuryKit } from '../elements/kits/MercuryKit';
 import { EconomyKit } from '../elements/kits/EconomyKit';
 import { updateMoneyHpBar } from './arena/MoneyHpBar';
+import { drawHpBarLayers } from './arena/HpBarLayers';
 import { updateRushHpBar } from './arena/RushHpBar';
 import { SugarKit } from '../elements/kits/SugarKit';
 import { AdrenalineKit } from '../elements/kits/AdrenalineKit';
@@ -147,7 +149,7 @@ import { ImmortalityKit } from '../elements/kits/ImmortalityKit';
 import { KitRegistry, KitArenaApi, NOOP_KIT } from '../elements/kits/KitModule';
 import { FireKit, FireArenaApi } from '../elements/kits/FireKit';
 import { AirKit, AirArenaApi } from '../elements/kits/AirKit';
-import { GunpowderKit, GunpowderArenaApi } from '../elements/kits/GunpowderKit';
+import { GunpowderKit } from '../elements/kits/GunpowderKit';
 import { HuntKit, HuntArenaApi } from '../elements/kits/HuntKit';
 import { HuntFx } from '../elements/kits/HuntVisuals';
 import { JusticeKit, JusticeArenaApi, JusticeForm } from '../elements/kits/JusticeKit';
@@ -179,7 +181,7 @@ import { MemoryKit, MemoryArenaApi } from '../elements/kits/MemoryKit';
 import { StringKit, StringArenaApi } from '../elements/kits/StringKit';
 import { InkKit, InkArenaApi, InkHudCard } from '../elements/kits/InkKit';
 import { MathKit, MathArenaApi } from '../elements/kits/MathKit';
-import { TimeKit, TimeArenaApi } from '../elements/kits/TimeKit';
+import { TimeKit } from '../elements/kits/TimeKit';
 import { PlasmaKit, PlasmaArenaApi } from '../elements/kits/PlasmaKit';
 import { MetalKit, MetalArenaApi } from '../elements/kits/MetalKit';
 import { GravityKit, GravityArenaApi } from '../elements/kits/GravityKit';
@@ -492,6 +494,8 @@ export class ArenaScene extends Phaser.Scene {
   /** Economy: the bill ticks and million pips over the top bar (made on first need). */
   private hpBarMoney?: Phaser.GameObjects.Graphics;
   private hpBarRush?: Phaser.GameObjects.Graphics;
+  /** Painted layers from `arena/HpBarLayers.ts` (frail, sap, gold, tempered, weak…). */
+  private hpBarLayers?: Phaser.GameObjects.Graphics;
   readonly hpBarY = 18;
   private hpGauge?: UI.PlayerHpGauge;
   trayFx?: UI.AbilityTrayFx;
@@ -768,7 +772,6 @@ export class ArenaScene extends Phaser.Scene {
   playerBleedAura: Phaser.GameObjects.Arc | null = null;
 
   // Time kit (replaces all inline sand/Time state)
-  timeKit!: TimeKit;
 
   // Player upgrade state
   activeUpgrades: string[] = [];
@@ -820,9 +823,6 @@ export class ArenaScene extends Phaser.Scene {
   // ── Plasma (electricity + light abstract combined) — managed by PlasmaKit ─
   plasmaKit!: PlasmaKit;
 
-  // ── Gunpowder — managed by GunpowderKit ──────────────────────────
-  gunpowderKit!: GunpowderKit;
-
   /**
    * Hunt Mastery only (Weak Points + Beastling). Base Hunt is still inline above —
    * the kit reads the state it needs through its adapter.
@@ -860,6 +860,16 @@ export class ArenaScene extends Phaser.Scene {
    * `quantumBindFor` and `keyFor`.
    */
   private quantumLiveSlot: QuantumLiveSlot = 'click';
+  /**
+   * Mirror's borrowed kits (see `borrowElement`): the element that is doing the borrowing, set
+   * the first time it borrows and null otherwise. While set, `loadoutSet` holds the elements
+   * carried, and a borrowed element brings none of the player's own save for it.
+   */
+  private borrowHost: string | null = null;
+  /** The borrowing element's own upgrades, restored whenever it is live again. */
+  private borrowHostUpgrades: string[] = [];
+  /** Mirror's Copycat: the key field swapped with E while a borrowed R/F ability rides on E. */
+  private borrowKeySwap: 'r' | 'f' | null = null;
   /** Inert stand-ins handed to carried-but-not-live kits — see `keyFor` / `pointerFor`. */
   private inertKeys = new Map<Phaser.Input.Keyboard.Key, Phaser.Input.Keyboard.Key>();
   private inertPointer: Phaser.Input.Pointer | null = null;
@@ -868,8 +878,8 @@ export class ArenaScene extends Phaser.Scene {
   /** Kept so a mid-match re-key can re-issue skin loadouts without losing the npc's. */
   npcSkinId: string | null = null;
 
-  // ── Quantum's Third State (the bond's third stop) — managed by QuantumCoreKit ──
-  quantumCoreKit!: QuantumCoreKit;
+  /** Splice: the two-row tray's card rects (Splice's own row, the loadout's row), for the kit's mode overlay. */
+  spliceTrayRows: { splice: Phaser.Geom.Rectangle[]; loadout: Phaser.Geom.Rectangle[] } | null = null;
 
   // ── Subterfuge (abstract combined: slime + fate) kit ──────────────────
   subterfugeKit!: SubterfugeKit;
@@ -1019,15 +1029,19 @@ export class ArenaScene extends Phaser.Scene {
     // the skin, the ability tray, every per-element gate) keys off a real kit rather than off
     // Quantum, which has none. `applyPlayerElement` does the same job for mid-match shifts.
     this.playerLoadout = this.selectedElementId === 'quantum' ? getQuantumLoadout() : null;
-    this.elementId = this.playerLoadout ? this.playerLoadout.slots.click : this.selectedElementId;
+    // Splice opens on its own five abilities (element `quantum`); right click flips to the loadout's.
+    this.elementId = this.playerLoadout ? 'quantum' : this.selectedElementId;
     // What each carried element brings is Quantum's call, not the element's own page: upgrades
     // only through Third State's per-slot switches, no perks, and mastery only through Quantum's
     // own (the borrowed passive and the sixth key) — see `QuantumLoadout.ts`.
     const lo = this.playerLoadout;
-    this.loadoutSet = new Set(lo ? carriedElements(lo) : []);
+    // Splice's own kit (`quantum`) is always carried: its zone, passive and casts outlive a flip to the loadout.
+    this.loadoutSet = new Set(lo ? ['quantum', ...carriedElements(lo)] : []);
     this.loadoutUpgrades = new Map(lo ? [...this.loadoutSet].map((id) => [id, upgradesFor(lo, id)]) : []);
     this.loadoutPerkIds = new Set();
     this.quantumLiveSlot = 'click';
+    this.borrowHost = null;
+    this.borrowHostUpgrades = [];
     // Every carried kit stands its own rig up on the one body; none of them may show — a
     // Quantum wears QuantumKit's own character all fight, whatever is live. Read lazily, as the
     // npc's element is only settled further down. Cleared on the way out (it is global).
@@ -1039,6 +1053,10 @@ export class ArenaScene extends Phaser.Scene {
       if (this.invasionCoopKit?.isNpcAllyHidden() && this.isOnline && this.isInvasion
         && nearQuantum(this.npc, x, y) && !nearQuantum(this.player, x, y)) return false;
       if (avatar instanceof QuantumAvatar) return true;
+      // Mirror wears its own glass body whatever kit it has borrowed.
+      const mirrorRig = this.kits.get('mirror') as MirrorKit | undefined;
+      const mv = mirrorRig?.rigVeto(avatar, x, y);
+      if (mv !== undefined && mv !== null) return mv;
       if (this.playerLoadout && nearQuantum(this.player, x, y)) return false;
       return !(this.npcSelectedElementId === 'quantum' && nearQuantum(this.npc, x, y));
     };
@@ -1072,7 +1090,8 @@ export class ArenaScene extends Phaser.Scene {
     this.npcPerkId = this.cityRun ? null : (data.npcPerk ?? null);
     this.npcSelectedElementId = data.enemyElementId ?? (this.playerIs('fire') ? 'water' : 'fire');
     this.npcQuantumForms = this.npcSelectedElementId === 'quantum'
-      ? (data.npcQuantumForms ?? Phaser.Utils.Array.Shuffle([...BOT_QUANTUM_POOL]).slice(0, 3))
+      ? ['quantum', ...(data.npcQuantumForms ?? Phaser.Utils.Array.Shuffle([...BOT_QUANTUM_POOL]).slice(0, 3))]
+        .filter((id, i, a) => a.indexOf(id) === i)
       : null;
     const enemyElementId = this.npcQuantumForms ? this.npcQuantumForms[0] : this.npcSelectedElementId;
     this.npcElementId = enemyElementId;
@@ -1101,6 +1120,7 @@ export class ArenaScene extends Phaser.Scene {
     this.hpBarFill = undefined;
     this.hpBarShield = undefined;
     this.hpBarClotted = undefined;
+    this.hpBarLayers = undefined;
     this.hpBarText = undefined;
     this.hpGauge = undefined;
     this.trayFx = undefined;
@@ -1407,7 +1427,8 @@ export class ArenaScene extends Phaser.Scene {
           replayNpcMastery: (enhId, tx, ty) => arena.replayNpcMastery(enhId, tx, ty),
           onNpcQuantumSwap: (elementId, upgrades, masteryBinds, masteryOn, skin) => {
             arena.applyNpcElement(elementId, { upgrades, masteryBinds, masteryOn, skin });
-            arena.quantumKit.noteNpcSwapped(elementId);
+            // A Mirror borrowing a kit rides the same message; only a real Quantum keeps forms.
+            if (arena.npcSelectedElementId === 'quantum') arena.quantumKit.noteNpcSwapped(elementId);
           },
           npcSpeedMult: () => arena.npcSpeedMult,
           gameNow: () => arena.time.now,
@@ -1469,6 +1490,7 @@ export class ArenaScene extends Phaser.Scene {
     this.rKey     = kb.addKey(Phaser.Input.Keyboard.KeyCodes.R);
     this.fKey     = kb.addKey(Phaser.Input.Keyboard.KeyCodes.F);
     this.inkKeyBase = null;
+    this.borrowKeySwap = null;
     this.gKey     = kb.addKey(Phaser.Input.Keyboard.KeyCodes.G);
     this.spaceKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
     // Key objects outlive a scene restart; a City run seals R/F/Q, so every match unseals first.
@@ -1539,9 +1561,6 @@ export class ArenaScene extends Phaser.Scene {
     // Metal: arsenal HUD bar
     if (this.playerIs('metal')) {
       this.metalKit.initHud();
-    }
-    if (this.playerIs('gunpowder')) {
-      this.gunpowderKit.initArsenalHud(cx);
     }
 
     // ── Audio ──────────────────────────────────────────────────────
@@ -1716,7 +1735,8 @@ export class ArenaScene extends Phaser.Scene {
    */
   private masteryOnFor(elementId: string): boolean {
     const lo = this.playerLoadout;
-    if (!lo) return PlayerData.isMasteryEnabled(elementId);
+    // A borrowed kit is the enemy's, not the player's: their own mastery of it never comes along.
+    if (!lo) return (!this.borrowHost || elementId === this.borrowHost) && PlayerData.isMasteryEnabled(elementId);
     if (!lo.mastered) return false;
     if (lo.passive === elementId) return true;
     return lo.sixth?.elementId === elementId && this.quantumLiveSlot === 'x6';
@@ -1789,7 +1809,7 @@ export class ArenaScene extends Phaser.Scene {
     // MEMORY-DRAINS (one dispatch per element; the kits own the numbers)
     const is = (id: string): boolean => (owner === 'player' ? this.playerIs(id) : this.npcElement.id === id);
     const drains: [string, { rebirthDrain(o: 'player' | 'npc'): string | null } | undefined][] = [
-      ['gunpowder', this.gunpowderKit], ['fortune', this.fortuneKit], ['subterfuge', this.subterfugeKit],
+      ['fortune', this.fortuneKit], ['subterfuge', this.subterfugeKit],
       ['sound', this.soundKit], ['soul', this.soulKit], ['conquest', this.emotionKit],
       ['metal', this.metalKit], ['electricity', this.electricityKit], ['light', this.lightKit],
       ['growth', this.growthKit], ['marrow', this.marrowKit], ['justice', this.justiceKit],
@@ -1863,6 +1883,9 @@ export class ArenaScene extends Phaser.Scene {
       .setOrigin(0, 0.5)
       .setDepth(21);
 
+    // Every other layer (frail, sap, gold, tempered, weak…) — see arena/HpBarLayers.ts.
+    this.hpBarLayers = this.add.graphics().setDepth(21.4).setScrollFactor(this.hpBarFill.scrollFactorX);
+
     this.hpBarText = this.add
       .text(W / 2, barY, '', {
         fontSize: '14px',
@@ -1884,6 +1907,7 @@ export class ArenaScene extends Phaser.Scene {
 
     const maxHp = Math.max(1, this.player.maxHp);
     const hp = Math.max(0, this.player.hp);
+    this.hpBarLayers?.clear();
     if (this.player.moneyPerHp > 0 || this.hpBarMoney?.visible) {
       if (!this.hpBarMoney) this.hpBarMoney = this.add.graphics().setDepth(21.5).setScrollFactor(this.hpBarFill.scrollFactorX);
       if (updateMoneyHpBar(this, {
@@ -1911,17 +1935,27 @@ export class ArenaScene extends Phaser.Scene {
     this.hpBarClotted!.x = this.hpBarFill.x + this.hpBarW * ratio;
     this.hpBarClotted!.setSize(this.hpBarW * clottedRatio, this.hpBarH);
 
-    // Shield rides just past the health total (green + clotted), bonus HP.
+    // Layers (arena/HpBarLayers.ts): `inside` over the fill's end, `pool` before the shield,
+    // `bonus` after it.
+    const frame = this.hpBarLayers && {
+      g: this.hpBarLayers, f: this.player, left: this.hpBarFill.x, cy: this.hpBarFill.y,
+      w: this.hpBarW, h: this.hpBarH, maxHp,
+    };
+    const inside = frame ? drawHpBarLayers(frame, 'inside', ratio) : { end: ratio, labels: '' };
+    const pools = frame ? drawHpBarLayers(frame, 'pool', ratio + clottedRatio) : { end: ratio + clottedRatio, labels: '' };
+
+    // Shield rides just past the health total (green + clotted + pools), bonus HP.
     const shieldHp = this.player.shieldHp;
-    const shieldRatio = shieldHp > 0 ? Math.min(shieldHp / maxHp, 1 - ratio - clottedRatio) : 0;
-    this.hpBarShield.x = this.hpBarFill.x + this.hpBarW * (ratio + clottedRatio);
+    const shieldRatio = shieldHp > 0 ? Math.min(shieldHp / maxHp, 1 - pools.end) : 0;
+    this.hpBarShield.x = this.hpBarFill.x + this.hpBarW * pools.end;
     this.hpBarShield.setSize(this.hpBarW * shieldRatio, this.hpBarH);
-    this.hpGauge?.update(this.time.now, ratio, clottedRatio, shieldRatio, hpColor);
+    const bonus = frame ? drawHpBarLayers(frame, 'bonus', pools.end + shieldRatio) : { end: pools.end + shieldRatio, labels: '' };
+    this.hpGauge?.update(this.time.now, ratio, pools.end - ratio, bonus.end - pools.end, hpColor);
 
     const shieldLabel = shieldHp > 0 ? `  +${Math.ceil(shieldHp)} 🛡` : '';
     const clottedLabel = clottedHp > 0 ? `  🩸${Math.ceil(clottedHp)}` : '';
     const chargeLabel = this.player.shieldCharges > 0 ? `  ✦${this.player.shieldCharges}` : '';
-    this.hpBarText.setText(`${Math.ceil(hp)} / ${Math.ceil(maxHp)}${shieldLabel}${clottedLabel}${chargeLabel}`);
+    this.hpBarText.setText(`${Math.ceil(hp)} / ${Math.ceil(maxHp)}${inside.labels}${shieldLabel}${clottedLabel}${pools.labels}${bonus.labels}${chargeLabel}`);
   }
 
   // ── Context builders ────────────────────────────────────────────
@@ -2137,8 +2171,23 @@ export class ArenaScene extends Phaser.Scene {
     this.kits.add(new GlassKit(this.kitApi('glass')));
     this.kits.add(new AtomKit(this.kitApi('atom')));
     this.kits.add(new MirrorKit(this.kitApi('mirror', {
-      applyPlayerElement: (id: string) => this.applyPlayerElement(id),
+      borrowElement: (id: string, carry: string[], upgrades: Record<string, string[]>) => this.borrowElement(id, carry, upgrades),
+      setBorrowKeySwap: (slot: 'r' | 'f' | null) => this.setBorrowKeySwap(slot),
       applyNpcElement: (id: string) => this.applyNpcElement(id),
+      playerSelected: () => this.selectedElementId,
+      playerLive: () => this.elementId,
+      npcSelected: () => this.npcSelectedElementId,
+      npcUpgrades: () => this.npcUpgrades,
+      stripTop: () => this.hpBarY + this.hpBarH / 2 + 8,
+    })));
+    this.kits.add(new SpliceKit(this.kitApi('quantum', {
+      playerIsSplice: () => !!this.playerLoadout,
+      npcIsSplice: () => this.npcSelectedElementId === 'quantum' && !this.isInvasion,
+      spliceMode: () => this.quantumKit.isPlayerSpliceMode(),
+      trayRows: () => this.spliceTrayRows,
+      purgeSummons: (x: number, y: number, r: number, except: 'player' | 'npc') => this.purgeSummonsInCircle(x, y, r, except),
+      graftSummons: (x: number, y: number, r: number, caster: 'player' | 'npc', report?: (px: number, py: number, converted: boolean) => void, dryRun?: boolean) =>
+        this.graftSummonsInCircle(x, y, r, caster, report, dryRun),
     })));
     this.kits.add(new CodeKit(this.kitApi('code')));
     this.kits.add(new SignalKit(this.kitApi('signal')));
@@ -2154,7 +2203,21 @@ export class ArenaScene extends Phaser.Scene {
     this.kits.add(new ForsakeKit(this.kitApi('forsake')));
     this.kits.add(new AlkalineKit(this.kitApi('alkaline', {
       stripTop: () => this.hpBarY + this.hpBarH / 2 + 8,
-      spaceKey: () => this.keyFor('alkaline', this.spaceKey),
+    })));
+    this.kits.add(new TimeKit(this.kitApi('sand', {
+      masteryOn: () => this.timeMasteryOn && this.playerIs('sand'),
+      npcMasteryOn: () => this.npcMasteryOn && this.npcElement.id === 'sand',
+      addMasteryStat: (key: string, amount: number) => {
+        if (this.playerIs('sand')) PlayerData.addMasteryStat('sand', key, amount);
+      },
+      npcMasteryBind: (slot: string) => this.npcMasteryBindFor(slot),
+    })));
+    this.kits.add(new GunpowderKit(this.kitApi('gunpowder', {
+      masteryOn: () => this.gunpowderMasteryOn && this.playerIs('gunpowder'),
+      npcMasteryOn: () => this.npcMasteryOn && this.npcElement.id === 'gunpowder',
+      addMasteryStat: (key: string, amount: number) => {
+        if (this.playerIs('gunpowder')) PlayerData.addMasteryStat('gunpowder', key, amount);
+      },
     })));
   }
 
@@ -2175,6 +2238,7 @@ export class ArenaScene extends Phaser.Scene {
       get aKey() { return arena.aKey; },
       get sKey() { return arena.sKey; },
       get dKey() { return arena.dKey; },
+      get spaceKey() { return arena.keyFor(id, arena.spaceKey); },
       get pointer() { return arena.pointerFor(id); },
       get elementId() { return arena.liveElementFor(id); },
       get npcElementId() { return arena.npcElement.id; },
@@ -2212,6 +2276,7 @@ export class ArenaScene extends Phaser.Scene {
   masteryBindForElement(elementId: string, slot: string): string | null {
     if (slot === 'e') return null;
     if (this.playerLoadout) return this.quantumBindFor(elementId, slot);
+    if (this.borrowHost && elementId !== this.borrowHost) return null;
     return this.masteryBindFor(slot);
   }
 
@@ -2241,11 +2306,12 @@ export class ArenaScene extends Phaser.Scene {
 
   keyFor(elementId: string, key: Phaser.Input.Keyboard.Key): Phaser.Input.Keyboard.Key {
     const lo = this.playerLoadout;
-    if (!lo) return key;
+    // Mirror's borrowed kits use the same live/carried split as a Quantum loadout.
+    if (!lo && !this.loadoutSet.size) return key;
     if (elementId === this.elementId) {
       // The sixth slot: while its element is live through G, the kit is handed G in place of
       // the key its mastery ability is "bound" over, so the one press reads as that key.
-      const six = lo.sixth;
+      const six = lo?.sixth;
       if (six && this.quantumLiveSlot === 'x6' && six.elementId === elementId && key === this.slotKey(six.over)) {
         return this.gKey;
       }
@@ -2278,7 +2344,7 @@ export class ArenaScene extends Phaser.Scene {
   /** The pointer a kit may read — see `keyFor`. The stand-in still aims (worldX/worldY) but no button is ever down. */
   pointerFor(elementId: string): Phaser.Input.Pointer {
     const real = this.input.activePointer;
-    if (!this.playerLoadout || elementId === this.elementId) return real;
+    if ((!this.playerLoadout && !this.loadoutSet.size) || elementId === this.elementId) return real;
     if (!this.inertPointer) {
       const dead: Record<string, unknown> = {
         isDown: false, primaryDown: false, buttons: 0,
@@ -2355,9 +2421,15 @@ export class ArenaScene extends Phaser.Scene {
     // Water — Poseidon: the dodge is a wave you ride, longer and a touch faster.
     const waveRide = this.playerIs('water') && !bedrockLeap && !this.cardPsychoActive ? this.waterKit.startWaveRide() : null;
 
+    // Splice: inside its domination zone (or during Death by a Million Cuts) a dodge is a teleport.
+    const kitTp = bedrockLeap ? null : this.kits.dodgeTeleport(mouseX, mouseY);
+
     // Card — Psycho: teleport to cursor; Card — Technique: extended dash length.
     if (bedrockLeap) {
       playerBody.stop();
+    } else if (kitTp) {
+      playerBody.reset(kitTp.x, kitTp.y);
+      playerBody.setVelocity(0, 0);
     } else if (this.cardPsychoActive) {
       const { width, height } = this.scale;
       const pad = 44;
@@ -4000,7 +4072,7 @@ export class ArenaScene extends Phaser.Scene {
     /* intentionally empty */
   }
 
-  /** amount=0 → BLOCKED, amount=-1 → DODGED, amount>0 → damage */
+  /** amount=0 → nothing (blocked), amount=-1 → DODGED, amount>0 → damage */
   // Heal numbers are batched per fighter so smooth (per-frame) healing shows
   // as a few readouts rather than a flood of tiny "+0"s.
   private playerHealNumAccum = 0;
@@ -4055,7 +4127,9 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   spawnDamageNumber(x: number, y: number, amount: number): void {
-    const isBlocked = amount === 0;
+    // A blocked (0) hit shows nothing at all.
+    if (amount === 0) return;
+    const isBlocked = false;
     const isDodged = amount === -1;
     const isReflected = amount === -2;
     const label = isReflected ? 'REFLECTED' : isBlocked ? 'BLOCKED' : isDodged ? 'DODGED' : `-${amount}`;
@@ -4224,12 +4298,10 @@ export class ArenaScene extends Phaser.Scene {
       magic: (t, d) => { if (!skip('magic')) this.mathKit.update(t, d); },
       soul: (t, d) => { if (!skip('soul')) this.soulKit.update(t, d); },
       hunt: (t, d) => { if (!skip('hunt')) this.huntKit.update(t, d); },
-      sand: (t, d) => { if (!skip('sand')) this.timeKit.update(t, d); },
       gravity: (t, d) => { if (!skip('gravity')) this.gravityKit.update(t, d); },
       creation: (t, d) => { if (!skip('creation')) this.creationKit.update(t, d); },
       metal: (t, d) => { if (!skip('metal')) this.metalKit.update(t, d); },
       plasma: (t, d) => { if (!skip('plasma')) this.plasmaKit.update(t, d); },
-      gunpowder: (t, d) => { if (!skip('gunpowder')) this.gunpowderKit.update(t, d); },
       justice: (t, d) => { if (!skip('justice')) this.justiceKit.update(t, d); },
       dream: (t, d) => { if (!skip('dream')) this.dreamKit.update(t, d); },
       chalk: (t, d) => { if (!skip('chalk')) this.chalkKit.update(t, d); },
@@ -4334,6 +4406,47 @@ export class ArenaScene extends Phaser.Scene {
         id, this.activeUpgrades, binds, this.masteryOnFor(id), PlayerData.getEquippedSkin(id),
       );
     }
+  }
+
+  /**
+   * Mirror's borrowed kits: re-key the player onto `id` exactly as a Quantum swap does, with every
+   * element in `carry` kept live for forms, passives and held casts (`playerIs`, `keyFor`). The
+   * borrowing element (the one picked at the menu) gets its own upgrades back whenever it is live
+   * again; a borrowed one brings `upgrades[id]` (the enemy's) and nothing from the player's save —
+   * no upgrades, binds, perks or mastery of theirs for it. The perk and skin stay the host's.
+   * Same id: only the carry list changes.
+   */
+  borrowElement(id: string, carry: string[], upgrades: Record<string, string[]>): void {
+    if (this.playerLoadout || !ELEMENT_MAP[id]) return;
+    const host = this.selectedElementId;
+    if (!this.borrowHost) { this.borrowHost = host; this.borrowHostUpgrades = this.activeUpgrades; }
+    this.loadoutSet = new Set(carry);
+    this.loadoutUpgrades = new Map(Object.entries(upgrades));
+    this.loadoutUpgrades.set(host, this.borrowHostUpgrades);
+    if (id === this.elementId) { this.applyMasteryFlags(); return; }
+    this.elementId = id;
+    this.activeUpgrades = id === host ? this.borrowHostUpgrades : upgrades[id] ?? [];
+    this.playerElement = withAltUlt(ELEMENT_MAP[id], this.activeUpgrades);
+    this.player.element = this.playerElement;
+    this.applyMasteryFlags();
+    // Online: the peer's replica of us becomes the same thing, as for a Quantum collapse.
+    if (this.isOnline) this.onlineKit?.sendQuantumSwap(id, this.activeUpgrades, {}, false, PlayerData.getEquippedSkin(host));
+  }
+
+  /**
+   * Mirror's Copycat: while a borrowed R or F ability rides on E, the E key field and that slot's
+   * field trade places, so the borrowed kit reads the E press as its own key (`setInkKeyShuffle`
+   * works the same way). Null swaps back.
+   */
+  setBorrowKeySwap(slot: 'r' | 'f' | null): void {
+    if (slot === this.borrowKeySwap) return;
+    const swap = (k: 'r' | 'f'): void => {
+      if (k === 'r') [this.eKey, this.rKey] = [this.rKey, this.eKey];
+      else [this.eKey, this.fKey] = [this.fKey, this.eKey];
+    };
+    if (this.borrowKeySwap) swap(this.borrowKeySwap);
+    this.borrowKeySwap = slot;
+    if (slot) swap(slot);
   }
 
   /**
@@ -4750,8 +4863,10 @@ export class ArenaScene extends Phaser.Scene {
     // context is built and the keys are dispatched, so the kit that owns the ability is the
     // one that sees the press.
     if (this.playerLoadout && !invasionDowned && !invasionProp && !this.mythKit.ownsPlayerInput()) {
-      this.quantumKit.routeInput({ e: this.eKey, r: this.rKey, f: this.fKey, q: this.qKey, x6: this.gKey }, pointer.isDown);
+      this.quantumKit.routeInput({ e: this.eKey, r: this.rKey, f: this.fKey, q: this.qKey, x6: this.gKey }, pointer.isDown,
+        pointer.rightButtonDown());
     }
+    if (!invasionDowned && !invasionProp && !this.mythKit.ownsPlayerInput()) this.kits.routeInput(pointer);
     const playerCtx = this.buildPlayerContext(mouseX, mouseY);
 
     if (invasionDowned || invasionProp) {
@@ -4823,8 +4938,6 @@ export class ArenaScene extends Phaser.Scene {
       this.metalKit.handleInput(time, pointer, mouseX, mouseY);
     } else if (this.elementId === 'plasma') {
       this.plasmaKit.handleInput(time, delta, pointer, mouseX, mouseY);
-    } else if (this.elementId === 'gunpowder') {
-      this.gunpowderKit.handleInput(time, pointer, mouseX, mouseY);
     } else if (this.elementId === 'rubber') {
       this.rubberKit.handleInput(time, pointer, mouseX, mouseY);
     } else if (this.elementId === 'magic') {
@@ -4911,14 +5024,10 @@ export class ArenaScene extends Phaser.Scene {
       this.passionKit.handleInput(time, pointer, mouseX, mouseY);
     } else if (this.kits.has(this.elementId)) {
       this.kits.get(this.elementId)!.handleInput?.(time, pointer, mouseX, mouseY);
-    } else if (this.elementId === 'sand') {
-      this.timeKit.handleInput(time, pointer, mouseX, mouseY);
     } else if (this.elementId === 'gravity') {
       this.gravityKit.handleInput(time, pointer, mouseX, mouseY, delta);
     } else if (this.elementId === 'creation') {
       this.creationKit.handleInput(time, pointer, mouseX, mouseY, playerCtx);
-    } else if (this.elementId === 'quantum') {
-      this.quantumCoreKit.handleInput(time, pointer, mouseX, mouseY, playerCtx);
     }
     // Gold (id `fortune`) sits outside the chain for historical reasons; it early-returns itself.
     this.fortuneKit.handleInput(time, this.pointerFor('fortune'), mouseX, mouseY);
@@ -5348,11 +5457,6 @@ export class ArenaScene extends Phaser.Scene {
       }
     }
 
-    // ── Time per-frame ───────────────────────────────────────────
-    if (this.playerIs('sand') || this.npcElement.id === 'sand') {
-      this.timeKit.update(time, delta);
-    }
-
     // ── Gravity per-frame ────────────────────────────────────────
     if (this.playerIs('gravity') || this.npcElement.id === 'gravity') {
       this.gravityKit.update(time, delta);
@@ -5395,11 +5499,6 @@ export class ArenaScene extends Phaser.Scene {
     // ── Plasma per-frame ─────────────────────────────────────────
     if (this.playerIs('plasma') || this.npcElement.id === 'plasma') {
       this.plasmaKit.update(time, delta);
-    }
-
-    // ── Gunpowder per-frame ──────────────────────────────────────
-    if (this.playerIs('gunpowder') || this.npcElement.id === 'gunpowder') {
-      this.gunpowderKit.update(time, delta);
     }
 
     // ── Justice per-frame ────────────────────────────────────────
@@ -5516,9 +5615,6 @@ export class ArenaScene extends Phaser.Scene {
     // ── Quantum per-frame ─────────────────────────────────────────
     // Unconditional: the kit early-outs when neither side is Quantum, and when one is it
     // owns the instability decay, the bond readout, and the dormant half's tick.
-    // Unconditional, unlike the bonded halves: the third state's parasites and seam outlive the
-    // form that made them, so it is not a dormant tick — it always runs.
-    this.quantumCoreKit.update(time, delta);
     this.quantumKit.update(time, delta);
 
     // ── Oil per-frame ─────────────────────────────────────────────
@@ -5697,17 +5793,9 @@ export class ArenaScene extends Phaser.Scene {
           proj.setActive(false).setVisible(false);
           (proj.body as Phaser.Physics.Arcade.Body).stop();
           this.spawnHitFlash(sh.sprite.x, sh.sprite.y, 0x88aaff);
-          this.showFloatingText(sh.sprite.x, sh.sprite.y - 16, '🛡️ BLOCKED', '#88aaff');
           return;
         }
       }
-    }
-    // Time lasso orb (player fires): route to TimeKit. The kit's lasso CC is
-    // written around the 1v1 npc — against a husk the orb falls through to
-    // the generic damage path instead.
-    if (isNpc && proj.texture.key === 'proj-time-lasso-orb') {
-      this.timeKit.onLassoHitNpc(proj);
-      return;
     }
     // Pressure Dagger: pierce through all defenses and enemies; kit owns lifetime
     if (proj.texture.key === 'proj-pressure-dagger' && proj.isFromPlayer) {
@@ -5777,7 +5865,6 @@ export class ArenaScene extends Phaser.Scene {
     target.takeDamage(_npcDmg);
     if (this.playerIs('water')) this.waterKit.noteDamageDealtByPlayer(_npcDmg);
     if (this.playerIs('life')) this.lifeKit.onPlayerProjectileHit(proj, target, _npcDmg);
-    if (this.playerIs('gunpowder')) this.gunpowderKit.onPlayerProjectileHit(proj, target);
     const isVoidIceHit = proj.texture.key === 'proj-ice' && this.iceKit.isPlayerBlackIceMorphActive();
     this.spawnHitFlash(proj.x, proj.y, isVoidIceHit ? 0x9900ff : 0xff6600);
     // Water-cut hit: apply dehydration (Click+ upgrade)
@@ -5874,12 +5961,38 @@ export class ArenaScene extends Phaser.Scene {
       this.emotionKit, this.soulKit, this.subterfugeKit, this.creationKit, this.huntKit,
       this.growthKit, this.oilKit, this.crystalKit, this.shadowKit,
       this.soundKit, this.magmaKit, this.lifeKit, this.techKit, this.illusionKit,
-      this.paperKit, this.sandKit, this.quantumCoreKit, this.clothKit, this.marrowKit, this.chalkKit, this.waxKit, this.clayKit,
+      this.paperKit, this.sandKit, this.clothKit, this.marrowKit, this.chalkKit, this.waxKit, this.clayKit,
       this.depthsKit, this.psychicKit, this.passionKit, ...this.kits.purgeTargets(),
     ];
     let razed = 0;
     for (const kit of kits) razed += kit?.purgeSummons(cx, cy, radius, exceptOwner, report) ?? 0;
     return razed;
+  }
+
+  /**
+   * Splice's Graft: every enemy summon inside the circle changes sides to `caster`, and the
+   * caster's own get stronger — see `SummonGraft`. Same dispatch shape as
+   * {@link purgeSummonsInCircle}. `dryRun` only counts (and reports) what would be affected —
+   * the bot's read. Legacy kits are listed loosely: only the ones that implement it answer.
+   */
+  graftSummonsInCircle(
+    cx: number, cy: number, radius: number, caster: 'player' | 'npc',
+    report?: (px: number, py: number, converted: boolean) => void, dryRun = false,
+  ): number {
+    const legacy: unknown[] = [
+      this.emotionKit, this.soulKit, this.subterfugeKit, this.creationKit, this.huntKit,
+      this.growthKit, this.oilKit, this.crystalKit, this.shadowKit,
+      this.soundKit, this.magmaKit, this.lifeKit, this.techKit, this.illusionKit,
+      this.paperKit, this.sandKit, this.clothKit, this.marrowKit, this.chalkKit, this.waxKit, this.clayKit,
+      this.depthsKit, this.psychicKit, this.passionKit,
+    ];
+    const kits: SummonGraftTarget[] = [
+      ...legacy.filter((k): k is SummonGraftTarget => !!k && typeof (k as Partial<SummonGraftTarget>).graftSummons === 'function'),
+      ...this.kits.graftTargets(),
+    ];
+    let n = 0;
+    for (const kit of kits) n += kit.graftSummons(cx, cy, radius, caster, report, dryRun);
+    return n;
   }
 
   /**

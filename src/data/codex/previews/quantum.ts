@@ -1,28 +1,36 @@
 import Phaser from 'phaser';
 import { PreviewScript, PreviewCtx } from '../../../ui/AbilityPreview';
 import {
-  QC, coreAura, cutFlash, orbitShell, parasiteBody, splicerBlade, splitWall, stateBloom,
-} from '../../../elements/kits/QuantumCoreVisuals';
+  SP, Pt, drawGroundCut, drawGuide, drawPit, drawRing, drawRock, drawSlash, drawSplit, drawStitches, drawStormEdge, drawZone,
+} from '../../../elements/kits/SpliceVisuals';
 import { QuantumAvatar } from '../../../elements/kits/QuantumAvatar';
+import { drawCritterEyes, drawCritterOrb } from '../../../elements/kits/ElementVisuals';
 
 /**
- * Quantum's showcases.
+ * Splice's showcases (element id `quantum`).
  *
- * The caster is Quantum's one character — the `quantum-body` orb with `QuantumAvatar` round
- * it — exactly as the arena draws it, whatever element is live; the third state's loops add
- * `coreAura` under it. The third state has no `Fx` class: every effect it produces is a record
- * in the kit's own `bursts` list, painted by `cutFlash` and `stateBloom`. These loops keep the
- * same records and call the same painters, which is also how the blades (`orbitShell` +
- * `splicerBlade`), the seam (`splitWall`) and the parasite (`parasiteBody`) are drawn here.
+ * The caster is the one character a Splice wears, the `quantum-body` orb with `QuantumAvatar`
+ * round it. Every effect is painted with the same `SpliceVisuals` functions `SpliceKit` calls,
+ * fed the kit's numbers (see the constants at the top of `kits/SpliceKit.ts`). Only damage
+ * numbers float.
  */
 
 // ── Staging ───────────────────────────────────────────────────────────
 
-interface Mark { x: number; y: number }
-interface Seg { x: number; y: number; r: number; hp: number; maxHp: number }
-interface Burst { x: number; y: number; ang: number; born: number; seed: number; kind: 'cut' | 'bloom'; tint: number; r: number }
+const GREEN = SP.green;
+const ZONE_R = 190;
 
-function dummyAt(ctx: PreviewCtx, at: Mark, depth = 5): void {
+interface Slash { ax: number; ay: number; bx: number; by: number; born: number; ms: number; w: number }
+interface Ring { x: number; y: number; r: number; born: number; ms: number; col: number }
+
+/** Stand the caster at `at`. Afterwards it moves only by `moveCaster`/`glideCaster`; read it back with `casterAt`. */
+function caster(ctx: PreviewCtx, at: Pt): void {
+  ctx.useAvatar(() => new QuantumAvatar(ctx.scene));
+  ctx.moveCaster(at.x, at.y);
+}
+
+/** A grey stand-in enemy that can be moved: pass a live point. */
+function dummy(ctx: PreviewCtx, at: Pt, depth = 5): void {
   const g = ctx.adopt(ctx.scene.add.graphics().setDepth(depth));
   ctx.onFrame(() => {
     g.clear();
@@ -33,599 +41,529 @@ function dummyAt(ctx: PreviewCtx, at: Mark, depth = 5): void {
   });
 }
 
-function float(ctx: PreviewCtx, x: number, y: number, text: string, color: string, size = 11): void {
-  const t = ctx.adopt(ctx.scene.add.text(x, y, text, {
-    fontSize: `${size}px`, fontFamily: 'Arial Black', color,
+/** A damage number, the only text that floats. */
+function num(ctx: PreviewCtx, x: number, y: number, n: number, color = '#ffb3aa'): void {
+  const t = ctx.adopt(ctx.scene.add.text(x, y, `${Math.round(n)}`, {
+    fontSize: '12px', fontFamily: 'Arial Black', color,
   }).setOrigin(0.5).setDepth(24));
   ctx.scene.tweens.add({ targets: t, y: y - 16, alpha: 0, duration: 900 });
 }
 
-function label(ctx: PreviewCtx, x: number, y: number, color: string, size = 11): Phaser.GameObjects.Text {
-  return ctx.adopt(ctx.scene.add.text(x, y, '', {
-    fontSize: `${size}px`, fontFamily: 'Arial Black', color,
-  }).setOrigin(0.5).setDepth(24));
-}
-
-const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
-
-/**
- * The caster the arena draws for a Quantum: the `quantum-body` orb (each script's
- * `bodyTexture`) with `QuantumAvatar` round it, carried by the harness off `read()`. It never
- * changes, whichever element is live. `aura` adds the third state's `coreAura` underneath.
- */
-function coreCaster(ctx: PreviewCtx, read: () => Mark, aura = true): void {
-  ctx.useAvatar(() => new QuantumAvatar(ctx.scene));
-  const g = ctx.adopt(ctx.scene.add.graphics().setDepth(4));
-  ctx.onFrame((_delta, elapsed) => {
-    const s = read();
-    ctx.moveCaster(s.x, s.y);
-    g.clear();
-    if (aura) coreAura(g, s.x, s.y, 18, elapsed / 1000, 0);
-  });
-}
-
-/** The kit's own burst list: `cutFlash` for a severed bead, `stateBloom` for everything else. */
-function bursts(ctx: PreviewCtx, list: Burst[], depth = 10): void {
+/** The kit's fx list: slashes in the air and soft rings. */
+function fxLayer(ctx: PreviewCtx, slashes: Slash[], rings: Ring[], depth = 12): void {
   const g = ctx.adopt(ctx.scene.add.graphics().setDepth(depth));
-  ctx.onFrame((_delta, elapsed) => {
+  ctx.onFrame((_d, elapsed) => {
     g.clear();
-    for (let i = list.length - 1; i >= 0; i--) {
-      const b = list[i];
-      const life = b.kind === 'cut' ? 420 : 460;
-      const k = (elapsed - b.born) / life;
-      if (k >= 1) { list.splice(i, 1); continue; }
-      if (b.kind === 'cut') cutFlash(g, b.x, b.y, b.ang, k, b.seed);
-      else stateBloom(g, b.x, b.y, k, b.tint, b.r);
+    for (let i = slashes.length - 1; i >= 0; i--) {
+      const s = slashes[i];
+      const k = (elapsed - s.born) / s.ms;
+      if (k >= 1) { slashes.splice(i, 1); continue; }
+      if (k >= 0) drawSlash(g, s.ax, s.ay, s.bx, s.by, k, GREEN, s.w);
+    }
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const r = rings[i];
+      const k = (elapsed - r.born) / r.ms;
+      if (k >= 1) { rings.splice(i, 1); continue; }
+      if (k >= 0) drawRing(g, r.x, r.y, r.r, k, r.col);
     }
   });
 }
 
-/** The collapse ring a shift draws: one ring out, one ring in, three orbit ticks. */
-function collapseRing(ctx: PreviewCtx, x: number, y: number, tint: number): void {
-  const g = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
-  ctx.scene.tweens.addCounter({
-    from: 0, to: 1, duration: 380,
-    onUpdate: (tw) => {
-      if (!g.active) return;
-      const t = Number(tw.getValue());
-      g.clear();
-      g.lineStyle(3 * (1 - t), QC.core, 0.9 * (1 - t));
-      g.strokeCircle(x, y, 76 * t);
-      g.lineStyle(2, tint, 0.85 * (1 - t));
-      g.strokeCircle(x, y, 76 * (1 - t));
-      g.lineStyle(1.5, QC.core, 0.5 * (1 - t));
-      for (let i = 0; i < 3; i++) {
-        const a = t * Math.PI * 2 + (i * Math.PI * 2) / 3;
-        const r = 76 * t;
-        g.beginPath();
-        g.moveTo(x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6);
-        g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
-        g.strokePath();
-      }
-    },
-    onComplete: () => g.destroy(),
+/** Distance from a point to a segment. */
+function segDist(px: number, py: number, s: { ax: number; ay: number; bx: number; by: number }): number {
+  const dx = s.bx - s.ax, dy = s.by - s.ay;
+  const l2 = dx * dx + dy * dy || 1;
+  const t = Phaser.Math.Clamp(((px - s.ax) * dx + (py - s.ay) * dy) / l2, 0, 1);
+  return Math.hypot(px - (s.ax + dx * t), py - (s.ay + dy * t));
+}
+
+/** A static zone painted under everything. */
+function zoneLayer(ctx: PreviewCtx, at: () => Pt | null, inside: () => boolean, depth = 2): void {
+  const g = ctx.adopt(ctx.scene.add.graphics().setDepth(depth));
+  ctx.onFrame((_d, elapsed) => {
+    g.clear();
+    const z = at();
+    if (z) drawZone(g, z.x, z.y, ZONE_R, elapsed / 1000, GREEN, 1, inside());
   });
 }
 
-// ══ CLICK — Atom Splicers ═════════════════════════════════════════════
+/** A critter summon: red for the enemy's, green once it is yours. */
+interface Critter { x: number; y: number; mine: boolean; stacks: number; stitchAt: number; converted: boolean }
 
-export const splicers: PreviewScript = {
-  duration: 15000,
+function critters(ctx: PreviewCtx, list: Critter[], target: () => Pt, depth = 6): void {
+  const g = ctx.adopt(ctx.scene.add.graphics().setDepth(depth));
+  ctx.onFrame((_d, elapsed) => {
+    g.clear();
+    for (const c of list) {
+      const r = 10 + c.stacks * 2;
+      const bob = Math.sin(elapsed / 180 + c.x) * 1.5;
+      const t = target();
+      drawCritterOrb(g, c.x, c.y + bob, r, c.mine ? GREEN : 0xd04848, 1);
+      drawCritterEyes(g, c.x, c.y + bob, r, Math.atan2(t.y - c.y, t.x - c.x), 1);
+      const k = (elapsed - c.stitchAt) / 700;
+      if (k >= 0 && k < 1) drawStitches(g, c.x, c.y + bob, k, GREEN, c.converted);
+    }
+  });
+}
+
+// ══ CLICK — Splice ═════════════════════════════════════════════════════
+
+export const slash: PreviewScript = {
+  duration: 9000,
   scale: 0.9,
   bodyTexture: 'quantum-body',
-  caption: 'Click — five permanent blades, 8 a cut. Hold to drive them from 48px to 112px.',
+  caption: 'Click — drag and release: 20 true damage along the line. In your zone it spans the whole zone for 30.',
   run(ctx) {
-    const me = { x: ctx.w * 0.36, y: ctx.h * 0.55 };
-    coreCaster(ctx, () => me);
-    const near = { x: me.x + 62, y: me.y + 10 };
-    const wide = { x: me.x + 118, y: me.y - 18 };
-    dummyAt(ctx, near); dummyAt(ctx, wide);
-    const readout = label(ctx, ctx.w * 0.5, 12, '#7df9ff', 11);
-    const gauge = label(ctx, ctx.w * 0.5, ctx.h - 14, '#eaffff', 10);
+    const me = { x: ctx.w * 0.2, y: ctx.cy };
+    caster(ctx, me);
+    const a = { x: ctx.w * 0.45, y: ctx.cy - 30 };
+    const b = { x: ctx.w * 0.52, y: ctx.cy + 40 };
+    dummy(ctx, a); dummy(ctx, b);
+    const zone: Pt = { x: ctx.w * 0.75, y: ctx.cy };
+    const zc = { x: zone.x - 30, y: zone.y + 20 };
+    const zc2 = { x: zone.x + 70, y: zone.y - 10 };
+    dummy(ctx, zc); dummy(ctx, zc2);
+    const slashes: Slash[] = [];
+    const rings: Ring[] = [];
+    fxLayer(ctx, slashes, rings);
+    const live = { zone: false };
+    zoneLayer(ctx, () => (live.zone ? zone : null), () => Math.hypot(ctx.casterAt().x - zone.x, ctx.casterAt().y - zone.y) <= ZONE_R);
 
-    // The kit's own ring record: radius and spin ease toward their targets rather than snapping.
-    const ring = { ang: 0, r: 48, spin: 1.7, wideUntil: -1, gates: [0, 0, 0, 0, 0], dealt: 0 };
-    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
-    ctx.onFrame((delta, elapsed) => {
-      const dt = delta / 1000;
-      g.clear();
-      const out = elapsed < ring.wideUntil;
-      const k = Math.min(1, dt * 4.2);
-      ring.r += ((out ? 112 : 48) - ring.r) * k;
-      ring.spin += ((out ? 5.4 : 1.7) - ring.spin) * k;
-      ring.ang += ring.spin * dt;
-      const spinK = Phaser.Math.Clamp((ring.spin - 1.7) / (5.4 - 1.7), 0, 1);
-      orbitShell(g, me.x, me.y, ring.r, elapsed / 1000, 0.6 + spinK * 0.4);
-      for (let i = 0; i < 5; i++) {
-        const a = ring.ang + (i * Math.PI * 2) / 5;
-        splicerBlade(g, me.x + Math.cos(a) * ring.r, me.y + Math.sin(a) * ring.r,
-          a, 30, spinK, elapsed / 1000, 1, i * 1.7);
-        // The blade's tip is what cuts, and each blade carries its own 500ms gate per victim.
-        const bx = me.x + Math.cos(a) * (ring.r + 9);
-        const by = me.y + Math.sin(a) * (ring.r + 9);
-        for (const t of [near, wide]) {
-          if (Phaser.Math.Distance.Between(bx, by, t.x, t.y) > 30 * 0.55 + 18) continue;
-          if (elapsed < ring.gates[i]) continue;
-          ring.gates[i] = elapsed + 500;
-          ring.dealt += 8;
-          float(ctx, t.x, t.y - 24, '8', '#ffb3aa', 12);
-        }
-      }
-      gauge.setText(`orbit ${Math.round(ring.r)}px   ·   ${(ring.spin / (Math.PI * 2)).toFixed(2)} rev/s`
-        + `   ·   ${ring.dealt} dealt   ·   ${out ? 'held: driven wide' : 'at rest'}`);
+    // A drag being drawn: the dashed guide from the press to the cursor.
+    const drag = { from: null as Pt | null, to: { x: 0, y: 0 } };
+    const gd = ctx.adopt(ctx.scene.add.graphics().setDepth(11));
+    ctx.onFrame((_d, elapsed) => {
+      gd.clear();
+      if (drag.from) drawGuide(gd, drag.from.x, drag.from.y, drag.to.x, drag.to.y, GREEN, elapsed / 1000);
     });
 
-    ctx.at(300, () => readout.setText('while the third state is worn the blades are simply there — they are your body, not a summon'));
-    ctx.at(2400, () => readout.setText('at rest: 48px, a revolution every 3.7 seconds, 8 a cut'));
-    ctx.at(4600, () => {
-      ring.wideUntil = 11000;
-      readout.setText('hold Click and the whole ring eases out to 112px and 5.4 rad/s');
-    });
-    ctx.at(7000, () => readout.setText('which reaches about 130px from your chest, and passes far more often'));
-    ctx.at(9200, () => readout.setText('but the cut is the same cut. The button buys coverage, never power.'));
-    ctx.at(11600, () => readout.setText('a tap lets it fall back in — each cast marks it wide for 1.15s against a 900ms cooldown'));
-    ctx.at(13400, () => readout.setText('and this Click can never spend an armed Ability Split. It is exempt.'));
-  },
-};
-
-// ══ E — Ability Split ═════════════════════════════════════════════════
-
-export const abilitySplit: PreviewScript = {
-  duration: 14000,
-  scale: 0.9,
-  bodyTexture: 'quantum-body',
-  caption: 'E — the next ability you cast comes back in half the time, even after you collapse',
-  run(ctx) {
-    const me = { x: ctx.w * 0.34, y: ctx.h * 0.55 };
-    coreCaster(ctx, () => me);
-    const readout = label(ctx, ctx.w * 0.5, 12, '#b07dff', 11);
-    const gauge = label(ctx, ctx.w * 0.5, ctx.h - 14, '#eaffff', 10);
-    const list: Burst[] = [];
-    bursts(ctx, list);
-
-    const s = { armed: false, bar: 0, halved: false };
-    // A cooldown wheel, so "half the time" is a thing you watch rather than a claim.
-    const wheel = ctx.adopt(ctx.scene.add.graphics().setDepth(11));
-    ctx.onFrame((delta, elapsed) => {
-      wheel.clear();
-      if (s.bar > 0) {
-        s.bar = Math.max(0, s.bar - delta / (s.halved ? 15000 : 30000));
-        const cx = ctx.w * 0.68, cy = ctx.h * 0.5;
-        wheel.lineStyle(7, QC.deep, 0.9);
-        wheel.strokeCircle(cx, cy, 34);
-        wheel.lineStyle(7, s.halved ? QC.ghost : QC.core, 0.95);
-        wheel.beginPath();
-        wheel.arc(cx, cy, 34, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * s.bar, false);
-        wheel.strokePath();
-      }
-      gauge.setText(s.armed
-        ? 'armed — waiting for whatever you cast next, whichever element is live'
-        : (s.bar > 0
-          ? `${s.halved ? 'a 30s ultimate on a 15s clock' : 'a 30s ultimate on its full clock'} — ${(s.bar * (s.halved ? 15 : 30)).toFixed(1)}s left`
-          : 'nothing armed'));
-    });
-
-    ctx.at(500, () => {
-      s.armed = true;
-      list.push({ x: me.x, y: me.y, ang: 0, born: 500, seed: 3, kind: 'bloom', tint: QC.ghost, r: 58 });
-      float(ctx, me.x, me.y - 46, '⚛️ Ability Split', hex(QC.ghost), 12);
-      readout.setText('the charge is banked on your body, not on this kit');
-    });
-    ctx.at(2600, () => {
-      collapseRing(ctx, me.x, me.y, 0xff6633);
-      float(ctx, me.x, me.y - 52, '🔥 Fire', '#7df9ff', 12);
-      readout.setText('...which is why it is still there after you have collapsed into something else');
-    });
-    ctx.at(5000, () => {
-      s.armed = false;
-      s.bar = 1;
-      s.halved = true;
-      list.push({ x: me.x, y: me.y, ang: 0, born: 5000, seed: 8, kind: 'bloom', tint: QC.ghost, r: 52 });
-      float(ctx, me.x, me.y - 60, '⚛️ Halved!', hex(QC.ghost), 13);
-      readout.setText('spend it on Fire\'s ultimate: 30 seconds of cooldown becomes 15');
-    });
-    ctx.at(8200, () => readout.setText('spent once, by the very next thing you cast — it has no timer of its own'));
-    ctx.at(10600, () => readout.setText('and it cannot eat its own cooldown: E is already stamped by the time the charge is set'));
-    ctx.at(12400, () => readout.setText('point it at a 900ms Click and you have wasted 11 seconds. Point it at an ultimate.'));
-  },
-};
-
-// ══ R — Arena Split ═══════════════════════════════════════════════════
-
-export const arenaSplit: PreviewScript = {
-  duration: 15000,
-  scale: 0.67,
-  bodyTexture: 'quantum-body',
-  caption: 'R — a seam down the middle for 15s: they cannot cross it, and no shot from either side can',
-  run(ctx) {
-    const me = { x: ctx.w * 0.3, y: ctx.h * 0.5, dir: 1 };
-    coreCaster(ctx, () => me);
-    const foe = { x: ctx.w * 0.72, y: ctx.h * 0.5 };
-    dummyAt(ctx, foe);
-    const readout = label(ctx, ctx.w * 0.5, 14, '#7df9ff', 11);
-    const gauge = label(ctx, ctx.w * 0.5, ctx.h - 16, '#eaffff', 10);
-    const list: Burst[] = [];
-    bursts(ctx, list);
-
-    const seamX = ctx.w / 2;
-    const s = { until: -1, side: 1, blocked: 0 };
-    const wall = ctx.adopt(ctx.scene.add.graphics().setDepth(6));
-    const shots: { x: number; y: number; vx: number; mine: boolean }[] = [];
-    const air = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
-
-    ctx.onFrame((delta, elapsed) => {
-      const dt = delta / 1000;
-      wall.clear(); air.clear();
-      const live = elapsed < s.until;
-      if (live) {
-        splitWall(wall, seamX, 14, ctx.h - 14, 10, elapsed / 1000,
-          Phaser.Math.Clamp((s.until - elapsed) / 600, 0, 1), 7);
-      }
-      // They keep trying to get back to you; the seam holds them at the line.
-      const a = Math.atan2(me.y - foe.y, me.x - foe.x);
-      foe.x += Math.cos(a) * 150 * dt;
-      foe.y += Math.sin(a) * 150 * dt;
-      if (live && s.side > 0 && foe.x < seamX + 28) foe.x = seamX + 28;
-      // ...and you walk straight through it.
-      me.x += 120 * me.dir * dt;
-      if (me.x > ctx.w * 0.78) me.dir = -1;
-      if (me.x < ctx.w * 0.2) me.dir = 1;
-
-      for (let i = shots.length - 1; i >= 0; i--) {
-        const p = shots[i];
-        p.x += p.vx * dt;
-        if (live && Math.abs(p.x - seamX) <= 20) {
-          shots.splice(i, 1);
-          s.blocked++;
-          list.push({ x: p.x, y: p.y, ang: Math.PI / 2, born: elapsed, seed: 4, kind: 'bloom', tint: QC.hot, r: 26 });
-          continue;
-        }
-        if (p.x < 0 || p.x > ctx.w) { shots.splice(i, 1); continue; }
-        air.fillStyle(p.mine ? QC.core : QC.blood, 1);
-        air.fillCircle(p.x, p.y, 5);
-      }
-      gauge.setText(live
-        ? `${((s.until - elapsed) / 1000).toFixed(1)}s of seam   ·   ${s.blocked} shots deleted on it   ·   you are exempt, your shots are not`
-        : 'no seam');
-    });
-
-    ctx.at(600, () => {
-      s.until = 600 + 13000;
-      s.side = 1;
-      list.push({ x: seamX, y: ctx.h / 2, ang: 0, born: 600, seed: 2, kind: 'bloom', tint: QC.core, r: 150 });
-      float(ctx, me.x, me.y - 46, '⚛️ Arena Split', hex(QC.core), 12);
-      readout.setText('always the exact middle of the arena, full height — there is nothing to aim');
-    });
-    ctx.at(2600, () => {
-      shots.push({ x: foe.x + 20, y: foe.y, vx: -520, mine: false });
-      readout.setText('they are pinned to whichever half they were standing in when you cast it');
-    });
-    ctx.at(4200, () => { shots.push({ x: foe.x + 30, y: foe.y - 20, vx: -520, mine: false }); });
-    ctx.at(5600, () => {
-      shots.push({ x: me.x + 20, y: me.y + 14, vx: 520, mine: true });
-      readout.setText('and your own shots die on it exactly as theirs do');
-    });
-    ctx.at(7800, () => readout.setText('the kill band is 20px, wider than the wall, so the fastest shots cannot tunnel through'));
-    ctx.at(9800, () => readout.setText('you walk through freely — which means crossing means fighting without anything you throw'));
-    ctx.at(12000, () => readout.setText('one seam a side: casting it again replaces your own rather than raising a second'));
-  },
-};
-
-// ══ F — Effect Split ══════════════════════════════════════════════════
-
-export const effectSplit: PreviewScript = {
-  duration: 15000,
-  scale: 0.9,
-  bodyTexture: 'quantum-body',
-  caption: 'F — everything on you at half strength for two and a half times as long. Buffs too.',
-  run(ctx) {
-    const me = { x: ctx.w * 0.36, y: ctx.h * 0.55 };
-    coreCaster(ctx, () => me);
-    const readout = label(ctx, ctx.w * 0.5, 12, '#eaffff', 11);
-    const gauge = label(ctx, ctx.w * 0.5, ctx.h - 14, '#b07dff', 10);
-    const list: Burst[] = [];
-    bursts(ctx, list);
-
-    // Two effects riding on the body: a nasty vulnerability and a speed buff of your own.
-    const eff = { vulnLeft: 0, vulnMult: 1.5, hasteLeft: 0, hasteMult: 1.4, split: false };
-    const rows = ctx.adopt(ctx.scene.add.graphics().setDepth(11));
-    const rowText = [0, 1].map((i) => ctx.adopt(ctx.scene.add.text(ctx.w * 0.62, ctx.h * 0.36 + i * 26, '', {
-      fontSize: '11px', fontFamily: 'Arial Black', color: '#eaffff',
-    }).setOrigin(0, 0.5).setDepth(24)));
-
-    ctx.onFrame((delta) => {
-      rows.clear();
-      eff.vulnLeft = Math.max(0, eff.vulnLeft - delta);
-      eff.hasteLeft = Math.max(0, eff.hasteLeft - delta);
-      const bar = (i: number, left: number, full: number, col: number): void => {
-        const x = ctx.w * 0.62, y = ctx.h * 0.36 + i * 26 + 12;
-        rows.fillStyle(QC.deep, 0.9);
-        rows.fillRect(x, y, 150, 5);
-        rows.fillStyle(col, 1);
-        rows.fillRect(x, y, 150 * Phaser.Math.Clamp(left / full, 0, 1), 5);
-      };
-      bar(0, eff.vulnLeft, 12000, QC.blood);
-      bar(1, eff.hasteLeft, 12000, QC.core);
-      rowText[0].setText(`☠️ vulnerability ×${eff.vulnMult.toFixed(2)}  —  ${(eff.vulnLeft / 1000).toFixed(1)}s`);
-      rowText[1].setText(`💨 speed ×${eff.hasteMult.toFixed(2)}  —  ${(eff.hasteLeft / 1000).toFixed(1)}s`);
-      gauge.setText(eff.split
-        ? 'split: every multiplier dragged halfway back to neutral, for as long as the longest thing it stretched'
-        : 'two effects riding on the body — one theirs, one yours');
-    });
-
-    ctx.at(500, () => {
-      eff.vulnLeft = 4000; eff.hasteLeft = 3000;
-      readout.setText('a heavy vulnerability they put on you, and a speed buff of your own');
-    });
-    ctx.at(3000, () => {
-      eff.vulnLeft *= 2.5; eff.hasteLeft *= 2.5;
-      eff.vulnMult = 1 + (1.5 - 1) * 0.5;
-      eff.hasteMult = 1 + (1.4 - 1) * 0.5;
-      eff.split = true;
-      list.push({ x: me.x, y: me.y, ang: 0, born: 3000, seed: 6, kind: 'bloom', tint: QC.hot, r: 76 });
-      float(ctx, me.x, me.y - 46, '⚛️ Split ×2', hex(QC.hot), 12);
-      readout.setText('F cuts both along their own length: half the strength, 2.5× the clock');
-    });
-    ctx.at(5600, () => readout.setText('×1.50 taken becomes ×1.25, and ×1.40 speed becomes ×1.20. It does not discriminate.'));
-    ctx.at(8000, () => readout.setText('so a body carrying something nasty wants this, and a body carrying a big buff does not'));
-    ctx.at(10400, () => readout.setText('it reaches whatever your other elements left on you, too'));
-    ctx.at(12600, () => readout.setText('on a clean body it is weak rather than wasted: a flat 4 seconds of halved multipliers'));
-  },
-};
-
-// ══ Q — Quantum Parasite ══════════════════════════════════════════════
-
-export const parasite: PreviewScript = {
-  duration: 18000,
-  scale: 0.7,
-  bodyTexture: 'quantum-body',
-  caption: 'Q — ten beads, 35 a bite, and every cut middle bead leaves two parasites instead of one',
-  run(ctx) {
-    const me = { x: ctx.w * 0.2, y: ctx.h * 0.72 };
-    coreCaster(ctx, () => me);
-    const foe = { x: ctx.w * 0.76, y: ctx.h * 0.34 };
-    dummyAt(ctx, foe);
-    const readout = label(ctx, ctx.w * 0.5, 14, '#7df9ff', 11);
-    const gauge = label(ctx, ctx.w * 0.5, ctx.h - 16, '#ff5577', 10);
-    const list: Burst[] = [];
-    bursts(ctx, list);
-
-    interface Worm { segs: Seg[]; ang: number; gate: number; seed: number }
-    const worms: Worm[] = [];
-    const air = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
-    const pad = 26;
-
-    const makeWorm = (x: number, y: number, ang: number): Worm => ({
-      segs: Array.from({ length: 10 }, (_, i) => ({
-        x: x - Math.cos(ang) * i * 18, y: y - Math.sin(ang) * i * 18, r: 11, hp: 35, maxHp: 35,
-      })),
-      ang, gate: 0, seed: Math.random() * 999,
-    });
-
-    /** The kit's own split: the bead is spent, the back half reverses and comes back. */
-    const cut = (w: Worm, idx: number, elapsed: number): void => {
-      const at = worms.indexOf(w);
-      if (at < 0) return;
-      const bead = w.segs[idx];
-      worms.splice(at, 1);
-      list.push({ x: bead.x, y: bead.y, ang: w.ang, born: elapsed, seed: 5, kind: 'cut', tint: QC.hot, r: 0 });
-      float(ctx, bead.x, bead.y - 26, '⚛️ SPLIT!', hex(QC.core), 12);
-      const spread = 0.85 + Math.random() * 0.6;
-      const front = w.segs.slice(0, idx);
-      const back = w.segs.slice(idx + 1).reverse();
-      if (front.length >= 1) worms.push({ segs: front, ang: w.ang + spread, gate: 0, seed: 11 });
-      if (back.length >= 1) worms.push({ segs: back, ang: w.ang + Math.PI - spread, gate: 0, seed: 21 });
+    const cut = (s: { ax: number; ay: number; bx: number; by: number }, dmg: number, foes: Pt[], born: number, w = 12): void => {
+      slashes.push({ ...s, born, ms: 320, w });
+      for (const f of foes) if (segDist(f.x, f.y, s) <= 17 + 12) num(ctx, f.x, f.y - 26, dmg);
     };
 
-    ctx.onFrame((delta, elapsed) => {
-      const dt = delta / 1000;
-      air.clear();
-      for (const w of worms) {
-        const head = w.segs[0];
-        head.x += Math.cos(w.ang) * 215 * dt;
-        head.y += Math.sin(w.ang) * 215 * dt;
-        if (head.x < pad) { head.x = pad; w.ang = Math.PI - w.ang; }
-        if (head.x > ctx.w - pad) { head.x = ctx.w - pad; w.ang = Math.PI - w.ang; }
-        if (head.y < pad) { head.y = pad; w.ang = -w.ang; }
-        if (head.y > ctx.h - pad) { head.y = ctx.h - pad; w.ang = -w.ang; }
-        for (let k = 1; k < w.segs.length; k++) {
-          const prev = w.segs[k - 1];
-          const sg = w.segs[k];
-          const a = Math.atan2(sg.y - prev.y, sg.x - prev.x);
-          sg.x = prev.x + Math.cos(a) * 18;
-          sg.y = prev.y + Math.sin(a) * 18;
-        }
-        // The mouth bites, and only the mouth.
-        if (Phaser.Math.Distance.Between(head.x, head.y, foe.x, foe.y) <= head.r * 1.6 + 18
-          && elapsed >= w.gate) {
-          w.gate = elapsed + 800;
-          float(ctx, foe.x, foe.y - 26, '35', '#ffb3aa', 17);
-        }
-        parasiteBody(air, w.segs, w.ang, elapsed / 1000, 1, w.seed);
+    // 1: drag across both dummies.
+    const s1 = { ax: ctx.w * 0.42, ay: ctx.cy - 70, bx: ctx.w * 0.55, by: ctx.cy + 80 };
+    ctx.at(500, () => { drag.from = { x: s1.ax, y: s1.ay }; });
+    ctx.onFrame((_d, e) => {
+      if (drag.from && e < 1500 && e > 500) {
+        const k = (e - 500) / 1000;
+        drag.to = { x: s1.ax + (s1.bx - s1.ax) * k, y: s1.ay + (s1.by - s1.ay) * k };
       }
-      const beads = worms.reduce((n, w) => n + w.segs.length, 0);
-      gauge.setText(`${worms.length} parasite${worms.length === 1 ? '' : 's'} loose · ${beads} beads`
-        + '   ·   the mouth and the tail cannot be killed');
+    });
+    ctx.at(1500, () => { drag.from = null; cut(s1, 20, [a, b], 1500); });
+
+    // 2: a tap — from the body toward the cursor.
+    ctx.at(2600, () => {
+      const ang = Math.atan2(a.y - me.y, a.x - me.x);
+      const ax = me.x + Math.cos(ang) * 22, ay = me.y + Math.sin(ang) * 22;
+      const reach = Math.min(240, Math.hypot(a.x - ax, a.y - ay) + 70);
+      cut({ ax, ay, bx: ax + Math.cos(ang) * reach, by: ay + Math.sin(ang) * reach }, 20, [a], 2600);
     });
 
-    ctx.at(600, () => {
-      worms.push(makeWorm(me.x, me.y, -0.6));
-      list.push({ x: me.x, y: me.y, ang: 0, born: 600, seed: 1, kind: 'bloom', tint: QC.core, r: 90 });
-      float(ctx, me.x, me.y - 46, '⚛️ Quantum Parasite', hex(QC.core), 12);
-      readout.setText('ten beads at 215 px/s, reflecting off every wall, biting for 35');
+    // 3: the zone goes down and the caster steps in: the same short drag now spans the zone.
+    ctx.at(3600, () => { live.zone = true; rings.push({ x: zone.x, y: zone.y, r: ZONE_R * 1.1, born: 3600, ms: 520, col: GREEN }); });
+    ctx.at(4300, () => ctx.glideCaster({ to: { x: zone.x - 120, y: zone.y + 50 }, ms: 900, ease: 'out' }));
+    const short = { ax: zone.x - 50, ay: zone.y + 5, bx: zone.x + 40, by: zone.y + 5 };
+    ctx.at(5800, () => { drag.from = { x: short.ax, y: short.ay }; drag.to = { x: short.bx, y: short.by }; });
+    ctx.at(6500, () => {
+      drag.from = null;
+      // The line extended to the zone's full chord.
+      const dx = short.bx - short.ax, dy = short.by - short.ay;
+      const l = Math.hypot(dx, dy);
+      const ux = dx / l, uy = dy / l;
+      const fx = short.ax - zone.x, fy = short.ay - zone.y;
+      const bq = fx * ux + fy * uy;
+      const disc = Math.sqrt(Math.max(0, bq * bq - (fx * fx + fy * fy - ZONE_R * ZONE_R)));
+      const t0 = -bq - disc, t1 = -bq + disc;
+      cut({ ax: short.ax + ux * t0, ay: short.ay + uy * t0, bx: short.ax + ux * t1, by: short.ay + uy * t1 }, 30, [zc, zc2], 6500, 16);
     });
-    ctx.at(4000, () => {
-      const w = worms[0];
-      if (w && w.segs.length > 4) cut(w, 4, 4000);
-      readout.setText('somebody shoots a middle bead: 35 HP each, and anybody\'s shot counts');
-    });
-    ctx.at(7000, () => readout.setText('the bead is spent — and the back half turns around and comes back at whoever cut it'));
-    ctx.at(9000, () => {
-      const w = worms.find((o) => o.segs.length > 3);
-      if (w) cut(w, 2, 9000);
-      readout.setText('every cut is a multiplication. Eight cuttable beads means up to nine parasites.');
-    });
-    ctx.at(11400, () => {
-      const w = worms.find((o) => o.segs.length > 2);
-      if (w) cut(w, 1, 11400);
-      readout.setText('you can farm your own worm — anything you throw at it is a cut, and a cut is a reward');
-    });
-    ctx.at(13800, () => readout.setText('the mouth and the tail swallow a shot whole and take nothing from it'));
-    ctx.at(16000, () => readout.setText('15 seconds on the clock, and both halves of a cut inherit whatever is left of it'));
   },
 };
 
-// ══ PASSIVE — Entangled ═══════════════════════════════════════════════
+// ══ E — Domination Zone ════════════════════════════════════════════════
 
-/** The loadout these two loops stage: one entangled element per key. */
-const LOADOUT = [
-  { key: 'Click', id: 'fire', name: '🔥 Fire', col: 0xff6633 },
-  { key: 'E', id: 'ice', name: '🧊 Ice', col: 0x99ddff },
-  { key: 'R', id: 'gravity', name: '🌀 Gravity', col: 0x9966ff },
-  { key: 'F', id: 'water', name: '💧 Water', col: 0x3399ff },
-  { key: 'Q', id: 'earth', name: '🪨 Earth', col: 0xbb8844 },
-];
+export const domination: PreviewScript = {
+  duration: 9000,
+  scale: 0.9,
+  bodyTexture: 'quantum-body',
+  caption: 'E — a 190px green zone: inside it +20% damage, +10% speed, and dodge teleports to the mouse',
+  run(ctx) {
+    const me = { x: ctx.w * 0.15, y: ctx.cy };
+    caster(ctx, me);
+    const zone = { x: ctx.w * 0.5, y: ctx.cy };
+    const live = { on: false };
+    const slashes: Slash[] = [];
+    const rings: Ring[] = [];
+    fxLayer(ctx, slashes, rings);
+    zoneLayer(ctx, () => (live.on ? zone : null), () => Math.hypot(ctx.casterAt().x - zone.x, ctx.casterAt().y - zone.y) <= ZONE_R);
 
-/** The loadout readout the kit paints above the tray: the live slot lit, the rest dimmed. */
-function loadoutHud(ctx: PreviewCtx, live: () => number): void {
-  const hud = ctx.adopt(ctx.scene.add.graphics().setDepth(22));
-  const text = LOADOUT.map(() => ctx.adopt(ctx.scene.add.text(0, 0, '', {
-    fontSize: '9px', fontFamily: 'Arial Black', align: 'center',
-  }).setOrigin(0.5).setDepth(23)));
-  ctx.onFrame(() => {
-    hud.clear();
-    const slot = Math.min(76, (ctx.w - 20) / LOADOUT.length);
-    const cx = ctx.w / 2, y = ctx.h - 30, total = slot * LOADOUT.length;
-    hud.fillStyle(0x061014, 0.88);
-    hud.fillRoundedRect(cx - total / 2, y - 18, total, 36, 8);
-    hud.lineStyle(1.5, QC.core, 0.55);
-    hud.strokeRoundedRect(cx - total / 2, y - 18, total, 36, 8);
-    LOADOUT.forEach((f, i) => {
-      const on = i === live();
-      const sx = cx - total / 2 + 4 + i * slot, sw = slot - 6;
-      if (on) { hud.fillStyle(f.col, 0.34); hud.fillRoundedRect(sx, y - 13, sw, 26, 6); }
-      hud.lineStyle(on ? 1.5 : 1, f.col, on ? 0.95 : 0.3);
-      hud.strokeRoundedRect(sx, y - 13, sw, 26, 6);
-      text[i].setPosition(sx + sw / 2, y).setText(`${f.key}\n${f.name}`).setColor(on ? '#ffffff' : '#5d7076');
+    ctx.at(500, () => { live.on = true; rings.push({ x: zone.x, y: zone.y, r: ZONE_R * 1.1, born: 500, ms: 520, col: GREEN }); });
+    ctx.at(1300, () => ctx.glideCaster({ to: { x: zone.x - 90, y: zone.y + 30 }, ms: 1200, ease: 'out' }));
+    // Dodge with the mouse inside: a teleport, drawn as the kit draws it.
+    const tp = (to: Pt, at: number): void => {
+      ctx.at(at, () => {
+        const from = ctx.casterAt();
+        slashes.push({ ax: from.x, ay: from.y, bx: to.x, by: to.y, born: at, ms: 260, w: 8 });
+        rings.push({ x: to.x, y: to.y, r: 34, born: at, ms: 320, col: GREEN });
+        ctx.moveCaster(to.x, to.y);
+      });
+    };
+    tp({ x: zone.x + 60, y: zone.y + 110 }, 4500);
+    tp({ x: zone.x - 120, y: zone.y - 90 }, 5600);
+    // Recast moves it: the old circle rings out, the new one rings in.
+    ctx.at(7000, () => {
+      rings.push({ x: zone.x, y: zone.y, r: ZONE_R, born: 7000, ms: 380, col: GREEN });
+      zone.x = ctx.w * 0.3; zone.y = ctx.cy + 10;
+      rings.push({ x: zone.x, y: zone.y, r: ZONE_R * 1.1, born: 7000, ms: 520, col: GREEN });
     });
-  });
-}
+  },
+};
+
+// ══ R — Area Divide ════════════════════════════════════════════════════
+
+export const divide: PreviewScript = {
+  duration: 11000,
+  scale: 0.8,
+  bodyTexture: 'quantum-body',
+  caption: 'R — 4 cuts close a piece of floor: lift it, drop it for 22 + 0.28 per px of radius (max 95). Loose cuts burn 7.',
+  run(ctx) {
+    const me = { x: ctx.w * 0.14, y: ctx.cy };
+    caster(ctx, me);
+    const c = { x: ctx.w * 0.38, y: ctx.cy };
+    const h = 70;
+    const corners: Pt[] = [
+      { x: c.x - h, y: c.y - h }, { x: c.x + h, y: c.y - h }, { x: c.x + h, y: c.y + h }, { x: c.x - h, y: c.y + h },
+    ];
+    const ext = 24;
+    const cuts = corners.map((p, i) => {
+      const q = corners[(i + 1) % 4];
+      const l = Math.hypot(q.x - p.x, q.y - p.y);
+      const ux = (q.x - p.x) / l, uy = (q.y - p.y) / l;
+      return { ax: p.x - ux * ext, ay: p.y - uy * ext, bx: q.x + ux * ext, by: q.y + uy * ext };
+    });
+    const target = { x: ctx.w * 0.78, y: ctx.cy - 10 };
+    dummy(ctx, target);
+    const walker = { x: ctx.w * 0.56, y: -30 };
+    dummy(ctx, walker);
+
+    const slashes: Slash[] = [];
+    const rings: Ring[] = [];
+    fxLayer(ctx, slashes, rings, 14);
+    const st = { cuts: 0, lifted: -1, held: false, fall: -1, landed: false, loose: -1, hitAt: -9999 };
+    const rock = { ox: 0, oy: 0, raise: 0 };
+    const r = Math.sqrt((2 * h) * (2 * h) / Math.PI);
+    const dmg = Math.min(95, 22 + r * 0.28);
+    const loose = { ax: ctx.w * 0.56 - 110, ay: ctx.cy + 70, bx: ctx.w * 0.56 + 110, by: ctx.cy + 70 };
+
+    cuts.forEach((s, i) => ctx.at(600 + i * 600, () => { slashes.push({ ...s, born: 600 + i * 600, ms: 320, w: 9 }); st.cuts = i + 1; }));
+    ctx.at(3000, () => { st.lifted = 3000; });
+    ctx.at(4600, () => { st.held = true; });
+    ctx.at(6400, () => { st.fall = 6400; st.held = false; });
+    ctx.at(6780, () => {
+      st.landed = true;
+      rings.push({ x: target.x, y: target.y, r: Phaser.Math.Clamp(r, 55, 180) * 1.2, born: 6780, ms: 520, col: SP.rockLit });
+      rings.push({ x: target.x, y: target.y, r: Phaser.Math.Clamp(r, 55, 180) * 0.8, born: 6780, ms: 380, col: GREEN });
+      num(ctx, target.x, target.y - 28, dmg);
+    });
+    // A cut that closes nothing stays on the floor.
+    ctx.at(7600, () => { slashes.push({ ...loose, born: 7600, ms: 320, w: 9 }); st.loose = 7600; });
+
+    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(3));
+    const gr = ctx.adopt(ctx.scene.add.graphics().setDepth(10));
+    const dx = target.x - c.x, dy = target.y - c.y;
+    ctx.onFrame((_d, e) => {
+      g.clear(); gr.clear();
+      const t = e / 1000;
+      if (st.lifted < 0) {
+        for (let i = 0; i < st.cuts; i++) drawGroundCut(g, cuts[i].ax, cuts[i].ay, cuts[i].bx, cuts[i].by, t, GREEN, 1, i);
+      } else if (!st.landed) {
+        drawPit(g, corners, GREEN, 1);
+        if (st.fall >= 0) {
+          const k = Math.min(1, (e - st.fall) / 380);
+          rock.ox = dx; rock.oy = dy; rock.raise = 70 * (1 - k * k);
+        } else if (st.held) {
+          const k = Math.min(1, (e - 4600) / 1600);
+          const ease = 1 - (1 - k) * (1 - k);
+          rock.ox = dx * ease; rock.oy = dy * ease; rock.raise = 70 + Math.sin(t * 3) * 3;
+        } else {
+          const k = Math.min(1, (e - st.lifted) / 450);
+          rock.raise = 70 * Phaser.Math.Easing.Back.Out(k) + (k >= 1 ? Math.sin(t * 3) * 3 : 0);
+        }
+        drawRock(gr, corners, rock.ox, rock.oy, rock.raise, t, GREEN, { glow: st.held ? 1 : 0, seed: 3 });
+      } else {
+        drawPit(g, corners, GREEN, Math.max(0, 1 - (e - 6780) / 2000));
+      }
+      if (st.loose >= 0) {
+        const left = Math.max(0, 1 - (e - st.loose) / 6000);
+        drawGroundCut(g, loose.ax, loose.ay, loose.bx, loose.by, t, GREEN, left, 7);
+        // A foe walks across it: 7 at most every 0.6s.
+        walker.y = -30 + ((e - st.loose) / 2600) * (ctx.h + 60);
+        if (segDist(walker.x, walker.y, loose) <= 22 && e - st.hitAt >= 600) { st.hitAt = e; num(ctx, walker.x + 24, walker.y, 7); }
+      }
+    });
+  },
+};
+
+// ══ F — Graft ══════════════════════════════════════════════════════════
+
+export const graft: PreviewScript = {
+  duration: 9500,
+  scale: 0.9,
+  bodyTexture: 'quantum-body',
+  caption: 'F — a 150px cut for 10: enemy summons in 95px change sides; yours gain ×1.5 health and +30% damage (max 2)',
+  run(ctx) {
+    const me = { x: ctx.w * 0.16, y: ctx.cy };
+    caster(ctx, me);
+    const foe = { x: ctx.w * 0.86, y: ctx.cy };
+    dummy(ctx, foe);
+    const spot = { x: ctx.w * 0.46, y: ctx.cy };
+    const list: Critter[] = [
+      { x: spot.x - 30, y: spot.y - 35, mine: false, stacks: 0, stitchAt: -9999, converted: false },
+      { x: spot.x + 25, y: spot.y + 30, mine: false, stacks: 0, stitchAt: -9999, converted: false },
+      { x: ctx.w * 0.3, y: ctx.cy + 50, mine: true, stacks: 0, stitchAt: -9999, converted: false },
+    ];
+    critters(ctx, list, () => foe);
+    const slashes: Slash[] = [];
+    const rings: Ring[] = [];
+    fxLayer(ctx, slashes, rings);
+
+    const cast = (at: number, c: Pt, foes: Pt[]): void => {
+      ctx.at(at, () => {
+        const ang = Math.atan2(c.y - me.y, c.x - me.x) + Math.PI / 2;
+        const s = { ax: c.x - Math.cos(ang) * 75, ay: c.y - Math.sin(ang) * 75, bx: c.x + Math.cos(ang) * 75, by: c.y + Math.sin(ang) * 75 };
+        slashes.push({ ...s, born: at, ms: 440, w: 12 });
+        rings.push({ x: c.x, y: c.y, r: 95, born: at, ms: 460, col: GREEN });
+        for (const f of foes) if (segDist(f.x, f.y, s) <= 29) num(ctx, f.x, f.y - 26, 10);
+        for (const cr of list) {
+          if (Math.hypot(cr.x - c.x, cr.y - c.y) > 95) continue;
+          if (!cr.mine) { cr.mine = true; cr.converted = true; cr.stitchAt = at; }
+          else if (cr.stacks < 2) { cr.stacks++; cr.converted = false; cr.stitchAt = at; }
+        }
+      });
+    };
+    // Two enemy critters turn.
+    cast(900, spot, []);
+    // Graft your own twice: bigger each time, and the third does nothing.
+    const own = list[2];
+    cast(3200, own, []);
+    cast(5000, own, []);
+    // Now the grafted pack goes for the enemy.
+    ctx.at(6400, () => {
+      for (const cr of list) {
+        const from = { x: cr.x, y: cr.y };
+        ctx.scene.tweens.addCounter({
+          from: 0, to: 1, duration: 900,
+          onUpdate: (tw) => { const k = Number(tw.getValue()); cr.x = from.x + (foe.x - 34 - from.x) * k; cr.y = from.y + (foe.y - from.y) * k * 0.6; },
+        });
+      }
+    });
+  },
+};
+
+// ══ Q — Death by a Million Cuts ════════════════════════════════════════
+
+export const millionCuts: PreviewScript = {
+  duration: 12500,
+  scale: 0.85,
+  bodyTexture: 'quantum-body',
+  caption: 'Q — 5s of slashes around you, 40 damage a second (8 every 0.2s). Slow, but dodge teleports. In your zone it fills the zone.',
+  run(ctx) {
+    const me = { x: ctx.w * 0.3, y: ctx.cy };
+    caster(ctx, me);
+    ctx.onFrame(() => { const c = ctx.casterAt(); me.x = c.x; me.y = c.y; });
+    const a = { x: ctx.w * 0.3 + 90, y: ctx.cy - 30 };
+    const b = { x: ctx.w * 0.55, y: ctx.cy + 20 };
+    dummy(ctx, a); dummy(ctx, b);
+    const zone = { x: ctx.w * 0.78, y: ctx.cy };
+    const z1 = { x: zone.x - 60, y: zone.y + 50 };
+    const z2 = { x: zone.x + 90, y: zone.y - 40 };
+    dummy(ctx, z1); dummy(ctx, z2);
+    const slashes: Slash[] = [];
+    const rings: Ring[] = [];
+    fxLayer(ctx, slashes, rings);
+    zoneLayer(ctx, () => zone, () => Math.hypot(me.x - zone.x, me.y - zone.y) <= ZONE_R);
+
+    const storm = { until: -1, tick: 0, slash: 0, inZone: false };
+    const ge = ctx.adopt(ctx.scene.add.graphics().setDepth(4));
+    ctx.onFrame((_d, e) => {
+      ge.clear();
+      if (e >= storm.until) return;
+      const c = storm.inZone ? { x: zone.x, y: zone.y, r: ZONE_R } : { x: me.x, y: me.y, r: 150 };
+      drawStormEdge(ge, c.x, c.y, c.r, e / 1000, GREEN, 1);
+      while (e - storm.slash >= 55) {
+        storm.slash += 55;
+        const ang = Math.random() * Math.PI;
+        const d = Math.random() * c.r * 0.8;
+        const pa = Math.random() * Math.PI * 2;
+        const mx = c.x + Math.cos(pa) * d, my = c.y + Math.sin(pa) * d;
+        const L = 40 + Math.random() * 50;
+        slashes.push({ ax: mx - Math.cos(ang) * L, ay: my - Math.sin(ang) * L, bx: mx + Math.cos(ang) * L, by: my + Math.sin(ang) * L, born: e, ms: 260, w: 7 });
+      }
+      while (e - storm.tick >= 200) {
+        storm.tick += 200;
+        for (const f of storm.inZone ? [z1, z2] : [a, b]) {
+          if (Math.hypot(f.x - c.x, f.y - c.y) <= c.r + 8) num(ctx, f.x + (Math.random() * 16 - 8), f.y - 26, 8);
+        }
+      }
+    });
+
+    const start = (at: number, inZone: boolean): void => ctx.at(at, () => {
+      storm.until = at + 5000; storm.tick = at; storm.slash = at; storm.inZone = inZone;
+    });
+    // Around you: crawl at 35% speed, then a teleport dodge carries the storm onto the second dummy.
+    start(400, false);
+    ctx.at(600, () => ctx.glideCaster({ to: { x: ctx.w * 0.3 + 25, y: ctx.cy + 10 }, ms: 2000, ease: 'linear' }));
+    ctx.at(2800, () => {
+      const from = ctx.casterAt();
+      const to = { x: b.x - 40, y: b.y + 30 };
+      slashes.push({ ax: from.x, ay: from.y, bx: to.x, by: to.y, born: 2800, ms: 260, w: 8 });
+      rings.push({ x: to.x, y: to.y, r: 34, born: 2800, ms: 320, col: GREEN });
+      ctx.moveCaster(to.x, to.y);
+    });
+    // Cast from inside the zone: the storm fills the zone and stays there.
+    ctx.at(5800, () => ctx.glideCaster({ to: { x: zone.x - 20, y: zone.y }, ms: 900, ease: 'out' }));
+    start(7000, true);
+  },
+};
+
+// ══ Passive — Split ════════════════════════════════════════════════════
+
+export const split: PreviewScript = {
+  duration: 9000,
+  scale: 0.9,
+  bodyTexture: 'quantum-body',
+  caption: 'Passive — once every 8s the first shot that would hit you passes through you, cut in half around it',
+  run(ctx) {
+    const me = { x: ctx.w * 0.4, y: ctx.cy };
+    caster(ctx, me);
+    const shooter = { x: ctx.w * 0.88, y: ctx.cy };
+    dummy(ctx, shooter);
+    const splits: { born: number; ang: number }[] = [];
+    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(13));
+    ctx.onFrame((_d, e) => {
+      g.clear();
+      for (const s of splits) {
+        const k = (e - s.born) / 500;
+        if (k >= 0 && k < 1) drawSplit(g, me.x, me.y, s.ang, k, GREEN);
+      }
+    });
+    const ready = { at: 0 };
+    const shoot = (at: number): void => ctx.at(at, () => {
+      let hit = false;
+      ctx.fly({
+        texture: 'proj-fire', from: shooter, to: { x: -40, y: me.y }, speed: 520, pierce: true,
+      });
+      // The shot reaches the body ~ (shooter - me) / speed later.
+      const reach = ((shooter.x - me.x) / 520) * 1000;
+      ctx.at(at + reach, () => {
+        if (at + reach >= ready.at) {
+          ready.at = at + reach + 8000;
+          splits.push({ born: at + reach, ang: Math.PI });
+        } else hit = true;
+        if (hit) num(ctx, me.x, me.y - 30, 10);
+      });
+    });
+    // The first passes through; the second, 1.5s later, lands.
+    shoot(600);
+    shoot(2100);
+  },
+};
+
+// ══ Passive — Two Sets of Five ═════════════════════════════════════════
+
+export const twoSets: PreviewScript = {
+  duration: 8000,
+  scale: 0.9,
+  bodyTexture: 'quantum-body',
+  caption: 'Passive — right click flips all five keys between Splice\'s own and the loadout\'s; the zone keeps running',
+  run(ctx) {
+    const me = { x: ctx.w * 0.35, y: ctx.cy };
+    caster(ctx, me);
+    const zone = { x: ctx.w * 0.4, y: ctx.cy };
+    zoneLayer(ctx, () => zone, () => true);
+    const foe = { x: ctx.w * 0.8, y: ctx.cy };
+    dummy(ctx, foe);
+    const slashes: Slash[] = [];
+    const rings: Ring[] = [];
+    fxLayer(ctx, slashes, rings);
+    // Splice's Click.
+    ctx.at(700, () => {
+      slashes.push({ ax: foe.x - 50, ay: foe.y - 60, bx: foe.x + 30, by: foe.y + 60, born: 700, ms: 320, w: 12 });
+      num(ctx, foe.x, foe.y - 26, 20);
+    });
+    // The flip: the shift ring in the loadout element's colour.
+    ctx.at(2200, () => rings.push({ x: me.x, y: me.y, r: 76, born: 2200, ms: 380, col: 0xff7a3d }));
+    // The loadout's Click — Fire's real projectile — while the zone stays down.
+    ctx.at(3000, () => ctx.fly({ texture: 'proj-fire', from: me, to: foe, speed: 520, onHit: () => num(ctx, foe.x, foe.y - 26, 12) }));
+    ctx.at(4000, () => ctx.fly({ texture: 'proj-fire', from: me, to: foe, speed: 520, onHit: () => num(ctx, foe.x, foe.y - 26, 12) }));
+    // And back.
+    ctx.at(5400, () => rings.push({ x: me.x, y: me.y, r: 76, born: 5400, ms: 380, col: GREEN }));
+    ctx.at(6100, () => {
+      slashes.push({ ax: foe.x - 60, ay: foe.y + 40, bx: foe.x + 50, by: foe.y - 50, born: 6100, ms: 320, w: 12 });
+      num(ctx, foe.x, foe.y - 26, 20);
+    });
+  },
+};
+
+// ══ Passive — Entangled ════════════════════════════════════════════════
 
 export const entangled: PreviewScript = {
-  duration: 15000,
+  duration: 7000,
   scale: 0.9,
   bodyTexture: 'quantum-body',
-  caption: 'Passive — five keys, five entangled elements, one body that never changes',
+  caption: 'Passive — each loadout key is one entangled element\'s ability for that key; what they leave keeps working',
   run(ctx) {
-    const me = { x: ctx.w * 0.3, y: ctx.h * 0.46 };
-    coreCaster(ctx, () => me, false);
-    const readout = label(ctx, ctx.w * 0.5, 12, '#7df9ff', 11);
-    const s = { live: 0, pool: false };
-    loadoutHud(ctx, () => s.live);
-
-    // The fire pool Click left behind, still burning while another element is live.
-    const world = ctx.adopt(ctx.scene.add.graphics().setDepth(3));
-    ctx.onFrame((_delta, elapsed) => {
-      world.clear();
-      if (!s.pool) return;
-      const t = elapsed / 1000;
-      world.fillStyle(0xff6633, 0.28 + 0.06 * Math.sin(t * 4));
-      world.fillEllipse(ctx.w * 0.68, ctx.h * 0.42, 96, 40);
-      world.fillStyle(0xffbb44, 0.35);
-      world.fillEllipse(ctx.w * 0.68, ctx.h * 0.42, 54, 20);
-    });
-
-    const shift = (at: number, i: number, note: string): void => ctx.at(at, () => {
-      s.live = i;
-      collapseRing(ctx, me.x, me.y, LOADOUT[i].col);
-      readout.setText(note);
-    });
-
-    ctx.at(400, () => readout.setText('each key carries one entangled element\'s ability for that same key'));
-    ctx.at(2400, () => { s.pool = true; readout.setText('as Fire on Click, you leave a burning pool'); });
-    shift(4600, 3, 'press F and you are Water — same body, same health, same status effects');
-    ctx.at(7000, () => readout.setText('and the pool is still burning: every element you carry is ticked every frame'));
-    shift(9200, 2, 'R makes you Gravity. The body never changes — it is always Quantum\'s own.');
-    ctx.at(11600, () => readout.setText('a slot brings the base ability only — Third State and Mastery add the rest'));
-    ctx.at(13400, () => readout.setText('cooldowns are per ability on one body, so what you started keeps running'));
+    const me = { x: ctx.w * 0.25, y: ctx.cy };
+    caster(ctx, me);
+    const foe = { x: ctx.w * 0.78, y: ctx.cy };
+    dummy(ctx, foe);
+    const rings: Ring[] = [];
+    fxLayer(ctx, [], rings);
+    // Click (Fire) then E (Water): one body, a ring for each element change.
+    ctx.at(500, () => rings.push({ x: me.x, y: me.y, r: 76, born: 500, ms: 380, col: 0xff7a3d }));
+    ctx.at(700, () => ctx.fly({ texture: 'proj-fire', from: me, to: foe, speed: 520, onHit: () => num(ctx, foe.x, foe.y - 26, 12) }));
+    ctx.at(2400, () => rings.push({ x: me.x, y: me.y, r: 76, born: 2400, ms: 380, col: 0x4aa8ff }));
+    ctx.at(2600, () => ctx.fly({ texture: 'proj-water', from: me, to: foe, speed: 480, onHit: () => num(ctx, foe.x, foe.y - 26, 10) }));
+    ctx.at(4200, () => rings.push({ x: me.x, y: me.y, r: 76, born: 4200, ms: 380, col: 0xff7a3d }));
+    ctx.at(4400, () => ctx.fly({ texture: 'proj-fire', from: me, to: foe, speed: 520, onHit: () => num(ctx, foe.x, foe.y - 26, 12) }));
   },
 };
 
-// ══ PASSIVE — Shift ═══════════════════════════════════════════════════
-
-export const shift: PreviewScript = {
-  duration: 13000,
-  scale: 0.9,
-  bodyTexture: 'quantum-body',
-  caption: 'Passive — pressing a key is the swap, and it is instant and free',
-  run(ctx) {
-    const me = { x: ctx.w * 0.34, y: ctx.h * 0.46 };
-    coreCaster(ctx, () => me, false);
-    const readout = label(ctx, ctx.w * 0.5, 12, '#7df9ff', 11);
-    const s = { live: 0 };
-    loadoutHud(ctx, () => s.live);
-
-    const press = (at: number, i: number, note: string): void => ctx.at(at, () => {
-      s.live = i;
-      collapseRing(ctx, me.x, me.y, LOADOUT[i].col);
-      float(ctx, me.x, me.y - 46, `${LOADOUT[i].key} → ${LOADOUT[i].name}`, '#7df9ff', 11);
-      readout.setText(note);
-    });
-
-    ctx.at(300, () => readout.setText('there is no swap key. Every key is one.'));
-    press(1200, 1, 'a fresh E makes you Ice before the press reaches the kit — then it casts as normal');
-    press(3400, 4, 'Q: Earth. The 380ms ring is decoration; the re-key is on the frame you press.');
-    press(5600, 0, 'hold the mouse with no key down and you are back on Click\'s element');
-    press(7800, 2, 'two keys in one frame: the later one wins');
-    ctx.at(10000, () => readout.setText('a shift never costs health — instability is the whole price'));
-    ctx.at(11600, () => readout.setText('and through all of it the body stays the same: Quantum always looks like Quantum'));
-  },
-};
-
-// ══ PASSIVE — Quantum Instability ═════════════════════════════════════
+// ══ Passive — Quantum Instability ══════════════════════════════════════
 
 export const instability: PreviewScript = {
-  duration: 17000,
+  duration: 12000,
   scale: 0.9,
   bodyTexture: 'quantum-body',
   caption: 'Passive — 1 point a hit, 1% more damage taken per point, capped at 50 and shed 1 per 2s',
   run(ctx) {
-    const me = { x: ctx.w * 0.34, y: ctx.h * 0.56 };
-    coreCaster(ctx, () => me, false);
-    const readout = label(ctx, ctx.w * 0.5, 12, '#ff5577', 11);
-    const gauge = label(ctx, ctx.w * 0.5, ctx.h - 14, '#7df9ff', 10);
-    const list: Burst[] = [];
-    bursts(ctx, list);
-
-    const s = { v: 0, decay: 0, hitting: false, next: 0 };
+    const me = { x: ctx.w * 0.34, y: ctx.cy };
+    caster(ctx, me);
+    const shooter = { x: ctx.w * 0.88, y: ctx.cy };
+    dummy(ctx, shooter);
+    const s = { v: 0, decay: 0 };
     const meter = ctx.adopt(ctx.scene.add.graphics().setDepth(22));
-    ctx.onFrame((delta, elapsed) => {
+    ctx.onFrame((delta) => {
       meter.clear();
-      // A point every 2 seconds, carried across frames exactly as the kit does it.
       if (s.v > 0) {
         s.decay += delta;
         while (s.decay >= 2000 && s.v > 0) { s.decay -= 2000; s.v -= 1; }
       } else s.decay = 0;
-      if (s.hitting && elapsed >= s.next) {
-        s.next = elapsed + 420;
-        s.v = Math.min(50, s.v + 1);
-        float(ctx, me.x, me.y - 30, '+1', hex(QC.blood), 11);
-      }
-      const x = ctx.w * 0.56, y = ctx.h * 0.42, w = 190, h = 12;
-      meter.fillStyle(QC.dark, 0.9);
+      const x = me.x - 30, y = me.y - 46, w = 60, h = 6;
+      meter.fillStyle(SP.dark, 0.9);
       meter.fillRect(x, y, w, h);
-      meter.fillStyle(s.v >= 40 ? QC.blood : QC.core, 1);
+      meter.fillStyle(s.v >= 40 ? 0xff5577 : 0x7df9ff, 1);
       meter.fillRect(x, y, w * (s.v / 50), h);
-      meter.lineStyle(1.5, s.v >= 40 ? QC.blood : QC.core, 0.7);
-      meter.strokeRect(x, y, w, h);
-      gauge.setText(`instability ${s.v}   ·   taking ${s.v}% more damage`);
     });
-
-    ctx.at(400, () => readout.setText('carrying five kits is paid for one hit at a time'));
-    ctx.at(1600, () => { s.hitting = true; readout.setText('one point per hit — it does not matter at all how big the hit was'); });
-    ctx.at(6000, () => { s.hitting = false; readout.setText('one point is one percent more damage taken, one for one'); });
-    ctx.at(8600, () => readout.setText('it bleeds off at 1 every 2 seconds, so a full 50 takes 100 seconds to clear'));
-    ctx.at(11200, () => readout.setText('a hit fully eaten by a shield or an absorber adds nothing — only damage that got through counts'));
-    ctx.at(13800, () => readout.setText('at the 50 cap everything in the game hits you half again as hard'));
+    const reach = ((shooter.x - me.x) / 520) * 1000;
+    for (let i = 0; i < 12; i++) {
+      const at = 500 + i * 380;
+      ctx.at(at, () => ctx.fly({ texture: 'proj-fire', from: shooter, to: me, speed: 520 }));
+      ctx.at(at + reach, () => {
+        s.v = Math.min(50, s.v + 1);
+        num(ctx, me.x, me.y - 26, 10 * (1 + s.v / 100));
+      });
+    }
   },
 };
