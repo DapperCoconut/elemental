@@ -103,7 +103,7 @@ const works: ScreenDef = {
 const court: ScreenDef = {
   id: 'light-trial', area: 'tribunal', at: { x: 60, y: 620 }, title: 'THE COURT IS STILL SITTING',
   enter: { x: 1140, y: 170 }, exit: { x: 600, y: 706, dir: 's' }, den: { x: 160, y: 600 },
-  data: sun({ cast: 'cloud', from: 2, cycle: 27, shade: [{ at: [{ x: 620, y: 520 }, { x: 760, y: 560 }, { x: 560, y: 500 }], rx: 124, ry: 72 }, { at: [{ x: 930, y: 380 }, { x: 460, y: 540 }, { x: 960, y: 420 }], rx: 112, ry: 68 }] }),
+  data: sun({ cast: 'cloud', from: 2, cycle: 27, shade: [{ at: [{ x: 640, y: 500 }, { x: 760, y: 560 }, { x: 560, y: 500 }], rx: 124, ry: 72 }, { at: [{ x: 930, y: 380 }, { x: 460, y: 540 }, { x: 960, y: 375 }], rx: 112, ry: 68 }] }),
   intro: [{ text: 'Nobody told the court it was over. The gate will not open until the last three cases are heard.' }],
   steps: [{
     kind: 'script', script: trial, goal: 'Weigh the evidence. Leave off the forgeries',
