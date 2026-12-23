@@ -5,6 +5,13 @@ import { JOURNEY_CHART, JOURNEYS, isJourneyOpen, journeyScreens } from '../invas
 import { LEAN, leanPoints, paintLean, posterText } from './Poster';
 import { C, DEPTH, FONT_UI, T, mix } from './Theme';
 
+/** On a journey the dead belong to the isle, whatever the difficulty. */
+const BLURB: Record<string, string> = {
+  normal: 'The dead of the isle, many of them carrying its elements.',
+  brutal: '2× husk health.  Even more of them carry the isle\'s elements.  2× corrupt shards.',
+  masochistic: '3× husk health.  2× husk damage.  Nearly all of them carry the isle\'s elements.  3× corrupt shards.',
+};
+
 type G = Phaser.GameObjects.Graphics;
 type Paint = (s: 'idle' | 'hover' | 'active') => void;
 const NO_ISLES = 0x3a3a55;
@@ -137,7 +144,7 @@ export function renderJourneyChart(scene: Phaser.Scene, o: JourneyChartOpts): Ph
     about.setText(`${j.name}  ·  ${j.hook}  ·  ${secs.length} sections`);
     rate.clear(); about.setX(cx - 44); skulls(rate, cx - 44 + about.width / 2 + 20, line, j.rating, j.color);
     best.setText(got >= n ? `You have escaped ${j.name} on ${diff}.` : got > 0 ? `Furthest so far on ${diff}: ${secs[journeyScreens(isle)[got].section].name}.` : `You have not got anywhere on ${diff} yet.`);
-    blurb.setText(INVASION_DIFFICULTIES.find((d) => d.id === diff)!.description);
+    blurb.setText(BLURB[diff] ?? INVASION_DIFFICULTIES.find((d) => d.id === diff)!.description);
   };
   refresh();
   return out;
