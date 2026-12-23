@@ -47,12 +47,10 @@ const AURA_R = 135;
 
 // ── Shock ────────────────────────────────────────────────────────────────────
 const SHOCK_MS = 1000;
-const SHOCK_DMG = 4;
+const SHOCK_DMG = 7;
 const SHOCK_R = 165;
 const SHOCK_SLOW = 0.5;
 const SHOCK_MAX_HELD = 8;
-/** A single release may pass through the same body this many times, so two bodies trade it but a crowd never multiplies it forever. */
-const SHOCK_VISITS = 2;
 
 // ── Lightning Ball (E) ───────────────────────────────────────────────────────
 const BALL_SPEED = 62;
@@ -128,11 +126,15 @@ export interface ElectricityArenaApi extends KitArenaApi {
   npcMasteryBind(slot: string): string | null;
 }
 
-/** One release of current and everything it has already passed through. */
-interface Wave { visits: Map<object, number>; mult: number }
+/**
+ * One release of current, however many bodies it has split into. A body holds one copy of a wave at a
+ * time, so a wave runs for as long as it has somewhere to go but never multiplies past one per body.
+ */
+interface Wave { mult: number }
 interface Shock { owner: Owner; leaveAt: number; wave: Wave }
 interface Held { list: Shock[]; x: number; y: number }
-interface Charge { readyAt: number; wave: Wave }
+/** `waiting`: it was ready to go and found nothing in reach. */
+interface Charge { readyAt: number; wave: Wave; waiting?: boolean }
 
 interface Conduit {
   owner: Owner;
@@ -216,8 +218,9 @@ const makeSide = (): Side => ({
  * - **Heart Shock** (passive) lives in `Fighter.takeDamage`; the kit keeps `heartShockMarked` on
  *   the bodies an Electricity is fighting. Every hit is +1% damage taken, for the whole match.
  * - A **shock** sits in a body for a second (half speed), hurts it on the way out, and jumps to
- *   everything near: enemies, conduits, the dragon, and the owner with Conductive Armor. Each
- *   release carries a `Wave` of what it has been through, which is what stops it multiplying.
+ *   everything near: enemies, conduits, the dragon, and the owner with Conductive Armor. It keeps
+ *   going until it leaves a body with nothing in reach. Each release carries its `Wave`, and a
+ *   body holds one copy of a wave at a time, which is what stops it multiplying.
  * - **Conduits** hold charges (a spear, or a passing shock) until something is in reach.
  *
  * Online, both machines run the whole simulation and only the owner's deals damage, slows or
@@ -246,6 +249,8 @@ export class ElectricityKit implements KitModule {
   private stuns = new Map<Fighter, number>();
   private slowed = new Set<Fighter>();
   private marked = new Set<Fighter>();
+  /** Heart Shock read-outs over the player's enemies. */
+  private vulnTexts = new Map<Fighter, Phaser.GameObjects.Text>();
   private conduits: Conduit[] = [];
   private strikes: Strike[] = [];
   private balls: Ball[] = [];
@@ -408,16 +413,19 @@ export class ElectricityKit implements KitModule {
 
   // ── Shock ──────────────────────────────────────────────────────────────────
 
-  private newWave(mult = 1): Wave { return { visits: new Map(), mult }; }
-  private accepts(w: Wave, node: object): boolean { return (w.visits.get(node) ?? 0) < SHOCK_VISITS; }
-  private visit(w: Wave, node: object): void { w.visits.set(node, (w.visits.get(node) ?? 0) + 1); }
+  private newWave(mult = 1): Wave { return { mult }; }
+  /** Whether a conduit or the dragon can take this wave: not while it has a copy, unless that one is leaving this very moment. */
+  private accepts(charges: Charge[], w: Wave): boolean {
+    return !charges.some((c) => c.wave === w && (this.now < c.readyAt || c.waiting));
+  }
 
   private applyShock(owner: Owner, f: Fighter, wave: Wave, delay = SHOCK_MS): boolean {
-    if (!this.alive(f) || !this.accepts(wave, f)) return false;
+    if (!this.alive(f)) return false;
     let h = this.held.get(f);
     if (!h) { h = { list: [], x: f.x, y: f.y }; this.held.set(f, h); }
-    if (h.list.length >= SHOCK_MAX_HELD) return false;
-    this.visit(wave, f);
+    // One that is due out this frame has as good as left: two bodies can swap theirs.
+    const staying = h.list.filter((s) => s.leaveAt > this.now);
+    if (staying.length >= SHOCK_MAX_HELD || staying.some((s) => s.wave === wave)) return false;
     h.list.push({ owner, leaveAt: this.now + delay, wave });
     if (f !== this.fighter(owner)) {
       this.stat(owner, 'shocksApplied');
@@ -434,7 +442,7 @@ export class ElectricityKit implements KitModule {
     this.embers.set(f, { owner, stacks: [until], nextAt: this.now + EMBER_EVERY_MS });
   }
 
-  /** Let a shock go at (x, y): it jumps to everything in reach that has not carried it twice. Returns whether it found anything. */
+  /** Let a shock go at (x, y): it jumps to everything in reach that is not already carrying it. Returns whether it found anything. */
   private release(owner: Owner, x: number, y: number, from: object, wave: Wave, spine?: Pt[]): boolean {
     const me = this.fighter(owner);
     const r = splashOf(me, SHOCK_R);
@@ -452,6 +460,7 @@ export class ElectricityKit implements KitModule {
       return Math.hypot(o.x - tx, o.y - ty) <= r + pad ? o : null;
     };
     let any = false;
+    let body = false;
     const jump = (o: Pt, tx: number, ty: number): void => {
       any = true;
       fx.arc(o.x, o.y, tx, ty, { width: 2.6, depth: 5.5, tones: tones });
@@ -459,10 +468,12 @@ export class ElectricityKit implements KitModule {
     for (const f of this.targetsOf(owner)) {
       if (f === from) continue;
       const o = reach(f.x, f.y, this.bodyR(f) * 0.5);
-      if (o && this.applyShock(owner, f, wave)) jump(o, f.x, f.y);
+      if (o && this.applyShock(owner, f, wave)) { jump(o, f.x, f.y); body = true; }
     }
+    // Only a release that reaches somebody counts: two conduits trade a charge between them all day.
+    if (body && this.conduits.includes(from as Conduit)) this.stat(owner, 'conduitReleases');
     for (const c of this.conduits) {
-      if (c === from || c.owner !== owner || !this.accepts(wave, c)) continue;
+      if (c === from || c.owner !== owner) continue;
       const o = reach(c.x, c.y);
       if (o && this.chargeConduit(c, wave)) jump(o, c.x, c.y - 22);
     }
@@ -481,20 +492,24 @@ export class ElectricityKit implements KitModule {
 
   private tickShocks(): void {
     const now = this.now;
-    for (const [f, h] of [...this.held]) {
+    // Every shock that is due leaves its body before any of them lands, so bodies can swap them.
+    const leaving: { f: Fighter; h: Held; out: Shock[] }[] = [];
+    for (const [f, h] of this.held) {
       if (f.active) { h.x = f.x; h.y = f.y; }
       const out = h.list.filter((s) => now >= s.leaveAt);
-      if (out.length) {
-        h.list = h.list.filter((s) => now < s.leaveAt);
-        for (const s of out) {
-          const mine = f === this.fighter(s.owner);
-          this.fx(s.owner).sparks(h.x, h.y, 5, { speed: 150, size: 2, life: 260, tones: this.tones(s.owner) });
-          if (!mine) this.hurt(s.owner, f, SHOCK_DMG * s.wave.mult, h.x, h.y);
-          this.release(s.owner, h.x, h.y, f, s.wave);
-        }
-      }
-      if (!h.list.length && this.held.get(f) === h) this.held.delete(f);
+      if (!out.length) continue;
+      h.list = h.list.filter((s) => now < s.leaveAt);
+      leaving.push({ f, h, out });
     }
+    for (const { f, h, out } of leaving) {
+      for (const s of out) {
+        const mine = f === this.fighter(s.owner);
+        this.fx(s.owner).sparks(h.x, h.y, 5, { speed: 150, size: 2, life: 260, tones: this.tones(s.owner) });
+        if (!mine) this.hurt(s.owner, f, SHOCK_DMG * s.wave.mult, h.x, h.y);
+        this.release(s.owner, h.x, h.y, f, s.wave);
+      }
+    }
+    for (const [f, h] of [...this.held]) if (!h.list.length) this.held.delete(f);
 
     // Heavy slow while shocked or bound. Written only where the shock is decided.
     const slow = new Set<Fighter>();
@@ -566,8 +581,7 @@ export class ElectricityKit implements KitModule {
   }
 
   private chargeConduit(c: Conduit, wave: Wave): boolean {
-    if (c.charges.length >= CONDUIT_MAX_CHARGES) return false;
-    this.visit(wave, c);
+    if (c.charges.length >= CONDUIT_MAX_CHARGES || !this.accepts(c.charges, wave)) return false;
     c.charges.push({ readyAt: this.now + SHOCK_MS, wave });
     return true;
   }
@@ -582,8 +596,8 @@ export class ElectricityKit implements KitModule {
     for (const c of this.conduits) {
       // A ready charge waits for something to reach.
       c.charges = c.charges.filter((ch) => {
-        if (now < ch.readyAt || !this.release(c.owner, c.x, c.y - 20, c, ch.wave)) return true;
-        this.stat(c.owner, 'conduitReleases');
+        if (now < ch.readyAt) return true;
+        if (!this.release(c.owner, c.x, c.y - 20, c, ch.wave)) { ch.waiting = true; return true; }
         this.fx(c.owner).ring(c.x, c.y, 10, 60, this.tones(c.owner).hot, 260, 3, 4.6);
         return false;
       });
@@ -922,8 +936,7 @@ export class ElectricityKit implements KitModule {
 
   /** Give the dragon a shock to hold (two at most) if any of it is within `r` of the source. */
   private shockDragon(d: Dragon, wave: Wave, x: number, y: number, r: number): boolean {
-    if (d.charges.length >= DRAGON_STORE || !this.accepts(wave, d) || this.dragonDist(d, x, y) > r) return false;
-    this.visit(wave, d);
+    if (d.charges.length >= DRAGON_STORE || !this.accepts(d.charges, wave) || this.dragonDist(d, x, y) > r) return false;
     d.charges.push({ readyAt: this.now + SHOCK_MS, wave });
     return true;
   }
@@ -948,7 +961,11 @@ export class ElectricityKit implements KitModule {
         d.ballAt = now + DRAGON_BALL_TICK_MS;
         this.crackle(d.owner, head.x + Math.cos(d.ang) * 28, head.y + Math.sin(d.ang) * 28, DRAGON_BALL_REACH, 1, mult, d);
       }
-      d.charges = d.charges.filter((c) => now < c.readyAt || !this.release(d.owner, head.x, head.y, d, c.wave, d.spine));
+      d.charges = d.charges.filter((c) => {
+        if (now < c.readyAt) return true;
+        c.waiting = !this.release(d.owner, head.x, head.y, d, c.wave, d.spine);
+        return c.waiting;
+      });
     }
     for (const owner of BOTH) this.tickRide(owner);
   }
@@ -1201,6 +1218,8 @@ export class ElectricityKit implements KitModule {
   }
 
   private destroyLayers(): void {
+    for (const tx of this.vulnTexts.values()) tx.destroy();
+    this.vulnTexts.clear();
     for (const g of [this.groundGfx, this.objGfx, this.fxGfx, this.skyGfx]) g?.destroy();
     this.groundGfx = this.objGfx = this.fxGfx = this.skyGfx = null;
   }
@@ -1241,6 +1260,7 @@ export class ElectricityKit implements KitModule {
     this.tickSync();
     this.updateAvatars(delta);
     this.draw();
+    this.drawVulnerability();
   }
 
   private tickSync(): void {
@@ -1324,6 +1344,30 @@ export class ElectricityKit implements KitModule {
         drawSpark(fg, col, tones, [{ x: f.x + Math.cos(p - 0.3) * (r + 4), y: f.y + Math.sin(p - 0.3) * (r + 4) }], q.x, q.y, 0.9);
       }
     }
+  }
+
+  /** How much extra damage each enemy takes from Heart Shock, over its head. Only the Electricity playing sees it. */
+  private drawVulnerability(): void {
+    const seen = new Set<Fighter>();
+    if (this.isEl('player')) {
+      for (const f of this.targetsOf('player')) {
+        const n = f.heartShockStacks;
+        if (n <= 0 || f.forceInvisible || f.alpha <= 0.05) continue;
+        seen.add(f);
+        let tx = this.vulnTexts.get(f);
+        if (!tx) {
+          tx = this.api.scene.add.text(0, 0, '', { fontFamily: 'Arial Black', fontSize: '13px', color: '#ffee00', stroke: '#1a1200', strokeThickness: 4 })
+            .setOrigin(0.5).setDepth(7);
+          this.vulnTexts.set(f, tx);
+        }
+        const label = `+${n}%`;
+        if (tx.text !== label) tx.setText(label).setScale(1.3);
+        tx.setScale(Math.max(1, tx.scaleX - this.dt * 1.8)).setPosition(f.x, f.y - this.bodyR(f) - 34)
+          // The body blinks when it is hit; the number has to stay readable through that.
+          .setAlpha(Math.min(1, f.alpha * 4));
+      }
+    }
+    for (const [f, tx] of this.vulnTexts) if (!seen.has(f)) { tx.destroy(); this.vulnTexts.delete(f); }
   }
 
   private aimOf(owner: Owner): number {

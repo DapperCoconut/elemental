@@ -11,7 +11,8 @@ import Phaser from 'phaser';
  *
  * Two patches, both pixel-equivalent at our render scale:
  * - `arc` emits a radius-adaptive number of LINE_TO points (chord error held
- *   under ~0.15 logical px, capped at Phaser's own 100).
+ *   under ~0.15 logical px, capped at Phaser's own 100). Art drawn to be shown
+ *   enlarged goes through `withCurveScale`, or its circles turn to polygons.
  * - `batchFillPath` fan-triangulates convex polygons (circles, ellipses,
  *   rects, most blobs) in O(n); anything concave still goes to Earcut.
  */
@@ -26,13 +27,25 @@ type FillPipeline = {
   batchFillPath(path: Pt[], currentMatrix: Matrix, parentMatrix?: Matrix): void;
 };
 
+type Ellipse = (this: Phaser.GameObjects.Graphics, x: number, y: number, width: number, height: number, smoothness?: number) => Phaser.GameObjects.Graphics;
+
 const PI2 = Math.PI * 2;
 const MAX_SEGMENTS = 100;
 const MIN_SEGMENTS = 12;
 
+/** How many times bigger than drawn the art being drawn right now will be shown. */
+let curveScale = 1;
+
+/** Run `fn` with circles and ellipses given enough points to stay round at `scale` times their size. */
+export function withCurveScale<T>(scale: number, fn: () => T): T {
+  const was = curveScale;
+  curveScale = Math.max(1, scale);
+  try { return fn(); } finally { curveScale = was; }
+}
+
 /** Segments for a full circle so the chord sagitta stays under ~0.15px. */
 function fullCircleSegments(radius: number): number {
-  const n = Math.ceil(5.7 * Math.sqrt(Math.abs(radius)));
+  const n = Math.ceil(5.7 * Math.sqrt(Math.abs(radius) * curveScale));
   return n < MIN_SEGMENTS ? MIN_SEGMENTS : n > MAX_SEGMENTS ? MAX_SEGMENTS : n;
 }
 
@@ -86,7 +99,18 @@ let scratch = new Float32Array(256);
 export function installFastGraphics(): void {
   const gfxProto = Phaser.GameObjects.Graphics.prototype as unknown as {
     arc(this: Phaser.GameObjects.Graphics, x: number, y: number, radius: number, startAngle: number, endAngle: number, anticlockwise?: boolean, overshoot?: number): Phaser.GameObjects.Graphics;
+    fillEllipse: Ellipse;
+    strokeEllipse: Ellipse;
   };
+
+  // Phaser gives every ellipse 32 points; one shown enlarged needs more. A caller's own count stands.
+  for (const name of ['fillEllipse', 'strokeEllipse'] as const) {
+    const draw = gfxProto[name];
+    gfxProto[name] = function (x, y, width, height, smoothness) {
+      const points = smoothness ?? (curveScale > 1 ? Math.max(32, fullCircleSegments(Math.max(width, height) / 2)) : undefined);
+      return draw.call(this, x, y, width, height, points);
+    };
+  }
 
   // Same sweep normalisation and point order as Phaser's WebGL ARC command,
   // just with fewer points on small radii. LINE_TO starts a path when none is

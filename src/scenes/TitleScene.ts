@@ -9,8 +9,8 @@ import { createCheatSave, verifyCheatSave, applyKonamiCheat } from '../data/Chea
 import { GAUNTLET_COST } from '../data/GauntletData';
 import {
   C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix,
-  addChip, addIconButton, addToggle, showToast, drawIcon, drawGlow, IconName, drawMeter, fitText,
-  addPosterBackdrop, addPosterHeader, addPosterPanel, leanSpan, PosterFighter, PosterPanel, posterText,
+  addCurrencyMenu, addIconButton, addToggle, showToast, drawIcon, drawGlow, IconName, drawMeter, fitText,
+  addPosterBackdrop, addPosterHeader, addPosterPanel, leanSpan, PosterFighter, PosterPanel, posterText, warmRoster,
 } from '../ui';
 import * as Ranked from '../data/RankedData';
 import { allSelectableElements } from '../data/ElementRoster';
@@ -87,10 +87,9 @@ export class TitleScene extends Phaser.Scene {
       },
     });
 
-    addChip(this, {
-      x: width - 18, y: 22, iconArt: 'shard', value: `${PlayerData.getShards()}`,
-      accent: C.gold, originX: 1,
-    });
+    addCurrencyMenu(this);
+    // Once the title has landed, get the element select's pictures ready.
+    this.time.delayedCall(600, () => warmRoster(this));
 
     if (Cheats.isCheatMode()) {
       const markG = this.add.graphics().setDepth(DEPTH.content);

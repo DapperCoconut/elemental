@@ -8,13 +8,13 @@ import { allSelectableElements, findElementDef, VAULT_ELEMENTS } from '../data/E
 import { getElementProfile } from '../data/ElementProfiles';
 import {
   C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix,
-  addButton, addChip, addModal, addWell, fillDiamond, fillNotchedGradient, strokeNotched,
+  addButton, addCurrencyMenu, addModal, addWell, fillDiamond, fillNotchedGradient, strokeNotched,
   drawGlow, drawOrnateRule, drawKeyCap, addElementCrest, addBackButton,
 } from '../ui';
 import { drawItem, itemKindFor, ItemKind } from '../ui/ItemArt';
 import { addHangingSign, drawPlank, drawShelf, drawPriceTag, WOOD } from '../ui/Woodwork';
 import { SpeechBubble, addHoverLabel } from '../ui/SpeechBubble';
-import { Shopkeeper } from '../ui/characters/Shopkeeper';
+import { ElementKeeper } from '../ui/characters/ElementKeeper';
 import { Music, Sfx } from '../audio';
 
 const ELEMENT_COLORS: Record<string, number> = {
@@ -85,7 +85,7 @@ interface ShopPage {
   shelves: Shelf[];
 }
 
-/** Scene data: which page, whether we are down in the vent, and a line the goblin should open with. */
+/** Scene data: which page, whether we are down in the vent, and a line the keeper should open with. */
 interface ShopInit { page?: number; vent?: boolean; say?: string[] }
 
 const FLOOR_Y = 500;
@@ -100,10 +100,8 @@ export class ShopScene extends Phaser.Scene {
   private inVent = false;
   private openingLine: string[] | null = null;
   private pages: ShopPage[] = [];
-  private shardChip!: { setValue: (v: string) => void };
-  private nucleiChip!: { setValue: (v: string) => void };
-  private corruptChip!: { setValue: (v: string) => void };
-  private keeper: Shopkeeper | null = null;
+  private purse!: { refresh: () => void };
+  private keeper: ElementKeeper | null = null;
   private bubble: SpeechBubble | null = null;
   /** Everything belonging to the open detail card, torn down on close. */
   private detailObjects: Phaser.GameObjects.GameObject[] = [];
@@ -151,10 +149,7 @@ export class ShopScene extends Phaser.Scene {
     this.buildSigns(width, page);
     addBackButton(this, back);
 
-    // Currency rail, top right.
-    this.shardChip = addChip(this, { x: width - 18, y: 22, icon: '💎', value: `${PlayerData.getShards()}`, accent: C.gold, originX: 1 });
-    this.nucleiChip = addChip(this, { x: width - 18, y: 52, icon: '⚛️', value: `×${PlayerData.getNuclei()}`, accent: C.arcane, originX: 1, fontSize: 13 });
-    this.corruptChip = addChip(this, { x: width - 130, y: 52, icon: '🩸', value: `${PlayerData.getCorruptShards()}`, accent: C.corrupt, originX: 1, fontSize: 13 });
+    this.purse = addCurrencyMenu(this);
 
     page.shelves.forEach((shelf, i) => this.buildShelf(shelf, SHELF_YS[i], i));
 
@@ -163,10 +158,10 @@ export class ShopScene extends Phaser.Scene {
 
     // The keeper, and his opening line — a quote on whatever just happened, or the stock.
     // The bubble hangs over his head in the right-wall column (x ≥ 735), which nothing else
-    // uses: the shelves end at 640, the purchase card stops at 720, the chips sit above 70.
+    // uses: the shelves end at 640, the purchase card stops at 720, the purse sits above 30.
     const m = this.keeper!.mouth();
     this.bubble = new SpeechBubble(this, {
-      anchorX: m.x + 40, anchorY: m.y - 58, side: 'left', width: 210, offsetX: 162, accent: C.gold,
+      anchorX: m.x, anchorY: m.y - 24, side: 'left', width: 210, offsetX: 162, accent: C.gold,
       depth: DEPTH.modalContent + 5, onTalk: (on) => this.keeper?.setTalking(on),
     });
     const opener = this.openingLine ?? [this.stockLine(page)];
@@ -368,7 +363,7 @@ export class ShopScene extends Phaser.Scene {
     lg.fillStyle(WOOD.iron, 1); lg.fillRect(lx - 7, ly + 16, 14, 3);
   }
 
-  /** The goblin's counter at the right, and the goblin behind it. */
+  /** The counter at the right, and Gold behind it. */
   private buildCounter(width: number): void {
     const left = 628;
     const top = FLOOR_Y - 2;
@@ -393,8 +388,7 @@ export class ShopScene extends Phaser.Scene {
     g.fillStyle(0xe6d7b0, 1); g.fillRect(left + 264, top - 10, 44, 3);
     g.lineStyle(1, 0x9d5cff, 0.8); g.strokeRect(left + 262, top - 8, 46, 9);
 
-    // His hands rest on the counter top, so his origin sits a touch above the plank's edge.
-    this.keeper = new Shopkeeper(this, 806, top - 5, { scale: 0.92, flip: true, depth: DEPTH.panel + 2 });
+    this.keeper = new ElementKeeper(this, 806, top, { elementId: 'fortune', scale: 3, face: 'left', depth: DEPTH.panel + 2 });
   }
 
   /** The hanging signs: page back, the page's name, page forward. */
@@ -651,12 +645,10 @@ export class ShopScene extends Phaser.Scene {
           if (!paid) { this.bubble?.say([`That's ${item.price}. You have ${wallet}. No.`]); return; }
           const left = item.currency === 'shards' ? PlayerData.getShards() : PlayerData.getCorruptShards();
           if (item.repeatable) {
-            // The nucleus stays on the shelf: no page flip, just the chips and the quote.
-            this.shardChip.setValue(`${PlayerData.getShards()}`);
-            this.nucleiChip.setValue(`×${PlayerData.getNuclei()}`);
-            this.corruptChip.setValue(`${PlayerData.getCorruptShards()}`);
+            // The nucleus stays on the shelf: no page flip, just the purse and the quote.
+            this.purse.refresh();
             this.closeDetail();
-            this.keeper?.setMood('greedy', 1600);
+            this.keeper?.setMood('greedy');
             this.bubble?.say([`Sold. ${PlayerData.getNuclei()} nuclei on you, ${left} shards left. Another?`]);
             return;
           }
@@ -690,14 +682,14 @@ export class ShopScene extends Phaser.Scene {
     switch (item.status) {
       case 'buy': {
         const cost = item.extraCorrupt ? `${item.price} shards and ${item.extraCorrupt} corrupt shards` : `${item.price} ${coin}`;
-        this.keeper?.setMood(canAfford ? 'greedy' : 'grumpy', 2000);
+        this.keeper?.setMood(canAfford ? 'greedy' : 'grumpy');
         this.bubble?.say([canAfford ? `${item.name}. ${cost}. Buying?` : `${item.name}. ${cost}. You have ${wallet}. Come back with more.`]);
         return;
       }
       case 'active': this.bubble?.say([`${item.name}. Already yours, and equipped. Shelve it?`]); return;
       case 'shelved': this.bubble?.say([`${item.name}. Already yours, on the shelf. Equip it?`]); return;
       case 'owned': this.bubble?.say([`${item.name}. You already have it.`]); return;
-      case 'locked': this.keeper?.setMood('grumpy', 1800); this.bubble?.say([`${item.name}. Not for sale yet. ${item.lockHint ?? ''}`.trim()]); return;
+      case 'locked': this.keeper?.setMood('grumpy'); this.bubble?.say([`${item.name}. Not for sale yet. ${item.lockHint ?? ''}`.trim()]); return;
       case 'soon': this.bubble?.say([`Nothing on that spot yet.`]); return;
     }
   }

@@ -6,7 +6,7 @@ import { acceptQuest, giverPhase, refreshGivers, turnIn, type GiverPhase } from 
 import { JOURNAL_NAMES, rewardChips } from '../quests/QuestText';
 import type { GiverId, Quest } from '../quests/QuestTypes';
 import {
-  addBackButton, addButton, addChip, addIconButton, addModal, addPanel,
+  addBackButton, addButton, addCurrencyMenu, addIconButton, addModal, addPanel,
   C, DEPTH, drawIcon, ElementPortrait, FONT_DISPLAY, FONT_UI, hex, mix, T,
 } from '../ui';
 import { drawQuestSheet } from '../ui/quests/QuestSheet';
@@ -37,7 +37,7 @@ export class QuestScene extends Phaser.Scene {
   private talking: GiverId | null = null;
   private sheet: Phaser.GameObjects.GameObject[] = [];
   private paid: Phaser.GameObjects.GameObject[] | null = null;
-  private chips: (() => void)[] = [];
+  private purse!: { refresh: () => void };
   private keys!: Record<'A' | 'D' | 'LEFT' | 'RIGHT', Phaser.Input.Keyboard.Key>;
   private nextArrow!: Phaser.GameObjects.Container;
   private dots!: Phaser.GameObjects.Graphics;
@@ -47,7 +47,7 @@ export class QuestScene extends Phaser.Scene {
   create(data: { giver?: GiverId } = {}): void {
     Music.play('menu');
     refreshGivers();
-    this.booths = []; this.sheet = []; this.chips = []; this.paid = null; this.talking = null;
+    this.booths = []; this.sheet = []; this.paid = null; this.talking = null;
     const { width, height } = this.scale;
     GIVERS.forEach((g) => this.booths.push(this.buildBooth(g.id)));
 
@@ -67,18 +67,7 @@ export class QuestScene extends Phaser.Scene {
     addBackButton(this, back, 0xe0a060).container.setDepth(DEPTH.overlay + 1);
     this.input.keyboard!.on('keydown-ESC', back);
 
-    // Purses, right to left.
-    let x = width - 14;
-    const purse = (icon: string, accent: number, get: () => number): void => {
-      const c = addChip(this, { x, y: 26, icon, value: `${get()}`, accent, originX: 1, depth: DEPTH.overlay + 1, fontSize: 12 });
-      x -= Math.max(54, 40 + `${get()}`.length * 10) + 6;
-      this.chips.push(() => c.setValue(`${get()}`));
-    };
-    if (PlayerData.isKingDefeated()) purse('💠', 0xc98aff, PlayerData.getDivineNuclei);
-    purse('🕯️', 0xa66ae0, PlayerData.getNightmareFuel);
-    purse('🩸', 0xd85a7a, PlayerData.getCorruptShards);
-    purse('⚛️', 0x7df9ff, PlayerData.getNuclei);
-    purse('💎', C.gold, PlayerData.getShards);
+    this.purse = addCurrencyMenu(this, { depth: DEPTH.overlay + 1 });
 
     addIconButton(this, { x: 26, y: 330, r: 19, iconArt: 'chevronLeft', accent: 0xe0a060, depth: DEPTH.overlay, onClick: () => this.stepTo(-1) });
     this.nextArrow = addIconButton(this, { x: width - 26, y: 330, r: 19, iconArt: 'chevronRight', accent: 0xe0a060, depth: DEPTH.overlay - 1, onClick: () => this.stepTo(1) });
@@ -254,7 +243,7 @@ export class QuestScene extends Phaser.Scene {
     if (!quest) return;
     Sfx.play(quest.reward.element ? 'unlock' : 'reward-big');
     this.booths.find((b) => b.id === id)!.keeper.poke('flex');
-    for (const f of this.chips) f();
+    this.purse.refresh();
     this.drawSheet();
     this.showPaid(quest, getGiver(id).accent);
   }

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { StoryBeat, getStoryBeat } from '../data/CampaignStory';
 import * as CP from '../data/CampaignProgress';
-import { C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix } from '../ui';
+import { addButton, C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix } from '../ui';
 import { Sfx } from '../audio';
 
 /**
@@ -65,7 +65,7 @@ export class DialogueScene extends Phaser.Scene {
       fontSize: '14px', fontFamily: FONT_UI, color: T.bright,
       wordWrap: { width: width - 200 }, lineSpacing: 5,
     }).setOrigin(0, 0).setDepth(2);
-    this.hintText = this.add.text(width - 26, height - 22, 'SPACE ▸   ·   ESC skips', {
+    this.hintText = this.add.text(width - 26, height - 22, 'CLICK / SPACE ▸', {
       fontSize: '10px', fontFamily: FONT_DISPLAY, color: T.faint, letterSpacing: 1.5,
     }).setOrigin(1, 0.5).setDepth(2);
     this.tweens.add({ targets: this.hintText, alpha: 0.4, duration: 900, yoyo: true, repeat: -1 });
@@ -86,7 +86,14 @@ export class DialogueScene extends Phaser.Scene {
 
     this.input.keyboard!.on('keydown-SPACE', advance);
     this.input.keyboard!.on('keydown-ENTER', advance);
-    this.input.on('pointerdown', advance);
+    const skip = addButton(this, {
+      x: width - 74, y: height - BAR_H - 20, w: 100, h: 30, label: 'SKIP',
+      variant: 'quiet', accent: C.steel, fontSize: 13, depth: 3, onClick: () => this.finish(),
+    });
+    // The skip button must not also turn the page.
+    this.input.on('pointerdown', (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+      if (!over.some((o) => o.parentContainer === skip.container)) advance();
+    });
     this.input.keyboard!.on('keydown-ESC', () => this.finish());
     void DEPTH;
   }

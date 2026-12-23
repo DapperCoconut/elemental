@@ -604,7 +604,7 @@ export const STATUS_DESCRIPTORS: StatusDescriptor[] = [
   },
   {
     id: 'volt-shocked', name: 'Shocked', emoji: '⚡', color: 0xffcc22, priority: 46.8572, kind: 'stack',
-    description: 'Shocks in your body: half speed while you hold any. Each one leaves after a second, hurts, and jumps to whatever is near.',
+    description: 'Shocks in your body: half speed while you hold any. Each one leaves after a second, hurts, and jumps to whatever is near, for as long as there is something near.',
     read: (f) => f.voltShocks,
   },
   {

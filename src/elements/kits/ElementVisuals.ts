@@ -243,6 +243,9 @@ export abstract class BaseAvatar {
 
   private squash: { div: number; x: number; y: number };
 
+  /** Where the idle hands rest, `[left, right]` off the body's centre, instead of circling it (a menu's shopkeeper). */
+  restHands: [[number, number], [number, number]] | null = null;
+
   constructor(
     protected scene: Phaser.Scene,
     protected tint: ColorFn,
@@ -497,6 +500,13 @@ export abstract class BaseAvatar {
       dist: (IDLE_DIST + Math.sin(this.t * 3.1 + side * 1.7) * 2.6) * (this.intensity > 1 ? 1.2 : 1),
       scale: this.intensity > 1 ? 1.3 : 1,
     };
+
+    if (this.restHands) {
+      const [hx, hy] = this.restHands[side < 0 ? 0 : 1];
+      const sway = Math.sin(this.t * 2.2 + side) * 0.8;
+      idle.ang = Math.atan2(hy + sway, hx);
+      idle.dist = Math.hypot(hx, hy + sway);
+    }
 
     if (this.hold) {
       const held = this.holdPose(this.hold, side, idle);

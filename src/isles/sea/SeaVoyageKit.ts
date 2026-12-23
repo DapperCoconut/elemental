@@ -3,6 +3,7 @@ import { FONT_DISPLAY, FONT_UI, FONT_MONO } from '../../ui';
 import { Music, Sfx } from '../../audio';
 import { findElementDef } from '../../data/ElementRoster';
 import type { Fighter } from '../../entities/Fighter';
+import { woodButton, type WoodButton } from '../world/IslesUi';
 import { makeStrikeTarget, type StrikeTarget } from '../../boss/framework/StrikeTargets';
 import * as Save from '../IslesSave';
 import { boats, getUber, allUbers, getIsle, getArea, ISLES } from '../IslesRegistry';
@@ -238,6 +239,8 @@ export class SeaVoyageKit {
   private gFit!: Phaser.GameObjects.Graphics;
   private gHud!: Phaser.GameObjects.Graphics;
   private hudText!: Phaser.GameObjects.Text;
+  private homeButton: WoodButton | null = null;
+  private homeArmedUntil = 0;
   private bandText!: Phaser.GameObjects.Text;
   private homeKey: Phaser.Input.Keyboard.Key | null = null;
   private elementColor = 0xff7a2f;
@@ -340,6 +343,14 @@ export class SeaVoyageKit {
     const hint = scene.add.text(480, 84, 'Break what drifts at the ship before it reaches the hull  ·  H heads for home', { fontFamily: FONT_UI, fontSize: '13px', color: '#cfe4f4', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(211).setScrollFactor(0);
     scene.tweens.add({ targets: hint, alpha: 0, delay: 7000, duration: 900, onComplete: () => hint.destroy() });
     this.homeKey = scene.input.keyboard?.addKey('H') ?? null;
+    this.homeButton = woodButton(scene, 72, 80, 128, 26, '⚓ Head home (H)', () => {
+      if (this.over) return;
+      // The mouse is also the weapon: a stray click up here must not end the voyage.
+      if (scene.time.now < this.homeArmedUntil) { this.finish(false); return; }
+      this.homeArmedUntil = scene.time.now + 2500;
+      this.homeButton?.text.setText('Click again to go');
+      scene.time.delayedCall(2500, () => this.homeButton?.text.setText('⚓ Head home (H)'));
+    }, { depth: 212, fontSize: 12, accent: 0x6ac8ff });
     this.rng = Math.random;
     this.nextSpawn = 2.5;
     this.nextLoot = 4;
@@ -1446,10 +1457,13 @@ export class SeaVoyageKit {
     scene.add.rectangle(W / 2, 320, 520, 240, 0x08121c, 0.92).setDepth(400).setScrollFactor(0).setStrokeStyle(2, 0x6ac8ff);
     scene.add.text(W / 2, 240, title, { fontFamily: FONT_DISPLAY, fontSize: '36px', color, stroke: '#000', strokeThickness: 6 }).setOrigin(0.5).setDepth(401).setScrollFactor(0);
     scene.add.text(W / 2, 320, lines.join('\n'), { fontFamily: FONT_UI, fontSize: '16px', color: '#e8f4ff', align: 'center', lineSpacing: 6 }).setOrigin(0.5).setDepth(401).setScrollFactor(0);
-    scene.add.text(W / 2, 412, 'Press ENTER', { fontFamily: FONT_UI, fontSize: '13px', color: '#9ab8d0' }).setOrigin(0.5).setDepth(401).setScrollFactor(0);
+    this.homeButton?.destroy();
+    this.homeButton = null;
     // Not "any key": the crew is still mashing their abilities when the card comes up.
     scene.time.delayedCall(700, () => {
-      scene.input.keyboard?.once('keydown-ENTER', () => scene.scene.start('IsleWorldScene', { area: this.from, pos: this.fromPos }));
+      const ashore = () => scene.scene.start('IsleWorldScene', { area: this.from, pos: this.fromPos });
+      scene.input.keyboard?.once('keydown-ENTER', ashore);
+      woodButton(scene, W / 2, 408, 200, 36, 'Go ashore (ENTER)', ashore, { depth: 402, accent: 0x6ac8ff });
     });
   }
 

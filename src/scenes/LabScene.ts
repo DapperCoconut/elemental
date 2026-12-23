@@ -7,12 +7,12 @@ import { ABSTRACT_ELEMENT_IDS, ABSTRACT_ELEMENT_UNLOCK_MAP } from '../data/Abstr
 import { findElementDef } from '../data/ElementRoster';
 import {
   C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix,
-  addBackButton, addButton, addChip, addModal, addElementCrest,
+  addBackButton, addButton, addCurrencyMenu, addModal, addElementCrest,
 } from '../ui';
 import { LabBench } from '../ui/LabBench';
 import { drawPlank, WOOD } from '../ui/Woodwork';
 import { SpeechBubble } from '../ui/SpeechBubble';
-import { Alchemist } from '../ui/characters/Alchemist';
+import { ElementKeeper } from '../ui/characters/ElementKeeper';
 import { Music, Sfx } from '../audio';
 
 /** Two vials to a fusion. (Perk forging lived here too, until focuses replaced perks.) */
@@ -52,9 +52,9 @@ export class LabScene extends Phaser.Scene {
   /** The flask, the vials and every animation between them. */
   private bench!: LabBench;
 
-  private alchemist: Alchemist | null = null;
+  private alchemist: ElementKeeper | null = null;
   private bubble: SpeechBubble | null = null;
-  private nucleiChip!: { setValue: (v: string) => void };
+  private purse!: { refresh: () => void };
   private combineLabel!: Phaser.GameObjects.Text;
 
   constructor() {
@@ -101,17 +101,15 @@ export class LabScene extends Phaser.Scene {
       });
     }
 
-    this.nucleiChip = addChip(this, {
-      x: width - 60, y: 26, icon: '⚛️', value: `×${PlayerData.getNuclei()}`, accent: C.arcane, originX: 1,
-    });
+    this.purse = addCurrencyMenu(this, { lead: 'nuclei' });
 
-    // ── The bench: alchemist, flask, vials, the big red button ──
-    this.alchemist = new Alchemist(this, 150, BENCH_Y - 4, { scale: 0.9, depth: DEPTH.panel + 2 });
+    // ── The bench: Venom, flask, vials, the big red button ──
+    this.alchemist = new ElementKeeper(this, 150, BENCH_Y, { elementId: 'slime', scale: 3, depth: DEPTH.panel + 2 });
     // The bubble sits over his head in the top-left (x ≤ 250): clear of the flask, the vials
     // and the result cards, which all live right of x = 250.
     const m = this.alchemist.mouth();
     this.bubble = new SpeechBubble(this, {
-      anchorX: m.x - 22, anchorY: m.y - 72, side: 'right', width: 190, offsetX: -120, accent: accent,
+      anchorX: m.x - 10, anchorY: m.y - 38, side: 'right', width: 190, offsetX: -120, accent: accent,
       depth: DEPTH.modal + 60, onTalk: (on) => this.alchemist?.setTalking(on),
     });
 
@@ -119,9 +117,9 @@ export class LabScene extends Phaser.Scene {
       flaskX: FLASK_X, flaskY: FLASK_Y, capacity: CAPACITY,
       elements: this.getAvailableElements(),
       fullLine: 'Flask is full. Press COMBINE, or click the flask to empty it.',
-      say: (line) => { this.alchemist?.setMood('grumpy', 1500); this.bubble?.say([line]); },
+      say: (line) => { this.alchemist?.setMood('grumpy'); this.bubble?.say([line]); },
       onPoured: (el, _poured, left) => {
-        this.alchemist?.setMood('pleased', 1200);
+        this.alchemist?.setMood('pleased');
         this.refreshNuclei();
         this.bubble?.say([left > 0 ? `${el.name} in. ${left} more.` : `${el.name} in. The flask is full — press COMBINE.`]);
       },
@@ -224,7 +222,7 @@ export class LabScene extends Phaser.Scene {
     bench.fillStyle(0x000000, 0.25); bench.fillEllipse(FLASK_X, BENCH_Y + 8, 150, 12);
     bench.fillStyle(mix(accent, 0x000000, 0.5), 0.25); bench.fillEllipse(FLASK_X - 90, BENCH_Y + 9, 30, 6);
     bench.fillStyle(0x3a6a2a, 0.3); bench.fillEllipse(610, BENCH_Y + 7, 22, 5);
-    // Open notebook and a quill on the left of the flask, by the alchemist's hand.
+    // Open notebook and a quill on the left of the flask, by Venom's hand.
     bench.fillStyle(0xe6d7b0, 1); bench.fillRect(286, BENCH_Y - 10, 70, 12);
     bench.fillStyle(0xd0c09a, 1); bench.fillRect(321, BENCH_Y - 10, 35, 12);
     bench.lineStyle(1, 0x4a3a2a, 0.6);
@@ -393,7 +391,7 @@ export class LabScene extends Phaser.Scene {
     const outcome = this.evaluate();
     if (outcome.kind === 'say') {
       Sfx.play('ui-denied');
-      this.alchemist?.setMood(outcome.mood, 1800);
+      this.alchemist?.setMood(outcome.mood);
       this.bubble?.say([outcome.say]);
       return;
     }
@@ -407,7 +405,7 @@ export class LabScene extends Phaser.Scene {
         return;
       }
       const color = findElementDef(outcome.recipe.result)?.color ?? C.arcane;
-      this.alchemist?.setMood('pleased', 3000);
+      this.alchemist?.setMood('pleased');
       this.bench.succeed(color, () => {
         if (outcome.kind === 'sample') { this.resetBench(); this.bubble?.say([outcome.say], { hold: 1200 }); return; }
         this.showDiscoveryPopup(outcome.recipe.result, outcome.recipe.resultName, outcome.recipe.resultEmoji);
@@ -417,7 +415,7 @@ export class LabScene extends Phaser.Scene {
   }
 
   private refreshNuclei(): void {
-    this.nucleiChip.setValue(`×${PlayerData.getNuclei()}`);
+    this.purse.refresh();
     this.combineLabel?.setText(`COMBINE  ·  ${this.combineCost()}`);
   }
 

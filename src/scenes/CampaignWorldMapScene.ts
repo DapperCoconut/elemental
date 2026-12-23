@@ -9,7 +9,7 @@ import { addInventoryButton } from './InventoryScene';
 import { VAULT_CHESTS, totalOpened as vaultOpened } from '../data/Vault';
 import {
   C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix,
-  addBackButton, addButton, addChip, fillDiamond, fillHex, strokeHex,
+  addBackButton, addButton, addCurrencyMenu, fillDiamond, fillHex, strokeHex,
 } from '../ui';
 import { Music } from '../audio';
 
@@ -85,14 +85,7 @@ export class CampaignWorldMapScene extends Phaser.Scene {
         color: worldsDone === worlds.length ? T.gold : T.dim, letterSpacing: 2,
       }).setOrigin(0.5).setDepth(DEPTH.content);
 
-    addChip(this, {
-      x: width - 16, y: 20, icon: '🗝️', value: `${CP.getKeys(slot)}`,
-      accent: C.gold, originX: 1, fontSize: 13,
-    });
-    addChip(this, {
-      x: width - 16, y: 48, icon: '⚡', value: `${CP.getSparks(slot)}`,
-      accent: 0x2ee6c0, originX: 1, fontSize: 13,
-    });
+    addCurrencyMenu(this, { lead: 'keys', slot });
 
     const back = () => this.scene.start('CampaignSlotSelectScene');
     addBackButton(this, back);
@@ -100,7 +93,7 @@ export class CampaignWorldMapScene extends Phaser.Scene {
 
     // SPACE: cycle realms — normal → abstract → corrupt → normal, skipping
     // whichever portals are still sealed.
-    this.input.keyboard!.on('keydown-SPACE', () => {
+    const crossRealm = (): void => {
       if (this.scene.isPaused()) return;
       if (!CP.isPortalUnlocked(this.slotIdx)) return;
       const corruptOpen = CP.isCorruptPortalUnlocked(this.slotIdx);
@@ -109,7 +102,8 @@ export class CampaignWorldMapScene extends Phaser.Scene {
           : this.mode === 'abstract' ? (corruptOpen ? 'corrupt' : 'normal')
           : 'normal';
       this.scene.start('CampaignWorldMapScene', { slotIdx: this.slotIdx, mode: next });
-    });
+    };
+    this.input.keyboard!.on('keydown-SPACE', crossRealm);
 
     // ── Connector lines (below the nodes) ───────────────────────────
     const lineGfx = this.add.graphics().setDepth(DEPTH.panel);
@@ -162,10 +156,11 @@ export class CampaignWorldMapScene extends Phaser.Scene {
       addButton(this, {
         x: cx, y: 578, w: 230, h: 52,
         label: 'PORTAL', icon: '🌀',
-        sublabel: portalUnlocked ? 'SPACE to cross realms' : 'Purchase to cross realms',
+        sublabel: portalUnlocked ? 'Click or SPACE to cross' : 'Purchase to cross realms',
         accent: C.arcane, variant: portalUnlocked ? 'solid' : 'ghost',
         fontSize: 19, align: 'left',
         onClick: () => {
+          if (portalUnlocked) { crossRealm(); return; }
           this.scene.pause();
           this.scene.launch('CampaignPortalScene', { slotIdx: this.slotIdx });
         },
@@ -205,15 +200,24 @@ export class CampaignWorldMapScene extends Phaser.Scene {
       addButton(this, {
         x: cx, y: 578, w: 250, h: 52,
         label: 'THE SCAR', icon: '🔴',
-        sublabel: scarOpen ? 'SPACE to cross realms'
+        sublabel: scarOpen ? 'Click or SPACE to cross'
           : CP.canOpenCorruptPortal(slot) ? 'Something bleeds through…'
           : `Fell ${CP.CORRUPT_PORTAL_CHALLENGES} Sovereigns here first`,
         accent: C.blood, variant: scarOpen ? 'solid' : 'ghost',
         fontSize: 19, align: 'left',
         onClick: () => {
+          if (scarOpen) { crossRealm(); return; }
           this.scene.pause();
           this.scene.launch('CampaignPortalScene', { slotIdx: this.slotIdx, realm: 'corrupt' });
         },
+      });
+    }
+
+    if (isAbstract || isCorrupt) {
+      addButton(this, {
+        x: cx + 250, y: 578, w: 170, h: 40,
+        label: 'FIRST REALM', icon: '◄', accent: C.arcane, variant: 'quiet', fontSize: 14,
+        onClick: () => this.scene.start('CampaignWorldMapScene', { slotIdx: this.slotIdx, mode: 'normal' }),
       });
     }
   }

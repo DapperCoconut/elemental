@@ -4,6 +4,7 @@ import { Sfx } from '../../audio';
 import { Net, type NetStatus } from '../../network/NetworkManager';
 import * as Save from '../IslesSave';
 import { Coop } from '../net/IslesCoop';
+import { onRightClick, woodButton } from '../world/IslesUi';
 
 /**
  * Join a friend's Ten Isles by room code. You go as the voyage you picked on the slot screen — its
@@ -48,20 +49,31 @@ export class IslesJoinScene extends Phaser.Scene {
       this.input.keyboard?.off('keydown', this.onKey, this);
     });
     this.input.keyboard?.on('keydown', this.onKey, this);
+    onRightClick(this, () => this.back());
     this.render();
   }
 
   private onKey(ev: KeyboardEvent): void {
-    if (ev.key === 'Escape') { Coop.leave(); Sfx.play('ui-back'); this.scene.start('IslesSlotScene'); return; }
+    if (ev.key === 'Escape') { this.back(); return; }
+    if (ev.key === 'Backspace') { this.erase(); return; }
+    if (ev.key === 'Enter') { if (!this.waiting) this.go(); return; }
+    if (/^[a-zA-Z0-9]$/.test(ev.key)) this.type(ev.key.toUpperCase());
+  }
+
+  private back(): void { Coop.leave(); Sfx.play('ui-back'); this.scene.start('IslesSlotScene'); }
+
+  private erase(): void {
     if (this.waiting) return;
-    if (ev.key === 'Backspace') { this.code = this.code.slice(0, -1); this.render(); return; }
-    if (ev.key === 'Enter') { this.go(); return; }
-    if (/^[a-zA-Z0-9]$/.test(ev.key) && this.code.length < 4) {
-      this.code += ev.key.toUpperCase();
-      Sfx.play('ui-hover');
-      this.render();
-      if (this.code.length === 4) this.go();
-    }
+    this.code = this.code.slice(0, -1);
+    this.render();
+  }
+
+  private type(ch: string): void {
+    if (this.waiting || this.code.length >= 4) return;
+    this.code += ch;
+    Sfx.play('ui-hover');
+    this.render();
+    if (this.code.length === 4) this.go();
   }
 
   private go(): void {
@@ -91,6 +103,16 @@ export class IslesJoinScene extends Phaser.Scene {
       t(x, y, this.code[i] ?? '', { fontFamily: FONT_MONO, fontSize: '44px', color: '#ffffff' });
     }
     t(W / 2, 350, this.note, { fontFamily: FONT_UI, fontSize: '15px', color: this.noteColor, stroke: '#000', strokeThickness: 3, wordWrap: { width: 640 }, align: 'center' });
-    t(W / 2, 560, this.waiting ? 'ESC cancel' : 'Type the code · ENTER join · ESC back', { fontFamily: FONT_UI, fontSize: '14px', color: '#8aa0b8', stroke: '#000', strokeThickness: 3 });
+    // The same keys to click, for playing by mouse alone.
+    const btn = (x: number, y: number, w: number, label: string, fn: () => void, disabled = false) => {
+      this.dyn.push(...woodButton(this, x, y, w, 36, label, fn, { accent: 0x7ad8ff, fontSize: 16, disabled }).objs);
+    };
+    ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].forEach((row, r) => {
+      [...row].forEach((ch, i) => btn(W / 2 + (i - (row.length - 1) / 2) * 44, 410 + r * 42, 38, ch, () => this.type(ch), this.waiting));
+    });
+    btn(W / 2 + 205, 536, 80, '⌫', () => this.erase(), this.waiting || !this.code);
+    btn(W / 2 - 90, 584, 160, this.waiting ? 'Cancel' : 'Back', () => this.back());
+    btn(W / 2 + 90, 584, 160, 'Join', () => this.go(), this.waiting || this.code.length !== 4);
+    t(W / 2, 620, this.waiting ? 'ESC cancel' : 'Click or type the code · ENTER join · ESC back', { fontFamily: FONT_UI, fontSize: '14px', color: '#8aa0b8', stroke: '#000', strokeThickness: 3 });
   }
 }

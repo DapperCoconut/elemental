@@ -171,7 +171,7 @@ export class LedgerPanel {
       let tx = x + 22;
       this.tabs.forEach((tb, i) => {
         const t = txt(tx, y + 62, tb.label, { fontFamily: FONT_DISPLAY, fontSize: '14px', color: i === this.tab ? '#ffe2b0' : '#8a6a4a', padding: { x: 4, y: 4 } });
-        t.setInteractive({ useHandCursor: true })
+        t.setScrollFactor(0).setInteractive({ useHandCursor: true })
           .on('pointerover', () => { if (i !== this.tab) t.setColor('#d8b890'); })
           .on('pointerout', () => { if (i !== this.tab) t.setColor('#8a6a4a'); })
           .on('pointerdown', (p: Phaser.Input.Pointer) => { if (!p.rightButtonDown()) this.setTab(i); });
@@ -195,7 +195,7 @@ export class LedgerPanel {
       const on = i === this.sel;
       g.fillStyle(on ? 0x4a2e1a : 0x2e1c10, 1); g.fillRoundedRect(x + 18, ry, listW, rowH - 4, 8);
       if (on) { g.lineStyle(2, this.accent, 1); g.strokeRoundedRect(x + 18, ry, listW, rowH - 4, 8); }
-      const zone = this.scene.add.zone(x + 18, ry, listW, rowH - 4).setOrigin(0).setInteractive({ useHandCursor: true });
+      const zone = this.scene.add.zone(x + 18, ry, listW, rowH - 4).setOrigin(0).setScrollFactor(0).setInteractive({ useHandCursor: true });
       const hov = this.scene.add.graphics();
       zone.on('pointerover', () => { if (!on) { hov.clear(); hov.lineStyle(1, this.accent, 0.6); hov.strokeRoundedRect(x + 18, ry, listW, rowH - 4, 8); } });
       zone.on('pointerout', () => hov.clear());

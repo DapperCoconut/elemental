@@ -5,8 +5,8 @@ import { DEPTH } from '../Theme';
 export type Mood = 'idle' | 'pleased' | 'grumpy' | 'surprised' | 'greedy' | 'thinking' | 'shocked';
 
 /**
- * The scaffolding every menu character shares — the goblin behind the shop counter, the
- * alchemist at the lab bench, the keeper of the vault. One Graphics repainted every frame
+ * The scaffolding for a menu character drawn from scratch — the keeper of the vault. (The shop
+ * and labs are run by real fighters: see `ElementKeeper`.) One Graphics repainted every frame
  * off the scene's update event, a mood that decays back to idle, a talking flag the speech
  * bubble flips, a blink timer, and eyes that follow the pointer.
  *

@@ -12,7 +12,7 @@ import type { CutsceneDef, CutsceneKit, CutsceneShot } from '../IslesTypes';
  * Plays a `CutsceneDef`: painted shots under cinema bars, subtitles typed out one line at a time,
  * timed cues (sound, shake, flash), then on to whatever scene comes `next`.
  *
- * SPACE / E / click hurries the line on screen; ESC twice skips the whole thing. A shot whose
+ * SPACE / E / click hurries the line on screen; ESC or the Skip button twice skips the whole thing. A shot whose
  * painter throws ends the cutscene rather than freezing it — a cinematic must never be the thing
  * that stops a save from going on.
  */
@@ -81,17 +81,19 @@ export class IslesCutsceneScene extends Phaser.Scene {
       stroke: '#000000', strokeThickness: 3,
     }).setOrigin(0.5, 0).setDepth(60);
     this.hint = this.add.text(W - 16, 10, '', { fontFamily: FONT_UI, fontSize: '11px', color: '#8a80a0' })
-      .setOrigin(1, 0).setDepth(60);
+      .setOrigin(1, 0).setDepth(60).setPadding(10, 6, 10, 6).setInteractive({ useHandCursor: true });
 
     const hurry = () => this.hurry();
     this.input.keyboard?.on('keydown-SPACE', hurry);
     this.input.keyboard?.on('keydown-E', hurry);
     this.input.keyboard?.on('keydown-ENTER', hurry);
-    this.input.on('pointerdown', hurry);
-    this.input.keyboard?.on('keydown-ESC', () => {
+    this.input.on('pointerdown', (_p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => { if (!over.includes(this.hint)) hurry(); });
+    const skip = () => {
       if (this.time.now < this.skipArmedUntil) this.finish();
       else this.skipArmedUntil = this.time.now + 2600;
-    });
+    };
+    this.input.keyboard?.on('keydown-ESC', skip);
+    this.hint.on('pointerdown', skip);
     this.events.once('shutdown', () => { this.input.keyboard?.removeAllListeners(); this.input.removeAllListeners(); });
 
     this.startAt = this.time.now;
@@ -224,7 +226,7 @@ export class IslesCutsceneScene extends Phaser.Scene {
       if (this.sub.text) this.sub.setText('');
       if (this.who.text) this.who.setText('');
     }
-    this.hint.setText(now < this.skipArmedUntil ? 'ESC again to skip' : '');
+    this.hint.setText(now < this.skipArmedUntil ? 'Click or ESC again to skip' : 'Skip ▸');
 
     if (ms >= s.ms && linesDone) {
       if (this.shotIdx + 1 < this.def.shots.length) this.beginShot(this.shotIdx + 1);

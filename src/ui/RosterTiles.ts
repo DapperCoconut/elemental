@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { allSelectableElements } from '../data/ElementRoster';
+import { isMasteryEnabled } from '../data/PlayerData';
 import { elementBodyTexture } from '../elements/kits/ElementAvatars';
 import { equippedFocus, equippedSkin } from './AbilityPreview';
 import { ElementPortrait } from './ElementPortrait';
@@ -11,8 +13,8 @@ import { C, DEPTH, hex, mix } from './Theme';
  */
 
 const BAKE_W = 64, BAKE_H = 48, BAKE_SCALE = 0.7;
-/** Tiles photographed per frame, so a cold roster fills in over a few frames, not one hitch. */
-const BAKES_PER_FRAME = 4;
+/** Tiles photographed per frame, and how long they may take, so a cold roster fills in over a few frames, not one hitch. */
+const BAKES_PER_FRAME = 4, BAKE_BUDGET_MS = 5;
 
 /** Lighten a colour until it can carry text on near-black: Silence and Shadow are almost black themselves. */
 export function legible(color: number): number {
@@ -28,6 +30,37 @@ export function legible(color: number): number {
 /** The texture a tile's photograph is cached under. Mastery, skin and focus change the picture. */
 function tileKey(id: string, mastered: boolean): string {
   return `roster-tile-${id}-${mastered ? 'm' : 'b'}-${equippedSkin(id)?.id ?? 'none'}-${equippedFocus(id)?.id ?? 'none'}`;
+}
+
+/** Take the photograph `key` if it is still missing, and say where it is. Null for a rig that cannot be photographed. */
+function photo(scene: Phaser.Scene, key: string, elementId: string, mastered: boolean): { texture: string; frame: string } | null {
+  try {
+    return ElementPortrait.bakeOnSheet(scene, key, { elementId, mastered, w: BAKE_W, h: BAKE_H, scale: BAKE_SCALE });
+  } catch (err) {
+    console.warn(`roster tile bake failed for ${elementId}`, err);
+    return null;
+  }
+}
+
+/**
+ * Photograph the player's whole roster in the background, one fighter every other frame or so, so the first element
+ * select of the session opens with its pictures ready. Whatever is unfinished when the scene ends, `bakeTiles` takes.
+ */
+export function warmRoster(scene: Phaser.Scene): void {
+  const pending = allSelectableElements();
+  const timer = scene.time.addEvent({
+    delay: 30, loop: true, callback: () => {
+      const until = performance.now() + 2;
+      // Skip over the ones already taken; stop at the first that had to be.
+      while (pending.length && performance.now() < until) {
+        const { id, available } = pending.shift()!, mastered = available && isMasteryEnabled(id), key = tileKey(id, mastered);
+        if (ElementPortrait.onSheet(key)) continue;
+        photo(scene, key, id, mastered);
+        break;
+      }
+      if (!pending.length) timer.remove();
+    },
+  });
 }
 
 /** The biggest tile that shows `count` of them in a box without paging, down to `min`. */
@@ -52,10 +85,10 @@ export interface RosterTile {
 export function addRosterTile(scene: Phaser.Scene, o: { id: string; name: string; color: number; x: number; y: number; w: number; h: number; mastered?: boolean; depth?: number; note?: string }): RosterTile & { key: string; mastered: boolean } {
   const depth = o.depth ?? DEPTH.panel, nameH = Math.max(11, Math.round(o.h * 0.24)), mastered = !!o.mastered;
   const g = scene.add.graphics().setDepth(depth), over = scene.add.graphics().setDepth(depth + 3);
-  const key = tileKey(o.id, mastered), baked = scene.textures.exists(key);
-  const body = baked ? key : elementBodyTexture(scene, o.id);
+  const key = tileKey(o.id, mastered), baked = ElementPortrait.onSheet(key);
+  const body = baked ? baked.texture : elementBodyTexture(scene, o.id);
   // Until it is photographed the bare body stands in; three elements paint their own and wait a frame or two.
-  const image = scene.add.image(o.x + 1, o.y - nameH / 2 + 1, body ?? '__DEFAULT').setDepth(depth + 1).setVisible(!!body);
+  const image = scene.add.image(o.x + 1, o.y - nameH / 2 + 1, body ?? '__DEFAULT', baked?.frame).setDepth(depth + 1).setVisible(!!body);
   const fit = (): void => { const s = Math.min((o.w - 2) / BAKE_W, (o.h - nameH) / BAKE_H); image.setDisplaySize(BAKE_W * s, BAKE_H * s); };
   if (baked) fit(); else image.setScale(0.6);
   image.setData('fit', fit);
@@ -90,8 +123,8 @@ export function addRosterTile(scene: Phaser.Scene, o: { id: string; name: string
 
 /** One fighter's small photograph, `h` tall, with no tile round it. Hand it to `bakeTiles` with the rest. */
 export function addRosterPhoto(scene: Phaser.Scene, id: string, x: number, y: number, h: number, depth: number): { id: string; image: Phaser.GameObjects.Image; key: string; mastered: boolean } {
-  const key = tileKey(id, false), baked = scene.textures.exists(key), body = baked ? key : elementBodyTexture(scene, id);
-  const image = scene.add.image(x, y, body ?? '__DEFAULT').setDepth(depth).setVisible(!!body);
+  const key = tileKey(id, false), baked = ElementPortrait.onSheet(key), body = baked ? baked.texture : elementBodyTexture(scene, id);
+  const image = scene.add.image(x, y, body ?? '__DEFAULT', baked?.frame).setDepth(depth).setVisible(!!body);
   const fit = (): void => { image.setDisplaySize((h * BAKE_W) / BAKE_H, h); };
   if (baked) fit(); else image.setDisplaySize(h * 0.8, h * 0.8);
   image.setData('fit', fit);
@@ -100,20 +133,17 @@ export function addRosterPhoto(scene: Phaser.Scene, id: string, x: number, y: nu
 
 /** Photograph every tile that still lacks one, a few a frame. The returned object stops the work when destroyed. */
 export function bakeTiles(scene: Phaser.Scene, tiles: { id: string; image: Phaser.GameObjects.Image; key: string; mastered: boolean }[]): Phaser.GameObjects.GameObject {
-  const handle = scene.add.zone(-10, -10, 1, 1), pending = tiles.filter((t) => t.image.texture.key !== t.key);
+  const handle = scene.add.zone(-10, -10, 1, 1), pending = tiles.filter((t) => t.image.frame.name !== t.key);
   const UPDATE = Phaser.Scenes.Events.UPDATE;
   const work = (): void => {
-    for (let n = 0; n < BAKES_PER_FRAME && pending.length; n++) {
+    const until = performance.now() + BAKE_BUDGET_MS;
+    for (let n = 0; n < BAKES_PER_FRAME && pending.length && performance.now() < until; n++) {
       const t = pending.shift()!;
       if (!t.image.active) continue;
-      try {
-        ElementPortrait.bake(scene, t.key, { elementId: t.id, mastered: t.mastered, w: BAKE_W, h: BAKE_H, scale: BAKE_SCALE });
-      } catch (err) {
-        // One rig that cannot be photographed keeps its bare body; the roster carries on.
-        console.warn(`roster tile bake failed for ${t.id}`, err);
-        continue;
-      }
-      t.image.setTexture(t.key).setScale(1).setVisible(true);
+      // One rig that cannot be photographed keeps its bare body; the roster carries on.
+      const at = photo(scene, t.key, t.id, t.mastered);
+      if (!at) continue;
+      t.image.setTexture(at.texture, at.frame).setScale(1).setVisible(true);
       (t.image.getData('fit') as () => void)();
     }
     if (!pending.length) scene.events.off(UPDATE, work);

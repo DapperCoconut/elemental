@@ -11,7 +11,7 @@ import {
 } from '../ui';
 import { drawPlank, WOOD } from '../ui/Woodwork';
 import { SpeechBubble, addHoverLabel } from '../ui/SpeechBubble';
-import { Alchemist } from '../ui/characters/Alchemist';
+import { ElementKeeper } from '../ui/characters/ElementKeeper';
 import { Music, Sfx } from '../audio';
 
 /** Quantum's colour, matching `quantumElement.color` and the arena's loadout readout. */
@@ -31,7 +31,7 @@ const JAR_Y = 334;
  * Quantum cannot simply be handed an element's abilities; the element has to be entangled
  * first, and only one can be researched at a time. This screen is that choice and the progress
  * against it: pick a specimen from the cabinet, see the three quests it asks for on the
- * clipboard, and commit to working on it. The same alchemist from upstairs runs the bench.
+ * clipboard, and commit to working on it. Venom, from the lab upstairs, runs the bench.
  *
  * Switching away does not wipe what has been banked — quest counts are keyed by element, so an
  * abandoned one is waiting where it was left. Only one can *accrue* at a time, which is
@@ -43,7 +43,7 @@ export class QuantumLabScene extends Phaser.Scene {
   private page = 0;
   private openingLine: string[] | null = null;
   private panelObjects: Phaser.GameObjects.GameObject[] = [];
-  private alchemist: Alchemist | null = null;
+  private alchemist: ElementKeeper | null = null;
   private bubble: SpeechBubble | null = null;
   private arcGfx!: Phaser.GameObjects.Graphics;
   private elapsed = 0;
@@ -97,7 +97,7 @@ export class QuantumLabScene extends Phaser.Scene {
     addBackButton(this, back, Q_CYAN);
     this.input.keyboard!.on('keydown-ESC', back);
 
-    this.alchemist = new Alchemist(this, 104, BENCH_Y - 4, { scale: 0.86, depth: DEPTH.panel + 2 });
+    this.alchemist = new ElementKeeper(this, 104, BENCH_Y, { elementId: 'slime', scale: 2.7, depth: DEPTH.panel + 2 });
     const m = this.alchemist.mouth();
     this.bubble = new SpeechBubble(this, {
       anchorX: m.x, anchorY: m.y, side: 'right', width: 170, offsetX: -52, offsetY: -44, accent: Q_CYAN,

@@ -87,8 +87,8 @@ export class CampaignPortalScene extends Phaser.Scene {
 
     if (purchased) {
       this.add.text(cx, cy + 46, corrupt
-        ? 'Press SPACE on the world map to reach\nthe Corrupt Realm. It knows you now.'
-        : 'Press SPACE on the world map\nto cross between realms.', {
+        ? 'Click THE SCAR on the world map to reach\nthe Corrupt Realm. It knows you now.'
+        : 'Click PORTAL on the world map\nto cross between realms.', {
         fontSize: '16px', fontFamily: FONT_UI, color: T.normal, align: 'center', lineSpacing: 7,
       }).setOrigin(0.5).setDepth(DEPTH.modalContent);
 

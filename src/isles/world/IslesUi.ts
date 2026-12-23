@@ -60,9 +60,11 @@ export function woodButton(scene: Phaser.Scene, x: number, y: number, w: number,
     });
   }
   const objs: Phaser.GameObjects.GameObject[] = [g, text, hit];
+  // Phaser hit-tests a container's child by the child's own scroll factor, not the container's: without
+  // this the button draws in place but its clicks land off by however far the world has scrolled.
+  for (const ob of [g, text, hit]) ob.setScrollFactor(0);
   if (o.parent) o.parent.add(objs);
-  else for (const ob of [g, text]) ob.setScrollFactor(0).setDepth(o.depth ?? 0);
-  if (!o.parent) hit.setScrollFactor(0).setDepth(o.depth ?? 0);
+  else for (const ob of [g, text, hit]) ob.setDepth(o.depth ?? 0);
   return { objs, text, destroy: () => { for (const ob of objs) ob.destroy(); } };
 }
 

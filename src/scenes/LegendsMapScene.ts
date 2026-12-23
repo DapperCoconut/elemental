@@ -19,6 +19,7 @@ import { addButton, addPanel, C, ElementPortrait, FONT_DISPLAY, FONT_UI, hex, li
 import { revealCharm } from '../ui/charms/CharmReveal';
 import { drawRune, drawSocketHole } from '../ui/charms/RuneArt';
 import { CATEGORY_COLOR } from '../ui/charms/Strokes';
+import { sharpBody } from '../render/BodyArt';
 import { elementBodyTexture } from '../elements/kits/ElementAvatars';
 
 type G = Phaser.GameObjects.Graphics;
@@ -123,7 +124,7 @@ export class LegendsMapScene extends Phaser.Scene {
     box.add(g);
     if (n.foe && n.kind !== 'final') {
       const key = elementBodyTexture(this, n.foe.elementId);
-      if (key) box.add(this.add.image(0, 1, key).setDisplaySize(r * 1.5, r * 1.5));
+      if (key) box.add(this.add.image(0, 1, sharpBody(this, key, (r * 1.5) / 48).key).setDisplaySize(r * 1.5, r * 1.5));
       const e = r / 25;
       for (const d of [-5, 5]) { top.fillStyle(0xffffff, 1); top.fillCircle(d * e, 0, 4.3 * e); top.fillStyle(0x14111e, 1); top.fillCircle(d * e + 0.8, 0.8, 2.2 * e); }
       top.fillStyle(info.color, 1);

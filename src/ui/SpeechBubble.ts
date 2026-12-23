@@ -3,7 +3,7 @@ import { C, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix } from './Theme';
 import { Sfx } from '../audio';
 
 /**
- * A comic speech bubble for the menu characters — the shopkeeper, the alchemist, the
+ * A comic speech bubble for the menu characters — Gold at the shop, Venom in the labs, the
  * vault-keeper. A rounded plate with a tail pointing at whoever is talking, text that types
  * itself in, and lines that advance on their own so the player is never held up: this is
  * not `TypewriterBox`, which owns the whole screen's clicks while it is up. Here a click on

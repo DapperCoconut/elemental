@@ -17,7 +17,7 @@ const electricity: ElementCodex = {
       name: 'Heart Shock',
       basics:
         'Every time an enemy takes damage while fighting you, they take 1% more damage for the rest of '
-        + 'the match. There is no limit. Sparks, burns and shocks each count as a hit.',
+        + 'the match. There is no limit. Sparks, burns and shocks each count as a hit. The number over an enemy is how much extra it takes.',
       effects: [
         { tag: 'debuff', label: 'Permanent', detail: '+1% damage taken per hit, from every source, with no cap and no expiry.' },
       ],
@@ -38,10 +38,10 @@ const electricity: ElementCodex = {
       basics:
         'A shock stays in a body for 1 second. While it is there the body moves at half speed. When it '
         + 'leaves it deals 4 damage and jumps to every enemy, conduit and dragon within 165px, which hold '
-        + 'it for a second in turn. The same shock can pass through a body twice at most.',
+        + 'it for a second in turn. It never fades while it has somewhere to go: a shock only dies when it leaves a body with nothing in reach. A body holds one copy of the same shock at a time.',
       effects: [
         { tag: 'control', label: 'Heavy slow', detail: '50% slower while holding at least 1 shock.' },
-        { tag: 'damage', label: 'On the way out', detail: '4 damage per shock as it leaves. A body holds up to 8.' },
+        { tag: 'damage', label: 'On the way out', detail: '7 damage per shock as it leaves. A body holds up to 8.' },
         { tag: 'utility', label: 'Chains', detail: 'Jumps to everything within 165px, up to 2 visits per body.' },
       ],
     },

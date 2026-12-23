@@ -19,7 +19,7 @@ import { Trade } from '../hub/HubTrade';
 import { Listing, MAX_LISTINGS, MAX_PRICE, STALL_COLORS } from '../hub/HubTypes';
 import { priceNote, saleText, worthOf } from '../hub/HubWorth';
 import {
-  addButton, addChip, addIconButton, addModal, addWell, C, drawIcon, DEPTH, ElementPortrait, FONT_DISPLAY, FONT_UI, hex, IconName, mix, PanelOptions, showToast, T,
+  addButton, addCurrencyMenu, addIconButton, addModal, addWell, C, drawIcon, DEPTH, ElementPortrait, FONT_DISPLAY, FONT_UI, hex, IconName, mix, PanelOptions, showToast, T,
 } from '../ui';
 import { drawRune, runeColor } from '../ui/charms/RuneArt';
 import { CATEGORY_COLOR } from '../ui/charms/Strokes';
@@ -66,7 +66,7 @@ export class HubUiScene extends Phaser.Scene {
   private prompt!: Phaser.GameObjects.Text;
   private promptG!: Phaser.GameObjects.Graphics;
   private status!: Phaser.GameObjects.Text;
-  private shards!: { setValue(v: string): void };
+  private purse!: { refresh: () => void };
   private shardsSeen = -1;
   private log: { t: Phaser.GameObjects.Text; at: number }[] = [];
   private entry!: Phaser.GameObjects.Text;
@@ -86,7 +86,7 @@ export class HubUiScene extends Phaser.Scene {
     this.typing = null; this.panel = []; this.portrait = null; this.again = null; this.duelObjs = []; this.log = []; this.shardsSeen = -1; this.wheel = null; this.nameText = null; this.scroll = 0; this.onShut = null;
     const W = this.scale.width, H = this.scale.height;
     this.status = this.add.text(16, 14, '', { fontFamily: FONT_UI, fontSize: '13px', color: '#d6f5ee', backgroundColor: 'rgba(12,16,30,0.78)', padding: { x: 9, y: 5 } });
-    this.shards = addChip(this, { x: W - 20, y: 28, iconArt: 'shard', value: '0', accent: C.gold, originX: 1 });
+    this.purse = addCurrencyMenu(this, { y: 28 });
     const icons: [IconName, string, number, () => void][] = [
       ['door', 'Leave', C.steel, () => this.openLeave()],
       ['shield', 'Crest', 0x58a6ff, () => { this.closePanel(); openCrest(this, hubElement(), 'other'); this.events.once('resume', () => this.host.changed()); }],
@@ -116,7 +116,7 @@ export class HubUiScene extends Phaser.Scene {
     const n = Hub.count, room = Hub.room;
     this.status.setText(Hub.status === 'joined' || Hub.status === 'open' ? `HUB ${room}  ·  ${n === 1 ? 'nobody else here yet' : `${n} players`}` : Hub.status === 'looking' ? 'Looking for other players…' : 'Offline. Trying again soon.');
     const s = PlayerData.getShards();
-    if (s !== this.shardsSeen) { this.shardsSeen = s; this.shards.setValue(s.toLocaleString('en-US')); }
+    if (s !== this.shardsSeen) { this.shardsSeen = s; this.purse.refresh(); }
     const now = this.time.now;
     for (const l of this.log) l.t.setAlpha(this.typing === 'chat' ? 1 : Phaser.Math.Clamp((l.at + 14_000 - now) / 1500, 0, 1));
     if (this.typing) {

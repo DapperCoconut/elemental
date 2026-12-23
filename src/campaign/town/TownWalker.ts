@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { BaseAvatar } from '../../elements/kits/ElementVisuals';
+import { sharpBody } from '../../render/BodyArt';
 import { elementBodyTexture, makeElementAvatar } from '../../elements/kits/ElementAvatars';
 import { makeSkinAvatar } from '../../elements/kits/skins/SkinAvatars';
 import { equippedSkin, skinnedColorFn } from '../../ui/AbilityPreview';
@@ -54,7 +55,8 @@ export class TownWalker {
       const bodyTex = elementBodyTexture(this.scene, id);
       if (bodyTex) {
         this.capture(() => {
-          const body = this.scene.add.image(0, 0, bodyTex).setDepth(5);
+          const art = sharpBody(this.scene, bodyTex, 1);
+          const body = this.scene.add.image(0, 0, art.key).setScale(art.unit).setDepth(5);
           const bt = skin?.bodyTint;
           if (bt) body.setTintFill(bt[0], bt[0], bt[1], bt[1]);
           return body;

@@ -11,7 +11,7 @@ import { getUpgradeDef } from '../data/Upgrades';
 import { findElementDef } from '../data/ElementRoster';
 import {
   C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix,
-  addBackButton, addButton, addChip, addTabs,
+  addBackButton, addButton, addCurrencyMenu, addTabs,
   drawGoldChest, drawMimicChest, fillDiamond,
 } from '../ui';
 import { addHangingSign, drawPlank, drawShelf, WOOD } from '../ui/Woodwork';
@@ -54,7 +54,7 @@ export class VaultScene extends Phaser.Scene {
   private page = 0;
   private openingLine: string[] | null = null;
 
-  private keyChip!: { setValue: (v: string) => void };
+  private purse!: { refresh: () => void };
   private pageObjects: Phaser.GameObjects.GameObject[] = [];
   private revealObjects: Phaser.GameObjects.GameObject[] = [];
   /** True while the reveal overlay owns the screen — the grid stops taking clicks. */
@@ -95,12 +95,7 @@ export class VaultScene extends Phaser.Scene {
       accent: mix(accent, WOOD.paint, 0.5),
     });
 
-    this.keyChip = addChip(this, {
-      x: width - 16, y: 24, icon: '🗝️', value: `${CP.getKeys(this.slotIdx)}`, accent: C.gold, originX: 1, fontSize: 15,
-    });
-    addChip(this, {
-      x: width - 16, y: 54, icon: '⚡', value: `${CP.getSparks(this.slotIdx)}`, accent: 0x2ee6c0, originX: 1, fontSize: 12,
-    });
+    this.purse = addCurrencyMenu(this, { lead: 'keys', slot: this.slotIdx });
 
     const leave = (): void => {
       if (this.revealing) return;
@@ -331,7 +326,7 @@ export class VaultScene extends Phaser.Scene {
         : 'That one is already empty.']);
       return;
     }
-    this.keyChip.setValue(`${CP.getKeys(this.slotIdx)}`);
+    this.purse.refresh();
     this.playReveal(chest, result.reward, x, y, w);
   }
 

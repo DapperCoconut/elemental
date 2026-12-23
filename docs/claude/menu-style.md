@@ -15,6 +15,8 @@ live fighters as the art. The Shop, Labs, Vault, trophy hall, Quest Board, Hub a
   Put extra things on it with `add()`, in the panel's own coordinates.
 - **Rosters.** `src/ui/RosterTiles.ts` photographs fighters into textures: `fitTiles` picks the biggest tile that shows everyone on one page,
   `addRosterTile` / `addRosterPhoto` draw them, `bakeTiles` takes the pictures a few a frame.
+- **Currencies.** `addCurrencyMenu` (`src/ui/CurrencyMenu.ts`) is the one purse, top right: a small pill with the currency this screen
+  spends (`lead`) that drops down the full list. Don't add a chip per currency; a new currency is a row in its table.
 - **Cost.** Phaser re-triangulates a Graphics every frame. Halftone dots are two-triangle diamonds for that reason; circles made
   a menu frame three to five times heavier.
 - **The wipe** (`src/ui/SceneWipe.ts`) patches `scene.start`. It plays only between scenes in its `MENUS` table, and only within 120 ms of a

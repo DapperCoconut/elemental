@@ -12,7 +12,7 @@ import { getWorldBossDef } from '../boss/bosses';
 import { maybePlayStory } from './DialogueScene';
 import {
   C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix,
-  addBackButton, addChip, addIconButton, addWell, fillDiamond, showToast,
+  addBackButton, addCurrencyMenu, addIconButton, addWell, fillDiamond, showToast,
 } from '../ui';
 import { Music } from '../audio';
 import { TownLayout, Pt, Rect, buildTownLayout, hashString } from '../campaign/town/TownLayout';
@@ -105,8 +105,7 @@ export class CampaignWorldScene extends Phaser.Scene {
   private promptKey!: Phaser.GameObjects.Container;
   private promptVerb!: Phaser.GameObjects.Text;
   private hudProgress!: Phaser.GameObjects.Text;
-  private sparkChip!: { setValue: (v: string) => void };
-  private keyChip!: { setValue: (v: string) => void };
+  private purse?: { refresh: () => void };
   private miniDot!: Phaser.GameObjects.Arc;
   private miniScale = 1;
   private miniX = 0;
@@ -232,8 +231,7 @@ export class CampaignWorldScene extends Phaser.Scene {
     const onResume = () => {
       this.input.keyboard?.resetKeys();
       this.graceUntil = this.game.loop.time + 280;
-      this.sparkChip?.setValue(`${CP.getSparks(this.slotIdx)}`);
-      this.keyChip?.setValue(`${CP.getKeys(this.slotIdx)}`);
+      this.purse?.refresh();
     };
     this.events.on(Phaser.Scenes.Events.RESUME, onResume);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -569,14 +567,7 @@ export class CampaignWorldScene extends Phaser.Scene {
           color: castleState === 'cleared' ? T.gold : T.dim, letterSpacing: 2,
         }).setOrigin(0.5).setDepth(DEPTH.content);
 
-      this.sparkChip = addChip(this, {
-        x: width - 14, y: 20, icon: '⚡', value: `${CP.getSparks(this.slotIdx)}`,
-        accent: 0x2ee6c0, originX: 1, fontSize: 12, depth: DEPTH.content,
-      });
-      this.keyChip = addChip(this, {
-        x: width - 14, y: 46, icon: '🗝️', value: `${CP.getKeys(this.slotIdx)}`,
-        accent: C.gold, originX: 1, fontSize: 12, depth: DEPTH.content,
-      });
+      this.purse = addCurrencyMenu(this, { lead: 'sparks', slot: this.slotIdx, depth: DEPTH.content });
 
       addBackButton(this, () => this.toMap());
 

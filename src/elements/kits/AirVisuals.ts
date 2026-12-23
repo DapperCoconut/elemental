@@ -1357,16 +1357,17 @@ export class AirAvatar extends BaseAvatar {
     g.fillStyle(this.tint(AIR.slate), alpha);
     g.beginPath();
     g.moveTo(x - 24.5, y - 2);
-    for (let k = 0; k <= 12; k++) {
-      const ang = Math.PI + (k / 12) * Math.PI;
-      const bulge = 24.5 + Math.sin((k / 12) * Math.PI) * 3;
+    for (let k = 0; k <= 36; k++) {
+      const ang = Math.PI + (k / 36) * Math.PI;
+      const bulge = 24.5 + Math.sin((k / 36) * Math.PI) * 3;
       const px = x + Math.cos(ang) * bulge, py = y - 2 + Math.sin(ang) * bulge;
-      if (k === 6) g.lineTo(tipX, tipY);
+      if (k > 15 && k < 21 && k !== 18) continue; // the peak runs straight up to its point
+      if (k === 18) g.lineTo(tipX, tipY);
       g.lineTo(px, py);
     }
     // The opening: a shallow arch over the brow, so the face is a slot under the cowl.
-    for (let k = 0; k <= 10; k++) {
-      const f = k / 10;
+    for (let k = 0; k <= 24; k++) {
+      const f = k / 24;
       g.lineTo(x + 24.5 - f * 49 + lean * 0.4 * Math.sin(f * Math.PI), y - 2 - Math.sin(f * Math.PI) * 6.5);
     }
     g.closePath();
@@ -1376,8 +1377,8 @@ export class AirAvatar extends BaseAvatar {
     g.fillEllipse(x + 6 - lean, y - 19, 20, 9);
     g.lineStyle(m ? 2 : 1.5, this.tint(m ? AIR.charge : AIR.storm), alpha * 0.95);
     g.beginPath();
-    for (let k = 0; k <= 10; k++) {
-      const f = k / 10;
+    for (let k = 0; k <= 24; k++) {
+      const f = k / 24;
       const px = x + 24.5 - f * 49 + lean * 0.4 * Math.sin(f * Math.PI), py = y - 2 - Math.sin(f * Math.PI) * 6.5;
       if (k === 0) g.moveTo(px, py); else g.lineTo(px, py);
     }

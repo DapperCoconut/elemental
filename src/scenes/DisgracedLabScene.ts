@@ -14,7 +14,7 @@ import {
 import { mutationLabel, sortedBuild } from '../data/MutationTree';
 import {
   C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix,
-  addBackButton, addButton, addChip, addHeaderBar, addTabs, addCardPlate, addPanel, addWell,
+  addBackButton, addButton, addCurrencyMenu, addHeaderBar, addTabs, addCardPlate, addPanel, addWell,
   ALL_CORNERS, fillDiamond,
   fillNotchedGradient, strokeNotched, drawGlow, drawOrnateRule,
   addElementCrest,
@@ -22,7 +22,7 @@ import {
 import { LabBench } from '../ui/LabBench';
 import { drawPlank, WOOD } from '../ui/Woodwork';
 import { SpeechBubble } from '../ui/SpeechBubble';
-import { Alchemist } from '../ui/characters/Alchemist';
+import { ElementKeeper } from '../ui/characters/ElementKeeper';
 import { Music, Sfx } from '../audio';
 
 /** The lab's own colour — corrupt violet drowned in the dark it was left in. */
@@ -76,14 +76,14 @@ export class DisgracedLabScene extends Phaser.Scene {
 
   /** The cracked flask and the vials, on whichever forge tab is open. */
   private bench: LabBench | null = null;
-  /** The ghost of the King's chemist, still at his bench. */
-  private ghost: Alchemist | null = null;
+  /** The ghost of the King's chemist (a spectral Venom), still at his bench. */
+  private ghost: ElementKeeper | null = null;
   private bubble: SpeechBubble | null = null;
   /** The live read-out under the flask — what it would make, or why it will not. */
   private verdictText: Phaser.GameObjects.Text | null = null;
 
   private messageText!: Phaser.GameObjects.Text;
-  private divineChip!: { setValue: (v: string) => void };
+  private purse!: { refresh: () => void };
   private countdownText: Phaser.GameObjects.Text | null = null;
 
   constructor() {
@@ -118,15 +118,7 @@ export class DisgracedLabScene extends Phaser.Scene {
     addBackButton(this, back, DECAY);
     this.input.keyboard!.on('keydown-ESC', back);
 
-    // Currency rail — divine nuclei here, ordinary ones because the reroll eats them.
-    this.divineChip = addChip(this, {
-      x: width - 18, y: 26, icon: '💠', value: `×${PlayerData.getDivineNuclei()}`,
-      accent: C.corrupt, originX: 1,
-    });
-    addChip(this, {
-      x: width - 18, y: 52, icon: '⚛️', value: `×${PlayerData.getNuclei()}`,
-      accent: C.arcane, originX: 1, fontSize: 13,
-    });
+    this.purse = addCurrencyMenu(this, { lead: 'divine' });
 
     addTabs(this, {
       x: cx, y: 92, tabW: 122, tabH: 30,
@@ -169,21 +161,21 @@ export class DisgracedLabScene extends Phaser.Scene {
     bench.fillStyle(mix(DECAY, 0x000000, 0.3), 0.35); bench.fillEllipse(FLASK_X - 80, BENCH_Y + 8, 60, 8);
     bench.fillStyle(mix(UNSTABLE, 0x000000, 0.4), 0.3); bench.fillEllipse(640, BENCH_Y + 7, 34, 6);
 
-    this.ghost = new Alchemist(this, 150, BENCH_Y - 4, { scale: 0.9, depth: DEPTH.panel + 2, spectral: true });
+    this.ghost = new ElementKeeper(this, 150, BENCH_Y, { elementId: 'slime', scale: 3, depth: DEPTH.panel + 2, spectral: true });
     // The bubble sits over his head in the top-left (x ≤ 250): clear of the flask, the vials
     // and the result cards, which all live right of x = 250.
     const m = this.ghost.mouth();
     this.bubble = new SpeechBubble(this, {
-      anchorX: m.x - 22, anchorY: m.y - 72, side: 'right', width: 190, offsetX: -120, accent: DECAY,
+      anchorX: m.x - 10, anchorY: m.y - 38, side: 'right', width: 190, offsetX: -120, accent: DECAY,
       depth: DEPTH.modal + 60, onTalk: (on) => this.ghost?.setTalking(on),
     });
     this.bench = new LabBench(this, {
       flaskX: FLASK_X, flaskY: FLASK_Y, capacity, decayed: true,
       elements: [...NORMAL_ELEMENTS, ...ABSTRACT_ELEMENTS],
       canPour, fullLine,
-      say: (line) => { this.ghost?.setMood('grumpy', 1500); this.bubble?.say([line]); },
+      say: (line) => { this.ghost?.setMood('grumpy'); this.bubble?.say([line]); },
       onPoured: (el, _poured, left) => {
-        this.ghost?.setMood('pleased', 1200);
+        this.ghost?.setMood('pleased');
         this.refreshVerdict();
         this.bubble?.say([left > 0 ? `${el.name} in. ${left} more.` : `${el.name} in. The flask is full — press FORGE.`]);
       },
@@ -567,7 +559,7 @@ export class DisgracedLabScene extends Phaser.Scene {
     const attempt = readUnstableSockets(a ?? null, b ?? null, c ?? null);
     const say = (line: string, mood: 'thinking' | 'grumpy' = 'grumpy'): void => {
       Sfx.play('ui-denied');
-      this.ghost?.setMood(mood, 1800);
+      this.ghost?.setMood(mood);
       this.bubble?.say([line]);
     };
     if (!attempt.recipe) {
@@ -592,10 +584,10 @@ export class DisgracedLabScene extends Phaser.Scene {
     // three of them will walk onto the floor.
     const ingredients = [...attempt.bases, attempt.abstractId!];
     PlayerData.setPendingUnstable({ result: recipe.result, ingredients });
-    this.divineChip.setValue(`×${PlayerData.getDivineNuclei()}`);
+    this.purse.refresh();
     this.bubble?.hide();
     bench.heatThen(() => {
-      this.ghost?.setMood('shocked', 3000);
+      this.ghost?.setMood('shocked');
       bench.succeed(UNSTABLE, () => {
         this.showUnstablePopup(recipe, ingredients);
         this.bubble?.say([`${recipe.resultName}. It will not hold. One Divine Nucleus spent — put all three down to keep it.`], { hold: 1500 });

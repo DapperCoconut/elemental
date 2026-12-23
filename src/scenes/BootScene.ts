@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { recordBodies, finishBody } from '../render/BodyArt';
+import { withCurveScale } from '../render/FastGraphics';
 import { shellBreakPoly } from '../elements/kits/AstraVisuals';
 import { HUSK_VARIANTS, CORRUPT_KIN, huskTextureKey } from '../invasion/HuskVariants';
 
@@ -70,7 +72,14 @@ export class BootScene extends Phaser.Scene {
   }
 
   create(): void {
+    // Menus repaint the element bodies much larger (`sharpBody`), so their circles need the points for it.
+    withCurveScale(6, () => this.paintTextures());
+    this.scene.start('TitleScene');
+  }
+
+  private paintTextures(): void {
     const gfx = this.add.graphics();
+    recordBodies(gfx);
 
     // Fire element texture — a living ember: charred rim, banked coals, white-hot heart,
     // with flame tips licking up around the crown. Radius stays 22 to match the physics body.
@@ -2726,10 +2735,9 @@ export class BootScene extends Phaser.Scene {
     gfx.fillStyle(0xcfd6ff, 0.9);
     for (const [sx, sy, sr] of [[15, 20, 0.9], [31, 15, 1.1], [35, 30, 0.8], [19, 33, 0.7], [26, 24, 0.6], [12, 27, 0.6]]) gfx.fillCircle(sx, sy, sr);
     gfx.generateTexture('elem-astra', 48, 48);
-    {
+    finishBody(this, 'elem-astra', (tex) => {
       // A whole chunk of the shell is broken clean away — erase it, so the rig's star shows
       // through a real gap in the silhouette rather than a painted-on patch.
-      const tex = this.textures.get('elem-astra') as Phaser.Textures.CanvasTexture;
       const ctx = tex.getContext();
       const k = tex.width / 48;
       const hole = shellBreakPoly(24 * k, 24 * k, 99, k);
@@ -2741,7 +2749,7 @@ export class BootScene extends Phaser.Scene {
       ctx.fill();
       ctx.restore();
       tex.refresh();
-    }
+    });
     gfx.clear();
 
     // Memory — a dark coat (MEMORY.coat): near-black slate to a dim violet-grey cap, with a faint
@@ -3799,7 +3807,5 @@ export class BootScene extends Phaser.Scene {
     gfx.clear();
 
     gfx.destroy();
-
-    this.scene.start('TitleScene');
   }
 }

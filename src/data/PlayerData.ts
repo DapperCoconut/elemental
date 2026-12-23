@@ -730,6 +730,11 @@ export function getElementShards(id: string): number {
   return load().elementShards[id] ?? 0;
 }
 
+/** Element shards of every kind, added up. */
+export function getElementShardTotal(): number {
+  return Object.values(load().elementShards).reduce((a, b) => a + b, 0);
+}
+
 export function addElementShard(id: string): void {
   const data = load();
   data.elementShards = { ...data.elementShards, [id]: (data.elementShards[id] ?? 0) + 1 };
