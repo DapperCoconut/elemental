@@ -25,6 +25,7 @@ Undertow → Abyssal → Rimefast → Slickharbor → Inkwell → Sailmaker → 
 8. Heave: haul the mainsail up on the beat, everyone on the rope.
 9. The causeway: call the townsfolk on and halt them again, refuge to refuge, between tides.
 10. Finale, keep the light turning: swing the lighthouse beam to lead the ship through the rocks, and keep it fed.
+11. Two oars through the reef: both pull straight, one turns her; bail what the rocks let in.
 
 ## Thornwild (life) — EVERY BITE TAKES ROOT
 Rule: each bite plants a seed in you. Full, and you are rooted where you stand until somebody cuts you out. Smudge-pots burn it back.
@@ -53,6 +54,7 @@ Lung → Starfall → Orbit → Stormeye → Slumber → Fable → Galeward → 
 8. The Squall Warden (boss).
 9. Wind-doors: carry a sail and turn it so the gust blows the great vane round.
 10. Finale, the mooring lines: she lifts as she fills; re-tie what frays; cut every line together.
+11. Bottled breath: crank the belt and match each breath to its sleeper; Collectors steal them back.
 
 ## Bedrock Hold (earth) — DIG OUT OF THE TOMB
 Rule: the roof. Blasts and time bring it nearer to falling; dust falls first where the stone will. It is dark.
