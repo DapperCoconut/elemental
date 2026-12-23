@@ -102,9 +102,10 @@ player owns through the `arena.legends` gate, not `PlayerData`. Run `node .check
 
 ### Invasion (island journeys)
 
-A linear escape through an isle's ruined sections with a party of up to four, ending in a timed last stand: `src/invasion/journey/`,
-content in `content/<isle>.ts` (Brandmark only so far). The City and Mansion maps are unlisted, but the Mansion still runs campaign
-invasion nodes. Run `node .check-journeys.mjs`. Details: `docs/claude/invasion-journeys.md`.
+A linear escape through an isle's ruined sections with a party of up to four, ending in a last stand of the isle's own: `src/invasion/journey/`,
+content in `content/<isle>/`. Bespoke objectives are `Script`s (`JourneyScript.ts`); **no objective is used on two isles**
+(ledger: `docs/claude/invasion-isles.md`). Rooms are 1200×800; `JOURNEY_CAMERA` in `JourneyView.ts` switches the zoom. The City and Mansion maps are
+unlisted, but the Mansion still runs campaign invasion nodes. Run `node .check-journeys.mjs`. Details: `docs/claude/invasion-journeys.md`.
 
 ### The Hub
 
