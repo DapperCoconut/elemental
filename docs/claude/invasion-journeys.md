@@ -60,6 +60,8 @@ node .area-atlas.mjs <isle> <dir> [shard] [shards]           # maps of its areas
 
 ## Writing scripts: what went wrong the first time
 Reference isle: **`content/water/`** (`tide.ts` the rule, `dead.ts` + `husks.ts` its dead, `palace/reach/town/harbour.ts` scripts, `index.ts` screens).
+- Shooters back away from whoever is near them and ignore `lure` while they do. If the room only works when everything follows the lure, set `lureAll`.
+- Ordered pickups: ask what happens when every hand is full and the one needed is on the floor. Run `play` with a party of **two** on every room; it finds stalls that four and one do not.
 - `jobs()` must never flicker. "If near A go to B" needs hysteresis (stay until A is *finished*), and a path is
   followed by *distance along it* (`toSegment`, then a bit further), never by nearest-waypoint-then-next, which walks back and forth. Give spots 20px+ apart from solids.
 - Things every body must do (get across) are `all: true`; latch who has done it, never ask for everyone at once.

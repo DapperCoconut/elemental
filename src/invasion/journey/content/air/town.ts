@@ -45,6 +45,9 @@ export const story: Script = {
     // An open book in a gale.
     if (k > 0.5 && v[1] <= 0 && v[0] > (h.party === 1 ? 2 : 0) && !v[7]) { const i = v[0] - 1, s = pageV(i); v[0]--; v[2] = 0; v[7] = 1; h.th[i] = [BOOK.x, BOOK.y - 30, T_LIVE, 0]; v[s] = Math.cos(a) * 190; v[s + 1] = Math.sin(a) * 150 - 40; h.tally(v[0], PAGES); h.sfx('slash', 0.6); h.fx('tear', BOOK.x, BOOK.y - 20); h.say('Nobody was holding the book! The last page has torn out!'); }
     if (k <= 0) v[7] = 0;
+    // Every hand full of later pages and the next one loose: the last of them has to go, or nobody can ever catch it.
+    const got = h.people.map((p) => h.carrying(p.id));
+    if (v[0] < PAGES && got.length && got.every((c) => c > v[0])) { const i = Math.max(...got); h.drop(i); v[pageV(i)] = 60; v[pageV(i) + 1] = -90; h.sfx('ui-page', 0.7); h.say(`Page ${v[0] + 1} goes first, and somebody needs a free hand to catch it!`); }
     // The dragon does not know whose side it is on until page six.
     if (v[3]) {
       v[6] -= h.dt;
@@ -77,7 +80,9 @@ export const story: Script = {
     const v = h.v, c = h.carrying(p.id), out: Job[] = [], held = h.people.some((q) => q.id !== p.id && q.hold && dist(q, GRIP) < 46), s = untilGust(h), grip: Job = { key: 'grip', ...GRIP, work: true, near: 22 };
     if (h.party === 1) { if (s < 4.5 && v[1] < 3.8 + Math.max(0, s) * 0.6 && (dist(p, GRIP) < 330 || s < 3)) return [grip]; } else if (s < 4 && !held && c < 0 && v[0] > 0) out.push(grip);
     if (c >= 0) return [c === v[0] ? { key: 'read', x: BOOK.x + 26, y: BOOK.y + 24, work: true, near: 34 } : { key: 'wait', x: BOOK.x + 76, y: BOOK.y + 34, near: 30 }];
-    for (const i of [v[0], v[0] + 1]) if (h.th[i]?.[2] === T_LIVE) { const q = h.th[i], z = pageV(i), l = Math.min(0.6, dist(p, { x: q[0], y: q[1] }) / 260), n = h.nav.nearest(q[0] + v[z] * l, q[1] + v[z + 1] * l); out.push({ key: `page${i}`, x: n.x, y: n.y, work: true, near: 40 }); }
+    // The one after next is only worth holding while somebody else can still go for the next.
+    const spare = h.th[v[0]]?.[2] === T_CARRIED || h.people.some((q) => q.id !== p.id && h.carrying(q.id) < 0);
+    for (const i of spare ? [v[0], v[0] + 1] : [v[0]]) if (h.th[i]?.[2] === T_LIVE) { const q = h.th[i], z = pageV(i), l = Math.min(0.6, dist(p, { x: q[0], y: q[1] }) / 260), n = h.nav.nearest(q[0] + v[z] * l, q[1] + v[z + 1] * l); out.push({ key: `page${i}`, x: n.x, y: n.y, work: true, near: 40 }); }
     return out;
   },
   drift: (v, _x, _y, who) => { const p = who >= 0 ? v.whereIs(who) : null, k = gustK(v); if (!p || !k || dist(p, GRIP) > 46 || inLee(v, p.x, p.y)) return null; const a = gustAngle(v); return { x: -Math.cos(a) * k * 105, y: -Math.sin(a) * k * 105 }; },

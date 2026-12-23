@@ -187,7 +187,9 @@ export const polarity: Script = {
     const v = h.v, w = want(h), d = (h.def.data as unknown as { board: Pt[] }).board, turn = v[6], ew = w.x * turn < 0 ? 0 : 1, ns = w.y * turn < 0 ? 2 : 3;
     const free = (i: number): boolean => live(h) < 0 || live(h) === i;
     const a: Job = { key: 'ew', x: d[ew].x, y: d[ew].y, work: w.x !== 0 && v[8] === 0 && free(ew), near: 10 }, b: Job = { key: 'ns', x: d[ns].x, y: d[ns].y, work: w.y !== 0 && v[8] === 1 && free(ns), near: 10 };
-    return h.party === 1 ? [v[8] ? b : a] : p.bot ? nearFirst(p, [a, b]) : [dist(p, d[0]) < dist(p, d[2]) ? a : b];
+    // The board nobody is standing at comes first, then the one whose go it is.
+    const minded = (x: number): boolean => h.people.some((q) => q.id !== p.id && dist(q, { x, y: d[0].y }) < 110), score = (j: Job): number => (minded(j.key === 'ew' ? (d[0].x + d[1].x) / 2 : (d[2].x + d[3].x) / 2) ? 0 : 2) + (j.work ? 1 : 0);
+    return h.party === 1 ? [v[8] ? b : a] : p.bot ? nearFirst(p, [a, b]).sort((m, n) => score(n) - score(m)) : [dist(p, d[0]) < dist(p, d[2]) ? a : b];
   },
   danger: (v, x, y) => Math.hypot(v.v[2], v.v[3]) > 70 && Math.hypot(x - v.v[0] - v.v[2] * 0.4, y - v.v[1] - v.v[3] * 0.4) < 62,
   anchor: () => ({ x: 620, y: 440, r: 200 }),
