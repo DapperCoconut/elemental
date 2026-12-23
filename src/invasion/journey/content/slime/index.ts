@@ -171,7 +171,7 @@ const mother: ScreenDef = {
   steps: [{
     kind: 'script', script: moultMother, goal: 'Make her charge a fang. Then peel her',
     say: [{ who: TANSY, text: 'You cannot hurt the skin! She has a hundred skins! Get it OFF her!' }, { text: 'Stand behind one of the big white teeth. When she hooks herself on it, two of you get hold and pull.' }],
-    mob: mob(2300, 6, 0, { [HOLLOW]: 3 }), after: { say: [{ who: TANSY, text: 'There is hardly anything of her in there. There never is, is there.' }] },
+    mob: mob(1700, 10, 0, { [HOLLOW]: 3 }), after: { say: [{ who: TANSY, text: 'There is hardly anything of her in there. There never is, is there.' }] },
   }],
   decor: [{ k: 'cocoon', x: 200, y: 660 }, { k: 'bodies', x: 740, y: 640 }, { k: 'bodies', x: 470, y: 200 }],
   crates: [{ x: 1040, y: 300 }, { x: 200, y: 520 }],

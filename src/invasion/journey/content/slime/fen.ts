@@ -149,7 +149,7 @@ export const moultMother: Script = {
       if (v[2] > 0.5 && p) { const c = course(boss, p); v[3] = c.x; v[4] = c.y; v[5] = c.tooth; }
       if (v[2] <= 0) { v[1] = 2; v[2] = 1.5; v[10] = 0; h.sfx('whoosh', 1); }
     } else if (v[1] === 2) {
-      for (const q of h.people) if (!(v[10] & (1 << seat(q.id))) && Math.hypot(q.x - boss.x, q.y - boss.y) < 74) { v[10] |= 1 << seat(q.id); h.hurt(q.id, 34); dose(h, q.id, 0.12); h.shove(q.id, -Math.sin(v[11]) * 620, Math.cos(v[11]) * 620); }
+      for (const q of h.people) if (!(v[10] & (1 << seat(q.id))) && Math.hypot(q.x - boss.x, q.y - boss.y) < 74) { v[10] |= 1 << seat(q.id); h.hurt(q.id, 52); dose(h, q.id, 0.12); h.shove(q.id, -Math.sin(v[11]) * 620, Math.cos(v[11]) * 620); }
       if (v[2] <= 0 || Math.hypot(boss.x - v[3], boss.y - v[4]) < 30) {
         if (v[5] >= 0) { v[1] = 3; v[2] = h.party === 1 ? 7.5 : 6.5; v[6] = 0; h.sfx('trap-snap', 1); h.sfx('stretch', 1); h.fx('hook', TEETH[v[5]].x, TEETH[v[5]].y); h.say(['Her skin has caught! Get hold of it and PULL!', 'Hooked again! Both sides! PEEL her!', 'She never learns. PULL!'][Math.min(2, v[8])]); } else { v[1] = 0; v[2] = v[8] > 0 && h.rnd() < 0.6 ? 0.7 : 3.2; h.sfx('stone-slam', 0.6); h.fx('skid', boss.x, boss.y); }
       }
