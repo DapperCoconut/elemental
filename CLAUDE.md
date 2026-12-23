@@ -85,7 +85,7 @@ in `splashOf(owner, r)`. Run `node .check-charms.mjs`. Details: `docs/claude/cha
 ### Focuses (perks are retired)
 
 One playstyle per element: a boost to part of its kit, nerfs elsewhere, and a tint (`src/data/Focuses.ts`, `FocusKit`).
-Cheat mode only for now; base five done. Kits read `hasFocus(owner, id)`; don't add perks or `hasPerk` branches.
+Cheat mode only for now; base five + Oil, Shadow, Ice, Growth, Crystal done. Kits read `hasFocus(owner, id)`; don't add perks or `hasPerk` branches.
 Run `.verify-focuses.mjs`. Details: `docs/claude/focuses.md`.
 
 ### Quests

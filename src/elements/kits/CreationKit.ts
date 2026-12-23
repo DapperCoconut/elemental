@@ -1468,11 +1468,11 @@ export class CreationKit implements KitModule {
     return out;
   }
 
-  purgeSummons(x: number, y: number, r: number, except: Owner): number {
+  purgeSummons(x: number, y: number, r: number, except: Owner, report?: (px: number, py: number) => void): number {
     let n = 0;
     const keep = (o: { owner: Owner; x: number; y: number }): boolean => {
       const gone = o.owner !== except && Math.hypot(o.x - x, o.y - y) <= r;
-      if (gone) n++;
+      if (gone) { n++; report?.(o.x, o.y); }
       return !gone;
     };
     this.bots = this.bots.filter(keep);

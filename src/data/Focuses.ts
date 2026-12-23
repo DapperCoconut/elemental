@@ -46,6 +46,8 @@ export interface FocusDef {
   gains: string[];
   costs: string[];
   stats: FocusStats;
+  /** Built on something a bot of this element never does, so bots don't roll it. */
+  playerOnly?: boolean;
 }
 
 export const FOCUSES: FocusDef[] = [
@@ -228,6 +230,235 @@ export const FOCUSES: FocusDef[] = [
     costs: ['Your shield takes 60% longer to grow back', 'Rock Dance takes 50% longer', 'You take 10% more damage'],
     stats: { taken: 1.1, cooldowns: { 'bull-rush': 0.5, 'rock-dance': 1.5 } },
   },
+  // ── Oil ─────────────────────────────────────────────────────────────
+  {
+    id: 'oil-swarm', elementId: 'oil', name: 'Swarm', emoji: '🚁', tint: 0x2fb8c8,
+    description: 'Fill the sky with drones and let them do the shooting.',
+    showcase: 'drone-command',
+    gains: [
+      'Three more drones at once: nine instead of six',
+      'Drones are built twice as fast',
+      'Drone Destroy and On a Roll come back about a third sooner',
+    ],
+    costs: [
+      'Arm Laser fires half as fast',
+      'Shredder takes 50% longer',
+    ],
+    stats: { cooldowns: { 'drone-destroy': 0.65, 'barrel-roll': 0.7, 'shield-gen': 1.5 } },
+  },
+  {
+    id: 'oil-wildfire', elementId: 'oil', name: 'Wildfire', emoji: '🔥', tint: 0xf0401c,
+    description: 'Spill it everywhere. Then drop one match.',
+    showcase: 'barrel-roll',
+    gains: [
+      'Fire spreads from a lit puddle to every puddle it touches',
+      'Burning oil hurts about 60% more',
+      'Puddles you shoot alight burn for their full time instead of half',
+      'Puddles and blasts are 30% wider',
+    ],
+    costs: [
+      'Direct hits deal 30% less damage',
+      'Three drones at most',
+    ],
+    stats: { hit: 0.7, splash: 1.3 },
+  },
+  {
+    id: 'oil-express', elementId: 'oil', name: 'Express', emoji: '🚂', tint: 0x8a5ae0, playerOnly: true,
+    description: 'The train is always coming.',
+    showcase: 'train-morph',
+    gains: [
+      'Train Morph costs 40% less to charge',
+      'It runs for 10 seconds instead of 7',
+      'It starts 30% faster and hits 50% harder',
+    ],
+    costs: [
+      'Arm Laser fires 40% slower',
+      'Three drones at most',
+    ],
+    stats: { cooldowns: { 'train-morph': 0.6 } },
+  },
+  // ── Shadow ──────────────────────────────────────────────────────────
+  {
+    id: 'shadow-trapper', elementId: 'shadow', name: 'Trapper', emoji: '🪤', tint: 0x58b850,
+    description: 'Know where they will step before they do.',
+    showcase: 'shd-trap',
+    gains: [
+      'Traps are built in half the time and come back 40% sooner',
+      'Six traps at once instead of four',
+      'Traps are 30% stronger',
+    ],
+    costs: [
+      'Abyss Claw deals 40% less damage',
+      'Dark Lantern takes 50% longer',
+    ],
+    stats: { cooldowns: { 'shd-trap': 0.6, 'shd-lantern': 1.5 } },
+  },
+  {
+    id: 'shadow-haunting', elementId: 'shadow', name: 'Haunting', emoji: '👤', tint: 0x7fb0f0,
+    description: 'Wake their shadows and let those do the killing.',
+    showcase: 'shd-claw',
+    gains: [
+      'You pour 35% more shadow, and it fades less than half as fast',
+      'Living shadows hit 50% harder and slash 40% more often',
+    ],
+    costs: [
+      'Everything else that hits directly deals 35% less damage',
+    ],
+    stats: { hit: 0.65 },
+  },
+  {
+    id: 'shadow-blacklight', elementId: 'shadow', name: 'Blacklight', emoji: '🔦', tint: 0xff3fd0,
+    description: 'Three lamps, one room, nowhere to stand.',
+    showcase: 'shd-lantern',
+    gains: [
+      'Three lanterns at once instead of two, back 40% sooner',
+      'Their light reaches 30% further',
+      'They burn 60% hotter, and from a third of a bar instead of half',
+    ],
+    costs: [
+      'Traps are 30% weaker',
+      'Abyss Claw deals 30% less damage',
+    ],
+    stats: { cooldowns: { 'shd-lantern': 0.6 } },
+  },
+  // ── Ice ─────────────────────────────────────────────────────────────
+  {
+    id: 'ice-fracture', elementId: 'ice', name: 'Fracture', emoji: '💔', tint: 0x9a5cff,
+    description: 'Crack them open, then break everything at once.',
+    showcase: 'crackshot',
+    gains: [
+      'Crackshot cracks 60% more health with each hit',
+      'A miss only resets the streak: the cracks no longer heal over',
+    ],
+    costs: [
+      'Frost Blast deals half as much for each frost stack',
+      'Piton takes 40% longer',
+    ],
+    stats: { cooldowns: { piton: 1.4 } },
+  },
+  {
+    id: 'ice-summit', elementId: 'ice', name: 'Summit', emoji: '🏔️', tint: 0x2ed8b0,
+    description: 'Climb the wall and shoot down.',
+    showcase: 'piton',
+    gains: [
+      'Piton comes back in half the time',
+      'You can hang for 10 seconds instead of 6, with a 50% dodge instead of 33%',
+      'The ice rifle hits 40% harder',
+    ],
+    costs: [
+      'Ice Spike deals 30% less damage from the ground',
+      'Frozen Solid costs 40% more to charge',
+    ],
+    stats: { cooldowns: { piton: 0.5, 'frozen-solid': 1.4 } },
+  },
+  {
+    id: 'ice-permafrost', elementId: 'ice', name: 'Permafrost', emoji: '❄️', tint: 0x2a5cf0,
+    description: 'Bury them in frost that never thaws.',
+    showcase: 'frozen-solid',
+    gains: [
+      'Ice shots lay two frost stacks instead of one',
+      'Frost stacks last twice as long',
+      'Frozen Solid sweeps a cone 60% wider',
+    ],
+    costs: [
+      'Ice Spike takes 50% longer to come back',
+      'Crackshot cracks half as much',
+    ],
+    stats: { cooldowns: { 'ice-spike': 1.5 } },
+  },
+  // ── Growth ──────────────────────────────────────────────────────────
+  {
+    id: 'growth-epidemic', elementId: 'growth', name: 'Epidemic', emoji: '🦠', tint: 0xa23ad8,
+    description: 'One infection is enough.',
+    showcase: 'growth-virus',
+    gains: [
+      'Virus comes back 40% sooner',
+      'The infection lasts 12 seconds instead of 8',
+      'Each cough drops five viruses instead of three',
+    ],
+    costs: [
+      'Bacterium deals half damage',
+      'Spore Spray takes 40% longer',
+    ],
+    stats: { cooldowns: { 'growth-virus': 0.6, 'spore-spray': 1.4 } },
+  },
+  {
+    id: 'growth-thicket', elementId: 'growth', name: 'Thicket', emoji: '🍄', tint: 0xe07038,
+    description: 'Grow a wall, then push them into it.',
+    showcase: 'spore-spray',
+    gains: [
+      'Spore Spray grows three more spores and comes back 35% sooner',
+      'Spores start with 50% more health and stand for 16 seconds instead of 10',
+      'Spores sting enemies pressed against them',
+    ],
+    costs: [
+      'You walk 10% slower',
+      'Virus takes 40% longer',
+    ],
+    stats: { speed: 0.9, cooldowns: { 'spore-spray': 0.65, 'growth-virus': 1.4 } },
+  },
+  {
+    id: 'growth-colony', elementId: 'growth', name: 'Colony', emoji: '🧫', tint: 0x28c8d8,
+    description: 'You are not the dangerous one. Your clone is.',
+    showcase: 'auxiliary-growth',
+    gains: [
+      'Auxiliary Growth costs 5 DNA instead of 8, and the nest hatches twice as fast',
+      'Clones have 40% more health',
+      'Clones hit 25% harder',
+    ],
+    costs: [
+      'The body you are in hits 30% weaker with bacteria and viruses',
+      'You take 10% more damage',
+    ],
+    stats: { taken: 1.1 },
+  },
+  // ── Crystal ─────────────────────────────────────────────────────────
+  {
+    id: 'crystal-ricochet', elementId: 'crystal', name: 'Ricochet', emoji: '🔶', tint: 0xffb020,
+    description: 'Never aim at them. Aim at everything else.',
+    showcase: 'crystal-laser',
+    gains: [
+      'Each bounce multiplies damage by 1.8 instead of 1.5, up to 90',
+      'Bounced shards home from a wider angle',
+      'Nine crystals at once instead of six, and Place Crystal comes back 40% sooner',
+    ],
+    costs: [
+      'A shard that has not bounced deals 40% less damage',
+      'Crystal Portal takes 50% longer',
+    ],
+    stats: { cooldowns: { 'crystal-place': 0.6, 'crystal-portal': 1.5 } },
+  },
+  {
+    id: 'crystal-threshold', elementId: 'crystal', name: 'Threshold', emoji: '🚪', tint: 0x30d078, playerOnly: true,
+    description: 'Every door in the room is yours.',
+    showcase: 'crystal-portal',
+    gains: [
+      'Crystal Portal comes back in half the time',
+      'A gate deals 25 damage to an enemy that touches it instead of 10',
+      'Shards that pass through a gate hit 50% harder and always home',
+      'You leave a gate 45% faster',
+    ],
+    costs: [
+      'Three crystals at most',
+      'Trick of the Light costs 40% more to charge',
+    ],
+    stats: { cooldowns: { 'crystal-portal': 0.5, 'crystal-trick': 1.4 } },
+  },
+  {
+    id: 'crystal-mirage', elementId: 'crystal', name: 'Mirage', emoji: '🪞', tint: 0xff5ca8,
+    description: 'Which one is you? It hardly matters.',
+    showcase: 'crystal-trick',
+    gains: [
+      'Trick of the Light calls two more clones and costs 30% less to charge',
+      'Clones last 18 seconds instead of 12',
+      'Their shards hit 50% harder',
+    ],
+    costs: [
+      'Your own shards deal 35% less damage, and bounces stop adding at 60',
+      'You take 10% more damage',
+    ],
+    stats: { taken: 1.1, cooldowns: { 'crystal-trick': 0.7 } },
+  },
 ];
 
 const BY_ID = new Map(FOCUSES.map((f) => [f.id, f]));
@@ -258,16 +489,17 @@ export function focusLabel(id: string | null | undefined): string | null {
 /** The focus a bot brings: the top two difficulties take one at random (as they once did a perk). */
 export function rollNpcFocus(elementId: string, difficultyLevel = 5, rng: () => number = Math.random): string | null {
   if (difficultyLevel < 4) return null;
-  const pool = getFocusesForElement(elementId);
+  const pool = getFocusesForElement(elementId).filter((f) => !f.playerOnly);
   return pool.length > 0 ? pool[Math.floor(rng() * pool.length)].id : null;
 }
 
 // ── Tint ────────────────────────────────────────────────────────────
 
 /** Each element's own hue, which a focus turns away from. */
-const HOME_HUE: Record<string, number> = { fire: 22, water: 205, life: 125, air: 200, earth: 32 };
+const HOME_HUE: Record<string, number> = { fire: 22, water: 205, life: 125, air: 200, earth: 32,
+  oil: 34, shadow: 275, ice: 205, growth: 85, crystal: 200 };
 /** How saturated a colour must be to count as fully coloured; Air and Earth are drawn in near-greys. */
-const GREY_LIFT: Record<string, number> = { air: 0.45, earth: 0.3 };
+const GREY_LIFT: Record<string, number> = { air: 0.45, earth: 0.3, ice: 0.4, crystal: 0.45, oil: 0.25 };
 
 function toHsl(c: number): [number, number, number] {
   const r = ((c >> 16) & 0xff) / 255, g = ((c >> 8) & 0xff) / 255, b = (c & 0xff) / 255;

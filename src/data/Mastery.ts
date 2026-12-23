@@ -2067,6 +2067,32 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
       },
     ],
   },
+  gravity: {
+    elementId: 'gravity',
+    name: 'Gravity Mastery',
+    enhancedEmoji: '☄️',
+    enhancedColor: 0xaa66ff,
+    requirements: [
+      { key: 'pierceHits', label: 'Four Hands', howTo: 'Hit enemies with Gravity Pierce', target: 400 },
+      { key: 'meteorsReaped', label: 'Stone Harvest', howTo: 'Shatter your own falling meteors with Gravity Reap', target: 60 },
+      { key: 'floatLaunches', label: 'Lift Off', howTo: 'Hit weightless enemies and send them flying', target: 40 },
+      { key: 'jetRams', label: 'Head On', howTo: 'Ram airborne enemies with the Unbounded jet', target: 15 },
+    ],
+    enhancements: [
+      {
+        id: 'force-of-nature',
+        name: 'Force of Nature',
+        description: 'Passive: the first enemy shot that comes at you is caught and held behind you, with everything it does. Right-click throws it back for 300% more damage. Gravity Reap splits it into a tight burst of five, each dealing a third of that.',
+      },
+      {
+        id: 'apocalypse',
+        name: 'Apocalypse',
+        bindable: true,
+        hudDescription: 'Drop your planned meteors on the cursor. Right-click to plan again',
+        description: 'The first use plans it: click to place meteors out of a budget, scroll to size them, and press again to drop them all. Every use after that drops the same pattern centred on your cursor. Right-click plans a new one. The largest size covers the whole screen but its corners: it takes the entire budget and 25 ultimate charge. 12 second cooldown.',
+      },
+    ],
+  },
 };
 
 export function getMasteryDef(elementId: string): MasteryDef | undefined {

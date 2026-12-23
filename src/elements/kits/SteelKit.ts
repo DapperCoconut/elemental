@@ -1091,6 +1091,18 @@ export class SteelKit implements KitModule {
   }
 
   /** Online pseudo-casts: anything `stl-`. They always describe the sender's own turrets — our `npc` side. */
+  /** Ruin's spikes and Gravity's Harvest: every enemy turret in the circle is wrecked. */
+  purgeSummons(x: number, y: number, radius: number, exceptOwner: Owner, report?: (px: number, py: number) => void): number {
+    let n = 0;
+    for (const t of [...this.turrets]) {
+      if (t.owner === exceptOwner || t.hp <= 0 || Math.hypot(t.x - x, t.y - y) > radius + this.stats(t).r) continue;
+      report?.(t.x, t.y);
+      this.destroyTurret(t, false);
+      n++;
+    }
+    return n;
+  }
+
   /**
    * Splice's Graft: enemy turrets in the circle (scaffolds and landed crates too) become the
    * caster's, with a fresh id on the caster's side and any burst/salvo called off; the caster's own

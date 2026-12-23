@@ -3,9 +3,9 @@ import { TAU } from './ElementVisuals';
 import { GRAVITY, GravityColorFn, GravityTones, gravArm, gravArmLayered, plume, rnd, rockPath } from './GravityVisuals';
 
 /**
- * Painters for the 2026-12-18 Gravity kit: meteors that come in at an angle onto a closing target
- * reticle, the scorch they leave, the Natural Field aura and its captured shots, gravity weights,
- * the tension bar, Crumple's blast and the flattened body, and Cataclysm's placement ghosts.
+ * Gravity's meteor painters: rocks that come in at an angle onto a closing target reticle, the
+ * scorch they leave, a held shot's halo, the slam's grip, and Apocalypse's budget and placement
+ * ghosts. The tentacles, scythe and jet are in GravityBoundVisuals.
  *
  * Every colour goes through the owner's `tint` (skins), like the rest of GravityVisuals.
  */
@@ -16,7 +16,7 @@ export const METEOR_ENTRY = Math.PI / 2 - 0.62;
 /**
  * The ground under an incoming meteor. `p` runs 0 → 1 to impact: the shadow darkens and tightens,
  * four brackets close in on the centre, and the last third glows molten as the heat arrives.
- * `held` is a Cataclysm mark that is waiting for the signal: it breathes instead of closing.
+ * `held` is an Apocalypse mark that is waiting for the signal: it breathes instead of closing.
  */
 export function drawMeteorMark(
   g: Phaser.GameObjects.Graphics, tint: GravityColorFn, tones: GravityTones,
@@ -56,6 +56,66 @@ export function drawMeteorMark(
   }
   g.fillStyle(tint(tones.hot), 0.8);
   g.fillCircle(x, y, held ? 2.2 : 1.6 + k * 1.6);
+}
+
+/** The mark of Apocalypse's massive meteor: an eclipse over the whole view, `rx` by `ry`. */
+export function drawMassiveMark(
+  g: Phaser.GameObjects.Graphics, tint: GravityColorFn, tones: GravityTones,
+  x: number, y: number, rx: number, ry: number, p: number, t: number,
+): void {
+  const k = Phaser.Math.Clamp(p, 0, 1);
+  const N = 96;
+  // The shade deepens in steps toward the middle.
+  for (let i = 0; i < 4; i++) {
+    const f = (1 - i * 0.2) * (0.6 + k * 0.4);
+    g.fillStyle(tint(GRAVITY.void), 0.1 + k * 0.12);
+    g.fillEllipse(x, y, rx * 2 * f, ry * 2 * f, N);
+  }
+  g.fillStyle(tint(GRAVITY.magma), 0.16 * k * k);
+  g.fillEllipse(x, y, rx * 1.5 * k, ry * 1.5 * k, N);
+  g.lineStyle(4, tint(tones.lit), 0.5 + k * 0.4);
+  g.strokeEllipse(x, y, rx * 2 - 6, ry * 2 - 6, N);
+  g.lineStyle(1.5, tint(tones.hot), 0.6);
+  g.strokeEllipse(x, y, rx * 2 - 22, ry * 2 - 22, N);
+  // Teeth round the rim, walking, and a second rim closing on the middle.
+  for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * TAU + t * 0.25;
+    const c = Math.cos(a), s = Math.sin(a), len = i % 4 ? 0.035 : 0.075;
+    g.lineStyle(i % 4 ? 2 : 4, tint(tones.lit), 0.75);
+    g.lineBetween(x + c * rx * 0.975, y + s * ry * 0.975, x + c * rx * (0.975 - len), y + s * ry * (0.975 - len));
+  }
+  const close = 1 - k * 0.8;
+  g.lineStyle(3, tint(GRAVITY.fire), 0.35 + k * 0.5);
+  g.strokeEllipse(x, y, rx * 2 * close, ry * 2 * close, N);
+}
+
+/** What only shows at that size: craters with lit rims, and the lava seams between them. */
+export function drawMassiveCrust(
+  g: Phaser.GameObjects.Graphics, tint: GravityColorFn, x: number, y: number, r: number, t: number, seed: number,
+): void {
+  const at = (i: number): { x: number; y: number; s: number } => {
+    const a = i * 2.4 + seed, d = r * (0.16 + 0.56 * Math.sqrt((i + 0.5) / 11));
+    return { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, s: r * (0.07 + rnd(seed + i * 3) * 0.12) };
+  };
+  for (let i = 0; i < 10; i++) {
+    const a = at(i), b = at(i + 1);
+    const mx = (a.x + b.x) / 2 + (rnd(seed + i) - 0.5) * r * 0.3, my = (a.y + b.y) / 2 + (rnd(seed + i * 7) - 0.5) * r * 0.3;
+    const glow = 0.45 + 0.35 * Math.sin(t * 5 + i);
+    for (const [w, c] of [[r * 0.045, GRAVITY.magma], [r * 0.018, GRAVITY.ember]] as const) {
+      g.lineStyle(w, tint(c), glow);
+      g.lineBetween(a.x, a.y, mx, my);
+      g.lineBetween(mx, my, b.x, b.y);
+    }
+  }
+  for (let i = 0; i < 11; i++) {
+    const c = at(i);
+    g.fillStyle(tint(GRAVITY.ash), 0.95);
+    g.fillEllipse(c.x, c.y, c.s * 2.4, c.s * 2.1);
+    g.fillStyle(tint(GRAVITY.void), 0.9);
+    g.fillEllipse(c.x - c.s * 0.12, c.y - c.s * 0.12, c.s * 1.9, c.s * 1.6);
+    g.lineStyle(Math.max(1, c.s * 0.14), tint(GRAVITY.ember), 0.5);
+    g.beginPath(); g.arc(c.x, c.y, c.s * 1.08, 0.1, 1.7, false); g.strokePath();
+  }
 }
 
 /** Where the rock is drawn at fall progress `p` (it accelerates in), and how big. */
@@ -211,48 +271,6 @@ export function drawScorch(
   }
 }
 
-/**
- * The Natural Field: a slow purple well around the caster. Faint at rest; at full tension it is a
- * dense, fast-turning disc with a hard rim, so an opponent can read from across the arena how much
- * of their fire it is going to take.
- */
-export function drawField(
-  g: Phaser.GameObjects.Graphics, tint: GravityColorFn, tones: GravityTones,
-  x: number, y: number, r: number, tension: number, t: number, alpha = 1,
-): void {
-  const k = Phaser.Math.Clamp(tension, 0, 1);
-  const a = alpha;
-  g.fillStyle(tint(tones.body), (0.05 + k * 0.07) * a);
-  g.fillCircle(x, y, r);
-  g.fillStyle(tint(tones.dark), (0.06 + k * 0.08) * a);
-  g.fillCircle(x, y, r * 0.55);
-  // Matter spiralling in.
-  const arms = 3 + Math.round(k * 3);
-  const spin = t * (0.35 + k * 0.9);
-  for (let i = 0; i < arms; i++) {
-    const ang = spin + (i / arms) * TAU;
-    g.fillStyle(tint(tones.lit), (0.08 + k * 0.12) * a);
-    gravArm(g, x, y, ang, r * 0.98, r * 0.2, 3 + k * 3, 1.6);
-  }
-  // The rim, dashed and turning the other way.
-  const segs = 28;
-  g.lineStyle(1.4 + k * 1.6, tint(k > 0.95 ? tones.hot : tones.lit), (0.22 + k * 0.4) * a);
-  for (let i = 0; i < segs; i += 2) {
-    const a0 = -t * 0.5 + (i / segs) * TAU;
-    g.beginPath();
-    g.arc(x, y, r, a0, a0 + TAU / segs, false);
-    g.strokePath();
-  }
-  // Drifting motes being drawn inward.
-  for (let i = 0; i < 6 + Math.round(k * 6); i++) {
-    const ph = (t * 0.25 + rnd(i * 3.1)) % 1;
-    const ang = rnd(i * 7.7) * TAU + ph * 2.2;
-    const rr = r * (1 - ph * 0.85);
-    g.fillStyle(tint(tones.hot), (0.2 + k * 0.4) * (1 - ph) * a);
-    g.fillCircle(x + Math.cos(ang) * rr, y + Math.sin(ang) * rr, 1.3 + k);
-  }
-}
-
 /** A captured shot in orbit: its own sprite inside a little violet cage of bent space. */
 export function drawOrbitHalo(
   g: Phaser.GameObjects.Graphics, tint: GravityColorFn, tones: GravityTones, x: number, y: number, t: number,
@@ -286,142 +304,6 @@ export function drawTrail(
   g.fillCircle(h.x, h.y, width * 0.7);
 }
 
-/**
- * A gravity weight hanging off its wearer: a squat black iron bob with a violet core, on a chain
- * of bent light. `sway` sets where it swings to.
- */
-export function drawWeight(
-  g: Phaser.GameObjects.Graphics, tint: GravityColorFn, tones: GravityTones,
-  ax: number, ay: number, wx: number, wy: number, t: number,
-): void {
-  // The chain: a few dots on a sagging line.
-  const links = 5;
-  for (let i = 1; i < links; i++) {
-    const f = i / links;
-    const sag = Math.sin(f * Math.PI) * 5;
-    g.fillStyle(tint(tones.lit), 0.75);
-    g.fillCircle(ax + (wx - ax) * f, ay + (wy - ay) * f + sag, 1.5);
-  }
-  g.fillStyle(tint(tones.body), 0.25);
-  g.fillCircle(wx, wy, 11);
-  g.fillStyle(tint(GRAVITY.void), 1);
-  g.fillCircle(wx, wy, 7.5);
-  g.fillStyle(tint(GRAVITY.abyss), 1);
-  g.fillRect(wx - 3, wy - 10, 6, 4);
-  g.lineStyle(1.4, tint(tones.lit), 0.9);
-  g.strokeCircle(wx, wy, 7.5);
-  g.fillStyle(tint(tones.hot), 0.6 + 0.3 * Math.sin(t * 4 + wx));
-  g.fillCircle(wx, wy + 0.5, 2.6);
-  g.fillStyle(tint(GRAVITY.white), 0.5);
-  g.fillCircle(wx - 2.4, wy - 2.6, 1.2);
-}
-
-/**
- * The tension bar under the top health bar: a taut violet string that hums harder the fuller it
- * is. The tick at `buffFrom` marks where tension starts paying out; the three pips on the left
- * are the weights being worn. Full, it flares white and reads CATACLYSM.
- */
-export function drawTensionBar(
-  g: Phaser.GameObjects.Graphics, tint: GravityColorFn,
-  cx: number, top: number, w: number, frac: number, weights: number, buffFrom: number, t: number,
-): void {
-  const h = 10;
-  const x0 = cx - w / 2;
-  const k = Phaser.Math.Clamp(frac, 0, 1);
-  const full = k >= 0.999;
-  g.fillStyle(0x07040e, 0.82);
-  g.fillRoundedRect(x0 - 4, top - 3, w + 8, h + 6, 5);
-  g.fillStyle(tint(GRAVITY.abyss), 0.95);
-  g.fillRect(x0, top, w, h);
-  const fw = k * w;
-  if (fw > 0.5) {
-    g.fillStyle(tint(GRAVITY.purple), 1);
-    g.fillRect(x0, top, fw, h);
-    g.fillStyle(tint(full ? GRAVITY.lilac : GRAVITY.violet), 1);
-    g.fillRect(x0, top + 2, fw, h - 5);
-    g.fillStyle(0xffffff, 0.28);
-    g.fillRect(x0, top + 2, fw, 1.4);
-  }
-  // The string itself, vibrating with the tension.
-  const amp = 0.5 + k * 2.6;
-  g.lineStyle(1.3, tint(full ? GRAVITY.white : GRAVITY.pale), 0.85);
-  g.beginPath();
-  for (let i = 0; i <= 40; i++) {
-    const f = i / 40;
-    const px = x0 + f * w;
-    const py = top + h / 2 + Math.sin(f * Math.PI) * Math.sin(t * (18 + k * 30) + f * 3) * amp;
-    if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
-  }
-  g.strokePath();
-  // Where the payout starts.
-  g.fillStyle(tint(GRAVITY.pale), 0.7);
-  g.fillRect(x0 + w * buffFrom - 0.75, top - 2, 1.5, h + 4);
-  if (full) {
-    g.lineStyle(2, tint(GRAVITY.white), 0.55 + 0.35 * Math.sin(t * 8));
-    g.strokeRoundedRect(x0 - 4, top - 3, w + 8, h + 6, 5);
-  }
-  // Weight pips.
-  for (let i = 0; i < 3; i++) {
-    const px = x0 - 14 - i * 12, py = top + h / 2;
-    g.fillStyle(tint(i < weights ? GRAVITY.void : GRAVITY.abyss), i < weights ? 1 : 0.5);
-    g.fillCircle(px, py, 4.5);
-    g.lineStyle(1.2, tint(i < weights ? GRAVITY.violet : GRAVITY.deep), 0.9);
-    g.strokeCircle(px, py, 4.5);
-  }
-}
-
-/** Crumple's blast at age `k` (0 → 1): space folding in on the spot, then a hard downward press. */
-export function drawCrumple(
-  g: Phaser.GameObjects.Graphics, tint: GravityColorFn, tones: GravityTones,
-  x: number, y: number, r: number, k: number, t: number,
-): void {
-  const fade = 1 - k;
-  // Rings collapsing inward.
-  for (let i = 0; i < 3; i++) {
-    const kk = (k * 1.6 + i * 0.22) % 1;
-    const rr = r * (1 - kk);
-    g.lineStyle(3 * (1 - kk) + 1, tint(i === 0 ? tones.hot : tones.lit), 0.75 * fade * (1 - kk * 0.5));
-    g.strokeEllipse(x, y, rr * 2, rr * 1.4);
-  }
-  g.fillStyle(tint(tones.dark), 0.45 * fade);
-  g.fillEllipse(x, y, r * 2 * (1 - k * 0.4), r * 1.4 * (1 - k * 0.4));
-  for (let i = 0; i < 6; i++) {
-    const a = t * 3 + (i / 6) * TAU;
-    g.fillStyle(tint(tones.lit), 0.4 * fade);
-    gravArm(g, x, y, a, r * (1 - k * 0.6), r * 0.1, 4, 2);
-  }
-  // Pressure lines bearing down from above.
-  for (let i = -3; i <= 3; i++) {
-    const px = x + i * r * 0.22;
-    const drop = (k * 2 + Math.abs(i) * 0.08) % 1;
-    g.lineStyle(2, tint(tones.hot), 0.6 * fade);
-    g.lineBetween(px, y - r * 0.9 + drop * r * 0.5, px, y - r * 0.5 + drop * r * 0.5);
-  }
-}
-
-/** A flattened body: pressed wide into the floor under a plate of bent space. */
-export function drawFlattened(
-  g: Phaser.GameObjects.Graphics, tint: GravityColorFn, tones: GravityTones,
-  x: number, y: number, bodyR: number, k: number, t: number,
-): void {
-  const a = Phaser.Math.Clamp(k, 0, 1);
-  g.fillStyle(tint(tones.dark), 0.4 * a);
-  g.fillEllipse(x, y + bodyR * 0.55, bodyR * 3.2, bodyR * 0.9);
-  // The plate pressing down.
-  const py = y - bodyR - 8 + Math.sin(t * 6) * 1.2;
-  g.fillStyle(tint(tones.body), 0.55 * a);
-  g.fillRoundedRect(x - bodyR * 1.2, py - 3, bodyR * 2.4, 5, 2);
-  g.lineStyle(1.2, tint(tones.hot), 0.8 * a);
-  g.strokeRoundedRect(x - bodyR * 1.2, py - 3, bodyR * 2.4, 5, 2);
-  for (const s of [-1, 0, 1]) {
-    const cx = x + s * bodyR * 0.75;
-    g.lineStyle(1.6, tint(tones.lit), 0.8 * a);
-    g.beginPath();
-    g.moveTo(cx - 3, py + 5); g.lineTo(cx, py + 8); g.lineTo(cx + 3, py + 5);
-    g.strokePath();
-  }
-}
-
 /** Gravity Slam waiting for its direction: a grip of bent space round the enemy, pulsing. */
 export function drawSlamGrip(
   g: Phaser.GameObjects.Graphics, tint: GravityColorFn, tones: GravityTones,
@@ -436,7 +318,35 @@ export function drawSlamGrip(
   }
 }
 
-/** A Cataclysm placement ghost at the cursor. */
+/**
+ * Apocalypse's budget while meteors are being set: a dark strip of sky that empties from the right,
+ * with the cost of the size in hand marked off its end.
+ */
+export function drawSkyBar(
+  g: Phaser.GameObjects.Graphics, tint: GravityColorFn,
+  cx: number, top: number, w: number, frac: number, cost: number, t: number,
+): void {
+  const h = 10, x0 = cx - w / 2;
+  const k = Phaser.Math.Clamp(frac, 0, 1);
+  g.fillStyle(0x07040e, 0.85);
+  g.fillRoundedRect(x0 - 4, top - 3, w + 8, h + 6, 5);
+  g.fillStyle(tint(GRAVITY.abyss), 1);
+  g.fillRect(x0, top, w, h);
+  g.fillStyle(tint(GRAVITY.purple), 1);
+  g.fillRect(x0, top, w * k, h);
+  g.fillStyle(tint(GRAVITY.violet), 1);
+  g.fillRect(x0, top + 2, w * k, h - 5);
+  // What the size in hand would take.
+  const c = Math.min(cost, k);
+  g.fillStyle(tint(cost <= k + 0.001 ? GRAVITY.ember : GRAVITY.magma), 0.55 + 0.25 * Math.sin(t * 7));
+  g.fillRect(x0 + w * (k - c), top, w * c, h);
+  for (let i = 0; i < 14; i++) {
+    g.fillStyle(tint(GRAVITY.white), 0.25 + 0.5 * Math.abs(Math.sin(t * 2 + i * 1.9)));
+    g.fillCircle(x0 + rnd(i * 2.3) * w, top + 2 + rnd(i * 5.1) * (h - 4), 0.8);
+  }
+}
+
+/** An Apocalypse placement ghost at the cursor. */
 export function drawCataGhost(
   g: Phaser.GameObjects.Graphics, tint: GravityColorFn, tones: GravityTones,
   x: number, y: number, r: number, t: number, affordable: boolean,

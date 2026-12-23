@@ -315,9 +315,18 @@ export class ShadowKit implements KitModule {
   private col(owner: Owner): ColorFn { return (base) => this.api.color(owner, base); }
   private up(owner: Owner, slot: string): boolean { return this.api.hasUpgrade(owner, slot); }
   /** The dial: E+ adds Tripwire, Shot and Shrapnel. */
+  private focus(owner: Owner, id: string): boolean { return this.api.hasFocus(owner, id); }
+  private buildMs(owner: Owner): number { return BUILD_MS * (this.focus(owner, 'shadow-trapper') ? TRAPPER_BUILD : 1); }
+  private lanternR(owner: Owner): number {
+    return splashOf(this.fighter(owner), LANTERN_R) * (this.focus(owner, 'shadow-blacklight') ? BLACKLIGHT_R : 1);
+  }
+  private burnFrom(owner: Owner): number { return this.focus(owner, 'shadow-blacklight') ? BLACKLIGHT_BURN_FROM : BURN_FROM; }
   private kindsOf(owner: Owner): TrapKind[] { return this.up(owner, 'e') ? ALL_KINDS : BASE_KINDS; }
   /** F+: a primed trap hits up to twice as hard. */
-  private power(tr: Trap): number { return 1 + PRIME_POWER * tr.charge; }
+  private power(tr: Trap): number {
+    const focus = this.focus(tr.owner, 'shadow-trapper') ? TRAPPER_POWER : this.focus(tr.owner, 'shadow-blacklight') ? BLACKLIGHT_TRAPS : 1;
+    return (1 + PRIME_POWER * tr.charge) * focus;
+  }
   /** E+ makes every trap bigger; F+ charge grows it further. */
   private sizeMult(tr: Trap): number { return (this.up(tr.owner, 'e') ? BIG_TRAP : 1) * (1 + PRIME_GROW * tr.charge); }
   private trapR(tr: Trap): number { return TRAP_R[tr.kind] * this.sizeMult(tr); }
@@ -395,7 +404,7 @@ export class ShadowKit implements KitModule {
   private addShadow(owner: Owner, t: Fighter, amount: number): void {
     if (!this.simulates(owner) || !this.alive(t) || amount <= 0) return;
     if (t.passivesSealed?.()) return;
-    const gain = amount * (this.isSick(t) ? 2 : 1);
+    const gain = amount * (this.isSick(t) ? 2 : 1) * (this.focus(owner, 'shadow-haunting') ? HAUNT_POUR : 1);
     t.hopelessness = Math.min(SHADOW_MAX, t.hopelessness + gain);
     this.lastGain.set(t, this.now);
     if (t.hopelessness >= SHADOW_MAX - 0.001) this.wake(owner, t);
@@ -442,7 +451,7 @@ export class ShadowKit implements KitModule {
       for (const f of this.targetsOf(o)) {
         // Decay where the bar is decided; a remote bar arrives over the wire.
         if (f.hopelessness > 0 && !this.isSick(f) && now - (this.lastGain.get(f) ?? -1e9) > DECAY_GRACE_MS) {
-          f.hopelessness = Math.max(0, f.hopelessness - DECAY_PER_S * dt);
+          f.hopelessness = Math.max(0, f.hopelessness - DECAY_PER_S * (this.focus(o, 'shadow-haunting') ? HAUNT_DECAY : 1) * dt);
         }
         // Any fresh stun on a shadowed foe is stretched by their bar (once per stun).
         const seen = this.stunSeen.get(f) ?? 0;
@@ -525,6 +534,7 @@ export class ShadowKit implements KitModule {
         return false;
       }
       const boost = this.boosted(l);
+      const haunting = this.focus(l.owner, 'shadow-haunting');
       const speed = l.red ? RED_SPEED : LIVING_SPEED * (boost ? BOOST_SPEED : 1);
       let goal = this.delayedPos(v, l.delay * (boost ? BOOST_DELAY : 1));
       // It stops a step short of them rather than vanishing under their body.
@@ -545,12 +555,12 @@ export class ShadowKit implements KitModule {
       if (l.windupAt && now - l.windupAt >= LIVING_WINDUP_MS) {
         l.windupAt = 0;
         l.slashAt = now;
-        l.cdUntil = now + (l.red ? RED_CD_MS : LIVING_CD_MS * (boost ? BOOST_CD : 1));
+        l.cdUntil = now + (l.red ? RED_CD_MS : LIVING_CD_MS * (boost ? BOOST_CD : 1)) * (haunting ? HAUNT_SLASH_CD : 1);
         this.sfx(l.owner, 'slash', l.x, l.red ? 0.6 : 0.75, 0.5);
         if (reach < LIVING_HIT + r * 0.5) {
           this.gfx(l.owner).lash(v.x, v.y, l.ang, l.red ? 44 : 34);
           if (l.red) this.redRake(l.owner, v, l.x, l.y);
-          else this.hurt(l.owner, v, LIVING_DMG, l.x, l.y);
+          else this.hurt(l.owner, v, LIVING_DMG * (haunting ? HAUNT_SLASH : 1), l.x, l.y);
         }
       }
       return true;
@@ -560,7 +570,7 @@ export class ShadowKit implements KitModule {
   /** The red shade's rake: heavier, pours in shadow and sets them alight in shadow flame. */
   private redRake(owner: Owner, v: Fighter, x: number, y: number): void {
     if (!this.simulates(owner)) return;
-    this.hurt(owner, v, RED_DMG, x, y);
+    this.hurt(owner, v, RED_DMG * (this.focus(owner, 'shadow-haunting') ? HAUNT_SLASH : 1), x, y);
     this.addShadow(owner, v, RED_SHADOW);
     this.dots = this.dots.filter((d) => !(d.victim === v && d.owner === owner && d.kind === 'flame'));
     this.dots.push({ owner, victim: v, until: this.now + FLAME_MS * v.statusDurMult, tick: 0, kind: 'flame', dps: FLAME_DPS, sps: 0 });
@@ -658,7 +668,7 @@ export class ShadowKit implements KitModule {
   }
 
   private clawHit(owner: Owner, t: Fighter, x: number, y: number): void {
-    this.hurt(owner, t, CLAW_DMG, x, y);
+    this.hurt(owner, t, CLAW_DMG * (this.focus(owner, 'shadow-trapper') ? 0.6 : this.focus(owner, 'shadow-blacklight') ? 0.7 : 1), x, y);
     this.addShadow(owner, t, CLAW_SHADOW);
     this.gfx(owner).bloom(x, y, 22, 8);
     this.sfx(owner, 'tentacle', x, 1.2, 0.45);
@@ -740,7 +750,7 @@ export class ShadowKit implements KitModule {
       if (owner === 'player') Sfx.play('ui-denied', { volume: 0.25 });
       return false;
     }
-    if (this.now - b.start < BUILD_MS) return false;
+    if (this.now - b.start < this.buildMs(owner)) return false;
     this.stopBuild(owner);
     return true;
   }
@@ -754,7 +764,7 @@ export class ShadowKit implements KitModule {
     if (!this.kindsOf(owner).includes(kind)) kind = 'snap';
     const p = this.clamp(x, y, 16);
     const mine = this.traps.filter((t) => t.owner === owner);
-    if (mine.length >= TRAP_MAX) { this.traps.splice(this.traps.indexOf(mine[0]), 1); mine.shift(); }
+    if (mine.length >= (this.focus(owner, 'shadow-trapper') ? TRAPPER_MAX : TRAP_MAX)) { this.traps.splice(this.traps.indexOf(mine[0]), 1); mine.shift(); }
     // The Shot Trap points the way you face: our cursor, a local bot's target, a remote's word.
     let ang = s.trapAng;
     if (this.simulates(owner)) {
@@ -801,7 +811,7 @@ export class ShadowKit implements KitModule {
   /** F+ Lunar Primer: a trap in its owner's lantern light charges up (and keeps the charge). */
   private tickPrime(tr: Trap, dt: number): void {
     if (tr.charge >= 1 || !this.up(tr.owner, 'f')) return;
-    const lit = this.lanterns.some((l) => l.owner === tr.owner && Math.hypot(tr.x - l.x, tr.y - l.y) <= splashOf(this.fighter(l.owner), LANTERN_R));
+    const lit = this.lanterns.some((l) => l.owner === tr.owner && Math.hypot(tr.x - l.x, tr.y - l.y) <= this.lanternR(l.owner));
     if (lit) tr.charge = Math.min(1, tr.charge + (dt * 1000) / PRIME_MS);
   }
 
@@ -1138,7 +1148,7 @@ export class ShadowKit implements KitModule {
     const k = d > LANTERN_REACH ? LANTERN_REACH / d : 1;
     const p = this.clamp(f.x + (tx - f.x) * k, f.y + (ty - f.y) * k, 20);
     const mine = this.lanterns.filter((l) => l.owner === owner);
-    if (mine.length >= LANTERN_MAX) this.lanterns.splice(this.lanterns.indexOf(mine[0]), 1);
+    if (mine.length >= LANTERN_MAX + (this.focus(owner, 'shadow-blacklight') ? 1 : 0)) this.lanterns.splice(this.lanterns.indexOf(mine[0]), 1);
     this.lanterns.push({ owner, x: p.x, y: p.y, born: this.now, tick: 0 });
     this.gfx(owner).stain(p.x, p.y, 20);
     this.avatarOf(owner)?.play('slam', Math.atan2(p.y - f.y, p.x - f.x));
@@ -1146,9 +1156,11 @@ export class ShadowKit implements KitModule {
   }
 
   /** Burn per lantern tick at `shadow` (0–100): nothing under half, 1 → 4 over the top half. */
-  private burnAt(shadow: number): number {
-    if (shadow < BURN_FROM) return 0;
-    return 1 + 3 * Phaser.Math.Clamp((shadow - BURN_FROM) / (SHADOW_MAX - BURN_FROM), 0, 1);
+  private burnAt(owner: Owner, shadow: number): number {
+    const from = this.burnFrom(owner);
+    if (shadow < from) return 0;
+    const burn = 1 + 3 * Phaser.Math.Clamp((shadow - from) / (SHADOW_MAX - from), 0, 1);
+    return burn * (this.focus(owner, 'shadow-blacklight') ? BLACKLIGHT_BURN : 1);
   }
 
   private tickLanterns(dt: number): void {
@@ -1162,8 +1174,8 @@ export class ShadowKit implements KitModule {
       if (l.tick < LANTERN_TICK_MS) return true;
       l.tick -= LANTERN_TICK_MS;
       for (const t of this.targetsOf(l.owner)) {
-        if (Math.hypot(t.x - l.x, t.y - l.y) > splashOf(this.fighter(l.owner), LANTERN_R) + this.bodyR(t) * 0.4) continue;
-        const burn = this.burnAt(t.hopelessness);
+        if (Math.hypot(t.x - l.x, t.y - l.y) > this.lanternR(l.owner) + this.bodyR(t) * 0.4) continue;
+        const burn = this.burnAt(l.owner, t.hopelessness);
         if (burn > 0) this.hurt(l.owner, t, burn, l.x, l.y, false, true);
         this.addShadow(l.owner, t, LANTERN_SHADOW_PER_TICK);
       }
@@ -1172,7 +1184,7 @@ export class ShadowKit implements KitModule {
   }
 
   private inLantern(f: Fighter, owner?: Owner): boolean {
-    return this.lanterns.some((l) => (!owner || l.owner === owner) && Math.hypot(f.x - l.x, f.y - l.y) <= splashOf(this.fighter(l.owner), LANTERN_R) + this.bodyR(f) * 0.4);
+    return this.lanterns.some((l) => (!owner || l.owner === owner) && Math.hypot(f.x - l.x, f.y - l.y) <= this.lanternR(l.owner) + this.bodyR(f) * 0.4);
   }
 
   // ── Q: We die in the dark ──────────────────────────────────────────────────
@@ -1458,7 +1470,7 @@ export class ShadowKit implements KitModule {
     // The lanterns' light, the mists.
     for (const l of this.lanterns) {
       const life = 1 - (now - l.born) / LANTERN_MS;
-      drawLantern(gg, this.col(l.owner), l.x, l.y, splashOf(this.fighter(l.owner), LANTERN_R), t, life, Phaser.Math.Clamp((now - l.born) / 250, 0, 1));
+      drawLantern(gg, this.col(l.owner), l.x, l.y, this.lanternR(l.owner), t, life, Phaser.Math.Clamp((now - l.born) / 250, 0, 1));
     }
     for (const m of this.mists) drawMist(gg, this.col(m.owner), m.x, m.y, m.r, 1 - (now - m.born) / MIST_MS, t, m.seed);
     // Traps: only their owner ever sees them.
@@ -1480,7 +1492,7 @@ export class ShadowKit implements KitModule {
       const b = this.side(owner).build;
       if (!b || !this.isShadow(owner)) continue;
       const f = this.fighter(owner);
-      drawBuildRing(gg, this.col(owner), f.x, f.y, Phaser.Math.Clamp((now - b.start) / BUILD_MS, 0, 1), t);
+      drawBuildRing(gg, this.col(owner), f.x, f.y, Phaser.Math.Clamp((now - b.start) / this.buildMs(owner), 0, 1), t);
     }
 
     // On the shadowed: the cloud, sickness, flames, venom.
@@ -1491,8 +1503,8 @@ export class ShadowKit implements KitModule {
       const r = this.bodyR(f);
       drawShadowCloud(yg, this.col(owner), f.x, f.y, r, k, t, (f.x * 0.01) % 3);
       if (this.isSick(f)) drawSickness(ag, this.col(owner), f.x, f.y, 22 * Math.max(1, f.scaleX), t);
-      if (this.inLantern(f) && f.hopelessness >= BURN_FROM) {
-        drawPurpleFlames(ag, this.col(owner), f.x, f.y, 20, this.burnAt(f.hopelessness) / 4, t);
+      if (this.inLantern(f) && f.hopelessness >= this.burnFrom(owner)) {
+        drawPurpleFlames(ag, this.col(owner), f.x, f.y, 20, this.burnAt(owner, f.hopelessness) / 4, t);
       }
       if (this.dots.some((d) => d.victim === f && d.kind !== 'flame')) drawVenomDrip(ag, f.x, f.y, 20, t);
       if (this.dots.some((d) => d.victim === f && d.kind === 'flame') && !this.inLantern(f)) {
@@ -1664,7 +1676,7 @@ export class ShadowKit implements KitModule {
   getBarRatio(abilityId: string, time: number): number | null {
     if (!this.isShadow('player')) return null;
     const s = this.side('player');
-    if (abilityId === SHADOW_ID.e && s.build) return Phaser.Math.Clamp((time - s.build.start) / BUILD_MS, 0, 1);
+    if (abilityId === SHADOW_ID.e && s.build) return Phaser.Math.Clamp((time - s.build.start) / this.buildMs('player'), 0, 1);
     if (abilityId === SHADOW_ID.r && s.bomb) return s.bomb.armedAt ? 1 - this.ringK(s.bomb) : 1;
     return null;
   }
@@ -1793,7 +1805,7 @@ export class ShadowKit implements KitModule {
 
   /** A lantern spot over a target already well into its bar, or null. Side-effect free. */
   npcLanternSpot(target: Fighter): Pt | null {
-    if (target.hopelessness < 35 || this.inLantern(target, 'npc')) return null;
+    if (target.hopelessness < this.burnFrom('npc') - 15 || this.inLantern(target, 'npc')) return null;
     return { x: target.x, y: target.y };
   }
 
@@ -1825,7 +1837,7 @@ export class ShadowKit implements KitModule {
     if (!this.up('npc', 'f')) return null;
     const n = this.api.npc;
     const raw = this.traps.filter((tr) => tr.owner === 'npc' && tr.charge < 0.9 && Math.hypot(tr.x - n.x, tr.y - n.y) <= LANTERN_REACH
-      && !this.lanterns.some((l) => l.owner === 'npc' && Math.hypot(tr.x - l.x, tr.y - l.y) <= splashOf(this.fighter(l.owner), LANTERN_R)));
+      && !this.lanterns.some((l) => l.owner === 'npc' && Math.hypot(tr.x - l.x, tr.y - l.y) <= this.lanternR(l.owner)));
     if (!raw.length) return null;
     const cx = raw.reduce((a, tr) => a + tr.x, 0) / raw.length, cy = raw.reduce((a, tr) => a + tr.y, 0) / raw.length;
     return { x: cx, y: cy };
@@ -1896,3 +1908,19 @@ export class ShadowKit implements KitModule {
 }
 
 const DIAL_R = 34;
+
+// ── Focuses ──
+/** Trapper: how fast a trap is built, how many stand at once, and how hard each one hits. */
+const TRAPPER_BUILD = 0.5;
+const TRAPPER_MAX = 6;
+const TRAPPER_POWER = 1.3;
+/** Haunting: shadow poured and lost, and the living shadows' slash (the focus's own hit penalty undone first). */
+const HAUNT_POUR = 1.35;
+const HAUNT_DECAY = 0.4;
+const HAUNT_SLASH = 1.5 / 0.65;
+const HAUNT_SLASH_CD = 0.7;
+/** Blacklight: a wider light, one more post, a hotter burn that catches sooner; weaker traps. */
+const BLACKLIGHT_R = 1.3;
+const BLACKLIGHT_BURN = 1.6;
+const BLACKLIGHT_BURN_FROM = 30;
+const BLACKLIGHT_TRAPS = 0.7;

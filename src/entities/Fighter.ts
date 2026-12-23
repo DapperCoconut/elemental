@@ -484,7 +484,7 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
   public atomSlowMult = 1;
   /** Time (TimeKit): a husk standing in an enemy time bubble walks this much slower (duels use the kit speed hooks). */
   public timeSlowMult = 1;
-  /** Gravity (GravityKit): the Natural Field / Crumple slow on whoever the Gravity's sim reaches. */
+  /** Gravity (GravityKit): the slow of a tentacle, the jet's guns or a rocket. */
   public gravitySlowMult = 1;
   /** Depths (DepthsKit): sawtooth / whirlpool / frost / barb slows on whoever the Depths' sim reaches. */
   public depthsSlowMult = 1;
@@ -496,10 +496,12 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
   public shadowIncomingMult = 1;
   /** Fear's Panic Attack: the heart is out, the hitbox 20% bigger. Not drawn bigger — the kit draws the heart. */
   public fearHitboxMult = 1;
-  /** Gravity's own cooldowns: slower under Handicap weights, faster with tension. */
-  public gravityCooldownMult = 1;
-  /** Gravity Crumple: flattened until this `Date.now()` timestamp (the tray / net mirror; the slow is `gravitySlowMult`). */
-  public gravityFlatUntil = 0;
+  /** Gravity Reap: weightless until this `Date.now()` timestamp. Any hit sends the body flying into the wall. */
+  public gravityFloatUntil = 0;
+  /** Gravity Shift (F+): held to one wall until this `Date.now()` timestamp (the tray / net mirror). */
+  public gravityWallUntil = 0;
+  /** Set by GravityKit while the body is weightless: told about every hit, so it can throw it. */
+  public gravityFloatHit: ((amount: number, opts?: DamageOpts) => void) | null = null;
   /** Time (Modern era): next to your own drone you take this much damage (self-granted armour). */
   public timeIncomingMult = 1;
   /** Atom (Consume): in this Atom's stomach — only its acid (a hit whose source is the Atom) lands. */
@@ -1738,13 +1740,19 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
   // Magic Mastery — Transmogrify: turned into a chicken, can't cast (Date.now() based)
   public chickenUntil = 0;
   // Magic Mastery — Levitate passive: immune to static ground hazards (puddles, etc.)
-  public levitating = false;
+  public get levitating(): boolean { return this.levitatingFlag && !this.pulledDown; }
+  public set levitating(on: boolean) { this.levitatingFlag = on; }
+  private levitatingFlag = false;
   /**
    * Tempest — Flight: this body is off the floor. Melee swings (the generic `dealMeleeDamage`
    * chokepoints) skip it; floor hazards skip it through `levitating`, which TempestKit sets
    * alongside. Shots and area blasts still land. Written every frame by the kit.
    */
-  public airborne = false;
+  public get airborne(): boolean { return this.airborneFlag && !this.pulledDown; }
+  public set airborne(on: boolean) { this.airborneFlag = on; }
+  private airborneFlag = false;
+  /** Under High Gravity nothing stays in the air: every kit's hover reads as off until it ends. */
+  private get pulledDown(): boolean { return !!this.scene && this.scene.time.now < this.highGravityUntil; }
 
   // Oil E+ Oily status
   public oilyUntil = 0;
@@ -1796,8 +1804,8 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
   public skeweredUntil = 0;
 
   /**
-   * Gravity F+ (Anti-Grav) and Q+ (Crushing Field): pinned under enormous gravity until this
-   * `scene.time.now` timestamp. Not a slow — it kills *movement effects*: speed multipliers are
+   * Gravity's rockets (Unbounded, Q): pinned under enormous gravity until this `scene.time.now`
+   * timestamp. It brings down anyone hovering (`airborne` / `levitating` read false). Not a slow — it kills *movement effects*: speed multipliers are
    * clamped back to 1, the Space dodge is refused, and `dashCaster` (the chokepoint every
    * dash-style ability goes through) becomes a no-op. Cleared by Unstoppable like any other
    * control effect.
@@ -2211,6 +2219,7 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
       // Hit feedback only — vitals come from the network. Report the computed
       // amount so the local owner can forward it to the authoritative peer.
       this.onGhostDamage?.(amount, opts);
+      if (amount > 0) this.gravityFloatHit?.(amount, opts);
       if (amount > 0 && this.guiltMarked && !opts?.selfInflicted) this.guiltStacks++;
       if (amount > 0 && this.heartShockMarked && !opts?.selfInflicted) this.heartShockStacks++;
       if (amount > 0 && !opts?.selfInflicted) Fighter.creditUltDamage?.(this, amount);
@@ -2401,6 +2410,7 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
     // A crit already announced itself above with its own, louder sound.
     if (amount > 0 && !isCrit) Sfx.hit(amount, this.x, this.isPlayerFighter);
     if (amount > 0 && this.onDamaged) this.onDamaged(amount);
+    if (amount > 0) this.gravityFloatHit?.(amount, opts);
 
     // Torture Trap lifesteal: heal the link source for actual damage taken
     if (amount > 0 && this.darkLinkSource && this.darkLinkSource.active && Date.now() < this.darkLinkedUntil) {
@@ -2645,7 +2655,7 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
     const ultimateExtra = ability.isUltimate ? this.ultimateCooldownMult : 1;
     return ability.cooldown * (this.cooldownMult || 1) * this.netCooldownMult
       * this.amputationCooldownMult * this.deathDelayCooldownMult * this.dreamCooldownMult
-      * this.justiceCooldownMult * this.perkCooldownMult * this.psychicCooldownMult * this.techCooldownMult * this.clothCooldownMult * this.goldCooldownMult * this.bindCooldownMult * this.giftCooldownMult * this.amberCooldownMult * this.gravityCooldownMult * this.creationCooldownMult * this.airShredCooldownMult() * ultimateExtra
+      * this.justiceCooldownMult * this.perkCooldownMult * this.psychicCooldownMult * this.techCooldownMult * this.clothCooldownMult * this.goldCooldownMult * this.bindCooldownMult * this.giftCooldownMult * this.amberCooldownMult * this.creationCooldownMult * this.airShredCooldownMult() * ultimateExtra
       * this.woodCooldownMult * (ability.displayKey === 'Click' ? this.woodClickCooldownMult : 1)
       * (this.focusCooldown?.((ability as { id?: string }).id ?? '') ?? 1);
   }

@@ -957,6 +957,20 @@ export class NatureKit implements KitModule {
     for (const obj of group.getChildren()) this.blocksProjectile(obj as Projectile);
   }
 
+  /** Ruin's spikes and Gravity's Harvest: enemy cows and wolves in the circle are gone. */
+  purgeSummons(x: number, y: number, radius: number, exceptOwner: Owner, report?: (px: number, py: number) => void): number {
+    let n = 0;
+    const keep = (o: Cow | Wolf, r: number): boolean => {
+      if (o.owner === exceptOwner || o.hp <= 0 || Math.hypot(o.x - x, o.y - y) > radius + r) return true;
+      report?.(o.x, o.y);
+      n++;
+      return false;
+    };
+    this.cows = this.cows.filter((c) => keep(c, COW_R));
+    this.wolves = this.wolves.filter((w) => keep(w, WOLF_R));
+    return n;
+  }
+
   /**
    * Splice's Graft: enemy cows and wolves in the circle join the caster's herd (a stampede, a
    * mating or a hunt is called off); the caster's own get tougher and hit harder.

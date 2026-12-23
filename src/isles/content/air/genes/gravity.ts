@@ -4,15 +4,12 @@ import { behavior, cast, cut, effect, enlightened, fade, flat, gain, gene, linea
 /**
  * Lodestone — Gravity's gene tree.
  *
- * Gravity (revamped 2026-12-18): Meteor (a rock that falls 2.2s after the click), Crumple (a blast
- * that flattens and shatters meteors still in the air), Gravity Slam (the foe thrown into the wall),
- * Handicap (weights that wind up tension) and Cataclysm (a full bar spent on a sky of meteors). The
- * tree has three lines: **Meteor** (the rocks, the slam, the sky), **Orbit** (the weights' tempo —
- * everything coming round again) and **Mass** (weight that will not be moved). Only the ability
- * names were re-pointed in the revamp; the slots and grants are unchanged.
- *
- * Meteor's damage lands 2.2s after the cast, so a click window could not cover its own hit —
- * Gravity's offence root sits on Crumple instead.
+ * Gravity (reworked 2026-12-23): Pierce (a tentacle thrust, and the only way it moves), Meteor Fall
+ * (a rock that falls 2.2s after the cast), Gravity Reap (a scythe that shatters meteors and leaves
+ * foes weightless), Gravity Slam (the foe thrown into the wall) and Unbounded (the jet). The tree has
+ * three lines: **Meteor** (the rocks, the scythe, the sky), **Orbit** (tempo — everything coming
+ * round again) and **Mass** (weight that will not be moved). Only the ability names were re-pointed
+ * in the rework; the slots and grants are unchanged.
  */
 export const GRAVITY_GENE_TREE: GeneTree = {
   element: 'gravity',
@@ -22,7 +19,7 @@ export const GRAVITY_GENE_TREE: GeneTree = {
     /** Offence root: the shadows land, and everything under them is softer for it. */
     gene({
       id: 'gene-gravity-heavy-rain', name: 'Heavy Rain', tier: 0, col: 0,
-      text: 'Crumple casts make the foe take +3% damage for 4s',
+      text: 'Meteor Fall casts make the foe take +3% damage for 4s',
       maxLevel: 4, cost: linear(6, 2),
       grant: cast('e', (lv) => ({ damageMult: gain(0.03)(lv), ms: 4000 })),
       mastery: {
@@ -34,12 +31,12 @@ export const GRAVITY_GENE_TREE: GeneTree = {
     /** Identity root: the vortex pulls more than the foe toward you. */
     gene({
       id: 'gene-gravity-event-horizon', name: 'Event Horizon', tier: 0, col: 1,
-      text: 'Handicap casts shave 250ms off every other cooldown',
+      text: 'Gravity Slam casts shave 250ms off every other cooldown',
       maxLevel: 4, cost: linear(6, 2),
       grant: cast('f', (lv) => ({ refundOthers: flat(250)(lv) })),
       mastery: {
         name: 'Slingshot', cost: 14,
-        text: 'Handicap casts have a 15% chance to come straight back round the planet',
+        text: 'Gravity Slam casts have a 15% chance to come straight back round the planet',
         grant: onCast('f', { refundSelfChance: 0.15 }),
       },
     }),
@@ -60,31 +57,31 @@ export const GRAVITY_GENE_TREE: GeneTree = {
     /** Crater Maker: a foe pressed into the floor cannot roll with the next blow. */
     gene({
       id: 'gene-gravity-crater-maker', name: 'Crater Maker', tier: 1, col: 0, needs: ['gene-gravity-heavy-rain'],
-      text: 'Gravity Slam casts make the foe take +4% damage for 2s',
+      text: 'Gravity Reap casts make the foe take +4% damage for 2s',
       maxLevel: 4, cost: linear(7, 3),
       grant: cast('r', (lv) => ({ damageMult: gain(0.04)(lv), ms: 2000 })),
       mastery: {
         name: 'Impact Ring', cost: 18,
-        text: 'Gravity Slam casts send a ring of shockwave out from you: 14 to everything within 110px',
+        text: 'Gravity Reap casts send a ring of shockwave out from you: 14 to everything within 110px',
         grant: onCast('r', { burst: { damage: 14, radius: 110 } }),
       },
     }),
     /** Escape Velocity: the vortex flings its owner as well. */
     gene({
       id: 'gene-gravity-escape-velocity', name: 'Escape Velocity', tier: 1, col: 1, needs: ['gene-gravity-event-horizon'],
-      text: 'Handicap casts make you 10% faster for 2s',
+      text: 'Gravity Slam casts make you 10% faster for 2s',
       maxLevel: 4, cost: linear(7, 3),
       grant: cast('f', (lv) => ({ speedMult: gain(0.1)(lv), ms: 2000 })),
       mastery: {
         name: 'Perihelion', cost: 18,
-        text: 'Gravity Slam casts shave 1s off every other cooldown — closest pass, fastest swing',
+        text: 'Gravity Reap casts shave 1s off every other cooldown — closest pass, fastest swing',
         grant: onCast('r', { refundOthers: 1000 }),
       },
     }),
     /** Gravity Well: the bomb's pull bends incoming blows away too. */
     gene({
       id: 'gene-gravity-gravity-well', name: 'Gravity Well', tier: 1, col: 2, needs: ['gene-gravity-dense-mass'],
-      text: 'Handicap casts give you 5 shield HP',
+      text: 'Gravity Slam casts give you 5 shield HP',
       maxLevel: 4, cost: linear(7, 3),
       grant: cast('f', (lv) => ({ shield: flat(5)(lv) })),
       mastery: {
@@ -136,12 +133,12 @@ export const GRAVITY_GENE_TREE: GeneTree = {
     /** Short Month: the moon comes round again before they have forgotten the last one. */
     gene({
       id: 'gene-gravity-short-month', name: 'Short Month', tier: 3, col: 0, needs: ['gene-gravity-mass-driver'],
-      text: '−5% Cataclysm (ultimate) cooldown',
+      text: '−5% Unbounded (ultimate) cooldown',
       maxLevel: 3, cost: linear(14, 4),
       grant: stat((lv) => ({ ultimateCooldownMult: cut(0.05)(lv) })),
       mastery: {
         name: 'Moonfall', cost: 28,
-        text: 'Cataclysm casts make the foe take +20% damage for 6s — long enough for the sky to land',
+        text: 'Unbounded casts make the foe take +20% damage for 6s — long enough for an airstrike or two',
         grant: onCast('q', { damageMult: 1.2, ms: 6000 }),
       },
     }),
@@ -149,7 +146,7 @@ export const GRAVITY_GENE_TREE: GeneTree = {
     gene({
       id: 'gene-gravity-stable-orbit', name: 'Stable Orbit', tier: 3, col: 1,
       needs: ['gene-gravity-orbital-period', 'gene-gravity-mass-driver'],
-      text: 'Crumple casts heal 2 HP',
+      text: 'Meteor Fall casts heal 2 HP',
       maxLevel: 4, cost: linear(11, 4),
       grant: cast('e', (lv) => ({ heal: flat(2)(lv) })),
       mastery: {
@@ -161,7 +158,7 @@ export const GRAVITY_GENE_TREE: GeneTree = {
     /** Lunar Shelter: you stand in the moon's shadow, and it shields you too. */
     gene({
       id: 'gene-gravity-lunar-shelter', name: 'Lunar Shelter', tier: 3, col: 2, needs: ['gene-gravity-barycentre'],
-      text: 'Cataclysm casts give you 8 shield HP',
+      text: 'Unbounded casts give you 8 shield HP',
       maxLevel: 3, cost: linear(14, 4),
       grant: cast('q', (lv) => ({ shield: flat(8)(lv) })),
       mastery: {

@@ -759,6 +759,25 @@ export class GunpowderKit implements KitModule {
     this.sfx(owner, 'anvil', at.x, 0.55, 0.4);
   }
 
+  /** Ruin's spikes and Gravity's Harvest: enemy mortars, cannon and powder soldiers in the circle are gone. */
+  purgeSummons(x: number, y: number, radius: number, exceptOwner: Owner, report?: (px: number, py: number) => void): number {
+    let n = 0;
+    const gone = (o: Pt, pad: number): boolean => {
+      if (Math.hypot(o.x - x, o.y - y) > radius + pad) return false;
+      n++;
+      report?.(o.x, o.y);
+      return true;
+    };
+    this.mortars = this.mortars.filter((m) => m.owner === exceptOwner || !gone(m, 14));
+    const s = this.side(exceptOwner === 'player' ? 'npc' : 'player');
+    if (s.cannon && gone(s.cannon, 20)) s.cannon = null;
+    if (s.squad) {
+      s.squad.soldiers = s.squad.soldiers.filter((so) => !gone(so, 10));
+      if (!s.squad.soldiers.length) s.squad = null;
+    }
+    return n;
+  }
+
   /**
    * Splice's Graft on the battery (none of it has health, so a graft on your own is damage only).
    * An enemy mortar in the circle changes hands and is laid on the caster's nearest enemy. The

@@ -959,6 +959,30 @@ export class AmberKit implements KitModule {
 
   // ── Splice's Graft ─────────────────────────────────────────────────────────
 
+  /** Ruin's spikes and Gravity's Harvest: enemy dinosaurs in the circle are gone (a stegosaurus by its tail). */
+  purgeSummons(x: number, y: number, radius: number, exceptOwner: Owner, report?: (px: number, py: number) => void): number {
+    let n = 0;
+    const gone = (owner: Owner, px: number, py: number, r: number): boolean => {
+      if (owner === exceptOwner || Math.hypot(px - x, py - y) > radius + r) return false;
+      report?.(px, py);
+      n++;
+      return true;
+    };
+    this.mosks = this.mosks.filter((m) => !gone(m.owner, m.x, m.y, 8));
+    this.pteros = this.pteros.filter((p) => !gone(p.owner, p.x, p.y, PTERO_HIT_R * 0.6));
+    this.packs = this.packs.filter((pk) => {
+      pk.raptors = pk.raptors.filter((q) => !gone(pk.owner, q.x, q.y, RAPTOR_CONTACT * 0.5));
+      return pk.raptors.length > 0;
+    });
+    this.trikes = this.trikes.filter((tr) => !gone(tr.owner, tr.x, tr.y, 50 * tr.scale));
+    this.stegos = this.stegos.filter((st) => {
+      const tip = st.edgeX + st.dir * this.stegoReach(st);
+      const px = Phaser.Math.Clamp(x, Math.min(st.edgeX, tip), Math.max(st.edgeX, tip));
+      return !gone(st.owner, px, st.y, STEGO_BAND);
+    });
+    return n;
+  }
+
   /**
    * Splice's Graft on the bone dinosaurs and moskeeters (none of them has health, so a graft on
    * your own is damage only). An enemy one in the circle turns on its summoner's foes: target

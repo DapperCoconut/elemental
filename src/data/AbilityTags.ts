@@ -155,8 +155,9 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   // Fate
   'fate-dice-of-doom': ['hold', 'recast'],
   'fate-all-in': ['recast'],
-  // Gravity: Q again drops every placed Cataclysm meteor
-  'grav-cataclysm': ['recast'],
+  // Gravity: hold the click to keep stabbing; Apocalypse is pressed again to drop, right-click re-plans it
+  'grav-pierce': ['hold'],
+  apocalypse: ['recast', 'rmb'],
   // Creation
   'crt-rocket': ['hold'],
   // Electricity

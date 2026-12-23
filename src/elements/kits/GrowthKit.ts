@@ -178,6 +178,24 @@ const PERK_VIRUS_EXPEL_INTERVAL = 1400;
 const PERK_VIRUS_EXPEL_COUNT = 5;
 const PERK_VIRUS_RESEED_MS = 3000;
 
+// ── Focuses ──
+/** Epidemic: the longer infection and what each cough brings up; the weaker bacterium. */
+const EPIDEMIC_INFECT_MS = 12000;
+const EPIDEMIC_EXPEL = 5;
+const EPIDEMIC_BACT = 0.5;
+/** Thicket: more, tougher, longer-standing spores that sting whoever is up against them. */
+const THICKET_EXTRA_SPORES = 3;
+const THICKET_SPORE_HP = 1.5;
+const THICKET_SPORE_LIFE = 16000;
+const THICKET_STING = 4;
+const THICKET_STING_MS = 500;
+/** Colony: the cheaper, quicker nest and the stronger clone; the body you are in hits weaker. */
+const COLONY_AUX_COST = 5;
+const COLONY_NEST_RATE = 2;
+const COLONY_CLONE_HP = 1.4;
+const COLONY_CLONE_DMG = 1.25;
+const COLONY_OWN_DMG = 0.7;
+
 const SPORE_COUNT = 5;
 const SPORE_BASE_HP = 50;
 const SPORE_GROW_RATE = 10;      // max HP + HP per second while growing
@@ -476,6 +494,7 @@ export interface GrowthArenaApi {
   readonly abilityBars: ReadonlyArray<{ fill: Phaser.GameObjects.Rectangle; abilityId: string; maxWidth: number }>;
   hasUpgrade(slot: string): boolean;
   hasPerk(owner: 'player' | 'npc', perkId: string): boolean;
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   /** Skins: maps a growth visual color through the owner's skin. */
   growthColor(owner: 'player' | 'npc', base: number): number;
   /** Skins: the equipped skin id for that side, so a skin can swap in its own rig and art. */
@@ -637,6 +656,7 @@ export class GrowthKit {
     for (const v of this.viruses) v.tri.destroy();
     this.viruses = [];
     for (const inf of this.infections) inf.icon.destroy();
+    this.stungAt = new WeakMap();
     this.infections = [];
     for (const fv of this.floorViruses) fv.tri.destroy();
     this.floorViruses = [];
@@ -692,6 +712,9 @@ export class GrowthKit {
     this.chargePips = [];
   }
 
+  /** Thicket: when each fighter can next be stung. */
+  private stungAt = new WeakMap<Fighter, number>();
+
   private destroyCloneVisuals(c: Clone): void {
     c.sprite.destroy();
     c.healthBar.destroy();
@@ -699,6 +722,17 @@ export class GrowthKit {
   }
 
   // ── Small helpers ─────────────────────────────────────────────────────
+
+  /** DNA an Auxiliary Growth costs that side. */
+  auxCost(owner: Owner): number { return this.arena.hasFocus(owner, 'growth-colony') ? COLONY_AUX_COST : AUX_COST; }
+  /** Thicket's spores are the plan, not a panic wall, so its bot sprays them whenever it can reach. */
+  npcSporesEager(): boolean { return this.arena.hasFocus('npc', 'growth-thicket'); }
+  private sporeLife(owner: Owner): number { return this.arena.hasFocus(owner, 'growth-thicket') ? THICKET_SPORE_LIFE : SPORE_LIFESPAN; }
+  /** One ability's cooldown before the body's own Efficiency nodes. */
+  private baseCooldown(abilityId: string): number {
+    const p = this.arena.player;
+    return BASE_COOLDOWNS[abilityId] * p.cooldownMult * (p.focusCooldown?.(abilityId) ?? 1);
+  }
 
   private lvl(body: BodyState, id: string): number { return body.levels[id] ?? 0; }
 
@@ -757,20 +791,21 @@ export class GrowthKit {
   private shaveCooldown(abilityId: string): void {
     const factor = this.cdFactor(abilityId, this.fighterBody) * this.assistCdMult();
     if (factor >= 1) return;
-    const base = BASE_COOLDOWNS[abilityId];
-    if (!base) return;
-    this.arena.player.reduceCooldown(abilityId, base * this.arena.player.cooldownMult * (1 - factor));
+    if (!BASE_COOLDOWNS[abilityId]) return;
+    this.arena.player.reduceCooldown(abilityId, this.baseCooldown(abilityId) * (1 - factor));
   }
 
   private bacteriumDamage(body: BodyState, owner: Owner): number {
     const base = BACT_DAMAGE + 3 * this.lvl(body, 'teeth') + 4 * this.lvl(body, 'more-teeth');
-    return Math.round(base * (body.variant === 'red' ? VARIANT_DMG_MULT : 1) * this.dmgBoost(owner) * this.cloneGraftMult(body));
+    return Math.round(base * (body.variant === 'red' ? VARIANT_DMG_MULT : 1) * this.dmgBoost(owner) * this.bodyMult(body, owner)
+      * (this.arena.hasFocus(owner, 'growth-epidemic') ? EPIDEMIC_BACT : 1));
   }
 
-  /** Splice's Graft: a grafted clone's attacks hit harder (keyed by the body it fights with). */
-  private cloneGraftMult(body: BodyState): number {
+  /** What the attacking body is worth: Splice's Graft on a clone, and Colony's clones over its own body. */
+  private bodyMult(body: BodyState, owner: Owner): number {
     const c = this.clones.find((o) => o.body === body);
-    return c ? graftDamageMult(c) : 1;
+    const colony = this.arena.hasFocus(owner, 'growth-colony');
+    return c ? graftDamageMult(c) * (colony ? COLONY_CLONE_DMG : 1) : colony ? COLONY_OWN_DMG : 1;
   }
 
   private dnaThreshold(owner: Owner): number {
@@ -1488,7 +1523,7 @@ export class GrowthKit {
     if (!taken('r') && Phaser.Input.Keyboard.JustDown(rKey)) this.castChargeable('growth-virus', time, mouseX, mouseY);
     if (!taken('f') && Phaser.Input.Keyboard.JustDown(fKey)) this.castChargeable('spore-spray', time, mouseX, mouseY);
     if (!taken('q') && Phaser.Input.Keyboard.JustDown(qKey)) {
-      if (this.playerDna < AUX_COST) {
+      if (this.playerDna < this.auxCost('player')) {
         this.floatText(player.x, player.y - 30, 'Not enough DNA', '#ff6666');
       } else if (this.cloneSlotsFull('player')) {
         this.floatText(player.x, player.y - 30, 'Clone already active', '#ff6666');
@@ -1630,7 +1665,7 @@ export class GrowthKit {
   doAuxiliaryGrowth(tx: number, ty: number, owner: Owner): void {
     const fighter = this.fighterOf(owner);
     const dna = owner === 'player' ? this.playerDna : this.npcDna;
-    if (dna < AUX_COST) {
+    if (dna < this.auxCost(owner)) {
       this.floatText(fighter.x, fighter.y - 30, 'Not enough DNA', '#ff6666');
       return;
     }
@@ -1638,7 +1673,7 @@ export class GrowthKit {
       this.floatText(fighter.x, fighter.y - 30, 'Clone already active', '#ff6666');
       return;
     }
-    if (owner === 'player') this.playerDna -= AUX_COST; else this.npcDna -= AUX_COST;
+    if (owner === 'player') this.playerDna -= this.auxCost(owner); else this.npcDna -= this.auxCost(owner);
 
     const { scene } = this.arena;
     const nx = Phaser.Math.Clamp(tx, 40, scene.scale.width - 40);
@@ -1774,13 +1809,21 @@ export class GrowthKit {
     const b = this.fighterBody;
     if (this.lvl(b, 'chitin-shell') > 0 && b.chitinUp) p.setTint(CHITIN_TINT);
     else if (b.variant) p.setTint(VARIANT_COLORS[b.variant]);
-    else p.clearTint();
+    else this.plainTint(p, 'player');
+  }
+
+  /** A body with nothing special on it: its own green, or the focus's hue when there is one. */
+  private plainTint(body: Phaser.GameObjects.Sprite, owner: Owner): void {
+    const focused = ['growth-epidemic', 'growth-thicket', 'growth-colony'].some((id) => this.arena.hasFocus(owner, id));
+    if (!focused) { body.clearTint(); return; }
+    const lit = this.col(owner)(0xaadd44), dark = this.col(owner)(0x557711);
+    body.setTintFill(lit, lit, dark, dark);
   }
 
   private applyCloneTint(c: Clone): void {
     if (this.lvl(c.body, 'chitin-shell') > 0 && c.body.chitinUp) c.sprite.setTint(CHITIN_TINT);
     else if (c.body.variant) c.sprite.setTint(VARIANT_COLORS[c.body.variant]);
-    else c.sprite.clearTint();
+    else this.plainTint(c.sprite, c.owner);
   }
 
   // ── AI query helpers ──────────────────────────────────────────────────
@@ -1807,7 +1850,7 @@ export class GrowthKit {
     if (charges >= SWEAT_MAX_CHARGES) return 1;
     const start = isR ? b.sweatRStart : b.sweatFStart;
     if (start === 0) return 0;
-    const cd = BASE_COOLDOWNS[abilityId] * this.arena.player.cooldownMult * this.cdFactor(abilityId, b);
+    const cd = this.baseCooldown(abilityId) * this.cdFactor(abilityId, b);
     return Phaser.Math.Clamp((time - start) / cd, 0, 1);
   }
 
@@ -2227,7 +2270,7 @@ export class GrowthKit {
 
   private virusHitDamage(owner: Owner, srcBody: BodyState): number {
     const base = VIRUS_DAMAGE + 2 * this.lvl(srcBody, 'viral-spikes');
-    return Math.round(base * (srcBody.variant === 'red' ? VARIANT_DMG_MULT : 1) * this.dmgBoost(owner) * this.cloneGraftMult(srcBody));
+    return Math.round(base * (srcBody.variant === 'red' ? VARIANT_DMG_MULT : 1) * this.dmgBoost(owner) * this.bodyMult(srcBody, owner));
   }
 
   /** Virus perk: a plague strain runs longer and coughs more often than a plain infection. */
@@ -2242,6 +2285,7 @@ export class GrowthKit {
   private infect(target: Fighter, owner: Owner, srcBody: BodyState, time: number, durationMs = INFECT_DURATION): void {
     // Only the stock infection is stretched — Pandemic's short reseed keeps its own clock.
     if (durationMs === INFECT_DURATION && this.hasVirusPerk(owner)) durationMs = PERK_VIRUS_INFECT_DURATION;
+    if (durationMs === INFECT_DURATION && this.arena.hasFocus(owner, 'growth-epidemic')) durationMs = EPIDEMIC_INFECT_MS;
     const existing = this.infections.find((inf) => inf.target === target && inf.owner === owner);
     if (existing) {
       existing.until = Math.max(existing.until, time + durationMs);
@@ -2279,7 +2323,8 @@ export class GrowthKit {
     const t = inf.target;
     const dropDmg = Math.round((FLOOR_VIRUS_DAMAGE + 2 * this.lvl(inf.srcBody, 'viral-spikes'))
       * (inf.srcBody.variant === 'red' ? VARIANT_DMG_MULT : 1));
-    const expelCount = this.hasVirusPerk(inf.owner) ? PERK_VIRUS_EXPEL_COUNT : INFECT_EXPEL_COUNT;
+    const expelCount = this.hasVirusPerk(inf.owner) ? PERK_VIRUS_EXPEL_COUNT
+      : this.arena.hasFocus(inf.owner, 'growth-epidemic') ? EPIDEMIC_EXPEL : INFECT_EXPEL_COUNT;
     for (let k = 0; k < expelCount; k++) {
       const ang = Math.random() * Math.PI * 2;
       const dist = 40 + Math.random() * 70;
@@ -2373,7 +2418,8 @@ export class GrowthKit {
     // A spray, not a throw: hands forward along the aim, jetting spores out ahead.
     this.avatarOf(owner)?.play('sweep', aim);
     if (!this.monkey(owner)) this.fx(owner).sporeJet(ox, oy, aim, 90, 5, tonesFor(owner));
-    const count = SPORE_COUNT + this.lvl(srcBody, 'gut-bacteria');
+    const count = SPORE_COUNT + this.lvl(srcBody, 'gut-bacteria')
+      + (this.arena.hasFocus(owner, 'growth-thicket') ? THICKET_EXTRA_SPORES : 0);
     const gutTier = this.lvl(srcBody, 'gut-bacteria');
     const spikedTier = this.lvl(srcBody, 'spiked-spores');
     for (let i = 0; i < count; i++) {
@@ -2403,9 +2449,10 @@ export class GrowthKit {
   ): void {
     if (this.spores.length >= SPORE_MAX_COUNT) return;
     const { scene } = this.arena;
+    const hp = SPORE_BASE_HP * (this.arena.hasFocus(owner, 'growth-thicket') ? THICKET_SPORE_HP : 1);
     this.spores.push({
       gfx: scene.add.graphics().setDepth(5), owner, spikedTier, gutTier, x, y,
-      hp: SPORE_BASE_HP, maxHp: SPORE_BASE_HP,
+      hp, maxHp: hp,
       spawnedAt: time, matured: false, noBlast,
     });
     // The sac isn't placed — it erupts out of the floor. (A bloon just appears, inflated.)
@@ -2423,8 +2470,9 @@ export class GrowthKit {
     for (let i = this.spores.length - 1; i >= 0; i--) {
       const s = this.spores[i];
       const age = time - s.spawnedAt;
+      const life = this.sporeLife(s.owner);
 
-      if (age >= SPORE_LIFESPAN || s.hp <= 0) {
+      if (age >= life || s.hp <= 0) {
         if (s.hp <= 0 && this.monkey(s.owner)) {
           this.monkeyAnims.pop(s.x, s.y, this.sporeRadius(s), bloonColor(1));
         } else if (s.hp <= 0) {
@@ -2466,7 +2514,7 @@ export class GrowthKit {
 
       const radius = this.sporeRadius(s);
       s.gfx.clear();
-      s.gfx.setAlpha(age > SPORE_LIFESPAN - 1000 ? (SPORE_LIFESPAN - age) / 1000 : 1);
+      s.gfx.setAlpha(age > life - 1000 ? (life - age) / 1000 : 1);
       if (this.monkey(s.owner)) {
         // A bloon: its colour is its health, so a hit that drops a layer pops one off.
         const layer = bloonLayer(s.hp);
@@ -2515,9 +2563,22 @@ export class GrowthKit {
       for (const t of this.targetsOf(owner)) {
         if (!t.active || t.hp <= 0) continue;
         if (t.soulWalking) continue; // Bind's Blackened Eyes walks through.
+        if (this.arena.hasFocus(owner, 'growth-thicket')) this.stingFromSpores(owner, t, walls);
         blockOutOfCircles(this.arena.scene, t, walls);
       }
     }
+  }
+
+  /** Thicket: standing up against a spore hurts. */
+  private stingFromSpores(owner: Owner, t: Fighter, walls: Array<{ x: number; y: number; r: number }>): void {
+    const now = this.arena.scene.time.now;
+    if (now < (this.stungAt.get(t) ?? 0)) return;
+    const w = walls.find((c) => Phaser.Math.Distance.Between(c.x, c.y, t.x, t.y) <= c.r + 6);
+    if (!w) return;
+    this.stungAt.set(t, now + THICKET_STING_MS);
+    t.takeDamage(THICKET_STING, { sourceX: w.x, sourceY: w.y });
+    this.arena.spawnHitFlash(t.x, t.y, this.col(owner)(GROWTH.lime));
+    this.registerDamage(owner, t, THICKET_STING);
   }
 
   /** Crawling spores are solid to each other — they jostle apart instead of stacking up. */
@@ -2763,9 +2824,8 @@ export class GrowthKit {
   private updateSweatCharges(time: number): void {
     const b = this.fighterBody;
     if (this.lvl(b, 'sweating') <= 0) return;
-    const p = this.arena.player;
-    const rCd = BASE_COOLDOWNS['growth-virus'] * p.cooldownMult * this.cdFactor('growth-virus', b);
-    const fCd = BASE_COOLDOWNS['spore-spray'] * p.cooldownMult * this.cdFactor('spore-spray', b);
+    const rCd = this.baseCooldown('growth-virus') * this.cdFactor('growth-virus', b);
+    const fCd = this.baseCooldown('spore-spray') * this.cdFactor('spore-spray', b);
     if (b.sweatR < SWEAT_MAX_CHARGES) {
       if (b.sweatRStart === 0) b.sweatRStart = time;
       if (time - b.sweatRStart >= rCd) {
@@ -2886,7 +2946,7 @@ export class GrowthKit {
   private updateNests(time: number, delta: number): void {
     for (let i = this.nests.length - 1; i >= 0; i--) {
       const n = this.nests[i];
-      n.hp = Math.min(NEST_MAX_HP, n.hp + (NEST_HEAL_PER_SEC * delta) / 1000);
+      n.hp = Math.min(NEST_MAX_HP, n.hp + (NEST_HEAL_PER_SEC * (this.arena.hasFocus(n.owner, 'growth-colony') ? COLONY_NEST_RATE : 1) * delta) / 1000);
       const ratio = n.hp / NEST_MAX_HP;
       const grow = Math.min(1, (time - n.spawnAt) / 300);
       n.gfx.clear();
@@ -2914,7 +2974,8 @@ export class GrowthKit {
       body.variant = variants[Math.floor(Math.random() * variants.length)];
     }
     const maturity = body.levels[GROWTH_CLONE_MATURITY_ID] ?? 0;
-    const maxHp = CLONE_BASE_MAX_HP + GROWTH_CLONE_MATURITY_HP_PER_TIER * maturity;
+    const maxHp = Math.round((CLONE_BASE_MAX_HP + GROWTH_CLONE_MATURITY_HP_PER_TIER * maturity)
+      * (this.arena.hasFocus(owner, 'growth-colony') ? COLONY_CLONE_HP : 1));
     const healthBar = new HealthBar(scene, maxHp);
     healthBar.update(x, y, maxHp);
     const clone: Clone = {

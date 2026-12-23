@@ -4,7 +4,7 @@ A focus is one part of an element's kit to build a whole playstyle on: it pushes
 several other stats down to pay for it, and turns everything the element draws to its own hue. One per element.
 They replaced perks on 2026-12-22. **Cheat mode only for now** (`focusesLive()` in `src/data/Focuses.ts`).
 
-Done: Fire, Water, Life, Air, Earth (three each). An element with no entries simply shows no focus UI.
+Done: Fire, Water, Life, Air, Earth, Oil, Shadow, Ice, Growth, Crystal (three each). Next in recipe order: Soul, Hunt, Time, Gravity, Creation. An element with no entries simply shows no focus UI.
 
 ## Where things live
 
@@ -25,6 +25,10 @@ Done: Fire, Water, Life, Air, Earth (three each). An element with no entries sim
 - A focus only counts while its element is the live one, so Splice, Mirror and tag swaps are safe.
 - Bots roll one at difficulty 4 and up (`rollNpcFocus`). A focus that changes *when* an ability is worth casting needs
   its opportunity taught to the bot in the kit, as Bramble does in `npcSwingTarget` / `npcPlantPlan`.
+  If the bot never casts the ability the focus is built on (Oil's train, Crystal's gates), mark it `playerOnly` and bots won't roll it.
+- Anything that multiplies per bounce, pass or stack needs a ceiling under a focus: Crystal's shards ran away to thousands of damage
+  when a bot filled the arena with mirrors (`bounceDamage`).
+- `Fighter.focusCooldown` is applied inside `Fighter`; a kit that computes a cooldown of its own (Growth's `baseCooldown`) must apply it too.
 
 ## Adding an element
 
@@ -34,7 +38,8 @@ Done: Fire, Water, Life, Air, Earth (three each). An element with no entries sim
 3. Behaviour in the kit. Registered kits already have `this.api.hasFocus`; a legacy kit's `ArenaApi` needs it added.
 4. In `.verify-focuses.mjs`: one check per focus that its main effect works, and one screenshot for the tint. Run it
    for the new elements only, and don't re-run what passed. Bot fights (`PART=bot`) only for a focus that changes how
-   the bot plays.
+   the bot plays;
+   `FOCUS=<name>` runs one of the three. To judge a bot's damage, step `Date.now()` along with the game clock, or it barely casts.
 
 ## Retired perks
 

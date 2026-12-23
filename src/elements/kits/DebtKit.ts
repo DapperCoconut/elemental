@@ -841,6 +841,18 @@ export class DebtKit implements KitModule {
     }
   }
 
+  /** Ruin's spikes and Gravity's Harvest: enemy hitmen, helicopter and tank in the circle are lost. */
+  purgeSummons(x: number, y: number, radius: number, exceptOwner: Owner, report?: (px: number, py: number) => void): number {
+    let n = 0;
+    const owner: Owner = exceptOwner === 'player' ? 'npc' : 'player';
+    const { squad, heli, tank } = this.side(owner);
+    const kill = (unit: string, i: number, px: number, py: number): void => { n++; report?.(px, py); this.killUnit(owner, unit, i); };
+    squad?.hitmen.forEach((h, i) => { if (!h.dead && Math.hypot(h.x - x, h.y - y) <= radius + HITMAN_R) kill('h', i, h.x, h.y); });
+    if (heli && !heli.crashAt && Math.hypot(heli.x - x, heli.y - y) <= radius + HELI_R) kill('c', 0, heli.x, heli.y);
+    if (tank && Math.abs(tank.x - x) <= TANK_L + radius && Math.abs(tank.y - y) <= TANK_W + radius) kill('t', 0, tank.x, tank.y);
+    return n;
+  }
+
   /**
    * Splice's Graft on the Hessians. An enemy hitman in the circle defects to the caster's squad (a
    * copy joins the end of it, the original is marked dead in place so both sims' unit indices stay

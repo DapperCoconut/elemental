@@ -98,6 +98,21 @@ const TURRET_COLOR = OIL.teal;
 /** Hold Click: one hitscan shot this often. */
 const ARM_LASER_INTERVAL_MS = 110;
 const ARM_LASER_DAMAGE = 2;
+/** Focuses: how much longer the gun waits between shots. */
+const SWARM_ARM_INTERVAL = 2;
+const EXPRESS_ARM_INTERVAL = 1.65;
+/** Swarm focus: extra airframes, and how long one takes to build with the button held. */
+const SWARM_EXTRA_DRONES = 3;
+const SWARM_BUILD_MS = 500;
+/** Wildfire and Express: the most drones either can keep up. */
+const FEW_DRONES = 3;
+/** Wildfire focus: what a lit puddle's tick and the burn it leaves are worth. */
+const WILDFIRE_PUDDLE_TICK = 3;
+const WILDFIRE_BURN_TICK = 5;
+/** Express focus: how long the train runs, and how fast and hard it starts. */
+const EXPRESS_TRAIN_MS = 10000;
+const EXPRESS_TRAIN_SPEED = 1.3;
+const EXPRESS_TRAIN_DMG = 1.5;
 const ARM_LASER_RANGE = 560;
 /** An oil puddle's reach and how long it stands (the codex previews read these too). */
 export const OIL_PUDDLE_RADIUS = 60;
@@ -136,6 +151,8 @@ export interface OilArenaApi {
   get enemies(): Fighter[];
   get isInvasion(): boolean;
   isTargetable(f: Fighter): boolean;
+  /** The opponent is driven by the local AI rather than replayed from a peer. */
+  readonly npcAutonomous: boolean;
   get nukeChanneling(): boolean;
   set nukeChanneling(v: boolean);
   get nukeChannelEnd(): number;
@@ -146,6 +163,7 @@ export interface OilArenaApi {
   set npcNukeChannelEnd(v: number);
   hasUpgrade(slot: string): boolean;
   hasPerk(owner: 'player' | 'npc', perkId: string): boolean;
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   spawnHitFlash(x: number, y: number, color: number): void;
   showFloatingText(x: number, y: number, text: string, color: string): void;
   damagePlayerTargets(cx: number, cy: number, radius: number, damage: number, color: number): void;
@@ -568,6 +586,15 @@ export class OilKit {
 
   getPlayerDroneCount(): number { return this.playerDrones.length; }
   getNpcDroneCount(): number { return this.npcDrones.length; }
+  /** The most drones a side can keep up: six for a player, four for a bot, more or fewer by focus. */
+  droneCap(owner: 'player' | 'npc'): number {
+    if (this.arena.hasFocus(owner, 'oil-wildfire') || this.arena.hasFocus(owner, 'oil-express')) return FEW_DRONES;
+    return (owner === 'player' ? 6 : 4) + (this.arena.hasFocus(owner, 'oil-swarm') ? SWARM_EXTRA_DRONES : 0);
+  }
+  private armInterval(owner: 'player' | 'npc'): number {
+    return ARM_LASER_INTERVAL_MS * (this.arena.hasFocus(owner, 'oil-swarm') ? SWARM_ARM_INTERVAL
+      : this.arena.hasFocus(owner, 'oil-express') ? EXPRESS_ARM_INTERVAL : 1);
+  }
   isPlayerOverdriving(): boolean { return this.playerOverdriveActive; }
   isPlayerTrainActive(): boolean { return this.playerTrainActive; }
 
@@ -635,10 +662,11 @@ export class OilKit {
           this.holdModeActive = true;
           this.holdDroneAccum = 500; // first spawn at 0.5s after hold threshold
         }
+        const buildMs = this.arena.hasFocus('player', 'oil-swarm') ? SWARM_BUILD_MS : 1000;
         this.holdDroneAccum += delta;
-        if (this.holdDroneAccum >= 1000) {
-          this.holdDroneAccum -= 1000;
-          if (this.playerDrones.length < 6) this.arena.broadcastMasteryCast('oil-spawn');
+        if (this.holdDroneAccum >= buildMs) {
+          this.holdDroneAccum -= buildMs;
+          if (this.playerDrones.length < this.droneCap('player')) this.arena.broadcastMasteryCast('oil-spawn');
           this.doSpawnDrone('player');
         }
       }
@@ -823,7 +851,7 @@ export class OilKit {
     const g = this.guns[owner];
     g.triggerAt = now;
     if (Date.now() < f.disarmedUntil || Date.now() < f.chickenUntil) return;
-    if (now < g.ventUntil || now - g.lastShotAt < ARM_LASER_INTERVAL_MS) return;
+    if (now < g.ventUntil || now - g.lastShotAt < this.armInterval(owner)) return;
     const ang = this.aimFrom(f, tx, ty);
     // The beam stops at the cursor: its reach is the cursor's distance past the emitter.
     const hand = this.armGunHand(owner, ang);
@@ -1077,7 +1105,7 @@ export class OilKit {
   private updateDroneOrbits(drones: Drone[], caster: Fighter, owner: 'player' | 'npc', time: number, delta: number): void {
     const count = drones.length;
     const orbitR = Math.max(60, 40 + count * 8);
-    const maxDrones = owner === 'player' ? 6 : 4;
+    const maxDrones = this.droneCap(owner);
 
     // Advance shared base angle so all drones rotate together
     if (owner === 'player') {
@@ -1210,7 +1238,7 @@ export class OilKit {
   doSpawnDrone(owner: 'player' | 'npc'): void {
     const drones = owner === 'player' ? this.playerDrones : this.npcDrones;
     const caster = owner === 'player' ? this.arena.player : this.arena.npc;
-    const maxDrones = owner === 'player' ? 6 : 4;
+    const maxDrones = this.droneCap(owner);
     if (drones.length >= maxDrones) return;
     const count = drones.length;
     const spawnAngle = (count / maxDrones) * Math.PI * 2;
@@ -1392,7 +1420,7 @@ export class OilKit {
     const caster = drone.owner === 'player' ? this.arena.player : this.arena.npc;
     this.dropDetachedDrone(drone);
     if (!drone.gfx.active) return;
-    const maxDrones = drone.owner === 'player' ? 6 : 4;
+    const maxDrones = this.droneCap(drone.owner);
     if (drones.length >= maxDrones) { drone.gfx.destroy(); return; }
     drone.busyUntil = this.arena.scene.time.now + 420;
     drone.overcharged = false;
@@ -1873,6 +1901,7 @@ export class OilKit {
   private shootPuddleAlight(puddle: OilPuddle): void {
     if (puddle.ignited) return;
     this.ignitePuddle(puddle);
+    if (this.arena.hasFocus(puddle.owner, 'oil-wildfire')) return; // Wildfire: it burns its whole life.
     const now = this.arena.scene.time.now;
     puddle.expiresAt = now + (puddle.expiresAt - now) * 0.5;
   }
@@ -1880,6 +1909,7 @@ export class OilKit {
   private updateOilPuddles(puddles: OilPuddle[], time: number, delta: number, owner: 'player' | 'npc'): void {
     const enemy = owner === 'player' ? this.arena.npc : this.arena.player;
     const tint = owner === 'player' ? this.pcol : this.ncol;
+    const wildfire = this.arena.hasFocus(owner, 'oil-wildfire');
 
     for (let pi = puddles.length - 1; pi >= 0; pi--) {
       const p = puddles[pi];
@@ -1924,8 +1954,14 @@ export class OilKit {
         p.igniteTickAccum += delta;
         if (p.igniteTickAccum >= 300) {
           p.igniteTickAccum -= 300;
+          // Wildfire: fire runs into any puddle this one touches.
+          if (wildfire) {
+            for (const q of puddles) {
+              if (!q.ignited && Phaser.Math.Distance.Between(p.x, p.y, q.x, q.y) <= p.radius + q.radius) this.ignitePuddle(q);
+            }
+          }
           if (inPuddle) {
-            enemy.takeDamage(2, { source: p, sourceX: p.x, sourceY: p.y, dot: true });
+            enemy.takeDamage(wildfire ? WILDFIRE_PUDDLE_TICK : 2, { source: p, sourceX: p.x, sourceY: p.y, dot: true });
             this.arena.spawnHitFlash(enemy.x, enemy.y, OIL.flame);
           }
         }
@@ -1942,19 +1978,20 @@ export class OilKit {
 
   private updateOilyBurn(time: number, delta: number, owner: 'player' | 'npc'): void {
     const target = owner === 'player' ? this.arena.player : this.arena.npc;
+    const tick = this.arena.hasFocus(owner === 'player' ? 'npc' : 'player', 'oil-wildfire') ? WILDFIRE_BURN_TICK : 3;
     if (target.oilyBurnUntil > time) {
       if (owner === 'player') {
         this.playerOilyBurnAccum += delta;
         if (this.playerOilyBurnAccum >= 500) {
           this.playerOilyBurnAccum -= 500;
-          target.takeDamage(3, { dot: true });
+          target.takeDamage(tick, { dot: true });
           this.arena.spawnHitFlash(target.x, target.y, OIL.flame);
         }
       } else {
         this.npcOilyBurnAccum += delta;
         if (this.npcOilyBurnAccum >= 500) {
           this.npcOilyBurnAccum -= 500;
-          target.takeDamage(3, { dot: true });
+          target.takeDamage(tick, { dot: true });
           this.arena.spawnHitFlash(target.x, target.y, OIL.flame);
         }
       }
@@ -2525,15 +2562,16 @@ export class OilKit {
     if (owner !== 'player') return; // NPC doesn't train morph
     const time = this.arena.scene.time.now;
     this.playerTrainActive = true;
-    this.playerTrainEndsAt = time + TRAIN_MS;
+    const express = this.arena.hasFocus('player', 'oil-express');
+    this.playerTrainEndsAt = time + (express ? EXPRESS_TRAIN_MS : TRAIN_MS);
     this.playerTrainDirX = 1;
     this.playerTrainDirY = 0;
     this.playerTrainSegments = [];
     this.playerTrainPosHistory = [];
     this.playerTrainPuddleAccum = 0;
     this.playerTrainHitAccum = 0;
-    this.trainSpeedBonus = 1;
-    this.trainDamageMult = 1;
+    this.trainSpeedBonus = express ? EXPRESS_TRAIN_SPEED : 1;
+    this.trainDamageMult = express ? EXPRESS_TRAIN_DMG : 1;
     this.playerTrainGfx = this.arena.scene.add.graphics().setDepth(9);
     // Q+ Convoy: two of the three specials, in a random order; the oil car always rides last.
     this.convoy = this.arena.hasUpgrade('q')
@@ -3127,7 +3165,11 @@ export class OilKit {
 
   // ── NPC dispatchers (called from buildNpcContext) ─────────────────────────
 
-  doNpcSpawnDrone(): void { this.doSpawnDrone('npc'); }
+  doNpcSpawnDrone(): void {
+    this.doSpawnDrone('npc');
+    // Swarm: a bot builds on a cooldown rather than by holding a button, so twice as fast is two at a time.
+    if (this.arena.npcAutonomous && this.arena.hasFocus('npc', 'oil-swarm')) this.doSpawnDrone('npc');
+  }
 
   doNpcCommandDrones(tx: number, ty: number): void { this.doCommandDrones(tx, ty, 'npc'); }
 

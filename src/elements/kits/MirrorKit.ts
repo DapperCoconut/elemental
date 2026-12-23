@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { splashOf, type Fighter } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
+import { cloneProjectile } from '../../combat/CloneProjectile';
 import { Sfx } from '../../audio';
 import type { Ability, CastContext } from '../Ability';
 import { BaseAvatar, TAU } from './ElementVisuals';
@@ -283,7 +284,6 @@ export class MirrorKit implements KitModule {
   /** Fighters wired to `'cast'`, so a restart never double-subscribes. */
   private wired = new WeakSet<Fighter>();
   /** Keys a plain Projectile is born with — anything else on a trunk is a kit's extra, and copied. */
-  private baseKeys: Set<string> | null = null;
   /** >0 while the kit itself is casting (a re-cast or an alteration's extra) — those are not stolen casts. */
   private selfCasting = 0;
 
@@ -554,60 +554,10 @@ export class MirrorKit implements KitModule {
     return n + this.shards.filter((s) => s.owner === owner && !s.dead).length;
   }
 
-  /** Every own key a fresh Projectile is born with; the rest on a trunk are a kit's extras. */
-  private projectileBaseKeys(src: Projectile): Set<string> {
-    if (this.baseKeys) return this.baseKeys;
-    const probe = new Projectile(this.api.scene, -9999, -9999, src.texture.key, 0, true);
-    this.baseKeys = new Set(Object.keys(probe));
-    probe.destroy();
-    for (const k of ['body', 'data', 'input', 'scene', 'displayList', 'parentContainer', 'preFX', 'postFX']) this.baseKeys.add(k);
-    return this.baseKeys;
-  }
-
   /** A split-off: the trunk's look, flags, hit override and extras, flying along `ang`. */
   private cloneProjectile(src: Projectile, x: number, y: number, ang: number, speed: number, damage: number): Projectile | null {
-    const scene = this.api.scene;
-    if (!src.texture) return null;
-    const c = new Projectile(scene, x, y, src.texture.key, chanceRound(damage), src.isFromPlayer);
-    if (src.frame?.name !== undefined && src.frame.name !== '__BASE') c.setFrame(src.frame.name);
-    const base = this.projectileBaseKeys(src);
-    const rec = src as unknown as Record<string, unknown>;
-    const out = c as unknown as Record<string, unknown>;
-    for (const k of Object.keys(rec)) {
-      if (base.has(k) || k.startsWith('_')) continue;
-      const v = rec[k];
-      // Numbers, strings, flags, callbacks and data are the effects; anything that lives in the
-      // scene (a trail, a timer, a tween) belongs to the original. Collections are copied, so a
-      // split-off skips whoever the trunk already went through but does not write into its list.
-      if (v === null || typeof v !== 'object') { out[k] = v; continue; }
-      if (v instanceof Phaser.GameObjects.GameObject || v instanceof Phaser.Time.TimerEvent || v instanceof Phaser.Tweens.Tween) continue;
-      if (v instanceof Set) out[k] = new Set(v);
-      else if (v instanceof Map) out[k] = new Map(v);
-      else if (Array.isArray(v)) out[k] = [...v];
-      else if (Object.getPrototypeOf(v) === Object.prototype) out[k] = { ...(v as object) };
-      else out[k] = v;
-    }
-    c.isPowered = src.isPowered;
-    c.perkBoost = src.perkBoost;
-    c.isHeal = src.isHeal;
-    c.portalUsed = src.portalUsed;
-    c.ruinRusted = src.ruinRusted;
-    c.hitOverride = src.hitOverride;
-    const data = src.data?.getAll?.();
-    if (data) for (const [k, v] of Object.entries(data)) c.setData(k, v);
-    c.setScale(src.scaleX * 0.85, src.scaleY * 0.85);
-    c.setAlpha(src.alpha);
-    c.setBlendMode(src.blendMode);
-    c.setDepth(src.depth);
-    if (src.isTinted) c.setTint(src.tintTopLeft, src.tintTopRight, src.tintBottomLeft, src.tintBottomRight);
-    const srcBody = src.body as Phaser.Physics.Arcade.Body | null;
-    const srcAng = srcBody ? Math.atan2(srcBody.velocity.y, srcBody.velocity.x) : ang;
-    c.setRotation(src.rotation + (ang - srcAng));
-    this.api.projectiles.add(c);
-    const body = c.body as Phaser.Physics.Arcade.Body | null;
-    if (body && srcBody) body.setAllowGravity(srcBody.allowGravity);
-    c.launch(Math.cos(ang) * speed, Math.sin(ang) * speed);
-    this.known.add(c);
+    const c = cloneProjectile(this.api.scene, this.api.projectiles, src, x, y, ang, speed, chanceRound(damage), 0.85);
+    if (c) this.known.add(c);
     return c;
   }
 
@@ -1233,7 +1183,6 @@ export class MirrorKit implements KitModule {
     this.fx = [];
     this.known = new WeakSet();
     this.wired = new WeakSet();
-    this.baseKeys = null;
     this.selfCasting = 0;
     this.copyLive = false;
     this.carrying = null;

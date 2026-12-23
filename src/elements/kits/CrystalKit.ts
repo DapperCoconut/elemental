@@ -78,6 +78,32 @@ export interface CrystalClone {
   dirIndicator: Phaser.GameObjects.Rectangle;
 }
 
+// ── Focuses ───────────────────────────────────────────────────────────────
+
+const BOUNCE_MULT = 1.5;
+/** Ricochet: the bounce, the shard before its first one, the lattice size, the auto-aim cone. */
+const RICOCHET_BOUNCE = 1.8;
+const RICOCHET_UNBOUNCED = 0.6;
+const RICOCHET_NODES = 9;
+const RICOCHET_CONE = Math.PI / 4;
+/** Threshold: what a gate does to an intruder and to a shard, the sprint out of it, the smaller lattice. */
+const THRESHOLD_INTRUDER_DMG = 25;
+const THRESHOLD_SHARD = 1.5;
+const THRESHOLD_SPEED = 1.45;
+const THRESHOLD_NODES = 3;
+/** Mirage: how long the clones stand, what their shards are worth, and what your own are. */
+const TRICK_MS = 12000;
+const MIRAGE_TRICK_MS = 18000;
+const MIRAGE_CLONE_SHARD = 1.5;
+const MIRAGE_OWN_SHARD = 0.65;
+/**
+ * The most a shard can be bounced up to under these two focuses, and what a bot's (half as strong) gets.
+ * Both fill the arena with shards and mirrors, and one caught between two crystals multiplies every pass.
+ */
+const RICOCHET_CAP = 90;
+const MIRAGE_CAP = 60;
+const BOT_CAP = 0.5;
+
 // ── Arena API interface ────────────────────────────────────────────────────
 
 export interface CrystalArenaApi {
@@ -98,6 +124,7 @@ export interface CrystalArenaApi {
   hasNpcUpgrade(slot: string): boolean;
   spawnDamageNumber(x: number, y: number, amount: number): void;
   hasPerk(owner: 'player' | 'npc', perkId: string): boolean;
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   /** Skins: maps a crystal visual color through the owner's skin. */
   crystalColor(owner: 'player' | 'npc', base: number): number;
   /** Equipped skin id for a side, or null. */
@@ -199,6 +226,7 @@ export class CrystalKit {
     frozenUntil?: number;        // Atune: stopped in place until this timestamp, then launches at attuneOwner's cursor/target
     attuneOwner?: 'player' | 'npc';
     bounceCount?: number;        // Mastery: how many times this shard has bounced off a wall or crystal
+    portalBoosted?: boolean;     // Threshold focus: already sharpened by a gate
     resonating?: boolean;        // Resonance: currently passing through the player (fires once per pass)
   }>();
   // Targets already pierced by a given kite, so a single pass can't multi-tick the same enemy
@@ -320,9 +348,45 @@ export class CrystalKit {
   /** Move-speed multiplier from a recent portal teleport: +35% with F+ Portal Boost, +20% without. */
   getPortalSpeedMult(time: number): number {
     if (time >= this.crystalPortalSpeedBuffUntil) return 1;
+    if (this.arena.hasFocus('player', 'crystal-threshold')) return THRESHOLD_SPEED;
     return this.arena.hasUpgrade('f') ? 1.35 : 1.2;
   }
   getNpcCrystalNodeCount(): number { return this.npcCrystalNodes.length; }
+
+  /** Bot, Mirage: the clones are the plan, not a last resort. */
+  npcTrickEager(): boolean { return this.arena.hasFocus('npc', 'crystal-mirage') && this.npcCrystalClones.length === 0; }
+
+  /** Bot, Ricochet: a crystal goes in behind it, square to the player, so a shard thrown at it comes back at them. */
+  npcMirrorSpot(): { x: number; y: number } | null {
+    if (!this.arena.hasFocus('npc', 'crystal-ricochet')) return null;
+    const { npc, player, scene } = this.arena;
+    const a = Math.atan2(npc.y - player.y, npc.x - player.x) + (Math.random() - 0.5) * 0.5;
+    const x = npc.x + Math.cos(a) * 85, y = npc.y + Math.sin(a) * 85;
+    const inside = x > 20 && x < scene.scale.width - 20 && y > 20 && y < scene.scale.height - 20;
+    return inside ? { x, y } : null;
+  }
+
+  /** Bot, Ricochet: a standing crystal that would send a shard on into the player. Side-effect free. */
+  npcBankShot(): { x: number; y: number } | null {
+    if (!this.arena.hasFocus('npc', 'crystal-ricochet')) return null;
+    const { npc, player } = this.arena;
+    let best: { x: number; y: number } | null = null;
+    let bestD = 320;
+    for (const n of this.npcCrystalNodes) {
+      const dx = n.x - npc.x, dy = n.y - npc.y;
+      const d = Math.hypot(dx, dy);
+      if (n.moving || d < 45 || d >= bestD) continue;
+      // Off the mirror's face, as updateKiteProjectiles reflects it, then the auto-aim cone.
+      const nx = Math.cos(n.angleRad), ny = Math.sin(n.angleRad);
+      const dot = (dx * nx + dy * ny) / d;
+      const rx = dx / d - 2 * dot * nx, ry = dy / d - 2 * dot * ny;
+      const px = player.x - n.x, py = player.y - n.y;
+      if ((rx * px + ry * py) / (Math.hypot(px, py) || 1) < Math.cos(RICOCHET_CONE)) continue;
+      best = { x: n.x, y: n.y };
+      bestD = d;
+    }
+    return best;
+  }
 
   reset(): void {
     // Visuals — every GameObject dies with the old scene run, so rebuild lazily in update().
@@ -677,8 +741,9 @@ export class CrystalKit {
         const gate = playerPortals.find((g) => Phaser.Math.Distance.Between(foe.x, foe.y, g.x, g.y) <= 25);
         if (!gate) continue;
         this.portalStunReadyAt.set(foe, time + 3500);
-        foe.takeDamage(CrystalKit.PORTAL_INTRUDER_DMG);
-        this.arena.spawnDamageNumber(foe.x, foe.y - 28, CrystalKit.PORTAL_INTRUDER_DMG);
+        const intruderDmg = this.arena.hasFocus('player', 'crystal-threshold') ? THRESHOLD_INTRUDER_DMG : CrystalKit.PORTAL_INTRUDER_DMG;
+        foe.takeDamage(intruderDmg);
+        this.arena.spawnDamageNumber(foe.x, foe.y - 28, intruderDmg);
         foe.earthStunnedUntil = Math.max(foe.earthStunnedUntil, time + 2000);
         // The gate flares and spits a burst of light into the intruder.
         this.pfx.ring(gate.x, gate.y, 10, 70, gate.hue, 420, 4, 6);
@@ -723,7 +788,7 @@ export class CrystalKit {
     // Portal auto-aim cooldown tint: gray while the laser link is spent, coloured when ready
     if (this.arena.elementId === 'crystal') {
       const portalColors = [CRYSTAL.violet, CRYSTAL.magenta];
-      const onCd = time - this.crystalPortalLaserCooldown < 2000;
+      const onCd = !this.arena.hasFocus('player', 'crystal-threshold') && time - this.crystalPortalLaserCooldown < 2000;
       for (let pi = 0; pi < this.crystalPortals.length; pi++) {
         this.crystalPortals[pi].hue = onCd ? 0x888888 : portalColors[pi % 2];
       }
@@ -850,21 +915,41 @@ export class CrystalKit {
 
   // ── Public do* methods — called from ArenaScene context builders ───────
 
+  /** The caster's own shard, by focus. */
+  private ownShard(owner: 'player' | 'npc', base: number): number {
+    return Math.round(base * (this.arena.hasFocus(owner, 'crystal-ricochet') ? RICOCHET_UNBOUNCED
+      : this.arena.hasFocus(owner, 'crystal-mirage') ? MIRAGE_OWN_SHARD : 1));
+  }
+
+  /** A shard glancing off a wall or a crystal. Ricochet's comes back to full on the first, then climbs faster. */
+  private bounceDamage(proj: Projectile, bounces: number): number {
+    const owner: 'player' | 'npc' = proj.isFromPlayer ? 'player' : 'npc';
+    const ricochet = this.arena.hasFocus(owner, 'crystal-ricochet');
+    const next = Math.round(proj.damage * (ricochet ? RICOCHET_BOUNCE / (bounces === 0 ? RICOCHET_UNBOUNCED : 1) : BOUNCE_MULT));
+    const cap = ricochet ? RICOCHET_CAP : this.arena.hasFocus(owner, 'crystal-mirage') ? MIRAGE_CAP : Infinity;
+    const bot = owner === 'npc' && this.arena.npcAutonomous;
+    return Math.min(next, Math.max(proj.damage, cap * (bot ? BOT_CAP : 1)));
+  }
+
   fireCrystalLaser(isPlayer: boolean, tx: number, ty: number): void {
     const { player, npc } = this.arena;
     const src = isPlayer ? player : npc;
+    const owner: 'player' | 'npc' = isPlayer ? 'player' : 'npc';
+    // Ricochet holds back every unbounced shard, a clone's too, since the first bounce pays it back.
+    const cloneMult = this.arena.hasFocus(owner, 'crystal-mirage') ? MIRAGE_CLONE_SHARD
+      : this.arena.hasFocus(owner, 'crystal-ricochet') ? RICOCHET_UNBOUNCED : 1;
     // Arms jab first so the shard reads as coming out of a hand.
     (isPlayer ? this.playerAvatar : this.npcAvatar)?.play('punch', Math.atan2(ty - src.y, tx - src.x));
     if (isPlayer) {
       const wallBounce = this.arena.hasUpgrade('click');
-      this.spawnKite(player.x, player.y, tx, ty, 15, true, wallBounce);
+      this.spawnKite(player.x, player.y, tx, ty, this.ownShard('player', 15), true, wallBounce);
       for (const cl of this.crystalClones) {
-        this.spawnKite(player.x + cl.offsetX, player.y + cl.offsetY, tx, ty, Math.round(6 * graftDamageMult(cl)), true, wallBounce);
+        this.spawnKite(player.x + cl.offsetX, player.y + cl.offsetY, tx, ty, Math.round(6 * cloneMult * graftDamageMult(cl)), true, wallBounce);
       }
     } else {
-      this.spawnKite(npc.x, npc.y, tx, ty, 8, false, false);
+      this.spawnKite(npc.x, npc.y, tx, ty, this.ownShard('npc', 8), false, false);
       for (const cl of this.npcCrystalClones) {
-        this.spawnKite(npc.x + cl.offsetX, npc.y + cl.offsetY, tx, ty, Math.round(8 * graftDamageMult(cl)), false, false);
+        this.spawnKite(npc.x + cl.offsetX, npc.y + cl.offsetY, tx, ty, Math.round(8 * cloneMult * graftDamageMult(cl)), false, false);
       }
     }
   }
@@ -873,7 +958,9 @@ export class CrystalKit {
     const { player, npc, scene } = this.arena;
     if (isPlayer) {
       const playerNodes = this.crystalNodes.filter((n) => n.owner === 'player');
-      if (playerNodes.length >= 6) {
+      const maxNodes = this.arena.hasFocus('player', 'crystal-ricochet') ? RICOCHET_NODES
+        : this.arena.hasFocus('player', 'crystal-threshold') ? THRESHOLD_NODES : 6;
+      if (playerNodes.length >= maxNodes) {
         // The oldest lance is pushed out of the lattice, and it breaks rather than blinking out.
         if (this.cyborg('player')) this.cyFx().coinPop(playerNodes[0].x, playerNodes[0].y);
         else this.pfx.shatter(playerNodes[0].x, playerNodes[0].y, 44, { shards: 7, dust: 1, duration: 300, splinter: false });
@@ -1025,10 +1112,12 @@ export class CrystalKit {
   }
 
   /** Clone stations in "faces-up" local space: Q+ is a three-clone shield ahead, base two at the flanks. */
-  private static cloneOffsets(shield: boolean): Array<{ x: number; y: number }> {
-    return shield
+  private static cloneOffsets(shield: boolean, mirage: boolean): Array<{ x: number; y: number }> {
+    const base = shield
       ? [{ x: 0, y: -50 }, { x: -40, y: -30 }, { x: 40, y: -30 }]
       : [{ x: -58, y: 0 }, { x: 58, y: 0 }];
+    // Mirage focus: two more, wide of the rest.
+    return mirage ? [...base, { x: -96, y: 26 }, { x: 96, y: 26 }] : base;
   }
 
   activateCrystalTrick(isPlayer: boolean): void {
@@ -1036,10 +1125,10 @@ export class CrystalKit {
     if (isPlayer) {
       for (const cl of this.crystalClones) { cl.sprite.destroy(); cl.hpBar.destroy(); cl.hpBg.destroy(); cl.dirIndicator.destroy(); }
       this.crystalClones = [];
-      this.crystalTrickEnd = scene.time.now + 12000;
+      this.crystalTrickEnd = scene.time.now + (this.arena.hasFocus('player', 'crystal-mirage') ? MIRAGE_TRICK_MS : TRICK_MS);
       // Base offsets in "player-faces-up" local space (y-up = forward)
       // Q+: 3 forward-shield clones; base: 2 side-flanking clones
-      const baseOffsets = CrystalKit.cloneOffsets(this.arena.hasUpgrade('q'));
+      const baseOffsets = CrystalKit.cloneOffsets(this.arena.hasUpgrade('q'), this.arena.hasFocus('player', 'crystal-mirage'));
       const cx = player.x, cy = player.y;
       // Both arms thrust up and hold — the ultimate calls the duplicates into being.
       this.playerAvatar?.play('raise', 0, 900);
@@ -1058,11 +1147,11 @@ export class CrystalKit {
     } else {
       for (const cl of this.npcCrystalClones) { cl.sprite.destroy(); cl.hpBar.destroy(); cl.hpBg.destroy(); cl.dirIndicator.destroy(); }
       this.npcCrystalClones = [];
-      this.npcCrystalTrickEnd = scene.time.now + 12000;
+      this.npcCrystalTrickEnd = scene.time.now + (this.arena.hasFocus('npc', 'crystal-mirage') ? MIRAGE_TRICK_MS : TRICK_MS);
       const ncx = npc.x, ncy = npc.y;
       this.npcAvatar?.play('raise', 0, 900);
       this.nfx.bloom(ncx, ncy, 60, 14, 6, NPC_TONES);
-      for (const off of CrystalKit.cloneOffsets(this.arena.hasNpcUpgrade('q'))) {
+      for (const off of CrystalKit.cloneOffsets(this.arena.hasNpcUpgrade('q'), this.arena.hasFocus('npc', 'crystal-mirage'))) {
         const hpBg = scene.add.rectangle(ncx, ncy - 28, 30, 4, 0x333333).setDepth(12).setVisible(false);
         const hpBar = scene.add.rectangle(ncx - 15, ncy - 28, 30, 4, 0x44aaff).setDepth(13).setOrigin(0, 0.5).setVisible(false);
         const spr = scene.add.graphics().setDepth(11).setPosition(ncx, ncy);
@@ -1150,8 +1239,8 @@ export class CrystalKit {
     else if (v.y > 0 && body.bottom >= b.bottom) { v.y = -v.y; proj.y -= body.bottom - b.bottom; hit = true; }
     if (!hit) return;
     st.wallBounceCharge = false; // one bounce, spent — a corner hit flips both axes but is still one bounce
+    proj.damage = this.bounceDamage(proj, st.bounceCount ?? 0);
     st.bounceCount = (st.bounceCount ?? 0) + 1;
-    proj.damage = Math.round(proj.damage * 1.5);
     this.arena.spawnHitFlash(proj.x, proj.y, CRYSTAL.prism);
     if (this.cyborg('player')) {
       this.cyFx().ricochet(proj.x, proj.y);
@@ -1291,7 +1380,7 @@ export class CrystalKit {
           // been enhanced by a moving mirror (kitePierce), that explosive trail is permanent and
           // survives reflecting off an ordinary stagnant crystal afterward.
           if (!(proj as any).kitePierce) st.trailing = false;
-          proj.damage = Math.round(proj.damage * 1.5); // every crystal hit (bounce or gateway) scales damage, matching prior laser convention
+          proj.damage = this.bounceDamage(proj, st.bounceCount ?? 0); // every crystal hit (bounce or gateway) scales damage, matching prior laser convention
           this.arena.spawnHitFlash(cp.x, cp.y, CRYSTAL.prism);
           // The struck face flares — the single clearest read that a bounce happened.
           if (this.cyborg(node.owner)) this.cyFx().ricochet(cp.x, cp.y, 9, (proj as any).kitePierce || node.moving);
@@ -1318,8 +1407,8 @@ export class CrystalKit {
             dirX -= 2 * dot * nx; dirY -= 2 * dot * ny;
             const rlen = Math.hypot(dirX, dirY) || 1;
             dirX /= rlen; dirY /= rlen;
-            // 30° cone auto-aim snap (same behavior as the old laser bounce), recomputed live
-            const CONE_COS = Math.cos(Math.PI / 6);
+            // 30° cone auto-aim snap (45° with Ricochet), recomputed live
+            const CONE_COS = Math.cos(this.arena.hasFocus(isFromPlayer ? 'player' : 'npc', 'crystal-ricochet') ? RICOCHET_CONE : Math.PI / 6);
             let bestDist = Infinity, bestX = dirX, bestY = dirY;
             const checkPts: { x: number; y: number }[] = [];
             for (const c of allCrystals) if (c !== node) checkPts.push({ x: c.x, y: c.y });
@@ -1358,7 +1447,9 @@ export class CrystalKit {
             proj.setPosition(other.x, other.y);
             const speed = Math.hypot(body.velocity.x, body.velocity.y) || 400;
             const portalCd = isFromPlayer ? this.crystalPortalLaserCooldown : this.npcCrystalPortalLaserCooldown;
-            if (time - portalCd >= 2000) {
+            const threshold = this.arena.hasFocus(isFromPlayer ? 'player' : 'npc', 'crystal-threshold');
+            if (threshold && !st.portalBoosted) { st.portalBoosted = true; proj.damage = Math.round(proj.damage * THRESHOLD_SHARD); }
+            if (threshold || time - portalCd >= 2000) {
               const tdx = target.x - other.x, tdy = target.y - other.y;
               const tlen = Math.hypot(tdx, tdy) || 1;
               body.setVelocity((tdx / tlen) * speed, (tdy / tlen) * speed);

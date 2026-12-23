@@ -40,9 +40,10 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
    Metal, Plasma, Rubber, Magic, Technology, Echo, Fate. (Gunpowder left this list on
    2026-12-14: revamped onto the kit registry with a synergy-first `bot()`; it has no upgrades.
    Time left it the same day: the evolution revamp, `TimeKit.bot()` + `TimeArsenal.bot()`.
-   Gravity left it on 2026-12-18: registered `GravityKit`, upgrades read per owner, synergy-first
-   `bot()` — shatter its own falling meteor over the target, aim dead-on at a flattened target,
-   slam with a loaded orbit, weights on when safe and off when pressed, Cataclysm ring at full.
+   Gravity left it on 2026-12-18 (reworked 2026-12-23): registered `GravityKit`, upgrades and
+   mastery read per owner, synergy-first `bot()` — Pierce is its footwork, reap its own falling
+   meteor over the target, stab a weightless target to launch it, burst or throw a held shot, uproot
+   summons and fire the wrecks, meteors dead-on at a floating or wallbound target.
    Creation left it on 2026-12-19: the crafting revamp, registered `CreationKit`, no upgrades.
    Earth left it on 2026-12-20: registered `EarthKit`, upgrades per owner, synergy-first `bot()` —
    launch a rock lined up on the target (Last Dance: when a wall is behind them, for the pin), Bull

@@ -115,10 +115,11 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
 
   // ── Gravity ──
   'grav-meteor': 'meteor',
-  'grav-crumple': ['black-hole', 1.45, 0.9],
+  'grav-pierce': ['stab', 0.8, 0.6],
   'grav-slam': ['black-hole', 1.2, 0.6],
-  'grav-handicap': ['gravity-slam', 1.6, 0.5],
-  'grav-cataclysm': 'moon-landing',
+  'grav-reap': ['space-slash', 0.85, 0.9],
+  'grav-unbound': 'moon-landing',
+  apocalypse: ['black-hole', 0.8, 0.5],
 
   // ── Sound ──
   'baton': ['drum-hit', 1.6, 0.45],

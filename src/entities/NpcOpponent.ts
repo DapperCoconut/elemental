@@ -197,6 +197,8 @@ export interface NpcAiState {
   npcOilArmLaserReady?: boolean;
   /** Oil: its Shredder is already out (so the bot doesn't waste the cooldown replacing it). */
   npcOilShredderUp?: boolean;
+  /** The most drones the bot can keep up (its focus moves it). */
+  npcOilDroneCap?: number;
   /**
    * Bubble Barrage synergy: the player is wearing 2+ of the bot's bubbles, so a Splash downpour
    * on them hits every bubble too (WaterKit-owned; the puddle tick feeds the bubbles).
@@ -230,8 +232,17 @@ export interface NpcAiState {
   /** Crystal: the slot Crystal Shredder is bound over, so the bot leaves that base ability alone. */
   npcCrystalShredderSlot?: 'r' | 'f' | 'q';
   npcGrowthDna?: number;
+  /** What Auxiliary Growth costs the bot in DNA. */
+  npcGrowthAuxCost?: number;
+  /** Thicket focus: spray spores whenever in reach, not only when hurt. */
+  npcGrowthSporesEager?: boolean;
   npcGrowthHasNestOrClone?: boolean;
   crystalNodeCount?: number;
+  /** Mirage focus: call the clones as soon as they can be paid for. */
+  npcCrystalTrickEager?: boolean;
+  /** Ricochet focus: where the next crystal goes, and a crystal that banks a shard into the player. */
+  npcCrystalMirrorSpot?: { x: number; y: number } | null;
+  npcCrystalBankShot?: { x: number; y: number } | null;
   npcSoulCorpseCount?: number;
   npcSoulAmalgamCount?: number;
   npcSoulGraveCount?: number;
@@ -3827,8 +3838,8 @@ export class NpcOpponent extends Fighter {
         if (this.castAbility('shield-gen', buildContext(sx, sy))) return 'shield-gen';
       }
 
-      // 1. Summon drones (up to 4)
-      if (droneCount < 4) {
+      // 1. Summon drones (up to the kit's cap)
+      if (droneCount < (aiState.npcOilDroneCap ?? 4)) {
         if (this.castAbility('barrel-roll', buildContext(this.x, this.y))) return 'barrel-roll';
       }
 
@@ -3946,14 +3957,14 @@ export class NpcOpponent extends Fighter {
     if (!skipSpecials) {
       // 1. Auxiliary Growth — once enough DNA is banked and no clone/nest yet.
       //    Plant the nest a short way off to the side, like a cursor drop.
-      if ((aiState.npcGrowthDna ?? 0) >= 8 && !aiState.npcGrowthHasNestOrClone) {
+      if ((aiState.npcGrowthDna ?? 0) >= (aiState.npcGrowthAuxCost ?? 8) && !aiState.npcGrowthHasNestOrClone) {
         const nx = this.x + (Math.random() - 0.5) * 140;
         const ny = this.y + (Math.random() - 0.5) * 140;
         if (this.castAbility('auxiliary-growth', buildContext(nx, ny))) return 'auxiliary-growth';
       }
 
       // 2. Spore Spray — defensive wall between us and the target when hurt
-      if (hpRatio < 0.6 && dist < 400) {
+      if ((hpRatio < 0.6 || aiState.npcGrowthSporesEager) && dist < 400) {
         if (this.castAbility('spore-spray', buildContext(sharpX, sharpY))) return 'spore-spray';
       }
 
@@ -4058,7 +4069,7 @@ export class NpcOpponent extends Fighter {
 
     if (!skipSpecials) {
       // 1. Trick of the Light — when low HP
-      if (shredder !== 'q' && hpRatio < 0.55) {
+      if (shredder !== 'q' && (hpRatio < 0.55 || aiState.npcCrystalTrickEager)) {
         if (this.castAbility('crystal-trick', buildContext(this.x, this.y))) return 'crystal-trick';
       }
 
@@ -4071,7 +4082,8 @@ export class NpcOpponent extends Fighter {
       if ((aiState.crystalNodeCount ?? 0) < 3) {
         const ox = (Math.random() - 0.5) * 130;
         const oy = (Math.random() - 0.5) * 130;
-        if (this.castAbility('crystal-place', buildContext(this.x + ox, this.y + oy))) return 'crystal-place';
+        const mirror = aiState.npcCrystalMirrorSpot;
+        if (this.castAbility('crystal-place', buildContext(mirror?.x ?? this.x + ox, mirror?.y ?? this.y + oy))) return 'crystal-place';
       }
 
       // 4. Portal — place occasionally
@@ -4080,6 +4092,10 @@ export class NpcOpponent extends Fighter {
         this.y + (Math.random() - 0.5) * 200,
       ))) return 'crystal-portal';
     }
+
+    // Synergy: off its own crystal and into the player, when the kit says one lines up.
+    const bank = aiState.npcCrystalBankShot;
+    if (bank && this.castAbility('crystal-laser', buildContext(bank.x, bank.y))) return 'crystal-laser';
 
     // Default: Laser Beam — sharp aim
     if (this.castAbility('crystal-laser', buildContext(sharpX, sharpY))) return 'crystal-laser';

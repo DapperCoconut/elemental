@@ -192,6 +192,13 @@ export abstract class BaseAvatar {
     return null;
   }
 
+  /** Every object any live rig in `scene` is drawn with, for a kit taking a picture of the field without its fighters. */
+  static layersIn(scene: Phaser.Scene): Set<Phaser.GameObjects.GameObject> {
+    const out = new Set<Phaser.GameObjects.GameObject>();
+    for (const a of BaseAvatar.rigs) if (a.scene === scene) a.captureInto((o) => { out.add(o); });
+    return out;
+  }
+
   private armObjs: Phaser.GameObjects.Container[] = [];
   private eyeObjs: { white: Phaser.GameObjects.Arc; pupil: Phaser.GameObjects.Arc }[] = [];
   /** Soft under-glow. Separate Graphics from `extras` because one Graphics has one depth. */

@@ -207,6 +207,19 @@ const KICK_MS = 260;
 const MOUNT_RANGE = 34;
 const MOUNT_MS = 6000;
 const MOUNT_DODGE = 0.33;
+// ── Focuses ──
+/** Fracture: how much more each crack takes, and what a Frost Blast's stacks are worth. */
+const FRACTURE_CRACK = 1.6;
+const FRACTURE_BLAST = 0.5;
+/** Summit: the longer, safer hang, the harder rifle, the weaker spike thrown from the ground. */
+const SUMMIT_MOUNT_MS = 10000;
+const SUMMIT_DODGE = 0.5;
+const SUMMIT_RIFLE = 1.4;
+const SUMMIT_SPIKE = 0.7;
+/** Permafrost: how long stacks hold, the wider sculpting cone, the shallower cracks. */
+const PERMAFROST_THAW = 2;
+const PERMAFROST_CONE = 1.6;
+const PERMAFROST_CRACK = 0.5;
 /** Frostmetal Tips (F+). */
 const TIPS_STACK_MS = 3000;
 const DEEP_FREEZE_MS = 6000;
@@ -294,6 +307,7 @@ export interface IceArenaApi {
   /** The opponent's upgrades (a bot's loadout or an online peer's). */
   hasNpcUpgrade(slot: string): boolean;
   hasPerk(owner: Owner, perkId: string): boolean;
+  hasFocus(owner: Owner, focusId: string): boolean;
   /** Skins: maps an ice visual color through the owner's skin. */
   iceColor(owner: Owner, base: number): number;
   applyNpcSpeedMult(factor: number): void;
@@ -791,6 +805,8 @@ export class IceKit {
 
   // ── Projectile hit reactions ────────────────────────────────────────
 
+  private mountDodge(owner: Owner): number { return this.arena.hasFocus(owner, 'ice-summit') ? SUMMIT_DODGE : MOUNT_DODGE; }
+
   /** The npc's ice shot hit the player. */
   onIceSpikeHitPlayer(_time: number, proj?: Projectile): void {
     this.onIceShotHit(this.arena.player, proj ?? null, 'npc');
@@ -809,6 +825,7 @@ export class IceKit {
     const now = this.now();
     const rimed = target.rimeUntil > now;
     this.addFrostStackTo(target);
+    if (this.arena.hasFocus(owner, 'ice-permafrost')) this.addFrostStackTo(target);
     if (rimed) {
       if (target.frostStacks < FROST_CAP) this.addFrostStackTo(target, RIME_CAP);
       else if (++target.rimeHalf >= 2) { target.rimeHalf = 0; this.addFrostStackTo(target, RIME_CAP); }
@@ -846,7 +863,8 @@ export class IceKit {
     const s = this.sides[owner];
     const deep = Math.max(0, Math.min(RIME_CAP, target.frostStacks) - FROST_CAP);
     const amt = Math.round(Math.min(CRACK_MAX, CRACK_BASE + CRACK_STEP * s.crackCombo) * this.dmgMult(owner)
-      * (1 + DEEP_FROST_CRACK_PER_STACK * deep));
+      * (1 + DEEP_FROST_CRACK_PER_STACK * deep)
+      * (this.arena.hasFocus(owner, 'ice-fracture') ? FRACTURE_CRACK : this.arena.hasFocus(owner, 'ice-permafrost') ? PERMAFROST_CRACK : 1));
     s.crackCombo++;
     if (target.netGhost) {
       // Online: their health is theirs to move. They crack it on their own machine; this side
@@ -885,7 +903,8 @@ export class IceKit {
     const s = this.sides[owner];
     const had = s.crackCombo > 0;
     s.crackCombo = 0;
-    for (const t of this.targetsOf(owner)) this.healCracks(t);
+    // Fracture: a miss only costs the streak; what is cracked stays cracked.
+    if (!this.arena.hasFocus(owner, 'ice-fracture')) for (const t of this.targetsOf(owner)) this.healCracks(t);
     if (relay && had && owner === 'player' && this.arena.isOnline) this.arena.broadcast(`${NET}miss`);
   }
 
@@ -945,7 +964,8 @@ export class IceKit {
     const hand = av?.castHand() ?? { x: f.x, y: f.y };
     const fx = this.fx(owner);
     fx.muzzleFrost(hand.x, hand.y, angle, rifle ? 1.4 : 1, 8, s.crackOn);
-    const damage = Math.round((rifle ? RIFLE_DAMAGE : SPIKE_DAMAGE) * this.dmgMult(owner));
+    const summit = this.arena.hasFocus(owner, 'ice-summit');
+    const damage = Math.round((rifle ? RIFLE_DAMAGE * (summit ? SUMMIT_RIFLE : 1) : SPIKE_DAMAGE * (summit ? SUMMIT_SPIKE : 1)) * this.dmgMult(owner));
     const proj = new Projectile(scene, f.x, f.y, 'proj-ice', damage, owner === 'player');
     if (s.crackOn) proj.setTint(ICE.voidBody);
     if (rifle) { proj.setScale(1.35, 0.8); if (!s.crackOn) proj.setTint(ICE.pale); }
@@ -997,7 +1017,7 @@ export class IceKit {
           shards: 8 + stacks * 3, vapor: 1 + Math.floor(stacks / 2), duration: 340 + stacks * 40, isVoid: isBlack,
         });
         if (owner === 'player' && stacks >= 5) this.arena.recordMasteryStat('frostBlast5StackHits', 1);
-        const dmg = Math.round(stacks * 7.5 * this.dmgMult(owner));
+        const dmg = Math.round(stacks * 7.5 * this.dmgMult(owner) * (this.arena.hasFocus(owner, 'ice-fracture') ? FRACTURE_BLAST : 1));
         t.takeDamage(dmg);
         if (owner === 'player') this.recordBigHit(dmg);
       }
@@ -1030,12 +1050,13 @@ export class IceKit {
     if (this.arena.hasPerk(owner, 'snow')) { this.buildSnowTurret(tx, ty, owner); return; }
     const angle = Math.atan2(ty - f.y, tx - f.x);
     this.avatar(owner)?.play('raise', angle, 900);
-    this.fx(owner).frostCone(f.x, f.y, angle, 1200, Math.PI / 8, 7, this.sides[owner].crackOn);
+    const half = (Math.PI / 8) * (this.arena.hasFocus(owner, 'ice-permafrost') ? PERMAFROST_CONE : 1);
+    this.fx(owner).frostCone(f.x, f.y, angle, 1200, half, 7, this.sides[owner].crackOn);
     this.arena.scene.cameras.main.shake(200, 0.005);
     for (const t of this.targetsOf(owner)) {
       if (!this.alive(t)) continue;
       const tAngle = Math.atan2(t.y - f.y, t.x - f.x);
-      if (Math.abs(Phaser.Math.Angle.Wrap(tAngle - angle)) > Math.PI / 8) continue;
+      if (Math.abs(Phaser.Math.Angle.Wrap(tAngle - angle)) > half) continue;
       this.sculpt(t, owner, time, noFrost);
     }
     if (this.arena.hasPerk(owner, 'rink')) this.spawnRinkConeTiles(f.x, f.y, angle, owner);
@@ -1362,11 +1383,14 @@ export class IceKit {
       x = Phaser.Math.Clamp(p.x, wb.x + 22, wb.right - 22);
       y = Phaser.Math.Clamp(p.y, wb.y + 22, wb.bottom - 22);
     }
-    const m: Mount = { piton: p, until: time + MOUNT_MS, x, y, setLev: !c.levitating, setAir: !c.airborne };
+    const hang = this.arena.hasFocus(owner, 'ice-summit') ? SUMMIT_MOUNT_MS : MOUNT_MS;
+    // The piton holds for as long as the hang does.
+    p.expiresAt = Math.max(p.expiresAt, time + hang);
+    const m: Mount = { piton: p, until: time + hang, x, y, setLev: !c.levitating, setAir: !c.airborne };
     this.sides[owner].mount = m;
     c.levitating = true;
     c.airborne = true;
-    c.iceMountDodge = MOUNT_DODGE;
+    c.iceMountDodge = this.mountDodge(owner);
     this.mountDodged.add(c);
     this.fx(owner).ring(x, y, 6, 30, ICE.pale, 260, 3, 8);
     this.avatar(owner)?.setHold('reach', p.angle);
@@ -1410,7 +1434,7 @@ export class IceKit {
       (c.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
       c.levitating = true;
       c.airborne = true;
-      c.iceMountDodge = MOUNT_DODGE;
+      c.iceMountDodge = this.mountDodge(o);
       // The line to the piton, and the rifle along the aim.
       drawTether(g, this.col(o), x, y - 4, m.piton.x, m.piton.y, time / 1000);
       const aim = o === 'player'
@@ -1456,7 +1480,9 @@ export class IceKit {
 
   /** How long a fresh stack lasts on `f`: 8s, or 10s for good once a Curling Bomb has caught them. */
   private stackMsFor(f: Fighter): number {
-    return FROST_STACK_MS + (this.slowThaw.has(f) ? CURLING_BOMB_THAW_BONUS_MS : 0);
+    const froster: Owner = f === this.arena.player ? 'npc' : 'player';
+    return FROST_STACK_MS * (this.arena.hasFocus(froster, 'ice-permafrost') ? PERMAFROST_THAW : 1)
+      + (this.slowThaw.has(f) ? CURLING_BOMB_THAW_BONUS_MS : 0);
   }
 
   /** Ice Mastery requirement: deal over 50 damage in a single hit, 5 times. */
@@ -1913,8 +1939,11 @@ export class IceKit {
     const { npc, player } = this.arena;
     if (!this.alive(player)) return null;
     const d = Phaser.Math.Distance.Between(npc.x, npc.y, player.x, player.y);
-    if (d <= 420) return { x: player.x, y: player.y };
-    if (npc.hp / Math.max(1, npc.maxHp) >= 0.6) return null;
+    // Summit: the perch is the whole plan, hurt or not; one good wall piton is enough.
+    const summit = this.arena.hasFocus('npc', 'ice-summit');
+    if (summit && this.pitons.some((q) => q.owner === 'npc' && q.state === 'wall' && this.npcWantsMount(q))) return null;
+    if (d <= (summit ? 240 : 420)) return { x: player.x, y: player.y };
+    if (!summit && npc.hp / Math.max(1, npc.maxHp) >= 0.6) return null;
     const a = Math.atan2(npc.y - player.y, npc.x - player.x);
     return { x: npc.x + Math.cos(a) * 600, y: npc.y + Math.sin(a) * 600 };
   }

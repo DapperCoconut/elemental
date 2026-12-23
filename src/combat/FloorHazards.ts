@@ -66,7 +66,6 @@ export const HAZARD_ROWS: Row[] = [
   { kit: 'shadow', field: 'caltrops', r: 9, dmg: 4, every: 1000 },
   { kit: 'corrosion', field: 'mines', r: 12, dmg: 24, every: 0 },
   { kit: 'spore', field: 'mines', r: 16, dmg: 16, every: 0, when: (o, now) => now >= Number(o.armAt) },
-  { kit: 'gravity', field: 'pools', r: 35, dmg: 4, every: 300 },
   { kit: 'nature', field: 'pools', r: 'r', dmg: (o) => Number(o.dmg) || 5, every: 500 },
   { kit: 'alcohol', field: 'puddles', r: 'r', dmg: 4, every: 500, when: (o) => Number(o.burnAt) > 0 },
   { kit: 'adrenaline', field: 'fires', r: 15, dmg: 3, every: 400 },

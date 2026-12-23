@@ -603,107 +603,7 @@ export class GravityFx extends FxBase {
     this.ring(x, y, radius * 1.5, radius * 0.6, tones.lit, 400, 3.5, depth);
   }
 
-  // ── Caller-owned Graphics painters ──────────────────────────────────────
-
-
-
-  /**
-   * A magma pool left by a meteor: a crusted rim over a molten centre, with the crust visibly
-   * cracking as it cools.
-   */
-  static drawFirePool(
-    g: Phaser.GameObjects.Graphics, tint: GravityColorFn,
-    x: number, y: number, radius: number, t: number, alpha: number,
-  ): void {
-    const segs = 14;
-    g.fillStyle(tint(GRAVITY.ash), 0.75 * alpha);
-    g.beginPath();
-    for (let i = 0; i <= segs; i++) {
-      const a = (i % segs) / segs * TAU;
-      const r = radius * (0.95 + 0.12 * Math.sin(t * 1.6 + i * 1.9));
-      const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r * 0.72;
-      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
-    }
-    g.closePath();
-    g.fillPath();
-    g.fillStyle(tint(GRAVITY.magma), 0.6 * alpha);
-    g.fillEllipse(x, y, radius * 1.4, radius * 1);
-    g.fillStyle(tint(GRAVITY.fire), 0.55 * alpha * (0.7 + 0.3 * Math.sin(t * 3)));
-    g.fillEllipse(x, y, radius * 0.9, radius * 0.62);
-    // Crust plates floating on it.
-    for (let i = 0; i < 4; i++) {
-      const a = t * 0.4 + (i / 4) * TAU;
-      g.fillStyle(tint(GRAVITY.rock), 0.85 * alpha);
-      gravArm(g, x, y, a, radius * 0.8, radius * 0.25, radius * 0.16, 0.7);
-    }
-    g.fillStyle(tint(GRAVITY.ember), 0.8 * alpha * (0.5 + 0.5 * Math.sin(t * 5)));
-    g.fillCircle(x, y, radius * 0.14);
-  }
-
-
-  /**
-   * The Gravity Anchor: a driven spike with the space around it visibly bent, and the tether
-   * running from it to whatever it has hold of.
-   */
-  static drawAnchor(
-    g: Phaser.GameObjects.Graphics, tint: GravityColorFn, tones: GravityTones,
-    ax: number, ay: number, tx: number, ty: number, t: number, strain: number,
-  ): void {
-    // The tether: a curling line, bowed by the strain on it.
-    const dx = tx - ax, dy = ty - ay;
-    const dist = Math.hypot(dx, dy) || 1;
-    const px = -dy / dist, py = dx / dist;
-    const steps = Phaser.Math.Clamp(Math.round(dist / 14), 3, 26);
-    const bow = -Math.min(30, dist * 0.14) * (1 - strain);
-    g.lineStyle(3, tint(tones.dark), 0.7);
-    g.beginPath();
-    for (let i = 0; i <= steps; i++) {
-      const f = i / steps;
-      const off = bow * Math.sin(Math.PI * f);
-      const cx = ax + dx * f + px * off, cy = ay + dy * f + py * off;
-      if (i === 0) g.moveTo(cx, cy); else g.lineTo(cx, cy);
-    }
-    g.strokePath();
-    g.lineStyle(1.4, tint(tones.hot), 0.55 + strain * 0.4);
-    g.beginPath();
-    for (let i = 0; i <= steps; i++) {
-      const f = i / steps;
-      const off = bow * Math.sin(Math.PI * f);
-      const cx = ax + dx * f + px * off, cy = ay + dy * f + py * off;
-      if (i === 0) g.moveTo(cx, cy); else g.lineTo(cx, cy);
-    }
-    g.strokePath();
-
-    // The anchor: a well pinned to the floor, with arms turning around it.
-    g.fillStyle(tint(GRAVITY.void), 0.55);
-    g.fillEllipse(ax, ay, 34, 13);
-    for (let i = 0; i < 4; i++) {
-      const a = -t * 1.4 + (i / 4) * TAU;
-      gravArmLayered(g, tint, tones, ax, ay, a, 17, 5, 3, 0.85, { curl: 1.3, edge: false });
-    }
-    g.fillStyle(tint(GRAVITY.void), 1);
-    g.fillCircle(ax, ay, 5);
-    g.lineStyle(2, tint(tones.hot), 0.9);
-    g.strokeCircle(ax, ay, 7 + Math.sin(t * 6) * 0.8);
-  }
-
-
-
-  // ── Anti-Grav (F+) ──────────────────────────────────────────────────────
-
-
-  // ── Moon Rider (Q+) ─────────────────────────────────────────────────────
-
-
-
-
-
 }
-
-// ── GravityWell ───────────────────────────────────────────────────────────
-
-
-
 
 // ── GravityAvatar ─────────────────────────────────────────────────────────
 
@@ -736,7 +636,7 @@ const GRAVITY_AVATAR: AvatarSpec = {
 export class GravityAvatar extends BaseAvatar {
   private fx: GravityFx;
   private tones: GravityTones;
-  /** Riding the moon — the rig sits higher and the ring tilts flat. */
+  /** Folded into the jet: the crown ring and the motes are put away. */
   private riding = false;
 
   constructor(scene: Phaser.Scene, tint: GravityColorFn, tones: GravityTones = VOID_TONES, depth = 6) {
@@ -748,7 +648,7 @@ export class GravityAvatar extends BaseAvatar {
     }
   }
 
-  /** Moon Rider is up: the ring flattens out into an orbital plane. */
+  /** Unbounded is up: the jet's cowl takes the crown's place. */
   setRiding(on: boolean): void { this.riding = on; }
 
   /**
@@ -828,11 +728,11 @@ export class GravityAvatar extends BaseAvatar {
    * passes in front of the crown — which is what sells it as an orbit rather than a halo.
    */
   protected drawExtras(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
+    if (this.riding) return;
     const m = this.mastered;
     const rootY = y - 19;
     const scale = (m ? 1.12 : 1) * (0.94 + this.intensity * 0.08);
-    // Riding the moon flattens the ring into a proper orbital plane.
-    const tiltY = this.riding ? 0.16 : 0.3;
+    const tiltY = 0.3;
     const rx = 24 * scale;
     const ry = rx * tiltY;
     const lean = 0.16;

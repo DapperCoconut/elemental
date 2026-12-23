@@ -123,13 +123,78 @@ const T = {
     check('tramples and keeps going', s.rushing && s0 - await hp() > 0 && s.x > 440, [s, s0 - await hp()]); await step(150);
     check('a wall ends it', !(await e('return !!k.side("player").rush')));
   },
+  async oil() {
+    await begin('oil', 'oil-swarm');
+    check('nine drones', await sc((sc) => { for (let i = 0; i < 12; i++) sc.oilKit.doSpawnDrone('player'); return sc.oilKit.playerDrones.length; }) === 9); await step(20); await shot('oil-swarm-drones');
+    await begin('oil', 'oil-wildfire');
+    await sc((sc) => { const k = sc.oilKit; for (const x of [420, 520, 620]) k.spawnOilPuddle(x, 320, 'player'); k.shootPuddleAlight(k.playerOilPuddles[0]); }); const o0 = await hp(); await step(80);
+    check('fire spreads and burns', await sc((sc) => sc.oilKit.playerOilPuddles.every((p) => p.ignited)) && await hp() < o0, o0 - await hp()); await shot('oil-wildfire-lit');
+    await begin('oil', 'oil-express');
+    await cast('train-morph'); const left = await sc((sc) => { const k = sc.oilKit; if (!k.playerTrainActive) k.doStartTrainMorph('player'); return [k.playerTrainEndsAt - sc.time.now, k.trainSpeedBonus, k.trainDamageMult, k.droneCap('player')]; });
+    check('longer, faster, harder train', left[0] > 9900 && left[1] === 1.3 && left[2] === 1.5 && left[3] === 3, left); await step(60); await shot('oil-express-train');
+  },
+  async shadow() {
+    const K = 'const k = sc.kits.get("shadow"); ';
+    const s = (body) => ev((b) => { const sc = window.game.scene.getScene('ArenaScene'); return (new Function('sc', b))(sc); }, K + body);
+    await begin('shadow', 'shadow-trapper');
+    check('six traps, quick build', JSON.stringify(await s('for (let i = 0; i < 8; i++) k.doTrap("player", 200 + i * 40, 480); return [k.traps.length, k.buildMs("player"), k.power(k.traps[0])]')) === '[6,500,1.3]'); await step(10); await shot('shadow-trapper-traps');
+    await begin('shadow', 'shadow-haunting');
+    check('pours more', Math.abs(await s('sc.npc.hopelessness = 0; k.addShadow("player", sc.npc, 20); return sc.npc.hopelessness') - 27) < 0.01);
+    const h0 = await hp(); await s('k.wake("player", sc.npc)'); await step(140);
+    check('living shadow slashes for 21', (h0 - await hp()) >= 21 && (h0 - await hp()) % 21 === 0, h0 - await hp()); await shot('shadow-haunting-living');
+    await begin('shadow', 'shadow-blacklight');
+    await s('sc.npc.hopelessness = 40; for (const x of [560, 600, 640]) k.doLantern("player", x, 320);'); const l0 = await hp(); await step(45);
+    check('three lamps burn at 40%', await s('return k.lanterns.length') === 3 && await hp() < l0, l0 - await hp()); await shot('shadow-blacklight-lamps');
+  },
+  async ice() {
+    await begin('ice', 'ice-fracture');
+    const f = await sc((sc) => { const k = sc.iceKit; k.crack(sc.npc, 'player'); k.crack(sc.npc, 'player'); const a = sc.npc.brittleHp; k.crackMiss('player', false); return [a, sc.npc.brittleHp]; });
+    check('bigger cracks survive a miss', f[0] === 17 && f[1] === 17, f);
+    await begin('ice', 'ice-summit');
+    await sc((sc) => { sc.player.setPosition(60, 320); }); await cast('piton', 0, 320); await step(40);
+    const m = await sc((sc) => { const x = sc.iceKit.sides.player.mount; return x && [Math.round(x.until - sc.time.now), sc.player.iceMountDodge]; });
+    await sc((sc) => { const p = sc.iceKit.pitons[0]; if (p && !sc.iceKit.sides.player.mount) sc.player.setPosition(p.x + 24, p.y); }); await step(4);
+    const m2 = m ?? await sc((sc) => { const x = sc.iceKit.sides.player.mount; return x && [Math.round(x.until - sc.time.now), sc.player.iceMountDodge]; });
+    check('ten second hang, half dodge', !!m2 && m2[0] > 9000 && m2[1] === 0.5, m2);
+    const dmg = await sc((sc) => { sc.iceKit.doFireIceSpike('player', 600, 320); const p = sc.projectiles.getChildren().filter((q) => q.active); return p[p.length - 1].damage; }); check('rifle 20', dmg === 20, dmg); await step(6); await shot('ice-summit-rifle');
+    await begin('ice', 'ice-permafrost');
+    const fr = await sc((sc) => { sc.iceKit.onIceSpikeHitEnemy(sc.npc, 0); return [sc.npc.frostStacks, sc.npc.frostStackTimers[0] - Date.now()]; });
+    check('two stacks, twice as long', fr[0] === 2 && fr[1] > 15000, fr); await sc((sc) => sc.iceKit.doFireFrozenSolid('player', 600, 320)); await step(8); await shot('ice-permafrost-cone');
+  },
+  async growth() {
+    await begin('growth', 'growth-epidemic');
+    await sc((sc) => { const k = sc.growthKit; k.infect(sc.npc, 'player', k.fighterBody, sc.time.now); }); await step(135);
+    const g = await sc((sc) => [sc.growthKit.floorViruses.length, sc.growthKit.infections[0]?.until - sc.time.now]);
+    check('five a cough, longer', g[0] >= 3 && g[0] <= 5 && g[1] > 9000, g); await shot('growth-epidemic-floor');
+    await begin('growth', 'growth-thicket');
+    await sc((sc) => { sc.npc.setPosition(395, 320); }); const t0 = await hp(); await sc((sc) => sc.growthKit.doSporeSpray(600, 320, 'player')); await step(110);
+    const n = await sc((sc) => [sc.growthKit.spores.length, Math.round(sc.growthKit.spores[0].maxHp)]); check('eight tough spores that sting', n[0] === 8 && n[1] > 75 && await hp() < t0, [n, t0 - await hp()]); await shot('growth-thicket-wall');
+    await begin('growth', 'growth-colony');
+    const c = await sc((sc) => { const k = sc.growthKit; k.playerDna = 5; k.doAuxiliaryGrowth(420, 420, 'player'); const nests = k.nests.length; k.spawnClone(420, 420, 'player', null); return [nests, k.playerDna, k.clones[0].maxHp, k.bacteriumDamage(k.clones[0].body, 'player'), k.bacteriumDamage(k.fighterBody, 'player')]; });
+    check('cheap nest, strong clone, weak self', c.join() === '1,0,280,15,8', c); await step(20); await shot('growth-colony-clone');
+  },
+  async crystal() {
+    await begin('crystal', 'crystal-ricochet');
+    const r = await sc((sc) => { const k = sc.crystalKit; for (let i = 0; i < 11; i++) k.placeCrystalNode(true, 340 + i * 30, 160); k.fireCrystalLaser(true, 600, 320); const p = sc.projectiles.getChildren().filter((q) => q.active).pop(); const a = p.damage; const b = k.bounceDamage(p, 0); p.damage = 80; const c = k.bounceDamage(p, 3); p.damage = 9; return [k.crystalNodes.length, a, b, c]; });
+    check('nine crystals, 9 then 27, never past 90', r.join() === '9,9,27,90', r); await step(10); await shot('crystal-ricochet-lattice');
+    await begin('crystal', 'crystal-threshold');
+    const g0 = await hp(); await sc((sc) => { const k = sc.crystalKit; k.placeCrystalPortal(true, 600, 320); k.placeCrystalPortal(true, 380, 320); }); await step(4);
+    check('gate hits for 25', g0 - await hp() === 25, g0 - await hp());
+    await sc((sc) => { sc.npc.setPosition(800, 100); }); const pd = await sc((sc) => { sc.crystalKit.fireCrystalLaser(true, 600, 320); return 0; }); void pd; await step(12);
+    const after = await sc((sc) => sc.projectiles.getChildren().filter((q) => q.active && q.texture.key === 'proj-crystal-kite').map((q) => q.damage)); check('gate sharpens a shard', after.includes(23), after); await shot('crystal-threshold-gate');
+    await begin('crystal', 'crystal-mirage');
+    const cl = await sc((sc) => { const k = sc.crystalKit; k.activateCrystalTrick(true); k.fireCrystalLaser(true, 600, 320); return [k.crystalClones.length, k.crystalTrickEnd - sc.time.now, sc.projectiles.getChildren().filter((q) => q.active).map((q) => q.damage)]; });
+    check('four clones, 18s, 9s and a 10', cl[0] === 4 && cl[1] >= 17900 && cl[2].filter((d) => d === 9).length === 4 && cl[2].includes(10), cl); await step(8); await shot('crystal-mirage-clones');
+  },
 };
-const IDS = { fire: ['burn', 'destruction', 'rush'], water: ['splash', 'riptide', 'lance'], life: ['grove', 'bloom', 'bramble'], air: ['phantom', 'flurry', 'cyclone'], earth: ['bulwark', 'rockslide', 'stampede'] };
+const IDS = { fire: ['burn', 'destruction', 'rush'], water: ['splash', 'riptide', 'lance'], life: ['grove', 'bloom', 'bramble'], air: ['phantom', 'flurry', 'cyclone'], earth: ['bulwark', 'rockslide', 'stampede'],
+  oil: ['swarm', 'wildfire'], shadow: ['trapper', 'haunting', 'blacklight'], ice: ['fracture', 'summit', 'permafrost'], growth: ['epidemic', 'thicket', 'colony'], crystal: ['ricochet', 'mirage'] };
 for (const el of ONLY) {
   if (process.env.PART !== 'bot') await T[el]();
   if (!process.env.PART) continue;
   // The same three on a bot at the top difficulty, left to fight a player who only stands there.
   for (const f of IDS[el]) {
+    if (process.env.FOCUS && process.env.FOCUS !== f) continue; // one focus per process, to run them side by side
     const id = `${el}-${f}`; const n = errors.length;
     await start('metal', el, null, id, 4); await step(5);
     await sc((sc) => { sc.player.maxHp = 5000; sc.player.hp = 5000; });

@@ -243,15 +243,15 @@ export const MYTH_BANTER: Record<string, BanterSet> = {
     opener: [
       m('Gravity. Rocks from the sky and a hand on everybody\'s position.'),
       f('Telegraphed circles on the floor. You were supposed to walk out of them.'),
-      m('Teleport, slam, tether, fling. You make the circles land by moving the other fighter into them.'),
-      f('Fully upgraded I leave the board entirely. A night sky and a flying moon.'),
+      m('Four steel arms and not one foot on the floor. Then a scythe, and nobody else has a foot on it either.'),
+      f('Fully upgraded I am a red jet with a crash landing. You will want to stand somewhere else.'),
     ],
     mid: [
       m('Everything you throw lands late. The crowd is learning to count.'),
       f('Let them count. Meteors do not care who is counting.'),
     ],
     closer: [
-      m('Everything that goes up comes down. Even moons.'),
+      m('Everything that goes up comes down. Even jets.'),
       f('Especially on storytellers.'),
     ],
   },

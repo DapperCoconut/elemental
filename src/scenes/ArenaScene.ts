@@ -782,6 +782,7 @@ export class ArenaScene extends Phaser.Scene {
 
   // ── Earth mastery ─────────────────────────────────────────────────────
   earthMasteryOn = false;
+  gravityMasteryOn = false;
   // ── Metal mastery ─────────────────────────────────────────────────────
   metalMasteryOn = false;
   // ── Acid (slime) mastery ──────────────────────────────────────────────
@@ -1554,6 +1555,7 @@ export class ArenaScene extends Phaser.Scene {
     this.painMasteryOn = this.masteryOnFor('sugar');
     this.lifeMasteryOn = this.masteryOnFor('life');
     this.earthMasteryOn = this.masteryOnFor('earth');
+    this.gravityMasteryOn = this.masteryOnFor('gravity') && this.masteryEarned('gravity');
     this.metalMasteryOn = this.masteryOnFor('metal');
     this.slimeMasteryOn = this.masteryOnFor('slime');
     this.timeMasteryOn = this.masteryOnFor('sand');
@@ -2137,9 +2139,19 @@ export class ArenaScene extends Phaser.Scene {
     })));
     this.kits.add(new GravityKit(this.kitApi('gravity', {
       stripTop: () => this.hpBarY + this.hpBarH / 2 + 8,
-      lastDodgeAt: () => this.lastDodgeAt,
       hasPerk: (owner: 'player' | 'npc', perkId: string) => this.hasPerk(owner, perkId),
       spawnQuakeWave: (owner: 'player' | 'npc', x: number, y: number) => this.earthKit.spawnQuakeWave(owner, x, y),
+      carried: () => !!this.playerLoadout || !!this.borrowHost,
+      masteryOn: () => this.gravityMasteryOn && this.playerIs('gravity'),
+      npcMasteryOn: () => this.npcMasteryOn && this.npcElement.id === 'gravity',
+      npcMasteryBind: (slot: string) => this.npcMasteryBindFor(slot),
+      addMasteryStat: (key: string, amount: number) => {
+        if (this.playerIs('gravity')) PlayerData.addMasteryStat('gravity', key, amount);
+      },
+      purgeSummons: (x: number, y: number, r: number, except: 'player' | 'npc', report: (px: number, py: number) => void) =>
+        this.purgeSummonsInCircle(x, y, r, except, report),
+      graftSummons: (x: number, y: number, r: number, caster: 'player' | 'npc', report?: (px: number, py: number, converted: boolean) => void, dryRun?: boolean) =>
+        this.graftSummonsInCircle(x, y, r, caster, report, dryRun),
     })));
     this.kits.add(new ElectricityKit(this.kitApi('electricity', {
       masteryOn: () => this.electricityMasteryOn && this.playerIs('electricity'),

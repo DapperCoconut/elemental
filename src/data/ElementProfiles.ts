@@ -100,8 +100,8 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
   },
   gravity: {
     archetype: 'Siege',
-    blurb: 'Slow siege caster — huge hits that land late, so aim where they will be.',
-    complexity: 3,
+    blurb: 'Hovers on four steel tentacles, shatters meteors, and turns into a jet.',
+    complexity: 4,
   },
   creation: {
     archetype: 'Tinkerer',

@@ -949,6 +949,18 @@ export class AuthorityKit implements KitModule {
     }
   }
 
+  /** Ruin's spikes and Gravity's Harvest: enemy protestors in the circle go down. */
+  purgeSummons(x: number, y: number, radius: number, exceptOwner: Owner, report?: (px: number, py: number) => void): number {
+    let n = 0;
+    for (const p of this.liveProtestors()) {
+      if (p.owner === exceptOwner || Math.hypot(p.x - x, p.y - y) > radius + PROTESTOR_R) continue;
+      report?.(p.x, p.y);
+      this.killProtestor(p, false);
+      n++;
+    }
+    return n;
+  }
+
   /**
    * Splice's Graft: enemy protestors in the circle are turned — they change hands (fresh id on the
    * caster's side) and from then on go for the caster's enemies only. The caster's own get tougher

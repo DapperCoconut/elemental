@@ -370,7 +370,7 @@ export const BATCH2_TOWERS: Record<string, TowerDef> = {
           mods: { rock: { damageAdd: 30, areaMult: 1.3 } },
         }),
         up('Meteor Shards', 600, 'Adds a shattered meteor that lands on the target 0.9s later.', 'star', {
-          add: { meteor: ab(110, 3000, { kind: 'splash', radius: 70, color: 0xaa66ff, delayMs: 900, shape: 'meteor' }, 'A shattered meteor lands 0.9s later.', { name: 'Crumple', gesture: 'e' }) },
+          add: { meteor: ab(110, 3000, { kind: 'splash', radius: 70, color: 0xaa66ff, delayMs: 900, shape: 'meteor' }, 'A shattered meteor lands 0.9s later.', { name: 'Gravity Reap', gesture: 'e' }) },
         }),
         up('Comet Tail', 2000, 'All hits ×1.8 and set husks burning.', 'flame', {
           mods: { '*': { damageMult: 1.8, rider: { burn: 3000 } } },

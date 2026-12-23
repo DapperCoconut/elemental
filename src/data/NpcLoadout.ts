@@ -34,6 +34,8 @@ const NPC_MASTERY_BINDS: Record<string, { enhId: string; slot: MasterySlot }> = 
   // Over R: the flurry wants the plate split up close, and Bull Rush (F) is the bot's way in.
   earth: { enhId: 'tectonic-shift', slot: 'r' },
   ice: { enhId: 'curling-bomb', slot: 'r' },
+  // Over F: Reap (R) is what the bot's launches, bursts and rockets all start from.
+  gravity: { enhId: 'apocalypse', slot: 'f' },
   // Over Q rather than F: the chakram's kidnapping needs the bot's portals, which live on F.
   crystal: { enhId: 'crystal-shredder', slot: 'q' },
   // Over R: Discharge is the easiest of his keys to do without, and Flash Step is the bot's way out.

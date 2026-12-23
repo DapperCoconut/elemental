@@ -314,7 +314,7 @@ export const STATUS_DESCRIPTORS: StatusDescriptor[] = [
   },
   {
     id: 'high-gravity', name: 'High Gravity', emoji: '⬇️', color: 0x8844cc, priority: 37, kind: 'timer',
-    description: 'Crushed under enormous gravity. Speed boosts are cancelled, the Space dodge is dead, and no dash or movement ability will fire.',
+    description: 'Crushed under enormous gravity. You cannot hover, speed boosts are cancelled, the Space dodge is dead, and no dash or movement ability will fire.',
     read: (f) => f.highGravityUntil,
     write: (f, t) => { f.highGravityUntil = t; },
   },
@@ -654,10 +654,16 @@ export const STATUS_DESCRIPTORS: StatusDescriptor[] = [
     write: (f, t) => { f.shadowSickUntil = t; },
   },
   {
-    id: 'gravity-flat', name: 'Crumpled', emoji: '🫓', color: 0x8844cc, priority: 8.55, kind: 'timer',
-    description: 'Flattened by a Crumple blast. You move much slower until you spring back.',
-    read: (f) => f.gravityFlatUntil,
-    write: (f, t) => { f.gravityFlatUntil = t; },
+    id: 'gravity-float', name: 'Zero Gravity', emoji: '🪐', color: 0xaa66ff, priority: 8.55, kind: 'timer',
+    description: 'You weigh nothing. Any hit sends you flying all the way into the wall.',
+    read: (f) => f.gravityFloatUntil,
+    write: (f, t) => { f.gravityFloatUntil = t; },
+  },
+  {
+    id: 'gravity-wall', name: 'Wallbound', emoji: '🧲', color: 0x8844cc, priority: 8.54, kind: 'timer',
+    description: 'That wall is your floor now. You can only walk along it; Space jumps, and you fall straight back.',
+    read: (f) => f.gravityWallUntil,
+    write: (f, t) => { f.gravityWallUntil = t; },
   },
   {
     id: 'grounded', name: 'Grounded', emoji: '🔩', color: 0x8a7f74, priority: 8.5, kind: 'timer',

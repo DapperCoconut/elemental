@@ -857,6 +857,8 @@ export function getMasteryBinds(elementId: string): Record<string, string> {
   for (const s of Object.keys(binds)) if (binds[s] === 'icicle-impale' || binds[s] === 'curling-stone') binds[s] = 'curling-bomb';
   // Air's mastery was redone as the Weather Cycle; an old Winds of Change bind reads as it.
   for (const s of Object.keys(binds)) if (binds[s] === 'winds-of-change') binds[s] = 'weather-cycle';
+  // Gravity's mastery was redone: an old Starfall bind reads as its replacement, Apocalypse.
+  for (const s of Object.keys(binds)) if (binds[s] === 'starfall') binds[s] = 'apocalypse';
   // Psychic's mastery was redone: an old Utter Focus bind reads as its replacement, Pre-move.
   for (const s of Object.keys(binds)) if (binds[s] === 'utter-focus') binds[s] = 'pre-move';
   // Bind's mastery was redone: an old Ritual Sacrifice bind reads as its replacement, False Idol.

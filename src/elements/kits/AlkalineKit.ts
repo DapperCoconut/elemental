@@ -2131,6 +2131,23 @@ export class AlkalineKit implements KitModule {
     for (const g of this.guards) if (g.owner === 'npc' && !g.diedAt && !seenG.has(g.id)) g.diedAt = now;
   }
 
+  /** Ruin's spikes and Gravity's Harvest: enemy buildings, troops and guards in the circle are gone, shields or not. */
+  purgeSummons(x: number, y: number, radius: number, exceptOwner: Owner, report?: (px: number, py: number) => void): number {
+    let n = 0;
+    const out = (o: { owner: Owner; x: number; y: number }): boolean => o.owner === exceptOwner || Math.hypot(o.x - x, o.y - y) > radius;
+    for (const b of this.live()) {
+      if (out(b)) continue;
+      n++; report?.(b.x, b.y);
+      this.destroyBuilding(b, 'normal', null);
+    }
+    for (const u of [...this.liveTroops(), ...this.liveGuards()]) {
+      if (out(u)) continue;
+      n++; report?.(u.x, u.y);
+      u.diedAt = this.now;
+    }
+    return n;
+  }
+
   /**
    * Splice's Graft. Enemy buildings and troops in the circle change sides (ids shifted the same way
    * on both machines, so the `alk-s` snapshots keep matching); bodyguards walk at their owner's
