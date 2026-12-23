@@ -132,13 +132,13 @@ const KEYS = [60, 240, 420, 780, 960, 1140], KEY_Y = 610, BELLOWS: Pt = { x: 600
 const HUES = [0xe85a5a, 0xf0a03a, 0xe8d84a, 0x6ad07a, 0x5aa8f0, 0xb87af0];
 const chords = (h: { party: number }): number => (h.party === 1 ? 4 : 6);
 /** How long a pedal takes to come back up. */
-const sticks = (h: { party: number }): number => [14, 7, 3.6, 1.7][Math.min(3, h.party - 1)];
+const sticks = (h: { party: number }): number => [14, 7, 5.5, 1.7][Math.min(3, h.party - 1)];
 /** v: 0 wind, 1 chords played, 2 this chord 0–1, 3–8 each pedal still down (s), 9–11 the chord (−1 none), 12 a pedal that has stuck (−1 none), 13 kicking it 0–1, 14 pumping (s), 15 sounding. */
 export const chord: Script = {
   name: 'one on the bellows, the rest on the chord',
   begin: (h) => { h.v.push(0.35, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0); deal(h); h.tally(0, chords(h)); },
   tick: (h) => {
-    const v = h.v, want = wanted(h), down = want.every((k) => v[3 + k] > 0), easy = h.party === 1 ? 0.5 : 1;
+    const v = h.v, want = wanted(h), down = want.every((k) => v[3 + k] > 0), easy = [0.5, 0.5, 0.7, 0.6, 1][h.party];
     let held = 0;
     for (let i = 0; i < 6; i++) { if (v[3 + i] > 0) held++; v[3 + i] = Math.max(0, v[3 + i] - h.dt); }
     v[14] = Math.max(0, v[14] - h.dt);

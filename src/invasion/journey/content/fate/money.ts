@@ -183,7 +183,7 @@ function goldBar(g: G, x: number, y: number, b: { is: number; says: number }, fo
 // ── 8. The standards ─────────────────────────────────────────────────
 
 const POLES: Pt[] = [{ x: 262, y: 366 }, { x: 938, y: 366 }, { x: 600, y: 570 }], CLOTH = [CARD_RED, 0x20202c, 0xd8a83a], SUIT = ['heart', 'spade', 'lot'] as const;
-const HOLD_R = 78, FLYING = 0.5, holdFor = (v: { party: number }): number => (v.party === 1 ? 15 : 27), WARN = 2.4, LANE = 50, RUN = 860;
+const HOLD_R = 78, FLYING = 0.5, holdFor = (v: { party: number }): number => (v.party === 1 ? 15 : v.party === 2 ? 20 : 27), WARN = 2.4, LANE = 50, RUN = 860;
 /** v: [three flags: how far up 0–1, seconds held with all three flying, which lane is being ridden (−1), seconds of warning left (0: they are in it), how far across they are, which way, seconds to the next charge]. */
 export const standards: Script = {
   name: 'fly all three standards at once',
@@ -214,7 +214,9 @@ export const standards: Script = {
   use: (h, i, p) => { const was = h.v[i]; h.v[i] = Math.min(1, was + (h.dt / 2.8) * p.rate); if (h.rnd() < h.dt * 2.5) h.sfx('chain', 0.3); if (was < FLYING && h.v[i] >= FLYING) { h.sfx('status-buff', 0.6); h.fx('up', POLES[i].x, POLES[i].y); } },
   jobs: (h, p) => {
     const v = h.v, all = POLES.map((q, i): Job => ({ key: `flag${i}`, x: q.x + (i === 1 ? -26 : 26), y: q.y + 24, work: v[i] < 0.97, near: 26 }));
-    if (h.party > 1) return nearFirst(p, all);
+    if (h.party > 2) return nearFirst(p, all);
+    // Two of you, three of them: top this one up, then the lowest that nobody is at.
+    if (h.party === 2) { const near = POLES.findIndex((q) => dist(q, p) < 96), taken = (i: number): boolean => h.people.some((o) => o.id !== p.id && dist(o, POLES[i]) < 96), open = [0, 1, 2].filter((i) => i === near || !taken(i)).sort((a, b) => v[a] - v[b]); return [all[near >= 0 && v[near] < 0.96 ? near : open[0] ?? 0]]; }
     // One of you and three of them: top this one up, then the lowest.
     const here = POLES.findIndex((q) => dist(q, p) < 96);
     return [here >= 0 && v[here] < 0.96 ? all[here] : all[[0, 1, 2].sort((a, b) => v[a] - v[b])[0]]];
