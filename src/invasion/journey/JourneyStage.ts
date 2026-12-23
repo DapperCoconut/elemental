@@ -5,17 +5,20 @@ import { drawNpc } from '../../isles/world/NpcArt';
 import type { Cond } from '../../isles/IslesTypes';
 import type { Fighter } from '../../entities/Fighter';
 import type { Husk } from '../Husk';
+import { isleHusk, type HuskRole, type Paint, type Rule, type View } from './JourneyScript';
 import type { JourneyNav } from './JourneyNav';
-import { PLAY } from './JourneyNav';
+import { NAV_H, NAV_W, PLAY } from './JourneyNav';
 import { bombsAt, BOMB_WARN, frontRect, jetPhase } from './JourneyHazards';
 import {
   flame, paintBarricade, paintBlocker, paintCannon, paintCrate, paintDecor, paintItem, paintLiveDecor, paintNote, paintStation, paintWagon, wheel,
 } from './JourneyProps';
 import {
-  T_CARRIED, T_DELIVERED, T_DONE, T_GROUND, T_LIVE, type NetJourneyState, type Pt, type Rect, type ScreenDef, type StepDef,
+  T_CARRIED, T_DELIVERED, T_DONE, T_GROUND, T_LIVE, type DecorDef, type JourneyDef, type LayerId, type NetJourneyState, type NpcLook, type Pt, type Rect, type ScreenDef, type StepDef,
 } from './JourneyTypes';
 
-const W = 960, H = 640;
+const W = NAV_W, H = NAV_H;
+/** Brandmark's handcar was drawn for a smaller room: it sits in the middle of this one. */
+const TX = (W - 960) / 2, TY = (H - 640) / 2;
 /** The game draws at twice its logical size; the bake matches it. */
 const K = 2;
 
@@ -31,6 +34,8 @@ export interface StageView {
   st: NetJourneyState;
   step: StepDef | null;
   nav: JourneyNav;
+  /** Every rule in play, in order. */
+  layers: { l: LayerId; rule: Rule; view: View }[];
   player: Fighter;
   /** Where a carrier is, by id (a player's slot, or 10 + a bot's index). */
   carrier(id: number): Pt | null;
@@ -62,6 +67,10 @@ export class JourneyStage {
   private lastBomb = -1;
   private heat = 0;
   private scroll = 0;
+  private journey: JourneyDef | null = null;
+  private roles = new Map<string, HuskRole>();
+  private effects: { t: number; ms: number; paint(p: Paint, k: number): void }[] = [];
+  private labels = new Map<string, { o: Phaser.GameObjects.Text; seen: boolean }>();
   onBombLanded: ((x: number, y: number, r: number) => void) | null = null;
 
   constructor(private scene: Phaser.Scene) {
@@ -72,7 +81,7 @@ export class JourneyStage {
     if (scene.textures.exists(key)) scene.textures.remove(key);
     this.darkTex = scene.textures.createCanvas(key, W / 4, H / 4);
     this.darkImg = scene.add.image(0, 0, key).setOrigin(0).setScale(4).setDepth(10.5).setVisible(false);
-    for (let i = 0; i < 70; i++) this.ash.push({ x: Math.random() * W, y: Math.random() * H, v: 12 + Math.random() * 34, s: 0.8 + Math.random() * 1.9, hot: Math.random() < 0.22 });
+    for (let i = 0; i < 100; i++) this.ash.push({ x: Math.random() * W, y: Math.random() * H, v: 12 + Math.random() * 34, s: 0.8 + Math.random() * 1.9, hot: Math.random() < 0.22 });
   }
 
   destroy(): void {
@@ -89,16 +98,24 @@ export class JourneyStage {
     this.covers = [];
     for (const w of this.words) w.destroy();
     this.words = [];
+    for (const l of this.labels.values()) l.o.destroy();
+    this.labels.clear();
+    this.effects = [];
     this.flashes = [];
     this.lastBomb = -1;
   }
 
+  /** What an isle's own husk is; undefined for everybody else's. */
+  roleOf(variant: string): HuskRole | undefined { return this.roles.get(variant); }
+  addFx(ms: number, paint: (p: Paint, k: number) => void): void { this.effects.push({ t: 0, ms, paint }); }
+
   // ── Building a screen ──────────────────────────────────────────────
 
   /** `heat` 0–1: how far down the mountain you are, which is how red the sky has gone. */
-  show(def: ScreenDef, heat: number): void {
+  show(def: ScreenDef, journey: JourneyDef, heat: number): void {
     this.clear();
     this.def = def;
+    if (this.journey !== journey) { this.journey = journey; this.roles = new Map(Object.entries(journey.husks ?? {}).map(([id, q]) => [isleHusk(journey.isle, id), q])); }
     this.heat = heat;
     const scene = this.scene;
     const rt = scene.add.renderTexture(0, 0, W * K, H * K).setOrigin(0).setScale(1 / K).setDepth(-90);
@@ -107,6 +124,9 @@ export class JourneyStage {
     const area = def.backdrop ? undefined : getArea(def.area);
     if (def.backdrop === 'tube') {
       this.bake(rt, (g) => paintTubeWalls(g), 0, 0);
+    } else if (typeof def.backdrop === 'function') {
+      const paint = def.backdrop;
+      this.bake(rt, (g) => paint(g), 0, 0);
     } else if (area && def.at) {
       const { x: ox, y: oy } = def.at;
       this.bake(rt, (g) => { g.fillStyle(area.bg, 1); g.fillRect(0, 0, W, H); }, 0, 0);
@@ -131,7 +151,13 @@ export class JourneyStage {
     }
     // The night it all came down.
     this.bake(rt, (g) => this.ruin(g, def), 0, 0);
-    this.bake(rt, (g) => { for (const d of def.decor ?? []) paintDecor(g, d); }, 0, 0);
+    this.bake(rt, (g) => {
+      for (const d of def.decor ?? []) {
+        const own = journey.decor?.[d.k];
+        if (!own) paintDecor(g, d); else if (!own.live) own.paint(g, d, mulberry(hashStr(`${d.k}${d.x},${d.y}`)), 0);
+      }
+      this.den(g, def);
+    }, 0, 0);
     rt.setTint(tint);
     for (const d of def.decor ?? []) {
       if (d.k !== 'chalk' || !d.text) continue;
@@ -159,17 +185,30 @@ export class JourneyStage {
     this.covers.push({ img, rect: { x, y, w, h }, a: 1 });
   }
 
+  /** Where they come up: clawed earth, and something green a long way down. */
+  private den(g: G, def: ScreenDef): void {
+    if (def.backdrop === 'tube') return;
+    const { x, y } = def.den, r = mulberry(hashStr(`den${def.id}`));
+    for (let i = 5; i > 0; i--) { g.fillStyle(0x060a06, 0.13); g.fillEllipse(x, y + 8, 70 + i * 34, 40 + i * 20); }
+    for (const [dx, dy] of [[0, 0], [-52, -14], [50, -18], [-26, 36], [32, 34]] as const) {
+      const hx = x + dx, hy = y + dy + 8;
+      for (let i = 0; i < 9; i++) { const a = r() * 6.28; g.fillStyle(mixC(0x3a3028, 0x1a1612, r()), 0.95); g.fillEllipse(hx + Math.cos(a) * 21, hy + Math.sin(a) * 11, 8 + r() * 9, 5 + r() * 5); }
+      g.fillStyle(0x040604, 1); g.fillEllipse(hx, hy, 34, 17); g.fillStyle(0x2a7a34, 0.35); g.fillEllipse(hx, hy + 2, 22, 9);
+      for (let i = 0; i < 3; i++) { const a = r() * 6.28; g.lineStyle(2, 0x0a0806, 0.7); g.lineBetween(hx + Math.cos(a) * 16, hy + Math.sin(a) * 8, hx + Math.cos(a) * 34, hy + Math.sin(a) * 18); }
+    }
+  }
+
   /** Soot, cracks and cinders over the whole place, seeded by the screen. */
   private ruin(g: G, def: ScreenDef): void {
-    const r = mulberry(hashStr(def.id));
-    for (let i = 0; i < 16; i++) { g.fillStyle(0x0c0806, 0.05 + r() * 0.09); g.fillEllipse(r() * W, r() * H, 120 + r() * 240, 50 + r() * 110); }
+    const r = mulberry(hashStr(def.id)), soot = this.journey?.mood?.soot ?? 1, fleck = this.journey?.mood?.motes?.[1] ?? 0xd8662a;
+    for (let i = 0; i < 16; i++) { g.fillStyle(0x0c0806, (0.05 + r() * 0.09) * soot); g.fillEllipse(r() * W, r() * H, 120 + r() * 240, 50 + r() * 110); }
     for (let i = 0; i < 11; i++) {
       let x = r() * W, y = PLAY.y + r() * PLAY.h, a = r() * 6.28;
       g.lineStyle(1.4 + r() * 1.6, 0x0a0606, 0.4); g.beginPath(); g.moveTo(x, y);
       for (let k = 0; k < 5; k++) { a += (r() - 0.5) * 1.3; x += Math.cos(a) * (12 + r() * 20); y += Math.sin(a) * (8 + r() * 12); g.lineTo(x, y); }
       g.strokePath();
     }
-    for (let i = 0; i < 90; i++) { g.fillStyle(r() < 0.25 ? 0xd8662a : r() < 0.5 ? 0x8a827c : 0x1a1412, 0.5 + r() * 0.4); g.fillCircle(r() * W, r() * H, 0.8 + r() * 1.8); }
+    for (let i = 0; i < 90; i++) { g.fillStyle(r() < 0.25 ? fleck : r() < 0.5 ? 0x8a827c : 0x1a1412, 0.5 + r() * 0.4); g.fillCircle(r() * W, r() * H, 0.8 + r() * 1.8); }
     // Old blood where people ran, which is always toward the way out.
     const a = Math.atan2(def.exit.y - def.enter.y, def.exit.x - def.enter.x);
     for (let i = 0; i < 7; i++) {
@@ -188,25 +227,74 @@ export class JourneyStage {
     g.clear(); hi.clear(); air.clear();
     if (def.backdrop === 'tube') this.tube(g, v, t);
 
-    for (const d of def.decor ?? []) paintLiveDecor(g, air, d, t);
+    for (const l of this.labels.values()) l.seen = false;
+    for (const d of def.decor ?? []) { const own = this.journey?.decor?.[d.k]; if (!own) paintLiveDecor(g, air, d, t); else if (own.live) own.paint(g, d, mulberry(hashStr(`${d.k}${d.x},${d.y}`)), t); }
+    this.circles(g, air, v, t);
     this.front(g, air, v, t);
     this.hazards(g, air, v, t);
     (def.crates ?? []).forEach((c, i) => paintCrate(g, c.x, c.y, !!(v.st.m[0] & (1 << i)), t));
-    (def.blockers ?? []).forEach((b, i) => { if (!(v.st.m[1] & (1 << i))) paintBlocker(g, b, t); });
+    (def.blockers ?? []).forEach((b, i) => { if (v.st.m[1] & (1 << i)) return; if (b.kind === 'custom') b.paint?.(this.painter(v.layers[0]?.view ?? null, v, t), b.rect); else paintBlocker(g, b, t); });
     (def.barricades ?? []).forEach((b, i) => paintBarricade(g, b.rect, (v.st.br[i] ?? 0) / 1000, t));
     if (def.cannon) {
       paintCannon(g, def.cannon.x, def.cannon.y, v.st.cn / 100, t);
       if (v.st.cn < 100) bar(g, def.cannon.x, def.cannon.y + 28, 40, v.st.cn / 100, 0xc8d0dc);
     }
     for (const n of def.notes ?? []) paintNote(g, n.x, n.y, t);
+    for (const q of v.layers) q.rule.paint?.(this.painter(q.view, v, t));
+    this.runEffects(v, t);
     this.step(g, hi, v, t);
     this.exit(g, v, t);
     this.gear(hi, v, t);
     this.paintFlashes(g, air, v.delta);
+    for (const [k, l] of this.labels) if (!l.seen) { l.o.destroy(); this.labels.delete(k); }
     this.weather(air, v.delta);
     this.updateCovers(v);
     this.ship(g, v, t);
-    if (def.dark) this.darkness(v, t);
+    let dark = def.dark ?? 0;
+    for (const q of v.layers) dark = q.rule.dark?.(q.view) ?? dark;
+    this.darkImg?.setVisible(dark > 0.02);
+    if (dark > 0.02) this.darkness(v, t, dark);
+  }
+
+  /** What a rule paints with. */
+  private painter(view: View | null, v: StageView, t: number): Paint {
+    const g = this.low, hi = this.high, me = this;
+    return {
+      g, hi, air: this.air, v: view!, t, delta: v.delta,
+      ring: (x, y, r, c) => ring(g, x, y, r, c, t), bar: (x, y, w, k, c) => bar(hi, x, y, w, k, c), arrow: (x, y, a, c, al) => arrow(hi, x, y, a, c, al),
+      npc: (look: NpcLook, x, y, q = {}) => drawNpc(q.over ? hi : g, look, { x, y: y + 16, t, look: q.look ?? Math.PI / 2, moving: !!q.moving, cower: !!q.cower, talking: !!q.talking }),
+      text: (key, x, y, s, size = 14, color = '#ffffff', alpha = 1) => {
+        let l = me.labels.get(key);
+        if (!l) me.labels.set(key, l = { o: me.scene.add.text(x, y, s, { fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif', stroke: '#0a0608', strokeThickness: 4, align: 'center' }).setOrigin(0.5).setDepth(11.5), seen: true });
+        l.seen = true;
+        if (l.o.text !== s) l.o.setText(s);
+        if (l.o.style.fontSize !== `${size}px`) l.o.setFontSize(size);
+        if (l.o.style.color !== color) l.o.setColor(color);
+        l.o.setPosition(x, y).setAlpha(alpha);
+      },
+    };
+  }
+
+  private runEffects(v: StageView, t: number): void {
+    const p = this.painter(v.layers[0]?.view ?? null, v, t);
+    this.effects = this.effects.filter((e) => { e.t += v.delta; if (e.t >= e.ms) return false; e.paint(p, e.t / e.ms); return true; });
+  }
+
+  /** Green, filling: something is about to stand up there. */
+  private circles(g: G, air: G, v: StageView, t: number): void {
+    const d = this.def!.den;
+    if (this.def!.backdrop !== 'tube') for (let i = 0; i < 3; i++) { const k = (t * 0.35 + i / 3) % 1; air.fillStyle(0x7aff8a, 0.3 * Math.sin(k * Math.PI)); air.fillCircle(d.x + Math.sin(t + i * 2.1) * 44, d.y + 10 - k * 40, 2.4 - k); }
+    for (const [x, y, q] of v.st.sp ?? []) {
+      const k = Math.min(1, q / 100), r = 26;
+      g.fillStyle(0x0c3a14, 0.55); g.fillEllipse(x, y + 8, r * 2.3, r * 1.5);
+      g.fillStyle(0x3aff5a, 0.2 + 0.35 * k); g.fillEllipse(x, y + 8, r * 2 * k, r * 1.3 * k);
+      g.lineStyle(3.5, 0x5aff7a, 0.75 + 0.25 * Math.sin(t * 16)); g.strokeEllipse(x, y + 8, r * 2.2, r * 1.42);
+      if (k > 0.55) for (const s of [-1, 1]) { // Fingers first.
+        const h = (k - 0.55) * 34;
+        g.fillStyle(0x2a4a24, 1); g.fillCircle(x + s * 11, y + 10 - h, 6); g.fillStyle(0x6a9a4a, 1); g.fillCircle(x + s * 11, y + 9 - h, 4.6);
+      }
+      for (let i = 0; i < 4; i++) { const u = (t * 1.6 + i / 4 + x) % 1; air.fillStyle(0x9affaa, (1 - u) * k); air.fillCircle(x + Math.sin(i * 2.6 + x) * 20, y + 8 - u * 38, 2); }
+    }
   }
 
   private step(g: G, hi: G, v: StageView, t: number): void {
@@ -364,6 +452,8 @@ export class JourneyStage {
   private gear(g: G, v: StageView, t: number): void {
     for (const h of v.husks) {
       if (!h.active || !h.visible || !h.variant.id.startsWith('jrn-')) continue;
+      const role = this.roles.get(h.variant.id);
+      if (role) { if (role.bodiless) h.setAlpha(0.001); role.paint?.(this.painter(v.layers[0]?.view ?? null, v, t), h); continue; }
       const { x, y } = h, s = h.variant.sizeMult, a = h.alpha;
       switch (h.variant.id) {
         case 'jrn-runner': g.fillStyle(0xb02a22, 0.9 * a); { const b = Math.sin(t * 13 + x) * 4; const q = h.facingAngle || 0; g.fillTriangle(x - 13, y + 7, x + 13, y + 7, x - Math.cos(q) * 6, y + 14); g.fillTriangle(x - 10, y + 7, x - 6, y + 13, x - 27, y + 5 + b); } break;
@@ -443,15 +533,16 @@ export class JourneyStage {
   }
 
   private weather(g: G, delta: number): void {
-    const dt = delta / 1000, tube = this.def?.backdrop === 'tube';
-    for (const p of this.ash) {
-      p.y += p.v * dt * (tube ? 0.4 : 1); p.x -= (tube ? 260 : 14) * dt * (0.5 + p.s * 0.5);
-      if (p.y > H) { p.y = -4; p.x = Math.random() * (W + 60); }
-      if (p.x < -6) { p.x = W + 4; p.y = Math.random() * H; }
-      g.fillStyle(p.hot ? 0xff8a3a : 0xb8aeaa, p.hot ? 0.85 : 0.45); g.fillCircle(p.x, p.y, p.s);
+    const dt = delta / 1000, tube = this.def?.backdrop === 'tube', mood = this.journey?.mood, [cool, hot] = mood?.motes ?? [0xb8aeaa, 0xff8a3a], fall = mood?.fall ?? 1, sway = mood?.sway ?? 14;
+    for (const [i, p] of this.ash.entries()) {
+      if (i >= (mood?.count ?? 100)) break;
+      p.y += p.v * dt * (tube ? 0.4 : fall); p.x -= (tube ? 260 : sway) * dt * (0.5 + p.s * 0.5);
+      if (p.y > H) { p.y = -4; p.x = Math.random() * (W + 60); } else if (p.y < -6) { p.y = H + 2; p.x = Math.random() * W; }
+      if (p.x < -6) { p.x = W + 4; p.y = Math.random() * H; } else if (p.x > W + 60) { p.x = -4; p.y = Math.random() * H; }
+      g.fillStyle(p.hot ? hot : cool, p.hot ? 0.85 : 0.45); g.fillCircle(p.x, p.y, p.s);
     }
     // The sky's colour, closing in from the edges as the mountain goes.
-    const c = mixC(0x1a0c10, 0x6a1408, this.heat);
+    const c = mixC(...(mood?.edge ?? [0x1a0c10, 0x6a1408]), this.heat);
     for (let i = 0; i < 5; i++) { g.fillStyle(c, 0.09); const q = 12 + i * 15; g.fillRect(0, 0, W, q + 22); g.fillRect(0, H - q, W, q); g.fillRect(0, 0, q, H); g.fillRect(W - q, 0, q, H); }
   }
 
@@ -465,13 +556,13 @@ export class JourneyStage {
     }
   }
 
-  private darkness(v: StageView, t: number): void {
+  private darkness(v: StageView, t: number, dark: number): void {
     const tex = this.darkTex, def = this.def!;
     if (!tex) return;
     const ctx = tex.getContext(), w = W / 4, h = H / 4;
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = `rgba(10,6,20,${def.dark})`; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = `rgba(10,6,20,${dark})`; ctx.fillRect(0, 0, w, h);
     ctx.globalCompositeOperation = 'destination-out';
     const hole = (x: number, y: number, r: number, a = 1): void => {
       const q = r * (1 + Math.sin(t * 5 + x) * 0.02) / 4, gr = ctx.createRadialGradient(x / 4, y / 4, q * 0.15, x / 4, y / 4, q);
@@ -481,8 +572,11 @@ export class JourneyStage {
     hole(v.player.x, v.player.y, 165);
     for (let i = 0; i < 24; i++) { const c = i < 4 ? v.carrier(i) : i >= 10 && i < 14 ? v.carrier(i) : null; if (c) hole(c.x, c.y, 115, 0.8); }
     for (const l of def.lights ?? []) hole(l.x, l.y, l.r);
+    for (const q of v.layers) for (const l of q.rule.lights?.(q.view) ?? []) hole(l.x, l.y, l.r, l.a ?? 1);
+    for (const [x, y] of v.st.sp ?? []) hole(x, y, 60, 0.7);
+    hole(def.den.x, def.den.y, 110, 0.5);
     for (const d of def.decor ?? []) if (d.k === 'fire') hole(d.x, d.y, 150); else if (d.k === 'candles') hole(d.x, d.y, 80, 0.7);
-    v.st.th.forEach((q) => {
+    if (v.step?.kind !== 'script') v.st.th.forEach((q) => {
       if (q[2] === T_DONE) hole(q[0], q[1] - 20, 215);
       else if (q[2] === T_LIVE) hole(q[0], q[1] - 20, 62, 0.75);
       else if (q[2] === T_CARRIED) { const c = v.carrier(Math.floor(q[3] / 1000)); if (c) hole(c.x, c.y - 20, 130 + (q[3] % 1000)); }
@@ -490,13 +584,18 @@ export class JourneyStage {
     for (const n of v.husks) if (n.variant.id === 'jrn-lantern') hole(n.x + 20, n.y - 10, 95, 0.8);
     if (v.st.ex) hole(def.exit.x, def.exit.y, 130);
     const fr = frontRect(def, v.st.fr);
-    if (fr) for (let u = 0; u <= 960; u += 120) { if (def.front!.from === 's' || def.front!.from === 'n') hole(u, def.front!.from === 's' ? fr.y : fr.y + fr.h, 170, 0.9); else hole(def.front!.from === 'e' ? fr.x : fr.x + fr.w, u, 170, 0.9); }
+    if (fr) for (let u = 0; u <= W; u += 120) { if (def.front!.from === 's' || def.front!.from === 'n') hole(u, def.front!.from === 's' ? fr.y : fr.y + fr.h, 170, 0.9); else hole(def.front!.from === 'e' ? fr.x : fr.x + fr.w, u, 170, 0.9); }
     tex.refresh();
   }
 
   // ── Set pieces ─────────────────────────────────────────────────────
 
   private tube(g: G, v: StageView, t: number): void {
+    g.save(); g.translateCanvas(TX, TY);
+    this.tubeCar(g, v, t);
+    g.restore();
+  }
+  private tubeCar(g: G, v: StageView, t: number): void {
     const st = v.st, speed = (st.th[0]?.[3] ?? 0) / 100;
     this.scroll += v.delta * (0.12 + speed * 0.62);
     const o = this.scroll;
@@ -506,14 +605,14 @@ export class JourneyStage {
       g.fillStyle(0x241a20, 1); g.fillTriangle(x, 150, x + 92, 150, x + 44, 150 + h); g.fillStyle(0x1a1216, 1); g.fillTriangle(x + 30, 520, x + 128, 520, x + 74, 520 - h);
       g.fillStyle(0x5a2a1a, 0.6); g.fillEllipse(x + 60, 176 + h * 0.4, 7, 22);
     }
-    for (let i = 0; i < 26; i++) { const x = ((i * 48 - o) % 1248 + 1248) % 1248 - 140; g.fillStyle(0x20140e, 1); g.fillRect(x, 238, 17, 194); g.fillStyle(0x4a3220, 1); g.fillRect(x + 2, 240, 12, 190); }
-    for (const y of [262, 402]) { g.fillStyle(0x16181c, 1); g.fillRect(-10, y - 4, 990, 11); g.fillStyle(0x8a8e98, 1); g.fillRect(-10, y - 3, 990, 4); }
+    for (let i = 0; i < 27; i++) { const x = ((i * 48 - o) % 1296 + 1296) % 1296 - 170; g.fillStyle(0x20140e, 1); g.fillRect(x, 238, 17, 194); g.fillStyle(0x4a3220, 1); g.fillRect(x + 2, 240, 12, 190); }
+    for (const y of [262, 402]) { g.fillStyle(0x16181c, 1); g.fillRect(-130, y - 4, 1230, 11); g.fillStyle(0x8a8e98, 1); g.fillRect(-130, y - 3, 1230, 4); }
     // The lava, filling the tunnel behind.
     const lx = 226 + st.fr - 60;
     for (const [off, c] of [[26, 0x4a1006], [10, 0xd8400a], [-14, 0xff8a20], [-60, 0xffb848]] as const) {
-      const pts: Phaser.Math.Vector2[] = [new Phaser.Math.Vector2(-20, 132)];
+      const pts: Phaser.Math.Vector2[] = [new Phaser.Math.Vector2(-140, 132)];
       for (let y = 132; y <= 540; y += 17) pts.push(new Phaser.Math.Vector2(lx + off + Math.sin(y * 0.05 + t * 4) * 11 + Math.sin(y * 0.13 - t * 6) * 6, y));
-      pts.push(new Phaser.Math.Vector2(-20, 540)); g.fillStyle(c, 1); g.fillPoints(pts, true);
+      pts.push(new Phaser.Math.Vector2(-140, 540)); g.fillStyle(c, 1); g.fillPoints(pts, true);
     }
     for (let i = 0; i < 16; i++) { const k = (t * 1.2 + i / 16) % 1; g.fillStyle(0xffd070, 1 - k); g.fillCircle(lx + k * 130, 160 + ((i * 97) % 340) - Math.sin(k * 3) * 34, 3 - k * 2); }
     // The car.
@@ -555,9 +654,10 @@ function arrow(g: G, x: number, y: number, a: number, c: number, al = 1): void {
 function paintTubeWalls(g: G): void {
   const r = mulberry(77);
   g.fillStyle(0x0c0709, 1); g.fillRect(0, 0, W, H);
+  g.translateCanvas(0, TY);
   g.fillStyle(0x2a1e22, 1); g.fillRect(0, 130, W, 412);
   for (let i = 0; i < 90; i++) { g.fillStyle(mixC(0x34262a, 0x1c1216, r()), 0.7); g.fillEllipse(r() * W, 140 + r() * 390, 60 + r() * 150, 16 + r() * 36); }
-  for (let i = 0; i < 40; i++) { const x = i * 25, h = 22 + r() * 48; g.fillStyle(mixC(0x1c1418, 0x100a0c, r()), 1); g.fillTriangle(x - 24, 126, x + 40, 126, x + 8, 126 + h); g.fillTriangle(x - 24, 546, x + 40, 546, x + 8, 546 - h * 0.8); }
+  for (let i = 0; i < 50; i++) { const x = i * 25, h = 22 + r() * 48; g.fillStyle(mixC(0x1c1418, 0x100a0c, r()), 1); g.fillTriangle(x - 24, 126, x + 40, 126, x + 8, 126 + h); g.fillTriangle(x - 24, 546, x + 40, 546, x + 8, 546 - h * 0.8); }
 }
 
 /** The see-saw pump, worked by `speed`. */

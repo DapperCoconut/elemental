@@ -10,7 +10,7 @@ export class JourneyMap implements InvasionMap {
   lost: boolean[] = [];
   readonly isApocalypse = false;
   /** Where a body with nowhere to be goes. */
-  home = { x: 480, y: 330 };
+  home = { x: 600, y: 400 };
 
   setTheme(): void {}
   reset(): void { this.currentRoom = 0; }

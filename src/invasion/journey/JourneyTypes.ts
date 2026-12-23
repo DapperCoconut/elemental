@@ -1,13 +1,16 @@
+import type { G } from '../../isles/art/IsleArt';
 import type { NpcLook, Pt, Rect, Solid } from '../../isles/IslesTypes';
 import type { NetBotState } from '../../network/NetworkManager';
+import type { HuskRole, Paint, Rule, Script } from './JourneyScript';
 
 /**
- * An island journey: a chain of screens, each one a 960×640 window onto a real area of the isle,
+ * An island journey: a chain of screens, each one a 1200×800 window onto a real area of the isle,
  * walked in order from the monarch's hold down to the harbour. A screen is a list of steps
  * (objectives); when the last one is done the way out opens.
  *
- * Everything in a `ScreenDef` is in window coordinates (0,0 = the screen's top-left), so a
- * screen can be read straight off a screenshot. The HUD owns y < 78 and the ability tray y > 584.
+ * Everything in a `ScreenDef` is in window coordinates (0,0 = the screen's top-left). The floor is
+ * `PLAY` in JourneyNav: x 32–1168, y 84–728. The HUD owns what is above it and the ability tray what
+ * is below. Bespoke objectives and hazards are `Rule`s and `Script`s: see `JourneyScript`.
  */
 
 export type Dir = 'n' | 's' | 'e' | 'w';
@@ -79,16 +82,19 @@ export type StepDef = StepBase & (
   | { kind: 'ride'; metres: number; pump: Pt }
   /** The last one: hold until the ship is in. */
   | { kind: 'stand'; secs: number }
+  /** An isle's own objective. The other nine isles use nothing else: the plain steps above are Brandmark's. */
+  | { kind: 'script'; script: Script }
 );
 
 export type DecorKind =
   | 'fire' | 'smoke' | 'rubble' | 'bodies' | 'luggage' | 'cart' | 'cross' | 'lavacrack' | 'scorch' | 'ashdrift'
   | 'candles' | 'brokencage' | 'toy' | 'chair' | 'flagpole' | 'sandbags' | 'wreck' | 'helmet' | 'tents' | 'chalk';
 
-export interface DecorDef { k: DecorKind; x: number; y: number; s?: number; /** For `chalk`: what it says. */ text?: string; solid?: boolean }
+/** `k`: one of the common ones, or a name from the isle's own `JourneyDef.decor`. */
+export interface DecorDef { k: DecorKind | (string & {}); x: number; y: number; s?: number; /** For `chalk`: what it says. */ text?: string; solid?: boolean }
 
 /** Something in the way until a step opens it. */
-export interface BlockerDef { id: string; kind: 'gate' | 'rubble' | 'lava' | 'gap'; rect: Rect }
+export interface BlockerDef { id: string; kind: 'gate' | 'rubble' | 'lava' | 'gap' | 'custom'; rect: Rect; /** For `custom`. */ paint?(p: Paint, r: Rect): void }
 
 export interface BarricadeDef { rect: Rect; hp: number }
 
@@ -120,13 +126,19 @@ export interface ScreenDef {
   /** The isle area under it, and where in that area the window sits. 'tube' screens paint their own. */
   area: string;
   at?: Pt;
-  backdrop?: 'tube';
+  /** 'tube' is Brandmark's lava tube. A function paints (once) a set piece that is no real place: a lift, a deck. */
+  backdrop?: 'tube' | ((g: G) => void);
   /** Shown big on the way in. */
   title: string;
   enter: Pt;
   exit: Pt & { dir: Dir; r?: number };
-  spawns: Pt[];
+  /** The one place the dead come up in this room: a small cluster of holes around here. Well away from `enter`. */
+  den: Pt;
   steps: StepDef[];
+  /** Something that lasts the whole room: a machine, a hazard, a crowd to look after. */
+  rule?: Rule;
+  /** Numbers and places for the isle's rule to read (what floods, what is shaded…). The isle says what it means. */
+  data?: Record<string, unknown>;
   intro?: Line[];
   /** The window's walls beyond the area's own solids. */
   walls?: Solid[];
@@ -155,11 +167,23 @@ export interface JourneyDef {
   isle: string;
   name: string;
   tagline: string;
+  /** What the last screen says once the way out is open. */
+  leave?: string;
   /** What hunts you here from the first screen to the last. */
   threat: string;
   /** 1–5. */
   rating: number;
   color: number;
+  /** The isle's own rule, live on every screen. Its `v` starts empty on every screen: fill it in `begin`. */
+  rule?: Rule;
+  /** The six courts: the elemental dead are only ever these. */
+  kin: string[];
+  /** Habits and looks of the isle's own dead, by the ids in its `husks.ts`: `isleHusk(isle, id)` in a `mix`. */
+  husks?: Record<string, HuskRole>;
+  /** The isle's own decor: `live` ones are drawn every frame, the rest once. */
+  decor?: Record<string, { live?: boolean; paint(g: G, d: DecorDef, r: () => number, t: number): void }>;
+  /** What is in the air, and what colour the place has gone. */
+  mood?: { motes?: number[]; fall?: number; sway?: number; count?: number; edge?: [number, number]; soot?: number };
   prologue: string[];
   epilogue: string[];
   sections: SectionDef[];
@@ -176,7 +200,15 @@ export type JourneyEv =
   | { k: 'boom'; x: number; y: number; r: number; c: number; d: number }
   | { k: 'pot'; x: number; y: number; x2: number; y2: number; ms: number }
   | { k: 'heal'; s: number; f: number }
-  | { k: 'end'; escaped: boolean };
+  | { k: 'end'; escaped: boolean }
+  /** A rule's one-off, by the layer it belongs to. */
+  | { k: 'fx'; l: LayerId; f: string; n: number[] }
+  | { k: 'sfx'; i: string; v: number }
+  | { k: 'hurt'; s: number; d: number }
+  | { k: 'shove'; s: number; x: number; y: number };
+
+/** Whose numbers: the isle's (w), the screen's (u) or the step's (v). */
+export type LayerId = 'w' | 'u' | 'v';
 
 /** What the results screen needs. */
 export interface JourneyResult { isle: string; escaped: boolean; section: number; screen: number; screens: number; ms: number; kills: number }
@@ -213,6 +245,14 @@ export interface NetJourneyState {
   /** Cannon reload, 0–100. */
   cn: number;
   npc?: [number, number, number, number];
+  /** Numbers belonging to the isle's rule, the screen's and the step's script. */
+  w: number[];
+  u: number[];
+  v: number[];
+  /** Green circles: [x, y, how far along 0–100]. */
+  sp: [number, number, number][];
+  /** 1: this step is finished, and its script only paints. */
+  dn: number;
   b: NetBotState[];
   kl: number;
 }

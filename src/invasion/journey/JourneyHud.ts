@@ -1,11 +1,14 @@
 import Phaser from 'phaser';
 import { Sfx } from '../../audio';
+import { mixC } from '../../isles/art/IsleArt';
+import { NAV_W } from './JourneyNav';
 import type { JourneyDef, NoteDef } from './JourneyTypes';
 
 const HEAD = '"Arial Black", "Segoe UI Black", Impact, sans-serif';
 const BODY = '"Segoe UI", "Helvetica Neue", Arial, sans-serif';
 const HAND = '"Comic Sans MS", "Segoe Print", cursive';
-const W = 960, H = 640;
+/** Laid out as if the room were 960×640, then drawn that much bigger, so the words keep their size when the camera stands back. */
+const W = 960, H = 640, UP = NAV_W / W;
 
 /** The words of a journey: the objective plate, who is talking, what a note says, the title cards. */
 export class JourneyHud {
@@ -33,15 +36,23 @@ export class JourneyHud {
   private talkUp = 0;
   private popAt = 0;
   private big: Phaser.GameObjects.Text;
+  private dial: Phaser.GameObjects.Text;
+  private sheet: Phaser.GameObjects.Container;
+  private over: Phaser.GameObjects.Container;
+  private readonly hue: number;
+  private readonly pale: string;
 
   constructor(private scene: Phaser.Scene, private journey: JourneyDef) {
     const text = (x: number, y: number, size: number, font: string, color: string, depth = 26): Phaser.GameObjects.Text =>
       scene.add.text(x, y, '', { fontSize: `${size}px`, fontFamily: font, color, stroke: '#0a0608', strokeThickness: size > 13 ? 4 : 3 }).setOrigin(0.5).setDepth(depth);
+    this.hue = journey.color;
+    this.pale = `#${mixC(journey.color, 0xffffff, 0.45).toString(16).padStart(6, '0')}`;
     this.g = scene.add.graphics().setDepth(25);
     this.goal = text(W / 2, 51, 14, HEAD, '#ffe9c0');
-    this.count = text(W / 2, 51, 13, HEAD, '#ffb858').setOrigin(0, 0.5);
+    this.count = text(W / 2, 51, 13, HEAD, this.pale).setOrigin(0, 0.5);
     this.route = text(16, 62, 10, HEAD, '#c8a890').setOrigin(0, 0.5);
-    this.talkWho = text(W / 2, 528, 12, HEAD, '#ffc070');
+    this.dial = text(16, 101, 9, HEAD, '#ffffff').setOrigin(0, 0.5);
+    this.talkWho = text(W / 2, 528, 12, HEAD, this.pale);
     this.talk = text(W / 2, 552, 15, BODY, '#fff6e8').setFontStyle('bold').setWordWrapWidth(640).setAlign('center');
     this.prompt = text(0, 0, 13, HEAD, '#ffffff', 27);
     this.noteTitle = text(W / 2, 0, 13, HEAD, '#5a2a18', 28).setStroke('#000000', 0);
@@ -50,10 +61,12 @@ export class JourneyHud {
     this.cover = scene.add.rectangle(W / 2, H / 2, W, H, 0x050304, 1).setDepth(40);
     this.title = text(W / 2, H / 2 - 12, 38, HEAD, '#ffe2b8', 41);
     this.sub = text(W / 2, H / 2 + 30, 15, BODY, '#d8b8a0', 41).setWordWrapWidth(620).setAlign('center').setLineSpacing(8);
+    this.sheet = scene.add.container(0, 0, [this.g, this.goal, this.count, this.route, this.dial, this.talkWho, this.talk, this.noteTitle, this.noteText, this.prompt, this.big]).setScale(UP).setDepth(25);
+    this.over = scene.add.container(0, 0, [this.cover, this.title, this.sub]).setScale(UP).setDepth(40);
   }
 
   destroy(): void {
-    for (const o of [this.g, this.goal, this.count, this.route, this.talk, this.talkWho, this.prompt, this.noteTitle, this.noteText, this.cover, this.title, this.sub, this.big]) o.destroy();
+    this.sheet.destroy(); this.over.destroy();
   }
 
   /** A line of talk. They queue, so nobody talks over anybody. */
@@ -74,6 +87,8 @@ export class JourneyHud {
   update(time: number, delta: number, v: {
     goal: string; done: number; total: number; progress: number; secs: number; urgent: boolean;
     section: number; sectionName: string; retries: number;
+    /** The isle's own rule, as a dial. */
+    gauge: { label: string; k: number; color: number; urgent?: boolean } | null;
     note: NoteDef | null; prompt: { x: number; y: number; text: string; k: number } | null;
     /** The player is down where the talk strip would be. */
     low: boolean;
@@ -91,23 +106,32 @@ export class JourneyHud {
     this.goal.setText(v.goal).setVisible(!!v.goal).setScale(1 + pop * 0.12).setColor(pop > 0 ? '#ffffff' : '#ffe9c0');
     const secs = v.secs >= 0 ? `${Math.floor(v.secs / 60)}:${String(Math.floor(v.secs % 60)).padStart(2, '0')}` : '';
     const right = secs || (v.total > 1 ? `${v.done} / ${v.total}` : '');
-    this.count.setText(right).setVisible(!!v.goal && !!right).setColor(v.urgent ? '#ff6a4a' : '#ffb858');
+    this.count.setText(right).setVisible(!!v.goal && !!right).setColor(v.urgent ? '#ff6a4a' : this.pale);
     if (v.goal) {
       const gw = this.goal.width, cw = right ? this.count.width + 14 : 0, w = gw + cw + 40, x = W / 2 - w / 2;
       this.goal.setX(x + 20 + gw / 2); this.count.setX(x + 20 + gw + 14);
       g.fillStyle(0x0c0708, 0.82); g.fillRoundedRect(x, 37, w, 30, 5);
-      g.lineStyle(1.5, v.urgent ? 0xff5a3a : 0xb8683a, 0.9); g.strokeRoundedRect(x, 37, w, 30, 5);
-      if (v.progress >= 0) { g.fillStyle(0x2a1814, 1); g.fillRect(x + 6, 63, w - 12, 3); g.fillStyle(v.urgent ? 0xff6a3a : 0xffa840, 1); g.fillRect(x + 6, 63, (w - 12) * Math.min(1, v.progress), 3); }
+      g.lineStyle(1.5, v.urgent ? 0xff5a3a : mixC(this.hue, 0x201820, 0.3), 0.9); g.strokeRoundedRect(x, 37, w, 30, 5);
+      if (v.progress >= 0) { g.fillStyle(0x2a1814, 1); g.fillRect(x + 6, 63, w - 12, 3); g.fillStyle(v.urgent ? 0xff6a3a : mixC(this.hue, 0xffffff, 0.25), 1); g.fillRect(x + 6, 63, (w - 12) * Math.min(1, v.progress), 3); }
     }
 
     // ── How far down ──
     const n = this.journey.sections.length;
     for (let i = 0; i < n; i++) {
       const x = 22 + i * 17, here = i === v.section;
-      if (i) { g.lineStyle(2, i <= v.section ? 0xd8703a : 0x4a3a34, 1); g.lineBetween(x - 13, 82, x - 4, 82); }
-      g.fillStyle(0x0c0708, 1); g.fillCircle(x, 82, here ? 6.6 : 5); g.fillStyle(i < v.section ? 0xd8703a : here ? 0xffd070 : 0x4a3a34, 1); g.fillCircle(x, 82, here ? 4.4 + Math.sin(t * 4) * 0.7 : 3.2);
+      if (i) { g.lineStyle(2, i <= v.section ? this.hue : 0x4a4244, 1); g.lineBetween(x - 13, 82, x - 4, 82); }
+      g.fillStyle(0x0c0708, 1); g.fillCircle(x, 82, here ? 6.6 : 5); g.fillStyle(i < v.section ? this.hue : here ? 0xfff0c0 : 0x4a4244, 1); g.fillCircle(x, 82, here ? 4.4 + Math.sin(t * 4) * 0.7 : 3.2);
     }
     this.route.setText(`${v.sectionName.toUpperCase()}   ${'♥'.repeat(v.retries)}${'♡'.repeat(Math.max(0, 2 - v.retries))}`);
+
+    // ── What this isle does to you ──
+    this.dial.setVisible(!!v.gauge && !!v.goal);
+    if (v.gauge && v.goal) {
+      const q = v.gauge, w = 132, on = q.urgent ? 0.65 + 0.35 * Math.sin(t * 9) : 1;
+      this.dial.setText(q.label).setColor(q.urgent ? '#ffffff' : '#e8e0d8');
+      g.fillStyle(0x0c0708, 0.8); g.fillRoundedRect(12, 93, w + 8, 24, 4);
+      g.fillStyle(0x241c20, 1); g.fillRect(16, 109, w, 4); g.fillStyle(q.color, on); g.fillRect(16, 109, w * Math.max(0, Math.min(1, q.k)), 4);
+    }
 
     // ── Who is talking ──
     if (time >= this.talkUntil) {
@@ -120,7 +144,7 @@ export class JourneyHud {
       const w = Math.max(this.talk.width, this.talkWho.width) + 44, h = this.talk.height + (this.talkWho.text ? 24 : 10), y = 576 - h + (72 - (576 - h)) * this.talkUp;
       this.talk.setY(y + h - 5 - this.talk.height / 2); this.talkWho.setY(y + 12);
       g.fillStyle(0x0a0608, 0.76); g.fillRoundedRect(W / 2 - w / 2, y, w, h, 7);
-      if (this.talkWho.text) { g.fillStyle(0xffb050, 0.9); g.fillRect(W / 2 - w / 2, y + 6, 3, h - 12); }
+      if (this.talkWho.text) { g.fillStyle(this.hue, 0.9); g.fillRect(W / 2 - w / 2, y + 6, 3, h - 12); }
     }
 
     // ── What it says ──
@@ -141,7 +165,7 @@ export class JourneyHud {
     if (v.prompt && this.fade < 0.4) {
       const p = v.prompt;
       this.prompt.setText(p.text);
-      const w = this.prompt.width + 40, x = Phaser.Math.Clamp(p.x, w / 2 + 8, W - w / 2 - 8), y = Math.max(86, p.y);
+      const w = this.prompt.width + 40, x = Phaser.Math.Clamp(p.x / UP, w / 2 + 8, W - w / 2 - 8), y = Math.max(86, p.y / UP);
       g.fillStyle(0x0c0708, 0.86); g.fillRoundedRect(x - w / 2, y - 12, w, 24, 6);
       g.fillStyle(0xffe2a8, 1); g.fillRoundedRect(x - w / 2 + 5, y - 8, 17, 16, 3); g.lineStyle(2, 0x1a0c08, 1);
       const kx = x - w / 2 + 10.5; g.lineBetween(kx, y - 4.5, kx, y + 4.5); g.lineBetween(kx, y - 4, kx + 6, y - 4); g.lineBetween(kx, y, kx + 5, y); g.lineBetween(kx, y + 4, kx + 6, y + 4);

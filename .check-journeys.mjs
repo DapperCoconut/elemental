@@ -1,6 +1,6 @@
 // Validates the island journeys (src/invasion/journey): windows sit inside their areas, everything you
 // must walk to can be walked to, ids resolve, text fits its box.
-//   node .check-journeys.mjs
+//   node .check-journeys.mjs [isle]
 import { build } from 'esbuild';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -21,7 +21,7 @@ export { JourneyNav, PLAY } from ${from('src/invasion/journey/JourneyNav.ts')};
 export { screenSolids } from ${from('src/invasion/journey/JourneyGround.ts')};
 export { JOURNEYS, JOURNEY_CHART } from ${from('src/invasion/journey/content/index.ts')};
 export { HUSK_VARIANTS } from ${from('src/invasion/HuskVariants.ts')};
-export { ELEMENT_KIN } from ${from('src/invasion/HuskVariants.ts')};
+export { SOUNDS } from ${from('src/audio/SoundLibrary.ts')};
 `);
 globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 globalThis.window = globalThis; globalThis.document = { createElement: () => ({ getContext: () => null, style: {} }), addEventListener() {} };
@@ -30,21 +30,40 @@ await build({
   entryPoints: [entry], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error',
   plugins: [{ name: 'stub-phaser', setup(b) { b.onResolve({ filter: /^phaser$/ }, () => ({ path: stub })); } }],
 });
-const { getArea, JourneyNav, PLAY, screenSolids, JOURNEYS, JOURNEY_CHART, HUSK_VARIANTS, ELEMENT_KIN } = await import(pathToFileURL(out).href);
+const { getArea, JourneyNav, PLAY, screenSolids, JOURNEYS, JOURNEY_CHART, HUSK_VARIANTS, SOUNDS } = await import(pathToFileURL(out).href);
 rmSync(dir, { recursive: true, force: true });
 
 let errors = 0, screens = 0;
 const bad = (where, msg) => { errors++; console.log(`  ✗ ${where}: ${msg}`); };
 const variants = new Set(HUSK_VARIANTS.map((v) => v.id));
+const families = new Set(HUSK_VARIANTS.map((v) => v.elementId).filter(Boolean));
+const ONLY = process.argv[2];
+/** Whose objective is whose: no isle may use another's. */
+const owner = new Map();
+const PLAIN = new Set(['clear', 'hold', 'work', 'fetch', 'relay', 'push', 'nests', 'search', 'guard', 'boss', 'ride', 'stand']);
+void SOUNDS;
 const inPlay = (p) => p.x >= PLAY.x && p.x <= PLAY.x + PLAY.w && p.y >= PLAY.y && p.y <= PLAY.y + PLAY.h;
 
 for (const [isle, j] of Object.entries(JOURNEYS)) {
+  if (ONLY && isle !== ONLY && isle !== 'fire') { for (const t of j.sections.flatMap((s) => s.screens).flatMap((s) => s.steps)) if (t.kind === 'script') owner.set(t.script.name, { isle, script: t.script }); continue; }
   if (!JOURNEY_CHART.some((c) => c.isle === isle)) bad(isle, 'not on the chart');
   const ids = new Set(), areas = new Set();
   const all = j.sections.flatMap((s) => s.screens);
-  if (all.at(-1).steps.at(-1).kind !== 'stand') bad(isle, 'the last step must be a final stand');
+  const lastStep = all.at(-1).steps.at(-1);
+  if (lastStep.kind !== 'stand' && !(lastStep.kind === 'script' && lastStep.script.finale)) bad(isle, 'the last step must be a finale');
+  for (const s of all) for (const t of s.steps) {
+    const name = t.kind === 'script' ? t.script.name : t.kind;
+    if (isle !== 'fire' && PLAIN.has(t.kind)) bad(`${isle}/${s.id}`, `'${t.kind}' is Brandmark's: write a script`);
+    const o = owner.get(name); if (o && (o.isle !== isle || (t.kind === 'script' && o.script !== t.script))) bad(`${isle}/${s.id}`, `objective '${name}' is already used on ${o.isle}`); else owner.set(name, { isle, script: t.script });
+    if (t.kind === 'script' && (!t.script.paint || !t.script.tick)) bad(`${isle}/${s.id}`, `script '${name}' needs tick and paint`);
+    if (t.kind === 'script' && !t.script.jobs) bad(`${isle}/${s.id}`, `script '${name}' has no jobs(): bots (and the test) cannot play it`);
+  }
+  for (const k of j.kin ?? []) if (!families.has(k)) bad(isle, `no husk family '${k}'`);
+  if ((j.kin ?? []).length !== 6) bad(isle, 'kin must be the six courts');
+  if (isle !== 'fire' && !j.rule) bad(isle, 'an isle needs its own rule');
+  for (const id of Object.keys(j.husks ?? {})) if (!variants.has(`jrn-${isle}-${id}`)) bad(isle, `husk '${id}' has a role but no numbers in husks.ts`);
   for (const sec of j.sections) {
-    if (!ELEMENT_KIN[sec.element]) console.log(`  · ${isle}/${sec.id}: element '${sec.element}' has no kin list (its dead draw from the whole pool)`);
+    if (!j.kin?.includes(sec.element)) bad(`${isle}/${sec.id}`, `element '${sec.element}' is not one of the isle's courts`);
     for (const s of sec.screens) {
       screens++;
       const at = `${isle}/${s.id}`;
@@ -54,7 +73,7 @@ for (const [isle, j] of Object.entries(JOURNEYS)) {
       areas.add(s.area);
       if (!s.backdrop) {
         if (!s.at) { bad(at, 'no window origin'); continue; }
-        if (s.at.x < 0 || s.at.y < 0 || s.at.x + 960 > area.w || s.at.y + 640 > area.h) bad(at, `window runs off ${s.area} (${area.w}×${area.h})`);
+        if (s.at.x < 0 || s.at.y < 0 || s.at.x + 1200 > area.w || s.at.y + 800 > area.h) bad(at, `window runs off ${s.area} (${area.w}×${area.h})`);
       }
       // With every blocker gone, the way out has to be there; with them standing, everything before it.
       const nav = new JourneyNav(screenSolids(s), s.enter);
@@ -66,7 +85,10 @@ for (const [isle, j] of Object.entries(JOURNEYS)) {
       const n0 = nav.nearest(s.enter.x, s.enter.y);
       if (Math.hypot(n0.x - s.enter.x, n0.y - s.enter.y) > 12 || !nav.reachable(n0.x, n0.y)) bad(at, `the way in (${s.enter.x},${s.enter.y}) is inside something`);
       need('exit', s.exit, 30);
-      s.spawns.forEach((p, i) => need(`spawn ${i}`, p, 40));
+      need('den', s.den, 40);
+      const room = Math.hypot(s.den.x - s.enter.x, s.den.y - s.enter.y);
+      if (s.backdrop !== 'tube' && room < 230) bad(at, `the den is ${Math.round(room)}px from the way in (min 230)`);
+      if (s.backdrop !== 'tube' && Math.hypot(s.den.x - s.exit.x, s.den.y - s.exit.y) < 110) bad(at, 'the den is on top of the way out');
       (s.notes ?? []).forEach((p, i) => { need(`note ${i}`, p, 30); if (p.text.length > 210) bad(at, `note ${i} is ${p.text.length} characters (max 210)`); });
       (s.crates ?? []).forEach((p, i) => need(`crate ${i}`, p));
       if (s.cannon) need('cannon', s.cannon);
@@ -82,7 +104,7 @@ for (const [isle, j] of Object.entries(JOURNEYS)) {
         if (t.kind === 'boss' && !variants.has(t.variant)) bad(at, `${w}: no husk '${t.variant}'`);
         for (const id of t.after?.open ?? []) { if (!blockers.has(id)) bad(at, `${w}: opens unknown blocker '${id}'`); opened.add(id); }
         const pts = t.kind === 'fetch' ? [...t.from, t.to] : t.kind === 'relay' ? [t.source, ...t.at] : t.kind === 'push' ? t.path
-          : t.kind === 'ride' ? [t.pump] : Array.isArray(t.at) ? t.at : t.at ? [t.at] : [];
+          : t.kind === 'ride' ? [t.pump] : t.kind === 'script' ? [] : Array.isArray(t.at) ? t.at : t.at ? [t.at] : [];
         pts.forEach((p, k) => need(`${w} point ${k}`, p));
         (t.mob?.rise ?? []).forEach((p, k) => need(`${w} riser ${k}`, p, 30));
         if (t.kind === 'fetch' && (t.need ?? t.from.length) > t.from.length) bad(at, `${w}: needs more than there are`);

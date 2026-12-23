@@ -6,7 +6,7 @@ import { journeyTag } from './JourneyParty';
 import type { NetJourneyState, Pt } from './JourneyTypes';
 
 export interface GuestWorld extends CoreWorld {
-  allies(): { slot: number; x: number; y: number }[];
+  allies(): { slot: number; x: number; y: number; downed: boolean }[];
   /** Tell the host we have (or have not) got hold of something. */
   sendHold(on: boolean): void;
   onScreen(s: number): void;
@@ -33,6 +33,13 @@ export class JourneyGuest extends JourneyCore {
     if (id >= 10) return this.bots[id - 10]?.bot ?? null;
     if (id === this.gw.mySlot) return this.gw.player;
     return this.gw.allies().find((a) => a.slot === id) ?? null;
+  }
+
+  everyone(): { id: number; x: number; y: number }[] {
+    const out = this.gw.allies().filter((a) => !a.downed).map((a) => ({ id: a.slot, x: a.x, y: a.y }));
+    if (!this.gw.player.downed && this.gw.player.hp > 0) out.push({ id: this.gw.mySlot, x: this.gw.player.x, y: this.gw.player.y });
+    this.bots.forEach((b, i) => { if (!b.bot.downed) out.push({ id: 10 + i, x: b.bot.x, y: b.bot.y }); });
+    return out;
   }
 
   protected heldChanged(): void { this.gw.sendHold(this.held); }

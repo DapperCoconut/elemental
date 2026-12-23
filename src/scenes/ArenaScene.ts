@@ -1,3 +1,4 @@
+import { setArenaCameras, setArenaSize } from '../invasion/journey/JourneyView';
 import Phaser from 'phaser';
 import { Fighter, splashOf } from '../entities/Fighter';
 import { Player } from '../entities/Player';
@@ -873,6 +874,7 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   create(data: ArenaSceneData): void {
+    setArenaSize(this, data.mode === 'invasion' && data.invasionMap === 'journey'); // Before anything asks how big the arena is.
     this.selectedElementId = data.elementId ?? 'fire';
     // ── Secret modes ────────────────────────────────────────────────
     this.secretMode = data.secretMode ?? null;
@@ -1424,6 +1426,7 @@ export class ArenaScene extends Phaser.Scene {
     this.createHUD(screenW, screenH);
 
     setUpModeKits(this, data, difficultyConfig, W, cy);
+    if (this.journeyIsle) setArenaCameras(this);
     // ── Arena labels ───────────────────────────────────────────────
     if (!this.isInvasion && !this.isBossFight && !this.worldBossId && !this.reality && this.isles?.kind !== 'voyage' && this.hub?.mode !== 'mine') {
       this.add.text(180, 20, `${this.playerElement.emoji} YOU`, {

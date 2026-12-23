@@ -310,7 +310,7 @@ export class InvasionCoopKit {
         mySlot: Net.mySlot,
         harm: difficulty.dmgMult,
         husks: () => api.invasionKit.livingHusks(),
-        allies: () => this.allies.filter((a) => !a.gone).map((a) => ({ slot: a.slot, x: a.fighter.x, y: a.fighter.y })),
+        allies: () => this.allies.filter((a) => !a.gone).map((a) => ({ slot: a.slot, x: a.fighter.x, y: a.fighter.y, downed: a.downed })),
         sendHold: (h) => Net.send({ t: 'jAct', h }),
         onScreen: (s) => { api.invasionKit.setGuestRoom(s); this.refreshReplicaVisibility(); this.sendState(true); },
         standPlayer: (frac) => { this.onRevived(); api.player.heal(Math.round(api.player.maxHp * frac)); },

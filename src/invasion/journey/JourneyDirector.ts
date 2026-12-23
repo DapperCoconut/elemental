@@ -3,15 +3,16 @@ import { Fighter } from '../../entities/Fighter';
 import type { Element } from '../../elements/Element';
 import { Sfx, Music } from '../../audio';
 import type { BossAoeOpts, Husk } from '../Husk';
-import { BASIC_HUSK, getHuskVariant, getInvasionTheme, huskTextureKey, rollLightningVariant, type HuskVariantDef } from '../HuskVariants';
+import { BASIC_HUSK, getHuskVariant, huskTextureKey, rollLightningVariant, type HuskVariantDef, type InvasionTheme } from '../HuskVariants';
 import { journeyScreens } from './content';
-import { blankState, JourneyCore, RETRIES, type CoreWorld, type Focus } from './JourneyCore';
+import { blankState, JourneyCore, RETRIES, TUBE_X, type CoreWorld, type Focus } from './JourneyCore';
 import { frontRect, inRect } from './JourneyHazards';
 import { PLAY } from './JourneyNav';
+import type { BossHost, Host, Job, Person, Rule } from './JourneyScript';
 import { JourneyMap } from './JourneyMap';
 import { JourneyParty, type BotJob } from './JourneyParty';
 import {
-  T_CARRIED, T_DELIVERED, T_DONE, T_GROUND, T_LIVE, T_WAIT, type JourneyEv, type JourneyResult, type JourneyRunOptions, type Mob, type NetJourneyState, type Pt, type Rect,
+  T_CARRIED, T_DELIVERED, T_DONE, T_GROUND, T_LIVE, T_WAIT, type JourneyEv, type JourneyResult, type JourneyRunOptions, type LayerId, type Mob, type NetJourneyState, type Pt, type Rect,
 } from './JourneyTypes';
 
 export interface DirectorWorld extends Omit<CoreWorld, 'standPlayer'> {
@@ -38,11 +39,17 @@ export interface DirectorWorld extends Omit<CoreWorld, 'standPlayer'> {
   finish(): void;
 }
 
-interface Worker { id: number; f: Fighter; bot: boolean; hold: boolean; rate: number }
+type Worker = Person;
+/** One of the dead on its way up, under a green circle. */
+interface Rising { v: HuskVariantDef; x: number; y: number; at: number; ms: number }
 
 const NPC_ELEMENT: Element = { id: 'journey-npc', name: 'Survivor', color: 0xffffff, emoji: '', abilities: [] };
 const STEP_GAP = 700;
 const CANNON_MS = 13000;
+/** How long a green circle shows before what is under it is out. */
+const RISE_MS = 1350;
+/** The holes of a den, around its middle. */
+const DEN: [number, number][] = [[0, 0], [-52, -14], [50, -18], [-26, 36], [32, 34]];
 /** Few, but each one matters: how the numbers written on the screens become the dead you meet. */
 const HORDE = { count: 0.5, every: 1.85, hp: 2.4, bite: 2.6 };
 
@@ -92,6 +99,20 @@ export class JourneyDirector extends JourneyCore {
   private floorAt = 0;
   private bombFor = new Set<Husk>();
   private standing: Rect[] = [];
+  private rising: Rising[] = [];
+  private denTurn = 0;
+  private folk: Person[] = [];
+  private wards = new Map<string, { f: Survivor; hp: number; seen: number }>();
+  private hosts!: Record<LayerId, Host>;
+  private began: Record<LayerId, number> = { w: 0, u: 0, v: 0 };
+  private dt = 0;
+  private struckNow = 0;
+  private huskHp = new Map<Husk, number>();
+  private lastHps = new Map<number, number>();
+  private pads = new Map<Husk, Record<string, number>>();
+  private takenJobs = new Map<number, Job>();
+  private lost: string | null = null;
+  private frame = 0;
 
   constructor(private w: DirectorWorld, opts: JourneyRunOptions) {
     super({
@@ -116,12 +137,14 @@ export class JourneyDirector extends JourneyCore {
       fallen: () => me.fallen(), reviveHuman: (f) => me.reviveHuman(f),
     });
     this.party.reset(this.partySize - this.humans, !w.online);
+    this.hosts = { w: this.makeHost('w'), u: this.makeHost('u'), v: this.makeHost('v') };
     this.go(0);
   }
 
   destroy(): void {
     this.party.destroyAll();
     this.npc?.destroy(); this.npc = null;
+    this.dropWards();
     super.destroy();
   }
 
@@ -132,17 +155,21 @@ export class JourneyDirector extends JourneyCore {
 
   // ── Bookkeeping InvasionKit asks for ───────────────────────────────
 
-  owns(f: Fighter): boolean { return f === this.npc || this.party.owns(f); }
+  owns(f: Fighter): boolean { return f === this.npc || this.wardOf(f) !== null || this.party.owns(f); }
   damage(f: Fighter, n: number): void {
     if (this.st.c < 0 || this.st.ex === 99) return;
     if (f === this.npc) { if (this.st.npc && this.st.npc[2] > 0) this.st.npc[2] = Math.max(0, this.st.npc[2] - n * 0.24); return; }
+    const ward = this.wardOf(f);
+    if (ward) { ward.hp = Math.max(0, ward.hp - n); return; }
     f.takeDamage(n);
   }
-  extraTargets(): Fighter[] { return [...this.party.inRoom(this.st.s), ...(this.npc && (this.st.npc?.[2] ?? 0) > 0 ? [this.npc] : [])]; }
+  extraTargets(): Fighter[] { return [...this.party.inRoom(this.st.s), ...(this.npc && (this.st.npc?.[2] ?? 0) > 0 ? [this.npc] : []), ...[...this.wards.values()].filter((q) => q.hp > 0).map((q) => q.f)]; }
   isPlayerDowned(): boolean { return this.party.isPlayerDowned; }
   setIntent(slot: number, hold: boolean): void { this.intents.set(slot, hold); }
   onHuskKilled(h: Husk): void {
-    this.fuses.delete(h); this.gnaw.delete(h); this.ways.delete(h);
+    this.fuses.delete(h); this.gnaw.delete(h); this.ways.delete(h); this.pads.delete(h);
+    this.struckNow += this.huskHp.get(h) ?? 0; this.huskHp.delete(h);
+    if (this.st.s < this.screens.length) for (const q of this.live()) q.rule.killed?.(this.hosts[q.l], h);
     if (this.st.s >= this.screens.length) return;
     this.kills++; this.stepKills++; this.st.kl = this.kills;
     if (h.variant.id === 'jrn-nest') { this.emit({ k: 'boom', x: h.x, y: h.y, r: 80, c: 0xff7a20, d: 0 }); this.w.addShards(4); }
@@ -150,17 +177,141 @@ export class JourneyDirector extends JourneyCore {
   /** For the snapshot. */
   netState(): NetJourneyState {
     const s = this.st, r = Math.round;
-    return { ...s, p: r(s.p), t: r(s.t * 10) / 10, c: r(s.c), th: s.th.map((q) => [r(q[0]), r(q[1]), q[2], r(q[3])]), br: s.br.map(r), fr: r(s.fr), cn: r(s.cn), npc: s.npc ? [r(s.npc[0]), r(s.npc[1]), r(s.npc[2]), s.npc[3]] : undefined, b: this.party.snapshot() };
+    return { ...s, p: r(s.p), t: r(s.t * 10) / 10, c: r(s.c), th: s.th.map((q) => [r(q[0]), r(q[1]), q[2], r(q[3])]), br: s.br.map(r), fr: r(s.fr), cn: r(s.cn), w: s.w.map(cents), u: s.u.map(cents), v: s.v.map(cents), npc: s.npc ? [r(s.npc[0]), r(s.npc[1]), r(s.npc[2]), s.npc[3]] : undefined, b: this.party.snapshot() };
   }
 
   private emit(e: JourneyEv): void { this.onEvent(e, this.w.scene.time.now); this.w.relay(e); }
   private say(lines: { who?: string; text: string }[] | undefined): void { for (const l of lines ?? []) this.emit({ k: 'say', ...l }); }
+
+  // ── Rules and scripts ──────────────────────────────────────────────
+
+  private ruleOn = false;
+  private bossHost!: BossHost;
+
+  private makeHost(l: LayerId): Host {
+    const me = this, view = this.view(l);
+    const host = {
+      get dt() { return me.dt; }, get age() { return (me.w.scene.time.now - me.began[l]) / 1000; }, get people() { return me.folk; },
+      get party() { return me.partySize; }, get struck() { return me.struckNow; },
+      rnd: () => Math.random(),
+      person: (id) => me.folk.find((p) => p.id === id),
+      nearest: (x, y, r = 1e9) => { let best: Person | null = null, bd = r; for (const p of me.folk) { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = p; } } return best; },
+      count: (x, y, r) => me.folk.filter((p) => Math.hypot(p.x - x, p.y - y) < r).length,
+      say: (text, who) => me.say([{ who, text }]),
+      sfx: (id, volume = 0.6) => me.emit({ k: 'sfx', i: id, v: volume }),
+      blast: (x, y, r, color, hurt, dead) => me.blast(x, y, r, color, hurt, dead),
+      fx: (f, ...n) => me.emit({ k: 'fx', l, f, n: n.map(cents) }),
+      hurt: (id, n) => { if (id >= 10) me.party.list[id - 10]?.takeDamage(Math.round(n * 0.7)); else me.emit({ k: 'hurt', s: id, d: n }); },
+      heal: (id, share) => { if (id >= 10) { const c = me.party.list[id - 10]; c?.heal(Math.round(c.maxHp * share)); } else me.emit({ k: 'heal', s: id, f: share }); },
+      shove: (id, x, y) => { if (id >= 10) me.shove(id, x, y); else me.emit({ k: 'shove', s: id, x, y }); },
+      summon: (v, x, y, ms = RISE_MS) => {
+        const at = x === undefined || y === undefined ? me.denHole() : { x, y };
+        if (at && me.w.husks().length + me.rising.length < 40) me.raise(at.x, at.y, v ? getHuskVariant(v) : me.rollDead(), ms);
+      },
+      smite: (x, y, r, n) => { for (const h of me.w.husks()) if (Math.hypot(h.x - x, h.y - y) < r + 12) h.takeForeignDamage(n); },
+      take: (i, id) => { const q = me.st.th[i]; if (q) { q[2] = T_CARRIED; q[3] = id * 1000 + 100; me.emit({ k: 'sfx', i: 'ui-equip', v: 0.5 }); } },
+      drop: (i) => { const q = me.st.th[i]; if (!q || q[2] !== T_CARRIED) return; const at = me.whereIs(Math.floor(q[3] / 1000)) ?? { x: q[0], y: q[1] }, n = me.nav!.nearest(at.x, at.y); q[0] = n.x; q[1] = n.y; q[2] = T_GROUND; q[3] = 0; },
+      ward: (key, x, y, max) => {
+        const id = l + key; let q = me.wards.get(id);
+        if (!q) me.wards.set(id, q = { f: new Survivor(me.w.scene, x, y), hp: max, seen: 0 });
+        q.seen = me.frame; q.f.setPosition(x, y); (q.f.body as Phaser.Physics.Arcade.Body).updateFromGameObject?.(); q.f.downed = q.hp <= 0;
+        return { hp: q.hp };
+      },
+      setWard: (key, hp) => { const q = me.wards.get(l + key); if (q) q.hp = hp; },
+      open: (b) => me.block(b, false), close: (b) => me.block(b, true),
+      shards: (n) => me.w.addShards(n),
+      tally: (a, b) => { me.st.n = [Math.min(a, b), b]; }, timer: (t) => { me.st.t = t; }, progress: (k) => { me.st.p = Math.max(0, Math.min(1, k)) * 1000; },
+      done: () => { if (l === 'v') me.finishStep(); },
+      lose: (why) => { me.lost ??= why; },
+    } as Omit<Host, keyof typeof view>;
+    const out = Object.create(null) as Host;
+    for (const src of [view, host]) Object.defineProperties(out, Object.getOwnPropertyDescriptors(src));
+    if (l === 'v') this.bossHost = Object.defineProperties(Object.create(null), {
+      ...Object.getOwnPropertyDescriptors(out),
+      aoe: { value: (h: Husk, x: number, y: number, r: number, d: number, color: number, warnMs: number) => me.w.aoe(h, { x, y, radius: r, damage: d * me.w.harm, color, warnMs }) },
+      prey: { value: (h: Husk) => out.nearest(h.x, h.y) },
+    }) as BossHost;
+    return out;
+  }
+
+  private block(id: string, on: boolean): void {
+    const i = (this.def?.blockers ?? []).findIndex((b) => b.id === id);
+    if (i >= 0) { if (on) this.st.m[1] &= ~(1 << i); else this.st.m[1] |= 1 << i; }
+  }
+
+  private startRule(l: LayerId): void {
+    this.began[l] = this.w.scene.time.now;
+    const rule = this.ruleOf(l);
+    if (!rule) return;
+    this.st[l] = [];
+    rule.begin?.(this.hosts[l]);
+    if (rule.begin && !this.st[l].length) this.st[l].push(0);
+  }
+
+  private tickRules(): void {
+    for (const l of ['w', 'u'] as const) if (this.st[l].length || !this.ruleOf(l)?.begin) this.ruleOf(l)?.tick?.(this.hosts[l]);
+    for (const [id, q] of this.wards) if (this.frame - q.seen > 3) { q.f.destroy(); this.wards.delete(id); }
+  }
+
+  private dropWards(): void { for (const q of this.wards.values()) q.f.destroy(); this.wards.clear(); }
+  private wardOf(f: Fighter): { hp: number } | null { for (const q of this.wards.values()) if (q.f === f) return q; return null; }
+
+  roleOf(h: Husk) { return this.stage.roleOf(h.variant.id); }
+
+  /** Who has just been bitten, and how hard the dead are being hit. */
+  private senseHarm(people: Worker[], alive: Husk[]): void {
+    for (const h of alive) { const was = this.huskHp.get(h); if (was !== undefined && h.hp < was) this.struckNow += was - h.hp; this.huskHp.set(h, h.hp); }
+    for (const p of people) {
+      const was = this.lastHps.get(p.id) ?? p.f.hp, lost = was - p.f.hp;
+      this.lastHps.set(p.id, p.f.hp);
+      if (lost < 1 || !alive.some((h) => Math.hypot(h.x - p.x, h.y - p.y) < 74 * h.sizeMult)) continue;
+      for (const q of this.live()) q.rule.bitten?.(this.hosts[q.l], p, lost);
+    }
+  }
+
+  private everybody(): { id: number; f: Fighter }[] {
+    return [{ id: this.w.mySlot, f: this.w.player }, ...this.w.allies().map((a) => ({ id: a.slot, f: a.fighter })), ...this.party.list.map((c, i) => ({ id: 10 + i, f: c as Fighter }))];
+  }
+  everyone(): { id: number; x: number; y: number }[] { return this.everybody().filter((p) => p.f.active && p.f.hp > 0 && !p.f.downed).map((p) => ({ id: p.id, x: p.f.x, y: p.f.y })); }
+
+  /** What there is to do, best first, for anybody. */
+  jobsFor(p: Person): Job[] {
+    if (this.st.ex || this.gap > 0) return [];
+    return (['u', 'v', 'w'] as const).flatMap((l) => (l === 'v' && this.st.dn ? [] : this.ruleOf(l)?.jobs?.(this.hosts[l], p) ?? []));
+  }
+
+  /** Spare hands: each bot takes the first job nobody has. They let the players choose first. */
+  private assignJobs(people: Worker[]): void {
+    const s = this.step, crew = s?.kind === 'script' ? s.script.crew ?? 1 : 1;
+    const bots = people.filter((p) => p.bot), taken = new Set<string>(), had = this.takenJobs;
+    this.takenJobs = new Map();
+    if (this.st.ex || (this.w.scene.time.now - this.stepAt < 2600 && this.humans > 0 && !this.w.player.downed)) return;
+    let n = 0;
+    for (const p of [...bots].sort((a, b) => Number(this.carrying(b.id) >= 0) - Number(this.carrying(a.id) >= 0) || Number(had.has(b.id)) - Number(had.has(a.id)))) {
+      if (n >= crew + (this.w.player.downed ? 1 : 0)) break;
+      const open = this.jobsFor(p).filter((j) => j.many || (!taken.has(j.key) && !people.some((q) => !q.bot && q.hold && Math.hypot(q.x - j.x, q.y - j.y) < REACH2)));
+      const was = had.get(p.id), j = open.find((q) => q.key === was?.key) ?? open[0];
+      if (!j) continue;
+      taken.add(j.key); this.takenJobs.set(p.id, j); n++;
+    }
+  }
+  private atWork(i: number): boolean {
+    const j = this.jobFor(i), c = this.party.list[i];
+    return !!j?.work && (this.step?.kind !== 'script' || Math.hypot(c.x - j.x, c.y - j.y) < REACH2);
+  }
+
+  /** Bots walk at whatever pace the ground lets them. */
+  private pace(c: Fighter, who: number, _delta: number): void {
+    const k = this.ruleSpeed(who, c.x, c.y), b = c.body as Phaser.Physics.Arcade.Body | null;
+    if (b && k !== 1) b.setVelocity(b.velocity.x * k, b.velocity.y * k);
+  }
 
   // ── Moving through it ──────────────────────────────────────────────
 
   private go(i: number, retry = false): void {
     this.w.clearHusks();
     this.npc?.destroy(); this.npc = null; this.boss = null;
+    this.dropWards(); this.rising = []; this.denTurn = 0; this.huskHp.clear(); this.lastHps.clear(); this.pads.clear(); this.takenJobs.clear(); this.pushes.clear(); this.lost = null; this.ruleOn = false;
     this.fuses.clear(); this.gnaw.clear(); this.ways.clear(); this.pots = []; this.bombFor.clear();
     const rt = this.st.rt - (retry ? 1 : 0), def = journeyScreens(this.journey.isle)[i]?.def;
     this.st = { ...blankState(), s: i, rt, kl: this.kills, c: -this.cardMs(i, retry), br: (def?.barricades ?? []).map(() => 1000) };
@@ -184,6 +335,7 @@ export class JourneyDirector extends JourneyCore {
 
   private begin(k: number): void {
     const st = this.st, def = this.def!;
+    st.v = []; st.dn = 0; this.takenJobs.clear();
     st.k = k; st.p = -1; st.t = -1; st.n = [0, 0]; st.th = []; st.npc = undefined;
     this.npc?.destroy(); this.npc = null;
     this.stepKills = 0; this.spawned = 0; this.surges = 0; this.opened = 0;
@@ -217,14 +369,19 @@ export class JourneyDirector extends JourneyCore {
       }
       case 'ride': st.th = [thing(s.pump, T_LIVE)]; st.p = 0; this.pumpV = 0.5; break;
       case 'stand': st.t = s.secs; st.p = 0; Music.play('invasion', { intensity: 0.95 }); break;
+      case 'script': this.startRule('v'); if (s.script.finale) Music.play('invasion', { intensity: 0.95 }); break;
       default: break;
     }
-    for (const p of s.mob?.rise ?? []) this.raise(p.x, p.y, BASIC_HUSK);
+    for (const p of s.mob?.rise ?? []) this.raise(p.x, p.y, this.rollDead());
     for (let i = 0; i < this.some(s.mob?.burst ?? 0); i++) this.spawnOne(s.mob!);
   }
 
   private finishStep(): void {
     const st = this.st, def = this.def!, s = def.steps[st.k], a = s.after;
+    if (st.dn) return;
+    st.dn = 1; this.takenJobs.clear();
+    // Whatever was in anybody's arms is put down with the job.
+    st.th = st.th.filter((q) => q[2] !== T_CARRIED);
     for (const id of a?.open ?? []) { const i = (def.blockers ?? []).findIndex((b) => b.id === id); if (i >= 0) st.m[1] |= 1 << i; }
     if (a?.blast) this.blast(a.blast.x, a.blast.y, a.blast.r, 0xff8a30, a.blast.friendly ? 0 : 46, 900);
     this.say(a?.say);
@@ -261,28 +418,40 @@ export class JourneyDirector extends JourneyCore {
       }
       return;
     }
+    this.dt = delta / 1000; this.frame++;
+    if (!this.ruleOn) { this.ruleOn = true; this.startRule('w'); this.startRule('u'); }
     if (st.k < 0) { this.begin(0); }
     else if (this.gap > 0) { this.gap -= delta; if (this.gap <= 0) this.begin(st.k + 1); }
 
     const people = this.workers();
+    this.folk = people;
+    this.senseHarm(people, alive);
+    this.assignJobs(people);
     for (const h of alive) this.special(h, time);
     this.moveBodies(alive, time);
     this.tickFloor(alive, time, delta);
     this.tickFront(delta);
     this.workAll(people, delta, time);
+    this.tickRules();
     if (!st.ex && this.gap <= 0) this.tickStep(people, alive, delta, time);
+    this.struckNow = 0;
+    this.tickRising(time);
+    if (this.lost) { const why = this.lost; this.lost = null; this.failSection(why); return; }
     this.tickSpawns(time, alive);
     this.party.update(time, delta);
-    for (const c of this.party.list) if (!this.dragClear(c, delta)) this.hold(c, 15);
+    this.party.list.forEach((c, i) => {
+      if (!c.downed) { this.pace(c, 10 + i, delta); this.blow(c, 10 + i, delta); }
+      if (!this.dragClear(c, delta)) this.hold(c, 15);
+    });
     if (st.cn < 100 && this.def?.cannon) st.cn = Math.min(100, st.cn + (delta / CANNON_MS) * 100);
     if (st.ex) this.tickExit(people, delta);
     this.checkWipe(delta);
   }
 
   private workers(): Worker[] {
-    const me = this.w.player, out: Worker[] = [{ id: this.w.mySlot, f: me, bot: false, hold: this.held, rate: 1 }];
-    for (const a of this.w.allies()) out.push({ id: a.slot, f: a.fighter, bot: false, hold: !!this.intents.get(a.slot), rate: 1 });
-    this.party.list.forEach((c, i) => out.push({ id: 10 + i, f: c, bot: true, hold: !!this.jobFor(i)?.work, rate: 0.42 }));
+    const me = this.w.player, out: Worker[] = [{ id: this.w.mySlot, f: me, x: me.x, y: me.y, bot: false, hold: this.held, rate: 1 }];
+    for (const a of this.w.allies()) out.push({ id: a.slot, f: a.fighter, x: a.fighter.x, y: a.fighter.y, bot: false, hold: !!this.intents.get(a.slot), rate: 1 });
+    this.party.list.forEach((c, i) => out.push({ id: 10 + i, f: c, x: c.x, y: c.y, bot: true, hold: this.atWork(i), rate: this.step?.kind === 'script' ? 0.62 : 0.42 }));
     return out.filter((p) => p.f.active && p.f.hp > 0 && !p.f.downed);
   }
 
@@ -305,7 +474,7 @@ export class JourneyDirector extends JourneyCore {
         if (hp < was - 0.5) q[3] = id * 1000 + Math.max(0, (q[3] % 1000) - 30);
         this.lightHp.set(id, hp);
         if (!p || q[3] % 1000 <= 0) { st.th.splice(i, 1); Sfx.play('sizzle'); if (at) this.say([{ text: 'The light has gone out. Fetch another.' }]); }
-      } else if (!p) { const n = this.nav!.nearest(at?.x ?? this.def!.enter.x, at?.y ?? this.def!.enter.y); q[0] = n.x; q[1] = n.y; q[2] = T_GROUND; q[3] = 0; }
+      } else if (!p) { const n = this.nav!.nearest(at?.x ?? this.def!.enter.x, at?.y ?? this.def!.enter.y); q[0] = n.x; q[1] = n.y; q[2] = T_GROUND; q[3] = 0; for (const l of this.live()) l.rule.dropped?.(this.hosts[l.l], i); }
       else { q[0] = p.f.x; q[1] = p.f.y; }
     }
     const touched = new Set<number>();
@@ -328,6 +497,7 @@ export class JourneyDirector extends JourneyCore {
         case 'crate': if (!w.bot || w.f.hp < w.f.maxHp * 0.5) this.openCrate(f.i, w); break;
         case 'mend': st.br[f.i] = Math.min(1000, st.br[f.i] + (delta / 1000) * 330 * w.rate); if (Math.random() < delta / 260) Sfx.play('hammer-forge', { volume: 0.3 }); break;
         case 'gun': this.fire(f); break;
+        case 'rule': this.ruleOf(f.l!)?.use?.(this.hosts[f.l!], f.i, w); break;
         default: break;
       }
     }
@@ -443,6 +613,7 @@ export class JourneyDirector extends JourneyCore {
         if (st.t <= 0) { st.t = 0; this.finishStep(); }
         break;
       }
+      case 'script': if (!st.dn) s.script.tick?.(this.hosts.v); break;
       default: break;
     }
   }
@@ -483,14 +654,44 @@ export class JourneyDirector extends JourneyCore {
   /** One of the ordinary dead, at the strength they come at on a journey. */
   private spawnDead(v: HuskVariantDef, x: number, y: number): Husk | null {
     const h = this.w.spawn(v, x, y);
-    if (h) { h.maxHp = Math.round(h.maxHp * HORDE.hp * (this.partySize === 1 ? 0.8 : 1)); h.hp = h.maxHp; h.biteDamage = Math.round(h.biteDamage * HORDE.bite); }
+    // Most of a room is elemental now, so each of them is a little less than its mansion self.
+    const ease = h?.variant.elementId ? 0.82 : 1;
+    if (h) { h.maxHp = Math.round(h.maxHp * HORDE.hp * ease * (this.partySize === 1 ? 0.8 : 1)); h.hp = h.maxHp; h.biteDamage = Math.round(h.biteDamage * HORDE.bite * ease * (this.partySize === 1 ? 0.85 : 1)); }
     return h;
   }
 
-  private raise(x: number, y: number, v: HuskVariantDef): void {
+  private raise(x: number, y: number, v: HuskVariantDef, ms = RISE_MS): void {
     const n = this.nav!.nearest(x, y);
-    this.spawnDead(v, n.x, n.y);
+    if (ms <= 0) { this.arrive(v, n.x, n.y); return; }
+    this.rising.push({ v, x: n.x, y: n.y, at: this.w.scene.time.now, ms });
+  }
+
+  private arrive(v: HuskVariantDef, x: number, y: number): Husk | null {
+    const h = this.spawnDead(v, x, y);
+    if (h && v.id === 'jrn-armour') h.shieldHp = Math.round(h.maxHp * 0.5);
+    if (h && this.roleOf(h)?.rooted) { const b = h.body as Phaser.Physics.Arcade.Body; b.setImmovable(true); b.moves = false; }
     Sfx.play('bone', { volume: 0.25 });
+    return h;
+  }
+
+  /** The circles fill, and out they come. */
+  private tickRising(time: number): void {
+    for (let i = this.rising.length - 1; i >= 0; i--) {
+      const q = this.rising[i];
+      if (time - q.at < q.ms) continue;
+      this.rising.splice(i, 1);
+      this.arrive(q.v, q.x, q.y);
+    }
+    this.st.sp = this.rising.map((q) => [Math.round(q.x), Math.round(q.y), Math.round(((time - q.at) / q.ms) * 100)]);
+  }
+
+  /** The dead of this place: the section's own court first, then the rest of the isle's six. Nobody else's. */
+  private rollDead(): HuskVariantDef {
+    const own = this.section.element, kin = new Set([own, ...this.journey.kin]);
+    const theme: InvasionTheme = { elementId: own, name: '', emoji: '', color: 0, kin };
+    const n = Math.round(2 + this.st.s * 0.42);
+    for (let i = 0; i < 2; i++) { const v = rollLightningVariant(n, this.w.difficultyId, Math.random, theme); if (v) return v; }
+    return BASIC_HUSK;
   }
 
   private tickSpawns(time: number, alive: Husk[]): void {
@@ -501,7 +702,7 @@ export class JourneyDirector extends JourneyCore {
     let rush = 1;
     if (s.kind === 'stand') rush = 1 - 0.42 * (st.p / 1000);
     this.spawnAt = time + (mob.every * HORDE.every * rush) / this.crowd;
-    const live = alive.filter((h) => h.variant.id !== 'jrn-nest').length;
+    const live = alive.filter((h) => h.variant.id !== 'jrn-nest' && !this.roleOf(h)?.rooted).length + this.rising.length;
     if (live >= Math.max(this.partySize === 1 ? 2 : 3, mob.cap * HORDE.count * Math.min(1.2, this.crowd))) return;
     // No point sending more than were asked for.
     if (s.kind === 'clear' && !st.ex && this.stepKills + live >= st.n[1] + 1) return;
@@ -509,25 +710,29 @@ export class JourneyDirector extends JourneyCore {
   }
 
   private spawnOne(mob: Mob): void {
-    const def = this.def!, st = this.st, r = frontRect(def, st.fr + 40), nests = st.k >= 0 && this.step?.kind === 'nests' ? this.w.husks().filter((h) => h.variant.id === 'jrn-nest') : [];
-    const people = this.prey(), near = (p: Pt): number => Math.min(...people.map((f) => Math.hypot(f.x - p.x, f.y - p.y)), 999);
-    let pts: Pt[] = def.spawns.filter((p) => !(st.fr > 0 && r && def.backdrop !== 'tube' && inRect(r, p.x, p.y)));
-    if (def.backdrop === 'tube') pts = pts.filter((p) => p.x > 226 + st.fr);
-    const far = pts.filter((p) => near(p) > (def.backdrop ? 50 : 170));
-    if (far.length) pts = far;
-    if (nests.length && Math.random() < 0.65) pts = nests.map((h) => ({ x: h.x, y: h.y + 40 }));
-    if (!pts.length) return;
-    const p = pts[Math.floor(Math.random() * pts.length)];
-    const n = this.nav!.nearest(p.x + (Math.random() - 0.5) * 40, p.y + (Math.random() - 0.5) * 30);
-    let v = BASIC_HUSK, total = 10;
+    const nests = this.st.k >= 0 && this.step?.kind === 'nests' ? this.w.husks().filter((h) => h.variant.id === 'jrn-nest') : [];
+    let at = this.denHole();
+    if (nests.length && Math.random() < 0.5) { const n = nests[Math.floor(Math.random() * nests.length)]; at = { x: n.x + (Math.random() - 0.5) * 60, y: n.y + 46 }; }
+    if (!at) return;
+    let v: HuskVariantDef | null = null, total = 10;
     for (const q of Object.values(mob.mix ?? {})) total += q;
     let roll = Math.random() * total;
     for (const [id, q] of Object.entries(mob.mix ?? {})) { roll -= q; if (roll <= 0) { v = getHuskVariant(id); break; } }
-    // Half of the branded dead are the section's own; the rest are whatever the difficulty allows, as the quests need.
-    if (v === BASIC_HUSK) v = rollLightningVariant(Math.round(1 + st.s * 0.8), this.w.difficultyId, Math.random, Math.random() < 0.55 ? getInvasionTheme(this.section.element) : null) ?? BASIC_HUSK;
-    const h = this.spawnDead(v, n.x, n.y);
-    if (h && v.id === 'jrn-armour') h.shieldHp = Math.round(h.maxHp * 0.5);
+    this.raise(at.x, at.y, v ?? this.rollDead());
     this.spawned++;
+  }
+
+  /** The next hole of this room's den, or null once the floor there has gone. */
+  private denHole(): Pt | null {
+    const def = this.def!, st = this.st, d = def.den, r = frontRect(def, st.fr + 40);
+    if (st.fr > 0 && r && def.backdrop !== 'tube' && inRect(r, d.x, d.y)) return null;
+    const holes = def.backdrop === 'tube' ? [[0, 0], [0, 120], [90, 0], [90, 120]] : DEN;
+    for (let i = 0; i < holes.length; i++) {
+      const [dx, dy] = holes[this.denTurn++ % holes.length], p = this.nav!.nearest(d.x + dx, d.y + dy);
+      if (def.backdrop === 'tube' && p.x < TUBE_X + st.fr) continue;
+      return p;
+    }
+    return null;
   }
 
   /** Lantern husks: a pot in an arc, and a pool of fire where it breaks. */
@@ -538,7 +743,12 @@ export class JourneyDirector extends JourneyCore {
   }
 
   private special(h: Husk, time: number): void {
-    const b = h.body as Phaser.Physics.Arcade.Body | null;
+    const b = h.body as Phaser.Physics.Arcade.Body | null, role = this.roleOf(h);
+    if (role) {
+      if (role.rooted) b?.setVelocity(0, 0);
+      if (role.tick) { let m = this.pads.get(h); if (!m) this.pads.set(h, m = {}); role.tick(this.bossHost, h, m); }
+      return;
+    }
     if (h.variant.id === 'jrn-bomber') {
       const at = this.fuses.get(h);
       if (at === undefined) {
@@ -554,10 +764,15 @@ export class JourneyDirector extends JourneyCore {
   /** The way round. Null: nothing in between, walk straight. */
   steer(h: Husk, tx: number, ty: number): Pt | null {
     const nav = this.nav;
-    if (!nav || h.variant.id === 'jrn-nest') return { x: 0, y: 0 };
+    if (!nav || h.variant.id === 'jrn-nest' || this.roleOf(h)?.rooted) return { x: 0, y: 0 };
     const now = this.w.scene.time.now, c = this.ways.get(h);
     if (c && now < c.until) return c;
-    let gx = tx, gy = ty, key = 'prey', goals: Pt[] = [];
+    let gx = tx, gy = ty, key = 'prey', goals: Pt[] = [], pace = this.ruleSpeed(-1, h.x, h.y);
+    for (const q of this.live()) {
+      pace *= q.rule.pace?.(this.hosts[q.l], h) ?? 1;
+      const to = q.rule.lure?.(this.hosts[q.l], h);
+      if (to) { gx = to.x; gy = to.y; key = `l${Math.round(gx / 20)},${Math.round(gy / 20)}`; goals = [to]; }
+    }
     if (h.variant.id === 'jrn-sapper') {
       const q = this.sapTarget(h);
       if (q && Math.hypot(tx - h.x, ty - h.y) > 90) { gx = q.x; gy = q.y; key = `s${Math.round(gx / 20)},${Math.round(gy / 20)}`; goals = [q]; }
@@ -566,7 +781,9 @@ export class JourneyDirector extends JourneyCore {
     let x = gx - h.x, y = gy - h.y;
     if (!nav.sees(h.x, h.y, gx, gy, true)) { const d = nav.dir(nav.field(key, goals, now, true), h.x, h.y); if (d) { x = d.x; y = d.y; } }
     const l = Math.hypot(x, y) || 1;
-    let out = { x: x / l, y: y / l };
+    // Already there, when it is a place and not a person.
+    if (key !== 'prey' && Math.hypot(gx - h.x, gy - h.y) < 14) pace = 0;
+    let out = { x: (x / l) * pace, y: (y / l) * pace };
     // Timber in the way: stop and get through it.
     const i = (this.def?.barricades ?? []).findIndex((b, n) => this.st.br[n] > 0 && inRect(b.rect, h.x + out.x * 32, h.y + out.y * 32, 14));
     if (i >= 0) { if (!this.gnaw.has(h) || this.gnaw.get(h)!.i !== i) this.gnaw.set(h, { i, at: now + 500 }); out = { x: out.x * 0.12, y: out.y * 0.12 }; } else this.gnaw.delete(h);
@@ -583,7 +800,8 @@ export class JourneyDirector extends JourneyCore {
 
   private moveBodies(alive: Husk[], time: number): void {
     for (const h of alive) {
-      if (h.variant.id === 'jrn-nest') continue;
+      if (h.variant.id === 'jrn-nest' || this.roleOf(h)?.rooted) continue;
+      this.blow(h, -1, this.dt * 1000);
       this.hold(h, 14 * h.sizeMult, this.standing);
       const g = this.gnaw.get(h);
       if (g && time >= g.at) {
@@ -608,7 +826,7 @@ export class JourneyDirector extends JourneyCore {
     const def = this.def!, st = this.st;
     if (time >= this.floorAt) {
       this.floorAt = time + 420;
-      for (const h of alive) { const n = h === this.boss ? 0 : this.floorHarm(h.x, h.y); if (n) h.takeForeignDamage(n * 2.2); }
+      for (const h of alive) { const n = h === this.boss ? 0 : this.roleOf(h)?.rooted ? 0 : this.floorHarm(h.x, h.y, true); if (n) h.takeForeignDamage(n * 2.2); }
       for (const c of this.party.list) if (!c.downed) { const n = this.floorHarm(c.x, c.y); if (n) c.takeDamage(n * 0.6); }
       for (const p of this.pots) if (time > p.from) for (const f of this.prey()) if (Math.hypot(f.x - p.x, (f.y - p.y) * 1.4) < 46) this.w.damageTarget(f, Math.round((f === this.w.player ? 15 : 11) * this.w.harm));
       this.pots = this.pots.filter((p) => time < p.until);
@@ -635,6 +853,7 @@ export class JourneyDirector extends JourneyCore {
   private anchor(): Pt & { r: number } {
     const s = this.step, st = this.st, def = this.def, p = this.w.player;
     if (!def || !s || st.ex) return { x: p.x, y: p.y, r: 150 };
+    for (const l of ['v', 'u'] as const) { const a = this.live().find((q) => q.l === l)?.rule.anchor?.(this.hosts[l]); if (a) return a; }
     if (s.kind === 'hold' && s.at) return { ...s.at, r: s.at.r };
     if (s.kind === 'push' && st.th[0]) return { x: st.th[0][0], y: st.th[0][1], r: 130 };
     if (s.kind === 'guard') return { ...s.at, r: 130 };
@@ -646,6 +865,10 @@ export class JourneyDirector extends JourneyCore {
 
   private jobFor(i: number): BotJob | null {
     const s = this.step, st = this.st, id = 10 + i;
+    if (s?.kind === 'script' || this.def?.rule?.jobs || this.journey.rule?.jobs) {
+      const j = this.takenJobs.get(id);
+      if (j) return { x: j.x, y: j.y, work: !!j.work, near: j.near ?? 34 };
+    }
     if (!s || st.ex || this.gap > 0) return null;
     // The first bot still standing is the one with spare hands; a second pitches in on the big jobs.
     const up = this.party.list.map((c, n) => (c.downed ? -1 : n)).filter((n) => n >= 0), rank = up.indexOf(i);
@@ -700,6 +923,12 @@ export class JourneyDirector extends JourneyCore {
       this.say([{ text: 'You get up. Not twice, though. Not on this road.' }]);
       return;
     }
+    this.failSection();
+  }
+
+  /** From the top of the section, or not at all. */
+  private failSection(why?: string): void {
+    if (why) this.say([{ text: why }]);
     if (this.st.rt <= 0) { this.ended = true; this.hud.leave(); this.w.finish(); return; }
     Sfx.play('defeat', { volume: 0.7 });
     const sec = this.flat!.section;
@@ -721,3 +950,4 @@ export class JourneyDirector extends JourneyCore {
 }
 
 const REACH2 = 62;
+const cents = (n: number): number => Math.round(n * 100) / 100;

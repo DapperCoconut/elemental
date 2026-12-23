@@ -5,8 +5,9 @@ import type { Pt, Rect, Solid } from './JourneyTypes';
  * round it. Pure geometry, no Phaser, so `.check-journeys.mjs` can run it in Node.
  */
 
-export const NAV_W = 960;
-export const NAV_H = 640;
+/** A journey room. The arena is this big on a journey: see `JourneyView`. */
+export const NAV_W = 1200;
+export const NAV_H = 800;
 const CELL = 20;
 const COLS = NAV_W / CELL;
 const ROWS = NAV_H / CELL;
@@ -15,7 +16,7 @@ const CLEAR = 15;
 /** A barricade in the way costs the dead about as much as a long walk round. */
 const BARRICADE_COST = 220;
 /** The part of the screen that is floor: under the HUD, over the tray. */
-export const PLAY: Rect = { x: 32, y: 76, w: 896, h: 508 };
+export const PLAY: Rect = { x: 32, y: 84, w: 1136, h: 644 };
 
 const FAR = 1e9;
 

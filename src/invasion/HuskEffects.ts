@@ -96,6 +96,9 @@ const DOT_TICK_MS = 1000;
 const MAX_ZONES = 60;
 const MAX_FEED_STACKS = 6;
 
+/** Courts with husks but no effect of their own fight like the nearest thing. */
+const LIKE: Record<string, string> = { wax: 'oil', tempest: 'electricity', dream: 'psychic', clay: 'earth', quantum: 'technology', justice: 'light' };
+
 /** Tier/category → one scalar the magnitudes below multiply. */
 function powerOf(v: HuskVariantDef): number {
   const tier = v.tier ?? 1;
@@ -145,7 +148,7 @@ export class HuskEffectEngine {
     if (!v.elementId) return;
     const st: EState = {
       husk,
-      elementId: v.elementId,
+      elementId: LIKE[v.elementId] ?? v.elementId,
       power: powerOf(v),
       nextActionAt: 0,
       orbitAngle: Math.random() * Math.PI * 2,
@@ -162,7 +165,7 @@ export class HuskEffectEngine {
     };
     this.states.set(husk, st);
 
-    switch (v.elementId) {
+    switch (st.elementId) {
       case 'earth': husk.incomingDamageMultiplier *= 0.8; break;
       case 'metal': husk.incomingDamageMultiplier *= 0.65; break;
       case 'subterfuge':

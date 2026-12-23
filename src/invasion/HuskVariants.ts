@@ -26,6 +26,8 @@
  * callers simply reference elemental ids now that the old seven are gone.
  */
 
+import { ISLE_HUSK_DEFS } from './journey/content/husks';
+
 export type HuskBehavior =
   | 'melee'    // chase and bite
   | 'ranged'   // keep distance, lob single shots
@@ -299,6 +301,16 @@ const JOURNEY_HUSKS: HuskVariantDef[] = [
   journeyHusk('captain', 'The Captain', 0x5a1f12, { behavior: 'charger', hpMult: 38, speedMult: 0.95, damageMult: 2, sizeMult: 1.7, isBoss: true }),
 ];
 
+/** Courts of the ten isles that no other mode has husks for. Only a journey raises them. */
+const JOURNEY_FAMILIES: HuskFamily[] = [
+  { elementId: 'wax', name: 'Wax', emoji: '🕯️', color: 0xe8c060, category: 'normal', behavior: 'melee', marker: 'flame', quirk: 'sac', hp: 1.25, speed: 0.85, damage: 0.95 },
+  { elementId: 'tempest', name: 'Tempest', emoji: '⛈️', color: 0x5a7ab8, category: 'abstract', behavior: 'charger', marker: 'bolt', quirk: 'lean', hp: 0.95, speed: 1.15, damage: 1.05 },
+  { elementId: 'dream', name: 'Dream', emoji: '🌙', color: 0xb08ae8, category: 'abstract', behavior: 'ranged', marker: 'crescent', quirk: 'halo', hp: 0.9, speed: 0.95, damage: 0.9, preferredRange: 260 },
+  { elementId: 'clay', name: 'Clay', emoji: '🏺', color: 0xb8683a, category: 'normal', behavior: 'melee', marker: 'brick', quirk: 'bulk', hp: 1.5, speed: 0.75, damage: 1.1, size: 1.1 },
+  { elementId: 'quantum', name: 'Splice', emoji: '🧬', color: 0x5dff8a, category: 'abstract', behavior: 'melee', marker: 'ring', quirk: 'lean', hp: 0.85, speed: 1.3, damage: 0.95 },
+  { elementId: 'justice', name: 'Justice', emoji: '⚖️', color: 0xe8c84a, category: 'abstract', behavior: 'melee', marker: 'cross', quirk: 'horns', hp: 1.3, speed: 0.9, damage: 1.15 },
+];
+
 /** Drawn whole by the journey's stage: the sprite under them stays hidden. */
 export const JOURNEY_BODILESS = new Set(['jrn-nest', 'jrn-captain']);
 
@@ -408,6 +420,12 @@ export const BOSS_MINIONS: HuskVariantDef[] = [
  * identical on both peers of a protocol version — reorder it and the protocol
  * version has to move with it.
  */
+const JOURNEY_ELEMENTALS: HuskVariantDef[] = JOURNEY_FAMILIES.flatMap((f) => ([1, 2, 3] as const).map((tier) => makeTierDef(f, tier)));
+/** What a themed roll draws from: everything, and the courts only a journey has. */
+const THEMED_HUSKS: HuskVariantDef[] = [...ELEMENTAL_HUSK_VARIANTS, ...JOURNEY_ELEMENTALS];
+/** The dead each isle keeps to itself. */
+const ISLE_HUSKS: HuskVariantDef[] = Object.entries(ISLE_HUSK_DEFS).flatMap(([isle, defs]) => Object.entries(defs).map(([id, d]) => journeyHusk(`${isle}-${id}`, d.name, d.color, d)));
+
 export const HUSK_VARIANTS: HuskVariantDef[] = [
   {
     id: 'basic', name: 'Husk', color: 0x4e7a2e, behavior: 'melee',
@@ -433,6 +451,8 @@ export const HUSK_VARIANTS: HuskVariantDef[] = [
 
   // ── Island journeys (raised by JourneyDirector; the array index is the wire id, so append only) ──
   ...JOURNEY_HUSKS,
+  ...JOURNEY_ELEMENTALS,
+  ...ISLE_HUSKS,
 ];
 
 export const BASIC_HUSK = HUSK_VARIANTS[0];
@@ -516,7 +536,8 @@ export function rollLightningVariant(
   const allowed = new Set(CATEGORIES_BY_DIFFICULTY[difficultyId] ?? ['normal']);
   let total = 0;
   const weights: number[] = [];
-  for (const v of ELEMENTAL_HUSK_VARIANTS) {
+  const field = theme ? THEMED_HUSKS : ELEMENTAL_HUSK_VARIANTS;
+  for (const v of field) {
     const ok = theme
       ? theme.kin.has(v.elementId!) && wave >= v.minWave
       : pool
@@ -533,9 +554,9 @@ export function rollLightningVariant(
   if (total <= 0) return null;
 
   let roll = rand() * total;
-  for (let i = 0; i < ELEMENTAL_HUSK_VARIANTS.length; i++) {
+  for (let i = 0; i < field.length; i++) {
     roll -= weights[i];
-    if (roll <= 0) return ELEMENTAL_HUSK_VARIANTS[i];
+    if (roll <= 0) return field[i];
   }
   return null;
 }

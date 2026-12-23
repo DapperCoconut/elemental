@@ -1,5 +1,5 @@
 // Headless check of the invasion journeys in the real game. Needs the dev server on :5173. Parts are independent: run them as separate processes.
-//   CHROME=... LD_LIBRARY_PATH=... node .verify-journeys.mjs <menu|screens|play|fair|legacy|coop|elements> [screenshot-dir] [from] [to] [isle] [party]
+//   CHROME=... LD_LIBRARY_PATH=... node .verify-journeys.mjs <menu|screens|play|fair|legacy|coop|coop2|elements> [screenshot-dir] [from] [to] [isle] [party]
 import puppeteer from './node_modules/puppeteer-core/lib/puppeteer/puppeteer-core.js';
 const [PART = 'screens', SHOTS = null, FROM = '0', TO = '99', ISLE = 'fire', PARTY = '4'] = process.argv.slice(2);
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME, args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'], defaultViewport: { width: 1200, height: 800 } });
@@ -45,13 +45,14 @@ if (PART === 'screens') {
 }
 if (PART === 'play') {
   // A tireless player: stands where the objective is, holds E, and the husks near them fall. Every step of every screen must finish by itself.
-  await start(4); where = 'play';
+  await start(+PARTY); where = 'play';
   await ev((from) => { D.go(from); window.__bot = () => {
     const s = D.st, p = A.player, def = D.def; p.hp = p.maxHp = 9e4; if (!def || s.c < 0 || s.ex === 99) return;
-    const step = D.step, th = s.th; let to = null; const near = (l) => l.sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y))[0];
+    const step = D.step, th = s.th; let to = null, job = null; const near = (l) => l.sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y))[0];
     const mine = D.carrying(0);
     if (s.ex) to = [def.exit.x, def.exit.y];
     else if (step) switch (step.kind) {
+      case 'script': job = D.jobsFor({ id: 0, f: p, x: p.x, y: p.y, bot: false, hold: A.eKey.isDown, rate: 1 })[0]; to = job ? [job.x, job.y] : null; break;
       case 'hold': to = step.at ? [step.at.x, step.at.y] : null; break;
       case 'work': case 'search': to = near(th.filter((q) => q[2] === 1)); break;
       case 'fetch': to = mine >= 0 ? [step.to.x, step.to.y] : near(th.filter((q) => q[2] === 3)); break;
@@ -62,15 +63,15 @@ if (PART === 'play') {
       default: break;
     }
     const fallen = D.party.list.find((c) => c.downed); if (fallen && !s.ex) to = [fallen.x, fallen.y];
-    window.__held = !!to && Math.hypot(to[0] - p.x, to[1] - p.y) < 70; A.eKey.isDown = window.__held;
-    if (to) { const nav = D.nav, g = nav.nearest(to[0], to[1]); let d; if (nav.sees(p.x, p.y, g.x, g.y)) { const l = Math.hypot(g.x - p.x, g.y - p.y) || 1; d = l < 8 ? { x: 0, y: 0 } : { x: (g.x - p.x) / l, y: (g.y - p.y) / l }; } else d = nav.dir(nav.field('t' + Math.round(g.x) + ',' + Math.round(g.y), [g], A.time.now), p.x, p.y) ?? { x: 0, y: 0 }; p.body.reset(p.x + d.x * 3.6, p.y + d.y * 3.6); }
+    if (fallen && !s.ex) job = null; window.__held = !!to && Math.hypot(to[0] - p.x, to[1] - p.y) < 70; A.eKey.isDown = window.__held && (!job || !!job.work);
+    if (to) { const nav = D.nav, g = nav.nearest(to[0], to[1]); let d; if (nav.sees(p.x, p.y, g.x, g.y)) { const l = Math.hypot(g.x - p.x, g.y - p.y) || 1; d = l < (job ? 5 : 8) ? { x: 0, y: 0 } : { x: (g.x - p.x) / l, y: (g.y - p.y) / l }; } else d = nav.dir(nav.field('t' + Math.round(g.x) + ',' + Math.round(g.y), [g], A.time.now), p.x, p.y) ?? { x: 0, y: 0 }; p.body.reset(p.x + d.x * 3.6, p.y + d.y * 3.6); }
     if ((window.__k = (window.__k ?? 0) + 1) % 24 === 0) { const h = K.livingHusks().sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0]; if (h && Math.hypot(h.x - p.x, h.y - p.y) < 210) h.takeForeignDamage(34); }
   }; A.events.on('update', window.__bot); }, +FROM);
   let last = '', stuck = 0; const t0 = Date.now(), log = new Map(); let sim = 0, lastAt = 0;
   while (Date.now() - t0 < 85000) {
     await step(100); sim += 1.6; const q = await st(), k = `${q.s}.${q.k}${q.ex ? 'x' : ''}`;
     if (q.s >= Math.min(+TO, await ev(() => D.screens.length))) { last = 'end'; break; }
-    if (k !== last) { log.set(k, 0); if (last) console.log(`    ${last} took ${(sim - lastAt).toFixed(0)}s`); lastAt = sim; last = k; stuck = 0; } else if (++stuck > 90) { check(`stuck at ${k}`, false, { ...q, at: await ev(() => ({ x: Math.round(A.player.x), y: Math.round(A.player.y), th: D.st.th, id: D.def.id, focus: D.focus, held: D.held })) }); await shot(`stuck-${k}`); break; }
+    if (k !== last) { log.set(k, 0); if (last) console.log(`    ${last} took ${(sim - lastAt).toFixed(0)}s`); lastAt = sim; last = k; stuck = 0; } else if (++stuck === 6 && SHOTS && !q.ex) await shot(`play-${String(q.s).padStart(2, '0')}-${q.k}`); else if (stuck > 110) { check(`stuck at ${k}`, false, { ...q, at: await ev(() => ({ x: Math.round(A.player.x), y: Math.round(A.player.y), th: D.st.th, id: D.def.id, focus: D.focus, held: D.held })) }); await shot(`stuck-${k}`); break; }
   }
   check(`played to ${last}`, last === 'end', { simulated: Math.round(sim), ...(await st()), retries: await ev(() => D.st.rt) });
 }
@@ -82,18 +83,19 @@ if (PART === 'fair') {
     L.secs += 0.016; L.rt = s.rt; if (window.__hp > p.hp) L.lost += window.__hp - p.hp; window.__hp = p.hp;
     const dn = p.downed || D.party.isPlayerDowned; if (dn && !window.__dn) L.downs++; window.__dn = dn; const bd = D.party.list.filter((c) => c.downed).length; if (bd > (window.__bd ?? 0)) L.botDowns += bd - window.__bd; window.__bd = bd;
     if (dn || p.hp <= 0) { A.eKey.isDown = false; return; }
-    const step = D.step, th = s.th, near = (l) => l.sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y))[0], mine = D.carrying(0); let to = null;
+    const step = D.step, th = s.th; let job = null; const near = (l) => l.sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y))[0], mine = D.carrying(0); let to = null;
     if (s.ex) to = [def.exit.x, def.exit.y];
     else if (step) switch (step.kind) {
+      case 'script': job = D.jobsFor({ id: 0, f: p, x: p.x, y: p.y, bot: false, hold: A.eKey.isDown, rate: 1 })[0]; to = job ? [job.x, job.y] : null; break;
       case 'hold': to = step.at ? [step.at.x, step.at.y] : null; break; case 'work': case 'search': to = near(th.filter((q) => q[2] === 1)); break;
       case 'fetch': to = mine >= 0 ? [step.to.x, step.to.y] : near(th.filter((q) => q[2] === 3)); break;
       case 'relay': to = mine >= 0 ? near(th.filter((q, i) => i < step.at.length && q[2] === 1)) : [step.source.x, step.source.y]; break;
       case 'push': to = [th[0][0], th[0][1] + 44]; break; case 'ride': to = [step.pump.x, step.pump.y + 24]; break; case 'guard': if (s.npc) to = [s.npc[0], s.npc[1] + 34]; break;
-      case 'nests': { const h = K.livingHusks().find((h) => h.variant.id === 'jrn-nest'); if (h) to = [h.x, h.y + 100]; } break; case 'stand': to = [480, 330]; break; default: break;
+      case 'nests': { const h = K.livingHusks().find((h) => h.variant.id === 'jrn-nest'); if (h) to = [h.x, h.y + 100]; } break; case 'stand': to = [600, 400]; break; default: break;
     }
     const cr = (def.crates ?? []).map((c, i) => [c.x, c.y, i]).filter((c) => !(s.m[0] & (1 << c[2]))); if (p.hp < p.maxHp * 0.45 && cr.length) to = near(cr); const fallen = D.party.list.find((c) => c.downed); if (fallen && !s.ex && p.hp > p.maxHp * 0.4) to = [fallen.x, fallen.y];
     const husks = K.livingHusks().sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)), h = husks[0], hd = h ? Math.hypot(h.x - p.x, h.y - p.y) : 999;
-    const doing = !!to && Math.hypot(to[0] - p.x, to[1] - p.y) < (s.ex || step?.kind === 'push' ? 24 : 56); A.eKey.isDown = doing && !(hd < 60 && p.hp < p.maxHp * 0.5);
+    if (to && (cr.some((c) => c[0] === to[0] && c[1] === to[1]) || (fallen && to[0] === fallen.x))) job = null; const doing = !!to && Math.hypot(to[0] - p.x, to[1] - p.y) < (job ? Math.min(job.near ?? 34, 40) : s.ex || step?.kind === 'push' ? 24 : 56); A.eKey.isDown = doing && (!job || !!job.work) && !(hd < 60 && p.hp < p.maxHp * 0.5);
     let d = { x: 0, y: 0 }; const nav = D.nav;
     if (hd < 74 && !doing && h.variant.id !== 'jrn-nest') d = { x: (p.x - h.x) / hd, y: (p.y - h.y) / hd };
     else if (to && !doing) { const g = nav.nearest(to[0], to[1]); if (nav.sees(p.x, p.y, g.x, g.y)) { const l = Math.hypot(g.x - p.x, g.y - p.y) || 1; if (l > 8) d = { x: (g.x - p.x) / l, y: (g.y - p.y) / l }; } else d = nav.dir(nav.field('t' + Math.round(g.x) + ',' + Math.round(g.y), [g], A.time.now), p.x, p.y) ?? d; }
@@ -132,6 +134,40 @@ if (PART === 'coop') {
   await to(16); if (SHOTS) { await g.evaluate(() => { const G = window.game; G.loop.callback = G.step.bind(G); for (let i = 0; i < 2; i++) G.loop.step(window.__t += 16); }); await g.screenshot({ path: `${SHOTS}/guest-16.png` }); }
   await page.evaluate(() => { D.escaped = true; D.go(17); D.st.c = -60; }); await run(120); for (let i = 0; i < 4; i++) { await sleep(150); await run(20); }
   check('both see the end', (await Promise.all([page, g].map((p) => p.evaluate(() => window.game.scene.isActive('GameOverScene'))))).every(Boolean));
+}
+if (PART === 'coop2') {
+  // Any isle, host and guest: each screen's numbers arrive, the guest draws it, and the guest's hands do the work.
+  const g = await browser.newPage(); g.on('pageerror', (e) => err(`GUEST ${e.message}\n${(e.stack || '').split('\n').slice(1, 6).join('\n')}`)); g.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) err('GUEST ' + m.text()); });
+  await g.goto(process.env.URL ?? 'http://localhost:5173', { waitUntil: 'load', timeout: 60000 }); await g.waitForFunction(() => window.game && window.game.loop.frame > 5, { timeout: 60000 });
+  const wire = (p, host) => p.evaluate(async (host) => {
+    window.game.loop.sleep(); window.__t = performance.now(); const { Net } = await import('/src/network/NetworkManager.ts'); window.Net = Net; window.__out = []; window.__on = {};
+    const conn = { open: true, send: (m) => window.__out.push(JSON.parse(JSON.stringify(m))), on: (k, f) => { window.__on[k] = f; }, close() {} };
+    Net.peer = { destroyed: false, destroy() {} }; Net.isHost = host; Net.mySlot = 0; Net.slots = [0]; Net.adoptConnection(conn, host ? 1 : 0); window.__on.open();
+  }, host);
+  await wire(page, true); await wire(g, false);
+  const pump = async () => { for (const [a, b] of [[page, g], [g, page]]) { const m = await a.evaluate(() => window.__out.splice(0)); if (m.length) await b.evaluate((m) => { for (const x of m) window.__on.data(x); }, m); } };
+  const run = async (n) => { for (let i = 0; i < n; i += 5) { await Promise.all([page, g].map((p) => p.evaluate(() => { const G = window.game; G.loop.callback = G.headlessStep.bind(G); for (let k = 0; k < 5; k++) { window.__t += 16; G.loop.step(window.__t); } }))); await pump(); } };
+  await pump(); await pump();
+  const data = (host) => ({ elementId: host ? 'fire' : 'water', enemyElementId: host ? 'water' : 'fire', difficulty: 3, mode: 'invasion', invasionDifficulty: 'normal', invasionMap: 'journey', invasionIsle: ISLE, invasionParty: 2, online: { isHost: host, npcUpgrades: [], npcMasteryBinds: {}, npcMasteryOn: false, npcSkin: null, mySlot: host ? 0 : 1, npcSlot: host ? 1 : 0, extraAllies: [] } });
+  for (const [p, h] of [[page, true], [g, false]]) await p.evaluate((d) => { for (const s of window.game.scene.getScenes(true)) window.game.scene.stop(s.sys.settings.key); window.game.scene.start('ArenaScene', d); }, data(h));
+  await run(30);
+  await page.evaluate(() => { window.A = window.game.scene.getScene('ArenaScene'); window.K = A.invasionKit; window.D = K.journey; }); await g.evaluate(() => { window.A = window.game.scene.getScene('ArenaScene'); window.K = A.invasionKit; window.J = A.invasionCoopKit.guestJourney; });
+  const n = await page.evaluate(() => D.screens.length);
+  for (let i = +FROM; i < Math.min(n, +TO); i++) {
+    where = `coop ${i}`; await page.evaluate((i) => { D.go(i); D.st.c = -100; A.player.hp = A.player.maxHp = 9e5; }, i); await run(40); await g.evaluate(() => { A.player.hp = A.player.maxHp = 9e5; }); await run(60);
+    const before = await page.evaluate(() => JSON.stringify([D.st.v, D.st.th, D.st.k]));
+    // Only the guest works; the host's player stands still.
+    let worked = false, prompt = null;
+    for (let q = 0; q < 14; q++) {
+      const j = await page.evaluate(() => { const a = D.w.allies()[0]; const f = a?.fighter; const s = D.step; return f && s?.kind === 'script' ? D.jobsFor({ id: a.slot, f, x: f.x, y: f.y, bot: false, hold: true, rate: 1 })[0] ?? null : null; });
+      if (j) await g.evaluate((j) => { A.player.hp = A.player.maxHp; const at = J.nav.nearest(j.x, j.y); A.player.body.reset(at.x, at.y); A.eKey.isDown = !!j.work; }, j);
+      await run(20); prompt ??= await g.evaluate(() => J.focus?.text ?? null); worked = true;
+    }
+    await g.evaluate(() => { A.eKey.isDown = false; }); await run(10);
+    const same = await Promise.all([page.evaluate(() => [D.st.s, D.st.k, D.st.v.length, D.st.w.length, D.st.th.length]), g.evaluate(() => [J.st.s, J.st.k, J.st.v.length, J.st.w.length, J.st.th.length])]);
+    check(`screen ${i}`, worked && JSON.stringify(same[0]) === JSON.stringify(same[1]) && before !== (await page.evaluate(() => JSON.stringify([D.st.v, D.st.th, D.st.k]))), { same, prompt });
+    if (SHOTS) { await g.evaluate(() => { const G = window.game; G.loop.callback = G.step.bind(G); for (let i = 0; i < 2; i++) G.loop.step(window.__t += 16); }); await g.bringToFront(); await g.screenshot({ path: `${SHOTS}/guest-${String(i).padStart(2, '0')}.png` }); await page.bringToFront(); }
+  }
 }
 if (PART === 'elements') {
   // Every shape of kit walks onto a journey, casts everything, survives a change of screen, and leaves nothing broken behind. FROM/TO slice the roster.

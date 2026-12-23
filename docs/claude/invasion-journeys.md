@@ -2,13 +2,14 @@
 
 Invasion since 2026-12-22. Pick an isle, fight through every section of its ruins with a party of up to four (friends or
 bots), hold a timed last stand, get out. Full kit from the start. The City and the Mansion are no longer in any menu; their code
-stays, and the Mansion still runs the Classic campaign's invasion nodes. Only Brandmark is written: the other nine show
-on the chart as NOT YET CHARTED until they have an entry in `JOURNEYS`.
+stays, and the Mansion still runs the Classic campaign's invasion nodes. An isle without an entry in `JOURNEYS` shows on the
+chart as NOT YET CHARTED. What each isle is, and which objectives belong to whom: **`invasion-isles.md`**.
 
 ## Files (`src/invasion/journey/`)
 - `JourneyTypes.ts`: all content and wire types. **Read `StepDef` first**: clear, hold, work, fetch, relay, push, nests, search,
   guard, boss, ride, stand.
-- `content/<isle>.ts` + `content/index.ts` (`JOURNEYS`, `JOURNEY_CHART`): data only. Screens reuse the isles' own painters and solids.
+- `JourneyScript.ts`: **the API for everything bespoke** (`Rule`, `Script`, `Host`, `Paint`, `HuskRole`). Read it whole before writing an isle.
+- `JourneyView.ts`: room size against screen size. `content/<isle>/` + `content/index.ts` (`JOURNEYS`, `JOURNEY_CHART`): data only. Screens reuse the isles' own painters and solids.
 - `JourneyCore.ts`: what every machine runs for itself: stage, HUD, walls, floor damage to its own player, the E focus (`focusAt`).
 - `JourneyDirector.ts`: host/solo. Owns `st: NetJourneyState`: steps, spawns, husk steering, barricades, bots' jobs, wipes, exits.
 - `JourneyGuest.ts`: a co-op guest. Gets `st` in `huskSnap.j`, events as `jEv`, sends `jAct` (holding E or not).
@@ -27,15 +28,32 @@ on the chart as NOT YET CHARTED until they have an entry in `JOURNEYS`.
 - `InvasionKit.wave` is the threat level (1 + 0.3 a screen), not a count. Quests hear a cleared screen as a wave.
 - No text pop-ups over the fight: talk goes to `JourneyHud.say`.
 
+## Rooms and camera
+Rooms are 1200×800 (`NAV_W/NAV_H`), shown whole by a camera standing back (×0.8). `JOURNEY_CAMERA` in `JourneyView.ts` is the
+**one switch**: `'close'` gives the old closeness, following the player through the same rooms. On a journey the arena scene's
+`this.scale` reports 1200×800, so every kit works unchanged; the ability tray is drawn by its own camera at normal size.
+Playable floor: x 32–1168, y 84–728. `widen()` turns Brandmark's old 960×640 screens into these; new isles never need it.
+
+## The dead
+- `ScreenDef.den`: the only place they come up, five holes in a cluster, each under a green circle (`st.sp`, `RISE_MS`) first.
+  Bursts, `rise` and `h.summon()` all go through the circle. A den the front has swallowed goes quiet.
+- `JourneyDef.kin`: the six courts. `rollDead` draws the section's own court three times as often as the others. Courts no other mode
+  has husks for (wax, tempest, dream, clay, quantum, justice) are `JOURNEY_FAMILIES` in `HuskVariants.ts`.
+- An isle's own dead: numbers in `content/<isle>/husks.ts`, habits and looks in `JourneyDef.husks`, id `isleHusk(isle, id)`.
+- **Bump `NET_PROTOCOL_VERSION` when husks are added**: the index is the wire id.
+
 ## Adding an isle
-Give it a signature threat nobody else has (list in `JOURNEY_CHART.hook`), 7–10 sections, at least one new obstacle, and a
-`stand` at the end. New step kinds go in `StepDef` + `begin`/`tickStep` + `focusAt` + a painter. Then:
+Its own rule (`JourneyDef.rule`), 7–10 sections, 16–18 screens, about ten objectives as `Script`s that no other isle has (add them to
+the ledger first), and a `finale` script at the end. Scripts live beside the content and need `tick`, `paint` and `jobs`:
+`jobs` is what bots do, what the test player does, and proof that it can be finished. Then:
 
 ```bash
-node .check-journeys.mjs                                  # walls, reachability, ids, text lengths
+node .check-journeys.mjs [isle]                           # walls, reachability, ids, text lengths
 # with a dev server STARTED AFTER your last edit (hot-reloaded ones hold two copies of modules):
 URL=... node .verify-journeys.mjs screens <dir> 0 9 <isle>   # screenshots
 URL=... node .verify-journeys.mjs play    <dir> 0 6 <isle>   # every step can be finished
 URL=... node .verify-journeys.mjs fair    <dir> 0 6 <isle>   # damage, falls and time per screen for a middling player
-URL=... node .verify-journeys.mjs coop    <dir>              # two pages over a pretend wire
+URL=... node .verify-journeys.mjs coop    <dir>              # Brandmark, two pages over a pretend wire
+URL=... node .verify-journeys.mjs coop2   <dir> 0 6 <isle>   # any other isle: numbers arrive, the guest can work
+node .area-atlas.mjs <isle> <dir> [shard] [shards]           # maps of its areas with a grid and the solids
 ```

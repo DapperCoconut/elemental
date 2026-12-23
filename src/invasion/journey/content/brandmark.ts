@@ -1,3 +1,4 @@
+import { widen } from './widen';
 import type { HazardDef, JourneyDef, NpcLook, ScreenDef } from '../JourneyTypes';
 
 /**
@@ -26,7 +27,7 @@ const jetRow = (y: number, offset: number): HazardDef[] => [70, 360, 650].map((x
 const cages: ScreenDef = {
   id: 'fire-cages', area: 'kiln', at: { x: 420, y: 1180 }, title: 'THE TITHE CAGES',
   enter: { x: 480, y: 330 }, exit: { x: 480, y: 520, dir: 's' },
-  spawns: [{ x: 50, y: 160 }, { x: 910, y: 160 }, { x: 50, y: 470 }, { x: 910, y: 470 }, { x: 480, y: 92 }],
+  den: { x: 800, y: 440 },
   tint: 0xd8b8a8,
   intro: [
     { text: 'The furnaces were never supposed to go out.' },
@@ -57,7 +58,7 @@ const cages: ScreenDef = {
 const grate: ScreenDef = {
   id: 'fire-grate', area: 'kiln', at: { x: 420, y: 1900 }, title: 'THE GREAT GRATE',
   enter: { x: 480, y: 120 }, exit: { x: 480, y: 530, dir: 's' },
-  spawns: [{ x: 60, y: 110 }, { x: 900, y: 110 }, { x: 60, y: 430 }, { x: 900, y: 430 }, { x: 60, y: 550 }, { x: 900, y: 550 }],
+  den: { x: 100, y: 125 },
   steps: [
     {
       kind: 'work', station: 'winch', secs: 17, at: [{ x: 700, y: 510 }], goal: 'Cross the burners and winch up the Kiln door',
@@ -81,7 +82,7 @@ const grate: ScreenDef = {
 const steps: ScreenDef = {
   id: 'fire-steps', area: 'caldera', at: { x: 720, y: 330 }, title: 'THE KILN STEPS',
   enter: { x: 480, y: 140 }, exit: { x: 485, y: 530, dir: 's' },
-  spawns: [{ x: 50, y: 180 }, { x: 50, y: 480 }, { x: 860, y: 460 }, { x: 820, y: 560 }, { x: 160, y: 560 }],
+  den: { x: 100, y: 480 },
   tint: 0xe0b8a0,
   intro: [{ text: 'Outside. The peak has split, and the sky is coming down in pieces.' }],
   steps: [
@@ -107,7 +108,7 @@ const steps: ScreenDef = {
 const camp: ScreenDef = {
   id: 'fire-camp', area: 'caldera', at: { x: 240, y: 1080 }, title: "THE MINERS' CAMP",
   enter: { x: 880, y: 390 }, exit: { x: 120, y: 420, dir: 'w' },
-  spawns: [{ x: 900, y: 280 }, { x: 900, y: 540 }, { x: 640, y: 550 }, { x: 420, y: 560 }, { x: 460, y: 200 }],
+  den: { x: 650, y: 540 },
   tint: 0xe0c0a8,
   steps: [
     {
@@ -138,10 +139,10 @@ const camp: ScreenDef = {
 const tube: ScreenDef = {
   id: 'fire-tube', area: 'caldera', backdrop: 'tube', title: 'THE LAVA TUBE',
   enter: { x: 480, y: 335 }, exit: { x: 480, y: 335, dir: 'e', r: 900 },
-  spawns: [{ x: 270, y: 272 }, { x: 420, y: 272 }, { x: 580, y: 272 }, { x: 270, y: 398 }, { x: 420, y: 398 }, { x: 580, y: 398 }],
+  den: { x: 270, y: 275 },
   walls: [
-    { kind: 'rect', x: 0, y: 0, w: 960, h: 248 }, { kind: 'rect', x: 0, y: 422, w: 960, h: 218 },
-    { kind: 'rect', x: 0, y: 0, w: 226, h: 640 }, { kind: 'rect', x: 764, y: 0, w: 196, h: 640 },
+    { kind: 'rect', x: -120, y: -80, w: 1200, h: 328 }, { kind: 'rect', x: -120, y: 422, w: 1200, h: 298 },
+    { kind: 'rect', x: -120, y: -80, w: 346, h: 800 }, { kind: 'rect', x: 764, y: -80, w: 316, h: 800 },
   ],
   steps: [
     {
@@ -160,7 +161,7 @@ const tube: ScreenDef = {
 const vigil: ScreenDef = {
   id: 'fire-vigil', area: 'candlewick', at: { x: 720, y: 500 }, title: 'CANDLEWICK, AFTER THE LIGHTS',
   enter: { x: 480, y: 530 }, exit: { x: 480, y: 120, dir: 'n' },
-  spawns: [{ x: 50, y: 330 }, { x: 910, y: 420 }, { x: 60, y: 540 }, { x: 900, y: 540 }, { x: 320, y: 95 }, { x: 760, y: 110 }],
+  den: { x: 80, y: 330 },
   tint: 0x9a86a0, dark: 0.8, lights: [{ x: 480, y: 330, r: 150 }],
   intro: [{ text: 'A town that was one enormous vigil. Somebody has blown it out.' }],
   steps: [
@@ -184,7 +185,7 @@ const vigil: ScreenDef = {
 const wagon: ScreenDef = {
   id: 'fire-wagon', area: 'candlewick', at: { x: 720, y: 0 }, title: 'THE NORTH ROAD',
   enter: { x: 480, y: 545 }, exit: { x: 480, y: 115, dir: 'n' },
-  spawns: [{ x: 60, y: 200 }, { x: 60, y: 540 }, { x: 900, y: 160 }, { x: 900, y: 450 }, { x: 740, y: 95 }, { x: 240, y: 95 }],
+  den: { x: 740, y: 110 },
   tint: 0xb89a98,
   steps: [
     {
@@ -208,7 +209,7 @@ const wagon: ScreenDef = {
 const sunlamp: ScreenDef = {
   id: 'fire-sunlamp', area: 'corona', at: { x: 820, y: 500 }, title: 'THE SUN-LAMP',
   enter: { x: 440, y: 540 }, exit: { x: 90, y: 275, dir: 'w' },
-  spawns: [{ x: 60, y: 480 }, { x: 900, y: 180 }, { x: 910, y: 500 }, { x: 680, y: 560 }, { x: 160, y: 120 }],
+  den: { x: 890, y: 190 },
   tint: 0x8a7a90, dark: 0.55, lights: [{ x: 480, y: 335, r: 130 }],
   steps: [
     {
@@ -231,7 +232,7 @@ const sunlamp: ScreenDef = {
 const wombs: ScreenDef = {
   id: 'fire-wombs', area: 'corona', at: { x: 0, y: 400 }, title: 'THE GLASS FIELD',
   enter: { x: 880, y: 390 }, exit: { x: 90, y: 395, dir: 'w' },
-  spawns: [{ x: 60, y: 250 }, { x: 60, y: 540 }, { x: 910, y: 540 }, { x: 910, y: 200 }],
+  den: { x: 90, y: 250 },
   tint: 0xb898a0,
   steps: [
     {
@@ -254,7 +255,7 @@ const wombs: ScreenDef = {
 const doors: ScreenDef = {
   id: 'fire-doors', area: 'hearth', at: { x: 1200, y: 440 }, title: 'GRATE STREET',
   enter: { x: 880, y: 400 }, exit: { x: 125, y: 410, dir: 'w' },
-  spawns: [{ x: 910, y: 420 }, { x: 500, y: 100 }, { x: 60, y: 200 }, { x: 910, y: 200 }],
+  den: { x: 80, y: 205 },
   tint: 0xb89890,
   steps: [
     {
@@ -279,7 +280,7 @@ const doors: ScreenDef = {
 const captain: ScreenDef = {
   id: 'fire-captain', area: 'hearth', at: { x: 100, y: 440 }, title: "THE CAPTAIN'S LINE",
   enter: { x: 890, y: 400 }, exit: { x: 90, y: 405, dir: 'w' },
-  spawns: [{ x: 420, y: 100 }, { x: 910, y: 330 }, { x: 910, y: 480 }, { x: 60, y: 460 }],
+  den: { x: 420, y: 110 },
   tint: 0xb09088,
   intro: [{ text: 'Sandbags. Spent shot. A line held across the whole street, facing the way you came.' }],
   steps: [
@@ -308,7 +309,7 @@ const steamJet = (x: number, y: number, w: number, h: number, offset: number): H
 const steam: ScreenDef = {
   id: 'fire-steam', area: 'boilerworks', at: { x: 1440, y: 480 }, title: 'THE STEAM ROAD',
   enter: { x: 880, y: 330 }, exit: { x: 90, y: 310, dir: 'w' },
-  spawns: [{ x: 910, y: 180 }, { x: 910, y: 500 }, { x: 420, y: 560 }, { x: 60, y: 160 }, { x: 60, y: 420 }],
+  den: { x: 420, y: 545 },
   tint: 0xc0aca8,
   steps: [
     {
@@ -330,7 +331,7 @@ const steam: ScreenDef = {
 const engine: ScreenDef = {
   id: 'fire-engine', area: 'boilerworks', at: { x: 720, y: 900 }, title: "RIVET'S YARD",
   enter: { x: 480, y: 120 }, exit: { x: 500, y: 540, dir: 's' },
-  spawns: [{ x: 60, y: 150 }, { x: 60, y: 420 }, { x: 910, y: 160 }, { x: 910, y: 430 }, { x: 760, y: 560 }, { x: 420, y: 95 }],
+  den: { x: 80, y: 420 },
   tint: 0xc0aca4,
   steps: [
     {
@@ -357,8 +358,8 @@ const engine: ScreenDef = {
 
 const gate: ScreenDef = {
   id: 'fire-gate', area: 'powder', at: { x: 720, y: 0 }, title: 'THE NORTH GATE',
-  enter: { x: 480, y: 210 }, exit: { x: 480, y: 540, dir: 's' },
-  spawns: [{ x: 440, y: 96 }, { x: 480, y: 92 }, { x: 520, y: 96 }, { x: 180, y: 480 }, { x: 910, y: 330 }],
+  enter: { x: 480, y: 330 }, exit: { x: 480, y: 540, dir: 's' },
+  den: { x: 480, y: 96 },
   tint: 0xb8a898,
   intro: [{ text: 'Everything you outran is still behind you, and the gate has no doors left.' }],
   steps: [
@@ -384,7 +385,7 @@ const gate: ScreenDef = {
 const mines: ScreenDef = {
   id: 'fire-mines', area: 'powder', at: { x: 1400, y: 500 }, title: 'THE PROVING GROUND',
   enter: { x: 90, y: 300 }, exit: { x: 860, y: 305, dir: 'e' },
-  spawns: [{ x: 50, y: 160 }, { x: 50, y: 450 }, { x: 500, y: 95 }, { x: 840, y: 100 }, { x: 860, y: 540 }],
+  den: { x: 850, y: 110 },
   tint: 0xb8a898,
   steps: [
     {
@@ -411,7 +412,7 @@ const mines: ScreenDef = {
 const signal: ScreenDef = {
   id: 'fire-signal', area: 'emberport', at: { x: 640, y: 440 }, title: 'THE LAST TITHE FIRE',
   enter: { x: 90, y: 310 }, exit: { x: 665, y: 535, dir: 's' },
-  spawns: [{ x: 60, y: 250 }, { x: 60, y: 480 }, { x: 910, y: 300 }, { x: 910, y: 200 }, { x: 660, y: 95 }, { x: 540, y: 95 }],
+  den: { x: 950, y: 235 },
   tint: 0xb89a94,
   steps: [
     {
@@ -429,15 +430,15 @@ const signal: ScreenDef = {
     { k: 'cart', x: 380, y: 330 }, { k: 'toy', x: 640, y: 480 }, { k: 'chalk', x: 560, y: 250, text: 'NAMES OF THE MISSING' }, { k: 'lavacrack', x: 180, y: 420, s: 1.3 },
   ],
   notes: [{ x: 570, y: 275, title: 'Chalked on the square', text: 'Six hundred and eleven names, in a watchman\'s neat hand. Beside most of them, in other hands: HERE. HERE. HERE.' }],
-  crates: [{ x: 850, y: 190 }],
+  crates: [{ x: 500, y: 300 }],
   hazards: [{ kind: 'bombs', every: 3400, r: 60, color: 0xff6a2a }],
   front: { from: 'w', speed: 30, onExit: true, reach: 470 },
 };
 
 const pier: ScreenDef = {
   id: 'fire-pier', area: 'emberport', at: { x: 820, y: 830 }, title: 'THE LONG PIER',
-  enter: { x: 480, y: 220 }, exit: { x: 480, y: 530, dir: 's', r: 56 },
-  spawns: [{ x: 480, y: 92 }, { x: 380, y: 95 }, { x: 570, y: 95 }, { x: 50, y: 110 }, { x: 910, y: 110 }, { x: 45, y: 330 }, { x: 915, y: 330 }],
+  enter: { x: 480, y: 330 }, exit: { x: 480, y: 530, dir: 's', r: 56 },
+  den: { x: 480, y: 96 },
   tint: 0xb090a0,
   intro: [{ who: 'Odile Brack', text: 'Two minutes to bring her alongside. Boards at the barricades, shot by the gun. Nobody gets past us and nobody gets left.' }],
   steps: [
@@ -464,13 +465,14 @@ const pier: ScreenDef = {
   ship: { from: { x: 1240, y: 520 }, to: { x: 690, y: 505 } },
 };
 
-export const BRANDMARK_JOURNEY: JourneyDef = {
+const HOME: JourneyDef = {
   isle: 'fire',
   name: 'Brandmark',
   tagline: 'Down the mountain, ahead of the lava',
   threat: 'THE ERUPTION: once the way out opens, lava comes in behind you',
   rating: 2,
   color: 0xff6a1a,
+  kin: ['fire', 'magma', 'pressure', 'gunpowder', 'plasma', 'wax'],
   prologue: [
     'King Ashgrave burned what he took. For forty years it all went up the mountain.',
     'Five nights ago the tithe-fires went out. Last night the mountain opened.',
@@ -492,3 +494,5 @@ export const BRANDMARK_JOURNEY: JourneyDef = {
     { id: 'emberport', name: 'Emberport', element: 'fire', screens: [signal, pier] },
   ],
 };
+
+export const BRANDMARK_JOURNEY: JourneyDef = widen(HOME);

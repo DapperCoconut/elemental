@@ -1,6 +1,6 @@
 import { hashStr, mulberry } from '../../isles/art/IsleArt';
 import type { JourneyNav } from './JourneyNav';
-import { PLAY } from './JourneyNav';
+import { NAV_H, NAV_W, PLAY } from './JourneyNav';
 import type { HazardDef, Pt, Rect, ScreenDef } from './JourneyTypes';
 
 /**
@@ -31,7 +31,7 @@ export function bombsAt(def: ScreenDef, nav: JourneyNav, clock: number): Bomb[] 
       const left = i * h.every - clock;
       if (left > BOMB_WARN || left < -300) continue;
       const r = mulberry(seed + i * 7919);
-      let p: Pt = { x: 480, y: 330 };
+      let p: Pt = { x: NAV_W / 2, y: NAV_H / 2 };
       for (let k = 0; k < 14; k++) {
         p = { x: PLAY.x + 30 + r() * (PLAY.w - 60), y: PLAY.y + 30 + r() * (PLAY.h - 60) };
         if (nav.reachable(p.x, p.y)) break;
@@ -47,10 +47,10 @@ export function bombsAt(def: ScreenDef, nav: JourneyNav, clock: number): Bomb[] 
 export function frontRect(def: ScreenDef, px: number): Rect | null {
   if (!def.front || px <= 0) return null;
   switch (def.front.from) {
-    case 'n': return { x: 0, y: 0, w: 960, h: PLAY.y + px };
-    case 's': return { x: 0, y: PLAY.y + PLAY.h - px, w: 960, h: 640 };
-    case 'w': return { x: 0, y: 0, w: PLAY.x + px, h: 640 };
-    default: return { x: PLAY.x + PLAY.w - px, y: 0, w: 960, h: 640 };
+    case 'n': return { x: 0, y: 0, w: NAV_W, h: PLAY.y + px };
+    case 's': return { x: 0, y: PLAY.y + PLAY.h - px, w: NAV_W, h: NAV_H };
+    case 'w': return { x: 0, y: 0, w: PLAY.x + px, h: NAV_H };
+    default: return { x: PLAY.x + PLAY.w - px, y: 0, w: NAV_W, h: NAV_H };
   }
 }
 

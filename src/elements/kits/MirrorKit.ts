@@ -8,7 +8,7 @@ import { makeSkinAvatar } from './skins/SkinAvatars';
 import type { KitArenaApi, KitBot, KitModule, Owner } from './KitModule';
 import { mirrorElement } from '../mirror';
 import { ELEMENT_MAP } from '../ElementRegistry';
-import { RENDER_SCALE } from '../../render/SuperSample';
+import { RENDER_SCALE, sceneView } from '../../render/SuperSample';
 import { abilityTags } from '../../data/AbilityTags';
 import { getElementCodex } from '../../data/AbilityCodex';
 import {
@@ -1538,7 +1538,7 @@ export class MirrorKit implements KitModule {
     const rects = this.houseOwner() ? this.paneRects() : [];
     if (!rects.length || scene.sys.renderer?.type !== Phaser.WEBGL) { this.dropPaneCams(); return; }
     const b = this.api.bounds;
-    const S = RENDER_SCALE;
+    const S = RENDER_SCALE * sceneView(scene);
     while (this.paneCams.length < rects.length) {
       const r = rects[this.paneCams.length];
       const cam = scene.cameras.add(r.x * S, r.y * S, r.w * S, r.h * S, false, `mirror-pane-${this.paneCams.length}`);

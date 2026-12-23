@@ -20,6 +20,13 @@ type Cam = Phaser.Cameras.Scene2D.Camera & {
   matrix: Phaser.GameObjects.Components.TransformMatrix;
 };
 
+/** A scene (or one camera of it) laid out larger than the screen: 0.8 shows 1200×800 where 960×640 was. */
+const views = new WeakMap<object, number>();
+export function setSceneView(of: Phaser.Scene | Phaser.Cameras.Scene2D.Camera, view: number): void {
+  if (view === 1 && of instanceof Phaser.Scene) views.delete(of); else views.set(of, view);
+}
+export const sceneView = (scene: Phaser.Scene): number => views.get(scene) ?? 1;
+
 /** Patches camera and text prototypes. Must run before `new Phaser.Game()`. */
 export function installSuperSampling(): void {
   // Only scene cameras are patched. A RenderTexture / DynamicTexture owns a
@@ -47,7 +54,8 @@ export function installSuperSampling(): void {
     origPreRender.call(this);
     // Right-multiplying keeps zoom/scroll/shake/scrollFactor semantics in
     // logical space while mapping it onto the full backbuffer.
-    this.matrix.scale(RENDER_SCALE, RENDER_SCALE);
+    const view = views.get(this) ?? views.get(this.scene) ?? 1;
+    this.matrix.scale(RENDER_SCALE * view, RENDER_SCALE * view);
   };
 
   const origGetWorldPoint = camProto.getWorldPoint;
