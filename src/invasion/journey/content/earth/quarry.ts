@@ -220,7 +220,7 @@ export const MAST: Pt = { x: 620, y: 470 };
 const YARD = Math.atan2(-70, 250), BOW = Math.atan2(185, -162), STERN = Math.atan2(185, -28), BRAKE: Pt = { x: 716, y: 516 }, TAIL = 90;
 const boom = (a: number): number => (Math.sin(a) > 0.4 ? Math.min(250, 185 / Math.sin(a)) : 250);
 const hookAt = (a: number): Pt => ({ x: MAST.x + Math.cos(a) * boom(a), y: MAST.y + Math.sin(a) * boom(a) });
-const load = (party: number): number => (party === 1 ? 5 : party === 2 ? 6 : 8);
+const load = (party: number): number => (party === 1 ? 7 : party === 2 ? 7 : 8);
 const near = (a: number, b: number, k = 0.14): boolean => Math.abs(wrap(a - b)) < k;
 /** v: [where the boom points, a stone on the hook 0/1, hooking 0–1, stones in the bow, in the stern, how the crane is 0–1, waves of bearers sent, swinging (s), the way of the swing, stones wanted, list of the barge −1–1, seconds until the hook can be used, the brake coming off 0–1]. */
 export const crane: Script = {

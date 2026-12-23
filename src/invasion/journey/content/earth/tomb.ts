@@ -171,8 +171,8 @@ export const knocking: Script = {
 
 /** The gate is a hole through a wall as thick as a house: x 500–700, y 350–430. */
 const GAP = { x: 500, y: 350, w: 200, h: 80 }, SHOULDER: Pt[] = [{ x: 535, y: 326 }, { x: 665, y: 326 }], UNDER: Pt[] = [{ x: 535, y: 458 }, { x: 665, y: 458 }], JAMB: Pt[] = [{ x: 536, y: 394 }, { x: 664, y: 394 }];
-const STACK: Pt[] = [{ x: 120, y: 590 }, { x: 1090, y: 590 }, { x: 380, y: 640 }, { x: 830, y: 620 }, { x: 270, y: 520 }, { x: 930, y: 510 }];
-const blocks = (party: number): number => (party === 1 ? 5 : 6);
+const STACK: Pt[] = [{ x: 120, y: 590 }, { x: 1090, y: 590 }, { x: 380, y: 640 }, { x: 830, y: 620 }, { x: 270, y: 520 }, { x: 930, y: 510 }, { x: 180, y: 510 }, { x: 1020, y: 510 }];
+const blocks = (party: number): number => (party === 1 ? 7 : 8);
 /** v: [how high 0–1, blocks laid, shoulder 1 (s), shoulder 2 (s), tired 1, tired 2, sticks up for (s), 1 = shut, resting 1 (s), resting 2 (s), blocks wanted]. th: the blocks. */
 export const slab: Script = {
   name: 'hold the slab up while they stack it',

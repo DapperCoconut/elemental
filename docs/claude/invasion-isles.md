@@ -69,6 +69,8 @@ Sepulchre → Rubble → Potter → Geode → Forge → Dunesea → Stonehold �
 8. Tug of war: bodies on your end of the rope against bodies on theirs.
 9. The Sexton (boss).
 10. Finale, the block-crane: swing stone onto the barge, or onto them.
+11. Hold the slab up: two lift, the rest wedge stone under it; one side at a time, then the far one.
+12. Three fuses, one bang: different lengths, lit so they all arrive together.
 
 ## Voltreach (electricity) — POWER FOR ONE THING AT A TIME
 Rule: every room has a board. Lights, fence, door, gun: one circuit lives at a time, and somebody has to throw the switch.
