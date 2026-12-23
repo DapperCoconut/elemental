@@ -366,11 +366,11 @@ const gate: ScreenDef = {
     {
       kind: 'fetch', item: 'shot', from: [{ x: 640, y: 310 }, { x: 790, y: 310 }, { x: 220, y: 240 }], to: { x: 480, y: 390 }, goal: 'Load the gate gun: powder, wad, shot',
       say: [{ who: 'Old Gunner Brisket', text: 'WHAT? Speak up! There is ONE gun that points IN, and I have been saving it for the tax man. LOAD HER!' }],
-      mob: { every: 700, cap: 18, burst: 5, mix: { 'jrn-runner': 4, 'jrn-armour': 1 } },
+      mob: { every: 850, cap: 15, burst: 4, mix: { 'jrn-runner': 4, 'jrn-armour': 1 } },
     },
     {
       kind: 'work', station: 'cannon', secs: 3, at: [{ x: 480, y: 390 }], goal: 'Bring the gatehouse down on them',
-      mob: { every: 400, cap: 24, burst: 8, mix: { 'jrn-runner': 3 } },
+      mob: { every: 550, cap: 18, burst: 6, mix: { 'jrn-runner': 3 } },
       after: { blast: { x: 480, y: 130, r: 260, friendly: true }, say: [{ who: 'Old Gunner Brisket', text: 'HA! Forty years a gunner and my best shot is my own front door. Road is shut. Go on, east. I have tea on.' }] },
     },
     { kind: 'clear', n: 7, goal: 'Finish the ones who got through', mob: { every: 1300, cap: 12, mix: { 'jrn-armour': 2 } } },
@@ -418,10 +418,10 @@ const signal: ScreenDef = {
     {
       kind: 'fetch', item: 'plank', need: 4, from: [{ x: 250, y: 250 }, { x: 330, y: 520 }, { x: 860, y: 420 }, { x: 440, y: 180 }], to: { x: 660, y: 370 }, goal: 'Break up the market and feed the brazier',
       say: [{ who: 'Odile Brack', text: 'Harbourmaster. There is one hull still riding out past the mole, and she will not come in blind. Burn it green. Burn it high.' }],
-      mob: { every: 1100, cap: 14, burst: 3, mix: { 'jrn-runner': 3, 'jrn-sapper': 1, 'jrn-lantern': 1 } },
+      mob: { every: 1250, cap: 11, burst: 3, mix: { 'jrn-runner': 3, 'jrn-sapper': 1, 'jrn-lantern': 1 } },
     },
     {
-      kind: 'hold', secs: 27, at: { x: 660, y: 345, r: 130 }, goal: 'Stay by the fire until the ship answers', mob: { every: 920, cap: 16, burst: 5, mix: { 'jrn-runner': 4, 'jrn-bomber': 2, 'jrn-armour': 1 } },
+      kind: 'hold', secs: 27, at: { x: 660, y: 345, r: 130 }, goal: 'Stay by the fire until the ship answers', mob: { every: 1200, cap: 12, burst: 4, mix: { 'jrn-runner': 4, 'jrn-bomber': 2, 'jrn-armour': 1 } },
       after: { say: [{ who: 'Odile Brack', text: 'There! Two long, one short. That is the Second Helping. She is coming in. THE PIER, all of you, MOVE!' }] },
     },
   ],
@@ -445,7 +445,7 @@ const pier: ScreenDef = {
     {
       kind: 'stand', secs: 125, goal: 'HOLD THE PIER',
       say: [{ text: 'E at a barricade mends it. E at the gun fires it up the road.' }],
-      mob: { every: 760, cap: 20, burst: 5, mix: { 'jrn-runner': 4, 'jrn-bomber': 2, 'jrn-lantern': 2, 'jrn-sapper': 3, 'jrn-armour': 2 } },
+      mob: { every: 950, cap: 14, burst: 4, mix: { 'jrn-runner': 4, 'jrn-bomber': 2, 'jrn-lantern': 2, 'jrn-sapper': 3, 'jrn-armour': 2 } },
       after: { say: [{ who: 'Odile Brack', text: 'She is alongside! GO! GO! GO!' }] },
     },
   ],
