@@ -92,7 +92,7 @@ function orchestrion(g: G, x: number, y: number, t: number, on: number, beat: nu
 // ── 10. The pied horn ────────────────────────────────────────────────
 
 const PIT = { x: 545, y: 290, rx: 128, ry: 76 }, PIT2 = { x: 800, y: 420, rx: 100, ry: 62 }, STAND: Pt = { x: 420, y: 566 };
-const many = (h: { party: number }): number => (h.party === 1 ? 16 : 34);
+const many = (h: { party: number }): number => [16, 16, 28, 32, 36][h.party];
 type Hole = { x: number; y: number; rx: number; ry: number };
 const within = (q: Hole, x: number, y: number, k = 1): boolean => ((x - q.x) / (q.rx * k)) ** 2 + ((y - q.y) / (q.ry * k)) ** 2 < 1;
 const pitsOf = (v: View): Hole[] => (v.v[3] > 0 ? [PIT2] : [PIT]);
@@ -144,6 +144,7 @@ export const horn: Script = {
   crew: 2,
   anchor: (h) => { const s = bearing(h); return { x: s.x, y: s.y, r: 80 }; },
   // Whatever it is saying, they want to hear the end of it.
+  lureAll: true,
   lure: (h, k) => { const b = bearerOf(h); return b && h.v[1] > 0 && !deaf(k) ? { x: b.x, y: b.y } : null; },
   drift: (v, x, y, who) => { const b = bearerOf(v); if (who >= 0 || !b || v.v[1] <= 0) return null; const d = dist(b, { x, y }) || 1; if (d < 74) return { x: (x - b.x) / d * 70, y: (y - b.y) / d * 70 }; const hole = pitsOf(v)[0]; return within(hole, x, y, 1.5) ? { x: (hole.x - x) * 1.1, y: (hole.y - y) * 1.1 } : { x: ((b.x - x) / d) * 45, y: ((b.y - y) / d) * 45 }; },
   harm: (v, x, y) => (pitsOf(v).some((q) => within(q, x, y, 0.86)) ? 14 : 0),

@@ -624,6 +624,7 @@ export class InvasionKit implements HuskWorld, EffectWorld {
   steer(husk: Husk, tx: number, ty: number): { x: number; y: number } | null {
     return this.journey?.steer(husk, tx, ty) ?? null;
   }
+  spellbound(husk: Husk): boolean { return this.journey?.spellbound(husk) ?? false; }
 
   /**
    * Build (once) and reset the four props, the bestiary, the sky and the

@@ -766,6 +766,9 @@ export class JourneyDirector extends JourneyCore {
     } else if (h.variant.id === 'jrn-nest') b?.setVelocity(0, 0);
   }
 
+  /** Drawn by something it cannot back away from (`lureAll`), spitters included. */
+  spellbound(h: Husk): boolean { return this.live().some((q) => !!q.rule.lureAll && !!q.rule.lure?.(this.hosts[q.l], h)); }
+
   /** The way round. Null: nothing in between, walk straight. */
   steer(h: Husk, tx: number, ty: number): Pt | null {
     const nav = this.nav;

@@ -183,6 +183,8 @@ export interface Rule {
   dark?(v: View): number;
   /** Something other than people for a husk to go for. */
   lure?(h: Host, husk: Husk): Pt | null;
+  /** The lure also beats a shooter's habit of keeping its distance. Without it, shooters only follow while nobody is near them. */
+  lureAll?: boolean;
   /** How fast this husk moves (1 = as ever, 0 = rooted). */
   pace?(h: Host, husk: Husk): number;
   killed?(h: Host, husk: Husk): void;

@@ -63,6 +63,8 @@ export interface HuskWorld {
 
   /** Island journeys: which way round the walls. A zero vector means stand and hack at what's in the way. */
   steer?(husk: Husk, tx: number, ty: number): { x: number; y: number } | null;
+  /** Under a spell that beats keeping its distance: a spitter walks in like the rest. */
+  spellbound?(husk: Husk): boolean;
 
   // ── The boss half ────────────────────────────────────────────────
   // Only InvasionKit raises bosses, so every one of these is optional and the
@@ -398,7 +400,9 @@ export class Husk extends Fighter {
    * drifting instead of standing still.
    */
   kite(target: Fighter, dist: number, range: number): void {
-    if (dist < range * 0.8) {
+    if (this.world?.spellbound?.(this)) {
+      this.moveToward(target, 1);
+    } else if (dist < range * 0.8) {
       this.moveToward(target, -1);
     } else if (dist > range * 1.2) {
       this.moveToward(target, 1);
