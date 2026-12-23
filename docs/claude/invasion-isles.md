@@ -100,6 +100,7 @@ Slough → Web → Umbral → Grave → Shackle → Cloak → Fang → Stilthave
 8. The Moult-Mother (boss).
 9. The snake-charmer: play them down, and walk under while they sway.
 10. Finale, drop the bridges: hold each span as long as you dare, then cut it behind you.
+11. The clutch: hum to the eggs so they stay quiet while the flask fills.
 
 ## Lotterhaven (fate) — THE WHEEL SETS THE RULES
 Rule: it spins again and again, and whatever it lands on is true for everyone, the dead included.
