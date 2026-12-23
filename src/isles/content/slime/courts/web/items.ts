@@ -284,7 +284,7 @@ const ballOfThread: ItemScriptFactory = (ctx) => {
 
 export const WEB_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_THIMBLE, name: 'Spinneret Thimble', emoji: '🧵', kind: 'charm', price: 380, isle: ISLE,
+    id: CHARM_THIMBLE, name: 'Spinneret Thimble', emoji: '🧵', kind: 'item', price: 380, isle: ISLE,
     flavor: 'A silver thimble with a spinneret set in its tip. Arachne\'s apprentices wear them. Every flick leaves a thread.',
     script: CHARM_THIMBLE,
     scriptText: [
@@ -293,7 +293,7 @@ export const WEB_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_PEG, name: 'Snare\'s Brass Peg', emoji: '📌', kind: 'charm', price: 560, isle: ISLE,
+    id: CHARM_PEG, name: 'Snare\'s Brass Peg', emoji: '📌', kind: 'item', price: 560, isle: ISLE,
     flavor: 'Two brass pegs on a reel of trap-silk you can barely see. Snare sells them to nobody. Bobbin sells them for him.',
     script: CHARM_PEG,
     scriptText: [
@@ -302,7 +302,7 @@ export const WEB_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_LOCKET, name: 'Egg-Sac Locket', emoji: '🥚', kind: 'charm', price: 760, isle: ISLE,
+    id: CHARM_LOCKET, name: 'Egg-Sac Locket', emoji: '🥚', kind: 'item', price: 760, isle: ISLE,
     flavor: 'A wicker locket with a live sac inside. Mab swears it is quite safe. Mab says that about everything.',
     effect: { maxHp: 6 },
     script: CHARM_LOCKET,
@@ -312,7 +312,7 @@ export const WEB_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_CROSS, name: 'Gepp\'s Crossbar', emoji: '🎭', kind: 'charm', price: 1020, isle: ISLE,
+    id: CHARM_CROSS, name: 'Gepp\'s Crossbar', emoji: '🎭', kind: 'item', price: 1020, isle: ISLE,
     flavor: 'A puppeteer\'s control: two crossed sticks and three gold threads that go up into nothing and come down on someone.',
     effect: { damageTakenMult: 0.97 },
     script: CHARM_CROSS,

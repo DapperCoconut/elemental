@@ -408,7 +408,7 @@ for (const q of R.allQuests()) for (const s of q.stages) if (s.objective.kind ==
 // Items, scripts, shops, bakeries, fish
 for (const it of R.allItems()) {
   if (it.script && !R.getItemScript(it.script)) err(`item ${it.id}: script ${it.script} not registered`);
-  if ((it.kind === 'charm' || it.kind === 'artifact') && !it.script) warn(`item ${it.id}: ${it.kind} without a script`);
+  if ((it.kind === 'item' || it.kind === 'artifact') && !it.script) warn(`item ${it.id}: ${it.kind} without a script`);
 }
 for (const a of areas) for (const n of a.npcs) {
   if (!n.role) continue;
@@ -614,7 +614,7 @@ for (const c of R.allCourts()) {
   // Every court has a dark market, and every dark charm really is its twin with a price attached.
   for (const c of R.allCourts().filter((c) => !phCourts.has(c.id))) {
     const shop = R.getShop(DM.darkShopIdOf(c.id));
-    if (!shop || !shop.stock.length) { warn(`unrest: ${c.id} has no charms on sale, so its dark market is empty`); continue; }
+    if (!shop || !shop.stock.length) { warn(`unrest: ${c.id} has no items on sale, so its dark market is empty`); continue; }
     for (const id of shop.stock) {
       const d = R.getIsleItem(id), b = R.getIsleItem(DM.baseIdOf(id) ?? '');
       if (!d || !b) { say2(`${c.id}: dark item ${id} or its twin is missing`); continue; }
@@ -682,7 +682,7 @@ for (const c of R.allCourts()) {
     }
   } catch (e) { say2(`cycle threw: ${e?.stack ?? e}`); }
   Math.random = real;
-  console.log(`Unrest: ${R.allGimmicks().filter((g) => g.id.startsWith('unrest-')).length} street rules, ${R.allItems().filter((i) => i.id.startsWith('dark-')).length} dark-market charms`);
+  console.log(`Unrest: ${R.allGimmicks().filter((g) => g.id.startsWith('unrest-')).length} street rules, ${R.allItems().filter((i) => i.id.startsWith('dark-')).length} dark-market items`);
 }
 
 // ── Co-op: a guest's view of the host's world never leaks into the guest's own save ──

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
@@ -1066,11 +1066,12 @@ export class IllusionKit {
   }
 
   private detonatePhantom(p: Phantom): void {
-    this.fx(p.owner).phantomBurst(p.x, p.y, PHANTOM_RADIUS);
+    const r = splashOf(this.fighter(p.owner), PHANTOM_RADIUS);
+    this.fx(p.owner).phantomBurst(p.x, p.y, r);
     this.sfx(p.owner, 'blink', p.x, { volume: 0.7, rate: 0.7 });
 
     for (const t of this.targetsOf(p.owner)) {
-      if (Phaser.Math.Distance.Between(p.x, p.y, t.x, t.y) > PHANTOM_RADIUS) continue;
+      if (Phaser.Math.Distance.Between(p.x, p.y, t.x, t.y) > r) continue;
       // Re-marking refreshes rather than stacking: two Phantoms in five seconds is a longer
       // window on the same debuff, not a compounding one.
       this.marks.set(t, { owner: p.owner, until: this.now + PHANTOM_MARK_MS });
@@ -1863,18 +1864,19 @@ export class IllusionKit {
    */
   private detonateBomb(b: Bomb): void {
     const fx = this.fx(b.owner);
-    fx.bombBlast(b.x, b.y, BOMB_AOE_R);
+    const r = splashOf(this.fighter(b.owner), BOMB_AOE_R);
+    fx.bombBlast(b.x, b.y, r);
     this.sfx(b.owner, 'crystal-shatter', b.x, { volume: 0.5, rate: 0.6 });
     if (!b.live) return;
 
     for (const t of this.targetsOf(b.owner)) {
-      if (Phaser.Math.Distance.Between(b.x, b.y, t.x, t.y) > BOMB_AOE_R) continue;
+      if (Phaser.Math.Distance.Between(b.x, b.y, t.x, t.y) > r) continue;
       t.takeDamage(BOMB_DAMAGE);
       this.api.spawnHitFlash(t.x, t.y, this.col(b.owner)(ILL.magenta));
       if (b.owner === 'player') this.api.recordMasteryStat('danceBladeHits', 1);
       this.turnAround(b.owner, t);
     }
-    this.popDecoysIn(b.x, b.y, BOMB_AOE_R);
+    this.popDecoysIn(b.x, b.y, r);
   }
 
   /**

@@ -3,17 +3,11 @@ import * as fire from './fire';
 import * as water from './water';
 import * as life from './life';
 import * as air from './air';
-import * as earth from './earth';
-import * as ice from './ice';
-import * as shadow from './shadow';
 import * as oil from './oil';
 import * as growth from './growth';
 import * as crystal from './crystal';
 import * as soul from './soul';
 import * as hunt from './hunt';
-import * as gravity from './gravity';
-import * as creation from './creation';
-import * as electricity from './electricity';
 import * as slime from './slime';
 import * as light from './light';
 import * as magnet from './magnet';
@@ -25,7 +19,6 @@ import * as dream from './dream';
 import * as psychic from './psychic';
 import * as radiation from './radiation';
 import * as magma from './magma';
-import * as wax from './wax';
 import * as clay from './clay';
 import * as dune from './dune';
 import * as fortune from './fortune';
@@ -34,7 +27,6 @@ import * as marrow from './marrow';
 import * as tempest from './tempest';
 import * as myth from './myth';
 import * as justice from './justice';
-import * as gluttony from './gluttony';
 import * as pressure from './pressure';
 import * as ink from './ink';
 import * as astra from './astra';
@@ -46,7 +38,6 @@ import * as passion from './passion';
 import * as ruin from './ruin';
 import * as chalk from './chalk';
 import * as bind from './bind';
-import * as depths from './depths';
 import * as paper from './paper';
 import * as death from './death';
 import * as echo from './echo';
@@ -95,8 +86,8 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'water:water-cut:up': water.waterCutUpgraded,
   'water:splash': water.splash,
   'water:splash:up': water.splashUpgraded,
-  'water:geyser': water.geyser,
-  'water:geyser:up': water.geyserUpgraded,
+  'water:tide-run': water.tideRun,
+  'water:tide-run:up': water.tideRunUpgraded,
   'water:pressure-dagger': water.pressureDagger,
   'water:pressure-dagger:up': water.pressureDaggerUpgraded,
   'water:pain-rain': water.painRain,
@@ -123,43 +114,10 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'air:tornado-blade': air.tornadoBlade,
 
   // ── Earth ──
-  'earth:bash': earth.bash,
-  'earth:bash:up': earth.bashUpgraded,
-  'earth:repair': earth.repair,
-  'earth:repair:up': earth.repairUpgraded,
-  'earth:rock-dance': earth.rockDance,
-  'earth:rock-dance:up': earth.rockDanceUpgraded,
-  'earth:quake': earth.quake,
-  'earth:quake:up': earth.quakeUpgraded,
-  'earth:biome-builder': earth.biomeBuilder,
-  'earth:biome-builder:up': earth.biomeBuilderUpgraded,
-  'earth:golem-ritual': earth.golemRitual,
-  'earth:golem-ritual:up': earth.golemRitualUpgraded,
 
   // ── Ice ──
-  'ice:ice-spike': ice.iceSpike,
-  'ice:ice-spike:up': ice.iceSpikeUpgraded,
-  'ice:frost-blast': ice.frostBlast,
-  'ice:frost-blast:up': ice.frostBlastUpgraded,
-  'ice:block-up': ice.blockUp,
-  'ice:block-up:up': ice.blockUpUpgraded,
-  'ice:skate': ice.skate,
-  'ice:skate:up': ice.skateUpgraded,
-  'ice:frozen-solid': ice.frozenSolid,
-  'ice:frozen-solid:up': ice.frozenSolidUpgraded,
 
   // ── Shadow ──
-  'shadow:shadow-caltrop': shadow.shadowCaltrop,
-  'shadow:shadow-caltrop:up': shadow.shadowCaltropUpgraded,
-  'shadow:tentacle': shadow.tentacle,
-  'shadow:tentacle:up': shadow.tentacleUpgraded,
-  'shadow:snap-trap': shadow.snapTrap,
-  'shadow:snap-trap:up': shadow.snapTrapUpgraded,
-  'shadow:tentacle-wall': shadow.tentacleWall,
-  'shadow:tentacle-wall:up': shadow.tentacleWallUpgraded,
-  'shadow:black-hole': shadow.blackHole,
-  'shadow:black-hole:up': shadow.blackHoleUpgraded,
-  'shadow:grim-gloom': shadow.grimGloom,
 
   // ── Oil ──
   'oil:drone-command': oil.droneCommand,
@@ -242,40 +200,8 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'hunt:hunt-give-in:up': hunt.giveInUpgraded,
 
   // ── Gravity ──
-  'gravity:space-slash': gravity.spaceSlash,
-  'gravity:space-slash:up': gravity.spaceSlashUpgraded,
-  'gravity:meteor-rain': gravity.meteorRain,
-  'gravity:meteor-rain:up': gravity.meteorRainUpgraded,
-  'gravity:space-slam': gravity.spaceSlam,
-  'gravity:space-slam:up': gravity.spaceSlamUpgraded,
-  'gravity:grav-bomb': gravity.gravBomb,
-  'gravity:grav-bomb:up': gravity.gravBombUpgraded,
-  'gravity:lunar-landing': gravity.lunarLanding,
-  'gravity:lunar-landing:up': gravity.lunarLandingUpgraded,
 
   // ── Creation ──
-  'creation:dagger-spray': creation.daggerSpray,
-  'creation:dagger-spray:up': creation.daggerSprayUpgraded,
-  'creation:charged-bolt': creation.chargedBolt,
-  'creation:charged-bolt:up': creation.chargedBoltUpgraded,
-  'creation:wrench-plans': creation.wrenchPlans,
-  'creation:wrench-plans:up': creation.wrenchPlansUpgraded,
-  'creation:creation-block': creation.createBlock,
-  'creation:creation-block:up': creation.createBlockUpgraded,
-  'creation:self-destruct': creation.selfDestruct,
-  'creation:self-destruct:up': creation.selfDestructUpgraded,
-
-  // ── Electricity ──
-  'electricity:electro-ball': electricity.electroBall,
-  'electricity:electro-ball:up': electricity.electroBallUpgraded,
-  'electricity:electro-dash': electricity.electroDash,
-  'electricity:electro-dash:up': electricity.electroDashUpgraded,
-  'electricity:kinetic-discharge': electricity.kineticDischarge,
-  'electricity:kinetic-discharge:up': electricity.kineticDischargeUpgraded,
-  'electricity:pain-battery': electricity.painBattery,
-  'electricity:pain-battery:up': electricity.painBatteryUpgraded,
-  'electricity:restart': electricity.restart,
-  'electricity:restart:up': electricity.restartUpgraded,
 
   // ── Venom (slime) ──
   'slime:venom-inject': slime.inject,
@@ -398,19 +324,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'magma:magma-limoncello': magma.limoncello,
 
   // ── Wax ──
-  'wax:wax-stinger-strikes': wax.stingerStrikes,
-  'wax:wax-stinger-strikes:up': wax.stingerStrikesUpgraded,
-  'wax:wax-swarm': wax.swarmLoop,
-  'wax:wax-swarm:up': wax.swarmUpgraded,
-  'wax:wax-candle-mount': wax.candleMount,
-  'wax:wax-candle-mount:up': wax.candleMountUpgraded,
-  'wax:wax-hive-hearth': wax.hiveHearth,
-  'wax:wax-hive-hearth:up': wax.hiveHearthUpgraded,
-  'wax:wax-sticky-bombs': wax.stickyBombs,
-  'wax:wax-sticky-bombs:up': wax.stickyBombsUpgraded,
-  'wax:passive:wax-works': wax.waxWorks,
-  'wax:mastery:wax-honey-shell': wax.masteryHoneyShell,
-  'wax:mastery:wax-smoke-out': wax.masterySmokeOut,
 
   // ── Clay ──
   'clay:clay-slam': clay.slam,
@@ -525,17 +438,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'justice:mastery:combo-excelsius': justice.comboExcelsius,
   'justice:mastery:vigilante-vengeance': justice.vigilanteVengeance,
 
-  // ── Wood (element id `gluttony`) ──
-  'gluttony:wood-carverang': gluttony.carverang,
-  'gluttony:wood-oakbrew': gluttony.oakbrew,
-  'gluttony:wood-commensalism': gluttony.commensalism,
-  'gluttony:wood-digest': gluttony.digest,
-  'gluttony:wood-final-harvest': gluttony.finalHarvest,
-  'gluttony:wood-carverang:up': gluttony.carverangUpgraded,
-  'gluttony:wood-oakbrew:up': gluttony.oakbrewUpgraded,
-  'gluttony:wood-commensalism:up': gluttony.commensalismUpgraded,
-  'gluttony:wood-digest:up': gluttony.digestUpgraded,
-  'gluttony:wood-final-harvest:up': gluttony.finalHarvestUpgraded,
 
   // ── Pressure ──
   'pressure:pressure-punch': pressure.punch,
@@ -656,16 +558,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'bind:bind-ritual:up': bind.ritualUpgraded,
 
   // ── Depths ──
-  'depths:depths-piranha': depths.piranha,
-  'depths:depths-piranha:up': depths.piranhaUpgraded,
-  'depths:depths-lungfish': depths.lungfish,
-  'depths:depths-lungfish:up': depths.lungfishUpgraded,
-  'depths:depths-eutrophication': depths.eutrophication,
-  'depths:depths-eutrophication:up': depths.eutrophicationUpgraded,
-  'depths:depths-angler': depths.angler,
-  'depths:depths-angler:up': depths.anglerUpgraded,
-  'depths:depths-megalodon': depths.megalodon,
-  'depths:depths-megalodon:up': depths.megalodonUpgraded,
 
 
   // ── Paper ──
@@ -775,10 +667,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'air:passive:clouds': air.passiveClouds,
   'life:passive:the-garden': subj.lifeTheGarden,
   'earth:passive:the-shield': subj.earthShieldPassive,
-  'ice:passive:frost-stacks': ice.passiveFrostStacks,
-  'ice:passive:shatter-the-shell': ice.passiveShatterTheShell,
-  'shadow:passive:hopelessness': shadow.passiveHopelessness,
-  'shadow:passive:shadow-pools': shadow.passiveShadowPools,
   'oil:passive:the-drone-swarm': oil.passiveDroneSwarm,
   'oil:passive:oil-puddles-and-oily': oil.passiveOilPuddles,
   'growth:passive:dna': growth.passiveDna,
@@ -790,9 +678,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'hunt:passive:buried-bolts': hunt.passiveBuriedBolts,
   'hunt:passive:the-beast-s-body': hunt.passiveBeastBody,
   'hunt:passive:possession': hunt.passivePossession,
-  'creation:passive:the-nexus': creation.passiveNexus,
-  'creation:passive:the-six-brews': creation.passiveBrews,
-  'electricity:passive:kinetic-power': electricity.passiveKineticPower,
   'slime:passive:toxin': slime.passiveToxin,
   'slime:passive:acid-floor': slime.passiveAcidFloor,
   'slime:passive:acidification': slime.passiveAcidification,
@@ -819,8 +704,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'marrow:passive:inflammation': marrow.inflammation,
   'justice:passive:willpower': justice.willpower,
   'justice:passive:two-stances': justice.twoStances,
-  'gluttony:passive:haunting-hollows': gluttony.hauntingHollows,
-  'gluttony:passive:sap-hp': gluttony.sapHp,
   'pressure:passive:pressure': pressure.pressureGauge,
   'astra:passive:space-dust': astra.spaceDust,
   'memory:passive:guilt': memory.guilt,
@@ -849,10 +732,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'bind:passive:bound': bind.passiveBound,
   'bind:passive:lost-souls': bind.passiveLostSouls,
   'bind:passive:revenants': bind.passiveRevenants,
-  'depths:passive:the-anglerfish': depths.theAnglerfish,
-  'depths:passive:feeding-frenzy': depths.feedingFrenzy,
-  'depths:mastery:camo-fade': depths.masteryCamoFade,
-  'depths:mastery:release-the-kraken': depths.masteryReleaseTheKraken,
   'paper:passive:the-journal': paper.theJournal,
   'paper:passive:the-shelf': paper.theShelf,
   'paper:mastery:spirit-of-the-story': paper.masterySpirit,
@@ -882,14 +761,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'water:perk:water-poseidon': water.perkPoseidon,
   'life:perk:mycology': subj.lifePerkMycology,
   'earth:perk:obsidian': subj.earthPerkObsidian,
-  'ice:perk:rink': ice.perkRink,
-  'ice:perk:snow': ice.perkSnow,
-  'shadow:perk:shadow-venom': shadow.perkVenom,
-  'shadow:perk:plume': shadow.perkString,
-  'shadow:perk:shadow-vantablack': shadow.perkVantablack,
-  'shadow:perk:shadow-abyss': shadow.perkAbyss,
-  'shadow:perk:shadow-shinobi': shadow.perkShinobi,
-  'shadow:perk:death': shadow.perkDeath,
   'oil:perk:bio-fuel': oil.perkBioFuel,
   'oil:perk:gasoline': oil.perkGasoline,
   'growth:perk:virus': growth.perkVirus,
@@ -898,9 +769,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'soul:perk:call-of-the-void': soul.perkCallOfTheVoid,
   'hunt:perk:rage': hunt.perkRage,
   'hunt:perk:hell': hunt.perkHell,
-  'gravity:perk:quake': gravity.perkQuake,
-  'creation:perk:automaton': creation.perkAutomaton,
-  'electricity:perk:phoenix': electricity.perkPhoenix,
   'light:perk:flicker': light.perkFlicker,
   'magnet:perk:blade': magnet.perkBlade,
   'metal:perk:gunpowder': metal.perkExsanguinate,
@@ -920,16 +788,11 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'fire:mastery:burning-body': subj.fireMasteryBurningBody,
   'fire:mastery:heatwave': subj.fireMasteryHeatwave,
   'water:mastery:slipstream': subj.waterMasterySlipstream,
-  'water:mastery:siphon': subj.waterMasterySiphon,
+  'water:mastery:siphon': water.masteryBubbles,
   'life:mastery:thorn-thrash': subj.lifeMasteryThornThrash,
   'life:mastery:reap': subj.lifeMasteryReap,
   'earth:mastery:unbreakable': subj.earthMasteryUnbreakable,
-  'earth:mastery:dust-screen': subj.earthMasteryDustScreen,
-  'ice:mastery:viral-frost': ice.masteryViralFrost,
-  'ice:mastery:curling-bomb': ice.masteryCurlingBomb,
-  'shadow:mastery:shared-suffering': shadow.masterySharedSuffering,
-  'shadow:mastery:shadow-beacon': shadow.masteryShadowBeacon,
-  'oil:mastery:drone-array': oil.masteryDroneArray,
+  'oil:mastery:drone-fleet': oil.masteryDroneFleet,
   'oil:mastery:turret': oil.masteryTurret,
   'growth:mastery:secret-upgrades': growth.masterySecretUpgrades,
   'growth:mastery:plague-pal': growth.masteryPlaguePal,
@@ -939,12 +802,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'soul:mastery:grave-mistake': soul.masteryGraveMistake,
   'hunt:mastery:weak-points': hunt.masteryWeakPoints,
   'hunt:mastery:beastling': hunt.masteryBeastling,
-  'gravity:mastery:gravity-aura': gravity.masteryGravityAura,
-  'gravity:mastery:starfall': gravity.masteryStarfall,
-  'creation:mastery:springboard': creation.masterySpringboard,
-  'creation:mastery:mortar-command': creation.masteryMortarCommand,
-  'electricity:mastery:kinetic-shield': electricity.masteryKineticShield,
-  'electricity:mastery:kinetic-bomb': electricity.masteryKineticBomb,
   'slime:perk:electrolysis': slime.perkElectrolysis,
   'slime:mastery:acid-walker': slime.masteryAcidWalker,
   'slime:mastery:shed-skin': slime.masteryShedSkin,

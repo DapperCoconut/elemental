@@ -280,15 +280,15 @@ export const DREAM_LINES: Record<string, DreamLines> = {
   electricity: {
     intro: [
       'Bzzt. Mm. My hair would be standing up if I had any. Electricity, is that you?',
-      'You hurt yourself to charge up, then spend the whole bar in one go. You are a terrible battery.',
-      'A wonderful terrible battery. Discharge on the husks and keep them off me while I sleep.',
+      'Five spears, a gold crest and a toga in this weather. You are a terribly dressed battery.',
+      'A wonderful battery. Discharge on the husks and keep them off me while I sleep.',
     ],
     milestones: [
       'Five waves. The red gate streetlights flickered. That was you. All of it was you.',
-      'Ten. You took a hit on purpose again. I saw. I am not angry. I am charged.',
+      'Ten. You left spears standing in my road again. I saw. I am not angry. I am conducting.',
       'Fifteen. That last discharge lit up the whole city. The husks saw their own skeletons.',
     ],
-    hurt: 'They are draining me. Spend it, Electricity. Spend the whole bar on them.',
+    hurt: 'They are draining me. Spend it, Electricity. Every last segment.',
     saved: 'Twenty. Saved. The night is a long circuit. Do not let the current drop.',
     fallen: 'Flatline. No charge left anywhere.',
     downed: 'You are hurt. Good news: that is how you charge. Get up and use it.',

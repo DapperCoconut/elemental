@@ -455,11 +455,11 @@ export interface EncounterDef {
   quest?: string;
   /**
    * A councilor of the Obsidian Pinnacle: the foe fights *perfected* — every upgrade of its element, its
-   * mastery (mastered look, passive and bound enhancement) and a perk — and is drawn masked in the world.
+   * mastery (mastered look, passive and bound enhancement) and (once focuses are live) a focus — and is drawn masked in the world.
    */
   mastered?: boolean;
-  /** Perk the foe wears (a perk id of its element). Default for a `mastered` foe: one of its element's, at random. */
-  perk?: string;
+  /** Focus the foe wears (an id of its element's, data/Focuses.ts). Default for a `mastered` foe: one of its element's, at random. */
+  focus?: string;
   /** Councilor: the seat it holds — "Seat of Embers". Shown on the fight card and the result. */
   seat?: string;
   /**
@@ -584,7 +584,7 @@ export type ArenaFloor = (g: Phaser.GameObjects.Graphics, W: number, H: number, 
 
 // ── Items ──────────────────────────────────────────────────────────────
 
-export type IsleItemKind = 'charm' | 'food' | 'artifact' | 'fish' | 'material' | 'rod' | 'key';
+export type IsleItemKind = 'item' | 'food' | 'artifact' | 'fish' | 'material' | 'rod' | 'key';
 
 export interface IsleItemDef {
   id: string;
@@ -604,6 +604,13 @@ export interface IsleItemDef {
   scriptText?: string[];
   /** Isle the item belongs to (journal grouping). */
   isle: string;
+  /**
+   * Set by the registry, never by content. How much harder the item's script hits, heals and boosts than the
+   * numbers written in it: shop items are used up by the fight they win, so they are strong.
+   */
+  potency?: number;
+  /** Set by the registry on `item`s: no counter sells it, so it is a Relic — worn for good, never used up. */
+  relic?: boolean;
 }
 
 export interface ItemScriptCtx {
@@ -626,7 +633,7 @@ export interface ItemScriptCtx {
   boostDamage(mult: number, ms: number): void;
   /** Temporary multiplier on the player's speed. */
   boostSpeed(mult: number, ms: number): void;
-  /** Positional shove, clamped to the arena — a charm that knocks the foe back. */
+  /** Positional shove, clamped to the arena — an item that knocks the foe back. */
   nudge(f: Fighter, dx: number, dy: number): void;
   /** A real stun (see GimmickCtx.stun). */
   stun(f: Fighter, ms: number): void;

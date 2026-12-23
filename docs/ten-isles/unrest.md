@@ -21,7 +21,7 @@ machine and who rises), `src/isles/world/UnrestWorld.ts` (what it looks like and
   the streets; the court's own champions are gone. Quest steps still work. **Four insurgents** roam the
   champions' old posts — each a different element under a different street rule (four upgrades, ×1.15 HP).
   Beat all four and the **ringleader** comes out to hold the seat: difficulty 5, every upgrade, mastery, a
-  perk, ×2 HP, fought under *Mob Rule*. Beat them and the court is free again (coins, 5 orbs, a key).
+  focus (once they are live), ×2 HP, fought under *Mob Rule*. Beat them and the court is free again (coins, 5 orbs, a key).
 - **The dark market.** While a court is in anarchy one trader is open: a hooded dealer by the road in. They
   sell the **tainted twin** of every charm that court's own shops sell — same script, its plain stats pushed
   60% further, plus one strong boon and one strong price (ten taints: Bloodpriced, Feverish, Glass-Cored,

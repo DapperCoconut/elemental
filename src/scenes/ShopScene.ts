@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import * as PlayerData from '../data/PlayerData';
 import { ALL_UPGRADES, getElementUpgrades } from '../data/Upgrades';
 import { isUpgradeUnlocked, upgradeGate } from '../data/UpgradeUnlocks';
-import { GAUNTLET_COST, GAUNTLET_HARD_COST } from '../data/GauntletData';
+import { GAUNTLET_COST } from '../data/GauntletData';
 import { ABSTRACT_ELEMENT_IDS, ABSTRACT_ELEMENT_UNLOCK_MAP, ABSTRACT_MIX_ELEMENT_IDS } from '../data/AbstractElements';
 import { allSelectableElements, findElementDef, VAULT_ELEMENTS } from '../data/ElementRoster';
 import { getElementProfile } from '../data/ElementProfiles';
@@ -38,16 +38,11 @@ const CORRUPT_PRICES = [100, 200, 350, 500, 750];
 
 const LAB_UPGRADES: { level: number; name: string; description: string; kind: ItemKind; cost?: number; corruptCost?: number }[] = [
   { level: 1, name: 'Abstract Fusion', kind: 'beaker', description: 'Fuse two Abstract Elements together in the Lab (costs 3 nuclei). Mismatched fusions waste 1 nucleus.' },
-  { level: 2, name: 'Resonant Core', kind: 'retort', description: 'Forge Perks — toggle the Lab to Perk Mode and combine 3 base elements into a per-element Perk (2 ⚛️ each). One Perk can be equipped per element on the select screen.' },
-  { level: 3, name: 'Apex Synthesis', kind: 'alembic', description: 'Unlocks the Quad Perk Forge in the Lab — combine all 4 other base elements into a powerful quad perk (5 ⚛️ each).' },
-  { level: 4, name: 'Penta Synthesis', kind: 'crucible', description: 'Unlocks the Penta Perk Forge — combine all 5 base elements into a legendary perk (10 ⚛️ each).', cost: 2500, corruptCost: 10000 },
 ];
 
 /** Which currency a shelf trades in. */
 type Currency = 'shards' | 'corrupt';
 
-/** Perks that must have been forged (across all elements) before the door opens. */
-const DOOR_PERK_REQUIREMENT = 10;
 /** The door's near-black violet — corrupt pushed most of the way to the void. */
 const DOOR_ACCENT = mix(C.corrupt, 0x000000, 0.55);
 
@@ -226,26 +221,18 @@ export class ShopScene extends Phaser.Scene {
   /** Page one: keys, fuel and lab gear — the things that are not an element's upgrade. */
   private buildCounterPage(): ShopPage {
     const labLevel = PlayerData.getLabLevel();
-    const gauntletUnlocked = PlayerData.isGauntletUnlocked();
-    const hardUnlocked = PlayerData.isGauntletHardUnlocked();
+    const legendsOpen = PlayerData.isGauntletUnlocked();
 
     const keys: ShopItem[] = [
       {
-        name: 'Gauntlet Key', kind: 'key', color: C.gold, price: GAUNTLET_COST, currency: 'shards',
-        description: 'Opens the Gauntlets: six fights on one life, each a different foe. Beat one to unlock an Abstract Element.',
-        status: gauntletUnlocked ? 'owned' : 'buy',
+        name: 'Legends Key', kind: 'key', color: C.gold, price: GAUNTLET_COST, currency: 'shards',
+        description: 'Opens Legends: a climb of three maps that starts with nothing. Clear the first map as a base element to unlock its Abstract Element.',
+        status: legendsOpen ? 'owned' : 'buy',
         onBuy: () => { if (!PlayerData.spendShards(GAUNTLET_COST)) return false; PlayerData.unlockGauntlet(); return true; },
       },
       {
-        name: 'Hard Mode Key', kind: 'keyDark', color: C.blood, price: GAUNTLET_HARD_COST, currency: 'shards',
-        description: 'Opens Hard Mode for every Gauntlet: deadlier foes, richer spoils.',
-        status: hardUnlocked ? 'owned' : gauntletUnlocked ? 'buy' : 'locked',
-        lockLabel: 'NEEDS KEY', lockHint: 'Buy the Gauntlet Key first.',
-        onBuy: () => { if (!PlayerData.spendShards(GAUNTLET_HARD_COST)) return false; PlayerData.unlockGauntletHard(); return true; },
-      },
-      {
         name: 'Elemental Nucleus', kind: 'nucleus', color: C.arcane, price: 100, currency: 'shards',
-        description: 'Fuel for the Lab. One nucleus fuses two base elements; abstract fusions and perks take more.',
+        description: 'Fuel for the Lab. One nucleus fuses two base elements; abstract fusions take more.',
         status: 'buy', repeatable: true,
         onBuy: () => { if (!PlayerData.spendShards(100)) return false; PlayerData.addNuclei(1); return true; },
       },
@@ -804,7 +791,7 @@ export class ShopScene extends Phaser.Scene {
   private buildVent(): void {
     const x = 128;
     const y = 598;
-    const open = PlayerData.getTotalForgedPerkCount() >= DOOR_PERK_REQUIREMENT;
+    const open = PlayerData.isKingDoorOpen();
     const g = this.add.graphics().setDepth(DEPTH.panel + 1);
     const paint = (lit: boolean): void => {
       g.clear();
@@ -846,14 +833,13 @@ export class ShopScene extends Phaser.Scene {
    * The crawlspace under the shop.
    *
    * Nothing here is sold. The page holds one thing: a slab of a door set into the far wall,
-   * sealed until enough perks have been forged to be worth what is behind it. Locked, it is
+   * sealed until enough elements have been fused to be worth what is behind it. Locked, it is
    * stone-dead and the counter is the only tell; open, the seams light and the whole frame
    * breathes.
    */
   private buildVentPage(width: number, height: number): void {
     const cx = width / 2;
-    const forged = PlayerData.getTotalForgedPerkCount();
-    const open = forged >= DOOR_PERK_REQUIREMENT;
+    const open = PlayerData.isKingDoorOpen();
     const kingDown = PlayerData.isKingDefeated();
     const cy = height / 2 + 6;
 
@@ -928,10 +914,10 @@ export class ShopScene extends Phaser.Scene {
 
     const footY = cy + dh / 2 + 34;
     if (!open) {
-      this.add.text(cx, footY, `${forged} / ${DOOR_PERK_REQUIREMENT}  PERKS FORGED`, {
+      this.add.text(cx, footY, `${PlayerData.getFusedElementCount()} / ${PlayerData.KING_FUSION_REQUIREMENT}  ELEMENTS FUSED`, {
         fontSize: '15px', fontFamily: FONT_DISPLAY, color: T.faint, letterSpacing: 3,
       }).setOrigin(0.5).setDepth(DEPTH.content);
-      this.add.text(cx, footY + 24, 'Forge perks in the LAB. It will know when you are ready.', {
+      this.add.text(cx, footY + 24, 'Fuse elements in the LAB. It will know when you are ready.', {
         fontSize: '11px', fontFamily: FONT_UI, color: T.ghost,
       }).setOrigin(0.5).setDepth(DEPTH.content);
       return;
@@ -947,7 +933,7 @@ export class ShopScene extends Phaser.Scene {
       this.time.delayedCall(340, () => this.scene.start('MenuScene', { mode: 'boss', hard }));
     };
 
-    // The second way through: once the King is down and thirty perks have been forged,
+    // The second way through: once the King is down and every Lab fusion has been found,
     // there is a hole under the door as well as a door.
     const devourerReady = PlayerData.isDevourerUnlocked();
     const devourerShown = kingDown;
@@ -957,13 +943,11 @@ export class ShopScene extends Phaser.Scene {
       accent: C.corrupt, variant: 'solid', fontSize: 18, cut: 12, onClick: () => enter(false),
     }).pulse();
     if (devourerShown) {
-      const forgedNow = PlayerData.getTotalForgedPerkCount();
-      const need = PlayerData.DEVOURER_PERK_REQUIREMENT;
       const beaten = PlayerData.isDevourerDefeated();
       const hardBtn = addButton(this, {
         x: cx, y: footY + 90, w: 300, h: 46,
         label: devourerReady ? 'GO DOWN' : 'SOMETHING IS UNDER IT', icon: devourerReady ? '🕳' : '🔒',
-        sublabel: devourerReady ? (beaten ? 'The Devourer of Kings — again' : 'The Devourer of Kings — no heals') : `${forgedNow} / ${need} perks forged`,
+        sublabel: devourerReady ? (beaten ? 'The Devourer of Kings — again' : 'The Devourer of Kings — no heals') : `${PlayerData.getFusedElementCount()} / ${PlayerData.DEVOURER_FUSION_REQUIREMENT} elements fused`,
         accent: C.blood, variant: devourerReady ? 'solid' : 'quiet', fontSize: 17, cut: 12,
         onClick: () => { if (devourerReady) enter(true); },
       });

@@ -4,9 +4,9 @@ import { hashStr, mulberry } from '../../art/IsleArt';
 /**
  * The dark market — what is sold in a court that has fallen to anarchy.
  *
- * Every charm a court's own shops sell has a twin here: the same thing (same script, its numbers pushed
+ * Every item a court's own shops sell has a twin here: the same thing (same script, its numbers pushed
  * further) with a *taint* worked into it — one strong boon, one strong price. Nothing is hand-listed: the
- * registry runs `darken` over every shop charm at boot, so a court added later gets its dark market for
+ * registry runs `darken` over every shop item at boot, so a court added later gets its dark market for
  * free, and the stat lines the counter prints are generated from the very effect that is applied.
  */
 
@@ -48,23 +48,31 @@ const LOWER_IS_BETTER = new Set(['damageTakenMult', 'cooldownMult', 'ultimateCoo
 const MULTS = new Set(['damageMult', 'statusDurMult', 'statusDmgMult', 'damageTakenMult', 'speedMult', 'cooldownMult',
   'ultimateCooldownMult', 'enemyMaxHpMult', 'enemySpeedMult', 'enemyDamageMult']);
 const FLAT = new Set(['maxHp', 'shieldCharges', 'shieldHp', 'regenPerSecond', 'lifestealFrac', 'critChance', 'dodgeChance']);
-const HOW_MUCH = 1.6;
+/** How far past the written numbers a shop item is pushed (it is used up by a win), and its dark twin. */
+const HONEST = 1.6;
+const DARK = 2.2;
+/** The same for what an item's script does: hits, heals and boosts (see `IsleItemDef.potency`). */
+const HONEST_POTENCY = 1.5;
+const DARK_POTENCY = 1.8;
+/** Shop price, as a share of the price written in content (which dates from when items were kept for good). */
+const PRICE_SHARE = 0.15;
+const DARK_MARKUP = 2.4;
 const round = (v: number, step: number) => Math.round(v / step) * step;
 
-/** The item's own numbers, pushed 60% further from "nothing" — only ever in the direction that helps. */
-function amplify(e: ItemEffect): ItemEffect {
+/** The item's own numbers, pushed further from "nothing" — only ever in the direction that helps. */
+function amplify(e: ItemEffect, by: number): ItemEffect {
   const out: Record<string, unknown> = { ...e };
   for (const [k, v] of Object.entries(e)) {
     if (typeof v !== 'number') continue;
     if (MULTS.has(k)) {
       const better = LOWER_IS_BETTER.has(k) ? v < 1 : v > 1;
-      if (better) out[k] = Math.max(0.3, round(1 + (v - 1) * HOW_MUCH, 0.01));
+      if (better) out[k] = Math.max(0.3, round(1 + (v - 1) * by, 0.01));
     } else if (FLAT.has(k) && v > 0) {
-      out[k] = k === 'shieldCharges' ? v + 1 : round(v * HOW_MUCH, v < 1 ? 0.01 : 1);
+      out[k] = k === 'shieldCharges' ? v + 1 : round(v * by, v < 1 ? 0.01 : 1);
     }
   }
   if (e.behaviors) {
-    out.behaviors = e.behaviors.map((b) => ({ ...b, amount: b.amount !== undefined ? Math.round(b.amount * 1.4) : undefined }));
+    out.behaviors = e.behaviors.map((b) => ({ ...b, amount: b.amount !== undefined ? Math.round(b.amount * (1 + (by - 1) * 0.7)) : undefined }));
   }
   return out as ItemEffect;
 }
@@ -84,6 +92,16 @@ function fold(base: ItemEffect, ...more: ItemEffect[]): ItemEffect {
   return out as ItemEffect;
 }
 
+const coins = (v: number): number => Math.max(10, Math.round(v / 5) * 5);
+
+/** What a counter really sells: the written item, cheap and strong. */
+export function strengthen(it: IsleItemDef): IsleItemDef {
+  return {
+    ...it, price: coins((it.price ?? 120) * PRICE_SHARE), potency: HONEST_POTENCY,
+    effect: it.effect ? amplify(it.effect, HONEST) : undefined,
+  };
+}
+
 export const DARK_PREFIX = 'dark-';
 export const darkIdOf = (baseId: string): string => `${DARK_PREFIX}${baseId}`;
 /** The honest item a dark one was made from (or null for an honest item). */
@@ -91,26 +109,27 @@ export const baseIdOf = (id: string): string | null => (id.startsWith(DARK_PREFI
 
 export const taintOf = (baseId: string): Taint => TAINTS[hashStr(`taint:${baseId}`) % TAINTS.length];
 
-/** The dark twin of a shop charm. Deterministic: the same charm always carries the same taint. */
+/** The dark twin of a shop item. Deterministic: the same item always carries the same taint. */
 export function darken(base: IsleItemDef): IsleItemDef {
   const t = taintOf(base.id);
   return {
     ...base,
     id: darkIdOf(base.id),
     name: `${t.prefix} ${base.name}`,
-    price: Math.round(((base.price ?? 120) * 2.4 + 60) / 5) * 5,
+    price: coins((base.price ?? 120) * PRICE_SHARE * DARK_MARKUP + 10),
+    potency: DARK_POTENCY,
     sell: undefined,
     flavor: t.flavor,
-    effect: fold(amplify(base.effect ?? {}), t.boon, t.curse),
+    effect: fold(amplify(base.effect ?? {}, DARK), t.boon, t.curse),
     scriptText: base.scriptText,
   };
 }
 
 export const darkShopIdOf = (courtId: string): string => `dark-${courtId}`;
 
-/** A court's dark market: the twins of everything its own counters sell as charms. */
-export function darkShop(courtId: string, courtName: string, charmIds: string[]): ShopDef {
-  return { id: darkShopIdOf(courtId), name: `${courtName} — the Dark Market`, stock: charmIds.map(darkIdOf) };
+/** A court's dark market: the twins of everything its own counters sell as items. */
+export function darkShop(courtId: string, courtName: string, itemIds: string[]): ShopDef {
+  return { id: darkShopIdOf(courtId), name: `${courtName} — the Dark Market`, stock: itemIds.map(darkIdOf) };
 }
 
 // ── The dealer ─────────────────────────────────────────────────────────

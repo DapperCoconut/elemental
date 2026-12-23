@@ -274,7 +274,7 @@ const whiteRibbon: ItemScriptFactory = (ctx) => {
 
 export const HUSH_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_EARMUFFS, name: 'Warden\'s Earmuffs', emoji: '🎧', kind: 'charm', price: 440, isle: ISLE,
+    id: CHARM_EARMUFFS, name: 'Warden\'s Earmuffs', emoji: '🎧', kind: 'item', price: 440, isle: ISLE,
     flavor: 'Quilted grey felt on a sprung band, a warden\'s issue. They keep out the cold, and the noise, and most of a blow.',
     script: CHARM_EARMUFFS,
     scriptText: [
@@ -283,7 +283,7 @@ export const HUSH_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_CLAPPER, name: 'Hush Bell Clapper', emoji: '🔔', kind: 'charm', price: 660, isle: ISLE,
+    id: CHARM_CLAPPER, name: 'Hush Bell Clapper', emoji: '🔔', kind: 'item', price: 660, isle: ISLE,
     flavor: 'A little bronze clapper on a cord, cast from the same pour as the Hush Bell\'s own. Agnes kept the mould.',
     effect: { damageMult: 1.02 },
     script: CHARM_CLAPPER,
@@ -293,7 +293,7 @@ export const HUSH_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_GLOVE, name: 'Signer\'s Glove', emoji: '🧤', kind: 'charm', price: 880, isle: ISLE,
+    id: CHARM_GLOVE, name: 'Signer\'s Glove', emoji: '🧤', kind: 'item', price: 880, isle: ISLE,
     flavor: 'One white kid glove, the four shapes stitched on its palm. Children at the Sign School practise in pairs of them.',
     script: CHARM_GLOVE,
     scriptText: [
@@ -302,7 +302,7 @@ export const HUSH_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_SLIPPERS, name: 'Felt Slippers', emoji: '🥿', kind: 'charm', price: 1120, isle: ISLE,
+    id: CHARM_SLIPPERS, name: 'Felt Slippers', emoji: '🥿', kind: 'item', price: 1120, isle: ISLE,
     flavor: 'Three layers, a quilt of fleece between. Cordwain sews them for the wardens. This pair he sewed for you.',
     effect: { speedMult: 1.04 },
     script: CHARM_SLIPPERS,

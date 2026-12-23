@@ -348,7 +348,7 @@ const fluxArmillary: ItemScriptFactory = (ctx: ItemScriptCtx): ItemScript => {
 
 export const CORONA_ITEMS: IsleItemDef[] = [
   {
-    id: 'corona-pocket-sun', name: 'Pocket Sun', emoji: '🌞', kind: 'charm', price: 280, sell: 90, isle: 'fire',
+    id: 'corona-pocket-sun', name: 'Pocket Sun', emoji: '🌞', kind: 'item', price: 280, sell: 90, isle: 'fire',
     flavor: 'A bead of the captive sun Ottoline swears she found on the plaza. It is warm. It is always warm.',
     script: 'corona-pocket-sun',
     scriptText: [
@@ -358,7 +358,7 @@ export const CORONA_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'corona-arc-fuse', name: 'Spent Arc-Fuse', emoji: '🧯', kind: 'charm', price: 220, sell: 70, isle: 'fire',
+    id: 'corona-arc-fuse', name: 'Spent Arc-Fuse', emoji: '🧯', kind: 'item', price: 220, sell: 70, isle: 'fire',
     flavor: 'Pulled warm from a pylon. Galvana says spent fuses remember being full, and try to be again.',
     script: 'corona-arc-fuse',
     scriptText: [
@@ -368,7 +368,7 @@ export const CORONA_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'corona-ration-mirror', name: 'Ration Mirror', emoji: '🪞', kind: 'charm', price: 340, sell: 110, isle: 'fire',
+    id: 'corona-ration-mirror', name: 'Ration Mirror', emoji: '🪞', kind: 'item', price: 340, sell: 110, isle: 'fire',
     flavor: 'A meter-clerk\'s mirror, the seal scratched off. It still knows exactly how much light it is owed.',
     script: 'corona-ration-mirror',
     scriptText: [
@@ -378,7 +378,7 @@ export const CORONA_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'corona-containment-coil', name: 'Containment Coil', emoji: '🌀', kind: 'charm', price: 420, sell: 140, isle: 'fire',
+    id: 'corona-containment-coil', name: 'Containment Coil', emoji: '🌀', kind: 'item', price: 420, sell: 140, isle: 'fire',
     flavor: 'Bottle-wire off the works at the south road. Torus will want it back. Torus can ask.',
     script: 'corona-containment-coil',
     effect: { maxHp: 10 },

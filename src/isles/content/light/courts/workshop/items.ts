@@ -296,7 +296,7 @@ const mainspring: ItemScriptFactory = (ctx) => {
 
 export const WORKSHOP_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_BEETLE, name: 'Wind-Up Beetle', emoji: '🪲', kind: 'charm', price: 480, isle: ISLE,
+    id: CHARM_BEETLE, name: 'Wind-Up Beetle', emoji: '🪲', kind: 'item', price: 480, isle: ISLE,
     flavor: 'A brass beetle the length of a thumb, from one of Gizmo\'s rejected batches. It marches. It is not sure why.',
     script: CHARM_BEETLE,
     scriptText: [
@@ -305,7 +305,7 @@ export const WORKSHOP_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_LOUPE, name: 'Grinder\'s Loupe', emoji: '🔍', kind: 'charm', price: 720, isle: ISLE,
+    id: CHARM_LOUPE, name: 'Grinder\'s Loupe', emoji: '🔍', kind: 'item', price: 720, isle: ISLE,
     flavor: 'A lens-grinder\'s eyepiece on a chain. Hold it the wrong way round and it focuses the noon into a dot.',
     script: CHARM_LOUPE,
     scriptText: [
@@ -314,7 +314,7 @@ export const WORKSHOP_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_TONGS, name: 'Quenching Tongs', emoji: '🔧', kind: 'charm', price: 880, isle: ISLE,
+    id: CHARM_TONGS, name: 'Quenching Tongs', emoji: '🔧', kind: 'item', price: 880, isle: ISLE,
     flavor: 'Old Sprue\'s spare pair, black from forty years in the quench tank. They hiss when you pick them up.',
     effect: { damageTakenMult: 0.97 },
     script: CHARM_TONGS,
@@ -324,7 +324,7 @@ export const WORKSHOP_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_PATENT, name: 'Patent Pending', emoji: '📜', kind: 'charm', price: 1150, isle: ISLE,
+    id: CHARM_PATENT, name: 'Patent Pending', emoji: '📜', kind: 'item', price: 1150, isle: ISLE,
     flavor: 'A brass seal from the Patent Office, its die worn smooth. Hesper Vane says it was never used to grant anything.',
     effect: { maxHp: 6 },
     script: CHARM_PATENT,

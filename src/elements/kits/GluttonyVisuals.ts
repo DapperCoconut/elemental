@@ -1220,15 +1220,6 @@ export class GluttonyAvatar extends BaseAvatar {
     const k = this.intensity * (this.mastered ? 1.15 : 1);
     g.fillStyle(this.tint(WOOD.ink), a * 0.35 * k);
     g.fillEllipse(x, y + 18, 46 * k, 14 * k);
-    // ── The scythe, slung across the back ──
-    if (this.swing <= 0) {
-      const m = this.mastered;
-      const face = Math.cos(this.facing) >= 0 ? 1 : -1;
-      const bob = Math.sin(this.t * 1.6) * 0.02;
-      const ang = Math.atan2(-72, face * 26) + bob;
-      scytheShape(g, this.tint, x - face * 20, y + 30, ang, 80, m ? 40 : 34, -face, alpha,
-        (m ? 0.6 + 0.2 * Math.sin(this.t * 4) : 0.08) + this.sap * 0.35, face * 0.55);
-    }
     if (this.sap > 0.02) {
       g.fillStyle(this.tint(WOOD.amber), a * (0.1 + this.sap * 0.22));
       g.fillCircle(x, y, 26 + this.sap * 8);
@@ -1261,11 +1252,16 @@ export class GluttonyAvatar extends BaseAvatar {
         (m ? 38 : 32) * (0.4 + 0.6 * draw), this.swingSide, alpha, Math.max(this.swing, m ? 0.6 : 0.3), -this.swingSide);
     }
 
-    // ── The carverang in the left hand, until it is thrown ──
+    // ── A sprig of mending thorns in the left hand ──
     const sx = this.armX[0];
     const sy = this.armY[0];
     if (Number.isFinite(sx) && !this.carveOut && !this.cupHeld && this.cup <= 0) {
-      carverangShape(g, this.tint, sx, sy + 3, -Math.PI * 0.75 + Math.sin(this.t * 1.4) * 0.1, 8, alpha, this.sap);
+      const sway = Math.sin(this.t * 1.4) * 0.12;
+      g.lineStyle(1.6, this.tint(WOOD.leafDark), alpha);
+      g.lineBetween(sx, sy + 2, sx + Math.cos(-1.9 + sway) * 11, sy + 2 + Math.sin(-1.9 + sway) * 11);
+      leafPair(g, this.tint, sx + Math.cos(-1.9 + sway) * 11, sy + 2 + Math.sin(-1.9 + sway) * 11, 2.6, -1.9 + sway, alpha, m);
+      g.fillStyle(this.tint(WOOD.sapGlow), alpha * (0.5 + this.sap * 0.5));
+      g.fillCircle(sx + Math.cos(-1.9 + sway) * 6, sy + 2 + Math.sin(-1.9 + sway) * 6, 1.6);
     }
 
     // ── The teacup: on the boil in the left hand (E+), or up at the mouth (drinking) ──

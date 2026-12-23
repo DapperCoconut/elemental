@@ -1,58 +1,61 @@
 import { ElementCodex } from '../AbilityCodex';
 
 /**
- * Fear — a toothless black shadow and five phobias (element id `silence`; remade 2026-12-14).
+ * Fear — a masked black shadow (element id `silence`; revamped 2026-12-19).
  *
- * Verified against `src/elements/silence.ts` and `kits/FearKit.ts`. Every number below is a
- * constant at the top of the kit. No upgrades, perks or mastery: every key is `noUpgrade`.
+ * Verified against `src/elements/silence.ts`, `kits/FearKit.ts` and `kits/FearHaunt.ts`. Every
+ * number below is a constant at the top of those files. No upgrades, perks or mastery: every key
+ * is `noUpgrade`.
  */
 const silence: ElementCodex = {
   identity:
-    'A black shadow with no eyes and a mouth with no teeth in it, dripping goo wherever it goes. '
-    + 'It frightens with needles, cages, the dark and the enemy\'s own ghost, then hits the '
-    + 'frightened harder — and pulls teeth for its smile.',
+    'A black shadow dripping goo behind a cracked white mask. It stands still to scream a purple '
+    + 'beam, creeps up unseen, cages, sends its enemies into a panic, and makes them work a night '
+    + 'shift with things coming through the doors.',
 
   passives: [
     {
       emoji: '💓',
-      name: 'Extreme Fear',
+      name: 'Fear',
       basics:
-        'Every enemy has a fear meter, 0 to 100, shown on their own screen as a heart that beats '
-        + 'faster the more afraid they are. Your blows land harder on a frightened enemy, and each '
-        + 'one spends some of the fear.',
+        'Every Fear hit leaves fear behind (0 to 100), shown on the enemy\'s own screen as a heart '
+        + 'that beats faster the more afraid they are. Your hits land harder on a frightened enemy '
+        + 'and spend some of the fear. The closer they are to you the slower a frightened enemy '
+        + 'moves, and at full fear they bolt.',
       effects: [
-        { tag: 'debuff', label: 'Frightened', detail: 'Your strikes deal up to 60% more damage, scaled by fear (30% at 50 fear).' },
-        { tag: 'utility', label: 'Spent', detail: 'Each strike removes 30% of their fear plus 4.' },
-        { tag: 'utility', label: 'Sources', detail: 'A needle stuck in them 5 a second, the cage 14 a second, the dark 10 a second, their ghost 12 a touch, Agoraphobia 8 a second.' },
-        { tag: 'utility', label: 'Ebb', detail: 'Fear starts draining 2.5s after it was last fed, 4 a second.' },
-        { tag: 'debuff', label: 'Heartbeat', detail: '62 beats a minute at rest, +1.3 per point of fear. From 55 fear the edges of their screen darken.' },
+        { tag: 'debuff', label: 'Frightened', detail: 'Your Jumpscare and Panic Attack blast deal up to 50% more, scaled by fear (25% at 50 fear).' },
+        { tag: 'utility', label: 'Spent', detail: 'Each of those hits removes 35% of their fear plus 5.' },
+        { tag: 'control', label: 'Near you', detail: 'Up to 45% slower at full fear within 70px of you, fading out by 360px.' },
+        { tag: 'control', label: 'Bolt', detail: 'At full fear within 320px of you they run straight away for 1s, out of control (at most every 3.5s).' },
+        { tag: 'utility', label: 'Ebb', detail: 'Fear starts draining 2.5s after it was last fed, 5 a second.' },
       ],
-      notes: ['Strikes are the needle, its rip, the pincer and the jumpscare. The ghost and the heart are dread: they never spend fear.'],
-    },
-    {
-      emoji: '🦷',
-      name: 'Teeth',
-      basics:
-        'Every needle you rip out knocks a tooth out of them. Walk over your teeth to put them in '
-        + 'your smile — it fills in tooth by tooth.',
-      effects: [
-        { tag: 'buff', label: 'Smile', detail: '+4% damage on everything you deal per tooth, up to 10 teeth (+40%). They stay for the bout.' },
-        { tag: 'utility', label: 'On the floor', detail: 'Up to 12 lie around at once; the oldest goes first. Only you can pick up yours.' },
-      ],
+      notes: ['Haunt\'s things and panic jolts are dread: they add fear but never spend it.'],
     },
   ],
 
   abilities: {
-    'fear-needle': {
+    'fear-scare': {
       basics:
-        'Throw a needle on a thin string. It sticks in whoever it hits, and 2s later the string rips '
-        + 'it out — a spray of blood, more damage, and a tooth left on the floor. In your own dark '
-        + 'the click is a jumpscare; with the pincer out, it is a stab.',
-      cast: 'Click toward the cursor. 0.65s cooldown.',
+        'You stand still while purple gathers in the mask, then a beam screams out of its mouth '
+        + 'along the line you cast it on — wherever you are aiming by then. A line telegraphs it, '
+        + 'so it is a shot to place, not to spam.',
+      cast: 'Click toward the cursor. 2.6s cooldown. 0.6s wind-up (none straight out of Creep).',
       effects: [
-        { tag: 'damage', label: 'Needle', detail: '6 damage when it sticks. Flies 640px/s, up to 430px.' },
-        { tag: 'damage', label: 'Rip', detail: '10 more damage 2s later, and a tooth drops between them and you.' },
-        { tag: 'debuff', label: 'Fear', detail: '+5 fear a second while it is in them.' },
+        { tag: 'damage', label: 'Beam', detail: '24 damage to every enemy on a 620px line, 20px wide.' },
+        { tag: 'debuff', label: 'Fear', detail: '+22 fear to each enemy hit (after the hit spends what they had).' },
+        { tag: 'control', label: 'Rooted', detail: 'You cannot move or dodge from the click until the beam ends.' },
+      ],
+      noUpgrade: true,
+    },
+
+    'fear-creep': {
+      basics:
+        'Vanish and move faster. Your next Jumpscare fires the moment you click. Casting anything '
+        + 'reveals you — and uncloaking near an enemy frightens them, much more the closer you are.',
+      cast: 'E. 12s cooldown. Lasts 3s; the instant Jumpscare stays ready 4s after.',
+      effects: [
+        { tag: 'buff', label: 'Hidden', detail: 'Invisible to the enemy for 3s, 45% faster. Bots lose track of you.' },
+        { tag: 'debuff', label: 'Uncloak', detail: 'Up to +55 fear to each enemy within 320px, falling off with distance. From +20 the mask flashes in their face.' },
       ],
       noUpgrade: true,
     },
@@ -61,56 +64,44 @@ const silence: ElementCodex = {
       basics:
         'Drop a square rusty cage on the cursor. It starts big and shrinks for 5s. Nobody who was inside '
         + 'can leave, nobody outside can get in — you included — but every shot passes the bars.',
-      cast: 'E, at the cursor (up to 420px away). 11s cooldown.',
+      cast: 'R, at the cursor (up to 420px away). 12s cooldown.',
       effects: [
         { tag: 'control', label: 'Cage', detail: 'A 260px square, shrinking to 88px over 5s.' },
-        { tag: 'debuff', label: 'Fear', detail: '+14 fear a second to enemies inside.' },
+        { tag: 'debuff', label: 'Fear', detail: '+6 fear a second to enemies inside.' },
       ],
       noUpgrade: true,
     },
 
-    'fear-dark': {
+    'fear-panic': {
       basics:
-        'Throw a smoke grenade with red eyes painted on it. It bursts into a dark cloud that keeps '
-        + 'growing, red eyes opening in it. Enemies inside see only a tiny circle round themselves. '
-        + 'Inside it you are a featureless cloud, and your click jumpscares.',
-      cast: 'R, at the cursor (up to 440px away). 16s cooldown. Lands after 0.5s.',
+        'Lob a black canister that screams as it lands. A second later it bursts in red lightning. '
+        + 'Whoever it catches has a panic attack: every ability they use (except their click) hurts '
+        + 'and frightens them, their heart shows over them, swollen to a bigger hitbox, and their '
+        + 'screen blurs at the edges.',
+      cast: 'F, at the cursor (up to 460px away). 14s cooldown. Lands after 0.6s, bursts 1s later.',
       effects: [
-        { tag: 'area', label: 'Dark', detail: '36px radius, growing to 175px over 3.2s; lasts 8.5s.' },
-        { tag: 'debuff', label: 'Blind', detail: 'An enemy inside sees only 52px around them. A bot inside loses you.' },
-        { tag: 'debuff', label: 'Fear', detail: '+10 fear a second to enemies inside.' },
-        { tag: 'damage', label: 'Jumpscare', detail: 'Click in your dark: 6 + 0.45 per point of fear to every enemy within 160px, then the fear bonus on top. 1.4s between scares.' },
-        { tag: 'control', label: 'Flee', detail: 'Scared enemies run straight away from you for 1.1s, out of control.' },
+        { tag: 'damage', label: 'Burst', detail: '10 damage within 115px, +15 fear.' },
+        { tag: 'debuff', label: 'Panic', detail: '6s. Each non-click ability they use: 12 damage and +15 fear.' },
+        { tag: 'debuff', label: 'Heart out', detail: 'Their hitbox is 20% bigger while it lasts.' },
       ],
       noUpgrade: true,
     },
 
-    'fear-pincer': {
+    'fear-haunt': {
       basics:
-        'Grow a huge pincer out of your back. While it is out the click stabs with it toward the '
-        + 'cursor. Whoever it stabs bleeds, and a black ghost of them rises and follows their every '
-        + 'step a moment behind. When it catches up to them, it hurts.',
-      cast: 'F. 15s cooldown. The pincer stays 7s.',
+        'A night shift in the middle of the fight. Two security doors open in the side walls and a '
+        + 'vent in the top one, each with a switch beside it. Shooting a switch — a shot through it, '
+        + 'an ability aimed at it or a blast over it — slams that door shut for a while. Five things '
+        + 'take turns coming; whatever reaches an open door gets in.',
+      cast: 'Q. Ultimate (charged by damage dealt and taken). Lasts 16s; doors stay shut 2.8s.',
       effects: [
-        { tag: 'damage', label: 'Stab', detail: '14 damage to every enemy on a 165px line.' },
-        { tag: 'summon', label: 'Ghost', detail: 'Follows their path 0.9s behind for 6s (a new stab renews it).' },
-        { tag: 'dot', label: 'Caught', detail: 'Each time the ghost touches them: 6 damage and +12 fear, at most every 0.6s. Standing still lets it catch up.' },
+        { tag: 'summon', label: 'Longlegs', detail: 'Side door, slow, eyes in the doorway for a long time. Inside 6.5s: walks after them, 10 damage and +12 fear a grab.' },
+        { tag: 'summon', label: 'The Sprinter', detail: 'Side door: silent, then a shriek and 1.3s to shut it. A shut door stops it but bangs open. Inside: one dash, 16 damage, +15 fear.' },
+        { tag: 'summon', label: 'The Skitter', detail: 'The vent, rattling louder as it comes. Inside: drops on the spot they stood on, 14 damage within 58px, +12 fear.' },
+        { tag: 'summon', label: 'The Twins', detail: 'Their eyes show at one side door and swap to the other 0.9s before they arrive. Inside 5.2s: circle and take turns lunging, 6 damage and +7 fear each.' },
+        { tag: 'summon', label: 'Lights-Out', detail: 'Any opening; the lamps flicker as it comes. Inside 4.2s: lights out (they see 85px round themselves), +9 fear a second, then a 10-damage bite.' },
       ],
-      noUpgrade: true,
-    },
-
-    'fear-agora': {
-      basics:
-        'Shadowy figures crowd every edge of the screen, every eye on the enemy. Their heart appears '
-        + 'on their cursor and keeps wandering off; they must keep it inside a ring in the middle of '
-        + 'their screen. The more you hurt them, the harder it shakes.',
-      cast: 'Q. Ultimate (charged by damage dealt and taken). Lasts 8s.',
-      effects: [
-        { tag: 'damage', label: 'Heart out', detail: 'After 0.45s outside the 72px ring: 7 damage every 0.5s until it is back in.' },
-        { tag: 'debuff', label: 'Shaking', detail: 'Damage taken while it runs makes the heart wander faster.' },
-        { tag: 'debuff', label: 'Fear', detail: '+8 fear a second for the 8s.' },
-      ],
-      notes: ['Bots and husks play it too, worse the easier they are.'],
+      notes: ['Bots and husks keep the doors too, worse the easier they are; the easy ones fall for the Twins.'],
       noUpgrade: true,
     },
   },

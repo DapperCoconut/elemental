@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import { Projectile } from '../../combat/Projectile';
 import type { ProjectileRegistry } from '../../combat/ProjectileRegistry';
@@ -586,9 +586,10 @@ export class SlimeKit {
   }
 
   /** Lay acid. The single entry point, so coverage stats and the floor repaint see every cell. */
+  /** Acid on the floor. `radius` is the unscaled base: the owner's splash charms go in here. */
   private paint(owner: Owner, x: number, y: number, radius: number, state: CellState = CellState.Hot): void {
     const g = this.grid(owner);
-    const added = g.paintCircle(x, y, radius, state);
+    const added = g.paintCircle(x, y, splashOf(this.fighter(owner), radius), state);
     if (owner === 'player' && added > 0) {
       this.coverageAccum += added / g.total;
       if (this.coverageAccum >= 0.25) {
@@ -600,6 +601,7 @@ export class SlimeKit {
 
   private addSplat(owner: Owner, x: number, y: number, radius: number, ring = true): void {
     this.paint(owner, x, y, radius);
+    radius = splashOf(this.fighter(owner), radius);
     const s = this.side(owner);
     if (s.splats.length < MAX_SPLATS) s.splats.push({ x, y, radius });
     if (ring) {
@@ -627,7 +629,7 @@ export class SlimeKit {
    * Every hit this kit deals for a side goes through here: the Purging boon's damage, and — for
    * eight seconds after a Purging bomb — a third of it landing as true damage.
    */
-  private hit(owner: Owner, t: Fighter, amount: number, opts: { source?: object; sourceX?: number; sourceY?: number }): void {
+  private hit(owner: Owner, t: Fighter, amount: number, opts: { source?: object; sourceX?: number; sourceY?: number; dot?: boolean }): void {
     const total = Math.round(amount * (this.boon(owner, 2) ? BOON_DAMAGE_MULT : 1));
     const pure = this.now < this.side(owner).trueUntil ? Math.round(total * PURGE_BOMB_TRUE_SHARE) : 0;
     if (total - pure > 0) t.takeDamage(total - pure, opts);
@@ -779,7 +781,7 @@ export class SlimeKit {
     if (!this.alive(t) || t.netAuthoritativeDamage || t.isInvincible) return;
     const now = this.now;
     if (kind === 0) {
-      t.venomRotUntil = Math.max(t.venomRotUntil, now + ROT_MS + 80);
+      t.venomRotUntil = Math.max(t.venomRotUntil, now + Math.round(ROT_MS * t.statusDurMult) + 80);
       if (!this.rotNext.has(t)) this.rotNext.set(t, now + ROT_TICK_MS);
     } else if (kind === 1) {
       t.venomParalyzedUntil = Math.max(t.venomParalyzedUntil, now + PARA_MS);
@@ -949,7 +951,7 @@ export class SlimeKit {
         if (time >= next) {
           this.rotNext.set(f, next + ROT_TICK_MS);
           if (mine) {
-            this.hit(poisoner, f, ROT_DAMAGE, { source: this.rotNext });
+            this.hit(poisoner, f, ROT_DAMAGE, { source: this.rotNext, dot: true });
             f.venomVulnStacks = Math.min(VULN_MAX_STACKS, f.venomVulnStacks + 1);
             f.venomVulnUntil = Math.max(f.venomVulnUntil, time + VULN_MS);
             this.noteAcidHit(poisoner, f);
@@ -1276,9 +1278,10 @@ export class SlimeKit {
     const fx = this.fx(owner);
     const tones = tier >= 3 ? STING_TONES : this.tones(owner);
     // A Melting bomb splashes wider, and boils the acid that was already there red.
-    const radius = def.radius * (poison === 3 ? MELT_BOMB_RADIUS_MULT : 1);
+    const baseR = def.radius * (poison === 3 ? MELT_BOMB_RADIUS_MULT : 1);
+    const radius = splashOf(f, baseR);
     if (poison === 3) this.grid(owner).reddenCircle(x, y, radius);
-    this.addSplat(owner, x, y, radius, true);
+    this.addSplat(owner, x, y, baseR, true);
     // Gouts thrown past the rim, so the crater has a ragged edge instead of a compass circle.
     const gouts = 4 + tier * 2;
     for (let i = 0; i < gouts; i++) {
@@ -1354,9 +1357,10 @@ export class SlimeKit {
       if (time - c.bornAt < CLUSTER_FLIGHT_MS) continue;
       this.bomblets.splice(i, 1);
       this.addSplat(c.owner, c.x1, c.y1, CLUSTER_RADIUS, true);
-      this.fx(c.owner).splash(c.x1, c.y1, CLUSTER_RADIUS, { droplets: 8, fizz: 3, depth: 6, tones: this.tones(c.owner) });
+      const r = splashOf(this.fighter(c.owner), CLUSTER_RADIUS);
+      this.fx(c.owner).splash(c.x1, c.y1, r, { droplets: 8, fizz: 3, depth: 6, tones: this.tones(c.owner) });
       for (const t of this.targetsOf(c.owner)) {
-        if (Phaser.Math.Distance.Between(c.x1, c.y1, t.x, t.y) > CLUSTER_RADIUS + this.bodyR(t)) continue;
+        if (Phaser.Math.Distance.Between(c.x1, c.y1, t.x, t.y) > r + this.bodyR(t)) continue;
         this.hit(c.owner, t, CLUSTER_DAMAGE, { source: c, sourceX: c.x1, sourceY: c.y1 });
         this.addToxin(t, CLUSTER_TOXIN);
         if (c.poison !== null) this.applyPoison(c.owner, t, c.poison);
@@ -1674,7 +1678,7 @@ export class SlimeKit {
         const dmg = Math.floor(owed);
         s.hotOwed.set(t, owed - dmg);
         if (dmg > 0) {
-          this.hit(owner, t, dmg, { source: grid, sourceX: t.x, sourceY: t.y });
+          this.hit(owner, t, dmg, { source: grid, sourceX: t.x, sourceY: t.y, dot: true });
           this.fx(owner).splash(t.x, t.y + 6, seared > 0 ? 34 : 26, {
             droplets: seared > 0 ? 8 : 4, fizz: 2, etch: false, depth: 8, tones: seared > 0 ? STING_TONES : this.tones(owner),
           });
@@ -1685,7 +1689,7 @@ export class SlimeKit {
         const at = s.standAt.get(t) ?? 0;
         if (time >= at) {
           s.standAt.set(t, time + STAND_TICK_MS);
-          this.hit(owner, t, STAND_DAMAGE, { source: grid, sourceX: t.x, sourceY: t.y });
+          this.hit(owner, t, STAND_DAMAGE, { source: grid, sourceX: t.x, sourceY: t.y, dot: true });
           this.addToxin(t, STAND_TOXIN);
           this.noteAcidHit(owner, t);
           this.fx(owner).droplets(t.x, t.y + 8, 3, {
@@ -1734,7 +1738,7 @@ export class SlimeKit {
         s.rainTickAt += RAIN_TICK_MS;
         for (const t of this.targetsOf(owner)) {
           if (!grid.isAcid(t.x, t.y)) continue;
-          this.hit(owner, t, RAIN_TICK_DAMAGE, { source: grid, sourceX: t.x, sourceY: t.y });
+          this.hit(owner, t, RAIN_TICK_DAMAGE, { source: grid, sourceX: t.x, sourceY: t.y, dot: true });
           this.arena.spawnHitFlash(t.x, t.y, this.col(owner)(ACID.neon));
           this.fx(owner).splash(t.x, t.y, 30, { droplets: 5, fizz: 0, etch: false, depth: 8, tones: this.tones(owner) });
           this.noteAcidHit(owner, t);
@@ -1784,7 +1788,7 @@ export class SlimeKit {
   // ── Footprints ───────────────────────────────────────────────────────
 
   private spawnFootprint(owner: Owner, x: number, y: number, time: number, boosted: boolean): void {
-    const radius = boosted ? FOOTPRINT_BOOST_RADIUS : FOOTPRINT_RADIUS;
+    const radius = splashOf(this.fighter(owner), boosted ? FOOTPRINT_BOOST_RADIUS : FOOTPRINT_RADIUS);
     this.footprints.push({
       owner, x, y, radius, damage: boosted ? FOOTPRINT_BOOST_DAMAGE : FOOTPRINT_DAMAGE,
       expiresAt: time + FOOTPRINT_LIFETIME_MS, nextTickAt: time + FOOTPRINT_TICK_MS, boosted, seed: Math.random() * 6,
@@ -1800,7 +1804,7 @@ export class SlimeKit {
       fp.nextTickAt = time + FOOTPRINT_TICK_MS;
       for (const t of this.targetsOf(fp.owner)) {
         if (Phaser.Math.Distance.Between(t.x, t.y, fp.x, fp.y) > fp.radius) continue;
-        this.hit(fp.owner, t, fp.damage, { source: fp, sourceX: fp.x, sourceY: fp.y });
+        this.hit(fp.owner, t, fp.damage, { source: fp, sourceX: fp.x, sourceY: fp.y, dot: true });
         this.arena.spawnHitFlash(t.x, t.y, this.col(fp.owner)(ACID.neon));
         this.noteAcidHit(fp.owner, t);
       }
@@ -2054,7 +2058,8 @@ export class SlimeKit {
       const y = Phaser.Math.Linear(c.y0, c.y1, p) - Math.sin(p * Math.PI) * 46;
       // Where it will land.
       sg.lineStyle(1.4, c.poison !== null ? POISONS[c.poison].color : this.col(c.owner)(ACID.hotRim), 0.25 + 0.5 * p);
-      sg.strokeEllipse(c.x1, c.y1, CLUSTER_RADIUS * 2 * (0.4 + 0.6 * p), CLUSTER_RADIUS * 1.2 * (0.4 + 0.6 * p));
+      const clusterR = splashOf(this.fighter(c.owner), CLUSTER_RADIUS);
+      sg.strokeEllipse(c.x1, c.y1, clusterR * 2 * (0.4 + 0.6 * p), clusterR * 1.2 * (0.4 + 0.6 * p));
       drawAcidBomb(sg, this.col(c.owner), x, y, 6.5, 1, t, c.seed + p * 9, this.tones(c.owner));
       if (c.poison !== null) {
         sg.fillStyle(POISONS[c.poison].color, 0.9);

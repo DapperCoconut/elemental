@@ -294,7 +294,7 @@ const hueChalks: ItemScriptFactory = (ctx) => {
 
 export const MURAL_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_BRUSH, name: 'Hog-Bristle Brush', emoji: '🖌️', kind: 'charm', price: 460, isle: ISLE,
+    id: CHARM_BRUSH, name: 'Hog-Bristle Brush', emoji: '🖌️', kind: 'item', price: 460, isle: ISLE,
     flavor: 'A big stiff sash brush for laying in sky. It never quite dries. Madder says that is the linseed. It isn\'t.',
     script: CHARM_BRUSH,
     scriptText: [
@@ -303,7 +303,7 @@ export const MURAL_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_WHEEL, name: 'Colour-Wheel Brooch', emoji: '🎨', kind: 'charm', price: 640, isle: ISLE,
+    id: CHARM_WHEEL, name: 'Colour-Wheel Brooch', emoji: '🎨', kind: 'item', price: 640, isle: ISLE,
     flavor: 'A gilt brooch with three enamel wedges that turn on a pin. Prism wears a bigger one. On the floor.',
     script: CHARM_WHEEL,
     scriptText: [
@@ -312,7 +312,7 @@ export const MURAL_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_LOCKET, name: 'Trompe-l\'œil Locket', emoji: '🚪', kind: 'charm', price: 860, isle: ISLE,
+    id: CHARM_LOCKET, name: 'Trompe-l\'œil Locket', emoji: '🚪', kind: 'item', price: 860, isle: ISLE,
     flavor: 'Open it and there is a tiny painted door inside. Open the door and there is a smaller one. Faux won\'t say.',
     effect: { dodgeChance: 0.03 },
     script: CHARM_LOCKET,
@@ -322,7 +322,7 @@ export const MURAL_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_PAIL, name: 'Censor\'s Lime Pail', emoji: '🪣', kind: 'charm', price: 1150, isle: ISLE,
+    id: CHARM_PAIL, name: 'Censor\'s Lime Pail', emoji: '🪣', kind: 'item', price: 1150, isle: ISLE,
     flavor: 'A dented pail stencilled OFFICE OF CLARITY. Agnes Whitlow says she lost it. She says it very carefully.',
     effect: { maxHp: 8 },
     script: CHARM_PAIL,

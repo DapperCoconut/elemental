@@ -5,6 +5,8 @@ import * as Save from '../IslesSave';
 import { allFish, getFishery, getIsleItem, getRod } from '../IslesRegistry';
 import type { FishDef, FisheryDef, Pt } from '../IslesTypes';
 import * as Quests from '../systems/Quests';
+import { rollFishCharm } from '../../data/charms/CharmSave';
+import { revealCharm } from '../../ui/charms/CharmReveal';
 
 /**
  * Fishing: cast, wait for the bite, strike, then the reel — keep the catch band (held key raises
@@ -31,6 +33,8 @@ const WATER_TINT: Record<FisheryDef['kind'], number> = {
 export class Fishing {
   private phase: Phase = 'idle';
   private fishery: FisheryDef | null = null;
+  /** Whose waters these are: each isle's hold their own charms. */
+  private isle = '';
   private bob: Pt = { x: 0, y: 0 };
   private from: Pt = { x: 0, y: 0 };
   private t = 0;
@@ -90,7 +94,8 @@ export class Fishing {
     return null;
   }
 
-  start(fisheryId: string, from: Pt, to: Pt, onEnd: (msg: string[]) => void): void {
+  start(fisheryId: string, from: Pt, to: Pt, onEnd: (msg: string[]) => void, isle = ''): void {
+    this.isle = isle;
     this.fishery = getFishery(fisheryId) ?? null;
     if (!this.fishery) return;
     this.onEnd = onEnd;
@@ -186,6 +191,8 @@ export class Fishing {
     Sfx.play('reward-big');
     const msg = [`🎣 ${it?.emoji ?? '🐟'} ${it?.name ?? f.id} — ${size} cm${first ? '  (new!)' : size > best ? '  (record!)' : ''}`];
     msg.push(...Quests.notify({ kind: 'fish', fish: f.id }));
+    const charm = rollFishCharm(this.isle);
+    if (charm) { msg.push(`${charm.name} was in the net`); revealCharm(this.scene, charm); }
     this.end(msg);
   }
 

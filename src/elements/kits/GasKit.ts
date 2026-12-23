@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
 import { BaseAvatar } from './ElementVisuals';
@@ -316,7 +316,7 @@ export class GasKit implements KitModule {
   private inGas(owner: Owner, f: Fighter): boolean {
     for (const c of this.clouds) {
       if (c.owner !== owner || c.fuseAt || this.cloudFade(c) < 0.35) continue;
-      if (Math.hypot(c.x - f.x, c.y - f.y) < c.r * 0.85 + this.bodyR(f) * 0.3) return true;
+      if (Math.hypot(c.x - f.x, c.y - f.y) < this.cloudR(c) * 0.85 + this.bodyR(f) * 0.3) return true;
     }
     return false;
   }
@@ -371,7 +371,10 @@ export class GasKit implements KitModule {
     return size * (1 + Math.min(LINK_BONUS_MAX, LINK_BONUS * c.depth));
   }
 
-  private blastR(c: Cloud): number { return c.r * 1.1 + 8; }
+  /** How big the cloud really is on the floor: `c.r` is the base (damage and merging read that), this adds the owner's splash charms. */
+  private cloudR(c: Cloud): number { return splashOf(this.fighter(c.owner), c.r); }
+
+  private blastR(c: Cloud): number { return splashOf(this.fighter(c.owner), c.r * 1.1 + 8); }
 
   private light(c: Cloud, chain: Chain, depth: number, delay: number): void {
     if (c.fuseAt) return;
@@ -407,7 +410,7 @@ export class GasKit implements KitModule {
     }
     for (const o of this.clouds) {
       if (o.owner !== owner || o.fuseAt) continue;
-      if (Math.hypot(o.x - c.x, o.y - c.y) < R + o.r * 0.6) this.light(o, chain, c.depth + 1, LINK_MS);
+      if (Math.hypot(o.x - c.x, o.y - c.y) < R + this.cloudR(o) * 0.6) this.light(o, chain, c.depth + 1, LINK_MS);
     }
   }
 
@@ -418,7 +421,7 @@ export class GasKit implements KitModule {
     let lit = 0;
     for (const c of this.clouds) {
       if (c.owner !== m.owner || c.fuseAt) continue;
-      if (Math.hypot(c.x - m.tx, c.y - m.ty) > c.r + MATCH_REACH) continue;
+      if (Math.hypot(c.x - m.tx, c.y - m.ty) > this.cloudR(c) + MATCH_REACH) continue;
       this.light(c, chain, 0, 0);
       lit++;
     }
@@ -790,7 +793,7 @@ export class GasKit implements KitModule {
 
     for (const c of this.clouds) {
       const fuse = c.fuseAt ? Math.min(1, (now - c.litAt) / Math.max(60, c.fuseAt - c.litAt)) : 0;
-      drawCloud(cg, this.col(c.owner), c.x, c.y, c.r, t, c.seed, c.fuseAt ? 1 : this.cloudFade(c), fuse);
+      drawCloud(cg, this.col(c.owner), c.x, c.y, this.cloudR(c), t, c.seed, c.fuseAt ? 1 : this.cloudFade(c), fuse);
     }
 
     for (const owner of BOTH) {
@@ -959,7 +962,7 @@ export class GasKit implements KitModule {
       const R = this.blastR(cur);
       for (const o of this.clouds) {
         if (seen.has(o) || o.owner !== c.owner || o.fuseAt) continue;
-        if (Math.hypot(o.x - cur.x, o.y - cur.y) < R + o.r * 0.6) { seen.add(o); queue.push(o); }
+        if (Math.hypot(o.x - cur.x, o.y - cur.y) < R + this.cloudR(o) * 0.6) { seen.add(o); queue.push(o); }
       }
     }
     let area = 0;

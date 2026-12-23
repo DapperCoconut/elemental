@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { C, T, DEPTH, FONT_DISPLAY, FONT_UI, addButton, addModal, addSlider, addToggle } from '../ui';
+import { C, DEPTH, FONT_UI, addPosterButton, addScrim, addSlider, addToggle, leanPoints, paintLean, posterText } from '../ui';
 import { Sfx } from '../audio';
 
 /**
@@ -28,55 +28,22 @@ export class AudioSettingsScene extends Phaser.Scene {
       this.scene.stop();
     };
 
-    const modal = addModal(this, {
-      w: 420, h: 318, accent,
-      title: '🔊  AUDIO',
-      subtitle: 'SOUND  ·  MUSIC  ·  MUTE',
-      glow: 0.5,
-      scrimAlpha: 0.74,
-    });
-    // Scene-launched overlays draw above the parent regardless of depth, but the
-    // scroll factor still has to be pinned or a moving camera drags the panel.
-    modal.g.setScrollFactor(0);
-    for (const o of modal.objects) (o as Phaser.GameObjects.Text).setScrollFactor?.(0);
-    modal.scrim.setScrollFactor(0);
+    addScrim(this, 0.74, DEPTH.modal);
+    const cx = this.scale.width / 2, depth = DEPTH.modalContent, g = this.add.graphics().setDepth(DEPTH.modal + 1);
+    g.fillStyle(0x07060e, 0.97); g.fillPoints(leanPoints({ x: cx, y: 330, w: 520, h: 400 }), true, true);
+    g.lineStyle(3, accent, 1); g.strokePoints(leanPoints({ x: cx, y: 330, w: 520, h: 400 }), true, true);
+    paintLean(g, { x: cx - 60, y: 130, w: 320, h: 62 }, 0x0f9f86);
+    posterText(this, cx - 60, 130, 'AUDIO', { size: 40, depth });
+    const label = (y: number, s: string): void => { posterText(this, cx - 180, y, s, { size: 18, ox: 0, depth }); };
 
-    const cx = (modal.left + modal.right) / 2;
-    const firstY = modal.contentTop + 54;
-
-    addSlider(this, {
-      x: cx - 16, y: firstY, w: 236, value: Sfx.getSfxVolume(), accent,
-      depth: DEPTH.modalContent, label: 'SOUND EFFECTS',
-      onChange: (v) => Sfx.setSfxVolume(v),
-    });
-
-    addSlider(this, {
-      x: cx - 16, y: firstY + 64, w: 236, value: Sfx.getMusicVolume(), accent: C.arcane,
-      depth: DEPTH.modalContent, label: 'MUSIC',
-      onChange: (v) => Sfx.setMusicVolume(v),
-    });
-
-    this.add.text(cx - 140, firstY + 128, 'MUTE EVERYTHING', {
-      fontSize: '11px', fontFamily: FONT_DISPLAY, color: T.dim, letterSpacing: 1.5,
-    }).setOrigin(0, 0.5).setDepth(DEPTH.modalContent);
-
-    addToggle(this, {
-      x: cx + 92, y: firstY + 128, value: Sfx.isMuted(), accent: C.blood,
-      depth: DEPTH.modalContent,
-      onChange: (on) => Sfx.setMuted(on),
-    });
-
-    this.add.text(cx, firstY + 154, 'Every sound in this game is generated in code — there are no audio files.', {
-      fontSize: '9px', fontFamily: FONT_UI, color: T.ghost, align: 'center',
-      wordWrap: { width: 340 },
-    }).setOrigin(0.5, 0).setDepth(DEPTH.modalContent);
-
-    addButton(this, {
-      x: cx, y: modal.bottom - 34, w: 180, h: 40,
-      label: 'DONE', icon: '✓', accent: C.verdant, variant: 'solid', fontSize: 15,
-      depth: DEPTH.modalContent,
-      onClick: close,
-    });
+    label(198, 'SOUND EFFECTS');
+    addSlider(this, { x: cx - 26, y: 232, w: 300, value: Sfx.getSfxVolume(), accent, depth, onChange: (v) => Sfx.setSfxVolume(v) });
+    label(284, 'MUSIC');
+    addSlider(this, { x: cx - 26, y: 318, w: 300, value: Sfx.getMusicVolume(), accent: C.arcane, depth, onChange: (v) => Sfx.setMusicVolume(v) });
+    label(374, 'MUTE EVERYTHING');
+    addToggle(this, { x: cx + 120, y: 374, value: Sfx.isMuted(), accent: C.blood, depth, onChange: (on) => Sfx.setMuted(on) });
+    this.add.text(cx - 10, 418, 'Every sound in this game is generated in code.', { fontSize: '13px', fontFamily: FONT_UI, color: '#c9c6e8' }).setOrigin(0.5).setDepth(depth);
+    addPosterButton(this, { x: cx - 24, y: 480, w: 300, h: 64, label: 'DONE', size: 28, color: 0x16a34a, depth, onClick: close });
 
     this.input.keyboard!.on('keydown-ESC', close);
   }

@@ -1,6 +1,9 @@
 import Phaser from 'phaser';
-import { C, T, DEPTH, FONT_UI, addButton, addModal } from '../ui';
+import { DEPTH, addPosterButton, addScrim, leanPoints, posterText } from '../ui';
 import type { IslesFightPayload } from '../isles/IslesTypes';
+import type { HubArena } from '../hub/HubDuel';
+import type { LegendsFight } from '../legends/LegendsTypes';
+import { settleFight } from '../legends/LegendsRun';
 
 export class PauseMenuScene extends Phaser.Scene {
   private parentSceneKey = 'ArenaScene';
@@ -15,19 +18,31 @@ export class PauseMenuScene extends Phaser.Scene {
 
   create(): void {
     const { width, height } = this.scale;
-    const cx = width / 2;
-    const cy = height / 2;
 
     const resume = () => {
       this.scene.resume(this.parentSceneKey);
       this.scene.stop();
     };
 
+    // Walking out of a legend's fight is losing it.
+    const legends = (this.scene.get(this.parentSceneKey) as unknown as { legends?: LegendsFight | null }).legends;
+
+    const inHub = !!(this.scene.get(this.parentSceneKey) as unknown as { hub?: HubArena | null }).hub;
+
     const exitToMenu = () => {
       // A Ten Isles fight retreats to where you stood in the world rather than the duel menu.
       const isles = (this.scene.get(this.parentSceneKey) as unknown as { isles?: IslesFightPayload | null }).isles;
       this.scene.stop(this.parentSceneKey);
       this.scene.stop();
+      if (legends) {
+        this.scene.start('LegendsMapScene', { slot: legends.slot, result: settleFight(legends, false) });
+        return;
+      }
+      const hub = (this.scene.get(this.parentSceneKey) as unknown as { hub?: HubArena | null }).hub;
+      if (hub) {
+        this.scene.start('HubScene', { from: hub.mode === 'mine' ? 'mine' : 'ring' });
+        return;
+      }
       if (isles) {
         this.scene.start('IsleWorldScene', { area: isles.area, pos: isles.pos });
         return;
@@ -39,46 +54,31 @@ export class PauseMenuScene extends Phaser.Scene {
     };
 
     // The scrim is interactive, so nothing leaks through to the paused arena.
-    const modal = addModal(this, {
-      w: 380, h: 300, accent: C.arcane,
-      title: '❚❚  PAUSED', glow: 0.5,
-      scrimAlpha: 0.7,
+    addScrim(this, 0.62, DEPTH.modal);
+    const g = this.add.graphics().setDepth(DEPTH.modal + 1), depth = DEPTH.modalContent;
+    g.fillStyle(0x05040a, 0.86); g.fillPoints(leanPoints({ x: 210, y: height / 2, w: 640, h: height + 20 }), true, true);
+    g.fillStyle(0xe8213c, 1); g.fillPoints(leanPoints({ x: 538, y: height / 2, w: 14, h: height + 20 }), true, true);
+    g.fillStyle(0xffd24a, 1); g.fillPoints(leanPoints({ x: 554, y: height / 2, w: 6, h: height + 20 }), true, true);
+    const title = posterText(this, 70, 150, 'PAUSED', { size: 88, ox: 0, stroke: 13, depth });
+    const at = (y: number): number => 252 + (height / 2 - y) * 0.17;
+    const buttons = [
+      addPosterButton(this, { x: at(270), y: 270, w: 400, h: 86, label: 'RESUME', sub: 'ESC', size: 38, color: 0x16a34a, depth, onClick: resume }),
+      addPosterButton(this, {
+        x: at(368), y: 368, w: 400, h: 70, label: 'AUDIO', icon: 'speaker', size: 28, color: 0x0f9f86, depth,
+        // Pausing this scene too keeps the pause menu on screen behind the panel
+        // while stopping it from eating the panel's clicks.
+        onClick: () => {
+          this.scene.pause();
+          this.scene.launch('AudioSettingsScene', { parentSceneKey: this.scene.key });
+        },
+      }),
+      addPosterButton(this, { x: at(458), y: 458, w: 400, h: 70, label: legends ? 'GIVE UP (−1 LIFE)' : inHub ? 'BACK TO THE HUB' : 'EXIT TO MENU', icon: 'door', size: 26, color: 0xe8213c, depth, onClick: exitToMenu }),
+    ];
+    [title, ...buttons.map((b) => b.container)].forEach((o, i) => {
+      const home = o.x;
+      o.x = home - width;
+      this.tweens.add({ targets: o, x: home, duration: 200, delay: i * 35, ease: 'Cubic.easeOut' });
     });
-    // Scene-launched overlays render above the arena regardless of depth, but
-    // the scroll factor still has to be pinned or a moving camera drags the UI.
-    modal.g.setScrollFactor(0);
-    for (const o of modal.objects) (o as Phaser.GameObjects.Text).setScrollFactor?.(0);
-    modal.scrim.setScrollFactor(0);
-
-    addButton(this, {
-      x: cx, y: cy - 40, w: 240, h: 48,
-      label: 'RESUME', icon: '▶', accent: C.verdant, variant: 'solid', fontSize: 17,
-      depth: DEPTH.modalContent,
-      onClick: resume,
-    });
-
-    addButton(this, {
-      x: cx, y: cy + 16, w: 240, h: 40,
-      label: 'AUDIO', icon: '🔊', accent: 0x2ee6c0, variant: 'ghost', fontSize: 15,
-      depth: DEPTH.modalContent,
-      // Pausing this scene too keeps the pause menu on screen behind the panel
-      // while stopping it from eating the panel's clicks.
-      onClick: () => {
-        this.scene.pause();
-        this.scene.launch('AudioSettingsScene', { parentSceneKey: this.scene.key });
-      },
-    });
-
-    addButton(this, {
-      x: cx, y: cy + 68, w: 240, h: 44,
-      label: 'EXIT TO MENU', icon: '🚪', accent: C.blood, variant: 'danger', fontSize: 15,
-      depth: DEPTH.modalContent,
-      onClick: exitToMenu,
-    });
-
-    this.add.text(cx, cy + 108, 'ESC to resume', {
-      fontSize: '10px', fontFamily: FONT_UI, color: T.faint, letterSpacing: 2,
-    }).setOrigin(0.5).setDepth(DEPTH.modalContent).setScrollFactor(0);
 
     this.input.keyboard!.on('keydown-ESC', resume);
   }

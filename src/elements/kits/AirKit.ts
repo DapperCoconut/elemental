@@ -66,6 +66,21 @@ const JAB_REACH = 82;
 const JAB_HALF = 0.34;
 const JAB_SPEED_MULT = 0.6;
 
+// ── Focuses (data/Focuses.ts) ─────────────────────────────────────────────
+/** Phantom: triple backstabs, weak stabs from the front, and hits that knock stealth off her. */
+const PHANTOM_BACKSTAB = 3;
+const PHANTOM_FRONT = 0.6;
+const PHANTOM_HIT_COST = 15;
+/** Ticks and pellets land many times a second; one hit's worth of stealth is all they take. */
+const PHANTOM_HIT_GAP_MS = 500;
+/** Flurry: knives in the opening volley (6 without it), and the barrage's pace. */
+const FLURRY_KNIVES = 9;
+const FLURRY_JAB_EVERY_MS = 78;
+/** Cyclone: the Tornado Blade's stamina, width and speed. */
+const CYCLONE_STAMINA = 1.6;
+const CYCLONE_SIZE = 1.4;
+const CYCLONE_SPEED = 1.2;
+
 // ── E: Knock ──────────────────────────────────────────────────────────────────
 
 const KNOCK_ID = 'air-knock';
@@ -213,6 +228,8 @@ export interface AirArenaApi {
   /** Online: send a press or a state to the other machine (`replayNet` there). */
   broadcast(id: string): void;
   hasPerk(owner: Owner, perkId: string): boolean;
+  /** Focuses (data/Focuses.ts): this side fights with this one. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
 }
 
 // ── Internal world objects ─────────────────────────────────────────────────────
@@ -289,6 +306,8 @@ interface Bey {
 interface Side {
   owner: Owner;
   stealth: number;
+  /** Phantom focus: when a hit may next knock stealth loose. */
+  stealthLossAt: number;
   inCloud: boolean;
   clouds: Cloud[];
   /** While the sky is empty after a scatter: when new clouds start crawling in. */
@@ -313,7 +332,7 @@ interface Side {
 function makeSide(owner: Owner): Side {
   return {
     owner,
-    stealth: 0,
+    stealth: 0, stealthLossAt: 0,
     inCloud: false,
     clouds: [],
     cloudsBackAt: 0,
@@ -500,10 +519,10 @@ export class AirKit {
   }
 
   /** Every hit this kit lands goes through here — and only on the machine that decides it. */
-  private hit(owner: Owner, t: Fighter, dmg: number, color: number = AIR.frost): void {
+  private hit(owner: Owner, t: Fighter, dmg: number, color: number = AIR.frost, dot = false): void {
     if (!this.simulates(owner) || dmg <= 0) return;
     const f = this.fighter(owner);
-    t.takeDamage(Math.max(1, Math.round(dmg)), { source: f, sourceX: f.x, sourceY: f.y });
+    t.takeDamage(Math.max(1, Math.round(dmg)), { source: f, sourceX: f.x, sourceY: f.y, dot });
     this.arena.spawnHitFlash(t.x, t.y, this.col(owner)(color));
   }
 
@@ -561,7 +580,13 @@ export class AirKit {
       s.bey.stamina -= amount * BEY_HIT_DRAIN_PER_DAMAGE;
       return false;
     }
-    if (Math.random() >= this.dodgeChance(owner)) return false;
+    if (Math.random() >= this.dodgeChance(owner)) {
+      if (this.arena.hasFocus(owner, 'air-phantom') && this.now >= s.stealthLossAt) {
+        s.stealthLossAt = this.now + PHANTOM_HIT_GAP_MS;
+        s.stealth = Math.max(0, s.stealth - PHANTOM_HIT_COST);
+      }
+      return false;
+    }
     this.arena.spawnDamageNumber(f.x, f.y - 34, -1); // DODGED
     this.fx(owner).motes(f.x, f.y, 7, { speed: 150, size: 2.6, life: 360, swirl: 2.4, depth: 7 });
     this.fx(owner).ring(f.x, f.y, 8, 40, AIR.mist, 260, 2, 7);
@@ -656,7 +681,8 @@ export class AirKit {
     // Memory's Rebirth: nothing banks while the passive is sealed. Nor from up in the air.
     if (!s.inCloud || f.passivesSealed() || this.now < s.levUntil) return;
     const before = s.stealth;
-    const rate = STEALTH_PER_S * (s.coverHp > 0 ? 2 : 1);
+    const focus = this.arena.hasFocus(owner, 'air-phantom') ? 1.7 : this.arena.hasFocus(owner, 'air-flurry') ? 0.5 : 1;
+    const rate = STEALTH_PER_S * (s.coverHp > 0 ? 2 : 1) * focus;
     s.stealth = Math.min(STEALTH_MAX, s.stealth + meterGain(f, rate * dt));
     if (before < BIG_STEALTH && s.stealth >= BIG_STEALTH) {
       // Crossing the line that makes the next stab the big one is worth a tell.
@@ -719,7 +745,8 @@ export class AirKit {
       if (along < -r || along > len + r || across > PIERCE_HALF_W + r) continue;
       const bs = this.behind(f, t);
       backstab = backstab || bs;
-      this.hit(owner, t, (PIERCE_DAMAGE + stealth * PIERCE_DAMAGE_PER_STEALTH) * (bs ? BACKSTAB_MULT : 1),
+      this.hit(owner, t, (PIERCE_DAMAGE + stealth * PIERCE_DAMAGE_PER_STEALTH) * this.stabMult(owner, bs)
+        * (this.arena.hasFocus(owner, 'air-cyclone') ? 0.7 : 1),
         bs ? AIR.charge : AIR.white);
     }
 
@@ -777,6 +804,20 @@ export class AirKit {
     }
   }
 
+  /** What a knife in the back — or the front — is worth to that side. */
+  private stabMult(owner: Owner, behind: boolean): number {
+    const phantom = this.arena.hasFocus(owner, 'air-phantom');
+    return behind ? (phantom ? PHANTOM_BACKSTAB : BACKSTAB_MULT) : phantom ? PHANTOM_FRONT : 1;
+  }
+
+  private jabEvery(owner: Owner): number {
+    return this.arena.hasFocus(owner, 'air-flurry') ? FLURRY_JAB_EVERY_MS : JAB_EVERY_MS;
+  }
+
+  private beyRadius(owner: Owner): number {
+    return BEY_RADIUS * (this.arena.hasFocus(owner, 'air-cyclone') ? CYCLONE_SIZE : 1);
+  }
+
   /** One small stab of the held barrage. Takes no stealth and throws her nowhere. */
   private jab(owner: Owner, ang: number): void {
     const f = this.fighter(owner);
@@ -790,7 +831,7 @@ export class AirKit {
       if (d > JAB_REACH + this.bodyR(t)) continue;
       const off = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(t.y - f.y, t.x - f.x) - ang));
       if (off > JAB_HALF && d > this.bodyR(t)) continue;
-      this.hit(owner, t, JAB_DAMAGE * (this.behind(f, t) ? BACKSTAB_MULT : 1), AIR.mist);
+      this.hit(owner, t, JAB_DAMAGE * this.stabMult(owner, this.behind(f, t)), AIR.mist);
     }
     this.jabShow(owner, a);
     this.relay(owner, `j:${a.toFixed(2)}`);
@@ -953,10 +994,11 @@ export class AirKit {
     const ang = this.aimOf(owner, tx, ty);
     this.avatar(owner)?.play('sweep', ang);
     this.sfx(owner, 'slash', 1.3, 0.8);
-    for (let i = 0; i < VOLLEY_KNIVES; i++) {
-      const a = ang + ((i / (VOLLEY_KNIVES - 1)) - 0.5) * 2 * VOLLEY_SPREAD;
+    const count = this.arena.hasFocus(owner, 'air-flurry') ? FLURRY_KNIVES : VOLLEY_KNIVES;
+    for (let i = 0; i < count; i++) {
+      const a = ang + ((i / (count - 1)) - 0.5) * 2 * VOLLEY_SPREAD;
       // Out from the middle: the centre pair leaves first.
-      const order = Math.abs(i - (VOLLEY_KNIVES - 1) / 2);
+      const order = Math.abs(i - (count - 1) / 2);
       this.knives.push({
         owner, x: f.x, y: f.y, vx: Math.cos(a) * VOLLEY_SPEED, vy: Math.sin(a) * VOLLEY_SPEED,
         travelled: 0, delay: order * VOLLEY_STAGGER_MS, t: 0,
@@ -1118,7 +1160,7 @@ export class AirKit {
         if (!v || Math.hypot(v.x, v.y) <= MOVING_SPEED) continue;
         if (this.now - (fd.lastStep.get(t) ?? 0) < FIELD_STEP_MS) continue;
         fd.lastStep.set(t, this.now);
-        this.hit(fd.owner, t, FIELD_STEP_DAMAGE, AIR.mist);
+        this.hit(fd.owner, t, FIELD_STEP_DAMAGE, AIR.mist, true);
       }
     }
   }
@@ -1130,7 +1172,8 @@ export class AirKit {
     const f = this.fighter(owner);
     if (!this.alive(f)) return;
     const s = this.sides[owner];
-    const max = BEY_STAMINA + s.stealth * BEY_STAMINA_PER_STEALTH;
+    const max = (BEY_STAMINA + s.stealth * BEY_STAMINA_PER_STEALTH)
+      * (this.arena.hasFocus(owner, 'air-cyclone') ? CYCLONE_STAMINA : 1);
     const v = this.body(f).velocity;
     s.bey = {
       stamina: max, max, vx: v.x, vy: v.y, spin: 0, tilt: 0, shred: null, immune: new Map(), orbit: 0, trail: [],
@@ -1248,14 +1291,16 @@ export class AirKit {
       const gx = goal.x - f.x, gy = goal.y - f.y;
       const gd = Math.hypot(gx, gy);
       if (gd > 6) {
-        bey.vx += (gx / gd) * BEY_ACCEL * dt;
-        bey.vy += (gy / gd) * BEY_ACCEL * dt;
+        const pull = BEY_ACCEL * (this.arena.hasFocus(owner, 'air-cyclone') ? CYCLONE_SPEED : 1);
+        bey.vx += (gx / gd) * pull * dt;
+        bey.vy += (gy / gd) * pull * dt;
       }
+      const top = BEY_MAX_SPEED * (this.arena.hasFocus(owner, 'air-cyclone') ? CYCLONE_SPEED : 1);
       const drag = Math.exp(-BEY_DRAG * dt);
       bey.vx *= drag;
       bey.vy *= drag;
       const sp = Math.hypot(bey.vx, bey.vy);
-      if (sp > BEY_MAX_SPEED) { bey.vx *= BEY_MAX_SPEED / sp; bey.vy *= BEY_MAX_SPEED / sp; }
+      if (sp > top) { bey.vx *= top / sp; bey.vy *= top / sp; }
 
       // Walls throw it back.
       const hitX = (f.x <= b.x + BEY_RADIUS && bey.vx < 0) || (f.x >= b.right - BEY_RADIUS && bey.vx > 0);
@@ -1270,7 +1315,7 @@ export class AirKit {
       // Contact: bite into the first body it touches.
       for (const t of this.targetsOf(owner)) {
         if (bey.immune.has(t)) continue;
-        if (Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) > BEY_RADIUS + this.bodyR(t)) continue;
+        if (Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) > this.beyRadius(owner) + this.bodyR(t)) continue;
         const inAng = sp > 40 ? Math.atan2(bey.vy, bey.vx) : Math.atan2(t.y - f.y, t.x - f.x);
         bey.shred = { target: t, until: this.now + BEY_SHRED_MS, lastTick: 0, inAng };
         this.fx(owner).flash(t.x, t.y, 40);
@@ -1310,7 +1355,7 @@ export class AirKit {
       if (!wasDown) {
         s.holdSince = time;
         p.castAbility(PIERCE_ID, ctx);
-      } else if (time - s.holdSince >= JAB_HOLD_MS && time - s.lastJabAt >= JAB_EVERY_MS && !this.gagged(p)) {
+      } else if (time - s.holdSince >= JAB_HOLD_MS && time - s.lastJabAt >= this.jabEvery('player') && !this.gagged(p)) {
         this.jab('player', this.playerAim());
       }
     }
@@ -1401,7 +1446,7 @@ export class AirKit {
     if (!this.alive(f) || s.bey || s.lunge) return;
     const t = this.mainTarget('npc');
 
-    if (this.now < s.jabUntil && this.now - s.lastJabAt >= JAB_EVERY_MS && t && !this.gagged(f)
+    if (this.now < s.jabUntil && this.now - s.lastJabAt >= this.jabEvery('npc') && t && !this.gagged(f)
         && Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) <= JAB_REACH + this.bodyR(t)) {
       this.jab('npc', Math.atan2(t.y - f.y, t.x - f.x));
     }
@@ -1747,7 +1792,8 @@ export class AirKit {
 
       if (s.bey) {
         drawSparkTrail(ground, col, s.bey.trail, this.now, BEY_TRAIL_MS);
-        drawBey(air, col, f.x, f.y, s.bey.spin, t, s.bey.stamina / s.bey.max, s.bey.shred ? 1 : 0, s.bey.tilt, 1);
+        drawBey(air, col, f.x, f.y, s.bey.spin, t, s.bey.stamina / s.bey.max, s.bey.shred ? 1 : 0, s.bey.tilt, 1,
+          this.arena.hasFocus(owner, 'air-cyclone') ? CYCLONE_SIZE : 1);
         for (let i = 0; i < s.bey.orbit; i++) {
           const a = s.bey.spin * 0.35 + (i / s.bey.orbit) * Math.PI * 2;
           drawAirKnife(air, col, f.x + Math.cos(a) * BEY_ORBIT_R, f.y + Math.sin(a) * BEY_ORBIT_R, a + Math.PI / 2, 22, 1, t);

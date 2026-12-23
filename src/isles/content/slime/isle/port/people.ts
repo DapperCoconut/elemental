@@ -106,7 +106,7 @@ export const STILTHAVEN_NPCS: NpcDef[] = [
       },
       {
         lines: [
-          'The Coil & Candle! Rope, wicks, tallow, charms. Everything a house on legs needs to keep standing.',
+          'The Coil & Candle! Rope, wicks, tallow, items. Everything a house on legs needs to keep standing.',
           'Charms with a bit of the mire in them — a milker\'s glove, a pair of mire boots, an asp that sleeps on you.',
           'Equip three — TAB, then pick. And keep your voice down near the brass ears. They are always open.',
         ],
@@ -191,7 +191,7 @@ export const STILTHAVEN_NPCS: NpcDef[] = [
       {
         lines: [
           'The Honeyed Fang! Built round the tooth, yes. Wild bees in the tooth. They make the only honey on Fangmire.',
-          'You bring the fish, I bake the pie, you eat it before a fight. One fight, mind. A charm lasts. A pie does not.',
+          'You bring the fish, I bake the pie, you eat it before a fight. One fight, mind. An item waits for a win. A pie does not.',
           'The fang-honey takes the bitter out of anything. Even almonds. — Do not repeat that. Just a figure of speech.',
         ],
       },

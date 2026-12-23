@@ -1,13 +1,12 @@
 import Phaser from 'phaser';
-import { FONT_DISPLAY, FONT_UI, FONT_MONO, hex } from '../../ui';
+import { addPosterButton, addPosterHeader, addPosterPanel, C, ElementPanels, FONT_UI, PosterHeader, PosterPanel, posterText, renderElementGrid } from '../../ui';
 import { Music, Sfx } from '../../audio';
-import { allSelectableElements, ElementDef } from '../../data/ElementRoster';
-import { TownWalker } from '../../campaign/town/TownWalker';
+import { findElementDef } from '../../data/ElementRoster';
 import * as Save from '../IslesSave';
 import { getArea, ISLES } from '../IslesRegistry';
 import { drawPinnacle } from '../art/PinnacleArt';
 import { Coop } from '../net/IslesCoop';
-import { woodButton, onRightClick, onWheel } from '../world/IslesUi';
+import { onRightClick } from '../world/IslesUi';
 
 /**
  * The Ten Isles' front door: three save slots over a moonlit sea, and — for an empty slot — the
@@ -20,11 +19,11 @@ type Mode = 'slots' | 'pick' | 'confirmDelete';
 export class IslesSlotScene extends Phaser.Scene {
   private mode: Mode = 'slots';
   private sel = 0;
-  private pickSel = 0;
-  private pickScroll = 0;
-  private elements: ElementDef[] = [];
-  private dyn: Phaser.GameObjects.GameObject[] = [];
-  private preview: TownWalker | null = null;
+  private page = 0;
+  private panels: PosterPanel[] = [];
+  private overlays!: ElementPanels;
+  private header!: PosterHeader;
+  private dyn: { destroy(): void }[] = [];
   private bg!: Phaser.GameObjects.Graphics;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
 
@@ -36,40 +35,33 @@ export class IslesSlotScene extends Phaser.Scene {
     // Back at the front door: any party is over.
     Coop.leave();
     this.sel = Save.activeIndex();
-    this.elements = allSelectableElements().filter((e) => e.id !== 'quantum');
+    this.dyn = [];
+    this.panels = [];
+    this.page = 0;
     this.bg = this.add.graphics();
+    this.overlays = new ElementPanels(this, () => this.render());
+    this.header = addPosterHeader(this, { title: 'THE TEN ISLES', color: C.ember, onBack: () => this.back() });
     onRightClick(this, () => this.back());
-    onWheel(this, (dir) => {
-      if (this.mode !== 'pick') return;
-      const n = this.elements.length;
-      this.pickSel = Phaser.Math.Clamp(this.pickSel + dir, 0, n - 1);
-      this.render();
-    });
     this.keys = this.input.keyboard!.addKeys('W,S,A,D,UP,DOWN,LEFT,RIGHT,E,SPACE,ENTER,ESC,X,DELETE,J') as Record<string, Phaser.Input.Keyboard.Key>;
     this.render();
   }
 
-  update(time: number, delta: number): void {
+  update(time: number): void {
     this.drawBackdrop(time / 1000);
     const k = this.keys, JD = Phaser.Input.Keyboard.JustDown;
     const up = JD(k.W) || JD(k.UP), down = JD(k.S) || JD(k.DOWN);
     const go = JD(k.E) || JD(k.SPACE) || JD(k.ENTER);
     const back = JD(k.ESC);
     if (this.mode === 'slots') {
-      if (up) { this.sel = (this.sel + 2) % 3; Sfx.play('ui-hover'); this.render(); }
-      if (down) { this.sel = (this.sel + 1) % 3; Sfx.play('ui-hover'); this.render(); }
+      if (up) this.point((this.sel + 2) % 3);
+      if (down) this.point((this.sel + 1) % 3);
       if (go) this.choose(this.sel);
       // J: take this voyage into a friend's world.
       if (JD(k.J) && Save.slots()[this.sel]) { this.join(this.sel); return; }
       if ((JD(k.X) || JD(k.DELETE)) && Save.slots()[this.sel]) { this.mode = 'confirmDelete'; this.render(); }
       if (back) this.scene.start('TitleScene');
     } else if (this.mode === 'pick') {
-      const n = this.elements.length;
-      if (up) { this.pickSel = (this.pickSel - 1 + n) % n; this.render(); }
-      if (down) { this.pickSel = (this.pickSel + 1) % n; this.render(); }
-      if (go) this.create_(this.sel, this.elements[this.pickSel].id);
       if (back) this.back();
-      if (this.preview) this.preview.update(delta, 700, 400, false, Math.PI / 2 + Math.sin(time / 900) * 0.6);
     } else if (this.mode === 'confirmDelete') {
       if (JD(k.E) || JD(k.ENTER)) { Save.deleteSlot(this.sel); Sfx.play('ui-back'); this.mode = 'slots'; this.render(); }
       if (back || JD(k.SPACE)) { this.mode = 'slots'; this.render(); }
@@ -87,9 +79,16 @@ export class IslesSlotScene extends Phaser.Scene {
     Save.setActive(i); Sfx.play('ui-click'); this.scene.start('IslesJoinScene');
   }
 
-  private btn(x: number, y: number, w: number, label: string, fn: () => void, o: { accent?: number; disabled?: boolean } = {}): void {
-    const b = woodButton(this, x, y, w, 32, label, fn, { accent: o.accent ?? 0xffa050, depth: 10, fontSize: 14, disabled: o.disabled });
-    this.dyn.push(...b.objs);
+  /** Light the voyage being pointed at, by mouse or by key. */
+  private point(i: number): void {
+    if (this.mode !== 'slots') return;
+    if (i !== this.sel) Sfx.play('ui-hover');
+    this.sel = i;
+    this.panels.forEach((p, k) => p.repaint(k === i));
+  }
+
+  private btn(x: number, y: number, w: number, h: number, label: string, color: number, fn: () => void): void {
+    this.dyn.push(addPosterButton(this, { x, y, w, h, label, color, size: Math.round(h * 0.4), onClick: fn }).container);
   }
 
   private choose(i: number): void {
@@ -101,8 +100,7 @@ export class IslesSlotScene extends Phaser.Scene {
       this.scene.start('IsleWorldScene', {});
     } else {
       this.mode = 'pick';
-      this.pickSel = 0;
-      this.pickScroll = 0;
+      this.page = 0;
       this.render();
     }
   }
@@ -152,94 +150,52 @@ export class IslesSlotScene extends Phaser.Scene {
   private clear(): void {
     for (const d of this.dyn) d.destroy();
     this.dyn = [];
-    this.preview?.destroy();
-    this.preview = null;
-  }
-
-  private text(x: number, y: number, s: string, st: Phaser.Types.GameObjects.Text.TextStyle): Phaser.GameObjects.Text {
-    const t = this.add.text(x, y, s, st);
-    this.dyn.push(t);
-    return t;
+    this.panels = [];
   }
 
   private render(): void {
     this.clear();
-    const W = this.scale.width;
-    this.text(W / 2, 46, 'THE TEN ISLES', { fontFamily: FONT_DISPLAY, fontSize: '44px', color: '#ffd8a0', stroke: '#1a0804', strokeThickness: 8 }).setOrigin(0.5);
-    this.text(W / 2, 92, 'Ten tyrants. Sixty courts. One sea.', { fontFamily: FONT_UI, fontSize: '16px', color: '#c8a888', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5);
     if (this.mode === 'pick') { this.renderPick(); return; }
-
-    const slots = Save.slots();
+    const slots = Save.slots(), sure = this.mode === 'confirmDelete';
+    this.header.set('THE TEN ISLES', sure ? 'This cannot be undone.' : 'Ten tyrants. Sixty courts. One sea.');
     slots.forEach((s, i) => {
-      const y = 150 + i * 120;
-      const on = i === this.sel;
-      const g = this.add.graphics();
-      this.dyn.push(g);
-      g.fillStyle(0x000000, 0.5); g.fillRoundedRect(W / 2 - 300 + 6, y + 8, 600, 100, 14);
-      g.fillStyle(on ? 0x2e1c10 : 0x1a120c, 0.95); g.fillRoundedRect(W / 2 - 300, y, 600, 100, 14);
-      g.lineStyle(on ? 3 : 1, on ? 0xffa050 : 0x5a3a24, 1); g.strokeRoundedRect(W / 2 - 300, y, 600, 100, 14);
-      const zone = this.add.zone(W / 2 - 300, y, 600, 100).setOrigin(0).setInteractive({ useHandCursor: true });
-      zone.on('pointerdown', (p: Phaser.Input.Pointer) => { if (!p.rightButtonDown() && this.mode === 'slots') this.choose(i); });
-      zone.on('pointerover', () => { if (this.sel !== i) { this.sel = i; this.render(); } });
-      this.dyn.push(zone);
-      if (!s) {
-        this.text(W / 2, y + 50, '+  NEW VOYAGE', { fontFamily: FONT_DISPLAY, fontSize: '22px', color: on ? '#ffd8a0' : '#8a6a4a' }).setOrigin(0.5);
-        return;
-      }
-      const isle = ISLES.find((x) => x.port === s.area || x.courts.includes(s.area));
-      const area = getArea(s.area);
-      this.text(W / 2 - 276, y + 16, `${s.name}`, { fontFamily: FONT_DISPLAY, fontSize: '20px', color: '#ffe2b0' });
-      this.text(W / 2 - 276, y + 46, `${s.element.toUpperCase()}  ·  ${area?.name ?? s.area}${isle ? `, ${isle.name}` : ''}`, { fontFamily: FONT_UI, fontSize: '15px', color: '#d8b888' });
-      this.text(W / 2 - 276, y + 70, `${s.hard ? '☄ THE FALL   ' : ''}Princes ${s.princes.length}/60   Monarchs ${s.monarchs.filter((m) => m !== 'obsidian-king').length}/10   Quests ${Object.values(s.quests).filter((q) => q.done).length}`, { fontFamily: FONT_UI, fontSize: '13px', color: '#a88868' });
-      this.text(W / 2 + 276, y + 18, `🪙 ${s.coins}\n🔮 ${s.orbs}\n🗝️ ${s.keys}`, { fontFamily: FONT_MONO, fontSize: '14px', color: '#ffd27a', align: 'right' }).setOrigin(1, 0);
-      // Per-slot buttons, just right of the card.
-      if (this.mode === 'slots') {
-        this.btn(W / 2 + 300 + 70, y + 30, 120, '🤝 Join friend', () => this.join(i), { accent: 0x6ac8ff });
-        this.btn(W / 2 + 300 + 70, y + 70, 120, '🗑 Delete', () => { this.sel = i; this.mode = 'confirmDelete'; this.render(); }, { accent: 0xc84a3a });
-      }
+      const y = 158 + i * 146, el = s ? findElementDef(s.element) : undefined, x = 390 + (1 - i) * 146 * 0.17;
+      const panel = addPosterPanel(this, {
+        x, y, w: 700, h: 136, color: el?.color ?? 0x4a4a66, label: s ? s.name.toUpperCase() : 'NEW VOYAGE', size: s ? 32 : 40, muted: sure && i !== this.sel,
+        textAt: s ? { x: -150, y: -36, ox: 0 } : { x: 0, y: 0, ox: 0.5 }, textW: s ? 330 : 500,
+        fighters: s ? [{ id: s.element, scale: 1.8, dx: -246, dy: 0, look: 'right' }] : [],
+        onClick: sure ? undefined : () => this.choose(i), onHover: () => this.point(i),
+      });
+      this.panels.push(panel);
+      this.dyn.push(panel);
+      if (!s) return;
+      const isle = ISLES.find((k) => k.port === s.area || k.courts.includes(s.area)), area = getArea(s.area);
+      const line = (tx: number, ty: number, str: string, ox = 0): Phaser.GameObjects.Text => this.add.text(tx, ty, str, { fontSize: '14px', fontFamily: FONT_UI, fontStyle: 'bold', color: '#ffffff', align: ox ? 'right' : 'left', lineSpacing: 5 }).setOrigin(ox, 0.5).setShadow(0, 1, '#000000', 3, false, true);
+      panel.add([
+        line(-156, -4, `${el?.name ?? s.element} at ${area?.name ?? s.area}${isle ? `, ${isle.name}` : ''}`),
+        line(-161, 22, `Princes ${s.princes.length}/60   Monarchs ${s.monarchs.filter((m) => m !== 'obsidian-king').length}/10   Quests ${Object.values(s.quests).filter((q) => q.done).length}`),
+        line(328, 0, `${s.coins} coins\n${s.orbs} orbs\n${s.keys} keys`, 1),
+      ]);
+      if (s.hard) panel.add([posterText(this, -165, 48, 'THE FALL', { size: 15, ox: 0, color: '#ffb0a0' })]);
+      if (sure) return;
+      this.btn(x + 452 + 5, y - 32, 176, 50, 'JOIN FRIEND', 0x2563eb, () => this.join(i));
+      this.btn(x + 452 - 5, y + 30, 176, 42, 'DELETE', 0x7f1d2d, () => { this.sel = i; this.mode = 'confirmDelete'; this.render(); });
     });
-    if (this.mode === 'confirmDelete') {
-      this.btn(W / 2 - 90, 590, 160, '🗑 Delete forever', () => { Save.deleteSlot(this.sel); Sfx.play('ui-back'); this.mode = 'slots'; this.render(); }, { accent: 0xc84a3a });
-      this.btn(W / 2 + 90, 590, 160, 'Keep it', () => { this.mode = 'slots'; this.render(); });
-    } else {
-      this.btn(90, 600, 120, '◀ Back', () => this.back(), { accent: 0x8a6a4a });
-    }
-    const help = this.mode === 'confirmDelete'
-      ? `Delete ${slots[this.sel]?.name ?? 'this voyage'} forever?`
-      : 'Click a voyage to start it · right-click to go back';
-    this.text(W / 2, 540, help, { fontFamily: FONT_UI, fontSize: '15px', color: this.mode === 'confirmDelete' ? '#ff8a7a' : '#b89878', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5);
+    if (sure) {
+      const y = 580;
+      this.dyn.push(posterText(this, 40, y, `DELETE ${(slots[this.sel]?.name ?? 'THIS VOYAGE').toUpperCase()} FOREVER?`, { size: 24, ox: 0, max: 400, color: '#ff9aa6' }));
+      this.btn(590, y, 250, 58, 'DELETE FOREVER', C.blood, () => { Save.deleteSlot(this.sel); Sfx.play('ui-back'); this.mode = 'slots'; this.render(); });
+      this.btn(832, y, 200, 58, 'KEEP IT', 0x55557a, () => { this.mode = 'slots'; this.render(); });
+    } else this.point(this.sel);
   }
 
   private renderPick(): void {
-    const W = this.scale.width;
-    this.text(W / 2, 130, 'Who walks ashore at Emberport?', { fontFamily: FONT_DISPLAY, fontSize: '20px', color: '#ffe2b0', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5);
-    const rows = 11;
-    if (this.pickSel < this.pickScroll) this.pickScroll = this.pickSel;
-    if (this.pickSel >= this.pickScroll + rows) this.pickScroll = this.pickSel - rows + 1;
-    const g = this.add.graphics();
-    this.dyn.push(g);
-    g.fillStyle(0x000000, 0.55); g.fillRoundedRect(150, 160, 330, rows * 34 + 20, 12);
-    this.elements.slice(this.pickScroll, this.pickScroll + rows).forEach((e, k) => {
-      const i = k + this.pickScroll;
-      const y = 170 + k * 34;
-      const on = i === this.pickSel;
-      if (on) { g.fillStyle(e.color, 0.3); g.fillRoundedRect(158, y, 314, 30, 8); g.lineStyle(2, e.color, 1); g.strokeRoundedRect(158, y, 314, 30, 8); }
-      g.fillStyle(e.color, 1); g.fillCircle(178, y + 15, 7);
-      const t = this.text(196, y + 6, e.name, { fontFamily: FONT_UI, fontSize: '16px', color: on ? '#ffffff' : '#c8b898' });
-      t.setInteractive({ useHandCursor: true }).on('pointerdown', (p: Phaser.Input.Pointer) => {
-        if (p.rightButtonDown()) return;
-        if (this.pickSel === i) this.create_(this.sel, e.id); else { this.pickSel = i; Sfx.play('ui-hover'); this.render(); }
-      });
-    });
-    const e = this.elements[this.pickSel];
-    g.fillStyle(0x000000, 0.45); g.fillRoundedRect(560, 200, 280, 300, 14);
-    g.fillStyle(e.color, 0.12); g.fillCircle(700, 380, 90);
-    this.preview = new TownWalker(this, e.id, 700, 400);
-    this.preview.container.setScale(1.3);
-    this.text(700, 230, e.name.toUpperCase(), { fontFamily: FONT_DISPLAY, fontSize: '24px', color: hex(e.color), stroke: '#000', strokeThickness: 5 }).setOrigin(0.5);
-    this.text(700, 470, 'You can change element later from your bag.', { fontFamily: FONT_UI, fontSize: '12px', color: '#a88868', wordWrap: { width: 250 }, align: 'center' }).setOrigin(0.5);
-    this.btn(700, 530, 220, `Begin as ${e.name}`, () => this.create_(this.sel, e.id), { accent: e.color });
-    this.btn(90, 600, 120, '◀ Back', () => this.back(), { accent: 0x8a6a4a });
-    this.text(W / 2, 580, 'Click an element · wheel scrolls · right-click to go back', { fontFamily: FONT_UI, fontSize: '15px', color: '#b89878', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5);
+    this.header.set('WHO WALKS ASHORE?', 'You can change element later from your bag.');
+    this.dyn.push(...renderElementGrid(this, {
+      page: this.page, panels: this.overlays, accent: C.ember, other: null, showCustomize: false,
+      onPageChange: (p) => { this.page = p; this.render(); },
+      lockedLabel: (e) => (e.id === 'quantum' ? 'CANNOT SAIL' : null),
+      onSelect: (id) => this.create_(this.sel, id),
+    }));
   }
 }

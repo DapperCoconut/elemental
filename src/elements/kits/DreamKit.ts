@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { FONT_DISPLAY } from '../../ui/Theme';
 import { Sfx } from '../../audio';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import {
@@ -673,7 +673,7 @@ export class DreamKit {
       }
     }
     const wasAlive = t.hp > 0;
-    t.takeDamage(dmg);
+    t.takeDamage(dmg, dot ? { dot: true } : undefined);
     // Mastery requirement: a dream they never woke up from.
     if (wasAlive && t.hp <= 0 && by === 'player' && this.realms.player?.victim === t) {
       this.api.recordMasteryStat('dreamKills', 1);
@@ -938,10 +938,11 @@ export class DreamKit {
     // standing in the way first), and it is the *kick afterwards* that is the problem.
     const hit = this.rayHit(owner, mz.x, mz.y, aim.x, aim.y);
     this.fx(owner).pistolShot(mz.x, mz.y, hit.x, hit.y);
-    this.fx(owner).starBurst(hit.x, hit.y, PISTOL_BLAST_R);
+    const blastR = splashOf(f, PISTOL_BLAST_R);
+    this.fx(owner).starBurst(hit.x, hit.y, blastR);
     Sfx.playAt('explosion-small', hit.x, { rate: 1.3, volume: 0.55 });
     for (const t of this.targetsOf(owner)) {
-      if (Phaser.Math.Distance.Between(t.x, t.y, hit.x, hit.y) > PISTOL_BLAST_R + HIT_R * 0.5) continue;
+      if (Phaser.Math.Distance.Between(t.x, t.y, hit.x, hit.y) > blastR + HIT_R * 0.5) continue;
       this.strike(t, PISTOL_DAMAGE, owner);
       this.syncDamage(t);
       this.api.spawnHitFlash(t.x, t.y, DRM.pistol);
@@ -1267,7 +1268,7 @@ export class DreamKit {
           l.victim = t;
           l.ox = (l.x - t.x) * 0.7;
           l.oy = (l.y - t.y) * 0.7;
-          l.until = this.now + LEECH_LIFE_MS;
+          l.until = this.now + LEECH_LIFE_MS * t.statusDurMult;
           const bite = this.up(l.owner, 'f') ? LEECH_UP_DAMAGE : LEECH_DAMAGE;
           this.strike(t, bite, l.owner);
           this.syncDamage(t);
@@ -1367,7 +1368,7 @@ export class DreamKit {
 
   private applyNightmare(t: Fighter, owner: Owner): void {
     const r = this.rec(t);
-    t.dreamNightmareUntil = this.now + NIGHTMARE_MS;
+    t.dreamNightmareUntil = this.now + NIGHTMARE_MS * t.statusDurMult;
     r.nightmareBy = owner;
     r.nightmareAccum = 0;
     // Q+ Sleep Paralysis: for a while after, nothing lets their drowsiness go down.
@@ -1494,14 +1495,17 @@ export class DreamKit {
    */
   private amnesiaBurst(c: Clip): void {
     const fx = this.fx(c.owner);
-    fx.flash(c.tx, c.ty, AMNESIA_BLAST_R * 0.6);
-    fx.ring(c.tx, c.ty, 8, AMNESIA_BLAST_R, DRM.sand, 380, 5, 8);
+    const caster = this.fighter(c.owner);
+    const blastR = splashOf(caster, AMNESIA_BLAST_R);
+    const coreR = splashOf(caster, AMNESIA_CORE_R);
+    fx.flash(c.tx, c.ty, blastR * 0.6);
+    fx.ring(c.tx, c.ty, 8, blastR, DRM.sand, 380, 5, 8);
     fx.stardust(c.tx, c.ty, 10, 40, 700, 8);
     Sfx.playAt('explosion-small', c.tx, { rate: 1.1, volume: 0.7 });
     this.api.scene.cameras.main.shake(90, 0.003);
     const core = new Set<Fighter>();
     for (const t of this.targetsOf(c.owner)) {
-      if (Phaser.Math.Distance.Between(t.x, t.y, c.tx, c.ty) > AMNESIA_CORE_R + HIT_R * 0.5) continue;
+      if (Phaser.Math.Distance.Between(t.x, t.y, c.tx, c.ty) > coreR + HIT_R * 0.5) continue;
       core.add(t);
       this.strike(t, c.rounds * AMNESIA_CORE_PER_ROUND, c.owner);
       this.syncDamage(t);
@@ -1512,7 +1516,7 @@ export class DreamKit {
       const a = off + (i / c.rounds) * TAU_K + (Math.random() - 0.5) * 0.12;
       this.pellets.push({
         owner: c.owner,
-        x: c.tx + Math.cos(a) * AMNESIA_CORE_R, y: c.ty + Math.sin(a) * AMNESIA_CORE_R,
+        x: c.tx + Math.cos(a) * coreR, y: c.ty + Math.sin(a) * coreR,
         vx: Math.cos(a) * AMNESIA_PELLET_SPEED, vy: Math.sin(a) * AMNESIA_PELLET_SPEED,
         travelled: 0, skip: core,
       });
@@ -1525,13 +1529,14 @@ export class DreamKit {
     const both = c.rounds >= PISTOL_MAG;
     const dmg = both ? AMNESIA_DREAM_TWO : AMNESIA_DREAM_ONE;
     const fx = this.fx(c.owner);
-    fx.starBurst(c.tx, c.ty, AMNESIA_DREAM_R);
-    fx.ring(c.tx, c.ty, 12, AMNESIA_DREAM_R + 20, both ? DRM.star : DRM.purple, 520, 7, 9);
-    fx.flash(c.tx, c.ty, AMNESIA_DREAM_R * 0.5);
+    const r = splashOf(this.fighter(c.owner), AMNESIA_DREAM_R);
+    fx.starBurst(c.tx, c.ty, r);
+    fx.ring(c.tx, c.ty, 12, r + 20, both ? DRM.star : DRM.purple, 520, 7, 9);
+    fx.flash(c.tx, c.ty, r * 0.5);
     Sfx.playAt('explosion', c.tx, { rate: 1.2, volume: 0.75 });
     this.api.scene.cameras.main.shake(both ? 180 : 110, both ? 0.007 : 0.004);
     for (const t of this.targetsOf(c.owner)) {
-      if (Phaser.Math.Distance.Between(t.x, t.y, c.tx, c.ty) > AMNESIA_DREAM_R + HIT_R * 0.5) continue;
+      if (Phaser.Math.Distance.Between(t.x, t.y, c.tx, c.ty) > r + HIT_R * 0.5) continue;
       this.strike(t, dmg, c.owner);
       this.syncDamage(t);
       this.api.spawnHitFlash(t.x, t.y, DRM.pistol);
@@ -1626,7 +1631,7 @@ export class DreamKit {
     }
     if ((mask & LUCID_SPIKES) && this.now >= realm.spikeNextAt) {
       const on = this.spikePatches(owner, realm).some((p) => p.up > 0.6
-        && Phaser.Math.Distance.Between(p.x, p.y, v.x, v.y) <= LUCID_SPIKE_R + HIT_R * 0.6);
+        && Phaser.Math.Distance.Between(p.x, p.y, v.x, v.y) <= splashOf(f, LUCID_SPIKE_R) + HIT_R * 0.6);
       if (on) {
         realm.spikeNextAt = this.now + LUCID_SPIKE_GAP_MS;
         this.strike(v, LUCID_SPIKE_DAMAGE, owner, true);
@@ -1718,7 +1723,7 @@ export class DreamKit {
         if (this.now - m.t0 < BOX_FLIGHT_MS) return true;
         m.landed = true;
         m.until = this.now + m.dur;
-        this.fx(m.owner).ring(m.x, m.y, 10, BOX_R, DRM.purple, 600, 4, 6);
+        this.fx(m.owner).ring(m.x, m.y, 10, splashOf(this.fighter(m.owner), BOX_R), DRM.purple, 600, 4, 6);
         this.fx(m.owner).stardust(m.x, m.y, 8, 30, 700, 7);
         Sfx.playAt('dream-chime', m.x, { rate: 1.25, volume: 0.7 });
       }
@@ -1727,7 +1732,7 @@ export class DreamKit {
         return false;
       }
       for (const t of this.targetsOf(m.owner)) {
-        if (Phaser.Math.Distance.Between(t.x, t.y, m.x, m.y) <= BOX_R) this.addDrowsy(t, BOX_DROWSY_PER_SEC * dt, m.owner);
+        if (Phaser.Math.Distance.Between(t.x, t.y, m.x, m.y) <= splashOf(this.fighter(m.owner), BOX_R)) this.addDrowsy(t, BOX_DROWSY_PER_SEC * dt, m.owner);
       }
       return true;
     });
@@ -2109,7 +2114,7 @@ export class DreamKit {
     for (const m of this.boxes) {
       if (!m.landed) continue;
       const left = Phaser.Math.Clamp((m.until - this.now) / m.dur, 0, 1);
-      lullabyZone(g, this.col(m.owner), m.x, m.y, BOX_R, t, left, Math.min(1, (m.until - this.now) / 400));
+      lullabyZone(g, this.col(m.owner), m.x, m.y, splashOf(this.fighter(m.owner), BOX_R), t, left, Math.min(1, (m.until - this.now) / 400));
     }
     const local = this.api.player;
     for (const owner of ['player', 'npc'] as Owner[]) {
@@ -2122,7 +2127,7 @@ export class DreamKit {
       const fl = this.lucidFloor(owner, realm);
       if (mask & LUCID_SHRINK) dreamShrink(g, tint, b.x, b.y, b.w, b.h, fl.x, fl.y, fl.w, fl.h, t);
       if (mask & LUCID_SPIKES) {
-        for (const sp of this.spikePatches(owner, realm)) dreamSpikes(g, tint, sp.x, sp.y, LUCID_SPIKE_R, sp.up, t);
+        for (const sp of this.spikePatches(owner, realm)) dreamSpikes(g, tint, sp.x, sp.y, splashOf(this.fighter(owner), LUCID_SPIKE_R), sp.up, t);
       }
       if (mask & LUCID_SPLIT) {
         const mid = b.x + b.w / 2;
@@ -2249,7 +2254,7 @@ export class DreamKit {
     if (!this.alive(p) || p.dreamNightmareUntil <= this.now) return;
     const cam = this.api.scene.cameras.main;
     const left = p.dreamNightmareUntil - this.now;
-    const fadeIn = Phaser.Math.Clamp((NIGHTMARE_MS - left) / 200, 0, 1);
+    const fadeIn = Phaser.Math.Clamp((NIGHTMARE_MS * p.statusDurMult - left) / 200, 0, 1);
     const fadeOut = Phaser.Math.Clamp(left / 300, 0, 1);
     const by = this.rec(p).nightmareBy;
     nightmareDarkness(g, this.col(by), p.x - cam.scrollX, p.y - cam.scrollY, NIGHTMARE_SIGHT,

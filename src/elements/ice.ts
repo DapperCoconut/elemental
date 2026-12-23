@@ -15,7 +15,7 @@ const iceSpike: Ability = {
 const frostBlast: Ability = {
   id: 'frost-blast',
   name: 'Frost Blast',
-  description: 'Hitscan ice beam. Only damages if enemy has frost stacks: 7.5 dmg per stack, removes all. Against void frost, instantly detonates all remaining DOT damage instead.',
+  description: 'Hitscan ice beam. 7.5 dmg per frost stack, removes them all, and shatters every bit of brittle health on whoever it hits.',
   displayKey: 'E',
   cooldown: 8000,
   cast(ctx: CastContext) {
@@ -23,32 +23,32 @@ const frostBlast: Ability = {
   },
 };
 
-const blockUp: Ability = {
-  id: 'block-up',
-  name: 'Block Up',
-  description: 'Toggle: -50% move speed, -25% damage taken.',
+const crackshot: Ability = {
+  id: 'crackshot',
+  name: 'Crackshot',
+  description: 'Toggle: your shots turn black ice. Each hit also cracks some of the enemy\'s health into brittle health, more with every hit in a row. Missing a shot resets the streak and the cracks heal over.',
   displayKey: 'R',
-  cooldown: 200,
+  cooldown: 400,
   cast(ctx: CastContext) {
-    ctx.toggleBlockUp();
+    ctx.toggleCrackshot();
   },
 };
 
-const skate: Ability = {
-  id: 'skate',
-  name: 'Skate',
-  description: 'Dash in movement direction, leaving an icy trail that slows enemies and inflicts frost stacks.',
+const piton: Ability = {
+  id: 'piton',
+  name: 'Piton',
+  description: 'Launch a piton. In an enemy it makes them take more damage (more per frost stack); touch them to kick off, ripping it out. In a wall you can mount it: levitating, 33% dodge, an ice rifle with rime shots. Space dismounts.',
   displayKey: 'F',
-  cooldown: 3000,
+  cooldown: 5000,
   cast(ctx: CastContext) {
-    ctx.startSkate();
+    ctx.firePiton(ctx.targetX, ctx.targetY);
   },
 };
 
 const frozenSolid: Ability = {
   id: 'frozen-solid',
   name: 'Frozen Solid',
-  description: '45° cone to borders. Enemy caught is frozen 3s. Hitting a frozen enemy: unfreeze + 3 frost stacks.',
+  description: '45° cone to borders. An enemy caught becomes an ice sculpture for up to 5s, gaining 1 frost stack a second. The first hit on the statue shatters it for ×3 damage, falling to ×1.5 as it melts.',
   displayKey: 'Q',
   isUltimate: true,
   cooldown: 12000,
@@ -62,5 +62,5 @@ export const iceElement: Element = {
   name: 'Ice',
   color: 0x88ccff,
   emoji: '🧊',
-  abilities: [iceSpike, frostBlast, blockUp, skate, frozenSolid],
+  abilities: [iceSpike, frostBlast, crackshot, piton, frozenSolid],
 };

@@ -345,7 +345,7 @@ const eelBasket: ItemScriptFactory = (ctx) => {
 
 export const FANG_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_HOOK, name: 'Milker\'s Hook', emoji: '🪝', kind: 'charm', price: 360, isle: ISLE,
+    id: CHARM_HOOK, name: 'Milker\'s Hook', emoji: '🪝', kind: 'item', price: 360, isle: ISLE,
     flavor: 'A bent iron hook on a leather cord, worn bright. Every milker in the shed carries one. This one\'s owner went grey.',
     script: CHARM_HOOK,
     scriptText: [
@@ -354,7 +354,7 @@ export const FANG_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_REED, name: 'Charmer\'s Reed', emoji: '🪈', kind: 'charm', price: 540, isle: ISLE,
+    id: CHARM_REED, name: 'Charmer\'s Reed', emoji: '🪈', kind: 'item', price: 540, isle: ISLE,
     flavor: 'A gourd pipe with a reed tongue, played smooth by three generations of mouths. The snakes come when it calls.',
     script: CHARM_REED,
     scriptText: [
@@ -363,7 +363,7 @@ export const FANG_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_LOCKET, name: 'Moult Locket', emoji: '📿', kind: 'charm', price: 760, isle: ISLE,
+    id: CHARM_LOCKET, name: 'Moult Locket', emoji: '📿', kind: 'item', price: 760, isle: ISLE,
     flavor: 'A silver case no bigger than a thumbnail with a scrap of shed skin inside. Vipra gives them to the milkers who stay.',
     effect: { maxHp: 6 },
     script: CHARM_LOCKET,
@@ -373,7 +373,7 @@ export const FANG_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_RING, name: 'Twin-Fang Ring', emoji: '💍', kind: 'charm', price: 980, isle: ISLE,
+    id: CHARM_RING, name: 'Twin-Fang Ring', emoji: '💍', kind: 'item', price: 980, isle: ISLE,
     flavor: 'Two adder fangs set side by side in a band of black horn. The points are still sharp. Do not try it on in a hurry.',
     effect: { critChance: 0.02 },
     script: CHARM_RING,

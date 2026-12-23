@@ -12,7 +12,6 @@ import { DreamKit } from '../../elements/kits/DreamKit';
 import { PaintKit } from '../../elements/kits/PaintKit';
 import { ClayKit } from '../../elements/kits/ClayKit';
 import { IllusionKit } from '../../elements/kits/IllusionKit';
-import { DepthsKit } from '../../elements/kits/DepthsKit';
 import { EmotionKit } from '../../elements/kits/EmotionKit';
 import { RuinKit } from '../../elements/kits/RuinKit';
 import { PaperKit } from '../../elements/kits/PaperKit';
@@ -29,25 +28,15 @@ export function computeSpeedMults(arena: ArenaScene, time: number, delta: number
     // Form, trail, adrenaline and every other hunt contribution arrive together below,
     // through HuntKit.getPlayerSpeedMult().
     arena.playerSpeedMult = 1;
-  } else if (arena.elementId === 'life') {
-    // Lotus essence: the stride a dash-spent lotus leaves behind.
-    arena.playerSpeedMult = arena.lifeKit.getPlayerSpeedMult();
   } else if (arena.elementId === 'earth') {
+    // Earth's own speed (Obsidian, a Bash wind-up) arrives with the registered kits below.
     arena.playerSpeedMult = 1;
-    if (arena.earthKit.isRepairActive()) arena.playerSpeedMult *= 0.2;
-    if (arena.earthKit.isTitanActive()) arena.playerSpeedMult = 0; // Q+ Titan Form: you are the golem, rooted
-    if (arena.earthKit.isBiomeRiteActive()) arena.playerSpeedMult = 0; // Q Biome Builder: on the dais, choosing
-    if (arena.hasPerk('player', 'obsidian')) arena.playerSpeedMult *= 0.85;
   } else if (arena.elementId === 'crystal') {
     arena.playerSpeedMult = time < arena.playerGeyserBuffUntil ? 1.5 : 1;
-    // F+: 20% speed boost for 3s after portal teleport
-    if (time < arena.crystalKit.getPortalSpeedBuffUntil()) arena.playerSpeedMult *= 1.2;
+    // Portal teleport: +20% speed for 3s (+35% with F+ Portal Boost)
+    arena.playerSpeedMult *= arena.crystalKit.getPortalSpeedMult(time);
     // Mastery — Resonance: 3x speed for 0.2s after getting hit by your own Diamond Shard
     if (time < arena.crystalKit.getResonanceSpeedUntil()) arena.playerSpeedMult *= 3;
-  } else if (arena.elementId === 'creation') {
-    arena.playerSpeedMult = arena.creationKit.computePlayerSpeedMult(
-      time, time < arena.playerGeyserBuffUntil ? 1.5 : 1,
-    );
   } else if (arena.elementId === 'slime') {
     arena.playerSpeedMult = arena.slimeKit.getPlayerSpeedMult();
   } else if (arena.elementId === 'fate') {
@@ -89,6 +78,8 @@ export function computeSpeedMults(arena: ArenaScene, time: number, delta: number
     arena.playerSpeedMult = time < arena.playerGeyserBuffUntil ? 1.5 : 1;
   }
 
+  arena.playerSpeedMult *= arena.focusKit.speedMult('player');
+
   // Registered kits, while either side is their element (Fear: the slasher's crawl, cut legs).
   const kitsInPlay = arena.kits.all.filter((k) => arena.playerIs(k.id) || arena.npcElement.id === k.id);
   for (const k of kitsInPlay) arena.playerSpeedMult *= k.getPlayerSpeedMult?.() ?? 1;
@@ -98,10 +89,7 @@ export function computeSpeedMults(arena: ArenaScene, time: number, delta: number
   if (fireNpcSpeed !== null) arena.npcSpeedMult = fireNpcSpeed;
   else if (time < arena.npcGeyserBuffUntil) arena.npcSpeedMult = 1.5;
   for (const k of kitsInPlay) arena.npcSpeedMult *= k.getNpcSpeedMult?.() ?? 1;
-  // Creation NPC: Speed Potion + Leaden hex
-  if (arena.npcElement.id === 'creation') {
-    arena.npcSpeedMult = arena.creationKit.computeNpcSpeedMult(time, arena.npcSpeedMult);
-  }
+  arena.npcSpeedMult *= arena.focusKit.speedMult('npc');
   // Air NPC: likewise, while the kit is jabbing for it.
   if (arena.npcElement.id === 'air') {
     arena.npcSpeedMult *= arena.airKit.getNpcSpeedMult();
@@ -140,16 +128,8 @@ export function computeSpeedMults(arena: ArenaScene, time: number, delta: number
   if (arena.npcElement.id === 'echo') {
     arena.npcSpeedMult *= arena.echoKit.getNpcSpeedMult();
   }
-  // Shadow String-perk tripline slows
-  if (arena.playerIs('shadow') || arena.npcElement.id === 'shadow') {
-    arena.npcSpeedMult *= arena.shadowKit.getNpcSpeedMult(time);
-    arena.playerSpeedMult *= arena.shadowKit.getPlayerSpeedMult(time);
-  }
-  // Mutations: Frostbite's freeze, Quicksand's drag, a Duel's haste, an Anchor face on the
-  // roulette wheel and the Warden's chains. Pulled for the same reason Fortune is — the kit
-  // updates long after this block has resolved the frame's movement.
-  arena.playerSpeedMult *= arena.mutationKit.getPlayerSpeedMult();
-  arena.npcSpeedMult *= arena.mutationKit.getNpcSpeedMult();
+  // What the opponent's stat effects are worth in legs (mutations, and its Legends gear).
+  arena.npcSpeedMult *= arena.npcBuildSpeedMult;
   // Gold (id `fortune`): Stride, Gilded Augment and a heart attack's stop. Pulled for the same
   // reason Justice is — FortuneKit.update() runs long after movement has resolved — and
   // unconditional, because a heart attack outlives whoever caused it.
@@ -194,28 +174,14 @@ export function computeSpeedMults(arena: ArenaScene, time: number, delta: number
     arena.playerSpeedMult *= arena.dreamKit.getPlayerSpeedMult();
     arena.npcSpeedMult *= arena.dreamKit.getNpcSpeedMult();
   }
-  // Earth: Symbiosis' Ocean haste on its owner, and an enemy Ice quarter's slow on whoever
-  // is standing in it. Pulled for the same reason — and kept alive past the Earth check
-  // because Dark Treachery can leave weather behind with no Earth in the match.
-  if (arena.playerIs('earth') || arena.npcElement.id === 'earth' || arena.earthKit.hasActiveBiomeWorld()) {
-    arena.playerSpeedMult *= arena.earthKit.getPlayerBiomeSpeedMult();
-    arena.npcSpeedMult *= arena.earthKit.getNpcBiomeSpeedMult();
-  }
   // Clay: the fused body's haste on whoever is wearing it, and a slip puddle's slow on whoever
   // is standing in one. Pulled for the same reason — ClayKit.update() runs after movement.
   if (arena.playerIs('clay') || arena.npcElement.id === 'clay') {
     arena.playerSpeedMult *= arena.clayKit.getPlayerSpeedMult();
     arena.npcSpeedMult *= arena.clayKit.getNpcSpeedMult();
   }
-  // Depths: the lure's feeding frenzy and an icefish's chill, on whoever is wearing either.
-  // Pulled for the same reason Chalk and Magma are — DepthsKit.update() runs after the
-  // frame's movement has already resolved.
-  if (arena.playerIs('depths') || arena.npcElement.id === 'depths') {
-    arena.playerSpeedMult *= arena.depthsKit.getPlayerSpeedMult();
-    arena.npcSpeedMult *= arena.depthsKit.getNpcSpeedMult();
-  }
   // Ruin: Unstoppable Decay's 10%-per-stack slow, on whoever the rot is working against.
-  // Pulled for the same reason Depths and Magma are — RuinKit.update() runs after the
+  // Pulled for the same reason Magma is — RuinKit.update() runs after the
   // frame's movement has already resolved.
   if (arena.playerIs('ruin') || arena.npcElement.id === 'ruin') {
     arena.playerSpeedMult *= arena.ruinKit.getPlayerSpeedMult();
@@ -359,9 +325,9 @@ export function computeSpeedMults(arena: ArenaScene, time: number, delta: number
   // ── Devotion Q+: the yellow-fire pillars. Online the opponent's copy reaches us in `spd`. ──
   if (!arena.isOnline) arena.playerSpeedMult *= arena.player.devotionSlowMult();
   arena.npcSpeedMult *= arena.npc.devotionSlowMult();
-  // ── Wood: gummed up in an ent's sap. Online, likewise, through `spd`. ──
-  if (!arena.isOnline) arena.playerSpeedMult *= arena.player.woodSlowMult();
-  arena.npcSpeedMult *= arena.npc.woodSlowMult();
+  // ── Wood: brews, Escape Root and Cycle of Life (WoodKit writes it, whatever element is buffed). ──
+  arena.playerSpeedMult *= arena.player.woodSpeedMult;
+  arena.npcSpeedMult *= arena.npc.woodSpeedMult;
   // ── Pressure: punched, vented or steamed. Online, likewise, through `spd`. ──
   if (!arena.isOnline) arena.playerSpeedMult *= arena.player.pressureSlowMult();
   arena.npcSpeedMult *= arena.npc.pressureSlowMult();

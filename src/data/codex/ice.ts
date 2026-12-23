@@ -1,52 +1,66 @@
 import { ElementCodex } from '../AbilityCodex';
 
 /**
- * Ice — cold as bookkeeping. Nothing in the kit hits hard; everything in it makes the next
- * thing hit harder.
+ * Ice — cold as bookkeeping, and a climber's kit. Nothing in it hits hard on its own; everything
+ * in it makes the next thing hit harder.
  *
  * Verified against `src/elements/ice.ts`, `kits/IceKit.ts`, the ice block of `data/Upgrades.ts`,
  * the Rink and Snow perks, and `data/Mastery.ts`. Numbers here are the ones the kit applies.
  */
 const ice: ElementCodex = {
   identity:
-    'Cryomancy run as an accountant runs a ledger. An Ice Spike does eight damage and that is the '
-    + 'point — the shot is not the payload, the frost it leaves is, and every ability in the kit '
-    + 'either adds stacks, keeps them alive, or cashes them in at once. Ice is the only starting-tier '
-    + 'element whose damage is mostly deferred, and the only one that can make a target take 45% more '
-    + 'from everything, including things that are not ice.',
+    'Cryomancy run as a ledger, with a rope and a rifle. An Ice Spike does eight damage and that is '
+    + 'the point — the shot is not the payload, the frost it leaves is. Crackshot turns health '
+    + 'brittle, Piton turns a frosted body into a springboard and a wall into a sniper\'s perch, and '
+    + 'Frozen Solid carves the enemy into a statue whose first hit is worth three. Frost Blast cashes '
+    + 'all of it at once.',
 
   passives: [
     {
       emoji: '❄️',
       name: 'Frost Stacks',
       basics:
-        'Ice\'s whole economy. Up to 5 stacks, each running its own 8-second timer and falling off '
-        + 'independently. Nothing happens at 1–2; 3 stacks make all damage taken ×1.20, 4 make it ×1.30, '
-        + '5 make it ×1.45, and that applies to every source of damage in the game rather than only '
-        + 'yours. Stacks come from Ice Spike hits (1 each), standing in an icy trail (1 every 1.2s, or '
-        + 'every 2s for the trail Skate lays) and every unfreeze (3 at once). A frozen target\'s timers '
-        + 'are held still, so a 3-second freeze costs them no frost.',
+        'Ice\'s whole economy. Up to 5 stacks (8 on a rimed target), each running its own 8-second '
+        + 'timer. 3 stacks make all damage taken ×1.20, 4 ×1.30, 5 ×1.45, 6 ×1.60, 7 ×1.75 and 8 ×1.90 '
+        + '— from every source in the game. Each stack also slows by 10%, counting at most five. Stacks '
+        + 'come from Ice Spike hits, icy trails (1 every 1.2s), a sculpture (1 a second) and Frostmetal '
+        + 'pitons. A frozen or deeply frozen target\'s timers are held still.',
       effects: [
-        { tag: 'debuff', label: 'The cap', detail: '5 stacks maximum. Each one lasts 8s on its own timer and falls off independently — the fifth stack expiring drops you back to four, not to zero.' },
-        { tag: 'debuff', label: 'Vulnerability curve', detail: 'Nothing at 1–2 stacks. 3 stacks: all damage taken ×1.20. 4 stacks: ×1.30. 5 stacks: ×1.45. It applies to every source of damage in the game, not just yours.' },
-        { tag: 'utility', label: 'Where they come from', detail: 'Every Ice Spike hit (1), standing in an icy trail (1 every 1.2s, or every 2s for the trail Skate lays), and every unfreeze (3 at once).' },
-        { tag: 'utility', label: 'Frozen holds the clock', detail: 'While a target is frozen solid their stack timers are pushed forward frame by frame, so a 3s freeze costs them no frost.' },
+        { tag: 'debuff', label: 'The cap', detail: '5 stacks, or 8 while rimed. Each lasts 8s on its own timer and falls off independently.' },
+        { tag: 'debuff', label: 'Vulnerability curve', detail: 'Nothing at 1–2 stacks. ×1.20 at 3, ×1.30 at 4, ×1.45 at 5, ×1.60 at 6, ×1.75 at 7, ×1.90 at 8 — on every source of damage.' },
+        { tag: 'control', label: 'Slow', detail: '10% slower per stack, counting at most 5 stacks (50%).' },
+        { tag: 'utility', label: 'Frozen holds the clock', detail: 'While a target is frozen (a sculpture) or deeply frozen (Frostmetal Tips) their stack timers are held, so they lose no frost.' },
       ],
       notes: [
         'The curve runs on you as well. Ice mirrors are a race to see whose ❄️ count is higher when the beams come out.',
-        'Nothing pushes past 5 — but a Curling Bomb makes every stack after it last 10s instead of 8.',
+        'A Curling Bomb makes every stack after it last 10s instead of 8.',
+      ],
+    },
+    {
+      emoji: '🌨️',
+      name: 'Rime',
+      basics:
+        'The ice rifle\'s mark: a snowflake over their head for 6 seconds. Every ice shot that hits a '
+        + 'rimed target lays an extra frost stack on top of its own, and their cap rises from 5 to 8. '
+        + 'Past 5 the extra comes at half rate — two rimed hits for each further stack.',
+      effects: [
+        { tag: 'debuff', label: 'Extra stack', detail: 'Each ice shot on a rimed target lays 1 extra frost stack, so 2 per hit below 5 stacks.' },
+        { tag: 'debuff', label: 'Higher cap', detail: 'Rimed targets can carry up to 8 stacks. From 5 to 8 it takes 2 rimed hits per stack.' },
+        { tag: 'debuff', label: 'Deep frost', detail: 'Each stack past 5 makes Crackshot crack 30% more of their health (+30/60/90% at 6/7/8) and makes them slide: their steering takes hold slower and slower the deeper the frost.' },
+        { tag: 'utility', label: 'Duration', detail: 'Rifle shots apply it for 6s, refreshed on every rifle hit.' },
       ],
     },
     {
       emoji: '🧊',
-      name: 'Shatter the Shell',
+      name: 'Brittle Health',
       basics:
-        'An Ice Spike or a Frozen Solid cone that lands on an already-frozen fighter ends the freeze '
-        + 'immediately and applies 3 frost stacks in one go. There is no way to shatter and keep the '
-        + 'lockdown — the trade is always 3 stacks for whatever was left of the 3 seconds.',
+        'Health frozen in place. It is not health: it cannot be hurt and does nothing, and 30 seconds '
+        + 'after it formed it turns into real health. Frost Blast shatters every bit of it on whoever '
+        + 'it hits, and then it is simply gone. It shows as a pale cracked pane after the health bar. '
+        + 'Crackshot makes it out of the enemy\'s health; Brittle Shatter (E+) makes it out of their heals.',
       effects: [
-        { tag: 'debuff', label: 'Break bonus', detail: 'An Ice Spike or a Frozen Solid cone that hits an already-frozen fighter ends the freeze immediately and applies 3 frost stacks in one go.' },
-        { tag: 'control', label: 'Cuts your own freeze short', detail: 'There is no way to shatter and keep the lockdown. The trade is always 3 stacks for whatever is left of the 3 seconds.' },
+        { tag: 'utility', label: 'Pending', detail: 'Each chunk becomes real health 30s after it formed. Until then it cannot be damaged and does nothing.' },
+        { tag: 'damage', label: 'Shattered', detail: 'A Frost Blast that hits destroys 100% of the chunks on the target, permanently.' },
       ],
     },
   ],
@@ -54,163 +68,149 @@ const ice: ElementCodex = {
   abilities: {
     'ice-spike': {
       basics:
-        '8 damage, the smallest click in the game, plus 1 frost stack — or 3 if it shatters a frozen '
-        + 'target instead. The shard is not consumed on contact, so it keeps travelling and can chain '
-        + 'through a line of enemies for a stack each. 520 px/s on a 0.6s cooldown, roughly 1.7 shots a '
-        + 'second held down.',
-      cast: 'Click, aimed at the cursor. Instant, no lock. Launched from the caster centre with a frost flash off the casting hand.',
+        '8 damage plus 1 frost stack (2 on a rimed target). The shard is not consumed on contact, so it '
+        + 'keeps travelling and can chain through a line of enemies for a stack each. 520 px/s on a 0.6s '
+        + 'cooldown. Hanging off a piton it becomes the ice rifle: 14 damage at 780 px/s, and every hit rimes.',
+      cast: 'Click, aimed at the cursor. On a piton it fires from the rifle instead.',
       effects: [
-        { tag: 'damage', label: 'Impact', detail: '8 damage — the smallest click in the game.' },
-        { tag: 'debuff', label: 'Frost on hit', detail: '1 frost stack per hit. Against a frozen target it shatters the shell instead and applies 3.' },
-        { tag: 'utility', label: 'Piercing', detail: 'The shard is not consumed on contact — it keeps travelling and can chain through a line of enemies, one stack each.' },
-        { tag: 'utility', label: 'Flight', detail: '520 px/s, 0.6s cooldown. Roughly 1.7 shots a second held down.' },
+        { tag: 'damage', label: 'Impact', detail: '8 damage, or 14 from the ice rifle while mounted.' },
+        { tag: 'debuff', label: 'Frost on hit', detail: '1 frost stack per hit, +1 on a rimed target (half a stack past 5).' },
+        { tag: 'debuff', label: 'Rifle rime', detail: 'Ice rifle hits rime the target for 6s.' },
+        { tag: 'utility', label: 'Piercing', detail: 'The shard keeps travelling through enemies, one stack each. 520 px/s (rifle 780), 0.6s cooldown.' },
       ],
       upgrade: {
         basics:
-          'Click becomes a held spray instead of a shard: a 150px cone at about a 37° half-angle from the '
-          + 'cursor line, 2 damage every 200ms — 10 a second at point blank — and nothing outside the arc '
-          + 'is touched. It never adds a stack; it resets every stack already on a target back to a full 8 '
-          + 'seconds, so it stops the curve falling off rather than climbing it. Under Black Ice it '
-          + 'refreshes void frost timers the same way, keeping the detonation payload topped up.',
+          'Click becomes a held spray after the first spike: a 150px cone at about a 37° half-angle, 2 '
+          + 'damage every 200ms. It never adds a stack; it resets every stack already on a target back to '
+          + 'a full 8 seconds. Not while mounted — on a piton the click is always the rifle.',
         effects: [
-          { tag: 'damage', label: 'Spray tick', detail: '2 damage per tick, one tick every 200ms while held — 10 damage a second at point blank.', requiresUpgrade: 'click' },
-          { tag: 'area', label: 'The cone', detail: '150px range and a ~37° half-angle from the cursor line. Nothing outside that arc is touched.', requiresUpgrade: 'click' },
-          { tag: 'debuff', label: 'Refresh, not apply', detail: 'Every stack already on a target has its expiry reset to a full 8s. It never adds a stack, so it cannot climb the curve on its own — it stops the curve falling off.', requiresUpgrade: 'click' },
-          { tag: 'utility', label: 'Works on void frost', detail: 'Under Black Ice the spray refreshes void frost timers the same way, which keeps the detonation payload topped up.', requiresUpgrade: 'click' },
+          { tag: 'damage', label: 'Spray tick', detail: '2 damage per tick, one tick every 200ms while held — 10 damage a second.', requiresUpgrade: 'click' },
+          { tag: 'area', label: 'The cone', detail: '150px range and a ~37° half-angle from the cursor line.', requiresUpgrade: 'click' },
+          { tag: 'debuff', label: 'Refresh, not apply', detail: 'Every stack already on a target has its expiry reset to a full 8s. It never adds one.', requiresUpgrade: 'click' },
         ],
       },
       notes: [
-        'Buying this upgrade changes the click for good: the first press of a hold fires the spike, everything after it is slush. Tapping still gets you spikes at the normal rate.',
-        'The spray also lights and steers a Curling Bomb, so a mastery build can send the bomb with the same button it maintains frost with.',
+        'The spray also lights and steers a Curling Bomb.',
       ],
     },
 
     'frost-blast': {
       basics:
-        'A hitscan beam 1200px along your aim, catching anything within 32px of the line and billing '
-        + 'every enemy separately. It deals 7.5 damage per frost stack on each target — 8 at one stack, '
-        + '38 at five — then strips every stack, dropping their vulnerability back to ×1.00 instantly, '
-        + 'and leaves them unable to take a new frost or void stack for 3 seconds. 8s cooldown, and it '
-        + 'silently refuses to cast if nobody is carrying stacks.',
-      cast: 'E, along the aim line. Hitscan and instant. Silently does not cast if no enemy is carrying stacks.',
+        'A hitscan beam 1200px along your aim, catching anything within 32px of the line. It deals 7.5 '
+        + 'damage per frost stack on each target — 38 at five, 60 at eight — strips every stack, and '
+        + 'shatters all of their brittle health. Blasted targets cannot take new frost for 3 seconds. '
+        + '8s cooldown; it will not cast unless someone carries stacks or brittle health.',
+      cast: 'E, along the aim line. Hitscan and instant.',
       effects: [
-        { tag: 'damage', label: 'Per stack', detail: '7.5 damage for every frost stack on the target, rounded — 8 at one stack, 38 at five. It pierces: every enemy near the line is billed separately.' },
-        { tag: 'area', label: 'The beam', detail: '1200px along the aim, catching anything within 32px of the line. There is no travel time.' },
-        { tag: 'debuff', label: 'Spends everything', detail: 'All frost stacks are removed on hit, and the vulnerability multiplier drops back to ×1.00 the same instant.' },
-        { tag: 'cost', label: 'Frost immunity', detail: 'A blasted target cannot take a new frost OR void stack for 3s afterward. Rebuilding the ledger starts from zero, three seconds late.' },
-        { tag: 'utility', label: 'Availability', detail: '8s cooldown — the whole rhythm of the element is how many stacks you can bank inside eight seconds.' },
+        { tag: 'damage', label: 'Per stack', detail: '7.5 damage for every frost stack on the target, rounded — 38 at five, 60 at eight.' },
+        { tag: 'damage', label: 'Brittle shatter', detail: 'Destroys 100% of the brittle health on everyone it hits, for good.' },
+        { tag: 'area', label: 'The beam', detail: '1200px along the aim, 32px either side of the line.' },
+        { tag: 'cost', label: 'Frost immunity', detail: 'A blasted target cannot take a new frost stack for 3s.' },
+        { tag: 'utility', label: 'Availability', detail: '8s cooldown.' },
       ],
       upgrade: {
         basics:
-          'A full build is no longer spent to the last stack. Blasting at 5 leaves 2 behind, at 3 or 4 '
-          + 'leaves 1, and below 3 leaves nothing — the residuals keep their vulnerability, so you restart '
-          + 'two steps from ×1.45 instead of five.',
+          'Brittle Shatter: every heal an enemy receives is parked as brittle health for 30 seconds '
+          + 'before it lands. Their regeneration, lifesteal and potions all wait — and every Frost Blast '
+          + 'in the meantime smashes whatever is waiting.',
         effects: [
-          { tag: 'debuff', label: 'Residual stacks', detail: 'Blasting a target at 5 stacks leaves 2 behind. At 3 or 4 stacks it leaves 1. Below 3 it leaves nothing — the upgrade only pays out on a full build.', requiresUpgrade: 'e' },
-          { tag: 'debuff', label: 'Kept multiplier', detail: 'The residual stacks keep their vulnerability, so a 5-stack blast leaves them still at ×1.00 (2 stacks) but two steps from ×1.45 rather than five.', requiresUpgrade: 'e' },
+          { tag: 'debuff', label: 'Frozen heals', detail: 'Enemy heals become brittle health for 30s, then heal them for real.', requiresUpgrade: 'e' },
+          { tag: 'damage', label: 'Denial', detail: 'Frost Blast destroys all of it at once, so a heal that never lands is a heal of 0.', requiresUpgrade: 'e' },
         ],
       },
       notes: [
-        'The 3s frost immunity is applied whether or not anything was left behind, so Frost Linger\'s residual stacks are unusually safe — nothing can be added to them for three seconds either.',
         'Landing this on a target at 5 or more stacks is one of the four Ice Mastery requirements (100 hits).',
       ],
     },
 
-    'block-up': {
+    crackshot: {
       basics:
-        'A free toggle with no duration and no drain: incoming damage ×0.75 and move speed ×0.5 until '
-        + 'you flip it back. The reduction multiplies with your own frost vulnerability rather than '
-        + 'replacing it, so at 5 stacks of frost you sit on ×1.45 × 0.75 = ×1.09. 0.2s between flips.',
-      cast: 'R to toggle on, R again to toggle off. 0.2s cooldown between flips — effectively free.',
+        'A toggle that turns your shots black ice. On top of their normal damage, each hit cracks some '
+        + 'of the target\'s health into brittle health: 4 on the first hit, 3 more for every further '
+        + 'hit in a row, up to 22. A shot that ends without hitting anything resets the streak, and every '
+        + 'crack you made heals straight back. Brittle health never takes their last point of health.',
+      cast: 'R to toggle on, R again to toggle off. 0.4s between flips.',
       effects: [
-        { tag: 'shield', label: 'Damage reduction', detail: 'All incoming damage ×0.75 while up. It multiplies with your frost vulnerability rather than replacing it — at 5 stacks of your own frost you are on ×1.45 × 0.75 = ×1.09.' },
-        { tag: 'cost', label: 'Move speed', detail: 'Move speed ×0.5 while up. Nothing else in the kit slows you and nothing cancels it but toggling off.' },
-        { tag: 'utility', label: 'No duration', detail: 'It stays until you flip it. There is no drain, no cooldown to respect and no cap on how long it runs.' },
+        { tag: 'damage', label: 'Cracks', detail: '4 brittle on the first hit, +3 per hit in a row (4, 7, 10…), capped at 22 a hit.' },
+        { tag: 'cost', label: 'A miss', detail: 'Any Crackshot shot that ends without hitting resets the streak and heals every crack back at once.' },
+        { tag: 'utility', label: 'Cash-in', detail: 'Frost Blast shatters the cracks for good; left alone, they heal back after 30s.' },
+        { tag: 'utility', label: 'Rifle too', detail: 'Ice rifle shots crack as well, and Curling Bombs set down under it are black ice.' },
       ],
       upgrade: {
         basics:
-          'Block Up becomes Black Ice, and the trade inverts: you take ×1.25 damage instead of ×0.75 but '
-          + 'lose the 50% speed penalty. Toggling on converts every enemy frost stack to void frost, which '
-          + 'deals 1 damage per second per stack and applies no vulnerability at all — a 5-stack target '
-          + 'bleeds 5 HP/s. Frost Blast against void frost stops paying 7.5 per stack and instead cashes in '
-          + 'every second of damage-over-time the stacks had left, up to 40 from five fresh ones. Toggling '
-          + 'off costs 15 self-damage, shrinks you 15% (floor 30% size), shakes the camera and converts '
-          + 'every void stack back to ordinary frost. The whole kit runs void while it is on: tinted '
-          + 'spikes, void trails, void rinks.',
+          'Arctic Survival: whenever a Frost Blast shatters brittle health, 20% of what broke comes back '
+          + 'to you as brittle health of your own, which heals you 30 seconds later.',
         effects: [
-          { tag: 'cost', label: 'Fragile, not armoured', detail: 'Incoming damage ×1.25 instead of ×0.75, on top of your own frost curve. The 50% move-speed penalty is gone.', requiresUpgrade: 'r' },
-          { tag: 'dot', label: 'Void frost', detail: 'Toggling on converts every enemy frost stack into a void frost stack, carrying its remaining duration across. Void frost deals 1 damage per second per stack and applies no vulnerability at all — a 5-stack target bleeds 5 HP/s.', requiresUpgrade: 'r' },
-          { tag: 'damage', label: 'Detonation', detail: 'Frost Blast against void frost stops dealing 7.5 per stack and instead pays out every second of DOT the stacks had left, all at once, as one hit. Five fresh stacks are worth up to 40.', requiresUpgrade: 'r' },
-          { tag: 'cost', label: 'The way out', detail: 'Toggling off costs 15 self-damage, shrinks your body by 15% (to a floor of 30% size), shakes the camera and shatters the armour. Every void stack on the board converts back to ordinary frost.', requiresUpgrade: 'r' },
-          { tag: 'utility', label: 'Everything runs void', detail: 'Ice Spikes fly tinted, Skate lays void trails, Slush Thrower refreshes void timers, and the icy arenas Skate freezes come out void — the whole kit changes substance rather than colour.', requiresUpgrade: 'r' },
+          { tag: 'heal', label: 'Salvage', detail: '20% of the brittle health your Frost Blast breaks becomes your own brittle health, healing you after 30s.', requiresUpgrade: 'r' },
         ],
       },
       notes: [
-        'Void frost caps at 5 like ordinary frost, and the two never coexist on one target — the morph moves them wholesale in both directions.',
-        'Void frost does not amplify anything, so a Black Ice build gives up the ×1.45 that makes the rest of your team hit harder in exchange for damage of its own.',
-        'Void frost damage — ticks and detonations both — is one of the four Ice Mastery requirements (200 total).',
+        'Cracking 400 health is one of the four Ice Mastery requirements.',
       ],
     },
 
-    skate: {
+    piton: {
       basics:
-        'A locked 220 px/s glide in whatever direction you point, steered by the cursor only — WASD '
-        + 'does nothing and the turn rate is capped at 3 radians a second. You cut a 32px plate of ice '
-        + 'every 80ms, each standing 5 seconds, and anything standing on one has its velocity scaled by '
-        + '0.8 every frame (a hard 20% brake that never decays) and takes 1 frost stack every 2s. 3s '
-        + 'cooldown, counted from when you stop rather than when you start.',
-      cast: 'F to enter skater mode; heading is set from the cursor at launch. F again to stop, which always works even mid-cooldown and starts the 3s cooldown from there.',
+        'Launch a piton at 760 px/s. Into an enemy: 10 damage, and for 8 seconds they take ×1.10 damage '
+        + 'from everything plus ×0.04 per frost stack on them. Touch them to kick off — you spring away, '
+        + 'ripping it out for 8 + 4 per stack damage. Into a wall it stands 12 seconds; walk into it to '
+        + 'mount: levitating, 33% dodge, no walking, and Ice Spike becomes the ice rifle. Up to 6 seconds; '
+        + 'Space drops you and the piton comes out with you. Up to 3 out at once; 5s cooldown.',
+      cast: 'F, toward the cursor. Walk into an impaled enemy to kick off, into a wall piton to mount; Space to drop.',
       effects: [
-        { tag: 'movement', label: 'The glide', detail: 'A locked 220 px/s in whatever direction you are pointed. WASD does nothing — steering is the cursor only, and the turn rate is capped at 3 radians per second.' },
-        { tag: 'summon', label: 'Trail plates', detail: 'A 32px-radius plate of ice is cut every 80ms, and each one stands for 5s. At full speed that is a continuous lane about 18px wide per plate step.' },
-        { tag: 'control', label: 'Trail slow', detail: 'An enemy standing on any of your plates has their velocity scaled by 0.8 every frame — a hard, immediate 20% brake that does not decay.' },
-        { tag: 'debuff', label: 'Trail frost', detail: '1 frost stack every 2s to everything standing on a plate laid while skating. Trails from any other source tick every 1.2s instead.' },
-        { tag: 'utility', label: 'Availability', detail: '3s cooldown, measured from when you stop rather than when you start — a long ride is a long cooldown gap.' },
+        { tag: 'damage', label: 'Impale', detail: '10 damage on hit; the piton stays in them for 8s.' },
+        { tag: 'debuff', label: 'Impaled', detail: 'Damage taken ×(1.10 + 0.04 per frost stack) from every source while it is in — ×1.30 at 5 stacks, ×1.42 at 8.' },
+        { tag: 'movement', label: 'Kick off', detail: 'Touching them rips it out: 8 + 4 per frost stack damage, and you spring away at 380 + 55 per stack px/s.' },
+        { tag: 'buff', label: 'Mounted', detail: 'On a wall piton for up to 6s: levitating (floor hazards cannot touch you), 33% chance to dodge any hit, and you cannot walk.' },
+        { tag: 'damage', label: 'Ice rifle', detail: 'Mounted, Ice Spike fires 14-damage icicles at 780 px/s that rime what they hit.' },
+        { tag: 'utility', label: 'Availability', detail: '5s cooldown, up to 3 pitons out. Wall pitons stand 12s.' },
       ],
       upgrade: {
         basics:
-          'Your own ice now pushes you: touching a plate you laid grants ×1.2 move speed for 3 seconds, '
-          + 'refreshed continuously while you stay on it. Launching a skate out of Block Up also freezes a '
-          + '120px rink under you for 5 seconds that lays a frost stack on everything inside every 2s — or '
-          + 'a smaller 60px void rink, on the same timings, if you launch it while morphed.',
+          'Frostmetal Tips: the pitons get blue-hot points. One in an enemy lays a frost stack every 3 '
+          + 'seconds. One in a wall grows an ice sheet round itself — 22px out to 92px over its life, twice '
+          + 'as fast while you hang from it — that slows and frosts like any icy trail. A kick-off leaves '
+          + 'them deeply frozen for 6 seconds: their stacks stop fading and Frost Blast leaves one behind.',
         effects: [
-          { tag: 'buff', label: 'Own-trail speed', detail: 'Touching any plate you laid grants ×1.2 move speed for 3s, refreshed continuously while you stay on your own ice.', requiresUpgrade: 'f' },
-          { tag: 'summon', label: 'Skate out of Block Up', detail: 'Starting a skate while Block Up is on freezes a 120px rink under you for 5s that lays 1 frost stack on everything inside it every 2s.', requiresUpgrade: 'f' },
-          { tag: 'summon', label: 'Skate out of Black Ice', detail: 'Starting a skate while morphed freezes a smaller 60px void rink instead — same 5s, same 2s cadence, but it stacks void frost.', requiresUpgrade: 'f' },
+          { tag: 'debuff', label: 'Freezing blade', detail: '1 frost stack every 3s on whoever the piton is in.', requiresUpgrade: 'f' },
+          { tag: 'summon', label: 'Ice sheet', detail: 'A wall piton freezes the floor round it, growing from 22px to 92px, twice as fast while mounted.', requiresUpgrade: 'f' },
+          { tag: 'debuff', label: 'Deeply frozen', detail: 'Kicking off leaves them deeply frozen for 6s: stacks do not fade, and Frost Blast leaves 1 stack behind.', requiresUpgrade: 'f' },
         ],
       },
       notes: [
-        'Skater mode suppresses E, R, Q and the click entirely. You can steer and you can stop; that is the whole moveset while riding.',
-        'The plates belong to whoever laid them. Your own ice never slows you, and never freezes you.',
+        '40 kick-offs is one of the four Ice Mastery requirements.',
+        'With the mastery, a piton fired into your own Curling Bomb sticks there — see Curling Bomb.',
       ],
     },
 
     'frozen-solid': {
       basics:
-        'A 45° cone (±22.5° off your aim) that runs to the arena borders — distance is never a reason '
-        + 'it misses — and locks everything it catches for 3 full seconds, unable to move or cast, with '
-        + 'their frost timers held. A second cone onto an already-frozen target shatters them instead: '
-        + 'the freeze ends and 3 stacks land at once. 12s cooldown.',
-      cast: 'Q, aimed at the cursor. Instant, with a 0.9s arm-raise animation that does not delay the effect.',
+        'A 45° cone out to the arena borders. Anyone caught is carved into an ice sculpture for up to 5 '
+        + 'seconds: frozen in place, gaining a frost stack every second. The first real hit shatters it '
+        + 'and is multiplied — ×3 up to one second in, easing to ×1.5 by four seconds — so the statue '
+        + 'visibly melts toward a worse deal. 12s cooldown.',
+      cast: 'Q, toward the cursor.',
       effects: [
-        { tag: 'control', label: 'Freeze', detail: '3s of total lockdown to everything in the cone. Frozen fighters cannot move or cast, and their frost timers are held for the duration.' },
-        { tag: 'area', label: 'The cone', detail: '45° wide (±22.5° off the aim) and unlimited in length — it runs to the arena borders. Distance is never a reason it misses.' },
-        { tag: 'debuff', label: 'Against the already-frozen', detail: 'A second cone onto a frozen target shatters them instead: the freeze ends and 3 frost stacks land at once.' },
-        { tag: 'utility', label: 'Availability', detail: '12s cooldown — long enough that the 8s Frost Blast is the ability you build the rotation around, not this.' },
+        { tag: 'control', label: 'Sculpture', detail: 'Frozen for up to 5s. Their frost timers are held the whole time.' },
+        { tag: 'debuff', label: 'Gathering frost', detail: '1 frost stack per second while the statue stands.' },
+        { tag: 'damage', label: 'Shatter', detail: 'The first hit breaks it and is multiplied ×3 within 1s of the cast, falling evenly to ×1.5 at 4s.' },
+        { tag: 'area', label: 'The cone', detail: '±22.5° off the aim, to the arena borders.' },
+        { tag: 'utility', label: 'Availability', detail: '12s ultimate.' },
       ],
       upgrade: {
         basics:
-          'The next projectile to land on a frozen target deals ×1.25, announced with a SHATTER! pop-up. '
-          + 'One hit only, and only while they are still frozen — if the 3 seconds run out first the charge '
-          + 'is wasted.',
+          'Melt Collection: shattering a sculpture gives you +25% damage, move speed and attack speed '
+          + '(Ice Spike comes back 0.2s sooner) for 1.5 seconds per frost stack it held. A five-stack '
+          + 'shatter also has you leaving ice trails as you walk; they last 10 seconds, and a Curling Bomb '
+          + 'on them barely slows at all.',
         effects: [
-          { tag: 'damage', label: 'Primed hit', detail: 'The next projectile to land on a Frozen Solid target deals ×1.25 damage, announced with a SHATTER! pop-up. One hit only — the priming is consumed.', requiresUpgrade: 'q' },
-          { tag: 'cost', label: 'Expires with the freeze', detail: 'The priming only pays out while they are still frozen. If the 3s runs out first the charge is wasted.', requiresUpgrade: 'q' },
+          { tag: 'buff', label: 'The haul', detail: '+25% damage, speed and attack speed for 1.5s per frost stack the statue had (7.5s at 5).', requiresUpgrade: 'q' },
+          { tag: 'summon', label: 'Meltwater trail', detail: 'From a 5+ stack shatter: you leave 10s ice trails as you move, for the rest of the buff.', requiresUpgrade: 'q' },
+          { tag: 'movement', label: 'Fast lane', detail: 'A Curling Bomb on those trails keeps nearly all its speed (drag 0.12 instead of 0.9).', requiresUpgrade: 'q' },
         ],
       },
       notes: [
-        'Shatter Strike rides the projectile hit path, so it is the Ice Spike — or any other shot — that cashes it, not the cone itself.',
-        'A 5-stack frozen target hit by a primed spike is taking ×1.45 from frost and ×1.25 from the priming at the same time.',
+        'Frost Blast is the natural shatter: its per-stack damage is multiplied too.',
       ],
     },
   },
@@ -222,13 +222,13 @@ const ice: ElementCodex = {
         + 'angles — out to the full 1200px reach, standing 8 seconds and freezing outward from you rather '
         + 'than appearing at once. Rink plates damp velocity by only 1.5% a frame instead of stopping '
         + 'anyone, so both fighters slide on their own momentum. You get ×1.25 move speed on any of your '
-        + 'ice and a further ×1.25 for the 2 seconds after starting a Skate — the two multiply to ×1.56.',
+        + 'ice and a further ×1.25 for the 2 seconds after throwing a Piton — the two multiply to ×1.56.',
       cast: 'Nothing to press. Frozen Solid tiles its cone with rink plates on top of its normal freeze.',
       effects: [
         { tag: 'summon', label: 'The rink', detail: 'Frozen Solid lays 32 plates through its cone — 8 distance bands at 4 angles each, out to the full 1200px reach — for 8s. They freeze outward from you rather than appearing at once.' },
         { tag: 'control', label: 'Slippery for both', detail: 'Anybody standing on a rink plate has their velocity damped by only 1.5% a frame instead of stopping, so both fighters slide across their own momentum.' },
         { tag: 'buff', label: 'Home ice', detail: '×1.25 move speed while you are standing on any of your ice.' },
-        { tag: 'buff', label: 'Fresh off the blades', detail: 'A further ×1.25 for the 2s after starting a Skate — the two multiply, so a skate launched onto your own rink is ×1.56.' },
+        { tag: 'buff', label: 'Fresh off the rope', detail: 'A further ×1.25 for the 2s after throwing a Piton — the two multiply, so a throw made on your own rink is ×1.56.' },
       ],
       notes: [
         'The rink plates are ordinary icy trails, so they also slow enemies 20% and apply frost every 1.2s. The perk is added on top of Frozen Solid, not instead of it.',
@@ -239,15 +239,15 @@ const ice: ElementCodex = {
         'Q stops freezing anything at all and plants a turret instead. It stands 30 seconds with a '
         + '460px range, tracking its mark and easing its barrel round, eats your Ice Spikes passing '
         + 'within 30px as ammunition up to 5 rounds, and fires one snowball every 5s for 15 damage at 460 '
-        + 'px/s, each applying 1 frost stack and a 50% slow for 3 seconds. The 3s lockdown, the shatter '
-        + 'bonus and Shatter Strike\'s priming are all gone with it.',
+        + 'px/s, each applying 1 frost stack and a 50% slow for 3 seconds. The sculpture, its shatter '
+        + 'bonus and Melt Collection are all gone with it.',
       cast: 'Q plants a turret at the cursor. Frozen Solid no longer freezes anything at all.',
       effects: [
         { tag: 'summon', label: 'The turret', detail: 'Stands 30s with a 460px engagement range and an ammo counter over its head. It tracks its mark and eases its barrel around rather than snapping.' },
         { tag: 'resource', label: 'Loading it', detail: 'Ice Spikes passing within 30px of the turret are eaten as ammunition, up to 5 rounds held.' },
         { tag: 'damage', label: 'Its shot', detail: 'One snowball every 5s for 15 damage at 460 px/s, connecting within 24px of a body.' },
         { tag: 'debuff', label: 'Snowball payload', detail: 'Each hit applies 1 frost stack and a 50% slow for 3s.' },
-        { tag: 'cost', label: 'No freeze at all', detail: 'The 3s lockdown, the shatter bonus and Shatter Strike\'s priming are all gone — Q has no crowd control while this perk is equipped.' },
+        { tag: 'cost', label: 'No sculpture at all', detail: 'The 5s statue, its ×3 shatter and Melt Collection are all gone — Q has no crowd control while this perk is equipped.' },
       ],
     },
   },
@@ -255,43 +255,37 @@ const ice: ElementCodex = {
   mastery: {
     'viral-frost': {
       basics:
-        'Frost becomes contagious: an enemy carrying frost or void frost passes 1 matching stack to any '
-        + 'other enemy within 40px, at most once per second each, so a tight pack fills up over several '
-        + 'seconds rather than instantly. A void carrier spreads void, a frosted one spreads frost, and '
-        + 'the spread respects the same immunity windows Frost Blast leaves behind.',
+        'Frost becomes contagious: an enemy carrying frost passes 1 stack to every other enemy within '
+        + '110px, each catching at most one every 2 seconds. It respects the frost immunity Frost Blast leaves.',
       effects: [
-        { tag: 'debuff', label: 'Contact spread', detail: 'An enemy carrying frost or void frost passes 1 matching stack to any other enemy within 40px.' },
-        { tag: 'utility', label: 'Catch rate', detail: 'Each enemy can only catch a spread stack once per second, so a tight pack fills up over several seconds rather than instantly.' },
-        { tag: 'utility', label: 'Matches the source', detail: 'A void-frosted carrier spreads void frost; a frosted one spreads ordinary frost. The spread respects the same immunity windows Frost Blast leaves behind.' },
+        { tag: 'debuff', label: 'Proximity spread', detail: 'A frosted enemy gives 1 stack to every other enemy within 110px.' },
+        { tag: 'utility', label: 'Catch rate', detail: 'Each enemy can only catch a spread stack once every 2s.' },
       ],
       notes: [
-        'Passive — no bind and no key. In a one-on-one match it never fires; it is entirely an Invasion and world-boss enhancement.',
+        'Passive — no bind and no key. In a one-on-one match it never fires; it is an Invasion and world-boss enhancement.',
       ],
     },
     'curling-bomb': {
       basics:
         'A bindable 15px bomb set down 62px in front of you. It is inert until one of your own shots '
-        + 'strikes it: that lights a 1.5s wick and launches it at 330 px/s the way the shot was going, '
-        + 'drag easing it down over about 260px, bouncing off the arena walls. Any later shot steers it '
-        + 'along that shot\'s line without touching the wick. When it goes off it deals 35 damage inside '
-        + '110px, lands 2 frost stacks on everyone in the ring, adds 2 seconds to every stack they were '
-        + 'already carrying, and marks them for the rest of the match so that every stack they take from '
-        + 'then on lasts 10 seconds instead of 8. In Black Ice the bomb turns black and the blast throws '
-        + 'void frost. Unlit, it melts after 20 seconds. 20s cooldown.',
+        + 'strikes it: that lights a 1.5s wick and launches it the way the shot was going — 330 px/s for '
+        + 'an 8-damage spike, faster for harder shots (about 580 for the rifle) — bouncing off the walls. '
+        + 'Later shots steer it. The blast deals 35 damage inside 110px, lands 2 frost stacks, and makes '
+        + 'every stack they take for the rest of the match last 10s. A Piton fired into it sticks: walk '
+        + 'into it to climb on and ride it, and every shot you fire from on top launches you with it. '
+        + 'Unlit, it melts after 20 seconds. 20s cooldown.',
       cast: 'Bindable to R, F or Q. Sets the bomb down in front of you; shoot it to light and launch it.',
       effects: [
-        { tag: 'summon', label: 'The bomb', detail: 'A 15px bomb set down 62px ahead of you. It bounces off the arena walls and, unlit, melts after 20s.' },
-        { tag: 'movement', label: 'Lighting it', detail: 'Your first shot to strike it lights the wick and launches it at 330 px/s along the shot\'s line. A piercing spike only counts once.' },
-        { tag: 'movement', label: 'Steering it', detail: 'Any later shot re-launches it along that shot\'s line at full speed; the wick keeps burning.' },
+        { tag: 'summon', label: 'The bomb', detail: 'A 15px bomb set down 62px ahead of you. It bounces off the walls and, unlit, melts after 20s.' },
+        { tag: 'movement', label: 'Launching it', detail: 'A shot launches it at 330 px/s × (shot damage ÷ 8), between ×0.8 and ×2.2.' },
         { tag: 'damage', label: 'The blast', detail: '1.5s after it is lit: 35 damage to everyone within 110px.' },
-        { tag: 'debuff', label: 'Frost payload', detail: '2 frost stacks on everyone in the blast, up to the usual 5. Void frost in Black Ice.' },
-        { tag: 'debuff', label: 'Slow thaw', detail: 'Every stack they already carried gets 2 more seconds, and for the rest of the match every stack they take lasts 10s instead of 8.' },
-        { tag: 'utility', label: 'Availability', detail: '20s cooldown, and one bomb at a time — a fresh one replaces the old.' },
+        { tag: 'debuff', label: 'Frost payload', detail: '2 frost stacks on everyone in the blast.' },
+        { tag: 'debuff', label: 'Slow thaw', detail: 'Every stack they carried gets 2 more seconds, and every later one lasts 10s instead of 8.' },
+        { tag: 'movement', label: 'Ride it', detail: 'Piton the bomb and walk into it to mount (up to 6s). Your shots start inside it, so each one launches you along its line.' },
+        { tag: 'utility', label: 'Availability', detail: '20s cooldown, one bomb at a time.' },
       ],
       notes: [
-        'Slush Thrower lights and steers the bomb too, which is the cheapest way to send it without spending a spike.',
-        'The slow thaw is per fighter and permanent for the match; Frost Blast still clears the stacks themselves.',
-        'The bomb is owner-agnostic in the simulation, so an online opponent\'s bomb runs on your screen exactly as it does on theirs.',
+        'Ride it into them: the blast never hurts its own rider.',
       ],
     },
   },

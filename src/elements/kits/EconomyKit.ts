@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Fighter } from '../../entities/Fighter';
+import { splashOf, type Fighter } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
 import type { BaseAvatar } from './ElementVisuals';
@@ -612,10 +612,11 @@ export class EconomyKit implements KitModule {
       if (now < b.land) continue;
       this.bars.splice(i, 1);
       if (this.simulates(b.owner)) {
+        const barR = splashOf(this.fighter(b.owner), BAR_R);
         for (const t of this.targetsOf(b.owner)) {
-          if (Math.hypot(t.x - b.x, t.y - b.y) <= BAR_R + this.bodyR(t)) this.hurt(b.owner, t, BAR_DMG, b.x, b.y, true);
+          if (Math.hypot(t.x - b.x, t.y - b.y) <= barR + this.bodyR(t)) this.hurt(b.owner, t, BAR_DMG, b.x, b.y, true);
         }
-        this.api.notifyAoe(b.x, b.y, BAR_R, b.owner, BAR_DMG);
+        this.api.notifyAoe(b.x, b.y, barR, b.owner, BAR_DMG);
       }
       this.piles.push({ owner: b.owner, x: b.x, y: b.y, born: now });
       this.sfx(b.owner, 'clang', b.x, 1.3 + Math.random() * 0.3, 0.25);
@@ -874,7 +875,7 @@ export class EconomyKit implements KitModule {
     }
     for (const b of this.bars) {
       const k = 1 - Phaser.Math.Clamp((b.land - now) / BAR_WARN, 0, 1);
-      drawDropMark(gg, this.col(b.owner), b.x, b.y, 16, k);
+      drawDropMark(gg, this.col(b.owner), b.x, b.y, splashOf(this.fighter(b.owner), 16), k);
       // The bar falls from high above its mark.
       drawGoldBar(ag, this.col(b.owner), b.x, b.y - (1 - k) * 260, 1.1, 0.4 + 0.6 * k);
     }

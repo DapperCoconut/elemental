@@ -61,7 +61,7 @@ export const CANDLEWICK_ITEMS: IsleItemDef[] = [
 
   // Charms.
   {
-    id: CHARM_DRIP_RING, name: 'Dripping Ring', emoji: '💍', kind: 'charm', price: 180, isle: ISLE,
+    id: CHARM_DRIP_RING, name: 'Dripping Ring', emoji: '💍', kind: 'item', price: 180, isle: ISLE,
     flavor: 'A chandler\'s ring with a cup of wax set in it. It never stops dripping and never runs dry.',
     script: CHARM_DRIP_RING,
     scriptText: [
@@ -70,7 +70,7 @@ export const CANDLEWICK_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_SHEARS, name: 'Wick-Trimmer\'s Shears', emoji: '✂️', kind: 'charm', price: 240, isle: ISLE,
+    id: CHARM_SHEARS, name: 'Wick-Trimmer\'s Shears', emoji: '✂️', kind: 'item', price: 240, isle: ISLE,
     flavor: 'A trimmed wick burns cleaner. Every chandler in Candlewick carries a pair on a cord.',
     effect: { damageTakenMult: 0.97 },
     script: CHARM_SHEARS,
@@ -80,7 +80,7 @@ export const CANDLEWICK_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_THIMBLE, name: 'Queen\'s Thimble', emoji: '🐝', kind: 'charm', price: 320, isle: ISLE,
+    id: CHARM_THIMBLE, name: 'Queen\'s Thimble', emoji: '🐝', kind: 'item', price: 320, isle: ISLE,
     flavor: 'A wax thimble from a beehive tower. Something small and loyal still lives in it.',
     script: CHARM_THIMBLE,
     scriptText: [
@@ -89,7 +89,7 @@ export const CANDLEWICK_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_TAPER, name: 'Vigil Taper', emoji: '🕯️', kind: 'charm', price: 420, isle: ISLE,
+    id: CHARM_TAPER, name: 'Vigil Taper', emoji: '🕯️', kind: 'item', price: 420, isle: ISLE,
     flavor: 'A cathedral taper, stolen from the nave and very sorry about it. It burns down as you fight.',
     script: CHARM_TAPER,
     scriptText: [

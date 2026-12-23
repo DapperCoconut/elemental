@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Fighter } from '../../entities/Fighter';
+import { Fighter } from '../../entities/Fighter';
 import { getItem, ItemBehavior, ItemEffect } from '../../data/Items';
 
 export interface ItemsArenaApi {
@@ -19,6 +19,8 @@ export interface ItemsArenaApi {
   foes?(): Fighter[];
   /** Run mode: may this sim change foes' stats? False on a co-op guest, whose husks are replicas. */
   readonly foeAuthority?: boolean;
+  /** Legends: slow the other fighter, whichever side this kit is worn by. Absent: written on the foe's `walkSpeedMult`. */
+  slowFoe?(mult: number, ms: number): void;
 }
 
 /** Enemy-side multipliers an item set carries, stamped onto each foe in run mode. */
@@ -147,6 +149,12 @@ export class ItemsKit {
     if (!this.hudText?.active) this.buildHud();
     else this.refreshHud();
     return true;
+  }
+
+  /** Legends: only the triggered half of a set of items. Their numbers are already in the wearer's `CharmsKit`. */
+  applyBehaviors(list: { b: ItemBehavior; emoji: string }[]): void {
+    for (const { b, emoji } of list) this.behaviors.push({ b, emoji, lastFiredAt: -Infinity, fired: false });
+    if (list.length) this.hookBehaviors();
   }
 
   get itemIds(): readonly string[] { return this.activeIds; }
@@ -394,11 +402,11 @@ export class ItemsKit {
     const prev = player.onDamaged;
     player.onDamaged = (amount: number) => {
       prev?.(amount);
-      if (amount <= 0 || this.runReflect <= 0) return;
+      if (amount <= 0 || this.runReflect <= 0 || Fighter.effectHit) return;
       const foe = this.nearestFoe(player.x, player.y, RUN_REACH);
       if (!foe) return;
       const reflected = Math.max(1, Math.round(amount * this.runReflect));
-      foe.takeDamage(reflected);
+      Fighter.dealEffect(foe, reflected);
       this.api.showFloatingText(foe.x, foe.y - 20, `🌵 ${reflected}`, '#88cc44');
     };
   }
@@ -445,7 +453,7 @@ export class ItemsKit {
       const prev = player.onDamaged;
       player.onDamaged = (amount: number) => {
         prev?.(amount);
-        if (amount > 0) this.tryFire('onHitTaken');
+        if (amount > 0 && !Fighter.effectHit) this.tryFire('onHitTaken');
       };
     }
     // Run mode's hits dealt come in through onHitDealt instead.
@@ -454,7 +462,7 @@ export class ItemsKit {
       const prev = npc.onDamaged;
       npc.onDamaged = (amount: number) => {
         prev?.(amount);
-        if (amount > 0) this.tryFire('onHitDealt');
+        if (amount > 0 && !Fighter.effectHit) this.tryFire('onHitDealt');
       };
     }
     if (!this.hooked.cast && this.behaviors.some((s) => s.b.trigger === 'onCast')) {
@@ -490,7 +498,7 @@ export class ItemsKit {
         const ring = scene.add.circle(player.x, player.y, radius, 0xffb347, 0.35).setDepth(18).setScale(0.25);
         scene.tweens.add({ targets: ring, scaleX: 1, scaleY: 1, alpha: 0, duration: 320, onComplete: () => ring.destroy() });
         for (const foe of this.foeList()) {
-          if (Phaser.Math.Distance.Between(player.x, player.y, foe.x, foe.y) <= radius) foe.takeDamage(b.amount ?? 20);
+          if (Phaser.Math.Distance.Between(player.x, player.y, foe.x, foe.y) <= radius) Fighter.dealEffect(foe, b.amount ?? 20);
         }
         break;
       }
@@ -532,6 +540,7 @@ export class ItemsKit {
         // A co-op guest's husks are replicas — the host owns their speed.
         if (this.runMode && this.api.foeAuthority === false) break;
         const mult = b.mult ?? 0.7;
+        if (this.api.slowFoe) { this.api.slowFoe(mult, b.durationMs ?? 2000); break; }
         const slowed = this.runMode
           ? this.foeList().filter((f) => Phaser.Math.Distance.Between(player.x, player.y, f.x, f.y) <= RUN_REACH)
           : this.foeList();
@@ -599,7 +608,7 @@ export class ItemsKit {
       if (this.elapsedMs < sear.nextAt) continue;
       sear.nextAt = this.elapsedMs + 500;
       sear.remaining--;
-      if (sear.target.active && sear.target.hp > 0) sear.target.takeDamage(sear.perTick);
+      if (sear.target.active && sear.target.hp > 0) Fighter.dealEffect(sear.target, sear.perTick);
     }
     this.sears = this.sears.filter((s) => s.remaining > 0);
 

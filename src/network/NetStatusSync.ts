@@ -35,7 +35,7 @@ export interface NetStatusEntry {
  */
 const MIRRORED_TIMERS = new Set([
   'molten', 'burning', 'lava-burn', 'oily-burn', 'toxic', 'bleeding', 'sickness',
-  'frozen', 'chicken', 'disarmed', 'silenced', 'chain-bound', 'skewered', 'vibration', 'wrenched',
+  'frozen', 'rime', 'deep-frozen', 'chicken', 'disarmed', 'silenced', 'chain-bound', 'skewered', 'vibration', 'wrenched',
   'confused', 'wandering', 'hallucinating', 'lagging', 'panicked', 'intoxicated', 'unsteady',
   'high-gravity', 'inverted', 'exposed', 'purged', 'venom-rot', 'venom-vuln', 'venom-paralyzed', 'venom-melting', 'heal-block', 'dark-link', 'oily',
   'gold-heart', 'stalked', 'stunned', 'out-of-tune',
@@ -43,7 +43,7 @@ const MIRRORED_TIMERS = new Set([
   'pain-lock', 'pressure-slow', 'grounded', 'astra-slow', 'emotion-depressed', 'air-winded', 'air-shredded',
   'memory-sealed',
   'string-hexed', 'string-snared', 'string-infested',
-  'ink-slip', 'ink-flat',
+  'ink-slip', 'ink-flat', 'gravity-flat', 'shadow-sick',
   'sound-dance', 'sound-dissonant', 'dream-nightmare', 'dream-clawed', 'dream-paralysis', 'turned-around',
   'gas-haze', 'shroomed',
   'arcana-algae', 'arcana-caught',
@@ -80,7 +80,8 @@ const NUMERIC_FIELDS: NetNumericField[] = [
   { i: 'drunk', read: (f) => Math.round(f.drunkenness), apply: (f, v) => { f.drunkenness = Math.max(f.drunkenness, v); }, clear: () => {} },
   // Magic (id `arcana`): the ocean realm's salt thirst, kept at the larger.
   { i: 'arcthirst', read: (f) => Math.round(f.arcanaThirst), apply: (f, v) => { f.arcanaThirst = Math.max(f.arcanaThirst, v); }, clear: () => {} },
-  { i: 'hope', read: (f) => f.hopelessness, apply: (f, v) => { f.hopelessness = Math.max(f.hopelessness, v); }, clear: (f) => { f.hopelessness = 0; } },
+  // Shadow's bar is decided by the Shadow's sim alone (it decays and empties there too): take it as sent.
+  { i: 'hope', read: (f) => f.hopelessness, apply: (f, v) => { f.hopelessness = v; }, clear: (f) => { f.hopelessness = 0; } },
   // Silence F+ Despress: the stack count rides with its own expiry (stacks without a clock
   // would never lapse on the victim's side).
   {
@@ -150,7 +151,6 @@ const NUMERIC_FIELDS: NetNumericField[] = [
   // Venom's Disintegrating: the vulnerability stacks that ride with the `venom-vuln` timer.
   { i: 'vvs', read: (f) => f.venomVulnStacks, apply: (f, v) => { f.venomVulnStacks = v; }, clear: (f) => { f.venomVulnStacks = 0; } },
   // Wood's Taint: permanent, decided on the ent's sim; a mirror only ever raises it.
-  { i: 'wtnt', read: (f) => f.woodTainted, apply: (f, v) => { f.woodTainted = Math.max(f.woodTainted, v); }, clear: () => {} },
   // Pressure Point's PainLock: what each cast costs rides with the timer above (a lock with no
   // price would jolt nothing). The slow's strength likewise.
   { i: 'plkd', read: (f) => f.painLockDamage, apply: (f, v) => { f.painLockDamage = Math.max(f.painLockDamage, v); }, clear: (f) => { f.painLockDamage = 0; } },

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import { Projectile } from '../../combat/Projectile';
 import type { CastContext } from '../Ability';
@@ -100,8 +100,10 @@ export interface ArcanaHost {
   targetsOf(owner: Owner): Fighter[];
   nearestTarget(owner: Owner, x: number, y: number, within?: number): Fighter | null;
   bodyR(f: Fighter): number;
-  hurt(owner: Owner, t: Fighter, dmg: number, x: number, y: number): number;
-  aoe(owner: Owner, x: number, y: number, r: number, dmg: number, opts?: { stunMs?: number; push?: number }): void;
+  hurt(owner: Owner, t: Fighter, dmg: number, x: number, y: number, dot?: boolean): number;
+  /** A blast radius as this side's splash charms make it. Wrap once, for the hit and the art. */
+  splash(owner: Owner, r: number): number;
+  aoe(owner: Owner, x: number, y: number, r: number, dmg: number, opts?: { stunMs?: number; push?: number; dot?: boolean }): void;
   stun(owner: Owner, t: Fighter, ms: number): void;
   push(f: Fighter, vx: number, vy: number, ms: number): void;
   place(f: Fighter, x: number, y: number, hold?: boolean): void;
@@ -261,15 +263,17 @@ export class ArcanaKit implements KitModule, ArcanaHost {
   }
 
   /** Every non-projectile Magic hit goes through here — and only on the sim that decides it. */
-  hurt(owner: Owner, t: Fighter, dmg: number, x: number, y: number): number {
+  splash(owner: Owner, r: number): number { return splashOf(this.fighter(owner), r); }
+
+  hurt(owner: Owner, t: Fighter, dmg: number, x: number, y: number, dot = false): number {
     if (!this.simulates(owner) || !this.alive(t) || dmg <= 0) return 0;
     t.lastIncomingDamage = 0;
-    t.takeDamage(Math.max(1, Math.round(dmg)), { source: this.fighter(owner), sourceX: x, sourceY: y });
+    t.takeDamage(Math.max(1, Math.round(dmg)), { source: this.fighter(owner), sourceX: x, sourceY: y, dot });
     return Math.max(0, t.lastIncomingDamage);
   }
 
   /** A blast: the foes inside (algae makes them bigger), plus the other side's familiar and plants. */
-  aoe(owner: Owner, x: number, y: number, r: number, dmg: number, opts: { stunMs?: number; push?: number } = {}): void {
+  aoe(owner: Owner, x: number, y: number, r: number, dmg: number, opts: { stunMs?: number; push?: number; dot?: boolean } = {}): void {
     if (!this.simulates(owner)) return;
     for (const t of this.targetsOf(owner)) {
       const d = Math.hypot(t.x - x, t.y - y);
@@ -279,7 +283,7 @@ export class ArcanaKit implements KitModule, ArcanaHost {
       if (d <= r + br) k = ext > 0 ? 1.5 : 1;
       else if (ext > 0 && d <= r + br + ext) k = 1;
       if (k <= 0) continue;
-      this.hurt(owner, t, dmg * k, x, y);
+      this.hurt(owner, t, dmg * k, x, y, opts.dot);
       if (opts.stunMs) this.stun(owner, t, opts.stunMs);
       if (opts.push) {
         const a = Math.atan2(t.y - y, t.x - x);

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import type { SummonPurgeTarget } from '../../combat/SummonPurge';
@@ -1952,14 +1952,15 @@ export class PaperKit implements SummonPurgeTarget {
     const x = Phaser.Math.Clamp(pl.x, this.left, this.right);
     const y = Phaser.Math.Clamp(pl.y, this.top, this.bottom);
     pl.drilled.length = 0;
+    const r = splashOf(this.fighter(pl.owner), DRILL_AOE_R);
 
     for (const t of this.targetsOf(pl.owner)) {
-      if (Phaser.Math.Distance.Between(x, y, t.x, t.y) > DRILL_AOE_R + 8 * t.sizeMult) continue;
+      if (Phaser.Math.Distance.Between(x, y, t.x, t.y) > r + 8 * t.sizeMult) continue;
       t.takeDamage(DRILL_AOE_DAMAGE);
       this.api.spawnHitFlash(t.x, t.y, this.col(pl.owner)(PAP.crease));
     }
-    this.fx(pl.owner).ripple(x, y, 10, DRILL_AOE_R, 380, 10, PAP.crease);
-    this.fx(pl.owner).shred(x, y, 12, DRILL_AOE_R * 0.7, 460, 10);
+    this.fx(pl.owner).ripple(x, y, 10, r, 380, 10, PAP.crease);
+    this.fx(pl.owner).shred(x, y, 12, r * 0.7, 460, 10);
     this.api.showFloatingText(x, y - 40, '✈️ CRASH', this.hex(PAP.crease));
     Sfx.playAt('explosion-small', x, { volume: 0.75, rate: 1.2 });
   }
@@ -2074,7 +2075,7 @@ export class PaperKit implements SummonPurgeTarget {
    * for a debuff that is free damage attached to a hit you already landed.
    */
   private applyBleed(owner: Owner, t: Fighter, ms = BLEED_MS): void {
-    const until = this.now + ms;
+    const until = this.now + ms * t.statusDurMult;
     const prev = this.bleeds.get(t);
     this.bleeds.set(t, {
       owner,
@@ -2096,7 +2097,7 @@ export class PaperKit implements SummonPurgeTarget {
       if (time < b.nextTickAt) continue;
       b.nextTickAt = time + BLEED_TICK_MS;
       const dmg = Math.max(1, Math.round(t.hp * BLEED_FRACTION));
-      t.takeDamage(dmg);
+      t.takeDamage(dmg, { dot: true });
       this.fx(b.owner).splat(t.x, t.y + 8, 14, PAP.blood);
     }
   }
@@ -2243,7 +2244,8 @@ export class PaperKit implements SummonPurgeTarget {
       if (time < b.landsAt) continue;
 
       this.fx(b.owner).beam(b.x, b.y - 260, b.x, b.y, 8, 200, 12);
-      this.fx(b.owner).detonation(b.x, b.y, BOMB_R, 520, 12);
+      const r = splashOf(this.fighter(b.owner), BOMB_R);
+      this.fx(b.owner).detonation(b.x, b.y, r, 520, 12);
       // Every beam still gets its own light and crater; only the audio is thinned.
       if (time - this.lastBombSfxAt >= BOMB_SFX_GAP_MS) {
         this.lastBombSfxAt = time;
@@ -2251,7 +2253,7 @@ export class PaperKit implements SummonPurgeTarget {
       }
 
       for (const t of this.targetsOf(b.owner)) {
-        if (Phaser.Math.Distance.Between(b.x, b.y, t.x, t.y) > BOMB_R + 8 * t.sizeMult) continue;
+        if (Phaser.Math.Distance.Between(b.x, b.y, t.x, t.y) > r + 8 * t.sizeMult) continue;
         t.takeDamage(BOMB_DAMAGE);
         this.noteClimaxKill(b.owner, t);
         this.api.spawnHitFlash(t.x, t.y, this.col(b.owner)(PAP.beam));
@@ -2316,11 +2318,12 @@ export class PaperKit implements SummonPurgeTarget {
   private updateTrails(time: number): void {
     for (let i = this.trails.length - 1; i >= 0; i--) {
       const tr = this.trails[i];
+      const r = splashOf(this.fighter(tr.owner), TRAIL_R);
       for (const t of this.targetsOf(tr.owner)) {
-        if (Phaser.Math.Distance.Between(tr.x, tr.y, t.x, t.y) > TRAIL_R + 6 * t.sizeMult) continue;
+        if (Phaser.Math.Distance.Between(tr.x, tr.y, t.x, t.y) > r + 6 * t.sizeMult) continue;
         if (time < (tr.gate.get(t) ?? 0)) continue;
         tr.gate.set(t, time + TRAIL_TICK_MS);
-        t.takeDamage(TRAIL_DAMAGE);
+        t.takeDamage(TRAIL_DAMAGE, { dot: true });
         this.noteClimaxKill(tr.owner, t);
         this.api.spawnHitFlash(t.x, t.y, this.col(tr.owner)(PAP.flame));
       }
@@ -2615,12 +2618,12 @@ export class PaperKit implements SummonPurgeTarget {
 
     for (const b of this.bombs) {
       const k = Phaser.Math.Clamp(1 - (b.landsAt - this.now) / BOMB_ARM_MS, 0, 1);
-      targetRing(g, this.col(b.owner), b.x, b.y, BOMB_R, k, 1, { seed: b.seed });
+      targetRing(g, this.col(b.owner), b.x, b.y, splashOf(this.fighter(b.owner), BOMB_R), k, 1, { seed: b.seed });
     }
 
     for (const tr of this.trails) {
       const life = Phaser.Math.Clamp((tr.diesAt - this.now) / TRAIL_LIFE_MS, 0, 1);
-      burningScrap(g, this.col(tr.owner), tr.x, tr.y, TRAIL_R * (0.6 + life * 0.4), life,
+      burningScrap(g, this.col(tr.owner), tr.x, tr.y, splashOf(this.fighter(tr.owner), TRAIL_R) * (0.6 + life * 0.4), life,
         0.5 + life * 0.5, { seed: tr.seed, t: this.vizT });
     }
 

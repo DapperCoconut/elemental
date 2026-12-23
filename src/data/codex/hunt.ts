@@ -141,13 +141,15 @@ const hunt: ElementCodex = {
     'hunt-grenade': {
       basics:
         'Throws a grenade that flies 500 px/s, stops dead at a fixed 145px whatever the cursor '
-        + 'distance, and detonates 3 seconds after the throw for 35 damage within 130px. Nothing shortens '
-        + 'the fuse and nothing sets it off early. 6s cooldown, and it reloads the crossbow.',
-      cast: 'R toward the cursor. The throw is a fixed 145px whatever the cursor distance.',
+        + 'distance, and detonates for 35 damage within 130px. The pin comes out when you press R and the '
+        + '3-second fuse starts then: hold R to cook it and it flies with only what is left. Hold the full '
+        + '3 seconds and it goes off in your hand, hitting you as well. 6s cooldown, paid on the throw, and it reloads the crossbow.',
+      cast: 'Press R to pull the pin, release to throw toward the cursor. Holding cooks the fuse; the throw is a fixed 145px whatever the cursor distance.',
       effects: [
         { tag: 'damage', label: 'Detonation', detail: '35 damage to everything within 130px of where it settled.' },
         { tag: 'area', label: 'The throw', detail: 'Flies at 500 px/s, stops dead at 145px from where you stood, and spins while airborne.' },
-        { tag: 'utility', label: 'The fuse', detail: '3s from the throw, always. Nothing shortens it and nothing sets it off early.' },
+        { tag: 'utility', label: 'Cooking', detail: 'The 3s fuse starts when you press R. Hold to burn it down in hand so it lands closer to going off; a tap throws a full fuse.' },
+        { tag: 'damage', label: 'Cooked too long', detail: 'Hold R for the whole 3s and it explodes where you stand: 35 to everything in 130px, you included.' },
         { tag: 'utility', label: 'Availability', detail: '6s cooldown, and it reloads the crossbow.' },
       ],
       upgrade: {

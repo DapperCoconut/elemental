@@ -12,7 +12,7 @@ import {
 import { BaseAvatar } from './ElementVisuals';
 import {
   ABSTRACT_COMBINED_ELEMENTS, ABSTRACT_ELEMENTS, COMBINED_ELEMENTS, DIVINE_ELEMENTS, ELEMENTS, type ElementDef,
-  TEST_ELEMENTS, UNSTABLE_ELEMENTS, VAULT_ELEMENTS,
+  MINE_ELEMENTS, QUEST_ELEMENTS, TEST_ELEMENTS, UNSTABLE_ELEMENTS, VAULT_ELEMENTS,
 } from '../../data/ElementRoster';
 
 type Body = Phaser.Physics.Arcade.Body;
@@ -161,7 +161,7 @@ function wishRoster(): ElementDef[] {
   const out: ElementDef[] = [];
   for (const d of [
     ...ELEMENTS, ...COMBINED_ELEMENTS, ...ABSTRACT_ELEMENTS, ...ABSTRACT_COMBINED_ELEMENTS, ...DIVINE_ELEMENTS,
-    ...VAULT_ELEMENTS, ...UNSTABLE_ELEMENTS, ...TEST_ELEMENTS,
+    ...VAULT_ELEMENTS, ...UNSTABLE_ELEMENTS, ...QUEST_ELEMENTS, ...MINE_ELEMENTS, ...TEST_ELEMENTS,
   ]) {
     if (seen.has(d.id)) continue;
     seen.add(d.id);

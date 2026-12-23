@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Ability } from '../../elements/Ability';
-import { MUTATIONS } from '../../data/Mutations';
+import { mutationLevel, sortedBuild } from '../../data/MutationTree';
 import type { CityLoadoutApi } from './CityDraft';
 
 const FONT = '"Arial Black", "Segoe UI Black", Impact, sans-serif';
@@ -8,7 +8,7 @@ const FONT = '"Arial Black", "Segoe UI Black", Impact, sans-serif';
 /**
  * The two pieces of City HUD both sides of a co-op run draw for themselves:
  * a seal over every tray card whose key hasn't been drafted yet, and the
- * player's own drafted mutations as a row of emoji under the shard count.
+ * player's own mutation level and nodes as a row of emoji under the shard count.
  */
 export class CityHud {
   private sealG: Phaser.GameObjects.Graphics;
@@ -22,7 +22,7 @@ export class CityHud {
     }).setOrigin(1, 0).setDepth(25);
   }
 
-  paint(loadout: CityLoadoutApi | null, tray: Ability[], curses: Array<{ id: string; starred: boolean }>): void {
+  paint(loadout: CityLoadoutApi | null, tray: Ability[], mutations: string[]): void {
     const g = this.sealG;
     g.clear();
     if (loadout) {
@@ -47,11 +47,7 @@ export class CityHud {
         t.setVisible(true).setPosition(x, y);
       });
     }
-    const marks = curses.map(({ id, starred }) => {
-      const m = MUTATIONS.find((d) => d.id === id);
-      return `${starred ? '★' : ''}${m?.emoji ?? '?'}`;
-    });
-    this.curseLabel.setText(marks.length ? `🧬 ${marks.join(' ')}` : '');
+    this.curseLabel.setText(mutations.length ? `🧬 ${mutationLevel(mutations)}  ${sortedBuild(mutations).slice(0, 10).map((n) => n.emoji).join(' ')}` : '');
   }
 
   destroy(): void {

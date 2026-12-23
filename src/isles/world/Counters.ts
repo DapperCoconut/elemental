@@ -3,13 +3,17 @@ import { FONT_DISPLAY, FONT_UI, FONT_MONO } from '../../ui';
 import { Sfx } from '../../audio';
 import { describeEffect } from '../../data/Items';
 import * as Save from '../IslesSave';
-import { MAX_CHARMS } from '../IslesSave';
+import { MAX_ITEMS } from '../IslesSave';
 import { isCheatMode } from '../../data/Cheats';
 import {
   getShop, getBakery, getIsleItem, boats, dockUpgrades, getUber, getRod, ISLES, ALL_ISLE_IDS, routeOpen, getIsle, PINNACLE,
   meteorArea, getMeteor,
 } from '../IslesRegistry';
-import type { IsleItemDef } from '../IslesTypes';
+import type { CourtDef, IsleItemDef } from '../IslesTypes';
+import { charmPrice, courtCharms } from '../../data/charms/CharmDefs';
+import { grantCharm, ownsCharm } from '../../data/charms/CharmSave';
+import { describeCharm } from '../../data/charms/CharmTypes';
+import { drawRune } from '../../ui/charms/RuneArt';
 import * as Quests from '../systems/Quests';
 import { woodButton, onRightClick, onWheel } from './IslesUi';
 
@@ -25,6 +29,8 @@ const Z = 31000;
 
 export interface Row {
   icon: string;
+  /** A drawn icon in place of the glyph, centred on (x, y) with half height `r`. */
+  draw?: (g: Phaser.GameObjects.Graphics, x: number, y: number, r: number) => void;
   name: string;
   /** Right-aligned price / status. */
   right: string;
@@ -199,7 +205,8 @@ export class LedgerPanel {
         this.render();
       });
       this.root.add([hov, zone]); this.dyn.push(hov, zone);
-      txt(x + 30, ry + 7, `${r.icon}  ${r.name}`, { fontFamily: FONT_UI, fontSize: '16px', color: r.dim ? '#7a6050' : '#f2e2c8' });
+      if (r.draw) r.draw(g, x + 42, ry + rowH / 2 - 2, 14);
+      txt(x + (r.draw ? 64 : 30), ry + 7, r.draw ? r.name : `${r.icon}  ${r.name}`, { fontFamily: FONT_UI, fontSize: '16px', color: r.dim ? '#7a6050' : '#f2e2c8' });
       txt(x + 18 + listW - 12, ry + 8, r.right, { fontFamily: FONT_MONO, fontSize: '14px', color: r.rightColor ?? '#ffd27a' }).setOrigin(1, 0);
     });
     if (rows.length > visible) {
@@ -220,8 +227,10 @@ export class LedgerPanel {
     const dx = x + listW + 40, dw = w - listW - 60;
     g.fillStyle(0x1a100a, 1); g.fillRoundedRect(dx - 8, listY, dw + 8, h - 150, 12);
     if (r) {
-      txt(dx + 6, listY + 12, `${r.icon} ${r.name}`, { fontFamily: FONT_DISPLAY, fontSize: '18px', color: '#ffe2b0', wordWrap: { width: dw - 12 } });
-      txt(dx + 6, listY + 46, r.detail.join('\n'), { fontFamily: FONT_UI, fontSize: '14px', color: '#e2ccaa', wordWrap: { width: dw - 16 }, lineSpacing: 5 });
+      const top = r.draw ? 96 : 0;
+      if (r.draw) r.draw(g, dx + dw / 2, listY + 54, 38);
+      txt(dx + 6, listY + 12 + top, `${r.icon} ${r.name}`.trim(), { fontFamily: FONT_DISPLAY, fontSize: '18px', color: '#ffe2b0', wordWrap: { width: dw - 12 } });
+      txt(dx + 6, listY + 46 + top, r.detail.join('\n'), { fontFamily: FONT_UI, fontSize: '14px', color: '#e2ccaa', wordWrap: { width: dw - 16 }, lineSpacing: 5 });
       if (r.verb) btn(dx + dw / 2, y + h - 70, 240, 40, r.verb, () => this.act(), 16);
     }
     txt(x + 22, y + h - 26, 'Click to pick · click again or the button to act · wheel scrolls · right-click or ✕ to leave', { fontFamily: FONT_UI, fontSize: '12px', color: '#8a6a4a' });
@@ -235,7 +244,7 @@ export class LedgerPanel {
 
 export function itemDetail(it: IsleItemDef): string[] {
   const kind = {
-    charm: `Charm — equip up to ${MAX_CHARMS}, kept forever`,
+    item: it.relic ? `Relic — never used up. Wear up to ${MAX_ITEMS} items or relics` : `Item — wear up to ${MAX_ITEMS}. Used up by the fight you win with it`,
     food: 'Meal — eaten before your next fight',
     artifact: 'Artifact — one equipped at a time',
     fish: 'Fish — sell it, cook it, or eat it raw',
@@ -246,6 +255,7 @@ export function itemDetail(it: IsleItemDef): string[] {
   const out = [kind, '', `“${it.flavor}”`, ''];
   if (it.effect) out.push(...describeEffect(it.effect).map((l) => `• ${l}`));
   for (const l of it.scriptText ?? []) out.push(`• ${l}`);
+  if (it.scriptText?.length && it.potency) out.push(`• Its damage, healing and boosts land ${Math.round((it.potency - 1) * 100)}% stronger than listed`);
   if (it.kind === 'rod') {
     const r = getRod(it.id);
     if (r) out.push(`• Fishes: ${r.kinds.join(', ')}`, `• Control ×${r.control}`);
@@ -253,7 +263,7 @@ export function itemDetail(it: IsleItemDef): string[] {
   return out;
 }
 
-const owned = (it: IsleItemDef): boolean => (it.kind === 'charm' || it.kind === 'artifact' || it.kind === 'rod') && Save.count(it.id) > 0;
+const owned = (it: IsleItemDef): boolean => ((it.kind === 'item' && !!it.relic) || it.kind === 'artifact' || it.kind === 'rod') && Save.count(it.id) > 0;
 
 function buyRow(it: IsleItemDef, onBought?: () => void): Row {
   const have = Save.count(it.id);
@@ -284,7 +294,7 @@ function sellRows(): Row[] {
   for (const [id, n] of Object.entries(s.inv)) {
     const it = getIsleItem(id);
     if (!it || !it.sell || n <= 0) continue;
-    if (it.kind === 'charm' || it.kind === 'artifact' || it.kind === 'rod') continue;
+    if (it.kind === 'item' || it.kind === 'artifact' || it.kind === 'rod') continue;
     rows.push({
       icon: it.emoji, name: `${it.name}  ×${n}`, right: `+${it.sell} 🪙`, rightColor: '#9dffb0',
       detail: itemDetail(it), verb: 'SELL ONE',
@@ -299,13 +309,35 @@ function sellRows(): Row[] {
   return rows;
 }
 
-export function openShop(p: LedgerPanel, shopId: string, accent: number, onClose?: () => void): boolean {
+/** The two charms this court cuts, in its own element's signs. */
+function charmRows(court: CourtDef): Row[] {
+  const price = charmPrice(court.tier);
+  return courtCharms(court.id).map((c) => {
+    const mine = ownsCharm(c.id);
+    return {
+      icon: '', draw: (g, x, y, r) => drawRune(g, c, x, y, r), name: c.name,
+      right: mine ? 'OWNED' : `${price} 🪙`, rightColor: mine ? '#9dffb0' : Save.S().coins >= price ? '#ffd27a' : '#c86a5a',
+      detail: [`${c.category[0].toUpperCase()}${c.category.slice(1)} charm — yours for good`, '', ...describeCharm(c.base).map((l) => `• ${l}`), '', 'Ascended:', ...describeCharm(c.greater).map((l) => `• ${l}`), '', 'Set it in your crest (C).'],
+      verb: mine ? null : 'BUY', dim: mine,
+      act: () => {
+        if (mine) return null;
+        if (!Save.spendCoins(price)) { Sfx.play('ui-denied'); return 'Not enough coins.'; }
+        grantCharm(c.id);
+        Sfx.play('charm-slam');
+        return `Bought the ${c.name}.`;
+      },
+    };
+  });
+}
+
+export function openShop(p: LedgerPanel, shopId: string, accent: number, onClose?: () => void, court?: CourtDef): boolean {
   const shop = getShop(shopId);
   if (!shop) return false;
   const tabs: Tab[] = [{
     label: 'BUY',
     rows: () => shop.stock.map((id) => getIsleItem(id)).filter((x): x is IsleItemDef => !!x).map((it) => buyRow(it)),
   }];
+  if (court) tabs.push({ label: 'CHARMS', rows: () => charmRows(court) });
   tabs.push({ label: 'SELL', rows: sellRows });
   p.open(shop.name, tabs, accent, onClose);
   return true;

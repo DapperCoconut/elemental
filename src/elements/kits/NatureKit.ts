@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import type { Projectile } from '../../combat/Projectile';
 import type { CastContext } from '../Ability';
@@ -357,10 +357,10 @@ export class NatureKit implements KitModule {
   }
 
   /** Every Nature hit goes through here — and only on the sim that decides it. */
-  private hurt(owner: Owner, t: Fighter, dmg: number, x: number, y: number): number {
+  private hurt(owner: Owner, t: Fighter, dmg: number, x: number, y: number, dot = false): number {
     if (!this.simulates(owner) || !this.alive(t) || dmg <= 0) return 0;
     t.lastIncomingDamage = 0;
-    t.takeDamage(Math.max(1, Math.round(dmg)), { source: this.fighter(owner), sourceX: x, sourceY: y });
+    t.takeDamage(Math.max(1, Math.round(dmg)), { source: this.fighter(owner), sourceX: x, sourceY: y, dot });
     return Math.max(0, t.lastIncomingDamage);
   }
 
@@ -544,7 +544,7 @@ export class NatureKit implements KitModule {
         }
         if (dmg > 0) {
           s.thornTickAt.set(t, now + THORN_TICK_MS);
-          this.hurt(owner, t, dmg, t.x, t.y);
+          this.hurt(owner, t, dmg, t.x, t.y, true);
         }
       }
     }
@@ -1073,7 +1073,7 @@ export class NatureKit implements KitModule {
         const k = ap.lava++;
         const x = ap.vx + (k - 1) * 46 + (Math.random() - 0.5) * 20;
         const y = ap.vy + 70 + k * 46;
-        this.pools.push({ owner: ap.owner, x, y, r: LAVA_R, born: now, until: ap.born + APOC_MS + LAVA_LINGER_MS, dmg: LAVA_DMG, seed: Math.random() });
+        this.pools.push({ owner: ap.owner, x, y, r: splashOf(this.fighter(ap.owner), LAVA_R), born: now, until: ap.born + APOC_MS + LAVA_LINGER_MS, dmg: LAVA_DMG, seed: Math.random() });
         this.sfx(ap.owner, 'sizzle', x, 0.8, 0.4);
       }
       if (age >= CHUNK_FROM && now >= ap.nextChunkAt) {
@@ -1090,7 +1090,7 @@ export class NatureKit implements KitModule {
       this.sfx(s.owner, 'thunder', s.x, 1 + Math.random() * 0.3, 0.45);
       this.sfx(s.owner, 'zap', s.x, 1, 0.3);
       for (const t of this.targetsOf(s.owner)) {
-        if (Math.hypot(t.x - s.x, t.y - s.y) <= STRIKE_R + this.bodyR(t) * 0.5) this.hurt(s.owner, t, STRIKE_DMG, s.x, s.y);
+        if (Math.hypot(t.x - s.x, t.y - s.y) <= splashOf(this.fighter(s.owner), STRIKE_R) + this.bodyR(t) * 0.5) this.hurt(s.owner, t, STRIKE_DMG, s.x, s.y);
       }
     }
     this.strikes = this.strikes.filter((s) => !s.done || now - s.at < STRIKE_FLASH_MS);
@@ -1099,13 +1099,13 @@ export class NatureKit implements KitModule {
       const c = this.chunks[i];
       if (now - c.born < CHUNK_FLIGHT_MS) continue;
       this.chunks.splice(i, 1);
-      this.puff(c.tx, c.ty, CHUNK_R, NT.lava, 500);
+      this.puff(c.tx, c.ty, splashOf(this.fighter(c.owner), CHUNK_R), NT.lava, 500);
       this.sfx(c.owner, 'explosion-medium', c.tx, 1.1, 0.4);
       this.shake(120, 0.005);
       for (const t of this.targetsOf(c.owner)) {
-        if (Math.hypot(t.x - c.tx, t.y - c.ty) <= CHUNK_R + this.bodyR(t) * 0.5) this.hurt(c.owner, t, CHUNK_DMG, c.tx, c.ty);
+        if (Math.hypot(t.x - c.tx, t.y - c.ty) <= splashOf(this.fighter(c.owner), CHUNK_R) + this.bodyR(t) * 0.5) this.hurt(c.owner, t, CHUNK_DMG, c.tx, c.ty);
       }
-      this.pools.push({ owner: c.owner, x: c.tx, y: c.ty, r: CHUNK_POOL_R, born: now, until: now + CHUNK_POOL_MS, dmg: LAVA_DMG - 1, seed: Math.random() });
+      this.pools.push({ owner: c.owner, x: c.tx, y: c.ty, r: splashOf(this.fighter(c.owner), CHUNK_POOL_R), born: now, until: now + CHUNK_POOL_MS, dmg: LAVA_DMG - 1, seed: Math.random() });
     }
     this.quakes = this.quakes.filter((q) => now - q.born < QUAKE_LIFE_MS);
     this.pools = this.pools.filter((p) => now < p.until);
@@ -1127,7 +1127,7 @@ export class NatureKit implements KitModule {
           if (Math.hypot(t.x - p.x, (t.y - p.y) * 1.4) <= p.r + this.bodyR(t) * 0.3) lava = Math.max(lava, p.dmg);
         }
         dmg += lava;
-        if (dmg > 0) this.hurt(owner, t, dmg, t.x, t.y);
+        if (dmg > 0) this.hurt(owner, t, dmg, t.x, t.y, true);
       }
     }
   }
@@ -1280,9 +1280,9 @@ export class NatureKit implements KitModule {
       drawThorn(gg, this.col(th.owner), th.x, th.y, this.thornR(th), age / THORN_GROW_MS, th.power, th.seed, fade);
     }
     for (const s of this.strikes) {
-      if (!s.done) drawStrikeWarn(gg, s.x, s.y, STRIKE_R, 1 - (s.at - now) / STRIKE_WARN_MS);
+      if (!s.done) drawStrikeWarn(gg, s.x, s.y, splashOf(this.fighter(s.owner), STRIKE_R), 1 - (s.at - now) / STRIKE_WARN_MS);
     }
-    for (const c of this.chunks) drawChunkWarn(gg, this.col(c.owner), c.tx, c.ty, CHUNK_R, (now - c.born) / CHUNK_FLIGHT_MS);
+    for (const c of this.chunks) drawChunkWarn(gg, this.col(c.owner), c.tx, c.ty, splashOf(this.fighter(c.owner), CHUNK_R), (now - c.born) / CHUNK_FLIGHT_MS);
 
     // Animals, back to front.
     const bodies: Array<{ y: number; draw: () => void }> = [];
@@ -1337,7 +1337,7 @@ export class NatureKit implements KitModule {
       drawMagmaChunk(sg, this.col(c.owner), x, y, 9, c.spin + k * 9);
     }
     for (const s of this.strikes) {
-      if (s.done) drawLightning(sg, s.x, s.y, b.top - 10, STRIKE_R, (now - s.at) / STRIKE_FLASH_MS, s.seed);
+      if (s.done) drawLightning(sg, s.x, s.y, b.top - 10, splashOf(this.fighter(s.owner), STRIKE_R), (now - s.at) / STRIKE_FLASH_MS, s.seed);
     }
     // Sunbeams.
     for (const owner of BOTH) {

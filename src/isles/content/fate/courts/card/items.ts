@@ -384,7 +384,7 @@ const jokerSurprise: ItemScriptFactory = (ctx) => {
 
 export const CARD_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_ACE, name: 'Ace up the Sleeve', emoji: '♠️', kind: 'charm', price: 520, isle: ISLE,
+    id: CHARM_ACE, name: 'Ace up the Sleeve', emoji: '♠️', kind: 'item', price: 520, isle: ISLE,
     flavor: 'An ace of spades sewn into a cuff on a loop of silk. Every sharp on the Rail keeps one. Most never play it.',
     script: CHARM_ACE,
     scriptText: [
@@ -393,7 +393,7 @@ export const CARD_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_DIE, name: 'Lucky Die', emoji: '🎲', kind: 'charm', price: 680, isle: ISLE,
+    id: CHARM_DIE, name: 'Lucky Die', emoji: '🎲', kind: 'item', price: 680, isle: ISLE,
     flavor: 'An ivory die, true-weighted, the one pip on its ace inked red. Corvina swears it has never been loaded. It has.',
     script: CHARM_DIE,
     scriptText: [
@@ -402,7 +402,7 @@ export const CARD_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_WEIGHT, name: 'Paperweight Brooch', emoji: '🔮', kind: 'charm', price: 420, isle: ISLE,
+    id: CHARM_WEIGHT, name: 'Paperweight Brooch', emoji: '🔮', kind: 'item', price: 420, isle: ISLE,
     flavor: 'A millefiori dome no bigger than a thumbnail, made by Bertil Weight for a child whose house blew down.',
     effect: { maxHp: 5 },
     script: CHARM_WEIGHT,
@@ -412,7 +412,7 @@ export const CARD_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_HAND, name: 'Gambler\'s Hand', emoji: '🃏', kind: 'charm', price: 980, isle: ISLE,
+    id: CHARM_HAND, name: 'Gambler\'s Hand', emoji: '🃏', kind: 'item', price: 980, isle: ISLE,
     flavor: 'A glove with three cards stitched into its palm, red, red, black. It belonged to a man who never folded.',
     script: CHARM_HAND,
     scriptText: [

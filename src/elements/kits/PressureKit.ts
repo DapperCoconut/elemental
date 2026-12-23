@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter, DamageOpts } from '../../entities/Fighter';
+import { Fighter, DamageOpts, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import { Sfx } from '../../audio';
@@ -436,9 +436,10 @@ export class PressureKit {
       }
     }
     if (depress) {
-      this.fx(owner).steamBurst(t.x, t.y, DEPRESS_STEAM_R);
+      const steamR = splashOf(f, DEPRESS_STEAM_R);
+      this.fx(owner).steamBurst(t.x, t.y, steamR);
       for (const o of this.targetsOf(owner)) {
-        if (Phaser.Math.Distance.Between(o.x, o.y, t.x, t.y) > DEPRESS_STEAM_R + this.bodyR(o)) continue;
+        if (Phaser.Math.Distance.Between(o.x, o.y, t.x, t.y) > steamR + this.bodyR(o)) continue;
         o.takeDamage(DEPRESS_STEAM_DMG, { source: f, sourceX: t.x, sourceY: t.y });
         this.slow(o, DEPRESS_SLOW_MULT, DEPRESS_SLOW_MS);
       }
@@ -769,7 +770,7 @@ export class PressureKit {
   private resolveSlam(owner: Owner, p: number): void {
     const f = this.fighter(owner);
     const over = Math.max(0, p - MAX_PRESSURE);
-    const R = (p >= 50 ? SLAM_R_50 : SLAM_R) * (1 + over / 250);
+    const R = splashOf(f, (p >= 50 ? SLAM_R_50 : SLAM_R) * (1 + over / 250));
     this.avatar(owner)?.setHold(null);
     this.avatar(owner)?.play('slam', Math.PI / 2);
     this.fx(owner).slam(f.x, f.y + 6, R, p);

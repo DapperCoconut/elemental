@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { BaseAvatar } from '../elements/kits/ElementVisuals';
 import { makeElementAvatar, elementBodyTexture } from '../elements/kits/ElementAvatars';
-import type { HuskVariantDef } from './HuskVariants';
+import { JOURNEY_BODILESS, type HuskVariantDef } from './HuskVariants';
 import type { Husk } from './Husk';
 
 /**
@@ -141,7 +141,7 @@ export function deadBodyTexture(scene: Phaser.Scene, elementId: string): string 
 
 /** Can this variant rise as a dead element player? */
 function wearsBody(v: HuskVariantDef): boolean {
-  return !v.isBoss && !v.bossKind && !v.id.startsWith('boss-') && v.id !== 'corrupt-kin';
+  return !v.isBoss && !v.bossKind && !v.id.startsWith('boss-') && v.id !== 'corrupt-kin' && !JOURNEY_BODILESS.has(v.id);
 }
 
 export class HuskLook {

@@ -15,7 +15,7 @@ import { DepthsAvatar } from './DepthsVisuals';
 import { DreamAvatar } from './DreamVisuals';
 import { EarthAvatar } from './EarthVisuals';
 import { EchoAvatar } from './EchoVisuals';
-import { ElectricityAvatar } from './ElectricityVisuals';
+import { ElectricityAvatar } from './ElectricityRoman';
 import { FateAvatar } from './FateVisuals';
 import { FireAvatar } from './FireVisuals';
 import { FortuneAvatar } from './FortuneVisuals';
@@ -55,7 +55,7 @@ import { CodeAvatar } from './CodeVisuals';
 import { SignalAvatar } from './SignalVisuals';
 import { MercuryAvatar } from './MercuryVisuals';
 import { EconomyAvatar } from './EconomyVisuals';
-import { SugarAvatar } from './SugarVisuals';
+import { PainAvatar } from './PainVisuals';
 import { AdrenalineAvatar } from './AdrenalineVisuals';
 import { AlkalineAvatar } from './AlkalineVisuals';
 import { ForsakeAvatar } from './ForsakeVisuals';
@@ -220,7 +220,7 @@ const ELEMENT_AVATARS: Record<string, ElementAvatarFactory> = {
   signal: (s, t) => new SignalAvatar(s, t),
   mercury: (s, t) => new MercuryAvatar(s, t),
   economy: (s, t) => new EconomyAvatar(s, t),
-  sugar: (s, t) => new SugarAvatar(s, t),
+  sugar: (s, t) => new PainAvatar(s, t),
   adrenaline: (s, t) => new AdrenalineAvatar(s, t),
   forsake: (s, t) => new ForsakeAvatar(s, t),
   alkaline: (s, t) => new AlkalineAvatar(s, t),
@@ -332,7 +332,7 @@ const AVATAR_CLASSES: Record<string, abstract new (...args: never[]) => BaseAvat
   signal: SignalAvatar,
   mercury: MercuryAvatar,
   economy: EconomyAvatar,
-  sugar: SugarAvatar,
+  sugar: PainAvatar,
   adrenaline: AdrenalineAvatar,
   forsake: ForsakeAvatar,
   alkaline: AlkalineAvatar,

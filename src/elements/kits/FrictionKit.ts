@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter, DamageOpts } from '../../entities/Fighter';
+import { Fighter, DamageOpts, splashOf } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
 import { BaseAvatar } from './ElementVisuals';
@@ -781,7 +781,7 @@ export class FrictionKit implements KitModule {
     this.sfx(owner, 'sparkle', x, 0.7, 0.5);
     this.api.scene.cameras.main.shake(110, 0.004);
     const b = this.api.bounds;
-    this.hitCircle(owner, x, y, CORNER_R, CORNER_DMG, (t) => {
+    this.hitCircle(owner, x, y, splashOf(this.fighter(owner), CORNER_R), CORNER_DMG, (t) => {
       // Shoved out of the corner, toward the middle.
       if (!this.owns(t)) return;
       const ang = Math.atan2(b.centerY - t.y, b.centerX - t.x);
@@ -937,7 +937,7 @@ export class FrictionKit implements KitModule {
       const r = STREAK_R + this.bodyR(t) * 0.5;
       if (!s.streaks.some((k) => distToSeg(t.x, t.y + FOOT * 0.5, k.x1, k.y1, k.x2, k.y2) <= r)) continue;
       s.streakHitAt.set(t, now + STREAK_TICK_MS);
-      this.hit(owner, t, STREAK_DMG);
+      this.hit(owner, t, STREAK_DMG, { dot: true });
     }
   }
 
@@ -1084,7 +1084,7 @@ export class FrictionKit implements KitModule {
 
       for (const e of s.fx) {
         if (e.kind === 'slip') drawSlipShock(ag, col, e.x, b.top, b.bottom, (now - e.born) / SLIP_FX_MS, b.width);
-        else drawBurst(ag, col, e.x, e.y, e.kind === 'burst' ? CORNER_R : 40, (now - e.born) / FX_MS, e.seed);
+        else drawBurst(ag, col, e.x, e.y, e.kind === 'burst' ? splashOf(this.fighter(owner), CORNER_R) : 40, (now - e.born) / FX_MS, e.seed);
       }
       if (this.isFric(owner) && this.alive(f) && f.visible) drawMomentumArc(gg, col, f.x, f.y, s.momentum, f.alpha);
     }

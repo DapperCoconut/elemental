@@ -732,7 +732,7 @@ const hydraPlatter: ItemScriptFactory = (ctx) => {
 export const PORT_ITEMS: IsleItemDef[] = [
   // The Coil & Candle
   {
-    id: 'charm-stilthaven-milking-glove', name: 'Milking Glove', emoji: '🧤', kind: 'charm', price: 420, isle: 'slime',
+    id: 'charm-stilthaven-milking-glove', name: 'Milking Glove', emoji: '🧤', kind: 'item', price: 420, isle: 'slime',
     flavor: 'A Fang Court milker\'s hide glove with a vial on the palm. A snake that has bitten the glass has nothing left for you.',
     script: 'charm-stilthaven-milking-glove',
     scriptText: [
@@ -741,7 +741,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-stilthaven-mire-boots', name: 'Mire Boots', emoji: '🥾', kind: 'charm', price: 560, isle: 'slime',
+    id: 'charm-stilthaven-mire-boots', name: 'Mire Boots', emoji: '🥾', kind: 'item', price: 560, isle: 'slime',
     flavor: 'Waders tarred to the thigh. The mire is soft enough to sink in and thick enough to stop a blow.',
     script: 'charm-stilthaven-mire-boots', effect: { maxHp: 6 },
     scriptText: [
@@ -750,7 +750,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-stilthaven-ear-trumpet', name: 'Ear-Trumpet', emoji: '📯', kind: 'charm', price: 760, isle: 'slime',
+    id: 'charm-stilthaven-ear-trumpet', name: 'Ear-Trumpet', emoji: '📯', kind: 'item', price: 760, isle: 'slime',
     flavor: 'An informer\'s brass trumpet, worn turned backward over the shoulder. Pennywort says it was in her stove. It was not.',
     script: 'charm-stilthaven-ear-trumpet', effect: { dodgeChance: 0.02 },
     scriptText: [
@@ -759,7 +759,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-stilthaven-coiled-asp', name: 'Coiled Asp', emoji: '🐍', kind: 'charm', price: 980, isle: 'slime',
+    id: 'charm-stilthaven-coiled-asp', name: 'Coiled Asp', emoji: '🐍', kind: 'item', price: 980, isle: 'slime',
     flavor: 'A banded asp that sleeps round your forearm, warm and heavy. It is not tame. It simply likes you better.',
     script: 'charm-stilthaven-coiled-asp',
     scriptText: [
@@ -769,20 +769,20 @@ export const PORT_ITEMS: IsleItemDef[] = [
   },
   // The Bitten Hook
   {
-    id: 'charm-stilthaven-gaff-hook', name: 'Gaff Hook', emoji: '🪝', kind: 'charm', price: 360, isle: 'slime',
+    id: 'charm-stilthaven-gaff-hook', name: 'Gaff Hook', emoji: '🪝', kind: 'item', price: 360, isle: 'slime',
     flavor: 'The boat-hook off the Landing Pier. Morrow Gall says he has another. He has said that about a lot of things.',
     script: 'charm-stilthaven-gaff-hook',
     scriptText: ['A landed hit on a foe more than 220px away hauls them 70px toward you and the barb does 4. Every 5s.'],
   },
   {
-    id: 'charm-stilthaven-mudskipper-fin', name: 'Mudskipper Fin', emoji: '🐸', kind: 'charm', price: 540, isle: 'slime',
+    id: 'charm-stilthaven-mudskipper-fin', name: 'Mudskipper Fin', emoji: '🐸', kind: 'item', price: 540, isle: 'slime',
     flavor: 'A mudskipper\'s fin, dried stiff and sewn to a band. Mudskippers do not walk. They skip, and arrive staring.',
     script: 'charm-stilthaven-mudskipper-fin', effect: { speedMult: 1.03 },
     scriptText: ['Cover 110px in a quarter-second (dash, blink, leap) to skip: your next landed hit within 1.5s adds 10.'],
   },
   // Quest reward
   {
-    id: 'charm-stilthaven-lowering-lantern', name: 'The Lowering Lantern', emoji: '🏮', kind: 'charm', isle: 'slime',
+    id: 'charm-stilthaven-lowering-lantern', name: 'The Lowering Lantern', emoji: '🏮', kind: 'item', isle: 'slime',
     flavor: 'Ossery Blain\'s tin lantern. It found boats in the mire for thirty years. It will find you the way back.',
     script: 'charm-stilthaven-lowering-lantern', effect: { regenPerSecond: 0.15 },
     scriptText: [

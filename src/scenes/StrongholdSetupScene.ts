@@ -3,9 +3,9 @@ import * as PlayerData from '../data/PlayerData';
 import { allSelectableElements, ElementDef } from '../data/ElementRoster';
 import { getElementProfile } from '../data/ElementProfiles';
 import {
-  C, T, DEPTH, FONT_DISPLAY, FONT_MONO, FONT_UI, hex, mix,
-  addBackdrop, addBackButton, addButton, addHeaderBar, addPagerButton, addCardPlate, addWell,
-  showToast, ElementPortrait, UiButton, drawIcon, fillNotched, strokeNotched, ALL_CORNERS,
+  C, T, DEPTH, FONT_UI, hex, mix, showToast, ElementPortrait, fitText,
+  addPosterBackdrop, addPosterButton, addPosterHeader, addRosterPhoto, addRosterTile, bakeTiles, fitTiles,
+  LEAN, leanPoints, paintLean, posterText, PosterButton, RosterTile,
 } from '../ui';
 import { Music, Sfx } from '../audio';
 import { TOWER_DEFS } from '../stronghold/StrongholdTowers';
@@ -15,12 +15,6 @@ import { STRONGHOLD_MAPS, getStrongholdMap } from '../stronghold/StrongholdMap';
 
 export const STRONGHOLD_ACCENT = 0x60a5fa;
 export const MAX_TOWER_PICKS = 6;
-
-const CARD_W = 142;
-const CARD_H = 136;
-const COLS = 6;
-const ROWS = 2;
-const PAGE = COLS * ROWS;
 
 /**
  * Stronghold loadout: pick a difficulty and up to six elements to bring as towers.
@@ -33,16 +27,14 @@ export class StrongholdSetupScene extends Phaser.Scene {
   private mapId = 'kingsroad';
   private mapObjects: Phaser.GameObjects.GameObject[] = [];
   private picks: string[] = [];
-  private page = 0;
-  private gridObjects: Phaser.GameObjects.GameObject[] = [];
-  private portraits: ElementPortrait[] = [];
+  private tiles = new Map<string, RosterTile>();
+  private detailObjects: { destroy(): void }[] = [];
   private loadoutObjects: Phaser.GameObjects.GameObject[] = [];
-  private diffButtons: UiButton[] = [];
+  private diffButtons: PosterButton[] = [];
   private diffDesc: Phaser.GameObjects.Text | null = null;
   private bestText: Phaser.GameObjects.Text | null = null;
-  private startBtn: UiButton | null = null;
+  private startBtn: PosterButton | null = null;
   private roster: ElementDef[] = [];
-  private hintText: Phaser.GameObjects.Text | null = null;
 
   constructor() {
     super({ key: 'StrongholdSetupScene' });
@@ -52,7 +44,9 @@ export class StrongholdSetupScene extends Phaser.Scene {
     this.picks = data?.picks ? [...data.picks] : [];
     this.difficulty = data?.difficulty ?? 'normal';
     this.mapId = getStrongholdMap(data?.map).id;
-    this.page = 0;
+    this.tiles.clear();
+    this.detailObjects = [];
+    this.loadoutObjects = [];
     this.diffButtons = [];
     this.mapObjects = [];
   }
@@ -60,57 +54,33 @@ export class StrongholdSetupScene extends Phaser.Scene {
   create(): void {
     Music.play('menu');
     const { width, height } = this.scale;
-    const cx = width / 2;
-    addBackdrop(this, { accent: STRONGHOLD_ACCENT, variant: 'lattice', motes: 16 });
-    addHeaderBar(this, { title: 'STRONGHOLD', subtitle: 'Pick a map, a difficulty and up to six elements to stand as towers.', accent: STRONGHOLD_ACCENT, iconArt: 'castle' });
-    addBackButton(this, () => { Sfx.back(); this.scene.start('TitleScene'); });
+    addPosterBackdrop(this, 0x2563eb, 0x16a34a);
+    addPosterHeader(this, { title: 'STRONGHOLD', sub: 'Pick a map, a difficulty and up to six elements to stand as towers.', color: 0x2563eb, onBack: () => this.scene.start('TitleScene') });
 
     this.roster = allSelectableElements().filter((e) => !!TOWER_DEFS[e.id]);
-
     this.renderMaps();
 
     // ── Difficulty ────────────────────────────────────────────────────
-    const diffY = 158;
-    const bw = 130, gap = 8;
-    const startX = cx - ((bw + gap) * STRONGHOLD_DIFFICULTIES.length - gap) / 2 + bw / 2;
     STRONGHOLD_DIFFICULTIES.forEach((d, i) => {
-      const btn = addButton(this, {
-        x: startX + i * (bw + gap), y: diffY, w: bw, h: 26,
-        label: d.label, accent: d.color, fontSize: 13, cut: 8,
-        variant: d.id === this.difficulty ? 'solid' : 'ghost',
-        onClick: () => { Sfx.click(); this.difficulty = d.id; this.refreshDifficulty(); },
-      });
-      this.diffButtons.push(btn);
+      this.diffButtons.push(addPosterButton(this, {
+        x: 86 + i * 138, y: 214, w: 138, h: 34, label: d.label.toUpperCase(), color: d.color, size: 16,
+        onClick: () => { this.difficulty = d.id; this.refreshDifficulty(); },
+      }));
     });
-    this.diffDesc = this.add.text(cx, diffY + 22, '', {
-      fontSize: '11px', fontFamily: FONT_UI, color: T.dim, align: 'center',
-    }).setOrigin(0.5).setDepth(DEPTH.content);
-    this.bestText = this.add.text(width - 24, diffY, '', {
-      fontSize: '11px', fontFamily: FONT_MONO, color: T.gold,
-    }).setOrigin(1, 0.5).setDepth(DEPTH.content);
+    const line = (x: number, y: number, ox: number): Phaser.GameObjects.Text => this.add.text(x, y, '', { fontSize: '13px', fontFamily: FONT_UI, fontStyle: 'bold', color: '#ffffff' }).setOrigin(ox, 0.5).setDepth(DEPTH.content);
+    this.diffDesc = line(24, 243, 0);
+    this.bestText = posterText(this, width - 22, 214, '', { size: 18, ox: 1, color: T.gold });
     this.refreshDifficulty();
 
     // ── Loadout strip + start ─────────────────────────────────────────
-    this.startBtn = addButton(this, {
-      x: width - 120, y: height - 46, w: 200, h: 46,
-      label: 'HOLD THE ROAD', iconArt: 'castle', accent: C.verdant, variant: 'solid', fontSize: 15, cut: 10,
-      onClick: () => this.start(),
-    });
-    addButton(this, {
-      x: width - 300, y: height - 46, w: 140, h: 40,
-      label: 'JOURNAL', iconArt: 'book', accent: C.gold, variant: 'ghost', fontSize: 12, cut: 8,
-      onClick: () => this.openJournal(),
-    });
-    this.add.text(24, height - 92, 'YOUR TOWERS', {
-      fontSize: '10px', fontFamily: FONT_DISPLAY, color: T.faint, letterSpacing: 3,
-    }).setOrigin(0, 0.5).setDepth(DEPTH.content);
-
-    this.hintText = this.add.text(cx, 514, 'Hover a tower to see how it plays.', {
-      fontSize: '10px', fontFamily: FONT_UI, color: T.dim, align: 'center', wordWrap: { width: width - 120 },
-    }).setOrigin(0.5).setDepth(DEPTH.content);
+    const bar = this.add.graphics().setDepth(DEPTH.panel - 1);
+    bar.fillStyle(0x05040a, 0.88); bar.fillRect(0, 474, width, height - 474);
+    bar.fillStyle(0x2563eb, 1); bar.fillRect(0, 474, width, 3);
+    this.startBtn = addPosterButton(this, { x: width - 156, y: height - 40, w: 288, h: 62, label: 'HOLD THE ROAD', icon: 'castle', size: 23, color: 0x16a34a, onClick: () => this.start() });
 
     this.renderGrid();
     this.renderLoadout();
+    this.showTower(null);
 
     this.input.keyboard?.on('keydown-ESC', () => this.scene.start('TitleScene'));
     this.input.keyboard?.on('keydown-J', () => this.openJournal());
@@ -118,26 +88,11 @@ export class StrongholdSetupScene extends Phaser.Scene {
   }
 
   private refreshDifficulty(): void {
-    STRONGHOLD_DIFFICULTIES.forEach((d, i) => {
-      // Buttons are rebuilt rather than restyled — UiButton has no variant setter.
-      const btn = this.diffButtons[i];
-      const was = btn.container.getData('variant') as string | undefined;
-      const want = d.id === this.difficulty ? 'solid' : 'ghost';
-      if (was === want) return;
-      btn.container.setData('variant', want);
-      const { x, y } = btn.container;
-      btn.destroy();
-      this.diffButtons[i] = addButton(this, {
-        x, y, w: 130, h: 26, label: d.label, accent: d.color, fontSize: 13, cut: 8,
-        variant: want as 'solid' | 'ghost',
-        onClick: () => { Sfx.click(); this.difficulty = d.id; this.refreshDifficulty(); },
-      });
-      this.diffButtons[i].container.setData('variant', want);
-    });
+    STRONGHOLD_DIFFICULTIES.forEach((x, i) => this.diffButtons[i].setColor(x.id === this.difficulty ? x.color : mix(x.color, 0x0a0812, 0.68)));
     const d = STRONGHOLD_DIFFICULTIES.find((x) => x.id === this.difficulty)!;
-    this.diffDesc?.setText(d.description).setColor(hex(mix(d.color, 0xffffff, 0.45)));
+    this.diffDesc?.setText(d.description);
     const best = PlayerData.getStrongholdBest(recordKey(this.mapId, d.id));
-    this.bestText?.setText(best > 0 ? `BEST  WAVE ${best}` : 'NO RECORD YET');
+    this.bestText?.setText(best > 0 ? `BEST: WAVE ${best}` : 'NO RECORD YET');
   }
 
   // ── Maps ──────────────────────────────────────────────────────────
@@ -146,19 +101,16 @@ export class StrongholdSetupScene extends Phaser.Scene {
   private renderMaps(): void {
     for (const o of this.mapObjects) o.destroy();
     this.mapObjects = [];
-    const { width } = this.scale;
-    const pw = 250, ph = 58, gap = 12;
-    const x0 = width / 2 - ((pw + gap) * STRONGHOLD_MAPS.length - gap) / 2;
-    const y = 82;
+    const pw = 306, ph = 118, gap = 6, y = 74;
+    const x0 = this.scale.width / 2 - ((pw + gap) * STRONGHOLD_MAPS.length - gap) / 2;
     STRONGHOLD_MAPS.forEach((m, i) => {
-      const x = x0 + i * (pw + gap);
+      const x = x0 + i * (pw + gap), box = { x: x + pw / 2, y: y + ph / 2, w: pw, h: ph };
       const on = m.id === this.mapId;
       const g = this.add.graphics().setDepth(DEPTH.content);
       this.mapObjects.push(g);
-      fillNotched(g, x, y, pw, ph, on ? mix(C.plate, m.tagColor, 0.22) : mix(C.plate, 0x000000, 0.2), 1, 8, ALL_CORNERS);
-      strokeNotched(g, x, y, pw, ph, on ? m.tagColor : C.line, on ? 1 : 0.6, on ? 2 : 1, 8, ALL_CORNERS);
-      // Preview: the field squashed into a 96×60 window.
-      const px = x + 6, py = y + 5, pW = 96, pH = 48;
+      paintLean(g, box, on ? m.tagColor : mix(m.tagColor, 0x0a0812, 0.7), { hot: on, dots: on });
+      // Preview: the field squashed into a window.
+      const px = x + 14, py = y + 23, pW = 128, pH = 72;
       const sx = pW / 960, sy = pH / 492;
       const P = (pt: { x: number; y: number }): { x: number; y: number } => ({ x: px + Phaser.Math.Clamp(pt.x, 0, 960) * sx, y: py + Phaser.Math.Clamp(pt.y - 56, 0, 492) * sy });
       g.fillStyle(m.theme.ground[0], 1); g.fillRect(px, py, pW, pH);
@@ -181,117 +133,69 @@ export class StrongholdSetupScene extends Phaser.Scene {
       }
       const k = P(m.tracks[0][m.tracks[0].length - 1]);
       g.fillStyle(C.gold, 1); g.fillRect(k.x - 3, k.y - 4, 6, 7);
-      g.lineStyle(1, C.line, 1); g.strokeRect(px, py, pW, pH);
+      g.lineStyle(2, 0x05030a, 1); g.strokeRect(px, py, pW, pH);
 
-      const tx = x + 110;
-      this.mapObjects.push(this.add.text(tx, y + 11, m.name, {
-        fontSize: '11px', fontFamily: FONT_DISPLAY, color: on ? T.bright : T.dim, letterSpacing: 1,
-      }).setOrigin(0, 0.5).setDepth(DEPTH.content));
-      this.mapObjects.push(this.add.text(tx, y + 23, `${m.tag}${m.tracks.length > 1 ? '  ·  2 ROADS' : ''}`, {
-        fontSize: '8px', fontFamily: FONT_DISPLAY, color: hex(m.tagColor), letterSpacing: 2,
-      }).setOrigin(0, 0.5).setDepth(DEPTH.content));
-      this.mapObjects.push(this.add.text(tx, y + 30, m.blurb, {
-        fontSize: '8px', fontFamily: FONT_UI, color: T.faint, wordWrap: { width: pw - 116 },
-      }).setOrigin(0, 0).setDepth(DEPTH.content));
+      const tx = x + 153, small = (dy: number, s: string): Phaser.GameObjects.Text =>
+        this.add.text(tx, y + dy, s, { fontSize: '12px', fontFamily: FONT_UI, fontStyle: 'bold', color: '#ffffff', wordWrap: { width: 146 }, lineSpacing: -1 }).setShadow(0, 1, '#000000', 3, false, true).setDepth(DEPTH.content + 1);
+      this.mapObjects.push(posterText(this, tx, y + 16, m.name, { size: 17, ox: 0, max: 148, depth: DEPTH.content + 1 }),
+        small(28, `${m.tag}${m.tracks.length > 1 ? ', TWO ROADS' : ''}`), small(44, m.blurb));
       const z = this.add.zone(x + pw / 2, y + ph / 2, pw, ph).setInteractive({ useHandCursor: true }).setDepth(DEPTH.content + 1);
       z.on('pointerdown', () => { if (this.mapId === m.id) return; Sfx.click(); this.mapId = m.id; this.renderMaps(); this.refreshDifficulty(); });
       this.mapObjects.push(z);
     });
   }
 
-  // ── Roster grid ───────────────────────────────────────────────────
+  // ── Roster ────────────────────────────────────────────────────────
 
+  /** Every element that can stand as a tower, on one page. */
   private renderGrid(): void {
-    for (const p of this.portraits) p.destroy();
-    this.portraits = [];
-    for (const o of this.gridObjects) o.destroy();
-    this.gridObjects = [];
-
-    const { width } = this.scale;
-    const cx = width / 2;
-    const pages = Math.max(1, Math.ceil(this.roster.length / PAGE));
-    this.page = Phaser.Math.Clamp(this.page, 0, pages - 1);
-    const items = this.roster.slice(this.page * PAGE, this.page * PAGE + PAGE);
-
-    const gridTop = 194;
-    const gapX = 8, gapY = 10;
-    const gridW = COLS * CARD_W + (COLS - 1) * gapX;
-    const x0 = cx - gridW / 2 + CARD_W / 2;
-
-    items.forEach((el, i) => {
-      const col = i % COLS, row = Math.floor(i / COLS);
-      const x = x0 + col * (CARD_W + gapX);
-      const y = gridTop + CARD_H / 2 + row * (CARD_H + gapY);
-      this.gridObjects.push(...this.buildCard(el, x, y));
+    const { width } = this.scale, top = 258, floor = 470, gap = 4;
+    const { cols, tileW, tileH } = fitTiles(this.roster.length, width - 70, floor - top, { max: 96, min: 32, gap, aspect: 0.82 });
+    const rows = Math.ceil(this.roster.length / cols), y0 = top + (floor - top - rows * (tileH + gap) + gap) / 2 + tileH / 2;
+    const tiles = this.roster.map((el, i) => {
+      const row = Math.floor(i / cols), inRow = Math.min(cols, this.roster.length);
+      const tile = addRosterTile(this, {
+        id: el.id, name: el.name, color: el.color, w: tileW, h: tileH, y: y0 + row * (tileH + gap),
+        x: width / 2 + ((i % cols) - (inRow - 1) / 2) * (tileW + gap) + ((rows - 1) / 2 - row) * (tileH + gap) * LEAN,
+      });
+      this.tiles.set(el.id, tile);
+      tile.hit.on('pointerover', () => { this.paint(el.id, true); this.showTower(el.id); });
+      tile.hit.on('pointerout', () => this.paint(el.id, false));
+      tile.hit.on('pointerdown', (p: Phaser.Input.Pointer) => { if (p.rightButtonDown()) this.openJournal(el.id); else this.toggle(el.id); });
+      return tile;
     });
-
-    const label = this.add.text(cx, gridTop + ROWS * (CARD_H + gapY) + 2, `${this.page + 1}  /  ${pages}`, {
-      fontSize: '11px', fontFamily: FONT_DISPLAY, color: T.faint, letterSpacing: 3,
-    }).setOrigin(0.5).setDepth(DEPTH.content);
-    this.gridObjects.push(label);
-    const midY = gridTop + (ROWS * CARD_H + gapY) / 2;
-    if (this.page > 0) {
-      this.gridObjects.push(addPagerButton(this, { x: 30, y: midY, dir: 'left', accent: STRONGHOLD_ACCENT, onClick: () => { this.page--; this.renderGrid(); } }).container);
-    }
-    if (this.page < pages - 1) {
-      this.gridObjects.push(addPagerButton(this, { x: width - 30, y: midY, dir: 'right', accent: STRONGHOLD_ACCENT, onClick: () => { this.page++; this.renderGrid(); } }).container);
-    }
+    bakeTiles(this, tiles);
   }
 
-  private buildCard(el: ElementDef, x: number, y: number): Phaser.GameObjects.GameObject[] {
-    const out: Phaser.GameObjects.GameObject[] = [];
-    const def = TOWER_DEFS[el.id];
-    const picked = this.picks.includes(el.id);
-    const full = !picked && this.picks.length >= MAX_TOWER_PICKS;
-    const accent = picked ? C.verdant : el.color;
+  private paint(id: string, hot: boolean): void {
+    const on = this.picks.includes(id);
+    this.tiles.get(id)?.paint({ state: on ? 'on' : hot ? 'hot' : 'idle', muted: !on && this.picks.length >= MAX_TOWER_PICKS });
+  }
 
-    const plate = addCardPlate(this, { x, y, w: CARD_W, h: CARD_H, accent, cut: 10, muted: full });
-    out.push(plate.g);
-    if (picked) plate.paint('active');
-
-    // Portrait in a well on the left; text on the right.
-    const wellX = x - CARD_W / 2 + 36, wellY = y - 14;
-    out.push(addWell(this, wellX, wellY, 58, 78, accent, DEPTH.panel + 1, 6));
-    const portrait = new ElementPortrait(this, {
-      x: wellX, y: wellY, w: 56, h: 76, elementId: el.id,
-      mastered: false, depth: DEPTH.panel + 2, scale: 0.5, muted: full,
-    });
-    this.portraits.push(portrait);
-
-    const tx = x - CARD_W / 2 + 72;
-    out.push(this.add.text(tx, y - 54, el.name.toUpperCase(), {
-      fontSize: '12px', fontFamily: FONT_DISPLAY, color: hex(mix(accent, 0xffffff, 0.45)), letterSpacing: 1,
-    }).setOrigin(0, 0.5).setDepth(DEPTH.content));
-    out.push(this.add.text(tx, y - 40, getElementProfile(el.id).archetype.toUpperCase(), {
-      fontSize: '8px', fontFamily: FONT_DISPLAY, color: T.faint, letterSpacing: 1,
-    }).setOrigin(0, 0.5).setDepth(DEPTH.content));
-    out.push(this.add.text(tx, y - 26, ROLE_LABEL[def.role], {
-      fontSize: '9px', fontFamily: FONT_DISPLAY, color: hex(mix(accent, 0xffffff, 0.3)), letterSpacing: 1,
-    }).setOrigin(0, 0.5).setDepth(DEPTH.content));
-    out.push(this.add.text(tx, y - 14, BODY_LABEL[def.body.kind], {
-      fontSize: '8px', fontFamily: FONT_DISPLAY, color: def.body.kind === 'ground' ? T.faint : T.gold, letterSpacing: 1,
-    }).setOrigin(0, 0.5).setDepth(DEPTH.content));
-    out.push(this.add.text(tx, y - 4, def.signature.name, {
-      fontSize: '9px', fontFamily: FONT_UI, color: T.normal, wordWrap: { width: 66 },
-    }).setOrigin(0, 0).setDepth(DEPTH.content));
-    const costG = this.add.graphics().setDepth(DEPTH.content);
-    drawIcon(costG, 'coin', tx + 6, y + 34, 6, C.gold);
-    out.push(costG);
-    out.push(this.add.text(tx + 16, y + 34, `${def.cost}`, {
-      fontSize: '12px', fontFamily: FONT_MONO, color: T.gold,
-    }).setOrigin(0, 0.5).setDepth(DEPTH.content));
-
-    const status = picked ? '✓  IN LOADOUT' : full ? 'LOADOUT FULL' : '▶  ADD';
-    out.push(this.add.text(x, y + CARD_H / 2 - 13, status, {
-      fontSize: '9px', fontFamily: FONT_DISPLAY, color: picked ? T.good : full ? T.ghost : hex(mix(accent, 0xffffff, 0.5)), letterSpacing: 2,
-    }).setOrigin(0.5).setDepth(DEPTH.content));
-
-    const zone = this.add.zone(x, y, CARD_W, CARD_H).setInteractive({ useHandCursor: !full });
-    zone.on('pointerover', () => { if (!picked && !full) plate.paint('hover'); portrait.poke(); this.showHint(`${el.name.toUpperCase()} — ${def.blurb}  ·  Paths: ${def.paths.map((p) => p.name).join(' / ')}  ·  right-click for its journal page`); });
-    zone.on('pointerout', () => plate.paint(picked ? 'active' : 'idle'));
-    zone.on('pointerdown', (p: Phaser.Input.Pointer) => { if (p.rightButtonDown()) { this.openJournal(el.id); return; } this.toggle(el.id); });
-    out.push(zone);
-    return out;
+  /** The strip under the roster: how the tower being pointed at plays. */
+  private showTower(id: string | null): void {
+    for (const o of this.detailObjects) o.destroy();
+    this.detailObjects = [];
+    const el = id ? this.roster.find((e) => e.id === id) : undefined, y = 514, { width } = this.scale;
+    this.detailObjects.push(addPosterButton(this, { x: width - 76, y, w: 124, h: 44, label: 'JOURNAL', icon: 'book', size: 14, color: 0xb8860b, onClick: () => this.openJournal(id ?? undefined) }).container);
+    if (!el) {
+      this.detailObjects.push(posterText(this, 24, y, 'POINT AT AN ELEMENT TO SEE HOW ITS TOWER PLAYS', { size: 20, ox: 0, max: 760 }));
+      return;
+    }
+    const def = TOWER_DEFS[el.id], g = this.add.graphics().setDepth(DEPTH.panel), box = { x: 62, y: y + 1, w: 96, h: 66 };
+    paintLean(g, box, el.color);
+    const words = (dy: number, s: string, color = '#ffffff'): void => {
+      const t = this.add.text(268, y + dy, s, { fontSize: '13px', fontFamily: FONT_UI, color }).setOrigin(0, 0.5).setDepth(DEPTH.content);
+      fitText(t, 536);
+      this.detailObjects.push(t);
+    };
+    this.detailObjects.push(g,
+      new ElementPortrait(this, { x: box.x, y: box.y, w: box.w, h: box.h, elementId: el.id, mastered: false, depth: DEPTH.panel + 1, scale: 0.82, mask: leanPoints(box, -2), foot: 0.5 }),
+      posterText(this, 122, y - 14, el.name.toUpperCase(), { size: 22, ox: 0, max: 134 }),
+      posterText(this, 122, y + 14, `${def.cost} COINS`, { size: 15, ox: 0, color: T.gold }));
+    words(-22, `${ROLE_LABEL[def.role]}  ·  ${BODY_LABEL[def.body.kind]}  ·  ${def.signature.name}`, hex(mix(el.color, 0xffffff, 0.6)));
+    words(0, def.blurb);
+    words(22, `Paths: ${def.paths.map((p) => p.name).join(', ')}. Right-click for its journal page.`, T.normal);
   }
 
   /** Every tower's paths and every husk family, over this screen. */
@@ -302,16 +206,12 @@ export class StrongholdSetupScene extends Phaser.Scene {
     this.scene.bringToTop('StrongholdJournalScene');
   }
 
-  private showHint(text: string): void {
-    this.hintText?.setText(text);
-  }
-
   private toggle(id: string): void {
     const at = this.picks.indexOf(id);
     if (at >= 0) { this.picks.splice(at, 1); Sfx.play('ui-toggle-off'); }
-    else if (this.picks.length >= MAX_TOWER_PICKS) { Sfx.denied(); showToast(this, `Six towers is the limit — remove one first.`, { accent: C.blood }); return; }
+    else if (this.picks.length >= MAX_TOWER_PICKS) { Sfx.denied(); showToast(this, 'Six towers is the limit. Remove one first.', { accent: C.blood }); return; }
     else { this.picks.push(id); Sfx.play('ui-toggle-on'); }
-    this.renderGrid();
+    for (const e of this.roster) this.paint(e.id, false);
     this.renderLoadout();
   }
 
@@ -320,35 +220,24 @@ export class StrongholdSetupScene extends Phaser.Scene {
   private renderLoadout(): void {
     for (const o of this.loadoutObjects) o.destroy();
     this.loadoutObjects = [];
-    const { height } = this.scale;
-    const y = height - 50;
-    const slotW = 92, gap = 8;
+    const y = this.scale.height - 40, w = 98, h = 62, g = this.add.graphics().setDepth(DEPTH.panel), photos: ReturnType<typeof addRosterPhoto>[] = [];
+    this.loadoutObjects.push(g);
     for (let i = 0; i < MAX_TOWER_PICKS; i++) {
-      const x = 24 + slotW / 2 + i * (slotW + gap);
-      const id = this.picks[i];
-      const el = id ? this.roster.find((e) => e.id === id) : undefined;
-      const accent = el?.color ?? C.line;
-      this.loadoutObjects.push(addWell(this, x, y, slotW, 54, accent, DEPTH.panel, 8));
-      if (el) {
-        const tex = `elem-${el.id}`;
-        if (this.textures.exists(tex)) {
-          this.loadoutObjects.push(this.add.image(x - 28, y, tex).setScale(0.6).setDepth(DEPTH.content));
-        }
-        this.loadoutObjects.push(this.add.text(x - 8, y - 8, el.name.toUpperCase(), {
-          fontSize: '10px', fontFamily: FONT_DISPLAY, color: hex(mix(accent, 0xffffff, 0.45)),
-        }).setOrigin(0, 0.5).setDepth(DEPTH.content));
-        this.loadoutObjects.push(this.add.text(x - 8, y + 9, `${i + 1}  ·  ${TOWER_DEFS[el.id].cost} 🪙`, {
-          fontSize: '9px', fontFamily: FONT_MONO, color: T.dim,
-        }).setOrigin(0, 0.5).setDepth(DEPTH.content));
-        const z = this.add.zone(x, y, slotW, 54).setInteractive({ useHandCursor: true });
-        z.on('pointerdown', () => this.toggle(el.id));
-        this.loadoutObjects.push(z);
-      } else {
-        this.loadoutObjects.push(this.add.text(x, y, `${i + 1}`, {
-          fontSize: '16px', fontFamily: FONT_DISPLAY, color: T.ghost,
-        }).setOrigin(0.5).setDepth(DEPTH.content));
+      const box = { x: 66 + i * (w + 4), y, w, h }, el = this.roster.find((e) => e.id === this.picks[i]);
+      if (!el) {
+        g.fillStyle(0x15121f, 1); g.fillPoints(leanPoints(box), true, true); g.lineStyle(2, 0x44405a, 1); g.strokePoints(leanPoints(box), true, true);
+        this.loadoutObjects.push(posterText(this, box.x, y, `${i + 1}`, { size: 26, color: '#5c5876' }));
+        continue;
       }
+      paintLean(g, box, el.color, { dots: false });
+      const photo = addRosterPhoto(this, el.id, box.x + 2, y - 10, 38, DEPTH.content);
+      photos.push(photo);
+      const z = this.add.zone(box.x, y, w, h).setInteractive({ useHandCursor: true }).setDepth(DEPTH.content + 2);
+      z.on('pointerdown', () => this.toggle(el.id));
+      z.on('pointerover', () => this.showTower(el.id));
+      this.loadoutObjects.push(photo.image, z, posterText(this, box.x - 4, y + 20, el.name.toUpperCase(), { size: 13, max: w - 12, stroke: 3 }));
     }
+    this.loadoutObjects.push(bakeTiles(this, photos));
     this.startBtn?.setDisabled(this.picks.length === 0);
   }
 

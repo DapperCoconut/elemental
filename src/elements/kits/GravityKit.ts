@@ -1,1880 +1,1352 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
-import { CastContext } from '../Ability';
-import { Projectile } from '../../combat/Projectile';
-import {
-  GRAVITY, GravityAvatar, GravityColorFn, GravityFx, GravityTones, GravityWell, METEOR_TONES,
-  MOON_TONES, NPC_TONES, VOID_TONES, drawMoonHpGauge, drawMountCharge, tonesFor,
-} from './GravityVisuals';
+import { type Fighter, splashOf } from '../../entities/Fighter';
+import type { Projectile } from '../../combat/Projectile';
+import { Sfx } from '../../audio';
 import { FONT_DISPLAY } from '../../ui/Theme';
+import { BaseAvatar, TAU } from './ElementVisuals';
+import { makeSkinAvatar } from './skins/SkinAvatars';
+import type { KitArenaApi, KitBot, KitModule, Owner } from './KitModule';
+import { gravityElement } from '../gravity';
+import { GRAVITY, GravityAvatar, GravityFx, METEOR_TONES, NPC_TONES, VOID_TONES, type GravityTones } from './GravityVisuals';
+import {
+  METEOR_ENTRY, drawCataGhost, drawComet, drawCrumple, drawField, drawFlattened, drawMeteorMark, drawOrbitHalo,
+  drawScorch, drawSlamGrip, drawTensionBar, drawTrail, drawWeight, meteorPos,
+} from './GravityMeteorVisuals';
+
+const BOTH: Owner[] = ['player', 'npc'];
+type ColorFn = (base: number) => number;
+
+export const GRAVITY_ELEMENT_ID = 'gravity';
+export const GRAVITY_ID = {
+  click: 'grav-meteor',
+  e: 'grav-crumple',
+  r: 'grav-slam',
+  f: 'grav-handicap',
+  q: 'grav-cataclysm',
+};
+
+/** What `ArenaScene.registerKits()` lays on top of the shared adapter for this kit. */
+export interface GravityExtras {
+  /** Under the top health bar, where the tension bar sits. */
+  stripTop(): number;
+  /** `scene.time.now` of the player's last Space dodge. */
+  lastDodgeAt(): number;
+  hasPerk(owner: Owner, perkId: string): boolean;
+  /** The Quake perk's ridge (EarthKit's tsunami slab, repainted). */
+  spawnQuakeWave(owner: Owner, x: number, y: number): void;
+}
+
+// ── Passive: Natural Field ────────────────────────────────────────────────────
+const FIELD_R0 = 130;
+const FIELD_R1 = 215;
+const CATCH0 = 0.25;
+const CATCH1 = 0.5;
+/** Movement multiplier on enemies inside the field, at zero and at full tension. */
+const FIELD_SLOW0 = 0.85;
+const FIELD_SLOW1 = 0.7;
+const ORBIT_MAX0 = 6;
+const ORBIT_MAX1 = 12;
+const ORBIT_R = 46;
+const ORBIT_RING_GAP = 15;
+const ORBIT_SPIN = 2.2;
+const CAPTURE_EASE_MS = 380;
+const BLOCK_R = 14;
+
+// ── Tension / F: Handicap ─────────────────────────────────────────────────────
+const TENSION_MAX = 100;
+const TENSION_PER_WEIGHT = 4;
+const TENSION_DECAY = 2;
+const TENSION_DECAY_GRACE_MS = 1500;
+/** Tension starts paying out past this fraction of the bar. */
+const BUFF_FROM = 0.3;
+const BUFF_SPEED = 0.3;
+const BUFF_CD = 0.3;
+const WEIGHT_MAX = 3;
+const WEIGHT_SPEED = 0.12;
+const WEIGHT_CD = 0.15;
+
+// ── Click: Meteor ─────────────────────────────────────────────────────────────
+const METEOR_FALL_MS = 2200;
+const METEOR_R = 80;
+const METEOR_DMG = 24;
+const METEOR_DIST = 420;
+const METEOR_ROCK = 21;
+const STORM_MS = 1000;
+const STORM_SPREAD = 50;
+
+// ── E: Crumple ────────────────────────────────────────────────────────────────
+const CRUMPLE_R = 115;
+const CRUMPLE_DMG = 8;
+const FLAT_MS = 3000;
+const FLAT_SLOW = 0.55;
+const SHARDS = 5;
+const SHARDS_UP = 8;
+const SHARD_FALL_MS = 650;
+const SHARD_R = 42;
+const SHARD_DMG = 11;
+const SHARD_DIST = 200;
+const SHARD_ROCK = 8;
+const POOL_CHANCE = 0.15;
+const POOL_MS = 8000;
+const POOL_R = 35;
+const POOL_TICK_MS = 300;
+const POOL_DMG = 4;
+
+// ── R: Gravity Slam ───────────────────────────────────────────────────────────
+const SLAM_ARM_MS = 2000;
+const SLAM_SPEED = 1500;
+const SLAM_MAX_MS = 1200;
+const SLAM_WALL_DMG = 26;
+const SLAM_STUN_MS = 600;
+const RELEASE_SPEED = 1150;
+const RELEASE_DMG_MULT = 1.5;
+const RELEASE_TRAIL_MS = 1500;
+const ANCHOR_MS = 3000;
+const ANCHOR_REACH = 150;
+
+// ── Q: Cataclysm ──────────────────────────────────────────────────────────────
+interface CataTier { cost: number; r: number; dmg: number; rock: number }
+const CATA_TIERS: CataTier[] = [
+  { cost: 6, r: 42, dmg: 12, rock: 9 },
+  { cost: 10, r: 60, dmg: 18, rock: 12 },
+  { cost: 18, r: 85, dmg: 28, rock: 16 },
+  { cost: 30, r: 120, dmg: 42, rock: 22 },
+  { cost: 50, r: 170, dmg: 64, rock: 30 },
+];
+const CATA_DEFAULT_TIER = 2;
+const CATA_PLACE_MS = 10000;
+const CATA_FALL_MS = 1500;
+const CATA_STAGGER_MS = 220;
+const CATA_DIST = 560;
+/** A remote placement that never hears its go signal drops anyway this long after the last mark. */
+const CATA_GRACE_MS = 12000;
+
+interface Pt { x: number; y: number }
+type MeteorKind = 'meteor' | 'shard' | 'cata';
+interface Meteor {
+  owner: Owner; kind: MeteorKind;
+  x: number; y: number; r: number; dmg: number; rock: number;
+  born: number; fireAt: number; seed: number;
+  /** Cataclysm: placed, not yet falling. */
+  held: boolean;
+  dist: number;
+}
+interface Scorch { x: number; y: number; r: number; born: number; ms: number; seed: number }
+interface Pool { owner: Owner; x: number; y: number; born: number; tick: number; t: number }
+interface Orbiter {
+  owner: Owner; p: Projectile; ang: number; ring: number;
+  fromX: number; fromY: number; born: number;
+  /** The hit override the shot had before we took it, handed back if it is let go. */
+  prevOverride: Projectile['hitOverride'];
+}
+interface Released { owner: Owner; p: Projectile; until: number; trail: Pt[] }
+interface Flight { by: Owner; vx: number; vy: number; until: number; trail: Pt[]; selfApplied: boolean }
+interface Anchor { owner: Owner; x: number; y: number; victim: Fighter; until: number; t: number }
+interface Fx { kind: 'crumple' | 'flash'; owner: Owner; x: number; y: number; r: number; born: number; ms: number }
+interface Side {
+  tension: number;
+  weights: number;
+  lastWeightAt: number;
+  lastDodge: number;
+  slamArmedUntil: number;
+  slamVictim: Fighter | null;
+  stormAt: number;
+  ptrWasDown: boolean;
+  placing: boolean;
+  placeUntil: number;
+  tier: number;
+  lastSentT: number;
+  lastSentW: number;
+  lastSentAt: number;
+}
+function makeSide(): Side {
+  return {
+    tension: 0, weights: 0, lastWeightAt: -99999, lastDodge: -99999, slamArmedUntil: 0, slamVictim: null,
+    stormAt: 0, ptrWasDown: false, placing: false, placeUntil: 0, tier: CATA_DEFAULT_TIER,
+    lastSentT: -1, lastSentW: -1, lastSentAt: -99999,
+  };
+}
 
 /**
- * Every gravity ability — the player's and the NPC's alike — is cast through this kit, so each
- * one drives its own arm gesture right where it fires. That covers the local player, the AI
- * opponent and an online peer's replayed casts from one place, which is why this kit has no
- * separate npc-cast-id gesture table.
+ * Gravity (element id `gravity`) — revamped 2026-12-18 onto the kit registry; the old slash /
+ * Meteor Rain / Space Slam / Grav Bomb / Lunar Landing kit, Anti-Grav, Moon Rider and the mastery
+ * are gone.
+ *
+ * - Natural Field (passive): a purple well round the caster. Every enemy shot (a shared physics
+ *   `Projectile`) that enters it rolls once to be caught: the real shot stops, is turned onto the
+ *   caster's side and orbits them. It hits enemies who touch it, and blocks enemy shots that hit
+ *   it — either way it is spent. Enemies inside are slowed. Radius, catch chance, slow and orbit
+ *   cap all grow with tension.
+ * - Click, Meteor: one meteor at the cursor, 2.2s to fall in at an angle, small circle, big hit.
+ *   Click+ (Meteor Storm): holding Click drops one more near the cursor every second.
+ * - E, Crumple: a blast at the cursor. Enemies are flattened (slowed, `gravityFlatUntil`); the
+ *   caster's own meteors still in the air there shatter into 5 fast shards (8 with E+, each with a
+ *   15% chance of a magma pool).
+ * - R, Gravity Slam: the next direction the caster moves in (WASD; the cursor after 2s) slams the
+ *   enemy that way into the wall for damage, and fires every orbiter the same way — faster, with a
+ *   purple trail, for 1.5× damage. R+ (Gravity Anchor): the wall impact pins a tether for 3s.
+ * - F, Handicap: up to 3 weights — slower moves and cooldowns, but tension builds. A dodge sheds
+ *   them all. Past 30% tension the caster moves and recovers faster.
+ * - Q, Cataclysm: at full tension, spend it on meteors (Click places, the wheel sizes them), then
+ *   they all fall at once.
+ *
+ * Online: the shooter's sim owns its shots, so the shooter's sim rolls the catches for the remote
+ * Gravity's field and relays them (`grv-cp:x:y`); the Gravity's sim mirrors the orbiter. A caught
+ * shot then hurts its old owner through a `netApplied` hit on that owner's own sim. Other relays:
+ * `grv-tn:t:w` (tension and weights), `grv-ms:x:y` (a Meteor Storm rock), `grv-sd:ang` (the slam
+ * direction — the victim's sim flies its own body and fires its copies of the orbiters),
+ * `grv-cm:x:y:tier` / `grv-cg` (Cataclysm marks and go).
  */
+export class GravityKit implements KitModule {
+  readonly id = GRAVITY_ELEMENT_ID;
+  private api: KitArenaApi & GravityExtras;
+  private playerAvatar: BaseAvatar | null = null;
+  private npcAvatar: BaseAvatar | null = null;
+  private fxBy: Record<Owner, GravityFx | null> = { player: null, npc: null };
 
-// ── Types ────────────────────────────────────────────────────────────────
+  private groundGfx: Phaser.GameObjects.Graphics | null = null;
+  private bodyGfx: Phaser.GameObjects.Graphics | null = null;
+  private airGfx: Phaser.GameObjects.Graphics | null = null;
+  private uiGfx: Phaser.GameObjects.Graphics | null = null;
+  private cataText: Phaser.GameObjects.Text | null = null;
 
-export interface GravSlash {
-  x1: number; y1: number; x2: number; y2: number;
-  fireAt: number;
-  owner: 'player' | 'npc';
-  damage: number;
-  knockback: number;
-}
+  private sides: Record<Owner, Side> = { player: makeSide(), npc: makeSide() };
+  private meteors: Meteor[] = [];
+  private scorches: Scorch[] = [];
+  private pools: Pool[] = [];
+  private orbiters: Orbiter[] = [];
+  private released: Released[] = [];
+  private flights = new Map<Fighter, Flight>();
+  private flats = new Map<Fighter, { by: Owner; until: number }>();
+  private anchors: Anchor[] = [];
+  private fx: Fx[] = [];
+  /** Shots that already rolled against a field, so each one rolls once. */
+  private rolled = new WeakSet<object>();
+  /** Fighters whose `gravitySlowMult` / `gravityCooldownMult` we wrote, so they can be put back. */
+  private slowed = new Set<Fighter>();
+  private cooled = new Set<Fighter>();
+  private wheelBound = false;
+  private barsMode = '';
+  private t = 0;
 
-export interface GravMeteorShadow {
-  /** Repainted every frame — the ground shadow plus the rock visibly falling into it. */
-  sprite: Phaser.GameObjects.Graphics;
-  fireAt: number;
-  /** When the shadow was placed, so the approach can be drawn as a real countdown. */
-  spawnAt: number;
-  t: number;
-  x: number; y: number;
-  owner: 'player' | 'npc';
-  damage: number;
-  radius: number;
-  /** How big the rock itself is drawn — Moon Rider's colossal meteors dwarf the normal ones. */
-  visualRadius: number;
-  directHitRadius: number;
-  directBonus: number;
-  /** Moon Rider's aimed rock — bigger numbers and a heavier landing. */
-  colossal: boolean;
-  frozen: boolean;
-}
-
-/** How long a Space Slash owns its victim's velocity — long enough that movement can't cancel the throw. */
-const SLASH_KNOCKBACK_MS = 350;
-
-export interface GravFirePuddle {
-  /** Repainted every frame — a crusted magma pool with plates floating on it. */
-  sprite: Phaser.GameObjects.Graphics;
-  t: number;
-  expiresAt: number;
-  x: number; y: number;
-  radius: number;
-  tickAccum: number;
-  owner: 'player' | 'npc';
-}
-
-/** A firefly drifting through the Moon Rider night. */
-interface Firefly {
-  x: number; y: number;
-  vx: number; vy: number;
-  /** Blink phase and rate, so no two fireflies pulse together. */
-  phase: number;
-  rate: number;
-}
-
-/** What Crushing Field flattened on a fighter, so it can be handed back when the field lifts. */
-interface CrushedState {
-  sizeMult: number;
-  walkSpeedMult: number;
-}
-
-// ── GravityArenaApi ────────────────────────────────────────────────────────
-
-export interface GravityArenaApi {
-  readonly player: Fighter;
-  readonly npc: Fighter;
-  readonly enemies: Fighter[];
-  readonly scene: Phaser.Scene;
-  readonly projectiles: Phaser.Physics.Arcade.Group;
-  readonly eKey: Phaser.Input.Keyboard.Key;
-  readonly fKey: Phaser.Input.Keyboard.Key;
-  readonly rKey: Phaser.Input.Keyboard.Key;
-  readonly qKey: Phaser.Input.Keyboard.Key;
-  /** WASD — Moon Rider steers the orbit with them, and Grounded hops on W. */
-  readonly wKey: Phaser.Input.Keyboard.Key;
-  readonly aKey: Phaser.Input.Keyboard.Key;
-  readonly sKey: Phaser.Input.Keyboard.Key;
-  readonly dKey: Phaser.Input.Keyboard.Key;
-  readonly elementId: string;
-  readonly npcElementId: string;
-  /** Aim point the player's rig faces — ArenaScene already tracks the cursor. */
-  readonly aimX: number;
-  readonly aimY: number;
-  /** Skins: maps a gravity visual color through the owner's skin. */
-  gravityColor(owner: 'player' | 'npc', base: number): number;
-  readonly width: number;
-  readonly height: number;
-  hasUpgrade(slot: string): boolean;
-  hasPerk(owner: 'player' | 'npc', perkId: string): boolean;
-  spawnHitFlash(x: number, y: number, color: number): void;
-  showFloatingText(x: number, y: number, text: string, color: string): void;
-  /** Delegates to EarthKit — quake perk spawns a mini tsunami wave on gravity impacts. */
-  spawnQuakeWave(owner: 'player' | 'npc', x: number, y: number): void;
-  buildPlayerContext(x: number, y: number): CastContext;
-  getNearestEnemy(x: number, y: number): Fighter;
-  /** True only when the player is gravity AND Gravity Mastery is switched on. */
-  get masteryActive(): boolean;
-  /** Mastery enhancement id bound over the given ability slot, or null if that slot is unchanged. */
-  masteryBindFor(slot: string): string | null;
-  /** Online: broadcast a bindable mastery cast so the peer's sim replays it. */
-  broadcastMasteryCast(enhId: string): void;
-  recordMasteryStat(key: string, amount: number): void;
-}
-
-const AURA_ORBIT_RADIUS = 46;
-const AURA_DURATION_MS = 10000;
-const AURA_MAX_ORBS = 4;
-const STARFALL_COOLDOWN_MS = 18000;
-const STARFALL_FALL_SPEED = 480; // px/s
-const STARFALL_STAGGER_MS = 75; // gap between successive stars landing
-const GROUNDED_DURATION_MS = 10000;
-const GROUNDED_JUMP_DURATION_MS = 420;
-const GROUNDED_JUMP_HEIGHT = 34;
-
-// ── Anti-Grav (F+) ──
-/** How long the caster spends in the sky before the slam lands. */
-const ANTIGRAV_FLIGHT_MS = 3000;
-/** Cursor must be this close to the caster on release for the charge to launch them instead of detonating. */
-const ANTIGRAV_SELF_RADIUS = 70;
-const ANTIGRAV_SLAM_RADIUS = 120;
-const ANTIGRAV_SLAM_DAMAGE = 25;
-/** Every application of High Gravity in this kit runs this long. */
-const HIGH_GRAVITY_MS = 8000;
-
-// ── Moon Rider (Q+) ──
-/** Distance the flight path is held off each wall. */
-const MOON_ORBIT_INSET = 78;
-const MOON_ORBIT_SPEED = 300;      // px/s along the perimeter
-const MOON_RIDE_RADIUS = 34;
-/** Where the rider sits relative to the moon's centre. */
-const MOON_SEAT_OFFSET = MOON_RIDE_RADIUS + 15;
-const MOON_TOUCH_DAMAGE = 25;
-const MOON_TOUCH_COOLDOWN_MS = 900;
-const MOON_NIGHT_FADE_MS = 700;
-const FIREFLY_COUNT = 34;
-/** Meteor Storm's spawn interval while riding — a barrage, not a drizzle. */
-const MOON_STORM_INTERVAL_MS = 150;
-const MOON_BARRAGE_COUNT = 30;
-const MOON_SLAM_COUNT = 4;
-const MOON_SLAM_DAMAGE = 8;
-const MOON_SLAM_INTERVAL_MS = 260;
-const MOON_CRUSH_MS = 8000;
-/** Crushing Field strips every point of max HP past this. */
-const MOON_CRUSH_HP_CEILING = 400;
-const MOON_DISMOUNT_SLAM_DAMAGE = 20;
-const MOON_DISMOUNT_IMPACT_DAMAGE = 40;
-const MOON_DISMOUNT_CRUSH_DAMAGE = 90;
-
-interface AuraOrb {
-  /** Repainted every frame — the caught round inside a cage of bent space. */
-  sprite: Phaser.GameObjects.Graphics;
-  angle: number;
-  until: number;
-  damage: number;
-  textureKey: string;
-}
-
-interface StarfallOrb {
-  /** Repainted every frame — a dark star with its own tail. */
-  sprite: Phaser.GameObjects.Graphics;
-  hitSet: Set<Fighter>;
-  /** Who owns this orb — 'player' orbs hit enemies, 'npc' orbs (online replay) hit the local player. */
-  owner: 'player' | 'npc';
-}
-
-interface GroundedState {
-  until: number;
-  floorY: number;
-  jumpUntil: number;
-  jumpStartAt: number;
-  nextAutoJumpAt: number;
-}
-
-// ── GravityKit ─────────────────────────────────────────────────────────────
-
-export class GravityKit {
-  // ── Visuals ──
-  /** Colour mappers + effect painters, one per owner so a skin recolours one side. */
-  private readonly pcol: GravityColorFn;
-  private readonly ncol: GravityColorFn;
-  private readonly pfx: GravityFx;
-  private readonly nfx: GravityFx;
-  /** The gravity character rig (dark-star fists, eyes, ring system) for each gravity fighter. */
-  private playerAvatar: GravityAvatar | null = null;
-  private npcAvatar: GravityAvatar | null = null;
-
-  // Player input/state
-  private gravPointerDownX = 0;
-  private gravPointerDownY = 0;
-  private gravClickArmed = false;
-  private gravEKeyWasDown = false;
-  private gravEKeyHeldSince = 0;
-  private gravMeteorRainHolding = false;
-  private gravMeteorRainAura: GravityWell | null = null;
-  private gravMeteorRainRecorded: { x: number; y: number }[] = [];
-  private gravMeteorRainLiveCount = 0;
-  private gravBombHolding = false;
-  private gravBombHoldStart = 0;
-  private gravBombVisual: GravityWell | null = null;
-  private gravBombLastX = 0;
-  private gravBombLastY = 0;
-  private gravSpaceSlamLockUntil = 0;
-  private gravLunarShadow: Phaser.GameObjects.Graphics | null = null;
-  private gravLunarX = 0;
-  private gravLunarY = 0;
-  private gravLunarT = 0;
-  private gravLunarRadius = 0;
-  private gravLunarFireAt = 0;
-  private gravLunarOwner: 'player' | 'npc' = 'player';
-  private gravSlashes: GravSlash[] = [];
-  /** Space Slash throws in flight: the victim's velocity is held (easing out) until `until`. */
-  private gravSlashKnocks = new Map<Fighter, { vx: number; vy: number; startAt: number; until: number }>();
-  private gravMeteorShadows: GravMeteorShadow[] = [];
-  private gravFirePuddles: GravFirePuddle[] = [];
-  // NPC gravity state
-  private npcGravSpaceSlamLockUntil = 0;
-
-  // Gravity upgrades
-  private gravMeteorStormAccum = 0;
-  private gravAnchor: { x: number; y: number; gfx: Phaser.GameObjects.Graphics; t: number; expireAt: number } | null = null;
-  private gravMoonActive = false;
-  private gravMoonHolding = false;
-  private gravMoonHoldStart = 0;
-  private gravMoonHp = 0;
-  private gravMoonSprite: Phaser.GameObjects.Graphics | null = null;
-  private gravMoonX = 0;
-  private gravMoonY = 0;
-  private gravMoonT = 0;
-  private gravMoonHpBar: Phaser.GameObjects.Rectangle | null = null;
-  /** The curved lunar integrity gauge under the ridden moon (replaces the old bg rectangle). */
-  private gravMoonHpBg: Phaser.GameObjects.Graphics | null = null;
-  private gravQWasDown = false;
-  private gravMoonChargeCircle: GravityWell | null = null;
-  private gravMoonChargeText: Phaser.GameObjects.Text | null = null;
-  /** The waxing-crescent charge badge drawn with the Mounting label. */
-  private gravMoonChargeGfx: Phaser.GameObjects.Graphics | null = null;
-
-  // ── Anti-Grav (F+) ──
-  /** `scene.time.now` the slam lands, or 0 when the caster is on the ground. */
-  private antiGravLandAt = 0;
-  private antiGravShadow: Phaser.GameObjects.Graphics | null = null;
-  private antiGravT = 0;
-  /** Live landing point — tracks the cursor for the whole flight. */
-  private antiGravX = 0;
-  private antiGravY = 0;
-  /** Whether the caster was already invincible when they launched, so it isn't cleared on landing. */
-  private antiGravWasInvincible = false;
-
-  // ── Moon Rider (Q+) ──
-  /** 0→1 position along the perimeter loop, and which way round it is travelling. */
-  private moonRideT = 0;
-  private moonRideDir = 1;
-  private moonHeading = 0;
-  /** Per-target ram cooldowns for the flying moon. */
-  private moonTouchAt: Map<Fighter, number> = new Map();
-  /** Night wash, the ADD-blended light layer over it, and the crushing-field overlay. */
-  private moonNightGfx: Phaser.GameObjects.Graphics | null = null;
-  private moonLightGfx: Phaser.GameObjects.Graphics | null = null;
-  private moonCrushGfx: Phaser.GameObjects.Graphics | null = null;
-  private moonNightT = 0;
-  /** 0→1 night ramp, so dusk and dawn are not a hard cut. */
-  private moonNightFade = 0;
-  private fireflies: Firefly[] = [];
-  /** Q+ R: the remaining slams in the chain and when the next one lands. */
-  private moonSlamRemaining = 0;
-  private moonSlamNextAt = 0;
-  /** Q+ F: when the Crushing Field lifts, and who it flattened. */
-  private moonCrushUntil = 0;
-  private moonCrushed: Map<Fighter, CrushedState> = new Map();
-  /** Q+ Q: the dismount finale — phase index and when the phase advances. */
-  private moonDismountPhase = -1;
-  private moonDismountAt = 0;
-  private moonDismountVictim: Fighter | null = null;
-  private moonDismountFromX = 0;
-  private moonDismountFromY = 0;
-  /** Set once the dismount finale runs — the ultimate is spent for the rest of the match. */
-  private moonUltimateSpent = false;
-
-  // Gravity Mastery — Gravity Aura (passive)
-  private auraOrbs: AuraOrb[] = [];
-
-  // Gravity Mastery — Starfall (bindable)
-  private starfallOrbs: StarfallOrb[] = [];
-  private starfallLastCastAt = -Infinity;
-
-  // Gravity Mastery — Grounded status applied by Starfall
-  private grounded: Map<Fighter, GroundedState> = new Map();
-
-  constructor(private arena: GravityArenaApi) {
-    this.pcol = (base) => arena.gravityColor('player', base);
-    this.ncol = (base) => arena.gravityColor('npc', base);
-    this.pfx = new GravityFx(arena.scene, this.pcol);
-    this.nfx = new GravityFx(arena.scene, this.ncol);
+  constructor(api: KitArenaApi & GravityExtras) {
+    this.api = api;
   }
 
-  /** Colour mapper for a side. */
-  private col(owner: 'player' | 'npc'): GravityColorFn { return owner === 'player' ? this.pcol : this.ncol; }
-  /** Effect painter for a side. */
-  private fx(owner: 'player' | 'npc'): GravityFx { return owner === 'player' ? this.pfx : this.nfx; }
-  /** Character rig for a side, if that side is gravity this match. */
-  private avatar(owner: 'player' | 'npc'): GravityAvatar | null {
-    return owner === 'player' ? this.playerAvatar : this.npcAvatar;
+  // ── Small helpers ──────────────────────────────────────────────────────────
+
+  private get now(): number { return this.api.scene.time.now; }
+  private side(owner: Owner): Side { return this.sides[owner]; }
+  private other(owner: Owner): Owner { return owner === 'player' ? 'npc' : 'player'; }
+  private fighter(owner: Owner): Fighter { return owner === 'player' ? this.api.player : this.api.npc; }
+  private alive(f: Fighter | null | undefined): f is Fighter { return !!f && f.active && f.hp > 0; }
+  private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
+  private get online(): boolean { return this.api.isOnline && !this.api.isInvasion; }
+  private mx(x: number): number { return this.api.width - x; }
+  private ma(a: number): number { return Math.PI - a; }
+  private send(id: string): void { if (this.online) this.api.broadcast(id); }
+  private col(owner: Owner): ColorFn { return (base) => this.api.color(owner, base); }
+  private tones(owner: Owner): GravityTones { return owner === 'player' ? VOID_TONES : NPC_TONES; }
+
+  private isGrav(owner: Owner): boolean {
+    if (owner === 'npc' && this.api.isInvasion) return false;
+    return owner === 'player' ? this.api.elementId === GRAVITY_ELEMENT_ID : this.api.npcElementId === GRAVITY_ELEMENT_ID;
   }
 
-  /**
-   * Builds (on first frame) and drives the void-walker avatar for whichever fighters are
-   * gravity. The player faces the cursor; the NPC faces whoever it is fighting.
-   */
-  private updateAvatars(delta: number): void {
-    const { scene, player, npc } = this.arena;
+  /** This sim decides `owner`'s hits: always our own; the npc's only when it is a local bot. */
+  private simulates(owner: Owner): boolean {
+    return owner === 'player' || (!this.api.isOnline && !this.api.isInvasion);
+  }
 
-    if (this.arena.elementId === 'gravity' && player?.active) {
-      if (!this.playerAvatar) this.playerAvatar = new GravityAvatar(scene, this.pcol, VOID_TONES);
-      const av = this.playerAvatar;
-      av.setFacing(Math.atan2(this.arena.aimY - player.y, this.arena.aimX - player.x));
-      av.setRiding(this.gravMoonActive);
-      // Riding the moon, or holding a charged well, is the character at full stretch.
-      av.setIntensity(this.gravMoonActive ? 1.4 : this.gravBombHolding ? 1.2 : 1);
-      av.setMastered(this.arena.masteryActive);
-      // Mid Anti-Grav the character is genuinely not on the board — the rig goes with them.
-      const rigAlpha = this.antiGravLandAt > 0 || player.forceInvisible ? 0 : player.alpha;
-      av.update(delta, player.x, player.y, rigAlpha);
-    } else if (this.playerAvatar) {
-      this.playerAvatar.destroy();
-      this.playerAvatar = null;
+  private targetsOf(owner: Owner): Fighter[] {
+    if (owner === 'npc' && this.api.isInvasion) return [];
+    const list = owner === 'player' ? this.api.enemies : this.api.player.bodies();
+    return list.filter((f) => this.alive(f) && this.api.isTargetable(f));
+  }
+
+  private gfx(owner: Owner): GravityFx {
+    let fx = this.fxBy[owner];
+    if (!fx) { fx = new GravityFx(this.api.scene, this.col(owner)); this.fxBy[owner] = fx; }
+    return fx;
+  }
+
+  private sfx(owner: Owner, name: string, x: number, rate = 1, volume = 0.6): void {
+    Sfx.playAt(name, x, { rate, volume: owner === 'player' ? volume : volume * 0.7 });
+  }
+
+  private shake(owner: Owner, ms: number, k: number): void {
+    if (owner === 'player' || !this.api.isInvasion) this.api.scene.cameras.main.shake(ms, k);
+  }
+
+  private aimPoint(owner: Owner): Pt {
+    const f = this.fighter(owner);
+    if (owner === 'player') return { x: this.api.pointer.worldX, y: this.api.pointer.worldY };
+    const tg = this.nearest(this.targetsOf(owner), f.x, f.y);
+    return tg ? { x: tg.x, y: tg.y } : { x: f.x + Math.cos(f.facingAngle) * 100, y: f.y + Math.sin(f.facingAngle) * 100 };
+  }
+
+  private nearest(list: Fighter[], x: number, y: number, max = Infinity): Fighter | null {
+    let best: Fighter | null = null;
+    let bd = max;
+    for (const f of list) {
+      const d = Math.hypot(f.x - x, f.y - y);
+      if (d < bd) { bd = d; best = f; }
     }
+    return best;
+  }
 
-    if (this.arena.npcElementId === 'gravity' && npc?.active) {
-      if (!this.npcAvatar) this.npcAvatar = new GravityAvatar(scene, this.ncol, NPC_TONES);
-      const av = this.npcAvatar;
-      av.setFacing(Math.atan2(player.y - npc.y, player.x - npc.x));
-      av.update(delta, npc.x, npc.y, npc.forceInvisible ? 0 : npc.alpha);
-    } else if (this.npcAvatar) {
-      this.npcAvatar.destroy();
-      this.npcAvatar = null;
+  private clamp(x: number, y: number, pad = 24): Pt {
+    const b = this.api.bounds;
+    return { x: Phaser.Math.Clamp(x, b.left + pad, b.right - pad), y: Phaser.Math.Clamp(y, b.top + pad, b.bottom - pad) };
+  }
+
+  /** Every hit the Gravity's own sim decides. */
+  private hurt(owner: Owner, t: Fighter, base: number, x: number, y: number, aoe = false, dot = false): number {
+    if (!this.simulates(owner) || !this.alive(t) || base <= 0) return 0;
+    t.lastDamageOwner = owner;
+    t.lastIncomingDamage = 0;
+    t.takeDamage(Math.max(1, Math.round(base)), { source: this.fighter(owner), sourceX: x, sourceY: y, aoe, dot });
+    return Math.max(0, t.lastIncomingDamage);
+  }
+
+  private blast(owner: Owner, x: number, y: number, r: number, dmg: number): Fighter[] {
+    const hit: Fighter[] = [];
+    if (!this.simulates(owner)) return hit;
+    for (const t of this.targetsOf(owner)) {
+      if (Math.hypot(t.x - x, t.y - y) > r + this.bodyR(t) * 0.5) continue;
+      this.hurt(owner, t, dmg, x, y, true);
+      hit.push(t);
     }
+    this.api.notifyAoe(x, y, r, owner, dmg);
+    return hit;
   }
 
-  // ── Public accessors ───────────────────────────────────────────────────
+  // ── Tension ────────────────────────────────────────────────────────────────
 
-  /** Used by the ability bar to show hold-charge progress instead of cooldown for grav-bomb. */
-  isGravBombHolding(): boolean {
-    return this.gravBombHolding;
+  /** 0 … 1. */
+  tensionOf(owner: Owner): number { return this.side(owner).tension / TENSION_MAX; }
+  weightsOf(owner: Owner): number { return this.side(owner).weights; }
+
+  /** How far past the payout mark tension is, 0 … 1. */
+  private payout(owner: Owner): number {
+    return Phaser.Math.Clamp((this.tensionOf(owner) - BUFF_FROM) / (1 - BUFF_FROM), 0, 1);
   }
 
-  /**
-   * True while the kit is placing the player's body itself — mid Anti-Grav flight, riding the
-   * moon's orbit, or partway through the dismount finale. ArenaScene skips its WASD movement
-   * block entirely for these, otherwise the two would fight over the same body every frame.
-   */
-  drivesPlayerBody(): boolean {
-    return this.antiGravLandAt > 0 || this.gravMoonActive || this.moonDismountPhase >= 0;
+  private ownSpeed(owner: Owner): number {
+    const s = this.side(owner);
+    return Math.max(0.3, 1 - WEIGHT_SPEED * s.weights) * (1 + BUFF_SPEED * this.payout(owner));
   }
 
-  reset(): void {
-    // Visuals — every GameObject dies with the old scene run, so rebuild lazily in update().
-    if (this.playerAvatar) { this.playerAvatar.destroy(); this.playerAvatar = null; }
-    if (this.npcAvatar) { this.npcAvatar.destroy(); this.npcAvatar = null; }
-    this.gravPointerDownX = 0; this.gravPointerDownY = 0; this.gravClickArmed = false;
-    this.gravEKeyWasDown = false; this.gravEKeyHeldSince = 0;
-    this.gravMeteorRainHolding = false;
-    if (this.gravMeteorRainAura) { this.gravMeteorRainAura.destroy(); this.gravMeteorRainAura = null; }
-    this.gravMeteorRainRecorded = []; this.gravMeteorRainLiveCount = 0;
-    this.gravBombHolding = false; this.gravBombHoldStart = 0;
-    if (this.gravBombVisual) { this.gravBombVisual.destroy(); this.gravBombVisual = null; }
-    this.gravBombLastX = 0; this.gravBombLastY = 0;
-    this.gravSpaceSlamLockUntil = 0; this.npcGravSpaceSlamLockUntil = 0;
-    if (this.gravLunarShadow) { this.gravLunarShadow.destroy(); this.gravLunarShadow = null; }
-    this.gravLunarFireAt = 0; this.gravLunarRadius = 0;
-    this.gravSlashes = [];
-    this.gravSlashKnocks.clear();
-    for (const s of this.gravMeteorShadows) { s.sprite.destroy(); }
-    this.gravMeteorShadows = [];
-    for (const p of this.gravFirePuddles) { p.sprite.destroy(); }
-    this.gravFirePuddles = [];
-
-    // Gravity upgrade reset
-    this.gravMeteorStormAccum = 0;
-    if (this.gravAnchor) { this.gravAnchor.gfx.destroy(); this.gravAnchor = null; }
-    this.gravMoonActive = false; this.gravMoonHolding = false; this.gravMoonHoldStart = 0; this.gravMoonHp = 0;
-    if (this.gravMoonSprite) { this.gravMoonSprite.destroy(); this.gravMoonSprite = null; }
-    if (this.gravMoonHpBar) { this.gravMoonHpBar.destroy(); this.gravMoonHpBar = null; }
-    if (this.gravMoonHpBg) { this.gravMoonHpBg.destroy(); this.gravMoonHpBg = null; }
-    this.gravQWasDown = false;
-    if (this.gravMoonChargeCircle) { this.gravMoonChargeCircle.destroy(); this.gravMoonChargeCircle = null; }
-    if (this.gravMoonChargeText) { this.gravMoonChargeText.destroy(); this.gravMoonChargeText = null; }
-    if (this.gravMoonChargeGfx) { this.gravMoonChargeGfx.destroy(); this.gravMoonChargeGfx = null; }
-
-    // Anti-Grav (F+)
-    this.antiGravLandAt = 0; this.antiGravT = 0; this.antiGravWasInvincible = false;
-    this.antiGravX = 0; this.antiGravY = 0;
-    if (this.antiGravShadow) { this.antiGravShadow.destroy(); this.antiGravShadow = null; }
-
-    // Moon Rider (Q+) — the night, the flight and everything it flattened
-    this.moonRideT = 0; this.moonRideDir = 1; this.moonHeading = 0;
-    this.moonTouchAt.clear();
-    if (this.moonNightGfx) { this.moonNightGfx.destroy(); this.moonNightGfx = null; }
-    if (this.moonLightGfx) { this.moonLightGfx.destroy(); this.moonLightGfx = null; }
-    if (this.moonCrushGfx) { this.moonCrushGfx.destroy(); this.moonCrushGfx = null; }
-    this.moonNightT = 0; this.moonNightFade = 0;
-    this.fireflies = [];
-    this.moonSlamRemaining = 0; this.moonSlamNextAt = 0;
-    this.moonCrushUntil = 0;
-    // The fighters themselves are rebuilt every match, so drop the records rather than
-    // restoring onto stale objects.
-    this.moonCrushed.clear();
-    this.moonDismountPhase = -1; this.moonDismountAt = 0; this.moonDismountVictim = null;
-    this.moonDismountFromX = 0; this.moonDismountFromY = 0;
-    this.moonUltimateSpent = false;
-
-    // Gravity Mastery reset
-    for (const orb of this.auraOrbs) orb.sprite.destroy();
-    this.auraOrbs = [];
-    for (const orb of this.starfallOrbs) orb.sprite.destroy();
-    this.starfallOrbs = [];
-    this.starfallLastCastAt = -Infinity;
-    this.grounded.clear();
+  private ownCooldown(owner: Owner): number {
+    const s = this.side(owner);
+    return (1 + WEIGHT_CD * s.weights) * (1 - BUFF_CD * this.payout(owner));
   }
 
-  // ── Cast-context delegate methods (called from buildPlayerContext / buildNpcContext) ──
+  private fieldR(owner: Owner): number { return FIELD_R0 + (FIELD_R1 - FIELD_R0) * this.tensionOf(owner); }
+  private catchChance(owner: Owner): number { return CATCH0 + (CATCH1 - CATCH0) * this.tensionOf(owner); }
+  private fieldSlow(owner: Owner): number { return FIELD_SLOW0 + (FIELD_SLOW1 - FIELD_SLOW0) * this.tensionOf(owner); }
+  private orbitCap(owner: Owner): number { return Math.round(ORBIT_MAX0 + (ORBIT_MAX1 - ORBIT_MAX0) * this.tensionOf(owner)); }
+  private orbitCount(owner: Owner): number { return this.orbiters.filter((o) => o.owner === owner).length; }
 
-  doGravitySlash(x1: number, y1: number, x2: number, y2: number, owner: 'player' | 'npc'): void {
-    const scene = this.arena.scene;
-    let damage = 18;
-    let knockback = 1000;
-    // Riding the moon, a slash isn't a swipe any more — the seam is torn clean across the arena.
-    if (owner === 'player' && this.gravMoonActive) {
-      const W = this.arena.width, H = this.arena.height;
-      const reach = Math.hypot(W, H);
-      const ang = Math.atan2(y2 - y1, x2 - x1);
-      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-      x1 = mx - Math.cos(ang) * reach; y1 = my - Math.sin(ang) * reach;
-      x2 = mx + Math.cos(ang) * reach; y2 = my + Math.sin(ang) * reach;
-      damage = 36;
-      knockback = 1500;
-    }
-    // A seam opening in space that stays open for the half-second before it snaps shut on them.
-    this.avatar(owner)?.play('sweep', Math.atan2(y2 - y1, x2 - x1));
-    this.fx(owner).rift(x1, y1, x2, y2, 620, 6, tonesFor(owner));
-    this.gravSlashes.push({ x1, y1, x2, y2, fireAt: scene.time.now + 500, owner, damage, knockback });
+  private shedWeights(owner: Owner): void {
+    const s = this.side(owner);
+    if (s.weights <= 0) return;
+    const f = this.fighter(owner);
+    s.weights = 0;
+    this.gfx(owner).arms(f.x, f.y + 10, 8, { speed: 160, size: 2.6, life: 420, depth: 8, tones: this.tones(owner) });
+    this.sfx(owner, 'ui-denied', f.x, 0.6, 0.3);
   }
 
-  /**
-   * Was `spawnGravMeteorShadow` on ArenaScene.
-   *
-   * `colossal` defaults to "riding the moon", which is what makes a Moon Rider's aimed tap a
-   * screen-eating rock. The two *volume* attacks — Meteor Storm and the Q+ barrage — pass false
-   * explicitly: their upgrade is how many fall, not how big each one is, and a colossal one every
-   * 150ms would be absurd.
-   */
-  doMeteorShadow(x: number, y: number, owner: 'player' | 'npc', frozen: boolean, colossalOverride?: boolean): void {
-    const scene = this.arena.scene;
-    // Cap frozen player shadows (FIFO — remove oldest frozen player shadow)
-    if (frozen && owner === 'player') {
-      const frozenPlayerShadows = this.gravMeteorShadows.filter(s => s.frozen && s.owner === 'player');
-      const maxFrozen = this.arena.hasUpgrade('e') ? 10 : 5;
-      if (frozenPlayerShadows.length >= maxFrozen) {
-        const oldest = frozenPlayerShadows[0];
-        oldest.sprite.destroy();
-        this.gravMeteorShadows.splice(this.gravMeteorShadows.indexOf(oldest), 1);
-      }
-    }
-    // Moon Rider drops something far bigger and far worse than a normal rock.
-    const colossal = colossalOverride ?? (owner === 'player' && this.gravMoonActive);
-    const spr = scene.add.graphics().setDepth(5);
-    this.gravMeteorShadows.push({
-      sprite: spr, fireAt: frozen ? Infinity : scene.time.now + 1500,
-      spawnAt: scene.time.now, t: Math.random() * 6,
-      x, y, owner,
-      damage: colossal ? 15 : 7,
-      radius: colossal ? 260 : 140,
-      visualRadius: colossal ? 88 : 44,
-      directHitRadius: colossal ? 108 : 56,
-      directBonus: colossal ? 14 : 8,
-      colossal, frozen,
-    });
-  }
-
-  /** Q+ E: a barrage of meteors seeded over the whole playfield, landing in a ragged wave. */
-  private doMoonMeteorBarrage(time: number): void {
-    const W = this.arena.width, H = this.arena.height;
-    for (let i = 0; i < MOON_BARRAGE_COUNT; i++) {
-      const x = 40 + Math.random() * (W - 80);
-      const y = 40 + Math.random() * (H - 80);
-      this.doMeteorShadow(x, y, 'player', false, false);
-      // Stagger the fuses so the sky comes apart over a second and a half, not all at once.
-      const ms = this.gravMeteorShadows[this.gravMeteorShadows.length - 1];
-      ms.fireAt = time + 700 + Math.random() * 1500;
-    }
-    this.arena.showFloatingText(this.arena.player.x, this.arena.player.y - 40, '☄️ BARRAGE!', '#ffcc44');
-    this.arena.scene.cameras.main.shake(400, 0.004);
-  }
-
-  /** Player side is always a no-op; only the NPC context bursts extra shadows around (tx, ty). */
-  doMeteorRainNpcBurst(tx: number, ty: number, owner: 'player' | 'npc'): void {
-    if (owner !== 'npc') return;
-    for (let i = 0; i < 4; i++) {
-      const ox = (Math.random() - 0.5) * 160;
-      const oy = (Math.random() - 0.5) * 160;
-      this.doMeteorShadow(tx + ox, ty + oy, 'npc', false);
-    }
-  }
-
-  doSpaceSlam(owner: 'player' | 'npc'): void {
-    const scene = this.arena.scene;
-    const target = owner === 'player' ? this.arena.npc : this.arena.player;
-    // Riding the moon, one slam becomes four — thrown a different way each time.
-    if (owner === 'player' && this.gravMoonActive) {
-      this.moonSlamRemaining = MOON_SLAM_COUNT;
-      this.moonSlamNextAt = scene.time.now;
-      this.avatar('player')?.play('slam', Math.atan2(target.y - this.arena.player.y, target.x - this.arena.player.x));
-      this.arena.showFloatingText(target.x, target.y - 40, '🌀 RAGDOLL!', '#ccbbee');
-      return;
-    }
-    const H = scene.scale.height;
-    const targetY = H - 40;
-    target.takeDamage(25);
-    this.arena.spawnHitFlash(target.x, target.y, this.col(owner)(0x8844cc));
-    // Driven straight down: the column of bent space they fall through, then the floor impact.
-    this.avatar(owner)?.play('slam', Math.PI / 2);
-    const fx = this.fx(owner);
-    fx.rift(target.x, target.y, target.x, targetY, 380, 7, tonesFor(owner));
-    fx.impact(target.x, targetY, 78, { tones: tonesFor(owner), rocks: 8, dust: 2, duration: 420, crater: false });
-    scene.cameras.main.shake(180, 0.005);
-    // Force enemy to floor
-    const slamX = target.x;
-    target.y = targetY;
-    const tb = target.body as Phaser.Physics.Arcade.Body;
-    tb.setVelocity(0, 0);
-    if (owner === 'player') {
-      this.gravSpaceSlamLockUntil = scene.time.now + 300;
-      // R+: Gravity Anchor
-      if (this.arena.hasUpgrade('r')) {
-        if (this.gravAnchor) this.gravAnchor.gfx.destroy();
-        this.gravAnchor = { x: slamX, y: targetY, gfx: scene.add.graphics().setDepth(7), t: 0, expireAt: scene.time.now + 3000 };
-        this.pfx.bloom(slamX, targetY, 30, 8, 6, VOID_TONES);
-        this.arena.showFloatingText(slamX, targetY - 24, '⚓ Anchored!', '#aa44ff');
-      }
-    } else {
-      this.npcGravSpaceSlamLockUntil = scene.time.now + 300;
-    }
-  }
-
-  doGravBombSnap(x: number, y: number, owner: 'player' | 'npc'): void {
-    const scene = this.arena.scene;
-    const target = owner === 'player' ? this.arena.npc : this.arena.player;
-    if (Phaser.Math.Distance.Between(x, y, target.x, target.y) <= 120) {
-      target.x = x; target.y = y;
-      (target.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
-      // They are yanked to the point: a short-lived well closing on where they landed.
-      this.avatar(owner)?.play('punch', Math.atan2(y - (owner === 'player' ? this.arena.player.y : this.arena.npc.y), x - (owner === 'player' ? this.arena.player.x : this.arena.npc.x)));
-      const fx = this.fx(owner);
-      fx.well(x, y, 60, 420, undefined, 6, tonesFor(owner));
-      fx.flash(x, y, 24, 8, tonesFor(owner));
-      fx.ring(x, y, 12, 100, GRAVITY.violet, 380, 4, 6);
-    }
-    void scene;
-  }
-
-  doLunarLanding(owner: 'player' | 'npc'): void {
-    const scene = this.arena.scene;
-    if (this.gravLunarShadow) { this.gravLunarShadow.destroy(); this.gravLunarShadow = null; }
-    const W = scene.scale.width; const H = scene.scale.height;
-    const lRadius = Math.min(W, H) * 0.44;
-    this.gravLunarRadius = lRadius;
-    this.gravLunarShadow = scene.add.graphics().setDepth(3);
-    this.gravLunarX = W / 2; this.gravLunarY = H / 2; this.gravLunarT = 0;
-    this.gravLunarFireAt = scene.time.now + 3000;
-    this.gravLunarOwner = owner;
-    // Both arms thrown up, and something the size of the stage starts coming down.
-    this.avatar(owner)?.play('raise');
-  }
-
-  // ── High Gravity ───────────────────────────────────────────────────────
-
-  /**
-   * Pins a fighter under High Gravity. Everything that moves them faster — speed buffs, the
-   * Space dodge, every dash ability — is dead for the duration; ArenaScene owns those
-   * chokepoints, this just sets the clock.
-   */
-  private applyHighGravity(target: Fighter, time: number): void {
-    if (!target.active || target.hp <= 0) return;
-    const until = time + HIGH_GRAVITY_MS;
-    if (target.highGravityUntil < until) target.highGravityUntil = until;
-    this.arena.showFloatingText(target.x, target.y - 40, '⬇️ HIGH GRAVITY', '#ccbbee');
-  }
-
-  // ── Anti-Grav (F+) ─────────────────────────────────────────────────────
-
-  /** True while the caster is off the board — used to hide the rig and refuse a second launch. */
-  private get antiGravAirborne(): boolean { return this.antiGravLandAt > 0; }
-
-  /**
-   * Launches the caster straight up out of the fight. They keep no hitbox worth speaking of
-   * (invincible), no silhouette (hidden, health bar and all) and no control over anything but
-   * where they come back down.
-   */
-  private startAntiGrav(time: number): void {
-    const player = this.arena.player;
-    const scene = this.arena.scene;
-    this.antiGravLandAt = time + ANTIGRAV_FLIGHT_MS;
-    this.antiGravT = 0;
-    this.antiGravX = player.x;
-    this.antiGravY = player.y;
-    this.antiGravWasInvincible = player.isInvincible;
-    player.isInvincible = true;
-    player.setVisible(false);
-    player.setHealthBarVisible(false);
-    (player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
-
-    if (this.antiGravShadow) this.antiGravShadow.destroy();
-    this.antiGravShadow = scene.add.graphics().setDepth(3);
-
-    // Everything under them is dragged up and after them as they go.
-    this.playerAvatar?.play('raise');
-    this.pfx.well(player.x, player.y, 90, 420, undefined, 6, VOID_TONES);
-    this.pfx.arms(player.x, player.y, 16, {
-      speed: 320, angle: -Math.PI / 2, spread: 0.9, size: 4.4, life: 700, depth: 8, tones: VOID_TONES,
-    });
-    this.pfx.ring(player.x, player.y, 14, 130, GRAVITY.violet, 520, 5, 6);
-    this.pfx.flash(player.x, player.y, 34, 8, VOID_TONES);
-    scene.cameras.main.shake(200, 0.005);
-    this.arena.showFloatingText(player.x, player.y - 34, '🚀 ANTI-GRAV', '#ccbbee');
-  }
-
-  /** Drives the flight: the landing point tracks the cursor, then the slam resolves. */
-  private updateAntiGrav(time: number, delta: number): void {
-    if (!this.antiGravAirborne) return;
-    const player = this.arena.player;
-    const scene = this.arena.scene;
-    const W = this.arena.width, H = this.arena.height;
-    const pad = 40;
-
-    this.antiGravT += delta / 1000;
-    this.antiGravX = Phaser.Math.Clamp(this.arena.aimX, pad, W - pad);
-    this.antiGravY = Phaser.Math.Clamp(this.arena.aimY, pad, H - pad);
-
-    // The body rides the landing point so nothing (AI, projectiles, world bounds) sees it
-    // teleport on touchdown — it was simply never anywhere else.
-    const body = player.body as Phaser.Physics.Arcade.Body;
-    body.reset(this.antiGravX, this.antiGravY);
-    body.setVelocity(0, 0);
-    // Re-asserted every frame: a dodge started just before the launch would otherwise drop
-    // invincibility mid-flight when its own 280ms timer fires.
-    player.isInvincible = true;
-
-    const progress = 1 - (this.antiGravLandAt - time) / ANTIGRAV_FLIGHT_MS;
-    if (this.antiGravShadow) {
-      this.antiGravShadow.clear();
-      GravityFx.drawLandingShadow(this.antiGravShadow, this.pcol, VOID_TONES,
-        this.antiGravX, this.antiGravY, this.antiGravT, progress);
-    }
-
-    if (time < this.antiGravLandAt) return;
-
-    // ── Touchdown ──
-    const lx = this.antiGravX, ly = this.antiGravY;
-    this.antiGravLandAt = 0;
-    if (this.antiGravShadow) { this.antiGravShadow.destroy(); this.antiGravShadow = null; }
-    if (!this.antiGravWasInvincible) player.isInvincible = false;
-    player.setVisible(true);
-    player.setHealthBarVisible(true);
-
-    this.playerAvatar?.play('slam', Math.PI / 2);
-    this.pfx.impact(lx, ly, ANTIGRAV_SLAM_RADIUS, {
-      tones: VOID_TONES, rocks: 14, dust: 4, duration: 700,
-    });
-    this.pfx.ring(lx, ly, 20, ANTIGRAV_SLAM_RADIUS * 1.7, GRAVITY.violet, 620, 6, 7);
-    this.pfx.arms(lx, ly, 14, { speed: 260, size: 5, life: 640, depth: 8, tones: VOID_TONES });
-    this.pfx.well(lx, ly, ANTIGRAV_SLAM_RADIUS, 520, undefined, 4, VOID_TONES);
-    scene.cameras.main.shake(320, 0.011);
-
-    for (const target of this.arena.enemies) {
-      if (!target.active || target.hp <= 0) continue;
-      if (Phaser.Math.Distance.Between(lx, ly, target.x, target.y) > ANTIGRAV_SLAM_RADIUS) continue;
-      target.takeDamage(ANTIGRAV_SLAM_DAMAGE);
-      this.noteTetherDamage(target, ANTIGRAV_SLAM_DAMAGE);
-      this.arena.spawnHitFlash(target.x, target.y, this.pcol(0xaa66ff));
-      this.applyHighGravity(target, time);
-    }
-    if (this.arena.hasPerk('player', 'quake')) this.arena.spawnQuakeWave('player', lx, ly);
-  }
-
-  // ── Moon Rider (Q+) ────────────────────────────────────────────────────
-
-  /**
-   * A point on the flight path: the arena rectangle held `MOON_ORBIT_INSET` off every wall,
-   * parameterised 0→1 clockwise from the top-left corner.
-   */
-  private perimeterPoint(t: number): { x: number; y: number } {
-    const W = this.arena.width, H = this.arena.height;
-    const x0 = MOON_ORBIT_INSET, y0 = MOON_ORBIT_INSET;
-    const x1 = Math.max(x0 + 1, W - MOON_ORBIT_INSET), y1 = Math.max(y0 + 1, H - MOON_ORBIT_INSET);
-    const w = x1 - x0, h = y1 - y0;
-    const per = 2 * (w + h);
-    let d = ((t % 1) + 1) % 1 * per;
-    if (d < w) return { x: x0 + d, y: y0 };
-    d -= w;
-    if (d < h) return { x: x1, y: y0 + d };
-    d -= h;
-    if (d < w) return { x: x1 - d, y: y1 };
-    d -= w;
-    return { x: x0, y: y1 - d };
-  }
-
-  /** Length of the perimeter loop, so a px/s speed can be turned into a 0→1 step. */
-  private perimeterLength(): number {
-    const W = this.arena.width, H = this.arena.height;
-    const w = Math.max(1, W - MOON_ORBIT_INSET * 2);
-    const h = Math.max(1, H - MOON_ORBIT_INSET * 2);
-    return 2 * (w + h);
-  }
-
-  /** Mounts the moon and turns the arena over to night. */
-  private mountMoon(): void {
-    const player = this.arena.player;
-    const scene = this.arena.scene;
-    this.gravMoonActive = true;
-    this.gravMoonHp = 100;
-    this.moonTouchAt.clear();
-
-    // Join the loop at whichever point on it is nearest, so the ride starts where you stood.
-    const steps = 96;
-    let best = 0, bestD = Infinity;
-    for (let i = 0; i < steps; i++) {
-      const p = this.perimeterPoint(i / steps);
-      const d = Phaser.Math.Distance.Between(p.x, p.y, player.x, player.y);
-      if (d < bestD) { bestD = d; best = i / steps; }
-    }
-    this.moonRideT = best;
-    this.moonRideDir = 1;
-    this.gravMoonT = 0;
-
-    if (this.gravMoonSprite) this.gravMoonSprite.destroy();
-    if (this.gravMoonHpBg) this.gravMoonHpBg.destroy();
-    if (this.gravMoonHpBar) this.gravMoonHpBar.destroy();
-    // Above the night wash (16), its own light (17) and the crushing field (18): the moon is the
-    // one thing in the arena that nothing else gets to dim.
-    this.gravMoonSprite = scene.add.graphics().setDepth(18.5);
-    const seat = this.perimeterPoint(this.moonRideT);
-    this.gravMoonX = seat.x; this.gravMoonY = seat.y;
-    this.gravMoonHpBg = scene.add.graphics().setDepth(19);
-    this.gravMoonHpBar = null;
-
-    this.startNight();
-
-    this.playerAvatar?.play('raise');
-    this.pfx.bloom(seat.x, seat.y, MOON_RIDE_RADIUS * 1.8, 14, 7, MOON_TONES);
-    this.pfx.ring(seat.x, seat.y, 20, 200, GRAVITY.moonlit, 700, 5, 7);
-    scene.cameras.main.shake(280, 0.006);
-    player.triggerCooldown('lunar-landing');
-    this.arena.showFloatingText(player.x, player.y - 34, '🌕 MOON RIDER!', '#ccbbee');
-  }
-
-  /** Builds the night layers and seeds the firefly swarm. */
-  private startNight(): void {
-    const scene = this.arena.scene;
-    const W = this.arena.width, H = this.arena.height;
-    if (!this.moonNightGfx) this.moonNightGfx = scene.add.graphics().setDepth(16);
-    if (!this.moonLightGfx) {
-      this.moonLightGfx = scene.add.graphics().setDepth(17).setBlendMode(Phaser.BlendModes.ADD);
-    }
-    this.moonNightT = 0;
-    this.fireflies = Array.from({ length: FIREFLY_COUNT }, () => ({
-      x: Math.random() * W,
-      y: Math.random() * H,
-      vx: (Math.random() - 0.5) * 26,
-      vy: (Math.random() - 0.5) * 20,
-      phase: Math.random() * Math.PI * 2,
-      rate: 0.9 + Math.random() * 1.6,
-    }));
-  }
-
-  /** Fades the night out; the layers are torn down once it has actually gone. */
-  private endNight(): void {
-    this.fireflies = [];
-  }
-
-  /**
-   * The night layers. Runs whenever `moonNightFade` is above zero — including on the way out —
-   * so dawn is a fade rather than the sky vanishing between frames.
-   */
-  private updateNight(time: number, delta: number): void {
-    // The finale *is* the moon dying, so the sky stays dark right through it.
-    const moonUp = this.gravMoonActive || this.moonDismountPhase >= 0;
-    const target = moonUp ? 1 : 0;
-    const step = delta / MOON_NIGHT_FADE_MS;
-    this.moonNightFade = target > this.moonNightFade
-      ? Math.min(1, this.moonNightFade + step)
-      : Math.max(0, this.moonNightFade - step);
-
-    if (this.moonNightFade <= 0.001) {
-      if (this.moonNightGfx) { this.moonNightGfx.destroy(); this.moonNightGfx = null; }
-      if (this.moonLightGfx) { this.moonLightGfx.destroy(); this.moonLightGfx = null; }
-      return;
-    }
-    if (!this.moonNightGfx || !this.moonLightGfx) return;
-
-    this.moonNightT += delta / 1000;
-    const W = this.arena.width, H = this.arena.height;
-
-    this.moonNightGfx.clear();
-    GravityFx.drawNight(this.moonNightGfx, this.pcol, W, H, this.moonNightT, this.moonNightFade);
-
-    // Light layer: the moon's pool plus every firefly, all additive over the wash.
-    const lg = this.moonLightGfx;
-    lg.clear();
-    lg.setAlpha(this.moonNightFade);
-    if (moonUp) {
-      GravityFx.drawMoonlight(lg, this.pcol, this.gravMoonX, this.gravMoonY, MOON_RIDE_RADIUS, this.moonNightT);
-    }
-    for (const f of this.fireflies) {
-      // Lazy drift with a slow wander, bounced off the edges rather than wrapped.
-      f.vx += (Math.random() - 0.5) * 14 * (delta / 1000);
-      f.vy += (Math.random() - 0.5) * 12 * (delta / 1000);
-      f.vx = Phaser.Math.Clamp(f.vx, -34, 34);
-      f.vy = Phaser.Math.Clamp(f.vy, -26, 26);
-      f.x += f.vx * (delta / 1000);
-      f.y += f.vy * (delta / 1000) + Math.sin(this.moonNightT * 2 + f.phase) * 6 * (delta / 1000);
-      if (f.x < 8 || f.x > W - 8) { f.vx *= -1; f.x = Phaser.Math.Clamp(f.x, 8, W - 8); }
-      if (f.y < 8 || f.y > H - 8) { f.vy *= -1; f.y = Phaser.Math.Clamp(f.y, 8, H - 8); }
-      const glow = Math.max(0, Math.sin(this.moonNightT * f.rate + f.phase));
-      GravityFx.drawFirefly(lg, this.pcol, f.x, f.y, glow * glow);
-    }
-    void time;
-  }
-
-  /** Flies the moon around the perimeter, carries the rider, and runs anything it hits over. */
-  private updateMoonRide(time: number, delta: number): void {
-    if (!this.gravMoonActive || !this.gravMoonSprite) return;
-    const player = this.arena.player;
-    const scene = this.arena.scene;
-
-    // WASD nudges which way round the loop it is going: push against the travel direction to reverse.
-    const inX = (this.arena.dKey.isDown ? 1 : 0) - (this.arena.aKey.isDown ? 1 : 0);
-    const inY = (this.arena.sKey.isDown ? 1 : 0) - (this.arena.wKey.isDown ? 1 : 0);
-    if (inX !== 0 || inY !== 0) {
-      const ahead = this.perimeterPoint(this.moonRideT + this.moonRideDir * 0.01);
-      const tanX = ahead.x - this.gravMoonX, tanY = ahead.y - this.gravMoonY;
-      if (inX * tanX + inY * tanY < 0) this.moonRideDir = -this.moonRideDir;
-    }
-
-    const prevX = this.gravMoonX, prevY = this.gravMoonY;
-    this.gravMoonT += delta / 1000;
-    this.moonRideT += this.moonRideDir * (MOON_ORBIT_SPEED * (delta / 1000)) / this.perimeterLength();
-    const pos = this.perimeterPoint(this.moonRideT);
-    this.gravMoonX = pos.x; this.gravMoonY = pos.y;
-    if (Math.hypot(pos.x - prevX, pos.y - prevY) > 0.01) {
-      this.moonHeading = Math.atan2(pos.y - prevY, pos.x - prevX);
-    }
-
-    // The rider sits on top of it, wherever on the loop it happens to be.
-    const body = player.body as Phaser.Physics.Arcade.Body;
-    body.reset(this.gravMoonX, this.gravMoonY - MOON_SEAT_OFFSET);
-    body.setVelocity(0, 0);
-
-    this.gravMoonSprite.clear();
-    GravityFx.drawFlyingMoon(this.gravMoonSprite, this.pcol, this.gravMoonX, this.gravMoonY,
-      MOON_RIDE_RADIUS, this.gravMoonT, Math.max(0, this.gravMoonHp / 100), this.moonHeading);
-
-    const hpFrac = Math.max(0, this.gravMoonHp / 100);
-    if (this.gravMoonHpBg) {
-      this.gravMoonHpBg.clear();
-      drawMoonHpGauge(this.gravMoonHpBg, this.pcol, this.gravMoonX, this.gravMoonY, MOON_RIDE_RADIUS, hpFrac, time / 1000);
-    }
-
-    // Anything that touches a moving moon gets run over.
-    for (const target of this.arena.enemies) {
-      if (!target.active || target.hp <= 0) continue;
-      const d = Phaser.Math.Distance.Between(this.gravMoonX, this.gravMoonY, target.x, target.y);
-      if (d > MOON_RIDE_RADIUS + 20) continue;
-      if (time < (this.moonTouchAt.get(target) ?? 0)) continue;
-      this.moonTouchAt.set(target, time + MOON_TOUCH_COOLDOWN_MS);
-      target.takeDamage(MOON_TOUCH_DAMAGE);
-      this.arena.recordMasteryStat('moonRams', 1);
-      this.noteTetherDamage(target, MOON_TOUCH_DAMAGE);
-      this.arena.spawnHitFlash(target.x, target.y, this.pcol(0xccbbee));
-      // Flung off the front of it, not merely bumped.
-      const away = Math.atan2(target.y - this.gravMoonY, target.x - this.gravMoonX);
-      const tb = target.body as Phaser.Physics.Arcade.Body;
-      tb.setVelocity(Math.cos(away) * 620 + Math.cos(this.moonHeading) * 260,
-        Math.sin(away) * 620 + Math.sin(this.moonHeading) * 260);
-      this.pfx.impact(target.x, target.y, 70, { tones: MOON_TONES, rocks: 7, dust: 2, duration: 420, crater: false });
-      scene.cameras.main.shake(170, 0.005);
-    }
-  }
-
-  /** Q+ R: hurls the enemy off in a fresh random direction, one throw per call. */
-  private updateMoonSlams(time: number): void {
-    if (this.moonSlamRemaining <= 0 || time < this.moonSlamNextAt) return;
-    const target = this.arena.npc;
-    this.moonSlamRemaining--;
-    this.moonSlamNextAt = time + MOON_SLAM_INTERVAL_MS;
-    if (!target.active || target.hp <= 0) { this.moonSlamRemaining = 0; return; }
-
-    const scene = this.arena.scene;
-    const pad = 56;
-    const ang = Math.random() * Math.PI * 2;
-    const dist = 200 + Math.random() * 160;
-    const tx = Phaser.Math.Clamp(target.x + Math.cos(ang) * dist, pad, this.arena.width - pad);
-    const ty = Phaser.Math.Clamp(target.y + Math.sin(ang) * dist, pad, this.arena.height - pad);
-    const fromX = target.x, fromY = target.y;
-
-    const tb = target.body as Phaser.Physics.Arcade.Body;
-    tb.reset(tx, ty);
-    tb.setVelocity(0, 0);
-    target.takeDamage(MOON_SLAM_DAMAGE);
-    this.noteTetherDamage(target, MOON_SLAM_DAMAGE);
-    this.arena.spawnHitFlash(tx, ty, this.pcol(0xaa66ff));
-    this.pfx.rift(fromX, fromY, tx, ty, 340, 7, VOID_TONES);
-    this.pfx.impact(tx, ty, 62, { tones: VOID_TONES, rocks: 6, dust: 2, duration: 380, crater: false });
-    scene.cameras.main.shake(140, 0.005);
-  }
-
-  /**
-   * Q+ F — Crushing Field: eight seconds of the whole arena pulled down. Applied once here and
-   * then held every frame by `updateMoonCrush`, so nothing they do can shrug it off early.
-   */
-  private startMoonCrush(time: number): void {
-    this.moonCrushUntil = time + MOON_CRUSH_MS;
-    if (!this.moonCrushGfx) {
-      this.moonCrushGfx = this.arena.scene.add.graphics().setDepth(18);
-    }
-    this.playerAvatar?.play('slam', Math.PI / 2);
-    this.arena.scene.cameras.main.shake(600, 0.012);
-    this.arena.showFloatingText(this.arena.player.x, this.arena.player.y - 40, '🪐 CRUSHING FIELD', '#ccbbee');
-
-    for (const target of this.arena.enemies) {
-      if (!target.active || target.hp <= 0) continue;
-      if (!this.moonCrushed.has(target)) {
-        this.moonCrushed.set(target, { sizeMult: target.sizeMult, walkSpeedMult: target.walkSpeedMult });
-      }
-      // Flattened: wider, and barely able to drag themselves anywhere.
-      target.sizeMult = this.moonCrushed.get(target)!.sizeMult * 1.6;
-      target.applySizeMult();
-      target.walkSpeedMult = 0.2;
-      this.applyHighGravity(target, time);
-      this.pfx.impact(target.x, target.y, 90, { tones: VOID_TONES, rocks: 9, dust: 3, duration: 560, crater: false });
-      this.pfx.well(target.x, target.y, 90, 700, undefined, 4, VOID_TONES);
-    }
-  }
-
-  /** Holds the field on for its duration, then hands back everything but the stripped health. */
-  private updateMoonCrush(time: number, delta: number): void {
-    const active = time < this.moonCrushUntil;
-
-    if (active) {
-      for (const target of this.arena.enemies) {
-        if (!target.active || target.hp <= 0) continue;
-        // Nothing survives down here: bonus health is squeezed out as fast as it appears,
-        // and any inflated max HP is pressed back to the ceiling for good.
-        target.shieldHp = 0;
-        target.weakHp = 0;
-        if (target.maxHp > MOON_CRUSH_HP_CEILING) target.reduceMaxHp(target.maxHp - MOON_CRUSH_HP_CEILING);
-        if (target.hp > MOON_CRUSH_HP_CEILING) target.hp = MOON_CRUSH_HP_CEILING;
-        target.walkSpeedMult = Math.min(target.walkSpeedMult, 0.2);
-        if (time >= target.highGravityUntil) target.highGravityUntil = Math.min(this.moonCrushUntil, time + HIGH_GRAVITY_MS);
-      }
-    } else if (this.moonCrushed.size > 0) {
-      // Field lifted: shape and footspeed come back, the health it crushed out does not.
-      for (const [target, saved] of this.moonCrushed) {
-        if (target.active) {
-          target.sizeMult = saved.sizeMult;
-          target.applySizeMult();
-          target.walkSpeedMult = saved.walkSpeedMult;
+  private tickTension(dt: number): void {
+    const now = this.now;
+    for (const owner of BOTH) {
+      const s = this.side(owner);
+      if (!this.isGrav(owner)) { s.tension = 0; s.weights = 0; continue; }
+      const f = this.fighter(owner);
+      // A replica's tension arrives over the wire.
+      if (f.netGhost) continue;
+      if (owner === 'player') {
+        const d = this.api.lastDodgeAt();
+        if (d > s.lastDodge) {
+          s.lastDodge = d;
+          this.shedWeights(owner);
         }
       }
-      this.moonCrushed.clear();
+      if (s.placing) {
+        // Tension is the Cataclysm budget while it is being spent.
+      } else if (s.weights > 0) {
+        s.tension = Math.min(TENSION_MAX, s.tension + TENSION_PER_WEIGHT * s.weights * dt);
+      } else if (now - s.lastWeightAt > TENSION_DECAY_GRACE_MS && s.tension < TENSION_MAX) {
+        // Full tension holds until it is spent; anything less slowly lets go.
+        s.tension = Math.max(0, s.tension - TENSION_DECAY * dt);
+      }
+      if (owner === 'player' && this.online) {
+        const moved = Math.abs(s.tension - s.lastSentT) >= 3 || s.weights !== s.lastSentW
+          || (s.tension >= TENSION_MAX && s.lastSentT < TENSION_MAX);
+        if (moved && now - s.lastSentAt > 200) {
+          s.lastSentT = s.tension; s.lastSentW = s.weights; s.lastSentAt = now;
+          this.send(`grv-tn:${Math.round(s.tension)}:${s.weights}`);
+        }
+      }
     }
+  }
 
-    // The overlay outlives the field by a beat so it can ramp back out.
-    if (!this.moonCrushGfx) return;
-    const remaining = this.moonCrushUntil - time;
-    const strength = active
-      ? Math.min(1, Math.min((MOON_CRUSH_MS - remaining) / 400, remaining / 500))
-      : 0;
-    this.moonCrushGfx.clear();
-    if (strength <= 0.01) {
-      this.moonCrushGfx.destroy();
-      this.moonCrushGfx = null;
-      return;
+  /** Writes the owners' own cooldown multipliers and their victims' slows. */
+  private applyMults(): void {
+    for (const f of this.cooled) f.gravityCooldownMult = 1;
+    this.cooled.clear();
+    for (const f of this.slowed) f.gravitySlowMult = 1;
+    this.slowed.clear();
+    const now = this.now;
+    for (const owner of BOTH) {
+      if (!this.isGrav(owner)) continue;
+      const g = this.fighter(owner);
+      if (!this.alive(g)) continue;
+      if (!g.netGhost) { g.gravityCooldownMult = this.ownCooldown(owner); this.cooled.add(g); }
+      // Online the victim's sim gets this slow mirrored (`spd`), so only the owner's sim writes it.
+      if (!this.simulates(owner)) continue;
+      const r = this.fieldR(owner);
+      const slow = this.fieldSlow(owner);
+      for (const t of this.targetsOf(owner)) {
+        if (Math.hypot(t.x - g.x, t.y - g.y) > r) continue;
+        t.gravitySlowMult = Math.min(t.gravitySlowMult, slow);
+        this.slowed.add(t);
+      }
     }
-    GravityFx.drawCrushField(this.moonCrushGfx, this.pcol, this.arena.width, this.arena.height,
-      time / 1000, strength);
-    void delta;
+    for (const [f, fl] of this.flats) {
+      if (!f.active || now >= fl.until) { this.flats.delete(f); continue; }
+      if (!this.simulates(fl.by)) continue;
+      f.gravitySlowMult = Math.min(f.gravitySlowMult, FLAT_SLOW);
+      this.slowed.add(f);
+    }
+  }
+
+  // ── Passive: Natural Field ─────────────────────────────────────────────────
+
+  private shots(): Projectile[] {
+    return this.api.projectiles.getChildren() as Projectile[];
+  }
+
+  private shotOwner(p: Projectile): Owner { return p.isFromPlayer ? 'player' : 'npc'; }
+
+  private isOrbiting(p: Projectile): boolean { return this.orbiters.some((o) => o.p === p); }
+
+  private tickCatches(): void {
+    for (const g of BOTH) {
+      if (!this.isGrav(g)) continue;
+      const shooter = this.other(g);
+      // The shooter's sim owns its shots; online our replicas of theirs wait for its relay.
+      if (!this.simulates(shooter)) continue;
+      const gf = this.fighter(g);
+      if (!this.alive(gf)) continue;
+      const r = this.fieldR(g);
+      for (const p of this.shots()) {
+        if (!p.active || p.isHeal || this.shotOwner(p) !== shooter || this.rolled.has(p)) continue;
+        if (Math.hypot(p.x - gf.x, p.y - gf.y) > r) continue;
+        this.rolled.add(p);
+        if (this.orbitCount(g) >= this.orbitCap(g)) continue;
+        if (Math.random() >= this.catchChance(g)) continue;
+        this.capture(g, p, false);
+        if (g === 'npc') this.send(`grv-cp:${Math.round(this.mx(p.x))}:${Math.round(p.y)}`);
+      }
+    }
   }
 
   /**
-   * Q+ Q — the dismount finale. Four beats: drop into the middle of the arena, haul the enemy
-   * up to the moon, put them through it, then collapse the moon on top of them. Spends the
-   * ultimate permanently.
+   * The shot stops dead and is taken: it is the Gravity's now, and eases into orbit. `mirror` is
+   * the Gravity's own sim copying a catch the shooter's sim decided — a picture only.
    */
-  private startMoonDismount(time: number): void {
-    const player = this.arena.player;
-    const scene = this.arena.scene;
-    const W = this.arena.width, H = this.arena.height;
-    const cx = W / 2, cy = H / 2;
+  private capture(g: Owner, p: Projectile, mirror: boolean): void {
+    const f = this.fighter(g);
+    const prev = p.hitOverride;
+    (p as unknown as { isFromPlayer: boolean }).isFromPlayer = g === 'player';
+    (p.body as Phaser.Physics.Arcade.Body | null)?.stop();
+    const victim = this.other(g);
+    if (mirror) {
+      p.hitOverride = () => { this.spend(p); return true; };
+    } else if (this.online && g === 'npc') {
+      // The shot was ours: our sim decides its hit on our own body, past the authority gate.
+      p.hitOverride = (target) => {
+        const me = this.api.player;
+        if (victim === 'player' && (target === me || (me.bodies() as Phaser.GameObjects.GameObject[]).includes(target))) {
+          me.takeDamage(Math.max(1, Math.round(p.damage)), { source: this.api.npc, sourceX: p.x, sourceY: p.y, netApplied: true });
+        }
+        this.spend(p);
+        return true;
+      };
+    }
+    const n = this.orbitCount(g);
+    this.orbiters.push({
+      owner: g, p, ang: Math.atan2(p.y - f.y, p.x - f.x), ring: n % 3,
+      fromX: p.x, fromY: p.y, born: this.now, prevOverride: prev,
+    });
+    this.gfx(g).bloom(p.x, p.y, 20, 6, 9, this.tones(g));
+    this.sfx(g, 'black-hole', p.x, 1.9, 0.25);
+  }
 
-    this.gravMoonActive = false;
-    this.moonUltimateSpent = true;
-    this.moonDismountPhase = 0;
-    this.moonDismountAt = time + 800;
-    this.moonDismountVictim = this.arena.getNearestEnemy(cx, cy);
-    this.moonDismountFromX = this.gravMoonX;
-    this.moonDismountFromY = this.gravMoonY;
-    player.damageAbsorber = null;
-    if (this.gravMoonHpBar) { this.gravMoonHpBar.destroy(); this.gravMoonHpBar = null; }
-    if (this.gravMoonHpBg) { this.gravMoonHpBg.destroy(); this.gravMoonHpBg = null; }
+  private spend(p: Projectile): void {
+    p.setActive(false).setVisible(false);
+    (p.body as Phaser.Physics.Arcade.Body | null)?.stop();
+  }
 
-    // The rider comes off it hard, straight into the middle of the floor.
-    const body = player.body as Phaser.Physics.Arcade.Body;
-    body.reset(cx, cy);
-    body.setVelocity(0, 0);
-    this.playerAvatar?.play('slam', Math.PI / 2);
-    this.pfx.impact(cx, cy, 130, { tones: VOID_TONES, rocks: 16, dust: 4, duration: 720 });
-    this.pfx.ring(cx, cy, 20, 200, GRAVITY.violet, 620, 6, 7);
-    scene.cameras.main.shake(340, 0.012);
-    this.arena.showFloatingText(cx, cy - 46, '🌑 DISMOUNT', '#ccbbee');
-
-    for (const target of this.arena.enemies) {
-      if (!target.active || target.hp <= 0) continue;
-      if (Phaser.Math.Distance.Between(cx, cy, target.x, target.y) > 130) continue;
-      target.takeDamage(MOON_DISMOUNT_SLAM_DAMAGE);
-      this.noteTetherDamage(target, MOON_DISMOUNT_SLAM_DAMAGE);
-      this.arena.spawnHitFlash(target.x, target.y, this.pcol(0xaa66ff));
+  private tickOrbit(dt: number): void {
+    const now = this.now;
+    for (let i = this.orbiters.length - 1; i >= 0; i--) {
+      const o = this.orbiters[i];
+      const f = this.fighter(o.owner);
+      if (!o.p.active || !o.p.body || !this.isGrav(o.owner) || !this.alive(f)) {
+        if (o.p.active && o.p.body) this.spend(o.p);
+        this.orbiters.splice(i, 1);
+        continue;
+      }
+      o.ang += ORBIT_SPIN * dt * (o.ring % 2 === 0 ? 1 : -0.8);
+      const rr = ORBIT_R + o.ring * ORBIT_RING_GAP;
+      let x = f.x + Math.cos(o.ang) * rr, y = f.y + Math.sin(o.ang) * rr;
+      const k = Phaser.Math.Clamp((now - o.born) / CAPTURE_EASE_MS, 0, 1);
+      if (k < 1) {
+        const e = 1 - (1 - k) * (1 - k);
+        x = o.fromX + (x - o.fromX) * e; y = o.fromY + (y - o.fromY) * e;
+      }
+      (o.p.body as Phaser.Physics.Arcade.Body).reset(x, y);
+      o.p.setRotation(o.ang + Math.PI / 2);
+      // A shot of the other side running into it: both are spent.
+      const foe = this.other(o.owner);
+      for (const q of this.shots()) {
+        if (q === o.p || !q.active || q.isHeal || this.shotOwner(q) !== foe || this.isOrbiting(q)) continue;
+        if (Math.hypot(q.x - x, q.y - y) > BLOCK_R + 4) continue;
+        this.spend(q);
+        this.spend(o.p);
+        this.gfx(o.owner).flash(x, y, 14, 9, this.tones(o.owner));
+        break;
+      }
     }
   }
 
-  /** Steps the dismount finale. Each phase sets the next deadline; phase 3 ends it. */
-  private updateMoonDismount(time: number, delta: number): void {
-    if (this.moonDismountPhase < 0) return;
-    const scene = this.arena.scene;
-    const W = this.arena.width;
-    const moonX = W / 2;
-    const moonY = 96;
-    const victim = this.moonDismountVictim;
-
-    this.gravMoonT += delta / 1000;
-    // The caster is planted where they landed for the whole finale — nothing shoves them off it.
-    (this.arena.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
-
-    // The moon climbs to the top of the screen over the first two beats and hangs there.
-    if (this.gravMoonSprite) {
-      const climb = Phaser.Math.Clamp((time - (this.moonDismountAt - 800)) / 800, 0, 1);
-      const mx = this.moonDismountPhase === 0
-        ? Phaser.Math.Linear(this.moonDismountFromX, moonX, climb)
-        : moonX;
-      const my = this.moonDismountPhase === 0
-        ? Phaser.Math.Linear(this.moonDismountFromY, moonY, climb)
-        : moonY;
-      this.gravMoonX = mx; this.gravMoonY = my;
-      const bigR = MOON_RIDE_RADIUS * (1 + 0.6 * (this.moonDismountPhase >= 2 ? 1 : climb));
-      this.gravMoonSprite.clear();
-      GravityFx.drawMoon(this.gravMoonSprite, this.pcol, mx, my, bigR, this.gravMoonT,
-        this.moonDismountPhase >= 2 ? 0.25 : 1);
+  /** Every orbiter of `g` is let go along `ang`, faster and harder, with a purple trail. */
+  private releaseOrbit(g: Owner, ang: number): void {
+    const vx = Math.cos(ang) * RELEASE_SPEED, vy = Math.sin(ang) * RELEASE_SPEED;
+    for (let i = this.orbiters.length - 1; i >= 0; i--) {
+      const o = this.orbiters[i];
+      if (o.owner !== g) continue;
+      this.orbiters.splice(i, 1);
+      if (!o.p.active || !o.p.body) continue;
+      o.p.damage = Math.round(o.p.damage * RELEASE_DMG_MULT);
+      (o.p.body as Phaser.Physics.Arcade.Body).setVelocity(vx, vy);
+      o.p.setRotation(ang);
+      o.p.setTint(this.api.color(g, GRAVITY.lilac));
+      this.released.push({ owner: g, p: o.p, until: this.now + RELEASE_TRAIL_MS, trail: [{ x: o.p.x, y: o.p.y }] });
     }
+  }
 
-    // Phase 1: the enemy is dragged up off the floor toward it.
-    if (this.moonDismountPhase === 1 && victim?.active && victim.hp > 0) {
-      const f = Phaser.Math.Clamp(1 - (this.moonDismountAt - time) / 700, 0, 1);
-      const vb = victim.body as Phaser.Physics.Arcade.Body;
-      vb.reset(
-        Phaser.Math.Linear(this.moonDismountFromX, this.gravMoonX, f),
-        Phaser.Math.Linear(this.moonDismountFromY, this.gravMoonY + 26, f),
-      );
-      vb.setVelocity(0, 0);
-    }
+  private tickReleased(): void {
+    const now = this.now;
+    this.released = this.released.filter((r) => {
+      if (!r.p.active || now >= r.until) { if (r.p.active) r.p.clearTint(); return false; }
+      r.trail.push({ x: r.p.x, y: r.p.y });
+      if (r.trail.length > 9) r.trail.shift();
+      return true;
+    });
+  }
 
-    if (time < this.moonDismountAt) return;
+  // ── Click: Meteor ──────────────────────────────────────────────────────────
 
-    if (this.moonDismountPhase === 0) {
-      // Grab: whoever is nearest is picked up off the ground.
-      this.moonDismountPhase = 1;
-      this.moonDismountAt = time + 700;
-      if (victim?.active && victim.hp > 0) {
-        this.moonDismountFromX = victim.x;
-        this.moonDismountFromY = victim.y;
-        this.pfx.rift(victim.x, victim.y, this.gravMoonX, this.gravMoonY, 700, 7, VOID_TONES);
-        this.arena.showFloatingText(victim.x, victim.y - 40, '🌌 UP YOU GO', '#ccbbee');
+  doMeteor(owner: Owner, tx: number, ty: number): void {
+    if (this.side(owner).placing) return;
+    const f = this.fighter(owner);
+    const p = this.clamp(tx, ty, 10);
+    this.addMeteor(owner, 'meteor', p.x, p.y, METEOR_R, METEOR_DMG, METEOR_ROCK, METEOR_FALL_MS, METEOR_DIST);
+    this.avatarOf(owner)?.play('raise');
+    void f;
+  }
+
+  private addMeteor(
+    owner: Owner, kind: MeteorKind, x: number, y: number, baseR: number, dmg: number, rock: number,
+    fallMs: number, dist: number, held = false,
+  ): Meteor {
+    const m: Meteor = {
+      owner, kind, x, y, r: splashOf(this.fighter(owner), baseR), dmg, rock, born: this.now, fireAt: held ? Infinity : this.now + fallMs,
+      seed: Math.random() * 100, held, dist,
+    };
+    this.meteors.push(m);
+    return m;
+  }
+
+  /** 0 at placement → 1 at impact. */
+  private fallProgress(m: Meteor): number {
+    if (m.held) return 0;
+    return Phaser.Math.Clamp((this.now - m.born) / Math.max(1, m.fireAt - m.born), 0, 1);
+  }
+
+  private tickMeteors(): void {
+    const now = this.now;
+    for (let i = this.meteors.length - 1; i >= 0; i--) {
+      const m = this.meteors[i];
+      if (m.held) {
+        if (!this.isGrav(m.owner) || now - m.born > CATA_GRACE_MS) this.meteors.splice(i, 1);
+        continue;
       }
+      if (now < m.fireAt) continue;
+      this.meteors.splice(i, 1);
+      this.impact(m);
+    }
+  }
+
+  private impact(m: Meteor): void {
+    const fx = this.gfx(m.owner);
+    const big = m.kind === 'cata' && m.r >= 120;
+    fx.impact(m.x, m.y, m.r, {
+      tones: METEOR_TONES, rocks: Math.round(6 + m.r / 7), dust: m.kind === 'shard' ? 1 : 2 + Math.round(m.r / 60),
+      duration: 380 + m.r * 2.4, crater: false,
+    });
+    fx.ring(m.x, m.y, m.r * 0.2, m.r * 1.35, GRAVITY.fire, 340 + m.r * 2, 5, 7);
+    fx.ring(m.x, m.y, m.r * 0.1, m.r * 1.7, this.tones(m.owner).lit, 460 + m.r * 2.5, 3, 7);
+    this.fx.push({ kind: 'flash', owner: m.owner, x: m.x, y: m.y, r: m.r, born: this.now, ms: 180 });
+    this.scorches.push({ x: m.x, y: m.y, r: m.r * 0.75, born: this.now, ms: m.kind === 'shard' ? 2500 : 5000, seed: m.seed });
+    if (this.scorches.length > 40) this.scorches.shift();
+    this.shake(m.owner, m.kind === 'shard' ? 90 : big ? 380 : 200, m.kind === 'shard' ? 0.003 : big ? 0.014 : 0.008);
+    this.sfx(m.owner, m.kind === 'shard' ? 'explosion-medium' : 'explosion-large', m.x, m.kind === 'shard' ? 1.3 : 0.9, m.kind === 'shard' ? 0.35 : 0.65);
+    this.blast(m.owner, m.x, m.y, m.r, m.dmg);
+    if (m.kind === 'shard' && this.api.hasUpgrade(m.owner, 'e') && Math.random() < POOL_CHANCE) {
+      this.pools.push({ owner: m.owner, x: m.x, y: m.y, born: this.now, tick: 0, t: Math.random() * 8 });
+    }
+    if (this.api.hasPerk(m.owner, 'quake') && this.simulates(m.owner)) this.api.spawnQuakeWave(m.owner, m.x, m.y);
+  }
+
+  private tickPools(dt: number): void {
+    const now = this.now;
+    this.pools = this.pools.filter((pl) => {
+      if (now - pl.born > POOL_MS) return false;
+      pl.t += dt;
+      const r = splashOf(this.fighter(pl.owner), POOL_R);
+      const inside = this.targetsOf(pl.owner).filter((t) => Math.hypot(t.x - pl.x, t.y - pl.y) <= r + this.bodyR(t) * 0.4);
+      if (inside.length) {
+        pl.tick += dt * 1000;
+        if (pl.tick >= POOL_TICK_MS) {
+          pl.tick -= POOL_TICK_MS;
+          for (const t of inside) this.hurt(pl.owner, t, POOL_DMG, pl.x, pl.y, false, true);
+        }
+      }
+      return true;
+    });
+  }
+
+  /** Meteor Storm (Click+): a held button rains one more rock near the cursor every second. */
+  private tickStorm(down: boolean): void {
+    const s = this.side('player');
+    if (!down || !this.api.hasUpgrade('player', 'click') || s.placing) { s.stormAt = this.now + STORM_MS; return; }
+    if (this.now < s.stormAt) return;
+    s.stormAt = this.now + STORM_MS;
+    const p = this.aimPoint('player');
+    const x = p.x + (Math.random() - 0.5) * 2 * STORM_SPREAD, y = p.y + (Math.random() - 0.5) * 2 * STORM_SPREAD;
+    this.doMeteor('player', x, y);
+    this.send(`grv-ms:${Math.round(this.mx(x))}:${Math.round(y)}`);
+  }
+
+  // ── E: Crumple ─────────────────────────────────────────────────────────────
+
+  doCrumple(owner: Owner, tx: number, ty: number): void {
+    const c = this.clamp(tx, ty, 10);
+    const f = this.fighter(owner);
+    const r = splashOf(f, CRUMPLE_R);
+    this.fx.push({ kind: 'crumple', owner, x: c.x, y: c.y, r, born: this.now, ms: 520 });
+    this.gfx(owner).well(c.x, c.y, r * 0.8, 420, undefined, 8, this.tones(owner));
+    this.avatarOf(owner)?.play('slam', Math.atan2(c.y - f.y, c.x - f.x));
+    this.shake(owner, 140, 0.005);
+    this.sfx(owner, 'gravity-slam', c.x, 1.2, 0.55);
+    // Flatten everyone caught.
+    for (const t of this.blast(owner, c.x, c.y, r, CRUMPLE_DMG)) this.flatten(t, owner);
+    // Our own rocks still in the air over the blast come apart.
+    const n = this.api.hasUpgrade(owner, 'e') ? SHARDS_UP : SHARDS;
+    for (let i = this.meteors.length - 1; i >= 0; i--) {
+      const m = this.meteors[i];
+      if (m.owner !== owner || m.kind === 'shard' || m.held) continue;
+      const pr = this.fallProgress(m);
+      const rock = meteorPos(m.x, m.y, m.dist, pr);
+      const overMark = Math.hypot(m.x - c.x, m.y - c.y) <= r + m.r * 0.5;
+      const overRock = Math.hypot(rock.x - c.x, rock.y - c.y) <= r + m.rock;
+      if (!overMark && !overRock) continue;
+      this.meteors.splice(i, 1);
+      this.gfx(owner).rocks(rock.x, rock.y, 10, m.rock * 1.6, 9);
+      this.gfx(owner).flash(rock.x, rock.y, m.rock * 1.5, 9, METEOR_TONES);
+      const spread = m.r * 0.8 + 30;
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * TAU + Math.random() * 0.6;
+        const d = spread * (0.35 + Math.random() * 0.65);
+        const p = this.clamp(m.x + Math.cos(a) * d, m.y + Math.sin(a) * d * 0.8, 10);
+        const sh = this.addMeteor(owner, 'shard', p.x, p.y, SHARD_R, SHARD_DMG, SHARD_ROCK, SHARD_FALL_MS + k * 45, SHARD_DIST);
+        sh.seed = m.seed + k * 7;
+      }
+    }
+  }
+
+  private flatten(t: Fighter, by: Owner): void {
+    const until = this.now + FLAT_MS;
+    const cur = this.flats.get(t);
+    this.flats.set(t, { by, until: Math.max(cur?.until ?? 0, until) });
+    t.gravityFlatUntil = Math.max(t.gravityFlatUntil, Date.now() + FLAT_MS);
+  }
+
+  // ── R: Gravity Slam ────────────────────────────────────────────────────────
+
+  doSlam(owner: Owner): void {
+    const s = this.side(owner);
+    const f = this.fighter(owner);
+    s.slamVictim = this.nearest(this.targetsOf(owner), f.x, f.y);
+    s.slamArmedUntil = this.now + SLAM_ARM_MS;
+    this.avatarOf(owner)?.play('punch', f.facingAngle);
+    this.sfx(owner, 'black-hole', f.x, 1.3, 0.4);
+    // A local bot picks its direction straight away; the player's comes from their next move.
+    if (owner === 'npc' && this.simulates('npc')) {
+      const tg = s.slamVictim;
+      this.fireSlam('npc', tg ? Math.atan2(tg.y - f.y, tg.x - f.x) : f.facingAngle);
+    }
+  }
+
+  /** The direction is known: the victim flies, the orbit is fired the same way. */
+  private fireSlam(owner: Owner, ang: number, relay = true): void {
+    const s = this.side(owner);
+    const v = s.slamVictim;
+    s.slamArmedUntil = 0;
+    s.slamVictim = null;
+    const f = this.fighter(owner);
+    this.avatarOf(owner)?.play('slam', ang);
+    this.gfx(owner).arms(f.x, f.y, 10, { speed: 260, angle: ang, spread: 0.5, size: 3, life: 420, depth: 8, tones: this.tones(owner) });
+    this.sfx(owner, 'gravity-slam', f.x, 1, 0.7);
+    this.releaseOrbit(owner, ang);
+    if (relay && owner === 'player') this.send(`grv-sd:${this.ma(ang).toFixed(3)}`);
+    if (!v || !this.alive(v)) return;
+    if (v.netGhost) return; // the victim's own sim flies its body on `grv-sd`
+    this.startFlight(v, owner, ang, false);
+  }
+
+  private startFlight(v: Fighter, by: Owner, ang: number, selfApplied: boolean): void {
+    if (v.unstoppable || v.knockbackImmune) {
+      // Too heavy to throw: the slam lands where they stand.
+      this.wallHit(v, by, v.x, v.y, selfApplied);
       return;
     }
+    this.flights.set(v, {
+      by, vx: Math.cos(ang) * SLAM_SPEED, vy: Math.sin(ang) * SLAM_SPEED,
+      until: this.now + SLAM_MAX_MS, trail: [{ x: v.x, y: v.y }], selfApplied,
+    });
+  }
 
-    if (this.moonDismountPhase === 1) {
-      // Impact: thrown through the moon itself.
-      this.moonDismountPhase = 2;
-      this.moonDismountAt = time + 550;
-      if (victim?.active && victim.hp > 0) {
-        victim.takeDamage(MOON_DISMOUNT_IMPACT_DAMAGE);
-        this.noteTetherDamage(victim, MOON_DISMOUNT_IMPACT_DAMAGE);
-        this.arena.recordMasteryStat('moonHits', 1);
-        this.arena.spawnHitFlash(victim.x, victim.y, this.pcol(0xf2ecff));
-        this.applyHighGravity(victim, time);
+  private tickFlights(dt: number): void {
+    const now = this.now;
+    const b = this.api.bounds;
+    for (const [v, fl] of this.flights) {
+      if (!this.alive(v)) { this.flights.delete(v); continue; }
+      const r = this.bodyR(v);
+      let hitX = NaN, hitY = NaN;
+      if (v === this.api.player) {
+        // The player's body is driven by `playerVelocity`; this only watches for the wall.
+        const atL = fl.vx < 0 && v.x <= b.left + r + 4, atR = fl.vx > 0 && v.x >= b.right - r - 4;
+        const atT = fl.vy < 0 && v.y <= b.top + r + 4, atB = fl.vy > 0 && v.y >= b.bottom - r - 4;
+        if (atL || atR || atT || atB) { hitX = v.x; hitY = v.y; }
+      } else {
+        const nx = v.x + fl.vx * dt, ny = v.y + fl.vy * dt;
+        const c = this.clamp(nx, ny, r);
+        v.setPosition(c.x, c.y);
+        (v.body as Phaser.Physics.Arcade.Body | null)?.setVelocity(0, 0);
+        if (Math.abs(c.x - nx) > 0.5 || Math.abs(c.y - ny) > 0.5) { hitX = c.x; hitY = c.y; }
       }
-      this.pfx.impact(this.gravMoonX, this.gravMoonY, 120, {
-        tones: MOON_TONES, rocks: 18, dust: 5, duration: 700, crater: false,
-      });
-      this.pfx.ring(this.gravMoonX, this.gravMoonY, 24, 190, GRAVITY.moonlit, 620, 6, 8);
-      scene.cameras.main.shake(340, 0.012);
-      return;
+      fl.trail.push({ x: v.x, y: v.y });
+      if (fl.trail.length > 10) fl.trail.shift();
+      if (!Number.isNaN(hitX) || now >= fl.until) {
+        this.flights.delete(v);
+        this.wallHit(v, fl.by, Number.isNaN(hitX) ? v.x : hitX, Number.isNaN(hitY) ? v.y : hitY, fl.selfApplied);
+      }
     }
+  }
 
-    // Phase 2 → the moon is crushed on top of them, and that is the end of it.
-    this.moonDismountPhase = -1;
-    const mx = this.gravMoonX, my = this.gravMoonY;
-    if (this.gravMoonSprite) { this.gravMoonSprite.destroy(); this.gravMoonSprite = null; }
-
-    this.pfx.arms(mx, my, 26, { speed: -420, size: 7, life: 620, depth: 9, tones: MOON_TONES });
-    scene.time.delayedCall(360, () => {
-      this.pfx.impact(mx, my, 210, { tones: MOON_TONES, rocks: 46, dust: 12, duration: 1200, crater: false });
-      this.pfx.ring(mx, my, 30, 420, GRAVITY.violet, 1000, 8, 9);
-      this.pfx.starBurst(mx, my, 150, 9, MOON_TONES);
-      this.pfx.arms(mx, my, 24, { speed: 520, size: 7, life: 900, depth: 9, tones: VOID_TONES });
-      scene.cameras.main.shake(800, 0.02);
-    });
-
-    if (victim?.active && victim.hp > 0) {
-      victim.takeDamage(MOON_DISMOUNT_CRUSH_DAMAGE);
-      this.noteTetherDamage(victim, MOON_DISMOUNT_CRUSH_DAMAGE);
-      this.arena.recordMasteryStat('moonHits', 1);
-      this.arena.spawnHitFlash(victim.x, victim.y, this.pcol(0xffffff));
-      this.applyHighGravity(victim, time);
-      // Whatever is left of them comes back down with the debris.
-      const vb = victim.body as Phaser.Physics.Arcade.Body;
-      vb.reset(mx, Math.min(this.arena.height - 40, my + 220));
-      vb.setVelocity(0, 0);
-      this.arena.showFloatingText(victim.x, victim.y - 46, '🌑 MOONFALL!', '#f2ecff');
+  private wallHit(v: Fighter, by: Owner, x: number, y: number, selfApplied: boolean): void {
+    const fx = this.gfx(by);
+    fx.impact(x, y, 70, { tones: this.tones(by), rocks: 10, dust: 2, duration: 420, crater: false });
+    fx.ring(x, y, 10, 110, GRAVITY.violet, 380, 5, 8);
+    this.shake(by, 220, 0.01);
+    this.sfx(by, 'gravity-slam', x, 0.8, 0.8);
+    if (selfApplied) {
+      // Online: a slam the remote Gravity threw at us. Our own sim lands it on our own body.
+      v.takeDamage(SLAM_WALL_DMG, { source: this.api.npc, sourceX: x, sourceY: y, netApplied: true });
+    } else {
+      this.hurt(by, v, SLAM_WALL_DMG, x, y);
     }
-    this.moonDismountVictim = null;
-    this.endNight();
+    if (selfApplied || this.simulates(by)) {
+      if (!v.unstoppable) v.stunnedUntil = Math.max(v.stunnedUntil, Date.now() + SLAM_STUN_MS);
+      if (this.api.hasUpgrade(by, 'r')) this.anchors.push({ owner: by, x, y, victim: v, until: this.now + ANCHOR_MS, t: 0 });
+    }
   }
 
-  /** Tears down the ride when the moon is destroyed under fire (as opposed to dismounted). */
-  private destroyMoon(): void {
-    const player = this.arena.player;
-    this.gravMoonActive = false;
-    if (this.gravMoonSprite) { this.gravMoonSprite.destroy(); this.gravMoonSprite = null; }
-    if (this.gravMoonHpBar) { this.gravMoonHpBar.destroy(); this.gravMoonHpBar = null; }
-    if (this.gravMoonHpBg) { this.gravMoonHpBg.destroy(); this.gravMoonHpBg = null; }
-    player.damageAbsorber = null;
-    this.endNight();
-    this.arena.showFloatingText(player.x, player.y - 30, 'Moon Destroyed!', '#ff8888');
-    this.pfx.impact(this.gravMoonX, this.gravMoonY, 110, {
-      tones: MOON_TONES, rocks: 20, dust: 5, duration: 700, crater: false,
+  private tickAnchors(dt: number): void {
+    const now = this.now;
+    this.anchors = this.anchors.filter((a) => {
+      if (now >= a.until || !this.alive(a.victim)) return false;
+      a.t += dt;
+      const v = a.victim;
+      const d = Math.hypot(v.x - a.x, v.y - a.y);
+      if (d > ANCHOR_REACH && v !== this.api.player && !this.flights.has(v)) {
+        const k = ANCHOR_REACH / d;
+        v.setPosition(a.x + (v.x - a.x) * k, a.y + (v.y - a.y) * k);
+      }
+      return true;
     });
-    this.arena.scene.cameras.main.shake(320, 0.009);
   }
 
-  // ── Gravity Mastery ────────────────────────────────────────────────────
+  private anchorOf(f: Fighter): Anchor | undefined { return this.anchors.find((a) => a.victim === f); }
 
-  /** Credits damage dealt to the npc toward the "tetherDamage" requirement while Gravity Anchor holds it. */
-  private noteTetherDamage(target: Fighter, amount: number): void {
-    if (this.gravAnchor && target === this.arena.npc) this.arena.recordMasteryStat('tetherDamage', amount);
+  /** The player's next movement direction, or null while they are not pressing one. */
+  private moveDir(): number | null {
+    const { wKey, aKey, sKey, dKey } = this.api;
+    const dx = (dKey.isDown ? 1 : 0) - (aKey.isDown ? 1 : 0);
+    const dy = (sKey.isDown ? 1 : 0) - (wKey.isDown ? 1 : 0);
+    if (dx === 0 && dy === 0) return null;
+    return Math.atan2(dy, dx);
   }
 
-  /** Gravity Aura (passive): 20% chance to catch an incoming projectile instead of taking the hit. */
-  tryCatchProjectile(proj: Projectile): boolean {
-    if (!this.arena.masteryActive || this.arena.player.passivesSealed()) return false;
-    if (this.auraOrbs.length >= AURA_MAX_ORBS) return false;
-    if (Math.random() >= 0.2) return false;
-    const scene = this.arena.scene;
-    const player = this.arena.player;
-    const sprite = scene.add.graphics().setDepth(9).setPosition(proj.x, proj.y);
-    this.auraOrbs.push({ sprite, angle: Math.random() * Math.PI * 2, until: scene.time.now + AURA_DURATION_MS, damage: proj.damage, textureKey: proj.texture.key });
-    this.pfx.bloom(proj.x, proj.y, 22, 6, 9, VOID_TONES);
-    proj.setActive(false).setVisible(false);
-    (proj.body as Phaser.Physics.Arcade.Body).stop();
-    this.arena.showFloatingText(player.x, player.y - 30, '🌌 CAUGHT', '#ccbbee');
+  private tickSlamArm(): void {
+    const s = this.side('player');
+    if (s.slamArmedUntil <= 0) return;
+    const dir = this.moveDir();
+    if (dir !== null) { this.fireSlam('player', dir); return; }
+    if (this.now >= s.slamArmedUntil) {
+      const p = this.aimPoint('player'), f = this.api.player;
+      this.fireSlam('player', Math.atan2(p.y - f.y, p.x - f.x));
+    }
+  }
+
+  // ── F: Handicap ────────────────────────────────────────────────────────────
+
+  doHandicap(owner: Owner): void {
+    const s = this.side(owner);
+    if (s.weights >= WEIGHT_MAX) return;
+    s.weights++;
+    s.lastWeightAt = this.now;
+    const f = this.fighter(owner);
+    this.gfx(owner).flash(f.x, f.y + 22, 12, 8, this.tones(owner));
+    this.avatarOf(owner)?.play('raise');
+    this.sfx(owner, 'gravity-slam', f.x, 1.8, 0.3);
+  }
+
+  // ── Q: Cataclysm ───────────────────────────────────────────────────────────
+
+  cataclysmReady(owner: Owner): boolean {
+    const s = this.side(owner);
+    return !s.placing && s.tension >= TENSION_MAX - 0.001;
+  }
+
+  doCataclysm(owner: Owner, tx: number, ty: number): void {
+    const s = this.side(owner);
+    if (s.placing) return;
+    s.placing = true;
+    s.placeUntil = this.now + CATA_PLACE_MS;
+    const f = this.fighter(owner);
+    this.avatarOf(owner)?.play('raise');
+    this.sfx(owner, 'moon-landing', f.x, 1.3, 0.4);
+    // A local bot sets its whole sky down at once and calls it a moment later.
+    if (owner === 'npc' && this.simulates('npc')) {
+      this.botPlace(tx, ty);
+      this.api.scene.time.delayedCall(900, () => { if (this.side('npc').placing) this.cataGo('npc'); });
+    }
+  }
+
+  private placeMark(owner: Owner, x: number, y: number, tier: number, relay = true): boolean {
+    const s = this.side(owner);
+    const tr = CATA_TIERS[Phaser.Math.Clamp(tier, 0, CATA_TIERS.length - 1)];
+    if (owner === 'player' || this.simulates(owner)) {
+      if (s.tension + 0.001 < tr.cost) return false;
+      s.tension -= tr.cost;
+    } else {
+      s.tension = Math.max(0, s.tension - tr.cost);
+    }
+    const p = this.clamp(x, y, 10);
+    this.addMeteor(owner, 'cata', p.x, p.y, tr.r, tr.dmg, tr.rock, CATA_FALL_MS, CATA_DIST, true);
+    this.gfx(owner).bloom(p.x, p.y, splashOf(this.fighter(owner), tr.r) * 0.5, 6, 3, this.tones(owner));
+    this.sfx(owner, 'ui-click', p.x, 0.8, 0.3);
+    if (relay && owner === 'player') this.send(`grv-cm:${Math.round(this.mx(p.x))}:${Math.round(p.y)}:${tier}`);
     return true;
   }
 
-  private updateAura(time: number, delta: number): void {
-    if (this.auraOrbs.length === 0) return;
-    const scene = this.arena.scene;
-    const player = this.arena.player;
-    for (let i = this.auraOrbs.length - 1; i >= 0; i--) {
-      const orb = this.auraOrbs[i];
-      if (time >= orb.until) {
-        orb.sprite.destroy();
-        this.auraOrbs.splice(i, 1);
-        const ptr = scene.input.activePointer;
-        const dx = ptr.worldX - player.x;
-        const dy = ptr.worldY - player.y;
-        const len = Math.hypot(dx, dy) || 1;
-        const speed = 420;
-        const outProj = new Projectile(scene, player.x, player.y, orb.textureKey, orb.damage, true);
-        this.arena.projectiles.add(outProj);
-        outProj.launch((dx / len) * speed, (dy / len) * speed);
-        // Slung back out: the cage lets go where the shot leaves.
-        this.pfx.arms(player.x, player.y, 4, {
-          speed: 120, angle: Math.atan2(dy, dx), spread: 0.7, size: 2.6, life: 380, depth: 8, tones: VOID_TONES,
-        });
-        continue;
-      }
-      orb.angle += delta * 0.0022;
-      orb.sprite.setPosition(player.x + Math.cos(orb.angle) * AURA_ORBIT_RADIUS, player.y + Math.sin(orb.angle) * AURA_ORBIT_RADIUS);
-      orb.sprite.clear();
-      GravityFx.drawCaughtOrb(orb.sprite, this.pcol, VOID_TONES, 0, 0, time / 1000 + orb.angle);
-      // Any other (enemy-fired) projectile that touches an orbiting one destroys both.
-      for (const other of this.arena.projectiles.getChildren() as Projectile[]) {
-        if (!other.active || other.isFromPlayer) continue;
-        if (Phaser.Math.Distance.Between(orb.sprite.x, orb.sprite.y, other.x, other.y) < 16) {
-          other.setActive(false).setVisible(false);
-          (other.body as Phaser.Physics.Arcade.Body).stop();
-          orb.sprite.destroy();
-          this.auraOrbs.splice(i, 1);
-          break;
-        }
-      }
+  private cheapest(): number { return CATA_TIERS[0].cost; }
+
+  /** Every placed mark falls at once. */
+  private cataGo(owner: Owner, relay = true): void {
+    const s = this.side(owner);
+    s.placing = false;
+    const now = this.now;
+    let i = 0;
+    for (const m of this.meteors) {
+      if (m.owner !== owner || !m.held) continue;
+      m.held = false;
+      m.born = now;
+      m.fireAt = now + CATA_FALL_MS + Math.random() * CATA_STAGGER_MS;
+      i++;
+    }
+    if (i > 0) {
+      this.shake(owner, 600, 0.004);
+      this.sfx(owner, 'moon-landing', this.fighter(owner).x, 1, 0.8);
+    }
+    if (relay && owner === 'player') this.send('grv-cg');
+  }
+
+  private tickPlacing(): void {
+    for (const owner of BOTH) {
+      const s = this.side(owner);
+      if (!s.placing) continue;
+      if (!this.isGrav(owner)) { s.placing = false; continue; }
+      if (owner === 'npc' && !this.simulates('npc')) continue; // the remote calls its own go
+      if (this.now >= s.placeUntil || s.tension + 0.001 < this.cheapest()) this.cataGo(owner);
     }
   }
 
-  /** The slot Starfall is bound over this match, or null when it isn't bound anywhere. */
-  private starfallSlot(): 'e' | 'r' | 'f' | 'q' | null {
-    for (const s of ['e', 'r', 'f', 'q'] as const) {
-      if (this.arena.masteryBindFor(s) === 'starfall') return s;
+  private onWheel = (_p: unknown, _o: unknown, _dx: number, dy: number): void => {
+    const s = this.side('player');
+    if (!s.placing || !this.isGrav('player')) return;
+    s.tier = Phaser.Math.Clamp(s.tier + (dy < 0 ? 1 : -1), 0, CATA_TIERS.length - 1);
+  };
+
+  private botPlace(tx: number, ty: number): void {
+    const s = this.side('npc');
+    const tgt = this.nearest(this.targetsOf('npc'), tx, ty);
+    const cx = tgt?.x ?? tx, cy = tgt?.y ?? ty;
+    // The big one on them, then a ring on everywhere they could run.
+    this.placeMark('npc', cx, cy, 4, false);
+    let a = Math.random() * TAU;
+    while (s.tension >= CATA_TIERS[1].cost) {
+      this.placeMark('npc', cx + Math.cos(a) * 170, cy + Math.sin(a) * 140, 1, false);
+      a += TAU / 5;
+    }
+    while (s.tension >= this.cheapest()) {
+      this.placeMark('npc', cx + (Math.random() - 0.5) * 300, cy + (Math.random() - 0.5) * 240, 0, false);
+    }
+  }
+
+  // ── Registry hooks ─────────────────────────────────────────────────────────
+
+  reset(): void {
+    for (const f of this.cooled) f.gravityCooldownMult = 1;
+    for (const f of this.slowed) f.gravitySlowMult = 1;
+    this.cooled.clear();
+    this.slowed.clear();
+    for (const o of this.orbiters) o.p.hitOverride = o.prevOverride;
+    this.sides = { player: makeSide(), npc: makeSide() };
+    this.meteors = [];
+    this.scorches = [];
+    this.pools = [];
+    this.orbiters = [];
+    this.released = [];
+    this.flights.clear();
+    this.flats.clear();
+    this.anchors = [];
+    this.fx = [];
+    this.rolled = new WeakSet();
+    this.barsMode = '';
+    this.t = 0;
+    this.fxBy = { player: null, npc: null };
+    this.playerAvatar?.destroy(); this.playerAvatar = null;
+    this.npcAvatar?.destroy(); this.npcAvatar = null;
+    this.api.scene.input?.off('wheel', this.onWheel);
+    this.wheelBound = false;
+    this.destroyLayers();
+  }
+
+  private destroyLayers(): void {
+    for (const g of [this.groundGfx, this.bodyGfx, this.airGfx, this.uiGfx]) g?.destroy();
+    this.groundGfx = this.bodyGfx = this.airGfx = this.uiGfx = null;
+    this.cataText?.destroy(); this.cataText = null;
+  }
+
+  private ensureLayers(): void {
+    const { scene } = this.api;
+    if (!this.groundGfx) this.groundGfx = scene.add.graphics().setDepth(2.6);
+    if (!this.bodyGfx) this.bodyGfx = scene.add.graphics().setDepth(4.9);
+    if (!this.airGfx) this.airGfx = scene.add.graphics().setDepth(9.6);
+    if (!this.uiGfx) this.uiGfx = scene.add.graphics().setDepth(22).setScrollFactor(0);
+    if (!this.wheelBound && this.isGrav('player')) {
+      scene.input.on('wheel', this.onWheel);
+      this.wheelBound = true;
+    }
+  }
+
+  private makeAvatar(owner: Owner): BaseAvatar {
+    return makeSkinAvatar(this.api.skinId(owner), this.api.scene) ?? new GravityAvatar(this.api.scene, this.col(owner), this.tones(owner));
+  }
+
+  private avatarOf(owner: Owner): BaseAvatar | null { return owner === 'player' ? this.playerAvatar : this.npcAvatar; }
+
+  private updateAvatars(delta: number): void {
+    if (this.isGrav('player') && !this.playerAvatar) this.playerAvatar = this.makeAvatar('player');
+    if (!this.isGrav('player') && this.playerAvatar) { this.playerAvatar.destroy(); this.playerAvatar = null; }
+    if (this.isGrav('npc') && !this.npcAvatar) this.npcAvatar = this.makeAvatar('npc');
+    if (!this.isGrav('npc') && this.npcAvatar) { this.npcAvatar.destroy(); this.npcAvatar = null; }
+    for (const owner of BOTH) {
+      const av = this.avatarOf(owner);
+      if (!av) continue;
+      const f = this.fighter(owner);
+      const p = this.aimPoint(owner);
+      av.setFacing(Math.atan2(p.y - f.y, p.x - f.x));
+      av.setIntensity(1 + this.tensionOf(owner) * 0.4);
+      av.update(delta, f.x, f.y, f.forceInvisible ? 0 : this.alive(f) ? f.alpha : 0);
+    }
+  }
+
+  private anyGrav(): boolean { return BOTH.some((o) => this.isGrav(o)); }
+
+  private idle(): boolean {
+    if (this.anyGrav() || this.playerAvatar || this.npcAvatar) return false;
+    return !(this.meteors.length || this.scorches.length || this.pools.length || this.orbiters.length
+      || this.released.length || this.flights.size || this.flats.size || this.anchors.length || this.fx.length
+      || this.slowed.size || this.cooled.size);
+  }
+
+  update(_time: number, delta: number): void {
+    if (this.idle()) {
+      if (this.groundGfx) this.destroyLayers();
+      return;
+    }
+    const dt = Math.min(0.05, delta / 1000);
+    this.t += dt;
+    this.ensureLayers();
+    this.tickTension(dt);
+    this.tickCatches();
+    this.tickOrbit(dt);
+    this.tickReleased();
+    this.tickMeteors();
+    this.tickPools(dt);
+    this.tickPlacing();
+    this.tickFlights(dt);
+    this.tickAnchors(dt);
+    this.applyMults();
+    const now = this.now;
+    this.fx = this.fx.filter((e) => now - e.born < e.ms);
+    this.scorches = this.scorches.filter((s) => now - s.born < s.ms);
+    this.statusTray();
+    this.relabelBars();
+    this.draw();
+    this.updateAvatars(delta);
+  }
+
+  private statusTray(): void {
+    const s = this.side('player');
+    const on = this.isGrav('player') && s.weights > 0;
+    this.api.setStatusIndicator('gravity-weights', on ? {
+      name: 'Handicap', emoji: '⚖️', color: 0x8844cc, count: s.weights,
+      description: `Wearing ${s.weights} gravity weight${s.weights === 1 ? '' : 's'}: slower moves and cooldowns, and tension builds. Dodge to drop them.`,
+    } : null);
+  }
+
+  /** Tray labels: F counts the weights, Q reads the Cataclysm budget while it is being spent. */
+  private relabelBars(): void {
+    if (!this.isGrav('player')) { this.barsMode = ''; return; }
+    const s = this.side('player');
+    const mode = `${s.weights}|${s.placing ? Math.floor(s.tension) : -1}`;
+    if (mode === this.barsMode) return;
+    this.barsMode = mode;
+    this.api.abilityBars.forEach((bar) => {
+      const ab = gravityElement.abilities.find((a) => a.id === bar.abilityId);
+      if (!ab) return;
+      let name = ab.name;
+      if (ab.id === GRAVITY_ID.f) name = `Handicap (${s.weights}/${WEIGHT_MAX})`;
+      if (ab.id === GRAVITY_ID.q && s.placing) name = `Cataclysm — ${Math.floor(s.tension)} left (Q: drop)`;
+      bar.lbl?.setText(`${ab.displayKey}  ${name}`);
+    });
+  }
+
+  // ── Drawing ────────────────────────────────────────────────────────────────
+
+  private draw(): void {
+    const gg = this.groundGfx, bg = this.bodyGfx, ag = this.airGfx, ug = this.uiGfx;
+    if (!gg || !bg || !ag || !ug) return;
+    gg.clear(); bg.clear(); ag.clear(); ug.clear();
+    const now = this.now;
+    const t = this.t;
+
+    for (const sc of this.scorches) {
+      drawScorch(gg, this.col('player'), sc.x, sc.y, sc.r, (now - sc.born) / sc.ms, sc.seed, t);
+    }
+    for (const pl of this.pools) {
+      GravityFx.drawFirePool(gg, this.col(pl.owner), pl.x, pl.y, splashOf(this.fighter(pl.owner), POOL_R), pl.t,
+        Phaser.Math.Clamp((POOL_MS - (now - pl.born)) / POOL_MS, 0, 1) * 0.5 + 0.5);
+    }
+    // The fields.
+    for (const owner of BOTH) {
+      if (!this.isGrav(owner)) continue;
+      const f = this.fighter(owner);
+      if (!this.alive(f) || f.forceInvisible) continue;
+      drawField(gg, this.col(owner), this.tones(owner), f.x, f.y, this.fieldR(owner), this.tensionOf(owner), t);
+    }
+    // Marks on the ground.
+    for (const m of this.meteors) {
+      drawMeteorMark(gg, this.col(m.owner), this.tones(m.owner), m.x, m.y, m.r, this.fallProgress(m), t, m.held);
+    }
+    for (const a of this.anchors) {
+      const v = a.victim;
+      GravityFx.drawAnchor(gg, this.col(a.owner), this.tones(a.owner), a.x, a.y, v.x, v.y, a.t,
+        Phaser.Math.Clamp(Math.hypot(v.x - a.x, v.y - a.y) / ANCHOR_REACH, 0, 1));
+    }
+
+    // Weights hanging off their wearers.
+    for (const owner of BOTH) {
+      if (!this.isGrav(owner)) continue;
+      const f = this.fighter(owner);
+      const n = this.side(owner).weights;
+      if (!this.alive(f) || f.forceInvisible || n <= 0) continue;
+      for (let i = 0; i < n; i++) {
+        const off = (i - (n - 1) / 2) * 16;
+        const sway = Math.sin(t * 2.4 + i * 1.7) * 4;
+        drawWeight(bg, this.col(owner), this.tones(owner), f.x + off * 0.5, f.y + 14, f.x + off + sway, f.y + 34 + Math.abs(off) * 0.2, t);
+      }
+    }
+
+    // In the air: rocks, halos, trails, blasts.
+    for (const m of this.meteors) {
+      if (m.held) continue;
+      const p = this.fallProgress(m);
+      const pos = meteorPos(m.x, m.y, m.dist, p);
+      drawComet(ag, this.col(m.owner), this.tones(m.owner), pos.x, pos.y, m.rock * pos.scale, METEOR_ENTRY, t, p, m.seed);
+    }
+    for (const o of this.orbiters) drawOrbitHalo(ag, this.col(o.owner), this.tones(o.owner), o.p.x, o.p.y, t + o.ang);
+    for (const r of this.released) drawTrail(ag, this.col(r.owner), this.tones(r.owner), r.trail, 5);
+    for (const [v, fl] of this.flights) {
+      drawTrail(ag, this.col(fl.by), this.tones(fl.by), fl.trail, this.bodyR(v) * 0.6);
+    }
+    for (const [f, fl] of this.flats) {
+      if (!this.alive(f) || f.forceInvisible) continue;
+      drawFlattened(ag, this.col(fl.by), this.tones(fl.by), f.x, f.y, this.bodyR(f), Phaser.Math.Clamp((fl.until - now) / 300, 0, 1), t);
+    }
+    for (const owner of BOTH) {
+      const s = this.side(owner);
+      if (s.slamArmedUntil > now && s.slamVictim && this.alive(s.slamVictim)) {
+        drawSlamGrip(ag, this.col(owner), this.tones(owner), s.slamVictim.x, s.slamVictim.y, this.bodyR(s.slamVictim), t);
+      }
+    }
+    for (const e of this.fx) {
+      const k = (now - e.born) / e.ms;
+      if (e.kind === 'crumple') drawCrumple(ag, this.col(e.owner), this.tones(e.owner), e.x, e.y, e.r, k, t);
+      else {
+        ag.fillStyle(this.api.color(e.owner, GRAVITY.ember), 0.35 * (1 - k));
+        ag.fillCircle(e.x, e.y, e.r * (0.45 + k * 0.4));
+        ag.fillStyle(this.api.color(e.owner, GRAVITY.white), 0.85 * (1 - k));
+        ag.fillCircle(e.x, e.y, e.r * (0.22 + k * 0.25));
+      }
+    }
+
+    // Cataclysm: the ghost under the cursor and the budget beside it.
+    const ps = this.side('player');
+    if (ps.placing && this.isGrav('player')) {
+      const p = this.aimPoint('player');
+      const tr = CATA_TIERS[ps.tier];
+      drawCataGhost(ag, this.col('player'), VOID_TONES, p.x, p.y, splashOf(this.fighter('player'), tr.r), t, ps.tension + 0.001 >= tr.cost);
+      if (!this.cataText) {
+        this.cataText = this.api.scene.add.text(0, 0, '', {
+          fontFamily: FONT_DISPLAY, fontSize: '14px', color: '#e8dcff', stroke: '#1a0a2e', strokeThickness: 4,
+        }).setOrigin(0.5, 1).setDepth(10.3);
+      }
+      this.cataText.setText(`${tr.cost} / ${Math.floor(ps.tension)}  ·  scroll to size`).setPosition(p.x, p.y - splashOf(this.fighter('player'), tr.r) * 0.7 - 6).setVisible(true);
+    } else if (this.cataText) {
+      this.cataText.setVisible(false);
+    }
+
+    // The tension bar, under the big health bar.
+    if (this.isGrav('player')) {
+      drawTensionBar(ug, this.col('player'), this.api.width / 2, this.api.stripTop() + 6, 300,
+        this.tensionOf('player'), ps.weights, BUFF_FROM, t);
+    }
+  }
+
+  // ── Input ──────────────────────────────────────────────────────────────────
+
+  handleInput(_time: number, pointer: Phaser.Input.Pointer, mouseX: number, mouseY: number): void {
+    if (!this.isGrav('player')) return;
+    const p = this.api.player;
+    const s = this.side('player');
+    const down = pointer.leftButtonDown();
+    const pressed = down && !s.ptrWasDown;
+    s.ptrWasDown = down;
+    if (!this.alive(p)) return;
+    const ctx = () => this.api.buildPlayerContext(mouseX, mouseY);
+    const just = (k: Phaser.Input.Keyboard.Key): boolean => Phaser.Input.Keyboard.JustDown(k);
+    const { eKey, rKey, fKey, qKey } = this.api;
+    const denied = (): void => Sfx.play('ui-denied', { volume: 0.3 });
+
+    if (s.placing) {
+      if (pressed && !this.placeMark('player', this.api.pointer.worldX, this.api.pointer.worldY, s.tier)) denied();
+      if (just(qKey)) this.cataGo('player');
+    } else {
+      if (pressed) p.castAbility(GRAVITY_ID.click, ctx());
+      this.tickStorm(down);
+      if (just(qKey)) {
+        if (!this.cataclysmReady('player') || !p.castAbility(GRAVITY_ID.q, ctx())) denied();
+      }
+    }
+    if (just(eKey) && !p.castAbility(GRAVITY_ID.e, ctx())) denied();
+    if (just(rKey) && s.slamArmedUntil <= this.now && !p.castAbility(GRAVITY_ID.r, ctx())) denied();
+    if (just(fKey)) {
+      if (s.weights >= WEIGHT_MAX || !p.castAbility(GRAVITY_ID.f, ctx())) denied();
+    }
+    this.tickSlamArm();
+  }
+
+  getPlayerSpeedMult(): number {
+    const p = this.api.player;
+    if (!p) return 1;
+    return p.gravitySlowMult * (this.isGrav('player') ? this.ownSpeed('player') : 1);
+  }
+
+  getNpcSpeedMult(): number {
+    const n = this.api.npc;
+    if (!n || this.api.isInvasion) return 1;
+    return n.gravitySlowMult * (this.isGrav('npc') ? this.ownSpeed('npc') : 1);
+  }
+
+  playerVelocity(_speed: number): { vx: number; vy: number } | null {
+    const fl = this.flights.get(this.api.player);
+    return fl ? { vx: fl.vx, vy: fl.vy } : null;
+  }
+
+  isPlayerControlLost(): boolean { return this.flights.has(this.api.player); }
+
+  locksNpc(): boolean {
+    const n = this.api.npc;
+    return !!n && !n.netGhost && this.flights.has(n);
+  }
+
+  getBarRatio(abilityId: string): number | null {
+    if (!this.isGrav('player')) return null;
+    const s = this.side('player');
+    switch (abilityId) {
+      case GRAVITY_ID.q: return s.placing ? 1 : this.tensionOf('player');
+      case GRAVITY_ID.r: return s.slamArmedUntil > this.now ? 1 : null;
+      case GRAVITY_ID.f: return s.weights >= WEIGHT_MAX ? 0 : null;
     }
     return null;
   }
 
-  /** 0 = just cast, 1 = ready. Drives the HUD bar when Starfall is bound to a slot. */
-  getStarfallCooldownRatio(time: number): number {
-    return Math.min(1, (time - this.starfallLastCastAt) / STARFALL_COOLDOWN_MS);
+  cancelCharges(f: Fighter): string[] {
+    const out: string[] = [];
+    for (const owner of BOTH) {
+      if (this.fighter(owner) !== f) continue;
+      const s = this.side(owner);
+      if (s.slamArmedUntil > this.now) { s.slamArmedUntil = 0; s.slamVictim = null; out.push('Gravity Slam'); }
+      if (s.placing) {
+        s.placing = false;
+        this.meteors = this.meteors.filter((m) => !(m.owner === owner && m.held));
+        out.push('Cataclysm');
+      }
+    }
+    return out;
   }
 
-  private tryCastStarfall(time: number): void {
-    if (time - this.starfallLastCastAt < STARFALL_COOLDOWN_MS) return;
-    this.starfallLastCastAt = time;
-    this.spawnStarfall('player');
-    this.arena.showFloatingText(this.arena.player.x, this.arena.player.y - 30, '🌙 STARFALL', '#ccbbee');
-    // Online: the opponent's sim owns their HP, so replay Starfall there to damage them.
-    this.arena.broadcastMasteryCast('starfall');
+  /** Online pseudo-casts, all `grv-`. Coordinates arrive in the sender's frame (mirrored here). */
+  replayNet(id: string): boolean {
+    if (!id.startsWith('grv-')) return false;
+    const [head, ...rest] = id.split(':');
+    const n = (i: number): number => Number(rest[i]) || 0;
+    const me = this.api.player;
+    switch (head) {
+      case 'grv-tn': {
+        const s = this.side('npc');
+        s.tension = Phaser.Math.Clamp(n(0), 0, TENSION_MAX);
+        s.weights = Phaser.Math.Clamp(Math.round(n(1)), 0, WEIGHT_MAX);
+        break;
+      }
+      case 'grv-ms': this.doMeteor('npc', this.mx(n(0)), n(1)); break;
+      case 'grv-cp': {
+        // The shooter's sim caught one of its own shots in our field: take our copy of it.
+        const x = this.mx(n(0)), y = n(1);
+        let best: Projectile | null = null, bd = 90;
+        for (const p of this.shots()) {
+          if (!p.active || p.isFromPlayer || this.isOrbiting(p)) continue;
+          const d = Math.hypot(p.x - x, p.y - y);
+          if (d < bd) { bd = d; best = p; }
+        }
+        if (best && this.isGrav('player')) this.capture('player', best, true);
+        break;
+      }
+      case 'grv-sd': {
+        // The remote Gravity threw its slam: our body flies, our copies of its orbit fire.
+        const ang = n(0);
+        this.side('npc').slamArmedUntil = 0;
+        this.side('npc').slamVictim = null;
+        this.releaseOrbit('npc', ang);
+        this.avatarOf('npc')?.play('slam', ang);
+        if (this.alive(me)) this.startFlight(me, 'npc', ang, true);
+        break;
+      }
+      case 'grv-cm': {
+        const s = this.side('npc');
+        s.placing = true;
+        this.placeMark('npc', this.mx(n(0)), n(1), Math.round(n(2)), false);
+        break;
+      }
+      case 'grv-cg': this.cataGo('npc', false); break;
+    }
+    return true;
   }
 
-  /** Online replay: the remote gravity player cast Starfall — rain orbs that damage the local player. */
-  doNpcStarfall(_tx: number, _ty: number): void {
-    this.spawnStarfall('npc');
+  // ── Bot ────────────────────────────────────────────────────────────────────
+  // Synergies (the bot synergy contract), every geometry check kit-side:
+  //   Meteor → Crumple: a rock of ours still in the air near the target is shattered over them,
+  //     flattening them in the same blast (`npcShatterSpot`).
+  //   Crumple → Meteor: a flattened (or anchored) target barely moves, so the next meteor is
+  //     aimed dead on them rather than led (`npcPinned`).
+  //   Field → Gravity Slam: with shots in orbit, the slam is thrown at the target so the orbit
+  //     flies after them (`npcOrbitLoaded`).
+  //   Handicap → tension → Cataclysm: weights go on while it is safe, come off (a dodge) when the
+  //     target closes or the bar is full, and a full bar is spent on a ring of meteors.
+
+  /** A meteor of ours in the air whose blast would also catch the target. Side-effect free. */
+  npcShatterSpot(target: Fighter): Pt | null {
+    for (const m of this.meteors) {
+      if (m.owner !== 'npc' || m.kind === 'shard' || m.held) continue;
+      const p = this.fallProgress(m);
+      if (p < 0.25 || p > 0.85) continue;
+      if (Math.hypot(m.x - target.x, m.y - target.y) > splashOf(this.fighter('npc'), CRUMPLE_R) + m.r) continue;
+      return { x: (m.x + target.x) / 2, y: (m.y + target.y) / 2 };
+    }
+    return null;
   }
 
-  private spawnStarfall(owner: 'player' | 'npc'): void {
-    const scene = this.arena.scene;
-    const W = this.arena.width;
-    for (let i = 0; i < 20; i++) {
-      const x = 20 + Math.random() * (W - 40);
-      // Stagger the rain: each star starts higher above the arena so they land one
-      // after another over ~1.5s instead of all at once.
-      const delayS = (i * STARFALL_STAGGER_MS + Math.random() * STARFALL_STAGGER_MS) / 1000;
-      const y = -20 - delayS * STARFALL_FALL_SPEED;
-      const sprite = scene.add.graphics().setDepth(8).setPosition(x, y);
-      this.starfallOrbs.push({ sprite, hitSet: new Set(), owner });
-    }
+  npcPinned(target: Fighter): boolean {
+    const fl = this.flats.get(target);
+    return (!!fl && fl.until > this.now) || !!this.anchorOf(target) || target.stunnedUntil > Date.now();
   }
 
-  /** Grounds a target for 10s: pinned to the arena floor, only able to move left/right, hopping occasionally. */
-  private applyGrounded(target: Fighter, time: number): void {
-    const floorY = this.arena.height - 40;
-    const existing = this.grounded.get(target);
-    if (existing) {
-      existing.until = time + GROUNDED_DURATION_MS;
-    } else {
-      this.grounded.set(target, {
-        until: time + GROUNDED_DURATION_MS,
-        floorY,
-        jumpUntil: 0,
-        jumpStartAt: 0,
-        nextAutoJumpAt: time + 2000 + Math.random() * 1500,
-      });
-      this.arena.showFloatingText(target.x, target.y - 30, '⬇️ GROUNDED', '#ccbbee');
+  npcOrbitLoaded(): boolean { return this.orbitCount('npc') >= 2; }
+
+  bot(b: KitBot): string | null {
+    const cast = (id: string, x?: number, y?: number): string | null => (b.cast(id, x, y) ? id : null);
+    const s = this.side('npc');
+    const tgt = b.target;
+    if (s.placing) return null;
+    const ready = (id: string): boolean => b.self.getCooldownRatio(id) >= 1;
+
+    // The "dodge": weights come off when the bar is full or the target is on top of us.
+    if (s.weights > 0 && (s.tension >= TENSION_MAX || (b.dist < 170 && b.hpRatio < 0.6))) {
+      this.shedWeights('npc');
+      const a = Math.atan2(b.self.y - tgt.y, b.self.x - tgt.x) + 0.6;
+      b.moveToward(b.self.x + Math.cos(a) * 160, b.self.y + Math.sin(a) * 160, 10);
     }
-  }
 
-  private updateStarfall(time: number, delta: number): void {
-    if (this.starfallOrbs.length === 0) return;
-    const scene = this.arena.scene;
-    const H = this.arena.height;
-    for (let i = this.starfallOrbs.length - 1; i >= 0; i--) {
-      const orb = this.starfallOrbs[i];
-      // 'npc' orbs are the opponent's Starfall replayed on this victim sim — they
-      // target the local player; 'player' orbs target the local enemy list.
-      const targets = orb.owner === 'npc' ? [this.arena.player] : this.arena.enemies;
-      orb.sprite.y += STARFALL_FALL_SPEED * (delta / 1000);
-      orb.sprite.clear();
-      GravityFx.drawStar(orb.sprite, this.col(orb.owner), tonesFor(orb.owner), 0, 0, time / 1000 + orb.sprite.x);
-      for (const target of targets) {
-        if (!target.active || target.hp <= 0 || orb.hitSet.has(target)) continue;
-        if (Phaser.Math.Distance.Between(orb.sprite.x, orb.sprite.y, target.x, target.y) <= 20) {
-          target.takeDamage(10);
-          this.arena.spawnHitFlash(target.x, target.y, this.col(orb.owner)(0x8844cc));
-          this.applyGrounded(target, time);
-          orb.hitSet.add(target);
-        }
-      }
-      if (orb.sprite.y >= H - 20) {
-        const ix = orb.sprite.x;
-        const iy = H - 20;
-        orb.sprite.destroy();
-        this.starfallOrbs.splice(i, 1);
-        this.fx(orb.owner).impact(ix, iy, 52, {
-          tones: tonesFor(orb.owner), rocks: 4, dust: 1, duration: 380, crater: false,
-        });
-        // The star itself coming apart, in the same flare it fell as.
-        this.fx(orb.owner).starBurst(ix, iy, 46, 9, tonesFor(orb.owner));
-        for (const target of targets) {
-          if (!target.active || target.hp <= 0) continue;
-          if (Phaser.Math.Distance.Between(ix, iy, target.x, target.y) <= 45) {
-            target.takeDamage(15);
-            this.arena.spawnHitFlash(target.x, target.y, this.col(orb.owner)(0xaa66ff));
-            this.applyGrounded(target, time);
-          }
-        }
-      }
-    }
-  }
-
-  private updateGrounded(time: number): void {
-    if (this.grounded.size === 0) return;
-    for (const [target, g] of this.grounded) {
-      if (!target.active || target.hp <= 0 || time >= g.until) {
-        this.grounded.delete(target);
-        continue;
-      }
-      if (time >= g.jumpUntil) {
-        // Local player: jump on their own W press. Anyone else (bots/husks/remote replicas): auto-jump.
-        const wantsJump = target === this.arena.player
-          ? Phaser.Input.Keyboard.JustDown(this.arena.wKey)
-          : time >= g.nextAutoJumpAt;
-        if (wantsJump) {
-          g.jumpStartAt = time;
-          g.jumpUntil = time + GROUNDED_JUMP_DURATION_MS;
-          g.nextAutoJumpAt = time + 2000 + Math.random() * 1500;
-        }
-      }
-      const body = target.body as Phaser.Physics.Arcade.Body;
-      if (time < g.jumpUntil) {
-        const t = Math.min(1, (time - g.jumpStartAt) / GROUNDED_JUMP_DURATION_MS);
-        target.y = g.floorY - Math.sin(t * Math.PI) * GROUNDED_JUMP_HEIGHT;
-      } else {
-        target.y = g.floorY;
-      }
-      body.velocity.y = 0;
-    }
-  }
-
-  // ── Input ──────────────────────────────────────────────────────────────
-
-  handleInput(time: number, pointer: Phaser.Input.Pointer, mouseX: number, mouseY: number, delta: number): void {
-    const player = this.arena.player;
-    // Off the board (Anti-Grav) or mid-finale (dismount): the only input that matters is the
-    // cursor, and `updateAntiGrav` reads that itself. Everything else is on hold.
-    if (this.antiGravAirborne || this.moonDismountPhase >= 0) {
-      this.gravClickArmed = pointer.isDown;
-      this.gravEKeyWasDown = this.arena.eKey.isDown;
-      this.gravQWasDown = this.arena.qKey.isDown;
-      return;
-    }
-    const playerCtx = this.arena.buildPlayerContext(mouseX, mouseY);
-    // Gravity Mastery — Starfall may be bound over any of E/R/F/Q, suppressing that slot's base ability.
-    const sfSlot = this.arena.masteryActive ? this.starfallSlot() : null;
-    // Riding the moon rewrites every slot; `hasUpgrade('q')` is implied by being up there at all.
-    const riding = this.gravMoonActive;
-
-    // Click: tap = single meteor shadow; drag = space slash
-    // Track pointer down/up (separate from global pointerWasDown so we don't interfere)
-    if (pointer.isDown && !this.gravClickArmed) {
-      this.gravPointerDownX = mouseX;
-      this.gravPointerDownY = mouseY;
-      this.gravClickArmed = true;
-    }
-    if (!pointer.isDown && this.gravClickArmed) {
-      this.gravClickArmed = false;
-      const dx = mouseX - this.gravPointerDownX;
-      const dy = mouseY - this.gravPointerDownY;
-      const dragDist = Math.hypot(dx, dy);
-      const DRAG_THRESHOLD = 24;
-
-      if (this.gravMeteorRainHolding) {
-        // In record mode: place a frozen meteor shadow
-        const maxShadows = this.arena.hasUpgrade('e') ? 10 : 5;
-        const frozenCount = this.gravMeteorShadows.filter(s => s.frozen && s.owner === 'player').length;
-        if (frozenCount < maxShadows) {
-          this.doMeteorShadow(mouseX, mouseY, 'player', true);
-          this.gravMeteorRainLiveCount++;
-        }
-      } else if (player.getCooldownRatio('space-slash') >= 1) {
-        if (dragDist >= DRAG_THRESHOLD) {
-          // Space Slash
-          playerCtx.gravitySlash(this.gravPointerDownX, this.gravPointerDownY, mouseX, mouseY);
-          player.triggerCooldown('space-slash');
-        } else {
-          // Single tap meteor
-          playerCtx.gravityMeteorShadow(mouseX, mouseY);
-          player.triggerCooldown('space-slash');
-        }
+    if (!b.skipSpecials) {
+      if (this.cataclysmReady('npc') && b.dist < 700) { const c = cast(GRAVITY_ID.q, tgt.x, tgt.y); if (c) return c; }
+      const shatter = this.npcShatterSpot(tgt);
+      if (shatter && ready(GRAVITY_ID.e)) { const c = cast(GRAVITY_ID.e, shatter.x, shatter.y); if (c) return c; }
+      if (this.npcOrbitLoaded() && ready(GRAVITY_ID.r) && b.dist < 600) { const c = cast(GRAVITY_ID.r); if (c) return c; }
+      if (ready(GRAVITY_ID.e) && b.dist < 260) { const c = cast(GRAVITY_ID.e, tgt.x, tgt.y); if (c) return c; }
+      if (ready(GRAVITY_ID.r) && b.dist < 220) { const c = cast(GRAVITY_ID.r); if (c) return c; }
+      if (ready(GRAVITY_ID.f) && s.weights < WEIGHT_MAX && s.tension < TENSION_MAX && b.dist > 300 && b.hpRatio > 0.45) {
+        const c = cast(GRAVITY_ID.f); if (c) return c;
       }
     }
 
-    // Meteor Storm (Click+): auto-spawn shadows near cursor while holding.
-    // From the moon it stops being a drizzle and becomes a relentless barrage.
-    if (pointer.isDown && this.arena.hasUpgrade('click')) {
-      const interval = riding ? MOON_STORM_INTERVAL_MS : 1000;
-      const spread = riding ? 190 : 100;
-      this.gravMeteorStormAccum += delta;
-      while (this.gravMeteorStormAccum >= interval) {
-        this.gravMeteorStormAccum -= interval;
-        const ox = (Math.random() - 0.5) * spread;
-        const oy = (Math.random() - 0.5) * spread;
-        this.doMeteorShadow(mouseX + ox, mouseY + oy, 'player', false, false);
-      }
-    } else {
-      this.gravMeteorStormAccum = 0;
+    if (ready(GRAVITY_ID.click) && b.dist < 750) {
+      if (this.npcPinned(tgt)) return cast(GRAVITY_ID.click, tgt.x, tgt.y);
+      // Lead a moving target by half the fall.
+      const body = tgt.body as Phaser.Physics.Arcade.Body | null;
+      const lead = (METEOR_FALL_MS / 1000) * 0.5;
+      const x = b.aimX + (body?.velocity.x ?? 0) * lead, y = b.aimY + (body?.velocity.y ?? 0) * lead;
+      return cast(GRAVITY_ID.click, x, y);
     }
-
-    // E: Meteor Rain — hold to record, tap to replay (or Starfall if bound)
-    if (sfSlot === 'e') {
-      if (Phaser.Input.Keyboard.JustDown(this.arena.eKey)) this.tryCastStarfall(time);
-    } else if (riding) {
-      // Q+ E: no recording, no replay — the entire sky comes down at once.
-      if (Phaser.Input.Keyboard.JustDown(this.arena.eKey) && player.getCooldownRatio('meteor-rain') >= 1) {
-        this.doMoonMeteorBarrage(time);
-        player.triggerCooldown('meteor-rain');
-      }
-    } else {
-      if (this.arena.eKey.isDown && !this.gravEKeyWasDown) {
-        // Rising edge: start recording session (E+ allows up to 10 shadows)
-        this.gravEKeyHeldSince = time;
-        this.gravMeteorRainHolding = true;
-        this.gravMeteorRainLiveCount = 0;
-        if (this.gravMeteorRainAura) this.gravMeteorRainAura.destroy();
-        this.gravMeteorRainAura = new GravityWell(this.arena.scene, this.pcol, VOID_TONES, 30, 4);
-        this.playerAvatar?.setHold('charge');
-      }
-      if (this.gravMeteorRainHolding && this.gravMeteorRainAura) {
-        // The well tightens as more shadows go down — the plan getting heavier.
-        const charge = Math.min(1, this.gravMeteorRainLiveCount / (this.arena.hasUpgrade('e') ? 10 : 5));
-        this.gravMeteorRainAura.update(delta, player.x, player.y, charge, player.alpha);
-      }
-      if (!this.arena.eKey.isDown && this.gravEKeyWasDown) {
-        // Falling edge
-        const heldMs = time - this.gravEKeyHeldSince;
-        if (this.gravMeteorRainAura) { this.gravMeteorRainAura.destroy(); this.gravMeteorRainAura = null; }
-        this.playerAvatar?.setHold(null);
-
-        if (this.gravMeteorRainLiveCount > 0) {
-          // Recording session with shadows placed: save pattern + convert frozen to live
-          // Stored as offsets from the pattern's centre, so a replay lands around the cursor.
-          const placed = this.gravMeteorShadows.filter(s => s.frozen && s.owner === 'player');
-          const cx = placed.reduce((a, s) => a + s.x, 0) / placed.length;
-          const cy = placed.reduce((a, s) => a + s.y, 0) / placed.length;
-          this.gravMeteorRainRecorded = placed.map(s => ({ x: s.x - cx, y: s.y - cy }));
-          for (const s of this.gravMeteorShadows) {
-            if (s.frozen && s.owner === 'player') {
-              s.frozen = false;
-              s.fireAt = time + 1500;
-            }
-          }
-        } else if (heldMs < 150) {
-          // Quick tap with no shadows placed: replay saved pattern
-          if (player.getCooldownRatio('meteor-rain') >= 1 && this.gravMeteorRainRecorded.length > 0) {
-            for (const pos of this.gravMeteorRainRecorded) {
-              this.doMeteorShadow(mouseX + pos.x, mouseY + pos.y, 'player', false);
-            }
-            player.triggerCooldown('meteor-rain');
-          }
-        }
-        this.gravMeteorRainHolding = false;
-        this.gravMeteorRainLiveCount = 0;
-      }
-    }
-    this.gravEKeyWasDown = this.arena.eKey.isDown;
-
-    // R: Space Slam (or Starfall if bound)
-    if (sfSlot === 'r') {
-      if (Phaser.Input.Keyboard.JustDown(this.arena.rKey)) this.tryCastStarfall(time);
-    } else if (Phaser.Input.Keyboard.JustDown(this.arena.rKey)) {
-      player.castAbility('space-slam', playerCtx);
-    }
-
-    // F: Grav Bomb — tap / short-hold = snap; hold ≥2s + release = explosion (or Starfall if bound)
-    if (sfSlot === 'f') {
-      if (Phaser.Input.Keyboard.JustDown(this.arena.fKey)) this.tryCastStarfall(time);
-    } else if (riding) {
-      // Q+ F: no charge, no aiming — the whole arena is pulled down at once.
-      if (Phaser.Input.Keyboard.JustDown(this.arena.fKey) && player.getCooldownRatio('grav-bomb') >= 1) {
-        this.startMoonCrush(time);
-        player.triggerCooldown('grav-bomb');
-      }
-    } else if (this.arena.fKey.isDown) {
-      if (!this.gravBombHolding && player.getCooldownRatio('grav-bomb') >= 1) {
-        this.gravBombHolding = true;
-        this.gravBombHoldStart = time;
-        this.gravBombLastX = mouseX;
-        this.gravBombLastY = mouseY;
-        if (this.gravBombVisual) this.gravBombVisual.destroy();
-        this.gravBombVisual = new GravityWell(this.arena.scene, this.pcol, VOID_TONES, 120, 4);
-        this.playerAvatar?.setHold('charge');
-      }
-      if (this.gravBombHolding) {
-        this.gravBombLastX = mouseX;
-        this.gravBombLastY = mouseY;
-        player.chargeRatio = Math.min(1, (time - this.gravBombHoldStart) / 2000);
-        // The horizon only opens once it is charged enough to actually detonate.
-        this.gravBombVisual?.update(delta, mouseX, mouseY, player.chargeRatio, 1);
-      }
-    } else if (this.gravBombHolding) {
-      // Released
-      const heldMs = time - this.gravBombHoldStart;
-      this.gravBombHolding = false;
-      player.chargeRatio = 0;
-      if (this.gravBombVisual) { this.gravBombVisual.destroy(); this.gravBombVisual = null; }
-      this.playerAvatar?.setHold(null);
-      const mx = this.gravBombLastX;
-      const my = this.gravBombLastY;
-      // F+ Anti-Grav: a full charge aimed at *yourself* launches instead of detonating.
-      if (heldMs >= 2000 && this.arena.hasUpgrade('f')
-          && Phaser.Math.Distance.Between(mx, my, player.x, player.y) <= ANTIGRAV_SELF_RADIUS) {
-        this.startAntiGrav(time);
-        player.triggerCooldown('grav-bomb');
-        this.gravQWasDown = this.arena.qKey.isDown;
-        return;
-      }
-      if (heldMs >= 2000) {
-        // Charged explosion
-        if (Phaser.Math.Distance.Between(mx, my, this.arena.npc.x, this.arena.npc.y) <= 100) {
-          this.arena.npc.takeDamage(40);
-          this.noteTetherDamage(this.arena.npc, 40);
-          this.arena.spawnHitFlash(this.arena.npc.x, this.arena.npc.y, this.pcol(0x8844cc));
-        }
-        // The charged release: a full well collapsing, then everything it held blown out.
-        this.playerAvatar?.play('slam', Math.atan2(my - player.y, mx - player.x));
-        this.pfx.well(mx, my, 100, 320, undefined, 6, VOID_TONES);
-        this.pfx.impact(mx, my, 100, { tones: VOID_TONES, rocks: 12, dust: 3, duration: 520, crater: false });
-        this.arena.scene.cameras.main.shake(240, 0.007);
-      } else {
-        // Tap snap
-        playerCtx.gravityGravBombSnap(mx, my);
-      }
-      player.triggerCooldown('grav-bomb');
-    }
-
-    // Q: Lunar Landing (or Moon Rider with Q+) — or Starfall if bound
-    if (sfSlot === 'q') {
-      if (Phaser.Input.Keyboard.JustDown(this.arena.qKey)) this.tryCastStarfall(time);
-      this.gravQWasDown = this.arena.qKey.isDown;
-      return;
-    }
-    if (this.arena.hasUpgrade('q')) {
-      // The dismount finale is one-and-done: after it, Q is dead for the rest of the match.
-      if (this.moonUltimateSpent) {
-        if (Phaser.Input.Keyboard.JustDown(this.arena.qKey)) {
-          this.arena.showFloatingText(player.x, player.y - 34, '🌑 The moon is gone', '#8877aa');
-        }
-        this.gravQWasDown = this.arena.qKey.isDown;
-        return;
-      }
-      // Riding: Q is the dismount, on the press, with no hold.
-      if (riding) {
-        if (Phaser.Input.Keyboard.JustDown(this.arena.qKey)) this.startMoonDismount(time);
-        this.gravQWasDown = this.arena.qKey.isDown;
-        return;
-      }
-      if (this.arena.qKey.isDown && !this.gravQWasDown) {
-        this.gravMoonHolding = true;
-        this.gravMoonHoldStart = time;
-        if (!this.gravMoonChargeCircle) {
-          this.gravMoonChargeCircle = new GravityWell(this.arena.scene, this.pcol, MOON_TONES, 28, 12);
-        }
-        if (!this.gravMoonChargeText) {
-          this.gravMoonChargeText = this.arena.scene.add.text(player.x, player.y - 50, 'Mounting 0%', {
-            fontFamily: FONT_DISPLAY, fontSize: '10px', color: '#e8dcff', stroke: '#1a0a2e', strokeThickness: 3,
-          }).setOrigin(0.5).setDepth(13);
-          this.gravMoonChargeGfx?.destroy();
-          this.gravMoonChargeGfx = this.arena.scene.add.graphics().setDepth(12.9);
-        }
-      }
-      if (this.gravMoonHolding && this.gravMoonChargeCircle && this.gravMoonChargeText) {
-        const mountPct = Math.min(100, Math.round((time - this.gravMoonHoldStart) / 3000 * 100));
-        this.gravMoonChargeText.setText(`Mounting ${mountPct}%`).setPosition(player.x, player.y - 50);
-        if (this.gravMoonChargeGfx) {
-          this.gravMoonChargeGfx.clear();
-          drawMountCharge(this.gravMoonChargeGfx, this.pcol, player.x, player.y - 70, mountPct / 100, time / 1000);
-        }
-        this.gravMoonChargeCircle.update(delta, player.x, player.y + 32, mountPct / 100, 1);
-      }
-      if (!this.arena.qKey.isDown && this.gravQWasDown) {
-        if (this.gravMoonChargeCircle) { this.gravMoonChargeCircle.destroy(); this.gravMoonChargeCircle = null; }
-        if (this.gravMoonChargeText) { this.gravMoonChargeText.destroy(); this.gravMoonChargeText = null; }
-        if (this.gravMoonChargeGfx) { this.gravMoonChargeGfx.destroy(); this.gravMoonChargeGfx = null; }
-        if (this.gravMoonHolding) {
-          this.gravMoonHolding = false;
-          const heldMs = time - this.gravMoonHoldStart;
-          if (heldMs >= 3000 && player.getCooldownRatio('lunar-landing') >= 1) {
-            this.mountMoon();
-          } else if (player.getCooldownRatio('lunar-landing') >= 1) {
-            // Short press: regular lunar landing
-            player.castAbility('lunar-landing', playerCtx);
-          }
-        }
-      }
-      this.gravQWasDown = this.arena.qKey.isDown;
-    } else {
-      if (Phaser.Input.Keyboard.JustDown(this.arena.qKey)) {
-        player.castAbility('lunar-landing', playerCtx);
-      }
-    }
-  }
-
-  // ── Per-frame update ───────────────────────────────────────────────────
-
-  update(time: number, delta: number): void {
-    const player = this.arena.player;
-    const npc = this.arena.npc;
-    const scene = this.arena.scene;
-    this.updateAvatars(delta);
-
-    // Space Slash telegraphs: resolve damage + knockback after 500ms delay
-    for (let i = this.gravSlashes.length - 1; i >= 0; i--) {
-      const sl = this.gravSlashes[i];
-      if (time >= sl.fireAt) {
-        this.gravSlashes.splice(i, 1);
-        for (const target of (sl.owner === 'player' ? this.arena.enemies : [player])) {
-          if (!target.active || target.hp <= 0) continue;
-          const d = this.pointToSegmentDist(target.x, target.y, sl.x1, sl.y1, sl.x2, sl.y2);
-          if (d <= 40) {
-            target.takeDamage(sl.damage);
-            if (sl.owner === 'player') this.noteTetherDamage(target, sl.damage);
-            this.arena.spawnHitFlash(target.x, target.y, this.col(sl.owner)(0x8844cc));
-            const kx = sl.x2 - sl.x1;
-            const ky = sl.y2 - sl.y1;
-            const klen = Math.hypot(kx, ky) || 1;
-            if (!target.knockbackImmune) {
-              this.gravSlashKnocks.set(target, {
-                vx: (kx / klen) * sl.knockback, vy: (ky / klen) * sl.knockback,
-                startAt: time, until: time + SLASH_KNOCKBACK_MS,
-              });
-            }
-          }
-        }
-      }
-    }
-    // Slash throws: hold the velocity for the whole window, easing out, so the victim really travels.
-    for (const [target, k] of this.gravSlashKnocks) {
-      if (time >= k.until || !target.active || target.hp <= 0) { this.gravSlashKnocks.delete(target); continue; }
-      const f = 1 - ((time - k.startAt) / (k.until - k.startAt)) ** 2;
-      (target.body as Phaser.Physics.Arcade.Body).setVelocity(k.vx * f, k.vy * f);
-    }
-
-    // Meteor shadows: resolve when fireAt reached (skip frozen ones)
-    for (let i = this.gravMeteorShadows.length - 1; i >= 0; i--) {
-      const ms = this.gravMeteorShadows[i];
-      // The shadow tightens and the rock grows out of the sky as the fuse runs down.
-      ms.t += delta / 1000;
-      ms.sprite.clear();
-      GravityFx.drawShadow(
-        ms.sprite, this.col(ms.owner), tonesFor(ms.owner), ms.x, ms.y, ms.visualRadius, ms.t,
-        ms.frozen ? 0 : (time - ms.spawnAt) / Math.max(1, ms.fireAt - ms.spawnAt), ms.frozen,
-      );
-      if (ms.frozen) continue;
-      if (time >= ms.fireAt) {
-        const colossal = ms.colossal;
-        ms.sprite.destroy();
-        this.gravMeteorShadows.splice(i, 1);
-        this.fx(ms.owner).impact(ms.x, ms.y, ms.radius, {
-          tones: METEOR_TONES, rocks: colossal ? 22 : 9, dust: colossal ? 5 : 2, duration: colossal ? 700 : 460,
-        });
-        if (colossal) this.fx(ms.owner).ring(ms.x, ms.y, 24, ms.radius * 1.5, GRAVITY.magma, 620, 6, 7);
-        scene.cameras.main.shake(colossal ? 260 : 120, colossal ? 0.009 : 0.004);
-        for (const target of (ms.owner === 'player' ? this.arena.enemies : [player])) {
-          if (!target.active || target.hp <= 0) continue;
-          const dist = Phaser.Math.Distance.Between(ms.x, ms.y, target.x, target.y);
-          if (dist <= ms.radius) {
-            const dmg = dist <= ms.directHitRadius ? ms.damage + ms.directBonus : ms.damage;
-            target.takeDamage(dmg);
-            if (ms.owner === 'player') {
-              this.arena.recordMasteryStat('meteorHits', 1);
-              this.noteTetherDamage(target, dmg);
-            }
-            this.arena.spawnHitFlash(target.x, target.y, this.col(ms.owner)(0xaa66ff));
-          }
-        }
-        // E+: 15% chance to leave a fire pool on impact
-        if (ms.owner === 'player' && this.arena.hasUpgrade('e') && Math.random() < 0.15) {
-          this.gravFirePuddles.push({
-            sprite: scene.add.graphics().setDepth(2), t: Math.random() * 8,
-            expiresAt: time + 8000, x: ms.x, y: ms.y, radius: 35, tickAccum: 0, owner: 'player',
-          });
-        }
-        // Quake perk: spawn a mini tsunami wave on impact
-        if (this.arena.hasPerk(ms.owner, 'quake')) this.arena.spawnQuakeWave(ms.owner, ms.x, ms.y);
-      }
-    }
-
-    // Grav Bomb hold drag: pull enemy toward cursor only if inside the vortex circle (runs after doAI)
-    if (this.gravBombHolding) {
-      const distToVortex = Phaser.Math.Distance.Between(this.gravBombLastX, this.gravBombLastY, npc.x, npc.y);
-      if (distToVortex <= 120) {
-        const gdx = this.gravBombLastX - npc.x;
-        const gdy = this.gravBombLastY - npc.y;
-        const gd = Math.hypot(gdx, gdy) || 1;
-        const nb2 = npc.body as Phaser.Physics.Arcade.Body;
-        nb2.velocity.x += (gdx / gd) * 55;
-        nb2.velocity.y += (gdy / gd) * 55;
-      }
-    }
-
-    // Space Slam: keep target locked at floor for a brief window
-    if (time < this.gravSpaceSlamLockUntil) {
-      const H = scene.scale.height;
-      npc.y = H - 40;
-      const nb3 = npc.body as Phaser.Physics.Arcade.Body;
-      nb3.velocity.y = Math.min(nb3.velocity.y, 0);
-    }
-    if (time < this.npcGravSpaceSlamLockUntil) {
-      const H = scene.scale.height;
-      player.y = H - 40;
-      const pb3 = player.body as Phaser.Physics.Arcade.Body;
-      pb3.velocity.y = Math.min(pb3.velocity.y, 0);
-    }
-
-    // Lunar Landing: the stage-wide shadow, then the thing that was casting it
-    if (this.gravLunarShadow) {
-      this.gravLunarT += delta / 1000;
-      const p = Phaser.Math.Clamp(1 - (this.gravLunarFireAt - time) / 3000, 0, 1);
-      this.gravLunarShadow.clear();
-      GravityFx.drawShadow(this.gravLunarShadow, this.col(this.gravLunarOwner), tonesFor(this.gravLunarOwner),
-        this.gravLunarX, this.gravLunarY, this.gravLunarRadius, this.gravLunarT, p, false);
-    }
-    if (this.gravLunarShadow && time >= this.gravLunarFireAt) {
-      const lsX = this.gravLunarX;
-      const lsY = this.gravLunarY;
-      const lsR = this.gravLunarRadius;
-      this.gravLunarShadow.destroy();
-      this.gravLunarShadow = null;
-
-      // The ultimate: everything scales with it — ejecta, dust, duration and the shake.
-      const fx = this.fx(this.gravLunarOwner);
-      fx.impact(lsX, lsY, lsR, { tones: METEOR_TONES, rocks: 40, dust: 10, duration: 1100 });
-      fx.ring(lsX, lsY, lsR * 0.2, lsR * 1.6, GRAVITY.violet, 900, 7, 9);
-      fx.arms(lsX, lsY, 18, { speed: lsR * 2.2, size: 6, life: 900, depth: 9, tones: VOID_TONES });
-      scene.cameras.main.shake(700, 0.016);
-
-      // Deal damage to enemies inside the shadow circle
-      for (const target of (this.gravLunarOwner === 'player' ? this.arena.enemies : [player])) {
-        if (!target.active || target.hp <= 0) continue;
-        if (Phaser.Math.Distance.Between(lsX, lsY, target.x, target.y) <= lsR) {
-          target.takeDamage(60);
-          if (this.gravLunarOwner === 'player') {
-            this.arena.recordMasteryStat('moonHits', 1);
-            this.noteTetherDamage(target, 60);
-          }
-          this.arena.spawnHitFlash(target.x, target.y, this.col(this.gravLunarOwner)(0xaa66ff));
-        }
-      }
-
-      // Spawn 20 fire puddles randomly inside the shadow circle
-      for (let pi = 0; pi < 20; pi++) {
-        // Uniform random point in circle: use sqrt of uniform random for radius
-        const r = lsR * 0.9 * Math.sqrt(Math.random());
-        const angle = Math.random() * Math.PI * 2;
-        const px = lsX + Math.cos(angle) * r;
-        const py = lsY + Math.sin(angle) * r;
-        this.gravFirePuddles.push({
-          sprite: scene.add.graphics().setDepth(2), t: Math.random() * 8,
-          expiresAt: time + 8000, x: px, y: py, radius: 35, tickAccum: 0, owner: this.gravLunarOwner,
-        });
-      }
-      // Quake perk: spawn a mini tsunami wave at lunar landing impact
-      if (this.arena.hasPerk(this.gravLunarOwner, 'quake')) this.arena.spawnQuakeWave(this.gravLunarOwner, lsX, lsY);
-    }
-
-    // Gravity Anchor (R+): tether enemy near anchor point
-    if (this.gravAnchor) {
-      const anc = this.gravAnchor;
-      if (time >= anc.expireAt) {
-        anc.gfx.destroy(); this.gravAnchor = null;
-      } else {
-        anc.t += delta / 1000;
-        const distToAnc = Phaser.Math.Distance.Between(anc.x, anc.y, npc.x, npc.y);
-        const maxDist = 150;
-        // The tether goes taut as they pull against it, which is exactly when it starts pulling back.
-        anc.gfx.clear();
-        GravityFx.drawAnchor(anc.gfx, this.pcol, VOID_TONES, anc.x, anc.y, npc.x, npc.y, anc.t,
-          Phaser.Math.Clamp(distToAnc / maxDist, 0, 1));
-        if (distToAnc > maxDist) {
-          const pullDx = anc.x - npc.x;
-          const pullDy = anc.y - npc.y;
-          const pullLen = Math.hypot(pullDx, pullDy) || 1;
-          const nb = npc.body as Phaser.Physics.Arcade.Body;
-          const pullStr = (distToAnc - maxDist) * 5;
-          nb.velocity.x += (pullDx / pullLen) * pullStr;
-          nb.velocity.y += (pullDy / pullLen) * pullStr;
-        }
-      }
-    }
-
-    // Moon Rider (Q+): the perimeter flight, everything it runs over, and the moon soaking hits
-    if (this.gravMoonActive && this.gravMoonSprite) {
-      this.updateMoonRide(time, delta);
-      // Moon absorbs incoming hits (damage absorber on player)
-      if (!player.damageAbsorber) {
-        player.damageAbsorber = (amount: number) => {
-          if (!this.gravMoonActive || !this.gravMoonSprite) return false;
-          this.gravMoonHp -= amount;
-          if (this.gravMoonHpBar) this.gravMoonHpBar.setSize(56 * Math.max(0, this.gravMoonHp / 100), 5);
-          this.arena.spawnHitFlash(this.gravMoonX, this.gravMoonY, this.col(this.gravLunarOwner)(0xccbbee));
-          if (this.gravMoonHp <= 0) this.destroyMoon();
-          return true;
-        };
-      }
-    } else if (!this.gravMoonActive && this.moonDismountPhase < 0
-               && player.damageAbsorber && this.arena.elementId === 'gravity') {
-      // Clear moon absorber if moon died
-      player.damageAbsorber = null;
-    }
-
-    // Q+ R chain, Q+ F field, the dismount finale, and the night that frames all three.
-    this.updateMoonSlams(time);
-    this.updateMoonCrush(time, delta);
-    this.updateMoonDismount(time, delta);
-    this.updateNight(time, delta);
-
-    // Gravity fire puddle tick + expiry
-    for (let i = this.gravFirePuddles.length - 1; i >= 0; i--) {
-      const fp = this.gravFirePuddles[i];
-      if (time > fp.expiresAt) {
-        fp.sprite.destroy();
-        this.gravFirePuddles.splice(i, 1);
-        continue;
-      }
-      fp.t += delta / 1000;
-      fp.sprite.clear();
-      GravityFx.drawFirePool(fp.sprite, this.col(fp.owner), fp.x, fp.y, fp.radius, fp.t,
-        Phaser.Math.Clamp((fp.expiresAt - time) / 8000, 0, 1) * 0.5 + 0.5);
-      const fpTargets = (fp.owner === 'player' ? this.arena.enemies : [player])
-        .filter(t => t.active && t.hp > 0 && Phaser.Math.Distance.Between(fp.x, fp.y, t.x, t.y) <= fp.radius);
-      if (fpTargets.length > 0) {
-        fp.tickAccum += delta;
-        if (fp.tickAccum >= 300) {
-          fp.tickAccum -= 300;
-          for (const fTarget of fpTargets) {
-            fTarget.takeDamage(4, { source: fp, sourceX: fp.x, sourceY: fp.y });
-            if (fp.owner === 'player') this.noteTetherDamage(fTarget, 4);
-            this.arena.spawnHitFlash(fTarget.x, fTarget.y, this.col(fp.owner)(0xff6633));
-          }
-        }
-      }
-    }
-
-    // Anti-Grav (F+): the flight and the slam that ends it
-    this.updateAntiGrav(time, delta);
-
-    // Gravity Mastery: aura orbit/mutual-destroy/refire, Starfall orb fall/impact, Grounded status
-    this.updateAura(time, delta);
-    this.updateStarfall(time, delta);
-    this.updateGrounded(time);
-  }
-
-  private pointToSegmentDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
-    const dx = bx - ax;
-    const dy = by - ay;
-    const len2 = dx * dx + dy * dy;
-    if (len2 === 0) return Phaser.Math.Distance.Between(px, py, ax, ay);
-    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
-    return Phaser.Math.Distance.Between(px, py, ax + t * dx, ay + t * dy);
+    return null;
   }
 }

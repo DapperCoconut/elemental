@@ -28,101 +28,64 @@ export const DPT = {
   teal: 0x0e8f9c,
   cyan: 0x3fd8e8,
   foam: 0xd8f6ff,
-  /** Eutrophication — the algae bloom, and the lure that imitates it. */
+  /** Eutrophication — the algae bullets and what they leave stuck to people. */
   algae: 0x7ac64b,
   algaeDeep: 0x35701f,
   lure: 0xc8ffa4,
-  /** Piranha. */
   blood: 0xc4243a,
   scale: 0x9fb4b8,
-  /** The five fish. */
+  /** Oxygen: the air bubbles, real and fake. */
+  air: 0xbff4ff,
+  airDeep: 0x5fb8d6,
+  /** Sawtooth Shredder. */
+  tooth: 0xf4efe2,
+  toothRoot: 0xb59a6a,
+  /** The Angler's catch. */
   ice: 0x9fe8ff,
-  barracuda: 0xd2dccd,
-  puffer: 0xe8c85a,
-  bomb: 0xff6a3d,
-  gulper: 0x7b52a8,
-  /** The five rare fish, landed only on a baited line. */
-  saw: 0xb9c9c4,
-  sword: 0x6d8fe0,
-  whale: 0x3f7a8c,
-  flyer: 0x6fe3ff,
+  frost: 0xe6fbff,
   cat: 0x9a7444,
-  /** The two catches only a hidden angler ever lands. */
   lion: 0xe2703c,
   lionRay: 0xffd9a0,
   venom: 0x9be34a,
-  skele: 0xe8ecdf,
-  /** Release the Kraken. */
+  jelly: 0xd889ff,
+  jellyGlow: 0xffc4ff,
+  spark: 0xfff3a0,
+  chum: 0x9e2a35,
+  chumFat: 0xf0c8b0,
+  /** The kraken — its arms, its mantle and the eye. */
   kraken: 0x6e3f8f,
   krakenDeep: 0x2a1440,
   beak: 0x181510,
-  /**
-   * Algae Trap's poisoned bloom. Only ever painted on the caster's own screen — everybody
-   * else is shown `algae`, which is the entire ability.
-   */
-  rot: 0xd4344a,
-  rotDeep: 0x5e0f1c,
-  rotLure: 0xffb0b0,
-  /** Megalodon. */
-  shark: 0x4a6672,
-  sharkDark: 0x1d2f38,
+  eyeGreen: 0x4dff7a,
+  eyeRed: 0xff2a3a,
   bone: 0xf2f7f2,
-  /** Diving brass — the oxygen gauge, the helmet porthole rim and the mastered regalia. */
+  /** Diving brass — the oxygen gauge. */
   brassDeep: 0x5e3f17,
   brass: 0xc08a3a,
   brassLit: 0xf3d58e,
 };
 
 /**
- * Which fish is on the end of the line. Every one of these throws differently.
- *
- * The first five are the ordinary catch. The next five only come up on a baited line
- * (the F upgrade), and each one is a whole ability rather than a variation on "a fish
- * flies at them" — which is why the silhouettes below diverge as hard as they do.
- *
- * The last two are Depths Mastery's, and only ever land on a line cast by an angler the
- * water has already swallowed: the lionfish joins the common table and the skele-fish the
- * rare one, and neither exists at all for anybody who can still be seen.
+ * What Angler (R) can land. Three are fish and are drawn with `fishBody`; the jellyfish and the
+ * chum are not fish at all and have painters of their own (`jellyfish`, `chumChunk`).
  */
-export type FishKind =
-  | 'icefish' | 'barracuda' | 'pufferfish' | 'bombfish' | 'gulper'
-  | 'sawfish' | 'swordfish' | 'whaleshark' | 'flyingfish' | 'catfish'
-  | 'lionfish' | 'skelefish';
+export type FishKind = 'catfish' | 'jellyfish' | 'lionfish' | 'icefish' | 'chum';
+export const FISH_KINDS: FishKind[] = ['catfish', 'jellyfish', 'lionfish', 'icefish', 'chum'];
 
 export const FISH_LABEL: Record<FishKind, string> = {
-  icefish: 'ICEFISH',
-  barracuda: 'BARRACUDA',
-  pufferfish: 'PUFFERFISH',
-  bombfish: 'BOMB FISH',
-  gulper: 'GULPER EEL',
-  sawfish: 'SAW FISH',
-  swordfish: 'SWORD FISH',
-  whaleshark: 'WHALE SHARK',
-  flyingfish: 'FLYING FISH',
-  catfish: 'CATFISH',
-  lionfish: 'LIONFISH',
-  skelefish: 'SKELE-FISH',
-};
-
-export const FISH_EMOJI: Record<FishKind, string> = {
-  icefish: '🧊', barracuda: '🗡️', pufferfish: '🐡', bombfish: '💣', gulper: '🐍',
-  sawfish: '🔪', swordfish: '⚔️', whaleshark: '🐋', flyingfish: '🐬', catfish: '🐈',
-  lionfish: '🦂', skelefish: '💀',
+  catfish: 'Catfish',
+  jellyfish: 'Jellyfish',
+  lionfish: 'Lionfish',
+  icefish: 'Icefish',
+  chum: 'Chum',
 };
 
 export const FISH_COLOR: Record<FishKind, number> = {
-  icefish: DPT.ice,
-  barracuda: DPT.barracuda,
-  pufferfish: DPT.puffer,
-  bombfish: DPT.bomb,
-  gulper: DPT.gulper,
-  sawfish: DPT.saw,
-  swordfish: DPT.sword,
-  whaleshark: DPT.whale,
-  flyingfish: DPT.flyer,
   catfish: DPT.cat,
+  jellyfish: DPT.jelly,
   lionfish: DPT.lion,
-  skelefish: DPT.skele,
+  icefish: DPT.ice,
+  chum: DPT.chum,
 };
 
 /** How each fish is built. One table so a thrown fish and a held fish never disagree. */
@@ -132,21 +95,21 @@ export interface FishProfile {
   /** Tail fin size, again relative to length. Eels barely have one. */
   tail: number;
   teeth: boolean;
-  /** Spines around the whole body — the pufferfish, and nothing else. */
+  /** Spines around the whole body. */
   spines?: boolean;
   /** A lit stripe down the flank. */
   stripe?: boolean;
-  /** The bomb fish's fuse. */
+  /** A lit fuse. */
   fuse?: boolean;
-  /** The saw fish's toothed rostrum, sticking out past the nose. */
+  /** A toothed rostrum sticking out past the nose. */
   saw?: boolean;
-  /** The sword fish's bill — the same idea, ground to a single point. */
+  /** A bill ground to a single point. */
   bill?: boolean;
-  /** Pale constellations across the flank. The whale shark, and nothing else. */
+  /** Pale constellations across the flank. */
   spots?: boolean;
   /** Oversized pectorals held out like a glider's. */
   wings?: boolean;
-  /** Barbels trailing off the snout. */
+  /** Barbels trailing off the snout. The catfish. */
   whiskers?: boolean;
   /** A fan of banded venomous rays standing off the back and flanks. The lionfish. */
   rays?: boolean;
@@ -154,23 +117,12 @@ export interface FishProfile {
   bones?: boolean;
 }
 
-export const FISH_PROFILE: Record<FishKind, FishProfile> = {
-  icefish: { depth: 0.5, tail: 0.3, teeth: false, stripe: true },
-  barracuda: { depth: 0.32, tail: 0.26, teeth: true, stripe: true },
-  pufferfish: { depth: 1.35, tail: 0.2, teeth: false, spines: true },
-  bombfish: { depth: 0.95, tail: 0.24, teeth: false, fuse: true },
-  gulper: { depth: 0.42, tail: 0.14, teeth: true },
-  sawfish: { depth: 0.36, tail: 0.24, teeth: false, saw: true, stripe: true },
-  swordfish: { depth: 0.34, tail: 0.32, teeth: false, bill: true, stripe: true },
-  whaleshark: { depth: 0.46, tail: 0.28, teeth: false, spots: true },
-  flyingfish: { depth: 0.4, tail: 0.3, teeth: false, wings: true, stripe: true },
+export type BodyFish = 'catfish' | 'lionfish' | 'icefish';
+export const FISH_PROFILE: Record<BodyFish, FishProfile> = {
   catfish: { depth: 0.62, tail: 0.22, teeth: false, whiskers: true },
   lionfish: { depth: 0.66, tail: 0.26, teeth: false, stripe: true, rays: true },
-  skelefish: { depth: 0.5, tail: 0.3, teeth: true, bones: true },
+  icefish: { depth: 0.5, tail: 0.3, teeth: false, stripe: true },
 };
-
-/** The whale shark's remoras: too small for a profile of their own to read, so they share one. */
-export const REMORA_PROFILE: FishProfile = { depth: 0.44, tail: 0.3, teeth: false, stripe: true };
 
 // ── Primitives ────────────────────────────────────────────────────────────
 
@@ -462,7 +414,7 @@ export function fishBody(
     g.lineBetween(f1.x, f1.y, f2.x, f2.y);
     g.fillStyle(tint(DPT.foam), alpha);
     g.fillCircle(f2.x, f2.y, 2.4 + Math.abs(Math.sin(wiggle * 8)) * 1.6);
-    g.fillStyle(tint(DPT.bomb), alpha * 0.5);
+    g.fillStyle(tint(DPT.lion), alpha * 0.5);
     g.fillCircle(f2.x, f2.y, 5.5 + Math.abs(Math.sin(wiggle * 8)) * 3);
   }
 
@@ -473,49 +425,6 @@ export function fishBody(
   g.fillCircle(eye.x, eye.y, Math.max(1.4, len * 0.055));
   g.fillStyle(tint(DPT.abyss), alpha);
   g.fillCircle(eye.x + ca * 0.8, eye.y + sa * 0.8, Math.max(0.8, len * 0.028));
-}
-
-/**
- * A piranha: small, silver, and drawn nose-down onto whatever it is chewing. Its own little
- * body rather than a scaled `fishBody`, because at this size the fins would be one pixel and
- * the only thing that has to read is *jaw*.
- */
-export function piranha(
-  g: Phaser.GameObjects.Graphics,
-  tint: DepthsColorFn,
-  x: number, y: number, ang: number, size: number, alpha: number, chew: number,
-): void {
-  const ca = Math.cos(ang);
-  const sa = Math.sin(ang);
-  const P = (u: number, v: number) => pt(x, y, ca, sa, u, v);
-  const gape = 0.5 + 0.5 * Math.sin(chew);
-
-  const body = [
-    P(size, 0), P(size * 0.35, -size * 0.62), P(-size * 0.3, -size * 0.55),
-    P(-size * 0.75, -size * 0.2), P(-size * 0.75, size * 0.2), P(-size * 0.3, size * 0.55),
-    P(size * 0.35, size * 0.62),
-  ];
-  g.fillStyle(tint(DPT.abyss), alpha * 0.7);
-  g.fillPoints(body.map((p) => new Phaser.Geom.Point(p.x, p.y + 1.8)), true);
-  g.fillStyle(tint(DPT.scale), alpha * 0.95);
-  g.fillPoints(body, true);
-  // Red belly — the one thing everyone knows about a piranha.
-  g.fillStyle(tint(DPT.blood), alpha * 0.8);
-  g.fillPoints([P(size * 0.35, size * 0.62), P(-size * 0.3, size * 0.55),
-    P(-size * 0.3, size * 0.2), P(size * 0.3, size * 0.24)], true);
-
-  // The jaw, hinged open on the chew phase.
-  g.fillStyle(tint(DPT.abyss), alpha);
-  g.fillPoints([P(size, 0), P(size * 0.2, size * 0.1),
-    P(size * 0.35, size * (0.2 + gape * 0.55))], true);
-  g.fillStyle(tint(DPT.bone), alpha);
-  for (let i = 0; i < 3; i++) {
-    const u = size * (0.9 - i * 0.22);
-    g.fillPoints([P(u, size * 0.02), P(u - size * 0.1, size * 0.02),
-      P(u - size * 0.05, size * (0.22 + gape * 0.3))], true);
-  }
-  g.fillStyle(tint(DPT.foam), alpha);
-  g.fillCircle(P(size * 0.45, -size * 0.22).x, P(size * 0.45, -size * 0.22).y, size * 0.16);
 }
 
 /**
@@ -702,9 +611,9 @@ export function algaeOrb(
   x: number, y: number, r: number, t: number, alpha: number, seed = 0, poison = false,
 ): void {
   const pulse = 0.85 + 0.15 * Math.sin(t * 2.6 + seed);
-  const bright = poison ? DPT.rot : DPT.algae;
-  const dark = poison ? DPT.rotDeep : DPT.algaeDeep;
-  const lit = poison ? DPT.rotLure : DPT.lure;
+  const bright = poison ? DPT.blood : DPT.algae;
+  const dark = poison ? DPT.krakenDeep : DPT.algaeDeep;
+  const lit = poison ? DPT.chumFat : DPT.lure;
 
   g.fillStyle(tint(bright), alpha * 0.13);
   g.fillCircle(x, y, r * 2.6 * pulse);
@@ -736,42 +645,6 @@ export function algaeOrb(
   g.fillCircle(x, y, r * 0.68 * pulse);
   g.fillStyle(tint(lit), alpha);
   g.fillCircle(x - r * 0.22, y - r * 0.24, r * 0.3 * pulse);
-}
-
-/**
- * The dark puddle a Lungfish Strike leaves: not a stain on the floor but a hole in it, with a
- * rim of displaced water and a slow churn inside. Somebody drowning has to be able to see it
- * from the far corner of the arena, so the rim is bright and the interior is nearly black.
- */
-export function darkPuddle(
-  g: Phaser.GameObjects.Graphics,
-  tint: DepthsColorFn,
-  x: number, y: number, r: number, t: number, alpha: number, seed = 0,
-): void {
-  const lobes = 22;
-  const rim: Phaser.Geom.Point[] = [];
-  for (let i = 0; i < lobes; i++) {
-    const a = (i / lobes) * TAU;
-    const rr = r * (1 + Math.sin(t * 1.4 + i * 1.7 + seed) * 0.06 + (jitter(seed, i) - 0.5) * 0.1);
-    rim.push(new Phaser.Geom.Point(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.62));
-  }
-  g.fillStyle(tint(DPT.abyss), alpha * 0.95);
-  g.fillPoints(rim, true);
-  g.lineStyle(3, tint(DPT.cyan), alpha * 0.8);
-  g.strokePoints(rim, true, true);
-  g.lineStyle(1.4, tint(DPT.foam), alpha * 0.5);
-  g.strokePoints(rim.map((p) => new Phaser.Geom.Point(
-    x + (p.x - x) * 0.82, y + (p.y - y) * 0.82)), true, true);
-
-  // Air coming up out of it — the read that this is where the breathing happens.
-  for (let i = 0; i < 6; i++) {
-    const ph = (t * 0.55 + i / 6) % 1;
-    const a = seed + i * 1.9;
-    const bx = x + Math.cos(a) * r * 0.5;
-    const by = y + Math.sin(a) * r * 0.3 - ph * r * 0.9;
-    g.fillStyle(tint(DPT.foam), alpha * (1 - ph) * 0.6);
-    g.fillCircle(bx, by, 1.6 + ph * 2.6);
-  }
 }
 
 /** A run of bubbles rising from a point — used raw by the Fx and by the avatar's gills. */
@@ -859,111 +732,6 @@ export function oxygenBar(
   g.fillCircle(dx, dy, 1.2);
 }
 
-/**
- * A skele-fish's health: a little spine of vertebrae, one bone per tenth of its HP, each lit
- * bone-white while it stands and dim once it is broken.
- */
-export function boneSpine(
-  g: Phaser.GameObjects.Graphics, tint: DepthsColorFn,
-  x: number, y: number, w: number, ratio: number, alpha: number,
-): void {
-  const n = 8;
-  const step = w / n;
-  const lit = Math.ceil(Phaser.Math.Clamp(ratio, 0, 1) * n - 0.001);
-  g.fillStyle(tint(DPT.abyss), alpha * 0.75);
-  g.fillRoundedRect(x - w / 2 - 3, y - 4, w + 6, 8, 4);
-  g.lineStyle(1, tint(DPT.bone), alpha * 0.4);
-  g.lineBetween(x - w / 2, y, x + w / 2, y);
-  for (let i = 0; i < n; i++) {
-    const cx = x - w / 2 + step * (i + 0.5);
-    const on = i < lit;
-    g.fillStyle(tint(on ? DPT.bone : DPT.trench), alpha * (on ? 0.95 : 0.8));
-    g.fillRoundedRect(cx - step * 0.32, y - 2.6, step * 0.64, 5.2, 1.5);
-    if (on) {
-      g.fillStyle(tint(DPT.scale), alpha * 0.8);
-      g.fillRect(cx - 0.5, y - 3.6, 1, 1.4);
-      g.fillRect(cx - 0.5, y + 2.2, 1, 1.4);
-    }
-  }
-}
-
-/**
- * The Megalodon. A silhouette with three jobs: be enormous, be obviously a shark, and make
- * the jaw the part your eye lands on — everything it does is about what is inside its mouth.
- */
-export function sharkBody(
-  g: Phaser.GameObjects.Graphics,
-  tint: DepthsColorFn,
-  x: number, y: number, ang: number, len: number, alpha: number, gape: number, t: number,
-): void {
-  const ca = Math.cos(ang);
-  const sa = Math.sin(ang);
-  const h = len * 0.17;
-  const swish = Math.sin(t * 7) * len * 0.05;
-  const P = (u: number, v: number) => pt(x, y, ca, sa, u, v);
-
-  const top: Array<[number, number]> = [
-    [0.50, -0.10], [0.40, -0.55], [0.18, -0.92], [-0.10, -1.00], [-0.34, -0.72], [-0.46, -0.36],
-  ];
-  const outline: Phaser.Geom.Point[] = [];
-  for (const [u, v] of top) outline.push(P(u * len, v * h));
-  outline.push(P(-0.46 * len, 0.36 * h));
-  for (let i = top.length - 1; i >= 0; i--) outline.push(P(top[i][0] * len, -top[i][1] * h));
-
-  // Cast shadow under it — a body this size that doesn't sit *in* the water floats on it.
-  g.fillStyle(tint(DPT.abyss), alpha * 0.45);
-  g.fillPoints(outline.map((p) => new Phaser.Geom.Point(p.x, p.y + h * 0.5)), true);
-
-  g.fillStyle(tint(DPT.shark), alpha * 0.96);
-  g.fillPoints(outline, true);
-  // Counter-shaded belly: pale underneath, dark on top.
-  g.fillStyle(tint(DPT.sharkDark), alpha * 0.7);
-  g.fillPoints([...top.map(([u, v]) => P(u * len, v * h)), P(-0.46 * len, 0), P(0.5 * len, 0)], true);
-  g.fillStyle(tint(DPT.foam), alpha * 0.16);
-  g.fillPoints([P(0.42 * len, 0.3 * h), P(-0.2 * len, 0.9 * h), P(-0.4 * len, 0.3 * h)], true);
-
-  // Dorsal fin, pectorals, caudal.
-  g.fillStyle(tint(DPT.sharkDark), alpha * 0.95);
-  g.fillPoints([P(0.06 * len, -0.98 * h), P(-0.2 * len, -0.85 * h), P(-0.06 * len, -2.5 * h)], true);
-  g.fillPoints([P(0.16 * len, 0.75 * h), P(-0.02 * len, 0.7 * h), P(-0.06 * len, 2.0 * h)], true);
-  g.fillPoints([P(0.1 * len, -0.9 * h), P(0.0 * len, -0.85 * h), P(0.06 * len, -1.5 * h)], true);
-  const root = P(-0.46 * len, 0);
-  g.fillPoints([root, P(-0.5 * len - len * 0.1, -1.9 * h + swish), P(-0.62 * len, swish * 0.5)], true);
-  g.fillPoints([root, P(-0.5 * len - len * 0.06, 1.4 * h + swish), P(-0.62 * len, swish * 0.5)], true);
-
-  // Gill slits.
-  g.lineStyle(1.6, tint(DPT.abyss), alpha * 0.8);
-  for (let i = 0; i < 5; i++) {
-    const u = (0.26 - i * 0.05) * len;
-    g.lineBetween(P(u, -0.55 * h).x, P(u, -0.55 * h).y, P(u - len * 0.02, 0.5 * h).x, P(u - len * 0.02, 0.5 * h).y);
-  }
-
-  // The jaw. Hinged open by `gape`, with a black throat behind the teeth.
-  const jawDrop = 0.35 + gape * 1.15;
-  const jaw = [P(0.5 * len, -0.1 * h), P(0.2 * len, 0.2 * h), P(0.3 * len, jawDrop * h),
-    P(0.52 * len, jawDrop * h * 0.7)];
-  g.fillStyle(tint(DPT.abyss), alpha);
-  g.fillPoints(jaw, true);
-  g.fillStyle(tint(DPT.blood), alpha * 0.5);
-  g.fillPoints([P(0.34 * len, 0.24 * h), P(0.24 * len, jawDrop * h * 0.8), P(0.42 * len, jawDrop * h * 0.75)], true);
-
-  g.fillStyle(tint(DPT.bone), alpha);
-  for (let i = 0; i < 7; i++) {
-    const u = (0.48 - i * 0.045) * len;
-    // Upper row hangs down, lower row points up — the classic double row.
-    g.fillPoints([P(u, -0.06 * h), P(u - len * 0.028, -0.06 * h), P(u - len * 0.014, 0.28 * h)], true);
-    g.fillPoints([P(u - len * 0.01, jawDrop * h * 0.92), P(u - len * 0.038, jawDrop * h * 0.92),
-      P(u - len * 0.024, jawDrop * h * 0.58)], true);
-  }
-
-  // Eye: small, black, and set well back — a shark's eye is not where you expect it.
-  const eye = P(0.33 * len, -0.5 * h);
-  g.fillStyle(tint(DPT.foam), alpha * 0.5);
-  g.fillCircle(eye.x, eye.y, len * 0.022);
-  g.fillStyle(tint(DPT.abyss), alpha);
-  g.fillCircle(eye.x, eye.y, len * 0.016);
-}
-
 /** The lure's stalk: the illicium arcing over the crown with the esca on the end. */
 export function illicium(
   g: Phaser.GameObjects.Graphics,
@@ -992,6 +760,589 @@ export function illicium(
     ey = cy;
   }
   return { x: ex, y: ey };
+}
+
+// ── The rework's painters ─────────────────────────────────────────────────
+
+/**
+ * An air bubble — the Drown passive's oxygen, and the lure's fake. Both are drawn by this one
+ * function with the same arguments, which is the whole of the passive: nothing on screen tells
+ * the real one from the bait.
+ */
+export function o2Bubble(
+  g: Phaser.GameObjects.Graphics,
+  tint: DepthsColorFn,
+  x: number, y: number, r: number, t: number, alpha: number, seed = 0,
+): void {
+  const wob = Math.sin(t * 3.1 + seed) * 0.06;
+  const bob = Math.sin(t * 1.9 + seed * 2) * 3;
+  const cy = y + bob;
+  // A soft halo so it reads from across a dark arena.
+  g.fillStyle(tint(DPT.air), alpha * 0.1);
+  g.fillCircle(x, cy, r * 1.9);
+  // The film: a nearly clear body with a bright rim, wobbling as it rises against the water.
+  g.fillStyle(tint(DPT.airDeep), alpha * 0.22);
+  g.fillEllipse(x, cy, r * 2 * (1 + wob), r * 2 * (1 - wob));
+  g.lineStyle(2.2, tint(DPT.air), alpha * 0.9);
+  g.strokeEllipse(x, cy, r * 2 * (1 + wob), r * 2 * (1 - wob));
+  g.lineStyle(1, tint(DPT.foam), alpha * 0.5);
+  g.strokeEllipse(x, cy, r * 1.6 * (1 + wob), r * 1.6 * (1 - wob));
+  // Window highlight, and a crescent of reflected light on the underside.
+  g.fillStyle(tint(DPT.foam), alpha * 0.95);
+  g.fillEllipse(x - r * 0.38, cy - r * 0.42, r * 0.5, r * 0.32);
+  g.fillStyle(tint(DPT.foam), alpha * 0.6);
+  g.fillCircle(x - r * 0.05, cy - r * 0.62, r * 0.1);
+  g.lineStyle(1.6, tint(DPT.foam), alpha * 0.45);
+  g.beginPath();
+  g.arc(x, cy, r * 0.72, Math.PI * 0.2, Math.PI * 0.75, false);
+  g.strokePath();
+  // Two little bubbles orbiting inside, so it is clearly full of *air*.
+  for (let i = 0; i < 2; i++) {
+    const a = t * (1.4 + i * 0.6) + seed + i * 2.6;
+    g.lineStyle(1, tint(DPT.foam), alpha * 0.7);
+    g.strokeCircle(x + Math.cos(a) * r * 0.38, cy + Math.sin(a) * r * 0.3, r * (0.13 + i * 0.05));
+  }
+}
+
+/** One algae bullet in flight: a wet green clot with weed streaming off the back of it. */
+export function algaeBullet(
+  g: Phaser.GameObjects.Graphics,
+  tint: DepthsColorFn,
+  x: number, y: number, ang: number, size: number, t: number, alpha: number, seed = 0,
+): void {
+  const back = ang + Math.PI;
+  g.lineStyle(1.6, tint(DPT.algaeDeep), alpha * 0.85);
+  for (let i = 0; i < 3; i++) {
+    const spread = (i - 1) * 0.45;
+    let px = x;
+    let py = y;
+    for (let s = 1; s <= 3; s++) {
+      const a = back + spread + Math.sin(t * 14 + seed + i * 2 + s) * 0.35;
+      const cx = px + Math.cos(a) * size * 0.8;
+      const cy = py + Math.sin(a) * size * 0.8;
+      g.lineBetween(px, py, cx, cy);
+      px = cx;
+      py = cy;
+    }
+  }
+  g.fillStyle(tint(DPT.algae), alpha * 0.25);
+  g.fillCircle(x, y, size * 1.6);
+  g.fillStyle(tint(DPT.algaeDeep), alpha);
+  g.fillCircle(x, y, size);
+  g.fillStyle(tint(DPT.algae), alpha);
+  g.fillCircle(x + Math.cos(ang) * size * 0.2, y + Math.sin(ang) * size * 0.2, size * 0.7);
+  g.fillStyle(tint(DPT.lure), alpha * 0.9);
+  g.fillCircle(x - size * 0.25, y - size * 0.3, size * 0.25);
+}
+
+/**
+ * Algae stuck to a body: `n` clumps (up to 8) in fixed seats around it, each a little mat of
+ * weed with fronds waving off it. The count is readable at a glance, which is the point — it is
+ * how fast you are drowning.
+ */
+export function algaeCling(
+  g: Phaser.GameObjects.Graphics,
+  tint: DepthsColorFn,
+  x: number, y: number, n: number, bodyR: number, t: number, alpha: number,
+): void {
+  for (let i = 0; i < n; i++) {
+    const a = (i / 8) * TAU + 0.4;
+    const cx = x + Math.cos(a) * bodyR * 0.78;
+    const cy = y + Math.sin(a) * bodyR * 0.78;
+    g.lineStyle(1.4, tint(DPT.algaeDeep), alpha * 0.9);
+    for (let k = 0; k < 3; k++) {
+      const fa = a + (k - 1) * 0.5 + Math.sin(t * 3 + i + k) * 0.3;
+      g.lineBetween(cx, cy, cx + Math.cos(fa) * 9, cy + Math.sin(fa) * 9);
+    }
+    g.fillStyle(tint(DPT.algaeDeep), alpha);
+    g.fillEllipse(cx, cy, 9, 7);
+    g.fillStyle(tint(DPT.algae), alpha);
+    g.fillEllipse(cx - 0.8, cy - 0.8, 6, 4.4);
+  }
+}
+
+/**
+ * A shark's tooth, point first along `ang`: a broad cream blade with serrated edges and a dark
+ * root. `grind` > 0 while it is chewing into somebody — the edge shivers and throws sparks of
+ * blood off the serrations.
+ */
+export function sharkTooth(
+  g: Phaser.GameObjects.Graphics,
+  tint: DepthsColorFn,
+  x: number, y: number, ang: number, len: number, alpha: number, t: number, grind = 0,
+): void {
+  const ca = Math.cos(ang);
+  const sa = Math.sin(ang);
+  const shiver = grind > 0 ? Math.sin(t * 70) * 1.6 : 0;
+  const P = (u: number, v: number) => pt(x - sa * shiver, y + ca * shiver, ca, sa, u, v);
+  const half = len * 0.42;
+  // Serrated outline: tip, down one edge in teeth, the root, back up the other edge.
+  const outline: Phaser.Geom.Point[] = [P(len * 0.6, 0)];
+  const steps = 6;
+  for (let i = 1; i <= steps; i++) {
+    const s = i / steps;
+    const u = len * (0.6 - s * 1.0);
+    const v = half * s;
+    outline.push(P(u + len * 0.04, -(v - (i % 2 ? 0 : 2.2))));
+  }
+  outline.push(P(-len * 0.5, -half * 0.7), P(-len * 0.55, 0), P(-len * 0.5, half * 0.7));
+  for (let i = steps; i >= 1; i--) {
+    const s = i / steps;
+    const u = len * (0.6 - s * 1.0);
+    const v = half * s;
+    outline.push(P(u + len * 0.04, v - (i % 2 ? 0 : 2.2)));
+  }
+  g.fillStyle(tint(DPT.abyss), alpha * 0.5);
+  g.fillPoints(outline.map((p) => new Phaser.Geom.Point(p.x, p.y + 2)), true);
+  g.fillStyle(tint(DPT.tooth), alpha);
+  g.fillPoints(outline, true);
+  // The root, stained dark where it sat in the gum.
+  g.fillStyle(tint(DPT.toothRoot), alpha * 0.9);
+  g.fillPoints([P(-len * 0.3, -half * 0.55), P(-len * 0.5, -half * 0.7), P(-len * 0.55, 0),
+    P(-len * 0.5, half * 0.7), P(-len * 0.3, half * 0.55)], true);
+  // A lit ridge down the blade.
+  g.lineStyle(1.4, tint(DPT.foam), alpha * 0.85);
+  const r0 = P(len * 0.5, 0);
+  const r1 = P(-len * 0.2, -half * 0.25);
+  g.lineBetween(r0.x, r0.y, r1.x, r1.y);
+  if (grind > 0) {
+    for (let i = 0; i < 4; i++) {
+      const side = i % 2 ? 1 : -1;
+      const ph = (t * 6 + i * 0.27) % 1;
+      const e = P(len * (0.1 + 0.1 * i), side * half * (0.5 + ph));
+      g.fillStyle(tint(DPT.blood), alpha * (1 - ph) * grind);
+      g.fillCircle(e.x, e.y, 2.2 * (1 - ph) + 0.6);
+    }
+  }
+}
+
+/**
+ * The Angler's whirlpool: a dark funnel in the floor with spiral arms of foam turning into it.
+ * The arms rotate inward, which is the read that it pulls.
+ */
+export function whirlpool(
+  g: Phaser.GameObjects.Graphics,
+  tint: DepthsColorFn,
+  x: number, y: number, r: number, t: number, alpha: number,
+): void {
+  const sq = 0.62;
+  g.fillStyle(tint(DPT.trench), alpha * 0.35);
+  g.fillEllipse(x, y, r * 2, r * 2 * sq);
+  g.fillStyle(tint(DPT.deep), alpha * 0.5);
+  g.fillEllipse(x, y, r * 1.35, r * 1.35 * sq);
+  g.fillStyle(tint(DPT.abyss), alpha * 0.85);
+  g.fillEllipse(x, y, r * 0.55, r * 0.55 * sq);
+  const arms = 5;
+  for (let k = 0; k < arms; k++) {
+    const base = (k / arms) * TAU - t * 2.4;
+    for (const [w, c, al] of [[4.2, DPT.teal, 0.55], [1.8, DPT.foam, 0.85]] as [number, number, number][]) {
+      g.lineStyle(w, tint(c), alpha * al);
+      g.beginPath();
+      for (let i = 0; i <= 16; i++) {
+        const s = i / 16;
+        const a = base + s * 3.2;
+        const rr = r * (1 - s * 0.82);
+        const px = x + Math.cos(a) * rr;
+        const py = y + Math.sin(a) * rr * sq;
+        if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+      }
+      g.strokePath();
+    }
+  }
+  g.lineStyle(2, tint(DPT.cyan), alpha * 0.6);
+  g.strokeEllipse(x, y, r * 2, r * 2 * sq);
+  // Flotsam circling the drain.
+  for (let i = 0; i < 6; i++) {
+    const a = -t * (1.6 + i * 0.2) + i * 1.1;
+    const rr = r * (0.35 + jitter(7, i) * 0.55);
+    g.fillStyle(tint(DPT.foam), alpha * 0.7);
+    g.fillCircle(x + Math.cos(a) * rr, y + Math.sin(a) * rr * sq, 1.6);
+  }
+}
+
+/**
+ * A jellyfish: a translucent bell with a frilled rim and a curtain of trailing tentacles. While
+ * `charged` (it just stung somebody) the bell flashes and sparks crawl down the tentacles.
+ */
+export function jellyfish(
+  g: Phaser.GameObjects.Graphics,
+  tint: DepthsColorFn,
+  x: number, y: number, size: number, t: number, alpha: number, seed = 0, charged = 0,
+): void {
+  const pulse = 1 + Math.sin(t * 3.2 + seed) * 0.08;
+  const bw = size * 1.2 * pulse;
+  const bh = size * 0.85 / pulse;
+  const rimY = y + bh * 0.1;
+  // Glow.
+  g.fillStyle(tint(DPT.jellyGlow), alpha * (0.14 + charged * 0.3));
+  g.fillCircle(x, y, size * 1.6);
+  // Tentacles first so the bell sits over their roots.
+  for (let i = 0; i < 7; i++) {
+    const rx = x + (i / 6 - 0.5) * bw * 1.6;
+    let px = rx;
+    let py = rimY;
+    const len = size * (1.1 + jitter(seed, i) * 0.6);
+    g.lineStyle(i % 2 ? 1.2 : 2, tint(i % 2 ? DPT.jellyGlow : DPT.jelly), alpha * 0.75);
+    for (let s = 1; s <= 5; s++) {
+      const cx = rx + Math.sin(t * 2.6 + i + s * 0.9 + seed) * size * 0.16 * s / 5;
+      const cy = rimY + len * (s / 5);
+      g.lineBetween(px, py, cx, cy);
+      if (charged > 0 && (s + i + Math.floor(t * 20)) % 3 === 0) {
+        g.fillStyle(tint(DPT.spark), alpha * charged);
+        g.fillCircle(cx, cy, 1.8);
+      }
+      px = cx;
+      py = cy;
+    }
+  }
+  // Bell: a dome (top half ellipse) with a frilled skirt.
+  const dome: Phaser.Geom.Point[] = [];
+  for (let i = 0; i <= 14; i++) {
+    const a = Math.PI + (i / 14) * Math.PI;
+    dome.push(new Phaser.Geom.Point(x + Math.cos(a) * bw, rimY + Math.sin(a) * bh));
+  }
+  for (let i = 8; i >= 0; i--) {
+    const u = i / 8;
+    dome.push(new Phaser.Geom.Point(x - bw + u * bw * 2, rimY + (i % 2 ? size * 0.14 : 0)));
+  }
+  g.fillStyle(tint(DPT.jelly), alpha * (0.55 + charged * 0.3));
+  g.fillPoints(dome, true);
+  g.lineStyle(1.4, tint(DPT.jellyGlow), alpha * 0.9);
+  g.strokePoints(dome, true, true);
+  // Inner organs — four horseshoe gonads glowing through the bell.
+  for (let i = 0; i < 4; i++) {
+    const ox = x + (i - 1.5) * bw * 0.32;
+    g.lineStyle(1.6, tint(DPT.jellyGlow), alpha * 0.8);
+    g.beginPath();
+    g.arc(ox, rimY - bh * 0.4, size * 0.12, Math.PI, 0, false);
+    g.strokePath();
+  }
+  g.fillStyle(tint(DPT.foam), alpha * 0.7);
+  g.fillEllipse(x - bw * 0.35, rimY - bh * 0.62, bw * 0.4, bh * 0.22);
+  if (charged > 0) {
+    // Arcing crackle round the bell.
+    g.lineStyle(1.6, tint(DPT.spark), alpha * charged);
+    for (let k = 0; k < 3; k++) {
+      const a0 = t * 9 + k * 2.1;
+      let px = x + Math.cos(a0) * bw * 1.1;
+      let py = rimY - bh * 0.3 + Math.sin(a0) * bh * 1.1;
+      for (let s = 0; s < 3; s++) {
+        const nx = px + (jitter(t * 30 + k, s) - 0.5) * 12;
+        const ny = py + (jitter(t * 30 + k, s + 9) - 0.5) * 12;
+        g.lineBetween(px, py, nx, ny);
+        px = nx; py = ny;
+      }
+    }
+  }
+}
+
+/** A gobbet of chum: raw red meat marbled with fat, a white knuckle of bone sticking out. */
+export function chumChunk(
+  g: Phaser.GameObjects.Graphics,
+  tint: DepthsColorFn,
+  x: number, y: number, size: number, alpha: number, seed = 0,
+): void {
+  const pts: Phaser.Geom.Point[] = [];
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * TAU;
+    const rr = size * (0.75 + jitter(seed, i) * 0.4);
+    pts.push(new Phaser.Geom.Point(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.8));
+  }
+  g.fillStyle(tint(DPT.abyss), alpha * 0.5);
+  g.fillPoints(pts.map((p) => new Phaser.Geom.Point(p.x, p.y + 2)), true);
+  g.fillStyle(tint(DPT.chum), alpha);
+  g.fillPoints(pts, true);
+  g.lineStyle(1.6, tint(DPT.chumFat), alpha * 0.8);
+  g.lineBetween(x - size * 0.5, y - size * 0.1, x + size * 0.3, y + size * 0.25);
+  g.lineBetween(x - size * 0.2, y - size * 0.45, x + size * 0.15, y - size * 0.1);
+  // The bone.
+  g.fillStyle(tint(DPT.bone), alpha);
+  g.fillRect(x + size * 0.35, y - size * 0.2, size * 0.7, size * 0.22);
+  g.fillCircle(x + size * 1.05, y - size * 0.24, size * 0.16);
+  g.fillCircle(x + size * 1.05, y + size * 0.02, size * 0.16);
+  // Blood clouding off it.
+  g.fillStyle(tint(DPT.blood), alpha * 0.25);
+  g.fillCircle(x - size * 0.4, y + size * 0.6, size * 0.5);
+}
+
+/** A slick of frost on the floor (icefish trail, and its burst). Pale, cracked and glinting. */
+export function frostPatch(
+  g: Phaser.GameObjects.Graphics,
+  tint: DepthsColorFn,
+  x: number, y: number, r: number, t: number, alpha: number, seed = 0,
+): void {
+  const pts: Phaser.Geom.Point[] = [];
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * TAU;
+    const rr = r * (0.82 + jitter(seed, i) * 0.3);
+    pts.push(new Phaser.Geom.Point(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.62));
+  }
+  g.fillStyle(tint(DPT.ice), alpha * 0.28);
+  g.fillPoints(pts, true);
+  g.lineStyle(1.4, tint(DPT.frost), alpha * 0.6);
+  g.strokePoints(pts, true, true);
+  // Crystal spokes.
+  g.lineStyle(1, tint(DPT.frost), alpha * 0.55);
+  for (let i = 0; i < 5; i++) {
+    const a = jitter(seed, 30 + i) * TAU;
+    const l = r * (0.4 + jitter(seed, 40 + i) * 0.5);
+    g.lineBetween(x, y, x + Math.cos(a) * l, y + Math.sin(a) * l * 0.62);
+  }
+  const glint = (t * 0.8 + jitter(seed, 50)) % 1;
+  g.fillStyle(tint(DPT.foam), alpha * Math.sin(glint * Math.PI) * 0.9);
+  g.fillCircle(x + (jitter(seed, 51) - 0.5) * r, y + (jitter(seed, 52) - 0.5) * r * 0.5, 1.8);
+}
+
+/**
+ * One tentacle standing up out of the floor (Tentacle Thrash, and Chum's arms). The base is a
+ * ragged hole; the arm rises from it in tapering segments with a row of suckers, swaying on its
+ * own phase. `slam` 0→1 lays it over along `slamAng`, so a recast reads as every arm in the
+ * wall coming down the same way at once.
+ */
+export function floorTentacle(
+  g: Phaser.GameObjects.Graphics,
+  tint: DepthsColorFn,
+  x: number, y: number, h: number, t: number, alpha: number, phase: number,
+  slam = 0, slamAng = 0, grow = 1, thickness = 11,
+): void {
+  // The hole it came out of.
+  g.fillStyle(tint(DPT.abyss), alpha * 0.85);
+  g.fillEllipse(x, y, thickness * 2.6, thickness * 1.2);
+  g.lineStyle(1.6, tint(DPT.trench), alpha * 0.8);
+  g.strokeEllipse(x, y, thickness * 2.8, thickness * 1.3);
+  if (grow <= 0) return;
+  const up = -Math.PI / 2;
+  // Ease the angle from straight up toward the slam direction (shortest way round).
+  let d = slamAng - up;
+  while (d > Math.PI) d -= TAU;
+  while (d < -Math.PI) d += TAU;
+  const ang = up + d * slam;
+  const len = h * grow * (1 + slam * 0.35);
+  const segs = 8;
+  let px = x;
+  let py = y;
+  const nx = -Math.sin(ang);
+  const ny = Math.cos(ang);
+  for (let i = 1; i <= segs; i++) {
+    const s = i / segs;
+    const sway = Math.sin(t * 2.6 + phase + s * 2.4) * len * 0.12 * s * (1 - slam);
+    const curl = s > 0.75 ? Math.sin((s - 0.75) * 4 * Math.PI * 0.5) * len * 0.12 * (1 - slam) : 0;
+    const cx = x + Math.cos(ang) * len * s + nx * (sway + curl);
+    const cy = y + Math.sin(ang) * len * s + ny * (sway + curl);
+    const w = thickness * (1 - s * 0.8);
+    g.lineStyle(w + 2.4, tint(DPT.krakenDeep), alpha * 0.85);
+    g.lineBetween(px, py, cx, cy);
+    g.lineStyle(w, tint(DPT.kraken), alpha);
+    g.lineBetween(px, py, cx, cy);
+    if (i % 2 === 0 && w > 2.5) {
+      g.fillStyle(tint(DPT.jellyGlow), alpha * 0.45);
+      g.fillCircle(cx + nx * w * 0.3, cy + ny * w * 0.3, Math.max(1, w * 0.2));
+    }
+    px = cx;
+    py = cy;
+  }
+  // A highlight down the lit side.
+  g.lineStyle(1, tint(DPT.foam), alpha * 0.25);
+  g.lineBetween(x - nx * thickness * 0.25, y - ny * thickness * 0.25, px, py);
+}
+
+/**
+ * A kraken arm lying along a stretch of the arena's border, coiled and breathing, suckers
+ * turned inward. Release the Kraken lines the left, top and right walls with these.
+ */
+export function borderTentacle(
+  g: Phaser.GameObjects.Graphics,
+  tint: DepthsColorFn,
+  x0: number, y0: number, x1: number, y1: number, inX: number, inY: number,
+  t: number, alpha: number, thickness: number, phase: number,
+): void {
+  const segs = 22;
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  let px = x0;
+  let py = y0;
+  for (let i = 1; i <= segs; i++) {
+    const s = i / segs;
+    const wave = Math.sin(s * 9 + t * 2.2 + phase) * thickness * 0.55;
+    const cx = x0 + dx * s + inX * wave;
+    const cy = y0 + dy * s + inY * wave;
+    const w = thickness * (0.55 + 0.45 * Math.sin(s * Math.PI));
+    g.lineStyle(w + 3, tint(DPT.krakenDeep), alpha * 0.9);
+    g.lineBetween(px, py, cx, cy);
+    g.lineStyle(w, tint(DPT.kraken), alpha);
+    g.lineBetween(px, py, cx, cy);
+    if (i % 2 === 0) {
+      g.fillStyle(tint(DPT.jellyGlow), alpha * 0.4);
+      g.fillCircle(cx + inX * w * 0.4, cy + inY * w * 0.4, Math.max(1.2, w * 0.18));
+    }
+    px = cx;
+    py = cy;
+  }
+}
+
+/**
+ * The Kraken itself, at the top of the arena: a vast mantle mostly above the screen, and in the
+ * middle of it the one giant eye. `col` is the eye's current light (green or red); `blink`
+ * 0→1 squeezes the lids shut for the change, `warn` 0→1 is the beat between going red and
+ * striking, drawn as the pupil narrowing to a slit.
+ */
+export function krakenGiant(
+  g: Phaser.GameObjects.Graphics,
+  tint: DepthsColorFn,
+  x: number, y: number, r: number, t: number, alpha: number, col: number, blink = 0, warn = 0,
+): void {
+  const breathe = 1 + Math.sin(t * 1.3) * 0.03;
+  // The mantle, a dome hanging down from above the screen.
+  g.fillStyle(tint(DPT.abyss), alpha * 0.55);
+  g.fillEllipse(x, y + r * 0.2, r * 3.4, r * 2.2);
+  g.fillStyle(tint(DPT.krakenDeep), alpha);
+  g.fillEllipse(x, y - r * 0.15, r * 3.1 * breathe, r * 2.1 * breathe);
+  g.fillStyle(tint(DPT.kraken), alpha * 0.9);
+  g.fillEllipse(x, y - r * 0.3, r * 2.6 * breathe, r * 1.7 * breathe);
+  // Warts.
+  g.fillStyle(tint(DPT.krakenDeep), alpha * 0.7);
+  for (let i = 0; i < 16; i++) {
+    const a = Math.PI * (0.05 + jitter(3, i) * 0.9);
+    const d = r * (0.6 + jitter(4, i) * 0.6);
+    g.fillCircle(x + Math.cos(a) * d * 1.3, y - r * 0.3 + Math.sin(a) * d * 0.5, 2 + jitter(5, i) * 2.6);
+  }
+  // Light thrown by the eye onto the mantle around it.
+  g.fillStyle(tint(col), alpha * 0.16);
+  g.fillCircle(x, y + r * 0.1, r * 1.3);
+  // The eye: socket, sclera, iris in the eye colour, pupil.
+  const er = r * 0.62;
+  const ey = y + r * 0.12;
+  g.fillStyle(tint(DPT.abyss), alpha);
+  g.fillEllipse(x, ey, er * 2.4, er * 1.7);
+  g.fillStyle(tint(0xf3eccd), alpha);
+  g.fillEllipse(x, ey, er * 2.1, er * 1.45);
+  // Bloodshot veins.
+  g.lineStyle(1, tint(DPT.blood), alpha * 0.5);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU + 0.3;
+    g.lineBetween(x + Math.cos(a) * er, ey + Math.sin(a) * er * 0.68,
+      x + Math.cos(a + 0.2) * er * 0.6, ey + Math.sin(a + 0.2) * er * 0.4);
+  }
+  const look = Math.sin(t * 0.9) * er * 0.12;
+  g.fillStyle(tint(col), alpha * 0.35);
+  g.fillCircle(x + look, ey, er * 0.78);
+  g.fillStyle(tint(col), alpha);
+  g.fillCircle(x + look, ey, er * 0.6);
+  g.fillStyle(tint(DPT.foam), alpha * 0.4);
+  g.fillCircle(x + look, ey, er * 0.36);
+  // Pupil: a wide oval at rest, a thin vertical slit in the warning beat.
+  const pw = er * (0.3 - warn * 0.22);
+  g.fillStyle(tint(DPT.abyss), alpha);
+  g.fillEllipse(x + look, ey, pw * 2, er * 1.05);
+  g.fillStyle(tint(DPT.foam), alpha * 0.9);
+  g.fillCircle(x + look - er * 0.28, ey - er * 0.28, er * 0.12);
+  // Lids, closing from top and bottom for a blink.
+  if (blink > 0) {
+    g.fillStyle(tint(DPT.krakenDeep), alpha);
+    g.fillEllipse(x, ey - er * 0.72 * (1 - blink) - er * 0.4, er * 2.5, er * 1.5 * blink + er * 0.2);
+    g.fillEllipse(x, ey + er * 0.72 * (1 - blink) + er * 0.4, er * 2.5, er * 1.5 * blink + er * 0.2);
+  }
+  g.lineStyle(3, tint(DPT.krakenDeep), alpha);
+  g.strokeEllipse(x, ey, er * 2.15, er * 1.5);
+}
+
+/**
+ * The eye's searchlight: a cone of its colour from the eye across the whole arena. Drawn as
+ * nested wedges so it is bright along the centre line and soft at the edges, with motes of
+ * light drifting in it.
+ */
+export function eyeBeam(
+  g: Phaser.GameObjects.Graphics,
+  tint: DepthsColorFn,
+  ex: number, ey: number, reach: number, spread: number, col: number, t: number, alpha: number,
+  sweep = 0,
+): void {
+  const dir = Math.PI / 2 + sweep;
+  for (const [k, al] of [[1, 0.06], [0.7, 0.07], [0.4, 0.09]] as [number, number][]) {
+    const a0 = dir - spread * k;
+    const a1 = dir + spread * k;
+    g.fillStyle(tint(col), alpha * al);
+    g.fillTriangle(ex, ey, ex + Math.cos(a0) * reach, ey + Math.sin(a0) * reach,
+      ex + Math.cos(a1) * reach, ey + Math.sin(a1) * reach);
+  }
+  for (let i = 0; i < 14; i++) {
+    const ph = (t * 0.25 + jitter(11, i)) % 1;
+    const a = dir + (jitter(12, i) - 0.5) * spread * 1.6;
+    const d = reach * (0.15 + ph * 0.8);
+    g.fillStyle(tint(col), alpha * 0.5 * Math.sin(ph * Math.PI));
+    g.fillCircle(ex + Math.cos(a) * d, ey + Math.sin(a) * d, 1.6);
+  }
+}
+
+/**
+ * The arena under water: a teal wash over the floor, slanting shafts of light from the surface
+ * swaying slowly, and a net of caustic ripples crawling across everything.
+ */
+export function underwater(
+  g: Phaser.GameObjects.Graphics,
+  tint: DepthsColorFn,
+  x: number, y: number, w: number, h: number, t: number, alpha: number,
+): void {
+  g.fillStyle(tint(DPT.teal), alpha * 0.13);
+  g.fillRect(x, y, w, h);
+  // Deeper toward the bottom.
+  g.fillStyle(tint(DPT.deep), alpha * 0.12);
+  g.fillRect(x, y + h * 0.55, w, h * 0.45);
+  // Light shafts.
+  for (let i = 0; i < 6; i++) {
+    const cx = x + w * (0.08 + i * 0.17) + Math.sin(t * 0.3 + i * 1.7) * 30;
+    const sw = 26 + jitter(21, i) * 40;
+    const slant = 120;
+    g.fillStyle(tint(DPT.foam), alpha * (0.035 + 0.02 * Math.sin(t * 0.7 + i)));
+    g.fillPoints([
+      new Phaser.Geom.Point(cx - sw, y), new Phaser.Geom.Point(cx + sw, y),
+      new Phaser.Geom.Point(cx + sw * 1.8 + slant, y + h), new Phaser.Geom.Point(cx - sw * 0.6 + slant, y + h),
+    ], true);
+  }
+  // Caustics: two families of wavy lines crossing each other.
+  g.lineStyle(1.2, tint(DPT.cyan), alpha * 0.09);
+  const rows = 9;
+  for (let r = 0; r < rows; r++) {
+    const by = y + (r + 0.5) * (h / rows);
+    g.beginPath();
+    for (let i = 0; i <= 24; i++) {
+      const px = x + (i / 24) * w;
+      const py = by + Math.sin(i * 0.9 + t * 1.1 + r * 1.3) * 9 + Math.sin(i * 0.37 - t * 0.7) * 6;
+      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+    }
+    g.strokePath();
+  }
+  const cols = 12;
+  for (let c = 0; c < cols; c++) {
+    const bx = x + (c + 0.5) * (w / cols);
+    g.beginPath();
+    for (let i = 0; i <= 16; i++) {
+      const py = y + (i / 16) * h;
+      const px = bx + Math.sin(i * 1.1 - t * 0.9 + c * 0.8) * 10;
+      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+    }
+    g.strokePath();
+  }
+  // Specks of drifting silt.
+  for (let i = 0; i < 26; i++) {
+    const ph = (t * (0.02 + jitter(31, i) * 0.03) + jitter(32, i)) % 1;
+    const px = x + jitter(33, i) * w + Math.sin(t * 0.6 + i) * 12;
+    const py = y + h - ph * h;
+    g.fillStyle(tint(DPT.foam), alpha * 0.22 * Math.sin(ph * Math.PI));
+    g.fillCircle(px, py, 1 + jitter(34, i) * 1.4);
+  }
+}
+
+/** Whatever the angler is holding in its mouth, crosswise. */
+export function heldCatch(
+  g: Phaser.GameObjects.Graphics,
+  tint: DepthsColorFn,
+  kind: FishKind, x: number, y: number, t: number, alpha: number,
+): void {
+  const wig = t * 9;
+  if (kind === 'jellyfish') { jellyfish(g, tint, x, y - 4, 10, t, alpha, 1); return; }
+  if (kind === 'chum') { chumChunk(g, tint, x - 4, y, 8, alpha, 2); return; }
+  fishBody(g, tint, x, y, 0.12 + Math.sin(wig) * 0.08, 30, FISH_COLOR[kind], alpha * 0.95, FISH_PROFILE[kind], wig);
 }
 
 // ── Fx ────────────────────────────────────────────────────────────────────
@@ -1103,7 +1454,7 @@ export class DepthsFx extends FxBase {
   }
 
   /** A detonation underwater: the shock ring plus the cavity that collapses after it. */
-  blast(x: number, y: number, r: number, color = DPT.bomb, depth = 11): void {
+  blast(x: number, y: number, r: number, color = DPT.cyan, depth = 11): void {
     this.flashIn(x, y, r * 0.5, DPT.foam, color, depth);
     this.anim(depth, 560, (g, t) => {
       const e = easeOut(t);
@@ -1116,19 +1467,6 @@ export class DepthsFx extends FxBase {
     });
     this.bubbles(x, y, 12, r * 0.8, DPT.foam, 700, depth);
   }
-}
-
-/**
- * A DepthsFx that draws nothing at all.
- *
- * Depths Mastery's passive takes the angler out of the water entirely, and a fade that left
- * bubbles, bite arcs and splash crowns behind it would be a fade that told the enemy exactly
- * where to aim. Every effect in `DepthsFx` — including `flashIn`, which the blast and the
- * splash go through — is built on `FxBase.anim`, so silencing that one method silences all of
- * them without a per-effect guard anywhere in the kit.
- */
-export class QuietDepthsFx extends DepthsFx {
-  override anim(): void {}
 }
 
 // ── Avatar ────────────────────────────────────────────────────────────────
@@ -1148,51 +1486,35 @@ const DEPTHS_AVATAR: AvatarSpec = {
  * The angler: a clear deep-sea teal orb (the baked `elem-depths`) with one accessory — the
  * **illicium** arcing over the crown with the esca glowing on its end.
  *
- * Two states change what is drawn, and both are gameplay. While the passive is fading the body
- * out, the esca is the *only* thing that stays lit, which is what sells the lie to whoever
- * comes to eat it. And a caught fish is held crosswise at the mouth, which is the player's one
- * readout of which fish they are about to throw.
- *
- * Mastery: a longer rod and a bigger brighter esca, a webbed crest of glowing abyssal spines
- * over the crown, a bioluminescent ring with three lanternfish circling it, lure-green
- * photophores, hand coronas and eyes. All of it fades with Camo Fade.
+ * The Lure fade is done to the whole rig through the fighter's alpha (the kit owns it), so the
+ * esca goes with the body: the bait is a fake air bubble now, not the light. Whatever Angler
+ * landed is held crosswise at the mouth — the player's one readout of what R will do next.
  */
 export class DepthsAvatar extends BaseAvatar {
-  /** 0–1 — how far the passive has faded the body out. The esca ignores this. */
-  private hidden = 0;
-  /**
-   * 0–1 — Camo Fade, the mastery's own fade. Unlike `hidden` this one takes the esca with it:
-   * the anglerfish lure exists to be seen, and camouflage exists not to be, so the one thing
-   * the standing-still fade deliberately leaves lit is the first thing this puts out.
-   */
-  private camo = 0;
-  /** The fish currently clamped in the jaw, if any. */
+  /** What Angler landed, held at the mouth until it is used. */
   private fish: FishKind | null = null;
-  /** 0–1 fishing progress, drawn as a taut line running off the illicium. */
+  /** 0–1 fishing progress, drawn as a taut line running off the illicium into the whirlpool. */
   private fishing = 0;
-  /** The alpha handed in before the fade — what the esca is drawn at, whatever the body does. */
+  private lineX = 0;
+  private lineY = 0;
+  /** The alpha handed in this frame — the fade, as the kit set it on the fighter. */
   private baseAlpha = 1;
 
   constructor(scene: Phaser.Scene, tint: DepthsColorFn, depth = 6) {
     super(scene, tint, depth, DEPTHS_AVATAR);
   }
 
-  setHidden(v: number): void { this.hidden = Phaser.Math.Clamp(v, 0, 1); }
-  setCamo(v: number): void { this.camo = Phaser.Math.Clamp(v, 0, 1); }
   setFish(kind: FishKind | null): void { this.fish = kind; }
-  setFishing(progress: number): void { this.fishing = Phaser.Math.Clamp(progress, 0, 1); }
+  /** Fishing progress, and where the line goes in (the whirlpool's centre). */
+  setFishing(progress: number, x = 0, y = 0): void {
+    this.fishing = Phaser.Math.Clamp(progress, 0, 1);
+    this.lineX = x;
+    this.lineY = y;
+  }
 
-  /**
-   * The fade runs through the rig's own alpha, so the hands and eyes go with the body — but
-   * never all the way to zero, because `BaseAvatar` stops painting its layers below 0.02 and
-   * the esca is the one thing that has to still be there when everything else has gone.
-   *
-   * Camo Fade is applied to `baseAlpha` itself rather than alongside it, which is the whole
-   * difference between the two fades: the lure survives one and not the other.
-   */
   update(delta: number, x: number, y: number, alpha: number): void {
-    this.baseAlpha = alpha * (1 - this.camo);
-    super.update(delta, x, y, this.baseAlpha * (1 - this.hidden * 0.94));
+    this.baseAlpha = alpha;
+    super.update(delta, x, y, alpha);
   }
 
   protected applyMastery(on: boolean): void {
@@ -1245,7 +1567,7 @@ export class DepthsAvatar extends BaseAvatar {
 
   protected emitTrail(x: number, y: number): void {
     // A trail of bubbles behind an invisible body is a dotted line pointing at it.
-    if (this.camo > 0.4) return;
+    if (this.baseAlpha < 0.5) return;
     new DepthsFx(this.scene, this.tint).bubbles(x, y, 1, 5, DPT.foam, 420, 4);
   }
 
@@ -1256,7 +1578,7 @@ export class DepthsAvatar extends BaseAvatar {
     g.fillStyle(this.tint(DPT.cyan), a * 0.16 * k);
     g.fillCircle(x, y, 28 * k);
     // Mastery: a bioluminescent ring in the water round the angler, and three lanternfish
-    // circling it. All on the faded alpha, so Camo Fade still takes it all away.
+    // circling it. All on the faded alpha, so the Lure takes it all away.
     if (this.mastered) {
       g.lineStyle(1.5, this.tint(DPT.lure), alpha * (0.35 + 0.15 * Math.sin(this.t * 2.2)));
       g.strokeEllipse(x, y + 4, 70, 30);
@@ -1280,8 +1602,6 @@ export class DepthsAvatar extends BaseAvatar {
   protected drawExtras(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
     void a;
     const m = this.mastered;
-    // The esca ignores the fade entirely — a lure that dimmed with the thing holding it would
-    // stop being bait at exactly the moment the passive finished setting it.
     const lit = this.baseAlpha;
 
     // ── Mastery: a crest of abyssal spines along the crown, webbed and tipped with light ──
@@ -1313,8 +1633,7 @@ export class DepthsAvatar extends BaseAvatar {
     }
 
     // ── The illicium and its esca ──
-    const tip = illicium(g, this.tint, x, y - 20, 26 + (m ? 6 : 0), this.t,
-      lit * (0.35 + 0.65 * (1 - this.hidden)));
+    const tip = illicium(g, this.tint, x, y - 20, 26 + (m ? 6 : 0), this.t, lit);
     const pulse = 0.8 + 0.2 * Math.sin(this.t * 3.4);
     const er = m ? 1.35 : 1;
     g.fillStyle(this.tint(DPT.lure), lit * (m ? 0.24 : 0.16));
@@ -1326,8 +1645,8 @@ export class DepthsAvatar extends BaseAvatar {
 
     // A taut line off the esca while fishing, dipping into the floor in front.
     if (this.fishing > 0) {
-      const endX = x + Math.cos(this.facing) * 34;
-      const endY = y + Math.sin(this.facing) * 34 + 12;
+      const endX = this.lineX;
+      const endY = this.lineY;
       g.lineStyle(1.2, this.tint(DPT.foam), lit * 0.5);
       const segs = 8;
       let px = tip.x;
@@ -1348,13 +1667,7 @@ export class DepthsAvatar extends BaseAvatar {
       g.fillCircle(endX, endY + bob - 1.4, 1.6);
     }
 
-    // ── A caught fish, clamped crosswise at the mouth ──
-    if (this.fish) {
-      const kind = this.fish;
-      const wig = this.t * 9;
-      // Lit rather than faded: which fish is in your mouth is a readout, not decoration.
-      fishBody(g, this.tint, x + 2, y + 9, 0.12 + Math.sin(wig) * 0.08, 30,
-        FISH_COLOR[kind], lit * 0.95, FISH_PROFILE[kind], wig);
-    }
+    // ── The catch, clamped crosswise at the mouth ──
+    if (this.fish) heldCatch(g, this.tint, this.fish, x + 2, y + 9, this.t, lit);
   }
 }

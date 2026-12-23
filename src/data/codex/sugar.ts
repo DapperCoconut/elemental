@@ -1,102 +1,141 @@
 import { ElementCodex } from '../AbilityCodex';
 
 /**
- * Sugar — a combo street brawler who will not stay down.
+ * Pain (element id `sugar`) — a battered boxer who spends the damage he has taken.
  *
- * Numbers come from the constants at the top of `kits/SugarKit.ts`. No upgrades, mastery or perks yet.
+ * Numbers come from the constants at the top of `kits/PainKit.ts`.
  */
 const sugar: ElementCodex = {
   identity:
-    'A caramel street brawler with taped fists, a red headband and four stalks of sugar cane on his back. He chains '
-    + 'punches that hit harder the longer the combo runs, kicks shots back at you, and when he should die he gets up '
-    + 'again on a rainbow RUSH bar.',
+    'A red boxer with crazy spiked hair, an eyepatch over the eye he lost and a black eye on the one he kept. Every hit '
+    + 'he takes becomes pain, and pain is what he fights with: the closer he is to going down, the more dangerous he is.',
 
   passives: [
     {
-      emoji: '🌈',
-      name: 'Undying',
+      emoji: '💢',
+      name: 'Pain Store',
       basics:
-        'The first time you would die, you refuse: red lightning crackles round you ("I won\'t give up...") and you are '
-        + 'reborn with your health bar replaced by a rainbow RUSH bar of 200. RUSH is your health, but abilities have no '
-        + 'cooldowns in this form: each one is paid for out of the bar instead. Dying in RUSH is final.',
+        'Health you lose becomes pain, one for one, in a red bar under you that holds 100. Barrage and the Shoulder Check '
+        + 'recasts spend it, and Final Stand turns it back into health.',
       effects: [
-        { tag: 'utility', label: 'Rebirth', detail: 'Once a game. 1.9s of lightning during which nothing can hurt you.' },
-        { tag: 'resource', label: 'RUSH', detail: '200 health that is also your ability fuel.' },
-        { tag: 'cost', label: 'Costs', detail: 'Punch 2 · Whirlwind Kick 16 · Sugar Siphon 12 · Dunking Slam 20 · Unceasing 40. You cannot spend your last point.' },
-      ],
-    },
-    {
-      emoji: '⚡',
-      name: 'Grit',
-      basics:
-        'While Whirlwind Kick, Sugar Siphon or Dunking Slam sits ready, it charges with electricity. The next time it goes '
-        + 'on cooldown, the cooldown is shorter by the charge, and the charge empties.',
-      effects: [
-        { tag: 'buff', label: 'Charge', detail: 'Up to 50% off the next cooldown, full after 6s of sitting ready.' },
+        { tag: 'resource', label: 'Pain', detail: '1 per point of health lost, up to 100. Hits a shield takes give none.' },
+        { tag: 'resource', label: 'Bigger bar', detail: 'Holds 200.', requiresUpgrade: 'e' },
       ],
     },
   ],
 
   abilities: {
-    'sugar-brawl': {
+    'pain-bout': {
       basics:
-        'A quick three-punch combo up close. Every punch that lands in a row adds to the next one\'s damage; a miss '
-        + 'breaks the chain. The third punch is an uppercut that throws the enemy into the air: they can barely move until '
-        + 'they land, and they count as flying.',
-      cast: 'Click (hold to keep punching). 0.23s between punches, 0.52s after the uppercut. The combo resets after 0.95s.',
+        'Launch a crackling red fist that flies 430px before it fizzles out. It strays up to 2 degrees either way, and it '
+        + 'hits harder the less health you have. Hold to keep punching.',
+      cast: 'Hold Click. 0.46s between punches.',
       effects: [
-        { tag: 'damage', label: 'Jab / Cross / Uppercut', detail: '5 / 6 / 9, +20% per punch landed in a row (up to +160%).' },
-        { tag: 'control', label: 'Launched', detail: '1s in the air at 15% move speed.' },
+        { tag: 'damage', label: 'Damage', detail: '7 at full health, rising to 17 at none.' },
+      ],
+      upgrade: {
+        basics:
+          'You punch faster the lower your health is. Your fists also punch enemy shots they meet: a punched shot trails '
+          + 'red lightning and deals less, but you still get pain for the whole of it.',
+        effects: [
+          { tag: 'buff', label: 'Desperation', detail: 'Up to twice the attack speed as your health runs out.' },
+          { tag: 'shield', label: 'Punched shots', detail: '25% less damage, full pain. Each shot can be punched once.' },
+        ],
+      },
+    },
+    'pain-barrage': {
+      basics:
+        'Burn half of your pain on a flurry of wild punches at your cursor. The more pain it burns, the more punches come out.',
+      cast: 'Press E. 6s cooldown. You walk slower while punching.',
+      effects: [
+        { tag: 'damage', label: 'Punches', detail: '3 each, up to 13 degrees off your aim, 340px reach.' },
+        { tag: 'resource', label: 'Count', detail: '3, plus 1 for every 5 pain burned: 13 from a full bar.' },
+      ],
+      upgrade: {
+        basics: 'Your bar holds 200 pain, and a Barrage that burns at least 50 ends in a sucker punch.',
+        effects: [
+          { tag: 'resource', label: 'Bigger bar', detail: 'Up to 200 pain, so up to 23 punches.' },
+          { tag: 'damage', label: 'Sucker punch', detail: '22 damage, flies dead straight, big knockback.' },
+        ],
+      },
+    },
+    'pain-torture': {
+      basics:
+        'Tap to stab yourself once. Hold instead to keep stabbing until you let go: smaller hits, and more pain for every '
+        + 'point of health. It can kill you.',
+      cast: 'Tap or hold R. 3s cooldown.',
+      effects: [
+        { tag: 'cost', label: 'Tap', detail: '25 damage to yourself for 50 pain (2 per health).' },
+        { tag: 'cost', label: 'Hold', detail: '5 damage for 13 pain every 0.18s (2.6 per health). You move at 45% speed.' },
+      ],
+      upgrade: {
+        basics:
+          'When you stop, you scream, and everyone near takes as much damage as you did to yourself. If the Torture kills '
+          + 'you and you get back up, the scream covers the whole screen and you come back stronger.',
+        effects: [
+          { tag: 'damage', label: 'Scream', detail: 'The damage you dealt yourself, within 130px plus 1px per point, up to 260px.' },
+          { tag: 'damage', label: 'Death scream', detail: 'The whole screen, for 1.5 times what you dealt yourself (at least 40).' },
+          { tag: 'buff', label: 'After it', detail: '+35% damage and +30% speed for 8s.' },
+        ],
+      },
+    },
+    'pain-shoulder': {
+      basics:
+        'Dash forward at a steady pace behind your shoulder. Shots from the front break on it. The first enemy you hit is '
+        + 'knocked back, and for 4 seconds you can press F again to leap to them and slam the ground.',
+      cast: 'Press F. 8s cooldown. Press F again after a hit (25 pain).',
+      effects: [
+        { tag: 'damage', label: 'Shoulder', detail: '14 damage and a knockback. Dashes about 310px.' },
+        { tag: 'shield', label: 'Guard', detail: 'Blocks projectiles from the front while dashing.' },
+        { tag: 'damage', label: 'Leap Slam', detail: '22 damage within 78px. Costs 25 pain.' },
+      ],
+      upgrade: {
+        basics:
+          'Within 3 seconds of the slam, press F once more to rush the enemy, grab them and throw them in an arc to your '
+          + 'cursor. They are stuck in the ground where they land.',
+        effects: [
+          { tag: 'damage', label: 'Throw', detail: '14 damage on landing, up to 400px away. Costs 35 pain.' },
+          { tag: 'control', label: 'Buried', detail: 'Cannot move or use abilities for 3s.' },
+          { tag: 'damage', label: 'Own traps', detail: 'Their own traps, fires, clouds and damaging puddles on that spot hurt them.' },
+        ],
+      },
+    },
+    'pain-stand': {
+      basics:
+        'Be consumed by pain for 5 seconds. If you die in that time you get straight back up with health equal to your pain, '
+        + 'and the bar empties. If you do not die, nothing is spent but the charge.',
+      cast: 'Press Q. Ultimate, charged by damage.',
+      effects: [
+        { tag: 'heal', label: 'Revive', detail: 'Health equal to your pain. Nothing can hurt you for 0.6s after.' },
+        { tag: 'cost', label: 'Cost', detail: 'All of your pain, only if it revives you.' },
+      ],
+      upgrade: {
+        basics: 'Once a match, dying while Final Stand is charged brings you straight back without using it.',
+        effects: [
+          { tag: 'heal', label: 'Damnation', detail: '50 health. Spends no pain and none of the charge.' },
+        ],
+      },
+    },
+  },
+
+  mastery: {
+    endure: {
+      basics:
+        'You can lose at most 50 health to enemies every 3 seconds. Anything past that still fills your pain bar but does no '
+        + 'damage: the red aura round you hardens as you get close. Pain also toughens you.',
+      effects: [
+        { tag: 'shield', label: 'Damage limit', detail: '50 health per 3s, counted from the first hit. Damage you do to yourself is not limited.' },
+        { tag: 'shield', label: 'Resistance', detail: 'Up to 33% less damage taken, at 200 pain (16.5% at 100).' },
       ],
     },
-    'sugar-whirlwind': {
+    'pain-amplifier': {
       basics:
-        'Spin on the spot, kicking everything near you over and over. Projectiles that hit you while you spin are knocked '
-        + 'back the way they came. Hits flying enemies (and launched ones) for extra damage. The first hit of a spin '
-        + 'takes 2 seconds off every other cooldown.',
-      cast: 'E. 7s cooldown.',
+        'Kick out a wave of red energy that passes through everyone it hits and leaves a charge in them. After 8 seconds it '
+        + 'goes off, and every point of damage they took in between makes it bigger.',
+      cast: 'Bindable to R, F or Q. 14s cooldown.',
       effects: [
-        { tag: 'damage', label: 'Kicks', detail: '4 every 0.22s for 1.3s, within 72px. ×1.75 against flying enemies.' },
-        { tag: 'shield', label: 'Reflect', detail: 'Shots that reach you fly back at the same speed and damage.' },
-        { tag: 'buff', label: 'First hit', detail: '−2s on Brawl, Siphon, Slam and Unceasing\'s charge.' },
-        { tag: 'movement', label: 'Spinning', detail: '85% move speed.' },
-      ],
-    },
-    'sugar-siphon': {
-      basics:
-        'Hold R to spin up a sugar vortex, then let go to throw it. The longer you hold, the farther it flies and the '
-        + 'bigger the blast where it lands. An enemy it hits has sugar drawn out of them (slowed), and a sugar lump drops '
-        + 'there. Walk over the lump to take Whirlwind Kick off cooldown.',
-      cast: 'Hold R, release to throw (full charge 1.2s). 6s cooldown.',
-      effects: [
-        { tag: 'damage', label: 'Vortex', detail: '5 on the enemy it hits. Range 200px, up to 600px charged.' },
-        { tag: 'damage', label: 'Landing blast', detail: '4–18 in a 50–100px radius, by charge.' },
-        { tag: 'control', label: 'Siphoned', detail: '55% move speed for 2.5s.' },
-        { tag: 'utility', label: 'Sugar lump', detail: 'Lasts 9s. Picking it up readies Whirlwind Kick (in RUSH: +10 RUSH).' },
-      ],
-    },
-    'sugar-dunk': {
-      basics:
-        'Hold your hands out for 2 seconds (you can still walk, slowly), then dash forward. The first enemy in your path is '
-        + 'grabbed and carried, then dunked into the floor at the end of the dash. Landing it makes your next click an uppercut.',
-      cast: 'F. 9s cooldown.',
-      effects: [
-        { tag: 'movement', label: 'Dash', detail: '280px in 0.28s after a 2s wind-up at 35% speed.' },
-        { tag: 'damage', label: 'Dunk', detail: '20 to the grabbed enemy, 6 to everyone else within 64px. 6 to anyone else the dash runs through.' },
-        { tag: 'buff', label: 'Follow-up', detail: 'Next click is an uppercut.' },
-      ],
-    },
-    'sugar-unceasing': {
-      basics:
-        'A red X flashes across you and Brawl, Whirlwind Kick, Sugar Siphon and Dunking Slam all come off cooldown. Land a hit '
-        + 'with all four and they reset again, and Unceasing lasts longer, as many times as you can keep it up. Meanwhile your '
-        + 'cane stalks fire sugar blasts all over the arena; standing in the sugar makes you faster and your cooldowns quicker.',
-      cast: 'Q (ultimate, charged by damage; 40 RUSH once reborn). 8s, +2s per reset.',
-      effects: [
-        { tag: 'buff', label: 'Reset', detail: 'Every other cooldown, on cast and each time all four have landed.' },
-        { tag: 'damage', label: 'Sugar blasts', detail: 'One every 0.32s anywhere in the arena: 3 where it lands.' },
-        { tag: 'area', label: 'Sugar patch', detail: '56px, lasts 4s.' },
-        { tag: 'buff', label: 'In the sugar', detail: '+30% move speed; cooldowns run 1.6× as fast.' },
+        { tag: 'damage', label: 'Wave', detail: '6 damage, 360px reach, widening as it goes.' },
+        { tag: 'damage', label: 'Detonation', detail: '14 plus 40% of the damage they took, up to 90. Others within 74px take half.' },
       ],
     },
   },

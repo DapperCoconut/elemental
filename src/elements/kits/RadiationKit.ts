@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import type { Projectile } from '../../combat/Projectile';
@@ -1462,7 +1462,8 @@ export class RadiationKit {
   private spillPuddles(owner: Owner): void {
     const w = this.api.width;
     const h = this.api.height;
-    PUDDLE_SPOTS.forEach(([fx, fy, r], i) => {
+    PUDDLE_SPOTS.forEach(([fx, fy, base], i) => {
+      const r = splashOf(this.fighter(owner), base);
       const x = Phaser.Math.Clamp(w * fx, this.left + r * 0.5, this.right - r * 0.5);
       const y = Phaser.Math.Clamp(h * fy, this.top + r * 0.5, this.bottom - r * 0.5);
       this.puddles.push({ owner, x, y, r, until: this.now + PUDDLE_MS, seed: i * 7.31 + 1.7 });
@@ -1479,7 +1480,7 @@ export class RadiationKit {
         if (d > pd.r + this.swell(t)) continue;
         if (this.now < (this.puddleTickAt.get(t) ?? 0)) continue;
         this.puddleTickAt.set(t, this.now + PUDDLE_TICK_MS);
-        t.takeDamage(PUDDLE_DAMAGE);
+        t.takeDamage(PUDDLE_DAMAGE, { dot: true });
         this.irradiate(t, pd.owner, PUDDLE_DOSE_MS, this.isIrradiated(t));
       }
     }

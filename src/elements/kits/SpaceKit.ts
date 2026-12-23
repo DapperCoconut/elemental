@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter, DamageOpts } from '../../entities/Fighter';
+import { Fighter, DamageOpts, splashOf } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
 import { makeSkinAvatar } from './skins/SkinAvatars';
@@ -512,13 +512,13 @@ export class SpaceKit implements KitModule {
   /** The dash met a wall `elapsed` ms in: lightning erupts, harder the earlier it came. */
   private erupt(owner: Owner, x: number, y: number, power: number): void {
     const s = this.side(owner);
-    s.eruptions.push({ x, y, r: BLITZ_R * (0.75 + 0.25 * power), power, born: this.now, seed: Math.random() * 50 });
+    s.eruptions.push({ x, y, r: splashOf(this.fighter(owner), BLITZ_R) * (0.75 + 0.25 * power), power, born: this.now, seed: Math.random() * 50 });
     this.sfx(owner, power > 0.5 ? 'thunder' : 'explosion-medium', x, 1, 0.5 + 0.4 * power);
     this.api.scene.cameras.main.shake(140 + 160 * power, 0.004 + 0.008 * power);
     if (!this.simulates(owner)) return;
     const dmg = BLITZ_DMG_MIN + (BLITZ_DMG_MAX - BLITZ_DMG_MIN) * power;
     for (const t of this.targetsOf(owner)) {
-      if (Math.hypot(t.x - x, t.y - y) <= BLITZ_R + this.bodyR(t)) this.hit(owner, t, dmg);
+      if (Math.hypot(t.x - x, t.y - y) <= splashOf(this.fighter(owner), BLITZ_R) + this.bodyR(t)) this.hit(owner, t, dmg);
     }
     this.relay(owner, `spc-boom:${Math.round(x)}:${Math.round(y)}:${power.toFixed(2)}`);
   }

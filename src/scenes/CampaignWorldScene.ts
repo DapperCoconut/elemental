@@ -6,7 +6,7 @@ import * as CP from '../data/CampaignProgress';
 import {
   getCampaignFightDef, getCampaignReward, isCorruptWorld, DIFFICULTY_LABEL, ELEMENT_DISPLAY,
 } from '../data/CampaignFights';
-import { getMutationDef } from '../data/Mutations';
+import { mutationLabel } from '../data/MutationTree';
 import { getItemsForElement } from '../data/Items';
 import { getWorldBossDef } from '../boss/bosses';
 import { maybePlayStory } from './DialogueScene';
@@ -508,16 +508,11 @@ export class CampaignWorldScene extends Phaser.Scene {
     }
 
     const elem = ELEMENT_DISPLAY[def.enemyElementId];
-    const muts = (def.mutations ?? []).map((id) => {
-      const m = getMutationDef(id);
-      if (!m) return id;
-      return `${def.starredMutations?.includes(id) ? '★' : ''}${m.emoji} ${m.name}`;
-    });
     const reward = getCampaignReward(this.worldId, node.id, node.kind === 'challenge', false);
     const bits = [
       `vs ${elem ? `${elem.emoji} ${elem.name}` : def.enemyElementId}`,
       (DIFFICULTY_LABEL[def.difficulty] ?? String(def.difficulty)).toUpperCase(),
-      muts.length > 0 ? muts.join(' + ') : 'no mutations',
+      mutationLabel(def.mutations ?? []),
       `⚡${reward.sparks}${reward.keys > 0 ? `  🗝️${reward.keys}` : ''}`,
     ];
     if (node.kind === 'challenge') bits.push('optional — keys open the Portal');

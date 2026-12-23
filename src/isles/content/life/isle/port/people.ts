@@ -113,7 +113,7 @@ export const MOSSGATE_NPCS: NpcDef[] = [
     ],
     barks: [
       { when: EMPRESS, lines: ['No idea what it weighs! None!'] },
-      { lines: ['Moss tea! Acorn cake!', 'Seeds, charms, cork, string.', 'I do not weigh it. Do not tell anyone.'] },
+      { lines: ['Moss tea! Acorn cake!', 'Seeds, items, cork, string.', 'I do not weigh it. Do not tell anyone.'] },
     ],
   },
 

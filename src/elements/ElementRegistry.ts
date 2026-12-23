@@ -152,7 +152,7 @@ export const ELEMENT_MAP: Record<string, Element> = {
   // the Vault's mimic chests — see `ElementRoster.VAULT_ELEMENTS`.
   chalk: chalkElement,
   magma: magmaElement,
-  // Test elements — playable only on a cheat profile, see `ElementRoster.TEST_ELEMENTS`.
+  // Quest and test elements — see `ElementRoster.QUEST_ELEMENTS` and `TEST_ELEMENTS`.
   wax: waxElement,
   clay: clayElement,
   illusion: illusionElement,

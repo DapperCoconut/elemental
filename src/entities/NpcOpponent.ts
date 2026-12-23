@@ -55,7 +55,7 @@ const MOVEMENT_PROFILES: Record<string, MovementProfile> = {
   sand:        { archetype: 'zoner',      range: [240, 400], retreatHp: 0.30 },
   gravity:     { archetype: 'zoner',      range: [240, 400], retreatHp: 0.30 },
   creation:    { archetype: 'summoner',   range: [220, 380], retreatHp: 0.30 },
-  electricity: { archetype: 'skirmisher', range: [100, 220], retreatHp: 0.20 },
+  electricity: { archetype: 'skirmisher', range: [140, 290], retreatHp: 0.20 },
   slime:       { archetype: 'skirmisher', range: [100, 240], retreatHp: 0.25 },
   fate:        { archetype: 'zoner',      range: [240, 400], retreatHp: 0.32 },
   sound:       { archetype: 'skirmisher', range: [70, 150],  retreatHp: 0.25 },
@@ -186,48 +186,40 @@ export interface NpcAiState {
   npcLifePlantAt?: { x: number; y: number };
   /** Life: two or more of its plants sit inside Fertilize's wave. */
   npcLifeFertilize?: boolean;
-  /** Life: a half-dead plant with the enemy on it — Root Shield it. */
+  /** Life: a plant to Vine Swing to — cover when hurt, or a half-dead plant with the enemy on it. */
   npcLifeShieldAt?: { x: number; y: number };
+  /** Life: Thrive! pays — three plants to fertilize, or two with the enemy close. */
+  npcLifeThrive?: boolean;
   /** Life: a ripe Lotus orb of its own close enough to go and eat. */
   lifeSeekPoint?: { x: number; y: number };
-  earthShieldHp: number;
-  /** Biome Builder quarters the bot currently has standing. */
-  npcEarthBiomes?: number;
-  /**
-   * Biome Builder: the target is standing on the bot's own Mountain quarter. A Quake cast there
-   * does its ordinary work *and* brings the ceiling down for its whole duration — the only way
-   * the rockfall is ever triggered, so it outranks every other cast while it is live.
-   */
-  earthMountainQuakePoint?: { x: number; y: number };
-  /**
-   * Biome Builder: a Mountain spike sits inside the plate's launch reach along the shield's
-   * facing. The kit turns the next Bash into a 30-damage spike shot — a bot that does not press
-   * Click now walks past free ammunition.
-   */
-  npcEarthSpikeReady?: boolean;
-  /**
-   * Symbiosis (Q+): the nearest of the bot's own quarters when it is standing outside all of
-   * them. The blessings are only ever paid for standing in the weather, so the kit hands the
-   * point over rather than hoping the fight drifts into it.
-   */
-  earthBiomePoint?: { x: number; y: number };
-  npcEarthRocksActive?: boolean;
   oilDroneCount?: number;
   /** Oil: the arm laser is cool enough to squeeze (the kit rests it near overheat). */
   npcOilArmLaserReady?: boolean;
-  shadowPlayerSnared?: boolean;
-  /**
-   * Grim Gloom synergy: while the bot's own gloom is up, where to throw caltrops so the player
-   * is pinned in place for the tentacles (ShadowKit-owned; null without a gloom).
-   */
-  npcShadowGloomCaltropAim?: { x: number; y: number } | null;
+  /** Oil: its Shredder is already out (so the bot doesn't waste the cooldown replacing it). */
+  npcOilShredderUp?: boolean;
   /**
    * Bubble Barrage synergy: the player is wearing 2+ of the bot's bubbles, so a Splash downpour
    * on them hits every bubble too (WaterKit-owned; the puddle tick feeds the bubbles).
    */
   npcWaterBubbleSplash?: boolean;
+  /** Tide Run synergy: the bot's wave is carrying the player — they cannot walk out of anything. */
+  npcWaterTideHolds?: boolean;
+  /** Tide Split (R+): the wave has held the player long enough that bursting it now pays. */
+  npcWaterTideSplit?: boolean;
   playerFrostStacks?: number;
-  iceBlockActive?: boolean;
+  /** Ice: Crackshot is on. */
+  npcIceCrackOn?: boolean;
+  /** Ice: hanging off a piton — the click is the rifle now, and there is nothing to walk. */
+  npcIceMounted?: boolean;
+  /**
+   * Ice synergy: a Frost Blast now cashes what the kit built — its own fresh sculpture on the
+   * player, or enough brittle health on them to be worth breaking (IceKit-owned).
+   */
+  npcIceBlastNow?: boolean;
+  /** Ice: where the next piton goes — the player in reach, or (hurt) the wall behind the bot; absent = hold it. */
+  npcIcePitonAim?: { x: number; y: number };
+  /** Ice synergy: walk here — onto the impaled player to kick off, or onto its own wall piton to climb it. */
+  iceSeekPoint?: { x: number; y: number };
   /** Ice: the slot Curling Bomb is bound over, so the bot leaves that base ability alone. */
   npcIceBombSlot?: 'r' | 'f' | 'q';
   /**
@@ -389,46 +381,6 @@ export interface NpcAiState {
    * its own timer; the AI only has to stop spending a key that no longer belongs to it.
    */
   npcClayGiveLifeSlot?: string;
-  // Wax
-  /** Candles the bot has planted, and whether it is standing in one's light right now. */
-  npcWaxCandles?: number;
-  npcWaxInCandle?: boolean;
-  /**
-   * Wax synergy: an own candle the bot is not standing in. The light is 15% armour and 2s
-   * on every bee it looses, so it steers there between casts (soft seek, like Passion's cloud).
-   */
-  waxCandlePoint?: { x: number; y: number };
-  npcWaxHives?: number;
-  /**
-   * Wax synergy: an own hive with empty cells inside Swarm range. Bees fired *through* it are
-   * stored, and five come back for each — so Swarm is aimed at the hive, not the target.
-   */
-  waxHiveFeedPoint?: { x: number; y: number };
-  /**
-   * Wax synergy: an own hive worth cashing in (three cells, or enough honey). The kit redeems
-   * it the moment the bot arrives; the AI only has to walk there.
-   */
-  waxHiveRedeemPoint?: { x: number; y: number };
-  /** Bombs in flight or stuck — Q is a detonation, which the kit presses, not a launch. */
-  npcWaxBombsOut?: number;
-  /** An own hive still filling sits in the lane to the target: a bomb now would cash it in early. */
-  npcWaxBombLaneBlocked?: boolean;
-  /** Rule Beetanica is strapped on: stop kiting and carry the payload into blast range. */
-  npcWaxSelfBombs?: boolean;
-  /** The target is poisoned: every bee bites for one more, so the swarm is worth most now. */
-  npcWaxTargetPoisoned?: boolean;
-  /** Click+ is ranged, so the foil may be pressed outside its melee reach. */
-  npcWaxRangedClick?: boolean;
-  /**
-   * Wax Mastery: the slot Smoke-out was bound over. The kit works the smoker itself; the AI only
-   * has to stop spending a key that no longer belongs to it.
-   */
-  npcWaxSmokeSlot?: 'r' | 'f' | 'q';
-  /**
-   * Wax synergy (mastery): an own smoke cloud a hurt bot is not standing in. Inside it the bot is
-   * invisible and 20% evasive, so it outranks the candle as a place to fall back to.
-   */
-  waxSmokePoint?: { x: number; y: number };
   // Paint (element id `chalk`)
   /** A window, a Masterpiece or a Still Life is in progress — the bot's hands are full. */
   npcPaintBusy?: boolean;
@@ -499,56 +451,6 @@ export interface NpcAiState {
    * the charge. Ramps, tricks, blinks and its own Solar Dynamo scorch are what fill it.
    */
   npcLightNovaReady?: boolean;
-  // Depths
-  /**
-   * Somewhere the AI has to physically be, overriding chase/strafe entirely: the air pocket
-   * it is drowning without, a healing algae orb it can still use, or the anglerfish lure —
-   * which it has no way of telling apart from the orb, and that is the whole passive.
-   */
-  depthsSeekPoint?: { x: number; y: number };
-  /** The line is out. Standing still is the ability, so nothing may interrupt it. */
-  npcDepthsFishing?: boolean;
-  /** A fish is in its mouth; the kit throws it, so the AI must not re-cast F. */
-  npcDepthsHasFish?: boolean;
-  npcDepthsSharkOut?: boolean;
-  /** Piranhas already on the target — five is the cap, and a sixth click is wasted. */
-  npcDepthsTargetLatches?: number;
-  /** The AI is the one drowning: everything except running for air can wait. */
-  npcDepthsDrowning?: boolean;
-  /** Depths Mastery: the slot Release the Kraken was dropped on, so the base ability is skipped. */
-  npcDepthsKrakenSlot?: string;
-  /**
-   * Somebody one of the bot's own tentacles is holding right now. A Lungfish Strike aimed at a
-   * body that cannot move always connects — and a strike that connects is the only thing that
-   * ever starts a drowning, so this is the combination the kraken exists to set up.
-   */
-  npcDepthsKrakenStun?: { x: number; y: number };
-  /**
-   * One of the bot's own skele-fish, close enough to be eaten off the end of a slash — offered
-   * only while the fifty health is actually worth the sixteen seconds.
-   */
-  npcDepthsSkeleMeal?: { x: number; y: number };
-  /** Camo Fade has finished: the line is reaching the two fish only a hidden angler can land. */
-  npcDepthsCamoed?: boolean;
-
-  // Wood (element id `gluttony`)
-  /** An apple of the bot's own on a tree (F+), or its sprouts while its Digest aura runs (R+). */
-  woodSeekPoint?: { x: number; y: number };
-  /** One of the bot's carverangs is coming home: a throw now re-carves it back out. */
-  npcWoodRecarve?: boolean;
-  /** Final Harvest would kill: the bot out-healths the target by 60% after the swing. */
-  npcWoodCanExecute?: boolean;
-  /** The execute is a brew's worth of sap away. */
-  npcWoodExecuteNeedsSap?: boolean;
-  /** Damage the bot took in the last 5 seconds — what Digest would turn around. */
-  npcWoodDigestValue?: number;
-  /** E+ Brewmaster: the bot's brew is on the boil. */
-  npcWoodCooking?: boolean;
-  /** A tree for Commensalism: away from the target when hurt, toward it when it is far off. */
-  npcWoodTreeAim?: { x: number; y: number };
-  /** Q+ Prune: a fat sprout of the bot's in reach of the scythe. */
-  npcWoodPruneAim?: { x: number; y: number };
-
   // Pressure
   /** The kit is holding one of the bot's keys and will let go itself — hands full. */
   npcPressureCharging?: boolean;
@@ -685,7 +587,7 @@ export interface NpcAiState {
   npcDeathDelaySlot?: 'e' | 'r' | 'f';
   /**
    * Its own weapon, lying where a Death's Disarm upgrade put it. Nothing it presses works until
-   * it is standing on this, so fetching it overrides chase/strafe the way Depths' air does.
+   * it is standing on this, so fetching it overrides chase/strafe the way Venom's acid seek does.
    */
   deathWeaponPoint?: { x: number; y: number };
 
@@ -708,10 +610,6 @@ export interface NpcAiState {
   goldSeekPoint?: { x: number; y: number };
   /** Gold Mastery: which of R/F/Q No Pain, No Gain was bound over. The kit fires it; the rotation leaves that key alone. */
   npcGoldPainSlot?: 'r' | 'f' | 'q';
-
-  // Creation
-  /** Synergy: the player is inside the blast of one of the bot's own builds (or the Nexus) — Self-Destruct now. */
-  npcCreationDetonate?: boolean;
 
   // Magnet
   /** Gathering scrap or piloting the mech — hands off (the kit pilots the mech itself). */
@@ -1000,7 +898,7 @@ export interface NpcAiState {
   /**
    * Somewhere the arena itself says the bot needs to be — the nearest campfire
    * when it is close to freezing, a potion worth crossing the room for. Wins
-   * over chase and strafe, exactly like the Depths seek does.
+   * over chase and strafe, exactly like the Venom acid seek does.
    */
   mapSeekPoint?: { x: number; y: number } | null;
   /**
@@ -1046,6 +944,8 @@ export class NpcOpponent extends Fighter {
    * than a sidestep, and one cast in four fires its effect a second time.
    */
   public trueNightmare = false;
+  /** The Reprise mutation: the chance a cast (not a click, not an ultimate) goes off again a second later. */
+  public repriseChance = 0;
   private trueDodgeUntil = 0;
   private nextTrueDodgeAt = 0;
   private trueDodgeVx = 0;
@@ -1101,6 +1001,12 @@ export class NpcOpponent extends Fighter {
     if (!this.netGhost && Date.now() < this.memoryBlindUntil
         && this.element.abilities.some((a) => a.id === abilityId && a.displayKey !== 'Click')) return false;
     const fired = super.castAbility(abilityId, ctx);
+    if (fired && this.repriseChance > 0 && Math.random() < this.repriseChance) {
+      const again = this.element.abilities.find((a) => a.id === abilityId);
+      if (again && again.displayKey !== 'Click' && again.displayKey !== 'Q') {
+        this.scene.time.delayedCall(1000, () => { if (this.active && this.hp > 0) again.cast(ctx); });
+      }
+    }
     if (!fired || !this.trueNightmare) return fired;
     if (Math.random() >= TRUE_NIGHTMARE_DOUBLE_CHANCE) return fired;
     const ability = this.element.abilities.find((a) => a.id === abilityId);
@@ -1375,7 +1281,7 @@ export class NpcOpponent extends Fighter {
     }
 
     // ── World Shift: the arena's own destination ─────────────────
-    // Same shape and the same placement as the Depths seek below: a bot that is
+    // Same shape and the same placement as the Venom acid seek below: a bot that is
     // about to freeze solid, or that has spotted a potion worth crossing for,
     // has nothing to gain from strafing on the way there.
     if (aiState.mapSeekPoint) {
@@ -1403,34 +1309,6 @@ export class NpcOpponent extends Fighter {
       }
     }
 
-    // ── Depths: air, algae and the lure ──────────────────────────
-    // Applied after movement, like the pillar, because it is a destination rather than a
-    // nudge: a bot that is drowning has nothing to gain from strafing.
-    if (aiState.depthsSeekPoint) {
-      const seek = aiState.depthsSeekPoint;
-      const d = Phaser.Math.Distance.Between(this.x, this.y, seek.x, seek.y);
-      if (d > 6) {
-        const a = Phaser.Math.Angle.Between(this.x, this.y, seek.x, seek.y);
-        body.setVelocity(Math.cos(a) * this.speed, Math.sin(a) * this.speed);
-      } else {
-        body.setVelocity(0, 0);
-      }
-    }
-
-    // ── Wood: walking to an apple, or onto its sprouts under the aura ──
-    // Same shape as the Depths seek above: the kit only publishes a point while it is worth more
-    // than strafing.
-    if (aiState.woodSeekPoint) {
-      const seek = aiState.woodSeekPoint;
-      const d = Phaser.Math.Distance.Between(this.x, this.y, seek.x, seek.y);
-      if (d > 6) {
-        const a = Phaser.Math.Angle.Between(this.x, this.y, seek.x, seek.y);
-        body.setVelocity(Math.cos(a) * this.speed, Math.sin(a) * this.speed);
-      } else {
-        body.setVelocity(0, 0);
-      }
-    }
-
     // ── Venom: walking onto its own acid to go under (Burrow needs acid underfoot) ──
     if (aiState.acidSeekPoint) {
       const seek = aiState.acidSeekPoint;
@@ -1441,6 +1319,13 @@ export class NpcOpponent extends Fighter {
       } else {
         body.setVelocity(0, 0);
       }
+    }
+
+    // ── Ice: onto the impaled player to kick off, or up to its own wall piton ──
+    if (aiState.iceSeekPoint) {
+      const seek = aiState.iceSeekPoint;
+      const a = Phaser.Math.Angle.Between(this.x, this.y, seek.x, seek.y);
+      body.setVelocity(Math.cos(a) * this.speed, Math.sin(a) * this.speed);
     }
 
     // ── Pressure: walking into its own pain orb (R+ Compression Charge) ──
@@ -1547,39 +1432,6 @@ export class NpcOpponent extends Fighter {
       if (Math.abs(dy) > 14) body.setVelocity(body.velocity.x * 0.6, Math.sign(dy) * this.speed);
     }
 
-    // ── Earth: going to stand in its own weather ──────────────────
-    // Same soft shape as the other seeks here: Symbiosis only pays inside a quarter the bot raised,
-    // so it steers there while outside and leaves the movement state alone once it arrives.
-    if (aiState.earthBiomePoint) {
-      const seek = aiState.earthBiomePoint;
-      const d = Phaser.Math.Distance.Between(this.x, this.y, seek.x, seek.y);
-      if (d > 60) {
-        const a = Phaser.Math.Angle.Between(this.x, this.y, seek.x, seek.y);
-        body.setVelocity(Math.cos(a) * this.speed, Math.sin(a) * this.speed);
-      }
-    }
-
-    // ── Wax: the hive to cash in, the candle to stand in, the payload to carry ──
-    // Same soft shape as the other seeks here. A hive worth redeeming outranks the candle,
-    // and strapped bombs outrank both: a bot wearing eight bombs has one job.
-    if (this.element.id === 'wax') {
-      // The candle is only worth walking back to when the bot needs the armour — otherwise the
-      // pull back into the light would fight the chase every time it stepped out to fence.
-      const hurt = this.hp / this.maxHp < 0.6;
-      const seek = aiState.npcWaxSelfBombs ? { x: target.x, y: target.y }
-        : aiState.waxHiveRedeemPoint ?? aiState.waxSmokePoint ?? (hurt ? aiState.waxCandlePoint : undefined);
-      if (seek) {
-        const d = Phaser.Math.Distance.Between(this.x, this.y, seek.x, seek.y);
-        const stop = aiState.npcWaxSelfBombs ? 110 : 60;
-        if (d > stop) {
-          const a = Phaser.Math.Angle.Between(this.x, this.y, seek.x, seek.y);
-          body.setVelocity(Math.cos(a) * this.speed, Math.sin(a) * this.speed);
-        } else if (aiState.npcWaxSelfBombs) {
-          body.setVelocity(0, 0);
-        }
-      }
-    }
-
     // ── Magma: walking in to clamp a core, or to a deck gun worth lighting ──
     // Same soft shape as the other seeks here: the kit says where and how close, and once
     // the bot is there the movement state goes back to what it was doing.
@@ -1593,7 +1445,7 @@ export class NpcOpponent extends Fighter {
     }
 
     // ── Death: going to pick its weapon back up ──────────────────
-    // Same shape as the Depths seek above, and the strongest of them: a disarmed bot cannot
+    // Same shape as the acid seek above, and the strongest of them: a disarmed bot cannot
     // cast anything at all until it is standing on the core, so nothing else is worth doing.
     if (aiState.deathWeaponPoint) {
       const seek = aiState.deathWeaponPoint;
@@ -1663,14 +1515,8 @@ export class NpcOpponent extends Fighter {
     if (this.element.id === 'air') {
       return this.doAirAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
     }
-    if (this.element.id === 'earth') {
-      return this.doEarthAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
-    }
     if (this.element.id === 'oil') {
       return this.doOilAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState, angleToTarget);
-    }
-    if (this.element.id === 'shadow') {
-      return this.doShadowAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState, angleToTarget);
     }
     if (this.element.id === 'ice') {
       return this.doIceAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState, angleToTarget);
@@ -1686,15 +1532,6 @@ export class NpcOpponent extends Fighter {
     }
     if (this.element.id === 'hunt') {
       return this.doHuntAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState, angleToTarget);
-    }
-    if (this.element.id === 'gravity') {
-      return this.doGravityAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState, angleToTarget);
-    }
-    if (this.element.id === 'creation') {
-      return this.doCreationAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState, angleToTarget);
-    }
-    if (this.element.id === 'electricity') {
-      return this.doElectricityAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
     }
     if (this.element.id === 'slime') {
       return this.doSlimeAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
@@ -1738,9 +1575,6 @@ export class NpcOpponent extends Fighter {
     if (this.element.id === 'dream') {
       return this.doDreamAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
     }
-    if (this.element.id === 'wax') {
-      return this.doWaxAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
-    }
     if (this.element.id === 'clay') {
       return this.doClayAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
     }
@@ -1752,9 +1586,6 @@ export class NpcOpponent extends Fighter {
     }
     if (this.element.id === 'illusion') {
       return this.doIllusionAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
-    }
-    if (this.element.id === 'depths') {
-      return this.doDepthsAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
     }
     if (this.element.id === 'conquest') {
       return this.doEmotionAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
@@ -1797,9 +1628,6 @@ export class NpcOpponent extends Fighter {
     }
     if (this.element.id === 'bind') {
       return this.doBindAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
-    }
-    if (this.element.id === 'gluttony') {
-      return this.doGluttonyAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
     }
     if (this.element.id === 'pressure') {
       return this.doPressureAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
@@ -2092,67 +1920,6 @@ export class NpcOpponent extends Fighter {
     }
     if (dist < 300) {
       if (this.castAbility('pressure-punch', buildContext(aimX, aimY))) return 'pressure-punch';
-    }
-    return null;
-  }
-
-  /**
-   * Wood (element id `gluttony`). The kit's synergies are checked first, in the order they pay:
-   *
-   * - **Sap → Final Harvest executes** — the kit says when the swing would kill outright.
-   * - **Oakbrew → execute**: a brew's worth of sap short of the line, drink first.
-   * - **Carverang → re-carve**: a throw while one of its own is coming home sends that one out again.
-   * - **Final Harvest → Prune** (Q+): a fat sprout in reach is sap and a higher overflow.
-   * - **Damage → Digest**: once enough has landed in the last 5 seconds, turn it around.
-   * - **Commensalism → escape / close in**: the kit picks the tree.
-   *
-   * Then the rotation: brew when trading, scythe up close to Taint, keep a carverang in the air.
-   */
-  private doGluttonyAbilities(
-    target: Fighter,
-    buildContext: (tX: number, tY: number) => CastContext,
-    time: number,
-    dist: number,
-    hpRatio: number,
-    aimX: number,
-    aimY: number,
-    aiState: NpcAiState,
-  ): string | null {
-    void target;
-    void time;
-    const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-    const cooking = !!aiState.npcWoodCooking;
-
-    if (aiState.npcWoodCanExecute) {
-      if (this.castAbility('wood-final-harvest', buildContext(aimX, aimY))) return 'wood-final-harvest';
-    }
-    if (!cooking && aiState.npcWoodExecuteNeedsSap) {
-      if (this.castAbility('wood-oakbrew', buildContext(aimX, aimY))) return 'wood-oakbrew';
-    }
-    if (aiState.npcWoodRecarve) {
-      if (this.castAbility('wood-carverang', buildContext(aimX, aimY))) return 'wood-carverang';
-    }
-    const prune = aiState.npcWoodPruneAim;
-    if (prune && !skipSpecials && hpRatio > 0.35) {
-      if (this.castAbility('wood-final-harvest', buildContext(prune.x, prune.y))) return 'wood-final-harvest';
-    }
-    if (!skipSpecials && (aiState.npcWoodDigestValue ?? 0) >= 40) {
-      if (this.castAbility('wood-digest', buildContext(aimX, aimY))) return 'wood-digest';
-    }
-    const tree = aiState.npcWoodTreeAim;
-    if (tree && !skipSpecials) {
-      if (this.castAbility('wood-commensalism', buildContext(tree.x, tree.y))) return 'wood-commensalism';
-    }
-
-    // ── Rotation ──
-    if (!cooking && !skipSpecials && dist < 260) {
-      if (this.castAbility('wood-oakbrew', buildContext(aimX, aimY))) return 'wood-oakbrew';
-    }
-    if (!skipSpecials && dist < 170) {
-      if (this.castAbility('wood-final-harvest', buildContext(aimX, aimY))) return 'wood-final-harvest';
-    }
-    if (dist < 460) {
-      if (this.castAbility('wood-carverang', buildContext(aimX, aimY))) return 'wood-carverang';
     }
     return null;
   }
@@ -3167,97 +2934,6 @@ export class NpcOpponent extends Fighter {
   }
 
   /**
-   * Depths. Two of its five abilities want the AI to *stop*, which no other element asks for:
-   * Angler only progresses while the body is still, and the passive only pays out once the
-   * fade has finished. Both are handled inside DepthsKit — this routine's job is to not throw
-   * them away, which is why every branch below bails while the line is out.
-   *
-   * The rest is ordinary: the shark opens, the strike starts the drowning clock, the bloom is
-   * spent when it is actually worth HP, and the piranha is the filler until the target already
-   * has its five.
-   */
-  private doDepthsAbilities(
-    target: Fighter,
-    buildContext: (tX: number, tY: number) => CastContext,
-    time: number,
-    dist: number,
-    hpRatio: number,
-    aimX: number,
-    aimY: number,
-    aiState: NpcAiState,
-  ): string | null {
-    void target;
-    void time;
-    // Fishing is a three-second commitment; casting anything else would be spending the
-    // stillness it is paying for on nothing.
-    if (aiState.npcDepthsFishing) return null;
-    const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-    // Depths Mastery: the kraken's own press is made kit-side (enhancement ids are not in
-    // `element.abilities`, so there is nothing here for `castAbility` to find). All this
-    // routine has to know is which base ability the bind took away.
-    const kraken = aiState.npcDepthsKrakenSlot;
-
-    // Drowning outranks everything — the movement pass is already sprinting for the puddle,
-    // and the only thing worth doing on the way is chewing.
-    if (aiState.npcDepthsDrowning) {
-      if ((aiState.npcDepthsTargetLatches ?? 0) < 5
-        && this.castAbility('depths-piranha', buildContext(aimX, aimY))) return 'depths-piranha';
-      return null;
-    }
-
-    // ── Mastery synergies, ahead of the ordinary rotation ──
-    // Both of these spend the same key, and the meal comes first: fifty health while hurt is
-    // worth more than a drowning that is about to be interrupted by dying.
-    if (kraken !== 'e' && !skipSpecials) {
-      const meal = aiState.npcDepthsSkeleMeal;
-      if (meal && this.castAbility('depths-lungfish', buildContext(meal.x, meal.y))) {
-        return 'depths-lungfish';
-      }
-      // A body a tentacle is holding cannot dodge the slash, and the slash is what buys the
-      // drown — this is the whole reason the kraken is worth a slot.
-      const held = aiState.npcDepthsKrakenStun;
-      if (held && this.castAbility('depths-lungfish', buildContext(held.x, held.y))) {
-        return 'depths-lungfish';
-      }
-    }
-
-    // The shark is an opener when the target is out in the open, and an answer when it isn't.
-    if (kraken !== 'q' && !aiState.npcDepthsSharkOut && !skipSpecials
-      && dist < 560 && (hpRatio < 0.7 || dist > 200)) {
-      if (this.castAbility('depths-megalodon', buildContext(aimX, aimY))) return 'depths-megalodon';
-    }
-
-    // The whole ability now rides on the slash connecting, so this has to be inside the
-    // blade's actual reach (96px of dash plus the dash's own travel) rather than "nearby" —
-    // a whiff costs sixteen seconds and starts nothing.
-    if (kraken !== 'e' && !skipSpecials && dist < 120) {
-      if (this.castAbility('depths-lungfish', buildContext(aimX, aimY))) return 'depths-lungfish';
-    }
-
-    // The bloom heals both sides, so it is only ever worth casting from behind — unless the
-    // mastery has finished fading the bot out, in which case every orb it walks over becomes a
-    // trap on the way past, and the bloom is worth planting at any health at all.
-    if (kraken !== 'r' && !skipSpecials && (hpRatio < 0.65 || (aiState.npcDepthsCamoed && hpRatio < 0.98))) {
-      if (this.castAbility('depths-eutrophication', buildContext(aimX, aimY))) return 'depths-eutrophication';
-    }
-
-    // Fishing is only affordable out of reach — three seconds standing still inside 250px is
-    // a gift. The kit freezes the body and throws the catch on its own, and aims that throw at
-    // its own kraken whenever there is a stump to grow back.
-    // While invisible the line is worth casting from much closer: nothing can aim at the bot at
-    // all, and the two fish on the far side of the fade are the reason to be hidden.
-    const anglerRange = aiState.npcDepthsCamoed ? 140 : 280;
-    if (!aiState.npcDepthsHasFish && !skipSpecials && dist > anglerRange && hpRatio > 0.4) {
-      if (this.castAbility('depths-angler', buildContext(aimX, aimY))) return 'depths-angler';
-    }
-
-    if ((aiState.npcDepthsTargetLatches ?? 0) < 5) {
-      if (this.castAbility('depths-piranha', buildContext(aimX, aimY))) return 'depths-piranha';
-    }
-    return null;
-  }
-
-  /**
    * Illusion. The element has almost no sustained damage, so the AI's job is to keep the two
    * things that *do* pay — the bullet and the crack it leaves — landing while it is somewhere
    * the player isn't. Relocate is therefore spent as an escape rather than an opener, and so is
@@ -3393,75 +3069,6 @@ export class NpcOpponent extends Fighter {
     // ── Blunderblast: inside the spread's reach. Point blank, the kit turns it into a roll-shot. ──
     if (charges > 0 && dist < (holding ? 290 : 250)) {
       if (this.castAbility('magma-blunder', buildContext(aimX, aimY))) return 'magma-blunder';
-    }
-    return null;
-  }
-
-  /**
-   * Wax. The kit is an economy: candles make bees live longer, hives turn bees into more bees,
-   * bombs cash both in. So the rotation is build first (a candle at its feet, a hive between
-   * them), feed the hive with Swarm, walk back to it when it is worth something, and spend the
-   * bombs on a target that is already soft. The kit presses the two keys a bot cannot — the
-   * detonation and the redemption — on its own clocks.
-   */
-  private doWaxAbilities(
-    target: Fighter,
-    buildContext: (tX: number, tY: number) => CastContext,
-    _time: number,
-    dist: number,
-    hpRatio: number,
-    aimX: number,
-    aimY: number,
-    aiState: NpcAiState,
-  ): string | null {
-    void hpRatio;
-    const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-    const ranged = !!aiState.npcWaxRangedClick;
-    const inReach = dist < 200;
-    // Mastery: the key Smoke-out was bound over is the kit's now.
-    const bound = aiState.npcWaxSmokeSlot;
-
-    // ── Synergy: feed the hive ──
-    // Bees fired through an own hive with room are stored and come back five to one. The
-    // hive sits between the fighters, so most of a cone fired at it reaches the target anyway.
-    if (aiState.waxHiveFeedPoint && bound !== 'f') {
-      const h = aiState.waxHiveFeedPoint;
-      if (this.castAbility('wax-swarm', buildContext(h.x, h.y))) return 'wax-swarm';
-    }
-
-    // ── Synergy: a poisoned target is a softer target ──
-    // Every bee bites for one more against poison, and the vulnerability stacks with each bee.
-    if (aiState.npcWaxTargetPoisoned && dist < 420) {
-      if (this.castAbility('wax-swarm', buildContext(this.leadX, this.leadY))) return 'wax-swarm';
-    }
-
-    // Strapped bombs: nothing else is worth a press until they go off (the kit detonates).
-    if (aiState.npcWaxSelfBombs) return null;
-
-    if (!skipSpecials) {
-      // A candle at its own feet once the fight is close enough that it will be fought in the
-      // light: armour now, and longer bees later. Planted far away it would only pull the bot
-      // out of the fight.
-      if (bound !== 'r' && !aiState.npcWaxInCandle && (aiState.npcWaxCandles ?? 0) < 2 && dist < 260) {
-        if (this.castAbility('wax-candle-mount', buildContext(this.x, this.y))) return 'wax-candle-mount';
-      }
-      // A hive between the fighters, where the next Swarm will pass through it.
-      if (bound !== 'f' && (aiState.npcWaxHives ?? 0) === 0 && dist > 120) {
-        const f = Math.min(0.45, 150 / Math.max(1, dist));
-        if (this.castAbility('wax-hive-hearth', buildContext(this.x + (target.x - this.x) * f, this.y + (target.y - this.y) * f))) return 'wax-hive-hearth';
-      }
-      // Bombs want a lane short enough to stick.
-      if (bound !== 'q' && (aiState.npcWaxBombsOut ?? 0) === 0 && dist < 380 && !aiState.npcWaxBombLaneBlocked) {
-        if (this.castAbility('wax-sticky-bombs', buildContext(this.leadX, this.leadY))) return 'wax-sticky-bombs';
-      }
-      if (dist < 430) {
-        if (this.castAbility('wax-swarm', buildContext(this.leadX, this.leadY))) return 'wax-swarm';
-      }
-    }
-
-    // The foil: in reach, or at any range with the dart upgrade.
-    if (inReach || (ranged && dist < 600)) {
-      if (this.castAbility('wax-stinger-strikes', buildContext(aimX, aimY))) return 'wax-stinger-strikes';
     }
     return null;
   }
@@ -3849,33 +3456,6 @@ export class NpcOpponent extends Fighter {
   // suppress unused import warning — slimeElement is referenced via side-effect import for tree-shaking protection
   private _slimeRef = slimeElement.id;
 
-  private doElectricityAbilities(
-    target: Fighter,
-    buildContext: (tX: number, tY: number) => CastContext,
-    _time: number,
-    dist: number,
-    _hpRatio: number,
-    aimX: number,
-    aimY: number,
-    aiState: NpcAiState,
-  ): string | null {
-    void target; void aiState;
-    const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-
-    if (!skipSpecials) {
-      // Electro Dash — gap close when far (no-op cast, just for cooldown pacing)
-      if (dist > 220) {
-        if (this.castAbility('electro-dash', buildContext(aimX, aimY))) return 'electro-dash';
-      }
-    }
-
-    // Default: Electro Ball
-    if (this.aiState === 'attack' || this.aiState === 'chase') {
-      if (this.castAbility('electro-ball', buildContext(aimX, aimY))) return 'electro-ball';
-    }
-    return null;
-  }
-
   /**
    * The drum major. The kit keeps the bot's metronome and steers its baton at the player, so the
    * rotation here is the four keys. The one synergy — Fermata puts the target out of tune, and
@@ -4022,7 +3602,15 @@ export class NpcOpponent extends Fighter {
   ): string | null {
     const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
 
-    // 0. Synergy: our bubbles are on them — rain Splash pools under them so every tick also
+    // 0. Synergies — Tide Run is carrying them, so nothing aimed at them can miss.
+    if (aiState.npcWaterTideHolds) {
+      // R+: burst the wave once it has banked a few ticks — the splashes land right where they are.
+      if (aiState.npcWaterTideSplit) return 'tide-split';
+      if (this.castAbility('splash', buildContext(target.x, target.y))) return 'splash';
+      if (this.castAbility('pressure-dagger', buildContext(target.x, target.y))) return 'pressure-dagger';
+    }
+
+    // Our bubbles are on them — rain Splash pools under them so every tick also
     // strikes each bubble, which passes half of it on.
     if (aiState.npcWaterBubbleSplash && dist < 340) {
       if (this.castAbility('splash', buildContext(target.x, target.y))) return 'splash';
@@ -4039,19 +3627,24 @@ export class NpcOpponent extends Fighter {
         if (this.castAbility('pain-rain', buildContext(aimX, aimY))) return 'pain-rain';
       }
 
-      // 2. Pressure Dagger — medium range (fires uncharged, level 0)
+      // 2. Tide Run first: once it carries them, the Splash and the dagger below cannot miss
+      // (the synergy block at the top). The wave rolls ~480px, so it reaches from well outside
+      // Splash range. Hurt and retreating, the bot rides its own wave away instead.
+      if (dist < 420 || (hpRatio < 0.35 && this.aiState === 'retreat')) {
+        const away = hpRatio < 0.35 && this.aiState === 'retreat';
+        const tx = away ? this.x * 2 - target.x : target.x;
+        const ty = away ? this.y * 2 - target.y : target.y;
+        if (this.castAbility('tide-run', buildContext(tx, ty))) return 'tide-run';
+      }
+
+      // 3. Pressure Dagger — medium range (fires uncharged, level 0)
       if (dist < 320) {
         if (this.castAbility('pressure-dagger', buildContext(aimX, aimY))) return 'pressure-dagger';
       }
 
-      // 3. Splash — close range
+      // 4. Splash — close range
       if (dist < 280) {
         if (this.castAbility('splash', buildContext(aimX, aimY))) return 'splash';
-      }
-
-      // 4. Geyser — self buff when none active
-      if (!aiState.hasActiveGeyser) {
-        if (this.castAbility('geyser', buildContext(this.x, this.y))) return 'geyser';
       }
     }
 
@@ -4077,7 +3670,7 @@ export class NpcOpponent extends Fighter {
     const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
 
     if (!skipSpecials) {
-      // 1. Synergy — Root Shield the plant the enemy is chewing through.
+      // 1. Synergy — Vine Swing: into cover when hurt, or onto the plant the enemy is chewing.
       const shield = aiState.npcLifeShieldAt;
       if (shield && this.castAbility('thorns', buildContext(shield.x, shield.y))) return 'thorns';
 
@@ -4089,8 +3682,8 @@ export class NpcOpponent extends Fighter {
       const at = aiState.npcLifePlantAt;
       if (at && this.castAbility('plant', buildContext(at.x, at.y))) return 'plant';
 
-      // 4. Thrive! — close range, with a garden to hide behind.
-      if (dist < 300 && hpRatio > 0.30 && aiState.plantCount >= 2) {
+      // 4. Synergy — Thrive! fertilizes the whole garden and hides the bot behind it.
+      if (aiState.npcLifeThrive && hpRatio > 0.30) {
         if (this.castAbility('thorn-drag', buildContext(target.x, target.y))) return 'thorn-drag';
       }
     }
@@ -4168,63 +3761,6 @@ export class NpcOpponent extends Fighter {
     return null;
   }
 
-  private doEarthAbilities(
-    target: Fighter,
-    buildContext: (tX: number, tY: number) => CastContext,
-    _time: number,
-    dist: number,
-    hpRatio: number,
-    _aimX: number,
-    _aimY: number,
-    aiState: NpcAiState,
-  ): string | null {
-    // NPC Earth AI delegates heavy logic to EarthKit; it only signals which ability to use and
-    // the kit reacts to the returned id.
-    const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-    const hasShield = aiState.earthShieldHp > 0;
-
-    // ── Synergy: a Quake on its own mountain is a rockfall ──
-    // The ceiling only ever comes down for a Quake cast on a Mountain quarter the bot raised,
-    // and the target is standing on one right now. Taken first, skip roll or not.
-    if (aiState.earthMountainQuakePoint) {
-      const p = aiState.earthMountainQuakePoint;
-      if (this.castAbility('quake', buildContext(p.x, p.y))) return 'quake';
-    }
-
-    // ── Synergy: a spike in front of the plate is a shot ──
-    // The kit turns this Bash into a launched spike; at any range it beats a melee swing.
-    if (aiState.npcEarthSpikeReady) {
-      if (this.castAbility('bash', buildContext(target.x, target.y))) return 'bash';
-    }
-
-    if (!skipSpecials) {
-      // 1. Biome Builder — reshape the room once the fight is actually underway, so the twenty
-      //    seconds of weather land on a fight rather than on an opening stand-off.
-      if ((aiState.npcEarthBiomes ?? 0) === 0 && (hpRatio < 0.85 || dist < 260)) {
-        if (this.castAbility('biome-builder', buildContext(target.x, target.y))) return 'biome-builder';
-      }
-      // 2. Quake — medium range
-      if (dist < 250) {
-        if (this.castAbility('quake', buildContext(target.x, target.y))) return 'quake';
-      }
-      // 3. Rock Dance — if no rocks active
-      if (!aiState.npcEarthRocksActive) {
-        if (this.castAbility('rock-dance', buildContext(target.x, target.y))) return 'rock-dance';
-      }
-      // 4. Repair — when shield broken or low
-      if (!hasShield || aiState.earthShieldHp < 25) {
-        if (this.castAbility('repair', buildContext(target.x, target.y))) return 'repair';
-      }
-    }
-
-    // 5. Bash — close melee
-    if (dist < 160) {
-      if (this.castAbility('bash', buildContext(target.x, target.y))) return 'bash';
-    }
-
-    return null;
-  }
-
   private doLightAbilities(
     target: Fighter,
     buildContext: (tX: number, tY: number) => CastContext,
@@ -4283,6 +3819,14 @@ export class NpcOpponent extends Fighter {
     const sharpY = this.y + Math.sin(sharpAngle) * dist;
 
     if (!skipSpecials) {
+      // 0. Synergy: throw the Shredder into the line of fire — every shot it eats may come
+      //    back as a puddle or a pile of scrap, and the kit pulls scrap in to build a drone.
+      if (!aiState.npcOilShredderUp && dist < 460 && dist > 90) {
+        const sx = this.x + Math.cos(angleToTarget) * Math.min(150, dist * 0.5);
+        const sy = this.y + Math.sin(angleToTarget) * Math.min(150, dist * 0.5);
+        if (this.castAbility('shield-gen', buildContext(sx, sy))) return 'shield-gen';
+      }
+
       // 1. Summon drones (up to 4)
       if (droneCount < 4) {
         if (this.castAbility('barrel-roll', buildContext(this.x, this.y))) return 'barrel-roll';
@@ -4306,69 +3850,6 @@ export class NpcOpponent extends Fighter {
 
     // Between volleys: the arm laser, rested before it cooks off. The kit owns rate, heat and lockout.
     if (dist < 520 && aiState.npcOilArmLaserReady) buildContext(sharpX, sharpY).oilArmLaser(sharpX, sharpY);
-
-    return null;
-  }
-
-  private doShadowAbilities(
-    target: Fighter,
-    buildContext: (tX: number, tY: number) => CastContext,
-    time: number,
-    dist: number,
-    hpRatio: number,
-    aimX: number,
-    aimY: number,
-    aiState: NpcAiState,
-    angleToTarget: number,
-  ): string | null {
-    const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-
-    // Tight aim for the caltrops (10% of normal offset)
-    const sharpOffsetRad = (Math.random() * 2 - 1) * (this.difficulty.aimOffsetDeg + (time < this.aimOffsetBonusUntil ? this.aimOffsetBonusDeg : 0)) * 0.1 * (Math.PI / 180);
-    const sharpAngle = angleToTarget + sharpOffsetRad;
-    // Caltrops are thrown where the target is going to be standing, not at their chest:
-    // lead a moving target by the throw's flight time.
-    const lead = 0.3;
-    const leadX = target.x + (target.body?.velocity.x ?? 0) * lead;
-    const leadY = target.y + (target.body?.velocity.y ?? 0) * lead;
-    const leadDist = Phaser.Math.Distance.Between(this.x, this.y, leadX, leadY);
-    const sharpX = this.x + Math.cos(sharpAngle) * leadDist;
-    const sharpY = this.y + Math.sin(sharpAngle) * leadDist;
-    void aimX; void aimY; void hpRatio;
-
-    // 0. Synergy: our own Grim Gloom is up — salt the floor under them so they stand still for
-    // the tentacles (Crippling Spikes stacks the slow; the gloom feeds on stillness).
-    const gloomAim = aiState.npcShadowGloomCaltropAim;
-    if (gloomAim && dist < 360) {
-      if (this.castAbility('shadow-caltrop', buildContext(gloomAim.x, gloomAim.y))) return 'shadow-caltrop';
-    }
-
-    if (!skipSpecials) {
-      // 1. Grim Gloom (alternate Q) — the fog is the whole arena, so it only needs a fight on.
-      if (dist < 450 && this.element.abilities.some((a) => a.id === 'grim-gloom')) {
-        if (this.castAbility('grim-gloom', buildContext(target.x, target.y))) return 'grim-gloom';
-      }
-
-      // 2. Tentacle Wall — grow a spiked wall toward the player from mid range
-      if (dist > 90 && dist < 340) {
-        if (this.castAbility('tentacle-wall', buildContext(target.x, target.y))) return 'tentacle-wall';
-      }
-
-      // 3. Tentacle — extend toward player when in attack range
-      if (dist < 280) {
-        if (this.castAbility('tentacle', buildContext(target.x, target.y))) return 'tentacle';
-      }
-
-      // 4. Snap Trap — placed at our feet, aimed at the player (a claymore faces the aim)
-      if (dist < 200) {
-        if (this.castAbility('snap-trap', buildContext(target.x, target.y))) return 'snap-trap';
-      }
-    }
-
-    // Default: caltrops — sharp aim, led
-    if (dist < 420) {
-      if (this.castAbility('shadow-caltrop', buildContext(sharpX, sharpY))) return 'shadow-caltrop';
-    }
 
     return null;
   }
@@ -4404,29 +3885,36 @@ export class NpcOpponent extends Fighter {
       if (this.castAbility('ice-spike', buildContext(a.x, a.y))) return 'ice-spike';
     }
 
+    // ── Synergy: cash the statue / break the brittle health ──
+    // Its own sculpture on the player is worth ×3 for a moment, and brittle health it cracked is
+    // only damage once a Frost Blast breaks it. Either way the blast goes now.
+    if (aiState.npcIceBlastNow) {
+      if (this.castAbility('frost-blast', buildContext(target.x, target.y))) return 'frost-blast';
+      // No blast ready: any spike still shatters the statue at its best.
+      if (this.castAbility('ice-spike', buildContext(sharpX, sharpY))) return 'ice-spike';
+    }
+
+    // ── Synergy: Crackshot stays on — every spike then builds brittle health for the blast ──
+    if (bomb !== 'r' && !aiState.npcIceCrackOn) {
+      if (this.castAbility('crackshot', buildContext(this.x, this.y))) return 'crackshot';
+    }
+
     if (!skipSpecials) {
-      // 1. Frozen Solid — highest priority, aim at player
+      // Frozen Solid — the statue is the set-up for the blast above.
       if (bomb !== 'q' && dist < 500) {
         if (this.castAbility('frozen-solid', buildContext(target.x, target.y))) return 'frozen-solid';
       }
 
-      // 2. Frost Blast — if player has >= 2 frost stacks
-      if (playerFrostStacks >= 2) {
+      // Frost Blast — on a decent ledger.
+      if (playerFrostStacks >= 3) {
         if (this.castAbility('frost-blast', buildContext(target.x, target.y))) return 'frost-blast';
       }
 
-      // 3. Block Up — toggle on when low HP
-      if (bomb === 'r') {
-        // Bound over: no armour this match.
-      } else if (hpRatio < 0.55 && !aiState.iceBlockActive) {
-        if (this.castAbility('block-up', buildContext(this.x, this.y))) return 'block-up';
-      } else if (hpRatio >= 0.70 && aiState.iceBlockActive) {
-        if (this.castAbility('block-up', buildContext(this.x, this.y))) return 'block-up';
-      }
-
-      // 4. Skate — escape when player is close
-      if (bomb !== 'f' && dist < 200) {
-        if (this.castAbility('skate', buildContext(this.x, this.y))) return 'skate';
+      // Piton — into the player in reach (the kit walks the bot in to kick off once they are
+      // frosted), else into the wall behind it for a rifle perch. Not while hanging already.
+      if (bomb !== 'f' && !aiState.npcIceMounted && aiState.npcIcePitonAim) {
+        const a = aiState.npcIcePitonAim;
+        if (this.castAbility('piton', buildContext(a.x, a.y))) return 'piton';
       }
     }
 
@@ -4658,81 +4146,6 @@ export class NpcOpponent extends Fighter {
     return null;
   }
 
-  private doGravityAbilities(
-    _target: Fighter,
-    buildContext: (tX: number, tY: number) => CastContext,
-    _time: number,
-    dist: number,
-    hpRatio: number,
-    aimX: number,
-    aimY: number,
-    _aiState: NpcAiState,
-    _angleToTarget: number,
-  ): string | null {
-    const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-
-    if (!skipSpecials) {
-      // Lunar landing when low HP
-      if (hpRatio < 0.35) {
-        if (this.castAbility('lunar-landing', buildContext(this.x, this.y))) return 'lunar-landing';
-      }
-      // Space Slam when close
-      if (dist < 180) {
-        if (this.castAbility('space-slam', buildContext(aimX, aimY))) return 'space-slam';
-      }
-      // Grav Bomb snap
-      if (this.castAbility('grav-bomb', buildContext(aimX, aimY))) return 'grav-bomb';
-      // Meteor Rain (NPC burst version)
-      if (this.castAbility('meteor-rain', buildContext(aimX, aimY))) return 'meteor-rain';
-    }
-
-    // Click: coin-flip between slash and single meteor shadow via space-slash cast()
-    if (this.castAbility('space-slash', buildContext(aimX, aimY))) return 'space-slash';
-
-    return null;
-  }
-
-  private doCreationAbilities(
-    _target: Fighter,
-    buildContext: (tX: number, tY: number) => CastContext,
-    _time: number,
-    dist: number,
-    _hpRatio: number,
-    aimX: number,
-    aimY: number,
-    aiState: NpcAiState,
-    _angleToTarget: number,
-  ): string | null {
-    const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-
-    // Synergy first: the player is standing in the blast of one of its walls, its bots or the
-    // Nexus, so the remote comes out. The kit owns the geometry; the cast refuses harmlessly.
-    if (aiState.npcCreationDetonate && !skipSpecials) {
-      if (this.castAbility('self-destruct', buildContext(aimX, aimY))) return 'self-destruct';
-    }
-
-    if (!skipSpecials) {
-      // Self-Destruct is about to come back: build a wall on top of them so there is something to blow.
-      // Create lands 40% of the way to its aim, so aiming at twice the distance drops it at 80%.
-      if (dist < 220 && this.getCooldownRatio('self-destruct') >= 0.9) {
-        const tx = this.x + (aimX - this.x) * 2, ty = this.y + (aimY - this.y) * 2;
-        if (this.castAbility('creation-block', buildContext(tx, ty))) return 'creation-block';
-      }
-      // Place block when enemy is close
-      if (dist < 140) {
-        if (this.castAbility('creation-block', buildContext(aimX, aimY))) return 'creation-block';
-      }
-      // Wrench in your Plans — 20 dmg plus a 5s tax on everything they cast
-      if (this.castAbility('wrench-plans', buildContext(aimX, aimY))) return 'wrench-plans';
-      // Charged bolt (weighted random tier)
-      if (this.castAbility('charged-bolt', buildContext(aimX, aimY))) return 'charged-bolt';
-    }
-
-    // Dagger spray fallback
-    if (this.castAbility('dagger-spray', buildContext(aimX, aimY))) return 'dagger-spray';
-
-    return null;
-  }
 
   /** Last hover state handed to MagnetKit, so the context is only built when it changes. */
   private magnetHoverSent = false;

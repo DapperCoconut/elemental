@@ -458,7 +458,7 @@ export const TIDEWATER_ITEMS: IsleItemDef[] = [
 
   // Charms.
   {
-    id: CHARM_LOCKET, name: 'Tide-Table Locket', emoji: '🧭', kind: 'charm', price: 190, isle: ISLE,
+    id: CHARM_LOCKET, name: 'Tide-Table Locket', emoji: '🧭', kind: 'item', price: 190, isle: ISLE,
     flavor: 'A brass locket with a tide-table engraved inside the lid. Somebody\'s whole year of floods, kept close.',
     script: CHARM_LOCKET,
     scriptText: [
@@ -467,7 +467,7 @@ export const TIDEWATER_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_CLAW, name: 'Crabber\'s Claw', emoji: '🦀', kind: 'charm', price: 250, isle: ISLE,
+    id: CHARM_CLAW, name: 'Crabber\'s Claw', emoji: '🦀', kind: 'item', price: 250, isle: ISLE,
     flavor: 'A shore crab\'s claw on a cord. Kip Dunwick swears it\'s still alive. Kip is probably right.',
     effect: { damageTakenMult: 0.97 },
     script: CHARM_CLAW,
@@ -477,7 +477,7 @@ export const TIDEWATER_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_CLAPPER, name: 'Bell-Buoy Clapper', emoji: '🔔', kind: 'charm', price: 380, isle: ISLE,
+    id: CHARM_CLAPPER, name: 'Bell-Buoy Clapper', emoji: '🔔', kind: 'item', price: 380, isle: ISLE,
     flavor: 'The clapper from a buoy that tolled for a house left under. It wants to ring for someone else now.',
     script: CHARM_CLAPPER,
     scriptText: [
@@ -486,7 +486,7 @@ export const TIDEWATER_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_BOTTLE, name: 'Corked Bottle', emoji: '🍾', kind: 'charm', price: 540, isle: ISLE,
+    id: CHARM_BOTTLE, name: 'Corked Bottle', emoji: '🍾', kind: 'item', price: 540, isle: ISLE,
     flavor: 'An empty bottle and a stub of pencil. Write yourself something nice and throw it in. It always comes back.',
     effect: { maxHp: 8 },
     script: CHARM_BOTTLE,

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import { ProjectileRegistry, RegisteredProjectile } from '../../combat/ProjectileRegistry';
 import { NetTechMsg } from '../../network/NetworkManager';
@@ -1697,7 +1697,7 @@ export class TechnologyKit {
       if (next === undefined) { this.bugDrainAt.set(f, time + BUG_TICK_MS); continue; }
       if (time < next) continue;
       this.bugDrainAt.set(f, time + BUG_TICK_MS);
-      f.takeDamage(Math.round(n * BUG_TICK_DMG));
+      f.takeDamage(Math.round(n * BUG_TICK_DMG), { dot: true });
     }
     for (const f of [...this.bugDrainAt.keys()]) if (!draining.has(f)) this.bugDrainAt.delete(f);
   }
@@ -2441,7 +2441,7 @@ export class TechnologyKit {
     switch (cmd) {
       case 'fling':
         for (const f of this.enemiesOf(owner)) {
-          if (f !== target && Phaser.Math.Distance.Between(caster.x, caster.y, f.x, f.y) > 320) continue;
+          if (f !== target && Phaser.Math.Distance.Between(caster.x, caster.y, f.x, f.y) > splashOf(caster, 320)) continue;
           const a = Math.atan2(f.y - caster.y, f.x - caster.x);
           if (!remote) {
             this.flings.push({ f, vx: Math.cos(a) * ADMIN_FLING_SPEED, vy: Math.sin(a) * ADMIN_FLING_SPEED, until: now + ADMIN_FLING_MS });

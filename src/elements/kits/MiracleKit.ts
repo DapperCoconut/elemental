@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Fighter } from '../../entities/Fighter';
+import { type Fighter, splashOf } from '../../entities/Fighter';
 import type { Projectile } from '../../combat/Projectile';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
@@ -320,7 +320,7 @@ export class MiracleKit implements KitModule {
     if (!this.alive(f)) return;
     const seed = Math.random() * 10;
     this.bursts.push({ owner, x: f.x, y: f.y, born: this.now, seed });
-    this.zones.push({ owner, line: false, x1: f.x, y1: f.y, x2: f.x, y2: f.y, r: FORTUNE_R, until: this.now + FORTUNE_BLESS_MS });
+    this.zones.push({ owner, line: false, x1: f.x, y1: f.y, x2: f.x, y2: f.y, r: splashOf(f, FORTUNE_R), until: this.now + FORTUNE_BLESS_MS });
     this.avatar(owner)?.play('clap');
     this.flare(owner);
     this.sfx(owner, 'holy-chord', f.x, 1.5, 0.35);
@@ -489,7 +489,7 @@ export class MiracleKit implements KitModule {
     const seed = (Math.round(p.y) % 97) * 0.37 + 1;
     this.strikes.push({
       owner, sx: p.x, sy: p.y, x: p.x, y: p.y, seed, born: this.now, at: this.now + STRIKE_DELAY_MS,
-      r: STRIKE_R, second: false, mirror: this.mirrorOf(owner),
+      r: splashOf(f, STRIKE_R), second: false, mirror: this.mirrorOf(owner),
     });
     this.avatar(owner)?.play('raise');
     this.flare(owner);
@@ -528,7 +528,7 @@ export class MiracleKit implements KitModule {
   private addSecondStrike(owner: Owner, x: number, y: number): void {
     this.strikes.push({
       owner, sx: x, sy: y, x, y, seed: 0, born: this.now, at: this.now + STRIKE_DELAY_MS,
-      r: STRIKE_R * 2, second: true, mirror: 1,
+      r: splashOf(this.fighter(owner), STRIKE_R * 2), second: true, mirror: 1,
     });
   }
 
@@ -973,7 +973,7 @@ export class MiracleKit implements KitModule {
     }
     for (const b of this.blessed) drawBlessedGlow(sg, this.col(b.owner), b.x, b.y, b.vx, b.vy, b.size, t, b.homing);
     for (const b of this.bursts) {
-      drawFortuneBurst(ag, this.col(b.owner), b.x, b.y, FORTUNE_R, (now - b.born) / FORTUNE_MS, b.seed);
+      drawFortuneBurst(ag, this.col(b.owner), b.x, b.y, splashOf(this.fighter(b.owner), FORTUNE_R), (now - b.born) / FORTUNE_MS, b.seed);
     }
     for (const b of this.bolts) {
       drawLightning(ag, this.col(b.owner), b.x, b.y, b.r, (now - b.born) / BOLT_MS, b.seed, b.y - 460);

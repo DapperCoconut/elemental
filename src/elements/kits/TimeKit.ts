@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { Fighter } from '../../entities/Fighter';
+import { splashOf } from '../../entities/Fighter';
 import type { Projectile } from '../../combat/Projectile';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
@@ -343,7 +344,7 @@ export class TimeKit implements KitModule {
    * Every hit Time's own sim decides. Held in the caster's own Full Stop and delivered when time
    * resumes. Banks evolution damage for the player. Returns what landed (0 while held).
    */
-  hurt(owner: Owner, t: Fighter, base: number, x: number, y: number, aoe = false): number {
+  hurt(owner: Owner, t: Fighter, base: number, x: number, y: number, aoe = false, dot = false): number {
     if (!this.simulates(owner) || !this.alive(t) || base <= 0) return 0;
     if (this.stop && this.stop.owner === owner) {
       this.stop.pending.push({ t, dmg: base, x, y, aoe });
@@ -351,11 +352,14 @@ export class TimeKit implements KitModule {
     }
     t.lastDamageOwner = owner;
     t.lastIncomingDamage = 0;
-    t.takeDamage(Math.max(1, Math.round(base)), { source: this.fighter(owner), sourceX: x, sourceY: y, aoe });
+    t.takeDamage(Math.max(1, Math.round(base)), { source: this.fighter(owner), sourceX: x, sourceY: y, aoe, dot });
     const landed = Math.max(0, t.lastIncomingDamage);
     if (landed > 0 && owner === 'player' && this.isTime('player')) this.xpPending += landed;
     return landed;
   }
+
+  /** A blast radius as this side's splash charms make it. `blast` takes it already scaled. */
+  splash(owner: Owner, r: number): number { return splashOf(this.fighter(owner), r); }
 
   /** Hit every foe of `owner` within `r` of (x, y). Returns the bodies it reached. */
   blast(owner: Owner, x: number, y: number, r: number, dmg: number, except?: Fighter): Fighter[] {
@@ -485,8 +489,9 @@ export class TimeKit implements KitModule {
     if (av) av.play('flex');
   }
 
-  spawnBubble(owner: Owner, x: number, y: number, kind: BubbleKind, r = BUBBLE_R): Bubble {
+  spawnBubble(owner: Owner, x: number, y: number, kind: BubbleKind, baseR = BUBBLE_R): Bubble {
     const s = this.side(owner);
+    const r = splashOf(this.fighter(owner), baseR);
     const mine = this.bubbles.filter((b) => b.owner === owner);
     if (mine.length >= BUBBLE_MAX) this.removeBubble(mine[0], false);
     const b: Bubble = {
@@ -536,7 +541,7 @@ export class TimeKit implements KitModule {
   }
 
   growBubble(b: Bubble, dr: number, relay = true): void {
-    const r = Math.min(BUBBLE_MAX_R, b.r + dr);
+    const r = Math.min(splashOf(this.fighter(b.owner), BUBBLE_MAX_R), b.r + dr);
     if (r === b.r) return;
     b.r = r;
     if (relay && b.owner === 'player') this.send(`tmx-bg:${b.id}:${Math.round(r)}`);
@@ -774,8 +779,9 @@ export class TimeKit implements KitModule {
 
   // ── Time Toxin ─────────────────────────────────────────────────────────────
 
-  poison(t: Fighter, by: Owner, ms: number, ivl: number): void {
+  poison(t: Fighter, by: Owner, ms: number, ivl: number, relayed = false): void {
     if (!this.alive(t)) return;
+    if (!relayed) ms *= t.statusDurMult;
     const cur = this.toxins.get(t);
     if (cur) {
       cur.left = Math.max(cur.left, ms);
@@ -802,7 +808,7 @@ export class TimeKit implements KitModule {
         const dmg = (TOX_BASE + TOX_GROW * x.ticks) * (mark?.kind === 'red' ? RED_TOX_MULT : 1);
         x.ticks++;
         if (this.simulates(x.by)) {
-          this.hurt(x.by, t, dmg, t.x, t.y);
+          this.hurt(x.by, t, dmg, t.x, t.y, false, true);
           this.stat(x.by, 'toxinTicks');
         }
         this.gfx(x.by).hands(t.x, t.y - 6, 2, { speed: 40, size: 2.2, life: 420, depth: 9, fall: 10, tones: this.tones(x.by) });
@@ -1156,10 +1162,10 @@ export class TimeKit implements KitModule {
     const b = s.bomb;
     if (!b) return;
     const dmg = Math.round(this.bombDamage(b) * (onBeat ? BOMB_PERFECT_MULT : 1));
-    this.blast(owner, b.x, b.y, BOMB_AOE_RADIUS, dmg);
+    this.blast(owner, b.x, b.y, splashOf(this.fighter(owner), BOMB_AOE_RADIUS), dmg);
     const fx = this.gfx(owner);
-    fx.detonate(b.x, b.y, BOMB_AOE_RADIUS, { tones: this.tones(owner), shells: 3, smoke: 2, duration: 520 });
-    if (onBeat) fx.ring(b.x, b.y, BOMB_BODY_RADIUS, BOMB_AOE_RADIUS * 1.5, 0xffffff, 420, 5, 13);
+    fx.detonate(b.x, b.y, splashOf(this.fighter(owner), BOMB_AOE_RADIUS), { tones: this.tones(owner), shells: 3, smoke: 2, duration: 520 });
+    if (onBeat) fx.ring(b.x, b.y, BOMB_BODY_RADIUS, splashOf(this.fighter(owner), BOMB_AOE_RADIUS) * 1.5, 0xffffff, 420, 5, 13);
     this.sfx(owner, 'explosion-medium', b.x, onBeat ? 1.2 : 1, 0.8);
     this.shake(owner, 180, 0.007);
     s.bomb = null;
@@ -1557,13 +1563,13 @@ export class TimeKit implements KitModule {
       case 'tmx-bb': { const b = bub(); if (b) this.burstBubble(b, false); break; }
       case 'tmx-bk': { const b = bub(); if (b) { const p = this.clamp(this.mx(n(1)), n(2), 30); b.tx = p.x; b.ty = p.y; } break; }
       case 'tmx-bm': { const b = bub(); if (b) this.moveBubble(b, this.mx(n(1)), n(2), false); break; }
-      case 'tmx-bg': { const b = bub(); if (b) b.r = Math.min(BUBBLE_MAX_R, n(1)); break; }
+      case 'tmx-bg': { const b = bub(); if (b) b.r = Math.min(splashOf(this.fighter(b.owner), BUBBLE_MAX_R), n(1)); break; }
       case 'tmx-rb': this.spawnBubble('npc', this.mx(n(0)), n(1), 'blue', BUBBLE_R * 0.8); break;
       // Applied by our own sim to our own body.
       case 'tmx-st': if (this.alive(me)) this.stun(me, n(0), 'npc'); break;
       case 'tmx-kb': if (this.alive(me)) this.knock(me, n(0), n(1), n(2), 'npc'); break;
       case 'tmx-rw': if (this.alive(me)) this.rewind(me, 'npc'); break;
-      case 'tmx-tx': if (this.alive(me)) this.poison(me, 'npc', n(0), n(1) || TOX_IVL); break;
+      case 'tmx-tx': if (this.alive(me)) this.poison(me, 'npc', n(0), n(1) || TOX_IVL, true); break;
     }
     return true;
   }

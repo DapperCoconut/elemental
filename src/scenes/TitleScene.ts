@@ -1,3 +1,4 @@
+import { readyCount, refreshGivers } from '../quests/Quests';
 import Phaser from 'phaser';
 import * as PlayerData from '../data/PlayerData';
 import * as Cheats from '../data/Cheats';
@@ -8,42 +9,37 @@ import { createCheatSave, verifyCheatSave, applyKonamiCheat } from '../data/Chea
 import { GAUNTLET_COST } from '../data/GauntletData';
 import {
   C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix,
-  addBackdrop, addButton, addChip, addIconButton, addToggle, showToast,
-  addFeatureCard, drawIcon, drawIconSocket, fillDiamond, drawGlow, IconName,
-  addScrim, addPanel, drawMeter, fillNotchedGradient, strokeNotched, tintPlate,
+  addChip, addIconButton, addToggle, showToast, drawIcon, drawGlow, IconName, drawMeter, fitText,
+  addPosterBackdrop, addPosterHeader, addPosterPanel, leanSpan, PosterFighter, PosterPanel, posterText,
 } from '../ui';
 import * as Ranked from '../data/RankedData';
+import { allSelectableElements } from '../data/ElementRoster';
 import { addRankBadge, rankMetal } from '../ui/RankBadges';
-import { Music, Sfx } from '../audio';
+import { Music } from '../audio';
 
 /** Logo colours at 0 and 100 clicks — the title bleeds from ember to blood-red. */
 const LOGO_COLD = 0xff8a2b;
 const LOGO_HOT = 0xff1133;
 
-/** One mode inside a category sub-panel. */
+/** One mode inside a category. `fighter` is the element that poses on its panel. */
 interface HubMode {
-  label: string; kicker: string; blurb: string; icon: IconName; status: string;
+  label: string; blurb: string; icon: IconName; fighter: string;
   accent: number; badge?: string; action: (() => void) | null;
 }
 
-/** One of the four doors on the title screen. */
+/** One panel of the title's mosaic. */
 interface HubCategory {
-  label: string; kicker: string; blurb: string; icon: IconName; accent: number;
+  label: string; blurb: string; accent: number;
   modes: HubMode[];
+  /** A place of its own rather than a set of modes: the panel opens straight onto it. */
+  enter?: () => void;
 }
 
-/** The five base elements, set into the engraved rail under the menu. */
-const SIGIL_ELEMENTS: Array<{ icon: IconName; color: number }> = [
-  { icon: 'flame', color: 0xff4400 },
-  { icon: 'droplet', color: 0x0088ff },
-  { icon: 'leaf', color: 0x44cc44 },
-  { icon: 'wind', color: 0xaaddff },
-  { icon: 'rock', color: 0x887755 },
-];
-
 export class TitleScene extends Phaser.Scene {
-  /** Everything the open category sub-panel owns; empty when no panel is up. */
-  private overlayObjects: Phaser.GameObjects.GameObject[] = [];
+  /** The mosaic's panels, put away while a category is open. */
+  private mosaic: PosterPanel[] = [];
+  /** Everything the open category owns; empty when none is up. */
+  private overlayObjects: { destroy(): void }[] = [];
 
   constructor() {
     super({ key: 'TitleScene' });
@@ -61,60 +57,30 @@ export class TitleScene extends Phaser.Scene {
         { accent: C.blood, holdMs: 3600 }));
     }
 
-    addBackdrop(this, { accent: C.ember, variant: 'rays', motes: 26 });
+    addPosterBackdrop(this, 0xc2410c, 0x5b21b6);
 
     // ── Wordmark ────────────────────────────────────────────────────
-    const titleY = 100;
-    this.buildTitleHalo(cx, titleY);
-    this.buildFlourishes(cx, titleY);
-    this.buildElementWisps(width, height);
-
-    const title = this.add.text(cx, titleY, 'ELEMENTAL', {
-      fontSize: '66px',
-      fontFamily: FONT_DISPLAY,
-      letterSpacing: 8,
-      strokeThickness: 6,
-    }).setOrigin(0.5).setDepth(DEPTH.content + 2).setInteractive({ useHandCursor: true });
+    const title = posterText(this, 22, 46, 'ELEMENTAL', { size: 62, ox: 0, depth: DEPTH.content + 2, spacing: 1 })
+      .setInteractive({ useHandCursor: true });
     this.tintLogo(title);
     this.wireLogoClicks(title);
-    this.buildTitleEmbers(cx, titleY);
+    this.buildTitleEmbers(22 + title.width / 2, 46);
 
-    const tagline = this.add.text(cx, titleY + 52, 'F O R G E   Y O U R   E L E M E N T', {
-      fontSize: '12px', fontFamily: FONT_UI, color: hex(mix(C.ember, 0xffffff, 0.55)), letterSpacing: 4,
-    }).setOrigin(0.5).setDepth(DEPTH.content).setAlpha(0.8);
-    const tagG = this.add.graphics().setDepth(DEPTH.content);
-    for (const side of [-1, 1]) {
-      const tx = cx + side * (tagline.width / 2 + 18);
-      fillDiamond(tagG, tx, titleY + 52, 3.5, C.ember, 0.8);
-      tagG.lineStyle(1, C.ember, 0.35);
-      tagG.beginPath(); tagG.moveTo(tx + side * 8, titleY + 52); tagG.lineTo(tx + side * 60, titleY + 52); tagG.strokePath();
-    }
-
-    // ── Category hub ────────────────────────────────────────────────
-    // Four big doors instead of seven narrow plates and a rail: each opens a sub-panel of
-    // its modes. The old rank was a tight fit at seven, and Ranked would have made eight.
     this.overlayObjects = [];
-    this.buildCategoryHub(cx, 298);
-
-    // ── Ranked flex ────────────────────────────────────────────────
-    // Your badge, rank and RP, right on the title screen — and a door to the ladder.
-    this.buildRankedFlex(cx, 462);
-
-    // ── Rune bar ────────────────────────────────────────────────────
-    // The five base elements set into an engraved rail. Fills the space under
-    // the menu and quietly states what the game is about.
-    this.buildRuneBar(cx, 556);
+    this.mosaic = [];
+    this.buildMosaic();
+    this.buildRankedFlex();
 
     this.input.keyboard!.on('keydown-ESC', () => this.closeCategory());
 
     // ── Corner chrome ───────────────────────────────────────────────
     addIconButton(this, {
-      x: 40, y: 44, iconArt: 'trophy', accent: C.gold, tooltip: 'Achievements',
+      x: width - 88, y: 58, r: 18, iconArt: 'trophy', accent: C.gold, tooltip: 'Achievements',
       onClick: () => this.scene.start('AchievementsScene'),
     });
 
     addIconButton(this, {
-      x: 92, y: 44, iconArt: 'speaker', accent: 0x2ee6c0, tooltip: 'Audio settings',
+      x: width - 42, y: 58, r: 18, iconArt: 'speaker', accent: 0x2ee6c0, tooltip: 'Audio settings',
       onClick: () => {
         this.scene.pause();
         this.scene.launch('AudioSettingsScene', { parentSceneKey: this.scene.key });
@@ -122,26 +88,23 @@ export class TitleScene extends Phaser.Scene {
     });
 
     addChip(this, {
-      x: width - 20, y: 30, iconArt: 'shard', value: `${PlayerData.getShards()}`,
+      x: width - 18, y: 22, iconArt: 'shard', value: `${PlayerData.getShards()}`,
       accent: C.gold, originX: 1,
     });
 
     if (Cheats.isCheatMode()) {
-      // Clears the audio button that now sits beside the achievements one.
       const markG = this.add.graphics().setDepth(DEPTH.content);
-      drawIcon(markG, 'skull', 138, 44, 8, C.blood);
-      this.add.text(152, 44, 'CHEAT PROFILE', {
-        fontSize: '13px', fontFamily: FONT_DISPLAY, color: hex(C.blood), letterSpacing: 1,
-      }).setOrigin(0, 0.5).setDepth(DEPTH.content);
+      drawIcon(markG, 'skull', 478, 50, 8, C.blood);
+      posterText(this, 492, 50, 'CHEAT PROFILE', { size: 14, ox: 0, color: hex(mix(C.blood, 0xffffff, 0.3)) });
     }
 
-    this.add.text(cx, height - 22, 'Copyright © 2025 Isaac Butikofer. All rights reserved.', {
-      fontSize: '11px', fontFamily: FONT_UI, color: T.ghost, letterSpacing: 1,
+    this.add.text(cx, height - 14, 'Copyright © 2025 Isaac Butikofer. All rights reserved.', {
+      fontSize: '11px', fontFamily: FONT_UI, color: T.dim, letterSpacing: 1,
     }).setOrigin(0.5).setDepth(DEPTH.content);
 
     this.buildRealityCrack(height);
 
-    // Konami code: WWSSADADBA → currencies + gauntlets + secret unlocks
+    // Konami code: WWSSADADBA → currencies + legends + secret unlocks
     const KONAMI = ['W', 'W', 'S', 'S', 'A', 'D', 'A', 'D', 'B', 'A'];
     let konamiIdx = 0;
 
@@ -154,8 +117,8 @@ export class TitleScene extends Phaser.Scene {
           konamiIdx = 0;
           const { campaignSlot } = applyKonamiCheat();
           showToast(this, campaignSlot
-            ? 'ALL GAUNTLETS COMPLETE\n+9999 shards · corrupt · keys · essence (Slot 1)\nSlot 1 cheat-flagged'
-            : 'ALL GAUNTLETS COMPLETE\n+9999 shards  ·  +9999 corrupt', { accent: C.gold });
+            ? 'ALL BASE LEGENDS CLEARED\n+9999 shards · corrupt · keys · essence (Slot 1)\nSlot 1 cheat-flagged'
+            : 'ALL BASE LEGENDS CLEARED\n+9999 shards  ·  +9999 corrupt', { accent: C.gold });
         }
       } else {
         konamiIdx = key === KONAMI[0] ? 1 : 0;
@@ -169,102 +132,105 @@ export class TitleScene extends Phaser.Scene {
   // ── Category hub ────────────────────────────────────────────────────
 
   private categories(): HubCategory[] {
-    const gauntletUnlocked = PlayerData.isGauntletUnlocked();
+    const legendsOpen = PlayerData.isGauntletUnlocked();
     const rp = Ranked.getProfile();
+    refreshGivers();
+    const ready = readyCount();
     return [
       {
-        label: 'BATTLE', kicker: 'Duel  ·  Ranked  ·  Online', icon: 'sword', accent: C.verdant,
-        blurb: 'Element against element. Settle it.',
+        label: 'HUB', accent: 0x2ee6c0,
+        blurb: 'Trade, mine and duel.',
+        modes: [], enter: () => this.scene.start('HubScene', {}),
+      },
+      {
+        label: 'BATTLE', accent: 0xe8213c,
+        blurb: 'Element against element.',
         modes: [
           {
-            label: 'DUEL', kicker: 'Versus bot', icon: 'sword', accent: C.verdant,
-            blurb: 'Pick both elements and a difficulty. One fight.',
-            status: '▶  FIGHT',
+            label: 'DUEL', fighter: 'fire', icon: 'sword', accent: 0xe8213c,
+            blurb: 'Meet a random challenger, or set the fight up yourself.',
             // Explicit {} (not omitted) — Phaser only overwrites scene data when the
             // argument is truthy, so omitting it here would leak a stale
             // { mode: 'invasion' } from a previous visit to the INVASION button.
             action: () => this.scene.start('MenuScene', {}),
           },
           {
-            label: 'RANKED', kicker: 'Best of three', icon: 'crown', accent: rp.tier.color,
+            label: 'RANKED', fighter: 'justice', icon: 'crown', accent: rp.tier.color,
             blurb: 'Ban five, climb six tiers, Bronze to Excelsius.',
-            status: '▶  CLIMB', badge: rp.name.toUpperCase(),
+            badge: rp.name.toUpperCase(),
             action: () => this.scene.start('RankedScene'),
           },
           {
-            label: 'ONLINE', kicker: 'Peer to peer', icon: 'globe', accent: 0x2ee6c0,
+            label: 'ONLINE', fighter: 'signal', icon: 'globe', accent: 0x2ee6c0,
             blurb: 'Challenge a friend over a direct link.',
-            status: '▶  CONNECT',
             action: () => this.scene.start('OnlineLobbyScene'),
           },
         ],
       },
       {
-        label: 'ADVENTURE', kicker: 'Campaign  ·  Gauntlets', icon: 'map', accent: C.ember,
-        blurb: 'Worlds to cross and trials to survive.',
+        label: 'ADVENTURE', accent: C.ember,
+        blurb: 'Worlds to cross.',
         modes: [
           {
-            label: 'CAMPAIGN', kicker: 'The Ten Isles', icon: 'map', accent: C.ember,
+            label: 'CAMPAIGN', fighter: 'magma', icon: 'map', accent: C.ember,
             blurb: 'Ten tyrants, sixty courts, one sea. Walk ashore at Emberport.',
-            status: '▶  SET SAIL',
             action: () => this.scene.start('IslesSlotScene'),
           },
           {
             // Kept reachable until every isle of the new campaign is charted, then retired.
-            label: 'CLASSIC', kicker: 'Old campaign', icon: 'map', accent: C.steel,
+            label: 'CLASSIC', fighter: 'earth', icon: 'map', accent: C.steel,
             blurb: 'Forty-seven Sovereigns, world by world.',
-            status: '▶  TRAVEL',
             action: () => this.scene.start('CampaignSlotSelectScene'),
           },
           {
-            label: 'GAUNTLETS', kicker: 'Trial', icon: gauntletUnlocked ? 'trophy' : 'lock',
+            label: 'LEGENDS', fighter: 'astra', icon: legendsOpen ? 'trophy' : 'lock',
             accent: C.gold,
-            blurb: gauntletUnlocked
-              ? 'Six fights, one life, no second chances.'
+            blurb: legendsOpen
+              ? 'Climb three maps, take everything, fight the sky.'
               : `Sealed until you buy the key — ${GAUNTLET_COST} shards.`,
-            status: gauntletUnlocked ? '▶  RUN IT' : 'LOCKED',
-            action: gauntletUnlocked ? () => this.scene.start('GauntletSelectScene') : null,
+            action: legendsOpen ? () => this.scene.start('LegendsScene') : null,
+          },
+          {
+            label: 'QUESTS', fighter: 'hunt', icon: 'scroll', accent: 0xe0a060,
+            blurb: 'Five quest givers, named targets, new elements to earn.',
+            badge: ready ? `${ready} DONE` : undefined,
+            action: () => this.scene.start('QuestScene'),
           },
         ],
       },
       {
-        label: 'SIEGE', kicker: 'Invasion  ·  Stronghold', icon: 'castle', accent: C.corrupt,
-        blurb: 'Hold the line against the tide.',
+        label: 'SIEGE', accent: C.corrupt,
+        blurb: 'Hold the line.',
         modes: [
           {
-            label: 'INVASION', kicker: 'Co-op siege', icon: 'husk', accent: C.corrupt,
-            blurb: 'Hold the city against the husks.',
-            status: '▶  HOLD',
+            label: 'INVASION', fighter: 'death', icon: 'husk', accent: C.corrupt,
+            blurb: 'Fight your way off a ruined isle.',
             action: () => this.scene.start('MenuScene', { mode: 'invasion' }),
           },
           {
-            label: 'STRONGHOLD', kicker: 'Defense', icon: 'castle', accent: 0x60a5fa,
+            label: 'STRONGHOLD', fighter: 'metal', icon: 'castle', accent: 0x60a5fa,
             blurb: 'Your elements as towers. Hold the road.',
-            status: '▶  BUILD',
             action: () => this.scene.start('StrongholdSetupScene'),
           },
         ],
       },
       {
-        label: 'WORKSHOP', kicker: 'Shop  ·  Lab  ·  Trophies', icon: 'anvil', accent: C.arcane,
-        blurb: 'Upgrade, fuse, forge and show off.',
+        label: 'WORKSHOP', accent: C.arcane,
+        blurb: 'Upgrade, fuse and forge.',
         modes: [
           {
-            label: 'SHOP', kicker: 'Trade', icon: 'shard', accent: C.frost,
+            label: 'SHOP', fighter: 'fortune', icon: 'shard', accent: C.frost,
             blurb: 'Turn shards into ability upgrades.',
-            status: '▶  BROWSE',
             action: () => this.scene.start('ShopScene'),
           },
           {
-            label: 'LAB', kicker: 'Forge', icon: 'flask', accent: C.arcane,
-            blurb: 'Fuse elements. Forge perks.',
-            status: '▶  ENTER',
+            label: 'LAB', fighter: 'slime', icon: 'flask', accent: C.arcane,
+            blurb: 'Fuse two elements into a new one.',
             action: () => this.scene.start('LabScene'),
           },
           {
-            label: 'TROPHIES', kicker: 'Achievements', icon: 'trophy', accent: C.gold,
+            label: 'TROPHIES', fighter: 'light', icon: 'trophy', accent: C.gold,
             blurb: 'Every feat, and the skins they earned.',
-            status: '▶  VIEW',
             action: () => this.scene.start('AchievementsScene'),
           },
         ],
@@ -272,203 +238,88 @@ export class TitleScene extends Phaser.Scene {
     ];
   }
 
-  private buildCategoryHub(cx: number, cy: number): void {
-    const cats = this.categories();
-    const cardW = 196;
-    const cardH = 214;
-    const gap = 16;
-    const total = cats.length * cardW + (cats.length - 1) * gap;
-    const x0 = cx - total / 2 + cardW / 2;
-    cats.forEach((cat, i) => {
-      const x = x0 + i * (cardW + gap);
-      const card = addFeatureCard(this, {
-        x, y: cy, w: cardW, h: cardH,
-        skew: 0,
-        accent: cat.accent,
-        icon: cat.icon,
-        title: cat.label,
-        kicker: cat.kicker,
-        blurb: cat.blurb,
-        status: `▶  ${cat.modes.length} MODES`,
-        depth: DEPTH.panel,
-        onClick: () => this.openCategory(cat),
-      });
-
-      // The empty floor of the card carries its modes as a row of lit sockets — the door
-      // shows what is behind it without repeating the kicker's words.
-      const row = this.add.graphics().setDepth(DEPTH.panel + 2);
-      const sockR = 13;
-      const sockGap = 38;
-      const rowY = cy + 66;
-      cat.modes.forEach((mode, m) => {
-        const sx = x + (m - (cat.modes.length - 1) / 2) * sockGap;
-        drawIconSocket(row, mode.icon, sx, rowY, sockR, mix(mode.accent, 0xffffff, 0.15), mode.action ? 0.95 : 0.45);
-      });
-      card.objects.push(row);
-      const iconHome = card.iconGfx.y;
-
-      // Entrance: each door rises into place a beat after the one before it.
-      for (const o of card.objects) {
-        const go = o as Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Alpha
-          & Phaser.GameObjects.Components.Transform;
-        if (typeof go.setAlpha !== 'function') continue;
-        const homeY = go.y;
-        go.setAlpha(0);
-        go.y = homeY + 24;
-        this.tweens.add({
-          targets: go, alpha: 1, y: homeY, duration: 420, delay: 120 + i * 90, ease: 'Cubic.easeOut',
-        });
-      }
-
-      // A slow idle bob on each glyph so the hub never sits perfectly still.
-      this.tweens.add({
-        targets: card.iconGfx, y: iconHome - 3, duration: 1600 + i * 180,
-        delay: 700 + i * 90, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
-      });
-    });
+  /** Two of your own elements, different ones each visit, square up on the Battle panel. */
+  private sparringPair(): [string, string] {
+    const pool = Phaser.Utils.Array.Shuffle(allSelectableElements().filter((e) => e.id !== 'quantum').map((e) => e.id));
+    return [pool[0] ?? 'fire', pool[1] ?? 'water'];
   }
 
-  /** The category's sub-panel: a scrim, a titled plate, its modes as cards, and a way back. */
+  /** The front page: five leaning panels, Battle the biggest, a fighter posing on each. */
+  private buildMosaic(): void {
+    const [hub, battle, adventure, siege, workshop] = this.categories();
+    const [a, b] = this.sparringPair();
+    const GAP = 5, top = 92, mid = 300, floor = 500;
+    const panel = (cat: HubCategory, x0: number, x1: number, y0: number, y1: number, size: number, from: 'left' | 'right' | 'bottom', delay: number, textX: number, fighters: PosterFighter[]): void => {
+      const box = leanSpan(x0 + GAP / 2, x1 - GAP / 2, y0 + GAP / 2, y1 - GAP / 2);
+      this.mosaic.push(addPosterPanel(this, {
+        ...box, color: cat.accent, label: cat.label, sub: cat.blurb, size, fighters, from, delay,
+        // Outer panels run off the screen, so their lettering is placed from the screen's edge, not the panel's.
+        textAt: { x: textX - box.x, y: box.h / 2 - size * 0.62 - 26, ox: 0 },
+        onClick: () => (cat.enter ? cat.enter() : this.openCategory(cat)),
+      }));
+    };
+    panel(battle, -120, 452, top, floor, 66, 'left', 0, 26, [
+      { id: a, scale: 4.4, dx: -30, dy: -52, look: 'right' }, { id: b, scale: 3.5, dx: 176, dy: 2, look: 'left' },
+    ]);
+    panel(adventure, 452, 1080, top, mid, 44, 'right', 60, 516, [{ id: 'air', scale: 3.1, dx: 46, dy: -14, look: 'left' }]);
+    panel(siege, 452, 700, mid, floor, 36, 'bottom', 120, 470, [{ id: 'earth', scale: 2.7, dx: 34, dy: -24, look: 'left' }]);
+    panel(hub, 700, 1080, mid, floor, 36, 'right', 160, 718, [{ id: 'fortune', scale: 2.7, dx: -14, dy: -24, look: 'left' }]);
+    panel(workshop, 560, 1080, floor, 596, 34, 'right', 210, 566, [{ id: 'creation', scale: 1.9, dx: 24, dy: 0, look: 'left' }]);
+  }
+
+  private showMosaic(on: boolean): void {
+    for (const p of this.mosaic) p.setShown(on);
+  }
+
+  /** A category opened out: the whole screen, one tall panel a mode. */
   private openCategory(cat: HubCategory): void {
     this.closeCategory();
-    const { width } = this.scale;
-    const cx = width / 2;
-    const cardW = 200;
-    const cardH = 244;
-    const gap = 18;
-    const n = cat.modes.length;
-    const panelW = Math.max(560, n * cardW + (n - 1) * gap + 80);
-    const panelH = 384;
-    const panelY = 340;
-    const out = this.overlayObjects;
-
-    const scrim = addScrim(this, 0.8, DEPTH.overlay);
-    scrim.on('pointerdown', () => this.closeCategory());
-    out.push(scrim);
-
-    const panel = addPanel(this, {
-      x: cx, y: panelY, w: panelW, h: panelH, accent: cat.accent, depth: DEPTH.modal,
-      title: cat.label, subtitle: cat.kicker.toUpperCase(), titleIcon: cat.icon, glow: 0.45, brackets: true,
-    });
-    out.push(panel.g, ...panel.objects);
-    // Swallows clicks on the plate itself, so only the scrim outside it closes the panel.
-    out.push(this.add.rectangle(cx, panelY, panelW, panelH, 0xffffff, 0)
-      .setDepth(DEPTH.modal).setInteractive());
-
-    const x0 = cx - ((n - 1) * (cardW + gap)) / 2;
-    const cardY = panel.contentTop + 16 + cardH / 2;
+    this.showMosaic(false);
+    const { width, height } = this.scale, out = this.overlayObjects, depth = DEPTH.overlay;
+    const ground = this.add.rectangle(width / 2, height / 2, width, height, mix(0x07060e, cat.accent, 0.12), 1).setDepth(depth).setInteractive();
+    out.push(ground, ...addPosterHeader(this, { title: cat.label, sub: cat.blurb, color: cat.accent, depth: depth + 12, onBack: () => this.closeCategory() }).objects);
+    // The outer edges run off the screen so the lean leaves no wedge of background at the sides.
+    const n = cat.modes.length, over = 60, w = width / n;
     cat.modes.forEach((mode, i) => {
-      const card = addFeatureCard(this, {
-        x: x0 + i * (cardW + gap), y: cardY, w: cardW, h: cardH,
-        accent: mode.accent,
-        icon: mode.icon,
-        title: mode.label,
-        kicker: mode.kicker,
-        blurb: mode.blurb,
-        status: mode.status,
-        badge: mode.badge,
-        badgeAccent: mode.accent,
-        locked: !mode.action,
-        depth: DEPTH.modalContent,
-        onClick: () => mode.action?.(),
-      });
-      out.push(...card.objects);
-      // A little entrance: each card rises in after the one before it.
-      for (const o of card.objects) {
-        const go = o as Phaser.GameObjects.Components.Alpha & Phaser.GameObjects.GameObject;
-        if (typeof go.setAlpha === 'function') {
-          go.setAlpha(0);
-          this.tweens.add({ targets: go, alpha: 1, duration: 200, delay: 60 + i * 70 });
-        }
-      }
+      const x0 = i === 0 ? -over : w * i, x1 = i === n - 1 ? width + over : w * (i + 1);
+      const box = leanSpan(x0 + 3, x1 - 3, 72, height + 6), size = n > 3 ? 27 : 38, ty = box.h / 2 - 84;
+      const left = (i === 0 ? 0 : x0) + (height / 2 - (box.y + ty)) * 0.17 + (i === 0 ? 62 : 20);
+      out.push(addPosterPanel(this, {
+        ...box, color: mode.accent, label: mode.label, sub: mode.blurb, size, depth: depth + 1, muted: !mode.action, badge: mode.badge,
+        textAt: { x: left - box.x, y: ty, ox: 0 }, textW: w - 74,
+        fighters: [{ id: mode.fighter, scale: n > 3 ? 3.4 : 4.6, dx: i === 0 ? 24 : i === n - 1 ? -24 : 0, dy: -46 }],
+        from: i % 2 ? 'bottom' : 'top', delay: i * 60, onClick: () => mode.action?.(),
+      }));
     });
-
-    const backBtn = addButton(this, {
-      x: cx, y: panel.bottom - 4, w: 170, h: 32, label: 'BACK', sublabel: undefined,
-      iconArt: 'chevronLeft', accent: C.steel, variant: 'quiet', fontSize: 12,
-      depth: DEPTH.modalContent + 2, cut: 8,
-      onClick: () => this.closeCategory(),
-    });
-    out.push(backBtn.container);
-    out.push(this.add.text(cx + 100, panel.bottom - 4, 'ESC', {
-      fontSize: '9px', fontFamily: FONT_DISPLAY, color: T.faint, letterSpacing: 2,
-    }).setOrigin(0, 0.5).setDepth(DEPTH.modalContent + 2));
   }
 
   private closeCategory(): void {
-    for (const o of this.overlayObjects) {
-      if (o.active) o.destroy();
-    }
+    if (!this.overlayObjects.length) return;
+    for (const o of this.overlayObjects) o.destroy();
     this.overlayObjects = [];
+    this.showMosaic(true);
   }
 
   // ── Ranked flex ─────────────────────────────────────────────────────
 
-  /**
-   * A wide plate under the hub: the player's live badge, rank name, RP bar and record.
-   * Clicking it opens the ranked lobby.
-   */
-  private buildRankedFlex(cx: number, cy: number): void {
-    const p = Ranked.getProfile();
-    const accent = p.tier.color;
-    const metal = rankMetal(p.tierIndex);
-    const w = 452;
-    const h = 80;
-    const left = cx - w / 2;
-    const top = cy - h / 2;
-
-    const plate = this.add.graphics().setDepth(DEPTH.panel);
-    const paint = (hot: boolean): void => {
-      plate.clear();
-      if (hot) drawGlow(plate, left, top, w, h, accent, 0.55, 5, 3, 12);
-      fillNotchedGradient(plate, left, top, w, h,
-        mix(tintPlate(accent, hot ? 0.34 : 0.22), 0xffffff, 0.04), mix(tintPlate(accent, 0.1), 0x000000, 0.5),
-        1, 12);
-      strokeNotched(plate, left, top, w, h, hot ? mix(accent, 0xffffff, 0.4) : accent, hot ? 1 : 0.75, hot ? 2.5 : 1.6, 12);
-      strokeNotched(plate, left + 5, top + 5, w - 10, h - 10, accent, 0.16, 1, 9);
-      // Badge well.
-      plate.fillStyle(C.void_, 0.6);
-      plate.fillCircle(left + 52, cy, 36);
-      plate.lineStyle(1, accent, 0.35);
-      plate.strokeCircle(left + 52, cy, 36);
-    };
-    paint(false);
-
-    const badge = addRankBadge(this, { x: left + 52, y: cy - 2, size: 30, step: p.step, depth: DEPTH.panel + 2 });
-
-    this.add.text(left + 102, cy - 24, p.seriesWins + p.seriesLosses === 0 ? 'RANKED  ·  UNPLAYED' : 'RANKED', {
-      fontSize: '9px', fontFamily: FONT_DISPLAY, color: T.dim, letterSpacing: 3,
-    }).setOrigin(0, 0.5).setDepth(DEPTH.content);
-    this.add.text(left + 102, cy - 5, p.name.toUpperCase(), {
-      fontSize: '21px', fontFamily: FONT_DISPLAY, letterSpacing: 2,
-      color: hex(mix(accent, 0xffffff, 0.5)), stroke: hex(mix(accent, 0x000000, 0.82)), strokeThickness: 4,
-    }).setOrigin(0, 0.5).setDepth(DEPTH.content);
-
+  /** The strip under Battle: the player's badge, rank and RP. It opens the ranked lobby. */
+  private buildRankedFlex(): void {
+    const p = Ranked.getProfile(), box = leanSpan(-120, 557.5, 502.5, 596);
     const summit = p.step >= Ranked.EXCELSIUS_STEP;
-    const bar = this.add.graphics().setDepth(DEPTH.content);
-    drawMeter(bar, left + 102, cy + 15, 196, 9, summit ? 1 : p.rp / p.rpToClear, metal.light);
-    this.add.text(left + 306, cy + 19, summit ? `${p.rp.toLocaleString()} RP` : `${p.rp}/${p.rpToClear} RP`, {
-      fontSize: '10px', fontFamily: FONT_DISPLAY, color: hex(mix(accent, 0xffffff, 0.4)), letterSpacing: 1,
-    }).setOrigin(0, 0.5).setDepth(DEPTH.content);
-
-    this.add.text(left + w - 18, cy - 14, `${p.seriesWins}W  ·  ${p.seriesLosses}L`, {
-      fontSize: '12px', fontFamily: FONT_DISPLAY, color: T.normal, letterSpacing: 1,
-    }).setOrigin(1, 0.5).setDepth(DEPTH.content);
-    const prompt = this.add.text(left + w - 18, cy + 8, 'CLIMB  ▶', {
-      fontSize: '12px', fontFamily: FONT_DISPLAY, color: hex(mix(accent, 0xffffff, 0.5)), letterSpacing: 2,
-    }).setOrigin(1, 0.5).setDepth(DEPTH.content);
-
-    const hit = this.add.rectangle(cx, cy, w, h, 0xffffff, 0)
-      .setDepth(DEPTH.content + 3).setInteractive({ useHandCursor: true });
-    hit.on('pointerover', () => {
-      paint(true); prompt.setColor('#ffffff'); Sfx.hover();
-      this.tweens.add({ targets: badge, scale: 1.12, duration: 160, ease: 'Back.easeOut' });
+    const badge = addRankBadge(this, { x: 0, y: 0, size: 32, step: p.step, depth: 1 }).setPosition(116 - box.x, 0);
+    const name = posterText(this, 166 - box.x, -14, p.name.toUpperCase(), { size: 28, ox: 0, max: 210 });
+    const bar = this.add.graphics();
+    drawMeter(bar, 168 - box.x, 12, 210, 10, summit ? 1 : p.rp / p.rpToClear, rankMetal(p.tierIndex).light);
+    const small = (x: number, y: number, s: string): Phaser.GameObjects.Text => {
+      const t = this.add.text(x - box.x, y, s, { fontSize: '13px', fontFamily: FONT_UI, fontStyle: 'bold', color: '#ffffff' }).setOrigin(0, 0.5);
+      fitText(t, 112);
+      return t;
+    };
+    const flex = addPosterPanel(this, {
+      ...box, color: mix(p.tier.color, 0x000000, 0.25), label: '', from: 'left', delay: 100, onClick: () => this.scene.start('RankedScene'),
     });
-    hit.on('pointerout', () => {
-      paint(false); prompt.setColor(hex(mix(accent, 0xffffff, 0.5)));
-      this.tweens.add({ targets: badge, scale: 1, duration: 160 });
-    });
-    hit.on('pointerdown', () => { Sfx.click(); this.scene.start('RankedScene'); });
+    flex.add([badge, name, bar, small(390, -14, 'RANKED'), small(390, 17, `${summit ? p.rp.toLocaleString() : `${p.rp}/${p.rpToClear}`} RP   ${p.seriesWins}W ${p.seriesLosses}L`)]);
+    this.mosaic.push(flex);
   }
 
   // ── The crack in the world ──────────────────────────────────────────
@@ -491,7 +342,7 @@ export class TitleScene extends Phaser.Scene {
     const size = defeated ? 20 : open ? 92 : 26 + divines * 16;
     const color = defeated ? CRACK_RED : REALITY_BLUE;
 
-    const g = this.add.graphics().setDepth(DEPTH.content + 1);
+    const g = this.add.graphics().setDepth(DEPTH.content + 7);
     drawCrack(g, ax, ay, size, color);
     this.tweens.add({
       targets: g, alpha: { from: 0.75, to: 1 },
@@ -502,7 +353,7 @@ export class TitleScene extends Phaser.Scene {
 
     const reach = defeated ? 44 : size;
     const zone = this.add.zone(ax + reach * 0.35, ay - reach * 0.35, reach * 1.6, reach * 1.6)
-      .setInteractive({ useHandCursor: true });
+      .setInteractive({ useHandCursor: true }).setDepth(DEPTH.content + 8);
     zone.on('pointerdown', () => {
       // Through the glass: white-out, then the dungeon (or the chapel, once
       // the fountain holds a place there). A finished fight can be refought.
@@ -518,28 +369,13 @@ export class TitleScene extends Phaser.Scene {
     });
   }
 
-  // ── Emblem ──────────────────────────────────────────────────────────
-
-  /** A breathing furnace-glow behind the wordmark, so the title sits in light, not on paint. */
-  private buildTitleHalo(cx: number, cy: number): void {
-    const g = this.add.graphics().setDepth(DEPTH.base + 1).setPosition(cx, cy);
-    for (let k = 16; k >= 1; k--) {
-      g.fillStyle(mix(C.ember, 0xffcc66, k / 20), 0.022);
-      g.fillEllipse(0, 0, 220 + k * 30, 40 + k * 8);
-    }
-    this.tweens.add({
-      targets: g, alpha: { from: 0.7, to: 1 }, scaleX: { from: 0.97, to: 1.03 },
-      duration: 2400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
-    });
-  }
-
   /** Sparks lifting off the top of the letterforms, as if the wordmark were still cooling. */
   private buildTitleEmbers(cx: number, cy: number): void {
     const colors = [0xffd27a, 0xffa040, C.ember];
     for (let i = 0; i < 16; i++) {
       const spark = this.add.circle(0, 0, 1.6, colors[i % colors.length], 1).setDepth(DEPTH.content + 3);
       const launch = (): void => {
-        const sx = cx + Phaser.Math.Between(-250, 250);
+        const sx = cx + Phaser.Math.Between(-190, 190);
         spark.setPosition(sx, cy + Phaser.Math.Between(-18, 6));
         spark.setAlpha(Phaser.Math.FloatBetween(0.6, 1));
         spark.setScale(Phaser.Math.FloatBetween(0.6, 1.4));
@@ -556,134 +392,6 @@ export class TitleScene extends Phaser.Scene {
       spark.setAlpha(0);
       this.time.delayedCall(Phaser.Math.Between(0, 2400), launch);
     }
-  }
-
-  /** Soft drifting lights in the five base colours — the elements loose in the room. */
-  private buildElementWisps(width: number, height: number): void {
-    SIGIL_ELEMENTS.forEach((el, i) => {
-      for (let n = 0; n < 2; n++) {
-        const wisp = this.add.graphics().setDepth(DEPTH.backdrop + 2);
-        for (let k = 4; k >= 1; k--) {
-          wisp.fillStyle(el.color, 0.05);
-          wisp.fillCircle(0, 0, k * 7);
-        }
-        wisp.fillStyle(mix(el.color, 0xffffff, 0.5), 0.5);
-        wisp.fillCircle(0, 0, 2.2);
-        const x = 60 + ((i * 2 + n) / 9) * (width - 120) + Phaser.Math.Between(-30, 30);
-        const y = Phaser.Math.Between(height * 0.3, height - 60);
-        wisp.setPosition(x, y).setAlpha(0);
-        this.tweens.add({
-          targets: wisp, alpha: { from: 0, to: 0.9 }, duration: 2200, yoyo: true,
-          delay: Phaser.Math.Between(0, 3000), repeat: -1, repeatDelay: Phaser.Math.Between(400, 2000),
-        });
-        this.tweens.add({
-          targets: wisp, x: x + Phaser.Math.Between(-60, 60), y: y - Phaser.Math.Between(30, 90),
-          duration: Phaser.Math.Between(5000, 8000), yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
-        });
-      }
-    });
-  }
-
-  /**
-   * Etched wings flanking the wordmark: tapering rules with diamond finials and
-   * a pair of angled feathers. Keeps the title from floating unanchored without
-   * putting anything on top of the letterforms.
-   */
-  private buildFlourishes(cx: number, cy: number): void {
-    const g = this.add.graphics().setDepth(DEPTH.base + 1);
-    const inner = 240;
-    const outer = 356;
-
-    for (const side of [-1, 1]) {
-      const x0 = cx + side * inner;
-      const x1 = cx + side * outer;
-
-      g.lineStyle(2, C.ember, 0.6);
-      g.beginPath(); g.moveTo(x0, cy); g.lineTo(x1, cy); g.strokePath();
-      g.lineStyle(1, C.ember, 0.28);
-      g.beginPath(); g.moveTo(x0 + side * 16, cy - 6); g.lineTo(x1 - side * 22, cy - 6); g.strokePath();
-      g.beginPath(); g.moveTo(x0 + side * 16, cy + 6); g.lineTo(x1 - side * 22, cy + 6); g.strokePath();
-
-      // Angled feathers fanning back from the inner tip.
-      for (let i = 0; i < 4; i++) {
-        const fx = x0 + side * (26 + i * 26);
-        g.lineStyle(1, C.ember, 0.34 - i * 0.06);
-        g.beginPath(); g.moveTo(fx, cy - 2); g.lineTo(fx + side * 16, cy - 16 - i * 4); g.strokePath();
-        g.beginPath(); g.moveTo(fx, cy + 2); g.lineTo(fx + side * 16, cy + 16 + i * 4); g.strokePath();
-      }
-
-      fillDiamond(g, x0, cy, 6, mix(C.ember, 0xffffff, 0.4), 0.95);
-      fillDiamond(g, x1, cy, 4, C.ember, 0.7);
-    }
-  }
-
-  /**
-   * Engraved rail carrying the five base elements as set gems. Each gem holds
-   * its own breathing tween, so the row shimmers rather than blinking in unison.
-   */
-  private buildRuneBar(cx: number, cy: number): void {
-    const g = this.add.graphics().setDepth(DEPTH.base + 1);
-    const span = 232;
-    const step = (span * 2) / (SIGIL_ELEMENTS.length - 1);
-
-    // Rail: a bright centre line with a dim shadow line beneath it.
-    g.lineStyle(1, C.ember, 0.3);
-    g.beginPath(); g.moveTo(cx - span - 46, cy); g.lineTo(cx + span + 46, cy); g.strokePath();
-    g.lineStyle(1, C.ember, 0.12);
-    g.beginPath(); g.moveTo(cx - span - 30, cy + 4); g.lineTo(cx + span + 30, cy + 4); g.strokePath();
-    fillDiamond(g, cx - span - 46, cy, 4, C.ember, 0.6);
-    fillDiamond(g, cx + span + 46, cy, 4, C.ember, 0.6);
-
-    SIGIL_ELEMENTS.forEach((el, i) => {
-      const gx = cx - span + step * i;
-
-      const gem = this.add.graphics().setDepth(DEPTH.base + 2);
-      for (let k = 5; k >= 1; k--) {
-        gem.fillStyle(el.color, 0.05);
-        gem.fillCircle(gx, cy, 9 + k * 3.5);
-      }
-      fillDiamond(gem, gx, cy, 15, mix(el.color, 0x000000, 0.62), 0.95);
-      gem.lineStyle(1.5, el.color, 0.8);
-      gem.strokeCircle(gx, cy, 15);
-      gem.lineStyle(1, el.color, 0.25);
-      gem.strokeCircle(gx, cy, 19);
-
-      // The element's own mark, struck into the setting rather than stuck on top of it.
-      const mark = this.add.graphics().setDepth(DEPTH.base + 3);
-      drawIcon(mark, el.icon, gx, cy, 8.5, mix(el.color, 0xffffff, 0.35));
-
-      this.tweens.add({
-        targets: gem, alpha: { from: 0.45, to: 1 },
-        duration: 1800 + i * 260, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
-      });
-    });
-
-    // A spark runs the rail end to end, taking on each element's colour as it passes the gem.
-    const x0 = cx - span - 46;
-    const x1 = cx + span + 46;
-    const spark = this.add.graphics().setDepth(DEPTH.base + 4);
-    const paintSpark = (col: number): void => {
-      spark.clear();
-      for (let k = 4; k >= 1; k--) {
-        spark.fillStyle(col, 0.1);
-        spark.fillEllipse(-k * 4, 0, 10 + k * 9, 3 + k * 2);
-      }
-      spark.fillStyle(mix(col, 0xffffff, 0.6), 1);
-      spark.fillCircle(0, 0, 2);
-    };
-    const run = { x: x0 };
-    paintSpark(C.ember);
-    spark.setPosition(x0, cy);
-    this.tweens.add({
-      targets: run, x: x1, duration: 4200, repeat: -1, repeatDelay: 1800, ease: 'Sine.easeInOut',
-      onUpdate: () => {
-        spark.x = run.x;
-        const idx = Phaser.Math.Clamp(Math.round((run.x - (cx - span)) / step), 0, SIGIL_ELEMENTS.length - 1);
-        const near = Math.abs(run.x - (cx - span + idx * step)) < step * 0.5;
-        paintSpark(near ? SIGIL_ELEMENTS[idx].color : C.ember);
-        spark.setAlpha(Math.min(1, (run.x - x0) / 40, (x1 - run.x) / 40));
-      },
-    });
   }
 
   // ── Logo cheat unlock ────────────────────────────────────────────────

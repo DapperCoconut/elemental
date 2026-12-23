@@ -592,41 +592,74 @@ export class CrystalFx extends FxBase {
   }
 
   /**
-   * A portal gate: a ring of prisms standing on end around an aperture that swirls. Painted
-   * into a caller-owned Graphics so the kit can repaint both gates in one pass.
+   * A portal gate: a swirling vortex — a glowing halo, spiral arms of light winding down into
+   * a black eye, motes being drawn in, and a ring of standing prisms holding the rim open.
+   * Painted into a caller-owned Graphics so the kit can repaint both gates in one pass.
    */
   static drawPortal(
     g: Phaser.GameObjects.Graphics, tint: CrystalColorFn, tones: CrystalTones,
     x: number, y: number, radius: number, t: number, hue: number, alpha: number,
   ): void {
-    const spin = t * 0.9;
+    const spin = t * 2.2;
+    const pulse = 0.85 + 0.15 * Math.sin(t * 3);
 
-    // Aperture: nested discs falling inward, brightest at the mouth.
-    g.fillStyle(tint(CRYSTAL.onyx), 0.55 * alpha);
-    g.fillCircle(x, y, radius);
-    for (let i = 0; i < 4; i++) {
-      const f = ((t * 0.7 + i / 4) % 1);
-      g.fillStyle(tint(hue), 0.28 * (1 - f) * alpha);
-      g.fillCircle(x, y, radius * (0.15 + f * 0.8));
+    // Outer glow: the gate lights the floor around it.
+    for (let i = 3; i >= 1; i--) {
+      g.fillStyle(tint(hue), 0.07 * i * alpha * pulse);
+      g.fillCircle(x, y, radius * (1 + i * 0.16));
     }
-    g.fillStyle(tint(tones.spark), 0.7 * alpha * (0.6 + 0.4 * Math.sin(t * 5)));
-    g.fillCircle(x, y, radius * 0.16);
 
-    // Standing stones around the rim, each catching the light in turn.
-    for (let i = 0; i < 8; i++) {
-      const a = spin + (i / 8) * TAU;
-      const lean = a + Math.PI / 2;
+    // The well: a bright mouth falling to a black eye.
+    g.fillStyle(tint(hue), 0.55 * alpha);
+    g.fillCircle(x, y, radius);
+    g.fillStyle(tint(tones.shell), 0.75 * alpha);
+    g.fillCircle(x, y, radius * 0.82);
+    g.fillStyle(tint(CRYSTAL.onyx), 0.9 * alpha);
+    g.fillCircle(x, y, radius * 0.42);
+    g.fillStyle(0x000000, 0.85 * alpha);
+    g.fillCircle(x, y, radius * 0.24);
+
+    // Spiral arms winding inward — tapering, brightening toward the rim.
+    const ARMS = 5, STEPS = 14;
+    for (let a = 0; a < ARMS; a++) {
+      const base = spin + (a / ARMS) * TAU;
+      let px = x + Math.cos(base) * radius * 0.96, py = y + Math.sin(base) * radius * 0.96;
+      for (let k = 1; k <= STEPS; k++) {
+        const f = k / STEPS;                 // 0 at the rim → 1 at the eye
+        const r = radius * (0.96 - f * 0.74);
+        const ang = base + f * 3.4;
+        const nx = x + Math.cos(ang) * r, ny = y + Math.sin(ang) * r;
+        g.lineStyle(Math.max(1, 3.4 * (1 - f)), tint(f < 0.4 ? tones.lit : a % 2 ? hue : tones.facet), (0.95 - f * 0.7) * alpha);
+        g.lineBetween(px, py, nx, ny);
+        px = nx; py = ny;
+      }
+    }
+
+    // Motes being pulled down the well.
+    for (let i = 0; i < 6; i++) {
+      const f = (t * 0.6 + i / 6) % 1;
+      const ang = -spin * 0.5 + i * 1.7 + f * 2.6;
+      const r = radius * (1.15 - f * 0.95);
+      g.fillStyle(tint(tones.spark), (1 - f) * 0.9 * alpha);
+      g.fillCircle(x + Math.cos(ang) * r, y + Math.sin(ang) * r, 1.6 * (1 - f) + 0.6);
+    }
+
+    // Standing prisms around the rim, counter-rotating, each catching the light in turn.
+    for (let i = 0; i < 6; i++) {
+      const a = -t * 0.6 + (i / 6) * TAU;
       const lit = 0.55 + 0.45 * Math.sin(t * 4 + i);
       crystalPrismLayered(
         g, tint, tones,
-        x + Math.cos(a) * radius * 0.92, y + Math.sin(a) * radius * 0.92,
-        lean, radius * 0.5, radius * 0.14, (0.55 + lit * 0.4) * alpha,
+        x + Math.cos(a) * radius * 1.04, y + Math.sin(a) * radius * 1.04,
+        a, radius * 0.42, radius * 0.12, (0.6 + lit * 0.4) * alpha,
         { facets: false, fringe: 1.2 },
       );
     }
 
-    g.lineStyle(2, tint(hue), 0.85 * alpha);
+    g.lineStyle(2.5, tint(hue), 0.95 * alpha);
     g.strokeCircle(x, y, radius);
+    g.lineStyle(1, tint(tones.spark), 0.6 * alpha * pulse);
+    g.strokeCircle(x, y, radius * 0.86);
   }
 
   /**

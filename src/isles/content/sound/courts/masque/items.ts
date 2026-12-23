@@ -273,7 +273,7 @@ const twoFaces: ItemScriptFactory = (ctx) => {
 
 export const MASQUE_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_DOMINO, name: 'Domino Half-Mask', emoji: '🎭', kind: 'charm', price: 480, isle: ISLE,
+    id: CHARM_DOMINO, name: 'Domino Half-Mask', emoji: '🎭', kind: 'item', price: 480, isle: ISLE,
     flavor: 'Black velvet, a sequin rim, no Part on the brow. Domino\'s spares. She has a drawer of them and never wears one twice.',
     script: CHARM_DOMINO,
     scriptText: [
@@ -282,7 +282,7 @@ export const MASQUE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_GLASS, name: 'Silvered Hand-Glass', emoji: '🪞', kind: 'charm', price: 640, isle: ISLE,
+    id: CHARM_GLASS, name: 'Silvered Hand-Glass', emoji: '🪞', kind: 'item', price: 640, isle: ISLE,
     flavor: 'A gilt hand-mirror the size of a palm. Silver backs them herself. It shows you a face, which is why it is sold under the counter.',
     script: CHARM_GLASS,
     scriptText: [
@@ -291,7 +291,7 @@ export const MASQUE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_STICK, name: 'Gerbe\'s Spent Stick', emoji: '🎆', kind: 'charm', price: 820, isle: ISLE,
+    id: CHARM_STICK, name: 'Gerbe\'s Spent Stick', emoji: '🎆', kind: 'item', price: 820, isle: ISLE,
     flavor: 'A burnt rocket-stick with the paper still curled on it. Gerbe tied a ribbon round it. "Lucky," he said. "It went up."',
     effect: { statusDmgMult: 1.04 },
     script: CHARM_STICK,
@@ -301,7 +301,7 @@ export const MASQUE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_SLAPSTICK, name: 'Harlequin\'s Slapstick', emoji: '🃏', kind: 'charm', price: 1050, isle: ISLE,
+    id: CHARM_SLAPSTICK, name: 'Harlequin\'s Slapstick', emoji: '🃏', kind: 'item', price: 1050, isle: ISLE,
     flavor: 'Two slats of painted lath bound at the grip, made to crack loud and hurt little. Patch has hurt a great many people a little.',
     effect: { maxHp: 5 },
     script: CHARM_SLAPSTICK,

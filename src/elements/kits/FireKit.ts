@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
 import { CastContext } from '../Ability';
 import { CustomStatus } from './StatusHudKit';
@@ -44,6 +44,16 @@ const CLUSTER_RADIUS = 55;
 const CLUSTER_MIN_THROW = 30;
 const CLUSTER_MAX_THROW = 85;
 
+// ── Blazing Blasts (Fire Mastery passive) ───────────────────────────────
+/** Damage an enemy must take inside the window to blow. */
+const BLAZING_THRESHOLD = 50;
+const BLAZING_WINDOW_MS = 1000;
+const BLAZING_BOMBS = 3;
+/** After blowing, an enemy can't blow again for this long — stops bomblets chaining forever. */
+const BLAZING_LOCKOUT_MS = 1500;
+const BLAZING_MIN_THROW = 45;
+const BLAZING_MAX_THROW = 80;
+
 /**
  * A Pressure Bomb sitting on its fuse. Owner-agnostic: the marker is painted in the owner's
  * colours and only their enemies are caught by the blast, so the NPC's charges live here too.
@@ -59,6 +69,8 @@ interface PressureCharge {
   cluster: boolean;
   /** Ash: the blast catches its own thrower too. */
   selfHarm: boolean;
+  /** Share of the damage the thrower takes when selfHarm catches them (Ash's half by default). */
+  selfShare: number;
   owner: 'player' | 'npc';
   /** Ground reticle, redrawn every frame from how much fuse is left. */
   marker: Phaser.GameObjects.Graphics;
@@ -121,10 +133,26 @@ const MELT_POOL_LIFE_MS = 2600;
 const MELT_POOL_CAP = 14;
 const POOL_TICK_MS = 400;
 
+// ── Focuses (data/Focuses.ts) ─────────────────────────────────────────────
+/** Rush: Flame Body's speed (2 without it), and the burning trail it and Flame Dash leave. */
+const RUSH_BODY_SPEED = 2.7;
+const RUSH_TRAIL_SPACING = 30;
+const RUSH_TRAIL_RADIUS = 24;
+const RUSH_TRAIL_MS = 2200;
+const RUSH_TRAIL_DAMAGE = 3;
+/** Flame Dash runs this long; the trail is laid for all of it. */
+const RUSH_DASH_MS = 300;
+/** Burn: the ground a Pressure Bomb or Flame Nuke leaves alight, as a share of the blast. */
+const BURN_GROUND_SHARE = 0.62;
+const BURN_GROUND_MS = 4000;
+const BURN_GROUND_DAMAGE = 3;
+
 /** A pool of standing flame. Burns anyone but its owner. */
 interface FlamePool {
   x: number; y: number;
   radius: number;
+  /** The radius before the owner's splash multiplier: what kind of pool this is. */
+  baseRadius: number;
   bornAt: number;
   expiresAt: number;
   tickAccum: number;
@@ -196,6 +224,8 @@ export interface FireArenaApi {
   lockCaster(durationMs: number): void;
   hasUpgrade(slot: string): boolean;
   hasPerk(owner: 'player' | 'npc', perkId: string): boolean;
+  /** Focuses (data/Focuses.ts): this side fights with this one. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   /** Skins: maps a fire visual color through the owner's equipped skin (Candle → violet). */
   fireColor(owner: 'player' | 'npc', base: number): number;
   /** Equipped skin id for that side, or null — decides which character rig gets built. */
@@ -271,6 +301,8 @@ export class FireKit {
 
   // ── Perk state ────────────────────────────────────────────────────────
   private flamePools: FlamePool[] = [];
+  /** Rush focus: where each side last laid fire, and until when its dash keeps laying it. */
+  private rushTrail = { player: { until: 0, x: 0, y: 0 }, npc: { until: 0, x: 0, y: 0 } };
   private meltPoolAccum = 0;
   private boozePuddles: BoozePuddle[] = [];
   /** Continuous time each fighter has spent wading in booze (cleared the moment they step out). */
@@ -285,8 +317,10 @@ export class FireKit {
   private npcNova: Nova | null = null;
 
   // ── Fire Mastery state ──────────────────────────────────────────────────
-  private burningBodyWreath: FireWreath | null = null;
-  private burningBodyTickAccum = 0;
+  /** Blazing Blasts: recent hits per enemy, and when each may blow again. */
+  private blazingHits = new Map<Fighter, { t: number; dmg: number }[]>();
+  private blazingLockUntil = new Map<Fighter, number>();
+  private blazingWatched = new WeakSet<Fighter>();
   /** Shared throttle for the lava drips shed by molten targets. */
   private moltenDripAccum = 0;
   private heatwaveLastCastAt = 0;
@@ -331,13 +365,15 @@ export class FireKit {
   /** Player movement factor this kit owns: Flame Body doubles it, a Supernova roots it. */
   getPlayerSpeedMult(): number {
     if (this.playerNova) return 0;
-    return this.flameBodyActive ? 2 : 1;
+    if (!this.flameBodyActive) return 1;
+    return this.arena.hasFocus('player', 'fire-rush') ? RUSH_BODY_SPEED : 2;
   }
 
   /** The npc's equivalent; null when the kit has no say (so the arena's own chain decides). */
   getNpcSpeedMult(): number | null {
     if (this.npcNova) return 0;
-    return this.npcFlameBodyActive ? 2 : null;
+    if (!this.npcFlameBodyActive) return null;
+    return this.arena.hasFocus('npc', 'fire-rush') ? RUSH_BODY_SPEED : 2;
   }
 
   isSupernovaActive(owner: 'player' | 'npc'): boolean {
@@ -380,6 +416,7 @@ export class FireKit {
     if (this.hudG) { this.hudG.destroy(); this.hudG = null; }
     if (this.groundG) { this.groundG.destroy(); this.groundG = null; }
     this.flamePools = [];
+    this.rushTrail = { player: { until: 0, x: 0, y: 0 }, npc: { until: 0, x: 0, y: 0 } };
     this.meltPoolAccum = 0;
     this.boozePuddles = [];
     this.boozeWade.clear();
@@ -396,8 +433,8 @@ export class FireKit {
     this.npcNova = null;
 
     // Fire Mastery
-    if (this.burningBodyWreath) { this.burningBodyWreath.destroy(); this.burningBodyWreath = null; }
-    this.burningBodyTickAccum = 0;
+    this.blazingHits.clear();
+    this.blazingLockUntil.clear();
     this.heatwaveLastCastAt = 0;
     for (const w of this.heatwaves) for (const r of w.rects) r.destroy();
     this.heatwaves = [];
@@ -416,6 +453,8 @@ export class FireKit {
     this.updateFireballTrails(delta);
     // Owner-agnostic: pools, booze and beams outlive the frame either side set them down on.
     this.updateFlamePools(time, delta);
+    this.updateRushTrail('player', isPlayerFire, time);
+    this.updateRushTrail('npc', isNpcFire, time);
     this.updateBooze(time, delta);
     this.updateNova(this.playerNova, time, delta);
     this.updateNova(this.npcNova, time, delta);
@@ -469,9 +508,10 @@ export class FireKit {
         visual.destroy();
         // Ash: a fatter charge over a wider blast, and it bites its owner 25% harder.
         const ash = this.arena.hasPerk('player', 'fire-ash');
-        const radius = Math.round(220 * (ash ? ASH_RANGE_MULT : 1));
+        const radius = splashOf(player, Math.round(220 * (ash ? ASH_RANGE_MULT : 1)));
         this.arena.dealFlameNukeDamage(fx, fy, radius, this.scaled('player', ash ? 100 : 80));
         this.igniteBooze('player', fx, fy, radius);
+        this.leaveBurningGround('player', fx, fy, radius);
         if (Phaser.Math.Distance.Between(fx, fy, player.x, player.y) <= radius) {
           player.applySelfDamage(ash ? 100 : 80);
           this.arena.showFloatingText(player.x, player.y - 28, '🔥 Self-Dmg!', '#ff4400');
@@ -484,30 +524,13 @@ export class FireKit {
         this.arena.showFloatingText(fx, fy - 28, '💥 Flame Charge!', '#ff6600');
       }
 
-      // Fire Mastery — Burning Body: always-on passive while mastery is enabled
+      // Fire Mastery — Blazing Blasts: watch every enemy's incoming damage.
       if (this.arena.masteryActive) {
-        if (!this.burningBodyWreath) {
-          // Sits under the Flame Body wreath (depth 2) so the two read as one bonfire.
-          this.burningBodyWreath = new FireWreath(scene, this.pcol, 40, 0.85, 2, 8);
+        for (const t of this.arena.enemies) {
+          if (!t.active || this.blazingWatched.has(t)) continue;
+          this.blazingWatched.add(t);
+          t.on('damaged', (amount: number) => this.onBlazingHit(t, amount));
         }
-        this.burningBodyWreath.update(delta, player.x, player.y, player.alpha);
-        this.burningBodyTickAccum += delta;
-        if (this.burningBodyTickAccum >= 500) {
-          this.burningBodyTickAccum -= 500;
-          for (const t of this.arena.enemies) {
-            if (!t.active || t.hp <= 0) continue;
-            if (Phaser.Math.Distance.Between(player.x, player.y, t.x, t.y) <= 50) {
-              t.takeDamage(this.scaled('player', 3), { fireDot: true });
-              this.arena.spawnHitFlash(t.x, t.y, this.pcol(FIRE.ember));
-              this.pfx.embers(t.x, t.y, 2, { speed: 70, size: 2.6, life: 380 });
-            }
-          }
-        }
-        this.arena.clearPlayerDots();
-      } else if (this.burningBodyWreath) {
-        this.burningBodyWreath.destroy();
-        this.burningBodyWreath = null;
-        this.burningBodyTickAccum = 0;
       }
 
       // Fire Mastery — Heatwave projectiles and the Exposed / molten fire chain
@@ -676,6 +699,7 @@ export class FireKit {
         const dashStartY = player.y;
         const dashed = player.castAbility('flame-dash', playerCtx);
         if (dashed) this.playerAvatar?.play('dash', aimAngle);
+        if (dashed) this.startRushTrail('player');
         // Propulsion (E+): explosions sampled along the dash — unless Alcohol has swapped every
         // explosion on the dash for booze.
         if (dashed && this.arena.hasUpgrade('e') && !this.arena.hasPerk('player', 'fire-alcohol')) {
@@ -685,14 +709,15 @@ export class FireKit {
               const t = i / 4;
               const ex = dashStartX + (player.x - dashStartX) * t;
               const ey = dashStartY + (player.y - dashStartY) * t;
+              const blastR = splashOf(player, 50);
               for (const enemy of this.arena.enemies) {
                 if (!enemy.active || enemy.hp <= 0) continue;
-                if (Phaser.Math.Distance.Between(ex, ey, enemy.x, enemy.y) <= 50) {
+                if (Phaser.Math.Distance.Between(ex, ey, enemy.x, enemy.y) <= blastR) {
                   enemy.takeDamage(this.scaled('player', Phaser.Math.Between(5, 8)));
                   this.arena.spawnHitFlash(enemy.x, enemy.y, this.pcol(FIRE.orange));
                 }
               }
-              this.pfx.explosion(ex, ey, 50, { shards: 6, smoke: 0, scorch: false, duration: 300, depth: 4 });
+              this.pfx.explosion(ex, ey, blastR, { shards: 6, smoke: 0, scorch: false, duration: 300, depth: 4 });
             });
           }
         }
@@ -981,7 +1006,7 @@ export class FireKit {
         t.moltenTickAccum += delta;
         if (t.moltenTickAccum >= 1000) {
           t.moltenTickAccum -= 1000;
-          t.takeDamage(Math.round(MOLTEN_DAMAGE_PER_SEC * t.statusDmgMult), { fireDot: true });
+          t.takeDamage(MOLTEN_DAMAGE_PER_SEC, { fireDot: true });
           this.arena.spawnHitFlash(t.x, t.y, this.arena.fireColor(t === this.arena.player ? 'npc' : 'player', 0xff9900));
         }
         this.moltenDripAccum += delta;
@@ -999,6 +1024,7 @@ export class FireKit {
   handleNpcCastId(npcCastId: string | null, time: number): void {
     const { player, npc, scene } = this.arena;
     if (!npcCastId) return;
+    if (npcCastId === 'flame-dash') this.startRushTrail('npc');
 
     // Flame body toggle for NPC
     if (npcCastId === 'flame-body') {
@@ -1137,7 +1163,7 @@ export class FireKit {
   // ── Melt: flame pools ─────────────────────────────────────────────────
 
   private dropMeltPool(owner: 'player' | 'npc', x: number, y: number): void {
-    const mine = this.flamePools.filter((p) => p.owner === owner && p.radius === MELT_POOL_RADIUS);
+    const mine = this.flamePools.filter((p) => p.owner === owner && p.baseRadius === MELT_POOL_RADIUS);
     if (mine.length >= MELT_POOL_CAP) this.flamePools.splice(this.flamePools.indexOf(mine[0]), 1);
     this.spawnFlamePool(owner, x, y, MELT_POOL_RADIUS, MELT_POOL_LIFE_MS, this.scaled(owner, 2));
   }
@@ -1148,7 +1174,7 @@ export class FireKit {
     x = Phaser.Math.Clamp(x, pad, this.arena.width - pad);
     y = Phaser.Math.Clamp(y, pad, this.arena.height - pad);
     this.flamePools.push({
-      x, y, radius, bornAt: time, expiresAt: time + lifeMs, tickAccum: 0, damage, owner,
+      x, y, radius: splashOf(this.fighterOf(owner), radius), baseRadius: radius, bornAt: time, expiresAt: time + lifeMs, tickAccum: 0, damage, owner,
       seed: Math.random() * 100,
     });
   }
@@ -1176,6 +1202,41 @@ export class FireKit {
     fx.flameJet(caster.x, caster.y, ang, 200);
     const reach = Math.min(MELT_RANGE * 0.85, Phaser.Math.Distance.Between(caster.x, caster.y, tx, ty));
     this.dropMeltPool(owner, caster.x + cos * reach, caster.y + sin * reach);
+  }
+
+  /** Burn focus: a blast leaves the ground under it alight. `radius` is the blast's, splash and all. */
+  leaveBurningGround(owner: 'player' | 'npc', x: number, y: number, radius: number): void {
+    if (!this.arena.hasFocus(owner, 'fire-burn')) return;
+    const r = radius * BURN_GROUND_SHARE;
+    this.spawnFlamePool(owner, x, y, r, BURN_GROUND_MS, this.scaled(owner, BURN_GROUND_DAMAGE));
+    // The blast radius already carries the owner's splash multiplier; don't pay it twice.
+    this.flamePools[this.flamePools.length - 1].radius = r;
+  }
+
+  private startRushTrail(owner: 'player' | 'npc'): void {
+    const f = this.fighterOf(owner);
+    if (!f || !this.arena.hasFocus(owner, 'fire-rush')) return;
+    this.rushTrail[owner] = { until: this.arena.scene.time.now + RUSH_DASH_MS, x: f.x, y: f.y };
+    this.spawnFlamePool(owner, f.x, f.y, RUSH_TRAIL_RADIUS, RUSH_TRAIL_MS, this.scaled(owner, RUSH_TRAIL_DAMAGE));
+  }
+
+  /** Rush focus: a dash, or running with Flame Body lit, lays fire along the path. */
+  private updateRushTrail(owner: 'player' | 'npc', isFire: boolean, time: number): void {
+    const f = this.fighterOf(owner);
+    const t = this.rushTrail[owner];
+    if (!isFire || !f?.active || !this.arena.hasFocus(owner, 'fire-rush')) return;
+    const lit = owner === 'player' ? this.flameBodyActive : this.npcFlameBodyActive;
+    if (!lit && time >= t.until) { t.x = f.x; t.y = f.y; return; }
+    const d = Phaser.Math.Distance.Between(t.x, t.y, f.x, f.y);
+    if (d < RUSH_TRAIL_SPACING) return;
+    // A dash covers several spacings a frame, so fill in the gap; a teleport just starts afresh.
+    const steps = d > 200 ? 1 : Math.floor(d / RUSH_TRAIL_SPACING);
+    const ox = d > 200 ? f.x : t.x, oy = d > 200 ? f.y : t.y;
+    for (let i = 1; i <= steps; i++) {
+      this.spawnFlamePool(owner, ox + (f.x - ox) * (i / steps), oy + (f.y - oy) * (i / steps),
+        RUSH_TRAIL_RADIUS, RUSH_TRAIL_MS, this.scaled(owner, RUSH_TRAIL_DAMAGE));
+    }
+    t.x = f.x; t.y = f.y;
   }
 
   private updateFlamePools(time: number, delta: number): void {
@@ -1301,7 +1362,7 @@ export class FireKit {
       this.boozePuddles.push({
         x: Phaser.Math.Clamp(x0 + (x1 - x0) * t + (Math.random() - 0.5) * 10, pad, this.arena.width - pad),
         y: Phaser.Math.Clamp(y0 + (y1 - y0) * t + (Math.random() - 0.5) * 10, pad, this.arena.height - pad),
-        radius: BOOZE_RADIUS * (0.85 + Math.random() * 0.3),
+        radius: splashOf(this.fighterOf(owner), BOOZE_RADIUS * (0.85 + Math.random() * 0.3)),
         bornAt: time + i * 50, expiresAt: time + BOOZE_LIFE_MS, ignited: false, tickAccum: 0, owner,
         seed: Math.random() * 100,
       });
@@ -1546,11 +1607,12 @@ export class FireKit {
     const seg = this.novaSegment(nova, f);
     const fx = owner === 'player' ? this.pfx : this.nfx;
     const isReplica = owner === 'npc' && this.arena.isOnline;
+    const reach = splashOf(f, NOVA_BLAST_REACH);
 
     for (const t of this.victimsOf(owner)) {
       if (!t?.active || t.hp <= 0) continue;
       const { along, perp } = this.beamLocal(nova, f, t.x, t.y);
-      if (along < -NOVA_BLAST_REACH || along > NOVA_LENGTH + NOVA_BLAST_REACH || perp > NOVA_BLAST_REACH) continue;
+      if (along < -reach || along > NOVA_LENGTH + reach || perp > reach) continue;
       t.takeDamage(this.scaled(owner, NOVA_BLAST_DAMAGE), { aoe: true });
       t.burningUntil = Math.max(t.burningUntil, time + Math.round(3000 * t.statusDurMult));
       this.arena.spawnHitFlash(t.x, t.y, this.arena.fireColor(owner, FIRE.orange));
@@ -1560,7 +1622,7 @@ export class FireKit {
     for (let i = 0; i <= steps; i++) {
       const k = i / steps;
       const ex = seg.x0 + (seg.x1 - seg.x0) * k, ey = seg.y0 + (seg.y1 - seg.y0) * k;
-      scene.time.delayedCall(i * 55, () => fx.explosion(ex, ey, 58, { shards: 10, smoke: 2, duration: 420 }));
+      scene.time.delayedCall(i * 55, () => fx.explosion(ex, ey, splashOf(f, 58), { shards: 10, smoke: 2, duration: 420 }));
     }
     for (let i = 0; i < NOVA_POOLS; i++) {
       const k = (i + 0.5) / NOVA_POOLS;
@@ -1569,7 +1631,7 @@ export class FireKit {
     // Booze along the beam goes up with it.
     for (let i = 0; i <= 4; i++) {
       const k = i / 4;
-      this.igniteBooze(owner, seg.x0 + (seg.x1 - seg.x0) * k, seg.y0 + (seg.y1 - seg.y0) * k, NOVA_BLAST_REACH);
+      this.igniteBooze(owner, seg.x0 + (seg.x1 - seg.x0) * k, seg.y0 + (seg.y1 - seg.y0) * k, reach);
     }
     fx.firePillar(seg.x1, seg.y1, 50, 180);
     fx.bloom(f.x, f.y, 110, 14);
@@ -1679,12 +1741,45 @@ export class FireKit {
   private plantCharge(
     x: number, y: number, damage: number, radius: number, fuseMs: number,
     cluster: boolean, selfHarm: boolean, owner: 'player' | 'npc', markerScale: number,
+    selfShare = ASH_SELF_SHARE,
   ): void {
     const marker = this.arena.scene.add.graphics().setDepth(3);
     this.pressureCharges.push({
       x, y, fireAt: this.arena.scene.time.now + fuseMs, fuseMs,
-      damage, radius, cluster, selfHarm, owner, marker, markerScale,
+      damage, radius: splashOf(this.fighterOf(owner), radius), cluster, selfHarm, selfShare, owner, marker, markerScale,
     });
+  }
+
+  /**
+   * Fire Mastery — Blazing Blasts. An enemy that takes 50 inside a second throws three
+   * cluster bomblets around itself. They are fire's own bombs, so they catch the caster
+   * too, for the full amount.
+   */
+  private onBlazingHit(t: Fighter, amount: number): void {
+    if (amount <= 0 || !this.arena.masteryActive || !t.active) return;
+    if (!this.arena.enemies.includes(t)) return;
+    const now = this.arena.scene.time.now;
+    if (now < (this.blazingLockUntil.get(t) ?? 0)) return;
+    let hits = this.blazingHits.get(t);
+    if (!hits) { hits = []; this.blazingHits.set(t, hits); }
+    hits.push({ t: now, dmg: amount });
+    while (hits.length && now - hits[0].t > BLAZING_WINDOW_MS) hits.shift();
+    if (hits.reduce((s, h) => s + h.dmg, 0) < BLAZING_THRESHOLD) return;
+    hits.length = 0;
+    this.blazingLockUntil.set(t, now + BLAZING_LOCKOUT_MS);
+
+    const pad = 24;
+    const spin = Math.random() * Math.PI * 2;
+    for (let i = 0; i < BLAZING_BOMBS; i++) {
+      const ang = spin + (i / BLAZING_BOMBS) * Math.PI * 2 + (Math.random() - 0.5) * 0.6;
+      const dist = BLAZING_MIN_THROW + Math.random() * (BLAZING_MAX_THROW - BLAZING_MIN_THROW);
+      const bx = Phaser.Math.Clamp(t.x + Math.cos(ang) * dist, pad, this.arena.width - pad);
+      const by = Phaser.Math.Clamp(t.y + Math.sin(ang) * dist, pad, this.arena.height - pad);
+      this.pfx.embers(t.x, t.y, 4, { angle: ang, spread: 0.22, speed: dist * 2.2, size: 2.6, life: 300, rise: 10, depth: 5 });
+      this.plantCharge(bx, by, this.scaled('player', CLUSTER_DAMAGE), CLUSTER_RADIUS,
+        CLUSTER_FUSE_MS + i * CLUSTER_STAGGER_MS, false, true, 'player', 0.72, 1);
+    }
+    this.pfx.flash(t.x, t.y, 22);
   }
 
   private updatePressureCharges(time: number): void {
@@ -1718,16 +1813,17 @@ export class FireKit {
 
     // Alcohol: the blast lights any of the thrower's spirits pooled inside it.
     this.igniteBooze(c.owner, c.x, c.y, c.radius);
+    if (c.markerScale >= 1) this.leaveBurningGround(c.owner, c.x, c.y, c.radius);
     // Ash: the thrower is not exempt. Their own sim decides — a replica's body is the peer's.
     if (c.selfHarm && !(c.owner === 'npc' && this.arena.isOnline)) {
       const self = this.fighterOf(c.owner);
       if (self?.active && self.hp > 0 && Phaser.Math.Distance.Between(c.x, c.y, self.x, self.y) <= c.radius) {
-        Fighter.asNonAllyDamage(() => self.takeDamage(Math.round(c.damage * ASH_SELF_SHARE), { selfInflicted: true }));
+        Fighter.asNonAllyDamage(() => self.takeDamage(Math.round(c.damage * c.selfShare), { selfInflicted: true }));
         this.arena.showFloatingText(self.x, self.y - 30, '🌫️ Caught in it!', '#bbaa99');
       }
     }
 
-    const big = c.radius >= PRESSURE_RADIUS;
+    const big = c.markerScale >= 1;
     fx.explosion(c.x, c.y, c.radius, {
       shards: big ? 16 : 9, smoke: big ? 3 : 1, duration: big ? 400 : 320,
     });

@@ -275,18 +275,18 @@ export const MYTH_BANTER: Record<string, BanterSet> = {
   // ── Abstract ────────────────────────────────────────────────────────────
   electricity: {
     opener: [
-      m('Electricity. The only resource bar that fills when things go badly.'),
-      f('Every point of damage you land is charge going in. Hit me. Please.'),
-      m('Bigger shots, a longer blink, a bomb sized by the meter, a revive worth the bar.'),
-      f('Built to be losing and then suddenly not. The Abstract Realm made me honest about it.'),
+      m('Electricity. A legion of one, with five spears and a dragon.'),
+      f('The spears are the polite part. Mind where they stick.'),
+      m('Every shock you carry looks for a friend. Stand alone, if you can.'),
+      f('The first one tickles. It is the hundredth I train for.'),
     ],
     mid: [
       m('A thought that was never meant to be weather. That is what the Abstract ones are.'),
-      f('Weather is thought in a hurry. Watch the bar, storyteller.'),
+      f('Weather is thought in a hurry. Watch the sky, storyteller.'),
     ],
     closer: [
       m('Every storm discharges. Then it is just rain.'),
-      f('One discharge. The whole bar. Then we talk about rain.'),
+      f('One dragon. The whole sky. Then we talk about rain.'),
     ],
   },
   slime: {

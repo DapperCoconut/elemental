@@ -43,7 +43,7 @@ const clampPt = (ctx: ItemScriptCtx, x: number, y: number): Pt => ({
 export const SLUMBER_ITEMS: IsleItemDef[] = [
   // Charms.
   {
-    id: CHARM_BELL, name: 'Fold-Gate Sheep Bell', emoji: '🔔', kind: 'charm', price: 260, isle: ISLE,
+    id: CHARM_BELL, name: 'Fold-Gate Sheep Bell', emoji: '🔔', kind: 'item', price: 260, isle: ISLE,
     flavor: 'The little bell off the sheepfold gate. Every dream-sheep in the court knows it and comes when it rings.',
     script: CHARM_BELL,
     scriptText: [
@@ -52,7 +52,7 @@ export const SLUMBER_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_BOTTLE, name: 'Corked Breath', emoji: '🍾', kind: 'charm', price: 420, isle: ISLE,
+    id: CHARM_BOTTLE, name: 'Corked Breath', emoji: '🍾', kind: 'item', price: 420, isle: ISLE,
     flavor: 'One of the King\'s breath bottles, still sealed in his wax. Nobody knows whose breath it is. It fogs when you\'re hurt.',
     script: CHARM_BOTTLE,
     scriptText: [
@@ -61,7 +61,7 @@ export const SLUMBER_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_SNUFFER, name: 'Lamplighter\'s Snuffer', emoji: '🕯️', kind: 'charm', price: 580, isle: ISLE,
+    id: CHARM_SNUFFER, name: 'Lamplighter\'s Snuffer', emoji: '🕯️', kind: 'item', price: 580, isle: ISLE,
     flavor: 'A brass cone on a long pole, for putting lamps out under the Dimming Order. It is much better at putting people out.',
     script: CHARM_SNUFFER,
     scriptText: [
@@ -70,7 +70,7 @@ export const SLUMBER_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_RIBBON, name: 'Sleepwalker\'s Ribbon', emoji: '🎀', kind: 'charm', price: 780, isle: ISLE,
+    id: CHARM_RIBBON, name: 'Sleepwalker\'s Ribbon', emoji: '🎀', kind: 'item', price: 780, isle: ISLE,
     flavor: 'Sleepwalkers on the Long Ward are tied to their bedposts with these. Cut one and it remembers the way you walked.',
     script: CHARM_RIBBON,
     scriptText: [

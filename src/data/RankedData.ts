@@ -1,3 +1,4 @@
+import { note } from '../quests/Quests';
 import { saveKey } from './Cheats';
 import * as PlayerData from './PlayerData';
 import {
@@ -127,8 +128,8 @@ export interface RankedSeries {
   losses: number;
   /** The rung the series was started on — the bot's difficulty is fixed to it. */
   step: number;
-  /** Rolled once so all three games fight the same perk. */
-  npcPerk: string | null;
+  /** Rolled once so all three games fight the same focus. */
+  npcFocus: string | null;
   /** Rolled once so all three games fight the same upgrades. */
   npcLoadout?: NpcLoadout;
 }
@@ -287,6 +288,7 @@ export function applySeriesResult(series: RankedSeries, forfeit = false): Ranked
   let shards = 0;
 
   if (won) {
+    note({ on: 'series' });
     d.streak += 1;
     d.bestStreak = Math.max(d.bestStreak, d.streak);
     let gain = tier.winRp;
@@ -425,7 +427,7 @@ export function rollBotElement(playerBans: string[]): string {
  *
  * `level` is the integer rung the rest of the game keys on — the reaction tick, lead aim,
  * the NPC loadout (3 upgrades at Hard, 4 at Expert, everything + mastery at Nightmare) and
- * the Expert+ perk roll all read it.
+ * the Expert+ focus roll all read it.
  */
 export function rankedDifficulty(step: number): DifficultyConfig {
   const s = clampStep(step);

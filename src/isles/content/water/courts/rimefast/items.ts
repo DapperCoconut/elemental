@@ -320,28 +320,28 @@ const heldBreath: ItemScriptFactory = (ctx: ItemScriptCtx): ItemScript => {
 
 export const RIMEFAST_ITEMS: IsleItemDef[] = [
   {
-    id: 'rimefast-augur-bit', name: 'Augur Bit', emoji: '🔩', kind: 'charm', price: 220, isle: 'water',
+    id: 'rimefast-augur-bit', name: 'Augur Bit', emoji: '🔩', kind: 'item', price: 220, isle: 'water',
     flavor: 'The cutting bit off Old Tom\'s best ice-auger. He swears it can smell water through a yard of ice.',
     effect: { critChance: 0.02 },
     script: 'rimefast-augur-bit',
     scriptText: ['Every 10s a hole is drilled under the foe (1.3s, ringed on the ice).', 'Still in the ring when it breaks: 12 damage, and your hits land 20% harder for 3s.'],
   },
   {
-    id: 'rimefast-icicle-tally', name: 'Icicle Tally', emoji: '🧊', kind: 'charm', price: 260, isle: 'water',
+    id: 'rimefast-icicle-tally', name: 'Icicle Tally', emoji: '🧊', kind: 'item', price: 260, isle: 'water',
     flavor: 'A whalebone tally stick from the harbour children. Every notch is somebody the Thaw-Collector missed.',
     effect: { maxHp: 8 },
     script: 'rimefast-icicle-tally',
     scriptText: ['Each hit you land hangs an icicle over the foe (max 3).', 'Go 3s without being hit and they drop: 7 damage each. Getting hit melts them.'],
   },
   {
-    id: 'rimefast-hand-warmer', name: 'Hand-Warmer Tin', emoji: '🥫', kind: 'charm', price: 340, isle: 'water',
+    id: 'rimefast-hand-warmer', name: 'Hand-Warmer Tin', emoji: '🥫', kind: 'item', price: 340, isle: 'water',
     flavor: 'A tobacco tin of banked coals, wrapped in a sock. Unlicensed. Keep it in your pocket and say nothing.',
     effect: { damageTakenMult: 0.97 },
     script: 'rimefast-hand-warmer',
     scriptText: ['Fighting within arm\'s length of the foe heats the tin; backing off cools it.', 'While it is hot, all your cooldowns run about 16% faster.'],
   },
   {
-    id: 'rimefast-skater-spur', name: "Skater's Spur", emoji: '⛸️', kind: 'charm', price: 480, isle: 'water',
+    id: 'rimefast-skater-spur', name: "Skater's Spur", emoji: '⛸️', kind: 'item', price: 480, isle: 'water',
     flavor: 'Brisa filed it from a broken blade. "Glide," she says, "don\'t stamp. The ice can hear you stamping."',
     effect: { speedMult: 1.04 },
     script: 'rimefast-skater-spur',

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Fighter } from '../../entities/Fighter';
+import { splashOf, type Fighter } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
 import { Sfx } from '../../audio';
 import type { Ability, CastContext } from '../Ability';
@@ -991,15 +991,16 @@ export class MirrorKit implements KitModule {
     if (!this.alive(f)) return;
     const from = { x: f.x, y: f.y };
     const to = this.mirrorPoint(owner);
-    this.addFx('shatter', owner, from.x, from.y, 46, 420);
-    this.addFx('reform', owner, to.x, to.y, 46, 420);
+    this.addFx('shatter', owner, from.x, from.y, splashOf(f, 46), 420);
+    this.addFx('reform', owner, to.x, to.y, splashOf(f, 46), 420);
     this.sfx(owner, 'crystal-shatter', from.x, 1, 0.7);
     this.flare(owner);
     if (!this.simulates(owner)) return;
     this.spend(owner, 'reflect', REFLECT_CD);
+    const reflectR = splashOf(f, REFLECT_R);
     for (const t of this.targetsOf(owner)) {
-      if (Math.hypot(t.x - from.x, t.y - from.y) <= REFLECT_R + this.bodyR(t)) this.hurt(owner, t, REFLECT_DMG, from.x, from.y);
-      else if (Math.hypot(t.x - to.x, t.y - to.y) <= REFLECT_R + this.bodyR(t)) this.hurt(owner, t, REFLECT_DMG, to.x, to.y);
+      if (Math.hypot(t.x - from.x, t.y - from.y) <= reflectR + this.bodyR(t)) this.hurt(owner, t, REFLECT_DMG, from.x, from.y);
+      else if (Math.hypot(t.x - to.x, t.y - to.y) <= reflectR + this.bodyR(t)) this.hurt(owner, t, REFLECT_DMG, to.x, to.y);
     }
     f.setPosition(to.x, to.y);
     (f.body as Phaser.Physics.Arcade.Body | null)?.reset(to.x, to.y);

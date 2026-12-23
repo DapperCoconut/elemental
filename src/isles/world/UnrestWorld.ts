@@ -63,7 +63,7 @@ export class UnrestWorld {
       id: `${DEALER}${this.court.id}`, name: d.name, title: 'Dark Market', look: d.look, at: spot, wander: 0,
       talks: DEALER_LINES.map((lines) => ({ lines })),
       role: { kind: 'shop', id: darkShopIdOf(this.court.id) },
-      barks: [{ lines: ['Charms. Stronger than the honest kind.', 'Everything has a price. Mine are written down.'] }],
+      barks: [{ lines: ['Items. Stronger than the honest kind.', 'Everything has a price. Mine are written down.'] }],
     };
   }
 

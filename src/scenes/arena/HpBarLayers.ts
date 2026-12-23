@@ -91,6 +91,25 @@ export const HP_BAR_LAYERS: HpBarLayer[] = [
     label: (n) => `  🔷${Math.ceil(n)}`,
   },
   {
+    // Ice's brittle health: healing parked for 30s. Shattered ice — a pale pane split into shards
+    // by dark cracks, with a lit chip on every other shard.
+    id: 'brittle',
+    place: 'pool',
+    amount: (f) => (f.brittleChunks.length > 0 ? f.brittleHp : 0),
+    paint: (g, x, y, w, h, joined) => {
+      band(g, x, y, w, h, 0x9fdcff, 0xf2fbff, joined ? 0x1d4f73 : null, 0x5aa6d6);
+      g.lineStyle(1.2, 0x1d4f73, 0.85);
+      let k = 0;
+      for (let sx = x + 6; sx < x + w - 2; sx += 11, k++) {
+        const mid = y + h * (k % 2 ? 0.35 : 0.6);
+        g.beginPath(); g.moveTo(sx, y); g.lineTo(sx + 3, mid); g.lineTo(sx - 1, y + h); g.strokePath();
+        g.beginPath(); g.moveTo(sx + 3, mid); g.lineTo(Math.min(x + w - 1, sx + 8), mid + (k % 2 ? 3 : -3)); g.strokePath();
+        if (k % 2 === 0) g.fillStyle(0xffffff, 0.7).fillTriangle(sx + 4, y + 2, sx + 8, y + 2, sx + 5, y + h * 0.4);
+      }
+    },
+    label: (n) => `  🧊${Math.ceil(n)}`,
+  },
+  {
     id: 'weak',
     place: 'bonus',
     amount: (f) => f.weakHp,

@@ -1036,6 +1036,83 @@ export class LifeFx extends FxBase {
     g.fillCircle(x, y, 2.4);
   }
 
+  /** Kettle: the sprout's fire turned to steam — a pale scalding puff trailing vapour. */
+  static drawSteamBolt(
+    g: Phaser.GameObjects.Graphics, tint: LifeColorFn,
+    x: number, y: number, angle: number, t: number, alpha = 1,
+  ): void {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    for (let i = 1; i <= 5; i++) {
+      const wob = Math.sin(t * 14 + i * 1.7) * 2.5;
+      g.fillStyle(tint(LIFE.white), 0.32 * alpha * (1 - i / 6));
+      g.fillCircle(x - c * i * 6 - s * wob, y - s * i * 6 + c * wob, 4.5 - i * 0.5);
+    }
+    g.fillStyle(tint(LIFE.ice), 0.35 * alpha);
+    g.fillCircle(x, y, 8);
+    g.fillStyle(tint(LIFE.white), 0.9 * alpha);
+    g.fillCircle(x, y, 4.2);
+    g.fillStyle(tint(LIFE.ember), 0.85 * alpha);
+    g.fillCircle(x + c * 1.5, y + s * 1.5, 1.8);
+  }
+
+  /**
+   * A Mushroom Colony spore flown by the kit (a merged colony): a round spore in the combo's
+   * colour — ice for Hailstorm, flame for Firecrackers, lotus for Spore Bloom — with a soft halo.
+   */
+  static drawSporeBolt(
+    g: Phaser.GameObjects.Graphics, tint: LifeColorFn,
+    x: number, y: number, color: number, t: number, alpha = 1,
+  ): void {
+    const pulse = 0.85 + Math.sin(t * 16 + x * 0.2) * 0.15;
+    g.fillStyle(tint(color), 0.22 * alpha);
+    g.fillCircle(x, y, 7.5 * pulse);
+    g.fillStyle(tint(LIFE.shroom), alpha);
+    g.fillCircle(x, y, 4.2);
+    g.fillStyle(tint(color), 0.95 * alpha);
+    g.fillCircle(x, y, 3);
+    g.fillStyle(tint(LIFE.white), 0.85 * alpha);
+    g.fillCircle(x - 1.1, y - 1.1, 1.1);
+  }
+
+  /**
+   * Cycle of Life's pinecone: a big tumbling cone of overlapping woody scales, rows staggered
+   * and shaded so it reads as a real cone at a glance.
+   */
+  static drawPinecone(
+    g: Phaser.GameObjects.Graphics, tint: LifeColorFn,
+    x: number, y: number, spin: number, alpha = 1,
+  ): void {
+    const c = Math.cos(spin), s = Math.sin(spin);
+    const P = (u: number, v: number) => ({ x: x + u * c - v * s, y: y + u * s + v * c });
+    g.fillStyle(0x000000, 0.25 * alpha);
+    g.fillEllipse(x + 2, y + 12, 18, 5);
+    // Body.
+    g.fillStyle(tint(LIFE.rot), alpha);
+    const body = P(0, 0);
+    g.fillEllipse(body.x, body.y, 20, 20);
+    // Scales: five rows tapering to the tip, alternating light and dark.
+    for (let row = 0; row < 5; row++) {
+      const u = -9 + row * 4.4;
+      const w = 9 - Math.abs(row - 1.6) * 1.9;
+      const n = row % 2 === 0 ? 3 : 2;
+      for (let k = 0; k < n; k++) {
+        const v = (k - (n - 1) / 2) * (w * 0.9);
+        const p = P(u, v);
+        const tip = P(u + 3.4, v);
+        g.fillStyle(tint(row % 2 ? LIFE.bark : LIFE.rot), alpha);
+        g.fillEllipse(p.x, p.y, 6.2, 5);
+        g.fillStyle(tint(LIFE.pollen), 0.55 * alpha);
+        g.fillCircle(tip.x, tip.y, 1.1);
+      }
+    }
+    // Stalk and a leaf still on it.
+    const st = P(-12, 0), st2 = P(-16, 1.5);
+    g.lineStyle(2, tint(LIFE.bark), alpha);
+    g.lineBetween(st.x, st.y, st2.x, st2.y);
+    g.fillStyle(tint(LIFE.leaf), alpha);
+    g.fillEllipse(st2.x, st2.y, 6, 3);
+  }
+
   /**
    * A Nightcap spore bomb in flight: a tiny capped puffball tumbling along its arc, with its
    * shadow on the ground under it so the landing spot is readable before it lands.
@@ -1109,6 +1186,92 @@ export class LifeFx extends FxBase {
     }
     g.fillStyle(tint(LIFE.sun), alpha);
     g.fillCircle(x, y + 1 + bob, 2.2);
+  }
+
+  /**
+   * Vine Swing's wall: two braided vines turning round (x,y) at `radius`, leaves riding them
+   * and a faint green skin inside — barbed with outward thorns under Thorn Guard.
+   */
+  static drawVineWall(
+    g: Phaser.GameObjects.Graphics, tint: LifeColorFn,
+    x: number, y: number, radius: number, spin: number, thorny: boolean, alpha = 1,
+  ): void {
+    const R = radius;
+    g.fillStyle(tint(LIFE.lily), 0.07 * alpha);
+    g.fillCircle(x, y, R);
+    const strands: [number, number, number, number][] = [
+      [4, LIFE.deep, 0, 1],
+      [2.4, thorny ? LIFE.thorn : LIFE.leaf, Math.PI, -1],
+    ];
+    for (const [w, col, off, dir] of strands) {
+      g.lineStyle(w, tint(col), 0.9 * alpha);
+      g.beginPath();
+      for (let i = 0; i <= 64; i++) {
+        const a = (i / 64) * TAU;
+        const rr = R + Math.sin(a * 9 + spin * 3 * dir + off) * 3.5;
+        const px = x + Math.cos(a + spin * dir) * rr;
+        const py = y + Math.sin(a + spin * dir) * rr;
+        if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+      }
+      g.strokePath();
+    }
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * TAU + spin;
+      const lx = x + Math.cos(a) * R, ly = y + Math.sin(a) * R;
+      g.fillStyle(tint(i % 3 === 0 ? LIFE.lime : LIFE.leaf), 0.95 * alpha);
+      g.fillEllipse(lx + Math.cos(a + 1.2) * 3, ly + Math.sin(a + 1.2) * 3, 7, 3.6);
+    }
+    if (!thorny) return;
+    g.fillStyle(tint(LIFE.thorn), alpha);
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * TAU + spin;
+      const bx = x + Math.cos(a) * (R + 2), by = y + Math.sin(a) * (R + 2);
+      const tx = x + Math.cos(a) * (R + 9), ty = y + Math.sin(a) * (R + 9);
+      const px = Math.cos(a + Math.PI / 2) * 2.4, py = Math.sin(a + Math.PI / 2) * 2.4;
+      g.fillTriangle(bx + px, by + py, bx - px, by - py, tx, ty);
+    }
+  }
+
+  /**
+   * A Cross-Pollinated plant: both seeds growing from one mound, their stems braided by a
+   * twisting vine in both seed colours, a halo blending the two, and a hybrid bloom on top whose
+   * petals alternate them — so every pair reads as its own plant.
+   */
+  static drawHybrid(
+    g: Phaser.GameObjects.Graphics, tint: LifeColorFn,
+    a: PlantArtType, b: PlantArtType, x: number, y: number, t: number,
+    optsA: PlantArtOpts = {}, optsB: PlantArtOpts = {}, scale = 1,
+  ): void {
+    const ca = tint(SEED_COLOR[a]);
+    const cb = tint(SEED_COLOR[b]);
+    const pulse = 0.5 + 0.5 * Math.sin(t * 1.8);
+    g.fillStyle(ca, 0.1 + 0.06 * pulse);
+    g.fillCircle(x - 6 * scale, y - 6 * scale, 26 * scale);
+    g.fillStyle(cb, 0.1 + 0.06 * (1 - pulse));
+    g.fillCircle(x + 7 * scale, y - 4 * scale, 24 * scale);
+    for (const [col, ph] of [[ca, 0], [cb, Math.PI]] as [number, number][]) {
+      g.lineStyle(2.2 * scale, col, 0.9);
+      g.beginPath();
+      for (let i = 0; i <= 12; i++) {
+        const k = i / 12;
+        const px = x + Math.sin(k * Math.PI * 3 + ph + t * 1.2) * 5 * scale;
+        const py = y + 12 * scale - k * 30 * scale;
+        if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+      }
+      g.strokePath();
+    }
+    LifeFx.drawPlant(g, tint, b, x + 11 * scale, y + 2 * scale, t + 0.9, { scale: 0.76 * scale, ...optsB });
+    LifeFx.drawPlant(g, tint, a, x - 9 * scale, y, t, { scale: 0.9 * scale, ...optsA });
+    const bx = x + Math.sin(t * 1.2) * 2 * scale, by = y - 22 * scale + Math.sin(t * 2.1) * 1.2;
+    for (let k = 0; k < 6; k++) {
+      const ang = t * 0.7 + (k / 6) * TAU;
+      g.fillStyle(k % 2 ? ca : cb, 0.95);
+      g.fillEllipse(bx + Math.cos(ang) * 4 * scale, by + Math.sin(ang) * 4 * scale, 5.5 * scale, 3.4 * scale);
+    }
+    g.fillStyle(tint(LIFE.pollen), 1);
+    g.fillCircle(bx, by, 2 * scale);
+    g.fillStyle(tint(LIFE.white), 0.8);
+    g.fillCircle(bx - 0.6, by - 0.6, 0.8 * scale);
   }
 
   /**

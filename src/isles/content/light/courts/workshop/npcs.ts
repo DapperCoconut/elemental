@@ -43,7 +43,7 @@ export const WORKSHOP_NPCS: NpcDef[] = [
         when: PRINCE,
         lines: [
           'The Prince\'s armature is standing in the atelier with its lens covered in a cloth. A CLOTH. Shade!',
-          'Half the yard\'s gone to look at it. I\'m selling more than I have all year. Tinker\'s charms, three a body.',
+          'Half the yard\'s gone to look at it. I\'m selling more than I have all year. Tinker\'s items, three a body.',
         ],
       },
       {
@@ -62,7 +62,7 @@ export const WORKSHOP_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: PRINCE, lines: ['Candles, soon. Somebody find me candles.', 'Three charms a body!'] },
+      { when: PRINCE, lines: ['Candles, soon. Somebody find me candles.', 'Three items a body!'] },
       { lines: ['Springs, gears, glass!', 'Spare parts for spare hands.', 'Lens-cloths, three for a coin.', 'Nothing that casts shade.'] },
     ],
   },

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Fighter } from '../../entities/Fighter';
+import { splashOf, type Fighter } from '../../entities/Fighter';
 import type { Projectile } from '../../combat/Projectile';
 import { Sfx } from '../../audio';
 import { clearDebuffs, hasDebuff, stripBuffs } from '../../combat/StatusEffects';
@@ -330,10 +330,10 @@ export class CorrosionKit implements KitModule {
   }
 
   /** Every Corrosion hit on a fighter goes through here — and only on the sim that decides it. */
-  private hurt(owner: Owner, t: Fighter, dmg: number, x: number, y: number): void {
+  private hurt(owner: Owner, t: Fighter, dmg: number, x: number, y: number, dot = false): void {
     if (!this.simulates(owner) || !this.alive(t) || dmg <= 0) return;
     t.lastDamageOwner = owner;
-    t.takeDamage(Math.max(1, Math.round(dmg)), { source: this.fighter(owner), sourceX: x, sourceY: y });
+    t.takeDamage(Math.max(1, Math.round(dmg)), { source: this.fighter(owner), sourceX: x, sourceY: y, dot });
   }
 
   /** Shove a body over `ms` (only the machine that owns the body moves it). */
@@ -719,16 +719,17 @@ export class CorrosionKit implements KitModule {
     const body = this.owns(f) && this.alive(f);
     switch (kind) {
       case 'destroy': {
-        this.blasts.push({ owner, x: f.x, y: f.y, r: DESTROY_R, born: now, seed: Math.random() * TAU });
+        const r = splashOf(this.fighter(owner), DESTROY_R);
+        this.blasts.push({ owner, x: f.x, y: f.y, r, born: now, seed: Math.random() * TAU });
         this.sfx(owner, 'geyser', f.x, 1.1, 0.5);
         if (this.simulates(owner)) {
           for (const t of this.targetsOf(owner)) {
             if (t === f || t === this.fighter(owner)) continue;
-            if (Math.hypot(t.x - f.x, t.y - f.y) <= DESTROY_R + this.bodyR(t)) this.hurt(owner, t, DESTROY_DMG, f.x, f.y);
+            if (Math.hypot(t.x - f.x, t.y - f.y) <= r + this.bodyR(t)) this.hurt(owner, t, DESTROY_DMG, f.x, f.y);
           }
-          this.api.notifyAoe(f.x, f.y, DESTROY_R, owner, DESTROY_DMG);
+          this.api.notifyAoe(f.x, f.y, r, owner, DESTROY_DMG);
           for (const m of [...this.mines]) {
-            if (m.owner === owner && Math.hypot(m.x - f.x, m.y - f.y) <= DESTROY_R + MINE_R) this.detonate(m);
+            if (m.owner === owner && Math.hypot(m.x - f.x, m.y - f.y) <= r + MINE_R) this.detonate(m);
           }
         }
         // It washes the enemy's own shots away too.
@@ -737,7 +738,7 @@ export class CorrosionKit implements KitModule {
           for (const obj of group.getChildren()) {
             const p = obj as Projectile;
             if (!p.active || p.isHeal || this.victimOf(p) !== owner) continue;
-            if (Math.hypot(p.x - f.x, p.y - f.y) > DESTROY_R) continue;
+            if (Math.hypot(p.x - f.x, p.y - f.y) > r) continue;
             p.setActive(false).setVisible(false);
             (p.body as Phaser.Physics.Arcade.Body | null)?.stop();
           }
@@ -831,16 +832,17 @@ export class CorrosionKit implements KitModule {
     const i = this.mines.indexOf(m);
     if (i < 0) return;
     this.mines.splice(i, 1);
-    this.blasts.push({ owner: m.owner, x: m.x, y: m.y, r: MINE_BLAST_R, born: this.now, seed: m.seed });
+    const r = splashOf(this.fighter(m.owner), MINE_BLAST_R);
+    this.blasts.push({ owner: m.owner, x: m.x, y: m.y, r, born: this.now, seed: m.seed });
     Sfx.playAt('explosion-medium', m.x, { volume: 0.55, rate: 0.85 });
     this.api.scene.cameras.main.shake(120, 0.005);
     if (this.simulates(m.owner)) {
       for (const t of this.targetsOf(m.owner)) {
-        if (Math.hypot(t.x - m.x, t.y - m.y) > MINE_BLAST_R + this.bodyR(t)) continue;
+        if (Math.hypot(t.x - m.x, t.y - m.y) > r + this.bodyR(t)) continue;
         this.hurt(m.owner, t, MINE_DMG, m.x, m.y);
         this.push(t, Math.atan2(t.y - m.y, t.x - m.x), 70, 260);
       }
-      this.api.notifyAoe(m.x, m.y, MINE_BLAST_R, m.owner, MINE_DMG);
+      this.api.notifyAoe(m.x, m.y, r, m.owner, MINE_DMG);
       if (relay && m.owner === 'player') this.send(`crx-mx:${m.id}`);
     }
   }
@@ -927,7 +929,7 @@ export class CorrosionKit implements KitModule {
       }
       if (now >= w.nextTick) {
         w.nextTick += WHIRL_TICK_MS;
-        for (const v of w.victims) this.hurt(owner, v.f, WHIRL_DMG, w.cx, w.cy);
+        for (const v of w.victims) this.hurt(owner, v.f, WHIRL_DMG, w.cx, w.cy, true);
       }
       if (now >= w.endAt) this.endWhirl(owner, w);
     }

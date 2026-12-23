@@ -3,7 +3,7 @@ import { ArmGesture, BaseAvatar, ColorFn } from '../elements/kits/ElementVisuals
 import { elementBodyTexture, makeElementAvatar } from '../elements/kits/ElementAvatars';
 import { makeSkinAvatar } from '../elements/kits/skins/SkinAvatars';
 import { getSkinDef, skinColor } from '../data/Skins';
-import { equippedSkin, skinnedColorFn } from './AbilityPreview';
+import { equippedFocus, equippedSkin, focusedPair, skinnedColorFn } from './AbilityPreview';
 
 /**
  * A live character portrait: the element's real fighter body with its real rig standing on
@@ -53,6 +53,12 @@ export class ElementPortrait {
        * hold the skin an achievement awards. `null` forces the element's own look.
        */
       skinId?: string | null;
+      /** Cut the picture to this outline (screen coordinates) instead of the box: slanted panels. */
+      mask?: Phaser.Geom.Point[];
+      /** Which way the fighter looks. Without it the eyes wander. */
+      look?: 'left' | 'right';
+      /** Where the feet are, as a fraction of the box's height. */
+      foot?: number;
     },
   ) {
     const { x, y, w, h, depth } = opts;
@@ -63,14 +69,15 @@ export class ElementPortrait {
 
     this.maskGfx = scene.add.graphics();
     this.maskGfx.fillStyle(0xffffff, 1);
-    this.maskGfx.fillRect(x - w / 2, y - h / 2, w, h);
+    if (opts.mask) this.maskGfx.fillPoints(opts.mask, true, true);
+    else this.maskGfx.fillRect(x - w / 2, y - h / 2, w, h);
     this.maskGfx.setVisible(false);
     this.container.setMask(this.maskGfx.createGeometryMask());
 
     // Stand the character low in the frame: the rig's crown extras (plumes, crowns, halos)
     // climb ~40px and would otherwise be the first thing the mask cuts off.
     this.footX = (w / scale) / 2;
-    this.footY = (h / scale) * 0.62;
+    this.footY = (h / scale) * (opts.foot ?? 0.62);
 
     this.build();
 
@@ -89,13 +96,14 @@ export class ElementPortrait {
    */
   static bake(
     scene: Phaser.Scene, key: string,
-    opts: { elementId: string; mastered: boolean; w: number; h: number; scale: number },
+    opts: { elementId: string; mastered: boolean; w: number; h: number; scale: number; skinId?: string | null; look?: 'left' | 'right'; foot?: number },
   ): string {
     if (scene.textures.exists(key)) return key;
     const RES = 2;
     const p = new ElementPortrait(scene, {
       x: -4000, y: -4000, w: opts.w, h: opts.h,
       elementId: opts.elementId, mastered: opts.mastered, depth: 0, scale: opts.scale,
+      skinId: opts.skinId, look: opts.look, foot: opts.foot,
     });
     try {
       // A few ticks put the hands, eyes and mastered silhouette where they rest.
@@ -110,6 +118,27 @@ export class ElementPortrait {
     }
     return key;
   }
+
+  /** Slide the whole box (rig and mask) to a new centre, for rooms that pan. */
+  moveTo(x: number, y: number): void {
+    if (this.destroyed) return;
+    const { w, h } = this.opts;
+    this.container.setPosition(x - w / 2, y - h / 2);
+    this.maskGfx.setPosition(x - this.opts.x, y - this.opts.y);
+  }
+
+  /** Swell the picture about a point and slide it, mask and all, so it moves as one with the panel it stands in. */
+  setView(px: number, py: number, scale: number, dx = 0, dy = 0): void {
+    if (this.destroyed) return;
+    const { x, y, w, h } = this.opts, base = this.opts.scale ?? 0.78;
+    this.container.setPosition(px + (x - w / 2 - px) * scale + dx, py + (y - h / 2 - py) * scale + dy).setScale(base * scale);
+    this.maskGfx.setPosition(px * (1 - scale) + dx, py * (1 - scale) + dy).setScale(scale);
+  }
+
+  setDepth(d: number): void { if (!this.destroyed) this.container.setDepth(d); }
+
+  /** Off screen: stop drawing and stop animating. */
+  setShown(on: boolean): void { if (!this.destroyed) this.container.setVisible(on); }
 
   /** A one-shot flourish — the grid fires one when the pointer enters the card. */
   poke(gesture: ArmGesture = 'raise'): void {
@@ -130,7 +159,7 @@ export class ElementPortrait {
     if (bodyTex) {
       this.capture(() => {
         const body = this.scene.add.image(this.footX, this.footY, bodyTex).setDepth(5);
-        const bt = skin?.bodyTint;
+        const bt = this.opts.skinId === undefined ? focusedPair(equippedFocus(elementId), skin?.bodyTint) : skin?.bodyTint;
         if (bt) body.setTintFill(bt[0], bt[0], bt[1], bt[1]);
         return body;
       });
@@ -147,7 +176,7 @@ export class ElementPortrait {
   }
 
   private step(deltaMs: number): void {
-    if (this.destroyed || !this.avatar) return;
+    if (this.destroyed || !this.avatar || !this.container.visible) return;
     this.elapsed += deltaMs;
 
     // Avatars build a private Fx in their constructor that this class never sees, and its
@@ -157,7 +186,8 @@ export class ElementPortrait {
       const a = this.avatar!;
       // A slow glance across the frame. Facing barely moves the hands (they orbit on their
       // own), so this reads almost entirely in the eyes, which is the point.
-      a.setFacing(Math.sin(this.elapsed / 1600) * 1.25 - Math.PI / 12);
+      const { look } = this.opts, sway = Math.sin(this.elapsed / 1600);
+      a.setFacing(look ? (look === 'left' ? Math.PI : 0) + sway * 0.3 : sway * 1.25 - Math.PI / 12);
       a.setMastered(this.opts.mastered);
       if (this.elapsed >= this.nextIdleAt) {
         // Alternate so a row of five cards never falls into lockstep.

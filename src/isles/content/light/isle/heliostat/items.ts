@@ -195,13 +195,13 @@ export const HELIOSTAT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-heliostat-heliograph', name: 'Pocket Heliograph', emoji: '🪞', kind: 'charm', isle: 'light', sell: 260,
+    id: 'charm-heliostat-heliograph', name: 'Pocket Heliograph', emoji: '🪞', kind: 'item', isle: 'light', sell: 260,
     flavor: 'A signalling mirror in a brass case. The lens-keepers flashed each other with it across the rails, in a code nobody bleached ever learned.',
     script: 'charm-heliostat-heliograph',
     scriptText: ['Cast E facing the foe within 340px: a flash deals 6 and dazzles them (stun 0.5s). Every 10s.'],
   },
   {
-    id: 'charm-heliostat-pawl', name: 'Ratchet Pawl', emoji: '⚙️', kind: 'charm', isle: 'light', sell: 280,
+    id: 'charm-heliostat-pawl', name: 'Ratchet Pawl', emoji: '⚙️', kind: 'item', isle: 'light', sell: 280,
     flavor: 'Knocked off the Sun Chain\'s ratchet. For twenty-two years it did not let go of anything. It is ready to.',
     script: 'charm-heliostat-pawl', effect: { damageTakenMult: 0.98 },
     scriptText: ['Each 24 damage taken winds a click (max 3). Your next cast releases them: −1.2s cooldown and 6 damage within 220px, per click.'],

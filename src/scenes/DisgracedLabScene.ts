@@ -1,8 +1,7 @@
+import { note } from '../quests/Quests';
 import Phaser from 'phaser';
 import * as PlayerData from '../data/PlayerData';
-import { ABSTRACT_ELEMENT_IDS, ABSTRACT_ELEMENT_UNLOCK_MAP } from '../data/AbstractElements';
-import { findDivinePerkRecipe } from '../data/DivinePerks';
-import { PerkDef } from '../data/Perks';
+import { ABSTRACT_ELEMENT_UNLOCK_MAP } from '../data/AbstractElements';
 import {
   UNSTABLE_BASE_IDS, UNSTABLE_FAULT_TEXT, UnstableRecipe,
   getUnstableRecipe, readUnstableSockets,
@@ -12,7 +11,7 @@ import {
   Bounty, getBounties, msUntilBountyRefresh, formatCountdown,
   difficultyLabel, BOUNTY_REFRESH_COST_NUCLEI,
 } from '../data/Bounties';
-import { getMutationDef } from '../data/Mutations';
+import { mutationLabel, sortedBuild } from '../data/MutationTree';
 import {
   C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix,
   addBackButton, addButton, addChip, addHeaderBar, addTabs, addCardPlate, addPanel, addWell,
@@ -37,8 +36,8 @@ const BENCH_Y = 446;
 const VIAL_H = 58;
 
 /** Tabs, by name rather than index — the order on screen has changed once already. */
-export type DisgracedTab = 'forge' | 'synthesis' | 'bounties';
-const TABS: DisgracedTab[] = ['forge', 'synthesis', 'bounties'];
+export type DisgracedTab = 'synthesis' | 'bounties';
+const TABS: DisgracedTab[] = ['synthesis', 'bounties'];
 
 interface ElementDef { id: string; name: string; emoji: string; color: number }
 
@@ -68,12 +67,12 @@ const ABSTRACT_ELEMENTS: ElementDef[] = [
  * The Disgraced Laboratory.
  *
  * The King's own workshop, found behind the normal Lab once he is dead: the
- * same bones as upstairs, left to rot. Two things happen here — divine perks
- * are forged from one abstract and one normal element (nothing else holds
- * together), and bounty contracts are taken to pay for them.
+ * same bones as upstairs, left to rot. Two things happen here — unstable
+ * elements are synthesised with divine nuclei, and bounty contracts are taken
+ * to pay for them.
  */
 export class DisgracedLabScene extends Phaser.Scene {
-  private tab: DisgracedTab = 'forge';
+  private tab: DisgracedTab = 'synthesis';
 
   /** The cracked flask and the vials, on whichever forge tab is open. */
   private bench: LabBench | null = null;
@@ -92,7 +91,7 @@ export class DisgracedLabScene extends Phaser.Scene {
   }
 
   init(data: { tab?: DisgracedTab }): void {
-    this.tab = data?.tab ?? 'forge';
+    this.tab = data?.tab ?? 'synthesis';
     this.bench = null;
     this.ghost = null;
     this.bubble = null;
@@ -109,8 +108,7 @@ export class DisgracedLabScene extends Phaser.Scene {
 
     addHeaderBar(this, {
       title: '⚰  DISGRACED LAB',
-      subtitle: this.tab === 'forge' ? 'WHAT THE KING WAS BUILDING'
-        : this.tab === 'synthesis' ? 'TIER TWO  ·  WHAT HE COULD NOT MAKE HOLD'
+      subtitle: this.tab === 'synthesis' ? 'TIER TWO  ·  WHAT HE COULD NOT MAKE HOLD'
         : 'CONTRACTS  ·  PAID IN DIVINE NUCLEI',
       accent: DECAY,
       height: 66,
@@ -134,7 +132,6 @@ export class DisgracedLabScene extends Phaser.Scene {
       x: cx, y: 92, tabW: 122, tabH: 30,
       active: TABS.indexOf(this.tab),
       tabs: [
-        { label: 'PERKS', accent: DECAY },
         { label: 'SYNTHESIS', accent: UNSTABLE },
         { label: 'BOUNTIES', accent: C.gold },
       ],
@@ -146,8 +143,7 @@ export class DisgracedLabScene extends Phaser.Scene {
       align: 'center', letterSpacing: 0.5, lineSpacing: 4,
     }).setOrigin(0.5).setDepth(DEPTH.content + 5);
 
-    if (this.tab === 'forge') this.buildForgeTab(width, height, cx);
-    else if (this.tab === 'synthesis') this.buildSynthesisTab(width, height, cx);
+    if (this.tab === 'synthesis') this.buildSynthesisTab(width, height, cx);
     else this.buildBountiesTab(width, height, cx);
   }
 
@@ -217,7 +213,7 @@ export class DisgracedLabScene extends Phaser.Scene {
       fontSize: '9px', fontFamily: FONT_DISPLAY, color: hex(mix(C.corrupt, 0xffffff, 0.3)), letterSpacing: 3,
     }).setOrigin(0.5).setDepth(DEPTH.content);
     if (abstract.length === 0) {
-      this.add.text(rackLeft + rackW / 2, shelfY - 30, 'None unlocked. Complete a Gauntlet.', {
+      this.add.text(rackLeft + rackW / 2, shelfY - 30, 'None unlocked. Clear the first map of a Legend.', {
         fontSize: '10px', fontFamily: FONT_UI, color: T.ghost,
       }).setOrigin(0.5).setDepth(DEPTH.content);
     } else {
@@ -488,113 +484,11 @@ export class DisgracedLabScene extends Phaser.Scene {
     }
   }
 
-  // ── Forge tab ────────────────────────────────────────────────────
-
-  private buildForgeTab(width: number, height: number, cx: number): void {
-    void height;
-    this.add.text(cx, 130, 'ONE ABSTRACT.  ONE NORMAL.  NOTHING ELSE HOLDS.', {
-      fontSize: '11px', fontFamily: FONT_DISPLAY, color: hex(mix(C.corrupt, 0xffffff, 0.35)), letterSpacing: 2,
-    }).setOrigin(0.5).setDepth(DEPTH.content);
-
-    // The sockets were typed; the flask is too. A second of the same kind is refused at the lip.
-    this.buildBench(width, 2, (id, poured) => {
-      const isAbs = ABSTRACT_ELEMENT_IDS.includes(id);
-      const hasAbs = poured.some((p) => ABSTRACT_ELEMENT_IDS.includes(p));
-      const hasNormal = poured.some((p) => !ABSTRACT_ELEMENT_IDS.includes(p));
-      if (isAbs && hasAbs) return 'One abstract only. The other vial must be normal.';
-      if (!isAbs && hasNormal) return 'One normal only. The other vial must be abstract.';
-      return null;
-    }, 'Flask is full. Press FORGE, or click the flask to empty it.');
-
-    this.buildForgeButton(cx, 'FORGE  ·  1 💠', C.corrupt, () => this.attemptDivineForge());
-    this.time.delayedCall(350, () => this.bubble?.say([
-      `Divine nuclei: ${PlayerData.getDivineNuclei()}. One normal vial, one abstract, then FORGE. One nucleus a perk.`,
-    ], { silent: true }));
-  }
-
   private unlockedAbstractElements(): ElementDef[] {
     const completed = PlayerData.getCompletedGauntlets();
     return ABSTRACT_ELEMENTS.filter((el) => {
       const needed = ABSTRACT_ELEMENT_UNLOCK_MAP[el.id];
       return needed ? completed.includes(needed) : false;
-    });
-  }
-
-  private nameOf(id: string): string {
-    return findElementDef(id)?.name ?? id;
-  }
-
-  /**
-   * Forge. Only a complete, correctly-typed pairing can spend a nucleus — a pairing whose
-   * perk is not understood blows up in the ghost's face but costs nothing.
-   */
-  private attemptDivineForge(): void {
-    const bench = this.bench;
-    if (!bench || bench.busy) return;
-    const [a, b] = bench.poured;
-    const say = (line: string, mood: 'thinking' | 'grumpy' = 'grumpy'): void => {
-      Sfx.play('ui-denied');
-      this.ghost?.setMood(mood, 1800);
-      this.bubble?.say([line]);
-    };
-    if (!a || !b) { say('Two vials first. One normal, one abstract.', 'thinking'); return; }
-    const recipe = findDivinePerkRecipe(a, b);
-    if (!recipe) {
-      this.bubble?.hide();
-      bench.heatThen(() => {
-        this.ghost?.blacken(1);
-        bench.explode(() => this.bubble?.say([`${this.nameOf(a)} + ${this.nameOf(b)}: not understood. No Divine Nucleus spent.`], { hold: 1200 }));
-      });
-      return;
-    }
-    if (PlayerData.isPerkUnlocked(recipe.elementId, recipe.id)) { say(`${this.nameOf(a)} + ${this.nameOf(b)} → ${recipe.name}. Already forged. Nothing spent.`, 'thinking'); return; }
-    if (!PlayerData.spendDivineNuclei(1)) { say(`That takes a Divine Nucleus. You have ${PlayerData.getDivineNuclei()}. Complete a bounty.`); return; }
-
-    PlayerData.unlockPerk(recipe.elementId, recipe.id);
-    this.divineChip.setValue(`×${PlayerData.getDivineNuclei()}`);
-    this.bubble?.hide();
-    bench.heatThen(() => {
-      this.ghost?.setMood('pleased', 3000);
-      bench.succeed(C.corrupt, () => {
-        this.showDivinePopup(recipe);
-        this.bubble?.say([`${this.nameOf(a)} + ${this.nameOf(b)} → ${recipe.name}. One Divine Nucleus spent, ${PlayerData.getDivineNuclei()} left.`], { hold: 1500 });
-      });
-    });
-  }
-
-  private showDivinePopup(perk: PerkDef): void {
-    const { width, height } = this.scale;
-    const cx = width / 2;
-    const cy = height / 2;
-    const objects: Phaser.GameObjects.GameObject[] = [];
-
-    const overlay = this.add.rectangle(cx, cy, width, height, 0x000000, 0.78).setDepth(DEPTH.overlay).setInteractive();
-    objects.push(overlay);
-
-    const g = this.add.graphics().setDepth(DEPTH.modal);
-    drawGlow(g, cx - 200, cy - 130, 400, 260, C.corrupt, 0.7, 6, 4, 14);
-    fillNotchedGradient(g, cx - 200, cy - 130, 400, 260, mix(C.plate, C.corrupt, 0.28), mix(C.void_, C.corrupt, 0.08), 1, 14, ALL_CORNERS, 20);
-    strokeNotched(g, cx - 200, cy - 130, 400, 260, mix(C.corrupt, 0xffffff, 0.35), 1, 2, 14, ALL_CORNERS);
-    drawOrnateRule(g, cx, cy - 46, 160, C.corrupt, 0.8);
-    objects.push(g);
-
-    objects.push(this.add.text(cx, cy - 92, '💠  DIVINE PERK FORGED', {
-      fontSize: '17px', fontFamily: FONT_DISPLAY, color: hex(mix(C.corrupt, 0xffffff, 0.6)), letterSpacing: 2,
-    }).setOrigin(0.5).setDepth(DEPTH.modalContent));
-    objects.push(this.add.text(cx, cy - 12, `${perk.emoji}  ${perk.name.toUpperCase()}`, {
-      fontSize: '25px', fontFamily: FONT_DISPLAY, color: T.bright,
-    }).setOrigin(0.5).setDepth(DEPTH.modalContent));
-    objects.push(this.add.text(cx, cy + 26, perk.description, {
-      fontSize: '12px', fontFamily: FONT_UI, color: T.normal, align: 'center', wordWrap: { width: 340 }, lineSpacing: 4,
-    }).setOrigin(0.5, 0).setDepth(DEPTH.modalContent));
-
-    const btn = addButton(this, {
-      x: cx, y: cy + 100, w: 160, h: 40, label: 'CONTINUE', accent: C.corrupt, variant: 'solid', fontSize: 14, depth: DEPTH.modalContent,
-      onClick: () => {
-        for (const o of objects) o.destroy();
-        btn.destroy();
-        this.bench?.reset();
-      },
     });
   }
 
@@ -681,6 +575,7 @@ export class DisgracedLabScene extends Phaser.Scene {
       if (fault === 'incomplete') { say('Three vials first. Two base, one abstract.', 'thinking'); return; }
       // A legal-looking mix that will not hold goes off on the bench. Nothing is spent.
       this.bubble?.hide();
+      note({ on: 'explode', grave: true });
       bench.heatThen(() => {
         this.ghost?.blacken(1);
         bench.explode(() => this.bubble?.say([`${UNSTABLE_FAULT_TEXT[fault].replace(/\n/g, ' ')} Nothing spent.`], { hold: 1200 }));
@@ -906,11 +801,10 @@ export class DisgracedLabScene extends Phaser.Scene {
         fontSize: '10px', fontFamily: FONT_UI, color: T.ghost,
       }).setOrigin(0.5).setDepth(DEPTH.content + 1);
     } else {
-      b.mutationIds.forEach((id, i) => {
-        const def = getMutationDef(id);
-        this.add.text(x, modTop + 10 + i * 19, def ? `${def.emoji} ${def.name.toUpperCase()}` : id, {
+      [mutationLabel(b.mutationIds, 0), ...sortedBuild(b.mutationIds).slice(0, 2).map((n) => `${n.emoji} ${n.name.toUpperCase()}`)].forEach((line, i) => {
+        this.add.text(x, modTop + 10 + i * 19, line, {
           fontSize: '10px', fontFamily: FONT_DISPLAY,
-          color: done ? T.ghost : T.normal, letterSpacing: 0.5,
+          color: done ? T.ghost : i === 0 ? T.gold : T.normal, letterSpacing: 0.5,
         }).setOrigin(0.5).setDepth(DEPTH.content + 1);
       });
     }

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { BaseAvatar, ColorFn, GfxSink } from '../elements/kits/ElementVisuals';
 import { getSkinDef, SkinDef, skinColor } from '../data/Skins';
+import { FocusDef, focusPair, focusTint, getFocusById } from '../data/Focuses';
 import { makeSkinAvatar } from '../elements/kits/skins/SkinAvatars';
 import * as PlayerData from '../data/PlayerData';
 import { C } from './Theme';
@@ -22,10 +23,23 @@ export function equippedSkin(elementId: string): SkinDef | undefined {
 }
 
 /** The `palette` half of a skin, as the `ColorFn` every `Fx` and avatar takes. */
-export function skinnedColorFn(elementId: string): ColorFn {
+export function skinnedColorFn(elementId: string, focus: FocusDef | undefined = equippedFocus(elementId)): ColorFn {
   const def = equippedSkin(elementId);
-  if (!def?.palette && !def?.remap) return (c) => c;
-  return (base) => skinColor(def, base);
+  const skin: ColorFn = def?.palette || def?.remap ? (base) => skinColor(def, base) : (c) => c;
+  return focus ? (base) => focusTint(focus, skin(base)) : skin;
+}
+
+/** The focus this element fights with, if any: menus wear its tint just as the arena does. */
+export function equippedFocus(elementId: string): FocusDef | undefined {
+  return getFocusById(PlayerData.getEquippedFocus(elementId));
+}
+
+/** A two-tone body or shot repaint: the skin's turned to the focus's hue, or the focus's own. */
+export function focusedPair(
+  focus: FocusDef | undefined, skin: readonly [number, number] | undefined,
+): readonly [number, number] | undefined {
+  if (!focus) return skin;
+  return skin ? [focusTint(focus, skin[0]), focusTint(focus, skin[1])] : focusPair(focus);
 }
 
 /**
@@ -214,6 +228,8 @@ export class AbilityPreviewBox {
       bodyTexture?: string;
       /** The player's equipped skin, so the showcase stages the character they actually play. */
       skin?: SkinDef;
+      /** The focus whose colours it wears, over any skin. */
+      focus?: FocusDef;
       /**
        * Mastery switched on for this element. Rigs have a distinct mastered look (skins have
        * one per form), and the arena drives it off the same flag.
@@ -316,7 +332,7 @@ export class AbilityPreviewBox {
               .setDepth(5);
             // A skin that draws a whole new silhouette repaints the ball of raw element
             // underneath it, so anything peeking past the new body still reads as the skin.
-            const bt = this.opts.skin?.bodyTint;
+            const bt = focusedPair(this.opts.focus, this.opts.skin?.bodyTint);
             if (bt) body.setTintFill(bt[0], bt[0], bt[1], bt[1]);
             return body;
           });
@@ -393,7 +409,7 @@ export class AbilityPreviewBox {
     const spr = this.capture(() => this.scene.add.image(o.from.x, o.from.y, o.texture).setDepth(6));
     // Projectile repaint. `projectileTextures` narrows which of the element's shots a skin
     // recolours; absent or empty means all of them.
-    const pt = this.opts.skin?.projectileTint;
+    const pt = focusedPair(this.opts.focus, this.opts.skin?.projectileTint);
     const only = this.opts.skin?.projectileTextures;
     if (pt && (!only || only.length === 0 || only.includes(o.texture))) {
       spr.setTintFill(pt[0], pt[0], pt[1], pt[1]);

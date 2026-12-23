@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter, DamageOpts } from '../../entities/Fighter';
+import { Fighter, DamageOpts, splashOf } from '../../entities/Fighter';
 import { TroopBody } from '../../entities/TroopBody';
 import { Projectile } from '../../combat/Projectile';
 import { graftBoost, graftDamageMult, graftStacks, GRAFT_HP_MULT, GRAFT_MAX_STACKS } from '../../combat/SummonGraft';
@@ -921,12 +921,13 @@ export class EmotionKit {
     this.finishMuster(owner);
     s.planted = { x, y: y + 14, at: this.now, called: 0, seed: Math.random() * 99 };
     this.avatar(owner)?.play('slam');
-    this.fx(owner).slam(x, y + 14, SLAM_R);
+    const slamR = splashOf(f, SLAM_R);
+    this.fx(owner).slam(x, y + 14, slamR);
     this.sfx(owner, 'stone-slam', x, 0.8, 1);
     this.sfx(owner, 'quake', x, 1, 0.7);
     this.api.scene.cameras?.main?.shake(180, 0.006);
     for (const t of this.targetsOf(owner)) {
-      if (this.dist(x, y, t.x, t.y) - this.bodyR(t) <= SLAM_R) this.hit(owner, t, SLAM_DMG, { aoe: true });
+      if (this.dist(x, y, t.x, t.y) - this.bodyR(t) <= slamR) this.hit(owner, t, SLAM_DMG, { aoe: true });
     }
     this.relay(owner, `emx-slam:${Math.round(x)}:${Math.round(y)}:${this.netSeq++}`);
   }

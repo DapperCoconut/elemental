@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import { Projectile } from '../../combat/Projectile';
 import { graftBoost, graftDamageMult, graftStacks, GRAFT_HP_MULT, GRAFT_MAX_STACKS } from '../../combat/SummonGraft';
@@ -50,6 +50,7 @@ export interface CrystalNode {
   resumeVx?: number;          // velocity to resume once the orbit ends
   resumeVy?: number;
   hasOrbited?: boolean;       // already locked onto an enemy once — can't attach again
+  attuneStatic?: boolean;     // R+ on a crystal that was standing still: it turns to the aim but never launches
 }
 
 export interface CrystalPortalGate {
@@ -93,6 +94,9 @@ export interface CrystalArenaApi {
   readonly elementId: string;
   readonly npcElementId: string;
   hasUpgrade(slot: string): boolean;
+  /** The opponent's upgrades (online handshake or a Hard+ bot loadout). */
+  hasNpcUpgrade(slot: string): boolean;
+  spawnDamageNumber(x: number, y: number, amount: number): void;
   hasPerk(owner: 'player' | 'npc', perkId: string): boolean;
   /** Skins: maps a crystal visual color through the owner's skin. */
   crystalColor(owner: 'player' | 'npc', base: number): number;
@@ -140,6 +144,8 @@ interface CrystalShredder {
   carried: Fighter[];
   /** Last time it went through a portal, so it cannot bounce straight back through. */
   lastPortalTime: number;
+  /** Atune has re-cut it: bigger, more blades, harder hits, violet. Once per chakram. */
+  attuned: boolean;
 }
 
 // ── CrystalKit ────────────────────────────────────────────────────────────
@@ -193,6 +199,7 @@ export class CrystalKit {
     frozenUntil?: number;        // Atune: stopped in place until this timestamp, then launches at attuneOwner's cursor/target
     attuneOwner?: 'player' | 'npc';
     bounceCount?: number;        // Mastery: how many times this shard has bounced off a wall or crystal
+    resonating?: boolean;        // Resonance: currently passing through the player (fires once per pass)
   }>();
   // Targets already pierced by a given kite, so a single pass can't multi-tick the same enemy
   private kitePierceHitSets = new Map<Projectile, Set<Fighter>>();
@@ -202,7 +209,6 @@ export class CrystalKit {
   private resonanceSpeedUntil = -99999;              // Resonance passive: 3x speed window
   private shredders: CrystalShredder[] = [];         // Crystal Shredder bindable (player + Trick of the Light minis)
   private shredderLastCastAt = -Infinity;
-  private shredderRelaunchRequested = false;         // Atune (R) requests an idle shredder be relaunched at the cursor
   private npcShredderLastCastAt = -Infinity;         // the bot's own chakram clock
   /**
    * Fighters a chakram just carried through the owner's portal, and until when. The gate
@@ -210,6 +216,8 @@ export class CrystalKit {
    * through a portal would end in the portal blowing up on arrival.
    */
   private portalGrace = new Map<Fighter, number>();
+  /** An enemy a gate has just thrown back can't be caught by a gate again until this time. */
+  private portalStunReadyAt = new Map<Fighter, number>();
 
   constructor(private arena: CrystalArenaApi) {
     this.pcol = (base) => arena.crystalColor('player', base);
@@ -309,7 +317,11 @@ export class CrystalKit {
     }
   }
 
-  getPortalSpeedBuffUntil(): number { return this.crystalPortalSpeedBuffUntil; }
+  /** Move-speed multiplier from a recent portal teleport: +35% with F+ Portal Boost, +20% without. */
+  getPortalSpeedMult(time: number): number {
+    if (time >= this.crystalPortalSpeedBuffUntil) return 1;
+    return this.arena.hasUpgrade('f') ? 1.35 : 1.2;
+  }
   getNpcCrystalNodeCount(): number { return this.npcCrystalNodes.length; }
 
   reset(): void {
@@ -349,8 +361,8 @@ export class CrystalKit {
     this.shredders = [];
     this.shredderLastCastAt = -Infinity;
     this.npcShredderLastCastAt = -Infinity;
-    this.shredderRelaunchRequested = false;
     this.portalGrace.clear();
+    this.portalStunReadyAt.clear();
   }
 
   handleInput(time: number, pointer: Phaser.Input.Pointer, mouseX: number, mouseY: number): void {
@@ -448,7 +460,8 @@ export class CrystalKit {
         node.circlingUntil = undefined; node.circlingRadius = undefined; node.circlingAngle = undefined;
         node.vx = node.resumeVx ?? 0; node.vy = node.resumeVy ?? 0;
         node.resumeVx = undefined; node.resumeVy = undefined;
-        node.moving = true;
+        // A crystal that was standing still when it locked on stays where the orbit leaves it.
+        node.moving = node.vx !== 0 || node.vy !== 0;
       }
 
       // R+ Lattice Lace: paused, pointing at the owner's aim, until it redirects and launches
@@ -457,6 +470,13 @@ export class CrystalKit {
         const aimY = node.attuneOwner === 'player' ? mouseY : player.y;
         node.angleRad = Math.atan2(aimY - node.y, aimX - node.x);
         if (time < node.attuneFrozenUntil) continue;
+        if (node.attuneStatic) {
+          // R+ on a standing crystal: it keeps the heading it turned to and stays put.
+          node.attuneFrozenUntil = undefined;
+          node.attuneOwner = undefined;
+          node.attuneStatic = undefined;
+          continue;
+        }
         const adx = aimX - node.x, ady = aimY - node.y;
         const alen = Math.hypot(adx, ady) || 1;
         const speed = node.attuneSpeed ?? 100.5;
@@ -485,11 +505,14 @@ export class CrystalKit {
           node.y = Phaser.Math.Clamp(node.y, 10, H - 10);
           node.vx = 0; node.vy = 0; node.moving = false;
         }
-        // R+ Lattice Lace: an attuned crystal that reaches an enemy orbits them a while —
-        // but only the first time; once it's orbited once it just flies through afterward.
-        if (node.attuned && node.moving && !node.hasOrbited) {
-          const target = node.owner === 'player' ? npc : player;
-          if (target.active && target.hp > 0 && Phaser.Math.Distance.Between(node.x, node.y, target.x, target.y) <= ATTUNE_HIT_R) {
+      }
+      // R+ Lattice Lace: an attuned crystal — moving or standing — that an enemy touches orbits
+      // them a while, but only the first time; once it's orbited once it just flies through.
+      if (node.attuned && !node.hasOrbited && node.attuneFrozenUntil === undefined) {
+        const target = node.owner === 'player' ? npc : player;
+        if (target.active && target.hp > 0) {
+          const cp = this.closestPointOnMirror(node, target.x, target.y);
+          if (Phaser.Math.Distance.Between(cp.x, cp.y, target.x, target.y) <= ATTUNE_HIT_R) {
             node.circling = true;
             node.hasOrbited = true;
             node.circlingUntil = time + ATTUNE_ORBIT_MS;
@@ -497,7 +520,7 @@ export class CrystalKit {
             node.circlingAngle = Math.atan2(node.y - target.y, node.x - target.x);
             node.resumeVx = node.vx; node.resumeVy = node.vy;
             node.vx = 0; node.vy = 0;
-            this.arena.showFloatingText(node.x, node.y - 16, '💎 LOCKED ON', '#cc88ff');
+            this.fx(node.owner).glint(node.x, node.y, 44, 9, ATTUNED_TONES, node.angleRad);
           }
         }
       }
@@ -549,7 +572,7 @@ export class CrystalKit {
       gate.gfx.clear();
       CrystalFx.drawPortal(
         gate.gfx, this.col(gate.owner), tonesFor(gate.owner),
-        gate.x, gate.y, 18, time / 1000, gate.hue, gate.owner === 'player' ? 1 : 0.75,
+        gate.x, gate.y, 26, time / 1000, gate.hue, gate.owner === 'player' ? 1 : 0.75,
       );
     }
 
@@ -642,29 +665,25 @@ export class CrystalKit {
       }
     }
 
-    // NPC touching player portal → collapse portals and stun NPC 2s
+    // An enemy touching a player portal is thrown back by it: damaged and stunned 2s. The gate
+    // holds. Each enemy can only be caught again once the stun has worn off and a beat passed.
     if (this.arena.elementId === 'crystal' && this.crystalPortals.some((p) => p.owner === 'player')) {
       const playerPortals = this.crystalPortals.filter((p) => p.owner === 'player');
-      let portalTriggered = false;
-      // A chakram delivering the npc through the gate is not an intrusion.
-      const spared = this.isCarried(npc) || time < (this.portalGrace.get(npc) ?? -Infinity);
-      for (const gate of playerPortals) {
-        if (spared) break;
-        if (Phaser.Math.Distance.Between(npc.x, npc.y, gate.x, gate.y) <= 25) {
-          portalTriggered = true; break;
-        }
-      }
-      if (portalTriggered) {
-        // The gates collapse into the intruder rather than simply vanishing.
-        for (const p of playerPortals) {
-          this.pfx.shatter(p.x, p.y, 70, { shards: 12, dust: 2, duration: 420, tones: CLEAR_TONES });
-          p.gfx.destroy(); p.label.destroy();
-        }
-        this.crystalPortals = this.crystalPortals.filter((p) => p.owner !== 'player');
-        npc.earthStunnedUntil = Math.max(npc.earthStunnedUntil, time + 2000);
-        this.arena.showFloatingText(npc.x, npc.y - 30, '💥 STUNNED', '#aa44ff');
-        this.pfx.bloom(npc.x, npc.y, 44, 12, 9, ATTUNED_TONES);
-        scene.cameras.main.shake(220, 0.006);
+      for (const foe of this.arena.enemies) {
+        if (!foe.active || foe.hp <= 0) continue;
+        // A chakram delivering them through the gate is not an intrusion.
+        if (this.isCarried(foe) || time < (this.portalGrace.get(foe) ?? -Infinity)) continue;
+        if (time < (this.portalStunReadyAt.get(foe) ?? -Infinity)) continue;
+        const gate = playerPortals.find((g) => Phaser.Math.Distance.Between(foe.x, foe.y, g.x, g.y) <= 25);
+        if (!gate) continue;
+        this.portalStunReadyAt.set(foe, time + 3500);
+        foe.takeDamage(CrystalKit.PORTAL_INTRUDER_DMG);
+        this.arena.spawnDamageNumber(foe.x, foe.y - 28, CrystalKit.PORTAL_INTRUDER_DMG);
+        foe.earthStunnedUntil = Math.max(foe.earthStunnedUntil, time + 2000);
+        // The gate flares and spits a burst of light into the intruder.
+        this.pfx.ring(gate.x, gate.y, 10, 70, gate.hue, 420, 4, 6);
+        this.pfx.bloom(foe.x, foe.y, 44, 12, 9, ATTUNED_TONES);
+        scene.cameras.main.shake(160, 0.004);
       }
     }
 
@@ -736,14 +755,9 @@ export class CrystalKit {
           const proj = go as Projectile;
           if (!proj.active || proj.isFromPlayer) continue;
           if (Phaser.Math.Distance.Between(proj.x, proj.y, cx, cy) <= 20) {
-            cl.hp -= proj.damage;
             proj.setActive(false).setVisible(false);
-            if (cl.hp <= 0) {
-              // An illusion doesn't die — it comes apart into the facets it was made of.
-              this.pfx.shatter(cx, cy, 56, { shards: 10, dust: 1, duration: 340, tones: CLEAR_TONES });
-              cl.sprite.destroy(); cl.hpBar.destroy(); cl.hpBg.destroy(); cl.dirIndicator.destroy();
-              this.crystalClones.splice(ci, 1);
-            }
+            (proj.body as Phaser.Physics.Arcade.Body | null)?.stop();
+            this.damageClone(this.crystalClones, ci, 'player', cx, cy, proj.damage);
             break;
           }
         }
@@ -773,14 +787,9 @@ export class CrystalKit {
           const proj = go as Projectile;
           if (!proj.active || !proj.isFromPlayer) continue;
           if (Phaser.Math.Distance.Between(proj.x, proj.y, cx, cy) <= 20) {
-            cl.hp -= proj.damage;
             proj.setActive(false).setVisible(false);
-            if (cl.hp <= 0) {
-              // An illusion doesn't die — it comes apart into the facets it was made of.
-              this.nfx.shatter(cx, cy, 56, { shards: 10, dust: 1, duration: 340, tones: NPC_TONES });
-              cl.sprite.destroy(); cl.hpBar.destroy(); cl.hpBg.destroy(); cl.dirIndicator.destroy();
-              this.npcCrystalClones.splice(ci, 1);
-            }
+            (proj.body as Phaser.Physics.Arcade.Body | null)?.stop();
+            this.damageClone(this.npcCrystalClones, ci, 'npc', cx, cy, proj.damage);
             break;
           }
         }
@@ -817,9 +826,11 @@ export class CrystalKit {
           if (!proj.active || !proj.isFromPlayer || proj.texture.key !== 'proj-crystal-kite') continue;
           const st = this.kiteState.get(proj);
           if (!st || (st.bounceCount ?? 0) < 1) continue;
-          if (Phaser.Math.Distance.Between(proj.x, proj.y, player.x, player.y) <= RESONANCE_R) {
-            proj.setActive(false).setVisible(false);
-            (proj.body as Phaser.Physics.Arcade.Body).stop();
+          const inside = Phaser.Math.Distance.Between(proj.x, proj.y, player.x, player.y) <= RESONANCE_R;
+          // The shard passes straight through and keeps flying; it resonates once per pass.
+          if (!inside) { st.resonating = false; continue; }
+          if (!st.resonating) {
+            st.resonating = true;
             this.resonanceSpeedUntil = time + 200;
             this.arena.spawnHitFlash(player.x, player.y, CRYSTAL.magenta);
             // Absorbing your own shard reads as the body drinking the light back in.
@@ -934,10 +945,11 @@ export class CrystalKit {
       st.frozenUntil = now + 2000;
       st.attuneOwner = owner;
     }
-    // R+ Lattice Lace: also pause & redirect any currently-moving (E+) crystal nodes
+    // R+ Lattice Lace: every crystal is attuned. Moving ones pause and are redirected at the aim;
+    // standing ones turn to face it but stay where they are.
     if (rUpgrade) {
       for (const node of this.crystalNodes) {
-        if (!node.moving || node.circling) continue;
+        if (node.circling) continue;
         if (!node.attuned) {
           node.attuned = true;
           node.attuneSpeed = (Math.hypot(node.vx, node.vy) || 134) * 0.75;
@@ -947,6 +959,7 @@ export class CrystalKit {
         }
         node.attuneFrozenUntil = now + 2000;
         node.attuneOwner = 'player';
+        node.attuneStatic = !node.moving;
         node.vx = 0; node.vy = 0;
       }
     }
@@ -959,10 +972,11 @@ export class CrystalKit {
     this.fx(owner2).glint(src.x, src.y, 60, 10, tonesFor(owner2));
     this.arena.showFloatingText(src.x, src.y - 30, '💎 ATUNE', '#88eeff');
 
-    // Mastery — Crystal Shredder: Atune also launches any idle shredder back at the cursor
-    if (isPlayer && this.arena.masteryActive && this.shredders.length > 0) {
-      this.shredderRelaunchRequested = true;
-    }
+    // Mastery — Crystal Shredder: Atune re-cuts every chakram of the caster's (bigger, more and
+    // harder violet blades) and sends each one — parked or still flying — at the aim point.
+    const aimX = isPlayer ? (this.aimX || player.x) : player.x;
+    const aimY = isPlayer ? (this.aimY || player.y) : player.y;
+    for (const sh of this.shredders) if (sh.owner === owner) this.atuneShredder(sh, aimX, aimY);
   }
 
   placeCrystalPortal(isPlayer: boolean, tx: number, ty: number): void {
@@ -1010,6 +1024,13 @@ export class CrystalKit {
     }
   }
 
+  /** Clone stations in "faces-up" local space: Q+ is a three-clone shield ahead, base two at the flanks. */
+  private static cloneOffsets(shield: boolean): Array<{ x: number; y: number }> {
+    return shield
+      ? [{ x: 0, y: -50 }, { x: -40, y: -30 }, { x: 40, y: -30 }]
+      : [{ x: -58, y: 0 }, { x: 58, y: 0 }];
+  }
+
   activateCrystalTrick(isPlayer: boolean): void {
     const { player, npc, scene } = this.arena;
     if (isPlayer) {
@@ -1018,9 +1039,7 @@ export class CrystalKit {
       this.crystalTrickEnd = scene.time.now + 12000;
       // Base offsets in "player-faces-up" local space (y-up = forward)
       // Q+: 3 forward-shield clones; base: 2 side-flanking clones
-      const baseOffsets = this.arena.hasUpgrade('q')
-        ? [{ x: 0, y: -50 }, { x: -40, y: -30 }, { x: 40, y: -30 }]
-        : [{ x: -58, y: 0 }, { x: 58, y: 0 }];
+      const baseOffsets = CrystalKit.cloneOffsets(this.arena.hasUpgrade('q'));
       const cx = player.x, cy = player.y;
       // Both arms thrust up and hold — the ultimate calls the duplicates into being.
       this.playerAvatar?.play('raise', 0, 900);
@@ -1043,7 +1062,7 @@ export class CrystalKit {
       const ncx = npc.x, ncy = npc.y;
       this.npcAvatar?.play('raise', 0, 900);
       this.nfx.bloom(ncx, ncy, 60, 14, 6, NPC_TONES);
-      for (const off of [{ x: -58, y: 0 }, { x: 58, y: 0 }]) {
+      for (const off of CrystalKit.cloneOffsets(this.arena.hasNpcUpgrade('q'))) {
         const hpBg = scene.add.rectangle(ncx, ncy - 28, 30, 4, 0x333333).setDepth(12).setVisible(false);
         const hpBar = scene.add.rectangle(ncx - 15, ncy - 28, 30, 4, 0x44aaff).setDepth(13).setOrigin(0, 0.5).setVisible(false);
         const spr = scene.add.graphics().setDepth(11).setPosition(ncx, ncy);
@@ -1058,6 +1077,35 @@ export class CrystalKit {
   getClonePositions(isPlayer: boolean): Array<{ x: number; y: number }> {
     const list = isPlayer ? this.crystalClones : this.npcCrystalClones;
     return list.filter(cl => cl.sprite?.active && cl.hp > 0).map(cl => ({ x: cl.sprite.x, y: cl.sprite.y }));
+  }
+
+  /**
+   * A mirage clone takes a hit out of its health pool — real damage, shown as a number, from
+   * any source. Returns true when the clone came apart (it is removed from `list`).
+   */
+  private damageClone(list: CrystalClone[], idx: number, side: 'player' | 'npc', cx: number, cy: number, amount: number): boolean {
+    const cl = list[idx];
+    if (!cl || amount <= 0) return false;
+    cl.hp -= amount;
+    this.arena.spawnDamageNumber(cx, cy - 30, Math.round(amount));
+    this.fx(side).glint(cx, cy, 26, 11, tonesFor(side));
+    if (cl.hp > 0) return false;
+    // An illusion doesn't die — it comes apart into the facets it was made of.
+    this.fx(side).shatter(cx, cy, 56, { shards: 10, dust: 1, duration: 340, tones: tonesFor(side) });
+    cl.sprite.destroy(); cl.hpBar.destroy(); cl.hpBg.destroy(); cl.dirIndicator.destroy();
+    list.splice(idx, 1);
+    return true;
+  }
+
+  /** Any AoE (`dealAoeDamageFromOwner`) also catches the other side's mirage clones. */
+  notifyAoe(x: number, y: number, radius: number, damage: number, attacker: 'player' | 'npc'): void {
+    const side: 'player' | 'npc' = attacker === 'player' ? 'npc' : 'player';
+    const list = side === 'player' ? this.crystalClones : this.npcCrystalClones;
+    const owner = side === 'player' ? this.arena.player : this.arena.npc;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const cx = owner.x + list[i].offsetX, cy = owner.y + list[i].offsetY;
+      if (Phaser.Math.Distance.Between(x, y, cx, cy) <= radius + 14) this.damageClone(list, i, side, cx, cy, damage);
+    }
   }
 
   // ── Diamond Shard (kite) helpers ────────────────────────────────────────
@@ -1119,7 +1167,7 @@ export class CrystalKit {
   // Moving-mirror bounce: instead of leaving lingering mines behind, blast the area
   // immediately — big radius, big damage, no persistent object left on the field.
   private spawnAoeBlast(x: number, y: number, owner: 'player' | 'npc'): void {
-    const RADIUS = 85, DAMAGE = 18;
+    const RADIUS = splashOf(owner === 'player' ? this.arena.player : this.arena.npc, 85), DAMAGE = 18;
     const targets = owner === 'player' ? this.arena.enemies : [this.arena.player];
     for (const tgt of targets) {
       if (!tgt.active || tgt.hp <= 0) continue;
@@ -1329,6 +1377,7 @@ export class CrystalKit {
 
   // ── Crystal Mastery: Crystal Shredder ───────────────────────────────────
 
+  private static readonly PORTAL_INTRUDER_DMG = 10;
   private static readonly SHREDDER_SPEED = 260;
   private static readonly SHREDDER_COOLDOWN_MS = 14000;
   private static readonly SHREDDER_MAIN_SHARDS = 12;
@@ -1349,9 +1398,10 @@ export class CrystalKit {
     return Math.min(1, (time - this.shredderLastCastAt) / CrystalKit.SHREDDER_COOLDOWN_MS);
   }
 
-  /** The Shredder runs on the attuned (violet) palette, so it never reads as a stray mirror. */
-  private shredderTones(owner: 'player' | 'npc'): CrystalTones {
-    return owner === 'player' ? ATTUNED_TONES : NPC_TONES;
+  /** A fresh chakram is clear crystal; one Atune has re-cut runs violet (the attuned palette). */
+  private shredderTones(owner: 'player' | 'npc', attuned = false): CrystalTones {
+    if (attuned) return ATTUNED_TONES;
+    return owner === 'player' ? CLEAR_TONES : NPC_TONES;
   }
 
   private tryCastShredder(time: number, mouseX: number, mouseY: number): void {
@@ -1465,6 +1515,7 @@ export class CrystalKit {
       owner,
       carried: [],
       lastPortalTime: -99999,
+      attuned: false,
     });
   }
 
@@ -1479,7 +1530,7 @@ export class CrystalKit {
     // A fighter already riding another chakram stays with that one.
     if (this.isCarried(t)) return;
     s.carried.push(t);
-    const tones = this.shredderTones(s.owner);
+    const tones = this.shredderTones(s.owner, s.attuned);
     this.fx(s.owner).glint(t.x, t.y, s.radius * 2.2, 11, tones, s.angle);
     this.fx(s.owner).shards(t.x, t.y, 6, { spread: Math.PI, speed: 120, size: 2.4, life: 360, fall: 24, depth: 10, tones });
     this.arena.showFloatingText(t.x, t.y - 34, '🔷 CAUGHT', '#cc88ff');
@@ -1490,7 +1541,7 @@ export class CrystalKit {
     for (const t of s.carried) {
       if (!t.active) continue;
       (t.body as Phaser.Physics.Arcade.Body | null)?.setVelocity(0, 0);
-      this.fx(s.owner).dust(t.x, t.y, 4, s.radius, 8, this.shredderTones(s.owner));
+      this.fx(s.owner).dust(t.x, t.y, 4, s.radius, 8, this.shredderTones(s.owner, s.attuned));
     }
     s.carried = [];
   }
@@ -1522,7 +1573,7 @@ export class CrystalKit {
       const gate = gates[pi];
       if (Phaser.Math.Distance.Between(s.x, s.y, gate.x, gate.y) > 22) continue;
       const other = gates[1 - pi];
-      const tones = this.shredderTones(s.owner);
+      const tones = this.shredderTones(s.owner, s.attuned);
       this.fx(s.owner).translate(gate.x, gate.y, other.x, other.y, 6, tones);
       s.x = other.x; s.y = other.y;
       s.lastPortalTime = time;
@@ -1540,33 +1591,46 @@ export class CrystalKit {
     }
   }
 
-  private updateShredders(time: number, delta: number, mouseX: number, mouseY: number): void {
-    if (this.shredders.length === 0) { this.shredderRelaunchRequested = false; return; }
-
-    if (this.shredderRelaunchRequested) {
-      for (const s of this.shredders) {
-        if (s.moving || s.owner !== 'player') continue;
-        const rdx = mouseX - s.x, rdy = mouseY - s.y;
-        const rlen = Math.hypot(rdx, rdy) || 1;
-        s.vx = (rdx / rlen) * CrystalKit.SHREDDER_SPEED;
-        s.vy = (rdy / rlen) * CrystalKit.SHREDDER_SPEED;
-        s.targetX = mouseX; s.targetY = mouseY;
-        s.moving = true;
-        // Anyone standing in the hub — including whoever it just set down — goes with it.
-        for (const t of this.arena.enemies) {
-          if (!t.active || t.hp <= 0) continue;
-          if (Phaser.Math.Distance.Between(s.x, s.y, t.x, t.y) <= s.radius + 10) this.grab(s, t);
-        }
-        // Atune snapping it back out is its own moment, not a silent state change.
-        this.pfx.glint(s.x, s.y, s.radius * 2.6, 10, this.shredderTones('player'), Math.atan2(rdy, rdx));
-        this.pfx.refract(s.x, s.y, mouseX, mouseY, 7, this.shredderTones('player'));
-      }
-      this.shredderRelaunchRequested = false;
+  /**
+   * Atune on a chakram: the first time it is re-cut — 40% wider, half again as many blades
+   * (every one restored) running violet, each cutting twice as hard. Every time, parked or
+   * flying, it turns toward (tx, ty) and goes there, taking anyone in its hub along.
+   */
+  private atuneShredder(s: CrystalShredder, tx: number, ty: number): void {
+    const tones = this.shredderTones(s.owner, true);
+    if (!s.attuned) {
+      s.attuned = true;
+      s.radius *= 1.4;
+      s.shardCount = Math.round(s.shardCount * 1.5);
+      s.shardsAlive = new Array(s.shardCount).fill(true);
+      this.fx(s.owner).bloom(s.x, s.y, s.radius * 1.6, s.shardCount, 9, tones);
     }
+    const rdx = tx - s.x, rdy = ty - s.y;
+    const rlen = Math.hypot(rdx, rdy);
+    if (rlen < 4) return;
+    s.vx = (rdx / rlen) * CrystalKit.SHREDDER_SPEED;
+    s.vy = (rdy / rlen) * CrystalKit.SHREDDER_SPEED;
+    s.targetX = tx; s.targetY = ty;
+    if (!s.moving) {
+      s.moving = true;
+      // Anyone standing in the hub — including whoever it just set down — goes with it.
+      const foes = s.owner === 'npc' ? [this.arena.player] : this.arena.enemies;
+      for (const t of foes) {
+        if (!t.active || t.hp <= 0) continue;
+        if (Phaser.Math.Distance.Between(s.x, s.y, t.x, t.y) <= s.radius + 10) this.grab(s, t);
+      }
+    }
+    // Atune snapping it round is its own moment, not a silent state change.
+    this.fx(s.owner).glint(s.x, s.y, s.radius * 2.6, 10, tones, Math.atan2(rdy, rdx));
+    this.fx(s.owner).refract(s.x, s.y, tx, ty, 7, tones);
+  }
+
+  private updateShredders(time: number, delta: number, mouseX: number, mouseY: number): void {
+    if (this.shredders.length === 0) return;
 
     for (let si = this.shredders.length - 1; si >= 0; si--) {
       const s = this.shredders[si];
-      const tones = this.shredderTones(s.owner);
+      const tones = this.shredderTones(s.owner, s.attuned);
       s.angle += CrystalKit.SHREDDER_ROTATE_SPEED * (delta / 1000);
 
       if (s.moving) {
@@ -1605,7 +1669,7 @@ export class CrystalKit {
         for (const t of shardTargets) {
           if (!t.active || t.hp <= 0) continue;
           if (Phaser.Math.Distance.Between(sx, sy, t.x, t.y) > CrystalKit.SHREDDER_SHARD_HIT_R) continue;
-          t.takeDamage(Math.round(2 * graftDamageMult(s)));
+          t.takeDamage(Math.round((s.attuned ? 4 : 2) * graftDamageMult(s)));
           this.arena.spawnHitFlash(t.x, t.y, CRYSTAL.prism);
           s.shardsAlive[i] = false;
           // A blade in them is a hook: while the chakram is travelling it takes them along.
@@ -1766,46 +1830,33 @@ export class CrystalKit {
 }
 
 /**
- * A mirage clone's over-head HP as a row of five cut gems (lit facets = health left, the last
- * partial gem fills bottom-up) and a prism arrowhead toward where it's facing. Painted into
- * the clone's own Graphics at its local origin, after the mirage body.
+ * A mirage clone's over-head health bar — a continuous cut-glass bar that drains with every
+ * point of damage (not a hit counter), with a glint sliding along it, and a prism arrowhead
+ * toward where it's facing. Painted into the clone's own Graphics at its local origin.
  */
 function drawCloneGauge(
   g: Phaser.GameObjects.Graphics, col: (c: number) => number, tones: CrystalTones,
   frac: number, facing: number, time: number,
 ): void {
-  const n = 5;
-  const f = Phaser.Math.Clamp(frac, 0, 1) * n;
-  const y = -29, gap = 7.5;
-  g.fillStyle(col(CRYSTAL.onyx), 0.7);
-  g.fillRoundedRect(-n * gap / 2 - 3, y - 5.5, n * gap + 6, 11, 4);
-  for (let i = 0; i < n; i++) {
-    const x = -((n - 1) * gap) / 2 + i * gap;
-    const lit = Phaser.Math.Clamp(f - i, 0, 1);
-    const diamond = (hw: number, hh: number) => {
-      g.beginPath();
-      g.moveTo(x, y - hh); g.lineTo(x + hw, y); g.lineTo(x, y + hh); g.lineTo(x - hw, y);
-      g.closePath();
-    };
-    diamond(3, 4.5);
-    g.fillStyle(col(tones.shell), 0.9);
-    g.fillPath();
-    if (lit > 0) {
-      g.fillStyle(col(tones.facet), 0.95 * lit);
-      diamond(3 * lit, 4.5 * lit);
-      g.fillPath();
-      g.fillStyle(col(tones.spark), 0.8 * lit);
-      g.fillTriangle(x - 1.6 * lit, y - 0.5, x, y - 4 * lit, x + 0.4, y - 0.5);
-    }
-    g.lineStyle(1, col(lit >= 1 ? tones.lit : tones.body), 0.9);
-    diamond(3, 4.5);
-    g.strokePath();
+  const f = Phaser.Math.Clamp(frac, 0, 1);
+  const w = 34, h = 6, x0 = -w / 2, y = -29;
+  g.fillStyle(col(CRYSTAL.onyx), 0.8);
+  g.fillRoundedRect(x0 - 2, y - h / 2 - 2, w + 4, h + 4, 3);
+  g.fillStyle(col(tones.shell), 0.9);
+  g.fillRect(x0, y - h / 2, w, h);
+  if (f > 0) {
+    g.fillStyle(col(tones.facet), 0.95);
+    g.fillRect(x0, y - h / 2, w * f, h);
+    g.fillStyle(col(tones.spark), 0.55);
+    g.fillRect(x0, y - h / 2, w * f, 2);
   }
-  // Glint sweeping along the row.
+  g.lineStyle(1, col(tones.lit), 0.9);
+  g.strokeRect(x0, y - h / 2, w, h);
+  // Glint sweeping along the filled part.
   const sweep = ((time / 900) % 1.6) - 0.3;
-  if (sweep > 0 && sweep < 1) {
-    g.fillStyle(col(CRYSTAL.white), 0.55);
-    g.fillCircle(-n * gap / 2 + sweep * n * gap, y - 1, 1.3);
+  if (sweep > 0 && sweep < f) {
+    g.fillStyle(col(CRYSTAL.white), 0.6);
+    g.fillRect(x0 + sweep * w - 1, y - h / 2, 2, h);
   }
   // Prism pointer.
   const px = Math.cos(facing) * 19, py = Math.sin(facing) * 19;

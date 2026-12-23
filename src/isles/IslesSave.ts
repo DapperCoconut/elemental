@@ -37,10 +37,12 @@ export interface IslesSlot {
   monarchs: string[];
   quests: Record<string, QuestState>;
   flags: string[];
-  /** itemId → count. Charms, artifacts and rods are owned at 1. */
+  /** itemId → count. Artifacts, relics and rods are owned at 1. */
   inv: Record<string, number>;
-  /** Equipped charms, at most `MAX_CHARMS`. */
-  charms: string[];
+  /** Worn items, at most `MAX_ITEMS`. A shop item is used up by the fight it wins; a relic never is. */
+  items: string[];
+  /** Set once a save from before items were used up has had its shop items turned into a stack. */
+  itemsV2?: boolean;
   artifact: string | null;
   /** Eaten before the next fight; consumed by it. */
   meal: string | null;
@@ -114,8 +116,10 @@ interface IslesData {
   slots: (IslesSlot | null)[];
 }
 
-export const MAX_CHARMS = 3;
+export const MAX_ITEMS = 3;
 export const SLOT_COUNT = 3;
+/** How many of a shop item an old save gets for each one it had bought for good. */
+const OLD_ITEM_STACK = 3;
 
 let cache: IslesData | null = null;
 let cacheKey = '';
@@ -147,6 +151,15 @@ function normalise(s: IslesSlot): IslesSlot {
     stats: { ...d.stats, ...(s.stats ?? {}) },
     shelf: { ...d.shelf, ...(s.shelf ?? {}) },
   };
+  // Items used to be called charms, and were bought for good. Now a win uses them up, so each becomes a stack.
+  if (!s.itemsV2) {
+    const old = (s as unknown as { charms?: string[] }).charms;
+    out.items = [...(s.items ?? old ?? [])];
+    delete (out as unknown as { charms?: string[] }).charms;
+    out.inv = { ...out.inv };
+    for (const [id, n] of Object.entries(out.inv)) if (n > 0 && isUsedUp(id)) out.inv[id] = n * OLD_ITEM_STACK;
+    out.itemsV2 = true;
+  }
   // A save that beat the King before the meteor existed: the star has fallen for it too.
   const kingDown = (out.hard ? out.shelf.flags : out.flags).includes('king-fallen');
   if (kingDown && !out.flags.includes(FLAG_STAR_FELL)) out.flags.push(FLAG_STAR_FELL);
@@ -164,7 +177,7 @@ export function freshSlot(name: string, element: string): IslesSlot {
     area: 'emberport', pos: { x: -1, y: -1 },
     coins: 60, keys: 0, orbs: 0,
     encounters: [], princes: [], monarchs: [],
-    quests: {}, flags: [], inv: {}, charms: [], artifact: null, meal: null, rod: null,
+    quests: {}, flags: [], inv: {}, items: [], itemsV2: true, artifact: null, meal: null, rod: null,
     fishLog: {}, genes: {},
     boat: { owned: null, upgrades: {}, ubers: [], uber: null },
     wastesBest: 0, waystones: ['emberport'], chests: [], hard: false,
@@ -205,7 +218,7 @@ export function deleteSlot(i: number): void {
  * The part of a slot that is *the world* rather than *the player*: what has been beaten and freed, quest
  * stages, flags, chests, where you are standing. A co-op guest walks the host's world with their own
  * pockets, so while visiting these fields come from the host's snapshot and everything else — coins, orbs,
- * keys, items, charms, genes, the boat, the element — stays the guest's own.
+ * keys, items, genes, the boat, the element — stays the guest's own.
  */
 const WORLD_KEYS = new Set<string>([
   'encounters', 'princes', 'monarchs', 'quests', 'flags', 'unrest', 'unrestClock', 'hard', 'shelf', 'chests', 'waystones', 'area', 'pos',
@@ -301,12 +314,19 @@ export function take(item: string, n = 1): boolean {
   s.inv[item] -= n;
   if (s.inv[item] <= 0) {
     delete s.inv[item];
-    s.charms = s.charms.filter((c) => c !== item || (s.inv[c] ?? 0) > 0);
+    s.items = s.items.filter((c) => c !== item);
     if (s.artifact === item) s.artifact = null;
     if (s.meal === item) s.meal = null;
   }
   persist();
   return true;
+}
+
+/** A fight was won: one of each worn shop item is spent. Returns the ids used, for the result card. */
+export function useUpItems(): string[] {
+  const used = S().items.filter((id) => isUsedUp(id) && count(id) > 0);
+  for (const id of used) take(id, 1);
+  return used;
 }
 
 export function setFlag(f: string): void {
@@ -410,12 +430,16 @@ export function logFish(id: string, size: number): void {
 let courtEncounters: (court: string) => string[] = () => [];
 let islePrinces: (isle: string) => string[] = () => [];
 let councilSeats: () => string[] = () => [];
+/** True for an item a winning fight uses up (a shop item, honest or dark — never a relic). */
+let isUsedUp: (item: string) => boolean = () => false;
 
 export function bindRegistry(r: {
   courtEncounters: (court: string) => string[];
   islePrinces: (isle: string) => string[];
   councilSeats: () => string[];
+  isUsedUp: (item: string) => boolean;
 }): void {
+  isUsedUp = r.isUsedUp;
   courtEncounters = r.courtEncounters;
   islePrinces = r.islePrinces;
   councilSeats = r.councilSeats;

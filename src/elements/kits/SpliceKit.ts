@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Fighter } from '../../entities/Fighter';
+import { splashOf, type Fighter } from '../../entities/Fighter';
 import type { Projectile } from '../../combat/Projectile';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
@@ -229,9 +229,9 @@ export class SpliceKit implements KitModule {
     return Math.hypot(px - (s.ax + ex * u), py - (s.ay + ey * u));
   }
 
-  private hurt(owner: Owner, f: Fighter, dmg: number, x: number, y: number, trueDamage = false): void {
+  private hurt(owner: Owner, f: Fighter, dmg: number, x: number, y: number, trueDamage = false, dot = false): void {
     if (!this.simulates(owner) || !this.alive(f) || dmg <= 0) return;
-    f.takeDamage(Math.max(1, Math.round(dmg)), { source: this.fighter(owner), sourceX: x, sourceY: y, trueDamage: trueDamage || undefined });
+    f.takeDamage(Math.max(1, Math.round(dmg)), { source: this.fighter(owner), sourceX: x, sourceY: y, trueDamage: trueDamage || undefined, dot });
   }
 
   private addFx(kind: Fx['kind'], x: number, y: number, bx: number, by: number, ms: number, col: number, w = 10, flag = false): void {
@@ -431,7 +431,7 @@ export class SpliceKit implements KitModule {
   }
 
   private impactRock(rock: Rock): void {
-    const r = Phaser.Math.Clamp(rock.r, ROCK_R_MIN, ROCK_R_MAX);
+    const r = splashOf(this.fighter(rock.owner), Phaser.Math.Clamp(rock.r, ROCK_R_MIN, ROCK_R_MAX));
     const dmg = Math.min(ROCK_MAX, ROCK_BASE + rock.r * ROCK_PER_R + rock.bonus);
     if (this.simulates(rock.owner)) {
       for (const e of this.targetsOf(rock.owner)) {
@@ -698,7 +698,7 @@ export class SpliceKit implements KitModule {
     while (now - s.stormTickAt >= CUTS_TICK) {
       s.stormTickAt += CUTS_TICK;
       for (const e of this.targetsOf(owner)) {
-        if (Math.hypot(e.x - c.x, e.y - c.y) <= c.r + this.bodyR(e) * 0.5) this.hurt(owner, e, (CUTS_DPS * CUTS_TICK) / 1000, e.x, e.y);
+        if (Math.hypot(e.x - c.x, e.y - c.y) <= c.r + this.bodyR(e) * 0.5) this.hurt(owner, e, (CUTS_DPS * CUTS_TICK) / 1000, e.x, e.y, false, !!s.stormZone);
       }
     }
   }
@@ -711,7 +711,7 @@ export class SpliceKit implements KitModule {
         if (this.segDist(e.x, e.y, l) > this.bodyR(e) * 0.6 + LINE_W / 2) continue;
         if (now - (l.hitAt.get(e) ?? -Infinity) < LINE_HIT_MS) continue;
         l.hitAt.set(e, now);
-        this.hurt(l.owner, e, LINE_DMG, e.x, e.y);
+        this.hurt(l.owner, e, LINE_DMG, e.x, e.y, false, true);
         this.addFx('slash', e.x - 14, e.y + 10, e.x + 14, e.y - 10, 200, this.col(l.owner), 6);
       }
     }
@@ -802,7 +802,7 @@ export class SpliceKit implements KitModule {
         glow: rock.state === 'held' ? 1 : 0, seed: rock.seed,
       });
       if (rock.state === 'held' && rock.owner === 'player') {
-        const r = Phaser.Math.Clamp(rock.r, ROCK_R_MIN, ROCK_R_MAX);
+        const r = splashOf(this.api.player, Phaser.Math.Clamp(rock.r, ROCK_R_MIN, ROCK_R_MAX));
         fx.lineStyle(1.5, this.col('player'), 0.6);
         fx.strokeCircle(rock.cx + pose.ox, rock.cy + pose.oy, r);
       }

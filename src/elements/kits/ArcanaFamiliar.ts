@@ -567,8 +567,8 @@ export class ArcanaFamiliars {
   private nukeGo(f: Fam, t: Fighter | null): void {
     const h = this.h;
     f.nukeAt = 0;
-    h.aoe(f.owner, f.x, f.y, F_NUKE_R, this.dmg(f, F_NUKE_DMG));
-    h.fx[f.owner].fire.explosion(f.x, f.y, F_NUKE_R, { shards: 20, smoke: 6 });
+    h.aoe(f.owner, f.x, f.y, h.splash(f.owner, F_NUKE_R), this.dmg(f, F_NUKE_DMG));
+    h.fx[f.owner].fire.explosion(f.x, f.y, h.splash(f.owner, F_NUKE_R), { shards: 20, smoke: 6 });
     h.fx[f.owner].fire.firePillar(f.x, f.y, 40, 140);
     h.api.scene.cameras.main.shake(220, 0.006);
     h.sfx(f.owner, 'explosion-large', f.x, 1.1, 0.55);
@@ -595,7 +595,7 @@ export class ArcanaFamiliars {
     if (this.ready(f, 'splash') && dist < 420) {
       this.spend(f, 'splash', W_SPLASH_CD);
       this.puddles.push({ owner: f.owner, x: t.x, y: t.y, until: now + W_SPLASH_MS, nextTick: now + 200, born: now });
-      h.fx[f.owner].water.splash(t.x, t.y, W_SPLASH_R, { drops: 10 });
+      h.fx[f.owner].water.splash(t.x, t.y, h.splash(f.owner, W_SPLASH_R), { drops: 10 });
       h.sfx(f.owner, 'splash', t.x, 1.1, 0.35);
       f.avatar?.play('slam', a);
       return;
@@ -783,7 +783,7 @@ export class ArcanaFamiliars {
     if (now < f.golemUntil) {
       if (now >= f.golemPunchAt && dist < E_GOLEM_R + h.bodyR(t) + 20) {
         f.golemPunchAt = now + E_GOLEM_PUNCH_MS;
-        h.aoe(f.owner, f.x + Math.cos(a) * 30, f.y + Math.sin(a) * 30, E_GOLEM_R, E_GOLEM_DMG);
+        h.aoe(f.owner, f.x + Math.cos(a) * 30, f.y + Math.sin(a) * 30, h.splash(f.owner, E_GOLEM_R), E_GOLEM_DMG);
         f.golem?.swing(Math.random() < 0.5 ? 'punch' : 'pound');
         h.fx[f.owner].earth.impact(f.x + Math.cos(a) * 40, f.y + Math.sin(a) * 40, 34, { crater: false });
         h.sfx(f.owner, 'stone-slam', f.x, 0.9, 0.45);
@@ -805,7 +805,7 @@ export class ArcanaFamiliars {
     if (this.ready(f, 'quake') && dist < 300) {
       this.spend(f, 'quake', E_QUAKE_CD);
       this.quakes.push({ owner: f.owner, x: t.x, y: t.y, until: now + E_QUAKE_MS, nextTick: now + E_QUAKE_TICK, born: now, seed: Math.random() * 10 });
-      h.fx[f.owner].earth.crater(t.x, t.y, E_QUAKE_R * 0.6);
+      h.fx[f.owner].earth.crater(t.x, t.y, h.splash(f.owner, E_QUAKE_R) * 0.6);
       h.sfx(f.owner, 'quake', t.x, 1.2, 0.45);
       f.avatar?.play('slam', a);
       // Quake is what shakes the cave's stalagmites loose.
@@ -854,9 +854,9 @@ export class ArcanaFamiliars {
     }
     if (k >= 1) {
       if (d.kind === 'flame') {
-        h.aoe(f.owner, f.x, f.y, F_DASH_R, d.dmg);
+        h.aoe(f.owner, f.x, f.y, h.splash(f.owner, F_DASH_R), d.dmg);
         h.fx[f.owner].fire.dashTrail(d.sx, d.sy, d.ex, d.ey);
-        h.fx[f.owner].fire.explosion(f.x, f.y, F_DASH_R, { shards: 6, smoke: 1 });
+        h.fx[f.owner].fire.explosion(f.x, f.y, h.splash(f.owner, F_DASH_R), { shards: 6, smoke: 1 });
       }
       f.dash = null;
     }
@@ -870,13 +870,13 @@ export class ArcanaFamiliars {
     for (let i = this.puddles.length - 1; i >= 0; i--) {
       const p = this.puddles[i];
       if (now >= p.until) { this.puddles.splice(i, 1); continue; }
-      if (now >= p.nextTick) { p.nextTick = now + W_SPLASH_TICK; h.aoe(p.owner, p.x, p.y, W_SPLASH_R, W_SPLASH_DMG); }
+      if (now >= p.nextTick) { p.nextTick = now + W_SPLASH_TICK; h.aoe(p.owner, p.x, p.y, h.splash(p.owner, W_SPLASH_R), W_SPLASH_DMG, { dot: true }); }
     }
     for (let i = this.bombs.length - 1; i >= 0; i--) {
       const b = this.bombs[i];
       if (now < b.at) continue;
-      h.aoe(b.owner, b.x, b.y, F_BOMB_R, F_BOMB_DMG);
-      h.fx[b.owner].fire.explosion(b.x, b.y, F_BOMB_R, { shards: 10, smoke: 3 });
+      h.aoe(b.owner, b.x, b.y, h.splash(b.owner, F_BOMB_R), F_BOMB_DMG);
+      h.fx[b.owner].fire.explosion(b.x, b.y, h.splash(b.owner, F_BOMB_R), { shards: 10, smoke: 3 });
       h.sfx(b.owner, 'explosion-medium', b.x, 1.2, 0.4);
       b.g.destroy();
       this.bombs.splice(i, 1);
@@ -887,8 +887,8 @@ export class ArcanaFamiliars {
       if (now < q.nextTick) continue;
       q.nextTick = now + E_QUAKE_TICK;
       for (const t of h.targetsOf(q.owner)) {
-        if (Math.hypot(t.x - q.x, t.y - q.y) > E_QUAKE_R || Math.random() > E_QUAKE_TRIP) continue;
-        h.hurt(q.owner, t, E_QUAKE_DMG, q.x, q.y);
+        if (Math.hypot(t.x - q.x, t.y - q.y) > h.splash(q.owner, E_QUAKE_R) || Math.random() > E_QUAKE_TRIP) continue;
+        h.hurt(q.owner, t, E_QUAKE_DMG, q.x, q.y, true);
         h.stun(q.owner, t, E_QUAKE_STUN);
         h.fx[q.owner].earth.grit(t.x, t.y + 12, 6);
         if (h.realms.realmOf(q.owner) === 'earth') h.realms.stalagmite(q.owner, t.x + (Math.random() - 0.5) * 50, t.y + (Math.random() - 0.5) * 50);
@@ -910,7 +910,7 @@ export class ArcanaFamiliars {
     for (let i = this.drops.length - 1; i >= 0; i--) {
       const d = this.drops[i];
       if (now < d.at) continue;
-      h.aoe(d.owner, d.x, d.y, W_RAIN_R, W_RAIN_DMG);
+      h.aoe(d.owner, d.x, d.y, h.splash(d.owner, W_RAIN_R), W_RAIN_DMG);
       h.fx[d.owner].water.dropImpact(d.x, d.y, 12);
       this.drops.splice(i, 1);
     }
@@ -1093,21 +1093,21 @@ export class ArcanaFamiliars {
     for (const p of this.puddles) {
       const k = Math.min(1, (now - p.born) / 200) * Math.min(1, (p.until - now) / 400);
       gg.fillStyle(0x0066bb, 0.35 * k);
-      gg.fillEllipse(p.x, p.y, W_SPLASH_R * 2, W_SPLASH_R * 1.3);
+      gg.fillEllipse(p.x, p.y, this.h.splash(p.owner, W_SPLASH_R) * 2, this.h.splash(p.owner, W_SPLASH_R) * 1.3);
       gg.lineStyle(2, 0x88ddff, 0.6 * k);
-      gg.strokeEllipse(p.x, p.y, W_SPLASH_R * 2 * (0.8 + 0.2 * Math.sin(t * 5)), W_SPLASH_R * 1.3 * (0.8 + 0.2 * Math.sin(t * 5)));
+      gg.strokeEllipse(p.x, p.y, this.h.splash(p.owner, W_SPLASH_R) * 2 * (0.8 + 0.2 * Math.sin(t * 5)), this.h.splash(p.owner, W_SPLASH_R) * 1.3 * (0.8 + 0.2 * Math.sin(t * 5)));
     }
     for (const q of this.quakes) {
       const k = Math.min(1, (q.until - now) / 500);
       gg.lineStyle(2.4, 0x1c1409, 0.8 * k);
       for (let i = 0; i < 7; i++) {
         const a = q.seed + (i / 7) * Math.PI * 2;
-        const m = E_QUAKE_R * (0.5 + 0.1 * Math.sin(i * 3 + q.seed));
+        const m = this.h.splash(q.owner, E_QUAKE_R) * (0.5 + 0.1 * Math.sin(i * 3 + q.seed));
         gg.lineBetween(q.x, q.y, q.x + Math.cos(a) * m, q.y + Math.sin(a) * m);
-        gg.lineBetween(q.x + Math.cos(a) * m, q.y + Math.sin(a) * m, q.x + Math.cos(a + 0.3) * E_QUAKE_R, q.y + Math.sin(a + 0.3) * E_QUAKE_R);
+        gg.lineBetween(q.x + Math.cos(a) * m, q.y + Math.sin(a) * m, q.x + Math.cos(a + 0.3) * this.h.splash(q.owner, E_QUAKE_R), q.y + Math.sin(a + 0.3) * this.h.splash(q.owner, E_QUAKE_R));
       }
       gg.lineStyle(1.5, 0xccaa66, 0.5 * k);
-      gg.strokeCircle(q.x, q.y, E_QUAKE_R);
+      gg.strokeCircle(q.x, q.y, this.h.splash(q.owner, E_QUAKE_R));
     }
     for (const b of this.bombs) bombMarker(b.g, ID, b.x, b.y, (now - b.born) / F_BOMB_FUSE, 1);
     for (const d of this.drops) {
@@ -1155,7 +1155,7 @@ export class ArcanaFamiliars {
       if (f.nukeAt > 0) {
         const k = 1 - (f.nukeAt - now) / F_NUKE_CHANNEL;
         ag.lineStyle(3, 0xff6600, 0.8);
-        ag.strokeCircle(f.x, f.y, F_NUKE_R * (1 - k) + 20);
+        ag.strokeCircle(f.x, f.y, this.h.splash(f.owner, F_NUKE_R) * (1 - k) + 20);
         ag.fillStyle(0xffdd33, 0.2 + 0.3 * k);
         ag.fillCircle(f.x, f.y, 14 + 10 * k);
       }

@@ -258,7 +258,7 @@ const repeat: ItemScriptFactory = (ctx) => {
 
 export const CAVERN_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_CONCH, name: 'Echo Conch', emoji: '🐚', kind: 'charm', price: 480, isle: ISLE,
+    id: CHARM_CONCH, name: 'Echo Conch', emoji: '🐚', kind: 'item', price: 480, isle: ISLE,
     flavor: 'A pink-lipped conch from the ringing pool. Hold it to your ear and you hear the last thing you said, twice.',
     script: CHARM_CONCH,
     scriptText: [
@@ -266,7 +266,7 @@ export const CAVERN_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_SHELL, name: 'Answering Shell', emoji: '🦪', kind: 'charm', price: 680, isle: ISLE,
+    id: CHARM_SHELL, name: 'Answering Shell', emoji: '🦪', kind: 'item', price: 680, isle: ISLE,
     flavor: 'A cockle the size of a fist, nacre inside. The cave-folk keep one by the door to catch what the Tuners say.',
     effect: { damageTakenMult: 0.97 },
     script: CHARM_SHELL,
@@ -276,7 +276,7 @@ export const CAVERN_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_FERMATA, name: 'Fermata Pin', emoji: '📍', kind: 'charm', price: 880, isle: ISLE,
+    id: CHARM_FERMATA, name: 'Fermata Pin', emoji: '📍', kind: 'item', price: 880, isle: ISLE,
     flavor: 'A bronze pin in the shape of a pause mark. Brother Cantle gives them to the children who learn to wait for the beat.',
     script: CHARM_FERMATA,
     scriptText: [
@@ -285,7 +285,7 @@ export const CAVERN_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_JAR, name: 'Glowworm Jar', emoji: '🫙', kind: 'charm', price: 1120, isle: ISLE,
+    id: CHARM_JAR, name: 'Glowworm Jar', emoji: '🫙', kind: 'item', price: 1120, isle: ISLE,
     flavor: 'Six glowworms in a stoppered jar, fed on cave-midge. Their silk is sticky enough to hold a bat.',
     effect: { maxHp: 5 },
     script: CHARM_JAR,

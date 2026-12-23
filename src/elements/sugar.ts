@@ -1,57 +1,56 @@
 import { Element } from './Element';
 import { Ability, CastContext } from './Ability';
-import type { SugarKit } from './kits/SugarKit';
+import type { PainKit } from './kits/PainKit';
 import { ownerOf } from './kits/KitModule';
 
-const kit = (ctx: CastContext): SugarKit => ctx.kit<SugarKit>('sugar');
+const kit = (ctx: CastContext): PainKit => ctx.kit<PainKit>('sugar');
 
 /**
- * Sugar — a combo street brawler with wrapped fists, a red headband and four stalks of sugar cane
- * on his back. Undying: the first death is refused, and he is reborn on a rainbow RUSH bar that
- * is health and ability fuel at once (no cooldowns). Grit: abilities that sit ready charge with
- * electricity and come back faster next time. Everything lives in `SugarKit`.
+ * Pain (id `sugar`, which it replaced on 2026-12-22) — a red boxer with wild spiky hair, an
+ * eyepatch and a black eye, who turns what is done to him into what he does. Everything lives in
+ * `PainKit`.
  */
 
-const brawl: Ability = {
-  id: 'sugar-brawl',
-  name: 'Brawl',
-  description: 'A quick three-punch combo up close. Every punch that lands in a row hits harder than the last. The third is an uppercut that knocks the enemy into the air, where they can barely move until they land.',
+const bout: Ability = {
+  id: 'pain-bout',
+  name: 'Bout',
+  description: 'Launch a crackling red fist forward. It flies a decent distance and is not perfectly accurate. The lower your health, the harder it hits.',
   displayKey: 'Click',
-  cooldown: 100,
+  cooldown: 460,
   cast(ctx: CastContext) { kit(ctx).doClick(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const whirlwind: Ability = {
-  id: 'sugar-whirlwind',
-  name: 'Whirlwind Kick',
-  description: 'Spin, kicking everything near you over and over and knocking back any projectile that hits you. Hits flying enemies, and hurts them more. The first hit takes 2 seconds off all your other cooldowns.',
+const barrage: Ability = {
+  id: 'pain-barrage',
+  name: 'Barrage',
+  description: 'Burn half of your pain on a barrage of wild punches. The more pain it burns, the more punches you throw.',
   displayKey: 'E',
-  cooldown: 100,
+  cooldown: 6000,
   cast(ctx: CastContext) { kit(ctx).doE(ownerOf(ctx)); },
 };
 
-const siphon: Ability = {
-  id: 'sugar-siphon',
-  name: 'Sugar Siphon',
-  description: 'Hold to charge a sugar vortex, release to throw it: the longer the hold, the farther it goes and the bigger the blast where it lands. An enemy it hits is slowed and leaves a sugar lump behind. Pick up the lump to take Whirlwind Kick off cooldown.',
+const torture: Ability = {
+  id: 'pain-torture',
+  name: 'Torture',
+  description: 'Tap to stab yourself once: 25 damage for 50 pain. Hold to keep stabbing until you let go, for more pain per point of health.',
   displayKey: 'R',
-  cooldown: 100,
-  cast(ctx: CastContext) { kit(ctx).doR(ownerOf(ctx), ctx.targetX, ctx.targetY); },
+  cooldown: 3000,
+  cast(ctx: CastContext) { kit(ctx).doR(ownerOf(ctx)); },
 };
 
-const dunk: Ability = {
-  id: 'sugar-dunk',
-  name: 'Dunking Slam',
-  description: 'Hold your hands out for 2 seconds, then dash forward, grabbing the first enemy in your path and dunking them into the floor. Landing it makes your next click an uppercut.',
+const shoulder: Ability = {
+  id: 'pain-shoulder',
+  name: 'Shoulder Check',
+  description: 'Dash forward behind a crackling shoulder that blocks projectiles and knocks back the enemy you hit. Then press F again to spend 25 pain, leap to them and slam the ground.',
   displayKey: 'F',
-  cooldown: 100,
-  cast(ctx: CastContext) { kit(ctx).doF(ownerOf(ctx)); },
+  cooldown: 8000,
+  cast(ctx: CastContext) { kit(ctx).doF(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const unceasing: Ability = {
-  id: 'sugar-unceasing',
-  name: 'Unceasing',
-  description: 'A red X flashes across you and every other ability comes off cooldown. Land a hit with all four and they all reset again, as many times as you can keep it up. Your sugar stalks fire blasts of sugar all over the arena; standing in one makes you faster and your cooldowns quicker.',
+const stand: Ability = {
+  id: 'pain-stand',
+  name: 'Final Stand',
+  description: 'Be consumed by pain for 5 seconds. If you die in that time, you get back up with health equal to your pain bar, and the bar empties.',
   displayKey: 'Q',
   isUltimate: true,
   cooldown: 40000,
@@ -60,8 +59,8 @@ const unceasing: Ability = {
 
 export const sugarElement: Element = {
   id: 'sugar',
-  name: 'Sugar',
-  color: 0xff4f7a,
-  emoji: '🍬',
-  abilities: [brawl, whirlwind, siphon, dunk, unceasing],
+  name: 'Pain',
+  color: 0xe0242c,
+  emoji: '💢',
+  abilities: [bout, barrage, torture, shoulder, stand],
 };

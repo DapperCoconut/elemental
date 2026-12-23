@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import { graftBoost, graftDamageMult, graftStacks, GRAFT_MAX_STACKS } from '../../combat/SummonGraft';
 import type { CustomStatus } from './StatusHudKit';
@@ -47,6 +47,8 @@ const GRENADE_THROW_RANGE = 145;
 const GRENADE_FUSE_MS = 3000;
 const GRENADE_DMG = 35;
 const GRENADE_RADIUS = 130;
+/** Below this much hold, R counts as a plain tap: no cook, full fuse. */
+const GRENADE_COOK_TAP_MS = 150;
 /** R+ Grenade Combo: a bolt that eats a grenade carries the blast to whatever it hits. */
 const BOMB_BOLT_DMG = 35;
 const BOMB_BOLT_RADIUS = 92;
@@ -280,6 +282,9 @@ interface Side {
   blastRechargeAt: number;
   charging: boolean;
   chargeStartedAt: number;
+  /** Pin pulled, grenade still in hand: the fuse has been burning since `cookStartedAt`. */
+  cooking: boolean;
+  cookStartedAt: number;
   trailUntil: number;
   trailAccum: number;
   // The beast clock
@@ -326,6 +331,8 @@ function makeSide(owner: Owner): Side {
     blastRechargeAt: 0,
     charging: false,
     chargeStartedAt: 0,
+    cooking: false,
+    cookStartedAt: 0,
     trailUntil: 0,
     trailAccum: 0,
     nextBeastAt: 0,
@@ -541,9 +548,9 @@ export class HuntKit {
     return best;
   }
 
-  private hit(target: Fighter, dmg: number, owner: Owner, color = 0xff4400): void {
+  private hit(target: Fighter, dmg: number, owner: Owner, color = 0xff4400, dot = false): void {
     if (dmg <= 0) return;
-    target.takeDamage(dmg);
+    target.takeDamage(dmg, dot ? { dot: true } : undefined);
     this.api.spawnHitFlash(target.x, target.y, color);
   }
 
@@ -761,12 +768,19 @@ export class HuntKit {
   doGrenade(tx: number, ty: number, owner: Owner): void {
     const f = this.fighter(owner);
     const angle = Math.atan2(ty - f.y, tx - f.x);
+    // A cooked grenade carries only what is left of its fuse; set by the hold-R release.
+    const fuse = this.nextFuseMs ?? GRENADE_FUSE_MS;
+    this.nextFuseMs = null;
+    if (fuse <= 0) {
+      this.explodeInHand(owner);
+      return;
+    }
     this.grenades.push({
       owner,
       x: f.x, y: f.y, startX: f.x, startY: f.y,
       vx: Math.cos(angle) * GRENADE_SPEED,
       vy: Math.sin(angle) * GRENADE_SPEED,
-      explodeAt: this.now + GRENADE_FUSE_MS,
+      explodeAt: this.now + fuse,
       stopped: false,
       spin: angle,
       carried: false,
@@ -965,9 +979,9 @@ export class HuntKit {
       s.pumps = 0;
       const bx = f.x + Math.cos(angle) * 46;
       const by = f.y + Math.sin(angle) * 46;
-      this.fx(owner).frag(bx, by, OVERLOAD_RADIUS, { tones: SILVER_TONES, shards: 22, smoke: 5, duration: 620 });
+      this.fx(owner).frag(bx, by, splashOf(f, OVERLOAD_RADIUS), { tones: SILVER_TONES, shards: 22, smoke: 5, duration: 620 });
       this.api.scene.cameras.main.shake(300, 0.009);
-      this.api.dealAoeDamageFromOwner(bx, by, OVERLOAD_RADIUS, OVERLOAD_DMG, owner);
+      this.api.dealAoeDamageFromOwner(bx, by, splashOf(f, OVERLOAD_RADIUS), OVERLOAD_DMG, owner);
       f.applySelfDamage(OVERLOAD_SELF_DMG);
       this.api.showFloatingText(f.x, f.y - 40, '💥 IT BLEW UP!', '#ff5533');
       return;
@@ -1242,8 +1256,8 @@ export class HuntKit {
         this.fx(b.owner).boltBite(b.x, b.y, angle, 9, this.tones(b.owner));
 
         if (b.bomb) {
-          this.fx(b.owner).frag(b.x, b.y, BOMB_BOLT_RADIUS, { tones: this.tones(b.owner), shards: 16, smoke: 4 });
-          this.api.dealAoeDamageFromOwner(b.x, b.y, BOMB_BOLT_RADIUS, BOMB_BOLT_DMG, b.owner, t);
+          this.fx(b.owner).frag(b.x, b.y, splashOf(this.fighter(b.owner), BOMB_BOLT_RADIUS), { tones: this.tones(b.owner), shards: 16, smoke: 4 });
+          this.api.dealAoeDamageFromOwner(b.x, b.y, splashOf(this.fighter(b.owner), BOMB_BOLT_RADIUS), BOMB_BOLT_DMG, b.owner, t);
           this.api.scene.cameras.main.shake(200, 0.006);
           this.noteGrenadeHits(b.owner, 1);
         } else if (this.stuckCount(t) < MAX_STUCK) {
@@ -1261,7 +1275,7 @@ export class HuntKit {
 
       if (consumed || b.x < -20 || b.x > W + 20 || b.y < -20 || b.y > H + 20 || time - b.bornAt > 3000) {
         if (!consumed && b.bomb) {
-          this.fx(b.owner).frag(b.x, b.y, BOMB_BOLT_RADIUS * 0.7, { tones: this.tones(b.owner), shards: 10, smoke: 3 });
+          this.fx(b.owner).frag(b.x, b.y, splashOf(this.fighter(b.owner), BOMB_BOLT_RADIUS) * 0.7, { tones: this.tones(b.owner), shards: 10, smoke: 3 });
         }
         this.bolts.splice(i, 1);
       }
@@ -1311,23 +1325,59 @@ export class HuntKit {
 
   private explodeGrenade(g: Grenade): void {
     const heavy = this.moonUp(g.owner);
-    this.fx(g.owner).frag(g.x, g.y, GRENADE_RADIUS * 0.72, {
+    this.fx(g.owner).frag(g.x, g.y, splashOf(this.fighter(g.owner), GRENADE_RADIUS) * 0.72, {
       tones: this.tones(g.owner),
       shards: heavy ? 20 : 12,
       smoke: heavy ? 5 : 3,
       duration: heavy ? 620 : 460,
     });
-    if (this.isVamp(g.owner)) this.vfx.garlicPuff(g.x, g.y, GRENADE_RADIUS * 0.6, 9);
+    if (this.isVamp(g.owner)) this.vfx.garlicPuff(g.x, g.y, splashOf(this.fighter(g.owner), GRENADE_RADIUS) * 0.6, 9);
     this.api.scene.cameras.main.shake(heavy ? 220 : 140, heavy ? 0.007 : 0.004);
     let hits = 0;
     for (const t of this.targetsOf(g.owner)) {
-      if (Phaser.Math.Distance.Between(g.x, g.y, t.x, t.y) > GRENADE_RADIUS) continue;
+      if (Phaser.Math.Distance.Between(g.x, g.y, t.x, t.y) > splashOf(this.fighter(g.owner), GRENADE_RADIUS)) continue;
       this.hit(t, GRENADE_DMG, g.owner, 0xff6600);
       this.onDamageDealt(g.owner, t);
       hits++;
     }
     this.noteGrenadeHits(g.owner, hits);
   }
+
+  /** Cooked too long: it goes off where you stand, and you are inside the blast. */
+  private explodeInHand(owner: Owner): void {
+    const f = this.fighter(owner);
+    this.explodeGrenade({
+      owner, x: f.x, y: f.y, startX: f.x, startY: f.y, vx: 0, vy: 0,
+      explodeAt: this.now, stopped: true, spin: 0, carried: false,
+    });
+    this.hit(f, GRENADE_DMG, owner, 0xff6600);
+  }
+
+  /** Player cooking: R held past the whole fuse blows up in hand, input or no input. */
+  private updateCook(time: number): void {
+    const s = this.sides.player;
+    if (!s.cooking) return;
+    if (s.form !== 'human' || !this.isHunt('player') || !this.api.player.active) {
+      s.cooking = false;
+      return;
+    }
+    if (time - s.cookStartedAt >= GRENADE_FUSE_MS) {
+      s.cooking = false;
+      this.throwCooked(time);
+    }
+  }
+
+  /** Let go of R (or ran out of fuse): pay the cooldown and throw with what fuse is left. */
+  private throwCooked(time: number): void {
+    const s = this.sides.player;
+    const held = time - s.cookStartedAt;
+    this.nextFuseMs = held < GRENADE_COOK_TAP_MS ? GRENADE_FUSE_MS : GRENADE_FUSE_MS - held;
+    const ctx = this.api.buildPlayerContext(this.api.aimX, this.api.aimY);
+    if (this.api.player.castAbility('hunt-grenade', ctx)) this.reloadCrossbow('player');
+    this.nextFuseMs = null;
+  }
+
+  private nextFuseMs: number | null = null;
 
   private updateGrenades(dt: number): void {
     const time = this.now;
@@ -1390,9 +1440,9 @@ export class HuntKit {
       if (time > p.expiresAt) { this.sears.splice(i, 1); continue; }
       if (time < p.nextTickAt) continue;
       for (const t of this.targetsOf(p.owner)) {
-        if (Phaser.Math.Distance.Between(p.x, p.y, t.x, t.y) > SEAR_RADIUS) continue;
+        if (Phaser.Math.Distance.Between(p.x, p.y, t.x, t.y) > splashOf(this.fighter(p.owner), SEAR_RADIUS)) continue;
         p.nextTickAt = time + SEAR_TICK_MS;
-        this.hit(t, SEAR_DMG, p.owner, 0xff8833);
+        this.hit(t, SEAR_DMG, p.owner, 0xff8833, true);
       }
     }
   }
@@ -1597,8 +1647,15 @@ export class HuntKit {
         if (s.blastCharges > 0 && p.castAbility('hunt-blast', ctx)) this.reloadCrossbow('player');
       }
 
-      if (pup !== 'r' && Phaser.Input.Keyboard.JustDown(this.api.rKey)) {
-        if (p.castAbility('hunt-grenade', ctx)) this.reloadCrossbow('player');
+      // R: pull the pin on press, throw on release. Holding cooks the fuse down.
+      if (pup !== 'r' && Phaser.Input.Keyboard.JustDown(this.api.rKey)
+        && p.getCooldownRatio('hunt-grenade') >= 1) {
+        s.cooking = true;
+        s.cookStartedAt = time;
+      }
+      if (s.cooking && !this.api.rKey.isDown) {
+        s.cooking = false;
+        this.throwCooked(time);
       }
       if (pup !== 'f' && Phaser.Input.Keyboard.JustDown(this.api.fKey)) {
         if (p.castAbility('hunt-trail', ctx)) this.reloadCrossbow('player');
@@ -1938,7 +1995,7 @@ export class HuntKit {
         t, (c.expiresAt - time) / c.durationMs);
     }
     for (const p of this.sears) {
-      HuntFx.drawSear(g, this.col(p.owner), this.tones(p.owner), p.x, p.y, p.angle, p.len,
+      HuntFx.drawSear(g, this.col(p.owner), this.tones(p.owner), p.x, p.y, p.angle, splashOf(this.fighter(p.owner), p.len),
         t, (p.expiresAt - time) / p.durationMs);
     }
 
@@ -1979,6 +2036,16 @@ export class HuntKit {
       HuntFx.drawPumpGauge(a, this.pcol, this.api.player.x, this.api.player.y - 46,
         Math.min(ps.pumps, 4), ps.overloaded, t);
     }
+    // A cooking grenade sits in the hand, its fuse visibly burning down.
+    if (ps.cooking) {
+      const p = this.api.player;
+      const ang = Math.atan2(this.api.aimY - p.y, this.api.aimX - p.x);
+      const hx = p.x + Math.cos(ang) * 20;
+      const hy = p.y + Math.sin(ang) * 20;
+      const left = GRENADE_FUSE_MS - (time - ps.cookStartedAt);
+      if (this.isVamp('player')) VampireFx.drawGarlicBomb(a, hx, hy, t, left, ang, true);
+      else HuntFx.drawGrenade(a, this.pcol, this.tones('player'), hx, hy, t, left, false, ang, true);
+    }
     // Mine Blast winding up: a ring closing on the barrel that snaps white at full charge.
     if (ps.charging) {
       const p = this.api.player;
@@ -2000,10 +2067,12 @@ export class HuntKit {
       }
       // The generic yellow charge bar under the HP bar reads the same number.
       this.api.player.chargeRatio = k;
+    } else if (ps.cooking) {
+      this.api.player.chargeRatio = Phaser.Math.Clamp((time - ps.cookStartedAt) / GRENADE_FUSE_MS, 0, 1);
     } else if (this.api.elementId === 'hunt' && this.api.player.chargeRatio > 0 && this.chargedLastFrame) {
       this.api.player.chargeRatio = 0;
     }
-    this.chargedLastFrame = ps.charging;
+    this.chargedLastFrame = ps.charging || ps.cooking;
 
     // ── Sky ──
     const moon = Math.max(
@@ -2445,6 +2514,7 @@ export class HuntKit {
     this.updateSide('npc', time, delta);
     this.updateBolts(dt);
     this.updateTracking();
+    this.updateCook(this.now);
     this.updateGrenades(dt);
     this.updateTrails(delta);
     this.updateSears();

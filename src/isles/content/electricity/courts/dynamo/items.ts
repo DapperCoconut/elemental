@@ -315,7 +315,7 @@ const stormPasty: ItemScriptFactory = (ctx) => {
 
 export const DYNAMO_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_CRANK, name: 'Crank Handle', emoji: '🔧', kind: 'charm', price: 340, isle: ISLE,
+    id: CHARM_CRANK, name: 'Crank Handle', emoji: '🔧', kind: 'item', price: 340, isle: ISLE,
     flavor: 'The handle off a kitchen crank, worn smooth by one family\'s hands. Ottilie fits a little dynamo to the boss.',
     script: CHARM_CRANK,
     scriptText: [
@@ -324,7 +324,7 @@ export const DYNAMO_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_LOCKET, name: 'Leyden Locket', emoji: '🫙', kind: 'charm', price: 480, isle: ISLE,
+    id: CHARM_LOCKET, name: 'Leyden Locket', emoji: '🫙', kind: 'item', price: 480, isle: ISLE,
     flavor: 'A Leyden jar the size of a thumb, foil inside, a brass knob on top, on a fine chain. It keeps what it is given.',
     effect: { damageTakenMult: 0.97 },
     script: CHARM_LOCKET,
@@ -334,7 +334,7 @@ export const DYNAMO_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_ROD, name: 'Lightning-Rod Pin', emoji: '📍', kind: 'charm', price: 680, isle: ISLE,
+    id: CHARM_ROD, name: 'Lightning-Rod Pin', emoji: '📍', kind: 'item', price: 680, isle: ISLE,
     flavor: 'A finger of copper with three prongs, pinned to the collar. Ferris gives them to apprentices. Some come back.',
     script: CHARM_ROD,
     scriptText: [
@@ -343,7 +343,7 @@ export const DYNAMO_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_FUSE, name: 'Fuse-Wire Ring', emoji: '💍', kind: 'charm', price: 920, isle: ISLE,
+    id: CHARM_FUSE, name: 'Fuse-Wire Ring', emoji: '💍', kind: 'item', price: 920, isle: ISLE,
     flavor: 'Amp winds them from the wire she makes fuses with, round a brass cap. It is designed to break.',
     script: CHARM_FUSE,
     scriptText: [

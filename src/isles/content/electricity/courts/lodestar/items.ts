@@ -281,7 +281,7 @@ const faded = (c: number): number => lit(c, 0.6);
 
 export const LODESTAR_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_HORSESHOE, name: 'Red-and-Blue Horseshoe', emoji: '🧲', kind: 'charm', price: 340, isle: ISLE,
+    id: CHARM_HORSESHOE, name: 'Red-and-Blue Horseshoe', emoji: '🧲', kind: 'item', price: 340, isle: ISLE,
     flavor: 'A pocket horseshoe from Ferrite\'s rack, its ends painted the court\'s two colours. It flips when you aren\'t looking.',
     script: CHARM_HORSESHOE,
     scriptText: [
@@ -290,7 +290,7 @@ export const LODESTAR_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_CHIP, name: 'Lodestone Chip', emoji: '🪨', kind: 'charm', price: 460, isle: ISLE,
+    id: CHARM_CHIP, name: 'Lodestone Chip', emoji: '🪨', kind: 'item', price: 460, isle: ISLE,
     flavor: 'A chip off the great stone, caged in brass so it won\'t take your buttons. Magda sells them, quietly.',
     effect: { maxHp: 5 },
     script: CHARM_CHIP,
@@ -300,7 +300,7 @@ export const LODESTAR_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_KEEPER, name: 'Keeper Bar', emoji: '🔩', kind: 'charm', price: 680, isle: ISLE,
+    id: CHARM_KEEPER, name: 'Keeper Bar', emoji: '🔩', kind: 'item', price: 680, isle: ISLE,
     flavor: 'The soft-iron bar laid across a horseshoe\'s ends to keep its strength. On the crag they say it keeps people too.',
     effect: { damageTakenMult: 0.97 },
     script: CHARM_KEEPER,
@@ -310,7 +310,7 @@ export const LODESTAR_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_GLASS, name: 'Aurora Glass', emoji: '🔮', kind: 'charm', price: 900, isle: ISLE,
+    id: CHARM_GLASS, name: 'Aurora Glass', emoji: '🔮', kind: 'item', price: 900, isle: ISLE,
     flavor: 'A sliver of tarn ice that has never melted, with a little of the sky caught in it. It is very cold to wear.',
     script: CHARM_GLASS,
     scriptText: [

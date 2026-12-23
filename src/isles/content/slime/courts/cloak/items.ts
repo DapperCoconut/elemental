@@ -285,7 +285,7 @@ const unsent: ItemScriptFactory = (ctx) => {
 
 export const CLOAK_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_LANTERN, name: 'Informer\'s Dark Lantern', emoji: '🏮', kind: 'charm', price: 420, isle: ISLE,
+    id: CHARM_LANTERN, name: 'Informer\'s Dark Lantern', emoji: '🏮', kind: 'item', price: 420, isle: ISLE,
     flavor: 'A tin bullseye with a shutter you can work with a thumb. Taken off an informer who will not be needing it.',
     script: CHARM_LANTERN,
     scriptText: [
@@ -294,7 +294,7 @@ export const CLOAK_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_SIGNET, name: 'Sealing-Wax Signet', emoji: '💍', kind: 'charm', price: 560, isle: ISLE,
+    id: CHARM_SIGNET, name: 'Sealing-Wax Signet', emoji: '💍', kind: 'item', price: 560, isle: ISLE,
     flavor: 'A clerk\'s ring cut with the Hall\'s eye. Press it in hot wax and the letter is official. Press it in a face…',
     script: CHARM_SIGNET,
     scriptText: [
@@ -303,7 +303,7 @@ export const CLOAK_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_DOMINO, name: 'Velvet Domino', emoji: '🎭', kind: 'charm', price: 760, isle: ISLE,
+    id: CHARM_DOMINO, name: 'Velvet Domino', emoji: '🎭', kind: 'item', price: 760, isle: ISLE,
     flavor: 'A black half-mask lined in plum velvet. In Cloak, the face that takes the blame is never the one underneath.',
     effect: { maxHp: 5 },
     script: CHARM_DOMINO,
@@ -313,7 +313,7 @@ export const CLOAK_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_TRUMPET, name: 'Pocket Ear-Trumpet', emoji: '📯', kind: 'charm', price: 1020, isle: ISLE,
+    id: CHARM_TRUMPET, name: 'Pocket Ear-Trumpet', emoji: '📯', kind: 'item', price: 1020, isle: ISLE,
     flavor: 'A brass horn no longer than a finger, from the gallery\'s own foundry. It hears a thing, then it says it again.',
     script: CHARM_TRUMPET,
     scriptText: [

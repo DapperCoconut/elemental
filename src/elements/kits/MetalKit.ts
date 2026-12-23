@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
 import { CastContext } from '../Ability';
 import {
@@ -1241,6 +1241,7 @@ export class MetalKit {
     const { player, npc, scene } = this.arena;
     const sceneTime = (scene as Phaser.Scene & { time: Phaser.Time.Clock }).time;
     const victim = appliedBy === 'player' ? npc : player;
+    duration = Math.round(duration * victim.statusDurMult);
 
     if (appliedBy === 'player') {
       this.npcAggressiveBleeding = true;
@@ -1373,7 +1374,7 @@ export class MetalKit {
         this.npcAggressiveBleedTickAccum += delta;
         if (this.npcAggressiveBleedTickAccum >= 1000) {
           this.npcAggressiveBleedTickAccum -= 1000;
-          npc.takeDamage(2);
+          npc.takeDamage(2, { dot: true });
         }
         this.npcAggressiveBleedPuddleAccum += delta;
         if (this.npcAggressiveBleedPuddleAccum >= 3000) {
@@ -1390,7 +1391,7 @@ export class MetalKit {
         this.playerAggressiveBleedTickAccum += delta;
         if (this.playerAggressiveBleedTickAccum >= 1000) {
           this.playerAggressiveBleedTickAccum -= 1000;
-          player.takeDamage(2);
+          player.takeDamage(2, { dot: true });
         }
         this.playerAggressiveBleedPuddleAccum += delta;
         if (this.playerAggressiveBleedPuddleAccum >= 3000) {
@@ -1747,7 +1748,7 @@ export class MetalKit {
 
   private spawnMetalFirePuddle(x: number, y: number, owner: 'player' | 'npc'): void {
     const now = this.arena.scene.time.now;
-    this.metalFirePuddles.push({ x, y, radius: 18, owner, expiresAt: now + 3000, spawnedAt: now, tickAccum: 0 });
+    this.metalFirePuddles.push({ x, y, radius: splashOf(this.fighter(owner), 18), owner, expiresAt: now + 3000, spawnedAt: now, tickAccum: 0 });
   }
 
   private updateMetalFirePuddles(time: number, delta: number): void {
@@ -1761,7 +1762,7 @@ export class MetalKit {
       for (const t of targets) {
         if (!t.active || t.hp <= 0) continue;
         if (Phaser.Math.Distance.Between(fp.x, fp.y, t.x, t.y) <= fp.radius + 16) {
-          t.takeDamage(4);
+          t.takeDamage(4, { dot: true });
           this.arena.spawnHitFlash(t.x, t.y, this.col(fp.owner)(METAL.ember));
         }
       }

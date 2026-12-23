@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
@@ -453,6 +453,7 @@ export class DebtKit implements KitModule {
   }
 
   private blast(owner: Owner, x: number, y: number, r: number, dmg: number): void {
+    r = splashOf(this.fighter(owner), r);
     this.booms.push({ x, y, r, born: this.now, seed: Math.random() * 6 });
     for (const t of this.targetsOf(owner)) {
       if (Math.hypot(t.x - x, t.y - y) <= r + this.bodyR(t) * 0.5) this.hurt(owner, t, dmg, x, y);

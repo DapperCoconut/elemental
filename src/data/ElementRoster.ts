@@ -238,7 +238,7 @@ export const COMBINED_ELEMENTS: ElementDef[] = [
   { id: 'creation', name: 'Creation', emoji: '⚒️', color: 0xcc6622, available: true },
 ];
 
-/** Abstract elements unlocked by beating a gauntlet. Each entry maps to the gauntlet ID needed. */
+/** Abstract elements, and the base element whose Legend unlocks each: clear its first map (`completeGauntlet`). */
 export const ABSTRACT_ELEMENT_UNLOCK_MAP: Record<string, string> = {
   electricity: 'fire',
   slime: 'water',
@@ -379,6 +379,52 @@ export const UNSTABLE_ELEMENTS: ElementDef[] = [
 ];
 
 /**
+ * Won from the quest givers on the Quest Board, two or three to each (see `src/quests/QuestData.ts`).
+ * Real save flags. Cheat mode hands them out by the mode alone, as it does the Vault's.
+ */
+export const QUEST_ELEMENTS: ElementDef[] = [
+  // A cowboy: a bullwhip, a revolver on a strap, a lasso, a branding iron and a leather horse.
+  { id: 'leather', name: 'Leather', emoji: '🤠', color: 0x8b5a2b, available: true },
+  // An archer of black volcanic glass with a carved bow: an obsidian eagle circles the arena's edge, catches arrowheads, marks foes with a beam of light, molts blade maelstroms, swaps places with you, and splits into four.
+  { id: 'obsidian', name: 'Obsidian', emoji: '🦅', color: 0x5a4a78, available: true },
+  // A living mushroom warrior: a dense sporefield over the whole arena, a spider-legged drone that hides in it, decoys, hidden spore mines, healing through the drone, and becoming part of the field.
+  { id: 'spore', name: 'Spore', emoji: '🍄', color: 0x9a5cc8, available: true },
+  // A body of glass and steel full of gas: a gas bar, clouds that chain-explode off a flicked match, gas ghouls, a gas-jet sprint and a dome emptied all at once.
+  { id: 'gas', name: 'Gas', emoji: '🫙', color: 0x9cc94a, available: true },
+  // A being of dark energy that can't be hurt: a shadow crystal takes its hits, hollow shards, projectile-hunting horn creatures, a soul-stealing march
+  { id: 'void', name: 'Void', emoji: '🕳️', color: 0x3a1a5c, available: true },
+  // A gunmetal sniper with a red visor: lasers that bounce off walls and hit harder each time, prisms, a tripwire, a photon blink and a charged splice.
+  { id: 'laser', name: 'Laser', emoji: '🔴', color: 0xff2a4a, available: true },
+  // Silence (id `mute` — `silence` is Fear): a black-and-white assassin with a reverse-grip dagger and a pistol.
+  { id: 'mute', name: 'Silence', emoji: '🔇', color: 0xdedede, available: true },
+  // Slime (id `goo` — `slime` is Venom): a blobby caretaker of three slimes — Slammy, Sticky and Stocky.
+  { id: 'goo', name: 'Slime', emoji: '🫧', color: 0x5fd35a, available: true },
+  // A cultist in a wendigo skull: seeds that plant themselves and grow, a Ritual that mutates them into amalgams, a knife that harvests pollen, the Mimic that hunts by flashlight, and the Egg of Fate.
+  { id: 'harvest', name: 'Harvest', emoji: '🎃', color: 0x8a4fc4, available: true },
+  // A fragile, cracked glass being with a bone flute: a quarter of the health, but it dies three times and comes back as a ghoul through the great mirror.
+  { id: 'mirror', name: 'Mirror', emoji: '🪞', color: 0x9aa7b8, available: true },
+  // The ultimate element, and the last thing the last quest giver has to give.
+  { id: 'myth', name: 'Myth', emoji: '🌠', color: 0x7d5cff, available: true },
+];
+
+/**
+ * Given by the Hub's shrine for an elemental shard out of a mine dungeon (`hub/HubGoods.ts`).
+ * Cheat mode hands these out by the mode alone.
+ */
+export const MINE_ELEMENTS: ElementDef[] = [
+  // A shady gunman who bends lead with magic: a floating bullet that comes back, a floating arsenal fired all at once, guns thrown into shrapnel and a shotgun that swallows shots.
+  { id: 'lead', name: 'Lead', emoji: '🔫', color: 0x6c7480, available: true },
+  // A rune shaman under Stone Force: side-on gravity, lobbed rocks, slabs, a falling statue, geysers and a collapsing roof.
+  { id: 'stone', name: 'Stone', emoji: '🗿', color: 0x8a857d, available: true },
+  // A military mechanic in camo and grease with a giant wrench: spider-legged turrets that merge, boosters, a joystick and a cargo plane of elite turrets.
+  { id: 'steel', name: 'Steel', emoji: '🔧', color: 0x6f7d3c, available: true },
+  // A steampunk copper robot: plants pylons anywhere, chains them with electricity, pulses them into enemies, shorts them out and overloads them all at once.
+  { id: 'copper', name: 'Copper', emoji: '⚙️', color: 0xb87333, available: true },
+  // A wobbling being of liquid metal: 100 health, but it melts into a slime three times instead of dying; puddles that never dry and poison, a thermometer-timed Splatter, and a floor flooded with mercury.
+  { id: 'mercury', name: 'Mercury', emoji: '🌡️', color: 0xb8c4ce, available: true },
+];
+
+/**
  * Elements with no obtainment yet. They exist to be played and tuned, so they are handed to a
  * cheat profile by the mode alone and are invisible to every unlock system in the game — no
  * recipe, no chest, no Lab tier. When one earns a real obtainment, move its row into whichever
@@ -386,13 +432,11 @@ export const UNSTABLE_ELEMENTS: ElementDef[] = [
  * file. Campaign worlds for them still exist: a Sovereign is an opponent, not a pick.
  */
 export const TEST_ELEMENTS: ElementDef[] = [
-  { id: 'wax', name: 'Wax', emoji: '🕯️', color: 0xf2c85b, available: true },
+  { id: 'wax', name: 'Wax', emoji: '🐝', color: 0xf2c85b, available: true },
   { id: 'clay', name: 'Clay', emoji: '🏺', color: 0x9a5c32, available: true },
   // Marrow's old recipe slot went to Cloth, so it is back here as a pick with no obtainment.
   { id: 'marrow', name: 'Marrow', emoji: '🦴', color: 0xb8323f, available: true },
   { id: 'tempest', name: 'Tempest', emoji: '🌪️', color: 0x7fb4ff, available: true },
-  // The ultimate element. Its obtainment is undecided, so it waits here with the others.
-  { id: 'myth', name: 'Myth', emoji: '🌠', color: 0x7d5cff, available: true },
   // A golden god who cannot be hurt: it spends 400 power building champions (host + mods) to fight for it.
   { id: 'immortality', name: 'Immortality', emoji: '👑', color: 0xffd34a, available: true },
   // A steam robot with a giant gauntlet; every key is held to build pressure.
@@ -411,30 +455,14 @@ export const TEST_ELEMENTS: ElementDef[] = [
   { id: 'space', name: 'Space', emoji: '🔲', color: 0xe3202f, available: true },
   // A Christmas elf: ornaments that shatter, gifts that lure, a wishlist, and a tree full of presents.
   { id: 'joviality', name: 'Joviality', emoji: '🧝', color: 0x2fa84f, available: true },
-  // A cowboy: a bullwhip, a revolver on a strap, a lasso, a branding iron and a leather horse.
-  { id: 'leather', name: 'Leather', emoji: '🤠', color: 0x8b5a2b, available: true },
   // A pink gentleman (id `romance` — `passion` is Devotion): a heart pistol, kisses, chocolates and a dating sim.
   { id: 'romance', name: 'Passion', emoji: '🌹', color: 0xff5fa2, available: true },
-  // A rune shaman under Stone Force: side-on gravity, lobbed rocks, slabs, a falling statue, geysers and a collapsing roof.
-  { id: 'stone', name: 'Stone', emoji: '🗿', color: 0x8a857d, available: true },
   // A street thug on flint ice skates: scratch trails that blow when they close, spark dashes, wall grinds and a fault line.
   { id: 'friction', name: 'Friction', emoji: '⛸️', color: 0x4b4d55, available: true },
-  // Slime (id `goo` — `slime` is Venom): a blobby caretaker of three slimes — Slammy, Sticky and Stocky.
-  { id: 'goo', name: 'Slime', emoji: '🫧', color: 0x5fd35a, available: true },
-  // Silence (id `mute` — `silence` is Fear): a black-and-white assassin with a reverse-grip dagger and a pistol.
-  { id: 'mute', name: 'Silence', emoji: '🔇', color: 0xdedede, available: true },
   // A fire-starter in a flint mask: burns with a heat counter, a shard barrage, a fractal shard, flint on steel and a molten eruption.
   { id: 'flint', name: 'Flint', emoji: '🔥', color: 0xff6a14, available: true },
-  // A gunmetal sniper with a red visor: lasers that bounce off walls and hit harder each time, prisms, a tripwire, a photon blink and a charged splice.
-  { id: 'laser', name: 'Laser', emoji: '🔴', color: 0xff2a4a, available: true },
-  // A military mechanic in camo and grease with a giant wrench: spider-legged turrets that merge, boosters, a joystick and a cargo plane of elite turrets.
-  { id: 'steel', name: 'Steel', emoji: '🔧', color: 0x6f7d3c, available: true },
   // A blue riot cop: a shield held out to the right, a crippling baton, protestors, tear gas, a taser and Martial Law.
   { id: 'authority', name: 'Authority', emoji: '🚔', color: 0x2a5bd7, available: true },
-  // A body of glass and steel full of gas: a gas bar, clouds that chain-explode off a flicked match, gas ghouls, a gas-jet sprint and a dome emptied all at once.
-  { id: 'gas', name: 'Gas', emoji: '🫙', color: 0x9cc94a, available: true },
-  // A shady gunman who bends lead with magic: a floating bullet that comes back, a floating arsenal fired all at once, guns thrown into shrapnel and a shotgun that swallows shots.
-  { id: 'lead', name: 'Lead', emoji: '🔫', color: 0x6c7480, available: true },
   // A purple Greek god of wine in a toga, a grape branch out of his head: flasks, Molotovs, puddles of alcohol, drunkenness for everyone, a drunken rage and a poisoned toast.
   { id: 'alcohol', name: 'Alcohol', emoji: '🍷', color: 0x8a3fbf, available: true },
   // A white being with golden eyes held shut and floating golden ornaments: luck so extreme it never opens its eyes — blessed shots that never miss, wandering lightning, a tunnel, a body burst to pieces and a Hail Mary.
@@ -447,36 +475,22 @@ export const TEST_ELEMENTS: ElementDef[] = [
   { id: 'nature', name: 'Nature', emoji: '🪷', color: 0x5aa83c, available: true },
   // A wizard in a tall starry hat who casts all five base elements, picked from a circle menu: a familiar of the chosen element fights beside them, mana orbs while meditating, and teleports the fight into a volcano, ocean, jungle, desert or cave. (`magic` is Math.)
   { id: 'arcana', name: 'Magic', emoji: '🪄', color: 0x7a4ad0, available: true },
-  // An archer of black volcanic glass with a carved bow: an obsidian eagle circles the arena's edge, catches arrowheads, marks foes with a beam of light, molts blade maelstroms, swaps places with you, and splits into four.
-  { id: 'obsidian', name: 'Obsidian', emoji: '🦅', color: 0x5a4a78, available: true },
-  // A living mushroom warrior: a dense sporefield over the whole arena, a spider-legged drone that hides in it, decoys, hidden spore mines, healing through the drone, and becoming part of the field.
-  { id: 'spore', name: 'Spore', emoji: '🍄', color: 0x9a5cc8, available: true },
-  // A being of dark energy that can't be hurt: a shadow crystal takes its hits, hollow shards, projectile-hunting horn creatures, a soul-stealing march
-  { id: 'void', name: 'Void', emoji: '🕳️', color: 0x3a1a5c, available: true },
   // A deep-sea diver in rusted, barnacled metal armour dragging a giant anchor: immune to debuffs, a rusted bar that targets one of the enemy's abilities, drawn currents, rusts, misfires, sea mines and a whirlpool that scatters their abilities as plates.
   { id: 'corrosion', name: 'Corrosion', emoji: '⚓', color: 0x3e8a80, available: true },
   // A brawler whose face is half sun, half moon: right-click swaps sun daggers for a lunar claymore at any time, marks that combo four ways, masks, and a true form.
   { id: 'eclipse', name: 'Eclipse', emoji: '🌗', color: 0xe8a33a, available: true },
-  // A steampunk copper robot: plants pylons anywhere, chains them with electricity, pulses them into enemies, shorts them out and overloads them all at once.
-  { id: 'copper', name: 'Copper', emoji: '⚙️', color: 0xb87333, available: true },
   // A glass cannon, a mosaic of many colours: blows splitting glass bulbs, forges glass weapons for one rush, tempers its health and throws enemies out through the arena wall.
   { id: 'glass', name: 'Glass', emoji: '🪟', color: 0x7fd8d0, available: true },
   // A fighter who is an atom: dials its own size, orbits electrons, launches bouncing atoms, drains them with fluorine, bonds them into flails and climbs inside enemies.
   { id: 'atom', name: 'Atom', emoji: '⚛️', color: 0x4fc3ff, available: true },
-  // A fragile, cracked glass being with a bone flute: a quarter of the health, but it dies three times and comes back as a ghoul through the great mirror.
-  { id: 'mirror', name: 'Mirror', emoji: '🪞', color: 0x9aa7b8, available: true },
   // A green-and-black hacker made of code: a dragged terminal that burns, five click modifiers, If[] statements, Codex stat edits, Force Quit and a Mod Editor that rewrites the enemy.
   { id: 'code', name: 'Code', emoji: '💻', color: 0x22ff66, available: true },
   // A gameshow host who lives in a TV: a studio TV over the arena whose five channels are minigames both fighters play, a face that flies home through enemies, valuables to appraise and throw, and Overstimulate.
   { id: 'signal', name: 'Signal', emoji: '📺', color: 0xff4fa3, available: true },
-  // A wobbling being of liquid metal: 100 health, but it melts into a slime three times instead of dying; puddles that never dry and poison, a thermometer-timed Splatter, and a floor flooded with mercury.
-  { id: 'mercury', name: 'Mercury', emoji: '🌡️', color: 0xb8c4ce, available: true },
-  // A cultist in a wendigo skull: seeds that plant themselves and grow, a Ritual that mutates them into amalgams, a knife that harvests pollen, the Mimic that hunts by flashlight, and the Egg of Fate.
-  { id: 'harvest', name: 'Harvest', emoji: '🎃', color: 0x8a4fc4, available: true },
   // A stockbroker whose health is a $1M bank balance: coins that pay back double, self-investment, loans and mortgages, insurance, a stock market on the back wall, and gold bars raining down.
   { id: 'economy', name: 'Economy', emoji: '📈', color: 0x2f9e5a, available: true },
-  // A combo street brawler with sugar cane on his back: punch chains that end in an uppercut, a projectile-reflecting whirlwind kick, a sugar vortex, a dunk, and a rainbow RUSH bar when he refuses to die.
-  { id: 'sugar', name: 'Sugar', emoji: '🍬', color: 0xff4f7a, available: true },
+  // Pain (replaced Sugar): a one-eyed red boxer who stores the damage he takes and spends it: crackling fists, a barrage, self-torture, a shoulder dash into a slam, and a last stand.
+  { id: 'sugar', name: 'Pain', emoji: '💢', color: 0xe0242c, available: true },
   // An all-sports athlete in a football helmet: golf balls that bounce and score their strokes, springs, a touchdown pass to wide receivers, a baseball bat that drives balls and knocks shots back on fire, a skateboard with tricks and rails, and a dunk that cracks the floor. Sprints on a stamina bar.
   { id: 'adrenaline', name: 'Adrenaline', emoji: '🏈', color: 0xff5a1f, available: true },
   // A horned knight in black infernal armour with a huge drill: the whole floor digs down nine levels toward hell, enemies in the deep are crushed by pressure, dynamite, a minecart rail, hellfire hands, and a hole to Dante's circles.
@@ -523,11 +537,13 @@ export function unlockedExtraElements(): ElementDef[] {
   // Cut out of the Vault's mimic chests. A real save flag like the unstable ten, with cheat
   // mode short-circuiting it for the reason given on `unlockedFinaleElements`.
   const unlockedVault = VAULT_ELEMENTS.filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id));
+  const unlockedQuest = QUEST_ELEMENTS.filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id));
+  const unlockedMine = MINE_ELEMENTS.filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id));
   // No obtainment at all — the cheat profile is the only save that may pick these.
   const unlockedTest = isCheatMode() ? TEST_ELEMENTS : [];
   return [
     ...unlockedCombined, ...unlockedAbstract, ...unlockedAbstractCombined, ...unlockedDivine,
-    ...unlockedFinale, ...unlockedUnstable, ...unlockedVault, ...unlockedTest,
+    ...unlockedFinale, ...unlockedUnstable, ...unlockedVault, ...unlockedQuest, ...unlockedMine, ...unlockedTest,
   ];
 }
 
@@ -549,5 +565,7 @@ export function findElementDef(id: string): ElementDef | undefined {
     ?? FINALE_ELEMENTS.find((e) => e.id === id)
     ?? UNSTABLE_ELEMENTS.find((e) => e.id === id)
     ?? VAULT_ELEMENTS.find((e) => e.id === id)
+    ?? QUEST_ELEMENTS.find((e) => e.id === id)
+    ?? MINE_ELEMENTS.find((e) => e.id === id)
     ?? TEST_ELEMENTS.find((e) => e.id === id);
 }

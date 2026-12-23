@@ -320,7 +320,7 @@ export const FABLE_SCRIPTS: Record<string, ItemScriptFactory> = {
 
 export const FABLE_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_GARTER, name: 'Seven-League Garter', emoji: '🥾', kind: 'charm', price: 280, isle: 'air',
+    id: CHARM_GARTER, name: 'Seven-League Garter', emoji: '🥾', kind: 'item', price: 280, isle: 'air',
     flavor: 'A ribbon off the boots in the old tale, bound into a garter. It remembers how far you\'ve walked.',
     script: CHARM_GARTER,
     scriptText: [
@@ -329,7 +329,7 @@ export const FABLE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_SEED, name: 'Beanstalk Seed', emoji: '🫘', kind: 'charm', price: 390, isle: 'air',
+    id: CHARM_SEED, name: 'Beanstalk Seed', emoji: '🫘', kind: 'item', price: 390, isle: 'air',
     flavor: 'One of Jem\'s, swapped for nothing. It is very impatient to be planted.',
     effect: { maxHp: 6 },
     script: CHARM_SEED,
@@ -339,7 +339,7 @@ export const FABLE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_COMPACT, name: 'Fairest Compact', emoji: '🪞', kind: 'charm', price: 560, isle: 'air',
+    id: CHARM_COMPACT, name: 'Fairest Compact', emoji: '🪞', kind: 'item', price: 560, isle: 'air',
     flavor: 'A pocket mirror cut from the corner of Gilt\'s. It still asks the question. It is still never kind.',
     script: CHARM_COMPACT,
     scriptText: [
@@ -348,7 +348,7 @@ export const FABLE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_LOCKET, name: 'Dragon-Scale Locket', emoji: '🐉', kind: 'charm', price: 780, isle: 'air',
+    id: CHARM_LOCKET, name: 'Dragon-Scale Locket', emoji: '🐉', kind: 'item', price: 780, isle: 'air',
     flavor: 'A scale Wyrmwood shed in the year she was chained. Bramwell sold it to pay for lamp-oil. It is warm.',
     effect: { maxHp: 8 },
     script: CHARM_LOCKET,

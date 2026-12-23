@@ -22,16 +22,19 @@ The code is managed by git.
 BootScene → TitleScene → MenuScene → ArenaScene → GameOverScene → TitleScene
                        ↗ ShopScene
                        ↗ LabScene
+                       ↗ QuestScene
+TitleScene → HubScene (+ HubUiScene, HubPickScene) ⇄ ArenaScene
+TitleScene → LegendsScene → LegendsMapScene ⇄ ArenaScene
 TitleScene → RankedScene → RankedBanScene → RankedSelectScene → ArenaScene ⇄ RankedIntermissionScene (best of 3)
 ```
 
-- **TitleScene**: a hub of four category doors (BATTLE / ADVENTURE / SIEGE / WORKSHOP), each opening an in-scene sub-panel of mode cards (`categories()` is the one list of destinations), plus the ranked "flex" plate.
+- **TitleScene**: five doors: HUB opens `HubScene` directly; BATTLE / ADVENTURE / SIEGE / WORKSHOP each open a full screen of mode panels (`categories()` is the one list of destinations), plus the ranked "flex" plate.
 - **Ranked**: `src/data/RankedData.ts` owns the ladder (Bronze–Diamond III/II/I + Excelsius), RP, the save, bans, and `rankedDifficulty(step)` (interpolated `DifficultyConfig`). The `RankedSeries` object rides in ArenaScene's `ranked` scene data and is handed back to `RankedIntermissionScene`, which scores it and relaunches via `startRankedGame()`. Badges are drawn by `src/ui/RankBadges.ts` (`addRankBadge`).
 
 - **BootScene**: Runs once. Generates *all* sprite textures dynamically via Phaser's graphics API — there are no image assets. Every element icon and projectile shape is drawn in code here.
 - **MenuScene**: Three-phase UI — pick player element, pick enemy element, pick difficulty. Also where mutations are selected.
 - **ArenaScene**: The combat loop orchestrator. Handles input dispatch, per-frame updates, projectile collision, NPC AI ticks, and HUD rendering. Per-element logic is progressively being moved into `src/elements/kits/[Element]Kit.ts` files — see ElementKit Pattern below.
-  Its biggest pieces are free functions taking `arena: ArenaScene` in `src/scenes/arena/`: legacy kit adapters (`ArenaKitSetup`), mode kits (`ArenaModeSetup`), overlaps + damage events (`ArenaCombatEvents`), CastContexts (`ArenaCastContexts`), `NpcAiStateBuilder`, the speed-mult chain (`ArenaSpeedMults`), HUD build/tick (`ArenaHud`, `ArenaHudUpdate`), the original mutations (`LegacyMutationEffects`) and `NpcMasteryReplay`. A legacy kit's adapter goes in `ArenaKitSetup`; a member those modules need cannot be `private`.
+  Its biggest pieces are free functions taking `arena: ArenaScene` in `src/scenes/arena/`: legacy kit adapters (`ArenaKitSetup`), mode kits (`ArenaModeSetup`), overlaps + damage events (`ArenaCombatEvents`), CastContexts (`ArenaCastContexts`), `NpcAiStateBuilder`, the speed-mult chain (`ArenaSpeedMults`), HUD build/tick (`ArenaHud`, `ArenaHudUpdate`) and `NpcMasteryReplay`. A legacy kit's adapter goes in `ArenaKitSetup`; a member those modules need cannot be `private`.
 - **LabScene**: Drag two base elements into slots and spend a Nucleus to unlock a combined element.
 - **ShopScene**: Spend shards to buy element-specific upgrades (5 slots per base element).
 
@@ -51,7 +54,7 @@ The `CastContext` (defined in `src/elements/Ability.ts`) is a large object passe
 2. `src/elements/kits/[Element]Kit.ts` — the kit, `implements KitModule`, bot included
 3. `src/scenes/ArenaScene.ts` — one line in `registerKits()`; ability bar color in the color map
 4. `src/scenes/BootScene.ts` — generate any new projectile/element textures
-5. `src/data/ElementRoster.ts` — add to `ELEMENTS` / `COMBINED_ELEMENTS` / `VAULT_ELEMENTS` etc., and to `ELEMENT_DATA_MAP`. This one table feeds every element-selection screen (menu, campaign, gauntlet, online lobby) — nothing else needs touching to make an element appear in a mode.
+5. `src/data/ElementRoster.ts` — add to `ELEMENTS` / `COMBINED_ELEMENTS` / `VAULT_ELEMENTS` etc., and to `ELEMENT_DATA_MAP`. This one table feeds every element-selection screen (menu, campaign, Legends, online lobby) — nothing else needs touching to make an element appear in a mode.
 6. `src/data/Recipes.ts` — if it's a combined element, add the recipe
 
 **Summons look like the cast.** Anything an element puts on the field that walks, flies or has a face (animals,
@@ -62,10 +65,57 @@ animal's identity as accessories (horns, ears, snout, tail). No stick legs or re
 
 ### Element Selection Screens
 
-Menu, campaign, gauntlet and online lobby all read `src/data/ElementRoster.ts` — **never hand-copy the roster**.
+Menu, campaign, Legends and online lobby all read `src/data/ElementRoster.ts` — **never hand-copy the roster**.
 Cards come from `src/ui/ElementSelectGrid.ts` (no emoji on a card; live portrait), profiles from
 `src/data/ElementProfiles.ts` (a new element needs an entry). Id traps: `sand` is Time, `dune` is Sand, `slime`
-is Venom, `goo` is Slime, `gum` is Savor, `chalk` is Paint, `magic` is Math (kit: `MathKit`), `silence` is Fear (kit: `FearKit`), `mute` is Silence (kit: `SilenceKit`), `conquest` is Emotion (kit: `EmotionKit`), `arcana` is Magic (kit: `ArcanaKit`). Details: `docs/claude/element-selection.md`.
+is Venom, `goo` is Slime, `gum` is Savor, `chalk` is Paint, `magic` is Math (kit: `MathKit`), `silence` is Fear (kit: `FearKit`), `mute` is Silence (kit: `SilenceKit`), `conquest` is Emotion (kit: `EmotionKit`), `arcana` is Magic (kit: `ArcanaKit`), `sugar` is Pain (kit: `PainKit`). Details: `docs/claude/element-selection.md`.
+
+### Encounters (the duel's FIGHT)
+
+A plain duel asks FIGHT or CUSTOM after the player's pick. FIGHT asks for a difficulty, which sets how the bot
+plays and its gear (`ENCOUNTER_TIERS` in `src/data/Encounters.ts`), and separately a mutation level on a slider (0–30). It rolls the whole foe, shows it on `EncounterScene`, and carries it through ArenaScene as `encounter` so `GameOverScene` can offer a rematch
+or a new foe at the same difficulty and mutation level. Launch only through `startEncounterFight`.
+
+### Charms and Crests
+
+150 rune stat boosts set in per-element crests (`src/data/charms/`, `CharmsKit`, `CrestScene`). A new element needs a crest line
+in `Crests.ts`; a new kit must tag DoT ticks `{ dot: true }`, scale DoT durations by `victim.statusDurMult`, and wrap blast radii
+in `splashOf(owner, r)`. Run `node .check-charms.mjs`. Details: `docs/claude/charms.md`.
+
+### Focuses (perks are retired)
+
+One playstyle per element: a boost to part of its kit, nerfs elsewhere, and a tint (`src/data/Focuses.ts`, `FocusKit`).
+Cheat mode only for now; base five done. Kits read `hasFocus(owner, id)`; don't add perks or `hasPerk` branches.
+Run `.verify-focuses.mjs`. Details: `docs/claude/focuses.md`.
+
+### Quests
+
+Five quest givers on `QuestScene`, a TAB log (`QuestLogScene`), bounties and MEGA mutations (`src/quests/`). Report anything a quest could
+count through `note()`. Run `node .check-quests.mjs`. Details: `docs/claude/quests.md`.
+
+### Legends (replaced the gauntlets)
+
+The roguelike climb: `src/legends/`, `LegendsScene`, `LegendsMapScene`. Both fighters can carry charms, items, artifacts, boons, focuses,
+masteries and mutations. **Damage from any charm, item or relic goes through `Fighter.dealEffect`, and anything that answers a hit
+skips `Fighter.effectHit`**: otherwise the two sides' effects feed each other until the game freezes. In the arena, read what the
+player owns through the `arena.legends` gate, not `PlayerData`. Run `node .check-legends.mjs`. Details: `docs/claude/legends.md`.
+
+### Invasion (island journeys)
+
+A linear escape through an isle's ruined sections with a party of up to four, ending in a timed last stand: `src/invasion/journey/`,
+content in `content/<isle>.ts` (Brandmark only so far). The City and Mansion maps are unlisted, but the Mansion still runs campaign
+invasion nodes. Run `node .check-journeys.mjs`. Details: `docs/claude/invasion-journeys.md`.
+
+### The Hub
+
+A walkable place shared live with other players: market stalls (charms for shards), a four-floor mine (mimics, timed dungeons), a shrine that turns elemental shards into elements, a coliseum, and bots.
+`src/hub/`, `HubScene` (ground) + `HubUiScene` (menus). The `Hub` peer singleton is separate from `Net`, which only carries a duel.
+Arena hooks go through `HubArenaKit`. Run `.verify-hub.mjs`. Details: `docs/claude/hub.md`.
+
+### Menu Style
+
+Selection screens are slanted colour panels with live fighters, built from `src/ui/Poster.ts` + `RosterTiles.ts`; a new menu scene needs a row in
+`src/ui/SceneWipe.ts`. Screenshots: `.shot-menus.mjs`. Details: `docs/claude/menu-style.md`.
 
 ### Menu Dioramas
 
@@ -80,7 +130,7 @@ New elements are **registered kits**: `src/elements/kits/KitModule.ts` holds `Ki
 the bot call — all optional but `id`/`reset`/`update`), `KitArenaApi` (the shared adapter, built by
 `ArenaScene.kitApi(id, extras?)`), `KitBot` (what `bot()` gets) and `KitRegistry`. Template: **`FearKit.ts`** (id
 `silence`). A new element adds **one line** to `ArenaScene.registerKits()` and nothing to `CastContext`,
-`NpcAiState`, `NpcOpponent` or any ArenaScene chain. Need a hook the registry lacks? Add it to `KitModule` +
+`NpcAiState`, `NpcOpponent` or any ArenaScene chain. A kit that leaves something harmful on the floor adds a row to `src/combat/FloorHazards.ts`. Need a hook the registry lacks? Add it to `KitModule` +
 `KitRegistry` + one call site, so every later kit gets it. If the kit needs something from the arena, add it to
 `KitArenaApi` when other kits could use it too; use `kitApi` extras only for one-offs.
 
@@ -179,7 +229,7 @@ ability's controls change. Details: `docs/claude/ability-tray.md`.
 
 - **`PlayerData.ts`**: All reads/writes to `localStorage`. Tracks shards, upgrade ownership, nuclei, unlocked elements.
 - **`Upgrades.ts`**: Upgrade definitions with `elementId`, `slot` (`click/e/r/f/q`), name, and `shardCost`. Only base elements (fire, water, life, air, earth) have upgrades.
-- **`Mutations.ts`**: Modifiers active for a single match. Stored in a module-level `Set` cleared at `MenuScene` creation. Each mutation has a `rewardMult` and optionally modifies difficulty parameters.
+- **`MutationTree.ts`**: the mutation tree, and the builds rolled from it. Details: `docs/claude/mutations.md`.
 - **`Recipes.ts`**: Eight order-independent element fusion recipes.
 
 ### Ten Isles (the campaign)

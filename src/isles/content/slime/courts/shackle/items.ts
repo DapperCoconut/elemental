@@ -281,7 +281,7 @@ const lastKey: ItemScriptFactory = (ctx) => {
 
 export const SHACKLE_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_TALLY, name: 'Tally Stick', emoji: '🪵', kind: 'charm', price: 340, isle: ISLE,
+    id: CHARM_TALLY, name: 'Tally Stick', emoji: '🪵', kind: 'item', price: 340, isle: ISLE,
     flavor: 'A hazel stick notched for every week a debtor served. Split, it was proof of payment. This one was never split.',
     script: CHARM_TALLY,
     scriptText: [
@@ -290,7 +290,7 @@ export const SHACKLE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_QUILL, name: 'Ledger Quill', emoji: '🪶', kind: 'charm', price: 560, isle: ISLE,
+    id: CHARM_QUILL, name: 'Ledger Quill', emoji: '🪶', kind: 'item', price: 560, isle: ISLE,
     flavor: 'A clerk\'s goose quill, the nib stained red to the shaft. Pledged by a clerk who could not bear to use it again.',
     script: CHARM_QUILL,
     scriptText: [
@@ -299,7 +299,7 @@ export const SHACKLE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_SHOT, name: 'Plumb Shot', emoji: '⚫', kind: 'charm', price: 780, isle: ISLE,
+    id: CHARM_SHOT, name: 'Plumb Shot', emoji: '⚫', kind: 'item', price: 780, isle: ISLE,
     flavor: 'The smallest ball the Works ever cast — a child\'s, from the days they chained the children too. Pledged by its last wearer.',
     effect: { maxHp: 5 },
     script: CHARM_SHOT,
@@ -309,7 +309,7 @@ export const SHACKLE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_KEYRING, name: 'Gaoler\'s Keyring', emoji: '🗝️', kind: 'charm', price: 1020, isle: ISLE,
+    id: CHARM_KEYRING, name: 'Gaoler\'s Keyring', emoji: '🗝️', kind: 'item', price: 1020, isle: ISLE,
     flavor: 'A turnkey\'s ring with three keys on it. He pawned it for a dose and was passed over the next new moon anyway.',
     script: CHARM_KEYRING,
     scriptText: [

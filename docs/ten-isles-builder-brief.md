@@ -111,7 +111,7 @@ grepping blind.
   in your quests must all have different `foeElement`s.
 - **5 quests per court** — exactly five; the user does not want more.
 - Exits pair up (side ↔ opposite side), POIs in bounds, every NPC has talks, every shop stock item has
-  a price, every charm/artifact has a registered script.
+  a price, every item/artifact has a registered script.
 - **Reachability**: every NPC, champion, duel foe, POI, collect/visit spot and door arrival can be reached from
   walkable ground (player radius 11, talk reach 70, pickup reach 28); spawns and door arrivals are walkable
   themselves; each exit's edge strip (140 wide × 120 deep) is free of solids. Errors name the nearest walkable point.
@@ -192,11 +192,11 @@ grepping blind.
   unmistakable, and `drawArena` for a bespoke floor. Intro/banter/defeat lines in character (they are
   the Despot's "Radiances" governing for him). Tune HP by your court's tier (table below); keep every
   attack dodgeable with a telegraph.
-- Items: each court sells 4 **charms** (`kind:'charm'`, permanent, 3 can be equipped) in its shop and
-  drops 1 **artifact** from its prince (`kind:'artifact'`, id `art-<prince id>`). Every charm and the
+- Items: each court sells 4 **items** (`kind:'item'`, 3 can be worn, used up by the fight you win with them) in its shop and
+  drops 1 **artifact** from its prince (`kind:'artifact'`, id `art-<prince id>`). Every item and the
   artifact gets a bespoke `script` (an `ItemScriptFactory` registered under the same id in `scripts`)
   that does something mechanically interesting (not "+5% damage"), optionally plus a small `effect`.
-  Describe the script in `scriptText`. Prices: charms 420–1200 coins (tenth isle — dearer than
+  Describe the script in `scriptText`. Prices (the registry charges 15% of them): items 420–1200 coins (tenth isle — dearer than
   Choirholm's); artifacts no price. All items `isle: 'light'`.
 - Fish: each court has one fishing water (`Poi kind:'water'`) with its own fishery and 2–3 fish (exact
   ids below). Fish are ALSO `IsleItemDef`s (`kind:'fish'`, same id) with a `sell` price and a small raw-meal

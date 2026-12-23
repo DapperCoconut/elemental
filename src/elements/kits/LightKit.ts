@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import { Projectile } from '../../combat/Projectile';
 import type { CustomStatus } from './StatusHudKit';
@@ -655,16 +655,17 @@ export class LightKit {
       this.flickerGhosts.splice(i, 1);
 
       const fx = gh.owner === 'player' ? this.pfx : this.nfx;
-      fx.flash(gh.x, gh.y, FLICKER_FLARE_RADIUS * 0.5, 9, LIGHT.pale);
-      fx.ring(gh.x, gh.y, 8, FLICKER_FLARE_RADIUS, LIGHT.glow, 300, 4, 8);
-      fx.sparkle(gh.x, gh.y, 6, FLICKER_FLARE_RADIUS * 0.8, 11, LIGHT.glow);
+      const flareR = splashOf(gh.owner === 'player' ? this.arena.player : this.arena.npc, FLICKER_FLARE_RADIUS);
+      fx.flash(gh.x, gh.y, flareR * 0.5, 9, LIGHT.pale);
+      fx.ring(gh.x, gh.y, 8, flareR, LIGHT.glow, 300, 4, 8);
+      fx.sparkle(gh.x, gh.y, 6, flareR * 0.8, 11, LIGHT.glow);
 
       const targets = gh.owner === 'player'
         ? (this.arena.enemies.length > 0 ? this.arena.enemies : [this.arena.npc])
         : [this.arena.player];
       for (const t of targets) {
         if (!t || !t.active || t.hp <= 0) continue;
-        if (Phaser.Math.Distance.Between(gh.x, gh.y, t.x, t.y) > FLICKER_FLARE_RADIUS) continue;
+        if (Phaser.Math.Distance.Between(gh.x, gh.y, t.x, t.y) > flareR) continue;
         const hx = t.x, hy = t.y;
         t.takeDamage(FLICKER_FLARE_DAMAGE);
         fx.shards(hx, hy, 4, { speed: 190, size: 10, color: LIGHT.glow, depth: 10 });
@@ -698,7 +699,7 @@ export class LightKit {
       g.fillCircle(gh.x, gh.y, 3 + 7 * k * k);
       // A tightening ring reading the fuse.
       g.lineStyle(1, col(LIGHT.glow), 0.5 * (1 - k));
-      g.strokeCircle(gh.x, gh.y, FLICKER_FLARE_RADIUS * (1 - k * 0.75));
+      g.strokeCircle(gh.x, gh.y, splashOf(gh.owner === 'player' ? this.arena.player : this.arena.npc, FLICKER_FLARE_RADIUS) * (1 - k * 0.75));
     }
   }
 
@@ -1272,14 +1273,15 @@ export class LightKit {
     const fx = this.fx(owner);
     // A flick of the wrist that pops the light around you.
     this.avatar(owner)?.play('clap');
-    fx.flash(caster.x, caster.y, TRICK_RADIUS * 0.5, 9, LIGHT.pale);
-    fx.ring(caster.x, caster.y, 10, TRICK_RADIUS, LIGHT.pale, 320, 4, 8);
-    fx.sparkle(caster.x, caster.y, 7, TRICK_RADIUS * 0.8, 11, LIGHT.glow);
+    const trickR = splashOf(caster, TRICK_RADIUS);
+    fx.flash(caster.x, caster.y, trickR * 0.5, 9, LIGHT.pale);
+    fx.ring(caster.x, caster.y, 10, trickR, LIGHT.pale, 320, 4, 8);
+    fx.sparkle(caster.x, caster.y, 7, trickR * 0.8, 11, LIGHT.glow);
 
     let hit = false;
     for (const t of targets) {
       if (!t.active || t.hp <= 0) continue;
-      if (Phaser.Math.Distance.Between(caster.x, caster.y, t.x, t.y) <= TRICK_RADIUS) {
+      if (Phaser.Math.Distance.Between(caster.x, caster.y, t.x, t.y) <= trickR) {
         const hx = t.x, hy = t.y;
         t.takeDamage(TRICK_DAMAGE);
         fx.shards(hx, hy, 4, { speed: 190, size: 11, color: LIGHT.pale, depth: 10 });

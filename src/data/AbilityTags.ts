@@ -31,17 +31,20 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   'astra-comet': ['hold', 'recast'],
   // Water
   'pressure-dagger': ['hold'],
+  // R again bursts the wave — only with Tide Split (R+), but the tag is per ability
+  'tide-run': ['recast'],
   // Earth
   bash: ['hold'],
-  'biome-builder': ['recast'],
+  // Hold F to hold your hand out — only with Dredge (F+), but the tag is per ability
+  'bull-rush': ['hold'],
   // Oil
   'drone-command': ['rmb', 'hold'],
   'barrel-roll': ['recast'],
-  // Shadow
-  'shadow-caltrop': ['hold'],
+  // Shadow: hold the claw to keep throwing; R again detonates the bomb
+  'shd-claw': ['hold'],
+  'shd-blight': ['recast'],
   // Ice
-  'block-up': ['recast'],
-  skate: ['recast'],
+  crackshot: ['recast'],
   'snow-shovel': ['recast'],
   // Leather: hold the click to drag the whip; E again on the reload dial; R again hauls them in
   'leather-whip': ['hold'],
@@ -114,9 +117,10 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   'eco-coins': ['hold'],
   'eco-ruin': ['hold'],
   'eco-trickle': ['hold'],
-  // Sugar: hold to keep punching; Siphon charges while R is held
-  'sugar-brawl': ['hold'],
-  'sugar-siphon': ['hold'],
+  // Pain (element id `sugar`): hold to keep punching; hold R to keep stabbing; F again leaps (and, with F+, throws)
+  'pain-bout': ['hold'],
+  'pain-torture': ['hold'],
+  'pain-shoulder': ['recast'],
   // Adrenaline: hold the click to swing harder (right-click springs); hold R; F and Q again ram / dunk
   'adr-putt': ['hold', 'rmb'],
   'adr-batter': ['hold'],
@@ -142,6 +146,8 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   // Soul
   'soul-lantern': ['rmb', 'hold'],
   // Hunt
+  // Hunt: hold R to cook the grenade before throwing
+  'hunt-grenade': ['hold'],
   'hunt-hook': ['recast'],
   // Time
   'time-anomaly': ['hold'],
@@ -149,17 +155,14 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   // Fate
   'fate-dice-of-doom': ['hold', 'recast'],
   'fate-all-in': ['recast'],
-  // Gravity
-  'space-slash': ['hold'],
-  'meteor-rain': ['hold'],
-  'grav-bomb': ['hold'],
+  // Gravity: Q again drops every placed Cataclysm meteor
+  'grav-cataclysm': ['recast'],
   // Creation
-  'dagger-spray': ['hold'],
-  'charged-bolt': ['hold'],
-  'creation-block': ['hold'],
+  'crt-rocket': ['hold'],
   // Electricity
-  'electro-dash': ['recast'],
-  'pain-battery': ['hold'],
+  'zeus-spear': ['rmb'],
+  'lightning-ball': ['hold'],
+  'discharge': ['recast'],
   // Venom (right click on Inject is the Click+ Self-Inject; F drinks a Consume bottle before it dives)
   'venom-inject': ['rmb', 'hold'],
   'pick-your-poison': ['hold'],
@@ -206,14 +209,14 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   'paint-still-life': ['rmb'],
   'paint-masterpiece': ['rmb'],
   // Wax
-  'wax-hive-hearth': ['recast'],
-  'wax-sticky-bombs': ['recast'],
+  'wax-cluster-comb': ['recast'],
   // Clay
   'clay-clot': ['hold'],
   'clay-slink': ['recast'],
   'clay-fuse': ['recast'],
   // Depths
-  'depths-angler': ['recast'],
+  'dpt-angler': ['recast'],
+  'dpt-thrash': ['recast'],
   // Sand
   'dune-striker': ['hold'],
   // Devotion
@@ -241,8 +244,8 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   'bind-daggers': ['rmb', 'hold'],
   'bind-chain': ['recast'],
   'bind-siphon': ['recast'],
-  // Wood
-  'wood-carverang': ['rmb'],
+  // Wood: the brew is cooked while E is held, served on the release.
+  'wood-oakbrew': ['hold'],
   // Pressure: everything is held to charge. Release banks its charge and fires on a tap.
   'pressure-punch': ['hold'],
   'pressure-slam': ['hold'],

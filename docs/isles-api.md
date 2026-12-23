@@ -170,11 +170,13 @@ QuestObjective =
 
 ## Items
 ```ts
-IsleItemKind = charm food artifact fish material rod key
+IsleItemKind = item food artifact fish material rod key
 IsleItemDef { id; name; emoji; kind; price? /*absent = not sold*/; sell?; flavor; effect?: ItemEffect;
               script?: scriptId /*key in bundle.scripts*/; scriptText?: string[]; isle }
 ```
-Scripts run for equipped charms + artifact + meal (`Save.S().charms/artifact/meal`).
+Scripts run for worn items + artifact + meal (`Save.S().items/artifact/meal`). A priced item is used up by the fight you win
+with it; the registry makes it cheap and strong (`strengthen`), so write the *old, permanent* numbers and price. An item
+with no price is a relic: never used up. Charms are something else: `docs/claude/charms.md`.
 
 `ItemEffect` (src/data/Items.ts:13): `maxHp shieldCharges shieldHp regenPerSecond lifestealFrac reviveHpFrac
 damageMult critChance critMult statusDurMult statusDmgMult damageTakenMult dodgeChance reflectFraction invincibleMs
@@ -389,7 +391,7 @@ motes(g, view: Rect, t, n, color, fall, sway, size, seed = 0)   // for animateOv
 Cond also: { monarchs: n }   // ≥ n of the ten monarchs fallen      { seats: n }  // ≥ n of the 60 councilors unseated
            { courtReady: '<bench id>' }  // all six seats of a Pinnacle bench
            { monarch: 'obsidian-king' }  // the King has fallen
-EncounterDef also: mastered? /*every upgrade + mastery + perk; masked in the world*/; perk? /*perk id*/; seat? /*'Seat of Embers'*/
+EncounterDef also: mastered? /*every upgrade + mastery + (cheat mode, for now) a focus; masked in the world*/; focus? /*focus id*/; seat? /*'Seat of Embers'*/
 AreaDef also: intro?: cutsceneId       // played once on first entry, then the area loads
 NpcHat 'councilmask' · WeatherKind 'glassrain' 'starmotes' · WorldGate.look 'obsidian' 'starseal'
 ```
@@ -451,7 +453,7 @@ Cond also: { fall: true | false }      // inside the Fall (hard mode) / in the w
            { flag: 'meteor-open' }     // the meteor's sixty locks are turned      { flag: 'fall-won' }  // Fallen King beaten
 Poi also:  { kind: 'meteor'; at }      // the fallen star; the engine runs the exchange from MeteorDef
 EncounterDef also: fallen?             // set by the registry on a court's Fallen Five (stands only in the Fall; full
-                                       // upgrades + mastery, no perk; star-scar + ☄ plate drawn by the engine)
+                                       // upgrades + mastery, no focus; star-scar + ☄ plate drawn by the engine)
 CourtBundle also: fallen?: FallenBundle { encounters: EncounterDef[5]; gimmicks: GimmickDef[5] }   // <court>/fallen/index.ts
 MeteorBundle { area; meteor: MeteorDef; ferryman: Talk[]; items; scripts; cutscenes }             // content/meteor/index.ts
 MeteorDef    { keys; sealedName; openName; sealed[]; short[] /*{n} {need}*/; offer[]; inFall[]; won[] }

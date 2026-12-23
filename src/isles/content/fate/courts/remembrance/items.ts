@@ -274,7 +274,7 @@ const spyglass: ItemScriptFactory = (ctx) => {
 
 export const REMEMBRANCE_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_TICKET, name: 'Pawn Ticket', emoji: '🎟️', kind: 'charm', price: 420, isle: ISLE,
+    id: CHARM_TICKET, name: 'Pawn Ticket', emoji: '🎟️', kind: 'item', price: 420, isle: ISLE,
     flavor: 'A pledge ticket from Tally & Daughters, never redeemed. The number on it is nobody\'s now.',
     script: CHARM_TICKET,
     scriptText: [
@@ -283,7 +283,7 @@ export const REMEMBRANCE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_STRING, name: 'String Round the Finger', emoji: '🧶', kind: 'charm', price: 560, isle: ISLE,
+    id: CHARM_STRING, name: 'String Round the Finger', emoji: '🧶', kind: 'item', price: 560, isle: ISLE,
     flavor: 'A loop of red thread, the way the court ties things it must not forget. Agatha sells it by the yard.',
     script: CHARM_STRING,
     scriptText: [
@@ -292,7 +292,7 @@ export const REMEMBRANCE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_LOCKET, name: 'Keepsake Locket', emoji: '📿', kind: 'charm', price: 780, isle: ISLE,
+    id: CHARM_LOCKET, name: 'Keepsake Locket', emoji: '📿', kind: 'item', price: 780, isle: ISLE,
     flavor: 'A gilt locket with a likeness inside that changes when you are not looking. It keeps your best.',
     effect: { maxHp: 6 },
     script: CHARM_LOCKET,
@@ -302,7 +302,7 @@ export const REMEMBRANCE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_BUTTONHOLE, name: 'Forget-Me-Not Buttonhole', emoji: '💠', kind: 'charm', price: 980, isle: ISLE,
+    id: CHARM_BUTTONHOLE, name: 'Forget-Me-Not Buttonhole', emoji: '💠', kind: 'item', price: 980, isle: ISLE,
     flavor: 'Myosotis picks them at dawn. Worn on the coat, they open one by one while you stay out of trouble.',
     script: CHARM_BUTTONHOLE,
     scriptText: [

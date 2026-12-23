@@ -3,10 +3,13 @@ import * as PlayerData from '../data/PlayerData';
 import { getElementUpgrades } from '../data/Upgrades';
 import { isCheatMode } from '../data/Cheats';
 import { Element } from '../elements/Element';
-import { getPerksForElement, getPerkById, ALL_PERKS, perkSlotsFor } from '../data/Perks';
+import { FocusDef, focusPair, focusTint, getFocusesForElement } from '../data/Focuses';
+import { PERKS_RETIRED } from '../data/Perks';
 import { ALT_ULTS } from '../data/AltUlts';
+import { TIME_ERAS, eraThreshold, erasUnlocked } from '../data/TimeEras';
 import { getSkinsForElement, isSkinUnlocked, skinUnlockHint } from '../data/Skins';
 import { AbilityVariantSet, getAbilityVariants } from '../data/AbilityVariants';
+import { CreationJournalPanel } from './CreationJournal';
 import {
   getMasteryDef, isMasteryComplete, MasteryRequirement,
   getBindableEnhancements, getEnhancement, MASTERY_SLOTS, MasterySlot, MasteryEnhancement,
@@ -34,22 +37,22 @@ import {
 } from '../data/QuantumLoadout';
 import {
   CodexEffect, PassiveCodexEntry, SubjectCodexEntry, TAG_STYLE,
-  codexCoverage, getAbilityCodex, getMasteryCodex, getPassiveCodex, getPerkCodex,
+  codexCoverage, getAbilityCodex, getMasteryCodex, getPassiveCodex,
   passiveSlug, usesLegacyPassives,
 } from '../data/AbilityCodex';
 import { getPreview, getSubjectPreview } from '../data/codex/previews';
 import {
-  AbilityPreviewBox, addPreviewPlaceholder, equippedSkin, skinnedColorFn,
+  AbilityPreviewBox, addPreviewPlaceholder, equippedFocus, equippedSkin, skinnedColorFn,
 } from './AbilityPreview';
 
 /** Which page of the info screen is showing. */
-type InfoTab = 'abilities' | 'perks' | 'mastery' | 'build' | 'journal' | 'lawbook';
+type InfoTab = 'abilities' | 'focus' | 'mastery' | 'build' | 'journal' | 'lawbook';
 
 /** What the left rail currently has selected. */
 type InfoSelection =
   | { kind: 'ability'; id: string }
   | { kind: 'passive'; index: number }
-  | { kind: 'perk'; id: string }
+  | { kind: 'focus'; id: string }
   | { kind: 'mastery'; id: string };
 
 function sameSelection(a: InfoSelection, b: InfoSelection): boolean {
@@ -69,14 +72,13 @@ const TOTAL_ABILITIES = 260;
 interface InfoSubjects {
   passives: PassiveCodexEntry[];
   abilities: Ability[];
-  perks: ReturnType<typeof getPerksForElement>;
+  focuses: FocusDef[];
   enhancements: MasteryEnhancement[];
 }
 
 /**
- * The four full-screen overlays that hang off an element card: its ability info sheet, its
- * mastery loadout, its customization page (perk / upgrades / skin / bond) and the perk
- * dictionary.
+ * The full-screen overlays that hang off an element card: its ability info sheet, its
+ * mastery loadout, its customization page (focus / upgrades / skin / bond).
  *
  * These were private to MenuScene, which is why the campaign and gauntlet pickers never had
  * them. They are a component now: any scene that shows element cards owns one of these,
@@ -207,10 +209,11 @@ export class ElementPanels {
     // ── Section tabs ──
     const tabs: Array<{ id: InfoTab; label: string; accent: number }> = [
       { id: 'abilities', label: '⚔ ABILITIES', accent: C.frost },
-      { id: 'perks', label: '✦ PERKS', accent: C.arcane },
     ];
+    if (getFocusesForElement(elementId).length) tabs.push({ id: 'focus', label: '◎ FOCUS', accent: C.arcane });
+    else if (this.infoTab === 'focus') this.infoTab = 'abilities';
     if (getMasteryDef(elementId)) tabs.push({ id: 'mastery', label: '★ MASTERY', accent: C.gold });
-    if (elementId === 'creation') tabs.push({ id: 'build', label: '🔨 BUILD', accent: 0xcc6622 });
+    if (elementId === 'creation') tabs.push({ id: 'build', label: '📓 JOURNAL', accent: 0xcc6622 });
     if (elementId === 'paper') tabs.push({ id: 'journal', label: '📖 JOURNAL', accent: 0xe8c65c });
     // The mastery reference table. Far too long to live in a dossier pane, and the thing the
     // mastery is actually *about* — see JusticeCombos.
@@ -254,8 +257,9 @@ export class ElementPanels {
     }).container);
 
     if (this.infoTab === 'build') {
-      this.renderScrollingSection(width, height, cx, divY + 10,
-        (c, colX, colW, y) => this.renderCreationBuildInfo(c, cx, colX, colW, y));
+      // Creation's Inventor's Journal: recipes found and the persistent knowledge tree.
+      const journal = new CreationJournalPanel(this.scene, 14, divY + 8, width - 28, height - divY - 20, { depth: 55, fixed: false });
+      this.infoOverlayObjects.push(journal.container);
       return;
     }
     if (this.infoTab === 'journal') {
@@ -268,7 +272,7 @@ export class ElementPanels {
         (c, colX, colW, y) => this.renderRulesOfLaw(c, cx, colX, colW, y));
       return;
     }
-    // ── ABILITIES / PERKS / MASTERY: all master–detail ──────────────────
+    // ── ABILITIES / FOCUS / MASTERY: all master–detail ──────────────────
     const RAIL_X = 14, RAIL_W = 214;
     const PANE_X = RAIL_X + RAIL_W + 12;
     const PANE_W = width - PANE_X - 14;
@@ -308,7 +312,7 @@ export class ElementPanels {
 
     // Each tab fills the same rail with a different cast of subjects; everything downstream
     // — the cards, the dossier, the showcase — is shared.
-    const perks = this.infoTab === 'perks' ? getPerksForElement(elementId) : [];
+    const focuses = this.infoTab === 'focus' ? getFocusesForElement(elementId) : [];
     const enhancements = this.infoTab === 'mastery' ? (getMasteryDef(elementId)?.enhancements ?? []) : [];
     const shownPassives = this.infoTab === 'abilities' ? passives : [];
     const shownAbilities = this.infoTab === 'abilities' ? abilities : [];
@@ -316,14 +320,12 @@ export class ElementPanels {
     const keys: InfoSelection[] = [
       ...shownPassives.map((_, i): InfoSelection => ({ kind: 'passive', index: i })),
       ...shownAbilities.map((a): InfoSelection => ({ kind: 'ability', id: a.id })),
-      ...perks.map((pk): InfoSelection => ({ kind: 'perk', id: pk.id })),
+      ...focuses.map((f): InfoSelection => ({ kind: 'focus', id: f.id })),
       ...enhancements.map((e): InfoSelection => ({ kind: 'mastery', id: e.id })),
     ];
     if (keys.length === 0) {
       this.infoOverlayObjects.push(this.scene.add.text(cx, height / 2,
-        this.infoTab === 'perks'
-          ? 'No perks are craftable for this element yet.'
-          : 'This element has nothing in this section yet.', {
+        'This element has nothing in this section yet.', {
           fontSize: '12px', fontFamily: FONT_UI, color: '#4d4d5e',
         }).setOrigin(0.5).setDepth(52));
       return;
@@ -333,7 +335,7 @@ export class ElementPanels {
     if (!stillValid) this.infoSelected = keys.find((k) => k.kind === 'ability') ?? keys[0];
     const sel = this.infoSelected!;
 
-    const subjects = { passives: shownPassives, abilities: shownAbilities, perks, enhancements };
+    const subjects = { passives: shownPassives, abilities: shownAbilities, focuses, enhancements };
 
     this.renderInfoRail(elementId, RAIL_X, RAIL_W, railTop, height, subjects, upgrades,
       (next) => {
@@ -354,7 +356,7 @@ export class ElementPanels {
     subjects: InfoSubjects, upgrades: ReturnType<typeof getElementUpgrades>,
     onPick: (sel: InfoSelection) => void,
   ): void {
-    const { passives, abilities, perks, enhancements } = subjects;
+    const { passives, abilities, focuses, enhancements } = subjects;
     let y = top;
     const sel = this.infoSelected!;
 
@@ -404,7 +406,7 @@ export class ElementPanels {
     }
 
     if (abilities.length) sectionLabel('— ABILITIES —', '#6f7a9c');
-    if (perks.length) sectionLabel('— PERKS —', '#8f7ab8');
+    if (focuses.length) sectionLabel('— PICK ONE —', '#8f7ab8');
     if (enhancements.length) sectionLabel('— MASTERY —', '#a08a4a');
     for (const ab of abilities) {
       const upg = upgrades.find((u) => u.slot === ab.displayKey.toLowerCase());
@@ -421,16 +423,13 @@ export class ElementPanels {
       });
     }
 
-    if (perks.length) {
-      for (const pk of perks) {
-        const unlocked = PlayerData.isPerkUnlocked(elementId, pk.id);
-        card({
-          badge: pk.emoji, badgeColor: '#ffffff', title: pk.name,
-          sub: PlayerData.isPerkEquipped(elementId, pk.id) ? '✓ equipped' : unlocked ? 'crafted' : '🔒 not crafted',
-          accent: C.arcane, on: sel.kind === 'perk' && sel.id === pk.id,
-          pick: () => onPick({ kind: 'perk', id: pk.id }),
-        });
-      }
+    for (const f of focuses) {
+      card({
+        badge: f.emoji, badgeColor: '#ffffff', title: f.name,
+        sub: PlayerData.getEquippedFocus(elementId) === f.id ? '✓ chosen' : 'not chosen',
+        accent: f.tint, on: sel.kind === 'focus' && sel.id === f.id,
+        pick: () => onPick({ kind: 'focus', id: f.id }),
+      });
     }
 
     if (enhancements.length) {
@@ -463,10 +462,10 @@ export class ElementPanels {
     sel: InfoSelection, subjects: InfoSubjects,
     upgrades: ReturnType<typeof getElementUpgrades>, width: number,
   ): void {
-    const { passives, abilities, perks, enhancements } = subjects;
+    const { passives, abilities, focuses, enhancements } = subjects;
     const ability = sel.kind === 'ability' ? abilities.find((a) => a.id === sel.id) : undefined;
     const passive = sel.kind === 'passive' ? passives[sel.index] : undefined;
-    const perk = sel.kind === 'perk' ? perks.find((pk) => pk.id === sel.id) : undefined;
+    const focus = sel.kind === 'focus' ? focuses.find((f) => f.id === sel.id) : undefined;
     const enh = sel.kind === 'mastery' ? enhancements.find((e) => e.id === sel.id) : undefined;
     const entry = ability ? getAbilityCodex(elementId, ability.id) : undefined;
     // Matched by display key, which is right everywhere except an ability that shares a key
@@ -482,7 +481,7 @@ export class ElementPanels {
     // ── Title row + BASE / UPGRADED toggle ──
     const title = ability ? `[${ability.displayKey}]  ${ability.name}`
       : passive ? `${passive.emoji}  ${passive.name}`
-      : perk ? `${perk.emoji}  ${perk.name}`
+      : focus ? `${focus.emoji}  ${focus.name} Focus`
       : enh ? `${enh.name}`
       : '';
     this.infoOverlayObjects.push(this.scene.add.text(x, y + 10, title, {
@@ -494,8 +493,7 @@ export class ElementPanels {
     const subtitle = ability
       ? (ability.cooldown >= 1000 ? `${ability.cooldown / 1000}s cooldown` : 'no cooldown')
       : passive ? 'always on — not bound to a key'
-      : perk ? (PlayerData.isPerkEquipped(elementId, perk.id) ? '✓ equipped'
-        : PlayerData.isPerkUnlocked(elementId, perk.id) ? 'crafted — not equipped' : '🔒 not crafted yet')
+      : focus ? (PlayerData.getEquippedFocus(elementId) === focus.id ? '✓ chosen' : 'choose it on the customize screen')
       : enh ? (PlayerData.isMasteryEnabled(elementId)
         ? (enh.bindable ? 'mastery active — bindable to a key' : 'mastery active — passive')
         : '🔒 mastery switched off for this element')
@@ -537,14 +535,14 @@ export class ElementPanels {
 
     // ── The showcase ──
     const PREVIEW_H = 186;
-    // Passives, perks and mastery enhancements get a showcase on the same terms as a key —
-    // a perk that rewrites what E does is exactly the thing worth watching before you craft it.
+    // Passives and mastery enhancements get a showcase on the same terms as a key; a focus stages
+    // the ability it is built around, in its own colours.
     const subjectScript = passive ? getSubjectPreview(elementId, 'passive', passiveSlug(passive.name))
-      : perk ? getSubjectPreview(elementId, 'perk', perk.id)
       : enh ? getSubjectPreview(elementId, 'mastery', enh.id)
       : null;
     const found = ability
       ? getPreview(elementId, ability.id, showUp)
+      : focus ? getPreview(elementId, focus.showcase, false)
       : subjectScript ? { script: subjectScript, isUpgradedStaging: false } : null;
     {
       if (found) {
@@ -552,7 +550,8 @@ export class ElementPanels {
           x, y, w, h: PREVIEW_H, depth: 52, accent: elemColorNum,
           // The equipped skin in full — replacement character, body repaint, projectile
           // repaint and palette — so the showcase stages what this player actually fights as.
-          tint: skinnedColorFn(elementId),
+          tint: focus ? skinnedColorFn(elementId, focus) : skinnedColorFn(elementId),
+          focus: focus ?? equippedFocus(elementId),
           bodyTexture: `elem-${elementId}`,
           skin: equippedSkin(elementId),
           mastered: PlayerData.isMasteryEnabled(elementId),
@@ -600,9 +599,9 @@ export class ElementPanels {
       iy += t.height + 10;
     };
     const effectRow = (e: CodexEffect): void => {
+      if (e.requiresPerk && PERKS_RETIRED) return;
       const style = TAG_STYLE[e.tag];
       const lockLabel = e.requiresUpgrade ? `${e.requiresUpgrade.toUpperCase()}+`
-        : e.requiresPerk ? 'PERK'
         : e.requiresMastery ? 'MASTERY' : '';
       // Label sits on its own line above the detail. Measure the wrapped detail first, then
       // size the plate around both — laying them out from one cursor is what had the bold
@@ -629,23 +628,23 @@ export class ElementPanels {
     };
 
     /**
-     * The "all possibilities" table. Shared by abilities, perks and mastery enhancements —
+     * The "all possibilities" table. Shared by abilities and mastery enhancements —
      * a subject with nine outcomes needs the same list a key with nine outcomes does, and
      * folding them into `effects` would claim they all happen at once.
      */
     const variantBlock = (set: AbilityVariantSet | undefined): void => {
       if (!set) return;
-      heading(`— ALL POSSIBILITIES (${set.variants.length}) —`, '#7dd3fc');
+      const variants = PERKS_RETIRED ? set.variants.filter((v) => !v.requiresPerk) : set.variants;
+      if (variants.length === 0) return;
+      heading(`— ALL POSSIBILITIES (${variants.length}) —`, '#7dd3fc');
       prose(set.label, '#6f8fa8');
-      for (const v of set.variants) {
-        const locked = (!!v.requiresUpgrade && !PlayerData.isUpgradeOwned(elementId, v.requiresUpgrade))
-          || (!!v.requiresPerk && !PlayerData.isPerkUnlocked(elementId, v.requiresPerk));
+      for (const v of variants) {
+        const locked = !!v.requiresUpgrade && !PlayerData.isUpgradeOwned(elementId, v.requiresUpgrade);
         effectRow({
           tag: 'utility',
           label: `${v.emoji ? v.emoji + ' ' : ''}${v.name}${locked ? '   🔒' : ''}`,
           detail: v.description,
           requiresUpgrade: v.requiresUpgrade,
-          requiresPerk: v.requiresPerk,
         });
       }
     };
@@ -700,22 +699,18 @@ export class ElementPanels {
         heading('— WORTH KNOWING —', '#7f89ab');
         for (const n of entry.notes) prose(`•  ${n}`, '#7f879c');
       }
-    } else if (perk || enh) {
-      // Perks and mastery enhancements share one shape — long-form entry if the codex has one,
-      // otherwise the short loadout line with an honest note that it is the short line.
-      const codexEntry: SubjectCodexEntry | undefined = perk
-        ? getPerkCodex(elementId, perk.id)
-        : getMasteryCodex(elementId, enh!.id);
-      const shortLine = perk ? perk.description : enh!.description;
-
-      if (perk) {
-        const ELEM_EMOJI: Record<string, string> = {
-          fire: '🔥', water: '💧', life: '🌿', air: '💨', earth: '🪨',
-          electricity: '⚡', slime: '🐍', fate: '🃏', sound: '🔊', light: '✨',
-        };
-        heading('— FORGED FROM —', '#8f7ab8');
-        prose(perk.ingredients.map((r) => `${ELEM_EMOJI[r] ?? ''} ${r}`).join('   +   '), '#a493c4');
-      }
+    } else if (focus) {
+      heading('— THE IDEA —', '#7f89ab');
+      prose(focus.description);
+      heading('— WHAT YOU GET —', '#7ee08a');
+      for (const g of focus.gains) prose(`▲  ${g}`, '#a9dcb0');
+      heading('— WHAT IT COSTS —', '#e08a7e');
+      for (const c of focus.costs) prose(`▼  ${c}`, '#dcb0a9');
+    } else if (enh) {
+      // Long-form entry if the codex has one, otherwise the short loadout line with an honest
+      // note that it is the short line.
+      const codexEntry: SubjectCodexEntry | undefined = getMasteryCodex(elementId, enh.id);
+      const shortLine = enh.description;
 
       if (codexEntry) {
         heading('— THE BASICS —', '#7f89ab');
@@ -735,7 +730,7 @@ export class ElementPanels {
         heading('— NOT YET DOCUMENTED —', '#8a7a4a');
         prose('No long-form entry yet, so this is the short line the loadout screen uses:', '#6f7488');
         prose(`“${shortLine}”`, '#a8b0c8');
-        prose(`Add it under ${perk ? 'perks' : 'mastery'} in src/data/codex/${elementId}.ts — see `
+        prose(`Add it under mastery in src/data/codex/${elementId}.ts — see `
           + 'src/data/AbilityCodex.ts, and run node .check-codex.mjs for coverage.', '#4a4f63');
       }
     } else if (ability) {
@@ -1001,50 +996,6 @@ export class ElementPanels {
   }
 
   /** Renders Creation's Build Mode tab — the Nexus potion recipes. Returns the new innerY. */
-  private renderCreationBuildInfo(
-    container: Phaser.GameObjects.Container,
-    cx: number, colX: number, colW: number, startY: number,
-  ): number {
-    let y = startY;
-
-    const hdr = this.scene.add.text(cx, y, '— BUILD MODE · NEXUS —', {
-      fontSize: '11px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif', color: '#ffaa55',
-    }).setOrigin(0.5);
-    container.add(hdr);
-    y += 22;
-
-    const buildSet = getAbilityVariants('creation', 'e');
-    const intro = this.scene.add.text(colX + 14, y,
-      'Charge bolts with E — tap = Copper, hold ~0.5s = Silver, ~1s = Gold — then load 2 into the Nexus on the ground. The pair you feed it decides which potion it brews; the bottle sits on the Nexus until you walk over and drink it:',
-      { fontSize: '10px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#ccbb99', wordWrap: { width: colW - 28 }, lineSpacing: 3 });
-    container.add(intro);
-    y += intro.height + 14;
-
-    for (const v of buildSet?.variants ?? []) {
-      const descText = this.scene.add.text(colX + 40, y + 22, v.description, {
-        fontSize: '10px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#aab0c0',
-        wordWrap: { width: colW - 54 }, lineSpacing: 3,
-      });
-      const rowH = 22 + descText.height + 12;
-      const rowBg = this.overlayRow(cx, y + rowH / 2, colW, rowH - 6, C.ember).g;
-      const nameText = this.scene.add.text(colX + 14, y + 13, `${v.emoji ? v.emoji + ' ' : ''}${v.name}`, {
-        fontSize: '12px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif', color: '#ffcc88',
-      }).setOrigin(0, 0.5);
-      container.add([rowBg, nameText, descText]);
-      y += rowH + 6;
-    }
-
-    if (!buildSet || buildSet.variants.length === 0) {
-      const none = this.scene.add.text(cx, y + 6, 'No nexus recipes are defined yet.', {
-        fontSize: '10px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#444455',
-      }).setOrigin(0.5);
-      container.add(none);
-      y += 26;
-    }
-
-    return y + 16;
-  }
-
   showMasteryScreen(elementId: string, width: number, height: number, cx: number): void {
     this.closeElementInfo();
 
@@ -1468,12 +1419,12 @@ export class ElementPanels {
   }
 
   /**
-   * Element customization screen — replaces the old per-card perk strip. One place to
-   * toggle mastery, pick a perk, toggle owned upgrades on/off, and equip a skin.
+   * Element customization screen — One place to
+   * toggle mastery, pick a focus, toggle owned upgrades on/off, and equip a skin.
    * Every action persists immediately via PlayerData and rebuilds the overlay in place
    * (scroll offset preserved via customizeScrollY, like the mastery screen does).
    */
-  /** Quantum's page is its loadout, not a mastery/perk/upgrade/skin sheet — it gets its own builder. */
+  /** Quantum's page is its loadout, not a mastery/focus/upgrade/skin sheet — it gets its own builder. */
   showCustomizeScreen(elementId: string, width: number, height: number, cx: number): void {
     if (elementId === 'quantum') {
       this.showQuantumCustomizeScreen(width, height, cx);
@@ -1501,7 +1452,7 @@ export class ElementPanels {
     }).setOrigin(0.5).setDepth(51);
     this.infoOverlayObjects.push(header);
 
-    const subHdr = this.scene.add.text(cx, 62, '— mastery · perk · upgrades · skin —', {
+    const subHdr = this.scene.add.text(cx, 62, '— mastery · focus · upgrades · skin —', {
       fontSize: '11px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#555577',
     }).setOrigin(0.5).setDepth(51);
     this.infoOverlayObjects.push(subHdr);
@@ -1564,10 +1515,73 @@ export class ElementPanels {
       }
     };
 
-    const ELEM_EMOJI: Record<string, string> = {
-      fire: '🔥', water: '💧', life: '🌿', air: '💨', earth: '🪨',
-      electricity: '⚡', slime: '🐍', fate: '🃏', sound: '🔊', light: '✨',
-    };
+    // ── EVOLUTION (Time only: pick the era you start in) ─────────────
+    if (elementId === 'sand') {
+      sectionHdr('— EVOLUTION —', '#f0c060');
+      const ev = PlayerData.getTimeEvolution();
+      const reached = erasUnlocked(ev.xp);
+      const selected = Phaser.Math.Clamp(ev.selected, 0, reached - 1);
+      const xp = Math.floor(ev.xp);
+      const nextLine = reached >= TIME_ERAS.length
+        ? `Every era reached  ·  ${xp} damage banked`
+        : `Next era — ${TIME_ERAS[reached].name}: ${xp} / ${eraThreshold(reached)} damage  ·  ${Math.ceil(eraThreshold(reached) - ev.xp)} to go`;
+      const prog = this.scene.add.text(cx, innerY + 6, nextLine, {
+        fontSize: '11px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif', color: '#f6d090',
+      }).setOrigin(0.5);
+      scrollContainer.add(prog);
+      innerY += 18;
+      if (reached < TIME_ERAS.length) {
+        const prevT = eraThreshold(reached - 1);
+        const frac = Phaser.Math.Clamp((ev.xp - prevT) / Math.max(1, eraThreshold(reached) - prevT), 0, 1);
+        const barW = Math.min(360, COL_W - 40);
+        const bar = this.scene.add.graphics();
+        bar.fillStyle(0x1a1a2a, 1).fillRect(cx - barW / 2, innerY, barW, 8);
+        bar.fillStyle(0xf0c060, 1).fillRect(cx - barW / 2, innerY, barW * frac, 8);
+        bar.lineStyle(1, 0x665533, 1).strokeRect(cx - barW / 2, innerY, barW, 8);
+        scrollContainer.add(bar);
+        innerY += 14;
+      }
+      const hint = this.scene.add.text(cx, innerY + 4, 'Damage dealt as Time unlocks eras. Pick the era you start each fight in (Space still cycles in a fight).', {
+        fontSize: '9px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#998877',
+        wordWrap: { width: COL_W - 28 }, align: 'center',
+      }).setOrigin(0.5, 0);
+      scrollContainer.add(hint);
+      innerY += hint.height + 10;
+      TIME_ERAS.forEach((era, i) => {
+        const open = i < reached;
+        const on = open && i === selected;
+        const rowH = 30;
+        const rowLocalY = innerY + rowH / 2;
+        const row = this.overlayRow(cx, rowLocalY, COL_W, rowH - 4, on ? C.verdant : C.steel, !open);
+        const lbl = this.scene.add.text(COL_X + 14, rowLocalY,
+          `${open ? '' : '🔒 '}${i + 1}. ${era.name}  ·  ${era.click} / ${era.e}${on ? '  ✓' : ''}`, {
+            fontSize: '11px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif',
+            color: on ? '#88ff88' : (open ? '#eeddbb' : '#555566'),
+          }).setOrigin(0, 0.5);
+        const costStr = i === 0 ? 'starting era' : (open
+          ? `${eraThreshold(i)} dmg`
+          : `${eraThreshold(i)} dmg  ·  ${Math.ceil(eraThreshold(i) - ev.xp)} to go`);
+        const costLbl = this.scene.add.text(COL_X + COL_W - 14, rowLocalY, costStr, {
+          fontSize: '10px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif',
+          color: open ? '#aa9966' : '#554444',
+        }).setOrigin(1, 0.5);
+        scrollContainer.add([row.g, lbl, costLbl]);
+        if (open) {
+          const rowHit = this.overlayRowHit(cx, rowLocalY, COL_W, rowH - 4);
+          rowHit
+            .on('pointerover', () => row.paint(true))
+            .on('pointerout',  () => row.paint(false))
+            .on('pointerdown', () => {
+              if (!inView(rowLocalY)) return;
+              PlayerData.saveTimeEvolution(0, i);
+              rebuild();
+            });
+          scrollContainer.add(rowHit);
+        }
+        innerY += rowH + 2;
+      });
+      innerY += 12;
+    }
 
     // ── MASTERY ─────────────────────────────────────────────────────
     sectionHdr('— MASTERY —', '#ffcc00');
@@ -1612,82 +1626,69 @@ export class ElementPanels {
       innerY += blurb.height + 14;
     }
 
-    // ── PERK ────────────────────────────────────────────────────────
-    const slots = perkSlotsFor(elementId);
-    sectionHdr(slots > 1 ? `— PERKS (pick ${slots}) —` : '— PERK —', '#cc88ff');
-    const perks = getPerksForElement(elementId);
-    if (perks.length === 0) {
-      const noPerks = this.scene.add.text(cx, innerY + 8, 'No perks are craftable for this element yet.', {
-        fontSize: '10px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#555577',
-      }).setOrigin(0.5);
-      scrollContainer.add(noPerks);
-      innerY += 30;
-    } else {
-      const equippedIds = PlayerData.getEquippedPerkIds(elementId);
-
-      // "None" row
-      {
-        const rowH = 30;
-        const isEquipped = equippedIds.length === 0;
-        const rowLocalY = innerY + rowH / 2;
-        const row = this.overlayRow(cx, rowLocalY, COL_W, rowH - 4,
-          isEquipped ? C.verdant : C.steel, !isEquipped);
-        const noneLbl = this.scene.add.text(COL_X + 14, rowLocalY, isEquipped ? '— no perk —  ✓' : '— no perk —', {
-          fontSize: '11px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif',
-          color: isEquipped ? '#88ff88' : '#777788',
-        }).setOrigin(0, 0.5);
-        const rowHit = this.overlayRowHit(cx, rowLocalY, COL_W, rowH - 4);
+    // ── FOCUS ───────────────────────────────────────────────────────
+    const focuses = getFocusesForElement(elementId);
+    if (focuses.length > 0) {
+      sectionHdr('— FOCUS (pick one) —', '#cc88ff');
+      const chosen = PlayerData.getEquippedFocus(elementId);
+      const pick = (rowHit: Phaser.GameObjects.Rectangle, row: { paint: (h: boolean) => void }, atY: number, id: string | null): void => {
         rowHit
           .on('pointerover', () => row.paint(true))
           .on('pointerout',  () => row.paint(false))
           .on('pointerdown', () => {
-            if (!inView(rowLocalY)) return;
-            PlayerData.equipPerk(elementId, null);
+            if (!inView(atY)) return;
+            PlayerData.equipFocus(elementId, id);
             rebuild();
           });
-        scrollContainer.add([row.g, noneLbl, rowHit]);
-        innerY += rowH + 2;
-      }
-
-      for (const perk of perks) {
-        const unlocked = PlayerData.isPerkUnlocked(elementId, perk.id);
-        const isEquipped = equippedIds.includes(perk.id);
-        const alpha = unlocked ? 1 : 0.45;
+      };
+      {
         const rowH = 30;
         const rowLocalY = innerY + rowH / 2;
-
-        const row = this.overlayRow(cx, rowLocalY, COL_W, rowH - 4,
-          isEquipped ? C.verdant : C.arcane, !unlocked);
-        const nameLbl = this.scene.add.text(COL_X + 14, rowLocalY,
-          `${unlocked ? '' : '🔒 '}${perk.emoji} ${perk.name}${isEquipped ? '  ✓' : ''}`, {
-            fontSize: '11px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif',
-            color: isEquipped ? '#88ff88' : (unlocked ? '#eecfff' : '#555566'),
-          }).setOrigin(0, 0.5).setAlpha(alpha);
-        // Element perks have no recipe yet — they only come from cheats for now.
-        const recipeStr = perk.tier === 'element'
-          ? (unlocked ? '' : 'cheats only')
-          : perk.ingredients.map((r) => ELEM_EMOJI[r] ?? r).join(' + ');
-        const recipeLbl = this.scene.add.text(COL_X + COL_W - 14, rowLocalY, recipeStr, {
-          fontSize: '10px', color: unlocked ? '#886633' : '#332222',
-        }).setOrigin(1, 0.5).setAlpha(alpha);
-        scrollContainer.add([row.g, nameLbl, recipeLbl]);
-
-        if (unlocked) {
-          const rowHit = this.overlayRowHit(cx, rowLocalY, COL_W, rowH - 4);
-          scrollContainer.add(rowHit);
-          rowHit
-            .on('pointerover', () => row.paint(true))
-            .on('pointerout',  () => row.paint(false))
-            .on('pointerdown', () => {
-              if (!inView(rowLocalY)) return;
-              PlayerData.togglePerkEquipped(elementId, perk.id);
-              rebuild();
-            });
-        }
+        const row = this.overlayRow(cx, rowLocalY, COL_W, rowH - 4, chosen ? C.steel : C.verdant, !!chosen);
+        const lbl = this.scene.add.text(COL_X + 14, rowLocalY, `— no focus —${chosen ? '' : '  ✓'}`, {
+          fontSize: '11px', fontFamily: FONT_DISPLAY, color: chosen ? '#777788' : '#88ff88',
+        }).setOrigin(0, 0.5);
+        const rowHit = this.overlayRowHit(cx, rowLocalY, COL_W, rowH - 4);
+        pick(rowHit, row, rowLocalY, null);
+        scrollContainer.add([row.g, lbl, rowHit]);
         innerY += rowH + 2;
       }
+      for (const f of focuses) {
+        const on = chosen === f.id;
+        const [lit, shade] = focusPair(f);
+        const textX = COL_X + 62;
+        const top = innerY;
+        // The copy is measured first and the plate sized round it.
+        const name = this.scene.add.text(textX, top + 9, `${f.emoji} ${f.name} Focus${on ? '  ✓' : ''}`, {
+          fontSize: '13px', fontFamily: FONT_DISPLAY, color: on ? '#88ff88' : '#' + lit.toString(16).padStart(6, '0'),
+        });
+        const desc = this.scene.add.text(textX, top + 28, f.description, {
+          fontSize: '10px', fontFamily: FONT_UI, color: '#b8bdd0', wordWrap: { width: COL_W - 80 },
+        });
+        const gains = this.scene.add.text(textX, desc.y + desc.height + 5, f.gains.map((g) => `▲ ${g}`).join('\n'), {
+          fontSize: '10px', fontFamily: FONT_UI, color: '#93d79c', wordWrap: { width: COL_W - 80 }, lineSpacing: 2,
+        });
+        const costs = this.scene.add.text(textX, gains.y + gains.height + 3, f.costs.map((c) => `▼ ${c}`).join('\n'), {
+          fontSize: '10px', fontFamily: FONT_UI, color: '#dd9a8e', wordWrap: { width: COL_W - 80 }, lineSpacing: 2,
+        });
+        const rowH = costs.y + costs.height + 10 - top;
+        const midY = top + rowH / 2;
+        const row = this.overlayRow(cx, midY, COL_W, rowH - 4, on ? C.verdant : f.tint);
+        // The element's own ball in the colours this focus turns it to.
+        const orb = this.scene.add.graphics();
+        const ox = COL_X + 34;
+        orb.fillStyle(f.tint, 0.18); orb.fillCircle(ox, midY, 21);
+        orb.fillStyle(shade, 1); orb.fillCircle(ox, midY, 15);
+        orb.fillStyle(focusTint(f, ELEMENT_DATA_MAP[elementId]?.color ?? f.tint), 1); orb.fillCircle(ox, midY - 1.5, 13);
+        orb.fillStyle(lit, 1); orb.fillCircle(ox - 3, midY - 5, 7);
+        orb.fillStyle(0xffffff, 0.75); orb.fillCircle(ox - 5, midY - 7, 2.6);
+        const rowHit = this.overlayRowHit(cx, midY, COL_W, rowH - 4);
+        pick(rowHit, row, midY, f.id);
+        scrollContainer.add([row.g, orb, name, desc, gains, costs, rowHit]);
+        innerY += rowH + 2;
+      }
+      innerY += 12;
     }
-    innerY += 12;
 
     // ── UPGRADES ────────────────────────────────────────────────────
     sectionHdr('— UPGRADES —', '#66ccff');
@@ -2447,159 +2448,5 @@ export class ElementPanels {
       'Pick the element whose mastery passive you carry. It is always on, as it would be on its own element.',
       chips, 'Only entangled elements whose mastery you have completed can lend a passive. Greyed-out ones are not there yet.',
       inView, rebuild);
-  }
-
-  showPerkDictionary(width: number, height: number, cx: number): void {
-    this.closeElementInfo(); // reuse the same overlay list
-
-    const ELEM_EMOJI: Record<string, string> = {
-      fire: '🔥', water: '💧', life: '🌿', air: '💨', earth: '🪨',
-      electricity: '⚡', slime: '🐍', fate: '🃏', sound: '🔊', light: '✨',
-    };
-
-    const SCROLL_TOP = 104;
-    const SCROLL_BOT = height - 52;
-    const SCROLL_H = SCROLL_BOT - SCROLL_TOP;
-
-    const bg = this.scene.add.rectangle(cx, height / 2, width, height, 0x04040c, 0.97)
-      .setDepth(50).setInteractive();
-    this.infoOverlayObjects.push(bg);
-
-    const header = this.scene.add.text(cx, 36, '📖  PERK DICTIONARY', {
-      fontSize: '28px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif', color: '#cc88ff',
-      stroke: '#440088', strokeThickness: 3,
-    }).setOrigin(0.5).setDepth(55);
-    this.infoOverlayObjects.push(header);
-
-    const subHdr = this.scene.add.text(cx, 70, '— craft perks in the Lab to equip them on your element —', {
-      fontSize: '11px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#555577',
-    }).setOrigin(0.5).setDepth(55);
-    this.infoOverlayObjects.push(subHdr);
-
-    const divider = this.scene.add.graphics().setDepth(55);
-    divider.lineStyle(2, C.arcane, 0.45);
-    divider.beginPath(); divider.moveTo(40, 90); divider.lineTo(width - 40, 90); divider.strokePath();
-    fillDiamond(divider, width / 2, 90, 4, mix(C.arcane, 0xffffff, 0.4), 0.9);
-    this.infoOverlayObjects.push(divider);
-
-    // ── Scrollable container ──
-    const scrollContainer = this.scene.add.container(0, SCROLL_TOP).setDepth(51);
-    this.infoOverlayObjects.push(scrollContainer);
-
-    const maskGfx = this.scene.add.graphics();
-    maskGfx.fillStyle(0xffffff, 1);
-    maskGfx.fillRect(0, SCROLL_TOP, width, SCROLL_H);
-    const mask = maskGfx.createGeometryMask();
-    scrollContainer.setMask(mask);
-    this.infoOverlayObjects.push(maskGfx);
-
-    const COL_X = 40;
-    const COL_W = width - 80;
-    const NAME_Y  = 10;
-    const DESC_Y  = 28;
-    const ROW_PAD = 10;
-    let innerY = 8;
-
-    const tiers: Array<'triple' | 'abstract-triple' | 'quad' | 'penta'> = ['triple', 'abstract-triple', 'quad', 'penta'];
-    for (const tier of tiers) {
-      const allTierPerks = ALL_PERKS.flatMap((ep) => ep.perks.filter((p) => p.tier === tier));
-      if (allTierPerks.length === 0) continue;
-
-      const tierLabel = tier === 'triple'
-        ? '— TRIPLE PERKS  (Lab Level 2 · 2 ⚛️) —'
-        : tier === 'abstract-triple'
-          ? '— ABSTRACT PERKS  (Lab Level 2 · 4 ⚛️) —'
-          : tier === 'quad'
-            ? '— QUAD PERKS  (Lab Level 3 · 5 ⚛️) —'
-            : '— PENTA PERKS  (Penta Synthesis · 10 ⚛️) —';
-      const tierColor = tier === 'penta' ? '#cc88ff' : (tier === 'quad' ? '#ffaa44' : (tier === 'abstract-triple' ? '#cc66ff' : '#44aaff'));
-
-      const tierHdr = this.scene.add.text(cx, innerY, tierLabel, {
-        fontSize: '10px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif', color: tierColor,
-      }).setOrigin(0.5);
-      scrollContainer.add(tierHdr);
-      innerY += 20;
-
-      for (const perk of allTierPerks) {
-        const unlocked = PlayerData.isPerkUnlocked(perk.elementId, perk.id);
-        const equipped  = PlayerData.isPerkEquipped(perk.elementId, perk.id);
-        const alpha = unlocked ? 1.0 : 0.35;
-
-        const rowBgFill = 0;
-        const rowBgStroke = tier === 'penta' ? C.corrupt
-          : tier === 'quad' ? C.gold
-          : tier === 'abstract-triple' ? C.arcane
-          : C.frost;
-
-        const descText = this.scene.add.text(COL_X + 10, innerY + DESC_Y, perk.description, {
-          fontSize: '9px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif',
-          color: unlocked ? '#888899' : '#444455',
-          wordWrap: { width: COL_W - 20 },
-        }).setAlpha(alpha);
-
-        const rowH = DESC_Y + descText.height + ROW_PAD;
-
-        const rowBg = this.overlayRow(cx, innerY + rowH / 2, COL_W, rowH - 2, rowBgStroke, !unlocked).g;
-        void rowBgFill;
-
-        const nameText = this.scene.add.text(COL_X + 10, innerY + NAME_Y, `${perk.emoji} ${perk.name}`, {
-          fontSize: '13px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif',
-          color: unlocked ? '#ffffff' : '#555566',
-        }).setAlpha(alpha);
-
-        const recipeStr = perk.ingredients.map((r) => ELEM_EMOJI[r] ?? r).join(' + ');
-        const recipeText = this.scene.add.text(COL_X + COL_W - 8, innerY + NAME_Y, recipeStr, {
-          fontSize: '11px', color: unlocked ? '#886633' : '#332222',
-        }).setOrigin(1, 0).setAlpha(alpha);
-
-        scrollContainer.add([rowBg, nameText, recipeText, descText]);
-
-        if (equipped) {
-          const eqLbl = this.scene.add.text(COL_X + 10 + nameText.width + 6, innerY + NAME_Y + 1, '✓', {
-            fontSize: '11px', fontFamily: 'Arial', color: '#88ff88',
-          });
-          scrollContainer.add(eqLbl);
-        } else if (!unlocked) {
-          const lockLbl = this.scene.add.text(COL_X + 10 + nameText.width + 6, innerY + NAME_Y + 1, '🔒', {
-            fontSize: '10px',
-          });
-          scrollContainer.add(lockLbl);
-        }
-
-        innerY += rowH + 3;
-      }
-
-      innerY += 14;
-    }
-
-    // ── Scroll logic ──
-    const totalContentH = innerY;
-    let scrollY = 0;
-    const maxScroll = Math.max(0, totalContentH - SCROLL_H);
-
-    const doScroll = (delta: number) => {
-      scrollY = Phaser.Math.Clamp(scrollY + delta, 0, maxScroll);
-      scrollContainer.setY(SCROLL_TOP - scrollY);
-    };
-
-    this.infoScrollHandler = (_ptr: unknown, _over: unknown, _dx: unknown, deltaY: unknown) => {
-      doScroll((deltaY as number) * 0.5);
-    };
-    this.scene.input.on('wheel', this.infoScrollHandler);
-
-    if (maxScroll > 0) {
-      const hint = this.scene.add.text(width - 12, SCROLL_BOT - 4, '▼ scroll', {
-        fontSize: '9px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#444466',
-      }).setOrigin(1, 1).setDepth(55);
-      this.infoOverlayObjects.push(hint);
-    }
-
-    // Back button
-    this.infoOverlayObjects.push(addButton(this.scene, {
-      x: 66, y: 32, w: 100, h: 32,
-      label: 'BACK', icon: '◄', fontSize: 12, variant: 'quiet', accent: C.arcane,
-      depth: 56, cut: 8,
-      onClick: () => this.closeElementInfo(),
-    }).container);
   }
 }

@@ -4,13 +4,12 @@ import { behavior, cast, cut, effect, enlightened, fade, flat, gain, gene, linea
 /**
  * Rimeheart — Ice's gene tree.
  *
- * Ice is a stacker and a skater, so the tree splits the same way: **Frostbite** (Ice Spike laying
- * frost, Frost Blast cashing it in, a longer Frozen Solid at the top), **Glide** (Skate — speed off
- * every dash, cooldowns shaved on the turn, a body that thaws back to health) and **Floe** (the
- * stance Block Up teaches: pack ice, a chill on anyone who hits you, an iceberg's bulk).
+ * Ice is a stacker and a climber, so the tree splits three ways: **Frostbite** (Ice Spike laying
+ * frost, Frost Blast cashing it in, a longer Frozen Solid at the top), **Glide** (Piton — speed off
+ * every throw, cooldowns shaved on the turn, a body that thaws back to health) and **Floe** (the
+ * stance: pack ice, a chill on anyone who hits you, an iceberg's bulk).
  *
- * Block Up is a 200ms toggle, so nothing keys off R — the Floe branch is stats and triggers that
- * reward the stance without paying for flicking it.
+ * Crackshot is a near-free toggle, so nothing keys off R — the Floe branch is stats and triggers.
  */
 export const ICE_GENE_TREE: GeneTree = {
   element: 'ice',
@@ -30,15 +29,15 @@ export const ICE_GENE_TREE: GeneTree = {
         grant: effect({ critChance: 0.05 }),
       },
     }),
-    /** Identity root: a Skate that keeps its edge after the dash ends. */
+    /** Identity root: a piton throw that keeps you moving. */
     gene({
       id: 'gene-ice-edgework', name: 'Edgework', tier: 0, col: 1,
-      text: 'Skate casts give +6% move speed for 1.5s',
+      text: 'Piton casts give +6% move speed for 1.5s',
       maxLevel: 4, cost: linear(4, 2),
       grant: cast('f', (lv) => ({ speedMult: gain(0.06)(lv), ms: 1500 })),
       mastery: {
         name: 'Black Ice', cost: 10,
-        text: 'Skate casts also spray shards at everything within 80px of you for 10',
+        text: 'Piton casts also spray shards at everything within 80px of you for 10',
         grant: onCast('f', { burst: { damage: 10, radius: 80 } }),
       },
     }),
@@ -71,16 +70,16 @@ export const ICE_GENE_TREE: GeneTree = {
     /** Figure Eight: every turn on the ice winds the rest of the kit tighter. */
     gene({
       id: 'gene-ice-figure-eight', name: 'Figure Eight', tier: 1, col: 1, needs: ['gene-ice-edgework'],
-      text: 'Skate casts shave 150ms off every other cooldown',
+      text: 'Piton casts shave 150ms off every other cooldown',
       maxLevel: 4, cost: linear(5, 3),
       grant: cast('f', (lv) => ({ refundOthers: flat(150)(lv) })),
       mastery: {
         name: 'Long Glide', cost: 14,
-        text: 'Skate casts have a 15% chance to come straight back off cooldown',
+        text: 'Piton casts have a 15% chance to come straight back off cooldown',
         grant: onCast('f', { refundSelfChance: 0.15 }),
       },
     }),
-    /** Hunker: what Block Up teaches the body, kept even with the guard down. */
+    /** Hunker: a body that has learnt to take the cold. */
     gene({
       id: 'gene-ice-hunker', name: 'Hunker', tier: 1, col: 2, needs: ['gene-ice-pack-ice'],
       text: '−2% damage taken',
@@ -114,7 +113,7 @@ export const ICE_GENE_TREE: GeneTree = {
       grant: stat((lv) => ({ speedMult: gain(0.03)(lv) })),
       mastery: {
         name: 'Rink Master', cost: 18,
-        text: '+5% dodge chance — nobody lands a clean hit on a skater',
+        text: '+5% dodge chance — nobody lands a clean hit on a climber',
         grant: effect({ dodgeChance: 0.05 }),
       },
     }),
@@ -140,15 +139,15 @@ export const ICE_GENE_TREE: GeneTree = {
       grant: stat((lv) => ({ ultimateCooldownMult: cut(0.05)(lv) })),
       mastery: {
         name: 'Absolute Zero', cost: 24,
-        text: 'Frozen Solid casts make the foe take +20% damage for the 3s they are frozen',
+        text: 'Frozen Solid casts make the foe take +20% damage for 3s',
         grant: onCast('q', { damageMult: 1.2, ms: 3000 }),
       },
     }),
-    /** Sublimation: crosses Glide and Frostbite — the dash turns your hurt straight to vapour. */
+    /** Sublimation: crosses Glide and Frostbite — the climb turns your hurt straight to vapour. */
     gene({
       id: 'gene-ice-sublimation', name: 'Sublimation', tier: 3, col: 1,
       needs: ['gene-ice-wind-chill', 'gene-ice-deep-freeze'],
-      text: 'Skate casts heal 2 HP',
+      text: 'Piton casts heal 2 HP',
       maxLevel: 4, cost: linear(9, 4),
       grant: cast('f', (lv) => ({ heal: flat(2)(lv) })),
       mastery: {

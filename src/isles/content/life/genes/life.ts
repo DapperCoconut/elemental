@@ -5,10 +5,10 @@ import { behavior, cast, cut, effect, enlightened, fade, flat, gain, gene, linea
  * Rootstock — Life's gene tree.
  *
  * Life is a gardener: Petal Shotgun from the hand, a bar of eight seeds planted at the cursor
- * (Plant, max five), Fertilize to heal and power them, Root Shield over the cursored plant, and
+ * (Plant, max five), Fertilize to heal and power them, Vine Swing to the cursored plant, and
  * Thrive! to split the hits you take across the bed. The tree has three beds: **Petals** (the
  * shotgun and Fertilize's power boost — the garden that bites), **Sowing** (Plant and the
- * seedbank — cooldowns coming round, the bed refilling itself) and **Hedgerow** (Root Shield
+ * seedbank — cooldowns coming round, the bed refilling itself) and **Hedgerow** (Vine Swing
  * and Thrive! — bark, brambles and old growth).
  *
  * Petal Shotgun fires every 500ms, so its one window is 0.5s — it can never stack on itself.
@@ -83,7 +83,7 @@ export const LIFE_GENE_TREE: GeneTree = {
     /** Deep Roots: shielding a plant digs your own feet in too. */
     gene({
       id: 'gene-life-deep-roots', name: 'Deep Roots', tier: 1, col: 2, needs: ['gene-life-weathered-bark'],
-      text: 'Root Shield casts give you 5 shield HP',
+      text: 'Vine Swing casts give you 5 shield HP',
       maxLevel: 4, cost: linear(6, 3),
       grant: cast('f', (lv) => ({ shield: flat(5)(lv) })),
       mastery: {

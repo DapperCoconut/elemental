@@ -270,7 +270,7 @@ const mycelEar: ItemScriptFactory = (ctx: ItemScriptCtx): ItemScript => {
 
 export const SPORE_ITEMS: IsleItemDef[] = [
   {
-    id: 'spore-puffball-pouch', name: 'Puffball Pouch', emoji: '🍄', kind: 'charm', price: 240, sell: 80, isle: 'life',
+    id: 'spore-puffball-pouch', name: 'Puffball Pouch', emoji: '🍄', kind: 'item', price: 240, sell: 80, isle: 'life',
     flavor: 'Gill\'s spare harvest pouch. The puffballs in it are not ripe. They are, however, very rude.',
     script: 'spore-puffball-pouch',
     scriptText: [
@@ -279,7 +279,7 @@ export const SPORE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'spore-glowcap-lantern', name: 'Glowcap Lantern', emoji: '🏮', kind: 'charm', price: 360, sell: 115, isle: 'life',
+    id: 'spore-glowcap-lantern', name: 'Glowcap Lantern', emoji: '🏮', kind: 'item', price: 360, sell: 115, isle: 'life',
     flavor: 'Brother Russula fills these by hand. He says the caps light for people who are careful. He is right.',
     script: 'spore-glowcap-lantern',
     effect: { maxHp: 6 },
@@ -289,7 +289,7 @@ export const SPORE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'spore-rot-ward', name: 'Rot Ward', emoji: '🪱', kind: 'charm', price: 480, sell: 150, isle: 'life',
+    id: 'spore-rot-ward', name: 'Rot Ward', emoji: '🪱', kind: 'item', price: 480, sell: 150, isle: 'life',
     flavor: 'A twist of Morel\'s compost in muslin. Smells exactly as you fear. Works exactly as she promised.',
     script: 'spore-rot-ward',
     scriptText: [
@@ -298,7 +298,7 @@ export const SPORE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'spore-fen-light', name: 'Fen-Light', emoji: '✨', kind: 'charm', price: 640, sell: 200, isle: 'life',
+    id: 'spore-fen-light', name: 'Fen-Light', emoji: '✨', kind: 'item', price: 640, sell: 200, isle: 'life',
     flavor: 'A wisp in a lidless jar. It does not leave. Fen says that means it has chosen. Fen says a lot of things.',
     script: 'spore-fen-light',
     effect: { regenPerSecond: 0.3 },

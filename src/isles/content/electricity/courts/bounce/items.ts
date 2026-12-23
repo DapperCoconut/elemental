@@ -281,7 +281,7 @@ const mainspring: ItemScriptFactory = (ctx) => {
 
 export const BOUNCE_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_GASBAG, name: 'Wrist Gasbag', emoji: '🎈', kind: 'charm', price: 320, isle: ISLE,
+    id: CHARM_GASBAG, name: 'Wrist Gasbag', emoji: '🎈', kind: 'item', price: 320, isle: ISLE,
     flavor: 'A little balloon on a loop of string, the kind Puff ties on children who have been very brave at the doctor\'s.',
     script: CHARM_GASBAG,
     scriptText: [
@@ -290,7 +290,7 @@ export const BOUNCE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_SNAPBACK, name: 'Snapback Band', emoji: '➰', kind: 'charm', price: 440, isle: ISLE,
+    id: CHARM_SNAPBACK, name: 'Snapback Band', emoji: '➰', kind: 'item', price: 440, isle: ISLE,
     flavor: 'A band from Elastica\'s test walk that would not snap. She gave up on it. It has been waiting ever since.',
     script: CHARM_SNAPBACK,
     scriptText: [
@@ -299,7 +299,7 @@ export const BOUNCE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_SUPERBALL, name: 'Pocket Superball', emoji: '🔴', kind: 'charm', price: 580, isle: ISLE,
+    id: CHARM_SUPERBALL, name: 'Pocket Superball', emoji: '🔴', kind: 'item', price: 580, isle: ISLE,
     flavor: 'One of the Ball Court\'s confiscated balls, slipped out of Ricochet\'s sack. It has never once stopped bouncing.',
     effect: { speedMult: 1.03 },
     script: CHARM_SUPERBALL,
@@ -309,7 +309,7 @@ export const BOUNCE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_KEY, name: 'Wind-Up Key', emoji: '🗝️', kind: 'charm', price: 780, isle: ISLE,
+    id: CHARM_KEY, name: 'Wind-Up Key', emoji: '🗝️', kind: 'item', price: 780, isle: ISLE,
     flavor: 'A brass key from old Hobb\'s bench, made for a toy that was never finished. It fits any back.',
     effect: { maxHp: 6 },
     script: CHARM_KEY,

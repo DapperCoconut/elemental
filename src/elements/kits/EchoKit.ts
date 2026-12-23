@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { HealthBar } from '../../combat/HealthBar';
 import {
   ArmGesture, ECHO, EchoAura, EchoAuraStyle, EchoAvatar, EchoColorFn, EchoFx,
@@ -1158,7 +1158,7 @@ export class EchoKit {
 
     // The guess itself: a sonar wash thrown at a patch of dark, tight when it lands and loose
     // when it does not, so the shape alone tells you whether you were right.
-    const aoeR = directHit ? 44 : 72;
+    const aoeR = directHit ? 44 : splashOf(caster, 72);
     fx.sonar(tx, ty, aoeR, { pulses: directHit ? 4 : 2, color: directHit ? ECHO.ghost : ECHO.slate, duration: 640 });
 
     if (directHit) {
@@ -1175,7 +1175,7 @@ export class EchoKit {
 
     // AoE check
     const aoeDist = Phaser.Math.Distance.Between(tx, ty, enemy.x, enemy.y);
-    if (aoeDist <= 72 && enemy.hp > 0) {
+    if (aoeDist <= aoeR && enemy.hp > 0) {
       enemy.takeDamage(15);
       this.arena.spawnHitFlash(enemy.x, enemy.y, ECHO.pale);
       fx.ring(enemy.x, enemy.y, 8, 44, ECHO.pale, 340, 18, 7);
@@ -1673,7 +1673,7 @@ export class EchoKit {
             const t = lenSq > 0 ? Math.max(0, Math.min(1, ((npc.x - ax) * ddx + (npc.y - ay) * ddy) / lenSq)) : 0;
             const closestDist = Phaser.Math.Distance.Between(npc.x, npc.y, ax + t * ddx, ay + t * ddy);
             if (closestDist <= 14) {
-              npc.takeDamage(8, { source: trail, sourceX: ax + t * ddx, sourceY: ay + t * ddy });
+              npc.takeDamage(8, { source: trail, sourceX: ax + t * ddx, sourceY: ay + t * ddy, dot: true });
               this.arena.spawnHitFlash(npc.x, npc.y, ECHO.lamp);
               this.pfx.ring(npc.x, npc.y, 6, 34, ECHO.lamp, 320, 18, 6);
               this.arena.showFloatingText(npc.x, npc.y - 24, 'Light', '#ffffaa');

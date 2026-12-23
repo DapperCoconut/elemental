@@ -67,7 +67,7 @@ export const CONFECTION_ITEMS: IsleItemDef[] = [
 
   // Charms.
   {
-    id: CHARM_TONGS, name: 'Sugar Tongs', emoji: '🥢', kind: 'charm', price: 220, isle: ISLE,
+    id: CHARM_TONGS, name: 'Sugar Tongs', emoji: '🥢', kind: 'item', price: 220, isle: ISLE,
     flavor: 'Silver claws for lifting cubes into a tea-cup, stolen off the Prince\'s own tray. They still reach for the bowl.',
     script: CHARM_TONGS,
     scriptText: [
@@ -76,7 +76,7 @@ export const CONFECTION_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_HOOK, name: 'Taffy Hook', emoji: '🪝', kind: 'charm', price: 340, isle: ISLE,
+    id: CHARM_HOOK, name: 'Taffy Hook', emoji: '🪝', kind: 'item', price: 340, isle: ISLE,
     flavor: 'A puller\'s brass hook with a thread of pink taffy still stuck to it. It does not like you to go far.',
     script: CHARM_HOOK,
     scriptText: [
@@ -85,7 +85,7 @@ export const CONFECTION_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_SPOON, name: 'Salt Spoon', emoji: '🥄', kind: 'charm', price: 480, isle: ISLE,
+    id: CHARM_SPOON, name: 'Salt Spoon', emoji: '🥄', kind: 'item', price: 480, isle: ISLE,
     flavor: 'A horn spoon from a Saltcellar table. Grandmothers keep them for rubbing salt where it does the most good.',
     script: CHARM_SPOON,
     scriptText: [
@@ -94,7 +94,7 @@ export const CONFECTION_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_LOZENGE, name: 'Lead Lozenge', emoji: '⚖️', kind: 'charm', price: 700, isle: ISLE,
+    id: CHARM_LOZENGE, name: 'Lead Lozenge', emoji: '⚖️', kind: 'item', price: 700, isle: ISLE,
     flavor: 'A lead weight dipped in sugar to look like a sweet. The Sweet-Tax was weighed against these for forty years.',
     script: CHARM_LOZENGE,
     scriptText: [

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Fighter } from '../../entities/Fighter';
+import { splashOf, type Fighter } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
 import { BaseAvatar, TAU } from './ElementVisuals';
@@ -354,12 +354,12 @@ export class HarvestKit implements KitModule {
   // ── Damage ─────────────────────────────────────────────────────────────────
 
   /** Every hit the Harvest's own sim decides. Returns what landed. */
-  private hurt(owner: Owner, t: Fighter, base: number, x: number, y: number, aoe = false): number {
+  private hurt(owner: Owner, t: Fighter, base: number, x: number, y: number, aoe = false, dot = false): number {
     if (!this.simulates(owner) || !this.alive(t) || base <= 0) return 0;
     const dmg = Math.max(1, Math.round(base));
     t.lastDamageOwner = owner;
     t.lastIncomingDamage = 0;
-    t.takeDamage(dmg, { source: this.fighter(owner), sourceX: x, sourceY: y, aoe });
+    t.takeDamage(dmg, { source: this.fighter(owner), sourceX: x, sourceY: y, aoe, dot });
     return Math.max(0, t.lastIncomingDamage);
   }
 
@@ -372,10 +372,14 @@ export class HarvestKit implements KitModule {
     t.takeDamage(Math.round(dmg), { source: this.fighter(owner), sourceX: x, sourceY: y, netApplied: true });
   }
 
-  /** An explosion: paint it, hurt everything in it, tell the field. Returns how many bodies were inside. */
+  /** `r` as the owner's splash radius makes it. */
+  private splash(owner: Owner, r: number): number { return splashOf(this.fighter(owner), r); }
+
+  /** An explosion (of base radius `r`): paint it, hurt everything in it, tell the field. Returns how many bodies were inside. */
   private blast(owner: Owner, x: number, y: number, r: number, dmg: number, tone: Fx['tone'], loud = 0.5): number {
-    this.addFx('blast', owner, x, y, { r, ms: 380, tone });
     this.sfx(owner, r > 60 ? 'explosion-medium' : 'explosion-small', x, 0.9 + Math.random() * 0.2, loud);
+    r = this.splash(owner, r);
+    this.addFx('blast', owner, x, y, { r, ms: 380, tone });
     const inside = this.inRadius(owner, x, y, r);
     for (const t of inside) this.hurt(owner, t, dmg, x, y, true);
     if (this.simulates(owner)) this.api.notifyAoe(x, y, r, owner, dmg);
@@ -491,7 +495,7 @@ export class HarvestKit implements KitModule {
           const on = targets.filter((t) => Math.hypot(t.x - p.x, t.y - p.y) <= THORN_R + this.bodyR(t));
           if (on.length) {
             p.nextAt = now + THORN_TICK;
-            for (const t of on) this.hurt(p.owner, t, THORN_DMG, p.x, p.y);
+            for (const t of on) this.hurt(p.owner, t, THORN_DMG, p.x, p.y, false, true);
             this.sfx(p.owner, 'thorn', p.x, 1.1, 0.3);
           }
         }
@@ -511,7 +515,7 @@ export class HarvestKit implements KitModule {
           this.sfx(p.owner, 'trap-snap', p.x, 1, 0.5);
           this.blast(p.owner, p.x, p.y, MINE_R, MINE_DMG, 'orange', 0.6);
         }
-        if (p.stage >= 3 && now >= p.pulseNext && targets.some((t) => Math.hypot(t.x - p.x, t.y - p.y) <= PULSE_R + this.bodyR(t))) {
+        if (p.stage >= 3 && now >= p.pulseNext && targets.some((t) => Math.hypot(t.x - p.x, t.y - p.y) <= this.splash(p.owner, PULSE_R) + this.bodyR(t))) {
           p.pulseNext = now + PULSE_CD;
           p.pulseAt = now;
           this.blast(p.owner, p.x, p.y, PULSE_R, PULSE_DMG, 'red', 0.4);
@@ -622,12 +626,13 @@ export class HarvestKit implements KitModule {
       if (p.stage >= 2) p.burst = FEAST_BURST;
       else { p.nextAt = now + FEAST_CLAW_CD; claw(FEAST_CLAW_DMG); }
     }
-    if (p.stage >= 3 && now >= p.novaAt && d <= FEAST_NOVA_R + this.bodyR(t)) {
+    const novaR = this.splash(p.owner, FEAST_NOVA_R);
+    if (p.stage >= 3 && now >= p.novaAt && d <= novaR + this.bodyR(t)) {
       p.novaAt = now + FEAST_NOVA_CD;
-      this.addFx('ring', p.owner, p.x, p.y, { r: FEAST_NOVA_R, ms: 320, tone: 'sanguine' });
+      this.addFx('ring', p.owner, p.x, p.y, { r: novaR, ms: 320, tone: 'sanguine' });
       for (let i = 0; i < 6; i++) this.addFx('claw', p.owner, p.x + Math.cos((i / 6) * TAU) * 50, p.y + Math.sin((i / 6) * TAU) * 50, { ang: (i / 6) * TAU + 1.2, r: 34, ms: 260, tone: 'sanguine' });
-      for (const v of this.inRadius(p.owner, p.x, p.y, FEAST_NOVA_R)) this.hurt(p.owner, v, FEAST_NOVA_DMG * this.mult(p), p.x, p.y, true);
-      if (this.simulates(p.owner)) this.api.notifyAoe(p.x, p.y, FEAST_NOVA_R, p.owner, FEAST_NOVA_DMG * graftDamageMult(p));
+      for (const v of this.inRadius(p.owner, p.x, p.y, novaR)) this.hurt(p.owner, v, FEAST_NOVA_DMG * this.mult(p), p.x, p.y, true);
+      if (this.simulates(p.owner)) this.api.notifyAoe(p.x, p.y, novaR, p.owner, FEAST_NOVA_DMG * graftDamageMult(p));
       this.sfx(p.owner, 'slash', p.x, 0.6, 0.6);
     }
   }
@@ -672,7 +677,7 @@ export class HarvestKit implements KitModule {
         const r = SHELL_R[l.stage];
         this.blast(l.owner, l.x1, l.y1, r, SHELL_DMG[l.stage] * l.mult, 'orange', 0.55);
         if (l.stage >= 3) {
-          this.saws.push({ owner: l.owner, x: l.x1, y: l.y1, r, until: now + SAW_MS, nextTick: now + 150, mult: l.mult });
+          this.saws.push({ owner: l.owner, x: l.x1, y: l.y1, r: this.splash(l.owner, r), until: now + SAW_MS, nextTick: now + 150, mult: l.mult });
           this.sfx(l.owner, 'gear-turn', l.x1, 1.6, 0.4);
         }
       }
@@ -697,7 +702,7 @@ export class HarvestKit implements KitModule {
     for (const s of this.saws) {
       if (now < s.nextTick) continue;
       s.nextTick = now + SAW_TICK;
-      for (const t of this.inRadius(s.owner, s.x, s.y, s.r)) this.hurt(s.owner, t, SAW_DMG * s.mult, s.x, s.y, true);
+      for (const t of this.inRadius(s.owner, s.x, s.y, s.r)) this.hurt(s.owner, t, SAW_DMG * s.mult, s.x, s.y, true, true);
     }
   }
 
@@ -814,7 +819,8 @@ export class HarvestKit implements KitModule {
     if (sim && !this.rReady(owner)) return;
     this.spend(owner, 'ritual', RITUAL_CD);
     this.gesture(owner, 'slam');
-    this.addFx('ritual', owner, f.x, f.y + 12, { r: RITUAL_R, ms: 1100 });
+    const ritualR = this.splash(owner, RITUAL_R);
+    this.addFx('ritual', owner, f.x, f.y + 12, { r: ritualR, ms: 1100 });
     this.sfx(owner, 'stab', f.x, 0.7, 0.7);
     this.sfx(owner, 'curse-cast', f.x, 0.7, 0.6);
     playHarvestCrack(owner === 'player' ? 0.5 : 0.35, this.pan(f.x));
@@ -822,18 +828,18 @@ export class HarvestKit implements KitModule {
     if (!sim) return;
     const s = this.side(owner);
     // Plants in the ring mutate and stop growing.
-    const turned = this.plants.filter((p) => p.owner === owner && !p.amalgam && Math.hypot(p.x - f.x, p.y - f.y) <= RITUAL_R);
+    const turned = this.plants.filter((p) => p.owner === owner && !p.amalgam && Math.hypot(p.x - f.x, p.y - f.y) <= ritualR);
     const until = this.now + AMALGAM_MS;
     for (const p of turned) this.amalgamate(p, until);
     if (turned.length && owner === 'player') this.send(`hvx-am:${AMALGAM_MS}:${turned.map((p) => p.id).join(',')}`);
     // The Egg hatches.
-    if (s.egg && !s.being && Math.hypot(s.egg.x - f.x, s.egg.y - f.y) <= RITUAL_R + 30) {
+    if (s.egg && !s.being && Math.hypot(s.egg.x - f.x, s.egg.y - f.y) <= ritualR + 30) {
       const level = s.egg.level;
       this.hatch(owner, level, BEING_MS[level]);
       if (owner === 'player') this.send(`hvx-be:${level}:${BEING_MS[level]}`);
     }
     // A pollinated enemy in the ring is cracked open.
-    for (const t of this.inRadius(owner, f.x, f.y, RITUAL_R)) {
+    for (const t of this.inRadius(owner, f.x, f.y, ritualR)) {
       const pol = this.pollen.get(t);
       if (!pol || pol.owner !== owner) continue;
       this.clearPollen(t);
@@ -1356,8 +1362,8 @@ export class HarvestKit implements KitModule {
     }
     for (const l of this.lobs) {
       const k = (now - l.born) / l.ms;
-      if (l.kind === 'shell') drawLandingMark(fg, l.x1, l.y1, SHELL_R[l.stage], k, this.col(l.owner));
-      else if (l.kind === 'red') drawLandingMark(fg, l.x1, l.y1, MORTAR_R, k, this.col(l.owner));
+      if (l.kind === 'shell') drawLandingMark(fg, l.x1, l.y1, this.splash(l.owner, SHELL_R[l.stage]), k, this.col(l.owner));
+      else if (l.kind === 'red') drawLandingMark(fg, l.x1, l.y1, this.splash(l.owner, MORTAR_R), k, this.col(l.owner));
     }
     for (const p of this.plants) {
       if (p.amalgam || p.kind !== 'sanguine') continue;

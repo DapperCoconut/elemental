@@ -232,12 +232,14 @@ const fire: ElementCodex = {
   mastery: {
     'burning-body': {
       basics:
-        'Always on, no key and no cost. Every enemy within 50px takes 3 damage every 0.5s — 6 a second '
-        + '— and every damage-over-time effect on you is stripped every single frame, so nothing can hold '
-        + 'a burn, a poison or a bleed on you for even one tick.',
+        'Always on, no key and no cost. Any enemy that takes 50 damage inside one second throws three '
+        + 'cluster bomblets around itself. They are your own bombs, and they do not care who is standing '
+        + 'next to them — you included.',
       effects: [
-        { tag: 'dot', label: 'Contact burn', detail: '3 damage every 0.5s to every enemy within 50px — 6 a second, with no toggle, no cooldown and no self-cost. It counts as fire damage over time.' },
-        { tag: 'heal', label: 'Cleanse', detail: 'Every damage-over-time effect on you is stripped every single frame — 60 times a second. Nothing can hold a burn, a poison or a bleed on you for even one tick.' },
+        { tag: 'area', label: 'Trigger', detail: '50 damage taken by one enemy inside 1 second, from any source. The tally resets when it fires.' },
+        { tag: 'damage', label: 'Bomblets', detail: 'Three bomblets land 45–80px around the enemy and go off after 0.7s (staggered 70ms): 12 damage each in a 55px blast.' },
+        { tag: 'debuff', label: 'Friendly fire', detail: 'A bomblet that catches you deals you its full damage.' },
+        { tag: 'utility', label: 'Lockout', detail: 'The same enemy cannot blow again for 1.5s, so bomblets cannot chain endlessly.' },
       ],
       notes: [
         'This is the passive half of fire mastery — it needs no bind and no key.',

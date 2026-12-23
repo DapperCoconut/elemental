@@ -295,7 +295,7 @@ const kintsugiBowl: ItemScriptFactory = (ctx) => {
 
 export const POTTER_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_GROG, name: 'Grog Pouch', emoji: '👝', kind: 'charm', price: 280, isle: ISLE,
+    id: CHARM_GROG, name: 'Grog Pouch', emoji: '👝', kind: 'item', price: 280, isle: ISLE,
     flavor: 'A leather pouch of old fired clay, ground fine. Wedge it into new clay and the pot stands the kiln.',
     script: CHARM_GROG,
     scriptText: [
@@ -304,7 +304,7 @@ export const POTTER_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_SAGGAR, name: 'Saggar Box', emoji: '📦', kind: 'charm', price: 440, isle: ISLE,
+    id: CHARM_SAGGAR, name: 'Saggar Box', emoji: '📦', kind: 'item', price: 440, isle: ISLE,
     flavor: 'A fireclay saggar no bigger than a snuffbox. Kiln boys carry one for luck. The lucky ones carry two.',
     effect: { damageTakenMult: 0.98 },
     script: CHARM_SAGGAR,
@@ -314,7 +314,7 @@ export const POTTER_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_WHEEL, name: 'Wheel-Head', emoji: '🛞', kind: 'charm', price: 640, isle: ISLE,
+    id: CHARM_WHEEL, name: 'Wheel-Head', emoji: '🛞', kind: 'item', price: 640, isle: ISLE,
     flavor: 'A child\'s wheel-head on a spindle, iron, the size of a saucer. It spins whenever its owner walks.',
     effect: { speedMult: 1.02 },
     script: CHARM_WHEEL,
@@ -324,7 +324,7 @@ export const POTTER_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_STYLUS, name: 'Sgraffito Stylus', emoji: '🖋️', kind: 'charm', price: 880, isle: ISLE,
+    id: CHARM_STYLUS, name: 'Sgraffito Stylus', emoji: '🖋️', kind: 'item', price: 880, isle: ISLE,
     flavor: 'A bone-handled scratching tool, its point worn to a hair. Granny Sgraffito\'s second-best. She lent it.',
     script: CHARM_STYLUS,
     scriptText: [

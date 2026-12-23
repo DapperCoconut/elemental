@@ -21,6 +21,8 @@ export interface CastContext {
   lifeColor: (base: number) => number;
   /** Maps an air visual color through the caster's equipped skin (identity without one). */
   airColor: (base: number) => number;
+  /** A blast radius scaled by the caster's splash charms. Pass the result to `dealAoeDamage`, which does not scale. */
+  splash?: (radius: number) => number;
   dealAoeDamage: (cx: number, cy: number, radius: number, damage: number) => void;
   /** Fire Mastery: same as dealAoeDamage but tracks zombie kills for the Nuclear Cleansing challenge (player-only). */
   dealFlameNukeDamage: (cx: number, cy: number, radius: number, damage: number) => void;
@@ -41,6 +43,8 @@ export interface CastContext {
   fireMeltPuff?: (tx: number, ty: number) => void;
   /** Alcohol perk: a blast at this point lights any of the caster's booze inside it. */
   fireIgniteBooze?: (x: number, y: number, radius: number) => void;
+  /** Fire's Burn focus: a blast of `radius` leaves its ground alight. No-op without it. */
+  fireBurnGround?: (x: number, y: number, radius: number) => void;
   /**
    * Pressure Bomb's fuse: FireKit plants the charge, marks the ground red and detonates it
    * 1.5s later (scattering bomblets with Cluster Bomb, R+). Optional — only fire's R reaches
@@ -81,23 +85,18 @@ export interface CastContext {
   launchDrone: (x: number, y: number) => void;
   placeFirewall: (x: number, y: number) => void;
   startOverdrive: (x: number, y: number) => void;
-  // Shadow
-  /** Shadow Caltrops (Click): throw one caltrop (two with the Shinobi perk) at the point. */
-  throwCaltrop: (x: number, y: number) => void;
   /** Bubble Barrage (water alt Q): blow the cone of bubbles. Optional — raids have no WaterKit. */
   waterBubbleBarrage?: () => void;
-  /** Grim Gloom (shadow alt Q): cover the arena in fog. Optional — raids have no ShadowKit. */
-  shadowGrimGloom?: () => void;
+  /** Water Tide Run (R): raise the wave toward the cast's target. */
+  waterTideRun?: () => void;
   // Ice
   fireIceSpike: (targetX: number, targetY: number) => void;
   fireFrostBlast: (targetX: number, targetY: number) => void;
-  toggleBlockUp: () => void;
-  startSkate: () => void;
+  /** Ice R — Crackshot toggle. */
+  toggleCrackshot: () => void;
+  /** Ice F — launch a piton toward the target. */
+  firePiton: (targetX: number, targetY: number) => void;
   fireFrozenSolid: (targetX: number, targetY: number) => void;
-  activateTentacle: (x: number, y: number) => void;
-  placeSnapTrap: () => void;
-  summonTentacleWall: (x: number, y: number) => void;
-  startBlackHole: (x: number, y: number) => void;
   // Growth
   fireGrowthClick: (tx: number, ty: number) => void;
   growthToggleEvolve: () => void;
@@ -143,20 +142,6 @@ export interface CastContext {
   sandToggleTornado: () => void;
   sandMirage: (tx: number, ty: number) => void;
   sandActivateGlass: () => void;
-  // Gravity
-  gravitySlash: (x1: number, y1: number, x2: number, y2: number) => void;
-  gravityMeteorShadow: (x: number, y: number) => void;
-  gravityMeteorRainNpcBurst: (tx: number, ty: number) => void;
-  gravitySpaceSlam: () => void;
-  gravityGravBombSnap: (x: number, y: number) => void;
-  gravityLunarLanding: () => void;
-  // Creation
-  creationDaggerSpray: (tx: number, ty: number, count: number) => void;
-  creationBolt: (tx: number, ty: number, tier: 'copper' | 'silver' | 'gold') => void;
-  creationWrench: (tx: number, ty: number) => void;
-  creationBlock: (x: number, y: number, w: number, h: number) => void;
-  /** Q — Self-Destruct. Returns false (nothing to blow up) without side effects. */
-  creationSelfDestruct: () => boolean;
   // Fate (alt-life)
   fateThrowCard: (tx: number, ty: number) => void;
   fateSideShuffle: () => void;
@@ -237,11 +222,6 @@ export interface CastContext {
   dreamSleepTight: (tx: number, ty: number) => void;
   dreamNightmare: (tx: number, ty: number) => void;
   // Wax (test element: cheat mode only for now)
-  waxStingerStrikes: (tx: number, ty: number) => void;
-  waxSwarm: (tx: number, ty: number) => void;
-  waxCandleMount: (tx: number, ty: number) => void;
-  waxHiveHearth: (tx: number, ty: number) => void;
-  waxStickyBombs: (tx: number, ty: number) => void;
   // Clay (test element: cheat mode only for now)
   claySlam: () => void;
   clayRupture: () => void;
@@ -281,12 +261,6 @@ export interface CastContext {
   dunePyramid: () => void;
   duneSandwalk: (tx: number, ty: number) => void;
   duneFinalTrail: () => void;
-  // Depths (test element: cheat mode only for now)
-  depthsPiranha: (tx: number, ty: number) => void;
-  depthsLungfish: (tx: number, ty: number) => void;
-  depthsEutrophication: () => void;
-  depthsAngler: (tx: number, ty: number) => void;
-  depthsMegalodon: (tx: number, ty: number) => void;
   // Devotion (id `passion`)
   passionSermon: (tx: number, ty: number) => void;
   passionHolyWater: (tx: number, ty: number) => void;
@@ -375,11 +349,6 @@ export interface CastContext {
   bindRitual: () => void;
 
   // Wood (element id `gluttony`, test element: cheat mode only for now).
-  woodCarverang: (tx: number, ty: number) => void;
-  woodOakbrew: () => void;
-  woodCommensalism: (tx: number, ty: number) => void;
-  woodDigest: () => void;
-  woodFinalHarvest: (tx: number, ty: number) => void;
   // Pressure (test element: cheat mode only for now). Each one resolves at the pressure the
   // kit has banked for that key — the hold itself is the kit's.
   pressurePunch: (tx: number, ty: number) => void;
@@ -420,6 +389,8 @@ export interface CastContext {
   acidBurrow: () => void;
   acidApocalypse: () => void;
   hasPerk: (perkId: string) => boolean;
+  /** Focuses (data/Focuses.ts): the caster fights with this one. */
+  hasFocus: (focusId: string) => boolean;
 }
 
 export interface Ability {

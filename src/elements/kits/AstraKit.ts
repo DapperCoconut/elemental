@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter, DamageOpts } from '../../entities/Fighter';
+import { Fighter, DamageOpts, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import type { ProjectileRegistry } from '../../combat/ProjectileRegistry';
@@ -186,7 +186,7 @@ interface Comet {
   heat: number;
 }
 
-interface Crack { x: number; y: number; born: number; seed: number }
+interface Crack { x: number; y: number; born: number; seed: number; r?: number }
 
 interface Fling {
   vx: number;
@@ -712,7 +712,7 @@ export class AstraKit {
         if (d < bestD) { bestD = d; best = i; }
       });
       if (best >= 0) this.blobs.splice(best, 1);
-      this.nfx.annihilate(x, y, BOOM_R);
+      this.nfx.annihilate(x, y, splashOf(this.api.npc, BOOM_R));
       this.spawnPhotons('npc', x, y);
     } else if (head === 'astra-cg') {
       const c = s.comet;
@@ -789,7 +789,7 @@ export class AstraKit {
     this.ensureLayers();
     const s = this.side(owner);
     const spent = Math.min(s.mass, NOVA_SPEND);
-    const r = this.bodyR(f) + NOVA_R + spent * NOVA_R_PER_MASS;
+    const r = splashOf(f, this.bodyR(f) + NOVA_R + spent * NOVA_R_PER_MASS);
     s.mass = Math.max(0, s.mass - spent);
     this.fx(owner).supernova(f.x, f.y, r);
     this.avatar(owner)?.play('flex');
@@ -827,7 +827,7 @@ export class AstraKit {
       owner, state: 'falling', x: at.x, y: at.y, landAt: this.now + COMET_FALL_MS, expires: 0, seed: (at.x * 0.13 + at.y * 0.71) % 97,
       offA: 0, offD: 0, omega: 0, spinSince: 0, vx: 0, vy: 0, heat: 0,
     };
-    this.fx(owner).cometFall(at.x, at.y, COMET_FALL_MS, COMET_IMPACT_R);
+    this.fx(owner).cometFall(at.x, at.y, COMET_FALL_MS, splashOf(f, COMET_IMPACT_R));
     this.avatar(owner)?.play('slam', Math.atan2(at.y - f.y, at.x - f.x));
     this.npcSound(owner, 'beam-charge', at.x, 1.6, 0.6);
   }
@@ -959,13 +959,13 @@ export class AstraKit {
   }
 
   private detonate(owner: Owner, x: number, y: number, early: boolean): void {
-    this.fx(owner).annihilate(x, y, BOOM_R);
+    this.fx(owner).annihilate(x, y, splashOf(this.fighter(owner), BOOM_R));
     Sfx.playAt('hit-heavy', x, { rate: 1.5, volume: 0.6 });
     if (early) this.relay(owner, `astra-boom:${Math.round(x)}:${Math.round(y)}`);
     this.spawnPhotons(owner, x, y);
     if (!this.simulates(owner)) return;
     for (const t of this.targetsOf(owner)) {
-      if (this.dist(x, y, t.x, t.y) > BOOM_R + this.bodyR(t)) continue;
+      if (this.dist(x, y, t.x, t.y) > splashOf(this.fighter(owner), BOOM_R) + this.bodyR(t)) continue;
       this.hit(owner, t, BOOM_DMG, { aoe: true });
     }
   }
@@ -1141,12 +1141,12 @@ export class AstraKit {
       if (this.now < c.landAt) return;
       c.state = 'ground';
       c.expires = this.now + COMET_LIFE_MS;
-      this.cracks.push({ x: c.x, y: c.y, born: this.now, seed: c.seed });
-      this.fx(owner).cometImpact(c.x, c.y, COMET_IMPACT_R);
+      this.cracks.push({ x: c.x, y: c.y, born: this.now, seed: c.seed, r: splashOf(f, COMET_IMPACT_R) });
+      this.fx(owner).cometImpact(c.x, c.y, splashOf(f, COMET_IMPACT_R));
       Sfx.playAt('hit-heavy', c.x, { rate: 1.1, volume: 0.7 });
       if (decide) {
         for (const t of this.targetsOf(owner)) {
-          if (this.dist(c.x, c.y, t.x, t.y) > COMET_IMPACT_R + this.bodyR(t)) continue;
+          if (this.dist(c.x, c.y, t.x, t.y) > splashOf(f, COMET_IMPACT_R) + this.bodyR(t)) continue;
           this.hit(owner, t, COMET_IMPACT_DMG, { aoe: true });
         }
       }
@@ -1783,7 +1783,7 @@ export class AstraKit {
 
     for (const c of this.cracks) {
       const a = 1 - Phaser.Math.Clamp((this.now - c.born - CRACK_MS * 0.6) / (CRACK_MS * 0.4), 0, 1);
-      floorCracks(ground, this.col('player'), c.x, c.y, COMET_IMPACT_R * 1.2, a, c.seed);
+      floorCracks(ground, this.col('player'), c.x, c.y, (c.r ?? COMET_IMPACT_R) * 1.2, a, c.seed);
     }
     for (const p of this.pickups) {
       const grow = Phaser.Math.Clamp((this.now - p.born) / 300, 0, 1);

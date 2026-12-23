@@ -329,13 +329,13 @@ export class ArcanaRealms {
     const now = h.now;
     if (now >= r.lavaTick) {
       r.lavaTick = now + LAVA_TICK_MS;
-      for (const t of foes) if (this.lavaDist(t.x, t.y) < LAVA_W + h.bodyR(t) * 0.5) h.hurt(r.owner, t, LAVA_DMG, t.x, t.y);
+      for (const t of foes) if (this.lavaDist(t.x, t.y) < LAVA_W + h.bodyR(t) * 0.5) h.hurt(r.owner, t, LAVA_DMG, t.x, t.y, true);
     }
     for (let i = r.rocks.length - 1; i >= 0; i--) {
       const k = r.rocks[i];
       if (now < k.t0 + ERUPT_FLIGHT_MS) continue;
-      h.aoe(r.owner, k.tx, k.ty, ERUPT_R, ERUPT_DMG);
-      h.fx[r.owner].fire.explosion(k.tx, k.ty, ERUPT_R, { shards: 8, smoke: 2 });
+      h.aoe(r.owner, k.tx, k.ty, h.splash(r.owner, ERUPT_R), ERUPT_DMG);
+      h.fx[r.owner].fire.explosion(k.tx, k.ty, h.splash(r.owner, ERUPT_R), { shards: 8, smoke: 2 });
       h.sfx(r.owner, 'explosion-small', k.tx, 0.9 + Math.random() * 0.2, 0.35);
       r.rocks.splice(i, 1);
     }
@@ -473,8 +473,8 @@ export class ArcanaRealms {
     for (let i = r.stalags.length - 1; i >= 0; i--) {
       const s = r.stalags[i];
       if (now < s.at) continue;
-      h.aoe(r.owner, s.x, s.y, STALAG_R, STALAG_DMG, { stunMs: STALAG_STUN_MS });
-      h.fx[r.owner].earth.impact(s.x, s.y, STALAG_R, { shards: 6 });
+      h.aoe(r.owner, s.x, s.y, h.splash(r.owner, STALAG_R), STALAG_DMG, { stunMs: STALAG_STUN_MS });
+      h.fx[r.owner].earth.impact(s.x, s.y, h.splash(r.owner, STALAG_R), { shards: 6 });
       h.sfx(r.owner, 'stone-slam', s.x, 1.2, 0.4);
       r.stalags.splice(i, 1);
     }

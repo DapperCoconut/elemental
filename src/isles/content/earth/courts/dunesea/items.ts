@@ -281,7 +281,7 @@ const glassRose: ItemScriptFactory = (ctx) => {
 
 export const DUNESEA_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_PENNANT, name: 'Lateen Pennant', emoji: '🚩', kind: 'charm', price: 280, isle: ISLE,
+    id: CHARM_PENNANT, name: 'Lateen Pennant', emoji: '🚩', kind: 'item', price: 280, isle: ISLE,
     flavor: 'A strip of striped sail on a little staff, off a sand-ship that was broken for its ballast. It still wants wind.',
     script: CHARM_PENNANT,
     scriptText: [
@@ -290,7 +290,7 @@ export const DUNESEA_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_TOOTH, name: 'Wormcaller\'s Tooth', emoji: '🦷', kind: 'charm', price: 440, isle: ISLE,
+    id: CHARM_TOOTH, name: 'Wormcaller\'s Tooth', emoji: '🦷', kind: 'item', price: 440, isle: ISLE,
     flavor: 'A sandworm\'s tooth on a thong, the length of a finger. Shai\'s people say it hears for you.',
     script: CHARM_TOOTH,
     scriptText: [
@@ -299,7 +299,7 @@ export const DUNESEA_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_FLASK, name: 'Oasis Flask', emoji: '🫗', kind: 'charm', price: 600, isle: ISLE,
+    id: CHARM_FLASK, name: 'Oasis Flask', emoji: '🫗', kind: 'item', price: 600, isle: ISLE,
     flavor: 'A gourd that is always a little damp, however long it has been in the sun. Halima will not say where it came from.',
     effect: { regenPerSecond: 0.2 },
     script: CHARM_FLASK,
@@ -309,7 +309,7 @@ export const DUNESEA_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_ANKLET, name: 'Quicksand Anklet', emoji: '⏳', kind: 'charm', price: 760, isle: ISLE,
+    id: CHARM_ANKLET, name: 'Quicksand Anklet', emoji: '⏳', kind: 'item', price: 760, isle: ISLE,
     flavor: 'Brass bells strung on a cord. Ammon\'s sinkers wear them so they can be found. You wear it so others can\'t leave.',
     effect: { maxHp: 6 },
     script: CHARM_ANKLET,

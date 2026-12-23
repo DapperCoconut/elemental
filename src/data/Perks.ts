@@ -1,5 +1,12 @@
 import { DIVINE_PERKS } from './DivinePerks';
 
+/**
+ * Perks were replaced by focuses (`data/Focuses.ts`) on 2026-12-22. Nothing offers, forges or equips
+ * one any more. The tables stay because saves still record what was forged — the nuclei spent are owed
+ * back when focuses are released — and because doors in the Shop still count them.
+ */
+export const PERKS_RETIRED = true;
+
 export interface PerkDef {
   id: string;
   name: string;
@@ -22,7 +29,7 @@ export interface PerkDef {
  * `element`, no recipe — cheats only for now) and two equip slots instead of one. Everything
  * else keeps its Lab-forged perks and a single slot until its own turn comes.
  */
-const TWO_SLOT_ELEMENTS = new Set(['fire', 'shadow', 'water']);
+const TWO_SLOT_ELEMENTS = new Set(['fire', 'water']);
 
 /** How many perks this element may equip at once. */
 export function perkSlotsFor(elementId: string): number {
@@ -116,65 +123,6 @@ export const ALL_PERKS: ElementPerks[] = [
     ],
   },
 
-  // Shadow's Void (a Lab triple) was retired for these; String keeps its Lab recipe and its
-  // old id 'plume', so copies forged before the overhaul still equip.
-  {
-    elementId: 'shadow',
-    perks: [
-      {
-        id: 'shadow-venom',
-        name: 'Venom',
-        emoji: '🐍',
-        color: 0x55aa33,
-        description: 'Adds Venom Traps to your trap picker. A venom trap does not stun — it bites for 15 damage, floods the victim with 40% Hopelessness and poisons them for 3 damage a second over 5s.',
-        ingredients: [],
-        tier: 'element',
-        elementId: 'shadow',
-      },
-      {
-        // id kept as 'plume' so previously-forged copies of this perk survive the rework.
-        id: 'plume',
-        name: 'String',
-        emoji: '🧵',
-        color: 0x6633aa,
-        description: 'Adds Snap Stakes to your trap picker. A stake does nothing on its own and lasts twice as long. Every two stakes are joined by a tripline — an enemy crossing it takes 5 dmg, 10% Hopelessness and a 50% slow for 3s. With Tentacle upgraded you can drag stakes around, and the string follows.',
-        ingredients: ['fire', 'water', 'air', 'earth'],
-        tier: 'quad',
-        elementId: 'shadow',
-      },
-      {
-        id: 'shadow-vantablack',
-        name: 'Vantablack',
-        emoji: '⬛',
-        color: 0x111111,
-        description: 'Adds Vantablack Mines to your trap picker: claymores that face the way you were aiming and watch a short cone. The moment a foe steps into that line of sight the mine goes off down the cone for 30 damage and 10% Hopelessness.',
-        ingredients: [],
-        tier: 'element',
-        elementId: 'shadow',
-      },
-      {
-        id: 'shadow-abyss',
-        name: 'Abyss',
-        emoji: '🦑',
-        color: 0x330066,
-        description: 'Tentacle Walls grow 14 tentacles instead of 8 and are studded with spikes — touching one costs 6 more damage and shoves you off it. Your Tentacle (E) reaches 70% farther and holds its catch for 4.5s instead of 3s.',
-        ingredients: [],
-        tier: 'element',
-        elementId: 'shadow',
-      },
-      {
-        id: 'shadow-shinobi',
-        name: 'Shinobi',
-        emoji: '🥷',
-        color: 0x553366,
-        description: 'Click throws two caltrops at once, each a little less accurate. Adds Shinobi Traps to your trap picker: they burst into a ring of caltrops when sprung and slow the victim by 50% for 3s instead of stunning them.',
-        ingredients: [],
-        tier: 'element',
-        elementId: 'shadow',
-      },
-    ],
-  },
-
   // ── Triple perks (Lab Level 2, 2 nuclei) ─────────────────────────────────
   {
     elementId: 'oil',
@@ -199,7 +147,7 @@ export const ALL_PERKS: ElementPerks[] = [
         name: 'Obsidian',
         emoji: '🪨',
         color: 0x333344,
-        description: 'Shield HP increased to 100 (75 each with Double Shield). You move 15% slower while this perk is equipped.',
+        description: 'Shield HP increased to 100 (the Backup Shield to 35). You move 15% slower while this perk is equipped.',
         ingredients: ['fire', 'water', 'earth'],
         tier: 'triple',
         elementId: 'earth',
@@ -210,13 +158,13 @@ export const ALL_PERKS: ElementPerks[] = [
     elementId: 'creation',
     perks: [
       {
-        // Automaton was written for Maze of Doom, then hung off the Workshop; both are gone. Now
-        // the Nexus staffs itself when it powers back on after Self-Destruct blew it up.
+        // Automaton has outlived three Creation kits (Maze of Doom, the Workshop, Self-Destruct).
+        // Since the 2026-12 crafting revamp it answers Eureka.
         id: 'automaton',
         name: 'Automaton',
         emoji: '🤖',
         color: 0x8833cc,
-        description: 'When your Nexus powers back on after Self-Destruct, 3 automatons march out of it and patrol for 20s, ramming for 12 (0.5s per automaton). They repair on your nexus — and they are yours to blow up with the next Self-Destruct.',
+        description: 'Every Eureka! (Q) also winds up 3 automatons: they march at your enemies for 20s, ramming for 12 (0.5s per automaton).',
         ingredients: ['fire', 'life', 'earth'],
         tier: 'triple',
         elementId: 'creation',
@@ -263,7 +211,7 @@ export const ALL_PERKS: ElementPerks[] = [
         name: 'Rink',
         emoji: '⛸️',
         color: 0x88ccff,
-        description: "Frozen Solid leaves a slippery ice area in its cone for 8 seconds. Both fighters slide on it; you gain +25% speed on your ice, plus +25% for 2s after Skate.",
+        description: "Frozen Solid leaves a slippery ice area in its cone for 8 seconds. Both fighters slide on it; you gain +25% speed on your ice, plus +25% for 2s after throwing a Piton.",
         ingredients: ['water', 'air', 'earth'],
         tier: 'triple',
         elementId: 'ice',
@@ -616,6 +564,7 @@ export function getPerkById(id: string): PerkDef | undefined {
  * screens' perk strip, ArenaScene's hasPerk) has to see them here.
  */
 export function getPerksForElement(elementId: string): PerkDef[] {
+  if (PERKS_RETIRED) return [];
   const base = ALL_PERKS.find((e) => e.elementId === elementId)?.perks ?? [];
   const divine = DIVINE_PERKS.filter((p) => p.elementId === elementId);
   return divine.length > 0 ? [...base, ...divine] : base;

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { Ability, CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import type { ProjectileRegistry, RegisteredProjectile } from '../../combat/ProjectileRegistry';
@@ -527,7 +527,7 @@ export class MythKit {
   private lookDX = 0;
   private lookDY = 0;
   /** First person: Slayer's hits as billboards — a butt impact (riding its victim) or a second blast. */
-  private fpsBursts: { kind: 'butt' | 'blast'; x: number; y: number; at: number; t: Fighter | null }[] = [];
+  private fpsBursts: { kind: 'butt' | 'blast'; x: number; y: number; at: number; t: Fighter | null; r?: number }[] = [];
   /** First person: the last thing the kit said to the player, shown in the frame (world text is under it). */
   private fpsToast: { text: string; color: number; at: number } | null = null;
   private lookListener: ((e: MouseEvent) => void) | null = null;
@@ -688,9 +688,9 @@ export class MythKit {
    * The one place this kit lands damage. Tallies it for the crowd — except the crowd's own
    * stars (`noTally`), which would otherwise feed the frenzy that throws them.
    */
-  private hit(owner: Owner, t: Fighter, dmg: number, o: { trueDamage?: boolean; aoe?: boolean; noTally?: boolean } = {}): void {
+  private hit(owner: Owner, t: Fighter, dmg: number, o: { trueDamage?: boolean; aoe?: boolean; noTally?: boolean; dot?: boolean } = {}): void {
     if (!this.alive(t) || dmg <= 0) return;
-    t.takeDamage(Math.round(dmg), { pierce: o.trueDamage, trueDamage: o.trueDamage, aoe: o.aoe });
+    t.takeDamage(Math.round(dmg), { pierce: o.trueDamage, trueDamage: o.trueDamage, aoe: o.aoe, dot: o.dot });
     if (!o.noTally) this.tally(owner, dmg);
     // Mastery stat: damage dealt from first person.
     if (owner === 'player' && this.sides.player.destinyLive) this.api.recordMasteryStat('fpsDamage', Math.round(dmg));
@@ -1558,11 +1558,11 @@ export class MythKit {
     this.text(owner, f.x, f.y - 50, 'DETONATED AGAIN', MYTH.red);
     const fx = this.fx(owner);
     for (const pt of sp.points) {
-      fx.redExplosion(pt.x, pt.y, REGREN_R);
-      this.fpsBursts.push({ kind: 'blast', x: pt.x, y: pt.y, at: this.now, t: null });
+      fx.redExplosion(pt.x, pt.y, splashOf(f, REGREN_R));
+      this.fpsBursts.push({ kind: 'blast', x: pt.x, y: pt.y, at: this.now, t: null, r: splashOf(f, REGREN_R) });
       for (const t of this.foes(owner)) {
         const r = FIGHTER_R * (t.sizeMult || 1);
-        if (Math.hypot(t.x - pt.x, t.y - pt.y) > REGREN_R + r) continue;
+        if (Math.hypot(t.x - pt.x, t.y - pt.y) > splashOf(f, REGREN_R) + r) continue;
         this.hit(owner, t, REGREN_DAMAGE, { aoe: true });
         s.hitMark = 1;
       }
@@ -2781,12 +2781,12 @@ export class MythKit {
       br.nextTickAt = this.now + BARRAGE_TICK_MS;
       // A spear lands somewhere in the patch every tick: the art. Everyone in it is hurt: the sim.
       const a = Math.random() * Math.PI * 2;
-      const d = Math.sqrt(Math.random()) * BARRAGE_R * 0.9;
+      const d = Math.sqrt(Math.random()) * splashOf(this.fighter(br.owner), BARRAGE_R) * 0.9;
       this.fx(br.owner).spearLand(br.x + Math.cos(a) * d, br.y + Math.sin(a) * d);
       for (const t of this.foes(br.owner)) {
         const r = FIGHTER_R * (t.sizeMult || 1);
-        if (Math.hypot(t.x - br.x, t.y - br.y) > BARRAGE_R + r * 0.5) continue;
-        this.hit(br.owner, t, BARRAGE_TICK_DAMAGE, { aoe: true });
+        if (Math.hypot(t.x - br.x, t.y - br.y) > splashOf(this.fighter(br.owner), BARRAGE_R) + r * 0.5) continue;
+        this.hit(br.owner, t, BARRAGE_TICK_DAMAGE, { aoe: true, dot: true });
       }
     }
   }
@@ -2876,12 +2876,12 @@ export class MythKit {
       const gr = this.grenades[i];
       if (this.now < gr.until) continue;
       this.grenades.splice(i, 1);
-      this.fx(gr.owner).explosion(gr.tx, gr.ty, GREN_R, 9);
+      this.fx(gr.owner).explosion(gr.tx, gr.ty, splashOf(this.fighter(gr.owner), GREN_R), 9);
       this.shake(90, 0.003);
       Sfx.playAt('explosion-small', gr.tx, { volume: 0.8 });
       for (const t of this.foes(gr.owner)) {
         const r = FIGHTER_R * (t.sizeMult || 1);
-        if (Math.hypot(t.x - gr.tx, t.y - gr.ty) > GREN_R + r) continue;
+        if (Math.hypot(t.x - gr.tx, t.y - gr.ty) > splashOf(this.fighter(gr.owner), GREN_R) + r) continue;
         // The salvo counts its hits on each body: the second and third grenades hit harder.
         const key = `myth-salvo-${gr.salvo}`;
         const hits = (t.getData(key) as number | undefined) ?? 0;
@@ -2911,12 +2911,12 @@ export class MythKit {
       this.rockets.splice(i, 1);
       const x = Phaser.Math.Clamp(r.x, b.x + 6, b.right - 6);
       const y = Phaser.Math.Clamp(r.y, b.y + 6, b.bottom - 6);
-      this.fx(r.owner).explosion(x, y, ROCKET_R, 10);
+      this.fx(r.owner).explosion(x, y, splashOf(this.fighter(r.owner), ROCKET_R), 10);
       this.shake(320, 0.008);
       Sfx.playAt('explosion-large', x, { volume: 1 });
       for (const t of this.foes(r.owner)) {
         const rr = FIGHTER_R * (t.sizeMult || 1);
-        if (Math.hypot(t.x - x, t.y - y) > ROCKET_R + rr) continue;
+        if (Math.hypot(t.x - x, t.y - y) > splashOf(this.fighter(r.owner), ROCKET_R) + rr) continue;
         const dmg = ROCKET_DAMAGE + (t === direct ? ROCKET_DIRECT : 0);
         this.hit(r.owner, t, dmg, { aoe: true });
         if (t === direct) this.text(r.owner, t.x, t.y - 48, 'DIRECT HIT', MYTH.gold);
@@ -2933,9 +2933,9 @@ export class MythKit {
       c.nextTickAt = this.now + CLOUD_TICK_MS;
       for (const t of this.foes(c.owner)) {
         const r = FIGHTER_R * (t.sizeMult || 1);
-        if (Math.hypot(t.x - c.x, t.y - c.y) > CLOUD_R + r * 0.5) continue;
+        if (Math.hypot(t.x - c.x, t.y - c.y) > splashOf(this.fighter(c.owner), CLOUD_R) + r * 0.5) continue;
         if (t.airborne) continue;
-        this.hit(c.owner, t, CLOUD_TICK_DAMAGE, { aoe: true });
+        this.hit(c.owner, t, CLOUD_TICK_DAMAGE, { aoe: true, dot: true });
       }
     }
   }
@@ -3068,7 +3068,7 @@ export class MythKit {
       entities.push({ kind: 'draw', x: gx, y: gy, height: 10, draw: (g, sx, sy, sc) => voidDisc(g, tint, sx, sy - lift * sc, Math.max(3, 6 * sc), 1, gr.salvo, t, 3) });
     }
     for (const c of this.clouds) {
-      entities.push({ kind: 'draw', x: c.x, y: c.y, height: 60, draw: (g, sx, sy, sc) => paintCloud(g, tint, sx, sy - 30 * sc, Math.max(10, CLOUD_R * 0.55 * sc), t, c.seed, 0.55 * Phaser.Math.Clamp((c.until - this.now) / 800, 0, 1)) });
+      entities.push({ kind: 'draw', x: c.x, y: c.y, height: 60, draw: (g, sx, sy, sc) => paintCloud(g, tint, sx, sy - 30 * sc, Math.max(10, splashOf(this.fighter(c.owner), CLOUD_R) * 0.55 * sc), t, c.seed, 0.55 * Phaser.Math.Clamp((c.until - this.now) / 800, 0, 1)) });
     }
     for (const m of this.maces) {
       const age = (this.now - m.born) / 1000;
@@ -3114,7 +3114,7 @@ export class MythKit {
     for (const b of this.fpsBursts) {
       const age = this.now - b.at;
       if (b.kind === 'blast') {
-        entities.push({ kind: 'draw', x: b.x, y: b.y, height: REGREN_R, draw: (g, sx, sy, sc) => redBlast(g, tint, sx, sy - REGREN_R * 0.45 * sc, Math.max(8, REGREN_R * 0.75 * sc), age / BLAST_FPS_MS) });
+        entities.push({ kind: 'draw', x: b.x, y: b.y, height: (b.r ?? REGREN_R), draw: (g, sx, sy, sc) => redBlast(g, tint, sx, sy - (b.r ?? REGREN_R) * 0.45 * sc, Math.max(8, (b.r ?? REGREN_R) * 0.75 * sc), age / BLAST_FPS_MS) });
         continue;
       }
       const tgt = b.t && this.alive(b.t) ? b.t : null;
@@ -3129,10 +3129,10 @@ export class MythKit {
     for (const br of this.barrages) {
       entities.push({ kind: 'draw', x: br.x, y: br.y, height: 40, draw: (g, sx, sy, sc) => {
         g.lineStyle(Math.max(1, 2 * sc), tint(MYTH.red), 0.6);
-        g.strokeEllipse(sx, sy, Math.max(10, BARRAGE_R * 2 * sc), Math.max(3, BARRAGE_R * 0.5 * sc));
+        g.strokeEllipse(sx, sy, Math.max(10, splashOf(this.fighter(br.owner), BARRAGE_R) * 2 * sc), Math.max(3, splashOf(this.fighter(br.owner), BARRAGE_R) * 0.5 * sc));
         for (let i = 0; i < 4; i++) {
           const k = ((this.now - br.born) / 420 + jitter(br.seed, i)) % 1;
-          const ox = (jitter(br.seed, i + 3) - 0.5) * BARRAGE_R * 1.6 * sc;
+          const ox = (jitter(br.seed, i + 3) - 0.5) * splashOf(this.fighter(br.owner), BARRAGE_R) * 1.6 * sc;
           spear(g, tint, sx + ox, sy - (1 - k) * 160 * sc, Math.PI / 2, Math.max(8, 24 * sc), Math.min(1, k * 3));
         }
       } });
@@ -3188,7 +3188,7 @@ export class MythKit {
           if (off > 0.5) return this.doReaim('npc', t.x, t.y);
         }
         if (s.spent && this.now < s.spent.until && cd('myth-grenades')
-          && s.spent.points.some((pt) => Math.hypot(pt.x - t.x, pt.y - t.y) < REGREN_R)) return this.doRegrenade('npc');
+          && s.spent.points.some((pt) => Math.hypot(pt.x - t.x, pt.y - t.y) < splashOf(f, REGREN_R))) return this.doRegrenade('npc');
         if (dist > 220 && cd('myth-rifle') && !s.rifleChain && s.shards >= 2) return this.doRifleRefresh('npc');
         if (dist < 320 && this.now >= s.rapidUntil && s.shards >= 2) return this.doRapid('npc');
         return false;
@@ -3336,7 +3336,7 @@ export class MythKit {
     const t = this.vizT;
     for (const c of this.clouds) {
       const a = Phaser.Math.Clamp((c.until - this.now) / 800, 0, 1) * 0.85;
-      paintCloud(g, this.col(c.owner), c.x, c.y, CLOUD_R, t, c.seed, a);
+      paintCloud(g, this.col(c.owner), c.x, c.y, splashOf(this.fighter(c.owner), CLOUD_R), t, c.seed, a);
     }
     for (const bst of this.beasts) {
       const fade = bst.doneAt > 0 ? 1 - (this.now - bst.doneAt) / BEAST_FADE_MS : 1;
@@ -3369,12 +3369,12 @@ export class MythKit {
     for (const br of this.barrages) {
       const a = Phaser.Math.Clamp((br.until - this.now) / 400, 0, 1) * Math.min(1, (this.now - br.born) / 200);
       g.fillStyle(this.col(br.owner)(MYTH.red), 0.08 * a);
-      g.fillCircle(br.x, br.y, BARRAGE_R);
+      g.fillCircle(br.x, br.y, splashOf(this.fighter(br.owner), BARRAGE_R));
       g.lineStyle(2, this.col(br.owner)(MYTH.red), 0.55 * a);
-      g.strokeCircle(br.x, br.y, BARRAGE_R);
+      g.strokeCircle(br.x, br.y, splashOf(this.fighter(br.owner), BARRAGE_R));
       for (let i = 0; i < 12; i++) {
         const ang = (i / 12) * Math.PI * 2 + t * 0.6;
-        g.lineBetween(br.x + Math.cos(ang) * (BARRAGE_R - 8), br.y + Math.sin(ang) * (BARRAGE_R - 8), br.x + Math.cos(ang) * BARRAGE_R, br.y + Math.sin(ang) * BARRAGE_R);
+        g.lineBetween(br.x + Math.cos(ang) * (splashOf(this.fighter(br.owner), BARRAGE_R) - 8), br.y + Math.sin(ang) * (splashOf(this.fighter(br.owner), BARRAGE_R) - 8), br.x + Math.cos(ang) * splashOf(this.fighter(br.owner), BARRAGE_R), br.y + Math.sin(ang) * splashOf(this.fighter(br.owner), BARRAGE_R));
       }
     }
     // Q+ spent grenades, still smoking where they lie, while the red second blast is on offer.
@@ -3392,7 +3392,7 @@ export class MythKit {
     for (const gr of this.grenades) {
       const k = Phaser.Math.Clamp((this.now - gr.start) / GREN_FLIGHT_MS, 0, 1);
       g.lineStyle(1.5, this.col(gr.owner)(MYTH.red), 0.3 + 0.5 * k);
-      g.strokeCircle(gr.tx, gr.ty, GREN_R * (0.4 + 0.6 * k));
+      g.strokeCircle(gr.tx, gr.ty, splashOf(this.fighter(gr.owner), GREN_R) * (0.4 + 0.6 * k));
     }
   }
 
@@ -3435,7 +3435,7 @@ export class MythKit {
       for (let i = 0; i < 5; i++) {
         const k = ((this.now - br.born) / 420 + jitter(br.seed, i)) % 1;
         const a = jitter(br.seed, i + 9) * Math.PI * 2 + Math.floor((this.now - br.born) / 420 + jitter(br.seed, i)) * 2.4;
-        const d = Math.sqrt(jitter(br.seed, i + 19)) * BARRAGE_R * 0.85;
+        const d = Math.sqrt(jitter(br.seed, i + 19)) * splashOf(this.fighter(br.owner), BARRAGE_R) * 0.85;
         const x = br.x + Math.cos(a) * d;
         const y = br.y + Math.sin(a) * d;
         spear(g, this.col(br.owner), x + 30 * (1 - k), y - 120 * (1 - k), Math.PI / 2 + 0.24, 24, Math.min(1, k * 3) * Phaser.Math.Clamp((br.until - this.now) / 300, 0, 1));

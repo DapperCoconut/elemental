@@ -1,0 +1,99 @@
+// Quest data check: names, elements, rewards, milestones, bounty foes. Then plays every quest of every giver through the
+// real book-keeping, one event at a time, and prints what the whole board pays. No browser, no dev server.
+//   node .check-quests.mjs
+import { build } from './node_modules/esbuild/lib/main.js';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+const dir = mkdtempSync(join(tmpdir(), 'quests-')), src = `${process.cwd()}/src`;
+writeFileSync(`${dir}/phaser.mjs`, `const deep = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'prototype' ? {} : deep()), apply: () => deep(), construct: () => deep() });\nexport default deep();`);
+writeFileSync(`${dir}/entry.ts`, ['quests/QuestData', 'quests/QuestText', 'quests/Quests', 'quests/BountyFoes', 'data/ElementRoster', 'data/PlayerData', 'data/MutationTree', 'data/Recipes', 'data/UnstableRecipes', 'invasion/HuskVariants', 'data/charms/CharmDefs']
+  .map((f, i) => `export * as m${i} from '${src}/${f}';`).join('\n'));
+await build({ entryPoints: [`${dir}/entry.ts`], bundle: true, format: 'esm', outfile: `${dir}/out.mjs`, platform: 'node', logLevel: 'error', alias: { phaser: `${dir}/phaser.mjs` } });
+const store = new Map();
+globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+const M = await import(`${dir}/out.mjs`);
+rmSync(dir, { recursive: true });
+const [Data, Text, Q, Foes, Roster, Save, Tree, Rec, Un, Husks, Charms] = Array.from({ length: 11 }, (_, i) => M[`m${i}`]);
+
+let bad = 0;
+const fail = (s) => { bad++; console.log('  ✗', s); };
+const known = (id, where) => { if (!Roster.findElementDef(id)) fail(`${where}: no element ${id}`); };
+const paidEls = [], ids = new Set(), names = new Set();
+for (const g of Data.GIVERS) {
+  known(g.element, g.id);
+  for (const [i, q] of g.quests.entries()) {
+    const at = `${g.id} ${i + 1} "${q.name}"`;
+    if (names.has(q.name)) fail(`${at}: name used twice`); names.add(q.name);
+    if (!q.brief || !q.tasks.length) fail(`${at}: empty`);
+    if (q.reward.element) { paidEls.push(q.reward.element); if (!Roster.QUEST_ELEMENTS.some((e) => e.id === q.reward.element)) fail(`${at}: ${q.reward.element} is not a quest element`); }
+    if (!Text.rewardChips(q.reward).length) fail(`${at}: pays nothing`);
+    for (const t of q.tasks) {
+      const s = Text.taskText(t);
+      if (!s || /undefined|NaN/.test(s) || !Text.taskWhere(t) || !(Text.taskGoal(t) > 0)) fail(`${at}: task text "${s}"`);
+      for (const f of [t.as, t.vs]) if (Array.isArray(f)) f.forEach((id) => known(id, at));
+      for (const id of t.elements ?? []) if (!Husks.HUSK_FAMILIES.some((h) => h.elementId === id)) fail(`${at}: no ${id} husk`);
+      if (t.on !== 'bounty') continue;
+      const b = t.bounty;
+      if (ids.has(b.id)) fail(`${at}: bounty ${b.id} twice`); ids.add(b.id);
+      const you = b.element === 'fire' ? 'water' : 'fire', one = Foes.bountyFight(b, you), two = Foes.bountyFight(b, you);
+      if (JSON.stringify(one) !== JSON.stringify(two)) fail(`${at}: ${b.name} is not the same foe twice`);
+      for (const m of one.foe.mutations) if (!Tree.getMutation(m)) fail(`${at}: mutation ${m}`);
+      for (const c of one.foe.charms) if (!Charms.getCharm(c.id)) fail(`${at}: charm ${c.id}`);
+      if (Tree.mutationLevel(one.foe.mutations) !== b.level + (b.mega?.length ?? 0) * Tree.MEGA_COST) fail(`${at}: ${b.name} is level ${Tree.mutationLevel(one.foe.mutations)}`);
+    }
+  }
+}
+if ([...paidEls].sort().join() !== Roster.QUEST_ELEMENTS.map((e) => e.id).sort().join()) fail(`elements paid: ${paidEls}`);
+for (const n of Tree.MEGA_NODES) if (Tree.MUTATION_NODES.includes(n)) fail(`${n.id} is in the tree`);
+
+// ── Play it ──
+const base = { on: 'win', as: 'fire', vs: 'water', difficulty: 1, mutation: 0, capstone: false, hp: 0.1, seconds: 200 };
+const fuse = (n, abstract) => Rec.RECIPES.slice(...(abstract ? [10, 10 + n] : [0, n])).forEach((r) => Save.unlockElement(r.result));
+const first = (f, or) => (Array.isArray(f) ? f[0] : f === 'lab' ? 'oil' : f === 'unstable' ? 'radiation' : f === 'base' ? 'life' : or);
+const pool = (f) => (Array.isArray(f) ? f : f === 'lab' ? Rec.RECIPES.map((r) => r.result) : f === 'unstable' ? Un.UNSTABLE_RECIPES.map((r) => r.result) : f === 'base' ? ['fire', 'water', 'life', 'air', 'earth'] : Roster.VAULT_ELEMENTS.concat(Roster.COMBINED_ELEMENTS).map((e) => e.id));
+function play(t) {
+  const n = Text.taskGoal(t);
+  if (t.on === 'fused') { fuse(Math.min(10, n), t.abstract); if (!t.abstract && n > 10) fuse(n - 10, true); return Q.note({ on: 'lab' }); }
+  if (t.on === 'stabilised') { Un.UNSTABLE_RECIPES.slice(0, n).forEach((r) => Save.unlockElement(r.result)); return Q.note({ on: 'lab' }); }
+  if (t.on === 'points') { for (let k = 0; k < n; k += t.minMutation ?? 5) Q.note({ ...base, mutation: t.minMutation ?? 5 }); return; }
+  for (let k = 0; k < n; k++) {
+    if (t.on === 'bounty') Q.note({ ...base, bounty: t.bounty.id });
+    else if (t.on === 'win') Q.note({ ...base, as: t.each === 'as' ? pool(t.as)[k] : first(t.as, 'fire'), vs: t.each === 'vs' ? pool(t.vs)[k] : first(t.vs, 'water'), difficulty: t.minDifficulty ?? 1, mutation: t.minMutation ?? 0, capstone: !!t.capstone, hp: t.minHp ?? 0.1, seconds: t.within ?? 200 });
+    else if (t.on === 'husk') Q.note({ on: 'husk', element: t.elements?.[0] ?? (t.branded || t.minTier || t.category || t.boss ? 'fire' : undefined), tier: t.minTier ?? 0, category: t.category, boss: !!t.boss, difficulty: t.difficulty ?? 'normal' });
+    else if (t.on === 'reach' || t.on === 'wave') Q.note({ on: 'wave', wave: t.wave ?? 1, difficulty: t.difficulty ?? 'normal' });
+    else if (t.on === 'sample') Q.note({ on: 'sample', result: `r${k}` });
+    else if (t.on === 'explode') Q.note({ on: 'explode', grave: !!t.grave });
+    else if (t.on === 'legend') Q.note({ on: 'legend', rank: t.rank ?? 'fight' });
+    else if (t.on === 'adventure') Q.note({ on: 'adventure', big: !!t.big });
+    else Q.note({ on: t.on });
+  }
+}
+const phaseIs = (id, want, where) => { if (Q.giverPhase(id) !== want) fail(`${where}: ${id} is ${Q.giverPhase(id)}, not ${want}`); };
+for (const id of ['venom', 'silence', 'harvest', 'myth']) phaseIs(id, 'locked', 'a new save');
+if (Q.hasJournal('hunter') || Q.hasJournal('lab') || Q.hasJournal('husk')) fail('a new save has a journal');
+Q.note({ on: 'wave', wave: 4, difficulty: 'normal' }); phaseIs('silence', 'locked', 'wave 4');
+Q.note({ on: 'wave', wave: 5, difficulty: 'normal' }); phaseIs('silence', 'offer', 'wave 5');
+Q.note({ ...base, mutation: 9 }); phaseIs('harvest', 'locked', 'level 9'); Q.note({ ...base, mutation: 10 }); phaseIs('harvest', 'offer', 'level 10');
+Q.note({ on: 'legend', rank: 'boss' }); phaseIs('myth', 'locked', 'a map boss'); Q.note({ on: 'legend', rank: 'final' }); phaseIs('myth', 'offer', 'the last boss');
+fuse(1); Q.refreshGivers(); phaseIs('venom', 'offer', 'first fusion');
+for (const g of Data.GIVERS) {
+  const total = {};
+  for (const [i, q] of g.quests.entries()) {
+    const at = `${g.id} ${i + 1}`;
+    if (i === g.kingFrom) { phaseIs(g.id, 'king', at); Save.markKingDefeated(); }
+    phaseIs(g.id, 'offer', at);
+    Q.acceptQuest(g.id);
+    q.tasks.forEach((t, k) => { const c = Q.taskCount(g.id, k); if (c < Text.taskGoal(t)) play(t); if (Q.taskCount(g.id, k) !== Text.taskGoal(t)) fail(`${at}: "${Text.taskText(t)}" stuck at ${Q.taskCount(g.id, k)}`); });
+    phaseIs(g.id, 'ready', at);
+    if (Q.turnIn(g.id) !== q) fail(`${at}: not paid`);
+    if (q.reward.element && !Save.isElementUnlocked(q.reward.element)) fail(`${at}: ${q.reward.element} not unlocked`);
+    if (q.reward.journal && !Q.hasJournal(q.reward.journal)) fail(`${at}: no ${q.reward.journal} journal`);
+    for (const [k, v] of Object.entries(q.reward)) if (typeof v === 'number') total[k] = (total[k] ?? 0) + v;
+  }
+  phaseIs(g.id, 'finished', 'the end');
+  console.log(`${g.id.padEnd(8)} ${g.quests.length} quests, pays`, JSON.stringify(total));
+}
+let line; while ((line = Q.nextNews())) if (!line.text || /undefined/.test(line.text)) fail(`news "${line.text}"`);
+console.log(bad ? `${bad} problems` : 'quests ok');
+process.exit(bad ? 1 : 0);

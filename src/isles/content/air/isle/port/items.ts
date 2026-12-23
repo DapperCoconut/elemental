@@ -714,7 +714,7 @@ const tidePie: ItemScriptFactory = (ctx) => {
 export const PORT_ITEMS: IsleItemDef[] = [
   // The Lee Side
   {
-    id: 'charm-windlass-weathercock', name: 'Weathercock Pin', emoji: '🐓', kind: 'charm', price: 280, isle: 'air',
+    id: 'charm-windlass-weathercock', name: 'Weathercock Pin', emoji: '🐓', kind: 'item', price: 280, isle: 'air',
     flavor: 'A tin weathercock no bigger than a thumb. It swings round on your shoulder to show where the wind has gone.',
     script: 'charm-windlass-weathercock',
     scriptText: [
@@ -723,7 +723,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-windlass-fighting-kite', name: 'Fighting Kite', emoji: '🪁', kind: 'charm', price: 400, isle: 'air',
+    id: 'charm-windlass-fighting-kite', name: 'Fighting Kite', emoji: '🪁', kind: 'item', price: 400, isle: 'air',
     flavor: 'A palm-sized cutter from Wren Ribbonsby\'s stall, on a line dressed with powdered glass. Fly it carefully.',
     script: 'charm-windlass-fighting-kite',
     scriptText: [
@@ -732,7 +732,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-windlass-bottled-breath', name: 'Bottled Breath', emoji: '🍾', kind: 'charm', price: 540, isle: 'air',
+    id: 'charm-windlass-bottled-breath', name: 'Bottled Breath', emoji: '🍾', kind: 'item', price: 540, isle: 'air',
     flavor: 'A corked bottle of your own breath — the one the collectors never got. Do not drop it. You only get the one.',
     script: 'charm-windlass-bottled-breath', effect: { maxHp: 6 },
     scriptText: [
@@ -741,7 +741,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-windlass-cloud-line', name: 'Cloud-Line Ribbon', emoji: '🎀', kind: 'charm', price: 720, isle: 'air',
+    id: 'charm-windlass-cloud-line', name: 'Cloud-Line Ribbon', emoji: '🎀', kind: 'item', price: 720, isle: 'air',
     flavor: 'A strip of pale ribbon "cut from the cloud line itself", Perpetua swears. She also swears it was cheap.',
     script: 'charm-windlass-cloud-line', effect: { damageTakenMult: 0.97 },
     scriptText: [
@@ -751,13 +751,13 @@ export const PORT_ITEMS: IsleItemDef[] = [
   },
   // The Long Line
   {
-    id: 'charm-windlass-spindrift-float', name: 'Spindrift Float', emoji: '🔴', kind: 'charm', price: 360, isle: 'air',
+    id: 'charm-windlass-spindrift-float', name: 'Spindrift Float', emoji: '🔴', kind: 'item', price: 360, isle: 'air',
     flavor: 'A red-capped cork float off Fen\'s own line. It bobs whether there is water or not. Fen finds that normal.',
     script: 'charm-windlass-spindrift-float',
     scriptText: ['The float bobs on a 3.2s swell and dips for 0.55s at the bottom. A hit landed during the dip strikes: +10.'],
   },
   {
-    id: 'charm-windlass-herring-lure', name: 'Herring Shoal Lure', emoji: '🐟', kind: 'charm', price: 500, isle: 'air',
+    id: 'charm-windlass-herring-lure', name: 'Herring Shoal Lure', emoji: '🐟', kind: 'item', price: 500, isle: 'air',
     flavor: 'Beaten silver cut like a herring. Hang it off a line and a shoal turns up out of nowhere to follow it.',
     script: 'charm-windlass-herring-lure', effect: { speedMult: 1.02 },
     scriptText: [
@@ -767,7 +767,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
   },
   // Quest reward
   {
-    id: 'charm-windlass-true-meter', name: 'The True Meter', emoji: '⏲️', kind: 'charm', isle: 'air',
+    id: 'charm-windlass-true-meter', name: 'The True Meter', emoji: '⏲️', kind: 'item', isle: 'air',
     flavor: 'A breath-meter from before the King\'s thirteen-tooth wheels. It has never once counted a breath twice.',
     script: 'charm-windlass-true-meter', effect: { critChance: 0.02 },
     scriptText: ['Counts your hits: every 4th hit you land is counted twice — it lands again for the same amount (max 15).'],

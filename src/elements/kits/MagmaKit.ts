@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import { Sfx } from '../../audio';
@@ -911,7 +911,7 @@ export class MagmaKit {
         if (c.hp <= 0) {
           c.hp = 0;
           c.eruptFrom = time;
-          c.eruptUntil = time + CORE_ERUPT_MS;
+          c.eruptUntil = time + CORE_ERUPT_MS * h.statusDurMult;
           c.nextPoolAt = time;
           c.nextRockAt = time + 120;
           fx.erupt(at.x, at.y, 46, MAG.white);
@@ -933,7 +933,7 @@ export class MagmaKit {
       const whole = Math.floor(c.burnAcc);
       if (whole > 0) {
         c.burnAcc -= whole;
-        this.strike(c.owner, h, whole * graftDamageMult(c));
+        this.strike(c.owner, h, whole * graftDamageMult(c), { dot: true });
       }
       // …lava wherever they are standing…
       if (time >= c.nextPoolAt) {
@@ -961,15 +961,16 @@ export class MagmaKit {
   private coreBlast(c: Core): void {
     const h = c.host;
     const fx = this.fx(c.owner);
-    fx.erupt(h.x, h.y, CORE_BLAST_R * 0.8, MAG.magma);
-    fx.shock(h.x, h.y, 18, CORE_BLAST_R, MAG.white, 620);
-    fx.crack(h.x, h.y, CORE_BLAST_R * 0.6);
+    const r = splashOf(this.fighter(c.owner), CORE_BLAST_R);
+    fx.erupt(h.x, h.y, r * 0.8, MAG.magma);
+    fx.shock(h.x, h.y, 18, r, MAG.white, 620);
+    fx.crack(h.x, h.y, r * 0.6);
     fx.smoke(h.x, h.y, 12, 1200);
-    if (this.party(c.owner)) this.cfx.confettiBurst(h.x, h.y, CORE_BLAST_R * 0.8);
+    if (this.party(c.owner)) this.cfx.confettiBurst(h.x, h.y, r * 0.8);
     Sfx.playAt('explosion-large', h.x, { volume: 0.85, rate: 0.95 });
     this.api.scene.cameras.main.shake(320, 0.01);
     for (const t of this.targetsOf(c.owner)) {
-      if (t !== h && Phaser.Math.Distance.Between(h.x, h.y, t.x, t.y) > CORE_BLAST_R) continue;
+      if (t !== h && Phaser.Math.Distance.Between(h.x, h.y, t.x, t.y) > r) continue;
       this.strike(c.owner, t, CORE_BLAST_DMG * graftDamageMult(c), { aoe: true });
       this.api.spawnHitFlash(t.x, t.y, this.col(c.owner)(MAG.white));
       if (t !== h) this.shove(t, Math.atan2(t.y - h.y, t.x - h.x), CORE_BLAST_SHOVE);
@@ -1002,7 +1003,8 @@ export class MagmaKit {
 
   // ── Lava on the floor ──────────────────────────────────────────────────────
 
-  private addPool(owner: Owner, x: number, y: number, r: number, life: number): void {
+  private addPool(owner: Owner, x: number, y: number, baseR: number, life: number): void {
+    const r = splashOf(this.fighter(owner), baseR);
     const px = this.clampX(x), py = this.clampY(y);
     this.pools.push({ owner, x: px, y: py, born: this.now, until: this.now + life, r, life, seed: Math.random() * 999 });
     while (this.pools.length > MAX_POOLS) this.pools.shift();
@@ -1028,7 +1030,7 @@ export class MagmaKit {
       const whole = Math.floor(acc);
       this.burnAccum.set(t, acc - whole);
       if (whole > 0) {
-        this.strike(owner, t, whole);
+        this.strike(owner, t, whole, { dot: true });
         if (Math.random() < 0.3) this.api.spawnHitFlash(t.x, t.y, this.col(owner)(MAG.lava));
       }
     }
@@ -1192,15 +1194,16 @@ export class MagmaKit {
 
   private landBall(b: Ball): void {
     const fx = this.fx(b.owner);
-    fx.erupt(b.tx, b.ty, BALL_R * 0.85, MAG.magma);
-    fx.shock(b.tx, b.ty, 14, BALL_R, MAG.gold, 520);
-    fx.crack(b.tx, b.ty, BALL_R * 0.6);
+    const r = splashOf(this.fighter(b.owner), BALL_R);
+    fx.erupt(b.tx, b.ty, r * 0.85, MAG.magma);
+    fx.shock(b.tx, b.ty, 14, r, MAG.gold, 520);
+    fx.crack(b.tx, b.ty, r * 0.6);
     fx.smoke(b.tx, b.ty, 8, 1000);
-    if (this.party(b.owner)) this.cfx.confettiBurst(b.tx, b.ty, BALL_R);
+    if (this.party(b.owner)) this.cfx.confettiBurst(b.tx, b.ty, r);
     Sfx.playAt('explosion-large', b.tx, { volume: 0.8, rate: 1 });
     this.api.scene.cameras.main.shake(220, 0.008);
     for (const t of this.targetsOf(b.owner)) {
-      if (Phaser.Math.Distance.Between(b.tx, b.ty, t.x, t.y) > BALL_R) continue;
+      if (Phaser.Math.Distance.Between(b.tx, b.ty, t.x, t.y) > r) continue;
       this.strike(b.owner, t, BALL_DMG * (b.mult ?? 1), { aoe: true });
       this.api.spawnHitFlash(t.x, t.y, this.col(b.owner)(MAG.gold));
       this.shove(t, Math.atan2(t.y - b.ty, t.x - b.tx), BALL_SHOVE);
@@ -1512,7 +1515,7 @@ export class MagmaKit {
     // Where a ball is coming down.
     for (const b of this.balls) {
       const u = Phaser.Math.Clamp((time - b.from) / BALL_FLIGHT_MS, 0, 1);
-      impactMarker(g, this.col(b.owner), b.tx, b.ty, BALL_R, u, this.vizT);
+      impactMarker(g, this.col(b.owner), b.tx, b.ty, splashOf(this.fighter(b.owner), BALL_R), u, this.vizT);
     }
   }
 
@@ -1602,7 +1605,7 @@ export class MagmaKit {
       if (!this.alive(c.host)) continue;
       const tint = this.col(c.owner);
       const at = this.corePos(c);
-      const erupt = c.eruptUntil > 0 ? Phaser.Math.Clamp((time - c.eruptFrom) / CORE_ERUPT_MS, 0.001, 1) : 0;
+      const erupt = c.eruptUntil > 0 ? Phaser.Math.Clamp((time - c.eruptFrom) / (c.eruptUntil - c.eruptFrom), 0.001, 1) : 0;
       unstableCore(g, tint, at.x, at.y, 11, c.hp / CORE_HP, erupt, this.vizT, c.seed);
       if (c.flashUntil > time) {
         g.fillStyle(tint(MAG.white), ((c.flashUntil - time) / 110) * 0.55);
@@ -1910,7 +1913,7 @@ export class MagmaKit {
     if (abilityId === 'magma-core') {
       const mine = this.cores.filter((c) => c.owner === 'player');
       const erupting = mine.find((c) => c.eruptUntil > 0);
-      if (erupting) return Phaser.Math.Clamp((erupting.eruptUntil - time) / CORE_ERUPT_MS, 0, 1);
+      if (erupting) return Phaser.Math.Clamp((erupting.eruptUntil - time) / (erupting.eruptUntil - erupting.eruptFrom), 0, 1);
     }
     if (abilityId === 'magma-limoncello' && s.ship) return Phaser.Math.Clamp(s.ship.hp / (s.ship.maxHp ?? SHIP_HP), 0, 1);
     return p.getCooldownRatio(abilityId);

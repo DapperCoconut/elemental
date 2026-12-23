@@ -51,8 +51,8 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
     complexity: 3,
   },
   earth: {
-    archetype: 'Worldshaper',
-    blurb: 'Sturdy zone mage who shields up and reshapes the arena to suit.',
+    archetype: 'Bulwark',
+    blurb: 'Shield-first bruiser who bashes, rams, throws the plate, then becomes a titan.',
     complexity: 3,
   },
 
@@ -64,12 +64,12 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
   },
   shadow: {
     archetype: 'Stalker',
-    blurb: 'Trap-laying stalker whose every hit stacks the same curse on one victim.',
+    blurb: 'Hidden traps and a shadow bar that wakes the foe\'s own shadow to hunt them.',
     complexity: 2,
   },
   ice: {
     archetype: 'Controller',
-    blurb: 'Defensive controller who slows them by degrees until they freeze solid.',
+    blurb: 'Climbing cryomancer who cracks, impales and sculpts foes, then shatters them.',
     complexity: 2,
   },
   growth: {
@@ -104,15 +104,15 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
     complexity: 3,
   },
   creation: {
-    archetype: 'Artisan',
-    blurb: 'Zoning artisan who walls the arena off and fights inside the workshop.',
+    archetype: 'Tinkerer',
+    blurb: 'Scavenging tinkerer who crafts bombs, weapons and toy robots mid-fight.',
     complexity: 4,
   },
 
   // ── Abstract ────────────────────────────────────────────────────────
   electricity: {
-    archetype: 'Battery',
-    blurb: 'Risk-reward burst mage who hurts themselves to charge one huge discharge.',
+    archetype: 'Legionary',
+    blurb: 'Roman spearman on a battery, chaining shocks through planted conduits.',
     complexity: 3,
   },
   // `slime` is Venom (it was Acid) — the id kept the old name through both reworks.
@@ -180,7 +180,7 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
   },
   silence: {
     archetype: 'Phobia',
-    blurb: 'Toothless shadow: needles, cages, dark and ghosts — scared foes hit harder.',
+    blurb: 'Masked shadow: delayed beams, creeping, cages, panic and a night shift.',
     complexity: 4,
   },
   subterfuge: {
@@ -215,8 +215,8 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
     complexity: 4,
   },
   depths: {
-    archetype: 'Angler',
-    blurb: 'Patient summoner — hold your ground and the sea hands you weapons.',
+    archetype: 'Drowner',
+    blurb: 'Floods the arena — the foe needs air, and you keep them from it.',
     complexity: 4,
   },
   psychic: {
@@ -260,8 +260,8 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
     complexity: 5,
   },
   wax: {
-    archetype: 'Apiarist',
-    blurb: 'Fencing beekeeper who builds a hive that pays every bee back with interest.',
+    archetype: 'Swarm',
+    blurb: 'Twenty-five bees, each with its own health. Blasts are its bane.',
     complexity: 4,
   },
   clay: {
@@ -320,8 +320,8 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
     complexity: 5,
   },
   gluttony: {
-    archetype: 'Juggernaut',
-    blurb: 'Slow juggernaut who stacks extra health and outlasts everyone.',
+    archetype: 'Support',
+    blurb: 'Birch ent healer: brews, swaps and revives allies. Deals no damage alone.',
     complexity: 4,
   },
   ink: {
@@ -445,8 +445,8 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
     complexity: 5,
   },
   sugar: {
-    archetype: 'Brawler',
-    blurb: 'A street brawler: punch combos, a whirlwind kick, a rainbow RUSH rebirth.',
+    archetype: 'Berserker',
+    blurb: 'A one-eyed boxer who stores the pain you deal him and punches it back.',
     complexity: 4,
   },
   economy: {

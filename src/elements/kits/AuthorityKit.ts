@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Fighter } from '../../entities/Fighter';
+import { type Fighter, splashOf } from '../../entities/Fighter';
 import type { Projectile } from '../../combat/Projectile';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
@@ -311,13 +311,14 @@ export class AuthorityKit implements KitModule {
   }
 
   /** Damage from the owner's sim only. Hits on the owner's own body (protestors) count as self-inflicted online. */
-  private hurt(owner: Owner, f: Fighter, dmg: number, x: number, y: number, fromKit = true): void {
+  private hurt(owner: Owner, f: Fighter, dmg: number, x: number, y: number, fromKit = true, dot = false): void {
     if (!this.simulates(owner) || !this.alive(f) || dmg <= 0) return;
     const self = f === this.fighter(owner);
     f.takeDamage(dmg, {
       source: fromKit && !self ? this.fighter(owner) : undefined,
       sourceX: x, sourceY: y,
       selfInflicted: self && this.api.isOnline ? true : undefined,
+      dot: dot && !self,
     });
   }
 
@@ -525,7 +526,7 @@ export class AuthorityKit implements KitModule {
     this.gases.push({
       owner, x: p.x, y: p.y, sx: f.x, sy: f.y,
       born: this.now, landAt: this.now + GAS_FLIGHT_MS,
-      r: strong ? SWAT_GAS_R : GAS_R, strong, seed: Math.random() * 1000,
+      r: splashOf(f, strong ? SWAT_GAS_R : GAS_R), strong, seed: Math.random() * 1000,
       nextTick: this.now + GAS_FLIGHT_MS + 200,
     });
     this.avatar(owner)?.play('punch', Math.atan2(dy, dx));
@@ -724,7 +725,7 @@ export class AuthorityKit implements KitModule {
         g.nextTick = now + GAS_TICK_MS;
         const dmg = g.strong ? SWAT_GAS_TICK_DMG : GAS_TICK_DMG;
         for (const e of this.targetsOf(g.owner)) {
-          if (Math.hypot(e.x - g.x, e.y - g.y) <= g.r + this.bodyR(e) * 0.5) this.hurt(g.owner, e, dmg, g.x, g.y);
+          if (Math.hypot(e.x - g.x, e.y - g.y) <= g.r + this.bodyR(e) * 0.5) this.hurt(g.owner, e, dmg, g.x, g.y, true, true);
         }
         for (const p of this.liveProtestors()) {
           if (Math.hypot(p.x - g.x, p.y - g.y) <= g.r) this.damageProtestor(p, dmg);

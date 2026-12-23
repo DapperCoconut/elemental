@@ -5,14 +5,13 @@ import { behavior, cast, cut, effect, enlightened, fade, flat, gain, gene, linea
  * Strata — Earth's gene tree.
  *
  * Earth fights behind a stone plate: Bash (hold to charge, release to dash shield-first, or
- * launch a rock), Repair (a 3s slow, then the plate mended or a golem healed), Rock Dance (four
- * orbiting rocks to launch), Quake (a fractured zone that trips for 5s) and Biome Builder (stand
- * rooted at the arena's heart and lay quarters of weather for 20s). The tree has three seams:
- * **Fault** (Bash and Quake — the ground that breaks people), **Scree** (Rock Dance and Repair's
- * tempo — the slow worked off, stones coming round) and **Bedrock** (the plate, and what is under it).
+ * launch a rock), Shield Strike (throw the plate), Rock Dance (four orbiting rocks to launch),
+ * Bull Rush (a skidding charge that only stops on a foe or a wall) and Titan (become the golem
+ * for 18s). The tree has three seams: **Fault** (Bash and Bull Rush — the ground that breaks
+ * people), **Scree** (Rock Dance and Shield Strike's tempo — stones coming round) and **Bedrock**
+ * (the plate, and what is under it). Gene slots are by key, so the 2026-12 rework only renamed text.
  *
  * Bash stamps on release, right as the dash leaves, so its window is its own 1.4s cooldown.
- * Repair's own 20% slow lasts 3s, and the Mortar line is sized to cancel it at four levels.
  */
 export const EARTH_GENE_TREE: GeneTree = {
   element: 'earth',
@@ -60,31 +59,31 @@ export const EARTH_GENE_TREE: GeneTree = {
     /** Fault Line: the fractured zone is soft footing for everyone you put in it. */
     gene({
       id: 'gene-earth-fault-line', name: 'Fault Line', tier: 1, col: 0, needs: ['gene-earth-shoulder-charge'],
-      text: 'Quake casts make the foe take +4% damage for the 5s the ground is fractured',
+      text: 'Bull Rush casts make the foe take +4% damage for 5s',
       maxLevel: 4, cost: linear(8, 3),
       grant: cast('f', (lv) => ({ damageMult: gain(0.04)(lv), ms: 5000 })),
       mastery: {
         name: 'Aftershock', cost: 20,
-        text: 'Quake casts heave the ground under you too: 14 to everything within 110px',
+        text: 'Bull Rush casts heave the ground under you: 14 to everything within 110px',
         grant: onCast('f', { burst: { damage: 14, radius: 110 } }),
       },
     }),
     /** Mortar: the mason's hands are quick, so the mending does not weigh you down. */
     gene({
       id: 'gene-earth-mortar', name: 'Mortar', tier: 1, col: 1, needs: ['gene-earth-orbit-of-stones'],
-      text: 'Repair casts give +5% move speed for the 3s Repair slows you',
+      text: 'Shield Strike casts give +5% move speed for 3s',
       maxLevel: 4, cost: linear(8, 3),
       grant: cast('e', (lv) => ({ speedMult: gain(0.05)(lv), ms: 3000 })),
       mastery: {
         name: 'Keystone', cost: 20,
-        text: 'Repair casts shave 1.5s off every other cooldown — set the keystone and the arch stands',
+        text: 'Shield Strike casts shave 1.5s off every other cooldown — set the keystone and the arch stands',
         grant: onCast('e', { refundOthers: 1500 }),
       },
     }),
     /** Buttress: mending the plate shores up the body holding it. */
     gene({
       id: 'gene-earth-buttress', name: 'Buttress', tier: 1, col: 2, needs: ['gene-earth-weathered-face'],
-      text: 'Repair casts give you 5 shield HP',
+      text: 'Shield Strike casts give you 5 shield HP',
       maxLevel: 4, cost: linear(8, 3),
       grant: cast('e', (lv) => ({ shield: flat(5)(lv) })),
       mastery: {
@@ -136,12 +135,12 @@ export const EARTH_GENE_TREE: GeneTree = {
     /** Deep Time: the dais is ready for you again sooner than the world expects. */
     gene({
       id: 'gene-earth-deep-time', name: 'Deep Time', tier: 3, col: 0, needs: ['gene-earth-iron-seam'],
-      text: '−5% Biome Builder (ultimate) cooldown',
+      text: '−5% Titan (ultimate) cooldown',
       maxLevel: 3, cost: linear(15, 4),
       grant: stat((lv) => ({ ultimateCooldownMult: cut(0.05)(lv) })),
       mastery: {
         name: 'Continental Drift', cost: 30,
-        text: 'Biome Builder casts make the foe take +15% damage for 8s while the quarters settle',
+        text: 'Titan casts make the foe take +15% damage for 8s while the golem rises',
         grant: onCast('q', { damageMult: 1.15, ms: 8000 }),
       },
     }),
@@ -149,7 +148,7 @@ export const EARTH_GENE_TREE: GeneTree = {
     gene({
       id: 'gene-earth-tectonic', name: 'Tectonic', tier: 3, col: 1,
       needs: ['gene-earth-rolling-scree', 'gene-earth-iron-seam'],
-      text: 'Quake casts heal 2 HP',
+      text: 'Bull Rush casts heal 2 HP',
       maxLevel: 4, cost: linear(12, 4),
       grant: cast('f', (lv) => ({ heal: flat(2)(lv) })),
       mastery: {
@@ -161,7 +160,7 @@ export const EARTH_GENE_TREE: GeneTree = {
     /** Mantle: the world you build at the heart of the arena wraps round you as you leave it. */
     gene({
       id: 'gene-earth-mantle', name: 'Mantle', tier: 3, col: 2, needs: ['gene-earth-load-bearing'],
-      text: 'Biome Builder casts give you 8 shield HP, still there when you step off the dais',
+      text: 'Titan casts give you 8 shield HP, still there when the golem falls',
       maxLevel: 3, cost: linear(15, 4),
       grant: cast('q', (lv) => ({ shield: flat(8)(lv) })),
       mastery: {

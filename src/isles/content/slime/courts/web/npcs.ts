@@ -56,7 +56,7 @@ export const WEB_NPCS: NpcDef[] = [
         lines: [
           'Twill and Daughters. Silk by the skein, the bolt, the yard. Spider-dyed. Nobody dyes purple like us.',
           'Twelve skeins a household, every new moon, on the Tithe Reel. Short skeins, short doses. You know the rest.',
-          'The charms on the top rack — you can wear three. Odd little things. Spiders\' things, mostly. They bite.',
+          'The items on the top rack — you can wear three. Odd little things. Spiders\' things, mostly. They bite.',
           'Mind what you say in my shop. The web hears. Not because I\'d tell. Because it does.',
         ],
       },

@@ -1,3 +1,4 @@
+import { openQuestLog } from '../../quests/QuestHotkey';
 import Phaser from 'phaser';
 import { FONT_DISPLAY, FONT_UI, FONT_MONO } from '../../ui';
 import { Music, Sfx } from '../../audio';
@@ -15,7 +16,7 @@ import {
 import { FALLPOINT, FALLPOINT_LANDING, CINE_METEOR, CINE_FALL } from '../content/meteor/spec';
 import { councilMask, OBS, seam, shard, crackPath, starGlow } from '../art/PinnacleArt';
 import { buildNpcLoadout } from '../../data/NpcLoadout';
-import { getPerksForElement } from '../../data/Perks';
+import { getFocusById, rollNpcFocus } from '../../data/Focuses';
 import type {
   AreaDef, AreaExit, EncounterDef, NpcDef, NpcLook, Poi, Pt, Rect, Talk, IslesFightPayload, WorldHazard, Cond, PainterWorld,
 } from '../IslesTypes';
@@ -27,6 +28,7 @@ import { Fishing } from './Fishing';
 import { CheatTravel } from './CheatTravel';
 import * as Quests from '../systems/Quests';
 import { prepareLoadout } from '../systems/Genome';
+import { openCrest } from '../../scenes/CrestScene';
 import * as Unrest from '../systems/Unrest';
 import { UnrestWorld, type Roamer } from './UnrestWorld';
 import { CoopWorld } from './CoopWorld';
@@ -252,7 +254,7 @@ export class IsleWorldScene extends Phaser.Scene {
 
     this.updateCamera(true);
 
-    this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SHIFT,E,SPACE,ENTER,TAB,G,M,ESC,Q,I,T,U') as Record<string, Phaser.Input.Keyboard.Key>;
+    this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SHIFT,E,SPACE,ENTER,TAB,G,M,ESC,Q,I,T,U,C') as Record<string, Phaser.Input.Keyboard.Key>;
     this.input.keyboard!.addCapture('TAB,SPACE');
     this.dialogue = new WorldDialogue(this);
     this.ledger = new LedgerPanel(this);
@@ -738,7 +740,7 @@ export class IsleWorldScene extends Phaser.Scene {
   }
 
   private openRole(kind: string, id: string, accent: number): void {
-    if (kind === 'shop' || kind === 'tackle' || kind === 'banker') openShop(this.ledger, id, accent, () => this.refreshHud());
+    if (kind === 'shop' || kind === 'tackle' || kind === 'banker') openShop(this.ledger, id, accent, () => this.refreshHud(), kind === 'shop' ? courtOfArea(this.def.id) : undefined);
     else if (kind === 'bakery') openBakery(this.ledger, id, accent, () => this.refreshHud(), (l) => this.toast(l));
     else if (kind === 'dock') this.openDockPanel();
   }
@@ -773,7 +775,7 @@ export class IsleWorldScene extends Phaser.Scene {
         enemyElementId: 'water',
         difficulty: 1,
         isles: payload,
-        playerPerk: PlayerData.getEquippedPerk(s.element),
+        playerFocus: PlayerData.getEquippedFocus(s.element),
       });
     });
   }
@@ -788,7 +790,7 @@ export class IsleWorldScene extends Phaser.Scene {
     const u = e.unrest ? Unrest.stateOf(e.unrest.court) : undefined;
     const gimmick = e.unrest
       ? (e.unrest.role === 'revolt' ? `REVOLT — “${e.name}” — ${u?.fuse ?? 0} fights until it boils over`
-        : e.unrest.role === 'leader' ? `RINGLEADER — “${e.name}” — ${e.loadout === 5 ? 'mastered, ' : ''}perked, the mob at their back`
+        : e.unrest.role === 'leader' ? `RINGLEADER — “${e.name}” — ${e.loadout === 5 ? 'mastered, ' : ''}${e.focus ? `${getFocusById(e.focus)?.name} focus, ` : ''}the mob at their back`
         : `INSURGENT — “${e.name}”`) + (u?.strong ? ' — KINGLESS' : '')
       : e.mastered
       ? `${e.seat ?? 'Councilor'} — decree: “${e.name}” — PERFECTED`
@@ -880,16 +882,16 @@ export class IsleWorldScene extends Phaser.Scene {
         mode: boss ? 'worldboss' : undefined,
         bossId: boss ? bossIdFor(p.id) : undefined,
         isles: payload,
-        playerPerk: PlayerData.getEquippedPerk(s.element),
-        // A rebel of the unrest: as many upgrades as its `loadout` says, and (a ringleader) a perk.
+        playerFocus: PlayerData.getEquippedFocus(s.element),
+        // A rebel of the unrest: as many upgrades as its `loadout` says, and (a ringleader) a focus.
         ...(enc?.loadout ? { npcLoadout: buildNpcLoadout(foeElement, enc.loadout) } : {}),
-        ...(enc?.unrest && enc.perk ? { npcPerk: enc.perk } : {}),
-        // One of the Fallen Five: every upgrade and the mastery, but no perk — that is the Council's.
+        ...(enc?.unrest && enc.focus ? { npcFocus: enc.focus } : {}),
+        // One of the Fallen Five: every upgrade and the mastery, but no focus — that is the Council's.
         ...(enc?.fallen ? { npcLoadout: buildNpcLoadout(foeElement, 5) } : {}),
-        // A councilor is the element perfected: every upgrade, its mastery, its bound enhancement and a perk.
+        // A councilor is the element perfected: every upgrade, its mastery, its bound enhancement and a focus.
         ...(enc?.mastered ? {
           npcLoadout: buildNpcLoadout(foeElement, 5),
-          npcPerk: enc.perk ?? (() => { const pool = getPerksForElement(foeElement); return pool.length ? pool[Math.floor(Math.random() * pool.length)].id : null; })(),
+          npcFocus: enc.focus ?? rollNpcFocus(foeElement),
         } : {}),
       });
     });
@@ -1017,13 +1019,19 @@ export class IsleWorldScene extends Phaser.Scene {
     const d = Math.hypot(dx, dy) || 1;
     const to = clampInRect(p.shape, { x: q.x + (dx / d) * 50, y: q.y + (dy / d) * 50 });
     this.facing = Math.atan2(dy, dx);
-    this.fishing.start(p.fishery, { x: this.px, y: this.py }, to, (msg) => { this.toastAll(msg); this.refreshHud(); });
+    this.fishing.start(p.fishery, { x: this.px, y: this.py }, to, (msg) => { this.toastAll(msg); this.refreshHud(); }, isleOf(this.def.id) ?? '');
   }
 
   private openMap(): void {
     Save.setPlace(this.def.id, { x: this.px, y: this.py });
     this.scene.launch('IslesMapScene', { from: this.def.id });
     this.scene.pause();
+  }
+
+  /** The campaign crest of the element you are right now. */
+  private openCharms(): void {
+    Save.setPlace(this.def.id, { x: this.px, y: this.py });
+    openCrest(this, Save.S().element, 'campaign');
   }
 
   private openOverlay(key: string): void {
@@ -1112,6 +1120,7 @@ export class IsleWorldScene extends Phaser.Scene {
     }
     if (JD(k.TAB) || JD(k.I)) { this.openOverlay('IslesInventoryScene'); return; }
     if (JD(k.G)) { this.openOverlay('IslesGeneScene'); return; }
+    if (JD(k.C)) { this.openCharms(); return; }
     if (JD(k.M)) { this.openMap(); return; }
     if (back) { this.pauseMenu(); return; }
 
@@ -1149,6 +1158,7 @@ export class IsleWorldScene extends Phaser.Scene {
         { label: 'Resume', pick: () => {} },
         { label: 'Isle map (M)', pick: () => this.openMap() },
         { label: 'Bag (TAB)', pick: () => this.openOverlay('IslesInventoryScene') },
+        { label: 'Charms (C)', pick: () => this.openCharms() },
         { label: 'Gene tree (G)', pick: () => this.openOverlay('IslesGeneScene') },
         ...(Coop.active
           ? [{ label: Coop.isHost ? `Close the room (${Coop.roomCode ?? '…'})` : 'Leave the party', pick: () => {
@@ -4012,15 +4022,17 @@ export class IsleWorldScene extends Phaser.Scene {
     });
     const bar: [string, () => void][] = [
       ['🎒 Bag', () => this.openOverlay('IslesInventoryScene')],
+      ['💠 Charms', () => this.openCharms()],
       ['🧬 Genes', () => this.openOverlay('IslesGeneScene')],
       ['🗺️ Map', () => this.openMap()],
+      ['📜 Quests', () => openQuestLog(this.game)],
       ['☰ Menu', () => this.pauseMenu()],
     ];
     bar.forEach(([label, fn], i) => {
       const b = woodButton(this, 16 + 38 + i * 82, H - 24, 76, 28, label, () => { if (!this.hudBusy() && !this.leaving) fn(); }, { depth: HUD_Z + 1, fontSize: 13, accent: 0xc8a06a });
       this.hudButtons.push(...b.objs);
     });
-    this.add.text(16 + 4 * 82 + 4, H - 24, 'WASD move · SHIFT run · E / click prompt', { fontFamily: FONT_UI, fontSize: '11px', color: '#c8b898', stroke: '#000', strokeThickness: 3 }).setOrigin(0, 0.5).setScrollFactor(0).setDepth(HUD_Z + 1);
+    this.add.text(16 + 6 * 82 + 4, H - 24, 'WASD move · SHIFT run · E / click prompt · J quests', { fontFamily: FONT_UI, fontSize: '11px', color: '#c8b898', stroke: '#000', strokeThickness: 3 }).setOrigin(0, 0.5).setScrollFactor(0).setDepth(HUD_Z + 1);
     this.miniG = this.add.graphics().setScrollFactor(0).setDepth(HUD_Z);
     this.refreshHud();
   }

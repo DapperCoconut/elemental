@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
@@ -762,7 +762,7 @@ export class RuinKit {
 
     this.rings.push({ owner, x: f.x, y: f.y, startedAt: this.now, seed: Math.random() * 999 });
     this.avatar(owner)?.play('flex');
-    this.fx(owner).ring(f.x, f.y, 12, RING_R, RUI.red, 520);
+    this.fx(owner).ring(f.x, f.y, 12, splashOf(f, RING_R), RUI.red, 520);
     this.say(owner, f.x, f.y - 46, '🔻 SPIKES OF RUIN', RUI.red);
     Sfx.playAt('trap-set', f.x, { volume: 0.85, rate: 0.7 });
   }
@@ -808,9 +808,9 @@ export class RuinKit {
     const fx = this.fx(owner);
     for (let i = 0; i < CRACKS_PER_CAST; i++) {
       const spot = this.findCrackSpot(owner);
-      this.cracks.push({ owner, x: spot.x, y: spot.y, r: CRACK_R, seed: Math.random() * 999 });
-      fx.crack(spot.x, spot.y, CRACK_R * 1.2);
-      fx.ring(spot.x, spot.y, 6, CRACK_R, RUI.ancient, 620);
+      this.cracks.push({ owner, x: spot.x, y: spot.y, r: splashOf(this.fighter(owner), CRACK_R), seed: Math.random() * 999 });
+      fx.crack(spot.x, spot.y, splashOf(this.fighter(owner), CRACK_R) * 1.2);
+      fx.ring(spot.x, spot.y, 6, splashOf(this.fighter(owner), CRACK_R), RUI.ancient, 620);
       Sfx.playAt('quake', spot.x, { volume: 0.75, rate: 1.1 });
     }
     this.say(owner, this.fighter(owner).x, this.fighter(owner).y - 74,
@@ -923,12 +923,12 @@ export class RuinKit {
 
     for (const t of this.targetsOf(owner)) {
       const d = Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y);
-      if (d > SCREECH_R) continue;
+      if (d > splashOf(f, SCREECH_R)) continue;
       // Somebody on a skewer goes where the skewer goes.
       if (this.isRidden(t)) continue;
       const a = d < 1 ? Math.random() * Math.PI * 2 : Math.atan2(t.y - f.y, t.x - f.x);
       // Closer is louder: point blank is a full throw, the edge of the ring about half of one.
-      const k = 1 - 0.5 * (d / SCREECH_R);
+      const k = 1 - 0.5 * (d / splashOf(f, SCREECH_R));
       this.shoves = this.shoves.filter((sh) => sh.victim !== t);
       this.shoves.push({
         victim: t, startedAt: this.now,
@@ -939,7 +939,7 @@ export class RuinKit {
 
     const fx = this.fx(owner);
     this.avatar(owner)?.play('flex');
-    fx.screech(f.x, f.y, SCREECH_R);
+    fx.screech(f.x, f.y, splashOf(f, SCREECH_R));
     fx.rustPuff(f.x, f.y, 14, 46, 700);
     this.api.scene.cameras.main.shake(260, 0.007);
     this.say(owner, f.x, f.y - 52, '🔊 SCREECHING STEEL', RUI.bone);
@@ -1264,13 +1264,13 @@ export class RuinKit {
   private blowCrystal(c: Crystal, time: number): void {
     const fx = this.fx(c.owner);
     if (c.owner === 'player') this.api.recordMasteryStat('crystalsBlown', 1);
-    fx.shatter(c.x, c.y, 18, BLAST_R * 0.5, RUI.ruby, 640, 11);
-    fx.ring(c.x, c.y, 16, BLAST_R, RUI.ruby, 560);
-    fx.crack(c.x, c.y, BLAST_R * 0.6);
+    fx.shatter(c.x, c.y, 18, splashOf(this.fighter(c.owner), BLAST_R) * 0.5, RUI.ruby, 640, 11);
+    fx.ring(c.x, c.y, 16, splashOf(this.fighter(c.owner), BLAST_R), RUI.ruby, 560);
+    fx.crack(c.x, c.y, splashOf(this.fighter(c.owner), BLAST_R) * 0.6);
     Sfx.playAt('explosion-medium', c.x, { volume: 0.85, rate: 1 });
 
     for (const t of this.targetsOf(c.owner)) {
-      if (Phaser.Math.Distance.Between(c.x, c.y, t.x, t.y) > BLAST_R) continue;
+      if (Phaser.Math.Distance.Between(c.x, c.y, t.x, t.y) > splashOf(this.fighter(c.owner), BLAST_R)) continue;
       t.takeDamage(BLAST_DAMAGE);
       this.api.spawnHitFlash(t.x, t.y, this.col(c.owner)(RUI.ruby));
     }
@@ -1298,7 +1298,7 @@ export class RuinKit {
 
     for (const other of this.crystals) {
       if (other.owner !== c.owner) continue;
-      if (Phaser.Math.Distance.Between(c.x, c.y, other.x, other.y) > BLAST_R) continue;
+      if (Phaser.Math.Distance.Between(c.x, c.y, other.x, other.y) > splashOf(this.fighter(c.owner), BLAST_R)) continue;
       this.queueBlast(other, time + CHAIN_DELAY_MS);
     }
   }
@@ -1392,7 +1392,7 @@ export class RuinKit {
       if (mine.length === 0) continue;
       for (const t of this.targetsOf(owner)) {
         if (!mine.some((k) => Phaser.Math.Distance.Between(k.x, k.y, t.x, t.y) <= k.r)) continue;
-        t.takeDamage(bite);
+        t.takeDamage(bite, { dot: true });
         this.fx(owner).rustPuff(t.x, t.y + 8, 4, 14, 320, 4);
       }
     }
@@ -1625,13 +1625,13 @@ export class RuinKit {
 
   private erupt(r: SpikeRing): void {
     const fx = this.fx(r.owner);
-    fx.spikeBurst(r.x, r.y, 26, RING_R, 560, 10, r.seed);
-    fx.ring(r.x, r.y, RING_R * 0.4, RING_R * 1.1, RUI.red, 520, 9, 1);
-    fx.crack(r.x, r.y, RING_R, 620, 4, 1);
+    fx.spikeBurst(r.x, r.y, 26, splashOf(this.fighter(r.owner), RING_R), 560, 10, r.seed);
+    fx.ring(r.x, r.y, splashOf(this.fighter(r.owner), RING_R) * 0.4, splashOf(this.fighter(r.owner), RING_R) * 1.1, RUI.red, 520, 9, 1);
+    fx.crack(r.x, r.y, splashOf(this.fighter(r.owner), RING_R), 620, 4, 1);
     Sfx.playAt('quake', r.x, { volume: 1, rate: 1.15 });
 
     for (const t of this.targetsOf(r.owner)) {
-      if (Phaser.Math.Distance.Between(r.x, r.y, t.x, t.y) > RING_R) continue;
+      if (Phaser.Math.Distance.Between(r.x, r.y, t.x, t.y) > splashOf(this.fighter(r.owner), RING_R)) continue;
       t.takeDamage(RING_DAMAGE);
       this.api.spawnHitFlash(t.x, t.y, this.col(r.owner)(RUI.red));
       fx.shatter(t.x, t.y, 6, 26, RUI.red, 420, 11);
@@ -1643,7 +1643,7 @@ export class RuinKit {
     // Anything either side built inside the circle is simply gone. Structures don't take
     // damage from this — they stop existing, which is the whole reason the ability is worth
     // its cooldown against the elements that put things on the board.
-    const razed = this.api.purgeSummons(r.x, r.y, RING_R, r.owner);
+    const razed = this.api.purgeSummons(r.x, r.y, splashOf(this.fighter(r.owner), RING_R), r.owner);
     if (razed > 0) {
       this.say(r.owner, r.x, r.y - 60, `🏚️ ${razed} RAZED`, RUI.rust);
       Sfx.playAt('explosion-medium', r.x, { volume: 0.8, rate: 0.6 });
@@ -1655,7 +1655,7 @@ export class RuinKit {
     let lit = 0;
     for (const c of this.crystals) {
       if (c.owner !== r.owner || c.blowAt > 0) continue;
-      if (Phaser.Math.Distance.Between(r.x, r.y, c.x, c.y) > RING_R) continue;
+      if (Phaser.Math.Distance.Between(r.x, r.y, c.x, c.y) > splashOf(this.fighter(r.owner), RING_R)) continue;
       this.queueBlast(c, this.now + lit * CHAIN_DELAY_MS);
       lit++;
     }
@@ -1918,7 +1918,7 @@ export class RuinKit {
 
     for (const r of this.rings) {
       const charge = Phaser.Math.Clamp((time - r.startedAt) / RING_FUSE_MS, 0, 1);
-      this.art(r.owner).ruinRing(g, this.col(r.owner), r.x, r.y, RING_R, this.vizT, 1, charge, r.seed);
+      this.art(r.owner).ruinRing(g, this.col(r.owner), r.x, r.y, splashOf(this.fighter(r.owner), RING_R), this.vizT, 1, charge, r.seed);
     }
 
     const orderFlecks = this.isOrder('player');

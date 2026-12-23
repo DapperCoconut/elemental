@@ -13,6 +13,11 @@ function dmg(ctx: CastContext, base: number): number {
   return Math.round(base * (ctx.fireDamageMult?.() ?? 1));
 }
 
+/** A blast radius with the caster's splash charms in it. */
+function splash(ctx: CastContext, radius: number): number {
+  return ctx.splash?.(radius) ?? radius;
+}
+
 /** Rotate the aim point about the caster by the Alcohol perk's drift, if any. */
 function drunkAim(ctx: CastContext): { x: number; y: number } {
   const err = ctx.fireAimJitter?.() ?? 0;
@@ -68,7 +73,9 @@ const flameDash: Ability = {
     const nx = dx / len, ny = dy / len;
     const dashOriginX = ctx.casterX;
     const dashOriginY = ctx.casterY;
-    ctx.dashCaster(nx * 640, ny * 640);
+    // Rush focus: thrown harder, so the same dash carries further. FireKit lays the trail.
+    const power = ctx.hasFocus('fire-rush') ? 840 : 640;
+    ctx.dashCaster(nx * power, ny * power);
 
     const f = fx(ctx);
     // Comet tail laid down along the path the dash carries the caster through.
@@ -78,10 +85,11 @@ const flameDash: Ability = {
       // Alcohol: the launch burst is a splash of spirits, and the path behind is soaked.
       ctx.fireBoozeTrail(dashOriginX, dashOriginY, dashOriginX + nx * 180, dashOriginY + ny * 180);
     } else {
-      ctx.dealAoeDamage(dashOriginX, dashOriginY, 90, dmg(ctx, 18));
+      const r = splash(ctx, 90);
+      ctx.dealAoeDamage(dashOriginX, dashOriginY, r, dmg(ctx, 18));
       // Launch burst: a flower of flame kicked out of the spot you left.
-      f.bloom(dashOriginX, dashOriginY, 88, 12);
-      f.scorch(dashOriginX, dashOriginY, 46);
+      f.bloom(dashOriginX, dashOriginY, r - 2, 12);
+      f.scorch(dashOriginX, dashOriginY, r * 46 / 90);
       f.embers(dashOriginX, dashOriginY, 12, { speed: 190, size: 3.4, life: 560 });
     }
   },
@@ -102,8 +110,9 @@ const pressureBomb: Ability = {
       ctx.fireLobPressureBomb(aim.x, aim.y, damage);
     } else {
       // No kit on this context (raids) — the charge goes off the moment it lands.
-      ctx.dealAoeDamage(aim.x, aim.y, 100, damage);
-      fx(ctx).explosion(aim.x, aim.y, 100);
+      const r = splash(ctx, 100);
+      ctx.dealAoeDamage(aim.x, aim.y, r, damage);
+      fx(ctx).explosion(aim.x, aim.y, r);
       ctx.scene.cameras.main.shake(140, 0.004);
     }
   },
@@ -141,15 +150,17 @@ const flameNuke: Ability = {
     f.channelCharge(cx, cy, 200, 2000);
 
     ctx.scene.time.delayedCall(2000, () => {
-      ctx.dealFlameNukeDamage(cx, cy, 220, dmg(ctx, 80));
+      const r = splash(ctx, 220);
+      ctx.dealFlameNukeDamage(cx, cy, r, dmg(ctx, 80));
       // Alcohol: the blast lights any booze it washes over.
-      ctx.fireIgniteBooze?.(cx, cy, 220);
+      ctx.fireIgniteBooze?.(cx, cy, r);
+      ctx.fireBurnGround?.(cx, cy, r);
 
       // Detonation: a wall of fire, a column punching skyward, and a long shrapnel tail.
-      f.explosion(cx, cy, 220, { shards: 34, smoke: 10, duration: 720 });
+      f.explosion(cx, cy, r, { shards: 34, smoke: 10, duration: 720 });
       f.firePillar(cx, cy, 60, 210);
-      f.ring(cx, cy, 40, 300, FIRE.white, 500, 8, 8);
-      ctx.scene.time.delayedCall(120, () => f.bloom(cx, cy, 210, 16));
+      f.ring(cx, cy, 40, r + 80, FIRE.white, 500, 8, 8);
+      ctx.scene.time.delayedCall(120, () => f.bloom(cx, cy, r - 10, 16));
       ctx.scene.time.delayedCall(260, () => f.embers(cx, cy, 22, { speed: 420, size: 4.5, life: 900, rise: 90 }));
       ctx.scene.cameras.main.shake(420, 0.012);
       ctx.scene.cameras.main.flash(160, 255, 190, 120);

@@ -831,7 +831,6 @@ export class SubterfugeFx extends FxBase {
 export type SubAuraStyle =
   | 'bribed'      // bought off — hitting softer, and embarrassed about it
   | 'ignited'     // Soul copy: burning down toward a burnout
-  | 'overcharge'  // Electricity copy
   | 'retainer'    // Q+ On Retainer: a contract still open
   | 'covered'     // hidden inside your own smoke
   | 'stunned';    // clobbered by a thug
@@ -840,7 +839,7 @@ export type SubAuraStyle =
  * A persistent Subterfuge effect riding on a fighter. One Graphics, driven by whoever owns it.
  *
  * The styles differ in *shape*, because two or three can be up at once: a bribe rains money on
- * you, an ignite climbs, an overcharge crackles outward, a retainer hangs overhead like a
+ * you, an ignite climbs, a retainer hangs overhead like a
  * signed contract, cover pools at your feet and a stun rings your head.
  */
 export class SubterfugeAura {
@@ -900,21 +899,6 @@ export class SubterfugeAura {
             { x: x + Math.cos(a + 0.6) * r * 0.75, y: y + r * 0.4 },
             { x: x + Math.cos(a + 0.3) * r * 0.4, y: y + r * 0.4 - h },
           ]);
-        }
-        break;
-      }
-      case 'overcharge': {
-        // A cage of jagged arcs, re-rolled every frame.
-        for (let i = 0; i < 5; i++) {
-          const a = (i / 5) * TAU + t * 3;
-          const pts: Pt[] = [];
-          for (let j = 0; j <= 5; j++) {
-            const aa = a + (j / 5) * 1.4;
-            const rr = r * (1 + (Math.random() - 0.5) * 0.32);
-            pts.push({ x: x + Math.cos(aa) * rr, y: y + Math.sin(aa) * rr });
-          }
-          g.lineStyle(2, this.tint(SUB.volt), alpha * 0.85);
-          strokePts(g, pts);
         }
         break;
       }

@@ -176,7 +176,7 @@ export const SABLE: WandererDef = {
           'Still on the quay? It is a good harbour. Bright, tired, and frightened of a mirror on a float. Most are.',
           'North up the Noon Steps is the Noon Court. West is the Painters\' Road. East is the Sigil Road.',
           'Fish off the Stair or the moles. Herring for learning. Wren sells rods; Dorrit at the Crust bakes your catch.',
-          'A meal lasts one fight. A charm lasts for ever. Halloran\'s and the Glass Counter both sell charms.',
+          'A meal lasts one fight. An item lasts until you win with it. Halloran\'s and the Glass Counter both sell items.',
         ],
       },
       intro('sable-met', [
@@ -484,7 +484,7 @@ export const SABLE: WandererDef = {
     { when: pre(princes(5)), lines: [
       'Five Radiances. One left. The Despot has not come out of the Palace of Noon in a week, they say.',
       'The Heliostat door opens at six. Six Radiances down and the Tribunal terrace lets you climb to the Crown.',
-      'Eat first. Equip your best three charms. And bring a rod you trust; there is water even up there.',
+      'Eat first. Equip your best three items. And bring a rod you trust; there is water even up there.',
     ] },
     { when: pre(princes(4)), lines: [
       'Four courts free. Somebody hung a curtain in Meridian and nobody came to take it down. Nobody.',
@@ -505,7 +505,7 @@ export const SABLE: WandererDef = {
       lines: [
         'Six courts, six Radiances, one Despot at the top under a pinned sun. Start with the Noon Court, north.',
         'Press E near anyone to talk. Near water with a rod, E casts. Near a counter, E opens it.',
-        'TAB is your pack — charms go on there. G is your gene tree; Orbs grow it. M is the isle map.',
+        'TAB is your pack — items go on there, charms under C. G is your gene tree; Orbs grow it. M is the isle map.',
         'Each court has its own water. Two of them — the noon pool and the Mana Font — want the prism rod. Wren has it.',
         'A sunpool is too bright to look into; you fish for dark shapes. A mana font is light with letters in it.',
         'Waystones! Touch one in every court and the map lets you jump between them. My glass knees thank you.',

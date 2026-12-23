@@ -56,7 +56,7 @@ export const CATHEDRAL_NPCS: NpcDef[] = [
         lines: [
           '(whispering) Not so loud, friend — it\'s between the Hours. Candles. A penny a flame. Every flame a prayer.',
           'Prayers to the Maestro, mind. Brother Osric counts them each night and the count goes up the mountain.',
-          'Below the candles I keep a few charms. Holy things. They fight better than they pray. You can wear three.',
+          'Below the candles I keep a few items. Holy things. They fight better than they pray. You can wear three.',
         ],
       },
     ],

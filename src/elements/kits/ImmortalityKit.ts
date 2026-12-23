@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Fighter, DamageOpts } from '../../entities/Fighter';
+import { type Fighter, type DamageOpts, splashOf } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
 import { BaseAvatar, TAU } from './ElementVisuals';
@@ -698,8 +698,9 @@ export class ImmortalityKit implements KitModule {
         const at = flail ? JG.flailAt : JG.slamAt;
         const d = Math.min(at, Math.hypot(tx - f.x, ty - f.y) || at);
         const p = this.clamp(f.x + Math.cos(ang) * Math.max(d, at * 0.6), f.y + Math.sin(ang) * Math.max(d, at * 0.6), 10);
-        this.aoe(owner, p.x, p.y, flail ? JG.flailR : JG.slamR, flail ? JG.flailDmg : JG.slamDmg);
-        this.addFx('slam', owner, p.x, p.y, { r: flail ? JG.flailR : JG.slamR, ms: 360 });
+        const r = splashOf(f, flail ? JG.flailR : JG.slamR);
+        this.aoe(owner, p.x, p.y, r, flail ? JG.flailDmg : JG.slamDmg);
+        this.addFx('slam', owner, p.x, p.y, { r, ms: 360 });
         s.swingKind = 'slam';
         s.swingAt = this.now;
         av?.play('slam', ang);
@@ -973,8 +974,9 @@ export class ImmortalityKit implements KitModule {
     const chosen = c.mods.has('chosen');
     const hp = Math.max(0, f.hp);
     const dmg = Q.base + (chosen ? Q.chosenPerHp : Q.perHp) * hp;
-    this.aoe(owner, f.x, f.y, Q.blastR, dmg);
-    this.addFx('boom', owner, f.x, f.y, { r: Q.blastR, ms: 650 });
+    const r = splashOf(f, Q.blastR);
+    this.aoe(owner, f.x, f.y, r, dmg);
+    this.addFx('boom', owner, f.x, f.y, { r, ms: 650 });
     this.sfx(owner, 'explosion-large', f.x, 1, 0.9);
     this.sfx(owner, 'holy-chord', f.x, 1.3, 0.5);
     if (!chosen) this.killChampion(owner);
@@ -1002,7 +1004,7 @@ export class ImmortalityKit implements KitModule {
     }
     let dmg = Q.abyssBase + Q.abyssPer * drained;
     if (lethal) dmg *= Q.abyssLethal;
-    const r = 130 + drained * 0.3;
+    const r = splashOf(f, 130 + drained * 0.3);
     this.aoe(owner, f.x, f.y, r, dmg);
     this.addFx('boom', owner, f.x, f.y, { r, ms: 700 });
     this.addFx('ring', owner, f.x, f.y, { r: r * 1.1, ms: 600 });
@@ -1101,8 +1103,9 @@ export class ImmortalityKit implements KitModule {
         const a = Math.random() * TAU;
         const at = c.mods.has('flail') ? JG.quakeFlailAt : JG.quakeAt;
         const p = this.clamp(f.x + Math.cos(a) * at, f.y + Math.sin(a) * at, 10);
-        this.aoe(owner, p.x, p.y, JG.quakeR, JG.quakeDmg);
-        this.addFx('slam', owner, p.x, p.y, { r: JG.quakeR, ms: 320 });
+        const r = splashOf(f, JG.quakeR);
+        this.aoe(owner, p.x, p.y, r, JG.quakeDmg);
+        this.addFx('slam', owner, p.x, p.y, { r, ms: 320 });
         s.swingKind = 'slam';
         s.swingAt = now;
         this.avatars[owner]?.play('slam', a, 180);
@@ -1198,7 +1201,7 @@ export class ImmortalityKit implements KitModule {
       }
       if (now >= rn.nextTick) {
         rn.nextTick = now + GN.rainTick;
-        this.aoe(owner, rn.x, rn.y, GN.rainR, GN.rainDmg);
+        this.aoe(owner, rn.x, rn.y, splashOf(this.fighter(owner), GN.rainR), GN.rainDmg);
         if (Math.random() < 0.5) this.sfx(owner, 'projectile-impact', rn.x, 1.4, 0.2);
       }
     }
@@ -1209,8 +1212,9 @@ export class ImmortalityKit implements KitModule {
     for (let i = this.rocks.length - 1; i >= 0; i--) {
       const r = this.rocks[i];
       if (now < r.at) continue;
-      this.aoe(r.owner, r.x, r.y, JG.rockR, JG.rockDmg);
-      this.addFx('slam', r.owner, r.x, r.y, { r: JG.rockR, ms: 380 });
+      const rockR = splashOf(this.fighter(r.owner), JG.rockR);
+      this.aoe(r.owner, r.x, r.y, rockR, JG.rockDmg);
+      this.addFx('slam', r.owner, r.x, r.y, { r: rockR, ms: 380 });
       this.sfx(r.owner, 'rock-throw', r.x, 0.8, 0.45);
       this.rocks.splice(i, 1);
     }
@@ -1449,12 +1453,13 @@ export class ImmortalityKit implements KitModule {
     for (const owner of BOTH) {
       const rn = this.side(owner).rain;
       if (!rn) continue;
+      const rainR = splashOf(this.fighter(owner), GN.rainR);
       gg.fillStyle(col(owner, IM.gold), 0.12);
-      gg.fillCircle(rn.x, rn.y, GN.rainR);
+      gg.fillCircle(rn.x, rn.y, rainR);
       gg.lineStyle(1.5, col(owner, IM.gold), 0.5);
-      gg.strokeCircle(rn.x, rn.y, GN.rainR);
+      gg.strokeCircle(rn.x, rn.y, rainR);
       for (let i = 0; i < 10; i++) {
-        const a = Math.random() * TAU, d = Math.random() * GN.rainR;
+        const a = Math.random() * TAU, d = Math.random() * rainR;
         const x = rn.x + Math.cos(a) * d, y = rn.y + Math.sin(a) * d;
         ag.lineStyle(1.5, col(owner, IM.goldLit), 0.8);
         ag.lineBetween(x, y - 14, x, y - 4);
@@ -1465,10 +1470,11 @@ export class ImmortalityKit implements KitModule {
     for (const r of this.rocks) {
       if (now < r.born) continue;
       const k = Phaser.Math.Clamp((now - r.born) / JG.rockMs, 0, 1);
+      const rockR = splashOf(this.fighter(r.owner), JG.rockR);
       gg.fillStyle(0x000000, 0.15 + 0.3 * k);
-      gg.fillEllipse(r.x, r.y, JG.rockR * 2 * (0.4 + 0.6 * k), JG.rockR * 0.9 * (0.4 + 0.6 * k));
+      gg.fillEllipse(r.x, r.y, rockR * 2 * (0.4 + 0.6 * k), rockR * 0.9 * (0.4 + 0.6 * k));
       gg.lineStyle(1, 0xff5a3a, 0.4 * k);
-      gg.strokeCircle(r.x, r.y, JG.rockR);
+      gg.strokeCircle(r.x, r.y, rockR);
       const ry = r.y - (1 - k) * 320;
       ag.fillStyle(0x6b5a48, 1);
       ag.fillCircle(r.x, ry, 13);

@@ -382,7 +382,7 @@ export const TAMSIN: WandererDef = {
         'Five princes! One left. The isle can smell it — the barges are sitting idle at the quay.',
         'The King has not been seen in a week. They say he sits on his throne in the Kiln and does not move.',
         'He is not resting. He is waiting. That is worse.',
-        'Remember: meals from the bakery last one fight. Charms last forever. Three at once, choose well.',
+        'Remember: meals from the bakery last one fight. Items last until you win. Three at once, choose well.',
       ],
     },
     {
@@ -424,7 +424,7 @@ export const TAMSIN: WandererDef = {
       lines: [
         'Six courts, six princes, one King. The Hearth Court first — it is the gentlest, if anything here is gentle.',
         'Press E near anyone to talk. Near water with a rod, E casts. Near a counter, E opens the counter.',
-        'TAB is your pack. Equip charms there. G is your gene tree — Orbs grow it. M is the isle map.',
+        'TAB is your pack. Equip items there, charms under C. G is your gene tree — Orbs grow it. M is the isle map.',
         'Fish in the sea off the Emberport pier. Sal sells the rods. Bettany cooks what you catch into meals.',
         'Boats are at Hobb\'s dock on the east beach. Not yet, though — the isle first. The sea will wait.',
         'Waystones! Touch one in every court and the map lets you jump between them.',

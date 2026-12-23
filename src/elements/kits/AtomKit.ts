@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Fighter } from '../../entities/Fighter';
+import { type Fighter, splashOf } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
 import type { Projectile } from '../../combat/Projectile';
@@ -399,16 +399,17 @@ export class AtomKit implements KitModule {
     return { x: Phaser.Math.Clamp(x, b.left + pad, b.right - pad), y: Phaser.Math.Clamp(y, b.top + pad, b.bottom - pad) };
   }
 
-  private hurt(owner: Owner, f: Fighter, dmg: number, x: number, y: number, aoe = false): void {
+  private hurt(owner: Owner, f: Fighter, dmg: number, x: number, y: number, aoe = false, dot = false): void {
     if (!this.simulates(owner) || !this.alive(f) || dmg <= 0) return;
-    f.takeDamage(Math.max(1, Math.round(dmg)), { source: this.fighter(owner), sourceX: x, sourceY: y, aoe });
+    f.takeDamage(Math.max(1, Math.round(dmg)), { source: this.fighter(owner), sourceX: x, sourceY: y, aoe, dot });
   }
 
   private addFx(kind: Fx['kind'], owner: Owner, x: number, y: number, r: number, ms: number, ang = 0, big = false): void {
     this.fx.push({ kind, owner, x, y, r, ang, born: this.now, ms, seed: Math.random() * TAU, big });
   }
 
-  private blast(owner: Owner, x: number, y: number, r: number, dmg: number, big: boolean): void {
+  private blast(owner: Owner, x: number, y: number, baseR: number, dmg: number, big: boolean): void {
+    const r = splashOf(this.fighter(owner), baseR);
     for (const e of this.targetsOf(owner)) {
       if (Math.hypot(e.x - x, e.y - y) <= r + this.bodyR(e) * 0.6) this.hurt(owner, e, dmg, x, y, true);
     }
@@ -807,7 +808,7 @@ export class AtomKit implements KitModule {
   private slam(owner: Owner, who: Who): void {
     const o = this.posOf(owner, who);
     const f = this.fighter(owner);
-    const r = SLAM_R * Math.max(1, this.side(owner).size * 0.75) + this.bodyR(f) * 0.4;
+    const r = splashOf(f, SLAM_R * Math.max(1, this.side(owner).size * 0.75) + this.bodyR(f) * 0.4);
     for (const tg of this.targetsOf(owner)) {
       const d = Math.hypot(tg.x - o.x, tg.y - o.y);
       if (d > r + this.bodyR(tg) * 0.6) continue;
@@ -1013,7 +1014,7 @@ export class AtomKit implements KitModule {
     const bank = (this.dotBank.get(f) ?? 0) + amount;
     const whole = Math.floor(bank);
     this.dotBank.set(f, bank - whole);
-    if (whole > 0) this.hurt(owner, f, whole, f.x, f.y);
+    if (whole > 0) this.hurt(owner, f, whole, f.x, f.y, false, true);
   }
 
   // ── Q pieces ───────────────────────────────────────────────────────────────

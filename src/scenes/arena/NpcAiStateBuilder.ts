@@ -6,7 +6,7 @@ import type { ArenaScene } from '../ArenaScene';
 
 export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
   return {
-    isLocked: arena.npcNukeChanneling || arena.npc.frozenUntil > time || (arena.npc.magicChainBound && time < arena.npc.magicChainBoundEnd) || arena.kits.locksNpc(time) || time < arena.emotionKit.getNpcYankUntil() || arena.airKit.locksNpc() || (arena.npcElement.id === 'rubber' && arena.rubberKit.isBounceFormActive('npc')) || arena.waterKit.isNpcSplit() || arena.npc.chickenUntil > Date.now() || arena.techKit.isNpcDragged() || arena.crystalKit.isCarried(arena.npc) || arena.justiceKit.isLocked('npc') || arena.justiceKit.isOnTrial(arena.npc) || arena.justiceKit.isBeingKicked(arena.npc) || arena.dreamKit.locksNpcAi() || arena.sandKit.locksNpcAbilities() || arena.fireKit.isSupernovaActive('npc') || arena.marrowKit.locksNpc() || arena.mythKit.isTrapped(arena.npc),
+    isLocked: arena.npcNukeChanneling || arena.npc.frozenUntil > time || (arena.npc.magicChainBound && time < arena.npc.magicChainBoundEnd) || arena.kits.locksNpc(time) || time < arena.emotionKit.getNpcYankUntil() || arena.airKit.locksNpc() || (arena.npcElement.id === 'rubber' && arena.rubberKit.isBounceFormActive('npc')) || arena.npc.chickenUntil > Date.now() || arena.techKit.isNpcDragged() || arena.crystalKit.isCarried(arena.npc) || arena.justiceKit.isLocked('npc') || arena.justiceKit.isOnTrial(arena.npc) || arena.justiceKit.isBeingKicked(arena.npc) || arena.dreamKit.locksNpcAi() || arena.sandKit.locksNpcAbilities() || arena.fireKit.isSupernovaActive('npc') || arena.marrowKit.locksNpc() || arena.mythKit.isTrapped(arena.npc),
     hasActiveGeyser: arena.geysers.some((g) => g.owner === 'npc'),
     flameBodyActive: arena.fireKit.isNpcFlameBodyActive(),
     // Fire: a charge that would light the bot's own booze around its target (Alcohol → R),
@@ -18,12 +18,14 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     thornDragActive: false,
     enemyNearPlant: arena.lifeKit.getPlantCount('npc') > 0,
     // Life: the kit's planting plan (seed + spot), a ripe lotus orb worth walking to, a
-    // cluster worth Fertilizing and a plant under pressure worth Root Shielding.
+    // cluster worth Fertilizing, a plant worth Vine Swinging to (cover or rescue), and a
+    // garden worth Thriving over (it fertilizes every plant).
     ...(arena.npcElement.id === 'life' ? {
       npcLifePlantAt: arena.lifeKit.npcPlantPlan() ?? undefined,
       lifeSeekPoint: arena.lifeKit.npcLotusOrb() ?? undefined,
       npcLifeFertilize: arena.lifeKit.npcFertilizeReady(),
-      npcLifeShieldAt: arena.lifeKit.npcShieldTarget() ?? undefined,
+      npcLifeShieldAt: arena.lifeKit.npcSwingTarget() ?? undefined,
+      npcLifeThrive: arena.lifeKit.npcThriveReady(),
     } : {}),
     npcAirBusy: arena.airKit.npcAirBusy(),
     npcAirPierceReach: arena.airKit.npcAirPierceReach(),
@@ -33,22 +35,18 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcAirCoverPays: arena.airKit.npcAirCoverPays(),
     npcAirFieldLive: arena.airKit.npcAirFieldLive(),
     npcAirComboLive: arena.airKit.npcAirComboLive(),
-    earthShieldHp: arena.earthKit.getNpcShieldHp(),
-    npcEarthRocksActive: arena.earthKit.getNpcRocksActive(),
-    // Biome Builder: the target standing on the bot's own mountain turns a Quake into a rockfall,
-    // a spike inside the plate's reach turns a Bash into a 30-damage shot, and Symbiosis is
-    // only ever paid for standing in the weather — three synergies the kit computes owner-side.
-    npcEarthBiomes: arena.earthKit.getNpcBiomeCount(),
-    earthMountainQuakePoint: arena.earthKit.npcMountainQuakePoint() ?? undefined,
-    npcEarthSpikeReady: arena.earthKit.npcSpikeReady(),
-    earthBiomePoint: arena.earthKit.npcBiomePoint() ?? undefined,
     oilDroneCount: arena.oilKit.getNpcDroneCount(),
     npcOilArmLaserReady: arena.oilKit.npcOilArmLaserReady(),
-    shadowPlayerSnared: arena.shadowKit.isPlayerSnared(time),
-    npcShadowGloomCaltropAim: arena.shadowKit.npcGloomCaltropAim(),
+    npcOilShredderUp: arena.oilKit.npcOilShredderUp(),
     npcWaterBubbleSplash: arena.waterKit.npcBubbleSplashReady(),
+    npcWaterTideHolds: arena.waterKit.npcTideHoldsPlayer(),
+    npcWaterTideSplit: arena.waterKit.npcTideSplitReady(),
     playerFrostStacks: arena.iceKit.getPlayerFrostStacks(),
-    iceBlockActive: arena.iceKit.isNpcBlockUpActive(),
+    npcIceCrackOn: arena.iceKit.isCrackshotOn('npc'),
+    npcIceMounted: arena.iceKit.isMounted('npc'),
+    npcIceBlastNow: arena.iceKit.npcBlastNow(),
+    npcIcePitonAim: arena.iceKit.npcPitonAim() ?? undefined,
+    iceSeekPoint: arena.iceKit.npcKickPoint() ?? arena.iceKit.npcMountPoint() ?? undefined,
     npcIceBombSlot: arena.iceKit.npcBombSlot(),
     npcIceBombAim: arena.iceKit.npcBombShotAim(),
     npcCrystalShredderSlot: arena.crystalKit.npcShredderSlot(),
@@ -75,13 +73,10 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     targetInvisible: !arena.radiationKit.seesInvisible('npc') && (
       arena.kits.npcBlinded()
       || (arena.playerIs('technology') && (arena.techKit.isPlayerSheltered() || arena.techKit.isPlayerAdminInvisible()))
-      || arena.depthsKit.isCamoFull('player')
       // Air — Cloud Cover: wrapped in rain, there is nothing to see.
       || arena.airKit.isCloaked('player')
       // Paper Mastery — Restructure: there is no body there at all, only shards.
       || (arena.playerIs('paper') && arena.paperKit.isTorn('player'))
-      // Wax Mastery — Smoke-out: in the smoke, or behind it.
-      || arena.waxKit.hidesFrom('player', arena.npc)
       // Myth Mastery — gone through the bot's own Wormhole.
       || arena.mythKit.isTrapped(arena.player)),
     objective: arena.kits.npcObjective(),
@@ -114,19 +109,6 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcClayGolemOnTarget: arena.clayKit.golemOnTarget('npc'),
     npcClayShotsIncoming: arena.clayKit.shotsIncoming('npc'),
     npcClayGiveLifeSlot: arena.clayKit.npcGiveLifeSlot() ?? undefined,
-    npcWaxCandles: arena.waxKit.candleCount('npc'),
-    npcWaxInCandle: arena.waxKit.inCandle('npc'),
-    waxCandlePoint: arena.waxKit.candlePoint('npc') ?? undefined,
-    npcWaxHives: arena.waxKit.hiveCount('npc'),
-    waxHiveFeedPoint: arena.waxKit.hiveFeedPoint('npc') ?? undefined,
-    waxHiveRedeemPoint: arena.waxKit.hiveRedeemPoint('npc') ?? undefined,
-    npcWaxBombsOut: arena.waxKit.bombsOut('npc'),
-    npcWaxBombLaneBlocked: arena.waxKit.bombLaneBlocked('npc'),
-    npcWaxSelfBombs: arena.waxKit.hasStrappedBombs('npc'),
-    npcWaxTargetPoisoned: arena.waxKit.targetPoisoned('npc'),
-    npcWaxSmokeSlot: arena.waxKit.npcSmokeSlot(),
-    waxSmokePoint: arena.waxKit.smokePoint('npc') ?? undefined,
-    npcWaxRangedClick: arena.hasNpcUpgrade('click'),
     npcPaintBusy: arena.chalkKit.isBusy('npc'),
     npcPaintMasterpiece: arena.chalkKit.isMasterpieceActive('npc'),
     npcPaintTargetStilled: arena.npcElement.id === 'chalk' && arena.chalkKit.npcTargetStilled(),
@@ -165,28 +147,8 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcMagmaCannonAim: arena.magmaKit.npcCannonAim() ?? undefined,
     npcMagmaSeekPoint: arena.npcElement.id === 'magma' ? arena.magmaKit.npcSeekPoint() ?? undefined : undefined,
     npcMagmaAnchorAim: arena.magmaKit.npcAnchorAim() ?? undefined,
-    // Depths: the seek point is the only one of these that moves the body, and it is
-    // deliberately live for a Depths *player* too — the lure exists to be walked into.
-    depthsSeekPoint: arena.depthsKit.npcSeekPoint() ?? undefined,
-    npcDepthsFishing: arena.depthsKit.isFishing('npc'),
-    npcDepthsHasFish: arena.depthsKit.hasFish('npc'),
-    npcDepthsSharkOut: arena.depthsKit.isSharkOut('npc'),
-    npcDepthsTargetLatches: arena.depthsKit.latchCount(arena.player),
-    npcDepthsDrowning: arena.depthsKit.isDrowning(arena.npc),
-    npcDepthsKrakenSlot: arena.depthsKit.npcKrakenSlot() ?? undefined,
-    npcDepthsKrakenStun: arena.depthsKit.npcKrakenStunTarget() ?? undefined,
-    npcDepthsSkeleMeal: arena.depthsKit.npcSkeleMeal() ?? undefined,
-    npcDepthsCamoed: arena.depthsKit.isCamoFull('npc'),
     // Wood: the seek point walks the bot to its apples (F+) or onto its sprouts while its
     // Digest aura can feed them (R+).
-    woodSeekPoint: arena.gluttonyKit.npcSeekPoint(),
-    npcWoodRecarve: arena.gluttonyKit.npcRecarveReady(),
-    npcWoodCanExecute: arena.gluttonyKit.npcCanExecute(),
-    npcWoodExecuteNeedsSap: arena.gluttonyKit.npcExecuteNeedsSap(),
-    npcWoodDigestValue: arena.gluttonyKit.npcDigestValue(),
-    npcWoodCooking: arena.gluttonyKit.npcCooking(),
-    npcWoodTreeAim: arena.gluttonyKit.npcTreeAim(),
-    npcWoodPruneAim: arena.gluttonyKit.npcPruneAim(),
     // Pressure: the kit holds the bot's keys for it, so the rotation only needs to know when its
     // hands are full, and the synergies — a pinned target to wind up on, a vent worth spending,
     // its own orb to walk into (R+), and when Exceed is worth the crash.
@@ -301,8 +263,6 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
 
     // Magnet: every opportunity the kit can see — coins to fire, a nail to rip out and re-fire,
     // a spike to ride to and launch, where to hang the next spike, when to hold the coins.
-    // Creation: the player is standing in the blast of something the bot built — push the button.
-    npcCreationDetonate: arena.npcElement.id === 'creation' && arena.creationKit.npcSelfDestructReady(),
 
     npcMagnetBusy: arena.magnetKit.npcBusy(),
     npcMagnetRepulseAt: arena.magnetKit.npcRepulseAt(),

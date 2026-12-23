@@ -53,7 +53,7 @@ const soul: ElementCodex = {
         { tag: 'utility', label: 'Arise refuses for free', detail: 'Arise at the cap does nothing and does not spend the corpse — you lose the 3 second cooldown and nothing else.' },
       ],
       notes: [
-        'The friendly Alpha from Grave Mistake is the one exemption: it is the payout for killing a 200 HP horror, not something you can raise on demand, and it replaced a body that was already on the field.',
+        'The friendly Alpha from Grave Mistake is the one exemption: it is the payout for beating a 340 HP mini-boss, not something you can raise on demand, and it replaced a body that was already on the field.',
         'Turn ignores the ceiling: bodies it steals still stand even if that puts you over three, and Arise simply refuses until the count drops back under it.',
       ],
     },
@@ -66,8 +66,9 @@ const soul: ElementCodex = {
         + 'for 15. Amalgams raised from metal, earth, light or silence bodies swing instead of shooting — '
         + '6 damage within 50px every 0.8s. They can be repaired: Death Whistle restores 75% of '
         + 'their max HP outright, and Cruel Offering\'s decay clouds feed them 6 HP a second. And they '
-        + 'guard you: while any Amalgam stands, 20% of every hit on you lands on the one nearest you instead.',
+        + 'guard you: Soul Shield passes 12% of every hit on you to each of your summons, nearest first, up to 36% across three.',
       effects: [
+        { tag: 'buff', label: 'Soul Shield', detail: 'Passive: each standing summon takes 12% of every hit aimed at you — 24% with two, 36% with three.' },
         { tag: 'summon', label: 'The body', detail: 'A 19px creature moving at 115 px/s, with the max HP of whatever corpse it came from.' },
         { tag: 'damage', label: 'Bite', detail: '8 damage on a 0.9s cooldown.' },
         { tag: 'damage', label: 'Dash bite', detail: 'Every 4–6s it launches at ×2.4 speed for 0.4s and hits for 15.' },
@@ -158,7 +159,7 @@ const soul: ElementCodex = {
         + 'never anything else, unupgraded. There is '
         + 'no cap and no way to remove one, and the zombies hunt you: 20 HP, 70 px/s, biting for 5 on a '
         + '1.2s cooldown. That is the point — burning your own zombies down with the Lantern is the '
-        + 'main way to fill the corpse queue. 0.5s cooldown, so you can carpet the arena in seconds, '
+        + 'main way to fill the corpse queue. Almost no cooldown, so you can carpet the arena in seconds, '
         + 'which is exactly the mistake to avoid.',
       cast: 'R at the cursor. Instant.',
       effects: [
@@ -166,7 +167,7 @@ const soul: ElementCodex = {
         { tag: 'summon', label: 'Plain bodies only', detail: 'Unupgraded, a grave raises the basic 20 HP zombie and nothing else — no variants, no tiers.' },
         { tag: 'cost', label: 'It hunts you', detail: 'Grave zombies target the caster: 20 HP, 70 px/s, biting for 5 on a 1.2s cooldown.' },
         { tag: 'resource', label: 'The point', detail: 'Burning your own zombies down with the Lantern is the main way to fill the corpse queue — 1 body every 10s or so per grave.' },
-        { tag: 'utility', label: 'Availability', detail: '0.5s cooldown — you can carpet the arena in seconds, which is exactly the mistake it warns about.' },
+        { tag: 'utility', label: 'Availability', detail: '0.05s cooldown — you can carpet the arena in seconds, which is exactly the mistake it warns about.' },
       ],
       upgrade: {
         basics:
@@ -230,12 +231,12 @@ const soul: ElementCodex = {
       ],
       upgrade: {
         basics:
-          'Everything Turn converts rises with an extra 25 max HP (and 25 more current HP) and the '
-          + 'Carrion Call buff already on it: +50% move speed and +50% damage for 10 seconds, trailing red. '
-          + 'This works whether or not you own Carrion Call itself.',
+          'Full Tilt: Turn also leaves the enemy half-turned for 15 seconds — rotten, stitched and '
+          + 'button-eyed. While it lasts every husk on the field hunts them instead of anyone else: your '
+          + 'grave zombies, your Amalgams, their own Amalgams, and a loose Grave Mistake Alpha. Duels only.',
         effects: [
-          { tag: 'buff', label: 'Extra flesh', detail: '+25 max HP and +25 HP on every body Turn converts, Alphas included.', requiresUpgrade: 'q' },
-          { tag: 'buff', label: 'Blooded on arrival', detail: 'Turned bodies start with Carrion Call: +50% speed and +50% damage for 10s.', requiresUpgrade: 'q' },
+          { tag: 'debuff', label: 'Half-turned', detail: 'The enemy is marked for 15s. Casting Turn again refreshes it.', requiresUpgrade: 'q' },
+          { tag: 'debuff', label: 'Mobbed', detail: 'Every zombie, Amalgam and Alpha — whoever raised it — targets the half-turned, and hostile zombie shots hit them instead of you.', requiresUpgrade: 'q' },
         ],
       },
       notes: [
@@ -278,11 +279,11 @@ const soul: ElementCodex = {
       basics:
         'You start every match with one special corpse already in the queue: the Corpse Prince, an '
         + 'Amalgam that still looks human — upright, crowned and carrying a sword. Raised with Arise like '
-        + 'any other body, he has 120 HP, a 14-damage sword and a 22-damage lunge. When he dies he is '
+        + 'any other body, he has 50 HP, a 6-damage sword and a 10-damage lunge. When he dies he is '
         + 'not gone: 12 seconds later he is back at the front of your queue, ready to raise again. A '
         + 'permanent defender, on a cooldown.',
       effects: [
-        { tag: 'summon', label: 'The Prince', detail: '120 HP at 120 px/s. Sword for 14 on a 0.9s cooldown, and a lunge for 22 every 4–6s.', requiresMastery: true },
+        { tag: 'summon', label: 'The Prince', detail: '50 HP at 105 px/s. Sword for 6 on a 0.9s cooldown, and a lunge for 10 every 4–6s.', requiresMastery: true },
         { tag: 'resource', label: 'Starts in the queue', detail: 'He is the one corpse you begin a match with. Raise him with Arise (E).', requiresMastery: true },
         { tag: 'utility', label: 'He comes back', detail: '12s after he falls he returns to the front of the queue. A full queue never pushes him out.', requiresMastery: true },
         { tag: 'utility', label: 'Loyal', detail: 'Turn cannot take him from you — or take an enemy prince for you.', requiresMastery: true },
@@ -294,19 +295,24 @@ const soul: ElementCodex = {
     },
     'grave-mistake': {
       basics:
-        'A bindable two-stage key. The first cast destroys your nearest grave to wake an Alpha: 200 HP '
-        + 'at 85 px/s, hostile to you, biting for 20 and firing 5 green bullets every 3 seconds at 5 '
-        + 'damage each, where a hit blocks all healing — yours and your allies\' — for 5 seconds. Your '
-        + 'zombies and your shots both damage it, and killing it raises it as an Amalgam under your '
-        + 'control. From then on the same key is Soul Screech: 25 damage in a 165px radius, healing '
+        'A bindable two-stage key. The first cast destroys your nearest grave to wake an Alpha — a '
+        + 'mini-boss with its own health bar: 340 HP at 85 px/s, hostile to you, biting for 20, firing '
+        + '5 green anti-heal bullets every 3 seconds, and leaping onto you after a telegraphed crouch. '
+        + 'At 66% and 33% it howls the dead up around it; under 33% it enrages. Killing it is worth 10 '
+        + 'Lantern kills and puts its corpse at the front of your queue — Arise raises it as your own '
+        + 'Alpha, every attack intact. From then on the same key is Soul Screech: 25 damage in a 165px radius, healing '
         + 'allies inside that radius for half the health you are personally missing (150 each at 400 max '
         + 'and 100 remaining), with the excess spilling into weak HP rather than being wasted. 12s '
         + 'cooldown on both forms.',
       cast: 'Bindable to R, F or Q. The first cast destroys your nearest grave to wake the Alpha. Once the Alpha is killed the same key becomes Soul Screech.',
       effects: [
-        { tag: 'summon', label: 'The Alpha', detail: '200 HP, moving at 85 px/s, hostile to you. It bites for 20.' },
+        { tag: 'summon', label: 'The Alpha', detail: '340 HP, moving at 85 px/s, hostile to you, with a boss bar across the top. It bites for 20.' },
+        { tag: 'damage', label: 'Grave Leap', detail: 'Every 7s (4.8s enraged) it crouches for 0.75s over a cracked ring where it will land, then crashes down for 18 in 92px (22 enraged). It cannot be hit mid-air.' },
+        { tag: 'summon', label: 'Death Howl', detail: 'At 66% and 33% health it screams and drags two of your dead up as zombies that hunt you — burn them for corpses.' },
+        { tag: 'buff', label: 'Enrage', detail: 'Under 33% it moves 35% faster and fires a wider 7-bullet cone every 2s.' },
+        { tag: 'resource', label: 'The bounty', detail: '+10 Lantern kills, and an Alpha corpse at the front of your queue that ignores the body cap. Arise raises a 220 HP Alpha with the same cone, leap, howl and enrage, fighting for you.' },
         { tag: 'debuff', label: 'Anti-heal cones', detail: 'Every 3s it fires 5 green bullets at 5 damage each. Being hit blocks all healing — yours and your allies\' — for 5s.' },
-        { tag: 'utility', label: 'Bringing it down', detail: 'Your own zombies and your own shots both damage it. Kill it and it rises as an Amalgam under your control.' },
+        { tag: 'utility', label: 'Bringing it down', detail: 'Your own zombies and your own shots both damage it.' },
         { tag: 'damage', label: 'Soul Screech', detail: 'After the Alpha falls the key becomes a 25-damage scream in a 165px radius.' },
         { tag: 'heal', label: 'Screech healing', detail: 'Allies inside the same 165px radius are healed for 50% of the health you are personally missing this round — at 400 max HP and 100 remaining, that is 150 each. Excess spills into weak HP rather than being wasted.' },
         { tag: 'utility', label: 'Availability', detail: '12s cooldown on both forms.' },

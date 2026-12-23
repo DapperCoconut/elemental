@@ -247,7 +247,7 @@ const otherSelf: ItemScriptFactory = (ctx) => {
 
 export const SUPERPOSITION_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_LOCKET, name: 'Unopened Locket', emoji: '📦', kind: 'charm', price: 320, isle: ISLE,
+    id: CHARM_LOCKET, name: 'Unopened Locket', emoji: '📦', kind: 'item', price: 320, isle: ISLE,
     flavor: 'A brass locket that has never been opened. Whatever is inside it is both in there and not. Eigen swears it works.',
     script: CHARM_LOCKET,
     scriptText: [
@@ -256,7 +256,7 @@ export const SUPERPOSITION_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_DIAL, name: 'Heisenberg Dial', emoji: '🧭', kind: 'charm', price: 480, isle: ISLE,
+    id: CHARM_DIAL, name: 'Heisenberg Dial', emoji: '🧭', kind: 'item', price: 480, isle: ISLE,
     flavor: 'A pocket dial with two needles, one for where you are and one for where you are going. Only one is ever steady.',
     script: CHARM_DIAL,
     scriptText: [
@@ -265,7 +265,7 @@ export const SUPERPOSITION_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_COIN, name: 'Both-Ways Coin', emoji: '🪙', kind: 'charm', price: 640, isle: ISLE,
+    id: CHARM_COIN, name: 'Both-Ways Coin', emoji: '🪙', kind: 'item', price: 640, isle: ISLE,
     flavor: 'Struck at the Superposition mint with the Prince\'s crown on one side and the Grid\'s coil on the same side.',
     effect: { cooldownMult: 0.98 },
     script: CHARM_COIN,
@@ -275,7 +275,7 @@ export const SUPERPOSITION_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_LENS, name: 'Two-Slit Lens', emoji: '🔍', kind: 'charm', price: 900, isle: ISLE,
+    id: CHARM_LENS, name: 'Two-Slit Lens', emoji: '🔍', kind: 'item', price: 900, isle: ISLE,
     flavor: 'A monocle of smoked glass with two fine slits cut in a brass shutter. Experimenter Young grinds them. Badly, he says.',
     effect: { critChance: 0.03 },
     script: CHARM_LENS,

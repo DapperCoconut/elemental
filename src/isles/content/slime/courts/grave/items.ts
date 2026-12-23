@@ -288,7 +288,7 @@ const gravePennies: ItemScriptFactory = (ctx) => {
 
 export const GRAVE_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_BELL, name: 'Safety Bell', emoji: '🔔', kind: 'charm', price: 380, isle: ISLE,
+    id: CHARM_BELL, name: 'Safety Bell', emoji: '🔔', kind: 'item', price: 380, isle: ISLE,
     flavor: 'The little bell off a grave-post in Toll\'s field, its cord cut. Lathe says it rang once. Lathe says a lot.',
     script: CHARM_BELL,
     scriptText: [
@@ -297,7 +297,7 @@ export const GRAVE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_NAIL, name: 'Coffin Nail', emoji: '📌', kind: 'charm', price: 560, isle: ISLE,
+    id: CHARM_NAIL, name: 'Coffin Nail', emoji: '📌', kind: 'item', price: 560, isle: ISLE,
     flavor: 'A square iron nail from Lathe\'s own bench, bent once and straightened. Four of them hold any lid.',
     script: CHARM_NAIL,
     scriptText: [
@@ -306,7 +306,7 @@ export const GRAVE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_CRAPE, name: 'Mourner\'s Crape', emoji: '🎗️', kind: 'charm', price: 720, isle: ISLE,
+    id: CHARM_CRAPE, name: 'Mourner\'s Crape', emoji: '🎗️', kind: 'item', price: 720, isle: ISLE,
     flavor: 'A black crape ribbon with a dried rose pinned through it. The keeners wear them to every funeral but their own.',
     effect: { damageTakenMult: 0.98 },
     script: CHARM_CRAPE,
@@ -316,7 +316,7 @@ export const GRAVE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_CHISEL, name: 'Stonecutter\'s Chisel', emoji: '🪦', kind: 'charm', price: 940, isle: ISLE,
+    id: CHARM_CHISEL, name: 'Stonecutter\'s Chisel', emoji: '🪦', kind: 'item', price: 940, isle: ISLE,
     flavor: 'Elegy\'s second-best chisel, the edge kept keen on her whetstone. It has cut forty dates this moon.',
     script: CHARM_CHISEL,
     scriptText: [

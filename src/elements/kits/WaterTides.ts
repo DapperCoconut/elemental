@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
 import { WaterColorFn, WaterFx, WaterSurf, WATER, waterRibbon } from './WaterVisuals';
 import type { WaterArenaApi, WaterPuddleLike } from './WaterKit';
@@ -72,7 +72,7 @@ interface Bubble {
   flash: number;
 }
 
-interface Volley { owner: Owner; aim: number; next: number; left: number }
+interface Volley { owner: Owner; aim: number; next: number; left: number; coneHalf: number }
 
 interface Tide {
   owner: Owner;
@@ -172,7 +172,8 @@ export class WaterTides {
 
   /** Splashy: every pool that side lays is half again as wide. */
   poolScale(owner: Owner): number {
-    return this.has(owner, 'water-splashy') ? SPLASHY_POOL_MULT : 1;
+    const focus = this.arena.hasFocus(owner, 'water-splash') ? 1.35 : this.arena.hasFocus(owner, 'water-lance') ? 0.6 : 1;
+    return (this.has(owner, 'water-splashy') ? SPLASHY_POOL_MULT : 1) * focus;
   }
 
   private fighterOf(owner: Owner): Fighter {
@@ -234,7 +235,7 @@ export class WaterTides {
     // Over the cap, the oldest drip dries up now — ArenaScene culls anything past its expiry.
     while (list.length >= DRIP_CAP) list.shift()!.expiresAt = time;
 
-    const radius = DRIP_RADIUS * this.poolScale(owner);
+    const radius = splashOf(f, DRIP_RADIUS * this.poolScale(owner));
     const off = Math.min(moved, radius + 8);
     const dx = f.x + Math.cos(back) * off, dy = f.y + Math.sin(back) * off + 6;
     list.push(this.spawnPool(owner, dx, dy, radius, DRIP_MS));
@@ -247,9 +248,10 @@ export class WaterTides {
   onCutLanded(target: Fighter, owner: Owner, proj?: Projectile): void {
     if (this.has(owner, 'water-splashy') && !(owner === 'npc' && this.arena.isInvasion)) {
       // Everyone else near the target is caught — and so is every bubble on the target itself.
-      this.arena.dealAoeDamageFromOwner(target.x, target.y, SPLASHY_RADIUS, SPLASHY_DAMAGE, owner, target);
+      const splashR = splashOf(this.fighterOf(owner), SPLASHY_RADIUS);
+      this.arena.dealAoeDamageFromOwner(target.x, target.y, splashR, SPLASHY_DAMAGE, owner, target);
       const fx = this.fxFor(owner);
-      fx.ring(target.x, target.y, 10, SPLASHY_RADIUS, WATER.foam, 300, 3, 6);
+      fx.ring(target.x, target.y, 10, splashR, WATER.foam, 300, 3, 6);
       fx.spray(target.x, target.y, 9, { speed: 170, size: 2.6, life: 380, fall: 30, depth: 7 });
     }
     if (proj && (proj as Projectile & { waterWave?: boolean }).waterWave) {
@@ -443,11 +445,14 @@ export class WaterTides {
 
   // ── Bubble Barrage ─────────────────────────────────────────────────────────
 
-  /** The cast: queue the volley. Bubbles leave the caster one every BUBBLE_STAGGER_MS. */
-  doBubbleBarrage(owner: Owner, tx: number, ty: number): void {
+  /**
+   * The cast: queue the volley. Bubbles leave the caster one every BUBBLE_STAGGER_MS. The
+   * mastery's bindable Bubble Barrage is the same volley with fewer bubbles in a tighter cone.
+   */
+  doBubbleBarrage(owner: Owner, tx: number, ty: number, count = BUBBLE_COUNT, coneHalf = BUBBLE_CONE_HALF, announce = true): void {
     const f = this.fighterOf(owner);
-    this.volleys.push({ owner, aim: Math.atan2(ty - f.y, tx - f.x), next: this.arena.scene.time.now, left: BUBBLE_COUNT });
-    this.arena.showFloatingText(f.x, f.y - 44, '🫧 BUBBLE BARRAGE', '#bbeeff');
+    this.volleys.push({ owner, aim: Math.atan2(ty - f.y, tx - f.x), next: this.arena.scene.time.now, left: count, coneHalf });
+    if (announce) this.arena.showFloatingText(f.x, f.y - 44, '🫧 BUBBLE BARRAGE', '#bbeeff');
   }
 
   private tickVolleys(time: number): void {
@@ -456,7 +461,7 @@ export class WaterTides {
       const f = this.fighterOf(v.owner);
       if (!f.active || f.hp <= 0) { this.volleys.splice(i, 1); continue; }
       while (v.left > 0 && time >= v.next) {
-        const a = v.aim + (Math.random() * 2 - 1) * BUBBLE_CONE_HALF;
+        const a = v.aim + (Math.random() * 2 - 1) * v.coneHalf;
         const sp = BUBBLE_SPEED_MIN + Math.random() * (BUBBLE_SPEED_MAX - BUBBLE_SPEED_MIN);
         this.bubbles.push({
           owner: v.owner,

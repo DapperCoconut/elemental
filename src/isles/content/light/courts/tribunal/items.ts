@@ -267,7 +267,7 @@ const verdictBalance: ItemScriptFactory = (ctx) => {
 
 export const TRIBUNAL_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_AFFIDAVIT, name: 'Sealed Affidavit', emoji: '📜', kind: 'charm', price: 460, isle: ISLE,
+    id: CHARM_AFFIDAVIT, name: 'Sealed Affidavit', emoji: '📜', kind: 'item', price: 460, isle: ISLE,
     flavor: 'A sworn statement folded in three under a red seal. Nobody ever reads these. You will make them.',
     script: CHARM_AFFIDAVIT,
     scriptText: [
@@ -276,7 +276,7 @@ export const TRIBUNAL_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_TOKEN, name: 'Twelfth Juror\'s Token', emoji: '🎖️', kind: 'charm', price: 640, isle: ISLE,
+    id: CHARM_TOKEN, name: 'Twelfth Juror\'s Token', emoji: '🎖️', kind: 'item', price: 640, isle: ISLE,
     flavor: 'A brass seat-token from the jury box, number twelve. The seat it belongs to has been empty for years.',
     script: CHARM_TOKEN,
     scriptText: [
@@ -285,7 +285,7 @@ export const TRIBUNAL_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_QUILL, name: 'Objection Quill', emoji: '🪶', kind: 'charm', price: 860, isle: ISLE,
+    id: CHARM_QUILL, name: 'Objection Quill', emoji: '🪶', kind: 'item', price: 860, isle: ISLE,
     flavor: 'Rebuttal\'s spare quill, trimmed sharp. He objected to losing it. Overruled.',
     effect: { damageTakenMult: 0.97 },
     script: CHARM_QUILL,
@@ -295,7 +295,7 @@ export const TRIBUNAL_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_RIBBON, name: 'Oath Ribbon', emoji: '🎀', kind: 'charm', price: 1100, isle: ISLE,
+    id: CHARM_RIBBON, name: 'Oath Ribbon', emoji: '🎀', kind: 'item', price: 1100, isle: ISLE,
     flavor: 'A rosette of witness ribbon from the Fountain. Vow pins one on everyone she swears. This one was kept.',
     effect: { maxHp: 8 },
     script: CHARM_RIBBON,

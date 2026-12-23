@@ -72,7 +72,7 @@ const honestDrum: ItemScriptFactory = (ctx) => {
 
 export const FATE_RELIC_ITEMS: IsleItemDef[] = [
   {
-    id: RELIC_FATE, name: 'The Honest Drum', emoji: '🎱', kind: 'charm', isle: 'pinnacle', script: RELIC_FATE,
+    id: RELIC_FATE, name: 'The Honest Drum', emoji: '🎱', kind: 'item', isle: 'pinnacle', script: RELIC_FATE,
     flavor: 'The drum of the Draw, shrunk to a charm and its false bottom knocked out. Every ball in it is yours.',
     scriptText: [
       'Every 8s a ball from 1 to 6 is drawn over your head.',

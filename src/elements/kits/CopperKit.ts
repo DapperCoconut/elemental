@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Fighter } from '../../entities/Fighter';
+import { type Fighter, splashOf } from '../../entities/Fighter';
 import type { Projectile } from '../../combat/Projectile';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
@@ -222,13 +222,14 @@ export class CopperKit implements KitModule {
     return Math.hypot(px - (ax + ex * u), py - (ay + ey * u));
   }
 
-  private hurt(owner: Owner, f: Fighter, dmg: number, x: number, y: number): void {
+  private hurt(owner: Owner, f: Fighter, dmg: number, x: number, y: number, dot = false): void {
     if (!this.simulates(owner) || !this.alive(f) || dmg <= 0) return;
-    f.takeDamage(Math.max(1, Math.round(dmg)), { source: this.fighter(owner), sourceX: x, sourceY: y });
+    f.takeDamage(Math.max(1, Math.round(dmg)), { source: this.fighter(owner), sourceX: x, sourceY: y, dot });
   }
 
   /** An electric blast at (x, y): bodies, then every kit's field objects (enemy pylons included). */
-  private blast(owner: Owner, x: number, y: number, r: number, dmg: number, big: boolean): void {
+  private blast(owner: Owner, x: number, y: number, baseR: number, dmg: number, big: boolean): void {
+    const r = splashOf(this.fighter(owner), baseR);
     this.shocks.push({ x, y, r, born: this.now, ms: big ? 520 : 360, big, seed: Math.floor(Math.random() * 1000) });
     if (!this.simulates(owner)) return;
     for (const e of this.targetsOf(owner)) {
@@ -685,7 +686,7 @@ export class CopperKit implements KitModule {
         if (!links.some(([a, c]) => this.segDist(e.x, e.y, a.x, a.y - 20, c.x, c.y - 20) <= reach
           || this.segDist(e.x, e.y, a.x, a.y, c.x, c.y) <= reach)) continue;
         if (this.simulates(owner)) {
-          this.hurt(owner, e, CHAIN_DMG, e.x, e.y);
+          this.hurt(owner, e, CHAIN_DMG, e.x, e.y, true);
           this.slow(e, CHAIN_SLOW, CHAIN_TICK_MS + CHAIN_SLOW_LINGER_MS);
         }
         zapped = true;

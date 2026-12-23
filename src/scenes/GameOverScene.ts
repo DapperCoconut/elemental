@@ -1,8 +1,10 @@
+import { JOURNEYS } from '../invasion/journey/content';
+import type { JourneyResult } from '../invasion/journey/JourneyTypes';
+import { note } from '../quests/Quests';
 import Phaser from 'phaser';
 import * as PlayerData from '../data/PlayerData';
 import * as CP from '../data/CampaignProgress';
 import { SHARD_REWARDS } from '../data/Upgrades';
-import { MUTATIONS } from '../data/Mutations';
 import { getCampaignReward } from '../data/CampaignFights';
 import { getEffectiveFightDef } from '../data/CampaignFightsHard';
 import { getAnyWorld } from '../data/AbstractWorlds';
@@ -11,11 +13,15 @@ import { getSecretMode } from '../data/SecretModes';
 import { getUnstableRecipe } from '../data/UnstableRecipes';
 import { setProgressLocked } from '../data/ProgressLock';
 import {
-  C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix,
-  addBackdrop, addButton, addPanel, addTitle, fillDiamond,
+  C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix, fillDiamond, fitText,
+  addPosterBackdrop, addPosterButton, addPosterPanel, leanPoints, leanSpan, posterText, PosterButton,
 } from '../ui';
 import { maybePlayStory } from './DialogueScene';
 import { Sfx } from '../audio';
+import type { EncounterFight } from '../data/Encounters';
+import { DIFFICULTY_PRESETS } from '../entities/NpcOpponent';
+import { findElementDef } from '../data/ElementRoster';
+import { startEncounterFight } from './EncounterScene';
 
 type CampaignPayload = {
   slot: 0 | 1 | 2; worldId: string; fightId: string; isChallenge: boolean; hardMode?: boolean;
@@ -39,16 +45,21 @@ export class GameOverScene extends Phaser.Scene {
   create(data: {
     playerWon: boolean;
     difficulty: number;
+    /** Who fought, so the winner can pose. The foe is missing when it was not an element. */
+    playerElementId?: string;
+    enemyElementId?: string;
     rewardMult?: number;
     isGauntlet?: boolean;
     mode?: string;
     wavesCompleted?: number;
     corruptShardsEarned?: number;
+    /** An island journey's end, whichever end it was. */
+    journey?: JourneyResult;
+    invasionDifficulty?: string;
+    /** ArenaScene data to run the same journey again (solo). */
+    relaunch?: Record<string, unknown>;
     campaign?: CampaignPayload;
     bounty?: { key: string; reward: number };
-    isInfinityRun?: boolean;
-    infinityFightsCleared?: number;
-    infinityShards?: number;
     curseShardMult?: number;
     gauntletElement?: string;
     hardMode?: boolean;
@@ -60,9 +71,10 @@ export class GameOverScene extends Phaser.Scene {
     secretMode?: string;
     /** Set for a stabilisation bout — the Disgraced Lab's second-tier forge rides on the result. */
     stabilize?: { result: string };
+    /** Set for the duel menu's FIGHT: offers a rematch, or the next foe at the same mutation level. */
+    encounter?: EncounterFight;
   }): void {
-    const { width, height } = this.scale;
-    const cx = width / 2;
+    const { height } = this.scale;
 
     // The practice range's progress lock is lowered here, on the far side of
     // ArenaScene's own end-of-fight bookkeeping. This is the last screen every
@@ -77,7 +89,6 @@ export class GameOverScene extends Phaser.Scene {
     const isInvasion = data.mode === 'invasion';
     const isBoss = data.mode === 'boss';
     const isCampaign = !!data.campaign;
-    const isInfinityRun = !!data.isInfinityRun;
     const isOnline = !!data.online;
 
     // ── The Disgraced King ──────────────────────────────────────────
@@ -89,6 +100,7 @@ export class GameOverScene extends Phaser.Scene {
     let devourerFirstClear = false;
     if (isBoss && data.playerWon) {
       labUnlocked = PlayerData.markKingDefeated();
+      note({ on: 'king' });
       if (isDevourer) {
         // The element itself was already granted by the kit the moment the
         // player chose — this only records the clear and pays the shards.
@@ -113,6 +125,7 @@ export class GameOverScene extends Phaser.Scene {
       // forge already settled. Neither branch should re-announce itself.
       const settled = PlayerData.resolvePendingUnstable(data.playerWon);
       stabilised = data.playerWon && !!settled;
+      if (stabilised) note({ on: 'lab' });
       forgeLost = !data.playerWon && !!settled;
     }
 
@@ -124,14 +137,7 @@ export class GameOverScene extends Phaser.Scene {
       divineEarned = data.bounty.reward;
       PlayerData.addDivineNuclei(divineEarned);
       PlayerData.markBountyCompleted(data.bounty.key, currentBountySeed());
-    }
-
-    // Infinity run: award shards on loss and update best-fight record
-    if (isInfinityRun && (data.infinityShards ?? 0) > 0) {
-      PlayerData.addShards(data.infinityShards!);
-    }
-    if (isInfinityRun && (data.infinityFightsCleared ?? 0) > 0) {
-      PlayerData.setInfinityBestFight(data.infinityFightsCleared!, data.hardMode ?? false);
+      note({ on: 'contract' });
     }
 
     // ── Secret modes ────────────────────────────────────────────────
@@ -142,30 +148,10 @@ export class GameOverScene extends Phaser.Scene {
     const secretMode = getSecretMode(data.secretMode);
     const baseShard = secretMode
       ? (data.playerWon ? secretMode.shardReward : 0)
-      : (!isInvasion && !isBoss && !isCampaign && !isInfinityRun && !isOnline && data.playerWon) ? SHARD_REWARDS[data.difficulty - 1] : 0;
+      : (!isInvasion && !isBoss && !isCampaign && !isOnline && data.playerWon) ? SHARD_REWARDS[data.difficulty - 1] : 0;
     const shardsEarned = Math.round(baseShard * (data.rewardMult ?? 1));
     if (shardsEarned > 0) {
       PlayerData.addShards(shardsEarned);
-    }
-
-    // Chance to unlock a random locked mutation on victory.
-    // Mutations with unlockChance < 0.10 are "rare" and rolled independently first.
-    let unlockedMutation: (typeof MUTATIONS)[number] | null = null;
-    if (data.playerWon && !isInvasion && !isBoss && !isCampaign && !isOnline) {
-      const lockedAll = MUTATIONS.filter((m) => !PlayerData.isMutationUnlocked(m.id));
-      const rare = lockedAll.filter((m) => (m.unlockChance ?? 0.10) < 0.10);
-      const normal = lockedAll.filter((m) => (m.unlockChance ?? 0.10) >= 0.10);
-      for (const r of rare) {
-        if (Math.random() < (r.unlockChance ?? 0.10)) {
-          unlockedMutation = r;
-          PlayerData.unlockMutation(r.id);
-          break;
-        }
-      }
-      if (!unlockedMutation && normal.length > 0 && Math.random() < 0.10) {
-        unlockedMutation = normal[Math.floor(Math.random() * normal.length)];
-        PlayerData.unlockMutation(unlockedMutation.id);
-      }
     }
 
     // Mark campaign progress on win and award currencies. The payout is the same
@@ -179,6 +165,7 @@ export class GameOverScene extends Phaser.Scene {
     let quantumFirstUnlock = false;
     if (isCampaign && data.playerWon && data.campaign) {
       const c = data.campaign;
+      note({ on: 'adventure', big: c.isChallenge });
       campaignHardMode = !!c.hardMode;
       const reward = getCampaignReward(c.worldId, c.fightId, c.isChallenge, campaignHardMode);
       if (c.isChallenge) {
@@ -208,38 +195,20 @@ export class GameOverScene extends Phaser.Scene {
 
     // ── Headline ────────────────────────────────────────────────────
     let title: string, subtitle: string, accent: number;
-    if (isOnline && isInvasion) {
+    const j = data.journey, isle = j ? JOURNEYS[j.isle] : undefined;
+    const newBest = !!j && PlayerData.recordJourneyBest(j.isle, data.invasionDifficulty ?? 'normal', j.escaped ? j.screens : j.screen);
+    if (j && isle) {
+      [title, subtitle, accent] = j.escaped
+        ? ['ESCAPED', `${isle.name} is behind you.`, C.gold]
+        : ['LOST', `${isle.name} kept you, at ${isle.sections[j.section]?.name ?? 'the last'}.`, C.corrupt];
+    } else if (isOnline && isInvasion) {
       [title, subtitle, accent] = ['TEAM DOWN', `Waves cleared together: ${data.wavesCompleted ?? 0}`, C.corrupt];
     } else if (isOnline) {
       [title, subtitle, accent] = data.playerWon
-        ? ['VICTORY', data.onlineReason ?? 'You bested your rival! ⚔️', C.gold]
-        : ['DEFEATED', data.onlineReason ?? 'Your rival takes this round…', C.frost];
-    } else if (isInfinityRun) {
-      const fightsCleared = data.infinityFightsCleared ?? 0;
-      const bestFight = PlayerData.getInfinityBestFight(data.hardMode ?? false);
-      const isNewBest = fightsCleared >= bestFight;
-      title = 'RUN OVER';
-      subtitle = `Fights cleared: ${fightsCleared}${isNewBest && fightsCleared > 0 ? '   ★ NEW BEST' : ''}`;
-      accent = C.arcane;
-    } else if (isInvasion) {
-      [title, subtitle, accent] = ['YOU FELL', `Waves cleared: ${data.wavesCompleted ?? 0}`, C.corrupt];
-    } else if (isDevourer) {
-      [title, subtitle, accent] = data.playerWon
-        ? data.devourerChoice === 'spare'
-          ? ['YOU LET IT LIVE', 'It closed its eyes, and gave you what it was dreaming.', 0x9fb8ff]
-          : ['THE DEVOURER IS DEAD', 'Every king it ate is accounted for.', 0xf0d68a]
-        : ['IT IS STILL HUNGRY', 'The hole under the door has not moved.', C.blood];
-    } else if (isBoss) {
-      [title, subtitle, accent] = data.playerWon
-        ? ['THE KING IS DEAD', 'The crown is spent. The hall is quiet.', C.corrupt]
-        : ['THE KING REMAINS', 'The door is still open. Go back.', C.corrupt];
-    } else if (isStabilise) {
-      const name = stabiliseRecipe?.resultName ?? 'IT';
-      [title, subtitle, accent] = data.playerWon
-        ? ['STABILISED', `${name} holds. It is yours.`, 0x7cc93d]
-        : ['IT CAME APART', `${name} went back into the dark, and the Nucleus with it.`, C.blood];
+        ? ['VICTORY', data.onlineReason ?? 'You beat your rival.', C.gold]
+        : ['DEFEATED', data.onlineReason ?? 'Your rival takes this round.', C.frost];
     } else if (data.isGauntlet && !data.playerWon) {
-      [title, subtitle, accent] = ['GAUNTLET FAILED', 'Your run has ended…', C.blood];
+      [title, subtitle, accent] = ['GAUNTLET FAILED', 'Your run has ended.', C.blood];
     } else if (isCampaign && data.campaign) {
       // Campaign results name the bout that was won or lost, so a run reads as a story.
       const boutName = getEffectiveFightDef(data.campaign.fightId, !!data.campaign.hardMode)?.name;
@@ -247,33 +216,49 @@ export class GameOverScene extends Phaser.Scene {
       [title, subtitle, accent] = data.playerWon
         ? ['VICTORY', boutName ? `${boutName} cleared${hardTag}` : 'The world bends a little further.', C.gold]
         : ['DEFEATED', boutName ? `${boutName} holds${hardTag}` : 'The world holds. Try again.', C.frost];
+    } else if (data.encounter) {
+      const foeName = data.encounter.bounty?.id === 'mirror-match' ? 'Your reflection' : data.encounter.bounty?.name ?? findElementDef(data.encounter.foe.elementId)?.name ?? 'The challenger';
+      [title, subtitle, accent] = data.playerWon
+        ? [data.encounter.bounty ? 'BOUNTY CLAIMED' : 'VICTORY', `${foeName} is beaten.`, C.gold]
+        : ['DEFEATED', `${foeName} stands.`, C.frost];
     } else {
       [title, subtitle, accent] = data.playerWon
-        ? ['VICTORY', 'The flames triumph! 🔥', C.gold]
-        : ['DEFEATED', 'Better luck next time…', C.frost];
+        ? ['VICTORY', `${findElementDef(data.playerElementId ?? '')?.name ?? 'You'} wins the fight.`, C.gold]
+        : ['DEFEATED', `${findElementDef(data.enemyElementId ?? '')?.name ?? 'Your foe'} wins the fight.`, C.frost];
     }
 
-    addBackdrop(this, {
-      accent,
-      variant: data.playerWon ? 'rays' : 'void',
-      motes: data.playerWon ? 34 : 12,
-    });
+    // ── The winner, on their own colour ─────────────────────────────
+    // A loss with nobody to show for it (a horde, a boss) shows the player's fighter, greyed.
+    const foeWon = !data.playerWon && !!findElementDef(data.enemyElementId ?? '');
+    const posing = findElementDef((foeWon ? data.enemyElementId : data.playerElementId) ?? data.encounter?.playerElement ?? '');
+    const splash = posing && (data.playerWon || foeWon) ? posing.color : accent;
+    addPosterBackdrop(this, splash, accent);
+    if (posing) {
+      const box = leanSpan(-140, 430, -10, height + 10), beaten = !data.playerWon && !foeWon;
+      const mastered = !foeWon && PlayerData.isMasteryEnabled(posing.id);
+      const panel = addPosterPanel(this, {
+        ...box, color: posing.color, label: posing.name.toUpperCase(), sub: beaten ? 'BEATEN' : 'WINNER', size: 58, from: 'left', muted: beaten,
+        textAt: { x: 26 - box.x, y: box.h / 2 - 92, ox: 0 }, textW: 330,
+        fighters: [{ id: posing.id, mastered, scale: 6.2, dx: 66, dy: -30, look: 'right', skinId: foeWon ? null : undefined }],
+      });
+      if (!beaten) [500, 1500, 3200].forEach((ms, i) => this.time.delayedCall(ms, () => panel.portraits[0]?.poke((['raise', 'flex', 'clap'] as const)[i])));
+    }
 
-    const titleY = 148;
-    addTitle(this, {
-      x: cx, y: titleY, text: title, accent,
-      size: title.length > 10 ? 52 : 74,
-      subtitle,
-    });
-
-    if (data.playerWon) this.burstSparks(cx, titleY, accent);
+    // Everything else stands to the right of that leaning edge.
+    const L = 500, R = 936, mid = (L + R) / 2;
+    const headline = posterText(this, R + 500, 82, title, { size: 82, ox: 1, max: R - L, color: hex(mix(accent, 0xffffff, 0.35)), stroke: 12 });
+    this.tweens.add({ targets: headline, x: R, duration: 320, delay: 120, ease: 'Back.easeOut', easeParams: [0.8] });
+    const under = this.add.text(R - 6, 140, subtitle, { fontSize: '17px', fontFamily: FONT_UI, fontStyle: 'bold', color: '#ffffff', align: 'right', wordWrap: { width: R - L } }).setOrigin(1, 0.5).setDepth(DEPTH.content);
+    if (data.playerWon) this.burstSparks(mid, 82, accent);
 
     // ── Rewards ledger ──────────────────────────────────────────────
     const lines: RewardLine[] = [];
-
-    if (isInfinityRun && (data.infinityShards ?? 0) > 0) {
-      lines.push({ icon: '💎', text: `+${data.infinityShards}  shards from run`, color: hex(mix(C.arcane, 0xffffff, 0.5)), big: true });
+    if (j && isle) {
+      const s = Math.round(j.ms / 1000);
+      lines.push({ icon: '🧭', text: j.escaped ? `All ${isle.sections.length} sections, in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `Section ${j.section + 1} of ${isle.sections.length}${newBest ? ',  your furthest yet' : ''}`, color: T.bright, big: true });
+      lines.push({ icon: '💀', text: `${j.kills}  put back down`, color: T.normal });
     }
+
     if (shardsEarned > 0) {
       const multLabel = (data.rewardMult ?? 1) > 1 ? `   ×${data.rewardMult!.toFixed(2)} bonus` : '';
       lines.push({ icon: '💎', text: `+${shardsEarned}  shards${multLabel}`, color: T.gold, big: true });
@@ -369,48 +354,23 @@ export class GameOverScene extends Phaser.Scene {
         color: hex(mix(C.gold, 0xffffff, 0.3)),
       });
     }
-    if (unlockedMutation) {
-      lines.push({
-        icon: unlockedMutation.emoji,
-        text: `New mutation discovered — ${unlockedMutation.name}`,
-        color: hex(mix(C.gold, 0xffffff, 0.3)),
-      });
-    }
 
-    const btnY = height - 96;
-
-    if (lines.length > 0) {
-      const rowH = 30;
-      const panelH = 44 + lines.length * rowH;
-      const panelY = titleY + 118 + panelH / 2;
-      const panel = addPanel(this, {
-        x: cx, y: panelY, w: 470, h: panelH,
-        accent, title: 'SPOILS', glow: 0.3,
-      });
-
-      lines.forEach((line, i) => {
-        const ly = panel.contentTop + 22 + i * rowH;
-        this.add.text(cx - 190, ly, line.icon, { fontSize: line.big ? '20px' : '16px' })
-          .setOrigin(0.5).setDepth(DEPTH.content);
-        this.add.text(cx - 168, ly, line.text, {
-          fontSize: line.big ? '17px' : '14px',
-          fontFamily: line.big ? FONT_DISPLAY : FONT_UI,
-          color: line.color,
-          letterSpacing: 0.5,
-        }).setOrigin(0, 0.5).setDepth(DEPTH.content);
-
-        // Ledger rule between rows.
-        if (i < lines.length - 1) {
-          const g = this.add.graphics().setDepth(DEPTH.content - 1);
-          g.lineStyle(1, accent, 0.14);
-          g.beginPath(); g.moveTo(cx - 200, ly + rowH / 2); g.lineTo(cx + 200, ly + rowH / 2); g.strokePath();
-        }
-      });
-    } else {
-      this.add.text(cx, titleY + 150, 'No spoils this time.', {
-        fontSize: '14px', fontFamily: FONT_UI, color: T.faint, letterSpacing: 1,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-    }
+    // Rows as tall as there is room for: a finale can hand over eight lines at once.
+    const top = 172 + (under.height > 24 ? 10 : 0), floor = data.encounter ? 416 : 478, rowH = Math.min(50, (floor - top) / Math.max(1, lines.length));
+    lines.forEach((line, i) => {
+      const y = top + rowH * (i + 0.5), g = this.add.graphics().setDepth(DEPTH.panel), h = rowH - 5;
+      g.fillStyle(0x05040a, 0.82); g.fillPoints(leanPoints({ x: mid, y, w: R - L, h }), true, true);
+      g.fillStyle(line.big ? accent : mix(accent, 0x000000, 0.5), 1); g.fillPoints(leanPoints({ x: L + 4, y, w: 8, h }), true, true);
+      const icon = this.add.text(L + 32, y, line.icon, { fontSize: line.big ? '21px' : '17px' }).setOrigin(0.5).setDepth(DEPTH.content);
+      const wrap = line.text.length > 46 && rowH >= 40;
+      const text = this.add.text(L + 54, y, line.text, {
+        fontSize: wrap ? '13px' : line.big ? '18px' : '15px', fontFamily: line.big ? FONT_DISPLAY : FONT_UI, color: line.color === T.faint ? T.normal : line.color,
+        ...(wrap ? { wordWrap: { width: R - L - 74 } } : {}),
+      }).setOrigin(0, 0.5).setDepth(DEPTH.content);
+      fitText(text, R - L - 72);
+      for (const o of [g, icon, text]) { const home = o.x; o.x = home + 520; this.tweens.add({ targets: o, x: home, duration: 260, delay: 260 + i * 70, ease: 'Cubic.easeOut' }); }
+    });
+    if (!lines.length) posterText(this, mid, (top + floor) / 2, 'NO SPOILS THIS TIME', { size: 22, color: T.normal });
 
     // ── Continue ────────────────────────────────────────────────────
     const goBack = () => {
@@ -431,6 +391,8 @@ export class GameOverScene extends Phaser.Scene {
           worldId: data.campaign!.worldId,
           slotIdx: data.campaign!.slot,
         });
+      } else if (j) {
+        this.scene.start('MenuScene', { mode: 'invasion' });
       } else {
         this.scene.start('TitleScene');
       }
@@ -440,8 +402,10 @@ export class GameOverScene extends Phaser.Scene {
     // world map to retry the fight you just lost is pure friction.
     // Only scripted bouts can be retried in place — invasion and gauntlet runs are
     // re-entered from their own nodes.
-    const canRetry = isCampaign && !data.playerWon && !!data.campaign && !data.isGauntlet && !isInvasion;
+    const again = data.relaunch && j ? data.relaunch : null;
+    const canRetry = !!again || (isCampaign && !data.playerWon && !!data.campaign && !data.isGauntlet && !isInvasion);
     const retry = () => {
+      if (again) { this.scene.start('ArenaScene', again); return; }
       const c = data.campaign!;
       this.scene.start('CampaignFightMenuScene', {
         worldId: c.worldId,
@@ -453,30 +417,24 @@ export class GameOverScene extends Phaser.Scene {
       });
     };
 
+    if (data.encounter) {
+      this.addEncounterButtons(data.encounter, mid, goBack);
+      return;
+    }
+
     const btnLabel = isOnline ? 'BACK TO LOBBY'
       : isBoss ? 'BACK TO THE DOOR'
       : data.bounty ? 'BACK TO CONTRACTS'
       : isStabilise ? 'BACK TO THE BENCH'
       : data.campaign ? 'BACK TO WORLD'
+      : j ? 'BACK TO THE CHART'
       : 'PLAY AGAIN';
-    const mainBtn = addButton(this, {
-      x: canRetry ? cx - 150 : cx, y: btnY, w: canRetry ? 260 : 280, h: 60,
-      label: btnLabel, icon: '▶', variant: canRetry ? 'ghost' : 'solid', accent, fontSize: canRetry ? 17 : 20,
-      onClick: goBack,
-    });
-    if (!canRetry) mainBtn.pulse();
-
+    const button = (y: number, h: number, label: string, color: number, onClick: () => void): PosterButton =>
+      addPosterButton(this, { x: mid - 10, y, w: R - L - 20, h, label, color, onClick });
     if (canRetry) {
-      addButton(this, {
-        x: cx + 150, y: btnY, w: 260, h: 60,
-        label: 'RETRY', icon: '⟳', variant: 'solid', accent: C.blood, fontSize: 20,
-        onClick: retry,
-      }).pulse();
-    }
-
-    this.add.text(cx, btnY + 44, 'ESC', {
-      fontSize: '10px', fontFamily: FONT_DISPLAY, color: T.ghost, letterSpacing: 2,
-    }).setOrigin(0.5).setDepth(DEPTH.content);
+      button(530, 68, again ? 'SET OUT AGAIN' : 'RETRY', 0xe8213c, retry).pulse();
+      button(600, 46, btnLabel, 0x4a4a66, goBack);
+    } else button(560, 76, btnLabel, 0xe8213c, goBack).pulse();
 
     this.input.keyboard!.on('keydown-ESC', goBack);
 
@@ -486,6 +444,20 @@ export class GameOverScene extends Phaser.Scene {
         maybePlayStory(this, data.campaign!.slot, `boss-post:${data.campaign!.worldId}`);
       });
     }
+  }
+
+  /** An encounter's three ways on: the same foe again, a new one at the same difficulty and mutation level, or out. */
+  private addEncounterButtons(fight: EncounterFight, x: number, menu: () => void): void {
+    const { foe, playerElement, bounty } = fight;
+    addPosterButton(this, {
+      x, y: 474, w: 426, h: 84, color: 0xe8213c, size: 34, icon: bounty ? 'scroll' : 'sword',
+      label: bounty ? 'QUEST BOARD' : 'NEXT FIGHT',
+      sub: bounty ? 'Back to the quest givers' : `${DIFFICULTY_PRESETS[foe.difficulty - 1].label}, mutation level ${foe.mutationLevel}`,
+      onClick: () => (bounty ? this.scene.start('QuestScene') : this.scene.start('EncounterScene', { playerElement, difficulty: foe.difficulty, mutationLevel: foe.mutationLevel })),
+    }).pulse();
+    addPosterButton(this, { x: x - 116, y: 572, w: 212, h: 62, label: 'REMATCH', sub: 'The same foe again', color: 0xc4581c, size: 22, onClick: () => startEncounterFight(this, fight) });
+    addPosterButton(this, { x: x + 100, y: 572, w: 212, h: 62, label: 'MAIN MENU', sub: 'ESC', color: 0x4a4a66, size: 22, quiet: true, onClick: menu });
+    this.input.keyboard!.on('keydown-ESC', menu);
   }
 
   /** Diamond shards flung outward from the headline on a win. */

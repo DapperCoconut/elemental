@@ -265,7 +265,7 @@ const vesperPin: ItemScriptFactory = (ctx) => {
 
 export const CATHEDRAL_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_BEADS, name: 'Telling Beads', emoji: '📿', kind: 'charm', price: 520, isle: ISLE,
+    id: CHARM_BEADS, name: 'Telling Beads', emoji: '📿', kind: 'item', price: 520, isle: ISLE,
     flavor: 'Five violet beads on a gilt string, worn smooth by somebody\'s thumb. Tallowby says they were "left in a pew".',
     script: CHARM_BEADS,
     scriptText: [
@@ -274,7 +274,7 @@ export const CATHEDRAL_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_VOTIVE, name: 'Votive Stub', emoji: '🕯️', kind: 'charm', price: 680, isle: ISLE,
+    id: CHARM_VOTIVE, name: 'Votive Stub', emoji: '🕯️', kind: 'item', price: 680, isle: ISLE,
     flavor: 'A pauper\'s candle-end, begged from the gutter of the stair. It has never been paid for and it will not go out.',
     script: CHARM_VOTIVE,
     scriptText: [
@@ -283,7 +283,7 @@ export const CATHEDRAL_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_BELL, name: 'Change-Ringer\'s Handbell', emoji: '🔔', kind: 'charm', price: 880, isle: ISLE,
+    id: CHARM_BELL, name: 'Change-Ringer\'s Handbell', emoji: '🔔', kind: 'item', price: 880, isle: ISLE,
     flavor: 'One of Carol\'s choir, the treble. Old Simeon rang it once, his own way. It never forgot.',
     effect: { cooldownMult: 0.98 },
     script: CHARM_BELL,
@@ -293,7 +293,7 @@ export const CATHEDRAL_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_PANE, name: 'Pane of Flash Glass', emoji: '🪟', kind: 'charm', price: 1120, isle: ISLE,
+    id: CHARM_PANE, name: 'Pane of Flash Glass', emoji: '🪟', kind: 'item', price: 1120, isle: ISLE,
     flavor: 'A quarry of Ysolde Quarrel\'s glass, flashed three colours deep. Hold it to the light and the light comes with you.',
     effect: { maxHp: 6 },
     script: CHARM_PANE,

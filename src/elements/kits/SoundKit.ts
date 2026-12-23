@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import {
   SOUND, SONG_COLORS, SONG_NAMES, SONG_ORDER, SONG_PALE, SoulSong, SoundAvatar, SoundColorFn, SoundFx,
@@ -526,10 +526,10 @@ export class SoundKit {
   private isDeaf(owner: Owner): boolean { return this.now < this.sides[owner].deafUntil; }
 
   /** The one place this kit deals damage. A replica never hurts our player — the relay does. */
-  private strike(owner: Owner, t: Fighter, base: number, x: number, y: number): void {
+  private strike(owner: Owner, t: Fighter, base: number, x: number, y: number, dot = false): void {
     if (this.isReplica(owner) && t === this.arena.player) return;
     if (this.isDeaf(owner)) return;
-    t.takeDamage(Math.round(base * this.dmgMult(owner)), { sourceX: x, sourceY: y });
+    t.takeDamage(Math.round(base * this.dmgMult(owner)), { sourceX: x, sourceY: y, dot });
   }
 
   private stun(owner: Owner, f: Fighter, ms: number): void {
@@ -955,13 +955,14 @@ export class SoundKit {
     const s = this.sides[owner];
     const f = this.fighter(owner);
     if (!this.alive(f)) return;
-    this.fx(owner).musicWave(f.x, f.y, WAVE_RADIUS, SONG_COLORS[s.song]);
+    const waveR = splashOf(f, WAVE_RADIUS);
+    this.fx(owner).musicWave(f.x, f.y, waveR, SONG_COLORS[s.song]);
     this.avatar(owner)?.play('flex', undefined, 420);
     Sfx.playAt('sonic-pulse', f.x, { rate: 0.8, volume: 0.8 });
     this.arena.scene.cameras.main.shake(120, 0.004);
     const infect = this.up(owner, 'e');
     for (const t of this.targets(owner)) {
-      if (Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) > WAVE_RADIUS + 14) continue;
+      if (Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) > waveR + 14) continue;
       this.strike(owner, t, WAVE_DMG, f.x, f.y);
       // Infectious Moves: they catch the rhythm and dance — free to move, unable to attack. A
       // replica leaves our player alone; the peer's sim puts it on and the status mirror brings it.
@@ -1022,13 +1023,14 @@ export class SoundKit {
     s.bx = ix + Math.cos(ang) * 10; s.by = iy + Math.sin(ang) * 10;
 
     const cos = Math.cos(ang), sin = Math.sin(ang);
+    const slamR = splashOf(f, SLAM_RADIUS);
     let tuned = 0;
     for (const t of this.targets(owner)) {
       const rx = t.x - ix, ry = t.y - iy;
       const along = rx * cos + ry * sin;
       const across = Math.abs(-rx * sin + ry * cos);
       const inLine = along >= -10 && along <= SLAM_LEN && across <= SLAM_HALF_W + 14;
-      if (!inLine && Math.hypot(rx, ry) > SLAM_RADIUS + 14) continue;
+      if (!inLine && Math.hypot(rx, ry) > slamR + 14) continue;
       this.strike(owner, t, SLAM_DMG, ix, iy);
       // A replica only keeps the books on our player (so its detonation knows who it popped);
       // the tune itself arrives by the status mirror.
@@ -1979,9 +1981,10 @@ export class SoundKit {
     s.pianoAt = this.now;
     const dmg = Math.round(PIANO_DMG_MIN + (PIANO_DMG_MAX - PIANO_DMG_MIN) * charge);
     const tunes = charge >= PIANO_TUNE_AT;
+    const crashR = splashOf(this.fighter(owner), PIANO_RADIUS);
     let hit = 0;
     for (const t of this.targets(owner)) {
-      if (Phaser.Math.Distance.Between(x, y, t.x, t.y) > PIANO_RADIUS + 14) continue;
+      if (Phaser.Math.Distance.Between(x, y, t.x, t.y) > crashR + 14) continue;
       hit++;
       this.strike(owner, t, dmg, x, y);
       if (!tunes) continue;
@@ -1992,8 +1995,8 @@ export class SoundKit {
       this.announce(t.x, t.y - 44, this.isDissonant(owner, t) ? '♭♭ DISSONANT' : '♭ OUT OF TUNE', SOUND.sour, 11);
     }
     const fx = this.fx(owner);
-    fx.pianoCrash(x, y, PIANO_RADIUS, charge);
-    fx.boom(x, y, PIANO_RADIUS * (0.8 + charge * 0.4), { color: tunes ? SOUND.goldRich : SOUND.gold, petals: 10, notes: 6 + Math.round(charge * 6), duration: 560 });
+    fx.pianoCrash(x, y, crashR, charge);
+    fx.boom(x, y, crashR * (0.8 + charge * 0.4), { color: tunes ? SOUND.goldRich : SOUND.gold, petals: 10, notes: 6 + Math.round(charge * 6), duration: 560 });
     fx.shatter(x, y, 30, 10, 9, SOUND.ivory);
     this.arena.scene.cameras.main.shake(220, 0.006 + charge * 0.008);
     Sfx.playAt('piano-crash', x, { volume: 0.9 });
@@ -2029,7 +2032,7 @@ export class SoundKit {
       }
       if (time >= d.next) {
         d.next = time + DISSONANCE_TICK_MS;
-        this.strike(owner, t, DISSONANCE_TICK_DMG, t.x, t.y);
+        this.strike(owner, t, DISSONANCE_TICK_DMG, t.x, t.y, true);
       }
     }
     for (const t of s.dissonance.keys()) if (!this.isDissonant(owner, t)) s.dissonance.delete(t);
@@ -2567,7 +2570,7 @@ export class SoundKit {
       return;
     }
     const k = Phaser.Math.Clamp(el / PIANO_FLIGHT_MS, 0, 1);
-    drawPianoTarget(st, col, p.tx, p.ty, PIANO_RADIUS, k, p.locked, this.vizT);
+    drawPianoTarget(st, col, p.tx, p.ty, splashOf(this.fighter(owner), PIANO_RADIUS), k, p.locked, this.vizT);
     // Up off the floor for the first fifth, gone above the field, then down onto the mark.
     if (k < 0.22) {
       const u = k / 0.22;
@@ -2834,10 +2837,11 @@ export class SoundKit {
       if (time < c.explodeAt) continue;
       this.bassCharges.splice(i, 1);
       const fx = this.fx(c.owner);
-      fx.boom(c.x, c.y, BASS_CHARGE_RADIUS, { color: SOUND.aqua, petals: 7, notes: 3, duration: 380 });
-      fx.ripple(c.x, c.y, 8, BASS_CHARGE_RADIUS, SOUND.foam, 340, 3.5, 7, 7);
+      const chargeR = splashOf(this.fighter(c.owner), BASS_CHARGE_RADIUS);
+      fx.boom(c.x, c.y, chargeR, { color: SOUND.aqua, petals: 7, notes: 3, duration: 380 });
+      fx.ripple(c.x, c.y, 8, chargeR, SOUND.foam, 340, 3.5, 7, 7);
       for (const t of this.targets(c.owner)) {
-        if (Phaser.Math.Distance.Between(c.x, c.y, t.x, t.y) > BASS_CHARGE_RADIUS) continue;
+        if (Phaser.Math.Distance.Between(c.x, c.y, t.x, t.y) > chargeR) continue;
         if (this.isReplica(c.owner) && t === this.arena.player) continue;
         if (this.isDeaf(c.owner)) continue;
         t.takeDamage(BASS_CHARGE_DAMAGE, { source: c, sourceX: c.x, sourceY: c.y });
@@ -2875,11 +2879,12 @@ export class SoundKit {
     const ex = this.harmonyGrenade.x, ey = this.harmonyGrenade.y;
     this.harmonyGrenade = null;
     const { player, scene } = this.arena;
-    this.pfx.boom(ex, ey, HARMONY_RADIUS, { color: SOUND.gold, petals: 9, notes: 6 });
+    const burstR = splashOf(player, HARMONY_RADIUS);
+    this.pfx.boom(ex, ey, burstR, { color: SOUND.gold, petals: 9, notes: 6 });
     scene.cameras.main.shake(160, 0.005);
     let hitAny = false;
     for (const t of this.targets('player')) {
-      if (Phaser.Math.Distance.Between(ex, ey, t.x, t.y) > HARMONY_RADIUS) continue;
+      if (Phaser.Math.Distance.Between(ex, ey, t.x, t.y) > burstR) continue;
       if (this.isDeaf('player')) continue;
       t.takeDamage(HARMONY_DAMAGE);
       hitAny = true;

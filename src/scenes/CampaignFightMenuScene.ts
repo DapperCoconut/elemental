@@ -5,7 +5,7 @@ import {
   DIFFICULTY_LABEL, ELEMENT_DISPLAY, CAMPAIGN_MAX_DIFFICULTY,
 } from '../data/CampaignFights';
 import { getEffectiveFightDef, hasHardRemix } from '../data/CampaignFightsHard';
-import { MUTATIONS, getMutationDef } from '../data/Mutations';
+import { mutationLevel, mutationColor, sortedBuild } from '../data/MutationTree';
 import { getWorldBossDef } from '../boss/bosses';
 import type { WorldBossDef } from '../boss/framework/BossDefs';
 import { describeFormat } from '../data/FightFormats';
@@ -174,7 +174,7 @@ export class CampaignFightMenuScene extends Phaser.Scene {
       fillDiamond(divider, cx, y + 8, 3, accent, 0.5);
 
       // Sovereign duels have no mutations — the badges read out the phases instead.
-      const active = this.bossDef ? [] : MUTATIONS.filter((m) => def.mutations?.includes(m.id));
+      const active = this.bossDef ? [] : sortedBuild(def.mutations ?? []);
       if (this.bossDef) {
         this.add.text(cx - inner, y + 26, 'PHASES', {
           fontSize: '9px', fontFamily: FONT_DISPLAY, color: T.faint, letterSpacing: 2,
@@ -195,19 +195,19 @@ export class CampaignFightMenuScene extends Phaser.Scene {
           bx += badge.width + 8;
         });
       } else if (active.length > 0) {
-        this.add.text(cx - inner, y + 26, 'MUTATIONS', {
+        this.add.text(cx - inner, y + 26, `MUTATION ${mutationLevel(def.mutations ?? [])}`, {
           fontSize: '9px', fontFamily: FONT_DISPLAY, color: T.faint, letterSpacing: 2,
         }).setOrigin(0, 0.5).setDepth(DEPTH.modalContent);
 
-        let bx = cx - inner + 86;
-        for (const m of active) {
-          const starred = def.starredMutations?.includes(m.id);
+        let bx = cx - inner + 100;
+        // The biggest ones, as many as fit the row; the lines below spell them out.
+        for (const m of active.slice(0, 4)) {
           const badge = addBadge(this, {
             x: bx, y: y + 26,
-            text: `${starred ? '★ ' : ''}${m.emoji} ${m.name}${m.bossOnly ? ' ⓑ' : ''}`,
-            accent: starred ? C.gold : (m.bossOnly ? C.corrupt : C.steel),
+            text: `${m.emoji} ${m.name}`,
+            accent: mutationColor(m),
             depth: DEPTH.modalContent,
-            glow: starred || !!m.bossOnly,
+            glow: !!m.capstone,
           });
           // Badges pack left-to-right; nudge the cursor by the one just placed.
           badge.setX(bx + badge.width / 2);
@@ -242,13 +242,9 @@ export class CampaignFightMenuScene extends Phaser.Scene {
         }).setOrigin(0, 0).setDepth(DEPTH.modalContent);
       y += line.height + 9;
     } else if (def?.mutations?.length) {
-      for (const id of def.mutations) {
-        const m = getMutationDef(id);
-        if (!m) continue;
-        const starred = def.starredMutations?.includes(id);
-        const line = this.add.text(cx - PANEL_W / 2 + 40, y, `${m.emoji}  ${m.shortDesc}`, {
-          fontSize: '11px', fontFamily: FONT_UI,
-          color: starred ? T.gold : T.dim,
+      for (const m of sortedBuild(def.mutations).slice(0, 3)) {
+        const line = this.add.text(cx - PANEL_W / 2 + 40, y, `${m.emoji}  ${m.desc}`, {
+          fontSize: '11px', fontFamily: FONT_UI, color: m.capstone ? T.gold : T.dim,
           wordWrap: { width: PANEL_W - 80 },
         }).setOrigin(0, 0).setDepth(DEPTH.modalContent);
         y += line.height + 5;
@@ -392,16 +388,6 @@ export class CampaignFightMenuScene extends Phaser.Scene {
     const enemyElementId = def?.enemyElementId ?? world?.parentId ?? world?.id ?? 'fire';
     const mutations = def?.mutations ?? [];
 
-    // A Second Telling remix authors its own stars. On un-remixed nodes Hard
-    // Mode stars every *regular* mutation; boss mutations are deliberately left
-    // alone — they ship with no starred variant, so starring one changes nothing
-    // but would misreport the fight in the briefing.
-    const starredMutations = this.hardMode && hasHardRemix(this.nodeId)
-      ? (def?.starredMutations ?? [])
-      : this.hardMode
-        ? mutations.filter((id) => !getMutationDef(id)?.bossOnly)
-        : (def?.starredMutations ?? []);
-
     this.scene.start('CampaignElementSelectScene', {
       worldId: this.worldId,
       nodeId: this.nodeId,
@@ -412,7 +398,6 @@ export class CampaignFightMenuScene extends Phaser.Scene {
       enemyElementId,
       difficulty: this.effectiveDifficulty,
       mutations,
-      starredMutations,
     });
   }
 

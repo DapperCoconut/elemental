@@ -1,70 +1,69 @@
 import type { TowerDef } from '../StrongholdTypes';
 import { ab, path, up } from './helpers';
 
-/** Sugar (element id `sugar`). */
+/** Pain (element id `sugar`). */
 export const SUGAR_TOWERS: Record<string, TowerDef> = {
   sugar: {
-    cost: 240, range: 120, role: 'attack', body: { kind: 'ground' },
-    blurb: 'A caramel street brawler in a red headband, four stalks of sugar cane on his back. He waits by the road with his taped fists up and throws fast combos at anything that walks past.',
+    cost: 240, range: 130, role: 'attack', body: { kind: 'ground' },
+    blurb: 'A red boxer with wild spiked hair, an eyepatch and a black eye. He stands by the road with his gloves up and hits anything that walks past, as hard as he has ever been hit.',
     traits: {},
-    signature: { name: 'Brawl', desc: 'A fast punch combo; the uppercut stuns the husk in the air for a moment.' },
+    signature: { name: 'Bout', desc: 'Crackling red fists, and a heavy sucker punch that stuns the husk for a moment.' },
     attacks: {
-      brawl: ab(6, 380, { kind: 'splash', radius: 26, color: 0xf6f1e6, shape: 'burst' }, 'Brawl: a quick jab-cross.', { name: 'Brawl', dtype: 'sharp', gesture: 'click' }),
-      uppercut: ab(10, 1600, { kind: 'splash', radius: 30, color: 0xff8fb8, shape: 'strike' }, 'The uppercut: a husk knocked into the air.', { name: 'Uppercut', dtype: 'blast', gesture: 'click', rider: { stun: 500 } }),
+      bout: ab(6, 420, { kind: 'bolt', look: 'orb', color: 0xff2a2a, speed: 620 }, 'Bout: a crackling red fist.', { name: 'Bout', dtype: 'blast', gesture: 'click' }),
+      sucker: ab(12, 1800, { kind: 'splash', radius: 32, color: 0xff5a4a, shape: 'strike' }, 'A sucker punch: the husk is stunned.', { name: 'Sucker Punch', dtype: 'blast', gesture: 'click', rider: { stun: 500 } }),
     },
     paths: [
-      path('Combo', 'Longer chains, harder hands', [
-        up('Taped Fists', 200, 'Punches hit harder.', 'sparks', {
-          mods: { brawl: { damageAdd: 3 } },
+      path('Barrage', 'More punches, harder punches', [
+        up('Heavy Gloves', 200, 'Fists hit harder.', 'sparks', {
+          mods: { bout: { damageAdd: 3 } },
         }),
-        up('Chain', 600, 'Punches come faster.', 'banner', {
-          mods: { brawl: { cooldownMult: 0.7 } },
+        up('Desperation', 600, 'Fists come faster.', 'banner', {
+          mods: { bout: { cooldownMult: 0.7 } },
         }),
-        up('Dunking Slam', 1900, 'Adds Dunking Slam: every few seconds he grabs a husk and dunks it into the road, hurting everything round it.', 'chains', {
-          add: { dunk: ab(30, 5000, { kind: 'splash', radius: 70, color: 0xd8283a, shape: 'crater' }, 'Dunking Slam.', { name: 'Dunking Slam', dtype: 'blast', gesture: 'f', rider: { stun: 1000 } }) },
+        up('Shoulder Check', 1900, 'Adds Leap Slam: every few seconds he slams the road beside a husk, hurting and stunning everything round it.', 'chains', {
+          add: { slam: ab(30, 5000, { kind: 'splash', radius: 72, color: 0xd8283a, shape: 'crater' }, 'Leap Slam.', { name: 'Leap Slam', dtype: 'blast', gesture: 'f', rider: { stun: 1000 } }) },
         }),
-        up('No Mercy', 4600, 'Everything ×2. Uppercuts come twice as often.', 'gold-trim', {
-          mods: { '*': { damageMult: 2 }, uppercut: { cooldownMult: 0.5 } },
+        up('Combo King', 4600, 'Everything ×2. Sucker punches come twice as often.', 'gold-trim', {
+          mods: { '*': { damageMult: 2 }, sucker: { cooldownMult: 0.5 } },
         }),
-        up('Street King', 13500, 'Everything ×3.', 'crown', {
+        up('Undisputed', 13500, 'Everything ×3.', 'crown', {
           mods: { '*': { damageMult: 3 } },
         }),
       ]),
-      path('Whirlwind', 'Kicks and sugar storms', [
-        up('Whirlwind Kick', 220, 'Adds Whirlwind Kick: a spinning kick round the tower.', 'orbit', {
-          add: { kick: ab(5, 1400, { kind: 'nova', radius: 110, color: 0xff8fb8 }, 'Whirlwind Kick.', { name: 'Whirlwind Kick', dtype: 'blast', gesture: 'e' }) },
+      path('Scream', 'Pain let out on everyone near', [
+        up('Scream of Pain', 220, 'Adds a scream that hurts every husk round the tower.', 'orbit', {
+          add: { scream: ab(5, 1400, { kind: 'nova', radius: 115, color: 0xff2a2a }, 'Scream of Pain.', { name: 'Scream of Pain', dtype: 'magic', gesture: 'r' }) },
         }),
-        up('Wider Spin', 650, 'The kick reaches farther and hits harder.', 'motes', {
-          mods: { kick: { areaMult: 1.3, damageAdd: 3 } },
+        up('Louder', 650, 'The scream reaches farther and hits harder.', 'motes', {
+          mods: { scream: { areaMult: 1.3, damageAdd: 3 } },
         }),
-        up('Unceasing', 2200, 'ABILITY — Unceasing: the cane stalks fire sugar blasts all down the road, and every attack comes faster for a while.', 'horns', {
-          active: { name: 'Unceasing', desc: 'The tower attacks far faster for a while.', cooldown: 30000, cast: ab(0, 0, { kind: 'overclock', ms: 6000, fireRateMult: 2, damageMult: 1.3, color: 0xff2a2a }, 'Unceasing.', { name: 'Unceasing', gesture: 'q' }) },
+        up('Final Stand', 2200, 'ABILITY — Final Stand: consumed by pain, every attack comes much faster for a while.', 'horns', {
+          active: { name: 'Final Stand', desc: 'The tower attacks far faster for a while.', cooldown: 30000, cast: ab(0, 0, { kind: 'overclock', ms: 6000, fireRateMult: 2, damageMult: 1.3, color: 0xff2a2a }, 'Final Stand.', { name: 'Final Stand', gesture: 'q' }) },
         }),
-        up('Sugar Storm', 6000, 'Everything ×2.5. The stalks keep firing sugar onto the road.', 'bees', {
-          mods: { '*': { damageMult: 2.5 } },
-          add: { blasts: ab(6, 900, { kind: 'bolt', look: 'orb', color: 0xff8fb8, speed: 420, lob: true, splash: 40, splashMult: 0.6 }, 'Sugar blast.', { name: 'Sugar Blast', dtype: 'blast', gesture: 'q' }) },
+        up('Glutton for Pain', 6000, 'Everything ×2.5. Screams come more often.', 'bees', {
+          mods: { '*': { damageMult: 2.5 }, scream: { cooldownMult: 0.7 } },
         }),
-        up('Rainbow Rush', 15000, 'Everything ×3. Kicks come twice as often, and Unceasing lasts longer and burns hotter.', 'crown', {
-          mods: { '*': { damageMult: 3 }, kick: { cooldownMult: 0.5 } },
-          active: { name: 'Unceasing', desc: 'The tower attacks far faster and harder for a long while.', cooldown: 30000, cast: ab(0, 0, { kind: 'overclock', ms: 9000, fireRateMult: 2.5, damageMult: 1.6, color: 0xff2a2a }, 'Unceasing.', { name: 'Unceasing', gesture: 'q' }) },
+        up('Damnation', 15000, 'Everything ×3. Screams come twice as often, and Final Stand lasts longer and burns hotter.', 'crown', {
+          mods: { '*': { damageMult: 3 }, scream: { cooldownMult: 0.5 } },
+          active: { name: 'Final Stand', desc: 'The tower attacks far faster and harder for a long while.', cooldown: 30000, cast: ab(0, 0, { kind: 'overclock', ms: 9000, fireRateMult: 2.5, damageMult: 1.6, color: 0xff2a2a }, 'Final Stand.', { name: 'Final Stand', gesture: 'q' }) },
         }),
       ]),
-      path('Siphon', 'Sugar drawn out of them', [
-        up('Sugar Siphon', 240, 'Adds Sugar Siphon: a thrown vortex that slows what it hits.', 'crystals', {
-          add: { siphon: ab(7, 2200, { kind: 'bolt', look: 'orb', color: 0xd84c86, speed: 460, splash: 50, splashMult: 0.6 }, 'Sugar Siphon.', { name: 'Sugar Siphon', dtype: 'magic', gesture: 'r', rider: { slow: { mult: 0.55, ms: 2500 } } }) },
+      path('Amplifier', 'Pain planted in them', [
+        up('Pain Amplifier', 240, 'Adds Pain Amplifier: a kicked wave of red energy that slows what it hits.', 'crystals', {
+          add: { amp: ab(7, 2200, { kind: 'bolt', look: 'orb', color: 0xff5a4a, speed: 520, splash: 55, splashMult: 0.6 }, 'Pain Amplifier.', { name: 'Pain Amplifier', dtype: 'magic', gesture: 'e', rider: { slow: { mult: 0.55, ms: 2500 } } }) },
         }),
-        up('Long Throw', 700, 'The tower reaches farther, and the vortex blasts wider.', 'scope', {
+        up('Long Kick', 700, 'The tower reaches farther, and the wave blasts wider.', 'scope', {
           range: 1.3,
-          mods: { siphon: { areaMult: 1.3 } },
+          mods: { amp: { areaMult: 1.3 } },
         }),
-        up('Sugar Crash', 2100, 'Siphoned husks take more from everything.', 'eye', {
-          mods: { siphon: { rider: { weaken: { mult: 1.2, ms: 3000 } } } },
+        up('Amplified', 2100, 'Husks the wave hits take more from everything.', 'eye', {
+          mods: { amp: { rider: { weaken: { mult: 1.2, ms: 3000 } } } },
         }),
-        up('Grit', 5200, 'Everything ×2. Everything fires a little faster.', 'antenna', {
+        up('Endure', 5200, 'Everything ×2. Everything fires a little faster.', 'antenna', {
           mods: { '*': { damageMult: 2, cooldownMult: 0.85 } },
         }),
-        up('Undying', 14000, 'Everything ×3. The vortex slows harder.', 'crown', {
-          mods: { '*': { damageMult: 3 }, siphon: { rider: { slow: { mult: 0.4, ms: 3000 } } } },
+        up('World of Pain', 14000, 'Everything ×3. The wave slows harder.', 'crown', {
+          mods: { '*': { damageMult: 3 }, amp: { rider: { slow: { mult: 0.4, ms: 3000 } } } },
         }),
       ]),
     ],

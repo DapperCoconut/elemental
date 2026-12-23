@@ -258,7 +258,7 @@ const ivoryKing: ItemScriptFactory = (ctx) => {
 
 export const MIND_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_MONOCLE, name: 'Second-Sight Monocle', emoji: '🧐', kind: 'charm', price: 420, isle: ISLE,
+    id: CHARM_MONOCLE, name: 'Second-Sight Monocle', emoji: '🧐', kind: 'item', price: 420, isle: ISLE,
     flavor: 'A cracked violet lens on a gilt chain. Ouija\'s first, before she learnt to do it without. It still looks ahead.',
     script: CHARM_MONOCLE,
     scriptText: [
@@ -267,7 +267,7 @@ export const MIND_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_WATCH, name: 'Mesmer\'s Pocket Watch', emoji: '⏱️', kind: 'charm', price: 560, isle: ISLE,
+    id: CHARM_WATCH, name: 'Mesmer\'s Pocket Watch', emoji: '⏱️', kind: 'item', price: 560, isle: ISLE,
     flavor: 'Swoon\'s understudy watch. It ticks a little slower than it should, and you find yourself agreeing with it.',
     effect: { statusDurMult: 1.05 },
     script: CHARM_WATCH,
@@ -277,7 +277,7 @@ export const MIND_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_TEACUP, name: 'Levitas\'s Teacup', emoji: '🍵', kind: 'charm', price: 760, isle: ISLE,
+    id: CHARM_TEACUP, name: 'Levitas\'s Teacup', emoji: '🍵', kind: 'item', price: 760, isle: ISLE,
     flavor: 'Bone china with a red rose on the side. It has never once stayed on its saucer. Levitas gave up asking.',
     script: CHARM_TEACUP,
     scriptText: [
@@ -286,7 +286,7 @@ export const MIND_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_CHIP, name: 'Bluffer\'s Chip', emoji: '🎴', kind: 'charm', price: 980, isle: ISLE,
+    id: CHARM_CHIP, name: 'Bluffer\'s Chip', emoji: '🎴', kind: 'item', price: 980, isle: ISLE,
     flavor: 'A black chip with a white eye painted on it. Tell carried it twenty years. He never once looked at it.',
     effect: { dodgeChance: 0.03 },
     script: CHARM_CHIP,

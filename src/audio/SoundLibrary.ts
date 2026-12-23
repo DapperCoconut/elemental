@@ -141,6 +141,40 @@ export const SOUNDS: Record<string, SoundRecipe> = {
     ...stack(1318, 1.0, [1, 1.5, 2], { gain: 0.09, delay: 0.36, attack: 0.05, release: 0.6, reverb: 0.6 }),
   ], { minGap: 500, important: true }),
 
+  // ── Charms: stone, and a lot of it
+  'charm-lift': fx([
+    noise(0.12, { gain: 0.12, color: 'brown', filter: { type: 'bandpass', freq: 500, freqEnd: 1100 }, release: 0.08 }),
+    rise(150, 260, 0.16, { gain: 0.09, wave: 'sine', release: 0.1 }),
+  ], { minGap: 60 }),
+
+  'charm-slam': fx([
+    drop(150, 30, 0.62, { gain: 0.42, attack: 0.001, release: 0.4 }),
+    tone(62, 0.4, { wave: 'square', gain: 0.12, freqEnd: 28, attack: 0.001, release: 0.28, filter: { type: 'lowpass', freq: 420 } }),
+    noise(0.34, { gain: 0.34, color: 'brown', filter: { type: 'lowpass', freq: 2600, freqEnd: 160 }, release: 0.26 }),
+    noise(0.05, { gain: 0.2, color: 'white', filter: { type: 'highpass', freq: 2200 }, release: 0.04 }),
+    tone(1240, 0.7, { wave: 'sine', gain: 0.05, delay: 0.05, attack: 0.004, release: 0.6, reverb: 0.6 }),
+    noise(0.5, { gain: 0.05, color: 'pink', delay: 0.12, filter: { type: 'bandpass', freq: 1500, freqEnd: 500 }, release: 0.4 }),
+  ], { minGap: 60, important: true }),
+
+  'charm-pull': fx([
+    noise(0.07, { gain: 0.24, color: 'white', filter: { type: 'bandpass', freq: 1900, freqEnd: 700 }, release: 0.05 }),
+    drop(320, 110, 0.12, { gain: 0.2, attack: 0.001, release: 0.08 }),
+    noise(0.22, { gain: 0.1, color: 'brown', delay: 0.04, filter: { type: 'lowpass', freq: 900, freqEnd: 260 }, release: 0.16 }),
+  ], { minGap: 60 }),
+
+  'crest-ignite': fx([
+    drop(90, 38, 1.0, { gain: 0.26, release: 0.7 }),
+    noise(0.9, { gain: 0.12, color: 'pink', filter: { type: 'bandpass', freq: 400, freqEnd: 2600 }, attack: 0.18, release: 0.5 }),
+    ...stack(196, 1.5, [1, 1.5, 2, 3], { gain: 0.1, attack: 0.12, release: 1.1, reverb: 0.7 }),
+  ], { minGap: 400, important: true }),
+
+  'charm-ascend': fx([
+    rise(70, 420, 1.15, { gain: 0.14, wave: 'sawtooth', attack: 0.3, filter: { type: 'lowpass', freq: 300, freqEnd: 2600 } }),
+    drop(170, 28, 0.8, { gain: 0.42, delay: 1.2, attack: 0.001, release: 0.6 }),
+    noise(0.4, { gain: 0.26, delay: 1.2, color: 'brown', filter: { type: 'lowpass', freq: 3200, freqEnd: 200 }, release: 0.3 }),
+    ...stack(294, 1.8, [1, 1.5, 2, 2.5, 4], { gain: 0.1, delay: 1.2, attack: 0.01, release: 1.5, reverb: 0.8 }),
+  ], { minGap: 600, important: true }),
+
   'level-up': fx([
     ...arp(392, [0, 7, 12, 19, 24], 0.28, 0.07, { wave: 'triangle', gain: 0.16, reverb: 0.35 }),
     rise(120, 480, 0.5, { gain: 0.10, wave: 'sawtooth', filter: { type: 'lowpass', freq: 600, freqEnd: 3000 } }),
@@ -1011,6 +1045,28 @@ export const SOUNDS: Record<string, SoundRecipe> = {
     noise(0.7, { gain: 0.09, color: 'pink', filter: { type: 'bandpass', freq: 500, freqEnd: 1300, q: 1.1 }, attack: 0.3, release: 0.3 }),
     noise(0.9, { gain: 0.11, color: 'pink', filter: { type: 'bandpass', freq: 1100, freqEnd: 320, q: 0.9 }, attack: 0.2, release: 0.6, delay: 0.8 }),
   ], { minGap: 900 }),
+
+  // Haunt: a heavy security door slamming down its track — a grinding slide, then the iron boom.
+  'fear-door': fx([
+    noise(0.22, { gain: 0.12, color: 'brown', filter: { type: 'bandpass', freq: 900, freqEnd: 300, q: 1.2 }, attack: 0.01, release: 0.1 }),
+    drop(150, 42, 0.5, { wave: 'sine', gain: 0.3, delay: 0.18, attack: 0.002, release: 0.4 }),
+    ...stack(210, 0.5, [1, 1.53, 2.31], { gain: 0.06, delay: 0.18, attack: 0.001, release: 0.4, reverb: 0.5 }),
+  ], { minGap: 90 }),
+
+  // Something small and many-footed scrabbling in sheet metal.
+  'fear-vent': fx([
+    noise(0.05, { gain: 0.09, color: 'white', filter: { type: 'bandpass', freq: 2600, q: 3 }, attack: 0.001, release: 0.04 }),
+    noise(0.05, { gain: 0.07, color: 'white', filter: { type: 'bandpass', freq: 3400, q: 3 }, delay: 0.07, attack: 0.001, release: 0.04 }),
+    noise(0.05, { gain: 0.08, color: 'white', filter: { type: 'bandpass', freq: 2200, q: 3 }, delay: 0.13, attack: 0.001, release: 0.04 }),
+    tone(1400, 0.12, { wave: 'square', gain: 0.02, freqEnd: 1300, delay: 0.02, release: 0.08, reverb: 0.4 }),
+  ], { minGap: 120 }),
+
+  // A child's giggle down a corridor: two bright little rising notes, too much reverb.
+  'fear-giggle': fx([
+    rise(880, 1240, 0.09, { wave: 'triangle', gain: 0.07, release: 0.06, vibrato: { rate: 18, depth: 30 }, reverb: 0.7 }),
+    rise(930, 1320, 0.09, { wave: 'triangle', gain: 0.06, delay: 0.12, release: 0.06, vibrato: { rate: 18, depth: 30 }, reverb: 0.7 }),
+    rise(990, 1480, 0.12, { wave: 'triangle', gain: 0.05, delay: 0.24, release: 0.1, vibrato: { rate: 18, depth: 30 }, reverb: 0.75 }),
+  ], { minGap: 400 }),
 
   'heartbeat': fx([
     drop(90, 48, 0.16, { gain: 0.2, release: 0.12 }),

@@ -4,7 +4,7 @@ import { ProjectileRegistry, RegisteredProjectile } from '../../combat/Projectil
 import { SummonPurgeTarget } from '../../combat/SummonPurge';
 import { graftBoost, graftDamageMult, graftStacks, GRAFT_MAX_STACKS, type SummonGraftTarget } from '../../combat/SummonGraft';
 import { FormRevertTarget } from '../../combat/FormRevert';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import { Sfx } from '../../audio';
@@ -648,10 +648,11 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
   // ── Slam and shards ───────────────────────────────────────────────────────
 
   private slam(owner: ClayOwner, x: number, y: number, stunMs: number): void {
-    this.fx(owner).slamShock(x, y, SLAM_RADIUS, 13, this.mastered(owner));
+    const slamR = splashOf(this.fighter(owner), SLAM_RADIUS);
+    this.fx(owner).slamShock(x, y, slamR, 13, this.mastered(owner));
     this.api.scene.cameras.main.shake(140, 0.005);
     for (const t of this.targets(owner)) {
-      if (Phaser.Math.Distance.Between(x, y, t.x, t.y) > SLAM_RADIUS) continue;
+      if (Phaser.Math.Distance.Between(x, y, t.x, t.y) > slamR) continue;
       this.hit(owner, t, SLAM_DAMAGE, this, x, y, false, true);
       if (stunMs > 0 && t.hp > 0) {
         t.applyDisarm(stunMs);
@@ -1231,7 +1232,7 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
     const frenzy = s.fused && this.up(owner, 'q') ? 1 + (FUSE_HITS - s.hitsLeft) * FRENZY_SPEED : 1;
     let m = s.fused ? FUSE_SPEED_MULT * frenzy : 1;
     const other: ClayOwner = owner === 'player' ? 'npc' : 'player';
-    if (this.puddles.some((p) => p.owner === other && Phaser.Math.Distance.Between(p.x, p.y, f.x, f.y) <= PUDDLE_RADIUS)) m *= PUDDLE_SLOW;
+    if (this.puddles.some((p) => p.owner === other && Phaser.Math.Distance.Between(p.x, p.y, f.x, f.y) <= splashOf(this.fighter(other), PUDDLE_RADIUS))) m *= PUDDLE_SLOW;
     return m;
   }
   getPlayerSpeedMult(): number { return this.speedMult('player'); }
@@ -1249,7 +1250,7 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
     ground.clear(); golemG.clear(); air.clear(); hud.clear();
     const t = this.t;
 
-    for (const p of this.puddles) drawClayPuddle(ground, this.tint(p.owner), p.x, p.y, PUDDLE_RADIUS, t, Phaser.Math.Clamp((p.until - time) / 900, 0, 1), p.seed);
+    for (const p of this.puddles) drawClayPuddle(ground, this.tint(p.owner), p.x, p.y, splashOf(this.fighter(p.owner), PUDDLE_RADIUS), t, Phaser.Math.Clamp((p.until - time) / 900, 0, 1), p.seed);
 
     for (const owner of ['player', 'npc'] as ClayOwner[]) {
       if (!this.isClay(owner)) continue;

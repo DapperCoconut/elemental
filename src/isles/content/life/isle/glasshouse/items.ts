@@ -199,13 +199,13 @@ export const GLASSHOUSE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-graft-twine', name: 'Graft Twine', emoji: '🧶', kind: 'charm', isle: 'life', sell: 170,
+    id: 'charm-graft-twine', name: 'Graft Twine', emoji: '🧶', kind: 'item', isle: 'life', sell: 170,
     flavor: 'A hank of raffia from the west garden of the maze. It has been tied round a great many wrists.',
     script: 'charm-graft-twine',
     scriptText: ['Hit within 260px of the foe: you are tied for 3s. Every hit you deal while tied heals you 3.'],
   },
   {
-    id: 'charm-cloche', name: 'Bell Cloche', emoji: '🔔', kind: 'charm', isle: 'life', sell: 190,
+    id: 'charm-cloche', name: 'Bell Cloche', emoji: '🔔', kind: 'item', isle: 'life', sell: 190,
     flavor: 'Off the Nursery bench. It kept a seedling warm through four frosts, and the seedling was a person.',
     script: 'charm-cloche', effect: { regenPerSecond: 0.2 },
     scriptText: ['Stand still 1.2s: a cloche lowers (2 HP/s). The first hit under it shatters it and is healed back (max 20).'],

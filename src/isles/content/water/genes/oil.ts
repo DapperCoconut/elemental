@@ -80,12 +80,12 @@ export const OIL_GENE_TREE: GeneTree = {
     /** Field Generator: setting a generator down throws its field over you first. */
     gene({
       id: 'gene-oil-field-generator', name: 'Field Generator', tier: 1, col: 2, needs: ['gene-oil-hex-plating'],
-      text: 'Shield Generator casts give 5 shield HP',
+      text: 'Shredder casts give 5 shield HP',
       maxLevel: 4, cost: linear(5, 3),
       grant: cast('f', (lv) => ({ shield: flat(5)(lv) })),
       mastery: {
         name: 'Overcharge', cost: 14,
-        text: 'Shield Generator casts shave 1s off every other cooldown',
+        text: 'Shredder casts shave 1s off every other cooldown',
         grant: onCast('f', { refundOthers: 1000 }),
       },
     }),

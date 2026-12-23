@@ -11,11 +11,8 @@ export function updateArenaHud(arena: ArenaScene, time: number, delta: number): 
   arena.trayFx?.update(time);
 
   for (const entry of arena.abilityBars) {
-    // Creation's Build Mode borrows all five slots for a second loadout with its own
-    // timers, so it gets first refusal on every card before the per-ability chain below.
-    // Registered kits likewise own their cards' fill when they return a ratio.
-    const buildRatio = (arena.playerIs('creation')
-      ? arena.creationKit.buildModeBarRatio(entry.abilityId, time) : null) ?? arena.kits.barRatio(entry.abilityId, time);
+    // Registered kits own their cards' fill when they return a ratio.
+    const buildRatio = arena.kits.barRatio(entry.abilityId, time);
     if (buildRatio !== null) {
       entry.fill.setSize(entry.maxWidth * buildRatio, entry.fill.height);
     } else if (entry.abilityId === 'heatwave') {
@@ -26,16 +23,8 @@ export function updateArenaHud(arena: ArenaScene, time: number, delta: number): 
       entry.fill.setSize(entry.maxWidth * arena.oilKit.getTurretCooldownRatio(time), entry.fill.height);
     } else if (entry.abilityId === 'reap') {
       entry.fill.setSize(entry.maxWidth * arena.lifeKit.getReapCooldownRatio(time), entry.fill.height);
-    } else if (entry.abilityId === 'dust-screen') {
-      entry.fill.setSize(entry.maxWidth * arena.earthKit.getDustScreenCooldownRatio(time), entry.fill.height);
-    } else if (entry.abilityId === 'shadow-beacon') {
-      entry.fill.setSize(entry.maxWidth * arena.shadowKit.getShadowBeaconCooldownRatio(time), entry.fill.height);
     } else if (entry.abilityId === 'curling-bomb') {
       entry.fill.setSize(entry.maxWidth * arena.iceKit.getCurlingBombCooldownRatio(time), entry.fill.height);
-    } else if (entry.abilityId === 'kinetic-bomb') {
-      entry.fill.setSize(entry.maxWidth * arena.electricityKit.getKineticBombCooldownRatio(time), entry.fill.height);
-    } else if (entry.abilityId === 'starfall') {
-      entry.fill.setSize(entry.maxWidth * arena.gravityKit.getStarfallCooldownRatio(time), entry.fill.height);
     } else if (entry.abilityId === 'crystal-shredder') {
       entry.fill.setSize(entry.maxWidth * arena.crystalKit.getShredderCooldownRatio(time), entry.fill.height);
     } else if (entry.abilityId === 'steel-shield') {
@@ -61,8 +50,6 @@ export function updateArenaHud(arena: ArenaScene, time: number, delta: number): 
       entry.fill.setSize(entry.maxWidth * arena.lightKit.getKebabCooldownRatio(time), entry.fill.height);
     } else if (entry.abilityId === 'grave-mistake') {
       entry.fill.setSize(entry.maxWidth * arena.soulKit.getGraveMistakeCooldownRatio(time), entry.fill.height);
-    } else if (entry.abilityId === 'mortar-command') {
-      entry.fill.setSize(entry.maxWidth * arena.creationKit.getMortarCooldownRatio(time), entry.fill.height);
     } else if (entry.abilityId === 'atom-nhilego') {
       entry.fill.setSize(entry.maxWidth * arena.rubberKit.getAtomNhilegoCooldownRatio(time), entry.fill.height);
     } else if (entry.abilityId === 'plague-pal') {
@@ -133,17 +120,10 @@ export function updateArenaHud(arena: ArenaScene, time: number, delta: number): 
     } else if (entry.abilityId.startsWith('marrow-')) {
       // F is a strike until Dendricles arms it, and the kit decides what every card is showing.
       entry.fill.setSize(entry.maxWidth * arena.marrowKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-    } else if (entry.abilityId === 'wax-smoke-out') {
-      // Wax Mastery: a held smoker, so the card is what is left in it.
-      entry.fill.setSize(entry.maxWidth * arena.waxKit.getSmokeRatio(), entry.fill.height);
     } else if (entry.abilityId.startsWith('death-') || entry.abilityId === 'delay-the-inevitable') {
       // A blade being held out, the ten seconds of a deal and the mastery's eight all outlast
       // their own cooldowns, so the kit decides what those cards are counting.
       entry.fill.setSize(entry.maxWidth * arena.deathKit.getBarRatio(entry.abilityId, time), entry.fill.height);
-    } else if (entry.abilityId.startsWith('depths-') || entry.abilityId === 'release-the-kraken') {
-      // The line coming in, the drowning clock, the shark's eight seconds and the kraken's
-      // twenty-five all outlast their own cooldowns, so the kit decides what these count.
-      entry.fill.setSize(entry.maxWidth * arena.depthsKit.getBarRatio(entry.abilityId, time), entry.fill.height);
     } else if (entry.abilityId.startsWith('passion-')) {
       // Devotion: a held sermon, two bottles of holy water and the chariot's wind-up.
       entry.fill.setSize(entry.maxWidth * arena.passionKit.getBarRatio(entry.abilityId, time), entry.fill.height);
@@ -190,12 +170,6 @@ export function updateArenaHud(arena: ArenaScene, time: number, delta: number): 
     } else if (entry.abilityId === 'tornado-blade' && arena.airKit.isBladeActive('player')) {
       // Likewise the Blade: the card is the stamina it is spinning on.
       entry.fill.setSize(entry.maxWidth * arena.airKit.getBladeRatio(), entry.fill.height);
-    } else if (entry.abilityId === 'grav-bomb') {
-      if (arena.gravityKit.isGravBombHolding()) {
-        entry.fill.setSize(entry.maxWidth * arena.player.chargeRatio, entry.fill.height);
-      } else {
-        entry.fill.setSize(entry.maxWidth * arena.player.getCooldownRatio('grav-bomb'), entry.fill.height);
-      }
     } else {
       entry.fill.setSize(entry.maxWidth * arena.player.getCooldownRatio(entry.abilityId, entry.ability), entry.fill.height);
     }

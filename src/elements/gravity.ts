@@ -1,60 +1,58 @@
 import { Element } from './Element';
 import { Ability, CastContext } from './Ability';
+import { ownerOf } from './kits/KitModule';
+import type { GravityKit } from './kits/GravityKit';
 
-const spaceSlash: Ability = {
-  id: 'space-slash',
-  name: 'Space Slash',
-  description: 'Drag: purple slash along drag path, deals damage + directional knockback 0.5s later. Tap: drops a meteor shadow at cursor (1.5s delay). 0.5s CD.',
+/**
+ * Gravity (revamped 2026-12-18). Every cast hands off to `GravityKit` (a registered kit); the
+ * passive Natural Field, the tension bar and Cataclysm's placement all live there.
+ */
+const kit = (ctx: CastContext): GravityKit => ctx.kit<GravityKit>('gravity');
+
+const meteor: Ability = {
+  id: 'grav-meteor',
+  name: 'Meteor',
+  description: 'Click: call a meteor down on the cursor. It falls for 2.2s, then hits hard in a small circle. 0.8s CD.',
   displayKey: 'Click',
-  cooldown: 500,
-  cast(ctx: CastContext) {
-    // NPC path: coin-flip between slash (caster→target direction) and single meteor shadow
-    if (Math.random() < 0.5) {
-      ctx.gravitySlash(ctx.casterX, ctx.casterY, ctx.targetX, ctx.targetY);
-    } else {
-      ctx.gravityMeteorShadow(ctx.targetX, ctx.targetY);
-    }
-  },
+  cooldown: 800,
+  cast(ctx: CastContext) { kit(ctx).doMeteor(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const meteorRain: Ability = {
-  id: 'meteor-rain',
-  name: 'Meteor Rain',
-  description: 'Hold E + click to place up to 5 meteor shadows (released on key-up). Tap E to replay the last pattern centred on the cursor. 5s CD on replay.',
+const crumple: Ability = {
+  id: 'grav-crumple',
+  name: 'Crumple',
+  description: 'A blast of gravity at the cursor. Enemies hit are flattened and slowed; your meteors still in the air there shatter into 5 fast shards. 6s CD.',
   displayKey: 'E',
-  cooldown: 5000,
-  cast(ctx: CastContext) {
-    // NPC path: spawn a cluster of 4 shadows around the target
-    ctx.gravityMeteorRainNpcBurst(ctx.targetX, ctx.targetY);
-  },
+  cooldown: 6000,
+  cast(ctx: CastContext) { kit(ctx).doCrumple(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const spaceSlam: Ability = {
-  id: 'space-slam',
-  name: 'Space Slam',
-  description: 'Slam the enemy straight into the floor. 5s CD.',
+const slam: Ability = {
+  id: 'grav-slam',
+  name: 'Gravity Slam',
+  description: 'The enemy is slammed the way you next move, into the wall. Everything orbiting in your field is fired the same way. 7s CD.',
   displayKey: 'R',
-  cooldown: 5000,
-  cast(ctx: CastContext) { ctx.gravitySpaceSlam(); },
+  cooldown: 7000,
+  cast(ctx: CastContext) { kit(ctx).doSlam(ownerOf(ctx)); },
 };
 
-const gravBomb: Ability = {
-  id: 'grav-bomb',
-  name: 'Grav Bomb',
-  description: 'Tap/short hold: vortex pulls enemy to cursor if within range. Hold 2s+: charges gravity bomb — release for an explosion. 5s CD.',
+const handicap: Ability = {
+  id: 'grav-handicap',
+  name: 'Handicap',
+  description: 'Hang a gravity weight on yourself (up to 3): slower moves and cooldowns, but tension builds. Dodging drops them all. 1.2s CD.',
   displayKey: 'F',
-  cooldown: 5000,
-  cast(ctx: CastContext) { ctx.gravityGravBombSnap(ctx.targetX, ctx.targetY); },
+  cooldown: 1200,
+  cast(ctx: CastContext) { kit(ctx).doHandicap(ownerOf(ctx)); },
 };
 
-const lunarLanding: Ability = {
-  id: 'lunar-landing',
-  name: 'Lunar Landing',
-  description: 'Giant shadow covers the stage. After 3s a colossal meteor falls, dealing huge damage and leaving 20 fire puddles. 50s CD.',
+const cataclysm: Ability = {
+  id: 'grav-cataclysm',
+  name: 'Cataclysm',
+  description: 'At full tension: spend it placing meteors (Click to place, scroll to size them), then they all fall at once.',
   displayKey: 'Q',
   isUltimate: true,
-  cooldown: 50000,
-  cast(ctx: CastContext) { ctx.gravityLunarLanding(); },
+  cooldown: 1500,
+  cast(ctx: CastContext) { kit(ctx).doCataclysm(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
 export const gravityElement: Element = {
@@ -62,5 +60,5 @@ export const gravityElement: Element = {
   name: 'Gravity',
   color: 0x8844cc,
   emoji: '🌌',
-  abilities: [spaceSlash, meteorRain, spaceSlam, gravBomb, lunarLanding],
+  abilities: [meteor, crumple, slam, handicap, cataclysm],
 };

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import { Projectile } from '../../combat/Projectile';
 import { CustomStatus } from './StatusHudKit';
@@ -578,7 +578,7 @@ export class RubberKit {
     this.npcNhilegoHits = 0;
 
     // Fireball Sling
-    if (this.fireballFlight) { player.sizeMult = 1; player.applySizeMult(); }
+    if (this.fireballFlight) { player.sizeMult = 1; if (player.body) player.applySizeMult(); }
     this.fireballFlight = false;
     this.fireballSize = 1;
     this.fireballTrailAccum = 0;
@@ -613,7 +613,7 @@ export class RubberKit {
     this.bazookas = [];
     this.slingBouncesLeft = 0;
     this.freeAnchor = null;
-    if (this.playerBallActive) { player.sizeMult = 1; player.applySizeMult(); player.clearTint(); }
+    if (this.playerBallActive) { player.sizeMult = 1; if (player.body) player.applySizeMult(); player.clearTint(); }
     this.playerBallActive = false;
     this.playerBallVx = 0; this.playerBallVy = 0; this.playerBallLastHitAt = 0;
   }
@@ -931,7 +931,7 @@ export class RubberKit {
       this.npcFireDotTickAccum += delta;
       if (this.npcFireDotTickAccum >= 500) {
         this.npcFireDotTickAccum -= 500;
-        npc.takeDamage(2);
+        npc.takeDamage(2, { dot: true });
         this.arena.spawnHitFlash(npc.x, npc.y, RUBBER.ember);
       }
     } else {
@@ -1256,7 +1256,7 @@ export class RubberKit {
   // ── Public: NPC fire DOT extension (called from ArenaScene.applyProjectileToNpc) ──
 
   applyNpcFireDot(durationMs: number): void {
-    this.npcFireDotUntil = Math.max(this.npcFireDotUntil, this.arena.scene.time.now + durationMs);
+    this.npcFireDotUntil = Math.max(this.npcFireDotUntil, this.arena.scene.time.now + durationMs * this.arena.npc.statusDurMult);
   }
 
   // ── Private helpers ───────────────────────────────────────────────────────
@@ -2450,11 +2450,12 @@ export class RubberKit {
 
   /** Vulcanization 75%+: the anchor spits a ring of fire at whatever is stood near it. */
   private pulseAnchorFire(x: number, y: number): void {
-    this.pfx.heatBurst(x, y, VULC_FIRE_ANCHOR_RADIUS * 0.7);
-    this.pfx.boing(x, y, 12, VULC_FIRE_ANCHOR_RADIUS, RUBBER.flame, 420, 6, 6);
+    const r = splashOf(this.arena.player, VULC_FIRE_ANCHOR_RADIUS);
+    this.pfx.heatBurst(x, y, r * 0.7);
+    this.pfx.boing(x, y, 12, r, RUBBER.flame, 420, 6, 6);
     for (const t of this.aoeTargets('player')) {
       if (!t.active || t.hp <= 0) continue;
-      if (Phaser.Math.Distance.Between(x, y, t.x, t.y) > VULC_FIRE_ANCHOR_RADIUS) continue;
+      if (Phaser.Math.Distance.Between(x, y, t.x, t.y) > r) continue;
       t.takeDamage(VULC_FIRE_ANCHOR_DMG);
       this.applyFireDot(t);
       this.arena.spawnHitFlash(t.x, t.y, RUBBER.flame);
@@ -2510,7 +2511,7 @@ export class RubberKit {
   /** Open the next collapse zone somewhere in the arena, fused for 3 seconds. */
   private spawnNhilegoShadow(owner: 'player' | 'npc', time: number): void {
     const { width, height } = this.arena;
-    const radius = owner === 'player' ? this.playerNhilegoRadius : this.npcNhilegoRadius;
+    const radius = splashOf(this.fighter(owner), owner === 'player' ? this.playerNhilegoRadius : this.npcNhilegoRadius);
     const pad = 100;
     const x = pad + Math.random() * Math.max(1, width - pad * 2);
     const y = pad + Math.random() * Math.max(1, height - pad * 2);

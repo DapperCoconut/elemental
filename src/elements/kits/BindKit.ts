@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import { Sfx } from '../../audio';
@@ -1792,9 +1792,9 @@ export class BindKit {
       const d = this.dist(sh.x, sh.y, sh.tx, sh.ty);
       if (d <= GOD_SHARD_SPEED * dt + 4) {
         this.shards.splice(i, 1);
-        this.fx(sh.owner).shardBurst(sh.tx, sh.ty, sh.turned);
+        this.fx(sh.owner).shardBurst(sh.tx, sh.ty, sh.turned, 16, splashOf(this.fighter(sh.owner), 1));
         for (const t of this.godVictims(sh.owner, sh.turned)) {
-          if (this.dist(sh.tx, sh.ty, t.x, t.y) > GOD_SHARD_BLAST_R) continue;
+          if (this.dist(sh.tx, sh.ty, t.x, t.y) > splashOf(this.fighter(sh.owner), GOD_SHARD_BLAST_R)) continue;
           this.godHurt(sh.owner, t, GOD_SHARD_DAMAGE, sh.turned, BND.gold);
         }
         continue;
@@ -1807,11 +1807,11 @@ export class BindKit {
       const m = this.marks[i];
       if (this.now < m.landsAt) continue;
       this.marks.splice(i, 1);
-      this.fx(m.owner).darkBlast(m.x, m.y, GOD_BLAST_R);
+      this.fx(m.owner).darkBlast(m.x, m.y, splashOf(this.fighter(m.owner), GOD_BLAST_R));
       this.api.scene.cameras.main.shake(260, 0.009);
       Sfx.playAt('black-hole', m.x, { rate: 0.85, volume: 0.9 });
       for (const t of this.godVictims(m.owner, m.turned)) {
-        if (this.dist(m.x, m.y, t.x, t.y) > GOD_BLAST_R) continue;
+        if (this.dist(m.x, m.y, t.x, t.y) > splashOf(this.fighter(m.owner), GOD_BLAST_R)) continue;
         this.godHurt(m.owner, t, GOD_BLAST_DAMAGE, m.turned, BND.iris);
       }
     }
@@ -2142,7 +2142,7 @@ export class BindKit {
     }
     for (const m of this.marks) {
       const k = Phaser.Math.Clamp(1 - (m.landsAt - this.now) / GOD_BLAST_TELL_MS, 0, 1);
-      darkMark(g, this.col(m.owner), m.x, m.y, GOD_BLAST_R, 0.95, k, this.vizT);
+      darkMark(g, this.col(m.owner), m.x, m.y, splashOf(this.fighter(m.owner), GOD_BLAST_R), 0.95, k, this.vizT);
     }
     // A revenant's wind-up: the line it is about to run, burning in.
     for (const r of this.revenants) {

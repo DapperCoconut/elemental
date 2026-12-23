@@ -258,28 +258,28 @@ const linstock: ItemScriptFactory = (ctx: ItemScriptCtx): ItemScript => {
 
 export const POWDER_ITEMS: IsleItemDef[] = [
   {
-    id: 'powder-slow-match', name: 'Slow-Match Coil', emoji: '🪢', kind: 'charm', price: 180, isle: 'fire',
+    id: 'powder-slow-match', name: 'Slow-Match Coil', emoji: '🪢', kind: 'item', price: 180, isle: 'fire',
     flavor: 'A coil of cord soaked in saltpetre. It burns an inch a minute and never, ever goes out.',
     effect: { statusDurMult: 1.1 },
     script: 'powder-slow-match',
     scriptText: ['Each hit you land ties a smouldering wick onto the foe (max 5).', 'Stop hitting for 2.4s and every wick pops for 3 damage.'],
   },
   {
-    id: 'powder-ramrod', name: "Gunner's Ramrod", emoji: '🦯', kind: 'charm', price: 260, isle: 'fire',
+    id: 'powder-ramrod', name: "Gunner's Ramrod", emoji: '🦯', kind: 'item', price: 260, isle: 'fire',
     flavor: 'Brass-tipped hickory. Sponge, load, ram, fire — the drill is older than the King.',
     effect: { cooldownMult: 0.97 },
     script: 'powder-ramrod',
     scriptText: ['Every 4th ability you cast is double-shotted: +35% damage for 2.2s.'],
   },
   {
-    id: 'powder-sandbag', name: 'Sandbag Charm', emoji: '🧱', kind: 'charm', price: 220, isle: 'fire',
+    id: 'powder-sandbag', name: 'Sandbag Charm', emoji: '🧱', kind: 'item', price: 220, isle: 'fire',
     flavor: 'A thumb-sized sandbag on a lanyard. Sappers swear by it. Sappers swear by most things.',
     effect: { maxHp: 10 },
     script: 'powder-sandbag',
     scriptText: ['Stand still for 0.8s to dig in.', 'While dug in, 40% of every hit you take is healed back.'],
   },
   {
-    id: 'powder-flare', name: 'Signal Flare', emoji: '🎆', kind: 'charm', price: 380, isle: 'fire',
+    id: 'powder-flare', name: 'Signal Flare', emoji: '🎆', kind: 'item', price: 380, isle: 'fire',
     flavor: 'Red for "fire on my mark". Corporal Lanyard insists you learn the other colours. You do not.',
     effect: { critChance: 0.03 },
     script: 'powder-flare',

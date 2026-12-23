@@ -293,7 +293,7 @@ const carpInTheCoals: ItemScriptFactory = (ctx) => {
 
 export const STONEHOLD_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_MARBLE, name: 'Cobb\'s Marble', emoji: '🪨', kind: 'charm', price: 380, isle: ISLE,
+    id: CHARM_MARBLE, name: 'Cobb\'s Marble', emoji: '🪨', kind: 'item', price: 380, isle: ISLE,
     flavor: 'A ball of granite the size of a plum, chipped off his great stone and rolled round in a barrel till it was perfect.',
     script: CHARM_MARBLE,
     scriptText: [
@@ -302,7 +302,7 @@ export const STONEHOLD_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_COUNTERWEIGHT, name: 'Ballast\'s Counterweight', emoji: '⚖️', kind: 'charm', price: 260, isle: ISLE,
+    id: CHARM_COUNTERWEIGHT, name: 'Ballast\'s Counterweight', emoji: '⚖️', kind: 'item', price: 260, isle: ISLE,
     flavor: 'A brass tithe-weight with a hole bored through it. Short-weight. Dunstan says he found it. Dunstan finds a lot.',
     effect: { maxHp: 4 },
     script: CHARM_COUNTERWEIGHT,
@@ -312,7 +312,7 @@ export const STONEHOLD_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_HAZEL, name: 'Dowser\'s Hazel Rod', emoji: '🌿', kind: 'charm', price: 560, isle: ISLE,
+    id: CHARM_HAZEL, name: 'Dowser\'s Hazel Rod', emoji: '🌿', kind: 'item', price: 560, isle: ISLE,
     flavor: 'A forked twig of hazel, cut on the menhir avenue at dawn. It twitches near standing stones. And near trouble.',
     script: CHARM_HAZEL,
     scriptText: [
@@ -321,7 +321,7 @@ export const STONEHOLD_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_PLINTH, name: 'Basalt Plinth', emoji: '⬢', kind: 'charm', price: 760, isle: ISLE,
+    id: CHARM_PLINTH, name: 'Basalt Plinth', emoji: '⬢', kind: 'item', price: 760, isle: ISLE,
     flavor: 'A six-sided chip of the causeway, warm to the touch. Fingal says they find their way back to the ground.',
     effect: { damageTakenMult: 0.97 },
     script: CHARM_PLINTH,

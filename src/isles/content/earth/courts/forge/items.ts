@@ -270,7 +270,7 @@ const hammerhead: ItemScriptFactory = (ctx) => {
 
 export const FORGE_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_SPIKE, name: 'Railhand\'s Spike', emoji: '🛤️', kind: 'charm', price: 290, isle: ISLE,
+    id: CHARM_SPIKE, name: 'Railhand\'s Spike', emoji: '🛤️', kind: 'item', price: 290, isle: ISLE,
     flavor: 'A rail spike with a cart wheel scratched on its head. Tilda\'s gang drive them for luck. This one wasn\'t driven.',
     script: CHARM_SPIKE,
     scriptText: [
@@ -279,7 +279,7 @@ export const FORGE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_BELLOWS, name: 'Pocket Bellows', emoji: '🪗', kind: 'charm', price: 440, isle: ISLE,
+    id: CHARM_BELLOWS, name: 'Pocket Bellows', emoji: '🪗', kind: 'item', price: 440, isle: ISLE,
     flavor: 'A bellows no bigger than a purse, for lighting a pipe off a forge. Fenwick\'s, from before his eyebrows went.',
     script: CHARM_BELLOWS,
     scriptText: [
@@ -288,7 +288,7 @@ export const FORGE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_FLASK, name: 'Quench Flask', emoji: '🧪', kind: 'charm', price: 610, isle: ISLE,
+    id: CHARM_FLASK, name: 'Quench Flask', emoji: '🧪', kind: 'item', price: 610, isle: ISLE,
     flavor: 'A stoppered iron flask of quench water from Hild\'s pond. It is always warm. Nobody knows why.',
     effect: { damageTakenMult: 0.97 },
     script: CHARM_FLASK,
@@ -298,7 +298,7 @@ export const FORGE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_BELL, name: 'Anvil Bell', emoji: '🔔', kind: 'charm', price: 860, isle: ISLE,
+    id: CHARM_BELL, name: 'Anvil Bell', emoji: '🔔', kind: 'item', price: 860, isle: ISLE,
     flavor: 'A tiny bronze bell cast in the pit from a name-bell\'s off-cuts. Osric says it rings the Long Heat. It rings.',
     effect: { maxHp: 6 },
     script: CHARM_BELL,

@@ -24,7 +24,7 @@ const soulGrave: Ability = {
   name: 'Grave',
   description: 'Plant a headstone at the cursor. Every 5s it spits out a weak, ordinary zombie that hunts YOU — burn your own zombies down with the Lantern to feed the corpse queue. A grave holds its spawn while you already have 3 bodies standing. Graves never expire and are never capped, so don\'t plant too many.',
   displayKey: 'R',
-  cooldown: 500,
+  cooldown: 50,
   cast(ctx: CastContext) { ctx.soulGrave(ctx.targetX, ctx.targetY); },
 };
 

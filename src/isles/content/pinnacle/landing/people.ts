@@ -438,7 +438,7 @@ export const PIN_LANDING_NPCS: NpcDef[] = [
       },
       {
         lines: [
-          'Quartermaster. Ten isles packed this camp and I wrote down every crate. Charms are dear. They are worth it.',
+          'Quartermaster. Ten isles packed this camp and I wrote down every crate. Items are dear. They are worth it.',
           'The Muster Roll, the Second Oar, a Splinter of Shell, the Tally Chalk. Made for the climb and nothing else.',
           'Food at the counter too. Real food, not trail rations. Nobody climbs that thing on hardtack alone.',
         ],

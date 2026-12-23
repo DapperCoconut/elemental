@@ -362,15 +362,15 @@ export const BATCH2_TOWERS: Record<string, TowerDef> = {
     signature: { name: 'Meteor Siege', desc: 'Long-range artillery. Set a target point, or it shells the strongest husk.' },
     traits: {},
     attacks: {
-      rock: ab(90, 1400, { kind: 'bolt', color: 0x8844cc, speed: 520, lob: true, splash: 45 }, 'Drops a rock out of the sky.', { name: 'Space Slash' }),
+      rock: ab(90, 1400, { kind: 'bolt', color: 0x8844cc, speed: 520, lob: true, splash: 45 }, 'Drops a rock out of the sky.', { name: 'Meteor' }),
     },
     paths: [
       path('Meteorologist', 'Bigger rocks, then the moon', [
         up('Heavier Rocks', 300, 'Rocks hit +30 with 30% wider craters.', 'bricks', {
           mods: { rock: { damageAdd: 30, areaMult: 1.3 } },
         }),
-        up('Meteor Rain', 600, 'Adds a meteor that lands on the target 0.9s later.', 'star', {
-          add: { meteor: ab(110, 3000, { kind: 'splash', radius: 70, color: 0xaa66ff, delayMs: 900, shape: 'meteor' }, 'A meteor lands 0.9s later.', { name: 'Meteor Rain', gesture: 'e' }) },
+        up('Meteor Shards', 600, 'Adds a shattered meteor that lands on the target 0.9s later.', 'star', {
+          add: { meteor: ab(110, 3000, { kind: 'splash', radius: 70, color: 0xaa66ff, delayMs: 900, shape: 'meteor' }, 'A shattered meteor lands 0.9s later.', { name: 'Crumple', gesture: 'e' }) },
         }),
         up('Comet Tail', 2000, 'All hits ×1.8 and set husks burning.', 'flame', {
           mods: { '*': { damageMult: 1.8, rider: { burn: 3000 } } },
@@ -387,8 +387,8 @@ export const BATCH2_TOWERS: Record<string, TowerDef> = {
         up('Gravity Well', 250, 'Adds a well on the road that drags husks back toward the breach.', 'orbit', {
           add: { well: ab(10, 6000, { kind: 'zone', radius: 80, ms: 2500, color: 0x6633aa, shape: 'rune', pull: 70 }, 'A well that drags husks backward.', { name: 'Gravity Well', gesture: 'r' }) },
         }),
-        up('Grav Bomb', 550, 'Adds a bomb that lifts the pack helpless for 0.8s and pulls flyers down.', 'orbit', {
-          add: { lift: ab(25, 7000, { kind: 'splash', radius: 100, color: 0xcc99ff, shape: 'ring' }, 'Lifts the pack off the road.', { name: 'Grav Bomb', rider: { stun: 800, ground: 3000 }, gesture: 'f' }) },
+        up('Gravity Slam', 550, 'Adds a slam that pins the pack helpless for 0.8s and pulls flyers down.', 'orbit', {
+          add: { lift: ab(25, 7000, { kind: 'splash', radius: 100, color: 0xcc99ff, shape: 'ring' }, 'Flattens the pack on the road.', { name: 'Gravity Slam', rider: { stun: 800, ground: 3000 }, gesture: 'r' }) },
         }),
         up('Singularity', 2000, 'ABILITY — Singularity: a 160px hole on the lead husk drags everything back for 5s. Wider wells.', 'moon', {
           mods: { well: { areaMult: 1.3 } },
@@ -429,10 +429,10 @@ export const BATCH2_TOWERS: Record<string, TowerDef> = {
   creation: {
     cost: 280, range: 180, role: 'summoner', body: { kind: 'ground' },
     blurb: 'Engineer. Builds turrets around itself and walls across the road.',
-    signature: { name: 'Workshop', desc: 'Throws daggers in a fan of three.' },
+    signature: { name: 'Workshop', desc: 'Fires rockets in a fan of three.' },
     traits: {},
     attacks: {
-      spray: ab(6, 400, { kind: 'bolt', look: 'dart', color: 0xcc6622, speed: 620, count: 3, spread: 0.4 }, 'Dagger Spray: a fan of three.', { name: 'Dagger Spray' }),
+      spray: ab(6, 400, { kind: 'bolt', look: 'dart', color: 0xcc6622, speed: 620, count: 3, spread: 0.4 }, 'Rocket Spray: a fan of three.', { name: 'Rocket Spray' }),
     },
     paths: [
       path('Workshop', 'Turrets, then a factory of them', [
@@ -504,7 +504,7 @@ export const BATCH2_TOWERS: Record<string, TowerDef> = {
     signature: { name: 'Conductor', desc: 'Arcs leap husk to husk. Metal, Magnet, Water and Tech husks take ×1.5.' },
     traits: { bane: { elements: ['metal', 'magnet', 'water', 'technology'], mult: 1.5 } },
     attacks: {
-      arc: ab(16, 650, { kind: 'chain', jumps: 2, jumpRange: 90, color: 0xffee00 }, 'An arc that jumps to two more.', { name: 'Electro Ball' }),
+      arc: ab(16, 650, { kind: 'chain', jumps: 2, jumpRange: 90, color: 0xffee00 }, 'An arc that jumps to two more.', { name: 'Zeus Spear' }),
     },
     paths: [
       path('Storm Conductor', 'Arcs that leap through the whole pack', [
@@ -531,28 +531,28 @@ export const BATCH2_TOWERS: Record<string, TowerDef> = {
         up('Power Line', 400, 'Every 12s, overclocks the strongest tower nearby: +40% fire rate for 5s.', 'barrel', {
           add: { link: ab(0, 12000, { kind: 'overclock', ms: 5000, fireRateMult: 1.4, damageMult: 1.2, color: 0xffee00 }, 'Overclocks the best tower nearby.', { name: 'Power Line', gesture: 'f' }) },
         }),
-        up('Pain Battery', 1300, 'ABILITY — Pain Battery: discharges 200 in 160px with a stun, then 6s at 2.5× fire.', 'barrel', {
+        up('Discharge', 1300, 'ABILITY — Discharge: sprays 200 in 160px with a stun, then 6s at 2.5× fire.', 'barrel', {
           active: {
-            name: 'Pain Battery', desc: '200 and a 1s stun in 160px, then 6s at 2.5× fire rate.', cooldown: 30000,
-            cast: ab(200, 0, { kind: 'nova', radius: 160, color: 0xffee44 }, 'Discharge.', { rider: { stun: 1000 } }),
+            name: 'Discharge', desc: '200 and a 1s stun in 160px, then 6s at 2.5× fire rate.', cooldown: 30000,
+            cast: ab(200, 0, { kind: 'nova', radius: 160, color: 0xffee44 }, 'Sparks everywhere.', { rider: { stun: 1000 } }),
             selfBuff: { ms: 6000, fireRateMult: 2.5, damageMult: 1.5 },
           },
         }),
         up('Grid', 3200, 'Power Line overclocks harder (+70%) and more often; the field hits ×4.', 'gears', {
           mods: { link: { cooldownMult: 0.6, fx: { fireRateMult: 1.7 } }, static: { damageMult: 4 } },
         }),
-        up('Restart', 10000, 'ABILITY — Restart: 700 and a 2s stun to every husk, then 8s at triple fire. All ×2.', { kind: 'sun', color: 0xffffaa }, {
+        up('Lightning Dragon', 10000, 'ABILITY — Lightning Dragon: 700 and a 2s stun to every husk, then 8s at triple fire. All ×2.', { kind: 'sun', color: 0xffffaa }, {
           mods: { '*': { damageMult: 2 } },
           active: {
-            name: 'Restart', desc: '700 and a 2s stun to every husk on the map, then 8s at 3× fire rate.', cooldown: 45000, global: true,
-            cast: ab(700, 0, { kind: 'field', color: 0xffffaa }, 'The grid restarts.', { rider: { stun: 2000 } }),
+            name: 'Lightning Dragon', desc: '700 and a 2s stun to every husk on the map, then 8s at 3× fire rate.', cooldown: 45000, global: true,
+            cast: ab(700, 0, { kind: 'field', color: 0xffffaa }, 'The dragon crosses the map.', { rider: { stun: 2000 } }),
             selfBuff: { ms: 8000, fireRateMult: 3 },
           },
         }),
       ]),
       path('Rail Line', 'Straight lines of pure energy', [
-        up('Electro Dash', 180, 'Adds a bolt down the road that stuns what it hits.', 'pennant', {
-          add: { dash: ab(30, 3000, { kind: 'line', length: 200, width: 30, color: 0xffff66 }, 'A bolt down the road that stuns.', { name: 'Electro Dash', rider: { stun: 400 }, gesture: 'e' }) },
+        up('Flash Step', 180, 'Adds a bolt down the road that stuns what it hits.', 'pennant', {
+          add: { dash: ab(30, 3000, { kind: 'line', length: 200, width: 30, color: 0xffff66 }, 'A bolt down the road that stuns.', { name: 'Flash Step', rider: { stun: 400 }, gesture: 'e' }) },
         }),
         up('Conductive', 450, 'Every hit soaks husks: electric hits on them land ×1.5.', 'bubbles', {
           mods: { '*': { rider: { soak: 2500 } } },

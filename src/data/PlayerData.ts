@@ -1,7 +1,9 @@
 import { saveKey, isCheatMode } from './Cheats';
 import { isProgressLocked } from './ProgressLock';
+import { focusesLive, getFocusById } from './Focuses';
 import { getPerksForElement, perkSlotsFor, splitPerkIds, PERK_SEP } from './Perks';
 import { ALT_ULT_SLOT, hasAltUlt } from './AltUlts';
+import { RECIPES } from './Recipes';
 
 const STORAGE_BASE = 'elemental_save';
 
@@ -20,6 +22,9 @@ interface SaveData {
   gauntletsCompletedHard: string[]; // base element IDs of hard-mode completed gauntlets
   labLevel: number;                  // 0 = base, 1-3 = upgraded
   corruptShards: number;             // currency earned in Invasion mode
+  nightmareFuel: number;             // paid by Harvest's quests and the Elder Mimic; nothing spends it yet
+  /** Elemental shards out of the mine's dungeons, elementId -> how many. Spent at the Hub's shrine, or sold. */
+  elementShards: Record<string, number>;
   /**
    * Husk variant ids the player has personally put down, in discovery order. Fills the
    * Study's journal — a husk you have never killed is a `???` entry in the book, so the
@@ -30,7 +35,7 @@ interface SaveData {
   apocalypseSeen: boolean;
   unlockedPerks: Record<string, string[]>;   // elementId → owned perk ids
   equippedPerks: Record<string, string>;     // elementId → single equipped perk id
-  unlockedMutations: string[];       // mutation IDs explicitly unlocked (excludes unlockedByDefault ones)
+  equippedFocuses: Record<string, string>;   // elementId → its focus id (data/Focuses.ts)
   infinityBestFightNormal: number;   // furthest fight reached in Infinity (normal)
   infinityBestFightHard: number;     // furthest fight reached in Infinity (hard)
   masteryProgress: Record<string, Record<string, number>>; // elementId -> statKey -> count
@@ -104,6 +109,8 @@ interface SaveData {
   realityKillOrder: '' | 'chaos-first' | 'order-first';
   /** Stronghold (tower defense): furthest wave cleared, per difficulty id. */
   strongholdBest: Record<string, number>;
+  /** Island journeys: screens put behind you in the best run, keyed `isle:difficulty`. All of them = escaped. */
+  journeyBest: Record<string, number>;
   /** Element ids whose alternate ultimate has been unlocked (cheats only for now). */
   altUltsUnlocked: string[];
   /** Element ids that fight with the alternate ultimate in place of their base Q. */
@@ -284,11 +291,13 @@ function load(): SaveData {
         gauntletsCompletedHard: parsed.gauntletsCompletedHard ?? [],
         labLevel: parsed.labLevel ?? 0,
         corruptShards: parsed.corruptShards ?? 0,
+        nightmareFuel: parsed.nightmareFuel ?? 0,
+        elementShards: parsed.elementShards ?? {},
         huskJournal: parsed.huskJournal ?? [],
         apocalypseSeen: parsed.apocalypseSeen ?? false,
         unlockedPerks: parsed.unlockedPerks ?? {},
         equippedPerks: parsed.equippedPerks ?? {},
-        unlockedMutations: parsed.unlockedMutations ?? [],
+        equippedFocuses: parsed.equippedFocuses ?? {},
         infinityBestFightNormal: parsed.infinityBestFightNormal ?? 0,
         infinityBestFightHard: parsed.infinityBestFightHard ?? 0,
         masteryProgress: parsed.masteryProgress ?? {},
@@ -327,6 +336,7 @@ function load(): SaveData {
         realityDefeated: parsed.realityDefeated ?? false,
         realityKillOrder: parsed.realityKillOrder ?? '',
         strongholdBest: parsed.strongholdBest ?? {},
+        journeyBest: parsed.journeyBest ?? {},
         altUltsUnlocked: parsed.altUltsUnlocked ?? [],
         altUltsEquipped: parsed.altUltsEquipped ?? [],
         timeEvolution: { xp: parsed.timeEvolution?.xp ?? 0, selected: parsed.timeEvolution?.selected ?? 0 },
@@ -364,7 +374,7 @@ function load(): SaveData {
     // corrupted save — start fresh
   }
   // A save that never existed has nothing to migrate — born already stamped.
-  return { shards: 0, owned: {}, active: {}, nuclei: 0, unlockedElements: [], gauntletUnlocked: false, gauntletsCompleted: [], gauntletHardUnlocked: false, gauntletsCompletedHard: [], labLevel: 0, corruptShards: 0, huskJournal: [], apocalypseSeen: false, unlockedPerks: {}, equippedPerks: {}, unlockedMutations: [], infinityBestFightNormal: 0, infinityBestFightHard: 0, masteryProgress: {}, masteryEnabled: {}, masteryBinds: {}, achievements: [], equippedSkins: {}, divineNuclei: 0, kingDefeated: false, devourerDefeated: false, devourerChoice: '', bountyRerollOffset: 0, completedBountyKeys: [], passionQTaps: 0, passionQCensored: false, paperJournal: {}, quantumSlots: {}, quantumResearched: [], quantumResearching: '', quantumQuestProgress: {}, quantumUpgrades: {}, quantumPassive: '', quantumSixth: '', quantumAltQ: false, migratedSubterfugeId: true, restoredMagmaChalk: true, retiredMagicKit: true, screwdriverFound: false, screwdriverPage: -1, screwsRemoved: {}, secretModesUnlocked: [], pendingUnstable: null, deathsByElement: {}, realityFountainLit: false, realityIntroSeen: false, realityDefeated: false, realityKillOrder: '', strongholdBest: {}, altUltsUnlocked: [], altUltsEquipped: [], timeEvolution: { xp: 0, selected: 0 } };
+  return { shards: 0, owned: {}, active: {}, nuclei: 0, unlockedElements: [], gauntletUnlocked: false, gauntletsCompleted: [], gauntletHardUnlocked: false, gauntletsCompletedHard: [], labLevel: 0, corruptShards: 0, nightmareFuel: 0, elementShards: {}, huskJournal: [], apocalypseSeen: false, unlockedPerks: {}, equippedPerks: {}, equippedFocuses: {}, infinityBestFightNormal: 0, infinityBestFightHard: 0, masteryProgress: {}, masteryEnabled: {}, masteryBinds: {}, achievements: [], equippedSkins: {}, divineNuclei: 0, kingDefeated: false, devourerDefeated: false, devourerChoice: '', bountyRerollOffset: 0, completedBountyKeys: [], passionQTaps: 0, passionQCensored: false, paperJournal: {}, quantumSlots: {}, quantumResearched: [], quantumResearching: '', quantumQuestProgress: {}, quantumUpgrades: {}, quantumPassive: '', quantumSixth: '', quantumAltQ: false, migratedSubterfugeId: true, restoredMagmaChalk: true, retiredMagicKit: true, screwdriverFound: false, screwdriverPage: -1, screwsRemoved: {}, secretModesUnlocked: [], pendingUnstable: null, deathsByElement: {}, realityFountainLit: false, realityIntroSeen: false, realityDefeated: false, realityKillOrder: '', strongholdBest: {}, journeyBest: {}, altUltsUnlocked: [], altUltsEquipped: [], timeEvolution: { xp: 0, selected: 0 } };
 }
 
 function save(data: SaveData): void {
@@ -497,6 +507,20 @@ export function unlockPerk(elementId: string, perkId: string): void {
 
 export function getUnlockedPerks(elementId: string): string[] {
   return load().unlockedPerks[elementId] ?? [];
+}
+
+/** The focus this element fights with, or null. Always null until focuses are live for this save. */
+export function getEquippedFocus(elementId: string): string | null {
+  if (!focusesLive()) return null;
+  const def = getFocusById(load().equippedFocuses[elementId]);
+  return def?.elementId === elementId ? def.id : null;
+}
+
+export function equipFocus(elementId: string, focusId: string | null): void {
+  const data = load();
+  if (focusId === null) delete data.equippedFocuses[elementId];
+  else data.equippedFocuses[elementId] = focusId;
+  save(data);
 }
 
 /**
@@ -691,6 +715,36 @@ export function upgradelab(): boolean {
   return true;
 }
 
+/** Nightmare Fuel: what a mutation leaves behind. Earned from quests, banked for later. */
+export function getNightmareFuel(): number {
+  return load().nightmareFuel;
+}
+
+export function addNightmareFuel(amount: number): void {
+  const data = load();
+  data.nightmareFuel += amount;
+  save(data);
+}
+
+export function getElementShards(id: string): number {
+  return load().elementShards[id] ?? 0;
+}
+
+export function addElementShard(id: string): void {
+  const data = load();
+  data.elementShards = { ...data.elementShards, [id]: (data.elementShards[id] ?? 0) + 1 };
+  save(data);
+}
+
+/** Give one up. False when there is none to give. */
+export function takeElementShard(id: string): boolean {
+  const data = load(), n = data.elementShards[id] ?? 0;
+  if (n < 1) return false;
+  data.elementShards = { ...data.elementShards, [id]: n - 1 };
+  save(data);
+  return true;
+}
+
 export function getCorruptShards(): number {
   return load().corruptShards;
 }
@@ -732,26 +786,6 @@ export function spendCorruptShards(amount: number): boolean {
   data.corruptShards -= amount;
   save(data);
   return true;
-}
-
-import { MUTATIONS } from './Mutations';
-
-export function isMutationUnlocked(id: string): boolean {
-  const def = MUTATIONS.find((m) => m.id === id);
-  if (def?.unlockedByDefault) return true;
-  return load().unlockedMutations.includes(id);
-}
-
-export function unlockMutation(id: string): void {
-  const data = load();
-  if (!data.unlockedMutations.includes(id)) {
-    data.unlockedMutations = [...data.unlockedMutations, id];
-    save(data);
-  }
-}
-
-export function getUnlockedMutationIds(): string[] {
-  return load().unlockedMutations;
 }
 
 export function getInfinityBestFight(hardMode: boolean): number {
@@ -947,9 +981,13 @@ export function markKingDefeated(): boolean {
 // ── The Devourer of Kings (hard mode) ────────────────────────────────
 
 /**
- * How many forged perks the second door wants. Three times the first door's
- * price: hard mode is not a difficulty toggle, it is the end of the game.
+ * What the two doors under the shop want: Lab fusions. The second wants every one of them — hard mode
+ * is not a difficulty toggle, it is the end of the game. Both used to count forged perks, and a save
+ * that had already met the old price keeps its door open.
  */
+export const KING_FUSION_REQUIREMENT = 10;
+export const DEVOURER_FUSION_REQUIREMENT = RECIPES.length;
+const KING_PERK_REQUIREMENT = 10;
 export const DEVOURER_PERK_REQUIREMENT = 30;
 
 /**
@@ -964,7 +1002,19 @@ export const DIVINE_ELEMENT_IDS: string[] = ['justice', 'dream'];
 
 /** The hard fight is only offered once the ordinary one has actually been won. */
 export function isDevourerUnlocked(): boolean {
-  return isKingDefeated() && getTotalForgedPerkCount() >= DEVOURER_PERK_REQUIREMENT;
+  return isKingDefeated()
+    && (getFusedElementCount() >= DEVOURER_FUSION_REQUIREMENT || getTotalForgedPerkCount() >= DEVOURER_PERK_REQUIREMENT);
+}
+
+/** Elements discovered by fusing two others in the Lab. */
+export function getFusedElementCount(): number {
+  const have = new Set(load().unlockedElements);
+  return RECIPES.filter((r) => have.has(r.result)).length;
+}
+
+/** The King's door under the shop. Perks forged before they were retired still open it. */
+export function isKingDoorOpen(): boolean {
+  return getFusedElementCount() >= KING_FUSION_REQUIREMENT || getTotalForgedPerkCount() >= KING_PERK_REQUIREMENT;
 }
 
 export function isDevourerDefeated(): boolean {
@@ -1315,6 +1365,19 @@ export function noteEntangledCount(): void {
 // ── Stronghold ───────────────────────────────────────────────────────
 
 /** Furthest wave cleared in Stronghold on this difficulty. */
+export function getJourneyBest(isle: string, difficultyId: string): number {
+  return load().journeyBest[`${isle}:${difficultyId}`] ?? 0;
+}
+
+/** Record a journey's furthest screen; returns true when it beats the old best. */
+export function recordJourneyBest(isle: string, difficultyId: string, screens: number): boolean {
+  const data = load(), key = `${isle}:${difficultyId}`;
+  if (screens <= (data.journeyBest[key] ?? 0)) return false;
+  data.journeyBest = { ...data.journeyBest, [key]: screens };
+  save(data);
+  return true;
+}
+
 export function getStrongholdBest(difficultyId: string): number {
   return load().strongholdBest[difficultyId] ?? 0;
 }

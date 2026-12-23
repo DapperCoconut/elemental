@@ -322,28 +322,28 @@ const weathercock: ItemScriptFactory = (ctx: ItemScriptCtx): ItemScript => {
 
 export const STORMEYE_ITEMS: IsleItemDef[] = [
   {
-    id: 'stormeye-rod-tack', name: 'Rod Tack', emoji: '📍', kind: 'charm', price: 280, isle: 'air',
+    id: 'stormeye-rod-tack', name: 'Rod Tack', emoji: '📍', kind: 'item', price: 280, isle: 'air',
     flavor: 'A finger-length copper rod with a spike on the end. Stormeye children carry one to school, the way other children carry an apple.',
     effect: { maxHp: 6 },
     script: 'stormeye-rod-tack',
     scriptText: ['Every 9s a small rod plants at your feet (lasts 9s).', 'Within reach of it, the next hit of 8+ you take is grounded: you heal half of it back, and a foe within 260px of the rod takes 11.'],
   },
   {
-    id: 'stormeye-barometer-locket', name: 'Barometer Locket', emoji: '🧭', kind: 'charm', price: 420, isle: 'air',
+    id: 'stormeye-barometer-locket', name: 'Barometer Locket', emoji: '🧭', kind: 'item', price: 420, isle: 'air',
     flavor: 'Brass, warm from being worn. Its needle has never in its life pointed at FAIR — the chandler swears it will, for the right wearer.',
     effect: { dodgeChance: 0.02 },
     script: 'stormeye-barometer-locket',
     scriptText: ['Hits you land raise its pressure; hits you take lower it; it drifts back to the middle.', 'At FAIR: +18% speed for 3s and +6 HP. At STORMY: a squall bursts from you — 14 to a foe within 170px.'],
   },
   {
-    id: 'stormeye-hail-thimble', name: 'Hailstone Thimble', emoji: '🧊', kind: 'charm', price: 560, isle: 'air',
+    id: 'stormeye-hail-thimble', name: 'Hailstone Thimble', emoji: '🧊', kind: 'item', price: 560, isle: 'air',
     flavor: 'A pewter thimble holding a hailstone that has not melted in thirty years. Grue sells them as curiosities and will not say how.',
     effect: { critChance: 0.02 },
     script: 'stormeye-hail-thimble',
     scriptText: ['Every 3rd hit you land calls a hailstone onto the foe\'s spot: a shadow for 0.8s, then the stone.', 'A foe still standing on the shadow takes 12.'],
   },
   {
-    id: 'stormeye-calm-compass', name: 'Calm Compass', emoji: '🌀', kind: 'charm', price: 780, isle: 'air',
+    id: 'stormeye-calm-compass', name: 'Calm Compass', emoji: '🌀', kind: 'item', price: 780, isle: 'air',
     flavor: 'Its needle points not north but at the nearest calm. In Stormeye that has always meant the Barometer Tower. Lately it wanders.',
     effect: { damageTakenMult: 0.97 },
     script: 'stormeye-calm-compass',

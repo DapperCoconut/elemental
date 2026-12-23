@@ -245,19 +245,19 @@ export const HOUSE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-house-lucky-ball', name: 'The Runaway Ball', emoji: '⚪', kind: 'charm', isle: 'fate', sell: 260,
+    id: 'charm-house-lucky-ball', name: 'The Runaway Ball', emoji: '⚪', kind: 'item', isle: 'fate', sell: 260,
     flavor: 'It came off the great wheel one night and simply kept rolling. Nobody on the Roulette Floor will touch it.',
     script: 'charm-house-lucky-ball',
     scriptText: ['A ball runs a track round you. Rolling over the foe bowls them for 6 (once per 1.2s). Hits on you spin it faster.'],
   },
   {
-    id: 'charm-house-loaded-die', name: "Mallory's Loaded Die", emoji: '🎲', kind: 'charm', isle: 'fate', sell: 280,
+    id: 'charm-house-loaded-die', name: "Mallory's Loaded Die", emoji: '🎲', kind: 'item', isle: 'fate', sell: 280,
     flavor: 'Yellowed ivory, heavier on one side than it ought to be. You do not want to ask what it is carved from.',
     script: 'charm-house-loaded-die',
     scriptText: ['Each cast rolls it: a six refunds 1.5s of that cooldown, a one adds 8 to your next hit. Never four misses in a row.'],
   },
   {
-    id: 'charm-house-ace-sleeve', name: 'Ace Up the Sleeve', emoji: '♠️', kind: 'charm', isle: 'fate', sell: 300,
+    id: 'charm-house-ace-sleeve', name: 'Ace Up the Sleeve', emoji: '♠️', kind: 'item', isle: 'fate', sell: 300,
     flavor: 'Quillon\'s ace of spades, with his ink nick in the corner. He kept it up his cuff for the King and forgot it there.',
     script: 'charm-house-ace-sleeve', effect: { maxHp: 8 },
     scriptText: ['Once a fight: the first hit to drop you under 30% is healed back (max 30) and the foe takes the same.'],

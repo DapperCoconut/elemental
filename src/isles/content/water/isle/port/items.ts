@@ -621,7 +621,7 @@ const eelInkLoaf: ItemScriptFactory = (ctx) => {
 export const PORT_ITEMS: IsleItemDef[] = [
   // Barnacle & Daughters
   {
-    id: 'charm-brinehollow-tidemark-chalk', name: 'Tidemark Chalk', emoji: '🖍️', kind: 'charm', price: 220, isle: 'water',
+    id: 'charm-brinehollow-tidemark-chalk', name: 'Tidemark Chalk', emoji: '🖍️', kind: 'item', price: 220, isle: 'water',
     flavor: 'Every Brinehollow wall is chalked with where the water reached. This stick remembers where you did.',
     script: 'charm-brinehollow-tidemark-chalk',
     scriptText: [
@@ -629,7 +629,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-brinehollow-barnacle-plate', name: 'Barnacle Plate', emoji: '🐚', kind: 'charm', price: 300, isle: 'water',
+    id: 'charm-brinehollow-barnacle-plate', name: 'Barnacle Plate', emoji: '🐚', kind: 'item', price: 300, isle: 'water',
     flavor: 'A copper hull-plate from a tithe-cutter, crusted an inch deep. Barnacles take to anything left alone.',
     script: 'charm-brinehollow-barnacle-plate', effect: { maxHp: 6 },
     scriptText: [
@@ -638,13 +638,13 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-brinehollow-pearl-grit', name: 'Pearl Grit', emoji: '🦪', kind: 'charm', price: 380, isle: 'water',
+    id: 'charm-brinehollow-pearl-grit', name: 'Pearl Grit', emoji: '🦪', kind: 'item', price: 380, isle: 'water',
     flavor: 'One grain of grit in a hinged shell. Give it enough trouble and it gives you something back.',
     script: 'charm-brinehollow-pearl-grit',
     scriptText: ['Every 60 damage you take forms a pearl; your next landed hit cracks it on the foe for +24.'],
   },
   {
-    id: 'charm-brinehollow-riptide-compass', name: 'Rip-Tide Compass', emoji: '🧭', kind: 'charm', price: 460, isle: 'water',
+    id: 'charm-brinehollow-riptide-compass', name: 'Rip-Tide Compass', emoji: '🧭', kind: 'item', price: 460, isle: 'water',
     flavor: 'Does not point north. Points the way the water wants to go, which in Brinehollow is more useful.',
     script: 'charm-brinehollow-riptide-compass', effect: { speedMult: 1.03 },
     scriptText: [
@@ -654,13 +654,13 @@ export const PORT_ITEMS: IsleItemDef[] = [
   },
   // The Gaff & Gullet
   {
-    id: 'charm-brinehollow-sounding-lead', name: 'Sounding Lead', emoji: '⚖️', kind: 'charm', price: 260, isle: 'water',
+    id: 'charm-brinehollow-sounding-lead', name: 'Sounding Lead', emoji: '⚖️', kind: 'item', price: 260, isle: 'water',
     flavor: 'A lead weight on a knotted line, a knot to the fathom. Pilots swing it off the bow at night.',
     script: 'charm-brinehollow-sounding-lead',
     scriptText: ['Hits you land from more than 220px away add +1 per 36px of distance (max +10).'],
   },
   {
-    id: 'charm-brinehollow-creel-trap', name: 'Creel Trap', emoji: '🪤', kind: 'charm', price: 340, isle: 'water',
+    id: 'charm-brinehollow-creel-trap', name: 'Creel Trap', emoji: '🪤', kind: 'item', price: 340, isle: 'water',
     flavor: 'A willow crab-pot no bigger than a fist. Tobiah swears it catches bigger things than crabs.',
     script: 'charm-brinehollow-creel-trap',
     scriptText: [
@@ -670,7 +670,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
   },
   // Quest reward
   {
-    id: 'charm-brinehollow-keepers-flame', name: "The Keeper's Flame", emoji: '🕯️', kind: 'charm', isle: 'water',
+    id: 'charm-brinehollow-keepers-flame', name: "The Keeper's Flame", emoji: '🕯️', kind: 'item', isle: 'water',
     flavor: 'A wick from the broken light in a cup of whale horn. It has shown ships the rocks for forty years.',
     script: 'charm-brinehollow-keepers-flame', effect: { critChance: 0.02 },
     scriptText: ['Hits on a foe within 110px of the arena edge strike them on the rocks for +25%.'],

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Fighter } from '../../entities/Fighter';
+import { type Fighter, splashOf } from '../../entities/Fighter';
 import type { Projectile } from '../../combat/Projectile';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
@@ -316,11 +316,11 @@ export class CodeKit implements KitModule {
 
   // ── Damage ─────────────────────────────────────────────────────────────────
 
-  private hurt(owner: Owner, t: Fighter, base: number, x: number, y: number, aoe = false): number {
+  private hurt(owner: Owner, t: Fighter, base: number, x: number, y: number, aoe = false, dot = false): number {
     if (!this.simulates(owner) || !this.alive(t) || base <= 0) return 0;
     t.lastDamageOwner = owner;
     t.lastIncomingDamage = 0;
-    t.takeDamage(Math.max(1, Math.round(base)), { source: this.fighter(owner), sourceX: x, sourceY: y, aoe });
+    t.takeDamage(Math.max(1, Math.round(base)), { source: this.fighter(owner), sourceX: x, sourceY: y, aoe, dot });
     return Math.max(0, t.lastIncomingDamage);
   }
 
@@ -1196,9 +1196,10 @@ export class CodeKit implements KitModule {
       case 'null': {
         const d = Math.min(NULL_RANGE, Math.hypot(ax - f.x, ay - f.y));
         const cx = f.x + Math.cos(ang) * d, cy = f.y + Math.sin(ang) * d;
-        this.addFx('boom', owner, cx, cy, { r: NULL_R, ms: 450, color: def.color });
+        const r = splashOf(f, NULL_R);
+        this.addFx('boom', owner, cx, cy, { r, ms: 450, color: def.color });
         for (const t of this.targetsOf(owner)) {
-          if (Math.hypot(t.x - cx, t.y - cy) > NULL_R + this.bodyR(t)) continue;
+          if (Math.hypot(t.x - cx, t.y - cy) > r + this.bodyR(t)) continue;
           this.hurt(owner, t, NULL_DMG, cx, cy, true);
           if (this.simulates(owner)) t.silencedUntil = Math.max(t.silencedUntil, Date.now() + NULL_SILENCE);
         }
@@ -1217,7 +1218,7 @@ export class CodeKit implements KitModule {
       case 'leak':
         if (tg && Math.hypot(tg.x - f.x, tg.y - f.y) <= LEAK_RANGE) {
           this.dots = this.dots.filter((d) => d.t !== tg || d.owner !== owner);
-          this.dots.push({ owner, t: tg, until: this.now + LEAK_MS, next: this.now + 1000 });
+          this.dots.push({ owner, t: tg, until: this.now + LEAK_MS * tg.statusDurMult, next: this.now + 1000 });
           this.addFx('leak', owner, f.x, f.y, { x2: tg.x, y2: tg.y, ms: 400, color: def.color });
           this.sfx(owner, 'dark-drain', tg.x, 1, 0.5);
         }
@@ -1287,7 +1288,7 @@ export class CodeKit implements KitModule {
     for (const d of this.dots) {
       if (now < d.next || !this.alive(d.t)) continue;
       d.next += 1000;
-      this.hurt(d.owner, d.t, LEAK_DPS, d.t.x, d.t.y);
+      this.hurt(d.owner, d.t, LEAK_DPS, d.t.x, d.t.y, false, true);
     }
     this.dots = this.dots.filter((d) => d.until > now && this.alive(d.t));
     for (const h of this.hots) {

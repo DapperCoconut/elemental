@@ -1,1391 +1,1669 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
-import { CastContext } from '../Ability';
+import { type Fighter, splashOf } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
-import {
-  ArmGesture, ELECTRIC, ElectricColorFn, ElectricityAura, ElectricityAvatar, ElectricityFx,
-  LIVE_TONES, NPC_TONES, PHOENIX_TONES, PLASMA_TONES, STORM_TONES, drawKineticBattery,
-} from './ElectricityVisuals';
-import { FONT_DISPLAY } from '../../ui/Theme';
-import { meterGain } from '../../combat/Meters';
+import { Sfx } from '../../audio';
+import type { CastContext } from '../Ability';
 import { BaseAvatar } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
 import { RageAvatar } from './skins/RageAvatar';
-import { drawRageMeter, isRageTint, rageSteam } from './skins/RageFx';
+import type { KitArenaApi, KitBot, KitModule, Owner } from './KitModule';
+import { GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
+import { BoltTones, ElectricColorFn, ElectricityFx, LIVE_TONES, NPC_TONES, Pt } from './ElectricityVisuals';
+import {
+  ElectricityAvatar, drawBattery, drawConduit, drawCord, drawDragon, drawEmberBurn, drawLanding, drawLightningBall,
+  drawShocked, drawSpark, drawStrikeMark,
+} from './ElectricityRoman';
 
-interface StormCloud {
-  /** Redrawn every frame — the boiling mass, its interior flicker and its sagging underside. */
-  gfx: Phaser.GameObjects.Graphics;
-  x: number;
-  y: number;
-  expiresAt: number;
-  pulseAccum: number;
-  owner: 'player';
+const BOTH: Owner[] = ['player', 'npc'];
+const TAU = Math.PI * 2;
+
+export const ELECTRICITY_ELEMENT_ID = 'electricity';
+export const ELECTRICITY_ID = {
+  click: 'zeus-spear', e: 'lightning-ball', r: 'discharge', f: 'flash-step', q: 'lightning-dragon',
+} as const;
+/** Mastery bindable. */
+export const THESEUS_BINDS_ID = 'theseus-binds';
+
+// ── Battery ──────────────────────────────────────────────────────────────────
+const BATTERY_MAX = 5;
+const REGEN_PER_SEC = 0.5;
+const RIDE_REGEN_MULT = 2.2;
+/** Slots above the cap the dragon can fill. */
+const OVERCHARGE = 2;
+const COST = { spear: 1, strike: 2, ball: 2, binds: 2 } as const;
+
+// ── Zeus Spear (Click) ───────────────────────────────────────────────────────
+const SPEAR_DMG = 13;
+const SPEAR_SPEED = 780;
+const STRIKE_DELAY_MS = 260;
+const STRIKE_R = 58;
+const STRIKE_DMG = 12;
+const CONDUIT_MS = 15000;
+/** How close a spear's flight has to pass to hit a planted one. */
+const CONDUIT_HIT_R = 24;
+const CONDUIT_MAX_CHARGES = 6;
+/** Shock Seek. */
+const AURA_R = 135;
+
+// ── Shock ────────────────────────────────────────────────────────────────────
+const SHOCK_MS = 1000;
+const SHOCK_DMG = 4;
+const SHOCK_R = 165;
+const SHOCK_SLOW = 0.5;
+const SHOCK_MAX_HELD = 8;
+/** A single release may pass through the same body this many times, so two bodies trade it but a crowd never multiplies it forever. */
+const SHOCK_VISITS = 2;
+
+// ── Lightning Ball (E) ───────────────────────────────────────────────────────
+const BALL_SPEED = 62;
+const BALL_MS = 9000;
+const BALL_REACH = 92;
+const BALL_TICK_MS = 700;
+const BALL_DMG = 3;
+/** E+: the most extra battery a charge can take, and how fast it takes it. */
+const BALL_EXTRA_MAX = 3;
+const BALL_CHARGE_PER_SEC = 2;
+
+// ── Discharge (R) ────────────────────────────────────────────────────────────
+const DISCHARGE_DRAIN = 1.3;
+const SPARK_EVERY_MS = 65;
+const SPARK_DMG = 2;
+const SPARK_MS = 1500;
+const SPARK_BURST = 780;
+/** Speed lost per second (exponential) between spurts. */
+const SPARK_DRAG = 9;
+const AFTERSHOCK_MS = 1000;
+const AFTERSHOCK_DMG = 1;
+
+// ── Flash Step (F) ───────────────────────────────────────────────────────────
+const FLASH_MS = 3000;
+/** The landing spot stops moving this long before the bolt. */
+const FLASH_LOCK_MS = 450;
+const FLASH_STEER = 420;
+const FLASH_R = 92;
+const FLASH_DMG = 16;
+const FLASH_GAIN = 2;
+
+// ── Lightning Dragon (Q) ─────────────────────────────────────────────────────
+const DRAGON_MS = 16000;
+const DRAGON_NODES = 28;
+const DRAGON_SEG = 11.5;
+const DRAGON_SPEED = 330;
+const DRAGON_RIDE_SPEED = 390;
+const DRAGON_TURN = 3.4;
+const DRAGON_RAM_R = 24;
+const DRAGON_RAM_DMG = 10;
+const DRAGON_RAM_CD_MS = 800;
+const DRAGON_BALL_REACH = 84;
+const DRAGON_BALL_TICK_MS = 550;
+const DRAGON_STORE = 2;
+const DRAGON_MOUNT_R = 75;
+/** Which vertebra the rider hangs from. */
+const DRAGON_SEAT = 7;
+const RIDE_SPARK_MS = 420;
+const RIDE_SPARK_MAX = 28;
+
+// ── Theseus' Binds (mastery) ─────────────────────────────────────────────────
+const CORD_SPEED = 1150;
+const CORD_RANGE = 480;
+const CORD_WIDTH = 16;
+const BIND_MS = 3000;
+const BIND_TICK_MS = 300;
+const BIND_DMG = 2;
+const JITTER_EVERY_MS = 430;
+const JITTER_STUN_MS = 120;
+const EMBER_MS = 3000;
+const EMBER_DMG = 1;
+const EMBER_EVERY_MS = 700;
+const EMBER_MIN_MS = 90;
+const FIELD_MS = 4000;
+const FIELD_DMG = 6;
+
+const SYNC_MS = 130;
+
+export interface ElectricityArenaApi extends KitArenaApi {
+  masteryOn(): boolean;
+  npcMasteryOn(): boolean;
+  addMasteryStat(key: string, amount: number): void;
+  npcMasteryBind(slot: string): string | null;
 }
 
-interface BallLightning {
-  /** Redrawn every frame: the orb, its cage of arcs and whatever it is earthing into. */
-  gfx: Phaser.GameObjects.Graphics;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  tier: 1 | 2 | 3 | 4; // 1=25k, 2=50k, 3=75k, 4=100k
-  expiresAt: number;
-  shockAccum: number;
-  lastHitByEnemy: Map<Fighter, number>;
+/** One release of current and everything it has already passed through. */
+interface Wave { visits: Map<object, number>; mult: number }
+interface Shock { owner: Owner; leaveAt: number; wave: Wave }
+interface Held { list: Shock[]; x: number; y: number }
+interface Charge { readyAt: number; wave: Wave }
+
+interface Conduit {
+  owner: Owner;
+  x: number; y: number;
+  born: number; until: number;
+  seed: number;
+  charges: Charge[];
+  fieldUntil: number;
+  fieldAt: number;
+}
+interface Strike { owner: Owner; x: number; y: number; at: number }
+interface Ball {
+  owner: Owner;
+  x: number; y: number; vx: number; vy: number;
+  power: number;
+  until: number;
+  tickAt: number;
+}
+interface Spark {
+  owner: Owner;
+  x: number; y: number; vx: number; vy: number;
+  born: number;
+  spurtAt: number;
+  trail: Pt[];
+}
+interface Aftershock { owner: Owner; f: Fighter; at: number }
+interface Flash { x: number; y: number; at: number; wasInvisible: boolean }
+interface Dragon {
+  owner: Owner;
+  spine: Pt[];
+  ang: number;
+  born: number; until: number;
+  charges: Charge[];
+  rammed: Map<Fighter, number>;
+  ballAt: number;
+  /** Flying straight through whatever it just rammed until this time. */
+  passUntil: number;
+  ridden: boolean;
+  /** Online copy: where the owner's sim says the head is. */
+  net: { x: number; y: number; ang: number } | null;
+}
+interface Bind { owner: Owner; until: number; tickAt: number; jitterAt: number }
+interface Ember { owner: Owner; stacks: number[]; nextAt: number }
+interface Cord {
+  ang: number;
+  len: number;
+  bound: Fighter[];
+  until: number;
+  touched: Set<object>;
+  out: boolean;
 }
 
-/** Electricity Mastery — Kinetic Bomb: travels until it latches onto an enemy, then tracks damage taken toward its explosion. */
-interface KineticBomb {
-  /** Redrawn every frame — in flight it trails an arc, latched it fills a charge meter. */
-  gfx: Phaser.GameObjects.Graphics;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  attached: boolean;
-  target: Fighter | null;
-  detonateAt: number;
-  lastHp: number;
-  damageTaken: number;
-  /** 'player' bombs seek/hit enemies; 'npc' bombs (online replay) seek/hit the local player. */
-  owner: 'player' | 'npc';
+interface Side {
+  charge: number;
+  discharging: boolean;
+  sparkAt: number;
+  chargingBall: boolean;
+  ballExtra: number;
+  /** The next click cast is the right-click strike. */
+  strikeNext: boolean;
+  /** Set by the relay: how far the next ball was charged. */
+  nextPower: number;
+  flash: Flash | null;
+  /** Flash Step stays shut until the shocks it gave have left. */
+  flashReadyAt: number;
+  stored: number;
+  storeAt: number;
+  cord: Cord | null;
+  botFlashAt: number;
 }
+const makeSide = (): Side => ({
+  charge: BATTERY_MAX, discharging: false, sparkAt: 0, chargingBall: false, ballExtra: 0, strikeNext: false, nextPower: 0,
+  flash: null, flashReadyAt: 0, stored: 0, storeAt: 0, cord: null, botFlashAt: 0,
+});
 
 /**
- * Copper (divine perk): a scrap of charge earthed into the floor at the spot where its owner
- * was wounded. Carries a fifth of that wound as its own bite. Deliberately data-only — a
- * fight can leave dozens of these lying around, so they share one Graphics and hold no
- * tweens, timers or GameObjects of their own.
+ * Electricity — a Roman legionary of living current. See `src/elements/electricity.ts`.
+ *
+ * Nothing has a real cooldown (0.2s); everything is paid for out of a five-segment **battery**.
+ *
+ * - **Heart Shock** (passive) lives in `Fighter.takeDamage`; the kit keeps `heartShockMarked` on
+ *   the bodies an Electricity is fighting. Every hit is +1% damage taken, for the whole match.
+ * - A **shock** sits in a body for a second (half speed), hurts it on the way out, and jumps to
+ *   everything near: enemies, conduits, the dragon, and the owner with Conductive Armor. Each
+ *   release carries a `Wave` of what it has been through, which is what stops it multiplying.
+ * - **Conduits** hold charges (a spear, or a passing shock) until something is in reach.
+ *
+ * Online, both machines run the whole simulation and only the owner's deals damage, slows or
+ * spends. The slow reaches the victim through OnlineKit's own speed channel. Relays, all `elx-`
+ * (positions mirrored on arrival): `sk` next click is a strike, `ec:p` next ball's charge, `rx:0|1`
+ * discharge, `bt:n` battery, `fm:x:y` landing mark, `dg:x:y:a` dragon head, `rd:0|1:n` riding (and
+ * how many sparks were let go), `cd:a` cord, `ji:ms` a jitter stun for the victim's own sim. All but
+ * `ji` also go to a co-op partner, whose copy only draws.
  */
-interface CopperSpark {
-  x: number;
-  y: number;
-  owner: 'player' | 'npc';
-  /** Damage per tick — one fifth of the hit that dropped it, rounded up to at least 1. */
-  dmg: number;
-  expiresAt: number;
-  tickAccum: number;
-  /** Own phase so a field of sparks crackles out of step. */
-  phase: number;
-  /** Brightened until this timestamp — the tell that this particular spark just bit. */
-  flareUntil: number;
-}
+export class ElectricityKit implements KitModule {
+  readonly id = ELECTRICITY_ELEMENT_ID;
+  private readonly api: ElectricityArenaApi;
+  private readonly cols: Record<Owner, ElectricColorFn>;
+  private fxs: Record<Owner, ElectricityFx> | null = null;
+  private avatars: Record<Owner, BaseAvatar | null> = { player: null, npc: null };
 
-const COPPER_SPARK_LIFE_MS = 3000;
-const COPPER_SPARK_TICK_MS = 500;
-const COPPER_SPARK_RADIUS = 26;
-/** Hard ceiling on the field: past this the oldest spark is dropped rather than adding draw calls. */
-const COPPER_SPARK_MAX = 40;
+  private groundGfx: Phaser.GameObjects.Graphics | null = null;
+  private objGfx: Phaser.GameObjects.Graphics | null = null;
+  private fxGfx: Phaser.GameObjects.Graphics | null = null;
+  private skyGfx: Phaser.GameObjects.Graphics | null = null;
 
-/** Phoenix perk: a flame dropped in the player's wake that can be picked back up for regen. */
-interface PhoenixFlame {
-  x: number;
-  y: number;
-  expiresAt: number;
-  /** Own phase so a field of flames flickers out of step. */
-  phase: number;
-}
+  private sides: Record<Owner, Side> = { player: makeSide(), npc: makeSide() };
+  private held = new Map<Fighter, Held>();
+  private binds = new Map<Fighter, Bind>();
+  private embers = new Map<Fighter, Ember>();
+  private stuns = new Map<Fighter, number>();
+  private slowed = new Set<Fighter>();
+  private marked = new Set<Fighter>();
+  private conduits: Conduit[] = [];
+  private strikes: Strike[] = [];
+  private balls: Ball[] = [];
+  private sparks: Spark[] = [];
+  private aftershocks: Aftershock[] = [];
+  private dragons: Dragon[] = [];
+  /** Spears in flight, and where each was last frame (for the sweep against conduits). */
+  private spears = new Map<Projectile, Pt>();
+  /** Conduit auras each shot has already been turned by. */
+  private turned = new WeakMap<Projectile, Set<Conduit>>();
+  private leftWas = false;
+  private rightWas = false;
+  private syncAt = 0;
+  private dt = 0.016;
+  private t = 0;
 
-const KINETIC_BOMB_COOLDOWN_MS = 14000;
-const KINETIC_BOMB_SPEED = 460;
-const KINETIC_BOMB_HIT_RADIUS = 26;
-const KINETIC_BOMB_ATTACH_MS = 10000;
-const KINETIC_BOMB_BASE_DAMAGE = 10;
-const KINETIC_BOMB_EXPLOSION_RADIUS = 150;
-/** Damage a latched bomb has to soak for its meter to read full. */
-const KINETIC_BOMB_METER_FULL = 120;
-
-const BALL_LIGHTNING_SPEED = 55;
-const BALL_LIGHTNING_LIFE_MS = 6000;
-
-/** Gap between spark puffs shed out of the back of a live electro ball. */
-const TRAIL_INTERVAL_MS = 45;
-
-/** NPC casts mirrored onto the opponent's rig. */
-const NPC_GESTURES: Record<string, ArmGesture> = {
-  'electro-ball': 'punch',
-  'electro-dash': 'dash',
-  'kinetic-discharge': 'slam',
-  'pain-battery': 'clap',
-  'restart': 'raise',
-  'kinetic-bomb': 'punch',
-};
-
-/** What Rage shouts in place of electricity's callouts. Damage numbers are left alone. */
-const RAGE_LINES: Record<string, string> = {
-  'OVERCHARGED!': 'ENRAGED!',
-  'RESTARTED!': 'TOO ANGRY TO DIE!',
-  'AUTO-RESTARTED!': 'TOO ANGRY TO DIE!',
-  'JUMPSTART!': 'BOILING OVER!',
-  'Regen cancelled': 'Simmer cancelled',
-  '⚡ KINETIC BOMB': '💢 FURY BOMB',
-  '⚡ LATCHED': '💢 LATCHED ON',
-};
-
-// ── ElectricityArenaApi ───────────────────────────────────────────────────
-
-export interface ElectricityArenaApi {
-  readonly player: Fighter;
-  readonly npc: Fighter;
-  readonly enemies: Fighter[];
-  readonly scene: Phaser.Scene;
-  readonly projectiles: Phaser.Physics.Arcade.Group;
-  readonly eKey: Phaser.Input.Keyboard.Key;
-  readonly fKey: Phaser.Input.Keyboard.Key;
-  readonly rKey: Phaser.Input.Keyboard.Key;
-  readonly qKey: Phaser.Input.Keyboard.Key;
-  readonly elementId: string;
-  readonly npcElementId: string;
-  /** The ability the opponent cast this frame, or null — drives their rig's gestures. */
-  readonly npcCastId: string | null;
-  hasUpgrade(slot: string): boolean;
-  hasPerk(owner: 'player' | 'npc', perkId: string): boolean;
-  /** Skins: maps an electric visual color through the owner's skin. */
-  electricityColor(owner: 'player' | 'npc', base: number): number;
-  /** Equipped skin id for that side, or null. */
-  skinId(owner: 'player' | 'npc'): string | null;
-  get playerSpeedMult(): number;
-  set playerSpeedMult(v: number);
-  spawnHitFlash(x: number, y: number, color: number): void;
-  showFloatingText(x: number, y: number, text: string, color: string): void;
-  getNearestEnemy(x: number, y: number): Fighter;
-  buildPlayerContext(x: number, y: number): CastContext;
-  /** True only when the player is electricity AND Electricity Mastery is switched on. */
-  get masteryActive(): boolean;
-  /** Mastery enhancement id bound over the given ability slot, or null if that slot is unchanged. */
-  masteryBindFor(slot: string): string | null;
-  recordMasteryStat(key: string, amount: number): void;
-}
-
-// ── ElectricityKit ────────────────────────────────────────────────────────
-
-export class ElectricityKit {
-  // ── Visuals ───────────────────────────────────────────────────────────
-  /** Colour mappers + effect painters, one per owner so a skin recolours one side. */
-  private readonly pcol: ElectricColorFn;
-  private readonly ncol: ElectricColorFn;
-  private readonly pfx: ElectricityFx;
-  private readonly nfx: ElectricityFx;
-  /** The live-wire character rig (plasma arms, eyes, lightning rod) for each electric fighter. */
-  private playerAvatar: BaseAvatar | null = null;
-  private npcAvatar: BaseAvatar | null = null;
-  /** Last aim point, cached in handleInput so the per-frame avatar update can face it. */
-  private aimX = 0;
-  private aimY = 0;
-  /** Kinetic Shield (mastery passive) — a standing field that thickens as the battery fills. */
-  private shieldAura: ElectricityAura | null = null;
-  private batteryAura: ElectricityAura | null = null;
-  private overchargeAura: ElectricityAura | null = null;
-  private phoenixAura: ElectricityAura | null = null;
-  /** All live Phoenix flames share one Graphics — they are drawn, never tweened. */
-  private phoenixGfx: Phaser.GameObjects.Graphics | null = null;
-  private trailAccum = 0;
-  /** Edge-detects the opponent's cast so a gesture fires once, not every frame it is held. */
-  private lastNpcCastId: string | null = null;
-
-  // HUD
-  private kineticPowerText: Phaser.GameObjects.Text | null = null;
-  /** The battery cell the kinetic-power readout is printed on. */
-  private kineticHudGfx: Phaser.GameObjects.Graphics | null = null;
-
-  // Kinetic power
-  private kineticPower = 0;
-
-  // Electro dash recast
-  private electroDashCanRecast = false;
-  private electroDashRecastExpiry = 0;
-
-  // Pain battery
-  private painBatteryHolding = false;
-  private painBatteryHoldStart = 0;
-  private painBatterySelfDmgDealt = 0;
-  private painBatteryTickAccum = 0;
-
-  // Overcharge (Q ability)
-  private overchargeActive = false;
-  private overchargeUntil = 0;
-
-  // Regen (repurposed by F+ jumpstart; no longer used by base Restart revive)
-  private electricRegenActive = false;
-  private electricRegenSecondsLeft = 0;
-  private electricRegenAccum = 0;
-
-  // Per-projectile shock tracking
-  private electroShockTimers: Map<Projectile, { count: number; last: number }> = new Map();
-
-  // Click+ ball lightning
-  private clickHoldStart = 0;
-  private clickHolding = false;
-  private clickKineticDrained = 0;
-  private ballLightnings: BallLightning[] = [];
-
-  // E+ storm clouds
-  private stormClouds: StormCloud[] = [];
-
-  // Electricity Mastery — Kinetic Bomb
-  private kineticBombs: KineticBomb[] = [];
-  private kineticBombLastCastAt = -999999;
-
-  // Phoenix perk
-  private playerPhoenixUntil = 0;
-  private playerPhoenixSpeedBaseline = 1;
-  private playerPhoenixFlames: PhoenixFlame[] = [];
-  private playerPhoenixFlameAccum = 0;
-
-  // Copper (divine perk)
-  private copperSparks: CopperSpark[] = [];
-  private copperGfx: Phaser.GameObjects.Graphics | null = null;
-  /**
-   * Last sampled HP per side, or -1 for "not watching". Sampled rather than hooked: every
-   * route into an electric fighter's HP has to shed sparks (a burn tick, a puddle, a wall
-   * crash), and there is no single chokepoint for "I was hurt" — only for "I was hit".
-   */
-  private copperLastHp: { player: number; npc: number } = { player: -1, npc: -1 };
-
-  constructor(private arena: ElectricityArenaApi) {
-    this.pcol = (base) => arena.electricityColor('player', base);
-    this.ncol = (base) => arena.electricityColor('npc', base);
-    this.pfx = new ElectricityFx(arena.scene, this.pcol);
-    this.nfx = new ElectricityFx(arena.scene, this.ncol);
+  constructor(api: ElectricityArenaApi) {
+    this.api = api;
+    this.cols = { player: (b) => api.color('player', b), npc: (b) => api.color('npc', b) };
   }
 
-  // ── Public accessors ──────────────────────────────────────────────────
+  // ── Small helpers ──────────────────────────────────────────────────────────
 
-  /** Memory's Rebirth: the struck side loses part of what it has built up. Returns a label, or null. */
-  rebirthDrain(owner: 'player' | 'npc'): string | null {
-    // Kinetic Power is only kept for the player's side.
-    if (owner !== 'player') return null;
-    const take = Math.ceil(this.kineticPower * 0.4);
-    if (take <= 0) return null;
-    this.kineticPower -= take;
-    return `−${take} KINETIC`;
+  private get now(): number { return this.api.scene.time.now; }
+  private side(owner: Owner): Side { return this.sides[owner]; }
+  private fighter(owner: Owner): Fighter { return owner === 'player' ? this.api.player : this.api.npc; }
+  private tones(owner: Owner): BoltTones { return owner === 'player' ? LIVE_TONES : NPC_TONES; }
+  private alive(f: Fighter | null | undefined): f is Fighter { return !!f && f.active && f.hp > 0; }
+  private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
+  private get online(): boolean { return this.api.isOnline && !this.api.isInvasion; }
+  /** A relayed position or angle as this screen has it: a duel is mirrored, a co-op run is not. */
+  private mx(x: number): number { return this.online ? this.api.width - x : x; }
+  private ma(a: number): number { return this.online ? Math.PI - a : a; }
+
+  private fx(owner: Owner): ElectricityFx {
+    if (!this.fxs) {
+      const { scene } = this.api;
+      this.fxs = { player: new ElectricityFx(scene, this.cols.player), npc: new ElectricityFx(scene, this.cols.npc) };
+    }
+    return this.fxs[owner];
   }
 
-  getKineticPower(): number { return this.kineticPower; }
-  isOverchargeActive(): boolean { return this.overchargeActive; }
-
-  /** Effect painter for a side. */
-  private fx(owner: 'player' | 'npc'): ElectricityFx { return owner === 'player' ? this.pfx : this.nfx; }
-
-  /** The equipped skin's rig, or electricity's own live wire. */
-  private makeAvatar(owner: 'player' | 'npc'): BaseAvatar {
-    const scene = this.arena.scene;
-    return makeSkinAvatar(this.arena.skinId(owner), scene)
-      ?? new ElectricityAvatar(scene, owner === 'player' ? this.pcol : this.ncol,
-        owner === 'player' ? LIVE_TONES : NPC_TONES);
+  private isEl(owner: Owner): boolean {
+    if (owner === 'npc' && this.api.isInvasion) return false;
+    return (owner === 'player' ? this.api.elementId : this.api.npcElementId) === ELECTRICITY_ELEMENT_ID;
   }
 
-  /** Rage skin on the player's side — reskins the meter and the player's callouts. */
-  private get playerRage(): boolean { return isRageTint(this.pcol); }
-
-  /** Rage voices the player's callouts: its own words and its own colours. */
-  private say(x: number, y: number, text: string, color: string, owner: 'player' | 'npc' = 'player'): void {
-    if (owner === 'player' && this.playerRage) {
-      text = RAGE_LINES[text] ?? text.replace('⚡', '💢').replace('BALL LIGHTNING', 'BALL OF FURY');
-      color = '#' + this.pcol(parseInt(color.slice(1), 16)).toString(16).padStart(6, '0');
-    }
-    this.arena.showFloatingText(x, y, text, color);
+  /** Whether this machine decides what this side's kit does (an online opponent's is only drawn here). */
+  private simulates(owner: Owner): boolean {
+    return owner === 'player' || (!this.api.isOnline && !this.api.isInvasion);
   }
 
-  private hitFlash(x: number, y: number, color: number, owner: 'player' | 'npc' = 'player'): void {
-    this.arena.spawnHitFlash(x, y, (owner === 'player' ? this.pcol : this.ncol)(color));
+  private targetsOf(owner: Owner): Fighter[] {
+    if (owner === 'npc' && this.api.isInvasion) return [];
+    const list = owner === 'player' ? this.api.enemies : this.api.player.bodies();
+    return list.filter((f) => this.alive(f) && this.api.isTargetable(f) && !f.glassAway);
   }
 
-  // ── Lifecycle ─────────────────────────────────────────────────────────
-
-  // isPlayerElement: only true when the player picked electricity
-  reset(isPlayerElement: boolean): void {
-    // Destroy any lingering game objects from the previous match. Every GameObject dies with the
-    // old scene run, so the visuals below are rebuilt lazily in update().
-    if (this.kineticPowerText) { this.kineticPowerText.destroy(); this.kineticPowerText = null; }
-    if (this.kineticHudGfx) { this.kineticHudGfx.destroy(); this.kineticHudGfx = null; }
-    if (this.playerAvatar) { this.playerAvatar.destroy(); this.playerAvatar = null; }
-    if (this.npcAvatar) { this.npcAvatar.destroy(); this.npcAvatar = null; }
-    if (this.shieldAura) { this.shieldAura.destroy(); this.shieldAura = null; }
-    if (this.batteryAura) { this.batteryAura.destroy(); this.batteryAura = null; }
-    if (this.overchargeAura) { this.overchargeAura.destroy(); this.overchargeAura = null; }
-    if (this.phoenixAura) { this.phoenixAura.destroy(); this.phoenixAura = null; }
-    if (this.phoenixGfx) { this.phoenixGfx.destroy(); this.phoenixGfx = null; }
-    this.aimX = 0;
-    this.aimY = 0;
-    this.trailAccum = 0;
-    this.lastNpcCastId = null;
-
-    this.kineticPower = 0;
-    this.electroDashCanRecast = false;
-    this.electroDashRecastExpiry = 0;
-    this.painBatteryHolding = false;
-    this.painBatteryHoldStart = 0;
-    this.painBatterySelfDmgDealt = 0;
-    this.painBatteryTickAccum = 0;
-    this.overchargeActive = false;
-    this.overchargeUntil = 0;
-    this.electricRegenActive = false;
-    this.electricRegenSecondsLeft = 0;
-    this.electricRegenAccum = 0;
-    this.electroShockTimers = new Map();
-    this.clickHolding = false;
-    this.clickHoldStart = 0;
-    this.clickKineticDrained = 0;
-    for (const bl of this.ballLightnings) bl.gfx.destroy();
-    this.ballLightnings = [];
-    for (const sc of this.stormClouds) sc.gfx.destroy();
-    this.stormClouds = [];
-    for (const kb of this.kineticBombs) kb.gfx.destroy();
-    this.kineticBombs = [];
-    this.kineticBombLastCastAt = -999999;
-
-    this.playerPhoenixUntil = 0;
-    this.playerPhoenixSpeedBaseline = 1;
-    this.playerPhoenixFlames = [];
-    this.playerPhoenixFlameAccum = 0;
-
-    this.copperSparks = [];
-    if (this.copperGfx) { this.copperGfx.destroy(); this.copperGfx = null; }
-    this.copperLastHp = { player: -1, npc: -1 };
-
-    if (isPlayerElement) {
-      const scene = this.arena.scene;
-      const cx = scene.scale.width / 2;
-      const cap = this.arena.hasUpgrade('r') ? 100 : 50;
-      this.kineticHudGfx = scene.add.graphics().setDepth(19.5);
-      this.kineticPowerText = scene.add.text(cx, 54, `⚡ 0/${cap}`, {
-        fontSize: '13px', fontFamily: FONT_DISPLAY, color: '#ffffff',
-        stroke: '#3a2a00', strokeThickness: 4,
-      }).setOrigin(0.5).setDepth(20);
+  private nearest(owner: Owner, x: number, y: number, within = Infinity): Fighter | null {
+    let best: Fighter | null = null;
+    let bd = within;
+    for (const f of this.targetsOf(owner)) {
+      const d = Math.hypot(f.x - x, f.y - y);
+      if (d < bd) { bd = d; best = f; }
     }
+    return best;
   }
 
-  // Called from ArenaScene's player 'damaged' event
-  onDamageReceived(amount: number, time: number): void {
-    if (amount <= 0) return;
-    // Memory's Rebirth: a sealed battery does not charge.
-    if (this.arena.player.passivesSealed()) return;
-    const cap = this.arena.hasUpgrade('r') ? 100 : 50;
-    // Ruin's Combo Breaker halves every meter in the game — the charge bar included.
-    this.kineticPower = Math.min(cap, this.kineticPower + meterGain(this.arena.player, amount));
-    this.updateHud(cap);
+  private send(owner: Owner, id: string): void { if (owner === 'player' && this.api.isOnline) this.api.broadcast(id); }
 
-    const player = this.arena.player;
-    // Every point of damage is charge going in, so it earns a visible intake.
-    this.pfx.sparks(player.x, player.y, Math.min(8, 2 + Math.floor(amount / 6)), {
-      speed: 90, size: 2, life: 320, depth: 6, tones: LIVE_TONES,
-    });
-
-    // Cancel regen if hit while regenerating
-    if (this.electricRegenActive) {
-      this.electricRegenActive = false;
-      this.say(player.x, player.y - 20, 'Regen cancelled', '#ffee00');
-    }
-
-    // Overcharge: prevent death (intercept before 'defeated' fires)
-    if (this.overchargeActive && player.hp <= 0) {
-      this.overchargeActive = false;
-      if (this.overchargeAura) { this.overchargeAura.destroy(); this.overchargeAura = null; }
-      // Revive to HP equal to kinetic power, consuming all kinetic
-      player.hp = Math.max(1, Math.min(player.maxHp, this.kineticPower));
-      this.kineticPower = 0;
-      this.updateHud(cap);
-      this.arena.recordMasteryStat('revives', 1);
-      this.say(player.x, player.y - 30, 'RESTARTED!', '#ffee00');
-      this.paintRevive(player.x, player.y);
-      if (this.arena.hasPerk('player', 'phoenix')) this._activatePhoenix(time);
-      return;
-    }
-
-    // Q+ auto-restart on death (if Q+ upgrade owned, overcharge not yet active, Q on cooldown)
-    if (this.arena.hasUpgrade('q') && player.hp <= 0 && !this.overchargeActive) {
-      if (player.getCooldownRatio('restart') >= 1) {
-        player.triggerCooldown('restart');
-        player.hp = Math.max(1, Math.min(player.maxHp, Math.floor(this.kineticPower / 2)));
-        this.kineticPower = 0;
-        this.updateHud(cap);
-        this.arena.recordMasteryStat('revives', 1);
-        this.say(player.x, player.y - 30, 'AUTO-RESTARTED!', '#ffee00');
-        this.paintRevive(player.x, player.y);
-        if (this.arena.hasPerk('player', 'phoenix')) this._activatePhoenix(time);
-      }
-    }
+  private sfx(owner: Owner, name: string, x: number, rate = 1, volume = 0.5): void {
+    Sfx.playAt(name, x, { rate, volume: owner === 'player' ? volume : volume * 0.7 });
   }
 
-  /** A body coming back online: current slams into it from above and earths out around it. */
-  private paintRevive(x: number, y: number): void {
-    this.pfx.skyStrike(x, y, 320, 9, LIVE_TONES);
-    this.pfx.ignite(x, y, 46, 6, LIVE_TONES);
-    this.pfx.discharge(x, y, 90, { arms: 12, sparks: 22, depth: 7, tones: LIVE_TONES });
-    this.playerAvatar?.play('raise', -Math.PI / 2, 900);
-    this.arena.scene.cameras.main.shake(220, 0.008);
+  private up(owner: Owner, slot: string): boolean { return this.api.hasUpgrade(owner, slot); }
+  private mastered(owner: Owner): boolean {
+    return this.isEl(owner) && (owner === 'player' ? this.api.masteryOn() : this.api.npcMasteryOn());
   }
-
-  // ── Per-frame update ──────────────────────────────────────────────────
-
-  update(time: number, delta: number): void {
-    const { player, enemies } = this.arena;
-    const cap = this.arena.hasUpgrade('r') ? 100 : 50;
-    this.updateHud(cap);
-
-    // Electricity Mastery — Kinetic Shield: +1% damage resistance per 3% kinetic power, capped at 33%.
-    let shieldFill = 0;
-    if (this.arena.masteryActive) {
-      const kineticPercent = (this.kineticPower / cap) * 100;
-      const resistPercent = Math.min(33, Math.floor(kineticPercent / 3));
-      player.kineticShieldMult = Math.max(0, 1 - resistPercent / 100);
-      shieldFill = resistPercent / 33;
-    } else {
-      player.kineticShieldMult = 1;
-    }
-
-    this.updateKineticBombs(time, delta);
-
-    // Overcharge expiry
-    if (this.overchargeActive && time >= this.overchargeUntil) {
-      this.overchargeActive = false;
-      if (this.overchargeAura) { this.overchargeAura.destroy(); this.overchargeAura = null; }
-      this.pfx.ring(player.x, player.y, 40, 8, ELECTRIC.amber, 320, 3, 4);
-    }
-
-    // Regen ticks (5 HP/sec when active)
-    if (this.electricRegenActive && this.electricRegenSecondsLeft > 0) {
-      this.electricRegenAccum += delta;
-      const tickMs = 200; // 5 HP/s
-      while (this.electricRegenAccum >= tickMs) {
-        this.electricRegenAccum -= tickMs;
-        player.heal(1);
-        this.electricRegenSecondsLeft = Math.max(0, this.electricRegenSecondsLeft - (tickMs / 1000));
-        if (this.electricRegenSecondsLeft <= 0) { this.electricRegenActive = false; break; }
-      }
-    }
-
-    // Electro dash recast window expiry
-    if (this.electroDashCanRecast && time >= this.electroDashRecastExpiry) {
-      this.electroDashCanRecast = false;
-    }
-
-    // Shock logic: electro balls near enemies
-    // 20+ kinetic: shocks once; 50+ kinetic: shocks twice (300ms apart)
-    const shockRadius = this.kineticPower >= 50 ? 120 : 80;
-    const maxShocks = this.kineticPower >= 50 ? 2 : 1;
-    if (this.kineticPower >= 20) {
-      for (const go of this.arena.projectiles.getChildren()) {
-        const proj = go as Projectile;
-        if (!proj.active || proj.texture.key !== 'proj-electro' || !proj.isFromPlayer) continue;
-        for (const t of enemies) {
-          if (!t.active || t.hp <= 0) continue;
-          const dist = Phaser.Math.Distance.Between(proj.x, proj.y, t.x, t.y);
-          if (dist <= shockRadius) {
-            const shockData = this.electroShockTimers.get(proj) ?? { count: 0, last: 0 };
-            if (shockData.count < maxShocks && (shockData.count === 0 || time - shockData.last >= 300)) {
-              shockData.count++;
-              shockData.last = time;
-              this.electroShockTimers.set(proj, shockData);
-              t.takeDamage(4);
-              this.hitFlash(t.x, t.y, ELECTRIC.volt);
-              this.say(t.x, t.y - 20, '4', '#ffee00');
-              this.pfx.chain(proj.x, proj.y, t.x, t.y, LIVE_TONES);
-            }
-          }
-        }
-      }
-    }
-    // Clean up shock timer map for destroyed projectiles
-    for (const [proj] of this.electroShockTimers) {
-      if (!proj.active) this.electroShockTimers.delete(proj);
-    }
-
-    this.updateBallLightning(time, delta, enemies);
-    this.updateStormClouds(time, delta, enemies);
-    this.updatePhoenix(time, delta);
-    this.updateCopper(time, delta);
-
-    // ── Auras ────────────────────────────────────────────────────────
-    this.driveAura('shield', this.arena.masteryActive, shieldFill, delta);
-    this.driveAura('battery', this.painBatteryHolding,
-      Math.min(2, 0.7 + this.painBatterySelfDmgDealt / 40), delta);
-    this.driveAura('overcharge', this.overchargeActive, 1, delta);
-    this.driveAura('phoenix', this.playerPhoenixUntil > 0, 1, delta);
-
-    this.updateVisuals(delta);
+  private stat(owner: Owner, key: string, n = 1): void {
+    if (owner === 'player' && this.isEl('player')) this.api.addMasteryStat(key, n);
   }
-
-  /** Online: opponent is electricity — advance only the systems that can affect our local fighter. */
-  updateNpc(time: number, delta: number): void {
-    this.updateKineticBombs(time, delta);
-    // Copper is owner-agnostic, and this is the only per-frame call an npc-side
-    // electricity gets — without it an online opponent's sparks would never drop.
-    this.updateCopper(time, delta);
-    this.updateVisuals(delta);
-  }
-
-  /**
-   * Everything that must run for whichever side is electricity: both rigs, the trails coming off
-   * live shots, and the opponent's cast gestures.
-   */
-  private updateVisuals(delta: number): void {
-    this.updateAvatars(delta);
-    this.updateProjectileTrails(delta);
-    const castId = this.arena.npcCastId;
-    if (castId !== this.lastNpcCastId) {
-      this.lastNpcCastId = castId;
-      this.handleNpcCastId(castId);
-    }
-  }
-
-  /**
-   * Builds (on first frame) and drives the live-wire rig for whichever fighters are electricity.
-   * The player faces the cursor; the NPC faces whoever it is fighting. Intensity climbs while a
-   * stance is up, which widens the arms and speeds the rod's discharge.
-   */
-  private updateAvatars(delta: number): void {
-    const { player, npc, scene, elementId, npcElementId } = this.arena;
-
-    if (elementId === 'electricity' && player?.active) {
-      if (!this.playerAvatar) this.playerAvatar = this.makeAvatar('player');
-      if (this.playerAvatar instanceof RageAvatar) this.playerAvatar.setHealth(player.hp, player.maxHp);
-      const aimX = this.aimX || player.x + 1;
-      const aimY = this.aimY || player.y;
-      this.playerAvatar.setFacing(Math.atan2(aimY - player.y, aimX - player.x));
-      this.playerAvatar.setIntensity(
-        this.overchargeActive ? 1.5 : this.painBatteryHolding ? 1.25 : 1);
-      this.playerAvatar.setMastered(this.arena.masteryActive);
-      // One place decides the sustained pose. Pain Battery outranks a charging click, because
-      // it is the one that is actively costing HP.
-      this.playerAvatar.setHold(
-        this.painBatteryHolding ? 'brace' : this.clickHolding ? 'charge' : null,
-        Math.atan2(aimY - player.y, aimX - player.x),
-      );
-      this.playerAvatar.update(delta, player.x, player.y, player.forceInvisible ? 0 : player.alpha);
-    } else if (this.playerAvatar) {
-      this.playerAvatar.destroy();
-      this.playerAvatar = null;
-    }
-
-    if (npcElementId === 'electricity' && npc?.active) {
-      if (!this.npcAvatar) this.npcAvatar = this.makeAvatar('npc');
-      if (this.npcAvatar instanceof RageAvatar) this.npcAvatar.setHealth(npc.hp, npc.maxHp);
-      this.npcAvatar.setFacing(Math.atan2(player.y - npc.y, player.x - npc.x));
-      this.npcAvatar.update(delta, npc.x, npc.y, npc.forceInvisible ? 0 : npc.alpha);
-    } else if (this.npcAvatar) {
-      this.npcAvatar.destroy();
-      this.npcAvatar = null;
-    }
-  }
-
-  /** Mirrors the opponent's casts onto their rig. */
-  private handleNpcCastId(id: string | null): void {
-    if (!id) return;
-    const gesture = NPC_GESTURES[id];
-    if (!gesture) return;
-    const { npc, player } = this.arena;
-    if (!npc?.active) return;
-    const ang = Math.atan2(player.y - npc.y, player.x - npc.x);
-    this.npcAvatar?.play(gesture, ang);
-    // The opponent's shot leaves a body too — without a muzzle it just appears in mid-air.
-    if (id === 'electro-ball') this.nfx.muzzleArc(npc.x, npc.y, ang, 1, 7, NPC_TONES);
-  }
-
-  /**
-   * Live shots shed sparks out of their *back*, which is what makes a bead of light read as
-   * something travelling rather than something sliding. Scanned off the shared projectile group
-   * on an accumulator so a screen full of shots stays cheap.
-   */
-  private updateProjectileTrails(delta: number): void {
-    this.trailAccum += delta;
-    if (this.trailAccum < TRAIL_INTERVAL_MS) return;
-    this.trailAccum = 0;
-    for (const child of this.arena.projectiles.getChildren()) {
-      const proj = child as Projectile;
-      if (!proj.active || proj.texture?.key !== 'proj-electro') continue;
-      const body = proj.body as Phaser.Physics.Arcade.Body | null;
-      if (!body) continue;
-      const back = Math.atan2(-body.velocity.y, -body.velocity.x);
-      const fx = proj.isFromPlayer ? this.pfx : this.nfx;
-      const tones = proj.isFromPlayer ? LIVE_TONES : NPC_TONES;
-      fx.sparks(proj.x, proj.y, 2, {
-        speed: 60, spread: 0.5, angle: back, size: 1.8, life: 240, fall: 8, depth: 5, tones,
-      });
-      // Rage's shots are too hot to fly clean: they hiss steam off their back.
-      if (Math.random() < 0.35 && isRageTint(proj.isFromPlayer ? this.pcol : this.ncol)) {
-        rageSteam(fx, proj.x, proj.y, 1, { spread: 3, rise: 14, size: 2.6, life: 380, depth: 5 });
-      }
-    }
-  }
-
-  /** Lazily builds, drives and tears down one of the four persistent fields. */
-  private driveAura(style: 'shield' | 'battery' | 'overcharge' | 'phoenix', on: boolean, intensity: number, delta: number): void {
-    const player = this.arena.player;
-    const get = () => (
-      style === 'shield' ? this.shieldAura
-        : style === 'battery' ? this.batteryAura
-          : style === 'overcharge' ? this.overchargeAura : this.phoenixAura);
-    const set = (a: ElectricityAura | null) => {
-      if (style === 'shield') this.shieldAura = a;
-      else if (style === 'battery') this.batteryAura = a;
-      else if (style === 'overcharge') this.overchargeAura = a;
-      else this.phoenixAura = a;
-    };
-
-    let aura = get();
-    if (!on) {
-      if (aura) { aura.destroy(); set(null); }
-      return;
-    }
-    if (!aura) {
-      const scene = this.arena.scene;
-      // The mastery passive sits at the lowest depth, so a stance layers over it into one
-      // silhouette rather than fighting it for the same band of pixels.
-      aura = style === 'shield' ? new ElectricityAura(scene, this.pcol, 'shield', LIVE_TONES, 40, 2)
-        : style === 'battery' ? new ElectricityAura(scene, this.pcol, 'charge', LIVE_TONES, 34, 3)
-          : style === 'overcharge' ? new ElectricityAura(scene, this.pcol, 'overcharge', LIVE_TONES, 36, 4)
-            : new ElectricityAura(scene, this.pcol, 'phoenix', PHOENIX_TONES, 34, 4);
-      set(aura);
-    }
-    aura.setIntensity(intensity);
-    aura.update(delta, player.x, player.y, player.forceInvisible ? 0 : player.alpha);
-  }
-
-  // ── Ball lightning ────────────────────────────────────────────────────
-
-  /**
-   * Ball lightning moves and hits entirely through the kit, so it needs no physics body — it is
-   * a position plus a Graphics that redraws its cage of arcs every frame.
-   */
-  private updateBallLightning(time: number, delta: number, enemies: Fighter[]): void {
-    const t = time / 1000;
-    for (let i = this.ballLightnings.length - 1; i >= 0; i--) {
-      const bl = this.ballLightnings[i];
-      if (time >= bl.expiresAt) {
-        // A dying orb collapses rather than blinking out.
-        this.pfx.discharge(bl.x, bl.y, 46 + bl.tier * 10, {
-          arms: 5 + bl.tier, sparks: 10, scorch: false, depth: 6, tones: PLASMA_TONES,
-        });
-        bl.gfx.destroy();
-        this.ballLightnings.splice(i, 1);
-        continue;
-      }
-      bl.x += bl.vx * (delta / 1000);
-      bl.y += bl.vy * (delta / 1000);
-
-      const radius = 12 + (bl.tier - 1) * 3;
-      bl.gfx.clear();
-      ElectricityFx.drawBallLightning(bl.gfx, this.pcol, PLASMA_TONES, bl.x, bl.y, radius, t, bl.tier);
-
-      // Contact damage with 1s per-enemy cooldown
-      for (const target of enemies) {
-        if (!target.active || target.hp <= 0) continue;
-        const dist = Phaser.Math.Distance.Between(bl.x, bl.y, target.x, target.y);
-        const hitRadius = 14 + (bl.tier - 1) * 5;
-        if (dist <= hitRadius) {
-          const lastHit = bl.lastHitByEnemy.get(target) ?? 0;
-          if (time - lastHit >= 1000) {
-            bl.lastHitByEnemy.set(target, time);
-            const dmgTable = [18, 28, 40, 55];
-            target.takeDamage(dmgTable[bl.tier - 1]);
-            this.hitFlash(target.x, target.y, ELECTRIC.plasma);
-            this.say(target.x, target.y - 20, `${dmgTable[bl.tier - 1]}`, '#cc88ff');
-            this.pfx.discharge(target.x, target.y, 40 + bl.tier * 8, {
-              arms: 5 + bl.tier, sparks: 8 + bl.tier * 2, scorch: false, depth: 7, tones: PLASMA_TONES,
-            });
-          }
-        }
-      }
-
-      // Shock aura pulse
-      const cadenceTable = [1000, 500, 500, 333];
-      const shockRadiusTable = [80, 100, 120, 140];
-      bl.shockAccum += delta;
-      if (bl.shockAccum >= cadenceTable[bl.tier - 1]) {
-        bl.shockAccum -= cadenceTable[bl.tier - 1];
-        const sRadius = shockRadiusTable[bl.tier - 1];
-        this.pfx.ring(bl.x, bl.y, radius, sRadius, ELECTRIC.plasma, 300, 2.5, 5);
-        for (const target of enemies) {
-          if (!target.active || target.hp <= 0) continue;
-          if (Phaser.Math.Distance.Between(bl.x, bl.y, target.x, target.y) <= sRadius) {
-            target.takeDamage(4);
-            this.hitFlash(target.x, target.y, ELECTRIC.volt);
-            this.say(target.x, target.y - 20, '4', '#ffee00');
-            this.pfx.chain(bl.x, bl.y, target.x, target.y, PLASMA_TONES);
-          }
-        }
-      }
-    }
-  }
-
-  // ── E+ storm clouds ───────────────────────────────────────────────────
-
-  private updateStormClouds(time: number, delta: number, enemies: Fighter[]): void {
-    const t = time / 1000;
-    for (let i = this.stormClouds.length - 1; i >= 0; i--) {
-      const sc = this.stormClouds[i];
-      if (time >= sc.expiresAt) {
-        sc.gfx.destroy();
-        this.stormClouds.splice(i, 1);
-        continue;
-      }
-      sc.pulseAccum += delta;
-      // The cloud visibly winds up: its underside sags and lights as the pulse approaches.
-      const charge = Phaser.Math.Clamp(sc.pulseAccum / 2000, 0, 1);
-      const fade = Phaser.Math.Clamp((sc.expiresAt - time) / 600, 0, 1);
-      sc.gfx.clear();
-      ElectricityFx.drawStormCloud(sc.gfx, this.pcol, STORM_TONES, sc.x, sc.y, 40, t, fade, charge);
-
-      if (sc.pulseAccum >= 2000) {
-        sc.pulseAccum -= 2000;
-        this.pfx.skyStrike(sc.x, sc.y, 200, 7, STORM_TONES);
-        for (const target of enemies) {
-          if (!target.active || target.hp <= 0) continue;
-          if (Phaser.Math.Distance.Between(sc.x, sc.y, target.x, target.y) <= 70) {
-            target.takeDamage(18, { source: sc, sourceX: sc.x, sourceY: sc.y });
-            this.hitFlash(target.x, target.y, ELECTRIC.sky);
-            this.say(target.x, target.y - 20, '18', '#88ccff');
-            this.pfx.chain(sc.x, sc.y, target.x, target.y, STORM_TONES);
-          }
-        }
-      }
-    }
-  }
-
-  // ── Phoenix perk ──────────────────────────────────────────────────────
-
-  private updatePhoenix(time: number, delta: number): void {
-    const player = this.arena.player;
-
-    if (this.playerPhoenixUntil > 0) {
-      if (time >= this.playerPhoenixUntil) {
-        this.playerPhoenixUntil = 0;
-        player.damageAbsorber = null;
-        this.arena.playerSpeedMult = this.playerPhoenixSpeedBaseline;
-        this.say(player.x, player.y - 30, 'PHOENIX END', '#ff9900');
-        this.pfx.ring(player.x, player.y, 44, 10, ELECTRIC.ember, 340, 3, 4);
-      } else {
-        this.playerPhoenixFlameAccum += delta;
-        while (this.playerPhoenixFlameAccum >= 1000) {
-          this.playerPhoenixFlameAccum -= 1000;
-          this.playerPhoenixFlames.push({
-            x: player.x, y: player.y, expiresAt: time + 30000, phase: Math.random() * Math.PI * 2,
-          });
-        }
-      }
-    }
-
-    // Phoenix flames: consume (step on) or expire
-    for (let i = this.playerPhoenixFlames.length - 1; i >= 0; i--) {
-      const f = this.playerPhoenixFlames[i];
-      if (time >= f.expiresAt) {
-        this.playerPhoenixFlames.splice(i, 1);
-        continue;
-      }
-      if (this.playerPhoenixUntil <= 0
-        && Phaser.Math.Distance.Between(player.x, player.y, f.x, f.y) <= 28) {
-        this.playerPhoenixFlames.splice(i, 1);
-        this.pfx.ignite(f.x, f.y, 26, 5, PHOENIX_TONES);
-        let remaining = 3;
-        const tick = () => {
-          if (remaining <= 0 || !player.active) return;
-          player.heal(5);
-          this.say(player.x, player.y - 24, '🔥 +5', '#ff6600');
-          remaining--;
-          if (remaining > 0) this.arena.scene.time.delayedCall(1000, tick);
-        };
-        this.arena.scene.time.delayedCall(0, tick);
-      }
-    }
-
-    // One Graphics for the whole field — a guttering flame is drawn, never tweened.
-    if (this.playerPhoenixFlames.length === 0) {
-      if (this.phoenixGfx) { this.phoenixGfx.destroy(); this.phoenixGfx = null; }
-      return;
-    }
-    if (!this.phoenixGfx) this.phoenixGfx = this.arena.scene.add.graphics().setDepth(3);
-    const g = this.phoenixGfx;
-    const t = time / 1000;
-    g.clear();
-    for (const f of this.playerPhoenixFlames) {
-      // Fade out over the last second of life so a field of flames thins rather than popping.
-      const a = Phaser.Math.Clamp((f.expiresAt - time) / 1000, 0, 1);
-      ElectricityFx.drawPhoenixFlame(g, this.pcol, f.x, f.y, t, f.phase, a);
-    }
-  }
-
-  // ── Copper (divine perk) ──────────────────────────────────────────────
-
-  /**
-   * Copper earths every wound into the floor. Each side that is playing electricity with the
-   * perk is watched by HP sample; the drop becomes a spark that bites anyone *else* who stands
-   * on it. Kept deliberately cheap: one shared Graphics, no per-spark objects, and a hard cap.
-   */
-  private updateCopper(time: number, delta: number): void {
-    for (const owner of ['player', 'npc'] as const) {
-      const f = owner === 'player' ? this.arena.player : this.arena.npc;
-      const elementId = owner === 'player' ? this.arena.elementId : this.arena.npcElementId;
-      const on = elementId === 'electricity' && this.arena.hasPerk(owner, 'copper') && f?.active;
-      if (!on) { this.copperLastHp[owner] = -1; continue; }
-
-      const prev = this.copperLastHp[owner];
-      this.copperLastHp[owner] = f.hp;
-      if (prev < 0) continue;              // first frame of the watch — nothing to compare against
-      const lost = prev - f.hp;
-      if (lost <= 0) continue;             // healed or steady
-
-      if (this.copperSparks.length >= COPPER_SPARK_MAX) this.copperSparks.shift();
-      this.copperSparks.push({
-        x: f.x, y: f.y, owner,
-        dmg: Math.max(1, Math.round(lost / 5)),
-        expiresAt: time + COPPER_SPARK_LIFE_MS,
-        tickAccum: 0,
-        phase: Math.random() * Math.PI * 2,
-        flareUntil: 0,
-      });
-      // Just the shed sparks, not a full discharge — this fires on every wound taken.
-      this.fx(owner).sparks(f.x, f.y, 5, { speed: 120, size: 2.4, life: 320, fall: 14, depth: 4 });
-    }
-
-    // ── Bite ──
-    for (let i = this.copperSparks.length - 1; i >= 0; i--) {
-      const s = this.copperSparks[i];
-      if (time >= s.expiresAt) { this.copperSparks.splice(i, 1); continue; }
-      s.tickAccum += delta;
-      if (s.tickAccum < COPPER_SPARK_TICK_MS) continue;
-      s.tickAccum -= COPPER_SPARK_TICK_MS;
-      const victims = s.owner === 'player' ? this.arena.enemies : [this.arena.player];
-      for (const v of victims) {
-        if (!v?.active || v.hp <= 0) continue;
-        if (Phaser.Math.Distance.Between(s.x, s.y, v.x, v.y) > COPPER_SPARK_RADIUS) continue;
-        v.takeDamage(s.dmg);
-        this.hitFlash(v.x, v.y, ELECTRIC.current);
-        // No tweened bolt per bite: a whole field of these can tick in the same frame, so the
-        // spark just flares in the shared Graphics for a moment instead.
-        s.flareUntil = time + 160;
-      }
-    }
-
-    // ── Paint ──
-    if (this.copperSparks.length === 0) {
-      if (this.copperGfx) { this.copperGfx.destroy(); this.copperGfx = null; }
-      return;
-    }
-    if (!this.copperGfx) this.copperGfx = this.arena.scene.add.graphics().setDepth(3);
-    const g = this.copperGfx;
-    const t = time / 1000;
-    g.clear();
-    for (const s of this.copperSparks) {
-      const life = Phaser.Math.Clamp((s.expiresAt - time) / COPPER_SPARK_LIFE_MS, 0, 1);
-      const bit = time < s.flareUntil;
-      const col = s.owner === 'player' ? this.pcol : this.ncol;
-      // A scorch ring, then three short crooked legs off one root. Six strokes a spark —
-      // enough to read as loose current on the floor without costing a real bolt.
-      g.fillStyle(col(ELECTRIC.ash), 0.22 * life);
-      g.fillCircle(s.x, s.y, COPPER_SPARK_RADIUS * 0.5);
-      const flick = 0.7 + 0.3 * Math.sin(t * 14 + s.phase);
-      g.lineStyle(bit ? 3 : 2, col(bit ? ELECTRIC.volt : ELECTRIC.copper), 0.85 * life);
-      for (let k = 0; k < 3; k++) {
-        const a = s.phase + k * (Math.PI * 2 / 3) + Math.sin(t * 5 + k) * 0.3;
-        const len = (bit ? 12 : 7) + 5 * flick;
-        const midA = a + 0.5;
-        g.beginPath();
-        g.moveTo(s.x, s.y);
-        g.lineTo(s.x + Math.cos(a) * len * 0.6, s.y + Math.sin(a) * len * 0.6);
-        g.lineTo(s.x + Math.cos(midA) * len, s.y + Math.sin(midA) * len);
-        g.strokePath();
-      }
-      g.fillStyle(col(ELECTRIC.live), 0.9 * life * flick);
-      g.fillCircle(s.x, s.y, 2.2);
-    }
-  }
-
-  // ── Input handling ────────────────────────────────────────────────────
-
-  handleInput(
-    time: number,
-    delta: number,
-    mouseX: number,
-    mouseY: number,
-    pointer: Phaser.Input.Pointer,
-  ): void {
-    const { player, enemies } = this.arena;
-    const scene = this.arena.scene;
-    const playerCtx = this.arena.buildPlayerContext(mouseX, mouseY);
-    // Cached for the avatar rig, which runs in update() and has no pointer of its own.
-    this.aimX = mouseX;
-    this.aimY = mouseY;
-    const aim = Math.atan2(mouseY - player.y, mouseX - player.x);
-    // Electricity Mastery — Kinetic Bomb may be bound over any of E/R/F/Q, suppressing that slot's base ability.
-    const bombSlot = this.arena.masteryActive ? this.kineticBombSlot() : null;
-
-    // ── Click: Electro Ball / Ball Lightning (Click+) ────────────────
-    if (this.arena.hasUpgrade('click')) {
-      if (pointer.isDown) {
-        if (!this.clickHolding) {
-          this.clickHolding = true;
-          this.clickHoldStart = time;
-          this.clickKineticDrained = 0;
-        } else {
-          // Drain kinetic at 25/sec while held
-          const drainRate = 25 / 1000; // per ms
-          const prevDrained = this.clickKineticDrained;
-          const totalDrained = Math.min(
-            this.kineticPower + prevDrained,
-            (time - this.clickHoldStart) * drainRate,
-          );
-          const newDrain = totalDrained - prevDrained;
-          if (newDrain > 0) {
-            this.clickKineticDrained = totalDrained;
-            const cap = this.arena.hasUpgrade('r') ? 100 : 50;
-            this.kineticPower = Math.max(0, this.kineticPower - newDrain);
-            this.updateHud(cap);
-          }
-        }
-      } else if (this.clickHolding) {
-        // Released
-        this.clickHolding = false;
-        const holdDuration = time - this.clickHoldStart;
-        const drained = this.clickKineticDrained;
-        this.clickKineticDrained = 0;
-
-        if (holdDuration < 200 || drained < 25) {
-          // Short tap — fire normal electro-ball
-          this.castElectroBall(playerCtx, aim);
-        } else {
-          // Fire ball lightning based on kinetic consumed
-          const cap = this.arena.hasUpgrade('r') ? 100 : 50;
-          const tier: 1 | 2 | 3 | 4 =
-            drained >= 100 && cap >= 100 ? 4 :
-            drained >= 75  && cap >= 100 ? 3 :
-            drained >= 50  ? 2 : 1;
-          this.spawnBallLightning(player.x, player.y, mouseX, mouseY, tier, time);
-        }
-      }
-    } else {
-      // No Click+ — normal electro-ball
-      if (pointer.isDown) this.castElectroBall(playerCtx, aim);
-    }
-
-    // ── E: Electro Dash ───────────────────────────────────────────────
-    if (bombSlot === 'e') {
-      if (Phaser.Input.Keyboard.JustDown(this.arena.eKey)) this.tryCastKineticBomb(time, mouseX, mouseY);
-    } else if (Phaser.Input.Keyboard.JustDown(this.arena.eKey)) {
-      const canRecast = this.electroDashCanRecast && time < this.electroDashRecastExpiry && this.kineticPower >= 15;
-      const onCooldown = player.getCooldownRatio('electro-dash') < 1;
-      if (canRecast || !onCooldown) {
-        const cap = this.arena.hasUpgrade('r') ? 100 : 50;
-        if (canRecast) {
-          this.kineticPower = Math.max(0, this.kineticPower - 15);
-          this.updateHud(cap);
-          this.electroDashCanRecast = false;
-        } else {
-          player.triggerCooldown('electro-dash');
-          this.electroDashCanRecast = true;
-          this.electroDashRecastExpiry = time + 1500;
-        }
-        // Teleport 215 units toward cursor
-        const dx = mouseX - player.x;
-        const dy = mouseY - player.y;
-        const len = Math.sqrt(dx * dx + dy * dy) || 1;
-        const startX = player.x;
-        const startY = player.y;
-        const endX = startX + (dx / len) * 215;
-        const endY = startY + (dy / len) * 215;
-        const W = scene.scale.width;
-        const H = scene.scale.height;
-        const clampedX = Phaser.Math.Clamp(endX, 30, W - 30);
-        const clampedY = Phaser.Math.Clamp(endY, 30, H - 30);
-        (player.body as Phaser.Physics.Arcade.Body).reset(clampedX, clampedY);
-        // Path damage
-        const segDX = clampedX - startX;
-        const segDY = clampedY - startY;
-        const segLen = Math.sqrt(segDX * segDX + segDY * segDY) || 1;
-        for (const et of enemies) {
-          if (!et.active || et.hp <= 0) continue;
-          const tParam = Phaser.Math.Clamp(
-            ((et.x - startX) * segDX + (et.y - startY) * segDY) / (segLen * segLen), 0, 1,
-          );
-          const closestX = startX + tParam * segDX;
-          const closestY = startY + tParam * segDY;
-          if (Phaser.Math.Distance.Between(closestX, closestY, et.x, et.y) <= 45) {
-            et.takeDamage(15);
-            this.hitFlash(et.x, et.y, ELECTRIC.volt);
-            this.say(et.x, et.y - 20, '15', '#ffee00');
-            this.arena.recordMasteryStat('dashHits', 1);
-            // Every body the corridor ran through gets its own earthing arc.
-            this.pfx.chain(closestX, closestY, et.x, et.y, LIVE_TONES);
-          }
-        }
-        this.pfx.teleport(startX, startY, clampedX, clampedY, 6, LIVE_TONES);
-        this.playerAvatar?.play('dash', Math.atan2(segDY, segDX));
-
-        // E+: spawn storm cloud at landing point
-        if (this.arena.hasUpgrade('e')) {
-          const gfx = scene.add.graphics().setDepth(2);
-          this.stormClouds.push({
-            gfx, x: clampedX, y: clampedY,
-            expiresAt: time + 8000, pulseAccum: 0, owner: 'player',
-          });
-          this.pfx.ring(clampedX, clampedY, 60, 20, ELECTRIC.arc, 420, 3, 3);
-        }
-      }
-    }
-
-    // ── R: Kinetic Discharge ──────────────────────────────────────────
-    if (bombSlot === 'r') {
-      if (Phaser.Input.Keyboard.JustDown(this.arena.rKey)) this.tryCastKineticBomb(time, mouseX, mouseY);
-    } else if (Phaser.Input.Keyboard.JustDown(this.arena.rKey)) {
-      if (player.getCooldownRatio('kinetic-discharge') >= 1 && this.kineticPower >= 20) {
-        player.triggerCooldown('kinetic-discharge');
-        const cap = this.arena.hasUpgrade('r') ? 100 : 50;
-        if (this.kineticPower >= 100) this.arena.recordMasteryStat('dischargesAt100', 1);
-        // Damage: ½ kinetic power; with R+ and kinetic > 50, scales stronger
-        let dmg = Math.floor(this.kineticPower * 0.5);
-        if (this.arena.hasUpgrade('r') && this.kineticPower > 50) {
-          dmg = Math.floor(50 * 0.5 + (this.kineticPower - 50) * 0.8);
-        }
-        // How full the battery was is the whole point of the ability, so the blast is built out
-        // of that: more earthing arms, more shrapnel, a longer burn and a harder shake.
-        const charge = Phaser.Math.Clamp(this.kineticPower / cap, 0, 1);
-        this.kineticPower = Math.max(0, this.kineticPower - 20);
-        this.updateHud(cap);
-        for (const t of enemies) {
-          if (!t.active || t.hp <= 0) continue;
-          if (Phaser.Math.Distance.Between(mouseX, mouseY, t.x, t.y) <= 100) {
-            t.takeDamage(dmg);
-            this.hitFlash(t.x, t.y, ELECTRIC.volt);
-            if (dmg > 0) this.say(t.x, t.y - 20, `${dmg}`, '#ffee00');
-            this.pfx.chain(mouseX, mouseY, t.x, t.y, LIVE_TONES);
-          }
-        }
-        this.pfx.discharge(mouseX, mouseY, 100, {
-          arms: 8 + Math.round(charge * 10),
-          sparks: 14 + Math.round(charge * 22),
-          duration: 360 + Math.round(charge * 220),
-          tones: LIVE_TONES,
-        });
-        if (charge > 0.6) this.pfx.skyStrike(mouseX, mouseY, 260, 8, LIVE_TONES);
-        this.playerAvatar?.play('slam', aim);
-        scene.cameras.main.shake(150 + charge * 130, 0.004 + charge * 0.005);
-      }
-    }
-
-    // ── F: Pain Battery (hold) / Jumpstart (tap, F+ only) ────────────
-    if (bombSlot === 'f') {
-      if (Phaser.Input.Keyboard.JustDown(this.arena.fKey)) this.tryCastKineticBomb(time, mouseX, mouseY);
-    } else if (this.arena.fKey.isDown) {
-      if (!this.painBatteryHolding) {
-        this.painBatteryHolding = true;
-        this.painBatteryHoldStart = time;
-        this.painBatterySelfDmgDealt = 0;
-        this.painBatteryTickAccum = 0;
-        // The wind-up has to earn the payoff: current visibly crushes inward onto the caster.
-        this.pfx.chargeGather(player.x, player.y, 46, 900,
-          () => (player.active ? { x: player.x, y: player.y } : null), 4, LIVE_TONES);
-      }
-      this.painBatteryTickAccum += delta;
-      if (this.painBatteryTickAccum >= 250) {
-        this.painBatteryTickAccum -= 250;
-        this.painBatterySelfDmgDealt += 5;
-        player.applySelfDamage(5);
-        this.arena.recordMasteryStat('selfDamageDealt', 5);
-        // Each tick is charge tearing out of the caster's own body.
-        this.pfx.sparks(player.x, player.y, 4, { speed: 100, size: 2, life: 300, depth: 6, tones: LIVE_TONES });
-      }
-    } else if (this.painBatteryHolding) {
-      this.painBatteryHolding = false;
-      const holdDuration = time - this.painBatteryHoldStart;
-      // A tap with nothing banked is not a cast (and Pain Battery has no cooldown to stop spam).
-      if (this.painBatterySelfDmgDealt > 0 || (this.arena.hasUpgrade('f') && holdDuration < 200)) player.onKitCast?.('pain-battery');
-
-      if (this.arena.hasUpgrade('f') && holdDuration < 200) {
-        // Tap F: Jumpstart — 20 dmg to nearest enemy, 5 HP/s regen for 6s
-        // (self-damage already dealt is 0 since first tick is 250ms)
-        const nearest = this.arena.getNearestEnemy(player.x, player.y);
-        if (nearest && nearest.active && Phaser.Math.Distance.Between(player.x, player.y, nearest.x, nearest.y) <= 200) {
-          nearest.takeDamage(20);
-          this.hitFlash(nearest.x, nearest.y, ELECTRIC.volt);
-          this.say(nearest.x, nearest.y - 20, '20', '#ffee00');
-          this.pfx.chain(player.x, player.y, nearest.x, nearest.y, LIVE_TONES);
-          this.pfx.discharge(nearest.x, nearest.y, 44, { arms: 6, sparks: 10, scorch: false, tones: LIVE_TONES });
-        }
-        this.electricRegenActive = true;
-        this.electricRegenSecondsLeft = 6;
-        this.electricRegenAccum = 0;
-        this.say(player.x, player.y - 30, 'JUMPSTART!', '#ffee00');
-        this.pfx.ignite(player.x, player.y, 34, 5, LIVE_TONES);
-        this.playerAvatar?.play('punch', aim);
-      } else {
-        // Normal Pain Battery release — AoE blast
-        const blastDmg = Math.floor(this.painBatterySelfDmgDealt * 0.75);
-        if (blastDmg > 0) {
-          for (const t of enemies) {
-            if (!t.active || t.hp <= 0) continue;
-            if (Phaser.Math.Distance.Between(player.x, player.y, t.x, t.y) <= 120) {
-              t.takeDamage(blastDmg);
-              this.hitFlash(t.x, t.y, ELECTRIC.current);
-              this.say(t.x, t.y - 20, `${blastDmg}`, '#ffaa00');
-              this.pfx.chain(player.x, player.y, t.x, t.y, LIVE_TONES);
-            }
-          }
-          // Everything the caster soaked comes back out at once — the longer the hold, the
-          // more arms, shrapnel and shake the release carries.
-          const heat = Phaser.Math.Clamp(this.painBatterySelfDmgDealt / 80, 0, 1);
-          this.pfx.discharge(player.x, player.y, 120, {
-            arms: 9 + Math.round(heat * 9),
-            sparks: 16 + Math.round(heat * 20),
-            duration: 400 + Math.round(heat * 240),
-            tones: LIVE_TONES,
-          });
-          this.playerAvatar?.play('clap', aim);
-          scene.cameras.main.shake(160 + heat * 140, 0.004 + heat * 0.005);
-        }
-      }
-      this.painBatterySelfDmgDealt = 0;
-      this.painBatteryTickAccum = 0;
-    }
-
-    // ── Q: Restart ────────────────────────────────────────────────────
-    if (bombSlot === 'q') {
-      if (Phaser.Input.Keyboard.JustDown(this.arena.qKey)) this.tryCastKineticBomb(time, mouseX, mouseY);
-    } else if (Phaser.Input.Keyboard.JustDown(this.arena.qKey)) {
-      if (player.getCooldownRatio('restart') >= 1) {
-        player.triggerCooldown('restart');
-        this.overchargeActive = true;
-        this.overchargeUntil = time + 5000;
-        this.say(player.x, player.y - 30, 'OVERCHARGED!', '#ffee00');
-        this.pfx.ignite(player.x, player.y, 44, 5, LIVE_TONES);
-        this.pfx.ring(player.x, player.y, 10, 90, ELECTRIC.volt, 460, 5, 5);
-        this.playerAvatar?.play('raise', -Math.PI / 2, 900);
-      }
-    }
-  }
-
-  // ── Private helpers ───────────────────────────────────────────────────
-
-  /** Click: fires the shot and paints the recoil at the hand that threw it. */
-  private castElectroBall(playerCtx: CastContext, aim: number): void {
-    const player = this.arena.player;
-    if (!player.castAbility('electro-ball', playerCtx)) return;
-    if (this.kineticPower >= 50) {
-      const children = this.arena.projectiles.getChildren();
-      const last = children[children.length - 1] as Projectile | undefined;
-      if (last && last.texture.key === 'proj-electro') last.setScale(1.25);
-    }
-    this.playerAvatar?.play('punch', aim);
-    const hand = this.playerAvatar?.castHand() ?? { x: player.x, y: player.y };
-    // A charged shot leaves a bigger hole in the air than a bare one.
-    this.pfx.muzzleArc(hand.x, hand.y, aim, this.kineticPower >= 50 ? 1.45 : 1, 7, LIVE_TONES);
-  }
-
-  private _activatePhoenix(now: number): void {
-    const player = this.arena.player;
-    this.playerPhoenixUntil = now + 5000;
-    this.playerPhoenixSpeedBaseline = this.arena.playerSpeedMult;
-    this.arena.playerSpeedMult = this.playerPhoenixSpeedBaseline * 2;
-    player.damageAbsorber = () => true;
-    this.playerPhoenixFlameAccum = 0;
-    this.pfx.ignite(player.x, player.y, 40, 5, PHOENIX_TONES);
-    this.pfx.ring(player.x, player.y, 8, 80, ELECTRIC.ember, 440, 4, 5);
-    this.say(player.x, player.y - 44, '🔥 PHOENIX MODE', '#ff6600');
-  }
-
-  private updateHud(cap: number): void {
-    if (this.kineticPowerText) {
-      this.kineticPowerText.setText(`${this.playerRage ? 'RAGE' : '⚡'} ${Math.floor(this.kineticPower)}/${cap}`);
-      this.kineticPowerText.setStroke(this.playerRage ? '#3d0808' : '#3a2a00', 4);
-    }
-    if (this.kineticHudGfx && this.kineticPowerText) {
-      const g = this.kineticHudGfx;
-      g.clear();
-      if (this.playerRage) {
-        drawRageMeter(g, this.kineticPowerText.x, 54,
-          this.kineticPower / cap, this.arena.scene.time.now / 1000, this.arena.masteryActive);
-      } else {
-        drawKineticBattery(g, this.pcol, LIVE_TONES, this.kineticPowerText.x, 54,
-          this.kineticPower / cap, this.arena.scene.time.now / 1000, this.arena.masteryActive);
-      }
-    }
-  }
-
-  private spawnBallLightning(
-    fromX: number, fromY: number,
-    toX: number, toY: number,
-    tier: 1 | 2 | 3 | 4,
-    time: number,
-  ): void {
-    const scene = this.arena.scene;
-    const dx = toX - fromX;
-    const dy = toY - fromY;
-    const len = Math.sqrt(dx * dx + dy * dy) || 1;
-    const ang = Math.atan2(dy, dx);
-
-    this.ballLightnings.push({
-      gfx: scene.add.graphics().setDepth(6),
-      x: fromX, y: fromY,
-      vx: (dx / len) * BALL_LIGHTNING_SPEED, vy: (dy / len) * BALL_LIGHTNING_SPEED,
-      tier,
-      expiresAt: time + BALL_LIGHTNING_LIFE_MS,
-      shockAccum: 0,
-      lastHitByEnemy: new Map(),
-    });
-
-    // Birth: the orb is squeezed out of the caster, so the release scales with the tier.
-    this.playerAvatar?.play('slam', ang);
-    this.pfx.ignite(fromX, fromY, 26 + tier * 6, 6, PLASMA_TONES);
-    this.pfx.ring(fromX, fromY, 6, 40 + tier * 14, ELECTRIC.plasma, 380, 3.5, 5);
-    this.pfx.sparks(fromX, fromY, 8 + tier * 4, { speed: 180, size: 2.6, life: 460, depth: 6, tones: PLASMA_TONES });
-    this.say(fromX, fromY - 34, `⚡ BALL LIGHTNING ${'I'.repeat(tier)}`, '#cc88ff');
-  }
-
-  // ── Electricity Mastery: Kinetic Bomb ─────────────────────────────────
-
-  /** The slot Kinetic Bomb is bound over this match, or null when it isn't bound anywhere. */
-  private kineticBombSlot(): 'e' | 'r' | 'f' | 'q' | null {
-    for (const s of ['e', 'r', 'f', 'q'] as const) {
-      if (this.arena.masteryBindFor(s) === 'kinetic-bomb') return s;
+  /** The slot Theseus' Binds sits on, or null. */
+  private bindSlot(owner: Owner): string | null {
+    if (!this.mastered(owner)) return null;
+    for (const s of ['r', 'f', 'q']) {
+      const b = owner === 'player' ? this.api.masteryBind(s) : this.api.npcMasteryBind(s);
+      if (b === THESEUS_BINDS_ID) return s;
     }
     return null;
   }
 
-  private tryCastKineticBomb(time: number, mouseX: number, mouseY: number): void {
-    if (time - this.kineticBombLastCastAt < KINETIC_BOMB_COOLDOWN_MS) return;
-    this.kineticBombLastCastAt = time;
-    const { player, scene } = this.arena;
-    player.triggerCooldown('kinetic-bomb');
-    const dx = mouseX - player.x;
-    const dy = mouseY - player.y;
-    const len = Math.sqrt(dx * dx + dy * dy) || 1;
-    const ang = Math.atan2(dy, dx);
-    this.kineticBombs.push({
-      gfx: scene.add.graphics().setDepth(6),
-      x: player.x, y: player.y,
-      vx: (dx / len) * KINETIC_BOMB_SPEED, vy: (dy / len) * KINETIC_BOMB_SPEED,
-      attached: false, target: null, detonateAt: 0, lastHp: 0, damageTaken: 0,
-      owner: 'player',
+  private clamp(x: number, y: number, pad: number): Pt {
+    const b = this.api.bounds;
+    return { x: Phaser.Math.Clamp(x, b.left + pad, b.right - pad), y: Phaser.Math.Clamp(y, b.top + pad, b.bottom - pad) };
+  }
+
+  private segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+    const ex = bx - ax, ey = by - ay;
+    const len2 = ex * ex + ey * ey;
+    const u = len2 > 0 ? Phaser.Math.Clamp(((px - ax) * ex + (py - ay) * ey) / len2, 0, 1) : 0;
+    return Math.hypot(px - (ax + ex * u), py - (ay + ey * u));
+  }
+
+  private hurt(owner: Owner, f: Fighter, dmg: number, x: number, y: number, opts: { aoe?: boolean; dot?: boolean } = {}): void {
+    if (!this.simulates(owner) || !this.alive(f) || dmg <= 0) return;
+    f.lastDamageOwner = owner;
+    f.takeDamage(Math.max(1, Math.round(dmg)), { source: this.fighter(owner), sourceX: x, sourceY: y, ...opts });
+  }
+
+  private blast(owner: Owner, x: number, y: number, baseR: number, dmg: number, onHit?: (f: Fighter) => void): void {
+    const r = splashOf(this.fighter(owner), baseR);
+    for (const f of this.targetsOf(owner)) {
+      if (Math.hypot(f.x - x, f.y - y) > r + this.bodyR(f) * 0.5) continue;
+      this.hurt(owner, f, dmg, x, y, { aoe: true });
+      onHit?.(f);
+    }
+    if (this.simulates(owner)) this.api.notifyAoe(x, y, r, owner, dmg);
+  }
+
+  // ── Battery ────────────────────────────────────────────────────────────────
+
+  private canPay(owner: Owner, cost: number): boolean { return this.side(owner).charge >= cost - 0.001; }
+
+  /**
+   * Take `cost` segments. A borrowed ability (another element casting this one) has no battery and
+   * is never charged; an online copy pays without asking, since its owner already did.
+   */
+  private pay(owner: Owner, cost: number): boolean {
+    if (!this.isEl(owner)) return true;
+    const s = this.side(owner);
+    if (this.simulates(owner) && !this.canPay(owner, cost)) return false;
+    s.charge = Math.max(0, s.charge - cost);
+    return true;
+  }
+
+  private tickBattery(owner: Owner): void {
+    const s = this.side(owner);
+    const f = this.fighter(owner);
+    if (!this.alive(f)) { s.discharging = false; s.chargingBall = false; return; }
+    if (!this.isEl(owner)) return;
+    const riding = this.riding(owner);
+    if (s.discharging) {
+      s.charge = Math.max(0, s.charge - DISCHARGE_DRAIN * this.dt);
+      if (this.simulates(owner) && s.charge <= 0) this.setDischarge(owner, false);
+      return;
+    }
+    if (s.chargingBall) return;
+    const cap = BATTERY_MAX + (riding ? OVERCHARGE : 0);
+    if (s.charge < cap) s.charge = Math.min(cap, s.charge + REGEN_PER_SEC * (riding ? RIDE_REGEN_MULT : 1) * this.dt);
+  }
+
+  /** Memory's Rebirth: the struck side loses what it has banked. */
+  rebirthDrain(owner: Owner): string | null {
+    const s = this.side(owner);
+    if (s.charge < 1) return null;
+    const n = Math.floor(s.charge);
+    s.charge -= n;
+    return `−${n} BATTERY`;
+  }
+
+  // ── Shock ──────────────────────────────────────────────────────────────────
+
+  private newWave(mult = 1): Wave { return { visits: new Map(), mult }; }
+  private accepts(w: Wave, node: object): boolean { return (w.visits.get(node) ?? 0) < SHOCK_VISITS; }
+  private visit(w: Wave, node: object): void { w.visits.set(node, (w.visits.get(node) ?? 0) + 1); }
+
+  private applyShock(owner: Owner, f: Fighter, wave: Wave, delay = SHOCK_MS): boolean {
+    if (!this.alive(f) || !this.accepts(wave, f)) return false;
+    let h = this.held.get(f);
+    if (!h) { h = { list: [], x: f.x, y: f.y }; this.held.set(f, h); }
+    if (h.list.length >= SHOCK_MAX_HELD) return false;
+    this.visit(wave, f);
+    h.list.push({ owner, leaveAt: this.now + delay, wave });
+    if (f !== this.fighter(owner)) {
+      this.stat(owner, 'shocksApplied');
+      // Bound in Theseus' cord: every shock is another orange stack.
+      if (this.binds.get(f)?.owner === owner) this.addEmber(owner, f);
+    }
+    return true;
+  }
+
+  private addEmber(owner: Owner, f: Fighter): void {
+    const until = this.now + EMBER_MS * f.statusDurMult;
+    const e = this.embers.get(f);
+    if (e) { e.owner = owner; e.stacks.push(until); return; }
+    this.embers.set(f, { owner, stacks: [until], nextAt: this.now + EMBER_EVERY_MS });
+  }
+
+  /** Let a shock go at (x, y): it jumps to everything in reach that has not carried it twice. Returns whether it found anything. */
+  private release(owner: Owner, x: number, y: number, from: object, wave: Wave, spine?: Pt[]): boolean {
+    const me = this.fighter(owner);
+    const r = splashOf(me, SHOCK_R);
+    const fx = this.fx(owner);
+    const tones = this.tones(owner);
+    /** The point the arc leaves from: the nearest vertebra for the dragon. */
+    const origin = (tx: number, ty: number): Pt => {
+      if (!spine) return { x, y };
+      let b = spine[0], bd = Infinity;
+      for (const p of spine) { const d = Math.hypot(p.x - tx, p.y - ty); if (d < bd) { bd = d; b = p; } }
+      return b;
+    };
+    const reach = (tx: number, ty: number, pad = 0): Pt | null => {
+      const o = origin(tx, ty);
+      return Math.hypot(o.x - tx, o.y - ty) <= r + pad ? o : null;
+    };
+    let any = false;
+    const jump = (o: Pt, tx: number, ty: number): void => {
+      any = true;
+      fx.arc(o.x, o.y, tx, ty, { width: 2.6, depth: 5.5, tones: tones });
+    };
+    for (const f of this.targetsOf(owner)) {
+      if (f === from) continue;
+      const o = reach(f.x, f.y, this.bodyR(f) * 0.5);
+      if (o && this.applyShock(owner, f, wave)) jump(o, f.x, f.y);
+    }
+    for (const c of this.conduits) {
+      if (c === from || c.owner !== owner || !this.accepts(wave, c)) continue;
+      const o = reach(c.x, c.y);
+      if (o && this.chargeConduit(c, wave)) jump(o, c.x, c.y - 22);
+    }
+    for (const d of this.dragons) {
+      if (d === from || d.owner !== owner) continue;
+      if (this.shockDragon(d, wave, x, y, r)) jump({ x, y }, d.spine[4].x, d.spine[4].y);
+    }
+    // Conductive Armor: the owner is one more body for it to run through.
+    if (me !== from && this.mastered(owner) && this.alive(me) && !me.glassAway) {
+      const o = reach(me.x, me.y);
+      if (o && this.applyShock(owner, me, wave)) jump(o, me.x, me.y);
+    }
+    if (any) this.sfx(owner, 'zap', x, 1.2 + Math.random() * 0.3, 0.3);
+    return any;
+  }
+
+  private tickShocks(): void {
+    const now = this.now;
+    for (const [f, h] of [...this.held]) {
+      if (f.active) { h.x = f.x; h.y = f.y; }
+      const out = h.list.filter((s) => now >= s.leaveAt);
+      if (out.length) {
+        h.list = h.list.filter((s) => now < s.leaveAt);
+        for (const s of out) {
+          const mine = f === this.fighter(s.owner);
+          this.fx(s.owner).sparks(h.x, h.y, 5, { speed: 150, size: 2, life: 260, tones: this.tones(s.owner) });
+          if (!mine) this.hurt(s.owner, f, SHOCK_DMG * s.wave.mult, h.x, h.y);
+          this.release(s.owner, h.x, h.y, f, s.wave);
+        }
+      }
+      if (!h.list.length && this.held.get(f) === h) this.held.delete(f);
+    }
+
+    // Heavy slow while shocked or bound. Written only where the shock is decided.
+    const slow = new Set<Fighter>();
+    for (const [f, h] of this.held) {
+      if (h.list.some((s) => this.simulates(s.owner) && f !== this.fighter(s.owner))) slow.add(f);
+    }
+    for (const [f, b] of this.binds) if (this.simulates(b.owner)) slow.add(f);
+    for (const f of this.slowed) if (!slow.has(f)) f.voltSlowMult = 1;
+    for (const f of slow) f.voltSlowMult = f.unstoppable ? 1 : 1 - SHOCK_SLOW;
+    this.slowed = slow;
+    for (const owner of BOTH) {
+      const foe = owner === 'player' ? this.api.npc : this.api.player;
+      if (foe) foe.voltShocks = this.held.get(foe)?.list.filter((s) => s.owner === owner).length ?? 0;
+    }
+    for (const [f, until] of [...this.stuns]) if (!f.active || now >= until || f.unstoppable) this.stuns.delete(f);
+  }
+
+  /** Keep `heartShockMarked` on exactly the bodies an Electricity is fighting. */
+  private tickHeart(): void {
+    const want = new Set<Fighter>();
+    if (this.isEl('player')) for (const f of this.api.enemies) if (f) want.add(f);
+    if (this.isEl('npc') && this.api.player) for (const f of this.api.player.bodies()) want.add(f);
+    for (const f of this.marked) if (!want.has(f)) f.heartShockMarked = false;
+    for (const f of want) f.heartShockMarked = true;
+    this.marked = want;
+  }
+
+  // ── Zeus Spear (Click) ─────────────────────────────────────────────────────
+
+  doSpear(owner: Owner, tx: number, ty: number): void {
+    const s = this.side(owner);
+    if (s.strikeNext) { s.strikeNext = false; this.doStrike(owner, tx, ty); return; }
+    if (!this.pay(owner, COST.spear)) return;
+    const f = this.fighter(owner);
+    const ang = Math.atan2(ty - f.y, tx - f.x);
+    const x = f.x + Math.cos(ang) * 30, y = f.y + Math.sin(ang) * 30;
+    const p = new Projectile(this.api.scene, x, y, 'proj-zeus-spear', SPEAR_DMG, owner === 'player');
+    this.api.projectiles.add(p);
+    p.setRotation(ang);
+    p.launch(Math.cos(ang) * SPEAR_SPEED, Math.sin(ang) * SPEAR_SPEED);
+    this.spears.set(p, { x, y });
+    this.avatars[owner]?.play('punch', ang);
+    this.fx(owner).muzzleArc(f.x, f.y, ang, 1, 7, this.tones(owner));
+  }
+
+  /** Right click: a bolt at the cursor that leaves one of his spears standing. */
+  private doStrike(owner: Owner, tx: number, ty: number): void {
+    if (!this.pay(owner, COST.strike)) return;
+    const p = this.clamp(tx, ty, 18);
+    const f = this.fighter(owner);
+    this.strikes.push({ owner, x: p.x, y: p.y, at: this.now + STRIKE_DELAY_MS });
+    this.avatars[owner]?.play('raise', Math.atan2(p.y - f.y, p.x - f.x));
+    this.sfx(owner, 'electric-charge', p.x, 1.5, 0.35);
+  }
+
+  private tickStrikes(): void {
+    const now = this.now;
+    this.strikes = this.strikes.filter((s) => {
+      if (now < s.at) return true;
+      this.fx(s.owner).skyStrike(s.x, s.y, 420, 7, this.tones(s.owner));
+      this.sfx(s.owner, 'thunder', s.x, 1.25, 0.5);
+      this.blast(s.owner, s.x, s.y, STRIKE_R, STRIKE_DMG);
+      this.conduits.push({
+        owner: s.owner, x: s.x, y: s.y, born: now, until: now + CONDUIT_MS, seed: Math.random() * 10,
+        charges: [], fieldUntil: 0, fieldAt: 0,
+      });
+      return false;
     });
-    this.playerAvatar?.play('punch', ang);
-    const hand = this.playerAvatar?.castHand() ?? { x: player.x, y: player.y };
-    this.pfx.muzzleArc(hand.x, hand.y, ang, 1.3, 7, LIVE_TONES);
-    this.say(player.x, player.y - 30, '⚡ KINETIC BOMB', '#ffaa00');
-    // Note: cast is already broadcast online via player.triggerCooldown('kinetic-bomb').
   }
 
-  /** Online replay: the remote electricity player cast Kinetic Bomb — launch one from the npc replica. */
-  doNpcKineticBomb(tx: number, ty: number): void {
-    const { npc, scene } = this.arena;
-    const dx = tx - npc.x;
-    const dy = ty - npc.y;
-    const len = Math.sqrt(dx * dx + dy * dy) || 1;
-    const ang = Math.atan2(dy, dx);
-    this.kineticBombs.push({
-      gfx: scene.add.graphics().setDepth(6),
-      x: npc.x, y: npc.y,
-      vx: (dx / len) * KINETIC_BOMB_SPEED, vy: (dy / len) * KINETIC_BOMB_SPEED,
-      attached: false, target: null, detonateAt: 0, lastHp: 0, damageTaken: 0,
-      owner: 'npc',
+  private chargeConduit(c: Conduit, wave: Wave): boolean {
+    if (c.charges.length >= CONDUIT_MAX_CHARGES) return false;
+    this.visit(wave, c);
+    c.charges.push({ readyAt: this.now + SHOCK_MS, wave });
+    return true;
+  }
+
+  private tickConduits(): void {
+    const now = this.now;
+    this.conduits = this.conduits.filter((c) => {
+      if (now < c.until) return true;
+      this.fx(c.owner).smoke(c.x, c.y, 3, 14);
+      return false;
     });
-    this.npcAvatar?.play('punch', ang);
-    this.nfx.muzzleArc(npc.x, npc.y, ang, 1.3, 7, NPC_TONES);
-  }
-
-  /** 0 = just cast, 1 = ready. Drives the HUD bar when Kinetic Bomb is bound to a slot. */
-  getKineticBombCooldownRatio(time: number): number {
-    return Math.min(1, (time - this.kineticBombLastCastAt) / KINETIC_BOMB_COOLDOWN_MS);
-  }
-
-  private updateKineticBombs(time: number, delta: number): void {
-    const { scene } = this.arena;
-    const W = scene.scale.width;
-    const H = scene.scale.height;
-    const t = time / 1000;
-    for (let i = this.kineticBombs.length - 1; i >= 0; i--) {
-      const kb = this.kineticBombs[i];
-      const tones = kb.owner === 'player' ? LIVE_TONES : NPC_TONES;
-      const col = kb.owner === 'player' ? this.pcol : this.ncol;
-      const fx = this.fx(kb.owner);
-      // 'npc' bombs are the opponent's, replayed on this victim sim — they seek us.
-      const seekTargets = kb.owner === 'npc' ? [this.arena.player] : this.arena.enemies;
-
-      if (!kb.attached) {
-        kb.x += kb.vx * (delta / 1000);
-        kb.y += kb.vy * (delta / 1000);
-        kb.gfx.clear();
-        ElectricityFx.drawKineticBomb(kb.gfx, col, tones, kb.x, kb.y, t, false, 0);
-        if (kb.x < -20 || kb.x > W + 20 || kb.y < -20 || kb.y > H + 20) {
-          kb.gfx.destroy();
-          this.kineticBombs.splice(i, 1);
-          continue;
-        }
-        let hitTarget: Fighter | null = null;
-        for (const target of seekTargets) {
-          if (!target.active || target.hp <= 0) continue;
-          if (Phaser.Math.Distance.Between(kb.x, kb.y, target.x, target.y) <= KINETIC_BOMB_HIT_RADIUS) {
-            hitTarget = target;
-            break;
-          }
-        }
-        if (hitTarget) {
-          kb.attached = true;
-          kb.target = hitTarget;
-          kb.detonateAt = time + KINETIC_BOMB_ATTACH_MS;
-          kb.lastHp = hitTarget.hp;
-          kb.damageTaken = 0;
-          this.hitFlash(hitTarget.x, hitTarget.y, ELECTRIC.volt, kb.owner);
-          this.say(hitTarget.x, hitTarget.y - 30, '⚡ LATCHED', '#ffee00', kb.owner);
-          fx.ring(hitTarget.x, hitTarget.y, 34, 12, tones.hot, 300, 3, 6);
-          fx.sparks(hitTarget.x, hitTarget.y, 8, { speed: 130, size: 2.2, life: 340, depth: 7, tones });
-        }
-        continue;
-      }
-
-      // Attached: follow the target, track damage it takes, detonate on expiry or its death.
-      const target = kb.target!;
-      if (!target.active || target.hp <= 0) {
-        this.detonateKineticBomb(kb);
-        this.kineticBombs.splice(i, 1);
-        continue;
-      }
-      const dmgSinceLast = Math.max(0, kb.lastHp - target.hp);
-      kb.lastHp = target.hp;
-      if (dmgSinceLast > 0) {
-        kb.damageTaken += dmgSinceLast;
-        // Each mouthful the bomb swallows arcs into it, so a filling payload is readable.
-        fx.arc(target.x, target.y, target.x, target.y - 24,
-          { width: 2, duration: 140, depth: 7, branches: 1, tones });
-      }
-      kb.gfx.clear();
-      ElectricityFx.drawKineticBomb(
-        kb.gfx, col, tones, target.x, target.y - 24, t, true,
-        Phaser.Math.Clamp(kb.damageTaken / KINETIC_BOMB_METER_FULL, 0, 1),
-      );
-      if (time >= kb.detonateAt) {
-        this.detonateKineticBomb(kb);
-        this.kineticBombs.splice(i, 1);
+    for (const c of this.conduits) {
+      // A ready charge waits for something to reach.
+      c.charges = c.charges.filter((ch) => {
+        if (now < ch.readyAt || !this.release(c.owner, c.x, c.y - 20, c, ch.wave)) return true;
+        this.stat(c.owner, 'conduitReleases');
+        this.fx(c.owner).ring(c.x, c.y, 10, 60, this.tones(c.owner).hot, 260, 3, 4.6);
+        return false;
+      });
+      if (now < c.fieldUntil && now >= c.fieldAt) {
+        c.fieldAt = now + 1000;
+        this.fx(c.owner).discharge(c.x, c.y, AURA_R, { tones: this.tones(c.owner) });
+        this.sfx(c.owner, 'plasma-arc', c.x, 1.1, 0.4);
+        this.blast(c.owner, c.x, c.y, AURA_R, FIELD_DMG * graftDamageMult(c));
       }
     }
   }
 
-  private detonateKineticBomb(kb: KineticBomb): void {
-    const x = kb.target ? kb.target.x : kb.x;
-    const y = kb.target ? kb.target.y : kb.y;
-    const dmg = KINETIC_BOMB_BASE_DAMAGE + Math.floor(kb.damageTaken / 3);
-    const tones = kb.owner === 'player' ? LIVE_TONES : NPC_TONES;
-    const fx = this.fx(kb.owner);
-    const blastTargets = kb.owner === 'npc' ? [this.arena.player] : this.arena.enemies;
-    for (const t of blastTargets) {
-      if (!t.active || t.hp <= 0) continue;
-      if (Phaser.Math.Distance.Between(x, y, t.x, t.y) <= KINETIC_BOMB_EXPLOSION_RADIUS) {
-        t.takeDamage(dmg);
-        this.hitFlash(t.x, t.y, ELECTRIC.volt, kb.owner);
-        this.say(t.x, t.y - 20, `${dmg}`, '#ffee00', kb.owner);
-        fx.chain(x, y, t.x, t.y, tones);
+  /** The conduit of `owner` whose Shock Seek aura covers (x, y), if any. */
+  private auraAt(owner: Owner, x: number, y: number): Conduit | null {
+    if (!this.up(owner, 'click')) return null;
+    return this.conduits.find((c) => c.owner === owner && Math.hypot(c.x - x, c.y - y) <= AURA_R) ?? null;
+  }
+
+  /** Where Shock Seek sends a shot: somebody inside the aura first, then the nearest enemy anywhere. */
+  private seekTarget(c: Conduit, x: number, y: number): Fighter | null {
+    const inside = this.targetsOf(c.owner).filter((f) => Math.hypot(f.x - c.x, f.y - c.y) <= AURA_R + this.bodyR(f));
+    let best: Fighter | null = null;
+    let bd = Infinity;
+    for (const f of inside) { const d = Math.hypot(f.x - x, f.y - y); if (d < bd) { bd = d; best = f; } }
+    return best ?? this.nearest(c.owner, x, y);
+  }
+
+  private steer(p: Projectile, c: Conduit): void {
+    let set = this.turned.get(p);
+    if (!set) { set = new Set(); this.turned.set(p, set); }
+    if (set.has(c)) return;
+    const f = this.seekTarget(c, p.x, p.y);
+    const body = p.body as Phaser.Physics.Arcade.Body | null;
+    if (!f || !body) return;
+    set.add(c);
+    const sp = body.velocity.length();
+    const a = Math.atan2(f.y - p.y, f.x - p.x);
+    p.setRotation(a);
+    body.setVelocity(Math.cos(a) * sp, Math.sin(a) * sp);
+    this.fx(c.owner).arc(c.x, c.y - 24, p.x, p.y, { width: 1.8, depth: 5.5, tones: this.tones(c.owner) });
+    this.sfx(c.owner, 'zap', p.x, 1.7, 0.25);
+  }
+
+  private tickSpears(): void {
+    for (const [p, last] of [...this.spears]) {
+      if (!p.active || !p.body) { this.spears.delete(p); continue; }
+      const owner: Owner = p.isFromPlayer ? 'player' : 'npc';
+      for (const c of this.conduits) {
+        if (c.owner !== owner || this.now - c.born < 60) continue;
+        if (this.segDist(c.x, c.y - 10, last.x, last.y, p.x, p.y) > CONDUIT_HIT_R) continue;
+        if (this.turned.get(p)?.has(c)) continue;
+        this.chargeConduit(c, this.newWave(graftDamageMult(c)));
+        this.fx(owner).flash(c.x, c.y - 20, 16, 6, this.tones(owner));
+        this.sfx(owner, 'status-shock', c.x, 1.3, 0.45);
+        // Without Shock Seek the spear is spent in the conduit; with it, it comes out aimed.
+        if (this.up(owner, 'click') && this.seekTarget(c, p.x, p.y)) this.steer(p, c);
+        else { this.spears.delete(p); p.destroy(); }
+        break;
+      }
+      if (p.active) { last.x = p.x; last.y = p.y; }
+    }
+  }
+
+  /** Shock Seek: any shot of the owner's, from any element, is turned as it enters an aura. */
+  private tickSeek(): void {
+    if (!this.conduits.length) return;
+    for (const obj of this.api.projectiles.getChildren()) {
+      const p = obj as Projectile;
+      if (!p.active || !p.body || p.isHeal) continue;
+      const c = this.auraAt(p.isFromPlayer ? 'player' : 'npc', p.x, p.y);
+      if (!c) continue;
+      // A spear on its way into the planted one is left alone: it charges it, then gets turned.
+      const v = (p.body as Phaser.Physics.Arcade.Body).velocity;
+      if (this.spears.has(p) && (c.x - p.x) * v.x + (c.y - p.y) * v.y > 0
+        && this.segDist(c.x, c.y - 10, p.x, p.y, p.x + v.x, p.y + v.y) <= CONDUIT_HIT_R) continue;
+      this.steer(p, c);
+    }
+  }
+
+  // ── Lightning Ball (E) ─────────────────────────────────────────────────────
+
+  doBall(owner: Owner, tx: number, ty: number): void {
+    const s = this.side(owner);
+    const extra = this.simulates(owner) ? s.ballExtra / BALL_EXTRA_MAX : s.nextPower;
+    s.ballExtra = 0;
+    s.nextPower = 0;
+    s.chargingBall = false;
+    if (!this.pay(owner, COST.ball)) return;
+    const power = Phaser.Math.Clamp(extra, 0, 1);
+    const f = this.fighter(owner);
+    const a = Math.atan2(ty - f.y, tx - f.x);
+    const sp = BALL_SPEED * (1 + 1.6 * power);
+    this.balls.push({
+      owner, x: f.x + Math.cos(a) * 34, y: f.y + Math.sin(a) * 34, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+      power, until: this.now + BALL_MS, tickAt: this.now + 200,
+    });
+    this.avatars[owner]?.play('clap', a);
+    this.fx(owner).muzzleArc(f.x, f.y, a, 1.6, 7, this.tones(owner));
+  }
+
+  private tickBalls(): void {
+    const now = this.now;
+    const b = this.api.bounds;
+    this.balls = this.balls.filter((o) => {
+      o.x += o.vx * this.dt;
+      o.y += o.vy * this.dt;
+      const gone = o.x < b.left - 30 || o.x > b.right + 30 || o.y < b.top - 30 || o.y > b.bottom + 30;
+      if (now >= o.until || gone) {
+        this.fx(o.owner).ring(o.x, o.y, 26, 4, this.tones(o.owner).hot, 260, 3, 5);
+        return false;
+      }
+      if (now >= o.tickAt) {
+        o.tickAt = now + BALL_TICK_MS * (1 - 0.55 * o.power);
+        this.crackle(o.owner, o.x, o.y, BALL_REACH, BALL_DMG);
+      }
+      return true;
+    });
+  }
+
+  /** One beat of a ball: everything in reach is hurt and shocked, and anything that conducts takes one too. */
+  private crackle(owner: Owner, x: number, y: number, baseR: number, dmg: number, mult = 1, skip?: Dragon): void {
+    const r = splashOf(this.fighter(owner), baseR);
+    const wave = this.newWave(mult);
+    const fx = this.fx(owner);
+    const tones = this.tones(owner);
+    let hit = false;
+    for (const f of this.targetsOf(owner)) {
+      if (Math.hypot(f.x - x, f.y - y) > r + this.bodyR(f)) continue;
+      hit = true;
+      fx.arc(x, y, f.x, f.y, { width: 3, depth: 6, tones: tones });
+      this.hurt(owner, f, dmg * mult, x, y, { aoe: true });
+      this.applyShock(owner, f, wave);
+    }
+    for (const c of this.conduits) {
+      if (c.owner === owner && Math.hypot(c.x - x, c.y - y) <= r && this.chargeConduit(c, wave)) { hit = true; fx.arc(x, y, c.x, c.y - 22, { width: 2, depth: 6, tones: tones }); }
+    }
+    for (const d of this.dragons) if (d !== skip && d.owner === owner) this.shockDragon(d, wave, x, y, r);
+    const me = this.fighter(owner);
+    if (this.mastered(owner) && this.alive(me) && !me.glassAway && Math.hypot(me.x - x, me.y - y) <= r && this.applyShock(owner, me, wave)) {
+      fx.arc(x, y, me.x, me.y, { width: 2, depth: 6, tones: tones });
+    }
+    if (hit) this.sfx(owner, 'zap', x, 0.9 + Math.random() * 0.3, 0.35);
+    if (this.simulates(owner)) this.api.notifyAoe(x, y, r, owner, dmg * mult);
+  }
+
+  // ── Discharge (R) ──────────────────────────────────────────────────────────
+
+  doDischarge(owner: Owner): void {
+    // The copy waits for the owner's word on whether it is running.
+    if (!this.simulates(owner)) return;
+    if (!this.isEl(owner)) { this.letFly(owner, 24); return; }
+    this.setDischarge(owner, !this.side(owner).discharging);
+  }
+
+  private setDischarge(owner: Owner, on: boolean): void {
+    const s = this.side(owner);
+    if (on && this.simulates(owner) && s.charge < 1) return;
+    if (s.discharging === on) return;
+    s.discharging = on;
+    s.sparkAt = this.now;
+    this.send(owner, `elx-rx:${on ? 1 : 0}`);
+    const f = this.fighter(owner);
+    if (on) { this.fx(owner).ignite(f.x, f.y, 34, 6, this.tones(owner)); this.sfx(owner, 'plasma-arc', f.x, 1.2, 0.5); }
+  }
+
+  private spawnSpark(owner: Owner, ang: number): void {
+    const f = this.fighter(owner);
+    const x = f.x + Math.cos(ang) * 24, y = f.y + Math.sin(ang) * 24;
+    this.sparks.push({
+      owner, x, y, vx: Math.cos(ang) * SPARK_BURST, vy: Math.sin(ang) * SPARK_BURST, born: this.now,
+      spurtAt: this.now + 90 + Math.random() * 130, trail: [{ x, y }],
+    });
+  }
+
+  /** Loose `n` sparks at once, all round. */
+  private letFly(owner: Owner, n: number): void {
+    for (let i = 0; i < n; i++) this.spawnSpark(owner, (i / n) * TAU + Math.random() * 0.4);
+  }
+
+  private tickSparks(): void {
+    const now = this.now;
+    for (const owner of BOTH) {
+      const s = this.side(owner);
+      if (!s.discharging) continue;
+      while (now >= s.sparkAt) { s.sparkAt += SPARK_EVERY_MS; this.spawnSpark(owner, Math.random() * TAU); }
+    }
+    if (this.sparks.length) {
+      const b = this.api.bounds;
+      const keep = Math.exp(-SPARK_DRAG * this.dt);
+      const foes: Record<Owner, Fighter[]> = { player: this.targetsOf('player'), npc: this.targetsOf('npc') };
+      this.sparks = this.sparks.filter((k) => {
+        if (now - k.born > SPARK_MS) return false;
+        if (now >= k.spurtAt) {
+          // A new spurt: anywhere at all, unless a conduit's aura has hold of it.
+          k.spurtAt = now + 120 + Math.random() * 170;
+          const c = this.auraAt(k.owner, k.x, k.y);
+          const f = c ? this.seekTarget(c, k.x, k.y) : null;
+          const a = f ? Math.atan2(f.y - k.y, f.x - k.x) : Math.random() * TAU;
+          const v = SPARK_BURST * (0.7 + Math.random() * 0.6);
+          k.vx = Math.cos(a) * v; k.vy = Math.sin(a) * v;
+          k.trail.unshift({ x: k.x, y: k.y });
+          if (k.trail.length > 4) k.trail.pop();
+        }
+        k.vx *= keep; k.vy *= keep;
+        const ox = k.x, oy = k.y;
+        k.x += k.vx * this.dt; k.y += k.vy * this.dt;
+        if (k.x < b.left + 4 || k.x > b.right - 4) { k.vx = -k.vx; k.x = Phaser.Math.Clamp(k.x, b.left + 4, b.right - 4); }
+        if (k.y < b.top + 4 || k.y > b.bottom - 4) { k.vy = -k.vy; k.y = Phaser.Math.Clamp(k.y, b.top + 4, b.bottom - 4); }
+        for (const f of foes[k.owner]) {
+          if (this.segDist(f.x, f.y, ox, oy, k.x, k.y) > this.bodyR(f) + 5) continue;
+          this.hurt(k.owner, f, SPARK_DMG, k.x, k.y);
+          this.stat(k.owner, 'sparkHits');
+          if (this.up(k.owner, 'r')) this.aftershocks.push({ owner: k.owner, f, at: now + AFTERSHOCK_MS });
+          this.fx(k.owner).sparks(k.x, k.y, 3, { speed: 110, size: 1.6, life: 180, tones: this.tones(k.owner) });
+          return false;
+        }
+        return true;
+      });
+    }
+    this.aftershocks = this.aftershocks.filter((a) => {
+      if (now < a.at) return true;
+      if (this.alive(a.f)) {
+        this.hurt(a.owner, a.f, AFTERSHOCK_DMG, a.f.x, a.f.y);
+        this.fx(a.owner).arcStar(a.f.x, a.f.y, 20, 4, 220, 6, this.tones(a.owner));
+      }
+      return false;
+    });
+  }
+
+  // ── Flash Step (F) ─────────────────────────────────────────────────────────
+
+  doFlash(owner: Owner): void {
+    const s = this.side(owner);
+    const f = this.fighter(owner);
+    if (s.flash || !this.alive(f) || (this.simulates(owner) && this.now < s.flashReadyAt)) return;
+    this.dismount(owner);
+    if (s.discharging) this.setDischarge(owner, false);
+    s.chargingBall = false;
+    this.fx(owner).skyStrike(f.x, f.y, 460, 7, this.tones(owner));
+    this.fx(owner).scorch(f.x, f.y, 30, 1, this.tones(owner));
+    s.flash = { x: f.x, y: f.y, at: this.now + FLASH_MS, wasInvisible: f.forceInvisible };
+    f.glassAway = true;
+    f.forceInvisible = true;
+    f.setAlpha(0);
+    const body = f.body as Phaser.Physics.Arcade.Body | null;
+    if (body) { body.setVelocity(0, 0); body.enable = false; }
+    if (this.isEl(owner) && this.up(owner, 'f')) s.charge = Math.max(s.charge, Math.min(BATTERY_MAX, s.charge + FLASH_GAIN));
+  }
+
+  /** Bring him back to the ground, his body his own again. */
+  private endFlash(owner: Owner, land: boolean): void {
+    const s = this.side(owner);
+    const fl = s.flash;
+    if (!fl) return;
+    s.flash = null;
+    const f = this.fighter(owner);
+    if (!f) return;
+    f.glassAway = false;
+    f.forceInvisible = fl.wasInvisible;
+    if (f.active) f.setAlpha(f.forceInvisible ? 0 : 1);
+    const body = f.body as Phaser.Physics.Arcade.Body | null;
+    if (body) { body.enable = true; body.reset(fl.x, fl.y); }
+    if (!land || !this.alive(f)) return;
+    this.fx(owner).skyStrike(fl.x, fl.y, 520, 7, this.tones(owner));
+    this.fx(owner).ring(fl.x, fl.y, 12, FLASH_R, this.tones(owner).hot, 420, 5, 4.6);
+    this.sfx(owner, 'thunder', fl.x, 0.9, 0.7);
+    this.avatars[owner]?.play('slam');
+    if (owner === 'player') this.api.scene.cameras.main.shake(180, 0.006);
+    const wave = this.newWave();
+    this.blast(owner, fl.x, fl.y, FLASH_R, FLASH_DMG, (t) => {
+      this.applyShock(owner, t, wave);
+      this.stat(owner, 'flashHits');
+    });
+    // Two shocks of his own, leaving one after the other.
+    this.applyShock(owner, f, this.newWave(), SHOCK_MS);
+    this.applyShock(owner, f, this.newWave(), SHOCK_MS * 2);
+    s.flashReadyAt = this.now + SHOCK_MS * 2;
+  }
+
+  private tickFlash(owner: Owner): void {
+    const s = this.side(owner);
+    const fl = s.flash;
+    if (!fl) return;
+    const f = this.fighter(owner);
+    if (!this.alive(f)) { this.endFlash(owner, false); return; }
+    if (this.simulates(owner) && this.now < fl.at - FLASH_LOCK_MS) {
+      const g = owner === 'player' ? { x: this.api.pointer.worldX, y: this.api.pointer.worldY } : this.nearest(owner, fl.x, fl.y);
+      if (g) {
+        const d = Math.hypot(g.x - fl.x, g.y - fl.y);
+        const step = Math.min(d, FLASH_STEER * this.dt);
+        if (d > 0.5) Object.assign(fl, this.clamp(fl.x + ((g.x - fl.x) / d) * step, fl.y + ((g.y - fl.y) / d) * step, 22));
       }
     }
-    // A bomb that soaked a lot throws a correspondingly bigger blast, not just a bigger number.
-    const fed = Phaser.Math.Clamp(kb.damageTaken / KINETIC_BOMB_METER_FULL, 0, 1);
-    fx.discharge(x, y, KINETIC_BOMB_EXPLOSION_RADIUS, {
-      arms: 12 + Math.round(fed * 10),
-      sparks: 20 + Math.round(fed * 24),
-      duration: 420 + Math.round(fed * 260),
-      tones,
+    f.setPosition(fl.x, fl.y);
+    if (this.now >= fl.at) this.endFlash(owner, true);
+  }
+
+  // ── Lightning Dragon (Q) ───────────────────────────────────────────────────
+
+  doDragon(owner: Owner): void {
+    const f = this.fighter(owner);
+    // One at a time: a second call replaces the first.
+    for (const d of this.dragons.filter((o) => o.owner === owner)) this.killDragon(d);
+    const t = this.nearest(owner, f.x, f.y);
+    const ang = t ? Math.atan2(t.y - f.y, t.x - f.x) : -Math.PI / 2;
+    const spine: Pt[] = [];
+    // It pours up out of him: the whole length starts coiled at his feet.
+    for (let i = 0; i < DRAGON_NODES; i++) {
+      const p = i * 0.55, r = 18 + i * 1.6;
+      spine.push({ x: f.x + Math.cos(ang - p) * r, y: f.y + Math.sin(ang - p) * r });
+    }
+    this.dragons.push({
+      owner, spine, ang, born: this.now, until: this.now + DRAGON_MS, charges: [], rammed: new Map(), ballAt: this.now + 500,
+      passUntil: 0, ridden: false, net: null,
     });
-    this.arena.scene.cameras.main.shake(180 + fed * 160, 0.005 + fed * 0.005);
-    kb.gfx.destroy();
+    this.avatars[owner]?.play('raise');
+    this.fx(owner).skyStrike(f.x, f.y, 520, 7, this.tones(owner));
+    this.sfx(owner, 'roar', f.x, 1.5, 0.6);
+    this.api.scene.cameras.main.shake(260, 0.005);
+  }
+
+  private dragonOf(owner: Owner): Dragon | undefined { return this.dragons.find((d) => d.owner === owner); }
+  private riding(owner: Owner): boolean { return this.dragonOf(owner)?.ridden ?? false; }
+
+  private killDragon(d: Dragon): void {
+    if (d.ridden) this.dismount(d.owner);
+    this.dragons = this.dragons.filter((o) => o !== d);
+    for (let i = 0; i < d.spine.length; i += 3) this.fx(d.owner).sparks(d.spine[i].x, d.spine[i].y, 4, { speed: 130, size: 2.2, life: 380, tones: this.tones(d.owner) });
+  }
+
+  private dragonDist(d: Dragon, x: number, y: number): number {
+    let m = Infinity;
+    for (const p of d.spine) m = Math.min(m, Math.hypot(p.x - x, p.y - y));
+    return m;
+  }
+
+  /** Give the dragon a shock to hold (two at most) if any of it is within `r` of the source. */
+  private shockDragon(d: Dragon, wave: Wave, x: number, y: number, r: number): boolean {
+    if (d.charges.length >= DRAGON_STORE || !this.accepts(wave, d) || this.dragonDist(d, x, y) > r) return false;
+    this.visit(wave, d);
+    d.charges.push({ readyAt: this.now + SHOCK_MS, wave });
+    return true;
+  }
+
+  private tickDragons(): void {
+    const now = this.now;
+    for (const d of [...this.dragons]) {
+      if (now >= d.until) { this.killDragon(d); continue; }
+      this.flyDragon(d);
+      const head = d.spine[0];
+      const mult = graftDamageMult(d);
+      for (const f of this.targetsOf(d.owner)) {
+        if (Math.hypot(f.x - head.x, f.y - head.y) > DRAGON_RAM_R + this.bodyR(f) || now < (d.rammed.get(f) ?? 0)) continue;
+        d.rammed.set(f, now + DRAGON_RAM_CD_MS);
+        d.passUntil = now + 420;
+        this.hurt(d.owner, f, DRAGON_RAM_DMG * mult, head.x, head.y);
+        this.stat(d.owner, 'dragonHits');
+        this.fx(d.owner).flash(f.x, f.y, 26, 7, this.tones(d.owner));
+        this.sfx(d.owner, 'explosion-small', f.x, 1.3, 0.4);
+      }
+      if (now >= d.ballAt) {
+        d.ballAt = now + DRAGON_BALL_TICK_MS;
+        this.crackle(d.owner, head.x + Math.cos(d.ang) * 28, head.y + Math.sin(d.ang) * 28, DRAGON_BALL_REACH, 1, mult, d);
+      }
+      d.charges = d.charges.filter((c) => now < c.readyAt || !this.release(d.owner, head.x, head.y, d, c.wave, d.spine));
+    }
+    for (const owner of BOTH) this.tickRide(owner);
+  }
+
+  private flyDragon(d: Dragon): void {
+    const head = d.spine[0];
+    const now = this.now;
+    const b = this.api.bounds;
+    let want: number | null = null;
+    if (!this.simulates(d.owner)) {
+      if (d.net) {
+        const k = Math.min(1, this.dt * 9);
+        head.x += (d.net.x - head.x) * k; head.y += (d.net.y - head.y) * k;
+        d.ang += Phaser.Math.Angle.Wrap(d.net.ang - d.ang) * k;
+        d.net.x += Math.cos(d.net.ang) * DRAGON_SPEED * this.dt; d.net.y += Math.sin(d.net.ang) * DRAGON_SPEED * this.dt;
+        this.trail(d);
+        return;
+      }
+    } else if (d.ridden && d.owner === 'player') {
+      // The rider steers with the movement keys; hands off, it hunts.
+      const { wKey, aKey, sKey, dKey } = this.api;
+      const kx = (dKey.isDown ? 1 : 0) - (aKey.isDown ? 1 : 0), ky = (sKey.isDown ? 1 : 0) - (wKey.isDown ? 1 : 0);
+      if (kx || ky) want = Math.atan2(ky, kx);
+    }
+    if (want === null && now >= d.passUntil) {
+      const f = this.nearest(d.owner, head.x, head.y);
+      if (f) want = Math.atan2(f.y - head.y, f.x - head.x);
+    }
+    const m = 26;
+    if (head.x < b.left + m || head.x > b.right - m || head.y < b.top + m || head.y > b.bottom - m) {
+      const inward = Math.atan2(b.centerY - head.y, b.centerX - head.x);
+      if (want === null || !d.ridden) want = inward;
+    }
+    if (want !== null) d.ang += Phaser.Math.Clamp(Phaser.Math.Angle.Wrap(want - d.ang), -DRAGON_TURN * this.dt, DRAGON_TURN * this.dt);
+    // The noodle: it swims rather than flies straight.
+    const swim = d.ang + Math.sin(this.t * 6) * 0.45;
+    const sp = d.ridden ? DRAGON_RIDE_SPEED : DRAGON_SPEED;
+    head.x = Phaser.Math.Clamp(head.x + Math.cos(swim) * sp * this.dt, b.left + 10, b.right - 10);
+    head.y = Phaser.Math.Clamp(head.y + Math.sin(swim) * sp * this.dt, b.top + 10, b.bottom - 10);
+    this.trail(d);
+  }
+
+  /** Every vertebra follows the one ahead of it. */
+  private trail(d: Dragon): void {
+    for (let i = 1; i < d.spine.length; i++) {
+      const p = d.spine[i - 1], q = d.spine[i];
+      const dx = q.x - p.x, dy = q.y - p.y;
+      const l = Math.hypot(dx, dy) || 1;
+      if (l > DRAGON_SEG) { q.x = p.x + (dx / l) * DRAGON_SEG; q.y = p.y + (dy / l) * DRAGON_SEG; }
+    }
+  }
+
+  private seat(d: Dragon): Pt {
+    const p = d.spine[DRAGON_SEAT - 1], q = d.spine[DRAGON_SEAT + 1], m = d.spine[DRAGON_SEAT];
+    const a = Math.atan2(p.y - q.y, p.x - q.x);
+    const s = Math.cos(a) >= 0 ? -1 : 1;
+    return this.clamp(m.x - Math.sin(a) * 18 * s, m.y + Math.cos(a) * 18 * s, 20);
+  }
+
+  private mount(owner: Owner, d: Dragon): void {
+    if (d.ridden || this.side(owner).flash) return;
+    const f = this.fighter(owner);
+    const s = this.side(owner);
+    d.ridden = true;
+    s.stored = 0;
+    s.storeAt = this.now + RIDE_SPARK_MS;
+    this.send(owner, 'elx-rd:1:0');
+    this.fx(owner).teleport(f.x, f.y, d.spine[DRAGON_SEAT].x, d.spine[DRAGON_SEAT].y, 5, this.tones(owner));
+    this.sfx(owner, 'electric-charge', f.x, 1.3, 0.5);
+  }
+
+  /** Off the dragon: everything he picked up on the way goes off at once. */
+  private dismount(owner: Owner, loose = this.side(owner).stored): void {
+    const d = this.dragonOf(owner);
+    if (!d?.ridden) return;
+    const s = this.side(owner);
+    d.ridden = false;
+    this.send(owner, `elx-rd:0:${loose}`);
+    s.stored = 0;
+    if (loose > 0) {
+      const f = this.fighter(owner);
+      this.letFly(owner, loose);
+      this.fx(owner).ring(f.x, f.y, 14, 70, this.tones(owner).hot, 320, 4, 6);
+      this.sfx(owner, 'plasma-arc', f.x, 1.4, 0.55);
+    }
+  }
+
+  private tickRide(owner: Owner): void {
+    const d = this.dragonOf(owner);
+    if (!d?.ridden) return;
+    const s = this.side(owner);
+    const f = this.fighter(owner);
+    if (!this.alive(f)) { s.stored = 0; this.dismount(owner); return; }
+    if (this.now >= s.storeAt) { s.storeAt = this.now + RIDE_SPARK_MS; s.stored = Math.min(RIDE_SPARK_MAX, s.stored + 1); }
+    // The player rides through `playerVelocity`; the bot's body is carried here.
+    if (owner === 'npc' && this.simulates('npc')) {
+      const p = this.seat(d);
+      const k = Math.min(1, this.dt * 14);
+      f.setPosition(f.x + (p.x - f.x) * k, f.y + (p.y - f.y) * k);
+      (f.body as Phaser.Physics.Arcade.Body | null)?.setVelocity(0, 0);
+    }
+  }
+
+  playerVelocity(): { vx: number; vy: number } | null {
+    const d = this.dragonOf('player');
+    const f = this.api.player;
+    if (!d?.ridden || !this.alive(f)) return null;
+    const p = this.seat(d);
+    const v = { x: (p.x - f.x) * 14, y: (p.y - f.y) * 14 };
+    const l = Math.hypot(v.x, v.y);
+    const k = l > 1000 ? 1000 / l : 1;
+    return { vx: v.x * k, vy: v.y * k };
+  }
+
+  // ── Theseus' Binds (mastery) ───────────────────────────────────────────────
+
+  private doBinds(owner: Owner, ang: number): boolean {
+    const s = this.side(owner);
+    if (s.cord || !this.pay(owner, COST.binds)) return false;
+    s.cord = { ang, len: 20, bound: [], until: 0, touched: new Set(), out: true };
+    this.send(owner, `elx-cd:${ang.toFixed(3)}`);
+    this.avatars[owner]?.play('sweep', ang);
+    this.sfx(owner, 'whip', this.fighter(owner).x, 1.1, 0.6);
+    return true;
+  }
+
+  private tickCord(owner: Owner): void {
+    const s = this.side(owner);
+    const c = s.cord;
+    if (!c) return;
+    const f = this.fighter(owner);
+    const now = this.now;
+    if (!this.alive(f) || s.flash) {
+      for (const t of c.bound) this.binds.delete(t);
+      s.cord = null;
+      return;
+    }
+    if (c.out) {
+      c.len += CORD_SPEED * this.dt;
+      const ux = Math.cos(c.ang), uy = Math.sin(c.ang);
+      const hx = f.x + ux * c.len, hy = f.y + uy * c.len;
+      const near = (x: number, y: number, r: number): boolean => this.segDist(x, y, f.x, f.y, hx, hy) <= r + CORD_WIDTH;
+      for (const t of this.targetsOf(owner)) {
+        if (c.touched.has(t) || !near(t.x, t.y, this.bodyR(t))) continue;
+        c.touched.add(t);
+        c.bound.push(t);
+        c.until = now + BIND_MS;
+        this.binds.set(t, { owner, until: now + BIND_MS * t.statusDurMult, tickAt: now, jitterAt: now });
+        this.applyShock(owner, t, this.newWave());
+        this.sfx(owner, 'grapple', t.x, 1.1, 0.5);
+      }
+      for (const k of this.conduits) {
+        if (k.owner !== owner || c.touched.has(k) || !near(k.x, k.y - 14, 12)) continue;
+        c.touched.add(k);
+        k.fieldUntil = now + FIELD_MS;
+        k.fieldAt = now;
+        k.until = Math.max(k.until, k.fieldUntil);
+        this.sfx(owner, 'electric-charge', k.x, 1.1, 0.5);
+      }
+      for (const o of this.balls) {
+        if (o.owner !== owner || c.touched.has(o) || !near(o.x, o.y, 18)) continue;
+        c.touched.add(o);
+        const sp = Math.hypot(o.vx, o.vy);
+        const d = Math.hypot(f.x - o.x, f.y - o.y) || 1;
+        o.vx = ((f.x - o.x) / d) * sp; o.vy = ((f.y - o.y) / d) * sp;
+        // Long enough to get all the way back and past him.
+        o.until = Math.max(o.until, now + ((d + 160) / sp) * 1000);
+        this.sfx(owner, 'grapple', o.x, 1.3, 0.5);
+      }
+      const dr = this.dragonOf(owner);
+      if (dr && !dr.ridden && dr.spine.some((p) => near(p.x, p.y, 10))) {
+        s.cord = null;
+        for (const t of c.bound) this.binds.delete(t);
+        if (this.simulates(owner)) this.mount(owner, dr);
+        return;
+      }
+      if (c.len >= CORD_RANGE) { c.out = false; if (!c.bound.length) c.until = now + 160; }
+    }
+    c.bound = c.bound.filter((t) => this.alive(t) && this.binds.has(t));
+    if (!c.out && (now >= c.until || (!c.bound.length && c.until - now > 200))) s.cord = null;
+  }
+
+  private tickBinds(): void {
+    const now = this.now;
+    for (const [f, b] of [...this.binds]) {
+      if (!this.alive(f) || now >= b.until) { this.binds.delete(f); continue; }
+      const me = this.fighter(b.owner);
+      if (now >= b.tickAt) {
+        b.tickAt = now + BIND_TICK_MS;
+        this.hurt(b.owner, f, BIND_DMG, me.x, me.y, { dot: true });
+        this.fx(b.owner).sparks(f.x, f.y, 3, { speed: 120, size: 2, life: 220, tones: this.tones(b.owner) });
+        this.stat(b.owner, 'shocksApplied');
+      }
+      if (now >= b.jitterAt) {
+        b.jitterAt = now + JITTER_EVERY_MS;
+        if (this.simulates(b.owner)) this.jitter(f, JITTER_STUN_MS);
+      }
+    }
+    for (const [f, e] of [...this.embers]) {
+      e.stacks = e.stacks.filter((u) => now < u);
+      if (!e.stacks.length || !this.alive(f)) { this.embers.delete(f); continue; }
+      if (now < e.nextAt) continue;
+      // More stacks do not bite harder, only more often.
+      e.nextAt = now + Math.max(EMBER_MIN_MS, EMBER_EVERY_MS / e.stacks.length);
+      this.hurt(e.owner, f, EMBER_DMG, f.x, f.y, { dot: true });
+    }
+  }
+
+  /** A moment's stop in the legs. */
+  private jitter(f: Fighter, ms: number): void {
+    if (f.netGhost) { if (this.online) this.api.broadcast(`elx-ji:${ms}`); return; }
+    if (f.unstoppable) return;
+    const until = this.now + ms;
+    this.stuns.set(f, until);
+    if (f !== this.api.player) f.earthStunnedUntil = Math.max(f.earthStunnedUntil, until);
+    (f.body as Phaser.Physics.Arcade.Body | null)?.setVelocity(0, 0);
+  }
+
+  // ── Frame ──────────────────────────────────────────────────────────────────
+
+  reset(): void {
+    for (const owner of BOTH) {
+      const f = this.fighter(owner);
+      if (this.side(owner).flash && f) { f.glassAway = false; f.forceInvisible = false; }
+      if (f) { f.heartShockMarked = false; f.heartShockStacks = 0; f.voltSlowMult = 1; f.voltShocks = 0; }
+      this.avatars[owner]?.destroy();
+    }
+    for (const f of this.marked) { f.heartShockMarked = false; f.heartShockStacks = 0; }
+    for (const f of this.slowed) f.voltSlowMult = 1;
+    this.avatars = { player: null, npc: null };
+    this.fxs = null;
+    this.sides = { player: makeSide(), npc: makeSide() };
+    this.held = new Map();
+    this.binds = new Map();
+    this.embers = new Map();
+    this.stuns = new Map();
+    this.slowed = new Set();
+    this.marked = new Set();
+    this.conduits = [];
+    this.strikes = [];
+    this.balls = [];
+    this.sparks = [];
+    this.aftershocks = [];
+    this.dragons = [];
+    this.spears = new Map();
+    this.leftWas = this.rightWas = false;
+    this.syncAt = 0;
+    this.t = 0;
+    this.destroyLayers();
+  }
+
+  private destroyLayers(): void {
+    for (const g of [this.groundGfx, this.objGfx, this.fxGfx, this.skyGfx]) g?.destroy();
+    this.groundGfx = this.objGfx = this.fxGfx = this.skyGfx = null;
+  }
+
+  private idle(): boolean {
+    if (this.isEl('player') || this.isEl('npc') || this.avatars.player || this.avatars.npc) return false;
+    if (this.sides.player.flash || this.sides.npc.flash) return false;
+    return !(this.held.size || this.binds.size || this.embers.size || this.stuns.size || this.slowed.size || this.marked.size
+      || this.conduits.length || this.strikes.length || this.balls.length || this.sparks.length || this.aftershocks.length
+      || this.dragons.length || this.spears.size);
+  }
+
+  update(_time: number, delta: number): void {
+    if (this.idle()) { if (this.groundGfx) this.destroyLayers(); return; }
+    this.dt = Math.min(0.05, delta / 1000);
+    this.t += this.dt;
+    const { scene } = this.api;
+    this.groundGfx ??= scene.add.graphics().setDepth(3.3);
+    this.objGfx ??= scene.add.graphics().setDepth(4.7);
+    this.fxGfx ??= scene.add.graphics().setDepth(6.4);
+    this.skyGfx ??= scene.add.graphics().setDepth(6.9);
+
+    this.tickHeart();
+    for (const owner of BOTH) {
+      this.tickBattery(owner);
+      this.tickFlash(owner);
+      this.tickCord(owner);
+    }
+    this.tickStrikes();
+    this.tickSpears();
+    this.tickSeek();
+    this.tickConduits();
+    this.tickBalls();
+    this.tickSparks();
+    this.tickDragons();
+    this.tickBinds();
+    this.tickShocks();
+    this.tickSync();
+    this.updateAvatars(delta);
+    this.draw();
+  }
+
+  private tickSync(): void {
+    if (!this.api.isOnline || !this.isEl('player') || this.now < this.syncAt) return;
+    this.syncAt = this.now + SYNC_MS;
+    const s = this.sides.player;
+    const r = Math.round;
+    this.api.broadcast(`elx-bt:${s.charge.toFixed(1)}`);
+    if (s.flash) this.api.broadcast(`elx-fm:${r(s.flash.x)}:${r(s.flash.y)}`);
+    const d = this.dragonOf('player');
+    if (d) this.api.broadcast(`elx-dg:${r(d.spine[0].x)}:${r(d.spine[0].y)}:${d.ang.toFixed(2)}`);
+  }
+
+  // ── Drawing ────────────────────────────────────────────────────────────────
+
+  private draw(): void {
+    const gg = this.groundGfx!, og = this.objGfx!, fg = this.fxGfx!, sg = this.skyGfx!;
+    for (const g of [gg, og, fg, sg]) g.clear();
+    const now = this.now;
+    const t = this.t;
+
+    for (const s of this.strikes) drawStrikeMark(gg, this.cols[s.owner], this.tones(s.owner), s.x, s.y, STRIKE_R, 1 - Math.max(0, s.at - now) / STRIKE_DELAY_MS, t);
+    for (const c of [...this.conduits].sort((a, b) => a.y - b.y)) {
+      drawConduit(gg, og, this.cols[c.owner], this.tones(c.owner), {
+        x: c.x, y: c.y, seed: c.seed, t,
+        born: Math.min(1, (now - c.born) / 90),
+        charges: c.charges.length,
+        life: Math.max(0, (c.until - now) / CONDUIT_MS),
+        aura: this.up(c.owner, 'click') ? AURA_R : 0,
+        field: Phaser.Math.Clamp((c.fieldUntil - now) / 400, 0, 1),
+        fieldR: AURA_R,
+        gold: this.mastered(c.owner),
+      });
+    }
+    for (const b of this.balls) {
+      drawLightningBall(og, this.cols[b.owner], this.tones(b.owner), b.x, b.y, 17 + b.power * 4, t, b.power, BALL_REACH);
+    }
+    for (const k of this.sparks) drawSpark(fg, this.cols[k.owner], this.tones(k.owner), k.trail, k.x, k.y, Math.min(1, (SPARK_MS - (now - k.born)) / 250));
+    for (const [f, h] of this.held) {
+      const by = h.list[0]?.owner;
+      if (!by || !this.alive(f) || f.glassAway || f.alpha <= 0 || f === this.fighter(by)) continue;
+      drawShocked(fg, this.cols[by], this.tones(by), f.x, f.y, this.bodyR(f), h.list.length, t);
+    }
+    for (const [f, e] of this.embers) if (this.alive(f)) drawEmberBurn(fg, this.cols[e.owner], f.x, f.y, this.bodyR(f), e.stacks.length, t);
+
+    for (const owner of BOTH) {
+      const s = this.side(owner);
+      const f = this.fighter(owner);
+      const col = this.cols[owner], tones = this.tones(owner);
+      const d = this.dragonOf(owner);
+      if (d) {
+        const f2 = this.alive(f) ? this.dragonDist(d, f.x, f.y) : Infinity;
+        drawDragon(sg, col, tones, {
+          spine: d.spine, ang: d.ang, t, charges: d.charges.length,
+          a: Math.min(1, (now - d.born) / 350, (d.until - now) / 500),
+          ridable: owner === 'player' && !d.ridden && this.up(owner, 'q') && f2 <= DRAGON_MOUNT_R,
+        });
+      }
+      if (s.flash) drawLanding(gg, col, tones, s.flash.x, s.flash.y, FLASH_R, 1 - Phaser.Math.Clamp((s.flash.at - now) / FLASH_MS, 0, 1), t);
+      if (!this.alive(f) || s.flash) continue;
+      const a = f.forceInvisible ? 0 : f.alpha;
+      if (a <= 0.05) continue;
+      if (s.cord) {
+        const c = s.cord;
+        const pts: Pt[] = [{ x: f.x, y: f.y }];
+        if (c.out) pts.push({ x: f.x + Math.cos(c.ang) * c.len, y: f.y + Math.sin(c.ang) * c.len });
+        else pts.push(...c.bound.map((b) => ({ x: b.x, y: b.y })));
+        if (pts.length > 1) drawCord(fg, col, pts, t, !c.out, true);
+      }
+      if (!this.isEl(owner)) continue;
+      drawBattery(sg, col, tones, f.x - 47, f.y, s.charge, BATTERY_MAX, t, s.discharging || s.chargingBall, this.mastered(owner), a);
+      if (s.chargingBall) {
+        const ang = this.aimOf(owner);
+        const p = s.ballExtra / BALL_EXTRA_MAX;
+        drawLightningBall(fg, col, tones, f.x + Math.cos(ang) * 34, f.y + Math.sin(ang) * 34, 9 + 12 * p, t, p);
+      }
+      for (let i = 0; i < s.stored; i++) {
+        const p = t * (2.2 + (i % 3) * 0.5) + i * 2.4;
+        const r = 30 + (i % 4) * 6;
+        const q = { x: f.x + Math.cos(p) * r, y: f.y + Math.sin(p) * r };
+        drawSpark(fg, col, tones, [{ x: f.x + Math.cos(p - 0.3) * (r + 4), y: f.y + Math.sin(p - 0.3) * (r + 4) }], q.x, q.y, 0.9);
+      }
+    }
+  }
+
+  private aimOf(owner: Owner): number {
+    const f = this.fighter(owner);
+    if (owner === 'player') { const p = this.api.pointer; return Math.atan2(p.worldY - f.y, p.worldX - f.x); }
+    const t = this.nearest(owner, f.x, f.y);
+    return t ? Math.atan2(t.y - f.y, t.x - f.x) : f.facingAngle;
+  }
+
+  private updateAvatars(delta: number): void {
+    for (const owner of BOTH) {
+      const f = this.fighter(owner);
+      const want = this.isEl(owner) && !!f?.active;
+      if (want && !this.avatars[owner]) {
+        this.avatars[owner] = makeSkinAvatar(this.api.skinId(owner), this.api.scene)
+          ?? new ElectricityAvatar(this.api.scene, this.cols[owner], this.tones(owner));
+      }
+      if (!want && this.avatars[owner]) { this.avatars[owner]!.destroy(); this.avatars[owner] = null; }
+      const av = this.avatars[owner];
+      if (!av) continue;
+      const s = this.side(owner);
+      const ang = this.aimOf(owner);
+      if (av instanceof RageAvatar) av.setHealth(f.hp, f.maxHp);
+      if (av instanceof ElectricityAvatar) {
+        av.spear += ((s.charge >= 1 ? 1 : 0) - av.spear) * Math.min(1, this.dt * 14);
+        av.held = this.held.get(f)?.list.length ?? 0;
+      }
+      av.setFacing(ang);
+      av.setMastered(this.mastered(owner));
+      av.setIntensity(s.discharging ? 1.35 : 1);
+      av.setHold(s.chargingBall ? 'charge' : s.discharging ? 'brace' : this.riding(owner) ? 'ride' : s.cord ? 'reach' : null, ang);
+      av.update(delta, f.x, f.y, !this.alive(f) || f.forceInvisible ? 0 : f.alpha);
+    }
+  }
+
+  // ── Registry hooks ─────────────────────────────────────────────────────────
+
+  handleInput(_time: number, pointer: Phaser.Input.Pointer, mouseX: number, mouseY: number): void {
+    if (!this.isEl('player')) return;
+    const p = this.api.player;
+    const s = this.side('player');
+    const left = pointer.leftButtonDown(), right = pointer.rightButtonDown();
+    const leftHit = left && !this.leftWas, rightHit = right && !this.rightWas;
+    this.leftWas = left;
+    this.rightWas = right;
+    const just = (k: Phaser.Input.Keyboard.Key): boolean => Phaser.Input.Keyboard.JustDown(k);
+    const { eKey, rKey, fKey, qKey, spaceKey } = this.api;
+    if (!this.alive(p) || s.flash) return;
+    const ctx = (): CastContext => this.api.buildPlayerContext(mouseX, mouseY);
+    const denied = (): void => Sfx.play('ui-denied', { volume: 0.3 });
+    const cast = (id: string, cost: number): boolean => {
+      if (!this.canPay('player', cost)) { denied(); return false; }
+      return p.castAbility(id, ctx());
+    };
+    if (leftHit) cast(ELECTRICITY_ID.click, COST.spear);
+    if (rightHit) {
+      if (!this.canPay('player', COST.strike)) denied();
+      else if (p.getCooldownRatio(ELECTRICITY_ID.click) >= 1 && Date.now() >= p.disarmedUntil) {
+        s.strikeNext = true;
+        this.send('player', 'elx-sk');
+        if (!p.castAbility(ELECTRICITY_ID.click, ctx())) s.strikeNext = false;
+      }
+    }
+
+    // E: a tap, or with Overcharge a hold that keeps feeding it.
+    if (s.chargingBall) {
+      if (eKey.isDown && s.ballExtra < BALL_EXTRA_MAX && s.charge > COST.ball) {
+        const step = Math.min(BALL_CHARGE_PER_SEC * this.dt, s.charge - COST.ball, BALL_EXTRA_MAX - s.ballExtra);
+        s.charge -= step;
+        s.ballExtra += step;
+      }
+      if (!eKey.isDown) {
+        const spent = s.ballExtra;
+        this.send('player', `elx-ec:${(spent / BALL_EXTRA_MAX).toFixed(2)}`);
+        if (!p.castAbility(ELECTRICITY_ID.e, ctx())) { s.charge += spent; s.ballExtra = 0; s.chargingBall = false; }
+      }
+    } else if (just(eKey)) {
+      if (!this.up('player', 'e')) cast(ELECTRICITY_ID.e, COST.ball);
+      else if (!this.canPay('player', COST.ball)) denied();
+      else if (Date.now() >= Math.max(p.disarmedUntil, p.silencedUntil)) {
+        s.chargingBall = true;
+        s.ballExtra = 0;
+        this.sfx('player', 'electric-charge', p.x, 0.9, 0.45);
+      }
+    }
+
+    const bound = this.bindSlot('player');
+    for (const [slot, key] of [['r', rKey], ['f', fKey], ['q', qKey]] as const) {
+      if (!just(key)) continue;
+      if (slot === bound) {
+        if (Date.now() < Math.max(p.disarmedUntil, p.silencedUntil)) continue;
+        if (!this.doBinds('player', Math.atan2(mouseY - p.y, mouseX - p.x))) denied();
+      } else if (slot === 'r') {
+        // Stopping is not a cast.
+        if (s.discharging) this.setDischarge('player', false); else cast(ELECTRICITY_ID.r, 1);
+      }
+      else if (slot === 'f') { if (this.now < s.flashReadyAt) denied(); else p.castAbility(ELECTRICITY_ID.f, ctx()); }
+      else p.castAbility(ELECTRICITY_ID.q, ctx());
+    }
+
+    const d = this.dragonOf('player');
+    if (d && this.claimsSpace() && just(spaceKey)) { if (d.ridden) this.dismount('player'); else this.mount('player', d); }
+  }
+
+  claimsSpace(): boolean {
+    const d = this.dragonOf('player');
+    const p = this.api.player;
+    if (!d || !this.isEl('player') || !this.alive(p)) return false;
+    return d.ridden || (this.up('player', 'q') && this.dragonDist(d, p.x, p.y) <= DRAGON_MOUNT_R);
+  }
+
+  getPlayerSpeedMult(): number { return this.api.player?.voltSlowMult ?? 1; }
+  getNpcSpeedMult(): number { return this.api.npc?.voltSlowMult ?? 1; }
+
+  isPlayerControlLost(): boolean {
+    const p = this.api.player;
+    return !!this.sides.player.flash || (!!p && (this.stuns.get(p) ?? 0) > this.now);
+  }
+
+  locksNpc(): boolean { return !!this.sides.npc.flash; }
+
+  getBarRatio(id: string, time: number): number | null {
+    if (!this.isEl('player')) return null;
+    const s = this.sides.player;
+    const afford = (cost: number): number => Math.min(1, s.charge / cost);
+    switch (id) {
+      case ELECTRICITY_ID.click: return afford(COST.spear);
+      case ELECTRICITY_ID.e: return s.chargingBall ? s.ballExtra / BALL_EXTRA_MAX : afford(COST.ball);
+      case ELECTRICITY_ID.r: return s.discharging ? s.charge / BATTERY_MAX : afford(1);
+      case ELECTRICITY_ID.f:
+        return s.flash ? 0 : Phaser.Math.Clamp(1 - (s.flashReadyAt - time) / (SHOCK_MS * 2), 0, 1);
+      case THESEUS_BINDS_ID: return s.cord ? 0 : afford(COST.binds);
+      default: return null;
+    }
+  }
+
+  cancelCharges(f: Fighter): string[] {
+    const out: string[] = [];
+    for (const owner of BOTH) {
+      if (f !== this.fighter(owner)) continue;
+      const s = this.side(owner);
+      if (s.chargingBall) { s.chargingBall = false; s.ballExtra = 0; out.push('Lightning Ball'); }
+      if (s.discharging) { this.setDischarge(owner, false); out.push('Discharge'); }
+    }
+    return out;
+  }
+
+  purgeSummons(x: number, y: number, radius: number, exceptOwner: Owner, report?: (px: number, py: number) => void): number {
+    let n = 0;
+    this.conduits = this.conduits.filter((c) => {
+      if (c.owner === exceptOwner || Math.hypot(c.x - x, c.y - y) > radius + 10) return true;
+      report?.(c.x, c.y);
+      n++;
+      return false;
+    });
+    for (const d of [...this.dragons]) {
+      if (d.owner === exceptOwner || this.dragonDist(d, x, y) > radius) continue;
+      report?.(d.spine[0].x, d.spine[0].y);
+      this.killDragon(d);
+      n++;
+    }
+    return n;
+  }
+
+  /** Splice's Graft: a stolen conduit or dragon works for its new side; one's own lasts longer and shocks harder. */
+  graftSummons(x: number, y: number, radius: number, caster: Owner,
+    report?: (px: number, py: number, converted: boolean) => void, dryRun?: boolean): number {
+    let n = 0;
+    const touch = (o: Conduit | Dragon, px: number, py: number, ms: number): void => {
+      if (o.owner !== caster) {
+        if (!dryRun) {
+          if ('spine' in o) { this.dismount(o.owner); for (const d of this.dragons.filter((q) => q.owner === caster)) this.killDragon(d); o.net = null; }
+          o.owner = caster;
+          o.charges = [];
+        }
+        report?.(px, py, true);
+        n++;
+        return;
+      }
+      if (dryRun ? graftStacks(o) >= GRAFT_MAX_STACKS : !graftBoost(o)) return;
+      if (!dryRun) o.until += ms / 2;
+      report?.(px, py, false);
+      n++;
+    };
+    for (const c of this.conduits) if (Math.hypot(c.x - x, c.y - y) <= radius + 10) touch(c, c.x, c.y, CONDUIT_MS);
+    for (const d of [...this.dragons]) if (this.dragons.includes(d) && this.dragonDist(d, x, y) <= radius) touch(d, d.spine[0].x, d.spine[0].y, DRAGON_MS);
+    return n;
+  }
+
+  replayNet(id: string): boolean {
+    if (!id.startsWith('elx-')) return false;
+    const [head, ...rest] = id.split(':');
+    const n = (i: number): number => { const v = Number(rest[i]); return Number.isFinite(v) ? v : 0; };
+    const s = this.sides.npc;
+    switch (head) {
+      case 'elx-sk': s.strikeNext = true; break;
+      case 'elx-ec': s.nextPower = Phaser.Math.Clamp(n(0), 0, 1); break;
+      case 'elx-rx': this.setDischarge('npc', n(0) === 1); break;
+      case 'elx-bt': s.charge = Phaser.Math.Clamp(n(0), 0, BATTERY_MAX + OVERCHARGE); break;
+      case 'elx-fm': if (s.flash) Object.assign(s.flash, this.clamp(this.mx(n(0)), n(1), 10)); break;
+      case 'elx-dg': {
+        const d = this.dragonOf('npc');
+        if (d) d.net = { x: this.mx(n(0)), y: n(1), ang: this.ma(n(2)) };
+        break;
+      }
+      case 'elx-rd': {
+        const d = this.dragonOf('npc');
+        if (!d) break;
+        if (n(0) === 1) this.mount('npc', d);
+        else this.dismount('npc', Phaser.Math.Clamp(n(1), 0, RIDE_SPARK_MAX));
+        break;
+      }
+      case 'elx-cd': s.cord = null; this.doBinds('npc', this.ma(n(0))); break;
+      case 'elx-ji': if (this.alive(this.api.player)) this.jitter(this.api.player, Phaser.Math.Clamp(n(0), 0, 400)); break;
+    }
+    return true;
+  }
+
+  // ── Bot ────────────────────────────────────────────────────────────────────
+  // Synergies (the bot synergy contract), each read owner-side and side-effect free:
+  //   Strike → Spear: `npcConduitAim` finds an own conduit with the target in its reach and room for a
+  //     charge → a spear goes into it instead of at them.
+  //   Strike → everything: `npcWantsConduit` says the target is standing out of reach of every conduit.
+  //   Binds → Shock: while the target is bound (`npcBound`) every shock is an orange stack → feed it.
+  //   Binds → Conduit / Dragon: `npcCordAim` throws the cord down a line that also catches one.
+  //   Flash Step → Shocks: it lands with two of its own, worth most where conduits stand by the target.
+  //   Dragon → Battery (Q+): `npcWantsRide` mounts to refill, and gets off next to the target to spill the sparks.
+
+  /** An own conduit worth charging: the target is in its reach. */
+  npcConduitAim(f: Fighter): Pt | null {
+    const c = this.conduits.filter((o) => o.owner === 'npc' && o.charges.length < 2 && Math.hypot(o.x - f.x, o.y - f.y) <= SHOCK_R - 15)
+      .sort((a, b) => a.charges.length - b.charges.length)[0];
+    return c ? { x: c.x, y: c.y - 10 } : null;
+  }
+
+  npcWantsConduit(f: Fighter): boolean {
+    return !this.strikes.some((s) => s.owner === 'npc')
+      && !this.conduits.some((c) => c.owner === 'npc' && Math.hypot(c.x - f.x, c.y - f.y) < SHOCK_R - 30);
+  }
+
+  npcBound(f: Fighter): boolean { return this.binds.get(f)?.owner === 'npc'; }
+
+  /** A cord line that reaches the target, bent to also catch a conduit when one lies close to it. */
+  npcCordAim(f: Fighter): Pt | null {
+    const n = this.api.npc;
+    const d = Math.hypot(f.x - n.x, f.y - n.y);
+    if (d > CORD_RANGE - 40) return null;
+    for (const c of this.conduits) {
+      if (c.owner !== 'npc' || Math.hypot(c.x - n.x, c.y - n.y) > CORD_RANGE) continue;
+      const mid = { x: (c.x + f.x) / 2, y: (c.y - 14 + f.y) / 2 };
+      const a = Math.atan2(mid.y - n.y, mid.x - n.x);
+      const ex = n.x + Math.cos(a) * CORD_RANGE, ey = n.y + Math.sin(a) * CORD_RANGE;
+      if (this.segDist(c.x, c.y - 14, n.x, n.y, ex, ey) < 24 && this.segDist(f.x, f.y, n.x, n.y, ex, ey) < this.bodyR(f) + 10) return mid;
+    }
+    return { x: f.x, y: f.y };
+  }
+
+  /** 'on' to mount now, 'off' to get down now, null to leave things as they are. */
+  npcWantsRide(f: Fighter): 'on' | 'off' | null {
+    const d = this.dragonOf('npc');
+    const n = this.api.npc;
+    if (!d || !this.up('npc', 'q')) return null;
+    const s = this.sides.npc;
+    if (d.ridden) return s.stored >= 12 && s.charge >= BATTERY_MAX && Math.hypot(n.x - f.x, n.y - f.y) < 150 ? 'off' : null;
+    return s.charge < 3 && d.until - this.now > 4000 && this.dragonDist(d, n.x, n.y) <= DRAGON_MOUNT_R ? 'on' : null;
+  }
+
+  bot(b: KitBot): string | null {
+    const s = this.sides.npc;
+    const f = b.target;
+    if (s.flash) return null;
+    const cast = (id: string, cost: number, x?: number, y?: number): string | null =>
+      (this.canPay('npc', cost) && b.cast(id, x, y) ? id : null);
+    const bound = this.bindSlot('npc');
+    const has = (slot: string): boolean => bound !== slot;
+    const strike = (x: number, y: number): string | null => {
+      if (!this.canPay('npc', COST.strike)) return null;
+      s.strikeNext = true;
+      if (b.cast(ELECTRICITY_ID.click, x, y)) return ELECTRICITY_ID.click;
+      s.strikeNext = false;
+      return null;
+    };
+
+    const ride = this.npcWantsRide(f);
+    const dragon = this.dragonOf('npc');
+    if (ride && dragon) { if (ride === 'on') this.mount('npc', dragon); else this.dismount('npc'); }
+
+    // Stop spraying once they are out of it, or before it runs him dry.
+    if (s.discharging) {
+      if (b.dist > 230 || s.charge < 0.8) this.setDischarge('npc', false);
+      if (b.dist > 70) b.moveToward(f.x, f.y, 60);
+      return null;
+    }
+
+    if (!b.skipSpecials) {
+      if (has('q') && !dragon && b.self.getCooldownRatio(ELECTRICITY_ID.q) >= 1) {
+        const c = cast(ELECTRICITY_ID.q, 0);
+        if (c) return c;
+      }
+      // Bound: a ball or a strike on top of them, every beat of it another orange stack.
+      if (this.npcBound(f)) {
+        const c = b.dist < 200 ? cast(ELECTRICITY_ID.e, COST.ball, f.x, f.y) : null;
+        if (c) return c;
+      } else if (bound && !s.cord && this.canPay('npc', COST.binds)) {
+        const aim = this.npcCordAim(f);
+        if (aim) {
+          const err = Math.atan2(b.aimY - b.self.y, b.aimX - b.self.x) - Math.atan2(f.y - b.self.y, f.x - b.self.x);
+          if (this.doBinds('npc', Math.atan2(aim.y - b.self.y, aim.x - b.self.x) + err)) return THESEUS_BINDS_ID;
+        }
+      }
+      // Up and out when hurt or crowded, coming down among his conduits.
+      if (has('f') && b.time >= s.botFlashAt && b.time >= s.flashReadyAt
+        && (b.hpRatio < 0.45 || b.dist < 90 || (s.charge < 1 && !this.npcWantsConduit(f)))) {
+        const c = cast(ELECTRICITY_ID.f, 0);
+        if (c) { s.botFlashAt = b.time + 9000; return c; }
+      }
+    }
+
+    // A charged conduit beside them beats a spear in the chest.
+    const at = this.npcConduitAim(f);
+    if (at) { const c = cast(ELECTRICITY_ID.click, COST.spear, at.x, at.y); if (c) return c; }
+    if (!b.skipSpecials) {
+      if (s.charge >= 3 && this.npcWantsConduit(f)) {
+        const v = (f.body as Phaser.Physics.Arcade.Body | null)?.velocity;
+        const c = strike(b.aimX + (v?.x ?? 0) * 0.26, b.aimY + (v?.y ?? 0) * 0.26);
+        if (c) return c;
+      }
+      if (has('r') && b.dist < 150 && s.charge >= 3) { const c = cast(ELECTRICITY_ID.r, 1); if (c) return c; }
+      if (b.dist < 330 && s.charge >= 3 && !this.balls.some((o) => o.owner === 'npc')) {
+        // E+: whatever is over the price and one spear goes into it.
+        const extra = this.up('npc', 'e') ? Math.min(BALL_EXTRA_MAX, Math.max(0, s.charge - COST.ball - 1)) : 0;
+        s.ballExtra = extra;
+        s.charge -= extra;
+        const c = cast(ELECTRICITY_ID.e, COST.ball, b.aimX, b.aimY);
+        if (c) return c;
+        s.charge += extra;
+        s.ballExtra = 0;
+      }
+    }
+    // Always keep one back for a conduit unless there is nothing better coming.
+    return s.charge >= 2 || b.dist < 260 ? cast(ELECTRICITY_ID.click, COST.spear, b.aimX, b.aimY) : null;
   }
 }

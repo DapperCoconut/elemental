@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import { Projectile } from '../../combat/Projectile';
 import { GRAFT_HP_MULT, GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
@@ -843,18 +843,20 @@ export class VoidKit implements KitModule {
     const c = this.crystal(owner);
     const now = this.now;
     this.side(owner).domainPulse = 1;
-    this.fx.push({ kind: 'ring', owner, x: c.x, y: c.y, born: now, ms: 500, r: REPULSE_R });
+    const r = splashOf(this.fighter(owner), REPULSE_R);
+    const projR = splashOf(this.fighter(owner), REPULSE_PROJ_R);
+    this.fx.push({ kind: 'ring', owner, x: c.x, y: c.y, born: now, ms: 500, r });
     for (const t of this.targetsOf(owner)) {
       const d = Math.hypot(t.x - c.x, t.y - c.y);
-      if (d > REPULSE_R + this.bodyR(t)) continue;
+      if (d > r + this.bodyR(t)) continue;
       const ang = d > 1 ? Math.atan2(t.y - c.y, t.x - c.x) : Math.PI / 2;
-      const px = REPULSE_PUSH * (1 - 0.5 * Math.min(1, d / REPULSE_R)) + 60;
+      const px = REPULSE_PUSH * (1 - 0.5 * Math.min(1, d / r)) + 60;
       this.push(t, ang, px, REPULSE_PUSH_MS);
       this.hurt(owner, t, REPULSE_DMG, c.x, c.y);
     }
     for (const p of this.hostileShots(owner)) {
       const d = Math.hypot(p.x - c.x, p.y - c.y);
-      if (d > REPULSE_PROJ_R) continue;
+      if (d > projR) continue;
       const body = p.body as Phaser.Physics.Arcade.Body | null;
       if (!body) continue;
       const before = this.slowed.get(p);
@@ -927,7 +929,7 @@ export class VoidKit implements KitModule {
       for (const t of this.targetsOf(owner)) {
         if (k.hit.has(t)) continue;
         if (Math.hypot(t.x - c.x, t.y - c.y) > k.blastR) continue;
-        if (this.api.isInvasion && Math.hypot(t.x - c.x, t.y - c.y) > KIN_INVASION_BLAST_R) continue;
+        if (this.api.isInvasion && Math.hypot(t.x - c.x, t.y - c.y) > splashOf(this.fighter(owner), KIN_INVASION_BLAST_R)) continue;
         k.hit.add(t);
         this.hurt(owner, t, KIN_BLAST_DMG, c.x, c.y);
         if (t === this.duelFoe(owner) && !k.soulOut) {

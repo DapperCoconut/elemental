@@ -4,30 +4,26 @@ import { behavior, cast, cut, effect, enlightened, fade, flat, gain, gene, linea
 /**
  * Dynamo Blood — Electricity's gene tree.
  *
- * Electricity runs on kinetic power: Electro Ball from the hand (every 500ms), Electro Dash (a
- * teleport whose free recast costs 15 kinetic), Kinetic Discharge (a cursor blast that only
- * goes off with 20+ kinetic), Pain Battery (hold F to hurt yourself into charge, release to
- * blast) and Restart (5s overcharged — die in it and you come back on your kinetic). Three
- * lines: **Current** (the ball and the discharge — the bolt that lands), **Conductor** (the dash
- * and the cooldowns — current that never stops moving) and **Battery** (the body that soaks the
- * Pain Battery and the Restart that saves it).
+ * Electricity is a Roman spearman on a five-segment battery: Zeus Spear, Lightning Ball, Discharge,
+ * Flash Step and the Lightning Dragon. Three lines: **Current** (the spear and the spray: the bolt
+ * that lands), **Conductor** (the ball and the ultimate charge: current that never stops moving) and
+ * **Battery** (the body that comes down out of the sky with the lightning).
  *
  * Engine notes the tree is built round:
- * - Pain Battery has no cooldown; each release counts as an F cast.
- * - Only the first Electro Dash press stamps; the kinetic recast does not, so an E rule fires
- *   once per dash pair and its 1.5s window equals the cooldown — it cannot stack on itself.
- * - Kinetic Discharge stamps only when it actually fires (20+ kinetic), so R rules never pay
- *   out on a refused press.
+ * - His keys have a 0.2s cooldown; battery is the real price. A rule that heals or hits per cast sits
+ *   on a key that costs something every time: Lightning Ball (2 battery) or Flash Step (5s round trip).
+ *   Discharge can be started and stopped for next to nothing, so it only ever carries a timed buff.
+ * - Cooldown cuts and refunds are still worth having: the Dragon's charge is scaled by them.
  */
 export const ELECTRICITY_GENE_TREE: GeneTree = {
   element: 'electricity',
   name: 'Dynamo Blood',
   nodes: [
     // ── Tier 0 — the three roots ─────────────────────────────────────
-    /** Offence root: each ball leaves the foe's skin prickling for the next one. */
+    /** Offence root: each spear leaves the foe's skin prickling for the next one. */
     gene({
       id: 'gene-elec-hot-lead', name: 'Hot Lead', tier: 0, col: 0,
-      text: 'Electro Ball casts make the foe take +2% damage for 0.5s',
+      text: 'Zeus Spear casts make the foe take +2% damage for 0.5s',
       maxLevel: 4, cost: linear(8, 2),
       grant: cast('click', (lv) => ({ damageMult: gain(0.02)(lv), ms: 500 })),
       mastery: {
@@ -36,16 +32,16 @@ export const ELECTRICITY_GENE_TREE: GeneTree = {
         grant: effect({ critChance: 0.05 }),
       },
     }),
-    /** Identity root: the dash is a short-circuit across the room, and you come out of it running. */
+    /** Identity root: letting the ball go kicks you off the other way, running. */
     gene({
       id: 'gene-elec-short-hop', name: 'Short Hop', tier: 0, col: 1,
-      text: 'Electro Dash casts give +5% move speed for 1.5s',
+      text: 'Lightning Ball casts give +5% move speed for 1.5s',
       maxLevel: 4, cost: linear(8, 2),
       grant: cast('e', (lv) => ({ speedMult: gain(0.05)(lv), ms: 1500 })),
       mastery: {
         name: 'Double Throw', cost: 18,
-        text: 'Electro Dash casts have a 12% chance to come straight back — the switch never opened',
-        grant: onCast('e', { refundSelfChance: 0.12 }),
+        text: 'Lightning Ball casts kick off you as they leave: 8 to everything within 90px',
+        grant: onCast('e', { burst: { damage: 8, radius: 90 } }),
       },
     }),
     /** Defence root: a lineman's skin, taped and lagged. */
@@ -62,22 +58,22 @@ export const ELECTRICITY_GENE_TREE: GeneTree = {
     }),
 
     // ── Tier 1 ────────────────────────────────────────────────────────
-    /** Capacitor Bank: the blast leaves the air ionised round the foe for the whole cooldown. */
+    /** Capacitor Bank: the spray leaves the air ionised round the foe. */
     gene({
       id: 'gene-elec-capacitor-bank', name: 'Capacitor Bank', tier: 1, col: 0, needs: ['gene-elec-hot-lead'],
-      text: 'Kinetic Discharge casts make the foe take +4% damage for 4s',
+      text: 'Discharge casts make the foe take +4% damage for 4s',
       maxLevel: 4, cost: linear(9, 3),
       grant: cast('r', (lv) => ({ damageMult: gain(0.04)(lv), ms: 4000 })),
       mastery: {
         name: 'Ground Strike', cost: 22,
-        text: 'Kinetic Discharge casts earth a second strike at your feet: 16 to everything within 110px',
-        grant: onCast('r', { burst: { damage: 16, radius: 110 } }),
+        text: 'Flash Step earths a strike where you left: 16 to everything within 110px',
+        grant: onCast('f', { burst: { damage: 16, radius: 110 } }),
       },
     }),
-    /** Induction: every dash drags the rest of the kit's current round a little faster. */
+    /** Induction: every ball drags the rest of the kit's current round a little faster. */
     gene({
       id: 'gene-elec-induction', name: 'Induction', tier: 1, col: 1, needs: ['gene-elec-short-hop'],
-      text: 'Electro Dash casts shave 200ms off every other cooldown',
+      text: 'Lightning Ball casts shave 200ms off every other cooldown',
       maxLevel: 4, cost: linear(9, 3),
       grant: cast('e', (lv) => ({ refundOthers: flat(200)(lv) })),
       mastery: {
@@ -86,10 +82,10 @@ export const ELECTRICITY_GENE_TREE: GeneTree = {
         grant: effect({ speedMult: 1.06 }),
       },
     }),
-    /** Pain Tolerance: the charge you tore out of yourself and did not throw stays in the skin. */
+    /** Pain Tolerance: some of the sky comes down still stuck to the skin. */
     gene({
       id: 'gene-elec-pain-tolerance', name: 'Pain Tolerance', tier: 1, col: 2, needs: ['gene-elec-insulation'],
-      text: 'Pain Battery releases give you 3 shield HP',
+      text: 'Flash Step casts give you 3 shield HP',
       maxLevel: 4, cost: linear(9, 3),
       grant: cast('f', (lv) => ({ shield: flat(3)(lv) })),
       mastery: {
@@ -138,35 +134,35 @@ export const ELECTRICITY_GENE_TREE: GeneTree = {
     }),
 
     // ── Tier 3 ────────────────────────────────────────────────────────
-    /** Overcharge: the five seconds of Restart are five seconds the foe is standing in a live field. */
+    /** Overcharge: the dragon arrives and the whole field goes live. */
     gene({
       id: 'gene-elec-overcharge', name: 'Overcharge', tier: 3, col: 0, needs: ['gene-elec-high-voltage'],
-      text: 'Restart casts make the foe take +8% damage for the 5s you are overcharged',
+      text: 'Lightning Dragon casts make the foe take +8% damage for 5s',
       maxLevel: 3, cost: linear(16, 4),
       grant: cast('q', (lv) => ({ damageMult: gain(0.08)(lv), ms: 5000 })),
       mastery: {
         name: 'Arc Lamp', cost: 32,
-        text: 'Restart casts flash off you like a struck lamp: 24 to everything within 140px',
+        text: 'Lightning Dragon casts flash off you like a struck lamp: 24 to everything within 140px',
         grant: onCast('q', { burst: { damage: 24, radius: 140 } }),
       },
     }),
-    /** Feedback Loop: crosses Current and Conductor — the discharge runs back up your arm as warmth. */
+    /** Feedback Loop: crosses Current and Conductor — the ball runs back up your arm as warmth. */
     gene({
       id: 'gene-elec-feedback-loop', name: 'Feedback Loop', tier: 3, col: 1,
       needs: ['gene-elec-conductive', 'gene-elec-high-voltage'],
-      text: 'Kinetic Discharge casts heal 2 HP',
+      text: 'Lightning Ball casts heal 2 HP',
       maxLevel: 4, cost: linear(13, 4),
-      grant: cast('r', (lv) => ({ heal: flat(2)(lv) })),
+      grant: cast('e', (lv) => ({ heal: flat(2)(lv) })),
       mastery: {
         name: 'Cold Restart', cost: 34,
         text: 'Once per fight, a lethal hit is cancelled and you kick back on at 25% HP',
         grant: effect({ reviveHpFrac: 0.25 }),
       },
     }),
-    /** Faraday Cage: overcharged, the current runs round your skin instead of through it. */
+    /** Faraday Cage: with the dragon out, the current runs round your skin instead of through it. */
     gene({
       id: 'gene-elec-faraday-cage', name: 'Faraday Cage', tier: 3, col: 2, needs: ['gene-elec-surge-protector'],
-      text: 'Restart casts give you 10 shield HP',
+      text: 'Lightning Dragon casts give you 10 shield HP',
       maxLevel: 3, cost: linear(16, 4),
       grant: cast('q', (lv) => ({ shield: flat(10)(lv) })),
       mastery: {

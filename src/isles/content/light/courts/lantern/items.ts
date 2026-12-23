@@ -306,7 +306,7 @@ const hoodedLantern: ItemScriptFactory = (ctx) => {
 
 export const LANTERN_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_SOUL, name: 'Caught Soul', emoji: '🏮', kind: 'charm', price: 520, isle: ISLE,
+    id: CHARM_SOUL, name: 'Caught Soul', emoji: '🏮', kind: 'item', price: 520, isle: ISLE,
     flavor: 'A soul in a tin lantern the size of a thimble. Wenna won\'t say whose. "Somebody who wanted to be useful."',
     script: CHARM_SOUL,
     scriptText: [
@@ -315,7 +315,7 @@ export const LANTERN_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_SHEARS, name: 'Wick Shears', emoji: '✂️', kind: 'charm', price: 680, isle: ISLE,
+    id: CHARM_SHEARS, name: 'Wick Shears', emoji: '✂️', kind: 'item', price: 680, isle: ISLE,
     flavor: 'Tobias\'s second-best trimming shears, the blades worn thin as a fingernail. They still cut a wick clean.',
     script: CHARM_SHEARS,
     scriptText: [
@@ -325,7 +325,7 @@ export const LANTERN_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_FEATHER, name: 'Feather of Truth', emoji: '🪶', kind: 'charm', price: 880, isle: ISLE,
+    id: CHARM_FEATHER, name: 'Feather of Truth', emoji: '🪶', kind: 'item', price: 880, isle: ISLE,
     flavor: 'Moulted from the Psychopomp\'s scale. It weighs exactly nothing, which is the point of it.',
     effect: { damageTakenMult: 0.97 },
     script: CHARM_FEATHER,
@@ -335,7 +335,7 @@ export const LANTERN_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_CORD, name: 'Silver Cord', emoji: '🪢', kind: 'charm', price: 1150, isle: ISLE,
+    id: CHARM_CORD, name: 'Silver Cord', emoji: '🪢', kind: 'item', price: 1150, isle: ISLE,
     flavor: 'A thread of the stuff that ties a soul to its body. Séance swears it\'s spare. Nobody believes Séance.',
     effect: { maxHp: 6 },
     script: CHARM_CORD,

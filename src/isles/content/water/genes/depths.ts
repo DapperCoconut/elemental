@@ -5,8 +5,8 @@ import { behavior, cast, cut, effect, enlightened, flat, gain, gene, linear, onC
  * Leviathan Lung — Depths' gene tree.
  *
  * Depths is the trench's angler and its hunter, and the tree is the food chain: **Shoal**
- * (Piranhas that soften, a Lungfish Strike that drags them under, the Megalodon at the top),
- * **Lure** (the patient half — Angler's wait, Eutrophication's bloom, gills that keep you
+ * (algae that soften, a Sawtooth Shredder that drags them under, the Kraken at the top),
+ * **Lure** (the patient half — the tentacle wall, the Angler's catch, gills that keep you
  * breathing long after the foe has run out of air) and **Hull** (the pressure a body learns at
  * the bottom of the sea: cold water, the bends for whoever hits you, a hadal last breath).
  */
@@ -15,10 +15,10 @@ export const DEPTHS_GENE_TREE: GeneTree = {
   name: 'Leviathan Lung',
   nodes: [
     // ── Tier 0 — the three roots ─────────────────────────────────────
-    /** Offence root: every Piranha that latches on tells the rest of the shoal where to bite. */
+    /** Offence root: every algae burst tells the rest of the shoal where to bite. */
     gene({
       id: 'gene-depths-schooling', name: 'Schooling', tier: 0, col: 0,
-      text: 'Piranha casts make the foe take +3% damage for 1.2s',
+      text: 'Eutrophication casts make the foe take +3% damage for 1.2s',
       maxLevel: 4, cost: linear(4, 2),
       grant: cast('click', (lv) => ({ damageMult: gain(0.03)(lv), ms: 1200 })),
       mastery: {
@@ -27,15 +27,15 @@ export const DEPTHS_GENE_TREE: GeneTree = {
         grant: effect({ statusDmgMult: 1.08 }),
       },
     }),
-    /** Identity root: sitting still on the Angler's wait, the water wraps around you. */
+    /** Identity root: raising the tentacle wall, the water wraps around you. */
     gene({
-      id: 'gene-depths-patient-line', name: 'Patient Line', tier: 0, col: 1,
-      text: 'Angler casts give 4 shield HP while you wait for a bite',
+      id: 'gene-depths-patient-line', name: 'Coiled Guard', tier: 0, col: 1,
+      text: 'Tentacle Thrash casts give 4 shield HP',
       maxLevel: 4, cost: linear(4, 2),
       grant: cast('f', (lv) => ({ shield: flat(4)(lv) })),
       mastery: {
         name: 'Lucky Catch', cost: 10,
-        text: 'Angler casts have a 15% chance to come straight back off cooldown',
+        text: 'Tentacle Thrash casts have a 15% chance to come straight back off cooldown',
         grant: onCast('f', { refundSelfChance: 0.15 }),
       },
     }),
@@ -53,27 +53,27 @@ export const DEPTHS_GENE_TREE: GeneTree = {
     }),
 
     // ── Tier 1 ────────────────────────────────────────────────────────
-    /** Lungfish Lunge: the dash-and-slash keeps its momentum. */
+    /** Shredder's Wake: the tooth leaves you moving. */
     gene({
-      id: 'gene-depths-lungfish-lunge', name: 'Lungfish Lunge', tier: 1, col: 0, needs: ['gene-depths-schooling'],
-      text: 'Lungfish Strike casts give +8% move speed for 1.2s',
+      id: 'gene-depths-lungfish-lunge', name: "Shredder's Wake", tier: 1, col: 0, needs: ['gene-depths-schooling'],
+      text: 'Sawtooth Shredder casts give +8% move speed for 1.2s',
       maxLevel: 4, cost: linear(5, 3),
       grant: cast('e', (lv) => ({ speedMult: gain(0.08)(lv), ms: 1200 })),
       mastery: {
         name: 'Drag Under', cost: 14,
-        text: 'Lungfish Strike casts make the foe take +25% damage for 5s — the length of their air',
+        text: 'Sawtooth Shredder casts make the foe take +25% damage for 5s',
         grant: onCast('e', { damageMult: 1.25, ms: 5000 }),
       },
     }),
-    /** Algal Bloom: the one who seeds the bloom gets the first mouthful. */
+    /** Fresh Catch: the one who fishes eats first. */
     gene({
-      id: 'gene-depths-algal-bloom', name: 'Algal Bloom', tier: 1, col: 1, needs: ['gene-depths-patient-line'],
-      text: 'Eutrophication casts heal 4 HP',
+      id: 'gene-depths-algal-bloom', name: 'Fresh Catch', tier: 1, col: 1, needs: ['gene-depths-patient-line'],
+      text: 'Angler casts heal 4 HP',
       maxLevel: 4, cost: linear(5, 3),
       grant: cast('r', (lv) => ({ heal: flat(4)(lv) })),
       mastery: {
         name: 'Red Tide', cost: 14,
-        text: 'Eutrophication casts shave 1.5s off every other cooldown',
+        text: 'Angler casts shave 1.5s off every other cooldown',
         grant: onCast('r', { refundOthers: 1500 }),
       },
     }),
@@ -129,15 +129,15 @@ export const DEPTHS_GENE_TREE: GeneTree = {
     }),
 
     // ── Tier 3 ────────────────────────────────────────────────────────
-    /** Megalodon Hunger: the shark is hungry again sooner. */
+    /** Kraken's Hunger: the kraken wakes again sooner. */
     gene({
-      id: 'gene-depths-megalodon-hunger', name: 'Megalodon Hunger', tier: 3, col: 0, needs: ['gene-depths-serrated-teeth'],
-      text: '−5% Megalodon (ultimate) cooldown',
+      id: 'gene-depths-megalodon-hunger', name: "Kraken's Hunger", tier: 3, col: 0, needs: ['gene-depths-serrated-teeth'],
+      text: '−5% Release the Kraken (ultimate) cooldown',
       maxLevel: 3, cost: linear(12, 4),
       grant: stat((lv) => ({ ultimateCooldownMult: cut(0.05)(lv) })),
       mastery: {
         name: 'Jaws', cost: 24,
-        text: 'Megalodon casts make the foe take +15% damage for the 8s it holds them',
+        text: 'Release the Kraken casts make the foe take +15% damage for its 8s',
         grant: onCast('q', { damageMult: 1.15, ms: 8000 }),
       },
     }),

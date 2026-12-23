@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { Ability, CastContext } from '../Ability';
 import { Projectile } from '../../combat/Projectile';
 import { Sfx } from '../../audio';
@@ -437,6 +437,7 @@ export class MagnetKit {
     this.pfx = new MagnetFx(arena.scene, this.pcol);
     this.nfx = new MagnetFx(arena.scene, this.ncol);
     this.crates = new SalvoCrates({
+      splash: (o, r) => splashOf(this.fighter(o), r),
       get scene() { return arena.scene; },
       get width() { return arena.width; },
       get height() { return arena.height; },
@@ -490,8 +491,8 @@ export class MagnetKit {
   private get top(): number { return PAD; }
   private get bottom(): number { return this.arena.height - PAD; }
 
-  private hit(owner: Owner, t: Fighter, dmg: number, color: number = MAGNET.sky): void {
-    t.takeDamage(dmg);
+  private hit(owner: Owner, t: Fighter, dmg: number, color: number = MAGNET.sky, dot = false): void {
+    t.takeDamage(dmg, { dot });
     this.arena.spawnHitFlash(t.x, t.y, this.col(owner)(color));
   }
 
@@ -1096,9 +1097,10 @@ export class MagnetKit {
       tint: mega ? megaMechTint(this.col(owner)) : this.col(owner),
       fx: mega ? this.megaFxOf(owner) : this.fx(owner),
       targets: () => this.targetsOf(owner),
-      hit: (t, dmg) => {
+      splash: (r) => splashOf(this.fighter(owner), r),
+      hit: (t, dmg, dot) => {
         const was = t.active && t.hp > 0;
-        this.hit(owner, t, dmg, mega ? red(MAGNET.neon) : MAGNET.neon);
+        this.hit(owner, t, dmg, mega ? red(MAGNET.neon) : MAGNET.neon, dot);
         // Mastery progress: a foe the mech finished off.
         if (was && t.hp <= 0) this.record(owner, 'mechKills');
       },
@@ -1538,12 +1540,12 @@ export class MagnetKit {
         // The landing spot is wherever the cursor dragged it; tell the opponent's sim.
         if (sp.owner === 'player') this.arena.broadcast('magnet-spike-land');
         sp.until = now + SPIKE_LIFE_MS;
-        this.fx(sp.owner).slam(sp.x, sp.y, SPIKE_RADIUS, MAGNET.sky);
+        this.fx(sp.owner).slam(sp.x, sp.y, splashOf(this.fighter(sp.owner), SPIKE_RADIUS), MAGNET.sky);
         this.arena.scene.cameras.main.shake(180, 0.008);
         Sfx.playAt('stone-slam', sp.x, { rate: 1.3, volume: 0.6 });
         for (const t of this.targetsOf(sp.owner)) {
           const d = Phaser.Math.Distance.Between(sp.x, sp.y, t.x, t.y);
-          if (d > SPIKE_RADIUS + this.bodyR(t) * 0.5) continue;
+          if (d > splashOf(this.fighter(sp.owner), SPIKE_RADIUS) + this.bodyR(t) * 0.5) continue;
           this.hit(sp.owner, t, SPIKE_DAMAGE);
           const a = Math.atan2(t.y - sp.y, t.x - sp.x);
           this.shove(sp.owner, t, Math.cos(a) * SPIKE_KNOCK, Math.sin(a) * SPIKE_KNOCK, SPIKE_KNOCK_MS);
@@ -2142,7 +2144,7 @@ export class MagnetKit {
     }
     for (const sp of this.spikes) {
       if (sp.state === 'hover') {
-        drawSpikeHover(a, this.col(sp.owner), sp.x, sp.y, 1 - (sp.slamAt - now) / SPIKE_HOVER_MS, SPIKE_RADIUS, t);
+        drawSpikeHover(a, this.col(sp.owner), sp.x, sp.y, 1 - (sp.slamAt - now) / SPIKE_HOVER_MS, splashOf(this.fighter(sp.owner), SPIKE_RADIUS), t);
       } else if (sp.state === 'flying') {
         if (sp.lock) drawLockLine(a, this.col(sp.owner), sp.x, sp.y, sp.lock.x, sp.lock.y, t);
         drawSpikeFlying(a, this.col(sp.owner), sp.x, sp.y, Math.atan2(sp.vy, sp.vx));

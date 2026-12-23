@@ -249,7 +249,7 @@ const splitCore: ItemScriptFactory = (ctx) => {
 
 export const HALFLIFE_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_BADGE, name: 'Dosimeter Badge', emoji: '📛', kind: 'charm', price: 340, isle: ISLE,
+    id: CHARM_BADGE, name: 'Dosimeter Badge', emoji: '📛', kind: 'item', price: 340, isle: ISLE,
     flavor: 'A film badge in a lead clip, the kind Counter Click reads at the pit-head. This one reads whoever you hit.',
     script: CHARM_BADGE,
     scriptText: [
@@ -258,7 +258,7 @@ export const HALFLIFE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_APRON, name: 'Lead Apron', emoji: '🦺', kind: 'charm', price: 480, isle: ISLE,
+    id: CHARM_APRON, name: 'Lead Apron', emoji: '🦺', kind: 'item', price: 480, isle: ISLE,
     flavor: 'A child\'s lead bib from the Plumbery, cut down from a recalled roof. Heavy as a promise.',
     effect: { damageTakenMult: 0.97 },
     script: CHARM_APRON,
@@ -268,7 +268,7 @@ export const HALFLIFE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_JAR, name: 'Glowcap Spore Jar', emoji: '🍄', kind: 'charm', price: 640, isle: ISLE,
+    id: CHARM_JAR, name: 'Glowcap Spore Jar', emoji: '🍄', kind: 'item', price: 640, isle: ISLE,
     flavor: 'A jar of Botanist Glow\'s compost, lid punched. Whatever you stand on for long enough starts to grow.',
     effect: { maxHp: 6 },
     script: CHARM_JAR,
@@ -278,7 +278,7 @@ export const HALFLIFE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_FOB, name: 'Decay Clock Fob', emoji: '⏱️', kind: 'charm', price: 880, isle: ISLE,
+    id: CHARM_FOB, name: 'Decay Clock Fob', emoji: '⏱️', kind: 'item', price: 880, isle: ISLE,
     flavor: 'Mabel Halloway\'s own spare: a pocket decay clock. Each half takes as long as the whole. It never runs out.',
     script: CHARM_FOB,
     scriptText: [

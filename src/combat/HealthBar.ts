@@ -16,11 +16,10 @@ export class HealthBar {
     this.graphics.setDepth(10);
   }
 
-  update(x: number, y: number, hp: number, shieldHp = 0, chargeRatio = 0, clottedHp = 0, weakHp = 0, chargeColor = 0xffdd00, sapHp = 0, goldHp = 0, temperedHp = 0, moneyPerHp = 0, rush = false, frailHp = 0): void {
+  update(x: number, y: number, hp: number, shieldHp = 0, chargeRatio = 0, clottedHp = 0, weakHp = 0, chargeColor = 0xffdd00, sapHp = 0, goldHp = 0, temperedHp = 0, moneyPerHp = 0, frailHp = 0, brittleHp = 0): void {
     this.graphics.clear();
     if (!this.visible) return;
     if (moneyPerHp > 0) { this.drawMoney(x, y, hp * moneyPerHp, shieldHp, chargeRatio, chargeColor); return; }
-    if (rush) { this.drawRush(x, y, hp, shieldHp); return; }
 
     const bx = x - this.barW / 2;
     const by = y + this.offsetY;
@@ -42,7 +41,7 @@ export class HealthBar {
     // lying over the top of it: when health + sap runs past max health the whole bar rescales
     // to hold both, and nothing is ever hidden.
     const safeHp = Math.max(0, hp);
-    const span = Math.max(this.maxHp, safeHp + clottedHp + sapHp + goldHp + temperedHp);
+    const span = Math.max(this.maxHp, safeHp + clottedHp + sapHp + goldHp + temperedHp + brittleHp);
 
     // HP fill — coloured by real health against max health, whatever the bar's scale.
     const hpFrac = safeHp / this.maxHp;
@@ -127,6 +126,24 @@ export class HealthBar {
       fillEnd += tRatio;
     }
 
+    // Brittle health (Ice): parked healing — a pale ice-blue pane split by cracks. It is not
+    // health yet, so it sits after everything that is.
+    if (brittleHp > 0) {
+      const bRatio = Math.min(brittleHp / span, 1 - fillEnd);
+      const ix = bx + this.barW * fillEnd;
+      const iw = this.barW * bRatio;
+      this.graphics.fillStyle(0xbfe9ff, 0.9);
+      this.graphics.fillRect(ix, by, iw, this.barH);
+      this.graphics.fillStyle(0xffffff, 0.9);
+      this.graphics.fillRect(ix, by, iw, 1.5);
+      this.graphics.lineStyle(1, 0x3f86b8, 0.9);
+      for (let cx = ix + 3; cx < ix + iw - 1; cx += 6) {
+        this.graphics.lineBetween(cx, by, cx + 2, by + this.barH * 0.55);
+        this.graphics.lineBetween(cx + 2, by + this.barH * 0.55, cx - 1, by + this.barH);
+      }
+      fillEnd += bRatio;
+    }
+
     // Shield fill (blue) — bonus HP beyond your health total.
     if (shieldHp > 0) {
       const shieldRatio = Math.min(shieldHp / span, 1 - fillEnd);
@@ -170,31 +187,6 @@ export class HealthBar {
     g.fillRect(bx, by, this.barW * frac, 1.5);
     drawMoneyMarks(g, bx, by, this.barW, this.barH, layer, 1.8);
     // Shield: a blue line along the bottom of the note.
-    if (shieldHp > 0) {
-      g.fillStyle(0x4488ff, 0.9);
-      g.fillRect(bx, by + this.barH - 1.5, Math.min(this.barW, this.barW * (shieldHp / this.maxHp)), 1.5);
-    }
-  }
-
-  /** Sugar's RUSH bar: health as a scrolling rainbow. */
-  private drawRush(x: number, y: number, hp: number, shieldHp: number): void {
-    const g = this.graphics;
-    const bx = x - this.barW / 2;
-    const by = y + this.offsetY;
-    g.fillStyle(0x1a0006, 0.9);
-    g.fillRect(bx - 1.5, by - 1.5, this.barW + 3, this.barH + 3);
-    const frac = Phaser.Math.Clamp(hp / Math.max(1, this.maxHp), 0, 1);
-    const w = this.barW * frac;
-    const phase = Date.now() / 900;
-    const step = 2;
-    for (let sx = 0; sx < w; sx += step) {
-      const hue = ((sx / this.barW) * 0.85 + phase) % 1;
-      const c = Phaser.Display.Color.HSVToRGB(hue, 0.8, 1) as Phaser.Types.Display.ColorObject;
-      g.fillStyle(Phaser.Display.Color.GetColor(c.r, c.g, c.b), 1);
-      g.fillRect(bx + sx, by, Math.min(step, w - sx), this.barH);
-    }
-    g.fillStyle(0xffffff, 0.35);
-    g.fillRect(bx, by, w, 1.5);
     if (shieldHp > 0) {
       g.fillStyle(0x4488ff, 0.9);
       g.fillRect(bx, by + this.barH - 1.5, Math.min(this.barW, this.barW * (shieldHp / this.maxHp)), 1.5);

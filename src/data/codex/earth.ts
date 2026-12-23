@@ -1,27 +1,29 @@
 import { ElementCodex } from '../AbilityCodex';
 
 /**
- * Earth — verified against `src/elements/earth.ts`, `kits/EarthKit.ts` (shield, bash, rock and
- * Titan blocks) and the earth block of `data/Upgrades.ts`.
+ * Earth — rewritten for the 2026-12-20 rework. Verified against `src/elements/earth.ts`,
+ * `kits/EarthKit.ts`, `kits/EarthTitan.ts` and the earth block of `data/Upgrades.ts`. Text only:
+ * the old showcase loops went with the old kit.
  */
 const earth: ElementCodex = {
   identity:
-    'Geomancy played as siege equipment. Earth carries a physical shield with its own health bar, '
-    + 'orbits rocks it can fire off that shield, and ends by carving the arena itself into four climates. It is '
-    + 'the only base element whose defence is an object in the world rather than a number on the caster.',
+    'A shield-first bruiser. Earth carries a stone plate with its own health bar, bashes and rams '
+    + 'people with it, throws it when it is worth throwing, and ends by becoming a titan too big for '
+    + 'the arena. It is the only base element whose defence is an object in the world rather than a '
+    + 'number on the caster.',
 
   passives: [
     {
       emoji: '🛡️',
       name: 'The Shield',
       basics:
-        'A standing guard of 75 HP that always faces your cursor. It rebuilds 8 seconds after breaking '
-        + '— 4 with Shield Splinter — and it only covers the arc you are aiming at: anything that comes '
-        + 'from behind ignores it entirely.',
+        'A standing plate of 75 HP that always faces your cursor and guards the half of the circle you '
+        + 'face. Broken or thrown, it grows back over 8 seconds: you can watch the stones rise out of '
+        + 'the floor into its outline while a bar fills where its health plaque was.',
       effects: [
-        { tag: 'shield', label: 'Standing guard', detail: '75 HP at match start, angled to face the cursor at all times.' },
-        { tag: 'utility', label: 'Rebuild', detail: 'A broken shield repairs after 8s — 4s with the Shield Splinter upgrade.' },
-        { tag: 'cost', label: 'One direction only', detail: 'It guards the arc you are aiming at. Anything that comes from behind ignores it entirely.' },
+        { tag: 'shield', label: 'Standing guard', detail: '75 HP, angled to face the cursor, blocking hits from within 90° of where it faces.' },
+        { tag: 'utility', label: 'Grows back', detail: 'A broken or thrown plate grows back in 8s, shown on the floor and on the Shield Strike card.' },
+        { tag: 'cost', label: 'One direction only', detail: 'Anything that comes from more than 90° off your aim ignores it entirely.' },
       ],
     },
   ],
@@ -29,160 +31,123 @@ const earth: ElementCodex = {
   abilities: {
     bash: {
       basics:
-        'Hold Click to wind up, release to charge behind the shield. Speed scales 550→800 and duration '
-        + '200→320ms with the charge, the impact deals 30 at a tap rising to 45 at full, and a hit at 95% '
-        + 'charge or better also stuns for 700ms.',
-      cast: 'Hold Click to wind up, release to charge. Charge ratio scales speed, distance and damage together.',
+        'Hold Click to wind up (0.9s to full), release to charge behind the shield. Speed scales 550→800 '
+        + 'and duration 200→320ms with the charge; the impact deals 30 rising to 45 with the shield up '
+        + '(15→30 without it), and a hit at 95% charge or better also stuns for 700ms. With a rock in '
+        + 'front of the plate, the Click launches the rock instead.',
+      cast: 'Hold Click to wind up, release to charge. You move at 70% speed while winding up.',
       effects: [
         { tag: 'movement', label: 'Charge', detail: 'Dash speed scales 550 → 800 with charge; duration scales 200ms → 320ms.' },
-        { tag: 'damage', label: 'Shield impact', detail: '30 damage at a tap, scaling to 45 at full charge.' },
+        { tag: 'damage', label: 'Shield impact', detail: '30 damage at a tap, 45 at full — 15 → 30 with no shield up.' },
         { tag: 'control', label: 'Full-charge stun', detail: 'A hit at ≥95% charge also stuns for 700ms.' },
       ],
       upgrade: {
         basics:
-          'A second grey shield behind you, so you are covered both ways. Each is 50 HP and the rear one '
-          + 'takes over when the front breaks — or 100 HP each, 200 total against the base 75, if you also '
-          + 'own Shield Enhancement.',
+          'You keep your full shield and carry a short grey 25 HP backup on your back, guarding where '
+          + 'the plate cannot. It grows back 50% faster (5.3s), and while the main plate is down it swings '
+          + 'round to the front to cover you.',
         effects: [
-          { tag: 'shield', label: 'Rear shield', detail: 'A second grey shield behind you. Each is 50 HP; when the front breaks the back takes over.', requiresUpgrade: 'click' },
-          { tag: 'shield', label: 'With Shield Enhancement', detail: 'Both shields go to 100 HP each — 200 total, against the base 75.', requiresUpgrade: 'click' },
+          { tag: 'shield', label: 'Backup plate', detail: '25 HP on your back, guarding hits from more than 90° off your aim.', requiresUpgrade: 'click' },
+          { tag: 'utility', label: 'Quick to grow', detail: 'Grows back in 5.3s instead of 8s.', requiresUpgrade: 'click' },
+          { tag: 'shield', label: 'Steps in', detail: 'While the main plate is down, the backup moves to the front.', requiresUpgrade: 'click' },
         ],
       },
     },
 
-    repair: {
-      basics: 'Puts the standing guard back up, ready to take hits again. It does nothing to the enemy.',
-      cast: 'E. Restores the shield rather than doing anything to the enemy.',
+    'shield-strike': {
+      basics:
+        'Throw the plate along your aim at 760 px/s, up to 560px. It hits the first enemy it reaches for '
+        + '12 + 0.55 per point of HP the plate had (53 from a full 75), and any enemy shot it passes '
+        + 'through is smashed out of the air. The plate then grows back as if it had broken.',
+      cast: 'E. Needs a plate up. 4s cooldown.',
       effects: [
-        { tag: 'shield', label: 'Rebuild', detail: 'Puts the standing guard back up, ready to take hits again.' },
+        { tag: 'damage', label: 'Scales with the plate', detail: '12 + 0.55 × the plate\'s HP: 53 from 75, 67 from Obsidian\'s 100.' },
+        { tag: 'utility', label: 'Shot breaker', detail: 'Enemy projectiles within 30px of the flying plate are destroyed.' },
+        { tag: 'cost', label: 'You are without it', detail: 'The plate grows back over 8s afterwards.' },
       ],
       upgrade: {
-        basics:
-          'E can now be held for 2 seconds — the shield throbs red while it charges — and released as a '
-          + 'detonation: area damage equal to a third of the shield\'s current HP, plus a 20-damage forward '
-          + 'projectile. A shield spent this way rebuilds in 4 seconds instead of 8.',
+        basics: 'A thrown plate grows back 50% faster: 5.3 seconds instead of 8.',
         effects: [
-          { tag: 'cost', label: 'Hold to overload', detail: 'Hold E for 2s; the shield throbs red for the duration.', requiresUpgrade: 'e' },
-          { tag: 'damage', label: 'Detonation', detail: 'Releasing explodes it: AoE damage equal to one third of the shield\'s current HP, plus a 20 damage forward projectile.', requiresUpgrade: 'e' },
-          { tag: 'utility', label: 'Faster rebuild', detail: 'A shield lost this way repairs in 4s instead of 8s.', requiresUpgrade: 'e' },
+          { tag: 'utility', label: 'Ouroboros', detail: 'After a Shield Strike, the plate grows back in 5.3s instead of 8s.', requiresUpgrade: 'e' },
         ],
       },
-      notes: [
-        'Because the blast scales off current HP, splintering a damaged shield is worth far less than splintering a fresh one.',
-      ],
     },
 
     'rock-dance': {
       basics:
-        'Raises a ring of stones that orbit you until fired, one at a time, each launched at 500 px/s '
-        + 'along whatever angle your shield is currently holding.',
-      cast: 'R to raise the orbit; the rocks are then launched along the shield angle.',
+        'Four rocks orbit you at 52px, each hitting enemies it touches for 8 (once per rock every 0.5s). '
+        + 'Bash a rock while it is in front of the plate to launch it at 500 px/s for 40 damage and a 3s stun.',
+      cast: 'R. Tops the orbit back up to 4. 12s cooldown.',
       effects: [
-        { tag: 'summon', label: 'Orbiting stones', detail: 'Rocks circle the caster until fired, and are consumed one at a time.' },
-        { tag: 'damage', label: 'Launch', detail: 'Fired at 500 px/s along the current shield angle.' },
+        { tag: 'summon', label: 'Orbiting stones', detail: '4 rocks, 8 damage on contact, 0.5s per rock between hits.' },
+        { tag: 'damage', label: 'Launch', detail: 'A Click with a rock within 45° of the plate fires it at 500 px/s: 40 damage and a 3s stun.' },
       ],
       upgrade: {
         basics:
-          'The stones turn red, orbit 25% faster on a tighter launch range, and hit for 60 with a fire '
-          + 'pool where they land. Firing one into your own Quake magmifies the whole field for the rest of '
-          + 'its life: trips deal 10 instead of 5, arrive every 0.5s instead of 0.75s — 0.35s if Quake is '
-          + 'upgraded — and set a 1.5s lava burn on top.',
+          'The rocks turn sharp and grey, orbit 2.2× as fast and 3.3× for 1.2s after any Click, and touch for '
+          + '10. A launched rock flies at 680 px/s and knocks its target back instead of stunning them; '
+          + 'driven into a wall, they are pinned there for 1.6s and take 12 more.',
         effects: [
-          { tag: 'buff', label: 'Faster orbit', detail: 'Rocks turn red and orbit 25% faster, with a tighter launch range.', requiresUpgrade: 'r' },
-          { tag: 'damage', label: 'Molten impact', detail: '60 damage on launch, plus a fire pool left where it lands.', requiresUpgrade: 'r' },
-          { tag: 'damage', label: 'Rocks into Quake', detail: 'Firing a lava rock into your own Quake magmifies the whole field for the rest of its life: trips deal 10 instead of 5, they come every 0.5s instead of 0.75s (0.35s instead of 0.5s with Quake upgraded), and every trip also sets a 1.5s lava burn.', requiresUpgrade: 'r' },
+          { tag: 'buff', label: 'Sharp orbit', detail: 'Orbit speed ×2.2, ×3.3 for 1.2s after a Click; 10 damage on contact.', requiresUpgrade: 'r' },
+          { tag: 'control', label: 'Knockback', detail: 'A launched rock (40 damage) shoves its target at 640 px/s for 0.3s instead of stunning.', requiresUpgrade: 'r' },
+          { tag: 'control', label: 'Pinned', detail: 'Shoved into a wall: pinned for 1.6s, unable to move or act, and 12 more damage.', requiresUpgrade: 'r' },
         ],
       },
     },
 
-    quake: {
+    'bull-rush': {
       basics:
-        'Sends a ridge of slabs from the impact point toward the nearest edge at 300 px/s, on a '
-        + 'horizontal or vertical axis chosen at random. The wave lasts 3 seconds or until it leaves the '
-        + 'arena.',
-      cast: 'F. The wave picks a horizontal or vertical axis at random and travels away from the impact.',
+        'Charge forward like a sliding boulder, ramping to 600 px/s in 0.25s. You steer toward the cursor '
+        + 'but turn only 1.8 radians a second, and nothing stops you except an enemy (38 damage and a 0.4s '
+        + 'stun) or a wall.',
+      cast: 'F. Up to 4.5s. 9s cooldown.',
       effects: [
-        { tag: 'area', label: 'Travelling ridge', detail: 'A wave of slabs at 300 px/s, running from the impact point toward the nearest edge on a randomly-chosen axis.' },
-        { tag: 'area', label: 'Lifetime', detail: 'The wave persists for 3s or until it leaves the arena.' },
+        { tag: 'movement', label: 'Skid', detail: '320 → 600 px/s, turning at most 1.8 rad/s toward the cursor.' },
+        { tag: 'damage', label: 'Ram', detail: 'The first enemy you reach takes 38 and is stunned for 0.4s; the rush ends.' },
+        { tag: 'cost', label: 'Committed', detail: 'Only an enemy or a wall ends it (a 4.5s safety stop aside).' },
       ],
       upgrade: {
         basics:
-          'The wave is 25% larger, 20% longer-lived and rendered white, and it brings company: two '
-          + 'tsunami waves from random arena edges, each dealing 35 damage plus a push.',
+          'Hold F while rushing to hold your hand out. An enemy you hit is scooped up instead (8 damage) and '
+          + 'carried in front of you, unable to act, taking 0.05 damage per pixel — more the further they '
+          + 'go. The wall that ends the rush deals 18 + 0.04 per pixel carried and stuns them for 0.6s.',
         effects: [
-          { tag: 'area', label: 'Larger', detail: '25% larger and 20% longer-lived, rendered white.', requiresUpgrade: 'f' },
-          { tag: 'damage', label: 'Tsunami waves', detail: 'Spawns 2 tsunami waves from random arena edges, each dealing 35 damage plus a push.', requiresUpgrade: 'f' },
+          { tag: 'control', label: 'Scooped', detail: 'With F held, a hit enemy is carried 46px ahead of you, stunned and disarmed.', requiresUpgrade: 'f' },
+          { tag: 'damage', label: 'Dragged', detail: '0.05 damage per pixel carried, rising by 0.00012 per pixel already travelled.', requiresUpgrade: 'f' },
+          { tag: 'damage', label: 'The wall', detail: '18 + 0.04 per pixel carried, and a 0.6s stun. Letting go of F drops them.', requiresUpgrade: 'f' },
         ],
       },
     },
 
-    'biome-builder': {
+    'earth-titan': {
       basics:
-        'You are drawn to the heart of the arena and stand untouchable on a dais for up to 5 seconds while '
-        + 'four seed stones hang around you. Click a stone and a copy of it is flung into a bare quarter of the floor, '
-        + 'which becomes that biome for 20 seconds — the stones never run out, so you can mix and match: four '
-        + 'Mountains, or half Lava half Ocean. Lava burns anyone else standing in it, Ice '
-        + 'halves their speed, the Ocean drags them toward you, the Jungle drops apples only you may eat, and the '
-        + 'Mountain grows spikes you can launch with Click or rain down with Quake. Four of the five are offered '
-        + 'each cast; press Q again to finish early.',
-      cast: 'Q. Up to 5s of choosing at the arena centre, then 20s of weather. 60s cooldown.',
+        'You sink into a stone titan far bigger than the arena — only its head and arms fit on screen — '
+        + 'for 18 seconds, rooted and untouchable, with five keys of its own. Click brings a hand down '
+        + '(22 damage, then 3 chunks that land 2s later for 10); E opens a molten rift down the cursor\'s '
+        + 'column for 10s (15 a second); R sends a landslide across the arena that carries everyone and '
+        + 'slams them into the far wall (25, then 30 and a 0.7s stun), then 50 rocks rain down; F breathes '
+        + 'magma for 5s (5 every 0.2s, scorching the floor); Q erupts, ending the form in 20 blasts.',
+      cast: 'Q. An ultimate with a very high charge cost (720 points).',
       effects: [
-        { tag: 'shield', label: 'The dais', detail: 'Drawn to the arena centre over 0.3s and immune to all damage for the whole rite — up to 5s, or until Q is pressed again or all four quarters are filled.' },
-        { tag: 'utility', label: 'Four seed stones', detail: 'A random 4 of the 5 biomes, one hanging toward each quarter (NW, NE, SW, SE). Every click fills one quarter with that stone\'s biome — its own quarter if still bare, otherwise the nearest bare one — and the stone stays to be picked again. Four clicks fill the arena.' },
-        { tag: 'dot', label: 'Lava', detail: 'Enemies standing in it take 3 damage every 0.5s (6 a second) for as long as they stay.' },
-        { tag: 'debuff', label: 'Ice', detail: 'Enemies standing in it move at 50% speed.' },
-        { tag: 'heal', label: 'Jungle', detail: 'An apple falls somewhere in the quarter every 2.4–3.6s. Walking over one heals you 25; an enemy stepping on one squashes it.' },
-        { tag: 'control', label: 'Ocean', detail: 'Enemies standing in it are dragged toward you at 70px a second (knockback-immune fighters excepted).' },
-        { tag: 'damage', label: 'Mountain', detail: '9 stone spikes grow across the quarter. Touching one deals 8 damage, once per spike every 0.85s per fighter.' },
-        { tag: 'damage', label: 'Mountain — launch', detail: 'Click with a spike inside 125px and within 42° of the shield\'s facing fires it as a 30-damage shot at 520px/s, instead of a Bash.' },
-        { tag: 'damage', label: 'Mountain — rockfall', detail: 'A Quake cast on (or from inside) your own Mountain quarter also drops a stalactite every 0.38–0.62s for the Quake\'s whole duration: 14 damage within 36px, each one marked on the floor before it lands.' },
-        { tag: 'area', label: 'Twenty seconds', detail: 'Every quarter lasts 20s from the moment its stone lands, fading over the last 2, and takes its spikes and apples with it.' },
+        { tag: 'shield', label: 'Untouchable', detail: '18s in the titan; your health is held where it was.' },
+        { tag: 'damage', label: 'Click — Smash', detail: '22 in a 96px ring, then 3 chunks landing 2s later for 10 each. 1.4s cooldown.' },
+        { tag: 'area', label: 'E — Tremor', detail: 'A 10s rift down the cursor\'s column: 15 damage once a second. 5s cooldown.' },
+        { tag: 'control', label: 'R — Landslide', detail: '25 on contact, carried to the far wall for 30 and a 0.7s stun, then 50 rocks (12 each). 13s cooldown.' },
+        { tag: 'damage', label: 'F — Magma Breath', detail: '5s beam: 5 damage every 0.2s, scorching ground that burns for 5 every 0.5s. 10s cooldown.' },
+        { tag: 'area', label: 'Q — Eruption', detail: 'Ends the form: 20 blasts of 20 across the arena.' },
       ],
       upgrade: {
         basics:
-          'Symbiosis pays you for standing in your own weather. In your Lava you deal 20% more damage; in your Ice '
-          + 'you take 20% less; in your Jungle you heal 5 a second; in your Ocean you move 20% faster; on your '
-          + 'Mountain the shield blocks 25% more per point and rebuilds 20% faster. Nothing changes about the cast.',
+          'The titan falls apart into 3 piles of rock scrap. Walking over one heals your plate 25 — past '
+          + 'its max — and spikes it: attackers take 35% of what the plate blocks, and Bash and Shield Strike '
+          + 'hit 35% harder. The spikes last until that plate breaks or is thrown.',
         effects: [
-          { tag: 'buff', label: 'Lava — fury', detail: 'All damage from your own abilities is multiplied by 1.2 while you stand in your Lava quarter.', requiresUpgrade: 'q' },
-          { tag: 'shield', label: 'Ice — rime', detail: 'All incoming damage is multiplied by 0.8 while you stand in your Ice quarter.', requiresUpgrade: 'q' },
-          { tag: 'heal', label: 'Jungle — sap', detail: '1 health every 0.2s (5 a second) while you stand in your Jungle quarter — on top of the apples.', requiresUpgrade: 'q' },
-          { tag: 'movement', label: 'Ocean — current', detail: 'Move speed ×1.2 while you stand in your Ocean quarter.', requiresUpgrade: 'q' },
-          { tag: 'shield', label: 'Mountain — bedrock', detail: 'Every point of shield absorbs 1.25 damage, and a broken shield\'s rebuild clock runs 20% faster, while you stand on your Mountain quarter.', requiresUpgrade: 'q' },
+          { tag: 'heal', label: 'Scrap', detail: '3 piles for 25s. Each heals the plate 25, up to twice its max (a broken plate comes back at 25).', requiresUpgrade: 'q' },
+          { tag: 'damage', label: 'Spikes', detail: 'Thorns of 35% of what the plate blocks; Bash, Strike and Tectonic Shift strikes ×1.35.', requiresUpgrade: 'q' },
         ],
       },
       notes: [
-        'The quarters are hazards for your enemies only — you may stand in your own Lava all day.',
-        'A Biome Builder borrowed by Subterfuge\'s Dark Treachery raises four random quarters on the spot with no rite.',
-      ],
-    },
-
-    'golem-ritual': {
-      basics: 'Turns you into a stone golem, replacing your normal body.',
-      cast: 'Q. Instant.',
-      effects: [
-        { tag: 'summon', label: 'Golem form', detail: 'The caster becomes a stone golem, replacing the normal body.' },
-      ],
-      upgrade: {
-        basics:
-          'Hold Q for 5 seconds to become a Titan for 20, and nothing can damage you for any of it. The '
-          + 'form carries its own five keys: Click drops falling rocks on a 1.4s cooldown, each telegraphed '
-          + '2 seconds before it lands; E shakes the ground for 10s on a 5s cooldown; R sends an arena-wide '
-          + 'wave every 13s; F breathes a 5s beam every 10s; and Q self-destructs, ending the form early in '
-          + 'one detonation.',
-        effects: [
-          { tag: 'cost', label: 'Summoning', detail: 'Hold Q for 5s to transform.', requiresUpgrade: 'q' },
-          { tag: 'shield', label: 'Untouchable', detail: '20s of Titan form, during which the titan cannot be damaged.', requiresUpgrade: 'q' },
-          { tag: 'damage', label: 'Click — Smash', detail: 'Falling rock strikes, on a 1.4s cooldown, each telegraphed for 2s before it lands.', requiresUpgrade: 'q' },
-          { tag: 'area', label: 'E — Tremor', detail: '10s of shaking ground, on a 5s cooldown.', requiresUpgrade: 'q' },
-          { tag: 'area', label: 'R — Tsunami', detail: 'A wave across the arena, on a 13s cooldown.', requiresUpgrade: 'q' },
-          { tag: 'damage', label: 'F — Beam', detail: 'A 5s beam from the titan\'s mouth, on a 10s cooldown.', requiresUpgrade: 'q' },
-          { tag: 'cost', label: 'Q — Eruption', detail: 'Self-destruct: ends the form early in a single detonation.', requiresUpgrade: 'q' },
-        ],
-      },
-      notes: [
-        'Every falling rock the titan drops is telegraphed for a full 2s, so Titan Form is oppressive rather than unfair.',
-        'Titan effects are inset 32px from the arena border so nothing lands underneath the HUD strip.',
+        'Borrowed by Subterfuge\'s Dark Treachery, the titan pilots itself and leaves no scrap.',
       ],
     },
   },
@@ -190,42 +155,42 @@ const earth: ElementCodex = {
   perks: {
     obsidian: {
       basics:
-        'The shield goes to 100 HP against the base 75 — or 75 each, 150 total, alongside Double Shield '
-        + '— and you move 15% slower for as long as the perk is equipped.',
+        'The plate goes to 100 HP against the base 75 (the Backup Shield to 35), and you move 15% slower '
+        + 'for as long as the perk is equipped.',
       cast: 'Passive.',
       effects: [
-        { tag: 'shield', label: 'Reinforced', detail: 'Shield HP raised to 100, against the base 75. With Double Shield, 75 each — 150 total.' },
+        { tag: 'shield', label: 'Reinforced', detail: 'Plate HP raised to 100, against the base 75. Backup Shield 35 instead of 25.' },
         { tag: 'cost', label: 'Heavy', detail: 'You move 15% slower for as long as the perk is equipped.' },
       ],
     },
   },
+
   mastery: {
     unbreakable: {
       basics:
-        'Two hard rules, both always on: nothing in the game can knock you back, drag you or move you '
-        + 'against your will, and no single hit can ever exceed 50 damage, with anything larger cut back '
-        + 'down to 50.',
+        'Always on: nothing can knock you back, drag you or move you against your will, slows and stuns '
+        + 'do not take hold, and no single hit can exceed 30 damage.',
       effects: [
-        { tag: 'shield', label: 'Immovable', detail: 'You cannot be knocked back, dragged or forcibly moved by any ability in the game.' },
-        { tag: 'shield', label: 'Hard damage cap', detail: 'No single hit can exceed 50 damage. Anything above is reduced back down to 50.' },
+        { tag: 'shield', label: 'Immovable', detail: 'Immune to knockback, drags and forced movement.' },
+        { tag: 'shield', label: 'Unstoppable', detail: 'Slows, roots and stuns are cleared every frame.' },
+        { tag: 'shield', label: 'Hard damage cap', detail: 'No single hit can exceed 30 damage.' },
       ],
       notes: [
         'The cap is per hit, not per second — a fast multi-hit ability is unaffected by it.',
       ],
     },
-    'dust-screen': {
+    'tectonic-shift': {
       basics:
-        'A bindable cone 180px long and 40° either side of your aim that blinds whatever it catches for '
-        + '5 seconds. A player\'s screen turns fuzzy and hard to see through; a bot fires wildly with no '
-        + 'accuracy; Invasion husks wander at random instead of pathing, and ranged ones keep firing but '
-        + 'erratically. 10s cooldown.',
-      cast: 'Bindable to R, F or Q. Fires a cone along the aim.',
+        'Press to split the plate into two halves, one in each hand, each with half its health, held 63° '
+        + 'either side of your aim. Click becomes a flurry: hold it to strike every 0.17s for 6 in front of '
+        + 'you, alternating hands. E throws both halves in a tight V. Your front is open between them, and a '
+        + 'broken half takes 12s to grow back. Press again to rejoin them.',
+      cast: 'Bindable to R, F or Q. A toggle, 1.2s between presses.',
       effects: [
-        { tag: 'debuff', label: 'Against a player', detail: 'Their screen turns fuzzy and hard to see through for 5s.' },
-        { tag: 'debuff', label: 'Against a bot', detail: 'It fires wildly with no accuracy for 5s.' },
-        { tag: 'debuff', label: 'Against Invasion husks', detail: 'They wander randomly instead of pathfinding for 5s; ranged husks still fire, but erratically.' },
-        { tag: 'area', label: 'The cone', detail: '180px of range, 40° either side of the aim.' },
-        { tag: 'utility', label: 'Availability', detail: '10s cooldown.' },
+        { tag: 'shield', label: 'Two halves', detail: 'Each half has half the plate\'s HP and guards 46° either side of itself, leaving ±17° in front open.' },
+        { tag: 'damage', label: 'Flurry', detail: 'Hold Click: a strike every 0.17s, 6 damage to enemies within 72px in front.' },
+        { tag: 'damage', label: 'Twin Strike', detail: 'E throws both halves 5° apart, each scaled by its own HP.' },
+        { tag: 'cost', label: 'Slow to heal', detail: 'A broken half grows back in 12s instead of 8s.' },
       ],
     },
   },

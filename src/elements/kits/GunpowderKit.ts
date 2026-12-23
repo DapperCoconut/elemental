@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Fighter } from '../../entities/Fighter';
+import { splashOf, type Fighter } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
 import { BaseAvatar, TAU } from './ElementVisuals';
@@ -317,6 +317,9 @@ export class GunpowderKit implements KitModule {
     return Math.max(0, t.lastIncomingDamage);
   }
 
+  /** `r` as the owner's splash radius makes it. `blast` and the art both take the scaled value. */
+  private splash(owner: Owner, r: number): number { return splashOf(this.fighter(owner), r); }
+
   /** Blast every foe of `owner` within `r` of (x, y). Returns the bodies it reached. */
   private blast(owner: Owner, x: number, y: number, r: number, dmg: number, except?: Fighter): Fighter[] {
     const hit: Fighter[] = [];
@@ -387,8 +390,8 @@ export class GunpowderKit implements KitModule {
   }
 
   private powderBurst(owner: Owner, x: number, y: number, relay = true): void {
-    this.blast(owner, x, y, POWDER_BURST_R, POWDER_BURST_DMG);
-    this.gfx(owner).boom(x, y, POWDER_BURST_R * 0.8, { color: GUNPOWDER.flame, petals: 14, shrapnel: 10, smoke: 6 });
+    this.blast(owner, x, y, this.splash(owner, POWDER_BURST_R), POWDER_BURST_DMG);
+    this.gfx(owner).boom(x, y, this.splash(owner, POWDER_BURST_R) * 0.8, { color: GUNPOWDER.flame, petals: 14, shrapnel: 10, smoke: 6 });
     this.sfx(owner, 'explosion-medium', x, 1.05, 0.7);
     this.shake(owner, 160, 0.006);
     if (relay && owner === 'player') this.send(`gpx-pb:${Math.round(this.mx(x))}:${Math.round(y)}`);
@@ -488,10 +491,10 @@ export class GunpowderKit implements KitModule {
   }
 
   private detonate(owner: Owner, x: number, y: number): void {
-    this.blast(owner, x, y, SD_RADIUS, SD_DMG);
+    this.blast(owner, x, y, this.splash(owner, SD_RADIUS), SD_DMG);
     const fx = this.gfx(owner);
-    fx.boom(x, y, SD_RADIUS, { color: GUNPOWDER.blaze, petals: 22, shrapnel: 18, smoke: 10, depth: 11 });
-    fx.ring(x, y, 20, SD_RADIUS * 1.5, GUNPOWDER.white, 520, 11, 5);
+    fx.boom(x, y, this.splash(owner, SD_RADIUS), { color: GUNPOWDER.blaze, petals: 22, shrapnel: 18, smoke: 10, depth: 11 });
+    fx.ring(x, y, 20, this.splash(owner, SD_RADIUS) * 1.5, GUNPOWDER.white, 520, 11, 5);
     this.sfx(owner, 'explosion-large', x, 0.8, 1);
     this.shake(owner, 420, 0.016);
   }
@@ -673,8 +676,8 @@ export class GunpowderKit implements KitModule {
   }
 
   private wallBlast(owner: Owner, x: number, y: number, relay = true): void {
-    this.blast(owner, x, y, WALL_R, WALL_DMG);
-    this.gfx(owner).boom(x, y, WALL_R * 0.85, { color: GUNPOWDER.flame, petals: 10, shrapnel: 9, smoke: 5 });
+    this.blast(owner, x, y, this.splash(owner, WALL_R), WALL_DMG);
+    this.gfx(owner).boom(x, y, this.splash(owner, WALL_R) * 0.85, { color: GUNPOWDER.flame, petals: 10, shrapnel: 9, smoke: 5 });
     this.sfx(owner, 'explosion-small', x, 1, 0.8);
     this.shake(owner, 150, 0.008);
     if (relay && owner === 'player') this.send(`gpx-wb:${Math.round(this.mx(x))}:${Math.round(y)}`);
@@ -732,10 +735,10 @@ export class GunpowderKit implements KitModule {
       if (now - sh.born < SHELL_FLIGHT_MS) continue;
       this.shells.splice(i, 1);
       if (sh.live) {
-        const hit = this.blast(sh.owner, sh.tx, sh.ty, SHELL_R, SHELL_DMG * (sh.mult ?? 1));
+        const hit = this.blast(sh.owner, sh.tx, sh.ty, this.splash(sh.owner, SHELL_R), SHELL_DMG * (sh.mult ?? 1));
         if (hit.length) this.stat(sh.owner, 'mortarHits', hit.length);
       }
-      this.gfx(sh.owner).boom(sh.tx, sh.ty, SHELL_R, { color: GUNPOWDER.flame, petals: 11, shrapnel: 8, smoke: 4 });
+      this.gfx(sh.owner).boom(sh.tx, sh.ty, this.splash(sh.owner, SHELL_R), { color: GUNPOWDER.flame, petals: 11, shrapnel: 8, smoke: 4 });
       this.sfx(sh.owner, 'explosion-medium', sh.tx, 0.95, 0.65);
       this.shake(sh.owner, 120, 0.005);
     }
@@ -939,8 +942,8 @@ export class GunpowderKit implements KitModule {
       s.squad = null;
       const fx = this.gfx(owner);
       q.soldiers.forEach((so, i) => {
-        if (q.live) this.blast(owner, so.x, so.y, SOLDIER_BOOM_R, SOLDIER_BOOM_DMG * graftDamageMult(q));
-        this.api.scene.time.delayedCall(i * 45, () => fx.boom(so.x, so.y, SOLDIER_BOOM_R * 0.85, { color: GUNPOWDER.flame, petals: 9, shrapnel: 6, smoke: 3 }));
+        if (q.live) this.blast(owner, so.x, so.y, this.splash(owner, SOLDIER_BOOM_R), SOLDIER_BOOM_DMG * graftDamageMult(q));
+        this.api.scene.time.delayedCall(i * 45, () => fx.boom(so.x, so.y, this.splash(owner, SOLDIER_BOOM_R) * 0.85, { color: GUNPOWDER.flame, petals: 9, shrapnel: 6, smoke: 3 }));
       });
       this.sfx(owner, 'explosion-large', q.soldiers[0]?.x ?? 0, 1.1, 0.8);
       this.shake(owner, 260, 0.012);
@@ -1036,8 +1039,8 @@ export class GunpowderKit implements KitModule {
       const out = fw.px <= wb.x || fw.px >= wb.right || fw.py <= wb.y || fw.py >= wb.bottom;
       if (!foe && !out) continue;
       if (foe && fw.live) this.hurt(fw.owner, foe, FIREWORK_DAMAGE, fw.px, fw.py);
-      if (fw.live) this.blast(fw.owner, fw.px, fw.py, FIREWORK_AOE_RADIUS, FIREWORK_AOE_DAMAGE, foe ?? undefined);
-      this.gfx(fw.owner).starShell(fw.px, fw.py, FIREWORK_AOE_RADIUS, fw.color, 11);
+      if (fw.live) this.blast(fw.owner, fw.px, fw.py, this.splash(fw.owner, FIREWORK_AOE_RADIUS), FIREWORK_AOE_DAMAGE, foe ?? undefined);
+      this.gfx(fw.owner).starShell(fw.px, fw.py, this.splash(fw.owner, FIREWORK_AOE_RADIUS), fw.color, 11);
       this.api.scene.cameras.main.shake(90, 0.002);
       this.fireworks.splice(i, 1);
     }
@@ -1195,11 +1198,11 @@ export class GunpowderKit implements KitModule {
     // Where every mortar is laid, and the shells coming down on it.
     for (const m of this.mortars) {
       const due = 1 - Phaser.Math.Clamp((m.nextAt - now) / MORTAR_PERIOD, 0, 1);
-      if (m.owner === 'player' || this.isGP(m.owner)) drawMortarMark(gg, this.col(m.owner), m.tx, m.ty, SHELL_R, due * 0.4, t, 0.55);
+      if (m.owner === 'player' || this.isGP(m.owner)) drawMortarMark(gg, this.col(m.owner), m.tx, m.ty, this.splash(m.owner, SHELL_R), due * 0.4, t, 0.55);
     }
     for (const sh of this.shells) {
       const k = Phaser.Math.Clamp((now - sh.born) / SHELL_FLIGHT_MS, 0, 1);
-      drawMortarMark(gg, this.col(sh.owner), sh.tx, sh.ty, SHELL_R, 0.4 + 0.6 * k, t);
+      drawMortarMark(gg, this.col(sh.owner), sh.tx, sh.ty, this.splash(sh.owner, SHELL_R), 0.4 + 0.6 * k, t);
     }
 
     // Mortars and cannons on the field.
@@ -1292,7 +1295,7 @@ export class GunpowderKit implements KitModule {
       const f = this.fighter(owner);
       if (!f) continue;
       const k = Phaser.Math.Clamp((now - s.sd.start) / SD_FUSE_MS, 0, 1);
-      drawSelfDestruct(ag, this.col(owner), f.x, f.y, SD_RADIUS, k, t);
+      drawSelfDestruct(ag, this.col(owner), f.x, f.y, this.splash(owner, SD_RADIUS), k, t);
     }
 
     // Re-aiming the battery: a ghost ring at the cursor and a line from every mortar.
@@ -1300,7 +1303,7 @@ export class GunpowderKit implements KitModule {
     if (ps.reaiming) {
       const p = this.aimPoint('player');
       const col = this.col('player');
-      drawAimGhost(ug, col, p.x, p.y, SHELL_R, t);
+      drawAimGhost(ug, col, p.x, p.y, this.splash('player', SHELL_R), t);
       ug.lineStyle(1, col(GUNPOWDER.gold), 0.35);
       for (const m of this.mortars) if (m.owner === 'player') ug.lineBetween(m.x, m.y - 8, p.x, p.y);
     }

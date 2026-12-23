@@ -562,7 +562,7 @@ const tunaGlaze: ItemScriptFactory = (ctx) => {
 export const PORT_ITEMS: IsleItemDef[] = [
   // Sockets & Sundries
   {
-    id: 'charm-terminus-pocket-crank', name: 'Pocket Crank', emoji: '🔧', kind: 'charm', price: 340, isle: 'electricity',
+    id: 'charm-terminus-pocket-crank', name: 'Pocket Crank', emoji: '🔧', kind: 'item', price: 340, isle: 'electricity',
     flavor: 'A crank-handle and a coil in a tobacco tin. Ottoline sells them to crank-hands who walk to work.',
     script: 'charm-terminus-pocket-crank',
     scriptText: [
@@ -571,7 +571,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-terminus-draw-meter', name: 'Draw Meter', emoji: '⏲️', kind: 'charm', price: 480, isle: 'electricity',
+    id: 'charm-terminus-draw-meter', name: 'Draw Meter', emoji: '⏲️', kind: 'item', price: 480, isle: 'electricity',
     flavor: 'A household meter on a watch-chain, with the Brownout Bell\'s chime inside. It will not let you forget.',
     script: 'charm-terminus-draw-meter', effect: { maxHp: 6 },
     scriptText: [
@@ -580,7 +580,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-terminus-leyden-jar', name: 'Leyden Jar', emoji: '🫙', kind: 'charm', price: 640, isle: 'electricity',
+    id: 'charm-terminus-leyden-jar', name: 'Leyden Jar', emoji: '🫙', kind: 'item', price: 640, isle: 'electricity',
     flavor: 'A pocket jar, foil inside and out, a brass knob on a chain. It keeps whatever you give it, and gives it back.',
     script: 'charm-terminus-leyden-jar', effect: { shieldHp: 6 },
     scriptText: [
@@ -589,7 +589,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-terminus-lightning-rod-pin', name: 'Lightning Rod Pin', emoji: '📍', kind: 'charm', price: 860, isle: 'electricity',
+    id: 'charm-terminus-lightning-rod-pin', name: 'Lightning Rod Pin', emoji: '📍', kind: 'item', price: 860, isle: 'electricity',
     flavor: 'A copper pin cut from the lighthouse rod\'s guy-wire. Fenna says the storm still knows where it is.',
     script: 'charm-terminus-lightning-rod-pin',
     scriptText: [
@@ -599,7 +599,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
   },
   // Varnish & Line
   {
-    id: 'charm-terminus-eel-line', name: 'Cable Eel Line', emoji: '🪝', kind: 'charm', price: 420, isle: 'electricity',
+    id: 'charm-terminus-eel-line', name: 'Cable Eel Line', emoji: '🪝', kind: 'item', price: 420, isle: 'electricity',
     flavor: 'Gus\'s live line, with a cable eel\'s tooth for a hook. It hums in the hand. Do not lick the hook.',
     script: 'charm-terminus-eel-line',
     scriptText: [
@@ -608,14 +608,14 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-terminus-herring-lure', name: 'Herring Lure', emoji: '🐟', kind: 'charm', price: 560, isle: 'electricity',
+    id: 'charm-terminus-herring-lure', name: 'Herring Lure', emoji: '🐟', kind: 'item', price: 560, isle: 'electricity',
     flavor: 'A glass lure with a live volt herring sealed in it, blinking. It has never caught anything. It is lunch.',
     script: 'charm-terminus-herring-lure', effect: { regenPerSecond: 0.2 },
     scriptText: ['Every 6s a glowing herring lands 90–160px away for 4.5s. Reach it: +6 health, +20% speed for 1.5s.'],
   },
   // Quest reward
   {
-    id: 'charm-terminus-snuffer-cap', name: 'Snuffer-Cap', emoji: '🕯️', kind: 'charm', isle: 'electricity',
+    id: 'charm-terminus-snuffer-cap', name: 'Snuffer-Cap', emoji: '🕯️', kind: 'item', isle: 'electricity',
     flavor: 'The brass cap off Tam Wickersley\'s lamplighter\'s pole, a small flame kept in it. Contraband. Lovely.',
     script: 'charm-terminus-snuffer-cap', effect: { critChance: 0.02 },
     scriptText: ['While lit, every 4th hit you land adds +10. Taking a hit snuffs it; it relights after 3s untouched.'],

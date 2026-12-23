@@ -255,11 +255,11 @@ A new isle gets a new file here before its builders launch.
 - 2026-11-22: **the Obsidian Pinnacle kicked off** — bible `docs/ten-isles/pinnacle.md`, brief
   `docs/ten-isles-pinnacle-brief.md`, content `src/isles/content/pinnacle/`. It rides the registry as an eleventh bundle
   marked `IsleDef.pinnacle` (not in `ISLES`; `PINNACLE` / `getIsle('pinnacle')`): a landing, ten benches of six councilors
-  (`seat-<element>`, sixty in all, each `mastered` — every upgrade, mastery, a perk — under a named Decree), the Crownless
+  (`seat-<element>`, sixty in all, each `mastered` — every upgrade, mastery, a focus once they are live — under a named Decree), the Crownless
   Hall, and the Obsidian King in three acts (`king/{throne,duel,star}.ts` folded by `king/index.ts`). Its route opens when
   the tenth monarch falls. Engine: **cinematics** (`IslesCutsceneScene`, `CutsceneDef`s in a bundle's `cutscenes`,
   `AreaDef.intro` played once on first entry; `cine-shroud` after the tenth crown, `cine-ending` after the King); councilor
-  fights (payload kind `councilor`, masked champions, `buildNpcLoadout(el, 5)` + perk); Conds `{ monarchs }`, `{ seats }`,
+  fights (payload kind `councilor`, masked champions, `buildNpcLoadout(el, 5)` + focus); Conds `{ monarchs }`, `{ seats }`,
   `courtReady: <bench id>`; boss **phase entries** (`WorldBossPhase.entry` / `WorldBossDef.outro`: in-arena cinematics with
   cues, `bodyTo`, `swapAt`, letterbox), `drawBackdrop` (a living floor), `drawArena(…, phaseIdx)`, style `anchorAt` /
   `hideRig` / `solid`, `tk.fighting`, `tk.spawnAdd({ hidden, behavior })` (real minions with bespoke drawn bodies); shared
@@ -311,7 +311,7 @@ A new isle gets a new file here before its builders launch.
   sixty courts have it: every fight is a day; agitators rise in freed courts (one fight: random element, a borrowed
   court rule, upgrades and heavier stats, a fuse); lose or ignore it and the court falls to anarchy — a ruined
   overlay drawn over the court's own painter, cowering townsfolk, shut shops, roaming insurgents under six new
-  street rules, then a ringleader under *Mob Rule* — and a dark-market dealer selling a tainted twin of every charm
+  street rules, then a ringleader under *Mob Rule* — and a dark-market dealer selling a tainted twin of every item
   that court sells (240 generated). Quicker and stronger once the King is dead. Save: `unrest` / `unrestClock`
   (shelved with the world by `setFall`); Cond `{ unrest }`; `EncounterDef.power` / `loadout`; payload kind `unrest`;
   `registerEncounterResolver`. Validator smoke-runs the rules and simulates the whole cycle. Not runtime-tested;
@@ -323,3 +323,9 @@ A new isle gets a new file here before its builders launch.
   fights (`CoopFight`: one host-authoritative health pool, foe scaled per player, down-and-get-up instead of dying,
   ally figures). Net protocol 66 (`{ t: 'isles' }`). Type-checked and built; **not runtime-tested** — the foe's
   attacks are still per screen (see the doc's limits).
+
+## Items and charms (2026-12-22)
+
+What shops sell for wearing are **items**: cheap, strong, three worn at once, one of each used up when you win (nothing on
+a loss or a voyage). Unpriced ones are relics and stay. **Charms** are the 150 runes set in an element's crest (C): two in
+every court's shop, eighteen in the water, twelve star signs whose unlock is still to be decided. See `docs/claude/charms.md`.

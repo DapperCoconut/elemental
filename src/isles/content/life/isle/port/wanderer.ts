@@ -160,7 +160,7 @@ export const WENDELINE: WandererDef = {
           'Still in Mossgate? It is a good town. Damp, kind, and frightened of a set of scales. Most towns are.',
           'North through the trunk is the Bloom Court. West out of the Westknot is sugar. East is the hunt.',
           'Fish off the Crook, the bent root under the last arch. Mullet for learning. Ezra will sell you a rod.',
-          'Dorcas at the Crumb & Thistle bakes what you catch. A meal lasts one fight. A charm lasts for ever.',
+          'Dorcas at the Crumb & Thistle bakes what you catch. A meal lasts one fight. An item lasts until you win with it.',
         ],
       },
       {
@@ -524,12 +524,12 @@ export const WENDELINE: WandererDef = {
     ] },
     { when: princes(6), lines: [
       'All six princes. The Glasshouse door at the Heartwood crown is open. Three halls, three wardens, then her.',
-      'Take meals from the Crumb & Thistle. Take your best charms. Do not touch the hedges.',
+      'Take meals from the Crumb & Thistle. Take your best items. Do not touch the hedges.',
       'The Ladies are pulling north so hard the skep straps cut my shoulders. Something is up there.',
     ] },
     { when: princes(5), lines: [
       'Five princes! The Empress has started pruning her own gardeners, they say. She cannot stop cutting.',
-      'Charms last forever, meals last one fight. Three charms at once. Pick the ones that get on.',
+      'Items last until you win, meals last one fight. Three items at once. Pick the ones that get on.',
       'One court left. Then the door at the Heartwood crown opens.',
     ] },
     { when: princes(4), lines: [
@@ -556,7 +556,7 @@ export const WENDELINE: WandererDef = {
       lines: [
         'Six courts, six princes, and one Empress at the top of a tree. Start with the Bloom, north of Mossgate.',
         'Press E near anyone to talk. Near water with a rod, E casts. Near a counter, E opens it.',
-        'TAB is your pack — charms go on there. G is your gene tree; Orbs grow it. M is the isle map.',
+        'TAB is your pack — items go on there, charms under C. G is your gene tree; Orbs grow it. M is the isle map.',
         'Fish off the Crook in Mossgate. Ezra sells rods. Dorcas at the Crumb & Thistle bakes what you catch.',
         'Each court has its own water — a lily pond, a bog, a root pool, a ford, a bone-well and a syrup river.',
         'Driftwood for sea and ponds. Iron for the bog. The bone-well wants whalebone or briarwood. Syrup, briarwood.',

@@ -68,7 +68,7 @@ const turnedIron: ItemScriptFactory = (ctx) => {
 
 export const BENCH_FIRE_ITEMS: IsleItemDef[] = [
   {
-    id: RELIC, name: 'The Turned Iron', emoji: '🔥', kind: 'charm', isle: 'pinnacle',
+    id: RELIC, name: 'The Turned Iron', emoji: '🔥', kind: 'item', isle: 'pinnacle',
     flavor: 'The smallest die off the First Brand\'s rack — the one for children. Someone has bent the shaft round. It points the other way now.',
     script: RELIC,
     scriptText: [

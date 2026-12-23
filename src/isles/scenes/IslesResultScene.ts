@@ -1,3 +1,4 @@
+import { note } from '../../quests/Quests';
 import Phaser from 'phaser';
 import { FONT_DISPLAY, FONT_UI } from '../../ui';
 import { Music, Sfx } from '../../audio';
@@ -9,6 +10,7 @@ import {
 import { CINE_FALL_END, FALLEN_ARTIFACT } from '../content/meteor/spec';
 import * as Quests from '../systems/Quests';
 import * as Unrest from '../systems/Unrest';
+import { rewardCrest } from '../../data/charms/CharmSave';
 import { Coop } from '../net/IslesCoop';
 import type { IslesFightPayload } from '../IslesTypes';
 
@@ -23,6 +25,8 @@ interface Line { text: string; color: string; big?: boolean }
 export class IslesResultScene extends Phaser.Scene {
   private payload!: IslesFightPayload;
   private won = false;
+  /** Who fought: their crest is the one that learns. */
+  private element = '';
   private lines: Line[] = [];
   private canLeave = 0;
   /** A cinematic this result owes the player on the way out (the Shroud breaking, the ending). */
@@ -30,7 +34,8 @@ export class IslesResultScene extends Phaser.Scene {
 
   constructor() { super({ key: 'IslesResultScene' }); }
 
-  init(data: { payload: IslesFightPayload; won: boolean }): void {
+  init(data: { payload: IslesFightPayload; won: boolean; element?: string }): void {
+    this.element = data.element ?? '';
     this.payload = data.payload;
     this.won = data.won;
     this.lines = [];
@@ -43,6 +48,10 @@ export class IslesResultScene extends Phaser.Scene {
     const W = this.scale.width, H = this.scale.height;
     Music.play('campaign');
     this.settle();
+    if (this.won) {
+      this.settleKit();
+      note({ on: 'adventure', big: ['prince', 'monarch', 'councilor'].includes(this.payload.kind) });
+    }
 
     const g = this.add.graphics();
     g.fillStyle(0x07050a, 1); g.fillRect(0, 0, W, H);
@@ -78,14 +87,15 @@ export class IslesResultScene extends Phaser.Scene {
     }).setOrigin(0.5);
 
     // Card.
-    const cw = 520, ch = 70 + this.lines.length * 30;
     const cy = 190;
+    const step = Math.min(30, Math.floor((H - cy - 150) / Math.max(1, this.lines.length)));
+    const cw = 520, ch = 70 + this.lines.length * step;
     const card = this.add.graphics();
     card.fillStyle(0x000000, 0.5); card.fillRoundedRect(W / 2 - cw / 2 + 6, cy + 8, cw, ch, 14);
     card.fillStyle(0x1c120c, 0.96); card.fillRoundedRect(W / 2 - cw / 2, cy, cw, ch, 14);
     card.lineStyle(2, accent, 0.9); card.strokeRoundedRect(W / 2 - cw / 2, cy, cw, ch, 14);
     this.lines.forEach((l, i) => {
-      const t = this.add.text(W / 2, cy + 40 + i * 30, l.text, {
+      const t = this.add.text(W / 2, cy + 40 + i * step, l.text, {
         fontFamily: l.big ? FONT_DISPLAY : FONT_UI, fontSize: l.big ? '20px' : '17px', color: l.color,
         stroke: '#000', strokeThickness: 3,
       }).setOrigin(0.5).setAlpha(0);
@@ -299,6 +309,25 @@ export class IslesResultScene extends Phaser.Scene {
     // A day has passed: revolts elsewhere burn down their fuses, and a new one may rise.
     for (const n of Unrest.tick(p)) push(n.text, n.color, n.big);
     Save.persist();
+  }
+
+  /** What a win costs and teaches, in your own world or a friend's: worn items are spent, set charms learn. */
+  private settleKit(): void {
+    if (!Save.hasActive()) return;
+    const p = this.payload;
+    const used = Save.useUpItems().map((id) => getIsleItem(id)).filter((d) => !!d).map((d) => `${d.emoji} ${d.name}`);
+    if (used.length) this.lines.push({ text: `Used up: ${used.join('  ')}`, color: '#d8b48a' });
+    Save.persist();
+    if (!this.element) return;
+    const big = p.kind === 'councilor' || p.kind === 'prince' || (p.kind === 'unrest' && p.id.endsWith(':leader'));
+    const points = p.kind === 'monarch' ? 3 : big ? 2 : 1;
+    const learned = rewardCrest(this.element, points);
+    if (!learned.length) return;
+    this.lines.push({ text: `Charms in your crest: +${points} ${points === 1 ? 'point' : 'points'}`, color: '#9fe8ff' });
+    for (const l of learned) {
+      if (l.ready) this.lines.push({ text: `${l.charm.name} is ready to ascend`, color: '#ffe08a', big: true });
+      else if (l.level) this.lines.push({ text: `${l.charm.name} reached level ${l.level}`, color: '#9fe8ff' });
+    }
   }
 
   private leave(): void {

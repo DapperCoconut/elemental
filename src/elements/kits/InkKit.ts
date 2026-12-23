@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import { Sfx } from '../../audio';
@@ -417,9 +417,9 @@ export class InkKit {
     scene.tweens.add({ targets: t, y: y - 22, alpha: 0, duration: 1200, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
   }
 
-  private hit(owner: Owner, t: Fighter, dmg: number, aoe = false): void {
+  private hit(owner: Owner, t: Fighter, dmg: number, aoe = false, dot = false): void {
     const f = this.fighter(owner);
-    t.takeDamage(Math.round(dmg), { source: f, sourceX: f.x, sourceY: f.y, aoe });
+    t.takeDamage(Math.round(dmg), { source: f, sourceX: f.x, sourceY: f.y, aoe, dot });
   }
 
   private sfx(owner: Owner, name: string, x: number, rate = 1, volume = 0.75): void {
@@ -848,7 +848,8 @@ export class InkKit {
   private landAnvil(a: FallingAnvil): void {
     const fx = this.fx(a.owner);
     const f = this.fighter(a.owner);
-    fx.anvilImpact(a.x, a.y, ANVIL_R);
+    const r = splashOf(f, ANVIL_R);
+    fx.anvilImpact(a.x, a.y, r);
     this.sfx(a.owner, 'stone-slam', a.x, 0.7, 0.95);
     if (a.self) {
       fx.word(a.x, a.y - 40, 'CLANG!', 16, 28);
@@ -860,7 +861,7 @@ export class InkKit {
       fx.word(a.x, a.y - 44, 'WHAM!', 18, 30);
       if (!this.isReplica(a.owner)) {
         for (const t of this.targetsOf(a.owner)) {
-          if (Phaser.Math.Distance.Between(a.x, a.y, t.x, t.y) > ANVIL_R + this.bodyR(t)) continue;
+          if (Phaser.Math.Distance.Between(a.x, a.y, t.x, t.y) > r + this.bodyR(t)) continue;
           this.hit(a.owner, t, ANVIL_DMG, true);
           if (this.alive(t)) this.flatten(t, FLAT_MS);
         }
@@ -989,7 +990,7 @@ export class InkKit {
           this.sfx(owner, 'slime-splat', t.x, 1.1, 0.6);
         } else if (this.now >= next) {
           this.inFoam.set(t, next + FOAM_TICK_MS);
-          this.hit(owner, t, FOAM_TICK_DMG);
+          this.hit(owner, t, FOAM_TICK_DMG, false, true);
         }
       }
     }
@@ -1049,12 +1050,13 @@ export class InkKit {
       const u = (this.now - c.start) / CARD_FLY_MS;
       if (u < 1) { keep.push(c); continue; }
       c.label?.destroy();
-      this.fx(c.owner).cardBlast(c.tx, c.ty, CARD_R);
+      const r = splashOf(this.fighter(c.owner), CARD_R);
+      this.fx(c.owner).cardBlast(c.tx, c.ty, r);
       this.fx(c.owner).word(c.tx, c.ty - 30, 'KA-BLAM!', 13, 0);
       this.sfx(c.owner, 'explosion-small', c.tx, 1.2, 0.7);
       if (!this.isReplica(c.owner)) {
         for (const t of this.targetsOf(c.owner)) {
-          if (Phaser.Math.Distance.Between(c.tx, c.ty, t.x, t.y) <= CARD_R + this.bodyR(t)) this.hit(c.owner, t, CARD_DMG, true);
+          if (Phaser.Math.Distance.Between(c.tx, c.ty, t.x, t.y) <= r + this.bodyR(t)) this.hit(c.owner, t, CARD_DMG, true);
         }
       }
     }
@@ -1556,10 +1558,11 @@ export class InkKit {
           const k = d > ANVIL_RANGE ? ANVIL_RANGE / d : 1;
           const zx = f.x + (s.aimX - f.x) * k;
           const zy = f.y + (s.aimY - f.y) * k;
+          const r = splashOf(f, ANVIL_R);
           ground.lineStyle(2, tint(INK.ink), 0.55);
-          ground.strokeEllipse(zx, zy + 6, ANVIL_R * 2, ANVIL_R * 0.8);
+          ground.strokeEllipse(zx, zy + 6, r * 2, r * 0.8);
           ground.fillStyle(tint(INK.ink), 0.12);
-          ground.fillEllipse(zx, zy + 6, ANVIL_R * 2, ANVIL_R * 0.8);
+          ground.fillEllipse(zx, zy + 6, r * 2, r * 0.8);
         }
       }
     }

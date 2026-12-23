@@ -1317,7 +1317,7 @@ export class ClothKit implements SummonPurgeTarget, SummonGraftTarget, FormRever
   private ignite(owner: Owner, victim: Fighter, ms: number, dps: number): void {
     if (!this.alive(victim)) return;
     const prev = this.burns.get(victim);
-    const until = this.now + ms;
+    const until = this.now + ms * victim.statusDurMult;
     if (prev) {
       prev.until = Math.max(prev.until, until);
       prev.dps = Math.max(prev.dps, dps);
@@ -1338,7 +1338,7 @@ export class ClothKit implements SummonPurgeTarget, SummonGraftTarget, FormRever
       if (b.acc >= 1) {
         const whole = Math.floor(b.acc);
         b.acc -= whole;
-        Fighter.asNonAllyDamage(() => f.takeDamage(whole, { source: this.fighter(b.owner) }));
+        Fighter.asNonAllyDamage(() => f.takeDamage(whole, { source: this.fighter(b.owner), dot: true }));
       }
     }
   }

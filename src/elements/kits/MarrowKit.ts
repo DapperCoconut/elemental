@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import type { SummonPurgeTarget } from '../../combat/SummonPurge';
@@ -1628,7 +1628,7 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
       tick: 0,
       seed: Math.random() * 999,
     });
-    this.fx(c.owner).netSnap(c.x, c.y, NET_R);
+    this.fx(c.owner).netSnap(c.x, c.y, this.netR(c.owner));
     Sfx.playAt('trap-set', c.x, { volume: 0.8, rate: 0.8 });
     if (c.owner === 'player') {
       this.api.showFloatingText(c.x, c.y - 24, '🕸️ NET', this.hex(MRW.net));
@@ -1795,8 +1795,9 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
   private detonate(m: Mast): void {
     const auto = this.isAuto(m.owner);
     const dmg = MAST_DAMAGE * graftDamageMult(m) * (auto ? AUTO_DAMAGE : 1);
+    const blastR = splashOf(this.fighter(m.owner), MAST_BLAST_R);
     for (const t of this.targetsOf(m.owner)) {
-      if (Phaser.Math.Distance.Between(m.x, m.y, t.x, t.y) > MAST_BLAST_R + 8 * t.sizeMult) continue;
+      if (Phaser.Math.Distance.Between(m.x, m.y, t.x, t.y) > blastR + 8 * t.sizeMult) continue;
       t.takeDamage(dmg);
       this.api.spawnHitFlash(t.x, t.y, this.col(m.owner)(MRW.mastLit));
       // Mastery stat: the blast is what put them down.
@@ -1806,13 +1807,13 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
     if (auto) {
       const home = this.fighter(m.owner);
       if (this.alive(home)
-          && Phaser.Math.Distance.Between(m.x, m.y, home.x, home.y) <= MAST_BLAST_R + 8 * home.sizeMult) {
+          && Phaser.Math.Distance.Between(m.x, m.y, home.x, home.y) <= blastR + 8 * home.sizeMult) {
         home.takeDamage(dmg * AUTO_SPLASH, { selfInflicted: true });
         this.api.spawnHitFlash(home.x, home.y, this.col(m.owner)(MRW.inflame));
       }
       for (const c of [...this.summons]) {
         if (c.owner !== m.owner) continue;
-        if (Phaser.Math.Distance.Between(m.x, m.y, c.x, c.y) > MAST_BLAST_R) continue;
+        if (Phaser.Math.Distance.Between(m.x, m.y, c.x, c.y) > blastR) continue;
         c.hp -= dmg * AUTO_SPLASH;
         c.hurt = 1;
         if (c.hp <= 0) this.killCell(c);
@@ -1820,12 +1821,14 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
     }
     this.janitorTidy(m.owner);
     this.addInflammation(m.owner, INFLAM_PER_MAST);
-    this.fx(m.owner).degranulate(m.x, m.y, MAST_BLAST_R);
+    this.fx(m.owner).degranulate(m.x, m.y, blastR);
     Sfx.playAt('explosion-medium', m.x, { volume: 0.7, rate: 1.3 });
     this.api.scene.cameras.main.shake(140, 0.004);
   }
 
   // ── NETs ───────────────────────────────────────────────────────────────────
+
+  private netR(owner: Owner): number { return splashOf(this.fighter(owner), NET_R); }
 
   private updateNets(delta: number): void {
     for (let i = this.nets.length - 1; i >= 0; i--) {
@@ -1835,8 +1838,8 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
       while (n.tick >= NET_TICK_MS) {
         n.tick -= NET_TICK_MS;
         for (const t of this.targetsOf(n.owner)) {
-          if (Phaser.Math.Distance.Between(n.x, n.y, t.x, t.y) > NET_R + 8 * t.sizeMult) continue;
-          t.takeDamage(NET_DPS * (NET_TICK_MS / 1000));
+          if (Phaser.Math.Distance.Between(n.x, n.y, t.x, t.y) > this.netR(n.owner) + 8 * t.sizeMult) continue;
+          t.takeDamage(NET_DPS * (NET_TICK_MS / 1000), { dot: true });
         }
       }
     }
@@ -1847,7 +1850,7 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
     if (!this.alive(f)) return false;
     const mine: Owner = f === this.api.player ? 'player' : 'npc';
     return this.nets.some((n) => n.owner !== mine
-      && Phaser.Math.Distance.Between(n.x, n.y, f.x, f.y) <= NET_R + 8 * f.sizeMult);
+      && Phaser.Math.Distance.Between(n.x, n.y, f.x, f.y) <= this.netR(n.owner) + 8 * f.sizeMult);
   }
 
   private updateLashes(): void {
@@ -2264,7 +2267,7 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
 
     for (const n of this.nets) {
       const left = Phaser.Math.Clamp((n.diesAt - this.now) / 900, 0, 1);
-      netWeb(g, this.col(n.owner), n.x, n.y, NET_R, 0.35 + left * 0.5, { t: this.vizT, seed: n.seed });
+      netWeb(g, this.col(n.owner), n.x, n.y, this.netR(n.owner), 0.35 + left * 0.5, { t: this.vizT, seed: n.seed });
     }
 
     // Contact shadows, so a cell reads as standing on the floor rather than floating over it.

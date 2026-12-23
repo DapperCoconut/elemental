@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
 import { BaseAvatar, TAU } from './ElementVisuals';
@@ -1115,8 +1115,9 @@ export class AmberKit implements KitModule {
         if (sw && !sw.done && now >= sw.at) {
           sw.done = true;
           this.sfx(k.owner, 'slash', sw.x, 0.7, 0.6);
+          const swipeR = splashOf(this.fighter(k.owner), SWIPE_R);
           for (const t of this.targetsOf(k.owner)) {
-            if (Math.hypot(t.x - sw.x, t.y - sw.y) <= SWIPE_R + this.bodyR(t) * 0.5) this.hurt(k.owner, t, SWIPE_DMG, sw.x, sw.y);
+            if (Math.hypot(t.x - sw.x, t.y - sw.y) <= swipeR + this.bodyR(t) * 0.5) this.hurt(k.owner, t, SWIPE_DMG, sw.x, sw.y);
           }
           this.shake(120, 0.005);
         }
@@ -1315,10 +1316,11 @@ export class AmberKit implements KitModule {
       for (const sw of k.swipes) {
         if (sw && !sw.done) {
           const wk = 1 - (sw.at - now) / SWIPE_WARN_MS;
+          const swipeR = splashOf(this.fighter(k.owner), SWIPE_R);
           gg.fillStyle(this.col(k.owner)(0xffb030), 0.08 + 0.12 * wk);
-          gg.fillCircle(sw.x, sw.y, SWIPE_R);
+          gg.fillCircle(sw.x, sw.y, swipeR);
           gg.lineStyle(2, this.col(k.owner)(0xffb030), 0.3 + 0.4 * wk);
-          gg.strokeCircle(sw.x, sw.y, SWIPE_R * (1.15 - 0.15 * wk));
+          gg.strokeCircle(sw.x, sw.y, swipeR * (1.15 - 0.15 * wk));
         }
       }
       if (age >= BITE_WARN_AT && age < BITE_SHUT_AT + BITE_CLOSE_MS) {
@@ -1412,7 +1414,7 @@ export class AmberKit implements KitModule {
           const wk = (now - (sw.at - SWIPE_WARN_MS)) / (SWIPE_WARN_MS + 260);
           if (wk < 0.62) a = Math.PI / 2 + side * (0.5 + 0.9 * Math.min(1, wk / 0.62));
           else if (wk < 1) a = Math.PI / 2 + side * (1.4 - 2.4 * Math.min(1, (wk - 0.62) / 0.2));
-          if (sw.done && now - sw.at < 420) drawClawRakes(gg, col, sw.x, sw.y, Math.PI / 2 - side * 0.6, SWIPE_R * 2, (now - sw.at) / 420);
+          if (sw.done && now - sw.at < 420) drawClawRakes(gg, col, sw.x, sw.y, Math.PI / 2 - side * 0.6, splashOf(this.fighter(k.owner), SWIPE_R) * 2, (now - sw.at) / 420);
         }
         drawTRexArm(sg, col, shx, shy, a, -side, KING_SCALE * 0.9, 1);
       });

@@ -261,7 +261,7 @@ export const BOILERWORKS_SCRIPTS: Record<string, ItemScriptFactory> = {
 
 export const BOILERWORKS_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_SAFETY_VALVE, name: 'Safety Valve', emoji: '🧯', kind: 'charm', price: 180, isle: 'fire',
+    id: CHARM_SAFETY_VALVE, name: 'Safety Valve', emoji: '🧯', kind: 'item', price: 180, isle: 'fire',
     flavor: 'Prised off a boiler that did not blow. The only one on the yard that was ever allowed to work.',
     effect: { maxHp: 8 },
     script: CHARM_SAFETY_VALVE,
@@ -271,7 +271,7 @@ export const BOILERWORKS_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_SHIFT_BELL, name: 'Shift Bell', emoji: '🔔', kind: 'charm', price: 260, isle: 'fire',
+    id: CHARM_SHIFT_BELL, name: 'Shift Bell', emoji: '🔔', kind: 'item', price: 260, isle: 'fire',
     flavor: 'A hand-bell from the bunkhouse. The night shift rings it when they mean to be heard.',
     script: CHARM_SHIFT_BELL,
     scriptText: [
@@ -280,7 +280,7 @@ export const BOILERWORKS_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_CONVEYOR_COG, name: 'Conveyor Cog', emoji: '⚙️', kind: 'charm', price: 340, isle: 'fire',
+    id: CHARM_CONVEYOR_COG, name: 'Conveyor Cog', emoji: '⚙️', kind: 'item', price: 340, isle: 'fire',
     flavor: 'A drive cog from Belt Four. Brindle still swears he will find who took it.',
     script: CHARM_CONVEYOR_COG,
     scriptText: [
@@ -289,7 +289,7 @@ export const BOILERWORKS_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_PIPE_WRENCH, name: 'Pipe Wrench', emoji: '🔧', kind: 'charm', price: 420, isle: 'fire',
+    id: CHARM_PIPE_WRENCH, name: 'Pipe Wrench', emoji: '🔧', kind: 'item', price: 420, isle: 'fire',
     flavor: 'Heavier than it needs to be. Wendel says that is the point.',
     effect: { critChance: 0.03 },
     script: CHARM_PIPE_WRENCH,

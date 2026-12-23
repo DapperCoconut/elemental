@@ -276,6 +276,7 @@ export class OnlineKit {
       inv: this.api.isPlayerInvisible(),
       fa: p.facingAngle,
       st: this.api.playerStealth(),
+      spr: p.splashRadiusMult !== 1 ? Math.round(p.splashRadiusMult * 100) / 100 : undefined,
       // Our own damage reduction travels with us: the peer resolves their hits against
       // their replica, which has no copy of the armour buffs we granted ourselves.
       dm: Math.round(p.droneArmorMult * p.kineticShieldMult * p.steelShieldMult
@@ -302,12 +303,15 @@ export class OnlineKit {
         // Time's drone cover (Modern era), likewise self-granted.
         * p.timeIncomingMult
         // Atom's big-body armour, likewise self-granted.
+        // Pain's Endure: resistance from the pain bar.
+        * p.painIncomingMult
         * p.atomArmorMult * 1000) / 1000,
       fr: p.flatDamageReduction,
       dc: p.hardDamageCap,
       sap: Math.round(p.sapHp),
       ghp: Math.round(p.goldHp),
       tmp: Math.round(p.temperedHp),
+      cog: Math.round(p.cogHp),
     });
   }
 
@@ -405,13 +409,15 @@ export class OnlineKit {
         };
         const npc = this.api.npc;
         npc.netSyncVitals(msg.hp, msg.maxHp, msg.shieldHp, msg.shieldCharges);
-        // Wood: their Sap HP, for the health bar and our Final Harvest's execute check. A ghost
+        // Wood: their Sap HP, for the health bar. A ghost
         // never spends it — hits on it are resolved, and soaked, on their own sim.
         npc.sapHp = msg.sap ?? 0;
         npc.goldHp = msg.ghp ?? 0;
         npc.temperedHp = msg.tmp ?? 0;
+        npc.cogHp = msg.cog ?? 0;
         // Their defences, applied when our sim resolves a hit on them.
         npc.netDefenseMult = msg.dm ?? 1;
+        npc.splashRadiusMult = msg.spr ?? 1;
         npc.netFlatReduction = msg.fr ?? 0;
         npc.netDamageCap = msg.dc ?? 0;
         // Silence remaster: facing (mirrored like positions), invisibility, stealth.

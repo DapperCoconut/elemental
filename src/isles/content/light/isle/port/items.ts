@@ -467,7 +467,7 @@ const giltSteak: ItemScriptFactory = (ctx) => {
 export const PORT_ITEMS: IsleItemDef[] = [
   // The Glass Counter
   {
-    id: 'charm-meridian-dusk-ticket', name: 'Dusk Ticket', emoji: '🎫', kind: 'charm', price: 420, isle: 'light',
+    id: 'charm-meridian-dusk-ticket', name: 'Dusk Ticket', emoji: '🎫', kind: 'item', price: 420, isle: 'light',
     flavor: 'One licensed hour of shade, punched by the clerk. Somebody sold theirs for bread. It still smells of the dark.',
     script: 'charm-meridian-dusk-ticket',
     scriptText: [
@@ -476,7 +476,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-meridian-pocket-heliograph', name: 'Pocket Heliograph', emoji: '🪞', kind: 'charm', price: 560, isle: 'light',
+    id: 'charm-meridian-pocket-heliograph', name: 'Pocket Heliograph', emoji: '🪞', kind: 'item', price: 560, isle: 'light',
     flavor: 'A signaller\'s shoulder-mirror, off a man who will not be needing it. It is very good at catching an eye.',
     script: 'charm-meridian-pocket-heliograph',
     scriptText: [
@@ -485,7 +485,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-meridian-burning-shard', name: 'Burning Glass Shard', emoji: '🔆', kind: 'charm', price: 780, isle: 'light',
+    id: 'charm-meridian-burning-shard', name: 'Burning Glass Shard', emoji: '🔆', kind: 'item', price: 780, isle: 'light',
     flavor: 'A chip off the Noon Court\'s great lens, ground to fit a pocket. It burns holes in the pocket. Carry it in tin.',
     script: 'charm-meridian-burning-shard', effect: { maxHp: 6 },
     scriptText: [
@@ -494,7 +494,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-meridian-clear-locket', name: 'Clear\'s Locket', emoji: '🫙', kind: 'charm', price: 1100, isle: 'light',
+    id: 'charm-meridian-clear-locket', name: 'Clear\'s Locket', emoji: '🫙', kind: 'item', price: 1100, isle: 'light',
     flavor: 'A glass locket with nothing in it, the kind the bleached are made to wear. You can see straight through it.',
     script: 'charm-meridian-clear-locket', effect: { damageTakenMult: 0.98 },
     scriptText: [
@@ -504,13 +504,13 @@ export const PORT_ITEMS: IsleItemDef[] = [
   },
   // Halloran's Lines & Lenses
   {
-    id: 'charm-meridian-glint-lure', name: 'Glint Lure', emoji: '🪝', kind: 'charm', price: 480, isle: 'light',
+    id: 'charm-meridian-glint-lure', name: 'Glint Lure', emoji: '🪝', kind: 'item', price: 480, isle: 'light',
     flavor: 'A spinner cut from a mirror mackerel\'s side. Wren ties them by the dozen. The herring cannot resist.',
     script: 'charm-meridian-glint-lure',
     scriptText: ['3 basic attacks (Click) within 2.2s wind the lure: your next E, R, F or Q comes back 1.5s sooner.'],
   },
   {
-    id: 'charm-meridian-halo-float', name: 'Halo Float', emoji: '⭕', kind: 'charm', price: 690, isle: 'light',
+    id: 'charm-meridian-halo-float', name: 'Halo Float', emoji: '⭕', kind: 'item', price: 690, isle: 'light',
     flavor: 'A cork float carved like a halo skate, its ring painted on in white lead. It sits on the water like a blessing.',
     script: 'charm-meridian-halo-float', effect: { cooldownMult: 0.99 },
     scriptText: [
@@ -520,7 +520,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
   },
   // Quest reward
   {
-    id: 'charm-meridian-face-down-mirror', name: 'The Face-Down Mirror', emoji: '🪞', kind: 'charm', isle: 'light',
+    id: 'charm-meridian-face-down-mirror', name: 'The Face-Down Mirror', emoji: '🪞', kind: 'item', isle: 'light',
     flavor: 'The first buoy mirror off the end of the Meridian Stair, turned to its float. It has stopped watching. Mostly.',
     script: 'charm-meridian-face-down-mirror', effect: { critChance: 0.02 },
     scriptText: [

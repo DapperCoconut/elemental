@@ -264,7 +264,7 @@ const clockCrystal: ItemScriptFactory = (ctx) => {
 
 export const CIRCUIT_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_CARD, name: 'Hollerith Card', emoji: '🗂️', kind: 'charm', price: 340, isle: ISLE,
+    id: CHARM_CARD, name: 'Hollerith Card', emoji: '🗂️', kind: 'item', price: 340, isle: ISLE,
     flavor: 'A blank card from the mills, five columns ruled in red. Ferrule sells them to people who want to be counted properly.',
     script: CHARM_CARD,
     scriptText: [
@@ -273,7 +273,7 @@ export const CIRCUIT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_SENTRY, name: 'Wind-Up Sentry', emoji: '🤖', kind: 'charm', price: 520, isle: ISLE,
+    id: CHARM_SENTRY, name: 'Wind-Up Sentry', emoji: '🤖', kind: 'item', price: 520, isle: ISLE,
     flavor: 'A brass soldier the height of a boot, from Gearlock\'s seconds bin. Its key turns as you walk.',
     effect: { maxHp: 5 },
     script: CHARM_SENTRY,
@@ -283,7 +283,7 @@ export const CIRCUIT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_CORE, name: 'Ferrite Core', emoji: '⭕', kind: 'charm', price: 700, isle: ISLE,
+    id: CHARM_CORE, name: 'Ferrite Core', emoji: '⭕', kind: 'item', price: 700, isle: ISLE,
     flavor: 'One ring out of Rom\'s store, still threaded with a hair of copper. It holds one thing at a time.',
     effect: { damageTakenMult: 0.97 },
     script: CHARM_CORE,
@@ -293,7 +293,7 @@ export const CIRCUIT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_XOR, name: 'XOR Locket', emoji: '🔀', kind: 'charm', price: 900, isle: ISLE,
+    id: CHARM_XOR, name: 'XOR Locket', emoji: '🔀', kind: 'item', price: 900, isle: ISLE,
     flavor: 'Nand\'s apprentices are given one when they pass. "One or the other, never both," it says inside.',
     script: CHARM_XOR,
     scriptText: [

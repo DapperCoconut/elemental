@@ -70,7 +70,7 @@ const unrationed: ItemScriptFactory = (ctx) => {
 
 export const PIN_SLIME_ITEMS: IsleItemDef[] = [
   {
-    id: RELIC_SLIME, name: 'The Unrationed Draught', emoji: '🧪', kind: 'charm', isle: 'pinnacle',
+    id: RELIC_SLIME, name: 'The Unrationed Draught', emoji: '🧪', kind: 'item', isle: 'pinnacle',
     flavor: 'The true recipe, drawn off the alembic of the Venom Bench into a vial with no ration mark. Nobody allotted it to you.',
     script: RELIC_SLIME,
     scriptText: [

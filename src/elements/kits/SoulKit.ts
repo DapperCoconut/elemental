@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { Husk, HuskWorld } from '../../invasion/Husk';
 import { BASIC_HUSK, HUSK_VARIANTS, HuskVariantDef, huskTextureKey } from '../../invasion/HuskVariants';
 import { Projectile } from '../../combat/Projectile';
@@ -62,13 +62,38 @@ export interface SoulArenaApi {
 }
 
 // ── Mastery: Strength in Numbers passive + Grave Mistake bindable ─────────────
-const ALPHA_HP = 200;
+/** The loose Alpha is a mini-boss fight: three phases, a leap, a howl that calls the dead. */
+const ALPHA_HP = 340;
+/** An Alpha raised from its corpse (or turned) fights for you at this size. */
+const ALPHA_ALLY_HP = 220;
 const ALPHA_BITE_DMG = 20;
 const ALPHA_SPEED = 85;
+/** Every body Soul fields (amalgams, grave zombies, the Prince, a friendly Alpha) walks at half pace. */
+const SUMMON_SPEED_MULT = 0.5;
+const ALPHA_ENRAGE_SPEED_MULT = 1.35;
 const ALPHA_CONE_INTERVAL_MS = 3000;
+const ALPHA_CONE_ENRAGED_MS = 2000;
 const ALPHA_CONE_BULLETS = 5;
+const ALPHA_CONE_ENRAGED_BULLETS = 7;
 const ALPHA_CONE_DAMAGE = 5;
 const ALPHA_ANTIHEAL_MS = 5000;
+/** Grave Leap: crouch, a telegraphed ring where it will land, then a crushing arc onto it. */
+const ALPHA_LEAP_INTERVAL_MS = 7000;
+const ALPHA_LEAP_ENRAGED_MS = 4800;
+const ALPHA_LEAP_WINDUP_MS = 750;
+const ALPHA_LEAP_AIR_MS = 480;
+const ALPHA_LEAP_RADIUS = 92;
+const ALPHA_LEAP_DAMAGE = 18;
+const ALPHA_LEAP_MAX_RANGE = 380;
+/** Death Howl at 66% and 33% HP: it screams and the dead climb out around it. */
+const ALPHA_HOWL_THRESHOLDS = [0.66, 0.33];
+const ALPHA_HOWL_WINDUP_MS = 650;
+const ALPHA_HOWL_ADDS = 2;
+/** Below this it is enraged for the rest of the fight. */
+const ALPHA_ENRAGE_FRAC = 0.33;
+/** Slaying the loose Alpha is worth this many Lantern kills. */
+const ALPHA_KILL_CREDIT = 10;
+const ALPHA_BOSS_BAR_Y = 106;
 const SOUL_SCREECH_RADIUS = 165;
 const SOUL_SCREECH_DAMAGE = 25;
 const SOUL_SCREECH_COOLDOWN_MS = 12000;
@@ -159,6 +184,8 @@ interface GraveZombie {
 
 interface Corpse {
   maxHp: number;
+  /** The slain Grave Mistake Alpha: Arise raises it whole, every one of its attacks intact. */
+  alpha?: boolean;
   variant?: HuskVariantDef;
   angered?: boolean;
   /** Mastery — the Corpse Prince. Never dropped off the queue, never turned, always comes back. */
@@ -183,13 +210,30 @@ interface Amalgam {
   angered: boolean;
   /** Mastery — the Corpse Prince: crowned, sword in hand, back in the queue 12s after it falls. */
   prince?: boolean;
-  /** Grave Mistake: the friendly alpha fires a periodic cone. */
+  /** Grave Mistake: a friendly alpha runs the same boss brain as the loose one, aimed at your foes. */
   isAlpha?: boolean;
-  alphaNextConeAt?: number;
+  alphaAi?: AlphaAi;
   /** Live veil of wisps while Carrion Call has hold of it. */
   shroud: SoulShroud | null;
   /** Own clock for the stitch seam and aura art. */
   t: number;
+}
+
+/**
+ * The Alpha's boss brain — shared by the loose hostile Alpha and any friendly one, so an Alpha
+ * raised from its corpse keeps every attack: bile cone, Grave Leap, Death Howl and its enrage.
+ */
+interface AlphaAi {
+  nextConeAt: number;
+  nextLeapAt: number;
+  /** A leap in progress: crouching on `windup`, then in the air from (fx,fy) to (tx,ty). */
+  leap: { phase: 'windup' | 'air'; at: number; fx: number; fy: number; tx: number; ty: number } | null;
+  /** A howl being drawn in, and how many of the HP thresholds have already been answered. */
+  howlAt: number;
+  howlsDone: number;
+  enraged: boolean;
+  /** The landing ring painted under a coming leap. */
+  tele: Phaser.GameObjects.Graphics | null;
 }
 
 /** A recruited variant's ranged attack (Spitter). Mirrors InvasionKit's HuskShot. */
@@ -210,6 +254,8 @@ interface SoulShot {
   expiresAt: number;
   /** Grave Mistake alpha cone: applies anti-heal to the player on hit. */
   antiHeal?: boolean;
+  /** The husk that threw it — never hit by its own shot. */
+  source?: Husk;
 }
 
 // ── Tuning ────────────────────────────────────────────────────────────────────
@@ -305,7 +351,7 @@ const SOUL_HUSK_CAP = 3;
 
 const GRAVE_SPAWN_INTERVAL_MS = 5000;
 const GRAVE_ZOMBIE_HP = 20;
-const GRAVE_ZOMBIE_SPEED = 70;
+const GRAVE_ZOMBIE_SPEED = 70 * SUMMON_SPEED_MULT;
 const GRAVE_ZOMBIE_BITE_DMG = 5;
 const GRAVE_ZOMBIE_BITE_CD_MS = 1200;
 
@@ -320,6 +366,7 @@ const RECRUITABLE_VARIANTS: HuskVariantDef[] = HUSK_VARIANTS.filter((v) => (
   !v.isBoss
   && v.behavior !== 'titan'
   && !v.id.startsWith('boss-')
+  && !v.id.startsWith('jrn-')
   && v.id !== 'basic'
   && !v.noReward
 ));
@@ -335,7 +382,7 @@ const ANGERED_SPEED_MULT = 1.25;
 
 const AMALGAM_BITE_DMG = 8;
 const AMALGAM_BITE_CD_MS = 900;
-const AMALGAM_SPEED = 115;
+const AMALGAM_SPEED = 115 * SUMMON_SPEED_MULT;
 const AMALGAM_DASH_BITE_DMG = 15;
 const AMALGAM_DASH_SPEED_MULT = 2.4;
 const AMALGAM_DASH_DURATION_MS = 400;
@@ -366,20 +413,24 @@ const CARRION_SPEED_MULT = 1.5;
 const CARRION_DMG_MULT = 1.5;
 const CARRION_TRAIL_INTERVAL_MS = 80;
 
-/** Soul's standing ward: while any Amalgam stands, 20% of every hit on you lands on one of them. */
-const TANK_SHARE = 0.2;
+/**
+ * Soul Shield (passive): each standing summon takes 12% of every hit aimed at you, so up to three
+ * of them take 36% between them.
+ */
+const SHIELD_SHARE = 0.12;
+const SHIELD_MAX_BODIES = 3;
 
 const TURN_RADIUS = 240;
 /** The Amalgam (campaign finale) cannot be turned; Turn tears this fraction of its current HP. */
 const TURN_BOSS_FRAC = 0.5;
-/** We are Legion (Q+): the turned rise with this much extra max HP and the Carrion Call buff. */
-const LEGION_BONUS_HP = 25;
+/** Full Tilt (Q+): the enemy is left half-turned — every husk on the field hunts them. */
+const TILT_MS = 15000;
 
 /** Mastery — Corpse Prince: a crowned, sword-bearing amalgam that is never lost for good. */
-const PRINCE_HP = 120;
-const PRINCE_SWORD_DMG = 14;
-const PRINCE_LUNGE_DMG = 22;
-const PRINCE_SPEED = 120;
+const PRINCE_HP = 50;
+const PRINCE_SWORD_DMG = 6;
+const PRINCE_LUNGE_DMG = 10;
+const PRINCE_SPEED = 105 * SUMMON_SPEED_MULT;
 const PRINCE_RETURN_MS = 12000;
 const PRINCE_ICON_TINT = 0xffd24a;
 
@@ -400,14 +451,15 @@ const HUD_Y = 52;
  * Soul: Lantern of the Damned wisps and a charged soul beam (Click / right click) that grow
  * stronger with every zombie they kill, a 5-slot corpse queue fed by Grave zombies (and real
  * Invasion husk kills), Amalgam allies raised from that queue, Death Whistle recalls + heals
- * them, and Turn steals every hostile body nearby. While any Amalgam stands it takes 20% of every
- * hit aimed at its caster. Amalgams and grave zombies are
+ * them, and Turn steals every hostile body nearby. Soul Shield: each standing summon takes 12% of
+ * every hit aimed at its caster, up to 36% across three. Amalgams and grave zombies are
  * plain `Husk` instances SoulKit owns and ticks manually — never added to `arena.enemies`.
  *
  * Upgrades layer on: Soul Lord kill milestones (Click+), decay clouds (E+), graveyard tiers
- * (R+), a temporary speed+damage buff off Death Whistle (F+), and turned bodies rising with
- * +25 HP and that same buff (Q+, We are Legion). Mastery adds the Corpse Prince — a crowned
- * amalgam that starts in the queue and returns to it 12s after every death — and Grave Mistake.
+ * (R+), a temporary speed+damage buff off Death Whistle (F+), and Full Tilt (Q+) — Turn leaves
+ * the enemy half-turned for 15s, hunted by every husk on the field. Mastery adds the Corpse
+ * Prince — a crowned amalgam that starts in the queue and returns to it 12s after every death —
+ * and Grave Mistake, a three-phase Alpha mini-boss whose corpse you keep.
  */
 export class SoulKit {
   // ── Visuals ───────────────────────────────────────────────────────────
@@ -464,9 +516,19 @@ export class SoulKit {
   private alphaHusk: Husk | null = null;
   /** The loose alpha wears the same drawn creature as the amalgams, in angered shades. */
   private alphaBody: SoulAmalgamBody | null = null;
-  private alphaNextConeAt = 0;
   private soulAntiHealUntil = 0;
   private soulScreechLastCastAt = -SOUL_SCREECH_COOLDOWN_MS;
+  /** The loose Alpha's boss brain, and its health bar across the top of the arena. */
+  private alphaAi: AlphaAi | null = null;
+  private bossBarGfx: Phaser.GameObjects.Graphics | null = null;
+  private bossBarText: Phaser.GameObjects.Text | null = null;
+  /** Full Tilt (Q+): when each fighter — keyed by its own side — stops being half-turned. */
+  private tiltUntil: Record<Owner, number> = { player: 0, npc: 0 };
+  private tiltGfx: Record<Owner, Phaser.GameObjects.Graphics | null> = { player: null, npc: null };
+  private tiltT = 0;
+  /** Hovering a coffin in the corpse queue names the body inside it. */
+  private hudTip: Phaser.GameObjects.Text | null = null;
+  private hudTipGfx: Phaser.GameObjects.Graphics | null = null;
   private corpseQueue: Record<Owner, Corpse[]> = { player: [], npc: [] };
   private hudIcons: Phaser.GameObjects.Image[] = [];
   /** `2/3` beside the corpse queue — a cap you cannot see is a cap you cannot play around. */
@@ -541,6 +603,7 @@ export class SoulKit {
     for (const rec of this.amalgams) {
       rec.body.destroy();
       rec.shroud?.destroy();
+      rec.alphaAi?.tele?.destroy();
       if (rec.husk.scene) rec.husk.destroy();
     }
     this.amalgams = [];
@@ -553,7 +616,14 @@ export class SoulKit {
     this.alphaHusk = null;
     this.alphaBody?.destroy(); this.alphaBody = null;
     this.alphaState = 'none';
-    this.alphaNextConeAt = 0;
+    this.alphaAi?.tele?.destroy(); this.alphaAi = null;
+    this.bossBarGfx?.destroy(); this.bossBarGfx = null;
+    this.bossBarText?.destroy(); this.bossBarText = null;
+    this.tiltUntil = { player: 0, npc: 0 };
+    for (const o of ['player', 'npc'] as Owner[]) { this.tiltGfx[o]?.destroy(); this.tiltGfx[o] = null; }
+    this.tiltT = 0;
+    this.hudTip?.destroy(); this.hudTip = null;
+    this.hudTipGfx?.destroy(); this.hudTipGfx = null;
     this.soulAntiHealUntil = 0;
     this.soulScreechLastCastAt = -SOUL_SCREECH_COOLDOWN_MS;
     this.corpseQueue = { player: [], npc: [] };
@@ -569,6 +639,8 @@ export class SoulKit {
     this.arena.npc.wardIncomingMult = 1;
     this.arena.player.soulTankIncomingMult = 1;
     this.arena.npc.soulTankIncomingMult = 1;
+    this.arena.player.soulTiltUntil = 0;
+    this.arena.npc.soulTiltUntil = 0;
   }
 
   // ── Public accessors ───────────────────────────────────────────────────
@@ -659,7 +731,8 @@ export class SoulKit {
     this.updatePrinceReturn(time);
     this.updateSoulTank();
     this.updateAlpha(time, delta);
-    this.updateAlphaAllies(time);
+    this.updateBossBar();
+    this.updateTilt(time, delta);
     this.updateWardPerk();
     this.updateHud();
   }
@@ -778,32 +851,31 @@ export class SoulKit {
    * One hit from any lantern-family source. Damage goes through the target's own `takeDamage`
    * (and its own damage number); a zombie that dies to it is a kill for the owner.
    */
-  private soulStrike(owner: Owner, target: Fighter, dmg: number): void {
+  private soulStrike(owner: Owner, target: Fighter, dmg: number, dot = false): void {
     if (!target.active || target.hp <= 0 || dmg <= 0) return;
-    target.takeDamage(dmg);
+    // The loose Alpha pays its own (much bigger) bounty from its death handler.
+    const bounty = target !== this.alphaHusk;
+    target.takeDamage(dmg, { dot });
     this.arena.spawnHitFlash(target.x, target.y, this.tonesOf(owner).glow);
-    if (target.hp <= 0 && target instanceof Husk) this.creditKill(owner, target.x, target.y);
+    if (bounty && target.hp <= 0 && target instanceof Husk) this.creditKill(owner, target.x, target.y);
   }
 
-  private creditKill(owner: Owner, x: number, y: number): void {
-    this.kills[owner]++;
-    const k = this.kills[owner];
+  /** `n` kills at once (the Alpha is worth ten); every Soul Lord milestone crossed still fires. */
+  private creditKill(owner: Owner, x: number, y: number, n = 1): void {
     const caster = this.fighterOf(owner);
     const tones = this.tonesOf(owner);
     // The freed soul streaks back into the lantern.
-    this.fx(owner).tether(x, y, caster.x, caster.y, 360, 7, tones);
-    this.arena.showFloatingText(x, y - 26, `☠ ${k}`, owner === 'player' ? '#ddbbff' : '#aa88cc');
-    if (!this.lordActive(owner)) return;
-    const unlock: Record<number, string> = {
-      [LORD_SPLIT_KILLS]: '🏮 SOUL LORD — lanterns split',
-      [LORD_HEMO_KILLS]: '🩸 SOUL LORD — beam hemorrhages',
-      [LORD_ORB_KILLS]: '🔮 SOUL LORD — soul orbs',
-    };
-    if (unlock[k]) {
-      this.arena.showFloatingText(caster.x, caster.y - 52, unlock[k], '#eeddff');
-      this.fx(owner).ring(caster.x, caster.y, 14, 70, tones.glow, 520, 4, 7);
+    this.fx(owner).tether(x, y, caster.x, caster.y, 360, n > 1 ? 11 : 7, tones);
+    if (n > 1) this.fx(owner).soulRise(x, y, 90, 800, 7, tones);
+    for (let i = 0; i < n; i++) {
+      this.kills[owner]++;
+      const k = this.kills[owner];
+      if (!this.lordActive(owner)) continue;
+      if (k === LORD_SPLIT_KILLS || k === LORD_HEMO_KILLS || k === LORD_ORB_KILLS) {
+        this.fx(owner).ring(caster.x, caster.y, 14, 70, tones.glow, 520, 4, 7);
+      }
+      if (k === LORD_ASCEND_KILLS) this.ascend(owner);
     }
-    if (k === LORD_ASCEND_KILLS) this.ascend(owner);
   }
 
   /** 25 kills with Soul Lord: everything turns gold and the caster becomes an angelic figure. */
@@ -1015,11 +1087,12 @@ export class SoulKit {
   /** Soul Lord 10: the beam leaves a bleeding soul aura on what it hit. */
   private applyHemorrhage(owner: Owner, target: Fighter): void {
     const now = this.arena.scene.time.now;
+    const until = now + Math.round(HEMO_MS * target.statusDurMult);
     const existing = this.hemorrhages.find((h) => h.owner === owner && h.target === target);
-    if (existing) { existing.until = now + HEMO_MS; return; }
+    if (existing) { existing.until = until; return; }
     this.hemorrhages.push({
       owner, target, gfx: this.arena.scene.add.graphics().setDepth(4),
-      until: now + HEMO_MS, tickAccum: 0, t: Math.random() * 6,
+      until, tickAccum: 0, t: Math.random() * 6,
     });
     this.arena.showFloatingText(target.x, target.y - 40, '🩸 HEMORRHAGE', '#ff7799');
   }
@@ -1031,17 +1104,18 @@ export class SoulKit {
       if (time >= h.until || !t.active || t.hp <= 0) { h.gfx.destroy(); this.hemorrhages.splice(i, 1); continue; }
       h.t += delta / 1000;
       h.gfx.clear();
-      SoulFx.drawHemorrhage(h.gfx, this.col(h.owner), this.tonesOf(h.owner), t.x, t.y, HEMO_RADIUS, h.t, (h.until - time) / HEMO_MS);
+      const auraR = splashOf(this.fighterOf(h.owner), HEMO_RADIUS);
+      SoulFx.drawHemorrhage(h.gfx, this.col(h.owner), this.tonesOf(h.owner), t.x, t.y, auraR, h.t, Math.min(1, (h.until - time) / HEMO_MS));
       h.tickAccum += delta;
       while (h.tickAccum >= HEMO_TICK_MS) {
         h.tickAccum -= HEMO_TICK_MS;
         const mult = this.killMult(h.owner);
         // Everything else inside the aura is hurt by it; the bearer bleeds a little too.
         for (const other of this.lanternTargets(h.owner)) {
-          if (other === t || Phaser.Math.Distance.Between(t.x, t.y, other.x, other.y) > HEMO_RADIUS) continue;
-          this.soulStrike(h.owner, other, Math.round(HEMO_SPLASH * mult));
+          if (other === t || Phaser.Math.Distance.Between(t.x, t.y, other.x, other.y) > auraR) continue;
+          this.soulStrike(h.owner, other, Math.round(HEMO_SPLASH * mult), true);
         }
-        this.soulStrike(h.owner, t, HEMO_BLEED);
+        this.soulStrike(h.owner, t, HEMO_BLEED, true);
         if (!t.active || t.hp <= 0) break;
       }
     }
@@ -1115,6 +1189,11 @@ export class SoulKit {
     let v = 0;
     for (const gz of this.graveZombies) if (near(gz.husk)) v += 1;
     for (const rec of this.amalgams) if (rec.owner === 'player' && !rec.prince && near(rec.husk)) v += rec.isAlpha ? 3 : 2;
+    // Full Tilt: every body on the field, anywhere, turns on the player for 15s.
+    if (this.arena.hasNpcUpgrade('q') && !this.arena.isInvasion) {
+      v += this.graveZombies.length + this.amalgams.filter((r) => r.husk.active && r.husk.hp > 0).length;
+      if (this.looseAlpha()) v += 3;
+    }
     return v;
   }
 
@@ -1134,7 +1213,7 @@ export class SoulKit {
     }
     if (!best) return null;
     const hemoSetup = this.lordTier('npc', LORD_HEMO_KILLS) && !(best instanceof Husk)
-      && targets.some((t) => t !== best && Phaser.Math.Distance.Between(best!.x, best!.y, t.x, t.y) <= HEMO_RADIUS);
+      && targets.some((t) => t !== best && Phaser.Math.Distance.Between(best!.x, best!.y, t.x, t.y) <= splashOf(npc, HEMO_RADIUS));
     return bestCount >= 2 || hemoSetup ? { x: best.x, y: best.y } : null;
   }
 
@@ -1149,7 +1228,8 @@ export class SoulKit {
       return;
     }
     // The field is full. The corpse is not spent, so this costs nothing but the cooldown.
-    if (this.huskCount(owner) >= SOUL_HUSK_CAP) {
+    // An Alpha's corpse is the exception, as the Alpha always has been: it is a trophy, not a body.
+    if (!queue[0].alpha && this.huskCount(owner) >= SOUL_HUSK_CAP) {
       this.avatar(owner)?.play('raise', undefined, 420);
       if (owner === 'player') {
         this.arena.showFloatingText(caster.x, caster.y - 44, `🪦 ${SOUL_HUSK_CAP} BODIES ALREADY`, '#775588');
@@ -1158,6 +1238,12 @@ export class SoulKit {
     }
     const corpse = queue.shift()!;
     this.avatar(owner)?.play('raise', undefined, 700);
+    if (corpse.alpha) {
+      fx.soulRise(caster.x, caster.y + 6, 96, 900, 5, ANGERED_TONES);
+      this.arena.scene.cameras.main.shake(200, 0.005);
+      this.spawnFriendlyAlpha(owner);
+      return;
+    }
     fx.soulRise(caster.x, caster.y + 6, corpse.prince ? 64 : 46, 620, 5, corpse.prince ? GOLD_TONES : tones);
     this.spawnAmalgam(owner, corpse);
   }
@@ -1247,10 +1333,11 @@ export class SoulKit {
     const fx = this.fx(owner);
     const tones = this.tonesOf(owner);
     const threshold = this.voidThreshold[owner];
+    const callR = splashOf(caster, VOID_CALL_RADIUS);
     let claimed = 0;
 
     for (const foe of this.foesOf(owner)) {
-      if (Phaser.Math.Distance.Between(tx, ty, foe.x, foe.y) > VOID_CALL_RADIUS) continue;
+      if (Phaser.Math.Distance.Between(tx, ty, foe.x, foe.y) > callR) continue;
       if (foe.hp > foe.maxHp * threshold) continue;
       const fx0 = foe.x, fy0 = foe.y;
       // Pierce: an execute is the void taking what is already owed. No shield answers it.
@@ -1267,7 +1354,7 @@ export class SoulKit {
     if (claimed > 0) {
       const next = Math.min(VOID_CALL_MAX, threshold + VOID_CALL_STEP);
       this.voidThreshold[owner] = next;
-      fx.shriek(tx, ty, 150, 780, 8, tones);
+      fx.shriek(tx, ty, callR, 780, 8, tones);
       this.arena.showFloatingText(caster.x, caster.y - 56,
         `🕳️ THE VOID ANSWERS — ${Math.round(next * 100)}%`, '#cc99ff');
     } else if (threshold > VOID_CALL_BASE) {
@@ -1299,18 +1386,19 @@ export class SoulKit {
     fx.ring(cx, cy, TURN_RADIUS, 16, tones.glow, 620, 4, 6);
     fx.motes(cx, cy, 8, TURN_RADIUS * 0.7, 6, tones);
 
-    const legion = owner === 'player' ? this.arena.hasUpgrade('q') : this.arena.hasNpcUpgrade('q');
+    const tilt = owner === 'player' ? this.arena.hasUpgrade('q') : this.arena.hasNpcUpgrade('q');
     let turned = 0;
     const turnOne = (fromX: number, fromY: number, corpse: Corpse, hp: number): void => {
       // A thread from the caster to the body, then it comes up again in the caster's colours.
       fx.tether(cx, cy, fromX, fromY, 420, 5, tones);
       fx.soulRise(fromX, fromY + 6, 44, 560, 5, tones);
       fx.wisps(fromX, fromY, 6, { speed: 80, size: 2.8, life: 560, rise: -36, depth: 7, tones });
-      const bonus = legion ? LEGION_BONUS_HP : 0;
-      const rec = this.spawnAmalgam(owner, { ...corpse, maxHp: corpse.maxHp + bonus }, { x: fromX, y: fromY, hp: hp + bonus, quiet: true });
-      if (legion) this.applyCarrion(rec, this.arena.scene.time.now, false);
+      this.spawnAmalgam(owner, corpse, { x: fromX, y: fromY, hp, quiet: true });
       turned++;
     };
+    // Full Tilt (Q+): the foe is half-turned too — not one of yours, but every husk now smells it.
+    // Duels only: in Invasion the other fighter is a co-op ally.
+    if (tilt && !this.arena.isInvasion) this.applyTilt(owner === 'player' ? 'npc' : 'player');
 
     // In Invasion the other side is a co-op ally, so only this side's own bodies are fair game.
     const coop = this.arena.isInvasion;
@@ -1332,7 +1420,7 @@ export class SoulKit {
       if (rec.isAlpha) {
         // An enemy's friendly Alpha changes hands whole rather than shrinking into a plain body.
         this.removeAmalgamQuietly(rec);
-        this.spawnFriendlyAlpha(owner, { x, y, hp, legion });
+        this.spawnFriendlyAlpha(owner, { x, y, hp });
         turned++;
         continue;
       }
@@ -1345,11 +1433,12 @@ export class SoulKit {
       const x = alpha.x, y = alpha.y, hp = alpha.hp;
       fx.tether(cx, cy, x, y, 420, 6, tones);
       this.alphaBody?.collapse(); this.alphaBody = null;
+      this.alphaAi?.tele?.destroy(); this.alphaAi = null;
       alpha.removeAllListeners('defeated');
       if (alpha.scene) alpha.destroy();
       this.alphaHusk = null;
       this.alphaState = 'defeated';
-      this.spawnFriendlyAlpha('player', { x, y, hp, legion });
+      this.spawnFriendlyAlpha('player', { x, y, hp: Math.min(hp, ALPHA_ALLY_HP) });
       this.arena.showFloatingText(x, y - 50, '💀 ALPHA TURNED — SOUL SCREECH UNLOCKED', '#cc88ff');
       turned++;
     }
@@ -1369,8 +1458,8 @@ export class SoulKit {
 
     if (turned > 0) {
       if (owner === 'player') this.arena.recordMasteryStat('amalgamsTurned', turned);
-      this.arena.showFloatingText(cx, cy - 46, legion ? `🔄 WE ARE LEGION — ${turned} TURNED` : `🔄 ${turned} TURNED`, legion ? '#ff5577' : '#cc99ff');
-    } else if (owner === 'player' && !this.arena.isAmalgamBoss) {
+      this.arena.showFloatingText(cx, cy - 46, `🔄 ${turned} TURNED`, '#cc99ff');
+    } else if (owner === 'player' && !this.arena.isAmalgamBoss && !tilt) {
       this.arena.showFloatingText(cx, cy - 46, '🔄 NOTHING TO TURN', '#775588');
     }
   }
@@ -1390,6 +1479,7 @@ export class SoulKit {
     if (i !== -1) this.amalgams.splice(i, 1);
     rec.body.destroy();
     rec.shroud?.destroy();
+    rec.alphaAi?.tele?.destroy();
     rec.husk.removeAllListeners('defeated');
     rec.husk.removeAllListeners('damaged');
     if (rec.husk.scene) rec.husk.destroy();
@@ -1402,6 +1492,62 @@ export class SoulKit {
     husk.walkSpeedMult = CARRION_SPEED_MULT;
     if (rec.dashUntil === 0) husk.biteDamage = this.effectiveDamage(rec, rec.baseBiteDamage, time);
     if (announce) this.arena.showFloatingText(husk.x, husk.y - 46, '🩸 CARRION CALL', '#ff3333');
+  }
+
+  // ── Full Tilt (Q+) ───────────────────────────────────────────────────
+
+  /** Half-turns the fighter on `victim`'s side for 15s. A second cast refreshes it. */
+  private applyTilt(victim: Owner): void {
+    const f = this.fighterOf(victim);
+    if (!f.active || f.hp <= 0) return;
+    this.tiltUntil[victim] = this.arena.scene.time.now + TILT_MS;
+    f.soulTiltUntil = this.tiltUntil[victim];
+    const fx = this.fx(victim === 'player' ? 'npc' : 'player');
+    fx.immolate(f.x, f.y, 46, { tones: ROT_TONES, wisps: 12, motes: 4, duration: 560 });
+    fx.ring(f.x, f.y, 60, 8, SOUL.rot, 480, 4, 8);
+    fx.stain(f.x, f.y, 28, 1, ROT_TONES);
+  }
+
+  /** The fighter Full Tilt has left half-turned right now, or null. */
+  private tilted(): Fighter | null {
+    const now = this.arena.scene.time.now;
+    for (const o of ['npc', 'player'] as Owner[]) {
+      if (this.tiltUntil[o] <= now) continue;
+      const f = this.fighterOf(o);
+      if (f.active && f.hp > 0) return f;
+    }
+    return null;
+  }
+
+  /** Seconds of Full Tilt left on a side — read by the HUD and the status tray. */
+  tiltRemaining(victim: Owner): number {
+    const left = this.tiltUntil[victim] - this.arena.scene.time.now;
+    return left > 0 ? left / 1000 : 0;
+  }
+
+  /** Paints the half-turned: rotten skin, a stitched seam, a button eye and grasping zombie hands. */
+  private updateTilt(time: number, delta: number): void {
+    this.tiltT += delta / 1000;
+    for (const o of ['player', 'npc'] as Owner[]) {
+      const f = this.fighterOf(o);
+      const left = this.tiltUntil[o] - time;
+      if (left <= 0 || !f?.active || f.hp <= 0) {
+        if (this.tiltGfx[o]) { this.tiltGfx[o]!.destroy(); this.tiltGfx[o] = null; }
+        if (left <= 0) this.tiltUntil[o] = 0;
+        continue;
+      }
+      const g = this.tiltGfx[o] ??= this.arena.scene.add.graphics().setDepth(6.5);
+      g.clear();
+      // It looks toward whichever husk is nearest — the thing it is being mobbed by.
+      let ang = Math.PI / 2, best = Infinity;
+      for (const h of [...this.graveZombies.map((z) => z.husk), ...this.amalgams.map((a) => a.husk)]) {
+        const d = Phaser.Math.Distance.Between(f.x, f.y, h.x, h.y);
+        if (h.active && d < best) { best = d; ang = Math.atan2(h.y - f.y, h.x - f.x); }
+      }
+      const caster: Owner = o === 'player' ? 'npc' : 'player';
+      SoulFx.drawHalfTurned(g, this.col(caster), f.x, f.y, 20, ang, this.tiltT, Math.min(1, left / 1500),
+        f.forceInvisible ? 0 : f.alpha);
+    }
   }
 
   // ── Corpse queue ─────────────────────────────────────────────────────
@@ -1431,10 +1577,11 @@ export class SoulKit {
     const queue = this.corpseQueue[owner];
     queue.unshift({ ...corpse, maxHp: Math.max(1, Math.round(corpse.maxHp)) });
     const cap = this.corpseCap(owner);
-    // Overflow drops the oldest body — but never the prince, who is only ever away on a timer.
+    // Overflow drops the oldest body — but never the prince, who is only ever away on a timer,
+    // and never an Alpha's corpse, which cost a boss fight.
     while (queue.length > cap) {
       let drop = queue.length - 1;
-      while (drop >= 0 && queue[drop].prince) drop--;
+      while (drop >= 0 && (queue[drop].prince || queue[drop].alpha)) drop--;
       if (drop < 0) break;
       queue.splice(drop, 1);
     }
@@ -1463,17 +1610,22 @@ export class SoulKit {
   }
 
   /**
-   * Your Amalgams take 20% of every hit aimed at you. The multiplier is written on both fighters
-   * every frame (this kit is its only writer), and the hit's own 'damaged' event hands the share
-   * to the standing Amalgam nearest the caster. Online, both sims run this over their own copy of
-   * the crew: the attacker's replica takes the reduced hit, and each machine hurts its own copy.
+   * Soul Shield (passive): each standing summon takes 12% of every hit aimed at you, up to three
+   * of them for 36%. The multiplier is written on both fighters every frame (this kit is its only
+   * writer), and the hit's own 'damaged' event hands each share to the summons nearest the caster.
+   * Online, both sims run this over their own copy of the crew: the attacker's replica takes the
+   * reduced hit, and each machine hurts its own copy.
    */
+  private shieldBodies(owner: Owner): number {
+    return Math.min(SHIELD_MAX_BODIES, this.amalgamCount(owner));
+  }
+
   private updateSoulTank(): void {
     for (const owner of ['player', 'npc'] as Owner[]) {
       const f = this.fighterOf(owner);
       if (!f) continue;
       const isSoul = owner === 'player' ? this.arena.elementId === 'soul' : this.arena.npcElementId === 'soul';
-      f.soulTankIncomingMult = isSoul && this.amalgamCount(owner) > 0 ? 1 - TANK_SHARE : 1;
+      f.soulTankIncomingMult = isSoul ? 1 - SHIELD_SHARE * this.shieldBodies(owner) : 1;
       if (isSoul && !this.tankHooked.has(f)) {
         this.tankHooked.add(f);
         f.on('damaged', (amount: number) => this.shareHit(f, amount));
@@ -1485,19 +1637,21 @@ export class SoulKit {
     if (amount <= 0 || f.soulTankIncomingMult >= 1) return;
     const owner: Owner | null = f === this.arena.player ? 'player' : f === this.arena.npc ? 'npc' : null;
     if (!owner) return;
-    let best: Amalgam | null = null;
-    let bestD = Infinity;
-    for (const rec of this.amalgams) {
-      if (rec.owner !== owner || !rec.husk.active || rec.husk.hp <= 0) continue;
-      const d = Phaser.Math.Distance.Between(f.x, f.y, rec.husk.x, rec.husk.y);
-      if (d < bestD) { bestD = d; best = rec; }
+    const near = this.amalgams
+      .filter((rec) => rec.owner === owner && rec.husk.active && rec.husk.hp > 0)
+      .sort((a, b) => Phaser.Math.Distance.Between(f.x, f.y, a.husk.x, a.husk.y)
+        - Phaser.Math.Distance.Between(f.x, f.y, b.husk.x, b.husk.y))
+      .slice(0, SHIELD_MAX_BODIES);
+    if (near.length === 0) return;
+    // `amount` is what got through after the shield, so the original hit is amount / mult and
+    // each summon's 12% is worked out from that.
+    const original = amount / f.soulTankIncomingMult;
+    const share = Math.max(1, Math.round(original * SHIELD_SHARE));
+    for (const rec of near) {
+      const h = rec.husk;
+      this.fx(owner).tether(f.x, f.y, h.x, h.y, 220, 3, this.tonesOf(owner));
+      h.takeDamage(share);
     }
-    if (!best) return;
-    // `amount` is what got through at 80%, so the Amalgam's 20% of the original is a quarter of it.
-    const share = Math.max(1, Math.round(amount * TANK_SHARE / (1 - TANK_SHARE)));
-    const h = best.husk;
-    this.fx(owner).tether(f.x, f.y, h.x, h.y, 220, 3, this.tonesOf(owner));
-    h.takeDamage(share);
   }
 
   // ── Amalgams ─────────────────────────────────────────────────────────
@@ -1561,7 +1715,7 @@ export class SoulKit {
     if (at) husk.hp = Phaser.Math.Clamp(Math.round(at.hp), 1, maxHp);
     husk.onBite = (dmg, target) => {
       target.takeDamage(dmg);
-      if (owner === 'player') this.arena.recordMasteryStat('amalgamDamage', dmg);
+      if (owner === 'player' && target !== this.arena.player) this.arena.recordMasteryStat('amalgamDamage', dmg);
     };
     if (owner === 'player' && !at) this.arena.recordMasteryStat('amalgamsSummoned', 1);
 
@@ -1603,6 +1757,9 @@ export class SoulKit {
   }
 
   private amalgamTargets(owner: Owner): Fighter[] {
+    // Full Tilt: the half-turned smells of the grave — every risen thing goes for it, even its own.
+    const tilted = this.tilted();
+    if (tilted) return [tilted];
     if (this.arena.isInvasion) {
       return this.arena.enemies.filter((e) => e.active && e.hp > 0 && e.element.id === 'husk');
     }
@@ -1633,6 +1790,7 @@ export class SoulKit {
       if (!husk.active || husk.hp <= 0) {
         rec.body.collapse();
         rec.shroud?.destroy();
+        rec.alphaAi?.tele?.destroy();
         this.amalgams.splice(i, 1);
         continue;
       }
@@ -1652,8 +1810,10 @@ export class SoulKit {
         pop: husk.scaleX / Math.max(0.01, husk.sizeMult),
         aim: hunted ? Math.atan2(hunted.y - husk.y, hunted.x - husk.x) : null,
         tones,
-        dashing: rec.dashUntil > 0,
+        dashing: rec.dashUntil > 0 || rec.alphaAi?.leap?.phase === 'air',
         angered: rec.angered,
+        enraged: rec.alphaAi?.enraged,
+        windup: rec.alphaAi ? this.alphaWindup(rec.alphaAi, time) : 0,
       });
 
       // A buffed amalgam wears a live veil, so its state reads at a glance.
@@ -1687,6 +1847,11 @@ export class SoulKit {
         } else {
           body.setVelocity((dx / dist) * husk.speed, (dy / dist) * husk.speed);
         }
+      } else if (rec.alphaAi) {
+        // A friendly Alpha fights exactly like the loose one, only for you.
+        const foe = this.nearestOf(this.amalgamTargets(rec.owner), husk.x, husk.y);
+        const busy = this.tickAlphaAi(rec.alphaAi, husk, rec.owner, false, foe, time, graftDamageMult(rec));
+        if (!busy) husk.update(foe ? [foe] : [], time, delta);
       } else {
         const targets = this.amalgamTargets(rec.owner);
         husk.update(targets, time, delta);
@@ -1767,6 +1932,7 @@ export class SoulKit {
   private onAmalgamDefeated(rec: Amalgam): void {
     const idx = this.amalgams.indexOf(rec);
     if (idx !== -1) this.amalgams.splice(idx, 1);
+    rec.alphaAi?.tele?.destroy();
     // The stitches give and the body sinks in on itself rather than blinking out.
     rec.body.collapse();
     rec.shroud?.destroy();
@@ -1847,41 +2013,210 @@ export class SoulKit {
     const husk = new Husk(scene, sx, sy, ALPHA_HP, ALPHA_SPEED, ALPHA_BITE_DMG, 1000, BASIC_HUSK);
     husk.sizeMult = 2.1; husk.applySizeMult();
     husk.world = this.huskWorld;
-    husk.onBite = (dmg, target) => target.takeDamage(dmg); // hostile → bites the player
+    husk.onBite = (dmg, target) => target.takeDamage(dmg); // hostile → bites whatever it hunts
     husk.once('defeated', () => this.onAlphaDefeated());
+    husk.on('damaged', (amount: number) => {
+      if (amount > 0 && husk.active) this.arena.spawnDamageNumber(husk.x, husk.y - 30, amount);
+    });
     this.alphaHusk = husk;
     this.alphaState = 'hostile';
-    this.alphaNextConeAt = scene.time.now + ALPHA_CONE_INTERVAL_MS;
+    // A beat to read the bar before the first attack lands.
+    this.alphaAi = this.newAlphaAi(scene.time.now + 1200);
     this.alphaBody = this.buildAmalgamBody(husk, 'player', BASIC_HUSK, true);
     // It comes up out of the plot: a tall column of spirits, then the thing standing in it.
     this.pfx.soulRise(sx, sy + 10, 92, 900, 5, ANGERED_TONES);
     this.pfx.shriek(sx, sy, 130, 720, 8, ANGERED_TONES);
     scene.cameras.main.shake(320, 0.007);
-    this.arena.showFloatingText(sx, sy - 46, '☠️ ALPHA AMALGAM AWAKENED', '#aa44cc');
+  }
+
+  private newAlphaAi(now: number): AlphaAi {
+    return {
+      nextConeAt: now + ALPHA_CONE_INTERVAL_MS * 0.6,
+      nextLeapAt: now + ALPHA_LEAP_INTERVAL_MS * 0.5,
+      leap: null, howlAt: 0, howlsDone: 0, enraged: false, tele: null,
+    };
+  }
+
+  /** 0 → 1 while the Alpha crouches for a leap or draws breath for a howl. */
+  private alphaWindup(ai: AlphaAi, time: number): number {
+    if (ai.leap?.phase === 'windup') return 1 - Phaser.Math.Clamp((ai.leap.at - time) / ALPHA_LEAP_WINDUP_MS, 0, 1);
+    if (ai.howlAt > 0) return 1 - Phaser.Math.Clamp((ai.howlAt - time) / ALPHA_HOWL_WINDUP_MS, 0, 1);
+    return 0;
+  }
+
+  /** What a leap landing crushes: for a loose Alpha, its prey and the prey's risen; else your foes. */
+  private alphaVictims(owner: Owner, hostile: boolean, foe: Fighter | null): Fighter[] {
+    const out: Fighter[] = [];
+    if (hostile) {
+      if (foe) out.push(foe);
+      const side: Owner | null = foe === this.arena.player ? 'player' : foe === this.arena.npc ? 'npc' : null;
+      for (const a of this.amalgams) if (side && a.owner === side && a.husk.active && a.husk.hp > 0) out.push(a.husk);
+      return out;
+    }
+    out.push(...this.foesOf(owner));
+    const tilted = this.tilted();
+    if (tilted && !out.includes(tilted)) out.push(tilted);
+    for (const a of this.amalgams) if (a.owner !== owner && a.husk.active && a.husk.hp > 0) out.push(a.husk);
+    for (const gz of this.graveZombies) if (gz.owner !== owner && gz.husk.active && gz.husk.hp > 0) out.push(gz.husk);
+    return out;
+  }
+
+  /**
+   * One frame of the Alpha's boss brain. Phases run off its own health: a Death Howl at 66% and
+   * 33% that calls the dead up around it, and an enrage under 33% (faster, a wider and quicker
+   * cone, more frequent leaps). Between those it throws a bile cone every few seconds and a
+   * telegraphed Grave Leap onto whatever it hunts. Returns true while a leap or howl owns its
+   * body, so the caller skips the husk's own chase that frame.
+   */
+  private tickAlphaAi(ai: AlphaAi, husk: Husk, owner: Owner, hostile: boolean, foe: Fighter | null, time: number, dmgMult = 1): boolean {
+    const scene = this.arena.scene;
+    const fx = hostile ? this.pfx : this.fx(owner);
+    const tones = hostile ? ANGERED_TONES : this.tonesOf(owner);
+    const body = husk.body as Phaser.Physics.Arcade.Body;
+    const hpFrac = husk.hp / Math.max(1, husk.maxHp);
+
+    // Enrage — once, for good.
+    if (!ai.enraged && hpFrac <= ALPHA_ENRAGE_FRAC) {
+      ai.enraged = true;
+      husk.speed = Math.round(husk.speed * ALPHA_ENRAGE_SPEED_MULT);
+      fx.shriek(husk.x, husk.y, 170, 760, 8, ANGERED_TONES);
+      fx.ring(husk.x, husk.y, 20, 150, SOUL.blood, 620, 5, 7);
+      fx.immolate(husk.x, husk.y, 70, { tones: ANGERED_TONES, wisps: 14, motes: 5, duration: 600 });
+      if (hostile) scene.cameras.main.shake(380, 0.01);
+    }
+
+    // Death Howl.
+    if (ai.howlAt === 0 && !ai.leap && ai.howlsDone < ALPHA_HOWL_THRESHOLDS.length && hpFrac <= ALPHA_HOWL_THRESHOLDS[ai.howlsDone]) {
+      ai.howlsDone++;
+      ai.howlAt = time + ALPHA_HOWL_WINDUP_MS;
+      fx.ring(husk.x, husk.y, 140, 30, tones.glow, ALPHA_HOWL_WINDUP_MS, 4, 7);
+    }
+    if (ai.howlAt > 0) {
+      body.setVelocity(0, 0);
+      if (time < ai.howlAt) return true;
+      ai.howlAt = 0;
+      fx.shriek(husk.x, husk.y, 190, 820, 8, tones);
+      fx.wisps(husk.x, husk.y, 16, { speed: 150, size: 3.4, life: 700, rise: -60, depth: 8, tones });
+      scene.cameras.main.shake(hostile ? 300 : 160, hostile ? 0.008 : 0.004);
+      this.alphaHowlAdds(husk, owner, hostile, ai.enraged);
+      return true;
+    }
+
+    // Grave Leap.
+    if (!ai.leap && foe && time >= ai.nextLeapAt) {
+      const d = Phaser.Math.Distance.Between(husk.x, husk.y, foe.x, foe.y);
+      if (d > 70 && d <= ALPHA_LEAP_MAX_RANGE) {
+        const tx = Phaser.Math.Clamp(foe.x, 30, this.arena.width - 30);
+        const ty = Phaser.Math.Clamp(foe.y, 30, this.arena.height - 30);
+        ai.leap = { phase: 'windup', at: time + ALPHA_LEAP_WINDUP_MS, fx: husk.x, fy: husk.y, tx, ty };
+        ai.tele ??= scene.add.graphics().setDepth(3);
+      } else {
+        ai.nextLeapAt = time + 600;
+      }
+    }
+    if (ai.leap) {
+      const L = ai.leap;
+      body.setVelocity(0, 0);
+      const g = ai.tele;
+      const leapR = hostile ? ALPHA_LEAP_RADIUS : splashOf(this.fighterOf(owner), ALPHA_LEAP_RADIUS);
+      if (L.phase === 'windup') {
+        const p = 1 - Phaser.Math.Clamp((L.at - time) / ALPHA_LEAP_WINDUP_MS, 0, 1);
+        if (g) SoulFx.drawLeapMark(g, this.col(hostile ? 'player' : owner), tones, L.tx, L.ty, leapR, p, time / 1000);
+        if (time >= L.at) {
+          L.phase = 'air';
+          L.at = time + ALPHA_LEAP_AIR_MS;
+          fx.wisps(husk.x, husk.y, 8, { speed: 110, size: 3, life: 420, rise: -20, depth: 5, tones });
+        }
+        return true;
+      }
+      const p = 1 - Phaser.Math.Clamp((L.at - time) / ALPHA_LEAP_AIR_MS, 0, 1);
+      if (g) SoulFx.drawLeapMark(g, this.col(hostile ? 'player' : owner), tones, L.tx, L.ty, leapR, 1, time / 1000);
+      const x = Phaser.Math.Linear(L.fx, L.tx, p);
+      const y = Phaser.Math.Linear(L.fy, L.ty, p) - Math.sin(p * Math.PI) * 70;
+      body.reset(x, y);
+      if (p < 1) return true;
+      // Landing.
+      body.reset(L.tx, L.ty);
+      ai.leap = null;
+      ai.tele?.clear();
+      ai.nextLeapAt = time + (ai.enraged ? ALPHA_LEAP_ENRAGED_MS : ALPHA_LEAP_INTERVAL_MS);
+      const dmg = Math.round(ALPHA_LEAP_DAMAGE * dmgMult * (ai.enraged ? 1.25 : 1));
+      for (const v of this.alphaVictims(owner, hostile, foe)) {
+        if (!v.active || v.hp <= 0) continue;
+        if (Phaser.Math.Distance.Between(L.tx, L.ty, v.x, v.y) > leapR) continue;
+        v.takeDamage(dmg);
+        if (!hostile && owner === 'player' && v !== this.arena.player) this.arena.recordMasteryStat('amalgamDamage', dmg);
+      }
+      fx.immolate(L.tx, L.ty, leapR * 0.8, { tones, wisps: 14, motes: 5, duration: 520 });
+      fx.ring(L.tx, L.ty, 12, leapR * 1.15, tones.glow, 460, 6, 6);
+      fx.stain(L.tx, L.ty, leapR * 0.6, 1, tones);
+      scene.cameras.main.shake(hostile ? 260 : 140, hostile ? 0.009 : 0.004);
+      return true;
+    }
+
+    // Bile cone.
+    if (foe && time >= ai.nextConeAt) {
+      ai.nextConeAt = time + (ai.enraged ? ALPHA_CONE_ENRAGED_MS : ALPHA_CONE_INTERVAL_MS);
+      const bullets = ai.enraged ? ALPHA_CONE_ENRAGED_BULLETS : ALPHA_CONE_BULLETS;
+      if (hostile && foe === this.arena.player) this.fireAlphaCone(husk, foe, true, true, 'player', 1, bullets);
+      else if (hostile) this.fireAlphaCone(husk, foe, false, false, 'player', 1, bullets);
+      else this.fireAlphaCone(husk, foe, false, false, owner, dmgMult, bullets);
+    }
+    return false;
+  }
+
+  /**
+   * Death Howl's payload. A loose Alpha drags your own dead up as grave zombies that hunt you
+   * (and feed your queue when you burn them down); a friendly one calls a plain Amalgam to your
+   * side. Neither waits on the three-body ceiling — the howl is the boss's, not yours.
+   */
+  private alphaHowlAdds(husk: Husk, owner: Owner, hostile: boolean, enraged: boolean): void {
+    const n = hostile ? ALPHA_HOWL_ADDS : 1;
+    for (let i = 0; i < n; i++) {
+      const ang = (i / n) * Math.PI * 2 + Math.random();
+      const x = Phaser.Math.Clamp(husk.x + Math.cos(ang) * 60, 20, this.arena.width - 20);
+      const y = Phaser.Math.Clamp(husk.y + Math.sin(ang) * 60, 20, this.arena.height - 20);
+      if (hostile) {
+        const pool = VARIANTS_BY_TIER[1];
+        const variant = pool.length && Math.random() < 0.5 ? pool[Math.floor(Math.random() * pool.length)] : BASIC_HUSK;
+        this.spawnGraveZombieAt('player', x, y, variant, enraged);
+      } else {
+        this.spawnAmalgam(owner, { maxHp: 30 }, { x, y, hp: 30, quiet: true });
+        this.fx(owner).soulRise(x, y + 8, 44, 560, 5, this.tonesOf(owner));
+      }
+    }
   }
 
   private updateAlpha(time: number, delta: number): void {
     const husk = this.alphaHusk;
-    if (this.alphaState !== 'hostile' || !husk) return;
+    const ai = this.alphaAi;
+    if (this.alphaState !== 'hostile' || !husk || !ai) return;
     if (!husk.active || husk.hp <= 0) return; // defeat handled by the event
-    const player = this.arena.player;
-    // Chase & bite the player.
-    husk.update([player], time, delta);
+    // It hunts you — unless Full Tilt has left your foe smelling of the grave.
+    const foe = this.tilted() ?? this.arena.player;
+    const prey = foe.active && foe.hp > 0 ? foe : null;
+    const busy = this.tickAlphaAi(ai, husk, 'player', true, prey, time);
+    if (!busy) husk.update(prey ? [prey] : [], time, delta);
 
-    // The thing itself: the same stitched mass as your own amalgams, turned on you.
+    // The thing itself: the same stitched creature as your own amalgams, turned on you.
     if (this.alphaBody) {
       const vel = (husk.body as Phaser.Physics.Arcade.Body).velocity;
       this.alphaBody.update(delta, {
         x: husk.x, y: husk.y, vx: vel.x, vy: vel.y,
         alpha: husk.alpha,
         pop: husk.scaleX / Math.max(0.01, husk.sizeMult),
-        aim: Math.atan2(player.y - husk.y, player.x - husk.x),
+        aim: prey ? Math.atan2(prey.y - husk.y, prey.x - husk.x) : null,
         tones: ANGERED_TONES,
         angered: true,
+        enraged: ai.enraged,
+        dashing: ai.leap?.phase === 'air',
+        windup: this.alphaWindup(ai, time),
       });
     }
 
     // Player projectiles can damage the loose alpha (kit-side overlap; it isn't in ArenaScene's groups).
+    // Mid-leap it is in the air and out of reach.
+    if (ai.leap?.phase === 'air') return;
     for (const go of this.arena.projectiles.getChildren()) {
       const p = go as Projectile;
       if (!p.active || !p.isFromPlayer) continue;
@@ -1891,16 +2226,31 @@ export class SoulKit {
         (p.body as Phaser.Physics.Arcade.Body).stop();
       }
     }
+  }
 
-    // Periodic green cone at the player → anti-heal on hit.
-    if (time >= this.alphaNextConeAt) {
-      this.alphaNextConeAt = time + ALPHA_CONE_INTERVAL_MS;
-      this.fireAlphaCone(husk, player, true, true);
+  /** The loose Alpha's health bar: a boss plate across the top, phase notches and all. */
+  private updateBossBar(): void {
+    const husk = this.alphaHusk;
+    const on = this.alphaState === 'hostile' && !!husk && husk.active && husk.hp > 0;
+    if (!on) {
+      this.bossBarGfx?.destroy(); this.bossBarGfx = null;
+      this.bossBarText?.destroy(); this.bossBarText = null;
+      return;
     }
+    const scene = this.arena.scene;
+    const g = this.bossBarGfx ??= scene.add.graphics().setDepth(20);
+    this.bossBarText ??= scene.add.text(scene.scale.width / 2, ALPHA_BOSS_BAR_Y - 14, 'ALPHA AMALGAM', {
+      fontSize: '12px', fontFamily: FONT_DISPLAY, color: '#ffb0b0', stroke: '#0a0410', strokeThickness: 4,
+    }).setOrigin(0.5, 1).setDepth(20.2);
+    const enraged = !!this.alphaAi?.enraged;
+    this.bossBarText.setColor(enraged ? '#ff5555' : '#ffb0b0');
+    SoulFx.drawBossBar(g, this.pcol, scene.scale.width / 2, ALPHA_BOSS_BAR_Y, 300, husk!.hp / husk!.maxHp,
+      ALPHA_HOWL_THRESHOLDS, enraged, scene.time.now / 1000);
   }
 
   private onAlphaDefeated(): void {
     const husk = this.alphaHusk;
+    const x = husk?.x ?? this.arena.player.x, y = husk?.y ?? this.arena.player.y;
     if (husk) {
       // Everything it was made of gets loose at once.
       this.pfx.immolate(husk.x, husk.y, 110, { tones: ANGERED_TONES, wisps: 22, motes: 8, duration: 760 });
@@ -1908,36 +2258,44 @@ export class SoulKit {
       this.arena.scene.cameras.main.shake(360, 0.009);
     }
     this.alphaBody?.collapse(); this.alphaBody = null;
+    this.alphaAi?.tele?.destroy(); this.alphaAi = null;
     this.alphaHusk = null;
     this.alphaState = 'defeated';
-    this.arena.showFloatingText(this.arena.player.x, this.arena.player.y - 50, '💀 ALPHA SLAIN — SOUL SCREECH UNLOCKED', '#cc88ff');
-    this.spawnFriendlyAlpha('player');
+    // The bounty: ten Lantern kills, and its corpse goes to the front of your queue. Arise raises
+    // it as your own Alpha, with every attack it just used on you.
+    this.creditKill('player', x, y, ALPHA_KILL_CREDIT);
+    this.pushCorpse('player', { maxHp: ALPHA_ALLY_HP, alpha: true });
   }
 
   /**
-   * The Alpha you beat (or Turned), joining you. Deliberately exempt from `SOUL_HUSK_CAP`: it is
-   * the payout for beating a 200 HP horror rather than something you can raise on demand, and it
-   * replaced a body that was already on the field. Turn passes `at` to keep it where it stood,
-   * at the health it had — and can hand an enemy's friendly Alpha to the npc side too.
+   * An Alpha fighting for you, raised from its corpse (or Turned / Grafted). It runs the same
+   * boss brain as the loose one — cone, Grave Leap, Death Howl, enrage — aimed at your foes.
+   * Deliberately exempt from `SOUL_HUSK_CAP`: it is the payout for a boss fight. Turn passes
+   * `at` to keep it where it stood, at the health it had — and can hand an enemy's Alpha over.
    */
-  private spawnFriendlyAlpha(owner: Owner, at?: { x: number; y: number; hp: number; legion?: boolean }): void {
+  private spawnFriendlyAlpha(owner: Owner, at?: { x: number; y: number; hp: number }): void {
     const scene = this.arena.scene;
     const caster = this.fighterOf(owner);
     const tones = this.tonesOf(owner);
     const ox = at ? at.x : caster.x + (Math.random() - 0.5) * 50;
     const oy = at ? at.y : caster.y + (Math.random() - 0.5) * 50;
-    const bonus = at?.legion ? LEGION_BONUS_HP : 0;
-    const husk = new Husk(scene, ox, oy, ALPHA_HP + bonus, ALPHA_SPEED, ALPHA_BITE_DMG, 1000, BASIC_HUSK);
+    const husk = new Husk(scene, ox, oy, ALPHA_ALLY_HP, Math.round(ALPHA_SPEED * SUMMON_SPEED_MULT), ALPHA_BITE_DMG, 1000, BASIC_HUSK);
     husk.sizeMult = 2.1; husk.applySizeMult();
     husk.world = this.huskWorld;
-    if (at) husk.hp = Phaser.Math.Clamp(Math.round(at.hp + bonus), 1, husk.maxHp);
+    if (at) husk.hp = Phaser.Math.Clamp(Math.round(at.hp), 1, husk.maxHp);
     husk.onBite = (dmg, target) => {
       target.takeDamage(dmg);
-      if (owner === 'player') this.arena.recordMasteryStat('amalgamDamage', dmg);
+      if (owner === 'player' && target !== this.arena.player) this.arena.recordMasteryStat('amalgamDamage', dmg);
     };
+    husk.on('damaged', (amount: number) => {
+      if (amount > 0 && husk.active) this.arena.spawnDamageNumber(husk.x, husk.y - 30, amount);
+    });
     this.fx(owner).soulRise(ox, oy + 8, 76, 780, 5, tones);
     this.fx(owner).bloom(ox, oy, 40, 11, 5, tones);
     const now = scene.time.now;
+    const ai = this.newAlphaAi(now);
+    // A turned Alpha that was already past a phase does not re-howl for it.
+    while (ai.howlsDone < ALPHA_HOWL_THRESHOLDS.length && husk.hp / husk.maxHp <= ALPHA_HOWL_THRESHOLDS[ai.howlsDone]) ai.howlsDone++;
     const rec: Amalgam = {
       husk, owner, waypoint: null,
       baseBiteDamage: ALPHA_BITE_DMG, dashBiteDamage: ALPHA_BITE_DMG,
@@ -1946,29 +2304,30 @@ export class SoulKit {
       meleeTickAccum: 0, carrionUntil: 0, nextTrailAt: 0,
       variant: BASIC_HUSK, angered: false,
       shroud: null, t: 0,
-      isAlpha: true, alphaNextConeAt: now + ALPHA_CONE_INTERVAL_MS,
+      isAlpha: true, alphaAi: ai,
     };
     husk.once('defeated', () => this.onAmalgamDefeated(rec));
     this.amalgams.push(rec);
-    if (at?.legion) this.applyCarrion(rec, now, false);
     if (owner === 'player' && !at) this.arena.recordMasteryStat('amalgamsSummoned', 1);
-    this.arena.showFloatingText(ox, oy - 46, '🧟 ALPHA JOINS YOU', '#cc88ff');
   }
 
-  private fireAlphaCone(from: Husk, target: Fighter, hitsCaster: boolean, antiHeal: boolean, owner: Owner = 'player', dmgMult = 1): void {
+  private fireAlphaCone(
+    from: Husk, target: Fighter, hitsCaster: boolean, antiHeal: boolean, owner: Owner = 'player',
+    dmgMult = 1, bullets = ALPHA_CONE_BULLETS,
+  ): void {
     const scene = this.arena.scene;
     const base = Math.atan2(target.y - from.y, target.x - from.x);
-    const spread = Phaser.Math.DegToRad(42);
+    const spread = Phaser.Math.DegToRad(bullets > ALPHA_CONE_BULLETS ? 54 : 42);
     // The retch that throws the cone — a bile-green muzzle at the alpha's mouth.
     this.pfx.muzzleWisp(from.x + Math.cos(base) * 18, from.y + Math.sin(base) * 18, base, 1.5, 7, ROT_TONES);
     this.pfx.ring(from.x, from.y, 8, 44, SOUL.rot, 320, 3, 6);
-    for (let i = 0; i < ALPHA_CONE_BULLETS; i++) {
-      const t = i / (ALPHA_CONE_BULLETS - 1);
+    for (let i = 0; i < bullets; i++) {
+      const t = i / (bullets - 1);
       const ang = base - spread + t * spread * 2;
       this.soulShots.push({
         gfx: scene.add.graphics().setDepth(7), x: from.x, y: from.y,
         vx: Math.cos(ang) * SOUL_SHOT_SPEED, vy: Math.sin(ang) * SOUL_SHOT_SPEED,
-        damage: Math.round(ALPHA_CONE_DAMAGE * dmgMult), owner, hitsCaster, antiHeal,
+        damage: Math.round(ALPHA_CONE_DAMAGE * dmgMult), owner, hitsCaster, antiHeal, source: from,
         tones: ROT_TONES, t: Math.random() * 6,
         expiresAt: scene.time.now + SOUL_SHOT_LIFETIME_MS,
       });
@@ -1981,13 +2340,14 @@ export class SoulKit {
     const scene = this.arena.scene;
     const player = this.arena.player;
     // 25 AoE damage to enemies around you.
-    this.dealSoulAoe(player.x, player.y, SOUL_SCREECH_RADIUS, SOUL_SCREECH_DAMAGE, 'player');
+    const r = splashOf(player, SOUL_SCREECH_RADIUS);
+    this.dealSoulAoe(player.x, player.y, r, SOUL_SCREECH_DAMAGE, 'player');
     this.playerAvatar?.play('flex');
-    this.pfx.shriek(player.x, player.y, SOUL_SCREECH_RADIUS, 700, 9, this.tonesOf('player'));
+    this.pfx.shriek(player.x, player.y, r, 700, 9, this.tonesOf('player'));
     this.pfx.wisps(player.x, player.y, 14, {
-      speed: SOUL_SCREECH_RADIUS * 1.6, size: 3.4, life: 640, rise: -50, depth: 8, tones: this.tonesOf('player'),
+      speed: r * 1.6, size: 3.4, life: 640, rise: -50, depth: 8, tones: this.tonesOf('player'),
     });
-    this.pfx.motes(player.x, player.y, 7, SOUL_SCREECH_RADIUS * 0.8, 7, this.tonesOf('player'));
+    this.pfx.motes(player.x, player.y, 7, r * 0.8, 7, this.tonesOf('player'));
     scene.cameras.main.shake(180, 0.005);
     // Heal nearby allies for 50% of the HP you're missing this round; overheal becomes weak HP.
     const missing = Math.max(0, player.maxHp - player.hp);
@@ -1996,24 +2356,12 @@ export class SoulKit {
       this.healAllyWithOverheal(player, healAmt);
       for (const a of this.amalgams) {
         if (a.owner !== 'player' || !a.husk.active || a.husk.hp <= 0) continue;
-        if (Phaser.Math.Distance.Between(player.x, player.y, a.husk.x, a.husk.y) <= SOUL_SCREECH_RADIUS) {
+        if (Phaser.Math.Distance.Between(player.x, player.y, a.husk.x, a.husk.y) <= r) {
           this.healAllyWithOverheal(a.husk, healAmt);
         }
       }
     }
     this.arena.showFloatingText(player.x, player.y - 46, '👻 SOUL SCREECH', '#cc88ff');
-  }
-
-  /** The friendly alpha keeps its powerful cone blast, aimed at the opposing fighter. */
-  private updateAlphaAllies(time: number): void {
-    for (const rec of this.amalgams) {
-      if (!rec.isAlpha || !rec.husk.active || rec.husk.hp <= 0) continue;
-      if (time < (rec.alphaNextConeAt ?? 0)) continue;
-      rec.alphaNextConeAt = time + ALPHA_CONE_INTERVAL_MS;
-      if (this.arena.isInvasion) continue;
-      const foe = rec.owner === 'player' ? this.arena.npc : this.arena.player;
-      if (foe.active && foe.hp > 0) this.fireAlphaCone(rec.husk, foe, false, false, rec.owner, graftDamageMult(rec));
-    }
   }
 
   private healAllyWithOverheal(f: Fighter, amount: number): void {
@@ -2025,12 +2373,13 @@ export class SoulKit {
 
   /** Blaster variant: friendly amalgams hit foes, hostile grave zombies hit the given targets directly. */
   private emitBlast(x: number, y: number, dmg: number, targets: Fighter[], owner: Owner): void {
-    this.fx(owner).immolate(x, y, BLASTER_BOOM_RADIUS * 0.7, {
+    const r = splashOf(this.fighterOf(owner), BLASTER_BOOM_RADIUS);
+    this.fx(owner).immolate(x, y, r * 0.7, {
       tones: TORMENT_TONES, wisps: 12, motes: 4, duration: 460,
     });
     this.arena.scene.cameras.main.shake(120, 0.004);
     for (const t of targets) {
-      if (t.active && t.hp > 0 && Phaser.Math.Distance.Between(x, y, t.x, t.y) <= BLASTER_BOOM_RADIUS) t.takeDamage(dmg);
+      if (t.active && t.hp > 0 && Phaser.Math.Distance.Between(x, y, t.x, t.y) <= r) t.takeDamage(dmg);
     }
   }
 
@@ -2057,11 +2406,7 @@ export class SoulKit {
   }
 
   private spawnGraveZombie(grave: Grave): void {
-    const scene = this.arena.scene;
     const ang = Math.random() * Math.PI * 2;
-    const ox = grave.x + Math.cos(ang) * 20;
-    const oy = grave.y + Math.sin(ang) * 20;
-
     // Base R raises plain bodies and nothing else. Restless Ground (R+) makes every one of them
     // an elemental variant, at exactly the tier the plot has been built up to.
     let variant: HuskVariantDef = BASIC_HUSK;
@@ -2070,7 +2415,15 @@ export class SoulKit {
       variant = pool[Math.floor(Math.random() * pool.length)];
     }
     // The top of the graveyard ladder raises them angry as well as branded.
-    const angered = grave.tier >= 3;
+    this.spawnGraveZombieAt(grave.owner, grave.x + Math.cos(ang) * 20, grave.y + Math.sin(ang) * 20, variant, grave.tier >= 3);
+  }
+
+  /**
+   * A zombie that hunts `owner` — out of a grave, or dragged up by a loose Alpha's Death Howl.
+   * Its max HP is exactly what its corpse carries into Arise.
+   */
+  private spawnGraveZombieAt(owner: Owner, ox: number, oy: number, variant: HuskVariantDef, angered: boolean): void {
+    const scene = this.arena.scene;
     const hpMult = variant.hpMult * (angered ? ANGERED_HP_MULT : 1);
     const speedMult = variant.speedMult * (angered ? ANGERED_SPEED_MULT : 1);
     const hp = Math.max(1, Math.round(GRAVE_ZOMBIE_HP * hpMult));
@@ -2082,12 +2435,12 @@ export class SoulKit {
     husk.onBite = (dmg, target) => target.takeDamage(dmg);
 
     const auraGfx = angered ? scene.add.graphics().setDepth(4) : null;
-    const rec: GraveZombie = { husk, owner: grave.owner, variant, angered, auraGfx, t: Math.random() * 10 };
+    const rec: GraveZombie = { husk, owner, variant, angered, auraGfx, t: Math.random() * 10 };
     husk.once('defeated', () => this.onGraveZombieDefeated(rec));
     this.graveZombies.push(rec);
     // Clawing its way out: the plot opens and the thing is standing in the column of light.
-    const fx = this.fx(grave.owner);
-    fx.soulRise(ox, oy + 8, angered ? 54 : 40, 560, 4, angered ? ANGERED_TONES : this.tonesOf(grave.owner));
+    const fx = this.fx(owner);
+    fx.soulRise(ox, oy + 8, angered ? 54 : 40, 560, 4, angered ? ANGERED_TONES : this.tonesOf(owner));
   }
 
   private updateGraveZombies(time: number, delta: number): void {
@@ -2104,7 +2457,8 @@ export class SoulKit {
         rec.auraGfx.clear();
         SoulFx.drawAngeredAura(rec.auraGfx, this.col(rec.owner), husk.x, husk.y, 16 * husk.sizeMult, rec.t);
       }
-      const targetFighter = rec.owner === 'player' ? this.arena.player : this.arena.npc;
+      // A grave zombie hunts its raiser — unless Full Tilt has given every husk a better target.
+      const targetFighter = this.tilted() ?? (rec.owner === 'player' ? this.arena.player : this.arena.npc);
       husk.update(targetFighter.active && targetFighter.hp > 0 ? [targetFighter] : [], time, delta);
     }
   }
@@ -2175,9 +2529,11 @@ export class SoulKit {
       SoulFx.drawShot(s.gfx, this.col(s.owner), s.tones, s.x, s.y, Math.atan2(s.vy, s.vx), SOUL_SHOT_RADIUS, s.t);
       if (s.x < 0 || s.x > W || s.y < 0 || s.y > H) { s.gfx.destroy(); this.soulShots.splice(i, 1); continue; }
 
-      const targets = s.hitsCaster ? [this.fighterOf(s.owner)] : this.foesOf(s.owner);
+      // A hostile shot hits whoever its thrower hunts: the raiser, or the half-turned under Full Tilt.
+      const targets = s.hitsCaster ? [this.tilted() ?? this.fighterOf(s.owner)] : this.foesOf(s.owner);
       let hit = false;
       for (const t of targets) {
+        if (t === s.source) continue;
         if (t.active && t.hp > 0 && Phaser.Math.Distance.Between(s.x, s.y, t.x, t.y) <= SOUL_SHOT_RADIUS + 16) {
           t.takeDamage(s.damage);
           this.arena.spawnHitFlash(t.x, t.y, this.col(s.owner)(0x9944cc));
@@ -2229,14 +2585,15 @@ export class SoulKit {
 
   private spawnDecayCloud(owner: Owner, x: number, y: number): void {
     const scene = this.arena.scene;
+    const radius = splashOf(this.fighterOf(owner), DECAY_RADIUS);
     this.decayClouds.push({
       sprite: scene.add.graphics().setDepth(2),
-      x, y, radius: DECAY_RADIUS, owner,
+      x, y, radius, owner,
       expiresAt: scene.time.now + DECAY_LIFETIME_MS, tickAccum: 0,
       t: Math.random() * 10,
     });
     this.fx(owner).wisps(x, y, 7, { speed: 70, size: 3.2, life: 700, rise: -30, depth: 6, tones: ROT_TONES });
-    this.fx(owner).ring(x, y, 8, DECAY_RADIUS, SOUL.rot, 520, 3.5, 4);
+    this.fx(owner).ring(x, y, 8, radius, SOUL.rot, 520, 3.5, 4);
     this.arena.showFloatingText(x, y - 22, '☠️ DECAY', '#66cc55');
   }
 
@@ -2268,13 +2625,13 @@ export class SoulKit {
 
       for (const f of this.foesOf(c.owner)) {
         if (Phaser.Math.Distance.Between(c.x, c.y, f.x, f.y) <= c.radius) {
-          f.takeDamage(DECAY_DPS);
+          f.takeDamage(DECAY_DPS, { dot: true });
           this.arena.spawnHitFlash(f.x, f.y, this.col(c.owner)(0x33cc44));
         }
       }
       for (const gz of this.graveZombies) {
         if (gz.owner !== c.owner || !gz.husk.active || gz.husk.hp <= 0) continue;
-        if (Phaser.Math.Distance.Between(c.x, c.y, gz.husk.x, gz.husk.y) <= c.radius) gz.husk.takeDamage(DECAY_DPS);
+        if (Phaser.Math.Distance.Between(c.x, c.y, gz.husk.x, gz.husk.y) <= c.radius) gz.husk.takeDamage(DECAY_DPS, { dot: true });
       }
       for (const rec of this.amalgams) {
         if (rec.owner !== c.owner || !rec.husk.active || rec.husk.hp <= 0) continue;
@@ -2356,9 +2713,12 @@ export class SoulKit {
       }
       icon.setTexture(huskTextureKey(corpse.variant ?? BASIC_HUSK)).setAlpha(1);
       if (corpse.prince) icon.setTint(PRINCE_ICON_TINT);
+      else if (corpse.alpha) icon.setTint(0x66ee77);
       else if (corpse.angered) icon.setTint(0xff4444);
       else icon.clearTint();
+      icon.setScale(corpse.alpha ? 0.55 : 0.42);
     }
+    this.updateCorpseTip(queue);
     // Bodies standing, against the cap — turns red at the ceiling, which is when Arise refuses.
     const bodies = this.huskCount('player');
     // Corpse Prince: while he is away, how long until he is back in the queue.
@@ -2374,6 +2734,53 @@ export class SoulKit {
     }
     this.hudKills?.setText(label).setColor(this.ascended.player ? '#ffe07a' : '#ccaaff');
     this.drawHudPlate(queue, bodies >= SOUL_HUSK_CAP);
+  }
+
+  /** What a queued corpse is, in a line: its name, element, tier and the HP it will rise with. */
+  private describeCorpse(c: Corpse): { title: string; detail: string; color: string } {
+    if (c.prince) return { title: 'The Corpse Prince', detail: `${c.maxHp} HP · sword and lunge · returns 12s after he falls`, color: '#ffd24a' };
+    if (c.alpha) return { title: 'Alpha Amalgam', detail: `${c.maxHp} HP · bile cone, Grave Leap, Death Howl · ignores the body cap`, color: '#77ee88' };
+    const v = c.variant;
+    // "Fire Husk II" → "Fire": the element, without the husk noun or the tier numeral.
+    const element = v ? v.name.replace(/\s+Husk\b.*$/, '').replace(/\s+[IVX]+$/, '') : '';
+    const elem = v ? `${v.emoji ? `${v.emoji} ` : ''}${element}` : 'Plain';
+    const tier = v ? `${element} element · Tier ${v.tier ?? 1}` : 'No element';
+    const title = `${elem} corpse${c.angered ? ' — Angered' : ''}`;
+    return { title, detail: `${tier} · ${c.maxHp} HP`, color: c.angered ? '#ff7777' : v ? '#ddccff' : '#bbaacc' };
+  }
+
+  /** Hovering a coffin in the queue shows what is lying in it. */
+  private updateCorpseTip(queue: Corpse[]): void {
+    const scene = this.arena.scene;
+    const p = scene.input.activePointer;
+    const px = p.worldX, py = p.worldY;
+    let hover = -1;
+    for (let i = 0; i < this.hudIcons.length; i++) {
+      const ic = this.hudIcons[i];
+      if (Math.abs(px - ic.x) <= 12 && Math.abs(py - ic.y) <= 15) { hover = i; break; }
+    }
+    const corpse = hover >= 0 ? queue[hover] : undefined;
+    if (!corpse) {
+      this.hudTip?.setVisible(false);
+      this.hudTipGfx?.clear();
+      return;
+    }
+    const info = this.describeCorpse(corpse);
+    const tip = this.hudTip ??= scene.add.text(0, 0, '', {
+      fontSize: '11px', fontFamily: FONT_DISPLAY, color: '#ddccff', align: 'center',
+      stroke: '#0a0410', strokeThickness: 3, lineSpacing: 2,
+    }).setOrigin(0.5, 0).setDepth(21);
+    const gfx = this.hudTipGfx ??= scene.add.graphics().setDepth(20.8);
+    const ic = this.hudIcons[hover];
+    tip.setText(`${info.title}\n${info.detail}`).setColor(info.color).setVisible(true);
+    tip.setPosition(Phaser.Math.Clamp(ic.x, tip.width / 2 + 8, scene.scale.width - tip.width / 2 - 8), HUD_Y + 20);
+    gfx.clear();
+    const w = tip.width + 14, h = tip.height + 8;
+    gfx.fillStyle(0x0d0616, 0.94);
+    gfx.fillRoundedRect(tip.x - w / 2, tip.y - 4, w, h, 5);
+    gfx.lineStyle(1.5, corpse.alpha ? SOUL.rot : corpse.prince ? SOUL.gold : corpse.angered ? SOUL.blood : SOUL.orchid, 0.9);
+    gfx.strokeRoundedRect(tip.x - w / 2, tip.y - 4, w, h, 5);
+    gfx.fillTriangle(ic.x - 5, tip.y - 4, ic.x + 5, tip.y - 4, ic.x, tip.y - 10);
   }
 
   /**
@@ -2448,7 +2855,7 @@ export class SoulKit {
         g.lineTo(sx - hw + inset, sh);
         g.closePath();
       };
-      const glowCol = corpse?.prince ? SOUL.gold : corpse?.angered ? SOUL.blood : gold ? SOUL.gold : SOUL.orchid;
+      const glowCol = corpse?.prince ? SOUL.gold : corpse?.alpha ? SOUL.rot : corpse?.angered ? SOUL.blood : gold ? SOUL.gold : SOUL.orchid;
       coffin(0);
       g.fillStyle(0x07030c, 1);
       g.fillPath();

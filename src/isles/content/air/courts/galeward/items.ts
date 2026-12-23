@@ -316,7 +316,7 @@ const flyingfishPie: ItemScriptFactory = (ctx) => {
 
 export const GALEWARD_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_WINDSOCK, name: 'Windsock Pin', emoji: '🎏', kind: 'charm', price: 280, isle: ISLE,
+    id: CHARM_WINDSOCK, name: 'Windsock Pin', emoji: '🎏', kind: 'item', price: 280, isle: ISLE,
     flavor: 'A windsock the length of a thumb, sewn by Tilly\'s mother for children learning to read the weather. It is never wrong.',
     script: CHARM_WINDSOCK,
     scriptText: [
@@ -325,7 +325,7 @@ export const GALEWARD_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_SPOOL, name: 'Glass Spool', emoji: '🪁', kind: 'charm', price: 420, isle: ISLE,
+    id: CHARM_SPOOL, name: 'Glass Spool', emoji: '🪁', kind: 'item', price: 420, isle: ISLE,
     flavor: 'Fighting-kite line on a horn spool, rubbed with ground glass and rice glue. Oriel\'s recipe. Wear gloves.',
     script: CHARM_SPOOL,
     scriptText: [
@@ -334,7 +334,7 @@ export const GALEWARD_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_SAILBEAD, name: 'Millsail Bead', emoji: '🌀', kind: 'charm', price: 560, isle: ISLE,
+    id: CHARM_SAILBEAD, name: 'Millsail Bead', emoji: '🌀', kind: 'item', price: 560, isle: ISLE,
     flavor: 'A pearwood bead carved as a mill cap, four sails pinned to it. The millers\' children spin them for luck.',
     effect: { maxHp: 6 },
     script: CHARM_SAILBEAD,
@@ -344,7 +344,7 @@ export const GALEWARD_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_BOTTLE, name: 'Spare Breath', emoji: '🍾', kind: 'charm', price: 760, isle: ISLE,
+    id: CHARM_BOTTLE, name: 'Spare Breath', emoji: '🍾', kind: 'item', price: 760, isle: ISLE,
     flavor: 'A breath-bottle from the toll, cork and all — empty. Hesper says the cheapest air in Galeward is the air you keep.',
     effect: { damageTakenMult: 0.97 },
     script: CHARM_BOTTLE,

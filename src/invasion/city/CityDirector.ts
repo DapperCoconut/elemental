@@ -191,8 +191,7 @@ export class CityDirector {
     if (!loadout) { done(); return; }
     const cards = rollDraft({
       loadout,
-      mutationTaken: (id) => this.mutations.has(id),
-      mutationStarred: (id) => this.mutations.isStarred(id),
+      mutations: this.mutations.owned,
       relics: this.relics,
     });
     if (cards.length === 0) { done(); return; }
@@ -226,8 +225,8 @@ export class CityDirector {
         loadout.addUpgrade(card.id);
         say(`⬆️ ${card.title}`, '#ffd46a');
         break;
-      case 'perk':
-        loadout.addPerk(card.id);
+      case 'focus':
+        loadout.setFocus(card.id);
         say(`${card.emoji} ${card.title}`, '#88ee99');
         break;
       case 'mastery':
@@ -239,8 +238,8 @@ export class CityDirector {
         say(`${card.emoji} ${card.title}`, '#c9a0ff');
         break;
       case 'mutation': {
-        const starred = this.mutations.take(card.id);
-        say(`🧬 ${starred ? '★ ' : ''}${mutationName(card.id).toUpperCase()} — YOU MUTATE`, '#ff7788');
+        this.mutations.take(card.id);
+        say(`🧬 ${mutationName(card.id).toUpperCase()} — YOU MUTATE`, '#ff7788');
         break;
       }
       case 'item':
@@ -291,7 +290,7 @@ export class CityDirector {
       mhp: this.core?.maxHp ?? 0,
       ln: [...this.lanes],
       b: this.companions.snapshot(),
-      cu: this.mutations.active.map(({ id, starred }) => (starred ? `*${id}` : id)),
+      cu: this.mutations.active,
     };
   }
 
@@ -310,6 +309,11 @@ export class CityDirector {
   onWaveBegan(): void { this.relics.onWaveBegan(); }
 
   get isPlayerDowned(): boolean { return this.companions.isPlayerDowned; }
+
+  /** The bots in the room on screen, standing or downed (Wood's allies). */
+  companionsHere(): Fighter[] {
+    return this.companions.list.filter((c) => c.active && c.roomIndex === this.map.currentRoom);
+  }
 
   destroy(): void {
     this.draft.close();

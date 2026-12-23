@@ -1,7 +1,6 @@
 // Replays a remote peer's mastery casts on the local replica of their fighter (online play).
 
 import { OnlineKit } from '../../network/OnlineKit';
-import { ShadowKit } from '../../elements/kits/ShadowKit';
 import { ARK_ID } from '../../elements/kits/PassionKit';
 import type { ArenaScene } from '../ArenaScene';
 import type { TimeKit } from '../../elements/kits/TimeKit';
@@ -13,9 +12,9 @@ export function replayNpcMastery(arena: ArenaScene, enhId: string, tx: number, t
     if (arena.npcElement.id === 'myth') arena.mythKit.replayNet(enhId, tx, ty);
     return;
   }
-  // Shadow: which trap the remote shadow's last (or next) R planted — see ShadowKit.trapKindFor.
-  if (enhId.startsWith('shadow-trap:')) {
-    arena.shadowKit.noteNpcTrapKind(enhId.slice('shadow-trap:'.length), tx, ty);
+  // Ice: Crackshot's cracks and misses, and climbing onto / dropping off a piton.
+  if (enhId.startsWith('icx-')) {
+    if (arena.npcElement.id === 'ice') arena.iceKit.replayNet(enhId);
     return;
   }
   // Tempest Mastery: Gale Uppercut runs off the kit's own clock.
@@ -41,12 +40,6 @@ export function replayNpcMastery(arena: ArenaScene, enhId: string, tx: number, t
   // Dream: surfacing from a dream and pulling a leech never touch a cooldown.
   if (enhId.startsWith('dream-')) {
     if (arena.npcElement.id === 'dream') arena.dreamKit.replayNet(enhId);
-    return;
-  }
-  // Wood: the arc flip, the re-carve, the brew's boil and spill, sprout deaths and apples — the
-  // events only the owner's sim decides; an index rides in the id.
-  if (enhId.startsWith('wood-')) {
-    if (arena.npcElement.id === 'gluttony') arena.gluttonyKit.replayNet(enhId);
     return;
   }
   // Venom: surfacing from Burrow, pulling the bomb out and bursting it are presses, not casts.
@@ -110,11 +103,6 @@ export function replayNpcMastery(arena: ArenaScene, enhId: string, tx: number, t
   // Ink: peels, pops, slams, crushes, the hand and the item-get — the owner's sim names them.
   if (enhId.startsWith('ink-')) {
     if (arena.npcElement.id === 'ink') arena.inkKit.replayNet(enhId);
-    return;
-  }
-  // Wax Mastery: the smoker is held, not cast, and the Honey Shell cracks and sets on the owner's sim.
-  if (enhId === 'wax-smoke-out' || enhId === 'wax-smoke-end' || enhId === 'wax-honey-pop' || enhId === 'wax-honey-up') {
-    if (arena.npcElement.id === 'wax') arena.waxKit.replayNet(enhId, tx, ty);
     return;
   }
   // Marrow Mastery: Brainstem is taken and let go of off the kit's own clock; the cell rides in the id.
@@ -181,18 +169,17 @@ export function replayNpcMastery(arena: ArenaScene, enhId: string, tx: number, t
     if (arena.npcElement.id === 'passion') arena.passionKit.replayNpcUpgradeAct(enhId, tx, ty);
     return;
   }
+  // Water: Tide Split is a recast of a wave already out, so it never touches a cooldown.
+  if (enhId.startsWith('wtr-')) {
+    if (arena.npcElement.id === 'water') arena.waterKit.replayNet(enhId);
+    return;
+  }
   switch (enhId) {
-    case 'starfall':
-      if (arena.npcElement.id === 'gravity') arena.gravityKit.doNpcStarfall(tx, ty);
-      break;
     case 'beastling':
       if (arena.npcElement.id === 'hunt') arena.huntKit.doNpcBeastling();
       break;
     case 'heatwave':
       if (arena.npcElement.id === 'fire') arena.fireKit.doNpcHeatwave(tx, ty);
-      break;
-    case 'kinetic-bomb':
-      if (arena.npcElement.id === 'electricity') arena.electricityKit.doNpcKineticBomb(tx, ty);
       break;
     case 'siphon':
       if (arena.npcElement.id === 'water') arena.waterKit.doNpcSiphon(tx, ty);
@@ -218,28 +205,13 @@ export function replayNpcMastery(arena: ArenaScene, enhId: string, tx: number, t
     case 'give-life':
       if (arena.npcElement.id === 'clay') arena.clayKit.doNpcGiveLife(tx, ty);
       break;
-    case 'wax-rule-beetanica':
-      if (arena.npcElement.id === 'wax') arena.waxKit.doNpcRuleBeetanica();
-      break;
-    case 'wax-detonate':
-      if (arena.npcElement.id === 'wax') arena.waxKit.doNpcDetonate(false);
-      break;
-    case 'wax-detonate-self':
-      if (arena.npcElement.id === 'wax') arena.waxKit.doNpcDetonate(true);
-      break;
     // Paint Mastery — Yin-Yang travels as its own `pnt` message (what was painted where), so
     // there is nothing to replay here.
-    case 'shadow-beacon':
-      if (arena.npcElement.id === 'shadow') arena.shadowKit.doNpcShadowBeacon(tx, ty);
-      break;
     case 'curling-bomb':
       if (arena.npcElement.id === 'ice') arena.iceKit.doNpcCurlingBomb(tx, ty);
       break;
     case 'crystal-shredder':
       if (arena.npcElement.id === 'crystal') arena.crystalKit.doNpcShredder(tx, ty);
-      break;
-    case 'dust-screen':
-      if (arena.npcElement.id === 'earth') arena.earthKit.doNpcDustScreen(tx, ty);
       break;
     // Death: the window is entirely about the caster's own body and clock, so the replay only
     // has to open the same eight seconds on the replica — there is no aim to carry.
@@ -250,10 +222,6 @@ export function replayNpcMastery(arena: ArenaScene, enhId: string, tx: number, t
     // here — the key itself arrives as `k:'premove'`, and this sim is the one that arms it.
     case 'pre-move':
       if (arena.npcElement.id === 'psychic') arena.psychicKit.doNpcPremoveCast();
-      break;
-    // Depths: the kraken is placed at a point, so the aim is the whole of the replay.
-    case 'release-the-kraken':
-      if (arena.npcElement.id === 'depths') arena.depthsKit.doNpcKraken(tx, ty);
       break;
     case 'turret':
       if (arena.npcElement.id === 'oil') arena.oilKit.doNpcTurret(tx, ty);
@@ -301,9 +269,6 @@ export function replayNpcMastery(arena: ArenaScene, enhId: string, tx: number, t
       break;
     case 'killer-kebab':
       if (arena.npcElement.id === 'light') arena.lightKit.doNpcKillerKebab();
-      break;
-    case 'mortar-command':
-      if (arena.npcElement.id === 'creation') arena.creationKit.doNpcMortarCommand(tx, ty);
       break;
     case 'unstable-orbital':
       if (arena.npcElement.id === 'plasma') arena.plasmaKit.doNpcUnstableOrbital();

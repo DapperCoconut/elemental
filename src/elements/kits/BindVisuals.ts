@@ -1611,12 +1611,12 @@ export function favourBeads(
 /** Bind's one-shot effects. Everything sustained is painted per-frame by the kit instead. */
 export class BindFx extends FxBase {
   /** A shard bursting: the gold coming apart and the eye inside it opening as it goes. */
-  shardBurst(x: number, y: number, turned: boolean, depth = 16): void {
+  shardBurst(x: number, y: number, turned: boolean, depth = 16, k = 1): void {
     const seed = Math.random() * 999;
     this.anim(depth, 380, (g, t) => {
       const e = easeOut(t);
       g.lineStyle(2.6 * (1 - t) + 0.4, this.tint(turned ? BND.wrath : BND.gold), (1 - t) * 0.9);
-      g.strokeCircle(x, y, 6 + e * 26);
+      g.strokeCircle(x, y, (6 + e * 26) * k);
       for (let i = 0; i < 6; i++) {
         const a = jitter(seed, i) * TAU;
         const d = e * (10 + jitter(seed, 10 + i) * 18);

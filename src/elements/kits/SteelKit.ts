@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import type { Projectile } from '../../combat/Projectile';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
@@ -880,16 +880,17 @@ export class SteelKit implements KitModule {
       if (!boom) { keep.push(r); continue; }
       const gx = r.x;
       const gy = r.y + lift;
-      this.booms.push({ x: gx, y: gy, r: ROCKET_R, born: now, ms: 380, big: true });
+      const blastR = splashOf(this.fighter(r.owner), ROCKET_R);
+      this.booms.push({ x: gx, y: gy, r: blastR, born: now, ms: 380, big: true });
       this.sfx(r.owner, 'explosion-medium', gx, 1.2, 0.45);
       for (const e of this.targetsOf(r.owner)) {
-        if (Math.hypot(e.x - gx, e.y - gy) > ROCKET_R + this.bodyR(e) * 0.5) continue;
+        if (Math.hypot(e.x - gx, e.y - gy) > blastR + this.bodyR(e) * 0.5) continue;
         this.hurt(r.owner, e, ROCKET_DMG * (r.mult ?? 1), gx, gy);
       }
       if (!this.api.isInvasion) {
         for (const t of [...this.turrets]) {
           if (t.owner === r.owner || t.state === 'crate') continue;
-          if (Math.hypot(t.x - gx, t.y - gy) < ROCKET_R + this.stats(t).r) this.damageTurret(t, ROCKET_DMG * (r.mult ?? 1));
+          if (Math.hypot(t.x - gx, t.y - gy) < blastR + this.stats(t).r) this.damageTurret(t, ROCKET_DMG * (r.mult ?? 1));
         }
       }
     }

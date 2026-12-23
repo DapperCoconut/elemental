@@ -106,6 +106,8 @@ export function addSectionLabel(scene: Phaser.Scene, opts: {
     }
   }
 
+  // Callers keep only the label, so its rules go when it does.
+  label.once('destroy', () => { if (g.active) g.destroy(); });
   return label;
 }
 

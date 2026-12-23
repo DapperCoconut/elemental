@@ -209,13 +209,13 @@ export const SEPULCHRE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-tithe-weight', name: 'Tithe Weight', emoji: '🪨', kind: 'charm', isle: 'earth', sell: 260,
+    id: 'charm-tithe-weight', name: 'Tithe Weight', emoji: '🪨', kind: 'item', isle: 'earth', sell: 260,
     flavor: 'A cut weight on a leather strap, from the shaft landing. It has measured a great many households short.',
     script: 'charm-tithe-weight',
     scriptText: ['Each hit taken drops a stone in (max 4, −4% speed each). Your next hit throws them all: +5 damage per stone.'],
   },
   {
-    id: 'charm-turnkey-ring', name: 'The Turnkey\'s Ring', emoji: '🗝️', kind: 'charm', isle: 'earth', sell: 280,
+    id: 'charm-turnkey-ring', name: 'The Turnkey\'s Ring', emoji: '🗝️', kind: 'item', isle: 'earth', sell: 280,
     flavor: 'Six keys, worn smooth, and a seventh that fits no lock in the hold. Agathe never said what it was for.',
     script: 'charm-turnkey-ring', effect: { shieldHp: 6 },
     scriptText: ['Every 10s, the next hit on you is locked away (healed back, max 15) and released on the foe 3s later.'],

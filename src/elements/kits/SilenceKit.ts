@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter, DamageOpts } from '../../entities/Fighter';
+import { Fighter, DamageOpts, splashOf } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
 import { BaseAvatar } from './ElementVisuals';
@@ -722,7 +722,7 @@ export class SilenceKit implements KitModule {
     const wall = Date.now();
     for (const t of this.targetsOf(owner)) {
       if (!this.owns(t)) continue;
-      if (Math.hypot(t.x - z.x, t.y - z.y) > SANCT_R + this.bodyR(t) * 0.5) continue;
+      if (Math.hypot(t.x - z.x, t.y - z.y) > splashOf(this.fighter(owner), SANCT_R) + this.bodyR(t) * 0.5) continue;
       t.silencedUntil = Math.max(t.silencedUntil, wall + SILENCE_TICK_MS);
     }
   }
@@ -872,9 +872,10 @@ export class SilenceKit implements KitModule {
 
       if (s.sanct) {
         const age = now - s.sanct.born;
+        const sanctR = splashOf(f, SANCT_R);
         const life = Math.min(1, (SANCT_MS - age) / 500);
-        drawSanctuary(gg, col, s.sanct.x, s.sanct.y, SANCT_R, t, age / 1000, life, s.sanct.seed, flat);
-        if (life > 0.15) zones.push({ x: s.sanct.x, y: s.sanct.y, r: SANCT_R * Math.min(1, age / 250) });
+        drawSanctuary(gg, col, s.sanct.x, s.sanct.y, sanctR, t, age / 1000, life, s.sanct.seed, flat);
+        if (life > 0.15) zones.push({ x: s.sanct.x, y: s.sanct.y, r: sanctR * Math.min(1, age / 250) });
       }
 
       for (const l of s.streaks) drawDashStreak(ag, col, l.x1, l.y1, l.x2, l.y2, 1 - (now - l.born) / 240);

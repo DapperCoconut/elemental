@@ -110,18 +110,18 @@ const WORLD_BOSSES: Record<string, WorldBossDef> = {
 
 export function getWorldBossDef(worldId: string): WorldBossDef | undefined {
   if (worldId === AMALGAM_WORLD_ID) return AMALGAM_BOSS;
-  return WORLD_BOSSES[worldId] ?? extraBossResolver?.(worldId);
+  return WORLD_BOSSES[worldId] ?? extraBossResolvers.map((f) => f(worldId)).find((d) => d);
 }
 
 /**
- * The Ten Isles' princes and monarchs (`isle:<id>`) live in their own registry and register a
- * resolver here, rather than this file importing campaign content. Deliberately not part of
+ * The Ten Isles' princes and monarchs (`isle:<id>`) and Legends' last boss live in their own modules and
+ * register a resolver here, rather than this file importing campaign content. Deliberately not part of
  * `getAllWorldBossDefs()` — the Amalgam steals from the old Sovereigns only.
  */
-let extraBossResolver: ((worldId: string) => WorldBossDef | undefined) | null = null;
+const extraBossResolvers: ((worldId: string) => WorldBossDef | undefined)[] = [];
 
 export function registerBossResolver(fn: (worldId: string) => WorldBossDef | undefined): void {
-  extraBossResolver = fn;
+  extraBossResolvers.push(fn);
 }
 
 /**

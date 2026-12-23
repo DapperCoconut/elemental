@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { blockOutOfCircles } from './CircleBlock';
 import { CastContext } from '../Ability';
 import { Projectile } from '../../combat/Projectile';
@@ -1186,9 +1186,10 @@ export class GrowthKit {
       if (Phaser.Math.Distance.Between(pal.x, pal.y, s.x, s.y) > sr + this.palRadius(pal)) continue;
 
       const dmg = Math.round((8 + 4 * tier) * this.dmgBoost('player'));
+      const blastR = splashOf(this.fighterOf('player'), PAL_BLAST_RADIUS + sr);
       for (const t of this.targetsOf('player')) {
         if (!t.active || t.hp <= 0) continue;
-        if (Phaser.Math.Distance.Between(s.x, s.y, t.x, t.y) > PAL_BLAST_RADIUS + sr) continue;
+        if (Phaser.Math.Distance.Between(s.x, s.y, t.x, t.y) > blastR) continue;
         t.takeDamage(dmg);
         this.arena.spawnHitFlash(t.x, t.y, this.col('player')(GROWTH.lime));
         this.registerDamage('player', t, dmg);
@@ -1196,7 +1197,7 @@ export class GrowthKit {
       if (this.monkey('player')) {
         this.monkeyAnims.pop(s.x, s.y, sr * 1.4, bloonColor(Math.max(1, s.hp)));
       } else {
-        this.fx('player').burst(s.x, s.y, PAL_BLAST_RADIUS + sr, { pods: 12, haze: 2, duration: 380, tones: CULTURE_TONES });
+        this.fx('player').burst(s.x, s.y, blastR, { pods: 12, haze: 2, duration: 380, tones: CULTURE_TONES });
       }
       const n = 2 + tier;
       const spin = Math.random() * Math.PI * 2;
@@ -1998,10 +1999,11 @@ export class GrowthKit {
       c.tickAccum += delta;
       if (c.tickAccum >= EMESIS_TICK_MS) {
         c.tickAccum -= EMESIS_TICK_MS;
+        const cloudR = splashOf(this.fighterOf(c.owner), EMESIS_CLOUD_RADIUS);
         for (const t of this.targetsOf(c.owner)) {
           if (!t.active || t.hp <= 0) continue;
-          if (Phaser.Math.Distance.Between(c.x, c.y, t.x, t.y) > EMESIS_CLOUD_RADIUS) continue;
-          t.takeDamage(EMESIS_TICK_DAMAGE, { source: c, sourceX: c.x, sourceY: c.y });
+          if (Phaser.Math.Distance.Between(c.x, c.y, t.x, t.y) > cloudR) continue;
+          t.takeDamage(EMESIS_TICK_DAMAGE, { source: c, sourceX: c.x, sourceY: c.y, dot: true });
           this.arena.spawnHitFlash(t.x, t.y, this.col(c.owner)(GROWTH.lime));
           this.registerDamage(c.owner, t, EMESIS_TICK_DAMAGE);
           // Caught in it: they owe their own, and theirs will burn *us*.
@@ -2028,37 +2030,38 @@ export class GrowthKit {
     const t = time / 1000;
     const life = Phaser.Math.Clamp((c.expiresAt - time) / EMESIS_CLOUD_LIFE_MS, 0, 1);
     const col = this.col(c.owner);
+    const R = splashOf(this.fighterOf(c.owner), EMESIS_CLOUD_RADIUS);
     g.clear();
 
     // The slick it is settling into.
     g.fillStyle(col(GROWTH.humus), 0.22 * life);
-    g.fillEllipse(c.x, c.y + 8, EMESIS_CLOUD_RADIUS * 1.8, EMESIS_CLOUD_RADIUS * 0.7);
+    g.fillEllipse(c.x, c.y + 8, R * 1.8, R * 0.7);
 
     // Body: five lobes boiling around a centre, each on its own phase.
     for (let i = 0; i < 5; i++) {
       const a = c.seed + i * (Math.PI * 2 / 5) + Math.sin(t * 2 + i) * 0.3;
-      const d = EMESIS_CLOUD_RADIUS * (0.32 + 0.16 * Math.sin(t * 3 + i * 1.7));
-      const r = EMESIS_CLOUD_RADIUS * (0.5 + 0.12 * Math.sin(t * 4 + i));
+      const d = R * (0.32 + 0.16 * Math.sin(t * 3 + i * 1.7));
+      const r = R * (0.5 + 0.12 * Math.sin(t * 4 + i));
       g.fillStyle(col(i % 2 === 0 ? GROWTH.moss : GROWTH.leaf), 0.6 * life);
       g.fillCircle(c.x + Math.cos(a) * d, c.y + Math.sin(a) * d, r);
     }
     g.fillStyle(col(GROWTH.lime), 0.5 * life);
-    g.fillCircle(c.x, c.y, EMESIS_CLOUD_RADIUS * 0.44);
+    g.fillCircle(c.x, c.y, R * 0.44);
     // Bright flecks in it — the bits that make it read as sick rather than as smoke.
     for (let i = 0; i < 4; i++) {
       const a = c.seed * 2 + i * 1.9 + t * 1.4;
-      const d = EMESIS_CLOUD_RADIUS * 0.5;
+      const d = R * 0.5;
       g.fillStyle(col(GROWTH.sprout), 0.8 * life);
       g.fillCircle(c.x + Math.cos(a) * d, c.y + Math.sin(a) * d * 0.7, 1.8);
     }
     // Two drips running out of the underside.
     g.lineStyle(2, col(GROWTH.leaf), 0.55 * life);
     for (const side of [-1, 1]) {
-      const dx = c.x + side * EMESIS_CLOUD_RADIUS * 0.42;
+      const dx = c.x + side * R * 0.42;
       const sag = 5 + 4 * Math.abs(Math.sin(t * 2.2 + side));
       g.beginPath();
-      g.moveTo(dx, c.y + EMESIS_CLOUD_RADIUS * 0.34);
-      g.lineTo(dx + side, c.y + EMESIS_CLOUD_RADIUS * 0.34 + sag);
+      g.moveTo(dx, c.y + R * 0.34);
+      g.lineTo(dx + side, c.y + R * 0.34 + sag);
       g.strokePath();
     }
   }

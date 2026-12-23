@@ -19,7 +19,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     id: 'great-drought',
     name: 'The Great Drought',
     emoji: '🏜️',
-    description: 'Have five fully dehydrated enemies alive at once (Water, Invasion).',
+    description: 'Carry five enemies at once on a single Tide Run (Water, Invasion).',
     skinReward: 'coral',
   },
   {

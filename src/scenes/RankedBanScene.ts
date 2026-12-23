@@ -1,16 +1,13 @@
 import Phaser from 'phaser';
 import * as Ranked from '../data/RankedData';
-import { ElementDef, findElementDef } from '../data/ElementRoster';
+import { findElementDef } from '../data/ElementRoster';
 import {
-  C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix,
-  addBackdrop, addBackButton, addButton, addScrim, UiButton,
+  C, DEPTH, FONT_UI, mix, addPosterBackdrop, addPosterButton, addPosterHeader, addPosterPanel, addRosterPhoto, addRosterTile, bakeTiles,
+  fitTiles, HEADER_H, LEAN, leanPoints, leanSpan, PosterButton, PosterHeader, posterText, RosterTile,
 } from '../ui';
 import { Music, Sfx } from '../audio';
 
-const TILE_W = 84;
-const TILE_H = 54;
-const GAP = 6;
-const COLS = 10;
+const RED = 0xe8213c;
 
 /**
  * Ranked ban phase. The player strikes five elements from the bot's roster; then the
@@ -19,9 +16,10 @@ const COLS = 10;
  */
 export class RankedBanScene extends Phaser.Scene {
   private bans: string[] = [];
-  private tiles = new Map<string, { paint: (state: 'idle' | 'hover') => void }>();
-  private counter!: Phaser.GameObjects.Text;
-  private confirmBtn!: UiButton;
+  private tiles = new Map<string, RosterTile>();
+  private slots: Phaser.GameObjects.GameObject[] = [];
+  private header!: PosterHeader;
+  private confirmBtn!: PosterButton;
   private revealing = false;
 
   constructor() {
@@ -31,104 +29,46 @@ export class RankedBanScene extends Phaser.Scene {
   create(): void {
     Music.play('menu');
     this.bans = [];
+    this.slots = [];
     this.tiles.clear();
     this.revealing = false;
     const { width, height } = this.scale;
-    const p = Ranked.getProfile();
 
-    addBackdrop(this, { accent: C.blood, variant: 'lattice', motes: 14 });
+    addPosterBackdrop(this, RED, 0x101020);
     const back = () => { if (!this.revealing) this.scene.start('RankedScene'); };
-    addBackButton(this, back);
+    this.header = addPosterHeader(this, { title: 'BAN PHASE', sub: '', color: RED, onBack: back });
     this.input.keyboard?.on('keydown-ESC', back);
 
-    this.add.text(width / 2, 36, 'BAN PHASE', {
-      fontSize: '32px', fontFamily: FONT_DISPLAY, letterSpacing: 8,
-      color: hex(mix(C.blood, 0xffffff, 0.65)), stroke: hex(mix(C.blood, 0x000000, 0.8)), strokeThickness: 5,
-    }).setOrigin(0.5).setDepth(DEPTH.content);
-    this.add.text(width / 2, 66, `Strike ${Ranked.RANKED_BAN_COUNT} elements the ${p.name} bot may not field. It will strike back.`, {
-      fontSize: '12px', fontFamily: FONT_UI, color: T.normal,
-    }).setOrigin(0.5).setDepth(DEPTH.content);
-
-    this.counter = this.add.text(width / 2, 90, '', {
-      fontSize: '14px', fontFamily: FONT_DISPLAY, letterSpacing: 2, color: T.gold,
-    }).setOrigin(0.5).setDepth(DEPTH.content);
-
-    const roster = Ranked.rankedBotRoster();
-    const rows = Math.ceil(roster.length / COLS);
-    const gridW = COLS * TILE_W + (COLS - 1) * GAP;
-    const x0 = width / 2 - gridW / 2 + TILE_W / 2;
-    const y0 = 128;
-    roster.forEach((el, i) => {
-      const col = i % COLS;
-      const row = Math.floor(i / COLS);
-      // Centre a short last row.
-      const inRow = row === rows - 1 ? roster.length - row * COLS : COLS;
-      const rowOffset = ((COLS - inRow) * (TILE_W + GAP)) / 2;
-      this.buildTile(el, x0 + rowOffset + col * (TILE_W + GAP), y0 + row * (TILE_H + GAP));
+    // ── The bot's roster ────────────────────────────────────────────
+    const roster = Ranked.rankedBotRoster(), barTop = height - 92, top = HEADER_H + 8, gap = 4;
+    const { cols, tileW, tileH } = fitTiles(roster.length, width - 90, barTop - top - 8, { max: 104, min: 40, gap, aspect: 0.82 });
+    const rows = Math.ceil(roster.length / cols), y0 = top + (barTop - top - rows * (tileH + gap) + gap) / 2 + tileH / 2;
+    const made = roster.map((el, i) => {
+      const row = Math.floor(i / cols), inRow = Math.min(cols, roster.length - row * cols);
+      const x = width / 2 + ((i % cols) - (inRow - 1) / 2) * (tileW + gap) + ((rows - 1) / 2 - row) * (tileH + gap) * LEAN;
+      const tile = addRosterTile(this, { id: el.id, name: el.name, color: el.color, x, y: y0 + row * (tileH + gap), w: tileW, h: tileH });
+      this.tiles.set(el.id, tile);
+      tile.hit.on('pointerover', () => { if (!this.revealing) { this.paint(el.id, true); Sfx.hover(); } });
+      tile.hit.on('pointerout', () => this.paint(el.id, false));
+      tile.hit.on('pointerdown', () => this.toggle(el.id));
+      return tile;
     });
+    bakeTiles(this, made);
 
-    const btnY = height - 46;
-    addButton(this, {
-      x: width / 2 - 200, y: btnY, w: 180, h: 46, label: 'RANDOM', sublabel: 'fill remaining bans',
-      iconArt: 'refresh', accent: C.steel, variant: 'ghost', fontSize: 14,
-      onClick: () => this.fillRandom(),
-    });
-    addButton(this, {
-      x: width / 2 + 200, y: btnY, w: 180, h: 46, label: 'CLEAR', iconArt: 'cross',
-      accent: C.steel, variant: 'quiet', fontSize: 14,
-      onClick: () => { if (this.revealing) return; this.bans = []; this.repaintAll(); },
-    });
-    this.confirmBtn = addButton(this, {
-      x: width / 2, y: btnY, w: 200, h: 52, label: 'LOCK BANS', iconArt: 'lock',
-      accent: C.blood, variant: 'solid', fontSize: 17, disabled: true,
-      onClick: () => this.confirm(),
-    });
-
+    // ── The bar: five strikes, and what to do with them ──────────────
+    const bar = this.add.graphics().setDepth(DEPTH.panel);
+    bar.fillStyle(0x05040a, 0.88); bar.fillRect(0, barTop, width, height - barTop);
+    bar.fillStyle(RED, 1); bar.fillRect(0, barTop, width, 3);
+    const y = barTop + 47;
+    addPosterButton(this, { x: 86, y, w: 136, h: 48, label: 'RANDOM', size: 17, color: 0x55557a, onClick: () => this.fillRandom() });
+    addPosterButton(this, { x: 226, y, w: 122, h: 48, label: 'CLEAR', size: 17, color: 0x55557a, quiet: true, onClick: () => { if (this.revealing) return; this.bans = []; this.repaintAll(); } });
+    this.confirmBtn = addPosterButton(this, { x: 812, y, w: 262, h: 62, label: 'LOCK BANS', icon: 'lock', size: 25, color: RED, disabled: true, onClick: () => this.confirm() });
     this.repaintAll();
   }
 
-  private buildTile(el: ElementDef, x: number, y: number): void {
-    const g = this.add.graphics().setDepth(DEPTH.panel);
-    const emoji = this.add.text(x, y - 8, el.emoji, { fontSize: '20px' }).setOrigin(0.5).setDepth(DEPTH.content);
-    const name = this.add.text(x, y + 16, el.name.toUpperCase(), {
-      fontSize: '9px', fontFamily: FONT_DISPLAY, letterSpacing: 1, color: T.normal,
-    }).setOrigin(0.5).setDepth(DEPTH.content);
-    const cross = this.add.graphics().setDepth(DEPTH.content + 1);
-
-    const paint = (state: 'idle' | 'hover'): void => {
-      const banned = this.bans.includes(el.id);
-      const full = this.bans.length >= Ranked.RANKED_BAN_COUNT;
-      const col = banned ? C.blood : el.color;
-      const lift = state === 'hover' ? 0.12 : 0;
-      g.clear();
-      const base = banned ? mix(C.plate, C.blood, 0.32) : mix(C.plate, el.color, 0.12 + lift);
-      g.fillStyle(mix(base, 0x000000, 0.15), 1);
-      g.fillRect(x - TILE_W / 2, y - TILE_H / 2, TILE_W, TILE_H);
-      g.fillStyle(mix(base, 0xffffff, 0.06), 1);
-      g.fillRect(x - TILE_W / 2, y - TILE_H / 2, TILE_W, TILE_H * 0.45);
-      g.lineStyle(banned || state === 'hover' ? 2 : 1, mix(col, 0xffffff, 0.2), banned ? 1 : state === 'hover' ? 0.9 : 0.4);
-      g.strokeRect(x - TILE_W / 2, y - TILE_H / 2, TILE_W, TILE_H);
-      const dim = !banned && full;
-      emoji.setAlpha(banned ? 0.45 : dim ? 0.4 : 1);
-      name.setColor(banned ? hex(mix(C.blood, 0xffffff, 0.55)) : dim ? T.faint : T.normal);
-      cross.clear();
-      if (banned) {
-        cross.lineStyle(4, 0x000000, 0.5);
-        cross.lineBetween(x - 18, y - 18, x + 18, y + 10);
-        cross.lineBetween(x + 18, y - 18, x - 18, y + 10);
-        cross.lineStyle(3, C.blood, 1);
-        cross.lineBetween(x - 18, y - 19, x + 18, y + 9);
-        cross.lineBetween(x + 18, y - 19, x - 18, y + 9);
-      }
-    };
-    paint('idle');
-    this.tiles.set(el.id, { paint });
-
-    const hit = this.add.rectangle(x, y, TILE_W, TILE_H, 0xffffff, 0)
-      .setDepth(DEPTH.content + 2).setInteractive({ useHandCursor: true });
-    hit.on('pointerover', () => { if (!this.revealing) { paint('hover'); Sfx.hover(); } });
-    hit.on('pointerout', () => paint('idle'));
-    hit.on('pointerdown', () => this.toggle(el.id));
+  private paint(id: string, hot: boolean): void {
+    const struck = this.bans.includes(id);
+    this.tiles.get(id)?.paint({ state: hot ? 'hot' : 'idle', struck, muted: !struck && this.bans.length >= Ranked.RANKED_BAN_COUNT, edge: struck ? C.blood : undefined });
   }
 
   private toggle(id: string): void {
@@ -160,10 +100,27 @@ export class RankedBanScene extends Phaser.Scene {
   }
 
   private repaintAll(): void {
-    for (const t of this.tiles.values()) t.paint('idle');
-    const n = this.bans.length;
-    this.counter.setText(`BANS  ${n} / ${Ranked.RANKED_BAN_COUNT}    ${'✖'.repeat(n)}${'◇'.repeat(Ranked.RANKED_BAN_COUNT - n)}`);
-    this.confirmBtn.setDisabled(n < Ranked.RANKED_BAN_COUNT);
+    for (const id of this.tiles.keys()) this.paint(id, false);
+    const n = this.bans.length, max = Ranked.RANKED_BAN_COUNT;
+    this.header.set('BAN PHASE', n < max ? `Strike ${max - n} more the ${Ranked.getProfile().name} bot may not field.` : 'Lock them in. The bot strikes back.', RED);
+    this.confirmBtn.setDisabled(n < max);
+    for (const o of this.slots) o.destroy();
+    this.slots = this.strikes(this.bans, 484, this.scale.height - 45, 72, 62, DEPTH.content);
+  }
+
+  /** A row of small struck-out portraits, with empty places for the bans still to come. */
+  private strikes(ids: string[], cx: number, y: number, w: number, h: number, depth: number): Phaser.GameObjects.GameObject[] {
+    const g = this.add.graphics().setDepth(depth), over = this.add.graphics().setDepth(depth + 2), photos: ReturnType<typeof addRosterPhoto>[] = [];
+    for (let i = 0; i < Ranked.RANKED_BAN_COUNT; i++) {
+      const box = { x: cx + (i - (Ranked.RANKED_BAN_COUNT - 1) / 2) * (w + 4), y, w, h }, id = ids[i];
+      g.fillStyle(id ? mix(0x0a0812, findElementDef(id)?.color ?? C.steel, 0.5) : 0x15121f, 1); g.fillPoints(leanPoints(box), true, true);
+      g.lineStyle(2, id ? C.blood : 0x44405a, 1); g.strokePoints(leanPoints(box), true, true);
+      if (!id) continue;
+      photos.push(addRosterPhoto(this, id, box.x, y, h - 12, depth + 1));
+      const [a, , c] = leanPoints(box, -4);
+      over.lineStyle(8, 0x05030a, 1); over.lineBetween(a.x, a.y, c.x, c.y); over.lineStyle(4, C.blood, 1); over.lineBetween(a.x, a.y, c.x, c.y);
+    }
+    return [g, over, ...photos.map((p) => p.image), bakeTiles(this, photos)];
   }
 
   // ── The bot's answer ────────────────────────────────────────────────
@@ -173,82 +130,42 @@ export class RankedBanScene extends Phaser.Scene {
     this.revealing = true;
     const botBans = Ranked.rollBotBans();
     const playerBans = [...this.bans];
-    const { width, height } = this.scale;
-    const cx = width / 2;
+    const { width, height } = this.scale, depth = DEPTH.overlay, floor = 496;
 
-    addScrim(this, 0.82, DEPTH.overlay);
-    this.add.text(cx, 150, 'THE BOT STRIKES BACK', {
-      fontSize: '30px', fontFamily: FONT_DISPLAY, letterSpacing: 6,
-      color: hex(mix(C.blood, 0xffffff, 0.6)), stroke: '#000000', strokeThickness: 6,
-    }).setOrigin(0.5).setDepth(DEPTH.modalContent);
-    this.add.text(cx, 186, botBans.length < Ranked.RANKED_BAN_COUNT
-      ? `Your roster is small — it only bans ${botBans.length}.`
-      : 'Five of your elements are off the table.', {
-      fontSize: '13px', fontFamily: FONT_UI, color: T.normal,
-    }).setOrigin(0.5).setDepth(DEPTH.modalContent);
+    this.add.rectangle(width / 2, height / 2, width, height, 0x0a0610, 1).setDepth(depth).setInteractive();
+    addPosterHeader(this, {
+      title: 'THE BOT STRIKES BACK', color: RED, depth: depth + 14,
+      sub: botBans.length < Ranked.RANKED_BAN_COUNT ? `Your roster is small. It bans ${botBans.length}.` : 'You cannot play these.',
+    });
+    if (!botBans.length) posterText(this, width / 2, 280, 'YOU OWN ONE ELEMENT. NOTHING TO BAN.', { size: 28, depth: depth + 2 });
 
-    const cardW = 120, cardH = 156, gap = 18;
-    const n = Math.max(1, botBans.length);
-    const startX = cx - ((n - 1) * (cardW + gap)) / 2;
-    const cardY = 316;
-
-    if (botBans.length === 0) {
-      this.add.text(cx, cardY, 'You only own one element — nothing to ban.', {
-        fontSize: '15px', fontFamily: FONT_DISPLAY, color: T.gold,
-      }).setOrigin(0.5).setDepth(DEPTH.modalContent);
-    }
-
+    const n = Math.max(1, botBans.length), w = width / n;
     botBans.forEach((id, i) => {
-      const el = findElementDef(id);
-      const x = startX + i * (cardW + gap);
-      const card = this.add.container(x, cardY).setDepth(DEPTH.modalContent).setScale(0, 1);
-      const g = this.add.graphics();
-      const col = el?.color ?? C.steel;
-      for (let k = 4; k >= 1; k--) {
-        g.lineStyle(2, C.blood, 0.08 * (5 - k));
-        g.strokeRect(-cardW / 2 - k * 3, -cardH / 2 - k * 3, cardW + k * 6, cardH + k * 6);
-      }
-      g.fillStyle(mix(C.plate, col, 0.22), 1);
-      g.fillRect(-cardW / 2, -cardH / 2, cardW, cardH);
-      g.fillStyle(mix(C.plate, col, 0.35), 1);
-      g.fillRect(-cardW / 2, -cardH / 2, cardW, cardH * 0.4);
-      g.lineStyle(2, C.blood, 1);
-      g.strokeRect(-cardW / 2, -cardH / 2, cardW, cardH);
-      const emoji = this.add.text(0, -24, el?.emoji ?? '?', { fontSize: '44px' }).setOrigin(0.5);
-      const name = this.add.text(0, 34, (el?.name ?? id).toUpperCase(), {
-        fontSize: '14px', fontFamily: FONT_DISPLAY, color: T.bright, letterSpacing: 1,
-      }).setOrigin(0.5);
-      const stamp = this.add.text(0, 58, 'BANNED', {
-        fontSize: '12px', fontFamily: FONT_DISPLAY, letterSpacing: 3, color: hex(mix(C.blood, 0xffffff, 0.4)),
-      }).setOrigin(0.5);
-      const slash = this.add.graphics();
-      slash.lineStyle(5, C.blood, 0.9);
-      slash.lineBetween(-cardW / 2 + 12, -cardH / 2 + 14, cardW / 2 - 12, 10);
-      slash.setAlpha(0);
-      card.add([g, emoji, name, stamp, slash]);
-
-      const delay = 500 + i * 420;
-      this.tweens.add({
-        targets: card, scaleX: 1, duration: 260, delay, ease: 'Back.easeOut',
-        onStart: () => Sfx.play('ui-open'),
+      const el = findElementDef(id), x0 = i === 0 ? -60 : w * i, x1 = i === n - 1 ? width + 60 : w * (i + 1), box = leanSpan(x0 + 3, x1 - 3, 74, floor);
+      const delay = 350 + i * 380, left = Math.max(12, x0 + 14 - (box.y + box.h / 2 - 48 - height / 2) * LEAN);
+      const panel = addPosterPanel(this, {
+        ...box, color: el?.color ?? C.steel, label: (el?.name ?? id).toUpperCase(), size: 30, depth: depth + 1, from: i % 2 ? 'bottom' : 'top', delay,
+        textAt: { x: left - box.x, y: box.h / 2 - 34, ox: 0 }, textW: w - 36,
+        fighters: [{ id, scale: Math.min(3.4, w / 58), dx: i === 0 ? 24 : i === n - 1 ? -24 : 0, dy: -20 }],
       });
-      this.tweens.add({
-        targets: slash, alpha: 1, duration: 120, delay: delay + 260,
-        onStart: () => { Sfx.play('hit-medium'); this.cameras.main.shake(80, 0.004); },
+      this.time.delayedCall(delay, () => Sfx.play('ui-open'));
+      this.time.delayedCall(delay + 300, () => {
+        const slash = this.add.graphics().setDepth(depth + 6), cx = Phaser.Math.Clamp(box.x, w / 2, width - w / 2), r = Math.min(w * 0.42, 110);
+        for (const [t, c] of [[20, 0x05030a], [12, C.blood]]) { slash.lineStyle(t, c, 1); slash.lineBetween(cx - r, box.y - 120, cx + r, box.y + 70); slash.lineBetween(cx + r, box.y - 120, cx - r, box.y + 70); }
+        const stamp = posterText(this, cx, box.y + 104, 'BANNED', { size: 26, color: '#ff5c6e', depth: depth + 7 }).setScale(2);
+        this.tweens.add({ targets: stamp, scale: 1, duration: 140, ease: 'Cubic.easeIn' });
+        panel.portraits[0]?.poke('slam');
+        Sfx.play('hit-medium'); this.cameras.main.shake(80, 0.004);
       });
     });
 
     // Your own strikes, for the record.
-    const yours = playerBans.map((id) => findElementDef(id)?.emoji ?? '?').join('  ');
-    this.add.text(cx, 430, `YOU BANNED:  ${yours}`, {
-      fontSize: '15px', fontFamily: FONT_DISPLAY, color: T.gold, letterSpacing: 2,
-    }).setOrigin(0.5).setDepth(DEPTH.modalContent);
+    this.add.text(24, 520, 'YOU BANNED', { fontSize: '13px', fontFamily: FONT_UI, fontStyle: 'bold', color: '#ffffff' }).setOrigin(0, 0.5).setDepth(depth + 8);
+    this.strikes(playerBans, 214, 576, 72, 62, depth + 8);
 
-    const total = 500 + botBans.length * 420 + 500;
-    this.time.delayedCall(total, () => {
-      addButton(this, {
-        x: cx, y: height - 110, w: 300, h: 54, label: 'CHOOSE YOUR ELEMENT', iconArt: 'chevronRight',
-        accent: C.verdant, variant: 'solid', fontSize: 16, depth: DEPTH.modalContent,
+    this.time.delayedCall(350 + botBans.length * 380 + 350, () => {
+      addPosterButton(this, {
+        x: 700, y: 570, w: 470, h: 82, label: 'CHOOSE YOUR ELEMENT', size: 27, color: 0x16a34a, depth: depth + 9,
         onClick: () => this.scene.start('RankedSelectScene', { playerBans, botBans }),
       }).pulse();
     });

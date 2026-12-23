@@ -1,0 +1,149 @@
+import type { Giver, GiverId, Quest, QuestBounty, QuestReward, QuestTask } from './QuestTypes';
+
+/**
+ * Every quest. Task text is written by `QuestText.ts` from the task itself, so it can never say the wrong number.
+ * Bounty ids are saved nowhere but must be unique. Run `node .check-quests.mjs` after a change.
+ *
+ * Only add a quest at the end of a line: a save remembers how many of a giver's quests are done, not which.
+ */
+
+const q = (name: string, brief: string, reward: QuestReward, ...tasks: QuestTask[]): Quest => ({ name, brief, reward, tasks });
+const bounty = (name: string, element: string, level: number, mega?: QuestBounty['mega']): QuestTask => ({
+  on: 'bounty', bounty: { id: name.toLowerCase().replace(/[^a-z]+/g, '-'), name, element, level, mega },
+});
+
+const HUNT: Quest[] = [
+  q('Fresh Tracks', 'Bring down three. Any three.', { shards: 60 }, { on: 'win', n: 3 }),
+  q('Two Scents', 'I am fire and life. Beat me one of each.', { shards: 80 }, { on: 'win', n: 1, vs: ['fire'] }, { on: 'win', n: 1, vs: ['life'] }),
+  q('First Name on the Board', 'Cinderjaw is wanted. Pick BOUNTY in the duel menu to find him.', { shards: 100, journal: 'hunter' }, bounty('Old Cinderjaw', 'fire', 2)),
+  q('Thin the Herd', 'Not the same one six times, either.', { shards: 120 }, { on: 'win', n: 6 }, { on: 'win', n: 4, each: 'vs' }),
+  q('Bigger Game', 'These ones bite back.', { shards: 140 }, { on: 'win', n: 3, minDifficulty: 3 }),
+  q('The Drowned Stag', 'It drinks from the deep end. Learn water first, then take it.', { shards: 170 }, { on: 'win', n: 2, vs: ['water'] }, bounty('The Drowned Stag', 'water', 5)),
+  q('Keep the Coat Clean', 'Win, and come back with most of your blood still in you.', { shards: 180 }, { on: 'win', n: 3, minHp: 0.6 }),
+  q('Quick and Quiet', 'Short fights. A long one scares off the rest.', { shards: 190 }, { on: 'win', n: 3, within: 45 }),
+  q('Two on the Fence', 'Two posters. Two pelts.', { shards: 240 }, bounty('Mossback', 'earth', 8), bounty('Thistle', 'life', 8)),
+  q('The Hide Trade', 'Rosa sells what I skin. She has been skimming.', { shards: 260, element: 'leather' }, { on: 'win', n: 5 }, bounty('Rawhide Rosa', 'leather', 10)),
+  q('Cold Trail', 'Ice does not leave a scent. Ask around, then find it.', { shards: 270 }, { on: 'win', n: 8, each: 'vs' }, bounty('Whitefang', 'ice', 10)),
+  q('Eyes in the Dark', 'Expert ones. They know you are coming.', { shards: 290 }, { on: 'win', n: 3, minDifficulty: 4 }, { on: 'win', n: 1, vs: ['shadow'] }),
+  q('Plain Knife', 'Base elements only. A good hunter needs nothing fancy.', { shards: 290 }, { on: 'win', n: 4, as: 'base', minDifficulty: 3 }),
+  q('Something in the Storm', 'It killed two of my dogs. Bring it down.', { shards: 330 }, bounty('Thunder Mag', 'electricity', 13)),
+  q('The Long Stalk', 'Fifteen. Pack a lunch.', { shards: 360 }, { on: 'win', n: 15 }),
+  q('Clean Skins', 'Torn pelts sell for half. Hard ones, hardly a scratch on you.', { shards: 380 }, { on: 'win', n: 3, minHp: 0.7, minDifficulty: 3 }),
+  q('Three Heads', 'Three posters left on the wall. Clear it.', { shards: 480 }, bounty('Silkfoot', 'soul', 13), bounty('Gravel Tom', 'gravity', 14), bounty('The Clockmaker', 'sand', 15)),
+  q('Top of the Chain', 'Nightmares. The word is not for show.', { shards: 500 }, { on: 'win', n: 2, minDifficulty: 5 }),
+  q('Nothing Left to Track', 'One of everything. Well. Fifteen of everything.', { shards: 520 }, { on: 'win', n: 15, each: 'vs' }),
+  q('The Glass Eagle', 'It has circled my camp for a year. Tonight it comes down.', { shards: 800, element: 'obsidian' }, { on: 'win', n: 5, minDifficulty: 4 }, bounty('The Glass Eagle', 'obsidian', 19)),
+];
+
+const VENOM: Quest[] = [
+  q('Wear the Goggles', 'Ruin something first. Then go and use something you made.', { nuclei: 1, shards: 40 }, { on: 'explode', n: 1 }, { on: 'win', n: 1, as: 'lab' }),
+  q('Two Vials, Steady Hand', 'One discovery is luck. Make it two.', { nuclei: 1, shards: 50 }, { on: 'fused', n: 2 }),
+  q('Write It Down', 'Brew two you already know, and find a third. I will lend you my notes.', { nuclei: 1, shards: 60, journal: 'lab' }, { on: 'fused', n: 3 }, { on: 'sample', n: 2 }),
+  q('Field Trial', 'It works in the flask. Does it work in a fight?', { nuclei: 1, shards: 80 }, { on: 'win', n: 3, as: 'lab' }),
+  q('Controlled Demolition', 'Pour the same vial twice if you run out of ideas.', { nuclei: 1, shards: 80 }, { on: 'explode', n: 3 }),
+  q('Half the Rack', 'Five discoveries. There are ten on the first shelf.', { nuclei: 2, shards: 100 }, { on: 'fused', n: 5 }),
+  q('Side by Side', 'Two different brews, both tested.', { nuclei: 1, shards: 120 }, { on: 'win', n: 2, as: 'lab', each: 'as' }),
+  q('Taste Test', 'Four samples. Do not actually taste them.', { nuclei: 2, shards: 110 }, { on: 'sample', n: 4 }),
+  q('Know Your Reagents', 'Beat each of the five you have been pouring.', { nuclei: 2, shards: 150 }, { on: 'win', n: 5, vs: 'base', each: 'vs' }),
+  q('Something Is Growing', 'It got under the floorboards. Seven discoveries and you can keep it.', { nuclei: 2, shards: 180, element: 'spore' }, { on: 'fused', n: 7 }, { on: 'win', n: 4, as: 'lab' }),
+  q('Good Containment', 'Win without spilling much of yourself.', { nuclei: 2, shards: 170 }, { on: 'win', n: 2, as: 'lab', minHp: 0.5 }),
+  q('The Full Rack', 'Every base pair there is. All ten.', { nuclei: 3, shards: 240 }, { on: 'fused', n: 10 }),
+  q('Other People\'s Work', 'Someone else is brewing. Go and see how theirs hold up.', { nuclei: 2, shards: 200 }, { on: 'win', n: 6, vs: 'lab', each: 'vs' }),
+  q('The Other Shelf', 'Abstract vials. Climb Legends for them, and buy the lab its first upgrade.', { nuclei: 4, shards: 260 }, { on: 'fused', n: 1, abstract: true }),
+  q('Stress Test', 'Hard opponents, home-made weapons.', { nuclei: 2, shards: 240 }, { on: 'win', n: 3, as: 'lab', minDifficulty: 3 }),
+  q('Do Not Mix', 'So I can write down that you should not.', { nuclei: 3, shards: 220 }, { on: 'explode', n: 5 }, { on: 'sample', n: 3 }),
+  q('Second Opinion', 'Once is an accident. Three abstract mixes is a result.', { nuclei: 4, shards: 280 }, { on: 'fused', n: 3, abstract: true }),
+  q('All Day in the Field', 'Five different brews, five wins.', { nuclei: 3, shards: 320 }, { on: 'win', n: 5, as: 'lab', each: 'as' }),
+  q('Patient Zero', 'He was my assistant. Bring him back. Gently is optional.', { nuclei: 3, shards: 350 }, bounty('Patient Zero', 'growth', 14)),
+  q('The One You Cannot See', 'It left the jar on its own. Thirteen discoveries, and catch it.', { nuclei: 5, shards: 600, element: 'gas' }, { on: 'fused', n: 13 }, bounty('The Leak', 'gas', 16)),
+  // After the King.
+  q('Grave Goods', 'So you found the other laboratory. Take one of its contracts.', { divine: 1, shards: 300 }, { on: 'contract', n: 1 }),
+  q('It Will Not Hold', 'Two bases and an abstract. Then beat all three back into it.', { divine: 2, shards: 300 }, { on: 'stabilised', n: 1 }),
+  q('Break the Good Glass', 'The ghost will not mind. Much.', { divine: 1, shards: 320 }, { on: 'explode', n: 3, grave: true }),
+  q('Loose Specimens', 'Two more contracts. They are breeding.', { divine: 2, shards: 340 }, { on: 'contract', n: 2 }),
+  q('Held Down', 'Three stabilised, and none of them happy about it.', { divine: 2, shards: 360 }, { on: 'stabilised', n: 3 }),
+  q('Trial, With Gloves', 'Take the unstable ones out. See who falls over first.', { divine: 2, shards: 380 }, { on: 'win', n: 4, as: 'unstable' }),
+  q('Rounds', 'Three contracts, then another word with the King.', { divine: 3, shards: 420 }, { on: 'contract', n: 3 }, { on: 'king', n: 1 }),
+  q('Half the Table', 'Five stabilised. I have cleared a shelf.', { divine: 3, shards: 450 }, { on: 'stabilised', n: 5 }),
+  q('Grave Fever', 'It glows, it is angry, and it used to be a professor.', { divine: 3, shards: 500 }, { on: 'win', n: 3, as: 'unstable', minDifficulty: 4 }, bounty('Professor Halflife', 'radiation', 22)),
+  q('Nothing, In a Jar', 'The last thing on my list is nothing at all. Bring me some.', { divine: 5, shards: 1000, element: 'void' }, { on: 'stabilised', n: 7 }, bounty('The Empty Jar', 'void', 25)),
+];
+
+const SILENCE: Quest[] = [
+  q('Hush', 'Twenty-five. Make them quiet.', { corrupt: 40 }, { on: 'husk', n: 25 }),
+  q('Close the Doors', 'Get six stretches of an isle behind you.', { corrupt: 50 }, { on: 'wave', n: 6 }),
+  q('Names of the Dead', 'Some carry an element. Write those down.', { corrupt: 60, journal: 'husk' }, { on: 'husk', n: 40 }, { on: 'husk', n: 12, branded: true }),
+  q('Put It Out', 'The burning ones.', { corrupt: 80 }, { on: 'husk', n: 8, elements: ['fire', 'oil', 'creation', 'hunt'] }),
+  q('Still Standing', 'Eight stretches down one isle.', { corrupt: 90 }, { on: 'reach', wave: 8 }),
+  q('Muffled Steps', 'A hundred.', { corrupt: 100 }, { on: 'husk', n: 100 }),
+  q('The Loud One', 'One of them still gives orders. End it.', { corrupt: 130 }, { on: 'husk', n: 1, boss: true }),
+  q('Cold Hands', 'The wet and the frozen.', { corrupt: 120 }, { on: 'husk', n: 10, elements: ['water', 'ice', 'growth', 'crystal'] }),
+  q('A Long Night', 'Fifteen stretches of road. Sleep between, if you can.', { corrupt: 140 }, { on: 'wave', n: 15 }),
+  q('Dead Weight', 'The marked ones that came back worse. Then we talk about guns.', { corrupt: 220, element: 'laser' }, { on: 'husk', n: 150 }, { on: 'husk', n: 15, minTier: 2 }),
+  q('A Worse Room', 'Same work. Brutal.', { corrupt: 190 }, { on: 'husk', n: 60, difficulty: 'brutal' }),
+  q('Do Not Flinch', 'Eight stretches down one isle. Brutal.', { corrupt: 210 }, { on: 'reach', wave: 8, difficulty: 'brutal' }),
+  q('Wrong Shapes', 'Abstract husks. Brutal is where they walk.', { corrupt: 210 }, { on: 'husk', n: 15, category: 'abstract' }),
+  q('Three Bells', 'Three bosses.', { corrupt: 240 }, { on: 'husk', n: 3, boss: true }),
+  q('No Echo', 'Two hundred and fifty.', { corrupt: 250 }, { on: 'husk', n: 250 }),
+  q('Nearly Morning', 'Fifteen stretches down one isle.', { corrupt: 300 }, { on: 'reach', wave: 15 }),
+  q('Thrice Buried', 'Third-tier husks. They come near the end of an isle.', { corrupt: 300 }, { on: 'husk', n: 15, minTier: 3 }),
+  q('The Worst Room', 'Masochistic. Fifty.', { corrupt: 340 }, { on: 'husk', n: 50, difficulty: 'masochistic' }),
+  q('What Should Not Walk', 'Corrupt husks. Ten.', { corrupt: 360 }, { on: 'husk', n: 10, category: 'corrupt' }),
+  q('Nobody Heard a Thing', 'Finish it. Then you may have my name.', { corrupt: 700, element: 'mute' }, { on: 'husk', n: 300 }, { on: 'husk', n: 3, boss: true }, { on: 'reach', wave: 12, difficulty: 'brutal' }),
+];
+
+const HARVEST: Quest[] = [
+  q('Seed Money', 'Every mutation you cut down is worth points. Bring me ten.', { shards: 80, corrupt: 20, fuel: 1 }, { on: 'points', n: 10 }),
+  q('Turn the Soil', 'Twenty more. The ground is hungry.', { shards: 100, corrupt: 25, fuel: 1 }, { on: 'points', n: 20 }),
+  q('First Frost', 'Level five or worse. Three of them.', { shards: 120, corrupt: 30, fuel: 1 }, { on: 'win', n: 3, minMutation: 5 }),
+  q('It Grew Too Big', 'A MEGA mutation. The usual kind, many times over. Mind your feet.', { shards: 160, corrupt: 50, fuel: 3 }, bounty('Big Turnip', 'earth', 6, ['mega-quake'])),
+  q('Baskets', 'Thirty-five points.', { shards: 150, corrupt: 35, fuel: 2 }, { on: 'points', n: 35 }),
+  q('Heads of Wheat', 'The ones with a capstone. You will know them when they start.', { shards: 170, corrupt: 40, fuel: 2 }, { on: 'win', n: 3, capstone: true }),
+  q('Choice Cuts', 'Only from level eight and up. The rest is chaff.', { shards: 190, corrupt: 45, fuel: 2 }, { on: 'points', n: 45, minMutation: 8 }),
+  q('Hollow-Eyed Nan', 'She watches the field from every side at once.', { shards: 240, corrupt: 70, fuel: 4 }, bounty('Hollow-Eyed Nan', 'echo', 9, ['mega-watchers'])),
+  q('Scythe Work', 'Level twelve. Three. Swing low.', { shards: 230, corrupt: 55, fuel: 3 }, { on: 'win', n: 3, minMutation: 12 }),
+  q('The Slime Row', 'Something is rooted in the wet end. Pull it out and keep what drips.', { shards: 300, corrupt: 90, fuel: 5, element: 'goo' }, { on: 'points', n: 50 }, bounty('Mother Drip', 'goo', 10, ['mega-heartroot'])),
+  q('Second Planting', 'Seventy-five points. We start again.', { shards: 260, corrupt: 60, fuel: 3 }, { on: 'points', n: 75 }),
+  q('Crop Rotation', 'Five different ones, level eight or worse.', { shards: 280, corrupt: 65, fuel: 3 }, { on: 'win', n: 5, each: 'vs', minMutation: 8 }),
+  q('The Burning Row', 'The ground under her boils over. Do not stand on it.', { shards: 330, corrupt: 100, fuel: 5 }, bounty('Sister Scald', 'fire', 12, ['mega-eruption'])),
+  q('Bumper Crop', 'Six capstones. Bring a bigger sack.', { shards: 320, corrupt: 80, fuel: 4 }, { on: 'win', n: 6, capstone: true }),
+  q('Black Frost', 'Level fifteen. Three.', { shards: 350, corrupt: 90, fuel: 4 }, { on: 'win', n: 3, minMutation: 15 }),
+  q('The Reaper\'s Apprentice', 'Fast hands. He cuts in threes.', { shards: 400, corrupt: 120, fuel: 6 }, bounty('Whistling Sam', 'air', 14, ['mega-crosscut'])),
+  q('Fill the Barn', 'A hundred and twenty points.', { shards: 400, corrupt: 100, fuel: 5 }, { on: 'points', n: 120 }),
+  q('The Prize Bull', 'He charges, he turns round, he charges again.', { shards: 460, corrupt: 140, fuel: 7 }, bounty('The Prize Bull', 'hunt', 15, ['mega-juggernaut'])),
+  q('Last Light', 'Level twenty. Two of them, before it gets dark.', { shards: 480, corrupt: 130, fuel: 6 }, { on: 'win', n: 2, minMutation: 20 }),
+  q('Harvest Home', 'One left standing in the field. It is wearing my face. Two MEGAs.', { shards: 900, corrupt: 300, fuel: 15, element: 'harvest' }, { on: 'points', n: 100, minMutation: 8 }, bounty('The Straw King', 'harvest', 17, ['mega-eruption', 'mega-heartroot'])),
+];
+
+const MYTH: Quest[] = [
+  q('Every Door at Once', 'A legend is never good at one thing. Show me four.', { shards: 600, nuclei: 4, corrupt: 200, fuel: 6 },
+    { on: 'legend', n: 2, rank: 'boss' }, { on: 'reach', wave: 10 }, { on: 'series', n: 1 }, { on: 'win', n: 5, minDifficulty: 4 }),
+  q('The Teller and the Tale', 'Cross the sea, climb the sky, clear the field, fill the flask.', { shards: 900, nuclei: 6, corrupt: 300, divine: 1, fuel: 10 },
+    { on: 'adventure', n: 6 }, { on: 'legend', n: 12 }, { on: 'points', n: 80 }, { on: 'fused', n: 11 }, { on: 'husk', n: 2, boss: true }),
+  q('The Fighter in the Glass', 'It knows your upgrades, your crest and your habits. It is you.', { shards: 1200, nuclei: 8, corrupt: 350, divine: 2, fuel: 12, element: 'mirror' },
+    { on: 'win', n: 6, each: 'as' }, { on: 'win', n: 3, minDifficulty: 4, minHp: 0.5 },
+    { on: 'bounty', bounty: { id: 'mirror-match', name: 'You', element: 'mirror', level: 0, mirror: true } }),
+  q('A Crown, a Crowd and the Stars', 'All of it again, and this time they are ready for you.', { shards: 1600, nuclei: 10, corrupt: 500, divine: 3, fuel: 18 },
+    { on: 'legend', n: 1, rank: 'final' }, { on: 'king', n: 1 }, { on: 'series', n: 3 }, { on: 'reach', wave: 12, difficulty: 'brutal' }, { on: 'adventure', n: 2, big: true }),
+  q('Once Upon a You', 'The last page. I am on it.', { shards: 3000, nuclei: 15, corrupt: 1000, divine: 5, fuel: 40, element: 'myth' },
+    { on: 'win', n: 5, minDifficulty: 5 }, { on: 'legend', n: 1, rank: 'final' }, { on: 'reach', wave: 15, difficulty: 'brutal' }, { on: 'contract', n: 2 }, { on: 'points', n: 150, minMutation: 12 },
+    bounty('The First Story', 'myth', 25, ['mega-watchers'])),
+];
+
+/** The gate for quests the Disgraced King stands in front of. */
+export const VENOM_KING_FROM = 20;
+
+/** Left to right along the board. */
+export const GIVERS: readonly Giver[] = [
+  { id: 'hunt', element: 'hunt', name: 'Hunt', title: 'THE HUNTER\'S LODGE', accent: 0xe0702a, unlock: '', quests: HUNT },
+  { id: 'venom', element: 'slime', name: 'Venom', title: 'THE BREWING BENCH', accent: 0x66cc44, unlock: 'Discover an element in the Lab.', quests: VENOM, kingFrom: VENOM_KING_FROM },
+  { id: 'silence', element: 'mute', name: 'Silence', title: 'THE QUIET ROOM', accent: 0xb9b9c6, unlock: 'Get five stretches down an isle in Invasion.', quests: SILENCE },
+  { id: 'harvest', element: 'harvest', name: 'Harvest', title: 'THE LAST FIELD', accent: 0xa66ae0, unlock: 'Beat a foe of mutation level 10 or higher.', quests: HARVEST },
+  { id: 'myth', element: 'myth', name: 'Myth', title: 'THE STORY TREE', accent: 0x9a86ff, unlock: 'Finish a Legend: beat its final boss.', quests: MYTH },
+];
+
+export const getGiver = (id: GiverId): Giver => GIVERS.find((g) => g.id === id)!;
+/** Mutation level a foe must have been at to bring Harvest out. */
+export const HARVEST_LEVEL = 10;
+/** Invasion wave (on a journey: screen) that brings Silence out. */
+export const SILENCE_WAVE = 5;

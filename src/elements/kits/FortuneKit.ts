@@ -1692,7 +1692,7 @@ export class FortuneKit {
           const acc = (this.bleedAcc.get(t) ?? 0) + RUBY_BLEED_HPS * r.mend * dt;
           const whole = Math.floor(acc);
           this.bleedAcc.set(t, acc - whole);
-          if (whole > 0) t.takeDamage(whole);
+          if (whole > 0) t.takeDamage(whole, { dot: true });
         }
       }
     }

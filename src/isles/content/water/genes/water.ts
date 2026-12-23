@@ -5,7 +5,7 @@ import { behavior, cast, cut, effect, enlightened, fade, flat, gain, gene, linea
  * Saltvein — Water's gene tree.
  *
  * Three branches run off the spring: **Current** (Splash puddles that soften the foe, Pressure
- * Dagger feeding the kit, a heavier Pain Rain at the end), **Wellspring** (Geyser as a place you
+ * Dagger feeding the kit, a heavier Pain Rain at the end), **Wellspring** (Tide Run as a place you
  * come back from faster and fuller — speed, mending, a sea that gives you back) and
  * **Breakwater** (the defensive branch: sea-glass skin, ballast, a high-water mark).
  *
@@ -30,15 +30,15 @@ export const WATER_GENE_TREE: GeneTree = {
         grant: behavior({ trigger: 'onHitDealt', chance: 0.1, cooldownSec: 4, action: 'slowEnemy', mult: 0.8, durationMs: 1500 }),
       },
     }),
-    /** Identity root: stepping off a Geyser keeps some of its push. */
+    /** Identity root: stepping off a Tide Run keeps some of its push. */
     gene({
       id: 'gene-water-spring-heels', name: 'Spring Heels', tier: 0, col: 1,
-      text: 'Geyser casts give +6% move speed for 2s',
+      text: 'Tide Run casts give +6% move speed for 2s',
       maxLevel: 4, cost: linear(4, 2),
       grant: cast('r', (lv) => ({ speedMult: gain(0.06)(lv), ms: 2000 })),
       mastery: {
         name: 'Wellhead Burst', cost: 10,
-        text: 'Geyser casts also blast everything within 100px of you for 12',
+        text: 'Tide Run casts also blast everything within 100px of you for 12',
         grant: onCast('r', { burst: { damage: 12, radius: 100 } }),
       },
     }),
@@ -71,7 +71,7 @@ export const WATER_GENE_TREE: GeneTree = {
     /** Freshet: the spring that lifts you also washes you. */
     gene({
       id: 'gene-water-freshet', name: 'Freshet', tier: 1, col: 1, needs: ['gene-water-spring-heels'],
-      text: 'Geyser casts heal 3 HP',
+      text: 'Tide Run casts heal 3 HP',
       maxLevel: 4, cost: linear(5, 3),
       grant: cast('r', (lv) => ({ heal: flat(3)(lv) })),
       mastery: {

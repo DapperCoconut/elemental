@@ -770,6 +770,9 @@ export class StrongholdScene extends Phaser.Scene {
     DOCK_KEYS.forEach((k, i) => on(k, () => this.fireDock(i)));
   }
 
+  /** TAB steps a chosen tower's targeting, so the quest log leaves it alone then. */
+  ownsTab(): boolean { return !!this.selected; }
+
   private onPointerDown(p: Phaser.Input.Pointer): void {
     if (this.state === 'over' || this.journalOpen) return;
     p.updateWorldPoint(this.cameras.main);

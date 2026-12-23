@@ -264,7 +264,7 @@ const duskLantern: ItemScriptFactory = (ctx) => {
 
 export const UMBRAL_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_HOOK, name: 'Lamplighter\'s Hook', emoji: '🪝', kind: 'charm', price: 340, isle: ISLE,
+    id: CHARM_HOOK, name: 'Lamplighter\'s Hook', emoji: '🪝', kind: 'item', price: 340, isle: ISLE,
     flavor: 'A little iron crook for hanging a lamp on, worn smooth by a lampwarden\'s hand. The lamp is yellow. Don\'t tell.',
     script: CHARM_HOOK,
     scriptText: [
@@ -273,7 +273,7 @@ export const UMBRAL_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_PIN, name: 'Shadow Pin', emoji: '📌', kind: 'charm', price: 520, isle: ISLE,
+    id: CHARM_PIN, name: 'Shadow Pin', emoji: '📌', kind: 'item', price: 520, isle: ISLE,
     flavor: 'A long silver pin, like a hatpin. In Umbral they say you can pin a man by his shadow. Velvet says you can.',
     effect: { dodgeChance: 0.02 },
     script: CHARM_PIN,
@@ -283,7 +283,7 @@ export const UMBRAL_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_LOCKET, name: 'Black-Glass Locket', emoji: '🪞', kind: 'charm', price: 760, isle: ISLE,
+    id: CHARM_LOCKET, name: 'Black-Glass Locket', emoji: '🪞', kind: 'item', price: 760, isle: ISLE,
     flavor: 'A sliver of one of Twin\'s mirrors, set in a locket. Open it and something in it is always just turning away.',
     script: CHARM_LOCKET,
     scriptText: [
@@ -292,7 +292,7 @@ export const UMBRAL_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_DIAL, name: 'Night-Dial Ring', emoji: '💍', kind: 'charm', price: 1020, isle: ISLE,
+    id: CHARM_DIAL, name: 'Night-Dial Ring', emoji: '💍', kind: 'item', price: 1020, isle: ISLE,
     flavor: 'A ring set with a dial the size of a fingernail. Its hand is a moon. It has never once told the time of day.',
     effect: { maxHp: 6 },
     script: CHARM_DIAL,

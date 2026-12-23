@@ -2173,6 +2173,8 @@ const CREATION_AVATAR: AvatarSpec = {
  */
 export class CreationAvatar extends BaseAvatar {
   private fx: CreationFx;
+  /** 0…1: the Gear item has the crown gear spinning up in blue energy. Set by CreationKit. */
+  gearBoost = 0;
 
   constructor(scene: Phaser.Scene, tint: CreationColorFn, depth = 6) {
     super(scene, tint, depth, CREATION_AVATAR);
@@ -2281,7 +2283,24 @@ export class CreationAvatar extends BaseAvatar {
     const scale = (m ? 1.18 : 1) * (0.95 + this.intensity * 0.08);
     const r = 9 * scale;
     const gx = x + Math.cos(this.facing) * 1.5;
-    const spin = this.t * (m ? 2.2 : 1.4) * (1 + this.intensity * 0.4);
+    const boost = this.gearBoost;
+    const spin = this.t * (m ? 2.2 : 1.4) * (1 + this.intensity * 0.4) * (1 + boost * 6);
+    if (boost > 0) {
+      // Blue energy crackling off the spun-up gear.
+      g.fillStyle(0x3388ff, 0.22 * a * boost);
+      g.fillCircle(gx, rootY, r * 2.1);
+      g.fillStyle(0x88ccff, 0.3 * a * boost);
+      g.fillCircle(gx, rootY, r * 1.35);
+      for (let i = 0; i < 4; i++) {
+        const ang = this.t * 9 + (i / 4) * TAU;
+        g.lineStyle(1.4, 0xbbe4ff, 0.8 * a * boost);
+        g.beginPath();
+        g.moveTo(gx + Math.cos(ang) * r * 1.1, rootY + Math.sin(ang) * r * 1.1);
+        g.lineTo(gx + Math.cos(ang + 0.3) * r * 1.6, rootY + Math.sin(ang + 0.3) * r * 1.6);
+        g.lineTo(gx + Math.cos(ang + 0.15) * r * 2, rootY + Math.sin(ang + 0.15) * r * 2);
+        g.strokePath();
+      }
+    }
     if (m) {
       g.fillStyle(this.tint(CREATION.nexus), 0.22 * a);
       g.fillCircle(gx, rootY, r * 1.75);
@@ -2297,7 +2316,8 @@ export class CreationAvatar extends BaseAvatar {
       const mx = gx + r * 1.38, my = rootY + r * 0.5;
       drawGear(g, this.tint, mx, my, r2, 7, -spin * (9 / 7) + 0.2, CREATION.iron, CREATION.nexusLit, alpha * 0.97);
     }
-    drawGear(g, this.tint, gx, rootY, r, 9, spin, CREATION.bronze, m ? CREATION.nexusLit : CREATION.brass, alpha * 0.97);
+    drawGear(g, this.tint, gx, rootY, r, 9, spin, boost > 0.5 ? 0x2a5a9a : CREATION.bronze,
+      boost > 0.5 ? 0x9fd8ff : m ? CREATION.nexusLit : CREATION.brass, alpha * 0.97);
     // The bore lights up once mastered — the Nexus burning in the hub.
     if (m) {
       g.fillStyle(this.tint(CREATION.nexus), 0.95 * alpha);

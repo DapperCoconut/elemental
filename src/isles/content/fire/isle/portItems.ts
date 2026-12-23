@@ -490,25 +490,25 @@ const brandKingsIron: ItemScriptFactory = (ctx) => {
 
 export const PORT_ITEMS: IsleItemDef[] = [
   {
-    id: 'charm-tide-bell', name: 'Tide Bell', emoji: '🔔', kind: 'charm', price: 180, isle: 'fire',
+    id: 'charm-tide-bell', name: 'Tide Bell', emoji: '🔔', kind: 'item', price: 180, isle: 'fire',
     flavor: 'Rung on every Emberport boat at the turn of the tide. Sailors swear the sea answers.',
     script: 'charm-tide-bell',
     scriptText: ['Rings every 7s. Hits taken in the 1.4s after a ring heal 60% back.'],
   },
   {
-    id: 'charm-net-weights', name: 'Net Weights', emoji: '⚓', kind: 'charm', price: 220, isle: 'fire',
+    id: 'charm-net-weights', name: 'Net Weights', emoji: '⚓', kind: 'item', price: 220, isle: 'fire',
     flavor: 'Three lead sinkers on a cord. Heavier than they look, which is the point.',
     script: 'charm-net-weights',
     scriptText: ['Every 4th hit you land marks the foe\'s spot; 0.9s later a weight drops there for 14.'],
   },
   {
-    id: 'charm-lighthouse-lens', name: 'Lighthouse Lens', emoji: '🔦', kind: 'charm', price: 340, isle: 'fire',
+    id: 'charm-lighthouse-lens', name: 'Lighthouse Lens', emoji: '🔦', kind: 'item', price: 340, isle: 'fire',
     flavor: 'A prism chipped from the old lens before the King had it smashed. It still wants to turn.',
     script: 'charm-lighthouse-lens',
     scriptText: ['A beam circles you. When it sweeps the foe, they take +20% of your damage for 2s.'],
   },
   {
-    id: 'charm-sailors-knot', name: "Sailor's Knot", emoji: '🪢', kind: 'charm', price: 260, isle: 'fire',
+    id: 'charm-sailors-knot', name: "Sailor's Knot", emoji: '🪢', kind: 'item', price: 260, isle: 'fire',
     flavor: 'A bowline, a hitch, a sheet bend and one nobody remembers the name of.',
     script: 'charm-sailors-knot',
     scriptText: [
@@ -517,13 +517,13 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-harbour-lantern', name: 'Harbour Lantern', emoji: '🏮', kind: 'charm', price: 300, isle: 'fire',
+    id: 'charm-harbour-lantern', name: 'Harbour Lantern', emoji: '🏮', kind: 'item', price: 300, isle: 'fire',
     flavor: 'A storm lantern that refuses to burn on the move. Fishwives hang them on the night nets.',
     script: 'charm-harbour-lantern',
     scriptText: ['Stand still for 1.1s to light it: heal 2.5 HP a second while you stay still.'],
   },
   {
-    id: 'charm-gull-feather', name: 'Gull Feather', emoji: '🪶', kind: 'charm', price: 420, isle: 'fire',
+    id: 'charm-gull-feather', name: 'Gull Feather', emoji: '🪶', kind: 'item', price: 420, isle: 'fire',
     flavor: 'The gulls of Emberport steal from tithe-wardens and nobody else. Wear one of theirs.',
     script: 'charm-gull-feather', effect: { dodgeChance: 0.03 },
     scriptText: ['Once a fight, below 35% HP: three gulls mob the foe for nine pecks of 4.'],

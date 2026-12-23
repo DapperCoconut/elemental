@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Fighter } from '../../entities/Fighter';
+import { Fighter } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
 import { ARTIFACTS, ArtifactPowerId, getArtifact } from '../../data/Artifacts';
 
@@ -14,6 +14,10 @@ export interface FoeShot {
 }
 
 export interface ArtifactsArenaApi {
+  /** Legends: who is wearing them. A foe's artifacts bend the foe's shots. Default: the player. */
+  readonly side?: 'player' | 'npc';
+  /** Legends: hold a fighter still, for a victim whose legs do not read `earthStunnedUntil` (the player's). */
+  stun?(f: Fighter, ms: number): void;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   /** The 1v1 opponent. Never read in run mode (see `foes`). */
@@ -234,6 +238,14 @@ export class ArtifactsKit {
     this.trailPool = 0;
   }
 
+  /** `isFromPlayer` on the wearer's own shots. */
+  private get mine(): boolean { return this.api.side !== 'npc'; }
+
+  private hold(f: Fighter, ms: number): void {
+    if (this.api.stun) this.api.stun(f, ms);
+    else f.earthStunnedUntil = Math.max(f.earthStunnedUntil, this.api.scene.time.now + ms);
+  }
+
   /** True when this power is armed for the match. */
   private has(power: ArtifactPowerId): boolean {
     return this.active.has(power);
@@ -322,7 +334,7 @@ export class ArtifactsKit {
     const prev = npc.onDamaged;
     npc.onDamaged = (amount: number) => {
       prev?.(amount);
-      if (amount <= 0) return;
+      if (amount <= 0 || Fighter.effectHit) return;
       this.countHit(npc);
     };
   }
@@ -346,7 +358,7 @@ export class ArtifactsKit {
     const prev = player.onDamaged;
     player.onDamaged = (amount: number) => {
       prev?.(amount);
-      if (amount > 0) this.ledger += amount;
+      if (amount > 0 && !Fighter.effectHit) this.ledger += Math.min(amount, player.maxHp);
     };
   }
 
@@ -368,7 +380,7 @@ export class ArtifactsKit {
 
   private bulwarkAbsorb(amount: number): boolean {
     const { player } = this.api;
-    if (!this.shellReady || amount <= 0 || player.hp <= 0) return false;
+    if (!this.shellReady || amount <= 0 || player.hp <= 0 || Fighter.effectHit) return false;
     this.shellReady = false;
     this.shellNextAt = this.elapsedMs + BULWARK_PERIOD_MS;
     // The reflection is *deferred*: dealing damage from inside the victim's own absorber
@@ -410,7 +422,7 @@ export class ArtifactsKit {
       const amount = Math.round(this.pendingReflect);
       this.pendingReflect = 0;
       const back = this.runMode ? this.nearestFoe(player.x, player.y, 320) : this.mainFoe();
-      if (back && amount > 0) back.takeDamage(amount);
+      if (back && amount > 0) Fighter.dealEffect(back, amount);
     }
 
     while (this.pendingNovas > 0) {
@@ -465,7 +477,7 @@ export class ArtifactsKit {
       if (!go.active || !go.body) continue;
       const body = go.body as Phaser.Physics.Arcade.Body;
 
-      if (!go.isFromPlayer) {
+      if (go.isFromPlayer !== this.mine) {
         if (this.runMode) continue;
         if (molasses && !this.slowedShots.has(go)) {
           this.slowedShots.add(go);
@@ -540,7 +552,7 @@ export class ArtifactsKit {
 
     for (const offset of [-0.35, 0.35]) {
       const angle = base + offset;
-      const clone = new Projectile(scene, p.x, p.y, p.texture.key, damage, true);
+      const clone = new Projectile(scene, p.x, p.y, p.texture.key, damage, this.mine);
       clone.setScale(p.scaleX * 0.8, p.scaleY * 0.8);
       clone.setAlpha(0.92);
       clone.setRotation(angle);
@@ -589,8 +601,8 @@ export class ArtifactsKit {
       ? this.foeList().filter((f) => Phaser.Math.Distance.Between(x, y, f.x, f.y) <= 170)
       : [npc];
     for (const f of struck) {
-      f.takeDamage(45);
-      f.earthStunnedUntil = Math.max(f.earthStunnedUntil, scene.time.now + 350);
+      Fighter.dealEffect(f, 45);
+      this.hold(f, 350);
     }
     this.api.showFloatingText(x, y - 40, '⚡ BRAID', '#ffee66');
   }
@@ -632,7 +644,7 @@ export class ArtifactsKit {
     const whole = Math.floor(this.leechPool);
     if (whole >= 1) {
       this.leechPool -= whole;
-      for (const f of drained) f.takeDamage(whole);
+      for (const f of drained) Fighter.dealEffect(f, whole);
       player.heal(whole * drained.length);
     }
   }
@@ -645,7 +657,7 @@ export class ArtifactsKit {
     this.rimeStacks = 0;
     this.frozenUntil = this.elapsedMs + FREEZE_MS;
     npc.artifactIncomingMult = FREEZE_VULN;
-    npc.earthStunnedUntil = Math.max(npc.earthStunnedUntil, scene.time.now + FREEZE_MS);
+    this.hold(npc, FREEZE_MS);
     this.api.showFloatingText(npc.x, npc.y - 44, '❄️ FROZEN SOLID', '#bfe9ff');
     scene.cameras.main.flash(160, 150, 210, 255);
   }
@@ -712,7 +724,7 @@ export class ArtifactsKit {
         page.destroy();
         const burst = scene.add.circle(npc.x, npc.y, 90, 0xc23a2e, 0.4).setDepth(FX_DEPTH).setScale(0.2);
         scene.tweens.add({ targets: burst, scale: 1, alpha: 0, duration: 320, onComplete: () => burst.destroy() });
-        if (npc.active && npc.hp > 0) npc.takeDamage(owed);
+        if (npc.active && npc.hp > 0) Fighter.dealEffect(npc, owed);
         this.api.showFloatingText(npc.x, npc.y - 42, `📕 SETTLED ${owed}`, '#ff9b8a');
       },
     });
@@ -794,7 +806,7 @@ export class ArtifactsKit {
     npc.x = nx;
     npc.y = ny;
     body?.reset(nx, ny);
-    npc.earthStunnedUntil = Math.max(npc.earthStunnedUntil, scene.time.now + SNARE_ROOT_MS);
+    this.hold(npc, SNARE_ROOT_MS);
     this.snareFlashUntil = this.elapsedMs + SNARE_ROOT_MS;
     this.api.showFloatingText(nx, ny - 44, '🕸️ SNARED', '#c9a8ff');
   }
@@ -859,7 +871,7 @@ export class ArtifactsKit {
     const whole = Math.floor(this.trailPool);
     if (whole >= 1) {
       this.trailPool -= whole;
-      for (const f of burning) f.takeDamage(whole);
+      for (const f of burning) Fighter.dealEffect(f, whole);
     }
   }
 
@@ -884,6 +896,7 @@ export class ArtifactsKit {
   // ── HUD ───────────────────────────────────────────────────────────
 
   private buildHud(): void {
+    if (!this.mine) return;
     const { scene } = this.api;
     this.hudText = scene.add.text(14, scene.scale.height - 34, '', {
       fontSize: '15px',

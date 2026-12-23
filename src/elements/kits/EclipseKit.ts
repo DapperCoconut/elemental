@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { Fighter } from '../../entities/Fighter';
+import { splashOf } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
 import { BaseAvatar, TAU } from './ElementVisuals';
@@ -459,7 +460,7 @@ export class EclipseKit implements KitModule {
     const m = this.marksOf(owner, t);
     const now = this.now;
     if (now >= m.fireUntil) m.fireNext = now + FIRE_TICK_MS;
-    m.fireUntil = Math.max(m.fireUntil, now + ms);
+    m.fireUntil = Math.max(m.fireUntil, now + ms * t.statusDurMult);
     m.fireStrong = !!this.side(owner).mask?.sun;
   }
 
@@ -504,7 +505,7 @@ export class EclipseKit implements KitModule {
     this.comboFx(owner, kind, t.x, t.y);
     switch (kind) {
       case 'solar':
-        for (const e of this.inRadius(owner, t.x, t.y, SOLAR_R)) this.hurt(owner, e, SOLAR_DMG, t.x, t.y, { aoe: true });
+        for (const e of this.inRadius(owner, t.x, t.y, splashOf(this.fighter(owner), SOLAR_R))) this.hurt(owner, e, SOLAR_DMG, t.x, t.y, { aoe: true });
         m.sunburntUntil = now + SUNBURNT_MS;
         this.ignite(owner, t, FIRE_MS);
         break;
@@ -517,7 +518,7 @@ export class EclipseKit implements KitModule {
         for (let i = 0; i < BLOOD_SHARDS; i++) this.spawnShard(owner, t, i * (TAU / BLOOD_SHARDS), true);
         break;
       case 'blue':
-        m.blueUntil = now + BLUE_MS;
+        m.blueUntil = now + BLUE_MS * t.statusDurMult;
         m.blueNext = now + FIRE_TICK_MS;
         break;
     }
@@ -527,7 +528,7 @@ export class EclipseKit implements KitModule {
     const [c1, c2, snd] = kind === 'solar' ? [EC.flame, EC.sunLit, 'explosion-medium']
       : kind === 'chill' ? [EC.ice, EC.iceLit, 'ice-shatter']
         : kind === 'blood' ? [EC.blood, EC.bloodLit, 'dark-drain'] : [EC.blueFlame, EC.blueFlameLit, 'beam-fire'];
-    this.addFx('burst', x, y, { r: kind === 'solar' ? SOLAR_R : 70, ms: 520, c1, c2 });
+    this.addFx('burst', x, y, { r: kind === 'solar' ? splashOf(this.fighter(owner), SOLAR_R) : 70, ms: 520, c1, c2 });
     this.sfx(owner, snd, x, 1, 0.6);
   }
 
@@ -794,8 +795,8 @@ export class EclipseKit implements KitModule {
         const cx = f.x + Math.cos(ang) * 40, cy = f.y + Math.sin(ang) * 40;
         this.slam(owner, cx, cy, FIN_SLAM_R, FIN_SLAM_DMG, true);
         if (fiery) {
-          for (const t of this.inRadius(owner, cx, cy, FIN_BOOM_R)) this.hurt(owner, t, FIN_BOOM_DMG, cx, cy, { aoe: true });
-          this.addFx('burst', cx, cy, { r: FIN_BOOM_R, ms: 560, c1: EC.flame, c2: EC.flameLit });
+          for (const t of this.inRadius(owner, cx, cy, splashOf(f, FIN_BOOM_R))) this.hurt(owner, t, FIN_BOOM_DMG, cx, cy, { aoe: true });
+          this.addFx('burst', cx, cy, { r: splashOf(f, FIN_BOOM_R), ms: 560, c1: EC.flame, c2: EC.flameLit });
           this.spawnCracks(owner, cx, cy, ang);
           this.sfx(owner, 'explosion-large', cx, 1, 0.6);
         }
@@ -805,7 +806,8 @@ export class EclipseKit implements KitModule {
   }
 
   /** A claymore slam: AoE damage, a lunar mark on everything it hits. */
-  private slam(owner: Owner, x: number, y: number, r: number, dmg: number, mark: boolean): void {
+  private slam(owner: Owner, x: number, y: number, baseR: number, dmg: number, mark: boolean): void {
+    const r = splashOf(this.fighter(owner), baseR);
     for (const t of this.inRadius(owner, x, y, r)) {
       this.hurt(owner, t, dmg, x, y, { aoe: true });
       if (mark) this.addMark(owner, t, 'm');
@@ -1064,10 +1066,10 @@ export class EclipseKit implements KitModule {
     const due = Math.min(FLURRY_N, Math.floor(k * FLURRY_N) + 1);
     while (mv.done < due) {
       mv.done++;
-      const a = Math.random() * TAU, r = Math.random() * FLURRY_R * 0.8;
+      const a = Math.random() * TAU, r = Math.random() * splashOf(this.fighter(owner), FLURRY_R) * 0.8;
       const sx = mv.x + Math.cos(a) * r, sy = mv.y + Math.sin(a) * r;
       this.addFx('slash', sx, sy, { ang: Math.random() * TAU, r: 34, spread: 1.1, ms: 240, c1: EC.flame, c2: EC.sunLit, width: 1.2 });
-      for (const t of this.inRadius(owner, mv.x, mv.y, FLURRY_R)) {
+      for (const t of this.inRadius(owner, mv.x, mv.y, splashOf(this.fighter(owner), FLURRY_R))) {
         this.hurt(owner, t, FLURRY_DMG, mv.x, mv.y, { aoe: true });
         this.sunHit(owner, t);
       }
@@ -1267,7 +1269,7 @@ export class EclipseKit implements KitModule {
         if (s.move.phase === 'charge') {
           drawCharge(gg, col, f.x, f.y, Math.min(1, (now - s.move.at) / LEAP_CHARGE_MS), t);
           gg.lineStyle(1.5, col(EC.moonLit), 0.35);
-          gg.strokeCircle(s.move.tx, s.move.ty, LEAP_R);
+          gg.strokeCircle(s.move.tx, s.move.ty, splashOf(this.fighter(owner), LEAP_R));
         } else {
           gg.fillStyle(col(EC.night), 0.35);
           gg.fillEllipse(s.move.tx, s.move.ty + 8, 60, 20);

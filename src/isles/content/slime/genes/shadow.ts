@@ -5,14 +5,13 @@ import { PRICE } from './prices';
 /**
  * Hopeless Dark — Shadow's gene tree.
  *
- * Shadow fights from the floor up: obsidian caltrops thrown as fast as Click is held (every
- * 650ms), a Tentacle that snares what it touches, a Snap Trap at its feet, a growing Tentacle Wall,
- * and the Black Hole that drags the foe in — every hit feeding Hopelessness. Three lines:
- * **Snare** (caltrops and traps — the floor that bites), **Grasp** (the tentacles, single and
- * walled) and **Void** (the self in the dark, and the hole at the end of it).
- *
- * The caltrop window is 0.6s, inside its own cooldown, so held Click never stacks it. Q nodes are
- * written for Black Hole, the ultimate the element ships with.
+ * Shadow (remade 2026-12-18): Abyss Claw (a thrown hand that hauls the foe toward the cursor),
+ * Construct Trap (stand still 1s for a hidden Snap, Plume or Venom trap), Blight Bomb (sticks, R
+ * again to detonate and sicken), Dark Lantern (black-light that feeds shadow and burns the
+ * shadowed) and We Die in the Dark (a minesweeper floor). Every hit fills the foe's shadow bar.
+ * Three lines: **Snare** (the claw and the bomb), **Grasp** (the traps and the lantern) and
+ * **Void** (the self in the dark, and the dark at the end of it). Only the ability names were
+ * re-pointed in the remake; the slots and grants are unchanged.
  */
 export const SHADOW_GENE_TREE: GeneTree = {
   element: 'shadow',
@@ -22,7 +21,7 @@ export const SHADOW_GENE_TREE: GeneTree = {
     /** Snare root: obsidian, knapped to a point on every face. */
     gene({
       id: 'gene-shadow-obsidian-points', name: 'Obsidian Points', tier: 0, col: 0,
-      text: 'Shadow Caltrop casts make the foe take +2% damage for 0.6s',
+      text: 'Abyss Claw casts make the foe take +2% damage for 0.6s',
       maxLevel: 4, cost: PRICE.root,
       grant: cast('click', (lv) => ({ damageMult: gain(0.02)(lv), ms: 600 })),
       mastery: {
@@ -34,12 +33,12 @@ export const SHADOW_GENE_TREE: GeneTree = {
     /** Grasp root: the arm reaches, and the rest of the dark gets on with things. */
     gene({
       id: 'gene-shadow-reaching-dark', name: 'Reaching Dark', tier: 0, col: 1,
-      text: 'Tentacle casts shave 250ms off every other cooldown',
+      text: 'Construct Trap casts shave 250ms off every other cooldown',
       maxLevel: 4, cost: PRICE.root,
       grant: cast('e', (lv) => ({ refundOthers: flat(250)(lv) })),
       mastery: {
         name: 'Undertow', cost: PRICE.rootMastery,
-        text: 'Tentacle casts make you 10% faster for 3s — the tentacle drags you along behind it',
+        text: 'Construct Trap casts make you 10% faster for 3s — off to the next spot',
         grant: onCast('e', { speedMult: 1.1, ms: 3000 }),
       },
     }),
@@ -60,24 +59,24 @@ export const SHADOW_GENE_TREE: GeneTree = {
     /** Jaws: the trap goes down hard enough to bite whatever is standing over it. */
     gene({
       id: 'gene-shadow-jaws', name: 'Jaws', tier: 1, col: 0, needs: ['gene-shadow-obsidian-points'],
-      text: 'Snap Trap casts slam the jaws open: 8 to everything within 90px',
+      text: 'Blight Bomb casts spit blight as they leave: 8 to everything within 90px',
       maxLevel: 4, cost: PRICE.t1,
       grant: cast('r', (lv) => ({ burst: { damage: flat(8)(lv), radius: 90 } })),
       mastery: {
         name: 'Hair Trigger', cost: PRICE.t1Mastery,
-        text: 'Snap Trap casts have a 15% chance to come straight back — a second trap was already set',
+        text: 'Blight Bomb casts have a 15% chance to come straight back — a second bomb was already primed',
         grant: onCast('r', { refundSelfChance: 0.15 }),
       },
     }),
     /** Writhing Wall: the foe pinned against eight spiked arms has nowhere to flinch. */
     gene({
       id: 'gene-shadow-writhing-wall', name: 'Writhing Wall', tier: 1, col: 1, needs: ['gene-shadow-reaching-dark'],
-      text: 'Tentacle Wall casts make the foe take +4% damage for the wall\'s 6s',
+      text: 'Dark Lantern casts make the foe take +4% damage for 6s',
       maxLevel: 4, cost: PRICE.t1,
       grant: cast('f', (lv) => ({ damageMult: gain(0.04)(lv), ms: 6000 })),
       mastery: {
         name: 'Thicket of Arms', cost: PRICE.t1Mastery,
-        text: 'Tentacle Wall casts burst from the floor round you first: 18 to everything within 120px',
+        text: 'Dark Lantern casts flare round you first: 18 to everything within 120px',
         grant: onCast('f', { burst: { damage: 18, radius: 120 } }),
       },
     }),
@@ -103,14 +102,14 @@ export const SHADOW_GENE_TREE: GeneTree = {
       grant: stat((lv) => ({ damageMult: gain(0.03)(lv) })),
       mastery: {
         name: 'Abyssal Gaze', cost: PRICE.t2Mastery,
-        text: 'The foe deals 5% less damage — a hopeless arm swings half-hearted',
+        text: 'The foe deals 5% less damage — a shadowed arm swings half-hearted',
         grant: effect({ enemyDamageMult: 0.95 }),
       },
     }),
     /** Deep Shadow: the tentacle draws something back up its length. */
     gene({
       id: 'gene-shadow-deep-shadow', name: 'Deep Shadow', tier: 2, col: 1, needs: ['gene-shadow-writhing-wall'],
-      text: 'Tentacle casts heal you 2 HP',
+      text: 'Construct Trap casts heal you 2 HP',
       maxLevel: 4, cost: PRICE.t2,
       grant: cast('e', (lv) => ({ heal: flat(2)(lv) })),
       mastery: {
@@ -136,12 +135,12 @@ export const SHADOW_GENE_TREE: GeneTree = {
     /** Event Horizon: the hole is never quite closed. */
     gene({
       id: 'gene-shadow-event-horizon', name: 'Event Horizon', tier: 3, col: 0, needs: ['gene-shadow-despair'],
-      text: '−5% Black Hole (ultimate) cost',
+      text: '−5% We Die in the Dark (ultimate) cost',
       maxLevel: 3, cost: PRICE.t3,
       grant: stat((lv) => ({ ultimateCooldownMult: cut(0.05)(lv) })),
       mastery: {
         name: 'Collapse', cost: PRICE.t3Mastery,
-        text: 'Black Hole casts make the foe take +12% damage for the 3s it drags them',
+        text: 'We Die in the Dark casts make the foe take +12% damage for 3s',
         grant: onCast('q', { damageMult: 1.12, ms: 3000 }),
       },
     }),
@@ -149,7 +148,7 @@ export const SHADOW_GENE_TREE: GeneTree = {
     gene({
       id: 'gene-shadow-lightless', name: 'Lightless', tier: 3, col: 1,
       needs: ['gene-shadow-deep-shadow', 'gene-shadow-despair'],
-      text: 'Snap Trap casts heal you 3 HP',
+      text: 'Blight Bomb casts heal you 3 HP',
       maxLevel: 4, cost: PRICE.cross,
       grant: cast('r', (lv) => ({ heal: flat(3)(lv) })),
       mastery: {
@@ -161,7 +160,7 @@ export const SHADOW_GENE_TREE: GeneTree = {
     /** Umbral Guard: when the hole opens, the dark wraps you first. */
     gene({
       id: 'gene-shadow-umbral-guard', name: 'Umbral Guard', tier: 3, col: 2, needs: ['gene-shadow-darkened-hide'],
-      text: 'Black Hole casts give you 8 shield HP',
+      text: 'We Die in the Dark casts give you 8 shield HP',
       maxLevel: 3, cost: PRICE.t3,
       grant: cast('q', (lv) => ({ shield: flat(8)(lv) })),
       mastery: {

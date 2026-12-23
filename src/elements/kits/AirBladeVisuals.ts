@@ -457,9 +457,9 @@ export function knifeHit(fx: AirFx, x: number, y: number, ang: number): void {
  */
 export function drawBey(
   g: Gfx, tint: AirColorFn, x: number, y: number, spin: number, t: number,
-  stamina01: number, shred: number, tilt: number, alpha: number,
+  stamina01: number, shred: number, tilt: number, alpha: number, size = 1,
 ): void {
-  const R = 30;
+  const R = 30 * size;
   // Floor shade and the scuff ring it is cutting.
   g.fillStyle(tint(AIR.void), alpha * 0.4);
   g.fillEllipse(x, y + 12, R * 2.2, R * 0.7);

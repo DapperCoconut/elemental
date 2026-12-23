@@ -4,10 +4,10 @@ import { behavior, cast, cut, effect, enlightened, fade, flat, gain, gene, linea
 /**
  * Honeywick — Wax's gene tree.
  *
- * Wax is a fencer with a hive, so the tree is part salle, part apiary: **Foil** (Stinger
- * Strikes — thrust, lunge, venom, a killing riposte), **Hive** (Swarm and Hive Hearth — more
- * bees, sooner, and a guard that becomes a shield, ending in Sticky Bombs) and **Candle**
- * (Candle Mount's light — shields, sealing wax and a saint's resurrection).
+ * Written for the old fencer-apiarist kit; since the swarm revamp (2026-12-18) the slots read
+ * Swarm (click), Pincher (E), Cluster Comb (R), Flee (F) and Queen Bee (Q), and the texts follow
+ * the slots. The columns keep their names: **Foil** (the click), **Hive** (E and F, ending in
+ * the Queen) and **Candle** (the comb's healing, shields and a saint's resurrection).
  */
 export const WAX_GENE_TREE: GeneTree = {
   element: 'wax',
@@ -17,7 +17,7 @@ export const WAX_GENE_TREE: GeneTree = {
     /** Foil Discipline: six thrusts that open the guard. */
     gene({
       id: 'gene-wax-foil-discipline', name: 'Foil Discipline', tier: 0, col: 0,
-      text: 'Stinger Strikes casts make the foe take +3% damage for 1.5s',
+      text: 'Swarm casts make the foe take +3% damage for 1.5s',
       maxLevel: 4, cost: linear(4, 2),
       grant: cast('click', (lv) => ({ damageMult: gain(0.03)(lv), ms: 1500 })),
       mastery: {
@@ -29,12 +29,12 @@ export const WAX_GENE_TREE: GeneTree = {
     /** Queen's Scent: bees in a Swarm go where the queen points. */
     gene({
       id: 'gene-wax-queens-scent', name: "Queen's Scent", tier: 0, col: 1,
-      text: 'Swarm casts make the foe take +3% damage for 3s',
+      text: 'Pincher casts make the foe take +3% damage for 3s',
       maxLevel: 4, cost: linear(4, 2),
       grant: cast('e', (lv) => ({ damageMult: gain(0.03)(lv), ms: 3000 })),
       mastery: {
         name: 'Royal Jelly', cost: 10,
-        text: 'Swarm casts heal 8',
+        text: 'Pincher casts heal 8',
         grant: onCast('e', { heal: 8 }),
       },
     }),
@@ -55,36 +55,36 @@ export const WAX_GENE_TREE: GeneTree = {
     /** Lunge: the six thrusts carry your feet with them. */
     gene({
       id: 'gene-wax-lunge', name: 'Lunge', tier: 1, col: 0, needs: ['gene-wax-foil-discipline'],
-      text: 'Stinger Strikes casts give +5% move speed for 1s',
+      text: 'Swarm casts give +5% move speed for 1s',
       maxLevel: 4, cost: linear(5, 3),
       grant: cast('click', (lv) => ({ speedMult: gain(0.05)(lv), ms: 1000 })),
       mastery: {
         name: 'Envenomed Tip', cost: 14,
-        text: "+10% status duration — the stinger's poison lingers",
+        text: "+10% status duration — the stings linger",
         grant: effect({ statusDurMult: 1.1 }),
       },
     }),
     /** Waggle Dance: a Swarm sent out tells the rest of the kit where to go. */
     gene({
       id: 'gene-wax-waggle-dance', name: 'Waggle Dance', tier: 1, col: 1, needs: ['gene-wax-queens-scent'],
-      text: 'Swarm casts shave 250ms off every other cooldown',
+      text: 'Pincher casts shave 250ms off every other cooldown',
       maxLevel: 4, cost: linear(5, 3),
       grant: cast('e', (lv) => ({ refundOthers: flat(250)(lv) })),
       mastery: {
         name: 'Second Brood', cost: 14,
-        text: 'Swarm casts have a 15% chance to come straight back off cooldown',
+        text: 'Pincher casts have a 15% chance to come straight back off cooldown',
         grant: onCast('e', { refundSelfChance: 0.15 }),
       },
     }),
     /** Candlelight Vigil: a new Candle Mount wraps you in its glow. */
     gene({
       id: 'gene-wax-candlelight-vigil', name: 'Candlelight Vigil', tier: 1, col: 2, needs: ['gene-wax-tallow-coat'],
-      text: 'Candle Mount casts grant 5 shield',
+      text: 'Cluster Comb casts grant 5 shield',
       maxLevel: 4, cost: linear(5, 3),
       grant: cast('r', (lv) => ({ shield: flat(5)(lv) })),
       mastery: {
         name: 'Long Wick', cost: 14,
-        text: 'Candle Mount casts also heal 10',
+        text: 'Cluster Comb casts also heal 10',
         grant: onCast('r', { heal: 10 }),
       },
     }),
@@ -106,12 +106,12 @@ export const WAX_GENE_TREE: GeneTree = {
     /** Comb Builder: a fresh Hive Hearth sets the colony humming. */
     gene({
       id: 'gene-wax-comb-builder', name: 'Comb Builder', tier: 2, col: 1, needs: ['gene-wax-waggle-dance'],
-      text: 'Hive Hearth casts shave 400ms off every other cooldown',
+      text: 'Flee casts shave 400ms off every other cooldown',
       maxLevel: 3, cost: linear(9, 4),
       grant: cast('f', (lv) => ({ refundOthers: flat(400)(lv) })),
       mastery: {
         name: 'Guard Bees', cost: 18,
-        text: 'Hive Hearth casts grant 20 shield',
+        text: 'Flee casts grant 20 shield',
         grant: onCast('f', { shield: 20 }),
       },
     }),
@@ -144,12 +144,12 @@ export const WAX_GENE_TREE: GeneTree = {
     /** Sticky Situation: a foe peppered with Sticky Bombs is a foe waiting to be hurt. */
     gene({
       id: 'gene-wax-sticky-situation', name: 'Sticky Situation', tier: 3, col: 1, needs: ['gene-wax-comb-builder'],
-      text: 'Sticky Bombs casts make the foe take +4% damage for 4s',
+      text: 'Queen Bee casts make the foe take +4% damage for 4s',
       maxLevel: 3, cost: linear(12, 4),
       grant: cast('q', (lv) => ({ damageMult: gain(0.04)(lv), ms: 4000 })),
       mastery: {
         name: 'Full Detonation', cost: 24,
-        text: '−12% Sticky Bombs (ultimate) cooldown',
+        text: '−12% Queen Bee (ultimate) cooldown',
         grant: effect({ ultimateCooldownMult: 0.88 }),
       },
     }),

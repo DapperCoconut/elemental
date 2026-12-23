@@ -761,23 +761,32 @@ export class BootScene extends Phaser.Scene {
     gfx.strokeCircle(24, 24, 22);
     gfx.generateTexture('elem-electricity', 48, 48);
 
-    // Electro ball projectile: a bead of current, not a dot — a dim corona, an amber body, a
-    // white filament, and two stubby forks kicking off the equator.
+    // Zeus Spear: ash shaft, bronze collar and butt spike, and a lightning bolt for a tip.
     gfx.clear();
-    gfx.fillStyle(0xcc8800, 0.4);
-    gfx.fillCircle(7, 7, 7);
-    gfx.fillStyle(0xffaa00);
-    gfx.fillCircle(7, 7, 5.4);
+    gfx.fillStyle(0xffaa00, 0.3);
+    gfx.fillEllipse(46, 8, 26, 14);
+    gfx.lineStyle(4, 0x120c00);
+    gfx.lineBetween(6, 8, 38, 8);
+    gfx.lineStyle(2.4, 0x7a4e24);
+    gfx.lineBetween(6, 8, 38, 8);
+    gfx.lineStyle(1, 0xe8b868);
+    gfx.lineBetween(8, 7.2, 34, 7.2);
+    gfx.fillStyle(0x5a3018);
+    gfx.fillRect(17, 6, 8, 4);
+    gfx.fillStyle(0xb8813a);
+    gfx.fillTriangle(0, 8, 7, 5.4, 7, 10.6);
+    gfx.fillRect(33, 5.2, 4, 5.6);
+    const spearTip = [[36, 4.4], [46, 2.6], [44, 6.8], [52, 4.8], [59, 8.4], [48, 11], [49, 9], [39, 12.4], [41, 9]];
     gfx.fillStyle(0xffee00);
-    gfx.fillCircle(6.6, 6.4, 3.6);
-    gfx.lineStyle(1.2, 0xffff66, 0.9);
+    gfx.lineStyle(1.2, 0x8a5a00);
     gfx.beginPath();
-    gfx.moveTo(1.4, 8.4); gfx.lineTo(4.6, 6.2); gfx.lineTo(3.4, 8.6);
-    gfx.moveTo(12.6, 5.6); gfx.lineTo(9.4, 7.8); gfx.lineTo(10.6, 5.4);
+    spearTip.forEach(([px, py], i) => (i ? gfx.lineTo(px, py) : gfx.moveTo(px, py)));
+    gfx.closePath(); gfx.fillPath(); gfx.strokePath();
+    gfx.lineStyle(1.4, 0xffffff);
+    gfx.beginPath();
+    gfx.moveTo(38, 8); gfx.lineTo(45, 6); gfx.lineTo(48, 8.2); gfx.lineTo(56, 8);
     gfx.strokePath();
-    gfx.fillStyle(0xffffff);
-    gfx.fillCircle(6.2, 5.8, 1.7);
-    gfx.generateTexture('proj-electro', 14, 14);
+    gfx.generateTexture('proj-zeus-spear', 60, 16);
 
     // Sun projectile texture (photon slime)
     gfx.clear();
@@ -2517,38 +2526,9 @@ export class BootScene extends Phaser.Scene {
     gfx.generateTexture('elem-chalk', 48, 48);
     gfx.clear();
 
-    // Wax — a beeswax body: a pale candle-wax disc with a comb of cells pressed into the lower
-    // half, a melted lip at the crown and two drips running off it. The rig paints the wick,
-    // the flame and the hands; this is only what the fighter is *made of*.
-    gfx.fillStyle(0x8d641c, 1);
-    gfx.fillCircle(24, 24, 22);
-    gfx.fillStyle(0xf2c85b, 1);
-    gfx.fillCircle(24, 23, 20);
-    gfx.fillStyle(0xffefad, 0.9);
-    gfx.fillEllipse(18, 15, 14, 9);
-    // Comb pressed into the lower half: six hex cells, honey in two of them.
-    const hexAt = (cx: number, cy: number, r: number) => {
-      const pts: Phaser.Geom.Point[] = [];
-      for (let i = 0; i < 6; i++) {
-        const a = Math.PI / 6 + (i / 6) * Math.PI * 2;
-        pts.push(new Phaser.Geom.Point(cx + Math.cos(a) * r, cy + Math.sin(a) * r));
-      }
-      gfx.fillPoints(pts, true);
-    };
-    const cells: Array<[number, number, boolean]> = [[16, 29, false], [24, 29, true], [32, 29, false], [20, 36, true], [28, 36, false]];
-    for (const [cx, cy, honey] of cells) {
-      gfx.fillStyle(0x8d641c, 0.85);
-      hexAt(cx, cy, 4.3);
-      gfx.fillStyle(honey ? 0xd99518 : 0xe6bd4e, 1);
-      hexAt(cx, cy, 3.1);
-    }
-    // The melted lip and two drips, the thing that says wax rather than cheese.
-    gfx.fillStyle(0xffefad, 0.95);
-    gfx.fillEllipse(24, 6, 26, 7);
-    gfx.fillRoundedRect(13, 6, 5, 12, 2);
-    gfx.fillRoundedRect(31, 6, 4, 9, 2);
-    gfx.fillCircle(15.5, 18, 2.6);
-    gfx.fillCircle(33, 15, 2.2);
+    // Wax — a worker bee: a honey-yellow orb. The rig paints the stripes, the wings, the
+    // antennae and the stinger; this is only the bee's round body.
+    bakeOrb(gfx, { rim: 0x5a3f16, shell: 0xb9860f, body: 0xf0b92a, mid: 0xf6c94a, core: 0xfcd968, light: 0xfff1b0, glint: 0xffffff });
     gfx.generateTexture('elem-wax', 48, 48);
     gfx.clear();
 
@@ -3481,27 +3461,61 @@ export class BootScene extends Phaser.Scene {
     gfx.generateTexture('elem-economy', 48, 48);
     gfx.clear();
 
-    // elem-sugar — 48×48: a caramel brawler orb in a red headband, white-taped fists, and the tips
-    // of four sugar canes over the back. The rig (SugarVisuals) paints the full character over it.
+    // elem-sugar (Pain) — 48×48: a red boxer orb with wild spiky hair, an eyepatch, a black eye and
+    // two gloves. The rig (PainVisuals) paints the full character over it.
     {
       const cx = 24, cy = 27;
-      gfx.fillStyle(0x8fa856, 1);
-      for (let i = 0; i < 4; i++) gfx.fillRect(cx - 9 + i * 5, 3, 3.4, 14);
-      gfx.fillStyle(0xdfe8a2, 1);
-      for (let i = 0; i < 4; i++) gfx.fillRect(cx - 8.5 + i * 5, 3, 2.2, 14);
-      gfx.fillStyle(0x9a5530, 1);
+      for (const [c, w, l] of [[0x8a0a10, 5, 1], [0xff2420, 3.4, 0.86]] as const) {
+        gfx.fillStyle(c, 1);
+        for (let i = 0; i < 9; i++) {
+          const a = -Math.PI / 2 + (i - 4) * 0.29;
+          const len = (i % 2 ? 24 : 29) * l;
+          const nx = -Math.sin(a) * w, ny = Math.cos(a) * w;
+          const bx = cx + Math.cos(a) * 13, by = cy + Math.sin(a) * 13;
+          gfx.fillTriangle(bx - nx, by - ny, bx + nx, by + ny, cx + Math.cos(a) * len, cy + Math.sin(a) * len);
+        }
+      }
+      gfx.fillStyle(0x6e0f16, 1);
       gfx.fillCircle(cx, cy + 1, 17);
-      gfx.fillStyle(0xe39a62, 1);
+      gfx.fillStyle(0xc9303a, 1);
       gfx.fillCircle(cx, cy, 16);
-      gfx.fillStyle(0xffc996, 0.6);
-      gfx.fillEllipse(cx - 5, cy - 7, 13, 6);
-      gfx.fillStyle(0xd8283a, 1);
-      gfx.fillRect(cx - 16, cy - 12, 32, 4);
-      gfx.fillStyle(0xf6f1e6, 1);
-      gfx.fillCircle(cx - 15, cy + 10, 5);
-      gfx.fillCircle(cx + 15, cy + 10, 5);
+      gfx.fillStyle(0xf0686a, 0.5);
+      gfx.fillEllipse(cx - 5, cy - 8, 12, 5);
+      gfx.fillStyle(0x5a2a72, 0.9);
+      gfx.fillEllipse(cx + 7, cy - 2, 13, 12);
+      gfx.fillStyle(0xffffff, 1);
+      gfx.fillCircle(cx + 7, cy - 3, 4);
+      gfx.fillStyle(0x1a0608, 1);
+      gfx.fillCircle(cx + 7.6, cy - 2.6, 2);
+      gfx.lineStyle(2, 0x2c2430, 1);
+      gfx.lineBetween(cx - 16, cy, cx + 11, cy - 12);
+      gfx.fillStyle(0x17131a, 1);
+      gfx.fillEllipse(cx - 7, cy - 3, 12, 11);
+      gfx.lineStyle(1.6, 0x4a060c, 1);
+      gfx.lineBetween(cx + 1, cy + 10, cx + 8, cy + 6);
+      gfx.fillStyle(0xd81f2a, 1);
+      gfx.fillCircle(cx - 16, cy + 11, 5.5);
+      gfx.fillCircle(cx + 16, cy + 11, 5.5);
     }
     gfx.generateTexture('elem-sugar', 48, 48);
+    gfx.clear();
+
+    // proj-pain-fist — 30×24: a red boxing glove flying to the right, taped at the wrist.
+    gfx.fillStyle(0xb8a890, 1);
+    gfx.fillRect(1, 7, 7, 11);
+    gfx.fillStyle(0xefe2cc, 1);
+    gfx.fillRect(2, 8, 5, 9);
+    gfx.fillStyle(0x7a0c14, 1);
+    gfx.fillRoundedRect(6, 2, 23, 20, 8);
+    gfx.fillStyle(0xe8242e, 1);
+    gfx.fillRoundedRect(7, 3, 21, 17, 7);
+    gfx.fillStyle(0x7a0c14, 1);
+    gfx.fillRoundedRect(9, 13, 13, 7, 3);
+    gfx.fillStyle(0xf6484a, 1);
+    gfx.fillRoundedRect(10, 13.6, 11, 5, 2.5);
+    gfx.fillStyle(0xffc0b4, 0.8);
+    gfx.fillEllipse(18, 7, 11, 4);
+    gfx.generateTexture('proj-pain-fist', 30, 24);
     gfx.clear();
 
     // elem-adrenaline — 48×48: a red-jersey football player orb in a gold helmet with a white stripe

@@ -72,7 +72,7 @@ const slackWaterHand: ItemScriptFactory = (ctx) => {
 
 export const WATER_RELIC_ITEMS: IsleItemDef[] = [
   {
-    id: RELIC_WATER, name: 'The Slack-Water Hand', emoji: '🕰️', kind: 'charm', isle: 'pinnacle', script: RELIC_WATER,
+    id: RELIC_WATER, name: 'The Slack-Water Hand', emoji: '🕰️', kind: 'item', isle: 'pinnacle', script: RELIC_WATER,
     flavor: 'The Tide-Clock\'s minute-hand, snapped off at the hour of slack water. Whatever the tide takes, it now gives back.',
     scriptText: [
       '30% of every hit you take is kept under in a bubble at your shoulder (up to 45).',

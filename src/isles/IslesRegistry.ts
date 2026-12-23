@@ -23,7 +23,7 @@ import { FALLPOINT } from './content/meteor/spec';
 import { BOATS, DOCK_UPGRADES } from './content/sea';
 import { RIOT_GIMMICKS } from './content/unrest/riot';
 import { LEADER_GIMMICKS } from './content/unrest/ringleader';
-import { darken, darkShop } from './content/unrest/darkMarket';
+import { darken, darkShop, strengthen } from './content/unrest/darkMarket';
 
 /**
  * Every isle's content, flattened into lookup tables. Isles register by being listed in
@@ -112,20 +112,21 @@ for (const b of BUNDLES) {
   }
 }
 
-// The unrest: its street-fight rules, and a dark market for every court — the tainted twin of each charm
+// The unrest: its street-fight rules, and a dark market for every court — the tainted twin of each item
 // that court's own counters sell (see `content/unrest/darkMarket`).
 for (const g of [...RIOT_GIMMICKS, ...LEADER_GIMMICKS]) put(gimmicks, g.id, g, 'gimmick');
 for (const b of BUNDLES) {
   for (const cb of b.courts) {
-    const charms = [...new Set(cb.shops.flatMap((s) => s.stock))].filter((id) => {
+    const wares = [...new Set(cb.shops.flatMap((s) => s.stock))].filter((id) => {
       const it = items.get(id);
-      return !!it && it.kind === 'charm' && it.price !== undefined;
+      return !!it && it.kind === 'item' && it.price !== undefined;
     });
-    for (const id of charms) { const d = darken(items.get(id)!); put(items, d.id, d, 'item'); }
-    const shop = darkShop(cb.court.id, cb.court.name, charms);
+    for (const id of wares) { const d = darken(items.get(id)!); put(items, d.id, d, 'item'); }
+    const shop = darkShop(cb.court.id, cb.court.name, wares);
     put(shops, shop.id, shop, 'shop');
   }
 }
+
 
 // Fallpoint — the meteor's shoal — rides the Pinnacle's bundle (the Ferryman is its wanderer there too).
 put(areas, METEOR_BUNDLE.area.id, METEOR_BUNDLE.area, 'area');
@@ -139,6 +140,16 @@ if (METEOR_BUNDLE.ferryman.length) PINNACLE_ISLE.wanderer.byArea[FALLPOINT] = ME
 for (const q of quests.values()) {
   for (const st of q.stages) {
     if (st.objective.kind === 'duel') put(encounters, st.objective.foe.id, { ...st.objective.foe, quest: q.id }, 'encounter');
+  }
+}
+
+// Items: whatever a counter sells is cheap, strong and used up by the fight it wins; the rest are relics, kept
+// for good. (After the dark market, whose twins are made from the numbers as they are written.)
+{
+  const sold = new Set([...shops.values()].flatMap((s) => s.stock));
+  for (const it of [...items.values()]) {
+    if (it.kind !== 'item' || it.potency) continue;
+    items.set(it.id, sold.has(it.id) && it.price !== undefined ? strengthen(it) : { ...it, relic: true });
   }
 }
 
@@ -173,6 +184,7 @@ bindRegistry({
   },
   islePrinces: (isle) => [...courts.values()].filter((c) => c.isle === isle).map((c) => c.prince.id),
   councilSeats: () => allSeats,
+  isUsedUp: (id) => { const it = items.get(id); return it?.kind === 'item' && !it.relic; },
 });
 
 /** The six seat ids of a Pinnacle bench (by its area id). */

@@ -288,7 +288,7 @@ const JOURNAL_ELEMENTS: Record<string, JournalElement> = {
     pages: [
       ['Grounded', 'It arrived before the decision to dodge did. Assume the hit and plan past it.'],
       ['Arc Path', 'The chain went through everything you owned. Spread out or bring a buffer.'],
-      ['Charge Time', 'The wind-up is short but it is not nothing. It is exactly one heartbeat.'],
+      ['Charge Time', 'It has five shots and then it has to wait. Count to five.'],
       ['Between Bolts', 'It has to gather before it strikes. Gathering is the only slow thing it does.'],
       ['Off the Line', 'Its bolts travel straight. Sidestep beats retreat every single time.'],
       ['Earth It', 'Break the first link and the whole chain is one hit instead of five.'],

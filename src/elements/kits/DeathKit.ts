@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import type { ProjectileRegistry } from '../../combat/ProjectileRegistry';
@@ -2376,7 +2376,8 @@ export class DeathKit {
     const f = this.fighter(owner);
     if (!this.alive(f)) return;
 
-    this.fx(owner).shockwave(f.x, f.y, 24, SHOCK_R);
+    const shockR = splashOf(f, SHOCK_R);
+    this.fx(owner).shockwave(f.x, f.y, 24, shockR);
     Sfx.playAt('clang', f.x, { volume: 0.8, rate: 0.45 });
 
     const pct = Math.min(SHOCK_MAX, (blocked * SHOCK_PER_DAMAGE) / 100);
@@ -2387,7 +2388,7 @@ export class DeathKit {
     this.api.showFloatingText(f.x, f.y - 46, `🌊 ${Math.round(blocked)} CUT → −${Math.round(pct * 100)}% SPEED`,
       this.hex(DEA.blade));
     for (const t of this.targetsOf(owner)) {
-      if (Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) > SHOCK_R + 14 * t.sizeMult) continue;
+      if (Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) > shockR + 14 * t.sizeMult) continue;
       this.shocks[owner].set(t, { until: this.now + SHOCK_MS, pct });
       this.api.spawnHitFlash(t.x, t.y, this.col(owner)(DEA.blade));
       this.api.showFloatingText(t.x, t.y - 38, `🐌 −${Math.round(this.amped(t, pct) * 100)}% SPEED`, this.hex(DEA.blade));
@@ -2465,7 +2466,7 @@ export class DeathKit {
     for (const cut of this.cuts) {
       for (const t of this.targetsOf(cut.owner)) {
         if (this.carved.has(t)) continue;
-        if (Phaser.Math.Distance.Between(cut.x, cut.y, t.x, t.y) > CUT_R + 10 * t.sizeMult) continue;
+        if (Phaser.Math.Distance.Between(cut.x, cut.y, t.x, t.y) > splashOf(this.fighter(cut.owner), CUT_R) + 10 * t.sizeMult) continue;
         this.carved.set(t, cut.owner);
       }
     }
@@ -2712,7 +2713,7 @@ export class DeathKit {
     for (const cut of this.cuts) {
       const k = Phaser.Math.Clamp((cut.diesAt - this.now) / CUT_LIFE_MS, 0, 1);
       const fresh = Phaser.Math.Clamp((this.now - cut.bornAt) / 130, 0, 1);
-      cutMark(g, this.col(cut.owner), cut.x, cut.y, cut.ang, CUT_LEN * (0.5 + fresh * 0.5),
+      cutMark(g, this.col(cut.owner), cut.x, cut.y, cut.ang, splashOf(this.fighter(cut.owner), CUT_LEN) * (0.5 + fresh * 0.5),
         (0.25 + k * 0.7) * fresh, { seed: cut.seed });
     }
 

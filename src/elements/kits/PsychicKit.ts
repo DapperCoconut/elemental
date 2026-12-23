@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { FONT_UI } from '../../ui/Theme';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import type { NetPsychicMsg } from '../../network/NetworkManager';
@@ -943,7 +943,8 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
    * the way through — one move is one hit per body, so a queen slide that ends on top of
    * somebody is not two hits.
    */
-  private blast(owner: Owner, x: number, y: number, r: number, dmg: number, spared?: Set<Fighter>): void {
+  private blast(owner: Owner, x: number, y: number, baseR: number, dmg: number, spared?: Set<Fighter>): void {
+    const r = splashOf(this.fighter(owner), baseR);
     this.fx(owner).landing(x, y, r);
     Sfx.playAt('explosion-small', x, { rate: 1.15, volume: 0.8 });
     this.api.scene.cameras.main.shake(90, 0.002);
@@ -1276,13 +1277,14 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
     rook.readyAt = Math.max(rook.readyAt, this.now + 400);
     if (Math.abs(rook.x - fromX) > 1) rook.face = rook.x > fromX ? 1 : -1;
     this.ensureLayers();
-    this.fx(owner).castle(fromX, fromY, rook.x, rook.y, CASTLE_R);
+    const r = splashOf(this.fighter(owner), CASTLE_R);
+    this.fx(owner).castle(fromX, fromY, rook.x, rook.y, r);
     Sfx.playAt('explosion-small', rook.x, { rate: 0.9, volume: 0.8 });
     this.api.scene.cameras.main.shake(110, 0.0025);
     this.avatar(owner)?.play('slam', Math.atan2(rook.y - fromY, rook.x - fromX));
     this.api.showFloatingText(rook.x, rook.y - 44, '♜ CASTLED', this.hex(PSY.stress));
     for (const t of this.targetsOf(owner)) {
-      if (Phaser.Math.Distance.Between(rook.x, rook.y, t.x, t.y) > CASTLE_R + this.bodyR(t) * 0.5) continue;
+      if (Phaser.Math.Distance.Between(rook.x, rook.y, t.x, t.y) > r + this.bodyR(t) * 0.5) continue;
       t.takeDamage(CASTLE_DAMAGE);
       this.smash(owner);
       this.api.spawnHitFlash(t.x, t.y, this.col(owner)(PSY.stress));
@@ -1411,7 +1413,7 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
       const dest = this.legalDest('queen', f.x, f.y, at.x + (at.x - f.x) * 0.15, at.y + (at.y - f.y) * 0.15);
       if (!dest) return;
       const onLine = this.segDist(f.x, f.y, dest.x, dest.y, at.x, at.y) <= reach;
-      const lands = Phaser.Math.Distance.Between(dest.x, dest.y, at.x, at.y) <= QUEEN_BLAST_R;
+      const lands = Phaser.Math.Distance.Between(dest.x, dest.y, at.x, at.y) <= splashOf(f, QUEEN_BLAST_R);
       // Off any line, the queen still walks: she has no other way to close.
       if (onLine || lands || Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) > 140) {
         this.npcPlan = { piece: -1, x: dest.x, y: dest.y };
@@ -1438,7 +1440,7 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
       const at = lead(pc.kind === 'knight' ? KNIGHT_LEAP_MS / 1000 : 0.25);
       if (pc.kind === 'knight') {
         const dest = this.legalDest('knight', pc.x, pc.y, at.x, at.y);
-        if (dest && Phaser.Math.Distance.Between(dest.x, dest.y, at.x, at.y) <= KNIGHT_BLAST_R * 0.8) {
+        if (dest && Phaser.Math.Distance.Between(dest.x, dest.y, at.x, at.y) <= splashOf(f, KNIGHT_BLAST_R) * 0.8) {
           this.npcPlan = { piece: pc.id, x: dest.x, y: dest.y };
           return;
         }
@@ -2337,13 +2339,13 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
           let hot = false;
           for (const t of this.targetsOf('player')) {
             if (leap || kind === 'queen') {
-              if (Phaser.Math.Distance.Between(dest.x, dest.y, t.x, t.y) <= (leap ? KNIGHT_BLAST_R : QUEEN_BLAST_R)) hot = true;
+              if (Phaser.Math.Distance.Between(dest.x, dest.y, t.x, t.y) <= splashOf(this.api.player, leap ? KNIGHT_BLAST_R : QUEEN_BLAST_R)) hot = true;
             }
             if (!leap && this.segDist(from.x, from.y, dest.x, dest.y, t.x, t.y) <= SLIDE_HIT_R + this.bodyR(t)) hot = true;
           }
           const ready = pc ? this.now >= pc.readyAt : this.now >= s.queenReadyAt;
           moveGuide(g, this.pcol, from.x, from.y, dest.x, dest.y, leap, hot, ready ? 0.95 : 0.4, this.vizT,
-            leap ? KNIGHT_BLAST_R : kind === 'queen' ? QUEEN_BLAST_R : 0);
+            splashOf(this.api.player, leap ? KNIGHT_BLAST_R : kind === 'queen' ? QUEEN_BLAST_R : 0));
         }
       }
     }

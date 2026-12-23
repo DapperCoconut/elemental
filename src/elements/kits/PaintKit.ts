@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Sfx } from '../../audio';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
 import type { SummonPurgeTarget } from '../../combat/SummonPurge';
 import { graftBoost, graftDamageMult, graftStacks, GRAFT_MAX_STACKS, type SummonGraftTarget } from '../../combat/SummonGraft';
@@ -676,10 +676,10 @@ export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
   }
 
   /** Deal paint damage. Returns what actually came off. */
-  private hurt(t: Fighter, amount: number): number {
+  private hurt(t: Fighter, amount: number, dot = false): number {
     if (amount <= 0) return 0;
     const before = t.hp;
-    t.takeDamage(amount);
+    t.takeDamage(amount, dot ? { dot: true } : undefined);
     return Math.max(0, before - t.hp);
   }
 
@@ -1557,7 +1557,7 @@ export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
   private bucketsInFlight = new Set<number>();
 
   private detonate(d: Dab, time: number): void {
-    const radius = d.role === 'fill' ? BUCKET_RADIUS : ORANGE_RADIUS;
+    const radius = splashOf(this.fighter(d.owner), d.role === 'fill' ? BUCKET_RADIUS : ORANGE_RADIUS);
     this.fx(d.owner).boom(d.x, d.y, radius);
     if (Math.random() < 0.3) Sfx.playAt('explosion-small', d.x, { volume: 0.35, rate: 1.2 });
     for (const t of this.targetsOf(d.owner)) {
@@ -1695,7 +1695,7 @@ export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
       this.burnAccum.set(t, acc - whole);
       if (whole <= 0) continue;
       const wasAlive = t.hp > 0;
-      this.hurt(t, whole);
+      this.hurt(t, whole, true);
       if (Math.random() < 0.25) this.api.spawnHitFlash(t.x, t.y, this.col(b.owner)(PNT.red));
       // Mastery: a Masterpiece kill. Credited to red Masterpiece paint specifically.
       if (wasAlive && t.hp <= 0 && this.topCoat(b.owner, t.x, t.y, this.bodyR(t)) === 'red') {
@@ -1893,8 +1893,8 @@ export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
         if (sp.shape.green > 0) {
           const dps = SPLOTCH_GREEN_DPS * sp.shape.green;
           const cur = this.dots.get(t);
-          if (!cur || cur.dps <= dps) this.dots.set(t, { dps, until: time + SPLOTCH_DOT_MS, owner: sp.owner, acc: cur?.acc ?? 0 });
-          else cur.until = time + SPLOTCH_DOT_MS;
+          if (!cur || cur.dps <= dps) this.dots.set(t, { dps, until: time + SPLOTCH_DOT_MS * t.statusDurMult, owner: sp.owner, acc: cur?.acc ?? 0 });
+          else cur.until = time + SPLOTCH_DOT_MS * t.statusDurMult;
         }
         if (Math.random() < 0.08) this.fx(sp.owner).flecks(hit.x, hit.y, 3, 12, sp.shape.dabs[0]?.kind ?? 'black', 280);
       }
@@ -1917,7 +1917,7 @@ export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
       if (!this.alive(f) || t >= dot.until) { this.dots.delete(f); continue; }
       dot.acc += dot.dps * (delta / 1000);
       const whole = Math.floor(dot.acc);
-      if (whole > 0) { dot.acc -= whole; this.hurt(f, whole); }
+      if (whole > 0) { dot.acc -= whole; this.hurt(f, whole, true); }
     }
     for (const [f, sl] of [...this.slows]) if (!f.active || t >= sl.until) this.slows.delete(f);
   }

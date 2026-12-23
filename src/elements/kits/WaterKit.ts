@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
 import { CastContext } from '../Ability';
 import { ArmGesture, WaterAvatar, WaterColorFn, WaterFx, WaterSurf, WATER, waterRibbon, waterRibbonLayered } from './WaterVisuals';
 import { BaseAvatar } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
 import { WaterTides } from './WaterTides';
+import { WaterWave } from './WaterWave';
 
 // ── Shared Geyser type (exported so ArenaScene can import instead of redefining) ──
 
@@ -21,14 +22,42 @@ export interface Geyser {
 
 // ── Water Mastery constants ───────────────────────────────────────────────────
 
-const SIPHON_COOLDOWN_MS = 5000;
-const SIPHON_DURATION_MS = 3000;
-const SIPHON_RANGE = 190;
-const SIPHON_HALF_ANGLE = Math.PI / 5;     // 36° either side of the aim line
-const SIPHON_DEHYDRATION_PER_SEC = 10;
+/**
+ * The mastery's bindable Bubble Barrage: the alternate ultimate's volley, smaller and tighter.
+ * Its enhancement id is still `siphon` (the ability it replaced), so saved binds carry over.
+ */
+const MASTERY_BUBBLE_ID = 'siphon';
+const MASTERY_BUBBLE_COOLDOWN_MS = 12000;
+const MASTERY_BUBBLE_COUNT = 10;
+const MASTERY_BUBBLE_CONE_HALF = 0.28;    // ~16° either side of the aim line
 const SLIPSTREAM_SPEED_MULT = 1.25;
-/** Enemies held at 100% dehydration at once to earn The Great Drought (→ the Coral skin). */
-const DROUGHT_TARGETS = 5;
+
+// ── Water Cut (Click+) ───────────────────────────────────────────────────────
+
+/** Upgraded Water Cut splashes: everyone else this close to the target takes the cut's damage too. */
+const CUT_SPLASH_RADIUS = 56;
+
+// ── Pressure Dagger (F / F+) ─────────────────────────────────────────────────
+
+/** The lance's width at full charge, as a multiple of its uncharged width. */
+const DAGGER_MAX_WIDTH = 3;
+/** Half-width of the uncharged lance texture (proj-pressure-dagger is 18×14). */
+const DAGGER_HALF_W = 7;
+const DAGGER_HALF_LEN = 9;
+/** Storm Front (F+): a max-charge lance drops a Splash pool this often as it flies. */
+const STORM_POOL_SPACING = 46;
+const STORM_POOL_RADIUS = 34;
+const STORM_POOL_MS = 2500;
+
+// ── Focuses (data/Focuses.ts) ─────────────────────────────────────────────
+/** Splash: pools last this much longer; every Water Cut soaks a circle this wide for this share. */
+const SPLASH_POOL_LIFE = 2.5;
+const SPLASH_CUT_SHARE = 0.5;
+/** Riptide: how much quicker you move in your own water. */
+const RIPTIDE_WET_SPEED = 1.25;
+/** Lance: dagger charge rate, and the cooldown each landed Water Cut takes off it. */
+const LANCE_CHARGE_RATE = 2;
+const LANCE_CUT_REFUND_MS = 400;
 
 // ── Sulphur (divine perk) constants ──────────────────────────────────────────
 
@@ -42,7 +71,7 @@ const SULPHUR_BOOST_MS = 8000;
 const NPC_GESTURES: Record<string, ArmGesture> = {
   'water-cut': 'punch',
   'splash': 'sweep',
-  'geyser': 'slam',
+  'tide-run': 'sweep',
   'pressure-dagger': 'punch',
   'pain-rain': 'raise',
   'bubble-barrage': 'sweep',
@@ -78,6 +107,8 @@ export interface WaterArenaApi {
   readonly scene: Phaser.Scene;
   readonly projectiles: Phaser.Physics.Arcade.Group;
   readonly isInvasion: boolean;
+  /** Online PvP: the npc is a network-driven replica, so this sim never moves its body. */
+  readonly isOnline: boolean;
   /** False for an Invasion husk that can't be hit right now. */
   isTargetable(f: Fighter): boolean;
   /** The arena's AoE chokepoint (which also reaches bubbles, stalkers, decoys…). */
@@ -108,7 +139,10 @@ export interface WaterArenaApi {
   unlockAchievement(id: string): void;
   buildPlayerContext(x: number, y: number): CastContext;
   hasUpgrade(slot: string): boolean;
+  hasNpcUpgrade(slot: string): boolean;
   hasPerk(owner: 'player' | 'npc', perkId: string): boolean;
+  /** Focuses (data/Focuses.ts): this side fights with this one. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   lockCaster(ms: number): void;
   releaseCaster(): void;
   spawnHitFlash(x: number, y: number, color: number): void;
@@ -140,14 +174,10 @@ export class WaterKit {
   private slipstreamSurf: WaterSurf | null = null;
   private geyserSurf: WaterSurf | null = null;
   private daggerGfx: Phaser.GameObjects.Graphics | null = null;
-  private splitGfx: Phaser.GameObjects.Graphics | null = null;
-  private siphonPullAccum = 0;
   /** Bubble Barrage and the Drippy / Splashy / Poseidon perks. */
   private readonly tides: WaterTides;
-
-  // -- Dehydration --
-  private dehydration = new Map<Fighter, number>();
-  private dehydrationBars = new Map<Fighter, Phaser.GameObjects.Graphics>();
+  /** Tide Run (R) and Tide Split (R+). */
+  private readonly wave: WaterWave;
 
   // -- Splash (E) — the 2s window during which puddles rain down at the cursor --
   private splashActiveUntil = 0;
@@ -176,13 +206,6 @@ export class WaterKit {
     npc: { until: 0, mult: 1 },
   };
 
-  // -- The Great Drought achievement (unlocks the Coral skin) --
-  private droughtUnlocked = false;
-
-  // -- Boiling Geyser (R+ upgrade): per-enemy scald cooldown --
-  private boilLastHitAt = new Map<Fighter, number>();
-  private boilSteamAccum = 0;
-
   // -- Pressure Dagger --
   private daggerCharging = false;
   private daggerChargeStart = 0;
@@ -190,25 +213,14 @@ export class WaterKit {
   private daggerProjs = new Set<Projectile>();
   private daggerHitSets = new WeakMap<Projectile, Set<Fighter>>();
   private daggerLevels = new WeakMap<Projectile, 0 | 1 | 2>();
+  /** Width multiple each lance was thrown at (1 uncharged → DAGGER_MAX_WIDTH at full charge). */
+  private daggerWidths = new WeakMap<Projectile, number>();
+  /** Storm Front (F+): where each max-charge lance last dropped a pool. */
+  private stormTrail = new Map<Projectile, { x: number; y: number }>();
   private fKeyWasDown = false;
 
-  // -- Laminar Laceration (F+) --
-  private splitState: {
-    x1: number; y1: number;
-    x2: number; y2: number;
-    until: number;
-    lastHitAt: Map<Projectile, number>;
-  } | null = null;
-
   // -- Water Mastery --
-  private siphonLastCastAt = -Infinity;
-  private siphonActiveUntil = 0;
-  private siphonGfx: Phaser.GameObjects.Graphics | null = null;
-  private siphonSeen = new Set<Fighter>();
-  // Online mirror: the opponent's Siphon replayed on this victim sim (dehydrates the local player).
-  private npcSiphonActiveUntil = 0;
-  private npcSiphonGfx: Phaser.GameObjects.Graphics | null = null;
-  private npcSiphonSeen = new Set<Fighter>();
+  private bubbleLastCastAt = -Infinity;
   private slipstreamActive = false;
 
   // track time for methods called outside update()
@@ -228,6 +240,12 @@ export class WaterKit {
       (o) => (o === 'player' ? this.pfx : this.nfx),
       (o, x, y, radius, ms) => this.spawnOwnedPool(o, x, y, radius, ms),
     );
+    this.wave = new WaterWave(
+      arena,
+      (o) => (o === 'player' ? this.pcol : this.ncol),
+      (o) => (o === 'player' ? this.pfx : this.nfx),
+      (o, x, y, radius, ms) => { this.spawnOwnedPool(o, x, y, radius, ms); },
+    );
   }
 
   reset(): void {
@@ -237,17 +255,11 @@ export class WaterKit {
     if (this.slipstreamSurf) { this.slipstreamSurf.destroy(); this.slipstreamSurf = null; }
     if (this.geyserSurf) { this.geyserSurf.destroy(); this.geyserSurf = null; }
     if (this.daggerGfx) { this.daggerGfx.destroy(); this.daggerGfx = null; }
-    if (this.splitGfx) { this.splitGfx.destroy(); this.splitGfx = null; }
     this.paintedPools = [];
     this.worldT = 0;
     this.projTrailAccum = 0;
-    this.siphonPullAccum = 0;
     this.lastMouseX = 0;
     this.lastMouseY = 0;
-
-    for (const bar of this.dehydrationBars.values()) bar.destroy();
-    this.dehydration.clear();
-    this.dehydrationBars.clear();
 
     this.splashActiveUntil = 0;
     this.splashDropAccum = 0;
@@ -255,18 +267,14 @@ export class WaterKit {
     this.npcSplashActiveUntil = 0;
     this.npcSplashDropAccum = 0;
 
-    this.boilLastHitAt.clear();
-    this.boilSteamAccum = 0;
-
     this.daggerCharging = false;
     this.daggerLevelShown = 0;
     for (const p of this.daggerProjs) {
       if (p.active) { p.setActive(false).setVisible(false); (p.body as Phaser.Physics.Arcade.Body).stop(); }
     }
     this.daggerProjs.clear();
+    this.stormTrail.clear();
     this.fKeyWasDown = false;
-
-    this.clearSplit(false);
 
     this.lastGeyserUseAt = -Infinity;
     this.playerWasInGeyser = false;
@@ -274,23 +282,17 @@ export class WaterKit {
     this.playerInGeyser = false;
     this.sulphurPressure = new WeakMap<object, number>();
     this.sulphurBoost = { player: { until: 0, mult: 1 }, npc: { until: 0, mult: 1 } };
-    this.droughtUnlocked = false;
 
-    this.siphonLastCastAt = -Infinity;
-    this.siphonActiveUntil = 0;
-    if (this.siphonGfx) { this.siphonGfx.destroy(); this.siphonGfx = null; }
-    this.siphonSeen.clear();
-    this.npcSiphonActiveUntil = 0;
-    if (this.npcSiphonGfx) { this.npcSiphonGfx.destroy(); this.npcSiphonGfx = null; }
-    this.npcSiphonSeen.clear();
+    this.bubbleLastCastAt = -Infinity;
     this.slipstreamActive = false;
     this.tides.reset();
+    this.wave.reset();
   }
 
   update(time: number, delta: number): void {
     this.lastTime = time;
     this.worldT += delta / 1000;
-    const { player, npc, geysers, scene, enemies } = this.arena;
+    const { player, npc, geysers, scene } = this.arena;
     const isPlayerWater = this.arena.isPlayerWater();
     const isNpcWater = this.arena.isNpcWater();
 
@@ -299,13 +301,12 @@ export class WaterKit {
     this.updatePools();
     this.updateGeyserArt();
     this.updateDaggerCharge(time);
-    this.updateDehydrationBars();
     this.tides.update(time, delta);
+    this.wave.update(time, delta);
 
     // -- Player side --
     if (isPlayerWater) {
       this.updatePlayerSplash(time, delta);
-      this.checkGreatDrought();
 
       let currentGeyser: Geyser | null = null;
       for (const g of geysers) {
@@ -327,9 +328,7 @@ export class WaterKit {
         if (inGeyser) {
           this.arena.setPlayerGeyserBuffUntil(time + 2000);
 
-          // Water Mastery — Pressure Rider counts each fresh step into your own geyser.
           if (!this.playerWasInGeyser) {
-            this.arena.recordMasteryStat('geyserBoosts', 1);
             // The spring catches you and throws you forward.
             this.pfx.crown(player.x, player.y, 54, 11, 4);
             this.pfx.spray(player.x, player.y, 10, { speed: 200, size: 3, life: 480, fall: 60, depth: 5 });
@@ -350,25 +349,13 @@ export class WaterKit {
         this.playerWasInGeyser = inGeyser;
       }
 
-      // -- Boiling Geyser (R+ upgrade): scald enemies standing in your geysers --
-      if (this.arena.hasUpgrade('r')) {
-        this.tickBoilingGeysers(time, delta, geysers, enemies);
-      }
-
       // -- Water Mastery enhancements --
-      if (this.arena.masteryActive) {
-        this.tickSlipstream();
-        this.tickSiphon(time, delta, 'player');
-      }
+      if (this.arena.masteryActive) this.tickSlipstream();
       this.updateSlipstreamSurf(delta);
     }
 
     // -- NPC side --
-    if (isNpcWater) {
-      this.updateNpcSplash(time, delta);
-      // Online: advance the opponent's Siphon cone so their dehydration lands on us.
-      this.tickSiphon(time, delta, 'npc');
-    }
+    if (isNpcWater) this.updateNpcSplash(time, delta);
 
     // -- Geyser logic (NPC side): speed buff only, no charge depletion --
     {
@@ -395,7 +382,7 @@ export class WaterKit {
     const physWorld = (scene as unknown as { physics: { world: Phaser.Physics.Arcade.World } }).physics.world;
     const bounds = physWorld.bounds;
     for (const proj of this.daggerProjs) {
-      if (!proj.active) { this.daggerProjs.delete(proj); continue; }
+      if (!proj.active) { this.daggerProjs.delete(proj); this.stormTrail.delete(proj); continue; }
       if (
         proj.x < bounds.x - 60 || proj.x > bounds.right + 60 ||
         proj.y < bounds.y - 60 || proj.y > bounds.bottom + 60
@@ -403,11 +390,12 @@ export class WaterKit {
         proj.setActive(false).setVisible(false);
         (proj.body as Phaser.Physics.Arcade.Body).stop();
         this.daggerProjs.delete(proj);
+        this.stormTrail.delete(proj);
+        continue;
       }
+      this.sweepWideDagger(proj);
+      this.dropStormPools(proj, bounds);
     }
-
-    // -- Laminar Laceration split --
-    this.updateSplit(time);
   }
 
   handleInput(time: number, delta: number, pointer: Phaser.Input.Pointer, mouseX: number, mouseY: number): void {
@@ -419,43 +407,31 @@ export class WaterKit {
     this.lastMouseY = mouseY;
     const aim = Math.atan2(mouseY - player.y, mouseX - player.x);
 
-    // Water Mastery — Siphon takes over whichever slot the player bound it onto.
-    const siphonSlot = this.arena.masteryActive ? this.siphonSlot() : null;
+    // Water Mastery — Bubble Barrage takes over whichever slot the player bound it onto.
+    const bubbleSlot = this.arena.masteryActive ? this.masteryBubbleSlot() : null;
 
     if (!this.arena.nukeChanneling) {
       const playerCtx = this.arena.buildPlayerContext(mouseX, mouseY);
 
       // ── Click: Water Cut ─────────────────────────────────────────
       if (pointer.isDown) {
-        if (player.castAbility('water-cut', playerCtx)) {
-          this.playerAvatar?.play('punch', aim);
-          if (this.arena.hasUpgrade('click')) {
-            // Tint the just-created proj-water white for the Dehydration visual.
-            const children = projectiles.getChildren() as Projectile[];
-            for (let ci = children.length - 1; ci >= 0; ci--) {
-              if (children[ci].isFromPlayer && children[ci].texture.key === 'proj-water') {
-                children[ci].setTint(this.pcol(WATER.pale));
-                break;
-              }
-            }
-          }
-        }
+        if (player.castAbility('water-cut', playerCtx)) this.playerAvatar?.play('punch', aim);
       }
 
-      // A slot bound to Siphon casts Siphon instead of the slot's normal ability. The bind
+      // A slot bound to Bubble Barrage casts it instead of the slot's normal ability. The bind
       // check must come first: JustDown() clears the flag, so testing the ability first would
-      // swallow the keypress before the Siphon branch ever saw it.
+      // swallow the keypress before the bubble branch ever saw it.
       const eDown = Phaser.Input.Keyboard.JustDown(eKey);
       const rDown = Phaser.Input.Keyboard.JustDown(rKey);
       const qDown = Phaser.Input.Keyboard.JustDown(qKey);
       const fDown = fKeyDown && !this.fKeyWasDown;
 
-      if (siphonSlot === 'e' ? eDown : siphonSlot === 'r' ? rDown
-        : siphonSlot === 'q' ? qDown : siphonSlot === 'f' ? fDown : false) {
-        this.tryCastSiphon(time, aim);
+      if (bubbleSlot === 'e' ? eDown : bubbleSlot === 'r' ? rDown
+        : bubbleSlot === 'q' ? qDown : bubbleSlot === 'f' ? fDown : false) {
+        this.tryCastMasteryBubbles(time, aim, mouseX, mouseY);
       }
 
-      if (siphonSlot !== 'e' && eDown) {
+      if (bubbleSlot !== 'e' && eDown) {
         if (player.castAbility('splash', playerCtx)) {
           this.splashActiveUntil = time + 2000;
           this.splashDropAccum = 0;
@@ -463,10 +439,18 @@ export class WaterKit {
           this.playerAvatar?.play('sweep', aim);
         }
       }
-      if (siphonSlot !== 'r' && rDown) {
-        if (player.castAbility('geyser', playerCtx)) this.playerAvatar?.play('slam', aim);
+      if (bubbleSlot !== 'r' && rDown) {
+        // Tide Split (R+): pressing R again while the wave is out bursts it.
+        if (this.arena.hasUpgrade('r') && this.wave.hasMainWave('player')) {
+          if (this.wave.split('player')) {
+            this.playerAvatar?.play('slam', aim);
+            this.arena.broadcastMasteryCast('wtr-split');
+          }
+        } else if (player.castAbility('tide-run', playerCtx)) {
+          this.playerAvatar?.play('sweep', aim);
+        }
       }
-      if (siphonSlot !== 'q' && qDown) {
+      if (bubbleSlot !== 'q' && qDown) {
         // Bubble Barrage rides in place of Pain Rain when the alternate Q is equipped.
         const ult = player.element.abilities.some((a) => a.id === 'bubble-barrage') ? 'bubble-barrage' : 'pain-rain';
         if (player.castAbility(ult, playerCtx)) {
@@ -481,8 +465,8 @@ export class WaterKit {
       }
     }
 
-    // Bound over F, Siphon displaces Pressure Dagger's charge-and-release entirely.
-    if (siphonSlot === 'f') {
+    // Bound over F, Bubble Barrage displaces Pressure Dagger's charge-and-release entirely.
+    if (bubbleSlot === 'f') {
       this.fKeyWasDown = fKeyDown;
       return;
     }
@@ -504,7 +488,7 @@ export class WaterKit {
     }
 
     if (this.daggerCharging) {
-      const held = time - this.daggerChargeStart;
+      const held = (time - this.daggerChargeStart) * this.chargeRate();
       player.chargeRatio = Math.min(1, held / 2000);
 
       // Each pressure tier lands with its own snap so the two thresholds are audible-by-eye.
@@ -528,10 +512,10 @@ export class WaterKit {
         this.playerAvatar?.setHold(null);
         this.playerAvatar?.play('punch', aim);
 
-        const held2 = time - this.daggerChargeStart;
+        const held2 = (time - this.daggerChargeStart) * this.chargeRate();
         const lvl = (held2 >= 2000 ? 2 : held2 >= 1000 ? 1 : 0) as 0 | 1 | 2;
         const mult = lvl === 2 ? 2 : lvl === 1 ? 1.5 : 1;
-        const baseDmg = Math.round(16 * mult);
+        const baseDmg = Math.round(16 * mult * this.daggerMult('player'));
 
         const dx = mouseX - player.x;
         const dy = mouseY - player.y;
@@ -542,6 +526,8 @@ export class WaterKit {
         const sy = player.y + (dy / len) * spawnDist;
 
         const proj = new Projectile(scene, sx, sy, 'proj-pressure-dagger', baseDmg, true);
+        // The lance widens the whole time it is held, not only at the two damage tiers.
+        const width = 1 + (DAGGER_MAX_WIDTH - 1) * Math.min(1, held2 / 2000);
 
         // Tint multiplies the (already dark) lance texture, so a higher tier has to *lift*
         // it toward white — dimming a near-black sprite just made it vanish on the arena floor.
@@ -552,11 +538,14 @@ export class WaterKit {
         (proj as any).baseDmg = baseDmg;
 
         projectiles.add(proj);
+        proj.setScale(1, width);
         proj.launch((dx / len) * speed, (dy / len) * speed);
 
         this.daggerProjs.add(proj);
         this.daggerHitSets.set(proj, new Set<Fighter>());
         this.daggerLevels.set(proj, lvl);
+        this.daggerWidths.set(proj, width);
+        if (lvl === 2 && this.arena.hasUpgrade('f')) this.stormTrail.set(proj, { x: sx, y: sy });
 
         // Release burst scales with the tier: more water, more recoil, more shake.
         this.pfx.muzzleSpray(sx, sy, Math.atan2(dy, dx), 1 + lvl * 0.5);
@@ -585,6 +574,8 @@ export class WaterKit {
       this.npcSplashDropAccum = 0;
     }
     if (id === 'pain-rain' || id === 'bubble-barrage') this.tides.onUltimate('npc', player.x);
+    // The bot's Tide Split recast — not a real ability, so it never touched a cooldown.
+    if (id === 'tide-split') this.wave.split('npc');
 
     const gesture = NPC_GESTURES[id];
     if (gesture) {
@@ -626,9 +617,8 @@ export class WaterKit {
       // from the character alone without hunting for the aura underneath it.
       this.playerAvatar.setIntensity(this.slipstreamActive || this.playerInGeyser ? 1.35 : 1);
       this.playerAvatar.setMastered(this.arena.masteryActive);
-      // Hold priority: a charging dagger beats a Siphon cone beats a running Splash.
+      // Hold priority: a charging dagger beats a running Splash.
       if (this.daggerCharging) this.playerAvatar.setHold('charge');
-      else if (time < this.siphonActiveUntil) this.playerAvatar.setHold('draw', aim);
       else if (time < this.splashActiveUntil) this.playerAvatar.setHold('spray', aim);
       else this.playerAvatar.setHold(null);
       this.playerAvatar.update(delta, player.x, player.y, player.forceInvisible ? 0 : player.alpha);
@@ -642,8 +632,7 @@ export class WaterKit {
       const aim = Math.atan2(player.y - npc.y, player.x - npc.x);
       this.npcAvatar.setFacing(aim);
       this.npcAvatar.setIntensity(this.npcWasInGeyser ? 1.35 : 1);
-      if (time < this.npcSiphonActiveUntil) this.npcAvatar.setHold('draw', aim);
-      else if (time < this.npcSplashActiveUntil) this.npcAvatar.setHold('spray', aim);
+      if (time < this.npcSplashActiveUntil) this.npcAvatar.setHold('spray', aim);
       else this.npcAvatar.setHold(null);
       this.npcAvatar.update(delta, npc.x, npc.y, npc.forceInvisible ? 0 : npc.alpha);
     } else if (this.npcAvatar) {
@@ -697,23 +686,6 @@ export class WaterKit {
       pool.g.clear();
       WaterFx.drawPool(pool.g, tint, pool.p.x, pool.p.y, pool.p.radius, this.worldT, alpha, pool.seed);
     }
-  }
-
-  /**
-   * The Great Drought: five enemies wrung out to 100% dehydration at the same time, which
-   * unlocks the Coral skin. Self-gating to Invasion — a duel only ever has the one opponent —
-   * and dehydration never decays, so this is about spreading Siphon and white shots across a
-   * whole wave instead of drying out one husk at a time.
-   */
-  private checkGreatDrought(): void {
-    if (this.droughtUnlocked) return;
-    let parched = 0;
-    for (const [fighter, pct] of this.dehydration) {
-      if (pct >= 100 && fighter.active && fighter.hp > 0) parched++;
-    }
-    if (parched < DROUGHT_TARGETS) return;
-    this.droughtUnlocked = true;
-    this.arena.unlockAchievement('great-drought');
   }
 
   // ── Sulphur (divine perk) ────────────────────────────────────────────────
@@ -773,12 +745,10 @@ export class WaterKit {
    * is legible from across the arena instead of only from a shrunken sprite.
    */
   private updateGeyserArt(): void {
-    const boiling = this.arena.isPlayerWater() && this.arena.hasUpgrade('r');
     for (const gey of this.arena.geysers) {
       const g = gey.sprite as Phaser.GameObjects.Graphics;
       if (typeof g.clear !== 'function' || !g.active) continue;
       const tint = gey.owner === 'player' ? this.pcol : this.ncol;
-      const hot = boiling && gey.owner === 'player';
       const charges = (this.geyserCharges.get(gey) as number) ?? 2;
       // Sulphur: the spring is capped and loading. Its jets grow with the pressure instead of
       // shrinking with its charges, so "this one is nearly ready" is the thing you can see.
@@ -815,13 +785,6 @@ export class WaterKit {
           g, tint, gey.x + ox, gey.y + gey.radius * 0.2,
           -Math.PI / 2, h, gey.radius * 0.19 * power, Math.sin(p * 0.8) * 9, 1,
         );
-      }
-      // Boiling geysers steam and glow pale rather than just ticking damage invisibly.
-      if (hot) {
-        g.fillStyle(tint(WATER.pale), 0.18 + Math.sin(this.worldT * 5) * 0.06);
-        g.fillCircle(gey.x, gey.y, gey.radius * 0.8);
-        g.lineStyle(2, tint(WATER.white), 0.5);
-        g.strokeCircle(gey.x, gey.y, gey.radius * (0.9 + Math.sin(this.worldT * 3) * 0.04));
       }
     }
   }
@@ -869,8 +832,8 @@ export class WaterKit {
       return;
     }
 
-    const radius = (isFinal ? 54 : 36) * this.tides.poolScale('player');
-    const duration = isFinal ? 5000 : 1000;
+    const radius = splashOf(player, (isFinal ? 54 : 36) * this.tides.poolScale('player'));
+    const duration = (isFinal ? 5000 : 1000) * this.poolLife('player');
     const g = scene.add.graphics().setDepth(2);
     const p: WaterPuddleLike = {
       sprite: g, expiresAt: time + duration,
@@ -907,16 +870,17 @@ export class WaterKit {
     const sx = player.x + Phaser.Math.Between(-miss, miss);
     const sy = player.y + Phaser.Math.Between(-miss, miss);
 
+    const radius = splashOf(npc, 36 * this.tides.poolScale('npc'));
     const g = scene.add.graphics().setDepth(2);
     const p: WaterPuddleLike = {
-      sprite: g, expiresAt: time + 1000,
-      x: sx, y: sy, radius: 36 * this.tides.poolScale('npc'), tickAccum: 0, owner: 'npc', kind: 'puddle',
+      sprite: g, expiresAt: time + 1000 * this.poolLife('npc'),
+      x: sx, y: sy, radius, tickAccum: 0, owner: 'npc', kind: 'puddle',
     };
     this.arena.puddles.push(p);
     this.trackPool(p, g, 'npc');
 
-    this.nfx.crown(sx, sy, 31, 9, 3);
-    this.nfx.spray(sx, sy, 6, { speed: 110, size: 2.6, life: 460, fall: 36, depth: 5 });
+    this.nfx.crown(sx, sy, splashOf(npc, 31), 9, 3);
+    this.nfx.spray(sx, sy, 6, { speed: 110, size: 2.6, life: 460, fall: splashOf(npc, 36), depth: 5 });
     this.nfx.waterJet(npc.x, npc.y, Math.atan2(sy - npc.y, sx - npc.x),
       Math.min(150, Phaser.Math.Distance.Between(npc.x, npc.y, sx, sy)), 4);
   }
@@ -924,7 +888,7 @@ export class WaterKit {
   /** Stalagmite perk: Splash drops spikes instead of pools, the last one molten. */
   private spawnStalagmite(time: number, x: number, y: number, isLava: boolean, owner: 'player' | 'npc'): void {
     const { scene } = this.arena;
-    const radius = isLava ? 54 : 36;
+    const radius = splashOf(owner === 'player' ? this.arena.player : this.arena.npc, isLava ? 54 : 36);
     const oc = owner === 'player' ? this.pcol : this.ncol;
     const color = isLava ? oc(0xff6600) : oc(WATER.cyan);
     const g = scene.add.graphics().setDepth(3);
@@ -970,7 +934,7 @@ export class WaterKit {
 
   /** Squall Splashes (Q+): a drop that lands hard enough to leave a 5s tidal pool behind. */
   spawnSquallPool(x: number, y: number): void {
-    const scale = this.tides.poolScale('player');
+    const scale = splashOf(this.arena.player, this.tides.poolScale('player'));
     this.spawnOwnedPool('player', x, y, 54 * scale, 5000);
     this.pfx.crown(x, y, 58 * scale, 12, 3);
     this.pfx.ring(x, y, 10, 92 * scale, WATER.foam, 420, 4, 4);
@@ -993,6 +957,26 @@ export class WaterKit {
   /** Bubble Barrage (alt Q) cast, from either side's CastContext. */
   doBubbleBarrage(owner: 'player' | 'npc', tx: number, ty: number): void {
     this.tides.doBubbleBarrage(owner, tx, ty);
+  }
+
+  /** Tide Run (R) cast, from either side's CastContext. */
+  doTideRun(owner: 'player' | 'npc', tx: number, ty: number): void {
+    this.wave.start(owner, tx, ty);
+  }
+
+  /** Bot read: the bot's wave is carrying the player (so Splash and the dagger cannot miss). */
+  npcTideHoldsPlayer(): boolean {
+    return this.arena.isNpcWater() && this.wave.npcHoldsPlayer();
+  }
+
+  /** Bot read: the bot has Tide Split and its wave holds the player long enough to burst. */
+  npcTideSplitReady(): boolean {
+    return this.arena.isNpcWater() && this.arena.hasNpcUpgrade('r') && this.wave.npcSplitReady();
+  }
+
+  /** Online: replay the opponent's presses that never touch a cooldown. */
+  replayNet(id: string): void {
+    if (id === 'wtr-split') this.wave.split('npc');
   }
 
   /** An area hit landed — bubbles latched inside it take it too. */
@@ -1026,7 +1010,7 @@ export class WaterKit {
     const g = this.daggerGfx;
     g.clear();
 
-    const held = time - this.daggerChargeStart;
+    const held = (time - this.daggerChargeStart) * this.chargeRate();
     const ratio = Math.min(1, held / 2000);
     const level = held >= 2000 ? 2 : held >= 1000 ? 1 : 0;
     const aim = Math.atan2(this.lastMouseY - player.y, this.lastMouseX - player.x);
@@ -1058,61 +1042,40 @@ export class WaterKit {
     }
   }
 
-  // ── Laminar Laceration split (F+) ────────────────────────────────────────
+  // ── Pressure Dagger: width + Storm Front (F+) ──────────────────────────────
 
-  private updateSplit(time: number): void {
-    const { npc, scene } = this.arena;
-    if (!this.splitState) return;
-    if (time >= this.splitState.until || npc.hp <= 0) {
-      this.clearSplit(npc.hp > 0 && npc.active);
-      return;
+  /**
+   * A charged lance is wider than its physics body can follow once it is rotated, so the kit
+   * sweeps its own rectangle against every enemy. The hit set keeps it to one hit per body.
+   */
+  private sweepWideDagger(proj: Projectile): void {
+    const width = this.daggerWidths.get(proj) ?? 1;
+    if (width <= 1.05) return;
+    const body = proj.body as Phaser.Physics.Arcade.Body | null;
+    if (!body) return;
+    const ang = Math.atan2(body.velocity.y, body.velocity.x);
+    const cos = Math.cos(ang), sin = Math.sin(ang);
+    const hitSet = this.daggerHitSets.get(proj);
+    for (const t of this.arena.enemies) {
+      if (!t.active || t.hp <= 0 || hitSet?.has(t) || !this.arena.isTargetable(t)) continue;
+      const dx = t.x - proj.x, dy = t.y - proj.y;
+      const along = dx * cos + dy * sin, lat = -dx * sin + dy * cos;
+      if (Math.abs(along) > DAGGER_HALF_LEN + 16 || Math.abs(lat) > DAGGER_HALF_W * width + 14) continue;
+      this.onDaggerHitNpc(proj, t);
     }
+  }
 
-    if (!this.splitGfx) this.splitGfx = scene.add.graphics().setDepth(6);
-    const g = this.splitGfx;
-    g.clear();
-    const s = this.splitState;
-    // The two halves wobble out of phase and trail a thin filament between them, so the
-    // target reads as one body pulled apart rather than as two unrelated blobs.
-    for (const [i, pt] of [[0, { x: s.x1, y: s.y1 }], [1, { x: s.x2, y: s.y2 }]] as [number, { x: number; y: number }][]) {
-      const wob = Math.sin(this.worldT * 5 + i * 2.1);
-      const r = 18 + wob * 2.2;
-      g.fillStyle(this.pcol(WATER.deep), 0.65);
-      g.fillCircle(pt.x, pt.y, r * 1.08);
-      g.fillStyle(this.pcol(WATER.ocean), 0.9);
-      g.fillCircle(pt.x, pt.y, r);
-      g.fillStyle(this.pcol(WATER.bright), 0.7);
-      g.fillCircle(pt.x - r * 0.2, pt.y - r * 0.25, r * 0.5);
-      g.fillStyle(this.pcol(WATER.white), 0.85);
-      g.fillCircle(pt.x - r * 0.35, pt.y - r * 0.4, r * 0.18);
-      g.lineStyle(2, this.pcol(WATER.foam), 0.6);
-      g.strokeCircle(pt.x, pt.y, r * 1.02);
-    }
-    const midY = (s.y1 + s.y2) / 2 + Math.sin(this.worldT * 4) * 3;
-    g.lineStyle(3, this.pcol(WATER.cyan), 0.5);
-    g.beginPath();
-    g.moveTo(s.x1, s.y1);
-    g.lineTo((s.x1 + s.x2) / 2, midY);
-    g.lineTo(s.x2, s.y2);
-    g.strokePath();
-
-    // Player shots passing through either half hit for 1.5×.
-    const { lastHitAt } = s;
-    for (const go of this.arena.projectiles.getChildren() as Projectile[]) {
-      if (!go.active || !go.isFromPlayer) continue;
-      for (const pt of [{ x: s.x1, y: s.y1 }, { x: s.x2, y: s.y2 }]) {
-        if (Phaser.Math.Distance.Between(go.x, go.y, pt.x, pt.y) > 26) continue;
-        const last = lastHitAt.get(go) ?? 0;
-        if (time - last < 50) continue;
-        lastHitAt.set(go, time);
-        const dmg = Math.round(go.damage * 1.5 * this.computeOutgoingMultiplier(npc, 'player'));
-        npc.takeDamage(dmg);
-        this.pfx.splash(pt.x, pt.y, 40, { drops: 8, mist: 0, wet: false, duration: 260, depth: 7 });
-        go.setActive(false).setVisible(false);
-        (go.body as Phaser.Physics.Arcade.Body).stop();
-        this.noteDamageDealtByPlayer(dmg);
-      }
-    }
+  /** Storm Front: a max-charge lance lays Splash pools along its whole flight. */
+  private dropStormPools(proj: Projectile, b: Phaser.Geom.Rectangle): void {
+    const last = this.stormTrail.get(proj);
+    if (!last) return;
+    if (Phaser.Math.Distance.Between(last.x, last.y, proj.x, proj.y) < STORM_POOL_SPACING) return;
+    last.x = proj.x;
+    last.y = proj.y;
+    if (!Phaser.Geom.Rectangle.Contains(b, proj.x, proj.y)) return;
+    const r = splashOf(this.arena.player, STORM_POOL_RADIUS * this.tides.poolScale('player'));
+    this.spawnOwnedPool('player', proj.x, proj.y, r, STORM_POOL_MS);
+    this.pfx.crown(proj.x, proj.y, r * 0.85, 8, 3);
   }
 
   // Called from applyProjectileToNpc when proj-pressure-dagger (player-fired) hits NPC
@@ -1122,7 +1085,7 @@ export class WaterKit {
     hitSet.add(target);
 
     const baseDmg = ((proj as any).baseDmg as number) ?? proj.damage;
-    const totalDmg = Math.round(baseDmg * this.computeOutgoingMultiplier(target, 'player'));
+    const totalDmg = baseDmg;
     target.takeDamage(totalDmg, { pierce: true });
     const level = this.daggerLevels.get(proj) ?? 0;
 
@@ -1134,33 +1097,41 @@ export class WaterKit {
       size: 2.8 + level * 0.5, life: 460, fall: 60, depth: 8,
     });
     this.pfx.ring(target.x, target.y, 6, 38 + level * 14, WATER.white, 300, 4, 8);
-    this.arena.showFloatingText(target.x, target.y - 30, '💧 PIERCE!', '#88ccff');
     this.noteDamageDealtByPlayer(totalDmg);
-
-    if (this.arena.hasUpgrade('f') && level === 2 && !this.splitState && target === this.arena.npc) {
-      this.startSplit(target, this.lastTime);
-    }
+    // Water Mastery — Laminar Surgeon: every body a full-pressure lance goes through.
+    if (level === 2) this.arena.recordMasteryStat('daggerSplits', 1);
     // Projectile is NOT deactivated — kit's update() handles out-of-bounds cleanup
   }
 
   // Called from water-cut hit path in applyProjectileToNpc
   onWaterCutHit(target: Fighter, attacker: 'player' | 'npc', proj?: Projectile): void {
-    // Every cut lands wet, upgraded or not — the dehydration stack is the upgrade's bit.
-    (attacker === 'player' ? this.pfx : this.nfx).splash(target.x, target.y, 34, { drops: 7, mist: 0, wet: false, duration: 240, depth: 8 });
+    const fx = attacker === 'player' ? this.pfx : this.nfx;
     this.tides.onCutLanded(target, attacker, proj);
-    if (attacker !== 'player' || !this.arena.hasUpgrade('click')) return;
-    this.applyDehydration(target, 2);
+    // Lance: the cut feeds the dagger. The opponent's cooldowns are their own sim's business online.
+    if (this.arena.hasFocus(attacker, 'water-lance') && !(attacker === 'npc' && this.arena.isOnline)) {
+      this.fighterFor(attacker).reduceCooldown('pressure-dagger', LANCE_CUT_REFUND_MS);
+    }
+    const upgraded = attacker === 'player' ? this.arena.hasUpgrade('click') : this.arena.hasNpcUpgrade('click');
+    if (!upgraded && this.arena.hasFocus(attacker, 'water-splash')) {
+      // Splash focus: a cut soaks everyone round the one it hit, for half of it.
+      const r = splashOf(this.fighterFor(attacker), CUT_SPLASH_RADIUS);
+      fx.splash(target.x, target.y, r, { drops: 10, mist: 0, wet: false, duration: 280, depth: 8 });
+      this.arena.dealAoeDamageFromOwner(target.x, target.y, r,
+        Math.max(1, Math.round((proj?.damage ?? 8) * SPLASH_CUT_SHARE)), attacker, target);
+      return;
+    }
+    if (!upgraded) {
+      fx.splash(target.x, target.y, 34, { drops: 7, mist: 0, wet: false, duration: 240, depth: 8 });
+      return;
+    }
+    // Click+: the cut bursts on impact, and everyone else in the splash takes the cut too.
+    const splashR = splashOf(attacker === 'player' ? this.arena.player : this.arena.npc, CUT_SPLASH_RADIUS);
+    fx.splash(target.x, target.y, splashR, { drops: 10, mist: 0, wet: false, duration: 280, depth: 8 });
+    this.arena.dealAoeDamageFromOwner(target.x, target.y, splashR, proj?.damage ?? 8, attacker, target);
   }
 
-  onFighterDefeated(f: Fighter): void {
-    const bar = this.dehydrationBars.get(f);
-    if (bar) { bar.destroy(); this.dehydrationBars.delete(f); }
-    this.dehydration.delete(f);
-    this.boilLastHitAt.delete(f);
-
-    if (this.splitState && f === this.arena.npc) {
-      this.clearSplit(false);
-    }
+  onFighterDefeated(_f: Fighter): void {
+    // Nothing of water's is pinned to a body any more — the wave lets go of the dead itself.
   }
 
   // Called after a new geyser is pushed to arena.geysers — registers 2 charges
@@ -1171,13 +1142,6 @@ export class WaterKit {
   // Called from water damage paths to track boiling extension
   noteDamageDealtByPlayer(_amount: number): void {
     // no-op: boiling system removed
-  }
-
-  // Dehydration damage bonus. Applies to whichever fighter is dehydrated — the player's
-  // Siphon/Dehydration dries out the npc; online, the npc's does the same to us.
-  computeOutgoingMultiplier(target: Fighter, _attacker: 'player' | 'npc'): number {
-    const dehyd = this.dehydration.get(target) ?? 0;
-    return Math.min(1.5, 1 + 0.05 * Math.floor(dehyd / 10));
   }
 
   isDaggerCharging(): boolean {
@@ -1204,10 +1168,6 @@ export class WaterKit {
     }
   }
 
-  isNpcSplit(): boolean {
-    return this.splitState !== null;
-  }
-
   // ── Water Mastery ─────────────────────────────────────────────────────────
 
   /**
@@ -1216,6 +1176,7 @@ export class WaterKit {
    */
   getPlayerSpeedMult(): number {
     let m = this.slipstreamActive ? SLIPSTREAM_SPEED_MULT : 1;
+    if (this.arena.hasFocus('player', 'water-riptide') && this.inOwnWater('player')) m *= RIPTIDE_WET_SPEED;
     const boost = this.sulphurBoost.player;
     if (this.arena.scene.time.now < boost.until) m *= boost.mult;
     return m;
@@ -1224,140 +1185,72 @@ export class WaterKit {
   /** The npc's side of the same, so an eruption reads on their sim too. Sulphur only. */
   getNpcSpeedMult(): number {
     const boost = this.sulphurBoost.npc;
-    return this.arena.scene.time.now < boost.until ? boost.mult : 1;
+    const wet = this.arena.hasFocus('npc', 'water-riptide') && this.inOwnWater('npc') ? RIPTIDE_WET_SPEED : 1;
+    return (this.arena.scene.time.now < boost.until ? boost.mult : 1) * wet;
   }
 
-  /** 0–1 cooldown fill for the Siphon HUD card. */
+  /** 0–1 cooldown fill for the mastery Bubble Barrage's HUD card. */
   getSiphonCooldownRatio(time: number): number {
-    return Math.min(1, (time - this.siphonLastCastAt) / SIPHON_COOLDOWN_MS);
+    return Math.min(1, (time - this.bubbleLastCastAt) / MASTERY_BUBBLE_COOLDOWN_MS);
   }
 
-  /** The ability slot Siphon is bound over this match, or null if it isn't bound anywhere. */
-  private siphonSlot(): string | null {
+  /** The ability slot the mastery Bubble Barrage is bound over this match, or null. */
+  private masteryBubbleSlot(): string | null {
     for (const slot of ['e', 'r', 'f', 'q']) {
-      if (this.arena.masteryBindFor(slot) === 'siphon') return slot;
+      if (this.arena.masteryBindFor(slot) === MASTERY_BUBBLE_ID) return slot;
     }
     return null;
   }
 
-  private tryCastSiphon(time: number, aim: number): void {
-    if (time - this.siphonLastCastAt < SIPHON_COOLDOWN_MS) return;
+  private tryCastMasteryBubbles(time: number, aim: number, mouseX: number, mouseY: number): void {
+    if (time - this.bubbleLastCastAt < MASTERY_BUBBLE_COOLDOWN_MS) return;
     const { player } = this.arena;
-    this.siphonLastCastAt = time;
-    this.siphonActiveUntil = time + SIPHON_DURATION_MS;
-    this.siphonSeen.clear();
-    this.playerAvatar?.setHold('draw', aim);
-    // Opening pull: a gulp of water yanked back into the caster's hands.
-    this.pfx.channelVortex(player.x, player.y, 96, 520, () => (player.active ? { x: player.x, y: player.y } : null), 5);
-    this.arena.showFloatingText(player.x, player.y - 28, '🌊 Siphon!', '#66ddff');
-    this.arena.broadcastMasteryCast('siphon');
+    this.bubbleLastCastAt = time;
+    this.playerAvatar?.play('sweep', aim);
+    this.tides.doBubbleBarrage('player', mouseX, mouseY, MASTERY_BUBBLE_COUNT, MASTERY_BUBBLE_CONE_HALF, false);
+    this.pfx.muzzleSpray(player.x + Math.cos(aim) * 26, player.y + Math.sin(aim) * 26, aim, 1.1);
+    this.arena.broadcastMasteryCast(MASTERY_BUBBLE_ID);
   }
 
-  /** Online replay: the remote water player cast Siphon — open an npc cone that dehydrates us. */
-  doNpcSiphon(_tx: number, _ty: number): void {
+  /** Online replay: the remote water player blew the mastery's bubbles. */
+  doNpcSiphon(tx: number, ty: number): void {
     const { npc } = this.arena;
-    this.npcSiphonActiveUntil = this.arena.scene.time.now + SIPHON_DURATION_MS;
-    this.npcSiphonSeen.clear();
-    this.nfx.channelVortex(npc.x, npc.y, 96, 520, () => (npc.active ? { x: npc.x, y: npc.y } : null), 5);
+    this.npcAvatar?.play('sweep', Math.atan2(ty - npc.y, tx - npc.x));
+    this.tides.doBubbleBarrage('npc', tx, ty, MASTERY_BUBBLE_COUNT, MASTERY_BUBBLE_CONE_HALF, false);
   }
 
-  private updateDehydrationBars(): void {
-    for (const [fighter, bar] of this.dehydrationBars) {
-      if (!fighter.active) { bar.destroy(); this.dehydrationBars.delete(fighter); continue; }
-      this.paintDehydrationBar(fighter, bar, this.dehydration.get(fighter) ?? 0);
-    }
+  private fighterFor(owner: 'player' | 'npc'): Fighter {
+    return owner === 'player' ? this.arena.player : this.arena.npc;
   }
 
-  /**
-   * Siphon: a cone anchored to the caster that follows their aim for 3s. It deals no damage —
-   * everything inside just dries out, feeding the dehydration damage bonus on the rest of the
-   * kit. Drawn as suction: streams run *inward* along the cone toward the caster's hands.
-   */
-  private tickSiphon(time: number, delta: number, owner: 'player' | 'npc'): void {
-    const { player, npc, scene } = this.arena;
-    const origin = owner === 'player' ? player : npc;
-    const activeUntil = owner === 'player' ? this.siphonActiveUntil : this.npcSiphonActiveUntil;
-    const seen = owner === 'player' ? this.siphonSeen : this.npcSiphonSeen;
-    // 'npc' cones dehydrate the local player; 'player' cones dehydrate our enemies.
-    const targets = owner === 'player' ? this.arena.enemies : [player];
-    const tint = owner === 'player' ? this.pcol : this.ncol;
+  private inOwnWater(owner: 'player' | 'npc'): boolean {
+    const f = this.fighterFor(owner);
+    return !!f && this.arena.puddles.some(
+      (p) => p.owner === owner && (p.kind === undefined || p.kind === 'puddle')
+        && Phaser.Math.Distance.Between(p.x, p.y, f.x, f.y) <= p.radius,
+    );
+  }
 
-    if (time >= activeUntil) {
-      if (owner === 'player') { if (this.siphonGfx) { this.siphonGfx.destroy(); this.siphonGfx = null; } }
-      else { if (this.npcSiphonGfx) { this.npcSiphonGfx.destroy(); this.npcSiphonGfx = null; } }
-      return;
-    }
+  /** How much longer that side's Splash pools stand. */
+  private poolLife(owner: 'player' | 'npc'): number {
+    return this.arena.hasFocus(owner, 'water-splash') ? SPLASH_POOL_LIFE : 1;
+  }
 
-    // Player cone follows the live cursor; npc cone auto-tracks its victim (the local player).
-    const aimX = owner === 'player' ? this.lastMouseX : player.x;
-    const aimY = owner === 'player' ? this.lastMouseY : player.y;
-    const angle = Math.atan2(aimY - origin.y, aimX - origin.x);
+  private chargeRate(): number {
+    return this.arena.hasFocus('player', 'water-lance') ? LANCE_CHARGE_RATE : 1;
+  }
 
-    let gfx = owner === 'player' ? this.siphonGfx : this.npcSiphonGfx;
-    if (!gfx) {
-      gfx = scene.add.graphics().setDepth(4);
-      if (owner === 'player') this.siphonGfx = gfx; else this.npcSiphonGfx = gfx;
-    }
-    gfx.clear();
-    gfx.fillStyle(tint(WATER.deep), 0.2);
-    gfx.slice(origin.x, origin.y, SIPHON_RANGE, angle - SIPHON_HALF_ANGLE, angle + SIPHON_HALF_ANGLE, false);
-    gfx.fillPath();
-    gfx.lineStyle(2, tint(WATER.cyan), 0.6);
-    gfx.beginPath();
-    gfx.arc(origin.x, origin.y, SIPHON_RANGE, angle - SIPHON_HALF_ANGLE, angle + SIPHON_HALF_ANGLE, false);
-    gfx.strokePath();
-
-    // Nine streams running the length of the cone back toward the caster. Each restarts at
-    // the rim on its own phase, so the cone reads as continuously drinking.
-    for (let i = 0; i < 9; i++) {
-      const lane = (i / 8 - 0.5) * 2 * SIPHON_HALF_ANGLE * 0.92;
-      const phase = (this.worldT * 1.6 + i * 0.31) % 1;
-      const d = SIPHON_RANGE * (1 - phase);
-      const a = angle + lane;
-      const fade = 0.85 * Math.min(1, phase * 3) * (0.35 + phase * 0.65);
-      gfx.fillStyle(tint(WATER.sky), fade);
-      // Head points back at the caster: the ribbon's fat end leads the direction of travel.
-      waterRibbon(gfx, origin.x + Math.cos(a) * (d + 34), origin.y + Math.sin(a) * (d + 34), a + Math.PI, 34, 3.4 - phase * 1.4);
-    }
-    // Intake bloom at the caster's chest where all of it arrives.
-    gfx.fillStyle(tint(WATER.foam), 0.45 + Math.sin(this.worldT * 12) * 0.15);
-    gfx.fillCircle(origin.x, origin.y, 11 + Math.sin(this.worldT * 12) * 2);
-
-    const gain = SIPHON_DEHYDRATION_PER_SEC * (delta / 1000);
-    this.siphonPullAccum += delta;
-    const pull = this.siphonPullAccum >= 110;
-    if (pull) this.siphonPullAccum = 0;
-
-    for (const t of targets) {
-      if (!t.active || t.hp <= 0) continue;
-      if (Phaser.Math.Distance.Between(origin.x, origin.y, t.x, t.y) > SIPHON_RANGE) continue;
-      // Shortest signed angle between the cone's axis and the target keeps the wrap at ±π honest.
-      const toTarget = Math.atan2(t.y - origin.y, t.x - origin.x);
-      if (Math.abs(Phaser.Math.Angle.Wrap(toTarget - angle)) > SIPHON_HALF_ANGLE) continue;
-
-      this.applyDehydration(t, gain);
-      // Continuous tell on the victim: water visibly leaving them, not just a number ticking.
-      if (pull) {
-        (owner === 'player' ? this.pfx : this.nfx).spray(t.x, t.y, 2, {
-          angle: toTarget + Math.PI, spread: 0.35, speed: 150,
-          size: 2.2, life: 320, fall: -10, depth: 7,
-        });
-      }
-      if (!seen.has(t)) {
-        seen.add(t);
-        this.arena.showFloatingText(t.x, t.y - 38, '🌊 SIPHONED!', '#66ddff');
-      }
-    }
+  /** What a focus makes of Pressure Dagger's damage. */
+  daggerMult(owner: 'player' | 'npc'): number {
+    if (this.arena.hasFocus(owner, 'water-lance')) return 1.5;
+    return this.arena.hasFocus(owner, 'water-splash') ? 0.7 : 1;
   }
 
   /** Slipstream: recomputed each frame so the buff drops the instant the player leaves the water. */
   private tickSlipstream(): void {
     const { player } = this.arena;
     // Only plain water counts — perk stalagmites and foreign puddles (lava, toxic, abyss) don't.
-    const wet = this.arena.puddles.some(
-      (p) => p.owner === 'player' && (p.kind === undefined || p.kind === 'puddle')
-        && Phaser.Math.Distance.Between(p.x, p.y, player.x, player.y) <= p.radius,
-    );
+    const wet = this.inOwnWater('player');
     if (wet && !this.slipstreamActive) {
       this.arena.showFloatingText(player.x, player.y - 30, '🌊 Slipstream', '#66ddff');
       this.pfx.ring(player.x, player.y, 8, 52, WATER.foam, 340, 4, 4);
@@ -1366,112 +1259,6 @@ export class WaterKit {
   }
 
   // ── Private helpers ───────────────────────────────────────────────────────
-
-  private applyDehydration(target: Fighter, amount: number): void {
-    const curr = this.dehydration.get(target) ?? 0;
-    const next = Math.min(100, curr + amount);
-    this.dehydration.set(target, next);
-    this.updateDehydrationBar(target, next);
-  }
-
-  private updateDehydrationBar(target: Fighter, pct: number): void {
-    if (pct <= 0) {
-      const bar = this.dehydrationBars.get(target);
-      if (bar) { bar.destroy(); this.dehydrationBars.delete(target); }
-      return;
-    }
-    let bar = this.dehydrationBars.get(target);
-    if (!bar) {
-      bar = this.arena.scene.add.graphics().setDepth(20);
-      this.dehydrationBars.set(target, bar);
-    }
-    this.paintDehydrationBar(target, bar, pct);
-  }
-
-  /**
-   * The dehydration meter: a tube that *drains* rather than a bar that grows, because the
-   * stat it shows is water being taken out of the target.
-   */
-  private paintDehydrationBar(target: Fighter, bar: Phaser.GameObjects.Graphics, pct: number): void {
-    bar.clear();
-    if (pct <= 0 || target.alpha <= 0.05) return;
-    const c = this.pcol;
-    const t = this.worldT;
-    // A glass vial lying on its side over the head, corked at the right: the water left in
-    // the target pools along it from the left and drains toward the cork as Siphon dries it.
-    const w = 46, h = 8;
-    const x = target.x - w / 2 - 3, y = target.y - 52;
-    const wetFrac = 1 - pct / 100;
-    const wet = w * wetFrac;
-    const dry = pct >= 100;
-    const panic = dry ? 0.5 + 0.5 * Math.sin(t * 10) : 0;
-
-    // Drop shadow + dark glass body.
-    bar.fillStyle(0x000000, 0.3);
-    bar.fillRoundedRect(x - 1, y + 2, w + 10, h + 2, 5);
-    bar.fillStyle(c(WATER.abyss), 0.78);
-    bar.fillRoundedRect(x - 1.5, y - 1.5, w + 3, h + 3, (h + 3) / 2);
-
-    // Dry, salt-crusted glass where the water used to be.
-    if (wet < w - 1) {
-      bar.fillStyle(0xb8a888, 0.22 + 0.25 * panic);
-      bar.fillRoundedRect(x + Math.max(0, wet - 2), y + 0.5, w - Math.max(0, wet - 2), h - 1, (h - 1) / 2);
-      bar.fillStyle(0xe8dcc0, 0.45);
-      for (let i = 0; i < 6; i++) {
-        const sx = x + wet + ((i * 37) % 100) / 100 * (w - wet);
-        if (sx > x + w - 2) continue;
-        bar.fillCircle(sx, y + h - 1.6 - (i % 3) * 1.4, 0.7);
-      }
-    }
-
-    // The water: deep body, brighter top layer, a sloshing meniscus at the leading edge.
-    if (wet > 1.5) {
-      const slosh = Math.sin(t * 6.2) * 1.2;
-      bar.fillStyle(c(WATER.ocean), 0.95);
-      bar.fillRoundedRect(x, y, wet, h, Math.min(h / 2, wet / 2));
-      bar.fillStyle(c(WATER.bright), 0.9);
-      bar.fillRoundedRect(x, y, wet, h * 0.55, Math.min(h * 0.27, wet / 2));
-      // Meniscus: a bulging lens that leans with the slosh.
-      bar.fillStyle(c(WATER.cyan), 0.95);
-      bar.fillEllipse(x + wet - 0.5 + slosh * 0.4, y + h / 2, 4.2, h - 0.4);
-      bar.fillStyle(c(WATER.foam), 0.9);
-      bar.fillEllipse(x + wet + 0.6 + slosh * 0.6, y + h / 2 - 1, 1.8, h - 3);
-      // A couple of bubbles drifting through.
-      for (let i = 0; i < 2; i++) {
-        const bp = (t * (0.35 + i * 0.2) + i * 0.5) % 1;
-        const bx = x + 2 + bp * Math.max(0, wet - 5);
-        bar.fillStyle(c(WATER.pale), 0.7);
-        bar.fillCircle(bx, y + h * 0.6 - Math.sin(bp * Math.PI) * 1.6, 0.9 + i * 0.3);
-      }
-    }
-
-    // Graduation ticks every quarter, etched on the glass.
-    bar.lineStyle(1, c(WATER.foam), 0.45);
-    for (let i = 1; i < 4; i++) {
-      const tx = x + (w * i) / 4;
-      bar.lineBetween(tx, y + h - 0.5, tx, y + h - 3);
-    }
-    // Glass rim + the long specular streak that makes it read as glass, not paint.
-    bar.lineStyle(1.2, dry ? 0xff8866 : c(WATER.sky), dry ? 0.6 + 0.4 * panic : 0.85);
-    bar.strokeRoundedRect(x - 1.5, y - 1.5, w + 3, h + 3, (h + 3) / 2);
-    bar.lineStyle(1, c(WATER.white), 0.55);
-    bar.lineBetween(x + 3, y + 0.8, x + w - 6, y + 0.8);
-
-    // Cork on the right end, with a band of twine.
-    bar.fillStyle(0x6a4a2a, 1);
-    bar.fillRoundedRect(x + w + 1.5, y - 0.5, 6, h + 1, 2);
-    bar.fillStyle(0x9a7046, 1);
-    bar.fillRoundedRect(x + w + 2.3, y + 0.3, 4, h - 2.6, 1.4);
-    bar.lineStyle(1, 0xd8c8a0, 0.8);
-    bar.lineBetween(x + w + 4.5, y - 0.5, x + w + 4.5, y + h + 0.5);
-    // A single droplet icon on the left cap so the meter names itself.
-    const dx = x - 6, dy = y + h / 2;
-    bar.fillStyle(c(dry ? WATER.deep : WATER.cyan), 1);
-    bar.fillCircle(dx, dy + 1, 2.8);
-    bar.fillTriangle(dx - 2.5, dy, dx + 2.5, dy, dx, dy - 4.2);
-    bar.fillStyle(c(WATER.white), 0.85);
-    bar.fillCircle(dx - 0.9, dy + 0.3, 0.9);
-  }
 
   private consumeGeyserCharge(g: Geyser): void {
     const charges = ((this.geyserCharges.get(g) as number) ?? 2) - 1;
@@ -1487,71 +1274,6 @@ export class WaterKit {
       this.pfx.wetPatch(g.x, g.y, g.radius);
       this.arena.removeGeyser(g);
       this.arena.showFloatingText(g.x, g.y - 20, 'DEPLETED', '#55aaaa');
-    }
-  }
-
-  private tickBoilingGeysers(time: number, delta: number, geysers: Geyser[], enemies: Fighter[]): void {
-    const playerGeysers = geysers.filter((g) => g.owner === 'player');
-    if (playerGeysers.length === 0) return;
-
-    // Steam boiling off, so a scalding geyser reads as hazardous before it ever hits anyone.
-    this.boilSteamAccum += delta;
-    const steam = this.boilSteamAccum >= 260;
-    if (steam) this.boilSteamAccum = 0;
-
-    for (const g of playerGeysers) {
-      if (steam) this.pfx.mist(g.x, g.y, 2, g.radius * 0.7, 4);
-
-      for (const t of enemies) {
-        if (!t.active || t.hp <= 0) continue;
-        if (Phaser.Math.Distance.Between(g.x, g.y, t.x, t.y) > g.radius) continue;
-        if (time - (this.boilLastHitAt.get(t) ?? -Infinity) < 1000) continue;
-
-        this.boilLastHitAt.set(t, time);
-        // The damage number is spawned by the target's own 'damaged' listener —
-        // adding one here rendered a second number and read as a double tick.
-        t.takeDamage(10, { source: g, sourceX: g.x, sourceY: g.y });
-        this.pfx.spray(t.x, t.y, 5, { speed: 90, size: 2.4, life: 420, fall: -20, depth: 7 });
-        this.pfx.mist(t.x, t.y, 2, 20, 7);
-        this.arena.showFloatingText(t.x, t.y - 44, '♨️ SCALDED!', '#ffddaa');
-        this.noteDamageDealtByPlayer(10);
-      }
-    }
-  }
-
-  private startSplit(npc: Fighter, time: number): void {
-    npc.setVisible(false);
-    (npc.body as Phaser.Physics.Arcade.Body).enable = false;
-
-    this.splitState = {
-      x1: npc.x - 24, y1: npc.y,
-      x2: npc.x + 24, y2: npc.y,
-      until: time + 2000,
-      lastHitAt: new Map(),
-    };
-    // The moment of the cut: the body bursts and reforms as two.
-    this.pfx.splash(npc.x, npc.y, 78, { drops: 16, mist: 2, duration: 420, depth: 7 });
-    this.pfx.ring(npc.x, npc.y, 10, 92, WATER.white, 420, 5, 8);
-    this.arena.scene.cameras.main.shake(150, 0.005);
-    this.arena.showFloatingText(npc.x, npc.y - 36, '💧 SPLIT!', '#88ccff');
-    this.arena.recordMasteryStat('daggerSplits', 1);
-  }
-
-  private clearSplit(restoreNpc: boolean): void {
-    if (!this.splitState) return;
-    const { x1, y1, x2, y2 } = this.splitState;
-    this.splitState = null;
-    if (this.splitGfx) { this.splitGfx.destroy(); this.splitGfx = null; }
-
-    if (restoreNpc) {
-      const npc = this.arena.npc;
-      npc.setVisible(true);
-      (npc.body as Phaser.Physics.Arcade.Body).enable = true;
-      // Both halves pour back together at the middle.
-      this.pfx.spray(x1, y1, 6, { angle: Math.atan2(npc.y - y1, npc.x - x1), spread: 0.5, speed: 130, size: 2.6, life: 320, fall: 20, depth: 7 });
-      this.pfx.spray(x2, y2, 6, { angle: Math.atan2(npc.y - y2, npc.x - x2), spread: 0.5, speed: 130, size: 2.6, life: 320, fall: 20, depth: 7 });
-      this.pfx.crown(npc.x, npc.y, 54, 10, 7);
-      this.arena.showFloatingText(npc.x, npc.y - 36, '💧 MERGED', '#88ccff');
     }
   }
 }

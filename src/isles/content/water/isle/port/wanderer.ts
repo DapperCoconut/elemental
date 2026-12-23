@@ -506,12 +506,12 @@ export const ODO: WandererDef = {
     ] },
     { when: princes(6), lines: [
       'All six princes. The Undertow door on the Abyssal rim is open. Three halls, three wardens, then her.',
-      'Take meals from the Brine Oven. Take your best charms. Take the long way round the sluices.',
+      'Take meals from the Brine Oven. Take your best items. Take the long way round the sluices.',
       'And if you find anyone asleep with a key round their neck... no. Go on. Go.',
     ] },
     { when: princes(5), lines: [
       'Five princes! The Queen has stopped letting the tide out of the low streets at all, they say. Spite.',
-      'Charms last forever, meals last one fight. Three charms at once. Pick the ones that argue least.',
+      'Items last until you win, meals last one fight. Three items at once. Pick the ones that argue least.',
       'One court left. Then the door on the Abyssal rim opens.',
     ] },
     { when: princes(4), lines: [
@@ -538,7 +538,7 @@ export const ODO: WandererDef = {
       lines: [
         'Six courts, six princes, one Queen at the bottom of the sea. Start with Tidewater, north of Brinehollow.',
         'Press E near anyone to talk. Near water with a rod, E casts. Near a counter, E opens it.',
-        'TAB is your pack — charms go on there. G is your gene tree; Orbs grow it. M is the isle map.',
+        'TAB is your pack — items go on there, charms under C. G is your gene tree; Orbs grow it. M is the isle map.',
         'Fish off the Brinehollow piers. Jory sells rods. Agathe at the Brine Oven bakes what you catch.',
         'Each court has its own water. Pools, coves, oil, ink, ice holes and the trench. Each wants a rod.',
         'Driftwood for sea and pools. Iron for oil, ice and ink. The trench needs whalebone. Nothing else holds.',

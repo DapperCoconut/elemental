@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
@@ -737,9 +737,10 @@ export class LeadKit implements KitModule {
   private explode(owner: Owner, th: Thrown): void {
     const s = this.side(owner);
     const { x1: x, y1: y } = th;
+    const blastR = splashOf(this.fighter(owner), BLAST_R);
     s.blasts.push({ x, y, born: this.now, seed: Math.random() * 6 });
     for (const t of this.targetsOf(owner)) {
-      if (Math.hypot(t.x - x, t.y - y) <= BLAST_R + this.bodyR(t) * 0.5) this.hurt(owner, t, BLAST_DMG, x, y);
+      if (Math.hypot(t.x - x, t.y - y) <= blastR + this.bodyR(t) * 0.5) this.hurt(owner, t, BLAST_DMG, x, y);
     }
     const n = LEAD_GUNS[th.type].shrapnel;
     for (let i = 0; i < n; i++) {
@@ -1081,7 +1082,7 @@ export class LeadKit implements KitModule {
         drawShard(resting ? gg : ag, col, sh.x, sh.y, Math.atan2(sh.vy, sh.vx), sh.spin, Math.hypot(sh.vx, sh.vy), recalled, fade);
       }
 
-      for (const bl of s.blasts) drawBlast(ag, col, bl.x, bl.y, BLAST_R, (now - bl.born) / 450, bl.seed);
+      for (const bl of s.blasts) drawBlast(ag, col, bl.x, bl.y, splashOf(f, BLAST_R), (now - bl.born) / 450, bl.seed);
       for (const tr of s.tracers) drawTracer(ag, col, tr.x0, tr.y0, tr.x1, tr.y1, (now - tr.born) / 200);
 
       // A thrown gun: it tumbles through a short lob.
@@ -1094,7 +1095,7 @@ export class LeadKit implements KitModule {
         drawGun(ag, col, th.type, x, y, k * 14, 1.1, 1, 0.6);
         if (k > 0.7) {
           ag.lineStyle(1.5, col(LD.fire), (k - 0.7) * 3);
-          ag.strokeCircle(th.x1, th.y1, BLAST_R * (1 - (k - 0.7) * 2));
+          ag.strokeCircle(th.x1, th.y1, splashOf(f, BLAST_R) * (1 - (k - 0.7) * 2));
         }
       }
 

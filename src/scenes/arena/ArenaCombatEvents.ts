@@ -12,10 +12,17 @@ import { Projectile } from '../../combat/Projectile';
 import { Element } from '../../elements/Element';
 import { isStrikeTarget, strikeTargetHit } from '../../boss/framework/StrikeTargets';
 import { BodySection } from '../../entities/BodySection';
+import { TroopBody } from '../../entities/TroopBody';
 import { AirKit } from '../../elements/kits/AirKit';
 import * as PlayerData from '../../data/PlayerData';
 import { DUMMY_COMBO_WINDOW_MS } from './arenaConstants';
 import type { ArenaScene } from '../ArenaScene';
+
+/** Where a shot came from, for anything that cares which side a hit landed on (Earth's plates). */
+function shotSource(proj: Projectile): { sourceX: number; sourceY: number } {
+  const v = (proj.body as Phaser.Physics.Arcade.Body | null)?.velocity;
+  return { sourceX: proj.x - (v?.x ?? 0) * 0.1, sourceY: proj.y - (v?.y ?? 0) * 0.1 };
+}
 
 export function wireCombatEvents(arena: ArenaScene): void {
   // ── Unified player-projectile vs enemy overlap ─────────────────
@@ -47,7 +54,7 @@ export function wireCombatEvents(arena: ArenaScene): void {
         if (!arena.secretMapKit.ownsBody(target)) return;
         if (target.projectilePhase) return;
         target.lastDamageOwner = 'npc';
-        target.takeDamage(proj.damage);
+        target.takeDamage(proj.damage, shotSource(proj));
         arena.spawnHitFlash(proj.x, proj.y, 0xff6655);
         arena.spawnDamageNumber(proj.x, proj.y - 20, proj.damage);
         proj.setActive(false).setVisible(false);
@@ -56,7 +63,8 @@ export function wireCombatEvents(arena: ArenaScene): void {
       }
       // Illusion Dance: shots go straight through. Deliberately before every on-hit rider
       // below, so a phased hit applies nothing at all rather than landing its side effects.
-      if (target.projectilePhase) return;
+      // A Wax swarm's body is not there either: only its bees (their own bodies) can be shot.
+      if (target.projectilePhase || target.waxSwarm) return;
       if (target instanceof Husk) {
         // A possessing demon is untouchable — shots pass straight through it.
         if (target.possessing) return;
@@ -75,7 +83,7 @@ export function wireCombatEvents(arena: ArenaScene): void {
         // Reality's split phase). Without this the fall-through below would
         // send the shot into the boss instead.
         arena.applyProjectileToEnemy(proj, target);
-      } else if (arena.duoKit.owns(target) || arena.secretMapKit.ownsBody(target) || arena.emotionKit.ownsBody(target)) {
+      } else if (arena.duoKit.owns(target) || arena.hubKit.owns(target) || arena.secretMapKit.ownsBody(target) || arena.emotionKit.ownsBody(target)) {
         // Duo's second opponent and the Graveyard's risen have bodies of their
         // own. Without this they would fall through to the `this.npc` route
         // below and quietly damage the front bot instead of themselves.
@@ -84,17 +92,10 @@ export function wireCombatEvents(arena: ArenaScene): void {
         // A lobe of the npc's own body (String's abdomen): hit as itself, so a shot that
         // passes through bodies bills each one, and the section multiplies what it forwards.
         arena.applyProjectileToEnemy(proj, target);
-      } else if (arena.clotTree && target === arena.clotTree.hitbox) {
-        if (!proj.isHeal) {
-          target.setIncomingCritContext(arena.player.critChance, arena.player.critMult);
-          target.takeDamage(Math.round(proj.damage * arena.player.cardOutgoingDamageMult));
-          proj.setActive(false).setVisible(false);
-          (proj.body as Phaser.Physics.Arcade.Body).stop();
-        }
       } else {
         if (arena.growthKit.trySporeBlock('npc', proj)) return;
         // Note: deliberately this.npc, not `target` — preserves the original
-        // routing where any non-husk, non-clot overlap applied to the npc.
+        // routing where any non-husk overlap applied to the npc.
         arena.applyProjectileToEnemy(proj, arena.npc);
       }
     },
@@ -121,19 +122,9 @@ export function wireCombatEvents(arena: ArenaScene): void {
         arena.crystalKit.onKiteHitEnemy(proj, arena.player);
         return; // proj NOT deactivated — keeps flying through
       }
-      // E+ shadow consume: immune to damage while consuming
-      if (arena.playerIs('shadow') && arena.shadowKit.isConsumeActive()) {
-        proj.setActive(false).setVisible(false);
-        (proj.body as Phaser.Physics.Arcade.Body).stop();
-        return;
-      }
       // Air's stealth dodge is not checked here: it is installed as the fighter's damage
       // absorber by AirKit, so it covers area and tick damage too rather than projectiles
       // alone. A dodged projectile is stopped below when takeDamage reports nothing landed.
-      // Gravity Mastery — Gravity Aura: 20% chance to catch the projectile instead of taking the hit.
-      if (arena.playerIs('gravity') && arena.gravityKit.tryCatchProjectile(proj)) {
-        return;
-      }
       // Fighter.dodgeChance roll (stacks from Light upgrades and other sources)
       if (arena.player.rollDodge()) {
         arena.spawnDamageNumber(arena.player.x, arena.player.y - 34, -1); // DODGED
@@ -152,45 +143,22 @@ export function wireCombatEvents(arena: ArenaScene): void {
       let _playerDmg = Math.round(proj.damage * arena.npc.outgoingDamageMult * partMult);
       // Paint's Still Life F+: a shot landing on a painted-red part of you hits harder.
       if (arena.player.paintZoneMult) _playerDmg = Math.round(_playerDmg * arena.player.paintZoneMult(proj.x, proj.y));
-      // Phantom: back-hit multiplier (2× base, 3× starred)
-      if (arena.mutations.has('phantom')) {
-        const ptr = arena.input.activePointer;
-        const facingAngle = Math.atan2(ptr.worldY - arena.player.y, ptr.worldX - arena.player.x);
-        const npcAngle = Math.atan2(arena.npc.y - arena.player.y, arena.npc.x - arena.player.x);
-        const angDiff = Math.abs(Phaser.Math.Angle.ShortestBetween(
-          Phaser.Math.RadToDeg(npcAngle), Phaser.Math.RadToDeg(facingAngle),
-        ));
-        if (angDiff > 90) {
-          const mult = arena.starredMutations.has('phantom') ? 3 : 2;
-          _playerDmg = Math.round(_playerDmg * mult);
-          arena.showFloatingText(arena.player.x, arena.player.y - 38, `👻 BACK HIT ×${mult}`, '#ccccff');
-        }
-      }
-      // Water: the opponent's dehydration (Siphon / Dehydration upgrade) amplifies the hit online.
-      if (arena.npcElement.id === 'water') {
-        _playerDmg = Math.round(_playerDmg * arena.waterKit.computeOutgoingMultiplier(arena.player, 'npc'));
-      }
       // An opponent's Blaze fireball: bonus on a burning target, molten fire with their Click+.
       if (proj.texture.key === 'proj-fire' && (proj as Projectile & { fireBlaze?: boolean }).fireBlaze) {
         _playerDmg = arena.fireKit.onFireballHit(proj, arena.player, _playerDmg, arena.hasNpcUpgrade('click'));
       }
-      arena.player.takeDamage(_playerDmg);
+      arena.player.takeDamage(_playerDmg, shotSource(proj));
       arena.spawnHitFlash(proj.x, proj.y, 0x00aaff);
       // An opponent's Water Cut: Splashy's splash and Poseidon's shove.
       if (proj.texture.key === 'proj-water' && arena.npcElement.id === 'water') arena.waterKit.onWaterCutHit(arena.player, 'npc', proj);
+      if (proj.texture.key === 'proj-life' && arena.npcElement.id === 'life') arena.lifeKit.onPetalLanded('npc', proj);
       // Fate Infect: applies the poison DOT on top of the direct hit above
       if ((proj as any).fateInfectDps) {
         arena.fateKit.applyPoison(arena.player, (proj as any).fateInfectDps, arena.time.now, (proj as any).fateInfectDurMs ?? 3000);
       }
-      // Honor parry: if this was a parried player projectile, force-tally
-      arena.applyHonorParriedHit(proj);
-      // Molten★: 20% chance to apply Fire DOT on hit
-      if (arena.mutations.has('molten') && arena.starredMutations.has('molten') && Math.random() < 0.20) {
-        arena.playerBurningUntil = Math.max(arena.playerBurningUntil, arena.time.now + 3000);
-      }
       // Ice spike: frost stacks + unfreeze bonus
       if (proj.texture.key === 'proj-ice') {
-        arena.iceKit.onIceSpikeHitPlayer(arena.time.now);
+        arena.iceKit.onIceSpikeHitPlayer(arena.time.now, proj);
       }
       // Venom: a Shed Skin dart lays toxin; an Inject shot lays toxin, its poison and a puddle.
       if (proj.texture.key === 'proj-acid-whip') arena.slimeKit.onWhipHit(arena.player, proj);
@@ -204,10 +172,21 @@ export function wireCombatEvents(arena: ArenaScene): void {
   // is a single body instead of a group: since `this.player` is a lone sprite it internally
   // calls collideSpriteVsGroup(this.player, this.projectiles, ...), so the callback always
   // receives (this.player, projectileMember) — `b` is the projectile here.
-  arena.physics.add.overlap(arena.projectiles, arena.player, (_a, b) => npcShotHitsPlayer(b as Projectile));
+  arena.physics.add.overlap(arena.projectiles, arena.player, (_a, b) => {
+    // A Wax swarm's body is not there: only its bees, in the parts group below, can be shot.
+    if (!arena.player.waxSwarm) npcShotHitsPlayer(b as Projectile);
+  });
   arena.physics.add.overlap(arena.projectiles, arena.playerParts, (a, b) => {
     const part = b as BodySection;
-    if (part.active && part.hp > 0) npcShotHitsPlayer(a as Projectile, part.damageMult);
+    if (!part.active || part.hp <= 0) return;
+    if (part instanceof TroopBody) {
+      // A part with health of its own (a Wax bee or comb): the whole shot, riders and all, lands
+      // on the player, and Wax's redirect puts it on this part rather than on another bee.
+      arena.player.waxHitPart = part;
+      try { npcShotHitsPlayer(a as Projectile); } finally { arena.player.waxHitPart = null; }
+      return;
+    }
+    npcShotHitsPlayer(a as Projectile, part.damageMult);
   });
 
   // ── Defeat + damage events ────────────────────────────────────
@@ -222,7 +201,7 @@ export function wireCombatEvents(arena: ArenaScene): void {
     // Invasion co-op: dying doesn't end the run — InvasionCoopKit handles downed/revive.
     if (arena.isInvasion && arena.isOnline) return;
     // City invasion: the bots (or the plinth) pick you back up; only the All-Element can lose the run.
-    if (arena.isInvasion && arena.invasionKit.isCity) return;
+    if (arena.isInvasion && (arena.invasionKit.isCity || arena.invasionKit.isJourney)) return;
     // Reality: trials restart at the first room; the chapel burns an element
     // and re-picks — unless the kit owns this death (the scripted opening).
     if (arena.reality) {
@@ -256,11 +235,6 @@ export function wireCombatEvents(arena: ArenaScene): void {
     arena.endGame(false);
   });
 
-  // Electricity: gain kinetic power on any damage; overcharge/auto-restart prevents death
-  arena.player.on('damaged', (amount: number) => {
-    if (!arena.playerIs('electricity') || amount <= 0) return;
-    arena.electricityKit.onDamageReceived(amount, arena.time.now);
-  });
 
   // Practice range: the five-second tally. Reading the `damaged` event rather
   // than `onDamaged` on purpose — that callback already belongs to other
@@ -274,27 +248,6 @@ export function wireCombatEvents(arena: ArenaScene): void {
       arena.dummyComboDamage += amount;
     });
   }
-
-  // Wither + Honor: react to player taking damage from enemy
-  arena.player.on('damaged', (amount: number) => {
-    if (amount <= 0) return;
-    if (arena.mutations.has('wither') && !arena.witherTickInProgress) {
-      arena.playerWitherStacks += 1;
-      arena.showFloatingText(arena.player.x, arena.player.y - 30, `Wither x${arena.playerWitherStacks}`, '#88ee44');
-    }
-    if (arena.mutations.has('honor') && !arena.witherTickInProgress && arena.time.now >= arena.honorNpcCdUntil) {
-      arena.addHonorTally('npc');
-      arena.honorNpcCdUntil = arena.time.now + 2000;
-    }
-  });
-  // Honor: react to NPC taking damage from player
-  arena.npc.on('damaged', (amount: number) => {
-    if (amount <= 0) return;
-    if (arena.mutations.has('honor') && arena.time.now >= arena.honorPlayerCdUntil) {
-      arena.addHonorTally('player');
-      arena.honorPlayerCdUntil = arena.time.now + 2000;
-    }
-  });
 
   // Card — Thorns: reflect fraction of damage taken back to enemy
   arena.player.on('damaged', (amount: number) => {

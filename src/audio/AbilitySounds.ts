@@ -33,7 +33,7 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   // ── Water ──
   'water-cut': 'water-jet',
   'splash': 'splash',
-  'geyser': 'geyser',
+  'tide-run': ['splash', 0.7, 0.8],
   'pressure-dagger': ['water-jet', 1.5, 0.9],
   'pain-rain': 'rain',
   'bubble-barrage': ['bubble', 0.8, 1],
@@ -42,11 +42,10 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
 
   // ── Earth ──
   'bash': ['stone-slam', 1.35, 0.9],
-  'repair': ['stone-rise', 1.25, 0.85],
+  'shield-strike': ['rock-throw', 0.75, 0.9],
   'rock-dance': 'rock-throw',
-  'quake': 'quake',
-  'golem-ritual': 'golem-ritual',
-  'biome-builder': ['golem-ritual', 0.8, 1.1],
+  'bull-rush': ['quake', 1.3, 0.7],
+  'earth-titan': ['golem-ritual', 0.8, 1.1],
 
   // ── Life ──
   'petal-shotgun': 'petal-burst',
@@ -58,16 +57,16 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   // ── Ice ──
   'ice-spike': 'ice-shard',
   'frost-blast': 'frost-blast',
-  'block-up': 'ice-wall',
-  'skate': 'skate',
+  'crackshot': 'ice-wall',
+  'piton': 'ice-shard',
   'frozen-solid': 'ice-shatter',
 
   // ── Electricity ──
-  'electro-ball': 'zap',
-  'electro-dash': ['zap', 1.3, 0.85],
-  'kinetic-discharge': 'thunder',
-  'pain-battery': 'electric-charge',
-  'restart': 'robot-power',
+  'zeus-spear': ['spear-throw', 1.15, 0.9],
+  'lightning-ball': ['plasma-arc', 0.75],
+  'discharge': 'electric-charge',
+  'flash-step': 'thunder',
+  'lightning-dragon': ['thunder', 0.7, 1.1],
 
   // ── Metal ──
   'metal-slash': 'slash',
@@ -77,12 +76,13 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'metal-clot-armor': ['shield-up', 0.8, 1.1],
 
   // ── Shadow ──
-  'shadow-caltrop': ['chain', 1.4, 0.55],
-  'tentacle': 'tentacle',
-  'snap-trap': 'trap-snap',
-  'tentacle-wall': ['tentacle', 0.7, 1.2],
-  'black-hole': 'black-hole',
-  'grim-gloom': ['black-hole', 0.6, 0.9],
+  // ShadowKit voices every cast itself (the claw's throw, the trap going down, the bomb, the
+  // lantern, the dark), so the cast stamp stays quiet.
+  'shd-claw': null,
+  'shd-trap': null,
+  'shd-blight': null,
+  'shd-lantern': null,
+  'shd-dark': null,
 
   // ── Soul ──
   'soul-lantern': 'lantern',
@@ -114,11 +114,11 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'light-supernova': ['light-beam', 0.7, 1],
 
   // ── Gravity ──
-  'space-slash': 'space-slash',
-  'meteor-rain': 'meteor',
-  'space-slam': 'gravity-slam',
-  'grav-bomb': ['black-hole', 1.45, 0.9],
-  'lunar-landing': 'moon-landing',
+  'grav-meteor': 'meteor',
+  'grav-crumple': ['black-hole', 1.45, 0.9],
+  'grav-slam': ['black-hole', 1.2, 0.6],
+  'grav-handicap': ['gravity-slam', 1.6, 0.5],
+  'grav-cataclysm': 'moon-landing',
 
   // ── Sound ──
   'baton': ['drum-hit', 1.6, 0.45],
@@ -224,11 +224,11 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
 
   // ── Silence ──
   // Fear (element id `silence`) — FearKit plays each ability's own sound; these are the cast cues under them.
-  'fear-needle': ['whoosh', 1.8, 0.4],
+  'fear-scare': ['whoosh', 0.6, 0.3],
+  'fear-creep': ['dark-drain', 1.1, 0.5],
   'fear-cage': ['chain', 0.7, 0.7],
-  'fear-dark': ['dark-drain', 0.8, 0.6],
-  'fear-pincer': ['tentacle', 0.8, 0.7],
-  'fear-agora': ['heartbeat', 0.8],
+  'fear-panic': ['whoosh', 1.0, 0.4],
+  'fear-haunt': ['heartbeat', 0.8],
 
   // ── Technology ──
   'tech-cruncher': 'glitch',
@@ -245,12 +245,12 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'plasma-pure-chaos': ['chaos', 0.7, 1.35],
 
   // ── Creation ──
-  'dagger-spray': ['stab', 1.2, 0.9],
-  'charged-bolt': ['beam-fire', 1.3, 0.85],
-  'wrench-plans': 'gear-turn',
-  'creation-block': 'craft-complete',
-  // The button going down — CreationKit plays each beam and detonation itself.
-  'self-destruct': ['beam-charge', 1.4, 0.7],
+  // CreationKit plays every launch, blast and craft itself.
+  'crt-rocket': ['whoosh', 1.3, 0.6],
+  'crt-scavenge': ['burrow', 1.1, 0.7],
+  'crt-enhance': ['hammer-forge', 1, 0.8],
+  'crt-craft': ['craft-complete', 1.1, 0.7],
+  'crt-eureka': ['sparkle', 1, 0.9],
 
   // ── Dream ──
   // Sandmen fire eight a second, so the crack is pitched up and kept quiet; the dream pistols
@@ -277,11 +277,12 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'magma-limoncello': ['roar', 0.8, 0.9],
 
   // ── Wax ──
-  'wax-stinger-strikes': ['spear-throw', 1.35, 0.75],
-  'wax-swarm': ['whoosh', 1.65, 0.7],
-  'wax-candle-mount': ['holy-chord', 1.5, 0.65],
-  'wax-hive-hearth': ['stone-rise', 1.35, 0.7],
-  'wax-sticky-bombs': ['grenade-launch', 1.25, 0.75],
+  // Wax (the swarm): the kit voices the formation, the snap, the blasts and the Queen itself.
+  'wax-bee-swarm': null,
+  'wax-pincher': null,
+  'wax-cluster-comb': null,
+  'wax-flee': null,
+  'wax-queen-bee': null,
 
   // ── Clay ──
   'clay-slam': ['stone-slam', 0.82, 0.95],
@@ -615,8 +616,6 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'marrow-mastacre': ['bubble', 1.0, 0.75],
   // Marrow Mastery: the kit voices the take-over and the let-go itself.
   'marrow-brainstem': null,
-  // Wax Mastery: the smoker is held, and the kit voices each new cloud itself.
-  'wax-smoke-out': null,
   // Tempest Mastery: the kit voices the dash and the throw itself.
   'tempest-gale-uppercut': null,
   // Dream Mastery: the music box is held, and the kit voices the throw and the landing itself.
@@ -677,14 +676,13 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'splice-cuts': ['space-slash', 0.7, 1.0],
 
   // ── Wood (id `gluttony`) ──
-  // Silent here: GluttonyKit voices every cast itself, at the moment it actually happens (the
-  // scythe's wind-up and swing are two sounds a third of a second apart; a cooked brew is drunk
-  // on the release, not the press).
-  'wood-carverang': null,
+  // Silent here: WoodKit voices every cast itself, when it actually happens (a thorn landing, a
+  // brew served on the release, the root's tip reaching someone).
+  'wood-mend': null,
   'wood-oakbrew': null,
-  'wood-commensalism': null,
-  'wood-digest': null,
-  'wood-final-harvest': null,
+  'wood-escape-root': null,
+  'wood-eternal-regrowth': null,
+  'wood-woodland-sprite': null,
 
   // ── Death ──
   // Four of the five deal no damage, so none of them gets an impact sound — they get a drain,
@@ -704,11 +702,11 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'ruin-decay': ['curse-cast', 0.65, 1.2],
 
   // ── Depths ──
-  'depths-piranha': ['claw', 1.3, 0.8],
-  'depths-lungfish': ['water-jet', 0.85, 1.05],
-  'depths-eutrophication': ['bloom', 0.9, 1.1],
-  'depths-angler': ['splash', 1.2, 0.75],
-  'depths-megalodon': ['roar', 0.55, 1.25],
+  'dpt-eutrophication': ['water-jet', 1.25, 0.7],
+  'dpt-sawtooth': ['claw', 0.9, 0.9],
+  'dpt-angler': ['splash', 1.2, 0.75],
+  'dpt-thrash': ['stone-rise', 0.8, 1],
+  'dpt-kraken': ['roar', 0.5, 1.3],
 
   // ── Devotion (id `passion`) ──
   'passion-sermon': ['incantation', 1.3, 0.55],
@@ -735,15 +733,14 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   // ── Mastery bindables ──
   'burning-body': ['inferno', 1.1, 0.7],
   'slipstream': 'gust',
-  'drone-array': 'drone-buzz',
+  'drone-fleet': 'drone-buzz',
   'thorn-thrash': ['thorn', 0.85, 1.15],
   'unbreakable': 'shield-up',
   'shared-suffering': 'status-curse',
   'viral-frost': ['frost-blast', 1.2, 0.9],
   'curling-bomb': ['ice-shard', 0.9, 0.8],
   'resonance': 'sonic-pulse',
-  'kinetic-shield': ['shield-up', 1.15],
-  'gravity-aura': ['black-hole', 1.6, 0.7],
+  'conductive-armor': ['shield-up', 1.15],
   'corpse-prince': 'status-buff',
   'reputation-repair': 'curse-cast',
   'cycle': 'card-shuffle',
@@ -763,21 +760,19 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   // these will never fire — mapping the whole table anyway means a passive that
   // is later made bindable arrives with a sound already chosen for it.
   'heatwave': 'flame-burst',
-  'siphon': 'status-drain',
+  'siphon': ['bubble', 1.1, 0.8],
   'turret': 'drone-buzz',
   'reap': ['slash', 0.85, 1.1],
-  'dust-screen': 'sand',
+  'tectonic-shift': ['stone-slam', 0.9, 0.8],
   'shadow-beacon': ['dark-drain', 0.8, 1.15],
   'crystal-shredder': 'crystal-shatter',
-  'kinetic-bomb': 'explosion-medium',
-  'starfall': 'meteor',
+  'theseus-binds': 'whip',
   'grave-mistake': 'bone',
   'time-bomb': ['explosion-medium', 0.9, 1.05],
   'tarot-of-fate': 'jackpot',
   'secret-upgrades': 'mutate',
   'shed-skin': ['acid-spray', 0.8, 1.2],
   'steel-shield': ['shield-up', 0.85, 1.1],
-  'mortar-command': 'mortar-launch',
   'vulcanization': ['boing', 0.75, 1.15],
   'fireworks': ['explosion-small', 1.3, 0.9],
   'killer-kebab': 'spear-throw',
@@ -795,8 +790,6 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'yin-yang': null,
   // Pre-move voices itself (the clock strike, then the punish) on the kit's own clock.
   'pre-move': null,
-  'camo-fade': ['smoke', 0.7, 0.75],
-  'release-the-kraken': ['roar', 1.0, 0.45],
   // The market goes up like the other three placements, a shade brighter — it is a stall rather
   // than a wall.
   market: ['stone-rise', 0.9, 1.15],

@@ -853,7 +853,7 @@ export class LeatherKit implements KitModule {
       l.burnTick += this.api.scene.game.loop.delta;
       while (l.burnTick >= ROPE_BURN_TICK_MS) {
         l.burnTick -= ROPE_BURN_TICK_MS;
-        this.hit(owner, t, ROPE_BURN_DPS * (ROPE_BURN_TICK_MS / 1000));
+        this.hit(owner, t, ROPE_BURN_DPS * (ROPE_BURN_TICK_MS / 1000), { dot: true });
       }
     }
   }
@@ -1040,7 +1040,7 @@ export class LeatherKit implements KitModule {
         v.recent = v.recent.filter((r) => now - r.at <= IGNITE_WINDOW_MS);
         if (now >= v.burnUntil && v.recent.reduce((a, r) => a + r.d, 0) >= IGNITE_DMG) {
           v.recent = [];
-          v.burnUntil = now + BURN_MS;
+          v.burnUntil = now + BURN_MS * f.statusDurMult;
           v.burnTick = 0;
           this.addFx(v.by, 'ignite', f.x, f.y);
           this.sfx(v.by, 'flame-burst', f.x, 1, 0.7);
@@ -1051,7 +1051,7 @@ export class LeatherKit implements KitModule {
         v.burnTick += dtMs;
         while (v.burnTick >= BURN_TICK_MS) {
           v.burnTick -= BURN_TICK_MS;
-          this.hit(v.by, f, BURN_TICK_DMG);
+          this.hit(v.by, f, BURN_TICK_DMG, { dot: true });
         }
       }
       v.hpLast = f.hp;

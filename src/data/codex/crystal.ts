@@ -111,20 +111,20 @@ const crystal: ElementCodex = {
       ],
       upgrade: {
         basics:
-          'Moving lances are caught in the freeze too and redirected at your aim point on release. '
-          + 'Attuned lances turn violet, grow 25% longer (56px to 70px) and slow to about 100 px/s, and the '
-          + 'first enemy one reaches is orbited at a 70px radius, 2.4 radians a second, for 8 seconds '
-          + 'before it carries on — once per lance. E stops halting attuned lances; pressing it summons '
+          'Every lance is attuned: moving ones are caught in the freeze and redirected at your aim point '
+          + 'on release, standing ones turn to face your cursor and stay put. Attuned lances turn violet, '
+          + 'grow 25% longer (56px to 70px), moving ones slow to about 100 px/s, and the first enemy one '
+          + 'touches is orbited at a 70px radius, 2.4 radians a second, for 8 seconds — once per lance. E stops halting attuned lances; pressing it summons '
           + 'another instead.',
         effects: [
-          { tag: 'control', label: 'Lances frozen too', detail: 'Every moving lance pauses for the same 2s and is redirected at your aim point on release.', requiresUpgrade: 'r' },
+          { tag: 'control', label: 'Lances frozen too', detail: 'Every moving lance pauses for the same 2s and is redirected at your aim point on release. Standing lances turn to face your cursor instead, and do not move.', requiresUpgrade: 'r' },
           { tag: 'buff', label: 'Attuned', detail: 'Attuned lances turn violet, grow 25% longer (56px → 70px) and travel at 75% speed — about 100 px/s.', requiresUpgrade: 'r' },
-          { tag: 'control', label: 'Orbiting', detail: 'An attuned lance that reaches an enemy circles them at a 70px radius, 2.4 radians a second, for 8s before continuing along its old path. Once per lance.', requiresUpgrade: 'r' },
+          { tag: 'control', label: 'Orbiting', detail: 'An attuned lance (moving or standing) that touches an enemy circles them at a 70px radius, 2.4 radians a second, for 8s before continuing along its old path. Once per lance.', requiresUpgrade: 'r' },
           { tag: 'cost', label: 'No longer haltable', detail: 'E stops halting attuned lances. Pressing it summons another one instead.', requiresUpgrade: 'r' },
         ],
       },
       notes: [
-        'With Crystal Shredder bound, recasting Atune also throws an idle chakram back out at your current cursor.',
+        'With Crystal Shredder out, Atune re-cuts every chakram once (40% wider, half again as many blades — all restored — violet, 4 damage each) and sends each one, parked or still flying, at your cursor.',
       ],
     },
 
@@ -134,20 +134,20 @@ const crystal: ElementCodex = {
         + 'Touching either puts you at the other instantly, with no cost and no limit. Your shards pass '
         + 'through and come out with ×1.5 and a fresh 30° snap, so a gate is a bounce that also moves the '
         + 'shot across the map, and enemy projectiles entering are sent back at them with +50% damage. An '
-        + 'enemy who enters collapses the gate and is stunned for 2 seconds — they never get the '
-        + 'teleport. 5s cooldown.',
+        + 'enemy who touches a gate takes 10 damage and is stunned for 2 seconds, and the gate holds — '
+        + 'they never get the teleport. 5s cooldown.',
       cast: 'F at the cursor. The first press places A, the second places B; a third replaces the older of the two.',
       effects: [
         { tag: 'movement', label: 'Teleport', detail: 'Touching either gate puts you at the other one instantly. There is no cost and no limit on how often.' },
         { tag: 'damage', label: 'Shards through gates', detail: 'Your Diamond Shards pass through and come out of the far gate with ×1.5 damage and a fresh 30° auto-aim snap — a gate is a bounce that also moves the shot across the map.' },
-        { tag: 'control', label: 'Enemy entry', detail: 'An enemy that enters a gate collapses it and is stunned for 2s. They never get the teleport.' },
+        { tag: 'control', label: 'Enemy entry', detail: 'An enemy that touches a gate takes 10 damage and is stunned for 2s; the gate stays up. The same enemy can be caught again 3.5s later. They never get the teleport.' },
         { tag: 'damage', label: 'Redirected shots', detail: 'Enemy projectiles entering a gate are sent back out at them with +50% damage.' },
         { tag: 'utility', label: 'Availability', detail: '5s cooldown.' },
       ],
       upgrade: {
-        basics: 'Every teleport also grants +20% move speed for 3 seconds, refreshed on each jump.',
+        basics: 'The speed burst after every teleport rises from +20% to +35% for 3 seconds, refreshed on each jump.',
         effects: [
-          { tag: 'buff', label: 'Exit speed', detail: '+20% move speed for 3s after every teleport, refreshed on each jump.', requiresUpgrade: 'f' },
+          { tag: 'buff', label: 'Exit speed', detail: '+35% move speed (instead of +20%) for 3s after every teleport, refreshed on each jump.', requiresUpgrade: 'f' },
         ],
       },
       notes: [
@@ -161,14 +161,14 @@ const crystal: ElementCodex = {
         'Stands 2 mirages of 50 HP each 58px to either side of you for 12 seconds, following you and '
         + 'positioned off your facing. Every shard you launch is duplicated from each of them at 6 damage '
         + 'instead of 15 — and the copies bounce and compound exactly as yours do. Each clone carries a '
-        + '30px health bar and a white direction pip. 0.9s arm-raise, 50s cooldown, the longest in the '
-        + 'combined tier alongside Shadow\'s Black Hole.',
+        + 'health bar that drains with every point of damage — shots, and any blast that reaches it. 0.9s arm-raise, 50s cooldown, the longest in the '
+        + 'combined tier.',
       cast: 'Q. Instant, with a 0.9s arm-raise. Clones are positioned relative to your facing and follow you.',
       effects: [
         { tag: 'summon', label: 'The mirages', detail: '2 clones at 50 HP each, standing 58px to either side of you, for 12s.' },
         { tag: 'damage', label: 'Copied fire', detail: 'Every Diamond Shard you launch is duplicated from each clone at 6 damage instead of 15 — but the copies bounce and compound exactly like yours do.' },
-        { tag: 'utility', label: 'Readable', detail: 'Each clone carries a 30px health bar and a white direction pip, so their state and aim are legible at a glance.' },
-        { tag: 'utility', label: 'Availability', detail: '50s cooldown — the longest in the combined tier alongside Shadow\'s Black Hole.' },
+        { tag: 'utility', label: 'Readable', detail: 'Each clone has real health: every shot and blast that reaches it takes its damage off a draining health bar, with a damage number.' },
+        { tag: 'utility', label: 'Availability', detail: '50s cooldown — the longest in the combined tier.' },
       ],
       upgrade: {
         basics:
@@ -208,13 +208,13 @@ const crystal: ElementCodex = {
   mastery: {
     resonance: {
       basics:
-        'One of your own shards reaching you within 20px is absorbed for ×3 move speed for 0.2 seconds, '
+        'One of your own shards reaching you within 20px gives you ×3 move speed for 0.2 seconds and flies on through you, '
         + 'announced with a ✨ RESONANCE pop-up. Only shards that have already bounced at least once count '
         + '— a shot you just fired cannot pay out.',
       effects: [
         { tag: 'movement', label: 'The burst', detail: '×3 move speed for 0.2s every time one of your own shards reaches you.' },
         { tag: 'utility', label: 'Must have bounced', detail: 'Only shards that have already bounced at least once count, within 20px. A shard you just fired cannot pay out.' },
-        { tag: 'utility', label: 'Absorbed, not wasted', detail: 'The shard is consumed on absorption, announced with a ✨ RESONANCE pop-up.' },
+        { tag: 'utility', label: 'Not consumed', detail: 'The shard passes straight through you and keeps flying, paying out once per pass, announced with a ✨ RESONANCE pop-up.' },
       ],
       notes: [
         'Passive — no bind and no key. In a dense lattice the bursts overlap into something close to continuous.',
@@ -227,8 +227,8 @@ const crystal: ElementCodex = {
         + 'shard — 24 damage from a full 12. Any enemy a blade bites while the disc is moving is caught '
         + 'and carried at the hub until it lands, so the throw drags them to your cursor; if the disc '
         + 'crosses one of your own Crystal Portals on the way it comes out of the other gate with them. '
-        + 'Recasting Atune throws an idle chakram back out at your current cursor, taking anyone standing '
-        + 'in its hub along, and with Trick of the Light every clone throws a mini chakram of 4 shards as '
+        + 'Atune re-cuts it once — 40% wider, half again as many blades (all restored), violet, 4 damage '
+        + 'each — and sends it, parked or still flying, at your cursor, taking anyone in its hub along, and with Trick of the Light every clone throws a mini chakram of 4 shards as '
         + 'well. 14s cooldown.',
       cast: 'Bindable to R, F or Q. Flies to the cursor and stops there, dropping whoever it caught.',
       effects: [
@@ -236,7 +236,7 @@ const crystal: ElementCodex = {
         { tag: 'movement', label: 'The throw', detail: '260 px/s to the cursor, rotating at 3.2 radians a second, then it parks where it arrived.' },
         { tag: 'debuff', label: 'The grab', detail: 'An enemy bitten by a blade while the disc is moving is carried at its hub, unable to move, until it lands. Unstoppable and knockback-immune fighters cannot be caught.' },
         { tag: 'movement', label: 'Through portals', detail: 'A moving chakram that touches one of your own portals comes out of the other, carrying its captives with it — the gate does not collapse on them — and flies on toward its mark.' },
-        { tag: 'utility', label: 'Re-throwing it', detail: 'Recasting Atune launches an idle chakram back out toward your current cursor, grabbing anyone standing in its hub — the enemy it just set down included.' },
+        { tag: 'utility', label: 'Atuned', detail: 'Atune re-cuts every chakram once: 40% wider, 1.5× the blades (all restored), violet, 4 damage per blade. Every Atune also turns each chakram — parked or still flying — toward your current cursor, grabbing anyone standing in a parked one\'s hub.' },
         { tag: 'summon', label: 'With Trick of the Light', detail: 'Each clone also throws a mini chakram carrying 4 shards, so a Q window triples the shredding.' },
         { tag: 'utility', label: 'Availability', detail: '14s cooldown.' },
       ],

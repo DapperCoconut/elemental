@@ -598,7 +598,7 @@ const jackpotSteak: ItemScriptFactory = (ctx) => {
 export const PORT_ITEMS: IsleItemDef[] = [
   // Odds & Ends
   {
-    id: 'charm-tosswater-called-number', name: 'The Called Number', emoji: '🔢', kind: 'charm', price: 420, isle: 'fate',
+    id: 'charm-tosswater-called-number', name: 'The Called Number', emoji: '🔢', kind: 'item', price: 420, isle: 'fate',
     flavor: 'A blank brass Lot. Peg swears the number on it changes when you are not looking. She is right.',
     script: 'charm-tosswater-called-number',
     scriptText: [
@@ -607,7 +607,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-tosswater-double-or-nothing', name: 'Double-or-Nothing Chip', emoji: '🔴', kind: 'charm', price: 560, isle: 'fate',
+    id: 'charm-tosswater-double-or-nothing', name: 'Double-or-Nothing Chip', emoji: '🔴', kind: 'item', price: 560, isle: 'fate',
     flavor: 'One red chip, bitten at the edge. Somebody tested it for gold once. It was not gold. It was nerve.',
     script: 'charm-tosswater-double-or-nothing', effect: { maxHp: 6 },
     scriptText: [
@@ -616,7 +616,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-tosswater-loaded-die', name: 'Loaded Die', emoji: '🎲', kind: 'charm', price: 780, isle: 'fate',
+    id: 'charm-tosswater-loaded-die', name: 'Loaded Die', emoji: '🎲', kind: 'item', price: 780, isle: 'fate',
     flavor: 'Drilled, filled with shot and sealed — the House\'s own trick. It favours whoever has been hurt most.',
     script: 'charm-tosswater-loaded-die',
     scriptText: [
@@ -625,7 +625,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-tosswater-croupiers-rake', name: 'Croupier\'s Rake', emoji: '🪮', kind: 'charm', price: 1050, isle: 'fate',
+    id: 'charm-tosswater-croupiers-rake', name: 'Croupier\'s Rake', emoji: '🪮', kind: 'item', price: 1050, isle: 'fate',
     flavor: 'A House rake cut down to a walking-stick. It still reaches for anything that falls off a table.',
     script: 'charm-tosswater-croupiers-rake', effect: { damageTakenMult: 0.97 },
     scriptText: [
@@ -635,20 +635,20 @@ export const PORT_ITEMS: IsleItemDef[] = [
   },
   // The Long Shot
   {
-    id: 'charm-tosswater-jokers-lure', name: 'Joker\'s Lure', emoji: '🃏', kind: 'charm', price: 380, isle: 'fate',
+    id: 'charm-tosswater-jokers-lure', name: 'Joker\'s Lure', emoji: '🃏', kind: 'item', price: 380, isle: 'fate',
     flavor: 'A lure painted as a jester, bells on its hooks. Silas uses it for joker jacks. They find it insulting.',
     script: 'charm-tosswater-jokers-lure',
     scriptText: ['Every 6s, a foe 90–300px away is snagged: reeled 46px toward you and nicked for 4.'],
   },
   {
-    id: 'charm-tosswater-marlin-bill', name: 'Marlin Bill', emoji: '🗡️', kind: 'charm', price: 640, isle: 'fate',
+    id: 'charm-tosswater-marlin-bill', name: 'Marlin Bill', emoji: '🗡️', kind: 'item', price: 640, isle: 'fate',
     flavor: 'A jackpot marlin\'s bill, tipped in gilt. The marlin hits from far off. So, now, do you.',
     script: 'charm-tosswater-marlin-bill', effect: { critChance: 0.02 },
     scriptText: ['Hits you land on a foe beyond 160px add +1 per 40px past it (max +8).'],
   },
   // Quest reward
   {
-    id: 'charm-tosswater-callers-chalk', name: 'The Caller\'s Chalk', emoji: '🖍️', kind: 'charm', isle: 'fate',
+    id: 'charm-tosswater-callers-chalk', name: 'The Caller\'s Chalk', emoji: '🖍️', kind: 'item', isle: 'fate',
     flavor: 'Felix Tumble\'s tally chalk, worn to a stub by twenty-two years of counting what the drum would not.',
     script: 'charm-tosswater-callers-chalk', effect: { critChance: 0.02 },
     scriptText: ['Each hit you land chalks a stroke over the foe. Every fifth closes the gate: +6 health, 6 to the foe.'],

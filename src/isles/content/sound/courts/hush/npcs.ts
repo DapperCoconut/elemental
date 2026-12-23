@@ -56,7 +56,7 @@ export const HUSH_NPCS: NpcDef[] = [
           '(whispering) Off the Padded Way and through the gate — fine number one, you spoke at the sentry box.',
           '(whispering) Wardens fine noise between the Hours. Talk above a whisper, drop a pan, creak a board.',
           '(whispering) Sing your own tune and it\'s not a fine. It\'s the Tuners. So we pad everything.',
-          '(whispering) Charms on the rail. Wear three. Felt things, but they\'ll fight. I\'d buy the earmuffs.',
+          '(whispering) Items on the rail. Wear three. Felt things, but they\'ll fight. I\'d buy the earmuffs.',
         ],
       },
     ],

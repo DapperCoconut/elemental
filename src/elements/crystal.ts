@@ -31,7 +31,7 @@ const crystalAtune: Ability = {
 const crystalPortal: Ability = {
   id: 'crystal-portal',
   name: 'Crystal Portal',
-  description: 'Place a portal gate (max 2). Touch either to teleport. Enemy entering a portal collapses it and is stunned 2s. Enemy projectiles redirect through portals back at them (+50% dmg).',
+  description: 'Place a portal gate (max 2). Touch either to teleport. An enemy touching a portal takes 10 damage and is stunned 2s — the portal holds. Enemy projectiles redirect through portals back at them (+50% dmg).',
   displayKey: 'F',
   cooldown: 5000,
   cast(ctx: CastContext) { ctx.placeCrystalPortal(ctx.targetX, ctx.targetY); },
@@ -40,7 +40,7 @@ const crystalPortal: Ability = {
 const crystalTrick: Ability = {
   id: 'crystal-trick',
   name: 'Trick of the Light',
-  description: 'Summon 2 clones (50 HP, 12s) that duplicate your Laser and Barrage attacks.',
+  description: 'Summon 2 clones (50 HP each, 12s) that duplicate your Laser and Barrage attacks. Clones lose health to every hit and blast that reaches them.',
   displayKey: 'Q',
   isUltimate: true,
   cooldown: 50000,

@@ -1609,7 +1609,7 @@ export class MemoryKit {
       const dmg = Math.floor(w.carry);
       if (dmg < 1) continue;
       w.carry -= dmg;
-      this.hit(w.owner, t, dmg);
+      this.hit(w.owner, t, dmg, { dot: true });
       // Small numbers, every second, forever: the kit labels each one so the wound reads.
       const dealt = Math.round(t.lastIncomingDamage) || dmg;
       this.announce(t.x + 18, t.y - 30, `-${dealt}`, MEMORY.redHot, 13);

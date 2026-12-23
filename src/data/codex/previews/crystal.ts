@@ -48,7 +48,7 @@ function gate(ctx: PreviewCtx, o: { x: number; y: number; label: string; hue: nu
     const on = elapsed >= (o.born ?? 0);
     t.setVisible(on);
     if (!on) return;
-    CrystalFx.drawPortal(g, ctx.tint, CLEAR_TONES, o.x, o.y, 20, elapsed / 1000, o.hue, 1);
+    CrystalFx.drawPortal(g, ctx.tint, CLEAR_TONES, o.x, o.y, 26, elapsed / 1000, o.hue, 1);
   });
 }
 

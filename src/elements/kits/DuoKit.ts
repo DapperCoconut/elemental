@@ -143,7 +143,6 @@ export class DuoKit {
       plantCount: 0,
       thornDragActive: false,
       enemyNearPlant: false,
-      earthShieldHp: 0,
       mapSeekPoint: map,
     };
   }

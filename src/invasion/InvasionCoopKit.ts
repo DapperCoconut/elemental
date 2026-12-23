@@ -1,4 +1,6 @@
+import { note } from '../quests/Quests';
 import Phaser from 'phaser';
+import type { WoodGift } from '../elements/kits/WoodKit';
 import { Fighter } from '../entities/Fighter';
 import { CastContext } from '../elements/Ability';
 import { Net, NetMsg, NetHuskState } from '../network/NetworkManager';
@@ -8,6 +10,8 @@ import { huskVariantFromIndex, huskVariantIndex } from './HuskVariants';
 import { Mansion, ROOM_META, ROOM_COUNT } from './Mansion';
 import { CityGuest } from './city/CityGuest';
 import { Companion } from './city/Companions';
+import { JourneyGuest } from './journey/JourneyGuest';
+import type { JourneyEv, JourneyResult, JourneyRunOptions } from './journey/JourneyTypes';
 import { ELEMENT_MAP } from '../elements/ElementRegistry';
 import type { CityRunOptions } from './city/CityDirector';
 import type { CityLoadoutApi } from './city/CityDraft';
@@ -31,12 +35,12 @@ export interface InvasionCoopArenaApi {
   showFloatingText(x: number, y: number, text: string, color: string): void;
   spawnHitFlash(x: number, y: number, color: number): void;
   /** End the co-op run and show the results screen. */
-  endCoopRun(wavesCompleted: number, shardsEarned: number): void;
+  endCoopRun(wavesCompleted: number, shardsEarned: number, journey?: JourneyResult): void;
   /** City: the local player's drafted loadout. */
   readonly cityLoadout: CityLoadoutApi | null;
   latchPointer(): void;
-  /** A Wood teammate's brew or digest reached us (see `sendWoodGift`). */
-  onWoodGift(sap: number, heal: number, brewMs: number): void;
+  /** A Wood teammate's heal, sap or buff reached us (see `sendWoodGift`). */
+  onWoodGift(g: WoodGift): void;
 }
 
 /** A downed defender in a City run stands back up at the plinth after this long. */
@@ -112,11 +116,11 @@ interface GhostShot {
 /**
  * Kit-private relays (pseudo-casts) that are also sent between co-op allies. Most of a kit's
  * online relays were written for a mirrored duel against an enemy; only the ones checked
- * against a shared, unmirrored arena belong here. `emx-`: Emotion's army.
+ * against a shared, unmirrored arena belong here. `emx-`: Emotion's army. `wdx-`: Wood (cosmetic).
  */
 export function isCoopRelayId(id: string): boolean {
   // Alkaline's relays share the `alk-` prefix with its real cast ids, so they are named one by one.
-  return id.startsWith('emx-') || /^alk-(s|x|fm|db|ig|ak)(:|$)/.test(id);
+  return id.startsWith('emx-') || id.startsWith('wdx-') || id.startsWith('elx-') || /^alk-(s|x|fm|db|ig|ak)(:|$)/.test(id);
 }
 
 /**
@@ -166,6 +170,9 @@ export class InvasionCoopKit {
   private city: CityRunOptions | null = null;
   /** City co-op, guest side: its own map, the All-Element and the bots, drawn from snaps. */
   private guestCity: CityGuest | null = null;
+  /** An island journey: its options, and the guest's own copy of it. */
+  private journey: JourneyRunOptions | null = null;
+  private guestJourney: JourneyGuest | null = null;
   /** City: when the local player went down, for the plinth's fifteen-second stand-up. */
   private localDownedAt = 0;
   /** Guest-side cosmetic layer: orbitals/auras on replicas the host simulates. */
@@ -192,7 +199,7 @@ export class InvasionCoopKit {
     this.api.player.downed = true;
     this.reviveProgress = 0;
     this.downedBanner?.setVisible(true);
-    this.api.showFloatingText(this.api.player.x, this.api.player.y - 50, 'DOWNED! An ally must revive you', '#ff6666');
+    if (!this.journey) this.api.showFloatingText(this.api.player.x, this.api.player.y - 50, 'DOWNED! An ally must revive you', '#ff6666');
     this.sendState(true);
   };
   private readonly onPlayerCast = (abilityId: string) => {
@@ -247,6 +254,9 @@ export class InvasionCoopKit {
     onCityWave: (wave: number, lanes: number[]) => {
       Net.send({ t: 'cityWarn', wave, lanes });
     },
+    onJourney: (e: JourneyEv) => { Net.send({ t: 'jEv', e }); },
+    journeyAllies: () => this.allies.filter((a) => !a.gone).map((a) => ({ slot: a.slot, fighter: a.fighter, downed: a.downed })),
+    reviveSlot: (slot: number) => { if (slot < 0) this.onRevived(); else this.reviveTeammate(slot); },
   };
 
   constructor(private api: InvasionCoopArenaApi) {}
@@ -254,14 +264,15 @@ export class InvasionCoopKit {
   /** Mutable so a City run can drop the mansion's flat ×2 — the City scales by party size itself. */
 
   /** (Re)initialise for a fresh co-op run. Called from ArenaScene.create(). */
-  reset(isHost: boolean, difficulty: InvasionDifficultyDef, city: CityRunOptions | null = null, party?: CoopParty): void {
+  reset(isHost: boolean, difficulty: InvasionDifficultyDef, city: CityRunOptions | null = null, party?: CoopParty, journey: JourneyRunOptions | null = null): void {
     this.detach();
     this.isHost = isHost;
     this.city = city;
+    this.journey = journey;
     this.party = party ?? { npcSlot: isHost ? 1 : 0, extras: [] };
     const humans = 2 + this.party.extras.length;
     // The City counts the extra humans in its own party maths; the mansion just sends more.
-    this.hostHooks.spawnMultiplier = city ? 1 : humans;
+    this.hostHooks.spawnMultiplier = city || journey ? 1 : humans;
     this.difficulty = difficulty;
     this.castQueue = [];
     this.lastCastSent.clear();
@@ -291,7 +302,28 @@ export class InvasionCoopKit {
 
     // The guest walks its own copy of the mansion (layout and travel are
     // deterministic); only room HP/loss/target arrive from the host's snaps.
-    if (!isHost && city) {
+    if (!isHost && journey) {
+      const api = this.api;
+      const guest = new JourneyGuest({
+        get scene() { return api.scene; },
+        get player() { return api.player; },
+        mySlot: Net.mySlot,
+        harm: difficulty.dmgMult,
+        husks: () => api.invasionKit.livingHusks(),
+        allies: () => this.allies.filter((a) => !a.gone).map((a) => ({ slot: a.slot, x: a.fighter.x, y: a.fighter.y })),
+        sendHold: (h) => Net.send({ t: 'jAct', h }),
+        onScreen: (s) => { api.invasionKit.setGuestRoom(s); this.refreshReplicaVisibility(); this.sendState(true); },
+        standPlayer: (frac) => { this.onRevived(); api.player.heal(Math.round(api.player.maxHp * frac)); },
+      }, journey.isle);
+      this.guestJourney = guest;
+      this.replicaFxG?.destroy();
+      this.replicaFxG = api.scene.add.graphics().setDepth(3.5);
+      api.invasionKit.setGuestRoom(0);
+      api.invasionKit.guestJourneyE = (k) => guest.handleE(k);
+      api.invasionKit.guestMutationSpeed = () => guest.speedMult();
+      api.invasionKit.guestRelay = null;
+      api.invasionKit.guestMansionHook = null;
+    } else if (!isHost && city) {
       const api = this.api;
       this.guestCity = new CityGuest({
         get scene() { return api.scene; },
@@ -364,7 +396,7 @@ export class InvasionCoopKit {
     this.buildHud();
 
     if (isHost) {
-      this.api.invasionKit.reset(difficulty, this.hostHooks, null, city ? { ...city, humans } : null);
+      this.api.invasionKit.reset(difficulty, this.hostHooks, null, city ? { ...city, humans } : null, journey ? { ...journey, humans } : null);
     }
 
     this.sendState(true);
@@ -389,7 +421,9 @@ export class InvasionCoopKit {
     this.guestMansion = null;
     this.guestCity?.destroy();
     this.guestCity = null;
-    if (this.api.invasionKit) this.api.invasionKit.guestMutationSpeed = null;
+    this.guestJourney?.destroy();
+    this.guestJourney = null;
+    if (this.api.invasionKit) { this.api.invasionKit.guestMutationSpeed = null; this.api.invasionKit.guestJourneyE = null; }
     this.replicaFxG?.destroy();
     this.replicaFxG = null;
     if (this.api.invasionKit) {
@@ -406,7 +440,7 @@ export class InvasionCoopKit {
   private myRoom(): number {
     return this.isHost
       ? this.api.invasionKit.currentRoom()
-      : (this.guestCity?.currentRoom ?? this.guestMansion?.currentRoom ?? 0);
+      : (this.guestJourney?.st.s ?? this.guestCity?.currentRoom ?? this.guestMansion?.currentRoom ?? 0);
   }
 
   /** Per-frame update. */
@@ -419,12 +453,14 @@ export class InvasionCoopKit {
       this.api.invasionKit.update(time, delta);
       this.sendHuskSnap();
       // In the City only the All-Element can lose the run; a downed party just waits on the plinth.
-      if (!this.city && this.localDowned && this.allies.every((a) => a.gone || a.downed)) this.finishCoopRun();
+      if (!this.city && !this.journey && this.localDowned && this.allies.every((a) => a.gone || a.downed)) this.finishCoopRun();
     } else {
       this.interpolateHuskReplicas();
       this.updateGhostShots(delta);
       // Guest mansion: door travel, door pulses and the minimap husk counts.
-      if (this.guestCity) {
+      if (this.guestJourney) {
+        this.guestJourney.update(time, delta);
+      } else if (this.guestCity) {
         const counts = new Array<number>(ROOM_COUNT).fill(0);
         for (const rep of this.huskReplicas.values()) {
           if (rep.husk.active) counts[rep.husk.roomIndex] = (counts[rep.husk.roomIndex] ?? 0) + 1;
@@ -503,8 +539,18 @@ export class InvasionCoopKit {
     } else {
       this.matchEnded = true;
       Net.disconnect();
-      this.api.endCoopRun(this.wave, this.shards);
+      this.api.endCoopRun(this.wave, this.shards, this.journeyResult());
     }
+  }
+
+  /** How far this player's journey got. */
+  private journeyResult(): JourneyResult | undefined {
+    const g = this.guestJourney;
+    if (!g) return this.api.invasionKit.journeyResult ?? undefined;
+    return {
+      isle: g.journey.isle, escaped: g.st.s >= g.screens.length, section: g.flat?.section ?? g.journey.sections.length - 1,
+      screen: Math.max(0, Math.min(g.st.s, g.screens.length - 1)), screens: g.screens.length, ms: g.elapsed, kills: g.st.kl,
+    };
   }
 
   isPlayerDowned(): boolean {
@@ -526,9 +572,27 @@ export class InvasionCoopKit {
       .map((a) => ({ slot: a.slot, fighter: a.fighter }));
   }
 
-  /** Wood: hand a teammate the Sap HP, healing and brew armour we just gave their replica. */
-  sendWoodGift(slot: number, sap: number, heal: number, brewMs: number): void {
-    Net.sendTo(slot, { t: 'woodGift', sap: Math.round(sap), heal: Math.round(heal), brewMs: Math.round(brewMs) });
+  /** Wood: hand a teammate whatever we just gave their replica — their machine applies it. */
+  sendWoodGift(slot: number, g: WoodGift): void {
+    if (this.matchEnded) return;
+    Net.sendTo(slot, { t: 'woodGift', g });
+  }
+
+  /** Teammates lying downed in our room — Wood's ambrosia can stand them up. */
+  downedTeammates(): { slot: number; fighter: Fighter }[] {
+    const room = this.myRoom();
+    return this.allies
+      .filter((a) => !a.gone && a.downed && a.room === room && a.fighter.active)
+      .map((a) => ({ slot: a.slot, fighter: a.fighter }));
+  }
+
+  /** Wood: revive a downed teammate on the spot (the same message a hands-on revive sends). */
+  reviveTeammate(slot: number): void {
+    const a = this.allies.find((x) => x.slot === slot && !x.gone);
+    if (!a || !a.downed || this.matchEnded) return;
+    a.downed = false;
+    a.fighter.downed = false;
+    Net.sendTo(slot, { t: 'revived' });
   }
 
   isNpcAllyHidden(): boolean {
@@ -632,8 +696,9 @@ export class InvasionCoopKit {
     this.matchEnded = true;
     const wavesCompleted = this.api.invasionKit.wavesCompleted;
     const shardsEarned = this.api.invasionKit.shardsEarned;
-    Net.send({ t: 'runEnd', wavesCompleted, shardsEarned });
-    this.api.endCoopRun(wavesCompleted, shardsEarned);
+    const j = this.journeyResult();
+    Net.send({ t: 'runEnd', wavesCompleted, shardsEarned, j });
+    this.api.endCoopRun(wavesCompleted, shardsEarned, j);
   }
 
   private sendState(force: boolean): void {
@@ -690,8 +755,9 @@ export class InvasionCoopKit {
       // the host's instead of ticking up as the wave trickles in.
       remaining: this.api.invasionKit.remainingThisWave,
       husks,
-      m: this.city ? undefined : this.api.invasionKit.mansionState(),
+      m: this.city || this.journey ? undefined : this.api.invasionKit.mansionState(),
       c: this.api.invasionKit.cityState(),
+      j: this.api.invasionKit.journeyState(),
     });
   }
 
@@ -954,6 +1020,7 @@ export class InvasionCoopKit {
       if (msg.m.tn !== undefined) this.api.invasionKit.applyRemoteTonics(msg.m.tn);
     }
     if (msg.c) this.guestCity?.applySnap(msg.c);
+    if (msg.j) this.guestJourney?.apply(msg.j);
     this.updateGuestHud();
 
     const myRoom = this.myRoom();
@@ -1012,8 +1079,12 @@ export class InvasionCoopKit {
     this.updateGuestHud();
     const rep = this.huskReplicas.get(id);
     // A kill in another room pays the shared purse, but its pop-up stays over there.
-    if (reward > 0 && rep && rep.husk.roomIndex === this.myRoom()) this.api.showFloatingText(x, y - 30, `+${reward} 🩸`, '#cc44ff');
+    if (reward > 0 && !this.guestJourney && rep && rep.husk.roomIndex === this.myRoom()) this.api.showFloatingText(x, y - 30, `+${reward} 🩸`, '#cc44ff');
     if (!rep) return;
+    if (reward > 0) {
+      const v = rep.husk.variant;
+      note({ on: 'husk', element: v.elementId, tier: v.tier ?? 0, category: v.category, boss: !!v.isBoss, difficulty: this.difficulty.id });
+    }
     this.huskReplicas.delete(id);
     const husk = rep.husk;
     husk.hideHealthBar();
@@ -1050,7 +1121,7 @@ export class InvasionCoopKit {
         break;
       }
       case 'woodGift':
-        if (ally) this.api.onWoodGift(msg.sap, msg.heal, msg.brewMs);
+        if (ally && msg.g) this.api.onWoodGift(msg.g);
         break;
       case 'cast':
         if (!ally) break;
@@ -1072,6 +1143,7 @@ export class InvasionCoopKit {
       case 'waveClear':
         if (!this.isHost) {
           this.shards += msg.bonus;
+          note({ on: 'wave', wave: msg.wave, difficulty: this.difficulty.id });
           this.updateGuestHud();
           this.api.showFloatingText(this.api.player.x, this.api.player.y - 50, `WAVE ${msg.wave} CLEARED  +${msg.bonus} 🩸`, '#88ff44');
           this.guestCity?.openDraft(msg.wave);
@@ -1079,6 +1151,12 @@ export class InvasionCoopKit {
         break;
       case 'cityWarn':
         if (!this.isHost) this.guestCity?.showWarning(msg.wave, msg.lanes);
+        break;
+      case 'jEv':
+        if (!this.isHost) this.guestJourney?.onEvent(msg.e, this.api.scene.time.now);
+        break;
+      case 'jAct':
+        if (this.isHost) this.api.invasionKit.journeyDirector?.setIntent(from, msg.h);
         break;
       case 'cityPick':
         if (this.isHost) this.api.invasionKit.noteAllyPick(from, msg.kind, msg.id);
@@ -1146,7 +1224,7 @@ export class InvasionCoopKit {
         break;
       case 'runEnd':
         this.matchEnded = true;
-        this.api.endCoopRun(msg.wavesCompleted, msg.shardsEarned);
+        this.api.endCoopRun(msg.wavesCompleted, msg.shardsEarned, msg.j);
         break;
       default:
         break;
@@ -1165,7 +1243,7 @@ export class InvasionCoopKit {
         this.finishCoopRun();
       } else {
         this.matchEnded = true;
-        this.api.endCoopRun(this.wave, this.shards);
+        this.api.endCoopRun(this.wave, this.shards, this.journeyResult());
       }
     }
   }
@@ -1209,7 +1287,7 @@ export class InvasionCoopKit {
     const target = this.guestMansion?.targetRoom ?? -1;
     const roomName = this.guestCity ? this.guestCity.laneLabel
       : target >= 0 ? `${ROOM_META[target].emoji} ${ROOM_META[target].name}` : undefined;
-    this.waveLabel?.setText(formatWaveLabel(this.wave, this.remaining, roomName));
+    if (!this.guestJourney) this.waveLabel?.setText(formatWaveLabel(this.wave, this.remaining, roomName));
     this.shardLabel?.setText(`🩸 ${this.shards}`);
   }
 

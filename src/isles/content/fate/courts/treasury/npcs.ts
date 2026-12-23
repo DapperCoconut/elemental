@@ -56,7 +56,7 @@ export const TREASURY_NPCS: NpcDef[] = [
         lines: [
           'Change, stranger? Ledgerwhite\'s Exchange — I\'ll give you crowns for coppers at the King\'s rate.',
           'The King\'s rate is set by the House. It changes when you\'re not looking. I don\'t look.',
-          'The charms on the tray are mint-made. Wear three. They play the court\'s own tricks for you.',
+          'The items on the tray are mint-made. Wear three. They play the court\'s own tricks for you.',
           'And mind your Lot. If you haven\'t got one, don\'t tell anyone. They\'ll issue you one.',
         ],
       },

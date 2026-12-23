@@ -4,7 +4,7 @@ import { WORLDS } from '../data/Worlds';
 import * as PlayerData from '../data/PlayerData';
 import { ElementDef, findElementDef } from '../data/ElementRoster';
 import {
-  C, addBackdrop, addBackButton, addTitle, ElementPanels, renderElementGrid,
+  C, addPosterBackdrop, addPosterHeader, ElementPanels, renderElementGrid,
 } from '../ui';
 import {
   GauntletState,
@@ -13,8 +13,8 @@ import {
   GAUNTLET_HARD_DIFFICULTY,
   gauntletDifficulty,
   emptyRunBoosts,
+  gauntletMutations,
 } from '../data/GauntletData';
-import { MUTATIONS, getBossMutationIds } from '../data/Mutations';
 import { getWorldTier, isAbstractWorld, isCorruptWorld, ELEMENT_DISPLAY } from '../data/CampaignFights';
 import { getEffectiveFightDef } from '../data/CampaignFightsHard';
 import { CORRUPT_WORLDS } from '../data/CorruptWorlds';
@@ -36,7 +36,6 @@ export class CampaignElementSelectScene extends Phaser.Scene {
   private enemyElementId = 'fire';
   private difficulty = 1;
   private campaignMutations: string[] = [];
-  private campaignStarredMutations: string[] = [];
   /** Mid-run tag-team state — set when re-picking after a death. */
   private tagTeam: TagTeamState | null = null;
   /**
@@ -59,7 +58,7 @@ export class CampaignElementSelectScene extends Phaser.Scene {
   init(data: {
     worldId: string; nodeId: string; isChallenge: boolean; kind: string;
     slotIdx: 0 | 1 | 2; hardMode: boolean; enemyElementId: string; difficulty: number;
-    mutations?: string[]; starredMutations?: string[]; tagTeam?: TagTeamState;
+    mutations?: string[]; tagTeam?: TagTeamState;
     reality?: { kind: 'trials' | 'boss' };
   }): void {
     this.reality = data.reality ?? null;
@@ -73,18 +72,16 @@ export class CampaignElementSelectScene extends Phaser.Scene {
     this.enemyElementId = data.enemyElementId;
     this.difficulty = data.difficulty;
     this.campaignMutations = data.mutations ?? [];
-    this.campaignStarredMutations = data.starredMutations ?? [];
     this.elemPage = 0;
     this.phaseObjects = [];
   }
 
   create(): void {
     Music.play('campaign');
-    const cx = this.scale.width / 2;
     const world = getAnyWorld(this.worldId);
 
     const accent = this.reality ? 0x2b4fd8 : (world?.color ?? C.ember);
-    addBackdrop(this, { accent, variant: 'lattice', motes: 18 });
+    addPosterBackdrop(this, accent);
 
     const enemyDef = this.findElement(this.enemyElementId);
     const worldName = (world?.name ?? '').toUpperCase();
@@ -116,20 +113,13 @@ export class CampaignElementSelectScene extends Phaser.Scene {
             : '');
     }
 
-    addTitle(this, {
-      // The pledge picker is only ever reached by dying, so it never reads "choose".
-      x: cx, y: 62, size: 34, accent,
-      text: title,
-      subtitle: vsLine,
-    });
-
     this.panels = new ElementPanels(this, () => this.renderElements());
 
     const back = () => {
       if (this.panels.isOpen()) this.panels.closeElementInfo();
       else this.goBack();
     };
-    addBackButton(this, back);
+    addPosterHeader(this, { title, sub: vsLine, color: accent, onBack: back });
     this.input.keyboard!.on('keydown-ESC', back);
 
     this.accent = accent;
@@ -151,7 +141,6 @@ export class CampaignElementSelectScene extends Phaser.Scene {
       if (obj.active) (obj as Phaser.GameObjects.GameObject & { destroy(): void }).destroy();
     }
     this.phaseObjects = renderElementGrid(this, {
-      y: this.scale.height / 2 + 52,
       page: this.elemPage,
       panels: this.panels,
       accent: this.accent,
@@ -160,6 +149,7 @@ export class CampaignElementSelectScene extends Phaser.Scene {
       // Tag team: elements burned by earlier deaths in this bout stay burned.
       lockedLabel: (el) => this.tagTeam?.usedElements.includes(el.id) ? '⟳ ALREADY FOUGHT' : null,
       onLockedSelect: () => this.cameras.main.shake(150, 0.004),
+      other: this.reality ? { elementId: null } : { elementId: this.tagTeam?.enemies[this.tagTeam.index] ?? this.enemyElementId },
       emptyText: 'No extra elements unlocked yet.\nVisit the LAB to unlock combined elements.',
     });
   }
@@ -190,7 +180,7 @@ export class CampaignElementSelectScene extends Phaser.Scene {
           enemyElementId: 'reality',
           difficulty: 3,
           reality: { kind: 'trials', roomIdx: 0, mirrorId: mirror },
-          playerPerk: PlayerData.getEquippedPerk(elementId),
+          playerFocus: PlayerData.getEquippedFocus(elementId),
         });
       } else {
         const tag = this.tagTeam ?? freshRealityTagTeam(allSelectableElements().length);
@@ -200,7 +190,7 @@ export class CampaignElementSelectScene extends Phaser.Scene {
           difficulty: 5,
           reality: { kind: 'boss' },
           tagTeam: tag,
-          playerPerk: PlayerData.getEquippedPerk(elementId),
+          playerFocus: PlayerData.getEquippedFocus(elementId),
         });
       }
       return;
@@ -220,7 +210,7 @@ export class CampaignElementSelectScene extends Phaser.Scene {
         elementId,
         mode: 'invasion',
         invasionDifficulty: this.invasionDifficultyId(),
-        playerPerk: PlayerData.getEquippedPerk(elementId),
+        playerFocus: PlayerData.getEquippedFocus(elementId),
         campaign: {
           slot: this.slotIdx,
           worldId: this.worldId,
@@ -262,9 +252,8 @@ export class CampaignElementSelectScene extends Phaser.Scene {
       mode: bossDef ? 'worldboss' : undefined,
       bossId: bossDef ? this.worldId : undefined,
       mutations: bossDef ? [] : this.campaignMutations,
-      starredMutations: bossDef ? [] : this.campaignStarredMutations,
       tagTeam: tagTeam ?? undefined,
-      playerPerk: PlayerData.getEquippedPerk(elementId),
+      playerFocus: PlayerData.getEquippedFocus(elementId),
       campaign: {
         slot: this.slotIdx,
         worldId: this.worldId,
@@ -289,25 +278,11 @@ export class CampaignElementSelectScene extends Phaser.Scene {
       .map((w) => w.id);
     const regularPool = allElementIds.filter((id) => id !== this.worldId);
 
-    const allowedMutations = MUTATIONS
-      .filter((m) => !GAUNTLET_EXCLUDED_MUTATIONS.has(m.id) && !m.bossOnly)
-      .map((m) => m.id);
-
-    const pickN = (n: number): string[] => {
-      const bag = [...allowedMutations].sort(() => Math.random() - 0.5);
-      return bag.slice(0, Math.min(n, bag.length));
-    };
-
-    const bossIds = getBossMutationIds();
-    const bossId = bossIds[Math.floor(Math.random() * bossIds.length)];
     const fightCount = this.hardMode ? 7 : 5;
-
     const fightOrder = Array.from({ length: fightCount }, () =>
       regularPool[Math.floor(Math.random() * regularPool.length)],
     );
-    const regularMutations = Array.from({ length: fightCount }, () => pickN(1));
-    const bossSlot = [bossId, ...pickN(1)];
-    const fightMutations = [...regularMutations, bossSlot];
+    const fightMutations = gauntletMutations(fightCount, this.hardMode);
 
     const difficulty0 = gauntletDifficulty(
       this.hardMode ? GAUNTLET_HARD_DIFFICULTY[0] : GAUNTLET_DIFFICULTY[0],
@@ -324,7 +299,6 @@ export class CampaignElementSelectScene extends Phaser.Scene {
       fightOrder,
       fightMutations,
       hardMode: this.hardMode,
-      infinityShards: 0,
       campaignContext,
     };
 
@@ -333,9 +307,8 @@ export class CampaignElementSelectScene extends Phaser.Scene {
       enemyElementId: fightOrder[0],
       difficulty: difficulty0,
       mutations: mutations0,
-      starredMutations: this.hardMode ? mutations0 : [],
       gauntlet,
-      playerPerk: PlayerData.getEquippedPerk(elementId),
+      playerFocus: PlayerData.getEquippedFocus(elementId),
       campaign: { slot: this.slotIdx, worldId: this.worldId, fightId: this.nodeId, isChallenge: false, hardMode: this.hardMode },
     });
   }

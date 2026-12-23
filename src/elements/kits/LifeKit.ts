@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
 import { Element } from '../Element';
 import { CastContext } from '../Ability';
 import {
-  ArmGesture, LifeAura, LifeAvatar, LifeColorFn, LifeFx, PlantArtType, LIFE, SEED_COLOR, sprig,
+  ArmGesture, LifeAura, LifeAvatar, LifeColorFn, LifeFx, PlantArtOpts, PlantArtType, LIFE, SEED_COLOR,
 } from './LifeVisuals';
 import { BaseAvatar } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
@@ -29,7 +29,7 @@ const SEEDS: SeedDef[] = [
   { id: 'helicopter',     name: 'Helicopter', baseHp: 70, color: SEED_COLOR['helicopter'],     blurb: 'Blades' },
   { id: 'mushroom',       name: 'Colony',     baseHp: 35, color: SEED_COLOR['mushroom'],       blurb: '8-way volley' },
   { id: 'frost-lily',     name: 'Frost Lily', baseHp: 30, color: SEED_COLOR['frost-lily'],     blurb: 'Piercing ice' },
-  { id: 'flaming-sprout', name: 'Fire Sprout', baseHp: 20, color: SEED_COLOR['flaming-sprout'], blurb: 'Rapid fire, 5s' },
+  { id: 'flaming-sprout', name: 'Fire Sprout', baseHp: 20, color: SEED_COLOR['flaming-sprout'], blurb: 'Rapid fire, burns down' },
   { id: 'lotus',          name: 'Lotus',      baseHp: 35, color: SEED_COLOR['lotus'],          blurb: 'Healing orb' },
   { id: 'pitcher',        name: 'Pitcher',    baseHp: 50, color: SEED_COLOR['pitcher'],        blurb: 'Sprinkler' },
 ];
@@ -87,7 +87,7 @@ const FROST_FRAIL_MS = 3000;
 const FROST_SLOW_MULT = 0.7;
 const FROST_FRAIL_MULT = 1.2;
 
-/** Flaming Sprout: a short-lived machine gun. */
+/** Flaming Sprout: a short-lived machine gun. It burns its own HP down over this long. */
 const SPROUT_LIFESPAN_MS = 5000;
 const SPROUT_INTERVAL_MS = 220;
 const SPROUT_RANGE = 460;
@@ -113,8 +113,66 @@ const WATERED_MS = 2500;
 /** A watered plant acts this much faster and hits this much harder. */
 const WATERED_RATE = 0.35;
 const WATERED_POWER = 0.25;
+/** Pitcher: every this long it also fertilizes the plants inside its spray. */
+const PITCHER_FERT_MS = 12000;
 
-/** Nightcap essence poison: damage per stack per second, and how long a stack ladder lingers. */
+/** Fertilize's surge: how long it lasts and how much of a plant's HP it restores. */
+const FERT_SURGE_MS = 5000;
+const FERT_HEAL_FRAC = 0.5;
+
+// ── Vine Swing (F) ────────────────────────────────────────────────────────────
+
+/** How long the plant is invincible and the vine wall stands. */
+const VINE_SHIELD_MS = 3000;
+/** Radius of the rotating vine wall around the plant — wide enough to cover its neighbours. */
+const VINE_RADIUS = 82;
+/** Hostile bodies are held out past the wall by this much. */
+const VINE_PUSH_PAD = 16;
+/** The swing itself: duration, how far out from the plant you land, and the arc's dip. */
+const SWING_MS = 320;
+
+// ── Focuses (data/Focuses.ts) ─────────────────────────────────────────────
+const GROVE_PLANTS = 7;
+const BLOOM_PLANTS = 2;
+const BLOOM_EXTRA_PETALS = 2;
+const BLOOM_PETAL_HEAL = 1;
+/** Landed petals that load the next shot with a full ring, and how many petals the ring has. */
+const BLOOM_RING_EVERY = 12;
+const BLOOM_RING_PETALS = 14;
+const BRAMBLE_SWING_MS = 210;
+/** Bramble's wall grinds whoever is pressed against it, and a landing lashes everyone near the plant. */
+const BRAMBLE_GRIND_DMG = 5;
+const BRAMBLE_GRIND_MS = 350;
+const BRAMBLE_GRIND_PAD = 12;
+const BRAMBLE_SLAM_DMG = 16;
+const SWING_LAND_DIST = 26;
+const SWING_SAG = 0.28;
+/** Thorn Guard (F+): thorns into whoever shot the wall, and the burst when the wall ends. */
+const THORN_GUARD_DMG = 6;
+const THORN_GUARD_BURST = 12;
+const THORN_GUARD_BURST_DMG = 6;
+
+// ── Thrive! (Q) ───────────────────────────────────────────────────────────────
+
+const THRIVE_MS = 7500;
+/** Cycle of Life (Q+): the heal and the pinecone a dying plant pays out. */
+const CYCLE_HEAL = 20;
+const PINECONE_DMG = 14;
+const PINECONE_SPEED = 380;
+const PINECONE_RANGE = 700;
+const PINECONE_TURN = 3.2;
+const PINECONE_PETALS = 8;
+const PINECONE_PETAL_DMG = 8;
+
+// ── Cross-Pollination (E+) ────────────────────────────────────────────────────
+
+/** Planting within this of one of your own unmerged plants merges the two. */
+const MERGE_RADIUS = 34;
+/** A twin (same seed merged onto itself) is this much tougher and harder-hitting. */
+const TWIN_HP_MULT = 1.5;
+const TWIN_POWER_MULT = 1.5;
+
+/** Garden poison (combos): damage per stack per second, and how long a stack ladder lingers. */
 const POISON_DPS_PER_STACK = 0.6;
 const POISON_LINGER_MS = 4000;
 
@@ -126,31 +184,14 @@ const THORN_THRASH_COUNT = 5;
 const THORN_DAMAGE = 5;
 const THORN_SPEED = 420;
 const REAP_COOLDOWN_MS = 15000;
-/** Reap buff length: 20s for a bare plant, +10s per permanent fertilizer stack and +10s if
- *  it was freshly fertilized when reaped — a fully fed plant gives a full minute. */
-const REAP_BUFF_BASE_MS = 20000;
-const REAP_BUFF_PER_STACK_MS = 10000;
-const REAP_BUFF_MAX_MS = 60000;
-/** Sunflower reap: the right-click solar link's own recharge. */
-const SOLAR_RECHARGE_MS = 6000;
-/** Helicopter reap: blades round the caster, and the short petals' reach. */
-const REAP_ROTOR_RADIUS = 54;
-const REAP_ROTOR_TICK_DMG = 2;
-const STUBBY_PETAL_RANGE = 130;
-const STUBBY_PETAL_ANGLES = [-28, 0, 28];
-/** Flaming reap: every chained shot shaves this fraction more off the click cooldown. */
-const RAPID_STEP = 0.08;
-const RAPID_MAX = 0.65;
-/** Clicking stops for longer than this and the rapid-fire ramp falls back to nothing. */
-const RAPID_RESET_MS = 900;
-/** Lotus reap: a lotus grows on your head on this interval; a dash spends it. */
-const CROWN_GROW_MS = 8000;
-const CROWN_REGEN_MS = 5000;
-const CROWN_REGEN_PER_SEC = 10;
-const CROWN_SPEED_MULT = 1.25;
-/** Pitcher reap: the watering can's cadence and reach around you. */
-const CAN_INTERVAL_MS = 1500;
-const CAN_RADIUS = 170;
+/** How long a reaped plant stays strapped to you: 20s for a bare plant, +10s per permanent
+ *  fertilizer stack and +10s if it was freshly fertilized when reaped — a minute at most. */
+const REAP_STRAP_BASE_MS = 20000;
+const REAP_STRAP_PER_STACK_MS = 10000;
+const REAP_STRAP_MAX_MS = 60000;
+/** Where the strapped plant rides: behind you, and at what size. */
+const STRAP_BACK_DIST = 15;
+const STRAP_SCALE = 0.62;
 
 // ── Revitalize (divine perk) ──────────────────────────────────────────────────
 
@@ -186,6 +227,59 @@ const PLANT_ELEMENT: Element = {
   abilities: [],
 };
 
+// ── Cross-Pollination combos (E+) ─────────────────────────────────────────────
+
+/**
+ * Every pair of seeds merged into one plant. Both halves keep doing their own job; the combo is
+ * the extra thing the pair does together. Keys are the two seed ids in `SEEDS` order, joined by
+ * '+', so `comboKey` finds a pair whichever was planted first.
+ */
+const COMBOS: Record<string, { name: string; blurb: string }> = {
+  'sunflower+nightcap':        { name: 'Toxic Ray',       blurb: 'The solar link poisons as it burns' },
+  'sunflower+helicopter':      { name: 'Sun Rotor',       blurb: 'Blades reach 40% further; anything they cut is linked at once' },
+  'sunflower+mushroom':        { name: 'Spore Sun',       blurb: 'Volleys come twice as fast while the link runs' },
+  'sunflower+frost-lily':      { name: 'Frostbeam',       blurb: 'The solar link slows and makes brittle' },
+  'sunflower+flaming-sprout':  { name: 'Solar Flare',     blurb: 'The link heats twice as fast and sets the target burning' },
+  'sunflower+lotus':           { name: 'Dawn Lotus',      blurb: 'The link heals you 30% of the damage it deals' },
+  'sunflower+pitcher':         { name: 'Sunshower',       blurb: 'Waters every 0.5s while the link runs' },
+  'nightcap+helicopter':       { name: 'Toxic Rotor',     blurb: 'Every blade cut adds a poison stack' },
+  'nightcap+mushroom':         { name: 'Plague Colony',   blurb: 'Each bomb bursts into a ring of 8 spores where it lands' },
+  'nightcap+frost-lily':       { name: 'Frozen Bog',      blurb: 'Pools are 50% wider and chill whoever stands in them' },
+  'nightcap+flaming-sprout':   { name: 'Napalm',          blurb: 'Bombs hit 50% harder and their pools burn' },
+  'nightcap+lotus':            { name: 'Night Bloom',     blurb: 'Its pools heal you 5 HP/s while you stand in them' },
+  'nightcap+pitcher':          { name: 'Toxic Sprinkler', blurb: 'Every watering poisons enemies in the spray (+3 stacks)' },
+  'helicopter+mushroom':       { name: 'Spore Blender',   blurb: 'Volleys spiral out 16 spores from the blade tips' },
+  'helicopter+frost-lily':     { name: 'Blizzard Blades', blurb: 'Blade cuts slow and make brittle' },
+  'helicopter+flaming-sprout': { name: 'Buzzsaw',         blurb: 'Blades cut twice as often and set enemies burning' },
+  'helicopter+lotus':          { name: 'Lotus Whirl',     blurb: 'Every blade cut heals you 1 HP' },
+  'helicopter+pitcher':        { name: 'Spin Sprinkler',  blurb: 'Waters every second, 60% further out' },
+  'mushroom+frost-lily':       { name: 'Hailstorm',       blurb: 'Volley spores are ice: they pierce and slow' },
+  'mushroom+flaming-sprout':   { name: 'Firecrackers',    blurb: 'Volley spores burn and pop in a small blast' },
+  'mushroom+lotus':            { name: 'Spore Bloom',     blurb: 'Every volley spore that lands heals you 2' },
+  'mushroom+pitcher':          { name: 'Damp Colony',     blurb: 'Every watering also fires a free volley' },
+  'frost-lily+flaming-sprout': { name: 'Thermal Shock',   blurb: 'Shards burn; fire bolts hit brittle targets for double' },
+  'frost-lily+lotus':          { name: 'Frozen Bloom',    blurb: 'Picking up its orb fires a ring of 6 ice shards' },
+  'frost-lily+pitcher':        { name: 'Ice Sprinkler',   blurb: 'Every watering slows and makes brittle enemies in the spray' },
+  'flaming-sprout+lotus':      { name: 'Phoenix',         blurb: 'The first time it dies it is reborn at full HP' },
+  'flaming-sprout+pitcher':    { name: 'Kettle',          blurb: 'Burns down half as fast; its fire is steam that pierces' },
+  'lotus+pitcher':             { name: 'Oasis',           blurb: 'Orbs heal 3×, and waterings heal you 4 if you stand in the spray' },
+};
+
+/** The `COMBOS` key for two different seeds, in seed-table order. */
+function comboKey(a: SeedType, b: SeedType): string {
+  const ia = SEEDS.findIndex((s) => s.id === a);
+  const ib = SEEDS.findIndex((s) => s.id === b);
+  return ia <= ib ? `${a}+${b}` : `${b}+${a}`;
+}
+
+/** Statuses a kit-flown shot (or blade, beam, spray) lays on whatever it touches. */
+interface Afflict {
+  chill?: boolean;
+  frail?: boolean;
+  burn?: boolean;
+  poison?: number;
+}
+
 interface PoisonPuddle {
   x: number;
   y: number;
@@ -197,11 +291,15 @@ interface PoisonPuddle {
   owner: 'player' | 'npc';
   /** Per-pool phase offset so a cluster of them doesn't ripple in lockstep. */
   seed: number;
+  /** Combo riders: Frozen Bog chills, Napalm burns, Night Bloom heals its owner. */
+  chill?: boolean;
+  burn?: boolean;
+  healsOwner?: boolean;
 }
 
-/** A garden shot the kit flies itself: Frost Lily shards and Flaming Sprout fire. */
+/** A garden shot the kit flies itself: Frost Lily shards, Flaming Sprout fire, combo spores, pinecones. */
 interface PlantBolt {
-  kind: 'frost' | 'flame';
+  kind: 'frost' | 'flame' | 'spore' | 'pinecone';
   owner: 'player' | 'npc';
   x: number;
   y: number;
@@ -210,10 +308,22 @@ interface PlantBolt {
   damage: number;
   /** Distance left before it fizzles. */
   range: number;
-  /** Frost shards pierce: every fighter they have already gone through. */
+  /** Piercing shots keep flying: every fighter they have already gone through. */
   hit: Set<Fighter>;
+  pierce: boolean;
   /** The plant that fired it, for kill credit and the hit-flash source. */
   from: Plant | null;
+  afflict: Afflict;
+  /** Thermal Shock: double damage into a brittle target. */
+  doubleVsFrail?: boolean;
+  /** Firecrackers: splash radius on impact. */
+  blast?: number;
+  /** Spore Bloom: heal the owner this much on a hit. */
+  heal?: number;
+  /** Pinecone: the fighter it is homing on. */
+  homing?: Fighter | null;
+  /** Spore tint (the seed colour the combo borrows). */
+  color?: number;
 }
 
 /** A Nightcap spore bomb on its arc. */
@@ -226,7 +336,7 @@ interface SporeBomb {
   from: Plant;
 }
 
-/** A Sunflower link — the plant's, or the caster's own under Sunflower essence. */
+/** A Sunflower link. */
 interface SolarLink {
   target: Fighter;
   elapsed: number;
@@ -234,10 +344,26 @@ interface SolarLink {
   power: number;
   /** ms banked toward the next damage tick. */
   tick: number;
+  /** Solar Flare: how fast the beam climbs from gold to red. */
+  heatRate: number;
+}
+
+/** One seed's worth of behaviour inside a plant. A merged plant carries two. */
+interface PlantHalf {
+  type: SeedType;
+  /** Effect timer (shots, recharge, ripening). */
+  accum: number;
 }
 
 interface Plant {
+  /** The first seed planted here — the half drawn largest and the one Revitalize reads. */
   type: SeedType;
+  /** Every seed growing in this plant: one, or two after Cross-Pollination. */
+  halves: PlantHalf[];
+  /** Cross-Pollination: the combo key, or null. */
+  combo: string | null;
+  /** The same seed planted onto itself. */
+  twin: boolean;
   owner: 'player' | 'npc';
   x: number;
   y: number;
@@ -247,12 +373,14 @@ interface Plant {
   art: Phaser.GameObjects.Graphics;
   /** Over-head HP twig + fertilizer blossoms, repainted every frame. */
   hud: Phaser.GameObjects.Graphics;
-  /** Base HP before E+/mushroom-cluster/permanent-fertilizer scaling. */
+  /** Base HP before mushroom-cluster/permanent-fertilizer scaling (both seeds' for a merge). */
   baseHp: number;
-  /** Primary effect timer (shots, recharge, ripening). */
-  accum: number;
-  /** Secondary timer (blade ticks, living-root lashes). */
+  /** Helicopter blade-tick timer. */
   accum2: number;
+  /** Pitcher: time banked toward its 12s fertilize. */
+  fertAccum: number;
+  /** Phoenix: the rebirth has been spent. */
+  reborn: boolean;
   /** Seconds this plant has been alive — drives its sway. */
   age: number;
   /** Direction of the nearest hostile, so heads and mouths turn toward prey. */
@@ -262,9 +390,11 @@ interface Plant {
   fertUntil: number;
   permStacks: number;
 
-  // Root shield (F)
+  // Vine Swing (F): invincible + the vine wall until this time; Thorn Guard thorns on it.
   shieldUntil: number;
-  shieldLiving: boolean;
+  shieldThorny: boolean;
+  /** Per-thrower Thorn Guard gate, so one shotgun blast isn't five thorn strikes. */
+  thornHitAt: Map<Fighter, number>;
 
   // Revitalize (divine perk): the plant has been brought to life and walks.
   living: boolean;
@@ -279,19 +409,32 @@ interface Plant {
   link: SolarLink | null;
   /** Helicopter: rotor angle. */
   spin: number;
-  /** Flaming Sprout: when it burns out. */
-  expiresAt: number;
   /** Lotus: an orb is ripe and waiting to be picked up. */
   orbReady: boolean;
   /** Pitcher: 1 right after a watering, decaying — fattens the spray arcs. */
   sprayFlash: number;
 
-  // E+ dragging
-  targetX: number;
-  targetY: number;
-
   // Thorn Thrash (mastery passive): earliest time this plant may thrash again.
   thrashAt: number;
+}
+
+/** Reap (mastery): a harvested plant riding on its owner's back, still fighting. */
+interface StrappedPlant {
+  plant: Plant;
+  until: number;
+  total: number;
+}
+
+/** Vine Swing in flight: the caster swinging along an arc toward a plant. */
+interface Swing {
+  owner: 'player' | 'npc';
+  x0: number; y0: number;
+  x1: number; y1: number;
+  /** Plant swung to — the vine is drawn to it. */
+  plant: Plant;
+  elapsed: number;
+  /** Which side the arc bows out to. */
+  bow: number;
 }
 
 /** Bot plan for its next planting, computed owner-side and side-effect-free. */
@@ -322,6 +465,8 @@ export interface LifeArenaApi {
   recordMasteryStat(key: string, amount: number): void;
   hasUpgrade(slot: string): boolean;
   hasPerk(owner: 'player' | 'npc', perkId: string): boolean;
+  /** Focuses (data/Focuses.ts): this side fights with this one. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   /** Skins: maps a life visual color through the owner's skin. */
   lifeColor(owner: 'player' | 'npc', base: number): number;
   /** Equipped skin id for that side, or null — decides which character rig gets built. */
@@ -330,8 +475,6 @@ export interface LifeArenaApi {
   spawnHitFlash(x: number, y: number, color: number): void;
   showFloatingText(x: number, y: number, text: string, color: string): void;
   spawnDamageNumber(x: number, y: number, amount: number): void;
-  /** True for the frames the player's Space dodge is running — Lotus essence spends on it. */
-  readonly isDodging: boolean;
   /** Online: relay a pseudo-cast id (the seed the player just picked) to the peer. */
   broadcast(id: string): void;
   /** Online PvP — the opponent is a person, so their seed comes over the wire, not from a plan. */
@@ -370,6 +513,9 @@ export class LifeKit {
   private playerPlants: Plant[] = [];
   private npcPlants: Plant[] = [];
   private puddles: PoisonPuddle[] = [];
+  /** Bloom focus: petals landed since the last ring. Bramble focus: when each body is next ground. */
+  private petalsLanded = { player: 0, npc: 0 };
+  private grindAt = new WeakMap<Fighter, number>();
 
   /** Currently selected seed for the player. */
   private selected: SeedType = 'sunflower';
@@ -394,27 +540,24 @@ export class LifeKit {
   /** Screen-space bounds of the seed bar; clicks inside never become attacks. */
   private barBounds = { x1: 0, y1: 0, x2: 0, y2: 0 };
 
-  // E+ drag
-  private dragging: Plant | null = null;
-  private pointerWasDown = false;
   /** Last pointer position seen in handleInput, for the seed-bar hit test. */
   private lastPointerX = -1;
   private lastPointerY = -1;
 
-  // Thrive! (Q)
+  // Thrive! (Q) — per side, so the bot's Thrive is the real thing too.
   private thriveUntil = 0;
   private prevAbsorber: ((amount: number) => boolean) | null = null;
-  /**
-   * The opponent's Thrive! window. Purely a visual tell — the NPC's Thrive has no damage
-   * redirect behind it — but their rig has to swell for it the way the player's does, or the
-   * biggest cast in the kit reads as nothing on the side you are fighting.
-   */
   private npcThriveUntil = 0;
+  private npcPrevAbsorber: ((amount: number) => boolean) | null = null;
+  private npcThriveAura: LifeAura | null = null;
+
+  // Vine Swing (F): the swings in flight.
+  private swings: Swing[] = [];
 
   // ── Garden world objects ──
   private bolts: PlantBolt[] = [];
   private bombs: SporeBomb[] = [];
-  /** Shared paint layer for bolts, bombs, every solar link and the caster's reap trappings. */
+  /** Shared paint layer for bolts, bombs, every solar link, vine walls and the strap. */
   private shotGfx: Phaser.GameObjects.Graphics | null = null;
   /** Per-fighter tick clocks for the garden's burn and poison. */
   private burnClock = new Map<Fighter, number>();
@@ -428,30 +571,8 @@ export class LifeKit {
 
   // ── Life Mastery state ──
   private reapLastCastAt = -Infinity;
-  /** Seed type -> expiry timestamp for buffs stolen via Reap. */
-  private reapBuffs = new Map<SeedType, number>();
-  /** Sunflower essence: the caster's own right-click link, and when it can be used again. */
-  private solar: SolarLink | null = null;
-  private solarReadyAt = 0;
-  private rightWasDown = false;
-  /** Helicopter essence: rotor angle and blade tick clock. */
-  private rotorSpin = 0;
-  private rotorAccum = 0;
-  /** Helicopter essence: the stubby close-range petals and where each was thrown from. */
-  private stubbyPetals: { proj: Projectile; x: number; y: number }[] = [];
-  /** Frost Lily essence: click petals that have not yet used their one wall bounce. */
-  private bouncyPetals = new Set<Projectile>();
-  /** Flaming essence: how many shots are chained, and when the last one went. */
-  private rapidStacks = 0;
-  private rapidLastAt = 0;
-  /** Lotus essence: a lotus is sitting on your head; when the next one grows; the regen window. */
-  private crownReady = false;
-  private crownAccum = 0;
-  private crownUntil = 0;
-  private crownRegenAccum = 0;
-  private wasDodging = false;
-  /** Pitcher essence: watering-can clock. */
-  private canAccum = 0;
+  /** Reap: the plant riding on the player's back, or null. */
+  private strapped: StrappedPlant | null = null;
 
   constructor(api: LifeArenaApi) {
     this.api = api;
@@ -478,6 +599,8 @@ export class LifeKit {
     this.playerPlants = [];
     this.npcPlants = [];
     this.puddles = [];
+    this.petalsLanded = { player: 0, npc: 0 };
+    this.grindAt = new WeakMap();
 
     // Visuals — every GameObject dies with the old scene run, so rebuild lazily in update().
     if (this.playerAvatar) { this.playerAvatar.destroy(); this.playerAvatar = null; }
@@ -490,14 +613,14 @@ export class LifeKit {
     this.lastMouseY = 0;
 
     this.selected = 'sunflower';
-    this.dragging = null;
-    this.pointerWasDown = false;
     this.lastPointerX = -1;
     this.lastPointerY = -1;
     this.thriveUntil = 0;
     this.npcThriveUntil = 0;
+    if (this.npcThriveAura) { this.npcThriveAura.destroy(); this.npcThriveAura = null; }
+    this.swings = [];
     this.reapLastCastAt = -Infinity;
-    this.reapBuffs.clear();
+    if (this.strapped) { this.destroyPlant(this.strapped.plant); this.strapped = null; }
     this.bolts = [];
     this.bombs = [];
     if (this.shotGfx) { this.shotGfx.destroy(); this.shotGfx = null; }
@@ -506,24 +629,10 @@ export class LifeKit {
     this.chilledHusks.clear();
     this.lotusStacks = { player: [], npc: [] };
     this.npcSeedOverride = null;
-    this.solar = null;
-    this.solarReadyAt = 0;
-    this.rightWasDown = false;
-    this.rotorSpin = 0;
-    this.rotorAccum = 0;
-    this.stubbyPetals = [];
-    this.bouncyPetals.clear();
-    this.rapidStacks = 0;
-    this.rapidLastAt = 0;
-    this.crownReady = false;
-    this.crownAccum = 0;
-    this.crownUntil = 0;
-    this.crownRegenAccum = 0;
-    this.wasDodging = false;
-    this.canAccum = 0;
     // reset() runs from the constructor and from create(), both of which happen
     // before ArenaScene assigns this match's player — so guard the access.
     this.prevAbsorber = null;
+    this.npcPrevAbsorber = null;
     if (this.api.player) this.api.player.damageAbsorber = null;
 
     this.teardownBar();
@@ -892,12 +1001,11 @@ export class LifeKit {
 
   /**
    * True when the pointer is doing UI work rather than attacking — hovering the
-   * seed bar or dragging a plant. Checked geometrically rather than via a flag
-   * set in the pointerdown handler, because Phaser dispatches input events
-   * before scene update and a per-frame flag would already have been cleared.
+   * seed bar. Checked geometrically rather than via a flag set in the pointerdown
+   * handler, because Phaser dispatches input events before scene update and a
+   * per-frame flag would already have been cleared.
    */
   consumedPointer(): boolean {
-    if (this.dragging) return true;
     const b = this.barBounds;
     return this.lastPointerX >= b.x1 && this.lastPointerX <= b.x2
       && this.lastPointerY >= b.y1 && this.lastPointerY <= b.y2;
@@ -917,7 +1025,10 @@ export class LifeKit {
       }
       hp *= 0.5 + 0.25 * (Math.min(5, Math.max(1, near)) - 1);
     }
-    if (p.owner === 'player' && this.api.hasUpgrade('e')) hp *= 1.5;
+    if (this.api.hasFocus(p.owner, 'life-grove')) hp *= 1.3;
+    else if (this.api.hasFocus(p.owner, 'life-bloom')) hp *= 0.7;
+    else if (this.api.hasFocus(p.owner, 'life-bramble')) hp *= 0.85;
+    if (p.twin) hp *= TWIN_HP_MULT;
     // Revitalize: a plant that has been brought to life is a hardier thing than a plant.
     if (p.living) hp *= 1.25;
     hp *= 1 + 0.1 * p.permStacks;
@@ -945,7 +1056,9 @@ export class LifeKit {
     const now = this.api.scene.time.now;
     let mult = 1 + (now < p.fertUntil ? 0.25 : 0) + 0.05 * p.permStacks
       + (now < p.wateredUntil ? WATERED_POWER : 0);
-    if (p.type === 'mushroom' && p.owner === 'player' && this.hasReapBuff('mushroom')) mult *= 1.5;
+    if (this.api.hasFocus(p.owner, 'life-grove')) mult *= 1.15;
+    else if (this.api.hasFocus(p.owner, 'life-bramble')) mult *= 0.65;
+    if (p.twin) mult *= TWIN_POWER_MULT;
     return mult * graftDamageMult(p);
   }
 
@@ -955,6 +1068,11 @@ export class LifeKit {
 
   private isWatered(p: Plant): boolean {
     return this.api.scene.time.now < p.wateredUntil;
+  }
+
+  private maxPlants(owner: 'player' | 'npc'): number {
+    if (this.api.hasFocus(owner, 'life-grove')) return GROVE_PLANTS;
+    return this.api.hasFocus(owner, 'life-bloom') ? BLOOM_PLANTS : MAX_PLANTS;
   }
 
   createPlant(x: number, y: number, owner: 'player' | 'npc'): void {
@@ -967,50 +1085,20 @@ export class LifeKit {
     if (owner === 'player') this.api.broadcast(`life-seed:${type}`);
     const def = SEED_BY_ID.get(type)!;
 
+    // Cross-Pollination (E+): sown onto one of your own plants, the seed grows into it instead.
+    if (owner === 'player' && this.api.hasUpgrade('e')) {
+      const host = this.mergeHost(list, x, y);
+      if (host) { this.mergeInto(host, type); return; }
+    }
+
     // Oldest plant makes way once the cap is reached.
-    if (list.length >= MAX_PLANTS) {
+    if (list.length >= this.maxPlants(owner)) {
       const oldest = list.shift();
       if (oldest) { this.fxFor(owner).wilt(oldest.x, oldest.y, 22); this.destroyPlant(oldest); }
     }
 
-    const hitbox = new Fighter(scene, x, y, 'husk', PLANT_ELEMENT, def.baseHp, 0);
-    hitbox.setAlpha(0);
-    hitbox.forceInvisible = true;
-    hitbox.hideHealthBar();
-    const hb = hitbox.body as Phaser.Physics.Arcade.Body;
-    hb.setImmovable(true);
-    hb.moves = false;
-
-    const art = scene.add.graphics().setDepth(2);
-    const hud = scene.add.graphics().setDepth(5);
-
-    const plant: Plant = {
-      type, owner, x, y, hitbox, art, hud,
-      baseHp: def.baseHp,
-      // A fresh Sunflower is nearly charged, so planting one is not six seconds of nothing.
-      accum: type === 'sunflower' ? SUN_RECHARGE_MS - 900 : 0,
-      accum2: 0, age: 0, aim: -Math.PI / 2,
-      fertUntil: 0, permStacks: 0,
-      shieldUntil: 0, shieldLiving: false,
-      living: false, legPhase: 0, regenAccum: 0,
-      wateredUntil: 0, link: null, spin: Math.random() * Math.PI * 2,
-      expiresAt: type === 'flaming-sprout' ? scene.time.now + SPROUT_LIFESPAN_MS : Infinity,
-      orbReady: false, sprayFlash: 0,
-      targetX: x, targetY: y,
-      thrashAt: 0,
-    };
+    const plant = this.makePlant(type, owner, x, y);
     list.push(plant);
-
-    // Every damage path — husk bites, projectiles, Thrive! shares — lands on the
-    // hitbox, so the Root Shield lives in one place.
-    hitbox.damageAbsorber = () => {
-      if (scene.time.now < plant.shieldUntil) {
-        this.api.showFloatingText(plant.x, plant.y - 34, '🛡️', '#aaeeff');
-        this.fxFor(owner).ring(plant.x, plant.y, 24, 38, LIFE.pale, 260, 3, 5);
-        return true; // fully blocked
-      }
-      return false; // let the normal HP subtraction happen
-    };
 
     // Cluster bonuses shift for every mushroom whenever one is added.
     this.rescaleAll(list);
@@ -1025,16 +1113,115 @@ export class LifeKit {
     this.avatarFor(owner)?.play('slam', Math.atan2(y - this.casterFor(owner).y, x - this.casterFor(owner).x));
 
     if (owner === 'player') {
-      const myco = this.api.hasPerk('player', 'mycology');
       this.api.showFloatingText(x, y - 46, `🌱 ${def.name}`, '#88ff88');
-      // Mycology trades the E cooldown for a blood price on every planting.
-      if (myco) {
-        this.api.player.applySelfDamage(15);
-        this.api.spawnHitFlash(this.api.player.x, this.api.player.y, this.pcol(LIFE.night));
-        this.api.showFloatingText(this.api.player.x, this.api.player.y - 30, '🍄 -15', '#cc88ff');
-        this.pfx.spores(this.api.player.x, this.api.player.y, 3, 26, 5, LIFE.night);
-      }
+      this.chargeMycology();
     }
+  }
+
+  /** Mycology trades the E cooldown for a blood price on every planting. */
+  private chargeMycology(): void {
+    if (!this.api.hasPerk('player', 'mycology')) return;
+    this.api.player.applySelfDamage(15);
+    this.api.spawnHitFlash(this.api.player.x, this.api.player.y, this.pcol(LIFE.night));
+    this.api.showFloatingText(this.api.player.x, this.api.player.y - 30, '🍄 -15', '#cc88ff');
+    this.pfx.spores(this.api.player.x, this.api.player.y, 3, 26, 5, LIFE.night);
+  }
+
+  /** A fresh plant of one seed: its hitbox, its paint layers and every timer at rest. */
+  private makePlant(type: SeedType, owner: 'player' | 'npc', x: number, y: number): Plant {
+    const scene = this.api.scene;
+    const def = SEED_BY_ID.get(type)!;
+    const hitbox = new Fighter(scene, x, y, 'husk', PLANT_ELEMENT, def.baseHp, 0);
+    hitbox.setAlpha(0);
+    hitbox.forceInvisible = true;
+    hitbox.hideHealthBar();
+    const hb = hitbox.body as Phaser.Physics.Arcade.Body;
+    hb.setImmovable(true);
+    hb.moves = false;
+
+    const plant: Plant = {
+      type, owner, x, y, hitbox,
+      halves: [this.makeHalf(type)],
+      combo: null, twin: false,
+      art: scene.add.graphics().setDepth(2),
+      hud: scene.add.graphics().setDepth(5),
+      baseHp: def.baseHp,
+      accum2: 0, fertAccum: 0, reborn: false, age: 0, aim: -Math.PI / 2,
+      fertUntil: 0, permStacks: 0,
+      shieldUntil: 0, shieldThorny: false, thornHitAt: new Map(),
+      living: false, legPhase: 0, regenAccum: 0,
+      wateredUntil: 0, link: null, spin: Math.random() * Math.PI * 2,
+      orbReady: false, sprayFlash: 0,
+      thrashAt: 0,
+    };
+
+    // Every damage path — husk bites, projectiles, Thrive! shares — lands on the
+    // hitbox, so Vine Swing's invincibility lives in one place.
+    hitbox.damageAbsorber = () => {
+      if (scene.time.now < plant.shieldUntil) {
+        this.fxFor(plant.owner).ring(plant.x, plant.y, 24, 38, LIFE.pale, 260, 3, 5);
+        return true; // fully blocked
+      }
+      return false; // let the normal HP subtraction happen
+    };
+    return plant;
+  }
+
+  private makeHalf(type: SeedType): PlantHalf {
+    // A fresh Sunflower is nearly charged, so planting one is not six seconds of nothing.
+    return { type, accum: type === 'sunflower' ? SUN_RECHARGE_MS - 900 : 0 };
+  }
+
+  private hasHalf(p: Plant, type: SeedType): boolean {
+    return p.halves.some((h) => h.type === type);
+  }
+
+  /** Cross-Pollination: the unmerged plant of yours the seed would land on, if any. */
+  private mergeHost(list: Plant[], x: number, y: number): Plant | null {
+    let best: Plant | null = null;
+    let bestD = MERGE_RADIUS;
+    for (const p of list) {
+      if (p.combo || p.twin) continue;
+      const d = Phaser.Math.Distance.Between(x, y, p.x, p.y);
+      if (d <= bestD) { bestD = d; best = p; }
+    }
+    return best;
+  }
+
+  /**
+   * Grow a second seed into an existing plant. Two different seeds keep both jobs and gain the
+   * pair's combo; the same seed twice makes a twin, tougher and harder-hitting. The new seed's
+   * HP is added on top of whatever the host has left.
+   */
+  private mergeInto(host: Plant, type: SeedType): void {
+    const owner = host.owner;
+    const list = owner === 'player' ? this.playerPlants : this.npcPlants;
+    const def = SEED_BY_ID.get(type)!;
+    const oldMax = host.hitbox.maxHp;
+    if (type === host.type) {
+      host.twin = true;
+    } else {
+      host.halves.push(this.makeHalf(type));
+      const key = comboKey(host.type, type);
+      host.combo = key in COMBOS ? key : null;
+      host.baseHp += def.baseHp;
+    }
+    const newMax = this.computeMaxHp(host, list);
+    host.hitbox.maxHp = newMax;
+    host.hitbox.hp = Math.min(newMax, host.hitbox.hp + Math.max(0, newMax - oldMax));
+    this.rescaleAll(list);
+
+    // The two plants knot together: vines braid up out of the mound in both seeds' colours.
+    const f = this.fxFor(owner);
+    const hostColor = SEED_BY_ID.get(host.type)!.color;
+    f.bloomBurst(host.x, host.y, 46, 12, 3);
+    f.ring(host.x, host.y, 6, 58, def.color, 460, 5, 4);
+    this.api.scene.time.delayedCall(110, () => f.ring(host.x, host.y, 6, 66, hostColor, 480, 4, 4));
+    f.pollen(host.x, host.y, 10, { speed: 80, size: 3, life: 700, rise: 30, depth: 5, color: def.color });
+    f.pollen(host.x, host.y, 10, { speed: 80, size: 3, life: 700, rise: 30, depth: 5, color: hostColor });
+    f.vineLash(host.x - 14, host.y + 10, host.x + 14, host.y - 16, def.color, 5);
+    this.avatarFor(owner)?.play('slam', Math.atan2(host.y - this.casterFor(owner).y, host.x - this.casterFor(owner).x));
+    if (owner === 'player') this.chargeMycology();
   }
 
   /** Recompute max HP for every plant in a list, preserving each plant's HP ratio. */
@@ -1062,7 +1249,6 @@ export class LifeKit {
     const caster = this.casterFor(owner);
     const list = owner === 'player' ? this.playerPlants : this.npcPlants;
     const radius = 200;
-    const perma = owner === 'player' && this.api.hasUpgrade('r');
     const f = this.fxFor(owner);
 
     // A wave of growth rolls out from the caster and pollen falls over everything in it.
@@ -1077,62 +1263,239 @@ export class LifeKit {
     for (const p of list) {
       if (Phaser.Math.Distance.Between(caster.x, caster.y, p.x, p.y) > radius) continue;
       hit++;
-      const healed = Math.min(Math.round(p.hitbox.maxHp * 0.5), p.hitbox.maxHp - p.hitbox.hp);
-      if (healed > 0) {
-        p.hitbox.hp += healed;
-        this.api.showFloatingText(p.x, p.y - 38, `+${healed}`, '#ffdd44');
-      }
-      p.fertUntil = scene.time.now + 5000;
-      if (perma && p.permStacks < 3) {
-        p.permStacks++;
-        this.api.showFloatingText(p.x, p.y - 52, '⭐ Perma-Fertilized!', '#66ccff');
-        f.bloomBurst(p.x, p.y, 34, 8, 3);
-      }
-      // Each plant visibly surges. Gold, not the mint used for heals and shields — a buff
-      // and a heal reading as the same event is the fastest way to make a HUD unreadable.
-      f.healBloom(p.x, p.y, 22, 5, LIFE.pollen);
-      f.pollen(p.x, p.y + 10, 6, { speed: 40, size: 2.6, life: 700, rise: 34, depth: 5, color: LIFE.pollen });
+      this.fertilizePlant(p, true);
     }
     this.rescaleAll(list);
-    if (owner === 'player') {
-      if (hit > 0) this.api.recordMasteryStat('fertilized', hit);
-      this.api.showFloatingText(caster.x, caster.y - 40,
-        hit > 0 ? `🌟 Fertilized ${hit}!` : '🌟 No plants in range', hit > 0 ? '#ffdd44' : '#aaaa88');
-    }
+    if (owner === 'player' && hit > 0) this.api.recordMasteryStat('fertilized', hit);
   }
 
-  /** F — Root Shield: 3s of invulnerability on the cursored (or nearest) plant, then a full heal. */
-  doRootShield(owner: 'player' | 'npc', targetX: number, targetY: number): void {
+  /**
+   * One plant fertilized — by R, by Thrive! or by a Pitcher: healed half its HP and surging for
+   * 5s. `perma` lets Perma-Fertilize (R+) add its permanent star; callers rescale afterwards.
+   */
+  private fertilizePlant(p: Plant, perma: boolean): void {
+    const f = this.fxFor(p.owner);
+    const healed = Math.min(Math.round(p.hitbox.maxHp * FERT_HEAL_FRAC), p.hitbox.maxHp - p.hitbox.hp);
+    if (healed > 0) p.hitbox.hp += healed;
+    p.fertUntil = this.api.scene.time.now + FERT_SURGE_MS;
+    if (perma && p.owner === 'player' && this.api.hasUpgrade('r') && p.permStacks < 3) {
+      p.permStacks++;
+      f.bloomBurst(p.x, p.y, 34, 8, 3);
+    }
+    // Each plant visibly surges. Gold, not the mint used for heals and shields — a buff
+    // and a heal reading as the same event is the fastest way to make a HUD unreadable.
+    f.healBloom(p.x, p.y, 22, 5, LIFE.pollen);
+    f.pollen(p.x, p.y + 10, 6, { speed: 40, size: 2.6, life: 700, rise: 34, depth: 5, color: LIFE.pollen });
+  }
+
+  /**
+   * F — Vine Swing: swing on a vine to the plant nearest the cursor and wrap it in a rotating
+   * vine wall. For 3s the plant is invincible and the wall — wide enough to cover the plants
+   * around it — stops every hostile projectile and body that tries to cross it. You land just
+   * inside, so the swing doubles as a way into cover.
+   */
+  doVineSwing(owner: 'player' | 'npc', targetX: number, targetY: number): void {
     const scene = this.api.scene;
     const list = owner === 'player' ? this.playerPlants : this.npcPlants;
     const caster = this.casterFor(owner);
-    if (list.length === 0) {
-      if (owner === 'player') this.api.showFloatingText(caster.x, caster.y - 40, '🌱 No plants!', '#aaaa88');
-      return;
-    }
+    if (list.length === 0) return;
 
     const target = this.pickPlant(list, targetX, targetY);
     if (!target) return;
 
-    // Revitalize (divine perk) replaces the shield outright: the roots tear free and the
-    // plant gets up. Nothing else about the cast happens — no dome, no delayed heal.
+    // Revitalize (divine perk) replaces the cast outright: the roots tear free and the
+    // plant gets up. Nothing else about the cast happens — no swing, no wall.
     if (this.api.hasPerk(owner, 'revitalize')) {
       this.revivePlant(target, owner);
       return;
     }
 
-    const living = owner === 'player' && this.api.hasUpgrade('f');
-    target.shieldUntil = scene.time.now + 3000;
-    target.shieldLiving = living;
-    target.accum2 = 0;
+    const thorny = (owner === 'player' && this.api.hasUpgrade('f')) || this.api.hasFocus(owner, 'life-bramble');
+    target.shieldUntil = scene.time.now + VINE_SHIELD_MS;
+    target.shieldThorny = thorny;
+    target.thornHitAt.clear();
 
-    // Roots come up out of the ground and close over the plant.
     const f = this.fxFor(owner);
     f.bloomBurst(target.x, target.y + 8, 44, 11, 3);
-    f.ring(target.x, target.y, 10, 46, living ? LIFE.rose : LIFE.pale, 440, 5, 5);
-    f.vineLash(caster.x, caster.y, target.x, target.y, living ? LIFE.rose : LIFE.leaf, 5);
+    f.ring(target.x, target.y, 10, VINE_RADIUS, thorny ? LIFE.thorn : LIFE.leaf, 440, 5, 5);
+    f.vineLash(caster.x, caster.y, target.x, target.y, thorny ? LIFE.thorn : LIFE.leaf, 5);
     this.avatarFor(owner)?.play('clap', Math.atan2(target.y - caster.y, target.x - caster.x));
-    this.api.showFloatingText(target.x, target.y - 44, living ? '🩸 Living Roots!' : '🛡️ Root Shield!', living ? '#ff6666' : '#aaeeff');
+
+    // The swing. Grounded casters (High Gravity, a pool that pins you) still get the wall.
+    const now = scene.time.now;
+    const pinned = now < caster.highGravityUntil || now < caster.mobilityBlockedUntil;
+    // An online opponent moves themselves — their own client swings them and the sync follows.
+    const remote = owner === 'npc' && this.api.isOnline;
+    if (pinned || remote || !caster.active) return;
+    const dx = caster.x - target.x, dy = caster.y - target.y;
+    const d = Math.hypot(dx, dy);
+    if (d <= SWING_LAND_DIST + 4) { this.brambleSlam(target, owner); return; }
+    this.swings = this.swings.filter((s) => s.owner !== owner);
+    this.swings.push({
+      owner, plant: target, elapsed: 0,
+      x0: caster.x, y0: caster.y,
+      x1: target.x + (dx / d) * SWING_LAND_DIST,
+      y1: target.y + (dy / d) * SWING_LAND_DIST,
+      bow: dx >= 0 ? 1 : -1,
+    });
+  }
+
+  /** Swings in flight: carry the caster along a sagging arc and draw the vine they hang from. */
+  private updateSwings(delta: number): void {
+    const g = this.shotGfx;
+    for (let i = this.swings.length - 1; i >= 0; i--) {
+      const s = this.swings[i];
+      const caster = this.casterFor(s.owner);
+      s.elapsed += delta;
+      const k = Math.min(1, s.elapsed / (this.api.hasFocus(s.owner, 'life-bramble') ? BRAMBLE_SWING_MS : SWING_MS));
+      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      const dx = s.x1 - s.x0, dy = s.y1 - s.y0;
+      const len = Math.hypot(dx, dy) || 1;
+      // A pendulum: the path bows out to one side of the straight line and swings back in.
+      const sag = Math.sin(k * Math.PI) * len * SWING_SAG;
+      const nx = -dy / len * s.bow, ny = dx / len * s.bow;
+      const x = s.x0 + dx * e + nx * sag;
+      const y = s.y0 + dy * e + ny * sag;
+      if (caster.active) {
+        const body = caster.body as Phaser.Physics.Arcade.Body | null;
+        if (body) body.reset(x, y); else caster.setPosition(x, y);
+      }
+      if (g) {
+        // The vine runs from the plant's crown to the swinging hands.
+        const ax = s.plant.x, ay = s.plant.y - 22;
+        const col = this.colFor(s.owner);
+        g.lineStyle(3, col(LIFE.deep), 0.95);
+        g.lineBetween(ax, ay, x, y - 8);
+        g.lineStyle(1.4, col(LIFE.lime), 0.9);
+        g.lineBetween(ax, ay, x, y - 8);
+        for (let j = 1; j < 4; j++) {
+          const t = j / 4;
+          g.fillStyle(col(LIFE.leaf), 0.95);
+          g.fillEllipse(ax + (x - ax) * t + 3, ay + (y - 8 - ay) * t, 6, 3);
+        }
+      }
+      if (k >= 1) {
+        this.fxFor(s.owner).bloomBurst(x, y + 8, 26, 6, 3);
+        this.swings.splice(i, 1);
+        this.brambleSlam(s.plant, s.owner);
+      }
+    }
+  }
+
+  /** Bramble focus: landing drives thorns up out of the ground all round the plant. */
+  private brambleSlam(p: Plant, owner: 'player' | 'npc'): void {
+    if (!this.api.hasFocus(owner, 'life-bramble')) return;
+    const r = splashOf(this.casterFor(owner), VINE_RADIUS + 34);
+    const f = this.fxFor(owner);
+    f.ring(p.x, p.y, 14, r, LIFE.thorn, 380, 6, 5);
+    f.thornSpray(p.x, p.y, 16, 7);
+    for (const h of this.hostilesFor(owner)) {
+      if (!h.active || h.hp <= 0 || Phaser.Math.Distance.Between(h.x, h.y, p.x, p.y) > r) continue;
+      h.takeDamage(BRAMBLE_SLAM_DMG, { source: this.casterFor(owner), sourceX: p.x, sourceY: p.y, aoe: true });
+      f.vineLash(p.x, p.y, h.x, h.y, LIFE.thorn, 5);
+      this.api.spawnHitFlash(h.x, h.y, this.colFor(owner)(LIFE.thorn));
+    }
+  }
+
+  /**
+   * The vine wall round a Vine Swung plant: hostile projectiles that reach it are stopped (Thorn
+   * Guard spits a thorn back at whoever threw them) and hostile bodies are held outside it.
+   */
+  private holdVineWall(p: Plant, owner: 'player' | 'npc', hostiles: Fighter[], activeProj: Projectile[], time: number): void {
+    const f = this.fxFor(owner);
+    const reach = VINE_RADIUS + 6;
+    for (const proj of activeProj) {
+      if (!proj.active || proj.isHeal) continue;
+      const hostileProj = owner === 'player' ? !proj.isFromPlayer : proj.isFromPlayer;
+      if (!hostileProj) continue;
+      if (Phaser.Math.Distance.Between(proj.x, proj.y, p.x, p.y) > reach) continue;
+      const body = proj.body as Phaser.Physics.Arcade.Body | null;
+      if (p.shieldThorny) this.thornBack(p, owner, proj, body, hostiles, time);
+      f.petalShards(proj.x, proj.y, 4, 140, 340, 6, p.shieldThorny ? LIFE.thorn : LIFE.leaf);
+      body?.stop();
+      proj.setActive(false).setVisible(false);
+    }
+    // Kit-flown garden shots from the other side's plants stop at the wall too.
+    for (let i = this.bolts.length - 1; i >= 0; i--) {
+      const b = this.bolts[i];
+      if (b.owner === owner) continue;
+      if (Phaser.Math.Distance.Between(b.x, b.y, p.x, p.y) > reach) continue;
+      f.petalShards(b.x, b.y, 3, 120, 300, 6, LIFE.leaf);
+      this.bolts.splice(i, 1);
+    }
+    for (const h of hostiles) {
+      const dx = h.x - p.x, dy = h.y - p.y;
+      const d = Math.hypot(dx, dy);
+      const hold = VINE_RADIUS + VINE_PUSH_PAD;
+      // Held against the wall counts as touching it, so the grind reaches a little past the hold line.
+      if (d < hold + BRAMBLE_GRIND_PAD && this.api.hasFocus(owner, 'life-bramble') && time >= (this.grindAt.get(h) ?? 0)) {
+        this.grindAt.set(h, time + BRAMBLE_GRIND_MS);
+        h.takeDamage(BRAMBLE_GRIND_DMG, { source: this.casterFor(owner), sourceX: p.x, sourceY: p.y });
+        f.thornSpray(h.x, h.y, 5, 6);
+        this.api.spawnHitFlash(h.x, h.y, this.colFor(owner)(LIFE.thorn));
+      }
+      if (d >= hold) continue;
+      const ux = d > 0.01 ? dx / d : 1, uy = d > 0.01 ? dy / d : 0;
+      const body = h.body as Phaser.Physics.Arcade.Body | null;
+      const nx = p.x + ux * hold, ny = p.y + uy * hold;
+      if (body) body.reset(nx, ny); else h.setPosition(nx, ny);
+    }
+  }
+
+  /**
+   * Thorn Guard: a thorn back down the line a blocked shot came in on, into whoever threw it —
+   * the hostile closest to the shot's backward ray.
+   */
+  private thornBack(
+    p: Plant, owner: 'player' | 'npc', proj: Projectile, body: Phaser.Physics.Arcade.Body | null,
+    hostiles: Fighter[], time: number,
+  ): void {
+    const vx = body?.velocity.x ?? 0, vy = body?.velocity.y ?? 0;
+    const sp = Math.hypot(vx, vy);
+    let thrower: Fighter | null = null;
+    let best = Infinity;
+    for (const h of hostiles) {
+      const hx = h.x - proj.x, hy = h.y - proj.y;
+      if (sp < 1) {
+        const d = Math.hypot(hx, hy);
+        if (d < best) { best = d; thrower = h; }
+        continue;
+      }
+      // Behind the shot, measured along its reversed heading; off-line distance is the score.
+      const along = -(hx * vx + hy * vy) / sp;
+      if (along < 0) continue;
+      const off = Math.abs(hx * vy - hy * vx) / sp;
+      const score = off + along * 0.05;
+      if (score < best) { best = score; thrower = h; }
+    }
+    if (!thrower) return;
+    if (time < (p.thornHitAt.get(thrower) ?? 0)) return;
+    p.thornHitAt.set(thrower, time + 200);
+    const dmg = Math.round(THORN_GUARD_DMG * graftDamageMult(p));
+    thrower.takeDamage(dmg, { source: p, sourceX: proj.x, sourceY: proj.y });
+    if (owner === 'player') this.api.recordMasteryStat('plantDamage', dmg);
+    const f = this.fxFor(owner);
+    f.vineLash(proj.x, proj.y, thrower.x, thrower.y, LIFE.thorn, 5);
+    f.thornSpray(thrower.x, thrower.y, 4, 6);
+    this.api.spawnHitFlash(thrower.x, thrower.y, this.colFor(owner)(LIFE.thorn));
+  }
+
+  /** Thorn Guard: the wall comes apart as a ring of thorns flung outward. */
+  private burstThornWall(p: Plant, owner: 'player' | 'npc'): void {
+    const fromPlayer = owner === 'player';
+    for (let i = 0; i < THORN_GUARD_BURST; i++) {
+      const a = (i / THORN_GUARD_BURST) * Math.PI * 2 + p.age;
+      const sx = p.x + Math.cos(a) * VINE_RADIUS, sy = p.y + Math.sin(a) * VINE_RADIUS;
+      const proj = new Projectile(this.api.scene, sx, sy, 'proj-life',
+        Math.round(THORN_GUARD_BURST_DMG * graftDamageMult(p)), fromPlayer);
+      proj.setTint(this.colFor(owner)(LIFE.thorn));
+      (proj as any).isPlantShot = true;
+      this.api.projectiles.add(proj);
+      proj.launch(Math.cos(a) * THORN_SPEED, Math.sin(a) * THORN_SPEED);
+    }
+    const f = this.fxFor(owner);
+    f.thornSpray(p.x, p.y, 12, 6);
+    f.ring(p.x, p.y, VINE_RADIUS * 0.8, VINE_RADIUS * 1.3, LIFE.thorn, 360, 4, 5);
   }
 
   /**
@@ -1169,46 +1532,95 @@ export class LifeKit {
     this.api.showFloatingText(p.x, p.y - 44, '⚡ REVITALIZED!', '#aaff66');
   }
 
-  /** Q — Thrive!: for 5s the player's incoming damage is split across their plants instead. */
-  doThrive(): void {
+  /**
+   * Q — Thrive!: fertilizes every plant you own, and for 7.5s the caster's incoming damage is
+   * split evenly across their plants instead. Online the opponent's redirect runs on their own
+   * client, so only the fertilize and the look happen here.
+   */
+  doThrive(owner: 'player' | 'npc'): void {
     const scene = this.api.scene;
-    this.thriveUntil = scene.time.now + 5000;
-    this.prevAbsorber = this.api.player.damageAbsorber;
-    this.api.player.damageAbsorber = (amount: number) => this.absorbIntoPlants(amount);
+    const caster = this.casterFor(owner);
+    const list = owner === 'player' ? this.playerPlants : this.npcPlants;
+    const until = scene.time.now + THRIVE_MS;
 
-    this.thriveAura?.destroy();
-    this.thriveAura = new LifeAura(scene, this.pcol, 40, 1.25, 3, 14);
-    // Every plant is visibly wired into you the moment the link opens.
-    for (const p of this.playerPlants) {
-      this.pfx.vineLash(this.api.player.x, this.api.player.y, p.x, p.y, LIFE.lime, 5);
+    for (const p of list) this.fertilizePlant(p, true);
+    this.rescaleAll(list);
+
+    if (owner === 'player') {
+      if (this.thriveUntil === 0) this.prevAbsorber = caster.damageAbsorber;
+      this.thriveUntil = until;
+      caster.damageAbsorber = (amount: number) => this.absorbIntoPlants('player', amount);
+      this.thriveAura?.destroy();
+      this.thriveAura = new LifeAura(scene, this.pcol, 40, 1.25, 3, 14);
+    } else {
+      if (!this.api.isOnline) {
+        if (this.npcThriveUntil === 0) this.npcPrevAbsorber = caster.damageAbsorber;
+        caster.damageAbsorber = (amount: number) => this.absorbIntoPlants('npc', amount);
+      }
+      this.npcThriveUntil = until;
+      this.npcThriveAura?.destroy();
+      this.npcThriveAura = new LifeAura(scene, this.ncol, 40, 1.25, 3, 14);
     }
-    this.playerAvatar?.play('raise', undefined, 1000);
-    this.api.showFloatingText(this.api.player.x, this.api.player.y - 44, '🌿 THRIVE!', '#44ff88');
+    // Every plant is visibly wired into the caster the moment the link opens.
+    const f = this.fxFor(owner);
+    for (const p of list) f.vineLash(caster.x, caster.y, p.x, p.y, LIFE.lime, 5);
+    this.avatarFor(owner)?.play('raise', undefined, 1000);
   }
 
-  /** Splits incoming player damage evenly across live plants. Returns true when fully absorbed. */
-  private absorbIntoPlants(amount: number): boolean {
-    const live = this.playerPlants;
+  /** Splits a Thriving caster's incoming damage evenly across their plants. True when absorbed. */
+  private absorbIntoPlants(owner: 'player' | 'npc', amount: number): boolean {
+    const live = owner === 'player' ? this.playerPlants : this.npcPlants;
     if (live.length === 0) return false;
-    this.api.recordMasteryStat('thriveRedirect', Math.round(amount));
+    if (owner === 'player') this.api.recordMasteryStat('thriveRedirect', Math.round(amount));
     const share = amount / live.length;
-    const player = this.api.player;
+    const caster = this.casterFor(owner);
+    const f = this.fxFor(owner);
     for (const p of live) {
       p.hitbox.takeDamage(share);
       // The damage is visibly carried down the vine into each plant.
-      this.pfx.vineLash(player.x, player.y, p.x, p.y, LIFE.rose, 6);
-      this.api.spawnHitFlash(p.x, p.y, this.pcol(LIFE.vital));
-      this.pfx.petalShards(p.x, p.y, 4, 130, 380, 6, LIFE.leaf);
+      f.vineLash(caster.x, caster.y, p.x, p.y, LIFE.rose, 6);
+      this.api.spawnHitFlash(p.x, p.y, this.colFor(owner)(LIFE.vital));
+      f.petalShards(p.x, p.y, 4, 130, 380, 6, LIFE.leaf);
     }
-    this.api.showFloatingText(player.x, player.y - 30,
-      `🌿 ${Math.round(amount)} shared`, '#44ff88');
     return true;
   }
 
-  private endThrive(): void {
-    this.api.player.damageAbsorber = this.prevAbsorber;
-    this.prevAbsorber = null;
-    if (this.thriveAura) { this.thriveAura.destroy(); this.thriveAura = null; }
+  private endThrive(owner: 'player' | 'npc'): void {
+    if (owner === 'player') {
+      this.api.player.damageAbsorber = this.prevAbsorber;
+      this.prevAbsorber = null;
+      if (this.thriveAura) { this.thriveAura.destroy(); this.thriveAura = null; }
+    } else {
+      if (!this.api.isOnline && this.api.npc) this.api.npc.damageAbsorber = this.npcPrevAbsorber;
+      this.npcPrevAbsorber = null;
+      if (this.npcThriveAura) { this.npcThriveAura.destroy(); this.npcThriveAura = null; }
+    }
+  }
+
+  private isThriving(owner: 'player' | 'npc'): boolean {
+    return this.api.scene.time.now < (owner === 'player' ? this.thriveUntil : this.npcThriveUntil);
+  }
+
+  /**
+   * A plant of `owner` just died or was reaped. During Thrive! with Cycle of Life (Q+) it pays
+   * back 20 HP and throws a big pinecone at the nearest enemy, which bursts into 8 petals.
+   */
+  private onPlantLost(p: Plant, owner: 'player' | 'npc'): void {
+    if (owner !== 'player' || !this.isThriving('player') || !this.api.hasUpgrade('q')) return;
+    const player = this.api.player;
+    player.heal(CYCLE_HEAL);
+    this.pfx.vineLash(p.x, p.y, player.x, player.y, LIFE.lime, 6);
+    const hostiles = this.hostilesFor('player').filter((h) => h.active && h.hp > 0);
+    const target = this.nearestHostile(p.x, p.y, hostiles, Infinity);
+    const a = target ? Math.atan2(target.y - p.y, target.x - p.x) : -Math.PI / 2;
+    this.bolts.push({
+      kind: 'pinecone', owner, x: p.x, y: p.y - 12,
+      vx: Math.cos(a) * PINECONE_SPEED, vy: Math.sin(a) * PINECONE_SPEED,
+      damage: PINECONE_DMG, range: PINECONE_RANGE, hit: new Set(), pierce: false,
+      from: null, afflict: {}, homing: target,
+    });
+    this.pfx.bloomBurst(p.x, p.y, 30, 8, 4);
+    this.pfx.petalShards(p.x, p.y, 6, 140, 360, 5, LIFE.bark);
   }
 
   // ── Public accessors used by ArenaScene ─────────────────────────────────────
@@ -1222,11 +1634,6 @@ export class LifeKit {
   /** True when `f` is one of this kit's plant hitboxes. */
   isPlantHitbox(f: Fighter): boolean {
     return this.playerPlants.some((p) => p.hitbox === f) || this.npcPlants.some((p) => p.hitbox === f);
-  }
-
-  /** Lotus essence: the 25% stride a spent lotus leaves behind it. */
-  getPlayerSpeedMult(): number {
-    return this.api.scene.time.now < this.crownUntil ? CROWN_SPEED_MULT : 1;
   }
 
   /**
@@ -1250,16 +1657,14 @@ export class LifeKit {
   /** Mirror the opponent's cast on their rig, so their character acts out what it just did. */
   handleNpcCastId(id: string | null): void {
     if (!id) return;
-    if (id === 'thorn-drag') this.npcThriveUntil = this.api.scene.time.now + 5000;
     const { npc, player } = this.api;
     // Lotus orbs the opponent has eaten fan out of their click too. Their base three petals are
     // already in the air from the cast itself; this adds the extras around them.
     if (id === 'petal-shotgun' && this.api.isNpcLife() && npc?.active) {
-      const bonus = this.lotusStackCount('npc');
-      if (bonus > 0) {
-        const aim = Math.atan2(player.y - npc.y, player.x - npc.x);
-        this.fireExtraPetals('npc', npc.x, npc.y, aim, bonus, 15, 15, 8, 'proj-life');
-      }
+      const bonus = this.extraPetals('npc');
+      const aim = Math.atan2(player.y - npc.y, player.x - npc.x);
+      if (bonus > 0) this.fireExtraPetals('npc', npc.x, npc.y, aim, bonus, 15, 15, this.petalDamage('npc'), 'proj-life');
+      this.fireBloomRing('npc', aim, 'proj-life');
     }
     if (!this.npcAvatar) return;
     const gesture = GESTURES[id];
@@ -1280,30 +1685,6 @@ export class LifeKit {
     this.lastMouseX = mouseX;
     this.lastMouseY = mouseY;
 
-    // E+ lets plants be dragged; they trail the cursor rather than snapping to it.
-    if (this.api.hasUpgrade('e')) {
-      const down = pointer.isDown;
-      if (down && !this.pointerWasDown && !this.consumedPointer()) {
-        for (const p of this.playerPlants) {
-          if (Phaser.Math.Distance.Between(mouseX, mouseY, p.x, p.y) <= 30) {
-            this.dragging = p;
-            break;
-          }
-        }
-      }
-      if (down && this.dragging) {
-        this.dragging.targetX = mouseX;
-        this.dragging.targetY = mouseY;
-      }
-      if (!down) this.dragging = null;
-      this.pointerWasDown = down;
-    }
-
-    // Sunflower essence: right-click throws your own solar link at whoever is nearest the cursor.
-    const right = pointer.rightButtonDown();
-    if (right && !this.rightWasDown && this.hasReapBuff('sunflower')) this.tryCastSolar(mouseX, mouseY);
-    this.rightWasDown = right;
-
     // Reap (mastery) — bound over one of E/R/F/Q; the displaced base ability is
     // suppressed in ArenaScene, so this kit owns the keypress for that slot.
     if (this.api.masteryActive) {
@@ -1322,10 +1703,8 @@ export class LifeKit {
 
   /**
    * Click — Petal Shotgun, or the wider five-petal Sakura burst once the click slot is
-   * upgraded. Both branches live here so ArenaScene never has to know which one is live,
-   * and so do every garden gift that changes the click: Lotus orbs and Mushroom essence add
-   * petals, Helicopter essence adds a stubby close-range three, Flaming essence chains the
-   * cooldown down.
+   * upgraded. Both branches live here so ArenaScene never has to know which one is live, and
+   * so do Lotus orbs' extra petals.
    */
   doPetalShotgun(mouseX: number, mouseY: number): void {
     const player = this.api.player;
@@ -1344,7 +1723,7 @@ export class LifeKit {
         const angle = aim + deg * (Math.PI / 180);
         const sx = player.x + Math.cos(angle) * spawnDist;
         const sy = player.y + Math.sin(angle) * spawnDist;
-        const proj = new Projectile(this.api.scene, sx, sy, 'proj-sakura', 8, true);
+        const proj = new Projectile(this.api.scene, sx, sy, 'proj-sakura', this.petalDamage('player'), true);
         proj.setTint(this.pcol(LIFE.blossom));
         (proj as any).isSakura = true;
         this.api.projectiles.add(proj);
@@ -1356,44 +1735,55 @@ export class LifeKit {
       this.playerAvatar?.play('sweep', aim, 300);
     }
 
-    // Extra petals fan out past the edges of whichever cone just fired.
-    const bonus = this.lotusStackCount('player') + (this.hasReapBuff('mushroom') ? 2 : 0);
+    // Lotus orbs' extra petals fan out past the edges of whichever cone just fired.
+    const bonus = this.extraPetals('player');
     if (bonus > 0) {
       this.fireExtraPetals(
         'player', player.x, player.y, aim, bonus,
-        upgraded ? 24 : 15, upgraded ? 12 : 15, upgraded ? 5 : 8,
+        upgraded ? 24 : 15, upgraded ? 12 : 15,
+        upgraded ? (this.api.hasFocus('player', 'life-grove') ? 3 : 5) : this.petalDamage('player'),
         upgraded ? 'proj-sakura' : 'proj-life',
       );
     }
-    // Helicopter essence: three short petals that tumble out and drop within a few steps.
-    if (this.hasReapBuff('helicopter')) {
-      for (const deg of STUBBY_PETAL_ANGLES) {
-        const angle = aim + deg * (Math.PI / 180);
-        const sx = player.x + Math.cos(angle) * 28;
-        const sy = player.y + Math.sin(angle) * 28;
-        const proj = new Projectile(this.api.scene, sx, sy, 'proj-life', upgraded ? 5 : 8, true);
-        proj.setTint(this.pcol(LIFE.heli));
-        proj.setScale(0.8);
-        this.api.projectiles.add(proj);
-        proj.launch(Math.cos(angle) * 380, Math.sin(angle) * 380);
-        this.stubbyPetals.push({ proj, x: sx, y: sy });
-        this.pfx.petalMuzzle(sx, sy, angle, 0.55, 6, LIFE.heli);
-      }
-    }
+    this.fireBloomRing('player', aim, upgraded ? 'proj-sakura' : 'proj-life');
     this.onPetalShotgunFired();
+  }
 
-    // Flaming essence: every shot inside the chain window shaves more off the next cooldown.
-    if (this.hasReapBuff('flaming-sprout')) {
-      const now = this.api.scene.time.now;
-      this.rapidStacks = now - this.rapidLastAt <= RAPID_RESET_MS ? this.rapidStacks + 1 : 1;
-      this.rapidLastAt = now;
-      const cut = Math.min(RAPID_MAX, this.rapidStacks * RAPID_STEP);
-      player.reduceCooldown('petal-shotgun', Math.round(500 * cut));
-      this.pfx.petalMuzzle(player.x, player.y, aim, 0.5 + cut, 6, LIFE.flame);
-      if (cut >= RAPID_MAX && this.rapidStacks === Math.ceil(RAPID_MAX / RAPID_STEP)) {
-        this.api.showFloatingText(player.x, player.y - 40, '🔥 FULL BLAZE!', '#ff8833');
-      }
+  private extraPetals(owner: 'player' | 'npc'): number {
+    return this.lotusStackCount(owner) + (this.api.hasFocus(owner, 'life-bloom') ? BLOOM_EXTRA_PETALS : 0);
+  }
+
+  private petalDamage(owner: 'player' | 'npc'): number {
+    return this.api.hasFocus(owner, 'life-grove') ? 4 : 8;
+  }
+
+  /** Bloom focus: with enough petals landed, the shot goes off in every direction at once. */
+  private fireBloomRing(owner: 'player' | 'npc', aim: number, texture: string): void {
+    if (this.petalsLanded[owner] < BLOOM_RING_EVERY) return;
+    this.petalsLanded[owner] = 0;
+    const from = this.casterFor(owner);
+    const f = this.fxFor(owner);
+    for (let i = 0; i < BLOOM_RING_PETALS; i++) {
+      const a = aim + ((i + 0.5) / BLOOM_RING_PETALS) * Math.PI * 2;
+      const proj = new Projectile(this.api.scene, from.x + Math.cos(a) * 32, from.y + Math.sin(a) * 32,
+        texture, 8, owner === 'player');
+      proj.setTint(this.colFor(owner)(LIFE.blossom));
+      (proj as any).isRingPetal = true;
+      this.api.projectiles.add(proj);
+      proj.launch(Math.cos(a) * 480, Math.sin(a) * 480);
     }
+    f.bloomBurst(from.x, from.y, 74, 16, 6);
+    f.ring(from.x, from.y, 12, 90, LIFE.rose, 420, 5, 6);
+  }
+
+  /** Bloom focus: a petal of that side's landed. Ring petals heal but do not load the next ring. */
+  onPetalLanded(owner: 'player' | 'npc', proj: Projectile): void {
+    if ((proj as any).isPlantShot || !this.api.hasFocus(owner, 'life-bloom')) return;
+    const f = this.casterFor(owner);
+    if (!(owner === 'npc' && this.api.isOnline)) f.heal(BLOOM_PETAL_HEAL);
+    if ((proj as any).isRingPetal) return;
+    this.petalsLanded[owner]++;
+    if (this.petalsLanded[owner] === BLOOM_RING_EVERY) this.fxFor(owner).ring(f.x, f.y, 34, 12, LIFE.rose, 340, 4, 7);
   }
 
   /**
@@ -1428,11 +1818,19 @@ export class LifeKit {
 
     if (this.thriveUntil > 0 && time >= this.thriveUntil) {
       this.thriveUntil = 0;
-      this.endThrive();
+      this.endThrive('player');
+    }
+    if (this.npcThriveUntil > 0 && time >= this.npcThriveUntil) {
+      this.npcThriveUntil = 0;
+      this.endThrive('npc');
     }
     if (this.thriveAura) {
       const player = this.api.player;
       this.thriveAura.update(delta, player.x, player.y, player.forceInvisible ? 0 : player.alpha);
+    }
+    if (this.npcThriveAura) {
+      const npc = this.api.npc;
+      if (npc?.active) this.npcThriveAura.update(delta, npc.x, npc.y, npc.forceInvisible ? 0 : npc.alpha);
     }
 
     this.updateAvatars(delta);
@@ -1441,9 +1839,10 @@ export class LifeKit {
     if (!this.shotGfx || !this.shotGfx.active) this.shotGfx = this.api.scene.add.graphics().setDepth(6);
     this.shotGfx.clear();
     this.pruneLotusStacks(time);
-    this.tickReapBuffs(time, delta);
+    this.updateSwings(delta);
     this.updatePlantList(this.playerPlants, 'player', time, delta);
     this.updatePlantList(this.npcPlants, 'npc', time, delta);
+    this.updateStrapped(time, delta);
     this.updateBolts(delta);
     this.updateBombs(time, delta);
     this.updatePuddles(time, delta);
@@ -1481,8 +1880,6 @@ export class LifeKit {
       // Thrive! visibly swells the rig, so the ultimate is readable from the character alone.
       this.playerAvatar.setIntensity(scene.time.now < this.thriveUntil ? 1.35 : 1);
       this.playerAvatar.setMastered(this.api.masteryActive);
-      // Dragging a plant around is sustained work with the hands, not a one-shot gesture.
-      this.playerAvatar.setHold(this.dragging ? 'sow' : null, aim);
       this.playerAvatar.update(delta, player.x, player.y, player.forceInvisible ? 0 : player.alpha);
     } else if (this.playerAvatar) {
       this.playerAvatar.destroy();
@@ -1536,6 +1933,9 @@ export class LifeKit {
       const shielded = time < p.shieldUntil;
       p.age += delta / 1000;
 
+      // Vine Swing's wall stops shots and bodies before they reach anything inside it.
+      if (shielded) this.holdVineWall(p, owner, hostiles, activeProj, time);
+
       // Hostile projectiles chip away at plants (healing shots pass through).
       for (const go of activeProj) {
         const proj = go as Projectile;
@@ -1550,56 +1950,41 @@ export class LifeKit {
         }
       }
 
-      // Root shield ends with a full heal.
+      // The vine wall comes down with a full heal (and, with Thorn Guard, a burst of thorns).
       if (p.shieldUntil > 0 && time >= p.shieldUntil) {
         p.shieldUntil = 0;
-        p.shieldLiving = false;
+        if (p.shieldThorny) this.burstThornWall(p, owner);
+        p.shieldThorny = false;
         const healed = p.hitbox.maxHp - p.hitbox.hp;
         p.hitbox.hp = p.hitbox.maxHp;
-        if (healed > 0) {
-          this.api.showFloatingText(p.x, p.y - 40, `+${Math.round(healed)} 🛡️`, '#aaeeff');
-          f.healBloom(p.x, p.y, 30, 5);
-        }
+        if (healed > 0) f.healBloom(p.x, p.y, 30, 5);
       }
 
-      // A Flaming Sprout burns itself out.
-      if (time >= p.expiresAt) {
-        f.flash(p.x, p.y - 10, 26, 5);
-        f.petalShards(p.x, p.y, 8, 120, 420, 5, LIFE.flame);
-        f.spores(p.x, p.y - 8, 3, 18, 5, LIFE.soil);
-        if (owner === 'player') this.api.showFloatingText(p.x, p.y - 40, '🔥 Burnt out', '#ff9955');
-        p.link = null;
-        this.destroyPlant(p);
-        list.splice(i, 1);
-        this.rescaleAll(list);
-        continue;
-      }
+      // A Flaming Sprout burns its own HP down — fertilizer and water buy it time.
+      if (!shielded) this.burnDown(p, delta);
 
       // Death.
       if (p.hitbox.hp <= 0) {
-        if (owner === 'player' && time < this.thriveUntil && this.api.hasUpgrade('q')) {
-          // Cycle of Life: a plant that dies while linked pays back 20 HP.
-          this.api.player.heal(20);
-          this.pfx.vineLash(p.x, p.y, this.api.player.x, this.api.player.y, LIFE.lime, 6);
-          this.api.showFloatingText(this.api.player.x, this.api.player.y - 34, '♻️ +20', '#88ffaa');
-        }
-        f.wilt(p.x, p.y, 22);
-        this.destroyPlant(p);
-        list.splice(i, 1);
-        this.rescaleAll(list);
-        continue;
-      }
-
-      // E+ drag: ease toward wherever the cursor pulled the plant.
-      if (owner === 'player' && this.api.hasUpgrade('e')) {
-        const dx = p.targetX - p.x;
-        const dy = p.targetY - p.y;
-        const d = Math.hypot(dx, dy);
-        if (d > 2) {
-          const step = Math.min(140 * (delta / 1000), d);
-          p.x += (dx / d) * step;
-          p.y += (dy / d) * step;
+        if (p.combo === 'flaming-sprout+lotus' && !p.reborn) {
+          // Phoenix: the first death is a rebirth.
+          p.reborn = true;
+          p.hitbox.hp = p.hitbox.maxHp;
+          f.flash(p.x, p.y - 10, 34, 5);
+          f.ring(p.x, p.y, 8, 60, LIFE.flame, 460, 5, 5);
+          f.petalShards(p.x, p.y, 10, 160, 460, 5, LIFE.ember);
+          f.healBloom(p.x, p.y, 34, 5, LIFE.lotus);
+        } else {
+          this.onPlantLost(p, owner);
+          if (this.hasHalf(p, 'flaming-sprout')) {
+            f.flash(p.x, p.y - 10, 26, 5);
+            f.petalShards(p.x, p.y, 8, 120, 420, 5, LIFE.flame);
+            f.spores(p.x, p.y - 8, 3, 18, 5, LIFE.soil);
+          }
+          f.wilt(p.x, p.y, 22);
+          this.destroyPlant(p);
+          list.splice(i, 1);
           this.rescaleAll(list);
+          continue;
         }
       }
 
@@ -1635,34 +2020,26 @@ export class LifeKit {
         }
       }
 
-      // Living Roots (F+): the red shield lashes out while it holds.
-      if (shielded && p.shieldLiving) {
-        p.accum2 += delta;
-        if (p.accum2 >= 750) {
-          p.accum2 -= 750;
-          const victim = this.nearestHostile(p.x, p.y, hostiles, 240);
-          if (victim) {
-            const lash = Math.round(10 * graftDamageMult(p));
-            victim.takeDamage(lash, { source: p, sourceX: p.x, sourceY: p.y });
-            if (owner === 'player') this.api.recordMasteryStat('plantDamage', lash);
-            victim.walkSpeedMult = Math.min(victim.walkSpeedMult, 0.85);
-            this.scheduleSlowClear(victim, 3000);
-            f.vineLash(p.x, p.y, victim.x, victim.y, LIFE.rose, 6);
-            f.thornSpray(victim.x, victim.y, 4, 6);
-            this.api.spawnHitFlash(victim.x, victim.y, this.colFor(owner)(LIFE.rose));
-            this.api.showFloatingText(victim.x, victim.y - 24, '🩸 -10', '#ff6666');
-          }
-        }
-      }
-
-      this.tickPlantBehaviour(p, owner, friendly, hostiles, time, delta);
+      for (const half of p.halves) this.tickPlantBehaviour(p, half, owner, friendly, hostiles, time, delta);
     }
   }
 
   /**
-   * One step of a living plant's walk. The attacking seeds stalk whatever is nearest; the two
-   * that work on their owner (Cotton's speed pad, the Nurse Lily's healing tether) follow the
-   * owner around instead, stopping just outside contact range so they trail rather than shove.
+   * The sprout's burn: its share of the plant's HP drains over 5s — a bare sprout lasts five
+   * seconds, a merged one loses only the sprout's part of its pool per second. Kettle halves it.
+   */
+  private burnDown(p: Plant, delta: number): void {
+    if (!this.hasHalf(p, 'flaming-sprout')) return;
+    const share = SEED_BY_ID.get('flaming-sprout')!.baseHp / p.baseHp;
+    let rate = (p.hitbox.maxHp * share) / SPROUT_LIFESPAN_MS;
+    if (p.combo === 'flaming-sprout+pitcher') rate *= 0.5;
+    p.hitbox.hp = Math.max(0, p.hitbox.hp - rate * delta);
+  }
+
+  /**
+   * One step of a living plant's walk. The attacking seeds stalk whatever is nearest; Lotus and
+   * Pitcher, which work on their owner, follow the owner around instead, stopping just outside
+   * contact range so they trail rather than shove.
    */
   private walkPlant(
     p: Plant,
@@ -1687,10 +2064,6 @@ export class LifeKit {
     p.y += (dy / d) * step;
     // The gait runs off distance covered, so a plant that stops walking stops stepping.
     p.legPhase += step / 5;
-    // E+ drag reads these; without the update a walked plant would snap back to its old spot
-    // the moment it was grabbed.
-    p.targetX = p.x;
-    p.targetY = p.y;
     if (owner === 'player') this.rescaleAll(list);
   }
 
@@ -1704,7 +2077,7 @@ export class LifeKit {
     return best;
   }
 
-  /** Cursor-over first, else nearest to the cursor — shared by Root Shield and Reap. */
+  /** Cursor-over first, else nearest to the cursor — shared by Vine Swing and Reap. */
   private pickPlant(list: Plant[], x: number, y: number): Plant | null {
     for (const p of list) {
       if (Phaser.Math.Distance.Between(x, y, p.x, p.y) <= 34) return p;
@@ -1725,63 +2098,91 @@ export class LifeKit {
   }
 
   /**
-   * Repaint one plant from scratch: the plant itself, its shield dome and its HP bar. Drawing
+   * Repaint one plant from scratch: the plant itself, its vine wall and its HP bar. Drawing
    * rather than tweening means a fertilised plant can visibly stand taller and a dying one can
-   * visibly droop, on the same frame the number changes.
+   * visibly droop, on the same frame the number changes. `strap` paints a reaped plant riding
+   * on its owner's back: smaller, and its twig counting down the strap instead of HP.
    */
-  private paintPlant(p: Plant, owner: 'player' | 'npc', time: number): void {
+  private paintPlant(p: Plant, owner: 'player' | 'npc', time: number, strap?: { ratio: number }): void {
     p.hitbox.setPosition(p.x, p.y);
-    const ratio = Phaser.Math.Clamp(p.hitbox.hp / p.hitbox.maxHp, 0, 1);
+    const ratio = strap ? 1 : Phaser.Math.Clamp(p.hitbox.hp / p.hitbox.maxHp, 0, 1);
     const tint = this.colFor(owner);
+    const scale = strap ? STRAP_SCALE : 1;
 
     p.art.clear();
     // Revitalize: the legs go down first, so the plant's own art sits on top of the hips.
-    if (p.living) {
+    if (p.living && !strap) {
       LifeFx.drawRootLegs(p.art, tint, p.x, p.y, p.legPhase, {
         alpha: 0.95,
         facing: p.aim,
       });
     }
-    LifeFx.drawPlant(p.art, tint, p.type, p.x, p.y, p.age, {
+    const opts = (half: PlantHalf, sc: number): PlantArtOpts => ({
       hp: ratio,
       fert: this.isFertilized(p),
       aim: p.aim,
       mushroom: this.api.hasPerk(owner, 'mycology'),
-      charge: this.plantCharge(p, time),
+      charge: this.plantCharge(p, half, time),
       spin: p.spin,
       wet: this.isWatered(p),
+      scale: sc,
     });
-
-    // Root Shield: a woven dome of vine over the plant, red and barbed when Living Roots.
-    if (time < p.shieldUntil) {
-      const g = p.art;
-      const living = p.shieldLiving;
-      const pulse = 0.85 + Math.sin(p.age * 9) * 0.15;
-      const r = 34 * pulse;
-      g.fillStyle(tint(living ? LIFE.rose : LIFE.lily), 0.16);
-      g.fillCircle(p.x, p.y, r);
-      g.lineStyle(2.5, tint(living ? LIFE.rose : LIFE.lily), 0.85);
-      g.strokeCircle(p.x, p.y, r);
-      g.fillStyle(tint(living ? LIFE.rose : LIFE.leaf), 0.75);
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2 + p.age * 0.7;
-        sprig(g, tint, p.x + Math.cos(a) * r * 0.5, p.y + Math.sin(a) * r * 0.5, a, r * 0.55, 2.4, 1.4, 0.8, 1);
-      }
+    const first = p.halves[0];
+    const second = p.halves[1];
+    if (second) {
+      this.paintHybrid(p, tint, first, second, scale, (h, sc) => opts(h, sc));
+    } else if (p.twin) {
+      // Twin: the seed doubled — a second, younger copy grown out of the same mound.
+      LifeFx.drawPlant(p.art, tint, first.type, p.x + 10 * scale, p.y + 2 * scale, p.age + 1.3, opts(first, 0.78 * scale));
+      LifeFx.drawPlant(p.art, tint, first.type, p.x - 7 * scale, p.y, p.age, opts(first, 1.02 * scale));
+      this.paintTwinTell(p, tint, scale);
+    } else {
+      LifeFx.drawPlant(p.art, tint, first.type, p.x, p.y, p.age, opts(first, scale));
     }
 
-    this.paintPlantHud(p, ratio, tint, time);
+    if (time < p.shieldUntil && this.shotGfx) this.paintVineWall(this.shotGfx, p, tint, time);
+    this.paintPlantHud(p, strap ? strap.ratio : ratio, tint, scale);
   }
 
-  /** The 0–1 `charge` each plant's art animates on — see `PlantArtOpts.charge`. */
-  private plantCharge(p: Plant, time: number): number {
-    switch (p.type) {
+  /**
+   * A Cross-Pollinated plant: both seeds from one mound with a braided stem, a two-colour halo
+   * and a hybrid bloom on top (see `LifeFx.drawHybrid`).
+   */
+  private paintHybrid(
+    p: Plant, tint: LifeColorFn, a: PlantHalf, b: PlantHalf, scale: number,
+    opts: (h: PlantHalf, sc: number) => PlantArtOpts,
+  ): void {
+    LifeFx.drawHybrid(p.art, tint, a.type, b.type, p.x, p.y, p.age, opts(a, 0.9 * scale), opts(b, 0.76 * scale), scale);
+  }
+
+  /** Twin tell: a ring of the seed's colour pulsing between the two copies' crowns. */
+  private paintTwinTell(p: Plant, tint: LifeColorFn, scale: number): void {
+    const g = p.art;
+    const col = tint(SEED_BY_ID.get(p.type)!.color);
+    const r = (6 + Math.sin(p.age * 3) * 1.5) * scale;
+    g.lineStyle(1.6 * scale, col, 0.8);
+    g.strokeCircle(p.x + 1 * scale, p.y - 24 * scale, r);
+    g.fillStyle(tint(LIFE.glow), 0.9);
+    g.fillCircle(p.x + 1 * scale, p.y - 24 * scale, 1.6 * scale);
+  }
+
+  /** Vine Swing's wall, fading and flickering in its last half-second (see `LifeFx.drawVineWall`). */
+  private paintVineWall(g: Phaser.GameObjects.Graphics, p: Plant, tint: LifeColorFn, time: number): void {
+    const left = p.shieldUntil - time;
+    const fade = left < 500 ? 0.45 + 0.55 * Math.abs(Math.sin(left / 50)) : 1;
+    LifeFx.drawVineWall(g, tint, p.x, p.y, VINE_RADIUS, p.age * 0.9, p.shieldThorny, fade);
+  }
+
+  /** The 0–1 `charge` each seed's art animates on — see `PlantArtOpts.charge`. */
+  private plantCharge(p: Plant, half: PlantHalf, _time: number): number {
+    switch (half.type) {
       case 'sunflower':
         return p.link ? Math.min(1, p.link.elapsed / SUN_LINK_MS) : 0;
-      case 'nightcap': return Math.min(1, p.accum / NIGHTCAP_INTERVAL_MS);
-      case 'mushroom': return Math.min(1, p.accum / SHROOM_INTERVAL_MS);
-      case 'frost-lily': return Math.min(1, p.accum / FROST_INTERVAL_MS);
-      case 'flaming-sprout': return Phaser.Math.Clamp((p.expiresAt - time) / SPROUT_LIFESPAN_MS, 0, 1);
-      case 'lotus': return p.orbReady ? 1 : Math.min(0.99, p.accum / LOTUS_RIPEN_MS);
+      case 'nightcap': return Math.min(1, half.accum / NIGHTCAP_INTERVAL_MS);
+      case 'mushroom': return Math.min(1, half.accum / SHROOM_INTERVAL_MS);
+      case 'frost-lily': return Math.min(1, half.accum / FROST_INTERVAL_MS);
+      case 'flaming-sprout': return Phaser.Math.Clamp(p.hitbox.hp / p.hitbox.maxHp, 0, 1);
+      case 'lotus': return p.orbReady ? 1 : Math.min(0.99, half.accum / LOTUS_RIPEN_MS);
       case 'pitcher': return p.sprayFlash;
       default: return 0;
     }
@@ -1792,11 +2193,11 @@ export class LifeKit {
    * leafy when healthy, yellowing then browning as it wilts — and one little five-petal
    * blossom per permanent fertilizer stack above it.
    */
-  private paintPlantHud(p: Plant, ratio: number, tint: LifeColorFn, time: number): void {
+  private paintPlantHud(p: Plant, ratio: number, tint: LifeColorFn, scale = 1): void {
     const g = p.hud;
     g.clear();
-    const w = 40, h = 5;
-    const x = p.x - w / 2, y = p.y - 34 - h / 2;
+    const w = 40 * scale, h = 5;
+    const x = p.x - w / 2, y = p.y - (p.combo ? 42 : 34) * scale - h / 2;
     // Bark casing.
     g.fillStyle(0x000000, 0.35);
     g.fillRoundedRect(x - 1, y, w + 2, h + 2, 3);
@@ -1825,27 +2226,12 @@ export class LifeKit {
     g.lineStyle(1, tint(LIFE.bark), 0.95);
     g.strokeRoundedRect(x - 1.5, y - 1.5, w + 3, h + 3, 3.5);
 
-    // Flaming Sprout: a burning fuse under the twig, eaten from the right as its 5s run out.
-    if (p.type === 'flaming-sprout' && p.expiresAt < Infinity) {
-      const left = Phaser.Math.Clamp((p.expiresAt - time) / SPROUT_LIFESPAN_MS, 0, 1);
-      const fy = y + h + 4;
-      g.lineStyle(2, tint(LIFE.soil), 0.9);
-      g.lineBetween(x, fy, x + w, fy);
-      g.lineStyle(2, tint(LIFE.ember), 1);
-      g.lineBetween(x, fy, x + w * left, fy);
-      const flick = 0.7 + 0.3 * Math.sin(p.age * 30);
-      g.fillStyle(tint(LIFE.flame), flick);
-      g.fillCircle(x + w * left, fy, 2.6);
-      g.fillStyle(tint(LIFE.white), 0.9 * flick);
-      g.fillCircle(x + w * left, fy, 1.1);
-    }
-
     // Fertilizer blossoms.
     const n = p.permStacks;
     if (n > 0) {
       const step = Math.min(9, 44 / n);
       const bx0 = p.x - ((n - 1) * step) / 2;
-      const by = p.y - 46;
+      const by = y - 10;
       for (let i = 0; i < n; i++) {
         const bx = bx0 + i * step;
         const spin = p.age * 0.6 + i;
@@ -1864,6 +2250,7 @@ export class LifeKit {
 
   private tickPlantBehaviour(
     p: Plant,
+    half: PlantHalf,
     owner: 'player' | 'npc',
     friendly: Fighter,
     hostiles: Fighter[],
@@ -1872,8 +2259,9 @@ export class LifeKit {
   ): void {
     const rate = this.boost(p);
     const f = this.fxFor(owner);
+    const combo = p.combo;
 
-    switch (p.type) {
+    switch (half.type) {
       // ── Sunflower: a 3s solar link that heats from gold to red, then a long recharge ──
       case 'sunflower': {
         const headX = p.x, headY = p.y - 18;
@@ -1882,23 +2270,17 @@ export class LifeKit {
           const v = link.target;
           if (!v.active || v.hp <= 0
             || Phaser.Math.Distance.Between(p.x, p.y, v.x, v.y) > SUN_BREAK_RANGE) {
-            this.endSunLink(p);
+            this.endSunLink(p, half);
             break;
           }
           p.aim = Math.atan2(v.y - headY, v.x - headX);
-          if (this.tickSolar(link, headX, headY, delta, owner, p)) this.endSunLink(p);
+          if (this.tickSolar(link, headX, headY, delta, owner, p)) this.endSunLink(p, half);
         } else {
-          p.accum += delta * rate;
-          if (p.accum >= SUN_RECHARGE_MS) {
+          half.accum += delta * rate;
+          if (half.accum >= SUN_RECHARGE_MS) {
             const victim = this.nearestHostile(p.x, p.y, hostiles, SUN_RANGE);
-            if (!victim) { p.accum = SUN_RECHARGE_MS; break; }
-            p.accum = 0;
-            p.link = { target: victim, elapsed: 0, power: this.power(p), tick: 0 };
-            // The head flares as the link strikes out.
-            f.flash(headX, headY, 22, 6);
-            f.ring(headX, headY, 6, 34, LIFE.sun, 300, 3, 6);
-            this.api.spawnHitFlash(victim.x, victim.y, this.colFor(owner)(LIFE.sun));
-            this.api.showFloatingText(victim.x, victim.y - 34, '☀️ Solar link!', '#ffcc33');
+            if (!victim) { half.accum = SUN_RECHARGE_MS; break; }
+            this.startSunLink(p, half, victim);
           }
         }
         break;
@@ -1906,19 +2288,20 @@ export class LifeKit {
 
       // ── Nightcap: lobs a spore bomb at whoever is in range ──────────────────
       case 'nightcap': {
-        p.accum += delta * rate;
-        if (p.accum < NIGHTCAP_INTERVAL_MS) break;
+        half.accum += delta * rate;
+        if (half.accum < NIGHTCAP_INTERVAL_MS) break;
         const victim = this.nearestHostile(p.x, p.y, hostiles, NIGHTCAP_RANGE);
-        if (!victim) { p.accum = NIGHTCAP_INTERVAL_MS; break; }
-        p.accum = 0;
+        if (!victim) { half.accum = NIGHTCAP_INTERVAL_MS; break; }
+        half.accum = 0;
         // Lead the target by half the flight, so a walking target has to actually dodge.
         const vb = victim.body as Phaser.Physics.Arcade.Body | null;
         const lead = NIGHTCAP_FLIGHT_MS / 1000 * 0.5;
+        const napalm = combo === 'nightcap+flaming-sprout' ? 1.5 : 1;
         this.bombs.push({
           owner, x0: p.x, y0: p.y,
           x1: victim.x + (vb ? vb.velocity.x * lead : 0),
           y1: victim.y + (vb ? vb.velocity.y * lead : 0),
-          elapsed: 0, damage: NIGHTCAP_IMPACT_DMG * this.power(p), from: p,
+          elapsed: 0, damage: NIGHTCAP_IMPACT_DMG * this.power(p) * napalm, from: p,
         });
         f.spores(p.x, p.y - 22, 2, 18, 5, LIFE.night);
         f.ring(p.x, p.y - 18, 4, 22, LIFE.night, 260, 2, 5);
@@ -1927,17 +2310,30 @@ export class LifeKit {
 
       // ── Helicopter: a rotor of blades cutting everything inside its reach ───
       case 'helicopter': {
-        p.spin += (delta / 1000) * HELI_SPIN * rate;
+        const buzz = combo === 'helicopter+flaming-sprout';
+        p.spin += (delta / 1000) * HELI_SPIN * rate * (buzz ? 1.6 : 1);
         p.accum2 += delta;
-        const reach = HELI_RADIUS * (this.isFertilized(p) ? 1.12 : 1) + 12;
-        while (p.accum2 >= HELI_TICK_MS) {
-          p.accum2 -= HELI_TICK_MS;
+        const reach = (HELI_RADIUS * (this.isFertilized(p) ? 1.12 : 1) + 12)
+          * (combo === 'sunflower+helicopter' ? 1.4 : 1);
+        const tickMs = buzz ? HELI_TICK_MS / 2 : HELI_TICK_MS;
+        const afflict: Afflict = combo === 'nightcap+helicopter' ? { poison: 1 }
+          : combo === 'helicopter+frost-lily' ? { chill: true, frail: true }
+          : buzz ? { burn: true } : {};
+        while (p.accum2 >= tickMs) {
+          p.accum2 -= tickMs;
           const dmg = Math.max(1, Math.round(HELI_TICK_DMG * this.power(p)));
           for (const h of hostiles) {
             if (Phaser.Math.Distance.Between(p.x, p.y - 6, h.x, h.y) > reach) continue;
             h.takeDamage(dmg, { source: p, sourceX: p.x, sourceY: p.y });
             if (owner === 'player') this.api.recordMasteryStat('plantDamage', dmg);
-            f.petalShards(h.x, h.y, 2, 150, 260, 6, LIFE.heli);
+            this.afflict(h, afflict);
+            if (combo === 'helicopter+lotus' && friendly.active && friendly.hp > 0) friendly.heal(1);
+            // Sun Rotor: anything the blades cut is linked straight away if the head is free.
+            if (combo === 'sunflower+helicopter' && !p.link) {
+              const sun = p.halves.find((x) => x.type === 'sunflower');
+              if (sun) this.startSunLink(p, sun, h);
+            }
+            f.petalShards(h.x, h.y, 2, 150, 260, 6, buzz ? LIFE.ember : LIFE.heli);
             if (Math.random() < 0.3) this.api.spawnHitFlash(h.x, h.y, this.colFor(owner)(LIFE.heli));
           }
         }
@@ -1947,74 +2343,60 @@ export class LifeKit {
       // ── Mushroom Colony: eight spores in a ring, while anything is near ─────
       case 'mushroom': {
         const near = this.nearestHostile(p.x, p.y, hostiles, SHROOM_WAKE_RANGE);
+        // Spore Sun: twice the cadence while the sunflower half has someone linked.
+        const sunFast = combo === 'sunflower+mushroom' && p.link ? 2 : 1;
         // Asleep with nobody about: it loads most of the way and waits there.
-        p.accum = near
-          ? p.accum + delta * rate
-          : Math.min(p.accum + delta * rate, SHROOM_INTERVAL_MS * 0.8);
-        if (p.accum < SHROOM_INTERVAL_MS) break;
-        p.accum = 0;
-        const dmg = Math.max(1, Math.round(SHROOM_DMG * this.power(p)));
-        const turn = p.age * 0.9;
-        for (let i = 0; i < SHROOM_COUNT; i++) {
-          const a = turn + (i / SHROOM_COUNT) * Math.PI * 2;
-          const sx = p.x + Math.cos(a) * 18, sy = p.y - 4 + Math.sin(a) * 18;
-          const proj = new Projectile(this.api.scene, sx, sy, 'proj-life', dmg, owner === 'player');
-          proj.setTint(this.colFor(owner)(LIFE.shroom));
-          (proj as any).isPlantShot = true;
-          this.api.projectiles.add(proj);
-          proj.launch(Math.cos(a) * SHROOM_SPEED, Math.sin(a) * SHROOM_SPEED);
-        }
-        f.ring(p.x, p.y - 4, 8, 46, LIFE.shroom, 320, 4, 5);
-        f.spores(p.x, p.y - 6, 4, 26, 5, LIFE.pollen);
-        f.pollen(p.x, p.y - 6, 10, { speed: 110, size: 2.4, life: 420, rise: 8, depth: 5, color: LIFE.shroom });
+        half.accum = near
+          ? half.accum + delta * rate * sunFast
+          : Math.min(half.accum + delta * rate, SHROOM_INTERVAL_MS * 0.8);
+        if (half.accum < SHROOM_INTERVAL_MS) break;
+        half.accum = 0;
+        this.fireVolley(p, owner, p.x, p.y - 4);
         break;
       }
 
       // ── Frost Lily: a piercing ice shard that chills and makes brittle ──────
       case 'frost-lily': {
-        p.accum += delta * rate;
-        if (p.accum < FROST_INTERVAL_MS) break;
+        half.accum += delta * rate;
+        if (half.accum < FROST_INTERVAL_MS) break;
         const victim = this.nearestHostile(p.x, p.y, hostiles, FROST_RANGE);
-        if (!victim) { p.accum = FROST_INTERVAL_MS; break; }
-        p.accum = 0;
+        if (!victim) { half.accum = FROST_INTERVAL_MS; break; }
+        half.accum = 0;
         const hx = p.x, hy = p.y - 14;
-        const a = Math.atan2(victim.y - hy, victim.x - hx);
-        this.bolts.push({
-          kind: 'frost', owner, x: hx + Math.cos(a) * 12, y: hy + Math.sin(a) * 12,
-          vx: Math.cos(a) * FROST_SPEED, vy: Math.sin(a) * FROST_SPEED,
-          damage: Math.max(1, Math.round(FROST_DMG * this.power(p))),
-          range: FROST_MAX_DIST, hit: new Set(), from: p,
-        });
-        f.petalMuzzle(hx, hy, a, 0.7, 6, LIFE.frost);
-        f.pollen(hx, hy, 4, { angle: a, spread: 0.5, speed: 60, size: 2, life: 300, depth: 6, color: LIFE.ice });
+        this.fireFrostShard(p, owner, hx, hy, Math.atan2(victim.y - hy, victim.x - hx));
         break;
       }
 
-      // ── Flaming Sprout: rapid fire until it burns out ──────────────────────
+      // ── Flaming Sprout: rapid fire while it burns down ─────────────────────
       case 'flaming-sprout': {
-        p.accum += delta * rate;
-        if (p.accum < SPROUT_INTERVAL_MS) break;
+        half.accum += delta * rate;
+        if (half.accum < SPROUT_INTERVAL_MS) break;
         const victim = this.nearestHostile(p.x, p.y, hostiles, SPROUT_RANGE);
-        if (!victim) { p.accum = SPROUT_INTERVAL_MS; break; }
-        p.accum -= SPROUT_INTERVAL_MS;
+        if (!victim) { half.accum = SPROUT_INTERVAL_MS; break; }
+        half.accum -= SPROUT_INTERVAL_MS;
         const hx = p.x, hy = p.y - 10;
         const a = Math.atan2(victim.y - hy, victim.x - hx) + (Math.random() - 0.5) * 0.12;
+        // Kettle: the fire comes out as steam that goes straight through.
+        const steam = combo === 'flaming-sprout+pitcher';
         this.bolts.push({
           kind: 'flame', owner, x: hx + Math.cos(a) * 10, y: hy + Math.sin(a) * 10,
           vx: Math.cos(a) * SPROUT_SPEED, vy: Math.sin(a) * SPROUT_SPEED,
           damage: Math.max(1, Math.round(SPROUT_DMG * this.power(p))),
-          range: SPROUT_RANGE + 60, hit: new Set(), from: p,
+          range: SPROUT_RANGE + 60, hit: new Set(), pierce: steam, from: p,
+          afflict: { burn: true },
+          doubleVsFrail: combo === 'frost-lily+flaming-sprout',
+          color: steam ? LIFE.ice : undefined,
         });
-        f.petalMuzzle(hx, hy, a, 0.45, 6, LIFE.flame);
+        f.petalMuzzle(hx, hy, a, 0.45, 6, steam ? LIFE.ice : LIFE.flame);
         break;
       }
 
       // ── Lotus: ripens an orb its owner can walk over for a heal and a petal ─
       case 'lotus': {
         if (!p.orbReady) {
-          p.accum += delta * rate;
-          if (p.accum >= LOTUS_RIPEN_MS) {
-            p.accum = 0;
+          half.accum += delta * rate;
+          if (half.accum >= LOTUS_RIPEN_MS) {
+            half.accum = 0;
             p.orbReady = true;
             f.ring(p.x, p.y - 14, 4, 30, LIFE.pollen, 380, 3, 5);
             f.pollen(p.x, p.y - 14, 8, { speed: 50, size: 2.4, life: 600, rise: 18, depth: 5, color: LIFE.pollen });
@@ -2024,29 +2406,149 @@ export class LifeKit {
         if (!friendly.active || friendly.hp <= 0) break;
         if (Phaser.Math.Distance.Between(p.x, p.y - 8, friendly.x, friendly.y) > LOTUS_PICKUP_RADIUS + 14) break;
         p.orbReady = false;
-        p.accum = 0;
-        friendly.heal(LOTUS_HEAL);
+        half.accum = 0;
+        friendly.heal(LOTUS_HEAL * (combo === 'lotus+pitcher' ? 3 : 1));
         const stacks = this.lotusStacks[owner];
         stacks.push(time + LOTUS_STACK_MS);
         if (stacks.length > LOTUS_MAX_STACKS) stacks.shift();
         f.vineLash(p.x, p.y - 14, friendly.x, friendly.y, LIFE.pollen, 6);
         f.healBloom(friendly.x, friendly.y, 26, 6, LIFE.pollen);
         f.flash(p.x, p.y - 14, 20, 6);
-        this.api.showFloatingText(friendly.x, friendly.y - 34,
-          `🪷 +${LOTUS_HEAL} · +1 petal (x${stacks.length})`, '#ffdd66');
+        // Frozen Bloom: the orb going pops a ring of ice shards out of the lotus.
+        if (combo === 'frost-lily+lotus') {
+          for (let k = 0; k < 6; k++) this.fireFrostShard(p, owner, p.x, p.y - 14, (k / 6) * Math.PI * 2 + p.age);
+        }
         break;
       }
 
       // ── Pitcher: a sprinkler watering every plant around it ────────────────
       case 'pitcher': {
         p.sprayFlash = Math.max(0, p.sprayFlash - delta / 600);
-        p.accum += delta * rate;
-        if (p.accum < PITCHER_INTERVAL_MS) break;
-        p.accum = 0;
+        const radius = PITCHER_RADIUS * (this.isFertilized(p) ? 1.15 : 1)
+          * (combo === 'helicopter+pitcher' ? 1.6 : 1);
+        // Every 12s it also fertilizes the plants in its spray.
+        p.fertAccum += delta * rate;
+        if (p.fertAccum >= PITCHER_FERT_MS) {
+          p.fertAccum = 0;
+          this.pitcherFertilize(p, owner, radius);
+        }
+        const interval = combo === 'sunflower+pitcher' && p.link ? 500
+          : combo === 'helicopter+pitcher' ? 1000 : PITCHER_INTERVAL_MS;
+        half.accum += delta * rate;
+        if (half.accum < interval) break;
+        half.accum = 0;
         p.sprayFlash = 1;
-        this.waterAround(p.x, p.y, PITCHER_RADIUS * (this.isFertilized(p) ? 1.15 : 1), owner, p, time);
+        this.waterAround(p.x, p.y, radius, owner, p, time);
+        this.sprayCombo(p, owner, radius, friendly, hostiles);
         break;
       }
+    }
+  }
+
+  /** Pitcher: fertilize every other plant of its owner inside the spray. */
+  private pitcherFertilize(p: Plant, owner: 'player' | 'npc', radius: number): void {
+    const list = owner === 'player' ? this.playerPlants : this.npcPlants;
+    const f = this.fxFor(owner);
+    f.ring(p.x, p.y, 10, radius, LIFE.pollen, 560, 4, 3);
+    f.pollen(p.x, p.y - 10, 12, { speed: radius, size: 3, life: 700, rise: 20, depth: 4, color: LIFE.pollen });
+    for (const q of list) {
+      if (q === p) continue;
+      if (Phaser.Math.Distance.Between(p.x, p.y, q.x, q.y) > radius) continue;
+      this.fertilizePlant(q, false);
+    }
+    this.rescaleAll(list);
+  }
+
+  /** What a merged Pitcher's spray carries besides water. */
+  private sprayCombo(p: Plant, owner: 'player' | 'npc', radius: number, friendly: Fighter, hostiles: Fighter[]): void {
+    const combo = p.combo;
+    if (!combo) return;
+    const f = this.fxFor(owner);
+    const afflict: Afflict | null = combo === 'nightcap+pitcher' ? { poison: 3 }
+      : combo === 'frost-lily+pitcher' ? { chill: true, frail: true } : null;
+    if (afflict) {
+      for (const h of hostiles) {
+        if (Phaser.Math.Distance.Between(p.x, p.y, h.x, h.y) > radius) continue;
+        this.afflict(h, afflict);
+        f.pollen(h.x, h.y - 10, 5, { speed: 40, size: 2.2, life: 420, rise: -14, depth: 6,
+          color: afflict.poison ? LIFE.night : LIFE.frost });
+      }
+    }
+    if (combo === 'mushroom+pitcher') this.fireVolley(p, owner, p.x, p.y - 4);
+    if (combo === 'lotus+pitcher' && friendly.active && friendly.hp > 0
+      && Phaser.Math.Distance.Between(p.x, p.y, friendly.x, friendly.y) <= radius) {
+      friendly.heal(4);
+      f.healBloom(friendly.x, friendly.y, 20, 6, LIFE.water);
+    }
+  }
+
+  /**
+   * A Mushroom Colony volley out of (x,y): eight spores in a ring as ordinary projectiles —
+   * or, merged, as kit-flown spores carrying the combo (Hailstorm, Firecrackers, Spore Bloom),
+   * or sixteen spiralling off a Helicopter's blade tips (Spore Blender).
+   */
+  private fireVolley(p: Plant, owner: 'player' | 'npc', x: number, y: number): void {
+    const f = this.fxFor(owner);
+    const combo = p.combo;
+    const dmg = Math.max(1, Math.round(SHROOM_DMG * this.power(p)));
+    const blender = combo === 'helicopter+mushroom';
+    const count = blender ? SHROOM_COUNT * 2 : SHROOM_COUNT;
+    const turn = blender ? p.spin : p.age * 0.9;
+    const riders = combo === 'mushroom+frost-lily' ? { pierce: true, afflict: { chill: true } as Afflict, color: LIFE.ice }
+      : combo === 'mushroom+flaming-sprout' ? { pierce: false, afflict: { burn: true } as Afflict, blast: 36, color: LIFE.flame }
+      : combo === 'mushroom+lotus' ? { pierce: false, afflict: {} as Afflict, heal: 2, color: LIFE.lotus }
+      : null;
+    for (let i = 0; i < count; i++) {
+      const a = turn + (i / count) * Math.PI * 2;
+      const out = blender ? HELI_RADIUS * 0.8 : 18;
+      const sx = x + Math.cos(a) * out, sy = y + Math.sin(a) * out;
+      if (riders) {
+        this.bolts.push({
+          kind: 'spore', owner, x: sx, y: sy,
+          vx: Math.cos(a) * SHROOM_SPEED, vy: Math.sin(a) * SHROOM_SPEED,
+          damage: dmg, range: 520, hit: new Set(), from: p, ...riders,
+        });
+        continue;
+      }
+      // Spore Blender throws them off the spin, so they curve away with the blades' swing.
+      const sa = blender ? a + 0.5 : a;
+      const proj = new Projectile(this.api.scene, sx, sy, 'proj-life', dmg, owner === 'player');
+      proj.setTint(this.colFor(owner)(LIFE.shroom));
+      (proj as any).isPlantShot = true;
+      this.api.projectiles.add(proj);
+      proj.launch(Math.cos(sa) * SHROOM_SPEED, Math.sin(sa) * SHROOM_SPEED);
+    }
+    f.ring(x, y, 8, blender ? 70 : 46, riders ? riders.color : LIFE.shroom, 320, 4, 5);
+    f.spores(x, y - 2, 4, 26, 5, LIFE.pollen);
+    f.pollen(x, y - 2, 10, { speed: 110, size: 2.4, life: 420, rise: 8, depth: 5, color: LIFE.shroom });
+  }
+
+  /** One Frost Lily shard from (x,y) along `a`: pierces, slows, makes brittle (and burns, Thermal Shock). */
+  private fireFrostShard(p: Plant, owner: 'player' | 'npc', x: number, y: number, a: number): void {
+    const f = this.fxFor(owner);
+    this.bolts.push({
+      kind: 'frost', owner, x: x + Math.cos(a) * 12, y: y + Math.sin(a) * 12,
+      vx: Math.cos(a) * FROST_SPEED, vy: Math.sin(a) * FROST_SPEED,
+      damage: Math.max(1, Math.round(FROST_DMG * this.power(p))),
+      range: FROST_MAX_DIST, hit: new Set(), pierce: true, from: p,
+      afflict: { chill: true, frail: true, burn: p.combo === 'frost-lily+flaming-sprout' },
+    });
+    f.petalMuzzle(x, y, a, 0.7, 6, LIFE.frost);
+    f.pollen(x, y, 4, { angle: a, spread: 0.5, speed: 60, size: 2, life: 300, depth: 6, color: LIFE.ice });
+  }
+
+  /**
+   * Lay a garden status on a fighter: the Frost Lily's chill and brittleness, the sprout's burn,
+   * and stacks of the garden poison. Ticked and drawn by `tickAfflictions`.
+   */
+  private afflict(h: Fighter, a: Afflict): void {
+    const now = this.api.scene.time.now;
+    if (a.chill) h.lifeSlowUntil = Math.max(h.lifeSlowUntil, now + FROST_SLOW_MS);
+    if (a.frail) h.lifeFrailUntil = Math.max(h.lifeFrailUntil, now + FROST_FRAIL_MS);
+    if (a.burn) h.lifeBurnUntil = Math.max(h.lifeBurnUntil, now + SPROUT_BURN_MS * h.statusDurMult);
+    if (a.poison) {
+      h.lifePoisonStacks += a.poison;
+      h.lifePoisonUntil = now + POISON_LINGER_MS * h.statusDurMult;
     }
   }
 
@@ -2067,52 +2569,88 @@ export class LifeKit {
       n++;
       const healed = Math.min(PITCHER_HEAL, q.hitbox.maxHp - q.hitbox.hp);
       if (healed > 0) q.hitbox.hp += healed;
-      const fresh = time >= q.wateredUntil;
       q.wateredUntil = time + WATERED_MS;
       f.pollen(q.x, q.y - 16, 5, { speed: 40, size: 2.2, life: 420, rise: -14, depth: 5, color: LIFE.water });
-      if (fresh) this.api.showFloatingText(q.x, q.y - 44, healed > 0 ? `💧 +${healed}` : '💧 Watered', '#66ccff');
     }
     return n;
   }
 
+  private startSunLink(p: Plant, half: PlantHalf, victim: Fighter): void {
+    const owner = p.owner;
+    const f = this.fxFor(owner);
+    const headX = p.x, headY = p.y - 18;
+    half.accum = 0;
+    p.link = {
+      target: victim, elapsed: 0, power: this.power(p), tick: 0,
+      heatRate: p.combo === 'sunflower+flaming-sprout' ? 2 : 1,
+    };
+    // The head flares as the link strikes out.
+    f.flash(headX, headY, 22, 6);
+    f.ring(headX, headY, 6, 34, LIFE.sun, 300, 3, 6);
+    this.api.spawnHitFlash(victim.x, victim.y, this.colFor(owner)(LIFE.sun));
+  }
+
   /**
    * One frame of a solar link from (sx,sy): advance it, deal its ramping damage on 250ms
-   * ticks, and paint it. Returns true once the 3 seconds are up.
+   * ticks, and paint it. Returns true once the 3 seconds are up. A merged Sunflower's beam
+   * carries its combo: Toxic Ray poisons, Frostbeam chills, Solar Flare burns, Dawn Lotus heals.
    */
   private tickSolar(
-    link: SolarLink, sx: number, sy: number, delta: number, owner: 'player' | 'npc', source: object,
+    link: SolarLink, sx: number, sy: number, delta: number, owner: 'player' | 'npc', source: Plant,
   ): boolean {
     link.elapsed += delta;
     link.tick += delta;
-    const heat = Math.min(1, link.elapsed / SUN_LINK_MS);
+    const heat = Math.min(1, (link.elapsed * link.heatRate) / SUN_LINK_MS);
     const v = link.target;
+    const combo = source.combo;
+    const afflict: Afflict = combo === 'sunflower+nightcap' ? { poison: 1 }
+      : combo === 'sunflower+frost-lily' ? { chill: true, frail: true }
+      : combo === 'sunflower+flaming-sprout' ? { burn: true } : {};
     while (link.tick >= 250) {
       link.tick -= 250;
       const dps = SUN_DPS_START + (SUN_DPS_END - SUN_DPS_START) * heat;
       const dmg = Math.max(1, Math.round(dps * 0.25 * link.power));
       v.takeDamage(dmg, { source, sourceX: sx, sourceY: sy });
       if (owner === 'player') this.api.recordMasteryStat('plantDamage', dmg);
+      this.afflict(v, afflict);
+      if (combo === 'sunflower+lotus') {
+        const caster = this.casterFor(owner);
+        if (caster.active && caster.hp > 0) caster.heal(Math.max(1, Math.round(dmg * 0.3)));
+      }
       this.fxFor(owner).pollen(v.x, v.y, 3, {
         speed: 70, size: 2.2, life: 280, rise: 10, depth: 7,
-        color: heat > 0.6 ? LIFE.solar : LIFE.sun,
+        color: combo === 'sunflower+frost-lily' ? LIFE.frost
+          : combo === 'sunflower+nightcap' ? LIFE.night
+          : heat > 0.6 ? LIFE.solar : LIFE.sun,
       });
     }
     if (this.shotGfx) {
       LifeFx.drawSolarBeam(this.shotGfx, this.colFor(owner), sx, sy, v.x, v.y, heat, this.worldT);
+      // A merged beam is sleeved in its partner's colour, so Frostbeam reads blue, Toxic Ray violet.
+      const sleeve = combo === 'sunflower+frost-lily' ? LIFE.frost
+        : combo === 'sunflower+nightcap' ? LIFE.night
+        : combo === 'sunflower+lotus' ? LIFE.lotus : null;
+      if (sleeve !== null) {
+        this.shotGfx.lineStyle(7, this.colFor(owner)(sleeve), 0.28);
+        this.shotGfx.lineBetween(sx, sy, v.x, v.y);
+      }
     }
     return link.elapsed >= SUN_LINK_MS;
   }
 
-  private endSunLink(p: Plant): void {
+  private endSunLink(p: Plant, half: PlantHalf): void {
     p.link = null;
-    p.accum = 0;
+    half.accum = 0;
     // The spent head lets off a puff of scorched petals.
     this.fxFor(p.owner).petalShards(p.x, p.y - 18, 5, 90, 360, 5, LIFE.solar);
   }
 
   // ── Garden shots ────────────────────────────────────────────────────────────
 
-  /** Frost shards (piercing) and sprout fire, flown and collided here rather than in ArenaScene. */
+  /**
+   * Every kit-flown garden shot — frost shards, sprout fire, combo spores and Cycle of Life's
+   * pinecones — flown, collided and painted here rather than in ArenaScene.
+   */
   private updateBolts(delta: number): void {
     const g = this.shotGfx;
     const dt = delta / 1000;
@@ -2121,46 +2659,99 @@ export class LifeKit {
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const b = this.bolts[i];
       const f = this.fxFor(b.owner);
+      // Pinecones lean in toward their mark.
+      if (b.kind === 'pinecone' && b.homing && b.homing.active && b.homing.hp > 0) {
+        const want = Math.atan2(b.homing.y - b.y, b.homing.x - b.x);
+        const cur = Math.atan2(b.vy, b.vx);
+        const turn = Phaser.Math.Angle.Wrap(want - cur);
+        const na = cur + Phaser.Math.Clamp(turn, -PINECONE_TURN * dt, PINECONE_TURN * dt);
+        const sp = Math.hypot(b.vx, b.vy);
+        b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp;
+      }
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.range -= Math.hypot(b.vx, b.vy) * dt;
       if (b.range <= 0 || b.x < wb.left - 20 || b.x > wb.right + 20 || b.y < wb.top - 20 || b.y > wb.bottom + 20) {
-        f.petalShards(b.x, b.y, 3, 80, 260, 6, b.kind === 'frost' ? LIFE.ice : LIFE.ember);
+        f.petalShards(b.x, b.y, 3, 80, 260, 6, this.boltColor(b));
         this.bolts.splice(i, 1);
         continue;
       }
       let spent = false;
       for (const h of this.hostilesFor(b.owner)) {
         if (!h.active || h.hp <= 0 || b.hit.has(h)) continue;
-        if (Phaser.Math.Distance.Between(b.x, b.y, h.x, h.y) > 24) continue;
+        if (Phaser.Math.Distance.Between(b.x, b.y, h.x, h.y) > (b.kind === 'pinecone' ? 28 : 24)) continue;
         b.hit.add(h);
-        h.takeDamage(b.damage, { source: b.from ?? b, sourceX: b.x, sourceY: b.y });
-        if (b.owner === 'player') this.api.recordMasteryStat('plantDamage', b.damage);
+        const dmg = b.doubleVsFrail && now < h.lifeFrailUntil ? b.damage * 2 : b.damage;
+        h.takeDamage(dmg, { source: b.from ?? b, sourceX: b.x, sourceY: b.y });
+        if (b.owner === 'player') this.api.recordMasteryStat('plantDamage', dmg);
+        this.afflict(h, b.afflict);
+        this.api.spawnHitFlash(h.x, h.y, this.colFor(b.owner)(this.boltColor(b)));
+        if (b.heal) {
+          const caster = this.casterFor(b.owner);
+          if (caster.active && caster.hp > 0) caster.heal(b.heal);
+        }
+        if (b.blast) this.boltBlast(b, h);
+        if (b.kind === 'pinecone') this.splitPinecone(b);
         if (b.kind === 'frost') {
-          const wasBrittle = now < h.lifeFrailUntil;
-          h.lifeSlowUntil = Math.max(h.lifeSlowUntil, now + FROST_SLOW_MS);
-          h.lifeFrailUntil = Math.max(h.lifeFrailUntil, now + FROST_FRAIL_MS);
           f.ring(h.x, h.y, 6, 30, LIFE.frost, 300, 3, 7);
           f.petalShards(h.x, h.y, 4, 140, 320, 7, LIFE.ice);
-          this.api.spawnHitFlash(h.x, h.y, this.colFor(b.owner)(LIFE.frost));
-          if (!wasBrittle) this.api.showFloatingText(h.x, h.y - 30, '❄️ Brittle! +20% dmg', '#aaeeff');
-          // Pierces: keeps flying through.
         } else {
-          const wasBurning = now < h.lifeBurnUntil;
-          h.lifeBurnUntil = Math.max(h.lifeBurnUntil, now + SPROUT_BURN_MS);
           f.flash(b.x, b.y, 12, 7);
-          this.api.spawnHitFlash(h.x, h.y, this.colFor(b.owner)(LIFE.flame));
-          if (!wasBurning) this.api.showFloatingText(h.x, h.y - 30, '🔥 Burning!', '#ff8833');
-          spent = true;
-          break;
         }
+        if (!b.pierce) { spent = true; break; }
       }
       if (spent) { this.bolts.splice(i, 1); continue; }
       if (!g) continue;
       const a = Math.atan2(b.vy, b.vx);
-      if (b.kind === 'frost') LifeFx.drawIceShard(g, this.colFor(b.owner), b.x, b.y, a, this.worldT);
-      else LifeFx.drawFlameBolt(g, this.colFor(b.owner), b.x, b.y, a, this.worldT);
+      const col = this.colFor(b.owner);
+      if (b.kind === 'frost') LifeFx.drawIceShard(g, col, b.x, b.y, a, this.worldT);
+      else if (b.kind === 'flame') {
+        if (b.color === LIFE.ice) LifeFx.drawSteamBolt(g, col, b.x, b.y, a, this.worldT);
+        else LifeFx.drawFlameBolt(g, col, b.x, b.y, a, this.worldT);
+      } else if (b.kind === 'pinecone') LifeFx.drawPinecone(g, col, b.x, b.y, this.worldT * 9);
+      else LifeFx.drawSporeBolt(g, col, b.x, b.y, b.color ?? LIFE.shroom, this.worldT);
     }
+  }
+
+  private boltColor(b: PlantBolt): number {
+    if (b.color !== undefined) return b.color;
+    return b.kind === 'frost' ? LIFE.ice : b.kind === 'flame' ? LIFE.ember
+      : b.kind === 'pinecone' ? LIFE.bark : LIFE.shroom;
+  }
+
+  /** Firecrackers: a spore pops on impact, catching everyone close to the one it hit. */
+  private boltBlast(b: PlantBolt, struck: Fighter): void {
+    const r = splashOf(this.casterFor(b.owner), b.blast ?? 0);
+    const f = this.fxFor(b.owner);
+    f.flash(b.x, b.y, r * 0.6, 7);
+    f.ring(b.x, b.y, 4, r, LIFE.flame, 240, 3, 7);
+    for (const h of this.hostilesFor(b.owner)) {
+      if (h === struck || !h.active || h.hp <= 0) continue;
+      if (Phaser.Math.Distance.Between(b.x, b.y, h.x, h.y) > r) continue;
+      const dmg = Math.max(1, Math.round(b.damage * 0.5));
+      h.takeDamage(dmg, { source: b.from ?? b, sourceX: b.x, sourceY: b.y });
+      if (b.owner === 'player') this.api.recordMasteryStat('plantDamage', dmg);
+      this.afflict(h, { burn: true });
+    }
+  }
+
+  /** Cycle of Life's pinecone bursts on its mark into a ring of eight petals flying outward. */
+  private splitPinecone(b: PlantBolt): void {
+    const fromPlayer = b.owner === 'player';
+    for (let k = 0; k < PINECONE_PETALS; k++) {
+      const a = (k / PINECONE_PETALS) * Math.PI * 2;
+      // Spawned clear of the struck body, so the petals fan out rather than all hitting it again.
+      const sx = b.x + Math.cos(a) * 26, sy = b.y + Math.sin(a) * 26;
+      const proj = new Projectile(this.api.scene, sx, sy, 'proj-life', PINECONE_PETAL_DMG, fromPlayer);
+      (proj as any).isPlantShot = true;
+      this.api.projectiles.add(proj);
+      proj.launch(Math.cos(a) * 420, Math.sin(a) * 420);
+    }
+    const f = this.fxFor(b.owner);
+    f.flash(b.x, b.y, 26, 7);
+    f.petalShards(b.x, b.y, 10, 200, 460, 7, LIFE.bark);
+    f.ring(b.x, b.y, 6, 52, LIFE.leaf, 360, 4, 7);
+    this.api.scene.cameras.main.shake(120, 0.003);
   }
 
   /** Nightcap bombs on their arc; they burst into a poison pool where they land. */
@@ -2180,19 +2771,25 @@ export class LifeKit {
       }
       this.bombs.splice(i, 1);
       const f = this.fxFor(b.owner);
+      const combo = b.from.combo;
       const dmg = Math.max(1, Math.round(b.damage));
       for (const v of this.hostilesFor(b.owner)) {
         if (!v.active || v.hp <= 0) continue;
-        if (Phaser.Math.Distance.Between(b.x1, b.y1, v.x, v.y) > NIGHTCAP_IMPACT_RADIUS) continue;
+        if (Phaser.Math.Distance.Between(b.x1, b.y1, v.x, v.y) > splashOf(this.casterFor(b.owner), NIGHTCAP_IMPACT_RADIUS)) continue;
         v.takeDamage(dmg, { source: b.from, sourceX: b.x1, sourceY: b.y1 });
         if (b.owner === 'player') this.api.recordMasteryStat('plantDamage', dmg);
         this.api.spawnHitFlash(v.x, v.y, this.colFor(b.owner)(LIFE.night));
-        this.api.showFloatingText(v.x, v.y - 30, '🍄 Splat!', '#cc88ff');
       }
-      this.spawnSporePool(b.x1, b.y1, b.owner, time, NIGHTCAP_POOL_RADIUS, NIGHTCAP_POOL_MS);
-      f.ring(b.x1, b.y1, 6, NIGHTCAP_POOL_RADIUS + 6, LIFE.night, 340, 4, 4);
+      const radius = splashOf(this.casterFor(b.owner), NIGHTCAP_POOL_RADIUS * (combo === 'nightcap+frost-lily' ? 1.5 : 1));
+      const pool = this.spawnSporePool(b.x1, b.y1, b.owner, time, radius, NIGHTCAP_POOL_MS);
+      if (combo === 'nightcap+frost-lily') pool.chill = true;
+      if (combo === 'nightcap+flaming-sprout') pool.burn = true;
+      if (combo === 'nightcap+lotus') pool.healsOwner = true;
+      // Plague Colony: the bomb's landing throws a full volley.
+      if (combo === 'nightcap+mushroom' && b.from) this.fireVolley(b.from, b.owner, b.x1, b.y1);
+      f.ring(b.x1, b.y1, 6, radius + 6, LIFE.night, 340, 4, 4);
       f.spores(b.x1, b.y1, 4, 30, 5, LIFE.night);
-      f.petalShards(b.x1, b.y1, 6, 160, 360, 5, LIFE.night);
+      f.petalShards(b.x1, b.y1, 6, 160, 360, 5, combo === 'nightcap+flaming-sprout' ? LIFE.flame : LIFE.night);
     }
   }
 
@@ -2238,7 +2835,7 @@ export class LifeKit {
         let acc = (this.burnClock.get(f) ?? 0) + delta;
         while (acc >= 500) {
           acc -= 500;
-          f.takeDamage(BURN_TICK_DMG);
+          f.takeDamage(BURN_TICK_DMG, { dot: true });
         }
         this.burnClock.set(f, acc);
         if (g && f.alpha > 0.05) {
@@ -2263,7 +2860,7 @@ export class LifeKit {
             clk.acc -= 500;
             clk.bank += POISON_DPS_PER_STACK * f.lifePoisonStacks * 0.5;
             const whole = Math.floor(clk.bank);
-            if (whole > 0) { clk.bank -= whole; f.takeDamage(whole); }
+            if (whole > 0) { clk.bank -= whole; f.takeDamage(whole, { dot: true }); }
           }
           this.poisonClock.set(f, clk);
           if (g && f.alpha > 0.05) {
@@ -2312,10 +2909,13 @@ export class LifeKit {
     const dx = player.x - npc.x, dy = player.y - npc.y;
     const dist = Math.hypot(dx, dy) || 1;
     const ux = dx / dist, uy = dy / dist;
+    // Bramble grows its garden at the enemy's feet: a plant is somewhere to land on them.
+    const bramble = this.api.hasFocus('npc', 'life-bramble');
+    const out = bramble ? Phaser.Math.Clamp(dist - 45, 0, 260) : Math.min(90, dist * 0.3);
     const along = (k: number, side = 0) => ({ x: npc.x + ux * k - uy * side, y: npc.y + uy * k + ux * side });
 
     if (dist < 200 && !has('helicopter')) return { seed: 'helicopter', ...along(dist * 0.5) };
-    if (dist < 320 && !has('flaming-sprout')) return { seed: 'flaming-sprout', ...along(Math.min(110, dist * 0.4)) };
+    if (dist < 320 && !has('flaming-sprout')) return { seed: 'flaming-sprout', ...along(bramble ? out : Math.min(110, dist * 0.4)) };
 
     const attackers = list.filter((p) => p.type !== 'pitcher' && p.type !== 'lotus');
     if (attackers.length >= 2 && !has('pitcher')) {
@@ -2326,12 +2926,12 @@ export class LifeKit {
     if (npc.hp / npc.maxHp < 0.6 && !has('lotus')) return { seed: 'lotus', ...along(-40) };
 
     // The base garden is full: only the situational seeds above are worth replacing a plant for.
-    if (list.length >= MAX_PLANTS) return null;
+    if (list.length >= this.maxPlants('npc')) return null;
     const side = list.length % 2 === 0 ? 55 : -55;
     for (const seed of ['sunflower', 'frost-lily', 'nightcap', 'mushroom', 'lotus'] as SeedType[]) {
-      if (!has(seed)) return { seed, ...along(Math.min(90, dist * 0.3), side) };
+      if (!has(seed)) return { seed, ...along(out, bramble ? side * 0.5 : side) };
     }
-    return { seed: 'sunflower', ...along(Math.min(90, dist * 0.3), side) };
+    return { seed: 'sunflower', ...along(out, bramble ? side * 0.5 : side) };
   }
 
   /** The bot's nearest ripe Lotus orb, worth a short walk. */
@@ -2359,16 +2959,55 @@ export class LifeKit {
     return n >= 2;
   }
 
-  /** A bot plant that is half dead with the enemy on it — where Root Shield should go. */
-  npcShieldTarget(): { x: number; y: number } | null {
-    const player = this.api.player;
-    if (!player?.active) return null;
+  /**
+   * Where the bot should Vine Swing, owner-side. Two synergies, in order:
+   *  - Cover: hurt with the enemy close, swing into a plant away from them — the wall it puts
+   *    up then stands between the bot and its attacker.
+   *  - Bramble focus: any plant with the enemy beside it — the landing, the grind and the burst all hit.
+   *  - Rescue: a plant at half HP or less with the enemy on it — make it invincible and hold
+   *    the enemy outside the wall.
+   */
+  npcSwingTarget(): { x: number; y: number } | null {
+    const { player, npc } = this.api;
+    if (!player?.active || !npc?.active) return null;
+    const now = this.api.scene.time.now;
+    const enemyDist = Phaser.Math.Distance.Between(npc.x, npc.y, player.x, player.y);
+    if (npc.hp / npc.maxHp < 0.45 && enemyDist < 260) {
+      let best: Plant | null = null;
+      let bestScore = -Infinity;
+      for (const p of this.npcPlants) {
+        if (now < p.shieldUntil) continue;
+        const fromEnemy = Phaser.Math.Distance.Between(p.x, p.y, player.x, player.y);
+        const fromMe = Phaser.Math.Distance.Between(p.x, p.y, npc.x, npc.y);
+        if (fromEnemy < VINE_RADIUS + 40 || fromMe > 420) continue;
+        const score = fromEnemy - fromMe * 0.3;
+        if (score > bestScore) { bestScore = score; best = p; }
+      }
+      if (best) return { x: best.x, y: best.y };
+    }
+    if (this.api.hasFocus('npc', 'life-bramble')) {
+      const near = this.npcPlants.find((p) => now >= p.shieldUntil
+        && Phaser.Math.Distance.Between(p.x, p.y, player.x, player.y) <= VINE_RADIUS + 30);
+      if (near) return { x: near.x, y: near.y };
+    }
     for (const p of this.npcPlants) {
-      if (p.hitbox.hp / p.hitbox.maxHp > 0.5 || this.api.scene.time.now < p.shieldUntil) continue;
+      if (p.hitbox.hp / p.hitbox.maxHp > 0.5 || now < p.shieldUntil) continue;
       if (Phaser.Math.Distance.Between(p.x, p.y, player.x, player.y) > 260) continue;
       return { x: p.x, y: p.y };
     }
     return null;
+  }
+
+  /**
+   * Thrive! is worth casting: it fertilizes the whole garden, so three or more plants make it a
+   * mass surge, and two or more with the enemy close make it a shield.
+   */
+  npcThriveReady(): boolean {
+    const { player, npc } = this.api;
+    if (!player?.active || !npc?.active) return false;
+    const n = this.npcPlants.length;
+    if (n >= 3) return true;
+    return n >= 2 && Phaser.Math.Distance.Between(npc.x, npc.y, player.x, player.y) < 300;
   }
 
   // ── Life Mastery ────────────────────────────────────────────────────────────
@@ -2376,10 +3015,6 @@ export class LifeKit {
   /** 0–1 cooldown fill for the Reap HUD card. */
   getReapCooldownRatio(time: number): number {
     return Math.min(1, (time - this.reapLastCastAt) / REAP_COOLDOWN_MS);
-  }
-
-  private hasReapBuff(type: SeedType): boolean {
-    return this.api.masteryActive && this.api.scene.time.now < (this.reapBuffs.get(type) ?? 0);
   }
 
   /** The ability slot Reap is bound over this match, or null. */
@@ -2390,86 +3025,110 @@ export class LifeKit {
     return null;
   }
 
+  /**
+   * Reap: harvest the plant under the cursor (nearest otherwise). Its remaining HP is yours,
+   * and the plant itself is strapped to your back, still fighting — for 20s, +10s per
+   * fertilizer star and +10s if it was freshly fertilized, a minute at most. A second reap
+   * replaces the plant you are carrying.
+   */
   private tryCastReap(time: number, mouseX: number, mouseY: number): void {
     if (time - this.reapLastCastAt < REAP_COOLDOWN_MS) return;
     const list = this.playerPlants;
     const player = this.api.player;
-    if (list.length === 0) {
-      this.api.showFloatingText(player.x, player.y - 40, '🌱 No plants!', '#aaaa88');
-      return;
-    }
+    if (list.length === 0) return;
 
     const target = this.pickPlant(list, mouseX, mouseY);
     if (!target) return;
 
-    // A better-fed plant gives a longer gift: 20s bare, +10s per perma-fertilizer star and +10s
-    // if Fertilize's surge was still on it — a full minute from a fully fed plant.
     const fed = target.permStacks + (this.isFertilized(target) ? 1 : 0);
-    const dur = Math.min(REAP_BUFF_MAX_MS, REAP_BUFF_BASE_MS + REAP_BUFF_PER_STACK_MS * fed);
+    const dur = Math.min(REAP_STRAP_MAX_MS, REAP_STRAP_BASE_MS + REAP_STRAP_PER_STACK_MS * fed);
     this.reapLastCastAt = time;
-    this.reapBuffs.set(target.type, time + dur);
-    if (target.type === 'lotus') { this.crownReady = true; this.crownAccum = 0; }
-    if (target.type === 'flaming-sprout') { this.rapidStacks = 0; this.rapidLastAt = 0; }
+
+    const gain = Math.max(0, Math.round(target.hitbox.hp));
+    if (gain > 0) player.heal(gain);
 
     const def = SEED_BY_ID.get(target.type)!;
-    // The plant is torn up and its essence hauled back down a vine into you.
-    this.pfx.wilt(target.x, target.y, 26);
+    // Pulled up by the roots and hauled in on a vine; it lands on your back.
     this.pfx.petalShards(target.x, target.y, 10, 210, 520, 6, def.color);
     this.pfx.vineLash(target.x, target.y, player.x, player.y, def.color, 7);
     this.pfx.ring(target.x, target.y, 8, 62, def.color, 460, 5, 5);
-    this.pfx.pollen(player.x, player.y, 12, { speed: 60, size: 3, life: 700, rise: 34, depth: 6, color: def.color });
+    this.pfx.healBloom(player.x, player.y, 34, 6);
     this.playerAvatar?.play('sweep', Math.atan2(target.y - player.y, target.x - player.x));
 
-    const labels: Record<SeedType, string> = {
-      'sunflower': '☀️ Solar Beam — right-click!',
-      'nightcap': '🍄 Toxic Petals!',
-      'helicopter': '🌀 Rotor Blades!',
-      'mushroom': '🍄 +2 Petals!',
-      'frost-lily': '❄️ Frost Petals!',
-      'flaming-sprout': '🔥 Rapid Fire!',
-      'lotus': '🪷 Lotus Crown!',
-      'pitcher': '💧 Watering Can!',
-    };
-    this.api.showFloatingText(target.x, target.y - 44,
-      `💀 Reaped! ${labels[target.type]} (${Math.round(dur / 1000)}s)`, '#ffdd66');
+    // Cycle of Life (Q+): a reaped plant pays out during Thrive! exactly as if it had died.
+    this.onPlantLost(target, 'player');
 
-    // Cycle of Life (Q+): a reaped plant pays back 20 HP while Thrive! links it,
-    // exactly as if it had died.
-    if (time < this.thriveUntil && this.api.hasUpgrade('q')) {
-      player.heal(20);
-      this.api.showFloatingText(player.x, player.y - 34, '♻️ +20', '#88ffaa');
-    }
-
-    if (this.dragging === target) this.dragging = null;
     const idx = list.indexOf(target);
-    this.destroyPlant(target);
     if (idx !== -1) list.splice(idx, 1);
     this.rescaleAll(list);
+
+    if (this.strapped) {
+      this.pfx.wilt(this.strapped.plant.x, this.strapped.plant.y, 18);
+      this.destroyPlant(this.strapped.plant);
+    }
+    // Off the field: nothing can chase or shoot it, and its HP is spent — it is yours now.
+    const body = target.hitbox.body as Phaser.Physics.Arcade.Body | null;
+    if (body) body.enable = false;
+    target.shieldUntil = 0;
+    target.shieldThorny = false;
+    target.living = false;
+    this.strapped = { plant: target, until: time + dur, total: dur };
   }
 
-  /** Sunflower essence: right-click links you to whoever is nearest the cursor. */
-  private tryCastSolar(mouseX: number, mouseY: number): void {
-    const now = this.api.scene.time.now;
+  /**
+   * The reaped plant riding on the player's back: it keeps its seed behaviour — shooting,
+   * linking, spinning, watering, ripening orbs right where you stand — and is drawn strapped on
+   * with a vine harness until its time runs out.
+   */
+  private updateStrapped(time: number, delta: number): void {
+    const s = this.strapped;
+    if (!s) return;
     const player = this.api.player;
-    if (this.solar) return;
-    if (now < this.solarReadyAt) {
-      const left = Math.ceil((this.solarReadyAt - now) / 1000);
-      this.api.showFloatingText(player.x, player.y - 40, `☀️ ${left}s`, '#aa9955');
+    const p = s.plant;
+    if (!player?.active || !this.api.isPlayerLife() || time >= s.until) {
+      this.pfx.wilt(p.x, p.y, 20);
+      this.pfx.petalShards(p.x, p.y, 6, 120, 360, 5, SEED_BY_ID.get(p.type)!.color);
+      this.destroyPlant(p);
+      this.strapped = null;
       return;
     }
-    const hostiles = this.hostilesFor('player').filter((h) => h.active && h.hp > 0
-      && Phaser.Math.Distance.Between(player.x, player.y, h.x, h.y) <= SUN_RANGE + 40);
-    const target = this.nearestHostile(mouseX, mouseY, hostiles, Infinity);
-    if (!target) {
-      this.api.showFloatingText(player.x, player.y - 40, '☀️ Nothing in reach', '#aa9955');
-      return;
+    // Riding behind the shoulders, opposite to where you are aiming.
+    const aim = Math.atan2((this.lastMouseY || player.y) - player.y, (this.lastMouseX || player.x + 1) - player.x);
+    const back = aim + Math.PI;
+    p.x = player.x + Math.cos(back) * STRAP_BACK_DIST;
+    p.y = player.y - 8 + Math.sin(back) * STRAP_BACK_DIST * 0.5;
+    p.age += delta / 1000;
+    p.hitbox.hp = p.hitbox.maxHp;
+    p.art.setVisible(player.alpha > 0.05 && !player.forceInvisible);
+    p.hud.setVisible(p.art.visible);
+    const hostiles = this.hostilesFor('player').filter((e) => e.active && e.hp > 0);
+    const watched = this.nearestHostile(p.x, p.y, hostiles, 700);
+    if (watched) p.aim = Math.atan2(watched.y - p.y, watched.x - p.x);
+
+    this.paintPlant(p, 'player', time, { ratio: (s.until - time) / s.total });
+    if (this.shotGfx && p.art.visible) this.paintStrap(this.shotGfx, player.x, player.y, back);
+    for (const half of p.halves) this.tickPlantBehaviour(p, half, 'player', player, hostiles, time, delta);
+  }
+
+  /** The harness: two leafy vine straps crossing the chest from the plant on your back. */
+  private paintStrap(g: Phaser.GameObjects.Graphics, x: number, y: number, back: number): void {
+    const c = this.pcol;
+    const fx = Math.cos(back + Math.PI), fy = Math.sin(back + Math.PI);
+    const sx = -fy, sy = fx;
+    for (const side of [-1, 1]) {
+      const ax = x + sx * 11 * side - fx * 4, ay = y - 10 + sy * 6 * side;
+      const bx = x - sx * 9 * side + fx * 6, by = y + 8 - sy * 4 * side;
+      g.lineStyle(3.2, c(LIFE.deep), 0.95);
+      g.lineBetween(ax, ay, bx, by);
+      g.lineStyle(1.4, c(LIFE.lime), 0.9);
+      g.lineBetween(ax, ay, bx, by);
+      g.fillStyle(c(LIFE.leaf), 0.95);
+      g.fillEllipse((ax + bx) / 2 + 2, (ay + by) / 2, 6, 3);
     }
-    this.solar = { target, elapsed: 0, power: 1, tick: 0 };
-    this.solarReadyAt = now + SUN_LINK_MS + SOLAR_RECHARGE_MS;
-    this.pfx.flash(player.x, player.y, 26, 6);
-    this.pfx.ring(player.x, player.y, 8, 40, LIFE.sun, 320, 3, 6);
-    this.playerAvatar?.play('punch', Math.atan2(target.y - player.y, target.x - player.x), 3000);
-    this.api.showFloatingText(target.x, target.y - 34, '☀️ Solar Beam!', '#ffcc33');
+    g.fillStyle(c(LIFE.blossom), 0.95);
+    g.fillCircle(x + fx * 4, y, 2.4);
+    g.fillStyle(c(LIFE.pollen), 1);
+    g.fillCircle(x + fx * 4, y, 1);
   }
 
   /** Thorn Thrash: the struck plant sprays thorns in random directions. */
@@ -2486,17 +3145,12 @@ export class LifeKit {
     this.pfx.thornSpray(p.x, p.y, 9, 6);
     this.pfx.ring(p.x, p.y, 8, 46, LIFE.leaf, 340, 4, 5);
     this.api.spawnHitFlash(p.x, p.y, this.pcol(LIFE.thorn));
-    this.api.showFloatingText(p.x, p.y - 44, '🌵 Thorn Thrash!', '#aacc66');
   }
 
-  /**
-   * Tag this frame's freshly fired click petals so Thorn Thrash and the petal reap buffs can
-   * recognise them, and enrol them for Frost Lily essence's one wall bounce.
-   */
+  /** Tag this frame's freshly fired click petals so Thorn Thrash can recognise them. */
   onPetalShotgunFired(): void {
     if (!this.api.masteryActive) return;
     const player = this.api.player;
-    const bouncy = this.hasReapBuff('frost-lily');
     for (const go of this.api.projectiles.getChildren() as Projectile[]) {
       if (!go.active || !go.isFromPlayer) continue;
       const rec = go as any;
@@ -2506,173 +3160,30 @@ export class LifeKit {
       // excluded above, so anything this close is a just-fired petal.
       if (Phaser.Math.Distance.Between(go.x, go.y, player.x, player.y) > 50) continue;
       rec.isPetal = true;
-      if (bouncy) this.bouncyPetals.add(go);
     }
   }
 
   /** Called from ArenaScene's on-hit pipeline for every player projectile that lands. */
-  onPlayerProjectileHit(proj: Projectile, target: Fighter, damageDealt: number): void {
+  onPlayerProjectileHit(proj: Projectile, _target: Fighter, damageDealt: number): void {
     if ((proj as any).isPlantShot) this.api.recordMasteryStat('plantDamage', damageDealt);
+    this.onPetalLanded('player', proj);
     // Every petal that lands bursts apart, whatever else it does.
     this.pfx.petalShards(proj.x, proj.y, 5, 150, 380, 7,
       (proj as any).isSakura ? LIFE.rose : LIFE.leaf);
-    if (!this.api.masteryActive || !(proj as any).isPetal) return;
-    const now = this.api.scene.time.now;
-    // Nightcap essence: one more rung on an uncapped poison ladder.
-    if (this.hasReapBuff('nightcap')) {
-      target.lifePoisonStacks += 1;
-      target.lifePoisonUntil = now + POISON_LINGER_MS;
-      this.pfx.spores(target.x, target.y, 1, 16, 6, LIFE.night);
-      if (target.lifePoisonStacks % 5 === 0) {
-        this.api.showFloatingText(target.x, target.y - 30, `🍄 Poison x${target.lifePoisonStacks}`, '#cc88ff');
-      }
-    }
-    // Frost Lily essence: petals chill (no brittleness — that stays the lily's).
-    if (this.hasReapBuff('frost-lily')) {
-      const fresh = now >= target.lifeSlowUntil;
-      target.lifeSlowUntil = Math.max(target.lifeSlowUntil, now + 1500);
-      this.pfx.petalShards(target.x, target.y, 3, 120, 260, 7, LIFE.ice);
-      if (fresh) this.api.showFloatingText(target.x, target.y - 30, '❄️ Chilled', '#aaeeff');
-    }
-  }
-
-  /** Per-frame upkeep for every reap buff that lives on the caster. */
-  private tickReapBuffs(time: number, delta: number): void {
-    const player = this.api.player;
-    if (!player || !this.api.isPlayerLife()) return;
-    const g = this.shotGfx;
-    const hostiles = () => this.hostilesFor('player').filter((h) => h.active && h.hp > 0);
-
-    // Sunflower: the caster's own solar link.
-    if (this.solar) {
-      const v = this.solar.target;
-      if (!v.active || v.hp <= 0 || !player.active
-        || Phaser.Math.Distance.Between(player.x, player.y, v.x, v.y) > SUN_BREAK_RANGE + 40) {
-        this.solar = null;
-      } else if (this.tickSolar(this.solar, player.x, player.y - 6, delta, 'player', player)) {
-        this.solar = null;
-        this.pfx.petalShards(player.x, player.y, 5, 90, 360, 5, LIFE.solar);
-      }
-    }
-
-    // Helicopter: rotor blades round the caster.
-    if (this.hasReapBuff('helicopter') && player.active) {
-      this.rotorSpin += (delta / 1000) * 8;
-      if (g) LifeFx.drawGrassRotor(g, this.pcol, player.x, player.y, REAP_ROTOR_RADIUS, this.rotorSpin, 0.9);
-      this.rotorAccum += delta;
-      while (this.rotorAccum >= HELI_TICK_MS) {
-        this.rotorAccum -= HELI_TICK_MS;
-        for (const h of hostiles()) {
-          if (Phaser.Math.Distance.Between(player.x, player.y, h.x, h.y) > REAP_ROTOR_RADIUS + 14) continue;
-          h.takeDamage(REAP_ROTOR_TICK_DMG, { source: player, sourceX: player.x, sourceY: player.y });
-          this.pfx.petalShards(h.x, h.y, 2, 140, 240, 6, LIFE.heli);
-        }
-      }
-    } else {
-      this.rotorAccum = 0;
-    }
-
-    // Helicopter: stubby petals drop after a few steps.
-    for (let i = this.stubbyPetals.length - 1; i >= 0; i--) {
-      const s = this.stubbyPetals[i];
-      if (!s.proj.active) { this.stubbyPetals.splice(i, 1); continue; }
-      if (Phaser.Math.Distance.Between(s.x, s.y, s.proj.x, s.proj.y) < STUBBY_PETAL_RANGE) continue;
-      this.pfx.petalShards(s.proj.x, s.proj.y, 3, 60, 300, 5, LIFE.heli);
-      (s.proj.body as Phaser.Physics.Arcade.Body | null)?.stop();
-      s.proj.setActive(false).setVisible(false);
-      this.stubbyPetals.splice(i, 1);
-    }
-
-    // Frost Lily: petals bank off the arena wall once.
-    const wb = this.api.scene.physics.world.bounds;
-    for (const proj of this.bouncyPetals) {
-      const body = proj.body as Phaser.Physics.Arcade.Body | null;
-      if (!proj.active || !body) { this.bouncyPetals.delete(proj); continue; }
-      let bounced = false;
-      if (proj.x < wb.left) { proj.x = wb.left; body.velocity.x = Math.abs(body.velocity.x); bounced = true; }
-      else if (proj.x > wb.right) { proj.x = wb.right; body.velocity.x = -Math.abs(body.velocity.x); bounced = true; }
-      if (proj.y < wb.top) { proj.y = wb.top; body.velocity.y = Math.abs(body.velocity.y); bounced = true; }
-      else if (proj.y > wb.bottom) { proj.y = wb.bottom; body.velocity.y = -Math.abs(body.velocity.y); bounced = true; }
-      if (bounced) {
-        this.bouncyPetals.delete(proj);
-        this.pfx.ring(proj.x, proj.y, 3, 18, LIFE.frost, 220, 2, 6);
-      }
-    }
-
-    // Flaming Sprout: the chain falls apart if you stop clicking.
-    if (this.rapidStacks > 0 && time - this.rapidLastAt > RAPID_RESET_MS) this.rapidStacks = 0;
-    if (g && this.rapidStacks > 0 && this.hasReapBuff('flaming-sprout') && player.alpha > 0.05) {
-      const k = Math.min(1, (this.rapidStacks * RAPID_STEP) / RAPID_MAX);
-      for (let i = 0; i < 3 + Math.round(k * 5); i++) {
-        const p = (this.worldT * 1.8 + i * 0.17) % 1;
-        g.fillStyle(this.pcol(i % 2 ? LIFE.ember : LIFE.flame), 0.8 * (1 - p));
-        g.fillCircle(player.x + Math.sin(this.worldT * 4 + i * 1.9) * 16, player.y + 8 - p * 30, 2.4 * (1 - p * 0.5));
-      }
-    }
-
-    // Lotus: a lotus grows on your head; the next dash spends it on regen and stride.
-    const dodging = this.api.isDodging;
-    if (this.hasReapBuff('lotus')) {
-      if (!this.crownReady) {
-        this.crownAccum += delta;
-        if (this.crownAccum >= CROWN_GROW_MS) {
-          this.crownAccum = 0;
-          this.crownReady = true;
-          this.pfx.bloomBurst(player.x, player.y - 30, 18, 6, 6);
-        }
-      } else if (dodging && !this.wasDodging) {
-        this.crownReady = false;
-        this.crownAccum = 0;
-        this.crownUntil = time + CROWN_REGEN_MS;
-        this.crownRegenAccum = 0;
-        this.pfx.petalShards(player.x, player.y - 30, 8, 160, 480, 6, LIFE.lotus);
-        this.pfx.healBloom(player.x, player.y, 30, 6, LIFE.pollen);
-        this.api.showFloatingText(player.x, player.y - 40, '🪷 Bloom! +regen +25% speed', '#ffaadd');
-      }
-      if (this.crownReady && g && player.alpha > 0.05) {
-        LifeFx.drawLotusCrown(g, this.pcol, player.x, player.y - 32, this.worldT);
-      }
-    } else {
-      this.crownReady = false;
-      this.crownAccum = 0;
-    }
-    this.wasDodging = dodging;
-    if (time < this.crownUntil && player.active) {
-      this.crownRegenAccum += delta;
-      const per = 1000 / CROWN_REGEN_PER_SEC;
-      while (this.crownRegenAccum >= per) {
-        this.crownRegenAccum -= per;
-        player.heal(1);
-      }
-      if (g && player.alpha > 0.05) {
-        const p = (this.worldT * 1.2) % 1;
-        g.fillStyle(this.pcol(LIFE.lotus), 0.6 * (1 - p));
-        g.fillCircle(player.x + Math.sin(this.worldT * 3) * 10, player.y + 6 - p * 26, 2.6);
-      }
-    }
-
-    // Pitcher: the watering can.
-    if (this.hasReapBuff('pitcher') && player.active) {
-      this.canAccum += delta;
-      if (this.canAccum >= CAN_INTERVAL_MS) {
-        this.canAccum = 0;
-        this.waterAround(player.x, player.y, CAN_RADIUS, 'player', null, time);
-      }
-    } else {
-      this.canAccum = 0;
-    }
   }
 
   // ── Spore pools (Nightcap) ──────────────────────────────────────────────────
 
   private spawnSporePool(
     x: number, y: number, owner: 'player' | 'npc', time: number, radius = 34, lifeMs = 2000,
-  ): void {
-    this.puddles.push({
+  ): PoisonPuddle {
+    const pool: PoisonPuddle = {
       x, y, radius, expiresAt: time + lifeMs, lifeMs, tickAccum: 0, owner,
       seed: Math.random() * Math.PI * 2,
-    });
+    };
+    this.puddles.push(pool);
     this.fxFor(owner).spores(x, y, 2, 24, 2, LIFE.night);
+    return pool;
   }
 
   private updatePuddles(time: number, delta: number): void {
@@ -2690,6 +3201,12 @@ export class LifeKit {
       const life = (pd.expiresAt - time) / pd.lifeMs;
       const alpha = Math.min(1, Math.min((1 - life) * 5, life * 3));
       LifeFx.drawSporePool(this.puddleGfx, this.colFor(pd.owner), pd.x, pd.y, pd.radius, this.worldT, alpha, pd.seed);
+      // Combo pools wear their rider: a rime edge (Frozen Bog), embers (Napalm), a lotus sheen (Night Bloom).
+      const rider = pd.chill ? LIFE.frost : pd.burn ? LIFE.flame : pd.healsOwner ? LIFE.lotus : null;
+      if (rider !== null) {
+        this.puddleGfx.lineStyle(2.5, this.colFor(pd.owner)(rider), 0.6 * alpha);
+        this.puddleGfx.strokeCircle(pd.x, pd.y, pd.radius * (0.92 + Math.sin(this.worldT * 3 + pd.seed) * 0.04));
+      }
 
       pd.tickAccum += delta;
       if (pd.tickAccum < 250) continue;
@@ -2698,12 +3215,21 @@ export class LifeKit {
       for (const h of this.hostilesFor(pd.owner)) {
         if (!h.active || h.hp <= 0) continue;
         if (Phaser.Math.Distance.Between(pd.x, pd.y, h.x, h.y) > pd.radius) continue;
-        h.takeDamage(2, { source: pd, sourceX: pd.x, sourceY: pd.y });
+        h.takeDamage(2, { source: pd, sourceX: pd.x, sourceY: pd.y, dot: true });
         if (pd.owner === 'player') this.api.recordMasteryStat('plantDamage', 2);
         // Standing in the cap also leaves a lingering toxic DOT.
-        h.toxicUntil = Math.max(h.toxicUntil, time + 3000);
+        h.toxicUntil = Math.max(h.toxicUntil, time + 3000 * h.statusDurMult);
         h.toxicDps = Math.max(h.toxicDps, 4);
+        this.afflict(h, { chill: pd.chill, burn: pd.burn });
         this.fxFor(pd.owner).spores(h.x, h.y, 1, 16, 5, LIFE.night);
+      }
+      // Night Bloom: the pool mends its owner (5 HP/s on the 250ms tick).
+      if (pd.healsOwner) {
+        const caster = this.casterFor(pd.owner);
+        if (caster?.active && caster.hp > 0
+          && Phaser.Math.Distance.Between(pd.x, pd.y, caster.x, caster.y) <= pd.radius) {
+          caster.heal(1.25);
+        }
       }
     }
   }
@@ -2772,7 +3298,6 @@ export class LifeKit {
       theirs.splice(i, 1);
       p.owner = caster;
       p.link = null;
-      p.targetX = p.x; p.targetY = p.y;
       mine.push(p);
       moved = true;
     }

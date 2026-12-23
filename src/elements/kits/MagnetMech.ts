@@ -7,7 +7,7 @@ import {
 /**
  * Mecha Massacre — the magnet's scrap mech.
  *
- * A port of Earth's Titan Form (still in EarthKit behind `LEGACY_GOLEM_Q`): the pilot vanishes
+ * A port of Earth's Titan Form (Earth's Q again since 2026-12, in EarthTitan.ts): the pilot vanishes
  * into a machine far bigger than the arena, so only its cockpit (hanging over one edge) and its
  * two arms (running down the sides) ever fit on screen. Same five keys, same numbers, re-themed
  * as hydraulics, rails and a visor cannon in blue-black scrap plate.
@@ -127,7 +127,9 @@ export interface MechApi {
   readonly fx: MagnetFx;
   /** Everyone this mech may hurt right now. */
   targets(): Fighter[];
-  hit(t: Fighter, dmg: number): void;
+  hit(t: Fighter, dmg: number, dot?: boolean): void;
+  /** A blast radius as the pilot's splash charms make it. */
+  splash(r: number): number;
   stun(t: Fighter, ms: number): void;
   /** Hold `t` at this velocity for `ms` (the kit owns shoves). */
   push(t: Fighter, vx: number, vy: number, ms: number): void;
@@ -375,6 +377,7 @@ export class MagnetMech {
   }
 
   private fireRocket(sx: number, sy: number, lx: number, ly: number, at: number, ms: number, dmg: number, radius: number, fromSky: boolean): void {
+    radius = this.api.splash(radius);
     this.rockets.push({ sx, sy, lx, ly, startAt: at, landAt: at + ms, dmg, radius, fromSky });
   }
 
@@ -520,7 +523,7 @@ export class MagnetMech {
 
   /** The smash ring for this arm: a Slammer's mace reaches a little wider. */
   private smashRadius(arm: MechArm): number {
-    return arm.kind === 'slammer' ? Math.round(this.stats.smashRadius * SLAMMER_RADIUS_MULT) : this.stats.smashRadius;
+    return this.api.splash(arm.kind === 'slammer' ? Math.round(this.stats.smashRadius * SLAMMER_RADIUS_MULT) : this.stats.smashRadius);
   }
 
   private smashImpact(arm: MechArm): void {
@@ -602,6 +605,7 @@ export class MagnetMech {
   }
 
   private spawnDebris(sx: number, sy: number, lx: number, ly: number, ms: number, dmg: number, radius: number, size: number): void {
+    radius = this.api.splash(radius);
     const now = this.api.scene.time.now;
     // Junk kicked up off the floor arcs; junk already falling out of the sky comes straight
     // down — an arc would park it off-screen for most of the flight.
@@ -753,7 +757,7 @@ export class MagnetMech {
         this.slagAccum = 0;
         for (const t of this.api.targets()) {
           if (!this.slag.some(s => Phaser.Math.Distance.Between(t.x, t.y, s.x, s.y) <= s.r)) continue;
-          this.api.hit(t, this.stats.slagTickDamage);
+          this.api.hit(t, this.stats.slagTickDamage, true);
         }
       }
     }
@@ -765,9 +769,9 @@ export class MagnetMech {
       const x = Phaser.Math.Between(PAD + 30, W - PAD - 30);
       const y = Phaser.Math.Between(PAD + 40, H - PAD - 30);
       this.api.shake(220, 0.022);
-      this.api.fx.boom(x, y, 92, { color: MAGNET.amber, depth: 7 });
+      this.api.fx.boom(x, y, this.api.splash(92), { color: MAGNET.amber, depth: 7 });
       for (const t of this.api.targets()) {
-        if (Phaser.Math.Distance.Between(x, y, t.x, t.y) > this.stats.blastRadius) continue;
+        if (Phaser.Math.Distance.Between(x, y, t.x, t.y) > this.api.splash(this.stats.blastRadius)) continue;
         this.api.hit(t, this.stats.blastDamage);
       }
       this.slag.push({ x, y, r: 46, until: time + 9000, seed: Math.random() * 10 });

@@ -61,6 +61,9 @@ export interface HuskWorld {
   /** Apply possession buffs and bind rider ⇄ host. */
   possess(rider: Husk, victim: Husk): void;
 
+  /** Island journeys: which way round the walls. A zero vector means stand and hack at what's in the way. */
+  steer?(husk: Husk, tx: number, ty: number): { x: number; y: number } | null;
+
   // ── The boss half ────────────────────────────────────────────────
   // Only InvasionKit raises bosses, so every one of these is optional and the
   // other six HuskWorld implementers can ignore them entirely.
@@ -372,7 +375,7 @@ export class Husk extends Fighter {
   }
 
   private get moveSpeed(): number {
-    let spd = this.speed * this.walkSpeedMult * this.purgeSpeedMult * this.effectSpeedMult * this.despressSlowMult() * this.overRadiatedSpeedMult() * this.devotionSlowMult() * this.woodSlowMult() * this.pressureSlowMult() * this.astraSlowMult() * this.emotionSlowMult() * this.airWindedSpeedMult() * this.inkFlatSlowMult() * this.stringSlowMult() * this.soundDissonanceSlowMult() * this.premoveSlowMult() * this.goldSpeedMult * this.magnetSlowMult * this.tempestSlowMult * this.dreamSlowMult * this.paintSlowMult * this.snowSlowMult * this.giftSpeedMult * this.leatherSlowMult * this.gooSlowMult * this.savorSlowMult * this.authoritySlowMult * this.amberSlowMult * this.corrosionSlowMult * this.eclipseSlowMult * this.copperSlowMult * this.codeSlowMult * this.mercurySlowMult * this.sugarSlowMult * this.forsakeSlowMult * this.adrenalineSlowMult * this.alkalineSlowMult * this.atomSlowMult * this.timeSlowMult;
+    let spd = this.speed * this.walkSpeedMult * this.purgeSpeedMult * this.effectSpeedMult * this.despressSlowMult() * this.overRadiatedSpeedMult() * this.devotionSlowMult() * this.pressureSlowMult() * this.astraSlowMult() * this.emotionSlowMult() * this.airWindedSpeedMult() * this.inkFlatSlowMult() * this.stringSlowMult() * this.soundDissonanceSlowMult() * this.premoveSlowMult() * this.goldSpeedMult * this.magnetSlowMult * this.tempestSlowMult * this.dreamSlowMult * this.paintSlowMult * this.snowSlowMult * this.giftSpeedMult * this.leatherSlowMult * this.gooSlowMult * this.savorSlowMult * this.authoritySlowMult * this.amberSlowMult * this.corrosionSlowMult * this.eclipseSlowMult * this.copperSlowMult * this.voltSlowMult * this.codeSlowMult * this.mercurySlowMult * this.forsakeSlowMult * this.adrenalineSlowMult * this.alkalineSlowMult * this.atomSlowMult * this.timeSlowMult * this.gravitySlowMult * this.depthsSlowMult * this.fearSlowMult * this.shadowSlowMult;
     if (this.frostStacks > 0) spd *= Math.max(0.2, 1 - this.frostStacks * 0.1);
     return spd;
   }
@@ -384,6 +387,8 @@ export class Husk extends Fighter {
     const dy = target.y - this.y;
     const dist = Math.hypot(dx, dy) || 1;
     const spd = this.moveSpeed * speedScale * sign;
+    const way = sign > 0 ? this.world?.steer?.(this, target.x, target.y) : null;
+    if (way) { body.setVelocity(way.x * spd, way.y * spd); return; }
     body.setVelocity((dx / dist) * spd, (dy / dist) * spd);
   }
 

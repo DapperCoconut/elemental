@@ -65,6 +65,8 @@ export interface KitArenaApi {
   skinId(owner: Owner): string | null;
   /** Shop upgrade owned for this kit's element (`click` / `e` / `r` / `f` / `q`). */
   hasUpgrade(owner: Owner, slot: string): boolean;
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: Owner, focusId: string): boolean;
   /** The ability id the player's mastery binds over this slot, or null. */
   masteryBind(slot: string): string | null;
   buildPlayerContext(x: number, y: number): CastContext;

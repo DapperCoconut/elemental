@@ -325,7 +325,7 @@ const cornetto: ItemScriptFactory = (ctx) => {
 
 export const BRASS_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_MOUTHPIECE, name: 'Herald\'s Mouthpiece', emoji: '📯', kind: 'charm', price: 440, isle: ISLE,
+    id: CHARM_MOUTHPIECE, name: 'Herald\'s Mouthpiece', emoji: '📯', kind: 'item', price: 440, isle: ISLE,
     flavor: 'A silver-plated mouthpiece from one of Clarion\'s long trumpets, the rim worn to the brass by forty Hours.',
     script: CHARM_MOUTHPIECE,
     scriptText: [
@@ -334,7 +334,7 @@ export const BRASS_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_METRONOME, name: 'Metronome Pin', emoji: '⏱️', kind: 'charm', price: 640, isle: ISLE,
+    id: CHARM_METRONOME, name: 'Metronome Pin', emoji: '⏱️', kind: 'item', price: 640, isle: ISLE,
     flavor: 'A brass metronome the size of a thimble, worn at the collar by drill-masters. It never once lost time.',
     script: CHARM_METRONOME,
     scriptText: [
@@ -343,7 +343,7 @@ export const BRASS_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_DRUM, name: 'Bass Drum Badge', emoji: '🥁', kind: 'charm', price: 860, isle: ISLE,
+    id: CHARM_DRUM, name: 'Bass Drum Badge', emoji: '🥁', kind: 'item', price: 860, isle: ISLE,
     flavor: 'An enamelled badge of the big drum, given to bass drummers who have marched a thousand Hours. Strut has none.',
     effect: { damageTakenMult: 0.97 },
     script: CHARM_DRUM,
@@ -353,7 +353,7 @@ export const BRASS_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_BELL, name: 'Sousaphone Bell Brooch', emoji: '🎺', kind: 'charm', price: 1100, isle: ISLE,
+    id: CHARM_BELL, name: 'Sousaphone Bell Brooch', emoji: '🎺', kind: 'item', price: 1100, isle: ISLE,
     flavor: 'A brooch spun on the foundry lathe from the offcut of a sousaphone bell. Hold it to your ear: it breathes.',
     effect: { maxHp: 8 },
     script: CHARM_BELL,

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter, DamageOpts } from '../../entities/Fighter';
+import { Fighter, DamageOpts, splashOf } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
 import { BaseAvatar } from './ElementVisuals';
@@ -663,6 +663,7 @@ export class RomanceKit implements KitModule {
   private tickChocs(owner: Owner): void {
     const s = this.side(owner);
     const now = this.now;
+    const chocR = splashOf(this.fighter(owner), CHOC_R);
     const keep: Choc[] = [];
     for (const c of s.chocs) {
       if (now - c.born < CHOC_FLIGHT_MS) { keep.push(c); continue; }
@@ -671,10 +672,10 @@ export class RomanceKit implements KitModule {
       s.puddles.push({ x: c.x1, y: c.y1, born: now, seed: c.seed });
       if (c.kind % 2 === 0) this.sfx(owner, 'slime-splat', c.x1, 1.3, 0.35);
       for (const t of this.targetsOf(owner)) {
-        if (Math.hypot(t.x - c.x1, t.y - c.y1) > CHOC_R + this.bodyR(t) * 0.5) continue;
+        if (Math.hypot(t.x - c.x1, t.y - c.y1) > chocR + this.bodyR(t) * 0.5) continue;
         this.hit(owner, t, CHOC_DMG, { aoe: true });
         const v = this.victim(t, owner);
-        v.goo.push(now + GOO_MS);
+        v.goo.push(now + GOO_MS * t.statusDurMult);
         v.goo.sort((a, b) => b - a);
         if (v.goo.length > GOO_MAX_STACKS) v.goo.length = GOO_MAX_STACKS;
       }
@@ -851,7 +852,7 @@ export class RomanceKit implements KitModule {
         v.gooTick += dtMs;
         while (v.gooTick >= GOO_TICK_MS) {
           v.gooTick -= GOO_TICK_MS;
-          this.hit(v.by, f, (GOO_DPS + GOO_DPS_TIER * tier) * v.goo.length * (GOO_TICK_MS / 1000), undefined, true);
+          this.hit(v.by, f, (GOO_DPS + GOO_DPS_TIER * tier) * v.goo.length * (GOO_TICK_MS / 1000), { dot: true }, true);
         }
       } else if (!v.goo.length) v.gooTick = 0;
       // Tier 3: they bleed out.
@@ -859,7 +860,7 @@ export class RomanceKit implements KitModule {
         v.bleedTick += dtMs;
         while (v.bleedTick >= BLEED_TICK_MS) {
           v.bleedTick -= BLEED_TICK_MS;
-          this.hit(v.by, f, f.maxHp * BLEED_PCT * (BLEED_TICK_MS / 1000), undefined, true);
+          this.hit(v.by, f, f.maxHp * BLEED_PCT * (BLEED_TICK_MS / 1000), { dot: true }, true);
         }
       } else v.bleedTick = 0;
       // Tier 3 and their Passion nearly dead: they cannot bring themselves to attack.
@@ -914,7 +915,7 @@ export class RomanceKit implements KitModule {
       for (const p of s.puddles) {
         const k = (now - p.born) / PUDDLE_MS;
         const a = Math.min(1, (1 - k) * 3) * Math.min(1, (now - p.born) / 120);
-        drawGoo(gg, col, p.x, p.y, CHOC_R * 0.7, a, p.seed, t);
+        drawGoo(gg, col, p.x, p.y, splashOf(this.fighter(owner), CHOC_R) * 0.7, a, p.seed, t);
       }
       for (const st of s.streaks) drawDashStreak(gg, col, st.x0, st.y0, st.x1, st.y1, (now - st.born) / 320, st.seed);
       if (s.dash && this.alive(f)) drawDashStreak(gg, col, s.dash.fromX, s.dash.fromY, f.x, f.y, 0, s.dash.born);
@@ -928,7 +929,7 @@ export class RomanceKit implements KitModule {
       for (const b of s.bites) drawBiteHeart(ag, col, b.x, b.y, Math.atan2(b.vy, b.vx), t, b.seed);
       for (const e of s.fx) {
         if (e.kind === 'bite') drawBiteHit(ag, col, e.x, e.y, (now - e.born) / 480, e.close, e.seed);
-        else if (e.kind === 'burst') drawChocoBurst(ag, col, e.x, e.y, CHOC_R, (now - e.born) / 480, e.seed);
+        else if (e.kind === 'burst') drawChocoBurst(ag, col, e.x, e.y, splashOf(this.fighter(owner), CHOC_R), (now - e.born) / 480, e.seed);
         else if (e.kind === 'swoon') drawSwoon(ag, col, e.x, e.y, (now - e.born) / 900, e.seed);
         else if (e.kind === 'muzzle') drawMuzzle(ag, col, e.x, e.y, e.ang, (now - e.born) / 140);
         else drawBroken(ag, col, e.x, e.y, (now - e.born) / 480);

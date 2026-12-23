@@ -1,3165 +1,1898 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
-import { CastContext } from '../Ability';
-import {
-  SHADOW, ShadowAvatar, ShadowColorFn, ShadowFx, ShadowShroud,
-  shadowTendril, shadowTendrilLayered,
-} from './ShadowVisuals';
-import { BaseAvatar } from './ElementVisuals';
+import type { Fighter } from '../../entities/Fighter';
+import { splashOf } from '../../entities/Fighter';
+import { Sfx } from '../../audio';
 import { FONT_DISPLAY } from '../../ui/Theme';
+import { BaseAvatar, TAU } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
-import { GRAFT_HP_MULT, GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
+import type { KitArenaApi, KitBot, KitModule, Owner } from './KitModule';
+import { shadowElement } from '../shadow';
+import { SHADOW, ShadowAvatar, ShadowFx } from './ShadowVisuals';
+import {
+  MINE_NUMBER_COLORS, drawBlightBomb, drawBombRing, drawBuildRing, drawCaltrop, drawClaw, drawCloudTile, drawDart, drawDarkBolt,
+  drawLantern, drawLivingShadow, drawMine, drawMist, drawOpenTile, drawPrimeCharge, drawPullTether, drawPurpleFlames, drawRedShade,
+  drawShadowBar, drawShadowCloud, drawSickness, drawSnapShut, drawTrap, drawTrapDial, drawVenomDrip, drawWire, type TrapKind,
+} from './ShadowTrapVisuals';
 
-/**
- * Every shadow ability — the player's and the NPC's alike — is cast through the `do*` methods
- * below, so each one drives its own arm gesture right where it fires. That covers the local
- * player, the AI opponent and an online peer's replayed casts from one place, which is why
- * this kit has no separate npc-cast-id gesture table.
- */
+const BOTH: Owner[] = ['player', 'npc'];
+type ColorFn = (base: number) => number;
 
-// ── Hopelessness tuning ─────────────────────────────────────────────────
-/** Gained per second while standing in an enemy shadow pool. */
-const HOPELESS_POOL_PER_SEC = 3;
-/** Bled off per second, always. */
-const HOPELESS_DRAIN_PER_SEC = 1;
-/** Every 2% of hopelessness costs 1% outgoing damage, capped at 50%. */
-const HOPELESS_DAMAGE_PER_POINT = 0.005;
-const HOPELESS_DAMAGE_CAP = 0.5;
+export const SHADOW_ELEMENT_ID = 'shadow';
+export const SHADOW_ID = {
+  click: 'shd-claw',
+  e: 'shd-trap',
+  r: 'shd-blight',
+  f: 'shd-lantern',
+  q: 'shd-dark',
+};
 
-/** Unmitigated damage the player must soak in one fight for the Unkillable achievement. */
+/** What `ArenaScene.registerKits()` lays on top of the shared adapter for this kit. */
+export interface ShadowExtras {
+  unlockAchievement(id: string): void;
+}
+
+/** Achievement — Unkillable: soak this much (before multipliers) in one fight as Shadow and still stand. */
 const UNKILLABLE_DAMAGE = 400;
 
-// ── Tentacle Wall (F) tuning ────────────────────────────────────────────
-const WALL_TENTACLE_COUNT = 8;
-const WALL_SPACING = 34;
-const WALL_DURATION_MS = 6000;
-/** A single wall can only hit the same target this often. */
-const WALL_HIT_CD_MS = 1000;
-const WALL_TENTACLE_DAMAGE = 5;
-const WALL_TENTACLE_HOPELESS = 10;
-const WALL_HIT_RADIUS = 28;
-const WALL_GROW_MS = 200;
-/** Delay between one tentacle erupting and the next — the window you can steer the wall in. */
-const WALL_STEP_MS = 55;
-/** F+ Watchers: chance for a tentacle to grow red eyes and lob hopelessness amplifiers. */
-const WATCHER_CHANCE = 0.2;
-const WATCHER_LOB_INTERVAL_MS = 1500;
-const WATCHER_HOPELESS_MULT = 1.25;
+// ── Passive: the shadow bar (stored on `Fighter.hopelessness`, 0–100) ─────────
+const SHADOW_MAX = 100;
+const DECAY_PER_S = 3;
+const DECAY_GRACE_MS = 1200;
+/** At a full bar: half damage dealt, twice the hit radius, stuns held twice as long. */
+const DMG_CUT_PER_POINT = 0.005;
+const DMG_CUT_CAP = 0.5;
+const HITBOX_AT_MAX = 2;
+const STUN_AT_MAX = 2;
 
-// ── String perk (Snap Stakes) tuning ────────────────────────────────────
-const STAKE_LIFETIME_MS = 24000;
-const TRIPLINE_DAMAGE = 5;
-const TRIPLINE_HOPELESS = 10;
-const TRIPLINE_SLOW_MULT = 0.5;
-const TRIPLINE_SLOW_MS = 3000;
-const TRIPLINE_HIT_CD_MS = 1500;
+// ── The living shadow ─────────────────────────────────────────────────────────
+const LIVING_DELAY_MS = 700;
+const LIVING_DELAY_STEP_MS = 160;
+const LIVING_SPEED = 280;
+const LIVING_R = 18;
+const LIVING_REACH = 50;
+const LIVING_HIT = 64;
+const LIVING_WINDUP_MS = 350;
+const LIVING_CD_MS = 1300;
+const LIVING_DMG = 14;
+const HIST_MS = 1500;
 
-// ── Shadow Caltrops (Click) tuning ──────────────────────────────────────
-const CALTROP_RANGE = 340;
-const CALTROP_FLIGHT_MS = 300;
-const CALTROP_LIFETIME_MS = 8000;
-const CALTROP_DAMAGE = 5;
-const CALTROP_HOPELESS = 10;
-/** How close a foot has to come to a lying caltrop to tread on it. */
-const CALTROP_TRIGGER_R = 22;
-/** Oldest caltrop of a side is swept away past this many on the floor. */
-const CALTROP_MAX = 18;
-/** Click+ Crippling Spikes: slow per stack, the stack cap, and the refreshing timer. */
-const CRIPPLE_PER_STACK = 0.12;
-const CRIPPLE_MAX_STACKS = 5;
-const CRIPPLE_MS = 3000;
+// ── Click: Abyss Claw ─────────────────────────────────────────────────────────
+const CLAW_SPEED = 640;
+const CLAW_RANGE = 440;
+const CLAW_DMG = 12;
+const CLAW_SHADOW = 12;
+const PULL_MS = 900;
+const PULL_SPEED = 120;
 
-// ── Shinobi perk tuning ─────────────────────────────────────────────────
-/** Angular error on each of the two thrown caltrops, and how far short/long they may land. */
-const SHINOBI_SPREAD = 0.24;
-const SHINOBI_RANGE_JITTER = 30;
-/** Caltrops a sprung shinobi trap throws out, and the ring they land in. */
-const SHINOBI_BURST = 7;
-const SHINOBI_BURST_MIN = 38;
-const SHINOBI_BURST_MAX = 92;
-const SHINOBI_SLOW_MULT = 0.5;
-const SHINOBI_SLOW_MS = 3000;
+// ── E: Construct Trap ─────────────────────────────────────────────────────────
+const BUILD_MS = 1000;
+const BUILD_DRIFT = 8;
+const TRAP_MAX = 4;
+const TRAP_LIFE_MS = 30000;
+const TRAP_ARM_MS = 400;
+const TRAP_R: Record<TrapKind, number> = { snap: 24, plume: 26, venom: 42, tripwire: 16, shot: 20, shrapnel: 26 };
+/** Shadow-sick foes take this much more from every trap (and every Q mine). */
+const SICK_TRAP_MULT = 2;
+const SNAP_DMG = 22;
+const SNAP_STUN_MS = 1800;
+const SNAP_SHADOW = 15;
+const PLUME_R = 85;
+const PLUME_DMG = 16;
+const MIST_R = 75;
+const MIST_MS = 5000;
+const MIST_SHADOW_PER_S = 8;
+const VENOM_BITE = 6;
+const VENOM_MS = 6000;
+const VENOM_DPS = 3;
+const VENOM_SHADOW_PER_S = 7;
+const BASE_KINDS: TrapKind[] = ['snap', 'plume', 'venom'];
+/** E+ adds three traps to the dial. */
+const ALL_KINDS: TrapKind[] = ['snap', 'plume', 'venom', 'tripwire', 'shot', 'shrapnel'];
+const TRAP_NAMES: Record<TrapKind, string> = {
+  snap: 'Snap Trap', plume: 'Plume Trap', venom: 'Venom Trap', tripwire: 'Tripwire', shot: 'Shot Trap', shrapnel: 'Shrapnel Trap',
+};
+/** E+: every trap is this much bigger. */
+const BIG_TRAP = 1.25;
+// Tripwire: a post wired to the next trap built. Crossing the wire tangles.
+const WIRE_W = 5;
+const TANGLE_MS = 2500;
+const TANGLE_SLOW = 0.6;
+const TANGLE_VULN = 0.25;
+// Shot Trap: points the way it was built; a foe in front draws a dart. Stepping on it breaks it.
+const SHOT_RANGE = 320;
+const SHOT_HALF_W = 24;
+const SHOT_CD_MS = 1600;
+const DART_SPEED = 720;
+const DART_DMG = 4;
+const DART_SHADOW = 30;
+const DART_MS = 3000;
+// Shrapnel Trap: a small pop that seeds caltrops.
+const SHRAP_DMG = 6;
+const CALTROP_N = 9;
+const CALTROP_SPREAD = 90;
+const CALTROP_MS = 9000;
+const CALTROP_R = 9;
+const CALTROP_DMG = 4;
+const CALTROP_SLOW = 0.6;
+const CALTROP_SLOW_MS = 1500;
 
-// ── Venom perk tuning ───────────────────────────────────────────────────
-const VENOM_DAMAGE = 15;
-const VENOM_HOPELESS = 40;
-const VENOM_DOT_PER_SEC = 3;
-const VENOM_DOT_MS = 5000;
+// ── Click+: the claw drags your traps ─────────────────────────────────────────
+const DRAG_SPEED = 300;
+const DRAG_MS = 1800;
+const DRAG_GRAB = 14;
+const DRAG_RELAY_MS = 120;
 
-// ── Vantablack perk (claymore) tuning ───────────────────────────────────
-/** Half-width of the line of sight, and how far down it the mine can see. */
-const CLAYMORE_HALF_ANGLE = 0.42;
-const CLAYMORE_SIGHT = 120;
-/** The blast goes down the same cone, a little deeper than the mine can see. */
-const CLAYMORE_BLAST = 140;
-const CLAYMORE_DAMAGE = 30;
-const CLAYMORE_HOPELESS = 10;
+// ── R: Blight Bomb ────────────────────────────────────────────────────────────
+const BOMB_SPEED = 600;
+const BOMB_RANGE = 480;
+const BOMB_FUSE_MS = 5000;
+const BOMB_R = 70;
+const BOMB_DMG = 16;
+const BOMB_SHADOW = 10;
+const SICK_MS = 3000;
+/** R+: the recast winds a ring in; a third press as it lands is on the beat. */
+const ARM_MS = 1400;
+const BEAT_TOL_MS = 180;
+const RING_START_R = 64;
+const RING_END_R = 10;
+const BEAT_STUN_MS = 1200;
+const BEAT_TRAP_R = 340;
 
-// ── Abyss perk tuning ───────────────────────────────────────────────────
-const ABYSS_WALL_TENTACLES = 14;
-const ABYSS_SPIKE_DAMAGE = 6;
-const ABYSS_SHOVE = 20;
-const ABYSS_TENTACLE_REACH = 170;
-const ABYSS_TENTACLE_HOOK = 187;
-const ABYSS_TENTACLE_HOLD_MS = 4500;
+// ── F: Dark Lantern ───────────────────────────────────────────────────────────
+const LANTERN_MAX = 2;
+const LANTERN_MS = 8000;
+const LANTERN_R = 140;
+const LANTERN_REACH = 260;
+const LANTERN_TICK_MS = 500;
+const LANTERN_SHADOW_PER_TICK = 3;
+const BURN_FROM = 50;
+/** F+ Lunar Primer: a trap in your lantern's light charges to full over this long. */
+const PRIME_MS = 6000;
+/** At full charge: effects ×2, size ×1.5. */
+const PRIME_POWER = 1;
+const PRIME_GROW = 0.5;
 
-// ── Grim Gloom (alt Q) tuning ───────────────────────────────────────────
-const GLOOM_DURATION_MS = 8000;
-const GLOOM_HOPELESS_PER_SEC = 4;
-/** A foe who keeps inside this circle for this long has lingered too long. */
-const GLOOM_LINGER_RADIUS = 55;
-const GLOOM_LINGER_MS = 1100;
-/** One strike: warning crack, rise, lash, sink. The hit lands at GLOOM_STRIKE_HIT_AT of it. */
-const GLOOM_STRIKE_MS = 900;
-const GLOOM_STRIKE_HIT_AT = 0.4;
-const GLOOM_STRIKE_RADIUS = 36;
-const GLOOM_STRIKE_DAMAGE = 14;
-const GLOOM_STRIKE_HOPELESS = 8;
+// ── Q: We die in the dark ─────────────────────────────────────────────────────
+const BOARD_MS = 10000;
+const TILE = 40;
+const MINE_FRACTION = 0.05;
+const MINE_MIN = 10;
+const MINE_MAX = 24;
+const MINE_DMG = 30;
+const MINE_R = 48;
+const MINE_SHADOW = 25;
+/** Q+ Stifling Shade: the red, horned shadow. */
+const RED_MS = 20000;
+const RED_R = 21;
+const RED_DELAY_MS = 380;
+const RED_SPEED = 340;
+const RED_DMG = 22;
+const RED_SHADOW = 12;
+const RED_CD_MS = 1100;
+const FLAME_MS = 3000;
+const FLAME_DPS = 4;
+/** Every other shadow on its victim: faster, quicker to rake, closer behind. */
+const BOOST_SPEED = 1.5;
+const BOOST_CD = 0.6;
+const BOOST_DELAY = 0.6;
 
-// ── Death perk (trap menu) tuning ───────────────────────────────────────
-/** Mine: the charge goes off in a circle rather than biting one victim. */
-const MINE_DAMAGE = 35;
-const MINE_RADIUS = 92;
-const MINE_HOPELESS = 10;
-/** Grabber: how long the tentacle keeps hold, and how far it lets its catch stray. */
-const GRABBER_HOLD_MS = 5000;
-const GRABBER_TETHER = 62;
-const GRABBER_HOPELESS = 15;
-/** Plume: pools thrown out when the trap bursts, and how wide they scatter. */
-const PLUME_CLOUDS = 10;
-const PLUME_SPREAD = 78;
-
-// ── Shadow Mastery tuning ───────────────────────────────────────────────
-/** Shared Suffering: every this much damage taken spreads hopelessness. */
-const SHARED_SUFFERING_DAMAGE = 30;
-const SHARED_SUFFERING_HOPELESS = 5;
-const BEACON_COOLDOWN_MS = 35000;
-const BEACON_LIFETIME_MS = 20000;
-const BEACON_DAMAGE = 20;
-const BEACON_HOPELESS = 10;
-const BEACON_BLAST_RADIUS = 70;
-
-// ── Shadow world-object types ───────────────────────────────────────────
-
-interface DarkCloud {
-  /** Redrawn every frame — the rim crawls, filaments grope and eyes surface inside it. */
-  gfx: Phaser.GameObjects.Graphics;
-  expiresAt: number;
-  spawnAt: number;
-  /** Per-pool offset so a field of pools never breathes in lockstep. */
-  seed: number;
-  x: number;
-  y: number;
-  radius: number;
-  tickAccum: number;
-  owner: 'player' | 'npc';
+interface Pt { x: number; y: number }
+interface Trap {
+  owner: Owner; kind: TrapKind; x: number; y: number; born: number; seed: number;
+  /** Same on both sims: each side counts its builds (the casts replay in order). */
+  id: number;
+  /** Shot Trap: the way it points. */
+  ang: number;
+  /** F+: 0 … 1. */
+  charge: number;
+  /** Tripwire: the trap built right after it. */
+  wire: Trap | null;
+  nextShotAt: number;
 }
-
-/**
- * Something dark in flight — a writhing orb of void trailing a tail of tendrils. One flight
- * model covers both shapes shadow lobs:
- *  - `watcher` an F+ eyed tentacle's despair amplifier: no damage, multiplies hopelessness
- *  - `shell`   a Shadow Beacon mortar round: the beacon owns its own impact, this just flies
- */
-interface DarkBomb {
-  gfx: Phaser.GameObjects.Graphics;
-  x: number; y: number;
-  fromX: number; fromY: number;
-  toX: number; toY: number;
-  spawnAt: number;
-  arriveAt: number;
-  owner: 'player' | 'npc';
-  mode: 'watcher' | 'shell';
-  mark: Fighter | null;
+interface Drag { owner: Owner; trap: Trap; until: number; relayAt: number }
+interface Dart { owner: Owner; x: number; y: number; vx: number; vy: number; travelled: number; power: number }
+interface Caltrop { owner: Owner; x: number; y: number; born: number; power: number; seed: number }
+interface Mist { owner: Owner; x: number; y: number; born: number; tick: number; seed: number; power: number; r: number }
+type DotKind = 'venom' | 'dart' | 'flame';
+interface Dot { owner: Owner; victim: Fighter; until: number; tick: number; kind: DotKind; dps: number; sps: number }
+interface Lantern { owner: Owner; x: number; y: number; born: number; tick: number }
+interface Living {
+  owner: Owner; victim: Fighter; x: number; y: number; ang: number; delay: number; cdUntil: number; windupAt: number; slashAt: number;
+  /** Q+: the red, horned shade (gone at `until`). */
+  red?: boolean; until?: number;
 }
-
-/**
- * What a planted trap is. `base` is the jaws Shadow has always placed; every other kind comes
- * from a perk — Death's mine/grabber/plume, Venom, String's stake, Vantablack's claymore and
- * Shinobi's caltrop pouch. Which one R plants is `trapKindFor`'s call.
- */
-type TrapKind = 'base' | 'mine' | 'grabber' | 'plume' | 'venom' | 'stake' | 'claymore' | 'shinobi';
-
-/**
- * A caltrop in flight or lying on the floor. Every caltrop shares one Graphics per kit (they
- * are tiny and numerous), so this is pure state.
- */
-interface Caltrop {
-  x: number; y: number;
-  fromX: number; fromY: number;
-  toX: number; toY: number;
-  spawnAt: number;
-  landAt: number;
-  expiresAt: number;
-  owner: 'player' | 'npc';
-  /** Resting angle once it lands; it tumbles through a few turns on the way. */
-  spin: number;
-  landed: boolean;
+interface Claw { owner: Owner; x: number; y: number; vx: number; vy: number; travelled: number; born: number }
+interface Pull { owner: Owner; victim: Fighter; until: number; fixed: Pt | null }
+interface Bomb {
+  owner: Owner; x: number; y: number; vx: number; vy: number; travelled: number; stuck: Fighter | null; landed: boolean; until: number;
+  /** R+: when the timing ring started closing (0 = not wound). */
+  armedAt: number;
 }
-
-/** Grim Gloom: a tentacle erupting under a foe who lingered. */
-interface GloomStrike {
-  x: number; y: number;
-  target: Fighter;
-  spawnAt: number;
-  hit: boolean;
-  seed: number;
-}
-
-interface GrimGloom {
-  owner: 'player' | 'npc';
-  spawnAt: number;
-  until: number;
-  gfx: Phaser.GameObjects.Graphics;
-  strikeGfx: Phaser.GameObjects.Graphics;
-  /** Per foe: the spot they have been keeping to, and since when. */
-  watch: Map<Fighter, { ax: number; ay: number; since: number }>;
-  strikes: GloomStrike[];
-}
-
-interface SnapTrap {
-  /** Redrawn every frame — jaws quiver, stakes flutter their tie-off rags. */
-  gfx: Phaser.GameObjects.Graphics;
-  expiresAt: number;
-  spawnAt: number;
-  /** Per-object offset so a field of traps never twitches in lockstep. */
-  phase: number;
-  x: number;
-  y: number;
-  triggered: boolean;
-  radius: number;
-  owner: 'player' | 'npc';
-  /** String perk: this is a Snap Stake — inert on its own, dangerous once strung to a partner. */
-  isStake?: boolean;
-  /** What this trap does when something steps on it. */
-  kind: TrapKind;
-  /** Vantablack claymore: the way it faces — its line of sight runs out from here. */
-  facing?: number;
-  /** Grabber: who the tentacle has hold of, and until when. */
-  grabbed?: Fighter | null;
-  grabUntil?: number;
-}
-
-/** String perk: the tripline strung between a pair of stakes. */
-interface Tripline {
-  a: SnapTrap;
-  b: SnapTrap;
-  owner: 'player' | 'npc';
-  gfx: Phaser.GameObjects.Graphics;
-  lastTripAt: number;
-}
-
-interface WallTentacle {
-  x: number;
-  y: number;
-  gfx: Phaser.GameObjects.Graphics;
-  spawnAt: number;
-  /** Sway phase offset so neighbouring tentacles don't move in lockstep. */
-  phase: number;
-  eyed: boolean;
-  nextLobAt: number;
-}
-
-interface TentacleWall {
-  tentacles: WallTentacle[];
-  expiresAt: number;
-  owner: 'player' | 'npc';
-  /** Per-target hit timestamps — the whole wall shares one 1s cooldown per victim. */
-  lastHit: Map<Fighter, number>;
-  /** Tentacles still to erupt. Each one aims from the last at wherever the cursor is *now*. */
-  pending: number;
-  nextSpawnAt: number;
-  /** Where the previous tentacle went up — the next one grows beside it. */
-  lastX: number;
-  lastY: number;
-  watchers: boolean;
-  /** Abyss perk: the limbs are studded with spikes that cut and shove whoever touches them. */
-  abyss: boolean;
-}
-
-interface ShadowBeacon {
-  /** The emplacement: plate, bolts and a barrel that tracks the dot. */
-  gfx: Phaser.GameObjects.Graphics;
-  /** The marked impact point: spinning reticle around a pulsing core. */
-  dotGfx: Phaser.GameObjects.Graphics;
-  spawnAt: number;
-  x: number;
-  y: number;
-  dotX: number;
-  dotY: number;
-  expiresAt: number;
-  owner: 'player' | 'npc';
-  /** False while the owner is still standing on the mortar — they must step off to re-fire. */
+interface Board {
+  owner: Owner; cols: number; rows: number; x0: number; y0: number; until: number; born: number;
+  mines: Set<number>; open: Uint8Array; counts: Int8Array; texts: Map<number, Phaser.GameObjects.Text>;
+  /** A remote board waits for its mines over the wire. */
   armed: boolean;
 }
-
-// ── ShadowArenaApi ───────────────────────────────────────────────────────
-
-export interface ShadowArenaApi {
-  readonly player: Fighter;
-  readonly npc: Fighter;
-  readonly enemies: Fighter[];
-  readonly scene: Phaser.Scene;
-  readonly eKey: Phaser.Input.Keyboard.Key;
-  readonly fKey: Phaser.Input.Keyboard.Key;
-  readonly rKey: Phaser.Input.Keyboard.Key;
-  readonly qKey: Phaser.Input.Keyboard.Key;
-  readonly nukeChanneling: boolean;
-  readonly pointerWasDown: boolean;
-  /** Online PvP: the opponent's slows on us arrive through the status mirror instead. */
-  readonly isOnline: boolean;
-  readonly elementId: string;
-  readonly npcElementId: string;
-  readonly width: number;
-  readonly height: number;
-  readonly hpBarY: number;
-  readonly hpBarW: number;
-  readonly hpBarH: number;
-  get npcSpeedMult(): number;
-  get npcNukeChanneling(): boolean;
-  set npcNukeChanneling(v: boolean);
-  hasUpgrade(slot: string): boolean;
-  hasNpcUpgrade(slot: string): boolean;
-  hasPerk(owner: 'player' | 'npc', perkId: string): boolean;
-  /** Skins: maps a shadow visual color through the owner's skin. */
-  shadowColor(owner: 'player' | 'npc', base: number): number;
-  /** Equipped skin id for that side, or null — decides which character rig gets built. */
-  skinId(owner: 'player' | 'npc'): string | null;
-  /** Idempotent achievement unlock with in-arena popup. */
-  unlockAchievement(id: string): void;
-  spawnHitFlash(x: number, y: number, color: number): void;
-  showFloatingText(x: number, y: number, text: string, color: string): void;
-  buildPlayerContext(x: number, y: number): CastContext;
-  /** True only when the player is shadow AND Shadow Mastery is switched on. */
-  get masteryActive(): boolean;
-  /** Mastery enhancement id bound over the given ability slot, or null if that slot is unchanged. */
-  masteryBindFor(slot: string): string | null;
-  /** Online: broadcast a bindable mastery cast so the peer's sim replays it. */
-  broadcastMasteryCast(enhId: string): void;
-  recordMasteryStat(key: string, amount: number): void;
+interface Fx { kind: 'snap' | 'boom' | 'slash' | 'bolt'; owner: Owner; x: number; y: number; r: number; born: number; ms: number; x2?: number; y2?: number }
+interface Side {
+  trap: TrapKind;
+  dialRot: number;
+  build: { x: number; y: number; start: number } | null;
+  bomb: Bomb | null;
+  ptrWasDown: boolean;
+  /** The Shot Trap's facing for the next build (a remote side's arrives with `shd-tk`). */
+  trapAng: number;
+  trapSeq: number;
 }
+function makeSide(): Side { return { trap: 'snap', dialRot: 0, build: null, bomb: null, ptrWasDown: false, trapAng: 0, trapSeq: 0 }; }
 
-// ── ShadowKit ────────────────────────────────────────────────────────────
-
-export class ShadowKit {
-  // ── Visuals ───────────────────────────────────────────────────────────
-  /** Colour mappers + effect painters, one per owner so a skin recolours one side. */
-  private readonly pcol: ShadowColorFn;
-  private readonly ncol: ShadowColorFn;
-  private readonly pfx: ShadowFx;
-  private readonly nfx: ShadowFx;
-  /**
-   * The character rig for each shadow-element fighter — shadow's own by default, or whatever
-   * that side's equipped skin installs instead. Typed as the base rig because the kit only
-   * ever drives it through poses and gestures, which every rig has.
-   */
+/**
+ * Shadow (element id `shadow`) — remade 2026-12-18 onto the kit registry. The old caltrops /
+ * tentacle / snap trap / Tentacle Wall / Black Hole kit, Grim Gloom, its shop upgrades, perks and
+ * mastery are gone.
+ *
+ * - Passive, the shadow bar: everything Shadow does fills a purple bar on the victim (held on
+ *   `Fighter.hopelessness`). A shadowed fighter swells into a dark cloud (a bigger hitbox, up to
+ *   2×), deals less (half at a full bar, through the attacker-side `hopelessIncomingMult`) and is
+ *   held twice as long by any stun. A full bar empties and wakes their shadow: it follows them on a
+ *   delay forever, raking them when it catches up. The bar trickles down when left alone.
+ * - Click, Abyss Claw: a thrown shadow hand; a hit hauls the victim slowly toward the cursor.
+ * - E, Construct Trap: stand still 1s to build the trap picked on the dial (bottom right; scroll or
+ *   click it to turn) — Snap (big hit + stun), Plume (blast + shadow mist) or Venom (wide; a poison
+ *   that pours in shadow). Enemies never see traps.
+ * - R, Blight Bomb: a bomb that sticks to whoever it hits; R again sets it off. Shadow sickness
+ *   (3s): the bar does not fall, shadow gained is doubled and traps hit twice as hard.
+ * - F, Dark Lantern: an iron post whose black-light feeds shadow; over half a bar, its light burns.
+ * - Q, We die in the dark: the floor goes under purple cloud — a minesweeper board for the enemy.
+ *   Their steps uncover tiles and the numbers say how many mines touch each; the caster sees the
+ *   mines. A mine blasts for heavy damage and a big gulp of shadow.
+ *
+ * Online: the Shadow's own sim decides every hit, bar change and wake (the bar itself mirrors as
+ * the `hope` numeric, sickness as `shadow-sick`). Relays, all `shd-`: `tk:kind` (dial), `tx:x:y`
+ * (a trap went off), `pl:x:y` (a claw pull — the victim's sim hauls itself), `ls` (a shadow woke
+ * on you), `bs` (the bomb stuck to you), `bd` (detonate), `qb:c.r,…` (the board's mines).
+ */
+export class ShadowKit implements KitModule {
+  readonly id = SHADOW_ELEMENT_ID;
+  private api: KitArenaApi & ShadowExtras;
+  private unkillableDone = false;
   private playerAvatar: BaseAvatar | null = null;
   private npcAvatar: BaseAvatar | null = null;
-  /** Last aim point, cached in handleInput so the per-frame avatar update can face it. */
-  private aimX = 0;
-  private aimY = 0;
-  /** Shadow Mastery passive shroud. Sits under the Consume shroud so the two stack. */
-  private masteryShroud: ShadowShroud | null = null;
-  private consumeShroud: ShadowShroud | null = null;
-  private darkBombs: DarkBomb[] = [];
+  private fxBy: Record<Owner, ShadowFx | null> = { player: null, npc: null };
 
-  // ── Caltrops (both owners) ───────────────────────────────────────────
+  private boardGfx: Phaser.GameObjects.Graphics | null = null;
+  private groundGfx: Phaser.GameObjects.Graphics | null = null;
+  private bodyGfx: Phaser.GameObjects.Graphics | null = null;
+  private airGfx: Phaser.GameObjects.Graphics | null = null;
+  private uiGfx: Phaser.GameObjects.Graphics | null = null;
+  private dialText: Phaser.GameObjects.Text | null = null;
+
+  private sides: Record<Owner, Side> = { player: makeSide(), npc: makeSide() };
+  private traps: Trap[] = [];
+  private mists: Mist[] = [];
+  private dots: Dot[] = [];
+  private lanterns: Lantern[] = [];
+  private livings: Living[] = [];
+  private claws: Claw[] = [];
+  private pulls: Pull[] = [];
+  private boards: Board[] = [];
+  private fx: Fx[] = [];
+  private drags: Drag[] = [];
+  private darts: Dart[] = [];
   private caltrops: Caltrop[] = [];
-  /** One Graphics paints every caltrop in the arena. Built lazily; dies with the scene run. */
-  private caltropGfx: Phaser.GameObjects.Graphics | null = null;
-  /** Click+ Crippling Spikes: slow stacks per fighter and when they all fall off. */
-  private crippled = new Map<Fighter, { stacks: number; until: number }>();
-  /** Venom trap poison: per fighter, until when and the damage still owed this second. */
-  private venomed = new Map<Fighter, { until: number; acc: number; owner: 'player' | 'npc' }>();
-  /** Grim Gloom, at most one per owner. */
-  private glooms: GrimGloom[] = [];
+  /** Slows (caltrops) and tangles (tripwire) — decided on every sim, so a victim's own legs feel them. */
+  private slows = new Map<Fighter, { until: number; mult: number }>();
+  private tangles = new Map<Fighter, { until: number; owner: Owner; vuln: number }>();
+  private slowed = new Set<Fighter>();
+  /** `scene.time.now` of each fighter's last shadow gain (the bar holds a moment before it falls). */
+  private lastGain = new Map<Fighter, number>();
+  /** The last `stunnedUntil` seen on each fighter, so a fresh stun can be stretched once. */
+  private stunSeen = new Map<Fighter, number>();
+  /** Recent positions of every hunted fighter, for the living shadows' delay. */
+  private hist = new Map<Fighter, Array<{ x: number; y: number; t: number }>>();
+  /** Fighters whose hitbox / damage mults we wrote. */
+  private sized = new Set<Fighter>();
+  private cut = new Set<Fighter>();
+  private wheelBound = false;
+  private dialDown = false;
+  private t = 0;
 
-  // ── Player shadow ────────────────────────────────────────────────────
-  private shadowTentacleActive = false;
-  private shadowTentacleEnd = 0;
-  private shadowTentacleX = 0;
-  private shadowTentacleY = 0;
-  private shadowTentacleHooked = false; // true when NPC is hooked and being dragged
-  private shadowTentacleSprite: Phaser.GameObjects.Graphics | null = null;
-  private shadowNpcSnaredUntil = 0;
-  private shadowNpcStunnedUntil = 0;
-  private shadowNpcThrowUntil = 0;
-  private shadowBlackHoleActive = false;
-  private shadowBlackHoleEnd = 0;
-  private shadowBlackHoleX = 0;
-  private shadowBlackHoleY = 0;
-  private shadowBlackHoleDamageAccum = 0;
-  private shadowBlackHoleHealAccum = 0;
-  private shadowBlackHoleSprite: Phaser.GameObjects.Graphics | null = null;
-  // Shared cloud/trap arrays
-  private shadowDarkClouds: DarkCloud[] = [];
-  private shadowSnapTraps: SnapTrap[] = [];
-  private triplines: Tripline[] = [];
-  /** Most recent stake still waiting for a partner, per owner. */
-  private pendingStake: { player: SnapTrap | null; npc: SnapTrap | null } = { player: null, npc: null };
-  private walls: TentacleWall[] = [];
-  /** Cast-time aim per wall, used only for its first tentacle (before the cursor takes over). */
-  private wallAim = new Map<TentacleWall, { x: number; y: number }>();
-  private beacons: ShadowBeacon[] = [];
-  /** Fighters currently slowed by a tripline or a shinobi trap → expiry timestamp. */
-  private slowedUntil = new Map<Fighter, number>();
-  /** Fighters whose walkSpeedMult this kit has lowered, so it can hand them it back. */
-  private walkSlowed = new Set<Fighter>();
-  /** Fighters this kit has tinted for hopelessness, so it only clears its own tint. */
-  private tinted = new Set<Fighter>();
-  private oozeAccum = 0;
-
-  // ── Trap picker (Death + the trap perks) ─────────────────────────────
-  /** Which trap the picker is set to. Only read while the picker is up. */
-  private selectedTrap: TrapKind = 'base';
-  /** Online: the trap the remote shadow last told us it is planting (`shadow-trap:<kind>`). */
-  private npcNetTrap: TrapKind | null = null;
-  /** The kinds the bar was built for, so a loadout change rebuilds it. */
-  private trapBarKey = '';
-  private trapBarSlots: Array<{
-    kind: TrapKind;
-    bg: Phaser.GameObjects.Rectangle;
-    /** The trap itself, drawn small — you pick by looking at what you are about to plant. */
-    art: Phaser.GameObjects.Graphics;
-    name: Phaser.GameObjects.Text;
-    x: number;
-    y: number;
-  }> = [];
-  /** Screen-space bounds of the trap bar; a click inside it must never become an attack. */
-  private trapBarBounds = { x1: 0, y1: 0, x2: 0, y2: 0 };
-  /** The void-pocket plates behind the trap icons, redrawn every frame. */
-  private trapBarGfx: Phaser.GameObjects.Graphics | null = null;
-  private trapBarHover: TrapKind | null = null;
-  /** The current press began on the picker, so it must not throw a caltrop. */
-  private pressOnTrapBar = false;
-
-  // ── NPC shadow ───────────────────────────────────────────────────────
-  private npcShadowTentacleActive = false;
-  private npcShadowTentacleHooked = false;
-  private npcShadowTentacleEnd = 0;
-  private npcShadowTentacleX = 0;
-  private npcShadowTentacleY = 0;
-  private npcShadowTentacleSprite: Phaser.GameObjects.Graphics | null = null;
-  private npcShadowDragTargetX = 0;
-  private npcShadowDragTargetY = 0;
-  private npcShadowDragNextChangeAt = 0;
-  private shadowPlayerSnaredUntil = 0;
-  private shadowPlayerStunnedUntil = 0;
-  private npcShadowBlackHoleActive = false;
-  private npcShadowBlackHoleEnd = 0;
-  private npcShadowBlackHoleSprite: Phaser.GameObjects.Graphics | null = null;
-
-  // ── Shadow — upgrade state ──────────────────────────────────────────
-  private shadowConsumeActive = false;
-  private shadowConsumeEnd = 0;
-  private shadowConsumeTickAccum = 0;
-  private shadowBHPuddleAccum = 0;
-
-  // ── Shadow Mastery ───────────────────────────────────────────────────
-  /** Shared Suffering: damage taken since the last hopelessness pulse. */
-  private sufferingAccum = 0;
-  private lastPlayerHp = -1;
-  private beaconLastCastAt = -Infinity;
-
-  constructor(private arena: ShadowArenaApi) {
-    this.pcol = (base) => arena.shadowColor('player', base);
-    this.ncol = (base) => arena.shadowColor('npc', base);
-    this.pfx = new ShadowFx(arena.scene, this.pcol);
-    this.nfx = new ShadowFx(arena.scene, this.ncol);
+  constructor(api: KitArenaApi & ShadowExtras) {
+    this.api = api;
   }
 
-  /** Colour mapper for a side. */
-  private col(owner: 'player' | 'npc'): ShadowColorFn { return owner === 'player' ? this.pcol : this.ncol; }
-  /** Effect painter for a side. */
-  private fx(owner: 'player' | 'npc'): ShadowFx { return owner === 'player' ? this.pfx : this.nfx; }
+  // ── Small helpers ──────────────────────────────────────────────────────────
 
-  // ── Public accessors for cross-cutting arena state ─────────────────────
+  private get now(): number { return this.api.scene.time.now; }
+  private side(owner: Owner): Side { return this.sides[owner]; }
+  private fighter(owner: Owner): Fighter { return owner === 'player' ? this.api.player : this.api.npc; }
+  private alive(f: Fighter | null | undefined): f is Fighter { return !!f && f.active && f.hp > 0; }
+  private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 22; }
+  private get online(): boolean { return this.api.isOnline && !this.api.isInvasion; }
+  private mx(x: number): number { return this.api.width - x; }
+  private send(id: string): void { if (this.online) this.api.broadcast(id); }
+  private col(owner: Owner): ColorFn { return (base) => this.api.color(owner, base); }
+  private up(owner: Owner, slot: string): boolean { return this.api.hasUpgrade(owner, slot); }
+  /** The dial: E+ adds Tripwire, Shot and Shrapnel. */
+  private kindsOf(owner: Owner): TrapKind[] { return this.up(owner, 'e') ? ALL_KINDS : BASE_KINDS; }
+  /** F+: a primed trap hits up to twice as hard. */
+  private power(tr: Trap): number { return 1 + PRIME_POWER * tr.charge; }
+  /** E+ makes every trap bigger; F+ charge grows it further. */
+  private sizeMult(tr: Trap): number { return (this.up(tr.owner, 'e') ? BIG_TRAP : 1) * (1 + PRIME_GROW * tr.charge); }
+  private trapR(tr: Trap): number { return TRAP_R[tr.kind] * this.sizeMult(tr); }
 
-  isConsumeActive(): boolean { return this.shadowConsumeActive; }
-  getNpcThrowUntil(): number { return this.shadowNpcThrowUntil; }
-  isPlayerSnared(time: number): boolean { return time < this.shadowPlayerSnaredUntil || time < this.shadowPlayerStunnedUntil; }
-  isNpcTentacleDragging(): boolean { return this.npcShadowTentacleHooked && this.npcShadowTentacleActive; }
-  getNpcDragTargetX(): number { return this.npcShadowDragTargetX; }
-  getNpcDragTargetY(): number { return this.npcShadowDragTargetY; }
-  /** True while the player's Black Hole is up — used by ArenaScene to attribute mastery kills. */
-  isBlackHoleActive(): boolean { return this.shadowBlackHoleActive; }
-  /** 0 = just cast, 1 = ready. Drives the HUD bar when Shadow Beacon is bound to a slot. */
-  getShadowBeaconCooldownRatio(time: number): number {
-    return Math.min(1, (time - this.beaconLastCastAt) / BEACON_COOLDOWN_MS);
+  isShadow(owner: Owner): boolean {
+    if (owner === 'npc' && this.api.isInvasion) return false;
+    return owner === 'player' ? this.api.elementId === SHADOW_ELEMENT_ID : this.api.npcElementId === SHADOW_ELEMENT_ID;
   }
-  /** Tripline / shinobi / crippling slow contribution for the NPC (1 = unslowed). */
-  getNpcSpeedMult(time: number): number {
-    return this.slowMultFor(this.arena.npc, time);
+
+  /** This sim decides `owner`'s hits: always our own; the npc's only when it is a local bot. */
+  private simulates(owner: Owner): boolean {
+    return owner === 'player' || (!this.api.isOnline && !this.api.isInvasion);
   }
+
+  private targetsOf(owner: Owner): Fighter[] {
+    if (owner === 'npc' && this.api.isInvasion) return [];
+    const list = owner === 'player' ? this.api.enemies : this.api.player.bodies();
+    return list.filter((f) => this.alive(f) && this.api.isTargetable(f));
+  }
+
+  /** Who `owner` is hunting, whatever this sim decides — for the pictures. */
+  private foesOf(owner: Owner): Fighter[] {
+    if (owner === 'npc' && this.api.isInvasion) return [];
+    return (owner === 'player' ? this.api.enemies : [this.api.player]).filter((f) => this.alive(f));
+  }
+
+  private gfx(owner: Owner): ShadowFx {
+    let fx = this.fxBy[owner];
+    if (!fx) { fx = new ShadowFx(this.api.scene, this.col(owner)); this.fxBy[owner] = fx; }
+    return fx;
+  }
+
+  private sfx(owner: Owner, name: string, x: number, rate = 1, volume = 0.6): void {
+    Sfx.playAt(name, x, { rate, volume: owner === 'player' ? volume : volume * 0.7 });
+  }
+
+  private aimPoint(owner: Owner): Pt {
+    const f = this.fighter(owner);
+    if (owner === 'player') return { x: this.api.pointer.worldX, y: this.api.pointer.worldY };
+    const tg = this.nearest(this.targetsOf(owner), f.x, f.y);
+    return tg ? { x: tg.x, y: tg.y } : { x: f.x + Math.cos(f.facingAngle) * 100, y: f.y + Math.sin(f.facingAngle) * 100 };
+  }
+
+  private nearest<T extends Pt>(list: T[], x: number, y: number, max = Infinity): T | null {
+    let best: T | null = null;
+    let bd = max;
+    for (const f of list) {
+      const d = Math.hypot(f.x - x, f.y - y);
+      if (d < bd) { bd = d; best = f; }
+    }
+    return best;
+  }
+
+  private clamp(x: number, y: number, pad = 24): Pt {
+    const b = this.api.bounds;
+    return { x: Phaser.Math.Clamp(x, b.left + pad, b.right - pad), y: Phaser.Math.Clamp(y, b.top + pad, b.bottom - pad) };
+  }
+
+  private hurt(owner: Owner, t: Fighter, base: number, x: number, y: number, aoe = false, dot = false): number {
+    if (!this.simulates(owner) || !this.alive(t) || base <= 0) return 0;
+    t.lastDamageOwner = owner;
+    t.lastIncomingDamage = 0;
+    t.takeDamage(Math.max(1, Math.round(base)), { source: this.fighter(owner), sourceX: x, sourceY: y, aoe, dot });
+    return Math.max(0, t.lastIncomingDamage);
+  }
+
+  // ── The shadow bar ─────────────────────────────────────────────────────────
+
+  /** 0 … 1. */
+  shadowOf(f: Fighter): number { return Phaser.Math.Clamp(f.hopelessness / SHADOW_MAX, 0, 1); }
+  isSick(f: Fighter): boolean { return f.shadowSickUntil > Date.now(); }
+  private stunMult(f: Fighter): number { return 1 + (STUN_AT_MAX - 1) * this.shadowOf(f); }
+
+  /** Pour shadow into `t` (doubled while sick). A full bar wakes their shadow. */
+  private addShadow(owner: Owner, t: Fighter, amount: number): void {
+    if (!this.simulates(owner) || !this.alive(t) || amount <= 0) return;
+    if (t.passivesSealed?.()) return;
+    const gain = amount * (this.isSick(t) ? 2 : 1);
+    t.hopelessness = Math.min(SHADOW_MAX, t.hopelessness + gain);
+    this.lastGain.set(t, this.now);
+    if (t.hopelessness >= SHADOW_MAX - 0.001) this.wake(owner, t);
+  }
+
+  private wake(owner: Owner, t: Fighter, relay = true): void {
+    t.hopelessness = 0;
+    const n = this.livings.filter((l) => l.victim === t).length;
+    const a = Math.random() * TAU;
+    this.livings.push({
+      owner, victim: t, x: t.x + Math.cos(a) * 30, y: t.y + Math.sin(a) * 30, ang: a + Math.PI,
+      delay: LIVING_DELAY_MS + n * LIVING_DELAY_STEP_MS, cdUntil: this.now + 900, windupAt: 0, slashAt: 0,
+    });
+    const fx = this.gfx(owner);
+    fx.implosion(t.x, t.y, 60);
+    fx.wisps(t.x, t.y + 14, 14, { speed: 120, size: 3.5, life: 700, depth: 8 });
+    this.sfx(owner, 'black-hole', t.x, 1.4, 0.55);
+    if (relay && owner === 'player' && t.netGhost) this.send('shd-ls');
+  }
+
+  private stun(t: Fighter, ms: number): void {
+    if (t.unstoppable) return;
+    const m = ms * this.stunMult(t);
+    t.stunnedUntil = Math.max(t.stunnedUntil, Date.now() + m);
+    t.applyDisarm(m);
+    if (t !== this.api.player) t.earthStunnedUntil = Math.max(t.earthStunnedUntil, this.now + m);
+    this.stunSeen.set(t, t.stunnedUntil);
+  }
+
+  private sickTrapMult(t: Fighter): number { return this.isSick(t) ? SICK_TRAP_MULT : 1; }
+
+  /** Every fighter some Shadow on this sim is hunting. */
+  private hunted(): Fighter[] {
+    const out = new Set<Fighter>();
+    for (const o of BOTH) if (this.isShadow(o)) for (const f of this.foesOf(o)) out.add(f);
+    return [...out];
+  }
+
+  private tickBars(dt: number): void {
+    const now = this.now;
+    const wall = Date.now();
+    for (const o of BOTH) {
+      if (!this.isShadow(o) || !this.simulates(o)) continue;
+      for (const f of this.targetsOf(o)) {
+        // Decay where the bar is decided; a remote bar arrives over the wire.
+        if (f.hopelessness > 0 && !this.isSick(f) && now - (this.lastGain.get(f) ?? -1e9) > DECAY_GRACE_MS) {
+          f.hopelessness = Math.max(0, f.hopelessness - DECAY_PER_S * dt);
+        }
+        // Any fresh stun on a shadowed foe is stretched by their bar (once per stun).
+        const seen = this.stunSeen.get(f) ?? 0;
+        if (f.stunnedUntil > seen + 5 && f.stunnedUntil > wall) {
+          const k = this.stunMult(f) - 1;
+          if (k > 0.01 && !f.unstoppable) {
+            const ext = (f.stunnedUntil - Math.max(seen, wall)) * k;
+            f.stunnedUntil += ext;
+            if (f !== this.api.player && f.earthStunnedUntil > now) f.earthStunnedUntil += ext;
+          }
+          this.stunSeen.set(f, f.stunnedUntil);
+        }
+      }
+    }
+  }
+
+  /** The swollen hitboxes and the damage cut, on every sim, from the bars it has. */
+  private applyMults(): void {
+    const want = new Set(this.hunted());
+    for (const f of this.sized) {
+      if (want.has(f) && f.active) continue;
+      if (f.shadowHitboxMult !== 1) { f.shadowHitboxMult = 1; if (f.active) f.applySizeMult(); }
+      this.sized.delete(f);
+    }
+    for (const f of want) {
+      const m = 1 + (HITBOX_AT_MAX - 1) * this.shadowOf(f);
+      if (Math.abs(m - f.shadowHitboxMult) > 0.04 || (m === 1 && f.shadowHitboxMult !== 1)) {
+        f.shadowHitboxMult = m;
+        f.applySizeMult();
+      }
+      this.sized.add(f);
+    }
+    // A shadowed fighter deals less: carried on the *Shadow's* incoming multiplier.
+    for (const f of this.cut) f.hopelessIncomingMult = 1;
+    this.cut.clear();
+    for (const o of BOTH) {
+      if (!this.isShadow(o)) continue;
+      const me = this.fighter(o);
+      let worst = 0;
+      for (const f of this.foesOf(o)) worst = Math.max(worst, f.hopelessness);
+      me.hopelessIncomingMult = me.passivesSealed?.() ? 1 : 1 - Math.min(DMG_CUT_CAP, worst * DMG_CUT_PER_POINT);
+      this.cut.add(me);
+    }
+  }
+
+  // ── The living shadows ─────────────────────────────────────────────────────
+
+  private tickHistory(): void {
+    const now = this.now;
+    const live = new Set(this.livings.map((l) => l.victim));
+    for (const f of [...this.hist.keys()]) if (!live.has(f)) this.hist.delete(f);
+    for (const f of live) {
+      let h = this.hist.get(f);
+      if (!h) { h = []; this.hist.set(f, h); }
+      h.push({ x: f.x, y: f.y, t: now });
+      while (h.length > 2 && now - h[0].t > HIST_MS) h.shift();
+    }
+  }
+
+  private delayedPos(f: Fighter, delay: number): Pt {
+    const h = this.hist.get(f);
+    if (!h || !h.length) return { x: f.x, y: f.y };
+    const at = this.now - delay;
+    for (let i = h.length - 1; i >= 0; i--) if (h[i].t <= at) return h[i];
+    return h[0];
+  }
+
+  /** Q+: a red shade on this victim speeds up every other shadow chasing them. */
+  private boosted(l: Living): boolean {
+    return !l.red && this.livings.some((x) => x.red && x.victim === l.victim && x.owner === l.owner);
+  }
+
+  private tickLivings(dt: number): void {
+    const now = this.now;
+    this.livings = this.livings.filter((l) => {
+      const v = l.victim;
+      if (!this.alive(v)) return false;
+      if (l.red && now >= (l.until ?? 0)) {
+        this.gfx(l.owner).wisps(l.x, l.y, 14, { speed: 90, size: 3.5, life: 600, depth: 8 });
+        return false;
+      }
+      const boost = this.boosted(l);
+      const speed = l.red ? RED_SPEED : LIVING_SPEED * (boost ? BOOST_SPEED : 1);
+      let goal = this.delayedPos(v, l.delay * (boost ? BOOST_DELAY : 1));
+      // It stops a step short of them rather than vanishing under their body.
+      const keep = this.bodyR(v) + (l.red ? RED_R : LIVING_R) - 2;
+      const gv = Math.hypot(goal.x - v.x, goal.y - v.y);
+      if (gv < keep) {
+        const a = gv > 0.5 ? Math.atan2(goal.y - v.y, goal.x - v.x) : Math.atan2(l.y - v.y, l.x - v.x);
+        goal = { x: v.x + Math.cos(a) * keep, y: v.y + Math.sin(a) * keep };
+      }
+      const dx = goal.x - l.x, dy = goal.y - l.y;
+      const d = Math.hypot(dx, dy);
+      const step = Math.min(d, speed * dt);
+      if (d > 0.5) { l.x += (dx / d) * step; l.y += (dy / d) * step; }
+      l.ang = Math.atan2(v.y - l.y, v.x - l.x);
+      const reach = Math.hypot(v.x - l.x, v.y - l.y);
+      const r = this.bodyR(v);
+      if (!l.windupAt && now >= l.cdUntil && reach < LIVING_REACH + r * 0.5) l.windupAt = now;
+      if (l.windupAt && now - l.windupAt >= LIVING_WINDUP_MS) {
+        l.windupAt = 0;
+        l.slashAt = now;
+        l.cdUntil = now + (l.red ? RED_CD_MS : LIVING_CD_MS * (boost ? BOOST_CD : 1));
+        this.sfx(l.owner, 'slash', l.x, l.red ? 0.6 : 0.75, 0.5);
+        if (reach < LIVING_HIT + r * 0.5) {
+          this.gfx(l.owner).lash(v.x, v.y, l.ang, l.red ? 44 : 34);
+          if (l.red) this.redRake(l.owner, v, l.x, l.y);
+          else this.hurt(l.owner, v, LIVING_DMG, l.x, l.y);
+        }
+      }
+      return true;
+    });
+  }
+
+  /** The red shade's rake: heavier, pours in shadow and sets them alight in shadow flame. */
+  private redRake(owner: Owner, v: Fighter, x: number, y: number): void {
+    if (!this.simulates(owner)) return;
+    this.hurt(owner, v, RED_DMG, x, y);
+    this.addShadow(owner, v, RED_SHADOW);
+    this.dots = this.dots.filter((d) => !(d.victim === v && d.owner === owner && d.kind === 'flame'));
+    this.dots.push({ owner, victim: v, until: this.now + FLAME_MS * v.statusDurMult, tick: 0, kind: 'flame', dps: FLAME_DPS, sps: 0 });
+  }
+
+  /** Q+ Stifling Shade: a red, horned shadow on the nearest foe (every sim lays it from the cast). */
+  private summonRed(owner: Owner): void {
+    const f = this.fighter(owner);
+    const v = this.nearest(this.foesOf(owner), f.x, f.y);
+    if (!v) return;
+    const a = Math.atan2(f.y - v.y, f.x - v.x);
+    this.livings = this.livings.filter((l) => !(l.red && l.owner === owner));
+    this.livings.push({
+      owner, victim: v, x: v.x + Math.cos(a) * 60, y: v.y + Math.sin(a) * 60, ang: a + Math.PI,
+      delay: RED_DELAY_MS, cdUntil: this.now + 700, windupAt: 0, slashAt: 0, red: true, until: this.now + RED_MS,
+    });
+    const fx = this.gfx(owner);
+    fx.implosion(v.x + Math.cos(a) * 60, v.y + Math.sin(a) * 60, 50);
+    fx.wisps(v.x + Math.cos(a) * 60, v.y + Math.sin(a) * 60, 16, { speed: 130, size: 3.5, life: 650, depth: 8 });
+  }
+
+  // ── Click: Abyss Claw ──────────────────────────────────────────────────────
+
+  doClaw(owner: Owner, tx: number, ty: number): void {
+    const f = this.fighter(owner);
+    const a = Math.atan2(ty - f.y, tx - f.x);
+    this.claws.push({
+      owner, x: f.x + Math.cos(a) * 20, y: f.y + Math.sin(a) * 20,
+      vx: Math.cos(a) * CLAW_SPEED, vy: Math.sin(a) * CLAW_SPEED, travelled: 0, born: this.now,
+    });
+    this.avatarOf(owner)?.play('punch', a);
+    this.sfx(owner, 'claw', f.x, 1.1, 0.5);
+  }
+
+  private tickClaws(dt: number): void {
+    this.claws = this.claws.filter((c) => {
+      const sx = c.vx * dt, sy = c.vy * dt;
+      c.x += sx; c.y += sy;
+      c.travelled += Math.hypot(sx, sy);
+      const b = this.api.bounds;
+      if (c.travelled >= CLAW_RANGE || !b.contains(c.x, c.y)) {
+        this.gfx(c.owner).wisps(c.x, c.y, 5, { speed: 50, size: 2.5, life: 380 });
+        return false;
+      }
+      if (!this.simulates(c.owner)) return true;
+      for (const t of this.targetsOf(c.owner)) {
+        if (Math.hypot(t.x - c.x, t.y - c.y) > this.bodyR(t) + 10) continue;
+        this.clawHit(c.owner, t, c.x, c.y);
+        return false;
+      }
+      // Click+: the hand closes on one of our own traps and drags it.
+      if (c.travelled > 30 && this.up(c.owner, 'click')) {
+        const tr = this.traps.find((x) => x.owner === c.owner && Math.hypot(x.x - c.x, x.y - c.y) <= this.trapR(x) + DRAG_GRAB);
+        if (tr) { this.grabTrap(c.owner, tr); return false; }
+      }
+      return true;
+    });
+  }
+
+  private grabTrap(owner: Owner, tr: Trap): void {
+    this.drags = this.drags.filter((d) => d.owner !== owner && d.trap !== tr);
+    this.drags.push({ owner, trap: tr, until: this.now + DRAG_MS, relayAt: 0 });
+    this.gfx(owner).bloom(tr.x, tr.y, 14, 6);
+    this.sfx(owner, 'tentacle', tr.x, 1.4, 0.4);
+  }
+
+  /** Where `owner` drags a trap: the player's cursor (while Click is held); a bot's target. */
+  private dragGoal(owner: Owner): Pt | null {
+    if (owner === 'player') return this.api.pointer.leftButtonDown() ? { x: this.api.pointer.worldX, y: this.api.pointer.worldY } : null;
+    const tg = this.nearest(this.targetsOf(owner), this.api.npc.x, this.api.npc.y);
+    return tg ? { x: tg.x, y: tg.y } : null;
+  }
+
+  private tickDrags(dt: number): void {
+    const now = this.now;
+    this.drags = this.drags.filter((d) => {
+      const tr = d.trap;
+      const goal = this.dragGoal(d.owner);
+      const done = !goal || now >= d.until || !this.traps.includes(tr);
+      if (!done) {
+        const dx = goal.x - tr.x, dy = goal.y - tr.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 3) {
+          const step = Math.min(dist, DRAG_SPEED * dt);
+          const c = this.clamp(tr.x + (dx / dist) * step, tr.y + (dy / dist) * step, 16);
+          tr.x = c.x; tr.y = c.y;
+        }
+      }
+      if (d.owner === 'player' && this.traps.includes(tr) && (done || now >= d.relayAt)) {
+        d.relayAt = now + DRAG_RELAY_MS;
+        this.send(`shd-tm:${tr.id}:${Math.round(this.mx(tr.x))}:${Math.round(tr.y)}`);
+      }
+      return !done;
+    });
+  }
+
+  private clawHit(owner: Owner, t: Fighter, x: number, y: number): void {
+    this.hurt(owner, t, CLAW_DMG, x, y);
+    this.addShadow(owner, t, CLAW_SHADOW);
+    this.gfx(owner).bloom(x, y, 22, 8);
+    this.sfx(owner, 'tentacle', x, 1.2, 0.45);
+    if (t.unstoppable || t.knockbackImmune) return;
+    this.pulls = this.pulls.filter((p) => p.victim !== t);
+    if (t.netGhost) {
+      // Our replica of the remote's body is their stream: their own sim hauls it.
+      const p = this.pullPoint(owner, t);
+      this.send(`shd-pl:${Math.round(this.mx(p.x))}:${Math.round(p.y)}`);
+      this.pulls.push({ owner, victim: t, until: this.now + PULL_MS, fixed: p });
+      return;
+    }
+    this.pulls.push({ owner, victim: t, until: this.now + PULL_MS, fixed: null });
+  }
+
+  /** Where `owner` drags a clawed victim: the player's cursor; the bot's best trap (or itself). */
+  private pullPoint(owner: Owner, v: Fighter): Pt {
+    if (owner === 'player') return { x: this.api.pointer.worldX, y: this.api.pointer.worldY };
+    return this.npcPullPoint(v);
+  }
+
+  private tickPulls(dt: number): void {
+    const now = this.now;
+    this.pulls = this.pulls.filter((p) => {
+      const v = p.victim;
+      if (now >= p.until || !this.alive(v)) return false;
+      if (v.netGhost) return true; // picture only
+      const goal = p.fixed ?? this.pullPoint(p.owner, v);
+      const dx = goal.x - v.x, dy = goal.y - v.y;
+      const d = Math.hypot(dx, dy);
+      if (d < 6) return true;
+      const step = Math.min(d, PULL_SPEED * dt);
+      const c = this.clamp(v.x + (dx / d) * step, v.y + (dy / d) * step, this.bodyR(v));
+      v.setPosition(c.x, c.y);
+      return true;
+    });
+  }
+
+  // ── E: Construct Trap ──────────────────────────────────────────────────────
+
+  trapKindOf(owner: Owner): TrapKind { return this.side(owner).trap; }
+
+  setTrapKind(owner: Owner, kind: TrapKind, relay = true): void {
+    const s = this.side(owner);
+    if (s.trap === kind) return;
+    s.trap = kind;
+    if (relay && owner === 'player') this.send(`shd-tk:${kind}`);
+  }
+
+  private turnDial(dir: number): void {
+    const s = this.side('player');
+    const kinds = this.kindsOf('player');
+    const i = (Math.max(0, kinds.indexOf(s.trap)) + dir + kinds.length) % kinds.length;
+    this.setTrapKind('player', kinds[i]);
+    Sfx.play('ui-click', { volume: 0.25, rate: 0.8 });
+  }
+
+  /** Begin the 1s build where `owner` stands (the cast lands when it completes). */
+  private startBuild(owner: Owner): void {
+    const f = this.fighter(owner);
+    this.side(owner).build = { x: f.x, y: f.y, start: this.now };
+    this.avatarOf(owner)?.setHold('sow');
+    this.sfx(owner, 'trap-set', f.x, 0.7, 0.3);
+  }
+
+  private stopBuild(owner: Owner): void {
+    this.side(owner).build = null;
+    this.avatarOf(owner)?.setHold(null);
+  }
+
+  /** The build: held still for a second, or broken by a step. Returns true the frame it completes. */
+  private tickBuild(owner: Owner): boolean {
+    const s = this.side(owner);
+    const b = s.build;
+    if (!b) return false;
+    const f = this.fighter(owner);
+    if (!this.alive(f) || Math.hypot(f.x - b.x, f.y - b.y) > BUILD_DRIFT) {
+      this.stopBuild(owner);
+      if (owner === 'player') Sfx.play('ui-denied', { volume: 0.25 });
+      return false;
+    }
+    if (this.now - b.start < BUILD_MS) return false;
+    this.stopBuild(owner);
+    return true;
+  }
+
+  isBuilding(owner: Owner): boolean { return !!this.side(owner).build; }
+
+  /** The cast: the trap appears at the caster's feet. */
+  doTrap(owner: Owner, x: number, y: number): void {
+    const s = this.side(owner);
+    let kind = s.trap;
+    if (!this.kindsOf(owner).includes(kind)) kind = 'snap';
+    const p = this.clamp(x, y, 16);
+    const mine = this.traps.filter((t) => t.owner === owner);
+    if (mine.length >= TRAP_MAX) { this.traps.splice(this.traps.indexOf(mine[0]), 1); mine.shift(); }
+    // The Shot Trap points the way you face: our cursor, a local bot's target, a remote's word.
+    let ang = s.trapAng;
+    if (this.simulates(owner)) {
+      const f = this.fighter(owner);
+      const a = this.aimPoint(owner);
+      ang = Math.atan2(a.y - f.y, a.x - f.x);
+    }
+    const tr: Trap = {
+      owner, kind, x: p.x, y: p.y + 14, born: this.now, seed: Math.random() * 10,
+      id: ++s.trapSeq, ang, charge: 0, wire: null, nextShotAt: 0,
+    };
+    // A Tripwire waits for the next trap you build, and strings itself to it.
+    const last = mine[mine.length - 1];
+    if (last && last.kind === 'tripwire' && !last.wire) last.wire = tr;
+    this.traps.push(tr);
+    if (owner === 'player') {
+      this.gfx(owner).stain(p.x, p.y + 14, this.trapR(tr));
+      this.sfx(owner, 'trap-set', p.x, 1, 0.5);
+    }
+    this.avatarOf(owner)?.play('slam', Math.PI / 2);
+  }
+
+  private tickTraps(dt: number): void {
+    const now = this.now;
+    for (let i = this.traps.length - 1; i >= 0; i--) {
+      const tr = this.traps[i];
+      if (now - tr.born > TRAP_LIFE_MS || !this.isShadow(tr.owner)) { this.traps.splice(i, 1); continue; }
+      this.tickPrime(tr, dt);
+      if (now - tr.born < TRAP_ARM_MS) continue;
+      // A Shot Trap fires on every sim (the darts' damage is still decided by its owner's).
+      if (tr.kind === 'shot') this.tickShot(tr);
+      // A Tripwire post is only an anchor: its wire does the work.
+      if (tr.kind === 'tripwire' || !this.simulates(tr.owner)) continue;
+      const r = this.trapR(tr);
+      const hit = this.targetsOf(tr.owner).find((t) => Math.hypot(t.x - tr.x, t.y - tr.y) <= r + this.bodyR(t) * 0.5);
+      if (!hit) continue;
+      this.traps.splice(i, 1);
+      this.spring(tr, hit);
+      if (tr.owner === 'player') this.send(`shd-tx:${tr.id}:${Math.round(this.mx(tr.x))}:${Math.round(tr.y)}`);
+    }
+    this.tickWires();
+  }
+
+  /** F+ Lunar Primer: a trap in its owner's lantern light charges up (and keeps the charge). */
+  private tickPrime(tr: Trap, dt: number): void {
+    if (tr.charge >= 1 || !this.up(tr.owner, 'f')) return;
+    const lit = this.lanterns.some((l) => l.owner === tr.owner && Math.hypot(tr.x - l.x, tr.y - l.y) <= splashOf(this.fighter(l.owner), LANTERN_R));
+    if (lit) tr.charge = Math.min(1, tr.charge + (dt * 1000) / PRIME_MS);
+  }
+
+  /** The Shot Trap: whoever stands in its line draws a dart. */
+  private tickShot(tr: Trap): void {
+    if (this.now < tr.nextShotAt) return;
+    const cx = Math.cos(tr.ang), cy = Math.sin(tr.ang);
+    const range = SHOT_RANGE * this.sizeMult(tr);
+    const inLine = this.targetsOf(tr.owner).some((t) => {
+      const dx = t.x - tr.x, dy = t.y - tr.y;
+      const along = dx * cx + dy * cy;
+      return along > 0 && along < range && Math.abs(dx * cy - dy * cx) < SHOT_HALF_W + this.bodyR(t) * 0.5;
+    });
+    if (!inLine) return;
+    tr.nextShotAt = this.now + SHOT_CD_MS;
+    this.darts.push({
+      owner: tr.owner, x: tr.x + cx * 12, y: tr.y + cy * 12, vx: cx * DART_SPEED, vy: cy * DART_SPEED, travelled: 0, power: this.power(tr),
+    });
+    this.sfx(tr.owner, 'whoosh', tr.x, 1.8, 0.35);
+  }
+
+  private tickDarts(dt: number): void {
+    this.darts = this.darts.filter((d) => {
+      const sx = d.vx * dt, sy = d.vy * dt;
+      d.x += sx; d.y += sy;
+      d.travelled += Math.hypot(sx, sy);
+      if (d.travelled > SHOT_RANGE * 1.8 || !this.api.bounds.contains(d.x, d.y)) return false;
+      const t = this.targetsOf(d.owner).find((f) => Math.hypot(f.x - d.x, f.y - d.y) <= this.bodyR(f) + 4);
+      if (!t) return true;
+      this.dartHit(d.owner, t, d.x, d.y, d.power);
+      return false;
+    });
+  }
+
+  /** A dart: a scratch, then a long pour of shadow. */
+  private dartHit(owner: Owner, t: Fighter, x: number, y: number, power: number): void {
+    this.gfx(owner).bloom(x, y, 10, 5);
+    this.sfx(owner, 'tentacle', x, 1.8, 0.35);
+    if (!this.simulates(owner)) return;
+    this.hurt(owner, t, DART_DMG * power * this.sickTrapMult(t), x, y);
+    this.dots = this.dots.filter((d) => !(d.victim === t && d.owner === owner && d.kind === 'dart'));
+    this.dots.push({ owner, victim: t, until: this.now + DART_MS, tick: 0, kind: 'dart', dps: 0, sps: (DART_SHADOW * power) / (DART_MS / 1000) });
+  }
+
+  /** Tripwires: a foe on a live wire is tangled (every sim — a victim's own legs feel it). */
+  private tickWires(): void {
+    for (const tr of this.traps) {
+      const w = tr.wire;
+      if (tr.kind !== 'tripwire' || !w) continue;
+      if (!this.traps.includes(w)) { tr.wire = null; continue; }
+      if (this.now - w.born < TRAP_ARM_MS) continue;
+      const p = Math.max(this.power(tr), this.power(w));
+      for (const t of this.targetsOf(tr.owner)) {
+        if (this.segDist(t.x, t.y, tr.x, tr.y, w.x, w.y) > WIRE_W * this.sizeMult(tr) + this.bodyR(t) * 0.5) continue;
+        this.tangle(tr.owner, t, p);
+      }
+    }
+  }
+
+  private segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+    const dx = bx - ax, dy = by - ay;
+    const l2 = dx * dx + dy * dy;
+    const k = l2 > 0 ? Phaser.Math.Clamp(((px - ax) * dx + (py - ay) * dy) / l2, 0, 1) : 0;
+    return Math.hypot(px - (ax + dx * k), py - (ay + dy * k));
+  }
+
+  private tangle(owner: Owner, t: Fighter, power: number): void {
+    const was = this.tangles.get(t);
+    if (!was || was.until < this.now) {
+      this.gfx(owner).wisps(t.x, t.y + 12, 8, { speed: 60, size: 2.5, life: 450 });
+      this.sfx(owner, 'snap-back', t.x, 1.6, 0.35);
+    }
+    this.tangles.set(t, { until: this.now + TANGLE_MS * power, owner, vuln: TANGLE_VULN * power });
+  }
+
+  private slow(t: Fighter, mult: number, ms: number): void {
+    const was = this.slows.get(t);
+    const until = this.now + ms;
+    this.slows.set(t, { until: Math.max(until, was?.until ?? 0), mult: Math.min(mult, was && was.until > this.now ? was.mult : 1) });
+  }
+
+  /** Writes `shadowSlowMult` (every sim) and `shadowIncomingMult` (only where its owner's hits are decided). */
+  private applySlows(): void {
+    for (const f of this.slowed) { f.shadowSlowMult = 1; f.shadowIncomingMult = 1; }
+    this.slowed.clear();
+    const now = this.now;
+    for (const [f, s] of this.slows) {
+      if (now >= s.until || !f.active) { this.slows.delete(f); continue; }
+      f.shadowSlowMult = Math.min(f.shadowSlowMult, s.mult);
+      this.slowed.add(f);
+    }
+    for (const [f, tg] of this.tangles) {
+      if (now >= tg.until || !f.active) { this.tangles.delete(f); continue; }
+      f.shadowSlowMult = Math.min(f.shadowSlowMult, TANGLE_SLOW);
+      if (this.simulates(tg.owner)) f.shadowIncomingMult = 1 + tg.vuln;
+      this.slowed.add(f);
+    }
+  }
+
+  private tickCaltrops(): void {
+    const now = this.now;
+    this.caltrops = this.caltrops.filter((c) => {
+      if (now - c.born > CALTROP_MS || !this.isShadow(c.owner)) return false;
+      const t = this.targetsOf(c.owner).find((f) => Math.hypot(f.x - c.x, f.y - c.y) <= CALTROP_R + this.bodyR(f) * 0.5);
+      if (!t) return true;
+      this.slow(t, CALTROP_SLOW, CALTROP_SLOW_MS * c.power);
+      this.hurt(c.owner, t, CALTROP_DMG * c.power * this.sickTrapMult(t), c.x, c.y);
+      this.gfx(c.owner).wisps(c.x, c.y, 4, { speed: 50, size: 2, life: 300 });
+      return false;
+    });
+  }
+
   /**
-   * Tripline / shinobi / crippling slow contribution for the player (1 = unslowed). Online,
-   * the attacker's sim already slows its replica of us and relays it (`netSpeedMult`), so
-   * applying our own copy as well would slow us twice.
+   * A trap goes off. `victim` is null when this is a remote trap's picture. `forced`: the trap was
+   * thrown onto its victim (R+), so a Shot Trap hits point-blank and a Tripwire tangles outright.
    */
-  getPlayerSpeedMult(time: number): number {
-    return this.arena.isOnline ? 1 : this.slowMultFor(this.arena.player, time);
-  }
-  /** True while that side's Grim Gloom is up — ArenaScene attributes mastery kills with it. */
-  isGloomActive(owner: 'player' | 'npc'): boolean {
-    return this.glooms.some((g) => g.owner === owner);
-  }
-  /**
-   * Bot synergy: while the bot's own Grim Gloom is up, caltrops thrown at the player's feet
-   * make them stand still (Crippling Spikes stacks them into a crawl), and standing still is
-   * what the gloom's tentacles feed on. Null when there is no gloom to feed.
-   */
-  npcGloomCaltropAim(): { x: number; y: number } | null {
-    if (!this.isGloomActive('npc')) return null;
-    const p = this.arena.player;
-    return p.active && p.hp > 0 ? { x: p.x, y: p.y } : null;
+  private spring(tr: Trap, victim: Fighter | null, forced = false): void {
+    const o = tr.owner;
+    const fx = this.gfx(o);
+    const p = this.power(tr);
+    const k = this.sizeMult(tr);
+    const sick = (t: Fighter): number => this.sickTrapMult(t) * p;
+    if (tr.kind === 'snap') {
+      this.fx.push({ kind: 'snap', owner: o, x: tr.x, y: tr.y, r: this.trapR(tr), born: this.now, ms: 450 });
+      this.sfx(o, 'trap-snap', tr.x, 1, 0.75);
+      if (victim) {
+        this.hurt(o, victim, SNAP_DMG * sick(victim), tr.x, tr.y);
+        if (this.simulates(o)) this.stun(victim, SNAP_STUN_MS * (1 + 0.5 * tr.charge));
+        this.addShadow(o, victim, SNAP_SHADOW * p);
+      }
+    } else if (tr.kind === 'plume') {
+      const r = splashOf(this.fighter(o), PLUME_R * k);
+      this.fx.push({ kind: 'boom', owner: o, x: tr.x, y: tr.y, r, born: this.now, ms: 420 });
+      fx.ring(tr.x, tr.y, 10, r * 1.2, this.api.color(o, SHADOW.lilac), 380, 4, 7);
+      fx.wisps(tr.x, tr.y, 16, { speed: 150, size: 4, life: 600, depth: 8 });
+      this.sfx(o, 'explosion-medium', tr.x, 0.8, 0.6);
+      this.api.scene.cameras.main.shake(140, 0.005);
+      if (this.simulates(o)) {
+        for (const t of this.targetsOf(o)) {
+          if (Math.hypot(t.x - tr.x, t.y - tr.y) > r + this.bodyR(t) * 0.5) continue;
+          this.hurt(o, t, PLUME_DMG * sick(t), tr.x, tr.y, true);
+        }
+        this.api.notifyAoe(tr.x, tr.y, r, o, PLUME_DMG * p);
+      }
+      this.mists.push({ owner: o, x: tr.x, y: tr.y, born: this.now, tick: 0, seed: Math.random() * 10, power: p, r: splashOf(this.fighter(o), MIST_R * k) });
+    } else if (tr.kind === 'venom') {
+      fx.bloom(tr.x, tr.y, this.trapR(tr), 12);
+      this.sfx(o, 'status-poison', tr.x, 0.9, 0.6);
+      if (victim && this.simulates(o)) {
+        this.hurt(o, victim, VENOM_BITE * sick(victim), tr.x, tr.y);
+        this.dots = this.dots.filter((d) => !(d.victim === victim && d.owner === o && d.kind === 'venom'));
+        this.dots.push({ owner: o, victim, until: this.now + VENOM_MS * victim.statusDurMult, tick: 0, kind: 'venom', dps: VENOM_DPS * p, sps: VENOM_SHADOW_PER_S * p });
+      }
+    } else if (tr.kind === 'shot') {
+      if (forced && victim) { this.dartHit(o, victim, victim.x, victim.y, p); return; }
+      // Stepped on: it breaks, harmlessly.
+      fx.wisps(tr.x, tr.y, 8, { speed: 70, size: 2.5, life: 400 });
+      this.sfx(o, 'ui-denied', tr.x, 0.7, 0.3);
+    } else if (tr.kind === 'tripwire') {
+      fx.wisps(tr.x, tr.y, 6, { speed: 60, size: 2, life: 350 });
+      if (victim) this.tangle(o, victim, p);
+    } else {
+      // Shrapnel: a small pop, and caltrops everywhere. The layout is fixed so both sims agree.
+      this.fx.push({ kind: 'boom', owner: o, x: tr.x, y: tr.y, r: this.trapR(tr) * 1.4, born: this.now, ms: 320 });
+      fx.wisps(tr.x, tr.y, 10, { speed: 140, size: 2.5, life: 450, depth: 8 });
+      this.sfx(o, 'explosion-small', tr.x, 1.1, 0.55);
+      if (victim) this.hurt(o, victim, SHRAP_DMG * sick(victim), tr.x, tr.y);
+      const n = CALTROP_N + Math.round(4 * tr.charge);
+      const spread = CALTROP_SPREAD * k;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * TAU + (i % 2) * 0.4;
+        const d = spread * (0.35 + 0.65 * (((i * 7) % n) / n));
+        const c = this.clamp(tr.x + Math.cos(a) * d, tr.y + Math.sin(a) * d, 10);
+        this.caltrops.push({ owner: o, x: c.x, y: c.y, born: this.now, power: p, seed: i * 1.7 });
+      }
+    }
   }
 
-  /** Every slow this kit owns on one fighter, folded into a single walk multiplier. */
-  private slowMultFor(f: Fighter, time: number): number {
-    let m = time < (this.slowedUntil.get(f) ?? 0) ? Math.min(TRIPLINE_SLOW_MULT, SHINOBI_SLOW_MULT) : 1;
-    const c = this.crippled.get(f);
-    if (c && time < c.until) m = Math.min(m, 1 - c.stacks * CRIPPLE_PER_STACK);
-    return m;
+  private tickMists(dt: number): void {
+    const now = this.now;
+    this.mists = this.mists.filter((m) => {
+      if (now - m.born > MIST_MS) return false;
+      m.tick += dt;
+      if (m.tick >= 0.25) {
+        m.tick -= 0.25;
+        for (const t of this.targetsOf(m.owner)) {
+          if (Math.hypot(t.x - m.x, t.y - m.y) <= m.r + this.bodyR(t) * 0.4) this.addShadow(m.owner, t, MIST_SHADOW_PER_S * 0.25 * m.power);
+        }
+      }
+      return true;
+    });
   }
+
+  private tickDots(dt: number): void {
+    const now = this.now;
+    this.dots = this.dots.filter((d) => {
+      if (now >= d.until || !this.alive(d.victim)) return false;
+      d.tick += dt;
+      if (d.tick >= 0.5) {
+        d.tick -= 0.5;
+        if (d.dps > 0) {
+          // Venom is a trap's (sickness doubles it); the red shade's flame burns hotter on a fuller bar.
+          const dps = d.kind === 'venom' ? d.dps * this.sickTrapMult(d.victim) : d.kind === 'flame' ? d.dps * (1 + this.shadowOf(d.victim)) : d.dps;
+          this.hurt(d.owner, d.victim, Math.max(1, dps * 0.5), d.victim.x, d.victim.y, false, true);
+        }
+        if (d.sps > 0) this.addShadow(d.owner, d.victim, d.sps * 0.5);
+      }
+      return true;
+    });
+  }
+
+  // ── R: Blight Bomb ─────────────────────────────────────────────────────────
+
+  bombOut(owner: Owner): boolean { return !!this.side(owner).bomb; }
+
+  doBlight(owner: Owner, tx: number, ty: number): void {
+    const s = this.side(owner);
+    if (s.bomb) { this.pressBomb(owner); return; }
+    const f = this.fighter(owner);
+    const a = Math.atan2(ty - f.y, tx - f.x);
+    s.bomb = {
+      owner, x: f.x + Math.cos(a) * 20, y: f.y + Math.sin(a) * 20, vx: Math.cos(a) * BOMB_SPEED, vy: Math.sin(a) * BOMB_SPEED,
+      travelled: 0, stuck: null, landed: false, until: this.now + BOMB_FUSE_MS, armedAt: 0,
+    };
+    this.avatarOf(owner)?.play('punch', a);
+    this.sfx(owner, 'whoosh', f.x, 0.8, 0.45);
+  }
+
+  private tickBombs(dt: number): void {
+    for (const owner of BOTH) {
+      const s = this.side(owner);
+      const b = s.bomb;
+      if (!b) continue;
+      if (!this.isShadow(owner)) { s.bomb = null; continue; }
+      if (b.stuck) {
+        if (!this.alive(b.stuck)) { b.stuck = null; b.landed = true; }
+        else { b.x = b.stuck.x + 10; b.y = b.stuck.y - 6; }
+      } else if (!b.landed) {
+        const sx = b.vx * dt, sy = b.vy * dt;
+        b.x += sx; b.y += sy;
+        b.travelled += Math.hypot(sx, sy);
+        if (b.travelled >= BOMB_RANGE || !this.api.bounds.contains(b.x, b.y)) {
+          const c = this.clamp(b.x, b.y, 10);
+          b.x = c.x; b.y = c.y; b.landed = true;
+        } else if (this.simulates(owner)) {
+          for (const t of this.targetsOf(owner)) {
+            if (Math.hypot(t.x - b.x, t.y - b.y) > this.bodyR(t) + 8) continue;
+            b.stuck = t;
+            this.sfx(owner, 'snap-back', t.x, 1.4, 0.45);
+            if (owner === 'player' && t.netGhost) this.send('shd-bs');
+            break;
+          }
+        }
+      }
+      // An unattended bomb goes off on its own; a remote one waits for its owner's word.
+      // A wound one (R+) goes off as its ring lands, unless the beat is struck first.
+      const wound = b.armedAt > 0 && this.now >= b.armedAt + ARM_MS + BEAT_TOL_MS;
+      if ((wound || (!b.armedAt && this.now >= b.until)) && this.simulates(owner)) this.detonate(owner);
+    }
+  }
+
+  /** The recast: set it off — or, with R+, wind the timing ring first. */
+  private pressBomb(owner: Owner): void {
+    const b = this.side(owner).bomb;
+    if (!b) return;
+    if (!this.up(owner, 'r')) { this.detonate(owner); return; }
+    if (!b.armedAt) { this.armBomb(owner); return; }
+    this.detonate(owner, true, this.onBeat(b));
+  }
+
+  private armBomb(owner: Owner, relay = true): void {
+    const b = this.side(owner).bomb;
+    if (!b || b.armedAt) return;
+    b.armedAt = this.now;
+    this.gfx(owner).ring(b.x, b.y, RING_START_R, RING_START_R + 16, this.api.color(owner, SHADOW.pale), 240, 2, 9);
+    this.sfx(owner, 'clock-tick', b.x, 1.2, 0.6);
+    if (relay && owner === 'player') this.send('shd-ba');
+  }
+
+  /** 0 … 1 as the R+ ring closes. */
+  private ringK(b: Bomb): number { return Phaser.Math.Clamp((this.now - b.armedAt) / ARM_MS, 0, 1); }
+  private onBeat(b: Bomb): boolean { return b.armedAt > 0 && Math.abs(this.now - (b.armedAt + ARM_MS)) <= BEAT_TOL_MS; }
+
+  private detonate(owner: Owner, relay = true, beat = false): void {
+    const s = this.side(owner);
+    const b = s.bomb;
+    if (!b) return;
+    s.bomb = null;
+    const fx = this.gfx(owner);
+    this.fx.push({ kind: 'boom', owner, x: b.x, y: b.y, r: splashOf(this.fighter(owner), BOMB_R), born: this.now, ms: 420 });
+    fx.ring(b.x, b.y, 8, splashOf(this.fighter(owner), BOMB_R) * 1.3, this.api.color(owner, SHADOW.amethyst), 420, 5, 8);
+    fx.wisps(b.x, b.y, 18, { speed: 160, size: 4, life: 650, depth: 8 });
+    this.sfx(owner, 'explosion-medium', b.x, 0.7, 0.65);
+    if (beat) {
+      fx.ring(b.x, b.y, 12, BEAT_TRAP_R, this.api.color(owner, SHADOW.pale), 520, 3, 9);
+      fx.implosion(b.x, b.y, 70);
+      this.sfx(owner, 'black-hole', b.x, 1.6, 0.6);
+      this.api.scene.cameras.main.shake(180, 0.007);
+    }
+    if (relay && owner === 'player') this.send(beat ? 'shd-bd:1' : 'shd-bd');
+    if (!this.simulates(owner)) return;
+    const hit = new Set<Fighter>();
+    if (b.stuck && this.alive(b.stuck)) hit.add(b.stuck);
+    for (const t of this.targetsOf(owner)) if (Math.hypot(t.x - b.x, t.y - b.y) <= splashOf(this.fighter(owner), BOMB_R) + this.bodyR(t) * 0.5) hit.add(t);
+    for (const t of hit) {
+      this.hurt(owner, t, BOMB_DMG, b.x, b.y, true);
+      t.shadowSickUntil = Math.max(t.shadowSickUntil, Date.now() + SICK_MS);
+      this.addShadow(owner, t, BOMB_SHADOW);
+      if (beat) this.stun(t, BEAT_STUN_MS);
+    }
+    this.api.notifyAoe(b.x, b.y, splashOf(this.fighter(owner), BOMB_R), owner, BOMB_DMG);
+    if (beat && hit.size) this.pullTrapsOnto(owner, b, [...hit]);
+  }
+
+  /** R+ on the beat: dark energy throws every nearby trap of ours onto the nearest victim, and they all go off. */
+  private pullTrapsOnto(owner: Owner, b: Pt, victims: Fighter[]): void {
+    const mine = this.traps.filter((tr) => tr.owner === owner && Math.hypot(tr.x - b.x, tr.y - b.y) <= BEAT_TRAP_R);
+    for (const tr of mine) {
+      const v = this.nearest(victims.filter((f) => this.alive(f)), tr.x, tr.y);
+      if (!v) break;
+      this.fx.push({ kind: 'bolt', owner, x: tr.x, y: tr.y, x2: v.x, y2: v.y, r: 0, born: this.now, ms: 380 });
+      this.traps.splice(this.traps.indexOf(tr), 1);
+      tr.x = v.x; tr.y = v.y;
+      this.spring(tr, v, true);
+      if (owner === 'player') this.send(`shd-tx:${tr.id}:${Math.round(this.mx(tr.x))}:${Math.round(tr.y)}`);
+    }
+  }
+
+  // ── F: Dark Lantern ────────────────────────────────────────────────────────
+
+  doLantern(owner: Owner, tx: number, ty: number): void {
+    const f = this.fighter(owner);
+    const d = Math.hypot(tx - f.x, ty - f.y);
+    const k = d > LANTERN_REACH ? LANTERN_REACH / d : 1;
+    const p = this.clamp(f.x + (tx - f.x) * k, f.y + (ty - f.y) * k, 20);
+    const mine = this.lanterns.filter((l) => l.owner === owner);
+    if (mine.length >= LANTERN_MAX) this.lanterns.splice(this.lanterns.indexOf(mine[0]), 1);
+    this.lanterns.push({ owner, x: p.x, y: p.y, born: this.now, tick: 0 });
+    this.gfx(owner).stain(p.x, p.y, 20);
+    this.avatarOf(owner)?.play('slam', Math.atan2(p.y - f.y, p.x - f.x));
+    this.sfx(owner, 'lantern', p.x, 0.7, 0.5);
+  }
+
+  /** Burn per lantern tick at `shadow` (0–100): nothing under half, 1 → 4 over the top half. */
+  private burnAt(shadow: number): number {
+    if (shadow < BURN_FROM) return 0;
+    return 1 + 3 * Phaser.Math.Clamp((shadow - BURN_FROM) / (SHADOW_MAX - BURN_FROM), 0, 1);
+  }
+
+  private tickLanterns(dt: number): void {
+    const now = this.now;
+    this.lanterns = this.lanterns.filter((l) => {
+      if (now - l.born > LANTERN_MS || !this.isShadow(l.owner)) {
+        this.gfx(l.owner).wisps(l.x, l.y - 30, 8, { speed: 40, size: 3, life: 500 });
+        return false;
+      }
+      l.tick += dt * 1000;
+      if (l.tick < LANTERN_TICK_MS) return true;
+      l.tick -= LANTERN_TICK_MS;
+      for (const t of this.targetsOf(l.owner)) {
+        if (Math.hypot(t.x - l.x, t.y - l.y) > splashOf(this.fighter(l.owner), LANTERN_R) + this.bodyR(t) * 0.4) continue;
+        const burn = this.burnAt(t.hopelessness);
+        if (burn > 0) this.hurt(l.owner, t, burn, l.x, l.y, false, true);
+        this.addShadow(l.owner, t, LANTERN_SHADOW_PER_TICK);
+      }
+      return true;
+    });
+  }
+
+  private inLantern(f: Fighter, owner?: Owner): boolean {
+    return this.lanterns.some((l) => (!owner || l.owner === owner) && Math.hypot(f.x - l.x, f.y - l.y) <= splashOf(this.fighter(l.owner), LANTERN_R) + this.bodyR(f) * 0.4);
+  }
+
+  // ── Q: We die in the dark ──────────────────────────────────────────────────
+
+  private boardOf(owner: Owner): Board | undefined { return this.boards.find((b) => b.owner === owner); }
+
+  private makeBoard(owner: Owner): Board {
+    const old = this.boardOf(owner);
+    if (old) this.endBoard(old);
+    const bd = this.api.bounds;
+    const cols = Math.max(4, Math.floor(bd.width / TILE)), rows = Math.max(4, Math.floor(bd.height / TILE));
+    const b: Board = {
+      owner, cols, rows,
+      x0: bd.left + (bd.width - cols * TILE) / 2, y0: bd.top + (bd.height - rows * TILE) / 2,
+      until: this.now + BOARD_MS, born: this.now, mines: new Set(), open: new Uint8Array(cols * rows),
+      counts: new Int8Array(cols * rows), texts: new Map(), armed: false,
+    };
+    this.boards.push(b);
+    return b;
+  }
+
+  private cellOf(b: Board, x: number, y: number): number {
+    const c = Math.floor((x - b.x0) / TILE), r = Math.floor((y - b.y0) / TILE);
+    if (c < 0 || r < 0 || c >= b.cols || r >= b.rows) return -1;
+    return r * b.cols + c;
+  }
+
+  private cellCenter(b: Board, i: number): Pt {
+    return { x: b.x0 + (i % b.cols + 0.5) * TILE, y: b.y0 + (Math.floor(i / b.cols) + 0.5) * TILE };
+  }
+
+  private setMines(b: Board, mines: number[]): void {
+    b.mines = new Set(mines.filter((i) => i >= 0 && i < b.cols * b.rows));
+    for (let i = 0; i < b.cols * b.rows; i++) {
+      const c = i % b.cols, r = Math.floor(i / b.cols);
+      let n = 0;
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        if (!dr && !dc) continue;
+        const cc = c + dc, rr = r + dr;
+        if (cc >= 0 && rr >= 0 && cc < b.cols && rr < b.rows && b.mines.has(rr * b.cols + cc)) n++;
+      }
+      b.counts[i] = n;
+    }
+    b.armed = true;
+  }
+
+  doDark(owner: Owner): void {
+    const b = this.makeBoard(owner);
+    const f = this.fighter(owner);
+    this.avatarOf(owner)?.play('raise');
+    this.sfx(owner, 'black-hole', f.x, 0.55, 0.7);
+    this.api.scene.cameras.main.flash(260, 30, 0, 50);
+    if (this.up(owner, 'q')) this.summonRed(owner);
+    // A remote board is laid by its owner; its mines arrive as `shd-qb`.
+    if (!this.simulates(owner)) return;
+    const n = Phaser.Math.Clamp(Math.round(b.cols * b.rows * MINE_FRACTION), MINE_MIN, MINE_MAX);
+    // Never under (or right next to) anyone it is laid for.
+    const safe = new Set<number>();
+    for (const t of this.foesOf(owner)) {
+      const ci = this.cellOf(b, t.x, t.y);
+      if (ci < 0) continue;
+      const c = ci % b.cols, r = Math.floor(ci / b.cols);
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) safe.add((r + dr) * b.cols + (c + dc));
+    }
+    const pool: number[] = [];
+    for (let i = 0; i < b.cols * b.rows; i++) if (!safe.has(i)) pool.push(i);
+    Phaser.Utils.Array.Shuffle(pool);
+    this.setMines(b, pool.slice(0, n));
+    if (owner === 'player') {
+      const enc = [...b.mines].map((i) => `${b.cols - 1 - (i % b.cols)}.${Math.floor(i / b.cols)}`).join(',');
+      this.send(`shd-qb:${enc}`);
+    }
+  }
+
+  private tickBoards(): void {
+    const now = this.now;
+    for (const b of [...this.boards]) {
+      if (now >= b.until || !this.isShadow(b.owner)) { this.endBoard(b); continue; }
+      if (!b.armed) continue;
+      for (const t of this.foesOf(b.owner)) {
+        const i = this.cellOf(b, t.x, t.y);
+        if (i < 0 || b.open[i]) continue;
+        if (b.mines.has(i)) {
+          b.open[i] = 1;
+          b.mines.delete(i);
+          this.blowMine(b, i);
+        } else {
+          b.open[i] = 1;
+        }
+      }
+    }
+  }
+
+  private blowMine(b: Board, i: number): void {
+    const o = b.owner;
+    const p = this.cellCenter(b, i);
+    const fx = this.gfx(o);
+    this.fx.push({ kind: 'boom', owner: o, x: p.x, y: p.y, r: splashOf(this.fighter(o), MINE_R), born: this.now, ms: 460 });
+    fx.ring(p.x, p.y, 6, splashOf(this.fighter(o), MINE_R) * 1.5, this.api.color(o, SHADOW.lilac), 420, 5, 8);
+    fx.wisps(p.x, p.y, 14, { speed: 170, size: 4, life: 620, depth: 8 });
+    this.sfx(o, 'explosion-large', p.x, 0.9, 0.6);
+    this.api.scene.cameras.main.shake(200, 0.008);
+    if (!this.simulates(o)) return;
+    for (const t of this.targetsOf(o)) {
+      if (Math.hypot(t.x - p.x, t.y - p.y) > splashOf(this.fighter(o), MINE_R) + this.bodyR(t) * 0.5) continue;
+      this.hurt(o, t, MINE_DMG * this.sickTrapMult(t), p.x, p.y, true);
+      this.addShadow(o, t, MINE_SHADOW);
+    }
+    this.api.notifyAoe(p.x, p.y, splashOf(this.fighter(o), MINE_R), o, MINE_DMG);
+  }
+
+  private endBoard(b: Board): void {
+    for (const tx of b.texts.values()) tx.destroy();
+    b.texts.clear();
+    this.boards = this.boards.filter((x) => x !== b);
+  }
+
+  // ── Registry hooks ─────────────────────────────────────────────────────────
 
   reset(): void {
-    // Visuals — every GameObject dies with the old scene run, so rebuild lazily in update().
-    if (this.playerAvatar) { this.playerAvatar.destroy(); this.playerAvatar = null; }
-    if (this.npcAvatar) { this.npcAvatar.destroy(); this.npcAvatar = null; }
-    if (this.masteryShroud) { this.masteryShroud.destroy(); this.masteryShroud = null; }
-    if (this.consumeShroud) { this.consumeShroud.destroy(); this.consumeShroud = null; }
-    for (const b of this.darkBombs) b.gfx.destroy();
-    this.darkBombs = [];
-    this.aimX = 0;
-    this.aimY = 0;
-
+    for (const f of this.sized) { f.shadowHitboxMult = 1; if (f.active) f.applySizeMult(); }
+    for (const f of this.cut) f.hopelessIncomingMult = 1;
+    this.sized.clear();
+    this.cut.clear();
+    for (const b of [...this.boards]) this.endBoard(b);
+    this.sides = { player: makeSide(), npc: makeSide() };
+    this.traps = [];
+    this.mists = [];
+    this.dots = [];
+    this.lanterns = [];
+    this.livings = [];
+    this.claws = [];
+    this.pulls = [];
+    this.boards = [];
+    this.fx = [];
+    this.drags = [];
+    this.darts = [];
     this.caltrops = [];
-    this.caltropGfx?.destroy();
-    this.caltropGfx = null;
-    this.crippled.clear();
-    this.venomed.clear();
-    for (const g of this.glooms) { g.gfx.destroy(); g.strikeGfx.destroy(); }
-    this.glooms = [];
-    this.shadowTentacleActive = false;
-    this.shadowTentacleHooked = false;
-    this.shadowTentacleEnd = 0;
-    this.shadowTentacleX = 0;
-    this.shadowTentacleY = 0;
-    this.shadowTentacleSprite = null;
-    this.shadowNpcSnaredUntil = 0;
-    this.shadowNpcStunnedUntil = 0;
-    this.shadowNpcThrowUntil = 0;
-    this.shadowBlackHoleActive = false;
-    this.shadowBlackHoleEnd = 0;
-    this.shadowBlackHoleX = 0;
-    this.shadowBlackHoleY = 0;
-    this.shadowBlackHoleDamageAccum = 0;
-    this.shadowBlackHoleHealAccum = 0;
-    this.shadowBlackHoleSprite = null;
-    for (const c of this.shadowDarkClouds) c.gfx.destroy();
-    this.shadowDarkClouds = [];
-    for (const t of this.shadowSnapTraps) t.gfx.destroy();
-    this.shadowSnapTraps = [];
-    for (const line of this.triplines) line.gfx.destroy();
-    this.triplines = [];
-    this.pendingStake = { player: null, npc: null };
-    for (const wall of this.walls) for (const t of wall.tentacles) t.gfx.destroy();
-    this.walls = [];
-    this.wallAim.clear();
-    for (const b of this.beacons) { b.gfx.destroy(); b.dotGfx.destroy(); }
-    this.beacons = [];
-    for (const f of this.walkSlowed) if (f.active) f.walkSpeedMult = 1;
-    this.walkSlowed.clear();
-    this.slowedUntil.clear();
-    for (const f of this.tinted) if (f.active) f.clearTint();
-    this.tinted.clear();
-    this.oozeAccum = 0;
-    // Death perk: the bar's GameObjects died with the old scene run. It is rebuilt lazily by
-    // update(), which is also the only place that knows whether this match wants one.
-    this.teardownTrapBar();
-    this.selectedTrap = 'base';
-    this.npcNetTrap = null;
-    this.pressOnTrapBar = false;
-    this.npcShadowTentacleActive = false;
-    this.npcShadowTentacleHooked = false;
-    this.npcShadowTentacleEnd = 0;
-    this.npcShadowTentacleX = 0;
-    this.npcShadowTentacleY = 0;
-    this.npcShadowTentacleSprite = null;
-    this.npcShadowDragTargetX = 0;
-    this.npcShadowDragTargetY = 0;
-    this.npcShadowDragNextChangeAt = 0;
-    this.shadowPlayerSnaredUntil = 0;
-    this.shadowPlayerStunnedUntil = 0;
-    this.npcShadowBlackHoleActive = false;
-    this.npcShadowBlackHoleEnd = 0;
-    this.npcShadowBlackHoleSprite = null;
-    this.shadowConsumeActive = false;
-    this.shadowConsumeEnd = 0;
-    this.shadowConsumeTickAccum = 0;
-    this.shadowBHPuddleAccum = 0;
-    this.sufferingAccum = 0;
-    this.lastPlayerHp = -1;
-    this.beaconLastCastAt = -Infinity;
-    this.arena.player.hopelessness = 0;
-    this.arena.player.hopelessIncomingMult = 1;
-    this.arena.npc.hopelessness = 0;
-    this.arena.npc.hopelessIncomingMult = 1;
+    for (const f of this.slowed) { f.shadowSlowMult = 1; f.shadowIncomingMult = 1; }
+    this.slowed.clear();
+    this.slows.clear();
+    this.tangles.clear();
+    this.lastGain.clear();
+    this.stunSeen.clear();
+    this.hist.clear();
+    this.dialDown = false;
+    this.unkillableDone = false;
+    this.t = 0;
+    this.fxBy = { player: null, npc: null };
+    this.playerAvatar?.destroy(); this.playerAvatar = null;
+    this.npcAvatar?.destroy(); this.npcAvatar = null;
+    this.api.scene.input?.off('wheel', this.onWheel);
+    this.wheelBound = false;
+    this.destroyLayers();
   }
 
-  // ── Hopelessness ──────────────────────────────────────────────────────
+  private destroyLayers(): void {
+    for (const g of [this.boardGfx, this.groundGfx, this.bodyGfx, this.airGfx, this.uiGfx]) g?.destroy();
+    this.boardGfx = this.groundGfx = this.bodyGfx = this.airGfx = this.uiGfx = null;
+    this.dialText?.destroy(); this.dialText = null;
+  }
 
-  /** Everything the player's shadow can afflict, plus the player themself (NPC shadow's victim). */
-  private hopelessTargets(): Fighter[] {
-    const out: Fighter[] = [];
-    const seen = new Set<Fighter>();
-    for (const f of [this.arena.player, this.arena.npc, ...this.arena.enemies]) {
-      if (!f || !f.active || seen.has(f)) continue;
-      seen.add(f);
-      out.push(f);
+  private onWheel = (_p: unknown, _o: unknown, _dx: number, dy: number): void => {
+    if (!this.isShadow('player') || !this.alive(this.api.player)) return;
+    this.turnDial(dy > 0 ? 1 : -1);
+  };
+
+  private ensureLayers(): void {
+    const { scene } = this.api;
+    if (!this.boardGfx) this.boardGfx = scene.add.graphics().setDepth(2.55);
+    if (!this.groundGfx) this.groundGfx = scene.add.graphics().setDepth(2.7);
+    if (!this.bodyGfx) this.bodyGfx = scene.add.graphics().setDepth(4.9);
+    if (!this.airGfx) this.airGfx = scene.add.graphics().setDepth(9.6);
+    if (!this.uiGfx) this.uiGfx = scene.add.graphics().setDepth(22).setScrollFactor(0);
+    if (!this.wheelBound && this.isShadow('player')) {
+      scene.input.on('wheel', this.onWheel);
+      this.wheelBound = true;
+    }
+  }
+
+  private makeAvatar(owner: Owner): BaseAvatar {
+    return makeSkinAvatar(this.api.skinId(owner), this.api.scene) ?? new ShadowAvatar(this.api.scene, this.col(owner));
+  }
+
+  private avatarOf(owner: Owner): BaseAvatar | null { return owner === 'player' ? this.playerAvatar : this.npcAvatar; }
+
+  private updateAvatars(delta: number): void {
+    if (this.isShadow('player') && !this.playerAvatar) this.playerAvatar = this.makeAvatar('player');
+    if (!this.isShadow('player') && this.playerAvatar) { this.playerAvatar.destroy(); this.playerAvatar = null; }
+    if (this.isShadow('npc') && !this.npcAvatar) this.npcAvatar = this.makeAvatar('npc');
+    if (!this.isShadow('npc') && this.npcAvatar) { this.npcAvatar.destroy(); this.npcAvatar = null; }
+    for (const owner of BOTH) {
+      const av = this.avatarOf(owner);
+      if (!av) continue;
+      const f = this.fighter(owner);
+      const p = this.aimPoint(owner);
+      av.setFacing(Math.atan2(p.y - f.y, p.x - f.x));
+      av.update(delta, f.x, f.y, f.forceInvisible ? 0 : this.alive(f) ? f.alpha : 0);
+    }
+  }
+
+  private anyShadow(): boolean { return BOTH.some((o) => this.isShadow(o)); }
+
+  private idle(): boolean {
+    if (this.anyShadow() || this.playerAvatar || this.npcAvatar) return false;
+    return !(this.traps.length || this.mists.length || this.dots.length || this.lanterns.length || this.livings.length
+      || this.claws.length || this.pulls.length || this.boards.length || this.fx.length || this.sized.size || this.cut.size
+      || this.sides.player.bomb || this.sides.npc.bomb || this.darts.length || this.caltrops.length || this.slowed.size);
+  }
+
+  update(_time: number, delta: number): void {
+    if (this.idle()) {
+      if (this.groundGfx) this.destroyLayers();
+      return;
+    }
+    const dt = Math.min(0.05, delta / 1000);
+    this.t += dt;
+    this.ensureLayers();
+    // A local bot's build completes here (the player's in handleInput, where its cast context is).
+    if (this.simulates('npc') && this.isShadow('npc') && this.tickBuild('npc')) {
+      const n = this.api.npc;
+      n.castAbility(SHADOW_ID.e, this.api.buildNpcContext(n.x, n.y));
+    }
+    this.tickClaws(dt);
+    this.tickPulls(dt);
+    this.tickDrags(dt);
+    this.tickTraps(dt);
+    this.tickDarts(dt);
+    this.tickCaltrops();
+    this.tickMists(dt);
+    this.tickDots(dt);
+    this.tickBombs(dt);
+    this.tickLanterns(dt);
+    this.tickBoards();
+    this.tickHistory();
+    this.tickLivings(dt);
+    this.tickBars(dt);
+    this.applyMults();
+    this.applySlows();
+    const now = this.now;
+    this.fx = this.fx.filter((e) => now - e.born < e.ms);
+    this.statusTray();
+    const me = this.api.player;
+    if (!this.unkillableDone && this.isShadow('player') && this.alive(me) && me.rawDamageTaken >= UNKILLABLE_DAMAGE) {
+      this.unkillableDone = true;
+      this.api.unlockAchievement('unkillable');
+    }
+    this.draw();
+    this.updateAvatars(delta);
+  }
+
+  private statusTray(): void {
+    const p = this.api.player;
+    const tg = this.tangles.get(p);
+    const sl = this.slows.get(p);
+    const tangled = !!tg && tg.until > this.now;
+    const slowed = !!sl && sl.until > this.now;
+    this.api.setStatusIndicator('shadow-tangle', (tangled || slowed) && this.alive(p) ? {
+      name: tangled ? 'Tangled' : 'Caltrops', emoji: '🕸️', color: 0x8800cc,
+      description: tangled
+        ? 'Caught on a tripwire: slowed, and every hit lands harder for a moment.'
+        : 'Stepped on a caltrop: slowed for a moment.',
+    } : null);
+    const n = this.livings.filter((l) => l.victim === p).length;
+    this.api.setStatusIndicator('shadow-living', n > 0 && this.alive(p) ? {
+      name: 'Hunted', emoji: '👤', color: 0x6600aa, count: n,
+      description: `Your shadow${n === 1 ? ' has' : 's have'} come alive. ${n === 1 ? 'It follows' : 'They follow'} a step behind and rake you if you let them catch up — keep moving.`,
+    } : null);
+  }
+
+  // ── Drawing ────────────────────────────────────────────────────────────────
+
+  private draw(): void {
+    const bg = this.boardGfx, gg = this.groundGfx, yg = this.bodyGfx, ag = this.airGfx, ug = this.uiGfx;
+    if (!bg || !gg || !yg || !ag || !ug) return;
+    bg.clear(); gg.clear(); yg.clear(); ag.clear(); ug.clear();
+    const now = this.now;
+    const t = this.t;
+
+    // The board, under everything.
+    for (const b of this.boards) this.drawBoard(bg, b, t);
+
+    // The lanterns' light, the mists.
+    for (const l of this.lanterns) {
+      const life = 1 - (now - l.born) / LANTERN_MS;
+      drawLantern(gg, this.col(l.owner), l.x, l.y, splashOf(this.fighter(l.owner), LANTERN_R), t, life, Phaser.Math.Clamp((now - l.born) / 250, 0, 1));
+    }
+    for (const m of this.mists) drawMist(gg, this.col(m.owner), m.x, m.y, m.r, 1 - (now - m.born) / MIST_MS, t, m.seed);
+    // Traps: only their owner ever sees them.
+    for (const tr of this.traps) {
+      if (tr.owner !== 'player' || tr.kind !== 'tripwire' || !tr.wire) continue;
+      drawWire(gg, this.col('player'), tr.x, tr.y, tr.wire.x, tr.wire.y, t, 0.8);
+    }
+    for (const tr of this.traps) {
+      if (tr.owner !== 'player') continue;
+      const build = Phaser.Math.Clamp((now - tr.born) / TRAP_ARM_MS, 0, 1);
+      const sickNear = this.foesOf('player').some((f) => this.isSick(f) && Math.hypot(f.x - tr.x, f.y - tr.y) < 220);
+      const r = this.trapR(tr);
+      drawPrimeCharge(gg, this.col('player'), tr.x, tr.y, r, tr.charge, t);
+      drawTrap(gg, this.col('player'), tr.kind, tr.x, tr.y, r, t + tr.seed, build, 0.75, sickNear, tr.ang);
+    }
+    // Caltrops lie in the open: everyone sees them.
+    for (const c of this.caltrops) drawCaltrop(gg, this.col(c.owner), c.x, c.y, CALTROP_R, c.seed, 1 - (now - c.born) / CALTROP_MS);
+    for (const owner of BOTH) {
+      const b = this.side(owner).build;
+      if (!b || !this.isShadow(owner)) continue;
+      const f = this.fighter(owner);
+      drawBuildRing(gg, this.col(owner), f.x, f.y, Phaser.Math.Clamp((now - b.start) / BUILD_MS, 0, 1), t);
+    }
+
+    // On the shadowed: the cloud, sickness, flames, venom.
+    for (const f of this.hunted()) {
+      if (f.forceInvisible) continue;
+      const k = this.shadowOf(f);
+      const owner: Owner = f === this.api.player ? 'npc' : 'player';
+      const r = this.bodyR(f);
+      drawShadowCloud(yg, this.col(owner), f.x, f.y, r, k, t, (f.x * 0.01) % 3);
+      if (this.isSick(f)) drawSickness(ag, this.col(owner), f.x, f.y, 22 * Math.max(1, f.scaleX), t);
+      if (this.inLantern(f) && f.hopelessness >= BURN_FROM) {
+        drawPurpleFlames(ag, this.col(owner), f.x, f.y, 20, this.burnAt(f.hopelessness) / 4, t);
+      }
+      if (this.dots.some((d) => d.victim === f && d.kind !== 'flame')) drawVenomDrip(ag, f.x, f.y, 20, t);
+      if (this.dots.some((d) => d.victim === f && d.kind === 'flame') && !this.inLantern(f)) {
+        drawPurpleFlames(ag, this.col(owner), f.x, f.y, 20, 0.5 + 0.5 * this.shadowOf(f), t);
+      }
+      const tg = this.tangles.get(f);
+      if (tg && tg.until > now) {
+        ag.lineStyle(1.2, this.api.color(tg.owner, SHADOW.lilac), 0.7);
+        for (let i = 0; i < 3; i++) ag.strokeEllipse(f.x, f.y + 14 - i * 4, 34 - i * 6, 10 - i * 2);
+      }
+      if (k > 0.005) drawShadowBar(ag, this.col(owner), f.x, f.y - 30, 44, k, this.isSick(f), t);
+    }
+
+    // The living shadows.
+    for (const l of this.livings) {
+      const windup = l.windupAt ? Phaser.Math.Clamp((now - l.windupAt) / LIVING_WINDUP_MS, 0, 1) : 0;
+      const slash = l.slashAt && now - l.slashAt < 260 ? Math.max(0.01, (now - l.slashAt) / 260) : 0;
+      if (l.red) drawRedShade(yg, this.col(l.owner), l.x, l.y, RED_R, l.ang, t, windup, slash);
+      else drawLivingShadow(yg, this.col(l.owner), l.x, l.y, LIVING_R, l.ang, t, windup, slash);
+    }
+
+    // In the air: claws, tethers, bombs, blasts.
+    for (const c of this.claws) drawClaw(ag, this.col(c.owner), c.x, c.y, Math.atan2(c.vy, c.vx), t, Phaser.Math.Clamp(c.travelled / CLAW_RANGE, 0, 1));
+    for (const p of this.pulls) {
+      const goal = p.fixed ?? this.pullPoint(p.owner, p.victim);
+      drawPullTether(ag, this.col(p.owner), p.victim.x, p.victim.y, goal.x, goal.y, t, Phaser.Math.Clamp((p.until - now) / 200, 0, 1));
+    }
+    for (const owner of BOTH) {
+      const b = this.side(owner).bomb;
+      if (!b) continue;
+      drawBlightBomb(ag, this.col(owner), b.x, b.y, t, !!b.stuck);
+      if (b.armedAt) drawBombRing(ag, this.col(owner), b.x, b.y, RING_START_R + (RING_END_R - RING_START_R) * this.ringK(b), t, this.onBeat(b));
+    }
+    for (const d of this.darts) drawDart(ag, this.col(d.owner), d.x, d.y, Math.atan2(d.vy, d.vx));
+    for (const d of this.drags) {
+      const f = this.fighter(d.owner);
+      drawPullTether(ag, this.col(d.owner), d.trap.x, d.trap.y, f.x, f.y, t, 0.6);
+    }
+    for (const e of this.fx) {
+      const k = (now - e.born) / e.ms;
+      if (e.kind === 'snap') drawSnapShut(ag, this.col(e.owner), e.x, e.y, e.r, k);
+      else if (e.kind === 'bolt') drawDarkBolt(ag, this.col(e.owner), e.x, e.y, e.x2 ?? e.x, e.y2 ?? e.y, k);
+      else {
+        ag.fillStyle(this.api.color(e.owner, SHADOW.orchid), 0.4 * (1 - k));
+        ag.fillCircle(e.x, e.y, e.r * (0.5 + k * 0.5));
+        ag.fillStyle(this.api.color(e.owner, SHADOW.pale), 0.7 * (1 - k));
+        ag.fillCircle(e.x, e.y, e.r * (0.2 + k * 0.2));
+      }
+    }
+
+    // The trap dial, bottom right.
+    if (this.isShadow('player')) {
+      const s = this.side('player');
+      const kinds = this.kindsOf('player');
+      const target = -(Math.max(0, kinds.indexOf(s.trap)) / kinds.length) * TAU;
+      let d = target - s.dialRot;
+      while (d > Math.PI) d -= TAU;
+      while (d < -Math.PI) d += TAU;
+      s.dialRot += d * 0.25;
+      const c = this.dialCenter();
+      drawTrapDial(ug, this.col('player'), c.x, c.y, DIAL_R, s.dialRot, s.trap, t, kinds);
+      if (!this.dialText) {
+        this.dialText = this.api.scene.add.text(0, 0, '', {
+          fontFamily: FONT_DISPLAY, fontSize: '12px', color: '#e6ccff', stroke: '#120020', strokeThickness: 4,
+        }).setOrigin(0.5, 0).setDepth(22.1).setScrollFactor(0);
+      }
+      this.dialText.setText(TRAP_NAMES[s.trap]).setPosition(c.x, c.y + DIAL_R + 6).setVisible(true);
+    } else if (this.dialText) {
+      this.dialText.setVisible(false);
+    }
+  }
+
+  private drawBoard(g: Phaser.GameObjects.Graphics, b: Board, t: number): void {
+    const col = this.col(b.owner);
+    const fade = Phaser.Math.Clamp((this.now - b.born) / 400, 0, 1) * Phaser.Math.Clamp((b.until - this.now) / 500, 0, 1);
+    const seeMines = b.owner === 'player';
+    for (let i = 0; i < b.cols * b.rows; i++) {
+      const p = this.cellCenter(b, i);
+      if (!b.open[i]) {
+        drawCloudTile(g, col, p.x, p.y, TILE, t, i, fade);
+        if (seeMines && b.mines.has(i)) drawMine(g, col, p.x, p.y, TILE, t);
+        continue;
+      }
+      drawOpenTile(g, col, p.x, p.y, TILE, fade);
+      const n = b.counts[i];
+      if (n > 0 && !b.texts.has(i)) {
+        b.texts.set(i, this.api.scene.add.text(p.x, p.y, String(n), {
+          fontFamily: FONT_DISPLAY, fontSize: '20px', color: MINE_NUMBER_COLORS[Math.min(7, n - 1)], stroke: '#120020', strokeThickness: 4,
+        }).setOrigin(0.5).setDepth(2.6));
+      }
+    }
+    for (const tx of b.texts.values()) tx.setAlpha(fade);
+  }
+
+  private dialCenter(): Pt { return { x: this.api.width - 62, y: this.api.height - 168 }; }
+
+  // ── Input ──────────────────────────────────────────────────────────────────
+
+  /** A press on the dial turns it and never throws a claw. */
+  capturesPointer(pointer: Phaser.Input.Pointer): boolean {
+    if (!this.isShadow('player') || !this.alive(this.api.player)) { this.dialDown = false; return false; }
+    const down = pointer.leftButtonDown();
+    const cam = this.api.scene.cameras.main;
+    const sx = pointer.worldX - (cam?.scrollX ?? 0), sy = pointer.worldY - (cam?.scrollY ?? 0);
+    const c = this.dialCenter();
+    const over = Math.hypot(sx - c.x, sy - c.y) <= DIAL_R + 6;
+    if (down && !this.dialDown && over) this.turnDial(1);
+    if (!down) this.dialDown = false;
+    else if (over) this.dialDown = true;
+    return this.dialDown;
+  }
+
+  handleInput(_time: number, pointer: Phaser.Input.Pointer, mouseX: number, mouseY: number): void {
+    if (!this.isShadow('player')) return;
+    const p = this.api.player;
+    const s = this.side('player');
+    const down = pointer.leftButtonDown();
+    s.ptrWasDown = down;
+    if (!this.alive(p)) return;
+    const ctx = () => this.api.buildPlayerContext(mouseX, mouseY);
+    const just = (k: Phaser.Input.Keyboard.Key): boolean => Phaser.Input.Keyboard.JustDown(k);
+    const { eKey, rKey, fKey, qKey } = this.api;
+    const denied = (): void => Sfx.play('ui-denied', { volume: 0.3 });
+
+    if (down && !this.dialDown) p.castAbility(SHADOW_ID.click, ctx());
+    if (just(eKey)) {
+      if (s.build) this.stopBuild('player');
+      else if (p.getCooldownRatio(SHADOW_ID.e) >= 1) this.startBuild('player');
+      else denied();
+    }
+    if (this.tickBuild('player')) {
+      const aim = Math.atan2(this.api.pointer.worldY - p.y, this.api.pointer.worldX - p.x);
+      this.send(`shd-tk:${s.trap}:${(Math.PI - aim).toFixed(3)}`);
+      if (!p.castAbility(SHADOW_ID.e, this.api.buildPlayerContext(p.x, p.y))) denied();
+    }
+    if (just(rKey)) {
+      if (s.bomb) this.pressBomb('player');
+      else if (!p.castAbility(SHADOW_ID.r, ctx())) denied();
+    }
+    if (just(fKey) && !p.castAbility(SHADOW_ID.f, ctx())) denied();
+    if (just(qKey) && !p.castAbility(SHADOW_ID.q, ctx())) denied();
+  }
+
+  /** Held by a stun while a Shadow is on the other side (the stun itself is just a timer). */
+  isPlayerControlLost(): boolean {
+    const p = this.api.player;
+    if (!p || !this.isShadow('npc')) return false;
+    return p.stunnedUntil > Date.now() && !p.unstoppable;
+  }
+
+  /** Building a trap roots you; tripwires and caltrops slow whoever they catch. */
+  getPlayerSpeedMult(): number {
+    const p = this.api.player;
+    if (!p) return 1;
+    return (this.isShadow('player') && this.side('player').build ? 0 : 1) * p.shadowSlowMult;
+  }
+
+  getNpcSpeedMult(): number {
+    const n = this.api.npc;
+    if (!n || this.api.isInvasion) return 1;
+    return n.shadowSlowMult;
+  }
+
+  locksNpc(): boolean {
+    const n = this.api.npc;
+    return !!n && !n.netGhost && this.isShadow('npc') && this.isBuilding('npc');
+  }
+
+  getBarRatio(abilityId: string, time: number): number | null {
+    if (!this.isShadow('player')) return null;
+    const s = this.side('player');
+    if (abilityId === SHADOW_ID.e && s.build) return Phaser.Math.Clamp((time - s.build.start) / BUILD_MS, 0, 1);
+    if (abilityId === SHADOW_ID.r && s.bomb) return s.bomb.armedAt ? 1 - this.ringK(s.bomb) : 1;
+    return null;
+  }
+
+  cancelCharges(f: Fighter): string[] {
+    const out: string[] = [];
+    for (const owner of BOTH) {
+      if (this.fighter(owner) !== f || !this.side(owner).build) continue;
+      this.stopBuild(owner);
+      out.push('Construct Trap');
     }
     return out;
   }
 
-  /** Add hopelessness (clamped 0–100) and pop a floating readout. */
-  private applyHopelessness(target: Fighter, amount: number, announce = true): void {
-    if (!target.active || target.hp <= 0) return;
-    const before = target.hopelessness;
-    target.hopelessness = Phaser.Math.Clamp(before + amount, 0, 100);
-    const gained = target.hopelessness - before;
-    if (announce && gained >= 1) {
-      this.arena.showFloatingText(target.x, target.y - 26, `🕳️ +${Math.round(gained)}%`, '#aa66dd');
-    }
+  purgeSummons(x: number, y: number, radius: number, exceptOwner: Owner, report?: (px: number, py: number) => void): number {
+    let n = 0;
+    const hit = (o: Owner, px: number, py: number): boolean => {
+      if (o === exceptOwner || Math.hypot(px - x, py - y) > radius) return false;
+      report?.(px, py);
+      n++;
+      return true;
+    };
+    this.lanterns = this.lanterns.filter((l) => !hit(l.owner, l.x, l.y));
+    this.traps = this.traps.filter((tr) => !hit(tr.owner, tr.x, tr.y));
+    this.caltrops = this.caltrops.filter((c) => !hit(c.owner, c.x, c.y));
+    this.livings = this.livings.filter((l) => !hit(l.owner, l.x, l.y));
+    return n;
   }
 
-  /** F+ Watchers: scale existing despair rather than adding a flat amount. */
-  private multiplyHopelessness(target: Fighter, mult: number): void {
-    if (!target.active || target.hp <= 0 || target.hopelessness <= 0) return;
-    const before = target.hopelessness;
-    target.hopelessness = Phaser.Math.Clamp(before * mult, 0, 100);
-    const gained = target.hopelessness - before;
-    if (gained >= 1) {
-      this.arena.showFloatingText(target.x, target.y - 26, `👁️ x${mult}`, '#cc3355');
-    }
-  }
-
-  /** Pool build-up, natural drain, damage suppression and the blackening/ooze visuals. */
-  private updateHopelessness(time: number, delta: number): void {
-    const dt = delta / 1000;
-    const player = this.arena.player;
-
-    for (const f of this.hopelessTargets()) {
-      // Standing in an enemy shadow pool feeds despair; it always bleeds back off.
-      const hostileOwner: 'player' | 'npc' = f === player ? 'npc' : 'player';
-      const inPool = this.shadowDarkClouds.some(
-        c => c.owner === hostileOwner && Phaser.Math.Distance.Between(c.x, c.y, f.x, f.y) <= c.radius + 14,
-      );
-      if (inPool) this.applyHopelessness(f, HOPELESS_POOL_PER_SEC * dt, false);
-      if (f.hopelessness > 0) {
-        f.hopelessness = Math.max(0, f.hopelessness - HOPELESS_DRAIN_PER_SEC * dt);
+  /** Online pseudo-casts, all `shd-`. Coordinates arrive in the sender's frame (mirrored here). */
+  replayNet(id: string): boolean {
+    if (!id.startsWith('shd-')) return false;
+    const [head, ...rest] = id.split(':');
+    const n = (i: number): number => Number(rest[i]) || 0;
+    const me = this.api.player;
+    switch (head) {
+      case 'shd-tk': {
+        const k = rest[0] as TrapKind;
+        if (ALL_KINDS.includes(k)) this.setTrapKind('npc', k, false);
+        if (rest[1] !== undefined) this.side('npc').trapAng = n(1);
+        break;
       }
-
-      // Blacken with despair; the tint is cleared only for fighters this kit darkened.
-      if (f.hopelessness > 0) {
-        const k = Math.min(1, f.hopelessness / 100);
-        const c = Math.round(255 * (1 - k * 0.85));
-        f.setTint(Phaser.Display.Color.GetColor(c, Math.round(c * 0.92), Math.round(c * 0.98)));
-        this.tinted.add(f);
-      } else if (this.tinted.has(f)) {
-        f.clearTint();
-        this.tinted.delete(f);
+      case 'shd-tx': {
+        // `id:x:y` — where it went off (an R+ beat throws it onto its victim first).
+        const x = this.mx(n(1)), y = n(2);
+        const theirs = this.traps.filter((t) => t.owner === 'npc');
+        const tr = theirs.find((t) => t.id === n(0)) ?? this.nearest(theirs, x, y, 60);
+        if (tr) {
+          this.traps.splice(this.traps.indexOf(tr), 1);
+          if (Math.hypot(tr.x - x, tr.y - y) > 30) this.fx.push({ kind: 'bolt', owner: 'npc', x: tr.x, y: tr.y, x2: x, y2: y, r: 0, born: this.now, ms: 380 });
+          tr.x = x; tr.y = y;
+          this.spring(tr, null);
+        }
+        break;
       }
-    }
-
-    // Black ooze weeping off whoever is most consumed: motes that sink instead of rising, so
-    // despair reads as something draining out of the victim rather than burning off them.
-    this.oozeAccum += delta;
-    if (this.oozeAccum >= 110) {
-      this.oozeAccum -= 110;
-      for (const f of this.hopelessTargets()) {
-        if (f.hopelessness < 10) continue;
-        if (Math.random() > f.hopelessness / 100) continue;
-        // The despair belongs to the afflicted, so it uses their own side's palette.
-        const fx = f === player ? this.pfx : this.nfx;
-        fx.wisps(
-          f.x + Phaser.Math.Between(-14, 14), f.y + Phaser.Math.Between(-8, 6), 1,
-          { angle: Math.PI / 2, spread: 0.5, speed: 26, size: 3, life: 700, rise: -22, depth: 4 },
-        );
+      case 'shd-tm': {
+        this.claws = this.claws.filter((c) => c.owner !== 'npc');
+        const tr = this.traps.find((t) => t.owner === 'npc' && t.id === n(0));
+        if (tr) { tr.x = this.mx(n(1)); tr.y = n(2); }
+        break;
       }
-    }
-
-    // Victim-side damage suppression: takeDamage has no attacker handle, so each fighter
-    // carries "my attacker is hopeless" as an incoming multiplier (same as bribeIncomingMult).
-    // Multi-enemy sims use the worst-afflicted enemy as the stand-in.
-    let worstEnemy = 0;
-    for (const e of this.arena.enemies) {
-      if (e.active && e.hp > 0) worstEnemy = Math.max(worstEnemy, e.hopelessness);
-    }
-    worstEnemy = Math.max(worstEnemy, this.arena.npc.active ? this.arena.npc.hopelessness : 0);
-    player.hopelessIncomingMult = 1 - Math.min(HOPELESS_DAMAGE_CAP, worstEnemy * HOPELESS_DAMAGE_PER_POINT);
-    this.arena.npc.hopelessIncomingMult = 1 - Math.min(HOPELESS_DAMAGE_CAP, player.hopelessness * HOPELESS_DAMAGE_PER_POINT);
-    // Memory's Rebirth: a sealed shadow's foes are not cowed by their hopelessness.
-    if (player.passivesSealed()) player.hopelessIncomingMult = 1;
-    if (this.arena.npc.passivesSealed()) this.arena.npc.hopelessIncomingMult = 1;
-
-    // Tripline / shinobi slows and crippling stacks expire back to normal walk speed. The
-    // 1v1 pair reads these through the speed-mult accessors; walkSpeedMult is for husks.
-    for (const [f, until] of this.slowedUntil) {
-      if (time >= until) this.slowedUntil.delete(f);
-    }
-    for (const [f, c] of this.crippled) {
-      if (time >= c.until) this.crippled.delete(f);
-    }
-    for (const f of new Set([...this.slowedUntil.keys(), ...this.crippled.keys()])) {
-      if (!f.active) continue;
-      // Already ours: track the slow exactly, so a lifted tripline hands back the difference.
-      const m = this.slowMultFor(f, time);
-      f.walkSpeedMult = this.walkSlowed.has(f) ? m : Math.min(f.walkSpeedMult, m);
-      this.walkSlowed.add(f);
-    }
-    for (const f of this.walkSlowed) {
-      if (this.slowedUntil.has(f) || this.crippled.has(f)) continue;
-      if (f.active) f.walkSpeedMult = 1;
-      this.walkSlowed.delete(f);
-    }
-
-    // Venom trap poison ticks once a second.
-    for (const [f, v] of this.venomed) {
-      if (!f.active || f.hp <= 0 || time >= v.until) { this.venomed.delete(f); continue; }
-      v.acc += VENOM_DOT_PER_SEC * dt;
-      if (v.acc >= VENOM_DOT_PER_SEC) {
-        v.acc -= VENOM_DOT_PER_SEC;
-        f.takeDamage(VENOM_DOT_PER_SEC);
-        this.arena.spawnHitFlash(f.x, f.y, SHADOW.venom);
+      case 'shd-ba': this.armBomb('npc', false); break;
+      case 'shd-pl': {
+        this.claws = this.claws.filter((c) => c.owner !== 'npc');
+        if (this.alive(me) && !me.unstoppable && !me.knockbackImmune) {
+          this.pulls = this.pulls.filter((p) => p.victim !== me);
+          this.pulls.push({ owner: 'npc', victim: me, until: this.now + PULL_MS, fixed: { x: this.mx(n(0)), y: n(1) } });
+        }
+        break;
       }
-      if (Math.random() < dt * 6) {
-        this.fx(v.owner).wisps(f.x + Phaser.Math.Between(-10, 10), f.y - 4, 1, {
-          angle: Math.PI / 2, spread: 0.4, speed: 20, size: 2.4, life: 520, rise: -14, depth: 7, color: SHADOW.venom,
+      case 'shd-ls': if (this.alive(me)) this.wake('npc', me, false); break;
+      case 'shd-bs': {
+        const b = this.side('npc').bomb;
+        if (b && this.alive(me)) b.stuck = me;
+        break;
+      }
+      case 'shd-bd': this.detonate('npc', false, rest[0] === '1'); break;
+      case 'shd-qb': {
+        const b = this.boardOf('npc') ?? this.makeBoard('npc');
+        const mines = (rest[0] ?? '').split(',').filter(Boolean).map((s) => {
+          const [c, r] = s.split('.').map(Number);
+          return r * b.cols + c;
         });
-      }
-    }
-  }
-
-  private spawnDarkCloud(x: number, y: number, owner: 'player' | 'npc'): void {
-    const scene = this.arena.scene;
-    const radius = 36;
-    const duration = 6000;
-    this.shadowDarkClouds.push({
-      gfx: scene.add.graphics().setDepth(3),
-      expiresAt: scene.time.now + duration,
-      spawnAt: scene.time.now,
-      seed: Math.random() * Math.PI * 2,
-      x, y, radius, tickAccum: 0, owner,
-    });
-    // The pool doesn't fade in — it wells up, so the arrival gets its own beat.
-    const fx = this.fx(owner);
-    fx.ring(x, y, radius * 0.2, radius * 1.1, SHADOW.lilac, 420, 3, 3);
-    fx.wisps(x, y, 5, { speed: radius * 1.1, size: 2.6, life: 520, rise: 16, depth: 4 });
-  }
-
-  /** Every live dark pool repainted in one pass, plus its short spawn swell. */
-  private drawDarkClouds(time: number): void {
-    for (const c of this.shadowDarkClouds) {
-      const g = c.gfx;
-      g.clear();
-      const grow = Math.min(1, (time - c.spawnAt) / 260);
-      // Pools thin out over their last second rather than blinking off.
-      const left = c.expiresAt - time;
-      const alpha = left < 900 ? Math.max(0, left / 900) : 1;
-      ShadowFx.drawPool(
-        g, this.col(c.owner), c.x, c.y,
-        c.radius * (0.5 + grow * 0.5), time / 1000, alpha, c.seed,
-      );
-    }
-  }
-
-  // ── Ability-cast methods (invoked via CastContext delegates) ──────────
-
-  // ── Shadow Caltrops (Click) ─────────────────────────────────────────────
-
-  /**
-   * Throw a caltrop at the point (clamped to range). Shinobi throws two, each a little off the
-   * line and a little short or long. Every gesture fires here, so a bot's and an online peer's
-   * throws animate exactly like the player's.
-   */
-  doThrowCaltrop(x: number, y: number, isPlayer: boolean): void {
-    const owner: 'player' | 'npc' = isPlayer ? 'player' : 'npc';
-    const caster = isPlayer ? this.arena.player : this.arena.npc;
-    const avatar = isPlayer ? this.playerAvatar : this.npcAvatar;
-    const angle = Math.atan2(y - caster.y, x - caster.x);
-    const dist = Math.min(CALTROP_RANGE, Phaser.Math.Distance.Between(caster.x, caster.y, x, y));
-
-    avatar?.play('punch', angle);
-    const hand = avatar?.castHand() ?? { x: caster.x, y: caster.y };
-    this.fx(owner).muzzleUmbra(hand.x, hand.y, angle, 0.6, 8);
-
-    const throws = this.arena.hasPerk(owner, 'shadow-shinobi')
-      ? [-1, 1].map((side) => ({
-        a: angle + side * SHINOBI_SPREAD * (0.45 + Math.random() * 0.55),
-        d: Math.max(30, dist + Phaser.Math.Between(-SHINOBI_RANGE_JITTER, SHINOBI_RANGE_JITTER)),
-      }))
-      : [{ a: angle, d: dist }];
-    for (const t of throws) {
-      this.spawnCaltrop(owner, hand.x, hand.y,
-        caster.x + Math.cos(t.a) * t.d, caster.y + Math.sin(t.a) * t.d, CALTROP_FLIGHT_MS);
-    }
-  }
-
-  /** Put one caltrop in the air. Past the per-side cap, the oldest one on the floor goes. */
-  private spawnCaltrop(owner: 'player' | 'npc', fromX: number, fromY: number, toX: number, toY: number, flightMs: number): void {
-    const now = this.arena.scene.time.now;
-    const tx = Phaser.Math.Clamp(toX, 14, this.arena.width - 14);
-    const ty = Phaser.Math.Clamp(toY, 24, this.arena.height - 14);
-    const mine = this.caltrops.filter((c) => c.owner === owner);
-    if (mine.length >= CALTROP_MAX) this.caltrops.splice(this.caltrops.indexOf(mine[0]), 1);
-    this.caltrops.push({
-      x: fromX, y: fromY, fromX, fromY, toX: tx, toY: ty,
-      spawnAt: now, landAt: now + flightMs, expiresAt: now + flightMs + CALTROP_LIFETIME_MS,
-      owner, spin: Math.random() * Math.PI * 2, landed: false,
-    });
-  }
-
-  private cripplingFor(owner: 'player' | 'npc'): boolean {
-    return owner === 'player' ? this.arena.hasUpgrade('click') : this.arena.hasNpcUpgrade('click');
-  }
-
-  /** Fly, land, trigger, expire and repaint every caltrop in one pass. */
-  private updateCaltrops(time: number): void {
-    const { player, enemies, scene } = this.arena;
-    if (!this.caltropGfx) this.caltropGfx = scene.add.graphics().setDepth(4);
-    const g = this.caltropGfx;
-    g.clear();
-    const t = time / 1000;
-    for (let i = this.caltrops.length - 1; i >= 0; i--) {
-      const c = this.caltrops[i];
-      if (time >= c.expiresAt) { this.caltrops.splice(i, 1); continue; }
-      const crippling = this.cripplingFor(c.owner);
-      if (!c.landed) {
-        const k = Math.min(1, (time - c.spawnAt) / Math.max(1, c.landAt - c.spawnAt));
-        c.x = c.fromX + (c.toX - c.fromX) * k;
-        c.y = c.fromY + (c.toY - c.fromY) * k;
-        // A low lob: it tumbles over at the top of the arc.
-        const lift = Math.sin(Math.PI * k) * 26;
-        g.fillStyle(this.col(c.owner)(SHADOW.abyss), 0.25);
-        g.fillEllipse(c.x, c.y + 4, 10, 4);
-        ShadowFx.drawCaltrop(g, this.col(c.owner), c.x, c.y - lift, 6, c.spin + k * 9, 1, { crippling, t });
-        if (k >= 1) {
-          c.landed = true;
-          c.x = c.toX; c.y = c.toY;
-          this.fx(c.owner).wisps(c.x, c.y, 2, { speed: 30, size: 2, life: 300, rise: 6, depth: 4 });
-        }
-        continue;
-      }
-      // Lying caltrops thin out over their last second instead of popping off.
-      const left = c.expiresAt - time;
-      ShadowFx.drawCaltrop(g, this.col(c.owner), c.x, c.y, 6.5, c.spin, left < 900 ? left / 900 : 1,
-        { crippling, grounded: true, t });
-
-      const victims: Fighter[] = c.owner === 'player' ? enemies : [player];
-      for (const v of victims) {
-        if (!v.active || v.hp <= 0) continue;
-        if (Phaser.Math.Distance.Between(c.x, c.y, v.x, v.y) > CALTROP_TRIGGER_R) continue;
-        this.treadOnCaltrop(c, v, time, crippling);
-        this.caltrops.splice(i, 1);
+        this.setMines(b, mines);
         break;
       }
     }
+    return true;
   }
 
-  /** Someone stepped on one: a little damage, a lump of despair, and with Click+ a limp. */
-  private treadOnCaltrop(c: Caltrop, v: Fighter, time: number, crippling: boolean): void {
-    v.takeDamage(CALTROP_DAMAGE * graftDamageMult(c), { source: c, sourceX: c.x, sourceY: c.y });
-    this.applyHopelessness(v, CALTROP_HOPELESS);
-    this.arena.spawnHitFlash(v.x, v.y, this.col(c.owner)(SHADOW.mauve));
-    this.fx(c.owner).tendrilBurst(c.x, c.y, 18, 4, 6);
-    if (!crippling) return;
-    const prev = this.crippled.get(v);
-    const stacks = Math.min(CRIPPLE_MAX_STACKS, (prev && time < prev.until ? prev.stacks : 0) + 1);
-    this.crippled.set(v, { stacks, until: time + Math.round(CRIPPLE_MS * v.statusDurMult) });
-    this.arena.showFloatingText(v.x, v.y - 40, `🦶 CRIPPLED ×${stacks}`, '#cc3355');
+  // ── Bot ────────────────────────────────────────────────────────────────────
+  // Synergies (the bot synergy contract), every geometry check kit-side:
+  //   Claw → trap: a clawed target is hauled onto our nearest trap (`npcPullPoint`).
+  //   Blight Bomb → traps / lantern / board: the stuck bomb is set off when the target is about
+  //     to walk into something of ours, so sickness doubles it (`npcDetonateNow`).
+  //   Lantern → burn: a lantern goes down on a target already near half a bar (`npcLanternSpot`).
+  //   Traps on the path: a trap is built (standing still) when the target is far off — Snap on a
+  //     sick or near-full target, Venom to pile shadow on, Plume otherwise.
+  //   We die in the dark → bomb: Q is opened on a sick or shadowed target, so its mines hit harder.
+  //   Upgrades:
+  //   Click+ → traps: the claw is thrown at a trap of ours near the target, dragging it under them (`npcTrapDragShot`).
+  //   E+ → Tripwire: a lone tripwire is always followed by another trap, so its wire is strung (`npcTrapPick`).
+  //   R+ → traps: the bomb is wound when traps are in reach, and set off on the beat to throw them (`npcBeatNow`).
+  //   F+ → traps: a lantern goes over our own traps to prime them (`npcPrimerSpot`).
+  //   Q+ → living shadows: Q is opened on a target already hunted, so the red shade boosts the hunt.
+
+  /** Where a clawed victim should be hauled: onto our nearest trap, or else to us. Side-effect free. */
+  npcPullPoint(v: Fighter): Pt {
+    const tr = this.nearest(this.traps.filter((x) => x.owner === 'npc'), v.x, v.y, 260);
+    if (tr) return { x: tr.x, y: tr.y };
+    const n = this.api.npc;
+    return { x: n.x, y: n.y };
   }
 
-  /** Steps every bomb in flight, paints it, and detonates the ones that have arrived. */
-  private updateDarkBombs(time: number): void {
-    for (let i = this.darkBombs.length - 1; i >= 0; i--) {
-      const b = this.darkBombs[i];
-      const life = b.arriveAt - b.spawnAt;
-      const t = Math.min(1, (time - b.spawnAt) / life);
-      const prevX = b.x, prevY = b.y;
-      // Accelerating arc: the orb leaves lazily and slams home, which reads as weight.
-      const ease = t * t * (3 - 2 * t) * 0.4 + t * t * 0.6;
-      b.x = b.fromX + (b.toX - b.fromX) * ease;
-      b.y = b.fromY + (b.toY - b.fromY) * ease;
+  /** The stuck (or landed) bomb would catch the target right as it pays off. Side-effect free. */
+  npcDetonateNow(target: Fighter): boolean {
+    const b = this.side('npc').bomb;
+    if (!b) return false;
+    const onTarget = b.stuck === target || Math.hypot(b.x - target.x, b.y - target.y) <= BOMB_R;
+    if (!onTarget) return false;
+    if (b.until - this.now < 900) return true;
+    if (this.up('npc', 'r') && this.traps.some((x) => x.owner === 'npc' && Math.hypot(x.x - b.x, x.y - b.y) <= BEAT_TRAP_R)) return true;
+    const nearTrap = this.traps.some((x) => x.owner === 'npc' && Math.hypot(x.x - target.x, x.y - target.y) < 140);
+    return nearTrap || this.inLantern(target, 'npc') || !!this.boardOf('npc') || target.hopelessness >= 60;
+  }
 
-      const tint = this.col(b.owner);
-      const g = b.gfx;
-      g.clear();
-      const back = Math.atan2(prevY - b.y, prevX - b.x);
-      const speed = Math.hypot(b.x - prevX, b.y - prevY);
-      const r = b.mode === 'watcher' ? 6.5 : b.mode === 'shell' ? 10 : 9;
-      // Tail streams out of the back of the shot and lengthens with speed.
-      for (let k = 0; k < 4; k++) {
-        const off = (k - 1.5) * 0.34;
-        shadowTendrilLayered(
-          g, tint, b.x, b.y, back + off,
-          r * 1.4 + speed * 1.5, r * 0.4, Math.sin(time * 0.01 + k) * 6,
-          0.75, 4, k * 1.7, { barbs: 0, rim: false },
-        );
+  /** A lantern spot over a target already well into its bar, or null. Side-effect free. */
+  npcLanternSpot(target: Fighter): Pt | null {
+    if (target.hopelessness < 35 || this.inLantern(target, 'npc')) return null;
+    return { x: target.x, y: target.y };
+  }
+
+  /** R+: the wound ring is landing — strike the beat now. Side-effect free. */
+  npcBeatNow(): boolean {
+    const b = this.side('npc').bomb;
+    return !!b && this.onBeat(b);
+  }
+
+  /** Click+: a trap of ours near the target (not under them) and in claw reach, to drag onto them. Side-effect free. */
+  npcTrapDragShot(target: Fighter): Pt | null {
+    if (!this.up('npc', 'click') || this.drags.some((d) => d.owner === 'npc')) return null;
+    const n = this.api.npc;
+    let best: Pt | null = null;
+    let bd = Infinity;
+    for (const tr of this.traps) {
+      if (tr.owner !== 'npc' || tr.kind === 'shot' || tr.kind === 'tripwire') continue;
+      const dT = Math.hypot(tr.x - target.x, tr.y - target.y);
+      if (dT <= this.trapR(tr) + this.bodyR(target) || dT > 300) continue;
+      const dN = Math.hypot(tr.x - n.x, tr.y - n.y);
+      if (dN < 50 || dN > CLAW_RANGE - 20) continue;
+      if (dT < bd) { bd = dT; best = { x: tr.x, y: tr.y }; }
+    }
+    return best;
+  }
+
+  /** F+: a lantern spot over our unprimed traps, in reach. Side-effect free. */
+  npcPrimerSpot(): Pt | null {
+    if (!this.up('npc', 'f')) return null;
+    const n = this.api.npc;
+    const raw = this.traps.filter((tr) => tr.owner === 'npc' && tr.charge < 0.9 && Math.hypot(tr.x - n.x, tr.y - n.y) <= LANTERN_REACH
+      && !this.lanterns.some((l) => l.owner === 'npc' && Math.hypot(tr.x - l.x, tr.y - l.y) <= splashOf(this.fighter(l.owner), LANTERN_R)));
+    if (!raw.length) return null;
+    const cx = raw.reduce((a, tr) => a + tr.x, 0) / raw.length, cy = raw.reduce((a, tr) => a + tr.y, 0) / raw.length;
+    return { x: cx, y: cy };
+  }
+
+  private npcTrapPick(target: Fighter): TrapKind {
+    const mine = this.traps.filter((x) => x.owner === 'npc');
+    const count = (k: TrapKind): number => mine.filter((x) => x.kind === k).length;
+    const last = mine[mine.length - 1];
+    if (this.isSick(target) || target.hopelessness >= 70) return 'snap';
+    if (this.up('npc', 'e')) {
+      // A lone tripwire is strung to whatever comes next: make it a snap at the far end.
+      if (last && last.kind === 'tripwire' && !last.wire) return 'snap';
+      if (!count('tripwire')) return 'tripwire';
+      if (!count('shot')) return 'shot';
+      if (!count('shrapnel')) return 'shrapnel';
+    }
+    return count('venom') < 2 ? 'venom' : 'plume';
+  }
+
+  bot(b: KitBot): string | null {
+    const cast = (id: string, x?: number, y?: number): string | null => (b.cast(id, x, y) ? id : null);
+    const s = this.side('npc');
+    const tgt = b.target;
+    if (s.build) return null;
+    const ready = (id: string): boolean => b.self.getCooldownRatio(id) >= 1;
+
+    if (s.bomb) {
+      if (s.bomb.armedAt) {
+        // A sloppier bot sometimes jumps the beat.
+        if (this.npcBeatNow() || Math.random() < this.api.npcSlack * 0.04) { this.pressBomb('npc'); return null; }
+      } else if (this.npcDetonateNow(tgt)) { this.pressBomb('npc'); return null; }
+    }
+
+    if (!b.skipSpecials) {
+      const hunted = this.up('npc', 'q') && this.livings.some((l) => l.victim === tgt && l.owner === 'npc' && !l.red);
+      if (ready(SHADOW_ID.q) && b.dist < 600 && (this.isSick(tgt) || tgt.hopelessness >= 40 || hunted)) {
+        const c = cast(SHADOW_ID.q); if (c) return c;
       }
-      g.fillStyle(tint(SHADOW.orchid), 0.42);
-      g.fillCircle(b.x, b.y, r * 1.7);
-      g.fillStyle(tint(SHADOW.abyss), 0.98);
-      g.fillCircle(b.x, b.y, r);
-      g.lineStyle(2, tint(b.mode === 'watcher' ? SHADOW.blood : SHADOW.mauve), 0.9);
-      g.strokeCircle(b.x, b.y, r * (1.08 + Math.sin(time * 0.02) * 0.1));
-
-      if (t < 1) continue;
-      g.destroy();
-      this.darkBombs.splice(i, 1);
-      this.detonateDarkBomb(b);
-    }
-  }
-
-  private detonateDarkBomb(b: DarkBomb): void {
-    const fx = this.fx(b.owner);
-
-    // Beacon shells are only being flown here; `fireBeacon` owns their impact.
-    if (b.mode === 'shell') return;
-
-    if (b.mode === 'watcher') {
-      // Watcher bolt: no blast, a despair amplifier that gropes for whoever it was aimed at.
-      fx.implosion(b.toX, b.toY, 44, { tendrils: 7, gloom: 1, duration: 320, stain: false });
-      const mark = b.mark;
-      if (mark && mark.active && mark.hp > 0 && Phaser.Math.Distance.Between(b.toX, b.toY, mark.x, mark.y) <= 44) {
-        this.multiplyHopelessness(mark, WATCHER_HOPELESS_MULT);
-        this.arena.spawnHitFlash(mark.x, mark.y, this.col(b.owner)(SHADOW.blood));
+      if (!s.bomb && ready(SHADOW_ID.r) && b.dist < BOMB_RANGE) {
+        const body = tgt.body as Phaser.Physics.Arcade.Body | null;
+        const lead = b.dist / BOMB_SPEED;
+        const c = cast(SHADOW_ID.r, b.aimX + (body?.velocity.x ?? 0) * lead, b.aimY + (body?.velocity.y ?? 0) * lead);
+        if (c) return c;
       }
-    }
-  }
-
-  doActivateTentacle(x: number, y: number, isPlayer: boolean): void {
-    const scene = this.arena.scene;
-    const { player, npc, enemies } = this.arena;
-    // Abyss: a longer limb that holds on for longer.
-    const abyss = this.arena.hasPerk(isPlayer ? 'player' : 'npc', 'shadow-abyss');
-    const hookRange = abyss ? ABYSS_TENTACLE_HOOK : 110;
-    const reachMax = abyss ? ABYSS_TENTACLE_REACH : 100;
-    const holdMs = abyss ? ABYSS_TENTACLE_HOLD_MS : 3000;
-    if (isPlayer) {
-      const hookDist = Phaser.Math.Distance.Between(player.x, player.y, npc.x, npc.y);
-      this.shadowTentacleActive = true;
-      this.shadowTentacleHooked = hookDist <= hookRange;
-      // Trap drag: check if a trap/stake is near cursor — extend duration for the drag
-      const hasTrapNearby = this.canDragTraps('player') && this.shadowSnapTraps.some(
-        t => t.owner === 'player' && !t.triggered &&
-             Phaser.Math.Distance.Between(t.x, t.y, x, y) <= 55,
-      );
-      this.shadowTentacleEnd = scene.time.now + (this.shadowTentacleHooked ? holdMs : hasTrapNearby ? 3000 : 600);
-      // Tentacle endpoint: toward cursor but clamped to the limb's reach
-      const angle = Math.atan2(y - player.y, x - player.x);
-      const reach = Math.min(reachMax, Phaser.Math.Distance.Between(player.x, player.y, x, y));
-      this.shadowTentacleX = player.x + Math.cos(angle) * reach;
-      this.shadowTentacleY = player.y + Math.sin(angle) * reach;
-      if (!this.shadowTentacleSprite) {
-        this.shadowTentacleSprite = scene.add.graphics().setDepth(6);
+      const spot = this.npcLanternSpot(tgt);
+      if (spot && ready(SHADOW_ID.f) && b.dist < LANTERN_REACH + 60) { const c = cast(SHADOW_ID.f, spot.x, spot.y); if (c) return c; }
+      const prime = this.npcPrimerSpot();
+      if (prime && ready(SHADOW_ID.f)) { const c = cast(SHADOW_ID.f, prime.x, prime.y); if (c) return c; }
+      if (ready(SHADOW_ID.e) && b.dist > 240 && this.simulates('npc')) {
+        this.setTrapKind('npc', this.npcTrapPick(tgt), false);
+        this.startBuild('npc');
+        b.stop();
+        return null;
       }
-      // The limb lashes out of the body before the tether takes over the drawing.
-      this.playerAvatar?.play('sweep', angle);
-      this.pfx.lash(player.x, player.y, angle, reach);
-      for (const t of enemies) {
-        if (!t.active || t.hp <= 0) continue;
-        if (Phaser.Math.Distance.Between(player.x, player.y, t.x, t.y) <= hookRange) {
-          t.takeDamage(10);
-          this.applyHopelessness(t, WALL_TENTACLE_HOPELESS);
-          this.arena.spawnHitFlash(t.x, t.y, this.pcol(SHADOW.amethyst));
-          this.pfx.tendrilBurst(t.x, t.y, 34, 6, 7);
-        }
-      }
-    } else {
-      const hookDist = Phaser.Math.Distance.Between(npc.x, npc.y, player.x, player.y);
-      this.npcShadowTentacleActive = true;
-      this.npcShadowTentacleHooked = hookDist <= hookRange;
-      this.npcShadowTentacleEnd = scene.time.now + (this.npcShadowTentacleHooked ? holdMs : 600);
-      if (!this.npcShadowTentacleSprite) {
-        this.npcShadowTentacleSprite = scene.add.graphics().setDepth(6);
-      }
-      const npcAim = Math.atan2(player.y - npc.y, player.x - npc.x);
-      this.npcAvatar?.play('sweep', npcAim);
-      this.nfx.lash(npc.x, npc.y, npcAim, Math.min(hookRange, hookDist));
-      if (this.npcShadowTentacleHooked) {
-        player.takeDamage(10);
-        this.applyHopelessness(player, WALL_TENTACLE_HOPELESS);
-        this.arena.spawnHitFlash(player.x, player.y, this.ncol(SHADOW.violet));
-        this.nfx.tendrilBurst(player.x, player.y, 34, 6, 7);
-        // Pick initial random drag target
-        const { width, height } = this.arena;
-        this.npcShadowDragTargetX = Phaser.Math.Between(80, width - 80);
-        this.npcShadowDragTargetY = Phaser.Math.Between(80, height - 80);
-        this.npcShadowDragNextChangeAt = scene.time.now + 700;
-      }
-    }
-  }
-
-  /** Traps follow the tentacle for either shadow tentacle upgrade (E+ Consume or R+ Trap Drag). */
-  private canDragTraps(owner: 'player' | 'npc'): boolean {
-    const has = (slot: string) => (owner === 'player' ? this.arena.hasUpgrade(slot) : this.arena.hasNpcUpgrade(slot));
-    return has('r') || has('e');
-  }
-
-  // ── Trap picker: Death's traps and the trap perks ──────────────────────
-
-  /** Every trap kind, in picker order, with the name and colour its tile carries. */
-  private static readonly TRAP_MENU: Array<{ kind: TrapKind; name: string; color: number }> = [
-    { kind: 'base',     name: 'Snap',    color: SHADOW.mauve },
-    { kind: 'venom',    name: 'Venom',   color: SHADOW.venom },
-    { kind: 'stake',    name: 'Stake',   color: SHADOW.lilac },
-    { kind: 'claymore', name: 'Vanta',   color: SHADOW.blood },
-    { kind: 'shinobi',  name: 'Shinobi', color: SHADOW.orchid },
-    { kind: 'mine',     name: 'Mine',    color: SHADOW.blood },
-    { kind: 'grabber',  name: 'Grabber', color: SHADOW.lilac },
-    { kind: 'plume',    name: 'Plume',   color: SHADOW.amethyst },
-  ];
-
-  /** The trap each trap perk brings. Death is separate: it brings three at once. */
-  private static readonly TRAP_PERKS: Array<{ perk: string; kind: TrapKind }> = [
-    { perk: 'shadow-venom', kind: 'venom' },
-    { perk: 'plume', kind: 'stake' },
-    { perk: 'shadow-vantablack', kind: 'claymore' },
-    { perk: 'shadow-shinobi', kind: 'shinobi' },
-  ];
-
-  /**
-   * The traps a side can plant, in picker order. One trap perk simply replaces the snap trap.
-   * Two or more (or Death, which brings three) put a picker under the health bar, and the
-   * snap trap is always one of its choices.
-   */
-  private trapOptions(owner: 'player' | 'npc'): TrapKind[] {
-    const kinds = ShadowKit.TRAP_PERKS.filter((t) => this.arena.hasPerk(owner, t.perk)).map((t) => t.kind);
-    const death = this.arena.hasPerk(owner, 'death');
-    if (!death && kinds.length === 1) return kinds;
-    if (death) kinds.push('mine', 'grabber', 'plume');
-    return ['base', ...kinds];
-  }
-
-  /** What R plants for this side right now. */
-  private trapKindFor(owner: 'player' | 'npc'): TrapKind {
-    const opts = this.trapOptions(owner);
-    if (opts.length === 1) return opts[0];
-    if (owner === 'player') return opts.includes(this.selectedTrap) ? this.selectedTrap : 'base';
-    // Online, the remote shadow says what it is planting; a bot just picks.
-    if (this.npcNetTrap && opts.includes(this.npcNetTrap)) return this.npcNetTrap;
-    return opts[Phaser.Math.Between(0, opts.length - 1)];
-  }
-
-  /**
-   * Online: the remote shadow's `shadow-trap:<kind>` pseudo-cast. It is sent after the R cast
-   * it belongs to, so a trap the replay has only just planted is re-planted as the right kind.
-   */
-  noteNpcTrapKind(kind: string, tx: number, ty: number): void {
-    const def = ShadowKit.TRAP_MENU.find((d) => d.kind === kind);
-    if (!def) return;
-    this.npcNetTrap = def.kind;
-    const now = this.arena.scene.time.now;
-    for (let i = this.shadowSnapTraps.length - 1; i >= 0; i--) {
-      const t = this.shadowSnapTraps[i];
-      if (t.owner !== 'npc' || t.triggered || now - t.spawnAt > 1000) continue;
-      if (t.kind === def.kind) return;
-      t.gfx.destroy();
-      if (this.pendingStake.npc === t) this.pendingStake.npc = null;
-      this.shadowSnapTraps.splice(i, 1);
-      this.plantTrap('npc', t.x, t.y, def.kind, Math.atan2(ty - t.y, tx - t.x), false);
-      return;
-    }
-  }
-
-  private teardownTrapBar(): void {
-    for (const s of this.trapBarSlots) { s.bg.destroy(); s.art.destroy(); s.name.destroy(); }
-    this.trapBarSlots = [];
-    this.trapBarGfx?.destroy(); this.trapBarGfx = null;
-    this.trapBarHover = null;
-    this.trapBarBounds = { x1: 0, y1: 0, x2: 0, y2: 0 };
-    this.trapBarKey = '';
-  }
-
-  private static readonly TRAP_SLOT_W = 62;
-  private static readonly TRAP_SLOT_H = 46;
-
-  /** The picker, centred under the health bar. One tile per trap this loadout can plant. */
-  private buildTrapBar(kinds: TrapKind[]): void {
-    const scene = this.arena.scene;
-    const slotW = ShadowKit.TRAP_SLOT_W;
-    const slotH = ShadowKit.TRAP_SLOT_H;
-    const gap = 6;
-    const total = kinds.length * slotW + (kinds.length - 1) * gap;
-    const startX = this.arena.width / 2 - total / 2 + slotW / 2;
-    const y = this.arena.hpBarY + this.arena.hpBarH / 2 + 12 + slotH / 2;
-    this.trapBarBounds = {
-      x1: startX - slotW / 2, y1: y - slotH / 2,
-      x2: startX - slotW / 2 + total, y2: y + slotH / 2,
-    };
-    this.trapBarKey = kinds.join(',');
-    if (!kinds.includes(this.selectedTrap)) this.selectedTrap = 'base';
-
-    this.trapBarGfx = scene.add.graphics().setDepth(199.5).setScrollFactor(0);
-    for (let i = 0; i < kinds.length; i++) {
-      const def = ShadowKit.TRAP_MENU.find((d) => d.kind === kinds[i])!;
-      const x = startX + i * (slotW + gap);
-      // The rect is only the hit area; the void-pocket plate is painted by paintTrapBar.
-      const bg = scene.add.rectangle(x, y, slotW, slotH, SHADOW.pitch, 0.01)
-        .setDepth(200)
-        .setScrollFactor(0)
-        .setInteractive({ useHandCursor: true });
-      const art = scene.add.graphics().setDepth(201).setScrollFactor(0);
-      const name = scene.add.text(x, y + 15, def.name.toUpperCase(), {
-        fontSize: '8px', fontFamily: FONT_DISPLAY, color: '#ccaadd', stroke: '#08000f', strokeThickness: 3,
-      }).setOrigin(0.5).setDepth(201).setScrollFactor(0);
-
-      bg.on('pointerdown', () => {
-        this.selectedTrap = def.kind;
-        this.refreshTrapBar();
-        // Online: tell the peer what our next trap will be before we plant it.
-        this.arena.broadcastMasteryCast(`shadow-trap:${def.kind}`);
-      });
-      bg.on('pointerover', () => { this.trapBarHover = def.kind; });
-      bg.on('pointerout', () => { if (this.trapBarHover === def.kind) this.trapBarHover = null; this.refreshTrapBar(); });
-
-      this.trapBarSlots.push({ kind: def.kind, bg, art, name, x, y });
-    }
-    this.refreshTrapBar();
-  }
-
-  private refreshTrapBar(): void {
-    for (const s of this.trapBarSlots) {
-      s.name.setColor(s.kind === this.selectedTrap ? '#ffffff' : '#9977aa');
-    }
-  }
-
-  /** Repaint the tiles, so each trap twitches in the bar exactly as it will on the floor. */
-  private paintTrapBar(time: number): void {
-    const g = this.trapBarGfx;
-    const w = ShadowKit.TRAP_SLOT_W, h = ShadowKit.TRAP_SLOT_H;
-    if (g) {
-      g.clear();
-      const b = this.trapBarBounds;
-      // A torn strip of night the pockets hang in, with tendrils curling off each end.
-      g.fillStyle(0x000000, 0.4);
-      g.fillRoundedRect(b.x1 - 8, b.y1 - 3, b.x2 - b.x1 + 16, b.y2 - b.y1 + 10, 12);
-      g.fillStyle(SHADOW.abyss, 0.88);
-      g.fillRoundedRect(b.x1 - 10, b.y1 - 6, b.x2 - b.x1 + 20, b.y2 - b.y1 + 12, 12);
-      g.lineStyle(1.5, SHADOW.violet, 1);
-      g.strokeRoundedRect(b.x1 - 10, b.y1 - 6, b.x2 - b.x1 + 20, b.y2 - b.y1 + 12, 12);
-      for (const side of [-1, 1]) {
-        const ex = side < 0 ? b.x1 - 10 : b.x2 + 10;
-        const ey = (b.y1 + b.y2) / 2;
-        for (let k = 0; k < 3; k++) {
-          const wave = Math.sin(time / 420 + k * 1.7 + side) * 4;
-          g.lineStyle(2.4 - k * 0.6, k === 0 ? SHADOW.orchid : SHADOW.plum, 0.8 - k * 0.2);
-          g.beginPath();
-          g.moveTo(ex, ey - 10 + k * 10);
-          g.lineTo(ex + side * 6, ey - 12 + k * 10 + wave);
-          g.lineTo(ex + side * 11, ey - 8 + k * 10 - wave * 0.6);
-          g.strokePath();
-        }
-      }
-      for (const s of this.trapBarSlots) {
-        const def = ShadowKit.TRAP_MENU.find((d) => d.kind === s.kind)!;
-        const sel = s.kind === this.selectedTrap;
-        const hov = s.kind === this.trapBarHover;
-        const x0 = s.x - w / 2, y0 = s.y - h / 2;
-        if (sel) {
-          // A selected pocket breathes a violet aura out of its edges.
-          const pulse = 0.5 + 0.5 * Math.sin(time / 240);
-          g.fillStyle(def.color, 0.12 + pulse * 0.12);
-          g.fillRoundedRect(x0 - 4, y0 - 4, w + 8, h + 8, 12);
-        }
-        g.fillStyle(sel ? SHADOW.violet : hov ? SHADOW.umbra : SHADOW.pitch, 0.95);
-        g.fillRoundedRect(x0, y0, w, h, 9);
-        // Inner vignette: the pocket is deeper in the middle.
-        g.fillStyle(SHADOW.abyss, 0.55);
-        g.fillEllipse(s.x, s.y - 3, w - 14, h - 16);
-        // Wisps drifting up inside the pocket.
-        for (let k = 0; k < 3; k++) {
-          const ph = (time / 1600 + k / 3 + s.x * 0.001) % 1;
-          g.fillStyle(def.color, (1 - ph) * (sel ? 0.5 : 0.22));
-          g.fillCircle(x0 + 10 + k * 21 + Math.sin(ph * 6 + k) * 3, y0 + h - 6 - ph * (h - 12), 1.8);
-        }
-        g.lineStyle(sel ? 2.5 : 1.5, def.color, sel ? 1 : hov ? 0.85 : 0.5);
-        g.strokeRoundedRect(x0, y0, w, h, 9);
-        // Hooked thorn corners.
-        g.lineStyle(1.5, sel ? SHADOW.pale : def.color, sel ? 0.9 : 0.5);
-        for (const [cx, cy, dx, dy] of [[x0, y0, 1, 1], [x0 + w, y0, -1, 1], [x0, y0 + h, 1, -1], [x0 + w, y0 + h, -1, -1]]) {
-          g.lineBetween(cx + dx * 2, cy + dy * 7, cx + dx * 2, cy + dy * 2);
-          g.lineBetween(cx + dx * 2, cy + dy * 2, cx + dx * 7, cy + dy * 2);
-        }
-        // Name ribbon under the icon.
-        g.fillStyle(sel ? def.color : SHADOW.umbra, sel ? 0.55 : 0.8);
-        g.fillRoundedRect(x0 + 7, s.y + 10, w - 14, 11, 5);
-      }
-    }
-    for (const s of this.trapBarSlots) {
-      s.art.clear();
-      this.drawTrapIcon(s.art, s.kind, s.x, s.y - 5, time + s.x * 3, s.kind === this.selectedTrap ? 1 : 0.65);
-    }
-  }
-
-  /**
-   * True when the pointer is picking a trap rather than attacking. Tested geometrically for the
-   * same reason LifeKit's seed bar is: Phaser dispatches input before scene update, so a flag
-   * set in the pointerdown handler would already have been cleared by the time this is read.
-   */
-  private pointerOnTrapBar(pointer: Phaser.Input.Pointer): boolean {
-    if (this.trapBarSlots.length === 0) return false;
-    const b = this.trapBarBounds;
-    return pointer.worldX >= b.x1 && pointer.worldX <= b.x2 && pointer.worldY >= b.y1 && pointer.worldY <= b.y2;
-  }
-
-  /** One trap drawn small, for the bar. Shares the shapes the real traps use on the floor. */
-  private drawTrapIcon(
-    g: Phaser.GameObjects.Graphics, kind: TrapKind, x: number, y: number, time: number, alpha: number,
-  ): void {
-    const stub: SnapTrap = {
-      gfx: g, expiresAt: 0, spawnAt: -1000, phase: x * 0.01,
-      x, y, triggered: false, radius: kind === 'stake' ? 8 : 13, owner: 'player', kind,
-      isStake: kind === 'stake', facing: -Math.PI / 2,
-    };
-    g.setAlpha(alpha);
-    // The bar has no room for a claymore's line of sight; the icon is the mine alone.
-    this.drawTrap(stub, time, true);
-  }
-
-  doPlaceSnapTrap(isPlayer: boolean, aimX?: number, aimY?: number): void {
-    const { player, npc } = this.arena;
-    const owner: 'player' | 'npc' = isPlayer ? 'player' : 'npc';
-    const caster = isPlayer ? player : npc;
-    const bigTraps = isPlayer ? this.arena.hasUpgrade('r') : this.arena.hasNpcUpgrade('r');
-
-    // Hands come together low and shove the thing into the ground.
-    (isPlayer ? this.playerAvatar : this.npcAvatar)?.play('clap');
-    const fx = this.fx(owner);
-    fx.ring(caster.x, caster.y, 4, bigTraps ? 34 : 24, SHADOW.lilac, 340, 3, 3);
-    fx.wisps(caster.x, caster.y, 4, { speed: 45, size: 2.4, life: 420, rise: -10, depth: 4 });
-
-    // A claymore faces where it was aimed; without an aim it watches the enemy.
-    const foe = isPlayer ? npc : player;
-    let ax = aimX ?? (isPlayer ? this.aimX : foe.x);
-    let ay = aimY ?? (isPlayer ? this.aimY : foe.y);
-    if (Math.hypot(ax - caster.x, ay - caster.y) < 4) { ax = foe.x; ay = foe.y; }
-    const facing = Math.atan2(ay - caster.y, ax - caster.x);
-
-    const kind = this.trapKindFor(owner);
-    // Online: the peer replays this R as a plain trap; this tells it which kind it really is.
-    if (isPlayer && (kind !== 'base' || this.trapOptions('player').length > 1)) {
-      this.arena.broadcastMasteryCast(`shadow-trap:${kind}`);
-    }
-    this.plantTrap(owner, caster.x, caster.y, kind, facing, true);
-  }
-
-  /** Put a trap of the given kind in the floor. `announce` pops the "SET" readout. */
-  private plantTrap(owner: 'player' | 'npc', x: number, y: number, kind: TrapKind, facing: number, announce: boolean): void {
-    const scene = this.arena.scene;
-    const bigTraps = owner === 'player' ? this.arena.hasUpgrade('r') : this.arena.hasNpcUpgrade('r');
-
-    if (kind === 'stake') {
-      // Snap Stake: a bare spike. Harmless until a second stake strings a tripline to it.
-      const stake: SnapTrap = {
-        gfx: scene.add.graphics().setDepth(4),
-        expiresAt: scene.time.now + STAKE_LIFETIME_MS,
-        spawnAt: scene.time.now,
-        phase: Math.random() * Math.PI * 2,
-        x, y,
-        triggered: false, radius: 8, owner, isStake: true, kind: 'stake',
-      };
-      this.shadowSnapTraps.push(stake);
-      const waiting = this.pendingStake[owner];
-      if (waiting && !waiting.triggered && scene.time.now < waiting.expiresAt) {
-        this.triplines.push({
-          a: waiting, b: stake, owner,
-          gfx: scene.add.graphics().setDepth(3),
-          lastTripAt: -Infinity,
-        });
-        this.pendingStake[owner] = null;
-        this.arena.showFloatingText(x, y - 24, '🧵 STRUNG', '#cc88ff');
-      } else {
-        this.pendingStake[owner] = stake;
-      }
-      return;
+      if (ready(SHADOW_ID.f) && b.dist < 220) { const c = cast(SHADOW_ID.f, tgt.x, tgt.y); if (c) return c; }
     }
 
-    this.shadowSnapTraps.push({
-      gfx: scene.add.graphics().setDepth(4),
-      expiresAt: scene.time.now + 12000,
-      spawnAt: scene.time.now,
-      phase: Math.random() * Math.PI * 2,
-      x, y,
-      // A grabber reaches further than a set of jaws.
-      triggered: false,
-      radius: kind === 'grabber' ? (bigTraps ? 40 : 30) : bigTraps ? 27 : 18,
-      owner, kind, grabbed: null, grabUntil: 0, facing,
-    });
-
-    if (announce && kind !== 'base') {
-      const label = ShadowKit.TRAP_MENU.find((d) => d.kind === kind)!.name;
-      this.arena.showFloatingText(x, y - 30, `☠️ ${label.toUpperCase()} SET`, '#cc88ff');
-    }
-  }
-
-  /**
-   * A sprung bear trap: quivering jaw teeth around a pressure plate, with a charge spark
-   * breathing in the middle. Upgraded traps are simply bigger, so the art scales with radius.
-   */
-  private drawSnapTrap(t: SnapTrap, time: number): void {
-    const g = t.gfx;
-    g.clear();
-    const grow = Math.min(1, (time - t.spawnAt) / 220);
-    const r = t.radius * grow;
-    const tint = this.col(t.owner);
-    const accent = tint(t.owner === 'player' ? SHADOW.mauve : SHADOW.amethyst);
-
-    g.fillStyle(tint(SHADOW.abyss), 0.3);
-    g.fillEllipse(t.x, t.y + r * 0.35, r * 2.1, r * 0.8);
-
-    // Jaw ring the teeth are seated in.
-    g.fillStyle(tint(SHADOW.pitch), 0.9);
-    g.fillCircle(t.x, t.y, r);
-
-    // Jaw teeth: long enough to read at game scale, each breathing on its own beat.
-    const teeth = 10;
-    for (let i = 0; i < teeth; i++) {
-      const a = (i / teeth) * Math.PI * 2 + t.phase * 0.1;
-      const inner = r * 0.46;
-      const outer = r * (1.08 + 0.08 * Math.sin(time * 0.01 + i + t.phase));
-      const w = 0.13;
-      g.fillStyle(tint(i % 2 ? SHADOW.orchid : SHADOW.plum), 0.98);
-      g.lineStyle(1.5, accent, 0.9);
-      g.beginPath();
-      g.moveTo(t.x + Math.cos(a - w) * inner, t.y + Math.sin(a - w) * inner);
-      g.lineTo(t.x + Math.cos(a) * outer, t.y + Math.sin(a) * outer);
-      g.lineTo(t.x + Math.cos(a + w) * inner, t.y + Math.sin(a + w) * inner);
-      g.closePath();
-      g.fillPath();
-      g.strokePath();
-    }
-
-    // Feeler tendrils groping outward from under the jaws — the tell that the trap is alive
-    // and not a piece of scenery bolted to the floor.
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + t.phase + Math.sin(time * 0.0015 + i) * 0.4;
-      g.fillStyle(tint(SHADOW.violet), 0.75);
-      shadowTendril(g, t.x, t.y, a, r * (1.3 + 0.3 * Math.sin(time * 0.004 + i)), r * 0.13,
-        Math.sin(time * 0.003 + i) * r * 0.4);
-    }
-
-    // Pressure plate + rim.
-    g.fillStyle(tint(SHADOW.umbra), 0.97);
-    g.fillCircle(t.x, t.y, r * 0.46);
-    g.lineStyle(2, accent, 0.85);
-    g.strokeCircle(t.x, t.y, r * 0.46);
-
-    // Charge spark waiting to snap.
-    const pulse = 0.5 + 0.5 * Math.sin(time * 0.008 + t.phase);
-    g.fillStyle(accent, 0.3 + pulse * 0.55);
-    g.fillCircle(t.x, t.y, r * 0.18 + pulse * 2.5);
-  }
-
-  /**
-   * A Mine: a triangular charge sunk into the floor, ringed by the blast radius it will
-   * clear. The plate is a hard-edged wedge rather than a circle — nothing else Shadow puts
-   * on the ground has corners, so a mine is identifiable at a glance and from a distance.
-   */
-  private drawMine(t: SnapTrap, time: number): void {
-    const g = t.gfx;
-    g.clear();
-    const grow = Math.min(1, (time - t.spawnAt) / 220);
-    const r = t.radius * 1.35 * grow;
-    const tint = this.col(t.owner);
-    const warn = tint(SHADOW.blood);
-    const pulse = 0.5 + 0.5 * Math.sin(time * 0.006 + t.phase);
-
-    g.fillStyle(tint(SHADOW.abyss), 0.32);
-    g.fillEllipse(t.x, t.y + r * 0.3, r * 2.1, r * 0.8);
-
-    // The reach it will clear, breathing so it never reads as a decal.
-    g.lineStyle(1.5, warn, 0.14 + pulse * 0.12);
-    g.strokeCircle(t.x, t.y, MINE_RADIUS * 0.5 * grow * (0.97 + pulse * 0.03));
-
-    // Body: three nested wedges, the innermost lit by the charge.
-    const tri = (rr: number, rot: number) => {
-      g.beginPath();
-      for (let i = 0; i < 3; i++) {
-        const a = rot + (i / 3) * Math.PI * 2 - Math.PI / 2;
-        const px = t.x + Math.cos(a) * rr;
-        const py = t.y + Math.sin(a) * rr;
-        if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
-      }
-      g.closePath();
-    };
-
-    g.fillStyle(tint(SHADOW.pitch), 0.95);
-    tri(r * 1.15, t.phase * 0.05); g.fillPath();
-    g.lineStyle(2, tint(SHADOW.orchid), 0.9);
-    tri(r * 1.15, t.phase * 0.05); g.strokePath();
-    g.fillStyle(tint(SHADOW.umbra), 0.95);
-    tri(r * 0.78, -t.phase * 0.05); g.fillPath();
-
-    // Detonator: a bead of blood-red charge with prongs at each corner.
-    for (let i = 0; i < 3; i++) {
-      const a = t.phase * 0.05 + (i / 3) * Math.PI * 2 - Math.PI / 2;
-      g.fillStyle(warn, 0.5 + pulse * 0.4);
-      g.fillCircle(t.x + Math.cos(a) * r * 0.86, t.y + Math.sin(a) * r * 0.86, 2 + pulse);
-    }
-    g.fillStyle(warn, 0.35 + pulse * 0.5);
-    g.fillCircle(t.x, t.y, r * 0.26 + pulse * 2);
-    g.fillStyle(tint(SHADOW.white), 0.4 + pulse * 0.5);
-    g.fillCircle(t.x, t.y, r * 0.1);
-  }
-
-  /**
-   * A Grabber: a pit of limbs lying coiled and flat, waiting. Once it has hold of something
-   * the same limbs are drawn stretched out to the victim, so the trap and its catch are one
-   * object rather than a trap and a status effect.
-   */
-  private drawGrabber(t: SnapTrap, time: number): void {
-    const g = t.gfx;
-    g.clear();
-    const grow = Math.min(1, (time - t.spawnAt) / 220);
-    const r = t.radius * grow;
-    const tint = this.col(t.owner);
-    const holding = !!t.grabbed;
-
-    g.fillStyle(tint(SHADOW.abyss), 0.45);
-    g.fillEllipse(t.x, t.y, r * 2.2, r * 1.5);
-    g.fillStyle(tint(SHADOW.pitch), 0.9);
-    g.fillEllipse(t.x, t.y, r * 1.5, r * 1.0);
-
-    // Coiled limbs around the rim, groping outward on their own beats.
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * Math.PI * 2 + t.phase + Math.sin(time * 0.002 + i) * 0.5;
-      const reach = r * (0.9 + 0.5 * Math.sin(time * 0.004 + i * 1.3));
-      g.fillStyle(tint(i % 2 ? SHADOW.orchid : SHADOW.amethyst), 0.85);
-      shadowTendril(g, t.x, t.y, a, reach, r * 0.16, Math.sin(time * 0.003 + i) * r * 0.5);
-    }
-
-    // The eye in the pit — open only while it is holding something.
-    const lid = holding ? 1 : 0.35 + 0.2 * Math.sin(time * 0.004 + t.phase);
-    g.fillStyle(tint(SHADOW.white), 0.75 * lid);
-    g.fillEllipse(t.x, t.y, r * 0.6, r * 0.42 * lid);
-    g.fillStyle(tint(holding ? SHADOW.blood : SHADOW.violet), 0.95 * lid);
-    g.fillCircle(t.x, t.y, r * 0.17);
-
-    // The hold itself: a thick limb run out to the victim, barbed along its length.
-    if (t.grabbed && t.grabbed.active) {
-      const v = t.grabbed;
-      const a = Math.atan2(v.y - t.y, v.x - t.x);
-      const len = Phaser.Math.Distance.Between(t.x, t.y, v.x, v.y);
-      const sway = Math.sin(time * 0.008 + t.phase) * Math.min(14, len * 0.16);
-      shadowTendrilLayered(g, tint, t.x, t.y, a, len, 6.5, sway, 0.95, 4, t.phase, { barbs: 5 });
-      // The grip: a knot of limb closed around them.
-      g.fillStyle(tint(SHADOW.amethyst), 0.9);
-      for (let i = 0; i < 5; i++) {
-        const ga = a + Math.PI + (i - 2) * 0.55;
-        shadowTendril(g, v.x, v.y, ga, 15, 3, Math.sin(time * 0.01 + i) * 5);
-      }
-    }
-  }
-
-  /**
-   * A Plume trap: the jaws, but bloated with what it is carrying. Pools of dark visibly swirl
-   * under the plate, which is the only warning that this one bursts rather than bites.
-   */
-  private drawPlumeTrap(t: SnapTrap, time: number): void {
-    // The jaws underneath are the same trap, so the two read as a family.
-    this.drawSnapTrap(t, time);
-
-    const g = t.gfx;
-    const grow = Math.min(1, (time - t.spawnAt) / 220);
-    const r = t.radius * grow;
-    const tint = this.col(t.owner);
-
-    // Pools boiling up out of the plate, each on its own orbit.
-    for (let i = 0; i < 5; i++) {
-      const a = t.phase + (i / 5) * Math.PI * 2 + time * 0.0011;
-      const d = r * (0.2 + 0.28 * ((i % 3) + 1) / 3);
-      const bob = Math.sin(time * 0.005 + i * 1.7) * r * 0.12;
-      const rr = r * (0.2 + 0.1 * Math.sin(time * 0.006 + i));
-      g.fillStyle(tint(SHADOW.amethyst), 0.55);
-      g.fillEllipse(t.x + Math.cos(a) * d, t.y + Math.sin(a) * d * 0.7 + bob, rr * 2, rr * 1.3);
-      g.fillStyle(tint(SHADOW.lilac), 0.35);
-      g.fillEllipse(t.x + Math.cos(a) * d, t.y + Math.sin(a) * d * 0.7 + bob, rr, rr * 0.7);
-    }
-  }
-
-  /**
-   * A Snap Stake: a leaning iron spike driven into the ground, with the knot and two loose
-   * rag ends at its head fluttering — visibly something a string wants to be tied to.
-   */
-  private drawStake(t: SnapTrap, time: number): void {
-    const g = t.gfx;
-    g.clear();
-    const grow = Math.min(1, (time - t.spawnAt) / 200);
-    const h = 22 * grow;
-    const lean = Math.sin(t.phase) * 3;
-    const flutter = Math.sin(time * 0.005 + t.phase) * 3 * grow;
-    const tint = this.col(t.owner);
-    const accent = tint(t.owner === 'player' ? SHADOW.mauve : SHADOW.orchid);
-    const tipX = t.x + lean;
-    const tipY = t.y - h;
-
-    g.fillStyle(tint(SHADOW.abyss), 0.32);
-    g.fillEllipse(t.x, t.y + 3, 16 * grow, 6 * grow);
-
-    g.fillStyle(tint(SHADOW.pitch), 0.97);
-    g.lineStyle(1.5, accent, 0.85);
-    g.beginPath();
-    g.moveTo(t.x - 4.5 * grow, t.y + 2);
-    g.lineTo(tipX - 1.7, tipY);
-    g.lineTo(tipX + 1.7, tipY);
-    g.lineTo(t.x + 4.5 * grow, t.y + 2);
-    g.closePath();
-    g.fillPath();
-    g.strokePath();
-
-    // Tie-off knot + trailing ends.
-    g.fillStyle(accent, 0.9);
-    g.fillCircle(tipX, tipY + 2, 2.7 * grow);
-    g.lineStyle(1.5, accent, 0.7);
-    g.lineBetween(tipX, tipY + 2, tipX - 5 + flutter, tipY + 9);
-    g.lineBetween(tipX, tipY + 2, tipX + 4 + flutter * 0.6, tipY + 10);
-  }
-
-  /** Whichever art this trap wears. Stakes are handled by their own branch upstream. */
-  private drawTrap(t: SnapTrap, time: number, icon = false): void {
-    if (t.isStake) this.drawStake(t, time);
-    else if (t.kind === 'mine') this.drawMine(t, time);
-    else if (t.kind === 'grabber') this.drawGrabber(t, time);
-    else if (t.kind === 'plume') this.drawPlumeTrap(t, time);
-    else if (t.kind === 'venom') this.drawVenomTrap(t, time);
-    else if (t.kind === 'claymore') this.drawClaymore(t, time, icon);
-    else if (t.kind === 'shinobi') this.drawShinobiTrap(t, time);
-    else this.drawSnapTrap(t, time);
-  }
-
-  /**
-   * A Venom Trap: the snap jaws, but the teeth are slick with poison and a sac of it swells
-   * on the plate. It drips a little on its own beat — the tell that this one does not stun.
-   */
-  private drawVenomTrap(t: SnapTrap, time: number): void {
-    this.drawSnapTrap(t, time);
-    const g = t.gfx;
-    const tint = this.col(t.owner);
-    const r = t.radius * Math.min(1, (time - t.spawnAt) / 220);
-    // Poison sheen over the teeth.
-    g.lineStyle(1.6, tint(SHADOW.venom), 0.75);
-    g.strokeCircle(t.x, t.y, r * 0.95);
-    // The venom sac, swelling and easing back.
-    const swell = 0.5 + 0.5 * Math.sin(time * 0.006 + t.phase);
-    g.fillStyle(tint(SHADOW.bile), 0.95);
-    g.fillCircle(t.x, t.y, r * (0.3 + swell * 0.06));
-    g.fillStyle(tint(SHADOW.venom), 0.55 + swell * 0.35);
-    g.fillCircle(t.x - r * 0.06, t.y - r * 0.08, r * 0.16);
-    // Drips off three teeth, falling and fading.
-    for (let i = 0; i < 3; i++) {
-      const a = t.phase + i * 2.1;
-      const ph = ((time / 900) + i / 3) % 1;
-      const dx = t.x + Math.cos(a) * r * 0.9;
-      const dy = t.y + Math.sin(a) * r * 0.9 + ph * 6;
-      g.fillStyle(tint(SHADOW.venom), 0.8 * (1 - ph));
-      g.fillEllipse(dx, dy, 2.4, 3.4);
-    }
-  }
-
-  /**
-   * A Vantablack claymore: a curved black plate on splayed legs, convex face toward the way it
-   * watches, with a faint line of sight fanned out in front of it. `icon` drops the cone, which
-   * would never fit a picker tile.
-   */
-  private drawClaymore(t: SnapTrap, time: number, icon: boolean): void {
-    const g = t.gfx;
-    g.clear();
-    const tint = this.col(t.owner);
-    const grow = Math.min(1, (time - t.spawnAt) / 220);
-    const a = t.facing ?? 0;
-    const cos = Math.cos(a), sin = Math.sin(a);
-    const px = -sin, py = cos;
-    const s = (icon ? 0.9 : 1) * grow;
-
-    if (!icon) {
-      // The line of sight: two dim edges and a sweeping scan line between them.
-      const left = a - CLAYMORE_HALF_ANGLE, right = a + CLAYMORE_HALF_ANGLE;
-      g.fillStyle(tint(SHADOW.blood), 0.06 * grow);
-      g.beginPath();
-      g.moveTo(t.x, t.y);
-      for (let i = 0; i <= 8; i++) {
-        const k = left + (right - left) * (i / 8);
-        g.lineTo(t.x + Math.cos(k) * CLAYMORE_SIGHT, t.y + Math.sin(k) * CLAYMORE_SIGHT);
-      }
-      g.closePath();
-      g.fillPath();
-      g.lineStyle(1, tint(SHADOW.blood), 0.35 * grow);
-      g.lineBetween(t.x, t.y, t.x + Math.cos(left) * CLAYMORE_SIGHT, t.y + Math.sin(left) * CLAYMORE_SIGHT);
-      g.lineBetween(t.x, t.y, t.x + Math.cos(right) * CLAYMORE_SIGHT, t.y + Math.sin(right) * CLAYMORE_SIGHT);
-      const scan = a + Math.sin(time * 0.004 + t.phase) * CLAYMORE_HALF_ANGLE;
-      g.lineStyle(1.4, tint(SHADOW.blood), 0.5 * grow);
-      g.lineBetween(t.x, t.y, t.x + Math.cos(scan) * CLAYMORE_SIGHT, t.y + Math.sin(scan) * CLAYMORE_SIGHT);
-    }
-
-    // Shadow under it, then the legs.
-    g.fillStyle(tint(SHADOW.abyss), 0.35);
-    g.fillEllipse(t.x, t.y + 4 * s, 26 * s, 8 * s);
-    g.lineStyle(2, tint(SHADOW.violet), 0.95);
-    for (const side of [-1, 1]) {
-      g.lineBetween(t.x + px * side * 7 * s, t.y + py * side * 7 * s,
-        t.x + px * side * 11 * s - cos * 6 * s, t.y + py * side * 11 * s - sin * 6 * s + 5 * s);
-    }
-    // The plate: a convex arc of pure black facing forward, with a lilac rim.
-    g.fillStyle(tint(SHADOW.abyss), 1);
-    g.beginPath();
-    for (let i = 0; i <= 10; i++) {
-      const f = i / 10 - 0.5;
-      const bow = Math.cos(f * Math.PI) * 4 * s;
-      g.lineTo(t.x + px * f * 24 * s + cos * bow, t.y + py * f * 24 * s + sin * bow);
-    }
-    for (let i = 10; i >= 0; i--) {
-      const f = i / 10 - 0.5;
-      const bow = Math.cos(f * Math.PI) * 4 * s - 5 * s;
-      g.lineTo(t.x + px * f * 24 * s + cos * bow, t.y + py * f * 24 * s + sin * bow);
-    }
-    g.closePath();
-    g.fillPath();
-    g.lineStyle(1.4, tint(SHADOW.lilac), 0.7);
-    g.strokePath();
-    // "FRONT TOWARD ENEMY": a blood-lit eye on the face, blinking.
-    const blink = 0.5 + 0.5 * Math.sin(time * 0.009 + t.phase);
-    g.fillStyle(tint(SHADOW.blood), 0.5 + blink * 0.5);
-    g.fillCircle(t.x + cos * 3 * s, t.y + sin * 3 * s, 2.2 * s);
-  }
-
-  /** A Shinobi Trap: a dark pouch on a plate, ringed by the caltrops it is about to throw. */
-  private drawShinobiTrap(t: SnapTrap, time: number): void {
-    const g = t.gfx;
-    g.clear();
-    const tint = this.col(t.owner);
-    const r = t.radius * Math.min(1, (time - t.spawnAt) / 220);
-    g.fillStyle(tint(SHADOW.abyss), 0.3);
-    g.fillEllipse(t.x, t.y + r * 0.35, r * 2.2, r * 0.8);
-    g.fillStyle(tint(SHADOW.pitch), 0.9);
-    g.fillCircle(t.x, t.y, r);
-    g.lineStyle(1.5, tint(SHADOW.orchid), 0.8);
-    g.strokeCircle(t.x, t.y, r);
-    // The caltrops it is loaded with, set round the rim, rocking slightly.
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2 + t.phase * 0.2;
-      ShadowFx.drawCaltrop(g, tint, t.x + Math.cos(a) * r * 0.72, t.y + Math.sin(a) * r * 0.72 * 0.85,
-        Math.max(2, r * 0.22), a + Math.sin(time * 0.004 + i) * 0.2, 1, { t: time / 1000 });
-    }
-    // The pouch, tied off at the top.
-    const pulse = 0.5 + 0.5 * Math.sin(time * 0.007 + t.phase);
-    g.fillStyle(tint(SHADOW.umbra), 1);
-    g.fillCircle(t.x, t.y, r * 0.36);
-    g.lineStyle(1.5, tint(SHADOW.mauve), 0.5 + pulse * 0.4);
-    g.strokeCircle(t.x, t.y, r * 0.36);
-    g.lineBetween(t.x - r * 0.12, t.y - r * 0.36, t.x + r * 0.12, t.y - r * 0.48);
-  }
-
-  /** True when a fighter stands in a claymore's line of sight. */
-  private inClaymoreSight(trap: SnapTrap, v: Fighter, range: number): boolean {
-    const d = Phaser.Math.Distance.Between(trap.x, trap.y, v.x, v.y);
-    if (d > range) return false;
-    if (d <= trap.radius + 10) return true;
-    const ang = Math.atan2(v.y - trap.y, v.x - trap.x);
-    return Math.abs(Phaser.Math.Angle.Wrap(ang - (trap.facing ?? 0))) <= CLAYMORE_HALF_ANGLE;
-  }
-
-  /**
-   * Something stepped on a trap. Every kind lands its own way, but they share the ledger
-   * entry and the stun the base jaws have always applied, so a Mine still counts as a catch
-   * toward Ensnared and still leaves the victim reeling.
-   */
-  private springTrap(trap: SnapTrap, victim: Fighter, time: number): void {
-    const owner = trap.owner;
-    const fx = this.fx(owner);
-    const stun = (ms: number) => {
-      if (owner === 'player') this.shadowNpcStunnedUntil = Math.max(this.shadowNpcStunnedUntil, time + ms);
-      else this.shadowPlayerStunnedUntil = Math.max(this.shadowPlayerStunnedUntil, time + ms);
-    };
-    if (owner === 'player') this.arena.recordMasteryStat('trapped', 1);
-
-    switch (trap.kind) {
-      // ── Mine: no bite, a blast. Everything in reach goes up with it. ──────
-      case 'mine': {
-        trap.triggered = true;
-        const victims = owner === 'player' ? this.arena.enemies : [this.arena.player];
-        for (const t of victims) {
-          if (!t.active || t.hp <= 0) continue;
-          if (Phaser.Math.Distance.Between(trap.x, trap.y, t.x, t.y) > MINE_RADIUS) continue;
-          t.takeDamage(MINE_DAMAGE * graftDamageMult(trap), { source: trap, sourceX: trap.x, sourceY: trap.y });
-          this.applyHopelessness(t, MINE_HOPELESS);
-          this.arena.spawnHitFlash(t.x, t.y, this.col(owner)(SHADOW.blood));
-          fx.tendrilBurst(t.x, t.y, 34, 8, 8);
-        }
-        // The charge itself: a hard shock front, then the dark it was packed with.
-        fx.ring(trap.x, trap.y, 10, MINE_RADIUS, SHADOW.blood, 340, 6, 5);
-        fx.bloom(trap.x, trap.y, MINE_RADIUS * 0.8, 14);
-        fx.wisps(trap.x, trap.y, 10, { speed: MINE_RADIUS * 1.4, size: 3, life: 620, rise: 14, depth: 6 });
-        this.arena.scene.cameras.main.shake(220, 0.007);
-        this.arena.showFloatingText(trap.x, trap.y - 34, '💥 MINE!', '#ff5577');
-        stun(700);
-        break;
-      }
-
-      // ── Grabber: the trap keeps hold instead of spending itself. ──────────
-      case 'grabber': {
-        trap.grabbed = victim;
-        trap.grabUntil = time + Math.round(GRABBER_HOLD_MS * victim.statusDurMult);
-        // Outlive the hold, so the limb never vanishes with its catch still on it.
-        trap.expiresAt = Math.max(trap.expiresAt, trap.grabUntil + 400);
-        this.applyHopelessness(victim, GRABBER_HOPELESS);
-        fx.tendrilBurst(victim.x, victim.y, 36, 9, 8);
-        fx.ring(trap.x, trap.y, 8, trap.radius * 2.2, SHADOW.lilac, 380, 4, 4);
-        this.arena.spawnHitFlash(victim.x, victim.y, this.col(owner)(SHADOW.lilac));
-        this.arena.showFloatingText(victim.x, victim.y - 34, '🦑 GRABBED!', '#cc88ff');
-        break;
-      }
-
-      // ── Plume: the trap bites, then comes apart into pools. ───────────────
-      case 'plume': {
-        trap.triggered = true;
-        victim.takeDamage(20 * graftDamageMult(trap), { source: trap, sourceX: trap.x, sourceY: trap.y });
-        this.applyHopelessness(victim, 20);
-        this.arena.spawnHitFlash(victim.x, victim.y, this.col(owner)(SHADOW.mauve));
-        this.snapTrapBite(trap, victim);
-        for (let i = 0; i < PLUME_CLOUDS; i++) {
-          const a = (i / PLUME_CLOUDS) * Math.PI * 2 + trap.phase;
-          const d = PLUME_SPREAD * (0.25 + 0.75 * Math.random());
-          this.spawnDarkCloud(trap.x + Math.cos(a) * d, trap.y + Math.sin(a) * d * 0.85, owner);
-        }
-        this.arena.showFloatingText(trap.x, trap.y - 34, '🕳️ PLUME!', '#aa44ff');
-        stun(2000);
-        break;
-      }
-
-      // ── Venom: no stun — a flood of despair and a poison that lingers. ────
-      case 'venom': {
-        trap.triggered = true;
-        victim.takeDamage(VENOM_DAMAGE * graftDamageMult(trap), { source: trap, sourceX: trap.x, sourceY: trap.y });
-        this.applyHopelessness(victim, VENOM_HOPELESS);
-        this.venomed.set(victim, { until: time + Math.round(VENOM_DOT_MS * victim.statusDurMult), acc: 0, owner });
-        this.arena.spawnHitFlash(victim.x, victim.y, this.col(owner)(SHADOW.venom));
-        this.snapTrapBite(trap, victim);
-        fx.wisps(victim.x, victim.y, 8, { speed: 70, size: 3, life: 600, rise: -10, depth: 7, color: SHADOW.venom });
-        this.arena.showFloatingText(victim.x, victim.y - 34, '🐍 VENOMED!', '#88dd44');
-        break;
-      }
-
-      // ── Vantablack: the claymore goes off down its line of sight. ─────────
-      case 'claymore': {
-        trap.triggered = true;
-        const victims = owner === 'player' ? this.arena.enemies : [this.arena.player];
-        for (const t of victims) {
-          if (!t.active || t.hp <= 0 || !this.inClaymoreSight(trap, t, CLAYMORE_BLAST)) continue;
-          t.takeDamage(CLAYMORE_DAMAGE * graftDamageMult(trap), { source: trap, sourceX: trap.x, sourceY: trap.y });
-          this.applyHopelessness(t, CLAYMORE_HOPELESS);
-          this.arena.spawnHitFlash(t.x, t.y, this.col(owner)(SHADOW.blood));
-          fx.tendrilBurst(t.x, t.y, 30, 7, 8);
-        }
-        // Shrapnel of night fanned down the cone.
-        const a = trap.facing ?? 0;
-        fx.wisps(trap.x, trap.y, 14, { angle: a, spread: CLAYMORE_HALF_ANGLE, speed: CLAYMORE_BLAST * 1.6, size: 3.2, life: 420, rise: 0, depth: 7 });
-        fx.wisps(trap.x, trap.y, 8, { angle: a, spread: CLAYMORE_HALF_ANGLE * 0.6, speed: CLAYMORE_BLAST * 2, size: 2.4, life: 360, rise: 0, depth: 7, color: SHADOW.blood });
-        fx.muzzleUmbra(trap.x, trap.y, a, 1.8, 7);
-        this.arena.scene.cameras.main.shake(160, 0.006);
-        this.arena.showFloatingText(trap.x, trap.y - 30, '⬛ CLAYMORE!', '#ff5577');
-        break;
-      }
-
-      // ── Shinobi: the bite, then a ring of caltrops; a slow, never a stun. ──
-      case 'shinobi': {
-        trap.triggered = true;
-        victim.takeDamage(20 * graftDamageMult(trap), { source: trap, sourceX: trap.x, sourceY: trap.y });
-        this.applyHopelessness(victim, 20);
-        this.arena.spawnHitFlash(victim.x, victim.y, this.col(owner)(SHADOW.mauve));
-        this.snapTrapBite(trap, victim);
-        this.slowedUntil.set(victim, Math.max(this.slowedUntil.get(victim) ?? 0, time + Math.round(SHINOBI_SLOW_MS * victim.statusDurMult)));
-        for (let i = 0; i < SHINOBI_BURST; i++) {
-          const a = (i / SHINOBI_BURST) * Math.PI * 2 + trap.phase + (Math.random() - 0.5) * 0.4;
-          const d = Phaser.Math.Between(SHINOBI_BURST_MIN, SHINOBI_BURST_MAX);
-          this.spawnCaltrop(owner, trap.x, trap.y, trap.x + Math.cos(a) * d, trap.y + Math.sin(a) * d * 0.85, 260);
-        }
-        this.arena.showFloatingText(victim.x, victim.y - 34, '🥷 SLOWED!', '#cc88ff');
-        break;
-      }
-
-      // ── Base: the jaws Shadow has always set. ─────────────────────────────
-      default: {
-        trap.triggered = true;
-        victim.takeDamage(20 * graftDamageMult(trap));
-        this.applyHopelessness(victim, 20);
-        this.arena.spawnHitFlash(victim.x, victim.y, this.col(owner)(SHADOW.mauve));
-        this.snapTrapBite(trap, victim);
-        stun(2000);
-        break;
-      }
-    }
-  }
-
-  /** Let a grabber's catch go, whether the hold ran out or the trap died under it. */
-  private releaseGrab(trap: SnapTrap): void {
-    if (!trap.grabbed) return;
-    const v = trap.grabbed;
-    trap.grabbed = null;
-    trap.grabUntil = 0;
-    if (!v.active) return;
-    this.fx(trap.owner).wisps(v.x, v.y, 5, { speed: 90, size: 2.4, life: 420, rise: 10, depth: 6 });
-    if (v === this.arena.player) this.arena.showFloatingText(v.x, v.y - 34, '🦑 Free!', '#aaddaa');
-  }
-
-  /**
-   * Keep every grabber's catch on its leash. Run after the AI and the movement pass, because
-   * this works by clamping position: doing it earlier would just be overwritten, and doing it
-   * with velocity would fight whatever else is pushing the victim around.
-   */
-  private updateGrabs(time: number): void {
-    for (const trap of this.shadowSnapTraps) {
-      const v = trap.grabbed;
-      if (!v || !v.active || v.hp <= 0 || time >= (trap.grabUntil ?? 0)) continue;
-      // Unstoppable (Light Mastery) and friends are immune to being held in place.
-      if (v.unstoppable) { this.releaseGrab(trap); continue; }
-      const d = Phaser.Math.Distance.Between(trap.x, trap.y, v.x, v.y);
-      if (d <= GRABBER_TETHER) continue;
-      const a = Math.atan2(v.y - trap.y, v.x - trap.x);
-      const body = v.body as Phaser.Physics.Arcade.Body;
-      // Snapped back to the end of the leash — they may still move, just not away.
-      body.reset(trap.x + Math.cos(a) * GRABBER_TETHER, trap.y + Math.sin(a) * GRABBER_TETHER);
-    }
-  }
-
-  /**
-   * The jaws close: a stab of teeth converging on the victim, a shock front and a stain where
-   * the trap tore itself apart. Fired from the trap's position rather than the victim's, so
-   * the bite visibly comes from the thing that was lying in wait.
-   */
-  private snapTrapBite(trap: SnapTrap, victim: Fighter): void {
-    const fx = this.fx(trap.owner);
-    fx.implosion(trap.x, trap.y, trap.radius * 2.6, {
-      tendrils: 12, gloom: 1, duration: 380, depth: 6,
-    });
-    // Teeth driven into whatever stepped on it.
-    fx.tendrilBurst(victim.x, victim.y, 30, 8, 8);
-    this.arena.scene.cameras.main.shake(140, 0.005);
-  }
-
-  /** Player-only: NPC never uses black hole. */
-  doStartBlackHole(x: number, y: number): void {
-    const scene = this.arena.scene;
-    const player = this.arena.player;
-    this.shadowBlackHoleActive = true;
-    this.shadowBlackHoleEnd = scene.time.now + 3000;
-    this.shadowBlackHoleX = x;
-    this.shadowBlackHoleY = y;
-    this.shadowBlackHoleDamageAccum = 0;
-    this.shadowBlackHoleHealAccum = 0;
-    if (this.shadowBlackHoleSprite) this.shadowBlackHoleSprite.destroy();
-    this.shadowBlackHoleSprite = scene.add.graphics().setDepth(5);
-
-    // Arms thrust up and hold for the whole ultimate, and the singularity is born out of a
-    // gather rather than simply appearing at the cursor.
-    this.playerAvatar?.play('raise', Math.atan2(y - player.y, x - player.x), 3000);
-    this.pfx.channelGather(x, y, 90, 700);
-    this.pfx.implosion(x, y, 90, { tendrils: 14, gloom: 3, duration: 520, depth: 5 });
-    // Q+ Void Singularity is a bigger event, so the ground mark it leaves is bigger too.
-    if (this.arena.hasUpgrade('q')) this.pfx.voidPillar(x, y, 26, 120, 6);
-    scene.cameras.main.shake(260, 0.007);
-  }
-
-  // ── Grim Gloom (alternate Q) ───────────────────────────────────────────
-
-  /**
-   * Lay the fog over the whole arena. A recast while one is still up just renews it. Everything
-   * after this — the passive despair, the linger watch, the tentacles — is `updateGlooms`.
-   */
-  doGrimGloom(owner: 'player' | 'npc'): void {
-    const scene = this.arena.scene;
-    const caster = owner === 'player' ? this.arena.player : this.arena.npc;
-    const now = scene.time.now;
-    let gloom = this.glooms.find((g) => g.owner === owner);
-    if (!gloom) {
-      gloom = {
-        owner, spawnAt: now, until: 0,
-        gfx: scene.add.graphics().setDepth(2.5),
-        strikeGfx: scene.add.graphics().setDepth(4.5),
-        watch: new Map(), strikes: [],
-      };
-      this.glooms.push(gloom);
-    }
-    gloom.until = now + GLOOM_DURATION_MS;
-    // Arms up, and the dark pours out of the caster in every direction at once.
-    (owner === 'player' ? this.playerAvatar : this.npcAvatar)?.play('raise', -Math.PI / 2, 600);
-    const fx = this.fx(owner);
-    fx.ring(caster.x, caster.y, 20, Math.max(this.arena.width, this.arena.height) * 0.7, SHADOW.orchid, 900, 10, 3);
-    fx.gloom(caster.x, caster.y, 8, 60, 6);
-    fx.bloom(caster.x, caster.y, 90, 14);
-    scene.cameras.main.shake(260, 0.006);
-    scene.cameras.main.flash(220, 40, 0, 70);
-    this.arena.showFloatingText(caster.x, caster.y - 40, '🌫️ GRIM GLOOM', '#aa66dd');
-  }
-
-  /** Fog, passive despair, the "you have stood there too long" watch, and the strikes. */
-  private updateGlooms(time: number, delta: number): void {
-    const dt = delta / 1000;
-    const { player, enemies, width, height } = this.arena;
-    for (let gi = this.glooms.length - 1; gi >= 0; gi--) {
-      const gl = this.glooms[gi];
-      const live = time < gl.until;
-      // Strikes already in the air finish even after the fog lifts.
-      if (!live && gl.strikes.length === 0) {
-        gl.gfx.destroy();
-        gl.strikeGfx.destroy();
-        this.glooms.splice(gi, 1);
-        continue;
-      }
-
-      // The fog rolls in over half a second and thins out over its last 800ms.
-      const fade = live
-        ? Math.min(1, (time - gl.spawnAt) / 500, (gl.until - time) / 800)
-        : 0;
-      gl.gfx.clear();
-      if (fade > 0) ShadowFx.drawGloomFog(gl.gfx, this.col(gl.owner), width, height, time / 1000, fade);
-
-      const victims: Fighter[] = gl.owner === 'player' ? enemies : [player];
-      if (live) {
-        for (const v of victims) {
-          if (!v.active || v.hp <= 0) { gl.watch.delete(v); continue; }
-          this.applyHopelessness(v, GLOOM_HOPELESS_PER_SEC * dt, false);
-          // One strike at a time per foe; while it is coming the watch is paused.
-          if (gl.strikes.some((st) => st.target === v)) continue;
-          const w = gl.watch.get(v);
-          if (!w || Phaser.Math.Distance.Between(w.ax, w.ay, v.x, v.y) > GLOOM_LINGER_RADIUS) {
-            gl.watch.set(v, { ax: v.x, ay: v.y, since: time });
-            continue;
-          }
-          if (time - w.since < GLOOM_LINGER_MS) continue;
-          gl.strikes.push({ x: v.x, y: v.y, target: v, spawnAt: time, hit: false, seed: Math.random() });
-          gl.watch.set(v, { ax: v.x, ay: v.y, since: time + GLOOM_STRIKE_MS });
-        }
-      }
-
-      gl.strikeGfx.clear();
-      for (let si = gl.strikes.length - 1; si >= 0; si--) {
-        const st = gl.strikes[si];
-        const k = (time - st.spawnAt) / GLOOM_STRIKE_MS;
-        if (k >= 1) { gl.strikes.splice(si, 1); continue; }
-        ShadowFx.drawGloomTentacle(gl.strikeGfx, this.col(gl.owner), st.x, st.y, k, time / 1000, st.seed);
-        if (st.hit || k < GLOOM_STRIKE_HIT_AT) continue;
-        st.hit = true;
-        const v = st.target;
-        this.fx(gl.owner).tendrilBurst(st.x, st.y, 30, 7, 6);
-        if (!v.active || v.hp <= 0) continue;
-        if (Phaser.Math.Distance.Between(st.x, st.y, v.x, v.y) > GLOOM_STRIKE_RADIUS) {
-          // They read the crack and stepped out of it.
-          continue;
-        }
-        v.takeDamage(GLOOM_STRIKE_DAMAGE, { source: st, sourceX: st.x, sourceY: st.y });
-        this.applyHopelessness(v, GLOOM_STRIKE_HOPELESS);
-        this.arena.spawnHitFlash(v.x, v.y, this.col(gl.owner)(SHADOW.blood));
-        this.arena.showFloatingText(v.x, v.y - 36, '🦑 FROM BELOW!', '#cc3355');
-      }
-    }
-  }
-
-  // ── Tentacle Wall (F) ─────────────────────────────────────────────────
-
-  /**
-   * Erupt 8 spiked tentacles in a line: the first right beside the caster, each of the rest
-   * next to the one before it. They rise one at a time and each aims at wherever the cursor
-   * is when *it* erupts, so sweeping the mouse mid-cast curves the wall after it.
-   */
-  doSummonTentacleWall(x: number, y: number, isPlayer: boolean): void {
-    const scene = this.arena.scene;
-    const owner: 'player' | 'npc' = isPlayer ? 'player' : 'npc';
-    const caster = isPlayer ? this.arena.player : this.arena.npc;
-    // Abyss: a much longer wall, every limb of it spiked.
-    const abyss = this.arena.hasPerk(owner, 'shadow-abyss');
-    const count = abyss ? ABYSS_WALL_TENTACLES : WALL_TENTACLE_COUNT;
-    this.walls.push({
-      tentacles: [],
-      expiresAt: scene.time.now + WALL_DURATION_MS + count * WALL_STEP_MS,
-      owner,
-      lastHit: new Map(),
-      pending: count,
-      abyss,
-      nextSpawnAt: scene.time.now,
-      lastX: caster.x,
-      lastY: caster.y,
-      watchers: isPlayer ? this.arena.hasUpgrade('f') : this.arena.hasNpcUpgrade('f'),
-    });
-    // First tentacle aims where the cast was pointed; the rest re-aim as they come up.
-    this.wallAim.set(this.walls[this.walls.length - 1], { x, y });
-    // Overhead, then driven into the ground — the wall is being pushed up out of the floor.
-    (isPlayer ? this.playerAvatar : this.npcAvatar)?.play('slam', Math.atan2(y - caster.y, x - caster.x));
-    this.fx(owner).ring(caster.x, caster.y, 10, 70, SHADOW.mauve, 420, 4, 3);
-    this.arena.showFloatingText(caster.x, caster.y - 34, '🦑 TENTACLE WALL', '#aa44ff');
-  }
-
-  /** Grow the next tentacle in a wall, beside the last one, toward the current aim point. */
-  private growWall(wall: TentacleWall, time: number): void {
-    const scene = this.arena.scene;
-    // The player steers with the live cursor; an NPC wall snakes toward the player instead.
-    let aimX: number;
-    let aimY: number;
-    if (wall.owner === 'player') {
-      const ptr = scene.input.activePointer;
-      aimX = ptr.worldX;
-      aimY = ptr.worldY;
-    } else {
-      aimX = this.arena.player.x;
-      aimY = this.arena.player.y;
-    }
-    // Before the pointer has reported a position, fall back on the cast's aim point.
-    const seed = this.wallAim.get(wall);
-    if (seed && wall.tentacles.length === 0) { aimX = seed.x; aimY = seed.y; }
-
-    const dx = aimX - wall.lastX;
-    const dy = aimY - wall.lastY;
-    // Cursor sitting on top of the last tentacle: keep the wall going the way it was headed.
-    const angle = (dx * dx + dy * dy) < 1
-      ? (wall.tentacles.length > 1
-        ? Math.atan2(wall.lastY - wall.tentacles[wall.tentacles.length - 2].y,
-                     wall.lastX - wall.tentacles[wall.tentacles.length - 2].x)
-        : 0)
-      : Math.atan2(dy, dx);
-    const step = wall.tentacles.length === 0 ? 30 : WALL_SPACING;
-    const nx = Phaser.Math.Clamp(wall.lastX + Math.cos(angle) * step, 16, this.arena.width - 16);
-    const ny = Phaser.Math.Clamp(wall.lastY + Math.sin(angle) * step, 24, this.arena.height - 16);
-
-    wall.tentacles.push({
-      x: nx,
-      y: ny,
-      gfx: scene.add.graphics().setDepth(6),
-      spawnAt: time,
-      phase: Math.random() * Math.PI * 2,
-      eyed: wall.watchers && Math.random() < WATCHER_CHANCE,
-      nextLobAt: time + WATCHER_LOB_INTERVAL_MS,
-    });
-    // Each spike breaks the ground it comes up through.
-    const fx = this.fx(wall.owner);
-    fx.stain(nx, ny, 20, 2);
-    fx.wisps(nx, ny + 4, 4, { speed: 60, size: 2.4, life: 380, rise: 22, depth: 5 });
-    wall.lastX = nx;
-    wall.lastY = ny;
-    wall.pending--;
-    wall.nextSpawnAt = time + WALL_STEP_MS;
-    if (wall.pending <= 0) this.wallAim.delete(wall);
-  }
-
-  /** Online replay: the remote shadow player raised a wall — mirror it as an NPC-owned wall. */
-  doNpcTentacleWall(x: number, y: number): void {
-    this.doSummonTentacleWall(x, y, false);
-  }
-
-  private updateWalls(time: number, delta: number): void {
-    void delta;
-    const { player, enemies } = this.arena;
-    for (let wi = this.walls.length - 1; wi >= 0; wi--) {
-      const wall = this.walls[wi];
-      if (time >= wall.expiresAt) {
-        for (const t of wall.tentacles) t.gfx.destroy();
-        this.wallAim.delete(wall);
-        this.walls.splice(wi, 1);
-        continue;
-      }
-      // Erupt the next tentacle(s) due this frame, each steering toward the live cursor.
-      while (wall.pending > 0 && time >= wall.nextSpawnAt) this.growWall(wall, time);
-      const victims: Fighter[] = wall.owner === 'player' ? enemies : [player];
-      for (const t of wall.tentacles) {
-        const grow = Math.min(1, (time - t.spawnAt) / WALL_GROW_MS);
-        this.drawTentacle(t, time, grow, wall.owner, wall.abyss);
-        if (grow < 0.5) continue;
-
-        for (const v of victims) {
-          if (!v.active || v.hp <= 0) continue;
-          if (Phaser.Math.Distance.Between(t.x, t.y, v.x, v.y) > WALL_HIT_RADIUS) continue;
-          if (time - (wall.lastHit.get(v) ?? -Infinity) < WALL_HIT_CD_MS) continue;
-          wall.lastHit.set(v, time);
-          v.takeDamage((WALL_TENTACLE_DAMAGE + (wall.abyss ? ABYSS_SPIKE_DAMAGE : 0)) * graftDamageMult(t));
-          this.applyHopelessness(v, WALL_TENTACLE_HOPELESS);
-          this.arena.spawnHitFlash(v.x, v.y, this.col(wall.owner)(wall.abyss ? SHADOW.blood : SHADOW.orchid));
-          this.fx(wall.owner).wisps(v.x, v.y, 3, { speed: 70, size: 2.4, life: 340, rise: 14, depth: 7 });
-          if (wall.abyss) this.abyssShove(v, t.x, t.y);
-        }
-
-        // F+ Watchers: eyed tentacles lob despair amplifiers at whoever they can see.
-        if (t.eyed && time >= t.nextLobAt) {
-          t.nextLobAt = time + WATCHER_LOB_INTERVAL_MS;
-          const mark = victims.find(v => v.active && v.hp > 0);
-          if (mark) this.lobWatcherBolt(t, mark, wall.owner);
-        }
-      }
-    }
-  }
-
-  /** Abyss: the spikes throw whoever touched them off the limb. */
-  private abyssShove(v: Fighter, fromX: number, fromY: number): void {
-    if (v.unstoppable || v.knockbackImmune) return;
-    const a = Math.atan2(v.y - fromY, v.x - fromX);
-    const body = v.body as Phaser.Physics.Arcade.Body;
-    body.reset(
-      Phaser.Math.Clamp(v.x + Math.cos(a) * ABYSS_SHOVE, 16, this.arena.width - 16),
-      Phaser.Math.Clamp(v.y + Math.sin(a) * ABYSS_SHOVE, 24, this.arena.height - 16),
-    );
-  }
-
-  /**
-   * A watcher tentacle spits a despair amplifier at whoever it can see. It flies as a dark
-   * bomb with a blood-lit rim, so the thing that is coming is unmistakably not a normal blast.
-   */
-  private lobWatcherBolt(t: WallTentacle, mark: Fighter, owner: 'player' | 'npc'): void {
-    const scene = this.arena.scene;
-    this.darkBombs.push({
-      gfx: scene.add.graphics().setDepth(8),
-      x: t.x, y: t.y - 40,
-      fromX: t.x, fromY: t.y - 40,
-      toX: mark.x, toY: mark.y,
-      spawnAt: scene.time.now,
-      arriveAt: scene.time.now + 520,
-      owner,
-      mode: 'watcher',
-      mark,
-    });
-  }
-
-  /**
-   * A single writhing spike: a barbed tendril rooted in a spreading pool of dark, swaying on
-   * its own beat. Watchers grow taller, carry an extra pair of barbs and open a blood-lit eye
-   * near the tip that tracks whoever the wall is hunting.
-   */
-  private drawTentacle(t: WallTentacle, time: number, grow: number, owner: 'player' | 'npc', abyss = false): void {
-    const g = t.gfx;
-    g.clear();
-    const tint = this.col(owner);
-    const height = (t.eyed ? 54 : 46) * grow;
-    const sway = Math.sin(time * 0.005 + t.phase) * 0.16;
-    const baseW = 10 * grow;
-
-    // The pool it grew out of, spreading as the spike rises.
-    g.fillStyle(tint(SHADOW.abyss), 0.42);
-    g.fillEllipse(t.x, t.y + 4, 34 * grow, 12 * grow);
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2 + t.phase;
-      g.fillStyle(tint(SHADOW.pitch), 0.5);
-      shadowTendril(g, t.x, t.y + 3, a, 18 * grow, 3 * grow, Math.sin(time * 0.002 + i) * 6);
-    }
-
-    shadowTendrilLayered(
-      g, tint, t.x, t.y + 2,
-      -Math.PI / 2 + sway, height, baseW,
-      Math.sin(time * 0.0032 + t.phase) * 12 * grow, 1,
-      9 * grow, time * 0.004 + t.phase,
-      { barbs: t.eyed || abyss ? 5 : 3 },
-    );
-
-    if (abyss && grow > 0.5) {
-      // Abyss: bone-pale thorns jutting off the root, the part that actually cuts.
-      g.lineStyle(2, tint(SHADOW.pale), 0.8 * grow);
-      for (let i = 0; i < 4; i++) {
-        const a = -Math.PI / 2 + sway + (i - 1.5) * 0.9;
-        const r0 = 7 * grow, r1 = 16 * grow;
-        const by = t.y + 2 - height * 0.25;
-        g.lineBetween(t.x + Math.cos(a) * r0, by + Math.sin(a) * r0 * 0.6,
-          t.x + Math.cos(a) * r1, by + Math.sin(a) * r1 * 0.6);
-      }
-    }
-
-    if (t.eyed && grow > 0.7) {
-      // The eye rides the tip, which moves with the sway — pinning it to the root would leave
-      // it hanging in mid-air whenever the spike leaned.
-      const tipX = t.x + Math.cos(-Math.PI / 2 + sway) * height * 0.8
-        + -Math.sin(-Math.PI / 2 + sway) * Math.sin(time * 0.0032 + t.phase) * 12 * grow * 0.64;
-      const tipY = t.y + 2 + Math.sin(-Math.PI / 2 + sway) * height * 0.8;
-      const look = Math.sin(time * 0.002 + t.phase) * 1.5;
-      g.fillStyle(tint(SHADOW.blood), 0.35);
-      g.fillCircle(tipX, tipY, 7 * grow);
-      g.fillStyle(tint(SHADOW.pale), 0.9);
-      g.fillEllipse(tipX, tipY, 8.5 * grow, 5.5 * grow);
-      g.fillStyle(tint(SHADOW.blood), 1);
-      g.fillCircle(tipX + Math.cos(look) * 1.8, tipY, 2.6 * grow);
-      g.fillStyle(tint(SHADOW.abyss), 1);
-      g.fillCircle(tipX + Math.cos(look) * 2.2, tipY, 1.2 * grow);
-    }
-  }
-
-  // ── Shadow Mastery: Shadow Beacon ─────────────────────────────────────
-
-  /** The slot Shadow Beacon is bound over this match, or null when it isn't bound anywhere. */
-  private beaconSlot(): 'e' | 'r' | 'f' | 'q' | null {
-    for (const s of ['e', 'r', 'f', 'q'] as const) {
-      if (this.arena.masteryBindFor(s) === 'shadow-beacon') return s;
+    const drag = this.npcTrapDragShot(tgt);
+    if (drag && ready(SHADOW_ID.click)) { const c = cast(SHADOW_ID.click, drag.x, drag.y); if (c) return c; }
+    if (ready(SHADOW_ID.click) && b.dist < CLAW_RANGE) {
+      const body = tgt.body as Phaser.Physics.Arcade.Body | null;
+      const lead = b.dist / CLAW_SPEED;
+      return cast(SHADOW_ID.click, b.aimX + (body?.velocity.x ?? 0) * lead, b.aimY + (body?.velocity.y ?? 0) * lead);
     }
     return null;
   }
-
-  private tryCastShadowBeacon(time: number, mouseX: number, mouseY: number): void {
-    if (time - this.beaconLastCastAt < BEACON_COOLDOWN_MS) return;
-    this.beaconLastCastAt = time;
-    const player = this.arena.player;
-    this.playerAvatar?.play('slam', Math.atan2(mouseY - player.y, mouseX - player.x));
-    this.placeBeacon(player.x, player.y, mouseX, mouseY, 'player');
-    this.arena.showFloatingText(player.x, player.y - 30, '🎯 SHADOW BEACON', '#aa44ff');
-    // Online: the peer mirrors the emplacement and watches our ghost walk onto it.
-    this.arena.broadcastMasteryCast('shadow-beacon');
-  }
-
-  /** Online replay: mirror the remote shadow player's beacon so it can shell us locally. */
-  doNpcShadowBeacon(tx: number, ty: number): void {
-    const npc = this.arena.npc;
-    this.npcAvatar?.play('slam', Math.atan2(ty - npc.y, tx - npc.x));
-    this.placeBeacon(npc.x, npc.y, tx, ty, 'npc');
-  }
-
-  private placeBeacon(x: number, y: number, dotX: number, dotY: number, owner: 'player' | 'npc'): void {
-    const scene = this.arena.scene;
-    const fx = this.fx(owner);
-    // The emplacement is hauled up out of the ground, and the dot is painted onto its target.
-    fx.tendrilBurst(x, y, 44, 8, 3);
-    fx.stain(x, y, 26, 2);
-    fx.ring(dotX, dotY, 4, 30, SHADOW.mauve, 420, 3, 3);
-    this.beacons.push({
-      gfx: scene.add.graphics().setDepth(4),
-      dotGfx: scene.add.graphics().setDepth(3),
-      spawnAt: scene.time.now,
-      x, y, dotX, dotY,
-      expiresAt: scene.time.now + BEACON_LIFETIME_MS,
-      owner,
-      // Placed under the caster's feet, so it only arms once they step clear.
-      armed: false,
-    });
-  }
-
-  /**
-   * The mortar emplacement: a bolted plate with a tapered barrel that stays trained on its
-   * dot, and a rune core that beats faster once the mortar is armed and waiting to be trodden on.
-   */
-  private drawBeacon(b: ShadowBeacon, time: number): void {
-    const g = b.gfx;
-    g.clear();
-    const grow = Math.min(1, (time - b.spawnAt) / 250);
-    const ang = Math.atan2(b.dotY - b.y, b.dotX - b.x);
-    const cos = Math.cos(ang);
-    const sin = Math.sin(ang);
-    /** Local barrel-space (x forward, y across) → world, scaled by the deploy animation. */
-    const px = (lx: number, ly: number): [number, number] =>
-      [b.x + (lx * cos - ly * sin) * grow, b.y + (lx * sin + ly * cos) * grow];
-    const poly = (pts: readonly (readonly [number, number])[]) => {
-      g.beginPath();
-      pts.forEach(([lx, ly], i) => {
-        const [X, Y] = px(lx, ly);
-        if (i === 0) g.moveTo(X, Y); else g.lineTo(X, Y);
-      });
-      g.closePath();
-      g.fillPath();
-      g.strokePath();
-    };
-    const live = b.armed ? 1 : 0.4;
-    const tint = this.col(b.owner);
-    const accent = tint(b.owner === 'player' ? SHADOW.amethyst : SHADOW.orchid);
-
-    g.fillStyle(tint(SHADOW.abyss), 0.35);
-    g.fillEllipse(b.x, b.y + 9 * grow, 50 * grow, 18 * grow);
-
-    // Tendrils anchoring the plate to the ground, restless while the mortar is armed.
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2 + 0.4;
-      const writhe = live * (2 + Math.sin(time * 0.004 + i) * 2);
-      g.fillStyle(tint(SHADOW.pitch), 0.75);
-      shadowTendril(g, b.x, b.y, a, (20 + writhe) * grow, 3.6 * grow, Math.sin(time * 0.003 + i) * 8);
-    }
-
-    // Base plate stays square to the world — only the barrel swivels, so the
-    // emplacement never degenerates into an anonymous rotated diamond.
-    const half = 16 * grow;
-    g.fillStyle(tint(SHADOW.pitch), 0.96);
-    g.lineStyle(2, accent, 0.9);
-    g.fillRect(b.x - half, b.y - half, half * 2, half * 2);
-    g.strokeRect(b.x - half, b.y - half, half * 2, half * 2);
-    // Sandbag blocks stacked along the plate edges.
-    g.fillStyle(tint(SHADOW.violet), 0.95);
-    g.lineStyle(1, accent, 0.55);
-    for (const [ox, oy, w, h] of [
-      [-half, -half, half * 2, 5 * grow],
-      [-half, half - 5 * grow, half * 2, 5 * grow],
-    ] as const) {
-      g.fillRect(b.x + ox, b.y + oy, w, h);
-      g.strokeRect(b.x + ox, b.y + oy, w, h);
-    }
-    g.fillStyle(tint(SHADOW.lilac), 0.25 + live * 0.55);
-    for (const [ox, oy] of [[-11, -11], [11, -11], [11, 11], [-11, 11]] as const) {
-      g.fillCircle(b.x + ox * grow, b.y + oy * grow, 2 * grow);
-    }
-
-    // Barrel, trained on the dot and overhanging the plate so the aim is unmistakable.
-    g.fillStyle(tint(SHADOW.abyss), 0.98);
-    g.lineStyle(2, tint(SHADOW.amethyst), 0.95);
-    poly([[-6, -7], [27, -4.5], [27, 4.5], [-6, 7]]);
-    const [mx, my] = px(28, 0);
-    g.lineStyle(2.5, tint(SHADOW.mauve), 0.95);
-    g.strokeCircle(mx, my, 5.5 * grow);
-    // Muzzle brake ribs.
-    g.lineStyle(1.5, tint(SHADOW.amethyst), 0.8);
-    for (const lx of [17, 21] as const) {
-      const [ax, ay] = px(lx, -5);
-      const [bx2, by2] = px(lx, 5);
-      g.lineBetween(ax, ay, bx2, by2);
-    }
-
-    // Rune core — the tell for "step here and it fires".
-    const pulse = 0.5 + 0.5 * Math.sin(time * (b.armed ? 0.012 : 0.004));
-    g.fillStyle(tint(SHADOW.lilac), (0.2 + pulse * 0.6) * live);
-    g.fillCircle(b.x, b.y, (3.5 + pulse * 3) * grow);
-    g.lineStyle(1.5, tint(SHADOW.mauve), 0.5 * live);
-    g.strokeCircle(b.x, b.y, (9 + pulse * 2) * grow);
-  }
-
-  /** The marked impact point: three reticle arcs orbiting a breathing core. */
-  private drawBeaconDot(b: ShadowBeacon, time: number): void {
-    const g = b.dotGfx;
-    g.clear();
-    const grow = Math.min(1, (time - b.spawnAt) / 250);
-    const pulse = 0.5 + 0.5 * Math.sin(time * 0.006);
-    const spin = time * 0.0015;
-    const tint = this.col(b.owner);
-
-    g.fillStyle(tint(SHADOW.abyss), 0.26);
-    g.fillEllipse(b.dotX, b.dotY + 4, 24 * grow, 8 * grow);
-
-    g.lineStyle(2, tint(SHADOW.mauve), 0.85);
-    for (let i = 0; i < 3; i++) {
-      const a = spin + i * (Math.PI * 2 / 3);
-      g.beginPath();
-      g.arc(b.dotX, b.dotY, (11 + pulse * 2) * grow, a, a + 0.75);
-      g.strokePath();
-    }
-
-    g.lineStyle(1.5, tint(SHADOW.lilac), 0.65);
-    for (let i = 0; i < 4; i++) {
-      const a = i * (Math.PI / 2) - spin * 0.6;
-      const r0 = 15 * grow;
-      const r1 = 19 * grow;
-      g.lineBetween(
-        b.dotX + Math.cos(a) * r0, b.dotY + Math.sin(a) * r0,
-        b.dotX + Math.cos(a) * r1, b.dotY + Math.sin(a) * r1,
-      );
-    }
-
-    g.fillStyle(tint(SHADOW.lilac), 0.5 + pulse * 0.45);
-    g.fillCircle(b.dotX, b.dotY, (4 + pulse * 1.5) * grow);
-    g.fillStyle(tint(SHADOW.abyss), 0.9);
-    g.fillCircle(b.dotX, b.dotY, 1.8 * grow);
-  }
-
-  private updateBeacons(time: number): void {
-    const { player, npc } = this.arena;
-    for (let i = this.beacons.length - 1; i >= 0; i--) {
-      const b = this.beacons[i];
-      if (time >= b.expiresAt) {
-        b.gfx.destroy();
-        b.dotGfx.destroy();
-        this.beacons.splice(i, 1);
-        continue;
-      }
-      this.drawBeacon(b, time);
-      this.drawBeaconDot(b, time);
-      const walker = b.owner === 'player' ? player : npc;
-      if (!walker.active) continue;
-      const dist = Phaser.Math.Distance.Between(b.x, b.y, walker.x, walker.y);
-      if (!b.armed) {
-        if (dist > 42) b.armed = true;
-        continue;
-      }
-      if (dist <= 22) {
-        b.armed = false;
-        this.fireBeacon(b);
-      }
-    }
-  }
-
-  /**
-   * The mortar fires: a muzzle blast out of the barrel, a shell that arcs over on its own
-   * Graphics (so it can trail), and a full implosion with a void pillar where it lands.
-   */
-  private fireBeacon(b: ShadowBeacon): void {
-    const scene = this.arena.scene;
-    const fx = this.fx(b.owner);
-    const ang = Math.atan2(b.dotY - b.y, b.dotX - b.x);
-
-    fx.muzzleUmbra(b.x + Math.cos(ang) * 26, b.y + Math.sin(ang) * 26, ang, 1.6, 9);
-    scene.cameras.main.shake(120, 0.004);
-
-    const shell: DarkBomb = {
-      gfx: scene.add.graphics().setDepth(9),
-      x: b.x, y: b.y,
-      fromX: b.x, fromY: b.y,
-      toX: b.dotX, toY: b.dotY,
-      spawnAt: scene.time.now,
-      arriveAt: scene.time.now + 700,
-      owner: b.owner,
-      mode: 'shell',
-      mark: null,
-    };
-    // Beacon shells detonate on their own terms, so the flight is stepped here and the impact
-    // handled below rather than routed through the dark-bomb detonation.
-    this.darkBombs.push(shell);
-    scene.time.delayedCall(700, () => {
-      fx.voidPillar(b.dotX, b.dotY, 22, 110, 8);
-      const victims: Fighter[] = b.owner === 'player' ? this.arena.enemies : [this.arena.player];
-      for (const v of victims) {
-        if (!v.active || v.hp <= 0) continue;
-        if (Phaser.Math.Distance.Between(b.dotX, b.dotY, v.x, v.y) > BEACON_BLAST_RADIUS) continue;
-        v.takeDamage(BEACON_DAMAGE * graftDamageMult(b));
-        this.applyHopelessness(v, BEACON_HOPELESS);
-        this.arena.spawnHitFlash(v.x, v.y, this.col(b.owner)(SHADOW.lilac));
-      }
-    });
-  }
-
-  /** Shared Suffering: every 30 damage the shadow player soaks spreads 5% hopelessness. */
-  private updateSharedSuffering(): void {
-    const player = this.arena.player;
-    if (this.lastPlayerHp < 0) { this.lastPlayerHp = player.hp; return; }
-    const lost = this.lastPlayerHp - player.hp;
-    this.lastPlayerHp = player.hp;
-    if (lost <= 0) return;
-    this.sufferingAccum += lost;
-    while (this.sufferingAccum >= SHARED_SUFFERING_DAMAGE) {
-      this.sufferingAccum -= SHARED_SUFFERING_DAMAGE;
-      for (const e of this.arena.enemies) {
-        if (!e.active || e.hp <= 0) continue;
-        this.applyHopelessness(e, SHARED_SUFFERING_HOPELESS);
-      }
-      this.arena.showFloatingText(player.x, player.y - 46, '🖤 SHARED SUFFERING', '#8844cc');
-    }
-  }
-
-  // ── String perk: triplines ───────────────────────────────────────────
-
-  /**
-   * A strung tripline: tied off at both stake heads, sagging under its own weight and
-   * swaying, with barbs snagged along it. Sag is cosmetic — the trip check stays on the
-   * straight ground line between the stakes.
-   */
-  private drawTripline(line: Tripline, time: number): void {
-    const g = line.gfx;
-    g.clear();
-    const tint = this.col(line.owner);
-    const accent = tint(line.owner === 'player' ? SHADOW.mauve : SHADOW.orchid);
-    // Tie off at the stake heads rather than their feet.
-    const ax = line.a.x;
-    const ay = line.a.y - 20;
-    const bx = line.b.x;
-    const by = line.b.y - 20;
-    const span = Phaser.Math.Distance.Between(ax, ay, bx, by);
-    const sag = Math.min(11, span * 0.05);
-    const SEGMENTS = 14;
-    const pt = (f: number): [number, number] => {
-      const droop = Math.sin(Math.PI * f) * sag;
-      const sway = Math.sin(time * 0.003 + f * 3) * 1.6;
-      return [Phaser.Math.Linear(ax, bx, f), Phaser.Math.Linear(ay, by, f) + droop + sway];
-    };
-
-    // Shadow of the string on the ground, then the string itself.
-    g.lineStyle(2, tint(SHADOW.abyss), 0.22);
-    g.beginPath();
-    for (let i = 0; i <= SEGMENTS; i++) {
-      const [x, y] = pt(i / SEGMENTS);
-      if (i === 0) g.moveTo(x, y + 18); else g.lineTo(x, y + 18);
-    }
-    g.strokePath();
-
-    g.lineStyle(2, accent, 0.8);
-    g.beginPath();
-    for (let i = 0; i <= SEGMENTS; i++) {
-      const [x, y] = pt(i / SEGMENTS);
-      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
-    }
-    g.strokePath();
-
-    // Barbs snagged along the run, alternating above and below the line.
-    g.lineStyle(1.5, accent, 0.6);
-    for (let i = 2; i < SEGMENTS - 1; i += 3) {
-      const [x, y] = pt(i / SEGMENTS);
-      const dir = i % 2 === 0 ? -1 : 1;
-      g.lineBetween(x, y, x + dir * 2, y + dir * 5);
-    }
-  }
-
-  private updateTriplines(time: number): void {
-    const { player, enemies } = this.arena;
-    for (let i = this.triplines.length - 1; i >= 0; i--) {
-      const line = this.triplines[i];
-      const dead = line.a.triggered || line.b.triggered
-        || time >= line.a.expiresAt || time >= line.b.expiresAt;
-      if (dead) {
-        line.gfx.destroy();
-        this.triplines.splice(i, 1);
-        continue;
-      }
-      // The string follows the stakes, including while one is flying on a tentacle.
-      this.drawTripline(line, time);
-
-      if (time - line.lastTripAt < TRIPLINE_HIT_CD_MS) continue;
-      const victims: Fighter[] = line.owner === 'player' ? enemies : [player];
-      for (const v of victims) {
-        if (!v.active || v.hp <= 0) continue;
-        if (this.distToSegment(v.x, v.y, line.a.x, line.a.y, line.b.x, line.b.y) > 16) continue;
-        line.lastTripAt = time;
-        v.takeDamage(TRIPLINE_DAMAGE * Math.max(graftDamageMult(line.a), graftDamageMult(line.b)));
-        this.applyHopelessness(v, TRIPLINE_HOPELESS);
-        this.slowedUntil.set(v, time + TRIPLINE_SLOW_MS);
-        v.walkSpeedMult = Math.min(v.walkSpeedMult, TRIPLINE_SLOW_MULT);
-        this.arena.spawnHitFlash(v.x, v.y, this.col(line.owner)(SHADOW.mauve));
-        // The string snaps taut and drags the victim's feet out from under them.
-        this.fx(line.owner).tendrilBurst(v.x, v.y, 30, 6, 7);
-        this.arena.showFloatingText(v.x, v.y - 38, '🧵 TRIPPED', '#cc88ff');
-        this.arena.recordMasteryStat('trapped', 1);
-        break;
-      }
-    }
-  }
-
-  // ── Shadow character rig ──────────────────────────────────────────────
-
-  /**
-   * That side's rig: the skin's if one is equipped, shadow's umbral figure otherwise. Built
-   * lazily in `updateAvatars` and torn down in `reset`, so changing skin between matches swaps
-   * the character.
-   */
-  private makeAvatar(owner: 'player' | 'npc'): BaseAvatar {
-    const { scene } = this.arena;
-    const col = owner === 'player' ? this.pcol : this.ncol;
-    return makeSkinAvatar(this.arena.skinId(owner), scene) ?? new ShadowAvatar(scene, col);
-  }
-
-  /**
-   * Builds (on first frame) and drives the ball-arm avatar for whichever fighters are shadow.
-   * The player faces the cursor; the NPC faces whoever it is fighting. The mastery passive's
-   * shroud lives here too, at a lower depth than the Consume shroud so the two stack into one
-   * silhouette rather than fighting each other.
-   */
-  private updateAvatars(delta: number, isPlayerShadow: boolean, isNpcShadow: boolean): void {
-    const { player, npc, scene } = this.arena;
-
-    if (isPlayerShadow && player?.active) {
-      if (!this.playerAvatar) this.playerAvatar = this.makeAvatar('player');
-      const aimX = this.aimX || player.x + 1;
-      const aimY = this.aimY || player.y;
-      this.playerAvatar.setFacing(Math.atan2(aimY - player.y, aimX - player.x));
-      // Consuming or holding a singularity is the character working at full stretch.
-      this.playerAvatar.setIntensity(
-        this.shadowConsumeActive ? 1.5 : this.shadowBlackHoleActive ? 1.3 : 1,
-      );
-      this.playerAvatar.setMastered(this.arena.masteryActive);
-      this.playerAvatar.update(delta, player.x, player.y, player.forceInvisible ? 0 : player.alpha);
-
-      // Shadow Mastery — Shared Suffering: an always-on shroud while mastery is enabled.
-      if (this.arena.masteryActive) {
-        if (!this.masteryShroud) this.masteryShroud = new ShadowShroud(scene, this.pcol, 42, 0.8, 2, 7);
-        this.masteryShroud.update(delta, player.x, player.y, player.alpha);
-      } else if (this.masteryShroud) {
-        this.masteryShroud.destroy();
-        this.masteryShroud = null;
-      }
-    } else if (this.playerAvatar) {
-      this.playerAvatar.destroy();
-      this.playerAvatar = null;
-      if (this.masteryShroud) { this.masteryShroud.destroy(); this.masteryShroud = null; }
-    }
-
-    if (isNpcShadow && npc?.active) {
-      if (!this.npcAvatar) this.npcAvatar = this.makeAvatar('npc');
-      this.npcAvatar.setFacing(Math.atan2(player.y - npc.y, player.x - npc.x));
-      this.npcAvatar.setIntensity(this.npcShadowBlackHoleActive ? 1.3 : 1);
-      this.npcAvatar.update(delta, npc.x, npc.y, npc.forceInvisible ? 0 : npc.alpha);
-    } else if (this.npcAvatar) {
-      this.npcAvatar.destroy();
-      this.npcAvatar = null;
-    }
-  }
-
-  /**
-   * Achievement — Unkillable: soak 400 damage in a single fight and still be standing.
-   *
-   * Read off `Fighter.rawDamageTaken`, which is tallied *before* the incoming-damage
-   * multipliers — so the Hopelessness reduction that makes surviving this possible in the
-   * first place doesn't quietly stop the damage counting toward it.
-   */
-  private checkUnkillable(isPlayerShadow: boolean): void {
-    const { player } = this.arena;
-    if (!isPlayerShadow || !player?.active || player.hp <= 0) return;
-    if (player.rawDamageTaken >= UNKILLABLE_DAMAGE) this.arena.unlockAchievement('unkillable');
-  }
-
-  // ── Per-frame update (runs before NPC AI so cast state is fresh) ──────
-
-  update(time: number, delta: number, isPlayerShadow: boolean, isNpcShadow: boolean): void {
-    if (!isPlayerShadow && !isNpcShadow) return;
-    const { player, npc, enemies, scene } = this.arena;
-
-    // The trap picker is built the first frame it is wanted, so it survives a restart without
-    // reset() having to know what this match's loadout is — and rebuilt if the loadout changes.
-    const trapKinds = isPlayerShadow ? this.trapOptions('player') : [];
-    if (trapKinds.length > 1) {
-      if (this.trapBarKey !== trapKinds.join(',')) { this.teardownTrapBar(); this.buildTrapBar(trapKinds); }
-      this.paintTrapBar(time);
-    } else if (this.trapBarSlots.length > 0) {
-      this.teardownTrapBar();
-    }
-
-    this.updateAvatars(delta, isPlayerShadow, isNpcShadow);
-    this.checkUnkillable(isPlayerShadow);
-    this.updateDarkBombs(time);
-    this.updateCaltrops(time);
-    this.updateGlooms(time, delta);
-    this.drawDarkClouds(time);
-
-    // Dark cloud ticks (both owners)
-    for (let ci = this.shadowDarkClouds.length - 1; ci >= 0; ci--) {
-      const cloud = this.shadowDarkClouds[ci];
-      if (time >= cloud.expiresAt) {
-        cloud.gfx.destroy();
-        this.shadowDarkClouds.splice(ci, 1);
-        continue;
-      }
-      cloud.tickAccum += delta;
-      if (cloud.tickAccum >= 400) {
-        cloud.tickAccum -= 400;
-        if (cloud.owner === 'player') {
-          // Heal player, damage NPC
-          if (Phaser.Math.Distance.Between(cloud.x, cloud.y, player.x, player.y) <= cloud.radius + 14) {
-            player.heal(1.5);
-          }
-          for (const t of enemies) {
-            if (!t.active || t.hp <= 0) continue;
-            if (Phaser.Math.Distance.Between(cloud.x, cloud.y, t.x, t.y) <= cloud.radius + 14) {
-              t.takeDamage(2, { source: cloud, sourceX: cloud.x, sourceY: cloud.y });
-              this.arena.spawnHitFlash(t.x, t.y, this.col(cloud.owner)(SHADOW.orchid));
-            }
-          }
-        } else {
-          // NPC cloud: heal NPC, damage player
-          if (Phaser.Math.Distance.Between(cloud.x, cloud.y, npc.x, npc.y) <= cloud.radius + 14) {
-            npc.heal(1.5);
-          }
-          if (Phaser.Math.Distance.Between(cloud.x, cloud.y, player.x, player.y) <= cloud.radius + 14) {
-            player.takeDamage(2, { source: cloud, sourceX: cloud.x, sourceY: cloud.y });
-          }
-        }
-      }
-    }
-
-    this.updateHopelessness(time, delta);
-    this.updateWalls(time, delta);
-    this.updateTriplines(time);
-    this.updateBeacons(time);
-    if (isPlayerShadow && this.arena.masteryActive) this.updateSharedSuffering();
-
-    // Snap trap checks (stakes are inert — their tripline does the work)
-    for (let ti = this.shadowSnapTraps.length - 1; ti >= 0; ti--) {
-      const trap = this.shadowSnapTraps[ti];
-      if (time >= trap.expiresAt || trap.triggered) {
-        this.releaseGrab(trap);
-        trap.gfx.destroy();
-        if (this.pendingStake[trap.owner] === trap) this.pendingStake[trap.owner] = null;
-        this.shadowSnapTraps.splice(ti, 1);
-        continue;
-      }
-      this.drawTrap(trap, time);
-      if (trap.isStake) continue;
-
-      // A grabber that already has hold of something is busy until its hold runs out.
-      if (trap.kind === 'grabber' && trap.grabbed) {
-        if (!trap.grabbed.active || trap.grabbed.hp <= 0 || time >= (trap.grabUntil ?? 0)) {
-          this.releaseGrab(trap);
-          trap.triggered = true;
-        }
-        continue;
-      }
-
-      // A claymore does not wait to be stepped on: anything in its line of sight sets it off.
-      const springs = (v: Fighter) => trap.kind === 'claymore'
-        ? this.inClaymoreSight(trap, v, CLAYMORE_SIGHT)
-        : Phaser.Math.Distance.Between(trap.x, trap.y, v.x, v.y) <= trap.radius + 10;
-      const victims: Fighter[] = trap.owner === 'player' ? enemies : [player];
-      for (const t of victims) {
-        if (!t.active || t.hp <= 0 || !springs(t)) continue;
-        this.springTrap(trap, t, time);
-        break;
-      }
-    }
-
-    // ── Player shadow per-frame ─────────────────────────────────────
-    if (isPlayerShadow) {
-      const ptr = scene.input.activePointer;
-
-      // Tentacle draw + drag
-      if (this.shadowTentacleActive) {
-        if (time >= this.shadowTentacleEnd) {
-          this.shadowTentacleActive = false;
-          this.shadowTentacleHooked = false;
-          this.playerAvatar?.setHold(null);
-          if (this.shadowTentacleSprite) { this.shadowTentacleSprite.destroy(); this.shadowTentacleSprite = null; }
-        } else {
-          const tSpr = this.shadowTentacleSprite;
-          if (tSpr) {
-            tSpr.clear();
-            // Hands stay hauled back along the limb for as long as it is out.
-            const gripX = this.shadowTentacleHooked ? npc.x : this.shadowTentacleX;
-            const gripY = this.shadowTentacleHooked ? npc.y : this.shadowTentacleY;
-            if (!this.shadowTentacleHooked && this.canDragTraps('player')) {
-              // Miss/drag: track cursor for trap drag
-              this.shadowTentacleX = ptr.worldX;
-              this.shadowTentacleY = ptr.worldY;
-            }
-            this.playerAvatar?.setHold('draw', Math.atan2(gripY - player.y, gripX - player.x));
-            ShadowFx.drawTether(
-              tSpr, this.pcol, player.x, player.y,
-              this.shadowTentacleHooked ? npc.x : this.shadowTentacleX,
-              this.shadowTentacleHooked ? npc.y : this.shadowTentacleY,
-              time / 1000, 1, this.shadowTentacleHooked,
-            );
-          }
-        }
-      }
-
-      // (NPC drag + stun handled in updateAfterAI so they take effect)
-
-      // Black hole active: draw + tick damage + Q+ effects (enemy drag handled in updateAfterAI)
-      if (this.shadowBlackHoleActive) {
-        if (time >= this.shadowBlackHoleEnd) {
-          this.shadowBlackHoleActive = false;
-          this.playerAvatar?.setHold(null);
-          // The hole doesn't switch off — it collapses.
-          this.pfx.implosion(this.shadowBlackHoleX, this.shadowBlackHoleY, 110, { tendrils: 16, gloom: 4, duration: 560 });
-          scene.cameras.main.shake(220, 0.006);
-          if (this.shadowBlackHoleSprite) { this.shadowBlackHoleSprite.destroy(); this.shadowBlackHoleSprite = null; }
-        } else {
-          // Follow the live cursor for the duration of the effect
-          const bhPtr = scene.input.activePointer;
-          this.shadowBlackHoleX = bhPtr.worldX;
-          this.shadowBlackHoleY = bhPtr.worldY;
-
-          if (this.shadowBlackHoleSprite) {
-            const g = this.shadowBlackHoleSprite;
-            g.clear();
-            // Q+ Void Singularity is a bigger, hungrier hole — the ultimate scales its content,
-            // not just its numbers.
-            const big = this.arena.hasUpgrade('q');
-            const r = (big ? 22 : 17) + Math.sin(time * 0.006) * 3;
-            ShadowFx.drawSingularity(g, this.pcol, this.shadowBlackHoleX, this.shadowBlackHoleY, r, time / 1000, 1);
-          }
-          // Arms held up for the whole channel — the hole is being carried, not thrown.
-          this.playerAvatar?.setHold('charge');
-
-          // Tick damage to enemy, 5/sec, regardless of position
-          this.shadowBlackHoleDamageAccum += delta;
-          if (this.shadowBlackHoleDamageAccum >= 1000) {
-            this.shadowBlackHoleDamageAccum -= 1000;
-            npc.takeDamage(5);
-            this.arena.spawnHitFlash(npc.x, npc.y, this.pcol(SHADOW.amethyst));
-            this.pfx.wisps(npc.x, npc.y, 4, {
-              angle: Math.atan2(this.shadowBlackHoleY - npc.y, this.shadowBlackHoleX - npc.x),
-              spread: 0.6, speed: 100, size: 2.6, life: 420, rise: 0, depth: 7,
-            });
-          }
-
-          // Q+ Void Singularity: heal caster + spawn shadow clouds right on the black hole
-          if (this.arena.hasUpgrade('q')) {
-            this.shadowBlackHoleHealAccum += delta;
-            if (this.shadowBlackHoleHealAccum >= 1000) {
-              this.shadowBlackHoleHealAccum -= 1000;
-              player.heal(15);
-              this.arena.showFloatingText(player.x, player.y - 40, '+15', '#66ff99');
-            }
-            this.shadowBHPuddleAccum += delta;
-            if (this.shadowBHPuddleAccum >= 500) {
-              this.shadowBHPuddleAccum -= 500;
-              this.spawnDarkCloud(this.shadowBlackHoleX, this.shadowBlackHoleY, 'player');
-            }
-          }
-        }
-      }
-
-      // Trap/stake drag: anything near the tentacle endpoint follows it
-      if (this.canDragTraps('player') && this.shadowTentacleActive) {
-        const tipX = this.shadowTentacleHooked ? npc.x : this.shadowTentacleX;
-        const tipY = this.shadowTentacleHooked ? npc.y : this.shadowTentacleY;
-        for (const trap of this.shadowSnapTraps) {
-          if (trap.owner !== 'player' || trap.triggered) continue;
-          if (Phaser.Math.Distance.Between(trap.x, trap.y, tipX, tipY) <= 55) {
-            // The draw routines read trap.x/y directly, so the art follows for free.
-            trap.x = tipX;
-            trap.y = tipY;
-          }
-        }
-      }
-    }
-
-    // ── NPC shadow per-frame ────────────────────────────────────────
-    if (isNpcShadow) {
-      // NPC tentacle
-      if (this.npcShadowTentacleActive) {
-        if (time >= this.npcShadowTentacleEnd) {
-          this.npcShadowTentacleActive = false;
-          this.npcShadowTentacleHooked = false;
-          this.npcAvatar?.setHold(null);
-          if (this.npcShadowTentacleSprite) { this.npcShadowTentacleSprite.destroy(); this.npcShadowTentacleSprite = null; }
-        } else {
-          if (this.npcShadowTentacleSprite) {
-            const angle = Math.atan2(player.y - npc.y, player.x - npc.x);
-            const reach = this.arena.hasPerk('npc', 'shadow-abyss') ? ABYSS_TENTACLE_REACH : 100;
-            const tipX = this.npcShadowTentacleHooked ? player.x : npc.x + Math.cos(angle) * reach;
-            const tipY = this.npcShadowTentacleHooked ? player.y : npc.y + Math.sin(angle) * reach;
-            this.npcShadowTentacleSprite.clear();
-            this.npcAvatar?.setHold('draw', angle);
-            ShadowFx.drawTether(
-              this.npcShadowTentacleSprite, this.ncol,
-              npc.x, npc.y, tipX, tipY, time / 1000, 1, this.npcShadowTentacleHooked,
-            );
-          }
-
-          // Periodically pick a new random drag target
-          if (this.npcShadowTentacleHooked && time >= this.npcShadowDragNextChangeAt) {
-            const { width, height } = this.arena;
-            this.npcShadowDragTargetX = Phaser.Math.Between(80, width - 80);
-            this.npcShadowDragTargetY = Phaser.Math.Between(80, height - 80);
-            this.npcShadowDragNextChangeAt = time + 700;
-          }
-        }
-      }
-
-      // Player stun from NPC snap trap
-      if (time < this.shadowPlayerStunnedUntil) {
-        (player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
-      }
-
-      // NPC black hole active: draw + pull player toward NPC
-      if (this.npcShadowBlackHoleActive) {
-        if (time >= this.npcShadowBlackHoleEnd) {
-          this.npcShadowBlackHoleActive = false;
-          this.npcAvatar?.setHold(null);
-          this.nfx.implosion(npc.x, npc.y, 110, { tendrils: 16, gloom: 4, duration: 560 });
-          if (this.npcShadowBlackHoleSprite) { this.npcShadowBlackHoleSprite.destroy(); this.npcShadowBlackHoleSprite = null; }
-        } else {
-          if (this.npcShadowBlackHoleSprite) {
-            const g = this.npcShadowBlackHoleSprite;
-            g.clear();
-            ShadowFx.drawSingularity(g, this.ncol, npc.x, npc.y, 17 + Math.sin(time * 0.006) * 3, time / 1000, 1);
-          }
-          this.npcAvatar?.setHold('charge');
-          // Pull player toward NPC
-          const bDist = Phaser.Math.Distance.Between(npc.x, npc.y, player.x, player.y);
-          if (bDist > 12) {
-            const bAngle = Math.atan2(npc.y - player.y, npc.x - player.x);
-            (player.body as Phaser.Physics.Arcade.Body).setVelocity(Math.cos(bAngle) * 67, Math.sin(bAngle) * 67);
-          }
-        }
-      }
-    }
-  }
-
-  // ── Post-AI overrides (must run after doAI so drag velocities win) ────
-
-  updateAfterAI(time: number, delta: number): void {
-    const { player, npc, enemies, scene } = this.arena;
-    const nBody = npc.body as Phaser.Physics.Arcade.Body;
-
-    // Black hole: violently drag the enemy to the cursor
-    if (this.shadowBlackHoleActive && time < this.shadowBlackHoleEnd) {
-      const bhDist = Phaser.Math.Distance.Between(this.shadowBlackHoleX, this.shadowBlackHoleY, npc.x, npc.y);
-      if (bhDist > 12) {
-        const bhAngle = Math.atan2(this.shadowBlackHoleY - npc.y, this.shadowBlackHoleX - npc.x);
-        nBody.setVelocity(Math.cos(bhAngle) * 550, Math.sin(bhAngle) * 550);
-      } else {
-        nBody.setVelocity(0, 0);
-      }
-    }
-
-    // Tentacle: drag NPC toward cursor
-    if (this.shadowTentacleHooked && this.shadowTentacleActive) {
-      // E+ consume trigger: NPC dragged to player
-      if (this.arena.hasUpgrade('e') && !this.shadowConsumeActive) {
-        const cDist = Phaser.Math.Distance.Between(player.x, player.y, npc.x, npc.y);
-        if (cDist <= 22) {
-          this.shadowConsumeActive = true;
-          this.arena.recordMasteryStat('consumed', 1);
-          this.shadowConsumeEnd = time + 3000;
-          this.shadowConsumeTickAccum = 0;
-          this.shadowTentacleActive = false;
-          this.shadowTentacleHooked = false;
-          this.playerAvatar?.setHold(null);
-          if (this.shadowTentacleSprite) { this.shadowTentacleSprite.destroy(); this.shadowTentacleSprite = null; }
-          // Limbs close over the victim and hold them there.
-          if (this.consumeShroud) this.consumeShroud.destroy();
-          this.consumeShroud = new ShadowShroud(scene, this.pcol, 34, 1.3, 7, 11);
-          this.pfx.bloom(player.x, player.y, 70, 12);
-          this.arena.showFloatingText(player.x, player.y - 40, '🕳️ CONSUMED', '#aa44ff');
-        }
-      }
-      if (!this.shadowConsumeActive) {
-        const tMx = scene.input.activePointer.worldX;
-        const tMy = scene.input.activePointer.worldY;
-        const dragDist = Phaser.Math.Distance.Between(npc.x, npc.y, tMx, tMy);
-        if (dragDist > 20) {
-          const dragAngle = Math.atan2(tMy - npc.y, tMx - npc.x);
-          nBody.setVelocity(Math.cos(dragAngle) * 200, Math.sin(dragAngle) * 200);
-        } else {
-          nBody.setVelocity(0, 0);
-        }
-      }
-    }
-
-    // E+ consume: NPC held at player position, taking damage
-    if (this.shadowConsumeActive) {
-      const cBody = npc.body as Phaser.Physics.Arcade.Body;
-      if (time >= this.shadowConsumeEnd) {
-        this.shadowConsumeActive = false;
-        if (this.consumeShroud) { this.consumeShroud.destroy(); this.consumeShroud = null; }
-      } else {
-        cBody.reset(player.x, player.y);
-        cBody.setVelocity(0, 0);
-        this.consumeShroud?.update(delta, player.x, player.y, player.alpha);
-        this.shadowConsumeTickAccum += delta;
-        if (this.shadowConsumeTickAccum >= 1000) {
-          this.shadowConsumeTickAccum -= 1000;
-          for (const t of enemies) {
-            if (!t.active || t.hp <= 0) continue;
-            t.takeDamage(2);
-            this.arena.spawnHitFlash(t.x, t.y, this.pcol(SHADOW.amethyst));
-          }
-        }
-      }
-    }
-
-    // Death perk: grabbers hold their catch on a leash. Position-clamped, so it has to run
-    // after everything that writes movement this frame.
-    this.updateGrabs(time);
-
-    // Stun from snap trap
-    if (time < this.shadowNpcStunnedUntil) nBody.setVelocity(0, 0);
-  }
-
-  private distToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
-    const dx = bx - ax;
-    const dy = by - ay;
-    const lenSq = dx * dx + dy * dy;
-    const t = lenSq > 0 ? Phaser.Math.Clamp(((px - ax) * dx + (py - ay) * dy) / lenSq, 0, 1) : 0;
-    const cx = ax + t * dx;
-    const cy = ay + t * dy;
-    return Phaser.Math.Distance.Between(px, py, cx, cy);
-  }
-
-  // ── Input ────────────────────────────────────────────────────────────
-
-  handleInput(time: number, delta: number, pointer: Phaser.Input.Pointer, mouseX: number, mouseY: number): void {
-    void delta;
-    if (this.arena.nukeChanneling) return;
-    const { player, eKey, rKey, fKey, qKey } = this.arena;
-    const playerCtx = this.arena.buildPlayerContext(mouseX, mouseY);
-    // Cached for the avatar rig, which runs in update() and has no pointer of its own.
-    this.aimX = mouseX;
-    this.aimY = mouseY;
-
-    // A press that lands on the trap picker is picking a trap, not attacking — and stays that
-    // way until it is let go, even if it drags off the bar.
-    if (pointer.isDown && !this.arena.pointerWasDown) this.pressOnTrapBar = this.pointerOnTrapBar(pointer);
-    if (!pointer.isDown) this.pressOnTrapBar = false;
-    // Held Click keeps throwing caltrops as fast as the cooldown allows.
-    if (pointer.isDown && !this.pressOnTrapBar && !this.pointerOnTrapBar(pointer)) {
-      player.castAbility('shadow-caltrop', playerCtx);
-    }
-    // Shadow Mastery — Shadow Beacon may be bound over any of E/R/F/Q, suppressing that slot's base ability.
-    const beaconSlot = this.arena.masteryActive ? this.beaconSlot() : null;
-
-    if (beaconSlot === 'e') {
-      if (Phaser.Input.Keyboard.JustDown(eKey)) this.tryCastShadowBeacon(time, mouseX, mouseY);
-    } else if (Phaser.Input.Keyboard.JustDown(eKey)) {
-      if (this.shadowConsumeActive && this.arena.hasUpgrade('e')) {
-        // Throw NPC toward cursor — stun briefly so AI doesn't cancel velocity
-        this.shadowConsumeActive = false;
-        if (this.consumeShroud) { this.consumeShroud.destroy(); this.consumeShroud = null; }
-        const throwAngle = Math.atan2(mouseY - player.y, mouseX - player.x);
-        (this.arena.npc.body as Phaser.Physics.Arcade.Body).setVelocity(
-          Math.cos(throwAngle) * 800, Math.sin(throwAngle) * 800,
-        );
-        this.playerAvatar?.play('punch', throwAngle);
-        this.pfx.muzzleUmbra(player.x, player.y, throwAngle, 1.8, 7);
-        this.pfx.smear(player.x, player.y, player.x + Math.cos(throwAngle) * 90, player.y + Math.sin(throwAngle) * 90);
-        this.shadowNpcThrowUntil = Math.max(this.shadowNpcThrowUntil, time + 600);
-      } else {
-        player.castAbility('tentacle', playerCtx);
-      }
-    }
-    if (beaconSlot === 'r') {
-      if (Phaser.Input.Keyboard.JustDown(rKey)) this.tryCastShadowBeacon(time, mouseX, mouseY);
-    } else if (Phaser.Input.Keyboard.JustDown(rKey)) {
-      player.castAbility('snap-trap', playerCtx);
-    }
-    if (beaconSlot === 'f') {
-      if (Phaser.Input.Keyboard.JustDown(fKey)) this.tryCastShadowBeacon(time, mouseX, mouseY);
-    } else if (Phaser.Input.Keyboard.JustDown(fKey)) {
-      player.castAbility('tentacle-wall', playerCtx);
-    }
-    if (beaconSlot === 'q') {
-      if (Phaser.Input.Keyboard.JustDown(qKey)) this.tryCastShadowBeacon(time, mouseX, mouseY);
-    } else if (Phaser.Input.Keyboard.JustDown(qKey)) {
-      // Black Hole, or Grim Gloom when the alternate ultimate is swapped in.
-      const ult = player.element.abilities.find((a) => a.isUltimate)?.id ?? 'black-hole';
-      player.castAbility(ult, playerCtx);
-    }
-  }
-
-  /**
-   * Ruin's Spikes of Ruin (see `combat/SummonPurge.ts`).
-   * Tentacle walls, mortar beacons, caltrops and snap traps. A trap taken out takes its triplines
-   * with it — a line with only one end left would hang in the air trailing off a dead stake.
-   */
-  purgeSummons(
-    x: number, y: number, radius: number, exceptOwner: 'player' | 'npc',
-    report?: (px: number, py: number) => void,
-  ): number {
-    const near = (px: number, py: number): boolean => {
-      if (Phaser.Math.Distance.Between(x, y, px, py) > radius) return false;
-      report?.(px, py);
-      return true;
-    };
-    let razed = 0;
-    for (let i = this.walls.length - 1; i >= 0; i--) {
-      const w = this.walls[i];
-      if (w.owner === exceptOwner) continue;
-      const inside = w.tentacles.filter((t) => near(t.x, t.y));
-      if (inside.length === 0) continue;
-      for (const t of inside) {
-        t.gfx.destroy();
-        w.tentacles.splice(w.tentacles.indexOf(t), 1);
-        razed++;
-      }
-      // A wall with nothing left standing stops trying to grow the rest of itself.
-      if (w.tentacles.length === 0) { w.pending = 0; this.walls.splice(i, 1); }
-    }
-    for (let i = this.beacons.length - 1; i >= 0; i--) {
-      const b = this.beacons[i];
-      if (b.owner === exceptOwner || !near(b.x, b.y)) continue;
-      b.gfx.destroy();
-      b.dotGfx.destroy();
-      this.beacons.splice(i, 1);
-      razed++;
-    }
-    for (let i = this.caltrops.length - 1; i >= 0; i--) {
-      const c = this.caltrops[i];
-      if (c.owner === exceptOwner || !c.landed || !near(c.x, c.y)) continue;
-      this.caltrops.splice(i, 1);
-      razed++;
-    }
-    for (let i = this.shadowSnapTraps.length - 1; i >= 0; i--) {
-      const t = this.shadowSnapTraps[i];
-      if (t.owner === exceptOwner || !near(t.x, t.y)) continue;
-      for (let j = this.triplines.length - 1; j >= 0; j--) {
-        const line = this.triplines[j];
-        if (line.a !== t && line.b !== t) continue;
-        line.gfx.destroy();
-        this.triplines.splice(j, 1);
-      }
-      t.gfx.destroy();
-      this.shadowSnapTraps.splice(i, 1);
-      razed++;
-    }
-    return razed;
-  }
-
-  /**
-   * Splice's Graft (see `combat/SummonGraft.ts`). Same scope as `purgeSummons`: tentacles,
-   * mortar beacons, landed caltrops and snap traps. Enemy tentacles inside are cut out of
-   * their wall into a fresh wall of the caster's (nothing left to grow); a converted stake takes
-   * its tripline and partner stake with it, since a line belongs to the pair.
-   */
-  graftSummons(
-    x: number, y: number, radius: number, caster: 'player' | 'npc',
-    report?: (px: number, py: number, converted: boolean) => void,
-    dryRun?: boolean,
-  ): number {
-    const inside = (px: number, py: number) => Phaser.Math.Distance.Between(x, y, px, py) <= radius;
-    let n = 0;
-    /** Own summon: count it (dry run only while it can still stack) and boost it. */
-    const own = (obj: object, px: number, py: number): void => {
-      if (dryRun) {
-        if (graftStacks(obj) >= GRAFT_MAX_STACKS) return;
-      } else if (!graftBoost(obj)) return;
-      report?.(px, py, false);
-      n++;
-    };
-    const flip = (px: number, py: number): void => { report?.(px, py, true); n++; };
-
-    // Tentacle walls: per tentacle.
-    const newWalls: TentacleWall[] = [];
-    for (const w of this.walls) {
-      const hit = w.tentacles.filter((t) => inside(t.x, t.y));
-      if (hit.length === 0) continue;
-      if (w.owner === caster) { for (const t of hit) own(t, t.x, t.y); continue; }
-      for (const t of hit) flip(t.x, t.y);
-      if (dryRun) continue;
-      for (const t of hit) w.tentacles.splice(w.tentacles.indexOf(t), 1);
-      newWalls.push({
-        tentacles: hit, expiresAt: w.expiresAt, owner: caster, lastHit: new Map(),
-        pending: 0, nextSpawnAt: Infinity,
-        lastX: hit[hit.length - 1].x, lastY: hit[hit.length - 1].y,
-        watchers: w.watchers, abyss: w.abyss,
-      });
-      if (w.tentacles.length === 0) { w.pending = 0; this.wallAim.delete(w); }
-    }
-    if (!dryRun) {
-      this.walls = this.walls.filter((w) => w.tentacles.length > 0 || w.pending > 0);
-      this.walls.push(...newWalls);
-    }
-
-    for (const b of this.beacons) {
-      if (!inside(b.x, b.y)) continue;
-      if (b.owner === caster) { own(b, b.x, b.y); continue; }
-      flip(b.x, b.y);
-      if (dryRun) continue;
-      b.owner = caster;
-      b.armed = false; // the new owner steps off and back on to fire it
-    }
-
-    for (const c of this.caltrops) {
-      if (!c.landed || !inside(c.x, c.y)) continue;
-      if (c.owner === caster) { own(c, c.x, c.y); continue; }
-      flip(c.x, c.y);
-      if (!dryRun) c.owner = caster;
-    }
-
-    const flipped = new Set<SnapTrap>();
-    for (const t of this.shadowSnapTraps) {
-      if (t.triggered || flipped.has(t) || !inside(t.x, t.y)) continue;
-      if (t.owner === caster) { own(t, t.x, t.y); continue; }
-      flip(t.x, t.y);
-      flipped.add(t);
-      // A strung stake goes over with its partner and the line between them.
-      for (const line of this.triplines) {
-        if (line.a !== t && line.b !== t) continue;
-        const other = line.a === t ? line.b : line.a;
-        if (other.owner !== caster && !flipped.has(other)) {
-          flipped.add(other);
-          flip(other.x, other.y);
-        }
-      }
-    }
-    if (!dryRun) {
-      for (const t of flipped) {
-        const was = t.owner;
-        if (this.pendingStake[was] === t) this.pendingStake[was] = null;
-        this.releaseGrab(t);
-        t.owner = caster;
-      }
-      for (const line of this.triplines) {
-        if (flipped.has(line.a) || flipped.has(line.b)) { line.owner = caster; line.lastTripAt = -Infinity; }
-      }
-    }
-    return n;
-  }
 }
+
+const DIAL_R = 34;

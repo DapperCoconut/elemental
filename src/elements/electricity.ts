@@ -1,67 +1,60 @@
 import { Element } from './Element';
-import { Ability } from './Ability';
-import { Projectile } from '../combat/Projectile';
+import { Ability, CastContext } from './Ability';
+import { ownerOf } from './kits/KitModule';
+import type { ElectricityKit } from './kits/ElectricityKit';
 
-const electroBall: Ability = {
-  id: 'electro-ball',
-  name: 'Electro Ball',
-  description: 'Fire a ball of electricity (15 dmg). At 20+ kinetic power, shocks nearby enemies. At 50, grows larger and shocks more.',
+/**
+ * Electricity (reworked 2026-12-22): a Roman soldier running on a five-segment battery. Nothing
+ * has a real cooldown; every cast hands off to `ElectricityKit` (a registered kit), which owns the
+ * battery, the shocks and everything on the field. What it used to be is kept in
+ * `docs/old-codex/electricity.txt`.
+ */
+const kit = (ctx: CastContext): ElectricityKit => ctx.kit<ElectricityKit>('electricity');
+
+const zeusSpear: Ability = {
+  id: 'zeus-spear',
+  name: 'Zeus Spear',
+  description: 'Throw a lightning-tipped spear (13 dmg, 1 battery). Right click calls a strike at the cursor (12 dmg, 2 battery) that leaves a spear standing as a conduit for 15s: spear it to charge it, and it shocks everything near.',
   displayKey: 'Click',
-  cooldown: 500,
-  cast(ctx) {
-    const dx = ctx.targetX - ctx.casterX;
-    const dy = ctx.targetY - ctx.casterY;
-    const len = Math.sqrt(dx * dx + dy * dy) || 1;
-    const speed = 520;
-    const spawnDist = 32;
-    const proj = new Projectile(
-      ctx.scene,
-      ctx.casterX + (dx / len) * spawnDist,
-      ctx.casterY + (dy / len) * spawnDist,
-      'proj-electro',
-      15,
-      ctx.isPlayerCaster,
-    );
-    ctx.projectiles.add(proj);
-    proj.launch((dx / len) * speed, (dy / len) * speed);
-  },
+  cooldown: 200,
+  cast(ctx) { kit(ctx).doSpear(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const electroDash: Ability = {
-  id: 'electro-dash',
-  name: 'Electro Dash',
-  description: 'Teleport toward cursor. Passing through enemies deals 15 dmg. Recast once costs 15 kinetic power.',
+const lightningBall: Ability = {
+  id: 'lightning-ball',
+  name: 'Lightning Ball',
+  description: 'A very slow ball that passes through enemies, hitting and shocking everything near it over and over. 2 battery.',
   displayKey: 'E',
-  cooldown: 1500,
-  cast(ctx) { void ctx; }, // Teleport handled in ArenaScene
+  cooldown: 200,
+  cast(ctx) { kit(ctx).doBall(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const kineticDischarge: Ability = {
-  id: 'kinetic-discharge',
-  name: 'Kinetic Discharge',
-  description: 'Explosion at cursor for ½ kinetic power in damage. Costs 20 kinetic power (min 20 to cast).',
+const discharge: Ability = {
+  id: 'discharge',
+  name: 'Discharge',
+  description: 'Spray sparks that dart about at random (2 dmg each). Drains battery the whole time; press again to stop.',
   displayKey: 'R',
-  cooldown: 4000,
-  cast(ctx) { void ctx; }, // Handled in ArenaScene
+  cooldown: 200,
+  cast(ctx) { kit(ctx).doDischarge(ownerOf(ctx)); },
 };
 
-const painBattery: Ability = {
-  id: 'pain-battery',
-  name: 'Pain Battery',
-  description: 'Hold to take damage and charge kinetic power. Release to deal 3/4 of the self-damage dealt as AoE.',
+const flashStep: Ability = {
+  id: 'flash-step',
+  name: 'Flash Step',
+  description: 'Vanish into the sky and come down on your cursor as a bolt 3s later: 16 dmg and a shock around you, and two shocks in yourself that harm nobody but them.',
   displayKey: 'F',
-  cooldown: 0,
-  cast(ctx) { void ctx; }, // Handled in ArenaScene
+  cooldown: 200,
+  cast(ctx) { kit(ctx).doFlash(ownerOf(ctx)); },
 };
 
-const restart: Ability = {
-  id: 'restart',
-  name: 'Restart',
-  description: 'Become overcharged for 5s. If you die while overcharged: revive at HP equal to kinetic power, consuming all kinetic.',
+const lightningDragon: Ability = {
+  id: 'lightning-dragon',
+  name: 'Lightning Dragon',
+  description: 'A long dragon hunts for 16s, ramming enemies and shocking them with the ball in its mouth. Shock it and it holds two, passing them to anyone near its body.',
   displayKey: 'Q',
   isUltimate: true,
-  cooldown: 60000,
-  cast(ctx) { void ctx; }, // Handled in ArenaScene
+  cooldown: 40000,
+  cast(ctx) { kit(ctx).doDragon(ownerOf(ctx)); },
 };
 
 export const electricityElement: Element = {
@@ -69,5 +62,5 @@ export const electricityElement: Element = {
   name: 'Electricity',
   color: 0xffee00,
   emoji: '⚡',
-  abilities: [electroBall, electroDash, kineticDischarge, painBattery, restart],
+  abilities: [zeusSpear, lightningBall, discharge, flashStep, lightningDragon],
 };

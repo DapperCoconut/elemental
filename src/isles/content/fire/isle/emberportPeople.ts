@@ -168,14 +168,14 @@ export const EMBERPORT_NPCS: NpcDef[] = [
         when: KING,
         lines: [
           'I have been selling sea-charms to frightened people for twenty years. Now I sell them to proud ones.',
-          'Same charms. Different faces. I prefer the new faces.',
+          'Same items. Different faces. I prefer the new faces.',
         ],
       },
       {
         when: { prince: 'fuse' },
         lines: [
           'Powder Court\'s gunpowder levy is lifted, so the charm-makers can afford brass again. Bells are back.',
-          'Three charms at once is the limit. Any more and they start arguing with each other. Truly.',
+          'Three items at once is the limit. Any more and they start arguing with each other. Truly.',
         ],
       },
       {
@@ -187,7 +187,7 @@ export const EMBERPORT_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: KING, lines: ['Charms for proud people! Get your charms!'] },
+      { when: KING, lines: ['Charms for proud people! Get your items!'] },
       { lines: ['Lanterns, bells, knots and lenses!', 'Buy something before the wardens tax it.'] },
     ],
   },

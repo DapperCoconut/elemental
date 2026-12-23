@@ -1,3 +1,4 @@
+import { note } from '../quests/Quests';
 import Phaser from 'phaser';
 import type { FoeShot } from '../elements/kits/ArtifactsKit';
 import { Husk, HuskWorld, BossAoeOpts, BossShotOpts } from './Husk';
@@ -9,6 +10,9 @@ import { Mansion, ROOM_META, ROOM_COUNT, HALL_ROOM, ROOM_MAX_HP, CELLAR_ROOM } f
 import type { InvasionMap, MapRoomMeta } from './InvasionMap';
 import { CityMap } from './city/CityMap';
 import { CityDirector, CityRunOptions } from './city/CityDirector';
+import { JourneyMap } from './journey/JourneyMap';
+import { JourneyDirector } from './journey/JourneyDirector';
+import type { JourneyEv, JourneyResult, JourneyRunOptions, NetJourneyState } from './journey/JourneyTypes';
 import type { CityLoadoutApi } from './city/CityDraft';
 import type { NetCityState } from '../network/NetworkManager';
 import { HuskEffectEngine, EffectWorld } from './HuskEffects';
@@ -182,7 +186,7 @@ export interface InvasionDifficultyDef {
 export const INVASION_DIFFICULTIES: InvasionDifficultyDef[] = [
   {
     id: 'normal', label: 'NORMAL', color: 0x88cc44, colorHex: '#88cc44',
-    description: 'Defend the mansion.  Elemental lightning brands husks with the fifteen ordinary elements.',
+    description: 'The dead as they come.  Elemental lightning brands some of them with the ordinary elements.',
     hpMult: 1, dmgMult: 1, shardMult: 1,
   },
   {
@@ -271,6 +275,12 @@ export interface InvasionCoopHooks {
   onCorruption: (room: number, kind: 'seeded' | 'taken' | 'cleansed') => void;
   /** City: a wave was announced out of these lanes. */
   onCityWave?: (wave: number, lanes: number[]) => void;
+  /** Journey: something the snapshot can't carry (a line, a blast, a mended wound). */
+  onJourney?: (e: JourneyEv) => void;
+  /** Journey: the other players on this screen. */
+  journeyAllies?: () => { slot: number; fighter: Fighter; downed: boolean }[];
+  /** Journey: a bot has a downed player back up — an ally, or (−1) the host themselves. */
+  reviveSlot?: (slot: number) => void;
 }
 
 interface HuskShot {
@@ -343,6 +353,9 @@ export class InvasionKit implements HuskWorld, EffectWorld {
   private cityMap: CityMap | null = null;
   /** City runs only: the All-Element, the lanes, the run's husk pool. */
   private city: CityDirector | null = null;
+  /** Island journeys: the whole run belongs to this. */
+  private journey: JourneyDirector | null = null;
+  private journeyMap: JourneyMap | null = null;
   /** City runs only: the bestiary, opened by clicking the book in the corner. */
   private journalBtn: Phaser.GameObjects.Text | null = null;
   /** City wave-end draft: our own pick is in / the co-op guests whose picks aren't yet. */
@@ -427,6 +440,7 @@ export class InvasionKit implements HuskWorld, EffectWorld {
     coopHooks: InvasionCoopHooks | null = null,
     campaignWorldId: string | null = null,
     cityOpts: CityRunOptions | null = null,
+    journeyOpts: JourneyRunOptions | null = null,
   ): void {
     const scene = this.arena.scene;
     this.wave = 0;
@@ -458,8 +472,17 @@ export class InvasionKit implements HuskWorld, EffectWorld {
     this.shots = [];
 
     this.theme = getInvasionTheme(campaignWorldId);
+    this.journey?.destroy();
+    this.journey = null;
 
-    if (cityOpts) {
+    if (journeyOpts) {
+      this.mansionMap?.destroyHud();
+      this.destroyMansionContents();
+      this.city?.destroy();
+      this.city = null;
+      this.journeyMap ??= new JourneyMap();
+      this.mansion = this.journeyMap;
+    } else if (cityOpts) {
       this.mansionMap?.destroyHud();
       this.destroyMansionContents();
       if (!this.cityMap) this.cityMap = new CityMap(scene, { onRoomChanged: () => this.refreshRoomVisibility() });
@@ -496,7 +519,7 @@ export class InvasionKit implements HuskWorld, EffectWorld {
     this.effects.reset();
 
     if (this.city) this.buildCityContents();
-    else this.buildMansionContents();
+    else if (!journeyOpts) this.buildMansionContents();
 
     const { width } = scene.scale;
     this.waveBanner?.destroy();
@@ -534,6 +557,72 @@ export class InvasionKit implements HuskWorld, EffectWorld {
       .on('pointerover', () => { this.leaveBtn!.setStrokeStyle(2, 0xff8888); this.leaveLabel!.setColor('#ffaaaa'); })
       .on('pointerout',  () => { this.leaveBtn!.setStrokeStyle(1, 0xcc4444); this.leaveLabel!.setColor('#cc6666'); })
       .on('pointerdown', () => this.arena.endRun());
+    if (journeyOpts) this.startJourney(journeyOpts);
+  }
+
+  // ── Island journeys ───────────────────────────────────────────────
+
+  private startJourney(opts: JourneyRunOptions): void {
+    const kit = this, arena = this.arena;
+    this.journalKnown = new Set(PlayerData.getHuskJournal());
+    this.wave = 1;
+    this.journey = new JourneyDirector({
+      get scene() { return arena.scene; },
+      get player() { return arena.player; },
+      get elementId() { return arena.elementId; },
+      map: this.journeyMap!,
+      difficultyId: this.difficulty.id,
+      harm: this.difficulty.dmgMult,
+      mySlot: 0,
+      online: !!this.coopHooks,
+      husks: () => kit.livingHusks(),
+      allies: () => kit.coopHooks?.journeyAllies?.() ?? [],
+      standOnline: () => kit.coopHooks?.reviveSlot?.(-1),
+      reviveAlly: (slot) => kit.coopHooks?.reviveSlot?.(slot),
+      relay: (e) => kit.coopHooks?.onJourney?.(e),
+      spawn: (v, x, y) => (kit.livingHusks().length >= MAX_LIVE_HUSKS ? null : kit.spawnHusk(v, { x, y }, kit.journeyMap!.currentRoom)),
+      clearHusks: () => kit.clearHusks(),
+      setLevel: (n) => { kit.wave = n; },
+      damageTarget: (t, n) => kit.damageTargetInternal(t, n),
+      aoe: (h, o) => kit.bossAoe(h, o),
+      warn: (x, y, r, c, ms) => {
+        kit.drawBossWarning(x, y, r, c, ms, false, kit.journeyMap!.currentRoom);
+        kit.coopHooks?.onFx({ k: 'warn', x, y, r, c, ms, rm: kit.journeyMap!.currentRoom });
+      },
+      addShards: (n) => { kit.shards += Math.round(n * kit.difficulty.shardMult); },
+      screenCleared: (n) => {
+        if (n <= kit.clearedWaves) return; // A retried section pays its quests once.
+        kit.clearedWaves = n;
+        kit.coopHooks?.onWaveCleared(n, 0);
+        note({ on: 'wave', wave: n, difficulty: kit.difficulty.id });
+        if (n >= PLANTS_VS_ZOMBIES_WAVE && arena.elementId === 'life') arena.unlockAchievement('plants-vs-zombies');
+      },
+      finish: () => { if (!kit.ending) { kit.ending = true; arena.endRun(); } },
+    }, opts);
+  }
+
+  /** Everything dead leaves the field at once, unpaid: the party has moved on. */
+  private clearHusks(): void {
+    this.bossEpoch++;
+    for (const s of this.shots) s.gfx.destroy();
+    this.shots = [];
+    for (const h of this.arena.enemies.filter((e): e is Husk => e instanceof Husk)) {
+      this.arena.removeEnemy(h);
+      this.effects?.unregister(h);
+      h.hideHealthBar();
+      if (h.scene) h.destroy();
+    }
+    this.effects?.reset();
+  }
+
+  get isJourney(): boolean { return !!this.journey; }
+  get journeyDirector(): JourneyDirector | null { return this.journey; }
+  get journeyResult(): JourneyResult | null { return this.journey?.result ?? null; }
+  journeyState(): NetJourneyState | undefined { return this.journey?.netState(); }
+
+  /** Husks find their way round the isle's walls. */
+  steer(husk: Husk, tx: number, ty: number): { x: number; y: number } | null {
+    return this.journey?.steer(husk, tx, ty) ?? null;
   }
 
   /**
@@ -670,7 +759,7 @@ export class InvasionKit implements HuskWorld, EffectWorld {
   }
 
   /** City: the local player is down, waiting on a bot or the plinth. Input and movement stop. */
-  isPlayerDowned(): boolean { return this.city?.isPlayerDowned ?? false; }
+  isPlayerDowned(): boolean { return this.journey?.isPlayerDowned() ?? this.city?.isPlayerDowned ?? false; }
 
   /** Co-op host: guest `slot` kept a draft card (or left, with kind 'none'). */
   noteAllyPick(slot: number, kind: string, id: string): void {
@@ -688,6 +777,9 @@ export class InvasionKit implements HuskWorld, EffectWorld {
     this.cityMap?.jumpTo(0);
   }
 
+  /** Co-op guest on a journey: E and walking speed, answered by its JourneyGuest. */
+  guestJourneyE: ((k: Phaser.Input.Keyboard.Key) => boolean) | null = null;
+
   /** Co-op guest on a City run: its own mutations' walk speed (set by InvasionCoopKit). */
   guestMutationSpeed: (() => number) | null = null;
 
@@ -701,6 +793,8 @@ export class InvasionKit implements HuskWorld, EffectWorld {
    * rather than casting into the wine racks.
    */
   handleInteractInput(eKey: Phaser.Input.Keyboard.Key, delta: number): boolean {
+    if (this.journey) return this.journey.handleE(eKey);
+    if (this.guestJourneyE) return this.guestJourneyE(eKey);
     // The city has no props, but its book and its draft still own the frame while open.
     if (this.city || this.guestCityMode) return this.isOverlayOpen();
     return this.features?.handleInput(eKey, delta) ?? false;
@@ -718,6 +812,8 @@ export class InvasionKit implements HuskWorld, EffectWorld {
     this.journalBtn = null;
     this.city?.destroy();
     this.city = null;
+    this.journey?.destroy();
+    this.journey = null;
     this.journal?.destroy();
     this.observatory?.destroy();
     this.record?.destroy();
@@ -846,6 +942,7 @@ export class InvasionKit implements HuskWorld, EffectWorld {
     const alive = this.livingHusks();
     const mansion = this.mansion;
     if (!mansion) return;
+    if (this.journey) { this.updateJourney(time, delta, alive); return; }
 
     // Wave cleared → pay bonus, rest, then warn about the next room.
     if (this.phase === 'active' && this.pendingSpawns === 0 && !this.pendingBoss && alive.length === 0) {
@@ -869,6 +966,8 @@ export class InvasionKit implements HuskWorld, EffectWorld {
         this.city.beginDraft(this.wave, () => { this.localPickDone = true; });
       }
       this.coopHooks?.onWaveCleared(this.wave, bonus);
+      // Waves the gramophone paid for are not waves held.
+      note({ on: 'wave', wave: this.wavesWereSkipped ? 0 : this.wave, difficulty: this.difficulty.id });
       // Achievement — Plants vs Zombies: hold the line to wave 8 with a garden.
       // Paying the gramophone to get there is not holding the line.
       if (this.wave >= PLANTS_VS_ZOMBIES_WAVE && !this.wavesWereSkipped && this.arena.elementId === 'life') {
@@ -948,6 +1047,22 @@ export class InvasionKit implements HuskWorld, EffectWorld {
         + (this.targetRoom2 >= 0 ? ` + ${this.metaOf(this.targetRoom2).emoji} ${this.metaOf(this.targetRoom2).name}` : '')
       : undefined;
     this.waveLabel?.setText(formatWaveLabel(this.wave, this.remaining, roomName));
+  }
+
+  private updateJourney(time: number, delta: number, alive: Husk[]): void {
+    const hunt = this.arena.silenceStalkerHunt();
+    // Nobody moves while a title card is up.
+    if (this.journey!.st.c >= 0) {
+      for (const h of alive) {
+        h.huntInvisibleTargets = hunt;
+        const seen = this.targetsInRoomInternal(h.roomIndex);
+        h.update(this.arena.huskTargetsView?.(seen) ?? seen, time, delta);
+      }
+      this.effects?.update(time, delta);
+      this.updateShots(time, delta);
+    }
+    this.journey!.update(time, delta, alive.filter((h) => h.active && h.hp > 0));
+    this.shardLabel?.setText(`🩸 ${this.shardsEarned}`);
   }
 
   // ── Wave flow ─────────────────────────────────────────────────────
@@ -1227,7 +1342,7 @@ export class InvasionKit implements HuskWorld, EffectWorld {
     const playerHere = mansion ? mansion.currentRoom === room : true;
     // Life's plants pull aggro — but a garden only guards the room it's planted
     // in, which is wherever its keeper is standing.
-    const cityTargets = this.city?.extraTargets(room) ?? [];
+    const cityTargets = this.journey?.extraTargets() ?? this.city?.extraTargets(room) ?? [];
     if (playerHere) {
       const plants = this.arena.plantTargets();
       if (plants.length > 0) return cityTargets.length > 0 ? [...plants, ...cityTargets] : plants;
@@ -1253,6 +1368,7 @@ export class InvasionKit implements HuskWorld, EffectWorld {
   private damageTargetInternal(target: Fighter, amount: number): void {
     if (amount <= 0) return;
     // The All-Element (and, in the city, anything else the director owns) is local and takes it whole.
+    if (this.journey?.owns(target)) { this.journey.damage(target, amount); return; }
     if (this.city?.owns(target)) { this.city.damage(target, amount); return; }
     // A Guise clone stands in for the player in the husks' eyes; what lands on it is banked.
     if (this.arena.absorbDecoyHit?.(target, amount)) return;
@@ -1292,6 +1408,7 @@ export class InvasionKit implements HuskWorld, EffectWorld {
    */
   playerHazardSpeedMult(time: number): number {
     const slow = time < this.slowUntil ? this.slowMult : 1;
+    if (this.journey) return slow * this.journey.speedMult();
     return slow * (this.observatory?.speedMult() ?? 1)
       * (this.city?.playerSpeedMult() ?? this.guestMutationSpeed?.() ?? 1);
   }
@@ -1454,6 +1571,7 @@ export class InvasionKit implements HuskWorld, EffectWorld {
 
   private onHuskKilled(husk: Husk): void {
     this.arena.removeEnemy(husk);
+    this.journey?.onHuskKilled(husk);
 
     // Anything a boss had queued dies with it — a gavel must not land after
     // the thing that swung it is gone.
@@ -1472,27 +1590,31 @@ export class InvasionKit implements HuskWorld, EffectWorld {
     // The journal writes itself, and only off your own kills. The in-memory set
     // is checked first so the common case (a variant already in the book) never
     // touches localStorage — this runs on every husk that dies.
-    if (!husk.noRewardKill && !this.journalKnown.has(husk.variant.id)) {
+    if (!husk.noRewardKill && !this.journalKnown.has(husk.variant.id) && !husk.variant.id.startsWith('jrn-')) {
       this.journalKnown.add(husk.variant.id);
-      if (PlayerData.recordHuskKill(husk.variant.id) && husk.visible) {
+      if (PlayerData.recordHuskKill(husk.variant.id) && husk.visible && !this.journey) {
         this.arena.showFloatingText(husk.x, husk.y - 46, '📓 NEW JOURNAL ENTRY', '#e4d7b4');
       }
+    }
+    if (!husk.noRewardKill) {
+      const v = husk.variant;
+      note({ on: 'husk', element: v.elementId, tier: v.tier ?? 0, category: v.category, boss: !!v.isBoss, difficulty: this.difficulty.id });
     }
     // The Leech: every kill is a sip.
     const leech = this.observatory?.killHeal ?? 0;
     if (leech > 0 && !husk.noRewardKill) this.arena.player.heal(leech);
 
     if (!husk.noRewardKill) {
-      const base = 1 + Math.floor((this.wave - 1) / 3);
+      const base = 1 + Math.floor((this.wave - 1) / 3); // (a journey's wave is its level)
       // Fortune husks are walking purses — twice the shards if you can pin one.
       const gild = husk.variant.elementId === 'fortune' ? 2 : 1;
       // Corrupt-kin pay well: cutting a corruption out is the point.
       const kin = husk.variant.id === 'corrupt-kin' ? 4 : 1;
       const reward = Math.round(
-        base * this.difficulty.shardMult * (husk.variant.isBoss ? 10 : 1) * gild * kin
+        base * this.difficulty.shardMult * (husk.variant.isBoss ? 10 : this.journey ? 2 : 1) * gild * kin
         * (wasInfected ? 1.5 : 1) * (this.observatory?.shardMult() ?? 1));
       this.shards += reward;
-      if (husk.visible) this.arena.showFloatingText(husk.x, husk.y - 30, `+${reward} 🩸`, '#cc44ff');
+      if (husk.visible && !this.journey) this.arena.showFloatingText(husk.x, husk.y - 30, `+${reward} 🩸`, '#cc44ff');
       this.coopHooks?.onHuskDefeated(husk, reward);
       // A kill a co-op partner made in another room is nothing our kit saw happen.
       if (this.isHuskTargetable(husk)) this.arena.notifyHuskDefeated?.(husk);
@@ -1603,6 +1725,7 @@ export class InvasionKit implements HuskWorld, EffectWorld {
   get playerProjectiles(): Phaser.Physics.Arcade.Group | null { return this.arena.projectiles ?? null; }
 
   fireShot(from: Husk, tx: number, ty: number, damage: number): void {
+    if (this.journey && from.variant.id === 'jrn-lantern') { this.journey.throwPot(from, tx, ty); return; }
     const scene = this.arena.scene;
     const elementId = from.variant.elementId;
     const speed = elementId === 'psychic' ? HOMING_SHOT_SPEED : SHOT_SPEED;

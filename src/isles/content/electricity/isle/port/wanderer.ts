@@ -157,7 +157,7 @@ export const WREN: WandererDef = {
           'Still in Terminus? Good town. Wet, cranky, and frightened of a bell. Most towns are frightened of something.',
           'North up the Cableway is the Dynamo. West along the Row is the Bounce. East is the Halflife. Go and look.',
           'Fish off the pier or the jetty. Herring for learning. Gus will sell you a rod; your old one does the sea.',
-          'Delphine at the Element bakes what you catch. A meal lasts one fight. A charm lasts for ever. Both help.',
+          'Delphine at the Element bakes what you catch. A meal lasts one fight. An item lasts until you win with it. Both help.',
         ],
       },
       first('wren-met', [
@@ -468,12 +468,12 @@ export const WREN: WandererDef = {
     ] },
     { when: princes(6), lines: [
       'All six princes. The Crown Coil\'s door in the Superposition is open. Three halls, three wardens, then her.',
-      'Take meals from the Element. Take your best charms. Do not touch the bars in the Faraday Cages.',
+      'Take meals from the Element. Take your best items. Do not touch the bars in the Faraday Cages.',
       'Radio Candle is broadcasting from somewhere on the Coil itself. Somebody up there is on our side.',
     ] },
     { when: princes(5), lines: [
       'Five princes! The Empress has started drawing the Draw twice a night, they say. The Coil is thirsty.',
-      'Charms last forever, meals last one fight. Three charms at once. Pick the ones that get on.',
+      'Items last until you win, meals last one fight. Three items at once. Pick the ones that get on.',
       'One court left. Then the door north of the Superposition opens.',
     ] },
     { when: princes(4), lines: [
@@ -500,7 +500,7 @@ export const WREN: WandererDef = {
       lines: [
         'Six courts, six princes, and an Empress at the top of a copper tower. Start with the Dynamo, north.',
         'Press E near anyone to talk. Near water with a rod, E casts. Near a counter, E opens it.',
-        'TAB is your pack — charms go on there. G is your gene tree; Orbs grow it. M is the isle map.',
+        'TAB is your pack — items go on there, charms under C. G is your gene tree; Orbs grow it. M is the isle map.',
         'Every night the Brownout Bell rings and the Grid draws every house off down the wires. Watch the windows dip.',
         'Short houses are switched off. Three times and they are earthed — taken up the Coil to crank. Forever.',
         'The courts\' waters are live: a mill race, a cooling pond, a well that is and is not. Insulated rod only.',

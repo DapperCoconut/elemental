@@ -16,7 +16,7 @@ import { B, FEN, VEN, VEN_CSS, VEN_DARK, VEN_DEEP, VEN_LIT, VEN_LIT_CSS, type Wh
  *
  * The councilor's traps and limbs hold you still and bleed you a little at a time; that is how he
  * feeds it. Feed it him instead: hit him hard, all at once, and when the glass cracks under him,
- * make sure he is still standing there (his Black Hole roots him for three seconds while it arms).
+ * make sure he is still standing there (building a trap roots him for a second).
  */
 
 const ID = `${B.id}-beneath`;

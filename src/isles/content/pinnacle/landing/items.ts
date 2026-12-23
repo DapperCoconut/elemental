@@ -382,7 +382,7 @@ const choirCandleSupper: ItemScriptFactory = (ctx) => {
 export const PIN_ITEMS: IsleItemDef[] = [
   // Hesper Quill's charms
   {
-    id: 'charm-pin-muster-roll', name: 'The Muster Roll', emoji: '📜', kind: 'charm', price: 2600, isle: 'pinnacle',
+    id: 'charm-pin-muster-roll', name: 'The Muster Roll', emoji: '📜', kind: 'item', price: 2600, isle: 'pinnacle',
     flavor: 'Ten names in ten hands on a strip of sailcloth. Read it aloud on the stair. Somebody always answers.',
     script: 'charm-pin-muster-roll', effect: { maxHp: 10 },
     scriptText: [
@@ -391,7 +391,7 @@ export const PIN_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-pin-shell-splinter', name: 'Splinter of the Shell', emoji: '🔮', kind: 'charm', price: 2200, isle: 'pinnacle',
+    id: 'charm-pin-shell-splinter', name: 'Splinter of the Shell', emoji: '🔮', kind: 'item', price: 2200, isle: 'pinnacle',
     flavor: 'A sliver off the King\'s own shell, found on the stair. There is a hair of starlight in the crack. It is warm.',
     script: 'charm-pin-shell-splinter', effect: { critChance: 0.03 },
     scriptText: [
@@ -400,7 +400,7 @@ export const PIN_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-pin-tally-chalk', name: 'Tally Chalk', emoji: '🖍️', kind: 'charm', price: 1600, isle: 'pinnacle',
+    id: 'charm-pin-tally-chalk', name: 'Tally Chalk', emoji: '🖍️', kind: 'item', price: 1600, isle: 'pinnacle',
     flavor: 'A worn stub of the chalk the ones before scratched the Tally Stone with. Nobody ever used the other column.',
     script: 'charm-pin-tally-chalk', effect: { damageTakenMult: 0.97 },
     scriptText: [
@@ -409,7 +409,7 @@ export const PIN_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-pin-second-oar', name: 'The Second Oar', emoji: '🛶', kind: 'charm', price: 1900, isle: 'pinnacle',
+    id: 'charm-pin-second-oar', name: 'The Second Oar', emoji: '🛶', kind: 'item', price: 1900, isle: 'pinnacle',
     flavor: 'A spare oar-pin off the Ferryman\'s boat. He has never needed two. He gave it over without a word.',
     script: 'charm-pin-second-oar', effect: { cooldownMult: 0.97 },
     scriptText: [

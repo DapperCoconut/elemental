@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { Fighter } from '../../entities/Fighter';
+import { splashOf } from '../../entities/Fighter';
 import type { Projectile } from '../../combat/Projectile';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
@@ -386,7 +387,7 @@ export class MercuryKit implements KitModule {
 
   private addPuddle(owner: Owner, x: number, y: number, relay = true): void {
     const p = this.clamp(x, y, 16);
-    this.puddles.push({ owner, x: p.x, y: p.y, r: PUDDLE_R * (0.85 + Math.random() * 0.3), seed: Math.random() * 100, born: this.now, recall: false, hit: new Set() });
+    this.puddles.push({ owner, x: p.x, y: p.y, r: splashOf(this.fighter(owner), PUDDLE_R * (0.85 + Math.random() * 0.3)), seed: Math.random() * 100, born: this.now, recall: false, hit: new Set() });
     const mine = this.puddles.filter((q) => q.owner === owner && !q.recall);
     if (mine.length > MAX_PUDDLES) this.puddles.splice(this.puddles.indexOf(mine[0]), 1);
     if (relay && owner === 'player') this.send(`mcy-pd:${Math.round(this.mx(p.x))}:${Math.round(p.y)}`);

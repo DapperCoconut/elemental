@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import type { SummonPurgeTarget } from '../../combat/SummonPurge';
@@ -1318,11 +1318,12 @@ export class SandKit implements SummonPurgeTarget {
     spots.forEach((spot, i) => {
       this.api.scene.time.delayedCall(delay + i * REMAINS_STAGGER_MS, () => {
         const fx = this.fx(owner);
-        fx.blast(spot.x, spot.y, REMAINS_RADIUS, SND.lava);
+        const r = splashOf(this.fighter(owner), REMAINS_RADIUS);
+        fx.blast(spot.x, spot.y, r, SND.lava);
         fx.puff(spot.x, spot.y, 12, 26, 520, SND.dark);
         Sfx.playAt('stone-slam', spot.x, { rate: 0.85, volume: 0.55 });
         for (const t of this.targetsOf(owner)) {
-          if (Phaser.Math.Distance.Between(spot.x, spot.y, t.x, t.y) > REMAINS_RADIUS) continue;
+          if (Phaser.Math.Distance.Between(spot.x, spot.y, t.x, t.y) > r) continue;
           t.takeDamage(REMAINS_DAMAGE);
           this.api.spawnHitFlash(t.x, t.y, this.col(owner)(SND.lavaHot));
         }
@@ -1361,11 +1362,12 @@ export class SandKit implements SummonPurgeTarget {
     if (i < 0) return;
     this.platforms.splice(i, 1);
     this.fx(attacker).collapse(p.x, p.y, p.z, p.r, p.grey);
-    this.fx(attacker).blast(p.x, p.y, COLLAPSE_RADIUS);
+    const blastR = splashOf(this.fighter(attacker), COLLAPSE_RADIUS);
+    this.fx(attacker).blast(p.x, p.y, blastR);
     Sfx.playAt('stone-slam', p.x, { rate: 0.9, volume: 0.7 });
 
     for (const t of this.targetsOf(attacker)) {
-      if (Phaser.Math.Distance.Between(p.x, p.y, t.x, t.y) > COLLAPSE_RADIUS) continue;
+      if (Phaser.Math.Distance.Between(p.x, p.y, t.x, t.y) > blastR) continue;
       t.takeDamage(COLLAPSE_DAMAGE);
       this.api.spawnHitFlash(t.x, t.y, this.col(attacker)(SND.deep));
     }
@@ -1509,7 +1511,7 @@ export class SandKit implements SummonPurgeTarget {
       owner,
       x: Phaser.Math.Clamp(x, this.left, this.right),
       y: Phaser.Math.Clamp(y, this.top, this.bottom),
-      r: FRACTURE_R,
+      r: splashOf(this.fighter(owner), FRACTURE_R),
       armedAt: this.now + FRACTURE_ARM_MS,
       until: this.now + FRACTURE_ARM_MS + FRACTURE_LIFE_MS,
       seed: Math.random() * 999,
@@ -2099,7 +2101,7 @@ export class SandKit implements SummonPurgeTarget {
         p.curseTickAt = time + CURSE_TICK_MS;
         const f = this.fighter(o);
         if (!this.alive(f)) continue;
-        f.takeDamage(CURSE_TICK_DAMAGE);
+        f.takeDamage(CURSE_TICK_DAMAGE, { dot: true });
         this.api.spawnHitFlash(f.x, f.y, this.col(p.cursedBy)(0xc48bff));
         this.fx(p.cursedBy).ping(f.x, f.y, 18, SND.maw);
         if (o === 'player') this.api.showFloatingText(f.x, f.y - 44, 'CURSED', '#c48bff');
@@ -2167,7 +2169,7 @@ export class SandKit implements SummonPurgeTarget {
       if (s.poisonIn !== inIt) {
         s.poisonIn = inIt;
         s.poisonNextTickAt = time + POISON_TICK_MS;
-        f.takeDamage(POISON_BITE, { selfInflicted: mine });
+        f.takeDamage(POISON_BITE, { selfInflicted: mine, dot: !mine });
         this.api.spawnHitFlash(f.x, f.y, this.col(inIt.owner)(SND.poison));
         this.fx(inIt.owner).ping(f.x, f.y, 22, SND.poison);
         Sfx.playAt('slime-splat', f.x, { rate: 1.1, volume: 0.55 });
@@ -2176,7 +2178,7 @@ export class SandKit implements SummonPurgeTarget {
       }
       if (time < s.poisonNextTickAt) continue;
       s.poisonNextTickAt = time + POISON_TICK_MS;
-      f.takeDamage(POISON_DAMAGE, { selfInflicted: mine });
+      f.takeDamage(POISON_DAMAGE, { selfInflicted: mine, dot: !mine });
       this.api.spawnHitFlash(f.x, f.y, this.col(inIt.owner)(SND.poison));
     }
   }
@@ -2548,7 +2550,7 @@ export class SandKit implements SummonPurgeTarget {
         if (Phaser.Math.Distance.Between(t.x, t.y, px, py) > FLAME_HALF_W + 8) continue;
         bit = true;
         // Your own course's flames are a cost you chose; somebody else's are an attack.
-        t.takeDamage(FLAME_DAMAGE, { selfInflicted: o === j.owner });
+        t.takeDamage(FLAME_DAMAGE, { selfInflicted: o === j.owner, dot: o !== j.owner });
         this.api.spawnHitFlash(t.x, t.y, this.col(j.owner)(SND.flameHot));
         this.fx(j.owner).ping(t.x, t.y, 20, SND.flame);
         if (o === 'player') this.api.showFloatingText(t.x, t.y - 40, 'SCORCHED', this.hex(SND.flame));

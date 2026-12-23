@@ -130,7 +130,7 @@ export const TANSY: WandererDef = {
         lines: [
           'Six princes. The Slough\'s door in the Grave Court is open. Her cast skin, coiled in the deepest mire.',
           'You walk it from the tail up to the head. The nest is in the skull. And her still. I would love to see it.',
-          'Eat at the Honeyed Fang before you go. Take your best charms. Pestle says take him. Pestle is not going.',
+          'Eat at the Honeyed Fang before you go. Take your best items. Pestle says take him. Pestle is not going.',
         ],
       },
       {
@@ -163,7 +163,7 @@ export const TANSY: WandererDef = {
           'Still in Stilthaven? It is a good town. Wet, quiet, polite, frightened of a velvet rope. Most towns are.',
           'North up the Fen Road is the Fang Court. West along the Chain Causeway, the Shackle. East, the Dark Walk.',
           'Fish off the Gaff at the west end. Mullet for learning. Saul at the Bitten Hook will sell you a rod.',
-          'Hetty at the Honeyed Fang bakes what you catch. A meal lasts one fight. A charm lasts for ever.',
+          'Hetty at the Honeyed Fang bakes what you catch. A meal lasts one fight. An item lasts until you win with it.',
         ],
       },
       {
@@ -396,12 +396,12 @@ export const TANSY: WandererDef = {
     ] },
     { when: princes(6), lines: [
       'All six princes. The Slough\'s door in the Grave Court is open. Three halls, three wardens, then her.',
-      'Take meals from the Honeyed Fang. Take your best charms. Do not let her drink the vials first.',
+      'Take meals from the Honeyed Fang. Take your best items. Do not let her drink the vials first.',
       'Pestle has stopped eating. He knows where we are going.',
     ] },
     { when: princes(5), lines: [
       'Five princes! The Draught Houses are short this moon, they say. She is rationing her own brood now.',
-      'Charms last forever, meals last one fight. Three charms at once. Pick the ones that get on together.',
+      'Items last until you win, meals last one fight. Three items at once. Pick the ones that get on together.',
       'One court left. Then the Slough opens.',
     ] },
     { when: princes(4), lines: [
@@ -428,7 +428,7 @@ export const TANSY: WandererDef = {
       lines: [
         'Six courts, six broodlings, and one Matriarch coiled in the mire. Start at the Fang Court, north.',
         'Press E near anyone to talk. Near water with a rod, E casts. Near a counter, E opens it.',
-        'TAB is your pack — charms go on there. G is your gene tree; Orbs grow it. M is the isle map.',
+        'TAB is your pack — items go on there, charms under C. G is your gene tree; Orbs grow it. M is the isle map.',
         'Every child here is bitten at a week old — the Mark. Her venom sleeps as long as the Draught comes.',
         'One dose a moon, rationed by loyalty. Late with the tithe, named by a spy — passed over. Then grey.',
         'Each court has its water — a venom fen, a silk pool, a chain moat, a cistern, a shadow mere, a lych pool.',

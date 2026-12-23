@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter, DamageOpts } from '../../entities/Fighter';
+import { Fighter, DamageOpts, splashOf } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
 import { BaseAvatar } from './ElementVisuals';
@@ -571,7 +571,7 @@ export class SavorKit implements KitModule {
   private poison(owner: Owner, t: Fighter): void {
     if (!this.simulates(owner)) return;
     const v = this.victim(t);
-    v.poison = { until: this.now + POISON_MS, acc: v.poison?.acc ?? 0, by: owner };
+    v.poison = { until: this.now + POISON_MS * t.statusDurMult, acc: v.poison?.acc ?? 0, by: owner };
   }
 
   /** Damage this body took in the last 3 seconds (every source). */
@@ -708,14 +708,14 @@ export class SavorKit implements KitModule {
       x: p.x, y: p.y, born: this.now, until: this.now + OVEN_MS, cooking: [], victim: null, victimUntil: 0,
       nextBurn: 0, immune: new Map(), open: 0,
     };
-    this.fx(owner).ovenSlam(p.x, p.y, OVEN_SLAM_R);
+    this.fx(owner).ovenSlam(p.x, p.y, splashOf(f, OVEN_SLAM_R));
     this.avatar(owner)?.play('slam', ang);
     this.sfx(owner, 'stone-slam', p.x, 0.9, 0.7);
     this.api.scene.cameras.main.shake(120, 0.004);
     if (!this.simulates(owner)) return;
     for (const t of this.targetsOf(owner)) {
       const d = Math.hypot(t.x - p.x, t.y - p.y);
-      if (d > OVEN_SLAM_R + this.bodyR(t)) continue;
+      if (d > splashOf(f, OVEN_SLAM_R) + this.bodyR(t)) continue;
       this.hit(owner, t, OVEN_SLAM_DMG);
       const a = d > 1 ? Math.atan2(t.y - p.y, t.x - p.x) : ang;
       this.knock(owner, t, Math.cos(a) * OVEN_KNOCK, Math.sin(a) * OVEN_KNOCK, 220);
@@ -1154,7 +1154,7 @@ export class SavorKit implements KitModule {
           if (v.poison.acc >= 2) {
             const d = Math.floor(v.poison.acc);
             v.poison.acc -= d;
-            this.hit(v.poison.by, f, d);
+            this.hit(v.poison.by, f, d, { dot: true });
           }
         }
       }

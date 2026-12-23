@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
 import { Projectile } from '../../combat/Projectile';
@@ -82,7 +82,8 @@ const RAIL_LIFT = 6;
 type LaserKind = 'click' | 'splicer';
 
 interface Field {
-  owner: Owner; x: number; y: number; born: number; until: number; seed: number; flashAt: number; tickAt: number;
+  /** `r`: FIELD_R with the owner's splash radius on it, fixed when it is placed. */
+  owner: Owner; x: number; y: number; r: number; born: number; until: number; seed: number; flashAt: number; tickAt: number;
 }
 
 interface Tripwire {
@@ -248,12 +249,12 @@ export class LaserKit implements KitModule {
     const fx = fd.x - x;
     const fy = fd.y - y;
     const d2 = fx * fx + fy * fy;
-    if (d2 <= FIELD_R * FIELD_R) return null;
+    if (d2 <= fd.r * fd.r) return null;
     const proj = fx * dx + fy * dy;
     if (proj <= 0.5) return null;
     const perp2 = d2 - proj * proj;
-    if (perp2 >= FIELD_R * FIELD_R) return null;
-    return Math.max(0.5, proj - Math.sqrt(FIELD_R * FIELD_R - perp2));
+    if (perp2 >= fd.r * fd.r) return null;
+    return Math.max(0.5, proj - Math.sqrt(fd.r * fd.r - perp2));
   }
 
   /**
@@ -287,7 +288,7 @@ export class LaserKit implements KitModule {
     let budget = BEAM_MAX_LEN;
     const live = this.fields.filter((fd) => this.now < fd.until);
     // A field the laser starts inside never traps it.
-    for (const fd of live) if (Math.hypot(fd.x - ox, fd.y - oy) <= FIELD_R) usedFields.push(fd);
+    for (const fd of live) if (Math.hypot(fd.x - ox, fd.y - oy) <= fd.r) usedFields.push(fd);
 
     /** Bodies crossed along x,y → +d·len that are not yet hit, as distances along it. */
     const crossed = (len: number): { t: number; f: Fighter }[] => {
@@ -356,8 +357,8 @@ export class LaserKit implements KitModule {
           y += dy * len;
           if (k === FIELD_BOUNCES) break;
           // Reflect off the rim: d' = d − 2(d·n)n.
-          const nx = (x - field.x) / FIELD_R;
-          const ny = (y - field.y) / FIELD_R;
+          const nx = (x - field.x) / field.r;
+          const ny = (y - field.y) / field.r;
           const dn = dx * nx + dy * ny;
           dx -= 2 * dn * nx;
           dy -= 2 * dn * ny;
@@ -442,7 +443,7 @@ export class LaserKit implements KitModule {
     const mine = this.fields.filter((fd) => fd.owner === owner);
     if (mine.length >= FIELD_MAX) this.fields.splice(this.fields.indexOf(mine[0]), 1);
     const now = this.now;
-    this.fields.push({ owner, x, y, born: now, until: now + FIELD_MS, seed: Math.random() * 10, flashAt: now, tickAt: now + FIELD_TICK_MS });
+    this.fields.push({ owner, x, y, r: splashOf(f, FIELD_R), born: now, until: now + FIELD_MS, seed: Math.random() * 10, flashAt: now, tickAt: now + FIELD_TICK_MS });
     this.avatar(owner)?.play('punch', Math.atan2(y - f.y, x - f.x));
     this.flare(owner);
     this.sfx(owner, 'beam-charge', x, 1.5, 0.45);
@@ -457,8 +458,8 @@ export class LaserKit implements KitModule {
         fd.tickAt = now + FIELD_TICK_MS;
         const caster = this.fighter(fd.owner);
         for (const f of this.targetsOf(fd.owner)) {
-          if (Math.hypot(f.x - fd.x, f.y - fd.y) > FIELD_R + this.bodyR(f) * 0.5) continue;
-          f.takeDamage(FIELD_DMG, { source: caster, sourceX: fd.x, sourceY: fd.y });
+          if (Math.hypot(f.x - fd.x, f.y - fd.y) > fd.r + this.bodyR(f) * 0.5) continue;
+          f.takeDamage(FIELD_DMG, { source: caster, sourceX: fd.x, sourceY: fd.y, dot: true });
         }
       }
     }
@@ -466,7 +467,7 @@ export class LaserKit implements KitModule {
     if (!group || !this.fields.length) return;
     for (const obj of group.getChildren().slice()) {
       if (!(obj instanceof Projectile) || !obj.active || this.chopped.has(obj)) continue;
-      const fd = this.fields.find((q) => Math.hypot(obj.x - q.x, obj.y - q.y) <= FIELD_R);
+      const fd = this.fields.find((q) => Math.hypot(obj.x - q.x, obj.y - q.y) <= q.r);
       if (fd) this.chop(obj, fd);
     }
   }
@@ -726,7 +727,7 @@ export class LaserKit implements KitModule {
     for (const fd of this.fields) {
       const fade = Math.min(1, (fd.until - now) / 400, (now - fd.born) / 180);
       const flash = Math.max(0, 1 - (now - fd.flashAt) / 280);
-      drawLaserField(gg, this.col(fd.owner), fd.x, fd.y, FIELD_R, t, fd.seed, fade, flash);
+      drawLaserField(gg, this.col(fd.owner), fd.x, fd.y, fd.r, t, fd.seed, fade, flash);
     }
 
     for (const owner of BOTH) {
@@ -956,7 +957,7 @@ export class LaserKit implements KitModule {
       const splicerReady = self.getCooldownRatio(LASER_ID.splice) >= 1 && !this.splicing('npc');
       // A field on them first, so the Splicer (and the bank shots) bounce inside it.
       const myField = this.fields.find((fd) => fd.owner === 'npc');
-      const fieldOnThem = !!myField && Math.hypot(myField.x - t.x, myField.y - t.y) < FIELD_R;
+      const fieldOnThem = !!myField && Math.hypot(myField.x - t.x, myField.y - t.y) < myField.r;
       if (fieldReady && !fieldOnThem && b.dist < 650) {
         const c = cast(LASER_ID.field, t.x, t.y);
         if (c) return c;

@@ -22,7 +22,7 @@ import '../systems/Unrest';
 import { CoopFight } from './CoopFight';
 
 /**
- * The Ten Isles' half of a fight: the encounter's gimmick, the charm / artifact / meal scripts,
+ * The Ten Isles' half of a fight: the encounter's gimmick, the item / artifact / meal scripts,
  * and the genome's on-cast rules. Stats from all of those already went in through ItemsKit (the
  * launcher filled `consumedItemIds`); this kit runs everything that needs a heartbeat.
  *
@@ -58,6 +58,20 @@ const DASH_SPEED = 560;
 const FIELD_TOP = 96;
 
 interface Window { mult: number; until: number }
+
+/**
+ * The script context of a shop item: everything it does to numbers lands `k` times as hard. Built on the shared
+ * context (not a copy) so its live getters stay live.
+ */
+function potent(ctx: ItemScriptCtx, k: number): ItemScriptCtx {
+  const push = (mult: number): number => 1 + (mult - 1) * (mult > 1 ? k : 1);
+  return Object.create(ctx, {
+    hit: { value: (f: Fighter, n: number, x?: number, y?: number) => ctx.hit(f, f === ctx.player ? n : n * k, x, y) },
+    heal: { value: (f: Fighter, n: number) => ctx.heal(f, f === ctx.player ? n * k : n) },
+    boostDamage: { value: (mult: number, ms: number) => ctx.boostDamage(push(mult), ms) },
+    boostSpeed: { value: (mult: number, ms: number) => ctx.boostSpeed(push(mult), ms) },
+  }) as ItemScriptCtx;
+}
 
 export class IslesFightKit {
   private payload: IslesFightPayload | null = null;
@@ -181,16 +195,16 @@ export class IslesFightKit {
       }
     }
 
-    // Charm / artifact / meal scripts.
+    // Item / artifact / meal scripts.
     if (Save.hasActive()) {
       const s = Save.S();
-      const ids = [...s.charms, ...(s.artifact ? [s.artifact] : []), ...(s.meal ? [s.meal] : [])];
+      const ids = [...s.items, ...(s.artifact ? [s.artifact] : []), ...(s.meal ? [s.meal] : [])];
       const ctx = this.scriptCtx();
       for (const id of ids) {
         const def = getIsleItem(id);
         const make = def?.script ? getItemScript(def.script) : undefined;
         if (!make) continue;
-        try { this.scripts.push(make(ctx)); } catch (e) { console.error('[isles] item script failed', id, e); }
+        try { this.scripts.push(make(def?.potency ? potent(ctx, def.potency) : ctx)); } catch (e) { console.error('[isles] item script failed', id, e); }
       }
       this.rules = genomeCastRules(geneElement);
     }

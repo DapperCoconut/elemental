@@ -132,7 +132,7 @@ export const BARNABY: WandererDef = {
         lines: [
           'Six princes. The door to the Lung on the summit is open. Old Needle has been pointing straight up all day.',
           'The bottles are up there. Every becalmed breath on Highspire. Mine too. Thirty-four of them.',
-          'Eat at the Rising Loaf before you go. The palace is bellows and blades and bottles. Bring your best charms.',
+          'Eat at the Rising Loaf before you go. The palace is bellows and blades and bottles. Bring your best items.',
         ],
       },
       {
@@ -165,7 +165,7 @@ export const BARNABY: WandererDef = {
           'Still in Windlass? It is a good town. Cold, kind, and very careful how it breathes. Most of Highspire is.',
           'North up the Hundred Turns is Galeward — windmills. West is the Fable Court. East is the Orbit Court.',
           'Fish off the Gull Mole for herring and cod. Fen at the Long Line sells rods and buys what you catch.',
-          'Hester at the Rising Loaf bakes what you catch. A meal lasts one fight. A charm lasts for ever.',
+          'Hester at the Rising Loaf bakes what you catch. A meal lasts one fight. An item lasts until you win with it.',
         ],
       },
       {
@@ -511,12 +511,12 @@ export const BARNABY: WandererDef = {
     ] },
     { when: princes(6), lines: [
       'All six princes. The door to the Lung on the Starfall summit is open. Three halls, three wardens, then him.',
-      'Take meals from the Rising Loaf. Take your best charms. Breathe while you can.',
+      'Take meals from the Rising Loaf. Take your best items. Breathe while you can.',
       'Old Needle has been pointing straight up for three days. He is very sure of himself.',
     ] },
     { when: princes(5), lines: [
       'Five princes! They say the King has started metering his own courtiers. He cannot stop counting.',
-      'Charms last forever, meals last one fight. Three charms at once. Pick the ones that get on.',
+      'Items last until you win, meals last one fight. Three items at once. Pick the ones that get on.',
       'One court left. Then the door on the summit opens.',
     ] },
     { when: princes(4), lines: [
@@ -543,7 +543,7 @@ export const BARNABY: WandererDef = {
       lines: [
         'Six courts, six princes, and one King at the top of a needle. Start with Galeward, up the Hundred Turns.',
         'Press E near anyone to talk. Near water with a rod, E casts. Near a counter, E opens it.',
-        'TAB is your pack — charms go on there. G is your gene tree; Orbs grow it. M is the isle map.',
+        'TAB is your pack — items go on there, charms under C. G is your gene tree; Orbs grow it. M is the isle map.',
         'Fish off the Gull Mole in Windlass. Fen sells rods. Hester at the Rising Loaf bakes what you catch.',
         'Each court has its own water — a cloud edge, a lake, a moat, a moonpool, a cistern and a starpool.',
         'Driftwood for sea and ponds. The cloud edge and the starpool want a skyline rod. Nothing else will do.',

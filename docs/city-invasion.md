@@ -1,6 +1,8 @@
 # City Invasion
 
-Invasion's main map since 2026-10-16. The mansion stays as the legacy map (menu MAP toggle, the
+**Unlisted since 2026-12-22: island journeys replaced it (`docs/claude/invasion-journeys.md`). The code is kept.**
+
+Invasion's main map from 2026-10-16. The mansion stays as the legacy map (menu MAP toggle, the
 lobby's map label, and every campaign invasion node).
 
 ## Files (`src/invasion/city/`)
@@ -16,12 +18,12 @@ lobby's map label, and every campaign invasion node).
 - `Companions.ts` — bot party members (light companions, 5 attack styles, tier 1–3 moves,
   downed/revive, plinth respawn for the solo player; a downed bot nobody picks up stands back up at
   the plinth after 30 s, with a countdown on its name tag).
-- `CityDraft.ts` — 5-card wave-end draft + overlay. Kinds by rarity: ability > upgrade > perk >
+- `CityDraft.ts` — 5-card wave-end draft + overlay. Kinds by rarity: ability > upgrade > focus >
   mutation > mastery > alt-ult, boons pad a short table. Only unlocked things appear, and an
   upgrade (or the alt-ult) for a key that is still sealed never shows up.
 - `CityMutations.ts` — mutations land on the PLAYER, not the husks (changed 2026-10-17). Each one is
-  a set of player primitives (hp/speed/dmg/size, regen, lifesteal, trail, pulse, thorns, slow-on-hit,
-  death bursts, enrage); clot/honor/golf and boss-only excluded; a second take stars it (×1.75).
+  a node of the mutation tree (`data/MutationTree.ts`), climbed one a draft and read as player primitives
+  (hp/speed/dmg, regen, lifesteal, trail, pulse, thorns, slow-on-hit, death bursts, enrage).
   No shard multiplier any more. Damage rides on `husk.mutationIncomingMult` (written every frame);
   bot and relayed hits go through `Husk.takeForeignDamage`, which divides it back out and keeps them
   out of lifesteal/slows (`Husk.foreignHitDepth`). Each co-op human runs their own copy (the guest's
@@ -42,7 +44,7 @@ body (which the journal still uses). Only `InvasionKit.spawnHusk` and the co-op 
 through `Husk.setDisguise`.
 
 ## How a run is bare
-`ArenaScene.cityRun` (invasion + `invasionMap === 'city'`): no upgrades, no perk, own mastery flag
+`ArenaScene.cityRun` (invasion + `invasionMap === 'city'`): no upgrades, no focus until drafted, own mastery flag
 off, R/F/Q `Key.enabled = false` (re-enabled at every create — Key objects survive restarts).
 The draft writes back through `ArenaScene.cityLoadout()`.
 

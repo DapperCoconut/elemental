@@ -1,0 +1,44 @@
+# Focuses
+
+A focus is one part of an element's kit to build a whole playstyle on: it pushes that part far past normal, takes
+several other stats down to pay for it, and turns everything the element draws to its own hue. One per element.
+They replaced perks on 2026-12-22. **Cheat mode only for now** (`focusesLive()` in `src/data/Focuses.ts`).
+
+Done: Fire, Water, Life, Air, Earth (three each). An element with no entries simply shows no focus UI.
+
+## Where things live
+
+| Part | File |
+|---|---|
+| The table: name, tint, gains, costs, stats, `showcase` ability | `src/data/Focuses.ts` |
+| Which focus each side has, and its plain numbers | `src/elements/kits/FocusKit.ts` |
+| What it *does* | the element's own kit, behind `hasFocus(owner, id)` (`ctx.hasFocus(id)` in a `cast()`) |
+| Tint in a fight | `SkinsKit.remap` / `pair` → `focusTint`, `focusPair` |
+| Tint in menus | `skinnedColorFn`, `focusedPair` in `src/ui/AbilityPreview.ts` |
+| Picker and info tab | `ElementPanels` (customize screen, FOCUS tab) |
+| Saved choice | `PlayerData.getEquippedFocus` / `equipFocus` |
+
+- `FocusStats` numbers go through `Fighter.focusHit` (every hit) and `Fighter.focusCooldown` (per ability id), so a kit
+  never re-applies them. Fire's Burn and Destruction rules live in `FocusKit` because they mean "on any hit".
+- Online, each sim runs its own player's numbers. The opponent's id (`focusId` in the lobby's `sel`) only drives how
+  their kit looks and behaves. Changing what a focus does over the wire needs a `NET_PROTOCOL_VERSION` bump.
+- A focus only counts while its element is the live one, so Splice, Mirror and tag swaps are safe.
+- Bots roll one at difficulty 4 and up (`rollNpcFocus`). A focus that changes *when* an ability is worth casting needs
+  its opportunity taught to the bot in the kit, as Bramble does in `npcSwingTarget` / `npcPlantPlan`.
+
+## Adding an element
+
+1. Three entries in `FOCUSES`. Each should be a different way to play, not three sizes of the same buff, and every
+   line in `gains` / `costs` must be true in the kit.
+2. A `HOME_HUE` entry if the element's main hue needs one; `GREY_LIFT` if it draws mostly greys.
+3. Behaviour in the kit. Registered kits already have `this.api.hasFocus`; a legacy kit's `ArenaApi` needs it added.
+4. In `.verify-focuses.mjs`: one check per focus that its main effect works, and one screenshot for the tint. Run it
+   for the new elements only, and don't re-run what passed. Bot fights (`PART=bot`) only for a focus that changes how
+   the bot plays.
+
+## Retired perks
+
+`PERKS_RETIRED` in `src/data/Perks.ts` empties every perk list and `ArenaScene.hasPerk` always says no. The kits'
+old perk branches are dormant, not deleted. Saves keep `unlockedPerks`, because the nuclei spent are owed back when
+focuses are released. The two doors under the shop now want Lab fusions (10, then all of them); a save that already
+met the old perk price stays open.

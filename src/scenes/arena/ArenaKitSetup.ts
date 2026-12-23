@@ -6,17 +6,13 @@
 import Phaser from 'phaser';
 import { Fighter } from '../../entities/Fighter';
 import { Husk } from '../../invasion/Husk';
-import { SummonerKit, SummonerArenaApi } from '../../elements/kits/SummonerKit';
-import { MutationKit, MutationArenaApi } from '../../mutations/MutationKit';
+import { MutationKit } from '../../mutations/MutationKit';
 import { Net } from '../../network/NetworkManager';
 import { withAltUlt } from '../../elements/AltUltimates';
 import { MagnetKit, MagnetArenaApi } from '../../elements/kits/MagnetKit';
 import { LightKit, LightArenaApi } from '../../elements/kits/LightKit';
 import { IceKit, IceArenaApi } from '../../elements/kits/IceKit';
 import { CrystalKit, CrystalArenaApi } from '../../elements/kits/CrystalKit';
-import { EarthKit, EarthArenaApi } from '../../elements/kits/EarthKit';
-import { ShadowKit, ShadowArenaApi } from '../../elements/kits/ShadowKit';
-import { ElectricityKit, ElectricityArenaApi } from '../../elements/kits/ElectricityKit';
 import { TechnologyKit, TechArenaApi } from '../../elements/kits/TechnologyKit';
 import { SlimeKit, SlimeArenaApi } from '../../elements/kits/SlimeKit';
 import { WaterKit, WaterArenaApi } from '../../elements/kits/WaterKit';
@@ -37,11 +33,9 @@ import { HuntKit, HuntArenaApi } from '../../elements/kits/HuntKit';
 import { JusticeKit, JusticeArenaApi } from '../../elements/kits/JusticeKit';
 import { DreamKit, DreamArenaApi } from '../../elements/kits/DreamKit';
 import { PaintKit, PaintArenaApi } from '../../elements/kits/PaintKit';
-import { WaxKit, WaxArenaApi } from '../../elements/kits/WaxKit';
 import { ClayKit, ClayArenaApi } from '../../elements/kits/ClayKit';
 import { MagmaKit, MagmaArenaApi } from '../../elements/kits/MagmaKit';
 import { IllusionKit, IllusionArenaApi } from '../../elements/kits/IllusionKit';
-import { DepthsKit, DepthsArenaApi } from '../../elements/kits/DepthsKit';
 import { PassionKit, PassionArenaApi } from '../../elements/kits/PassionKit';
 import { EmotionKit, EmotionArenaApi } from '../../elements/kits/EmotionKit';
 import { RuinKit, RuinArenaApi } from '../../elements/kits/RuinKit';
@@ -56,7 +50,6 @@ import { MythKit, MythArenaApi } from '../../elements/kits/MythKit';
 import { PsychicKit, PsychicArenaApi } from '../../elements/kits/PsychicKit';
 import { RadiationKit, RadiationArenaApi } from '../../elements/kits/RadiationKit';
 import { BindKit, BindArenaApi } from '../../elements/kits/BindKit';
-import { GluttonyKit, GluttonyArenaApi } from '../../elements/kits/GluttonyKit';
 import { PressureKit, PressureArenaApi } from '../../elements/kits/PressureKit';
 import { AstraKit, AstraArenaApi } from '../../elements/kits/AstraKit';
 import { MemoryKit, MemoryArenaApi } from '../../elements/kits/MemoryKit';
@@ -66,8 +59,6 @@ import { MathKit, MathArenaApi } from '../../elements/kits/MathKit';
 import type { TimeKit } from '../../elements/kits/TimeKit';
 import { PlasmaKit, PlasmaArenaApi } from '../../elements/kits/PlasmaKit';
 import { MetalKit, MetalArenaApi } from '../../elements/kits/MetalKit';
-import { GravityKit, GravityArenaApi } from '../../elements/kits/GravityKit';
-import { CreationKit, CreationArenaApi } from '../../elements/kits/CreationKit';
 import { SoulKit, SoulArenaApi } from '../../elements/kits/SoulKit';
 import { SkinsKit, SkinsArenaApi } from '../../elements/kits/SkinsKit';
 import { StatusHudKit, StatusHudArenaApi } from '../../elements/kits/StatusHudKit';
@@ -170,93 +161,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
   arena.fearPlayerYankUntil = 0;
   if (arena.kits.size) arena.kits.resetAll(); else arena.registerKits();
 
-  // Creation reset
-  if (arena.creationKit) {
-    arena.creationKit.reset();
-  } else {
-    const creationApi: CreationArenaApi = {
-      get player() { return arena.player; },
-      get npc() { return arena.npc; },
-      get enemies() { return arena.reachableEnemies; },
-      get scene(): Phaser.Scene { return arena; },
-      get projectiles() { return arena.projectiles; },
-      get eKey() { return arena.keyFor('creation', arena.eKey); },
-      get rKey() { return arena.keyFor('creation', arena.rKey); },
-      get fKey() { return arena.keyFor('creation', arena.fKey); },
-      get qKey() { return arena.keyFor('creation', arena.qKey); },
-      get spaceKey() { return arena.keyFor('creation', arena.spaceKey); },
-      get elementId() { return arena.liveElementFor('creation'); },
-      get npcElementId() { return arena.npcElement.id; },
-      get width() { return arena.scale.width; },
-      get height() { return arena.scale.height; },
-      get isDodging() { return arena.isDodging; },
-      get pointerWasDown() { return arena.pointerWasDown; },
-      get aimX() { return arena.input.activePointer.worldX; },
-      get aimY() { return arena.input.activePointer.worldY; },
-      get npcSpeedMult() { return arena.npcSpeedMult; },
-      set npcSpeedMult(v: number) { arena.npcSpeedMult = v; },
-      hasUpgrade: (slot) => arena.hasUpgradeFor('creation', slot),
-      hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
-      hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-      spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-      showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-      getNearestEnemy: (x, y) => arena.getNearestEnemy(x, y),
-      setStatusIndicator: (id, status) => arena.setStatusIndicator(id, status),
-      pushFighterOutOfRect: (body, bx, by, bw, bh) => arena.pushFighterOutOfRect(body, bx, by, bw, bh),
-      creationColor: (owner, base) => arena.skinsKit.creationColor(owner, base),
-      skinId: (owner) => arena.skinsKit.skinId(owner),
-      get abilityBars() { return arena.abilityBars; },
-      get masteryActive() { return arena.creationMasteryOn && arena.playerIs('creation'); },
-      masteryBindFor: (slot) => arena.masteryBindForElement('creation', slot),
-      broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-      recordMasteryStat: (key, amount) => {
-        if (arena.playerIs('creation')) PlayerData.addMasteryStat('creation', key, amount);
-      },
-    };
-    arena.creationKit = new CreationKit(creationApi);
-  }
 
-  // Gravity reset
-  if (arena.gravityKit) {
-    arena.gravityKit.reset();
-  } else {
-    const gravityApi: GravityArenaApi = {
-      get player() { return arena.player; },
-      get npc() { return arena.npc; },
-      get enemies() { return arena.reachableEnemies; },
-      get scene(): Phaser.Scene { return arena; },
-      get projectiles() { return arena.projectiles; },
-      get eKey() { return arena.keyFor('gravity', arena.eKey); },
-      get fKey() { return arena.keyFor('gravity', arena.fKey); },
-      get rKey() { return arena.keyFor('gravity', arena.rKey); },
-      get qKey() { return arena.keyFor('gravity', arena.qKey); },
-      get wKey() { return arena.wKey; },
-      get aKey() { return arena.aKey; },
-      get sKey() { return arena.sKey; },
-      get dKey() { return arena.dKey; },
-      get elementId() { return arena.liveElementFor('gravity'); },
-      get npcElementId() { return arena.npcElementId; },
-      get aimX() { return arena.input.activePointer.worldX; },
-      get aimY() { return arena.input.activePointer.worldY; },
-      gravityColor: (owner, base) => arena.skinsKit.gravityColor(owner, base),
-      get width() { return arena.scale.width; },
-      get height() { return arena.scale.height; },
-      hasUpgrade: (slot) => arena.hasUpgradeFor('gravity', slot),
-      hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-      spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-      showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-      spawnQuakeWave: (owner, x, y) => arena.earthKit.spawnQuakeWave(owner, x, y),
-      buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-      getNearestEnemy: (x, y) => arena.getNearestEnemy(x, y),
-      get masteryActive() { return arena.gravityMasteryOn && arena.playerIs('gravity'); },
-      masteryBindFor: (slot) => arena.masteryBindForElement('gravity', slot),
-      broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-      recordMasteryStat: (key, amount) => {
-        if (arena.playerIs('gravity')) PlayerData.addMasteryStat('gravity', key, amount);
-      },
-    };
-    arena.gravityKit = new GravityKit(gravityApi);
-  }
 
   // Growth reset
   if (arena.growthKit) {
@@ -312,6 +217,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
   // sim reproduces the opponent's upgraded abilities via the lobby handshake
   // (npcUpgrades → hasNpcUpgrade, honored in each kit's NPC replay path).
   arena.activeUpgrades = arena.cityRun ? []
+    : arena.legends ? [...arena.legends.you.upgrades]
     : arena.playerLoadout ? upgradesFor(arena.playerLoadout, arena.elementId)
     : PlayerData.getActiveUpgrades(arena.elementId);
   arena.playerElement = withAltUlt(arena.playerElement, arena.activeUpgrades);
@@ -322,7 +228,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
   arena.fKeyHeldSince = 0;
   arena.fKeyWasDown = false;
   // Quantum's binds are answered live by `quantumBindFor` rather than read from a table.
-  arena.masterySlotBinds = PlayerData.isMasteryEnabled(arena.elementId) && !arena.cityRun && !arena.playerLoadout
+  arena.masterySlotBinds = arena.legends ? { ...arena.legends.you.binds } : PlayerData.isMasteryEnabled(arena.elementId) && !arena.cityRun && !arena.playerLoadout
     ? PlayerData.getMasteryBinds(arena.elementId)
     : {};
   arena.fireBurstWindow = [];
@@ -331,7 +237,6 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
   if (arena.cityRun) arena.setOwnMastery(false);
   arena.waterKillWindow = [];
   arena.waterMasteryTrackedEnemies = new WeakSet<Fighter>();
-  arena.shadowMasteryTrackedEnemies = new WeakSet<Fighter>();
   // FireKit adapter
   if (arena.fireKit) {
     arena.fireKit.reset();
@@ -357,6 +262,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       lockCaster: (ms) => { arena.nukeChanneling = true; arena.nukeChannelEnd = arena.time.now + ms; (arena.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0); },
       hasUpgrade: (slot) => arena.hasUpgradeFor('fire', slot),
       hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       fireColor: (owner, base) => arena.skinsKit.fireColor(owner, base),
       skinId: (owner) => arena.skinsKit.skinId(owner),
       unlockAchievement: (id) => arena.unlockAchievement(id),
@@ -387,6 +293,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       get npc() { return arena.npc; },
       get scene(): Phaser.Scene { return arena; },
       get projectiles() { return arena.projectiles; },
+      focusOf: (owner) => arena.focusKit.def(owner),
       bodyLocked: (owner) => owner === 'player' ? !!arena.playerLoadout : arena.npcSelectedElementId === 'quantum',
     };
     arena.skinsKit = new SkinsKit(skinsApi);
@@ -415,6 +322,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       get scene(): Phaser.Scene { return arena; },
       get projectiles() { return arena.projectiles; },
       get isInvasion() { return arena.isInvasion; },
+      get isOnline() { return arena.isOnline; },
       isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
       dealAoeDamageFromOwner: (x, y, r, d, o, ex) => arena.dealAoeDamageFromOwner(x, y, r, d, o, ex),
       get eKey() { return arena.keyFor('water', arena.eKey); },
@@ -433,11 +341,13 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       },
       isPlayerWater: () => arena.playerIs('water'),
       isNpcWater: () => arena.npcElement.id === 'water',
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       waterColor: (owner, base) => arena.skinsKit.waterColor(owner, base),
       skinId: (owner) => arena.skinsKit.skinId(owner),
       unlockAchievement: (id) => arena.unlockAchievement(id),
       buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
       hasUpgrade: (slot) => arena.hasUpgradeFor('water', slot),
+      hasNpcUpgrade: (slot) => arena.npcElement.id === 'water' && arena.hasNpcUpgrade(slot),
       hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
       lockCaster: (ms) => { arena.nukeChanneling = true; arena.nukeChannelEnd = arena.time.now + ms; (arena.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0); },
       releaseCaster: () => { arena.nukeChanneling = false; },
@@ -482,6 +392,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
       spawnDamageNumber: (x, y, amount) => arena.spawnDamageNumber(x, y, amount),
       spawnHitFlash: (x, y, color) => arena.spawnHitFlash(x, y, color),
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       airColor: (owner, base) => arena.skinsKit.airColor(owner, base),
       skinId: (owner) => arena.skinsKit.skinId(owner),
       unlockAchievement: (id) => arena.unlockAchievement(id),
@@ -508,6 +419,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       isNpcLife: () => arena.npcElementId === 'life',
       get masteryActive() { return arena.lifeMasteryOn && arena.playerIs('life'); },
       masteryBindFor: (slot) => arena.masteryBindForElement('life', slot),
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       lifeColor: (owner, base) => arena.skinsKit.lifeColor(owner, base),
       skinId: (owner) => arena.skinsKit.skinId(owner),
       buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
@@ -519,46 +431,11 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
       showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
       spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
-      get isDodging() { return arena.isDodging; },
       broadcast: (id) => arena.broadcastMasteryCast(id),
       get isOnline() { return arena.isOnline; },
     };
     arena.lifeKit = new LifeKit(lifeApi);
   }
-  // ElectricityKit adapter
-  if (!arena.electricityKit) {
-    const electricityApi: ElectricityArenaApi = {
-      get player() { return arena.player; },
-      get npc() { return arena.npc; },
-      get enemies() { return arena.reachableEnemies; },
-      get scene(): Phaser.Scene { return arena; },
-      get projectiles() { return arena.projectiles; },
-      get eKey() { return arena.keyFor('electricity', arena.eKey); },
-      get fKey() { return arena.keyFor('electricity', arena.fKey); },
-      get rKey() { return arena.keyFor('electricity', arena.rKey); },
-      get qKey() { return arena.keyFor('electricity', arena.qKey); },
-      get elementId() { return arena.liveElementFor('electricity'); },
-      get npcElementId() { return arena.npcElement.id; },
-      get npcCastId() { return arena.npcCastId; },
-      hasUpgrade: (slot) => arena.hasUpgradeFor('electricity', slot),
-      hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-      electricityColor: (owner, base) => arena.skinsKit.electricityColor(owner, base),
-      skinId: (owner) => arena.skinsKit.skinId(owner),
-      get playerSpeedMult() { return arena.playerSpeedMult; },
-      set playerSpeedMult(v: number) { arena.playerSpeedMult = v; },
-      spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-      showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-      getNearestEnemy: (x, y) => arena.getNearestEnemy(x, y),
-      buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-      get masteryActive() { return arena.electricityMasteryOn && arena.playerIs('electricity'); },
-      masteryBindFor: (slot) => arena.masteryBindForElement('electricity', slot),
-      recordMasteryStat: (key, amount) => {
-        if (arena.playerIs('electricity')) PlayerData.addMasteryStat('electricity', key, amount);
-      },
-    };
-    arena.electricityKit = new ElectricityKit(electricityApi);
-  }
-  arena.electricityKit.reset(arena.playerIs('electricity'));
 
   // SoundKit adapter
   if (arena.soundKit) {
@@ -654,10 +531,15 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       get fKey() { return arena.keyFor('ice', arena.fKey); },
       get rKey() { return arena.keyFor('ice', arena.rKey); },
       get qKey() { return arena.keyFor('ice', arena.qKey); },
+      get spaceKey() { return arena.keyFor('ice', arena.spaceKey); },
       get pointerWasDown() { return arena.pointerWasDown; },
       get nukeChanneling() { return arena.nukeChanneling; },
       get isInvasion() { return arena.isInvasion; },
+      get isOnline() { return arena.isOnline; },
       hasUpgrade: (slot) => arena.hasUpgradeFor('ice', slot),
+      hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
+      broadcast: (id) => arena.broadcastMasteryCast(id),
+      setStatusIndicator: (id, status) => arena.setStatusIndicator(id, status),
       hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
       applyNpcSpeedMult: (f) => { arena.npcSpeedMult *= f; },
       spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
@@ -695,6 +577,8 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       get elementId() { return arena.liveElementFor('crystal'); },
       get npcElementId() { return arena.npcElement.id; },
       hasUpgrade: (slot) => arena.hasUpgradeFor('crystal', slot),
+      hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
+      spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
       hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
       crystalColor: (owner, base) => arena.skinsKit.crystalColor(owner, base),
       skinId: (owner) => arena.skinsKit.skinId(owner),
@@ -711,91 +595,6 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       get npcAutonomous() { return !arena.isOnline; },
     };
     arena.crystalKit = new CrystalKit(crystalApi);
-  }
-
-  // EarthKit adapter
-  if (arena.earthKit) {
-    arena.earthKit.reset();
-  } else {
-    const earthApi: EarthArenaApi = {
-      get player() { return arena.player; },
-      get npc() { return arena.npc; },
-      get scene(): Phaser.Scene { return arena; },
-      get enemies() { return arena.reachableEnemies; },
-      get eKey() { return arena.keyFor('earth', arena.eKey); },
-      get fKey() { return arena.keyFor('earth', arena.fKey); },
-      get rKey() { return arena.keyFor('earth', arena.rKey); },
-      get qKey() { return arena.keyFor('earth', arena.qKey); },
-      get npcCastId() { return arena.npcCastId; },
-      get pointerWasDown() { return arena.pointerWasDown; },
-      get elementId() { return arena.liveElementFor('earth'); },
-      get npcElementId() { return arena.npcElement.id; },
-      get width() { return arena.scale.width; },
-      get height() { return arena.scale.height; },
-      get playerAbilities() { return arena.playerElement.abilities; },
-      get abilityBars() { return arena.abilityBars; },
-      get isDodging() { return arena.isDodging; },
-      set isDodging(v: boolean) { arena.isDodging = v; },
-      hasUpgrade: (slot) => arena.hasUpgradeFor('earth', slot),
-      hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
-      hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-      spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-      showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-      buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-      get masteryActive() { return arena.earthMasteryOn && arena.playerIs('earth'); },
-      masteryBindFor: (slot) => arena.masteryBindForElement('earth', slot),
-      recordMasteryStat: (key, amount) => {
-        if (arena.playerIs('earth')) PlayerData.addMasteryStat('earth', key, amount);
-      },
-      earthColor: (owner, base) => arena.skinsKit.earthColor(owner, base),
-    };
-    arena.earthKit = new EarthKit(earthApi);
-    arena.earthKit.reset();
-  }
-
-  // ShadowKit adapter
-  if (arena.shadowKit) {
-    arena.shadowKit.reset();
-  } else {
-    const shadowApi: ShadowArenaApi = {
-      get player() { return arena.player; },
-      get npc() { return arena.npc; },
-      get enemies() { return arena.reachableEnemies; },
-      get scene(): Phaser.Scene { return arena; },
-      get eKey() { return arena.keyFor('shadow', arena.eKey); },
-      get fKey() { return arena.keyFor('shadow', arena.fKey); },
-      get rKey() { return arena.keyFor('shadow', arena.rKey); },
-      get qKey() { return arena.keyFor('shadow', arena.qKey); },
-      get nukeChanneling() { return arena.nukeChanneling; },
-      get pointerWasDown() { return arena.pointerWasDown; },
-      get isOnline() { return arena.isOnline; },
-      get elementId() { return arena.liveElementFor('shadow'); },
-      get npcElementId() { return arena.npcElement.id; },
-      get width() { return arena.scale.width; },
-      get height() { return arena.scale.height; },
-      get npcSpeedMult() { return arena.npcSpeedMult; },
-      get npcNukeChanneling() { return arena.npcNukeChanneling; },
-      set npcNukeChanneling(v: boolean) { arena.npcNukeChanneling = v; },
-      get hpBarY() { return arena.hpBarY; },
-      get hpBarW() { return arena.hpBarW; },
-      get hpBarH() { return arena.hpBarH; },
-      hasUpgrade: (slot) => arena.hasUpgradeFor('shadow', slot),
-      hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
-      hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-      shadowColor: (owner, base) => arena.skinsKit.shadowColor(owner, base),
-      skinId: (owner) => arena.skinsKit.skinId(owner),
-      unlockAchievement: (id) => arena.unlockAchievement(id),
-      spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-      showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-      buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-      get masteryActive() { return arena.shadowMasteryOn && arena.playerIs('shadow'); },
-      masteryBindFor: (slot) => arena.masteryBindForElement('shadow', slot),
-      broadcastMasteryCast: (enhId) => arena.broadcastMasteryCast(enhId),
-      recordMasteryStat: (key, amount) => {
-        if (arena.playerIs('shadow')) PlayerData.addMasteryStat('shadow', key, amount);
-      },
-    };
-    arena.shadowKit = new ShadowKit(shadowApi);
   }
 
   if (arena.slimeKit) {
@@ -844,146 +643,20 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
 
 }
 
-/** MutationKit, SummonerKit and the state of the original seventeen mutations. */
-export function resetLegacyMutations(arena: ArenaScene): void {
-  // The later mutations. Built once, reset every match like every other kit —
-  // it decides for itself whether any of the twenty it owns are actually on.
-  if (!arena.mutationKit) {
-    const mutApi: MutationArenaApi = {
-      get scene() { return arena as Phaser.Scene; },
-      get player() { return arena.player; },
-      get npc() { return arena.npc; },
-      get gameEnded() { return arena.gameEnded; },
-      addEnemy: (f) => { arena.enemies.push(f); arena.enemyGroup.add(f, true); },
-      removeEnemy: (f) => {
-        arena.enemies = arena.enemies.filter((e) => e !== f);
-        arena.enemyGroup.remove(f, false, false);
-      },
-      showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-      spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-      spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
-      setStatusIndicator: (id, st) => arena.setStatusIndicator(id, st),
-    };
-    arena.mutationKit = new MutationKit(mutApi);
-  }
+/** The mutation capstones. Armed later, once both fighters and their stat engines exist. */
+export function resetMutations(arena: ArenaScene): void {
+  arena.mutationKit ??= new MutationKit({
+    get scene() { return arena as Phaser.Scene; },
+    get player() { return arena.player; },
+    get npc() { return arena.npc; },
+    get gameEnded() { return arena.gameEnded; },
+    foesOf: (side) => (side === 'player' ? arena.reachableEnemies : [arena.player]),
+    extraOf: (side) => (side === 'player' ? arena.charmsKit : arena.npcCharmsKit).extra,
+    spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
+  });
   arena.mutationKit.reset();
-  // Two layers the original mutations' art is repainted onto each frame — see
-  // src/mutations/LegacyMutationArt.ts for why they stopped being flat shapes.
-  // Under the fighters (the enemy rides the dinosaur), and over them (the ball).
-  arena.legacyMutationGfx = arena.add.graphics().setDepth(4);
-  arena.legacyMutationTopGfx = arena.add.graphics().setDepth(9);
-
   arena.mutations = new Set();
-  arena.starredMutations = new Set();
-  arena.moltenSpawnAccum = 0;
-  arena.moltenLastNpcX = 0;
-  arena.moltenLastNpcY = 0;
-  arena.blusteryProximityAccum = 0;
-  arena.blusteryBonusSpeedMult = 1;
-  arena.blusteryDodgeChanceTarget = 0;
-  for (const sh of arena.titanicShields) sh.sprite.destroy();
-  arena.titanicShields = [];
-  arena.titanicOrbitAngle = 0;
-  arena.parasiticRegenAccum = 0;
-  arena.parasiticLastPlayerHp = 0;
-  arena.chaosExplodeAccum = 0;
-  arena.abyssInvincibleUntil = 0;
-  arena.abyssNextActivateAt = 0;
-  arena.abyssTrailSpawnAccum = 0;
-  arena.tinkerSpawnAccum = 0;
-  for (const b of arena.tinkerBuildings) arena.destroyTinkerBuilding(b);
-  arena.tinkerBuildings = [];
-  arena.phantomNextTeleportAt = 0;
-  arena.phantomInvisibleUntil = 0;
-  arena.painTriggered = false;
-  arena.painInvincUntil = 0;
-  if (arena.painLabel) { arena.painLabel.destroy(); arena.painLabel = null; }
-  // Scene restart already destroyed the tree's display objects, hitbox, and
-  // the old enemyGroup — just drop the stale reference (don't touch the group).
-  arena.clotTree = null;
-  if (arena.clotLink) { arena.clotLink.destroy(); arena.clotLink = null; }
-  for (const p of arena.clotProjectiles) p.sprite.destroy();
-  arena.clotProjectiles = [];
-  arena.clotBurstAccum = 0;
-  for (const m of arena.encroachMines) { m.sprite.destroy(); m.inner.destroy(); }
-  arena.encroachMines = [];
-  arena.encroachSlowStacks = [];
-  arena.encroachLastPlayerHp = 0;
-  if (arena.encroachWallGfx) { arena.encroachWallGfx.destroy(); arena.encroachWallGfx = null; }
-  for (const b of arena.empyreonBeams) b.sprite.destroy();
-  arena.empyreonBeams = [];
-  arena.empyreonNextBeamAt = 0;
-  arena.empyreonBeamOrientation = 'h';
-  arena.empyreonPhase2 = false;
-  arena.empyreonNextTeleportAt = 0;
-  for (const t of arena.archfiendTridents) t.sprite.destroy();
-  arena.archfiendTridents = [];
-  arena.archfiendNextBarrageAt = 0;
-  arena.archfiendPhase2 = false;
-  arena.archfiendFirePoolAccum = 0;
-  if (!arena.summonerKit) {
-    const summonerApi: SummonerArenaApi = {
-      get scene() { return arena as Phaser.Scene; },
-      get player() { return arena.player as Fighter; },
-      get npc() { return arena.npc as Fighter; },
-      plantTargets: () => arena.lifeKit.getPlantTargets('player'),
-      addEnemy: (f) => arena.addMapEnemy(f),
-      removeEnemy: (f) => arena.removeMapEnemy(f),
-      showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-      spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-      spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
-      spawnToxicPuddle: (x, y, r, ms) => arena.spawnToxicPuddle(x, y, r, ms),
-    };
-    arena.summonerKit = new SummonerKit(summonerApi);
-  }
-  arena.summonerKit.reset();
-  if (arena.nuclearText) { arena.nuclearText.destroy(); arena.nuclearText = null; }
-  arena.nuclearStartedAt = 0;
-  arena.nuclearDurationMs = 0;
-  arena.nuclearDetonated = false;
-  if (arena.amberDino) {
-    arena.amberDino.sprite.destroy();
-    arena.amberDino.hpBg.destroy();
-    arena.amberDino.hpBar.destroy();
-    arena.amberDino.hpLabel.destroy();
-    arena.amberDino = null;
-  }
-  if (arena.amberMountRing) { arena.amberMountRing.destroy(); arena.amberMountRing = null; }
-  if (arena.amberBreathGfx) { arena.amberBreathGfx.destroy(); arena.amberBreathGfx = null; }
-  arena.amberAttackAccum = 0;
-  arena.amberAttackKind = 0;
-  arena.amberBreathActive = false;
-  arena.amberBreathEndAt = 0;
-  arena.amberBreathTickAccum = 0;
-  arena.amberSlowStacks = [];
-  arena.amberPlayerBleedUntil = 0;
-  arena.amberPlayerBleedTickAccum = 0;
-  for (const w of arena.apprehensionMazeWalls) w.rect.destroy();
-  arena.apprehensionMazeWalls = [];
-  if (arena.apprehensionFogRT) { arena.apprehensionFogRT.destroy(); arena.apprehensionFogRT = null; }
-  if (arena.apprehensionFogEraser) { arena.apprehensionFogEraser.destroy(); arena.apprehensionFogEraser = null; }
-  if (arena.apprehensionEyeSprite) { arena.apprehensionEyeSprite.destroy(); arena.apprehensionEyeSprite = null; }
-  arena.apprehensionPhase2 = false;
-  arena.apprehensionNpcLitByFlashlight = false;
-  arena.apprehensionNextTeleportAt = 0;
-  // Wither mutation reset
-  arena.playerWitherStacks = 0;
-  arena.playerWitherTickAccum = 0;
-  arena.witherTickInProgress = false;
-  if (arena.playerWitherAura) { arena.playerWitherAura.destroy(); arena.playerWitherAura = null; }
-  // Honor mutation reset
-  arena.honorPlayerTally = 0;
-  arena.honorNpcTally = 0;
-  arena.honorPlayerCdUntil = 0;
-  arena.honorNpcCdUntil = 0;
-  for (const t of arena.honorPlayerTallyTexts) t.destroy();
-  arena.honorPlayerTallyTexts = [];
-  for (const t of arena.honorNpcTallyTexts) t.destroy();
-  arena.honorNpcTallyTexts = [];
-  // Golf mutation reset
-  if (arena.golfBall) { arena.golfBall.sprite.destroy(); arena.golfBall = null; }
-  if (arena.golfBallSpeedLabel) { arena.golfBallSpeedLabel.destroy(); arena.golfBallSpeedLabel = null; }
-
+  arena.playerMutations = new Set();
 }
 
 /** Magnet through Fate — every legacy kit after the mutations. */
@@ -1231,43 +904,6 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.chalkKit = new PaintKit(chalkApi);
   }
 
-  // ── Wax kit (test element) ────────────────────────────────
-  if (arena.waxKit) {
-    arena.waxKit.reset();
-  } else {
-    const waxApi: WaxArenaApi = {
-      get scene(): Phaser.Scene { return arena; },
-      get player() { return arena.player; },
-      get npc() { return arena.npc; },
-      get enemies() { return arena.reachableEnemies; },
-      get eKey() { return arena.keyFor('wax', arena.eKey); },
-      get rKey() { return arena.keyFor('wax', arena.rKey); },
-      get fKey() { return arena.keyFor('wax', arena.fKey); },
-      get qKey() { return arena.keyFor('wax', arena.qKey); },
-      get pointerWasDown() { return arena.pointerWasDown; },
-      get elementId() { return arena.liveElementFor('wax'); },
-      get npcElementId() { return arena.npcElement.id; },
-      get npcAutonomous() { return !arena.isOnline; },
-      get width() { return arena.scale.width; },
-      get height() { return arena.scale.height; },
-      waxColor: (owner, base) => arena.skinsKit.waxColor(owner, base),
-      spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-      buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-      setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-      hasUpgrade: (slot) => arena.hasUpgradeFor('wax', slot),
-      hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
-      broadcastSpecialCast: (id) => arena.broadcastMasteryCast(id),
-      get masteryActive() { return arena.waxMasteryOn && arena.playerIs('wax'); },
-      get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'wax'; },
-      masteryBindFor: (slot) => arena.masteryBindForElement('wax', slot),
-      npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-      recordMasteryStat: (key, amount) => {
-        if (arena.playerIs('wax')) PlayerData.addMasteryStat('wax', key, amount);
-      },
-    };
-    arena.waxKit = new WaxKit(waxApi);
-  }
-
   // ── Clay kit (test element) ───────────────────────────────
   if (arena.clayKit) {
     arena.clayKit.reset();
@@ -1381,78 +1017,6 @@ export function setUpLaterKits(arena: ArenaScene): void {
       },
     };
     arena.illusionKit = new IllusionKit(illusionApi);
-  }
-
-  // ── Depths kit (test element) ─────────────────────────────
-  if (arena.depthsKit) {
-    arena.depthsKit.reset();
-  } else {
-    const depthsApi: DepthsArenaApi = {
-      get scene(): Phaser.Scene { return arena; },
-      get player() { return arena.player; },
-      get npc() { return arena.npc; },
-      get enemies() { return arena.reachableEnemies; },
-      get projectiles() { return arena.projectiles; },
-      get eKey() { return arena.keyFor('depths', arena.eKey); },
-      get rKey() { return arena.keyFor('depths', arena.rKey); },
-      get fKey() { return arena.keyFor('depths', arena.fKey); },
-      get qKey() { return arena.keyFor('depths', arena.qKey); },
-      get pointerWasDown() { return arena.pointerWasDown; },
-      get elementId() { return arena.liveElementFor('depths'); },
-      get npcElementId() { return arena.npcElement.id; },
-      get width() { return arena.scale.width; },
-      get height() { return arena.scale.height; },
-      depthsColor: (owner, base) => arena.skinsKit.depthsColor(owner, base),
-      spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-      showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-      getNearestEnemy: (x, y) => arena.getNearestEnemy(x, y),
-      buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-      setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-      get masteryActive() { return arena.depthsMasteryOn && arena.playerIs('depths'); },
-      get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'depths'; },
-      masteryBindFor: (slot) => arena.masteryBindForElement('depths', slot),
-      npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
-      recordMasteryStat: (key, amount) => {
-        if (arena.playerIs('depths')) PlayerData.addMasteryStat('depths', key, amount);
-      },
-      hasUpgrade: (slot) => arena.hasUpgradeFor('depths', slot),
-      hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
-    };
-    arena.depthsKit = new DepthsKit(depthsApi);
-  }
-
-  // ── Wood kit (element id `gluttony`, test element) ────────
-  if (arena.gluttonyKit) {
-    arena.gluttonyKit.reset();
-  } else {
-    const gluttonyApi: GluttonyArenaApi = {
-      get scene(): Phaser.Scene { return arena; },
-      get player() { return arena.player; },
-      get npc() { return arena.npc; },
-      get enemies() { return arena.reachableEnemies; },
-      get eKey() { return arena.keyFor('gluttony', arena.eKey); },
-      get rKey() { return arena.keyFor('gluttony', arena.rKey); },
-      get fKey() { return arena.keyFor('gluttony', arena.fKey); },
-      get qKey() { return arena.keyFor('gluttony', arena.qKey); },
-      get elementId() { return arena.liveElementFor('gluttony'); },
-      get npcElementId() { return arena.npcElement.id; },
-      get bounds() { return arena.physics.world.bounds; },
-      get isOnline() { return arena.isOnline; },
-      get isInvasion() { return arena.isInvasion; },
-      get projectiles() { return arena.projectiles; },
-      get projectileRegistry() { return arena.techProjReg; },
-      isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
-      gluttonyColor: (owner, base) => arena.skinsKit.gluttonyColor(owner, base),
-      buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-      setStatusIndicator: (id, status) => arena.statusHudKit.setCustom(id, status),
-      broadcast: (id) => arena.broadcastMasteryCast(id),
-      coopTeammates: () => (arena.isInvasion && arena.isOnline ? arena.invasionCoopKit?.teammates() ?? [] : []),
-      sendWoodGift: (slot, sap, heal, brewMs) => arena.invasionCoopKit?.sendWoodGift(slot, sap, heal, brewMs),
-      hasUpgrade: (owner, slot) => (owner === 'player' ? arena.hasUpgradeFor('gluttony', slot) : arena.hasNpcUpgrade(slot)),
-      get masteryActive() { return arena.gluttonyMasteryOn && arena.playerIs('gluttony'); },
-      get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'gluttony'; },
-    };
-    arena.gluttonyKit = new GluttonyKit(gluttonyApi);
   }
 
   // ── Pressure kit (test element) ───────────────────────────
@@ -2449,11 +2013,10 @@ export function setUpLaterKits(arena: ArenaScene): void {
         });
         return true;
       },
-      earthBiomeBuilder: (owner) => foreign(() => arena.earthKit.castForeignBiomeBuilder(owner)),
+      earthTitan: (owner) => foreign(() => arena.earthKit.castForeignTitan(owner)),
       oilTrain: (owner) => foreign(() => arena.oilKit.doStartTrainMorph(owner)),
       iceFrozenSolidNoFrost: (owner, tx, ty) => foreign(() => {
-        if (owner === 'player') arena.iceKit.doFireFrozenSolid(tx, ty, true);
-        else arena.iceKit.doNpcFireFrozenSolid(tx, ty, true);
+        arena.iceKit.doFireFrozenSolid(owner, tx, ty, true);
       }),
       timeAlwaysNoonForced: (owner) => foreign(() => (arena.kits.get('sand') as TimeKit | undefined)?.forceFullStop(owner)),
       lightSupernova: (owner) => foreign(() => arena.lightKit.startNova(owner, arena.time.now)),

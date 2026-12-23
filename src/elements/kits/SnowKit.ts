@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter, DamageOpts } from '../../entities/Fighter';
+import { Fighter, DamageOpts, splashOf } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
 import { BaseAvatar } from './ElementVisuals';
@@ -325,7 +325,7 @@ export class SnowKit implements KitModule {
     const parts: number[] = [];
     for (const s of v.slows) if (now < s.until) parts.push(s.s);
     for (const m of this.side(v.by).machines) {
-      if (now < m.litUntil && Math.hypot(f.x - m.x, f.y - m.y) <= MACHINE_AURA_R + this.bodyR(f) * 0.5) parts.push(MACHINE_SLOW);
+      if (now < m.litUntil && Math.hypot(f.x - m.x, f.y - m.y) <= splashOf(this.fighter(v.by), MACHINE_AURA_R) + this.bodyR(f) * 0.5) parts.push(MACHINE_SLOW);
     }
     if (now < v.blowUntil) parts.push(BLOW_SLOW);
     if (!parts.length) return 0;
@@ -738,7 +738,7 @@ export class SnowKit implements KitModule {
     for (const m of s.machines) {
       if (!m.grafted || now >= m.litUntil) continue;
       for (const t of this.targetsOf(owner)) {
-        if (!this.victims.has(t) && Math.hypot(t.x - m.x, t.y - m.y) <= MACHINE_AURA_R + this.bodyR(t) * 0.5) this.victim(t, owner);
+        if (!this.victims.has(t) && Math.hypot(t.x - m.x, t.y - m.y) <= splashOf(this.fighter(owner), MACHINE_AURA_R) + this.bodyR(t) * 0.5) this.victim(t, owner);
       }
     }
   }
@@ -800,7 +800,7 @@ export class SnowKit implements KitModule {
             v.chillTick -= CHILL_TICK_MS;
             const k = (v.chill - CHILL_DOT_AT) / (CHILL_MAX - CHILL_DOT_AT);
             const dps = CHILL_DPS_MIN + (CHILL_DPS_MAX - CHILL_DPS_MIN) * k;
-            this.hit(v.by, f, dps * (CHILL_TICK_MS / 1000));
+            this.hit(v.by, f, dps * (CHILL_TICK_MS / 1000), { dot: true });
           }
         } else {
           v.chillTick = 0;
@@ -848,7 +848,7 @@ export class SnowKit implements KitModule {
       for (const m of s.machines) {
         const lit = now < m.litUntil;
         const fade = lit ? 1 : Phaser.Math.Clamp((m.fadeUntil - now) / MACHINE_DARK_MS, 0, 1);
-        drawMachine(gg, col, m.x, m.y, t, lit, 0.25 + 0.75 * fade, MACHINE_AURA_R, (now - m.born) / 300, m.seed);
+        drawMachine(gg, col, m.x, m.y, t, lit, 0.25 + 0.75 * fade, splashOf(this.fighter(owner), MACHINE_AURA_R), (now - m.born) / 300, m.seed);
       }
       for (const ball of s.balls) {
         const k = Math.min(1, ball.traveled / BALL_RANGE);

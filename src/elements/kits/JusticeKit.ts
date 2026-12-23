@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { FONT_DISPLAY } from '../../ui/Theme';
 import { Sfx } from '../../audio';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
@@ -1144,7 +1144,7 @@ export class JusticeKit {
     } else if (kind === 'pillar') {
       t.takeDamage(this.boosted('player', SLAM_PILLAR_DAMAGE));
       // Set alight on the way through. The generic burn every element writes.
-      t.burningUntil = Math.max(t.burningUntil, Date.now() + SLAM_BURN_MS);
+      t.burningUntil = Math.max(t.burningUntil, this.now + Math.round(SLAM_BURN_MS * t.statusDurMult));
       this.announce(t.x, t.y - 52, '🔥 INTO THE FIRE', '#ff9a3c', 14);
       this.awardStyle('vengeance-pillar');
     } else {
@@ -2103,21 +2103,22 @@ export class JusticeKit {
       if (!reached && !struck && !outside) { keep.push(s); continue; }
 
       const fx = this.fx(s.owner);
-      fx.flash(s.x, s.y, SPEAR_BLAST_RADIUS * 0.7, 8);
-      fx.ring(s.x, s.y, 8, SPEAR_BLAST_RADIUS, JUS.bright, 400, 4, 6);
+      const blastR = splashOf(this.fighter(s.owner), SPEAR_BLAST_RADIUS);
+      fx.flash(s.x, s.y, blastR * 0.7, 8);
+      fx.ring(s.x, s.y, 8, blastR, JUS.bright, 400, 4, 6);
       fx.shards(s.x, s.y, 9, 190, 460);
       // Spear of Heaven: two or more inside the burst. Counted before the damage, so a blast
       // that kills one of them still reads as having caught two.
       const caught = this.targetsOf(s.owner)
-        .filter((t) => Phaser.Math.Distance.Between(s.x, s.y, t.x, t.y) <= SPEAR_BLAST_RADIUS);
+        .filter((t) => Phaser.Math.Distance.Between(s.x, s.y, t.x, t.y) <= blastR);
       if (caught.length >= 2) this.awardStyle('spear-airburst', s.owner);
       this.api.dealAoeDamageFromOwner(
-        s.x, s.y, SPEAR_BLAST_RADIUS, this.boosted(s.owner, SPEAR_DAMAGE), s.owner,
+        s.x, s.y, blastR, this.boosted(s.owner, SPEAR_DAMAGE), s.owner,
       );
       // Click+ Hell-Piercer: the flight stance's long-range spear bites too.
       if (this.upgraded(s.owner, 'click')) {
         for (const t of this.targetsOf(s.owner)) {
-          if (Phaser.Math.Distance.Between(s.x, s.y, t.x, t.y) <= SPEAR_BLAST_RADIUS) {
+          if (Phaser.Math.Distance.Between(s.x, s.y, t.x, t.y) <= blastR) {
             this.addBite(t, s.owner);
           }
         }
@@ -2154,7 +2155,7 @@ export class JusticeKit {
       if (!ticked) continue;
       for (const t of this.targetsOf(p.owner)) {
         if (Math.abs(t.x - p.x) > PILLAR_HALF_W + 16) continue;
-        t.takeDamage(this.boosted(p.owner, PILLAR_DAMAGE_PER_TICK));
+        t.takeDamage(this.boosted(p.owner, PILLAR_DAMAGE_PER_TICK), { dot: true });
         this.api.spawnHitFlash(t.x, t.y, this.col(p.owner)(JUS.flame));
       }
     }

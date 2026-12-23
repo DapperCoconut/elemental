@@ -254,7 +254,7 @@ export class ArcanaSpells {
 
   private addShot(owner: Owner, kind: ShotKind, x: number, y: number, ang: number, speed: number, life: number, r: number, dmg: number, aoeR: number, pw: Pw): void {
     const img = this.h.api.scene.add.image(x, y, 'proj-water').setDepth(4).setRotation(ang).setScale(pw.size + (1 - pw.size) * 0.4).setAlpha(0.5 + pw.alpha * 0.5);
-    this.shots.push({ owner, kind, x, y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, dieAt: this.h.now + life, r, dmg, born: this.h.now, img, aoeR });
+    this.shots.push({ owner, kind, x, y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, dieAt: this.h.now + life, r, dmg, born: this.h.now, img, aoeR: this.h.splash(owner, aoeR) });
   }
 
   // ── Shields ──────────────────────────────────────────────────────────────
@@ -494,9 +494,9 @@ export class ArcanaSpells {
         if (wall || now >= t.until) {
           const c = h.clamp(t.x, t.y, 10);
           t.x = c.x; t.y = c.y;
-          h.aoe(t.owner, t.x, t.y, TORNADO_BLAST_R * pw.size, Math.round(TORNADO_BLAST_DMG * pw.dmg));
+          h.aoe(t.owner, t.x, t.y, h.splash(t.owner, TORNADO_BLAST_R * pw.size), Math.round(TORNADO_BLAST_DMG * pw.dmg));
           h.fx[t.owner].air.flash(t.x, t.y, 60 * pw.size);
-          knockBlast(h.fx[t.owner].air, (c2) => c2, t.x, t.y, 0, TORNADO_BLAST_R * pw.size, Math.PI);
+          knockBlast(h.fx[t.owner].air, (c2) => c2, t.x, t.y, 0, h.splash(t.owner, TORNADO_BLAST_R * pw.size), Math.PI);
           h.sfx(t.owner, 'explosion-small', t.x, 1.2 / pw.size, 0.45 * pw.alpha);
           t.captured = [];
           if (t.follow && h.alive(t.follow)) {
@@ -521,7 +521,7 @@ export class ArcanaSpells {
         }
         if (now >= t.nextTick) {
           t.nextTick = now + TORNADO_FOLLOW_TICK_MS;
-          h.aoe(t.owner, t.x, t.y, TORNADO_FOLLOW_R * pw.size, Math.max(1, Math.round(TORNADO_FOLLOW_DMG * pw.dmg)));
+          h.aoe(t.owner, t.x, t.y, h.splash(t.owner, TORNADO_FOLLOW_R * pw.size), Math.max(1, Math.round(TORNADO_FOLLOW_DMG * pw.dmg)));
         }
       }
     }

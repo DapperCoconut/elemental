@@ -5,7 +5,7 @@ import {
 } from '../IslesRegistry';
 import type { CourtDef, EncounterDef, IslesFightPayload, NpcLook, Pt } from '../IslesTypes';
 import { hashStr, mulberry } from '../art/IsleArt';
-import { getPerksForElement } from '../../data/Perks';
+import { getFocusesForElement } from '../../data/Focuses';
 import { RIOT_RULES } from '../content/unrest/riot';
 import {
   AGITATOR_TITLES, DEFAULT_VOICE, INSURGENT_BEATEN, INSURGENT_CHALLENGE, INSURGENT_TITLES, ISLE_VOICES, LEADER_BEATEN,
@@ -144,12 +144,12 @@ function leaderEncounter(court: CourtDef, u: CourtUnrest): EncounterDef {
   const r = mulberry(u.seed ^ 0x1eade7);
   const pick = <T,>(a: T[]): T => a[Math.floor(r() * a.length)];
   const el = pick(elementPool());
-  const perks = getPerksForElement(el);
+  const focuses = getFocusesForElement(el);
   return {
     id: leaderId(court.id), court: court.id, name: 'Mob Rule',
     foeName: `${pick(REBEL_FIRST)} ${pick(REBEL_LAST)}, ${voiceOf(court).leaderTitle}`,
     foeElement: el, difficulty: 5, hpMult: u.strong ? 2.6 : 2, power: u.strong ? 1.3 : 1.15,
-    loadout: 5, perk: perks.length ? perks[Math.floor(r() * perks.length)].id : undefined,
+    loadout: 5, focus: focuses.length ? focuses[Math.floor(r() * focuses.length)].id : undefined,
     gimmick: u.strong ? 'unrest-leader-strong' : 'unrest-leader', at: seatOf(court), look: rebelLook(r, court.color, true),
     challenge: pick(LEADER_CHALLENGE).map((l) => fill(l, court)), beaten: LEADER_BEATEN,
     coins: Math.round((200 + 60 * court.tier) * (u.strong ? 1.5 : 1)),

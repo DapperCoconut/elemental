@@ -32,12 +32,16 @@ const RAGE_PALETTE: Record<number, number> = {
   0x7733cc: 0x8f1a0a, // violet
   0xaa66ff: 0xd23c12, // plasma
   0xcc88ff: 0xff7a3a, // orchid
-  // ── Phoenix perk — already warm, pushed hotter ──
-  0x330800: 0x300404, // phoenix shell
-  0x993300: 0x8a1a0c, // phoenix glow
+  // ── Theseus' orange burn — already warm, pushed hotter ──
+  0x331000: 0x300404, // burn shell
+  0x993300: 0x8a1a0c, // burn glow
   0xff6600: 0xff4a14, // ember
   0xff9900: 0xffb070, // flare
-  // ── Battery casing shadow ──
+  // ── The Roman's bronze, gold, cloth ──
+  0xb8813a: 0x6a1a12, 0xe8b868: 0xd0503a, 0x6a4418: 0x2e0808,
+  0xffc42e: 0xff5a2a, 0xfff0a0: 0xffc4a0, 0x9a6a10: 0x5a1008,
+  0x7a4e24: 0x3a1410, 0x5a3018: 0x2a0c0a, 0xfff6a8: 0xff9a80,
+  // ── Shadow ──
   0x000000: 0x000000, // black
 };
 
@@ -49,7 +53,7 @@ export const RAGE_SKIN: SkinDef = {
   avatar: 'rage',
   bodyTint: [0xc8301e, 0x5c0c0c],
   projectileTint: [0xff9a5c, 0xb3180f],
-  projectileTextures: ['proj-electro'],
+  projectileTextures: ['proj-zeus-spear'],
   palette: RAGE_PALETTE,
   paletteFallback: 0xe02414,
 };

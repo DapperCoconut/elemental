@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
 import type { CastContext } from '../Ability';
 import { TAU } from './ElementVisuals';
@@ -1590,14 +1590,15 @@ export class FateKit {
       const span = Math.max(1, s.resolveAt - s.openedAt);
       const ready = Phaser.Math.Clamp((time - s.openedAt) / span, 0, 1);
       const col = this.col(s.owner);
+      const boltR = splashOf(this.casterOf(s.owner), 70);
       g.fillStyle(col(0xffee44), 0.14 + ready * 0.16);
-      g.fillCircle(s.x, s.y, 70);
+      g.fillCircle(s.x, s.y, boltR);
       g.lineStyle(2 + ready * 2, col(0xffee44), 0.55 + ready * 0.4);
-      g.strokeCircle(s.x, s.y, 70 * (1 - ready * 0.28));
+      g.strokeCircle(s.x, s.y, boltR * (1 - ready * 0.28));
       for (let i = 0; i < 8; i++) {
         const a = t * (1 + ready * 5) + (i / 8) * TAU;
         g.fillStyle(col(i % 2 === 0 ? FATE.gold : FATE.ivory), 0.8);
-        g.fillCircle(s.x + Math.cos(a) * 70 * (1 - ready * 0.28), s.y + Math.sin(a) * 70 * (1 - ready * 0.28), 2.6);
+        g.fillCircle(s.x + Math.cos(a) * boltR * (1 - ready * 0.28), s.y + Math.sin(a) * boltR * (1 - ready * 0.28), 2.6);
       }
     }
 
@@ -1915,13 +1916,14 @@ export class FateKit {
     const fx = this.ashFx;
     if (!fx) return;
     const time = this.arena.scene.time.now;
-    fx.explosion(x, y, ASH_RADIUS, { shards: 10, smoke: 4, duration: 420 });
-    fx.scorch(x, y, ASH_RADIUS * 0.5);
+    const r = splashOf(this.casterOf(owner), ASH_RADIUS);
+    fx.explosion(x, y, r, { shards: 10, smoke: 4, duration: 420 });
+    fx.scorch(x, y, r * 0.5);
     fx.embers(x, y, 7, { speed: 180, size: 3, life: 520, rise: 40 });
 
     for (const v of this.opponentsOf(owner)) {
       if (!v?.active || v.hp <= 0) continue;
-      if (Phaser.Math.Distance.Between(x, y, v.x, v.y) > ASH_RADIUS) continue;
+      if (Phaser.Math.Distance.Between(x, y, v.x, v.y) > r) continue;
       v.takeDamage(ASH_DAMAGE);
       v.burningUntil = Math.max(v.burningUntil, time + Math.round(ASH_BURN_MS * v.statusDurMult));
       this.arena.spawnHitFlash(v.x, v.y, this.col(owner)(FIRE.orange));
@@ -2131,7 +2133,7 @@ export class FateKit {
     scene.time.delayedCall(travelMs, () => {
       if (flight.reflected) return;
       // R+ "Explosion: 2× AOE range".
-      const radius = ep ? 180 : 90;
+      const radius = splashOf(this.casterOf(owner), ep ? 180 : 90);
       for (const target of this.opponentsOf(owner)) {
         if (!target.active || target.hp <= 0) continue;
         if (Phaser.Math.Distance.Between(tx, ty, target.x, target.y) <= radius) {
@@ -2187,7 +2189,7 @@ export class FateKit {
       });
       this.poisonAuras.set(target, new FateAura(this.arena.scene, this.pcol, 'poison', 26, 4));
     }
-    p.until = Math.max(p.until, time + durMs);
+    p.until = Math.max(p.until, time + durMs * target.statusDurMult);
     p.dps = Math.max(p.dps, dps);
     // Refreshing with a newer card re-points the tally so its ticks count toward that card.
     if (ledgerId) p.ledgerId = ledgerId;
@@ -2203,7 +2205,7 @@ export class FateKit {
       if (p.tickAccum >= 1000) {
         p.tickAccum -= 1000;
         if (target.active && target.hp > 0) {
-          target.takeDamage(p.dps);
+          target.takeDamage(p.dps, { dot: true });
           this.creditCardDamage(p.ledgerId, p.dps);
           // A tick that isn't visible on the victim is just a number appearing out of nowhere.
           this.pfx.cards(target.x, target.y, 2, {
@@ -2387,7 +2389,8 @@ export class FateKit {
       const scene = this.arena.scene;
       // The bolt is dealt out of the sky as a column of cards, then the pot pays out on impact.
       fx.dealtBeam(s.x, s.y - 320, s.x, s.y, 0xffee44, 11, this.tones(s.owner), 7);
-      fx.payout(s.x, s.y, 70, {
+      const boltR = splashOf(this.casterOf(s.owner), 70);
+      fx.payout(s.x, s.y, boltR, {
         cards: 10, chips: 5, depth: 9, face: 0xffee44, tones: this.tones(s.owner),
       });
       this.arena.spawnHitFlash(s.x, s.y, this.col(s.owner)(0xffee44));
@@ -2395,7 +2398,7 @@ export class FateKit {
 
       for (const target of this.opponentsOf(s.owner)) {
         if (!target.active || target.hp <= 0) continue;
-        if (Phaser.Math.Distance.Between(s.x, s.y, target.x, target.y) <= 70) {
+        if (Phaser.Math.Distance.Between(s.x, s.y, target.x, target.y) <= boltR) {
           target.takeDamage(s.dmg);
           this.creditCardDamage(s.ledgerId, s.dmg);
           if (target === this.arena.player) this.playerStunUntil = Math.max(this.playerStunUntil, time + s.stunMs);
@@ -2860,7 +2863,7 @@ export class FateKit {
     const allIn: FateAllIn = {
       owner, activatesAt: time + orbitMs, orbitMs, orbitAngle: startAng,
       x: caster.x + Math.cos(startAng) * 100, y: caster.y + Math.sin(startAng) * 100,
-      radius: 50, wager, hpStake, cards: cards.length, cocky,
+      radius: splashOf(caster, 50), wager, hpStake, cards: cards.length, cocky,
     };
     if (owner === 'player') this.playerAllIn = allIn; else this.npcAllIn = allIn;
     // Putting the bet on the table: every wagered card is pitched onto the wheel, then the ante
@@ -3108,7 +3111,7 @@ export class FateKit {
   private castPulse(owner: 'player' | 'npc', dmg: number, ep: boolean): void {
     const caster = owner === 'player' ? this.arena.player : this.arena.npc;
     const scene = this.arena.scene;
-    const radius = 130;
+    const radius = splashOf(caster, 130);
     const kbMult = ep ? 2 : 1; // R+ "Pulse: 2× knockback"
     for (const target of this.opponentsOf(owner)) {
       if (!target.active || target.hp <= 0) continue;
@@ -3166,7 +3169,7 @@ export class FateKit {
 
   private explodeSnowball(s: FateSnowball, primary: Fighter | null): void {
     const scene = this.arena.scene;
-    const radius = 200;
+    const radius = splashOf(this.casterOf(s.owner), 200);
     if (primary && primary.active && primary.hp > 0) {
       primary.takeDamage(s.dmg);
       this.creditCardDamage(s.ledgerId, s.dmg);

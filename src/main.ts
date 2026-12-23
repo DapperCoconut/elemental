@@ -6,7 +6,8 @@ import { ShopScene } from './scenes/ShopScene';
 import { LabScene } from './scenes/LabScene';
 import { ArenaScene } from './scenes/ArenaScene';
 import { GameOverScene } from './scenes/GameOverScene';
-import { GauntletSelectScene } from './scenes/GauntletSelectScene';
+import { LegendsScene } from './scenes/LegendsScene';
+import { LegendsMapScene } from './scenes/LegendsMapScene';
 import { GauntletIntermediaryScene } from './scenes/GauntletIntermediaryScene';
 import { PauseMenuScene } from './scenes/PauseMenuScene';
 import { CampaignSlotSelectScene } from './scenes/CampaignSlotSelectScene';
@@ -21,10 +22,10 @@ import { IslesJoinScene } from './isles/scenes/IslesJoinScene';
 import { IsleWorldScene } from './isles/world/IsleWorldScene';
 import { IslesResultScene } from './isles/scenes/IslesResultScene';
 import { IslesInventoryScene } from './isles/scenes/IslesInventoryScene';
+import { CrestScene } from './scenes/CrestScene';
 import { IslesGeneScene } from './isles/scenes/IslesGeneScene';
 import { IslesMapScene } from './isles/scenes/IslesMapScene';
 import { IslesCutsceneScene } from './isles/scenes/IslesCutsceneScene';
-import { GauntletElementSelectScene } from './scenes/GauntletElementSelectScene';
 import { InventoryScene } from './scenes/InventoryScene';
 import { VaultScene } from './scenes/VaultScene';
 import { OnlineLobbyScene } from './scenes/OnlineLobbyScene';
@@ -40,11 +41,20 @@ import { RankedScene } from './scenes/RankedScene';
 import { RankedBanScene } from './scenes/RankedBanScene';
 import { RankedSelectScene } from './scenes/RankedSelectScene';
 import { RankedIntermissionScene } from './scenes/RankedIntermissionScene';
+import { QuestScene } from './scenes/QuestScene';
+import { QuestLogScene } from './scenes/QuestLogScene';
+import { installQuestHotkey } from './quests/QuestHotkey';
+import { HubScene } from './scenes/HubScene';
+import { HubUiScene } from './scenes/HubUiScene';
+import { HubPickScene } from './scenes/HubPickScene';
+import { EncounterScene } from './scenes/EncounterScene';
 import { installFastGraphics } from './render/FastGraphics';
+import { installSceneWipe } from './ui/SceneWipe';
 import { installSuperSampling, maskLogicalSize, LOGICAL_WIDTH, LOGICAL_HEIGHT, RENDER_SCALE } from './render/SuperSample';
 
 installSuperSampling();
 installFastGraphics();
+installSceneWipe();
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
@@ -62,11 +72,12 @@ const config: Phaser.Types.Core.GameConfig = {
       debug: false,
     },
   },
-  scene: [BootScene, TitleScene, MenuScene, ShopScene, LabScene, ArenaScene, GameOverScene, GauntletSelectScene, GauntletIntermediaryScene, PauseMenuScene, CampaignSlotSelectScene, CampaignWorldMapScene, CampaignWorldScene, CampaignFightMenuScene, CampaignShopScene, CampaignPortalScene, CampaignElementSelectScene, GauntletElementSelectScene, InventoryScene, VaultScene, OnlineLobbyScene, AchievementsScene, DisgracedLabScene, QuantumLabScene, AudioSettingsScene, DialogueScene, StrongholdSetupScene, StrongholdScene, StrongholdJournalScene, RankedScene, RankedBanScene, RankedSelectScene, RankedIntermissionScene, IslesSlotScene, IslesJoinScene, IsleWorldScene, IslesResultScene, IslesInventoryScene, IslesGeneScene, IslesMapScene, IslesCutsceneScene],
+  scene: [BootScene, TitleScene, MenuScene, ShopScene, LabScene, ArenaScene, GameOverScene, LegendsScene, LegendsMapScene, GauntletIntermediaryScene, PauseMenuScene, CampaignSlotSelectScene, CampaignWorldMapScene, CampaignWorldScene, CampaignFightMenuScene, CampaignShopScene, CampaignPortalScene, CampaignElementSelectScene, InventoryScene, VaultScene, OnlineLobbyScene, AchievementsScene, DisgracedLabScene, QuantumLabScene, AudioSettingsScene, DialogueScene, StrongholdSetupScene, StrongholdScene, StrongholdJournalScene, RankedScene, RankedBanScene, RankedSelectScene, RankedIntermissionScene, EncounterScene, IslesSlotScene, IslesJoinScene, IsleWorldScene, IslesResultScene, IslesInventoryScene, IslesGeneScene, IslesMapScene, IslesCutsceneScene, CrestScene, HubScene, HubUiScene, HubPickScene, QuestScene, QuestLogScene],
 };
 
 const game = new Phaser.Game(config);
 maskLogicalSize(game.scale);
+installQuestHotkey(game);
 
 // Audio boots before the first scene so saved volumes are in place, but the
 // browser will not actually start playback until the player's first click or

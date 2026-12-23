@@ -217,13 +217,13 @@ export const SLOUGH_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-slough-milking-cup', name: 'Horn Milking Cup', emoji: '🥛', kind: 'charm', isle: 'slime', sell: 260,
+    id: 'charm-slough-milking-cup', name: 'Horn Milking Cup', emoji: '🥛', kind: 'item', isle: 'slime', sell: 260,
     flavor: 'Off the racks in the Milking Sheds. Forty years of venom have stained it green to the rim, and it will not wash out.',
     script: 'charm-slough-milking-cup',
     scriptText: ['Each hit you take drips a drop into the cup (max 4). Cast your F: the foe within 320px takes 5 per drop.'],
   },
   {
-    id: 'charm-slough-cast-skin', name: 'Scrap of Cast Skin', emoji: '🐍', kind: 'charm', isle: 'slime', sell: 290,
+    id: 'charm-slough-cast-skin', name: 'Scrap of Cast Skin', emoji: '🐍', kind: 'item', isle: 'slime', sell: 290,
     flavor: 'Torn off one of the old skins in the Moulting Hollow. It is papery, and faintly warm, and it moves when you are not looking.',
     script: 'charm-slough-cast-skin', effect: { dodgeChance: 0.03 },
     scriptText: ['Stand still 0.8s to loosen. The next hit is healed back (max 15) and you slip 70px away; the empty skin bites (9) 2s later.'],

@@ -1,6 +1,7 @@
 // The CastContexts every ability's cast() receives — one per caster kind — split out of ArenaScene.
 
 import Phaser from 'phaser';
+import { splashOf } from '../../entities/Fighter';
 import { NpcOpponent } from '../../entities/NpcOpponent';
 import { CastContext } from '../../elements/Ability';
 import { SubterfugeKit } from '../../elements/kits/SubterfugeKit';
@@ -25,6 +26,7 @@ export function buildPlayerCastContext(arena: ArenaScene, targetX: number, targe
     waterColor: (base) => arena.skinsKit.waterColor('player', base),
     lifeColor: (base) => arena.skinsKit.lifeColor('player', base),
     airColor: (base) => arena.skinsKit.airColor('player', base),
+    splash: (radius) => splashOf(arena.player, radius),
     dealAoeDamage: (cx, cy, radius, damage) => {
       for (const t of arena.reachableEnemies) {
         if (!t.active || t.hp <= 0) continue;
@@ -40,6 +42,7 @@ export function buildPlayerCastContext(arena: ArenaScene, targetX: number, targe
     fireAimJitter: () => arena.fireKit.castAimJitter('player'),
     fireBoozeTrail: (x0, y0, x1, y1) => arena.fireKit.layBoozeTrail('player', x0, y0, x1, y1),
     fireIgniteBooze: (x, y, r) => arena.fireKit.igniteBooze('player', x, y, r),
+    fireBurnGround: (x, y, r) => arena.fireKit.leaveBurningGround('player', x, y, r),
     fireMeltPuff: (x, y) => arena.fireKit.doMeltPuff('player', x, y),
     fireLobPressureBomb: (x, y, damage) => arena.fireKit.lobPressureBomb(x, y, damage, 'player'),
     dashCaster: (vx, vy) => {
@@ -74,8 +77,8 @@ export function buildPlayerCastContext(arena: ArenaScene, targetX: number, targe
     },
     spawnPlant: (x, y) => arena.lifeKit.createPlant(x, y, 'player'),
     growPlants: () => arena.lifeKit.doFertilize('player'),
-    thornPlants: () => arena.lifeKit.doRootShield('player', targetX, targetY),
-    startThornDrag: () => arena.lifeKit.doThrive(),
+    thornPlants: () => arena.lifeKit.doVineSwing('player', targetX, targetY),
+    startThornDrag: () => arena.lifeKit.doThrive('player'),
     airPierce: (x, y) => arena.airKit.doPierce('player', x, y),
     airKnock: (x, y) => arena.airKit.doKnock('player', x, y),
     airCloudCover: () => arena.airKit.doCloudCover('player'),
@@ -116,19 +119,14 @@ export function buildPlayerCastContext(arena: ArenaScene, targetX: number, targe
     launchDrone: (_x, _y) => { /* oil kit handles via handleInput */ },
     placeFirewall: (_x, _y) => { /* oil kit handles via handleInput */ },
     startOverdrive: (_x, _y) => { /* oil kit handles via handleInput */ },
-    throwCaltrop: (x, y) => arena.shadowKit.doThrowCaltrop(x, y, true),
-    shadowGrimGloom: () => arena.shadowKit.doGrimGloom('player'),
     waterBubbleBarrage: () => arena.waterKit.doBubbleBarrage('player', targetX, targetY),
-    activateTentacle: (x, y) => arena.shadowKit.doActivateTentacle(x, y, true),
-    placeSnapTrap: () => arena.shadowKit.doPlaceSnapTrap(true),
-    summonTentacleWall: (x, y) => arena.shadowKit.doSummonTentacleWall(x, y, true),
-    startBlackHole: (x, y) => arena.shadowKit.doStartBlackHole(x, y),
+    waterTideRun: () => arena.waterKit.doTideRun('player', targetX, targetY),
     // Ice
-    fireIceSpike: (tx, ty) => arena.iceKit.doFireIceSpike(tx, ty),
-    fireFrostBlast: (tx, ty) => arena.iceKit.doFireFrostBlast(tx, ty),
-    toggleBlockUp: () => arena.iceKit.doToggleBlockUp(),
-    startSkate: () => arena.iceKit.doStartSkate(),
-    fireFrozenSolid: (tx, ty) => arena.iceKit.doFireFrozenSolid(tx, ty),
+    fireIceSpike: (tx, ty) => arena.iceKit.doFireIceSpike('player', tx, ty),
+    fireFrostBlast: (tx, ty) => arena.iceKit.doFireFrostBlast('player', tx, ty),
+    toggleCrackshot: () => arena.iceKit.doToggleCrackshot('player'),
+    firePiton: (tx, ty) => arena.iceKit.doFirePiton('player', tx, ty),
+    fireFrozenSolid: (tx, ty) => arena.iceKit.doFireFrozenSolid('player', tx, ty),
     // Growth
     fireGrowthClick: (tx, ty) => { arena.growthKit.doBacterium(tx, ty, 'player'); },
     growthToggleEvolve: () => { arena.growthKit.doToggleEvolve('player'); },
@@ -166,12 +164,6 @@ export function buildPlayerCastContext(arena: ArenaScene, targetX: number, targe
     huntGiveIn: () => arena.huntKit.doGiveIn('player'),
     // Time
     // Gravity
-    gravitySlash: (x1, y1, x2, y2) => arena.gravityKit.doGravitySlash(x1, y1, x2, y2, 'player'),
-    gravityMeteorShadow: (x, y) => arena.gravityKit.doMeteorShadow(x, y, 'player', false),
-    gravityMeteorRainNpcBurst: (tx, ty) => arena.gravityKit.doMeteorRainNpcBurst(tx, ty, 'player'),
-    gravitySpaceSlam: () => arena.gravityKit.doSpaceSlam('player'),
-    gravityGravBombSnap: (x, y) => arena.gravityKit.doGravBombSnap(x, y, 'player'),
-    gravityLunarLanding: () => arena.gravityKit.doLunarLanding('player'),
     // Legacy sand no-ops (keep for compiler compatibility)
     sandFlintlock: () => {},
     sandBlindingSand: () => {},
@@ -179,17 +171,6 @@ export function buildPlayerCastContext(arena: ArenaScene, targetX: number, targe
     sandMirage: () => {},
     sandActivateGlass: () => {},
     // Creation
-    creationDaggerSpray: (tx, ty, count) => {
-      arena.creationKit.spawnDaggers(arena.player.x, arena.player.y, tx, ty, count, 'player');
-    },
-    creationBolt: (tx, ty, tier) => {
-      arena.creationKit.spawnBolt(arena.player.x, arena.player.y, tx, ty, tier, 'player');
-    },
-    creationWrench: (tx, ty) => {
-      arena.creationKit.spawnWrench(arena.player.x, arena.player.y, tx, ty, 'player');
-    },
-    creationBlock: (x, y, w, h) => { arena.creationKit.spawnBlocker(x, y, w, h, 'player'); },
-    creationSelfDestruct: () => arena.creationKit.selfDestruct('player'),
     // Fate
     fateThrowCard: (tx, ty) => arena.fateKit.doThrowCard(tx, ty, 'player'),
     fateSideShuffle: () => arena.fateKit.doSideShuffle('player'),
@@ -266,11 +247,6 @@ export function buildPlayerCastContext(arena: ArenaScene, targetX: number, targe
     dreamPillowFight: (tx, ty) => arena.dreamKit.doPillowFight('player', tx, ty),
     dreamSleepTight: (tx, ty) => arena.dreamKit.doSleepTight('player', tx, ty),
     dreamNightmare: (tx, ty) => arena.dreamKit.doNightmare('player', tx, ty),
-    waxStingerStrikes: (tx, ty) => arena.waxKit.doStingerStrikes('player', tx, ty),
-    waxSwarm: (tx, ty) => arena.waxKit.doSwarm('player', tx, ty),
-    waxCandleMount: (tx, ty) => arena.waxKit.doCandleMount('player', tx, ty),
-    waxHiveHearth: (tx, ty) => arena.waxKit.doHiveHearth('player', tx, ty),
-    waxStickyBombs: (tx, ty) => arena.waxKit.doStickyBombs('player', tx, ty),
     claySlam: () => arena.clayKit.doSlam('player'),
     clayRupture: () => arena.clayKit.doRupture('player'),
     clayClot: () => arena.clayKit.doClot('player'),
@@ -357,11 +333,6 @@ export function buildPlayerCastContext(arena: ArenaScene, targetX: number, targe
     bindRitual: () => arena.bindKit.doRitual('player'),
     // Slime
     // Wood (id `gluttony`)
-    woodCarverang: (tx, ty) => arena.gluttonyKit.doCarverang('player', tx, ty),
-    woodOakbrew: () => arena.gluttonyKit.doOakbrew('player'),
-    woodCommensalism: (tx, ty) => arena.gluttonyKit.doCommensalism('player', tx, ty),
-    woodDigest: () => arena.gluttonyKit.doDigest('player'),
-    woodFinalHarvest: (tx, ty) => arena.gluttonyKit.doFinalHarvest('player', tx, ty),
     pressurePunch: (tx, ty) => arena.pressureKit.doPunch('player', tx, ty),
     pressureSlam: (tx, ty) => arena.pressureKit.doSlam('player', tx, ty),
     pressurePoint: (tx, ty) => arena.pressureKit.doPoint('player', tx, ty),
@@ -397,11 +368,6 @@ export function buildPlayerCastContext(arena: ArenaScene, targetX: number, targe
     paperShuriken: (tx, ty) => arena.paperKit.doShuriken('player', tx, ty),
     paperMache: () => arena.paperKit.doMache('player'),
     paperClimax: (tx, ty) => arena.paperKit.doClimax('player', tx, ty),
-    depthsPiranha: (tx, ty) => arena.depthsKit.doPiranha('player', tx, ty),
-    depthsLungfish: (tx, ty) => arena.depthsKit.doLungfish('player', tx, ty),
-    depthsEutrophication: () => arena.depthsKit.doEutrophication('player'),
-    depthsAngler: (tx, ty) => arena.depthsKit.doAngler('player', tx, ty),
-    depthsMegalodon: (tx, ty) => arena.depthsKit.doMegalodon('player', tx, ty),
     passionSermon: (tx, ty) => arena.passionKit.doSermon('player', tx, ty),
     passionHolyWater: (tx, ty) => arena.passionKit.doHolyWater('player', tx, ty),
     passionGrenade: (tx, ty) => arena.passionKit.doGrenade('player', tx, ty),
@@ -413,6 +379,7 @@ export function buildPlayerCastContext(arena: ArenaScene, targetX: number, targe
     emotionEuphoria: () => arena.emotionKit.doEuphoria('player', targetX, targetY),
     emotionNationalism: () => arena.emotionKit.doNationalism('player'),
     hasPerk: (perkId) => arena.hasPerk('player', perkId),
+    hasFocus: (id) => arena.focusKit.has('player', id),
   };
 }
 
@@ -433,6 +400,7 @@ export function buildNpcCastContext(arena: ArenaScene, targetX: number, targetY:
     waterColor: (base) => arena.skinsKit.waterColor('npc', base),
     lifeColor: (base) => arena.skinsKit.lifeColor('npc', base),
     airColor: (base) => arena.skinsKit.airColor('npc', base),
+    splash: (radius) => splashOf(arena.npc, radius),
     dealAoeDamage: (cx, cy, radius, damage) => {
       if (Phaser.Math.Distance.Between(cx, cy, arena.player.x, arena.player.y) <= radius) {
         arena.player.takeDamage(damage);
@@ -448,6 +416,7 @@ export function buildNpcCastContext(arena: ArenaScene, targetX: number, targetY:
     fireAimJitter: () => arena.fireKit.castAimJitter('npc'),
     fireBoozeTrail: (x0, y0, x1, y1) => arena.fireKit.layBoozeTrail('npc', x0, y0, x1, y1),
     fireIgniteBooze: (x, y, r) => arena.fireKit.igniteBooze('npc', x, y, r),
+    fireBurnGround: (x, y, r) => arena.fireKit.leaveBurningGround('npc', x, y, r),
     fireMeltPuff: (x, y) => arena.fireKit.doMeltPuff('npc', x, y),
     fireLobPressureBomb: (x, y, damage) => arena.fireKit.lobPressureBomb(x, y, damage, 'npc'),
     dashCaster: (vx, vy) => {
@@ -469,8 +438,8 @@ export function buildNpcCastContext(arena: ArenaScene, targetX: number, targetY:
     spawnPainRain: () => arena.createPainRain('npc', 200),
     spawnPlant: (x, y) => arena.lifeKit.createPlant(x, y, 'npc'),
     growPlants: () => arena.lifeKit.doFertilize('npc'),
-    thornPlants: () => arena.lifeKit.doRootShield('npc', targetX, targetY),
-    startThornDrag: () => { /* state set in NPC cast reaction */ },
+    thornPlants: () => arena.lifeKit.doVineSwing('npc', targetX, targetY),
+    startThornDrag: () => arena.lifeKit.doThrive('npc'),
     airPierce: (x, y) => arena.airKit.doPierce('npc', x, y),
     airKnock: (x, y) => arena.airKit.doKnock('npc', x, y),
     airCloudCover: () => arena.airKit.doCloudCover('npc'),
@@ -499,23 +468,18 @@ export function buildNpcCastContext(arena: ArenaScene, targetX: number, targetY:
     commandDrones: (x, y) => arena.oilKit.doNpcCommandDrones(x, y),
     oilArmLaser: (x, y) => arena.oilKit.doNpcArmLaser(x, y),
     launchDrone: (x, y) => arena.oilKit.doNpcLaunchDrone(x, y),
-    // The AI never picks these two, but an online opponent can — replay them so the
-    // wall and the overdrive rig show up on this sim too.
-    placeFirewall: (x, y) => arena.oilKit.doPlaceFirewallNpc(x, y),
+    // The bot throws the Shredder; an online opponent's F replays through here too.
+    // (The AI never picks Overdrive, but an online opponent can.)
+    placeFirewall: (x, y) => arena.oilKit.doNpcShredder(x, y),
     startOverdrive: (x, y) => arena.oilKit.doStartOverdrive(x, y, 'npc'),
-    throwCaltrop: (x, y) => arena.shadowKit.doThrowCaltrop(x, y, false),
-    shadowGrimGloom: () => arena.shadowKit.doGrimGloom('npc'),
     waterBubbleBarrage: () => arena.waterKit.doBubbleBarrage('npc', targetX, targetY),
-    activateTentacle: (x, y) => arena.shadowKit.doActivateTentacle(x, y, false),
-    placeSnapTrap: () => arena.shadowKit.doPlaceSnapTrap(false, targetX, targetY),
-    summonTentacleWall: (x, y) => arena.shadowKit.doSummonTentacleWall(x, y, false),
-    startBlackHole: (_x, _y) => { /* NPC does not use black hole */ },
+    waterTideRun: () => arena.waterKit.doTideRun('npc', targetX, targetY),
     // Ice
-    fireIceSpike: (tx, ty) => arena.iceKit.doNpcFireIceSpike(tx, ty),
-    fireFrostBlast: (tx, ty) => arena.iceKit.doNpcFireFrostBlast(tx, ty),
-    toggleBlockUp: () => arena.iceKit.doNpcToggleBlockUp(),
-    startSkate: () => arena.iceKit.doNpcStartSkate(),
-    fireFrozenSolid: (tx, ty) => arena.iceKit.doNpcFireFrozenSolid(tx, ty),
+    fireIceSpike: (tx, ty) => arena.iceKit.doFireIceSpike('npc', tx, ty),
+    fireFrostBlast: (tx, ty) => arena.iceKit.doFireFrostBlast('npc', tx, ty),
+    toggleCrackshot: () => arena.iceKit.doToggleCrackshot('npc'),
+    firePiton: (tx, ty) => arena.iceKit.doFirePiton('npc', tx, ty),
+    fireFrozenSolid: (tx, ty) => arena.iceKit.doFireFrozenSolid('npc', tx, ty),
     // Growth
     fireGrowthClick: (tx, ty) => { arena.growthKit.doBacterium(tx, ty, 'npc'); },
     growthToggleEvolve: () => { arena.growthKit.doToggleEvolve('npc'); },
@@ -556,12 +520,6 @@ export function buildNpcCastContext(arena: ArenaScene, targetX: number, targetY:
     // Silence (NPC)
     // Time (NPC)
     // Gravity (NPC)
-    gravitySlash: (x1, y1, x2, y2) => arena.gravityKit.doGravitySlash(x1, y1, x2, y2, 'npc'),
-    gravityMeteorShadow: (x, y) => arena.gravityKit.doMeteorShadow(x, y, 'npc', false),
-    gravityMeteorRainNpcBurst: (tx, ty) => arena.gravityKit.doMeteorRainNpcBurst(tx, ty, 'npc'),
-    gravitySpaceSlam: () => arena.gravityKit.doSpaceSlam('npc'),
-    gravityGravBombSnap: (x, y) => arena.gravityKit.doGravBombSnap(x, y, 'npc'),
-    gravityLunarLanding: () => arena.gravityKit.doLunarLanding('npc'),
     // Legacy sand no-ops
     sandFlintlock: () => {},
     sandBlindingSand: () => {},
@@ -569,17 +527,6 @@ export function buildNpcCastContext(arena: ArenaScene, targetX: number, targetY:
     sandMirage: () => {},
     sandActivateGlass: () => {},
     // Creation (NPC)
-    creationDaggerSpray: (tx, ty, count) => {
-      arena.creationKit.spawnDaggers(arena.npc.x, arena.npc.y, tx, ty, count, 'npc');
-    },
-    creationBolt: (tx, ty, tier) => {
-      arena.creationKit.spawnBolt(arena.npc.x, arena.npc.y, tx, ty, tier, 'npc');
-    },
-    creationWrench: (tx, ty) => {
-      arena.creationKit.spawnWrench(arena.npc.x, arena.npc.y, tx, ty, 'npc');
-    },
-    creationBlock: (x, y, w, h) => { arena.creationKit.spawnBlocker(x, y, w, h, 'npc'); },
-    creationSelfDestruct: () => arena.creationKit.selfDestruct('npc'),
     // Fate
     fateThrowCard: (tx, ty) => arena.fateKit.doThrowCard(tx, ty, 'npc'),
     fateSideShuffle: () => arena.fateKit.doSideShuffle('npc'),
@@ -656,11 +603,6 @@ export function buildNpcCastContext(arena: ArenaScene, targetX: number, targetY:
     dreamPillowFight: (tx, ty) => arena.dreamKit.doPillowFight('npc', tx, ty),
     dreamSleepTight: (tx, ty) => arena.dreamKit.doSleepTight('npc', tx, ty),
     dreamNightmare: (tx, ty) => arena.dreamKit.doNightmare('npc', tx, ty),
-    waxStingerStrikes: (tx, ty) => arena.waxKit.doStingerStrikes('npc', tx, ty),
-    waxSwarm: (tx, ty) => arena.waxKit.doSwarm('npc', tx, ty),
-    waxCandleMount: (tx, ty) => arena.waxKit.doCandleMount('npc', tx, ty),
-    waxHiveHearth: (tx, ty) => arena.waxKit.doHiveHearth('npc', tx, ty),
-    waxStickyBombs: (tx, ty) => arena.waxKit.doStickyBombs('npc', tx, ty),
     claySlam: () => arena.clayKit.doSlam('npc'),
     clayRupture: () => arena.clayKit.doRupture('npc'),
     clayClot: () => arena.clayKit.doClot('npc'),
@@ -747,11 +689,6 @@ export function buildNpcCastContext(arena: ArenaScene, targetX: number, targetY:
     bindRitual: () => arena.bindKit.doRitual('npc'),
     // Slime
     // Wood (id `gluttony`)
-    woodCarverang: (tx, ty) => arena.gluttonyKit.doCarverang('npc', tx, ty),
-    woodOakbrew: () => arena.gluttonyKit.doOakbrew('npc'),
-    woodCommensalism: (tx, ty) => arena.gluttonyKit.doCommensalism('npc', tx, ty),
-    woodDigest: () => arena.gluttonyKit.doDigest('npc'),
-    woodFinalHarvest: (tx, ty) => arena.gluttonyKit.doFinalHarvest('npc', tx, ty),
     pressurePunch: (tx, ty) => arena.pressureKit.doPunch('npc', tx, ty),
     pressureSlam: (tx, ty) => arena.pressureKit.doSlam('npc', tx, ty),
     pressurePoint: (tx, ty) => arena.pressureKit.doPoint('npc', tx, ty),
@@ -787,11 +724,6 @@ export function buildNpcCastContext(arena: ArenaScene, targetX: number, targetY:
     paperShuriken: (tx, ty) => arena.paperKit.doShuriken('npc', tx, ty),
     paperMache: () => arena.paperKit.doMache('npc'),
     paperClimax: (tx, ty) => arena.paperKit.doClimax('npc', tx, ty),
-    depthsPiranha: (tx, ty) => arena.depthsKit.doPiranha('npc', tx, ty),
-    depthsLungfish: (tx, ty) => arena.depthsKit.doLungfish('npc', tx, ty),
-    depthsEutrophication: () => arena.depthsKit.doEutrophication('npc'),
-    depthsAngler: (tx, ty) => arena.depthsKit.doAngler('npc', tx, ty),
-    depthsMegalodon: (tx, ty) => arena.depthsKit.doMegalodon('npc', tx, ty),
     passionSermon: (tx, ty) => arena.passionKit.doSermon('npc', tx, ty),
     passionHolyWater: (tx, ty) => arena.passionKit.doHolyWater('npc', tx, ty),
     passionGrenade: (tx, ty) => arena.passionKit.doGrenade('npc', tx, ty),
@@ -803,6 +735,7 @@ export function buildNpcCastContext(arena: ArenaScene, targetX: number, targetY:
     emotionEuphoria: () => arena.emotionKit.doEuphoria('npc', targetX, targetY),
     emotionNationalism: () => arena.emotionKit.doNationalism('npc'),
     hasPerk: (perkId) => arena.hasPerk('npc', perkId),
+    hasFocus: (id) => arena.focusKit.has('npc', id),
   };
 }
 
@@ -821,6 +754,7 @@ export function buildRaidCastContext(arena: ArenaScene, raidNpc: NpcOpponent, pr
     lifeColor: (base) => base,
     airColor: (base) => base,
 
+    splash: (radius) => splashOf(raidNpc, radius),
     dealAoeDamage: (cx, cy, radius, damage) => {
       if (Phaser.Math.Distance.Between(cx, cy, arena.player.x, arena.player.y) <= radius) {
         arena.player.takeDamage(damage);
@@ -867,15 +801,10 @@ export function buildRaidCastContext(arena: ArenaScene, raidNpc: NpcOpponent, pr
     launchDrone: () => {},
     placeFirewall: () => {},
     startOverdrive: () => {},
-    throwCaltrop: () => {},
-    activateTentacle: () => {},
-    placeSnapTrap: () => {},
-    summonTentacleWall: () => {},
-    startBlackHole: () => {},
     fireIceSpike: () => {},
     fireFrostBlast: () => {},
-    toggleBlockUp: () => {},
-    startSkate: () => {},
+    toggleCrackshot: () => {},
+    firePiton: () => {},
     fireFrozenSolid: () => {},
     fireGrowthClick: () => {},
     growthToggleEvolve: () => {},
@@ -913,17 +842,6 @@ export function buildRaidCastContext(arena: ArenaScene, raidNpc: NpcOpponent, pr
     sandToggleTornado: () => {},
     sandMirage: () => {},
     sandActivateGlass: () => {},
-    gravitySlash: () => {},
-    gravityMeteorShadow: () => {},
-    gravityMeteorRainNpcBurst: () => {},
-    gravitySpaceSlam: () => {},
-    gravityGravBombSnap: () => {},
-    gravityLunarLanding: () => {},
-    creationDaggerSpray: () => {},
-    creationBolt: () => {},
-    creationWrench: () => {},
-    creationBlock: () => {},
-    creationSelfDestruct: () => false,
     // Fate (raid stubs)
     fateThrowCard: () => {},
     fateSideShuffle: () => {},
@@ -992,11 +910,6 @@ export function buildRaidCastContext(arena: ArenaScene, raidNpc: NpcOpponent, pr
     dreamPillowFight: () => {},
     dreamSleepTight: () => {},
     dreamNightmare: () => {},
-    waxStingerStrikes: () => {},
-    waxSwarm: () => {},
-    waxCandleMount: () => {},
-    waxHiveHearth: () => {},
-    waxStickyBombs: () => {},
     claySlam: () => {},
     clayRupture: () => {},
     clayClot: () => {},
@@ -1085,11 +998,6 @@ export function buildRaidCastContext(arena: ArenaScene, raidNpc: NpcOpponent, pr
     bindEyes: () => {},
     bindSiphon: () => {},
     bindRitual: () => {},
-    woodCarverang: () => {},
-    woodOakbrew: () => {},
-    woodCommensalism: () => {},
-    woodDigest: () => {},
-    woodFinalHarvest: () => {},
     pressurePunch: () => {},
     pressureSlam: () => {},
     pressurePoint: () => {},
@@ -1120,11 +1028,6 @@ export function buildRaidCastContext(arena: ArenaScene, raidNpc: NpcOpponent, pr
     acidBomb: () => {},
     acidBurrow: () => {},
     acidApocalypse: () => {},
-    depthsPiranha: () => {},
-    depthsLungfish: () => {},
-    depthsEutrophication: () => {},
-    depthsAngler: () => {},
-    depthsMegalodon: () => {},
     passionSermon: () => {},
     passionHolyWater: () => {},
     passionGrenade: () => {},
@@ -1136,5 +1039,6 @@ export function buildRaidCastContext(arena: ArenaScene, raidNpc: NpcOpponent, pr
     emotionEuphoria: () => {},
     emotionNationalism: () => {},
     hasPerk: () => false,
+    hasFocus: () => false,
   };
 }

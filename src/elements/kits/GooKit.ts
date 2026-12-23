@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter, DamageOpts } from '../../entities/Fighter';
+import { Fighter, DamageOpts, splashOf } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
@@ -592,6 +592,7 @@ export class GooKit implements KitModule {
 
   private burn(owner: Owner, t: Fighter, dps: number, ms: number): void {
     if (!this.simulates(owner)) return;
+    ms = Math.round(ms * t.statusDurMult);
     const v = this.victim(t);
     if (v.burn && v.burn.dps > dps && v.burn.until > this.now + ms) return;
     v.burn = { dps: Math.max(dps, v.burn?.dps ?? 0), until: this.now + ms, by: owner, acc: v.burn?.acc ?? 0 };
@@ -616,6 +617,7 @@ export class GooKit implements KitModule {
   isSlowed(f: Fighter): boolean { return this.slowOf(f) > 0.01; }
 
   private slamAt(owner: Owner, x: number, y: number, r: number, dmg: number, mut: SlimeMut | null): void {
+    r = splashOf(this.fighter(owner), r);
     this.addFx(owner, 'slam', x, y, r, GOO.slammy, mut === 'frosty', mut === 'fiery');
     this.sfx(owner, 'stone-slam', x, 1.3, 0.55);
     this.sfx(owner, 'slime-splat', x, 0.8, 0.45);
@@ -640,6 +642,7 @@ export class GooKit implements KitModule {
 
   private addPuddle(owner: Owner, x: number, y: number, r: number, slow: number, ms: number, burn: number, frost: boolean, base: number = GOO.lime): void {
     const s = this.side(owner);
+    r = splashOf(this.fighter(owner), r);
     s.puddles.push({ x, y, r, slow, born: this.now, until: this.now + ms, burn, frost, seed: Math.random() * 10, base });
     if (s.puddles.length > 140) s.puddles.shift();
   }
@@ -1096,16 +1099,17 @@ export class GooKit implements KitModule {
     const f = this.fighter(owner);
     const now = this.now;
     if (sh.kind === 'slammy' && now >= sh.nextSlam) {
-      const t = this.nearest(owner, f.x, f.y, SHIELD_SLAM_R);
+      const slamR = splashOf(f, SHIELD_SLAM_R);
+      const t = this.nearest(owner, f.x, f.y, slamR);
       if (t) {
         sh.nextSlam = now + SHIELD_SLAM_MS;
         const x = (f.x + t.x) / 2;
         const y = (f.y + t.y) / 2;
-        this.addFx(owner, 'slam', x, y, 55, GOO.slammy, sh.mut === 'frosty', sh.mut === 'fiery');
+        this.addFx(owner, 'slam', x, y, splashOf(f, 55), GOO.slammy, sh.mut === 'frosty', sh.mut === 'fiery');
         this.sfx(owner, 'stone-slam', x, 1.2, 0.55);
         if (this.simulates(owner)) {
           for (const v of this.targetsOf(owner)) {
-            if (Math.hypot(v.x - f.x, v.y - f.y) > SHIELD_SLAM_R + this.bodyR(v)) continue;
+            if (Math.hypot(v.x - f.x, v.y - f.y) > slamR + this.bodyR(v)) continue;
             this.slimeHit(owner, v, SHIELD_SLAM_DMG, sh.mut);
             this.hold(v, SHIELD_SLAM_STUN);
             if (v === this.api.npc) this.relay(owner, `goox-st:${SHIELD_SLAM_STUN}`);
@@ -1321,7 +1325,7 @@ export class GooKit implements KitModule {
             b.acc += dt * 1000;
             while (b.acc >= BURN_TICK_MS) {
               b.acc -= BURN_TICK_MS;
-              this.hit(b.by, f, b.dps * (BURN_TICK_MS / 1000));
+              this.hit(b.by, f, b.dps * (BURN_TICK_MS / 1000), { dot: true });
             }
           }
         }

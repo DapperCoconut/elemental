@@ -84,7 +84,7 @@ const uncorked: ItemScriptFactory = (ctx) => {
 
 export const AIR_ITEMS: IsleItemDef[] = [
   {
-    id: RELIC_AIR, name: 'The Uncorked Breath', emoji: '🫙', kind: 'charm', isle: 'pinnacle',
+    id: RELIC_AIR, name: 'The Uncorked Breath', emoji: '🫙', kind: 'item', isle: 'pinnacle',
     flavor: 'The last bottle off the Breath-Meter\'s rack. Somebody\'s breath is still in it. The debt-tag has been torn off.',
     script: RELIC_AIR,
     scriptText: [

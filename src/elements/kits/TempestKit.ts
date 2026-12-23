@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import type { ProjectileRegistry, RegisteredProjectile } from '../../combat/ProjectileRegistry';
@@ -930,7 +930,7 @@ export class TempestKit {
     const heralded = s.heralded;
     s.heralded = false;
     const k = Phaser.Math.Clamp(speed / LAND_SPEED_FULL, 0, 1);
-    const r = LAND_R_MIN + LAND_R_SPAN * k;
+    const r = splashOf(f, LAND_R_MIN + LAND_R_SPAN * k);
     const dmg = Math.round(LAND_DAMAGE_MIN + LAND_DAMAGE_SPAN * k);
     this.fx(owner).landing(f.x, f.y, r, k);
     this.api.scene.cameras.main.shake(80 + k * 200, 0.002 + k * 0.006);
@@ -951,7 +951,7 @@ export class TempestKit {
       if (grab && t === grab.victim && !this.alive(t) && owner === 'player') this.api.recordMasteryStat('slamKills', 1);
       const a = d > 1 ? Math.atan2(t.y - f.y, t.x - f.x) : Math.random() * Math.PI * 2;
       this.shove(owner, t, Math.cos(a) * LAND_SHOVE, Math.sin(a) * LAND_SHOVE, LAND_SHOVE_MS);
-      if (dived && d <= PONG_R) this.startPong(owner, t, a);
+      if (dived && d <= splashOf(f, PONG_R)) this.startPong(owner, t, a);
     }
     if (grab) {
       this.text(owner, f.x, f.y - 90, `☄ FORECAST ${FORECAST_DAMAGE + Math.min(FORECAST_HEIGHT_CAP, Math.round(grab.releaseZ * FORECAST_HEIGHT_DAMAGE))}`, TMP.white);
@@ -1000,23 +1000,24 @@ export class TempestKit {
     const owner = shot.owner;
     const s = this.side(owner);
     const f = this.fighter(owner);
+    const galeR = splashOf(f, GALE_R);
 
     let boost = false;
     let big = false;
     if (this.alive(f) && s.airborne && !s.slam
-        && Phaser.Math.Distance.Between(shot.x, shot.y, f.x, f.y) <= GALE_R + 8) {
+        && Phaser.Math.Distance.Between(shot.x, shot.y, f.x, f.y) <= galeR + 8) {
       boost = true;
       big = !!this.nearWall(shot.x, shot.y, GALE_NEAR_WALL) || (s.vz < 0 && s.z < GALE_NEAR_FLOOR);
       s.vz = Math.max(s.vz, 0) + (big ? GALE_BOOST_BIG : GALE_BOOST) * this.liftMult();
       this.text(owner, f.x, f.y - 76, big ? '⬆⬆ BIG BOOST' : '⬆ BOOST', TMP.white);
     }
-    this.fx(owner).burst(shot.x, shot.y, GALE_R, { boost, big });
+    this.fx(owner).burst(shot.x, shot.y, galeR, { boost, big });
     Sfx.playAt('gust', shot.x, { rate: big ? 0.9 : 1.2, volume: 0.8 });
     this.juggle(owner, shot.x, shot.y);
     if (shot.hail) this.shatterHail(owner, shot.x, shot.y, Math.atan2(shot.vy, shot.vx));
     for (const t of this.foes(owner)) {
       const d = Phaser.Math.Distance.Between(shot.x, shot.y, t.x, t.y);
-      if (d > GALE_R) continue;
+      if (d > galeR) continue;
       t.takeDamage(shot.hail ? HAIL_DAMAGE : GALE_DAMAGE, { aoe: true });
       this.api.spawnHitFlash(t.x, t.y, TMP.white);
       const a = d > 1 ? Math.atan2(t.y - shot.y, t.x - shot.x) : Math.atan2(shot.vy, shot.vx);
@@ -1343,7 +1344,7 @@ export class TempestKit {
         travelled: 0, seed: Math.random() * 999,
       });
     }
-    this.fx(owner).shatter(x, y, GALE_R);
+    this.fx(owner).shatter(x, y, splashOf(this.fighter(owner), GALE_R));
     Sfx.playAt('ice-shatter', x, { rate: 1.15, volume: 0.6 });
   }
 
@@ -1414,7 +1415,7 @@ export class TempestKit {
         const last = st.lastTick.get(t) ?? -Infinity;
         if (this.now - last < STATIC_TICK_MS) continue;
         st.lastTick.set(t, this.now);
-        t.takeDamage(STATIC_DAMAGE);
+        t.takeDamage(STATIC_DAMAGE, { dot: true });
         this.fx(st.owner).staticZap(t.x, t.y);
         Sfx.playAt('zap', t.x, { rate: 1.4, volume: 0.35 });
         this.text(st.owner, t.x, t.y - 40, `⚡ STATIC ${STATIC_DAMAGE}`, TMP.bolt);
@@ -1428,17 +1429,18 @@ export class TempestKit {
       if (this.now < c.nextStrikeAt) continue;
       c.nextStrikeAt += CLOUD_STRIKE_MS;
       const fx = this.fx(c.owner);
-      fx.strike(c.x, c.y, CLOUD_R * 0.45, c.y - CLOUD_LIFT);
-      fx.ring(c.x, c.y, 20, CLOUD_R, 340, TMP.bolt, 2.5, 4);
+      const cloudR = splashOf(this.fighter(c.owner), CLOUD_R);
+      fx.strike(c.x, c.y, cloudR * 0.45, c.y - CLOUD_LIFT);
+      fx.ring(c.x, c.y, 20, cloudR, 340, TMP.bolt, 2.5, 4);
       for (let k = 0; k < 3; k++) {
         const a = Math.random() * Math.PI * 2;
-        const d = CLOUD_R * (0.4 + Math.random() * 0.55);
+        const d = cloudR * (0.4 + Math.random() * 0.55);
         fx.strike(c.x + Math.cos(a) * d, c.y + Math.sin(a) * d * 0.6, 22, c.y - CLOUD_LIFT);
       }
       Sfx.playAt('thunder', c.x, { rate: 1.3, volume: 0.6 });
       for (const t of this.foes(c.owner)) {
-        if (Phaser.Math.Distance.Between(c.x, c.y, t.x, t.y) > CLOUD_R) continue;
-        t.takeDamage(CLOUD_STRIKE_DAMAGE, { aoe: true });
+        if (Phaser.Math.Distance.Between(c.x, c.y, t.x, t.y) > cloudR) continue;
+        t.takeDamage(CLOUD_STRIKE_DAMAGE, { aoe: true, dot: true });
         this.api.spawnHitFlash(t.x, t.y, TMP.bolt);
         this.text(c.owner, t.x, t.y - 40, `⛈ ${CLOUD_STRIKE_DAMAGE}`, TMP.bolt);
       }
@@ -1454,7 +1456,7 @@ export class TempestKit {
         w.nextBolt += WX_BOLT_MS * (0.7 + Math.random() * 0.6);
         const p = this.weatherPoint(w.owner, 30);
         this.bolts.push({ owner: w.owner, x: p.x, y: p.y, at: this.now + WX_BOLT_WARN_MS });
-        this.fx(w.owner).strikeWarn(p.x, p.y, WX_BOLT_R, WX_BOLT_WARN_MS);
+        this.fx(w.owner).strikeWarn(p.x, p.y, splashOf(this.fighter(w.owner), WX_BOLT_R), WX_BOLT_WARN_MS);
       }
       while (this.now >= w.nextHail) {
         w.nextHail += WX_HAIL_MS;
@@ -1480,10 +1482,11 @@ export class TempestKit {
       const bo = this.bolts[i];
       if (this.now < bo.at) continue;
       this.bolts.splice(i, 1);
-      this.fx(bo.owner).strike(bo.x, bo.y, WX_BOLT_R, b.y - 40);
+      const boltR = splashOf(this.fighter(bo.owner), WX_BOLT_R);
+      this.fx(bo.owner).strike(bo.x, bo.y, boltR, b.y - 40);
       Sfx.playAt('thunder', bo.x, { rate: 1.5, volume: 0.45 });
       for (const t of this.foes(bo.owner)) {
-        if (Phaser.Math.Distance.Between(bo.x, bo.y, t.x, t.y) > WX_BOLT_R) continue;
+        if (Phaser.Math.Distance.Between(bo.x, bo.y, t.x, t.y) > boltR) continue;
         t.takeDamage(WX_BOLT_DAMAGE, { aoe: true });
         this.api.spawnHitFlash(t.x, t.y, TMP.bolt);
         this.text(bo.owner, t.x, t.y - 40, `⚡ ${WX_BOLT_DAMAGE}`, TMP.bolt);
@@ -1514,10 +1517,11 @@ export class TempestKit {
     }
     const nowSlowed = new Set<Fighter>();
     for (const pd of this.puddles) {
+      const puddleR = splashOf(this.fighter(pd.owner), PUDDLE_R);
       for (const t of this.foes(pd.owner)) {
         if (t.levitating || t.unstoppable) continue;
-        const dx = (t.x - pd.x) / PUDDLE_R;
-        const dy = (t.y - pd.y) / (PUDDLE_R * 0.625);
+        const dx = (t.x - pd.x) / puddleR;
+        const dy = (t.y - pd.y) / (puddleR * 0.625);
         if (dx * dx + dy * dy <= 1) nowSlowed.add(t);
       }
     }
@@ -1651,9 +1655,10 @@ export class TempestKit {
 
   /** A Gale Burst going off under a body this side threw: it goes higher. */
   private juggle(owner: Owner, x: number, y: number): void {
+    const galeR = splashOf(this.fighter(owner), GALE_R);
     for (const k of this.knocks) {
       if (k.owner !== owner || !this.alive(k.victim)) continue;
-      if (Phaser.Math.Distance.Between(x, y, k.victim.x, k.victim.y) > GALE_R + 8) continue;
+      if (Phaser.Math.Distance.Between(x, y, k.victim.x, k.victim.y) > galeR + 8) continue;
       k.vz = Math.max(k.vz, 0) + KNOCK_BOOST * this.liftMult();
       k.boosts += 1;
       this.text(owner, k.victim.x, k.victim.y - 52, '⬆ JUGGLED', TMP.white);
@@ -1662,7 +1667,7 @@ export class TempestKit {
       const vs = this.side(vo);
       if (vs.knockedBy !== owner || !vs.airborne) continue;
       const v = this.fighter(vo);
-      if (!this.alive(v) || Phaser.Math.Distance.Between(x, y, v.x, v.y) > GALE_R + 8) continue;
+      if (!this.alive(v) || Phaser.Math.Distance.Between(x, y, v.x, v.y) > galeR + 8) continue;
       vs.vz = Math.max(vs.vz, 0) + KNOCK_BOOST * this.liftMult();
       this.text(owner, v.x, v.y - 52, '⬆ JUGGLED', TMP.white);
     }
@@ -1746,7 +1751,7 @@ export class TempestKit {
         const x = Phaser.Math.FloatBetween(b.x + 40, b.right - 40);
         const y = Phaser.Math.FloatBetween(b.y + 60, b.bottom - 40);
         this.bolts.push({ owner, x, y, at: this.now + WX_BOLT_WARN_MS * 1.6 });
-        this.fx(owner).strikeWarn(x, y, WX_BOLT_R, WX_BOLT_WARN_MS * 1.6);
+        this.fx(owner).strikeWarn(x, y, splashOf(this.fighter(owner), WX_BOLT_R), WX_BOLT_WARN_MS * 1.6);
       }
       if (this.now >= s.ambHail) {
         s.ambHail = this.now + AMB_HAIL_MS * (0.5 + Math.random());
@@ -1940,7 +1945,7 @@ export class TempestKit {
     for (const pd of this.puddles) {
       const born = Phaser.Math.Clamp((this.now - pd.bornAt) / 300, 0, 1);
       const fade = Phaser.Math.Clamp((pd.until - this.now) / 600, 0, 1);
-      rainPuddle(g, this.col(pd.owner), pd.x, pd.y, PUDDLE_R * (0.6 + born * 0.4), fade, t, pd.seed);
+      rainPuddle(g, this.col(pd.owner), pd.x, pd.y, splashOf(this.fighter(pd.owner), PUDDLE_R) * (0.6 + born * 0.4), fade, t, pd.seed);
     }
     for (const st of this.statics) {
       const fade = Phaser.Math.Clamp((st.until - this.now) / 700, 0, 1);
@@ -2001,7 +2006,7 @@ export class TempestKit {
       }
       // The point it will go off at: a faint ring at the cursor, so the player can see the fuse.
       g.lineStyle(1.2, this.col(s.owner)(TMP.gust), 0.3);
-      g.strokeCircle(s.tx, s.ty, GALE_R * 0.5);
+      g.strokeCircle(s.tx, s.ty, splashOf(this.fighter(s.owner), GALE_R) * 0.5);
     }
 
     for (const sh of this.shrapnel) {
@@ -2011,7 +2016,7 @@ export class TempestKit {
       const born = Phaser.Math.Clamp((this.now - c.bornAt) / 350, 0, 1);
       const fade = Phaser.Math.Clamp((c.until - this.now) / 500, 0, 1);
       const charge = 1 - Phaser.Math.Clamp((c.nextStrikeAt - this.now) / CLOUD_STRIKE_MS, 0, 1);
-      thunderCloud(g, this.col(c.owner), c.x, c.y, CLOUD_R, CLOUD_LIFT * (0.5 + born * 0.5), born * fade, t, charge, c.seed);
+      thunderCloud(g, this.col(c.owner), c.x, c.y, splashOf(this.fighter(c.owner), CLOUD_R), CLOUD_LIFT * (0.5 + born * 0.5), born * fade, t, charge, c.seed);
     }
     for (const h of this.hail) {
       hailStone(g, this.col(h.owner), h.x, h.y, 6, h.rot, 0.95, h.seed);

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import {
   ArmGesture, PLASMA, PlasmaAura, PlasmaAuraStyle, PlasmaAvatar, PlasmaColorFn, PlasmaFx,
@@ -881,8 +881,8 @@ export class PlasmaKit {
       if (p.tickAccum >= 100) {
         p.tickAccum -= 100;
         const target = p.owner === 'player' ? this.arena.npc : this.arena.player;
-        if (target.active && Phaser.Math.Distance.Between(p.x, p.y, target.x, target.y) < 14) {
-          target.takeDamage(2, { sourceX: p.x, sourceY: p.y });
+        if (target.active && Phaser.Math.Distance.Between(p.x, p.y, target.x, target.y) < splashOf(p.owner === 'player' ? this.arena.player : this.arena.npc, 14)) {
+          target.takeDamage(2, { sourceX: p.x, sourceY: p.y, dot: true });
         }
       }
     }
@@ -919,7 +919,7 @@ export class PlasmaKit {
         PlasmaFx.drawZone(g, this.col(z.owner), z.x, z.y, z.radius, Phaser.Math.Clamp(urgency, 0, 1), t);
       }
       for (const p of this.solarPuddles) {
-        plasmaBead(g, this.col(p.owner), p.x, p.y, 9, t, PLASMA.purple, 0.8, 3);
+        plasmaBead(g, this.col(p.owner), p.x, p.y, splashOf(p.owner === 'player' ? this.arena.player : this.arena.npc, 9), t, PLASMA.purple, 0.8, 3);
       }
     }
 
@@ -1045,7 +1045,7 @@ export class PlasmaKit {
   private doPlasmaClickBlast(tx: number, ty: number, owner: 'player' | 'npc'): void {
     const caster = owner === 'player' ? this.arena.player : this.arena.npc;
     const targets = owner === 'player' ? this.arena.enemies : [this.arena.player];
-    const aoeRadius = 42;
+    const aoeRadius = splashOf(caster, 42);
     const dmg = 4;
     const fx = this.fx(owner);
 
@@ -1109,7 +1109,7 @@ export class PlasmaKit {
   doPlasmaUnstableArena(tx: number, ty: number, owner: 'player' | 'npc'): void {
     const { scene } = this.arena;
     const baseRadius = 80;
-    const radius = (owner === 'player' && this.arena.hasUpgrade('e')) ? Math.round(baseRadius * 1.2) : baseRadius;
+    const radius = splashOf(owner === 'player' ? this.arena.player : this.arena.npc, (owner === 'player' && this.arena.hasUpgrade('e')) ? Math.round(baseRadius * 1.2) : baseRadius);
 
     if (owner === 'player' && this.arena.hasUpgrade('e')) {
       const playerArenas = this.plasmaArenas.filter(a => a.owner === 'player');
@@ -1640,7 +1640,7 @@ export class PlasmaKit {
   private doPlasmaCurrentExplode(orb: PlasmaCurrentOrb): void {
     const cx = (orb.ax + orb.bx) / 2;
     const cy = (orb.ay + orb.by) / 2;
-    const radius = 70;
+    const radius = splashOf(orb.owner === 'player' ? this.arena.player : this.arena.npc, 70);
 
     // The whole current collapsing into its own midpoint.
     this.fx(orb.owner).boom(cx, cy, radius, { color: PLASMA.orchid, bolts: 9, motes: 8 });
@@ -1722,8 +1722,9 @@ export class PlasmaKit {
   // ── Solar helpers ─────────────────────────────────────────────────
 
   private doSolarEndpointExplosion(cx: number, cy: number, owner: 'player' | 'npc'): void {
-    this.fx(owner).boom(cx, cy, 60, { color: PLASMA.orchid, bolts: 8, motes: 8 });
-    this.arena.dealAoeDamage(cx, cy, 60, 15, owner);
+    const r = splashOf(owner === 'player' ? this.arena.player : this.arena.npc, 60);
+    this.fx(owner).boom(cx, cy, r, { color: PLASMA.orchid, bolts: 8, motes: 8 });
+    this.arena.dealAoeDamage(cx, cy, r, 15, owner);
   }
 
   private segmentIntersection(

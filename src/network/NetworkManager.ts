@@ -1,10 +1,12 @@
+import type { JourneyEv, JourneyResult, NetJourneyState } from '../invasion/journey/JourneyTypes';
 import Peer, { DataConnection } from 'peerjs';
+import type { WoodGift } from '../elements/kits/WoodKit';
 import type { InvasionFx, HuskStatus } from '../invasion/InvasionKit';
 import type { NetStatusEntry } from './NetStatusSync';
 import type { IslesMsg } from '../isles/net/IslesMsg';
 
-/** Bump when the wire protocol or gameplay sync changes incompatibly. (61: Savor replaces Slime — `savor-*` relays. 64: Venom rework — new cast ids, `venom-*` status timers, `acid-pick/bomb-hold/cluster` relays. 68: Gas — `pressure-gc/gx/gp` relays, `gas-panic` status timer. 69: Magma rework — new cast ids, the click replays cannons/flintlocks. 70: Astra mass rework — new cast ids, `astra-m/pk/eat/boom/cg/cs/cl/cx/out/zap/aura/doom/wind/drag/snap/parry/kneel` relays. 72: Technology rework — `tech-zip` cast id, NetTechMsg rewritten (`ads/adx/mv/bugs/bugx/zipx/restart/console/cmd`). 73: Gold tycoon rework — `fortune-billiards`/`fortune-rebirth` cast ids, `gold-net:` relays, `ghp` in state. 74: Gas reverted to Pressure — `pressure-gc/gx/gp` relays and `gas-panic` dropped. 75: Snow — `snow-*` cast ids, `snow-pile/ps/pg/cone/ch/bit` relays. 76: Space — `space-slice/constrict/swap/blitz/crumple` cast ids, `spc-cut/boom/rest` relays. 77: Joviality — `jov-*` cast ids, `jvl-got/toss/wish/claim` relays. 78: Leather — `leather-*` cast ids, `lth-w/w0/cr/st/br/ig/lc/ls/yk/sd/tie/rf` relays. 79: Passion — `romance-*` cast ids, `rmc-grab/fl/sw/sim/ans` relays. 80: Stone — `stone-*` cast ids, `stn-cu/hl/dl/dx` relays. 81: Friction — `fric-*` cast ids, `frc-re` relay. 82: Slime (id `goo`) — `goo-*` cast ids, `goox-ord/mut/mk/st/rain/home/shp/sx` relays. 83: Silence (id `mute`) — `mute-*` cast ids, `mte-mk/sl/fc/dt/ex/st/exx` relays. 84: Flint — `flint-*` cast ids, `flt-ht/hx/sb/ts` relays. 85: Laser — `laser-*` cast ids, `lzr-mk` relay. 86: Steel — `steel-*` cast ids, `stl-mg/dx/ps/wr/rk` relays. 87: Authority — `authority-*` cast ids, `ath-sp/ps/dx/st/sl` relays. 88: Gas (id `gas`) — `gas-*` cast ids, `gsx-q/kb/g/r` relays, `gas-haze` status timer. 89: Lead — `lead-*` cast ids, `led-pk/sel/qx` relays. 90: Alcohol — `alcohol-*` cast ids, `alc-d/r/q` relays, `drunk` status numeric. 91: Miracle — `miracle-*` cast ids, `mrc-e2/score/result` relays. 92: Debt — `debt-*` cast ids, `dbt-d/f/hk/kick/rt/blk/ux/qx` relays. 93: Amber — `amber-*` cast ids, `amb-rn/dug/wu/ch/sm/kn` relays, Ponder armour in `dm`. 94: Nature — `nature-*` cast ids, `ntr-kn` relay. 95: Obsidian — `obsidian-*` cast ids, `obs-pw/eye` relays. 96: Spore + Magic. 97: Void — `void-*` cast ids, `vd-s/cl/h/ck/ch` relays. 98: Corrosion — `crx-*` relays, Rusted Bar selection, plates. 99: Eclipse — `ecl-*` cast ids, `ecl-f/sl/sc/mr/cb/mk` relays. 100: Copper — `copper-*` cast ids, `cpr-ln/dx/ps/arc/st/sl` relays. 101: Glass — `glass-*` cast ids, `gls-*` relays, `tmp` in state. 102: Atom — `atom-*` cast ids, `atm-sz` size relay. 103: Mirror — `mir-*` cast ids, `mrx-gh/rv/grab/esc/rlm/scr/cpy/sd` relays. 104: Savor chef rework — new `savor-*` cast ids, `svr-q/st/kn/kp/pz/px/db/kb/cap/ru` relays. 105: Code — `cde-*` cast ids, `cdx-tm/ap/md/ed/cx/mod/ma/fq/kb/sl/uc/tg` relays, `Fighter.abilityOverride` mods. 106: Signal — `sig-*` cast ids, `sgn-ch/ap/q/g/o` relays. 107: Mercury — `mercury-*` cast ids, `mcy-m/r/pd/sb/sbx/rn/e/bd/sp/sh/wl` relays. 108: Immortality — `imm-*` cast ids, `imx-mk/dn/rk/rn/ab/sb` relays. 109: Harvest — `hrv-*` cast ids, `hvx-pl/st/rm/am/fp/sp/el/be/pol/fear/mim/lt/grab/esc/bite` relays.) 110: Economy — `ecn-*` relays. 111: Sugar — `sgr-*` relays. 113: Adrenaline — `adr-*` cast ids, `adx-pp/sp/rt/th/cg/tx/bc/kb/tk/cb/rm/se/dk/dl/hk` relays. 114: Alkaline — `alk-*` cast ids, `alk-s/x/fm/db/ig/ak` relays. 115: Joviality ornament rework — `jvl-next/aim/heal` relays. 116: Laser rework — `laser-field` cast id, `lzr-sw` Splicer relay. 117: Stone Force rework — `stone-lob/form/statue/rend/catacombs` cast ids, `stn-pf/sl/q` relays. 118: Atom revamp — `atom-click/cut/r/f/q` cast ids, `atm-sz/cl/fr/un/eat/spit/ix/rc/tx` relays, `atomArmorMult` in `dm`. 119: Time evolution revamp — `time-strike/bad-time/bubble/anomaly/full-stop` cast ids, `tmx-*` relays (era, bubbles, toxin, arsenal), `timeIncomingMult` in `dm`. 120: Quantum became Splice — `splice-*` cast ids, `spl-sl/z/ct/dv/pk/dp/gf/q` relays, the npc's forms start with `quantum`.) */
-export const NET_PROTOCOL_VERSION = 120;
+/** Bump when the wire protocol or gameplay sync changes incompatibly. (61: Savor replaces Slime — `savor-*` relays. 64: Venom rework — new cast ids, `venom-*` status timers, `acid-pick/bomb-hold/cluster` relays. 68: Gas — `pressure-gc/gx/gp` relays, `gas-panic` status timer. 69: Magma rework — new cast ids, the click replays cannons/flintlocks. 70: Astra mass rework — new cast ids, `astra-m/pk/eat/boom/cg/cs/cl/cx/out/zap/aura/doom/wind/drag/snap/parry/kneel` relays. 72: Technology rework — `tech-zip` cast id, NetTechMsg rewritten (`ads/adx/mv/bugs/bugx/zipx/restart/console/cmd`). 73: Gold tycoon rework — `fortune-billiards`/`fortune-rebirth` cast ids, `gold-net:` relays, `ghp` in state. 74: Gas reverted to Pressure — `pressure-gc/gx/gp` relays and `gas-panic` dropped. 75: Snow — `snow-*` cast ids, `snow-pile/ps/pg/cone/ch/bit` relays. 76: Space — `space-slice/constrict/swap/blitz/crumple` cast ids, `spc-cut/boom/rest` relays. 77: Joviality — `jov-*` cast ids, `jvl-got/toss/wish/claim` relays. 78: Leather — `leather-*` cast ids, `lth-w/w0/cr/st/br/ig/lc/ls/yk/sd/tie/rf` relays. 79: Passion — `romance-*` cast ids, `rmc-grab/fl/sw/sim/ans` relays. 80: Stone — `stone-*` cast ids, `stn-cu/hl/dl/dx` relays. 81: Friction — `fric-*` cast ids, `frc-re` relay. 82: Slime (id `goo`) — `goo-*` cast ids, `goox-ord/mut/mk/st/rain/home/shp/sx` relays. 83: Silence (id `mute`) — `mute-*` cast ids, `mte-mk/sl/fc/dt/ex/st/exx` relays. 84: Flint — `flint-*` cast ids, `flt-ht/hx/sb/ts` relays. 85: Laser — `laser-*` cast ids, `lzr-mk` relay. 86: Steel — `steel-*` cast ids, `stl-mg/dx/ps/wr/rk` relays. 87: Authority — `authority-*` cast ids, `ath-sp/ps/dx/st/sl` relays. 88: Gas (id `gas`) — `gas-*` cast ids, `gsx-q/kb/g/r` relays, `gas-haze` status timer. 89: Lead — `lead-*` cast ids, `led-pk/sel/qx` relays. 90: Alcohol — `alcohol-*` cast ids, `alc-d/r/q` relays, `drunk` status numeric. 91: Miracle — `miracle-*` cast ids, `mrc-e2/score/result` relays. 92: Debt — `debt-*` cast ids, `dbt-d/f/hk/kick/rt/blk/ux/qx` relays. 93: Amber — `amber-*` cast ids, `amb-rn/dug/wu/ch/sm/kn` relays, Ponder armour in `dm`. 94: Nature — `nature-*` cast ids, `ntr-kn` relay. 95: Obsidian — `obsidian-*` cast ids, `obs-pw/eye` relays. 96: Spore + Magic. 97: Void — `void-*` cast ids, `vd-s/cl/h/ck/ch` relays. 98: Corrosion — `crx-*` relays, Rusted Bar selection, plates. 99: Eclipse — `ecl-*` cast ids, `ecl-f/sl/sc/mr/cb/mk` relays. 100: Copper — `copper-*` cast ids, `cpr-ln/dx/ps/arc/st/sl` relays. 101: Glass — `glass-*` cast ids, `gls-*` relays, `tmp` in state. 102: Atom — `atom-*` cast ids, `atm-sz` size relay. 103: Mirror — `mir-*` cast ids, `mrx-gh/rv/grab/esc/rlm/scr/cpy/sd` relays. 104: Savor chef rework — new `savor-*` cast ids, `svr-q/st/kn/kp/pz/px/db/kb/cap/ru` relays. 105: Code — `cde-*` cast ids, `cdx-tm/ap/md/ed/cx/mod/ma/fq/kb/sl/uc/tg` relays, `Fighter.abilityOverride` mods. 106: Signal — `sig-*` cast ids, `sgn-ch/ap/q/g/o` relays. 107: Mercury — `mercury-*` cast ids, `mcy-m/r/pd/sb/sbx/rn/e/bd/sp/sh/wl` relays. 108: Immortality — `imm-*` cast ids, `imx-mk/dn/rk/rn/ab/sb` relays. 109: Harvest — `hrv-*` cast ids, `hvx-pl/st/rm/am/fp/sp/el/be/pol/fear/mim/lt/grab/esc/bite` relays.) 110: Economy — `ecn-*` relays. 111: Sugar — `sgr-*` relays. 113: Adrenaline — `adr-*` cast ids, `adx-pp/sp/rt/th/cg/tx/bc/kb/tk/cb/rm/se/dk/dl/hk` relays. 114: Alkaline — `alk-*` cast ids, `alk-s/x/fm/db/ig/ak` relays. 115: Joviality ornament rework — `jvl-next/aim/heal` relays. 116: Laser rework — `laser-field` cast id, `lzr-sw` Splicer relay. 117: Stone Force rework — `stone-lob/form/statue/rend/catacombs` cast ids, `stn-pf/sl/q` relays. 118: Atom revamp — `atom-click/cut/r/f/q` cast ids, `atm-sz/cl/fr/un/eat/spit/ix/rc/tx` relays, `atomArmorMult` in `dm`. 119: Time evolution revamp — `time-strike/bad-time/bubble/anomaly/full-stop` cast ids, `tmx-*` relays (era, bubbles, toxin, arsenal), `timeIncomingMult` in `dm`. 120: Quantum became Splice — `splice-*` cast ids, `spl-sl/z/ct/dv/pk/dp/gf/q` relays, the npc's forms start with `quantum`. 121: Wood healer revamp — `wood-mend/oakbrew/escape-root/eternal-regrowth/woodland-sprite` cast ids, `wdx-ck/sp/rt/q1/q0/rd` relays, `woodGift` carries a `WoodGift` packet. 122: Gravity revamp — `grav-meteor/crumple/slam/handicap/cataclysm` cast ids, `grv-tn/ms/cp/sd/cm/cg` relays, `gravity-flat` status timer. 124: Shadow remake — `shd-claw/trap/blight/lantern/dark` cast ids, `shd-tk/tx/pl/ls/bs/bd/qb` relays, `shadow-sick` status timer, `hope` now taken as sent. 125: Fear revamp — `fear-scare/creep/cage/panic/haunt` cast ids, `fear-lv/js/pa/fl` (owner → victim) and Haunt's `fear-hs/hd/he/hh` (victim → owner) relays. 126: Creation craft revamp — `crt-rocket/scavenge/enhance/craft/eureka` cast ids, `crt-tree/rk/it/wf` relays, `cog` (cog health) in state. 129: Charms — crests change what a hit is worth on both sides; no new relays. 130: Focuses replaced perks — `focusId` in `sel` and the party. 133: Pain replaced Sugar — `pain-*` cast ids, `pn-p/hd/he/rv/sc/kb/lp/sl/tw/de/am/im/bm/bp` relays, `painIncomingMult` in `dm`.) */
+export const NET_PROTOCOL_VERSION = 133;
 
 /** A co-op room holds the host plus up to three guests. PvP still needs exactly two. */
 export const MAX_PLAYERS = 4;
@@ -12,7 +14,7 @@ export const MAX_PLAYERS = 4;
 /** Lobby selection payload exchanged while both players pick loadouts. */
 export interface NetSelection {
   elementId: string | null;
-  perkId: string | null;
+  focusId: string | null;
   /** Owned upgrade slots for the selected element (replayed by the peer's sim). */
   upgrades: string[];
   /** Mastery ability bound per slot (e.g. { e: 'starfall' }); replayed by the peer's sim. */
@@ -177,6 +179,9 @@ export interface NetMansionState {
   tn?: number;
 }
 
+/** Where an invasion happens. 'city' and 'mansion' are no longer offered in the menus. */
+export type InvasionMapId = 'journey' | 'city' | 'mansion';
+
 /** Host → guest: the City's state inside huskSnap (City co-op only). */
 export interface NetCityState {
   /** The All-Element's health and max. */
@@ -186,7 +191,7 @@ export interface NetCityState {
   ln: number[];
   /** The bots, in party order. */
   b: NetBotState[];
-  /** Drafted mutations, each id prefixed with '*' once starred. */
+  /** Mutation tree nodes the host has drafted. */
   cu: string[];
 }
 
@@ -209,7 +214,7 @@ export type NetMatchMode = 'pvp' | 'invasion';
 /** One player's locked-in loadout, as the host's `start` hands it to everyone. */
 export interface NetPartySel {
   elementId: string;
-  perkId: string | null;
+  focusId: string | null;
   upgrades?: string[];
   masteryBinds?: Record<string, string>;
   masteryOn?: boolean;
@@ -224,13 +229,15 @@ export interface NetPartyMember {
 
 export type NetMsg =
   | { t: 'hello'; version: number }
-  | { t: 'sel'; elementId: string | null; perkId: string | null; upgrades?: string[]; masteryBinds?: Record<string, string>; masteryOn?: boolean; skin?: string | null; bond?: string[] | null; ready: boolean }
-  | { t: 'mode'; mode: NetMatchMode; invasionDifficulty: string; invasionMap?: 'city' | 'mansion'; invasionParty?: number }
+  | { t: 'sel'; elementId: string | null; focusId: string | null; upgrades?: string[]; masteryBinds?: Record<string, string>; masteryOn?: boolean; skin?: string | null; bond?: string[] | null; ready: boolean }
+  | { t: 'mode'; mode: NetMatchMode; invasionDifficulty: string; invasionMap?: InvasionMapId; invasionParty?: number; invasionIsle?: string }
   | {
       t: 'start';
       mode: NetMatchMode;
       invasionDifficulty?: string;
-      invasionMap?: 'city' | 'mansion';
+      invasionMap?: InvasionMapId;
+      /** Which isle's journey. */
+      invasionIsle?: string;
       invasionParty?: number;
       /** Every player in the room, by slot (0 = host). */
       party: NetPartyMember[];
@@ -241,12 +248,11 @@ export type NetMsg =
   // room: the mansion room this player is standing in (invasion co-op only).
   // ghp: Gold's gold health, mirrored the same way as sap.
   // tmp: Glass's tempered health, likewise.
-  // sap: Wood's Sap HP — the owner's sim decides it; the replica shows it and the peer's
-  // Final Harvest counts it.
-  | { t: 'state'; x: number; y: number; vx: number; vy: number; hp: number; maxHp: number; shieldHp: number; shieldCharges: number; downed?: boolean; inv?: boolean; fa?: number; st?: number; dm?: number; fr?: number; dc?: number; room?: number; sap?: number; ghp?: number; tmp?: number }
-  // Co-op, point to point (`sendTo`): a Wood teammate's Oakbrew / Digest landing on us. Health
-  // and Sap HP are ours to change, so the giver's sim sends what it gave and we apply it.
-  | { t: 'woodGift'; sap: number; heal: number; brewMs: number }
+  // sap: Wood's Sap HP — the owner's sim decides it; the replica shows it.
+  | { t: 'state'; x: number; y: number; vx: number; vy: number; hp: number; maxHp: number; shieldHp: number; shieldCharges: number; downed?: boolean; inv?: boolean; fa?: number; st?: number; dm?: number; fr?: number; dc?: number; room?: number; sap?: number; ghp?: number; tmp?: number; cog?: number; /** Splash charms: how much wider their areas are, so ours are drawn as wide. */ spr?: number }
+  // Co-op, point to point (`sendTo`): a Wood teammate's heal, sap, buff, swap or blessing landing on
+  // us. Our body is ours to change, so the giver's sim sends the packet and we apply it (WoodKit).
+  | { t: 'woodGift'; g: WoodGift }
   | { t: 'cast'; id: string; tx: number; ty: number }
   // ── Room plumbing (NetworkManager-internal; never reaches a handler) ──
   // Host → guest: the slots now in the room, and which one is yours.
@@ -272,7 +278,10 @@ export type NetMsg =
   | { t: 'ping'; ts: number }
   | { t: 'pong'; ts: number }
   // ── Invasion co-op (host → guest unless noted) ──────────────────
-  | { t: 'huskSnap'; wave: number; shards: number; remaining: number; husks: NetHuskState[]; m?: NetMansionState; c?: NetCityState }
+  | { t: 'huskSnap'; wave: number; shards: number; remaining: number; husks: NetHuskState[]; m?: NetMansionState; c?: NetCityState; j?: NetJourneyState }
+  // Island journeys: host → guests, what a snapshot can't carry; guest → host, hands on something (or off it).
+  | { t: 'jEv'; e: JourneyEv }
+  | { t: 'jAct'; h: boolean }
   // Host → guest (City): a wave was announced out of these lanes.
   | { t: 'cityWarn'; wave: number; lanes: number[] }
   // Guest → host (City): the guest kept this draft card. Mutations and boons land on the
@@ -306,7 +315,7 @@ export type NetMsg =
   | { t: 'huskFx'; fx: InvasionFx }
   | { t: 'boss'; name: string; color: string }
   | { t: 'revived' } // reviver → the one revived (sendTo)
-  | { t: 'runEnd'; wavesCompleted: number; shardsEarned: number }
+  | { t: 'runEnd'; wavesCompleted: number; shardsEarned: number; j?: JourneyResult }
   // Ten Isles co-op (66): everything it says rides in one envelope — see `isles/net/IslesCoop`.
   | { t: 'isles'; m: IslesMsg }
   | NetTechMsg

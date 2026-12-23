@@ -66,7 +66,7 @@ const honestWeight: ItemScriptFactory = (ctx) => {
 
 export const EARTH_BENCH_ITEMS: IsleItemDef[] = [
   {
-    id: ID, name: 'The Honest Weight', emoji: '⚖️', kind: 'charm', isle: 'pinnacle',
+    id: ID, name: 'The Honest Weight', emoji: '⚖️', kind: 'item', isle: 'pinnacle',
     flavor: 'The last tithe-stone Undermason Quoyne cut, and the only one cut true. Set it in the pan and the crown goes up.',
     script: ID,
     scriptText: [

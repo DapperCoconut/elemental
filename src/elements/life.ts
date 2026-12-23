@@ -28,7 +28,7 @@ const petalShotgun: Ability = {
       const angle = baseAngle + offsetDeg * (Math.PI / 180);
       const sx = ctx.casterX + Math.cos(angle) * spawnDist;
       const sy = ctx.casterY + Math.sin(angle) * spawnDist;
-      const proj = new Projectile(ctx.scene, sx, sy, 'proj-life', 8, ctx.isPlayerCaster);
+      const proj = new Projectile(ctx.scene, sx, sy, 'proj-life', ctx.hasFocus('life-grove') ? 4 : 8, ctx.isPlayerCaster);
       ctx.projectiles.add(proj);
       proj.launch(Math.cos(angle) * speed, Math.sin(angle) * speed);
       // One blade per pellet, so the spread is visible as three separate throws.
@@ -63,8 +63,8 @@ const grow: Ability = {
 
 const thorns: Ability = {
   id: 'thorns',
-  name: 'Root Shield',
-  description: 'The cursored plant takes no damage for 3s, then heals to full',
+  name: 'Vine Swing',
+  description: 'Swing to the plant nearest the cursor. For 3s it is invincible inside a vine wall that blocks shots and enemies',
   displayKey: 'F',
   cooldown: 8000,
   cast(ctx) {
@@ -75,7 +75,7 @@ const thorns: Ability = {
 const thornDrag: Ability = {
   id: 'thorn-drag',
   name: 'Thrive!',
-  description: 'For 5s your incoming damage is split evenly across your plants instead',
+  description: 'Fertilize every plant, then for 7.5s your incoming damage is split evenly across them',
   displayKey: 'Q',
   isUltimate: true,
   cooldown: 30000,

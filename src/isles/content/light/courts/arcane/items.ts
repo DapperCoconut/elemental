@@ -287,7 +287,7 @@ const sigilChalk: ItemScriptFactory = (ctx) => {
 
 export const ARCANE_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_RETORT, name: 'Retort Rune', emoji: '🔣', kind: 'charm', price: 460, isle: ISLE,
+    id: CHARM_RETORT, name: 'Retort Rune', emoji: '🔣', kind: 'item', price: 460, isle: ISLE,
     flavor: 'A slate chip the size of a thumbnail with a counter-rune cut in it. Abjurers wear them to lectures.',
     script: CHARM_RETORT,
     scriptText: [
@@ -296,7 +296,7 @@ export const ARCANE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_SURGE, name: 'Surge Pendant', emoji: '🧿', kind: 'charm', price: 640, isle: ISLE,
+    id: CHARM_SURGE, name: 'Surge Pendant', emoji: '🧿', kind: 'item', price: 640, isle: ISLE,
     flavor: 'A bead of wild magic in a gold cage, picked up off Fizzle\'s lawn. It changes colour when nobody looks.',
     script: CHARM_SURGE,
     scriptText: [
@@ -305,7 +305,7 @@ export const ARCANE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_PENTACLE, name: 'Pentacle Brooch', emoji: '⭐', kind: 'charm', price: 880, isle: ISLE,
+    id: CHARM_PENTACLE, name: 'Pentacle Brooch', emoji: '⭐', kind: 'item', price: 880, isle: ISLE,
     effect: { maxHp: 6 },
     flavor: 'Five tiny candle-cups round a silver star. Evoke\'s students are given one, and told never to fill it.',
     script: CHARM_PENTACLE,
@@ -315,7 +315,7 @@ export const ARCANE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_VIAL, name: 'Font Vial', emoji: '🧪', kind: 'charm', price: 1150, isle: ISLE,
+    id: CHARM_VIAL, name: 'Font Vial', emoji: '🧪', kind: 'item', price: 1150, isle: ISLE,
     effect: { cooldownMult: 0.98 },
     flavor: 'A stoppered phial of liquid light from the Mana Font. Licensed, stamped, and quietly topped up.',
     script: CHARM_VIAL,

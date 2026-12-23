@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { Fighter } from '../../entities/Fighter';
+import { splashOf } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
 import { BaseAvatar } from './ElementVisuals';
@@ -126,7 +127,7 @@ interface Throw {
   hidden: boolean;
 }
 
-interface Fx { kind: 'slash' | 'slam' | 'punch' | 'break' | 'wall' | 'land'; x: number; y: number; ang: number; born: number; ms: number; seed: number; color: number; flip: boolean; nx: number; ny: number; big: boolean }
+interface Fx { kind: 'slash' | 'slam' | 'punch' | 'break' | 'wall' | 'land'; x: number; y: number; ang: number; born: number; ms: number; seed: number; color: number; flip: boolean; nx: number; ny: number; big: boolean; r?: number }
 interface PendingSlash { owner: Owner; at: number; ang: number; flip: boolean }
 
 interface Side {
@@ -447,9 +448,9 @@ export class GlassKit implements KitModule {
       case 'mace': {
         s.nextClickAt = this.now + MACE_NEXT_MS;
         const p = this.clamp(f.x + Math.cos(ang) * MACE_AHEAD, f.y + Math.sin(ang) * MACE_AHEAD, 10);
-        for (const e of this.inCone(owner, p.x, p.y, 0, MACE_R, Math.PI)) this.hurt(owner, e, MACE_DMG, p.x, p.y, true);
-        if (this.simulates(owner)) this.api.notifyAoe(p.x, p.y, MACE_R, owner, MACE_DMG);
-        this.addFx('slam', p.x, p.y, 520, { color: MOSAIC[4] });
+        for (const e of this.inCone(owner, p.x, p.y, 0, splashOf(f, MACE_R), Math.PI)) this.hurt(owner, e, MACE_DMG, p.x, p.y, true);
+        if (this.simulates(owner)) this.api.notifyAoe(p.x, p.y, splashOf(f, MACE_R), owner, MACE_DMG);
+        this.addFx('slam', p.x, p.y, 520, { color: MOSAIC[4], r: splashOf(f, MACE_R) });
         this.avatar(owner)?.play('slam', ang);
         this.sfx(owner, 'stone-slam', p.x, 1.2, 0.55);
         this.sfx(owner, 'crystal-shatter', p.x, 1.4, 0.3);
@@ -908,7 +909,7 @@ export class GlassKit implements KitModule {
       const k = Phaser.Math.Clamp((now - e.born) / e.ms, 0, 1);
       switch (e.kind) {
         case 'slash': drawSlash(fg, e.x, e.y, e.ang, e.color === MOSAIC[2] ? 60 : DAGGER_R, DAGGER_HALF, k, e.color, e.flip); break;
-        case 'slam': drawSlam(fg, e.x, e.y, MACE_R, k, e.seed, e.color); break;
+        case 'slam': drawSlam(fg, e.x, e.y, e.r ?? MACE_R, k, e.seed, e.color); break;
         case 'punch': drawPunch(fg, e.x, e.y, e.ang, k); break;
         case 'break': drawBreak(fg, e.x, e.y, k, e.seed, e.big); break;
         case 'wall': drawWallShatter(tg, e.x, e.y, e.nx, e.ny, k, e.seed); break;

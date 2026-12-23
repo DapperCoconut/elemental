@@ -584,11 +584,11 @@ export class StringKit {
   }
 
   /** One hit from this element, settled on this sim. Never self-inflicted, so shields may answer it. */
-  private hurt(owner: Owner, victim: Fighter, amount: number): void {
+  private hurt(owner: Owner, victim: Fighter, amount: number, dot = false): void {
     if (!this.alive(victim) || amount <= 0) return;
     const src = this.fighter(owner);
     Fighter.asNonAllyDamage(() => victim.takeDamage(Math.max(1, Math.round(amount)),
-      { source: src, sourceX: src?.x, sourceY: src?.y }));
+      { source: src, sourceX: src?.x, sourceY: src?.y, dot }));
   }
 
   /** Distance from p to segment ab, and how far along it (0..1) the nearest point is. */
@@ -2105,7 +2105,7 @@ export class StringKit {
             // Our own body, their tomb: only we may hurt it, and only as a hit already settled.
             v.takeDamage(owed, { netApplied: true });
           } else {
-            this.hurt(owner, v, owed);
+            this.hurt(owner, v, owed, true);
           }
           this.fx(owner).tear(v.x, v.y);
         }

@@ -569,10 +569,13 @@ export const deathWhistleUpgraded: PreviewScript = {
 
 /**
  * Turn's shared loop: three hostile bodies close in, the shriek goes out, and each is hauled
- * over on a thread and comes up in your colours, turning on the dummy. `legion` adds the Q+ tell.
+ * over on a thread and comes up in your colours, turning on the dummy. `tilt` adds Full Tilt (Q+):
+ * the dummy is left half-turned.
  */
-function turnLoop(ctx: PreviewCtx, legion: boolean): void {
+function turnLoop(ctx: PreviewCtx, tilt: boolean): void {
   const { fx, av } = stage(ctx);
+  const tiltGfx = tilt ? ctx.capture(() => ctx.scene.add.graphics().setDepth(7)) : null;
+  let tiltT = 0;
   const crew = [
     amalgam(ctx, { x: ctx.cx + 150, y: ctx.cy - 70 }),
     amalgam(ctx, { x: ctx.cx + 190, y: ctx.cy + 50 }),
@@ -585,11 +588,16 @@ function turnLoop(ctx: PreviewCtx, legion: boolean): void {
       // Before the shriek they shamble at you; after it they go for the dummy.
       const tx = turned ? ctx.tx : ctx.cx, ty = turned ? ctx.ty : ctx.cy;
       const ang = Math.atan2(ty - c.y, tx - c.x);
-      const sp = turned && legion ? 170 : 115;
+      const sp = 115;
       c.vx = Math.cos(ang) * sp; c.vy = Math.sin(ang) * sp;
       if (Phaser.Math.Distance.Between(c.x, c.y, tx, ty) > 40) {
         c.x += c.vx * (dt / 1000) * 0.35; c.y += c.vy * (dt / 1000) * 0.35;
       }
+    }
+    if (tiltGfx && turned) {
+      tiltT += dt / 1000;
+      tiltGfx.clear();
+      SoulFx.drawHalfTurned(tiltGfx, ctx.tint, ctx.tx, ctx.ty, 20, Math.atan2(crew[0].y - ctx.ty, crew[0].x - ctx.tx), tiltT, 1, 1);
     }
   });
   ctx.at(1300, () => {
@@ -599,15 +607,15 @@ function turnLoop(ctx: PreviewCtx, legion: boolean): void {
     crew.forEach((c, i) => ctx.at(120 + i * 110, () => {
       fx.tether(ctx.cx, ctx.cy, c.x, c.y, 420, 5, SPIRIT_TONES);
       fx.soulRise(c.x, c.y + 6, 44, 560, 5, SPIRIT_TONES);
-      c.st.tones = legion ? ANGERED_TONES : SPIRIT_TONES;
-      if (legion) {
-        c.st.angered = true;
-        pop(ctx, c.x, c.y - 30, '+25 HP · 🩸', '#ff4455');
-      }
+      c.st.tones = SPIRIT_TONES;
     }));
     ctx.at(500, () => {
       turned = true;
-      pop(ctx, ctx.cx, ctx.cy - 50, legion ? '🔄 WE ARE LEGION — 3 TURNED' : '🔄 3 TURNED', legion ? '#ff5577' : '#cc99ff', 12);
+      pop(ctx, ctx.cx, ctx.cy - 50, '🔄 3 TURNED', '#cc99ff', 12);
+      if (tilt) {
+        fx.immolate(ctx.tx, ctx.ty, 46, { tones: ROT_TONES, wisps: 12, motes: 4, duration: 560 });
+        fx.ring(ctx.tx, ctx.ty, 60, 8, SOUL.rot, 480, 4, 8);
+      }
     });
   });
 }
@@ -622,7 +630,7 @@ export const turn: PreviewScript = {
 export const turnUpgraded: PreviewScript = {
   duration: 5600,
   scale: 0.9,
-  caption: 'We are Legion — the turned rise with +25 HP and Carrion Call already on them',
+  caption: 'Full Tilt — the enemy is left half-turned, and every husk on the field hunts them',
   run(ctx) { turnLoop(ctx, true); },
 };
 

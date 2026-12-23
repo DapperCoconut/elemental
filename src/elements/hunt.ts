@@ -36,7 +36,7 @@ const huntBlast: Ability = {
 const huntGrenade: Ability = {
   id: 'hunt-grenade',
   name: 'Grenade',
-  description: 'Lob a frag ~145px. 3s fuse, 35 dmg in a wide blast.',
+  description: 'Lob a frag ~145px. 3s fuse, 35 dmg in a wide blast. Hold to cook it — too long and it blows up in your hand.',
   displayKey: 'R',
   cooldown: 6000,
   cast(ctx: CastContext) { ctx.huntGrenade(ctx.targetX, ctx.targetY); },

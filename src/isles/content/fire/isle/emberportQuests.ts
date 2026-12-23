@@ -24,7 +24,7 @@ export const EMBERPORT_QUESTS: QuestDef[] = [
           kind: 'talk', npc: 'emberport-store',
           lines: [
             'Odile sent you? Hold out your wrist. — Oh, bare as a baby\'s. Here. A scarf. Wrap it twice.',
-            'If anybody asks, it is a burn and you hate to talk about it. And buy something some day. Charms.',
+            'If anybody asks, it is a burn and you hate to talk about it. And buy something some day. Items.',
           ],
         },
         hint: 'See Marrit Fenwick at the general store, on the cross road west of the plaza',

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import type { CustomStatus } from './StatusHudKit';
 import {
   ArmGesture, SUB, SubAuraStyle, SubColorFn, SubterfugeAura, SubterfugeAvatar, SubterfugeFx,
@@ -52,7 +52,7 @@ export interface SubterfugeArenaApi {
   // ── Dark Treachery routing ──
   /** Cast the given element's Q through the owner's regular CastContext. Returns false if the element has no ultimate. */
   castForeignQ(elementId: string, owner: 'player' | 'npc'): boolean;
-  earthBiomeBuilder(owner: 'player' | 'npc'): void;
+  earthTitan(owner: 'player' | 'npc'): void;
   oilTrain(owner: 'player' | 'npc'): void;
   iceFrozenSolidNoFrost(owner: 'player' | 'npc', tx: number, ty: number): void;
   timeAlwaysNoonForced(owner: 'player' | 'npc'): void;
@@ -423,7 +423,6 @@ const SMOKE_PUFF_COUNT = 11;
 const SMOKE_DEPTH_OWN = 6;            // your own cloud sits under the fighters — a thin haze
 const SMOKE_DEPTH_ENEMY = 24;         // theirs sits over everything and blinds you
 
-const OVERCHARGE_MS = 5000;           // Electricity copy
 const ACID_RAIN_MS = 8000;            // Acid copy: whole screen, ¼ damage (6 dmg/0.5s → 1.5)
 const ACID_RAIN_TICK_MS = 500;
 const ACID_RAIN_TICK_DMG = 1.5;
@@ -479,7 +478,7 @@ export class SubterfugeKit {
   /** Click+ Full Set: five blades instead of three until this passes. */
   private fiveUntil = { player: 0, npc: 0 };
   /** Sonic Boom perk: shockwaves currently drawing themselves out. */
-  private booms: Array<{ x: number; y: number; owner: 'player' | 'npc'; bornAt: number }> = [];
+  private booms: Array<{ x: number; y: number; r: number; owner: 'player' | 'npc'; bornAt: number }> = [];
 
   // ── Spray (E) ────────────────────────────────────────────────────────────
   private bullets = BULLETS_START;
@@ -558,8 +557,6 @@ export class SubterfugeKit {
   private discoBalls: DiscoBall[] = [];
   private linkUntil = 0;               // Life copy (player)
   private npcLinkUntil = 0;
-  private overchargeUntil = 0;         // Electricity copy (player)
-  private npcOverchargeUntil = 0;
   private acidRainUntil = 0;           // Acid copy (player-owned rain)
   private npcAcidRainUntil = 0;
   private acidRainTickAccum = 0;
@@ -774,8 +771,6 @@ export class SubterfugeKit {
     this.discoBalls = [];
     this.linkUntil = 0;
     this.npcLinkUntil = 0;
-    this.overchargeUntil = 0;
-    this.npcOverchargeUntil = 0;
     this.acidRainUntil = 0;
     this.npcAcidRainUntil = 0;
     this.acidRainTickAccum = 0;
@@ -829,6 +824,10 @@ export class SubterfugeKit {
   }
 
   /** Everyone this side's attacks can land on. */
+  private _fighter(owner: 'player' | 'npc'): Fighter {
+    return owner === 'player' ? this.api.player : this.api.npc;
+  }
+
   private _foes(owner: 'player' | 'npc'): Fighter[] {
     return owner === 'player' ? this.api.enemies : this.api.player.bodies();
   }
@@ -1003,7 +1002,6 @@ export class SubterfugeKit {
     this._updateSuppression(time);
     this._updateBribes(time);
     this._updateDiscoBalls(time);
-    this._updateOvercharge(time);
     this._updateAcidRain(time, delta);
     this._updateLinks(time);
 
@@ -1079,7 +1077,7 @@ export class SubterfugeKit {
       }
       for (const b of s.bombs) {
         if (b.done || time < b.dropAt) continue;
-        drawBomb(air, tint, b.x, b.y, STRIKE_BOMB_RADIUS, Phaser.Math.Clamp((time - b.dropAt) / STRIKE_FALL_MS, 0, 1), t, 1);
+        drawBomb(air, tint, b.x, b.y, splashOf(this._fighter(s.owner), STRIKE_BOMB_RADIUS), Phaser.Math.Clamp((time - b.dropAt) / STRIKE_FALL_MS, 0, 1), t, 1);
       }
       const k = (time - (s.calledAt + STRIKE_DELAY_MS)) / STRIKE_PLANE_MS;
       if (k >= 0 && k <= 1) {
@@ -1305,14 +1303,6 @@ export class SubterfugeKit {
     if (time < this.playerBribedUntil) {
       run('player-bribed', 'bribed', this.api.player, this.ncol, 26, 13,
         (this.playerBribedUntil - time) / BRIBE_MS, 0);
-    }
-    if (time < this.overchargeUntil) {
-      run('player-overcharge', 'overcharge', this.api.player, this.pcol, 30, 6,
-        (this.overchargeUntil - time) / OVERCHARGE_MS, 0);
-    }
-    if (time < this.npcOverchargeUntil) {
-      run('npc-overcharge', 'overcharge', this.api.npc, this.ncol, 30, 6,
-        (this.npcOverchargeUntil - time) / OVERCHARGE_MS, 0);
     }
     if (this.retainerElementId && time < this.retainerUntil) {
       run('player-retainer', 'retainer', this.api.player, this.pcol, 24, 13,
@@ -2058,10 +2048,11 @@ export class SubterfugeKit {
         if (b.done) continue;
         if (time < b.dropAt + STRIKE_FALL_MS) { live = true; continue; }
         b.done = true;
-        this.api.dealAoeDamage(s.owner, b.x, b.y, STRIKE_BOMB_RADIUS, STRIKE_BOMB_DMG);
+        const bombR = splashOf(this._fighter(s.owner), STRIKE_BOMB_RADIUS);
+        this.api.dealAoeDamage(s.owner, b.x, b.y, bombR, STRIKE_BOMB_DMG);
         const fx = this.fx(s.owner);
         fx.flash(b.x, b.y, 30, D_AIR, SUB.flame);
-        fx.deal(b.x, b.y, STRIKE_BOMB_RADIUS, { notes: 0, rings: 2, duration: 420, color: SUB.ember });
+        fx.deal(b.x, b.y, bombR, { notes: 0, rings: 2, duration: 420, color: SUB.ember });
         fx.smoke(b.x, b.y, 5, { speed: 110, size: 9, life: 760, depth: D_AIR, color: SUB.ashDark });
         fx.scorch(b.x, b.y, 26);
         this.api.scene.cameras.main.shake(110, 0.005);
@@ -2107,10 +2098,11 @@ export class SubterfugeKit {
       const n = this.grenades[i];
       if (time < n.bornAt + GRENADE_FLIGHT_MS) continue;
       this.grenades.splice(i, 1);
-      this.api.dealAoeDamage(n.owner, n.tx, n.ty, GRENADE_RADIUS, GRENADE_DMG);
+      const r = splashOf(this._fighter(n.owner), GRENADE_RADIUS);
+      this.api.dealAoeDamage(n.owner, n.tx, n.ty, r, GRENADE_DMG);
       const fx = this.fx(n.owner);
       fx.flash(n.tx, n.ty, 26, D_AIR, SUB.flame);
-      fx.deal(n.tx, n.ty, GRENADE_RADIUS, { notes: 0, rings: 2, duration: 380, color: SUB.ember });
+      fx.deal(n.tx, n.ty, r, { notes: 0, rings: 2, duration: 380, color: SUB.ember });
       fx.smoke(n.tx, n.ty, 5, { speed: 100, size: 8, life: 620, depth: D_AIR, color: SUB.ashDark });
     }
   }
@@ -2178,9 +2170,10 @@ export class SubterfugeKit {
 
   /** Soul copy: an ignited lackey erupts in a burning AoE when it expires. */
   private _lackeyBurnout(l: Lackey): void {
-    this.api.dealAoeDamage(l.owner, l.x, l.y, 90, 20);
+    const r = splashOf(this._fighter(l.owner), 90);
+    this.api.dealAoeDamage(l.owner, l.x, l.y, r, 20);
     // He goes up, and everything he was carrying goes up with him.
-    this.fx(l.owner).deal(l.x, l.y, 90, { notes: 10, rings: 2, duration: 520, color: SUB.ember });
+    this.fx(l.owner).deal(l.x, l.y, r, { notes: 10, rings: 2, duration: 520, color: SUB.ember });
     this.fx(l.owner).smoke(l.x, l.y, 8, { speed: 130, size: 9, life: 900, depth: D_AIR, color: SUB.ashDark });
     this.api.showFloatingText(l.x, l.y - 24, '🔥 Burnout!', '#ff5522');
   }
@@ -2374,10 +2367,6 @@ export class SubterfugeKit {
       case 'sound': // just the disco ball: 12s, shoots every 3s for 10
         this._spawnDiscoBall(owner);
         break;
-      case 'electricity': // overcharge: die within 5s → respawn at 25% health
-        if (owner === 'player') this.overchargeUntil = time + OVERCHARGE_MS;
-        else this.npcOverchargeUntil = time + OVERCHARGE_MS;
-        this._armOvercharge(owner);
         break;
       case 'slime': // acid pours over the entire screen at ¼ damage
         if (owner === 'player') { this.acidRainUntil = time + ACID_RAIN_MS; this.acidRainTickAccum = 0; }
@@ -2386,7 +2375,7 @@ export class SubterfugeKit {
         break;
 
       // ── Kit-routed copies ──
-      case 'earth': api.earthBiomeBuilder(owner); break;
+      case 'earth': api.earthTitan(owner); break;
       case 'oil': api.oilTrain(owner); break;
       case 'ice': {
         const target = owner === 'player' ? api.npc : api.player;
@@ -2461,44 +2450,6 @@ export class SubterfugeKit {
     }
   }
 
-  // ── Electricity copy: overcharge revive ──────────────────────────────────
-
-  private _armOvercharge(owner: 'player' | 'npc'): void {
-    const fighter = owner === 'player' ? this.api.player : this.api.npc;
-    this.api.showFloatingText(fighter.x, fighter.y - 40, '⚡ OVERCHARGED', '#ffee00');
-    // The standing cage of arcs is the 'overcharge' aura; this is the moment it kicks in.
-    this.fx(owner).ring(fighter.x, fighter.y, 8, 46, SUB.volt, 380, D_AIR, 3);
-    fighter.damageAbsorber = (amount: number) => {
-      const until = owner === 'player' ? this.overchargeUntil : this.npcOverchargeUntil;
-      if (this.api.scene.time.now >= until) return false;
-      if (fighter.hp - amount > 0) return false;
-      // Lethal hit while overcharged → respawn at 25% health instead.
-      fighter.hp = Math.ceil(fighter.maxHp * 0.25);
-      if (owner === 'player') this.overchargeUntil = 0;
-      else this.npcOverchargeUntil = 0;
-      fighter.damageAbsorber = null;
-      this.api.showFloatingText(fighter.x, fighter.y - 40, '⚡ RESTART!', '#ffee00');
-      // Cheating death is the biggest thing this element can do, so it gets the biggest bang.
-      this.fx(owner).deal(fighter.x, fighter.y, 90, {
-        notes: 12, rings: 3, duration: 640, color: SUB.volt, mark: false,
-      });
-      this.api.scene.cameras.main.shake(300, 0.007);
-      return true;
-    };
-  }
-
-  /** Clears the revive absorber once the window lapses. The cage of arcs is drawn by the aura. */
-  private _updateOvercharge(time: number): void {
-    if (this.overchargeUntil > 0 && time >= this.overchargeUntil) {
-      this.overchargeUntil = 0;
-      if (this.api.player.damageAbsorber && !this.rides.isRiding('player')) this.api.player.damageAbsorber = null;
-    }
-    if (this.npcOverchargeUntil > 0 && time >= this.npcOverchargeUntil) {
-      this.npcOverchargeUntil = 0;
-      if (this.api.npc.damageAbsorber && !this.rides.isRiding('npc')) this.api.npc.damageAbsorber = null;
-    }
-  }
-
   // ── Sound copy: disco ball ───────────────────────────────────────────────
 
   private _spawnDiscoBall(owner: 'player' | 'npc'): void {
@@ -2552,7 +2503,7 @@ export class SubterfugeKit {
           const whole = Math.floor(dmgAccum);
           dmgAccum -= whole;
           if (whole > 0) {
-            enemy.takeDamage(whole);
+            enemy.takeDamage(whole, { dot: true });
             this.api.spawnHitFlash(enemy.x, enemy.y, this.col(owner)(0x66ff33));
           }
           if (owner === 'player') this.acidRainDmgAccum = dmgAccum;
@@ -2619,12 +2570,13 @@ export class SubterfugeKit {
    */
   private _sonicBoom(x: number, y: number, owner: 'player' | 'npc'): void {
     const time = this.api.scene.time.now;
-    this.api.dealAoeDamage(owner, x, y, BOOM_RADIUS, BOOM_DAMAGE);
+    const boomR = splashOf(this._fighter(owner), BOOM_RADIUS);
+    this.api.dealAoeDamage(owner, x, y, boomR, BOOM_DAMAGE);
 
     for (const f of this._foes(owner)) {
       if (!f || !f.active || f.hp <= 0) continue;
       const d = Phaser.Math.Distance.Between(x, y, f.x, f.y);
-      if (d > BOOM_RADIUS) continue;
+      if (d > boomR) continue;
       const ang = Math.atan2(f.y - y, f.x - x);
       this.knocks.set(f, {
         vx: Math.cos(ang) * BOOM_KNOCKBACK, vy: Math.sin(ang) * BOOM_KNOCKBACK,
@@ -2636,7 +2588,7 @@ export class SubterfugeKit {
       this.api.showFloatingText(f.x, f.y - 40, '💥 SONIC BOOM', '#ffcc66');
     }
 
-    this.booms.push({ x, y, owner, bornAt: time });
+    this.booms.push({ x, y, r: boomR, owner, bornAt: time });
     this.api.scene.cameras.main.shake(140, 0.004);
   }
 
@@ -2658,10 +2610,10 @@ export class SubterfugeKit {
 
       // Leading shock: thin, fast, nearly gone by the end.
       g.lineStyle(2 + 3 * fade, col(SUB.steelHi), 0.75 * fade);
-      g.strokeCircle(b.x, b.y, BOOM_RADIUS * (0.25 + 0.9 * k));
+      g.strokeCircle(b.x, b.y, b.r * (0.25 + 0.9 * k));
       // Trailing shock: fatter and slower, so the two never overlap.
       g.lineStyle(1.5 + 2 * fade, col(SUB.gold), 0.5 * fade * fade);
-      g.strokeCircle(b.x, b.y, BOOM_RADIUS * (0.1 + 0.55 * k));
+      g.strokeCircle(b.x, b.y, b.r * (0.1 + 0.55 * k));
       // The compressed core collapsing in on itself.
       g.fillStyle(col(SUB.steelHi), 0.35 * fade * fade);
       g.fillCircle(b.x, b.y, 12 * fade);
@@ -2669,7 +2621,7 @@ export class SubterfugeKit {
       // Air torn off the front edge in spokes.
       for (let i = 0; i < 10; i++) {
         const a = (i / 10) * Math.PI * 2 + b.bornAt * 0.001;
-        const r0 = BOOM_RADIUS * (0.25 + 0.9 * k);
+        const r0 = b.r * (0.25 + 0.9 * k);
         const len = 10 * fade + 4;
         g.lineStyle(1.5, col(i % 2 === 0 ? SUB.steelHi : SUB.gold), 0.5 * fade);
         g.beginPath();
@@ -3112,7 +3064,6 @@ export class SubterfugeKit {
   private _rearmAbsorbers(owner: 'player' | 'npc'): void {
     const time = this.api.scene.time.now;
     if (time < (owner === 'player' ? this.linkUntil : this.npcLinkUntil)) this._armLinkAbsorber(owner);
-    else if (time < (owner === 'player' ? this.overchargeUntil : this.npcOverchargeUntil)) this._armOvercharge(owner);
   }
 
   // ── CastContext dispatchers ──────────────────────────────────────────────
@@ -3646,7 +3597,7 @@ export class SubterfugeKit {
 
   private _spawnNhilegoShadow(owner: 'player' | 'npc', time: number): void {
     const { scene } = this.api;
-    const radius = owner === 'player' ? this.playerNhilegoRadius : this.npcNhilegoRadius;
+    const radius = splashOf(this._fighter(owner), owner === 'player' ? this.playerNhilegoRadius : this.npcNhilegoRadius);
     const W = this.api.sceneWidth;
     const H = this.api.sceneHeight;
     const pad = 100;

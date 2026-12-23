@@ -299,7 +299,7 @@ const perigeeStone: ItemScriptFactory = (ctx: ItemScriptCtx): ItemScript => {
 
 export const ORBIT_ITEMS: IsleItemDef[] = [
   {
-    id: 'orbit-pocket-orrery', name: 'Pocket Orrery', emoji: '🪐', kind: 'charm', price: 260, sell: 85, isle: 'air',
+    id: 'orbit-pocket-orrery', name: 'Pocket Orrery', emoji: '🪐', kind: 'item', price: 260, sell: 85, isle: 'air',
     flavor: 'Three planets the size of cherries on wires that are not there. Tycho\'s apprentices make them on slow nights.',
     script: 'orbit-pocket-orrery',
     scriptText: [
@@ -308,7 +308,7 @@ export const ORBIT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'orbit-tether-link', name: 'Tether Link', emoji: '⛓️', kind: 'charm', price: 420, sell: 135, isle: 'air',
+    id: 'orbit-tether-link', name: 'Tether Link', emoji: '⛓️', kind: 'item', price: 420, sell: 135, isle: 'air',
     flavor: 'A link of Agnes\'s best iron on a yard of chain. She says it will hold anything. She has never been wrong.',
     script: 'orbit-tether-link',
     effect: { maxHp: 6 },
@@ -318,7 +318,7 @@ export const ORBIT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'orbit-perihelion-almanac', name: 'Perihelion Almanac', emoji: '📖', kind: 'charm', price: 580, sell: 185, isle: 'air',
+    id: 'orbit-perihelion-almanac', name: 'Perihelion Almanac', emoji: '📖', kind: 'item', price: 580, sell: 185, isle: 'air',
     flavor: 'A pocket almanac with one table in it, and the table is you. Ottoline will not explain how she printed it.',
     script: 'orbit-perihelion-almanac',
     scriptText: [
@@ -327,7 +327,7 @@ export const ORBIT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'orbit-moonpool-phial', name: 'Moonpool Phial', emoji: '🧪', kind: 'charm', price: 780, sell: 250, isle: 'air',
+    id: 'orbit-moonpool-phial', name: 'Moonpool Phial', emoji: '🧪', kind: 'item', price: 780, sell: 250, isle: 'air',
     flavor: 'Water from the floating pool, corked in glass. It climbs the sides. Hobb says it is homesick for the moon.',
     script: 'orbit-moonpool-phial',
     effect: { maxHp: 8 },

@@ -250,7 +250,7 @@ const mainspring: ItemScriptFactory = (ctx) => {
 
 export const CLOCKWORK_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_FOB, name: 'Second-Hand Fob', emoji: '⏱️', kind: 'charm', price: 420, isle: ISLE,
+    id: CHARM_FOB, name: 'Second-Hand Fob', emoji: '⏱️', kind: 'item', price: 420, isle: ISLE,
     flavor: 'A blued second hand on a watch-chain, the watch long since pawned. It still goes round. Nobody knows how.',
     script: CHARM_FOB,
     scriptText: [
@@ -259,7 +259,7 @@ export const CLOCKWORK_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_WHISTLE, name: 'Cuckoo Whistle', emoji: '🐦', kind: 'charm', price: 560, isle: ISLE,
+    id: CHARM_WHISTLE, name: 'Cuckoo Whistle', emoji: '🐦', kind: 'item', price: 560, isle: ISLE,
     flavor: 'Chirp\'s apprentice carves them for the Row\'s children. Blow it and a little bird comes. It is not a nice bird.',
     script: CHARM_WHISTLE,
     scriptText: [
@@ -268,7 +268,7 @@ export const CLOCKWORK_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_KEY, name: 'Rewinding Key', emoji: '🗝️', kind: 'charm', price: 760, isle: ISLE,
+    id: CHARM_KEY, name: 'Rewinding Key', emoji: '🗝️', kind: 'item', price: 760, isle: ISLE,
     flavor: 'A clock key filed to turn the wrong way. Plumb swears it only works on watches. It works on people.',
     effect: { damageTakenMult: 0.97 },
     script: CHARM_KEY,
@@ -278,7 +278,7 @@ export const CLOCKWORK_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_PENDANT, name: 'Paid-Hour Pendant', emoji: '⏳', kind: 'charm', price: 980, isle: ISLE,
+    id: CHARM_PENDANT, name: 'Paid-Hour Pendant', emoji: '⏳', kind: 'item', price: 980, isle: ISLE,
     flavor: 'A thumb-sized hourglass of grey sand: someone\'s afternoon, bought back from the Hour Office for a fortune.',
     effect: { maxHp: 6 },
     script: CHARM_PENDANT,

@@ -77,6 +77,8 @@ export interface TagTeamState {
    * King and Sovereign code path along. A parallel slot keeps them untouched.
    */
   realityResume?: RealityResumeState | null;
+  /** Wood's Cycle of Life: where this bout's Woods fell. Their roots stay for every later element. */
+  woodRoots?: { x: number; y: number }[];
 }
 
 /** Where the Reality fight stands when an element falls and the next one walks in. */

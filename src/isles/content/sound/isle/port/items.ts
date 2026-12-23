@@ -488,7 +488,7 @@ const ariaLoaf: ItemScriptFactory = (ctx) => {
 export const PORT_ITEMS: IsleItemDef[] = [
   // Chime & Sundry
   {
-    id: 'charm-carillon-bell-buoy', name: 'Bell-Buoy Clapper', emoji: '🔔', kind: 'charm', price: 420, isle: 'sound',
+    id: 'charm-carillon-bell-buoy', name: 'Bell-Buoy Clapper', emoji: '🔔', kind: 'item', price: 420, isle: 'sound',
     flavor: 'The iron clapper off a harbour buoy, on a tarred cord. It has rung every swell for thirty years. It still does.',
     script: 'charm-carillon-bell-buoy',
     scriptText: [
@@ -497,7 +497,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-carillon-pocket-carillon', name: 'Pocket Carillon', emoji: '🎐', kind: 'charm', price: 560, isle: 'sound',
+    id: 'charm-carillon-pocket-carillon', name: 'Pocket Carillon', emoji: '🎐', kind: 'item', price: 560, isle: 'sound',
     flavor: 'Three tiny bells on a brass bar, a toy of the tower. Children ring the Hours on it. Then they are fined.',
     script: 'charm-carillon-pocket-carillon', effect: { maxHp: 6 },
     scriptText: [
@@ -506,7 +506,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-carillon-woolled-bell', name: 'Woolled Bell', emoji: '🧶', kind: 'charm', price: 760, isle: 'sound',
+    id: 'charm-carillon-woolled-bell', name: 'Woolled Bell', emoji: '🧶', kind: 'item', price: 760, isle: 'sound',
     flavor: 'A coat-bell stuffed with grey wool, as the muted wear them. Dorrit says it is waiting. She does not say for what.',
     script: 'charm-carillon-woolled-bell',
     scriptText: [
@@ -515,7 +515,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-carillon-whispering-conch', name: 'Whispering Conch', emoji: '🐚', kind: 'charm', price: 980, isle: 'sound',
+    id: 'charm-carillon-whispering-conch', name: 'Whispering Conch', emoji: '🐚', kind: 'item', price: 980, isle: 'sound',
     flavor: 'Picked up at the Echo Caves\' mouth. Hold it to your ear and it is still repeating someone\'s argument.',
     script: 'charm-carillon-whispering-conch', effect: { critChance: 0.02 },
     scriptText: [
@@ -525,20 +525,20 @@ export const PORT_ITEMS: IsleItemDef[] = [
   },
   // The Singing Line
   {
-    id: 'charm-carillon-chime-lure', name: 'Chime Lure', emoji: '🪝', kind: 'charm', price: 480, isle: 'sound',
+    id: 'charm-carillon-chime-lure', name: 'Chime Lure', emoji: '🪝', kind: 'item', price: 480, isle: 'sound',
     flavor: 'A spinner hung with chimefish scales. Worked fast, it rings like a shop door. Abel swears the fish come to look.',
     script: 'charm-carillon-chime-lure',
     scriptText: ['Hits landed within 1.8s of each other run a chime: each adds +2 more than the last (to +8).'],
   },
   {
-    id: 'charm-carillon-drumskin', name: 'Drumskin Float', emoji: '🥁', kind: 'charm', price: 690, isle: 'sound',
+    id: 'charm-carillon-drumskin', name: 'Drumskin Float', emoji: '🥁', kind: 'item', price: 690, isle: 'sound',
     flavor: 'A float sewn from a drumfish\'s bladder, tight as a skin. Knock on it and the whole quay knocks back.',
     script: 'charm-carillon-drumskin', effect: { shieldHp: 6 },
     scriptText: ['Each hit you take beats the drum. The 4th beat booms: 9 to a foe within 170px and a 60px shove.'],
   },
   // Quest reward
   {
-    id: 'charm-carillon-wrong-bell', name: 'The Wrong Bell', emoji: '🛎️', kind: 'charm', isle: 'sound',
+    id: 'charm-carillon-wrong-bell', name: 'The Wrong Bell', emoji: '🛎️', kind: 'item', isle: 'sound',
     flavor: 'A handbell cast in a note the Score does not have. Strike it and people stop in the street and listen.',
     script: 'charm-carillon-wrong-bell', effect: { critChance: 0.02 },
     scriptText: ['Every 5th ability you cast rings it: a foe within 320px is stunned 0.7s and takes 6.'],

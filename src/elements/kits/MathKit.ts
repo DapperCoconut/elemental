@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter, DamageOpts } from '../../entities/Fighter';
+import { Fighter, DamageOpts, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import { Sfx } from '../../audio';
 import { FONT_DISPLAY, FONT_MONO } from '../../ui/Theme';
@@ -632,7 +632,7 @@ export class MathKit {
     for (const t of this.targetsOf(owner)) {
       if (!this.under(owner, t.x, t.y)) continue;
       this.fx(owner).painTick(t.x, t.y);
-      this.hit(owner, t, RATE_TICK_DMG[s.degree] ?? RATE_TICK_DMG[1]);
+      this.hit(owner, t, RATE_TICK_DMG[s.degree] ?? RATE_TICK_DMG[1], { dot: true });
     }
   }
 
@@ -648,7 +648,7 @@ export class MathKit {
       const x = b.left + (b.width * (i + 0.5)) / BOMB_COUNT;
       const y = Phaser.Math.Clamp(this.curveY(owner, x), b.top + 20, b.bottom - 20);
       this.bombs.push({
-        owner, x, y, r: BOMB_R, dmg: BOMB_DMG, start: this.now, at: this.now + BOMB_FUSE_MS + i * 28, big: true, seed: i,
+        owner, x, y, r: splashOf(f, BOMB_R), dmg: BOMB_DMG, start: this.now, at: this.now + BOMB_FUSE_MS + i * 28, big: true, seed: i,
       });
     }
     // Differentiating the flat line leaves nothing: the board is wiped back to y = x.
@@ -678,7 +678,7 @@ export class MathKit {
             owner: bomb.owner,
             x: Phaser.Math.Clamp(bomb.x + Math.cos(a) * BOMBLET_THROW, b.left + 12, b.right - 12),
             y: Phaser.Math.Clamp(bomb.y + Math.sin(a) * BOMBLET_THROW, b.top + 12, b.bottom - 12),
-            r: BOMBLET_R, dmg: BOMBLET_DMG, start: this.now, at: this.now + BOMBLET_FUSE_MS + k * 60, big: false, seed: bomb.seed + k,
+            r: splashOf(this.fighter(bomb.owner), BOMBLET_R), dmg: BOMBLET_DMG, start: this.now, at: this.now + BOMBLET_FUSE_MS + k * 60, big: false, seed: bomb.seed + k,
           });
         }
       } else {

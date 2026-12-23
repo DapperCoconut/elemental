@@ -4,7 +4,7 @@ import { Ability, CastContext } from './Ability';
 const droneCommand: Ability = {
   id: 'drone-command',
   name: 'Arm Laser',
-  description: 'Hold Click to fire the laser strapped to your hand: rapid hitscan shots out to your cursor, 2 dmg each, and the beam sets your own oil puddles alight. It heats up while held and overheats after ~2.4s, locking it for 2.2s. Right-click: hold to build drones (first at 0.5s, then 1/s, max 6), tap to command all to fire lasers (3 dmg each). Right-click while a barrel is rolling → barrel explodes immediately + ignites puddles.',
+  description: 'Hold Click to fire the laser strapped to your hand: rapid hitscan shots out to your cursor, 2 dmg each, and the beam sets your own oil puddles alight. It heats up while held and overheats after ~2.4s, locking it for 2.2s. Right-click: hold to build drones (first at 0.5s, then 1/s, max 6), tap to command all to fire lasers (3 dmg each). A drone laser that crosses your rolling barrel blows it up, flinging burning puddles around the blast. With no drones up, a right-click tap detonates the barrel instead.',
   displayKey: 'Click',
   cooldown: 1500,
   cast(ctx: CastContext) {
@@ -15,7 +15,7 @@ const droneCommand: Ability = {
 const barrelRoll: Ability = {
   id: 'barrel-roll',
   name: 'On a Roll',
-  description: 'Launch a barrel that rolls and drops oily puddles every 80px — enemies standing in one are Oily (8s slow). Shoot a puddle with your Arm Laser or a drone to set it alight, or hit an Oily enemy with a drone laser to burn the oil off them (5s burn). Explodes on enemy contact, wall contact, or when shot by an enemy projectile (20 dmg, 2 extra puddles).',
+  description: 'Launch a barrel that rolls and drops oily puddles every 80px — enemies standing in one are Oily (8s slow). Shoot a puddle with your Arm Laser or a drone to set it alight, or hit an Oily enemy with a drone laser to burn the oil off them (5s burn). Explodes on enemy contact, wall contact, or when shot by an enemy projectile (20 dmg, 2 extra puddles). Shoot it with a drone laser and it goes up burning, throwing 5 lit puddles around it.',
   displayKey: 'E',
   cooldown: 3000,
   cast(ctx: CastContext) {
@@ -26,7 +26,7 @@ const barrelRoll: Ability = {
 const droneDestroy: Ability = {
   id: 'drone-destroy',
   name: 'Drone Destroy',
-  description: 'Launch a drone to cursor — explodes on arrival (20 dmg).',
+  description: 'Launch a drone to cursor — explodes on arrival (20 dmg) and leaves an oil puddle where it blew.',
   displayKey: 'R',
   cooldown: 3000,
   cast(ctx: CastContext) {
@@ -36,10 +36,10 @@ const droneDestroy: Ability = {
 
 const shieldGen: Ability = {
   id: 'shield-gen',
-  name: 'Shield Generator',
-  description: 'Place a hexagonal generator at cursor. While charged (5s): destroys nearby enemy projectiles with a laser (8 dmg AoE at impact). Recharge by commanding drones near it.',
+  name: 'Shredder',
+  description: 'Throw a wood-chipper shredder a short way toward your cursor (150px at most). It stands for 5s and shreds every enemy projectile that hits it. Each shredded shot has a 50% chance to spill an oil puddle and a 25% chance to drop a pile of scrap — walk over the scrap for an instant drone.',
   displayKey: 'F',
-  cooldown: 15000,
+  cooldown: 12000,
   cast(ctx: CastContext) {
     ctx.placeFirewall(ctx.targetX, ctx.targetY);
   },
@@ -48,7 +48,7 @@ const shieldGen: Ability = {
 const trainMorph: Ability = {
   id: 'train-morph',
   name: 'Train Morph',
-  description: 'Become a snake train (1.5s × drone count). WASD locks to 4 directions. Head: 8 dmg (0.5s cd). Every segment: 3 dmg (each with own 0.5s cd). Drops oil puddles every 2s. Collect coal for +5% speed and +dmg per piece. Cooldown begins when train ends.',
+  description: 'Become a snake train for 7s. WASD locks to 4 directions. Head: 8 dmg (0.5s cd). Every segment: 3 dmg (each with own 0.5s cd). Drops oil puddles off the tail every 2s. Drive over your other oil puddles to slurp them up: +1s, +10% speed and +20% damage each. Cooldown begins when train ends.',
   displayKey: 'Q',
   isUltimate: true,
   cooldown: 30000,

@@ -1,65 +1,60 @@
 import { Element } from './Element';
 import { Ability, CastContext } from './Ability';
+import { ownerOf } from './kits/KitModule';
+import type { CreationKit } from './kits/CreationKit';
 
-const daggerSpray: Ability = {
-  id: 'dagger-spray',
-  name: 'Dagger Spray',
-  description: 'Click & hold to fan up to 5 daggers 30° apart; release and they converge on the cursor, then fly past. Daggers pierce. 0.5s CD.',
+/**
+ * Creation (revamped 2026-12-19): a tinkerer with an 8-slot hotbar. Scavenge for parts, craft them
+ * into bombs, weapons and toy robots, and gear up in cog armour. Every cast hands off to
+ * `CreationKit` (a registered kit); the hotbar, the Craft menu and the Journal live there, and the
+ * items, recipes and knowledge tree in `data/CreationTree.ts`.
+ */
+const kit = (ctx: CastContext): CreationKit => ctx.kit<CreationKit>('creation');
+
+const rockets: Ability = {
+  id: 'crt-rocket',
+  name: 'Rocket Spray',
+  description: 'Click & hold to fan up to 5 rockets 30° apart; release and they converge on the cursor, then fly past. Rockets pierce. With an item picked on the hotbar, the next click uses that item instead. 0.5s CD.',
   displayKey: 'Click',
   cooldown: 500,
-  cast(ctx: CastContext) {
-    // NPC path: fire 3 daggers in a spread
-    ctx.creationDaggerSpray(ctx.targetX, ctx.targetY, 3);
-  },
+  cast(ctx: CastContext) { kit(ctx).doRockets(ownerOf(ctx), ctx.targetX, ctx.targetY); },
 };
 
-const chargedBolt: Ability = {
-  id: 'charged-bolt',
-  name: 'Charged Bolt',
-  description: 'Tap E: copper bolt (5). Hold 0.5s: silver (10). Hold 1s: gold (15). Load 2 bolts into the Nexus to brew a potion, then walk onto the Nexus to drink it — CC buff · SS heal · GG gold · CS protection · CG speed · SG reload. 2s CD.',
+const scavenge: Ability = {
+  id: 'crt-scavenge',
+  name: 'Scavenge',
+  description: 'Rummage around for 2s: you move slower and kick up dust that hurts nearby enemies. Finds 2 random items (Gear, Saw, Wire), plus a Cog-Heart if the dust hurt an enemy. 7s CD.',
   displayKey: 'E',
-  cooldown: 2000,
-  cast(ctx: CastContext) {
-    // NPC path: weighted random tier
-    const roll = Math.random();
-    const tier = roll < 0.6 ? 'copper' : roll < 0.9 ? 'silver' : 'gold';
-    ctx.creationBolt(ctx.targetX, ctx.targetY, tier);
-  },
+  cooldown: 7000,
+  cast(ctx: CastContext) { kit(ctx).doScavenge(ownerOf(ctx)); },
 };
 
-const wrenchInYourPlans: Ability = {
-  id: 'wrench-plans',
-  name: 'Wrench in your Plans',
-  description: 'Hurl a spinning wrench. 20 damage on hit, and for the next 5s every ability the target uses costs them 5 HP. 8s CD.',
+const enhancements: Ability = {
+  id: 'crt-enhance',
+  name: 'Enhancements',
+  description: 'Gear up over 5s into 50 cog health. While it lasts you fire rocket barrages into the air that come down on enemies. When the cog health is gone, so are the bonuses. 16s CD.',
   displayKey: 'R',
-  cooldown: 8000,
-  cast(ctx: CastContext) {
-    ctx.creationWrench(ctx.targetX, ctx.targetY);
-  },
+  cooldown: 16000,
+  cast(ctx: CastContext) { kit(ctx).doEnhance(ownerOf(ctx)); },
 };
 
-const createBlock: Ability = {
-  id: 'creation-block',
-  name: 'Create',
-  description: 'Drag to create a square barrier (max 200×200, 25 HP). Blocks all movement. Blocks enemy projectiles — yours pass through. 3s CD.',
+const craft: Ability = {
+  id: 'crt-craft',
+  name: 'Craft',
+  description: 'Open the crafting menu and turn the items on your hotbar into something better. The Journal (in the menu) keeps every craft you have found and your knowledge tree. 0.6s CD.',
   displayKey: 'F',
-  cooldown: 3000,
-  cast(ctx: CastContext) {
-    // NPC path: place a small block between self and enemy
-    ctx.creationBlock(ctx.casterX + (ctx.targetX - ctx.casterX) * 0.4, ctx.casterY + (ctx.targetY - ctx.casterY) * 0.4, 80, 80);
-  },
+  cooldown: 600,
+  cast(ctx: CastContext) { kit(ctx).doCraft(ownerOf(ctx)); },
 };
 
-const selfDestruct: Ability = {
-  id: 'self-destruct',
-  name: 'Self-Destruct',
-  description: 'Push the big red button: an orbital beam blows up everything you have built. Walls, pads and mechs explode (15–25) and burst into shrapnel (4 each); the Nexus explodes biggest of all (30, sets foes alight) and lies in ash for 8s before it can be used again. 40s CD.',
+const eureka: Ability = {
+  id: 'crt-eureka',
+  name: 'Eureka!',
+  description: 'Gain a Nexus: put it in a craft and the craft yields twice as many items. Also gain 1 knowledge point for the Journal\'s tree.',
   displayKey: 'Q',
   isUltimate: true,
-  cooldown: 40000,
-  cast(ctx: CastContext) {
-    ctx.creationSelfDestruct();
-  },
+  cooldown: 25000,
+  cast(ctx: CastContext) { kit(ctx).doEureka(ownerOf(ctx)); },
 };
 
 export const creationElement: Element = {
@@ -67,5 +62,5 @@ export const creationElement: Element = {
   name: 'Creation',
   color: 0xcc6622,
   emoji: '⚒️',
-  abilities: [daggerSpray, chargedBolt, wrenchInYourPlans, createBlock, selfDestruct],
+  abilities: [rockets, scavenge, enhancements, craft, eureka],
 };

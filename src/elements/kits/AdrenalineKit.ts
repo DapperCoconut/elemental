@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Fighter } from '../../entities/Fighter';
+import { type Fighter, splashOf } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
@@ -849,14 +849,15 @@ export class AdrenalineKit implements KitModule {
   }
 
   private blastAt(owner: Owner, x: number, y: number): void {
+    const r = splashOf(this.fighter(owner), TD_R);
     for (const t of this.targetsOf(owner)) {
-      if (Math.hypot(t.x - x, t.y - y) <= TD_R + this.bodyR(t) * 0.5) {
+      if (Math.hypot(t.x - x, t.y - y) <= r + this.bodyR(t) * 0.5) {
         this.hurt(owner, t, TD_DMG, x, y, true);
         this.knock(owner, t, Math.atan2(t.y - y, t.x - x), 60, 160);
       }
     }
-    if (this.simulates(owner)) this.api.notifyAoe(x, y, TD_R, owner, TD_DMG);
-    this.addFx('boom', owner, x, y, { r: TD_R, ms: 520 });
+    if (this.simulates(owner)) this.api.notifyAoe(x, y, r, owner, TD_DMG);
+    this.addFx('boom', owner, x, y, { r, ms: 520 });
     this.sfx(owner, 'explosion-medium', x, 1.1, 0.8);
     if (owner === 'player' || !this.online) this.api.scene.cameras.main.shake(140, 0.005);
   }
@@ -1048,7 +1049,7 @@ export class AdrenalineKit implements KitModule {
     for (const p of this.fires) {
       if (!this.simulates(p.owner)) continue;
       for (const t of this.targetsOf(p.owner)) {
-        if (Math.hypot(t.x - p.x, (t.y + 10 - p.y) * 1.4) < FIRE_PATCH_R + this.bodyR(t) * 0.5) this.ignite(p.owner, t, PATCH_BURN_MS);
+        if (Math.hypot(t.x - p.x, (t.y + 10 - p.y) * 1.4) < splashOf(this.fighter(p.owner), FIRE_PATCH_R) + this.bodyR(t) * 0.5) this.ignite(p.owner, t, PATCH_BURN_MS);
       }
     }
   }
@@ -1381,7 +1382,7 @@ export class AdrenalineKit implements KitModule {
   }
 
   private dunkLand(owner: Owner, x: number, y: number, m: number): void {
-    const r = DUNK_R + DUNK_R_PER * m;
+    const r = splashOf(this.fighter(owner), DUNK_R + DUNK_R_PER * m);
     const dmg = DUNK_DMG + DUNK_DMG_PER * m;
     for (const t of this.targetsOf(owner)) {
       const d = Math.hypot(t.x - x, t.y - y);
@@ -1594,7 +1595,7 @@ export class AdrenalineKit implements KitModule {
     if (this.railRise > 0) for (const r of this.rails()) drawRail(gg, r.x1, r.y1, r.x2, r.y2, this.railRise, t);
     for (const p of this.fires) {
       const age = (now - p.born) / FIRE_PATCH_MS;
-      drawFirePatch(gg, p.x, p.y, FIRE_PATCH_R * (1 - age * 0.4), t, age > 0.7 ? (1 - age) / 0.3 : 1);
+      drawFirePatch(gg, p.x, p.y, splashOf(this.fighter(p.owner), FIRE_PATCH_R) * (1 - age * 0.4), t, age > 0.7 ? (1 - age) / 0.3 : 1);
     }
     for (const sp of this.springs) {
       const sq = Math.max(0, 1 - (now - sp.squashAt) / 260);
@@ -1764,7 +1765,7 @@ export class AdrenalineKit implements KitModule {
         const p = Phaser.Math.Clamp((now - j.start) / JUMP_MS, 0, 1);
         gg.fillStyle(0x000000, 0.3 + p * 0.2);
         gg.fillEllipse(j.x1, j.y1 + 20, 30 + p * 20, 9 + p * 5);
-        const r = DUNK_R + DUNK_R_PER * j.m;
+        const r = splashOf(f, DUNK_R + DUNK_R_PER * j.m);
         gg.lineStyle(2, AD.crackLit, 0.25 + p * 0.4);
         gg.strokeEllipse(j.x1, j.y1 + 10, r * 2 * p, r * 1.3 * p);
         const h = Math.sin(Math.PI * p) * 46;

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter, DamageOpts } from '../../entities/Fighter';
+import { Fighter, DamageOpts, splashOf } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
@@ -731,7 +731,7 @@ export class StoneKit implements KitModule {
     const m = this.side(owner).mover;
     const fall = m.statue ? Math.max(0, f.y - m.statue.startY) : 0;
     const p = power ?? Phaser.Math.Clamp(fall / STATUE_FALL_UNIT, STATUE_P_MIN, STATUE_P_MAX);
-    const r = STATUE_R + STATUE_R_PER * Math.min(p, 1.4);
+    const r = splashOf(f, STATUE_R + STATUE_R_PER * Math.min(p, 1.4));
     const dmg = STATUE_DMG + STATUE_DMG_PER * p;
     this.addFx(owner, 'quake', x, y, r, 700);
     this.addFx(owner, 'dust', x, y, r * 0.8, 650);
@@ -1022,7 +1022,7 @@ export class StoneKit implements KitModule {
       for (const t of this.targetsOf(owner)) {
         if (!this.inGeyserX(g, t.x, this.bodyR(t) * 2)) continue;
         if (t.y < cap - this.bodyR(t) || t.y > g.base + 30) continue;
-        this.hit(owner, t, GEYSER_TICK_DMG);
+        this.hit(owner, t, GEYSER_TICK_DMG, { dot: true });
       }
     }
   }
@@ -1398,7 +1398,7 @@ export class StoneKit implements KitModule {
         const x = n(1);
         const y = n(2);
         const p = n(3) / 100;
-        const r = STATUE_R + STATUE_R_PER * Math.min(p, 1.4);
+        const r = splashOf(this.fighter('npc'), STATUE_R + STATUE_R_PER * Math.min(p, 1.4));
         this.addFx('npc', 'quake', x, y, r, 700);
         this.addFx('npc', 'dust', x, y, r * 0.8, 650);
         this.sfx('npc', p > 0.8 ? 'explosion-large' : 'stone-slam', x, 0.8, 0.6);

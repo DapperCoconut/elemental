@@ -227,8 +227,7 @@ export class CityGuest {
     if (!loadout) { this.host.sendPick('none', ''); return; }
     const cards = rollDraft({
       loadout,
-      mutationTaken: (id) => this.mutations.has(id),
-      mutationStarred: (id) => this.mutations.isStarred(id),
+      mutations: this.mutations.owned,
       relics: this.relics,
     });
     if (cards.length === 0) { this.host.sendPick('none', ''); return; }
@@ -240,12 +239,12 @@ export class CityGuest {
     switch (card.kind) {
       case 'ability': loadout.unlockKey(card.id); break;
       case 'upgrade': loadout.addUpgrade(card.id); break;
-      case 'perk': loadout.addPerk(card.id); break;
+      case 'focus': loadout.setFocus(card.id); break;
       case 'mastery': loadout.enableMastery(); break;
       case 'alt-ult': loadout.addUpgrade(ALT_ULT_SLOT); break;
       case 'mutation': {
-        const starred = this.mutations.take(card.id);
-        this.host.showFloatingText(p.x, p.y - 76, `🧬 ${starred ? '★ ' : ''}${mutationName(card.id).toUpperCase()} — YOU MUTATE`, '#ff7788');
+        this.mutations.take(card.id);
+        this.host.showFloatingText(p.x, p.y - 76, `🧬 ${mutationName(card.id).toUpperCase()} — YOU MUTATE`, '#ff7788');
         break;
       }
       case 'boon':

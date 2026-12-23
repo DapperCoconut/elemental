@@ -147,11 +147,11 @@ export const BATCH5_TOWERS: Record<string, TowerDef> = {
     signature: { name: 'Feeding Frenzy', desc: 'Builds only in water. +4% damage for every kill, up to +60%.' },
     traits: { killRamp: { per: 0.04, cap: 0.6 } },
     attacks: {
-      piranha: ab(12, 500, { kind: 'bolt', look: 'dart', color: 0x0e8f9c, speed: 600, count: 2, spread: 0.3 }, 'A pair of biters that bleed.', { name: 'Piranha', rider: { bleed: 1500 } }),
+      piranha: ab(12, 500, { kind: 'bolt', look: 'dart', color: 0x0e8f9c, speed: 600, count: 2, spread: 0.3 }, 'A pair of shark teeth that bleed.', { name: 'Sawtooth Shredder', rider: { bleed: 1500 } }),
     },
     paths: [
       path('School', 'More teeth, and a frenzy that never stops', [
-        up('More Piranha', 240, 'Three biters a volley.', 'bubbles', {
+        up('More Teeth', 240, 'Three teeth a volley.', 'bubbles', {
           mods: { piranha: { countAdd: 1 } },
         }),
         up('Frenzy', 520, 'Bites 25% faster; each bite on the same husk adds +8%, up to +80%.', 'spikes', {
@@ -165,22 +165,22 @@ export const BATCH5_TOWERS: Record<string, TowerDef> = {
           mods: { '*': { damageMult: 1.8, rider: { bleed: 4000 } } },
           traits: { killRamp: { per: 0.05, cap: 1 } },
         }),
-        up('Megalodon', 12000, 'A megalodon tears up the road every 6s; all bites ×2.', { kind: 'horns', color: 0x0e6f7c }, {
+        up('Catfish', 12000, 'A giant catfish tears up the road every 6s; all bites ×2.', { kind: 'horns', color: 0x0e6f7c }, {
           mods: { '*': { damageMult: 2 } },
-          add: { shark: ab(150, 6000, { kind: 'minion', hits: 15, speed: 170, ms: 8000, color: 0x0e6f7c, look: 'shark', size: 1.8 }, 'A shark tears up the road.', { name: 'Megalodon', rider: { bleed: 3000 }, gesture: 'q' }) },
+          add: { shark: ab(150, 6000, { kind: 'minion', hits: 15, speed: 170, ms: 8000, color: 0x0e6f7c, look: 'shark', size: 1.8 }, 'A catfish tears up the road.', { name: 'Angler', rider: { bleed: 3000 }, gesture: 'r' }) },
         }),
       ]),
       path('Kraken', 'Tentacles that drag the pack back down', [
-        up('Lungfish', 260, 'A lunge down the road every 3s that shoves husks back.', { kind: 'roots', color: 0x22bbcc }, {
-          add: { lunge: ab(40, 3000, { kind: 'line', length: 200, width: 40, color: 0x22bbcc }, 'A lunge down the road.', { name: 'Lungfish Strike', rider: { knockback: 30 }, gesture: 'e' }) },
+        up('Tentacle Thrash', 260, 'A tentacle slam down the road every 3s that shoves husks back.', { kind: 'roots', color: 0x22bbcc }, {
+          add: { lunge: ab(40, 3000, { kind: 'line', length: 200, width: 40, color: 0x22bbcc }, 'A tentacle slam down the road.', { name: 'Tentacle Thrash', rider: { knockback: 30 }, gesture: 'f' }) },
         }),
         up('Algae Bloom', 500, 'Algae blooms on the road that slow what wades through.', 'leaves', {
-          add: { bloom: ab(10, 6000, { kind: 'zone', radius: 90, ms: 5000, color: 0x2a8a5a, shape: 'puddle' }, 'An algae bloom that slows.', { name: 'Eutrophication', rider: { slow: { mult: 0.65, ms: 600 } }, gesture: 'r' }) },
+          add: { bloom: ab(10, 6000, { kind: 'zone', radius: 90, ms: 5000, color: 0x2a8a5a, shape: 'puddle' }, 'An algae bloom that slows.', { name: 'Eutrophication', rider: { slow: { mult: 0.65, ms: 600 } }, gesture: 'click' }) },
         }),
         up('Release the Kraken', 1700, 'ABILITY — Kraken: tentacles grip the road for 6s, dragging husks back.', 'eye', {
           active: { name: 'Kraken', desc: 'Tentacles drag the pack backward for 6s.', cooldown: 30000, cast: ab(60, 0, { kind: 'zone', radius: 140, ms: 6000, color: 0x0e8f9c, shape: 'puddle', pull: 80 }, 'Tentacles that drag.') },
         }),
-        up('Undertow', 3800, 'Blooms pull husks back and spread 30%; lunges ×2.', 'chains', {
+        up('Undertow', 3800, 'Blooms pull husks back and spread 30%; slams ×2.', 'chains', {
           mods: { bloom: { fx: { pull: 40 }, areaMult: 1.3 }, lunge: { damageMult: 2 } },
         }),
         up('Leviathan', 11500, 'ABILITY — Leviathan: an 8s maelstrom drags hard, hits 300/s and drags flyers down. All ×1.8.', { kind: 'crown', color: 0x0e8f9c }, {
@@ -193,7 +193,7 @@ export const BATCH5_TOWERS: Record<string, TowerDef> = {
           traits: { detect: true },
         }),
         up('Angler', 450, 'A lure reels in and eats any non-boss husk under 20% health.', 'lantern', {
-          add: { angler: ab(30, 5000, { kind: 'execute', thresholdFrac: 0.2, color: 0xffee88 }, 'The lure reels in a weak husk.', { name: 'Angler', gesture: 'f' }) },
+          add: { angler: ab(30, 5000, { kind: 'execute', thresholdFrac: 0.2, color: 0xffee88 }, 'The lure reels in a weak husk.', { name: 'Angler', gesture: 'r' }) },
         }),
         up('Crushing Depth', 1300, 'Bites crush 1% of current health; the lure takes under 30%.', 'shield', {
           mods: { piranha: { rider: { pct: 0.01 } }, angler: { fx: { thresholdFrac: 0.3 } } },

@@ -235,22 +235,22 @@ export const earthPerkObsidian: PreviewScript = {
 
 export const fireMasteryBurningBody: PreviewScript = {
   duration: 4200,
-  caption: 'Mastery passive — contact burn, and every DoT on you is stripped instantly',
+  caption: 'Mastery passive — 50 damage in a second and the enemy throws 3 cluster bombs (they can hit you)',
   run(ctx) {
-    const { fx, av } = fireStage(ctx);
+    const { fx } = fireStage(ctx);
     ctx.addDummy();
-    const wreath = ctx.capture(() => new FireWreath(ctx.scene, ctx.tint, 36, 1.1, 3));
-    ctx.onFrame((dt) => wreath.update(dt, ctx.cx, ctx.cy, 1));
-    // Something walks into contact range and burns for it.
-    ctx.at(900, () => {
-      for (let i = 0; i < 5; i++) {
-        ctx.at(i * 300, () => { fx.flash(ctx.cx + 46, ctx.cy, 16); fx.embers(ctx.cx + 46, ctx.cy, 3, { speed: 70, size: 2, life: 380, rise: 40 }); });
+    const dx = ctx.cx + 110, dy = ctx.cy;
+    // A quick flurry of hits adds up to 50 inside the second.
+    [400, 650, 900].forEach((at) => ctx.at(at, () => { fx.flash(dx, dy, 14); fx.embers(dx, dy, 3, { speed: 70, size: 2, life: 300 }); }));
+    // It blows: three bomblets thrown around it, then crackling off in sequence.
+    ctx.at(1100, () => {
+      fx.flash(dx, dy, 22);
+      for (let i = 0; i < 3; i++) {
+        const ang = Math.PI + (i - 1) * 2.1;
+        const bx = dx + Math.cos(ang) * 65, by = dy + Math.sin(ang) * 65;
+        fx.embers(dx, dy, 4, { angle: ang, spread: 0.22, speed: 140, size: 2.6, life: 300, rise: 10 });
+        ctx.at(700 + i * 70, () => fx.explosion(bx, by, 55, { shards: 9, smoke: 1, duration: 320 }));
       }
-    });
-    // A DoT lands on the caster and is gone the same instant.
-    ctx.at(2800, () => {
-      fx.smoke(ctx.cx, ctx.cy - 10, 3, 18, 5);
-      ctx.at(120, () => { fx.ring(ctx.cx, ctx.cy, 8, 48, FIRE.white, 360, 3, 7); fx.bloom(ctx.cx, ctx.cy, 44, 8); });
     });
   },
 };
@@ -330,34 +330,6 @@ export const waterMasterySlipstream: PreviewScript = {
   },
 };
 
-export const waterMasterySiphon: PreviewScript = {
-  duration: 4200,
-  caption: 'Mastery — a 3s cone, 190px, 36° each side: 10% dehydration per second, 0 damage',
-  run(ctx) {
-    const { fx, av } = waterStage(ctx);
-    ctx.addDummy();
-    let dry = 0;
-    meter(ctx, { x: ctx.tx - 40, y: ctx.ty - 52, w: 80, color: WATER.sky, read: () => dry });
-    ctx.at(400, () => {
-      av.setHold('draw', ctx.aim);
-      const cone = ctx.adopt(ctx.scene.add.graphics().setDepth(4));
-      ctx.onFrame((dt, elapsed) => {
-        const t = (elapsed - 400) / 3000;
-        cone.clear();
-        if (t < 0 || t > 1) return;
-        dry = Math.min(1, dry + (dt / 1000) * 0.10 * 3.3);
-        // Tracks the aim for the whole channel, exactly as the real cone does.
-        const aim = Math.sin(elapsed / 800) * 0.3;
-        const half = Math.PI / 5;
-        cone.fillStyle(ctx.tint(WATER.sky), 0.14 + 0.06 * Math.sin(elapsed / 120));
-        cone.slice(ctx.cx, ctx.cy, 190, aim - half, aim + half, false);
-        cone.fillPath();
-      });
-      ctx.at(3000, () => { av.setHold(null); fx.mist(ctx.tx, ctx.ty, 5, 34, 6); });
-    });
-  },
-};
-
 export const lifeMasteryThornThrash: PreviewScript = {
   duration: 3600,
   caption: 'Mastery passive — clipping your own plant fires 5 thorns at 5 damage, once per 3s',
@@ -397,42 +369,54 @@ export const lifeMasteryThornThrash: PreviewScript = {
 };
 
 export const lifeMasteryReap: PreviewScript = {
-  duration: 4200,
-  caption: 'Mastery — destroy a plant, wear what it was for 20–60s. Eight different gifts',
+  duration: 5200,
+  caption: 'Mastery — harvest a plant: take its HP, and wear it on your back still firing',
   run(ctx) {
     const { fx, av } = lifeStage(ctx);
+    ctx.addDummy();
     const px = ctx.cx + 130, py = ctx.cy + 10;
     const g = ctx.adopt(ctx.scene.add.graphics().setDepth(4));
-    let alive = true;
+    let strapped = false;
+    let shotAt = 0;
     ctx.onFrame((_dt, elapsed) => {
+      const t = elapsed / 1000;
       g.clear();
-      if (!alive) return;
-      LifeFx.drawPlant(g, ctx.tint, 'sunflower', px, py, elapsed / 1000, {});
+      if (!strapped) {
+        LifeFx.drawPlant(g, ctx.tint, 'frost-lily', px, py, t, {});
+        return;
+      }
+      // Riding behind the shoulders, opposite the aim, with a vine harness across the chest.
+      const at = ctx.casterAt();
+      const back = ctx.aim + Math.PI;
+      const bx = at.x + Math.cos(back) * 15, by = at.y - 8 + Math.sin(back) * 7;
+      LifeFx.drawPlant(g, ctx.tint, 'frost-lily', bx, by, t, { scale: 0.62, aim: ctx.aim });
+      g.lineStyle(3.2, ctx.tint(LIFE.deep), 0.95);
+      g.lineBetween(at.x - 8, at.y - 10, at.x + 8, at.y + 8);
+      g.lineBetween(at.x + 8, at.y - 10, at.x - 8, at.y + 8);
+      g.lineStyle(1.4, ctx.tint(LIFE.lime), 0.9);
+      g.lineBetween(at.x - 8, at.y - 10, at.x + 8, at.y + 8);
+      g.lineBetween(at.x + 8, at.y - 10, at.x - 8, at.y + 8);
+      // Still a Frost Lily: a shard at the enemy every 1.7s.
+      if (elapsed - shotAt > 1700) {
+        shotAt = elapsed;
+        ctx.fly({ texture: 'proj-life', from: { x: bx, y: by - 10 }, to: { x: ctx.tx, y: ctx.ty }, speed: 560,
+          onHit: () => fx.pollen(ctx.tx, ctx.ty, 5, { speed: 50, life: 420, color: LIFE.frost }) });
+      }
     });
     ctx.at(700, () => {
-      av.play('clap', ctx.aim);
-      alive = false;
-      fx.wilt(px, py, 34);
-      fx.spores(px, py, 10, 30, 5, LIFE.rot);
-      // The essence coming back to the caster and staying on them.
-      fx.vineLash(px, py, ctx.cx, ctx.cy, LIFE.vital);
-      ctx.at(200, () => {
-        fx.healBloom(ctx.cx, ctx.cy, 40);
-        const aura = ctx.adopt(ctx.scene.add.graphics().setDepth(3));
-        ctx.onFrame((_dt, elapsed) => {
-          aura.clear();
-          if (elapsed < 900) return;
-          aura.lineStyle(1.5, ctx.tint(LIFE.sun), 0.28 + 0.12 * Math.sin(elapsed / 200));
-          aura.strokeCircle(ctx.cx, ctx.cy, 30);
-        });
-      });
+      av.play('sweep', ctx.aim);
+      strapped = true;
+      shotAt = 700;
+      fx.petalShards(px, py, 10, 210, 520, 6, LIFE.frost);
+      fx.vineLash(px, py, ctx.cx, ctx.cy, LIFE.frost);
+      ctx.at(160, () => fx.healBloom(ctx.cx, ctx.cy, 40));
     });
   },
 };
 
 export const earthMasteryUnbreakable: PreviewScript = {
   duration: 4000,
-  caption: 'Mastery passive — cannot be moved, and no single hit exceeds 50 damage',
+  caption: 'Mastery passive — cannot be moved, slowed or stunned, and no single hit exceeds 30 damage',
   run(ctx) {
     const { fx, av } = earthStage(ctx);
     ctx.addDummy();
@@ -448,50 +432,6 @@ export const earthMasteryUnbreakable: PreviewScript = {
   },
 };
 
-export const earthMasteryDustScreen: PreviewScript = {
-  duration: 4000,
-  caption: 'Mastery — a 180px cone, 40° each side: 5s of no accuracy, no damage',
-  run(ctx) {
-    const { fx, av } = earthStage(ctx);
-    ctx.addDummy();
-    ctx.at(500, () => {
-      av.play('sweep', ctx.aim);
-      fx.dustCone(ctx.cx, ctx.cy, ctx.aim, 180, (40 * Math.PI) / 180);
-      fx.grit(ctx.cx + 40, ctx.cy, 14, { speed: 220, life: 700, angle: ctx.aim, spread: 0.7 });
-      // What it leaves behind: the target blinded, firing nowhere near you.
-      ctx.at(400, () => {
-        const haze = ctx.adopt(ctx.scene.add.graphics().setDepth(8));
-        ctx.onFrame((_dt, elapsed) => {
-          const t = Phaser.Math.Clamp((elapsed - 900) / 2600, 0, 1);
-          haze.clear();
-          if (t >= 1) return;
-          haze.fillStyle(ctx.tint(EARTH.dust), 0.30 * (1 - t));
-          haze.fillCircle(ctx.tx, ctx.ty, 30 + 4 * Math.sin(elapsed / 160));
-        });
-        for (let i = 0; i < 3; i++) {
-          ctx.at(i * 700, () => {
-            const a = -1.1 + i * 1.1;
-            fx.furrow(ctx.tx, ctx.ty, ctx.tx - Math.cos(a) * 90, ctx.ty - Math.sin(a) * 90);
-          });
-        }
-      });
-    });
-  },
-};
-
-// ══ THE TWO BACKFILLS ═════════════════════════════════════════════════
-//
-// Both of these are showcases for subjects that already had codex text but no loop. They are
-// the last two gaps in the registry.
-
-/**
- * Life's only passive — the board itself.
- *
- * The codex lists eight seeds and a cap of five. A loop that shows one plant is documenting a
- * summon; this one fills the board to the cap from the seed bar, then plants a sixth the way the
- * kit does — the oldest wilts to make room — and lets the garden fire. Every plant is
- * `LifeFx.drawPlant`, so the art is the same code the arena runs.
- */
 export const lifeTheGarden: PreviewScript = {
   duration: 11000,
   scale: 0.9,

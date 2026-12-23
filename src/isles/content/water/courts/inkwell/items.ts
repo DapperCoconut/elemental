@@ -337,7 +337,7 @@ const redactionSeal: ItemScriptFactory = (ctx: ItemScriptCtx): ItemScript => {
 
 export const INKWELL_ITEMS: IsleItemDef[] = [
   {
-    id: 'inkwell-squid-sac', name: 'Squid Sac', emoji: '🦑', kind: 'charm', price: 240, sell: 80, isle: 'water',
+    id: 'inkwell-squid-sac', name: 'Squid Sac', emoji: '🦑', kind: 'item', price: 240, sell: 80, isle: 'water',
     flavor: 'A dried ink sac from the pens, on a cord. Tess swears it was given freely. The squid does not comment.',
     script: 'inkwell-squid-sac',
     scriptText: [
@@ -346,7 +346,7 @@ export const INKWELL_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'inkwell-moveable-type', name: 'Moveable Type', emoji: '🔠', kind: 'charm', price: 380, sell: 120, isle: 'water',
+    id: 'inkwell-moveable-type', name: 'Moveable Type', emoji: '🔠', kind: 'item', price: 380, sell: 120, isle: 'water',
     flavor: 'A compositor\'s stick and a pocket of slugs. Gideon Slug lost them. Gideon Slug never loses anything.',
     script: 'inkwell-moveable-type',
     scriptText: [
@@ -356,7 +356,7 @@ export const INKWELL_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'inkwell-errata-slip', name: 'Errata Slip', emoji: '📝', kind: 'charm', price: 300, sell: 95, isle: 'water',
+    id: 'inkwell-errata-slip', name: 'Errata Slip', emoji: '📝', kind: 'item', price: 300, sell: 95, isle: 'water',
     flavor: '"For \'drowned\' read \'kept\'." The Pressworks pastes these in by the thousand. This one corrects you.',
     script: 'inkwell-errata-slip',
     effect: { maxHp: 8 },
@@ -366,7 +366,7 @@ export const INKWELL_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'inkwell-wet-signature', name: 'Wet Signature', emoji: '🖋️', kind: 'charm', price: 520, sell: 170, isle: 'water',
+    id: 'inkwell-wet-signature', name: 'Wet Signature', emoji: '🖋️', kind: 'item', price: 520, sell: 170, isle: 'water',
     flavor: 'Sumi\'s old practice pen. The ink never dries. Everything it signs is binding, whether it agrees or not.',
     script: 'inkwell-wet-signature',
     scriptText: [

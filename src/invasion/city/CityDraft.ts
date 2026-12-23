@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
 import * as PlayerData from '../../data/PlayerData';
 import { getElementUpgrades } from '../../data/Upgrades';
-import { getPerkById, perkSlotsFor } from '../../data/Perks';
+import { getFocusesForElement } from '../../data/Focuses';
 import { ALT_ULTS, ALT_ULT_SLOT, hasAltUlt } from '../../data/AltUlts';
 import { getMasteryDef, isMasteryComplete } from '../../data/Mastery';
-import { MUTATIONS } from '../../data/Mutations';
+import { getBranch, getMutation } from '../../data/MutationTree';
 import { Sfx } from '../../audio';
 import { C, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix, addCardPlate } from '../../ui';
 import { draftableMutations, playerMutationDesc } from './CityMutations';
@@ -19,8 +19,8 @@ import { artifactCardDesc, itemCardTag } from './CityRelics';
  *
  *   ability   unlock one of your locked keys (R, F, Q)          — most common
  *   upgrade   one of your bought Shop upgrades
- *   perk      a perk you have forged, into a free perk slot
- *   mutation  a mutation on yourself, for the rest of the run (twice = ★)
+ *   focus     one of your element's focuses — a run takes only one (cheat mode, for now)
+ *   mutation  the next node up the mutation tree, on yourself, for the rest of the run
  *   mastery   your element's mastery, if you have earned it
  *   alt-ult   your alternate ultimate replaces Q for the run      — rarest
  *   item      a campaign shop item, for the run  ┐ only once every ability
@@ -30,7 +30,7 @@ import { artifactCardDesc, itemCardTag } from './CityRelics';
  * run, everything taken), plain boons fill it.
  */
 
-export type DraftKind = 'ability' | 'upgrade' | 'perk' | 'mutation' | 'mastery' | 'alt-ult' | 'item' | 'artifact' | 'boon';
+export type DraftKind = 'ability' | 'upgrade' | 'focus' | 'mutation' | 'mastery' | 'alt-ult' | 'item' | 'artifact' | 'boon';
 
 export interface DraftCard {
   kind: DraftKind;
@@ -43,13 +43,13 @@ export interface DraftCard {
 
 /** Relative odds of each kind turning up in a slot. */
 const KIND_WEIGHT: Record<Exclude<DraftKind, 'boon'>, number> = {
-  ability: 34, upgrade: 26, perk: 16, mutation: 12, mastery: 8, 'alt-ult': 4, item: 14, artifact: 6,
+  ability: 34, upgrade: 26, focus: 16, mutation: 12, mastery: 8, 'alt-ult': 4, item: 14, artifact: 6,
 };
 
 const KIND_STYLE: Record<DraftKind, { color: number; label: string }> = {
   ability: { color: C.frost, label: 'ABILITY' },
   upgrade: { color: C.gold, label: 'UPGRADE' },
-  perk: { color: C.verdant, label: 'PERK' },
+  focus: { color: C.verdant, label: 'FOCUS' },
   mutation: { color: C.blood, label: 'MUTATION' },
   mastery: { color: 0xffaa00, label: 'MASTERY' },
   'alt-ult': { color: C.arcane, label: 'ALT ULTIMATE' },
@@ -67,8 +67,9 @@ export interface CityLoadoutApi {
   activeUpgrades(): string[];
   /** Adds an upgrade slot (or `ALT_ULT_SLOT`) to the run. */
   addUpgrade(slot: string): void;
-  perkIds(): string[];
-  addPerk(id: string): void;
+  /** The run's focus, once drafted. */
+  focusId(): string | null;
+  setFocus(id: string): void;
   masteryOn(): boolean;
   enableMastery(): void;
 }
@@ -76,8 +77,7 @@ export interface CityLoadoutApi {
 /** Everything a card can be resolved against. */
 export interface DraftContext {
   loadout: CityLoadoutApi;
-  mutationTaken(id: string): boolean;
-  mutationStarred(id: string): boolean;
+  mutations: ReadonlySet<string>;
   /** Campaign items + Vault artifacts for this run. Absent → neither kind is ever offered. */
   relics?: {
     /** Item ids to draw from (already excludes ones held). */
@@ -92,7 +92,7 @@ export function rollDraft(ctx: DraftContext, count = 5): DraftCard[] {
   const pools: Record<Exclude<DraftKind, 'boon'>, DraftCard[]> = {
     ability: abilityCards(ctx),
     upgrade: upgradeCards(ctx),
-    perk: perkCards(ctx),
+    focus: focusCards(ctx),
     mutation: mutationCards(ctx),
     mastery: masteryCards(ctx),
     'alt-ult': altUltCards(ctx),
@@ -137,28 +137,17 @@ function sealedKeys(ctx: DraftContext): Set<string> {
   return new Set(ctx.loadout.abilityKeys().filter((a) => a.locked).map((a) => a.key.toUpperCase()));
 }
 
-function perkCards(ctx: DraftContext): DraftCard[] {
-  const el = ctx.loadout.elementId;
-  const equipped = ctx.loadout.perkIds();
-  if (equipped.length >= perkSlotsFor(el)) return [];
-  return PlayerData.getUnlockedPerks(el)
-    .filter((id) => !equipped.includes(id))
-    .map((id) => getPerkById(id))
-    .filter((p): p is NonNullable<ReturnType<typeof getPerkById>> => !!p)
-    .map((p) => ({ kind: 'perk', id: p.id, emoji: p.emoji, title: p.name, desc: p.description }));
+function focusCards(ctx: DraftContext): DraftCard[] {
+  if (ctx.loadout.focusId()) return [];
+  return getFocusesForElement(ctx.loadout.elementId)
+    .map((f) => ({ kind: 'focus', id: f.id, emoji: f.emoji, title: `${f.name} Focus`, desc: f.description }));
 }
 
 function mutationCards(ctx: DraftContext): DraftCard[] {
-  return draftableMutations()
-    .filter((m) => !ctx.mutationStarred(m.id))
-    .map((m) => {
-      const star = ctx.mutationTaken(m.id);
-      return {
-        kind: 'mutation' as const, id: m.id, emoji: m.emoji,
-        title: star ? `★ ${m.name}` : m.name,
-        desc: `${star ? 'Star it: every number on it grows by 75%' : 'You carry it for the rest of the run'}  ·  ${playerMutationDesc(m.id)}`,
-      };
-    });
+  return draftableMutations(ctx.mutations).map((n) => ({
+    kind: 'mutation' as const, id: n.id, emoji: n.emoji, title: n.name,
+    desc: `${n.graft ? `${getBranch(n.branch).name} + ${getBranch(n.graft).name}` : getBranch(n.branch).name}  ·  for the rest of the run\n${playerMutationDesc(n.id)}`,
+  }));
 }
 
 function masteryCards(ctx: DraftContext): DraftCard[] {
@@ -224,7 +213,7 @@ function rarityOf(kind: DraftKind): string {
 
 /** A mutation's display name, for the curse strip. */
 export function mutationName(id: string): string {
-  return MUTATIONS.find((m) => m.id === id)?.name ?? id;
+  return getMutation(id)?.name ?? id;
 }
 
 /**

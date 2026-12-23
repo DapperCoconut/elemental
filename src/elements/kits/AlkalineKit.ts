@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Fighter } from '../../entities/Fighter';
+import { splashOf, type Fighter } from '../../entities/Fighter';
 import type { Projectile } from '../../combat/Projectile';
 import { GRAFT_HP_MULT, GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
 import { Sfx } from '../../audio';
@@ -373,9 +373,9 @@ export class AlkalineKit implements KitModule {
   }
 
   /** Damage from the owner's sim only. */
-  private hurt(owner: Owner, f: Fighter, dmg: number, x: number, y: number, trueDamage = false): void {
+  private hurt(owner: Owner, f: Fighter, dmg: number, x: number, y: number, trueDamage = false, dot = false): void {
     if (!this.simulates(owner) || !this.alive(f) || dmg <= 0) return;
-    f.takeDamage(dmg, { source: this.fighter(owner), sourceX: x, sourceY: y, trueDamage: trueDamage || undefined });
+    f.takeDamage(dmg, { source: this.fighter(owner), sourceX: x, sourceY: y, trueDamage: trueDamage || undefined, dot });
   }
 
   // ── The grid ───────────────────────────────────────────────────────────────
@@ -1044,7 +1044,7 @@ export class AlkalineKit implements KitModule {
       for (const e of foes) {
         if (Math.abs(e.x - b.x) > CELL / 2 + 6 || Math.abs(e.y - b.y) > CELL / 2 + 6) continue;
         b.stepAt = now + BURN.stepEvery;
-        this.hurt(b.burnBy, e, BURN.step, b.x, b.y);
+        this.hurt(b.burnBy, e, BURN.step, b.x, b.y, false, true);
       }
     }
     if (now >= b.spreadAt) {
@@ -1272,6 +1272,7 @@ export class AlkalineKit implements KitModule {
    * owner's own buildings and troops.
    */
   private blast(owner: Owner, x: number, y: number, r: number, dmg: number, opts: { friendly?: boolean; acid?: boolean } = {}): void {
+    r = splashOf(this.fighter(owner), r);
     this.pushFx('boom', owner, x, y, r, 460, !!opts.acid);
     this.pushFx('scorch', owner, x, y + 4, r * 0.55, 7000, false);
     this.sfx(owner, r > 44 ? 'explosion-medium' : 'explosion-small', x, 1, 0.45);
@@ -2342,7 +2343,7 @@ export class AlkalineKit implements KitModule {
       run.pts.forEach((p, i) => {
         if (p.done) return;
         const k = Phaser.Math.Clamp((now - run.born) / (BOMB.delay + i * BOMB.stagger), 0, 1);
-        drawCrosshair(gg, col, p.x, p.y, BOMB.r * 0.8, k, t + i);
+        drawCrosshair(gg, col, p.x, p.y, splashOf(this.fighter(run.owner), BOMB.r) * 0.8, k, t + i);
         if (k > 0.45) drawBomb(sg, col, p.x, p.y, (k - 0.45) / 0.55);
       });
       const k = (now - run.born - 250) / 1100;

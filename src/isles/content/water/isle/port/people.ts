@@ -106,8 +106,8 @@ export const BRINEHOLLOW_NPCS: NpcDef[] = [
       },
       {
         lines: [
-          'Barnacle & Daughters. Charms, chalk, rope, and the only dry flour on the seafront.',
-          'Every charm here does a trick. Barnacles that grow while you are left alone, a pearl that grows from grit.',
+          'Barnacle & Daughters. Items, chalk, rope, and the only dry flour on the seafront.',
+          'Every item here does a trick. Barnacles that grow while you are left alone, a pearl that grows from grit.',
           'Equip three — TAB, then pick. And mind the step, it is slick. Everything is slick. It is Brinehollow.',
         ],
       },
@@ -147,7 +147,7 @@ export const BRINEHOLLOW_NPCS: NpcDef[] = [
       },
       {
         lines: [
-          'The Gaff & Gullet. Rods, lines, charms that smell of bait. Whalebone rod above the door, if you are rich.',
+          'The Gaff & Gullet. Rods, lines, items that smell of bait. Whalebone rod above the door, if you are rich.',
           'Driftwood for the shallows. Iron for slick and ice and ink. Whalebone for everything, even the trench.',
           'Off the fishing pier for herring and cod. Off the end, at night, for things you will tell stories about.',
           'And I buy fish. Cheap. I am a fishmonger; that is what the word means.',

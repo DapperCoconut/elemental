@@ -317,7 +317,7 @@ const giltPlate: ItemScriptFactory = (ctx) => {
 
 export const TREASURY_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_PENNY, name: 'Lucky Penny', emoji: '🪙', kind: 'charm', price: 380, isle: ISLE,
+    id: CHARM_PENNY, name: 'Lucky Penny', emoji: '🪙', kind: 'item', price: 380, isle: ISLE,
     flavor: 'A bent copper penny struck the year the mint\'s third press cracked. Nell swears it has never come up the same way twice.',
     script: CHARM_PENNY,
     scriptText: [
@@ -326,7 +326,7 @@ export const TREASURY_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_LEDGER, name: 'Compound Ledger', emoji: '📒', kind: 'charm', price: 560, isle: ISLE,
+    id: CHARM_LEDGER, name: 'Compound Ledger', emoji: '📒', kind: 'item', price: 560, isle: ISLE,
     flavor: 'A pocket ledger bound in green leather, Banker Compound\'s own pattern. The sums do themselves.',
     script: CHARM_LEDGER,
     scriptText: [
@@ -335,7 +335,7 @@ export const TREASURY_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_TOKEN, name: 'Toll Token', emoji: '🎫', kind: 'charm', price: 760, isle: ISLE,
+    id: CHARM_TOKEN, name: 'Toll Token', emoji: '🎫', kind: 'item', price: 760, isle: ISLE,
     flavor: 'A brass token punched with a square hole, good for one crossing of the King\'s Bridge. This one is good for several.',
     effect: { speedMult: 1.03 },
     script: CHARM_TOKEN,
@@ -345,7 +345,7 @@ export const TREASURY_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_PLUMB, name: 'Assayer\'s Plumb', emoji: '⚖️', kind: 'charm', price: 1100, isle: ISLE,
+    id: CHARM_PLUMB, name: 'Assayer\'s Plumb', emoji: '⚖️', kind: 'item', price: 1100, isle: ISLE,
     flavor: 'A brass bell-weight off the Scales of Tribute, honest to the grain. The only honest one, it turned out.',
     effect: { maxHp: 8 },
     script: CHARM_PLUMB,

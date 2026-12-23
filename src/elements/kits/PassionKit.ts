@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter, GAZE_AVERT_CONE } from '../../entities/Fighter';
+import { Fighter, GAZE_AVERT_CONE, splashOf } from '../../entities/Fighter';
 import { blockOutOfCircles } from './CircleBlock';
 import { CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
@@ -481,6 +481,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
   private get now(): number { return this.api.scene.time.now; }
   private side(owner: Owner): Side { return this.sides[owner]; }
   private fighter(owner: Owner): Fighter { return owner === 'player' ? this.api.player : this.api.npc; }
+  private splash(owner: Owner, r: number): number { return splashOf(this.fighter(owner), r); }
   private fx(owner: Owner): PassionFx { return owner === 'player' ? this.pfx : this.nfx; }
   private col(owner: Owner): PassionColorFn { return owner === 'player' ? this.pcol : this.ncol; }
   private body(f: Fighter): Phaser.Physics.Arcade.Body { return f.body as Phaser.Physics.Arcade.Body; }
@@ -877,7 +878,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
   doNpcCrash(tx: number, ty: number): void {
     const s = this.sides.npc;
     s.rideUntil = 0;
-    this.fx('npc').crash(tx, ty, CRASH_R);
+    this.fx('npc').crash(tx, ty, this.splash('npc', CRASH_R));
     this.api.scene.cameras.main.shake(260, 0.008);
     Sfx.playAt('explosion-large', tx, { volume: 0.9, rate: 0.8 });
   }
@@ -1088,7 +1089,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
         const d = Phaser.Math.Distance.Between(t.x, t.y, p.x, p.y);
         if (d < bd) { bd = d; best = p; }
       }
-      if (!best || bd < PUDDLE_R * 0.4) continue;
+      if (!best || bd < this.splash(owner, PUDDLE_R) * 0.4) continue;
       const a = Math.atan2(best.y - t.y, best.x - t.x);
       const step = Math.min(bd, DEVOUT_DRAG_SPEED * dt);
       const nx = t.x + Math.cos(a) * step;
@@ -1223,14 +1224,15 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
     f.setPosition(x, y);
     this.body(f)?.reset(x, y);
     if (owner === 'player') this.api.broadcastMasteryCast('devotion-crash');
-    this.fx(owner).crash(x, y, CRASH_R);
+    const crashR = this.splash(owner, CRASH_R);
+    this.fx(owner).crash(x, y, crashR);
     this.api.scene.cameras.main.shake(320, 0.009);
     Sfx.playAt('explosion-large', x, { volume: 1, rate: 0.75 });
     this.api.showFloatingText(x, y - 60, this.line(owner, '☄️ DESCENT'), this.hex(this.col(owner)(DEV.fire)));
     // The burst lands with the comet, a beat after the body.
     this.api.scene.time.delayedCall(200, () => {
       for (const t of this.targetsOf(owner)) {
-        if (Phaser.Math.Distance.Between(x, y, t.x, t.y) > CRASH_R + 16) continue;
+        if (Phaser.Math.Distance.Between(x, y, t.x, t.y) > crashR + 16) continue;
         this.addFaith(owner, t, CRASH_FAITH, '☄️');
       }
     });
@@ -1363,7 +1365,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
         owner: b.owner, x: b.toX, y: b.toY, bornAt: time, diesAt: time + PUDDLE_MS,
         seed: Math.random() * 999, nextText: new Map(), inside: new Set(),
       });
-      this.fx(b.owner).shatter(b.toX, b.toY, PUDDLE_R);
+      this.fx(b.owner).shatter(b.toX, b.toY, this.splash(b.owner, PUDDLE_R));
       Sfx.playAt('ice-shatter', b.toX, { volume: 0.6, rate: 1.2 });
       Sfx.playAt('bubble', b.toX, { volume: 0.6, rate: 0.7 });
     }
@@ -1375,7 +1377,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
       if (time >= p.diesAt) { this.puddles.splice(i, 1); continue; }
       if (!this.isDevotion(p.owner)) continue;
       for (const t of this.targetsOf(p.owner)) {
-        if (Phaser.Math.Distance.Between(t.x, t.y, p.x, p.y) > PUDDLE_R) { p.inside.delete(t); continue; }
+        if (Phaser.Math.Distance.Between(t.x, t.y, p.x, p.y) > this.splash(p.owner, PUDDLE_R)) { p.inside.delete(t); continue; }
         // E+ Purge Sins: the step in (or the splash landing on them) washes them clean.
         if (!p.inside.has(t)) {
           p.inside.add(t);
@@ -1457,12 +1459,13 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
 
       if (time < gr.explodeAt) continue;
       const share = REPENT_FAITH[gr.stage] ?? 1;
-      this.fx(gr.owner).holyBurst(gr.x, gr.y, BURST_R, gr.stage ? 0.8 : 1);
+      const burstR = this.splash(gr.owner, BURST_R);
+      this.fx(gr.owner).holyBurst(gr.x, gr.y, burstR, gr.stage ? 0.8 : 1);
       this.api.scene.cameras.main.shake(260, gr.stage ? 0.004 : 0.007);
       Sfx.playAt('explosion-medium', gr.x, { volume: gr.stage ? 0.7 : 0.9, rate: 1.05 + gr.stage * 0.1 });
       Sfx.playAt('holy-chord', gr.x, { volume: 0.6, rate: 1.3 + gr.stage * 0.1 });
       for (const t of this.targetsOf(gr.owner)) {
-        if (Phaser.Math.Distance.Between(gr.x, gr.y, t.x, t.y) > BURST_R + 14) continue;
+        if (Phaser.Math.Distance.Between(gr.x, gr.y, t.x, t.y) > burstR + 14) continue;
         this.addFaith(gr.owner, t, BURST_FAITH * share, '💥');
         this.record(gr.owner, 'grenadeHits');
       }
@@ -1507,12 +1510,12 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
       if (time < pl.landAt) continue;
       if (!pl.landed) {
         pl.landed = true;
-        this.fx(pl.owner).pillarLand(pl.x, pl.y, PILLAR_R);
+        this.fx(pl.owner).pillarLand(pl.x, pl.y, this.splash(pl.owner, PILLAR_R));
         this.api.scene.cameras.main.shake(140, 0.004);
         Sfx.playAt('explosion-medium', pl.x, { volume: 0.55, rate: 1.4 });
       }
       for (const t of this.targetsOf(pl.owner)) {
-        if (Phaser.Math.Distance.Between(t.x, t.y, pl.x, pl.y) > PILLAR_R + 14) continue;
+        if (Phaser.Math.Distance.Between(t.x, t.y, pl.x, pl.y) > this.splash(pl.owner, PILLAR_R) + 14) continue;
         if (!this.authority(pl.owner)) continue;
         this.addFaith(pl.owner, t, PILLAR_FAITH_PER_SEC * dt);
         if (!t.unstoppable) t.devotionSlowUntil = Math.max(t.devotionSlowUntil, Date.now() + PILLAR_SLOW_MS);
@@ -1671,7 +1674,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
 
     for (const p of this.puddles) {
       const life = (now - p.bornAt) / (p.diesAt - p.bornAt);
-      holyWaterPuddle(g, this.col(p.owner), p.x, p.y, PUDDLE_R, t, p.seed, life);
+      holyWaterPuddle(g, this.col(p.owner), p.x, p.y, this.splash(p.owner, PUDDLE_R), t, p.seed, life);
     }
     for (const c of this.crucifixes) {
       if (c.held && (!c.raised || this.side(c.owner).rideUntil > 0)) continue;
@@ -1681,7 +1684,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
     for (const pl of this.pillars) {
       const drop = Phaser.Math.Clamp(1 - (pl.landAt - now) / PILLAR_DROP_MS, 0, 1);
       const life = Phaser.Math.Clamp((now - pl.landAt) / PILLAR_MS, 0, 1);
-      if (drop >= 1) firePillar(g, this.col(pl.owner), pl.x, pl.y, PILLAR_R, 1, life, t, pl.seed);
+      if (drop >= 1) firePillar(g, this.col(pl.owner), pl.x, pl.y, this.splash(pl.owner, PILLAR_R), 1, life, t, pl.seed);
     }
     for (const owner of BOTH) {
       const s = this.side(owner);
@@ -1727,7 +1730,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
       const left = gr.explodeAt - time;
       if (left < 1000) {
         g.lineStyle(1.6, tint(DEV.white), 0.5 + 0.5 * Math.sin(t * 30));
-        g.strokeCircle(gr.x, gr.y, BURST_R * (left / 1000));
+        g.strokeCircle(gr.x, gr.y, this.splash(gr.owner, BURST_R) * (left / 1000));
       }
     }
 
@@ -1750,7 +1753,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
     // Q+ pillars still falling: the shaft comes down over the fighters.
     for (const pl of this.pillars) {
       const drop = Phaser.Math.Clamp(1 - (pl.landAt - time) / PILLAR_DROP_MS, 0, 1);
-      if (drop < 1) firePillar(g, this.col(pl.owner), pl.x, pl.y, PILLAR_R, drop, 0, t, pl.seed);
+      if (drop < 1) firePillar(g, this.col(pl.owner), pl.x, pl.y, this.splash(pl.owner, PILLAR_R), drop, 0, t, pl.seed);
     }
 
     for (const owner of BOTH) {
@@ -1763,7 +1766,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
       if (s.rideUntil > 0 && !(owner === 'npc' && this.api.isOnline)) {
         const left = s.rideUntil - time;
         if (left < CRASH_MARK_MS) {
-          crashMark(g, tint, this.clampX(s.aimX), this.clampY(s.aimY), CRASH_R, 1 - left / CRASH_MARK_MS, t);
+          crashMark(g, tint, this.clampX(s.aimX), this.clampY(s.aimY), this.splash(owner, CRASH_R), 1 - left / CRASH_MARK_MS, t);
         }
       }
       // Q+ — the sky ride: the priest as a small sun over the arena once the chariot is gone, and
@@ -1772,7 +1775,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
         const sx = owner === 'npc' && this.api.isOnline ? s.rideX : this.clampX(s.aimX);
         skyPriest(g, tint, sx, this.top + 18, t);
         if (owner === 'player') {
-          pillarCrosshair(g, tint, this.clampX(s.aimX), this.clampY(s.aimY), PILLAR_R, s.pillarsLeft, PILLARS, t);
+          pillarCrosshair(g, tint, this.clampX(s.aimX), this.clampY(s.aimY), this.splash(owner, PILLAR_R), s.pillarsLeft, PILLARS, t);
         }
       }
     }
@@ -2308,7 +2311,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
   private npcTargetPinned(): boolean {
     const p = this.api.player;
     if (!this.alive(p)) return false;
-    if (this.puddles.some((w) => w.owner === 'npc' && Phaser.Math.Distance.Between(p.x, p.y, w.x, w.y) < PUDDLE_R)) return true;
+    if (this.puddles.some((w) => w.owner === 'npc' && Phaser.Math.Distance.Between(p.x, p.y, w.x, w.y) < this.splash('npc', PUDDLE_R))) return true;
     return this.crucifixes.some((c) => c.owner === 'npc'
       && Phaser.Math.Distance.Between(p.x, p.y, c.x, c.y) < AURA_R + 40);
   }
@@ -2343,7 +2346,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
     const lead = { x: p.x + (pb?.velocity.x ?? 0) * 0.45, y: p.y + (pb?.velocity.y ?? 0) * 0.45 };
 
     if (s.waterCharges > 0 && dist < WATER_RANGE + 40
-      && !this.puddles.some((w) => w.owner === 'npc' && Phaser.Math.Distance.Between(lead.x, lead.y, w.x, w.y) < PUDDLE_R * 0.8)) {
+      && !this.puddles.some((w) => w.owner === 'npc' && Phaser.Math.Distance.Between(lead.x, lead.y, w.x, w.y) < this.splash('npc', PUDDLE_R) * 0.8)) {
       out.waterPoint = lead;
     }
 

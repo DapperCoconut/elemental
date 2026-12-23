@@ -36,10 +36,19 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
 1. **Kit owner-awareness** — every upgrade branch reachable from an NPC path goes
    through the `up(owner, slot)` pattern (`hasUpgrade` vs `hasNpcUpgrade`). Kits still
    player-only as of Batch 0: Fire, Water, Life, Air, Earth, Oil, Ice, Growth, Crystal,
-   Soul, Hunt, Gravity, Creation, Electricity, Sound, Light, Magnet,
+   Soul, Hunt, Sound, Light, Magnet,
    Metal, Plasma, Rubber, Magic, Technology, Echo, Fate. (Gunpowder left this list on
    2026-12-14: revamped onto the kit registry with a synergy-first `bot()`; it has no upgrades.
-   Time left it the same day: the evolution revamp, `TimeKit.bot()` + `TimeArsenal.bot()`.)
+   Time left it the same day: the evolution revamp, `TimeKit.bot()` + `TimeArsenal.bot()`.
+   Gravity left it on 2026-12-18: registered `GravityKit`, upgrades read per owner, synergy-first
+   `bot()` — shatter its own falling meteor over the target, aim dead-on at a flattened target,
+   slam with a loaded orbit, weights on when safe and off when pressed, Cataclysm ring at full.
+   Creation left it on 2026-12-19: the crafting revamp, registered `CreationKit`, no upgrades.
+   Earth left it on 2026-12-20: registered `EarthKit`, upgrades per owner, synergy-first `bot()` —
+   launch a rock lined up on the target (Last Dance: when a wall is behind them, for the pin), Bull
+   Rush at a target with a wall at their back (Dredge hand out), Shield Strike into an incoming shot
+   or while the plate is fat, walk over its own Salvage scrap (`npcObjective`), Tectonic Shift split
+   up close / rejoined at range; the Titan pilots like Magnet's mech.)
 2. **NPC mastery** — npc mirror state for the passive; a kit-side cast path for the
    bound ability driven by `arena.npcMasteryBindFor(slot)` (enhancement ids are NOT in
    `element.abilities`, so `Fighter.castAbility(enhId)` does nothing — the online
@@ -55,8 +64,9 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
    in the AI rotation. See the "Bot synergy contract" section in CLAUDE.md and the doc
    comment on `NpcAiState`. A registered kit (`kits/KitModule.ts`) skips the fields:
    its `bot(b: KitBot)` reads the kit's own opportunity methods first. `FearKit.bot()` is
-   the canon (remade 2026-12-14): scare ready in our dark → lurk spot in the dark → pincer
-   stab → smoke our own cage → Agoraphobia on a scared target → teeth on the floor. A kit's
+   the canon (revamped 2026-12-19): creeping → walk up hidden and fire the primed beam →
+   jumpscare a caged or panicked target (they cannot dodge it) → Haunt on a scared target →
+   cage / panic / creep → stay close so their fear slows them. A kit's
    `npcObjective()` goes the other way: it sends a bot *fighting* that element to a spot
    (something to break) instead of its rotation.
 5. **Movement profile** — tune the element's `MOVEMENT_PROFILES` entry alongside the
@@ -72,12 +82,13 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
   faces on the best card, 3 held, damage faces launched in range). No NPC mastery; kit still not
   owner-aware for New Cards beyond `ownerHasUpgrade`.
 
-- **Creation (2026-10-17 Q rework: Self-Destruct + Scrapnel), part of steps 3 and 4.** The Workshop
-  is gone; Q is `self-destruct`. Synergy field `npcCreationDetonate` (`CreationKit.npcSelfDestructReady`:
-  the player stands inside 85% of the blast radius of an npc-owned wall, automaton, or the Nexus) is
-  checked first in `doCreationAbilities`. Set-up half of the same synergy: when Self-Destruct is ≥90%
-  recharged and the player is within 220px, the bot drops a Create wall 80% of the way to them so
-  there is something to blow. Q+ Scrapnel is gated on `hasNpcUpgrade('q')`. The mech stays player-only.
+- **Creation (2026-12-19 crafting revamp), steps 1, 3 and 4.** Now a registered kit with a
+  synergy-first `CreationKit.bot()`: Eureka on sight; craft the best recipe the hotbar can pay for
+  (`npcBestRecipe`, Nexus added when held); Enhancements whenever the plating is gone; Scavenge with
+  the target inside the dust so it pays a Cog-Heart (`npcScavengeHits`); then hotbar items by range
+  (`npcItemPlay`: the right click weapon for the distance, summons, a Cog Bomb only from far away so
+  it grows); then the equipped weapon or Rocket Spray. Its knowledge tree is `botNodes(npcLevel)`.
+  No upgrades or mastery any more.
 
 - **Fire (2026-10-16 perk overhaul + Supernova), part of step 3.** Fire's five element perks
   reach bots too (difficulty ≥ 4 rolls one from `getPerksForElement`). Synergy field
@@ -93,7 +104,13 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
   every puddle tick also strikes each bubble, which passes 50% on. Bubble Barrage (alt Q, only
   when the npc element carries it) is cast under 300px in place of Pain Rain. The perks need no
   bot logic (Drippy/Splashy/Poseidon's wave fire off movement, hits and the ult cast id).
-- **Shadow (2026-10-18 caltrops + trap perks + Grim Gloom), part of step 3.** Click is now
+  **2026-12-20 Tide Run:** R is now Tide Run (`tide-run`, `kits/WaterWave.ts`), not Geyser. Fields
+  `npcWaterTideHolds` (the bot's wave is carrying the player) → Splash on them, then an uncharged
+  dagger, both unmissable; `npcWaterTideSplit` (has R+, wave has held them 650ms+ or is about to
+  break) → the bot returns the pseudo cast id `tide-split`, which `WaterKit.handleNpcCastId`
+  turns into the burst (no cooldown touched). Tide Run sits ahead of dagger/Splash in the
+  rotation (under 420px; aimed away when hurt and retreating) — behind them it never got a turn.
+- **Shadow (2026-10-18 caltrops + trap perks + Grim Gloom), part of step 3.** *Superseded 2026-12-18 — Shadow was remade onto the registry; see the Shadow section at the end.* Click is now
   Shadow Caltrops (`shadow-caltrop`), thrown at a velocity-led point. Synergy field
   `npcShadowGloomCaltropAim` (Grim Gloom + caltrops: while the bot's own gloom is up, salting
   the player's feet keeps them still, and stillness is what the gloom's tentacles strike) is
@@ -128,26 +145,16 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
   `up(owner, slot)`, but the routine has no synergy fields and the movement profile has
   not been retuned.
 
-- **Depths (2026-08-12), step 2 + step 4 only.** Depths Mastery shipped, so the kit now
-  has its npc half. `npcMasteryActive` drives `setMastered` on the npc avatar and the Camo
-  Fade passive runs for the bot exactly as it does for the player;
-  `DepthsKit.updateNpcKraken` is the kit-side cast path for Release the Kraken (a private
-  timer, so nothing for `castAbility` to find), fired at a point led 0.3s ahead of the
-  target inside 300px. `NPC_MASTERY_BINDS.depths` gives up R (Eutrophication is the one
-  ability that helps the player as much as the bot), and `npcDepthsKrakenSlot` is
-  published so `doDepthsAbilities` stops pressing what is no longer under that key.
-  Four synergy fields, all published owner-side and read first in the rotation:
-  `npcDepthsKrakenStun` (a body a tentacle is holding → guaranteed Lungfish Strike, which
-  is the only thing that starts a drowning), `npcDepthsSkeleMeal` (its own skele-fish
-  inside slash reach while hurt → 50 health off the same key), `npcDepthsCamoed` (drives
-  both a much closer Angler range and casting Eutrophication at almost any health, since
-  every orb an invisible bot walks over becomes a trap), and a fifth that is deliberately
-  *consumed in the kit rather than published*: `npcThrowAim` re-aims the automatic
-  600ms-after-catch throw into its own kraken's beak whenever an arm is a stump, because
-  the npc never presses F for the throw at all and the aim is the only decision there is.
-  **Steps 1, 3 and 5 are untouched** — the kit was already fully owner-aware via
-  `up(owner, slot)`, but the base rotation has not been rewritten and the movement profile
-  has not been retuned.
+- **Depths — REWORKED 2026-12-18** onto the kit registry (`DepthsKit.bot()`); the old
+  `doDepthsAbilities`, every `npcDepths*` field, `depthsSeekPoint`, the mastery and the upgrades
+  are gone. Synergies, all kit-side: algae on the target → a held catfish waits for 3+ clumps;
+  a target in its own whirlpool / with a tooth in it / stunned is aimed dead-on (`npcTargetPinned`);
+  Tentacle Thrash is slammed once 3+ slam lines cover the target (`npcSlamHits`); with nothing to
+  press and the target far off it stands still for the Lure. Fishing / dashes lock the bot
+  (`locksNpc`). As the *victim*: `npcObjective` walks a bot under 45% air to the nearest bubble
+  (fakes included — the bait works on bots), `npcBlinded` while a Depths player is fully hidden,
+  and under a red Kraken eye the bot stops after a reaction delay scaled by `npcSlack` (and fumbles
+  some red windows outright on easier difficulties).
 
 - **Conquest (2026-08-12), step 2 + step 4 only.** *(History: Conquest was replaced by Emotion on 2026-11-25 — see the Emotion section at the end. `ConquestKit` no longer exists.)* Conquest Mastery shipped, so the kit now has
   its npc half. `npcMasteryActive` drives `setMastered` (a crown on the helm) and the
@@ -726,7 +733,7 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
 - **Ice / Air / Crystal masteries (2026-10-18), step 2 + step 4 only.** Ice's bindable is now
   **Curling Bomb** (`curling-bomb`, Curling Stone and Icicle Impale deleted; old binds migrate in
   `PlayerData.getMasteryBinds`). Nightmare binds it over R; `npcIceBombSlot` makes `doIceAbilities`
-  skip Block Up (and Skate/Frozen Solid if rebound). The bomb is kit-fired in `IceKit.updateNpcBomb`
+  skip Crackshot (and Piton/Frozen Solid if rebound; Block Up and Skate are gone — see the 2026-12-20 Ice rework below). The bomb is kit-fired in `IceKit.updateNpcBomb`
   (player 140–420px away, no own bomb out). Synergy `npcIceBombAim` (`IceKit.npcBombShotAim`: an
   own bomb on the line to the player, 35° cone, player beyond it) is checked first — the spike
   lights the wick and sends the bomb on into them, or steers a lit one back. Air's bindable is now
@@ -1220,17 +1227,18 @@ Synergies, all read owner-side by the kit:
 - **Sowing** — in range it throws at the target (a miss plants); out of range it sows the ground between. Seed Mortar on cooldown inside 480px; the knife also makes room inside 90px.
 - As a victim: it mashes out of the Being's grab at a rate set by `npcLevel`, and turns its light on a rushing Mimic with a 20–80% chance by level.
 
-## Sugar (id `sugar`) — new element 2026-12-12 (registered kit, `SugarKit.bot()`)
+## Pain (id `sugar`) — replaced Sugar 2026-12-22 (registered kit, `PainKit.bot()`)
 
-Synergies, all read owner-side by the kit:
-- **Uppercut → Whirlwind Kick** — a launched target counts as flying and the kick hurts flying bodies ×1.75, so E goes up while the target is in the air and in reach (`npcLaunchedInReach`).
-- **Dunking Slam → uppercut** — a landed slam makes the next click an uppercut; the bot is in fist range after the slam and its click rotation spends it (which feeds the kick above). F from 90–260px, not on a launched target.
-- **Siphon → lump → Whirlwind Kick** — while E is cooling it walks onto its own sugar lump within 360px (`npcLumpSpot`) to ready the kick.
-- **Whirlwind reflects** — E when a player shot within 140px is heading at it (`npcShotIncoming`).
-- **Siphon charge** — it holds the vortex just long enough to reach the target (range 200 + 400 × charge), standing still meanwhile.
-- **Grit** — Siphon and Slam are held until they would land, banking grit.
-- **Unceasing** — Q within 280px once 2+ of E/R/F are cooling (`npcResetValue`), or in RUSH below half; then E on any slot not yet landed (`npcUnlanded`), and it fights from inside its own sugar patches (`npcPatchSpot`).
-- **RUSH** — reborn, it keeps 30 RUSH in reserve above each ability's cost (costs are its health).
+Checked in this order, all kit-side:
+
+- **Final Stand → Torture (R+)** — with a stand running and 45+ pain, it holds Torture until it dies, for the revive, the whole-screen scream and the boost (`npcMartyr`).
+- **Shoulder Check → Leap Slam → Combo King** — recasts whenever they are live and affordable (`comboReady`); the throw lands on the target's own hazard if one is within reach (`npcThrowSpot`, `combat/FloorHazards.ts`).
+- **Final Stand** — below 35% health with 40+ pain.
+- **Pain Amplifier → Barrage** — the wave goes first so the flurry feeds the charge. The bot binds it over R (`NPC_MASTERY_BINDS`), so a mastered bot has no Torture.
+- **Barrage** — inside 200px with half a bar (or 80).
+- **Shoulder Check as a shield** — also dashes when a shot is within 130px.
+- **Torture** — above 70% health, bar under a quarter, and either far away or close enough for the R+ scream; lets go at 55% of the bar or half health.
+- **Desperation** — with Click+ it aims fists at an incoming shot (`npcIncoming`).
 
 ## Forsake (id `forsake`) — new element 2026-12-12 (registered kit, `ForsakeKit.bot()`)
 
@@ -1257,3 +1265,36 @@ bot's economy runs on a think tick (`botThinkAt`, slower at low difficulty); eve
 - **Anarchy** with ≥2 troops in range and under 150 authority: radar until demon-marked, then **Radar → Sniper**; **Flag → troops** only with un-flagged troops in reach; **Torch** only when `npcTorchWorth`.
 
 Gotcha: the Fighter cooldowns are a 250ms debounce; the real ones are the kit's. Always go through `canCast(owner, slot, x, y)` before `b.cast`, or a refused cast is still relayed online.
+
+## Shadow (id `shadow`) — remade 2026-12-18 (registered kit, `ShadowKit.bot()`)
+
+Replaces `doShadowAbilities` and the `npcShadowGloomCaltropAim` / `shadowPlayerSnared` fields (all deleted). Every read is side-effect free.
+
+- **Claw → trap**: a clawed target is hauled onto the bot's nearest trap within 260px (`npcPullPoint`), else toward the bot.
+- **Blight Bomb → traps / lantern / board**: the stuck (or landed) bomb is set off when the target is within 140px of a bot trap, inside a bot lantern, on a bot board, at ≥60% shadow, or the fuse is nearly out (`npcDetonateNow`) — sickness doubles what comes next.
+- **Lantern → burn**: a lantern goes down on a target already at ≥35% shadow and not lit yet (`npcLanternSpot`); otherwise only at <220px.
+- **Traps**: built when the target is >240px away (the build stands still 1s — `locksNpc` holds the bot through it). Snap on a sick or ≥70% target, Venom until two are down, Plume after (`npcTrapPick`).
+- **We Die in the Dark** on a sick or ≥40%-shadow target inside 600px.
+- Bomb and claw lead the target by their flight time.
+
+- **Ice rework (2026-12-20).** R is Crackshot (`crackshot`), F is Piton (`piton`), Q's Frozen Solid is
+  now a 5s sculpture. `doIceAbilities` order: bomb launch (`npcIceBombAim`) → `npcIceBlastNow`
+  (`IceKit.npcBlastNow`: its own sculpture on the player ≥0.7s old, or ≥18 brittle health on them →
+  Frost Blast, else a spike to shatter) → Crackshot kept on → Frozen Solid <500px → Frost Blast at
+  3+ stacks → Piton at `npcIcePitonAim` (player within 420px, else the wall behind it). Movement:
+  `iceSeekPoint` = `npcKickPoint` (its piton is in the player and they have 3+ stacks, or it is
+  about to fall out → walk in and kick off) else `npcMountPoint` (own wall piton within 260px and
+  player >240px away → climb it; spikes then come from the rifle). The kit only mounts the bot when
+  `npcWantsMount` agrees and drops it when the player closes inside 130px (`npcShouldDrop`).
+
+## Electricity (id `electricity`) — reworked 2026-12-22 (registered kit, `ElectricityKit.bot()`)
+
+Replaces `doElectricityAbilities` (deleted). The battery is the bot's real cooldown: every choice is about where the next segment goes.
+
+- **Strike → Spear**: with the target in reach of its own conduit, spears go into the conduit (`npcConduitAim`), not at them.
+- **Strike** plants a conduit when none reaches the target (`npcWantsConduit`), led by its 0.26s delay.
+- **Binds → Shock**: while the target is bound (`npcBound`) it drops a Lightning Ball on them; each shock is an orange stack.
+- **Binds → Conduit**: `npcCordAim` bends the cord to catch a conduit near the line.
+- **Flash Step** at <45% hp, when crowded, or empty with conduits already round the target; 9s between, and only the bot has that wait.
+- **Dragon → Battery** (Q+): `npcWantsRide` mounts under 3 battery, gets off beside the target with 12+ sparks.
+- **Discharge** under 150px, stopped past 230px or under 0.8 battery.

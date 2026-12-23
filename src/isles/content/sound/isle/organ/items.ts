@@ -195,13 +195,13 @@ export const ORGAN_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-bellows-valve', name: 'Bellows Valve', emoji: '🪗', kind: 'charm', isle: 'sound', sell: 320,
+    id: 'charm-bellows-valve', name: 'Bellows Valve', emoji: '🪗', kind: 'item', isle: 'sound', sell: 320,
     flavor: 'A brass relief-valve off the third lung. It has been sighing for a hundred years and has never once been asked why.',
     script: 'charm-bellows-valve',
     scriptText: ['Hits taken fill it (half each, max 30). Your next cast at 8+ blows the foe away and hits it for 60% of it.'],
   },
   {
-    id: 'charm-vox-humana', name: 'Vox Humana Knob', emoji: '🎵', kind: 'charm', isle: 'sound', sell: 340,
+    id: 'charm-vox-humana', name: 'Vox Humana Knob', emoji: '🎵', kind: 'item', isle: 'sound', sell: 340,
     flavor: 'The ivory knob of the stop called "the human voice". Somebody pulled it out of the console and kept it.',
     script: 'charm-vox-humana', effect: { regenPerSecond: 0.2 },
     scriptText: ['Every 9s a voice sings beside you for 3s. Casts while it sings: 0.7s off that cooldown, and heal 2.'],

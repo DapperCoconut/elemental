@@ -652,7 +652,7 @@ const honeyThornback: ItemScriptFactory = (ctx) => {
 export const PORT_ITEMS: IsleItemDef[] = [
   // The Knothole Emporium
   {
-    id: 'charm-mossgate-north-moss', name: 'North-Side Moss', emoji: '🌿', kind: 'charm', price: 260, isle: 'life',
+    id: 'charm-mossgate-north-moss', name: 'North-Side Moss', emoji: '🌿', kind: 'item', price: 260, isle: 'life',
     flavor: 'A pad of moss off the Elder\'s north flank, in a ring of bark. It only ever grows on the one side. Mind which.',
     script: 'charm-mossgate-north-moss',
     scriptText: [
@@ -661,7 +661,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-mossgate-seed-pouch', name: 'Seed Pouch', emoji: '🌱', kind: 'charm', price: 360, isle: 'life',
+    id: 'charm-mossgate-seed-pouch', name: 'Seed Pouch', emoji: '🌱', kind: 'item', price: 360, isle: 'life',
     flavor: 'Hedge-seed swept off the Glasshouse cart. Tansy says it comes up wherever there is trouble. It does.',
     script: 'charm-mossgate-seed-pouch', effect: { maxHp: 6 },
     scriptText: [
@@ -670,7 +670,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-mossgate-honeybee-brooch', name: 'Honeybee Brooch', emoji: '🐝', kind: 'charm', price: 480, isle: 'life',
+    id: 'charm-mossgate-honeybee-brooch', name: 'Honeybee Brooch', emoji: '🐝', kind: 'item', price: 480, isle: 'life',
     flavor: 'A worker set in amber on a pin, and a live one that will not leave it alone. Says something about loyalty.',
     script: 'charm-mossgate-honeybee-brooch',
     scriptText: [
@@ -679,7 +679,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-mossgate-scale-acorn', name: 'Scale Acorn', emoji: '🌰', kind: 'charm', price: 600, isle: 'life',
+    id: 'charm-mossgate-scale-acorn', name: 'Scale Acorn', emoji: '🌰', kind: 'item', price: 600, isle: 'life',
     flavor: 'One of the Empress\'s brass tithe-acorns, stolen off the scales and filed honest. It hates to be tipped.',
     script: 'charm-mossgate-scale-acorn', effect: { damageTakenMult: 0.97 },
     scriptText: [
@@ -689,7 +689,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
   },
   // The Hook & Bramble
   {
-    id: 'charm-mossgate-briar-hook', name: 'Briar Hook', emoji: '🪝', kind: 'charm', price: 320, isle: 'life',
+    id: 'charm-mossgate-briar-hook', name: 'Briar Hook', emoji: '🪝', kind: 'item', price: 320, isle: 'life',
     flavor: 'A hook whittled from a bramble thorn, barbs left on. Ezra uses them for rays. Rays hate them.',
     script: 'charm-mossgate-briar-hook',
     scriptText: [
@@ -698,14 +698,14 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-mossgate-thornback-barb', name: 'Thornback Barb', emoji: '🦂', kind: 'charm', price: 440, isle: 'life',
+    id: 'charm-mossgate-thornback-barb', name: 'Thornback Barb', emoji: '🦂', kind: 'item', price: 440, isle: 'life',
     flavor: 'A thornback ray\'s tail-thorn on a thong. Step on a ray and it answers. So does this.',
     script: 'charm-mossgate-thornback-barb', effect: { reflectFraction: 0.03 },
     scriptText: ['Each hit you take raises the barb for 1.6s: your next landed hit adds half of it (max 16).'],
   },
   // Quest reward
   {
-    id: 'charm-mossgate-honest-pound', name: 'The Honest Pound', emoji: '🪨', kind: 'charm', isle: 'life',
+    id: 'charm-mossgate-honest-pound', name: 'The Honest Pound', emoji: '🪨', kind: 'item', isle: 'life',
     flavor: 'A river stone, worn to exactly a pound by sixty years in the Tare family\'s hand. It has never told a lie.',
     script: 'charm-mossgate-honest-pound', effect: { critChance: 0.02 },
     scriptText: ['Remembers your last 5 hits. Any hit lighter than their average is topped up to it (max +12).'],

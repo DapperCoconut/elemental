@@ -209,10 +209,10 @@ export class FlintKit implements KitModule {
     Sfx.playAt(name, x, { rate, volume: owner === 'player' ? volume : volume * 0.7 });
   }
 
-  private hit(owner: Owner, t: Fighter, dmg: number): void {
+  private hit(owner: Owner, t: Fighter, dmg: number, dot = false): void {
     if (!this.simulates(owner) || dmg <= 0 || !this.alive(t)) return;
     const f = this.fighter(owner);
-    t.takeDamage(Math.max(1, Math.round(dmg)), { source: f, sourceX: f.x, sourceY: f.y });
+    t.takeDamage(Math.max(1, Math.round(dmg)), { source: f, sourceX: f.x, sourceY: f.y, dot });
   }
 
   private addFx(owner: Owner, kind: Fx['kind'], x: number, y: number, ang = 0, power = 1): void {
@@ -247,6 +247,8 @@ export class FlintKit implements KitModule {
    */
   private ignite(by: Owner, t: Fighter, dps: number, ms: number, ext: number): void {
     const now = this.now;
+    ms *= t.statusDurMult;
+    ext *= t.statusDurMult;
     let h = this.heatOn(t, by);
     if (!h) {
       this.heats = this.heats.filter((x) => !(x.f === t && x.by === by && !x.self));
@@ -259,7 +261,7 @@ export class FlintKit implements KitModule {
     } else {
       h.until += ext;
     }
-    h.until = Math.min(h.until, now + BURN_CAP_MS);
+    h.until = Math.min(h.until, now + BURN_CAP_MS * t.statusDurMult);
     h.total = Math.max(h.total, h.until - now);
     if (t === this.api.npc) this.relay(by, `flt-ht:${h.dps}:${Math.round(h.until - now)}`);
   }
@@ -296,7 +298,7 @@ export class FlintKit implements KitModule {
         this.selfTicking = true;
         try { h.f.takeDamage(dmg, { selfInflicted: true }); } finally { this.selfTicking = false; }
       } else {
-        this.hit(h.by, h.f, dmg);
+        this.hit(h.by, h.f, dmg, true);
       }
     }
     this.heats = this.heats.filter((h) => now < h.until);

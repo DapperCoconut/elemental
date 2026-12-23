@@ -10,8 +10,8 @@ import { ElementCodex } from '../AbilityCodex';
 const oil: ElementCodex = {
   identity:
     'Machinery rather than magic. Oil fights through hardware it has to build first — a swarm of '
-    + 'quadcopters that are simultaneously its damage, its ultimate\'s length and (with mastery) its '
-    + 'armour — plus barrels of crude that roll, spill and burn. It is the only element in the tier '
+    + 'quadcopters that are simultaneously its damage, its ammunition and (with mastery) its '
+    + 'turret — plus barrels of crude that roll, spill and burn. It is the only element in the tier '
     + 'whose opening thirty seconds are spent constructing rather than attacking.',
 
   passives: [
@@ -22,18 +22,17 @@ const oil: ElementCodex = {
         'The resource everything else spends. Up to 6 drones for a player, 4 for an AI, held on orbit '
         + 'indefinitely, each carrying a magazine of 3 shots — a drone at zero shots is destroyed on the '
         + 'spot, so the swarm is ammunition rather than a permanent escort. Every Drone Command volley '
-        + 'costs 1 shot from every drone at once, Drone Destroy consumes a whole drone, and Train Morph '
-        + 'eats the entire swarm when it ends. Train Morph also runs 1.5 seconds per drone you had at the '
-        + 'cast, so the ultimate is only as long as the fleet you built for it.',
+        + 'costs 1 shot from every drone at once and Drone Destroy consumes a whole drone. Scrap from the '
+        + 'Shredder rebuilds them: walk over a pile and a drone is built on the spot.',
       effects: [
         { tag: 'resource', label: 'The cap', detail: '6 drones for a player, 4 for an AI. Held on orbit indefinitely until spent.' },
         { tag: 'resource', label: 'Magazines', detail: '3 shots each. A drone at zero shots is destroyed on the spot — the swarm is consumable, not a permanent escort.' },
-        { tag: 'utility', label: 'What spends them', detail: 'Every Drone Command volley costs 1 shot from every drone at once. Drone Destroy consumes a whole drone. Train Morph eats the entire swarm when it ends.' },
-        { tag: 'utility', label: 'What sizes off them', detail: 'Train Morph runs 1.5s per drone you had when it started, so the ultimate is only as long as the fleet you built for it.' },
+        { tag: 'utility', label: 'What spends them', detail: 'Every Drone Command volley costs 1 shot from every drone at once. Drone Destroy consumes a whole drone; the mastery Turret takes all of them.' },
+        { tag: 'summon', label: 'Scrap', detail: 'A Shredder pile (25% per shredded shot) builds 1 drone the moment you walk over it, and is pulled in from 90px.' },
       ],
       notes: [
         'The Bio Fuel perk raises every magazine to 5 shots, which is 67% more volleys out of the same build-up.',
-        'With Oil Mastery the swarm is also a damage resistance, at 10% per drone — see Drone Array.',
+        'With Oil Mastery you choose what kind of drone gets built — see Drone Fleet.',
       ],
     },
     {
@@ -41,14 +40,15 @@ const oil: ElementCodex = {
       name: 'Oil Puddles and Oily',
       basics:
         'The floor half of the kit. A puddle is 60px in radius and stands 18 seconds, left by rolling '
-        + 'barrels every 80px, by every barrel detonation (two extra) and by a Train Morph every 2s. '
+        + 'barrels every 80px, by every barrel detonation (two extra), by every Drone Destroy, by the '
+        + 'Shredder (50% per shot) and by a Train Morph every 2s. '
         + 'Standing in one applies Oily for 8 seconds, refreshed while you stay. A lit puddle deals 2 '
         + 'damage every 0.3s — about 6.7 a second — and sets Burning, which is 3 damage every 0.5s for 5 '
         + 'seconds, 30 in total. Lighting a puddle halves whatever life it had left: twice as hot for '
         + 'half as long. Shooting an Oily enemy with a drone laser burns the coat straight off them and '
         + 'Burns them too.',
       effects: [
-        { tag: 'area', label: 'The spill', detail: '60px radius, standing 18s. Left by rolling barrels every 80px, by every barrel detonation (2 extra), and by a Train Morph every 2s.' },
+        { tag: 'area', label: 'The spill', detail: '60px radius, standing 18s. Left by rolling barrels every 80px, by every barrel detonation (2 extra), by every Drone Destroy blast (1), by the Shredder (50% per shredded shot), and by a Train Morph every 2s.' },
         { tag: 'debuff', label: 'Oily', detail: 'Standing in a puddle applies Oily for 8s, refreshed continuously while you stay in it.' },
         { tag: 'dot', label: 'Ignited puddles', detail: 'A lit puddle deals 2 damage every 0.3s to anyone inside — about 6.7 a second — and sets them Burning. Your Arm Laser lights every one of your own puddles its beam crosses; drone lasers and detonated barrels light them too. Lighting a puddle with a laser halves whatever lifetime it had left: it burns twice as hot for half as long.' },
         { tag: 'dot', label: 'Burning', detail: '3 damage every 0.5s for 5s — 30 total. Applied by stepping in a lit puddle, or by shooting an Oily enemy with a drone laser, which burns the coat straight off them.' },
@@ -71,10 +71,10 @@ const oil: ElementCodex = {
         + 'a volley: 3 damage per drone within 40px of the cursor, so a full six is 18 on one point, at the '
         + 'cost of one shot from every drone whether or not it hit. Drone beams destroy enemy projectiles '
         + 'within 14px of their path, set your own puddles alight within 20px, and strip the coat off an '
-        + 'Oily enemy within 40px to Burn them for 5 seconds. Volleys are 1 second apart. A right-click tap '
-        + 'while a barrel is rolling detonates the barrel instead — a bigger blast than a natural one, with '
-        + 'an oil pillar, a 220ms shake, and both scatter puddles lit as they land.',
-      cast: 'Hold Click to fire the arm laser. Right-click held past 300ms builds drones; released under 300ms it is a volley — or detonates a rolling barrel.',
+        + 'Oily enemy within 40px to Burn them for 5 seconds. A beam crossing your rolling barrel (24px) '
+        + 'blows it up burning, flinging 5 lit puddles around it. Volleys are 1 second apart. With no drones '
+        + 'up, a right-click tap while a barrel is rolling detonates the barrel instead.',
+      cast: 'Hold Click to fire the arm laser. Right-click held past 300ms builds drones; released under 300ms it is a volley — or, with no drones, detonates a rolling barrel.',
       effects: [
         { tag: 'damage', label: 'Arm laser', detail: '2 damage per hitscan shot, one every 110ms (≈18 per second held). Stops at the cursor (560px at most), the first enemy, or the wall.' },
         { tag: 'resource', label: 'Heat', detail: '+4.6% per shot; full after 22 shots. Cools 50% a second once the trigger has been off 0.22s.' },
@@ -85,7 +85,8 @@ const oil: ElementCodex = {
         { tag: 'utility', label: 'Point defence', detail: 'Enemy projectiles within 14px of any drone beam\'s path are destroyed outright.' },
         { tag: 'dot', label: 'Ignition', detail: 'A drone beam landing within 20px of one of your own puddles sets it alight. One landing within 40px of an Oily enemy strips the coat and Burns them for 5s.' },
         { tag: 'utility', label: 'Volley cadence', detail: '1s between volleys, enforced only when you actually had drones to fire.' },
-        { tag: 'utility', label: 'Barrel detonator', detail: 'A right-click tap with a barrel in play blows the barrel instead: a bigger blast than a natural one, with an oil pillar, a 220ms shake, and both scatter puddles lit on arrival.' },
+        { tag: 'damage', label: 'Shooting the barrel', detail: 'A drone beam passing within 24px of your rolling barrel detonates it (20 damage, 50px), lights both scatter puddles and flings 5 more lit puddles 80–150px out.' },
+        { tag: 'utility', label: 'Barrel detonator', detail: 'With 0 drones up, a right-click tap with a barrel in play blows the barrel: a bigger blast with an oil pillar, a 220ms shake, and both scatter puddles lit.' },
       ],
       upgrade: {
         basics:
@@ -100,7 +101,7 @@ const oil: ElementCodex = {
         ],
       },
       notes: [
-        'Volleys also service a discharged Shield Generator: aim a volley within 60px of it and it recharges.',
+        'With Runaway Shredder (F+) a beam that hits your Shredder starts it driving at the enemy.',
         'Because a volley costs a shot from every drone regardless of hits, a six-drone fleet fired at nothing is a third of your ammunition gone.',
         'The laser and the drones are separate buttons: you can build drones on RMB, then hose with the laser between volleys.',
       ],
@@ -111,14 +112,16 @@ const oil: ElementCodex = {
         'Rolls a barrel from you toward the cursor at 300 px/s, leaving a 60px puddle every 80px of '
         + 'travel. It detonates for 20 damage in a 50px radius with a 150ms shake and two more puddles '
         + 'scattered within 25px — set off by touching an enemy, reaching a wall, or being hit by an '
-        + 'enemy projectile, so you do not choose the moment unless you right-click it. 3s cooldown, and '
+        + 'enemy projectile — or shot by one of your drone lasers, which sets it off burning and flings 5 lit '
+        + 'puddles round the blast. 3s cooldown, and '
         + 'casting again while one is rolling blows the old one first.',
       cast: 'E, aimed at the cursor. Casting again while one is rolling detonates the old barrel first.',
       effects: [
         { tag: 'damage', label: 'Detonation', detail: '20 damage in a 50px radius, plus a 150ms camera shake.' },
         { tag: 'summon', label: 'The spill', detail: 'One 60px puddle every 80px of travel, plus 2 more scattered within 25px of the blast.' },
         { tag: 'movement', label: 'Travel', detail: '300 px/s in a straight line from the caster toward the cursor.' },
-        { tag: 'cost', label: 'What sets it off', detail: 'Touching an enemy (within 30px), reaching a wall, or being hit by an enemy projectile (within 30px). You do not choose the moment unless you right-click it.' },
+        { tag: 'cost', label: 'What sets it off', detail: 'Touching an enemy (within 30px), reaching a wall, or being hit by an enemy projectile (within 30px).' },
+        { tag: 'dot', label: 'Shot by a drone', detail: 'A drone laser within 24px detonates it burning: both scatter puddles lit and 5 more lit puddles flung 80–150px out.' },
         { tag: 'utility', label: 'Availability', detail: '3s cooldown.' },
       ],
       upgrade: {
@@ -141,11 +144,12 @@ const oil: ElementCodex = {
     'drone-destroy': {
       basics:
         'Sends one drone from its orbit to the cursor over 500ms whatever the distance, arriving for 20 '
-        + 'damage in a 60px radius with a 120ms shake. It costs the whole drone and any shots it still '
-        + 'had. Refuses to cast with no drones, always takes the most recently built one, 3s cooldown.',
+        + 'damage in a 60px radius with a 120ms shake, and leaves a 60px oil puddle where it blew. It costs '
+        + 'the whole drone and any shots it still had. Refuses to cast with no drones, always takes the most recently built one, 3s cooldown.',
       cast: 'R at the cursor. Refuses to cast with no drones. The drone taken is the most recently built one.',
       effects: [
         { tag: 'damage', label: 'Impact', detail: '20 damage in a 60px radius on arrival, with a 120ms camera shake.' },
+        { tag: 'summon', label: 'Wreck', detail: 'The blast leaves 1 oil puddle (60px) at the impact point.' },
         { tag: 'movement', label: 'The run', detail: '500ms of flight from the drone\'s orbit position to the cursor, whatever the distance.' },
         { tag: 'resource', label: 'Cost', detail: 'One whole drone, destroyed. Its remaining shots are lost with it.' },
         { tag: 'utility', label: 'Availability', detail: '3s cooldown.' },
@@ -161,6 +165,7 @@ const oil: ElementCodex = {
           { tag: 'damage', label: 'The dump', detail: '4 damage per remaining shot, fired at the live cursor 90ms apart after a 340ms charge. A full 3-shot drone is 12 extra damage; a Bio Fuel drone is 20.', requiresUpgrade: 'r' },
           { tag: 'damage', label: 'Scaled blast', detail: 'The detonation becomes 5 × (shots it had) + 5 — 20 damage from a full 3-shot drone, 30 from a 5-shot one, and still 5 from an empty one.', requiresUpgrade: 'r' },
           { tag: 'utility', label: 'Live tracking', detail: 'The drone keeps following your cursor through the whole sequence, so both the volley and the crash can be re-aimed mid-run.', requiresUpgrade: 'r' },
+          { tag: 'damage', label: 'Bruiser overclock', detail: 'With Drone Fleet on Bruisers the drone flies to the cursor, throws 5 punches (6 damage each, 48px) over 0.55s, then explodes for the scaled blast.', requiresUpgrade: 'r' },
         ],
       },
       notes: [
@@ -171,74 +176,73 @@ const oil: ElementCodex = {
 
     'shield-gen': {
       basics:
-        'Places a generator at the cursor that destroys every enemy projectile within 150px outright, '
-        + 'with a beam out to the kill and 8 damage in a 30px radius where it comes apart — a shot '
-        + 'brought down beside the enemy hurts them. It holds a 5-second charge, dimming visibly across '
-        + 'the whole window, and a Drone Command volley within 60px refills it for another 5 with no '
-        + 'limit on how often. 15s cooldown to place, and a second one destroys the first: there is only '
-        + 'ever one.',
-      cast: 'F at the cursor. Placing a second one destroys the first — there is only ever one.',
+        'Throws a wood-chipper Shredder up to 150px toward the cursor (at least 60px out). Once it lands '
+        + 'it stands for 5 seconds and shreds every enemy projectile that touches its 60×36px box. Each '
+        + 'shredded shot has a 50% chance to spill a 60px oil puddle out of the chute and a 25% chance to '
+        + 'drop a pile of scrap; walking over scrap (pulled in from 90px) builds a drone on the spot. '
+        + '12s cooldown, and a second throw replaces the first.',
+      cast: 'F toward the cursor. Only one Shredder at a time.',
       effects: [
-        { tag: 'shield', label: 'Interception', detail: 'Every enemy projectile within 150px of the generator is destroyed outright, with a beam out to the kill and shrapnel where it came apart.' },
-        { tag: 'damage', label: 'Splash', detail: '8 damage in a 30px radius at each interception point — so a projectile shot down beside the enemy hurts them.' },
-        { tag: 'utility', label: 'The window', detail: 'Charged for 5s from placement, and the lens visibly dims across the whole window rather than only at the end.' },
-        { tag: 'resource', label: 'Recharging', detail: 'A Drone Command volley aimed within 60px of a discharged generator refills it for another 5s. There is no limit on how often.' },
-        { tag: 'utility', label: 'Availability', detail: '15s cooldown on placing one — but a placed generator can be kept alive indefinitely with volleys.' },
+        { tag: 'shield', label: 'Shredding', detail: 'Every enemy projectile touching the 60×36px box is destroyed, for the 5s it stands.' },
+        { tag: 'summon', label: 'Oil out', detail: '50% chance per shredded shot to spill a 60px oil puddle behind it.' },
+        { tag: 'summon', label: 'Scrap', detail: '25% chance per shredded shot to drop a scrap pile (10s). Walk over it for 1 instant drone (up to the 6 cap).' },
+        { tag: 'utility', label: 'Availability', detail: '12s cooldown. Thrown 60–150px.' },
       ],
       upgrade: {
         basics:
-          'Every 2 interceptions add a point of scrap and the generator darkens with wreckage up to 10 — '
-          + 'purely a record of the work. Note that the shop card promises an 8-second charge; the kit '
-          + 'still runs a flat 5-second window whether or not this is owned, so the scrap tally is the only '
-          + 'real change.',
+          'Hit it with a drone laser and it starts driving at the nearest enemy at 150 px/s for 5 seconds, '
+          + 'chewing up anyone it reaches for 5 damage every 0.3s along with their projectiles, then parks '
+          + 'for 5 more seconds. Every oil puddle of yours it drives over, and every drone laser that hits it '
+          + 'while it drives, adds 3 seconds of driving (capped at 15s ahead).',
         effects: [
-          { tag: 'utility', label: 'Scrap tally', detail: 'Every 2 interceptions add a point of scrap, and the generator darkens with wreckage up to 10 scrap. Cosmetic — it is a record of the work, not a bonus.', requiresUpgrade: 'f' },
-          { tag: 'cost', label: 'Not the 8s window', detail: 'The shop card promises an 8s charge instead of 5s. The kit still uses a flat 5s window whether or not this is owned; only the scrap tally actually changes.', requiresUpgrade: 'f' },
+          { tag: 'movement', label: 'Runaway', detail: 'A drone laser within 28px starts it driving at the nearest enemy at 150 px/s for 5s, then it parks for 5s more.', requiresUpgrade: 'f' },
+          { tag: 'damage', label: 'Chewing', detail: '5 damage every 0.3s to enemies within 42px while it drives — about 17 a second.', requiresUpgrade: 'f' },
+          { tag: 'buff', label: 'Fuel', detail: '+3s of driving per oil puddle of yours it drives over, and per drone laser that hits it while driving (capped at 15s ahead).', requiresUpgrade: 'f' },
         ],
       },
       notes: [
-        'Shooting projectiles down with a charged generator is one of the four Oil Mastery requirements (200 blocks).',
-        'The generator only exists for the player. An AI Oil places the old firewall instead.',
+        'Shredding enemy projectiles is one of the four Oil Mastery requirements (200 shots).',
+        'The AI throws one into the line of fire between itself and you.',
       ],
     },
 
     'train-morph': {
       basics:
-        'You become a train on rails: a constant 200 px/s in whichever of the four cardinal directions '
-        + 'you last pressed, unable to stop, cancel or travel diagonally. It runs 1.5 seconds per drone '
-        + 'you had at the cast (minimum 1.5, so a full fleet is 9 seconds) and destroys every drone when '
-        + 'it ends. The head deals 8 damage within 28px on a shared 0.5s cooldown, every wagon 3 within '
-        + '20px on its own independent 0.5s timer — a long rake dragged over somebody bills them '
-        + 'repeatedly — and a puddle drops every 2 seconds. Five coal lumps are scattered at random: each '
-        + 'is +5% speed to a ×2.0 cap and +10% train damage to a ×3.0 cap. 30s cooldown, counted from '
-        + 'when the train ends.',
-      cast: 'Q. WASD snaps to the four cardinal directions; there is no way to stop or cancel. The cooldown starts when the train ends, not when it begins.',
+        'You become a train on rails for 7 seconds: a constant 200 px/s in whichever of the four cardinal '
+        + 'directions you last pressed, unable to stop, cancel or travel diagonally. The head deals 8 damage '
+        + 'within 28px on a shared 0.5s cooldown, every wagon 3 within 20px on its own 0.5s timer, and a '
+        + 'puddle drops off the tail every 2 seconds. Drive the locomotive over any other puddle of yours to '
+        + 'slurp it up: +1s, +10% speed (to ×2.0) and +20% damage (to ×3.0) per puddle. The train never '
+        + 'drinks its own spill. 30s cooldown, counted from when the train ends.',
+      cast: 'Q. WASD snaps to the four cardinal directions; there is no way to stop or cancel. The cooldown starts when the train ends.',
       effects: [
-        { tag: 'movement', label: 'On rails', detail: 'A constant 200 px/s in whichever of the four directions you last pressed. You cannot stand still and you cannot travel diagonally.' },
-        { tag: 'utility', label: 'Duration', detail: '1.5s per drone you had when you cast it, minimum 1.5s — so a full 6-drone fleet is 9 seconds. Every drone is destroyed when it ends.' },
+        { tag: 'movement', label: 'On rails', detail: 'A constant 200 px/s in whichever of the four directions you last pressed.' },
+        { tag: 'utility', label: 'Duration', detail: 'Always 7s, plus 1s per puddle slurped.' },
         { tag: 'damage', label: 'The locomotive', detail: '8 damage within 28px of the head, on a shared 0.5s cooldown.' },
-        { tag: 'damage', label: 'Every wagon', detail: '3 damage within 20px of each segment, each on its own independent 0.5s cooldown. A long rake dragged across somebody bills them repeatedly.' },
-        { tag: 'summon', label: 'Spillage', detail: 'One oil puddle dropped every 2s along the track.' },
-        { tag: 'resource', label: 'Coal', detail: '5 lumps scattered at random. Each collected is +5% speed (to a ×2.0 cap) and +10% train damage (to a ×3.0 cap).' },
+        { tag: 'damage', label: 'Every wagon', detail: '3 damage within 20px of each segment, each on its own independent 0.5s cooldown.' },
+        { tag: 'summon', label: 'Spillage', detail: 'One oil puddle off the tail every 2s. The train never slurps these.' },
+        { tag: 'buff', label: 'Slurping', detail: 'Each of your other puddles the head runs over: +1s, +10% speed (to ×2.0), +20% damage (to ×3.0).' },
         { tag: 'utility', label: 'Availability', detail: '30s cooldown, counted from the moment the train ends.' },
       ],
       upgrade: {
         basics:
-          'Collecting all five lumps doubles the whole train damage multiplier on top of the +10% each '
-          + 'already gave — a fully fuelled overloaded train is at ×3.0, so 24 from the head and 9 from '
-          + 'every wagon — adds 5 seconds to the remaining run, and turns the spillage into fire: a puddle '
-          + 'every 1 second instead of 2, each lit as it lands. Every segment glows orange for the rest of '
-          + 'the run.',
+          'Convoy: the same number of cars, but three are special. The last car is always an Oil Car, '
+          + 'leaking a puddle every 1.5s. Two more (the 1st and 3rd wagons) are rolled from three: a Gunner '
+          + 'Car firing a 3-damage drone laser every 0.55s at the nearest enemy within 420px, a Shredder Car '
+          + 'that shreds projectiles within 34px (same puddle/scrap odds) and drops scrap every 3.5s, and a '
+          + 'Rocket Car firing a 14-damage missile every 2.4s at anyone within 900px. Car damage scales '
+          + 'with slurping.',
         effects: [
-          { tag: 'buff', label: 'Doubled damage', detail: 'The whole train damage multiplier is doubled on top of the +10% each lump already gave — a fully fuelled overloaded train is at ×3.0, so 24 from the head and 9 from every wagon.', requiresUpgrade: 'q' },
-          { tag: 'utility', label: 'Extra time', detail: '+5s onto the remaining duration, whenever in the run the fifth lump was collected.', requiresUpgrade: 'q' },
-          { tag: 'dot', label: 'Burning track', detail: 'Puddles drop every 1s instead of 2s, and each one is lit as it lands. The train stops leaving fuel and starts leaving fire.', requiresUpgrade: 'q' },
-          { tag: 'utility', label: 'Readable', detail: 'Every segment glows orange for the rest of the run.', requiresUpgrade: 'q' },
+          { tag: 'summon', label: 'Oil Car', detail: 'Always the last car. Leaks an oil puddle every 1.5s.', requiresUpgrade: 'q' },
+          { tag: 'damage', label: 'Gunner Car', detail: 'A drone laser every 0.55s at the nearest enemy within 420px, 3 damage (scaled by the train multiplier).', requiresUpgrade: 'q' },
+          { tag: 'shield', label: 'Shredder Car', detail: 'Shreds enemy projectiles within 34px (50% puddle, 25% scrap each), and drops scrap every 3.5s anyway.', requiresUpgrade: 'q' },
+          { tag: 'damage', label: 'Rocket Car', detail: 'A long-range missile every 2.4s at an enemy within 900px: 14 damage in 64px (scaled).', requiresUpgrade: 'q' },
+          { tag: 'utility', label: 'The roll', detail: '2 of the 3 specials per run, in random order.', requiresUpgrade: 'q' },
         ],
       },
       notes: [
-        'Triggering Coal Overload is one of the four Oil Mastery requirements (20 times), and running enemies down with the train is another (50 kills).',
-        'Q is the reason the swarm is worth hoarding: casting with one drone is a 1.5s train, casting with six is a 9s one.',
+        'Slurping puddles is one of the four Oil Mastery requirements (60 puddles), and running enemies down with the train is another (50 kills).',
+        'A barrel rolled ahead of the train is a fuel line: every puddle it leaves is another second and more damage.',
       ],
     },
   },
@@ -279,41 +283,45 @@ const oil: ElementCodex = {
   },
 
   mastery: {
-    'drone-array': {
+    'drone-fleet': {
       basics:
-        'Every drone on the orbit is 10% damage reduction — 60% off everything at the 6-drone cap. It '
-        + 'drops the instant a drone is destroyed, launched by Drone Destroy or eaten by a Train Morph, '
-        + 'so a volley that kills your last-round drones costs the armour with them. A lattice of plates '
-        + 'around you shows the count, with a floating 🛡️ Array readout on every build.',
+        'A dial in the bottom right (mouse wheel, or click it) sets what the workshop builds. Base '
+        + 'Drones are the normal ones with saw-toothed rotors that deal 3 damage to anyone touching them '
+        + '(0.4s per drone). Medi Drones fire 2-damage lasers but heal you 4 HP every 4s, and a puddle they '
+        + 'shoot turns green and heals you 2 HP every 0.5s while you stand in it — it can still be lit. '
+        + 'Bruiser Drones ram the cursor for 14 damage and a light shove, and sit out volleys until they are '
+        + 'back. Rocket Drones carry 2 rockets (8 damage, 56px) instead of 3 lasers, and a rocket into one of '
+        + 'your puddles blows it up for 12 more in 80px.',
+      cast: 'Nothing to press in combat — turn the dial. The choice is kept between matches.',
       effects: [
-        { tag: 'shield', label: 'Resistance', detail: '10% damage reduction per drone currently on the orbit — 60% off everything at the 6-drone cap.' },
-        { tag: 'cost', label: 'Spend it and lose it', detail: 'The number drops the instant a drone is destroyed, launched by Drone Destroy, or eaten by a Train Morph. Firing a volley that kills the last-round drones costs you the armour with them.' },
-        { tag: 'utility', label: 'Readable', detail: 'A lattice of plates around the caster, one per drone, and a floating 🛡️ Array readout on every build.' },
+        { tag: 'damage', label: 'Base Drones', detail: 'Rotors deal 3 damage to enemies within 26px, once every 0.4s per drone.' },
+        { tag: 'heal', label: 'Medi Drones', detail: 'Lasers deal 2 instead of 3. Each heals you 4 HP every 4s. Puddles they shoot turn green and heal you 2 HP every 0.5s.' },
+        { tag: 'damage', label: 'Bruiser Drones', detail: 'Ram the cursor for 14 damage in 46px with a light shove; can\'t fire again until back on station.' },
+        { tag: 'damage', label: 'Rocket Drones', detail: '2 rockets per drone, 8 damage in 56px each. A rocket landing on your puddle detonates it: 12 damage in 80px.' },
       ],
       notes: [
-        'Passive — no bind and no key. It puts the whole element in tension: every drone spent on damage is 10% armour handed back.',
+        'Passive — no bind and no key. With the mastery on, the dial replaces the Gasoline roll.',
       ],
     },
     turret: {
       basics:
-        'A bindable turret built at the cursor for 3 drones — half a fleet, and 30% of your damage '
-        + 'resistance if you run Drone Array. It has 150 health and a 24px body, stands 10 seconds or '
-        + 'until destroyed, and soaks enemy projectiles that reach it instead of you. Recast within 64px '
-        + 'to mount: held click then fires a 2-damage laser every 100ms in a 20px radius, 20 damage a '
-        + 'second sustained, but mounting roots you and the turret owns your movement and mouse until you '
-        + 'jump off. 20s cooldown, and it refuses to build with fewer than 3 drones.',
-      cast: 'Bindable to R, F or Q. First cast builds it at the cursor. Recast next to it to mount; recast again to jump off. Refuses to cast with fewer than 3 drones.',
+        'Bindable. Casting builds a turret where you stand out of every drone you have (at least 1) and '
+        + 'seats you in it at once. It has 50 health, takes every hit meant for you, and stands 10 seconds '
+        + 'or until destroyed. Hold click to fire: each drone in the rack fires its own round in turn, one '
+        + 'drone every 0.6s — so 1 drone is a shot every 0.6s and 6 drones a shot every 0.1s. Standard '
+        + 'drones fire 2-damage lasers, Medi lasers heal you 1, Rocket and Blast drones fire rockets, '
+        + 'Bruisers fire 7-damage fists. Recast to climb out — the turret is dismantled. 20s cooldown.',
+      cast: 'Bindable to R, F or Q. Cast to build it and jump in; recast to climb out.',
       effects: [
-        { tag: 'resource', label: 'The cost', detail: '3 drones, consumed on construction — half a full fleet, and with Drone Array 30% of your damage resistance.' },
-        { tag: 'summon', label: 'The turret', detail: '150 health, a 24px body, standing 10s or until destroyed. Enemy projectiles reaching it are soaked by it rather than by you.' },
-        { tag: 'damage', label: 'Mounted fire', detail: 'Hold click while mounted for a 2-damage laser every 100ms in a 20px radius — 20 damage a second, sustained, for as long as you sit there.' },
-        { tag: 'cost', label: 'Rooted', detail: 'Mounting locks you in place. The turret owns both your movement keys and your mouse button until you dismount.' },
-        { tag: 'utility', label: 'Mount range', detail: 'You must be within 64px of it to climb on.' },
+        { tag: 'resource', label: 'The cost', detail: 'Every drone you have, at least 1.' },
+        { tag: 'summon', label: 'The turret', detail: '50 health, a 24px body, 10s or until destroyed. It absorbs every hit aimed at you.' },
+        { tag: 'damage', label: 'Fire rate', detail: 'One round per 0.6s ÷ drones in the rack — 0.1s with a full 6.' },
+        { tag: 'damage', label: 'Rounds', detail: 'Laser 2 (20px), Medi laser 1 + 1 heal, rocket 8 (56px), Bruiser fist 7 (34px) with a shove.' },
+        { tag: 'cost', label: 'Rooted', detail: 'You cannot move while in it.' },
         { tag: 'utility', label: 'Availability', detail: '20s cooldown.' },
       ],
       notes: [
-        'The enhancement\'s own card says 75 health; the kit builds it with 150.',
-        'Left unmounted it is still a shield — anything that would have hit you and reaches the turret first is absorbed by its health pool instead.',
+        'Turret lasers are drone lasers: they light puddles, blow up your barrel, and kick a Runaway Shredder into gear.',
       ],
     },
   },

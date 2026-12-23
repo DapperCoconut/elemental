@@ -86,7 +86,7 @@ export const BENCH_LIFE_ITEMS: IsleItemDef[] = [
     id: RELIC_ID,
     name: 'The Unjarred Sapling',
     emoji: '🌱',
-    kind: 'charm',
+    kind: 'item',
     isle: 'pinnacle',
     flavor: 'Kept under glass by law, so it would never grow. The glass is gone. It is growing.',
     script: RELIC_ID,

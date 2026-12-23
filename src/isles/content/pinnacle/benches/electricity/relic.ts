@@ -60,7 +60,7 @@ export const RELIC_ITEMS: IsleItemDef[] = [
     id: RELIC_ID,
     name: 'The Meter\'s Needle',
     emoji: '⚡',
-    kind: 'charm',
+    kind: 'item',
     isle: 'pinnacle',
     flavor: 'Snapped off at the stop it was pinned against for a hundred years. It still trembles. It runs the other way now.',
     script: RELIC_ID,

@@ -13,13 +13,9 @@ import {
   GAUNTLET_MAX_DIFFICULTY,
   gauntletDifficulty,
   DIFFICULTY_LABELS,
-  INFINITY_GAUNTLET_ID,
-  infinityDifficulty,
-  infinityHpMult,
-  infinityDmgMult,
   getEffectiveStacks,
 } from '../data/GauntletData';
-import { MUTATIONS, getMutationDef, getBossMutationIds } from '../data/Mutations';
+import { mutationLevel, rollMutations } from '../data/MutationTree';
 import {
   BoostDef,
   rollPicks,
@@ -34,74 +30,6 @@ import {
 } from '../ui';
 import { Music } from '../audio';
 
-// ── Element pools for Infinity enemy selection ───────────────────────────────
-
-interface ElementDef { id: string; name: string }
-
-const INFINITY_BASE_ELEMENTS: ElementDef[] = [
-  { id: 'fire',  name: 'Fire' },
-  { id: 'water', name: 'Water' },
-  { id: 'life',  name: 'Life' },
-  { id: 'air',   name: 'Air' },
-  { id: 'earth', name: 'Earth' },
-];
-
-const INFINITY_COMBINED_ELEMENTS: ElementDef[] = [
-  { id: 'oil',      name: 'Oil' },
-  { id: 'shadow',   name: 'Shadow'  },
-  { id: 'ice',      name: 'Ice'  },
-  { id: 'growth',   name: 'Growth'  },
-  { id: 'crystal',  name: 'Crystal'  },
-  { id: 'soul',     name: 'Soul'  },
-  { id: 'hunt',     name: 'Hunt'  },
-  { id: 'sand',     name: 'Time'  },
-  { id: 'gravity',  name: 'Gravity'  },
-  { id: 'creation', name: 'Creation' },
-];
-
-const INFINITY_ABSTRACT_ELEMENTS: ElementDef[] = [
-  { id: 'electricity', name: 'Electricity' },
-  { id: 'slime',       name: 'Acid' },
-  { id: 'fate',        name: 'Fate' },
-  { id: 'sound',       name: 'Sound' },
-  { id: 'light',       name: 'Light' },
-];
-
-const INFINITY_ABSTRACT_COMBINED_ELEMENTS: ElementDef[] = [
-  { id: 'magnet',     name: 'Magnet' },
-  { id: 'metal',      name: 'Metal'  },
-  { id: 'plasma',     name: 'Plasma'  },
-  { id: 'gunpowder', name: 'Gunpowder'  },
-  { id: 'echo',       name: 'Echo'  },
-  { id: 'rubber',     name: 'Rubber'  },
-  { id: 'magic',      name: 'Math'   },
-  { id: 'technology', name: 'Technology'  },
-  { id: 'silence',    name: 'Fear'     },
-  { id: 'subterfuge', name: 'Subterfuge' },
-];
-
-const ABSTRACT_UNLOCK_MAP: Record<string, string> = {
-  electricity: 'fire', slime: 'water', fate: 'life', sound: 'air', light: 'earth',
-};
-
-function buildInfinityEnemyPool(): ElementDef[] {
-  const completed = PlayerData.getCompletedGauntlets();
-  const result: ElementDef[] = [...INFINITY_BASE_ELEMENTS];
-  for (const el of INFINITY_COMBINED_ELEMENTS) {
-    if (PlayerData.isElementUnlocked(el.id)) result.push(el);
-  }
-  for (const el of INFINITY_ABSTRACT_ELEMENTS) {
-    const needed = ABSTRACT_UNLOCK_MAP[el.id];
-    if (needed && completed.includes(needed)) result.push(el);
-  }
-  for (const el of INFINITY_ABSTRACT_COMBINED_ELEMENTS) {
-    if (PlayerData.isElementUnlocked(el.id)) result.push(el);
-  }
-  return result;
-}
-
-const GAUNTLET_EXCLUDED_MUTATIONS = new Set(['boss', 'raid', 'golf']);
-
 export class GauntletIntermediaryScene extends Phaser.Scene {
   constructor() {
     super({ key: 'GauntletIntermediaryScene' });
@@ -114,21 +42,17 @@ export class GauntletIntermediaryScene extends Phaser.Scene {
     const cx = width / 2;
     const cy = height / 2;
 
-    const isInfinity = gs.gauntletElement === INFINITY_GAUNTLET_ID;
     addBackdrop(this, {
-      accent: isInfinity ? C.arcane : gs.hardMode ? C.corrupt : C.gold,
-      variant: isInfinity ? 'void' : 'lattice',
+      accent: gs.hardMode ? C.corrupt : C.gold,
+      variant: 'lattice',
       motes: 20,
     });
 
     const totalFights = gs.hardMode ? 8 : 6;
-    const isBossComplete = !isInfinity && gs.currentFight === totalFights;
+    const isBossComplete = gs.currentFight === totalFights;
 
     if (isBossComplete) {
       this.showCompletion(gs, cx, cy, width, height);
-    } else if (isInfinity && gs.currentFight === 0) {
-      // First Infinity fight — skip boost selection and launch directly
-      this.launchNextFight({ ...gs, currentFight: 1 });
     } else {
       this.showBoostSelection(gs, cx, cy, width, height);
     }
@@ -155,15 +79,6 @@ export class GauntletIntermediaryScene extends Phaser.Scene {
       } else {
         PlayerData.completeGauntlet(gs.gauntletElement);
       }
-    }
-
-    const totalFights = gs.hardMode ? 8 : 6;
-    const bossMutIds = gs.fightMutations[totalFights - 1] ?? [];
-    const newlyUnlocked: string[] = [];
-    for (const id of bossMutIds) {
-      const def = getMutationDef(id);
-      if (def?.bossOnly && !PlayerData.isMutationUnlocked(id)) newlyUnlocked.push(id);
-      if (def?.bossOnly) PlayerData.unlockMutation(id);
     }
 
     const elDef = GAUNTLET_ELEMENTS.find((e) => e.id === gs.gauntletElement)
@@ -209,27 +124,17 @@ export class GauntletIntermediaryScene extends Phaser.Scene {
       color: hex(mix(accent, 0xffffff, 0.55)), letterSpacing: 2,
     }).setOrigin(0.5).setDepth(DEPTH.content);
 
-    if (newlyUnlocked.length > 0) {
-      const unlockDef = getMutationDef(newlyUnlocked[0])!;
-      this.add.text(cx, cy + 56, '✨  NEW MUTATION UNLOCKED  ✨', {
-        fontSize: '12px', fontFamily: FONT_DISPLAY, color: T.gold, letterSpacing: 3,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-      this.add.text(cx, cy + 82, `${unlockDef.emoji}   ${unlockDef.name.toUpperCase()}`, {
-        fontSize: '18px', fontFamily: FONT_DISPLAY, color: T.bright, letterSpacing: 1.5,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-    }
-
     const goBack = () => {
       if (isCampaign) {
         this.scene.start('CampaignWorldScene', { worldId: gs.campaignContext!.worldId, slotIdx: gs.campaignContext!.slot });
       } else {
-        this.scene.start('GauntletSelectScene');
+        this.scene.start('TitleScene');
       }
     };
 
     addButton(this, {
-      x: cx, y: cy + (newlyUnlocked.length > 0 ? 146 : 108), w: 300, h: 60,
-      label: isCampaign ? 'BACK TO WORLD' : 'BACK TO GAUNTLETS',
+      x: cx, y: cy + 108, w: 300, h: 60,
+      label: isCampaign ? 'BACK TO WORLD' : 'BACK TO TITLE',
       icon: '◄', accent: C.verdant, variant: 'solid', fontSize: 19,
       onClick: goBack,
     }).pulse();
@@ -240,44 +145,27 @@ export class GauntletIntermediaryScene extends Phaser.Scene {
   // ── Boost selection ──────────────────────────────────────────────────────────
 
   private showBoostSelection(gs: GauntletState, cx: number, cy: number, width: number, height: number): void {
-    const isInfinity = gs.gauntletElement === INFINITY_GAUNTLET_ID;
     const totalFights = gs.hardMode ? 8 : 6;
     const nextFight = gs.currentFight + 1;
 
     // ── Header ───────────────────────────────────────────────────────
-    const runAccent = isInfinity ? C.arcane : gs.hardMode ? C.corrupt : C.gold;
+    const runAccent = gs.hardMode ? C.corrupt : C.gold;
 
-    if (isInfinity) {
-      this.add.text(cx, 32, `∞  INFINITY GAUNTLET${gs.hardMode ? '   🔥 HARD' : ''}`, {
-        fontSize: '18px', fontFamily: FONT_DISPLAY,
-        color: hex(mix(C.arcane, 0xffffff, 0.5)), letterSpacing: 4,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-      this.add.text(cx, 68, `FIGHT ${gs.currentFight} COMPLETE`, {
-        fontSize: '34px', fontFamily: FONT_DISPLAY, color: T.bright,
-        stroke: hex(mix(C.arcane, 0x000000, 0.8)), strokeThickness: 5, letterSpacing: 3,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-
-      const bestFight = PlayerData.getInfinityBestFight(gs.hardMode);
-      this.add.text(cx, 100, `THIS RUN 💎 ${gs.infinityShards}     ·     PERSONAL BEST  FIGHT ${bestFight}`, {
-        fontSize: '11px', fontFamily: FONT_DISPLAY, color: T.dim, letterSpacing: 2,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-    } else {
-      const elDef = GAUNTLET_ELEMENTS.find((e) => e.id === gs.gauntletElement) ?? getAnyWorld(gs.gauntletElement);
-      const elEmoji = elDef?.emoji ?? '🏆';
-      const elName = elDef ? ('name' in elDef ? elDef.name : '') : gs.gauntletElement;
-      this.add.text(cx, 30, `${elEmoji} ${elName.toUpperCase()} GAUNTLET${gs.hardMode ? '   🔥 HARD' : ''}`, {
-        fontSize: '18px', fontFamily: FONT_DISPLAY,
-        color: hex(mix(runAccent, 0xffffff, 0.45)), letterSpacing: 4,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-      this.add.text(cx, 66, `FIGHT ${gs.currentFight} COMPLETE`, {
-        fontSize: '36px', fontFamily: FONT_DISPLAY, color: T.bright,
-        stroke: hex(mix(runAccent, 0x000000, 0.8)), strokeThickness: 5, letterSpacing: 3,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-      this.drawProgress(cx, 108, gs.currentFight, totalFights);
-    }
+    const elDef = GAUNTLET_ELEMENTS.find((e) => e.id === gs.gauntletElement) ?? getAnyWorld(gs.gauntletElement);
+    const elEmoji = elDef?.emoji ?? '🏆';
+    const elName = elDef ? ('name' in elDef ? elDef.name : '') : gs.gauntletElement;
+    this.add.text(cx, 30, `${elEmoji} ${elName.toUpperCase()} GAUNTLET${gs.hardMode ? '   🔥 HARD' : ''}`, {
+      fontSize: '18px', fontFamily: FONT_DISPLAY,
+      color: hex(mix(runAccent, 0xffffff, 0.45)), letterSpacing: 4,
+    }).setOrigin(0.5).setDepth(DEPTH.content);
+    this.add.text(cx, 66, `FIGHT ${gs.currentFight} COMPLETE`, {
+      fontSize: '36px', fontFamily: FONT_DISPLAY, color: T.bright,
+      stroke: hex(mix(runAccent, 0x000000, 0.8)), strokeThickness: 5, letterSpacing: 3,
+    }).setOrigin(0.5).setDepth(DEPTH.content);
+    this.drawProgress(cx, 108, gs.currentFight, totalFights);
 
     // ── Deck summary ─────────────────────────────────────────────────
-    const deckY = isInfinity ? 128 : 132;
+    const deckY = 132;
     this.renderDeckSummary(gs, cx, deckY, width);
 
     // ── Pick header (includes shard bonus if active) ─────────────────
@@ -299,13 +187,13 @@ export class GauntletIntermediaryScene extends Phaser.Scene {
     /** Repaint hooks for every pick tile, so selecting one dims the rest. */
     const cellPainters: Array<{ def: BoostDef; paint: (s: 'idle' | 'hover' | 'active') => void }> = [];
 
-    const isBossFight = !isInfinity && nextFight === totalFights;
+    const isBossFight = nextFight === totalFights;
     const nextBtnY = height - 46;
 
     // Locked until a pick is made — the button itself carries that state.
     const nextBtn: UiButton = addButton(this, {
       x: cx, y: nextBtnY, w: 320, h: 52,
-      label: isBossFight ? 'FIGHT THE BOSS' : isInfinity ? `NEXT FIGHT ${nextFight}` : 'NEXT FIGHT',
+      label: isBossFight ? 'FIGHT THE BOSS' : 'NEXT FIGHT',
       icon: isBossFight ? '☠' : '▶',
       sublabel: 'Choose a boost first',
       accent: isBossFight ? C.blood : C.verdant,
@@ -506,108 +394,21 @@ export class GauntletIntermediaryScene extends Phaser.Scene {
   // ── Launch next fight ────────────────────────────────────────────────────────
 
   private launchNextFight(gs: GauntletState): void {
-    const isInfinity = gs.gauntletElement === INFINITY_GAUNTLET_ID;
-    if (isInfinity) {
-      this.launchInfinityFight(gs);
-    } else {
-      this.launchStandardFight(gs);
-    }
-  }
-
-  private launchStandardFight(gs: GauntletState): void {
     const totalFights = gs.hardMode ? 8 : 6;
     const isBoss = gs.currentFight === totalFights;
-
-    // Apply Petri curse: inject extra mutations (unless Sacrifice is active)
-    const petriStacks = getEffectiveStacks(gs.boosts, 'petri');
-    const sacrificeActive = gs.boosts.sacrificeActive;
-
-    if (isBoss) {
-      const bossIdx = gs.hardMode ? 7 : 5;
-      let bossMutations = [...(gs.fightMutations[bossIdx] ?? [])];
-      if (petriStacks > 0 && !sacrificeActive) {
-        bossMutations = [...bossMutations, ...this.pickRandomMutations(Math.round(petriStacks))];
-      }
-      this.scene.start('ArenaScene', {
-        elementId: gs.playerElement,
-        enemyElementId: gs.gauntletElement,
-        difficulty: GAUNTLET_MAX_DIFFICULTY,
-        mutations: bossMutations,
-        starredMutations: gs.hardMode ? bossMutations : [],
-        gauntlet: gs,
-        playerPerk: PlayerData.getEquippedPerk(gs.playerElement),
-        campaign: gs.campaignContext ? { slot: gs.campaignContext.slot, worldId: gs.campaignContext.worldId, fightId: gs.gauntletElement, isChallenge: false } : undefined,
-      });
-    } else {
-      const idx = gs.currentFight - 1;
-      const diffArray = gs.hardMode ? GAUNTLET_HARD_DIFFICULTY : GAUNTLET_DIFFICULTY;
-      let mutations = [...(gs.fightMutations[idx] ?? [])];
-      if (petriStacks > 0 && !sacrificeActive) {
-        mutations = [...mutations, ...this.pickRandomMutations(Math.round(petriStacks))];
-      }
-      this.scene.start('ArenaScene', {
-        elementId: gs.playerElement,
-        enemyElementId: gs.fightOrder[idx],
-        difficulty: gauntletDifficulty(diffArray[idx]),
-        mutations,
-        starredMutations: gs.hardMode ? mutations : [],
-        gauntlet: gs,
-        playerPerk: PlayerData.getEquippedPerk(gs.playerElement),
-        campaign: gs.campaignContext ? { slot: gs.campaignContext.slot, worldId: gs.campaignContext.worldId, fightId: gs.gauntletElement, isChallenge: false } : undefined,
-      });
-    }
-  }
-
-  private launchInfinityFight(gs: GauntletState): void {
-    const fightNum = gs.currentFight;
-    const isBoss = fightNum % 10 === 0;
-    const difficulty = gauntletDifficulty(infinityDifficulty(fightNum));
-    const hpMult = infinityHpMult(fightNum, gs.hardMode, isBoss);
-    const dmgMult = infinityDmgMult(fightNum, gs.hardMode);
-
-    // Pick enemy element
-    const pool = buildInfinityEnemyPool();
-    const enemyEl = pool[Math.floor(Math.random() * pool.length)];
-
-    // Pick mutations
-    let mutations: string[] = [];
-    const bossIds = getBossMutationIds();
-    const allowedMuts = MUTATIONS
-      .filter((m) => !GAUNTLET_EXCLUDED_MUTATIONS.has(m.id) && !m.bossOnly)
-      .map((m) => m.id);
-
-    if (isBoss) {
-      const bossId = bossIds[Math.floor(Math.random() * bossIds.length)];
-      mutations.push(bossId);
-      if (gs.hardMode) mutations.push(...this.pickRandomMutations(1, allowedMuts));
-    } else {
-      mutations.push(...this.pickRandomMutations(1, allowedMuts));
-    }
-
-    // Petri curse
-    const petriStacks = getEffectiveStacks(gs.boosts, 'petri');
-    if (petriStacks > 0 && !gs.boosts.sacrificeActive) {
-      mutations.push(...this.pickRandomMutations(Math.round(petriStacks), allowedMuts));
-    }
-
+    const idx = gs.currentFight - 1;
+    let mutations = gs.fightMutations[idx] ?? [];
+    // Petri: every stack grows the opponent two levels further (unless Sacrifice is active).
+    const petri = gs.boosts.sacrificeActive ? 0 : Math.round(getEffectiveStacks(gs.boosts, 'petri'));
+    if (petri > 0) mutations = rollMutations(mutationLevel(mutations) + petri * 2, Math.random, { from: mutations });
     this.scene.start('ArenaScene', {
       elementId: gs.playerElement,
-      enemyElementId: enemyEl.id,
-      difficulty,
+      enemyElementId: isBoss ? gs.gauntletElement : gs.fightOrder[idx],
+      difficulty: isBoss ? GAUNTLET_MAX_DIFFICULTY : gauntletDifficulty((gs.hardMode ? GAUNTLET_HARD_DIFFICULTY : GAUNTLET_DIFFICULTY)[idx]),
       mutations,
-      starredMutations: gs.hardMode ? mutations : [],
       gauntlet: gs,
-      playerPerk: PlayerData.getEquippedPerk(gs.playerElement),
-      hpMult,
-      npcOutgoingDamageMult: dmgMult,
+      playerFocus: PlayerData.getEquippedFocus(gs.playerElement),
+      campaign: gs.campaignContext ? { slot: gs.campaignContext.slot, worldId: gs.campaignContext.worldId, fightId: gs.gauntletElement, isChallenge: false } : undefined,
     });
-  }
-
-  private pickRandomMutations(count: number, pool?: string[]): string[] {
-    const src = pool ?? MUTATIONS
-      .filter((m) => !GAUNTLET_EXCLUDED_MUTATIONS.has(m.id) && !m.bossOnly && PlayerData.isMutationUnlocked(m.id))
-      .map((m) => m.id);
-    const shuffled = [...src].sort(() => Math.random() - 0.5);
-    return shuffled.slice(0, Math.min(count, shuffled.length));
   }
 }

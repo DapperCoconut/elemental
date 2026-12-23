@@ -303,7 +303,7 @@ const firstSong: ItemScriptFactory = (ctx) => {
 
 export const LIBRETTO_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_RULER, name: 'Margin Ruler', emoji: '📏', kind: 'charm', price: 420, isle: ISLE,
+    id: CHARM_RULER, name: 'Margin Ruler', emoji: '📏', kind: 'item', price: 420, isle: ISLE,
     flavor: 'A copyist\'s brass-edged rule, red ink dried in its groove. Every page in Libretto has a margin. So do people.',
     script: CHARM_RULER,
     scriptText: [
@@ -312,7 +312,7 @@ export const LIBRETTO_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_CRANES, name: 'Crane of a Thousand Folds', emoji: '🕊️', kind: 'charm', price: 640, isle: ISLE,
+    id: CHARM_CRANES, name: 'Crane of a Thousand Folds', emoji: '🕊️', kind: 'item', price: 640, isle: ISLE,
     flavor: 'A square of Crease\'s own stock, creased and uncreased so often it has gone soft as cloth. It remembers the folds.',
     script: CHARM_CRANES,
     scriptText: [
@@ -321,7 +321,7 @@ export const LIBRETTO_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_PROMPT, name: 'Prompter\'s Prompt-Book', emoji: '📖', kind: 'charm', price: 860, isle: ISLE,
+    id: CHARM_PROMPT, name: 'Prompter\'s Prompt-Book', emoji: '📖', kind: 'item', price: 860, isle: ISLE,
     flavor: 'Thirty years of cues in a hand nobody else can read. The margins say "LOUDER" in eleven places.',
     effect: { maxHp: 6 },
     script: CHARM_PROMPT,
@@ -331,7 +331,7 @@ export const LIBRETTO_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_ERRATA, name: 'Errata Slip', emoji: '🧾', kind: 'charm', price: 1120, isle: ISLE,
+    id: CHARM_ERRATA, name: 'Errata Slip', emoji: '🧾', kind: 'item', price: 1120, isle: ISLE,
     flavor: 'A printed slip pasted into a Score to correct it. This one corrects the Score. It was never pasted in.',
     effect: { damageTakenMult: 0.97 },
     script: CHARM_ERRATA,

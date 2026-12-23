@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { PreviewScript, PreviewCtx } from '../../../ui/AbilityPreview';
 import { BaseAvatar } from '../../../elements/kits/ElementVisuals';
 import { WaterFx, WATER, WaterAvatar } from '../../../elements/kits/WaterVisuals';
+import { paintTideWave } from '../../../elements/kits/WaterWave';
 
 function stage(ctx: PreviewCtx): { fx: WaterFx; av: BaseAvatar } {
   const fx = ctx.capture(() => new WaterFx(ctx.scene, ctx.tint).setSink(ctx.sink));
@@ -20,6 +21,67 @@ function pool(ctx: PreviewCtx, x: number, y: number, radius: number, lifeMs: num
     if (age < 0 || age > lifeMs) return;
     WaterFx.drawPool(g, ctx.tint, x, y, radius, elapsed / 600, 0.9, x * 0.01);
   });
+}
+
+/** A stand-in body the preview can move — the harness dummy is pinned to the target mark. */
+function drawBody(g: Phaser.GameObjects.Graphics, x: number, y: number): void {
+  g.fillStyle(0x2b2f3d, 1);
+  g.fillCircle(x, y, 17);
+  g.fillStyle(0x3c4254, 1);
+  g.fillCircle(x, y, 13);
+  g.fillStyle(0x8e97ad, 0.9);
+  g.fillCircle(x - 5, y - 4, 3.2);
+  g.fillCircle(x + 5, y - 4, 3.2);
+  g.fillStyle(0x11131b, 1);
+  g.fillCircle(x - 5.6, y - 4, 1.6);
+  g.fillCircle(x + 4.4, y - 4, 1.6);
+}
+
+/**
+ * Tide Run staged left to right: the wave rises on the caster's back edge, carries them, and
+ * scoops up the body at the target mark. Returns the wave's centre per frame for follow-ups.
+ */
+function tideRunStage(ctx: PreviewCtx, fx: WaterFx, startAt: number, runMs: number, len: number):
+  { waveX: (elapsed: number) => number; caught: () => boolean } {
+  const speed = 320 * 0.6;               // the box is narrower than the arena — same look, slower
+  const depth = 56;
+  const g = ctx.adopt(ctx.scene.add.graphics().setDepth(4));
+  const body = ctx.adopt(ctx.scene.add.graphics().setDepth(5));
+  const startX = ctx.cx + depth / 2 - 12;
+  const waveX = (elapsed: number): number => startX + Math.max(0, elapsed - startAt) / 1000 * speed;
+  let caughtAt = -1;
+  let lastTick = 0;
+  ctx.onFrame((_dt, elapsed) => {
+    g.clear();
+    body.clear();
+    const age = elapsed - startAt;
+    const live = age >= 0 && age <= runMs;
+    const wx = waveX(Math.min(elapsed, startAt + runMs));
+    if (live) {
+      const rise = Phaser.Math.Clamp(age / 260, 0, 1);
+      const fade = Phaser.Math.Clamp((runMs - age) / 220, 0, 1);
+      paintTideWave(g, ctx.tint, elapsed / 1000, { x: wx, y: ctx.cy, ang: 0, len, depth, seed: 1.3, rise, alpha: Math.min(1, 0.25 + 0.75 * rise) * fade });
+      // The caster rides the back half of it.
+      ctx.moveCaster(Math.min(wx - 6, ctx.tx - 60), ctx.cy, { facing: 0 });
+    }
+    // The body at the mark: standing until the wave arrives, carried on its face after.
+    if (caughtAt < 0 && live && wx + depth / 2 + 16 >= ctx.tx) {
+      caughtAt = elapsed;
+      fx.splash(ctx.tx, ctx.ty, 34, { drops: 8, mist: 0, wet: false, duration: 260, depth: 8 });
+    }
+    const bx = caughtAt >= 0 && live ? wx + depth * 0.18 : caughtAt >= 0 ? waveX(startAt + runMs) + depth * 0.18 : ctx.tx;
+    drawBody(body, bx, ctx.ty);
+    if (caughtAt >= 0 && live) {
+      body.lineStyle(3, ctx.tint(WATER.foam), 0.75);
+      body.strokeCircle(bx, ctx.ty, 20 + Math.sin(elapsed / 80) * 2);
+      if (elapsed - lastTick >= 250) { lastTick = elapsed; fx.flash(bx, ctx.ty, 14); }
+    }
+  });
+  ctx.at(startAt, () => {
+    for (const lat of [-0.4, 0, 0.4]) fx.spray(startX, ctx.cy + len * lat, 5, { angle: 0, spread: 1.1, speed: 170, size: 3, life: 460, fall: 50, depth: 6 });
+    fx.mist(startX, ctx.cy, 3, len * 0.35, 3);
+  });
+  return { waveX, caught: () => caughtAt >= 0 };
 }
 
 export const waterCut: PreviewScript = {
@@ -42,50 +104,27 @@ export const waterCut: PreviewScript = {
 };
 
 export const waterCutUpgraded: PreviewScript = {
-  duration: 5000,
-  caption: 'Dehydration — every shot stacks 2%; each 10% is +5% damage, to +50%',
+  duration: 2400,
+  caption: 'Breaker Cut — the cut splashes: everyone within 56px of the target takes its 8 too',
   run(ctx) {
     const { fx, av } = stage(ctx);
-    // The two numbers that matter: the stack, and what it is currently worth.
-    let dry = 0;
-    const readout = ctx.adopt(ctx.scene.add.text(ctx.tx, ctx.ty - 44, '', {
-      fontSize: '11px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif',
-      color: '#ddf6ff', stroke: '#00224d', strokeThickness: 3,
-    }).setOrigin(0.5).setDepth(9));
-    const bar = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
-    ctx.onFrame(() => {
-      // The bonus is granted in whole 10% steps, so the readout must round down, not scale.
-      const bonus = Math.min(50, Math.floor(dry / 10) * 5);
-      readout.setText(`DEHYDRATION ${dry}%   ·   +${bonus}% DAMAGE`);
-      bar.clear();
-      const w = 96, x = ctx.tx - w / 2, y = ctx.ty - 32;
-      bar.fillStyle(0x00224d, 0.9);
-      bar.fillRoundedRect(x, y, w, 8, 3);
-      bar.fillStyle(ctx.tint(WATER.foam), 0.95);
-      bar.fillRoundedRect(x + 1, y + 1, Math.max(0, (w - 2) * (dry / 100)), 6, 2);
-      // The step marks: the bonus only moves when the bar crosses one of these.
-      for (let i = 1; i < 10; i++) {
-        bar.lineStyle(1, ctx.tint(WATER.abyss), 0.8);
-        bar.lineBetween(x + (w * i) / 10, y, x + (w * i) / 10, y + 8);
-      }
-    });
-
-    // Twenty shots at the real four-a-second rate: 2% each, so the bar walks to 40%.
-    for (let i = 0; i < 20; i++) {
-      ctx.at(150 + i * 220, () => {
+    // Two more bodies huddled beside the target, inside the splash.
+    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(5));
+    const others = [{ x: ctx.tx + 22, y: ctx.ty - 34 }, { x: ctx.tx + 30, y: ctx.ty + 30 }];
+    for (const o of others) drawBody(g, o.x, o.y);
+    const ring = ctx.adopt(ctx.scene.add.graphics().setDepth(3));
+    ring.lineStyle(1.5, ctx.tint(WATER.sky), 0.45);
+    ring.strokeCircle(ctx.tx, ctx.ty, 56);
+    for (let i = 0; i < 3; i++) {
+      ctx.at(250 + i * 600, () => {
         av.play('punch', ctx.aim);
         const sx = ctx.cx + 32;
         fx.muzzleSpray(sx, ctx.cy, ctx.aim, 0.85);
         ctx.fly({
           texture: 'proj-water', from: { x: sx, y: ctx.cy }, to: { x: ctx.tx, y: ctx.ty }, speed: 620,
           onHit: () => {
-            const before = Math.floor(dry / 10);
-            dry = Math.min(100, dry + 2);
-            fx.splash(ctx.tx, ctx.ty, 22);
-            // Every tenth point is a real breakpoint — mark the ones that pay.
-            if (Math.floor(dry / 10) === before) return;
-            fx.ring(ctx.tx, ctx.ty, 14, 46, WATER.pale, 420, 3, 6);
-            fx.mist(ctx.tx, ctx.ty, 5, 26, 5);
+            fx.splash(ctx.tx, ctx.ty, 56, { drops: 10, mist: 0, wet: false, duration: 280, depth: 8 });
+            for (const o of others) fx.flash(o.x, o.y, 16);
           },
         });
       });
@@ -141,46 +180,56 @@ export const splashUpgraded: PreviewScript = {
   },
 };
 
-export const geyser: PreviewScript = {
-  duration: 3000,
-  caption: 'R — a 2-charge speed vent that stands for 5s',
+export const tideRun: PreviewScript = {
+  duration: 2600,
+  caption: 'R — a 280px wave rolls out for 1.5s: ride it, and whoever it reaches is carried, 6 dmg per 0.25s',
   run(ctx) {
     const { fx, av } = stage(ctx);
-    ctx.at(250, () => {
-      av.play('raise', ctx.aim);
-      const gx = ctx.cx + 150, gy = ctx.cy + 6;
-      fx.waterSpout(gx, gy, 16, 96, 5);
-      fx.crown(gx, gy, 62, 12, 4);
-      fx.ring(gx, gy, 10, 96, WATER.pale, 460, 5, 4);
-      fx.spray(gx, gy, 14, { speed: 210, size: 3.2, life: 620, fall: 90, depth: 5 });
-      fx.mist(gx, gy, 3, 44, 3);
-      pool(ctx, gx, gy, 40, 5000, 250);
-    });
+    ctx.at(200, () => av.play('sweep', ctx.aim));
+    tideRunStage(ctx, fx, 200, 1500, Math.min(170, ctx.h - 20));
   },
 };
 
-export const geyserUpgraded: PreviewScript = {
-  duration: 3600,
-  caption: 'Boiling Geyser — 10 damage per second to anyone else standing in it',
+export const tideRunUpgraded: PreviewScript = {
+  duration: 3000,
+  caption: 'Tide Split — R again: 7 splashes along the crest (14 each) and two mini waves fly out in a V',
   run(ctx) {
     const { fx, av } = stage(ctx);
-    ctx.at(250, () => {
-      av.play('raise', ctx.aim);
-      const gx = ctx.tx, gy = ctx.ty + 6;
-      fx.waterSpout(gx, gy, 16, 96, 5);
-      fx.crown(gx, gy, 62, 12, 4);
-      pool(ctx, gx, gy, 40, 5000, 250);
-      // Scalding is a 1s tick, so the preview ticks at exactly 1s.
-      for (let i = 1; i <= 3; i++) {
-        ctx.at(i * 1000, () => { fx.flash(gx, gy - 6, 24); fx.mist(gx, gy, 4, 40, 6); });
+    const len = Math.min(170, ctx.h - 20);
+    ctx.at(200, () => av.play('sweep', ctx.aim));
+    const run = tideRunStage(ctx, fx, 200, 1150, len);
+    // The recast, just after it has picked the body up.
+    ctx.at(1350, () => {
+      av.play('slam', ctx.aim);
+      const x = run.waveX(1350);
+      for (let i = 0; i < 7; i++) {
+        const y = ctx.cy + (i / 6 - 0.5) * len;
+        ctx.at(i * 22, () => fx.splash(x, y, 40, { drops: 8, mist: 1, duration: 380, depth: 7 }));
       }
+      // The V: two mini waves peeling off either side of the heading.
+      const g = ctx.adopt(ctx.scene.add.graphics().setDepth(4));
+      const born = 1350;
+      ctx.onFrame((_dt, elapsed) => {
+        g.clear();
+        const age = elapsed - born;
+        if (age < 0 || age > 800) return;
+        const fade = Phaser.Math.Clamp((800 - age) / 220, 0, 1);
+        for (const side of [-1, 1]) {
+          const ang = side * 0.62;
+          const d = (age / 1000) * 460 * 0.6;
+          paintTideWave(g, ctx.tint, elapsed / 1000, {
+            x: x + Math.cos(ang) * d, y: ctx.cy + Math.sin(ang) * d, ang, len: 72, depth: 36,
+            seed: side, rise: Math.min(1, age / 200), alpha: fade, mini: true,
+          });
+        }
+      });
     });
   },
 };
 
 export const pressureDagger: PreviewScript = {
   duration: 3400,
-  caption: 'F — hold to charge. 16 base, 1.5× at 1s, 2× at 2s, and it pierces',
+  caption: 'F — hold to charge: 16 base, 1.5× at 1s, 2× at 2s; it widens up to 3× and pierces',
   run(ctx) {
     const { fx, av } = stage(ctx);
     av.setHold('charge', ctx.aim);
@@ -194,7 +243,8 @@ export const pressureDagger: PreviewScript = {
       const tier = t >= 1 ? 2 : t >= 0.5 ? 1 : 0;
       const col = tier === 2 ? WATER.abyss : tier === 1 ? WATER.deep : WATER.blue;
       blade.fillStyle(ctx.tint(col), 0.9);
-      blade.fillEllipse(ctx.cx + 30 + len / 2, ctx.cy, len, 8 + tier * 2);
+      // It widens the whole time it is held: 1× to 3× by the full two seconds.
+      blade.fillEllipse(ctx.cx + 30 + len / 2, ctx.cy, len, (8 + tier * 2) * (1 + 2 * t));
       blade.fillStyle(ctx.tint(WATER.white), 0.8);
       blade.fillEllipse(ctx.cx + 30 + len * 0.8, ctx.cy, len * 0.3, 2.6);
     });
@@ -214,81 +264,45 @@ export const pressureDagger: PreviewScript = {
 };
 
 export const pressureDaggerUpgraded: PreviewScript = {
-  duration: 5200,
-  scale: 0.9,
-  caption: 'Laminar Laceration — a full 2s charge splits them into two 1.5× hitboxes for 2s',
+  duration: 4600,
+  caption: 'Storm Front — a full 2s lance leaves Splash pools behind it the whole way it flies',
   run(ctx) {
     const { fx, av } = stage(ctx);
     av.setHold('charge', ctx.aim);
     const blade = ctx.adopt(ctx.scene.add.graphics().setDepth(6));
-    const charge = ctx.adopt(ctx.scene.add.text(ctx.cx, ctx.cy - 46, '', {
-      fontSize: '10px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif',
-      color: '#88ddff',
-    }).setOrigin(0.5).setDepth(9));
-    // The split halves, and the 1.5× hitboxes they carry.
-    let splitFrom = -1;
-    const halves = ctx.adopt(ctx.scene.add.graphics().setDepth(6));
-
     ctx.onFrame((_dt, elapsed) => {
       const t = Phaser.Math.Clamp(elapsed / 2000, 0, 1);
       blade.clear();
-      charge.setVisible(elapsed <= 2200);
-      if (elapsed <= 2200) {
-        const len = 26 + t * 46;
-        const tier = t >= 1 ? 2 : t >= 0.5 ? 1 : 0;
-        const col = tier === 2 ? WATER.abyss : tier === 1 ? WATER.deep : WATER.blue;
-        blade.fillStyle(ctx.tint(col), 0.9);
-        blade.fillEllipse(ctx.cx + 30 + len / 2, ctx.cy, len, 8 + tier * 2);
-        blade.fillStyle(ctx.tint(WATER.white), 0.8);
-        blade.fillEllipse(ctx.cx + 30 + len * 0.8, ctx.cy, len * 0.3, 2.6);
-        charge.setText(t >= 1 ? 'FULLY CHARGED — IT WILL SPLIT' : `${(t * 2).toFixed(1)}s / 2.0s`);
-      }
-      halves.clear();
-      if (splitFrom < 0) return;
-      const age = elapsed - splitFrom;
-      if (age > 2000) { splitFrom = -1; return; }
-      // Two bodies, each drawn at 1.5× the ordinary hit radius, drifting apart and back.
-      const gap = 16 + Math.sin((age / 2000) * Math.PI) * 14;
-      for (const s of [-1, 1]) {
-        const hx = ctx.tx + s * gap;
-        halves.lineStyle(1.5, ctx.tint(WATER.cyan), 0.75);
-        halves.strokeCircle(hx, ctx.ty, 18 * 1.5);
-        halves.fillStyle(ctx.tint(WATER.sky), 0.16);
-        halves.fillCircle(hx, ctx.ty, 18 * 1.5);
-      }
-      halves.lineStyle(1, ctx.tint(WATER.foam), 0.35);
-      halves.lineBetween(ctx.tx - gap, ctx.ty, ctx.tx + gap, ctx.ty);
+      if (elapsed > 2200) return;
+      const len = 26 + t * 46;
+      const tier = t >= 1 ? 2 : t >= 0.5 ? 1 : 0;
+      const col = tier === 2 ? WATER.abyss : tier === 1 ? WATER.deep : WATER.blue;
+      blade.fillStyle(ctx.tint(col), 0.9);
+      blade.fillEllipse(ctx.cx + 30 + len / 2, ctx.cy, len, (8 + tier * 2) * (1 + 2 * t));
+      blade.fillStyle(ctx.tint(WATER.white), 0.8);
+      blade.fillEllipse(ctx.cx + 30 + len * 0.8, ctx.cy, len * 0.3, 2.6);
     });
-
     ctx.at(2200, () => {
       blade.clear();
       av.setHold(null);
       av.play('punch', ctx.aim);
-      fx.muzzleSpray(ctx.cx + 32, ctx.cy, ctx.aim, 1.1);
+      const sx = ctx.cx + 32;
+      fx.muzzleSpray(sx, ctx.cy, ctx.aim, 1.6);
       ctx.fly({
-        texture: 'proj-pressure-dagger', from: { x: ctx.cx + 32, y: ctx.cy },
+        texture: 'proj-pressure-dagger', from: { x: sx, y: ctx.cy },
         to: { x: ctx.tx, y: ctx.ty }, speed: 700, pierce: true,
-        onHit: () => {
-          fx.splash(ctx.tx, ctx.ty, 26);
-          splitFrom = 2200 + 300;
-          fx.ring(ctx.tx, ctx.ty, 10, 54, WATER.white, 380, 3, 7);
-          fx.spray(ctx.tx, ctx.ty, 10, { speed: 190, size: 2.8, life: 480, depth: 6 });
-        },
+        onHit: () => fx.splash(ctx.tx, ctx.ty, 30),
       });
-    });
-    // Two follow-up shots into the split — the whole reason the upgrade exists.
-    for (const [at, side] of [[3200, -1], [4000, 1]] as const) {
-      ctx.at(at, () => {
-        if (splitFrom < 0) return;
-        av.play('punch', ctx.aim);
-        fx.muzzleSpray(ctx.cx + 32, ctx.cy, ctx.aim, 0.85);
-        const hx = ctx.tx + side * 22;
-        ctx.fly({
-          texture: 'proj-water', from: { x: ctx.cx + 32, y: ctx.cy }, to: { x: hx, y: ctx.ty }, speed: 620,
-          onHit: () => { fx.splash(hx, ctx.ty, 22); fx.flash(hx, ctx.ty, 20); },
+      // The trail: one pool every 46px of the lance's flight, each standing 2.5s.
+      const span = ctx.w - sx;
+      for (let d = 46; d < span; d += 46) {
+        const at = (d / 700) * 1000;
+        ctx.at(at, () => {
+          pool(ctx, sx + d, ctx.cy, 34, 2500, 2200 + at);
+          fx.crown(sx + d, ctx.cy, 29, 8, 3);
         });
-      });
-    }
+      }
+    });
   },
 };
 
@@ -428,6 +442,55 @@ export const bubbleBarrage: PreviewScript = {
         if (Phaser.Math.Distance.Between(b.x, b.y, ctx.tx, ctx.ty) < 29) {
           if (worn < 4) { b.slot = worn++; fx.ring(b.x, b.y, 4, 18, WATER.foam, 200, 2, 7); if (worn === 4) pop(ctx, ctx.tx, ctx.ty - 46, '🫧 BUBBLED ×4', '#bbeeff'); }
           else { b.dead = true; fx.ring(b.x, b.y, 5, 27, WATER.foam, 260, 3, 7); pop(ctx, ctx.tx, ctx.ty - 34, '🫧 POP -8', '#ddf6ff'); }
+          continue;
+        }
+        if (Math.hypot(b.vx, b.vy) < 40) { b.dead = true; fx.ring(b.x, b.y, 5, 20, WATER.foam, 200, 2, 7); continue; }
+        drawBubble(g, ctx, b.x, b.y, 9, t);
+      }
+    });
+  },
+};
+
+/** Water Mastery — the bindable Bubble Barrage: the same volley, 10 bubbles in a tight cone. */
+export const masteryBubbles: PreviewScript = {
+  duration: 3600,
+  caption: 'Mastery — Bubble Barrage: 10 bubbles in a tight cone, clinging 4 to a foe; 12s cooldown',
+  run(ctx) {
+    const { fx, av } = stage(ctx);
+    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(7));
+    type B = { x: number; y: number; vx: number; vy: number; slot: number; dead: boolean };
+    const bubbles: B[] = [];
+    let worn = 0;
+    ctx.at(250, () => {
+      av.play('sweep', ctx.aim);
+      fx.muzzleSpray(ctx.cx + 26, ctx.cy, ctx.aim, 1.1);
+      for (let i = 0; i < 10; i++) {
+        ctx.at(i * 28, () => {
+          const a = ctx.aim + (Math.random() * 2 - 1) * 0.28;
+          const sp = 240 + Math.random() * 140;
+          bubbles.push({ x: ctx.cx + Math.cos(a) * 24, y: ctx.cy + Math.sin(a) * 24, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, slot: -1, dead: false });
+        });
+      }
+    });
+    ctx.onFrame((dt, elapsed) => {
+      const s = dt / 1000;
+      const t = elapsed / 1000;
+      g.clear();
+      for (const b of bubbles) {
+        if (b.dead) continue;
+        if (b.slot >= 0) {
+          const a = (b.slot / 4) * Math.PI * 2 + t * 0.8;
+          b.x = ctx.tx + Math.cos(a) * 22;
+          b.y = ctx.ty + Math.sin(a) * 19;
+          drawBubble(g, ctx, b.x, b.y, 11, t);
+          continue;
+        }
+        const drag = Math.exp(-1.3 * s);
+        b.vx *= drag; b.vy *= drag;
+        b.x += b.vx * s; b.y += b.vy * s - 10 * s;
+        if (Phaser.Math.Distance.Between(b.x, b.y, ctx.tx, ctx.ty) < 29) {
+          if (worn < 4) { b.slot = worn++; fx.ring(b.x, b.y, 4, 18, WATER.foam, 200, 2, 7); }
+          else { b.dead = true; fx.ring(b.x, b.y, 5, 27, WATER.foam, 260, 3, 7); }
           continue;
         }
         if (Math.hypot(b.vx, b.vy) < 40) { b.dead = true; fx.ring(b.x, b.y, 5, 20, WATER.foam, 200, 2, 7); continue; }

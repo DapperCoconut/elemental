@@ -56,7 +56,7 @@ export const SHACKLE_NPCS: NpcDef[] = [
           'The Hock & Chain. Everything in this court ends up on my shelf, love. Rings, kettles, wedding shoes.',
           'Passed over at the Draught House? You pawn what you have, you buy a dose on credit, you owe the rest.',
           'Then they chain you and I keep your ring. That is how the Shackle works. I only keep the rings.',
-          'The charms on the top shelf were pledged and never redeemed. Three can be worn. Mind, they bite back.',
+          'The items on the top shelf were pledged and never redeemed. Three can be worn. Mind, they bite back.',
         ],
       },
     ],

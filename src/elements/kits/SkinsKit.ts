@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { Fighter } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
 import { getSkinDef, SkinDef, skinColor } from '../../data/Skins';
+import { FocusDef, focusPair, focusTint } from '../../data/Focuses';
 
 // ── SkinsArenaApi ─────────────────────────────────────────────────────────
 
@@ -12,6 +13,8 @@ export interface SkinsArenaApi {
   readonly projectiles: Phaser.Physics.Arcade.Group;
   /** A Quantum side keeps its one body whatever skin the live element has on — no body repaint. */
   bodyLocked(owner: 'player' | 'npc'): boolean;
+  /** The focus in play on that side: everything it draws is turned to the focus's hue, over any skin. */
+  focusOf(owner: 'player' | 'npc'): FocusDef | undefined;
 }
 
 type Owner = 'player' | 'npc';
@@ -63,7 +66,14 @@ export class SkinsKit {
    * serves every element's mapper — hence the identical one-liners below.
    */
   private remap(owner: Owner, base: number): number {
-    return skinColor(this.def(owner), base);
+    return focusTint(this.arena.focusOf(owner), skinColor(this.def(owner), base));
+  }
+
+  /** The two-tone repaint for a body or a shot: the skin's, turned to the focus's hue, or the focus's own. */
+  private pair(owner: Owner, skin: readonly [number, number] | undefined): readonly [number, number] | undefined {
+    const focus = this.arena.focusOf(owner);
+    if (!focus) return skin;
+    return skin ? [focusTint(focus, skin[0]), focusTint(focus, skin[1])] : focusPair(focus);
   }
 
   // ── Per-element colour mappers ──────────────────────────────────────────
@@ -88,7 +98,6 @@ export class SkinsKit {
   sandColor(owner: Owner, base: number): number { return this.remap(owner, base); }
   gravityColor(owner: Owner, base: number): number { return this.remap(owner, base); }
   creationColor(owner: Owner, base: number): number { return this.remap(owner, base); }
-  electricityColor(owner: Owner, base: number): number { return this.remap(owner, base); }
   fateColor(owner: Owner, base: number): number { return this.remap(owner, base); }
   /** Acid's element id in code is still `slime`. */
   acidColor(owner: Owner, base: number): number { return this.remap(owner, base); }
@@ -150,19 +159,21 @@ export class SkinsKit {
    */
   private paintBody(owner: Owner, fighter: Fighter): void {
     if (!fighter || !fighter.active || this.arena.bodyLocked(owner)) return;
-    const tint = this.def(owner)?.bodyTint;
+    const tint = this.pair(owner, this.def(owner)?.bodyTint);
     if (tint) fighter.setTintFill(tint[0], tint[0], tint[1], tint[1]);
   }
 
   private paintProjectiles(): void {
     const pDef = this.def('player');
     const nDef = this.def('npc');
-    if (!pDef?.projectileTint && !nDef?.projectileTint) return;
+    const pTint = this.pair('player', pDef?.projectileTint);
+    const nTint = this.pair('npc', nDef?.projectileTint);
+    if (!pTint && !nTint) return;
     for (const child of this.arena.projectiles.getChildren()) {
       const proj = child as Projectile;
       if (!proj.active) continue;
       const def = proj.isFromPlayer ? pDef : nDef;
-      const tint = def?.projectileTint;
+      const tint = proj.isFromPlayer ? pTint : nTint;
       if (!tint) continue;
       const only = def?.projectileTextures;
       if (only && only.length > 0 && !only.includes(proj.texture?.key ?? '')) continue;

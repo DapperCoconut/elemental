@@ -106,7 +106,7 @@ export const MERIDIAN_NPCS: NpcDef[] = [
       {
         lines: [
           'The Glass Counter! Every item on show, nothing in a drawer, nothing under a cloth. Clarity is good for trade.',
-          'That is what I am supposed to say. Charms — bits of the isle that do things. Lenses, tickets, a locket.',
+          'That is what I am supposed to say. Items — bits of the isle that do things. Lenses, tickets, a locket.',
           'Equip three — TAB, then pick. Food at the counter too. Eat it here. Wrapped food is a hiding place, I am told.',
         ],
       },

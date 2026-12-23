@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Fighter } from '../../entities/Fighter';
+import { splashOf, type Fighter } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
 import { FONT_DISPLAY } from '../../ui/Theme';
@@ -434,27 +434,29 @@ export class ForsakeKit implements KitModule {
 
   private oreMult(owner: Owner): number { return 1 + ORE_BONUS * this.side(owner).ore; }
 
-  private hurt(owner: Owner, t: Fighter, base: number, x: number, y: number, aoe = false): number {
+  private hurt(owner: Owner, t: Fighter, base: number, x: number, y: number, aoe = false, dot = false): number {
     if (!this.simulates(owner) || !this.alive(t) || base <= 0 || t.forsakeHell) return 0;
     const dmg = Math.max(1, Math.round(base * this.oreMult(owner)));
     t.lastDamageOwner = owner;
     t.lastIncomingDamage = 0;
-    t.takeDamage(dmg, { source: this.fighter(owner), sourceX: x, sourceY: y, aoe });
+    t.takeDamage(dmg, { source: this.fighter(owner), sourceX: x, sourceY: y, aoe, dot });
     return Math.max(0, t.lastIncomingDamage);
   }
 
   /** A blast: hurts, digs, shakes. Damage only on the owner's sim; the dig on both. */
   private blast(owner: Owner, x: number, y: number, r: number, dmg: number, digPts: number, skip?: Set<Fighter>, halfOn?: Set<Fighter>): void {
+    // The blast itself, with the owner's splash charms; the crater it digs stays the base size.
+    const hitR = splashOf(this.fighter(owner), r);
     if (this.simulates(owner)) {
       for (const t of this.targetsOf(owner)) {
         if (skip?.has(t)) continue;
-        if (Math.hypot(t.x - x, t.y - y) > r + this.bodyR(t) * 0.5) continue;
+        if (Math.hypot(t.x - x, t.y - y) > hitR + this.bodyR(t) * 0.5) continue;
         this.hurt(owner, t, halfOn?.has(t) ? dmg * 0.5 : dmg, x, y, true);
       }
-      this.api.notifyAoe(x, y, r, owner, dmg);
+      this.api.notifyAoe(x, y, hitR, owner, dmg);
     }
     this.dig(x, y, r * 0.8, digPts, owner);
-    this.addFx('blast', owner, x, y, r, 520);
+    this.addFx('blast', owner, x, y, hitR, 520);
     this.sfx(owner, r > 100 ? 'explosion-large' : r > 70 ? 'explosion-medium' : 'explosion-small', x, 1, 0.75);
     this.shake(owner, r > 100 ? 320 : 160, r > 100 ? 0.012 : 0.006);
     const av = this.avatar(owner);
@@ -974,7 +976,7 @@ export class ForsakeKit implements KitModule {
       }
       if (now >= h.nextTick) {
         h.nextTick = now + 250;
-        this.hurt(h.owner, f, HAND_DPS * 0.25 * (h.weak ? 0.5 : 1), h.ox, h.oy);
+        this.hurt(h.owner, f, HAND_DPS * 0.25 * (h.weak ? 0.5 : 1), h.ox, h.oy, false, true);
       }
     }
     for (const [f, u] of this.doubled) if (now >= u || !f.active) this.doubled.delete(f);
@@ -1025,15 +1027,16 @@ export class ForsakeKit implements KitModule {
       if (this.owns(f)) this.moveBody(f, c.x, c.y);
       if (now - s.q.start < Q_RISE) continue;
       s.q = null;
+      const slamR = splashOf(f, SLAM_R);
       // The slam: a hole all the way down.
       if (this.simulates(owner)) {
         for (const t of this.targetsOf(owner)) {
-          if (Math.hypot(t.x - c.x, t.y - c.y) <= SLAM_R + this.bodyR(t) * 0.5) this.hurt(owner, t, SLAM_DMG, c.x, c.y, true);
+          if (Math.hypot(t.x - c.x, t.y - c.y) <= slamR + this.bodyR(t) * 0.5) this.hurt(owner, t, SLAM_DMG, c.x, c.y, true);
         }
-        this.api.notifyAoe(c.x, c.y, SLAM_R, owner, SLAM_DMG);
+        this.api.notifyAoe(c.x, c.y, slamR, owner, SLAM_DMG);
       }
       this.holes.push({ owner, x: c.x, y: c.y, born: now, until: now + HOLE_MS, closing: 0 });
-      this.addFx('slam', owner, c.x, c.y, SLAM_R, 700);
+      this.addFx('slam', owner, c.x, c.y, slamR, 700);
       this.gesture(owner, 'slam');
       this.sfx(owner, 'gravity-slam', c.x, 0.7, 1);
       this.sfx(owner, 'quake', c.x, 0.6, 0.8);
@@ -1475,7 +1478,7 @@ export class ForsakeKit implements KitModule {
       if (st.mode === 'arc') {
         const p = (now - st.born) / STICK_FLIGHT;
         gg.lineStyle(1.5, FK.hot, 0.25 + 0.4 * p);
-        gg.strokeCircle(st.lx, st.ly, BLAST_R * (1.2 - p * 0.2));
+        gg.strokeCircle(st.lx, st.ly, splashOf(this.fighter(st.owner), BLAST_R) * (1.2 - p * 0.2));
       }
     }
 
@@ -1489,7 +1492,7 @@ export class ForsakeKit implements KitModule {
         gg.fillStyle(0x000000, 0.25 + p * 0.3);
         gg.fillEllipse(f.x, f.y + 18, 40 + p * 60, 14 + p * 20);
         ug.lineStyle(2, FK.hot, 0.4 + p * 0.5);
-        ug.strokeCircle(f.x, f.y, SLAM_R * (1.3 - p * 0.3));
+        ug.strokeCircle(f.x, f.y, splashOf(f, SLAM_R) * (1.3 - p * 0.3));
       }
       // Revving: a heat bar under the knight.
       if (s.rev && owner === 'player') {

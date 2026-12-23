@@ -328,7 +328,7 @@ const gobyGlaze: ItemScriptFactory = (ctx) => {
 
 export const NOON_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_SPECS, name: 'Smoked Spectacles', emoji: '🕶️', kind: 'charm', price: 460, isle: ISLE,
+    id: CHARM_SPECS, name: 'Smoked Spectacles', emoji: '🕶️', kind: 'item', price: 460, isle: ISLE,
     flavor: 'Licensed smoked glass, ground by Squint herself, with a brass certificate on the hinge. Worth a week\'s bread.',
     script: CHARM_SPECS,
     scriptText: [
@@ -337,7 +337,7 @@ export const NOON_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_LENS, name: 'Pocket Burning Glass', emoji: '🔍', kind: 'charm', price: 680, isle: ISLE,
+    id: CHARM_LENS, name: 'Pocket Burning Glass', emoji: '🔍', kind: 'item', price: 680, isle: ISLE,
     flavor: 'A lens off a lensman\'s apprentice bench, ground a hair too strong to pass. It still knows what it is for.',
     script: CHARM_LENS,
     scriptText: [
@@ -346,7 +346,7 @@ export const NOON_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_SIGNAL, name: 'Signal Mirror', emoji: '🪞', kind: 'charm', price: 920, isle: ISLE,
+    id: CHARM_SIGNAL, name: 'Signal Mirror', emoji: '🪞', kind: 'item', price: 920, isle: ISLE,
     flavor: 'A heliograph mirror the size of a saucer on a folding brass stand. Flash\'s old spare, sold to Squint for salve.',
     effect: { damageTakenMult: 0.97 },
     script: CHARM_SIGNAL,
@@ -356,7 +356,7 @@ export const NOON_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_TASSEL, name: 'Awning Tassel', emoji: '⛱️', kind: 'charm', price: 1150, isle: ISLE,
+    id: CHARM_TASSEL, name: 'Awning Tassel', emoji: '⛱️', kind: 'item', price: 1150, isle: ISLE,
     flavor: 'The gold tassel off a licensed awning, with its licence still sewn in. Shake it out and it remembers being shade.',
     effect: { maxHp: 8 },
     script: CHARM_TASSEL,

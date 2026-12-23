@@ -94,66 +94,45 @@ export const plant: PreviewScript = {
 };
 
 export const plantUpgraded: PreviewScript = {
-  duration: 6000,
-  caption: 'Verdant Growth — +50% HP on every plant, and the bed can be dragged with the mouse',
+  duration: 5200,
+  caption: 'Cross-Pollination — sow onto a plant to merge them. Frost Lily + Sunflower: Frostbeam',
   run(ctx) {
     const { fx, av } = stage(ctx);
-    av.setHold('sow', ctx.aim);
-    // Three plants that can actually be moved — the half of the upgrade nobody expects.
-    const kinds = ['sunflower', 'frost-lily', 'lotus'];
-    const HP = [30, 30, 35];
-    const beds = kinds.map((kind, i) => ({
-      kind, hp: HP[i],
-      at: { x: ctx.cx + 76 + i * 56, y: ctx.cy + 18 + (i % 2) * 14 },
-    }));
+    ctx.addDummy();
+    const px = ctx.cx + 110, py = ctx.cy + 14;
     const g = ctx.adopt(ctx.scene.add.graphics().setDepth(4));
-    const cursor = ctx.adopt(ctx.scene.add.graphics().setDepth(8));
-    const tags = beds.map(() => ctx.adopt(ctx.scene.add.text(0, 0, '', {
-      fontSize: '9px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif',
-      color: '#c8f59a', stroke: '#2a1d12', strokeThickness: 3,
-    }).setOrigin(0.5).setDepth(9)));
-
-    // A cursor that grabs each plant in turn and pulls it somewhere else. The kit does not
-    // teleport them — they drift toward where you pull — so the preview lerps rather than snaps.
-    let held = -1;
-    const pull = { x: 0, y: 0 };
+    let merged = false;
+    let beam = 0;
     ctx.onFrame((dt, elapsed) => {
       const t = elapsed / 1000;
       g.clear();
-      cursor.clear();
-      beds.forEach((b, i) => {
-        if (held === i) {
-          b.at.x += (pull.x - b.at.x) * Math.min(1, (dt / 1000) * 3.2);
-          b.at.y += (pull.y - b.at.y) * Math.min(1, (dt / 1000) * 3.2);
-        }
-        LifeFx.drawPlant(g, ctx.tint, b.kind as never, b.at.x, b.at.y, t, { scale: 0.95 });
-        // Every plant carries its upgraded pool, not its base one.
-        tags[i].setPosition(b.at.x, b.at.y - 34)
-          .setText(`${Math.round(b.hp * 1.5)} HP  (was ${b.hp})`);
-      });
-      if (held < 0) return;
-      cursor.lineStyle(1.5, ctx.tint(LIFE.vital), 0.8);
-      cursor.strokeCircle(pull.x, pull.y, 9 + 2 * Math.sin(t * 8));
-      cursor.lineBetween(pull.x, pull.y, beds[held].at.x, beds[held].at.y - 6);
+      if (elapsed < 250) return;
+      if (!merged) {
+        LifeFx.drawPlant(g, ctx.tint, 'sunflower', px, py, t, { scale: Phaser.Math.Clamp((elapsed - 250) / 300, 0, 1) });
+        return;
+      }
+      LifeFx.drawHybrid(g, ctx.tint, 'sunflower', 'frost-lily', px, py, t, { aim: ctx.aim }, { aim: ctx.aim });
+      // Frostbeam: the solar link, sleeved in ice, slowing what it burns.
+      beam = Math.min(1, beam + dt / 2600);
+      if (elapsed > 2300) {
+        LifeFx.drawSolarBeam(g, ctx.tint, px - 9, py - 18, ctx.tx, ctx.ty, beam, t);
+        g.lineStyle(7, ctx.tint(LIFE.frost), 0.28);
+        g.lineBetween(px - 9, py - 18, ctx.tx, ctx.ty);
+      }
     });
-
-    ctx.at(300, () => {
-      // The HP jump, announced once across the whole bed.
-      for (const b of beds) { fx.healBloom(b.at.x, b.at.y, 30); fx.pollen(b.at.x, b.at.y, 8, { life: 700 }); }
-      fx.ring(ctx.cx + 132, ctx.cy + 20, 20, 150, LIFE.vital, 560, 4, 5);
+    ctx.at(250, () => { av.play('slam', ctx.aim); fx.bloomBurst(px, py, 40, 9, 3); });
+    // The second seed sown straight onto the first: they knot together into one plant.
+    ctx.at(1300, () => {
+      av.play('slam', ctx.aim);
+      merged = true;
+      fx.bloomBurst(px, py, 46, 12, 3);
+      fx.ring(px, py, 6, 58, LIFE.frost, 460, 5, 4);
+      ctx.at(110, () => fx.ring(px, py, 6, 66, LIFE.sun, 480, 4, 4));
+      fx.vineLash(px - 14, py + 10, px + 14, py - 16, LIFE.frost, 5);
     });
-    const drag = (at: number, i: number, tx: number, ty: number): void => {
-      ctx.at(at, () => {
-        held = i;
-        pull.x = beds[i].at.x; pull.y = beds[i].at.y;
-        fx.spores(beds[i].at.x, beds[i].at.y, 5, 22, 5);
-        ctx.at(60, () => { pull.x = tx; pull.y = ty; });
-        ctx.at(1100, () => { held = -1; fx.overgrowth(beds[i].at.x, beds[i].at.y, 22); });
-      });
-    };
-    drag(1400, 0, ctx.cx + 62, ctx.cy - 34);
-    drag(2900, 1, ctx.cx + 180, ctx.cy - 26);
-    drag(4400, 2, ctx.cx + 118, ctx.cy + 48);
+    for (let i = 0; i < 6; i++) {
+      ctx.at(2500 + i * 420, () => fx.pollen(ctx.tx, ctx.ty, 4, { speed: 60, life: 360, color: LIFE.frost }));
+    }
   },
 };
 
@@ -233,56 +212,78 @@ export const growUpgraded: PreviewScript = {
   },
 };
 
+/** A Vine Swing: the caster swings to the plant and the wall goes up round it. */
+function vineSwing(ctx: PreviewCtx, fx: LifeFx, av: BaseAvatar, px: number, py: number, thorny: boolean): void {
+  const wall = ctx.adopt(ctx.scene.add.graphics().setDepth(7));
+  ctx.at(300, () => {
+    av.play('clap', ctx.aim);
+    fx.vineLash(ctx.cx, ctx.cy, px, py, thorny ? LIFE.thorn : LIFE.leaf, 5);
+    fx.ring(px, py, 10, 82, thorny ? LIFE.thorn : LIFE.leaf, 440, 5, 5);
+    // Lands just inside the wall, between the plant and where it came from.
+    ctx.glideCaster({ to: { x: px - 26, y: py }, ms: 320, ease: 'out' });
+    ctx.onFrame((_dt, elapsed) => {
+      wall.clear();
+      const left = 3300 - elapsed;
+      if (left <= 0) return;
+      const fade = left < 500 ? 0.45 + 0.55 * Math.abs(Math.sin(left / 50)) : 1;
+      LifeFx.drawVineWall(wall, ctx.tint, px, py, 82, elapsed / 1000 * 0.9, thorny, fade);
+    });
+  });
+}
+
 export const thorns: PreviewScript = {
-  duration: 4200,
-  caption: 'F — one plant untouchable for 3s, then healed to full',
+  duration: 4400,
+  caption: 'F — swing to a plant; for 3s it is invincible inside a wall that stops shots and enemies',
   run(ctx) {
     const { fx, av } = stage(ctx);
     const px = ctx.cx + 150, py = ctx.cy + 12;
     plantAt(ctx, px, py, 'frost-lily', 0);
-    ctx.at(300, () => {
-      av.play('clap', ctx.aim);
-      fx.thicket(px, py, 40, 3000);
-      const seal = ctx.adopt(ctx.scene.add.graphics().setDepth(7));
-      ctx.onFrame((_dt, elapsed) => {
-        const t = Phaser.Math.Clamp((elapsed - 300) / 3000, 0, 1);
-        seal.clear();
-        if (t >= 1) return;
-        seal.lineStyle(2.5, ctx.tint(LIFE.vital), 0.5 + 0.4 * Math.abs(Math.sin(elapsed / 90)));
-        seal.strokeCircle(px, py - 8, 34 - 6 * t);
-      });
-      ctx.at(3000, () => { seal.clear(); fx.healBloom(px, py, 40); fx.ring(px, py, 10, 70, LIFE.lily, 520, 4, 6); });
-    });
+    plantAt(ctx, px + 42, py + 28, 'lotus', 0);
+    vineSwing(ctx, fx, av, px, py, false);
+    // Incoming shots stop dead at the wall.
+    [900, 1600, 2300].forEach((at) => ctx.at(at, () => ctx.fly({
+      texture: 'proj-life', from: { x: ctx.cx + 420, y: py - 10 }, to: { x: px + 84, y: py - 6 }, speed: 520,
+      onHit: () => fx.petalShards(px + 84, py - 6, 4, 140, 340, 6, LIFE.leaf),
+    })));
+    ctx.at(3300, () => { fx.healBloom(px, py, 40); fx.ring(px, py, 10, 70, LIFE.lily, 520, 4, 6); });
   },
 };
 
 export const thornsUpgraded: PreviewScript = {
-  duration: 4200,
-  caption: 'Living Roots — the sealed plant lashes for 10 damage and a 15% slow',
+  duration: 4400,
+  caption: 'Thorn Guard — blocked shots stab back at the shooter; the wall bursts into 12 thorns',
   run(ctx) {
     const { fx, av } = stage(ctx);
-    const px = ctx.cx + 140, py = ctx.cy + 12;
+    const px = ctx.cx + 130, py = ctx.cy + 12;
     plantAt(ctx, px, py, 'frost-lily', 0);
     ctx.addDummy();
-    ctx.at(300, () => {
-      av.play('clap', ctx.aim);
-      fx.thicket(px, py, 40, 3000);
-      // The lash is what the upgrade adds, so it repeats across the whole seal.
-      for (let i = 0; i < 4; i++) {
-        ctx.at(400 + i * 700, () => {
-          fx.vineLash(px, py - 6, ctx.tx, ctx.ty, LIFE.thorn);
-          fx.thornSpray(ctx.tx, ctx.ty, 6);
+    vineSwing(ctx, fx, av, px, py, true);
+    [900, 1700, 2500].forEach((at) => ctx.at(at, () => ctx.fly({
+      texture: 'proj-life', from: { x: ctx.tx, y: ctx.ty }, to: { x: px + 84, y: py - 4 }, speed: 520,
+      onHit: () => {
+        fx.vineLash(px + 84, py - 4, ctx.tx, ctx.ty, LIFE.thorn, 5);
+        fx.thornSpray(ctx.tx, ctx.ty, 4, 6);
+      },
+    })));
+    ctx.at(3300, () => {
+      fx.thornSpray(px, py, 12, 6);
+      fx.ring(px, py, 66, 107, LIFE.thorn, 360, 4, 5);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        ctx.fly({
+          texture: 'proj-life', from: { x: px + Math.cos(a) * 82, y: py + Math.sin(a) * 82 },
+          to: { x: px + Math.cos(a) * 260, y: py + Math.sin(a) * 260 }, speed: 420,
         });
       }
-      ctx.at(3000, () => fx.healBloom(px, py, 40));
+      fx.healBloom(px, py, 40);
     });
   },
 };
 
 export const thornDrag: PreviewScript = {
-  duration: 4400,
+  duration: 5000,
   scale: 0.9,
-  caption: 'Q — 5s of your incoming damage split across the garden',
+  caption: 'Q — every plant fertilized, then 7.5s of your incoming damage split across the garden',
   run(ctx) {
     const { fx, av } = stage(ctx);
     const spots = [[92, 6], [140, 26], [190, 2], [232, 22]];
@@ -294,9 +295,14 @@ export const thornDrag: PreviewScript = {
       fx.ring(ctx.cx, ctx.cy, 22, 280, LIFE.pale, 620, 6, 5);
       ctx.at(140, () => fx.ring(ctx.cx, ctx.cy, 18, 350, LIFE.lime, 700, 4, 5));
       fx.spores(ctx.cx, ctx.cy, 7, 110, 4);
+      // The whole garden fertilized at once.
+      for (const [dx, dy] of spots) {
+        fx.healBloom(ctx.cx + dx, ctx.cy + dy, 22, 5, LIFE.pollen);
+        fx.pollen(ctx.cx + dx, ctx.cy + dy + 10, 6, { speed: 40, life: 700, color: LIFE.pollen });
+      }
       // The redirect: damage arriving at the caster is shared out along tethers to the plants.
       for (let i = 0; i < 4; i++) {
-        ctx.at(700 + i * 900, () => {
+        ctx.at(900 + i * 900, () => {
           fx.flash(ctx.cx, ctx.cy, 22);
           for (const [dx, dy] of spots) {
             fx.vineLash(ctx.cx, ctx.cy, ctx.cx + dx, ctx.cy + dy, LIFE.stem);
@@ -309,24 +315,49 @@ export const thornDrag: PreviewScript = {
 };
 
 export const thornDragUpgraded: PreviewScript = {
-  duration: 4400,
+  duration: 4800,
   scale: 0.9,
-  caption: 'Cycle of Life — every plant that dies during it heals you 20 HP',
+  caption: 'Cycle of Life — each plant that dies during it heals you 20 and throws a pinecone',
   run(ctx) {
     const { fx, av } = stage(ctx);
-    const spots = [[92, 6], [140, 26], [190, 2], [232, 22]];
-    spots.forEach(([dx, dy], i) => plantAt(ctx, ctx.cx + dx, ctx.cy + dy, ['sunflower', 'frost-lily', 'lotus', 'pitcher'][i], 0));
+    ctx.addDummy();
+    const spots = [[92, 36], [140, 56], [190, 40]];
+    spots.forEach(([dx, dy], i) => plantAt(ctx, ctx.cx + dx, ctx.cy + dy, ['sunflower', 'frost-lily', 'lotus'][i], 0));
+    const cones = ctx.adopt(ctx.scene.add.graphics().setDepth(8));
+    const flying: { x: number; y: number; t: number }[] = [];
+    ctx.onFrame((dt, elapsed) => {
+      cones.clear();
+      for (let i = flying.length - 1; i >= 0; i--) {
+        const c = flying[i];
+        c.t += dt / 700;
+        const k = Math.min(1, c.t);
+        const x = c.x + (ctx.tx - c.x) * k, y = c.y + (ctx.ty - c.y) * k - Math.sin(k * Math.PI) * 30;
+        LifeFx.drawPinecone(cones, ctx.tint, x, y, elapsed / 1000 * 9);
+        if (k < 1) continue;
+        flying.splice(i, 1);
+        fx.flash(ctx.tx, ctx.ty, 26, 7);
+        fx.petalShards(ctx.tx, ctx.ty, 10, 200, 460, 7, LIFE.bark);
+        for (let p = 0; p < 8; p++) {
+          const a = (p / 8) * Math.PI * 2;
+          ctx.fly({
+            texture: 'proj-life', from: { x: ctx.tx + Math.cos(a) * 26, y: ctx.ty + Math.sin(a) * 26 },
+            to: { x: ctx.tx + Math.cos(a) * 200, y: ctx.ty + Math.sin(a) * 200 }, speed: 420,
+          });
+        }
+      }
+    });
     ctx.at(300, () => {
       av.play('raise', ctx.aim, 900);
       fx.canopy(ctx.cx, ctx.cy, 24, 140, 6);
       fx.bloomBurst(ctx.cx, ctx.cy, 120, 18, 5);
-      // Plants burning down one at a time, each returning life to the caster.
+      // Plants going down one at a time: life back to the caster, a pinecone at the enemy.
       spots.forEach(([dx, dy], i) => {
-        ctx.at(700 + i * 800, () => {
-          fx.wilt(ctx.cx + dx, ctx.cy + dy, 30);
-          fx.spores(ctx.cx + dx, ctx.cy + dy, 8, 26, 5, LIFE.rot);
-          fx.vineLash(ctx.cx + dx, ctx.cy + dy, ctx.cx, ctx.cy, LIFE.vital);
+        ctx.at(500 + i * 1100, () => {
+          const x = ctx.cx + dx, y = ctx.cy + dy;
+          fx.wilt(x, y, 30);
+          fx.vineLash(x, y, ctx.cx, ctx.cy, LIFE.lime);
           ctx.at(160, () => fx.healBloom(ctx.cx, ctx.cy, 34));
+          flying.push({ x, y: y - 12, t: 0 });
         });
       });
     });

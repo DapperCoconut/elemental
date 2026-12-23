@@ -204,13 +204,13 @@ export const UNDERTOW_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-eelskin-gloves', name: 'Eelskin Gloves', emoji: '🧤', kind: 'charm', isle: 'water', sell: 140,
+    id: 'charm-eelskin-gloves', name: 'Eelskin Gloves', emoji: '🧤', kind: 'item', isle: 'water', sell: 140,
     flavor: 'Cut from a skin the Great Eel shed. They crackle when you clap, and you will clap exactly once.',
     script: 'charm-eelskin-gloves',
     scriptText: ['A charge builds every 5s (max 3). Each E or R spends one to arc 9 damage to a foe within 320px.'],
   },
   {
-    id: 'charm-courtiers-locket', name: "Courtier's Locket", emoji: '🫧', kind: 'charm', isle: 'water', sell: 160,
+    id: 'charm-courtiers-locket', name: "Courtier's Locket", emoji: '🫧', kind: 'item', isle: 'water', sell: 160,
     flavor: 'Taken from a niche in the drowned gallery. There is a lock of hair in it, and it is still wet.',
     script: 'charm-courtiers-locket', effect: { regenPerSecond: 0.3 },
     scriptText: ['Once a fight, below 30% HP: for 3s, every hit you take is healed back in full 0.8s later.'],

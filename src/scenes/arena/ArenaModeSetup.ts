@@ -2,6 +2,7 @@
 // and the standing arena rules (campaign formats, gimmicks, secret modes) — split out of create().
 
 import Phaser from 'phaser';
+import type { WoodKit } from '../../elements/kits/WoodKit';
 import { Fighter } from '../../entities/Fighter';
 import { Husk } from '../../invasion/Husk';
 import { InvasionKit, InvasionArenaApi, getInvasionDifficulty } from '../../invasion/InvasionKit';
@@ -21,6 +22,10 @@ import { getEffectiveFightDef } from '../../data/CampaignFightsHard';
 import { Net } from '../../network/NetworkManager';
 import { waterElement } from '../../elements/water';
 import { shotsNear } from '../../combat/ShotHandles';
+import { HubArenaKit } from '../../hub/HubArenaKit';
+import { LegendsKit } from '../../legends/LegendsKit';
+// Registers the sky's own boss with the resolver.
+import '../../legends/Zodiac';
 import { ELEMENT_MAP } from '../../elements/ElementRegistry';
 import { replayNpcMastery } from '../arena/NpcMasteryReplay';
 import { ELEMENT_TEXTURES } from './arenaConstants';
@@ -55,8 +60,7 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
         unlockAchievement: (id) => arena.unlockAchievement(id),
         addFrostStackTo: (t) => arena.iceKit.addFrostStackTo(t),
         applyBleedVisual: (t) => arena.applyBleedVisualTo(t),
-        // Wax Mastery — Smoke-out hides the player from husks.
-        isSilencePlayerHidden: () => arena.waxKit.isSmokeHidden('player'),
+        isSilencePlayerHidden: () => false,
         silenceStalkerHunt: () => false,
         tryHitSilenceStalker: () => false,
         huskTargetsView: (list) => arena.radiationKit.huskTargetsView(arena.illusionKit.huskTargetsView(list)),
@@ -104,9 +108,9 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
           spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
           showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
           spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-          endCoopRun: (waves, shards) => arena.endCoopRun(waves, shards),
+          endCoopRun: (waves, shards, journey) => arena.endCoopRun(waves, shards, journey),
           get cityLoadout() { return arena.cityRun ? arena.cityLoadout() : null; },
-          onWoodGift: (sap, heal, brewMs) => arena.gluttonyKit.receiveGift(sap, heal, brewMs),
+          onWoodGift: (g) => (arena.kits.get('gluttony') as WoodKit | undefined)?.receiveGift(g),
           replayNpcMastery: (enhId, tx, ty) => arena.replayNpcMastery(enhId, tx, ty),
           latchPointer: () => {
             arena.pointerInputLatched = true;
@@ -117,7 +121,8 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
       }
       arena.invasionCoopKit.reset(Net.isHost, invasionDifficulty,
         arena.cityRun ? { partySize: data.invasionParty ?? 2 } : null,
-        { npcSlot: data.online?.npcSlot ?? (Net.isHost ? 1 : 0), extras: data.online?.extraAllies ?? [] });
+        { npcSlot: data.online?.npcSlot ?? (Net.isHost ? 1 : 0), extras: data.online?.extraAllies ?? [] },
+        arena.journeyIsle ? { isle: arena.journeyIsle, partySize: data.invasionParty ?? 4 } : null);
       arena.events.once(Phaser.Scenes.Events.SHUTDOWN, () => arena.invasionCoopKit?.detach());
     } else {
       // Solo: park the unused 1v1 opponent — invasion enemies are wave-spawned husks.
@@ -126,9 +131,10 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
       (arena.npc.body as Phaser.Physics.Arcade.Body).enable = false;
       // A campaign invasion is themed to its world: element-tinted manor,
       // kin-only elemental husks.
-      // The City is the main mode; the mansion stays as the legacy map (and the campaign's).
+      // Island journeys are the mode; the City is unlisted, and the mansion is the campaign's.
       arena.invasionKit.reset(invasionDifficulty, null, data.campaign?.worldId ?? null,
-        data.invasionMap === 'city' ? { partySize: data.invasionParty ?? 2 } : null);
+        data.invasionMap === 'city' ? { partySize: data.invasionParty ?? 2 } : null,
+        arena.journeyIsle ? { isle: arena.journeyIsle, partySize: data.invasionParty ?? 4 } : null);
     }
     // The props, the book, the sky and the fog all hold display objects.
     arena.events.once(Phaser.Scenes.Events.SHUTDOWN, () => arena.invasionKit?.destroyContents());
@@ -346,6 +352,40 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
       });
     }
     arena.islesKit.reset(arena.isles);
+
+    // ── The Hub: its cave and its coliseum ───────────────────────
+    arena.hubKit ??= new HubArenaKit({
+      get scene() { return arena as Phaser.Scene; },
+      get player() { return arena.player; },
+      get npc() { return arena.npc; },
+      get element() { return arena.npcElement; },
+      gameEnded: () => arena.gameEnded,
+      rivalGone: () => arena.endOnlineMatch(true, 'Opponent disconnected'),
+      leave: (back) => { if (arena.gameEnded) return; arena.gameEnded = true; arena.scene.start('HubScene', back); },
+      addEnemy: (f) => arena.addMapEnemy(f),
+      removeEnemy: (f) => arena.removeMapEnemy(f),
+    });
+    arena.hubKit.reset(arena.hub);
+
+    // ── Legends ──────────────────────────────────────────────────
+    arena.legendsKit ??= new LegendsKit({
+      get scene() { return arena as Phaser.Scene; },
+      get player() { return arena.player; },
+      get npc() { return arena.npc; },
+      get width() { return arena.scale.width; },
+      get height() { return arena.scale.height; },
+      get projectiles() { return arena.projectiles; },
+      get projectileRegistry() { return arena.techProjReg; },
+      gameEnded: () => arena.gameEnded,
+      addEnemy: (f) => { arena.enemies.push(f); arena.enemyGroup.add(f, true); },
+      removeEnemy: (f) => {
+        arena.enemies = arena.enemies.filter((e) => e !== f);
+        arena.enemyGroup.remove(f, false, false);
+      },
+      spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
+      speed: (side, f) => { if (side === 'player') arena.gauntletSpeedMult *= f; else arena.npcBuildSpeedMult *= f; },
+    });
+    arena.legendsKit.reset(arena.legends);
 
     // ── World Shift ──────────────────────────────────────────────
     // The kit is built against a roster rather than against the npc slot, so

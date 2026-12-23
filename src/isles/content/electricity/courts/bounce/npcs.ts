@@ -60,7 +60,7 @@ export const BOUNCE_NPCS: NpcDef[] = [
           'Bands, belts, garters, gaskets, bungs and bumpers. If it stretches, Percival\'s sells it.',
           'Skein splice? Crank grease? You\'re not from a crank-house, are you. No winder\'s callus on you.',
           'Every attic in Bounce has a skein. You wind it all day; the Toy Works unwinds it all at the Bell.',
-          'Slack at the Bell, you\'re switched off. The charms on the hook fight better than they look. Three, mind.',
+          'Slack at the Bell, you\'re switched off. The items on the hook fight better than they look. Three, mind.',
         ],
       },
     ],

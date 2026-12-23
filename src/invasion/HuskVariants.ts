@@ -205,7 +205,7 @@ export const HUSK_FAMILIES: HuskFamily[] = [
   { elementId: 'code', name: 'Code', emoji: '💻', color: 0x22ff66, category: 'corrupt', behavior: 'ranged', marker: 'eye', quirk: 'halo', hp: 0.8, speed: 1, damage: 1.1, preferredRange: 240 },
   { elementId: 'harvest', name: 'Harvest', emoji: '🎃', color: 0x8a4fc4, category: 'corrupt', behavior: 'ranged', marker: 'skull', quirk: 'halo', hp: 0.9, speed: 1.0, damage: 1.1, preferredRange: 220 },
   { elementId: 'economy', name: 'Economy', emoji: '📈', color: 0x2f9e5a, category: 'corrupt', behavior: 'ranged', marker: 'coin', quirk: 'halo', hp: 0.9, speed: 1.0, damage: 1.05, preferredRange: 240 },
-  { elementId: 'sugar', name: 'Sugar', emoji: '🍬', color: 0xff4f7a, category: 'corrupt', behavior: 'melee', marker: 'bolt', quirk: 'horns', hp: 1.2, speed: 1.1, damage: 1.15 },
+  { elementId: 'sugar', name: 'Pain', emoji: '💢', color: 0xe0242c, category: 'corrupt', behavior: 'melee', marker: 'bolt', quirk: 'horns', hp: 1.2, speed: 1.1, damage: 1.15 },
   { elementId: 'adrenaline', name: 'Adrenaline', emoji: '🏈', color: 0xff5a1f, category: 'corrupt', behavior: 'charger', marker: 'ball', quirk: 'bulk', hp: 1.2, speed: 1.15, damage: 1.1 },
   { elementId: 'forsake', name: 'Forsake', emoji: '⛏️', color: 0xb01e1e, category: 'corrupt', behavior: 'melee', marker: 'hammer', quirk: 'horns', hp: 1.35, speed: 0.9, damage: 1.2 },
   { elementId: 'alkaline', name: 'Alkaline', emoji: '🧪', color: 0xe9f1ff, category: 'corrupt', behavior: 'ranged', marker: 'banner', quirk: 'bulk', hp: 1.25, speed: 0.95, damage: 1.15 },
@@ -280,6 +280,27 @@ export const CORRUPT_KIN: HuskVariantDef = {
   minWave: 999, weight: 0, weightRamp: 0, weightCap: 0,
   marker: 'eye', quirk: 'lean', emoji: '👁️',
 };
+
+// ── Island journeys ──────────────────────────────────────────────────
+
+const journeyHusk = (id: string, name: string, color: number, d: Partial<HuskVariantDef>): HuskVariantDef => ({
+  id: `jrn-${id}`, name, color, behavior: 'melee', hpMult: 1, speedMult: 1, damageMult: 1, sizeMult: 1,
+  minWave: 999, weight: 0, weightRamp: 0, weightCap: 0, ...d,
+});
+
+/** The dead with a job. `JourneyDirector` drives what they do; `JourneyStage` draws what they carry. */
+const JOURNEY_HUSKS: HuskVariantDef[] = [
+  journeyHusk('runner', 'Runner', 0x9a4a3a, { hpMult: 0.55, speedMult: 1.95, damageMult: 0.75, sizeMult: 0.9 }),
+  journeyHusk('bomber', 'Powder Husk', 0x6a4a2a, { hpMult: 0.9, speedMult: 1.1, damageMult: 2.2, explodes: true }),
+  journeyHusk('lantern', 'Lantern Husk', 0xc87a2a, { behavior: 'ranged', hpMult: 0.9, speedMult: 0.95, preferredRange: 290 }),
+  journeyHusk('sapper', 'Sapper', 0x5a6a4a, { hpMult: 1.7, speedMult: 0.95, damageMult: 1.3, sizeMult: 1.1 }),
+  journeyHusk('armour', 'Breastplate Husk', 0x6a7078, { hpMult: 1.8, speedMult: 0.72, damageMult: 1.5, sizeMult: 1.18 }),
+  journeyHusk('nest', 'Clinker Nest', 0x4a3a34, { hpMult: 9, speedMult: 0, damageMult: 0, sizeMult: 1.5 }),
+  journeyHusk('captain', 'The Captain', 0x5a1f12, { behavior: 'charger', hpMult: 38, speedMult: 0.95, damageMult: 2, sizeMult: 1.7, isBoss: true }),
+];
+
+/** Drawn whole by the journey's stage: the sprite under them stays hidden. */
+export const JOURNEY_BODILESS = new Set(['jrn-nest', 'jrn-captain']);
 
 // ── The tenth wave ───────────────────────────────────────────────────
 
@@ -409,6 +430,9 @@ export const HUSK_VARIANTS: HuskVariantDef[] = [
 
   // ── Apocalypse (never rolled by the lightning; the corruption spawns them) ──
   CORRUPT_KIN,
+
+  // ── Island journeys (raised by JourneyDirector; the array index is the wire id, so append only) ──
+  ...JOURNEY_HUSKS,
 ];
 
 export const BASIC_HUSK = HUSK_VARIANTS[0];

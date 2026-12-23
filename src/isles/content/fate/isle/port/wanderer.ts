@@ -177,7 +177,7 @@ export const MARLO: WandererDef = {
           'Still in Tosswater? It is a good town. Loud, kind, and frightened of a drum. Most towns are, here.',
           'North up the hill is the Card Court. West is the mint. East is the mind-readers. Mind your thoughts.',
           'Fish off either pier. Lotfish for learning. Silas will sell you a rod; Hetty will bake what you catch.',
-          'A meal lasts one fight. A charm lasts for ever. Equip three. Pick ones that play well at the same table.',
+          'A meal lasts one fight. An item lasts until you win with it. Equip three. Pick ones that play well at the same table.',
         ],
       },
       {
@@ -482,12 +482,12 @@ export const MARLO: WandererDef = {
     ARC_BELL,
     { when: princes(6), lines: [
       'All six princes. The House door on the War Court summit is open. Three halls, three wardens, then him.',
-      'Take meals from the Lucky Loaf. Take your best charms. Do not take any bet he offers. Ever.',
+      'Take meals from the Lucky Loaf. Take your best items. Do not take any bet he offers. Ever.',
       'Tuppence keeps flying north and coming back with nothing. Something up there is too shiny even for her.',
     ] },
     { when: princes(5), lines: [
       'Five princes! The King has stopped smiling, they say. He sits at the High Table shuffling and shuffling.',
-      'Charms last forever, meals last one fight. Three charms at once. Pick the ones that play together.',
+      'Items last until you win, meals last one fight. Three items at once. Pick the ones that play together.',
       'One court left. Then the House door opens.',
     ] },
     { when: princes(4), lines: [
@@ -514,7 +514,7 @@ export const MARLO: WandererDef = {
       lines: [
         'Six courts, six princes, and one King at the top of the hill dealing to himself. Start with the Card Court.',
         'Press E near anyone to talk. Near water with a rod, E casts. Near a counter, E opens it.',
-        'TAB is your pack — charms go on there. G is your gene tree; Orbs grow it. M is the isle map.',
+        'TAB is your pack — items go on there, charms under C. G is your gene tree; Orbs grow it. M is the isle map.',
         'Fish off the piers in Tosswater. Silas sells rods. Hetty at the Lucky Loaf bakes what you catch.',
         'Each court has its own water — a baize pond, a gilded pool, an oil sump, the Lethe, a well, a trench.',
         'Driftwood for sea and ponds. Iron for oil and the trench. Gold water and the Lethe want the fortune rod.',
@@ -522,7 +522,7 @@ export const MARLO: WandererDef = {
         'Waystones! Touch one in every court and the map lets you jump between them. My feet thank you.',
         'The Lot on my chain? A forgery. I made it myself. Why? Ask me when the King is down.',
         'Lose a fight and you wake where you stood, a little poorer. The House always wins. Not always. Not today.',
-        'The Outer Sea is rough. Good boat, good charms. Something huge out there wears a roulette wheel on its back.',
+        'The Outer Sea is rough. Good boat, good items. Something huge out there wears a roulette wheel on its back.',
       ],
     },
   ],

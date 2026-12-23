@@ -1,3 +1,4 @@
+import { rollMutations } from './MutationTree';
 export const GAUNTLET_GROUPS: Record<string, string[]> = {
   // Base elements
   fire:    ['fire', 'oil', 'shadow', 'hunt', 'creation'],
@@ -70,7 +71,7 @@ export interface CampaignGauntletContext {
 }
 
 export interface GauntletState {
-  /** Base element that defines the enemy pool and boss (fire/water/life/air/earth / 'infinity') */
+  /** Base element that defines the enemy pool and boss (fire/water/life/air/earth) */
   gauntletElement: string;
   /** Element the player chose to fight with (any unlocked element) */
   playerElement: string;
@@ -84,8 +85,6 @@ export interface GauntletState {
   fightMutations: string[][];
   /** True when running the harder variant */
   hardMode: boolean;
-  /** Infinity gauntlet: shards accumulated so far this run */
-  infinityShards: number;
   /** If set, this run was launched from a campaign world (not standalone gauntlet) */
   campaignContext?: CampaignGauntletContext;
 }
@@ -95,8 +94,6 @@ export const GAUNTLET_REWARD = 1000;
 
 export const GAUNTLET_HARD_COST = 1500;
 export const GAUNTLET_HARD_REWARD = 3000;
-
-export const INFINITY_GAUNTLET_ID = 'infinity';
 
 /**
  * A run's own ceiling, matching the campaign's (`CAMPAIGN_MAX_DIFFICULTY`).
@@ -108,7 +105,7 @@ export const GAUNTLET_MAX_DIFFICULTY = 4;
 
 /**
  * Every gauntlet launch goes through this, so the ceiling can't be dodged by a
- * table entry, an Infinity step, or a boss slot that hard-codes its level.
+ * table entry or a boss slot that hard-codes its level.
  */
 export function gauntletDifficulty(level: number): number {
   return Math.min(GAUNTLET_MAX_DIFFICULTY, level);
@@ -122,40 +119,7 @@ export const GAUNTLET_HARD_DIFFICULTY: number[] = [2, 3, 4, 4, 4, 4, 4, 4];
 
 export const DIFFICULTY_LABELS = ['Easy', 'Normal', 'Hard', 'Expert', 'Nightmare'];
 
-// ── Infinity gauntlet scaling ────────────────────────────────────────────────
-
-/**
- * Difficulty step-function for Infinity. Returns 1–4 for fight index (1-based) —
- * past fight 15 the run keeps climbing through HP and damage multipliers, not
- * through the difficulty rung.
- */
-export function infinityDifficulty(fightNum: number): number {
-  if (fightNum < 5)  return 1;
-  if (fightNum < 10) return 2;
-  if (fightNum < 15) return 3;
-  return gauntletDifficulty(4);
-}
-
-/** NPC HP multiplier for an Infinity fight (1-based fightNum). */
-export function infinityHpMult(fightNum: number, hardMode: boolean, isBoss: boolean): number {
-  const inc = fightNum <= 25
-    ? (hardMode ? 0.12 : 0.08)
-    : (hardMode ? 0.24 : 0.16);
-  const base = 1 + inc * (fightNum - 1);
-  return isBoss ? base * (hardMode ? 2.0 : 1.5) : base;
-}
-
-/** NPC outgoing damage multiplier for an Infinity fight (1-based fightNum). */
-export function infinityDmgMult(fightNum: number, hardMode: boolean): number {
-  const inc = fightNum <= 25
-    ? (hardMode ? 0.08 : 0.05)
-    : (hardMode ? 0.16 : 0.10);
-  return 1 + inc * (fightNum - 1);
-}
-
-/** Shards earned for clearing an Infinity fight (before curse multiplier). */
-export function infinityFightShards(fightNum: number, hardMode: boolean, isBoss: boolean): number {
-  const base = hardMode ? (8 + 2 * fightNum) : (5 + fightNum);
-  const bossBonus = isBoss ? 25 * Math.floor(fightNum / 10) : 0;
-  return base + bossBonus;
+/** The body each opponent of a cellar run has grown, boss last. */
+export function gauntletMutations(fights: number, hard: boolean): string[][] {
+  return Array.from({ length: fights + 1 }, (_, i) => rollMutations(i === fights ? (hard ? 14 : 9) : i + 1 + (hard ? 3 : 0)));
 }

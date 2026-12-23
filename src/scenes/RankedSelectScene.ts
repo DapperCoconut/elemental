@@ -2,13 +2,9 @@ import Phaser from 'phaser';
 import * as Ranked from '../data/RankedData';
 import * as PlayerData from '../data/PlayerData';
 import { findElementDef } from '../data/ElementRoster';
-import { getPerksForElement } from '../data/Perks';
+import { rollNpcFocus } from '../data/Focuses';
 import { buildNpcLoadout } from '../data/NpcLoadout';
-import {
-  C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix,
-  addBackdrop, addBackButton, addScrim, ElementPanels, renderElementGrid,
-} from '../ui';
-import { addRankBadge } from '../ui/RankBadges';
+import { C, addPosterBackdrop, addPosterHeader, ElementPanels, playVersus, renderElementGrid } from '../ui';
 import { Music, Sfx } from '../audio';
 import { startRankedGame } from './RankedIntermissionScene';
 
@@ -37,31 +33,9 @@ export class RankedSelectScene extends Phaser.Scene {
     this.elemPage = 0;
     this.launching = false;
 
-    const { width } = this.scale;
-    const cx = width / 2;
     const p = Ranked.getProfile();
     const accent = p.tier.color;
-
-    addBackdrop(this, { accent, variant: 'rays', motes: 18 });
-    addRankBadge(this, { x: width - 52, y: 50, size: 30, step: p.step, depth: DEPTH.content });
-
-    this.add.text(cx, 40, 'CHOOSE YOUR ELEMENT', {
-      fontSize: '30px', fontFamily: FONT_DISPLAY, letterSpacing: 5,
-      color: hex(mix(accent, 0xffffff, 0.7)), stroke: hex(mix(accent, 0x000000, 0.8)), strokeThickness: 5,
-    }).setOrigin(0.5).setDepth(DEPTH.content);
-    this.add.text(cx, 70, `RANKED  ·  ${p.name.toUpperCase()}  ·  BEST OF THREE`, {
-      fontSize: '11px', fontFamily: FONT_UI, color: T.dim, letterSpacing: 3,
-    }).setOrigin(0.5).setDepth(DEPTH.content);
-
-    const emojis = (ids: string[]) => ids.map((id) => findElementDef(id)?.emoji ?? '?').join(' ') || '—';
-    this.add.text(cx, 100, `THE BOT BANNED:  ${emojis(this.botBans)}`, {
-      fontSize: '13px', fontFamily: FONT_DISPLAY, color: hex(mix(C.blood, 0xffffff, 0.5)), letterSpacing: 1.5,
-      backgroundColor: hex(C.void_), padding: { x: 10, y: 3 },
-    }).setOrigin(0.5).setDepth(DEPTH.content);
-    this.add.text(cx, 126, `IT CANNOT PLAY:  ${emojis(this.playerBans)}`, {
-      fontSize: '11px', fontFamily: FONT_DISPLAY, color: T.gold, letterSpacing: 1.5,
-      backgroundColor: hex(C.void_), padding: { x: 10, y: 3 },
-    }).setOrigin(0.5).setDepth(DEPTH.content);
+    addPosterBackdrop(this, accent, C.blood);
 
     this.panels = new ElementPanels(this, () => this.renderElements());
     const back = () => {
@@ -69,7 +43,8 @@ export class RankedSelectScene extends Phaser.Scene {
       if (this.panels.isOpen()) this.panels.closeElementInfo();
       else this.scene.start('RankedScene');
     };
-    addBackButton(this, back);
+    const names = (ids: string[]) => ids.map((id) => findElementDef(id)?.name ?? id).join(', ') || 'nobody';
+    addPosterHeader(this, { title: 'CHOOSE YOUR ELEMENT', sub: `The bot cannot play ${names(this.playerBans)}.`, color: accent, onBack: back });
     this.input.keyboard?.on('keydown-ESC', back);
 
     this.renderElements();
@@ -80,7 +55,6 @@ export class RankedSelectScene extends Phaser.Scene {
       if (obj.active) obj.destroy();
     }
     this.phaseObjects = renderElementGrid(this, {
-      y: this.scale.height / 2 + 52,
       page: this.elemPage,
       panels: this.panels,
       accent: Ranked.getProfile().tier.color,
@@ -89,7 +63,7 @@ export class RankedSelectScene extends Phaser.Scene {
       lockedLabel: (el) => (this.botBans.includes(el.id) ? '✖ BANNED' : null),
       onLockedSelect: () => Sfx.play('ui-denied'),
       showCustomize: true,
-      showPerkDictionary: true,
+      other: { elementId: null, tag: 'THE BOT' },
       emptyText: 'No extra elements unlocked yet.',
     });
   }
@@ -101,7 +75,6 @@ export class RankedSelectScene extends Phaser.Scene {
     const p = Ranked.getProfile();
     const enemy = Ranked.rollBotElement(this.playerBans);
     const diff = Ranked.rankedDifficulty(p.step);
-    const perkPool = getPerksForElement(enemy);
     const series: Ranked.RankedSeries = {
       playerElement: elementId,
       enemyElement: enemy,
@@ -110,69 +83,18 @@ export class RankedSelectScene extends Phaser.Scene {
       wins: 0,
       losses: 0,
       step: p.step,
-      npcPerk: diff.level >= 4 && perkPool.length > 0
-        ? perkPool[Math.floor(Math.random() * perkPool.length)].id : null,
+      npcFocus: rollNpcFocus(enemy, diff.level),
       npcLoadout: buildNpcLoadout(enemy, diff.level),
     };
     this.showVersus(series);
   }
 
-  /** The versus splash: your pick slides in, the bot's pick is revealed, then the fight. */
+  /** The versus card, then the fight. */
   private showVersus(series: Ranked.RankedSeries): void {
-    const { width, height } = this.scale;
-    const cx = width / 2;
-    const cy = height / 2;
-    const you = findElementDef(series.playerElement);
-    const foe = findElementDef(series.enemyElement);
-
-    addScrim(this, 0.9, DEPTH.overlay);
-    const band = this.add.graphics().setDepth(DEPTH.modal);
-    band.fillStyle(mix(C.void_, C.verdant, 0.18), 1);
-    band.fillPoints([
-      new Phaser.Geom.Point(0, cy - 90), new Phaser.Geom.Point(cx + 40, cy - 90),
-      new Phaser.Geom.Point(cx - 40, cy + 90), new Phaser.Geom.Point(0, cy + 90),
-    ], true);
-    band.fillStyle(mix(C.void_, C.blood, 0.2), 1);
-    band.fillPoints([
-      new Phaser.Geom.Point(cx + 44, cy - 90), new Phaser.Geom.Point(width, cy - 90),
-      new Phaser.Geom.Point(width, cy + 90), new Phaser.Geom.Point(cx - 36, cy + 90),
-    ], true);
-    band.lineStyle(3, C.gold, 0.9);
-    band.lineBetween(cx + 42, cy - 90, cx - 38, cy + 90);
-
-    const side = (x: number, el: typeof you, label: string, col: number, fromX: number) => {
-      const c = this.add.container(fromX, cy).setDepth(DEPTH.modalContent);
-      c.add(this.add.text(0, -26, el?.emoji ?? '?', { fontSize: '64px' }).setOrigin(0.5));
-      c.add(this.add.text(0, 40, (el?.name ?? '?').toUpperCase(), {
-        fontSize: '24px', fontFamily: FONT_DISPLAY, color: T.bright, letterSpacing: 3,
-        stroke: '#000000', strokeThickness: 5,
-      }).setOrigin(0.5));
-      c.add(this.add.text(0, 68, label, {
-        fontSize: '11px', fontFamily: FONT_DISPLAY, color: hex(mix(col, 0xffffff, 0.5)), letterSpacing: 3,
-      }).setOrigin(0.5));
-      this.tweens.add({ targets: c, x, duration: 420, ease: 'Cubic.easeOut' });
-      return c;
-    };
-    side(cx - 220, you, 'YOU', C.verdant, -200);
-    const foeSide = side(cx + 220, foe, `${series.step >= Ranked.EXCELSIUS_STEP ? 'EXCELSIUS' : Ranked.rankName(series.step).toUpperCase()} BOT`, C.blood, width + 200);
-    foeSide.setAlpha(0);
-    this.tweens.add({ targets: foeSide, alpha: 1, duration: 200, delay: 500 });
-
-    const vs = this.add.text(cx, cy, 'VS', {
-      fontSize: '54px', fontFamily: FONT_DISPLAY, color: T.gold, stroke: '#000000', strokeThickness: 8,
-    }).setOrigin(0.5).setDepth(DEPTH.modalContent + 1).setScale(3).setAlpha(0);
-    this.tweens.add({
-      targets: vs, scale: 1, alpha: 1, duration: 300, delay: 700, ease: 'Back.easeOut',
-      onStart: () => { Sfx.play('boss-intro'); this.cameras.main.shake(120, 0.006); },
-    });
-
-    this.add.text(cx, cy + 130, 'BEST OF THREE  ·  GAME 1', {
-      fontSize: '16px', fontFamily: FONT_DISPLAY, color: T.normal, letterSpacing: 4,
-    }).setOrigin(0.5).setDepth(DEPTH.modalContent);
-
-    this.time.delayedCall(2300, () => {
-      this.cameras.main.fadeOut(300, 0, 0, 0);
-      this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => startRankedGame(this, series));
-    });
+    const you = findElementDef(series.playerElement), foe = findElementDef(series.enemyElement);
+    playVersus(this,
+      { elementId: series.playerElement, name: you?.name ?? '?', color: you?.color ?? C.verdant, tag: 'YOU', mastered: PlayerData.isMasteryEnabled(series.playerElement) },
+      { elementId: series.enemyElement, name: foe?.name ?? '?', color: foe?.color ?? C.blood, tag: `${Ranked.rankName(series.step).toUpperCase()} BOT`, mastered: series.npcLoadout?.masteryOn },
+      'BEST OF THREE  ·  GAME 1', () => startRankedGame(this, series));
   }
 }

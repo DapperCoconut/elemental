@@ -91,8 +91,8 @@ export const TERMINUS_NPCS: NpcDef[] = [
       },
       {
         lines: [
-          'Sockets & Sundries! Fuses, bulbs, crank-handles, wire by the yard. And charms, for the visitor who fights.',
-          'A charm runs while you fight. Equip three — TAB, then pick. The bulb sign is lit. I paid. I always pay.',
+          'Sockets & Sundries! Fuses, bulbs, crank-handles, wire by the yard. And items, for the visitor who fights.',
+          'An item runs while you fight. Equip three — TAB, then pick. The bulb sign is lit. I paid. I always pay.',
           'Food is at the counter too. Crank-cake keeps you on your feet. Brine tea keeps you awake through the Bell.',
         ],
       },

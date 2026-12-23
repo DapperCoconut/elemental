@@ -557,7 +557,7 @@ const saltSole: ItemScriptFactory = (ctx) => {
 export const PORT_ITEMS: IsleItemDef[] = [
   // The Chock & Chisel
   {
-    id: 'charm-quarrymouth-plumb-bob', name: 'Plumb Bob', emoji: '🔻', kind: 'charm', price: 270, isle: 'earth',
+    id: 'charm-quarrymouth-plumb-bob', name: 'Plumb Bob', emoji: '🔻', kind: 'item', price: 270, isle: 'earth',
     flavor: 'A brass bob on a waxed cord, the kind Ruth hangs to see if a wall is true. It wants to swing.',
     script: 'charm-quarrymouth-plumb-bob',
     scriptText: [
@@ -566,13 +566,13 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-quarrymouth-tithe-pendant', name: 'Tithe-Stone Pendant', emoji: '⚖️', kind: 'charm', price: 390, isle: 'earth',
+    id: 'charm-quarrymouth-tithe-pendant', name: 'Tithe-Stone Pendant', emoji: '⚖️', kind: 'item', price: 390, isle: 'earth',
     flavor: 'A Tithe Scale the size of a thumb, one pan only. Mags says it is satire. The Regent\'s men buy them.',
     script: 'charm-quarrymouth-tithe-pendant', effect: { maxHp: 6 },
     scriptText: ['Each hit you take drops a tithe-stone in the pan (max 5). Your next landed hit pays them all: +4 per stone.'],
   },
   {
-    id: 'charm-quarrymouth-feather-wedge', name: 'Feather & Wedge', emoji: '🪓', kind: 'charm', price: 560, isle: 'earth',
+    id: 'charm-quarrymouth-feather-wedge', name: 'Feather & Wedge', emoji: '🪓', kind: 'item', price: 560, isle: 'earth',
     flavor: 'Two iron feathers and a wedge, worn bright. Find the grain, keep to it, and any stone will open.',
     script: 'charm-quarrymouth-feather-wedge',
     scriptText: [
@@ -581,7 +581,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-quarrymouth-keystone', name: 'Keystone', emoji: '🏛️', kind: 'charm', price: 820, isle: 'earth',
+    id: 'charm-quarrymouth-keystone', name: 'Keystone', emoji: '🏛️', kind: 'item', price: 820, isle: 'earth',
     flavor: 'The crown stone of an arch the Regent pulled down. Mags kept it. It still wants to hold something up.',
     script: 'charm-quarrymouth-keystone', effect: { damageTakenMult: 0.97 },
     scriptText: [
@@ -591,7 +591,7 @@ export const PORT_ITEMS: IsleItemDef[] = [
   },
   // Lode & Line
   {
-    id: 'charm-quarrymouth-sounding-lead', name: 'Sounding Lead', emoji: '🪢', kind: 'charm', price: 340, isle: 'earth',
+    id: 'charm-quarrymouth-sounding-lead', name: 'Sounding Lead', emoji: '🪢', kind: 'item', price: 340, isle: 'earth',
     flavor: 'A boatman\'s lead on a line marked in red rag every fathom. Silas sounds the Drowned Pit with it daily.',
     script: 'charm-quarrymouth-sounding-lead',
     scriptText: [
@@ -600,14 +600,14 @@ export const PORT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-quarrymouth-ratchet-reel', name: 'Ratchet Reel', emoji: '🧭', kind: 'charm', price: 480, isle: 'earth',
+    id: 'charm-quarrymouth-ratchet-reel', name: 'Ratchet Reel', emoji: '🧭', kind: 'item', price: 480, isle: 'earth',
     flavor: 'A brass reel with a five-tooth ratchet and a spring that will take your thumb off. Lovely action.',
     script: 'charm-quarrymouth-ratchet-reel',
     scriptText: ['Each cast clicks the ratchet. On the fifth, every different ability among those five gets 1s off its cooldown.'],
   },
   // Quest reward
   {
-    id: 'charm-quarrymouth-book-of-marks', name: 'The Book of Marks', emoji: '📕', kind: 'charm', isle: 'earth',
+    id: 'charm-quarrymouth-book-of-marks', name: 'The Book of Marks', emoji: '📕', kind: 'item', isle: 'earth',
     flavor: 'A slate leaf cut with the first page of Ruth Ashlar\'s book. Every name she wrote. It counts.',
     script: 'charm-quarrymouth-book-of-marks', effect: { maxHp: 8 },
     scriptText: ['Tallies the hits you take. On the fifth: heal a quarter of those five (max 25), and the foe takes the same.'],

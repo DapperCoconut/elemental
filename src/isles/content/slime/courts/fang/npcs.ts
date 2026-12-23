@@ -53,7 +53,7 @@ export const FANG_NPCS: NpcDef[] = [
       },
       {
         lines: [
-          'Phials, charms, snakeroot meal for the Basket. A milker\'s town needs all three, and I have all three.',
+          'Phials, items, snakeroot meal for the Basket. A milker\'s town needs all three, and I have all three.',
           'Charms on the left — wear three. Every one of them does something. Fangmire has no patience for trinkets.',
           'Phials on the right. Empty, mind. A full phial without the Matriarch\'s seal is contraband, and I\'m not a fool.',
           'Meal by the counter. Pomfret buys it by the sack. You\'ll want some if you mean to have her bake for you.',

@@ -30,15 +30,21 @@ export const ICE = {
   pale: 0xcceeff,
   mist: 0xe6f7ff,
   white: 0xffffff,
-  // Black Ice morph runs the same shapes through a void palette, so R+ reads as a different
-  // substance rather than as the same ice with a filter over it.
-  voidDeep: 0x220044,
-  voidCore: 0x440066,
-  voidBody: 0x6622aa,
-  voidGlow: 0x9900ff,
-  voidPale: 0xcc88ff,
-  /** The Curling Bomb's casing in Black Ice: true black, lit only by its void core. */
-  black: 0x0a0612,
+  // Black ice (Crackshot) runs the same shapes through a near-black navy, so the toggle reads
+  // as a different substance rather than as the same ice with a filter over it. The keys keep
+  // their old `void*` names — every `isVoid` flag in the painters below now means black ice.
+  voidDeep: 0x03070d,
+  voidCore: 0x0a1622,
+  voidBody: 0x182c40,
+  voidGlow: 0x3f7aa8,
+  voidPale: 0x9cc6e8,
+  /** The Curling Bomb's casing in black ice: true black, lit only by its pale core. */
+  black: 0x05080e,
+  /** Frostmetal (F+): the blue-hot tips on a piton. */
+  tip: 0x2f9bff,
+  /** Piton steel. */
+  steelDark: 0x3a4652,
+  steelLit: 0xb8c4cf,
 } as const;
 
 /** One coherent set of shades. `shell → body → facet → lit` runs dark to bright. */
@@ -1179,4 +1185,176 @@ export class IceAvatar extends BaseAvatar {
       }
     }
   }
+}
+
+
+// ── Piton, sculpture, rime ────────────────────────────────────────────────
+
+/**
+ * A climbing piton: a flat steel blade driven point-first along `angle`, a ring eye at the
+ * back with a short frayed cord. `tips` paints Frostmetal's blue-hot point (F+); `frost`
+ * crusts the blade with rime the longer it has been in.
+ */
+export function drawPiton(
+  g: Phaser.GameObjects.Graphics, tint: IceColorFn,
+  x: number, y: number, angle: number, t: number, tips: boolean, frost = 0, alpha = 1,
+): void {
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  const px = -sa, py = ca;
+  const at = (along: number, across: number): [number, number] => [x + ca * along + px * across, y + sa * along + py * across];
+  // Blade: a long wedge, point forward.
+  const [tx, ty] = at(13, 0);
+  const [l1x, l1y] = at(-6, 3.4);
+  const [r1x, r1y] = at(-6, -3.4);
+  g.fillStyle(0x000000, 0.25 * alpha);
+  g.fillTriangle(tx + 1.5, ty + 2, l1x + 1.5, l1y + 2, r1x + 1.5, r1y + 2);
+  g.fillStyle(tint(ICE.steelDark), alpha);
+  g.fillTriangle(tx, ty, l1x, l1y, r1x, r1y);
+  const [hx, hy] = at(-6, 1.4);
+  g.fillStyle(tint(ICE.steelLit), 0.9 * alpha);
+  g.fillTriangle(tx, ty, l1x, l1y, hx, hy);
+  if (tips) {
+    // Frostmetal: the forward third glows blue and sheds a faint pulse.
+    const [m1x, m1y] = at(5, 2.0);
+    const [m2x, m2y] = at(5, -2.0);
+    g.fillStyle(tint(ICE.tip), alpha);
+    g.fillTriangle(tx, ty, m1x, m1y, m2x, m2y);
+    g.fillStyle(tint(ICE.tip), (0.18 + 0.12 * Math.sin(t * 6)) * alpha);
+    g.fillCircle(tx, ty, 6);
+  }
+  // Ring eye.
+  const [ex, ey] = at(-10, 0);
+  g.lineStyle(2.2, tint(ICE.steelDark), alpha);
+  g.strokeCircle(ex, ey, 3.6);
+  g.lineStyle(1, tint(ICE.steelLit), 0.8 * alpha);
+  g.strokeCircle(ex - 0.6, ey - 0.6, 3.2);
+  // A short cord tail that sways.
+  const sway = Math.sin(t * 3.1) * 3;
+  const [c1x, c1y] = at(-15, sway * 0.5);
+  const [c2x, c2y] = at(-20, sway);
+  g.lineStyle(1.6, tint(ICE.frost), 0.75 * alpha);
+  g.beginPath(); g.moveTo(ex, ey); g.lineTo(c1x, c1y); g.lineTo(c2x, c2y); g.strokePath();
+  // Rime crusting the blade.
+  if (frost > 0) {
+    g.fillStyle(tint(ICE.pale), Math.min(0.8, frost) * alpha);
+    for (let k = 0; k < 3; k++) {
+      const [rx, ry] = at(-3 + k * 4, (k % 2 ? 1 : -1) * 2.6);
+      g.fillCircle(rx, ry, 1.3 + frost * 0.6);
+    }
+  }
+}
+
+/** The climbing line from a mounted fighter's hand to the piton they hang from. */
+export function drawTether(
+  g: Phaser.GameObjects.Graphics, tint: IceColorFn, x1: number, y1: number, x2: number, y2: number, t: number,
+): void {
+  const mx = (x1 + x2) / 2, my = (y1 + y2) / 2 + 6 + Math.sin(t * 2.2) * 1.5;
+  g.lineStyle(2.4, tint(ICE.deep), 0.9);
+  g.beginPath(); g.moveTo(x1, y1); g.lineTo(mx, my); g.lineTo(x2, y2); g.strokePath();
+  g.lineStyle(1, tint(ICE.frost), 0.8);
+  g.beginPath(); g.moveTo(x1, y1 - 0.8); g.lineTo(mx, my - 0.8); g.lineTo(x2, y2 - 0.8); g.strokePath();
+}
+
+/**
+ * The ice rifle a mounted ice user pulls out: a long icicle barrel with a packed-snow stock and
+ * a frost-sight, laid along `angle` from the shooter's hands at `x,y`.
+ */
+export function drawIceRifle(
+  g: Phaser.GameObjects.Graphics, tint: IceColorFn, x: number, y: number, angle: number, t: number,
+): void {
+  g.fillStyle(tint(ICE.teal), 0.95);
+  iceShard(g, x - Math.cos(angle) * 10, y - Math.sin(angle) * 10, angle + Math.PI, 12, 5.5, 0.2);
+  g.fillStyle(tint(ICE.ice), 1);
+  iceShard(g, x, y, angle, 34, 3.2, 0.1);
+  g.fillStyle(tint(ICE.pale), 0.9);
+  iceShard(g, x + Math.cos(angle) * 4, y + Math.sin(angle) * 4, angle, 26, 1.3, 0.1);
+  const sx = x + Math.cos(angle) * 12 - Math.sin(angle) * 4;
+  const sy = y + Math.sin(angle) * 12 + Math.cos(angle) * 4;
+  g.fillStyle(tint(ICE.white), 0.5 + 0.3 * Math.sin(t * 5));
+  g.fillCircle(sx, sy, 1.8);
+}
+
+/**
+ * Frozen Solid's ice sculpture: the fighter carved into a faceted block on a plinth. `melt` runs
+ * 0 → 1 over its five seconds — the block shrinks, sags, loses its crisp rim and drips — so how
+ * much the shatter is still worth is readable on the statue itself.
+ */
+export function drawSculpture(
+  g: Phaser.GameObjects.Graphics, tint: IceColorFn, x: number, y: number, t: number, melt: number, alpha = 1,
+): void {
+  const m = Phaser.Math.Clamp(melt, 0, 1);
+  const R = 33 * (1 - m * 0.28);
+  const sag = m * 7;
+  // Plinth.
+  g.fillStyle(tint(ICE.teal), 0.75 * alpha);
+  g.fillRoundedRect(x - 26, y + 24, 52, 9, 3);
+  g.fillStyle(tint(ICE.pale), 0.55 * alpha);
+  g.fillRect(x - 24, y + 24, 48, 2);
+  // Meltwater pooling under it, growing as it goes.
+  g.fillStyle(tint(ICE.sky), (0.15 + m * 0.35) * alpha);
+  g.fillEllipse(x, y + 34, 40 + m * 46, 7 + m * 6);
+  const pts: [number, number][] = [
+    [-0.7, -1.0], [0.55, -1.08], [0.98, -0.2], [0.82, 0.85], [-0.6, 0.92], [-1.0, 0.0],
+  ];
+  const poly = (sc: number) => {
+    g.beginPath();
+    pts.forEach(([px, py], i) => {
+      const X = x + px * R * sc, Y = y + py * R * sc + (py > 0 ? 0 : sag);
+      if (i === 0) g.moveTo(X, Y); else g.lineTo(X, Y);
+    });
+    g.closePath();
+  };
+  g.fillStyle(tint(ICE.ice), (0.55 - m * 0.15) * alpha);
+  poly(1); g.fillPath();
+  g.fillStyle(tint(ICE.frost), 0.35 * alpha);
+  poly(0.78); g.fillPath();
+  g.lineStyle(2.6 - m * 1.4, tint(ICE.white), (0.95 - m * 0.45) * alpha);
+  poly(1); g.strokePath();
+  // Chisel marks — the carved highlights — fade as the surface goes slick.
+  g.lineStyle(1.4, tint(ICE.white), (0.6 - m * 0.45) * alpha);
+  g.beginPath();
+  g.moveTo(x - R * 0.55, y - R * 0.6 + sag); g.lineTo(x - R * 0.1, y + R * 0.3);
+  g.moveTo(x + R * 0.25, y - R * 0.8 + sag); g.lineTo(x + R * 0.7, y - R * 0.05);
+  g.moveTo(x - R * 0.2, y - R * 0.95 + sag); g.lineTo(x + R * 0.05, y - R * 0.55 + sag);
+  g.strokePath();
+  // Drips running down the faces, more of them the further gone it is.
+  const drips = 2 + Math.floor(m * 6);
+  for (let i = 0; i < drips; i++) {
+    const dx = x + (((i * 37) % 13) / 13 - 0.5) * R * 1.5;
+    const phase = (t * (0.6 + (i % 3) * 0.25) + i * 0.37) % 1;
+    const dy = y - R * 0.2 + phase * (R * 1.2);
+    g.fillStyle(tint(ICE.sky), (1 - phase) * 0.85 * alpha);
+    g.fillCircle(dx, dy, 1.6 + m);
+  }
+  // Glints sliding over the fresh carve.
+  const glint = (t * 0.7) % 1;
+  g.fillStyle(tint(ICE.white), (1 - m) * 0.7 * alpha * Math.sin(glint * Math.PI));
+  g.fillCircle(x - R * 0.6 + glint * R * 1.2, y - R * 0.5 + glint * R * 0.4 + sag, 2.4);
+}
+
+/** Rime: a crisp six-armed snowflake turning slowly above a rimed fighter's head. */
+export function drawRimeFlake(
+  g: Phaser.GameObjects.Graphics, tint: IceColorFn, x: number, y: number, t: number, alpha = 1,
+): void {
+  const spin = t * 0.8;
+  g.fillStyle(tint(ICE.deep), 0.55 * alpha);
+  g.fillCircle(x, y, 9);
+  g.lineStyle(1.8, tint(ICE.white), alpha);
+  for (let k = 0; k < 6; k++) {
+    const a = spin + (k / 6) * Math.PI * 2;
+    const ex = x + Math.cos(a) * 8, ey = y + Math.sin(a) * 8;
+    g.lineBetween(x, y, ex, ey);
+    const mx = x + Math.cos(a) * 5, my = y + Math.sin(a) * 5;
+    g.lineBetween(mx, my, mx + Math.cos(a + 0.7) * 2.6, my + Math.sin(a + 0.7) * 2.6);
+    g.lineBetween(mx, my, mx + Math.cos(a - 0.7) * 2.6, my + Math.sin(a - 0.7) * 2.6);
+  }
+  g.fillStyle(tint(ICE.sky), alpha);
+  g.fillCircle(x, y, 2);
+}
+
+/** Brittle health breaking: shards of pale ice blown off a fighter. Used on a Frost Blast shatter. */
+export function brittleBurst(fx: IceFx, x: number, y: number, amount: number): void {
+  const n = Math.min(18, 6 + Math.round(amount / 4));
+  fx.shards(x, y - 10, n, { speed: 140 + amount, size: 3, life: 520, fall: 40, depth: 9 });
+  fx.ring(x, y, 8, 40 + Math.min(40, amount), ICE.white, 320, 3, 9);
 }

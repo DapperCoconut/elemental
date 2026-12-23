@@ -157,6 +157,28 @@ export const STATUS_DESCRIPTORS: StatusDescriptor[] = [
     write: (f, t) => { f.frozenUntil = t; },
   },
   {
+    id: 'rime', name: 'Rime', emoji: '❄️', color: 0xcff4ff, priority: 10.1, kind: 'timer',
+    description: 'Rimed. Every ice shot that hits you lays an extra frost stack, and frost can pile up to 8.',
+    read: (f) => f.rimeUntil,
+    write: (f, t) => { f.rimeUntil = t; },
+  },
+  {
+    id: 'deep-frozen', name: 'Deeply Frozen', emoji: '🥶', color: 0x5fb8ff, priority: 10.2, kind: 'timer',
+    description: 'Deeply frozen. Your frost stacks do not fade, and a Frost Blast leaves one behind.',
+    read: (f) => f.deepFrozenUntil,
+    write: (f, t) => { f.deepFrozenUntil = t; },
+  },
+  {
+    id: 'impaled', name: 'Impaled', emoji: '📌', color: 0x9fd8ff, priority: 10.3, kind: 'flag',
+    description: 'A piton is stuck in you. You take more damage from everything, more with every frost stack.',
+    read: (f) => (f.iceIncomingMult > 1 ? 1 : 0),
+  },
+  {
+    id: 'brittle', name: 'Brittle Health', emoji: '🧊', color: 0xbfe9ff, priority: 10.4, kind: 'amount',
+    description: 'Healing frozen in place. It becomes real health when its 30 seconds run out — unless a Frost Blast shatters it first.',
+    read: (f) => (f.brittleChunks.length > 0 ? Math.ceil(f.brittleHp) : 0),
+  },
+  {
     id: 'chicken', name: 'Chicken', emoji: '🐔', color: 0xffcc33, priority: 11, kind: 'timer',
     description: 'Transmogrified. Cannot cast any ability while a chicken.',
     read: (f) => f.chickenUntil,
@@ -524,17 +546,6 @@ export const STATUS_DESCRIPTORS: StatusDescriptor[] = [
     write: (f, t) => { f.dreamParalysisUntil = t; },
   },
   {
-    id: 'wood-slow', name: 'Gummed Up', emoji: '🍯', color: 0xd98a1c, priority: 46.75, kind: 'timer',
-    description: 'You cut into an ent\'s Sap HP and it stuck to you. You move 30% slower until it wears off.',
-    read: (f) => f.woodSlowUntil,
-    write: (f, t) => { f.woodSlowUntil = t; },
-  },
-  {
-    id: 'wood-tainted', name: 'Tainted', emoji: '🍂', color: 0xa86a12, priority: 46.8, kind: 'flag',
-    description: 'Cut by an ent\'s Final Harvest and not killed by it. For the rest of the match, every 25 damage that ent deals you gives it 5 Sap HP.',
-    read: (f) => f.woodTainted,
-  },
-  {
     id: 'pain-lock', name: 'PainLock', emoji: '🔴', color: 0xe0232f, priority: 46.82, kind: 'timer',
     description: 'A Pressure Point found a nerve. Every ability you use stuns you briefly and costs you health until it wears off.',
     read: (f) => f.painLockUntil,
@@ -587,6 +598,16 @@ export const STATUS_DESCRIPTORS: StatusDescriptor[] = [
     read: (f) => f.guiltStacks,
   },
   {
+    id: 'heart-shock', name: 'Heart Shock', emoji: '💛', color: 0xffee00, priority: 46.8571, kind: 'stack',
+    description: 'Every hit you take while fighting an Electricity leaves a stack. Each stack: +1% damage taken, for the rest of the match.',
+    read: (f) => f.heartShockStacks,
+  },
+  {
+    id: 'volt-shocked', name: 'Shocked', emoji: '⚡', color: 0xffcc22, priority: 46.8572, kind: 'stack',
+    description: 'Shocks in your body: half speed while you hold any. Each one leaves after a second, hurts, and jumps to whatever is near.',
+    read: (f) => f.voltShocks,
+  },
+  {
     id: 'string-hexed', name: 'Hexed', emoji: '🟣', color: 0x9b3dff, priority: 46.8575, kind: 'timer',
     description: 'Brushing a Hexing Strand. You move at 60% speed while you touch it and a moment after.',
     read: (f) => f.stringHexUntil,
@@ -627,6 +648,18 @@ export const STATUS_DESCRIPTORS: StatusDescriptor[] = [
     write: (f, t) => { f.inkFlatUntil = t; },
   },
   {
+    id: 'shadow-sick', name: 'Shadow Sick', emoji: '🤢', color: 0x6a8a2a, priority: 8.56, kind: 'timer',
+    description: 'Blighted. Your shadow will not fade, shadow you gain is doubled and Shadow traps hit you twice as hard.',
+    read: (f) => f.shadowSickUntil,
+    write: (f, t) => { f.shadowSickUntil = t; },
+  },
+  {
+    id: 'gravity-flat', name: 'Crumpled', emoji: '🫓', color: 0x8844cc, priority: 8.55, kind: 'timer',
+    description: 'Flattened by a Crumple blast. You move much slower until you spring back.',
+    read: (f) => f.gravityFlatUntil,
+    write: (f, t) => { f.gravityFlatUntil = t; },
+  },
+  {
     id: 'grounded', name: 'Grounded', emoji: '🔩', color: 0x8a7f74, priority: 8.5, kind: 'timer',
     description: 'Slammed into the floor. You cannot move, but you can still attack. Any hit knocks you loose.',
     read: (f) => f.pressureGroundedUntil,
@@ -652,8 +685,8 @@ export const STATUS_DESCRIPTORS: StatusDescriptor[] = [
     suffix: '%',
   },
   {
-    id: 'hopeless', name: 'Hopelessness', emoji: '🕳️', color: 0x220033, priority: 47.5, kind: 'amount',
-    description: 'Consumed by shadow. Every 2% cuts your outgoing damage by 1%, up to half at 100%. Drains 1% per second.',
+    id: 'hopeless', name: 'Shadowed', emoji: '🕳️', color: 0x330055, priority: 47.5, kind: 'amount',
+    description: 'Shadow clings to you: a bigger cloud to hit, less damage dealt (half at 100%) and longer stuns. At 100% your shadow wakes and hunts you. Slowly fades.',
     read: (f) => Math.round(f.hopelessness),
     suffix: '%',
   },
@@ -746,8 +779,13 @@ export const STATUS_DESCRIPTORS: StatusDescriptor[] = [
   },
   {
     id: 'sap-hp', name: 'Sap HP', emoji: '🪵', color: 0xd98a1c, priority: 104.5, kind: 'amount',
-    description: 'Amber health of its own, shown on your health bar. Spent before your real health — and whoever cuts through it is gummed up and slowed.',
+    description: 'Amber health of its own, shown on your health bar. Spent before your real health, and it takes 25% less damage than the hit. It can go past your maximum health.',
     read: (f) => Math.round(f.sapHp),
+  },
+  {
+    id: 'cog-hp', name: 'Cog Health', emoji: '⚙️', color: 0x8891a8, priority: 104.6, kind: 'amount',
+    description: 'Cog plating from Enhancements, shown on your health bar. Spent before your real health. When it is gone, so are the Enhancements bonuses.',
+    read: (f) => Math.round(f.cogHp),
   },
   {
     id: 'absorbing', name: 'Absorbing', emoji: '🌫️', color: 0xaaccdd, priority: 105, kind: 'flag',
@@ -830,6 +868,18 @@ export const STATUS_DESCRIPTORS: StatusDescriptor[] = [
     suffix: '%',
   },
 
+  // ── Soul ─────────────────────────────────────────────────────────
+  {
+    id: 'soul-tilt', name: 'Half-Turned', emoji: '🧟', color: 0x77aa55, priority: 40, kind: 'timer',
+    description: 'Full Tilt: you smell of the grave. Every zombie, amalgam and Alpha on the field hunts you — even your own.',
+    read: (f) => f.soulTiltUntil,
+    write: (f, t) => { f.soulTiltUntil = t; },
+  },
+  {
+    id: 'soul-shield', name: 'Soul Shield', emoji: '🛡️', color: 0x9955ee, priority: 120, kind: 'amount', suffix: '%',
+    description: 'Each of your standing summons takes 12% of every hit aimed at you (up to 36% across three).',
+    read: (f) => Math.round((1 - f.soulTankIncomingMult) * 100),
+  },
   // ── Always-on mastery passives (lowest priority — they never expire) ─
   {
     id: 'levitating', name: 'Levitating', emoji: '🪶', color: 0xccddff, priority: 150, kind: 'flag',
@@ -1069,8 +1119,26 @@ export function stripBuffs(f: Fighter): number {
   if (f.clottedHp > 0) { f.clottedHp = 0; n++; }
   if (f.weakHp > 0) { f.weakHp = 0; n++; }
   if (f.sapHp > 0) { f.sapHp = 0; n++; }
+  if (f.cogHp > 0) { f.cogHp = 0; n++; }
   if (f.dodgeChance > 0) { f.dodgeChance = 0; n++; }
   if (f.windDodge > 0) { f.windDodge = 0; n++; }
+  return n;
+}
+
+/**
+ * Make every timed buff on `f` last `ms` longer (Wood's sprite blessing). Off the descriptor
+ * table, like {@link stripBuffs}: every `timer` buff with a writer that is still running is pushed
+ * back. Works for both clocks, since a timer is an end time either way.
+ */
+export function extendBuffs(f: Fighter, ms: number, nowWall: number, nowGame: number): number {
+  let n = 0;
+  for (const desc of STATUS_DESCRIPTORS) {
+    if (isDebuff(desc) || desc.priority >= 150 || desc.kind !== 'timer' || !desc.write) continue;
+    const v = desc.read(f);
+    if (remainingMs(v, nowWall, nowGame) <= 0) continue;
+    desc.write(f, v + ms);
+    n++;
+  }
   return n;
 }
 

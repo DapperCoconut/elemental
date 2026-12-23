@@ -2,14 +2,12 @@ import Phaser from 'phaser';
 import { AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
 
 /**
- * Fear's drawing kit (element id `silence`): a black shadow with no eyes, only a dark, toothless
- * mouth, that drips goo wherever it goes — and the things it is afraid of for you.
+ * Fear's drawing kit (element id `silence`): a black shadow that drips goo, hidden behind a cracked
+ * white mask — long angular nose, hollow eyes, a small open mouth, a black strap round the back.
  *
- * The primitive is the **shadow blob** — a wobbling ink silhouette whose rim never holds still,
- * with a wet lit edge on one side and drops of goo forming under it. The body, the dark cloud,
- * the ghost that follows a stabbed enemy and the figures at the edge of the screen are all built
- * from it. Its companions are the **smile** (a black crescent with ten tooth sockets, filled one
- * pulled tooth at a time) and the **heart**.
+ * The primitive is still the **shadow blob** — a wobbling ink silhouette whose rim never holds
+ * still. The body, the creep cloak and the smoke are built from it. The mask is the face: the
+ * jumpscare's beam comes out of its mouth, and its eyes light purple while it winds up.
  */
 
 export type FearColorFn = ColorFn;
@@ -23,31 +21,33 @@ const F = Object.freeze({
   smoke: 0x121317,
   smokeLit: 0x24262d,
   maw: 0x000000,
-  gum: 0x3a0a14,
-  gumLit: 0x6a1424,
-  tooth: 0xd9cc9e,
-  toothShade: 0x9a8a5a,
-  toothRot: 0x6b4a22,
-  toothDead: 0x3a2814,
-  nerve: 0x8a1a2a,
-  blood: 0xb3121f,
-  bloodDeep: 0x5c0710,
-  bloodHot: 0xff3b46,
+  mask: 0xebe7df,
+  maskLit: 0xfbf9f4,
+  maskShade: 0xbcb6ab,
+  maskDeep: 0x8f887c,
+  crack: 0x4a4540,
+  strap: 0x17161a,
+  strapLit: 0x34323a,
+  purple: 0x9a3cff,
+  purpleHot: 0xe6c4ff,
+  purpleDeep: 0x3c0a78,
+  purpleGlow: 0x6a1fd0,
   rust: 0x8a4a22,
   rustDeep: 0x4a2410,
   rustLit: 0xc0743a,
   iron: 0x3a3b41,
   steel: 0xb4bcc5,
   steelLit: 0xeef3f7,
-  thread: 0xd8d2c4,
-  eye: 0xff2030,
-  eyeHot: 0xffc0b0,
-  chitin: 0x141018,
-  chitinLit: 0x4a3f5a,
+  red: 0xff2a2a,
+  redHot: 0xffd2c4,
+  redDeep: 0x6a0610,
+  can: 0x1a1a1e,
+  canLit: 0x44444c,
   heart: 0xd0182c,
   heartDeep: 0x6a0612,
   heartHot: 0xff8a94,
   white: 0xf4f0e8,
+  haze: 0x2a1a22,
 });
 
 /** Fear's palette. Every colour drawn by this file is one of these, passed through the owner's `tint`. */
@@ -55,12 +55,12 @@ export const FEAR: { readonly [k: string]: number } = F;
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 /** Deterministic 0..1 noise — art that must not boil from frame to frame is seeded with this. */
-const hash = (seed: number, i: number): number => {
+export const hash = (seed: number, i: number): number => {
   const s = Math.sin(seed * 127.1 + i * 311.7 + 17.3) * 43758.5453;
   return s - Math.floor(s);
 };
 
-function poly(g: G, p: number[]): void {
+export function poly(g: G, p: number[]): void {
   g.beginPath();
   g.moveTo(p[0], p[1]);
   for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
@@ -92,6 +92,26 @@ export function shadowBlob(g: G, x: number, y: number, rx: number, ry: number, s
   poly(g, p);
 }
 
+/** A jagged bolt from (x1, y1) to (x2, y2): `seed` fixes its kinks, `jag` how far they wander. */
+export function bolt(g: G, x1: number, y1: number, x2: number, y2: number, seed: number, jag: number, width: number, color: number, alpha: number): void {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  const n = Math.max(3, Math.round(len / 16));
+  g.lineStyle(width, color, alpha);
+  g.beginPath();
+  g.moveTo(x1, y1);
+  for (let i = 1; i < n; i++) {
+    const u = i / n;
+    const off = (hash(seed, i) - 0.5) * 2 * jag * Math.sin(Math.PI * u);
+    g.lineTo(x1 + dx * u + nx * off, y1 + dy * u + ny * off);
+  }
+  g.lineTo(x2, y2);
+  g.strokePath();
+}
+
 // ── Ground ───────────────────────────────────────────────────────────────
 
 /** A drop of black goo left on the floor. `k` 0..1 is its age: it spreads a little, then dries away. */
@@ -107,141 +127,196 @@ export function drawGooDrip(g: G, tint: FearColorFn, x: number, y: number, r: nu
   }
 }
 
-/** Blood on the floor from a pulled needle or a pincer wound. */
-export function drawBloodSplat(g: G, tint: FearColorFn, x: number, y: number, r: number, seed: number, k: number): void {
-  const a = k < 0.6 ? 1 : (1 - k) / 0.4;
-  shadowBlob(g, x, y, r * 1.2, r * 0.75, seed, 0, 0, tint(F.bloodDeep), 0.75 * a);
-  g.fillStyle(tint(F.blood), 0.7 * a);
-  g.fillEllipse(x - r * 0.15, y - r * 0.1, r * 1.3, r * 0.7);
-  for (let i = 0; i < 4; i++) {
-    const ang = hash(seed, i) * TAU;
-    const d = r * (1.3 + hash(seed, i + 4) * 0.9);
-    g.fillCircle(x + Math.cos(ang) * d, y + Math.sin(ang) * d * 0.6, r * (0.12 + 0.12 * hash(seed, i + 8)));
-  }
-}
+// ── The mask ─────────────────────────────────────────────────────────────
 
 /**
- * A tooth lying where it landed: a yellowed, cracked fang torn out by the root, the roots still
- * red and a ragged strand of nerve trailing off them into a smear of blood. A slow dark pulse
- * runs along the nerve, so it can be found — and so it looks like it is still alive.
+ * The porcelain mask, centred on (x, y), `s` its scale (1 = on the body), turned toward `facing`.
+ * `glow` 0..1 lights the eye holes and the mouth purple (the jumpscare winding up); `open` 0..1
+ * stretches the mouth (the beam coming out of it).
  */
-export function drawTooth(g: G, tint: FearColorFn, x: number, y: number, rot: number, t: number, alpha: number, scale = 1): void {
-  const c = Math.cos(rot);
-  const s = Math.sin(rot);
-  const P = (u: number, v: number): [number, number] => [x + (u * c - v * s) * scale, y + (u * s + v * c) * scale];
+export function drawMask(g: G, tint: FearColorFn, x: number, y: number, s: number, facing: number, glow: number, open: number, alpha: number, t: number): void {
+  const turn = Math.cos(facing);
+  const tilt = Math.sin(facing);
+  const sq = 1 - Math.abs(turn) * 0.16;
+  const w = 12.5 * s * sq;
+  const h = 16.5 * s;
+  const fx = x + turn * 3.2 * s;
+  const fy = y + tilt * 1.4 * s - 1.5 * s;
+  const P = (u: number, v: number): [number, number] => [fx + u * w + turn * (1 - Math.abs(u)) * 1.6 * s, fy + v * h];
   const pts = (uv: number[]): number[] => {
     const o: number[] = [];
     for (let i = 0; i < uv.length; i += 2) { const p = P(uv[i], uv[i + 1]); o.push(p[0], p[1]); }
     return o;
   };
-  const seed = Math.floor(x * 7 + y * 13);
-  // The smear it slid in.
-  g.fillStyle(tint(F.bloodDeep), alpha * 0.7);
-  const sm = P(1, 9);
-  g.fillEllipse(sm[0], sm[1], 15 * scale, 6 * scale);
-  // The nerve: a wet red strand off the roots, twitching.
-  const tw = Math.sin(t * 3 + seed) * 1.6;
-  g.lineStyle(1.6 * scale, tint(F.nerve), alpha);
+  // The strap: a black band round the back of the head, on the side the face turns from.
+  const back = turn >= 0 ? -1 : 1;
+  g.lineStyle(3.4 * s, tint(F.strap), alpha);
   g.beginPath();
-  for (let i = 0; i <= 6; i++) {
-    const u = i / 6;
-    const q = P(-1 + Math.sin(u * 5 + seed) * 2.4 + tw * u, 6 + u * 12);
-    if (i === 0) g.moveTo(q[0], q[1]); else g.lineTo(q[0], q[1]);
+  g.arc(x, fy - h * 0.12, 18 * s, Math.PI + back * 0.15 - 0.5, Math.PI + back * 0.15 + 0.5, false);
+  g.strokePath();
+  const sx = P(back, -0.18);
+  g.fillStyle(tint(F.strap), alpha);
+  g.fillRect(sx[0] - 2.5 * s, sx[1] - 3 * s, 5 * s, 6 * s);
+  g.fillStyle(tint(F.strapLit), alpha * 0.7);
+  g.fillRect(sx[0] - 2 * s, sx[1] - 2.6 * s, 4 * s, 1.2 * s);
+  // The shell: a long face, wide brow, narrowing to a pointed chin, the jaw a separate plate.
+  const outline = [-0.92, -0.62, -0.62, -0.98, 0, -1.08, 0.62, -0.98, 0.92, -0.62, 1, -0.1, 0.86, 0.38, 0.5, 0.86, 0, 1.02, -0.5, 0.86, -0.86, 0.38, -1, -0.1];
+  g.fillStyle(tint(F.maskDeep), alpha);
+  poly(g, pts(outline.map((v, i) => v * (i % 2 ? 1.04 : 1.05))));
+  g.fillStyle(tint(F.mask), alpha);
+  poly(g, pts(outline));
+  // Shading on the side away from the light (light from the upper left).
+  g.fillStyle(tint(F.maskShade), alpha * 0.9);
+  poly(g, pts([0.3, -1.0, 0.62, -0.98, 0.92, -0.62, 1, -0.1, 0.86, 0.38, 0.5, 0.86, 0.2, 0.96, 0.5, 0.3, 0.55, -0.4]));
+  g.fillStyle(tint(F.maskLit), alpha * 0.85);
+  poly(g, pts([-0.78, -0.62, -0.5, -0.9, -0.2, -0.96, -0.45, -0.6, -0.7, -0.2]));
+  // Brow ridge: two shallow hollows over the eyes.
+  g.fillStyle(tint(F.maskShade), alpha * 0.8);
+  poly(g, pts([-0.78, -0.42, -0.5, -0.6, -0.12, -0.5, -0.18, -0.36, -0.6, -0.36]));
+  poly(g, pts([0.78, -0.42, 0.5, -0.6, 0.12, -0.5, 0.18, -0.36, 0.6, -0.36]));
+  // Eye holes: hollow almonds, a little downcast.
+  for (const sd of [-1, 1]) {
+    const eye = pts([sd * 0.18, -0.3, sd * 0.44, -0.42, sd * 0.72, -0.32, sd * 0.6, -0.2, sd * 0.36, -0.18]);
+    g.fillStyle(tint(F.maw), alpha);
+    poly(g, eye);
+    if (glow > 0.01) {
+      const c = P(sd * 0.45, -0.3);
+      g.fillStyle(tint(F.purple), alpha * glow * 0.45);
+      g.fillCircle(c[0], c[1], 6 * s * (0.6 + 0.4 * glow));
+      g.fillStyle(tint(F.purpleHot), alpha * glow);
+      g.fillEllipse(c[0], c[1], 5 * s, 2.4 * s);
+    } else {
+      // A faint glint deep in the hole, so the dark has something in it.
+      const c = P(sd * 0.47 + turn * 0.06, -0.3);
+      g.fillStyle(tint(F.purpleDeep), alpha * (0.5 + 0.3 * Math.sin(t * 2 + sd)));
+      g.fillCircle(c[0], c[1], 0.9 * s);
+    }
   }
+  // The nose: long and angular, its shadow cast down one side.
+  g.fillStyle(tint(F.maskShade), alpha);
+  poly(g, pts([0, -0.4, 0.12, 0.2, 0.2, 0.34, 0, 0.38]));
+  g.fillStyle(tint(F.maskLit), alpha);
+  poly(g, pts([-0.02, -0.42, 0, 0.36, -0.14, 0.32, -0.08, 0.1]));
+  g.fillStyle(tint(F.maskDeep), alpha);
+  poly(g, pts([-0.1, 0.34, 0.2, 0.34, 0.05, 0.42]));
+  // The mouth: a small open hole, lips parted.
+  const mo = 0.1 + 0.18 * open;
+  g.fillStyle(tint(F.maskShade), alpha);
+  g.fillEllipse(P(0, 0.6)[0], P(0, 0.6)[1], w * 0.62, h * (mo + 0.1));
+  g.fillStyle(tint(F.maw), alpha);
+  g.fillEllipse(P(0, 0.61)[0], P(0, 0.61)[1], w * 0.48, h * mo);
+  if (glow > 0.01 || open > 0.01) {
+    const m = P(0, 0.61);
+    const k = Math.max(glow, open);
+    g.fillStyle(tint(F.purple), alpha * k * 0.6);
+    g.fillEllipse(m[0], m[1], w * 0.4, h * mo * 0.8);
+    g.fillStyle(tint(F.purpleHot), alpha * k);
+    g.fillEllipse(m[0], m[1], w * 0.2, h * mo * 0.4);
+  }
+  // The jaw seam and the cracks.
+  g.lineStyle(Math.max(0.7, 0.8 * s), tint(F.crack), alpha * 0.85);
+  const seam = pts([-0.86, 0.38, -0.5, 0.48, -0.3, 0.78, 0, 0.8, 0.16, 0.9, 0.5, 0.86]);
+  g.beginPath(); g.moveTo(seam[0], seam[1]);
+  for (let i = 2; i < seam.length; i += 2) g.lineTo(seam[i], seam[i + 1]);
   g.strokePath();
-  const pulse = (t * 0.8 + hash(seed, 1)) % 1;
-  const pq = P(-1 + Math.sin(pulse * 5 + seed) * 2.4 + tw * pulse, 6 + pulse * 12);
-  g.fillStyle(tint(F.bloodHot), alpha * Math.sin(Math.PI * pulse));
-  g.fillCircle(pq[0], pq[1], 1.5 * scale);
-  // Roots: long, uneven, torn bloody at the ends.
-  g.fillStyle(tint(F.toothShade), alpha);
-  poly(g, pts([-4.6, 0, -1.4, 0, -2, 5, -3.2, 8.5, -4.4, 6]));
-  poly(g, pts([1.2, 0, 4.8, 0, 4.4, 4.5, 2.8, 9.5, 2, 5]));
-  g.fillStyle(tint(F.blood), alpha);
-  poly(g, pts([-4.4, 4, -2, 4, -2, 5, -3.2, 8.5, -4.4, 6]));
-  poly(g, pts([2, 4.4, 4.5, 4, 4.4, 4.5, 2.8, 9.5, 2, 5]));
-  // Crown: a long, slightly hooked fang, yellow going brown at the neck.
-  g.fillStyle(tint(F.toothDead), alpha);
-  poly(g, pts([-5.6, 0.6, -6, -5, -3.6, -9.5, 0.4, -12, 3, -9, 5.8, -4.6, 5.6, 0.6]));
-  g.fillStyle(tint(F.tooth), alpha);
-  poly(g, pts([-5, 0, -5.3, -4.8, -3.2, -9, 0.4, -11, 2.6, -8.6, 5, -4.4, 5, 0]));
-  g.fillStyle(tint(F.toothShade), alpha);
-  poly(g, pts([1, -1, 5, -4.4, 5, 0]));
-  // Rot at the gumline and a cavity.
-  g.fillStyle(tint(F.toothRot), alpha);
-  poly(g, pts([-5, 0, -5, -1.8, -1, -2.6, 2, -1.6, 5, -2.2, 5, 0]));
-  const cav = P(-1.8, -5.5);
-  g.fillStyle(tint(F.toothDead), alpha);
-  g.fillEllipse(cav[0], cav[1], 2.6 * scale, 1.8 * scale);
-  // The crack, down through the crown.
-  g.lineStyle(0.9, tint(F.toothDead), alpha);
-  g.beginPath();
-  const k0 = P(0.4, -11); const k1 = P(1.6, -7); const k2 = P(0, -4.2); const k3 = P(1.2, -1);
-  g.moveTo(k0[0], k0[1]); g.lineTo(k1[0], k1[1]); g.lineTo(k2[0], k2[1]); g.lineTo(k3[0], k3[1]);
-  g.strokePath();
-  // A wet shine, and blood beaded at the tip.
-  const hl = P(-3, -6);
-  g.fillStyle(tint(F.white), alpha * 0.7);
-  g.fillEllipse(hl[0], hl[1], 1.2 * scale, 2.6 * scale);
-  const tip = P(0.4, -11.4);
-  g.fillStyle(tint(F.blood), alpha * 0.9);
-  g.fillCircle(tip[0], tip[1], 1.1 * scale);
+  const cracks = [
+    [-0.3, -1.04, -0.36, -0.82, -0.22, -0.7, -0.3, -0.56],
+    [0.42, -0.98, 0.32, -0.8, 0.46, -0.62],
+    [0.62, -0.2, 0.74, 0.02, 0.66, 0.22],
+  ];
+  for (const c of cracks) {
+    const p = pts(c);
+    g.beginPath(); g.moveTo(p[0], p[1]);
+    for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
+    g.strokePath();
+  }
 }
 
+// ── Jumpscare ────────────────────────────────────────────────────────────
 
-// ── Trypanophobia ────────────────────────────────────────────────────────
-
-/** A hypodermic needle pointing along `ang`: steel shaft, glass barrel, black plunger. */
-export function drawNeedle(g: G, tint: FearColorFn, x: number, y: number, ang: number, alpha: number, bloody = 0): void {
+/**
+ * The wind-up: a thin flickering line along where the beam will go — locked the moment it was cast
+ * — and a ball of purple gathering at the mask's mouth. `k` 0..1 through the wind-up.
+ */
+export function drawBeamTelegraph(g: G, tint: FearColorFn, x: number, y: number, ang: number, len: number, width: number, k: number, t: number): void {
   const ux = Math.cos(ang);
   const uy = Math.sin(ang);
   const nx = -uy;
   const ny = ux;
-  const P = (u: number, v: number): [number, number] => [x + ux * u + nx * v, y + uy * u + ny * v];
-  // Shaft: from the tip (u = 0) back.
-  const a = P(0, 0); const b = P(-11, 0);
-  g.lineStyle(1.4, tint(F.steel), alpha);
-  g.lineBetween(a[0], a[1], b[0], b[1]);
-  g.lineStyle(0.7, tint(F.steelLit), alpha);
-  g.lineBetween(a[0], a[1], P(-8, -0.4)[0], P(-8, -0.4)[1]);
-  if (bloody > 0) {
-    g.lineStyle(1.6, tint(F.blood), alpha * bloody);
-    g.lineBetween(a[0], a[1], P(-5, 0)[0], P(-5, 0)[1]);
+  const flick = 0.55 + 0.45 * Math.sin(t * 40);
+  // The lane it will burn, fading in.
+  g.fillStyle(tint(F.purpleDeep), 0.18 * k);
+  poly(g, [x + nx * width, y + ny * width, x + ux * len + nx * width, y + uy * len + ny * width, x + ux * len - nx * width, y + uy * len - ny * width, x - nx * width, y - ny * width]);
+  for (const sd of [-1, 1]) {
+    g.lineStyle(1.2, tint(F.purple), 0.55 * k * flick);
+    g.lineBetween(x + nx * width * sd, y + ny * width * sd, x + ux * len + nx * width * sd, y + uy * len + ny * width * sd);
   }
-  // Barrel.
-  const barrel = [P(-11, -2.6), P(-24, -2.6), P(-24, 2.6), P(-11, 2.6)].flat();
-  g.fillStyle(tint(F.thread), alpha * 0.55);
-  poly(g, barrel);
-  g.fillStyle(tint(F.blood), alpha * (0.35 + 0.4 * bloody));
-  poly(g, [P(-12, -1.8), P(-18, -1.8), P(-18, 1.8), P(-12, 1.8)].flat());
-  g.lineStyle(0.8, tint(F.steelLit), alpha * 0.8);
-  g.lineBetween(P(-12, -2)[0], P(-12, -2)[1], P(-23, -2)[0], P(-23, -2)[1]);
-  // Flange and plunger.
-  g.lineStyle(1.6, tint(F.iron), alpha);
-  g.lineBetween(P(-24, -4.2)[0], P(-24, -4.2)[1], P(-24, 4.2)[0], P(-24, 4.2)[1]);
-  g.lineStyle(1.6, tint(F.ink), alpha);
-  g.lineBetween(P(-24, 0)[0], P(-24, 0)[1], P(-30, 0)[0], P(-30, 0)[1]);
-  g.lineBetween(P(-30, -2.6)[0], P(-30, -2.6)[1], P(-30, 2.6)[0], P(-30, 2.6)[1]);
+  // A dashed centre line, crawling outward.
+  const dash = 18;
+  const off = (t * 220) % (dash * 2);
+  g.lineStyle(2, tint(F.purpleHot), 0.75 * k);
+  for (let d = off; d < len * k; d += dash * 2) {
+    const e = Math.min(len, d + dash);
+    g.lineBetween(x + ux * d, y + uy * d, x + ux * e, y + uy * e);
+  }
+  // The charge at the mouth.
+  g.fillStyle(tint(F.purple), 0.35 * k);
+  g.fillCircle(x, y, 6 + 10 * k);
+  g.fillStyle(tint(F.purpleHot), 0.9 * k);
+  g.fillCircle(x, y, 2 + 5 * k * flick);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU + t * 6;
+    const r = 26 * (1 - ((t * 3 + i / 6) % 1));
+    g.fillStyle(tint(F.purple), 0.7 * k);
+    g.fillCircle(x + Math.cos(a) * r, y + Math.sin(a) * r, 1.6);
+  }
 }
 
-/** The thin string from your mouth to the needle: it sags when slack, snaps straight when taut. */
-export function drawThread(g: G, tint: FearColorFn, x1: number, y1: number, x2: number, y2: number, slack: number, t: number, alpha: number): void {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const len = Math.hypot(dx, dy) || 1;
-  const nx = -dy / len;
-  const ny = dx / len;
-  const sag = slack * Math.min(28, len * 0.12);
-  g.lineStyle(1, tint(F.thread), alpha * 0.85);
-  g.beginPath();
-  for (let i = 0; i <= 14; i++) {
-    const u = i / 14;
-    const bow = Math.sin(Math.PI * u) * (sag + Math.sin(t * 7 + u * 9) * 1.2 * slack);
-    const px = x1 + dx * u + nx * bow;
-    const py = y1 + dy * u + ny * bow + Math.sin(Math.PI * u) * sag * 0.5;
-    if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+/**
+ * The beam: a thin line of purple light along `ang` — a hot white-violet core in a faint glow.
+ * `k` 0..1 through its short life. `width` is the hit width; the drawn line stays thin.
+ */
+export function drawBeam(g: G, tint: FearColorFn, x: number, y: number, ang: number, len: number, _width: number, k: number, t: number, seed: number): void {
+  const ex = x + Math.cos(ang) * len;
+  const ey = y + Math.sin(ang) * len;
+  const a = k < 0.15 ? k / 0.15 : 1 - easeIn((k - 0.15) / 0.85);
+  const line = (w: number, color: number, alpha: number): void => {
+    g.lineStyle(w, tint(color), alpha);
+    g.lineBetween(x, y, ex, ey);
+  };
+  line(5, F.purpleGlow, 0.25 * a);
+  line(2.6, F.purple, 0.85 * a);
+  line(1.1, F.purpleHot, a);
+  // A faint crackle hugging the line.
+  bolt(g, x, y, ex, ey, seed + Math.floor(t * 30), 1.5, 0.8, tint(F.white), 0.5 * a);
+  // A small spark where it ends.
+  g.fillStyle(tint(F.purpleHot), 0.7 * a);
+  g.fillCircle(ex, ey, 2.5);
+}
+
+// ── Creep ────────────────────────────────────────────────────────────────
+
+/** You, creeping: a faint ripple where the shadow should be — only you can see it. */
+export function drawCreepGhost(g: G, tint: FearColorFn, x: number, y: number, t: number, k: number): void {
+  g.lineStyle(1.4, tint(F.purple), 0.45 * k);
+  g.strokeCircle(x, y, 23 + Math.sin(t * 5) * 1.5);
+  for (let i = 0; i < 3; i++) {
+    const f = (t * 0.8 + i / 3) % 1;
+    g.lineStyle(1, tint(F.purpleHot), 0.3 * k * (1 - f));
+    g.strokeCircle(x, y, 23 + f * 14);
   }
-  g.strokePath();
+}
+
+/** Uncloaking: the shadow tears back into being — ink thrown out, a ring of purple. */
+export function drawUncloak(g: G, tint: FearColorFn, x: number, y: number, k: number, power: number): void {
+  const e = easeOut(k);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * TAU + 0.3;
+    const d = 18 + (40 + 60 * power) * e;
+    shadowBlob(g, x + Math.cos(a) * d, y + Math.sin(a) * d, 7 * (1 - k) + 2, 6 * (1 - k) + 2, i, k, 0.1, tint(F.ink), 0.85 * (1 - k));
+  }
+  g.lineStyle(3 * (1 - k) + 0.5, tint(F.purple), (0.5 + 0.5 * power) * (1 - k));
+  g.strokeCircle(x, y, 20 + (60 + 120 * power) * e);
 }
 
 // ── Claustrophobia ───────────────────────────────────────────────────────
@@ -252,15 +327,13 @@ export function drawThread(g: G, tint: FearColorFn, x1: number, y1: number, x2: 
  * `half` is half its side. `k` 0..1 its life (the rust spreads as it shrinks), `drop` 0..1 the slam
  * (it falls in big and settles).
  */
-export function drawCage(ground: G, air: G, tint: FearColorFn, x: number, y: number, half: number, t: number, k: number, drop: number, alpha: number): void {
+export function drawCage(ground: G, air: G, tint: FearColorFn, x: number, y: number, half: number, k: number, drop: number, alpha: number): void {
   const e = easeIn(drop);
   const h = half * (1.35 - 0.35 * e);
   const a = alpha * (0.35 + 0.65 * e);
   const x0 = x - h; const y0 = y - h; const side = h * 2;
-  // Shadow on the floor.
   ground.fillStyle(tint(F.ink), 0.3 * a);
   ground.fillRect(x0 + 5, y0 + 7, side, side);
-  // The roof grid: thin bars across, both ways.
   const n = Math.max(3, Math.round(side / 26));
   for (let i = 1; i < n; i++) {
     const u = x0 + (side * i) / n;
@@ -272,7 +345,6 @@ export function drawCage(ground: G, air: G, tint: FearColorFn, x: number, y: num
     air.lineBetween(u - 0.8, y0, u - 0.8, y0 + side);
     air.lineBetween(x0, v - 0.8, x0 + side, v - 0.8);
   }
-  // Rust blooms creep over the bars as it ages.
   const blooms = Math.round(4 + 14 * k);
   for (let i = 0; i < blooms; i++) {
     const along = hash(i, 3);
@@ -283,14 +355,12 @@ export function drawCage(ground: G, air: G, tint: FearColorFn, x: number, y: num
     air.fillStyle(tint(hash(i, 6) < 0.5 ? F.rust : F.rustLit), a * 0.75);
     air.fillEllipse(bx, by, 4 + hash(i, 7) * 4, 3 + hash(i, 8) * 3);
   }
-  // Frame: a thick dark beam, a lit inner edge.
   air.lineStyle(7, tint(F.rustDeep), a);
   air.strokeRect(x0, y0, side, side);
   air.lineStyle(3, tint(F.iron), a);
   air.strokeRect(x0, y0, side, side);
   air.lineStyle(1.2, tint(F.rustLit), a * 0.7);
   air.strokeRect(x0 + 2.5, y0 + 2.5, side - 5, side - 5);
-  // Posts down every side, as square studs on the frame, with rivets.
   const posts = Math.max(2, Math.round(side / 22));
   for (let i = 0; i <= posts; i++) {
     const u = (side * i) / posts;
@@ -307,162 +377,142 @@ export function drawCage(ground: G, air: G, tint: FearColorFn, x: number, y: num
       }
     }
   }
-  // The slam: a hard flash on the frame as it lands.
   if (drop < 1) {
     air.lineStyle(2, tint(F.rustLit), (1 - drop) * alpha);
     air.strokeRect(x0 - 6, y0 - 6, side + 12, side + 12);
   }
-  void t;
 }
 
-// ── Nyctophobia ──────────────────────────────────────────────────────────
+// ── Panic Attack ─────────────────────────────────────────────────────────
 
-/** The grenade in flight: a black ball with a pair of painted red eyes and a fizzing fuse. */
-export function drawSmokeGrenade(g: G, tint: FearColorFn, x: number, y: number, spin: number, t: number): void {
-  g.fillStyle(tint(F.ink), 0.3);
-  g.fillEllipse(x, y + 10, 14, 5);
-  g.fillStyle(tint(F.smoke), 1);
-  g.fillCircle(x, y, 8);
-  g.fillStyle(tint(F.smokeLit), 1);
-  g.fillCircle(x - 2, y - 2, 5);
-  for (const sd of [-1, 1]) {
-    const ex = x + Math.cos(spin) * 3 * sd;
-    g.fillStyle(tint(F.eye), Math.abs(Math.sin(spin)) * 0.4 + 0.6);
-    g.fillEllipse(ex, y - 1, 3.2, 2);
+/**
+ * The device: a squat black smoke canister with a red band, a spoon and pin on top, a red light
+ * that blinks faster as it fuses. `shake` 0..1 rattles it; `fuse` 0..1 how far through the second.
+ */
+export function drawPanicCanister(g: G, tint: FearColorFn, x: number, y: number, spin: number, shake: number, fuse: number, t: number, lifted: number): void {
+  const jx = (Math.random() - 0.5) * 3 * shake;
+  const jy = (Math.random() - 0.5) * 3 * shake;
+  const cx = x + jx;
+  const cy = y + jy - lifted;
+  g.fillStyle(tint(F.ink), 0.35);
+  g.fillEllipse(x, y + 9, 18 - lifted * 0.1, 6);
+  const c = Math.cos(spin);
+  const s = Math.sin(spin);
+  const P = (u: number, v: number): [number, number] => [cx + u * c - v * s, cy + u * s + v * c];
+  const rect = (u0: number, v0: number, u1: number, v1: number): number[] => [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)].flat();
+  g.fillStyle(tint(F.ink), 1);
+  poly(g, rect(-10.5, -7, 10.5, 7));
+  g.fillStyle(tint(F.can), 1);
+  poly(g, rect(-9.5, -6, 9.5, 6));
+  g.fillStyle(tint(F.canLit), 1);
+  poly(g, rect(-9.5, -6, 9.5, -3.5));
+  g.fillStyle(tint(F.red), 1);
+  poly(g, rect(-3, -6, 0, 6));
+  // Vent holes along the body.
+  for (const u of [-7, -4.5, 4, 7]) {
+    const p = P(u, 1.5);
+    g.fillStyle(tint(F.maw), 1);
+    g.fillCircle(p[0], p[1], 1.1);
   }
-  g.fillStyle(tint(F.eyeHot), 0.5 + 0.5 * Math.sin(t * 30));
-  g.fillCircle(x + 6, y - 7, 1.6);
+  // Spoon and pin on the cap end.
+  const cap = P(11, 0);
+  g.fillStyle(tint(F.steel), 1);
+  g.fillCircle(cap[0], cap[1], 3.2);
+  g.lineStyle(1.4, tint(F.steelLit), 1);
+  g.strokeCircle(P(14, -3)[0], P(14, -3)[1], 2.2);
+  // The light.
+  const rate = 3 + fuse * 22;
+  const on = Math.sin(t * rate * TAU) > 0 ? 1 : 0.25;
+  const lp = P(-6, -4.5);
+  g.fillStyle(tint(F.red), 0.35 * on);
+  g.fillCircle(lp[0], lp[1], 5);
+  g.fillStyle(tint(F.redHot), on);
+  g.fillCircle(lp[0], lp[1], 1.8);
+}
+
+/** The scream seeping out of it while it fuses: grey smoke and open mouths rising. */
+export function drawCanisterScream(g: G, tint: FearColorFn, x: number, y: number, fuse: number, t: number): void {
+  for (let i = 0; i < 5; i++) {
+    const f = (t * 1.3 + i / 5) % 1;
+    const px = x + Math.sin(t * 3 + i * 2) * 8 * f;
+    const py = y - 6 - f * 34;
+    const r = 4 + f * 8;
+    shadowBlob(g, px, py, r, r * 0.9, i * 7, t, 0.15, tint(F.smokeLit), 0.55 * (1 - f) * (0.4 + fuse));
+    g.fillStyle(tint(F.maw), 0.6 * (1 - f) * fuse);
+    g.fillEllipse(px, py + r * 0.15, r * 0.4, r * 0.55);
+  }
+  // Red rings pulsing out of it, faster toward the blast.
+  const p = (t * (1.5 + fuse * 4)) % 1;
+  g.lineStyle(2, tint(F.red), 0.6 * (1 - p) * fuse);
+  g.strokeCircle(x, y, 10 + p * 30);
+}
+
+/** Where it will burst: a thin red circle on the floor, filling with the fuse. */
+export function drawPanicMarker(g: G, tint: FearColorFn, x: number, y: number, r: number, fuse: number, t: number): void {
+  g.fillStyle(tint(F.redDeep), 0.12 + 0.12 * fuse);
+  g.fillCircle(x, y, r);
+  g.lineStyle(1.5, tint(F.red), 0.35 + 0.4 * fuse + 0.15 * Math.sin(t * 20));
+  g.strokeCircle(x, y, r);
+  g.beginPath();
+  g.lineStyle(3, tint(F.red), 0.8);
+  g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + TAU * fuse, false);
+  g.strokePath();
 }
 
 /**
- * The dark cloud: a heap of billowing shadow blobs whose outer ones roll slowly round. `life`
- * fades it in and out.
+ * A panicking body's heart, out where everyone can see it: big — the size of their swollen
+ * hitbox — beating hard, with the hitbox drawn round it as a red ring.
  */
-export function drawDarkCloud(g: G, tint: FearColorFn, x: number, y: number, r: number, t: number, seed: number, life: number): void {
-  if (r <= 1) return;
-  const n = 11;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU + t * 0.12 + hash(seed, i) * 0.6;
-    const d = r * (0.62 + 0.12 * Math.sin(t * 0.8 + i));
-    const pr = r * (0.42 + 0.14 * hash(seed, i + 20));
-    shadowBlob(g, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.82, pr, pr * 0.85, seed + i, t, 0.05, tint(F.smoke), 0.75 * life);
-  }
-  shadowBlob(g, x, y, r * 0.86, r * 0.74, seed, t, 0.04, tint(F.ink), 0.93 * life);
+export function drawPanicHeart(g: G, tint: FearColorFn, x: number, y: number, r: number, beat: number, t: number, alpha: number): void {
+  g.lineStyle(2, tint(F.red), 0.55 * alpha + 0.2 * beat * alpha);
+  g.strokeCircle(x, y, r);
+  g.lineStyle(1, tint(F.redHot), 0.35 * alpha);
+  g.strokeCircle(x, y, r + 3 + beat * 3);
+  drawHeart(g, tint, x, y + r * 0.05, r * 0.62, beat, alpha * 0.72);
+  // Veins running off it.
   for (let i = 0; i < 6; i++) {
-    const a = hash(seed, i + 40) * TAU + t * 0.2;
-    const d = r * 0.4 * hash(seed, i + 50);
-    shadowBlob(g, x + Math.cos(a) * d, y + Math.sin(a) * d, r * 0.3, r * 0.24, seed + 60 + i, t, 0.08, tint(F.shade), 0.8 * life);
+    const a = (i / 6) * TAU + 0.4;
+    g.lineStyle(1.2, tint(F.heartDeep), 0.5 * alpha);
+    bolt(g, x + Math.cos(a) * r * 0.5, y + Math.sin(a) * r * 0.5, x + Math.cos(a) * r * 0.95, y + Math.sin(a) * r * 0.95, i + Math.floor(t * 2), 3, 1.2, tint(F.heartDeep), 0.5 * alpha);
   }
 }
 
-/** Red eyes opening and closing in the dark, each on its own slow cycle, all of them on `look`. */
-export function drawCloudEyes(g: G, tint: FearColorFn, x: number, y: number, r: number, t: number, seed: number, life: number, lookX: number, lookY: number): void {
-  const n = Math.min(9, 2 + Math.floor(r / 26));
-  for (let i = 0; i < n; i++) {
-    const per = 2.6 + hash(seed, i) * 2.4;
-    const ph = (t / per + hash(seed, i + 9)) % 1;
-    const open = ph < 0.1 ? ph / 0.1 : ph < 0.7 ? 1 : ph < 0.8 ? 1 - (ph - 0.7) / 0.1 : 0;
-    if (open <= 0.02) continue;
-    const a = hash(seed, i + 30) * TAU;
-    const d = r * (0.2 + 0.6 * hash(seed, i + 31));
-    const ex = x + Math.cos(a) * d;
-    const ey = y + Math.sin(a) * d * 0.8;
-    const look = Math.atan2(lookY - ey, lookX - ex);
-    const s = 0.8 + hash(seed, i + 32) * 0.7;
-    for (const sd of [-1, 1]) {
-      const px = ex + sd * 5.5 * s;
-      g.fillStyle(tint(F.eye), 0.35 * open * life);
-      g.fillEllipse(px, ey, 10 * s, 7 * s * open);
-      g.fillStyle(tint(F.eye), 0.95 * life);
-      g.fillEllipse(px, ey, 6 * s, 3.4 * s * open);
-      g.fillStyle(tint(F.ink), life);
-      g.fillCircle(px + Math.cos(look) * 1.3 * s, ey + Math.sin(look) * 0.6 * s, 1.2 * s * open);
-    }
+/**
+ * Panic on your own screen: the edges smear and swim — soft bands of murk layered at drifting
+ * widths, red at the very rim, never sharp. `k` 0..1 its strength.
+ */
+export function drawPanicBlur(g: G, tint: FearColorFn, w: number, h: number, k: number, t: number): void {
+  if (k <= 0.01) return;
+  for (let i = 0; i < 5; i++) {
+    const wob = Math.sin(t * (1.6 + i * 0.7) + i) * 0.04;
+    const band = Math.min(w, h) * (0.12 + i * 0.07 + wob);
+    const a = k * (0.22 - i * 0.03);
+    const c = tint(i === 0 ? F.redDeep : F.haze);
+    g.fillGradientStyle(c, c, c, c, a, a, 0, 0);
+    g.fillRect(0, 0, w, band);
+    g.fillGradientStyle(c, c, c, c, 0, 0, a, a);
+    g.fillRect(0, h - band, w, band);
+    g.fillGradientStyle(c, c, c, c, a, 0, a, 0);
+    g.fillRect(0, 0, band, h);
+    g.fillGradientStyle(c, c, c, c, 0, a, 0, a);
+    g.fillRect(w - band, 0, band, h);
   }
-}
-
-/** You, inside your own dark: no face, no hands, only a thicker knot of cloud that drifts with you. */
-export function drawCloaked(g: G, tint: FearColorFn, x: number, y: number, t: number, seed: number): void {
-  shadowBlob(g, x, y, 30, 27, seed, t, 0.08, tint(F.smoke), 0.9);
-  shadowBlob(g, x + Math.sin(t * 1.4) * 3, y - 3, 24, 21, seed + 3, t, 0.1, tint(F.ink), 0.95);
-}
-
-// ── Spectrophobia ────────────────────────────────────────────────────────
-
-/** The black ghost of a stabbed enemy: their outline in ink, hollow white eyes, a torn tail. */
-export function drawShade(g: G, tint: FearColorFn, x: number, y: number, r: number, t: number, look: number, alpha: number, seed: number): void {
-  for (let i = 0; i < 4; i++) {
-    const tx = x - Math.cos(look) * (8 + i * 7);
-    const ty = y - Math.sin(look) * (8 + i * 7) + Math.sin(t * 6 + i) * 2;
-    shadowBlob(g, tx, ty, r * (0.7 - i * 0.13), r * (0.6 - i * 0.11), seed + i, t, 0.12, tint(F.shade), alpha * (0.6 - i * 0.12));
-  }
-  shadowBlob(g, x, y, r * 1.02, r, seed, t, 0.07, tint(F.ink), alpha * 0.92);
-  g.lineStyle(1.5, tint(F.shadeLit), alpha * 0.6);
-  g.strokeCircle(x, y, r * 0.98);
-  for (const sd of [-1, 1]) {
-    const ex = x + sd * r * 0.33 + Math.cos(look) * r * 0.12;
-    const ey = y - r * 0.2 + Math.sin(look) * r * 0.1;
-    g.fillStyle(tint(F.white), alpha * 0.85);
-    g.fillEllipse(ex, ey, r * 0.26, r * 0.34);
-    g.fillStyle(tint(F.ink), alpha);
-    g.fillEllipse(ex, ey + r * 0.02, r * 0.14, r * 0.2);
-  }
-  g.fillStyle(tint(F.maw), alpha);
-  g.fillEllipse(x, y + r * 0.32, r * 0.36, r * 0.2 + Math.sin(t * 4) * r * 0.05);
-}
-
-/** Bleeding: drops running down off the body, a thin trail under it. */
-export function drawBleeding(g: G, tint: FearColorFn, x: number, y: number, r: number, t: number, seed: number, k: number): void {
-  for (let i = 0; i < 4; i++) {
-    const f = (t * (0.9 + hash(seed, i) * 0.6) + hash(seed, i + 5)) % 1;
-    const ox = (hash(seed, i + 10) - 0.5) * r * 1.3;
-    droplet(g, x + ox, y - r * 0.3 + f * r * 1.4, Math.PI / 2, 1.6 + hash(seed, i) * 1.2, 5, tint(F.blood), k * (1 - f * 0.7));
-  }
-  g.lineStyle(2, tint(F.bloodDeep), 0.7 * k);
-  g.lineBetween(x - r * 0.4, y - r * 0.1, x - r * 0.1, y + r * 0.4);
-  g.lineStyle(1, tint(F.bloodHot), 0.6 * k);
-  g.lineBetween(x - r * 0.38, y - r * 0.12, x - r * 0.12, y + r * 0.36);
-}
-
-/** The pincer's lunge, drawn over the avatar's own claw: the tip shoots along `ang` to `reach`. */
-export function drawPincerStab(g: G, tint: FearColorFn, x: number, y: number, ang: number, reach: number, k: number): void {
-  const out = k < 0.35 ? easeOut(k / 0.35) : 1 - easeIn((k - 0.35) / 0.65);
-  const len = reach * out;
-  const ux = Math.cos(ang);
-  const uy = Math.sin(ang);
-  const nx = -uy;
-  const ny = ux;
-  // The jointed limb: three plates and a hooked point.
-  const segs = 4;
-  for (let i = 0; i < segs; i++) {
-    const u0 = (len * i) / segs;
-    const u1 = (len * (i + 1)) / segs;
-    const w0 = 7 - i * 1.3;
-    const w1 = 7 - (i + 1) * 1.3;
-    g.fillStyle(tint(i % 2 ? F.chitin : F.shade), 1);
-    poly(g, [
-      x + ux * u0 + nx * w0, y + uy * u0 + ny * w0, x + ux * u1 + nx * w1, y + uy * u1 + ny * w1,
-      x + ux * u1 - nx * w1, y + uy * u1 - ny * w1, x + ux * u0 - nx * w0, y + uy * u0 - ny * w0,
-    ]);
-    g.lineStyle(1.2, tint(F.chitinLit), 0.8);
-    g.lineBetween(x + ux * u0 + nx * w0, y + uy * u0 + ny * w0, x + ux * u1 + nx * w1, y + uy * u1 + ny * w1);
-  }
-  const tx = x + ux * len;
-  const ty = y + uy * len;
-  g.fillStyle(tint(F.chitin), 1);
-  poly(g, [tx + nx * 3, ty + ny * 3, tx + ux * 22 + nx * 6, ty + uy * 22 + ny * 6, tx + ux * 13 - nx * 2, ty + uy * 13 - ny * 2, tx - nx * 3, ty - ny * 3]);
-  g.lineStyle(1.2, tint(F.chitinLit), 1);
-  g.lineBetween(tx + nx * 3, ty + ny * 3, tx + ux * 22 + nx * 6, ty + uy * 22 + ny * 6);
-  if (k > 0.3 && k < 0.6) {
-    g.lineStyle(2, tint(F.white), 0.5 * (1 - Math.abs(k - 0.45) / 0.15));
-    g.lineBetween(x + ux * 20, y + uy * 20, tx + ux * 22, ty + uy * 22);
+  // Smears creeping in from the rim, the doubled ghost of the edge.
+  for (let i = 0; i < 14; i++) {
+    const u = (hash(i, 1) + t * 0.02 * (hash(i, 2) - 0.5)) % 1;
+    const along = (u + 1) % 1;
+    const side = i % 4;
+    const depth = 30 + 40 * hash(i, 3) + Math.sin(t * 2 + i) * 12;
+    const x = side === 0 ? along * w : side === 1 ? w - depth * 0.5 : side === 2 ? along * w : depth * 0.5;
+    const y = side === 0 ? depth * 0.5 : side === 1 ? along * h : side === 2 ? h - depth * 0.5 : along * h;
+    shadowBlob(g, x, y, depth * 1.4, depth, i, t * 0.6, 0.1, tint(F.haze), 0.12 * k);
   }
 }
 
 // ── The heart ────────────────────────────────────────────────────────────
 
-/** A heart at (x, y), `size` its half-width, `beat` 0..1 the squeeze. `crack` 0..1 splits it. */
-export function drawHeart(g: G, tint: FearColorFn, x: number, y: number, size: number, beat: number, alpha: number, crack = 0): void {
+/** A heart at (x, y), `size` its half-width, `beat` 0..1 the squeeze. */
+export function drawHeart(g: G, tint: FearColorFn, x: number, y: number, size: number, beat: number, alpha: number): void {
   const s = size * (1 + 0.16 * beat);
   const lobe = s * 0.52;
   g.fillStyle(tint(F.heartDeep), alpha);
@@ -475,15 +525,6 @@ export function drawHeart(g: G, tint: FearColorFn, x: number, y: number, size: n
   g.fillTriangle(x - s * 0.96, y - s * 0.08, x + s * 0.96, y - s * 0.08, x, y + s * 0.95);
   g.fillStyle(tint(F.heartHot), alpha * (0.5 + 0.4 * beat));
   g.fillEllipse(x - s * 0.55, y - s * 0.38, s * 0.4, s * 0.26);
-  if (crack > 0.01) {
-    g.lineStyle(Math.max(1.2, s * 0.08), tint(F.ink), alpha * crack);
-    g.beginPath();
-    g.moveTo(x, y - s * 0.3);
-    g.lineTo(x - s * 0.14, y);
-    g.lineTo(x + s * 0.1, y + s * 0.25);
-    g.lineTo(x - s * 0.04, y + s * 0.6);
-    g.strokePath();
-  }
 }
 
 /** The beat: a sharp lub, a softer dub, then rest. `phase` 0..1 through one beat. */
@@ -497,7 +538,7 @@ export function beatShape(phase: number): number {
  * The victim's own heart, pinned to their screen: it beats faster the more afraid they are, with a
  * ring that fills with the fear and a trace of the pulse under it.
  */
-export function drawHeartHud(g: G, tint: FearColorFn, x: number, y: number, fear: number, phase: number, t: number, alpha: number): void {
+export function drawHeartHud(g: G, tint: FearColorFn, x: number, y: number, fear: number, phase: number, alpha: number): void {
   const k = clamp01(fear / 100);
   const b = beatShape(phase);
   g.fillStyle(tint(F.ink), 0.55 * alpha);
@@ -505,14 +546,13 @@ export function drawHeartHud(g: G, tint: FearColorFn, x: number, y: number, fear
   g.lineStyle(4, tint(F.heartDeep), 0.6 * alpha);
   g.strokeCircle(x, y, 30);
   if (k > 0) {
-    g.lineStyle(4, tint(F.heart), alpha);
+    g.lineStyle(4, tint(k >= 0.995 ? F.purple : F.heart), alpha);
     g.beginPath();
     g.arc(x, y, 30, -Math.PI / 2, -Math.PI / 2 + TAU * k, false);
     g.strokePath();
   }
   const shake = k * k * 2.5;
   drawHeart(g, tint, x + (Math.random() - 0.5) * shake, y + (Math.random() - 0.5) * shake, 13, b, alpha);
-  // The trace.
   g.lineStyle(1.5, tint(F.heartHot), 0.75 * alpha);
   g.beginPath();
   const w = 58;
@@ -523,23 +563,7 @@ export function drawHeartHud(g: G, tint: FearColorFn, x: number, y: number, fear
     if (i === 0) g.moveTo(x - w / 2 + u * w, yy); else g.lineTo(x - w / 2 + u * w, yy);
   }
   g.strokePath();
-  void t;
 }
-
-/** Agoraphobia: the circle the heart must stay in, red and thin when it is out. */
-export function drawHeartRing(g: G, tint: FearColorFn, x: number, y: number, r: number, out: number, t: number, alpha: number): void {
-  g.lineStyle(10, tint(F.ink), 0.45 * alpha);
-  g.strokeCircle(x, y, r);
-  g.lineStyle(3, tint(out > 0 ? F.bloodHot : F.white), (0.7 + 0.3 * Math.sin(t * 8) * out) * alpha);
-  g.strokeCircle(x, y, r);
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * TAU + t * 0.3;
-    g.lineStyle(1, tint(F.white), 0.35 * alpha);
-    g.lineBetween(x + Math.cos(a) * (r - 5), y + Math.sin(a) * (r - 5), x + Math.cos(a) * (r + 5), y + Math.sin(a) * (r + 5));
-  }
-}
-
-// ── The edges of the screen ──────────────────────────────────────────────
 
 /** Fear at the edges: a dark vignette whose strength is 0..1 — four gradient bands, no seams. */
 export function drawVignette(g: G, x: number, y: number, w: number, h: number, strength: number, color: number): void {
@@ -557,101 +581,22 @@ export function drawVignette(g: G, x: number, y: number, w: number, h: number, s
 }
 
 /**
- * Agoraphobia's crowd: shadowy figures shoulder to shoulder all the way round the view, fog
- * between them, every pair of eyes on (`lookX`, `lookY`). `k` 0..1 brings them in.
+ * The mask in your face: it lunges out of the dark and fills the screen for a moment, eyes lit.
+ * `k` 0..1 through it.
  */
-export function drawWatchers(g: G, tint: FearColorFn, vx: number, vy: number, w: number, h: number, lookX: number, lookY: number, t: number, k: number): void {
-  if (k <= 0.01) return;
-  drawVignette(g, vx, vy, w, h, 0.9 * k, tint(F.ink));
-  const spots: Array<[number, number, number]> = [];
-  const step = 58;
-  for (let x = vx + 20; x < vx + w; x += step) { spots.push([x, vy + 8, Math.PI / 2]); spots.push([x + step / 2, vy + h - 8, -Math.PI / 2]); }
-  for (let y = vy + 50; y < vy + h - 30; y += step) { spots.push([vx + 8, y, 0]); spots.push([vx + w - 8, y + step / 2, Math.PI]); }
-  spots.forEach(([x, y, inward], i) => {
-    const sway = Math.sin(t * 1.2 + i * 1.9) * 3;
-    const lean = 26 * k;
-    const cx = x + Math.cos(inward) * (lean - 30 + sway);
-    const cy = y + Math.sin(inward) * (lean - 30 + sway);
-    const tall = 34 + hash(i, 4) * 16;
-    // Body: a tall shadow leaning in from beyond the edge.
-    shadowBlob(g, cx - Math.cos(inward) * tall * 0.4, cy - Math.sin(inward) * tall * 0.4, 20, 22, i, t, 0.06, tint(F.smoke), 0.85 * k);
-    shadowBlob(g, cx, cy, 15, 15, i + 50, t, 0.08, tint(F.ink), 0.95 * k);
-    const look = Math.atan2(lookY - cy, lookX - cx);
-    const blink = (t * 0.7 + hash(i, 2) * 5) % 5 < 0.12 ? 0.15 : 1;
-    for (const sd of [-1, 1]) {
-      const ex = cx + Math.cos(inward + Math.PI / 2) * sd * 5;
-      const ey = cy + Math.sin(inward + Math.PI / 2) * sd * 5;
-      g.fillStyle(tint(F.eye), 0.3 * k);
-      g.fillEllipse(ex, ey, 9, 7 * blink);
-      g.fillStyle(tint(F.eye), 0.95 * k);
-      g.fillEllipse(ex, ey, 5, 3 * blink);
-      g.fillStyle(tint(F.ink), k);
-      g.fillCircle(ex + Math.cos(look) * 1.2, ey + Math.sin(look) * 0.8, 1.1 * blink);
-    }
-  });
-  // Fog rolling between them.
-  for (let i = 0; i < 16; i++) {
-    const u = ((t * 0.03 + i / 16) % 1);
-    const along = u * 2 * (w + h);
-    let fx: number; let fy: number;
-    if (along < w) { fx = vx + along; fy = vy + 26; }
-    else if (along < w + h) { fx = vx + w - 26; fy = vy + along - w; }
-    else if (along < 2 * w + h) { fx = vx + w - (along - w - h); fy = vy + h - 26; }
-    else { fx = vx + 26; fy = vy + h - (along - 2 * w - h); }
-    shadowBlob(g, fx, fy, 46, 26, i + 80, t, 0.05, tint(F.smoke), 0.35 * k);
-  }
-}
-
-/**
- * The jumpscare, in your face: the black shape fills the screen and the mouth opens and opens,
- * gums and gaps where teeth should be. `k` 0..1 through it.
- */
-export function drawJumpscare(g: G, tint: FearColorFn, x: number, y: number, w: number, h: number, k: number, t: number, teeth: number): void {
-  const flash = k < 0.06 ? 1 - k / 0.06 : 0;
-  const a = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
-  const cx = x + w / 2 + (Math.random() - 0.5) * 14 * (1 - k);
-  const cy = y + h / 2 + (Math.random() - 0.5) * 10 * (1 - k);
-  const s = Math.min(w, h) * (0.55 + 0.5 * easeOut(Math.min(1, k * 3)));
-  g.fillStyle(tint(F.ink), 0.6 * a);
-  g.fillRect(x, y, w, h);
-  shadowBlob(g, cx, cy, s, s * 0.95, 7, t * 4, 0.06, tint(F.shade), a);
-  shadowBlob(g, cx, cy, s * 0.92, s * 0.86, 9, t * 4, 0.05, tint(F.ink), a);
-  // Goo running off it.
-  for (let i = 0; i < 9; i++) {
-    const dx = cx + (hash(i, 1) - 0.5) * s * 1.4;
-    const f = (k * 2 + hash(i, 2)) % 1;
-    droplet(g, dx, cy + s * 0.5 + f * s * 0.5, Math.PI / 2, 6 + hash(i, 3) * 6, 26, tint(F.ink), a);
-  }
-  // The mouth.
-  const open = easeOut(Math.min(1, k * 4));
-  const mw = s * 1.1;
-  const mh = s * (0.15 + 0.55 * open);
-  g.fillStyle(tint(F.gum), a);
-  g.fillEllipse(cx, cy + s * 0.12, mw, mh + 16);
-  g.fillStyle(tint(F.maw), a);
-  g.fillEllipse(cx, cy + s * 0.14, mw * 0.9, mh);
-  // Whatever teeth it has: each at its own place in the jaw.
-  for (let i = 0; i < Math.min(teeth, 10); i++) {
-    const u = (i % 5 + 0.5) / 5 - 0.5;
-    const top = i < 5;
-    const tx = cx + u * mw * 0.75;
-    const ty = cy + s * 0.14 + (top ? -mh * 0.46 : mh * 0.46);
-    // Crooked yellow fangs, rotten at the root, blood running off the points.
-    const dir = top ? 1 : -1;
-    const len = (16 + hash(i, 21) * 16) * dir;
-    const lean = (hash(i, 22) - 0.5) * 12;
-    g.fillStyle(tint(F.toothDead), a);
-    g.fillTriangle(tx - 11, ty, tx + 11, ty, tx + lean, ty + len * 1.06);
-    g.fillStyle(tint(F.tooth), a);
-    g.fillTriangle(tx - 9, ty, tx + 9, ty, tx + lean, ty + len);
-    g.fillStyle(tint(F.toothRot), a);
-    g.fillRect(tx - 9, ty - (top ? 0 : 4), 18, 4);
-    g.fillStyle(tint(F.blood), a);
-    droplet(g, tx + lean, ty + len + dir * 4 * k * 4, Math.PI / 2, 2.6, 8, tint(F.blood), a);
-  }
+export function drawMaskScare(g: G, tint: FearColorFn, w: number, h: number, k: number, t: number): void {
+  const flash = k < 0.08 ? 1 - k / 0.08 : 0;
+  const a = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
+  g.fillStyle(tint(F.ink), 0.7 * a);
+  g.fillRect(0, 0, w, h);
+  const s = (Math.min(w, h) / 34) * (0.7 + 0.45 * easeOut(Math.min(1, k * 3)));
+  const cx = w / 2 + (Math.random() - 0.5) * 16 * (1 - k);
+  const cy = h / 2 + (Math.random() - 0.5) * 12 * (1 - k);
+  shadowBlob(g, cx, cy + s * 2, s * 22, s * 21, 5, t * 4, 0.05, tint(F.shade), a);
+  drawMask(g, tint, cx, cy, s, Math.PI / 2, 1, 0.6 + 0.4 * Math.sin(k * Math.PI), a, t);
   if (flash > 0) {
-    g.fillStyle(tint(F.white), flash * 0.8);
-    g.fillRect(x, y, w, h);
+    g.fillStyle(tint(F.white), flash * 0.7);
+    g.fillRect(0, 0, w, h);
   }
 }
 
@@ -669,21 +614,16 @@ const FEAR_AVATAR: AvatarSpec = {
   squash: { div: 10, x: 0.6, y: 0.34 },
 };
 
-/** Where tooth `i` (0..9) sits in the smile, as a fraction across it: the middle fills first. */
-const TOOTH_ORDER = [4, 5, 3, 6, 2, 7, 1, 8, 0, 9];
-
 /**
- * The shadow itself. No eyes; a wide, dark crescent of a mouth that turns toward where it is
- * looking, gums and empty sockets until it pulls teeth of its own. Goo forms under it and drips.
- * The pincer, when grown, arches out of its back and over its shoulder.
+ * The shadow behind the mask. A wobbling ink body that drips goo and sheds smoke off its top, and
+ * over the front a cracked white mask that turns toward where it is looking. While the jumpscare
+ * winds up its eye holes and mouth light purple.
  */
 export class FearAvatar extends BaseAvatar {
   readonly owner: 'player' | 'npc';
-  private teeth = 0;
-  /** 0..1 grown. */
-  private pincer = 0;
-  private pincerTarget = 0;
-  private stab: { ang: number; k: number } | null = null;
+  private glowK = 0;
+  private glowTarget = 0;
+  private openK = 0;
   private drops: Array<{ ox: number; y: number; v: number; r: number }> = [];
   private dropAt = 0;
   private seed = Math.random() * 100;
@@ -694,16 +634,11 @@ export class FearAvatar extends BaseAvatar {
     this.eyesHidden = true;
   }
 
-  /** How many teeth are in the smile (0..10). */
-  setTeeth(n: number): void { this.teeth = Phaser.Math.Clamp(Math.floor(n), 0, 10); }
-
-  setPincer(on: boolean): void { this.pincerTarget = on ? 1 : 0; }
-
-  /** The pincer is mid-stab: `k` 0..1, or null. */
-  setStab(ang: number, k: number | null): void { this.stab = k === null ? null : { ang, k }; }
+  /** The jumpscare: `glow` 0..1 winding up, `open` 0..1 the beam leaving the mouth. */
+  setScare(glow: number, open: number): void { this.glowTarget = glow; this.openK = open; }
 
   update(delta: number, x: number, y: number, alpha: number): void {
-    this.pincer += (this.pincerTarget - this.pincer) * Math.min(1, delta / 160);
+    this.glowK += (this.glowTarget - this.glowK) * Math.min(1, delta / 90);
     this.dropAt -= delta;
     if (this.dropAt <= 0) {
       this.dropAt = 260 + Math.random() * 380;
@@ -714,117 +649,40 @@ export class FearAvatar extends BaseAvatar {
     super.update(delta, x, y, alpha);
   }
 
-  protected applyMastery(_on: boolean): void { /* Fear has no mastery yet. */ }
+  protected applyMastery(_on: boolean): void { /* Fear has no mastery. */ }
 
   protected drawGlow(g: G, x: number, y: number, a: number, alpha: number): void {
     shadowBlob(g, x, y + 18, 26, 9, this.seed, this.t, 0.06, this.tint(F.ink), 0.5 * alpha);
     shadowBlob(g, x, y, 31, 29, this.seed + 1, this.t, 0.06, this.tint(F.ink), a * 0.25);
-    // Pincer behind the body when it is the back that it grows from.
-    if (this.pincer > 0.02 && Math.sin(this.facing) > 0) this.drawPincer(g, x, y, alpha);
+    if (this.glowK > 0.02) {
+      g.fillStyle(this.tint(F.purple), 0.22 * this.glowK * alpha);
+      g.fillCircle(x, y, 34 + 4 * Math.sin(this.t * 30));
+    }
   }
 
   protected drawBody(g: G, x: number, y: number, _a: number, alpha: number): void {
     const t = this.t;
-    // Smoke peeling off the top.
     for (let i = 0; i < 4; i++) {
       const f = (t * 0.45 + i / 4) % 1;
       shadowBlob(g, x + Math.sin(t + i * 2) * 6, y - 16 - f * 18, 7 * (1 - f) + 2, 6 * (1 - f) + 2, this.seed + i, t, 0.1, this.tint(F.smoke), 0.55 * (1 - f) * alpha);
     }
     shadowBlob(g, x, y, 22, 21, this.seed, t, 0.05, this.tint(F.shade), alpha);
     shadowBlob(g, x - 2, y - 2, 19, 18, this.seed + 2, t, 0.05, this.tint(F.ink), alpha);
-    // A wet lit edge on the upper left.
     g.lineStyle(1.6, this.tint(F.shadeLit), 0.7 * alpha);
     g.beginPath();
     g.arc(x, y, 20, Math.PI * 1.08, Math.PI * 1.42, false);
     g.strokePath();
-    // Goo forming under it and letting go.
     for (const d of this.drops) {
       g.fillStyle(this.tint(F.ink), alpha);
       g.fillCircle(x + d.ox, y + 17 + d.y, d.r);
       g.lineStyle(d.r * 0.8, this.tint(F.ink), alpha);
       g.lineBetween(x + d.ox, y + 15, x + d.ox, y + 17 + d.y);
     }
-    this.drawMouth(g, x, y, alpha);
+    // The mask: it bobs a hair behind the body, so it reads as worn, not painted on.
+    drawMask(g, this.tint, x, y + Math.sin(t * 2.6) * 0.6, 1, this.facing, this.glowK, this.openK, alpha, t);
   }
 
-  /** The smile: turned a little toward where it is looking, so you can read its aim. */
-  private drawMouth(g: G, x: number, y: number, alpha: number): void {
-    const lx = Math.cos(this.facing) * 3.5;
-    const ly = Math.sin(this.facing) * 2.5;
-    const cx = x + lx;
-    const cy = y + 3 + ly + Math.sin(this.t * 2.6) * 0.8;
-    const w = 15;
-    const h = 6.5;
-    // Gum rim, then the black inside: a crescent (top edge curves less than the bottom).
-    const crescent = (ww: number, top: number, bottom: number): number[] => {
-      const p: number[] = [];
-      for (let i = 0; i <= 12; i++) { const u = i / 12 - 0.5; p.push(cx + u * ww * 2, cy + top * (1 - 4 * u * u) - 1.5); }
-      for (let i = 12; i >= 0; i--) { const u = i / 12 - 0.5; p.push(cx + u * ww * 2, cy + bottom * (1 - 4 * u * u)); }
-      return p;
-    };
-    g.fillStyle(this.tint(F.gum), alpha);
-    poly(g, crescent(w + 1.5, 1.2, h + 2));
-    g.fillStyle(this.tint(F.maw), alpha);
-    poly(g, crescent(w, 2, h));
-    // Teeth from the middle out, along the top of the smile.
-    for (let i = 0; i < this.teeth; i++) {
-      const slot = TOOTH_ORDER[i];
-      const u = (slot + 0.5) / 10 - 0.5;
-      const tx = cx + u * w * 2;
-      const ty = cy + 2 * (1 - 4 * u * u) - 1.2;
-      // Crooked, uneven fangs, each its own length and lean; yellow, rotting at the gum, wet with blood.
-      const len = 2.4 + hash(slot, 11) * 2.6;
-      const lean = (hash(slot, 12) - 0.5) * 1.6;
-      g.fillStyle(this.tint(F.toothDead), alpha);
-      g.fillTriangle(tx - 1.6, ty - 0.4, tx + 1.6, ty - 0.4, tx + lean, ty + len + 0.5);
-      g.fillStyle(this.tint(F.tooth), alpha);
-      g.fillTriangle(tx - 1.2, ty, tx + 1.2, ty, tx + lean, ty + len);
-      g.fillStyle(this.tint(F.toothRot), alpha);
-      g.fillRect(tx - 1.2, ty - 0.2, 2.4, 0.8);
-      if (hash(slot, 13) < 0.4) {
-        g.fillStyle(this.tint(F.blood), alpha);
-        g.fillCircle(tx + lean, ty + len, 0.6);
-      }
-    }
-  }
-
-  protected drawExtras(g: G, x: number, y: number, _a: number, alpha: number): void {
-    if (this.pincer > 0.02 && Math.sin(this.facing) <= 0) this.drawPincer(g, x, y, alpha);
-    if (this.stab) drawPincerStab(g, this.tint, x + Math.cos(this.stab.ang) * 14, y - 18 + Math.sin(this.stab.ang) * 10, this.stab.ang, 150, this.stab.k);
-  }
-
-  /** The pincer: three chitin plates arching up out of the back and hooking forward over the head. */
-  private drawPincer(g: G, x: number, y: number, alpha: number): void {
-    if (this.stab) return;
-    const k = easeOut(this.pincer);
-    const back = this.facing + Math.PI;
-    const bx = x + Math.cos(back) * 12;
-    const by = y + Math.sin(back) * 8 - 4;
-    const pts: Array<[number, number]> = [];
-    for (let i = 0; i <= 4; i++) {
-      const u = i / 4;
-      const arch = Math.sin(Math.PI * u * 0.85) * 46 * k;
-      const fw = (u - 0.25) * 40 * k;
-      pts.push([bx + Math.cos(this.facing) * fw, by - arch + Math.sin(this.facing) * fw * 0.6 + Math.sin(this.t * 3 + u * 2) * 1.5]);
-    }
-    for (let i = 0; i < pts.length - 1; i++) {
-      const [x0, y0] = pts[i];
-      const [x1, y1] = pts[i + 1];
-      const wd = (6 - i * 1.1) * k;
-      g.lineStyle(wd * 2 + 2, this.tint(F.ink), alpha);
-      g.lineBetween(x0, y0, x1, y1);
-      g.lineStyle(wd * 2, this.tint(i % 2 ? F.chitin : F.shade), alpha);
-      g.lineBetween(x0, y0, x1, y1);
-      g.fillStyle(this.tint(F.chitinLit), alpha * 0.8);
-      g.fillCircle(x1, y1, wd * 0.55);
-    }
-    const [tx, ty] = pts[pts.length - 1];
-    const ang = this.facing + 0.5;
-    g.fillStyle(this.tint(F.chitin), alpha);
-    g.fillTriangle(tx - 4, ty, tx + 4, ty, tx + Math.cos(ang) * 16 * k, ty + Math.sin(ang) * 16 * k + 6);
-    g.lineStyle(1, this.tint(F.chitinLit), alpha);
-    g.lineBetween(tx, ty, tx + Math.cos(ang) * 16 * k, ty + Math.sin(ang) * 16 * k + 6);
-  }
+  protected drawExtras(_g: G, _x: number, _y: number, _a: number, _alpha: number): void { /* The mask is the face. */ }
 }
 
 // ── One-shot effects ─────────────────────────────────────────────────────
@@ -837,32 +695,22 @@ export class FearFx extends FxBase {
     super(scene, tint);
   }
 
-  /** The needle comes out: a spray of blood along the pull, and a tooth spinning out of them. */
-  rip(x: number, y: number, ang: number, toothX: number, toothY: number): void {
-    this.flashIn(x, y, 10, F.bloodHot, F.blood, AIR + 0.2);
-    const drops = Array.from({ length: 16 }, () => ({ a: ang + (Math.random() - 0.5) * 1.4, v: 50 + Math.random() * 120, r: 1.4 + Math.random() * 2.4 }));
-    this.anim(AIR, 520, (g, t) => {
+  /** The beam hits a body: a burst of violet sparks. */
+  beamHit(x: number, y: number, ang: number): void {
+    this.flashIn(x, y, 14, F.purpleHot, F.purple, AIR + 0.2);
+    const bits = Array.from({ length: 12 }, () => ({ a: ang + (Math.random() - 0.5) * 1.6, v: 50 + Math.random() * 110 }));
+    this.anim(AIR, 380, (g, t) => {
       const e = easeOut(t);
-      for (const d of drops) {
-        const px = x + Math.cos(d.a) * d.v * e;
-        const py = y + Math.sin(d.a) * d.v * e + 50 * t * t;
-        droplet(g, px, py, Math.atan2(Math.sin(d.a) * d.v * (1 - t) + 100 * t, Math.cos(d.a) * d.v * (1 - t)), d.r, 7 * (1 - t) + 2, this.tint(d.r > 2.8 ? F.bloodDeep : F.blood), 1 - t * t);
+      for (const b of bits) {
+        g.fillStyle(this.tint(F.purple), 1 - t);
+        g.fillCircle(x + Math.cos(b.a) * b.v * e, y + Math.sin(b.a) * b.v * e, 2.4 * (1 - t) + 0.6);
       }
-      // The tooth arcs out to where it will lie.
-      const tx = x + (toothX - x) * e;
-      const ty = y + (toothY - y) * e - Math.sin(Math.PI * t) * 30;
-      drawTooth(g, this.tint, tx, ty, t * 9, 0, 1 - Math.max(0, t - 0.85) / 0.15, 1);
     });
   }
 
-  /** A needle sinks in: a small puncture and a bead of blood. */
-  prick(x: number, y: number): void {
-    this.anim(AIR, 260, (g, t) => {
-      g.fillStyle(this.tint(F.blood), 1 - t);
-      g.fillCircle(x, y, 2 + 3 * t);
-      g.lineStyle(1, this.tint(F.white), 1 - t);
-      g.strokeCircle(x, y, 4 + 10 * t);
-    });
+  /** Uncloaking, for everyone to see. `power` 0..1 how much fear it gave. */
+  uncloak(x: number, y: number, power: number): void {
+    this.anim(AIR, 480, (g, t) => drawUncloak(g, this.tint, x, y, t, power));
   }
 
   /** The cage lands: rust and dust thrown out from its floor ring. */
@@ -879,72 +727,77 @@ export class FearFx extends FxBase {
     });
   }
 
-  /** The grenade bursts open: a ring of smoke rolling outward. */
-  smokePop(x: number, y: number): void {
-    this.anim(AIR, 600, (g, t) => {
-      const e = easeOut(t);
-      for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * TAU;
-        shadowBlob(g, x + Math.cos(a) * 50 * e, y + Math.sin(a) * 40 * e, 16 * (1 - t) + 6, 14 * (1 - t) + 5, i, t, 0.1, this.tint(F.smoke), 0.8 * (1 - t));
+  /** Red lightning, all at once, all round: forks to the rim, arcs along it, a hard flash. */
+  redLightning(x: number, y: number, r: number): void {
+    const seed = Math.random() * 1000;
+    const forks = Array.from({ length: 11 }, (_, i) => ({ a: (i / 11) * TAU + Math.random() * 0.4, l: r * (0.75 + Math.random() * 0.3) }));
+    this.flashIn(x, y, r * 0.6, F.redHot, F.red, AIR + 0.3);
+    this.anim(GROUND, 600, (g, t) => {
+      g.fillStyle(this.tint(F.redDeep), 0.35 * (1 - t));
+      g.fillCircle(x, y, r * (0.9 + 0.1 * t));
+      g.lineStyle(2, this.tint(F.ink), 0.6 * (1 - t));
+      g.strokeCircle(x, y, r);
+    });
+    this.anim(AIR, 520, (g, t) => {
+      const flick = Math.floor(t * 14);
+      const a = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3;
+      for (const [i, f] of forks.entries()) {
+        const ex = x + Math.cos(f.a) * f.l;
+        const ey = y + Math.sin(f.a) * f.l;
+        bolt(g, x, y, ex, ey, seed + i * 13 + flick, 14, 5, this.tint(F.red), 0.35 * a);
+        bolt(g, x, y, ex, ey, seed + i * 13 + flick, 14, 2, this.tint(F.redHot), a);
+        // A branch off each fork.
+        const mx = x + Math.cos(f.a) * f.l * 0.55;
+        const my = y + Math.sin(f.a) * f.l * 0.55;
+        const ba = f.a + (hash(seed, i) - 0.5) * 1.4;
+        bolt(g, mx, my, mx + Math.cos(ba) * f.l * 0.4, my + Math.sin(ba) * f.l * 0.4, seed + i * 7 + flick, 6, 1.3, this.tint(F.red), 0.8 * a);
       }
-    });
-  }
-
-  /** A jumpscare out of the dark: black hands lunge out around you and snap back. */
-  scare(x: number, y: number, r: number): void {
-    const n = 12;
-    this.anim(AIR, 480, (g, t) => {
-      const out = t < 0.35 ? easeOut(t / 0.35) : 1 - easeIn((t - 0.35) / 0.65);
-      for (let i = 0; i < n; i++) {
-        const a = (i / n) * TAU + 0.2;
-        const len = r * out * (0.8 + 0.2 * Math.sin(i * 3));
-        g.lineStyle(9 * (1 - t * 0.5), this.tint(F.ink), 0.9);
-        g.lineBetween(x + Math.cos(a) * 18, y + Math.sin(a) * 18, x + Math.cos(a) * len, y + Math.sin(a) * len);
-        g.fillStyle(this.tint(F.ink), 0.95);
-        g.fillCircle(x + Math.cos(a) * len, y + Math.sin(a) * len, 8 * (1 - t * 0.4));
+      // Arcs crawling round the rim.
+      for (let i = 0; i < 5; i++) {
+        const a0 = hash(seed + flick, i) * TAU;
+        const a1 = a0 + 0.5 + hash(seed + flick, i + 9) * 0.6;
+        bolt(g, x + Math.cos(a0) * r, y + Math.sin(a0) * r, x + Math.cos(a1) * r, y + Math.sin(a1) * r, seed + i + flick, 8, 1.6, this.tint(F.red), 0.9 * a);
       }
-      g.lineStyle(3, this.tint(F.eye), 0.7 * (1 - t));
-      g.strokeCircle(x, y, r * out);
+      g.fillStyle(this.tint(F.redHot), 0.8 * (1 - t));
+      g.fillCircle(x, y, 10 * (1 - t) + 3);
     });
   }
 
-  /** A pincer wound opening. */
-  stabHit(x: number, y: number, ang: number): void {
-    this.flashIn(x, y, 12, F.white, F.blood, AIR + 0.2);
-    const drops = Array.from({ length: 12 }, () => ({ a: ang + (Math.random() - 0.5) * 1.1, v: 40 + Math.random() * 90, r: 1.5 + Math.random() * 2 }));
-    this.anim(AIR, 420, (g, t) => {
-      const e = easeOut(t);
-      for (const d of drops) {
-        droplet(g, x + Math.cos(d.a) * d.v * e, y + Math.sin(d.a) * d.v * e + 40 * t * t, d.a, d.r, 6 * (1 - t) + 2, this.tint(F.blood), 1 - t * t);
+  /** A panicking body casts: a jolt of red through them. */
+  panicJolt(x: number, y: number, r: number): void {
+    const seed = Math.random() * 100;
+    this.anim(AIR, 320, (g, t) => {
+      for (let i = 0; i < 5; i++) {
+        const a = hash(seed, i) * TAU;
+        bolt(g, x, y, x + Math.cos(a) * r * 1.8, y + Math.sin(a) * r * 1.8, seed + i + Math.floor(t * 10), 7, 2, this.tint(F.red), 1 - t);
       }
+      drawHeart(g, this.tint, x, y - r - 12 - 10 * t, 6, 1 - t, 1 - t);
     });
   }
 
-  /** A ghost tears itself out of a wound and finds its feet. */
-  shadeRise(x: number, y: number, r: number): void {
-    this.anim(AIR, 500, (g, t) => {
-      shadowBlob(g, x, y - (1 - t) * 10, r * (0.4 + 0.6 * easeOut(t)), r * (0.4 + 0.6 * easeOut(t)), 3, t, 0.2, this.tint(F.ink), 0.8 * (1 - t));
-    });
-  }
-
-  /** The fear spent: a heart cracks and its pieces drop. */
+  /** The fear spent: a heart cracks and its halves drop. */
   fearCrack(x: number, y: number, amount: number): void {
     const m = clamp01(amount / 40);
     this.anim(AIR, 520, (g, t) => {
       const e = easeOut(t);
-      drawHeart(g, this.tint, x - 5 * e, y - 6 + 18 * t * t, 5 + 4 * m, 0, 1 - t, 1);
-      drawHeart(g, this.tint, x + 5 * e, y - 6 + 22 * t * t, 5 + 4 * m, 0, 1 - t, 1);
+      drawHeart(g, this.tint, x - 5 * e, y - 6 + 18 * t * t, 5 + 4 * m, 0, 1 - t);
+      drawHeart(g, this.tint, x + 5 * e, y - 6 + 22 * t * t, 5 + 4 * m, 0, 1 - t);
+      g.lineStyle(1.5, this.tint(F.ink), 1 - t);
+      g.lineBetween(x - 1, y - 12, x + 1, y + 2);
     });
   }
 
-  /** A tooth goes in your mouth: a glint. */
-  toothIn(x: number, y: number): void {
-    this.anim(AIR, 360, (g, t) => {
-      g.lineStyle(2 * (1 - t), this.tint(F.white), 1 - t);
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * TAU + t;
-        g.lineBetween(x + Math.cos(a) * 4, y + Math.sin(a) * 4, x + Math.cos(a) * (8 + 12 * t), y + Math.sin(a) * (8 + 12 * t));
+  /** Running at full fear: a burst of sweat-white streaks behind them. */
+  bolting(x: number, y: number, ang: number): void {
+    this.anim(AIR, 420, (g, t) => {
+      for (let i = 0; i < 6; i++) {
+        const a = ang + Math.PI + (i - 2.5) * 0.22;
+        const d0 = 14 + 30 * t;
+        g.lineStyle(2 * (1 - t), this.tint(F.white), 0.8 * (1 - t));
+        g.lineBetween(x + Math.cos(a) * d0, y + Math.sin(a) * d0, x + Math.cos(a) * (d0 + 14), y + Math.sin(a) * (d0 + 14));
       }
     });
   }
 }
+
+export { droplet };

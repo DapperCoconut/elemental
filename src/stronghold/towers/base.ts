@@ -389,55 +389,55 @@ export const BASE_TOWERS: Record<string, TowerDef> = {
   },
   shadow: {
     cost: 115, range: 180, role: 'trap', body: { kind: 'ground' },
-    blurb: 'Trapper. Fills the road with caltrops and snap traps that sap hope.',
-    signature: { name: 'Hopelessness', desc: 'Its caltrops Weaken: the husk takes 15% more from every tower.' },
+    blurb: 'Trapper. Hides traps on the road and fills every husk that steps in with shadow.',
+    signature: { name: 'Shadow Bar', desc: 'Its traps fill husks with shadow: they take 15% more from every tower.' },
     traits: {},
     attacks: {
-      caltrops: ab(6, 1600, { kind: 'trap', count: 3, hits: 2, ms: 12000, color: 0x552277, look: 'spike' }, 'Scatters shadow caltrops on the road.', { name: 'Caltrops', rider: { weaken: { mult: 1.15, ms: 3000 } } }),
+      caltrops: ab(6, 1600, { kind: 'trap', count: 3, hits: 2, ms: 12000, color: 0x552277, look: 'spike' }, 'Hides venom traps on the road.', { name: 'Venom Trap', rider: { weaken: { mult: 1.15, ms: 3000 } } }),
     },
     paths: [
       path('Snares', 'Traps that hold', [
-        up('Crippling Spikes', 100, 'Caltrops slow husks to 70% for 3s.', 'spikes', { mods: { caltrops: { rider: { slow: { mult: 0.7, ms: 3000 } } } } }),
+        up('Venom Barbs', 100, 'Venom traps slow husks to 70% for 3s.', 'spikes', { mods: { caltrops: { rider: { slow: { mult: 0.7, ms: 3000 } } } } }),
         up('Snap Trap', 260, 'Adds a snap trap: the first husk in is stunned 1.2s.', 'runes', {
           add: { snap: ab(45, 5000, { kind: 'trap', count: 1, hits: 1, ms: 15000, color: 0x8844bb, look: 'rune' }, 'The first husk in is stunned.', { name: 'Snap Trap', rider: { stun: 1200 }, gesture: 'r' }) },
         }),
         up('Bear Traps', 900, 'Snap traps come in pairs, hit ×3 and bite 5% of current health.', 'spikes', {
           mods: { snap: { countAdd: 1, damageMult: 3, rider: { pct: 0.05 } } },
         }),
-        up('Minefield', 2600, 'Six caltrops a toss, each ×3.', 'chains', { mods: { caltrops: { countAdd: 3, damageMult: 3 } } }),
-        up('Labyrinth', 7500, 'Everything ×3; snaps hold 2.5s; caltrops last two more steps.', { kind: 'skull', color: 0x8844bb }, {
+        up('Plume Field', 2600, 'Six venom traps a toss, each ×3.', 'chains', { mods: { caltrops: { countAdd: 3, damageMult: 3 } } }),
+        up('Labyrinth', 7500, 'Everything ×3; snaps hold 2.5s; venom traps last two more steps.', { kind: 'skull', color: 0x8844bb }, {
           mods: { '*': { damageMult: 3 }, snap: { rider: { stun: 2500 } }, caltrops: { pierceAdd: 2 } },
         }),
       ]),
-      path('Void', 'Tentacles and the black hole', [
-        up('Tentacle', 160, 'A tentacle holds a husk for 3s, squeezing and slowing it.', 'chains', {
-          add: { tentacle: ab(14, 3000, { kind: 'beam', color: 0x331144, width: 9, ms: 3000 }, 'A tentacle holds and squeezes.', { name: 'Tentacle', rider: { slow: { mult: 0.5, ms: 600 }, weaken: { mult: 1.15, ms: 3000 } }, gesture: 'e' }) },
+      path('Void', 'The claw, the bomb and the dark', [
+        up('Abyss Claw', 160, 'A shadow hand holds a husk for 3s, squeezing and slowing it.', 'chains', {
+          add: { tentacle: ab(14, 3000, { kind: 'beam', color: 0x331144, width: 9, ms: 3000 }, 'A shadow hand holds and squeezes.', { name: 'Abyss Claw', rider: { slow: { mult: 0.5, ms: 600 }, weaken: { mult: 1.15, ms: 3000 } }, gesture: 'e' }) },
         }),
-        up('Consume', 380, 'Tentacles squeeze twice as hard and tighten the longer they hold.', 'chains', {
+        up('Iron Grip', 380, 'The claw squeezes twice as hard and tightens the longer it holds.', 'chains', {
           mods: { tentacle: { damageMult: 2, fx: { ramp: 0.5 } } },
         }),
-        up('Black Hole', 1300, 'ABILITY — Black Hole: drags the pack backward and slows it for 5s.', { kind: 'moon', color: 0x6622aa }, {
-          active: { name: 'Black Hole', desc: 'A 140px black hole drags husks back up the road for 5s.', cooldown: 30000, cast: ab(40, 0, { kind: 'zone', radius: 140, ms: 5000, color: 0x110022, shape: 'rune', pull: 110 }, 'A black hole.', { rider: { slow: { mult: 0.25, ms: 600 } } }) },
+        up('We Die in the Dark', 1300, 'ABILITY — We Die in the Dark: a field of cloud and mines that drags the pack backward and slows it for 5s.', { kind: 'moon', color: 0x6622aa }, {
+          active: { name: 'We Die in the Dark', desc: 'A 140px field of purple cloud drags husks back up the road for 5s.', cooldown: 30000, cast: ab(40, 0, { kind: 'zone', radius: 140, ms: 5000, color: 0x110022, shape: 'rune', pull: 110 }, 'The floor goes dark.', { rider: { slow: { mult: 0.25, ms: 600 } } }) },
         }),
-        up('Watchers', 3000, 'Spiked tentacles erupt along the road, making husks bleed. Tentacle ×2.', 'eye', {
-          add: { spikes: ab(60, 4000, { kind: 'line', length: 220, width: 40, color: 0x220033 }, 'A wall of spiked tentacles.', { name: 'Tentacle Wall', rider: { bleed: 3000 }, gesture: 'f' }) },
+        up('Dark Lanterns', 3000, 'Black-light lanterns burn along the road, making husks bleed. Claw ×2.', 'eye', {
+          add: { spikes: ab(60, 4000, { kind: 'line', length: 220, width: 40, color: 0x220033 }, 'A row of dark lanterns.', { name: 'Dark Lantern', rider: { bleed: 3000 }, gesture: 'f' }) },
           mods: { tentacle: { damageMult: 2 } },
         }),
-        up('Singularity', 9000, 'ABILITY — Event Horizon: 500 to every husk on the map, 25% banished to the breach.', { kind: 'moon', color: 0x220033 }, {
-          active: { name: 'Event Horizon', desc: 'Every husk on the map takes 500 and is weakened; one in four is banished to its breach.', cooldown: 55000, global: true, cast: ab(500, 0, { kind: 'field', color: 0x330055 }, 'The void opens.', { rider: { banish: 0.25, weaken: { mult: 1.3, ms: 6000 } } }) },
+        up('Living Shadows', 9000, 'ABILITY — Living Shadows: 500 to every husk on the map, 25% banished to the breach.', { kind: 'moon', color: 0x220033 }, {
+          active: { name: 'Living Shadows', desc: 'Every husk\'s shadow wakes: each takes 500 and is weakened; one in four is dragged back to its breach.', cooldown: 55000, global: true, cast: ab(500, 0, { kind: 'field', color: 0x330055 }, 'Their shadows wake.', { rider: { banish: 0.25, weaken: { mult: 1.3, ms: 6000 } } }) },
         }),
       ]),
       path('Despair', 'Curse the pack for everyone', [
-        up('Gloom Sight', 120, 'Sees hidden husks.', 'eye', { traits: { detect: true } }),
-        up('Despair', 300, 'Everything it touches is weakened ×1.3 for 4s.', 'runes', { mods: { '*': { rider: { weaken: { mult: 1.3, ms: 4000 } } } } }),
-        up('Shade Bolts', 1100, 'Fires seeking shade bolts that leave husks brittle (+5 per hit).', 'motes', {
-          add: { shade: ab(30, 700, { kind: 'bolt', color: 0x8844bb, speed: 480, homing: true }, 'Seeking shade bolts.', { name: 'Shade Bolt', rider: { brittle: { add: 5, ms: 3000 } } }) },
+        up('Night Sight', 120, 'Sees hidden husks.', 'eye', { traits: { detect: true } }),
+        up('Blight', 300, 'Everything it touches is weakened ×1.3 for 4s.', 'runes', { mods: { '*': { rider: { weaken: { mult: 1.3, ms: 4000 } } } } }),
+        up('Blight Bombs', 1100, 'Fires seeking blight bombs that leave husks brittle (+5 per hit).', 'motes', {
+          add: { shade: ab(30, 700, { kind: 'bolt', color: 0x8844bb, speed: 480, homing: true }, 'Seeking blight bombs.', { name: 'Blight Bomb', rider: { brittle: { add: 5, ms: 3000 } } }) },
         }),
-        up('Dread', 3200, 'Towers within 160px hit 15% harder. Shade bolts ×2.', 'cape', {
+        up('Dread', 3200, 'Towers within 160px hit 15% harder. Blight bombs ×2.', 'cape', {
           traits: { aura: { radius: 160, damage: 1.15, label: 'Dread', color: 0x8844bb } },
           mods: { shade: { damageMult: 2 } },
         }),
-        up('Eclipse', 9200, 'Shade bolts ×3 in bursts of two; weaken ×1.5. Hidden husks take double.', { kind: 'moon', color: 0x8844bb }, {
+        up('Shadow Sickness', 9200, 'Blight bombs ×3 in bursts of two; weaken ×1.5. Hidden husks take double.', { kind: 'moon', color: 0x8844bb }, {
           traits: { vsHidden: 2 },
           mods: { shade: { damageMult: 3, fx: { salvo: 2 } }, '*': { rider: { weaken: { mult: 1.5, ms: 4000 } } } },
         }),
@@ -458,20 +458,20 @@ export const BASE_TOWERS: Record<string, TowerDef> = {
           add: { chill: ab(2, 400, { kind: 'aura', radius: 100, color: 0xcceeff, look: 'frost' }, 'A chill that frosts and slows.', { name: 'Chill Aura', rider: { frost: 1, chance: 0.4 } }) },
         }),
         up('Permafrost', 300, 'The chill spreads 30% wider and frosts every tick.', 'crystals', { mods: { chill: { areaMult: 1.3, rider: { frost: 1, chance: 1 } } } }),
-        up('Block Up', 1000, 'Every 6s, everything around the tower freezes solid for 1.5s.', 'crystals', {
-          add: { blockup: ab(10, 6000, { kind: 'nova', radius: 110, color: 0xaaddff }, 'Freezes everything near solid.', { name: 'Block Up', rider: { freeze: 1500 }, gesture: 'r' }) },
+        up('Frozen Solid', 1000, 'Every 6s, everything around the tower freezes solid for 1.5s.', 'crystals', {
+          add: { blockup: ab(10, 6000, { kind: 'nova', radius: 110, color: 0xaaddff }, 'Freezes everything near solid.', { name: 'Frozen Solid', rider: { freeze: 1500 }, gesture: 'q' }) },
         }),
-        up('Ice Age', 2800, 'Frozen husks turn brittle (+6 per hit); Block Up comes 30% sooner and holds 2.2s.', 'crystals', {
+        up('Ice Age', 2800, 'Frozen husks turn brittle (+6 per hit); Frozen Solid comes 30% sooner and holds 2.2s.', 'crystals', {
           mods: { '*': { rider: { brittle: { add: 6, ms: 2500 } } }, blockup: { cooldownMult: 0.7, rider: { freeze: 2200 } } },
         }),
-        up('Absolute Zero', 8000, 'The chill grows 50% and slows to 40%; Block Up holds 3s; slowed husks take double.', { kind: 'halo', color: 0xe6f7ff }, {
+        up('Absolute Zero', 8000, 'The chill grows 50% and slows to 40%; Frozen Solid holds 3s; slowed husks take double.', { kind: 'halo', color: 0xe6f7ff }, {
           traits: { bully: 2 },
           mods: { chill: { areaMult: 1.5, rider: { slow: { mult: 0.4, ms: 800 } } }, blockup: { areaMult: 1.5, rider: { freeze: 3000 } } },
         }),
       ]),
       path('Curling', 'Stones up the road, blizzards on call', [
-        up('Skate', 150, 'A curling stone slides up the road through six husks, frosting them.', 'orbit', {
-          add: { stone: ab(22, 7000, { kind: 'minion', hits: 6, speed: 160, ms: 7000, color: 0x88ccff, look: 'curling' }, 'A curling stone slides up the road.', { name: 'Skate', rider: { frost: 2 }, gesture: 'f' }) },
+        up('Piton', 150, 'A piton-tied curling stone slides up the road through six husks, frosting them.', 'orbit', {
+          add: { stone: ab(22, 7000, { kind: 'minion', hits: 6, speed: 160, ms: 7000, color: 0x88ccff, look: 'curling' }, 'A curling stone slides up the road.', { name: 'Piton', rider: { frost: 2 }, gesture: 'f' }) },
         }),
         up('Heavy Stone', 350, 'Stones hit twice as hard and plough through four more.', 'orbit', { mods: { stone: { damageMult: 2, pierceAdd: 4 } } }),
         up('Blizzard', 1200, 'ABILITY — Blizzard: every husk on the map takes 80, freezes 2.5s and frosts.', 'antenna', {

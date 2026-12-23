@@ -265,7 +265,7 @@ const table: ItemScriptFactory = (ctx) => {
 
 export const GEODE_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_LOUPE, name: 'Jeweller\'s Loupe', emoji: '🔍', kind: 'charm', price: 340, isle: ISLE,
+    id: CHARM_LOUPE, name: 'Jeweller\'s Loupe', emoji: '🔍', kind: 'item', price: 340, isle: ISLE,
     flavor: 'A ten-power loupe in a horn barrel, polished by a thumb for sixty years. It finds what is wrong with anything.',
     script: CHARM_LOUPE,
     scriptText: [
@@ -274,7 +274,7 @@ export const GEODE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_PRISM, name: 'Pocket Prism', emoji: '🔺', kind: 'charm', price: 480, isle: ISLE,
+    id: CHARM_PRISM, name: 'Pocket Prism', emoji: '🔺', kind: 'item', price: 480, isle: ISLE,
     flavor: 'A thumb-long prism off a lapidary\'s offcut tray. Hold it up to the crack at noon and the floor goes rainbow.',
     script: CHARM_PRISM,
     scriptText: [
@@ -283,7 +283,7 @@ export const GEODE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_FORK, name: 'Tuner\'s Fork', emoji: '🎼', kind: 'charm', price: 640, isle: ISLE,
+    id: CHARM_FORK, name: 'Tuner\'s Fork', emoji: '🎼', kind: 'item', price: 640, isle: ISLE,
     flavor: 'A brass fork tuned to the Chime Garden\'s lowest rod. Strike it on your knee and the teeth ache.',
     effect: { damageTakenMult: 0.97 },
     script: CHARM_FORK,
@@ -293,7 +293,7 @@ export const GEODE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_ANKLET, name: 'Piezo Anklet', emoji: '⚡', kind: 'charm', price: 860, isle: ISLE,
+    id: CHARM_ANKLET, name: 'Piezo Anklet', emoji: '⚡', kind: 'item', price: 860, isle: ISLE,
     flavor: 'A ring of watermelon tourmaline on a copper band. The plate-stampers wear them on long shifts. They tingle.',
     effect: { speedMult: 1.03 },
     script: CHARM_ANKLET,

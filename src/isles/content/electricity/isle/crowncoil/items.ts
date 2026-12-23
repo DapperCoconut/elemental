@@ -185,13 +185,13 @@ export const CROWNCOIL_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-crowncoil-crank', name: 'Overseer\'s Crank', emoji: '⚙️', kind: 'charm', isle: 'electricity', sell: 220,
+    id: 'charm-crowncoil-crank', name: 'Overseer\'s Crank', emoji: '⚙️', kind: 'item', isle: 'electricity', sell: 220,
     flavor: 'Worn bright by forty years of somebody else\'s hands. It still wants turning.',
     script: 'charm-crowncoil-crank', effect: { speedMult: 1.03 },
     scriptText: ['Every 450px walked stores a turn (max 3). Your next hit spends them all: +6 damage per turn.'],
   },
   {
-    id: 'charm-crowncoil-leyden', name: 'Pocket Leyden Jar', emoji: '🫙', kind: 'charm', isle: 'electricity', sell: 240,
+    id: 'charm-crowncoil-leyden', name: 'Pocket Leyden Jar', emoji: '🫙', kind: 'item', isle: 'electricity', sell: 240,
     flavor: 'A jar the size of a lamp-glass off the Capacitrix\'s bench. It is never quite empty.',
     script: 'charm-crowncoil-leyden',
     scriptText: ['Damage you take charges it. At 30 it discharges into the foe for 18 — at once if within 320px, else when they near.'],

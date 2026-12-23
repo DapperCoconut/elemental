@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { PreviewScript, PreviewCtx } from '../../../ui/AbilityPreview';
 import { OIL_PUDDLE_RADIUS, OIL_PUDDLE_MS } from '../../../elements/kits/OilKit';
-import { OilFx, OIL, OilAvatar, DroneArrayLattice, laserGun, laserGunMuzzle } from '../../../elements/kits/OilVisuals';
+import { OilFx, OIL, OilAvatar, laserGun, laserGunMuzzle } from '../../../elements/kits/OilVisuals';
 
 /**
  * Oil's showcases.
@@ -9,7 +9,7 @@ import { OilFx, OIL, OilAvatar, DroneArrayLattice, laserGun, laserGunMuzzle } fr
  * Oil throws almost nothing — its damage arrives as drone beams, rolling drums and a
  * locomotive, all of which are Graphics the kit repaints rather than sprites it launches. So
  * these scripts lean on `OilFx`'s static draw helpers (`drawDrone`, `drawBarrel`, `drawPuddle`,
- * `drawGenerator`, `drawTurret`, `drawTrainCar`, `drawCoal`), which is the same art the arena
+ * `drawShredder`, `drawScrap`, `drawTurret`, `drawTrainCar`, `drawConvoyCar`), which is the same art the arena
  * paints, driven from the same numbers.
  */
 
@@ -46,20 +46,21 @@ function swarm(ctx: PreviewCtx, o: { count: number; max?: number; shots?: number
 /** A live oil puddle, repainted the way `updateOilPuddles` repaints the real ones. */
 function puddle(
   ctx: PreviewCtx, o: { x: number; y: number; born: number; life?: number; ignited?: boolean },
-): { ignite: () => void } {
+): { ignite: () => void; drink: () => void } {
   const g = ctx.adopt(ctx.scene.add.graphics().setDepth(2));
   const seed = (o.x * 0.31 + o.y * 0.17) % 10;
   const life = o.life ?? OIL_PUDDLE_MS;
   let lit = !!o.ignited;
+  let gone = false;
   ctx.onFrame((_dt, elapsed) => {
     const age = elapsed - o.born;
     g.clear();
-    if (age < 0 || age > life) return;
+    if (gone || age < 0 || age > life) return;
     const left = life - age;
     OilFx.drawPuddle(g, ctx.tint, o.x, o.y, OIL_PUDDLE_RADIUS, elapsed / 1000,
       left < 600 ? left / 600 : 1, seed, lit);
   });
-  return { ignite: () => { lit = true; } };
+  return { ignite: () => { lit = true; }, drink: () => { gone = true; } };
 }
 
 /**
@@ -101,6 +102,36 @@ function armGun(ctx: PreviewCtx, fx: OilFx, av: OilAvatar, windows: [number, num
     g.clear();
     laserGun(g, ctx.tint, hand.x, hand.y, ctx.aim, heat, ventUntil > 0, kick, e / 1000, 1);
   });
+}
+
+/** The rake on a four-leg loop, the way the kit drives it; returns the head for scripts to read. */
+function trainLoop(
+  ctx: PreviewCtx, draw: (g: Phaser.GameObjects.Graphics, cars: { x: number; y: number; a: number }[], e: number) => void,
+): { x: number; y: number } {
+  const hist: { x: number; y: number }[] = [];
+  const g = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
+  const head = { x: ctx.cx - 60, y: ctx.cy - 40, dx: 1, dy: 0 };
+  ctx.onFrame((dt, elapsed) => {
+    const leg = Math.floor(elapsed / 1100) % 4;
+    head.dx = leg === 0 ? 1 : leg === 2 ? -1 : 0;
+    head.dy = leg === 1 ? 1 : leg === 3 ? -1 : 0;
+    head.x += head.dx * 200 * (dt / 1000);
+    head.y += head.dy * 200 * (dt / 1000);
+    hist.unshift({ x: head.x, y: head.y });
+    if (hist.length > 300) hist.length = 300;
+    ctx.moveCaster(head.x, head.y, { alpha: elapsed < 200 ? 1 : 0 });
+    const n = Math.min(6, Math.floor(hist.length / 12));
+    const cars: { x: number; y: number; a: number }[] = [];
+    for (let i = 0; i < n; i++) {
+      const h = hist[Math.min((i + 1) * 12, hist.length - 1)];
+      const ahead = i === 0 ? head : hist[Math.min(i * 12, hist.length - 1)];
+      cars.push({ x: h.x, y: h.y, a: Math.atan2(ahead.y - h.y, ahead.x - h.x) });
+    }
+    g.clear();
+    draw(g, cars, elapsed);
+    OilFx.drawTrainCar(g, ctx.tint, head.x, head.y, Math.atan2(head.dy, head.dx), elapsed / 1000, true, false, 0);
+  });
+  return head;
 }
 
 // ══ ABILITIES ═════════════════════════════════════════════════════════
@@ -362,181 +393,158 @@ export const droneDestroyUpgraded: PreviewScript = {
 export const shieldGen: PreviewScript = {
   duration: 6000,
   scale: 0.9,
-  caption: 'F — a 150px dome for 5s: every enemy round deleted, 8 damage where it comes apart',
+  caption: 'F — a wood chipper for 5s: shots shredded, 50% a puddle, 25% scrap for an instant drone',
   run(ctx) {
-    const { fx, av } = stage(ctx, { noDummy: true });
-    const gx = ctx.cx + 110, gy = ctx.cy;
-    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(3));
-    let placedAt = -1;
-    ctx.onFrame((_dt, elapsed) => {
+    const { fx, av } = stage(ctx);
+    const sx = ctx.cx + 90, sy = ctx.cy;
+    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(4));
+    const scrapG = ctx.adopt(ctx.scene.add.graphics().setDepth(3));
+    let thrownAt = -1, chew = 0, jolt = 0;
+    let scrap: { x: number; y: number } | null = null;
+    ctx.onFrame((dt, e) => {
       g.clear();
-      if (placedAt < 0) return;
-      // The lens dims across the whole window, so the time left is readable off the plinth.
-      const ratio = Phaser.Math.Clamp(1 - (elapsed - placedAt) / 5000, 0, 1);
-      OilFx.drawGenerator(g, ctx.tint, gx, gy, elapsed / 1000, ratio > 0, 0, ratio, 150);
+      scrapG.clear();
+      if (scrap) OilFx.drawScrap(scrapG, ctx.tint, scrap.x, scrap.y, 2.3, e / 1000, 1);
+      if (thrownAt < 0) return;
+      const k = Math.min(1, (e - thrownAt) / 300);
+      chew += dt / 1000 * 9;
+      jolt = Math.max(0, jolt - dt / 200);
+      const x = ctx.cx + (sx - ctx.cx) * k;
+      OilFx.drawShredder(g, ctx.tint, x, sy, 0, chew, false, jolt, e > 5600 ? Math.max(0, (6000 - e) / 400) : 1, k < 1 ? Math.sin(k * Math.PI) * 18 : 0);
     });
-    ctx.at(300, () => {
-      av.play('slam', ctx.aim);
-      placedAt = 300;
-      fx.ring(gx, gy, 4, 40, OIL.chrome, 300, 4, 4);
-      fx.sparks(gx, gy, 10, { speed: 170, life: 340, depth: 9 });
-      fx.ring(gx, gy, 20, 150, OIL.teal, 480, 3, 4);
-    });
-    // Rounds arriving and being taken apart inside the field.
-    [1000, 1900, 2800, 3700].forEach((at, i) => ctx.at(at, () => {
-      const ix = gx + 90 - i * 14, iy = gy + (i % 2 ? 30 : -30);
-      fx.beam(gx, gy, ix, iy, { width: 3, color: OIL.teal, duration: 200, impact: 12, depth: 9 });
-      fx.ring(ix, iy, 3, 30, OIL.teal, 280, 3, 9);
-      fx.shrapnel(ix, iy, 4, 26, 9);
-      const t = ctx.adopt(ctx.scene.add.text(ix, iy - 24, '8', {
-        fontSize: '11px', fontFamily: 'Arial Black', color: '#2fd6c0',
-      }).setOrigin(0.5).setDepth(12));
-      ctx.scene.tweens.add({ targets: t, y: t.y - 16, alpha: 0, duration: 900 });
+    ctx.at(200, () => { av.play('sweep', ctx.aim); thrownAt = 200; });
+    // Enemy rounds coming back at you, chewed up in the mouth.
+    [1100, 1900, 2700, 3500].forEach((at, i) => ctx.at(at, () => {
+      jolt = 1;
+      fx.shrapnel(sx + 30, sy + (i % 2 ? 8 : -8), 4, 22, 9);
+      fx.sparks(sx + 30, sy, 5, { speed: 160, life: 260, depth: 9 });
+      fx.spatter(sx - 52, sy, 4, { angle: Math.PI, spread: 0.6, speed: 140, size: 2.6, life: 380, depth: 5 });
+      if (i === 0 || i === 2) puddle(ctx, { x: sx - 58, y: sy + (i ? 26 : -22), born: at, life: 4000 });
+      if (i === 1) scrap = { x: sx - 60, y: sy + 40 };
     }));
-    // And the discharge at 5s — the field simply stops.
-    ctx.at(5300, () => {
-      fx.smoke(gx, gy, 2, 10, 3);
-      fx.sparks(gx, gy, 5, { speed: 70, life: 400, depth: 9 });
+    // Walking over the scrap: a drone is built on the spot.
+    ctx.at(4300, () => {
+      if (!scrap) return;
+      ctx.moveCaster(scrap.x, scrap.y);
+      fx.sparks(scrap.x, scrap.y, 7, { speed: 110, life: 320, depth: 9 });
+      fx.ring(scrap.x, scrap.y, 3, 24, OIL.gold, 300, 2.5, 8);
+      scrap = null;
+      swarm(ctx, { count: 1 });
     });
   },
 };
 
 export const shieldGenUpgraded: PreviewScript = {
-  duration: 5600,
-  scale: 0.9,
-  caption: 'Shield Boost — the plinth grimes up with the scrap of every second kill (window stays 5s)',
+  duration: 6000,
+  scale: 0.85,
+  caption: 'Runaway Shredder — shoot it with a drone laser: it drives at them for 5s, +3s per puddle',
   run(ctx) {
-    const { fx } = stage(ctx, { noDummy: true });
-    const gx = ctx.cx + 110, gy = ctx.cy;
-    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(3));
-    let scrap = 0;
-    ctx.onFrame((_dt, elapsed) => {
+    const { fx } = stage(ctx);
+    const drones = swarm(ctx, { count: 2 });
+    const sh = { x: ctx.cx + 40, y: ctx.cy + 70, a: 0, driving: false, chew: 0, jolt: 0 };
+    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(4));
+    const fuel = puddle(ctx, { x: ctx.cx + 110, y: ctx.cy + 40, born: 0 });
+    let drank = false;
+    ctx.onFrame((dt, e) => {
+      const s = dt / 1000;
+      sh.jolt = Math.max(0, sh.jolt - s * 5);
+      sh.chew += s * (sh.driving ? 22 : 9);
+      if (sh.driving) {
+        const want = Math.atan2(ctx.ty - sh.y, ctx.tx - sh.x);
+        sh.a += Phaser.Math.Angle.Wrap(want - sh.a) * Math.min(1, s * 3.2);
+        if (Phaser.Math.Distance.Between(sh.x, sh.y, ctx.tx, ctx.ty) > 34) {
+          sh.x += Math.cos(sh.a) * 150 * s;
+          sh.y += Math.sin(sh.a) * 150 * s;
+        } else if (e % 300 < dt) { fx.shrapnel(ctx.tx, ctx.ty, 3, 18, 9); sh.jolt = 1; }
+        if (!drank && Phaser.Math.Distance.Between(sh.x, sh.y, ctx.cx + 110, ctx.cy + 40) < 36) {
+          drank = true; fuel.drink();
+          fx.spatter(sh.x, sh.y, 6, { speed: 110, size: 3, life: 380, depth: 5 });
+        }
+      }
       g.clear();
-      const ratio = Phaser.Math.Clamp(1 - (elapsed - 300) / 5000, 0, 1);
-      if (elapsed < 300) return;
-      OilFx.drawGenerator(g, ctx.tint, gx, gy, elapsed / 1000, ratio > 0, scrap, ratio, 150);
+      OilFx.drawShredder(g, ctx.tint, sh.x, sh.y, sh.a, sh.chew, sh.driving, sh.jolt, 1, 0);
     });
-    ctx.at(300, () => fx.ring(gx, gy, 20, 150, OIL.teal, 480, 3, 4));
-    // Ten interceptions, a scrap every second one, up to the 10-scrap grime cap.
-    for (let i = 0; i < 10; i++) {
-      ctx.at(700 + i * 420, () => {
-        const ix = gx + 100 - i * 6, iy = gy + Math.sin(i) * 40;
-        fx.beam(gx, gy, ix, iy, { width: 3, color: OIL.teal, duration: 200, impact: 12, depth: 9 });
-        fx.shrapnel(ix, iy, 4, 26, 9);
-        if (i % 2 === 1) scrap += 1;
-      });
-    }
+    ctx.at(700, () => {
+      const d = drones[0];
+      fx.beam(d.g.x, d.g.y, sh.x, sh.y, { width: 2.6, duration: 200, impact: 9, depth: 8 });
+      fx.ring(sh.x, sh.y, 8, 60, OIL.flame, 360, 4, 5);
+      sh.driving = true;
+      sh.a = Math.atan2(ctx.cy + 40 - sh.y, ctx.cx + 110 - sh.x);
+    });
   },
 };
 
 export const trainMorph: PreviewScript = {
   duration: 6400,
   scale: 0.63,
-  caption: 'Q — 1.5s per drone: 8 from the head, 3 from every wagon, and 5 coal to shovel',
+  caption: 'Q — 7s of train: 8 from the head, 3 per wagon; drive over your puddles for +1s, speed and damage',
   run(ctx) {
     const { fx } = stage(ctx, { noDummy: true });
-    // The rake, driven the way the kit drives it: a position history with cars 12 frames apart.
-    const hist: { x: number; y: number }[] = [];
-    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
-    const head = { x: ctx.cx, y: ctx.cy, dx: 1, dy: 0 };
-    const coal = [
-      { x: ctx.cx + 150, y: ctx.cy - 60, got: false, seed: 1.2 },
-      { x: ctx.cx + 290, y: ctx.cy + 10, got: false, seed: 4.6 },
-      { x: ctx.cx + 90, y: ctx.cy + 80, got: false, seed: 8.1 },
+    // Puddles already down on the loop for the locomotive to drink.
+    const spots = [
+      { x: ctx.cx + 100, y: ctx.cy - 40 }, { x: ctx.cx + 160, y: ctx.cy + 110 }, { x: ctx.cx - 30, y: ctx.cy + 180 },
     ];
-    const coalG = coal.map(() => ctx.adopt(ctx.scene.add.graphics().setDepth(3)));
+    const pools = spots.map((p) => ({ ...p, pd: puddle(ctx, { x: p.x, y: p.y, born: 0 }), drunk: false }));
     let puddleAcc = 0;
-    ctx.onFrame((dt, elapsed) => {
-      // Four directions only — no diagonals, no stopping.
-      const leg = Math.floor(elapsed / 1100) % 4;
-      head.dx = leg === 0 ? 1 : leg === 1 ? 0 : leg === 2 ? -1 : 0;
-      head.dy = leg === 1 ? 1 : leg === 3 ? -1 : 0;
-      head.x += head.dx * 200 * (dt / 1000);
-      head.y += head.dy * 200 * (dt / 1000);
-      hist.unshift({ x: head.x, y: head.y });
-      if (hist.length > 300) hist.length = 300;
-      // You *are* the locomotive: the fighter rides inside the head and its rig is gone for
-      // the duration. Leaving it standing on the mark would put a second Oil player in shot.
-      ctx.moveCaster(head.x, head.y, { alpha: elapsed < 200 ? 1 : 0 });
-      puddleAcc += dt;
-      if (puddleAcc >= 2000) { puddleAcc -= 2000; puddle(ctx, { x: head.x, y: head.y, born: elapsed }); }
-      g.clear();
-      const cars = Math.min(6, Math.floor(hist.length / 12));
-      for (let i = cars - 1; i >= 0; i--) {
-        const h = hist[Math.min((i + 1) * 12, hist.length - 1)];
-        const ahead = i === 0 ? head : hist[Math.min(i * 12, hist.length - 1)];
-        OilFx.drawTrainCar(g, ctx.tint, h.x, h.y, Math.atan2(ahead.y - h.y, ahead.x - h.x), elapsed / 1000, false, false, i);
+    let lastTail = { x: ctx.cx, y: ctx.cy };
+    const head = trainLoop(ctx, (g, cars, e) => {
+      for (let i = cars.length - 1; i >= 0; i--) {
+        OilFx.drawTrainCar(g, ctx.tint, cars[i].x, cars[i].y, cars[i].a, e / 1000, false, false, i);
       }
-      OilFx.drawTrainCar(g, ctx.tint, head.x, head.y, Math.atan2(head.dy, head.dx), elapsed / 1000, true, false, 0);
-      // Coal on the floor, and the shovel-in when the locomotive reaches one.
-      coal.forEach((c, i) => {
-        coalG[i].clear();
-        if (c.got) return;
-        coalG[i].setPosition(c.x, c.y);
-        OilFx.drawCoal(coalG[i], ctx.tint, elapsed / 1000, c.seed);
-        if (Phaser.Math.Distance.Between(head.x, head.y, c.x, c.y) <= 20) {
-          c.got = true;
-          fx.sparks(c.x, c.y, 9, { speed: 130, life: 380, depth: 9 });
-          fx.ring(c.x, c.y, 3, 26, OIL.gold, 300, 3, 4);
-          fx.smoke(head.x, head.y - 6, 2, 10, 4);
-        }
-      });
+      if (cars.length) lastTail = cars[cars.length - 1];
+    });
+    ctx.onFrame((dt, e) => {
+      puddleAcc += dt;
+      if (puddleAcc >= 2000) { puddleAcc -= 2000; puddle(ctx, { x: lastTail.x, y: lastTail.y, born: e, life: 5000 }); }
+      for (const p of pools) {
+        if (p.drunk || Phaser.Math.Distance.Between(head.x, head.y, p.x, p.y) > 42) continue;
+        p.drunk = true;
+        p.pd.drink();
+        fx.spatter(p.x, p.y, 8, { speed: 150, size: 3.4, life: 420, depth: 8 });
+        fx.ring(head.x, head.y, 6, 44, OIL.gold, 300, 3, 8);
+      }
     });
     ctx.at(200, () => {
       fx.ring(ctx.cx, ctx.cy, 8, 90, OIL.chrome, 420, 5, 8);
       fx.smoke(ctx.cx, ctx.cy, 5, 26, 4);
-      fx.sparks(ctx.cx, ctx.cy, 14, { speed: 240, life: 420, depth: 9 });
     });
   },
 };
 
 export const trainMorphUpgraded: PreviewScript = {
-  duration: 6000,
-  scale: 0.9,
-  caption: 'Coal Overload — all 5 coal: +5s, doubled damage, and a lit puddle every 1s',
+  duration: 6400,
+  scale: 0.63,
+  caption: 'Convoy — an Oil Car on the end, plus two of Gunner, Shredder and Rocket cars',
   run(ctx) {
-    const { fx } = stage(ctx, { noDummy: true });
-    const hist: { x: number; y: number }[] = [];
-    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
-    const head = { x: ctx.cx, y: ctx.cy, dx: 1, dy: 0 };
-    let overload = false;
-    let puddleAcc = 0;
-    ctx.onFrame((dt, elapsed) => {
-      const leg = Math.floor(elapsed / 1100) % 4;
-      head.dx = leg === 0 ? 1 : leg === 1 ? 0 : leg === 2 ? -1 : 0;
-      head.dy = leg === 1 ? 1 : leg === 3 ? -1 : 0;
-      head.x += head.dx * 200 * (dt / 1000) * (overload ? 1.25 : 1);
-      head.y += head.dy * 200 * (dt / 1000) * (overload ? 1.25 : 1);
-      hist.unshift({ x: head.x, y: head.y });
-      if (hist.length > 300) hist.length = 300;
-      // You *are* the locomotive: the fighter rides inside the head and its rig is gone for
-      // the duration. Leaving it standing on the mark would put a second Oil player in shot.
-      ctx.moveCaster(head.x, head.y, { alpha: elapsed < 200 ? 1 : 0 });
-      // 1s instead of 2s, and every puddle lit as it lands.
-      puddleAcc += dt;
-      if (puddleAcc >= (overload ? 1000 : 2000)) {
-        puddleAcc -= overload ? 1000 : 2000;
-        puddle(ctx, { x: head.x, y: head.y, born: elapsed, ignited: overload });
+    const { fx } = stage(ctx);
+    const kinds: Array<'gunner' | 'rocket'> = ['gunner', 'rocket'];
+    let gunAt = 0, rocketAt = 0, oilAt = 0;
+    trainLoop(ctx, (g, cars, e) => {
+      for (let i = cars.length - 1; i >= 0; i--) {
+        const c = cars[i];
+        OilFx.drawTrainCar(g, ctx.tint, c.x, c.y, c.a, e / 1000, false, false, i);
+        const kind = i === cars.length - 1 ? 'oil' : i === 0 ? kinds[0] : i === 2 ? kinds[1] : null;
+        if (!kind) continue;
+        const aim = Math.atan2(ctx.ty - c.y, ctx.tx - c.x);
+        OilFx.drawConvoyCar(g, ctx.tint, kind, c.x, c.y, c.a, e / 1000, aim, e - rocketAt);
+        if (kind === 'gunner' && e - gunAt > 550) {
+          gunAt = e;
+          fx.beam(c.x, c.y, ctx.tx, ctx.ty, { width: 2.6, duration: 200, impact: 9, depth: 8 });
+        }
+        if (kind === 'rocket' && e - rocketAt > 2400) {
+          rocketAt = e;
+          const r = ctx.adopt(ctx.scene.add.graphics().setDepth(9).setPosition(c.x, c.y).setRotation(aim));
+          OilFx.drawRocket(r, ctx.tint);
+          ctx.scene.tweens.add({
+            targets: r, x: ctx.tx, y: ctx.ty, duration: 700,
+            onComplete: () => { r.destroy(); fx.explosion(ctx.tx, ctx.ty, 64, { debris: 4, smoke: 2 }); },
+          });
+        }
+        if (kind === 'oil' && e - oilAt > 1500) {
+          oilAt = e;
+          puddle(ctx, { x: c.x, y: c.y, born: e, life: 4000 });
+        }
       }
-      g.clear();
-      const cars = Math.min(6, Math.floor(hist.length / 12));
-      for (let i = cars - 1; i >= 0; i--) {
-        const h = hist[Math.min((i + 1) * 12, hist.length - 1)];
-        const ahead = i === 0 ? head : hist[Math.min(i * 12, hist.length - 1)];
-        OilFx.drawTrainCar(g, ctx.tint, h.x, h.y, Math.atan2(ahead.y - h.y, ahead.x - h.x), elapsed / 1000, false, overload, i);
-      }
-      OilFx.drawTrainCar(g, ctx.tint, head.x, head.y, Math.atan2(head.dy, head.dx), elapsed / 1000, true, overload, 0);
-    });
-    // The fifth lump: the boiler lets go.
-    ctx.at(2200, () => {
-      overload = true;
-      fx.oilPillar(head.x, head.y, 26, 110);
-      fx.ring(head.x, head.y, 10, 130, OIL.flame, 520, 6, 8);
-      fx.smoke(head.x, head.y, 5, 26, 4);
-      const t = ctx.adopt(ctx.scene.add.text(head.x, head.y - 50, 'Train Overload!', {
-        fontSize: '12px', fontFamily: 'Arial Black', color: '#ff4400',
-      }).setOrigin(0.5).setDepth(12));
-      ctx.scene.tweens.add({ targets: t, y: t.y - 20, alpha: 0, duration: 1600 });
     });
   },
 };
@@ -673,74 +681,78 @@ export const perkGasoline: PreviewScript = {
 
 // ══ MASTERY ═══════════════════════════════════════════════════════════
 
-export const masteryDroneArray: PreviewScript = {
-  duration: 6000,
-  caption: 'Mastery passive — 10% damage resistance per orbiting drone, 60% at the cap',
+export const masteryDroneFleet: PreviewScript = {
+  duration: 6400,
+  caption: 'Mastery passive — a dial picks the build: Base (saw rotors), Medi, Bruiser or Rocket drones',
   run(ctx) {
-    const { fx } = stage(ctx, { noDummy: true });
-    const drones = swarm(ctx, { count: 6 });
-    // The real lattice object, plated to the fleet size.
-    const lattice = ctx.capture(() => new DroneArrayLattice(ctx.scene, ctx.tint, 2));
-    const label = ctx.adopt(ctx.scene.add.text(ctx.cx, ctx.cy - 52, '', {
-      fontSize: '11px', fontFamily: 'Arial Black', color: '#66ddff',
-    }).setOrigin(0.5).setDepth(11));
-    ctx.onFrame((dt) => {
-      lattice.setPlates(drones.length);
-      lattice.update(dt, ctx.cx, ctx.cy, 1);
-      label.setText(drones.length > 0 ? `🛡️ Array ${drones.length * 10}%` : '🛡️ Array 0%');
-    });
-    // Spend them one at a time; the armour drops with each.
-    for (let i = 0; i < 6; i++) {
-      ctx.at(900 + i * 700, () => {
-        const d = drones.pop();
-        if (!d) return;
-        fx.muzzleFlash(d.g.x, d.g.y, ctx.aim, 0.7, 9);
-        fx.sparks(d.g.x, d.g.y, 5, { speed: 120, life: 300, depth: 9 });
-        d.g.clear();
+    stage(ctx);
+    const kinds: Array<'base' | 'medi' | 'bruiser' | 'rocket'> = ['base', 'medi', 'bruiser', 'rocket'];
+    const badge: Record<string, 'medi' | 'bash' | 'rocket' | null> = { base: null, medi: 'medi', bruiser: 'bash', rocket: 'rocket' };
+    const dial = ctx.adopt(ctx.scene.add.graphics().setDepth(12));
+    const label = ctx.adopt(ctx.scene.add.text(ctx.cx, ctx.cy + 92, '', {
+      fontSize: '11px', fontFamily: 'Arial Black', color: '#ffd27a',
+    }).setOrigin(0.5).setDepth(12));
+    const drones = [0, 1, 2].map(() => ctx.adopt(ctx.scene.add.graphics().setDepth(8)));
+    let rot = 0;
+    ctx.onFrame((dt, e) => {
+      const i = Math.floor(e / 1600) % 4;
+      const k = kinds[i];
+      const want = -(i / 4) * Math.PI * 2;
+      rot += Phaser.Math.Angle.Wrap(want - rot) * Math.min(1, dt / 66);
+      dial.clear();
+      OilFx.drawFleetDial(dial, ctx.tint, ctx.cx - 120, ctx.cy + 60, 30, rot, kinds, k, e / 1000);
+      label.setText(k[0].toUpperCase() + k.slice(1) + ' Drones');
+      drones.forEach((g, j) => {
+        const a = e / 1000 * 0.9 + (j / 3) * Math.PI * 2;
+        g.setPosition(ctx.cx + Math.cos(a) * 46, ctx.cy + Math.sin(a) * 46);
+        g.clear();
+        const spin = e / 40;
+        OilFx.drawDrone(g, ctx.tint, ctx.aim, spin, k === 'rocket' ? 2 : 3, k === 'rocket' ? 2 : 3, 1, false);
+        const b = badge[k];
+        if (b) OilFx.drawDroneBadge(g, ctx.tint, b, spin);
+        else OilFx.drawRotorBlades(g, ctx.tint, spin);
       });
-    }
+    });
   },
 };
 
 export const masteryTurret: PreviewScript = {
-  duration: 6400,
+  duration: 6000,
   scale: 0.9,
-  caption: 'Mastery — 3 drones for a 150 HP turret; mounted, hold click for 2 damage every 100ms',
+  caption: 'Mastery — every drone built into a 50 HP turret you sit in; more drones, faster fire',
   run(ctx) {
     const { fx, av } = stage(ctx);
-    const drones = swarm(ctx, { count: 3 });
-    const tx = ctx.cx + 80, ty = ctx.cy + 10;
-    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(5));
+    const drones = swarm(ctx, { count: 4 });
+    const tx = ctx.cx, ty = ctx.cy;
+    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(4));
     let built = false;
-    let mounted = false;
     let heat = 0;
-    ctx.onFrame((dt, elapsed) => {
+    ctx.onFrame((dt) => {
       g.clear();
       if (!built) return;
       heat = Math.max(0, heat - dt / 600);
-      OilFx.drawTurret(g, ctx.tint, tx, ty, 24, ctx.aim, 1, mounted, heat, mounted ? heat * 3 : 0);
-      void elapsed;
+      OilFx.drawTurret(g, ctx.tint, tx, ty, 24, ctx.aim, 1, true, heat, heat);
     });
     ctx.at(400, () => {
-      // Three airframes stripped for parts — half the fleet, gone.
       av.play('slam', ctx.aim);
-      for (const d of drones) { fx.sparks(d.g.x, d.g.y, 6, { speed: 130, life: 320, depth: 9 }); d.g.clear(); }
+      for (const d of drones) { fx.beam(d.g.x, d.g.y, tx, ty, { width: 2, color: OIL.teal, duration: 260, impact: 8, depth: 9 }); d.g.clear(); }
       drones.length = 0;
       built = true;
-      fx.ring(tx, ty, 4, 44, OIL.chrome, 320, 4, 4);
-      fx.smoke(tx, ty, 2, 12, 3);
+      fx.ring(tx, ty, 6, 56, OIL.chrome, 380, 5, 5);
     });
-    // Mount up: rooted in place, and the beam runs at its real 10 shots a second.
-    ctx.at(1600, () => {
-      mounted = true;
-      fx.ring(tx, ty, 6, 34, OIL.teal, 320, 4, 4);
-      for (let i = 0; i < 36; i++) {
-        ctx.at(i * 100, () => {
-          heat = 1;
-          fx.beam(tx, ty, ctx.tx, ctx.ty, { width: 2, color: OIL.teal, duration: 120, impact: 7, depth: 8 });
-          if (i % 5 === 0) fx.flash(ctx.tx, ctx.ty, 16);
-        });
-      }
-    });
+    // Four drones in the rack: one round every 150ms, each drone's own kind in turn.
+    for (let i = 0; i < 30; i++) {
+      ctx.at(1000 + i * 150, () => {
+        heat = 1;
+        const mx = tx + Math.cos(ctx.aim) * 39, my = ty + Math.sin(ctx.aim) * 39;
+        if (i % 4 === 3) {
+          const r = ctx.adopt(ctx.scene.add.graphics().setDepth(9).setPosition(mx, my).setRotation(ctx.aim));
+          OilFx.drawRocket(r, ctx.tint);
+          ctx.scene.tweens.add({ targets: r, x: ctx.tx, y: ctx.ty, duration: 260, onComplete: () => { r.destroy(); fx.explosion(ctx.tx, ctx.ty, 40, { debris: 3, smoke: 1 }); } });
+        } else {
+          fx.beam(mx, my, ctx.tx, ctx.ty, { width: 2.4, color: OIL.teal, duration: 150, impact: 8, depth: 9 });
+        }
+      });
+    }
   },
 };

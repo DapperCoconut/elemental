@@ -275,7 +275,7 @@ const fieldStandard: ItemScriptFactory = (ctx) => {
 
 export const WAR_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_STICKS, name: 'Drummer\'s Sticks', emoji: '🥁', kind: 'charm', price: 420, isle: ISLE,
+    id: CHARM_STICKS, name: 'Drummer\'s Sticks', emoji: '🥁', kind: 'item', price: 420, isle: ISLE,
     flavor: 'Rosewood sticks worn pale at the tips. Every drummer-boy on the hill learns the Draw cadence on a pair like these.',
     script: CHARM_STICKS,
     scriptText: [
@@ -284,7 +284,7 @@ export const WAR_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_PIKES, name: 'Pike Square', emoji: '🔱', kind: 'charm', price: 600, isle: ISLE,
+    id: CHARM_PIKES, name: 'Pike Square', emoji: '🔱', kind: 'item', price: 600, isle: ISLE,
     flavor: 'Three pike-heads on a brass ring, the kind the Muster hands out. Wear it and the drill does itself.',
     effect: { damageTakenMult: 0.97 },
     script: CHARM_PIKES,
@@ -294,7 +294,7 @@ export const WAR_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_FLAGS, name: 'Range Flags', emoji: '🚩', kind: 'charm', price: 780, isle: ISLE,
+    id: CHARM_FLAGS, name: 'Range Flags', emoji: '🚩', kind: 'item', price: 780, isle: ISLE,
     flavor: 'A bundle of little red flags on wire stakes, from the Engineer\'s own satchel. He counts them every night.',
     script: CHARM_FLAGS,
     scriptText: [
@@ -303,7 +303,7 @@ export const WAR_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_CHIP, name: 'Black Chip', emoji: '⚫', kind: 'charm', price: 1050, isle: ISLE,
+    id: CHARM_CHIP, name: 'Black Chip', emoji: '⚫', kind: 'item', price: 1050, isle: ISLE,
     flavor: 'The chip they hang on a busted man\'s chain in place of his Lot. Old Hask says it remembers every debt.',
     effect: { maxHp: 5 },
     script: CHARM_CHIP,

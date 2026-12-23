@@ -336,28 +336,28 @@ const rood: ItemScriptFactory = (ctx: ItemScriptCtx): ItemScript => {
 
 export const OSSUARY_ITEMS: IsleItemDef[] = [
   {
-    id: 'ossuary-marrow-spoon', name: 'Marrow Spoon', emoji: '🥄', kind: 'charm', price: 220, isle: 'life',
+    id: 'ossuary-marrow-spoon', name: 'Marrow Spoon', emoji: '🥄', kind: 'item', price: 220, isle: 'life',
     flavor: 'A long horn spoon, worn thin at the bowl. In the Ossuary they say a spoon like this has fed three generations off one bone.',
     effect: { maxHp: 6 },
     script: 'ossuary-marrow-spoon',
     scriptText: ['Your hits knock gobs of marrow out onto the floor near the foe (one per 1.2s, 4 at most).', 'Walk over a gob to eat it: +5 HP. They spoil after 7s.'],
   },
   {
-    id: 'ossuary-wishbone', name: 'Wishbone', emoji: '🦴', kind: 'charm', price: 310, isle: 'life',
+    id: 'ossuary-wishbone', name: 'Wishbone', emoji: '🦴', kind: 'item', price: 310, isle: 'life',
     flavor: 'From a goose the Glasshouse kitchens sent down to be composted. Knell\'s daughter dried it on the chapel sill and made a wish. She won\'t say what.',
     effect: { dodgeChance: 0.02 },
     script: 'ossuary-wishbone',
     scriptText: ['Every 14s a wishbone forms; the next hit you take snaps it.', 'If you dealt at least as much as you took in the last 6s: +14 HP and +20% speed for 1.5s.'],
   },
   {
-    id: 'ossuary-trellis-pin', name: 'Trellis Pin', emoji: '📌', kind: 'charm', price: 450, isle: 'life',
+    id: 'ossuary-trellis-pin', name: 'Trellis Pin', emoji: '📌', kind: 'item', price: 450, isle: 'life',
     flavor: 'A sharpened finger-bone, one of the thousands that pin the Ossuary\'s rose trellises. Nobody asks whose fingers.',
     effect: { critChance: 0.02 },
     script: 'ossuary-trellis-pin',
     scriptText: ['Each hit you land drives a bone stake where the foe stands (3 at most, 9s).', 'Three in a real triangle: ligaments snap tight after 0.7s — foe inside takes 22 and your hits land 15% harder for 2s.'],
   },
   {
-    id: 'ossuary-funeral-lily', name: 'Funeral Lily', emoji: '🪷', kind: 'charm', price: 640, isle: 'life',
+    id: 'ossuary-funeral-lily', name: 'Funeral Lily', emoji: '🪷', kind: 'item', price: 640, isle: 'life',
     flavor: 'Pressed from the Long Beds, where the soil is richest. The lilies there are the whitest on Thornwild, and everyone knows why.',
     effect: { damageTakenMult: 0.97 },
     script: 'ossuary-funeral-lily',

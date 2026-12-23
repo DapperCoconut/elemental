@@ -1,175 +1,135 @@
 import { ElementCodex } from '../AbilityCodex';
 
 /**
- * Wax — verified against `src/elements/wax.ts`, `kits/WaxKit.ts` and the wax block of
- * `data/Upgrades.ts`. The mastery (2026-10-18) is the "Mastery" block of the kit.
+ * Wax — the swarm (revamped 2026-12-18). Verified against `src/elements/wax.ts`,
+ * `kits/WaxKit.ts` and Wax Mastery in `data/Mastery.ts`. Numbers are the kit's own, quoted for a
+ * body on the standard 400 health (bee health scales with whatever the body starts on).
  */
 const wax: ElementCodex = {
   identity:
-    'Apiary magic fought with a fencer\'s discipline. Wax carries a foil for the close work and a hive\'s '
-    + 'worth of bees for everything else, and it builds its fights out of beeswax: candles whose light is '
-    + 'armour, hives that store bees and pay them back five to one, and sticky bombs that cash in either '
-    + 'one early. Every bee on an enemy is another percent of damage they take.',
+    'There is no body. Wax is twenty-five bees, each with its own health and its own hitbox, flying in '
+    + 'whatever formation you give them. Anything that touches the swarm is stung. A single shot only '
+    + 'ever kills one bee — but a blast hits every bee it covers, so splash damage is what Wax fears.',
 
   passives: [
     {
-      emoji: '🍯',
-      name: 'Wax Works',
+      emoji: '🐝',
+      name: 'Swarm Mentality',
       basics:
-        'Everything Wax places is made of the same stuff, and the pieces feed each other. A bee flown '
-        + 'into one of your hives is stored in a cell instead of spent. A sticky bomb that hits one of '
-        + 'your candles snuffs it and banks its full aura on you for 15s wherever you walk. A bomb that '
-        + 'hits one of your hives cashes it in on the spot, and the stored bees fly out in every '
-        + 'direction. Every bee attached to a fighter is 1% more damage taken for as long as it stays.',
+        'You are 25 bees with 25 health each — 625 in all. Your health bar at the top of the screen is '
+        + 'a honeycomb of 25 cells, one per bee, with your formation in the readout. Every bee is a hitbox of its own: a shot that reaches a bee costs that bee and '
+        + 'nothing more, however hard it hit, while a blast hits every bee inside it. Hits that land on '
+        + 'the swarm as a whole (damage over time, a melee swing) go to the bee nearest whoever struck. '
+        + 'Heals mend the wounded bees first, then bring dead ones back.',
       effects: [
-        { tag: 'resource', label: 'Stored bees', detail: 'A flying bee of yours that crosses one of your hives with a free cell is stored (1 cell per bee, 5 cells). Stored bees come back 5 to 1 when the hive is redeemed.' },
-        { tag: 'buff', label: 'Banked candlelight', detail: 'A sticky bomb of yours that hits your own candle destroys it and grants one full candle aura (15% armour, +2s bee latch) that follows you for 15s.' },
-        { tag: 'summon', label: 'Violent redemption', detail: 'A sticky bomb of yours that hits your own hive redeems it instantly and adds 15 loose bees per filled cell, scattered in random directions.' },
-        { tag: 'debuff', label: 'Bee vulnerability', detail: '+1% incoming damage on a fighter for every bee currently attached to them. There is no cap.' },
+        { tag: 'resource', label: 'Twenty-five bees', detail: '25 bees × 25 health = 625 health. A bee at 0 falls out of the air.' },
+        { tag: 'shield', label: 'One bee per shot', detail: 'A hit can never cost more than the health of the bee it lands on — a 60-damage shot on a 25-health bee costs 25.' },
+        { tag: 'cost', label: 'Splash weakness', detail: 'A blast hits every bee it covers, each for the full amount.' },
+        { tag: 'utility', label: 'Nowhere to hit', detail: 'A hit on the swarm itself with no bee within 120px of its centre finds nothing.' },
       ],
+    },
+    {
+      emoji: '🔄',
+      name: 'Formation',
+      basics:
+        'Enemies that touch the swarm are stung: 0.5 per touching bee every quarter second (up to 12 bees '
+        + 'at once). Space changes the formation: Cluster (a turning ball), Halo (a spinning ring 100px '
+        + 'out with nothing in the middle, stings 30% harder), Lance (a two-wide column out along your '
+        + 'aim, 8% faster) and Scatter (loose and wide, 10% slower, stings 20% softer — but a blast '
+        + 'catches far fewer bees).',
+      effects: [
+        { tag: 'damage', label: 'The sting', detail: '0.5 damage per touching bee every 0.25s (2 a second per bee), at most 12 bees on one target.' },
+        { tag: 'area', label: 'Cluster', detail: 'Every free bee packed in a ball about 120px across.' },
+        { tag: 'damage', label: 'Halo', detail: 'A ring about 100px out, spinning at 2.4 rad/s, stinging ×1.3. Move speed ×0.95.' },
+        { tag: 'area', label: 'Lance', detail: 'A column out to about 230px along your aim. Move speed ×1.08.' },
+        { tag: 'shield', label: 'Scatter', detail: 'Spread out to about 160px from the centre. Stings ×0.8, move speed ×0.9.' },
+      ],
+      notes: ['Space is the formation key, so Wax has no dodge.'],
     },
   ],
 
   abilities: {
-    'wax-stinger-strikes': {
+    'wax-bee-swarm': {
       basics:
-        'Six foil thrusts along the cursor line, 70ms apart and fanned across 15°, 4 damage each with a '
-        + '190px reach. An enemy that catches all six is run through by a seventh: 12 damage, a shove '
-        + 'away from you, and 8 seconds of poison that ticks 1 a second and adds a percent of damage '
-        + 'taken with every tick.',
-      cast: 'Click. 190px reach, 19px either side of the line. 1.2s cooldown.',
+        'Five free bees fly to the cursor (up to 520px away) and hover there for 3 seconds, stinging '
+        + 'anything within 46px: 1 damage per bee every quarter second. Then they fly home. They take '
+        + 'their hitboxes with them. Needs at least one free bee.',
+      cast: 'Click, aimed. 0.65s cooldown.',
       effects: [
-        { tag: 'damage', label: 'Six thrusts', detail: '6 thrusts of 4 damage, 70ms apart, each angled 2.5° further across the line (−7.5° to +7.5°).' },
-        { tag: 'damage', label: 'The stinger', detail: 'An enemy hit by all 6 takes a 12-damage finishing thrust 110ms after the last, with 28px more reach.' },
-        { tag: 'control', label: 'Shove', detail: 'The stinger throws its victim away along the line at 285px/s, bleeding off over 0.26s (knockback-immune fighters excepted).' },
-        { tag: 'dot', label: 'Poison', detail: '8s: 1 damage a second, and +1% damage taken per tick, to a cap of 8%. A fresh stinger refreshes the clock. Bees bite a poisoned enemy for 1 more.' },
+        { tag: 'summon', label: 'Five bees', detail: 'The 5 free bees nearest the cursor, flying at 640px/s. Fewer if fewer are free.' },
+        { tag: 'damage', label: 'Hover sting', detail: '1 damage per bee every 0.25s to anything within 46px, for 3s once they arrive (20 a second for five).' },
+        { tag: 'cost', label: 'Spread thin', detail: 'Sent bees can be shot where they hover.' },
       ],
-      upgrade: {
-        basics:
-          'Stinger Strike gives the foil a ranged form. With nobody inside its reach, Click fires five darts '
-          + 'down the line for 3 each; land all five on one enemy and a black grapple follows for 12 and '
-          + 'hauls them to arm\'s length.',
-        effects: [
-          { tag: 'damage', label: 'Five darts', detail: 'When no enemy is within 190px: 5 darts at 650px/s, 3 damage each, fanned 1.5° apart.', requiresUpgrade: 'click' },
-          { tag: 'damage', label: 'The grapple', detail: 'All 5 on one enemy launches a grapple dart at 760px/s for 12 damage.', requiresUpgrade: 'click' },
-          { tag: 'control', label: 'Hauled in', detail: 'A grappled enemy is pulled toward you at 720px/s for up to 0.75s, stopping 92px away.', requiresUpgrade: 'click' },
-        ],
-      },
     },
 
-    'wax-swarm': {
+    'wax-pincher': {
       basics:
-        'Fifteen bees pour out of your hands in a 48° cone at 350px/s. They hunt: a bee bends toward the '
-        + 'nearest enemy inside 230px. One that reaches an enemy latches on for 3 seconds, biting 2 every '
-        + 'second and making them take 1% more damage for as long as it stays. A bee that flies through one '
-        + 'of your hives is stored instead.',
-      cast: 'E. 15 bees in a cone. 8s cooldown.',
+        'The swarm opens into a claw — two curved jaws reaching out to the cursor — then snaps shut '
+        + 'just past it. Every bee that reaches an enemy while the claw closes smashes them for 5, so a whole '
+        + 'swarm closing on someone is 125 damage.',
+      cast: 'E, aimed. 7s cooldown.',
       effects: [
-        { tag: 'summon', label: 'Fifteen bees', detail: '15 bees across a 48° cone at 350px/s, alive for 2.6s in flight, that turn toward the nearest enemy inside 230px at up to 4.2 rad/s.' },
-        { tag: 'dot', label: 'The bite', detail: 'An attached bee deals 2 damage a second for 3s (3 ticks), 3 a second against a poisoned enemy.' },
-        { tag: 'debuff', label: 'Opened up', detail: '+1% damage taken per attached bee, uncapped.' },
-        { tag: 'buff', label: 'Candlelight', detail: 'Bees loosed while you stand in candlelight stay attached 2s longer per candle covering you.' },
+        { tag: 'area', label: 'The claw', detail: 'Jaws from beside you out to the cursor (110–240px), opening 0.22s, then snapping shut 40px past it over 0.32s.' },
+        { tag: 'damage', label: 'Smash', detail: '5 damage for each bee that touches an enemy during the snap — once per bee per enemy.' },
       ],
-      upgrade: {
-        basics:
-          'Elite Swarm turns three of every fifteen red. An elite bites for 3, stays 5 seconds, and poisons '
-          + 'on the bite exactly as the stinger does.',
-        effects: [
-          { tag: 'summon', label: 'Three elites', detail: 'The three middle lanes of every Swarm are elite bees.', requiresUpgrade: 'e' },
-          { tag: 'dot', label: 'Elite bite', detail: '3 damage a second for 5s (plus candle time) instead of 2 for 3s.', requiresUpgrade: 'e' },
-          { tag: 'debuff', label: 'Elite poison', detail: 'An elite that latches applies the full 8s stinger poison.', requiresUpgrade: 'e' },
-        ],
-      },
     },
 
-    'wax-candle-mount': {
+    'wax-cluster-comb': {
       basics:
-        'Plant a candle at the cursor. It burns for 12 seconds and lights a 125px circle: while you stand '
-        + 'in it you take 15% less damage, and bees you loose latch 2s longer. Candles stack to 45% armour. '
-        + 'A sticky bomb of yours that hits a candle snuffs it and banks its aura on you for 15s.',
-      cast: 'R. Placed at the cursor. 12s burn, 7s cooldown.',
+        'A honeycomb at the cursor (up to 420px) with 25 health of its own. Up to 6 bees that touch it '
+        + 'climb in and heal 9 a second, all the way to 5 past full. A bee that fills up leaves on a honey '
+        + 'rush — 50% more damage and 35% more speed for 9 seconds, with a golden trail — to make room '
+        + 'for the next. Healing brews honey. Press R again, let it be broken, or wait 14 seconds, and '
+        + 'it bursts in a hexagonal blast. With enough honey the blast throws six smaller combs out in a '
+        + 'hexagon, which burst in turn — and with more honey those split again, twice.',
+      cast: 'R, aimed. R again to burst it. 15s cooldown.',
       effects: [
-        { tag: 'shield', label: 'Candlelight', detail: '15% less damage taken while within 125px of one of your candles. Each further candle covering you adds 15%, to a cap of 45%.' },
-        { tag: 'buff', label: 'Longer bees', detail: 'Bees you loose while covered stay attached 2s longer per candle.' },
-        { tag: 'utility', label: 'Banking', detail: 'A sticky bomb of yours that hits the candle destroys it and grants one aura (15% / +2s) that rides on you for 15s.' },
-        { tag: 'area', label: 'Burn', detail: 'The candle melts down visibly over 12s and gutters out.' },
+        { tag: 'heal', label: 'Healing cells', detail: '6 cells. A bee inside heals 9 a second up to 30 (25 + 5 bonus), out of reach of every attack.' },
+        { tag: 'buff', label: 'Honey rush', detail: 'A bee that fills up: ×1.5 damage and ×1.35 speed for 9s.' },
+        { tag: 'resource', label: 'Honey', detail: '0.4 honey per health healed and 0.3 a second per bee inside, up to 60.' },
+        { tag: 'damage', label: 'Hex blast', detail: 'A hexagon 95px across the corners: 24 damage.' },
+        { tag: 'damage', label: 'Splitting', detail: '20 honey: 6 combs fly out and burst for 12 (56px). 40: each of those splits into 6 more for 7 (36px). 60: once more, 4 damage each (24px).' },
+        { tag: 'summon', label: 'Breakable', detail: 'The comb has 25 health; enemies that break it set the blast off early.' },
       ],
-      upgrade: {
-        basics:
-          'Melting Point makes the light harden under fire. Every hit you take in candlelight sets 2% more '
-          + 'armour for 5s (stacking to 10) and spits a pool of hot wax where you stand, 3 a second for 6s '
-          + 'to anyone else in it. Candles drip a pool of their own every 3–4 seconds.',
-        effects: [
-          { tag: 'shield', label: 'Set wax', detail: '+2% damage resistance for 5s per damaging hit taken while covered, up to 10 stacks (20%).', requiresUpgrade: 'r' },
-          { tag: 'dot', label: 'Hot wax', detail: 'Each such hit leaves a 44px pool for 6s: 3 damage a second to enemies standing in it.', requiresUpgrade: 'r' },
-          { tag: 'area', label: 'Dripping candles', detail: 'Every candle spills a hot wax pool 18–48px from itself every 3–4s while it burns.', requiresUpgrade: 'r' },
-        ],
-      },
     },
 
-    'wax-hive-hearth': {
+    'wax-flee': {
       basics:
-        'Build a five-cell hive at the cursor. Your bees that fly into it are stored, one per cell. Press F '
-        + 'within 92px of it to redeem it: 5 bees per filled cell (5 for an empty hive) orbit you for 12 '
-        + 'seconds and latch onto anything they touch, and for the same 12 seconds every hit you take sends '
-        + 'bees at the nearest enemy — 1 for 1–2 cells, 2 for 3–4, 3 for a full hive. Two hives at once; a '
-        + 'third cashes in the oldest.',
-      cast: 'F to build at the cursor; F within 92px of a hive to redeem it (no cooldown). 10s cooldown on the build.',
+        'The swarm disbands: every free bee flies to its own spot on the arena wall, spread evenly all '
+        + 'the way round. Once they have landed (1.3s at most) they come back one at a time, one every '
+        + '0.11s, and each one stings whatever it flies through on the way home for 7.',
+      cast: 'F. 13s cooldown.',
       effects: [
-        { tag: 'resource', label: 'Five cells', detail: 'A flying bee of yours within 36px of the hive is stored while a cell is free.' },
-        { tag: 'summon', label: 'The guard', detail: 'Redeeming spawns 5 bees per filled cell (minimum 5) that orbit you at 46–72px for 12s and latch onto any enemy they touch.' },
-        { tag: 'shield', label: 'Bee shield', detail: 'For 12s after redeeming, each damaging hit you take attaches 1 (1–2 cells), 2 (3–4) or 3 (5) bees to the nearest enemy.' },
-        { tag: 'utility', label: 'Violent redemption', detail: 'A sticky bomb of yours that hits the hive redeems it at once and adds 15 loose bees per filled cell.' },
+        { tag: 'movement', label: 'To the walls', detail: 'Each bee to its own point on the wall at 780px/s.' },
+        { tag: 'damage', label: 'The way home', detail: '7 damage to every enemy a returning bee passes through, once per bee per enemy.' },
+        { tag: 'shield', label: 'Nothing to hit', detail: 'While the bees are away, the middle of the swarm is empty — hits there find nothing.' },
       ],
-      upgrade: {
-        basics:
-          'Honey Making gives every hive a honey bar. It fills by 0.35 a second plus 0.23 for each filled '
-          + 'cell, to 50. Redeeming heals you for the honey and leaves a 10-second healing puddle for every '
-          + '10 of it.',
-        effects: [
-          { tag: 'resource', label: 'Honey', detail: '0.35 honey a second, +0.23 per filled cell, up to 50.', requiresUpgrade: 'f' },
-          { tag: 'heal', label: 'Collected', detail: 'Redeeming heals you for the honey stored, rounded down, up to 50.', requiresUpgrade: 'f' },
-          { tag: 'heal', label: 'Puddles', detail: 'One 34px honey puddle per full 10 honey, for 10s each, healing you 3 a second while you stand in it.', requiresUpgrade: 'f' },
-        ],
-      },
     },
 
-    'wax-sticky-bombs': {
+    'wax-queen-bee': {
       basics:
-        'Lob eight wax bombs in a tight 22° cone at 315px/s. A bomb that hits an enemy sticks for 20 '
-        + 'seconds and opens them by 10%. Press Q again to detonate every bomb you have stuck anywhere: 10 '
-        + 'per bomb, with the whole blast 10% bigger for every bomb on that enemy. Bombs that hit your own '
-        + 'candles or hives cash those in instead.',
-      cast: 'Q to lob; Q again to detonate. 16s cooldown from the lob.',
+        'Every bee flies together into one giant Queen Bee for 10 seconds: a single hitbox that takes '
+        + '25% less damage from everything, stinging whatever touches her for 3 every quarter second. '
+        + 'Your attacks still work, but they send red guard bees out of her instead — no health, no '
+        + 'hitboxes, 60% more damage. When it ends the bees burst back out with whatever health the '
+        + 'Queen had, shared evenly.',
+      cast: 'Q (ultimate, charged by damage dealt and taken). 10 seconds.',
       effects: [
-        { tag: 'debuff', label: 'Opened', detail: 'A fighter wearing any of your bombs takes 10% more damage.' },
-        { tag: 'damage', label: 'Detonation', detail: '10 damage per bomb × (1 + 0.1 per bomb on that enemy). All 8 on one enemy is 144. The bombs come off before the blast, so the 10% does not multiply it.' },
-        { tag: 'utility', label: 'Twenty seconds', detail: 'Bombs stick for 20s, then fall off; a bomb in flight lasts 1.5s.' },
-        { tag: 'utility', label: 'Your own wax', detail: 'A bomb that hits your candle banks its aura; one that hits your hive redeems it violently.' },
+        { tag: 'shield', label: 'One body', detail: 'One hitbox, taking ×0.75 damage. Blasts can only hit it once.' },
+        { tag: 'damage', label: 'Royal sting', detail: '3 damage every 0.25s to anything within 30px of her.' },
+        { tag: 'summon', label: 'Guard bees', detail: 'Swarm sends 5, Pincher 18 and Flee 16 red guards: ×1.6 damage, cannot be hit.' },
+        { tag: 'cost', label: 'Slower', detail: 'Move speed ×0.85.' },
       ],
-      upgrade: {
-        basics:
-          'Rule Beetanica lets you wear the bombs. Hold Q for 2 seconds with none out to strap all eight '
-          + 'to yourself: you take 25% more until you tap Q and go off in a 165px blast for the full stacked '
-          + '144, cashing in every candle and hive in reach, and taking a third of it yourself.',
-        effects: [
-          { tag: 'utility', label: 'The hold', detail: 'Hold Q for 2s with no bombs out and the ability ready: all 8 strap onto you and the cooldown starts.', requiresUpgrade: 'q' },
-          { tag: 'cost', label: 'Live payload', detail: '+25% damage taken while strapped.', requiresUpgrade: 'q' },
-          { tag: 'damage', label: 'The blast', detail: 'Tap Q: 144 damage to every enemy within 165px, 0.65s after strapping at the earliest.', requiresUpgrade: 'q' },
-          { tag: 'utility', label: 'Chain reaction', detail: 'Every candle of yours in the blast banks its aura; every hive is redeemed violently.', requiresUpgrade: 'q' },
-          { tag: 'cost', label: 'A third', detail: 'You take 48 of it yourself.', requiresUpgrade: 'q' },
-        ],
-      },
     },
   },
 
   mastery: {
     'wax-honey-shell': {
       basics:
-        'You start every match inside a dome of honey comb. The first attack of 30 damage or more to '
-        + 'reach you breaks on the shell instead — all of it, nothing gets through. Anything under 30 '
-        + 'goes straight through to you and leaves the shell standing. Eight seconds after it cracks it '
-        + 'sets again, and it keeps doing that for the whole match.',
+        'You start every match inside a ring of honey comb. The first attack of 30 damage or more to '
+        + 'reach the swarm — whichever bee it was aimed at — breaks on the shell instead: all of it, '
+        + 'nothing gets through. Anything under 30 goes straight through and leaves the shell standing. '
+        + 'Eight seconds after it cracks it sets again, and it keeps doing that for the whole match.',
       cast: 'Passive. Always on while Wax Mastery is enabled and Wax is the element being played.',
       effects: [
         { tag: 'shield', label: 'The shell', detail: 'Blocks one whole attack of 30 or more, measured before your armour. Smaller hits pass through without touching it.' },
@@ -177,29 +137,7 @@ const wax: ElementCodex = {
       ],
       notes: [
         'Piercing and true damage go through the shell, as they go through every block.',
-        'Pick your fights by it: an opponent\'s chip damage never spends it, so their big hit is the one that is wasted.',
-        'Online, the shell is checked on your own machine, so the opponent may see a number pop that never reached you.',
-      ],
-    },
-    'wax-smoke-out': {
-      basics:
-        'Hold the bound key to work the smoker. A cloud of smoke starts 70px in front of you and grows '
-        + 'for as long as you hold, from 34px up to 170px across. Walk more than 50px past its edge and '
-        + 'the smoke starts a new cloud in front of you instead. Standing in your own smoke you are '
-        + 'invisible to enemies and 20% of the hits aimed at you are lost in it. Your own clouds are thin '
-        + 'on your screen; to everyone else they are solid, and they hide whatever is in or behind them.',
-      cast: 'Hold the bound key (R, F or Q). The smoker holds 5 seconds of smoke, needs 1 to light, and refills at 0.4 a second while it is out.',
-      effects: [
-        { tag: 'utility', label: 'A growing cloud', detail: 'Starts at 34px, grows 42px a second while fed, up to 170px. Lingers 9 seconds after you stop feeding it. Four clouds at most; a fifth replaces the oldest.' },
-        { tag: 'movement', label: 'Moves with you', detail: 'Walk more than 50px past the edge of the cloud you are feeding and the smoke starts a fresh one ahead of you.' },
-        { tag: 'buff', label: 'Invisible', detail: 'Inside 85% of one of your clouds, enemies cannot see you: bots lose you and wander, husks walk past.' },
-        { tag: 'shield', label: 'Lost in the smoke', detail: '20% of hits that reach you while you stand in your smoke never land.' },
-        { tag: 'control', label: 'One-way', detail: 'Enemies see your clouds as solid smoke; you see through them. A bot cannot see you through a cloud between you, either.' },
-      ],
-      notes: [
-        'Invisible is not untouchable: anything that hits the spot you are standing in still hits you.',
-        'Smoke in front of a strapped Rule Beetanica is the walk-in: they cannot see the payload coming.',
-        'A Wax NPC on Nightmare binds it over Hive Hearth, smokes ahead of itself to carry strapped bombs in, and smokes its own feet when it is losing.',
+        'A blast of 30 or more that covers the swarm cracks the shell on the first bee it reaches; the rest of the bees still take it.',
       ],
     },
   },

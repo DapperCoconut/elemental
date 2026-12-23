@@ -327,7 +327,7 @@ export const SLICKHARBOR_SCRIPTS: Record<string, ItemScriptFactory> = {
 
 export const SLICKHARBOR_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_SOLES, name: 'Tar-Paper Soles', emoji: '🥿', kind: 'charm', price: 190, isle: 'water',
+    id: CHARM_SOLES, name: 'Tar-Paper Soles', emoji: '🥿', kind: 'item', price: 190, isle: 'water',
     flavor: 'Mopper Gunnel\'s spare pair. Grips like a limpet on your own oil, slides like an eel on anyone else\'s.',
     script: CHARM_SOLES,
     scriptText: [
@@ -336,7 +336,7 @@ export const SLICKHARBOR_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_BILGE, name: 'Bilge Pump', emoji: '🪣', kind: 'charm', price: 270, isle: 'water',
+    id: CHARM_BILGE, name: 'Bilge Pump', emoji: '🪣', kind: 'item', price: 270, isle: 'water',
     flavor: 'Off a tithe-barge that sank anyway. Fenwick says the pump was the only honest thing aboard.',
     effect: { maxHp: 6 },
     script: CHARM_BILGE,
@@ -346,7 +346,7 @@ export const SLICKHARBOR_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_TAPER, name: 'Lamplighter\'s Taper', emoji: '🕯️', kind: 'charm', price: 390, isle: 'water',
+    id: CHARM_TAPER, name: 'Lamplighter\'s Taper', emoji: '🕯️', kind: 'item', price: 390, isle: 'water',
     flavor: 'Lamp-Warden Dimmock\'s, before he gave up snuffing. Still lights first time, every time.',
     script: CHARM_TAPER,
     scriptText: [
@@ -355,7 +355,7 @@ export const SLICKHARBOR_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_HOOK, name: 'Hoist Hook', emoji: '🪝', kind: 'charm', price: 580, isle: 'water',
+    id: CHARM_HOOK, name: 'Hoist Hook', emoji: '🪝', kind: 'item', price: 580, isle: 'water',
     flavor: 'A spare hook off Hoyle\'s crane. Wherever you go, a load you cannot see goes with you.',
     effect: { critChance: 0.02 },
     script: CHARM_HOOK,

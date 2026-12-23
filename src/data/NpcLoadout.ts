@@ -31,13 +31,13 @@ const NPC_MASTERY_BINDS: Record<string, { enhId: string; slot: MasterySlot }> = 
   water: { enhId: 'siphon', slot: 'f' },
   oil: { enhId: 'turret', slot: 'f' },
   life: { enhId: 'reap', slot: 'f' },
-  earth: { enhId: 'dust-screen', slot: 'f' },
-  shadow: { enhId: 'shadow-beacon', slot: 'f' },
+  // Over R: the flurry wants the plate split up close, and Bull Rush (F) is the bot's way in.
+  earth: { enhId: 'tectonic-shift', slot: 'r' },
   ice: { enhId: 'curling-bomb', slot: 'r' },
   // Over Q rather than F: the chakram's kidnapping needs the bot's portals, which live on F.
   crystal: { enhId: 'crystal-shredder', slot: 'q' },
-  electricity: { enhId: 'kinetic-bomb', slot: 'f' },
-  gravity: { enhId: 'starfall', slot: 'f' },
+  // Over R: Discharge is the easiest of his keys to do without, and Flash Step is the bot's way out.
+  electricity: { enhId: 'theseus-binds', slot: 'r' },
   sand: { enhId: 'time-bomb', slot: 'f' },
   // Magnet has no mastery since its 2026-10-15 scrap rework, so nothing to bind.
   // Growth's bindable is Plague Pal (2026-11-25), which the growth bot does not drive yet — passive-only.
@@ -45,7 +45,6 @@ const NPC_MASTERY_BINDS: Record<string, { enhId: string; slot: MasterySlot }> = 
   slime: { enhId: 'shed-skin', slot: 'f' },
   metal: { enhId: 'steel-shield', slot: 'f' },
   // Math (`magic`) has no mastery yet — it replaced Magic on 2026-11-23.
-  creation: { enhId: 'mortar-command', slot: 'f' },
   rubber: { enhId: 'atom-nhilego', slot: 'f' },
   // Technology's mastery is one passive (Glitch Abuse) since 2026-11-25 — nothing to bind.
   // Gunpowder's mastery is one passive (Fireworks) since its 2026-12-14 revamp — nothing to bind.
@@ -72,13 +71,6 @@ const NPC_MASTERY_BINDS: Record<string, { enhId: string; slot: MasterySlot }> = 
   // Psychic gives up the Knight. Pre-move is a read on the player, which is the one thing a bot
   // psychic can do better than its pieces: it has been watching every key they pressed.
   psychic: { enhId: 'pre-move', slot: 'r' },
-  // Depths gives up Eutrophication. It is the one ability in the kit that helps the player as
-  // much as the bot — twelve real heals scattered where either side can reach them — and a
-  // state machine is bad at deciding when that trade is worth making. The kraken does the same
-  // job the bloom was doing (buy time while hurt) without handing anything over, and every
-  // other ability the bot actually plays well is left alone. F is refused by `excludeSlots`:
-  // the Angler is the fish, and the fish are what grow the kraken's arms back.
-  depths: { enhId: 'release-the-kraken', slot: 'r' },
   // Clay gives up Slink. The wall run is the one ability a movement state machine plays worst —
   // its whole value is choosing when to drop off, which a bot does on a timer — while the
   // creature Give Life wakes is a summon the bot plays perfectly by standing still. The golem,
@@ -89,11 +81,6 @@ const NPC_MASTERY_BINDS: Record<string, { enhId: string; slot: MasterySlot }> = 
   // and has a macrophage or killer worth riding — turns the board it builds into an invincible
   // stall. Macrosma, Neutralize and Dendricles, the T-cell synergy included, all survive.
   marrow: { enhId: 'marrow-brainstem', slot: 'q' },
-  // Wax gives up Hive Hearth. The hive is a long economy — fill it, walk back, cash it in — that
-  // the bot only half plays; Smoke-out is fired by the kit for its two synergies (cover for a bot
-  // wearing Rule Beetanica, a hiding place for a losing one) and the seek walks it back in. The
-  // candle and the bombs, and the bomb-banks-the-candle combo, all survive.
-  wax: { enhId: 'wax-smoke-out', slot: 'f' },
   // Tempest gives up Summon Front. The front's two synergies (the slam, and Float with R+) are
   // the airborne half of a kit the bot already plays from the current; Gale Uppercut, thrown by
   // the kit and juggled by the rotation's Click, is a second way to get a foe off the floor that
@@ -138,6 +125,8 @@ const NPC_MASTERY_BINDS: Record<string, { enhId: string; slot: MasterySlot }> = 
   // fire off the bot while the flare gun is out. The rod and the flares, which the rotation's
   // synergies are built on, both survive.
   radiation: { enhId: 'test-dummy', slot: 'r' },
+  // Pain (id `sugar`) gives up Torture: it fills its bar from being hit anyway, and the wave feeds on the Barrage.
+  sugar: { enhId: 'pain-amplifier', slot: 'r' },
 };
 
 /** Upgrade slots granted per difficulty level. Below Hard a bot fights bare. */
@@ -171,4 +160,10 @@ export function buildNpcLoadout(elementId: string, difficultyLevel: number): Npc
     masteryOn,
     masteryBinds: bind ? { [bind.slot]: bind.enhId } : {},
   };
+}
+
+/** The mastery ability a bot can be trusted with, as binds. Empty: it fights with the passives alone. */
+export function npcMasteryBinds(elementId: string): Record<string, string> {
+  const bind = MASTERY_DEFS[elementId] ? NPC_MASTERY_BINDS[elementId] : undefined;
+  return bind ? { [bind.slot]: bind.enhId } : {};
 }

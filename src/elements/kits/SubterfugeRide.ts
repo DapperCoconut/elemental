@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { SUB, SubColorFn, SubterfugeFx } from './SubterfugeVisuals';
 import {
   RIDE_SIZE, RideKind, drawRide, drawRideHp, drawRideTop, drawShell, drawSpaceHint,
@@ -437,10 +437,11 @@ export class SubterfugeRides {
     this.rides[owner] = null;
     this.host.onRideGone(owner);
     // The explosion is the owner's parting gift — it never touches them.
-    this.host.dealAoe(owner, r.x, r.y, BOOM_RADIUS, BOOM_DMG);
+    const boomR = splashOf(this.host.fighter(owner), BOOM_RADIUS);
+    this.host.dealAoe(owner, r.x, r.y, boomR, BOOM_DMG);
     const fx = this.host.fx(owner);
     fx.flash(r.x, r.y, 46, 12, SUB.flame);
-    fx.deal(r.x, r.y, BOOM_RADIUS, { notes: 8, rings: 3, duration: 620, color: SUB.ember });
+    fx.deal(r.x, r.y, boomR, { notes: 8, rings: 3, duration: 620, color: SUB.ember });
     fx.smoke(r.x, r.y, 12, { speed: 150, size: 11, life: 1000, depth: 11, color: SUB.ashDark });
     fx.scorch(r.x, r.y, 46);
     this.host.scene.cameras.main.shake(320, 0.009);
@@ -464,10 +465,11 @@ export class SubterfugeRides {
       }
       if (!burst) continue;
       this.shells.splice(i, 1);
-      this.host.dealAoe(s.owner, s.x, s.y, SHELL_RADIUS, SHELL_DMG);
+      const shellR = splashOf(this.host.fighter(s.owner), SHELL_RADIUS);
+      this.host.dealAoe(s.owner, s.x, s.y, shellR, SHELL_DMG);
       const fx = this.host.fx(s.owner);
       fx.flash(s.x, s.y, 40, 12, SUB.flame);
-      fx.deal(s.x, s.y, SHELL_RADIUS, { notes: 0, rings: 3, duration: 560, color: SUB.ember });
+      fx.deal(s.x, s.y, shellR, { notes: 0, rings: 3, duration: 560, color: SUB.ember });
       fx.smoke(s.x, s.y, 10, { speed: 140, size: 10, life: 900, depth: 11, color: SUB.ashDark });
       fx.scorch(s.x, s.y, 40);
       this.host.scene.cameras.main.shake(240, 0.008);

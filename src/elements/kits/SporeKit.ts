@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import type { Projectile } from '../../combat/Projectile';
 import { GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
@@ -315,10 +315,10 @@ export class SporeKit implements KitModule {
   }
 
   /** Every Spore hit on a fighter goes through here — and only on the sim that decides it. */
-  private hurt(owner: Owner, t: Fighter, dmg: number, x: number, y: number): number {
+  private hurt(owner: Owner, t: Fighter, dmg: number, x: number, y: number, dot = false): number {
     if (!this.simulates(owner) || !this.alive(t) || dmg <= 0) return 0;
     t.lastIncomingDamage = 0;
-    t.takeDamage(Math.max(1, Math.round(dmg)), { source: this.fighter(owner), sourceX: x, sourceY: y });
+    t.takeDamage(Math.max(1, Math.round(dmg)), { source: this.fighter(owner), sourceX: x, sourceY: y, dot });
     return Math.max(0, t.lastIncomingDamage);
   }
 
@@ -596,14 +596,15 @@ export class SporeKit implements KitModule {
 
   private popDecoy(d: Drone, by: Fighter | null, relayed: boolean): void {
     this.drones = this.drones.filter((x) => x !== d);
-    this.cloud(d.owner, d.x, d.y - 4, POP_R, 1200, false);
+    const r = splashOf(this.fighter(d.owner), POP_R);
+    this.cloud(d.owner, d.x, d.y - 4, r, 1200, false);
     Sfx.playAt('bubble', d.x, { rate: 0.8, volume: 0.45 });
     Sfx.playAt('spore', d.x, { rate: 1.1, volume: 0.4 });
     if (!relayed) {
       // The puff Shrooms whoever popped it, and any of the owner's enemies standing in it.
       const victims = new Set<Fighter>();
       if (by && this.alive(by)) victims.add(by);
-      for (const f of this.targetsOf(d.owner)) if (Math.hypot(f.x - d.x, f.y - d.y) <= POP_R + this.bodyR(f)) victims.add(f);
+      for (const f of this.targetsOf(d.owner)) if (Math.hypot(f.x - d.x, f.y - d.y) <= r + this.bodyR(f)) victims.add(f);
       for (const f of victims) {
         // Only the sim that owns a body writes its status (a ghost's comes over the wire).
         if (f.netGhost && f !== by) continue;
@@ -702,7 +703,7 @@ export class SporeKit implements KitModule {
       this.cloud(owner, x0 + c * dd, y0 + s * dd, 12 + Math.random() * 5, TRAIL_MS, false);
     }
     if (hitF) {
-      this.cloud(owner, x1, y1, HIT_CLOUD_R, HIT_CLOUD_MS, true);
+      this.cloud(owner, x1, y1, splashOf(this.fighter(owner), HIT_CLOUD_R), HIT_CLOUD_MS, true);
       this.hurt(owner, hitF, BURST_DMG, x0, y0);
       if (this.simulates(owner)) this.shroom(hitF, BURST_SHROOM_MS);
       this.sfx(owner, 'spore', x1, 0.9, 0.5);
@@ -808,14 +809,15 @@ export class SporeKit implements KitModule {
 
   private explodeMine(m: Mine): void {
     this.mines = this.mines.filter((x) => x !== m);
-    this.cloud(m.owner, m.x, m.y - 6, MINE_R * 0.85, MINE_CLOUD_MS, true);
+    const r = splashOf(this.fighter(m.owner), MINE_R);
+    this.cloud(m.owner, m.x, m.y - 6, r * 0.85, MINE_CLOUD_MS, true);
     for (let i = 0; i < 5; i++) {
       const a = i * 1.26 + Math.random() * 0.4;
-      this.cloud(m.owner, m.x + Math.cos(a) * MINE_R * 0.5, m.y - 6 + Math.sin(a) * MINE_R * 0.4, 20 + Math.random() * 10, 1300, false);
+      this.cloud(m.owner, m.x + Math.cos(a) * r * 0.5, m.y - 6 + Math.sin(a) * r * 0.4, 20 + Math.random() * 10, 1300, false);
     }
     if (this.simulates(m.owner)) {
       for (const t of this.targetsOf(m.owner)) {
-        if (Math.hypot(t.x - m.x, t.y - m.y) > MINE_R + this.bodyR(t)) continue;
+        if (Math.hypot(t.x - m.x, t.y - m.y) > r + this.bodyR(t)) continue;
         this.hurt(m.owner, t, MINE_DMG * graftDamageMult(m), m.x, m.y);
         this.shroom(t, MINE_SHROOM_MS);
       }
@@ -908,7 +910,7 @@ export class SporeKit implements KitModule {
     while (now >= s.chokeAt) {
       s.chokeAt += CHOKE_TICK_MS;
       const dmg = this.chokeDps(owner) * (CHOKE_TICK_MS / 1000);
-      for (const t of this.targetsOf(owner)) this.hurt(owner, t, dmg, f.x, f.y);
+      for (const t of this.targetsOf(owner)) this.hurt(owner, t, dmg, f.x, f.y, true);
     }
   }
 

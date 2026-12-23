@@ -1,15 +1,18 @@
+import { openCrest } from './CrestScene';
 import Phaser from 'phaser';
 import * as PlayerData from '../data/PlayerData';
 import { isMasteryComplete } from '../data/Mastery';
 import { getQuantumLoadout, loadoutElements, upgradesFor } from '../data/QuantumLoadout';
-import { getPerksForElement, perkLoadoutBadge } from '../data/Perks';
+import { focusLabel, getFocusesForElement } from '../data/Focuses';
 import { Net, NetMsg, NetStatus, NetMatchMode, NetPartyMember, NetPartySel, MAX_PLAYERS } from '../network/NetworkManager';
+import { JOURNEY_CHART, isJourneyOpen } from '../invasion/journey/content';
+import type { InvasionMapId } from '../network/NetworkManager';
 import { INVASION_DIFFICULTIES } from '../invasion/InvasionKit';
 import { allSelectableElements, findElementDef } from '../data/ElementRoster';
 import {
-  C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix,
-  addBackdrop, addButton, addCardPlate, addPanel, addTitle, addWell, showToast, UiButton,
-  ALL_CORNERS, ElementPortrait, fillNotchedGradient, strokeNotched,
+  C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix, showToast, ElementPortrait,
+  addPosterBackdrop, addPosterButton, addPosterHeader, addPosterPanel, addRosterTile, bakeTiles, fitText, fitTiles,
+  LEAN, leanPoints, leanSpan, paintLean, posterText, PosterButton, PosterHeader, RosterTile,
 } from '../ui';
 import { Music } from '../audio';
 
@@ -17,7 +20,7 @@ type LobbyPhase = 'entry' | 'hosting' | 'joining' | 'room';
 
 interface Loadout {
   elementId: string | null;
-  perkId: string | null;
+  focusId: string | null;
   upgrades: string[];
   masteryBinds: Record<string, string>;
   masteryOn: boolean;
@@ -33,21 +36,21 @@ interface OtherPlayer extends Loadout {
   inLobby: boolean;
 }
 
-/** One row of the right-hand roster panel. */
+/** One leaning card in the party column on the right. */
 interface RosterRow {
   well: Phaser.GameObjects.Graphics;
-  xy: { x: number; y: number };
+  box: { x: number; y: number; w: number; h: number };
   portrait: ElementPortrait | null;
   portraitId: string | null;
   placeholder: Phaser.GameObjects.Text | null;
   tag: Phaser.GameObjects.Text;
   name: Phaser.GameObjects.Text;
-  perk: Phaser.GameObjects.Text;
+  focus: Phaser.GameObjects.Text;
   ready: Phaser.GameObjects.Text;
 }
 
 const blankLoadout = (): Loadout => ({
-  elementId: null, perkId: null, upgrades: [], masteryBinds: {}, masteryOn: false, skin: null, bond: null, ready: false,
+  elementId: null, focusId: null, upgrades: [], masteryBinds: {}, masteryOn: false, skin: null, bond: null, ready: false,
 });
 
 /** The lobby's own accent — a teal that reads as "network", not "element". */
@@ -63,14 +66,14 @@ export class OnlineLobbyScene extends Phaser.Scene {
 
   private roomMode: NetMatchMode = 'pvp';
   private roomInvasionDifficulty = 'normal';
-  /** Co-op map (City or the legacy Mansion) and, for the City, the party size bots fill out to. */
-  private roomInvasionMap: 'city' | 'mansion' = 'city';
-  private roomInvasionParty = 3;
+  /** Co-op: the isle to escape, and the party size bots fill out to. */
+  private roomInvasionMap: InvasionMapId = 'journey';
+  private roomInvasionIsle = 'fire';
+  private roomInvasionParty = 4;
   private mapLabel: Phaser.GameObjects.Text | null = null;
-  private pvpPaint: ((state: 'idle' | 'hover' | 'active') => void) | null = null;
-  private coopPaint: ((state: 'idle' | 'hover' | 'active') => void) | null = null;
+  private pvpPaint: ((on: boolean) => void) | null = null;
+  private coopPaint: ((on: boolean) => void) | null = null;
   private diffLabel: Phaser.GameObjects.Text | null = null;
-  private oppPanelHeader: Phaser.GameObjects.Text | null = null;
 
   private joinCode = '';
   private joinError = '';
@@ -80,12 +83,17 @@ export class OnlineLobbyScene extends Phaser.Scene {
   // Room-phase widgets that get refreshed in place
   /** The other players, one row each (up to three), with a live portrait per row. */
   private rosterRows: RosterRow[] = [];
-  private myPerkLabel: Phaser.GameObjects.Text | null = null;
-  private readyBtn: UiButton | null = null;
-  private startBtn: UiButton | null = null;
-  private tileByElement = new Map<string, { paint: (state: 'idle' | 'hover' | 'active') => void }>();
-  private perkList: { id: string | null; name: string }[] = [];
-  private perkIdx = 0;
+  /** Your own card, at the head of the column. */
+  private myRow: RosterRow | null = null;
+  private header!: PosterHeader;
+  private myFocusLabel: Phaser.GameObjects.Text | null = null;
+  private readyBtn: PosterButton | null = null;
+  private startBtn: PosterButton | null = null;
+  private tileByElement = new Map<string, RosterTile>();
+  private focusList: { id: string | null; name: string }[] = [];
+  private focusIdx = 0;
+  /** The FOCUS heading and its arrows, hidden for an element with none to pick. */
+  private focusRow: { setVisible(on: boolean): unknown }[] = [];
 
   private readonly msgHandler = (msg: NetMsg, from: number) => this.onNetMessage(msg, from);
   private readonly statusHandler = (status: NetStatus, detail?: string) => this.onNetStatus(status, detail);
@@ -97,33 +105,35 @@ export class OnlineLobbyScene extends Phaser.Scene {
 
   create(): void {
     Music.play('online');
-    const { width, height } = this.scale;
+    const { width } = this.scale;
 
     this.phaseObjects = [];
+    this.rosterRows = [];
+    this.myRow = null;
     this.mySel = blankLoadout();
     this.others.clear();
     // Back in the lobby: the room takes joiners again.
     Net.locked = false;
     this.roomMode = 'pvp';
     this.roomInvasionDifficulty = 'normal';
-    this.roomInvasionMap = 'city';
-    this.roomInvasionParty = 3;
+    this.roomInvasionMap = 'journey';
+    this.roomInvasionIsle = 'fire';
+    this.roomInvasionParty = 4;
     this.joinCode = '';
     this.joinError = '';
     this.toastText = null;
 
-    addBackdrop(this, { accent: ACCENT, variant: 'void', motes: 22 });
-    addTitle(this, { x: width / 2, y: 48, text: 'ONLINE BATTLE', accent: ACCENT, size: 38 });
-    void height;
+    addPosterBackdrop(this, 0x0f9f86, 0x3f2bb0);
+    this.header = addPosterHeader(this, { title: 'ONLINE', color: 0x0f9f86, onBack: () => this.leave() });
 
-    this.pingText = this.add.text(width - 16, 16, '', {
-      fontSize: '12px', fontFamily: FONT_DISPLAY, color: hex(mix(ACCENT, 0xffffff, 0.4)), letterSpacing: 1,
-    }).setOrigin(1, 0).setDepth(DEPTH.content + 10);
+    this.pingText = this.add.text(width - 16, 35, '', {
+      fontSize: '14px', fontFamily: FONT_DISPLAY, color: hex(mix(ACCENT, 0xffffff, 0.4)), letterSpacing: 1,
+    }).setOrigin(1, 0.5).setDepth(DEPTH.content + 10);
     this.time.addEvent({
       delay: 1000,
       loop: true,
       callback: () => {
-        this.pingText?.setText(Net.connected ? `📶 ${Net.latencyMs} ms` : '');
+        this.pingText?.setText(Net.connected ? `${Net.latencyMs} ms` : '');
       },
     });
 
@@ -160,66 +170,60 @@ export class OnlineLobbyScene extends Phaser.Scene {
     this.phaseObjects = [];
     for (const r of this.rosterRows) r.portrait?.destroy();
     this.rosterRows = [];
-    this.myPerkLabel = null;
+    this.myRow?.portrait?.destroy();
+    this.myRow = null;
+    this.myFocusLabel = null;
     this.readyBtn = null;
     this.startBtn = null;
     this.pvpPaint = null;
     this.coopPaint = null;
     this.diffLabel = null;
-    this.oppPanelHeader = null;
     this.tileByElement.clear();
+  }
+
+  /** BACK, on every step: out of a room or a code, then out of the lobby. */
+  private leave(): void {
+    Net.disconnect();
+    if (this.phase === 'entry') this.scene.start('TitleScene');
+    else this.showEntry();
   }
 
   private showEntry(): void {
     this.clearPhase();
     this.phase = 'entry';
+    this.joinCode = '';
     const { width, height } = this.scale;
-    const cx = width / 2;
+    this.header.set('ONLINE', `Duel a friend, or escape a ruined isle with up to ${MAX_PLAYERS - 1} of them.`);
+    const host = leanSpan(-60, 477, 74, height + 6), join = leanSpan(483, width + 60, 74, height + 6);
+    this.phaseObjects.push(
+      addPosterPanel(this, {
+        ...host, color: 0x16a34a, label: 'HOST', sub: 'Get a room code and share it.', size: 74, from: 'left', textAt: { x: 26 - host.x, y: host.h / 2 - 96, ox: 0 }, textW: 370,
+        fighters: [{ id: 'light', scale: 5, dx: 20, dy: -60, look: 'right' }], onClick: () => { Net.host(); this.showHosting(); },
+      }).container,
+      addPosterPanel(this, {
+        ...join, color: 0x2563eb, label: 'JOIN', sub: "Type a friend's room code.", size: 74, from: 'right', textAt: { x: 466 - join.x, y: join.h / 2 - 96, ox: 0 }, textW: 400,
+        fighters: [{ id: 'water', scale: 5, dx: -10, dy: -60, look: 'left' }], onClick: () => this.showJoining(),
+      }).container,
+    );
+  }
 
-    this.addPhaseText(cx, 150, `Battle a friend, or defend the city with up to ${MAX_PLAYERS - 1} of them — one hosts, the rest join with the room code.`, {
-      fontSize: '16px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#8899aa',
-    }).setOrigin(0.5);
-
-    this.makeButton(cx, 260, 300, 74, 'HOST GAME', C.verdant, () => {
-      Net.host();
-      this.showHosting();
-    }, '🏠');
-    this.makeButton(cx, 360, 300, 74, 'JOIN GAME', C.frost, () => {
-      this.showJoining();
-    }, '🔑');
-    this.makeButton(cx, height - 60, 200, 48, 'BACK', C.steel, () => {
-      Net.disconnect();
-      this.scene.start('TitleScene');
-    });
+  /** The leaning plate both code screens stand on. */
+  private codePlate(color: number): void {
+    const g = this.add.graphics().setDepth(DEPTH.panel);
+    paintLean(g, { x: this.scale.width / 2, y: 286, w: 640, h: 240 }, color);
+    this.phaseObjects.push(g);
   }
 
   private showHosting(): void {
     this.clearPhase();
     this.phase = 'hosting';
-    const { width, height } = this.scale;
-    const cx = width / 2;
-
-    this.addPhaseText(cx, 170, 'ROOM CODE', {
-      fontSize: '18px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#8899aa',
-    }).setOrigin(0.5);
-
-    const codeText = this.addPhaseText(cx, 235, Net.roomCode ?? '····', {
-      fontSize: '72px',
-      fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif',
-      color: hex(mix(C.gold, 0xffffff, 0.3)),
-      stroke: hex(mix(C.gold, 0x000000, 0.75)),
-      strokeThickness: 5,
-      letterSpacing: 18,
-    } as Phaser.Types.GameObjects.Text.TextStyle).setOrigin(0.5);
-
-    const waiting = this.addPhaseText(cx, 330, 'Waiting for players', {
-      fontSize: '20px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#44ccaa',
-    }).setOrigin(0.5);
+    const cx = this.scale.width / 2;
+    this.header.set('HOST A ROOM', `Friends pick JOIN and type this code. Up to ${MAX_PLAYERS} players in co-op.`);
+    this.codePlate(0x16a34a);
+    const codeText = posterText(this, cx, 270, Net.roomCode ?? '····', { size: 118, spacing: 14, color: '#ffd24a', stroke: 14 });
+    const waiting = posterText(this, cx, 372, 'WAITING FOR PLAYERS', { size: 22 });
+    this.phaseObjects.push(posterText(this, cx, 190, 'ROOM CODE', { size: 24 }), codeText, waiting);
     this.tweens.add({ targets: waiting, alpha: 0.35, duration: 700, yoyo: true, repeat: -1 });
-
-    this.addPhaseText(cx, 380, `Friends pick JOIN GAME and type this code — up to ${MAX_PLAYERS} players for co-op.`, {
-      fontSize: '14px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#667788',
-    }).setOrigin(0.5);
 
     // Room code may not be claimed yet — refresh once it is.
     if (!Net.roomCode) {
@@ -233,48 +237,19 @@ export class OnlineLobbyScene extends Phaser.Scene {
         },
       });
     }
-
-    this.makeButton(cx, height - 60, 200, 48, 'CANCEL', C.steel, () => {
-      Net.disconnect();
-      this.showEntry();
-    });
+    this.makeButton(cx, 500, 280, 58, 'CANCEL', 0x55557a, () => this.leave());
   }
 
   private showJoining(): void {
     this.clearPhase();
     this.phase = 'joining';
-    const { width, height } = this.scale;
-    const cx = width / 2;
-
-    this.addPhaseText(cx, 170, 'ENTER ROOM CODE', {
-      fontSize: '18px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#8899aa',
-    }).setOrigin(0.5);
-
-    const codeBox = addWell(this, cx, 245, 330, 92, C.frost, DEPTH.panel, 10);
-    this.phaseObjects.push(codeBox);
-    const codeText = this.addPhaseText(cx, 245, '', {
-      fontSize: '56px',
-      fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif',
-      color: '#ffffff',
-      letterSpacing: 14,
-    } as Phaser.Types.GameObjects.Text.TextStyle).setOrigin(0.5).setName('joinCodeText');
-
-    const refresh = () => codeText.setText(this.joinCode.padEnd(4, '·'));
-    refresh();
-
-    this.addPhaseText(cx, 315, 'Type the 4-letter code, then press ENTER', {
-      fontSize: '14px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#667788',
-    }).setOrigin(0.5);
-
-    this.addPhaseText(cx, 350, '', {
-      fontSize: '15px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#ff5555',
-    }).setOrigin(0.5).setName('joinErrorText');
-
-    this.makeButton(cx, 425, 240, 56, 'JOIN', C.frost, () => this.tryJoin(), '▶');
-    this.makeButton(cx, height - 60, 200, 48, 'BACK', C.steel, () => {
-      Net.disconnect();
-      this.showEntry();
-    });
+    const cx = this.scale.width / 2;
+    this.header.set('JOIN A ROOM', 'Type the 4-letter code, then press ENTER.');
+    this.codePlate(0x2563eb);
+    const codeText = posterText(this, cx, 270, this.joinCode.padEnd(4, '·'), { size: 118, spacing: 14, stroke: 14 }).setName('joinCodeText');
+    const error = posterText(this, cx, 372, '', { size: 19, max: 560 }).setName('joinErrorText');
+    this.phaseObjects.push(posterText(this, cx, 190, 'ROOM CODE', { size: 24 }), codeText, error);
+    this.makeButton(cx, 500, 380, 84, 'JOIN', 0x16a34a, () => this.tryJoin());
   }
 
   private tryJoin(): void {
@@ -290,12 +265,12 @@ export class OnlineLobbyScene extends Phaser.Scene {
   private setJoinError(msg: string): void {
     this.joinError = msg;
     const t = this.children.getByName('joinErrorText') as Phaser.GameObjects.Text | null;
-    if (t) { t.setColor('#ff5555'); t.setText(msg); }
+    if (t) { t.setColor('#ff8a94'); t.setText(msg); }
   }
 
   private setJoinStatus(msg: string): void {
     const t = this.children.getByName('joinErrorText') as Phaser.GameObjects.Text | null;
-    if (t) { t.setColor('#44ccaa'); t.setText(msg); }
+    if (t) { t.setColor('#ffffff'); t.setText(msg); }
   }
 
   // ── Room (connected) phase ───────────────────────────────────────
@@ -303,195 +278,87 @@ export class OnlineLobbyScene extends Phaser.Scene {
   private showRoom(): void {
     this.clearPhase();
     this.phase = 'room';
-    const { width, height } = this.scale;
-    const cx = width / 2;
-
+    const { height } = this.scale;
     this.mySel.ready = false;
+    this.header.set(`ROOM ${Net.roomCode ?? ''}`, Net.isHost ? 'You are hosting.' : `You are player ${Net.mySlot + 1}. The host picks the mode.`);
 
-    this.addPhaseText(cx, 92, `ROOM ${Net.roomCode ?? ''}   —   ${Net.isHost ? 'you are hosting' : `joined as player ${Net.mySlot + 1}`}`, {
-      fontSize: '15px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#8899aa',
-    }).setOrigin(0.5);
-
-    // ── Match mode + invasion difficulty (host-controlled) ──────────
-    const modeTile = (x: number, w: number, label: string, accent: number, onPick: () => void) => {
-      const plate = addCardPlate(this, { x, y: 122, w, h: 28, accent, cut: 8 });
-      this.add.text(x, 122, label, {
-        fontSize: '12px', fontFamily: FONT_DISPLAY, color: T.bright, letterSpacing: 1,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-      this.phaseObjects.push(plate.g);
-      if (Net.isHost) {
-        const hit = this.add.rectangle(x, 122, w, 28, 0xffffff, 0)
-          .setDepth(DEPTH.content + 1)
-          .setInteractive({ useHandCursor: true })
-          .on('pointerdown', onPick);
-        this.phaseObjects.push(hit);
-      }
-      return plate.paint;
+    // ── Match mode, and where a co-op party is going (host-controlled) ──
+    const rowY = 94, splitX = 610;
+    const modeTile = (x: number, label: string, accent: number, onPick: () => void) => {
+      const g = this.add.graphics().setDepth(DEPTH.panel), t = posterText(this, x, rowY, label, { size: 17 });
+      this.phaseObjects.push(g, t);
+      if (Net.isHost) this.phaseObjects.push(this.add.zone(x, rowY, 118, 34).setDepth(DEPTH.content + 1).setInteractive({ useHandCursor: true }).on('pointerdown', onPick));
+      return (on: boolean): void => { g.clear(); paintLean(g, { x, y: rowY, w: 116, h: 34 }, accent, { hot: on, muted: !on, dots: false }); t.setAlpha(on ? 1 : 0.5); };
     };
-    this.pvpPaint = modeTile(cx - 110, 130, '⚔ PVP', C.verdant, () => this.setRoomMode('pvp'));
-    this.coopPaint = modeTile(cx + 30, 140, '🧟 CO-OP', C.arcane, () => this.setRoomMode('invasion'));
-
-    const diffArrow = (x: number, dir: -1 | 1) => {
-      const a = this.add.text(x, 122, dir < 0 ? '◀' : '▶', {
-        fontSize: '13px', fontFamily: FONT_DISPLAY, color: T.dim,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-      this.phaseObjects.push(a);
-      if (Net.isHost) {
-        a.setInteractive({ useHandCursor: true })
-          .on('pointerover', () => a.setColor(T.bright))
-          .on('pointerout', () => a.setColor(T.dim))
-          .on('pointerdown', () => this.cycleInvasionDifficulty(dir));
-      }
-      return a;
-    };
-    diffArrow(cx + 150, -1);
-    diffArrow(cx + 250, 1);
-    this.diffLabel = this.addPhaseText(cx + 200, 122, '', {
-      fontSize: '12px', fontFamily: FONT_DISPLAY, color: T.gold, letterSpacing: 1,
-    }).setOrigin(0.5);
-    // Map + party: one label the host clicks through — City ×2/×3/×4, then the Mansion.
-    this.mapLabel = this.addPhaseText(cx + 340, 122, '', {
-      fontSize: '12px', fontFamily: FONT_DISPLAY, color: T.bright, letterSpacing: 1,
-    }).setOrigin(0.5);
+    this.pvpPaint = modeTile(86, 'DUEL', 0xe8213c, () => this.setRoomMode('pvp'));
+    this.coopPaint = modeTile(210, 'CO-OP', 0x7a3fe0, () => this.setRoomMode('invasion'));
+    this.diffLabel = posterText(this, 356, rowY, '', { size: 17, max: 150 });
+    // Isle + party: one label the host clicks through.
+    this.mapLabel = posterText(this, 520, rowY, '', { size: 14, stroke: 3 });
+    this.phaseObjects.push(this.diffLabel, this.mapLabel);
     if (Net.isHost) {
-      this.mapLabel.setInteractive({ useHandCursor: true })
-        .on('pointerdown', () => this.cycleInvasionMap());
+      this.diffLabel.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.cycleInvasionDifficulty(1));
+      this.mapLabel.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.cycleInvasionMap());
     }
 
-    // ── My panel (left) ─────────────────────────────
-    const panelY = 148;
-    const panelH = 400;
-    const myPanel = addPanel(this, {
-      x: 250, y: panelY + panelH / 2, w: 460, h: panelH,
-      accent: ACCENT, title: 'YOUR LOADOUT', glow: 0.35,
-    });
-    this.phaseObjects.push(...myPanel.objects);
-
-    // Element grid — every element this save has unlocked (dummy excluded).
-    // Compact 8-wide tiles so even a fully-unlocked save (30 elements, 4 rows)
-    // stays clear of the perk row and READY button below.
-    const pool = allSelectableElements();
-    // A fully-unlocked save carries far more than the eight-wide grid was drawn for,
-    // so the tiles shrink to keep the whole roster inside the panel.
-    const dense = pool.length > 32;
-    const tile = dense ? 38 : 48;
-    const gap = dense ? 5 : 6;
-    const cols = Math.min(pool.length, Math.floor((440 + gap) / (tile + gap)));
-    const gridW = cols * tile + (cols - 1) * gap;
-    const gx0 = 250 - gridW / 2 + tile / 2;
-    const gy0 = panelY + 56;
-
-    pool.forEach((el, i) => {
-      const col = i % cols;
+    // ── Your pick: the whole roster, on one page ──────────────────────
+    const pool = allSelectableElements(), top = 118, floor = 508, gap = 4;
+    const { cols, tileW, tileH } = fitTiles(pool.length, splitX - 74, floor - top, { max: 92, min: 30, gap, aspect: 0.82 });
+    const rows = Math.ceil(pool.length / cols), blockW = Math.min(cols, pool.length) * (tileW + gap) - gap;
+    const gx0 = splitX / 2 - blockW / 2 + tileW / 2, gy0 = top + Math.max(0, (floor - top - rows * (tileH + gap) + gap) / 2) + tileH / 2;
+    const tiles = pool.map((el, i) => {
       const row = Math.floor(i / cols);
-      const bx = gx0 + col * (tile + gap);
-      const by = gy0 + row * (tile + gap);
-
-      const plate = addCardPlate(this, {
-        x: bx, y: by, w: tile, h: tile, accent: el.color, cut: 9,
+      const tile = addRosterTile(this, {
+        id: el.id, name: el.name, color: el.color, w: tileW, h: tileH, y: gy0 + row * (tileH + gap),
+        x: gx0 + (i % cols) * (tileW + gap) + ((rows - 1) / 2 - row) * (tileH + gap) * LEAN,
       });
-      const emoji = this.add.text(bx, by - (dense ? 5 : 7), el.emoji, { fontSize: dense ? '15px' : '19px' })
-        .setOrigin(0.5).setDepth(DEPTH.content);
-      const name = this.add.text(bx, by + (dense ? 12 : 15), el.name, {
-        fontSize: dense ? '7px' : '8px', fontFamily: FONT_UI, color: T.normal,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-
-      const hit = this.add.rectangle(bx, by, tile, tile, 0xffffff, 0)
-        .setDepth(DEPTH.content + 1)
-        .setInteractive({ useHandCursor: true });
-      this.phaseObjects.push(plate.g, emoji, name, hit);
-      this.tileByElement.set(el.id, { paint: plate.paint });
-
-      hit.on('pointerover', () => { if (this.mySel.elementId !== el.id) plate.paint('hover'); });
-      hit.on('pointerout', () => { if (this.mySel.elementId !== el.id) plate.paint('idle'); });
-      hit.on('pointerdown', () => this.pickElement(el.id));
+      this.phaseObjects.push(...tile.objects);
+      this.tileByElement.set(el.id, tile);
+      const rest = (): void => tile.paint({ state: this.mySel.elementId === el.id ? 'on' : 'idle' });
+      tile.hit.on('pointerover', () => { if (this.mySel.elementId !== el.id) tile.paint({ state: 'hot' }); });
+      tile.hit.on('pointerout', rest);
+      tile.hit.on('pointerdown', () => this.pickElement(el.id));
+      return tile;
     });
+    this.phaseObjects.push(bakeTiles(this, tiles));
 
-    // Perk cycler
-    const perkY = panelY + panelH - 84;
-    this.addPhaseText(250, perkY - 22, 'PERK', {
-      fontSize: '12px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif', color: '#8899aa',
-    }).setOrigin(0.5);
-    const mkArrow = (x: number, dir: -1 | 1) => {
-      const a = this.add.text(x, perkY, dir < 0 ? '◀' : '▶', {
-        fontSize: '22px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#ffffff',
-      }).setOrigin(0.5).setInteractive({ useHandCursor: true });
-      a.on('pointerover', () => a.setColor('#ffcc00'));
-      a.on('pointerout', () => a.setColor('#ffffff'));
-      a.on('pointerdown', () => this.cyclePerk(dir));
-      this.phaseObjects.push(a);
+    // Focus cycler
+    const focusY = 530;
+    this.focusRow = [];
+    for (const [x, dir] of [[splitX / 2 - 170, -1], [splitX / 2 + 170, 1]] as const) {
+      const b = addPosterButton(this, { x, y: focusY, w: 44, h: 28, label: dir < 0 ? '<' : '>', size: 16, color: 0x55557a, onClick: () => this.cycleFocus(dir) });
+      this.focusRow.push(b.container);
+      this.phaseObjects.push(b.container);
+    }
+    this.myFocusLabel = posterText(this, splitX / 2, focusY, '', { size: 16, stroke: 3, color: '#ffd9a0' });
+    this.phaseObjects.push(this.myFocusLabel);
+
+    // ── The party, you first ─────────────────────────────────────────
+    const rowH = 103;
+    const row = (i: number): RosterRow => {
+      const y = top + rowH * (i + 0.5) - 4, box = { x: 780 + (320 - y) * LEAN * 0.5 + (i - 1.5) * -6, y, w: 300, h: rowH - 8 };
+      const well = this.add.graphics().setDepth(DEPTH.panel);
+      const line = (dy: number, size: number): Phaser.GameObjects.Text => posterText(this, box.x - 24 - dy * LEAN, y + dy, '', { size, ox: 0, stroke: Math.max(3, size * 0.18) });
+      const r: RosterRow = { well, box, portrait: null, portraitId: null, placeholder: null, tag: line(-32, 12), name: line(-9, 22), focus: line(13, 12), ready: line(33, 14) };
+      this.phaseObjects.push(well, r.tag, r.name, r.focus, r.ready);
+      return r;
     };
-    mkArrow(250 - 150, -1);
-    mkArrow(250 + 150, 1);
-    this.myPerkLabel = this.addPhaseText(250, perkY, '—', {
-      fontSize: '15px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#ffcc88',
-    }).setOrigin(0.5);
+    this.myRow = row(0);
+    for (let i = 1; i < MAX_PLAYERS; i++) this.rosterRows.push(row(i));
 
-    // Ready button
-    this.readyBtn = addButton(this, {
-      x: 250, y: panelY + panelH - 32, w: 230, h: 46,
-      label: 'READY UP', accent: C.gold, variant: 'solid', fontSize: 17,
-      onClick: () => this.toggleReady(),
-    });
-    this.phaseObjects.push(this.readyBtn.container);
+    // ── Bottom bar ──────────────────────────────────────────────────
+    const by = height - 42;
+    const add = (b: PosterButton): PosterButton => { this.phaseObjects.push(b.container); return b; };
+    add(addPosterButton(this, { x: 92, y: by, w: 140, h: 54, label: 'CREST', size: 18, color: 0xc4581c, onClick: () => openCrest(this, this.mySel.elementId ?? 'fire', 'other') }));
+    this.readyBtn = add(addPosterButton(this, { x: 330, y: by, w: 310, h: 62, label: 'READY UP', size: 28, color: 0xd99a1c, onClick: () => this.toggleReady() }));
+    if (Net.isHost) this.startBtn = add(addPosterButton(this, { x: 726, y: by, w: 440, h: 62, label: 'START BATTLE', icon: 'sword', size: 28, color: 0xe8213c, onClick: () => this.hostStart() }));
+    else this.phaseObjects.push(posterText(this, 726, by, 'THE HOST STARTS THE BATTLE', { size: 17, max: 420 }));
 
-    // ── Roster panel (right) ────────────────────────
-    const oppPanel = addPanel(this, {
-      x: 710, y: panelY + panelH / 2, w: 400, h: panelH,
-      accent: C.arcane, glow: 0.35,
-    });
-    this.phaseObjects.push(...oppPanel.objects);
-    this.oppPanelHeader = this.addPhaseText(710, panelY + 22, 'OPPONENT', {
-      fontSize: '16px', fontFamily: FONT_DISPLAY,
-      color: hex(mix(C.arcane, 0xffffff, 0.5)), letterSpacing: 3,
-    }).setOrigin(0.5);
-
-    // One row per other player, each with their actual fighter standing in a lit well — the
-    // same portrait the roster cards use.
-    for (let i = 0; i < MAX_PLAYERS - 1; i++) {
-      const rowY = panelY + 98 + i * 112;
-      const xy = { x: 600, y: rowY };
-      const well = this.add.graphics().setDepth(DEPTH.content);
-      this.phaseObjects.push(well);
-      const tag = this.addPhaseText(680, rowY - 34, '', {
-        fontSize: '11px', fontFamily: FONT_DISPLAY, color: T.dim, letterSpacing: 2,
-      }).setOrigin(0, 0.5);
-      const name = this.addPhaseText(680, rowY - 12, '', {
-        fontSize: '18px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif', color: '#ffffff',
-      }).setOrigin(0, 0.5);
-      const perk = this.addPhaseText(680, rowY + 12, '', {
-        fontSize: '13px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#ffcc88',
-      }).setOrigin(0, 0.5);
-      const ready = this.addPhaseText(680, rowY + 34, '', {
-        fontSize: '14px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif', color: '#886666',
-      }).setOrigin(0, 0.5);
-      this.rosterRows.push({ well, xy, portrait: null, portraitId: null, placeholder: null, tag, name, perk, ready });
-    }
-
-    // ── Bottom bar: start / leave ───────────────────
-    if (Net.isHost) {
-      this.startBtn = addButton(this, {
-        x: cx + 110, y: height - 52, w: 300, h: 56,
-        label: 'START BATTLE', icon: '⚔', accent: C.verdant, variant: 'solid', fontSize: 19,
-        onClick: () => this.hostStart(),
-      });
-      this.phaseObjects.push(this.startBtn.container);
-    } else {
-      this.addPhaseText(cx + 110, height - 52, 'The host starts the battle when everyone is ready.', {
-        fontSize: '13px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#667788',
-      }).setOrigin(0.5);
-    }
-
-    this.makeButton(120, height - 52, 160, 48, 'LEAVE', C.blood, () => {
-      Net.disconnect();
-      this.showEntry();
-    });
-
-    // Default selection: fire + its equipped perk
+    // Default selection: fire + its equipped focus
     this.pickElement(this.mySel.elementId ?? 'fire');
 
     if (Net.versionMismatch) {
-      this.toast('⚠ Different game versions detected — the battle may desync!');
+      this.toast('Different game versions. The battle may go out of step.');
     }
 
     this.refreshRoomWidgets();
@@ -506,13 +373,13 @@ export class OnlineLobbyScene extends Phaser.Scene {
       const forms = loadoutElements(lo);
       this.pickElement(forms[0]);
       // What the opening element brings is the loadout's call, not its own page's: Third
-      // State's per-slot upgrades, Quantum's own mastery (the borrowed passive), no perk.
+      // State's per-slot upgrades, Quantum's own mastery (the borrowed passive), no focus.
       this.mySel.upgrades = upgradesFor(lo, forms[0]);
       this.mySel.masteryOn = lo.passive === forms[0];
       this.mySel.masteryBinds = {};
-      this.perkList = [{ id: null, name: 'No perk' }];
-      this.perkIdx = 0;
-      this.mySel.perkId = null;
+      this.focusList = [{ id: null, name: 'No focus' }];
+      this.focusIdx = 0;
+      this.mySel.focusId = null;
       this.mySel.bond = forms;
       this.refreshRoomWidgets();
       this.pushMySelection();
@@ -531,31 +398,22 @@ export class OnlineLobbyScene extends Phaser.Scene {
     this.mySel.masteryBinds = this.mySel.masteryOn ? PlayerData.getMasteryBinds(elementId) : {};
     this.mySel.skin = PlayerData.getEquippedSkin(elementId);
 
-    // Rebuild the perk list for this element: none + unlocked perks
-    const unlockedIds = PlayerData.getUnlockedPerks(elementId);
-    this.perkList = [
-      { id: null, name: 'No perk' },
-      ...getPerksForElement(elementId)
-        .filter((p) => unlockedIds.includes(p.id))
-        .map((p) => ({ id: p.id as string | null, name: `${p.emoji ?? ''} ${p.name}`.trim() })),
-    ];
-    // A two-slot element's saved pair is offered as one more entry, so it can be taken online.
-    const equipped = PlayerData.getEquippedPerk(elementId);
-    if (equipped && !this.perkList.some((p) => p.id === equipped)) {
-      this.perkList.push({ id: equipped, name: perkLoadoutBadge(equipped) ?? equipped });
-    }
-    this.perkIdx = Math.max(0, this.perkList.findIndex((p) => p.id === equipped));
-    this.mySel.perkId = this.perkList[this.perkIdx].id;
+    // The focuses this element can take. Empty outside cheat mode, and then the row is hidden.
+    const equipped = PlayerData.getEquippedFocus(elementId);
+    this.focusList = [{ id: null, name: 'No focus' },
+      ...getFocusesForElement(elementId).map((f) => ({ id: f.id as string | null, name: `${f.emoji} ${f.name} Focus` }))];
+    this.focusIdx = Math.max(0, this.focusList.findIndex((p) => p.id === equipped));
+    this.mySel.focusId = this.focusList[this.focusIdx].id;
 
     this.refreshRoomWidgets();
     this.pushMySelection();
   }
 
-  private cyclePerk(dir: -1 | 1): void {
-    if (this.perkList.length === 0) return;
+  private cycleFocus(dir: -1 | 1): void {
+    if (this.focusList.length === 0) return;
     if (this.mySel.ready) this.toggleReady();
-    this.perkIdx = (this.perkIdx + dir + this.perkList.length) % this.perkList.length;
-    this.mySel.perkId = this.perkList[this.perkIdx].id;
+    this.focusIdx = (this.focusIdx + dir + this.focusList.length) % this.focusList.length;
+    this.mySel.focusId = this.focusList[this.focusIdx].id;
     this.refreshRoomWidgets();
     this.pushMySelection();
   }
@@ -568,7 +426,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
   }
 
   private pushMySelection(): void {
-    Net.send({ t: 'sel', elementId: this.mySel.elementId, perkId: this.mySel.perkId, upgrades: this.mySel.upgrades, masteryBinds: this.mySel.masteryBinds, masteryOn: this.mySel.masteryOn, skin: this.mySel.skin, bond: this.mySel.bond, ready: this.mySel.ready });
+    Net.send({ t: 'sel', elementId: this.mySel.elementId, focusId: this.mySel.focusId, upgrades: this.mySel.upgrades, masteryBinds: this.mySel.masteryBinds, masteryOn: this.mySel.masteryOn, skin: this.mySel.skin, bond: this.mySel.bond, ready: this.mySel.ready });
   }
 
   private refreshRoomWidgets(): void {
@@ -576,17 +434,27 @@ export class OnlineLobbyScene extends Phaser.Scene {
 
     // Element tile highlight
     for (const [id, tile] of this.tileByElement) {
-      tile.paint(id === this.mySel.elementId ? 'active' : 'idle');
+      tile.paint({ state: id === this.mySel.elementId ? 'on' : 'idle' });
     }
 
-    if (this.myPerkLabel?.active) {
-      this.myPerkLabel.setText(this.perkList[this.perkIdx]?.name ?? '—');
+    if (this.myFocusLabel?.active) {
+      const any = this.focusList.length > 1;
+      for (const o of this.focusRow) o.setVisible(any);
+      this.myFocusLabel.setText(any ? this.focusList[this.focusIdx]?.name ?? '' : '');
     }
 
     if (this.readyBtn) {
-      this.readyBtn
-        .setLabel(this.mySel.ready ? '✔ READY' : 'READY UP')
-        .setAccent(this.mySel.ready ? C.verdant : C.gold);
+      this.readyBtn.setLabel(this.mySel.ready ? 'READY!' : 'READY UP');
+      this.readyBtn.setColor(this.mySel.ready ? 0x16a34a : 0xd99a1c);
+    }
+
+    const say = (row: RosterRow, tag: string, name: string, focus: string, ready: string, ok = false): void => {
+      row.tag.setText(tag); row.name.setText(name); fitText(row.name, 160); row.focus.setText(focus); fitText(row.focus, 160);
+      row.ready.setText(ready).setColor(ok ? '#8dffb0' : '#ff9aa6');
+    };
+    if (this.myRow?.name.active) {
+      this.setRowPortrait(this.myRow, this.mySel.elementId, 'waiting');
+      say(this.myRow, `YOU · PLAYER ${Net.mySlot + 1}`, (findElementDef(this.mySel.elementId ?? '')?.name ?? '').toUpperCase(), this.mySel.masteryOn ? 'Mastered' : '', this.mySel.ready ? 'READY' : 'NOT READY', this.mySel.ready);
     }
 
     // Roster: the other players in slot order, empty rows for the open seats.
@@ -599,26 +467,18 @@ export class OnlineLobbyScene extends Phaser.Scene {
       if (!other) {
         const open = this.roomMode === 'invasion' || i === 0;
         this.setRowPortrait(row, null, open ? 'waiting' : 'away');
-        row.tag.setText(open ? `PLAYER ${i + 2}` : '');
-        row.name.setText(open ? (i === 0 ? 'Waiting for a friend…' : 'Open seat') : '').setColor('#667788');
-        row.perk.setText('');
-        row.ready.setText('');
+        say(row, open ? `PLAYER ${i + 2}` : '', open ? (i === 0 ? 'WAITING' : 'OPEN SEAT') : '', '', '');
         return;
       }
-      row.tag.setText(`PLAYER ${slot + 1}${slot === 0 ? ' · HOST' : ''}`);
+      const tag = `PLAYER ${slot + 1}${slot === 0 ? ' · HOST' : ''}`;
       if (!other.inLobby) {
         this.setRowPortrait(row, null, 'away');
-        row.name.setText('Still at the results…').setColor('#aabbcc');
-        row.perk.setText('');
-        row.ready.setText('AWAY').setColor('#886666');
+        say(row, tag, 'AT THE RESULTS', '', 'AWAY');
         return;
       }
       const el = other.elementId ? findElementDef(other.elementId) : null;
       this.setRowPortrait(row, el?.id ?? null, 'waiting');
-      row.name.setText(el ? `${el.emoji}  ${el.name}` : 'Choosing…').setColor('#ffffff');
-      row.perk.setText(perkLoadoutBadge(other.perkId) ?? 'No perk');
-      if (other.ready) row.ready.setText('✔ READY').setColor('#66ff66');
-      else row.ready.setText('NOT READY').setColor('#cc8888');
+      say(row, tag, el ? el.name.toUpperCase() : 'CHOOSING', focusLabel(other.focusId) ?? (other.masteryOn ? 'Mastered' : ''), other.ready ? 'READY' : 'NOT READY', other.ready);
     });
 
     // Start button state (host only) — disabled until everyone is locked in.
@@ -629,42 +489,43 @@ export class OnlineLobbyScene extends Phaser.Scene {
     // Match mode + invasion difficulty
     if (this.pvpPaint && this.coopPaint) {
       const isCoop = this.roomMode === 'invasion';
-      this.pvpPaint(isCoop ? 'idle' : 'active');
-      this.coopPaint(isCoop ? 'active' : 'idle');
+      this.pvpPaint(!isCoop);
+      this.coopPaint(isCoop);
     }
     if (this.diffLabel?.active) {
       const diff = INVASION_DIFFICULTIES.find((d) => d.id === this.roomInvasionDifficulty) ?? INVASION_DIFFICULTIES[0];
-      this.diffLabel.setText(this.roomMode === 'invasion' ? diff.label : '').setColor(diff.colorHex);
+      this.diffLabel.setText(this.roomMode === 'invasion' ? diff.label.toUpperCase() : '').setColor(diff.colorHex);
       this.diffLabel.setVisible(this.roomMode === 'invasion');
     }
-    if (this.oppPanelHeader?.active) {
-      this.oppPanelHeader.setText(this.roomMode === 'invasion' ? 'ALLIES' : 'OPPONENT');
-    }
     if (this.mapLabel?.active) {
-      this.mapLabel.setVisible(this.roomMode === 'invasion').setText(this.roomInvasionMap === 'city'
-        ? `🏙️ CITY · ${this.roomInvasionParty} DEFENDERS` : '🏚️ MANSION');
+      this.mapLabel.setVisible(this.roomMode === 'invasion').setText(
+        `${(JOURNEY_CHART.find((j) => j.isle === this.roomInvasionIsle)?.name ?? 'Brandmark').toUpperCase()} · ${this.roomInvasionParty > this.humans() ? `PARTY OF ${this.roomInvasionParty}` : 'NO BOTS'}`);
+      fitText(this.mapLabel, 180);
     }
   }
 
   private sendRoomMode(): void {
     Net.send({
       t: 'mode', mode: this.roomMode, invasionDifficulty: this.roomInvasionDifficulty,
-      invasionMap: this.roomInvasionMap, invasionParty: this.roomInvasionParty,
+      invasionMap: this.roomInvasionMap, invasionParty: this.roomInvasionParty, invasionIsle: this.roomInvasionIsle,
     });
   }
 
-  /** Humans in the room right now — the City never seats fewer defenders than that. */
+  /** Humans in the room right now — a party is never smaller than that. */
   private humans(): number {
     return 1 + this.others.size;
   }
 
-  /** City with N → 4 defenders (bots fill the seats past the humans), then the Mansion. */
+  /** Party of N → 4 (bots fill the seats past the humans), then the next isle. */
   private cycleInvasionMap(): void {
     if (!Net.isHost || this.phase !== 'room') return;
     const min = Math.max(2, this.humans());
-    if (this.roomInvasionMap === 'mansion') { this.roomInvasionMap = 'city'; this.roomInvasionParty = min; }
-    else if (this.roomInvasionParty < 4) this.roomInvasionParty = Math.max(min, this.roomInvasionParty + 1);
-    else this.roomInvasionMap = 'mansion';
+    if (this.roomInvasionParty < 4) this.roomInvasionParty = Math.max(min, this.roomInvasionParty + 1);
+    else {
+      const open = JOURNEY_CHART.filter((j) => isJourneyOpen(j.isle));
+      this.roomInvasionIsle = open[(open.findIndex((j) => j.isle === this.roomInvasionIsle) + 1) % open.length].isle;
+      this.roomInvasionParty = min;
+    }
     this.sendRoomMode();
     this.refreshRoomWidgets();
   }
@@ -688,7 +549,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
   private startBlocker(): string | null {
     if (!this.mySel.ready || !this.mySel.elementId) return 'Pick an element and ready up!';
     if (this.others.size === 0) return 'Waiting for players to join';
-    if (this.roomMode === 'pvp' && this.others.size > 1) return 'PvP is one on one — switch to CO-OP for a bigger party';
+    if (this.roomMode === 'pvp' && this.others.size > 1) return 'A duel is one on one. Switch to CO-OP for a bigger party.';
     for (const o of this.others.values()) {
       if (!o.inLobby || !o.ready || !o.elementId) return 'Everyone must be ready!';
     }
@@ -697,7 +558,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
 
   private static partySel(l: Loadout): NetPartySel {
     return {
-      elementId: l.elementId ?? 'fire', perkId: l.perkId, upgrades: l.upgrades, masteryBinds: l.masteryBinds,
+      elementId: l.elementId ?? 'fire', focusId: l.focusId, upgrades: l.upgrades, masteryBinds: l.masteryBinds,
       masteryOn: l.masteryOn, skin: l.skin, bond: l.bond,
     };
   }
@@ -706,7 +567,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
     if (!Net.isHost) return;
     const blocker = this.startBlocker();
     if (blocker) { this.toast(blocker); return; }
-    // The City seats at least every human.
+    // At least every human has a seat.
     if (this.roomMode === 'invasion') this.roomInvasionParty = Math.max(this.roomInvasionParty, this.humans());
     const party: NetPartyMember[] = [{ slot: 0, sel: OnlineLobbyScene.partySel(this.mySel) }];
     for (const [slot, o] of [...this.others].sort((x, y) => x[0] - y[0])) {
@@ -718,6 +579,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
       invasionDifficulty: this.roomMode === 'invasion' ? this.roomInvasionDifficulty : undefined,
       invasionMap: this.roomInvasionMap,
       invasionParty: this.roomInvasionParty,
+      invasionIsle: this.roomInvasionIsle,
       party,
     });
     this.startMatch(party);
@@ -743,12 +605,13 @@ export class OnlineLobbyScene extends Phaser.Scene {
       enemyElementId: theirBond ? 'quantum' : theirs.elementId,
       npcQuantumForms: theirBond,
       difficulty: 3,
-      playerPerk: mine.perkId,
-      npcPerk: theirs.perkId,
+      playerFocus: mine.focusId,
+      npcFocus: theirs.focusId,
       mode: isCoop ? 'invasion' : undefined,
       invasionDifficulty: isCoop ? this.roomInvasionDifficulty : undefined,
       invasionMap: isCoop ? this.roomInvasionMap : undefined,
       invasionParty: isCoop ? Math.max(this.roomInvasionParty, party.length) : undefined,
+      invasionIsle: isCoop ? this.roomInvasionIsle : undefined,
       online: {
         isHost: Net.isHost,
         npcUpgrades: theirs.upgrades ?? [],
@@ -783,7 +646,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
     // A newcomer has seen nobody's loadout yet — everyone re-announces theirs.
     this.pushMySelection();
     if (Net.isHost) {
-      // Keep the City's seats at least as many as the humans.
+      // Keep at least as many seats as humans.
       this.roomInvasionParty = Math.max(this.roomInvasionParty, Math.min(4, this.humans()));
       if (this.others.size > 1 && this.roomMode === 'pvp') this.roomMode = 'invasion';
       this.sendRoomMode();
@@ -796,7 +659,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
       case 'sel': {
         const other = this.others.get(from) ?? { ...blankLoadout(), inLobby: true };
         Object.assign(other, {
-          elementId: msg.elementId, perkId: msg.perkId, upgrades: msg.upgrades ?? [], masteryBinds: msg.masteryBinds ?? {},
+          elementId: msg.elementId, focusId: msg.focusId, upgrades: msg.upgrades ?? [], masteryBinds: msg.masteryBinds ?? {},
           masteryOn: msg.masteryOn ?? false, skin: msg.skin ?? null, bond: msg.bond ?? null, ready: msg.ready, inLobby: true,
         });
         this.others.set(from, other);
@@ -816,7 +679,8 @@ export class OnlineLobbyScene extends Phaser.Scene {
         if (!Net.isHost) {
           this.roomMode = msg.mode;
           this.roomInvasionDifficulty = msg.invasionDifficulty;
-          this.roomInvasionMap = msg.invasionMap ?? 'mansion';
+          this.roomInvasionMap = msg.invasionMap ?? 'journey';
+          this.roomInvasionIsle = msg.invasionIsle ?? 'fire';
           this.roomInvasionParty = msg.invasionParty ?? 2;
           this.refreshRoomWidgets();
         }
@@ -825,7 +689,8 @@ export class OnlineLobbyScene extends Phaser.Scene {
         if (!Net.isHost && msg.party.every((m) => !!m.sel.elementId)) {
           this.roomMode = msg.mode;
           this.roomInvasionDifficulty = msg.invasionDifficulty ?? 'normal';
-          this.roomInvasionMap = msg.invasionMap ?? 'mansion';
+          this.roomInvasionMap = msg.invasionMap ?? 'journey';
+          this.roomInvasionIsle = msg.invasionIsle ?? 'fire';
           this.roomInvasionParty = msg.invasionParty ?? 2;
           this.startMatch(msg.party);
         }
@@ -871,24 +736,14 @@ export class OnlineLobbyScene extends Phaser.Scene {
       }
       const t = this.children.getByName('joinCodeText') as Phaser.GameObjects.Text | null;
       if (t) t.setText(this.joinCode.padEnd(4, '·'));
-    } else if (event.key === 'Escape') {
-      if (this.phase === 'entry') {
-        Net.disconnect();
-        this.scene.start('TitleScene');
-      }
-    }
+      if (event.key === 'Escape') this.leave();
+    } else if (event.key === 'Escape' && this.phase === 'entry') this.leave();
   }
 
   private toast(msg: string): void {
     this.toastText?.destroy();
     this.toastText = null;
     showToast(this, msg, { accent: C.gold, y: this.scale.height - 34 });
-  }
-
-  private addPhaseText(x: number, y: number, text: string, style: Phaser.Types.GameObjects.Text.TextStyle): Phaser.GameObjects.Text {
-    const t = this.add.text(x, y, text, style);
-    this.phaseObjects.push(t);
-    return t;
   }
 
   /**
@@ -900,7 +755,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
     if (!row.well.active) return;
     if (elementId === row.portraitId && elementId !== null) return;
     if (elementId === null && row.placeholder) {
-      row.placeholder.setText(state === 'away' ? '💤' : '❔');
+      row.placeholder.setText(state === 'away' ? '' : '?');
       return;
     }
 
@@ -910,47 +765,23 @@ export class OnlineLobbyScene extends Phaser.Scene {
     row.placeholder = null;
     row.portraitId = elementId;
 
-    const { x, y } = row.xy;
-    const w = 130;
-    const h = 96;
-    const accent = (elementId ? findElementDef(elementId)?.color : null) ?? C.arcane;
-
+    const { box } = row, accent = (elementId ? findElementDef(elementId)?.color : null) ?? 0x55557a;
     row.well.clear();
-    fillNotchedGradient(row.well, x - w / 2, y - h / 2, w, h,
-      mix(C.void_, accent, elementId ? 0.12 : 0.03), C.void_, 1, 10, ALL_CORNERS, 14);
-    if (elementId) {
-      for (let k = 5; k >= 1; k--) {
-        row.well.fillStyle(accent, 0.04);
-        row.well.fillCircle(x, y + 6, 10 + k * 7);
-      }
-    }
-    strokeNotched(row.well, x - w / 2, y - h / 2, w, h, accent, elementId ? 0.6 : 0.25, 1.5, 10, ALL_CORNERS);
-
+    paintLean(row.well, box, accent, { muted: !elementId, dots: !!elementId });
+    const px = box.x - box.w / 2 + 62;
     if (!elementId) {
-      row.placeholder = this.add.text(x, y, state === 'away' ? '💤' : '❔', { fontSize: '44px' })
-        .setOrigin(0.5).setDepth(DEPTH.content + 1).setAlpha(0.75);
+      row.placeholder = posterText(this, px, box.y, state === 'away' ? '' : '?', { size: 58, color: '#77778c' });
       this.phaseObjects.push(row.placeholder);
       return;
     }
-
     row.portrait = new ElementPortrait(this, {
-      x, y, w: w - 12, h: h - 10,
-      elementId, mastered: false,
-      depth: DEPTH.content + 1, scale: 0.6,
+      x: px, y: box.y, w: 120, h: box.h, elementId, mastered: false, depth: DEPTH.panel + 1, scale: 1.05, mask: leanPoints(box, -2), foot: 0.5, look: 'right',
     });
   }
 
   /** Phase-scoped button — torn down with the rest of the phase. */
-  private makeButton(
-    x: number, y: number, w: number, h: number,
-    label: string, accent: number, onClick: () => void, icon?: string,
-  ): void {
-    const btn = addButton(this, {
-      x, y, w, h, label, icon, accent,
-      variant: h >= 60 ? 'solid' : 'ghost',
-      fontSize: Math.min(21, h - 26),
-      onClick,
-    });
+  private makeButton(x: number, y: number, w: number, h: number, label: string, color: number, onClick: () => void): void {
+    const btn = addPosterButton(this, { x, y, w, h, label, color, onClick });
     this.phaseObjects.push(btn.container);
   }
 }

@@ -23,7 +23,7 @@ import { SIDE, SIDE_CSS, WHO, type Who, alive, clamp, dist, fighterOf, otherOf }
 type Key = 'click' | 'e' | 'r' | 'f' | 'q';
 const KEYS: Key[] = ['click', 'e', 'r', 'f', 'q'];
 /** The councilor's own keys (Creation): which press is which patent. */
-const CREATION_SLOT: Record<string, Key> = { 'dagger-spray': 'click', 'charged-bolt': 'e', 'wrench-plans': 'r', 'creation-block': 'f', 'self-destruct': 'q' };
+const CREATION_SLOT: Record<string, Key> = { 'crt-rocket': 'click', 'crt-scavenge': 'e', 'crt-enhance': 'r', 'crt-craft': 'f', 'crt-eureka': 'q' };
 
 interface Letter { key: Key; x: number; y: number; landAt: number; target: StrikeTarget | null; filed: Who | null; filedAt: number }
 interface Coin { x0: number; y0: number; to: Who; at: number }

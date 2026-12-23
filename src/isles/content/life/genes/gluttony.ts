@@ -4,17 +4,10 @@ import { behavior, cast, cut, effect, enlightened, fade, flat, gain, gene, linea
 /**
  * Birchmark — Wood's gene tree (element id `gluttony`).
  *
- * Wood is a birch ent living on Sap HP: Carverang loops out and back, Oakbrew turns health into
- * sap behind 15% less damage, Commensalism steps you out of the arena's ringing birches, Digest
- * turns the last five seconds' beating into sap and health, and Final Harvest's scythe kills
- * outright anything you out-health by 60%. The tree grows three rings: **Carving** (the
- * boomerang and the scythe — every pass opens the foe), **Hollows** (Commensalism and the
- * watching birches — stepping out quicker, armoured in fresh sapwood) and **Heartrot** (Oakbrew
- * and Digest — bark, tannin and a gut that turns a beating into a meal).
- *
- * Gene grants cannot write Sap HP itself, so the sap-flavoured nodes grant ordinary shield HP,
- * which the ent spends the same way — before health. Carverang throws every 650ms, so its window
- * is 0.6s.
+ * Written for the 2026-12-18 ent before it became a healer; the slots are unchanged, so each node
+ * still fires on the same key: Click is now Mend, E Oakbrew, R Escape Root, F Eternal Regrowth and
+ * Q the Woodland Sprite. Only the names in the text were re-pointed. Gene grants cannot write Sap
+ * HP itself, so the sap-flavoured nodes grant ordinary shield HP, spent the same way.
  */
 export const WOOD_GENE_TREE: GeneTree = {
   element: 'gluttony',
@@ -24,7 +17,7 @@ export const WOOD_GENE_TREE: GeneTree = {
     /** Offence root: a whittled edge on the boomerang that catches on the way past. */
     gene({
       id: 'gene-wood-whittled-edge', name: 'Whittled Edge', tier: 0, col: 0,
-      text: 'Carverang casts make the foe take +2% damage for 0.6s',
+      text: 'Mend casts make the foe take +2% damage for 0.6s',
       maxLevel: 4, cost: linear(5, 2),
       grant: cast('click', (lv) => ({ damageMult: gain(0.02)(lv), ms: 600 })),
       mastery: {
@@ -36,12 +29,12 @@ export const WOOD_GENE_TREE: GeneTree = {
     /** Identity root: stepping out of a birch with the root-run still in your legs. */
     gene({
       id: 'gene-wood-root-walk', name: 'Root Walk', tier: 0, col: 1,
-      text: 'Commensalism casts give +6% move speed for 2.5s',
+      text: 'Escape Root casts give +6% move speed for 2.5s',
       maxLevel: 4, cost: linear(5, 2),
       grant: cast('r', (lv) => ({ speedMult: gain(0.06)(lv), ms: 2500 })),
       mastery: {
         name: 'Splitting Trunk', cost: 12,
-        text: 'Commensalism casts burst you out of the bark: 14 to everything within 110px',
+        text: 'Escape Root casts burst you out of the bark: 14 to everything within 110px',
         grant: onCast('r', { burst: { damage: 14, radius: 110 } }),
       },
     }),
@@ -62,7 +55,7 @@ export const WOOD_GENE_TREE: GeneTree = {
     /** Bitter Steep: an ent with oakbrew in it hits like a falling bough. */
     gene({
       id: 'gene-wood-bitter-steep', name: 'Bitter Steep', tier: 1, col: 0, needs: ['gene-wood-whittled-edge'],
-      text: 'Oakbrew casts make the foe take +4% damage for the brew\'s 8s',
+      text: 'Oakbrew casts make the foe take +4% damage for 8s',
       maxLevel: 4, cost: linear(6, 3),
       grant: cast('e', (lv) => ({ damageMult: gain(0.04)(lv), ms: 8000 })),
       mastery: {
@@ -74,7 +67,7 @@ export const WOOD_GENE_TREE: GeneTree = {
     /** Sapwood: the tree you step out of leaves a ring of green wood on you. */
     gene({
       id: 'gene-wood-sapwood', name: 'Sapwood', tier: 1, col: 1, needs: ['gene-wood-root-walk'],
-      text: 'Commensalism casts give 6 shield HP on top of their Sap HP',
+      text: 'Escape Root casts give 6 shield HP',
       maxLevel: 4, cost: linear(6, 3),
       grant: cast('r', (lv) => ({ shield: flat(6)(lv) })),
       mastery: {
@@ -86,7 +79,7 @@ export const WOOD_GENE_TREE: GeneTree = {
     /** Slow Digestion: Digest keeps working after the aura closes. */
     gene({
       id: 'gene-wood-slow-digestion', name: 'Slow Digestion', tier: 1, col: 2, needs: ['gene-wood-paper-bark'],
-      text: 'Digest casts heal 4 HP at once',
+      text: 'Eternal Regrowth casts heal 4 HP at once',
       maxLevel: 4, cost: linear(6, 3),
       grant: cast('f', (lv) => ({ heal: flat(4)(lv) })),
       mastery: {
@@ -138,12 +131,12 @@ export const WOOD_GENE_TREE: GeneTree = {
     /** Reaper's Season: the scythe comes off the back sooner. */
     gene({
       id: 'gene-wood-reapers-season', name: 'Reaper\'s Season', tier: 3, col: 0, needs: ['gene-wood-ring-count'],
-      text: '−5% Final Harvest (ultimate) cooldown',
+      text: '−5% Woodland Sprite (ultimate) cooldown',
       maxLevel: 3, cost: linear(13, 4),
       grant: stat((lv) => ({ ultimateCooldownMult: cut(0.05)(lv) })),
       mastery: {
         name: 'Wide Swathe', cost: 26,
-        text: 'Final Harvest casts make whatever survives take +20% damage for 6s',
+        text: 'Woodland Sprite casts make whatever survives take +20% damage for 6s',
         grant: onCast('q', { damageMult: 1.2, ms: 6000 }),
       },
     }),
@@ -151,7 +144,7 @@ export const WOOD_GENE_TREE: GeneTree = {
     gene({
       id: 'gene-wood-rings-of-plenty', name: 'Rings of Plenty', tier: 3, col: 1,
       needs: ['gene-wood-tannin', 'gene-wood-ring-count'],
-      text: 'Digest casts shave 300ms off every other cooldown',
+      text: 'Eternal Regrowth casts shave 300ms off every other cooldown',
       maxLevel: 4, cost: linear(10, 4),
       grant: cast('f', (lv) => ({ refundOthers: flat(300)(lv) })),
       mastery: {

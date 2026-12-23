@@ -33,7 +33,7 @@ export const FISHERY = 'sailmaker-cove';
 export const SAILMAKER_ITEMS: IsleItemDef[] = [
   // Charms.
   {
-    id: CHARM_PALM, name: 'Sailmaker\'s Palm', emoji: '🧤', kind: 'charm', price: 190, isle: ISLE,
+    id: CHARM_PALM, name: 'Sailmaker\'s Palm', emoji: '🧤', kind: 'item', price: 190, isle: ISLE,
     flavor: 'A leather strap with an iron boss in the heel, for driving a needle through nine layers of canvas.',
     script: CHARM_PALM,
     scriptText: [
@@ -42,7 +42,7 @@ export const SAILMAKER_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_FIST, name: 'Monkey\'s Fist', emoji: '🪢', kind: 'charm', price: 280, isle: ISLE,
+    id: CHARM_FIST, name: 'Monkey\'s Fist', emoji: '🪢', kind: 'item', price: 280, isle: ISLE,
     flavor: 'A heaving-line knot wound round a lead ball. Deckhands throw them ashore. Deckhands are good at throwing.',
     script: CHARM_FIST,
     scriptText: [
@@ -51,7 +51,7 @@ export const SAILMAKER_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_TELLTALE, name: 'Telltale Ribbon', emoji: '🎀', kind: 'charm', price: 380, isle: ISLE,
+    id: CHARM_TELLTALE, name: 'Telltale Ribbon', emoji: '🎀', kind: 'item', price: 380, isle: ISLE,
     flavor: 'A strip of red wool tied to a shroud to show the wind. Riggers swear by it. Riggers swear by everything.',
     effect: { speedMult: 1.03 },
     script: CHARM_TELLTALE,
@@ -62,7 +62,7 @@ export const SAILMAKER_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_NEEDLE, name: 'Shroud Needle', emoji: '🪡', kind: 'charm', price: 560, isle: ISLE,
+    id: CHARM_NEEDLE, name: 'Shroud Needle', emoji: '🪡', kind: 'item', price: 560, isle: ISLE,
     flavor: 'The needle a sailmaker keeps for the last stitch of a burial. Nobody likes to be handed it.',
     script: CHARM_NEEDLE,
     scriptText: [

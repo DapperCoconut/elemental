@@ -238,7 +238,7 @@ const magnet: ElementCodex = {
         ],
       },
       notes: [
-        'This is Earth\'s old Titan Form rebuilt in scrap — the same five keys and numbers, with a 15s timer.',
+        'This is Earth\'s Titan rebuilt in scrap — the same five-key layout, with a 15s timer.',
         'An enemy Magnet\'s mech hangs off the opposite edge, so two mechs never overlap.',
       ],
     },

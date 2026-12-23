@@ -796,6 +796,7 @@ export class OilFx extends FxBase {
   static drawPuddle(
     g: Phaser.GameObjects.Graphics, tint: OilColorFn,
     x: number, y: number, radius: number, t: number, alpha: number, seed: number, ignited: boolean,
+    green = false,
   ): void {
     const segs = Phaser.Math.Clamp(Math.round(radius / 2.2), 22, 60);
     const rim = (rr: number, wob: number) => {
@@ -841,8 +842,20 @@ export class OilFx extends FxBase {
       g.fillCircle(bx - br * 0.3, by - br * 0.3, br * 0.3);
     }
 
+    if (green) {
+      // Medi-shot: a green film spreading through the crude, with a pale cross glinting in it.
+      g.fillStyle(0x2f9a4a, 0.34 * alpha);
+      rim(radius * 0.8, 0.08); g.fillPath();
+      g.fillStyle(0x88ee99, (0.16 + 0.08 * Math.sin(t * 2.4 + seed)) * alpha);
+      g.fillEllipse(x, y, radius * 0.9, radius * 0.4);
+      const k = radius * 0.16;
+      g.fillStyle(0xccffd4, (0.45 + 0.2 * Math.sin(t * 3 + seed)) * alpha);
+      g.fillRect(x - k * 0.3, y - k, k * 0.6, k * 2);
+      g.fillRect(x - k, y - k * 0.3, k * 2, k * 0.6);
+    }
+
     if (!ignited) {
-      g.lineStyle(1.5, tint(OIL.sludge), 0.5 * alpha);
+      g.lineStyle(1.5, tint(green ? 0x2f9a4a : OIL.sludge), 0.5 * alpha);
       rim(radius * 0.97, 0.06); g.strokePath();
       return;
     }
@@ -948,8 +961,31 @@ export class OilFx extends FxBase {
    */
   static drawDroneBadge(
     g: Phaser.GameObjects.Graphics, tint: OilColorFn,
-    kind: 'med' | 'bash' | 'blast' | 'prime', spin: number,
+    kind: 'med' | 'bash' | 'blast' | 'prime' | 'medi' | 'rocket', spin: number,
   ): void {
+    if (kind === 'medi') {
+      // Drone Fleet medic: a green-crossed canister under the chassis and a green halo lamp.
+      g.lineStyle(1.4, 0x66dd66, 0.5 + 0.3 * Math.sin(spin * 0.3));
+      g.strokeCircle(0, 0, 11);
+      g.fillStyle(tint(OIL.white), 0.95);
+      g.fillRoundedRect(-4.2, 2.4, 8.4, 6.2, 1.6);
+      g.fillStyle(0x33bb55, 0.95);
+      g.fillRect(-0.9, 3.4, 1.8, 4.2);
+      g.fillRect(-3, 4.6, 6, 1.8);
+      return;
+    }
+    if (kind === 'rocket') {
+      // Two rocket pods slung either side, red noses forward.
+      for (const side of [-1, 1]) {
+        g.fillStyle(tint(OIL.steel), 0.95);
+        g.fillRect(side * 7 - 1.8, -5, 3.6, 10);
+        g.fillStyle(tint(OIL.ember), 0.95);
+        g.fillTriangle(side * 7 - 1.8, -5, side * 7 + 1.8, -5, side * 7, -8.4);
+        g.fillStyle(tint(OIL.flame), 0.6);
+        g.fillCircle(side * 7, 5.6, 1.4);
+      }
+      return;
+    }
     if (kind === 'med') {
       // A white case slung under the chassis with a red cross on it.
       g.fillStyle(tint(OIL.white), 0.95);
@@ -1354,6 +1390,290 @@ export class OilFx extends FxBase {
       g.fillStyle(tint(OIL.gold), 0.6);
       g.fillEllipse(fire.x, fire.y, L * 0.5, W * 0.6);
     }
+  }
+
+  // ── New hardware (Shredder, scrap, rockets, convoy, fleet dial) ─────────
+
+  /** Base fleet drones: the rotor tips sharpened into saw teeth, spinning. */
+  static drawRotorBlades(g: Phaser.GameObjects.Graphics, tint: OilColorFn, spin: number): void {
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI / 4 + (i / 4) * TAU;
+      const bx = Math.cos(a) * 9, by = Math.sin(a) * 9;
+      for (let k = 0; k < 3; k++) {
+        const r = spin * (i % 2 ? -1 : 1) + (k / 3) * TAU;
+        g.fillStyle(tint(OIL.chrome), 0.8);
+        g.fillTriangle(
+          bx + Math.cos(r) * 6.4, by + Math.sin(r) * 6.4,
+          bx + Math.cos(r + 0.5) * 4.2, by + Math.sin(r + 0.5) * 4.2,
+          bx + Math.cos(r - 0.3) * 4.2, by + Math.sin(r - 0.3) * 4.2,
+        );
+      }
+    }
+  }
+
+  /** A rocket in local space pointing along +x: steel body, red nose, fins and a flame tail. */
+  static drawRocket(g: Phaser.GameObjects.Graphics, tint: OilColorFn): void {
+    g.fillStyle(tint(OIL.flame), 0.8);
+    g.fillTriangle(-7, -2.4, -7, 2.4, -15, 0);
+    g.fillStyle(tint(OIL.gold), 0.9);
+    g.fillTriangle(-7, -1.2, -7, 1.2, -11, 0);
+    g.fillStyle(tint(OIL.steel), 1);
+    g.fillRect(-7, -2.6, 12, 5.2);
+    g.fillStyle(tint(OIL.ember), 1);
+    g.fillTriangle(5, -2.6, 5, 2.6, 10, 0);
+    g.fillStyle(tint(OIL.crude), 1);
+    g.fillTriangle(-7, -2.6, -3, -2.6, -8, -6);
+    g.fillTriangle(-7, 2.6, -3, 2.6, -8, 6);
+    g.fillStyle(tint(OIL.chrome), 0.5);
+    g.fillRect(-5, -2.2, 9, 1.2);
+  }
+
+  /** A turret Bruiser round: a steel fist pointing along +x. */
+  static drawFist(g: Phaser.GameObjects.Graphics, tint: OilColorFn): void {
+    g.fillStyle(tint(OIL.tar), 0.4);
+    g.fillCircle(-6, 2, 6);
+    g.lineStyle(3, tint(OIL.steel), 1);
+    g.lineBetween(-12, 0, -3, 0);
+    g.fillStyle(tint(OIL.chrome), 1);
+    g.fillRoundedRect(-4, -6, 11, 12, 3);
+    g.lineStyle(1, tint(OIL.crude), 0.9);
+    for (const yy of [-3, 0, 3]) g.lineBetween(4, yy, 7, yy);
+    g.fillStyle(tint(OIL.gold), 0.9);
+    g.fillCircle(-6, 0, 2);
+  }
+
+  /**
+   * The Shredder: a rectangular wood chipper — steel hopper with hazard stripes, two toothed
+   * drums turning in the mouth (front, along `ang`), an exhaust chute out the back, and tracks
+   * when it is driving. `lift` raises it off its shadow during the throw.
+   */
+  static drawShredder(
+    g: Phaser.GameObjects.Graphics, tint: OilColorFn,
+    x: number, y: number, ang: number, chew: number, driving: boolean, jolt: number, alpha: number, lift: number,
+  ): void {
+    const L = 30, W = 18;
+    const cos = Math.cos(ang), sin = Math.sin(ang);
+    const px = -sin, py = cos;
+    const shake = jolt * 1.6 * Math.sin(chew * 3);
+    const at = (f: number, s: number) => ({ x: x + cos * f + px * (s + shake), y: y - lift + sin * f + py * (s + shake) });
+    const quad = (f1: number, s1: number, f2: number, s2: number) => {
+      const a = at(f1, s1), b = at(f2, s1), c = at(f2, s2), d = at(f1, s2);
+      g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.lineTo(c.x, c.y); g.lineTo(d.x, d.y); g.closePath();
+    };
+
+    g.fillStyle(tint(OIL.tar), 0.4 * alpha);
+    g.fillEllipse(x + 2, y + 5, L * 2.3, W * 2.2);
+
+    // Tracks either side, links scrolling while it drives.
+    for (const s of [-1, 1]) {
+      g.fillStyle(tint(OIL.crude), alpha);
+      quad(-L + 2, s * W, L - 2, s * (W + 5)); g.fillPath();
+      const off = driving ? (chew * 2) % 8 : 0;
+      g.lineStyle(1.2, tint(OIL.steel), 0.8 * alpha);
+      for (let f = -L + 4 + off; f < L - 3; f += 8) {
+        const a = at(f, s * W), b = at(f, s * (W + 5));
+        g.lineBetween(a.x, a.y, b.x, b.y);
+      }
+    }
+
+    // Exhaust chute out the back.
+    g.fillStyle(tint(OIL.steel), alpha);
+    quad(-L - 14, -6, -L, 6); g.fillPath();
+    g.fillStyle(tint(OIL.tar), alpha);
+    quad(-L - 14, -3.5, -L - 4, 3.5); g.fillPath();
+
+    // Hopper body with a hazard band.
+    g.fillStyle(tint(OIL.rust), alpha);
+    quad(-L, -W, L, W); g.fillPath();
+    g.lineStyle(2, tint(OIL.crude), 0.95 * alpha);
+    quad(-L, -W, L, W); g.strokePath();
+    for (let i = 0; i < 5; i++) {
+      g.fillStyle(tint(i % 2 ? OIL.tar : OIL.gold), 0.9 * alpha);
+      quad(-L + 4 + i * 5, -W + 2, -L + 9 + i * 5, W - 2); g.fillPath();
+    }
+    // Engine block and stack.
+    g.fillStyle(tint(OIL.steel), alpha);
+    quad(-L + 30, -W + 4, -2, W - 4); g.fillPath();
+    const stack = at(-12, -W + 6);
+    g.fillStyle(tint(OIL.tar), alpha);
+    g.fillCircle(stack.x, stack.y, 3.4);
+
+    // The mouth: a dark throat with two toothed drums turning into it.
+    g.fillStyle(tint(OIL.tar), alpha);
+    quad(2, -W + 3, L, W - 3); g.fillPath();
+    for (const s of [-1, 1]) {
+      const c = at(L * 0.55, s * 6.5);
+      g.fillStyle(tint(OIL.steel), alpha);
+      g.fillCircle(c.x, c.y, 6.4);
+      for (let k = 0; k < 6; k++) {
+        const a = chew * s + (k / 6) * TAU;
+        g.fillStyle(tint(OIL.chrome), 0.95 * alpha);
+        g.fillTriangle(
+          c.x + Math.cos(a) * 9, c.y + Math.sin(a) * 9,
+          c.x + Math.cos(a + 0.45) * 5.6, c.y + Math.sin(a + 0.45) * 5.6,
+          c.x + Math.cos(a - 0.45) * 5.6, c.y + Math.sin(a - 0.45) * 5.6,
+        );
+      }
+      g.fillStyle(tint(OIL.crude), alpha);
+      g.fillCircle(c.x, c.y, 2.2);
+    }
+    // Hopper lip.
+    g.lineStyle(3, tint(driving ? OIL.flame : OIL.chrome), 0.9 * alpha);
+    const l1 = at(L, -W), l2 = at(L, W);
+    g.lineBetween(l1.x, l1.y, l2.x, l2.y);
+    if (driving) {
+      const lamp = at(L - 4, -W + 3);
+      g.fillStyle(tint(OIL.flame), (0.5 + 0.5 * Math.sin(chew * 2)) * alpha);
+      g.fillCircle(lamp.x, lamp.y, 2.4);
+    }
+  }
+
+  /** A pile of scrap: bent plate, a rotor, bolts — glinting so it reads as a pickup. */
+  static drawScrap(g: Phaser.GameObjects.Graphics, tint: OilColorFn, x: number, y: number, seed: number, t: number, alpha: number): void {
+    const glint = 0.5 + 0.5 * Math.sin(t * 4 + seed);
+    g.fillStyle(tint(OIL.gold), 0.14 * glint * alpha);
+    g.fillCircle(x, y, 16);
+    g.fillStyle(tint(OIL.tar), 0.4 * alpha);
+    g.fillEllipse(x + 1, y + 4, 26, 10);
+    for (let i = 0; i < 4; i++) {
+      const a = seed * 2 + i * 1.7;
+      const cx = x + Math.cos(a) * 5, cy = y + Math.sin(a) * 3;
+      g.fillStyle(tint(i % 2 ? OIL.steel : OIL.rust), alpha);
+      g.fillTriangle(cx - 6, cy + 2, cx + 5, cy - 3, cx + 2, cy + 4);
+    }
+    g.lineStyle(1.6, tint(OIL.chrome), 0.8 * alpha);
+    g.lineBetween(x - 6, y - 5, x + 6, y - 2);
+    g.fillStyle(tint(OIL.chrome), 0.9 * alpha);
+    g.fillCircle(x - 3, y + 1, 1.6);
+    g.fillCircle(x + 4, y + 2, 1.4);
+    g.fillStyle(tint(OIL.white), 0.8 * glint * alpha);
+    g.fillCircle(x + 2, y - 4, 1.4);
+  }
+
+  /** Q+ Convoy: the gear riding on a special car, drawn over its hopper. */
+  static drawConvoyCar(
+    g: Phaser.GameObjects.Graphics, tint: OilColorFn, kind: 'oil' | 'gunner' | 'shredder' | 'rocket',
+    x: number, y: number, ang: number, t: number, gunAim: number, charge: number,
+  ): void {
+    const cos = Math.cos(ang), sin = Math.sin(ang);
+    const px = -sin, py = cos;
+    const at = (f: number, s: number) => ({ x: x + cos * f + px * s, y: y + sin * f + py * s });
+    if (kind === 'oil') {
+      // A big tank lying along the car, banded, with a valve on top.
+      const a = at(-13, 0), b = at(13, 0);
+      g.lineStyle(16, tint(OIL.crude), 1);
+      g.lineBetween(a.x, a.y, b.x, b.y);
+      g.lineStyle(12, tint(OIL.sludge), 1);
+      g.lineBetween(a.x, a.y, b.x, b.y);
+      g.fillStyle(tint(OIL.crude), 1);
+      g.fillCircle(a.x, a.y, 8); g.fillCircle(b.x, b.y, 8);
+      for (const f of [-7, 7]) {
+        const c1 = at(f, -8), c2 = at(f, 8);
+        g.lineStyle(2, tint(OIL.chrome), 0.75);
+        g.lineBetween(c1.x, c1.y, c2.x, c2.y);
+      }
+      g.fillStyle(tint(OIL.violet), 0.35);
+      const sh = at(0, -3);
+      g.fillEllipse(sh.x, sh.y, 14, 3);
+      const v = at(0, 0);
+      g.fillStyle(tint(OIL.gold), 0.95);
+      g.fillCircle(v.x, v.y, 2.6);
+      return;
+    }
+    if (kind === 'gunner') {
+      const c = at(0, 0);
+      g.fillStyle(tint(OIL.steel), 1);
+      g.fillCircle(c.x, c.y, 8);
+      g.lineStyle(4, tint(OIL.crude), 1);
+      g.lineBetween(c.x, c.y, c.x + Math.cos(gunAim) * 15, c.y + Math.sin(gunAim) * 15);
+      g.lineStyle(1.6, tint(OIL.teal), 0.9);
+      g.lineBetween(c.x, c.y, c.x + Math.cos(gunAim) * 15, c.y + Math.sin(gunAim) * 15);
+      g.fillStyle(tint(OIL.teal), 0.8);
+      g.fillCircle(c.x, c.y, 3);
+      return;
+    }
+    if (kind === 'shredder') {
+      // A pair of toothed drums across the car, always turning.
+      for (const f of [-5, 5]) {
+        const c = at(f, 0);
+        g.fillStyle(tint(OIL.steel), 1);
+        g.fillCircle(c.x, c.y, 6);
+        for (let k = 0; k < 6; k++) {
+          const a = t * (f > 0 ? 12 : -12) + (k / 6) * TAU;
+          g.fillStyle(tint(OIL.chrome), 0.95);
+          g.fillTriangle(
+            c.x + Math.cos(a) * 8.6, c.y + Math.sin(a) * 8.6,
+            c.x + Math.cos(a + 0.5) * 5.2, c.y + Math.sin(a + 0.5) * 5.2,
+            c.x + Math.cos(a - 0.5) * 5.2, c.y + Math.sin(a - 0.5) * 5.2,
+          );
+        }
+      }
+      return;
+    }
+    // Rocket: a launcher rack of two tubes raised forward, the ready one with a red nose showing.
+    const ready = charge > 1800;
+    for (const s of [-4, 4]) {
+      const a = at(-10, s), b = at(12, s);
+      g.lineStyle(6, tint(OIL.crude), 1);
+      g.lineBetween(a.x, a.y, b.x, b.y);
+      g.lineStyle(3, tint(OIL.steel), 1);
+      g.lineBetween(a.x, a.y, b.x, b.y);
+      if (ready) {
+        g.fillStyle(tint(OIL.ember), 1);
+        g.fillCircle(b.x, b.y, 2.6);
+      }
+    }
+  }
+
+  /** Drone Fleet: the airframe dial (screen space), one drone per kind around the rim. */
+  static drawFleetDial(
+    g: Phaser.GameObjects.Graphics, tint: OilColorFn, x: number, y: number, r: number, rot: number,
+    kinds: Array<'base' | 'medi' | 'bruiser' | 'rocket'>, sel: string, t: number,
+  ): void {
+    g.fillStyle(0x000000, 0.45);
+    g.fillCircle(x, y, r + 6);
+    g.fillStyle(tint(OIL.crude), 0.94);
+    g.fillCircle(x, y, r + 3);
+    g.lineStyle(3, tint(OIL.gold), 0.95);
+    g.strokeCircle(x, y, r + 3);
+    g.lineStyle(1.2, tint(OIL.amber), 0.5);
+    g.strokeCircle(x, y, r * 0.5);
+    // Bolt heads round the bezel.
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU;
+      g.fillStyle(tint(OIL.chrome), 0.55);
+      g.fillCircle(x + Math.cos(a) * (r + 1), y + Math.sin(a) * (r + 1), 1.3);
+    }
+    const n = kinds.length;
+    kinds.forEach((k, i) => {
+      const a = -Math.PI / 2 + rot + (i / n) * TAU;
+      const sx = x + Math.cos(a) * r * 0.62, sy = y + Math.sin(a) * r * 0.62;
+      const on = k === sel;
+      if (on) {
+        g.fillStyle(tint(OIL.gold), 0.3 + 0.12 * Math.sin(t * 4));
+        g.fillCircle(sx, sy, r * 0.4);
+      }
+      // A little drone, with its kind's colour as the chassis ring and lamp.
+      const col = k === 'medi' ? 0x66dd66 : k === 'bruiser' ? OIL.chrome : k === 'rocket' ? OIL.ember : OIL.gold;
+      const s = on ? 1 : 0.8;
+      const al = on ? 1 : 0.55;
+      for (let j = 0; j < 4; j++) {
+        const ba = Math.PI / 4 + (j / 4) * TAU;
+        g.lineStyle(1.6, tint(OIL.steel), al);
+        g.lineBetween(sx, sy, sx + Math.cos(ba) * 7 * s, sy + Math.sin(ba) * 7 * s);
+        g.fillStyle(tint(OIL.chrome), 0.3 * al);
+        g.fillCircle(sx + Math.cos(ba) * 7 * s, sy + Math.sin(ba) * 7 * s, 3.4 * s);
+      }
+      g.fillStyle(tint(OIL.tar), al);
+      g.fillCircle(sx, sy, 4.4 * s);
+      g.lineStyle(1.4, tint(col), al);
+      g.strokeCircle(sx, sy, 4.4 * s);
+      g.fillStyle(tint(col), al);
+      g.fillCircle(sx, sy, 1.8 * s);
+    });
+    // The pointer notch at the top.
+    g.fillStyle(tint(OIL.gold), 0.95);
+    g.fillTriangle(x - 5, y - r - 9, x + 5, y - r - 9, x, y - r - 1);
   }
 }
 

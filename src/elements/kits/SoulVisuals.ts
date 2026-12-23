@@ -1,5 +1,8 @@
 import Phaser from 'phaser';
-import { AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import {
+  AvatarSpec, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut,
+  drawCritterBall, drawCritterEyes, drawCritterGlint, drawCritterOrb, mixRgb, shadeDark, shadeLight,
+} from './ElementVisuals';
 
 /**
  * Shared drawing kit for everything Soul renders: the shade avatar (ball arms + eyes + a torn
@@ -749,6 +752,168 @@ export class SoulFx extends FxBase {
   }
 
   /**
+   * Grave Leap's landing mark: a cracked ring of grave-dirt where the Alpha will come down,
+   * closing in as `p` runs 0 → 1, with a skull rune at its heart. Dodge out of it.
+   */
+  static drawLeapMark(
+    g: Phaser.GameObjects.Graphics, tint: SoulColorFn, tones: SoulTones,
+    x: number, y: number, radius: number, p: number, t: number,
+  ): void {
+    g.clear();
+    const pulse = 0.5 + 0.5 * Math.sin(t * 14);
+    g.fillStyle(tint(SOUL.void), 0.28 + 0.2 * p);
+    g.fillEllipse(x, y, radius * 2, radius * 1.5);
+    g.fillStyle(tint(tones.body), 0.12 + 0.22 * p);
+    g.fillEllipse(x, y, radius * 2 * p, radius * 1.5 * p);
+    g.lineStyle(3, tint(tones.glow), 0.55 + 0.35 * pulse);
+    g.strokeEllipse(x, y, radius * 2, radius * 1.5);
+    g.lineStyle(2, tint(tones.core), 0.7);
+    g.strokeEllipse(x, y, radius * 2 * (1 - p * 0.85) + 8, radius * 1.5 * (1 - p * 0.85) + 6);
+    // Cracks running out from the centre.
+    g.lineStyle(2, tint(SOUL.void), 0.75);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU + 0.4;
+      let cx = x, cy = y;
+      g.beginPath();
+      g.moveTo(cx, cy);
+      for (let k = 1; k <= 3; k++) {
+        cx = x + Math.cos(a + Math.sin(i * 3 + k) * 0.25) * radius * (k / 3) * p;
+        cy = y + Math.sin(a + Math.sin(i * 3 + k) * 0.25) * radius * 0.75 * (k / 3) * p;
+        g.lineTo(cx, cy);
+      }
+      g.strokePath();
+    }
+    // A skull rune in the middle.
+    const r = 10 + 4 * p;
+    g.fillStyle(tint(SOUL.bone), 0.5 + 0.4 * p);
+    g.fillCircle(x, y - r * 0.15, r);
+    g.fillRect(x - r * 0.5, y + r * 0.5, r, r * 0.45);
+    g.fillStyle(tint(SOUL.void), 0.9);
+    g.fillCircle(x - r * 0.38, y - r * 0.15, r * 0.28);
+    g.fillCircle(x + r * 0.38, y - r * 0.15, r * 0.28);
+  }
+
+  /**
+   * The loose Alpha's boss bar: a carved bone plate with a long bar of sickly flesh, notches at
+   * each Death Howl threshold, and a red boil along it once the thing is enraged.
+   */
+  static drawBossBar(
+    g: Phaser.GameObjects.Graphics, tint: SoulColorFn, cx: number, y: number, w: number,
+    frac: number, notches: number[], enraged: boolean, t: number,
+  ): void {
+    g.clear();
+    const h = 12;
+    const x0 = cx - w / 2;
+    const f = Phaser.Math.Clamp(frac, 0, 1);
+    g.fillStyle(0x000000, 0.45);
+    g.fillRoundedRect(x0 - 6, y - h / 2 - 4 + 3, w + 12, h + 8, 5);
+    g.fillStyle(tint(0x1a0f24), 0.96);
+    g.fillRoundedRect(x0 - 6, y - h / 2 - 4, w + 12, h + 8, 5);
+    g.lineStyle(2, tint(enraged ? SOUL.blood : SOUL.bone), 0.9);
+    g.strokeRoundedRect(x0 - 6, y - h / 2 - 4, w + 12, h + 8, 5);
+    g.fillStyle(tint(SOUL.void), 1);
+    g.fillRect(x0, y - h / 2, w, h);
+    const fill = enraged ? SOUL.blood : SOUL.rot;
+    g.fillStyle(tint(shadeDark(fill, 0.35)), 1);
+    g.fillRect(x0, y - h / 2, w * f, h);
+    g.fillStyle(tint(fill), 1);
+    g.fillRect(x0, y - h / 2, w * f, h * 0.6);
+    g.fillStyle(tint(shadeLight(fill, 0.5)), 0.6);
+    g.fillRect(x0, y - h / 2 + 1, w * f, 2);
+    if (enraged) {
+      for (let i = 0; i < 6; i++) {
+        const bx = x0 + ((i * 53 + t * 40) % Math.max(1, w * f));
+        g.fillStyle(tint(0xff9999), 0.4 + 0.3 * Math.sin(t * 8 + i));
+        g.fillCircle(bx, y - 1, 2 + Math.sin(t * 6 + i) * 1);
+      }
+    }
+    // Death Howl notches — a tooth at each threshold.
+    for (const n of notches) {
+      const nx = x0 + w * n;
+      g.fillStyle(tint(SOUL.bone), 1);
+      g.fillTriangle(nx - 4, y - h / 2 - 4, nx + 4, y - h / 2 - 4, nx, y + 1);
+    }
+    // End caps: two little skulls.
+    for (const sx of [x0 - 14, x0 + w + 14]) {
+      g.fillStyle(tint(SOUL.bone), 1);
+      g.fillCircle(sx, y - 1, 7);
+      g.fillRect(sx - 3.5, y + 3, 7, 4);
+      g.fillStyle(tint(enraged ? SOUL.blood : SOUL.void), 1);
+      g.fillCircle(sx - 2.5, y - 1.5, 1.8);
+      g.fillCircle(sx + 2.5, y - 1.5, 1.8);
+    }
+  }
+
+  /**
+   * Full Tilt: a fighter left half-turned. Its orb goes grey-green and blotched, a stitched seam
+   * runs across it, a button is sewn over one eye, flies circle it, and two rotten zombie hands
+   * reach out from it toward whatever is mobbing it. `fade` eases the whole look out at the end.
+   */
+  static drawHalfTurned(
+    g: Phaser.GameObjects.Graphics, tint: SoulColorFn,
+    x: number, y: number, r: number, ang: number, t: number, fade: number, alpha: number,
+  ): void {
+    const a = alpha * fade;
+    if (a <= 0.02) return;
+    const rot = tint(0x7a9a5a);
+    // Rotten wash over the body, with blotches.
+    g.fillStyle(rot, a * 0.42);
+    g.fillCircle(x, y, r * 1.02);
+    g.fillStyle(tint(0x4a5e34), a * 0.55);
+    g.fillCircle(x + r * 0.42, y + r * 0.3, r * 0.26);
+    g.fillCircle(x - r * 0.5, y - r * 0.15, r * 0.18);
+    g.fillCircle(x - r * 0.1, y + r * 0.6, r * 0.14);
+    // A seam with bone cross-stitches.
+    g.lineStyle(2, tint(0x2a2018), a * 0.9);
+    g.beginPath();
+    g.moveTo(x - r * 0.75, y - r * 0.5);
+    g.lineTo(x - r * 0.2, y - r * 0.1);
+    g.lineTo(x + r * 0.15, y + r * 0.45);
+    g.lineTo(x + r * 0.35, y + r * 0.85);
+    g.strokePath();
+    g.lineStyle(1.5, tint(SOUL.bone), a);
+    for (const [sx, sy] of [[-0.55, -0.34], [-0.05, 0.12], [0.24, 0.62]] as const) {
+      g.lineBetween(x + (sx - 0.12) * r, y + (sy + 0.12) * r, x + (sx + 0.12) * r, y + (sy - 0.12) * r);
+    }
+    // A button sewn over one eye.
+    const ex = x - r * 0.36 + Math.cos(ang) * r * 0.28, ey = y - r * 0.12 + Math.sin(ang) * r * 0.14;
+    g.fillStyle(tint(SOUL.void), a);
+    g.fillCircle(ex, ey, r * 0.3);
+    g.fillStyle(tint(SOUL.bone), a);
+    g.fillCircle(ex, ey, r * 0.26);
+    g.lineStyle(1.5, tint(SOUL.void), a);
+    g.lineBetween(ex - r * 0.1, ey - r * 0.1, ex + r * 0.1, ey + r * 0.1);
+    g.lineBetween(ex + r * 0.1, ey - r * 0.1, ex - r * 0.1, ey + r * 0.1);
+    // Zombie hands reaching out toward the mob, bobbing.
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    for (const side of [-1, 1]) {
+      const reach = r * (1.45 + 0.12 * Math.sin(t * 5 + side));
+      const hx = x + ca * reach - sa * side * r * 0.55;
+      const hy = y + sa * reach * 0.8 + ca * side * r * 0.5 + r * 0.15;
+      g.fillStyle(tint(0x34462a), a);
+      g.fillCircle(hx, hy, r * 0.3);
+      g.fillStyle(rot, a);
+      g.fillCircle(hx, hy - r * 0.03, r * 0.23);
+      g.fillStyle(0xffffff, a * 0.4);
+      g.fillCircle(hx - r * 0.08, hy - r * 0.1, r * 0.07);
+    }
+    // Flies.
+    for (let i = 0; i < 4; i++) {
+      const fa = t * (3 + i * 0.7) + i * 1.7;
+      const fx = x + Math.cos(fa) * r * (1.2 + 0.2 * Math.sin(t * 4 + i));
+      const fy = y - r * 0.9 + Math.sin(fa * 1.3) * r * 0.5;
+      g.fillStyle(tint(0x111111), a);
+      g.fillCircle(fx, fy, 1.6);
+      g.fillStyle(0xffffff, a * 0.5);
+      g.fillEllipse(fx - 1.5, fy - 1.5, 2.6, 1.4);
+      g.fillEllipse(fx + 1.5, fy - 1.5, 2.6, 1.4);
+    }
+    // A green ring at the feet, so the state reads even under another kit's art.
+    g.lineStyle(2, tint(SOUL.rot), a * (0.4 + 0.25 * Math.sin(t * 6)));
+    g.strokeEllipse(x, y + r * 0.95, r * 2.2, r * 0.7);
+  }
+
+  /**
    * Strength in Numbers: the bond between two of your amalgams, drawn as a slack thread of
    * spirit with light crawling along it toward whichever end is further from the caster.
    */
@@ -1066,81 +1231,64 @@ export interface AmalgamBodyState {
   inflamed?: boolean;
   /** Angered tier: a boiling red rim around the whole mass. */
   angered?: boolean;
+  /** The Alpha's last-third rage: eyes and seams burn red, captive souls race. */
+  enraged?: boolean;
+  /** 0 → 1 while winding up a leap or a scream: it crouches and its outline tightens. */
+  windup?: number;
 }
 
-/** One of the bodies making up the mass. */
-interface Lobe {
-  ox: number;
-  oy: number;
-  r: number;
-  phase: number;
-  /** Blaster gut / spitter sac: lit from inside and pulsing. */
-  lit?: boolean;
-}
-
-/** An arm: two segments and a small clawed hand, on its own place in the walk cycle. */
-interface Limb {
+/** A small head sewn on at the shoulder — the amalgam's tell that it is more than one body. */
+interface BudHead {
   side: -1 | 1;
-  /** Shoulder height in body units. */
-  oy: number;
-  len: number;
-  thick: number;
+  /** Radius in body units. */
+  r: number;
   phase: number;
-  /** Drawn behind the mass in shroud tones — only the alpha grows these. */
-  back: boolean;
+  /** A sac quirk swaps the bud for a glowing blister. */
+  sac: boolean;
 }
 
-/** A head — the main one, or the smaller one budding off a shoulder. */
-interface Head {
+/** A patch of someone else's skin, stitched on. */
+interface Patch {
   ox: number;
   oy: number;
   r: number;
-  phase: number;
-  main: boolean;
-}
-
-/** The stitch line holding the mass together: a gentle curve with cross-stitches along it. */
-interface Seam {
-  x1: number; y1: number;
-  cx: number; cy: number;
-  x2: number; y2: number;
-  stitches: number;
+  /** The variant's own colour, or a neighbouring shade for a plain body. */
+  color: number;
 }
 
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 
 /**
- * The body of a raised amalgam, repainted from scratch every frame.
+ * The body of a raised amalgam, repainted from scratch every frame — drawn to the fighters'
+ * critter plan (`drawCritterOrb/Ball/Eyes`): one round orb in the owner's soul tone, plain ball
+ * hands held out in front like a sleepwalker, ball feet that plod under it, and big round eyes.
  *
- * Several corpses sewn into one thing — but drawn as ONE clean silhouette: the lobes are filled
- * flat in a single tone over a single dark outline, so they merge into one shape instead of a
- * pile of shaded discs. On that shape sit exactly the things that read at gameplay zoom: a main
- * skull, at most one (alpha: two) smaller head budding off a shoulder, a pair of arms, and one
- * clean stitched seam. Variant colour is a belly patch, and every state (burning, angered,
- * lunging) is a single layer on top rather than more clutter.
+ * What makes it an amalgam rides on that orb as accessories: patches of other bodies stitched on
+ * (a recruited variant's patch is its element's colour), a seam with bone cross-stitches, a
+ * button sewn over one eye on some of them, a second little head budding off a shoulder, and a
+ * curl of spirit leaking out of the top. The Corpse Prince wears a crown, a cape and a sword; the
+ * Alpha is huge, two-headed, four-handed, crowned in bone with captive souls circling it.
  *
- * The kit owns the state (tier, burn, buff, lunge) and hands it in each frame. The *structure* is
- * rolled once in the constructor, so no two amalgams in a horde share a silhouette.
+ * The kit owns the state (tier, burn, buff, lunge, wind-up) and hands it in each frame. The
+ * structure is rolled once in the constructor, so no two amalgams in a horde share a face.
  */
 export class SoulAmalgamBody {
   private g: Phaser.GameObjects.Graphics;
   /** Ground shadow, kept separate because one Graphics can only hold one depth. */
   private under: Phaser.GameObjects.Graphics;
   private t = 0;
-  /** Shamble phase, advanced by how fast it is actually moving — a still amalgam idles. */
+  /** Plod phase, advanced by how fast it is actually moving — a still amalgam idles. */
   private walk = 0;
-  private lobes: Lobe[] = [];
-  private limbs: Limb[] = [];
-  private heads: Head[] = [];
-  private seams: Seam[] = [];
-  /** Lagged lean and smear, so a change of direction reads as weight shifting. */
+  private buds: BudHead[] = [];
+  private patches: Patch[] = [];
+  /** Which eye (if any) has a button sewn over it: -1 left, 1 right, 0 none. */
+  private buttonEye: -1 | 0 | 1 = 0;
+  private seamFlip: 1 | -1 = 1;
   private leanX = 0;
   private smear = 0;
-  private travel = 0;
-  private eyeAng = 0;
+  private travel = Math.PI / 2;
+  private eyeAng = Math.PI / 2;
   private last: AmalgamBodyState | null = null;
-  /** Prince: where the sword hand ended up this frame, and the forearm's heading. */
-  private swordHand: { x: number; y: number; ang: number } | null = null;
 
   constructor(
     private scene: Phaser.Scene,
@@ -1153,64 +1301,25 @@ export class SoulAmalgamBody {
     this.build();
   }
 
-  /** Rolls the creature: a torso, two shoulders, its heads, its arms and its seam. */
   private build(): void {
-    if (this.spec.prince) { this.buildPrince(); return; }
-    const big = !!this.spec.alpha;
-    const lean = this.spec.quirk === 'lean';
-    const lobe = (ox: number, oy: number, r: number, lit = false): Lobe => ({ ox, oy, r, lit, phase: Math.random() * TAU });
-
-    // Torso and two shoulders: near-symmetric, so the silhouette reads as a body, not a heap.
-    this.lobes.push(lobe(0, 0.1, lean ? 0.8 : 0.92));
-    const sh = big ? 0.6 : rnd(0.46, 0.52);
-    const lift = rnd(0.28, 0.36);
-    this.lobes.push(lobe(-0.56, -lift, sh));
-    this.lobes.push(lobe(0.56, -lift + rnd(-0.05, 0.05), sh * rnd(0.9, 1.05)));
-    if (this.spec.quirk === 'bulk' || big) {
-      this.lobes.push(lobe(-0.5, 0.48, 0.46));
-      this.lobes.push(lobe(0.5, 0.48, 0.46));
+    const s = this.spec;
+    this.seamFlip = Math.random() < 0.5 ? -1 : 1;
+    if (s.prince) return; // a prince is one clean body with a face
+    const sac = s.quirk === 'sac';
+    if (s.alpha) {
+      this.buds.push({ side: -1, r: 0.4, phase: Math.random() * TAU, sac: false });
+      this.buds.push({ side: 1, r: 0.36, phase: Math.random() * TAU, sac: false });
+    } else if (sac || Math.random() < 0.5) {
+      this.buds.push({ side: Math.random() < 0.5 ? -1 : 1, r: sac ? 0.34 : 0.36, phase: Math.random() * TAU, sac });
     }
-    if (this.spec.quirk === 'gut') this.lobes.push(lobe(0, 0.42, 0.5, true));
-    if (this.spec.quirk === 'sac') this.lobes.push(lobe(-0.72, -0.62, 0.3, true));
-
-    // Heads: one where a head belongs; a smaller one on a shoulder half the time (alpha: both).
-    this.heads.push({ ox: 0, oy: -0.92, r: big ? 0.52 : 0.46, phase: Math.random() * TAU, main: true });
-    const sides: (-1 | 1)[] = big ? [-1, 1] : Math.random() < 0.5 ? [Math.random() < 0.5 ? -1 : 1] : [];
-    for (const s of sides) {
-      this.heads.push({ ox: s * 0.66, oy: -0.66, r: 0.26, phase: Math.random() * TAU, main: false });
+    const patchCol = s.fleshColor ?? mixRgb(SOUL.bone, SOUL.amethyst, rnd(0.35, 0.6));
+    const flip = this.seamFlip;
+    this.patches.push({ ox: 0.36 * flip, oy: 0.28, r: s.fleshColor !== undefined ? 0.36 : 0.28, color: patchCol });
+    if (s.alpha) {
+      this.patches.push({ ox: -0.44 * flip, oy: -0.22, r: 0.26, color: mixRgb(SOUL.bone, SOUL.rot, 0.45) });
+      this.patches.push({ ox: -0.1 * flip, oy: 0.6, r: 0.22, color: mixRgb(SOUL.bone, SOUL.blood, 0.5) });
     }
-
-    // One pair of arms; the alpha grows a second pair behind the mass.
-    const arm = (side: -1 | 1, back: boolean): Limb => ({
-      side, back,
-      oy: back ? -0.15 : 0.02,
-      len: lean ? 1.25 : 1.05,
-      thick: lean ? 0.11 : 0.15,
-      phase: Math.random() * TAU,
-    });
-    this.limbs.push(arm(-1, false), arm(1, false));
-    if (big) this.limbs.push(arm(-1, true), arm(1, true));
-
-    // The seam: one clean curve across the chest, mirrored at random so a horde varies.
-    const flip = Math.random() < 0.5 ? -1 : 1;
-    this.seams.push({ x1: -0.62 * flip, y1: -0.22, cx: 0, cy: 0.1, x2: 0.5 * flip, y2: 0.62, stitches: 4 });
-    if (big) this.seams.push({ x1: 0.66 * flip, y1: -0.3, cx: 0.35 * flip, cy: -0.05, x2: 0.12 * flip, y2: 0.35, stitches: 3 });
-  }
-
-  /**
-   * The prince keeps a man's proportions: a narrow upright torso, square shoulders, one head
-   * set where a head belongs, two arms, and a single neat seam — the only sign of what he is.
-   */
-  private buildPrince(): void {
-    const lobe = (ox: number, oy: number, r: number): Lobe => ({ ox, oy, r, lit: false, phase: Math.random() * TAU });
-    this.lobes.push(lobe(0, 0.18, 0.66));
-    this.lobes.push(lobe(0, -0.3, 0.56));
-    this.lobes.push(lobe(-0.44, -0.4, 0.3));
-    this.lobes.push(lobe(0.44, -0.4, 0.3));
-    this.heads.push({ ox: 0, oy: -1.02, r: 0.4, phase: Math.random() * TAU, main: true });
-    const arm = (side: -1 | 1): Limb => ({ side, back: false, oy: -0.32, len: 1.1, thick: 0.12, phase: Math.random() * TAU });
-    this.limbs.push(arm(-1), arm(1));
-    this.seams.push({ x1: -0.42, y1: -0.5, cx: -0.05, cy: 0.05, x2: 0.3, y2: 0.62, stitches: 4 });
+    this.buttonEye = s.alpha ? -1 : Math.random() < 0.4 ? (Math.random() < 0.5 ? -1 : 1) : 0;
   }
 
   update(delta: number, st: AmalgamBodyState): void {
@@ -1219,42 +1328,14 @@ export class SoulAmalgamBody {
     this.t += dt;
     const speed = Math.hypot(st.vx, st.vy);
     const spd01 = Math.min(1, speed / 160);
-    this.walk += dt * (0.5 + spd01 * 2.4);
+    this.walk += dt * (0.4 + spd01 * 2.2);
     if (speed > 5) this.travel = Math.atan2(st.vy, st.vx);
     this.eyeAng = st.aim ?? this.travel;
-
     const k = Math.min(1, 7 * dt);
     this.leanX += (Phaser.Math.Clamp(st.vx / 150, -1, 1) - this.leanX) * k;
-    this.smear += (((st.dashing ? 0.24 : 0) + spd01 * 0.06) - this.smear) * k;
-
+    this.smear += (((st.dashing ? 1 : 0)) - this.smear) * k;
     this.last = st;
     this.paint(st, 1, 1, 0);
-  }
-
-  /**
-   * A body-space (units of `size`) → world-space mapper carrying the whole pose: the lunge pop,
-   * the shamble bob, the lean of the upper mass, and the stretch along travel. Everything drawn
-   * goes through it, so the creature deforms as one piece.
-   */
-  private mapper(st: AmalgamBodyState, S: number, sink: number): (ox: number, oy: number) => [number, number] {
-    const bob = Math.sin(this.walk * TAU * 2) * S * 0.04 + sink;
-    const cos = Math.cos(this.travel);
-    const sin = Math.sin(this.travel);
-    const smear = this.smear;
-    const lean = this.leanX;
-    return (ox, oy) => {
-      let px = ox * S + lean * Math.max(0, 0.4 - oy) * S * 0.45;
-      let py = oy * S;
-      if (smear > 0.002) {
-        const along = px * cos + py * sin;
-        const across = -px * sin + py * cos;
-        const a2 = along * (1 + smear);
-        const c2 = across * (1 - smear * 0.5);
-        px = a2 * cos - c2 * sin;
-        py = a2 * sin + c2 * cos;
-      }
-      return [st.x + px, st.y + py + bob];
-    };
   }
 
   private paint(st: AmalgamBodyState, sizeScale: number, alphaMult: number, sink: number): void {
@@ -1264,395 +1345,393 @@ export class SoulAmalgamBody {
     u.clear();
     const a = st.alpha * alphaMult;
     if (a <= 0.02) return;
+    const tint = this.tint;
+    const tones = st.tones;
     const S = this.spec.size * st.pop * sizeScale;
-    const tx = this.mapper(st, S, sink);
+    const wind = Phaser.Math.Clamp(st.windup ?? 0, 0, 1);
+    const moving = Math.min(1, Math.hypot(st.vx, st.vy) / 160);
+    const step = Math.sin(this.walk * TAU);
+    const bob = Math.abs(step) * S * 0.07 * moving + Math.sin(this.t * 2.4) * S * 0.025;
+    // A wind-up crouches the whole body into the ground before it springs.
+    const bx = st.x + this.leanX * S * 0.12;
+    const by = st.y - S * 0.12 - bob + sink + wind * S * 0.16;
+    const body = tint(tones.body);
+    const dark = tint(tones.shroud);
 
-    // Ground: one soft shadow and a faint pool of the owner's light. Nothing else down there.
-    const [gx, gy] = tx(0, 0.98);
-    u.fillStyle(this.tint(SOUL.void), a * 0.32);
-    u.fillEllipse(gx, gy + S * 0.1, S * 2.0, S * 0.6);
-    u.fillStyle(this.tint(st.tones.body), a * 0.14);
-    u.fillEllipse(gx, gy + S * 0.04, S * 1.3, S * 0.4);
+    // Ground: one soft shadow and a faint pool of the owner's light.
+    u.fillStyle(tint(SOUL.void), a * 0.34);
+    u.fillEllipse(st.x, st.y + S * 0.92, S * (2.0 + wind * 0.4), S * 0.56);
+    u.fillStyle(body, a * 0.14);
+    u.fillEllipse(st.x, st.y + S * 0.88, S * 1.4, S * 0.4);
 
-    if (st.dashing) this.drawSmear(g, st, S, a, tx);
-    if (this.spec.prince) this.drawPrinceCape(g, st, S, a, tx);
-    for (const l of this.limbs) if (l.back) this.drawLimb(g, st, l, S, a, tx);
-    this.drawMass(g, st, S, a, tx);
-    this.drawSeams(g, st, S, a, tx);
-    // Heads back-to-front: the shoulder heads sit under the main skull's outline.
-    for (const h of this.heads) if (!h.main) this.drawHead(g, st, h, S, a, tx);
-    for (const h of this.heads) if (h.main) this.drawHead(g, st, h, S, a, tx);
-    for (const l of this.limbs) if (!l.back) this.drawLimb(g, st, l, S, a, tx);
-    if (st.angered) this.drawAngeredRim(g, S, a, tx);
-    if (this.spec.alpha) SoulFx.drawAlphaCrown(g, this.tint, st.tones, ...tx(0, -0.1), S * 0.95, this.t, !!st.angered);
-    if (this.spec.prince) {
-      this.drawPrinceSword(g, st, S, a);
-      this.drawPrinceCrown(g, S, a, tx);
+    if (this.smear > 0.05) this.drawSmear(g, st, bx, by, S, a * this.smear);
+    if (this.spec.alpha) this.drawCaptiveSouls(g, st, bx, by, S, a, true);
+    if (this.spec.prince) this.drawCape(g, st, bx, by, S, a);
+
+    // Feet: two plain balls, lifting in turn as it plods.
+    const footR = S * (this.spec.quirk === 'bulk' ? 0.36 : 0.3);
+    for (const side of [-1, 1]) {
+      const lift = Math.max(0, Math.sin(this.walk * TAU + (side < 0 ? 0 : Math.PI))) * S * 0.2 * moving;
+      drawCritterBall(g, st.x + side * S * 0.46, st.y + S * 0.82 - lift + sink, footR, shadeDark(body, 0.2), a);
+    }
+
+    // Back hands (Alpha only): a second pair, darker, reaching round from behind.
+    if (this.spec.alpha) {
+      for (const side of [-1, 1] as const) {
+        const [hx, hy] = this.handAt(bx, by, S, side, 1.05, 0.95, 0.6);
+        drawCritterBall(g, hx, hy, S * 0.26, dark, a);
+      }
+    }
+
+    // Buds behind the shoulder line, then the orb over them.
+    for (const b of this.buds) this.drawBud(g, st, b, bx, by, S, a);
+    drawCritterOrb(g, bx, by, S, body, a);
+    this.drawPatches(g, st, bx, by, S, a);
+    this.drawSeam(g, st, bx, by, S, a);
+    if (this.spec.quirk === 'gut') this.drawGut(g, st, bx, by, S, a);
+    drawCritterGlint(g, bx, by, S, a);
+    this.drawFace(g, st, bx, by, S, a);
+    this.drawQuirk(g, st, bx, by, S, a);
+
+    // Crowns, then the spirit leaking out of the top.
+    if (this.spec.prince) this.drawPrinceCrown(g, bx, by, S, a);
+    else if (this.spec.alpha) this.drawBoneCrown(g, st, bx, by, S, a);
+    else if (this.spec.quirk !== 'halo' && this.spec.quirk !== 'horns') {
+      soulWispLayered(g, tint, tones, bx + S * 0.1 * this.seamFlip, by - S * 0.92, -Math.PI / 2 + Math.sin(this.t * 2) * 0.3,
+        S * 0.7, S * 0.13, a * 0.7, this.t * 5, { tatters: 0, beads: false });
+    }
+
+    // Front hands: held out in front, toward whatever it is hunting — a sleepwalker's reach.
+    const reach = this.spec.quirk === 'lean' ? 1.15 : 0.95;
+    const handR = S * (this.spec.prince ? 0.26 : this.spec.quirk === 'bulk' ? 0.38 : 0.31);
+    for (const side of [-1, 1] as const) {
+      const [hx, hy] = this.handAt(bx, by, S, side, reach + (st.dashing ? 0.25 : 0) + wind * 0.15, 0.62, 0);
+      if (this.spec.prince && side === 1) {
+        this.drawSword(g, st, hx, hy, S, a);
+        drawCritterBall(g, hx, hy, handR, body, a);
+        continue;
+      }
+      drawCritterBall(g, hx, hy, handR, body, a);
+    }
+
+    if (this.spec.alpha) this.drawCaptiveSouls(g, st, bx, by, S, a, false);
+    if (st.angered || st.enraged) this.drawRim(g, st, bx, by, S, a);
+    if (wind > 0) {
+      g.lineStyle(Math.max(1.5, S * 0.08), tint(st.enraged ? SOUL.blood : tones.glow), a * (0.3 + 0.5 * wind));
+      g.strokeCircle(bx, by, S * (1.25 + (1 - wind) * 0.5));
     }
   }
 
-  /** A short torn cape hanging off the prince's shoulders, swaying against his walk. */
-  private drawPrinceCape(
-    g: Phaser.GameObjects.Graphics, st: AmalgamBodyState, S: number, a: number,
-    tx: (ox: number, oy: number) => [number, number],
-  ): void {
-    const sway = Math.sin(this.walk * TAU) * 0.08 - this.leanX * 0.18;
-    const pts: [number, number][] = [
-      tx(-0.5, -0.5), tx(0.5, -0.5),
-      tx(0.66 + sway, 0.78), tx(0.34 + sway, 0.64), tx(0.12 + sway, 0.86),
-      tx(-0.16 + sway, 0.66), tx(-0.4 + sway, 0.88), tx(-0.66 + sway, 0.74),
-    ];
-    const fill = (color: number, alpha: number, grow: number): void => {
-      g.fillStyle(this.tint(color), alpha);
-      g.beginPath();
-      g.moveTo(pts[0][0], pts[0][1] - grow);
-      for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1] + (i > 1 ? grow : -grow));
-      g.closePath();
-      g.fillPath();
-    };
-    fill(st.tones.shroud, a, Math.max(1, S * 0.08));
-    fill(SOUL.blood, a * 0.55, 0);
+  /**
+   * Where a hand sits: out along the aim line, spread to one side, bobbing with the plod.
+   * `back` > 0 pushes it round toward the far side for the Alpha's rear pair.
+   */
+  private handAt(bx: number, by: number, S: number, side: -1 | 1, reach: number, spread: number, back: number): [number, number] {
+    const ang = this.eyeAng;
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    const sway = Math.sin(this.walk * TAU + (side < 0 ? 0 : Math.PI)) * 0.12;
+    const r = reach * (1 + sway) * (1 - back * 0.5);
+    const px = -sa * side * spread, py = ca * side * spread;
+    return [bx + (ca * r + px) * S, by + (sa * r * 0.7 + py * 0.8) * S + S * 0.2 - back * S * 0.3];
   }
 
-  /** The crown: a gold band with five points and a bead on each, set on the one head. */
-  private drawPrinceCrown(
-    g: Phaser.GameObjects.Graphics, S: number, a: number,
-    tx: (ox: number, oy: number) => [number, number],
-  ): void {
-    const head = this.heads[0];
-    const bob = Math.sin(this.walk * TAU + head.phase) * 0.03;
-    const [hx, hy] = tx(head.ox, head.oy + bob);
-    const r = head.r * S;
-    const w = r * 1.5, baseY = hy - r * 0.62, bandH = r * 0.32;
-    const spikes = 5;
+  /** A second head sewn on at the shoulder, with its own wide eyes — or, for a sac quirk, a blister. */
+  private drawBud(g: Phaser.GameObjects.Graphics, st: AmalgamBodyState, b: BudHead, bx: number, by: number, S: number, a: number): void {
+    const wob = Math.sin(this.t * 3 + b.phase) * 0.04;
+    const x = bx + b.side * S * 0.78;
+    const y = by - S * (0.62 + wob);
+    const r = b.r * S;
+    if (b.sac) {
+      const heat = 0.5 + 0.5 * Math.sin(this.t * 4 + b.phase);
+      drawCritterOrb(g, x, y, r, this.tint(st.tones.glow), a * 0.9);
+      g.fillStyle(this.tint(st.tones.core), a * (0.35 + 0.35 * heat));
+      g.fillCircle(x, y, r * 0.55);
+      g.fillStyle(this.tint(st.tones.spark), a * 0.7);
+      g.fillCircle(x - r * 0.2, y - r * 0.25, r * 0.16);
+      return;
+    }
+    drawCritterOrb(g, x, y, r, shadeDark(this.tint(st.tones.body), 0.1), a);
+    drawCritterEyes(g, x, y, r, this.eyeAng + b.side * 0.5, a,
+      st.dashing || st.enraged ? { glow: this.tint(st.tones.core) } : { squint: 0.2 });
+    // A stitched ring where it was sewn on.
+    g.lineStyle(Math.max(1, S * 0.05), this.tint(SOUL.bone), a * 0.8);
+    for (let i = 0; i < 4; i++) {
+      const ang = Math.PI * 0.5 + b.side * (0.4 + i * 0.32);
+      const sx = x + Math.cos(ang) * r * 0.95, sy = y + Math.sin(ang) * r * 0.95;
+      g.lineBetween(sx - Math.cos(ang) * r * 0.16, sy - Math.sin(ang) * r * 0.16, sx + Math.cos(ang) * r * 0.16, sy + Math.sin(ang) * r * 0.16);
+    }
+  }
+
+  /** Patches of somebody else, stitched round the edge. */
+  private drawPatches(g: Phaser.GameObjects.Graphics, st: AmalgamBodyState, bx: number, by: number, S: number, a: number): void {
+    for (const p of this.patches) {
+      const x = bx + p.ox * S, y = by + p.oy * S, r = p.r * S;
+      const c = this.tint(p.color);
+      g.fillStyle(shadeDark(c, 0.35), a);
+      g.fillCircle(x, y, r * 1.06);
+      g.fillStyle(c, a);
+      g.fillCircle(x, y, r);
+      g.fillStyle(shadeLight(c, 0.3), a * 0.6);
+      g.fillEllipse(x - r * 0.25, y - r * 0.3, r * 0.8, r * 0.45);
+      const n = Math.max(5, Math.round(r / S * 22));
+      g.lineStyle(Math.max(1, S * 0.045), this.tint(st.burning || st.inflamed ? SOUL.cinder : SOUL.bone), a * 0.9);
+      for (let i = 0; i < n; i++) {
+        const ang = (i / n) * TAU + 0.3;
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        g.lineBetween(x + ca * r * 0.82, y + sa * r * 0.82, x + ca * r * 1.18, y + sa * r * 1.18);
+      }
+    }
+  }
+
+  /** One seam curving down across the orb with bone cross-stitches; split and glowing when hot. */
+  private drawSeam(g: Phaser.GameObjects.Graphics, st: AmalgamBodyState, bx: number, by: number, S: number, a: number): void {
+    const f = this.seamFlip;
+    const pts: [number, number][] = [];
+    // A quadratic from the upper shoulder, bowing out, down to the far hip.
+    const p0x = -0.62 * f, p0y = -0.5, cx = 0.12 * f, cy = -0.05, p2x = 0.22 * f, p2y = 0.78;
+    for (let i = 0; i <= 10; i++) {
+      const u = i / 10, m = 1 - u;
+      pts.push([bx + (m * m * p0x + 2 * m * u * cx + u * u * p2x) * S, by + (m * m * p0y + 2 * m * u * cy + u * u * p2y) * S]);
+    }
+    const hot = st.burning || st.inflamed || st.enraged;
+    const line = (w: number, color: number, alpha: number): void => {
+      g.lineStyle(w, this.tint(color), alpha);
+      g.beginPath();
+      g.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+      g.strokePath();
+    };
+    line(Math.max(1.2, S * 0.08), st.tones.shroud, a * 0.85);
+    if (hot) line(Math.max(1, S * 0.05), st.enraged ? SOUL.blood : SOUL.flame, a * (0.55 + 0.4 * Math.sin(this.t * 6)));
+    g.lineStyle(Math.max(1, S * 0.05), this.tint(hot ? SOUL.cinder : SOUL.bone), a * 0.95);
+    for (let i = 1; i < pts.length - 1; i += 2) {
+      const [x0, y0] = pts[i - 1];
+      const [x1, y1] = pts[i + 1];
+      const [mx, my] = pts[i];
+      const d = Math.hypot(x1 - x0, y1 - y0) || 1;
+      const nx = -(y1 - y0) / d * S * 0.12, ny = (x1 - x0) / d * S * 0.12;
+      g.lineBetween(mx - nx, my - ny, mx + nx, my + ny);
+    }
+    if (st.burning || st.inflamed) {
+      for (const s of [-1, 1]) {
+        soulWispLayered(g, this.tint, TORMENT_TONES, bx + s * S * 0.5, by - S * 0.7, -Math.PI / 2 + s * 0.3,
+          S * (0.45 + 0.15 * Math.sin(this.t * 3 + s)), S * 0.11, a * 0.65, this.t * 6 + s, { tatters: 0, beads: false });
+      }
+    }
+  }
+
+  /** Gut quirk: a lit window in the belly, the thing inside pulsing. */
+  private drawGut(g: Phaser.GameObjects.Graphics, st: AmalgamBodyState, bx: number, by: number, S: number, a: number): void {
+    const heat = 0.5 + 0.5 * Math.sin(this.t * 4);
+    g.fillStyle(this.tint(st.tones.shroud), a);
+    g.fillCircle(bx, by + S * 0.42, S * 0.3);
+    g.fillStyle(this.tint(st.tones.core), a * (0.45 + 0.35 * heat));
+    g.fillCircle(bx, by + S * 0.42, S * (0.2 + 0.04 * heat));
+    g.fillStyle(this.tint(st.tones.spark), a * 0.8);
+    g.fillCircle(bx - S * 0.06, by + S * 0.36, S * 0.07);
+  }
+
+  /** Big round eyes (one may be a sewn-on button) and a stitched mouth that gapes on a lunge. */
+  private drawFace(g: Phaser.GameObjects.Graphics, st: AmalgamBodyState, bx: number, by: number, S: number, a: number): void {
+    const hunting = st.dashing || st.enraged || (st.windup ?? 0) > 0;
+    const glow = hunting ? this.tint(st.enraged ? SOUL.blood : st.tones.core)
+      : st.angered ? this.tint(SOUL.blood) : undefined;
+    const brow = this.spec.alpha ? 1 : this.spec.prince ? 0.6 : st.angered ? 0.8 : 0;
+    drawCritterEyes(g, bx, by, S, this.eyeAng, a, { glow, brow, browColor: this.tint(st.tones.shroud), squint: this.spec.prince ? 0.25 : 0 });
+    if (this.buttonEye !== 0) {
+      // Same placement maths as drawCritterEyes, so the button lands squarely on the eye.
+      const ca = Math.cos(this.eyeAng), sa = Math.sin(this.eyeAng);
+      const side = this.buttonEye;
+      const ex = bx + side * S * 0.36 * (1 - Math.abs(ca) * 0.25) + ca * S * 0.28;
+      const ey = by + sa * S * 0.14 - S * 0.12;
+      const r = S * 0.27;
+      g.fillStyle(this.tint(SOUL.void), a);
+      g.fillCircle(ex, ey, r * 1.08);
+      g.fillStyle(this.tint(SOUL.bone), a);
+      g.fillCircle(ex, ey, r);
+      g.fillStyle(shadeDark(this.tint(SOUL.bone), 0.3), a);
+      g.fillCircle(ex, ey, r * 0.7);
+      g.lineStyle(Math.max(1, S * 0.06), this.tint(SOUL.void), a * 0.95);
+      g.lineBetween(ex - r * 0.35, ey - r * 0.35, ex + r * 0.35, ey + r * 0.35);
+      g.lineBetween(ex + r * 0.35, ey - r * 0.35, ex - r * 0.35, ey + r * 0.35);
+    }
+    // Mouth.
+    const ca = Math.cos(this.eyeAng);
+    const mx = bx + ca * S * 0.22, my = by + S * 0.32;
+    const gape = st.dashing || (st.windup ?? 0) > 0.3 ? 1 : 0.15 + 0.15 * Math.max(0, Math.sin(this.t * 3));
+    if (this.spec.prince) {
+      g.lineStyle(Math.max(1, S * 0.07), this.tint(SOUL.void), a * 0.9);
+      g.lineBetween(mx - S * 0.18, my, mx + S * 0.18, my);
+      return;
+    }
+    const w = S * (this.spec.alpha ? 0.62 : 0.46);
+    g.fillStyle(this.tint(SOUL.void), a * 0.92);
+    g.fillEllipse(mx, my, w, S * 0.08 + S * 0.26 * gape);
+    if (this.spec.alpha || gape > 0.5) {
+      g.fillStyle(this.tint(SOUL.bone), a);
+      const teeth = this.spec.alpha ? 5 : 3;
+      for (let i = 0; i < teeth; i++) {
+        const tx = mx - w * 0.36 + (i / (teeth - 1)) * w * 0.72;
+        g.fillTriangle(tx - S * 0.04, my - S * 0.04 - S * 0.1 * gape, tx + S * 0.04, my - S * 0.04 - S * 0.1 * gape, tx, my + S * 0.05);
+      }
+    }
+    // The stitches holding the mouth shut, pulled taut when it gapes.
+    g.lineStyle(Math.max(1, S * 0.04), this.tint(SOUL.bone), a * 0.85);
+    for (let i = 0; i < 3; i++) {
+      const tx = mx - w * 0.3 + i * w * 0.3;
+      g.lineBetween(tx, my - S * 0.08 - S * 0.12 * gape, tx, my + S * 0.08 + S * 0.12 * gape);
+    }
+  }
+
+  private drawQuirk(g: Phaser.GameObjects.Graphics, st: AmalgamBodyState, bx: number, by: number, S: number, a: number): void {
+    const q = this.spec.quirk;
+    if (q === 'horns' && !this.spec.alpha) {
+      for (const s of [-1, 1]) {
+        g.fillStyle(this.tint(SOUL.void), a);
+        g.fillTriangle(bx + s * S * 0.62, by - S * 0.5, bx + s * S * 1.0, by - S * 1.32, bx + s * S * 0.2, by - S * 0.82);
+        g.fillStyle(this.tint(SOUL.bone), a);
+        g.fillTriangle(bx + s * S * 0.58, by - S * 0.55, bx + s * S * 0.94, by - S * 1.22, bx + s * S * 0.26, by - S * 0.82);
+      }
+    } else if (q === 'halo') {
+      const hy = by - S * 1.25 + Math.sin(this.t * 2.2) * S * 0.05;
+      g.lineStyle(Math.max(2, S * 0.16), this.tint(SOUL.void), a * 0.7);
+      g.strokeEllipse(bx, hy, S * 1.2, S * 0.36);
+      g.lineStyle(Math.max(1.2, S * 0.1), this.tint(st.tones.core), a * 0.95);
+      g.strokeEllipse(bx, hy, S * 1.2, S * 0.36);
+    }
+  }
+
+  /** Angered tier or an enraged Alpha: one clean red rim, pulsing. */
+  private drawRim(g: Phaser.GameObjects.Graphics, st: AmalgamBodyState, bx: number, by: number, S: number, a: number): void {
+    const pulse = 0.5 + 0.5 * Math.sin(this.t * (st.enraged ? 10 : 6));
+    g.lineStyle(Math.max(1.5, S * 0.09), this.tint(SOUL.blood), a * (0.4 + 0.35 * pulse));
+    g.strokeCircle(bx, by, S * (1.22 + 0.06 * pulse));
+    if (st.enraged) {
+      for (let i = 0; i < 3; i++) {
+        const ph = (this.t * 0.8 + i / 3) % 1;
+        g.fillStyle(this.tint(SOUL.blood), a * (1 - ph) * 0.5);
+        g.fillCircle(bx + Math.sin(i * 2.1 + this.t) * S * 0.6, by - S * (0.8 + ph * 0.9), S * (0.16 * (1 - ph) + 0.04));
+      }
+    }
+  }
+
+  /** Mid-lunge: two clean streamers of spirit trailing off the back. */
+  private drawSmear(g: Phaser.GameObjects.Graphics, st: AmalgamBodyState, bx: number, by: number, S: number, a: number): void {
+    const back = this.travel + Math.PI;
+    for (const off of [-0.35, 0.35]) {
+      const px = bx + Math.cos(back) * S * 0.6 - Math.sin(back) * off * S;
+      const py = by + Math.sin(back) * S * 0.5 + Math.cos(back) * off * S;
+      soulWispLayered(g, this.tint, st.tones, px, py, back, S * (0.9 + 0.2 * Math.sin(this.t * 9 + off)), S * 0.16, a * 0.5,
+        this.t * 10 + off, { tatters: 0, beads: false });
+    }
+  }
+
+  /** Alpha: a ring of jagged bone spikes standing out of the crown, lit from between. */
+  private drawBoneCrown(g: Phaser.GameObjects.Graphics, st: AmalgamBodyState, bx: number, by: number, S: number, a: number): void {
+    const spikes = 7;
+    const glow = this.tint(st.enraged ? SOUL.blood : st.tones.glow);
+    g.fillStyle(glow, a * (0.25 + 0.15 * Math.sin(this.t * 3)));
+    g.fillEllipse(bx, by - S * 0.92, S * 1.3, S * 0.4);
+    for (let i = 0; i < spikes; i++) {
+      const f = i / (spikes - 1);
+      const ang = -Math.PI * 0.85 + f * Math.PI * 0.7;
+      const rx = bx + Math.cos(ang) * S * 0.86, ry = by + Math.sin(ang) * S * 0.86;
+      const len = S * (i === 3 ? 0.62 : 0.4 + (i % 2) * 0.12);
+      const tx = rx + Math.cos(ang) * len, ty = ry + Math.sin(ang) * len;
+      const px = -Math.sin(ang) * S * 0.1, py = Math.cos(ang) * S * 0.1;
+      g.fillStyle(this.tint(SOUL.void), a);
+      g.fillTriangle(rx + px * 1.4, ry + py * 1.4, rx - px * 1.4, ry - py * 1.4, tx + Math.cos(ang) * 2, ty + Math.sin(ang) * 2);
+      g.fillStyle(this.tint(SOUL.bone), a);
+      g.fillTriangle(rx + px, ry + py, rx - px, ry - py, tx, ty);
+    }
+  }
+
+  /**
+   * Alpha: the souls it has eaten, circling it as little orb faces — the back half drawn behind
+   * the body, the front half over it, so they orbit round rather than across.
+   */
+  private drawCaptiveSouls(g: Phaser.GameObjects.Graphics, st: AmalgamBodyState, bx: number, by: number, S: number, a: number, behind: boolean): void {
+    const n = 4;
+    const tones = st.enraged ? ANGERED_TONES : st.tones;
+    for (let i = 0; i < n; i++) {
+      const ang = this.t * (st.enraged ? 1.8 : 0.9) + (i / n) * TAU;
+      const front = Math.sin(ang) > 0;
+      if (front === behind) continue;
+      const x = bx + Math.cos(ang) * S * 1.45;
+      const y = by + Math.sin(ang) * S * 0.45 - S * 0.1;
+      const r = S * 0.16 * (front ? 1 : 0.8);
+      soulWispLayered(g, this.tint, tones, x, y, ang + Math.PI / 2 + Math.PI, r * 3, r * 0.6, a * 0.5, this.t * 6 + i, { tatters: 0, beads: false });
+      drawCritterOrb(g, x, y, r, this.tint(tones.core), a * (front ? 1 : 0.7));
+      drawCritterEyes(g, x, y, r, ang + Math.PI / 2, a * (front ? 1 : 0.7), { brow: -0.8 });
+    }
+  }
+
+  /** Prince: a short torn cape hanging behind the orb, swaying against his walk. */
+  private drawCape(g: Phaser.GameObjects.Graphics, st: AmalgamBodyState, bx: number, by: number, S: number, a: number): void {
+    const sway = Math.sin(this.walk * TAU) * 0.1 - this.leanX * 0.25;
+    const pts: [number, number][] = [
+      [-0.7, -0.35], [0.7, -0.35], [0.95 + sway, 0.85], [0.5 + sway, 0.7], [0.15 + sway, 0.95],
+      [-0.2 + sway, 0.72], [-0.55 + sway, 0.96], [-0.95 + sway, 0.8],
+    ];
+    for (const [grow, color, alpha] of [[S * 0.08, st.tones.shroud, a], [0, SOUL.blood, a * 0.75]] as const) {
+      g.fillStyle(this.tint(color), alpha);
+      g.beginPath();
+      g.moveTo(bx + pts[0][0] * S, by + pts[0][1] * S - grow);
+      for (let i = 1; i < pts.length; i++) g.lineTo(bx + pts[i][0] * S + (i > 1 ? 0 : grow), by + pts[i][1] * S + grow);
+      g.closePath();
+      g.fillPath();
+    }
+  }
+
+  /** Prince: a small gold crown with five points, sat on the orb. */
+  private drawPrinceCrown(g: Phaser.GameObjects.Graphics, bx: number, by: number, S: number, a: number): void {
+    const w = S * 0.95, baseY = by - S * 0.78, bandH = S * 0.16;
     const outline = (grow: number, color: number, alpha: number): void => {
       g.fillStyle(this.tint(color), alpha);
       g.beginPath();
-      g.moveTo(hx - w / 2 - grow, baseY + bandH + grow);
-      g.lineTo(hx - w / 2 - grow, baseY - grow);
-      for (let i = 0; i < spikes; i++) {
-        const f0 = i / spikes, f1 = (i + 0.5) / spikes, f2 = (i + 1) / spikes;
-        const tall = i === 2 ? 1.25 : 1;
-        g.lineTo(hx - w / 2 + w * f0, baseY - grow);
-        g.lineTo(hx - w / 2 + w * f1, baseY - r * 0.62 * tall - grow * 1.6);
-        g.lineTo(hx - w / 2 + w * f2, baseY - grow);
+      g.moveTo(bx - w / 2 - grow, baseY + bandH + grow);
+      g.lineTo(bx - w / 2 - grow, baseY - grow);
+      for (let i = 0; i < 5; i++) {
+        const f0 = i / 5, f1 = (i + 0.5) / 5, f2 = (i + 1) / 5;
+        const tall = i === 2 ? 1.3 : 1;
+        g.lineTo(bx - w / 2 + w * f0, baseY - grow);
+        g.lineTo(bx - w / 2 + w * f1, baseY - S * 0.32 * tall - grow * 1.6);
+        g.lineTo(bx - w / 2 + w * f2, baseY - grow);
       }
-      g.lineTo(hx + w / 2 + grow, baseY + bandH + grow);
+      g.lineTo(bx + w / 2 + grow, baseY + bandH + grow);
       g.closePath();
       g.fillPath();
     };
     outline(Math.max(1, S * 0.06), SOUL.void, a);
     outline(0, SOUL.gold, a);
     g.fillStyle(this.tint(SOUL.sun), a * 0.8);
-    g.fillRect(hx - w / 2, baseY + bandH * 0.15, w, bandH * 0.3);
-    const glint = 0.5 + 0.5 * Math.sin(this.t * 3);
-    for (let i = 0; i < spikes; i++) {
-      const tall = i === 2 ? 1.25 : 1;
-      const px = hx - w / 2 + w * ((i + 0.5) / spikes);
-      const py = baseY - r * 0.62 * tall;
-      g.fillStyle(this.tint(i === 2 ? SOUL.blood : SOUL.sun), a);
-      g.fillCircle(px, py, Math.max(1, r * 0.1));
-    }
-    g.fillStyle(this.tint(SOUL.blood), a * (0.7 + 0.3 * glint));
-    g.fillCircle(hx, baseY + bandH * 0.5, Math.max(1, r * 0.12));
+    g.fillRect(bx - w / 2, baseY + bandH * 0.2, w, bandH * 0.3);
+    g.fillStyle(this.tint(SOUL.blood), a * (0.75 + 0.25 * Math.sin(this.t * 3)));
+    g.fillCircle(bx, baseY + bandH * 0.5, Math.max(1, S * 0.06));
   }
 
-  /** The sword: crossguard in the right hand, blade along the forearm's line, a cold edge. */
-  private drawPrinceSword(g: Phaser.GameObjects.Graphics, st: AmalgamBodyState, S: number, a: number): void {
-    const h = this.swordHand;
-    if (!h) return;
-    // Held point-up at rest; it swings out level with the arm on a lunge.
-    const ang = st.dashing ? h.ang : h.ang - Math.PI * 0.42 * (Math.cos(h.ang) >= 0 ? 1 : -1);
-    const len = S * 1.55;
+  /** Prince: a short blade held point-up at rest, swung level with the aim on a lunge. */
+  private drawSword(g: Phaser.GameObjects.Graphics, st: AmalgamBodyState, hx: number, hy: number, S: number, a: number): void {
+    const ang = st.dashing ? this.eyeAng : this.eyeAng - Math.PI * 0.42 * (Math.cos(this.eyeAng) >= 0 ? 1 : -1);
+    const len = S * 1.5;
     const cos = Math.cos(ang), sin = Math.sin(ang);
-    const tipX = h.x + cos * len, tipY = h.y + sin * len;
+    const tipX = hx + cos * len, tipY = hy + sin * len;
     const w = Math.max(1.4, S * 0.1);
-    // Blade: dark edge, steel, then a bright fuller down the middle.
     g.lineStyle(w * 2 + 2, this.tint(SOUL.void), a);
-    g.lineBetween(h.x, h.y, tipX, tipY);
+    g.lineBetween(hx, hy, tipX, tipY);
     g.lineStyle(w * 2, this.tint(0xc8d0e0), a);
-    g.lineBetween(h.x, h.y, tipX, tipY);
+    g.lineBetween(hx, hy, tipX, tipY);
     g.lineStyle(Math.max(1, w * 0.6), this.tint(0xffffff), a * 0.75);
-    g.lineBetween(h.x + cos * len * 0.15, h.y + sin * len * 0.15, tipX - cos * w, tipY - sin * w);
+    g.lineBetween(hx + cos * len * 0.15, hy + sin * len * 0.15, tipX - cos * w, tipY - sin * w);
     if (st.dashing) {
       g.lineStyle(w * 3, this.tint(st.tones.glow), a * 0.35);
-      g.lineBetween(h.x, h.y, tipX, tipY);
+      g.lineBetween(hx, hy, tipX, tipY);
     }
-    // Crossguard and pommel in gold.
-    const px = -sin * S * 0.36, py = cos * S * 0.36;
+    const px = -sin * S * 0.34, py = cos * S * 0.34;
     g.lineStyle(w * 1.6 + 2, this.tint(SOUL.void), a);
-    g.lineBetween(h.x + px, h.y + py, h.x - px, h.y - py);
+    g.lineBetween(hx + px + cos * S * 0.2, hy + py + sin * S * 0.2, hx - px + cos * S * 0.2, hy - py + sin * S * 0.2);
     g.lineStyle(w * 1.6, this.tint(SOUL.gold), a);
-    g.lineBetween(h.x + px, h.y + py, h.x - px, h.y - py);
-    g.fillStyle(this.tint(SOUL.gold), a);
-    g.fillCircle(h.x - cos * S * 0.22, h.y - sin * S * 0.22, w * 1.1);
-  }
-
-  private lobeR(l: Lobe, S: number): number {
-    return l.r * S * (1 + 0.04 * Math.sin(this.t * 2.2 + l.phase));
-  }
-
-  /**
-   * The mass: one dark outline under every lobe, then every lobe filled flat in one tone so they
-   * fuse into a single silhouette. Shading is one highlight and one shadow for the whole shape.
-   */
-  private drawMass(
-    g: Phaser.GameObjects.Graphics, st: AmalgamBodyState, S: number, a: number,
-    tx: (ox: number, oy: number) => [number, number],
-  ): void {
-    const tones = st.tones;
-    const rim = Math.max(1.5, S * 0.1);
-    g.fillStyle(this.tint(tones.shroud), a);
-    for (const l of this.lobes) {
-      const [cx, cy] = tx(l.ox, l.oy);
-      g.fillCircle(cx, cy, this.lobeR(l, S) + rim);
-    }
-    g.fillStyle(this.tint(tones.body), a);
-    for (const l of this.lobes) {
-      const [cx, cy] = tx(l.ox, l.oy);
-      g.fillCircle(cx, cy, this.lobeR(l, S));
-    }
-    const torso = this.lobes[0];
-    const [tcx, tcy] = tx(torso.ox, torso.oy);
-    const tr = this.lobeR(torso, S);
-    // One shadow under the belly, one highlight across the chest.
-    g.fillStyle(this.tint(tones.shroud), a * 0.35);
-    g.fillEllipse(tcx, tcy + tr * 0.55, tr * 1.5, tr * 0.6);
-    g.fillStyle(this.tint(tones.glow), a * 0.3);
-    g.fillEllipse(tcx - tr * 0.2, tcy - tr * 0.35, tr * 1.0, tr * 0.55);
-    // A recruited variant keeps its own colour as a clean patch on the belly.
-    if (this.spec.fleshColor !== undefined) {
-      g.fillStyle(this.tint(this.spec.fleshColor), a * 0.55);
-      g.fillEllipse(tcx, tcy + tr * 0.32, tr * 0.95, tr * 0.62);
-      g.lineStyle(Math.max(1, S * 0.05), this.tint(tones.shroud), a * 0.6);
-      g.strokeEllipse(tcx, tcy + tr * 0.32, tr * 0.95, tr * 0.62);
-    }
-    for (const l of this.lobes) {
-      if (!l.lit) continue;
-      const [cx, cy] = tx(l.ox, l.oy);
-      const r = this.lobeR(l, S);
-      const heat = 0.5 + 0.5 * Math.sin(this.t * 4 + l.phase);
-      g.fillStyle(this.tint(tones.core), a * (0.35 + 0.3 * heat));
-      g.fillCircle(cx, cy, r * (0.55 + 0.1 * heat));
-      g.fillStyle(this.tint(tones.spark), a * 0.6);
-      g.fillCircle(cx, cy, r * 0.22);
-    }
-  }
-
-  /** Point on a seam's quadratic curve at `f`. */
-  private seamAt(s: Seam, f: number): [number, number] {
-    const m = 1 - f;
-    return [m * m * s.x1 + 2 * m * f * s.cx + f * f * s.x2, m * m * s.y1 + 2 * m * f * s.cy + f * f * s.y2];
-  }
-
-  /**
-   * The stitching: one smooth seam with neat cross-stitches. A burning or Inflamed amalgam has
-   * it split open, glowing from inside — and vents heat from the shoulders.
-   */
-  private drawSeams(
-    g: Phaser.GameObjects.Graphics, st: AmalgamBodyState, S: number, a: number,
-    tx: (ox: number, oy: number) => [number, number],
-  ): void {
-    const hot = st.burning || st.inflamed;
-    for (const s of this.seams) {
-      const pts: [number, number][] = [];
-      for (let i = 0; i <= 10; i++) pts.push(tx(...this.seamAt(s, i / 10)));
-      const line = (w: number, color: number, alpha: number): void => {
-        g.lineStyle(w, this.tint(color), alpha);
-        g.beginPath();
-        g.moveTo(pts[0][0], pts[0][1]);
-        for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
-        g.strokePath();
-      };
-      line(Math.max(1.2, S * 0.08), st.tones.shroud, a * 0.9);
-      if (hot) line(Math.max(1, S * 0.05), SOUL.flame, a * (0.55 + 0.4 * Math.sin(this.t * 6)));
-      // Cross-stitches, perpendicular to the seam.
-      for (let i = 0; i < s.stitches; i++) {
-        const f = (i + 0.5) / s.stitches;
-        const [ax, ay] = this.seamAt(s, f - 0.02);
-        const [bx, by] = this.seamAt(s, f + 0.02);
-        const d = Math.hypot(bx - ax, by - ay) || 1;
-        const nx = -(by - ay) / d * 0.13;
-        const ny = (bx - ax) / d * 0.13;
-        const [mx, my] = this.seamAt(s, f);
-        const [p1x, p1y] = tx(mx - nx, my - ny);
-        const [p2x, p2y] = tx(mx + nx, my + ny);
-        g.lineStyle(Math.max(1, S * 0.055), this.tint(hot ? SOUL.cinder : SOUL.bone), a * 0.95);
-        g.lineBetween(p1x, p1y, p2x, p2y);
-      }
-    }
-    if (st.inflamed || st.burning) {
-      for (const s of [-1, 1]) {
-        const [vx, vy] = tx(s * 0.55, -0.62);
-        soulWispLayered(
-          g, this.tint, TORMENT_TONES, vx, vy, -Math.PI / 2 + s * 0.3,
-          S * (0.45 + 0.15 * Math.sin(this.t * 3 + s)), S * 0.11, a * 0.65,
-          this.t * 6 + s, { tatters: 0, beads: false },
-        );
-      }
-    }
-  }
-
-  /**
-   * A head: a clean skull — outline, dome, two sockets whose pips track the prey, and a mouth that
-   * works. The shoulder heads are the same drawing, smaller.
-   */
-  private drawHead(
-    g: Phaser.GameObjects.Graphics, st: AmalgamBodyState, h: Head, S: number, a: number,
-    tx: (ox: number, oy: number) => [number, number],
-  ): void {
-    const tones = st.tones;
-    const bob = Math.sin(this.walk * TAU + h.phase) * (h.main ? 0.03 : 0.05);
-    const [x, y] = tx(h.ox, h.oy + bob);
-    const r = h.r * S;
-    const jaw = st.dashing || st.burning ? 1 : 0.45 + 0.35 * Math.max(0, Math.sin(this.t * (h.main ? 3.2 : 4.6) + h.phase));
-
-    g.fillStyle(this.tint(tones.shroud), a);
-    g.fillCircle(x, y, r + Math.max(1.5, S * 0.1));
-    g.fillStyle(this.tint(tones.body), a);
-    g.fillCircle(x, y, r);
-    g.fillStyle(this.tint(tones.glow), a * 0.3);
-    g.fillEllipse(x - r * 0.2, y - r * 0.38, r * 1.1, r * 0.6);
-
-    const my = y + r * 0.48;
-    if (this.spec.prince) {
-      // Still a face: a pale cheek, a straight grim mouth, a stitch across the jaw.
-      g.fillStyle(this.tint(SOUL.bone), a * 0.22);
-      g.fillEllipse(x, y + r * 0.2, r * 1.3, r * 1.1);
-      g.lineStyle(Math.max(1, r * 0.12), this.tint(SOUL.void), a * 0.9);
-      g.lineBetween(x - r * 0.3, my - r * 0.05, x + r * 0.3, my - r * 0.05);
-      g.lineStyle(Math.max(1, r * 0.08), this.tint(SOUL.bone), a * 0.8);
-      g.lineBetween(x + r * 0.45, y + r * 0.1, x + r * 0.2, y + r * 0.6);
-    } else {
-      // Mouth: one dark slot with three bone teeth along its top edge.
-      g.fillStyle(this.tint(SOUL.void), a * 0.9);
-      g.fillEllipse(x, my, r * 0.8, r * 0.5 * jaw);
-      g.fillStyle(this.tint(SOUL.bone), a * 0.95);
-      for (let i = 0; i < 3; i++) {
-        g.fillRect(x - r * 0.28 + i * r * 0.22, my - r * 0.24 * jaw, r * 0.12, r * 0.18 * jaw);
-      }
-    }
-
-    // Sockets, with pips shifted toward the prey. Blinks on a per-head clock.
-    const ex = Math.cos(this.eyeAng) * r * 0.1;
-    const ey = Math.sin(this.eyeAng) * r * 0.1;
-    const lid = (this.t * 0.42 + h.phase) % 1 > 0.95 ? 0.15 : 1;
-    const flare = st.dashing ? 1.3 : 1;
-    for (const s of [-1, 1]) {
-      const sx = x + s * r * 0.36;
-      const sy = y - r * 0.08;
-      g.fillStyle(this.tint(SOUL.void), a * 0.95);
-      g.fillEllipse(sx, sy, r * 0.5, r * 0.46);
-      g.fillStyle(this.tint(tones.core), a * lid);
-      g.fillCircle(sx + ex, sy + ey, r * 0.15 * flare * lid);
-      g.fillStyle(this.tint(tones.spark), a * lid);
-      g.fillCircle(sx + ex - r * 0.04, sy + ey - r * 0.04, r * 0.06 * flare * lid);
-    }
-
-    if (h.main && this.spec.quirk === 'horns') {
-      for (const s of [-1, 1]) {
-        g.fillStyle(this.tint(SOUL.bone), a);
-        g.beginPath();
-        g.moveTo(x + s * r * 0.55, y - r * 0.6);
-        g.lineTo(x + s * r * 0.95, y - r * 1.45);
-        g.lineTo(x + s * r * 0.25, y - r * 0.88);
-        g.closePath();
-        g.fillPath();
-      }
-    }
-    if (h.main && this.spec.quirk === 'halo') {
-      g.lineStyle(Math.max(1.2, r * 0.14), this.tint(SOUL.bone), a * 0.9);
-      g.strokeEllipse(x, y - r * 1.25, r * 1.5, r * 0.42);
-    }
-  }
-
-  /** An arm: two tapered segments, rounded joints and a small three-clawed hand. */
-  private drawLimb(
-    g: Phaser.GameObjects.Graphics, st: AmalgamBodyState, l: Limb, S: number, a: number,
-    tx: (ox: number, oy: number) => [number, number],
-  ): void {
-    const tones = st.tones;
-    const moving = Math.min(1, Math.hypot(st.vx, st.vy) / 160);
-    const swing = Math.sin(this.walk * TAU + l.phase) * (0.18 + 0.28 * moving);
-    // Arms hang down-and-out; front arms reach a little toward the prey.
-    const rest = l.side < 0 ? Math.PI * 0.68 : Math.PI * 0.32;
-    let upper = rest + swing * l.side;
-    if (!l.back) upper = Phaser.Math.Angle.RotateTo(upper, this.eyeAng, 0.25);
-    const fore = upper + 0.45 * -l.side;
-
-    const rx = l.side * 0.78;
-    const ry = l.oy;
-    const ex = rx + Math.cos(upper) * l.len * 0.5;
-    const ey = ry + Math.sin(upper) * l.len * 0.5;
-    const hx = ex + Math.cos(fore) * l.len * 0.48;
-    const hy = ey + Math.sin(fore) * l.len * 0.48;
-    const [x0, y0] = tx(rx, ry);
-    const [x1, y1] = tx(ex, ey);
-    const [x2, y2] = tx(hx, hy);
-
-    const w = l.thick * S;
-    const outline = this.tint(tones.shroud);
-    const fill = this.tint(l.back ? tones.shroud : tones.body);
-    // Outline first, then the fill — the same two-pass trick as the mass, so the arm is clean.
-    g.lineStyle(w * 2 + 3, outline, a);
-    g.lineBetween(x0, y0, x1, y1);
-    g.lineBetween(x1, y1, x2, y2);
-    g.fillStyle(outline, a);
-    g.fillCircle(x1, y1, w + 1.5);
-    g.fillCircle(x2, y2, w * 1.25 + 1.5);
-    g.lineStyle(w * 2, fill, a);
-    g.lineBetween(x0, y0, x1, y1);
-    g.lineStyle(w * 1.7, fill, a);
-    g.lineBetween(x1, y1, x2, y2);
-    g.fillStyle(fill, a);
-    g.fillCircle(x1, y1, w);
-    g.fillCircle(x2, y2, w * 1.25);
-    if (this.spec.prince && l.side === 1) {
-      // A sword hand, not a claw: the grip is drawn by drawPrinceSword over the top of it.
-      this.swordHand = { x: x2, y: y2, ang: fore };
-      return;
-    }
-    // Claws: three small bone hooks off the hand.
-    g.fillStyle(this.tint(SOUL.bone), a * 0.95);
-    for (let i = -1; i <= 1; i++) {
-      const ang = fore + i * 0.45;
-      const bx = x2 + Math.cos(ang) * w * 1.1;
-      const by = y2 + Math.sin(ang) * w * 1.1;
-      const px = -Math.sin(ang) * w * 0.25;
-      const py = Math.cos(ang) * w * 0.25;
-      g.beginPath();
-      g.moveTo(bx + px, by + py);
-      g.lineTo(bx + Math.cos(ang) * w * 0.9, by + Math.sin(ang) * w * 0.9);
-      g.lineTo(bx - px, by - py);
-      g.closePath();
-      g.fillPath();
-    }
-  }
-
-  /** Angered tier: one clean red rim around the whole mass, pulsing. */
-  private drawAngeredRim(
-    g: Phaser.GameObjects.Graphics, S: number, a: number,
-    tx: (ox: number, oy: number) => [number, number],
-  ): void {
-    const pulse = 0.5 + 0.5 * Math.sin(this.t * 6);
-    const [cx, cy] = tx(0, -0.15);
-    g.lineStyle(Math.max(1.5, S * 0.1), this.tint(SOUL.blood), a * (0.45 + 0.3 * pulse));
-    g.strokeEllipse(cx, cy, S * (2.6 + 0.12 * pulse), S * (2.5 + 0.12 * pulse));
-  }
-
-  /** Mid-lunge: two clean streamers of spirit trailing off the back of the mass. */
-  private drawSmear(
-    g: Phaser.GameObjects.Graphics, st: AmalgamBodyState, S: number, a: number,
-    tx: (ox: number, oy: number) => [number, number],
-  ): void {
-    const back = this.travel + Math.PI;
-    for (const off of [-0.35, 0.35]) {
-      const [px, py] = tx(Math.cos(back) * 0.6 - Math.sin(back) * off, Math.sin(back) * 0.5 + Math.cos(back) * off);
-      soulWispLayered(
-        g, this.tint, st.tones, px, py, back, S * (0.9 + 0.2 * Math.sin(this.t * 9 + off)), S * 0.16, a * 0.5,
-        this.t * 10 + off, { tatters: 0, beads: false },
-      );
-    }
+    g.lineBetween(hx + px + cos * S * 0.2, hy + py + sin * S * 0.2, hx - px + cos * S * 0.2, hy - py + sin * S * 0.2);
   }
 
   /**
@@ -1678,6 +1757,7 @@ export class SoulAmalgamBody {
     this.under.destroy();
   }
 }
+
 
 // ── SoulAvatar ────────────────────────────────────────────────────────────
 

@@ -13,7 +13,6 @@ import { isUpgradeUnlocked } from './UpgradeUnlocks';
 import { ALL_PERKS } from './Perks';
 import { DIVINE_PERKS } from './DivinePerks';
 import { ALT_ULTS } from './AltUlts';
-import { MUTATIONS } from './Mutations';
 import { MASTERY_DEFS, MASTERY_SLOTS, isMasteryComplete } from './Mastery';
 import { getFightNodes } from './Worlds';
 import { ALL_WORLDS } from './AbstractWorlds';
@@ -24,6 +23,8 @@ import { ACHIEVEMENTS } from './Achievements';
 import { SKINS, isSkinUnlocked } from './Skins';
 import { SECRET_MODES, SCREWS_PER_PLATE } from './SecretModes';
 import { getAllStoryBeatIds } from './CampaignStory';
+import { CHARMS } from './charms/CharmDefs';
+import { charmState } from './charms/CharmSave';
 import { ELEMENT_MAP } from '../elements/ElementRegistry';
 
 const BASE_ELEMENTS = ['fire', 'water', 'life', 'air', 'earth'];
@@ -64,6 +65,7 @@ function maxOutCurrentProfile(): void {
   PlayerData.addCorruptShards(MAX_SHARDS - PlayerData.getCorruptShards());
   PlayerData.addNuclei(MAX_NUCLEI - PlayerData.getNuclei());
   PlayerData.addDivineNuclei(MAX_NUCLEI - PlayerData.getDivineNuclei());
+  PlayerData.addNightmareFuel(MAX_SHARDS - PlayerData.getNightmareFuel());
 
   // ── Lab: max level, then every element ─────────────────────────────
   while (PlayerData.upgradelab()) { /* climbs to the cap, then returns false */ }
@@ -88,9 +90,6 @@ function maxOutCurrentProfile(): void {
   // ...and the Devourer behind it. Recorded as the kill ending because that is the one
   // that grants Justice; both divine elements are unlocked above regardless.
   PlayerData.markDevourerDefeated('kill');
-
-  // ── Mutations ──────────────────────────────────────────────────────
-  for (const m of MUTATIONS) PlayerData.unlockMutation(m.id);
 
   // ── Secret modes: screwdriver in hand, every plate already off ─────
   PlayerData.findScrewdriver();
@@ -254,12 +253,14 @@ export function verifyCheatSave(): string[] {
     for (const elementId of Object.keys(ALT_ULTS)) {
       want(PlayerData.isAltUltUnlocked(elementId), `alternate ultimate ${elementId} locked`);
     }
-    for (const m of MUTATIONS) want(PlayerData.isMutationUnlocked(m.id), `mutation ${m.id} locked`);
     for (const a of ACHIEVEMENTS) want(PlayerData.isAchievementUnlocked(a.id), `achievement ${a.id} locked`);
     for (const s of SKINS) want(isSkinUnlocked(s.id), `skin ${s.id} locked`);
     for (const elementId of Object.keys(MASTERY_DEFS)) {
       want(isMasteryComplete(elementId), `mastery ${elementId} incomplete`);
     }
+
+    // Granted by CharmSave itself whenever a cheat profile loads.
+    for (const c of CHARMS) want(charmState(c.id)?.asc === 2, `charm ${c.id} not fully ascended`);
 
     want(PlayerData.getLabLevel() >= PlayerData.MAX_LAB_LEVEL, 'lab not fully upgraded');
     want(PlayerData.isGauntletUnlocked(), 'gauntlet locked');
@@ -316,7 +317,6 @@ export function applyKonamiCheat(): { campaignSlot: boolean } {
   PlayerData.unlockGauntlet();
   for (const id of BASE_ELEMENTS) PlayerData.completeGauntlet(id);
 
-  for (const m of MUTATIONS) PlayerData.unlockMutation(m.id);
 
   const campaignSlot = CP.getSlot(0) !== null;
   if (campaignSlot) {

@@ -1,15 +1,13 @@
+import { note, wants } from '../quests/Quests';
 import Phaser from 'phaser';
 import * as PlayerData from '../data/PlayerData';
 import { isCheatMode } from '../data/Cheats';
 import { findRecipe, Recipe } from '../data/Recipes';
 import { ABSTRACT_ELEMENT_IDS, ABSTRACT_ELEMENT_UNLOCK_MAP } from '../data/AbstractElements';
-import { findPerkRecipe, findQuadPerkRecipe, findPentaPerkRecipe, findAbstractTriplePerkRecipe, PerkDef, ALL_PERKS } from '../data/Perks';
-import { DIVINE_PERKS } from '../data/DivinePerks';
 import { findElementDef } from '../data/ElementRoster';
 import {
   C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix,
-  addBackButton, addButton, addChip, addHeaderBar, addIconButton,
-  addTabs, addRowPlate, addModal, addElementCrest,
+  addBackButton, addButton, addChip, addModal, addElementCrest,
 } from '../ui';
 import { LabBench } from '../ui/LabBench';
 import { drawPlank, WOOD } from '../ui/Woodwork';
@@ -17,18 +15,8 @@ import { SpeechBubble } from '../ui/SpeechBubble';
 import { Alchemist } from '../ui/characters/Alchemist';
 import { Music, Sfx } from '../audio';
 
-type LabMode = 'elements' | 'perks' | 'quad-perks' | 'penta-perks';
-
-/** Per-mode accent — the chalkboard re-lights when you change forge mode. */
-const MODE_ACCENT: Record<LabMode, number> = {
-  'elements': 0x9d5cff,
-  'perks': 0x4fc3ff,
-  'quad-perks': 0xffaa44,
-  'penta-perks': 0xd946ef,
-};
-
-/** How many vials the flask takes in each mode. */
-const CAPACITY: Record<LabMode, number> = { 'elements': 2, 'perks': 3, 'quad-perks': 4, 'penta-perks': 5 };
+/** Two vials to a fusion. (Perk forging lived here too, until focuses replaced perks.) */
+const CAPACITY = 2;
 
 /** A forge ingredient. */
 interface LabElement { id: string; name: string; emoji: string; color: number }
@@ -53,8 +41,7 @@ const ALL_ABSTRACT_ELEMENTS: LabElement[] = [
 type Outcome =
   | { kind: 'say'; say: string; mood: 'thinking' | 'grumpy' }
   | { kind: 'explode'; say: string }
-  | { kind: 'element'; recipe: Recipe; say: string }
-  | { kind: 'perk'; perk: PerkDef; say: string };
+  | { kind: 'element' | 'sample'; recipe: Recipe; say: string };
 
 const FLASK_X = 480;
 const FLASK_Y = 338;
@@ -62,7 +49,6 @@ const BENCH_Y = 446;
 const VIAL_H = 58;
 
 export class LabScene extends Phaser.Scene {
-  private labMode: LabMode = 'elements';
   /** The flask, the vials and every animation between them. */
   private bench!: LabBench;
 
@@ -70,25 +56,21 @@ export class LabScene extends Phaser.Scene {
   private bubble: SpeechBubble | null = null;
   private nucleiChip!: { setValue: (v: string) => void };
   private combineLabel!: Phaser.GameObjects.Text;
-  private perkBookObjects: Phaser.GameObjects.GameObject[] = [];
-  private perkBookScrollHandler: (...args: unknown[]) => void = () => {};
 
   constructor() {
     super({ key: 'LabScene' });
   }
 
-  init(data: { labMode?: LabMode }): void {
-    this.labMode = data?.labMode ?? 'elements';
+  init(): void {
     this.alchemist = null;
     this.bubble = null;
-    this.perkBookObjects = [];
   }
 
   create(): void {
     Music.play('lab');
     const { width, height } = this.scale;
     const cx = width / 2;
-    const accent = MODE_ACCENT[this.labMode];
+    const accent = C.arcane;
     const labLevel = PlayerData.getLabLevel();
 
     this.paintRoom(width, height, accent, labLevel);
@@ -122,25 +104,6 @@ export class LabScene extends Phaser.Scene {
     this.nucleiChip = addChip(this, {
       x: width - 60, y: 26, icon: '⚛️', value: `×${PlayerData.getNuclei()}`, accent: C.arcane, originX: 1,
     });
-    addIconButton(this, {
-      x: width - 32, y: 26, r: 17, icon: '📖', accent: C.arcane, tooltip: 'Perk dictionary',
-      onClick: () => this.showPerkBook(),
-    });
-
-    // ── Mode tabs, chalked under the board ──
-    const tabModes: LabMode[] = ['elements', 'perks', 'quad-perks', 'penta-perks'];
-    const tabUnlocked = [true, labLevel >= 2, labLevel >= 3, labLevel >= 4];
-    addTabs(this, {
-      x: cx, y: 150, tabW: 96, tabH: 28,
-      active: tabModes.indexOf(this.labMode),
-      tabs: tabModes.map((mode, idx) => ({
-        label: ['ELEMENTS', 'PERKS', 'QUAD', 'PENTA'][idx],
-        accent: MODE_ACCENT[mode],
-        disabled: !tabUnlocked[idx],
-        hint: tabUnlocked[idx] ? undefined : `LV.${idx + 1}`,
-      })),
-      onSelect: (idx) => { if (this.labMode !== tabModes[idx]) this.scene.restart({ labMode: tabModes[idx] }); },
-    });
 
     // ── The bench: alchemist, flask, vials, the big red button ──
     this.alchemist = new Alchemist(this, 150, BENCH_Y - 4, { scale: 0.9, depth: DEPTH.panel + 2 });
@@ -153,7 +116,7 @@ export class LabScene extends Phaser.Scene {
     });
 
     this.bench = new LabBench(this, {
-      flaskX: FLASK_X, flaskY: FLASK_Y, capacity: CAPACITY[this.labMode],
+      flaskX: FLASK_X, flaskY: FLASK_Y, capacity: CAPACITY,
       elements: this.getAvailableElements(),
       fullLine: 'Flask is full. Press COMBINE, or click the flask to empty it.',
       say: (line) => { this.alchemist?.setMood('grumpy', 1500); this.bubble?.say([line]); },
@@ -242,7 +205,7 @@ export class LabScene extends Phaser.Scene {
     this.add.text(bx, by + 2, this.instruction(), {
       fontSize: '13px', fontFamily: FONT_UI, color: chalkAccent, align: 'center', wordWrap: { width: bw - 40 },
     }).setOrigin(0.5).setDepth(DEPTH.content).setAlpha(0.9);
-    this.add.text(bx, by + 30, `${CAPACITY[this.labMode]} VIALS  →  COMBINE  ·  ${this.costLine()}`, {
+    this.add.text(bx, by + 30, `${CAPACITY} VIALS  →  COMBINE  ·  ${this.costLine()}`, {
       fontSize: '10px', fontFamily: FONT_DISPLAY, color: '#cfd8d0', letterSpacing: 2,
     }).setOrigin(0.5).setDepth(DEPTH.content).setAlpha(0.75);
 
@@ -270,31 +233,15 @@ export class LabScene extends Phaser.Scene {
   }
 
   private instruction(): string {
-    switch (this.labMode) {
-      case 'perks': return 'Pour three vials — base or abstract — and press COMBINE to forge a perk.';
-      case 'quad-perks': return 'Pour four vials — base or abstract — and press COMBINE for a quad perk.';
-      case 'penta-perks': return 'Pour all five and press COMBINE for a penta perk.';
-      default: return 'Pour two vials into the flask and press COMBINE.';
-    }
+    return 'Pour two vials into the flask and press COMBINE.';
   }
 
   private costLine(): string {
-    switch (this.labMode) {
-      case 'perks': return '2–4 ⚛️';
-      case 'quad-perks': return '5 ⚛️';
-      case 'penta-perks': return '10 ⚛️';
-      default: return '1 ⚛️  (3 ⚛️ ABSTRACT)';
-    }
+    return '1 ⚛️  (3 ⚛️ ABSTRACT)';
   }
 
   private openingLine(): string {
-    const n = PlayerData.getNuclei();
-    switch (this.labMode) {
-      case 'perks': return `Perk mode. Three vials, then COMBINE. Two nuclei for a base perk, four with an abstract in it. You have ${n}.`;
-      case 'quad-perks': return `Quad perks. Four vials, five nuclei each. You have ${n}.`;
-      case 'penta-perks': return `Penta perks. All five vials, ten nuclei each. You have ${n}.`;
-      default: return `Nuclei: ${n}. Pour two vials into the flask and press COMBINE. One nucleus a mix, three for two abstracts.`;
-    }
+    return `Nuclei: ${PlayerData.getNuclei()}. Pour two vials into the flask and press COMBINE. One nucleus a mix, three for two abstracts.`;
   }
 
   // ── Vials ──────────────────────────────────────────────────────────
@@ -390,15 +337,8 @@ export class LabScene extends Phaser.Scene {
 
   /** The nuclei the current flask would cost, for the label under the button. */
   private combineCost(): string {
-    switch (this.labMode) {
-      case 'perks': return '2–4 ⚛️';
-      case 'quad-perks': return '5 ⚛️';
-      case 'penta-perks': return '10 ⚛️';
-      default: {
-        const abs = this.bench.poured.filter((id) => ABSTRACT_ELEMENT_IDS.includes(id)).length;
-        return abs === 2 ? '3 ⚛️' : '1 ⚛️';
-      }
-    }
+    const abs = this.bench.poured.filter((id) => ABSTRACT_ELEMENT_IDS.includes(id)).length;
+    return abs === 2 ? '3 ⚛️' : '1 ⚛️';
   }
 
   private names(ids: string[]): string {
@@ -407,7 +347,7 @@ export class LabScene extends Phaser.Scene {
 
   /** Decide what the flask makes — and pay for it — without animating anything yet. */
   private evaluate(): Outcome {
-    const cap = CAPACITY[this.labMode];
+    const cap = CAPACITY;
     const ids = this.bench.poured;
     if (ids.length < cap) {
       return { kind: 'say', mood: 'thinking', say: `${cap - ids.length} more vial${cap - ids.length === 1 ? '' : 's'} first.` };
@@ -415,52 +355,37 @@ export class LabScene extends Phaser.Scene {
     const have = PlayerData.getNuclei();
     const broke = (cost: number): Outcome => ({ kind: 'say', mood: 'grumpy', say: `That mix needs ${cost} nucle${cost === 1 ? 'us' : 'i'}. You have ${have}. The shop sells them.` });
 
-    if (this.labMode === 'elements') {
-      const [a, b] = ids;
-      const a1 = ABSTRACT_ELEMENT_IDS.includes(a);
-      const a2 = ABSTRACT_ELEMENT_IDS.includes(b);
-      // Mixed base + abstract: fails and wastes 1 nucleus.
-      if (a1 !== a2) {
-        if (!PlayerData.spendNucleus()) return broke(1);
-        this.refreshNuclei();
-        return { kind: 'explode', say: `${this.names(ids)}: base and abstract don't mix. One nucleus wasted. ${PlayerData.getNuclei()} left.` };
-      }
-      if (a1 && a2 && PlayerData.getLabLevel() < 1) {
-        return { kind: 'say', mood: 'grumpy', say: 'Abstract fusion needs Lab level 1. The shop sells it.' };
-      }
-      const recipe = findRecipe(a, b);
-      if (!recipe) return { kind: 'explode', say: `${this.names(ids)} → nothing. No recipe. Nothing spent.` };
-      if (PlayerData.isElementUnlocked(recipe.result)) {
-        return { kind: 'say', mood: 'thinking', say: `${this.names(ids)} → ${recipe.resultName}. Already discovered. Nothing spent.` };
-      }
-      const cost = a1 && a2 ? 3 : 1;
-      if (!PlayerData.spendNuclei(cost)) return broke(cost);
-      PlayerData.unlockElement(recipe.result);
+    const [a, b] = ids;
+    const a1 = ABSTRACT_ELEMENT_IDS.includes(a);
+    const a2 = ABSTRACT_ELEMENT_IDS.includes(b);
+    // Mixed base + abstract: fails and wastes 1 nucleus.
+    if (a1 !== a2) {
+      if (!PlayerData.spendNucleus()) return broke(1);
       this.refreshNuclei();
-      return { kind: 'element', recipe, say: `${this.names(ids)} → ${recipe.resultName}. ${cost} nucle${cost === 1 ? 'us' : 'i'} spent, ${PlayerData.getNuclei()} left.` };
+      note({ on: 'explode', grave: false });
+      return { kind: 'explode', say: `${this.names(ids)}: base and abstract don't mix. One nucleus wasted. ${PlayerData.getNuclei()} left.` };
     }
-
-    let recipe: PerkDef | undefined;
-    let cost: number;
-    if (this.labMode === 'perks') {
-      const baseRecipe = findPerkRecipe(ids[0], ids[1], ids[2]);
-      recipe = baseRecipe ?? findAbstractTriplePerkRecipe(ids[0], ids[1], ids[2]);
-      cost = baseRecipe ? 2 : 4;
-    } else if (this.labMode === 'quad-perks') {
-      recipe = findQuadPerkRecipe(ids[0], ids[1], ids[2], ids[3]);
-      cost = 5;
-    } else {
-      recipe = findPentaPerkRecipe(ids[0], ids[1], ids[2], ids[3], ids[4]);
-      cost = 10;
+    if (a1 && a2 && PlayerData.getLabLevel() < 1) {
+      return { kind: 'say', mood: 'grumpy', say: 'Abstract fusion needs Lab level 1. The shop sells it.' };
     }
-    if (!recipe) return { kind: 'explode', say: `${this.names(ids)} → no perk. Nothing spent.` };
-    if (PlayerData.isPerkUnlocked(recipe.elementId, recipe.id)) {
-      return { kind: 'say', mood: 'thinking', say: `${recipe.name}. Already forged. Nothing spent.` };
+    const recipe = findRecipe(a, b);
+    if (!recipe) {
+      note({ on: 'explode', grave: false });
+      return { kind: 'explode', say: `${this.names(ids)} → nothing. No recipe. Nothing spent.` };
     }
+    if (PlayerData.isElementUnlocked(recipe.result)) {
+      if (wants('sample')) {
+        note({ on: 'sample', result: recipe.result });
+        return { kind: 'sample', recipe, say: `${this.names(ids)} → ${recipe.resultName}. A sample, on the house. Nothing spent.` };
+      }
+      return { kind: 'say', mood: 'thinking', say: `${this.names(ids)} → ${recipe.resultName}. Already discovered. Nothing spent.` };
+    }
+    const cost = a1 && a2 ? 3 : 1;
     if (!PlayerData.spendNuclei(cost)) return broke(cost);
-    PlayerData.unlockPerk(recipe.elementId, recipe.id);
+    PlayerData.unlockElement(recipe.result);
+    note({ on: 'lab' });
     this.refreshNuclei();
-    return { kind: 'perk', perk: recipe, say: `${this.names(ids)} → ${recipe.name}. ${cost} nuclei spent, ${PlayerData.getNuclei()} left.` };
+    return { kind: 'element', recipe, say: `${this.names(ids)} → ${recipe.resultName}. ${cost} nucle${cost === 1 ? 'us' : 'i'} spent, ${PlayerData.getNuclei()} left.` };
   }
 
   private combine(): void {
@@ -481,11 +406,11 @@ export class LabScene extends Phaser.Scene {
         this.bench.explode(() => this.bubble?.say([outcome.say], { hold: 1200 }));
         return;
       }
-      const color = outcome.kind === 'element' ? (findElementDef(outcome.recipe.result)?.color ?? C.arcane) : MODE_ACCENT[this.labMode];
+      const color = findElementDef(outcome.recipe.result)?.color ?? C.arcane;
       this.alchemist?.setMood('pleased', 3000);
       this.bench.succeed(color, () => {
-        if (outcome.kind === 'element') this.showDiscoveryPopup(outcome.recipe.result, outcome.recipe.resultName, outcome.recipe.resultEmoji);
-        else this.showPerkDiscoveryPopup(outcome.perk);
+        if (outcome.kind === 'sample') { this.resetBench(); this.bubble?.say([outcome.say], { hold: 1200 }); return; }
+        this.showDiscoveryPopup(outcome.recipe.result, outcome.recipe.resultName, outcome.recipe.resultEmoji);
         this.bubble?.say([outcome.say], { hold: 1500 });
       });
     });
@@ -537,150 +462,5 @@ export class LabScene extends Phaser.Scene {
       depth: DEPTH.modal + 42,
       onClick: () => { for (const o of objects) o.destroy(); this.resetBench(); },
     }).container);
-  }
-
-  /** The same moment for a forged perk — a struck sigil rather than a character. */
-  private showPerkDiscoveryPopup(perk: PerkDef): void {
-    const { width } = this.scale;
-    const cx = width / 2;
-    const isPenta = perk.tier === 'penta';
-    const isQuad = perk.tier === 'quad';
-    const isAbstract = perk.tier === 'abstract-triple';
-    const accent = isPenta ? 0xcc44ff : isQuad ? 0xffaa44 : isAbstract ? 0xcc66ff : 0x44aaff;
-    const heading = isPenta ? 'PENTA PERK FORGED' : isQuad ? 'QUAD PERK FORGED' : isAbstract ? 'ABSTRACT PERK FORGED' : 'NEW PERK FORGED';
-
-    const objects: Phaser.GameObjects.GameObject[] = [];
-    const modal = addModal(this, { w: 480, h: 342, accent, glow: 0.6, title: `${perk.emoji}  ${heading}`, depth: DEPTH.modal + 40 });
-    objects.push(modal.scrim, ...modal.objects);
-    objects.push(this.add.text(cx, modal.contentTop + 50, perk.emoji, { fontSize: '46px' }).setOrigin(0.5).setDepth(DEPTH.modal + 42));
-    objects.push(this.add.text(cx, modal.contentTop + 104, perk.name.toUpperCase(), {
-      fontSize: '24px', fontFamily: FONT_DISPLAY, color: hex(mix(accent, 0xffffff, 0.6)), letterSpacing: 1.5, align: 'center', wordWrap: { width: 400 },
-    }).setOrigin(0.5).setDepth(DEPTH.modal + 42));
-    objects.push(this.add.text(cx, modal.contentTop + 134, perk.description, {
-      fontSize: '13px', fontFamily: FONT_UI, color: T.normal, align: 'center', wordWrap: { width: 380 }, lineSpacing: 5,
-    }).setOrigin(0.5, 0).setDepth(DEPTH.modal + 42));
-    objects.push(this.add.text(cx, modal.bottom - 74, `Equip on ${perk.elementId.toUpperCase()} in Element Select`, {
-      fontSize: '11px', fontFamily: FONT_UI, color: T.faint, letterSpacing: 1,
-    }).setOrigin(0.5).setDepth(DEPTH.modal + 42));
-    objects.push(addButton(this, {
-      x: cx, y: modal.bottom - 36, w: 180, h: 42, label: 'CONTINUE', icon: '✔', accent, variant: 'solid', fontSize: 15,
-      depth: DEPTH.modal + 42,
-      onClick: () => { for (const o of objects) o.destroy(); this.resetBench(); },
-    }).container);
-  }
-
-  // ── Perk book ──────────────────────────────────────────────────────
-
-  private showPerkBook(): void {
-    this.closePerkBook();
-    const { width, height } = this.scale;
-    const cx = width / 2;
-
-    const ELEM_EMOJI: Record<string, string> = {
-      fire: '🔥', water: '💧', life: '🌿', air: '💨', earth: '🪨',
-      electricity: '⚡', slime: '🟢', fate: '🃏', sound: '🔊', light: '✨',
-    };
-
-    const SCROLL_TOP = 104;
-    const SCROLL_BOT = height - 52;
-    const SCROLL_H = SCROLL_BOT - SCROLL_TOP;
-
-    const bg = this.add.rectangle(cx, height / 2, width, height, 0x04040c, 0.97).setDepth(50).setInteractive();
-    this.perkBookObjects.push(bg);
-
-    const headerBar = addHeaderBar(this, {
-      title: '📖  PERK DICTIONARY', subtitle: 'CRAFT PERKS IN THE LAB TO EQUIP THEM ON AN ELEMENT', accent: C.arcane, height: 74, depth: 54,
-    });
-    this.perkBookObjects.push(headerBar.g, headerBar.titleText);
-    if (headerBar.subtitleText) this.perkBookObjects.push(headerBar.subtitleText);
-
-    const scrollContainer = this.add.container(0, SCROLL_TOP).setDepth(51);
-    this.perkBookObjects.push(scrollContainer);
-    const maskGfx = this.add.graphics();
-    maskGfx.fillStyle(0xffffff, 1);
-    maskGfx.fillRect(0, SCROLL_TOP, width, SCROLL_H);
-    scrollContainer.setMask(maskGfx.createGeometryMask());
-    this.perkBookObjects.push(maskGfx);
-
-    const COL_X = 40;
-    const COL_W = width - 80;
-    const NAME_Y = 10;
-    const DESC_Y = 28;
-    const ROW_PAD = 10;
-    let innerY = 8;
-
-    const tiers: Array<'triple' | 'abstract-triple' | 'quad' | 'penta' | 'divine'> = ['triple', 'abstract-triple', 'quad', 'penta', 'divine'];
-    for (const tier of tiers) {
-      // Divine perks live in their own table (they are forged downstairs), but read identically.
-      const allTierPerks = tier === 'divine' ? DIVINE_PERKS : ALL_PERKS.flatMap((ep) => ep.perks.filter((p) => p.tier === tier));
-      if (allTierPerks.length === 0) continue;
-
-      const tierLabel = tier === 'triple' ? '— TRIPLE PERKS  (Lab Level 2 · 2 ⚛️) —'
-        : tier === 'abstract-triple' ? '— ABSTRACT PERKS  (Lab Level 2 · 4 ⚛️) —'
-        : tier === 'quad' ? '— QUAD PERKS  (Lab Level 3 · 5 ⚛️)  ·  Perkaholic Mutation —'
-        : tier === 'penta' ? '— PENTA PERKS  (Penta Synthesis · 10 ⚛️) —'
-        : '— DIVINE PERKS  (Disgraced Lab · 1 💠) —';
-      const tierColor = tier === 'divine' ? hex(mix(C.corrupt, 0xffffff, 0.6))
-        : tier === 'penta' ? hex(mix(C.corrupt, 0xffffff, 0.4))
-        : tier === 'quad' ? T.gold
-        : tier === 'abstract-triple' ? hex(mix(C.arcane, 0xffffff, 0.4))
-        : hex(mix(C.frost, 0xffffff, 0.3));
-
-      scrollContainer.add(this.add.text(cx, innerY, tierLabel, { fontSize: '10px', fontFamily: FONT_DISPLAY, color: tierColor, letterSpacing: 2 }).setOrigin(0.5));
-      innerY += 20;
-
-      for (const perk of allTierPerks) {
-        const unlocked = PlayerData.isPerkUnlocked(perk.elementId, perk.id);
-        const equipped = PlayerData.getEquippedPerk(perk.elementId) === perk.id;
-        const alpha = unlocked ? 1.0 : 0.35;
-        const tierAccent = tier === 'penta' || tier === 'divine' ? C.corrupt : tier === 'quad' ? C.gold : tier === 'abstract-triple' ? C.arcane : C.frost;
-
-        const descText = this.add.text(COL_X + 12, innerY + DESC_Y, perk.description, {
-          fontSize: '9px', fontFamily: FONT_UI, color: unlocked ? T.dim : T.ghost, wordWrap: { width: COL_W - 24 },
-        }).setAlpha(alpha);
-        const rowH = DESC_Y + descText.height + ROW_PAD;
-        const row = addRowPlate(this, { x: cx, y: innerY + rowH / 2, w: COL_W, h: rowH - 2, accent: tierAccent, muted: !unlocked });
-        const nameText = this.add.text(COL_X + 12, innerY + NAME_Y, `${perk.emoji} ${perk.name}`, {
-          fontSize: '13px', fontFamily: FONT_DISPLAY, color: unlocked ? T.bright : T.faint, letterSpacing: 0.5,
-        }).setAlpha(alpha);
-        const recipeStr = perk.ingredients.map((r) => ELEM_EMOJI[r] ?? r).join('  +  ');
-        const recipeText = this.add.text(COL_X + COL_W - 10, innerY + NAME_Y, recipeStr, { fontSize: '11px', color: unlocked ? T.normal : T.ghost }).setOrigin(1, 0).setAlpha(alpha);
-        scrollContainer.add([row.g, nameText, recipeText, descText]);
-        if (equipped) {
-          scrollContainer.add(this.add.text(COL_X + 10 + nameText.width + 6, innerY + NAME_Y + 1, '✓', { fontSize: '11px', fontFamily: 'Arial', color: '#88ff88' }));
-        } else if (!unlocked) {
-          scrollContainer.add(this.add.text(COL_X + 10 + nameText.width + 6, innerY + NAME_Y + 1, '🔒', { fontSize: '10px' }));
-        }
-        innerY += rowH + 3;
-      }
-      innerY += 14;
-    }
-
-    const totalContentH = innerY;
-    let scrollY = 0;
-    const maxScroll = Math.max(0, totalContentH - SCROLL_H);
-    const doScroll = (delta: number) => {
-      scrollY = Phaser.Math.Clamp(scrollY + delta, 0, maxScroll);
-      scrollContainer.setY(SCROLL_TOP - scrollY);
-    };
-    this.perkBookScrollHandler = (_ptr: unknown, _over: unknown, _dx: unknown, deltaY: unknown) => { doScroll((deltaY as number) * 0.5); };
-    this.input.on('wheel', this.perkBookScrollHandler);
-
-    if (maxScroll > 0) {
-      this.perkBookObjects.push(this.add.text(width - 16, SCROLL_BOT - 4, 'scroll ▼', {
-        fontSize: '9px', fontFamily: FONT_UI, color: T.ghost, letterSpacing: 1,
-      }).setOrigin(1, 1).setDepth(56));
-    }
-
-    this.perkBookObjects.push(addButton(this, {
-      x: 66, y: 37, w: 100, h: 34, label: 'BACK', icon: '◄', fontSize: 13, variant: 'quiet', accent: C.arcane, depth: 56, cut: 8,
-      onClick: () => this.closePerkBook(),
-    }).container);
-  }
-
-  private closePerkBook(): void {
-    this.input.off('wheel', this.perkBookScrollHandler);
-    this.perkBookObjects.forEach((o) => o.destroy());
-    this.perkBookObjects = [];
   }
 }

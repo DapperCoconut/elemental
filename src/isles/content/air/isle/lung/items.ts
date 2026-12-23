@@ -189,13 +189,13 @@ export const LUNG_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-lung-corked-breath', name: 'Corked Breath', emoji: '🍾', kind: 'charm', isle: 'air', sell: 230,
+    id: 'charm-lung-corked-breath', name: 'Corked Breath', emoji: '🍾', kind: 'item', isle: 'air', sell: 230,
     flavor: 'A bottle off the bottling floor, its debt-tag torn away. Whoever it belonged to, they would want it used.',
     script: 'charm-lung-corked-breath',
     scriptText: ['A hit leaves you under half health: the cork pops — +14 HP and +30% speed for 2.5s. Refills in 14s.'],
   },
   {
-    id: 'charm-lung-vane-feather', name: 'Vane Fletching', emoji: '🪶', kind: 'charm', isle: 'air', sell: 250,
+    id: 'charm-lung-vane-feather', name: 'Vane Fletching', emoji: '🪶', kind: 'item', isle: 'air', sell: 250,
     flavor: 'Sheet iron cut like a feather, off the tail of a gallery weathervane. It still turns to the wind.',
     script: 'charm-lung-vane-feather', effect: { speedMult: 1.03 },
     scriptText: ['It points at one of your abilities. Cast that one: 1.2s refunded and +10% damage for 2s; then it turns. Turns on its own every 8s.'],

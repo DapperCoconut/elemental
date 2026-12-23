@@ -1,46 +1,97 @@
 import Phaser from 'phaser';
-import { Fighter } from '../../entities/Fighter';
+import { Fighter, splashOf } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
 import { graftBoost, graftDamageMult, graftStacks, GRAFT_MAX_STACKS } from '../../combat/SummonGraft';
 import {
-  ArmGesture, DroneArrayLattice, OilAvatar, OilCoat, OilColorFn, OilFx, oilFlame, OIL, laserGun, laserGunMuzzle,
+  ArmGesture, OilAvatar, OilCoat, OilColorFn, OilFx, oilFlame, OIL, laserGun, laserGunMuzzle,
 } from './OilVisuals';
 import { BaseAvatar } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
 import { AmberFx } from './skins/AmberFx';
 import { Sfx } from '../../audio';
+import { FONT_DISPLAY } from '../../ui/Theme';
 
 // ── Oil Mastery constants ────────────────────────────────────────────────────
 
-/** Drone Array: damage resistance each orbiting drone is worth. */
-const DRONE_ARRAY_RESIST_PER_DRONE = 0.1;
+/** Drone Fleet: the four airframes the workshop can be set to build. */
+type FleetKind = 'base' | 'medi' | 'bruiser' | 'rocket';
+const FLEET_KINDS: FleetKind[] = ['base', 'medi', 'bruiser', 'rocket'];
+const FLEET_NAMES: Record<FleetKind, string> = {
+  base: 'Base Drones', medi: 'Medi Drones', bruiser: 'Bruiser Drones', rocket: 'Rocket Drones',
+};
+/** Fleet dial radius, in screen px. */
+const FLEET_DIAL_R = 34;
+/** Base fleet drones: rotor contact. */
+const ROTOR_DAMAGE = 3;
+const ROTOR_CD_MS = 400;
+/** Medi drones: a small heal burst this often while on station; their laser hits for less. */
+const MEDI_BURST_MS = 4000;
+const MEDI_BURST_HEAL = 4;
+const MEDI_LASER_DAMAGE = 2;
+/** Green (medi-shot) puddles heal their owner this much every half second. */
+const GREEN_PUDDLE_HEAL = 2;
+/** Bruiser drones hit harder than a Gasoline Bash-Drone. */
+const BRUISER_DAMAGE = 14;
+/** Rocket drones: two rockets per airframe, a small blast each; a rocket landing on your puddle blows it. */
+const ROCKET_SHOTS = 2;
+const ROCKET_DAMAGE = 8;
+const ROCKET_RADIUS = 56;
+const PUDDLE_BLAST_DAMAGE = 12;
+const PUDDLE_BLAST_RADIUS = 80;
+
+// ── F: the Shredder ─────────────────────────────────────────────────────────
+/** How far it is thrown at most, and how long it stands. */
+const SHREDDER_THROW = 150;
+const SHREDDER_MS = 5000;
+/** Half-extents of the chipper's box (along its facing, across it). */
+const SHREDDER_HALF_L = 30;
+const SHREDDER_HALF_W = 18;
+/** Odds a shredded shot drops a puddle / a scrap pile. */
+const SHRED_PUDDLE_CHANCE = 0.5;
+const SHRED_SCRAP_CHANCE = 0.25;
+/** F+: driving time from a drone-laser hit, and the extensions. */
+const SHREDDER_DRIVE_MS = 5000;
+const SHREDDER_EXTEND_MS = 3000;
+const SHREDDER_DRIVE_CAP_MS = 15000;
+const SHREDDER_SPEED = 150;
+const SHREDDER_BITE_DMG = 5;
+const SHREDDER_BITE_MS = 300;
+/** A scrap pile lies this long, and is pulled to its owner from this close. */
+const SCRAP_MS = 10000;
+const SCRAP_MAGNET = 90;
+
+// ── Q: the train ────────────────────────────────────────────────────────────
+const TRAIN_MS = 7000;
+/** Each puddle slurped up by the locomotive. */
+const TRAIN_SLURP_MS = 1000;
+const TRAIN_SLURP_SPEED = 0.1;
+const TRAIN_SLURP_DMG = 0.2;
+type ConvoyKind = 'oil' | 'gunner' | 'shredder' | 'rocket';
 
 /** Which arm gesture the opponent's rig plays when the NPC lands each ability. */
 const NPC_GESTURES: Record<string, ArmGesture> = {
   'drone-command': 'punch',
   'barrel-roll': 'sweep',
   'drone-destroy': 'punch',
-  'shield-gen': 'slam',
+  'shield-gen': 'sweep',
   'train-morph': 'raise',
 };
 
 const TURRET_COOLDOWN_MS = 20000;
 const TURRET_DURATION_MS = 10000;
-const TURRET_MAX_HP = 150;
-/** Drones sacrificed to bolt the turret down. */
-const TURRET_DRONE_COST = 3;
+const TURRET_MAX_HP = 50;
 /** Body radius — still larger than the player's 22 so it screens them while mounted. */
 const TURRET_RADIUS = 24;
-/** How close the player must stand to mount — measured from the turret's edge, not its centre. */
-const TURRET_MOUNT_RANGE = TURRET_RADIUS + 40;
 /** Enemy projectiles touching the turret body hit it instead of flying on. */
 const TURRET_BLOCK_RADIUS = TURRET_RADIUS + 4;
+/** One loaded drone fires this often; n drones fire n times as fast. */
+const TURRET_PER_DRONE_MS = 600;
+/** The online mirror has no drone list, so it fires at the old full-rack rate. */
 const TURRET_FIRE_INTERVAL_MS = 100;
 const TURRET_LASER_DAMAGE = 2;
 const TURRET_LASER_RADIUS = 20;
+const TURRET_FIST_DAMAGE = 7;
 const TURRET_COLOR = OIL.teal;
-/** Field radius of the Shield Generator's point defence — also the radius it paints. */
-const SHIELD_GEN_RANGE = 150;
 
 // ── Click: the arm laser ─────────────────────────────────────────────────────
 
@@ -131,7 +182,7 @@ export interface OilArenaApi {
  * airframe. Every kind still orbits, still spends shots and still dies at zero — what changes
  * is what it does with a shot, and what a Drone Destroy leaves of it.
  */
-type DroneKind = 'standard' | 'med' | 'bash' | 'blast' | 'prime';
+type DroneKind = 'standard' | 'med' | 'bash' | 'blast' | 'prime' | 'medi' | 'rocket';
 
 /** Roll table for the specials. Whatever is left over is a standard drone. */
 const GASOLINE_ODDS: Array<{ kind: DroneKind; chance: number }> = [
@@ -146,6 +197,12 @@ const DRONE_KIND_TAG: Record<DroneKind, string> = {
   bash: '🥊 Bash-Drone',
   blast: '💣 Blast-Drone',
   prime: '⭐ Drone-Prime',
+  medi: '💚 Medi-Drone',
+  rocket: '🚀 Rocket-Drone',
+};
+/** Drone Fleet: the airframe each dial setting builds. */
+const FLEET_DRONE: Record<FleetKind, DroneKind> = {
+  base: 'standard', medi: 'medi', bruiser: 'bash', rocket: 'rocket',
 };
 const MED_DRONE_HPS = 2;
 const BASH_DRONE_DAMAGE = 10;
@@ -210,15 +267,60 @@ interface OilPuddle {
   /** Fixes this pool's rim wobble and film drift so a field of puddles doesn't pulse in sync. */
   seed: number;
   owner: 'player' | 'npc';
+  /** Shot by a Medi-Drone: heals its owner while they stand in it (and can still be lit). */
+  green: boolean;
+  healAccum: number;
+  /** Laid by the train itself — the locomotive never slurps up its own spill. */
+  trainLaid: boolean;
 }
 
-interface OilFirewall {
+/** F: the Shredder — a wood chipper thrown out in front of you. */
+interface Shredder {
   gfx: Phaser.GameObjects.Graphics;
+  owner: 'player' | 'npc';
   x: number;
   y: number;
+  /** Facing (the long axis); the mouth faces along it. */
   angle: number;
-  hp: number;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  /** 0–1 through the throw; it shreds only once it has landed. */
+  fly: number;
+  /** Standing (or parked) until then. */
+  expiresAt: number;
+  /** F+: driving until then (0 = not driving). */
+  driveUntil: number;
+  biteAccum: number;
+  /** Visual: the drums' phase, spun faster while chewing or driving. */
+  chew: number;
+  /** Visual: kicked to 1 by each shred. */
+  jolt: number;
+}
+
+/** A pile of scrap from the Shredder: walk over it for an instant drone. */
+interface ScrapPile {
+  gfx: Phaser.GameObjects.Graphics;
   owner: 'player' | 'npc';
+  x: number;
+  y: number;
+  expiresAt: number;
+  seed: number;
+}
+
+/** A rocket in flight — a Rocket-Drone's, the turret's or the convoy's. */
+interface OilRocket {
+  gfx: Phaser.GameObjects.Graphics;
+  owner: 'player' | 'npc';
+  x: number;
+  y: number;
+  tx: number;
+  ty: number;
+  speed: number;
+  damage: number;
+  radius: number;
+  smokeAccum: number;
 }
 
 interface OilBarrel {
@@ -244,33 +346,12 @@ interface OilBarrel {
   trailAccum: number;
 }
 
-interface ShieldGenerator {
-  gfx: Phaser.GameObjects.Graphics;
-  x: number;
-  y: number;
-  charged: boolean;
-  chargedUntil: number;
-  /** When the current charge started — the lens dims across the window, not just at the end. */
-  chargedFrom: number;
-  scrap: number;
-  blockCount: number;
-  owner: 'player' | 'npc';
-}
-
 interface TrainSegment {
   x: number;
   y: number;
   lastHitAt: number;
   /** Heading of this car, so wheels, hopper and coupling all point down the track. */
   angle: number;
-}
-
-interface CoalPickup {
-  gfx: Phaser.GameObjects.Graphics;
-  x: number;
-  y: number;
-  collected: boolean;
-  seed: number;
 }
 
 // ── OilKit ───────────────────────────────────────────────────────────────────
@@ -290,8 +371,14 @@ export class OilKit {
   /** The Oily coating, built for whichever fighter is currently wearing the debuff. */
   private playerCoat: OilCoat | null = null;
   private npcCoat: OilCoat | null = null;
-  /** Drone Array mastery passive — an armour plate per orbiting drone. */
-  private arrayLattice: DroneArrayLattice | null = null;
+  /** Drone Fleet mastery passive: the airframe dial (screen space) and its label. */
+  private fleetGfx: Phaser.GameObjects.Graphics | null = null;
+  private fleetText: Phaser.GameObjects.Text | null = null;
+  /** Kept across matches on purpose — the workshop stays set to what you last built. */
+  private fleetKind: FleetKind = 'base';
+  private fleetDialRot = 0;
+  private fleetDialDown = false;
+  private wheelBound = false;
   /** Seconds since reset — drives every surface that ripples rather than tweens. */
   private worldT = 0;
   private projTrailAccum = 0;
@@ -308,8 +395,10 @@ export class OilKit {
   /** Gasoline — Bash-Drone shoves, enforced per frame the way every knockback here is. */
   private droneKnocks = new Map<Fighter, { vx: number; vy: number; until: number }>();
 
-  // Firewalls (legacy F — kept for NPC, replaced for player by shield gen)
-  private npcFirewall: OilFirewall | null = null;
+  // F: the Shredder, one per side, and the scrap it throws out
+  private shredders: Record<'player' | 'npc', Shredder | null> = { player: null, npc: null };
+  private scraps: ScrapPile[] = [];
+  private rockets: OilRocket[] = [];
 
   // Overdrive (legacy Q)
   private playerOverdriveActive = false;
@@ -353,9 +442,6 @@ export class OilKit {
    */
   private detachedDrones: Drone[] = [];
 
-  // Shield Generator (F revamp)
-  private playerShieldGen: ShieldGenerator | null = null;
-
   // Turret (Oil Mastery)
   private turretLastCastAt = -Infinity;
   private turret: {
@@ -367,6 +453,9 @@ export class OilKit {
     mounted: boolean;
     /** Milliseconds banked toward the next laser pulse while click is held. */
     fireAccum: number;
+    /** The drones built into it — each fires its own kind of round, in turn. */
+    rack: DroneKind[];
+    rackIdx: number;
   } | null = null;
   /** Online mirror: the opponent's Turret replayed on this victim sim (auto-fires at the local player). */
   private npcTurret: {
@@ -384,12 +473,14 @@ export class OilKit {
   private playerTrainPuddleAccum = 0;
   private playerTrainHitAccum = 0;
   private playerTrainDamageMult = 1;
-  private playerTrainCollectedCoal = 0;
-  private coalPickups: CoalPickup[] = [];
   private playerTrainGfx: Phaser.GameObjects.Graphics | null = null;
   private trainSpeedBonus = 1;
   private trainDamageMult = 1;
-  private trainQPlusActive = false;
+  /** Q+ Convoy: the two special cars rolled for this run (the oil car is always last). */
+  private convoy: ConvoyKind[] = [];
+  private convoyAcc: Record<ConvoyKind, number> = { oil: 0, gunner: 0, shredder: 0, rocket: 0 };
+  /** Gunner car's barrel heading, for the art. */
+  private convoyGunAim = 0;
 
   // Oily burn tracking
   private npcOilyBurnAccum = 0;
@@ -410,7 +501,11 @@ export class OilKit {
     if (this.npcAvatar) { this.npcAvatar.destroy(); this.npcAvatar = null; }
     if (this.playerCoat) { this.playerCoat.destroy(); this.playerCoat = null; }
     if (this.npcCoat) { this.npcCoat.destroy(); this.npcCoat = null; }
-    if (this.arrayLattice) { this.arrayLattice.destroy(); this.arrayLattice = null; }
+    this.fleetGfx?.destroy(); this.fleetGfx = null;
+    this.fleetText?.destroy(); this.fleetText = null;
+    this.fleetDialDown = false;
+    this.arena.scene.input?.off('wheel', this.onWheel);
+    this.wheelBound = false;
     this.worldT = 0;
     this.projTrailAccum = 0;
     this.lastMouseX = 0;
@@ -430,7 +525,11 @@ export class OilKit {
     this.playerOilPuddles = [];
     this.npcOilPuddles = [];
 
-    if (this.npcFirewall) { this.npcFirewall.gfx.destroy(); this.npcFirewall = null; }
+    for (const o of ['player', 'npc'] as const) { this.shredders[o]?.gfx.destroy(); this.shredders[o] = null; }
+    for (const sc of this.scraps) sc.gfx.destroy();
+    this.scraps = [];
+    for (const r of this.rockets) r.gfx.destroy();
+    this.rockets = [];
 
     if (this.playerOverdriveGfx) { this.playerOverdriveGfx.destroy(); this.playerOverdriveGfx = null; }
     if (this.npcOverdriveGfx) { this.npcOverdriveGfx.destroy(); this.npcOverdriveGfx = null; }
@@ -442,8 +541,6 @@ export class OilKit {
 
     for (const d of this.detachedDrones) d.gfx.destroy();
     this.detachedDrones = [];
-
-    if (this.playerShieldGen) { this.playerShieldGen.gfx.destroy(); this.playerShieldGen = null; }
 
     this.clearTurret();
     this.clearNpcTurret();
@@ -464,7 +561,7 @@ export class OilKit {
     this.playerOilyBurnAccum = 0;
     this.trainSpeedBonus = 1;
     this.trainDamageMult = 1;
-    this.trainQPlusActive = false;
+    this.convoy = [];
   }
 
   // ── Public accessors ──────────────────────────────────────────────────────
@@ -549,8 +646,9 @@ export class OilKit {
     if (!right && this.pointerWasDown) {
       const held = time - this.pointerDownAt;
       if (held < 300) {
-        // Short tap: command drones or barrel-explode
-        if (this.playerBarrel?.active) {
+        // Short tap: command the drones (their lasers blow a barrel they cross). With no
+        // drones up, the tap is the barrel's detonator instead.
+        if (this.playerBarrel?.active && this.playerDrones.length === 0) {
           // Fist clenched on a detonator, not a throw.
           this.playPlayerGesture('clap', this.aimFrom(player, mx, my));
           this.explodeBarrel(this.playerBarrel, 'player', true);
@@ -567,8 +665,10 @@ export class OilKit {
     }
     this.pointerWasDown = right;
 
-    // Click: the arm laser, for as long as it is held and the gun is not cooking off.
-    if (pointer.leftButtonDown() && !right) this.triggerArmLaser('player', mx, my);
+    // Click: the arm laser, for as long as it is held and the gun is not cooking off — unless
+    // the press is on the Drone Fleet dial, which turns it instead.
+    const onDial = this.fleetDialCaptures(pointer);
+    if (pointer.leftButtonDown() && !right && !onDial) this.triggerArmLaser('player', mx, my);
 
     // A slot the Turret is bound over no longer fires its base ability.
     const turretSlot = this.arena.masteryActive ? this.turretSlot() : null;
@@ -596,12 +696,12 @@ export class OilKit {
       }
     }
 
-    // F: Shield Generator
+    // F: Shredder
     if (turretSlot !== 'f' && Phaser.Input.Keyboard.JustDown(this.arena.fKey)) {
       if (player.getCooldownRatio('shield-gen') >= 1) {
-        // Planted into the ground, so the arms come overhead and drive down.
-        this.playPlayerGesture('slam', this.aimFrom(player, mx, my));
-        this.doPlaceShieldGen(mx, my, 'player');
+        // Heaved out in front, so the arm swings across rather than jabbing.
+        this.playPlayerGesture('sweep', this.aimFrom(player, mx, my));
+        this.doThrowShredder(mx, my, 'player');
         player.startCooldown('shield-gen');
       }
     }
@@ -664,9 +764,8 @@ export class OilKit {
       this.updateOilPuddles(this.playerOilPuddles, time, delta, 'player');
       this.updatePlayerOverdrive(time, delta, mouseX, mouseY);
       this.updateBarrel(this.playerBarrel, time, dt, 'player');
-      this.updateShieldGen(time);
+      this.updateShredder('player', time, dt);
       this.updateTrain(time, delta);
-      this.updateDroneArray();
       this.updateTurret(time, mouseX, mouseY);
     }
     this.updateArmGun('player', isPlayer, delta);
@@ -676,8 +775,10 @@ export class OilKit {
       this.updateOilPuddles(this.npcOilPuddles, time, delta, 'npc');
       this.updateNpcOverdrive(time, delta);
       this.updateBarrel(this.npcBarrel, time, dt, 'npc');
-      this.updateNpcFirewall();
+      this.updateShredder('npc', time, dt);
     }
+    this.updateScraps(time, dt);
+    this.updateRockets(dt);
     // Gasoline — a bashed fighter is shoved by having their velocity written every frame the
     // shove lasts; anything less loses to whatever wrote velocity after us.
     for (const [victim, k] of this.droneKnocks) {
@@ -795,10 +896,10 @@ export class OilKit {
     g.heat = 1;
     const blast = owner === 'player' && this.arena.hasUpgrade('click');
     const hand = this.armGunHand(owner, ang);
-    (owner === 'player' ? this.pfx : this.nfx).overheat(hand.x, hand.y, ang, blast, ARM_OVERHEAT_BLAST_R);
+    (owner === 'player' ? this.pfx : this.nfx).overheat(hand.x, hand.y, ang, blast, splashOf(f, ARM_OVERHEAT_BLAST_R));
     this.arena.showFloatingText(f.x, f.y - 44, blast ? 'OVERHEAT — BOOM!' : 'OVERHEAT!', '#ff6600');
     if (blast) {
-      this.arena.damagePlayerTargets(f.x, f.y, ARM_OVERHEAT_BLAST_R, ARM_OVERHEAT_BLAST_DMG, OIL.flame);
+      this.arena.damagePlayerTargets(f.x, f.y, splashOf(f, ARM_OVERHEAT_BLAST_R), ARM_OVERHEAT_BLAST_DMG, OIL.flame);
       this.arena.scene.cameras.main.shake(140, 0.004);
     }
   }
@@ -896,9 +997,9 @@ export class OilKit {
       if (!this.playerAvatar) this.playerAvatar = this.makeAvatar('player');
       const aim = this.aimFrom(player, this.lastMouseX || player.x + 1, this.lastMouseY || player.y);
       this.playerAvatar.setFacing(aim);
-      // Overdrive and the coal-stoked train both visibly swell the rig, so the buff reads off
+      // Overdrive visibly swells the rig, so the buff reads off
       // the character alone without hunting for what is underneath it.
-      this.playerAvatar.setIntensity(this.playerOverdriveActive || this.trainQPlusActive ? 1.35 : 1);
+      this.playerAvatar.setIntensity(this.playerOverdriveActive ? 1.35 : 1);
       this.playerAvatar.setMastered(this.arena.masteryActive);
       // Hold priority: bolted to a turret beats surfing a barrel beats assembling a drone.
       if (this.turret?.mounted) this.playerAvatar.setHold('brace', aim);
@@ -926,17 +1027,9 @@ export class OilKit {
       this.npcAvatar = null;
     }
 
-    // Drone Array passive: one armour plate per drone still flying, at a depth below any
-    // stance aura so the two stack into one silhouette instead of fighting.
-    if (isPlayer && this.arena.masteryActive && player?.active) {
-      if (!this.arrayLattice) this.arrayLattice = new DroneArrayLattice(scene, this.pcol);
-      this.arrayLattice.setPlates(this.playerDrones.length);
-      this.arrayLattice.update(delta, player.x, player.y, player.forceInvisible ? 0 : player.alpha);
-    } else if (this.arrayLattice) {
-      this.arrayLattice.destroy();
-      this.arrayLattice = null;
-    }
-    void time;
+    // Drone Fleet passive: the airframe dial, bottom right.
+    this.updateFleetDial(isPlayer && this.arena.masteryActive && !!player?.active, delta);
+    void time; void scene;
   }
 
   /** The equipped skin's rig, or oil's own. */
@@ -1024,21 +1117,30 @@ export class OilKit {
         ? Math.atan2(foe.y - drone.gfx.y, foe.x - drone.gfx.x)
         : angle;
 
-      if (owner === 'player' && this.playerShieldGen) {
-        const sg = this.playerShieldGen;
-        if (time >= drone.healCdUntil) {
-          const dsg = Phaser.Math.Distance.Between(drone.gfx.x, drone.gfx.y, sg.x, sg.y);
-          if (dsg < 22) {
-            if (sg.scrap > 0) sg.scrap--;
-            const until = time + this.shieldGenWindow();
-            if (!sg.charged || until > sg.chargedUntil) {
-              sg.charged = true;
-              sg.chargedFrom = time;
-              sg.chargedUntil = until;
-            }
-            drone.healCdUntil = time + 1500;
-            this.flashDroneService(drone, sg);
+      // Drone Fleet — Medi-Drone: a small burst of healing every few seconds on station.
+      if (drone.kind === 'medi' && caster.hp > 0) {
+        if (drone.healCdUntil === 0) drone.healCdUntil = time + MEDI_BURST_MS * (0.5 + Math.random() * 0.5);
+        else if (time >= drone.healCdUntil) {
+          drone.healCdUntil = time + MEDI_BURST_MS;
+          if (caster.hp < caster.maxHp) {
+            caster.hp = Math.min(caster.maxHp, caster.hp + MEDI_BURST_HEAL);
+            const fx = owner === 'player' ? this.pfx : this.nfx;
+            fx.beam(drone.gfx.x, drone.gfx.y, caster.x, caster.y, { width: 2, color: 0x66dd66, duration: 220, impact: 6, depth: 8 });
+            fx.ring(caster.x, caster.y, 6, 34, 0x66dd66, 320, 3, 8);
+            this.arena.showFloatingText(caster.x, caster.y - 40, `+${MEDI_BURST_HEAL}`, '#66dd66');
           }
+        }
+      }
+
+      // Drone Fleet — Base Drones: the rotors chew up anyone they touch.
+      if (drone.kind === 'standard' && this.fleetOn(owner) && time >= drone.meleeCooldownUntil) {
+        const fx = owner === 'player' ? this.pfx : this.nfx;
+        for (const t of this.foesOf(owner)) {
+          if (Phaser.Math.Distance.Between(drone.gfx.x, drone.gfx.y, t.x, t.y) > 26) continue;
+          t.takeDamage(Math.round(ROTOR_DAMAGE * graftDamageMult(drone)), { source: caster, sourceX: drone.gfx.x, sourceY: drone.gfx.y });
+          fx.sparks(t.x, t.y, 4, { angle: Math.atan2(drone.gfx.y - t.y, drone.gfx.x - t.x), spread: 1, speed: 160, life: 240 });
+          drone.meleeCooldownUntil = time + ROTOR_CD_MS;
+          break;
         }
       }
       this.drawDrone(drone);
@@ -1087,11 +1189,15 @@ export class OilKit {
     }
     if (drone.kind !== 'standard') {
       OilFx.drawDroneBadge(g, drone.owner === 'player' ? this.pcol : this.ncol, drone.kind, drone.spin);
+    } else if (this.fleetOn(drone.owner)) {
+      OilFx.drawRotorBlades(g, drone.owner === 'player' ? this.pcol : this.ncol, drone.spin);
     }
   }
 
   /** Gasoline: what came off the line this time. Without the perk it is always a standard. */
   private rollDroneKind(owner: 'player' | 'npc'): DroneKind {
+    // Drone Fleet: the dial decides what comes off the line, outright.
+    if (this.fleetOn(owner)) return FLEET_DRONE[this.fleetKind];
     if (!this.arena.hasPerk(owner, 'gasoline')) return 'standard';
     let roll = Math.random();
     for (const entry of GASOLINE_ODDS) {
@@ -1113,7 +1219,8 @@ export class OilKit {
     const gfx = this.arena.scene.add.graphics().setPosition(sx, sy).setDepth(8);
     const kind = this.rollDroneKind(owner);
     // A Prime carries a full five rounds whatever else the workshop has fitted.
-    const shotsLeft = kind === 'prime' ? 5 : (this.arena.hasPerk(owner, 'bio-fuel') ? 5 : 3);
+    const shotsLeft = kind === 'rocket' ? ROCKET_SHOTS
+      : kind === 'prime' ? 5 : (this.arena.hasPerk(owner, 'bio-fuel') ? 5 : 3);
     const drone: Drone = {
       gfx, shotsLeft, maxShots: shotsLeft, orbitAngle: spawnAngle,
       aim: spawnAngle, spin: Math.random() * 6, overcharged: false,
@@ -1122,7 +1229,7 @@ export class OilKit {
     };
     drones.push(drone);
     this.drawDrone(drone);
-    if (kind !== 'standard' && owner === 'player') {
+    if (kind !== 'standard' && owner === 'player' && !this.fleetOn(owner)) {
       this.arena.showFloatingText(sx, sy - 28, `${DRONE_KIND_TAG[kind]}!`, '#ffaa33');
     }
 
@@ -1135,91 +1242,40 @@ export class OilKit {
       targets: gfx, scaleX: { from: 0.2, to: 1 }, scaleY: { from: 0.2, to: 1 },
       duration: 220, ease: 'Back.easeOut',
     });
-
-    if (owner === 'player' && this.arena.masteryActive) {
-      this.arena.showFloatingText(
-        caster.x, caster.y - 36,
-        `🛡️ Array ${Math.round(this.droneArrayResist() * 100)}%`, '#66ddff',
-      );
-    }
   }
 
   doCommandDrones(tx: number, ty: number, owner: 'player' | 'npc'): void {
     const drones = owner === 'player' ? this.playerDrones : this.npcDrones;
     const scene = this.arena.scene;
     const hasClickPlus = owner === 'player' && this.arena.hasUpgrade('click');
-    const foe = owner === 'player' ? this.arena.npc : this.arena.player;
-
     const fx = owner === 'player' ? this.pfx : this.nfx;
+    const now = scene.time.now;
 
     for (const drone of drones) {
-      // Muzzle flare at the drone, a beam to the mark, and a bloom plus sparks where it lands.
+      // A drone still out on its own run (a Bruiser on its way home) sits this volley out.
+      if (now < drone.busyUntil) continue;
       const shotAngle = Math.atan2(ty - drone.gfx.y, tx - drone.gfx.x);
       drone.aim = shotAngle;
+      const mult = graftDamageMult(drone);
 
-      // Gasoline specials spend their shot on something other than the laser.
-      if (drone.kind === 'bash') { this.bashDrone(drone, tx, ty, owner); drone.shotsLeft -= 1; continue; }
-      if (drone.kind === 'blast') { this.bombDrone(drone, tx, ty, owner); drone.shotsLeft -= 1; continue; }
-      fx.muzzleFlash(
-        drone.gfx.x + Math.cos(shotAngle) * 6, drone.gfx.y + Math.sin(shotAngle) * 6,
-        shotAngle, 0.55, 9,
-      );
-      // Amber's pterosaurs fire red from the eyes; oil's drones fire gold.
-      fx.beam(drone.gfx.x, drone.gfx.y, tx, ty, {
-        width: 2.6, duration: 200, impact: 9, depth: 8,
-        color: this.isAmber(owner) ? OIL.ember : undefined,
-      });
-
-      // A laser landing on an Oily enemy burns the oil straight off them.
-      if (foe.hp > 0 && foe.oilyUntil > scene.time.now &&
-          Phaser.Math.Distance.Between(tx, ty, foe.x, foe.y) <= 40) {
-        foe.oilyUntil = 0;
-        foe.oilyBurnUntil = scene.time.now + 5000;
-        foe.oilyBurnAccum = 0;
-        this.arena.showFloatingText(foe.x, foe.y - 30, 'Ignited!', '#ff6600');
-      }
-
-      // Shooting your own puddle sets it alight — it burns twice as hot, so half as long.
-      const ownPuddles = owner === 'player' ? this.playerOilPuddles : this.npcOilPuddles;
-      for (const p of ownPuddles) {
-        if (!p.ignited && Phaser.Math.Distance.Between(tx, ty, p.x, p.y) <= p.radius + 20) {
-          this.shootPuddleAlight(p);
-        }
-      }
-
-      if (owner === 'player') {
-        this.arena.damagePlayerTargets(tx, ty, 40, Math.round(3 * graftDamageMult(drone)), OIL.gold);
-        // Shield generator recharge check
-        if (this.playerShieldGen && !this.playerShieldGen.charged) {
-          const genDist = Phaser.Math.Distance.Between(tx, ty, this.playerShieldGen.x, this.playerShieldGen.y);
-          if (genDist <= 60) {
-            this.rechargeShieldGen(this.playerShieldGen, scene.time.now);
-          }
-        }
+      // Specials spend their shot on something other than the laser.
+      if (drone.kind === 'bash') {
+        this.bashDrone(drone, tx, ty, owner, this.fleetOn(owner) ? BRUISER_DAMAGE : BASH_DRONE_DAMAGE);
+      } else if (drone.kind === 'blast') {
+        this.bombDrone(drone, tx, ty, owner);
+      } else if (drone.kind === 'rocket') {
+        this.fireRocket(owner, drone.gfx.x, drone.gfx.y, tx, ty, Math.round(ROCKET_DAMAGE * mult), ROCKET_RADIUS, 520);
       } else {
-        // NPC drones damage player
-        const player = this.arena.player;
-        if (player.hp > 0 && Phaser.Math.Distance.Between(drone.gfx.x, drone.gfx.y, player.x, player.y) <= 40) {
-          player.takeDamage(Math.round(3 * graftDamageMult(drone)));
-          this.arena.spawnHitFlash(player.x, player.y, OIL.gold);
-        }
+        const medi = drone.kind === 'medi';
+        fx.muzzleFlash(
+          drone.gfx.x + Math.cos(shotAngle) * 6, drone.gfx.y + Math.sin(shotAngle) * 6,
+          shotAngle, 0.55, 9,
+        );
+        this.droneLaser(owner, drone.gfx.x, drone.gfx.y, tx, ty, Math.round((medi ? MEDI_LASER_DAMAGE : 3) * mult), {
+          medi, color: medi ? 0x66dd66 : this.isAmber(owner) ? OIL.ember : undefined,
+        });
       }
-
       drone.shotsLeft -= 1;
-
-      // Destroy enemy projectiles along laser path
-      if (owner === 'player') {
-        for (const go of this.arena.projectiles.getChildren()) {
-          const proj = go as Projectile;
-          if (!proj.active || proj.isFromPlayer) continue;
-          if (this.arena.pointToSegmentDist(proj.x, proj.y, drone.gfx.x, drone.gfx.y, tx, ty) <= 14) {
-            proj.setActive(false).setVisible(false);
-            (proj.body as Phaser.Physics.Arcade.Body).stop();
-            fx.sparks(proj.x, proj.y, 5, { speed: 140, life: 260, depth: 9 });
-          }
-        }
-      }
-
     }
 
     // Bomb 0-shot drones (Click+ upgrade)
@@ -1242,8 +1298,8 @@ export class OilKit {
             onComplete: () => {
               this.dropDetachedDrone(dead);
               gfx.destroy();
-              this.pfx.explosion(tx, ty, 60, { debris: 5, smoke: 3 });
-              this.arena.damagePlayerTargets(tx, ty, 60, 5, OIL.flame);
+              this.pfx.explosion(tx, ty, splashOf(this.arena.player, 60), { debris: 5, smoke: 3 });
+              this.arena.damagePlayerTargets(tx, ty, splashOf(this.arena.player, 60), 5, OIL.flame);
             },
           });
         } else {
@@ -1262,7 +1318,9 @@ export class OilKit {
    * Bash-Drone: no laser — it drops off the orbit, rams the mark, and shoves whatever it hits
    * before climbing back onto station. The orbit leaves it alone while `busyUntil` is running.
    */
-  private bashDrone(drone: Drone, tx: number, ty: number, owner: 'player' | 'npc'): void {
+  private bashDrone(drone: Drone, tx: number, ty: number, owner: 'player' | 'npc', baseDmg = BASH_DRONE_DAMAGE): void {
+    // A Drone Fleet Bruiser shoves lighter than a Gasoline Bash-Drone; it is there for the damage.
+    const knock = baseDmg === BRUISER_DAMAGE ? BASH_DRONE_KNOCKBACK * 0.5 : BASH_DRONE_KNOCKBACK;
     const scene = this.arena.scene;
     const fx = owner === 'player' ? this.pfx : this.nfx;
     const gfx = drone.gfx;
@@ -1280,7 +1338,7 @@ export class OilKit {
         fx.ring(tx, ty, 6, 40, OIL.gold, 280, 3, 9);
         scene.cameras.main.shake(90, 0.003);
         const victim = owner === 'player' ? this.arena.npc : this.arena.player;
-        const bashDmg = Math.round(BASH_DRONE_DAMAGE * graftDamageMult(drone));
+        const bashDmg = Math.round(baseDmg * graftDamageMult(drone));
         if (owner === 'player') this.arena.damagePlayerTargets(tx, ty, 46, bashDmg, OIL.gold);
         else if (victim.hp > 0 && Phaser.Math.Distance.Between(tx, ty, victim.x, victim.y) <= 46) {
           victim.takeDamage(bashDmg);
@@ -1289,11 +1347,10 @@ export class OilKit {
         // Knockback lands on the duellist — husks take the damage but keep their footing.
         if (victim.hp > 0 && Phaser.Math.Distance.Between(tx, ty, victim.x, victim.y) <= 60) {
           this.droneKnocks.set(victim, {
-            vx: Math.cos(ang) * BASH_DRONE_KNOCKBACK,
-            vy: Math.sin(ang) * BASH_DRONE_KNOCKBACK,
+            vx: Math.cos(ang) * knock,
+            vy: Math.sin(ang) * knock,
             until: scene.time.now + BASH_DRONE_KNOCK_MS,
           });
-          this.arena.showFloatingText(victim.x, victim.y - 34, '🥊 BASHED!', '#ffaa33');
         }
       },
     });
@@ -1315,12 +1372,12 @@ export class OilKit {
       onUpdate: () => { if (bomb.active) fx.smoke(bomb.x, bomb.y, 1, 3, 5); },
       onComplete: () => {
         bomb.destroy();
-        fx.explosion(tx, ty, 52, { debris: 5, smoke: 2 });
+        fx.explosion(tx, ty, splashOf(this.oilFighter(owner), 52), { debris: 5, smoke: 2 });
         if (owner === 'player') {
-          this.arena.damagePlayerTargets(tx, ty, 52, blastDmg, OIL.flame);
+          this.arena.damagePlayerTargets(tx, ty, splashOf(this.oilFighter(owner), 52), blastDmg, OIL.flame);
         } else {
           const player = this.arena.player;
-          if (player.hp > 0 && Phaser.Math.Distance.Between(tx, ty, player.x, player.y) <= 52) {
+          if (player.hp > 0 && Phaser.Math.Distance.Between(tx, ty, player.x, player.y) <= splashOf(this.oilFighter(owner), 52)) {
             player.takeDamage(blastDmg);
             this.arena.spawnHitFlash(player.x, player.y, OIL.flame);
           }
@@ -1384,13 +1441,15 @@ export class OilKit {
         // A Prime pulls up out of the run — the blast still lands, the airframe doesn't.
         if (drone.kind === 'prime') this.returnDroneHome(drone);
         else { this.dropDetachedDrone(drone); gfx.destroy(); }
-        fx.explosion(tx, ty, 68, { debris: 6, smoke: 3 });
+        fx.explosion(tx, ty, splashOf(this.oilFighter(owner), 68), { debris: 6, smoke: 3 });
         this.arena.scene.cameras.main.shake(120, 0.004);
+        // The wreck spills what was left in its tank.
+        this.spawnOilPuddle(tx, ty, owner);
         if (owner === 'player') {
-          this.arena.damagePlayerTargets(tx, ty, 60, dmg, OIL.flame);
+          this.arena.damagePlayerTargets(tx, ty, splashOf(this.oilFighter(owner), 60), dmg, OIL.flame);
         } else {
           const player = this.arena.player;
-          if (player.hp > 0 && Phaser.Math.Distance.Between(tx, ty, player.x, player.y) <= 60) {
+          if (player.hp > 0 && Phaser.Math.Distance.Between(tx, ty, player.x, player.y) <= splashOf(this.oilFighter(owner), 60)) {
             player.takeDamage(dmg);
             this.arena.spawnHitFlash(player.x, player.y, OIL.flame);
           }
@@ -1416,11 +1475,10 @@ export class OilKit {
     const CHARGE_MS = 340;
     const SHOT_GAP_MS = 90;
 
-    // Live cursor — the drone keeps tracking you through the whole sequence.
-    const aim = () => {
-      const p = this.arena.pointer;
-      return { x: p.worldX, y: p.worldY };
-    };
+    // Live cursor — the drone keeps tracking you through the whole sequence. Read from the
+    // aim handleInput cached, which is the arena's own cursor; the raw pointer's world
+    // position goes stale whenever the mouse sits still.
+    const aim = () => ({ x: this.lastMouseX, y: this.lastMouseY });
     const alive = () => gfx.active;
 
     // ── Overcharge tell ───────────────────────────────────────────────────
@@ -1431,6 +1489,12 @@ export class OilKit {
     scene.tweens.add({ targets: gfx, scaleX: 1.6, scaleY: 1.6, duration: CHARGE_MS, ease: 'Quad.easeIn' });
     this.arena.showFloatingText(gfx.x, gfx.y - 26, '⚡ Overclock', '#2fd6c0');
 
+    // A Bruiser does not shoot: it flies to the cursor, throws a flurry of punches, then blows.
+    if (drone.kind === 'bash') {
+      this.overclockBruiser(drone, blastDmg, CHARGE_MS, aim);
+      return;
+    }
+
     // ── Volley: one shot per remaining bullet ────────────────────────────────
     for (let i = 0; i < shots; i++) {
       scene.time.delayedCall(CHARGE_MS + i * SHOT_GAP_MS, () => {
@@ -1440,14 +1504,16 @@ export class OilKit {
         drone.aim = shotAngle;
         drone.shotsLeft = Math.max(0, shots - i - 1);
         fx.muzzleFlash(gfx.x + Math.cos(shotAngle) * 8, gfx.y + Math.sin(shotAngle) * 8, shotAngle, 0.7, 10);
-        fx.beam(gfx.x, gfx.y, c.x, c.y, { width: 3.4, color: OIL.teal, duration: 190, impact: 12, depth: 9 });
+        const fromX = gfx.x, fromY = gfx.y;
 
         // Recoil kick away from the target.
         const restX = gfx.x, restY = gfx.y;
         gfx.setPosition(restX - Math.cos(shotAngle) * 6, restY - Math.sin(shotAngle) * 6);
         scene.tweens.add({ targets: gfx, x: restX, y: restY, duration: 70 });
 
-        this.arena.damagePlayerTargets(c.x, c.y, 40, Math.round(4 * graftDamageMult(drone)), OIL.teal);
+        const dmg = Math.round((drone.kind === 'medi' ? 3 : 4) * graftDamageMult(drone));
+        if (drone.kind === 'rocket') this.fireRocket('player', fromX, fromY, c.x, c.y, Math.round(ROCKET_DAMAGE * graftDamageMult(drone)), ROCKET_RADIUS, 620);
+        else this.droneLaser('player', fromX, fromY, c.x, c.y, dmg, { medi: drone.kind === 'medi', color: drone.kind === 'medi' ? 0x66dd66 : OIL.teal, width: 3.4 });
       });
     }
 
@@ -1462,18 +1528,68 @@ export class OilKit {
           // The blast scales with the magazine it burned, not just its radius: more shots
           // means more spatter, more soot, more shrapnel and a longer, harder shake.
           const tier = Math.min(1, shots / 5);
-          fx.explosion(c.x, c.y, 72, {
+          fx.explosion(c.x, c.y, splashOf(this.arena.player, 72), {
             spatter: 10 + Math.round(shots * 3),
             smoke: 3 + Math.round(tier * 3),
             debris: 6 + Math.round(shots * 2),
             duration: 420 + shots * 60,
           });
           fx.oilPillar(c.x, c.y, 28, 70 + shots * 26);
-          fx.ring(c.x, c.y, 10, 90 + shots * 14, OIL.teal, 420, 4, 9);
+          fx.ring(c.x, c.y, 10, splashOf(this.arena.player, 90 + shots * 14), OIL.teal, 420, 4, 9);
           scene.cameras.main.shake(150 + shots * 40, 0.005 + tier * 0.004);
-          this.arena.damagePlayerTargets(c.x, c.y, 60, blastDmg, OIL.flame);
+          this.arena.damagePlayerTargets(c.x, c.y, splashOf(this.arena.player, 60), blastDmg, OIL.flame);
+          this.spawnOilPuddle(c.x, c.y, 'player');
           if (drone.kind === 'prime') { drone.shotsLeft = drone.maxShots; this.returnDroneHome(drone); }
           else { this.dropDetachedDrone(drone); gfx.destroy(); }
+        },
+      });
+    });
+  }
+
+  /**
+   * R+ on a Drone Fleet Bruiser: it charges, flies to the cursor, unloads five quick punches
+   * into whatever is standing there, then goes up like any other overclocked drone.
+   */
+  private overclockBruiser(drone: Drone, blastDmg: number, chargeMs: number, aim: () => { x: number; y: number }): void {
+    const scene = this.arena.scene;
+    const fx = this.pfx;
+    const gfx = drone.gfx;
+    const PUNCHES = 5, GAP = 110;
+    scene.time.delayedCall(chargeMs, () => {
+      if (!gfx.active) { this.dropDetachedDrone(drone); return; }
+      const c = aim();
+      scene.tweens.add({
+        targets: gfx, x: c.x, y: c.y, scaleX: 1.2, scaleY: 1.2, duration: 260, ease: 'Power2',
+        onUpdate: () => { if (gfx.active) fx.smoke(gfx.x, gfx.y, 1, 4, 5); },
+        onComplete: () => {
+          for (let i = 0; i < PUNCHES; i++) {
+            scene.time.delayedCall(i * GAP, () => {
+              if (!gfx.active) return;
+              const a = (i / PUNCHES) * Math.PI * 2 + Math.random();
+              const px = gfx.x + Math.cos(a) * 18, py = gfx.y + Math.sin(a) * 18;
+              drone.shotsLeft = Math.max(0, drone.shotsLeft - (i % 2));
+              fx.sparks(px, py, 6, { angle: a, spread: 0.9, speed: 200, life: 260, depth: 9 });
+              fx.ring(px, py, 4, 26, OIL.gold, 200, 3, 9);
+              scene.cameras.main.shake(60, 0.0025);
+              this.arena.damagePlayerTargets(gfx.x, gfx.y, 48, Math.round(6 * graftDamageMult(drone)), OIL.gold);
+              const victim = this.arena.npc;
+              if (victim.hp > 0 && Phaser.Math.Distance.Between(gfx.x, gfx.y, victim.x, victim.y) <= 56) {
+                const ka = Math.atan2(victim.y - gfx.y, victim.x - gfx.x);
+                this.droneKnocks.set(victim, { vx: Math.cos(ka) * 220, vy: Math.sin(ka) * 220, until: scene.time.now + 90 });
+              }
+            });
+          }
+          scene.time.delayedCall(PUNCHES * GAP + 60, () => {
+            if (!gfx.active) { this.dropDetachedDrone(drone); return; }
+            const x = gfx.x, y = gfx.y;
+            fx.explosion(x, y, splashOf(this.arena.player, 72), { debris: 8, smoke: 4 });
+            fx.ring(x, y, 10, splashOf(this.arena.player, 110), OIL.teal, 420, 4, 9);
+            scene.cameras.main.shake(180, 0.006);
+            this.arena.damagePlayerTargets(x, y, splashOf(this.arena.player, 60), blastDmg, OIL.flame);
+            this.spawnOilPuddle(x, y, 'player');
+            this.dropDetachedDrone(drone);
+            gfx.destroy();
+          });
         },
       });
     });
@@ -1637,7 +1753,11 @@ export class OilKit {
     void time;
   }
 
-  private explodeBarrel(barrel: OilBarrel, owner: 'player' | 'npc', clickExplode: boolean): void {
+  /**
+   * `shotDown`: a drone laser hit the drum — it goes up and flings burning crude out around
+   * the blast as well as the two puddles it always leaves.
+   */
+  private explodeBarrel(barrel: OilBarrel, owner: 'player' | 'npc', clickExplode: boolean, shotDown = false): void {
     barrel.active = false;
     barrel.gfx.destroy();
     const x = barrel.x, y = barrel.y;
@@ -1646,7 +1766,7 @@ export class OilKit {
     // A drum full of fuel going up: ignition flash, a crude fireball, staves flung out as
     // shrapnel, and a column of soot standing over it. A click-detonation is deliberately the
     // bigger one — you chose the moment, so it gets the pillar and the harder shake.
-    fx.explosion(x, y, clickExplode ? 84 : 70, {
+    fx.explosion(x, y, splashOf(this.oilFighter(owner), clickExplode ? 84 : 70), {
       spatter: clickExplode ? 16 : 11,
       smoke: clickExplode ? 5 : 3,
       debris: clickExplode ? 12 : 8,
@@ -1656,10 +1776,10 @@ export class OilKit {
     this.arena.scene.cameras.main.shake(clickExplode ? 220 : 150, clickExplode ? 0.007 : 0.004);
 
     // Damage
-    if (owner === 'player') this.arena.damagePlayerTargets(x, y, 50, 20, OIL.flame);
+    if (owner === 'player') this.arena.damagePlayerTargets(x, y, splashOf(this.arena.player, 50), 20, OIL.flame);
     else {
       const player = this.arena.player;
-      if (player.hp > 0 && Phaser.Math.Distance.Between(x, y, player.x, player.y) <= 50) {
+      if (player.hp > 0 && Phaser.Math.Distance.Between(x, y, player.x, player.y) <= splashOf(this.arena.npc, 50)) {
         player.takeDamage(20);
         this.arena.spawnHitFlash(player.x, player.y, OIL.flame);
       }
@@ -1671,19 +1791,58 @@ export class OilKit {
       const py = y + Phaser.Math.Between(-25, 25);
       const puddle = this.spawnOilPuddle(px, py, owner);
       // Click-explode: ignite these puddles
-      if (clickExplode && puddle) this.ignitePuddle(puddle);
+      if ((clickExplode || shotDown) && puddle) this.ignitePuddle(puddle);
     }
+    if (shotDown) {
+      fx.oilPillar(x, y, 24, 80);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + Math.random() * 0.8;
+        this.flingFlamingPuddle(x, y, a, Phaser.Math.Between(80, 150), owner);
+      }
+    }
+  }
+
+  /** A gob of burning crude thrown out of a blast; it lands as a lit puddle. */
+  private flingFlamingPuddle(x: number, y: number, ang: number, dist: number, owner: 'player' | 'npc'): void {
+    const scene = this.arena.scene;
+    const fx = owner === 'player' ? this.pfx : this.nfx;
+    const W = this.arena.getSceneWidth(), H = this.arena.getSceneHeight();
+    const tx = Phaser.Math.Clamp(x + Math.cos(ang) * dist, 30, W - 30);
+    const ty = Phaser.Math.Clamp(y + Math.sin(ang) * dist, 30, H - 30);
+    const tint = owner === 'player' ? this.pcol : this.ncol;
+    const gob = scene.add.graphics().setDepth(9).setPosition(x, y);
+    gob.fillStyle(tint(OIL.tar), 1);
+    gob.fillCircle(0, 0, 6);
+    gob.fillStyle(tint(OIL.flame), 0.9);
+    gob.fillCircle(-1, -2, 4);
+    gob.fillStyle(tint(OIL.gold), 0.9);
+    gob.fillCircle(-1, -3, 2);
+    const dur = 360 + dist;
+    scene.tweens.add({
+      targets: gob, x: tx, duration: dur, ease: 'Linear',
+    });
+    // A hop: up then down, layered on the straight run.
+    scene.tweens.add({
+      targets: gob, y: { from: y, to: ty }, duration: dur, ease: 'Quad.easeIn',
+      onUpdate: () => { if (gob.active) fx.smoke(gob.x, gob.y, 1, 3, 8); },
+      onComplete: () => {
+        gob.destroy();
+        const p = this.spawnOilPuddle(tx, ty, owner);
+        this.shootPuddleAlight(p);
+      },
+    });
   }
 
   // ── Oil puddles ───────────────────────────────────────────────────────────
 
-  private spawnOilPuddle(x: number, y: number, owner: 'player' | 'npc'): OilPuddle {
+  private spawnOilPuddle(x: number, y: number, owner: 'player' | 'npc', trainLaid = false): OilPuddle {
     const gfx = this.arena.scene.add.graphics().setDepth(2);
     const puddle: OilPuddle = {
       gfx, x, y,
       expiresAt: this.arena.scene.time.now + OIL_PUDDLE_MS,
-      ignited: false, igniteTickAccum: 0, radius: OIL_PUDDLE_RADIUS,
+      ignited: false, igniteTickAccum: 0, radius: splashOf(this.oilFighter(owner), OIL_PUDDLE_RADIUS),
       seed: Math.random() * 10, owner,
+      green: false, healAccum: 0, trainLaid,
     };
     if (owner === 'player') this.playerOilPuddles.push(puddle);
     else this.npcOilPuddles.push(puddle);
@@ -1737,15 +1896,28 @@ export class OilKit {
       const puddleAlpha = left < 600 ? Math.max(0, left / 600) : 1;
       OilFx.drawPuddle(
         p.gfx, tint, p.x, p.y, p.radius, this.worldT,
-        puddleAlpha, p.seed, p.ignited,
+        puddleAlpha, p.seed, p.ignited, p.green,
       );
+
+      // Green (medi-shot): patches up its owner while they stand in it.
+      if (p.green) {
+        const self = this.oilFighter(owner);
+        if (self.hp > 0 && self.hp < self.maxHp && Phaser.Math.Distance.Between(self.x, self.y, p.x, p.y) <= p.radius) {
+          p.healAccum += delta;
+          if (p.healAccum >= 500) {
+            p.healAccum -= 500;
+            self.hp = Math.min(self.maxHp, self.hp + GREEN_PUDDLE_HEAL);
+            (owner === 'player' ? this.pfx : this.nfx).sparks(self.x, self.y + 10, 2, { speed: 50, life: 300, depth: 6 });
+          }
+        }
+      }
       if (this.isAmber(owner)) AmberFx.drawInclusion(p.gfx, p.x, p.y, p.radius, p.seed, puddleAlpha);
 
       // Ignited: instant fire DOT when enemy steps in, plus slow tick damage
       if (p.ignited) {
         const inPuddle = enemy.hp > 0 && Phaser.Math.Distance.Between(enemy.x, enemy.y, p.x, p.y) <= p.radius;
         if (inPuddle && enemy.oilyBurnUntil <= time) {
-          enemy.oilyBurnUntil = time + 5000;
+          enemy.oilyBurnUntil = time + 5000 * enemy.statusDurMult;
           enemy.oilyBurnAccum = 0;
           this.arena.showFloatingText(enemy.x, enemy.y - 30, 'Burning!', '#ff4400');
         }
@@ -1753,7 +1925,7 @@ export class OilKit {
         if (p.igniteTickAccum >= 300) {
           p.igniteTickAccum -= 300;
           if (inPuddle) {
-            enemy.takeDamage(2, { source: p, sourceX: p.x, sourceY: p.y });
+            enemy.takeDamage(2, { source: p, sourceX: p.x, sourceY: p.y, dot: true });
             this.arena.spawnHitFlash(enemy.x, enemy.y, OIL.flame);
           }
         }
@@ -1775,14 +1947,14 @@ export class OilKit {
         this.playerOilyBurnAccum += delta;
         if (this.playerOilyBurnAccum >= 500) {
           this.playerOilyBurnAccum -= 500;
-          target.takeDamage(3);
+          target.takeDamage(3, { dot: true });
           this.arena.spawnHitFlash(target.x, target.y, OIL.flame);
         }
       } else {
         this.npcOilyBurnAccum += delta;
         if (this.npcOilyBurnAccum >= 500) {
           this.npcOilyBurnAccum -= 500;
-          target.takeDamage(3);
+          target.takeDamage(3, { dot: true });
           this.arena.spawnHitFlash(target.x, target.y, OIL.flame);
         }
       }
@@ -1825,185 +1997,351 @@ export class OilKit {
     coat.update(delta, fighter.x, fighter.y, fighter.forceInvisible ? 0 : fighter.alpha);
   }
 
-  // ── Shield Generator (F revamp) ───────────────────────────────────────────
+  // ── Shared: who a side shoots at ─────────────────────────────────────────
 
-  doPlaceShieldGen(tx: number, ty: number, owner: 'player' | 'npc'): void {
-    if (owner !== 'player') return; // NPC keeps old firewall
-    if (this.playerShieldGen) this.playerShieldGen.gfx.destroy();
+  /** The live, targetable foes of one side. */
+  private foesOf(owner: 'player' | 'npc'): Fighter[] {
+    if (owner === 'player') return this.arena.enemies.filter((t) => t?.active && t.hp > 0 && this.arena.isTargetable(t));
+    const p = this.arena.player;
+    return !this.arena.isInvasion && p?.active && p.hp > 0 ? [p] : [];
+  }
+
+  private nearestFoe(owner: 'player' | 'npc', x: number, y: number, range = Infinity): Fighter | null {
+    let best: Fighter | null = null, bestD = range;
+    for (const t of this.foesOf(owner)) {
+      const d = Phaser.Math.Distance.Between(x, y, t.x, t.y);
+      if (d < bestD) { bestD = d; best = t; }
+    }
+    return best;
+  }
+
+  /** AoE damage from one side. */
+  private hitArea(owner: 'player' | 'npc', x: number, y: number, r: number, dmg: number, color: number): void {
+    if (owner === 'player') { this.arena.damagePlayerTargets(x, y, r, dmg, color); return; }
+    const p = this.arena.player;
+    if (p.hp > 0 && Phaser.Math.Distance.Between(x, y, p.x, p.y) <= r) {
+      p.takeDamage(dmg);
+      this.arena.spawnHitFlash(p.x, p.y, color);
+    }
+  }
+
+  private isEnemyShot(owner: 'player' | 'npc', proj: Projectile): boolean {
+    return owner === 'player' ? !proj.isFromPlayer : proj.isFromPlayer;
+  }
+
+  private killShot(proj: Projectile): void {
+    proj.setActive(false).setVisible(false);
+    (proj.body as Phaser.Physics.Arcade.Body).stop();
+  }
+
+  // ── Shared: a drone laser ────────────────────────────────────────────────
+
+  /**
+   * One drone laser from (x1,y1) to the mark. Every drone-laser source — a volley, an Overclock
+   * tracer, the turret, the Convoy's gunner car — comes through here, so each one burns the oil
+   * off an Oily foe, lights (or, Medi, greens) your puddles, clips enemy shots along its path,
+   * blows up your barrel and kicks your Shredder into gear.
+   */
+  private droneLaser(
+    owner: 'player' | 'npc', x1: number, y1: number, tx: number, ty: number, dmg: number,
+    opts: { medi?: boolean; color?: number; width?: number; radius?: number } = {},
+  ): void {
+    const scene = this.arena.scene;
+    const now = scene.time.now;
+    const fx = owner === 'player' ? this.pfx : this.nfx;
+    fx.beam(x1, y1, tx, ty, { width: opts.width ?? 2.6, duration: 200, impact: 9, depth: 8, color: opts.color });
+
+    // A laser landing on an Oily enemy burns the oil straight off them.
+    for (const foe of this.foesOf(owner)) {
+      if (foe.oilyUntil > now && Phaser.Math.Distance.Between(tx, ty, foe.x, foe.y) <= 40) {
+        foe.oilyUntil = 0;
+        foe.oilyBurnUntil = now + 5000 * foe.statusDurMult;
+        foe.oilyBurnAccum = 0;
+      }
+    }
+
+    // Your own puddle at the mark: lit — or, from a Medi-Drone, turned green.
+    for (const p of owner === 'player' ? this.playerOilPuddles : this.npcOilPuddles) {
+      if (Phaser.Math.Distance.Between(tx, ty, p.x, p.y) > p.radius + 20) continue;
+      if (opts.medi) {
+        if (!p.green) { p.green = true; fx.ring(p.x, p.y, 6, p.radius, 0x66dd66, 320, 3, 3); }
+      } else if (!p.ignited) this.shootPuddleAlight(p);
+    }
+
+    this.hitArea(owner, tx, ty, opts.radius ?? 40, dmg, opts.color ?? OIL.gold);
+
+    // Enemy shots crossing the beam are cut down.
+    for (const go of this.arena.projectiles.getChildren()) {
+      const proj = go as Projectile;
+      if (!proj.active || !this.isEnemyShot(owner, proj)) continue;
+      if (this.arena.pointToSegmentDist(proj.x, proj.y, x1, y1, tx, ty) <= 14) {
+        this.killShot(proj);
+        fx.sparks(proj.x, proj.y, 5, { speed: 140, life: 260, depth: 9 });
+      }
+    }
+
+    this.droneLaserStruck(owner, x1, y1, tx, ty);
+  }
+
+  /** What a drone laser does to your own hardware it crosses: barrels blow, F+ shredders drive. */
+  private droneLaserStruck(owner: 'player' | 'npc', x1: number, y1: number, x2: number, y2: number): void {
+    const barrel = owner === 'player' ? this.playerBarrel : this.npcBarrel;
+    if (barrel?.active && this.arena.pointToSegmentDist(barrel.x, barrel.y, x1, y1, x2, y2) <= 24) {
+      this.explodeBarrel(barrel, owner, false, true);
+      if (owner === 'player') this.playerBarrel = null; else this.npcBarrel = null;
+    }
+    const sh = this.shredders[owner];
+    if (sh && sh.fly >= 1 && owner === 'player' && this.arena.hasUpgrade('f')
+        && this.arena.pointToSegmentDist(sh.x, sh.y, x1, y1, x2, y2) <= SHREDDER_HALF_W + 10) {
+      this.driveShredder(sh, SHREDDER_DRIVE_MS);
+    }
+  }
+
+  // ── Shared: rockets ──────────────────────────────────────────────────────
+
+  /** A rocket flying at a point and bursting there. Rockets that land on your puddle blow it. */
+  private fireRocket(
+    owner: 'player' | 'npc', x: number, y: number, tx: number, ty: number,
+    damage: number, radius: number, speed: number,
+  ): void {
+    const gfx = this.arena.scene.add.graphics().setDepth(9).setPosition(x, y);
+    OilFx.drawRocket(gfx, owner === 'player' ? this.pcol : this.ncol);
+    gfx.setRotation(Math.atan2(ty - y, tx - x));
+    (owner === 'player' ? this.pfx : this.nfx).muzzleFlash(x, y, Math.atan2(ty - y, tx - x), 0.6, 9);
+    this.rockets.push({ gfx, owner, x, y, tx, ty, speed, damage, radius: splashOf(this.oilFighter(owner), radius), smokeAccum: 0 });
+  }
+
+  private updateRockets(dt: number): void {
+    for (let i = this.rockets.length - 1; i >= 0; i--) {
+      const r = this.rockets[i];
+      const fx = r.owner === 'player' ? this.pfx : this.nfx;
+      const d = Phaser.Math.Distance.Between(r.x, r.y, r.tx, r.ty);
+      const step = r.speed * dt;
+      if (d <= step || !r.gfx.active) {
+        r.gfx.destroy();
+        this.rockets.splice(i, 1);
+        this.burstRocket(r);
+        continue;
+      }
+      r.x += ((r.tx - r.x) / d) * step;
+      r.y += ((r.ty - r.y) / d) * step;
+      r.gfx.setPosition(r.x, r.y);
+      r.smokeAccum += dt;
+      if (r.smokeAccum >= 0.04) { r.smokeAccum = 0; fx.smoke(r.x, r.y, 1, 4, 8); }
+    }
+  }
+
+  private burstRocket(r: OilRocket): void {
+    const fx = r.owner === 'player' ? this.pfx : this.nfx;
+    fx.explosion(r.tx, r.ty, r.radius, { debris: 4, smoke: 2 });
+    this.hitArea(r.owner, r.tx, r.ty, r.radius, r.damage, OIL.flame);
+    this.droneLaserStruck(r.owner, r.tx, r.ty, r.tx, r.ty);
+    // A rocket into your own puddle sets the whole pool off.
+    const puddles = r.owner === 'player' ? this.playerOilPuddles : this.npcOilPuddles;
+    for (let i = puddles.length - 1; i >= 0; i--) {
+      const p = puddles[i];
+      if (Phaser.Math.Distance.Between(r.tx, r.ty, p.x, p.y) > p.radius + 10) continue;
+      puddles.splice(i, 1);
+      p.gfx.destroy();
+      fx.explosion(p.x, p.y, splashOf(this.oilFighter(r.owner), PUDDLE_BLAST_RADIUS), { spatter: 14, smoke: 4, debris: 4, duration: 480 });
+      fx.oilPillar(p.x, p.y, 24, 70);
+      this.arena.scene.cameras.main.shake(140, 0.005);
+      this.hitArea(r.owner, p.x, p.y, splashOf(this.oilFighter(r.owner), PUDDLE_BLAST_RADIUS), PUDDLE_BLAST_DAMAGE, OIL.flame);
+      if (r.owner === 'player') this.arena.recordMasteryStat('puddleIgnites', 1);
+    }
+  }
+
+  // ── F: the Shredder ───────────────────────────────────────────────────────
+
+  /** Throw the chipper out toward a point — a short way at most — where it stands 5s. */
+  doThrowShredder(tx: number, ty: number, owner: 'player' | 'npc'): void {
+    const caster = this.oilFighter(owner);
+    if (!caster?.active) return;
+    this.shredders[owner]?.gfx.destroy();
+    const ang = this.aimFrom(caster, tx, ty);
+    const d = Math.min(SHREDDER_THROW, Phaser.Math.Distance.Between(caster.x, caster.y, tx, ty));
+    const W = this.arena.getSceneWidth(), H = this.arena.getSceneHeight();
+    const toX = Phaser.Math.Clamp(caster.x + Math.cos(ang) * Math.max(60, d), 40, W - 40);
+    const toY = Phaser.Math.Clamp(caster.y + Math.sin(ang) * Math.max(60, d), 40, H - 40);
     const now = this.arena.scene.time.now;
-    const gfx = this.arena.scene.add.graphics().setDepth(3);
-    const gen: ShieldGenerator = {
-      gfx, x: tx, y: ty,
-      charged: true,
-      chargedUntil: now + this.shieldGenWindow(),
-      chargedFrom: now,
-      scrap: 0,
-      blockCount: 0,
-      owner,
+    this.shredders[owner] = {
+      gfx: this.arena.scene.add.graphics().setDepth(4),
+      owner, x: caster.x, y: caster.y, angle: ang,
+      fromX: caster.x, fromY: caster.y, toX, toY, fly: 0,
+      expiresAt: now + SHREDDER_MS + 300, driveUntil: 0, biteAccum: 0, chew: 0, jolt: 0,
     };
-    this.playerShieldGen = gen;
-
-    // Landing: the plinth slams into the ground and the field snaps up around it.
-    this.pfx.ring(tx, ty, 4, 40, OIL.chrome, 300, 4, 4);
-    this.pfx.sparks(tx, ty, 10, { speed: 170, life: 340, depth: 9 });
-    this.pfx.smoke(tx, ty, 2, 12, 3);
-    this.pfx.ring(tx, ty, 20, SHIELD_GEN_RANGE, OIL.teal, 480, 3, 4);
-    this.arena.showFloatingText(tx, ty - 24, 'Shield Gen', '#2fd6c0');
   }
 
-  /** How long one charge lasts — the denominator behind the lens dimming as it runs down. */
-  private shieldGenWindow(): number {
-    return 5000;
+  /** Bot (via CastContext): the npc's Shredder. */
+  doNpcShredder(tx: number, ty: number): void { this.doThrowShredder(tx, ty, 'npc'); }
+
+  /** F+: start it driving, or (already driving) add to the run. */
+  private driveShredder(sh: Shredder, ms: number): void {
+    const now = this.arena.scene.time.now;
+    const fx = sh.owner === 'player' ? this.pfx : this.nfx;
+    if (sh.driveUntil > now) {
+      sh.driveUntil = Math.min(now + SHREDDER_DRIVE_CAP_MS, sh.driveUntil + SHREDDER_EXTEND_MS);
+      fx.ring(sh.x, sh.y, 6, 40, OIL.gold, 260, 3, 5);
+    } else {
+      sh.driveUntil = now + ms;
+      fx.ring(sh.x, sh.y, 8, 60, OIL.flame, 360, 4, 5);
+      fx.smoke(sh.x, sh.y, 3, 16, 5);
+    }
+    sh.jolt = 1;
   }
 
-  private rechargeShieldGen(gen: ShieldGenerator, now: number): void {
-    gen.charged = true;
-    gen.chargedFrom = now;
-    gen.chargedUntil = now + this.shieldGenWindow();
-    this.pfx.ring(gen.x, gen.y, 6, 34, OIL.teal, 320, 4, 4);
-    this.pfx.sparks(gen.x, gen.y, 8, { speed: 150, life: 300, depth: 9 });
-    this.arena.showFloatingText(gen.x, gen.y - 20, 'Recharged!', '#2fd6c0');
-  }
+  private updateShredder(owner: 'player' | 'npc', time: number, dt: number): void {
+    const sh = this.shredders[owner];
+    if (!sh) return;
+    const fx = owner === 'player' ? this.pfx : this.nfx;
+    sh.jolt = Math.max(0, sh.jolt - dt * 5);
 
-  /** A drone dropping into the generator to service it: a spark shower and a lift-off puff. */
-  private flashDroneService(drone: Drone, gen: ShieldGenerator): void {
-    this.pfx.sparks(drone.gfx.x, drone.gfx.y, 6, { speed: 90, life: 340, fall: 60, depth: 9 });
-    this.pfx.beam(drone.gfx.x, drone.gfx.y, gen.x, gen.y, {
-      width: 2, color: OIL.teal, duration: 240, impact: 7, depth: 8,
-    });
-  }
+    // The throw: a short arc out, then a thump as it lands.
+    if (sh.fly < 1) {
+      sh.fly = Math.min(1, sh.fly + dt / 0.3);
+      sh.x = sh.fromX + (sh.toX - sh.fromX) * sh.fly;
+      sh.y = sh.fromY + (sh.toY - sh.fromY) * sh.fly;
+      if (sh.fly >= 1) {
+        fx.ring(sh.x, sh.y, 4, 46, OIL.chrome, 300, 4, 4);
+        fx.smoke(sh.x, sh.y, 2, 14, 3);
+        fx.sparks(sh.x, sh.y, 8, { speed: 150, life: 300, depth: 9 });
+        this.arena.scene.cameras.main.shake(80, 0.003);
+      }
+    } else {
+      const driving = sh.driveUntil > time;
+      if (driving) {
+        // F+: grinds its way at the nearest foe, chewing them and their shots up.
+        const foe = this.nearestFoe(owner, sh.x, sh.y);
+        if (foe) {
+          const want = Math.atan2(foe.y - sh.y, foe.x - sh.x);
+          const diff = Phaser.Math.Angle.Wrap(want - sh.angle);
+          sh.angle += Math.sign(diff) * Math.min(Math.abs(diff), 3.2 * dt);
+          const W = this.arena.getSceneWidth(), H = this.arena.getSceneHeight();
+          sh.x = Phaser.Math.Clamp(sh.x + Math.cos(sh.angle) * SHREDDER_SPEED * dt, 30, W - 30);
+          sh.y = Phaser.Math.Clamp(sh.y + Math.sin(sh.angle) * SHREDDER_SPEED * dt, 30, H - 30);
+        }
+        sh.biteAccum += dt * 1000;
+        if (sh.biteAccum >= SHREDDER_BITE_MS) {
+          sh.biteAccum -= SHREDDER_BITE_MS;
+          for (const t of this.foesOf(owner)) {
+            if (Phaser.Math.Distance.Between(sh.x, sh.y, t.x, t.y) > SHREDDER_HALF_L + 12) continue;
+            t.takeDamage(SHREDDER_BITE_DMG, { source: this.oilFighter(owner), sourceX: sh.x, sourceY: sh.y });
+            fx.shrapnel(t.x, t.y, 3, 18, 9);
+            sh.jolt = 1;
+          }
+        }
+        // It drinks up your puddles on the way: +3s of run each.
+        const puddles = owner === 'player' ? this.playerOilPuddles : this.npcOilPuddles;
+        for (let i = puddles.length - 1; i >= 0; i--) {
+          const p = puddles[i];
+          if (Phaser.Math.Distance.Between(sh.x, sh.y, p.x, p.y) > p.radius * 0.6) continue;
+          puddles.splice(i, 1);
+          p.gfx.destroy();
+          sh.driveUntil = Math.min(time + SHREDDER_DRIVE_CAP_MS, sh.driveUntil + SHREDDER_EXTEND_MS);
+          fx.spatter(sh.x, sh.y, 6, { speed: 110, size: 3, life: 380, depth: 5 });
+        }
+        // Parked when the run ends, for another 5s.
+        sh.expiresAt = Math.max(sh.expiresAt, sh.driveUntil + SHREDDER_MS);
+        if (Math.random() < dt * 8) fx.smoke(sh.x - Math.cos(sh.angle) * 26, sh.y - Math.sin(sh.angle) * 26, 1, 6, 5);
+      }
+      sh.chew += dt * (driving ? 22 : 9);
 
-  private updateShieldGen(time: number): void {
-    const gen = this.playerShieldGen;
-    if (!gen) return;
+      if (time >= sh.expiresAt) {
+        fx.explosion(sh.x, sh.y, 40, { debris: 7, smoke: 2, slick: false });
+        sh.gfx.destroy();
+        this.shredders[owner] = null;
+        return;
+      }
 
-    // Discharge at the end of the window
-    if (gen.charged && time > gen.chargedUntil) {
-      gen.charged = false;
-      this.pfx.smoke(gen.x, gen.y, 2, 10, 3);
-      this.pfx.sparks(gen.x, gen.y, 5, { speed: 70, life: 400, depth: 9 });
-      this.arena.showFloatingText(gen.x, gen.y - 20, 'Needs Recharge', '#888888');
+      // Enemy shots that touch the box are shredded.
+      const c = Math.cos(-sh.angle), s = Math.sin(-sh.angle);
+      for (const go of this.arena.projectiles.getChildren()) {
+        const proj = go as Projectile;
+        if (!proj.active || !this.isEnemyShot(owner, proj)) continue;
+        const rx = proj.x - sh.x, ry = proj.y - sh.y;
+        const lx = c * rx - s * ry, ly = s * rx + c * ry;
+        if (Math.abs(lx) > SHREDDER_HALF_L + 6 || Math.abs(ly) > SHREDDER_HALF_W + 6) continue;
+        this.killShot(proj);
+        this.shredShot(owner, sh.x, sh.y, sh.angle, proj.x, proj.y);
+        sh.jolt = 1;
+      }
     }
 
-    // Repaint every frame — the rotor turns, the lattice shimmers and the lens dims across
-    // the whole charge window, so the time left is readable off the generator itself.
-    const window = Math.max(1, gen.chargedUntil - gen.chargedFrom);
-    const chargeRatio = gen.charged ? Phaser.Math.Clamp((gen.chargedUntil - time) / window, 0, 1) : 0;
-    gen.gfx.clear();
-    OilFx.drawGenerator(
-      gen.gfx, this.pcol, gen.x, gen.y, this.worldT,
-      gen.charged, gen.scrap, chargeRatio, SHIELD_GEN_RANGE,
+    sh.gfx.clear();
+    const left = sh.expiresAt - time;
+    OilFx.drawShredder(
+      sh.gfx, owner === 'player' ? this.pcol : this.ncol, sh.x, sh.y, sh.angle, sh.chew,
+      sh.driveUntil > time, sh.jolt, left < 600 ? Math.max(0, left / 600) : 1,
+      sh.fly < 1 ? Math.sin(sh.fly * Math.PI) * 18 : 0,
     );
-
-    if (!gen.charged) return;
-
-    // Scan enemy projectiles inside the field
-    for (const go of this.arena.projectiles.getChildren()) {
-      const proj = go as Projectile;
-      if (!proj.active || proj.isFromPlayer) continue;
-      const dist = Phaser.Math.Distance.Between(proj.x, proj.y, gen.x, gen.y);
-      if (dist <= SHIELD_GEN_RANGE) {
-        // Destroy projectile
-        proj.setActive(false).setVisible(false);
-        (proj.body as Phaser.Physics.Arcade.Body).stop();
-        this.arena.recordMasteryStat('shieldBlocks', 1);
-        if (this.arena.hasUpgrade('f')) {
-          gen.blockCount++;
-          if (gen.blockCount % 2 === 0) gen.scrap++;
-        }
-        // Point defence: a beam out to the interception, then the round coming apart.
-        this.pfx.beam(gen.x, gen.y, proj.x, proj.y, {
-          width: 3, color: OIL.teal, duration: 200, impact: 12, depth: 9,
-        });
-        this.pfx.ring(proj.x, proj.y, 3, 30, OIL.teal, 280, 3, 9);
-        this.pfx.shrapnel(proj.x, proj.y, 4, 26, 9);
-        this.arena.damagePlayerTargets(proj.x, proj.y, 30, 8, OIL.teal);
-      }
-    }
-  }
-
-  // ── Old firewall (NPC) ────────────────────────────────────────────────────
-
-  doPlaceFirewallNpc(tx: number, ty: number): void {
-    if (this.npcFirewall) this.npcFirewall.gfx.destroy();
-    const npc = this.arena.npc;
-    const angle = Math.atan2(npc.y - ty, npc.x - tx) - Math.PI / 2;
-    const gfx = this.arena.scene.add.graphics().setPosition(tx, ty).setRotation(angle).setDepth(3);
-    this.npcFirewall = { gfx, x: tx, y: ty, angle, hp: 100, owner: 'npc' };
-    this.nfx.ring(tx, ty, 8, 70, OIL.flame, 380, 4, 4);
-    this.nfx.sparks(tx, ty, 10, { speed: 170, life: 360, depth: 5 });
-  }
-
-  private updateNpcFirewall(): void {
-    if (!this.npcFirewall || this.npcFirewall.hp <= 0) return;
-    const fw = this.npcFirewall;
-    const fwCos = Math.cos(-fw.angle);
-    const fwSin = Math.sin(-fw.angle);
-    for (const go of this.arena.projectiles.getChildren()) {
-      const proj = go as Projectile;
-      if (!proj.active || !proj.isFromPlayer) continue;
-      const relX = proj.x - fw.x;
-      const relY = proj.y - fw.y;
-      const localX = fwCos * relX - fwSin * relY;
-      const localY = fwSin * relX + fwCos * relY;
-      if (Math.abs(localX) <= 60 && Math.abs(localY) <= 30) {
-        fw.hp -= (proj as Projectile).damage ?? 5;
-        proj.setActive(false).setVisible(false);
-        (proj.body as Phaser.Physics.Arcade.Body).stop();
-        this.nfx.sparks(proj.x, proj.y, 6, { speed: 150, life: 300, depth: 5 });
-        if (fw.hp <= 0) {
-          this.nfx.explosion(fw.x, fw.y, 66, { debris: 8, smoke: 3 });
-          fw.gfx.destroy();
-          this.npcFirewall = null;
-          break;
-        }
-      }
-    }
-    if (this.npcFirewall) this.drawFirewall(this.npcFirewall);
   }
 
   /**
-   * The NPC's blast barrier: a steel hoarding standing in a trench of burning crude. Drawn in
-   * local space so the wall lies across the line of fire, and the burn thins as it is chewed
-   * through, which is the only readout of how much of it is left.
+   * One shot torn up — by a Shredder or the Convoy's shredder car. Chips fly out of the chute;
+   * half the time a puddle comes out with them, a quarter of the time a pile of scrap.
    */
-  private drawFirewall(fw: OilFirewall): void {
-    const g = fw.gfx;
-    if (!g.active) return;
-    g.clear();
-    const health = Phaser.Math.Clamp(fw.hp / 100, 0, 1);
-    const t = this.worldT;
-    const tint = this.ncol;
+  private shredShot(owner: 'player' | 'npc', x: number, y: number, ang: number, px: number, py: number, trainLaid = false): void {
+    const fx = owner === 'player' ? this.pfx : this.nfx;
+    fx.shrapnel(px, py, 4, 22, 9);
+    fx.sparks(px, py, 5, { speed: 160, life: 260, depth: 9 });
+    if (owner === 'player') this.arena.recordMasteryStat('shieldBlocks', 1);
+    // Out of the chute at the back.
+    const bx = x - Math.cos(ang) * (SHREDDER_HALF_L + 22), by = y - Math.sin(ang) * (SHREDDER_HALF_L + 22);
+    fx.spatter(bx, by, 4, { angle: ang + Math.PI, spread: 0.6, speed: 140, size: 2.6, life: 380, depth: 5 });
+    const roll = Math.random();
+    if (roll < SHRED_SCRAP_CHANCE) this.dropScrap(bx + Phaser.Math.Between(-14, 14), by + Phaser.Math.Between(-14, 14), owner);
+    if (Math.random() < SHRED_PUDDLE_CHANCE) this.spawnOilPuddle(bx, by, owner, trainLaid);
+  }
 
-    // Trench of crude the wall stands in.
-    g.fillStyle(tint(OIL.tar), 0.7);
-    g.fillRect(-60, -14, 120, 28);
-    for (let i = 0; i < 3; i++) {
-      const p = t * (0.4 + i * 0.2) + i * 2.1;
-      g.fillStyle(tint(i % 2 ? OIL.teal : OIL.violet), 0.18);
-      g.fillEllipse(Math.sin(p) * 34, Math.cos(p) * 6, 34, 7);
-    }
+  private dropScrap(x: number, y: number, owner: 'player' | 'npc'): void {
+    const W = this.arena.getSceneWidth(), H = this.arena.getSceneHeight();
+    x = Phaser.Math.Clamp(x, 24, W - 24);
+    y = Phaser.Math.Clamp(y, 24, H - 24);
+    this.scraps.push({
+      gfx: this.arena.scene.add.graphics().setDepth(3), owner, x, y,
+      expiresAt: this.arena.scene.time.now + SCRAP_MS, seed: Math.random() * 10,
+    });
+    (owner === 'player' ? this.pfx : this.nfx).sparks(x, y, 4, { speed: 90, life: 260, depth: 6 });
+  }
 
-    // Hoarding: plate with hazard chevrons, and bolt heads at the posts.
-    g.fillStyle(tint(OIL.steel), 0.95);
-    g.fillRect(-60, -9, 120, 18);
-    g.fillStyle(tint(OIL.gold), 0.85);
-    for (let i = 0; i < 8; i++) g.fillRect(-58 + i * 15, -9, 7, 18);
-    g.lineStyle(2, tint(OIL.crude), 0.95);
-    g.strokeRect(-60, -9, 120, 18);
-    for (const bx of [-56, 0, 56]) {
-      g.fillStyle(tint(OIL.chrome), 0.8);
-      g.fillCircle(bx, -6, 2);
-      g.fillCircle(bx, 6, 2);
-    }
-
-    // Curtain of flame along the top edge — the height is the wall's remaining HP.
-    for (let i = 0; i < 9; i++) {
-      const x = -54 + i * 13.5;
-      const wob = Math.sin(t * (5 + i * 0.5) + i * 1.3);
-      oilFlame(g, tint, x, -8, -Math.PI / 2, (14 + wob * 7) * health + 4, 6, wob * 6, 0.85);
+  /** Scrap lies about; its owner walking over it builds a drone on the spot. */
+  private updateScraps(time: number, dt: number): void {
+    for (let i = this.scraps.length - 1; i >= 0; i--) {
+      const sc = this.scraps[i];
+      const f = this.oilFighter(sc.owner);
+      const drones = sc.owner === 'player' ? this.playerDrones : this.npcDrones;
+      const cap = sc.owner === 'player' ? 6 : 4;
+      const dead = time >= sc.expiresAt || !f?.active;
+      if (!dead && f.hp > 0 && drones.length < cap) {
+        const d = Phaser.Math.Distance.Between(sc.x, sc.y, f.x, f.y);
+        if (d <= 28) {
+          sc.gfx.destroy();
+          this.scraps.splice(i, 1);
+          if (sc.owner === 'player' && drones.length < cap) this.arena.broadcastMasteryCast('oil-spawn');
+          this.doSpawnDrone(sc.owner);
+          continue;
+        }
+        // Pulled in to its owner from close by, so a near miss still counts.
+        if (d <= SCRAP_MAGNET) {
+          const k = Math.min(1, (220 * dt) / d);
+          sc.x += (f.x - sc.x) * k;
+          sc.y += (f.y - sc.y) * k;
+        }
+      }
+      if (dead) {
+        sc.gfx.destroy();
+        this.scraps.splice(i, 1);
+        continue;
+      }
+      const left = sc.expiresAt - time;
+      sc.gfx.clear();
+      OilFx.drawScrap(sc.gfx, sc.owner === 'player' ? this.pcol : this.ncol, sc.x, sc.y, sc.seed, this.worldT,
+        left < 1200 ? (Math.floor(left / 120) % 2 ? 0.4 : 1) : 1);
     }
   }
+
+  /** Bot: the npc has a Shredder out right now. */
+  npcOilShredderUp(): boolean { return !!this.shredders.npc; }
 
   // ── Overdrive (player legacy Q, NPC still uses this) ─────────────────────
 
@@ -2175,8 +2513,8 @@ export class OilKit {
       onUpdate: () => { if (gfx.active) this.pfx.smoke(gfx.x, gfx.y, 1, 5, 5); },
       onComplete: () => {
         gfx.destroy();
-        this.pfx.explosion(tx, ty, 58, { debris: 6, smoke: 2 });
-        this.arena.damagePlayerTargets(tx, ty, 50, 10, OIL.flame);
+        this.pfx.explosion(tx, ty, splashOf(this.arena.player, 58), { debris: 6, smoke: 2 });
+        this.arena.damagePlayerTargets(tx, ty, splashOf(this.arena.player, 50), 10, OIL.flame);
       },
     });
   }
@@ -2185,33 +2523,23 @@ export class OilKit {
 
   doStartTrainMorph(owner: 'player' | 'npc'): void {
     if (owner !== 'player') return; // NPC doesn't train morph
-    const droneCount = this.playerDrones.length;
-    const duration = Math.max(1500, 1500 * Math.max(1, droneCount));
     const time = this.arena.scene.time.now;
     this.playerTrainActive = true;
-    this.playerTrainEndsAt = time + duration;
+    this.playerTrainEndsAt = time + TRAIN_MS;
     this.playerTrainDirX = 1;
     this.playerTrainDirY = 0;
     this.playerTrainSegments = [];
     this.playerTrainPosHistory = [];
     this.playerTrainPuddleAccum = 0;
     this.playerTrainHitAccum = 0;
-    this.playerTrainCollectedCoal = 0;
     this.trainSpeedBonus = 1;
     this.trainDamageMult = 1;
-    this.trainQPlusActive = false;
     this.playerTrainGfx = this.arena.scene.add.graphics().setDepth(9);
-
-    // Scatter coal pickups
-    this.clearCoal();
-    const W = this.arena.getSceneWidth();
-    const H = this.arena.getSceneHeight();
-    for (let i = 0; i < 5; i++) {
-      const cx = Phaser.Math.Between(80, W - 80);
-      const cy = Phaser.Math.Between(80, H - 80);
-      const gfx = this.arena.scene.add.graphics().setPosition(cx, cy).setDepth(3);
-      this.coalPickups.push({ gfx, x: cx, y: cy, collected: false, seed: Math.random() * 10 });
-    }
+    // Q+ Convoy: two of the three specials, in a random order; the oil car always rides last.
+    this.convoy = this.arena.hasUpgrade('q')
+      ? Phaser.Utils.Array.Shuffle(['gunner', 'shredder', 'rocket'] as ConvoyKind[]).slice(0, 2)
+      : [];
+    this.convoyAcc = { oil: 0, gunner: 0, shredder: 0, rocket: 0 };
 
     // The morph itself: steam blasted out of the frame as the locomotive assembles.
     const p = this.arena.player;
@@ -2219,7 +2547,15 @@ export class OilKit {
     this.pfx.smoke(p.x, p.y, 5, 26, 4);
     this.pfx.sparks(p.x, p.y, 14, { speed: 240, life: 420, depth: 9 });
     this.arena.scene.cameras.main.shake(200, 0.005);
-    this.arena.showFloatingText(p.x, p.y - 40, this.isAmber('player') ? 'Stampede!' : 'Train Morph!', '#ff8800');
+  }
+
+  /** Q+ Convoy: what car `i` of `n` is. The last is the oil car; the 1st and 3rd carry the specials. */
+  private convoyKindAt(i: number, n: number): ConvoyKind | null {
+    if (this.convoy.length === 0) return null;
+    if (i === n - 1) return 'oil';
+    if (i === 0) return this.convoy[0] ?? null;
+    if (i === 2) return this.convoy[1] ?? null;
+    return null;
   }
 
   private updateTrain(time: number, delta: number): void {
@@ -2231,8 +2567,6 @@ export class OilKit {
     }
 
     const player = this.arena.player;
-    const W = this.arena.getSceneWidth();
-    const H = this.arena.getSceneHeight();
     const speed = 200 * this.trainSpeedBonus;
 
     // Apply direction-based movement (override WASD)
@@ -2260,6 +2594,9 @@ export class OilKit {
       const dx = ahead.x - seg.x, dy = ahead.y - seg.y;
       if (dx !== 0 || dy !== 0) seg.angle = Math.atan2(dy, dx);
     }
+    const segs = this.playerTrainSegments;
+    // The more it has drunk, the hotter it runs.
+    const stoked = this.trainDamageMult > 1.5;
 
     // Draw the rake back to front so each car overlaps the one behind it, then the locomotive
     // last of all — the head is the player, so it has to sit on top of its own train.
@@ -2267,23 +2604,40 @@ export class OilKit {
       const g = this.playerTrainGfx;
       g.clear();
       const amber = this.isAmber('player');
-      for (let i = this.playerTrainSegments.length - 1; i >= 0; i--) {
-        const seg = this.playerTrainSegments[i];
-        if (amber) AmberFx.drawStampeder(g, seg.x, seg.y, seg.angle, this.worldT, this.trainQPlusActive, i);
-        else OilFx.drawTrainCar(g, this.pcol, seg.x, seg.y, seg.angle, this.worldT, false, this.trainQPlusActive, i);
+      for (let i = segs.length - 1; i >= 0; i--) {
+        const seg = segs[i];
+        if (amber) AmberFx.drawStampeder(g, seg.x, seg.y, seg.angle, this.worldT, stoked, i);
+        else OilFx.drawTrainCar(g, this.pcol, seg.x, seg.y, seg.angle, this.worldT, false, stoked, i);
+        const kind = this.convoyKindAt(i, segs.length);
+        if (kind) OilFx.drawConvoyCar(g, this.pcol, kind, seg.x, seg.y, seg.angle, this.worldT, this.convoyGunAim, this.convoyAcc[kind]);
       }
       const headAngle = Math.atan2(this.playerTrainDirY, this.playerTrainDirX);
-      if (amber) AmberFx.drawRexMount(g, player.x, player.y, headAngle, this.worldT, this.trainQPlusActive);
-      else OilFx.drawTrainCar(g, this.pcol, player.x, player.y, headAngle, this.worldT, true, this.trainQPlusActive, 0);
+      if (amber) AmberFx.drawRexMount(g, player.x, player.y, headAngle, this.worldT, stoked);
+      else OilFx.drawTrainCar(g, this.pcol, player.x, player.y, headAngle, this.worldT, true, stoked, 0);
     }
 
-    // Drop oil puddle every 2s (Q+ halves interval)
+    // Drop an oil puddle off the tail every 2s. The train never drinks its own spill.
     this.playerTrainPuddleAccum += delta;
-    const puddleInterval = this.trainQPlusActive ? 1000 : 2000;
-    if (this.playerTrainPuddleAccum >= puddleInterval) {
-      this.playerTrainPuddleAccum -= puddleInterval;
-      const puddle = this.spawnOilPuddle(player.x, player.y, 'player');
-      if (this.trainQPlusActive && puddle) this.ignitePuddle(puddle);
+    if (this.playerTrainPuddleAccum >= 2000) {
+      this.playerTrainPuddleAccum -= 2000;
+      const tail = segs[segs.length - 1] ?? player;
+      this.spawnOilPuddle(tail.x, tail.y, 'player', true);
+    }
+
+    // Slurp: any other puddle of yours the locomotive runs over is drunk — longer, faster, harder.
+    for (let i = this.playerOilPuddles.length - 1; i >= 0; i--) {
+      const p = this.playerOilPuddles[i];
+      if (p.trainLaid) continue;
+      if (Phaser.Math.Distance.Between(player.x, player.y, p.x, p.y) > p.radius * 0.7) continue;
+      this.playerOilPuddles.splice(i, 1);
+      p.gfx.destroy();
+      this.playerTrainEndsAt += TRAIN_SLURP_MS;
+      this.trainSpeedBonus = Math.min(2, this.trainSpeedBonus + TRAIN_SLURP_SPEED);
+      this.trainDamageMult = Math.min(3, this.trainDamageMult + TRAIN_SLURP_DMG);
+      this.arena.recordMasteryStat('coalOverloads', 1);
+      this.pfx.spatter(p.x, p.y, 8, { speed: 150, size: 3.4, life: 420, depth: 8 });
+      this.pfx.ring(player.x, player.y, 6, 44, OIL.gold, 300, 3, 8);
+      this.pfx.smoke(player.x, player.y - 6, 2, 12, 8);
     }
 
     // Contact damage on everything the train runs through
@@ -2298,13 +2652,12 @@ export class OilKit {
         const ang = Math.atan2(this.playerTrainDirY, this.playerTrainDirX);
         this.pfx.sparks(player.x, player.y, 8, { angle: ang + Math.PI, spread: 1.1, speed: 220, life: 320 });
         this.pfx.smoke(player.x, player.y, 1, 12, 4);
-        this.arena.showFloatingText(player.x, player.y - 30, `${headDmg}`, '#ff8800');
       }
       if (res.kills > 0) this.arena.recordMasteryStat('trainKills', res.kills);
     }
     // Each segment has its own 500ms cooldown
     const segDmg = Math.round(3 * this.trainDamageMult);
-    for (const seg of this.playerTrainSegments) {
+    for (const seg of segs) {
       if (time - seg.lastHitAt < 500) continue;
       const res = this.arena.damagePlayerTargetsCounted(seg.x, seg.y, 20, segDmg, OIL.gold);
       if (res.hits > 0) {
@@ -2314,41 +2667,56 @@ export class OilKit {
       }
     }
 
-    // Coal pickup check
-    for (const coal of this.coalPickups) {
-      if (coal.collected) continue;
-      coal.gfx.clear();
-      if (this.isAmber('player')) AmberFx.drawMeat(coal.gfx, this.worldT, coal.seed);
-      else OilFx.drawCoal(coal.gfx, this.pcol, this.worldT, coal.seed);
-      if (Phaser.Math.Distance.Between(player.x, player.y, coal.x, coal.y) <= 20) {
-        coal.collected = true;
-        coal.gfx.destroy();
-        this.playerTrainCollectedCoal++;
-        this.trainSpeedBonus = Math.min(2.0, this.trainSpeedBonus + 0.05);
-        this.trainDamageMult = Math.min(3.0, this.trainDamageMult + 0.1);
-        // Shovelled into the firebox: the lump breaks up and the stack answers.
-        this.pfx.sparks(coal.x, coal.y, 9, { speed: 130, life: 380, depth: 9 });
-        this.pfx.ring(coal.x, coal.y, 3, 26, OIL.gold, 300, 3, 4);
-        this.pfx.smoke(player.x, player.y - 6, 2, 10, 4);
-        this.arena.showFloatingText(coal.x, coal.y - 20, this.isAmber('player') ? '🍖 Meat!' : '🔥 Coal!', '#ffa500');
+    this.updateConvoy(delta);
+  }
 
-        // Q+ upgrade: all 5 collected
-        if (this.playerTrainCollectedCoal >= 5 && this.arena.hasUpgrade('q') && !this.trainQPlusActive) {
-          this.trainQPlusActive = true;
-          this.playerTrainEndsAt += 5000;
-          this.trainDamageMult *= 2;
-          this.arena.recordMasteryStat('coalOverloads', 1);
-          // Overload: the boiler lets go — a pillar out of the stack, a blast ring, a shake.
-          this.pfx.oilPillar(player.x, player.y, 26, 110);
-          this.pfx.ring(player.x, player.y, 10, 130, OIL.flame, 520, 6, 8);
-          this.pfx.smoke(player.x, player.y, 5, 26, 4);
-          this.arena.scene.cameras.main.shake(280, 0.008);
-          this.arena.showFloatingText(player.x, player.y - 50, this.isAmber('player') ? 'Primal Roar!' : 'Train Overload!', '#ff4400');
+  /** Q+ Convoy: each special car does its job off its own timer. */
+  private updateConvoy(delta: number): void {
+    if (this.convoy.length === 0) return;
+    const segs = this.playerTrainSegments;
+    for (let i = 0; i < segs.length; i++) {
+      const kind = this.convoyKindAt(i, segs.length);
+      if (!kind) continue;
+      const car = segs[i];
+      this.convoyAcc[kind] += delta;
+      if (kind === 'oil') {
+        // A big tank leaking out the back every so often.
+        if (this.convoyAcc.oil >= 1500) {
+          this.convoyAcc.oil = 0;
+          this.spawnOilPuddle(car.x - Math.cos(car.angle) * 18, car.y - Math.sin(car.angle) * 18, 'player', true);
+        }
+      } else if (kind === 'gunner') {
+        const foe = this.nearestFoe('player', car.x, car.y, 420);
+        if (foe) this.convoyGunAim = Math.atan2(foe.y - car.y, foe.x - car.x);
+        if (this.convoyAcc.gunner >= 550 && foe) {
+          this.convoyAcc.gunner = 0;
+          const mx = car.x + Math.cos(this.convoyGunAim) * 12, my = car.y + Math.sin(this.convoyGunAim) * 12;
+          this.pfx.muzzleFlash(mx, my, this.convoyGunAim, 0.55, 10);
+          this.droneLaser('player', mx, my, foe.x, foe.y, Math.round(3 * this.trainDamageMult));
+        }
+      } else if (kind === 'shredder') {
+        for (const go of this.arena.projectiles.getChildren()) {
+          const proj = go as Projectile;
+          if (!proj.active || proj.isFromPlayer) continue;
+          if (Phaser.Math.Distance.Between(proj.x, proj.y, car.x, car.y) > 34) continue;
+          this.killShot(proj);
+          this.shredShot('player', car.x, car.y, car.angle, proj.x, proj.y, true);
+        }
+        // It chews up track ballast even with nothing to eat, and leaves the odd scrap.
+        if (this.convoyAcc.shredder >= 3500) {
+          this.convoyAcc.shredder = 0;
+          this.dropScrap(car.x - Math.cos(car.angle) * 22, car.y - Math.sin(car.angle) * 22, 'player');
+        }
+      } else if (kind === 'rocket') {
+        if (this.convoyAcc.rocket >= 2400) {
+          const foe = this.nearestFoe('player', car.x, car.y, 900);
+          if (foe) {
+            this.convoyAcc.rocket = 0;
+            this.fireRocket('player', car.x, car.y, foe.x, foe.y, Math.round(14 * this.trainDamageMult), 64, 480);
+          }
         }
       }
     }
-
-    void W; void H;
   }
 
   applyTrainMovement(body: Phaser.Physics.Arcade.Body): void {
@@ -2360,7 +2728,6 @@ export class OilKit {
   private endTrainMorph(): void {
     this.playerTrainActive = false;
     if (this.playerTrainGfx) { this.playerTrainGfx.destroy(); this.playerTrainGfx = null; }
-    this.clearCoal();
     // Steam dumped off the frame as the rake breaks up back down the line.
     for (let i = 0; i < this.playerTrainSegments.length; i++) {
       const seg = this.playerTrainSegments[i];
@@ -2371,43 +2738,83 @@ export class OilKit {
     }
     this.playerTrainSegments = [];
     this.playerTrainPosHistory = [];
-    for (const d of this.playerDrones) d.gfx.destroy();
-    this.playerDrones = [];
+    this.convoy = [];
     const player = this.arena.player;
     this.pfx.smoke(player.x, player.y, 4, 20, 4);
     player.startCooldown('train-morph');
-    this.arena.showFloatingText(player.x, player.y - 40, this.isAmber('player') ? 'Stampede Over' : 'Train Over', '#ff8800');
   }
 
   private clearTrain(): void {
     if (this.playerTrainGfx) { this.playerTrainGfx.destroy(); this.playerTrainGfx = null; }
-    this.clearCoal();
     this.playerTrainActive = false;
     this.playerTrainSegments = [];
     this.playerTrainPosHistory = [];
+    this.convoy = [];
   }
 
-  private clearCoal(): void {
-    for (const c of this.coalPickups) c.gfx.destroy();
-    this.coalPickups = [];
-    this.playerTrainCollectedCoal = 0;
+  // ── Oil Mastery: Drone Fleet ──────────────────────────────────────────
+
+  /** Drone Fleet is in force for this side (the player with Oil Mastery on). */
+  private fleetOn(owner: 'player' | 'npc'): boolean {
+    return owner === 'player' && this.arena.masteryActive;
   }
 
-  // ── Oil Mastery: Drone Array ──────────────────────────────────────────────
-
-  /**
-   * Drone Array: 10% damage resistance per orbiting drone, refreshed every frame so
-   * the bonus falls off the moment a drone is spent, launched, or eaten by the train.
-   */
-  private updateDroneArray(): void {
-    this.arena.player.droneArmorMult = this.arena.masteryActive
-      ? Math.max(0, 1 - DRONE_ARRAY_RESIST_PER_DRONE * this.playerDrones.length)
-      : 1;
+  private fleetDialCenter(): { x: number; y: number } {
+    return { x: this.arena.getSceneWidth() - 62, y: this.arena.getSceneHeight() - 168 };
   }
 
-  /** Resistance the array is currently granting, as a 0–1 fraction (for HUD text). */
-  private droneArrayResist(): number {
-    return Math.min(1, DRONE_ARRAY_RESIST_PER_DRONE * this.playerDrones.length);
+  private turnFleetDial(dir: number): void {
+    const i = (FLEET_KINDS.indexOf(this.fleetKind) + dir + FLEET_KINDS.length) % FLEET_KINDS.length;
+    this.fleetKind = FLEET_KINDS[i];
+    Sfx.play('ui-click', { volume: 0.25, rate: 0.8 });
+  }
+
+  private onWheel = (_p: unknown, _o: unknown, _dx: number, dy: number): void => {
+    if (!this.arena.masteryActive || !this.arena.player?.active || this.arena.player.hp <= 0) return;
+    this.turnFleetDial(dy > 0 ? 1 : -1);
+  };
+
+  /** A press on the dial turns it and fires nothing. True while that press is held. */
+  private fleetDialCaptures(pointer: Phaser.Input.Pointer): boolean {
+    if (!this.arena.masteryActive) { this.fleetDialDown = false; return false; }
+    const down = pointer.leftButtonDown();
+    const cam = this.arena.scene.cameras.main;
+    const sx = pointer.worldX - (cam?.scrollX ?? 0), sy = pointer.worldY - (cam?.scrollY ?? 0);
+    const c = this.fleetDialCenter();
+    const over = Math.hypot(sx - c.x, sy - c.y) <= FLEET_DIAL_R + 6;
+    if (down && !this.fleetDialDown && over) { this.turnFleetDial(1); this.fleetDialDown = true; }
+    if (!down) this.fleetDialDown = false;
+    return this.fleetDialDown;
+  }
+
+  /** The airframe dial, bottom right — what the next drone off the line will be. */
+  private updateFleetDial(show: boolean, delta: number): void {
+    if (!show) {
+      this.fleetGfx?.setVisible(false);
+      this.fleetText?.setVisible(false);
+      return;
+    }
+    const scene = this.arena.scene;
+    if (!this.wheelBound && scene.input) {
+      scene.input.on('wheel', this.onWheel);
+      this.wheelBound = true;
+    }
+    if (!this.fleetGfx) this.fleetGfx = scene.add.graphics().setDepth(22).setScrollFactor(0);
+    if (!this.fleetText) {
+      this.fleetText = scene.add.text(0, 0, '', {
+        fontFamily: FONT_DISPLAY, fontSize: '12px', color: '#ffd27a', stroke: '#140d08', strokeThickness: 4,
+      }).setOrigin(0.5, 0).setDepth(22.1).setScrollFactor(0);
+    }
+    const n = FLEET_KINDS.length;
+    const target = -(FLEET_KINDS.indexOf(this.fleetKind) / n) * Math.PI * 2;
+    let d = target - this.fleetDialRot;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    this.fleetDialRot += d * Math.min(1, delta / 66);
+    const c = this.fleetDialCenter();
+    this.fleetGfx.clear().setVisible(true);
+    OilFx.drawFleetDial(this.fleetGfx, this.pcol, c.x, c.y, FLEET_DIAL_R, this.fleetDialRot, FLEET_KINDS, this.fleetKind, this.worldT);
+    this.fleetText.setText(FLEET_NAMES[this.fleetKind]).setPosition(c.x, c.y + FLEET_DIAL_R + 6).setVisible(true);
   }
 
   // ── Oil Mastery: Turret ───────────────────────────────────────────────────
@@ -2442,60 +2849,66 @@ export class OilKit {
     const slot = this.turretSlot();
     if (!slot) return;
 
-    // Recast is a three-way switch: summon → mount → dismount.
+    // Cast: straight into the seat. Recast: climb out, and the turret comes apart.
     if (Phaser.Input.Keyboard.JustDown(this.turretKey(slot)) && !this.playerTrainActive) {
-      if (this.turret) this.toggleTurretMount();
-      else this.trySummonTurret(time, mx, my);
+      if (this.turret) this.destroyTurret('Dismount', '#2fd6c0');
+      else this.trySummonTurret(time);
     }
 
-    if (!this.turret) return;
-    if (this.turret.mounted && pointer.isDown) {
-      this.turret.fireAccum += delta;
-      while (this.turret.fireAccum >= TURRET_FIRE_INTERVAL_MS) {
-        this.turret.fireAccum -= TURRET_FIRE_INTERVAL_MS;
-        this.fireTurretLaser(mx, my);
+    const t = this.turret;
+    if (!t) return;
+    // Every drone in the rack takes its turn, so the rate is the rack size over one drone's.
+    const interval = TURRET_PER_DRONE_MS / Math.max(1, t.rack.length);
+    if (pointer.leftButtonDown()) {
+      t.fireAccum += delta;
+      while (t.fireAccum >= interval) {
+        t.fireAccum -= interval;
+        this.fireTurretRound(mx, my);
+        if (!this.turret) return;
       }
     } else {
       // Bank a full interval so the first shot of a hold lands instantly.
-      this.turret.fireAccum = TURRET_FIRE_INTERVAL_MS;
+      t.fireAccum = interval;
     }
   }
 
-  private trySummonTurret(time: number, tx: number, ty: number): void {
+  /** Build the turret where you stand out of every drone you have, and sit in it. */
+  private trySummonTurret(time: number): void {
     const player = this.arena.player;
     if (time - this.turretLastCastAt < TURRET_COOLDOWN_MS) return;
-    if (this.playerDrones.length < TURRET_DRONE_COST) {
-      this.arena.showFloatingText(player.x, player.y - 40, `Need ${TURRET_DRONE_COST} Drones`, '#888888');
+    if (this.playerDrones.length === 0) {
+      Sfx.play('ui-denied', { volume: 0.3 });
       return;
     }
-
-    // Three drones fly in and are cannibalised into the mount, so the cost is visible.
-    for (let i = 0; i < TURRET_DRONE_COST; i++) {
-      const drone = this.playerDrones.pop();
-      if (!drone) continue;
-      const from = { x: drone.gfx.x, y: drone.gfx.y };
+    const tx = player.x, ty = player.y;
+    // Every drone flies in and is bolted into the rack, so the cost is visible.
+    const rack: DroneKind[] = [];
+    for (const drone of this.playerDrones) {
+      rack.push(drone.kind);
+      this.pfx.beam(drone.gfx.x, drone.gfx.y, tx, ty, { width: 2, color: TURRET_COLOR, duration: 260, impact: 8, depth: 9 });
+      this.pfx.shrapnel(drone.gfx.x, drone.gfx.y, 3, 22, 8);
       drone.gfx.destroy();
-      this.pfx.beam(from.x, from.y, tx, ty, { width: 2, color: TURRET_COLOR, duration: 260, impact: 8, depth: 9 });
-      this.pfx.shrapnel(from.x, from.y, 3, 22, 8);
     }
+    this.playerDrones = [];
     this.turretLastCastAt = time;
 
     this.turret = {
-      // Depth 4 sits under the fighters (depth 5) so walking over the turret never hides you.
+      // Depth 4 sits under the fighters (depth 5) so the gunner stays visible in the seat.
       gfx: this.arena.scene.add.graphics().setDepth(4),
       x: tx, y: ty,
       hp: TURRET_MAX_HP,
       expiresAt: time + TURRET_DURATION_MS,
-      mounted: false,
-      fireAccum: TURRET_FIRE_INTERVAL_MS,
+      mounted: true,
+      fireAccum: 0,
+      rack, rackIdx: 0,
     };
+    this.setMountAbsorber(true);
     this.turretHeat = 0;
     this.turretRecoil = 0;
     this.pfx.ring(tx, ty, 6, 56, OIL.chrome, 380, 5, 5);
     this.pfx.sparks(tx, ty, 12, { speed: 190, life: 380, depth: 9 });
     this.pfx.smoke(tx, ty, 2, 14, 3);
-    this.arena.showFloatingText(tx, ty - 52, '🔫 Turret!', '#2fd6c0');
-    // Online: the placement (not the caster-local mount toggles) is the replayed event.
+    // Online: the placement (not the caster-local fire) is the replayed event.
     this.arena.broadcastMasteryCast('turret');
   }
 
@@ -2574,31 +2987,6 @@ export class OilKit {
     this.npcTurret = null;
   }
 
-  private toggleTurretMount(): void {
-    const t = this.turret;
-    if (!t) return;
-    const player = this.arena.player;
-
-    if (t.mounted) {
-      t.mounted = false;
-      this.setMountAbsorber(false);
-      this.pfx.sparks(t.x, t.y, 6, { speed: 120, life: 300, depth: 9 });
-      this.arena.showFloatingText(player.x, player.y - 40, 'Dismount', '#2fd6c0');
-      return;
-    }
-
-    if (Phaser.Math.Distance.Between(player.x, player.y, t.x, t.y) > TURRET_MOUNT_RANGE) {
-      this.arena.showFloatingText(player.x, player.y - 40, 'Too Far', '#888888');
-      return;
-    }
-    t.mounted = true;
-    t.fireAccum = TURRET_FIRE_INTERVAL_MS;
-    this.setMountAbsorber(true);
-    this.pfx.ring(t.x, t.y, 8, 46, TURRET_COLOR, 320, 4, 5);
-    this.pfx.sparks(t.x, t.y, 8, { speed: 150, life: 320, depth: 9 });
-    this.arena.showFloatingText(t.x, t.y - 52, 'Mounted!', '#2fd6c0');
-  }
-
   /**
    * While mounted the turret eats every hit aimed at the player and pays for it out of
    * its own HP. This runs through Fighter.damageAbsorber rather than the per-frame
@@ -2624,21 +3012,59 @@ export class OilKit {
     };
   }
 
-  private fireTurretLaser(mx: number, my: number): void {
+  /** One round from the rack — the next drone in it decides what kind. */
+  private fireTurretRound(mx: number, my: number): void {
     const t = this.turret;
     if (!t) return;
+    const kind = t.rack[t.rackIdx % t.rack.length] ?? 'standard';
+    t.rackIdx++;
     // Fired from the muzzles, not the centre of the plate, so the recoil kick lines up.
     const ang = Math.atan2(my - t.y, mx - t.x);
     const px = -Math.sin(ang), py = Math.cos(ang);
-    const side = this.turretHeat > 0.5 ? 1 : -1;
+    const side = t.rackIdx % 2 ? 1 : -1;
     const mzx = t.x + Math.cos(ang) * (TURRET_RADIUS + 15) + px * side * 5;
     const mzy = t.y + Math.sin(ang) * (TURRET_RADIUS + 15) + py * side * 5;
-    this.pfx.beam(mzx, mzy, mx, my, {
-      width: 2.4, color: TURRET_COLOR, duration: 150, impact: 8, depth: 9,
-    });
     this.turretHeat = Math.min(1, this.turretHeat + 0.14);
     this.turretRecoil = 1;
-    this.arena.damagePlayerTargets(mx, my, TURRET_LASER_RADIUS, TURRET_LASER_DAMAGE, TURRET_COLOR);
+    this.pfx.muzzleFlash(mzx, mzy, ang, 0.5, 10);
+    if (kind === 'rocket' || kind === 'blast') {
+      this.fireRocket('player', mzx, mzy, mx, my, ROCKET_DAMAGE, ROCKET_RADIUS, 620);
+    } else if (kind === 'bash') {
+      this.fireTurretFist(mzx, mzy, mx, my);
+    } else {
+      const medi = kind === 'medi' || kind === 'med';
+      this.droneLaser('player', mzx, mzy, mx, my, medi ? 1 : TURRET_LASER_DAMAGE, {
+        medi, color: medi ? 0x66dd66 : TURRET_COLOR, width: 2.4, radius: TURRET_LASER_RADIUS,
+      });
+      if (medi) {
+        const p = this.arena.player;
+        p.hp = Math.min(p.maxHp, p.hp + 1);
+      }
+    }
+  }
+
+  /** Bruiser rounds: a mechanical fist on a short flight that punches and shoves on arrival. */
+  private fireTurretFist(x: number, y: number, tx: number, ty: number): void {
+    const scene = this.arena.scene;
+    const ang = Math.atan2(ty - y, tx - x);
+    const d = Math.min(360, Phaser.Math.Distance.Between(x, y, tx, ty));
+    const ex = x + Math.cos(ang) * d, ey = y + Math.sin(ang) * d;
+    const g = scene.add.graphics().setDepth(9).setPosition(x, y).setRotation(ang);
+    OilFx.drawFist(g, this.pcol);
+    scene.tweens.add({
+      targets: g, x: ex, y: ey, duration: 120 + d * 0.5, ease: 'Quad.easeOut',
+      onComplete: () => {
+        g.destroy();
+        this.pfx.sparks(ex, ey, 7, { angle: ang + Math.PI, spread: 1, speed: 200, life: 260 });
+        this.pfx.ring(ex, ey, 5, 30, OIL.gold, 220, 3, 9);
+        this.arena.damagePlayerTargets(ex, ey, 34, TURRET_FIST_DAMAGE, OIL.gold);
+        const v = this.arena.npc;
+        if (v.hp > 0 && Phaser.Math.Distance.Between(ex, ey, v.x, v.y) <= 44) {
+          this.droneKnocks.set(v, { vx: Math.cos(ang) * 260, vy: Math.sin(ang) * 260, until: scene.time.now + 110 });
+        }
+        this.droneLaserStruck('player', ex, ey, ex, ey);
+      },
+    });
   }
 
   private updateTurret(time: number, mouseX: number, mouseY: number): void {
@@ -2650,7 +3076,7 @@ export class OilKit {
       return;
     }
 
-    // Enemy fire that reaches the turret stops there — that is what the 75 HP is for.
+    // Enemy fire that reaches the turret stops there — that is what its health is for.
     for (const go of this.arena.projectiles.getChildren()) {
       const proj = go as Projectile;
       if (!proj.active || proj.isFromPlayer) continue;

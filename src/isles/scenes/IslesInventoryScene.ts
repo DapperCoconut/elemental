@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 import { Sfx } from '../../audio';
 import { allSelectableElements } from '../../data/ElementRoster';
 import * as Save from '../IslesSave';
-import { MAX_CHARMS } from '../IslesSave';
+import { MAX_ITEMS } from '../IslesSave';
 import {
   getIsleItem, allCourts, allFish, getRod, ISLES, getGeneTree, PINNACLE, routeOpen, councilSeatCount, benchSeats, allAreas, getEncounter, courtChampions,
 } from '../IslesRegistry';
@@ -11,7 +11,7 @@ import type { IsleItemDef } from '../IslesTypes';
 import { LedgerPanel, Row, itemDetail } from '../world/Counters';
 
 /**
- * The bag, over the paused world: charms (three worn), the artifact, the meal for the next fight,
+ * The bag, over the paused world: items (three worn), the artifact, the meal for the next fight,
  * rods, the catch, the fish log, the courts journal, and which element you are.
  */
 export class IslesInventoryScene extends Phaser.Scene {
@@ -26,7 +26,7 @@ export class IslesInventoryScene extends Phaser.Scene {
     this.panel = new LedgerPanel(this);
     this.keys = this.input.keyboard!.addKeys('W,S,A,D,UP,DOWN,LEFT,RIGHT,E,SPACE,ENTER,ESC,TAB,Q,I') as Record<string, Phaser.Input.Keyboard.Key>;
     this.panel.open('YOUR BAG', [
-      { label: 'CHARMS', rows: () => this.charmRows() },
+      { label: 'ITEMS', rows: () => this.itemRows() },
       { label: 'ARTIFACTS', rows: () => this.artifactRows() },
       { label: 'PANTRY', rows: () => this.pantryRows() },
       { label: 'GEAR', rows: () => this.gearRows() },
@@ -62,27 +62,28 @@ export class IslesInventoryScene extends Phaser.Scene {
     return Object.keys(Save.S().inv).map((id) => getIsleItem(id)).filter((x): x is IsleItemDef => !!x && x.kind === kind && Save.count(x.id) > 0);
   }
 
-  private charmRows(): Row[] {
+  private itemRows(): Row[] {
     const s = Save.S();
-    const rows = this.owned('charm').map((it): Row => {
-      const on = s.charms.includes(it.id);
+    const rows = this.owned('item').map((it): Row => {
+      const on = s.items.includes(it.id);
+      const n = Save.count(it.id);
       return {
-        icon: it.emoji, name: it.name, right: on ? 'WORN' : '', rightColor: '#9dffb0',
-        detail: itemDetail(it), verb: on ? 'TAKE OFF' : s.charms.length >= MAX_CHARMS ? null : 'WEAR',
+        icon: it.emoji, name: it.name + (it.relic ? '' : `  ×${n}`), right: on ? 'WORN' : it.relic ? 'RELIC' : '', rightColor: on ? '#9dffb0' : '#d0a8ff',
+        detail: itemDetail(it), verb: on ? 'TAKE OFF' : s.items.length >= MAX_ITEMS ? null : 'WEAR',
         act: () => {
-          if (on) s.charms = s.charms.filter((c) => c !== it.id);
-          else if (s.charms.length < MAX_CHARMS) {
-            // A charm and its dark-market twin are the same thing twice: wearing one takes the other off.
+          if (on) s.items = s.items.filter((c) => c !== it.id);
+          else if (s.items.length < MAX_ITEMS) {
+            // An item and its dark-market twin are the same thing twice: wearing one takes the other off.
             const twin = baseIdOf(it.id) ?? darkIdOf(it.id);
-            s.charms = s.charms.filter((c) => c !== twin);
-            s.charms.push(it.id);
+            s.items = s.items.filter((c) => c !== twin);
+            s.items.push(it.id);
           }
           Save.persist(); Sfx.play('ui-equip');
-          return on ? `${it.name} put away.` : `${it.name} worn (${s.charms.length}/${MAX_CHARMS}).`;
+          return on ? `${it.name} put away.` : `${it.name} worn (${s.items.length}/${MAX_ITEMS}).`;
         },
       };
     });
-    if (!rows.length) rows.push({ icon: '🧿', name: 'No charms yet', right: '', detail: ['Court shops sell charms. Wear up to three; they work in every fight.'], verb: null, dim: true });
+    if (!rows.length) rows.push({ icon: '🧿', name: 'No items yet', right: '', detail: ['Shops sell items. Wear up to three.', 'Winning a fight uses up one of each. Losing uses up nothing.'], verb: null, dim: true });
     return rows;
   }
 

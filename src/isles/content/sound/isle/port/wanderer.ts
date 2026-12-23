@@ -163,7 +163,7 @@ export const LARK: WandererDef = {
           '"Still on the Quay? It is a good town. Loud three times a day and frightened the rest. Like most."',
           '(She points north, west, east.) "Brass up the terraces. Paper to the west. The Hush to the east."',
           '"Fish off the east jetty. Chimefish round the buoys for learning. Abel will sell you a rod."',
-          '"Marta at the Rising Loaf bakes what you catch. A meal lasts one fight. A charm lasts for ever."',
+          '"Marta at the Rising Loaf bakes what you catch. A meal lasts one fight. An item lasts until you win with it."',
         ],
       },
       {

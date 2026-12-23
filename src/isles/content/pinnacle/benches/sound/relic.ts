@@ -72,7 +72,7 @@ export const CHOIR_RELIC: IsleItemDef = {
   id: ID,
   name: 'The Unstoppered Jar',
   emoji: '🫙',
-  kind: 'charm',
+  kind: 'item',
   flavor: 'The oldest voice in the Vault, its stopper out. It has stopped humming one note. It sings whatever it likes now.',
   script: ID,
   scriptText: [

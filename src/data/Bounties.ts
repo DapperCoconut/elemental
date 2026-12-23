@@ -1,11 +1,11 @@
-import { MUTATIONS } from './Mutations';
+import { rollMutations, seededRng } from './MutationTree';
 import * as PlayerData from './PlayerData';
 
 /**
  * Bounties — the Disgraced Laboratory's source of Divine Nuclei.
  *
- * Five contracts are posted at a time: an enemy element, a difficulty, and up
- * to three modifiers. Harder boards pay more.
+ * Five contracts are posted at a time: an enemy element, a difficulty, and a
+ * mutation level up to 14. Harder boards pay more.
  *
  * The board is **generated, not stored**. A deterministic PRNG seeded from the
  * current hour means every reload inside the same hour rebuilds the identical
@@ -28,6 +28,8 @@ export interface Bounty {
   color: number;
   /** 1–5, matching DIFFICULTY_PRESETS. */
   difficulty: number;
+  /** Mutation level, and the nodes it bought. */
+  mutationLevel: number;
   mutationIds: string[];
   /** Divine Nuclei paid on completion, 1–3. */
   reward: number;
@@ -108,21 +110,18 @@ export function formatCountdown(ms: number): string {
  * Payout ladder. A bounty is only worth 3 nuclei when it is genuinely nasty —
  * roughly Nightmare, or a high difficulty stacked with modifiers.
  */
-function rewardFor(difficulty: number, mutationCount: number): number {
-  const score = difficulty + 1.2 * mutationCount;
+function rewardFor(difficulty: number, mutationLevel: number): number {
+  const score = difficulty + 0.28 * mutationLevel;
   if (score <= 3.5) return 1;
   if (score <= 5.5) return 2;
   return 3;
 }
 
 /**
- * The five live bounties. Boss-only mutations are excluded (they assume a boss
- * fight's stat block); locked ones are not — a bounty grants its modifiers for
- * that fight whether or not the player has unlocked them.
+ * The five live bounties.
  */
 export function getBounties(): Bounty[] {
   const seed = currentBountySeed();
-  const pool = MUTATIONS.filter((m) => !m.bossOnly).map((m) => m.id);
   const out: Bounty[] = [];
 
   for (let i = 0; i < BOUNTY_COUNT; i++) {
@@ -131,14 +130,9 @@ export function getBounties(): Bounty[] {
     const el = BOUNTY_ELEMENTS[Math.floor(rand() * BOUNTY_ELEMENTS.length)];
     const difficulty = 1 + Math.floor(rand() * 5);
 
-    // 0–3 modifiers, weighted so a bare contract is uncommon.
+    // Weighted so a bare contract is uncommon; level 8 and up brings a capstone.
     const roll = rand();
-    const modCount = roll < 0.15 ? 0 : roll < 0.5 ? 1 : roll < 0.82 ? 2 : 3;
-    const bag = [...pool];
-    const mutationIds: string[] = [];
-    for (let k = 0; k < modCount && bag.length > 0; k++) {
-      mutationIds.push(...bag.splice(Math.floor(rand() * bag.length), 1));
-    }
+    const level = roll < 0.15 ? 0 : roll < 0.5 ? 2 + Math.floor(rand() * 4) : roll < 0.82 ? 6 + Math.floor(rand() * 4) : 10 + Math.floor(rand() * 5);
 
     out.push({
       key: `${seed}:${i}`,
@@ -148,8 +142,9 @@ export function getBounties(): Bounty[] {
       emoji: el.emoji,
       color: el.color,
       difficulty,
-      mutationIds,
-      reward: rewardFor(difficulty, mutationIds.length),
+      mutationLevel: level,
+      mutationIds: rollMutations(level, seededRng(`bounty:${seed}:${i}`)),
+      reward: rewardFor(difficulty, level),
     });
   }
   return out;

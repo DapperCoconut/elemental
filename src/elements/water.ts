@@ -22,7 +22,7 @@ const waterCut: Ability = {
     const spawnDist = 32;
     const sx = ctx.casterX + (dx / len) * spawnDist;
     const sy = ctx.casterY + (dy / len) * spawnDist;
-    const proj = new Projectile(ctx.scene, sx, sy, 'proj-water', 8, ctx.isPlayerCaster);
+    const proj = new Projectile(ctx.scene, sx, sy, 'proj-water', ctx.hasFocus('water-riptide') ? 5 : 8, ctx.isPlayerCaster);
     ctx.projectiles.add(proj);
     proj.launch((dx / len) * speed, (dy / len) * speed);
     proj.setRotation(Math.atan2(dy, dx));
@@ -49,30 +49,26 @@ const splash: Ability = {
   },
 };
 
-const geyser: Ability = {
-  id: 'geyser',
-  name: 'Geyser',
-  description: 'Speed boost zone at cursor for 5s',
+/**
+ * Tide Run — a long wave rolls out in front of you for 1.5s. Stand on it to ride it; enemies it
+ * reaches are carried along, unable to walk off, taking damage the whole way. WaterKit's
+ * WaterWave runs it from here, and owns the R+ recast (Tide Split).
+ */
+const tideRun: Ability = {
+  id: 'tide-run',
+  name: 'Tide Run',
+  description: 'A long wave rolls out for 1.5s: ride it, and enemies it hits are carried along taking damage',
   displayKey: 'R',
-  cooldown: 12000,
+  cooldown: 9000,
   cast(ctx) {
-    ctx.spawnGeyser(ctx.targetX, ctx.targetY);
-
-    // The spring breaking through: a column punches up, the ground floods, ripples run out.
-    const f = fx(ctx);
-    f.waterSpout(ctx.targetX, ctx.targetY, 16, 96, 5);
-    f.crown(ctx.targetX, ctx.targetY, 62, 12, 4);
-    f.ring(ctx.targetX, ctx.targetY, 10, 96, WATER.pale, 460, 5, 4);
-    f.spray(ctx.targetX, ctx.targetY, 14, { speed: 210, size: 3.2, life: 620, fall: 90, depth: 5 });
-    f.mist(ctx.targetX, ctx.targetY, 3, 44, 3);
-    ctx.scene.cameras.main.shake(150, 0.004);
+    ctx.waterTideRun?.();
   },
 };
 
 const pressureDagger: Ability = {
   id: 'pressure-dagger',
   name: 'Pressure Dagger',
-  description: 'Hold to charge a piercing dagger (1s=1.5×, 2s=2×)',
+  description: 'Hold to charge a piercing dagger that widens as it charges (1s=1.5×, 2s=2×)',
   displayKey: 'F',
   cooldown: 4000,
   cast(ctx) {
@@ -85,7 +81,8 @@ const pressureDagger: Ability = {
     const spawnDist = 32;
     const sx = ctx.casterX + (dx / len) * spawnDist;
     const sy = ctx.casterY + (dy / len) * spawnDist;
-    const proj = new Projectile(ctx.scene, sx, sy, 'proj-pressure-dagger', 16, false);
+    const proj = new Projectile(ctx.scene, sx, sy, 'proj-pressure-dagger',
+      Math.round(16 * (ctx.hasFocus('water-lance') ? 1.5 : ctx.hasFocus('water-splash') ? 0.7 : 1)), false);
     ctx.projectiles.add(proj);
     proj.launch((dx / len) * speed, (dy / len) * speed);
     proj.setRotation(Math.atan2(dy, dx));
@@ -145,5 +142,5 @@ export const waterElement: Element = {
   name: 'Water',
   color: 0x0088ff,
   emoji: '💧',
-  abilities: [waterCut, splash, geyser, pressureDagger, painRain],
+  abilities: [waterCut, splash, tideRun, pressureDagger, painRain],
 };

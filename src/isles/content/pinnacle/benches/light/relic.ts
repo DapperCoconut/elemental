@@ -96,7 +96,7 @@ const unpinnedSun: ItemScriptFactory = (ctx) => {
 
 export const LIGHT_RELIC_ITEMS: IsleItemDef[] = [
   {
-    id: RELIC_LIGHT, name: 'The Unpinned Sun', emoji: '🌇', kind: 'charm', isle: 'pinnacle',
+    id: RELIC_LIGHT, name: 'The Unpinned Sun', emoji: '🌇', kind: 'item', isle: 'pinnacle',
     flavor: 'The gold sun from the Seat of Noon, its iron pin drawn out. Twenty-two years at noon, and it would very much like to set.',
     script: RELIC_LIGHT,
     scriptText: [

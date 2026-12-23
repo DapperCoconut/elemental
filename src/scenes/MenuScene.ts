@@ -1,11 +1,13 @@
+import { renderJourneyChart } from '../ui/JourneyChart';
 import Phaser from 'phaser';
 import { DIFFICULTY_PRESETS } from '../entities/NpcOpponent';
 import { SHARD_REWARDS } from '../data/Upgrades';
-import { MUTATIONS, activeMutationIds, starredMutationIds, clearMutationSelection, getTotalRewardMult, STARRED_REWARD_MULT, getMutationDef } from '../data/Mutations';
+import { chosenMutations, mutationColor, mutationLabel, mutationLevel, mutationRewardMult, rollMutations, sortedBuild } from '../data/MutationTree';
+import { openMutationTree } from '../ui/MutationTreeView';
 import { clearConsumedItems } from '../data/Items';
 import * as PlayerData from '../data/PlayerData';
 import { applyKonamiCheat } from '../data/CheatSave';
-import { getPerksForElement, perkLoadoutBadge } from '../data/Perks';
+import { focusLabel, rollNpcFocus } from '../data/Focuses';
 import { buildNpcLoadout } from '../data/NpcLoadout';
 import { INVASION_DIFFICULTIES, InvasionDifficultyId } from '../invasion/InvasionKit';
 import { Bounty, difficultyLabel } from '../data/Bounties';
@@ -16,22 +18,36 @@ import {
 } from '../data/SecretModes';
 import { SECRET_MAPS, SecretMapId } from '../data/SecretMaps';
 import { setProgressLocked } from '../data/ProgressLock';
+import { ENCOUNTER_TIERS, MAX_ENCOUNTER_LEVEL } from '../data/Encounters';
+import { DIFFICULTY_COLORS as DIFF_COLORS } from './EncounterScene';
+import { openBounties } from '../quests/Quests';
+import { bountyFight } from '../quests/BountyFoes';
+import { drawBountyPosters } from '../ui/quests/BountyPosters';
 import { getUnstableRecipe } from '../data/UnstableRecipes';
 
 import { ElementDef, findElementDef } from '../data/ElementRoster';
 import {
-  C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix,
-  addBackdrop, addBackButton, addButton, addCardPlate, addOverlayChrome,
-  addRowPlate, addSectionLabel, addWell, addTitle, fillDiamond,
-  ElementPanels, renderElementGrid,
+  C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix, addSlider, addSectionLabel, addWell, ElementPanels, renderElementGrid,
+  addDial, addFighterCard, addPosterBackdrop, addPosterButton, addPosterHeader, addPosterPanel, addVsMark, leanSpan, PosterHeader, posterText,
 } from '../ui';
+import { paintMap } from '../ui/MapArt';
 import { Music, Sfx } from '../audio';
 
 
-const DIFF_COLORS = [0x22cc44, 0x88cc22, 0xddaa00, 0xee5500, 0xcc0022];
-
 // WWSSADADBA (Konami-style, using WASD mapping: W=Up S=Down A=Left D=Right then B A)
 const KONAMI_SEQUENCE = ['W','W','S','S','A','D','A','D','B','A'];
+
+/** What FIGHT was last set to, so coming back to it finds it as it was. Not saved. */
+const encounterSetup = { difficulty: 2, level: 5 };
+
+/** What a difficulty's name and numbers do not say. */
+const DIFF_DESCRIPTIONS = [
+  'Misses often, rarely casts',
+  'Some misses, some casts',
+  'Accurate, uses its full kit, dodges',
+  'Very accurate, dodges actively',
+  'Perfect aim, fastest, never stops dodging',
+];
 
 /** How many elements a Tag Team side fields. */
 const TAG_TEAM_SIZE = 3;
@@ -42,6 +58,8 @@ const STABILISE_DIFFICULTY = 4;
 export class MenuScene extends Phaser.Scene {
   private selectionPhase:
     | 'player' | 'enemy' | 'difficulty'
+    // A plain duel asks FIGHT or CUSTOM once the player has an element. FIGHT needs only a mutation level.
+    | 'encounterChoice' | 'encounterSetup' | 'questBounty'
     // Secret-mode follow-ups, each entered from the difficulty screen.
     | 'duoEnemy' | 'teamPlayer' | 'teamEnemy' | 'mapSelect' = 'player';
   private playerChoice: string | null = null;
@@ -55,7 +73,7 @@ export class MenuScene extends Phaser.Scene {
   private isInvasion = false;
   /**
    * The Disgraced content reuses this screen rather than carrying its own
-   * element picker — masteries, skins, perks and the info panels all live here,
+   * element picker — masteries, skins, focuses and the info panels all live here,
    * and a secret fight should still be loaded out like any other.
    */
   private isBoss = false;
@@ -75,31 +93,25 @@ export class MenuScene extends Phaser.Scene {
    */
   private stabilize: PlayerData.PendingUnstableForge | null = null;
   private invasionDifficultyId: InvasionDifficultyId = 'normal';
-  /** The City is Invasion's main map; the mansion stays as the legacy one. */
-  private invasionMap: 'city' | 'mansion' = 'city';
-  /** City only: defenders including bots, 2–4. */
-  private invasionParty = 2;
+  /** The isle to escape from. */
+  private invasionIsle = 'fire';
+  /** The party, bots included, 1–4. */
+  private invasionParty = 4;
 
   /** The info / mastery / customize / dictionary overlays behind the element cards. */
   private panels!: ElementPanels;
 
   private phaseObjects: Phaser.GameObjects.GameObject[] = [];
-  private mutationOverlayObjects: Phaser.GameObjects.GameObject[] = [];
-  private mutationScrollHandler: (...args: unknown[]) => void = () => {};
-  private hoveredDifficulty = 1;
+  /** Closes the full-screen mutation tree, while it is open. */
+  private closeTree: (() => void) | null = null;
+  private header!: PosterHeader;
   private konamiBuffer: string[] = [];
-  /**
-   * Y of the MUTATIONS heading on the difficulty screen. The rewards sidebar is
-   * rebuilt on hover without re-running the layout, so the one number both
-   * passes need lives here rather than being hardcoded in two places.
-   */
-  private mutPanelTop = 327;
 
   constructor() {
     super({ key: 'MenuScene' });
   }
 
-  create(data?: { mode?: string; bounty?: Bounty; hard?: boolean; tagTeam?: TagTeamState }): void {
+  create(data?: { mode?: string; bounty?: Bounty; hard?: boolean; tagTeam?: TagTeamState; /** Back from the fight screen: the element already picked. */ encounterWith?: string; /** …and it was a quest bounty being looked at. */ bounties?: boolean }): void {
     Music.play('menu');
     // Backing out of the practice range comes through here. Lowering the lock on
     // the way past means nothing can strand a profile with its progress frozen.
@@ -114,7 +126,8 @@ export class MenuScene extends Phaser.Scene {
     this.bounty = data?.mode === 'bounty' ? (data.bounty ?? null) : null;
     this.stabilize = data?.mode === 'stabilize' ? PlayerData.getPendingUnstable() : null;
     this.invasionDifficultyId = 'normal';
-    clearMutationSelection();
+    chosenMutations.clear();
+    this.closeTree = null;
     clearConsumedItems();
     this.selectionPhase = 'player';
     this.playerChoice = null;
@@ -124,6 +137,11 @@ export class MenuScene extends Phaser.Scene {
     this.pendingSecret = null;
     this.teamPlayer = [];
     this.teamEnemy = [];
+
+    if (data?.encounterWith) {
+      this.playerChoice = data.encounterWith;
+      this.selectionPhase = data.bounties ? 'questBounty' : 'encounterSetup';
+    }
 
     // A stabilisation walks straight into the bench picker: the far side is
     // already decided (it is the three things that came off the forge), so the
@@ -141,49 +159,21 @@ export class MenuScene extends Phaser.Scene {
     this.panels = new ElementPanels(this, () => this.renderPhase(width, height, cx));
 
     // ── Persistent chrome ──────────────────────────────────────────
-    const isDisgraced = this.isBoss || !!this.bounty;
-    const stabiliseRecipe = this.stabilize ? getUnstableRecipe(this.stabilize.result) : null;
     const sceneAccent = this.isInvasion || this.isBoss ? C.corrupt
       : this.bounty ? C.gold
       : this.stabilize ? 0x7cc93d
-      : C.ember;
-    addBackdrop(this, {
-      accent: sceneAccent,
-      variant: this.isBoss ? 'void' : 'lattice',
-      motes: this.isBoss ? 10 : 20,
-    });
-
-    addTitle(this, {
-      x: cx, y: 76,
-      text: this.isBossHard ? 'THE DOOR BEHIND THE DOOR'
-        : this.isBoss ? 'THE SEALED DOOR'
-        : this.stabilize ? 'STABILISATION' : isDisgraced ? 'BOUNTY CONTRACT' : 'ELEMENTAL',
-      accent: sceneAccent, size: this.isBoss ? 46 : this.stabilize || isDisgraced ? 44 : 54, rule: true,
-    });
-
-    // Footer: controls first, mission statement beneath it.
-    const controlsHint = 'WASD MOVE     ·     LMB / E / R / F / Q ABILITIES     ·     SPACE DODGE';
-    this.footerTexts = [this.add.text(cx, height - 42, controlsHint, {
-      fontSize: '10px', fontFamily: FONT_DISPLAY, color: T.faint, letterSpacing: 1.5,
-    }).setOrigin(0.5).setDepth(DEPTH.content)];
-
-    const mission = this.isInvasion ? 'Survive as long as you can.'
-      : this.isBossHard ? 'Four phases. No heals. Three elements, two tags. One decision at the end of it.'
-      : this.isBoss ? 'Two phases. Three elements, two tags. He keeps every wound.'
-      : this.bounty ? 'Complete the contract to claim its Divine Nuclei.'
-      : this.stabilize
-        ? `Put down all three and ${stabiliseRecipe?.resultName ?? 'the forge'} is yours. Fall, and the Nucleus goes with it.`
-      : 'Defeat the enemy to win.';
-    this.footerTexts.push(this.add.text(cx, height - 22, mission, {
-      fontSize: '12px', fontFamily: FONT_UI, color: T.ghost,
-    }).setOrigin(0.5).setDepth(DEPTH.content));
-
-    addBackButton(this, () => this.goBack());
+      : 0xe8213c;
+    this.sceneAccent = sceneAccent;
+    addPosterBackdrop(this, sceneAccent, this.isBoss ? 0x101020 : 0x5b21b6);
+    this.header = addPosterHeader(this, { title: '', color: sceneAccent, onBack: () => this.goBack() });
+    this.controls = this.add.text(cx, height - 11, 'WASD move   ·   LMB / E / R / F / Q abilities   ·   SPACE dodge', {
+      fontSize: '12px', fontFamily: FONT_UI, color: T.normal,
+    }).setOrigin(0.5).setDepth(DEPTH.content);
 
     // Esc: close mutation info overlay, then element info overlay, then go back
     this.input.keyboard!.on('keydown-ESC', () => {
-      if (this.mutationOverlayObjects.length > 0) {
-        this.closeMutationInfo();
+      if (this.closeTree) {
+        this.closeTree();
       } else if (this.panels.isOpen()) {
         this.panels.closeElementInfo();
       } else {
@@ -191,7 +181,7 @@ export class MenuScene extends Phaser.Scene {
       }
     });
 
-    // Konami sequence listener (WWSSADADBA → currencies, gauntlets, mutations)
+    // Konami sequence listener (WWSSADADBA → currencies, abstract elements)
     this.konamiBuffer = [];
     this.input.keyboard!.on('keydown', (evt: KeyboardEvent) => {
       this.konamiBuffer.push(evt.key.toUpperCase());
@@ -206,11 +196,11 @@ export class MenuScene extends Phaser.Scene {
     this.renderPhase(width, height, cx);
   }
 
-  /** Controls hint + mission line; hidden while the element roster fills the screen. */
-  private footerTexts: Phaser.GameObjects.Text[] = [];
+  private sceneAccent = 0xe8213c;
+  /** How to play, along the foot of the screens where a fight is set up. */
+  private controls!: Phaser.GameObjects.Text;
 
   private renderPhase(width: number, height: number, cx: number): void {
-    this.input.off('wheel', this.mutationScrollHandler);
     for (const obj of this.rewardsPanelDynObjects) {
       if (obj.active) (obj as Phaser.GameObjects.GameObject & { destroy(): void }).destroy();
     }
@@ -220,9 +210,7 @@ export class MenuScene extends Phaser.Scene {
     }
     this.phaseObjects = [];
 
-    // The element roster runs to the bottom edge; the footer would show through it.
-    const elementPhase = this.selectionPhase !== 'difficulty' && this.selectionPhase !== 'mapSelect';
-    for (const t of this.footerTexts) t.setVisible(!elementPhase);
+    this.controls.setVisible(!this.isInvasion && !this.isBoss && !this.bounty && (this.selectionPhase === 'difficulty' || this.selectionPhase === 'encounterSetup'));
 
     if (this.selectionPhase === 'difficulty' && this.isInvasion) {
       const playerEl = findElementDef(this.playerChoice ?? '');
@@ -234,6 +222,12 @@ export class MenuScene extends Phaser.Scene {
       this.renderDifficultyPhase(width, height, cx);
     } else if (this.selectionPhase === 'mapSelect') {
       this.renderMapSelectPhase(width, height, cx);
+    } else if (this.selectionPhase === 'encounterChoice') {
+      this.renderEncounterChoicePhase(width, height, cx);
+    } else if (this.selectionPhase === 'encounterSetup') {
+      this.renderEncounterSetupPhase(cx);
+    } else if (this.selectionPhase === 'questBounty') {
+      this.renderQuestBountyPhase(width, cx);
     } else {
       this.renderElementPhase(width, height, cx);
     }
@@ -248,109 +242,49 @@ export class MenuScene extends Phaser.Scene {
       : this.selectionPhase === 'teamEnemy' ? this.teamEnemy
       : null;
 
-    // Mid-run the door is a tag-in, not a start: say which it is, and how many
-    // switches are left, before the player commits the next element.
-    const tagsLeft = this.bossTag?.pledgesLeft ?? 0;
-    const tagPips = this.bossTag
-      ? `${'●'.repeat(tagsLeft)}${'○'.repeat(this.bossTag.usedElements.length)}`
-      : '';
-    const stabiliseRecipe = this.stabilize ? getUnstableRecipe(this.stabilize.result) : null;
-    const subtitle = this.stabilize
-      ? `⚗ ${(stabiliseRecipe?.resultName ?? this.stabilize.result).toUpperCase()} — YOUR BENCH  ${this.teamPlayer.length}/${TAG_TEAM_SIZE}`
-      : bench
-      ? `${secret?.icon ?? '🔁'} ${this.selectionPhase === 'teamPlayer' ? 'YOUR BENCH' : 'THEIR SIDE'}  —  ${bench.length}/${TAG_TEAM_SIZE} CHOSEN`
-      : this.selectionPhase === 'duoEnemy'
-        ? `${secret?.icon ?? '⚔️'} DUO — choose the second enemy element`
-      : isPlayerPhase
-      ? this.isInvasion ? 'INVASION — pick your element'
-        : this.bossTag && this.bossTag.usedElements.length > 0
-          ? `⟳ TAG IN  ${tagPips}  — he kept every wound`
-        : this.isBoss ? '👑 THE DISGRACED KING — pick your element'
-        : this.bounty ? `${this.bounty.emoji} ${this.bounty.name.toUpperCase()} CONTRACT — pick your element`
-        : 'Choose your element'
-      : 'Choose enemy element';
-    const subtitleObj = addSectionLabel(this, {
-      x: cx, y: 152, text: subtitle.toUpperCase(),
-      accent: isPlayerPhase ? C.verdant : C.blood, width: 560,
-    });
-    this.phaseObjects.push(subtitleObj);
+    const nameOf = (id: string): string => findElementDef(id)?.name ?? id;
+    // Mid-run the door is a tag-in, not a start: say so, and how many switches are left.
+    const tagIn = !!this.bossTag && this.bossTag.usedElements.length > 0;
+    const picked = bench?.length ? `: ${bench.map(nameOf).join(', ')}` : '';
+    const [title, sub] = this.stabilize
+      ? ['STABILISATION', `${getUnstableRecipe(this.stabilize.result)?.resultName ?? this.stabilize.result}. Your bench ${this.teamPlayer.length}/${TAG_TEAM_SIZE}${picked}. Against ${this.teamEnemy.map(nameOf).join(', ')}, on Expert.`]
+      : bench ? [this.selectionPhase === 'teamPlayer' ? 'YOUR BENCH' : 'THEIR SIDE', `${secret?.name ?? 'TAG TEAM'}  ${bench.length}/${TAG_TEAM_SIZE}${picked}`]
+      : this.selectionPhase === 'duoEnemy' ? ['SECOND FOE', `Already facing ${nameOf(this.enemyChoice ?? '')}.`]
+      : !isPlayerPhase ? ['CHOOSE YOUR FOE', '']
+      : tagIn ? ['TAG IN', `${this.bossTag!.pledgesLeft ?? 0} switches left. He kept every wound.`]
+      : this.isInvasion ? ['INVASION', 'Choose your element']
+      : this.isBoss ? [this.isBossHard ? 'THE DOOR BEHIND THE DOOR' : 'THE SEALED DOOR', 'Choose your element']
+      : this.bounty ? ['BOUNTY CONTRACT', `${this.bounty.name}. Choose your element.`]
+      : ['CHOOSE YOUR ELEMENT', ''];
+    this.header.set(title, sub, isPlayerPhase ? this.sceneAccent : 0xd11f38);
 
-    // The bench so far, so a three-element choice can be made as a set.
-    if (bench) {
-      const slots = Array.from({ length: TAG_TEAM_SIZE }, (_, i) => {
-        const el = bench[i] ? findElementDef(bench[i]) : null;
-        return el ? `${el.emoji} ${el.name.toUpperCase()}` : '◇ ——';
-      });
-      const benchLine = this.add.text(cx, 190, slots.join('    ·    '), {
-        fontSize: '14px', fontFamily: FONT_DISPLAY, color: T.gold, letterSpacing: 1.5,
-        backgroundColor: hex(C.void_), padding: { x: 10, y: 3 },
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-      this.phaseObjects.push(benchLine);
-    }
-
-    // Stabilisation: the far side is fixed, so name it rather than making the
-    // player remember which binder they picked at the forge.
-    if (this.stabilize) {
-      const foes = this.teamEnemy
-        .map((id) => { const d = findElementDef(id); return d ? `${d.emoji} ${d.name.toUpperCase()}` : id; })
-        .join('    ·    ');
-      const foeLine = this.add.text(cx, 216, `FACING:  ${foes}    ·    EXPERT`, {
-        fontSize: '12px', fontFamily: FONT_DISPLAY,
-        color: hex(mix(C.blood, 0xffffff, 0.5)), letterSpacing: 1.5,
-        backgroundColor: hex(C.void_), padding: { x: 10, y: 3 },
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-      this.phaseObjects.push(foeLine);
-    }
-
-    // Duo: remind them who is already on the far side of the arena.
-    if (this.selectionPhase === 'duoEnemy' && this.enemyChoice) {
-      const first = findElementDef(this.enemyChoice);
-      if (first) {
-        const line = this.add.text(cx, 190, `ALREADY FACING:  ${first.emoji} ${first.name.toUpperCase()}`, {
-          fontSize: '14px', fontFamily: FONT_DISPLAY, color: hex(mix(C.blood, 0xffffff, 0.5)), letterSpacing: 1.5,
-          backgroundColor: hex(C.void_), padding: { x: 10, y: 3 },
-        }).setOrigin(0.5).setDepth(DEPTH.content);
-        this.phaseObjects.push(line);
-      }
-    }
-
-    if (this.selectionPhase === 'enemy' && this.playerChoice) {
-      const chosen = findElementDef(this.playerChoice);
-      if (chosen) {
-        // Reminder of the pick you already locked in, framed as a duel card.
-        const g = this.add.graphics().setDepth(DEPTH.content - 1);
-        fillDiamond(g, cx - 96, 190, 4, C.verdant, 0.7);
-        fillDiamond(g, cx + 96, 190, 4, C.blood, 0.7);
-        g.lineStyle(1, C.line, 0.6);
-        g.beginPath(); g.moveTo(cx - 90, 190); g.lineTo(cx + 90, 190); g.strokePath();
-
-        const indicator = this.add.text(cx, 190, `  ${chosen.emoji} ${chosen.name.toUpperCase()}   VS   ?  `, {
-          fontSize: '14px', fontFamily: FONT_DISPLAY, color: T.gold, letterSpacing: 1.5,
-          backgroundColor: hex(C.void_), padding: { x: 10, y: 3 },
-        }).setOrigin(0.5).setDepth(DEPTH.content);
-        this.phaseObjects.push(g, indicator);
-      }
-    }
+    // Whoever already stands in the far corner of the match-up.
+    const other = !isPlayerPhase ? { elementId: this.playerChoice }
+      : this.isInvasion || this.isBoss ? null
+      : this.bounty ? { elementId: this.bounty.elementId, tag: 'WANTED' }
+      : this.stabilize ? { elementId: this.teamEnemy[0] ?? null }
+      : { elementId: this.selectionPhase === 'teamPlayer' ? this.enemyChoice : null };
 
     this.phaseObjects.push(...renderElementGrid(this, {
-      y: this.scale.height / 2 + 52,
       page: this.elemPage,
+      accent: isPlayerPhase ? this.sceneAccent : 0xd11f38,
+      side: isPlayerPhase ? 'player' : 'enemy',
+      other,
       panels: this.panels,
       onPageChange: (pg) => { this.elemPage = pg; this.renderPhase(width, height, cx); },
       onSelect: (id) => this.handleElementClick(id, width, height, cx),
       // Tag team: an element fights the King at most once per run. Burned ones
       // stay on the board, greyed, so the roster you have left is legible.
       lockedLabel: (el) => {
-        if (isPlayerPhase && this.bossTag?.usedElements.includes(el.id) === true) return '⟳ ALREADY FOUGHT';
+        if (isPlayerPhase && this.bossTag?.usedElements.includes(el.id) === true) return 'ALREADY FOUGHT';
         // A Tag Team side fields three *different* elements — one body cannot tag itself in.
-        if (bench?.includes(el.id)) return '✔ ON THE BENCH';
+        if (bench?.includes(el.id)) return 'ON THE BENCH';
         // Duo's two foes must be different, or "pick a second element" means nothing.
-        if (this.selectionPhase === 'duoEnemy' && el.id === this.enemyChoice) return '✔ ALREADY FACING';
+        if (this.selectionPhase === 'duoEnemy' && el.id === this.enemyChoice) return 'ALREADY FACING';
         return null;
       },
       // You load out the element you are about to play, not the one you are fighting.
       showCustomize: isPlayerPhase,
-      showPerkDictionary: isPlayerPhase,
     }));
 
   }
@@ -368,26 +302,31 @@ export class MenuScene extends Phaser.Scene {
     const hard = this.isBossHard;
     const b = this.bounty;
     const accent = hard ? C.blood : boss ? C.corrupt : C.gold;
+    this.header.set(hard ? 'THE DOOR BEHIND THE DOOR' : boss ? 'THE SEALED DOOR' : 'BOUNTY CONTRACT',
+      hard ? 'Four phases. No heals. Three elements, two tags.' : boss ? 'Two phases. Three elements, two tags.' : 'Complete the contract to claim its Divine Nuclei.');
 
-    const heading = this.add.text(cx, 158,
-      hard ? 'THE DEVOURER OF KINGS' : boss ? 'THE DISGRACED KING' : 'CONTRACT', {
-      fontSize: boss ? '30px' : '28px', fontFamily: FONT_DISPLAY,
-      color: hex(mix(accent, 0xffffff, 0.5)),
-      stroke: hex(mix(accent, 0x000000, 0.78)), strokeThickness: 5, letterSpacing: 6,
-    }).setOrigin(0.5).setDepth(DEPTH.content);
+    // Your fighter down the left; everything else is centred on what is left of the screen.
+    cx = 652;
+    if (playerEl) {
+      const box = leanSpan(-80, 320, 74, height + 6);
+      this.phaseObjects.push(addPosterPanel(this, {
+        ...box, color: playerEl.color, label: playerEl.name.toUpperCase(), size: 44, from: 'left', textAt: { x: 24 - box.x, y: box.h / 2 - 54, ox: 0 }, textW: 240,
+        fighters: [{ id: playerEl.id, mastered: PlayerData.isMasteryEnabled(playerEl.id), scale: 3.9, dx: 36, dy: -40, look: 'right' }],
+      }).container);
+    }
+    const heading = posterText(this, cx, 148, hard ? 'THE DEVOURER OF KINGS' : boss ? 'THE DISGRACED KING' : 'CONTRACT', { size: 42, max: 560, color: hex(mix(accent, 0xffffff, 0.5)) });
     this.phaseObjects.push(heading);
 
     if (playerEl) {
       const masteryOn = PlayerData.isMasteryEnabled(playerEl.id);
-      const perkId = PlayerData.getEquippedPerk(playerEl.id);
-      const perkBadge = perkLoadoutBadge(perkId);
+      const focusBadge = focusLabel(PlayerData.getEquippedFocus(playerEl.id));
       // Restates the loadout that is actually going into the fight, so the
-      // mastery/perk toggles a step back are visibly in effect.
-      const bits = [`${playerEl.emoji}  ${playerEl.name.toUpperCase()}`];
-      if (masteryOn) bits.push('★ MASTERY ON');
-      if (perkBadge) bits.push(perkBadge.toUpperCase());
+      // mastery/focus toggles a step back are visibly in effect.
+      const bits = [playerEl.name.toUpperCase()];
+      if (masteryOn) bits.push('MASTERY ON');
+      if (focusBadge) bits.push(`${focusBadge.toUpperCase()} FOCUS`);
       const indicator = this.add.text(cx, 206, bits.join('   ·   '), {
-        fontSize: '14px', fontFamily: FONT_DISPLAY, color: T.gold, letterSpacing: 1.5,
+        fontSize: '15px', fontFamily: FONT_UI, fontStyle: 'bold', color: T.gold,
       }).setOrigin(0.5).setDepth(DEPTH.content);
       this.phaseObjects.push(indicator);
     }
@@ -432,7 +371,7 @@ export class MenuScene extends Phaser.Scene {
         'TAG TEAM  ·  three elements, two switches. Fall, and a fresh element',
         'takes the floor — he keeps the body and every wound you put in it.');
       const body = this.add.text(cx, bodyY + 44, lines.join('\n'), {
-        fontSize: '13px', fontFamily: FONT_UI, color: T.normal,
+        fontSize: '14px', fontFamily: FONT_UI, color: '#ffffff',
         align: 'center', lineSpacing: 8,
       }).setOrigin(0.5, 0).setDepth(DEPTH.content);
       this.phaseObjects.push(body);
@@ -447,15 +386,10 @@ export class MenuScene extends Phaser.Scene {
       }).setOrigin(0.5).setDepth(DEPTH.content);
       this.phaseObjects.push(target);
 
-      const mods = b.mutationIds.length === 0
-        ? '— no modifiers —'
-        : b.mutationIds.map((id) => {
-            const d = getMutationDef(id);
-            return d ? `${d.emoji} ${d.name.toUpperCase()}` : id;
-          }).join('     +     ');
+      const mods = b.mutationIds.length === 0 ? 'No modifiers' : mutationLabel(b.mutationIds, 3);
       const modText = this.add.text(cx, bodyY + 82, mods, {
         fontSize: '13px', fontFamily: FONT_DISPLAY,
-        color: b.mutationIds.length === 0 ? T.ghost : T.gold, letterSpacing: 1,
+        color: b.mutationIds.length === 0 ? T.normal : T.gold, letterSpacing: 1,
       }).setOrigin(0.5).setDepth(DEPTH.content);
       this.phaseObjects.push(modText);
 
@@ -467,11 +401,10 @@ export class MenuScene extends Phaser.Scene {
       this.phaseObjects.push(payout);
     }
 
-    const startBtn = addButton(this, {
-      x: cx, y: height - 74, w: 320, h: 56,
+    const startBtn = addPosterButton(this, {
+      x: cx - 20, y: height - 64, w: 480, h: 78, size: 34,
       label: hard ? 'GO DOWN' : boss ? 'OPEN THE DOOR' : 'ACCEPT CONTRACT',
-      icon: hard ? '🕳' : boss ? '🚪' : '⚔',
-      accent, variant: 'solid', fontSize: 19,
+      icon: boss ? 'door' : 'sword', color: mix(accent, 0x000000, 0.15),
       onClick: () => this.launchDisgracedFight(),
     });
     startBtn.pulse();
@@ -492,7 +425,7 @@ export class MenuScene extends Phaser.Scene {
         difficulty: 3,
         mode: 'boss',
         bossHard: this.isBossHard,
-        playerPerk: PlayerData.getEquippedPerk(elementId),
+        playerFocus: PlayerData.getEquippedFocus(elementId),
         // Carried across a tag-in; minted here on the way in through the door.
         tagTeam: this.bossTag ?? freshKingTagTeam(),
       });
@@ -502,105 +435,36 @@ export class MenuScene extends Phaser.Scene {
     const b = this.bounty;
     if (!b) return;
 
-    // A contract's modifiers count toward its shard payout the same way a
-    // hand-picked mutation loadout does — ArenaScene reads getTotalRewardMult()
-    // off this module-level set on a win. create() already cleared it.
-    for (const id of b.mutationIds) activeMutationIds.add(id);
-
     this.scene.start('ArenaScene', {
       elementId,
       enemyElementId: b.elementId,
       difficulty: b.difficulty,
       mutations: b.mutationIds,
-      playerPerk: PlayerData.getEquippedPerk(elementId),
+      playerFocus: PlayerData.getEquippedFocus(elementId),
       bounty: { key: b.key, reward: b.reward },
     });
   }
 
-  private renderInvasionStartPhase(width: number, height: number, cx: number, playerEl: ElementDef | undefined): void {
-    const subtitle = this.add.text(cx, 158, 'INVASION', {
-      fontSize: '30px', fontFamily: FONT_DISPLAY,
-      color: hex(mix(C.corrupt, 0xffffff, 0.5)),
-      stroke: hex(mix(C.corrupt, 0x000000, 0.78)), strokeThickness: 5, letterSpacing: 8,
-    }).setOrigin(0.5).setDepth(DEPTH.content);
-    this.phaseObjects.push(subtitle);
-
-    if (playerEl) {
-      const indicator = this.add.text(cx, 214, `${playerEl.emoji}  ${playerEl.name.toUpperCase()}   ·   HOLD THE LINE`, {
-        fontSize: '15px', fontFamily: FONT_DISPLAY, color: T.gold, letterSpacing: 2,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-      this.phaseObjects.push(indicator);
-    }
-
-    // Mutations don't apply in Invasion mode — no selector shown here.
-
-    // ── Difficulty selector ──────────────────────────────────────────
-    const diffHeaderY = 260;
-    const diffBtnY = 296;
-    const diffDescY = 336;
-
-    this.phaseObjects.push(addSectionLabel(this, {
-      x: cx, y: diffHeaderY, text: 'DIFFICULTY', accent: C.corrupt, width: 560,
+  private renderInvasionStartPhase(_width: number, height: number, cx: number, playerEl: ElementDef | undefined): void {
+    this.header.set('ESCAPE WHICH ISLE?', playerEl ? `Setting out as ${playerEl.name}` : '');
+    this.phaseObjects.push(...renderJourneyChart(this, {
+      cx, y: 82,
+      isle: this.invasionIsle, difficulty: this.invasionDifficultyId, party: this.invasionParty,
+      onIsle: (v) => { this.invasionIsle = v; },
+      onDifficulty: (v) => { this.invasionDifficultyId = v; },
+      onParty: (v) => { this.invasionParty = v; },
     }));
-
-    const descText = this.add.text(cx, diffDescY, '', {
-      fontSize: '12px', fontFamily: FONT_UI, color: T.normal,
-      wordWrap: { width: 420 }, align: 'center', lineSpacing: 4,
-    }).setOrigin(0.5).setDepth(DEPTH.content);
-    this.phaseObjects.push(descText);
-
-    const btnW = 152, btnH = 44, gap = 12;
-    const totalW = INVASION_DIFFICULTIES.length * btnW + (INVASION_DIFFICULTIES.length - 1) * gap;
-    const startX = cx - totalW / 2 + btnW / 2;
-
-    // Selection is repaint-driven: each tile keeps a paint hook, and choosing
-    // one re-lights every tile so exactly one reads as active.
-    const tiles: Array<{ id: InvasionDifficultyId; paint: (s: 'idle' | 'hover' | 'active') => void; lbl: Phaser.GameObjects.Text; color: number }> = [];
-    const updateSelection = () => {
-      for (const t of tiles) {
-        const selected = t.id === this.invasionDifficultyId;
-        t.paint(selected ? 'active' : 'idle');
-        t.lbl.setColor(selected ? '#ffffff' : hex(mix(t.color, 0xffffff, 0.4)));
-      }
-      descText.setText(INVASION_DIFFICULTIES.find((d) => d.id === this.invasionDifficultyId)!.description);
-    };
-
-    INVASION_DIFFICULTIES.forEach((def, i) => {
-      const bx = startX + i * (btnW + gap);
-      const plate = addCardPlate(this, {
-        x: bx, y: diffBtnY, w: btnW, h: btnH, accent: def.color, cut: 10,
-      });
-      const lbl = this.add.text(bx, diffBtnY, def.label.toUpperCase(), {
-        fontSize: '13px', fontFamily: FONT_DISPLAY, color: T.dim, letterSpacing: 1.5,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-
-      const hit = this.add.rectangle(bx, diffBtnY, btnW, btnH, 0xffffff, 0)
-        .setDepth(DEPTH.content + 1)
-        .setInteractive({ useHandCursor: true });
-      hit.on('pointerover', () => { if (def.id !== this.invasionDifficultyId) plate.paint('hover'); });
-      hit.on('pointerout', () => { if (def.id !== this.invasionDifficultyId) plate.paint('idle'); });
-      hit.on('pointerdown', () => { this.invasionDifficultyId = def.id; updateSelection(); });
-
-      tiles.push({ id: def.id, paint: plate.paint, lbl, color: def.color });
-      this.phaseObjects.push(plate.g, lbl, hit);
-    });
-    updateSelection();
-
-    this.renderInvasionMapRows(cx);
-
-    // START button
-    const startBtn = addButton(this, {
-      x: cx, y: height - 74, w: 300, h: 56,
-      label: 'START INVASION', icon: '⚔',
-      accent: C.corrupt, variant: 'solid', fontSize: 19,
+    const startBtn = addPosterButton(this, {
+      x: cx, y: height - 40, w: 340, h: 56, label: 'SET OUT', color: C.corrupt, icon: 'sword',
       onClick: () => {
         this.scene.start('ArenaScene', {
           elementId: this.playerChoice,
           mode: 'invasion',
           invasionDifficulty: this.invasionDifficultyId,
-          invasionMap: this.invasionMap,
+          invasionMap: 'journey',
+          invasionIsle: this.invasionIsle,
           invasionParty: this.invasionParty,
-          playerPerk: PlayerData.getEquippedPerk(this.playerChoice ?? ''),
+          playerFocus: PlayerData.getEquippedFocus(this.playerChoice ?? ''),
         });
       },
     });
@@ -608,207 +472,154 @@ export class MenuScene extends Phaser.Scene {
     this.phaseObjects.push(startBtn.container);
   }
 
-  /**
-   * MAP (City / Mansion) and PARTY (2–4, City only) rows under the difficulty
-   * tiles. Same repaint-driven tiles as the difficulty row: picking one re-lights
-   * the whole row so exactly one reads as active.
-   */
-  private renderInvasionMapRows(cx: number): void {
-    const row = <V extends string | number>(
-      y: number, label: string, accent: number,
-      options: Array<{ value: V; text: string }>,
-      get: () => V, set: (v: V) => void,
-    ): { refresh: () => void; objects: Phaser.GameObjects.GameObject[] } => {
-      const objects: Phaser.GameObjects.GameObject[] = [];
-      objects.push(addSectionLabel(this, { x: cx, y, text: label, accent, width: 420 }));
-      const bw = options.length > 2 ? 92 : 152, bh = 36, gap = 12;
-      const total = options.length * bw + (options.length - 1) * gap;
-      const tiles: Array<{ value: V; paint: (s: 'idle' | 'hover' | 'active') => void; lbl: Phaser.GameObjects.Text }> = [];
-      const refresh = (): void => {
-        for (const t of tiles) {
-          const on = t.value === get();
-          t.paint(on ? 'active' : 'idle');
-          t.lbl.setColor(on ? '#ffffff' : T.dim);
-        }
-      };
-      options.forEach((opt, i) => {
-        const bx = cx - total / 2 + bw / 2 + i * (bw + gap);
-        const by = y + 34;
-        const plate = addCardPlate(this, { x: bx, y: by, w: bw, h: bh, accent, cut: 8 });
-        const lbl = this.add.text(bx, by, opt.text, {
-          fontSize: '12px', fontFamily: FONT_DISPLAY, color: T.dim, letterSpacing: 1.2,
-        }).setOrigin(0.5).setDepth(DEPTH.content);
-        const hit = this.add.rectangle(bx, by, bw, bh, 0xffffff, 0)
-          .setDepth(DEPTH.content + 1).setInteractive({ useHandCursor: true });
-        hit.on('pointerover', () => { if (opt.value !== get()) plate.paint('hover'); });
-        hit.on('pointerout', () => { if (opt.value !== get()) plate.paint('idle'); });
-        hit.on('pointerdown', () => { set(opt.value); refresh(); });
-        tiles.push({ value: opt.value, paint: plate.paint, lbl });
-        objects.push(plate.g, lbl, hit);
-      });
-      refresh();
-      return { refresh, objects };
-    };
+  // ── FIGHT or CUSTOM ─────────────────────────────────────────────────
 
-    const party = row<number>(450, 'PARTY  ·  BOTS FILL THE EMPTY SLOTS', C.arcane,
-      [2, 3, 4].map((n) => ({ value: n, text: `${n} DEFENDERS` })),
-      () => this.invasionParty, (v) => { this.invasionParty = v; });
-    const setPartyEnabled = (on: boolean): void => {
-      for (const o of party.objects) {
-        (o as unknown as Phaser.GameObjects.Components.Alpha).setAlpha?.(on ? 1 : 0.3);
-        if (o instanceof Phaser.GameObjects.Rectangle) {
-          if (on) o.setInteractive({ useHandCursor: true }); else o.disableInteractive();
-        }
-      }
+  private youSub(): string { return `You are ${findElementDef(this.playerChoice ?? '')?.name ?? '?'}`; }
+
+  /** The fork in a plain duel: meet someone at random, or set the whole fight up by hand. */
+  private renderEncounterChoicePhase(width: number, height: number, cx: number): void {
+    this.header.set('HOW WILL YOU FIGHT?', this.youSub(), 0xe8213c);
+    const go = (phase: 'encounterSetup' | 'questBounty' | 'enemy') => (): void => { this.selectionPhase = phase; this.elemPage = 0; this.renderPhase(width, height, cx); };
+    const you = this.playerChoice ?? 'fire', wanted = openBounties().length;
+    const fight = leanSpan(-60, 497, 74, 498), bounty = leanSpan(-60, 497, 504, height + 6), custom = leanSpan(503, width + 60, 74, height + 6);
+    this.phaseObjects.push(
+      addPosterPanel(this, {
+        ...fight, color: 0xe8213c, label: 'FIGHT', sub: 'Pick a difficulty and a mutation level, and meet a random foe.', size: 72, from: 'left',
+        textAt: { x: 26 - fight.x, y: fight.h / 2 - 96, ox: 0 }, textW: 390,
+        fighters: [{ id: you, mastered: PlayerData.isMasteryEnabled(you), scale: 4.1, dx: -10, dy: -58, look: 'right' }], onClick: go('encounterSetup'),
+      }).container,
+      // Under FIGHT: whoever the quest givers have put a price on.
+      addPosterPanel(this, {
+        ...bounty, color: 0xe0702a, label: 'BOUNTY', size: 44, from: 'left', delay: 70, muted: !wanted, icon: 'target', iconSize: 36, iconAt: { x: 350 - bounty.x, y: 0 },
+        sub: wanted ? `${wanted} quest target${wanted === 1 ? '' : 's'} waiting` : 'No targets. The Quest Board hands them out.',
+        textAt: { x: 26 - bounty.x, y: -8, ox: 0 }, textW: 260, onClick: go('questBounty'),
+      }).container,
+      addPosterPanel(this, {
+        ...custom, color: 0x7a3fe0, label: 'CUSTOM', sub: 'Choose who you face, how hard they fight and how they have mutated.', size: 60, from: 'right', delay: 40,
+        textAt: { x: 480 - custom.x, y: custom.h / 2 - 98, ox: 0 }, textW: 400, icon: 'gear', iconSize: 104, iconAt: { x: 0, y: -70 }, onClick: go('enemy'),
+      }).container,
+    );
+  }
+
+  /** BOUNTY: the posters. One for every target on an accepted quest. */
+  private renderQuestBountyPhase(width: number, cx: number): void {
+    this.header.set('WANTED', this.youSub(), 0xe0702a);
+    this.phaseObjects.push(...drawBountyPosters(this, openBounties(), this.playerChoice ?? '', { cx, cy: 354, width: width - 60 }, (b) => {
+      const fight = bountyFight(b, this.playerChoice!);
+      this.scene.start('EncounterScene', { playerElement: this.playerChoice, difficulty: fight.foe.difficulty, mutationLevel: b.level, fight });
+    }));
+  }
+
+  /** The difficulty dial, with the picked one's numbers in its hub. Shared by both ways of setting up a duel. */
+  private difficultyDial(x: number, y: number, r: number, onPick: () => void): ReturnType<typeof addDial> {
+    const inner = r * 0.49, hp = posterText(this, x, y - 34, '', { size: 30 }), name = posterText(this, x, y - 8, '', { size: 16, stroke: 3 });
+    const about = this.add.text(x, y + 10, '', { fontSize: '14px', fontFamily: FONT_UI, fontStyle: 'bold', color: '#ffffff', align: 'center', wordWrap: { width: inner * 1.5 } }).setOrigin(0.5, 0).setDepth(DEPTH.content);
+    const tell = (): void => {
+      const i = encounterSetup.difficulty - 1, d = DIFFICULTY_PRESETS[i];
+      hp.setText(`${d.hp} HP`); name.setText(d.label.toUpperCase()).setColor(hex(mix(DIFF_COLORS[i], 0xffffff, 0.4))); about.setText(DIFF_DESCRIPTIONS[i]);
     };
-    const map = row<'city' | 'mansion'>(370, 'MAP', C.ember,
-      [{ value: 'city', text: '🏙️ THE CITY' }, { value: 'mansion', text: '🏚️ THE MANSION' }],
-      () => this.invasionMap, (v) => { this.invasionMap = v; setPartyEnabled(v === 'city'); });
-    setPartyEnabled(this.invasionMap === 'city');
-    this.phaseObjects.push(...map.objects, ...party.objects);
+    const dial = addDial(this, {
+      x, y, r, inner, value: encounterSetup.difficulty - 1,
+      stops: DIFFICULTY_PRESETS.map((d, i) => ({ label: d.label, color: DIFF_COLORS[i] })),
+      onPick: (i) => { encounterSetup.difficulty = DIFFICULTY_PRESETS[i].level; tell(); onPick(); },
+    });
+    tell();
+    this.phaseObjects.push(...dial.objects, hp, name, about);
+    return dial;
+  }
+
+  /** You and your foe (or a question mark) in the top right, with VS between. */
+  private matchup(foeId: string | null, y0: number, y1: number): void {
+    const card = (id: string | null, x0: number, x1: number, foe: boolean): void => {
+      const el = findElementDef(id ?? ''), mastered = !!id && !foe && PlayerData.isMasteryEnabled(id);
+      this.phaseObjects.push(...addFighterCard(this, {
+        ...leanSpan(x0, x1, y0, y1), elementId: el?.id ?? null, color: el?.color ?? 0x7f1d2d, name: el?.name ?? '???', tag: foe ? 'FOE' : 'YOU',
+        look: foe ? 'left' : 'right', mastered, scale: (y1 - y0) / 80, skinId: foe ? null : undefined,
+      }).objects);
+    };
+    card(this.playerChoice, 470, 704, false);
+    card(foeId, 708, 1000, true);
+    this.phaseObjects.push(addVsMark(this, 706 + (320 - (y0 + y1) / 2) * 0.17, (y0 + y1) / 2, 40, DEPTH.content + 3, 60));
+  }
+
+  /** FIGHT's one screen: how hard, how mutated, and what a foe like that can be carrying. */
+  private renderEncounterSetupPhase(cx: number): void {
+    void cx;
+    this.header.set('SET THE FIGHT', this.youSub(), 0xe8213c);
+    this.difficultyDial(236, 404, 214, () => refresh());
+    this.matchup(null, 78, 226);
+
+    const mid = 706, wellW = 452;
+    this.phaseObjects.push(addWell(this, mid, 292, wellW, 104, C.verdant), posterText(this, mid, 262, 'MUTATION LEVEL', { size: 18 }));
+    this.phaseObjects.push(...addSlider(this, {
+      x: mid - 16, y: 304, w: 330, value: encounterSetup.level / MAX_ENCOUNTER_LEVEL, accent: C.verdant,
+      steps: MAX_ENCOUNTER_LEVEL, ticks: 6, format: (v) => `${Math.round(v * MAX_ENCOUNTER_LEVEL)}`,
+      onChange: (v) => { encounterSetup.level = Math.round(v * MAX_ENCOUNTER_LEVEL); refresh(); },
+    }).objects);
+
+    this.phaseObjects.push(addWell(this, mid, 428, wellW, 148, C.steel));
+    const facts = ['UPGRADES', 'CHARMS', 'MASTERED', 'WIN'].map((label, i) => {
+      const x = mid - wellW / 4 + (i % 2) * (wellW / 2), y = 392 + Math.floor(i / 2) * 70;
+      const value = posterText(this, x, y + 8, '', { size: 21, color: i === 3 ? T.gold : '#ffffff' });
+      this.phaseObjects.push(value, this.add.text(x, y - 16, label, { fontSize: '12px', fontFamily: FONT_UI, fontStyle: 'bold', color: T.normal, letterSpacing: 1 }).setOrigin(0.5).setDepth(DEPTH.content));
+      return value;
+    });
+    const span = ([lo, hi]: readonly [number, number]): string => (lo === hi ? `${lo}` : `${lo}–${hi}`);
+    const refresh = (): void => {
+      const { difficulty, level } = encounterSetup, tier = ENCOUNTER_TIERS[difficulty - 1];
+      [
+        tier.upgrades[0] >= 5 ? 'All' : span(tier.upgrades),
+        tier.charms[0] >= 9 ? 'Full crest' : span(tier.charms),
+        tier.mastery === 0 ? 'Never' : tier.mastery >= 1 ? 'If it can be' : tier.mastery < 0.3 ? 'Rarely' : 'Often',
+        // 7% a level, as `mutationRewardMult` pays; capstones add to it.
+        `${Math.round(SHARD_REWARDS[difficulty - 1] * (1 + 0.07 * level))}${level ? '+' : ''} shards`,
+      ].forEach((v, i) => facts[i].setText(v));
+    };
+    refresh();
+
+    this.phaseObjects.push(addPosterButton(this, {
+      x: mid, y: 558, w: 440, h: 76, label: 'FIND A FOE', icon: 'sword', color: 0xe8213c, size: 34,
+      onClick: () => this.scene.start('EncounterScene', { playerElement: this.playerChoice, difficulty: encounterSetup.difficulty, mutationLevel: encounterSetup.level }),
+    }).pulse().container);
   }
 
   private renderDifficultyPhase(width: number, height: number, cx: number): void {
-    const playerEl = findElementDef(this.playerChoice ?? '');
-    const enemyEl  = findElementDef(this.enemyChoice ?? '');
+    this.header.set('CUSTOM FIGHT', `${findElementDef(this.playerChoice ?? '')?.name ?? '?'} against ${findElementDef(this.enemyChoice ?? '')?.name ?? '?'}`, 0x7a3fe0);
+    // Plates that have come off are a permanent second set of buttons, under the dial.
+    const revealed = SECRET_MODES.filter((m) => PlayerData.isSecretModeUnlocked(m.id)), hasRow = revealed.length > 0;
+    const dialY = hasRow ? 306 : 380, dialR = hasRow ? 200 : 212;
+    const dial = this.difficultyDial(236, dialY, dialR, () => this.refreshRewardsPanel());
+    // The four screws on each plate are drawn from the very first visit, whether or not the
+    // player owns anything that could turn them. They are the hint.
+    DIFFICULTY_PRESETS.forEach((_d, i) => this.renderPlateScrews(i, dial.corners(i, 11), DIFF_COLORS[i], width, height, cx));
+    if (hasRow) this.renderSecretRow(revealed, width, height, cx);
 
-    // A plate that has come off is a permanent second row, so the whole screen
-    // is laid out around whether there is one — everything above it tightens up
-    // and the difficulty plates lose a few pixels of height to make the room.
-    const revealed = SECRET_MODES.filter((m) => PlayerData.isSecretModeUnlocked(m.id));
-    const hasRow    = revealed.length > 0;
-    const headingY  = hasRow ? 146 : 152;
-    const bannerY   = hasRow ? 178 : 186;
-    const diffBtnY  = hasRow ? 214 : 228;
-    const btnH      = hasRow ? 52 : 60;
-    const descY     = hasRow ? 252 : 292;
-    const secretLabelY = 274;
-    const secretRowY   = 304;
-    const mutTitleY = hasRow ? 340 : 327;
-    this.mutPanelTop = mutTitleY;
-
-    this.phaseObjects.push(addSectionLabel(this, {
-      x: cx, y: headingY, text: 'CHOOSE DIFFICULTY', accent: C.gold, width: 560,
-    }));
-
-    if (playerEl && enemyEl) {
-      // The matchup banner: your element, a struck VS, then the opponent.
-      const g = this.add.graphics().setDepth(DEPTH.content - 1);
-      g.lineStyle(1, C.line, 0.7);
-      g.beginPath(); g.moveTo(cx - 220, bannerY); g.lineTo(cx - 26, bannerY); g.strokePath();
-      g.beginPath(); g.moveTo(cx + 26, bannerY); g.lineTo(cx + 220, bannerY); g.strokePath();
-      fillDiamond(g, cx - 220, bannerY, 3, C.verdant, 0.7);
-      fillDiamond(g, cx + 220, bannerY, 3, C.blood, 0.7);
-
-      const you = this.add.text(cx - 34, bannerY, `${playerEl.emoji}  ${playerEl.name.toUpperCase()}`, {
-        fontSize: '15px', fontFamily: FONT_DISPLAY, color: T.bright, letterSpacing: 1,
-        backgroundColor: hex(C.void_), padding: { x: 8, y: 3 },
-      }).setOrigin(1, 0.5).setDepth(DEPTH.content);
-
-      const vs = this.add.text(cx, bannerY, 'VS', {
-        fontSize: '13px', fontFamily: FONT_DISPLAY, color: T.gold, letterSpacing: 2,
-        backgroundColor: hex(C.void_), padding: { x: 6, y: 3 },
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-
-      const foe = this.add.text(cx + 34, bannerY, `${enemyEl.emoji}  ${enemyEl.name.toUpperCase()}`, {
-        fontSize: '15px', fontFamily: FONT_DISPLAY, color: T.bright, letterSpacing: 1,
-        backgroundColor: hex(C.void_), padding: { x: 8, y: 3 },
-      }).setOrigin(0, 0.5).setDepth(DEPTH.content);
-
-      this.phaseObjects.push(g, you, vs, foe);
-    }
-
-    const btnW = 148;
-    const btnGap = 10;
-    const totalW = DIFFICULTY_PRESETS.length * btnW + (DIFFICULTY_PRESETS.length - 1) * btnGap;
-    const startX = cx - totalW / 2;
-
-    const descText = this.add.text(cx, descY, '', {
-      fontSize: '12px', fontFamily: FONT_UI, color: T.normal, align: 'center',
-    }).setOrigin(0.5).setDepth(DEPTH.content);
-    this.phaseObjects.push(descText);
-
-    // HP and the shard payout are already printed on the plate — these say only
-    // what the plate cannot.
-    const DIFF_DESCRIPTIONS = [
-      'Misses often  ·  rarely casts',
-      'Some misses  ·  some casts',
-      'Accurate  ·  full kit  ·  dodges',
-      'Very accurate  ·  dodges actively',
-      'Perfect aim  ·  fastest  ·  never stops dodging',
-    ];
-
-    DIFFICULTY_PRESETS.forEach((diff, i) => {
-      const bx = startX + i * (btnW + btnGap) + btnW / 2;
-      const color = DIFF_COLORS[i];
-      const plate = addCardPlate(this, {
-        x: bx, y: diffBtnY, w: btnW, h: btnH, accent: color, cut: 12,
-      });
-
-      // Threat pips — one lit diamond per difficulty level.
-      const pips = this.add.graphics().setDepth(DEPTH.content);
-      for (let k = 0; k < DIFFICULTY_PRESETS.length; k++) {
-        fillDiamond(pips, bx - 22 + k * 11, diffBtnY - btnH / 2 + 9, k <= i ? 3 : 2,
-          k <= i ? mix(color, 0xffffff, 0.45) : C.line, k <= i ? 1 : 0.6);
-      }
-
-      const labelText = this.add.text(bx, diffBtnY + 1, diff.label.toUpperCase(), {
-        fontSize: '13px', fontFamily: FONT_DISPLAY, color: T.bright, letterSpacing: 1.5,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-
-      const hpText = this.add.text(bx, diffBtnY + 19, `${diff.hp} HP   💎+${SHARD_REWARDS[i]}`, {
-        fontSize: '10px', fontFamily: FONT_DISPLAY,
-        color: hex(mix(color, 0xffffff, 0.5)), letterSpacing: 0.5,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-
-      const btn = this.add.rectangle(bx, diffBtnY, btnW, btnH, 0xffffff, 0)
-        .setDepth(DEPTH.content + 1)
-        .setInteractive({ useHandCursor: true });
-      btn
-        .on('pointerover', () => {
-          plate.paint('hover'); descText.setText(DIFF_DESCRIPTIONS[i]);
-          this.hoveredDifficulty = diff.level;
-          this.refreshRewardsPanel(width);
-        })
-        .on('pointerout',  () => { plate.paint('idle'); descText.setText(''); })
-        .on('pointerdown', () => {
-          const npcPool = getPerksForElement(this.enemyChoice ?? '');
-          const npcPerk: string | null = (diff.level >= 4 && npcPool.length > 0)
-            ? npcPool[Math.floor(Math.random() * npcPool.length)].id
-            : null;
-          this.scene.start('ArenaScene', {
-            elementId: this.playerChoice,
-            enemyElementId: this.enemyChoice,
-            difficulty: diff.level,
-            mutations: [...activeMutationIds],
-            starredMutations: [...starredMutationIds],
-            playerPerk: PlayerData.getEquippedPerk(this.playerChoice ?? ''),
-            npcPerk,
-            // Hard+ bots fight upgraded; Nightmare bots fight mastered. Computed here
-            // rather than in ArenaScene so only plain 1v1 launches carry a loadout.
-            npcLoadout: buildNpcLoadout(this.enemyChoice ?? '', diff.level),
-          });
+    this.phaseObjects.push(addPosterButton(this, {
+      x: 236, y: hasRow ? 582 : 510, w: 420, h: hasRow ? 64 : 84, label: 'START FIGHT', icon: 'sword', color: 0xe8213c, size: 30,
+      onClick: () => {
+        const { difficulty } = encounterSetup;
+        this.scene.start('ArenaScene', {
+          elementId: this.playerChoice,
+          enemyElementId: this.enemyChoice,
+          difficulty,
+          mutations: [...chosenMutations],
+          playerFocus: PlayerData.getEquippedFocus(this.playerChoice ?? ''),
+          npcFocus: rollNpcFocus(this.enemyChoice ?? '', difficulty),
+          // Hard+ bots fight upgraded; Nightmare bots fight mastered. Computed here
+          // rather than in ArenaScene so only plain 1v1 launches carry a loadout.
+          npcLoadout: buildNpcLoadout(this.enemyChoice ?? '', difficulty),
         });
+      },
+    }).pulse().container);
 
-      this.phaseObjects.push(plate.g, pips, btn, labelText, hpText);
-
-      // ── The four screws ──────────────────────────────────────────
-      // Drawn on every plate from the very first visit, whether or not the
-      // player owns anything that could turn them. They are the hint.
-      this.renderPlateScrews(i, bx, diffBtnY, btnW, btnH, color, width, height, cx);
-    });
-
-    // ── Whatever has already come off the wall ────────────────────────
-    if (hasRow) this.renderSecretRow(revealed, cx, secretLabelY, secretRowY, width, height);
-
-    // ── New mutation panel (scrollable list + rewards sidebar) ────────
-    this.renderMutationPanel(width, height, cx, mutTitleY);
+    this.matchup(this.enemyChoice, 78, 206);
+    this.renderMutationPanel();
   }
 
   // ── Screws, plates, and what is under them ──────────────────────────
 
   /**
-   * The four corner screws on one difficulty plate.
+   * The four corner screws on one of the dial's plates.
    *
    * With no screwdriver they are decoration: still drawn, still shiny, entirely
    * inert. With one they come out a click at a time — persisted per corner, so
@@ -816,7 +627,7 @@ export class MenuScene extends Phaser.Scene {
    * lifts the plate off for good.
    */
   private renderPlateScrews(
-    index: number, bx: number, by: number, w: number, h: number, accent: number,
+    index: number, corners: { x: number; y: number }[], accent: number,
     width: number, height: number, cx: number,
   ): void {
     const mode = secretModeForDifficulty(index);
@@ -826,14 +637,6 @@ export class MenuScene extends Phaser.Scene {
     const done = PlayerData.isSecretModeUnlocked(mode.id);
     const removed = new Set(done ? [] : PlayerData.getRemovedScrews(mode.id));
     const hasTool = PlayerData.isScrewdriverFound();
-
-    const inset = 9;
-    const corners: Array<{ x: number; y: number }> = [
-      { x: bx - w / 2 + inset, y: by - h / 2 + inset },
-      { x: bx + w / 2 - inset, y: by - h / 2 + inset },
-      { x: bx + w / 2 - inset, y: by + h / 2 - inset },
-      { x: bx - w / 2 + inset, y: by + h / 2 - inset },
-    ];
 
     corners.forEach((pt, corner) => {
       const out = removed.has(corner);
@@ -963,29 +766,16 @@ export class MenuScene extends Phaser.Scene {
    * launches straight into a fight or steps sideways into the extra picks it
    * needs (a second foe, two benches, a map).
    */
-  private renderSecretRow(
-    modes: SecretModeDef[], cx: number, labelY: number, y: number, width: number, height: number,
-  ): void {
-    this.phaseObjects.push(addSectionLabel(this, {
-      x: cx, y: labelY, text: '🪛  UNDER THE PLATES', accent: C.gold, width: 620,
-    }));
-
-    const gap = 8;
-    const btnW = Math.min(178, Math.floor((760 - gap * (modes.length - 1)) / modes.length));
-    const totalW = modes.length * btnW + (modes.length - 1) * gap;
-    let x = cx - totalW / 2 + btnW / 2;
-
-    for (const mode of modes) {
-      const btn = addButton(this, {
-        x, y, w: btnW, h: 40,
-        label: mode.name, icon: mode.icon, fontSize: 12,
-        sublabel: mode.shardReward > 0 ? `💎 +${mode.shardReward}` : 'no reward',
-        accent: mode.color, variant: 'ghost', cut: 8,
-        onClick: () => this.startSecretMode(mode, width, height, cx),
-      });
-      this.phaseObjects.push(btn.container);
-      x += btnW + gap;
-    }
+  private renderSecretRow(modes: SecretModeDef[], width: number, height: number, cx: number): void {
+    this.phaseObjects.push(posterText(this, 236, 358, 'UNDER THE PLATES', { size: 15, color: T.gold }));
+    modes.forEach((mode, i) => {
+      // An odd one out at the end takes the whole row.
+      const alone = i === modes.length - 1 && i % 2 === 0, w = alone ? 420 : 206;
+      this.phaseObjects.push(addPosterButton(this, {
+        x: alone ? 236 : 129 + (i % 2) * 214, y: 394 + Math.floor(i / 2) * 50, w, h: 44, label: mode.name, size: 17, color: mix(mode.color, 0x000000, 0.25),
+        sub: mode.shardReward > 0 ? `+${mode.shardReward} shards` : 'no reward', onClick: () => this.startSecretMode(mode, width, height, cx),
+      }).container);
+    });
   }
 
   // ── Secret mode entry ───────────────────────────────────────────────
@@ -1031,20 +821,13 @@ export class MenuScene extends Phaser.Scene {
    * rung and its flat payout — is assembled once.
    */
   private launchSecretFight(mode: SecretModeDef, extra: Record<string, unknown>): void {
-    const npcPool = getPerksForElement(this.enemyChoice ?? '');
-    // Same rule as the ordinary plates: the top two rungs bring a perk along.
-    const npcPerk: string | null = (mode.difficultyLevel >= 4 && npcPool.length > 0)
-      ? npcPool[Math.floor(Math.random() * npcPool.length)].id
-      : null;
-
     this.scene.start('ArenaScene', {
       elementId: this.playerChoice,
       enemyElementId: this.enemyChoice,
       difficulty: mode.difficultyLevel,
-      mutations: [...activeMutationIds],
-      starredMutations: [...starredMutationIds],
-      playerPerk: PlayerData.getEquippedPerk(this.playerChoice ?? ''),
-      npcPerk,
+      mutations: [...chosenMutations],
+      playerFocus: PlayerData.getEquippedFocus(this.playerChoice ?? ''),
+      npcFocus: rollNpcFocus(this.enemyChoice ?? '', mode.difficultyLevel),
       // A secret mode is still a solo 1v1 off the plate wall, so its rung buys the same
       // loadout — except the practice dummy, which is a target, not an opponent.
       npcLoadout: mode.id === 'dummy' ? undefined : buildNpcLoadout(this.enemyChoice ?? '', mode.difficultyLevel),
@@ -1072,10 +855,9 @@ export class MenuScene extends Phaser.Scene {
       elementId: this.teamPlayer[0],
       enemyElementId: this.teamEnemy[0],
       difficulty: STABILISE_DIFFICULTY,
-      mutations: [...activeMutationIds],
-      starredMutations: [...starredMutationIds],
-      playerPerk: PlayerData.getEquippedPerk(this.teamPlayer[0]),
-      npcPerk: null,
+      mutations: [...chosenMutations],
+      playerFocus: PlayerData.getEquippedFocus(this.teamPlayer[0]),
+      npcFocus: null,
       secretTag: freshSecretTag([...this.teamPlayer], [...this.teamEnemy]),
       stabilize: { result: pending.result },
     });
@@ -1083,59 +865,24 @@ export class MenuScene extends Phaser.Scene {
 
   /** World Shift: the five grounds. */
   private renderMapSelectPhase(width: number, height: number, cx: number): void {
-    const mode = getSecretMode('worldshift')!;
-
-    this.phaseObjects.push(addSectionLabel(this, {
-      x: cx, y: 152, text: '🌍  CHOOSE YOUR GROUND', accent: mode.color, width: 600,
-    }));
-
-    const note = this.add.text(cx, 182,
-      'Every hazard is impartial. It will kill whichever of you is standing in it.', {
-      fontSize: '12px', fontFamily: FONT_UI, color: T.ghost,
+    void cx;
+    this.header.set('CHOOSE YOUR GROUND', 'Every hazard hurts whichever of you is standing in it.', getSecretMode('worldshift')!.color);
+    const floor = 514, box = this.add.graphics().setDepth(DEPTH.panel);
+    box.fillStyle(0x05040a, 0.85); box.fillRect(0, floor + 6, width, height - floor);
+    const idle = 'Point at a ground to read its rules.';
+    const rules = this.add.text(width / 2, (floor + height) / 2 + 3, idle, {
+      fontSize: '14px', fontFamily: FONT_UI, color: '#ffffff', align: 'center', lineSpacing: 3, wordWrap: { width: width - 80 },
     }).setOrigin(0.5).setDepth(DEPTH.content);
-    this.phaseObjects.push(note);
-
-    // Five cards across, with the rules for the hovered one printed underneath —
-    // the maps differ enough that a one-line tagline would be a lie.
-    const cardW = 168;
-    const cardH = 132;
-    const gap = 12;
-    const totalW = SECRET_MAPS.length * cardW + (SECRET_MAPS.length - 1) * gap;
-    const startX = cx - totalW / 2 + cardW / 2;
-    const cardY = 274;
-
-    const rulesText = this.add.text(cx, cardY + cardH / 2 + 26, '', {
-      fontSize: '12px', fontFamily: FONT_UI, color: T.normal,
-      align: 'center', lineSpacing: 5, wordWrap: { width: width - 120 },
-    }).setOrigin(0.5, 0).setDepth(DEPTH.content);
-    this.phaseObjects.push(rulesText);
-
+    this.phaseObjects.push(box, rules);
+    const n = SECRET_MAPS.length, w = width / n;
     SECRET_MAPS.forEach((map, i) => {
-      const mx = startX + i * (cardW + gap);
-      const plate = addCardPlate(this, {
-        x: mx, y: cardY, w: cardW, h: cardH, accent: map.accent, cut: 12,
-      });
-
-      const emoji = this.add.text(mx, cardY - 34, map.emoji, { fontSize: '34px' })
-        .setOrigin(0.5).setDepth(DEPTH.content);
-      const name = this.add.text(mx, cardY + 6, map.name, {
-        fontSize: '13px', fontFamily: FONT_DISPLAY,
-        color: hex(mix(map.accent, 0xffffff, 0.6)), letterSpacing: 1,
-        align: 'center', wordWrap: { width: cardW - 18 },
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-      const tag = this.add.text(mx, cardY + 40, map.tagline, {
-        fontSize: '9px', fontFamily: FONT_UI, color: T.ghost,
-        align: 'center', wordWrap: { width: cardW - 20 }, lineSpacing: 2,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-
-      const hit = this.add.rectangle(mx, cardY, cardW, cardH, 0xffffff, 0)
-        .setDepth(DEPTH.content + 1)
-        .setInteractive({ useHandCursor: true });
-      hit.on('pointerover', () => { plate.paint('hover'); rulesText.setText(map.rules.join('\n')); });
-      hit.on('pointerout', () => { plate.paint('idle'); rulesText.setText(''); });
-      hit.on('pointerdown', () => this.launchWorldShift(map.id));
-
-      this.phaseObjects.push(plate.g, emoji, name, tag, hit);
+      const x0 = i === 0 ? -50 : w * i, x1 = i === n - 1 ? width + 50 : w * (i + 1), span = leanSpan(x0 + 3, x1 - 3, 74, floor);
+      const left = (i === 0 ? 16 : x0 + 12) - (span.y + span.h / 2 - 78 - 320) * 0.17 + (i === 0 ? 20 : 0);
+      this.phaseObjects.push(addPosterPanel(this, {
+        ...span, color: mix(map.accent, map.floor, 0.45), label: map.name, sub: map.tagline, size: 22, from: i % 2 ? 'bottom' : 'top', delay: i * 45,
+        textAt: { x: left - span.x, y: span.h / 2 - 78, ox: 0 }, textW: i === 0 ? w - 44 : w - 34, art: (g) => paintMap(g, map, span.h), clipArt: true,
+        onHover: () => rules.setText(map.rules.join(' ')), onOut: () => rules.setText(idle), onClick: () => this.launchWorldShift(map.id),
+      }).container);
     });
   }
 
@@ -1146,370 +893,70 @@ export class MenuScene extends Phaser.Scene {
     this.launchSecretFight(mode, { secretMap: mapId });
   }
 
-  // ── Mutation panel (scrollable list + rewards sidebar) ──────────────
+  // ── Mutations: a level to roll, or the tree to grow by hand ─────────
 
-  /** Persistent objects for the mutation list and rewards panel within phaseObjects. */
-  private mutationListObjects: Phaser.GameObjects.GameObject[] = [];
   private rewardsPanelDynObjects: Phaser.GameObjects.GameObject[] = [];
 
-  private renderMutationPanel(width: number, height: number, cx: number, titleY: number): void {
-    // Detach any previous scroll handler
-    this.input.off('wheel', this.mutationScrollHandler);
+  /** Where the custom fight's mutations live: the right-hand side, under the match-up. */
+  private static readonly MUT = { left: 480, right: 930, top: 222, bottom: 606 };
 
-    const PANEL_TOP = titleY + 28;
-    const PANEL_BOT = height - 70;
-    const PANEL_H   = PANEL_BOT - PANEL_TOP;
-
-    const LIST_X    = 32;
-    const LIST_W    = 560;
-    const RWD_X     = LIST_X + LIST_W + 16;
-    const RWD_W     = width - RWD_X - 16;
-    const RWD_CX    = RWD_X + RWD_W / 2;
-
-    this.phaseObjects.push(addSectionLabel(this, {
-      x: cx, y: titleY, text: 'MUTATIONS', accent: C.arcane, width: 620,
-    }));
-
-    // ── Rewards panel (static background) ──
-    const rPanelBg = addWell(this, RWD_CX, PANEL_TOP + PANEL_H / 2, RWD_W, PANEL_H, C.gold, 4);
-    const rPanelTitle = this.add.text(RWD_CX, PANEL_TOP + 12, 'REWARDS', {
-      fontSize: '9px', fontFamily: FONT_DISPLAY, color: T.faint, letterSpacing: 1.5,
-    }).setOrigin(0.5).setDepth(5);
-    this.phaseObjects.push(rPanelBg, rPanelTitle);
-
-    // One shared line under the list instead of a paragraph glued to every row.
-    // The rows carry a name and a multiplier; whatever you are pointing at
-    // explains itself down here, and the ℹ button is still there for the rest.
-    const hoverDesc = this.add.text(LIST_X + 4, PANEL_BOT + 12, '', {
-      fontSize: '10px', fontFamily: FONT_UI, color: T.ghost,
-      wordWrap: { width: LIST_W - 8 }, maxLines: 1,
-    }).setOrigin(0, 0.5).setDepth(6);
-    this.phaseObjects.push(hoverDesc);
-
-    // ── Mutation list panel background ──
-    const listPanelBg = addWell(this, LIST_X + LIST_W / 2, PANEL_TOP + PANEL_H / 2, LIST_W, PANEL_H, C.arcane, 4);
-    this.phaseObjects.push(listPanelBg);
-
-    // ── Mutation list mask + container ──
-    const maskGfx = this.add.graphics();
-    maskGfx.fillStyle(0xffffff, 1);
-    maskGfx.fillRect(LIST_X, PANEL_TOP, LIST_W, PANEL_H);
-    const mask = maskGfx.createGeometryMask();
-
-    const scrollContainer = this.add.container(LIST_X, PANEL_TOP).setDepth(5);
-    scrollContainer.setMask(mask);
-    this.phaseObjects.push(maskGfx, scrollContainer);
-
-    const ROW_H = 34;
-    const ROW_W = LIST_W - 4;
-
-    // Sort: unlocked first, locked last
-    const sorted = [...MUTATIONS].sort((a, b) => {
-      const uA = PlayerData.isMutationUnlocked(a.id) ? 0 : 1;
-      const uB = PlayerData.isMutationUnlocked(b.id) ? 0 : 1;
-      return uA - uB;
+  private renderMutationPanel(): void {
+    const { left, right, top, bottom } = MenuScene.MUT, mid = (left + right) / 2;
+    this.phaseObjects.push(addWell(this, mid, (top + bottom) / 2, right - left, bottom - top, C.verdant, 4));
+    const roll = (level: number): void => {
+      const next = rollMutations(Phaser.Math.Clamp(level, 0, 30));
+      chosenMutations.clear();
+      for (const id of next) chosenMutations.add(id);
+      this.refreshRewardsPanel();
+    };
+    const button = (x: number, y: number, w: number, h: number, label: string, color: number, onClick: () => void): void => {
+      this.phaseObjects.push(addPosterButton(this, { x, y, w, h, label, color, depth: 6, onClick }).container);
+    };
+    button(left + 46, top + 34, 54, 42, '−', 0x15803d, () => roll(mutationLevel(chosenMutations) - 1));
+    button(right - 46, top + 34, 54, 42, '+', 0x15803d, () => roll(mutationLevel(chosenMutations) + 1));
+    button(mid - 104, top + 82, 200, 36, 'RANDOMIZE', 0x7a3fe0, () => roll(mutationLevel(chosenMutations) || 5));
+    button(mid + 104, top + 82, 200, 36, 'GROW BY HAND', 0x15803d, () => {
+      this.closeTree = openMutationTree(this, {
+        owned: chosenMutations, edit: true, reward: true, title: 'MUTATION TREE', subtitle: 'WHAT THE ENEMY WILL HAVE GROWN',
+        onClose: () => { this.closeTree = null; this.refreshRewardsPanel(); },
+      });
     });
+    this.refreshRewardsPanel();
+  }
 
-    type InteractiveShape = Phaser.GameObjects.Rectangle | Phaser.GameObjects.Arc;
-    const rowInteractives: Array<{ localCenterY: number; shapes: InteractiveShape[] }> = [];
-    let scrollY = 0;
-
-    const updateInteractivity = () => {
-      for (const row of rowInteractives) {
-        const worldCenterY = (PANEL_TOP - scrollY) + row.localCenterY;
-        const inView = worldCenterY + ROW_H / 2 > PANEL_TOP && worldCenterY - ROW_H / 2 < PANEL_BOT;
-        for (const shape of row.shapes) {
-          if (inView) {
-            shape.setInteractive({ useHandCursor: true });
-          } else {
-            shape.disableInteractive();
-          }
-        }
-      }
-    };
-
-    const buildRows = () => {
-      // Destroy old row objects
-      for (const obj of this.mutationListObjects) {
-        if (obj.active) (obj as Phaser.GameObjects.GameObject & { destroy(): void }).destroy();
-      }
-      this.mutationListObjects = [];
-      rowInteractives.length = 0;
-
-      let innerY = 4;
-      for (const mut of sorted) {
-        const unlocked = PlayerData.isMutationUnlocked(mut.id);
-        const equipped = activeMutationIds.has(mut.id);
-        const starred  = starredMutationIds.has(mut.id);
-
-        const fillColor   = equipped ? 0x1a3a1a : (unlocked ? 0x252535 : 0x141420);
-        const borderColor = equipped ? 0x55ee55 : (unlocked ? 0x6677aa : 0x333344);
-        const alpha       = unlocked ? 1 : 0.45;
-
-        const row = this.overlayRow(ROW_W / 2, innerY + ROW_H / 2, ROW_W, ROW_H - 4, borderColor, alpha < 1);
-        void fillColor;
-        scrollContainer.add(row.g);
-        this.mutationListObjects.push(row.g);
-
-        const rowShapes: InteractiveShape[] = [];
-
-        if (unlocked) {
-          const rowHit = this.overlayRowHit(ROW_W / 2, innerY + ROW_H / 2, ROW_W, ROW_H - 4);
-          scrollContainer.add(rowHit);
-          this.mutationListObjects.push(rowHit);
-          rowHit
-            .on('pointerover', () => { row.paint(true); hoverDesc.setText(mut.shortDesc); })
-            .on('pointerout',  () => { row.paint(false); hoverDesc.setText(''); })
-            .on('pointerdown', () => {
-              if (equipped) {
-                activeMutationIds.delete(mut.id);
-                starredMutationIds.delete(mut.id);
-              } else {
-                activeMutationIds.add(mut.id);
-              }
-              buildRows();
-              this.buildRewardsPanel(RWD_CX, PANEL_TOP, PANEL_H, RWD_W);
-            });
-          rowShapes.push(rowHit);
-        }
-
-        // Emoji + name, on the row's centre line. The blurb that used to sit
-        // under it is now the single hover line beneath the whole list.
-        const nameColor = unlocked ? '#ffffff' : '#555566';
-        const prefix    = unlocked ? '' : '🔒 ';
-        const nameText = this.add.text(10, innerY + ROW_H / 2 - 2, `${prefix}${mut.emoji} ${mut.name}`, {
-          fontSize: '13px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif', color: nameColor,
-        }).setOrigin(0, 0.5).setAlpha(alpha);
-        scrollContainer.add(nameText);
-        this.mutationListObjects.push(nameText);
-
-        // What it is worth, as a number rather than a sentence.
-        const multText = this.add.text(ROW_W - 78, innerY + ROW_H / 2 - 2,
-          `×${(starred ? mut.rewardMult * STARRED_REWARD_MULT : mut.rewardMult).toFixed(2)}`, {
-          fontSize: '10px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif',
-          color: starred ? '#ffeebb' : (unlocked ? '#8899bb' : '#444455'),
-        }).setOrigin(1, 0.5).setAlpha(alpha);
-        scrollContainer.add(multText);
-        this.mutationListObjects.push(multText);
-
-        // Star button (unlocked, non-boss-only mutations only)
-        if (unlocked && !mut.bossOnly) {
-          const starX = ROW_W - 52;
-          const starCircle = this.add.circle(starX, innerY + ROW_H / 2 - 2, 12, starred ? 0x886600 : 0x333344, 1)
-            .setStrokeStyle(1, starred ? 0xffcc44 : 0x555566, 1)
-            .setDepth(6).setInteractive({ useHandCursor: true });
-          const starLabel = this.add.text(starX, innerY + ROW_H / 2 - 2, '★', {
-            fontSize: '14px', color: starred ? '#ffeebb' : '#7a7a8a',
-          }).setOrigin(0.5).setDepth(7);
-          starCircle
-            .on('pointerover', () => starCircle.setFillStyle(starred ? 0xaa8800 : 0x555566, 1))
-            .on('pointerout',  () => starCircle.setFillStyle(starred ? 0x886600 : 0x333344, 1))
-            .on('pointerdown', (ptr: Phaser.Input.Pointer) => {
-              ptr.event.stopPropagation();
-              if (starred) {
-                starredMutationIds.delete(mut.id);
-              } else {
-                starredMutationIds.add(mut.id);
-                activeMutationIds.add(mut.id); // auto-equip when starring
-              }
-              buildRows();
-              this.buildRewardsPanel(RWD_CX, PANEL_TOP, PANEL_H, RWD_W);
-            });
-          scrollContainer.add([starCircle, starLabel]);
-          this.mutationListObjects.push(starCircle, starLabel);
-          rowShapes.push(starCircle);
-        }
-
-        // Info "i" button
-        const iX = ROW_W - 22;
-        const iCircle = this.add.circle(iX, innerY + ROW_H / 2 - 2, 10, 0x222244, 0.9)
-          .setStrokeStyle(1, 0x8888cc, 0.9).setDepth(6).setInteractive({ useHandCursor: true });
-        const iLabel = this.add.text(iX, innerY + ROW_H / 2 - 2, 'i', {
-          fontSize: '11px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif', color: '#aaaaff',
-        }).setOrigin(0.5).setDepth(7);
-        iCircle
-          .on('pointerover', () => iCircle.setFillStyle(0x4444aa, 0.95))
-          .on('pointerout',  () => iCircle.setFillStyle(0x222244, 0.9))
-          .on('pointerdown', (ptr: Phaser.Input.Pointer) => {
-            ptr.event.stopPropagation();
-            this.showMutationInfo(mut.id, width, height, cx);
-          });
-        scrollContainer.add([iCircle, iLabel]);
-        this.mutationListObjects.push(iCircle, iLabel);
-        rowShapes.push(iCircle);
-
-        rowInteractives.push({ localCenterY: innerY + ROW_H / 2, shapes: rowShapes });
-        innerY += ROW_H;
-      }
-
-      updateInteractivity();
-      return innerY;
-    };
-
-    const totalH = buildRows();
-    const maxScroll = Math.max(0, totalH - PANEL_H);
-
-    this.mutationScrollHandler = (_ptr: unknown, _over: unknown, _dx: unknown, deltaY: unknown) => {
-      scrollY = Phaser.Math.Clamp(scrollY + (deltaY as number) * 0.5, 0, maxScroll);
-      scrollContainer.setY(PANEL_TOP - scrollY);
-      updateInteractivity();
-    };
-    this.input.on('wheel', this.mutationScrollHandler);
-
-    if (maxScroll > 0) {
-      const hint = this.add.text(LIST_X + LIST_W - 4, PANEL_BOT - 2, '▼ scroll', {
-        fontSize: '9px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#444466',
-      }).setOrigin(1, 1).setDepth(6);
-      this.phaseObjects.push(hint);
+  /** The level, the nodes it bought, and what a win is worth at the difficulty being pointed at. */
+  private refreshRewardsPanel(): void {
+    for (const obj of this.rewardsPanelDynObjects) if (obj.active) obj.destroy();
+    const box = MenuScene.MUT, out: Phaser.GameObjects.GameObject[] = (this.rewardsPanelDynObjects = []);
+    const level = mutationLevel(chosenMutations), left = box.left + 14, right = box.right - 14, nodes = sortedBuild(chosenMutations);
+    out.push(posterText(this, (left + right) / 2, box.top + 34, `MUTATION LEVEL ${level}`, { size: 24, depth: 6 }));
+    if (nodes.length === 0) {
+      out.push(this.add.text((left + right) / 2, box.top + 190, 'The enemy has not mutated.\nHigher levels pay more shards.', {
+        fontSize: '14px', fontFamily: FONT_UI, color: T.normal, align: 'center', lineSpacing: 5,
+      }).setOrigin(0.5).setDepth(6));
     }
-
-    this.buildRewardsPanel(RWD_CX, PANEL_TOP, PANEL_H, RWD_W);
-  }
-
-  private buildRewardsPanel(rwdCx: number, panelTop: number, panelH: number, panelW: number): void {
-    for (const obj of this.rewardsPanelDynObjects) {
-      if (obj.active) (obj as Phaser.GameObjects.GameObject & { destroy(): void }).destroy();
+    let x = left, y = box.top + 112;
+    const last = box.bottom - 98;
+    for (const [i, n] of nodes.entries()) {
+      const chip = this.add.text(0, 0, `${n.emoji} ${n.name}`, {
+        fontSize: n.capstone ? '13px' : '11px', fontFamily: n.capstone ? FONT_DISPLAY : FONT_UI, color: hex(mix(mutationColor(n), 0xffffff, 0.45)),
+        backgroundColor: hex(mix(C.plate, mutationColor(n), n.capstone ? 0.3 : 0.14)), padding: { x: 7, y: 4 },
+      }).setDepth(6).setInteractive();
+      if (x + chip.width > right) { x = left; y += 27; }
+      if (y > last) { chip.setText(`+${nodes.length - i} more`); chip.setPosition(right - chip.width, y - 27); out.push(chip); break; }
+      chip.setPosition(x, y);
+      x += chip.width + 6;
+      const tip = (): void => { this.mutTip?.setText(n.desc); };
+      chip.on('pointerover', tip).on('pointerout', () => this.mutTip?.setText(''));
+      out.push(chip);
     }
-    this.rewardsPanelDynObjects = [];
-
-    const equipped = [...activeMutationIds];
-    const innerX = rwdCx;
-    let innerY = panelTop + 30;
-
-    if (equipped.length === 0) {
-      const empty = this.add.text(innerX, panelTop + panelH / 2, 'None equipped', {
-        fontSize: '10px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#666677', align: 'center',
-      }).setOrigin(0.5).setDepth(6);
-      this.rewardsPanelDynObjects.push(empty);
-    } else {
-      // Emoji and multiplier on one line: the names are already spelled out in
-      // the list to the left, and repeating them here is what made this a wall.
-      for (const id of equipped) {
-        const def = getMutationDef(id);
-        if (!def) continue;
-        const isStarred = starredMutationIds.has(id);
-        const mult = isStarred ? def.rewardMult * STARRED_REWARD_MULT : def.rewardMult;
-        const rowColor = isStarred ? '#ffeebb' : '#ddddee';
-        const lText = this.add.text(innerX, innerY, `${def.emoji}${isStarred ? '★' : ''}  ×${mult.toFixed(2)}`, {
-          fontSize: '11px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif', color: rowColor,
-        }).setOrigin(0.5).setDepth(6);
-        this.rewardsPanelDynObjects.push(lText);
-        innerY += 18;
-      }
-
-      // Divider
-      const divGfx = this.add.graphics().setDepth(6);
-      divGfx.lineStyle(1, 0x555577, 0.7);
-      divGfx.lineBetween(rwdCx - panelW / 2 + 8, innerY + 4, rwdCx + panelW / 2 - 8, innerY + 4);
-      this.rewardsPanelDynObjects.push(divGfx);
-      innerY += 14;
-
-      const totalMult = getTotalRewardMult();
-      const totalText = this.add.text(innerX, innerY, `Total  ×${totalMult.toFixed(2)}`, {
-        fontSize: '12px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif', color: '#ffcc44',
-      }).setOrigin(0.5).setDepth(6);
-      this.rewardsPanelDynObjects.push(totalText);
-      innerY += 22;
-
-      const baseShard = SHARD_REWARDS[Math.max(0, this.hoveredDifficulty - 1)] ?? 0;
-      if (baseShard > 0) {
-        const shardsText = this.add.text(innerX, innerY, `💎 +${Math.round(baseShard * totalMult)} shards`, {
-          fontSize: '10px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#88ccff',
-        }).setOrigin(0.5).setDepth(6);
-        this.rewardsPanelDynObjects.push(shardsText);
-      }
-    }
+    this.mutTip = this.add.text(left, box.bottom - 66, '', { fontSize: '12px', fontFamily: FONT_UI, color: '#ffffff', wordWrap: { width: right - left } }).setDepth(6);
+    const mult = mutationRewardMult(chosenMutations), shards = Math.round((SHARD_REWARDS[encounterSetup.difficulty - 1] ?? 0) * mult);
+    out.push(this.mutTip, posterText(this, right, box.bottom - 18, `WIN  +${shards} SHARDS   ×${mult.toFixed(2)}`, { size: 18, ox: 1, color: T.gold, depth: 6 }));
   }
-
-  private refreshRewardsPanel(width: number): void {
-    const LIST_X = 32;
-    const LIST_W = 560;
-    const RWD_X  = LIST_X + LIST_W + 16;
-    const RWD_W  = width - RWD_X - 16;
-    const RWD_CX = RWD_X + RWD_W / 2;
-    const height = this.scale.height;
-    // Only ever called from the difficulty phase's hover handler — invasion mode has no mutation panel to size.
-    const panelTop = this.mutPanelTop + 28;
-    const panelH   = (height - 70) - panelTop;
-    this.buildRewardsPanel(RWD_CX, panelTop, panelH, RWD_W);
-  }
-
-  private closeMutationInfo(): void {
-    for (const obj of this.mutationOverlayObjects) {
-      if (obj.active) (obj as Phaser.GameObjects.GameObject & { destroy(): void }).destroy();
-    }
-    this.mutationOverlayObjects = [];
-  }
-
-  private showMutationInfo(id: string, width: number, height: number, cx: number): void {
-    this.closeMutationInfo();
-    const def = getMutationDef(id);
-    if (!def) return;
-    const unlocked = PlayerData.isMutationUnlocked(id);
-
-    const chrome = addOverlayChrome(this, {
-      title: `${def.emoji}  ${def.name.toUpperCase()}`,
-      subtitle: unlocked ? '✓ UNLOCKED' : '🔒 LOCKED',
-      accent: unlocked ? C.gold : C.steel,
-      depth: 60,
-      onBack: () => this.closeMutationInfo(),
-    });
-    this.mutationOverlayObjects.push(...chrome.objects);
-    void cx; void height;
-
-    const sections: Array<{ label: string; text: string; color: string; y: number }> = [
-      { label: 'Effects', text: def.fullDesc, color: '#ddddee', y: 125 },
-      ...(def.bossOnly ? [
-        { label: 'BOSS ONLY — Unlocked by defeating a gauntlet boss', text: 'No starred version.', color: '#ffbb44', y: 260 },
-      ] : [
-        { label: 'Starred Effects ★', text: def.starredDesc, color: '#ffeebb', y: 260 },
-      ]),
-      { label: 'Rewards', text: def.bossOnly
-        ? `×${def.rewardMult.toFixed(2)} base`
-        : `×${def.rewardMult.toFixed(2)} base  (×${(def.rewardMult * STARRED_REWARD_MULT).toFixed(2)} starred)`,
-        color: '#aaffaa', y: 400 },
-    ];
-
-    for (const s of sections) {
-      const hdr = this.add.text(60, s.y, s.label.toUpperCase(), {
-        fontSize: '12px', fontFamily: FONT_DISPLAY, color: hex(mix(C.frost, 0xffffff, 0.3)),
-        letterSpacing: 2,
-      }).setDepth(63);
-      const rule = this.add.graphics().setDepth(63);
-      rule.lineStyle(1, C.line, 0.7);
-      rule.beginPath(); rule.moveTo(60, s.y + 16); rule.lineTo(width - 60, s.y + 16); rule.strokePath();
-      const body = this.add.text(60, s.y + 26, s.text, {
-        fontSize: '12px', fontFamily: FONT_UI, color: s.color,
-        wordWrap: { width: width - 120 }, lineSpacing: 4,
-      }).setDepth(63);
-      this.mutationOverlayObjects.push(hdr, rule, body);
-    }
-  }
-
-  /**
-   * Row background shared by every overlay list in this scene. One notched
-   * plate with an accent spine, so the info, mastery, customize and dictionary
-   * screens all read as the same list.
-   */
-  private overlayRow(
-    cx: number, y: number, w: number, h: number, accent: number, muted = false,
-  ): { g: Phaser.GameObjects.Graphics; paint: (hover: boolean) => void } {
-    return addRowPlate(this, { x: cx, y, w, h, accent, muted });
-  }
-
-  /**
-   * Transparent hit plate for a scrolling row. Lives in the same container as
-   * the row art, so it scrolls with it; the plate itself is a Graphics and
-   * cannot take input.
-   */
-  private overlayRowHit(
-    cx: number, y: number, w: number, h: number,
-  ): Phaser.GameObjects.Rectangle {
-    return this.add.rectangle(cx, y, w, h, 0xffffff, 0).setInteractive({ useHandCursor: true });
-  }
+  private mutTip: Phaser.GameObjects.Text | null = null;
 
   private goBack(): void {
-    this.input.off('wheel', this.mutationScrollHandler);
     const { width, height } = this.scale;
     const cx = width / 2;
     if (this.selectionPhase === 'player') {
@@ -1517,7 +964,10 @@ export class MenuScene extends Phaser.Scene {
       if (this.isBoss) this.scene.start('ShopScene', { page: 999 });
       else if (this.bounty) this.scene.start('DisgracedLabScene', { tab: 'bounties' });
       else this.scene.start('TitleScene');
-    } else if (this.selectionPhase === 'enemy') {
+    } else if (this.selectionPhase === 'enemy' || this.selectionPhase === 'encounterSetup' || this.selectionPhase === 'questBounty') {
+      this.selectionPhase = 'encounterChoice';
+      this.renderPhase(width, height, cx);
+    } else if (this.selectionPhase === 'encounterChoice') {
       this.playerChoice = null;
       this.selectionPhase = 'player';
       this.elemPage = 0;
@@ -1585,8 +1035,7 @@ export class MenuScene extends Phaser.Scene {
         // These modes have no enemy to pick — the fight is already decided.
         this.selectionPhase = 'difficulty';
       } else {
-        this.selectionPhase = 'enemy';
-        this.elemPage = 0;
+        this.selectionPhase = 'encounterChoice';
       }
     } else if (this.selectionPhase === 'enemy') {
       this.enemyChoice = elementId;

@@ -263,7 +263,7 @@ const wreckingBallArt: ItemScriptFactory = (ctx) => {
 
 export const RUBBLE_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_PLUMB, name: 'Mason\'s Plumb-Bob', emoji: '🪨', kind: 'charm', price: 300, isle: ISLE,
+    id: CHARM_PLUMB, name: 'Mason\'s Plumb-Bob', emoji: '🪨', kind: 'item', price: 300, isle: ISLE,
     flavor: 'A bronze bob on a waxed cord, dug out of the palace works with the mason\'s initials still on it.',
     script: CHARM_PLUMB,
     scriptText: [
@@ -272,7 +272,7 @@ export const RUBBLE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_VOUSSOIR, name: 'Weeping Voussoir', emoji: '💧', kind: 'charm', price: 440, isle: ISLE,
+    id: CHARM_VOUSSOIR, name: 'Weeping Voussoir', emoji: '💧', kind: 'item', price: 440, isle: ISLE,
     flavor: 'A wedge of arch-stone off the aqueduct. It has been dry for a year and it is still dripping.',
     script: CHARM_VOUSSOIR,
     scriptText: [
@@ -281,7 +281,7 @@ export const RUBBLE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_KEYSTONE, name: 'Cracked Keystone', emoji: '🧱', kind: 'charm', price: 620, isle: ISLE,
+    id: CHARM_KEYSTONE, name: 'Cracked Keystone', emoji: '🧱', kind: 'item', price: 620, isle: ISLE,
     flavor: 'The stone that held up the Corn Exchange door. Krell took it out. The door stayed up for a week out of habit.',
     effect: { damageTakenMult: 0.97 },
     script: CHARM_KEYSTONE,
@@ -291,7 +291,7 @@ export const RUBBLE_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_SIGHTSTONE, name: 'Sightstone of the Colossus', emoji: '👁️', kind: 'charm', price: 860, isle: ISLE,
+    id: CHARM_SIGHTSTONE, name: 'Sightstone of the Colossus', emoji: '👁️', kind: 'item', price: 860, isle: ISLE,
     flavor: 'A chip of the colossus\'s left eye, the size of a plum. Pell swears it still blinks. It does.',
     effect: { maxHp: 5 },
     script: CHARM_SIGHTSTONE,

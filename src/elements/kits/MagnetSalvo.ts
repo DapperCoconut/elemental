@@ -188,6 +188,8 @@ export interface SalvoCratesApi {
   readonly height: number;
   targets(owner: Owner): Fighter[];
   hit(owner: Owner, t: Fighter, dmg: number): void;
+  /** A blast radius as this side's splash charms make it. */
+  splash(owner: Owner, r: number): number;
   fx(owner: Owner): MagnetFx;
   col(owner: Owner): MagnetColorFn;
   bodyR(f: Fighter): number;
@@ -282,15 +284,15 @@ export class SalvoCrates {
 
   /** One layer goes off and scatters the next. Angles are seeded so both online sims agree. */
   private detonate(owner: Owner, x: number, y: number, layer: number, seed: number): void {
-    const L = LAYERS[layer];
+    const L = LAYERS[layer], radius = this.api.splash(owner, L.radius);
     const fx = this.api.fx(owner);
-    fx.boom(x, y, L.radius + 10, { color: layer === 0 ? MAGNET.hot : MAGNET.amber, depth: 8, shrapnel: layer === 0 ? 10 : 4 });
+    fx.boom(x, y, radius + 10, { color: layer === 0 ? MAGNET.hot : MAGNET.amber, depth: 8, shrapnel: layer === 0 ? 10 : 4 });
     if (layer === 0) {
       this.api.scene.cameras.main.shake(380, 0.026);
       this.api.announce(x, y - 44, '💥 CLUSTER TNT!', MAGNET.amber);
     }
     for (const t of this.api.targets(owner)) {
-      if (Phaser.Math.Distance.Between(x, y, t.x, t.y) > L.radius) continue;
+      if (Phaser.Math.Distance.Between(x, y, t.x, t.y) > radius) continue;
       this.api.hit(owner, t, L.dmg);
     }
     const next = LAYERS[layer + 1];

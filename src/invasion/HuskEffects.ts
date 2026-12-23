@@ -278,7 +278,7 @@ export class HuskEffectEngine {
         this.world.slowPlayer(Math.max(0.5, 0.75 - p * 0.04), 800, target);
         break;
       case 'sugar':
-        // A taped fist full of sugar: it sticks to your legs for a moment.
+        // A split glove to the ribs: it takes the wind out of you for a moment.
         this.world.slowPlayer(Math.max(0.55, 0.8 - p * 0.04), 600, target);
         break;
       case 'adrenaline':
@@ -685,10 +685,10 @@ export class HuskEffectEngine {
         }
         break;
       case 'sugar':
-        // Its cane stalks spit a sugar blast onto its nearest target every few seconds.
+        // The pain in it earths itself under its nearest target every few seconds.
         if (time >= st.nextActionAt && nearest) {
           st.nextActionAt = time + 4600;
-          this.addZone(nearest.x, nearest.y + 6, 28 + p * 3, 0xff8fb8, room, time + 1800, {
+          this.addZone(nearest.x, nearest.y + 6, 28 + p * 3, 0xff2a2a, room, time + 1800, {
             tickDamage: Math.round(1 + p * 0.5),
           });
         }

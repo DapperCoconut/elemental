@@ -854,6 +854,10 @@ export interface ShieldLook {
   steel?: boolean;
   /** Shield Enhancement's brass banding. */
   enhanced?: boolean;
+  /** Width multiplier: Click+'s backup plate is short (0.7), a Tectonic Shift half is 0.72. */
+  scale?: number;
+  /** Q+ Salvage: stone spikes jutting from the face. */
+  spiked?: boolean;
   depth?: number;
 }
 
@@ -874,16 +878,25 @@ export class StoneShield {
   private splinter = 0;
   private steel: boolean;
   private enhanced: boolean;
+  private scale: number;
+  private spiked: boolean;
+  private alpha = 1;
   /** Fixed chip pattern so the damage on the rim doesn't crawl around between frames. */
   private readonly chips = Array.from({ length: 9 }, () => 0.82 + Math.random() * 0.34);
 
   constructor(scene: Phaser.Scene, private tint: EarthColorFn, look: ShieldLook = {}) {
     this.steel = look.steel ?? false;
     this.enhanced = look.enhanced ?? false;
+    this.scale = look.scale ?? 1;
+    this.spiked = look.spiked ?? false;
     this.g = scene.add.graphics().setDepth(look.depth ?? 7);
   }
 
   setEnhanced(on: boolean): void { this.enhanced = on; }
+  setSpiked(on: boolean): void { this.spiked = on; }
+  setScale(k: number): void { this.scale = k; }
+  /** Overall opacity (a hidden or invisible owner). */
+  setAlpha(a: number): void { this.alpha = Phaser.Math.Clamp(a, 0, 1); }
   setSteel(on: boolean): void { this.steel = on; }
   /** 0–1 bash charge. Drives the shudder and how far the molten seams have spread. */
   setCharge(v: number): void { this.charge = Phaser.Math.Clamp(v, 0, 1); }
@@ -916,6 +929,8 @@ export class StoneShield {
     this.t += delta / 1000;
     const g = this.g;
     g.clear();
+    g.setAlpha(this.alpha);
+    if (this.alpha <= 0.02) return;
 
     const heat = Math.max(this.charge, this.splinter);
     // A charged shield judders in the grip; a splintering one judders hard.
@@ -927,8 +942,27 @@ export class StoneShield {
     // Across the shield face; the aim direction is its thickness.
     const px = -sin, py = cos;
 
-    const halfW = (this.enhanced ? 30 : 25) * (1 + this.splinter * 0.16);
-    const thick = this.enhanced ? 8 : 6.5;
+    const halfW = (this.enhanced ? 30 : 25) * (1 + this.splinter * 0.16) * this.scale;
+    const thick = (this.enhanced ? 8 : 6.5) * (0.75 + 0.25 * this.scale);
+
+    // Salvage spikes: wedges of raw stone set into the face, drawn first so the plate's lit
+    // edge overlaps their roots. Five across a full plate, three on a short one.
+    if (this.spiked) {
+      const n = this.scale < 0.85 ? 3 : 5;
+      for (let i = 0; i < n; i++) {
+        const f = (i / (n - 1)) * 1.6 - 0.8;
+        const bx = cx + px * halfW * f, by = cy + py * halfW * f;
+        const len = thick * (2.1 + (i % 2) * 0.7) * (1 - Math.abs(f) * 0.25);
+        const w = thick * 0.62;
+        const tipX = bx + cos * (thick + len), tipY = by + sin * (thick + len);
+        g.fillStyle(this.tint(EARTH.umber), 1);
+        g.fillTriangle(bx + px * w * 1.2, by + py * w * 1.2, bx - px * w * 1.2, by - py * w * 1.2, tipX + cos * 1.5, tipY + sin * 1.5);
+        g.fillStyle(this.tint(EARTH.shale), 1);
+        g.fillTriangle(bx + px * w, by + py * w, bx - px * w, by - py * w, tipX, tipY);
+        g.fillStyle(this.tint(EARTH.pale), 0.85);
+        g.fillTriangle(bx + px * w * 0.2, by + py * w * 0.2, bx + px * w, by + py * w, tipX, tipY);
+      }
+    }
 
     const face = (out: number, w: number, colour: number, alpha: number, chipped: boolean) => {
       const pts: Phaser.Geom.Point[] = [];
@@ -1632,4 +1666,232 @@ export class EarthAvatar extends BaseAvatar {
       stoneChunkLayered(g, this.tint, ox, oy + 3, -Math.PI / 2 + p * 0.5, 7, 3.2, alpha, i * 1.7 + 0.5, EARTH.magma);
     }
   }
+}
+
+// ── 2026-12 rework painters ───────────────────────────────────────────────
+// Repainted every frame into a kit-owned Graphics, so none of these allocate tweens.
+
+/**
+ * R+ Last Dance: a sharpened grey shard rather than a lump of rock. Long, narrow and cut to a
+ * point at both ends with a chrome edge down one side, so it reads as a blade even mid-tumble.
+ * Drawn around the origin, pointing along +x.
+ */
+export function drawSharpRock(
+  g: Phaser.GameObjects.Graphics, tint: EarthColorFn,
+  x: number, y: number, rot: number, size: number, alpha = 1,
+): void {
+  const c = Math.cos(rot), s = Math.sin(rot);
+  const P = (ax: number, ay: number) => new Phaser.Geom.Point(x + ax * c - ay * s, y + ax * s + ay * c);
+  const L = size * 1.35, W = size * 0.55;
+  const body = [P(L, 0), P(L * 0.25, -W), P(-L * 0.55, -W * 0.7), P(-L, 0), P(-L * 0.45, W * 0.8), P(L * 0.3, W * 0.75)];
+  g.fillStyle(tint(EARTH.umber), alpha);
+  g.fillPoints(body.map((p) => new Phaser.Geom.Point(p.x + 1, p.y + 1.5)), true);
+  g.fillStyle(tint(EARTH.iron), alpha);
+  g.fillPoints(body, true);
+  g.fillStyle(tint(EARTH.steel), alpha);
+  g.fillPoints([P(L, 0), P(L * 0.25, -W), P(-L * 0.55, -W * 0.7), P(-L * 0.2, -W * 0.1)], true);
+  g.lineStyle(1.4, tint(EARTH.chrome), alpha * 0.95);
+  g.lineBetween(P(L, 0).x, P(L, 0).y, P(L * 0.25, -W).x, P(L * 0.25, -W).y);
+  g.lineBetween(P(L * 0.25, -W).x, P(L * 0.25, -W).y, P(-L * 0.55, -W * 0.7).x, P(-L * 0.55, -W * 0.7).y);
+  g.lineStyle(1, tint(EARTH.crevice), alpha * 0.7);
+  g.lineBetween(P(-L * 0.6, W * 0.1).x, P(-L * 0.6, W * 0.1).y, P(L * 0.55, W * 0.05).x, P(L * 0.55, W * 0.05).y);
+}
+
+/**
+ * A shield growing back: the outline of the plate it will be, scratched into the air, with
+ * stones lifting off the floor and locking into it from the middle outward. `progress` 0…1.
+ * `scale` matches the plate it replaces (a backup is short, a split half shorter).
+ */
+export function drawShieldRegrow(
+  g: Phaser.GameObjects.Graphics, tint: EarthColorFn,
+  x: number, y: number, angle: number, progress: number, t: number,
+  scale = 1, steel = false, alpha = 1,
+): void {
+  if (alpha <= 0.02) return;
+  const k = Phaser.Math.Clamp(progress, 0, 1);
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const px = -sin, py = cos;
+  const halfW = 25 * scale;
+  const thick = 6.5 * (0.75 + 0.25 * scale);
+  // Ghost outline: a dashed silhouette of the finished plate.
+  g.lineStyle(2, tint(steel ? EARTH.chrome : EARTH.dust), (0.45 + 0.25 * Math.sin(t * 5)) * alpha);
+  const segs = 10;
+  for (let i = 0; i < segs; i += 2) {
+    const f0 = (i / segs) * 2 - 1, f1 = ((i + 1) / segs) * 2 - 1;
+    const b0 = (1 - f0 * f0) * thick * 0.9, b1 = (1 - f1 * f1) * thick * 0.9;
+    g.lineBetween(
+      x + px * halfW * f0 + cos * b0, y + py * halfW * f0 + sin * b0,
+      x + px * halfW * f1 + cos * b1, y + py * halfW * f1 + sin * b1,
+    );
+  }
+  // The stones already set, filling from the boss outward to both rims.
+  const slots = Math.max(3, Math.round(7 * scale));
+  for (let i = 0; i < slots; i++) {
+    const f = slots === 1 ? 0 : (i / (slots - 1)) * 2 - 1;
+    const order = Math.abs(f);
+    const setAt = order * 0.85;
+    const local = Phaser.Math.Clamp((k - setAt) / 0.15, 0, 1);
+    const bx = x + px * halfW * f, by = y + py * halfW * f;
+    if (local >= 1) {
+      g.fillStyle(tint(EARTH.umber), 0.95 * alpha);
+      pebble(g, bx, by, thick * 1.25, angle + i, i * 0.3);
+      g.fillStyle(tint(steel ? EARTH.steel : EARTH.rock), alpha);
+      pebble(g, bx, by, thick * 1.0, angle + i + 0.4, i * 0.3 + 1);
+      g.fillStyle(tint(steel ? EARTH.chrome : EARTH.sand), 0.7 * alpha);
+      pebble(g, bx - 1, by - 1, thick * 0.45, angle + i + 0.9, i * 0.3 + 2);
+      continue;
+    }
+    // Still on its way up: rising out of the floor below the slot, shaking loose.
+    if (local <= 0 && k < setAt - 0.25) continue;
+    const rise = easeOut(local);
+    const fromY = by + 26 - rise * 26;
+    const jit = Math.sin(t * 30 + i) * (1 - rise) * 1.5;
+    g.fillStyle(tint(EARTH.umber), (0.5 + 0.5 * rise) * alpha);
+    pebble(g, bx + jit, fromY, thick * (0.7 + 0.5 * rise), angle - i, i * 0.3 + 2);
+    g.fillStyle(tint(steel ? EARTH.steel : EARTH.rock), (0.4 + 0.6 * rise) * alpha);
+    pebble(g, bx + jit, fromY - 0.5, thick * (0.5 + 0.45 * rise), angle - i + 0.4, i * 0.3 + 3);
+    g.fillStyle(tint(EARTH.dust), 0.35 * (1 - rise) * alpha);
+    g.fillEllipse(bx, by + 28, 10, 3.5);
+  }
+  // The last instant: the seams glow as the plate fuses.
+  if (k > 0.9) {
+    g.lineStyle(2.2, tint(EARTH.gold), (k - 0.9) * 10 * 0.7 * alpha);
+    g.lineBetween(x + px * halfW, y + py * halfW, x - px * halfW, y - py * halfW);
+  }
+}
+
+/**
+ * The regrow progress bar: a thin chiselled stone slot with packed earth filling it. Sits where
+ * the shield's HP plaque normally does, so the eye finds it in the same place.
+ */
+export function drawRegrowBar(
+  g: Phaser.GameObjects.Graphics, tint: EarthColorFn,
+  x: number, y: number, w: number, ratio: number, t: number, steel = false, alpha = 1,
+): void {
+  if (alpha <= 0.02) return;
+  const k = Phaser.Math.Clamp(ratio, 0, 1);
+  const h = 7;
+  const x0 = x - w / 2, y0 = y - h / 2;
+  g.fillStyle(0x000000, 0.3 * alpha);
+  g.fillRoundedRect(x0 + 1, y0 + 1.5, w, h, 2);
+  g.fillStyle(tint(EARTH.umber), 0.95 * alpha);
+  g.fillRoundedRect(x0, y0, w, h, 2);
+  g.fillStyle(tint(EARTH.crevice), alpha);
+  g.fillRect(x0 + 2, y0 + 2, w - 4, h - 4);
+  const fill = steel ? EARTH.chrome : EARTH.dust;
+  g.fillStyle(tint(fill), alpha);
+  g.fillRect(x0 + 2, y0 + 2, (w - 4) * k, h - 4);
+  g.fillStyle(tint(EARTH.chalk), 0.5 * alpha);
+  g.fillRect(x0 + 2, y0 + 2, (w - 4) * k, 1);
+  // A crumb of grit working at the growing edge.
+  if (k < 1) {
+    const ex = x0 + 2 + (w - 4) * k;
+    g.fillStyle(tint(EARTH.sand), (0.6 + 0.4 * Math.sin(t * 14)) * alpha);
+    g.fillRect(ex - 1, y0 + 1 + Math.abs(Math.sin(t * 9)) * 2, 2, 2);
+  }
+  // A tiny heater-shield glyph on the left end.
+  const ix = x0 - 6, iy = y;
+  g.fillStyle(tint(EARTH.umber), alpha);
+  g.fillCircle(ix, iy, 5);
+  g.fillStyle(tint(steel ? EARTH.chrome : EARTH.dust), alpha);
+  g.fillTriangle(ix - 3, iy - 2.6, ix + 3, iy - 2.6, ix, iy + 3.4);
+}
+
+/** Q+ Salvage: a heap of broken titan, glinting so it reads as something to walk over and take. */
+export function drawScrapPile(
+  g: Phaser.GameObjects.Graphics, tint: EarthColorFn,
+  x: number, y: number, seed: number, t: number, alpha = 1,
+): void {
+  g.fillStyle(0x000000, 0.25 * alpha);
+  g.fillEllipse(x, y + 7, 46, 14);
+  const lumps: Array<[number, number, number]> = [[-12, 2, 9], [10, 3, 8], [0, -4, 10], [-4, 6, 7], [14, -3, 6]];
+  lumps.forEach(([ox, oy, r], i) => {
+    stoneChunkLayered(g, tint, x + ox, y + oy, -Math.PI / 2 + ((seed * 7 + i * 1.3) % 1.4) - 0.7, r * 1.5, r * 0.75, alpha, seed + i * 0.6);
+  });
+  // A spike jutting out of the heap — the bit that ends up on your shield.
+  g.fillStyle(tint(EARTH.shale), alpha);
+  g.fillTriangle(x - 3, y - 6, x + 3, y - 6, x + 1, y - 22);
+  g.fillStyle(tint(EARTH.pale), 0.8 * alpha);
+  g.fillTriangle(x - 1, y - 6, x + 3, y - 6, x + 1, y - 22);
+  // Heat still in the seams, and a slow beacon so it can be found across the arena.
+  const beat = 0.5 + 0.5 * Math.sin(t * 3 + seed);
+  g.fillStyle(tint(EARTH.magma), 0.55 * beat * alpha);
+  g.fillCircle(x - 6, y + 1, 2.2);
+  g.fillCircle(x + 8, y - 1, 1.8);
+  g.lineStyle(2, tint(EARTH.gold), 0.25 * beat * alpha);
+  g.strokeCircle(x, y, 26 + beat * 4);
+}
+
+/**
+ * F — Bull Rush: a ram of stacked slabs thrust out in front of the rusher with dust boiling
+ * off its corners. `reach` > 0 is F+ Dredge: a broad stone scoop held out ahead instead.
+ */
+export function drawRushRam(
+  g: Phaser.GameObjects.Graphics, tint: EarthColorFn,
+  x: number, y: number, angle: number, t: number, reach: number, alpha = 1,
+): void {
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const px = -sin, py = cos;
+  const fx = x + cos * 24, fy = y + sin * 24;
+  // The wedge.
+  const tip = { x: fx + cos * 18, y: fy + sin * 18 };
+  const l = { x: fx + px * 20, y: fy + py * 20 };
+  const r = { x: fx - px * 20, y: fy - py * 20 };
+  g.fillStyle(tint(EARTH.umber), alpha);
+  g.fillTriangle(l.x - cos * 4, l.y - sin * 4, r.x - cos * 4, r.y - sin * 4, tip.x + cos * 3, tip.y + sin * 3);
+  g.fillStyle(tint(EARTH.rock), alpha);
+  g.fillTriangle(l.x, l.y, r.x, r.y, tip.x, tip.y);
+  g.fillStyle(tint(EARTH.sand), 0.9 * alpha);
+  g.fillTriangle(l.x, l.y, (l.x + r.x) / 2, (l.y + r.y) / 2, tip.x, tip.y);
+  g.lineStyle(1.6, tint(EARTH.crevice), 0.7 * alpha);
+  g.lineBetween((l.x + tip.x) / 2, (l.y + tip.y) / 2, (r.x + fx) / 2, (r.y + fy) / 2);
+  // Dust boiling off both corners.
+  for (let i = 0; i < 4; i++) {
+    const side = i % 2 ? 1 : -1;
+    const k = ((t * 3 + i * 0.25) % 1);
+    g.fillStyle(tint(EARTH.dust), 0.35 * (1 - k) * alpha);
+    g.fillCircle(fx + px * side * (20 + k * 12) - cos * k * 30, fy + py * side * (20 + k * 12) - sin * k * 30, 4 + k * 6);
+  }
+  if (reach <= 0) return;
+  // Dredge: a stone hand held out flat ahead, fingers curled up into a scoop.
+  const hx = x + cos * (40 + reach * 16), hy = y + sin * (40 + reach * 16);
+  g.fillStyle(tint(EARTH.umber), alpha);
+  g.fillEllipse(hx, hy, 30, 30);
+  g.fillStyle(tint(EARTH.stone), alpha);
+  g.fillEllipse(hx, hy, 26, 26);
+  for (let f = -1.5; f <= 1.5; f += 1) {
+    const kx = hx + cos * 13 + px * f * 7, ky = hy + sin * 13 + py * f * 7;
+    g.fillStyle(tint(EARTH.umber), alpha);
+    g.fillCircle(kx, ky, 4.6);
+    g.fillStyle(tint(EARTH.rock), alpha);
+    g.fillCircle(kx - cos, ky - sin, 3.6);
+  }
+  g.lineStyle(1.2, tint(EARTH.crevice), 0.7 * alpha);
+  g.lineBetween(hx - px * 6, hy - py * 6, hx + px * 5, hy + py * 5);
+}
+
+/** A fighter pinned to a wall by a Last Dance rock: the shard driven in, rubble clamped round them. */
+export function drawWallPin(
+  g: Phaser.GameObjects.Graphics, tint: EarthColorFn,
+  x: number, y: number, wallAngle: number, t: number, left: number, alpha = 1,
+): void {
+  const cos = Math.cos(wallAngle), sin = Math.sin(wallAngle);
+  const px = -sin, py = cos;
+  // The crater in the wall behind them.
+  const wx = x + cos * 18, wy = y + sin * 18;
+  g.fillStyle(tint(EARTH.crevice), 0.55 * alpha);
+  g.fillEllipse(wx, wy, 34, 34);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU + 0.3;
+    g.lineStyle(2, tint(EARTH.crevice), 0.6 * alpha);
+    g.lineBetween(wx, wy, wx + Math.cos(a) * 30, wy + Math.sin(a) * 30);
+  }
+  // Two clamps of rubble over their shoulders.
+  for (const side of [-1, 1]) {
+    stoneChunkLayered(g, tint, x + px * side * 16 + cos * 4, y + py * side * 16 + sin * 4,
+      wallAngle + Math.PI + side * 0.5, 16, 7, alpha, side + 2);
+  }
+  // The shard that put them there, still humming.
+  const hum = Math.sin(t * 40) * left * 1.4;
+  drawSharpRock(g, tint, x - cos * 6 + px * hum, y - sin * 6 + py * hum, wallAngle, 8, alpha);
 }

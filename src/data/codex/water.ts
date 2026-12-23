@@ -24,11 +24,11 @@ const water: ElementCodex = {
       ],
       upgrade: {
         basics:
-          'Every white shot now applies 2% dehydration, and dehydration pays you back: each 10% on a '
-          + 'target adds 5% to your damage against them, capped at +50% when they are fully dried out.',
+          'Breaker Cut: the blade bursts when it lands. Everyone else within 56px of the fighter it hit '
+          + 'takes the cut\'s full 8 damage as well, so a cut into a crowd hits the whole huddle.',
         effects: [
-          { tag: 'debuff', label: 'Dehydration stacks', detail: 'White shots apply 2% dehydration per hit.', requiresUpgrade: 'click' },
-          { tag: 'buff', label: 'Damage scaling', detail: 'Every 10% dehydration grants +5% damage, to a cap of +50% at 100%.', requiresUpgrade: 'click' },
+          { tag: 'area', label: 'Splash radius', detail: '56px around the fighter the cut hit.', requiresUpgrade: 'click' },
+          { tag: 'damage', label: 'Splash damage', detail: 'Everyone else inside takes the cut\'s 8 damage. The target itself is hit once, not twice.', requiresUpgrade: 'click' },
         ],
       },
     },
@@ -57,35 +57,41 @@ const water: ElementCodex = {
       },
       notes: [
         'Pools you own also count as wet ground for Slipstream — a mastery speed bonus for standing in your own water.',
+        'An enemy carried by Tide Run cannot walk out of the downpour.',
         'With the Stalagmite perk the downpour plants stalagmites instead of pools: your own water clicks passing through one are relaunched as a 7 damage spike (11 if it was the upgraded final drop).',
       ],
     },
 
-    geyser: {
+    'tide-run': {
       basics:
-        'Opens a vent at the cursor that stands for 5 seconds and holds 2 charges of speed boost. '
-        + 'Standing in your own geyser draws one, with a 2-second gap enforced between draws, and the '
-        + 'height of the fountain shows how many are left. 12s cooldown — an ability you plan a fight '
-        + 'around.',
-      cast: 'R, opened at the cursor. Instant; the vent then stands on its own.',
+        'A long wave rises in front of you and rolls toward the cursor for 1.5 seconds — 280px of '
+        + 'crest side to side, 56px deep, moving 320 px/s. It rises with you standing on its back edge: '
+        + 'stay on it and it carries you, step off and it rolls on without you. You keep full control '
+        + 'the whole time. Any enemy it reaches is caught on its face, cannot walk off, and takes 6 '
+        + 'damage every 0.25s until the wave breaks. 9s cooldown.',
+      cast: 'R, aimed at the cursor. You keep moving and casting while it runs.',
       effects: [
-        { tag: 'buff', label: 'Speed vent', detail: 'Standing in your own geyser grants a speed boost. It holds 2 charges, and the fountain\'s height shows how many are left.' },
-        { tag: 'area', label: 'Lifetime', detail: 'The vent stands for 5s from being opened.' },
-        { tag: 'utility', label: 'Re-use gate', detail: 'A 2s gap is enforced between drawing charges from the same vent.' },
-        { tag: 'utility', label: 'Availability', detail: '12s cooldown — this is the ability you plan a fight around rather than spam.' },
+        { tag: 'area', label: 'The wave', detail: '280px long and 56px deep, rolling 320 px/s for 1.5s — about 480px of travel.' },
+        { tag: 'utility', label: 'Ride it', detail: 'Stand on your own wave and it carries you at 320 px/s on top of your own movement.' },
+        { tag: 'debuff', label: 'Caught', detail: 'An enemy it reaches is carried along on its face and cannot move until the wave breaks.' },
+        { tag: 'dot', label: 'Dragged under', detail: '6 damage every 0.25s to everyone it carries — 24 a second, up to 36 over a full run.' },
+        { tag: 'utility', label: 'Availability', detail: '9s cooldown.' },
       ],
       upgrade: {
         basics:
-          'The vent is now hot as well as fast: 10 damage every second to enemies standing in one of '
-          + 'yours. Boiling vents steam and glow pale, so the dangerous ones are readable from across the '
-          + 'arena.',
+          'Tide Split: press R again while the wave is out and it bursts. Seven splashes go off along '
+          + 'where the crest stood, 14 damage each, everyone it carried drops, and two smaller '
+          + 'waves fly out of it in a V — 120px long, 460 px/s, 0.8s — catching and dragging whoever '
+          + 'they reach.',
         effects: [
-          { tag: 'dot', label: 'Scalding', detail: '10 damage every 1s to enemies standing in one of your geysers.', requiresUpgrade: 'r' },
-          { tag: 'utility', label: 'Tell', detail: 'Boiling vents steam and glow pale, so the hot ones are readable across the arena.', requiresUpgrade: 'r' },
+          { tag: 'damage', label: 'Burst', detail: 'Seven splashes 46px apart along the crest, 14 damage each — a 30px hit each, so one body takes one.', requiresUpgrade: 'r' },
+          { tag: 'area', label: 'The V', detail: 'Two mini waves, about 35° either side of the wave\'s heading: 120px long, 460 px/s, 0.8s.', requiresUpgrade: 'r' },
+          { tag: 'dot', label: 'Mini drag', detail: 'The mini waves catch and carry like the big one, 6 damage every 0.25s.', requiresUpgrade: 'r' },
         ],
       },
       notes: [
-        'With the Sulphur mastery a capped vent builds 5 pressure per second to a cap of 100, and stepping on it cashes the whole lot as a speed multiplier of 1 + pressure/100 for 8s — then the vent is spent.',
+        'Anyone the wave is carrying cannot step out of a Splash pool or around a Pressure Dagger.',
+        'Riding it is a 1.5s sprint in a straight line — away from a fight as easily as into one.',
       ],
     },
 
@@ -93,22 +99,25 @@ const water: ElementCodex = {
       basics:
         'Hold F to charge, release to throw a piercing lance at 700 px/s. 16 damage uncharged, ×1.5 at '
         + 'one second of charge and ×2 at two, and it passes through bodies instead of stopping on the '
-        + 'first. 4s cooldown from the release, and the blade\'s length and colour show the tier you are '
-        + 'at.',
+        + 'first. The longer you hold, the wider it flies — up to three times as wide at full charge. '
+        + '4s cooldown from the release.',
       cast: 'Hold F to charge, release to throw. The blade\'s length and colour track the tier you are at.',
       effects: [
         { tag: 'damage', label: 'Base throw', detail: '16 damage at tier 0, launched at 700 px/s.' },
         { tag: 'damage', label: 'Tier 1', detail: '1s of charge — 1.5× damage.' },
         { tag: 'damage', label: 'Tier 2', detail: '2s of charge — 2× damage, the full lance.' },
         { tag: 'utility', label: 'Piercing', detail: 'The dagger pierces rather than being consumed on the first body.' },
+        { tag: 'area', label: 'Widening', detail: 'Its width grows the whole time you hold: 14px uncharged, up to 42px (3×) at 2s.' },
         { tag: 'utility', label: 'Availability', detail: '4s cooldown, counted from the release.' },
       ],
       upgrade: {
         basics:
-          'A fully charged two-second dagger splits whoever it hits into two hitboxes at 1.5× size for 2 '
-          + 'seconds — a far easier target for everything else you throw at them.',
+          'Storm Front: a fully charged two-second dagger leaves Splash puddles behind it the whole way it '
+          + 'flies — one every 46px, 34px across, standing 2.5 seconds. A line of slowing, ticking water '
+          + 'drawn straight across the arena.',
         effects: [
-          { tag: 'debuff', label: 'Split hitbox', detail: 'A fully charged (2s) dagger splits the enemy into two 1.5× hitboxes for 2s.', requiresUpgrade: 'f' },
+          { tag: 'area', label: 'Trail', detail: 'A 34px pool every 46px of a full-charge lance\'s flight, each lasting 2.5s.', requiresUpgrade: 'f' },
+          { tag: 'dot', label: 'Standing water', detail: 'Ordinary Splash pools: 2 damage every 0.25s and a slow to enemies in them.', requiresUpgrade: 'f' },
         ],
       },
       notes: [
@@ -218,19 +227,18 @@ const water: ElementCodex = {
     },
     siphon: {
       basics:
-        'A bindable cone — 190px long, 36° either side of your aim — that tracks your cursor for 3 '
-        + 'seconds and deals no damage at all. Everything inside takes 10% dehydration a second, up to '
-        + '30% from a full channel, which feeds the damage bonus on everything else you throw. 5s '
-        + 'cooldown.',
-      cast: 'Bindable to R, F or Q. Opens a cone that tracks your aim for 3s.',
+        'A bindable Bubble Barrage: the alternate ultimate\'s volley, smaller and tighter. You blow 10 '
+        + 'bubbles in a cone about 16° either side of your aim. Each sticks to the foe it reaches — up '
+        + 'to 4 on one — and 50% of whatever damage a bubble takes passes on to its wearer. 12s cooldown.',
+      cast: 'Bindable to R, F or Q. Aimed at the cursor.',
       effects: [
-        { tag: 'debuff', label: 'Dehydration', detail: '10% dehydration per second to every enemy inside, for as long as they stay — up to 30% from one full channel.' },
-        { tag: 'area', label: 'The cone', detail: '190px of range, 36° either side of the aim line, 3s duration, tracking your cursor the whole time.' },
-        { tag: 'damage', label: 'No damage of its own', detail: 'Deals 0. It feeds the dehydration bonus on everything else.' },
-        { tag: 'utility', label: 'Availability', detail: '5s cooldown.' },
+        { tag: 'area', label: 'The volley', detail: '10 bubbles inside about 16° either side of your aim, at 240–380 px/s and slowing.' },
+        { tag: 'debuff', label: 'Clinging', detail: 'Up to 4 bubbles orbit one foe for 10s each; one arriving at a foe already wearing 4 pops on them for 8.' },
+        { tag: 'damage', label: 'Pass-through', detail: 'Each bubble has 75 HP, and 50% of the damage it takes lands on its wearer.' },
+        { tag: 'utility', label: 'Availability', detail: '12s cooldown.' },
       ],
       notes: [
-        'Dehydration converts at +5% damage per 10%, capped at +50% — so a full 3s channel is worth +15% on everything until it wears off.',
+        'Area damage is what reaches bubbles — Splash pools, Storm Front trails and Tide Split bursts on a bubbled foe hit every bubble too.',
       ],
     },
   },

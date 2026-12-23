@@ -1,0 +1,21 @@
+Electricity (id: electricity)
+- [Click] Electro Ball: Fire a ball of electricity (15 dmg). At 20+ kinetic power, shocks nearby enemies. At 50, grows larger and shocks more.
+- [E] Electro Dash: Teleport toward cursor. Passing through enemies deals 15 dmg. Recast once costs 15 kinetic power.
+- [R] Kinetic Discharge: Explosion at cursor for ½ kinetic power in damage. Costs 20 kinetic power (min 20 to cast).
+- [F] Pain Battery: Hold to take damage and charge kinetic power. Release to deal 3/4 of the self-damage dealt as AoE.
+- [Q] Restart: Become overcharged for 5s. If you die while overcharged: revive at HP equal to kinetic power, consuming all kinetic.
+
+Upgrades
+- [Click+] Ball Lightning: Hold to drain kinetic power. At 25/50/75/100 consumed, release to launch a slow, large ball lightning that shocks nearby enemies every second and persists on contact (1s cooldown per enemy).
+- [E+] Storm Cloud: Electro Dash leaves a storm cloud at the landing point. The cloud pulses damaging lightning every 2s for 8 seconds.
+- [R+] Overclock: Raises kinetic power cap to 100. Unlocks ball lightning tiers at 75 and 100. Kinetic Discharge also scales in damage above 50 kinetic power.
+- [F+] Jumpstart: Tap F to Jumpstart: deal 20 dmg to the nearest enemy and gain 5 HP/s regeneration for 6 seconds. Hold F for the normal Pain Battery.
+- [Q+] Auto-Restart: Restart activates automatically on death (if off cooldown), reviving you to HP equal to ½ your current kinetic power and consuming all kinetic power.
+
+Electricity Mastery
+- req: Overload — Unleash Kinetic Discharge (R) while sitting at 100 kinetic power (5)
+- req: Second Wind — Revive yourself with Restart (Q) — the Q+ auto-restart counts too (10)
+- req: Self Destructive — Damage yourself by holding Pain Battery (F) (500)
+- req: Human Bullet — Dash through enemies with Electro Dash (E) (250)
+- passive: Kinetic Shield: Passive: gain damage resistance as your kinetic power rises. For every 3% of your kinetic power bar, gain +1% damage resistance, up to a max of 33% at a full charge.
+- bindable: Kinetic Bomb: Launch a kinetic bomb forward. If it hits an enemy, it latches onto them for 10 seconds before detonating for 10 damage in a large area — for every 3 damage dealt to them while it was attached, the explosion gains +1 damage. 14 second cooldown.

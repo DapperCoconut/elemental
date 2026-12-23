@@ -3,6 +3,7 @@ import { BaseAvatar } from '../../elements/kits/ElementVisuals';
 import { elementBodyTexture, makeElementAvatar } from '../../elements/kits/ElementAvatars';
 import { makeSkinAvatar } from '../../elements/kits/skins/SkinAvatars';
 import { equippedSkin, skinnedColorFn } from '../../ui/AbilityPreview';
+import { getSkinDef, skinColor } from '../../data/Skins';
 import * as PlayerData from '../../data/PlayerData';
 
 /**
@@ -37,7 +38,7 @@ export class TownWalker {
   /** A stranger's rig (a bot, a champion): no skin and no mastered silhouette — those are the player's. */
   private bare: boolean;
 
-  constructor(private scene: Phaser.Scene, elementId: string, x: number, y: number, opts: { bare?: boolean } = {}) {
+  constructor(private scene: Phaser.Scene, elementId: string, x: number, y: number, private opts: { bare?: boolean; /** Another player's own look, for a bare rig. */ skin?: string | null; mastered?: boolean } = {}) {
     this.bare = !!opts.bare;
     this.container = scene.add.container(x, y).setScale(SCALE).setDepth(y);
     this.elementId = elementId === 'quantum' ? 'fire' : elementId;
@@ -49,7 +50,7 @@ export class TownWalker {
     const shadow = this.scene.add.ellipse(0, 22, 46, 14, 0x000000, 0.35);
     this.container.add(shadow);
     try {
-      const skin = this.bare ? undefined : equippedSkin(id);
+      const skin = this.bare ? getSkinDef(this.opts.skin) : equippedSkin(id);
       const bodyTex = elementBodyTexture(this.scene, id);
       if (bodyTex) {
         this.capture(() => {
@@ -60,7 +61,7 @@ export class TownWalker {
         });
       }
       const avatar = this.capture(() =>
-        makeSkinAvatar(skin?.id ?? null, this.scene) ?? makeElementAvatar(id, this.scene, this.bare ? (c) => c : skinnedColorFn(id)));
+        makeSkinAvatar(skin?.id ?? null, this.scene) ?? makeElementAvatar(id, this.scene, this.bare ? (c) => skinColor(skin, c) : skinnedColorFn(id)));
       if (avatar) {
         this.capture(() => avatar.captureInto((o) => this.adopt(o)));
         this.avatar = avatar;
@@ -85,7 +86,7 @@ export class TownWalker {
       this.capture(() => {
         const a = this.avatar!;
         a.setFacing(facing);
-        a.setMastered(!this.bare && PlayerData.isMasteryEnabled(this.elementId));
+        a.setMastered(this.bare ? !!this.opts.mastered : PlayerData.isMasteryEnabled(this.elementId));
         a.update(dtMs, 0, 0, 1);
       });
     }

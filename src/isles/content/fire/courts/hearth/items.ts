@@ -283,25 +283,25 @@ const keptFlame: ItemScriptFactory = (ctx) => {
 
 export const HEARTH_ITEMS: IsleItemDef[] = [
   {
-    id: 'hearth-charm-tithe-box', name: 'Tithe Box', emoji: '🗃️', kind: 'charm', price: 180, isle: ISLE,
+    id: 'hearth-charm-tithe-box', name: 'Tithe Box', emoji: '🗃️', kind: 'item', price: 180, isle: ISLE,
     flavor: 'A tithe-man\'s collection box with the lock filed off. It still takes its cut. It just pays you now.',
     script: 'hearth-charm-tithe-box',
     scriptText: ['20% of every hit you take is stored (up to 40).', 'Casting your Q hurls the hoard at the foe and heals you a quarter of it.'],
   },
   {
-    id: 'hearth-charm-flue-brush', name: 'Flue Brush', emoji: '🧹', kind: 'charm', price: 140, isle: ISLE,
+    id: 'hearth-charm-flue-brush', name: 'Flue Brush', emoji: '🧹', kind: 'item', price: 140, isle: ISLE,
     flavor: 'A climbing boy\'s brush, bristles black as night. Pim says it\'s cursed. Pim says that about everything.',
     script: 'hearth-charm-flue-brush',
     scriptText: ['Every 3rd cast leaves a soot cloud where you stood (3s) and speeds you up 22% for 1.5s.', 'The foe chokes in the cloud: 3 damage every half second.'],
   },
   {
-    id: 'hearth-charm-hobstone', name: 'Hobstone', emoji: '🪨', kind: 'charm', price: 260, isle: ISLE,
+    id: 'hearth-charm-hobstone', name: 'Hobstone', emoji: '🪨', kind: 'item', price: 260, isle: ISLE,
     flavor: 'A hearthstone from a house that went to the Kiln. It still remembers being warm.',
     script: 'hearth-charm-hobstone',
     scriptText: ['Stand still for 1.2s to kindle a hearth under your feet.', 'While kindled: +3 HP per second and +20% damage. Moving puts it out.'],
   },
   {
-    id: 'hearth-charm-brand-breaker', name: 'Brand-Breaker\'s Nail', emoji: '🔩', kind: 'charm', price: 360, isle: ISLE,
+    id: 'hearth-charm-brand-breaker', name: 'Brand-Breaker\'s Nail', emoji: '🔩', kind: 'item', price: 360, isle: ISLE,
     flavor: 'Hessa forged it from one of Ostra\'s irons. It does one thing: it pries.',
     script: 'hearth-charm-brand-breaker',
     effect: { damageTakenMult: 0.97 },

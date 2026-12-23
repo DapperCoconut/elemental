@@ -214,14 +214,14 @@ export class CampaignFormatKit {
     const p = this.api.player;
     if (p.active && p.hp > 0 && inFlood(p.x, p.y) && time - this.lastFloodTickAt > FLOOD_TICK_MS) {
       this.lastFloodTickAt = time;
-      p.takeDamage(damage);
+      p.takeDamage(damage, { dot: true });
       this.api.showFloatingText(p.x, p.y - 34, '🔴', '#ff6a7a');
     }
     // The corruption is not on your side — it eats the opponent too.
     const n = this.api.npc;
     if (n.active && n.hp > 0 && inFlood(n.x, n.y) && time - this.lastNpcFloodTickAt > FLOOD_TICK_MS) {
       this.lastNpcFloodTickAt = time;
-      n.takeDamage(Math.round(damage * 0.6));
+      n.takeDamage(Math.round(damage * 0.6), { dot: true });
     }
     void dt;
   }

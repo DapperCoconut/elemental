@@ -267,7 +267,7 @@ const perennialSeed: ItemScriptFactory = (ctx) => {
 
 export const BLOOM_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_SNIPS, name: 'Gardener\'s Snips', emoji: '✂️', kind: 'charm', price: 260, isle: ISLE,
+    id: CHARM_SNIPS, name: 'Gardener\'s Snips', emoji: '✂️', kind: 'item', price: 260, isle: ISLE,
     flavor: 'A pair of bright little snips, oiled every morning. Sabine\'s crew carry them on a cord. This pair was dropped.',
     script: CHARM_SNIPS,
     scriptText: [
@@ -276,7 +276,7 @@ export const BLOOM_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_BROOCH, name: 'Sundial Brooch', emoji: '🕰️', kind: 'charm', price: 380, isle: ISLE,
+    id: CHARM_BROOCH, name: 'Sundial Brooch', emoji: '🕰️', kind: 'item', price: 380, isle: ISLE,
     flavor: 'A brass dial no bigger than a coin, set for the Bloom Court. Its shadow turns whether or not there is sun.',
     script: CHARM_BROOCH,
     scriptText: [
@@ -285,7 +285,7 @@ export const BLOOM_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_RING, name: 'Graftwood Ring', emoji: '💍', kind: 'charm', price: 480, isle: ISLE,
+    id: CHARM_RING, name: 'Graftwood Ring', emoji: '💍', kind: 'item', price: 480, isle: ISLE,
     flavor: 'Two woods grafted into one band, the join still green. Ives makes them for apprentices who stay.',
     effect: { damageTakenMult: 0.97 },
     script: CHARM_RING,
@@ -295,7 +295,7 @@ export const BLOOM_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_CUB, name: 'Topiary Cub', emoji: '🐻', kind: 'charm', price: 620, isle: ISLE,
+    id: CHARM_CUB, name: 'Topiary Cub', emoji: '🐻', kind: 'item', price: 620, isle: ISLE,
     flavor: 'A yew bear the size of a cat, on a root-ball wrapped in hessian. Box clipped it for a child once. It follows.',
     effect: { maxHp: 6 },
     script: CHARM_CUB,

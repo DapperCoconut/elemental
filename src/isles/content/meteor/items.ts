@@ -181,7 +181,7 @@ export const METEOR_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: 'charm-fallpoint-glass', name: 'Boiled Sea-Glass', emoji: '🫧', kind: 'charm', isle: 'pinnacle',
+    id: 'charm-fallpoint-glass', name: 'Boiled Sea-Glass', emoji: '🫧', kind: 'item', isle: 'pinnacle',
     flavor: 'A thumb of amber glass off the rim at Fallpoint with a sprat inside, turned mid-flick. It set around the fish faster than the fish could flinch.',
     effect: { shieldHp: 14 }, script: 'charm-fallpoint-glass',
     scriptText: ['A hit of 6+ on you: a 0.9s dart at +30% speed. Once every 7s.'],

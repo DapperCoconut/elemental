@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { Fighter } from '../../entities/Fighter';
+import { splashOf } from '../../entities/Fighter';
 import { Sfx } from '../../audio';
 import type { CastContext } from '../Ability';
 import { BaseAvatar } from './ElementVisuals';
@@ -233,9 +234,9 @@ export class AlcoholKit implements KitModule {
     f.drunkenness = Math.min(DRUNK_MAX, f.drunkenness + amount);
   }
 
-  private hit(owner: Owner, t: Fighter, dmg: number, x: number, y: number): void {
+  private hit(owner: Owner, t: Fighter, dmg: number, x: number, y: number, dot = false): void {
     if (!this.simulates(owner) || dmg <= 0) return;
-    t.takeDamage(Math.round(dmg), { source: this.fighter(owner), sourceX: x, sourceY: y });
+    t.takeDamage(Math.round(dmg), { source: this.fighter(owner), sourceX: x, sourceY: y, dot });
   }
 
   isRaging(owner: Owner): boolean { return this.side(owner).raging; }
@@ -250,7 +251,7 @@ export class AlcoholKit implements KitModule {
     const mine = this.puddles.filter((q) => q.owner === owner);
     if (mine.length >= MAX_PUDDLES) this.puddles.splice(this.puddles.indexOf(mine[0]), 1);
     this.puddles.push({
-      owner, x: p.x, y: p.y, r, born: now, seed: Math.random() * 10,
+      owner, x: p.x, y: p.y, r: splashOf(this.fighter(owner), r), born: now, seed: Math.random() * 10,
       until: now + (burning ? FIRE_MS : PUDDLE_MS), burnAt: burning ? now : 0, igniteAt: 0,
     });
   }
@@ -303,7 +304,7 @@ export class AlcoholKit implements KitModule {
         if (!this.simulates(owner)) continue;
         for (const t of this.targetsOf(owner)) {
           const p = this.puddles.find((q) => q.owner === owner && q.burnAt && this.inPuddle(q, t));
-          if (p) this.hit(owner, t, BURN_PER_TICK, p.x, p.y);
+          if (p) this.hit(owner, t, BURN_PER_TICK, p.x, p.y, true);
         }
       }
     }
@@ -443,7 +444,7 @@ export class AlcoholKit implements KitModule {
   private burst(l: Lob): void {
     const owner = l.owner;
     const s = this.side(owner);
-    const r = l.molotov ? MOLOTOV_R : FLASK_R;
+    const r = splashOf(this.fighter(owner), l.molotov ? MOLOTOV_R : FLASK_R);
     s.fx.push({ kind: l.molotov ? 'fire' : 'splash', x: l.tx, y: l.ty, r, ang: 0, born: this.now, ms: l.molotov ? 620 : 480, seed: Math.random() * 10 });
     this.sfx(owner, 'crystal-shatter', l.tx, l.molotov ? 0.85 : 1.15, 0.5);
     if (l.molotov) {
@@ -730,7 +731,7 @@ export class AlcoholKit implements KitModule {
       const col = this.col(owner);
       for (const l of s.lobs) {
         const k = Math.min(1, (now - l.born) / l.ms);
-        drawLandingMark(gg, col, l.tx, l.ty, l.molotov ? MOLOTOV_R : FLASK_R, k, l.molotov);
+        drawLandingMark(gg, col, l.tx, l.ty, splashOf(this.fighter(owner), l.molotov ? MOLOTOV_R : FLASK_R), k, l.molotov);
         const x = l.sx + (l.tx - l.sx) * k;
         const y = l.sy + (l.ty - l.sy) * k;
         drawLob(ag, col, x, y, Math.sin(k * Math.PI) * l.h, k * l.spin, t, l.molotov);

@@ -58,7 +58,7 @@ export const GEODE_NPCS: NpcDef[] = [
           'Settings, sundries, and charms. Mind the tray — those are cut, and so are you if you grab.',
           'The Tithe here is a weight of cut stone, graded at the Loupe Table. Only flawless counts.',
           'A flawed stone goes to the Grinding Wheel. A household that grades short goes down to the Sepulchre.',
-          'The charms on the top tray are lapidary\'s tools. You can wear three. They work on people, too.',
+          'The items on the top tray are lapidary\'s tools. You can wear three. They work on people, too.',
         ],
       },
     ],

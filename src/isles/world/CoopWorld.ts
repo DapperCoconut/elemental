@@ -32,7 +32,7 @@ export interface CoopWorldHooks {
 
 interface Other { walker: TownWalker; plate: Phaser.GameObjects.Text; x: number; y: number; face: number; element: string }
 
-const OVERLAYS = ['IslesInventoryScene', 'IslesGeneScene', 'IslesMapScene'];
+const OVERLAYS = ['IslesInventoryScene', 'IslesGeneScene', 'IslesMapScene', 'CrestScene'];
 
 export class CoopWorld {
   private others = new Map<number, Other>();
@@ -77,6 +77,7 @@ export class CoopWorld {
   /** Close whatever menu is over the world, so the world can act. */
   private surface(): void {
     for (const k of OVERLAYS) if (this.scene.scene.isActive(k)) this.scene.scene.stop(k);
+    this.scene.scene.setVisible(true);
     if (this.scene.scene.isPaused()) this.scene.scene.resume();
   }
 

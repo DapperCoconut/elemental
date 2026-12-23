@@ -300,7 +300,7 @@ export const WILDHUNT_SCRIPTS: Record<string, ItemScriptFactory> = {
 
 export const WILDHUNT_ITEMS: IsleItemDef[] = [
   {
-    id: CHARM_COLLAR, name: 'Houndstooth Collar', emoji: '🦴', kind: 'charm', price: 260, isle: 'life',
+    id: CHARM_COLLAR, name: 'Houndstooth Collar', emoji: '🦴', kind: 'item', price: 260, isle: 'life',
     flavor: 'An oxblood pack-collar, a hound\'s tooth threaded on it. Pip says the dog it belonged to still comes when it\'s worn.',
     script: CHARM_COLLAR,
     scriptText: [
@@ -309,7 +309,7 @@ export const WILDHUNT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_REEDS, name: 'Reed Cloak', emoji: '🌾', kind: 'charm', price: 340, isle: 'life',
+    id: CHARM_REEDS, name: 'Reed Cloak', emoji: '🌾', kind: 'item', price: 340, isle: 'life',
     flavor: 'One of Blindkeeper Fern\'s old weaves, cut down to a cloak. Stand still and it remembers it was a hide.',
     effect: { maxHp: 6 },
     script: CHARM_REEDS,
@@ -319,7 +319,7 @@ export const WILDHUNT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_HORN, name: 'Hallooing Horn', emoji: '📯', kind: 'charm', price: 480, isle: 'life',
+    id: CHARM_HORN, name: 'Hallooing Horn', emoji: '📯', kind: 'item', price: 480, isle: 'life',
     flavor: 'Halloo\'s practice horn. It is not loud. The trees still answer it, which is the unsettling part.',
     script: CHARM_HORN,
     scriptText: [
@@ -328,7 +328,7 @@ export const WILDHUNT_ITEMS: IsleItemDef[] = [
     ],
   },
   {
-    id: CHARM_GAUNTLET, name: 'Falconer\'s Gauntlet', emoji: '🦅', kind: 'charm', price: 690, isle: 'life',
+    id: CHARM_GAUNTLET, name: 'Falconer\'s Gauntlet', emoji: '🦅', kind: 'item', price: 690, isle: 'life',
     flavor: 'Kestrel\'s spare glove, scored by talons. A hawk you never quite see rides it.',
     effect: { critChance: 0.02 },
     script: CHARM_GAUNTLET,

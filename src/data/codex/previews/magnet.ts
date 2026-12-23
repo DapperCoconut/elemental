@@ -440,7 +440,7 @@ export const mechaMassacre: PreviewScript = {
       ctx.moveCaster(ctx.cx, ctx.cy, { alpha: 0 });
       mech = ctx.capture(() => new MagnetMech({
         scene: ctx.scene, width: ctx.w, height: ctx.h, tint: ctx.tint, fx,
-        targets: () => [], hit: () => {}, stun: () => {}, push: () => {}, carry: () => {},
+        targets: () => [], hit: () => {}, splash: (r: number) => r, stun: () => {}, push: () => {}, carry: () => {},
         announce: (x, y, text, color) => float(ctx, x, y, text, hex(color), 16),
         shake: () => {},
       }, false, ctx.scene.time.now));
@@ -787,7 +787,7 @@ export const mechaUpgraded: PreviewScript = {
       ctx.moveCaster(ctx.cx, ctx.cy, { alpha: 0 });
       mech = ctx.capture(() => new MagnetMech({
         scene: ctx.scene, width: ctx.w, height: ctx.h, tint: red, fx,
-        targets: () => [], hit: () => {}, stun: () => {}, push: () => {}, carry: () => {},
+        targets: () => [], hit: () => {}, splash: (r: number) => r, stun: () => {}, push: () => {}, carry: () => {},
         announce: (x, y, text, color) => float(ctx, x, y, text, hex(red(color)), 16),
         shake: () => {},
       }, false, ctx.scene.time.now, { head: 'furnace', core: 'urgent', left: 'launcher', right: 'saw' }));
