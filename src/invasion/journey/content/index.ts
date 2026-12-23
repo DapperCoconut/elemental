@@ -1,10 +1,18 @@
 import type { FlatScreen, JourneyDef } from '../JourneyTypes';
 import { BRANDMARK_JOURNEY } from './brandmark';
+import { WATER_JOURNEY } from './water';
+import { LIFE_JOURNEY } from './life';
+import { AIR_JOURNEY } from './air';
+import { EARTH_JOURNEY } from './earth';
+import { ELECTRICITY_JOURNEY } from './electricity';
+import { SLIME_JOURNEY } from './slime';
+import { FATE_JOURNEY } from './fate';
+import { SOUND_JOURNEY } from './sound';
+import { LIGHT_JOURNEY } from './light';
 
 /** The isles that can be escaped so far. An isle missing from here shows on the chart as not yet charted. */
-export const JOURNEYS: Record<string, JourneyDef> = {
-  fire: BRANDMARK_JOURNEY,
-};
+export const JOURNEYS: Record<string, JourneyDef> = {};
+for (const j of [BRANDMARK_JOURNEY, WATER_JOURNEY, LIFE_JOURNEY, AIR_JOURNEY, EARTH_JOURNEY, ELECTRICITY_JOURNEY, SLIME_JOURNEY, FATE_JOURNEY, SOUND_JOURNEY, LIGHT_JOURNEY]) if (j) JOURNEYS[j.isle] = j;
 
 /** The chart: every isle, in order, with what hunts you there. Copy for the ones still to come. */
 export const JOURNEY_CHART: { isle: string; name: string; color: number; hook: string; /** Out of five. */ rating: number }[] = [

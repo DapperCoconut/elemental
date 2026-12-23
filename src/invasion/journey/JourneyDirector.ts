@@ -113,6 +113,7 @@ export class JourneyDirector extends JourneyCore {
   private takenJobs = new Map<number, Job>();
   private lost: string | null = null;
   private frame = 0;
+  private held0 = new Map<number, boolean>();
 
   constructor(private w: DirectorWorld, opts: JourneyRunOptions) {
     super({
@@ -288,8 +289,7 @@ export class JourneyDirector extends JourneyCore {
     if (this.st.ex || (this.w.scene.time.now - this.stepAt < 2600 && this.humans > 0 && !this.w.player.downed)) return;
     let n = 0;
     for (const p of [...bots].sort((a, b) => Number(this.carrying(b.id) >= 0) - Number(this.carrying(a.id) >= 0) || Number(had.has(b.id)) - Number(had.has(a.id)))) {
-      if (n >= crew + (this.w.player.downed ? 1 : 0)) break;
-      const open = this.jobsFor(p).filter((j) => j.many || (!taken.has(j.key) && !people.some((q) => !q.bot && q.hold && Math.hypot(q.x - j.x, q.y - j.y) < REACH2)));
+      const full = n >= crew + (this.w.player.downed ? 1 : 0), open = this.jobsFor(p).filter((j) => j.all || full ? j.all : j.many || (!taken.has(j.key) && !people.some((q) => !q.bot && q.hold && Math.hypot(q.x - j.x, q.y - j.y) < REACH2)));
       const was = had.get(p.id), j = open.find((q) => q.key === was?.key) ?? open[0];
       if (!j) continue;
       taken.add(j.key); this.takenJobs.set(p.id, j); n++;
@@ -449,9 +449,13 @@ export class JourneyDirector extends JourneyCore {
   }
 
   private workers(): Worker[] {
-    const me = this.w.player, out: Worker[] = [{ id: this.w.mySlot, f: me, x: me.x, y: me.y, bot: false, hold: this.held, rate: 1 }];
-    for (const a of this.w.allies()) out.push({ id: a.slot, f: a.fighter, x: a.fighter.x, y: a.fighter.y, bot: false, hold: !!this.intents.get(a.slot), rate: 1 });
-    this.party.list.forEach((c, i) => out.push({ id: 10 + i, f: c, x: c.x, y: c.y, bot: true, hold: this.atWork(i), rate: this.step?.kind === 'script' ? 0.62 : 0.42 }));
+    const me = this.w.player, out: Worker[] = [{ id: this.w.mySlot, f: me, x: me.x, y: me.y, bot: false, hold: this.held, tap: false, rate: 1 }];
+    for (const a of this.w.allies()) out.push({ id: a.slot, f: a.fighter, x: a.fighter.x, y: a.fighter.y, bot: false, hold: !!this.intents.get(a.slot), tap: false, rate: 1 });
+    this.party.list.forEach((c, i) => out.push({ id: 10 + i, f: c, x: c.x, y: c.y, bot: true, hold: this.atWork(i), tap: false, rate: this.step?.kind === 'script' ? 0.62 : 0.42 }));
+    for (const p of out) {
+      p.tap = p.hold && (p.bot ? (this.frame + p.id * 7) % 30 === 0 : !this.held0.get(p.id));
+      this.held0.set(p.id, p.hold);
+    }
     return out.filter((p) => p.f.active && p.f.hp > 0 && !p.f.downed);
   }
 
@@ -669,6 +673,7 @@ export class JourneyDirector extends JourneyCore {
   private arrive(v: HuskVariantDef, x: number, y: number): Husk | null {
     const h = this.spawnDead(v, x, y);
     if (h && v.id === 'jrn-armour') h.shieldHp = Math.round(h.maxHp * 0.5);
+    if (h && v.isBoss) { h.maxHp = Math.round(h.maxHp * (0.55 + this.partySize * 0.1125)); h.hp = h.maxHp; }
     if (h && this.roleOf(h)?.rooted) { const b = h.body as Phaser.Physics.Arcade.Body; b.setImmovable(true); b.moves = false; }
     Sfx.play('bone', { volume: 0.25 });
     return h;

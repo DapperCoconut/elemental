@@ -29,6 +29,8 @@ export interface Person {
   bot: boolean;
   /** Holding E (a bot: at its job, and working). */
   hold: boolean;
+  /** Pressed E this very frame. For switches and rhythm; a bot at work taps about twice a second. */
+  tap: boolean;
   /** How fast they work: 1 for a player, less for a bot. Multiply progress by it. */
   rate: number;
 }
@@ -126,6 +128,8 @@ export interface Job {
   near?: number;
   /** More than one of them can be on it at once. */
   many?: boolean;
+  /** Everybody has to do this, however many the `crew` is: get across, get aboard. */
+  all?: boolean;
 }
 
 export type See = (key: number, x: number, y: number, text: string, k?: number, reach?: number) => void;

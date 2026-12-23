@@ -52,7 +52,7 @@ if (PART === 'play') {
     const mine = D.carrying(0);
     if (s.ex) to = [def.exit.x, def.exit.y];
     else if (step) switch (step.kind) {
-      case 'script': job = D.jobsFor({ id: 0, f: p, x: p.x, y: p.y, bot: false, hold: A.eKey.isDown, rate: 1 })[0]; to = job ? [job.x, job.y] : null; break;
+      case 'script': job = D.jobsFor({ id: 0, f: p, x: p.x, y: p.y, bot: false, hold: A.eKey.isDown, tap: false, rate: 1 })[0]; to = job ? [job.x, job.y] : null; break;
       case 'hold': to = step.at ? [step.at.x, step.at.y] : null; break;
       case 'work': case 'search': to = near(th.filter((q) => q[2] === 1)); break;
       case 'fetch': to = mine >= 0 ? [step.to.x, step.to.y] : near(th.filter((q) => q[2] === 3)); break;
@@ -71,7 +71,7 @@ if (PART === 'play') {
   while (Date.now() - t0 < 85000) {
     await step(100); sim += 1.6; const q = await st(), k = `${q.s}.${q.k}${q.ex ? 'x' : ''}`;
     if (q.s >= Math.min(+TO, await ev(() => D.screens.length))) { last = 'end'; break; }
-    if (k !== last) { log.set(k, 0); if (last) console.log(`    ${last} took ${(sim - lastAt).toFixed(0)}s`); lastAt = sim; last = k; stuck = 0; } else if (++stuck === 6 && SHOTS && !q.ex) await shot(`play-${String(q.s).padStart(2, '0')}-${q.k}`); else if (stuck > 110) { check(`stuck at ${k}`, false, { ...q, at: await ev(() => ({ x: Math.round(A.player.x), y: Math.round(A.player.y), th: D.st.th, id: D.def.id, focus: D.focus, held: D.held })) }); await shot(`stuck-${k}`); break; }
+    if (k !== last) { log.set(k, 0); if (last) console.log(`    ${last} took ${(sim - lastAt).toFixed(0)}s`); lastAt = sim; last = k; stuck = 0; } else if (++stuck === 6 && SHOTS && !q.ex) await shot(`play-${String(q.s).padStart(2, '0')}-${q.k}`); else if (stuck > 110) { check(`stuck at ${k}`, false, { ...q, at: await ev(() => ({ x: Math.round(A.player.x), y: Math.round(A.player.y), th: D.st.th, id: D.def.id, focus: D.focus, held: D.held, v: D.st.v, bots: D.party.list.map((c, i) => [Math.round(c.x), Math.round(c.y), D.takenJobs?.get(10 + i) ?? null]) })) }); await shot(`stuck-${k}`); break; }
   }
   check(`played to ${last}`, last === 'end', { simulated: Math.round(sim), ...(await st()), retries: await ev(() => D.st.rt) });
 }
@@ -86,7 +86,7 @@ if (PART === 'fair') {
     const step = D.step, th = s.th; let job = null; const near = (l) => l.sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y))[0], mine = D.carrying(0); let to = null;
     if (s.ex) to = [def.exit.x, def.exit.y];
     else if (step) switch (step.kind) {
-      case 'script': job = D.jobsFor({ id: 0, f: p, x: p.x, y: p.y, bot: false, hold: A.eKey.isDown, rate: 1 })[0]; to = job ? [job.x, job.y] : null; break;
+      case 'script': job = D.jobsFor({ id: 0, f: p, x: p.x, y: p.y, bot: false, hold: A.eKey.isDown, tap: false, rate: 1 })[0]; to = job ? [job.x, job.y] : null; break;
       case 'hold': to = step.at ? [step.at.x, step.at.y] : null; break; case 'work': case 'search': to = near(th.filter((q) => q[2] === 1)); break;
       case 'fetch': to = mine >= 0 ? [step.to.x, step.to.y] : near(th.filter((q) => q[2] === 3)); break;
       case 'relay': to = mine >= 0 ? near(th.filter((q, i) => i < step.at.length && q[2] === 1)) : [step.source.x, step.source.y]; break;
@@ -159,8 +159,9 @@ if (PART === 'coop2') {
     // Only the guest works; the host's player stands still.
     let worked = false, prompt = null;
     for (let q = 0; q < 14; q++) {
-      const j = await page.evaluate(() => { const a = D.w.allies()[0]; const f = a?.fighter; const s = D.step; return f && s?.kind === 'script' ? D.jobsFor({ id: a.slot, f, x: f.x, y: f.y, bot: false, hold: true, rate: 1 })[0] ?? null : null; });
-      if (j) await g.evaluate((j) => { A.player.hp = A.player.maxHp; const at = J.nav.nearest(j.x, j.y); A.player.body.reset(at.x, at.y); A.eKey.isDown = !!j.work; }, j);
+      const j = await page.evaluate(() => { const a = D.w.allies()[0]; const f = a?.fighter; const s = D.step; return f && s?.kind === 'script' ? D.jobsFor({ id: a.slot, f, x: f.x, y: f.y, bot: false, hold: true, tap: false, rate: 1 })[0] ?? null : null; });
+      if (j) await g.evaluate((j) => { A.player.hp = A.player.maxHp; const at = J.nav.nearest(j.x, j.y); A.player.body.reset(at.x, at.y); A.eKey.isDown = false; }, j);
+      await run(15); if (j?.work) await g.evaluate(() => { A.eKey.isDown = true; });
       await run(20); prompt ??= await g.evaluate(() => J.focus?.text ?? null); worked = true;
     }
     await g.evaluate(() => { A.eKey.isDown = false; }); await run(10);

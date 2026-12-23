@@ -57,3 +57,16 @@ URL=... node .verify-journeys.mjs coop    <dir>              # Brandmark, two pa
 URL=... node .verify-journeys.mjs coop2   <dir> 0 6 <isle>   # any other isle: numbers arrive, the guest can work
 node .area-atlas.mjs <isle> <dir> [shard] [shards]           # maps of its areas with a grid and the solids
 ```
+
+## Writing scripts: what went wrong the first time
+Reference isle: **`content/water/`** (`tide.ts` the rule, `dead.ts` + `husks.ts` its dead, `palace/reach/town/harbour.ts` scripts, `index.ts` screens).
+- `jobs()` must never flicker. "If near A go to B" needs hysteresis (stay until A is *finished*), and waypoints must never repeat
+  a point, or everyone stands still on it. Give spots 20px+ apart from solids.
+- Things every body must do (get across) are `all: true`; latch who has done it, never ask for everyone at once.
+- `use` runs every held frame. `h.take` needs no `p.tap`; switches, throws and rhythm do. A held key taps once only, so rhythm
+  must also move, slowly, for somebody just holding on. Bots: accept `p.tap || p.bot`, and have them wait for the right moment.
+- Party of 1: a longer memory (a wheel stays open 10s), one is enough, or shorter. Test it: it is the case that breaks.
+- Several hazards overlapping: remember each hit by bit, not "the last one".
+- The talk panel covers y 630–720 and the dial x 12–190, y 115–145. Put meters at y 585 or on the thing itself.
+- Paint what a player must do next with `ring` + `arrow`, big and near it; a colour change is not enough on a busy floor.
+- `h.lose` is for the finale and the one or two things that cannot be got back.
