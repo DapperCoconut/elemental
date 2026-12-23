@@ -170,12 +170,12 @@ export const ferry: Script = {
   begin: (h) => { h.v.push(0, 0.7, 0, 0, 0, 0, 0, 0, 0, 0); },
   tick: (h) => {
     const v = h.v, alone = h.party === 1, was = v[0];
-    for (const i of [3, 4]) if (v[i] > 0) { v[i] = Math.max(0, v[i] - h.dt); v[1] = Math.min(1, v[1] + (h.dt / 19) * (alone ? 1.5 : 1)); }
+    for (const i of [3, 4]) if (v[i] > 0) { v[i] = Math.max(0, v[i] - h.dt); v[1] = Math.min(1, v[1] + (h.dt / 19) * (alone ? 1.5 : h.party === 2 ? 1.3 : 1)); }
     if (alone) v[1] = Math.min(1, v[1] + h.dt / 46);
     const l = grid(h).board[live(h)]?.id; if (l) v[1] = Math.max(0, v[1] - h.dt / (l === 'ship' ? 15 : 34) * (alone ? 0.6 : 1));
     supply(h, v[1] > 0.01 ? Math.max(0.2, v[1]) : 0);
     // In the dark she swings off the quay. The lamps are what the pilot steers by.
-    v[2] = clamp01(v[2] + (on(h, 'lamps') ? -h.dt / 6 : h.dt / (alone ? 44 : 30)));
+    v[2] = clamp01(v[2] + (on(h, 'lamps') ? -h.dt / 6 : h.dt / (alone ? 44 : h.party === 2 ? 38 : 30)));
     if (on(h, 'ship') && !v[6]) v[0] = Math.min(1, v[0] + h.dt / (alone ? 76 : 62));
     if (v[2] >= 1) {
       v[8]++; h.sfx('snap-back', 1); h.sfx('train-horn', 0.8); h.fx('part', BERTH.x, BERTH.y);

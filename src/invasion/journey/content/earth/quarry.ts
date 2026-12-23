@@ -129,7 +129,7 @@ const FUSE: Pt[][] = [[HOLE[0], { x: 420, y: 560 }, { x: 330, y: 590 }, { x: 250
 const END: Pt[] = FUSE.map((f) => f[f.length - 1]);
 /** Seconds of fuse for each hole, by blast. Knots in the fuse show it: one a second, near enough. */
 const LONG = (few: boolean): number[][] => (few ? [[9, 3, 14], [14, 9, 3]] : [[6, 3, 9], [9, 6, 3]]);
-const WINDOW = (few: boolean): number => (few ? 2.6 : 1.8);
+const WINDOW = (few: boolean): number => (few ? 4.5 : 1.8);
 /** v: [blasts done, charge in hole 1, 2, 3 (0–1), fuse 1, 2, 3 (−1 unlit, else seconds left, −2 gone up), seconds the rock hangs loose, 1 = few hands]. th: kegs. */
 export const fuses: Script = {
   name: 'three fuses, one bang',
@@ -220,7 +220,7 @@ export const MAST: Pt = { x: 620, y: 470 };
 const YARD = Math.atan2(-70, 250), BOW = Math.atan2(185, -162), STERN = Math.atan2(185, -28), BRAKE: Pt = { x: 716, y: 516 }, TAIL = 90;
 const boom = (a: number): number => (Math.sin(a) > 0.4 ? Math.min(250, 185 / Math.sin(a)) : 250);
 const hookAt = (a: number): Pt => ({ x: MAST.x + Math.cos(a) * boom(a), y: MAST.y + Math.sin(a) * boom(a) });
-const load = (party: number): number => (party === 1 ? 7 : party === 2 ? 7 : 8);
+const load = (party: number): number => (party === 1 ? 7 : party === 2 ? 6 : 8);
 const near = (a: number, b: number, k = 0.14): boolean => Math.abs(wrap(a - b)) < k;
 /** v: [where the boom points, a stone on the hook 0/1, hooking 0–1, stones in the bow, in the stern, how the crane is 0–1, waves of bearers sent, swinging (s), the way of the swing, stones wanted, list of the barge −1–1, seconds until the hook can be used, the brake coming off 0–1]. */
 export const crane: Script = {

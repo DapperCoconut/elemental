@@ -86,7 +86,7 @@ export class JourneyParty extends CompanionKit {
 
     const r = [...this.rescue.entries()].find(([, v]) => v.by === c);
     if (r) {
-      const f = r[0];
+      const near = w.nav?.nearest(r[0].x, r[0].y) ?? r[0], f = Phaser.Math.Distance.Between(near.x, near.y, r[0].x, r[0].y) > 40 ? near : r[0];
       if (Phaser.Math.Distance.Between(c.x, c.y, f.x, f.y) > REVIVE_RADIUS * 0.6) this.walk(c, f.x, f.y, 1.15); else body.setVelocity(0, 0);
       return;
     }
@@ -163,9 +163,11 @@ export class JourneyParty extends CompanionKit {
       if (by) this.rescue.set(f, { by, p: 0 });
     }
     for (const [f, r] of this.rescue) {
-      if (Phaser.Math.Distance.Between(r.by.x, r.by.y, f.x, f.y) <= REVIVE_RADIUS) r.p += delta; else r.p = Math.max(0, r.p - delta * 0.3);
+      // Down somewhere nobody can walk to (over a wall, in a river): reach in from the nearest floor, and pull them out.
+      const at = w.nav?.nearest(f.x, f.y) ?? f, far = Phaser.Math.Distance.Between(at.x, at.y, f.x, f.y) > 40;
+      if (Phaser.Math.Distance.Between(r.by.x, r.by.y, far ? at.x : f.x, far ? at.y : f.y) <= REVIVE_RADIUS) r.p += delta; else r.p = Math.max(0, r.p - delta * 0.3);
       if (f === p) label = r.p > 0 ? `DOWN\n${r.by.element.name.toUpperCase()} HAS YOU   ${Math.min(99, Math.round((r.p / BOT_REVIVE) * 100))}%` : `DOWN\n${r.by.element.name.toUpperCase()} IS COMING`;
-      if (r.p >= BOT_REVIVE) { this.rescue.delete(f); if (f instanceof Companion) this.reviveCompanion(f, 0.5); else w.reviveHuman(f); }
+      if (r.p >= BOT_REVIVE) { this.rescue.delete(f); if (far && (f === p || f instanceof Companion)) (f.body as Phaser.Physics.Arcade.Body).reset(at.x, at.y); if (f instanceof Companion) this.reviveCompanion(f, 0.5); else w.reviveHuman(f); }
     }
     const up = !p.downed && !this.playerDowned;
     if (up) {

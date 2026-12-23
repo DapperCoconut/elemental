@@ -172,7 +172,7 @@ export const knocking: Script = {
 /** The gate is a hole through a wall as thick as a house: x 500–700, y 350–430. */
 const GAP = { x: 500, y: 350, w: 200, h: 80 }, SHOULDER: Pt[] = [{ x: 535, y: 326 }, { x: 665, y: 326 }], UNDER: Pt[] = [{ x: 535, y: 458 }, { x: 665, y: 458 }], JAMB: Pt[] = [{ x: 536, y: 394 }, { x: 664, y: 394 }];
 const STACK: Pt[] = [{ x: 120, y: 590 }, { x: 1090, y: 590 }, { x: 380, y: 640 }, { x: 830, y: 620 }, { x: 270, y: 520 }, { x: 930, y: 510 }, { x: 180, y: 510 }, { x: 1020, y: 510 }];
-const blocks = (party: number): number => (party === 1 ? 7 : 8);
+const blocks = (party: number): number => (party === 1 ? 7 : party === 2 ? 6 : 8);
 /** v: [how high 0–1, blocks laid, shoulder 1 (s), shoulder 2 (s), tired 1, tired 2, sticks up for (s), 1 = shut, resting 1 (s), resting 2 (s), blocks wanted]. th: the blocks. */
 export const slab: Script = {
   name: 'hold the slab up while they stack it',
@@ -184,7 +184,7 @@ export const slab: Script = {
       v[4 + i] = clamp01(v[4 + i] + (on[i] ? h.dt / (few ? 24 : 12) : -h.dt / 5));
       if (v[4 + i] >= 1) { v[4 + i] = 0; v[8 + i] = 2.6; v[2 + i] = 0; h.say(['My back! Somebody else! Quick!', 'I cannot feel my legs. Swap!', 'Take it, take it, take it!'][Math.floor(h.rnd() * 3)]); }
     }
-    if (n === 2 || (few && n === 1 && (h.party === 1 || v[0] >= 0.95))) { v[0] = Math.min(1, v[0] + h.dt / (n === 2 ? 2.6 : 3.6)); if (v[0] >= 1) v[6] = h.party === 1 ? 6.5 : h.party === 2 ? 3.6 : 5; } else {
+    if (n === 2 || (few && n === 1)) { v[0] = Math.min(1, v[0] + h.dt / (n === 2 ? 2.6 : 3.6)); if (v[0] >= 1) v[6] = few ? 6.5 : 5; } else {
       v[6] = Math.max(0, v[6] - h.dt);
       if (v[6] <= 0) v[0] = Math.max(floor, v[0] - h.dt / (n === 1 ? 5 : 1.6));
     }
@@ -229,7 +229,7 @@ export const slab: Script = {
   anchor: (h) => (h.v[7] ? { x: 640, y: 230, r: 180 } : { x: 600, y: 270, r: 200 }),
   speed: (v, who) => (who >= 0 && v.carrying(who) >= 0 ? 0.72 : 1),
   walls: (v) => (v.v[7] && !v.st.dn ? [GAP] : []),
-  goal: (v) => (v.v[0] > 0.88 ? 'It is up! Fetch a block from the far side, set it under' : v.v[2] > 0 !== v.v[3] > 0 ? 'It takes two backs. Somebody take the other side!' : null),
+  goal: (v) => (v.v[0] > 0.88 ? 'It is up! Fetch a block from the far side, set it under' : v.v[10] === 8 && v.v[2] > 0 !== v.v[3] > 0 ? 'It takes two backs. Somebody take the other side!' : null),
   paint: ({ g, hi, air, v, t, ring, arrow, bar }) => {
     const [up, laid, a, b, ta, tb, , shut] = v.v, lift = v.st.dn ? 78 : up * 78, sh = a > 0 || b > 0 ? Math.sin(t * 34) * 1.2 : 0;
     // Under it.

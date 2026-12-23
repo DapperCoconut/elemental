@@ -33,15 +33,15 @@ export const oars: Script = {
       if (v[9] & (1 << i)) return;
       const dx = Math.max(BOW - p.x, 0, p.x - DECK.x - DECK.w - 30), dy = Math.max(DECK.y - p.y, 0, p.y - DECK.y - DECK.h);
       if (Math.hypot(dx, dy) > r[2] * 0.62) return;
-      v[9] |= 1 << i; v[5] -= h.party === 1 ? 0.08 : 0.17; v[8] = 8; const away = p.y < 400 ? 1 : -1; v[1] += away * 26; v[2] = away * 0.4;
+      v[9] |= 1 << i; v[5] -= h.party <= 2 ? 0.08 : 0.17; v[8] = 8; const away = p.y < 400 ? 1 : -1; v[1] += away * 26; v[2] = away * 0.4;
       const l = v[6] <= v[7] ? 6 : 7; v[l] = Math.max(v[l], 0.5);
       h.sfx('quake', 1); h.fx('crunch', Math.max(DECK.x, Math.min(DECK.x + DECK.w, p.x)), Math.max(DECK.y, Math.min(DECK.y + DECK.h, p.y)));
       for (const q of h.people) { h.shove(q.id, -340, away * 260); h.hurt(q.id, 14); }
       h.say(['Rock! She is holed. Bail!', 'That was the hull. Bail, somebody!', 'She will not take many more of those!'][i % 3]);
     });
-    for (const i of [6, 7]) if (v[i] > 0) { v[i] = Math.min(1, v[i] + h.dt * 0.03); v[5] -= h.dt * (h.party === 1 ? 0.0022 : 0.007) * v[i]; }
+    for (const i of [6, 7]) if (v[i] > 0) { v[i] = Math.min(1, v[i] + h.dt * 0.03); v[5] -= h.dt * (h.party <= 2 ? 0.0022 : 0.007) * v[i]; }
     if (v[5] <= 0) { h.lose('The boat went down under you.'); return; }
-    const far = h.party === 1 ? 2750 : LONG;
+    const far = h.party === 1 ? 2750 : h.party === 2 ? 3200 : LONG;
     h.progress(v[0] / far);
     if (v[0] >= far) h.done();
   },
@@ -50,7 +50,7 @@ export const oars: Script = {
     LEAKS.forEach((l, i) => { if (v.v[6 + i] > 0) see(2 + i, l.x, l.y, 'Bail', 1 - v.v[6 + i], 60); });
   },
   use: (h, k, p) => {
-    if (k < 2) { h.v[3 + k] = h.party === 1 ? 4.5 : 0.4; if (h.rnd() < h.dt * 1.2) h.sfx('water-jet', 0.25); return; }
+    if (k < 2) { h.v[3 + k] = h.party === 1 ? 4.5 : h.party === 2 ? 1.8 : 0.4; if (h.rnd() < h.dt * 1.2) h.sfx('water-jet', 0.25); return; }
     const i = 4 + k; h.v[i] = Math.max(0, h.v[i] - (h.dt / 3.2) * p.rate); if (h.rnd() < h.dt * 2) h.sfx('splash', 0.3); if (h.v[i] === 0) h.shards(1);
   },
   jobs: (h, p) => {
@@ -125,10 +125,10 @@ export const light: Script = {
   begin: (h) => { h.v.push(-0.9, 0.75, 0, 1, 0, 0, 0, 0, 0); },
   tick: (h) => {
     const v = h.v, s = shipAt(v[2]);
-    v[1] = Math.max(0, v[1] - h.dt / 46);
+    v[1] = Math.max(0, v[1] - h.dt / (h.party <= 2 ? 62 : 46));
     for (const [i, d] of [[4, -1], [5, 1]] as const) if (v[i] > 0) { v[i] = Math.max(0, v[i] - h.dt); v[0] = Math.max(-Math.PI - 0.1, Math.min(0.1, v[0] + d * 0.5 * h.dt)); }
     const lit = v[1] > 0 && off(h, s) < WIDTH;
-    if (lit) v[2] = Math.min(1, v[2] + (h.dt * 17.5) / SAIL * (v[6] ? 0.55 : 1)); else v[3] -= h.dt / (v[6] ? 34 : 52);
+    if (lit) v[2] = Math.min(1, v[2] + (h.dt * 17.5) / SAIL * (v[6] ? 0.55 : 1)); else v[3] -= h.dt / ((v[6] ? 34 : 52) * (h.party <= 2 ? 1.4 : 1));
     // Somebody is showing a lamp on the rocks. Put the beam on it until it goes out.
     if (!v[6] && v[8] < 2 && v[2] > [0.3, 0.64][v[8]]) { v[6] = v[8] + 1; v[8]++; v[7] = 0; h.sfx('ghost-wail', 0.8); h.say('That green light is not ours! Wreckers! Put the beam on it!'); h.summon(isleHusk('water', 'wrecker')); h.summon(isleHusk('water', 'wrecker')); }
     if (v[6] && v[1] > 0 && off(h, FALSE[v[6] - 1]) < WIDTH) { v[7] += h.dt; if (v[7] > 1.6) { h.fx('snuff', FALSE[v[6] - 1].x, FALSE[v[6] - 1].y); h.sfx('light-beam', 0.8); h.say('Gone! Now find her again!'); v[6] = 0; h.shards(2); } }

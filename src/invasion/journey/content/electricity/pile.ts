@@ -97,7 +97,7 @@ export const potato: Script = {
     for (let i = 4; i < 12; i++) v[i] = Math.max(0, v[i] - h.dt);
     if (v[3] > 0) { v[3] -= h.dt; if (v[3] <= 0) { h.th[0] = [OVEN.x, OVEN.y, T_GROUND, 0]; h.fx('birth', OVEN.x, OVEN.y); h.sfx('flame-burst', 0.8); } return; }
     if (who >= 0) {
-      v[2] = 0; const was = v[1]; v[1] += (h.dt / (alone ? 13 : 5.2)) * (1 + v[0] * 0.12);
+      v[2] = 0; const was = v[1]; v[1] += (h.dt / (alone ? 13 : h.party === 2 ? 8 : 5.2)) * (1 + v[0] * 0.12);
       if (Math.floor(v[1] * 9) !== Math.floor(was * 9)) { h.hurt(who, (alone ? 0.6 : 1) * (3 + v[1] * v[1] * 20)); h.sfx('sizzle', 0.3 + v[1] * 0.5); }
       if (v[1] >= 1) { h.hurt(who, 30); h.drop(0); v[skin(who)] = 4; v[1] = 0; h.fx('spill', q[0], q[1]); h.say('Dropped it! Get it up before it goes through the floor!'); }
       else if (dist({ x: q[0], y: q[1] }, edge(h)) < 56) {

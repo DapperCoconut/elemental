@@ -193,7 +193,7 @@ export const standards: Script = {
     const v = h.v, alone = h.party === 1;
     POLES.forEach((p, i) => {
       const was = v[i], kept = h.count(p.x, p.y, HOLD_R) > 0, dead = h.husks.filter((k) => dist(k, p) < 66).length;
-      if (!kept) v[i] = Math.max(0, was - h.dt * (dead ? 0.22 : alone ? 0.02 : 0.06));
+      if (!kept) v[i] = Math.max(0, was - h.dt * (dead ? (h.party === 2 ? 0.12 : 0.22) : alone ? 0.02 : h.party === 2 ? 0.03 : 0.06));
       else if (dead > 2) v[i] = Math.max(0, was - h.dt * 0.05);
       if (was >= FLYING && v[i] < FLYING) { h.sfx('ui-denied', 0.7); h.fx('fell', p.x, p.y); }
     });
@@ -208,7 +208,7 @@ export const standards: Script = {
     const x0 = v[6], y = POLES[v[4]].y; v[6] += v[7] * RUN * h.dt; const lo = Math.min(x0, v[6]), hiX = Math.max(x0, v[6]);
     for (const p of h.people) if (p.x >= lo && p.x < hiX && Math.abs(p.y - y) < LANE) { h.hurt(p.id, 32); h.shove(p.id, v[7] * 520, p.y < y ? -460 : 460); h.sfx('hit-heavy', 0.7); }
     for (const k of h.husks) if (k.x >= lo && k.x < hiX && Math.abs(k.y - y) < LANE + 8) k.takeForeignDamage(260);
-    if (v[6] < -300 || v[6] > 1500) { v[4] = -1; v[8] = alone ? 13 : 9; }
+    if (v[6] < -300 || v[6] > 1500) { v[4] = -1; v[8] = h.party <= 2 ? 13 : 9; }
   },
   focus: (v, _who, see) => POLES.forEach((p, i) => { if (v.v[i] < 0.995) see(i, p.x, p.y + 16, 'Haul the standard up', v.v[i], 76); }),
   use: (h, i, p) => { const was = h.v[i]; h.v[i] = Math.min(1, was + (h.dt / 2.8) * p.rate); if (h.rnd() < h.dt * 2.5) h.sfx('chain', 0.3); if (was < FLYING && h.v[i] >= FLYING) { h.sfx('status-buff', 0.6); h.fx('up', POLES[i].x, POLES[i].y); } },

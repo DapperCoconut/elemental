@@ -40,6 +40,7 @@ Glasshouse → Spore → Heartwood → Wildhunt → Ossuary → Confection → B
 8. Old Mother Briar (boss).
 9. Graft the wound: splice cut vines end to end, holding both, to turn the hedge into a door.
 10. Finale, the burn line: five fires in a row across the root gates; where one goes out, the forest comes through.
+11. Bell-ropes in the maze: whoever pulls the rope holds the hedge open for the others, and has to be let through after.
 
 ## Highspire (air) — THE ONLY WAY IS DOWN
 Rule: gusts. Streamers show the next one; it shoves everything. Walls make a lee. Edges are edges.
@@ -113,6 +114,7 @@ The House → Remembrance → Mind → Clockwork → Treasury → War → Card �
 8. The Pit Boss (boss).
 9. Double or nothing: bank what you have won, or push it one round further.
 10. Finale, your number is called: whoever's ticket lights must reach the window.
+11. The great die: heave it over, square by square, into each lock with the right number up.
 
 ## Choirholm (sound) — THEY HUNT BY EAR
 Rule: they are blind. Fighting and running make noise; they go where the noise was, and enough of it brings more.
@@ -127,6 +129,7 @@ The Opera → Hush → Cavern → Masquerade → Libretto → Cathedral → Bras
 8. The Conductor (boss).
 9. Tune the strings: tighten each to its note and stop; over-tighten and it snaps.
 10. Finale, the carillon: eight tolls, a crowd at every one, and silence between.
+11. The band plays on: wind the machine up, hammer only while it is loud.
 
 ## Solmara (light) — THE SUN IS THE ENEMY
 Rule: noon does not end. Sun burns; shade moves. On the last screen it sets.

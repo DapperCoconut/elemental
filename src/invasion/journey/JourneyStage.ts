@@ -453,7 +453,7 @@ export class JourneyStage {
     for (const h of v.husks) {
       if (!h.active || !h.visible || !h.variant.id.startsWith('jrn-')) continue;
       const role = this.roles.get(h.variant.id);
-      if (role) { if (role.bodiless) h.setAlpha(0.001); role.paint?.(this.painter(v.layers[0]?.view ?? null, v, t), h); continue; }
+      if (role) { if (role.bodiless) h.setAlpha(0.001); role.paint?.(this.painter((h.variant.isBoss ? v.layers.find((q) => q.l === 'v') : v.layers[0])?.view ?? null, v, t), h); continue; }
       const { x, y } = h, s = h.variant.sizeMult, a = h.alpha;
       switch (h.variant.id) {
         case 'jrn-runner': g.fillStyle(0xb02a22, 0.9 * a); { const b = Math.sin(t * 13 + x) * 4; const q = h.facingAngle || 0; g.fillTriangle(x - 13, y + 7, x + 13, y + 7, x - Math.cos(q) * 6, y + 14); g.fillTriangle(x - 10, y + 7, x - 6, y + 13, x - 27, y + 5 + b); } break;

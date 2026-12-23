@@ -175,7 +175,7 @@ export const polarity: Script = {
     if (beat && speed > 60) { for (const k of h.husks) if (Math.hypot(k.x - v[0], k.y - v[1]) < 58) { k.takeForeignDamage(k.maxHp * 0.3); h.sfx('bone', 0.6); } for (const p of h.people) if (Math.hypot(p.x - v[0], p.y - v[1]) < 46 && speed > 100) { h.hurt(p.id, 14); h.shove(p.id, v[2] * 3, v[3] * 3); } }
     if (v[4] >= 1) {
       v[7] -= h.dt;
-      if (v[7] <= 0) { v[7] = 13; if (v[4] > 0) { v[6] = -v[6]; h.sfx('magnet-pull', 1); h.fx('flip'); h.say(v[6] < 0 ? 'The Lodestone has turned over! Everything PUSHES now!' : 'It has turned back. They pull again.'); } }
+      if (v[7] <= 0) { v[7] = h.party <= 2 ? 20 : 13; if (v[4] > 0) { v[6] = -v[6]; h.sfx('magnet-pull', 1); h.fx('flip'); h.say(v[6] < 0 ? 'The Lodestone has turned over! Everything PUSHES now!' : 'It has turned back. They pull again.'); } }
     }
     if (v[4] < ALL) {
       const a = PLATES[v[4]]; v[5] = clamp01(v[5] + (dist({ x: v[0], y: v[1] }, a) < 46 && speed < 78 ? h.dt / 0.8 : -h.dt));

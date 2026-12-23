@@ -66,7 +66,9 @@ Reference isle: **`content/water/`** (`tide.ts` the rule, `dead.ts` + `husks.ts`
 - `use` runs every held frame. `h.take` needs no `p.tap`; switches, throws and rhythm do. A held key taps once only, so rhythm
   must also move, slowly, for somebody just holding on. Bots: accept `p.tap || p.bot`, and have them wait for the right moment.
 - Party of 1: a longer memory (a wheel stays open 10s), one is enough, or shorter. Test it: it is the case that breaks.
+- A husk's `paint` gets the isle rule's `v`; a **boss** gets the step's. `h.isle` reads the rule from anywhere.
 - Several hazards overlapping: remember each hit by bit, not "the last one".
 - The talk panel covers y 630–720 and the dial x 12–190, y 115–145. Put meters at y 585 or on the thing itself.
 - Paint what a player must do next with `ring` + `arrow`, big and near it; a colour change is not enough on a busy floor.
+- Run `fair` at 2 and 3 as well as 1 and 4: that is where people deadlock, each holding half of something.
 - `h.lose` is for the finale and the one or two things that cannot be got back.

@@ -167,7 +167,7 @@ export const iceSaw: Script = {
 
 const SLICKS: (Pt & { r: number })[] = [{ x: 250, y: 300, r: 74 }, { x: 390, y: 330, r: 76 }, { x: 530, y: 310, r: 78 }, { x: 590, y: 440, r: 74 }];
 const TAP: Pt = { x: 900, y: 610 }, TORCH: Pt = { x: 660, y: 580 };
-const burnt = (h: Host): number => (h.party === 1 ? 7 : 14);
+const burnt = (h: Host): number => ([7, 7, 7, 11, 14][h.party]);
 const inSlick = (v: View, x: number, y: number, lit: boolean): number => SLICKS.findIndex((s, i) => (lit ? v.v[1 + i] < 0 : v.v[1 + i] >= 1) && Math.hypot(x - s.x, (y - s.y) * 1.25) < s.r);
 /** v: [burned, then each slick (0 dry … 1 poured; below 0 it is burning, seconds left)]. th: barrels in arms. */
 export const slick: Script = {
@@ -237,4 +237,4 @@ export const slick: Script = {
   },
   onFx: (_k, [x, y, fx, fy]) => ({ ms: 520, paint: ({ hi }, k) => { const q = Math.min(1, k * 2.2); if (q < 1) { hi.fillStyle(0xffc83a, 1); hi.fillCircle(fx + (x - fx) * q, fy + (y - fy) * q - Math.sin(q * Math.PI) * 90, 9); } else spray(hi, x, y, k, 130, 18, 0xff8a2a); } }),
 };
-const ripe = (h: Host): boolean => { const n = h.husks.filter((k) => inSlick(h, k.x, k.y, false) >= 0).length; return n >= (h.party === 1 ? 1 : 3) || (n >= 1 && SLICKS.filter((_, i) => h.v[1 + i] >= 1).length >= 3); };
+const ripe = (h: Host): boolean => { const n = h.husks.filter((k) => inSlick(h, k.x, k.y, false) >= 0).length; return n >= (h.party <= 2 ? 1 : 3) || (n >= 1 && SLICKS.filter((_, i) => h.v[1 + i] >= 1).length >= 3); };

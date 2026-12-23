@@ -645,7 +645,7 @@ export class JourneyDirector extends JourneyCore {
   // ── The dead ───────────────────────────────────────────────────────
 
   /** Fewer of you, fewer of them; more real players, more again; and a few less each time a section has beaten you. */
-  private get crowd(): number { return (this.partySize === 1 ? 0.35 : 0.55 + this.partySize * 0.1125 + (this.humans - 1) * 0.12) * (1 - (RETRIES - this.st.rt) * 0.12); }
+  private get crowd(): number { return ([0.35, 0.35, 0.56, 0.8, 1][this.partySize] + (this.humans - 1) * 0.12) * (1 - (RETRIES - this.st.rt) * 0.12); }
 
   private prey(): Fighter[] {
     return [this.w.player, ...this.w.allies().map((a) => a.fighter), ...this.extraTargets()].filter((f) => f.active && f.hp > 0 && !f.downed);
@@ -660,7 +660,7 @@ export class JourneyDirector extends JourneyCore {
     const h = this.w.spawn(v, x, y);
     // Most of a room is elemental now, so each of them is a little less than its mansion self.
     const ease = h?.variant.elementId ? 0.82 : 1;
-    if (h) { h.maxHp = Math.round(h.maxHp * HORDE.hp * ease * (this.partySize === 1 ? 0.8 : 1)); h.hp = h.maxHp; h.biteDamage = Math.round(h.biteDamage * HORDE.bite * ease * (this.partySize === 1 ? 0.85 : 1)); }
+    if (h) { h.maxHp = Math.round(h.maxHp * HORDE.hp * ease * (this.partySize === 1 ? 0.8 : this.partySize === 2 ? 0.9 : 1)); h.hp = h.maxHp; h.biteDamage = Math.round(h.biteDamage * HORDE.bite * ease * (this.partySize === 1 ? 0.85 : 1)); }
     return h;
   }
 
