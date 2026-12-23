@@ -116,7 +116,7 @@ export const lifeline: Script = {
     const v = h.v, n = Math.floor(v[0]);
     if (key === 0) h.take(0, p.id); else if (key === 2) v[2] = 0.4;
     else {
-      v[1] += (h.dt / 1.1) * p.rate;
+      v[1] += (h.dt / 3.4) * p.rate * (v[2] > 0 || h.party === 1 ? 1 : 0.55);
       if (v[1] < 1) return;
       v[1] = 0; v[0] = n + 1; h.th[0] = [POSTS[n + 1].x, POSTS[n + 1].y + 14, T_GROUND, 0];
       h.tally(n + 1, 3); h.sfx('chain', 0.8); h.shards(1);
@@ -141,7 +141,7 @@ export const lifeline: Script = {
     return { x: f.d * (who >= 10 ? 0.55 : 1) * (330 + 130 * tideLevel(v)) * (carrying ? (v.v[2] > 0 ? 0 : 0.6) : 1), y: 0 };
   },
   danger: (v, x, y) => (x < 130 || x > 1070) && !!flowAt(y),
-  speed: (v, who) => (who >= 0 && v.carrying(who) === 0 && v.v[2] <= 0 ? 0.8 : 1),
+  speed: (v, who) => (who >= 0 && v.carrying(who) === 0 ? (v.v[2] > 0 ? 0.85 : 0.62) : 1),
   goal: (v) => v.v[0] >= 3 ? 'Everybody across, along the rope' : v.th[0]?.[2] === T_CARRIED ? (v.v[2] > 0 ? 'The line is braced. Tie it to the next post' : 'Tie it to the next post. Somebody brace the line!') : null,
   paint: ({ g, hi, v, t, ring, arrow, bar }) => {
     const n = Math.floor(v.v[0]), q = v.th[0], fast = 1 + 0.4 * tideLevel(v);
@@ -165,13 +165,13 @@ export const lifeline: Script = {
   },
   onFx: (_k, [x, y]) => ({ ms: 420, paint: ({ hi }, k) => { spray(hi, x, y, k, 70, 10, 0xd8f8ff); hi.fillStyle(0xf4ead0, 1 - k); const o = 24 * (1 - k); hi.fillTriangle(x - 22, y - o - 12, x + 22, y - o - 12, x, y - o + 14); hi.fillTriangle(x - 22, y + o + 12, x + 22, y + o + 12, x, y + o - 14); } }),
 };
-/** The next place to put your feet, going down the rope. */
+/** The next place to put your feet, going down the rope: onto it, then always a little further along. */
 function walk(p: Person): Pt {
-  const pts: Pt[] = [];
-  for (let i = 0; i < 3; i++) for (const k of [0, 0.25, 0.5, 0.75]) pts.push({ x: POSTS[i].x + (POSTS[i + 1].x - POSTS[i].x) * k, y: POSTS[i].y + (POSTS[i + 1].y - POSTS[i].y) * k });
-  let best = 0, bd = 1e9;
-  pts.forEach((q, i) => { const d = dist(q, p); if (d < bd) { bd = d; best = i; } });
-  return bd > 22 ? pts[best] : pts[best + 1] ?? { x: 560, y: 500 };
+  let best = { d: 1e9, i: 0, k: 0 };
+  for (let i = 0; i < 3; i++) { const q = toSegment(p, POSTS[i], POSTS[i + 1]); if (q.d < best.d + (q.d < 24 ? 12 : 0)) best = { d: q.d, i, k: q.k }; }
+  const a = POSTS[best.i], b = POSTS[best.i + 1], on = best.k + (best.d > 30 ? 0 : 60 / dist(a, b));
+  if (on >= 1) return best.i === 2 ? { x: 560, y: 510 } : { x: b.x + (POSTS[best.i + 2].x - b.x) * 0.2, y: b.y + (POSTS[best.i + 2].y - b.y) * 0.2 };
+  return { x: a.x + (b.x - a.x) * on, y: a.y + (b.y - a.y) * on };
 }
 
 // ── 3. Walk the bell ─────────────────────────────────────────────────
