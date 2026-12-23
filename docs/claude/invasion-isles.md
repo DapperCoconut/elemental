@@ -144,3 +144,5 @@ The Palace → Arcane → Mural → Workshop → Tribunal → Lantern → Noon �
 8. The Noon Herald (boss).
 9. Raise the eclipse: haul three discs across the sun until they line up.
 10. Finale, the last light: fill the prisms while there is a sun, then spend them in the dark.
+11. The burning glass: one lens on two rails, one crank each way; walk the hot spot onto what must burn.
+12. Lost property: catch the stolen shadows and give each back to its owner.
