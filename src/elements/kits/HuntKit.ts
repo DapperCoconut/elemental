@@ -74,6 +74,24 @@ const BEAST_DURATION_MS = 12000;
 const BEAST_RECHARGE_MS = 50000;
 const MOON_BEAST_BONUS_MS = 5000;
 
+// ── Focuses ──────────────────────────────────────────────────────────────────
+/** Feral: the beast is out more than it is in. */
+const FERAL_CLOCK = { first: 15000, lasts: 18000, back: 32000 };
+const FERAL_WEAPON_MULT = 0.65;
+/** Deadeye: the crossbow, and what the claws do with what it leaves behind. */
+const DEADEYE_CLOCK = { first: 45000, lasts: 7000, back: BEAST_RECHARGE_MS };
+const DEADEYE_BOLT_MULT = 1.2;
+const DEADEYE_SPEED_MULT = 1.4;
+const DEADEYE_STUCK = 5;
+const DEADEYE_RIP_DMG = 24;
+const DEADEYE_BLAST_MULT = 0.6;
+/** Sapper: powder instead of string. */
+const SAPPER_CLOCK = { first: BEAST_FIRST_DELAY_MS, lasts: BEAST_DURATION_MS, back: 65000 };
+const SAPPER_FUSE_MS = 1600;
+const SAPPER_RADIUS_MULT = 1.35;
+const SAPPER_CHARGES = 3;
+const SAPPER_BOLT_MULT = 0.6;
+
 // ── Beast form ───────────────────────────────────────────────────────────────
 
 const SLASH_DMG = 5;
@@ -386,6 +404,7 @@ export interface HuntArenaApi {
   get aimY(): number;
   hasUpgrade(slot: string): boolean;
   hasPerk(owner: Owner, perkId: string): boolean;
+  hasFocus(owner: Owner, focusId: string): boolean;
   /** Skins: maps a hunt visual colour through the owner's skin. */
   huntColor(owner: Owner, base: number): number;
   skinId(owner: Owner): string | null;
@@ -691,13 +710,14 @@ export class HuntKit {
    */
   doCrossbow(tx: number, ty: number, owner: Owner): void {
     const f = this.fighter(owner);
+    const speed = CROSSBOW_SPEED * (this.focus(owner, 'deadeye') ? DEADEYE_SPEED_MULT : 1);
     const angle = Math.atan2(ty - f.y, tx - f.x);
     this.bolts.push({
       owner,
       x: f.x + Math.cos(angle) * 22,
       y: f.y + Math.sin(angle) * 22,
-      vx: Math.cos(angle) * CROSSBOW_SPEED,
-      vy: Math.sin(angle) * CROSSBOW_SPEED,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
       bomb: false,
       bornAt: this.now,
     });
@@ -707,6 +727,30 @@ export class HuntKit {
     av?.setLoad(0);
     av?.kick(0.7);
     this.fx(owner).boltRelease(f.x + Math.cos(angle) * 26, f.y + Math.sin(angle) * 26, angle, 8, this.tones(owner));
+  }
+
+  // ── Focus reads ──
+
+  private focus(owner: Owner, name: 'feral' | 'deadeye' | 'sapper'): boolean {
+    return this.api.hasFocus(owner, `hunt-${name}`);
+  }
+  private beastClock(owner: Owner): { first: number; lasts: number; back: number } {
+    return this.focus(owner, 'feral') ? FERAL_CLOCK : this.focus(owner, 'deadeye') ? DEADEYE_CLOCK
+      : this.focus(owner, 'sapper') ? SAPPER_CLOCK
+      : { first: BEAST_FIRST_DELAY_MS, lasts: BEAST_DURATION_MS, back: BEAST_RECHARGE_MS };
+  }
+  private boltMult(owner: Owner): number {
+    return this.focus(owner, 'feral') ? FERAL_WEAPON_MULT : this.focus(owner, 'deadeye') ? DEADEYE_BOLT_MULT
+      : this.focus(owner, 'sapper') ? SAPPER_BOLT_MULT : 1;
+  }
+  private blastMult(owner: Owner): number {
+    return this.focus(owner, 'feral') ? FERAL_WEAPON_MULT : this.focus(owner, 'deadeye') ? DEADEYE_BLAST_MULT : 1;
+  }
+  private grenadeMult(owner: Owner): number { return this.focus(owner, 'feral') ? FERAL_WEAPON_MULT : 1; }
+  private blastMax(owner: Owner): number { return this.focus(owner, 'sapper') ? SAPPER_CHARGES : BLAST_MAX_CHARGES; }
+  private grenadeFuse(owner: Owner): number { return this.focus(owner, 'sapper') ? SAPPER_FUSE_MS : GRENADE_FUSE_MS; }
+  private grenadeRadius(owner: Owner): number {
+    return splashOf(this.fighter(owner), GRENADE_RADIUS * (this.focus(owner, 'sapper') ? SAPPER_RADIUS_MULT : 1));
   }
 
   /** Clears the crossbow reload. Called from every non-Click cast on that side. */
@@ -730,7 +774,7 @@ export class HuntKit {
     const angle = Math.atan2(ty - f.y, tx - f.x);
     const charged = this.up(owner, 'e');
     const k = charged ? Phaser.Math.Clamp(chargeMs / MINE_MAX_CHARGE_MS, 0, 1) : 0;
-    const dmg = Math.round(BLAST_DMG + (MINE_MAX_DMG - BLAST_DMG) * k);
+    const dmg = Math.round((BLAST_DMG + (MINE_MAX_DMG - BLAST_DMG) * k) * this.blastMult(owner));
     const full = charged && k >= 0.999;
 
     const av = this.avatar(owner);
@@ -769,7 +813,7 @@ export class HuntKit {
     const f = this.fighter(owner);
     const angle = Math.atan2(ty - f.y, tx - f.x);
     // A cooked grenade carries only what is left of its fuse; set by the hold-R release.
-    const fuse = this.nextFuseMs ?? GRENADE_FUSE_MS;
+    const fuse = this.nextFuseMs ?? this.grenadeFuse(owner);
     this.nextFuseMs = null;
     if (fuse <= 0) {
       this.explodeInHand(owner);
@@ -831,7 +875,7 @@ export class HuntKit {
       // A bolt in the body is a handle. The claw goes for it, tears it out, and the wound
       // it leaves is worth three times a clean swipe.
       const pulled = this.pullOneBolt(t);
-      let dmg = pulled ? SLASH_BOLT_DMG : SLASH_DMG;
+      let dmg = pulled ? (this.focus(owner, 'deadeye') ? DEADEYE_RIP_DMG : SLASH_BOLT_DMG) : SLASH_DMG;
       if (this.up(owner, 'click') && this.isStunned(t)) dmg += SLASH_STUNNED_BONUS;
       const weak = this.weakPointMult(t, f.x, f.y, owner);
       if (weak > 1) { dmg = Math.round(dmg * weak); this.showWeakPointHit(t.x, t.y); }
@@ -1095,7 +1139,7 @@ export class HuntKit {
     s.form = 'beast';
     s.permanentBeast = permanent;
     s.alpha = permanent && this.up(owner, 'q');
-    s.beastUntil = permanent ? Infinity : this.now + BEAST_DURATION_MS + (this.moonUp(owner) ? MOON_BEAST_BONUS_MS : 0);
+    s.beastUntil = permanent ? Infinity : this.now + this.beastClock(owner).lasts + (this.moonUp(owner) ? MOON_BEAST_BONUS_MS : 0);
     s.pumps = 0;
     s.overloaded = false;
     s.spiritUntil = 0;
@@ -1148,7 +1192,7 @@ export class HuntKit {
     s.permanentBeast = false;
     s.beastUntil = 0;
     s.scentUntil = 0;
-    s.nextBeastAt = this.now + BEAST_RECHARGE_MS;
+    s.nextBeastAt = this.now + this.beastClock(owner).back;
     f.setScale(1);
     this.body(f).setCircle(22, 2, 2);
     f.setTexture('elem-hunt');
@@ -1248,7 +1292,7 @@ export class HuntKit {
       for (const t of this.targetsOf(b.owner)) {
         if (Phaser.Math.Distance.Between(b.x, b.y, t.x, t.y) > 24) continue;
         const angle = Math.atan2(b.vy, b.vx);
-        let dmg = b.bomb ? BOMB_BOLT_DMG : CROSSBOW_DMG;
+        let dmg = Math.round((b.bomb ? BOMB_BOLT_DMG : CROSSBOW_DMG) * this.boltMult(b.owner));
         const weak = this.weakPointMult(t, px, py, b.owner);
         if (weak > 1) { dmg = Math.round(dmg * weak); this.showWeakPointHit(t.x, t.y); }
         this.hit(t, dmg, b.owner, b.bomb ? 0xff7722 : 0xcc4400);
@@ -1260,7 +1304,7 @@ export class HuntKit {
           this.api.dealAoeDamageFromOwner(b.x, b.y, splashOf(this.fighter(b.owner), BOMB_BOLT_RADIUS), BOMB_BOLT_DMG, b.owner, t);
           this.api.scene.cameras.main.shake(200, 0.006);
           this.noteGrenadeHits(b.owner, 1);
-        } else if (this.stuckCount(t) < MAX_STUCK) {
+        } else if (this.stuckCount(t) < (this.focus(b.owner, 'deadeye') ? DEADEYE_STUCK : MAX_STUCK)) {
           // It stays in. This is the whole point of the weapon.
           this.stuck.push({
             owner: b.owner, victim: t,
@@ -1325,18 +1369,18 @@ export class HuntKit {
 
   private explodeGrenade(g: Grenade): void {
     const heavy = this.moonUp(g.owner);
-    this.fx(g.owner).frag(g.x, g.y, splashOf(this.fighter(g.owner), GRENADE_RADIUS) * 0.72, {
+    this.fx(g.owner).frag(g.x, g.y, this.grenadeRadius(g.owner) * 0.72, {
       tones: this.tones(g.owner),
       shards: heavy ? 20 : 12,
       smoke: heavy ? 5 : 3,
       duration: heavy ? 620 : 460,
     });
-    if (this.isVamp(g.owner)) this.vfx.garlicPuff(g.x, g.y, splashOf(this.fighter(g.owner), GRENADE_RADIUS) * 0.6, 9);
+    if (this.isVamp(g.owner)) this.vfx.garlicPuff(g.x, g.y, this.grenadeRadius(g.owner) * 0.6, 9);
     this.api.scene.cameras.main.shake(heavy ? 220 : 140, heavy ? 0.007 : 0.004);
     let hits = 0;
     for (const t of this.targetsOf(g.owner)) {
-      if (Phaser.Math.Distance.Between(g.x, g.y, t.x, t.y) > splashOf(this.fighter(g.owner), GRENADE_RADIUS)) continue;
-      this.hit(t, GRENADE_DMG, g.owner, 0xff6600);
+      if (Phaser.Math.Distance.Between(g.x, g.y, t.x, t.y) > this.grenadeRadius(g.owner)) continue;
+      this.hit(t, Math.round(GRENADE_DMG * this.grenadeMult(g.owner)), g.owner, 0xff6600);
       this.onDamageDealt(g.owner, t);
       hits++;
     }
@@ -1361,7 +1405,7 @@ export class HuntKit {
       s.cooking = false;
       return;
     }
-    if (time - s.cookStartedAt >= GRENADE_FUSE_MS) {
+    if (time - s.cookStartedAt >= this.grenadeFuse('player')) {
       s.cooking = false;
       this.throwCooked(time);
     }
@@ -1371,7 +1415,8 @@ export class HuntKit {
   private throwCooked(time: number): void {
     const s = this.sides.player;
     const held = time - s.cookStartedAt;
-    this.nextFuseMs = held < GRENADE_COOK_TAP_MS ? GRENADE_FUSE_MS : GRENADE_FUSE_MS - held;
+    const fuse = this.grenadeFuse('player');
+    this.nextFuseMs = held < GRENADE_COOK_TAP_MS ? fuse : fuse - held;
     const ctx = this.api.buildPlayerContext(this.api.aimX, this.api.aimY);
     if (this.api.player.castAbility('hunt-grenade', ctx)) this.reloadCrossbow('player');
     this.nextFuseMs = null;
@@ -1717,14 +1762,14 @@ export class HuntKit {
     if (!this.isHunt(owner) || !f.active) return;
 
     // Blast charges tick back up one at a time.
-    if (s.blastCharges < BLAST_MAX_CHARGES && time >= s.blastRechargeAt) {
+    if (s.blastCharges < this.blastMax(owner) && time >= s.blastRechargeAt) {
       s.blastCharges++;
-      if (s.blastCharges < BLAST_MAX_CHARGES) s.blastRechargeAt = time + BLAST_RECHARGE_MS;
+      if (s.blastCharges < this.blastMax(owner)) s.blastRechargeAt = time + BLAST_RECHARGE_MS;
     }
 
     // The beast clock. It runs in human form only; hybrid form has locked the door.
     if (s.form === 'human') {
-      if (s.nextBeastAt === 0) s.nextBeastAt = time + BEAST_FIRST_DELAY_MS;
+      if (s.nextBeastAt === 0) s.nextBeastAt = time + this.beastClock(owner).first;
       if (time >= s.nextBeastAt) this.enterBeast(owner, false);
     } else if (s.form === 'beast' && !s.permanentBeast && time >= s.beastUntil) {
       this.leaveBeast(owner);
@@ -1904,17 +1949,19 @@ export class HuntKit {
     const s = this.sides.player;
     const p = this.api.player;
     if (abilityId === 'hunt-blast') {
-      const partial = s.blastCharges < BLAST_MAX_CHARGES
+      const max = this.blastMax('player');
+      const partial = s.blastCharges < max
         ? Phaser.Math.Clamp(1 - (s.blastRechargeAt - time) / BLAST_RECHARGE_MS, 0, 1)
         : 0;
-      return Phaser.Math.Clamp((s.blastCharges + partial) / BLAST_MAX_CHARGES, 0, 1);
+      return Phaser.Math.Clamp((s.blastCharges + partial) / max, 0, 1);
     }
     if (abilityId === 'hunt-release-beast') {
+      const clock = this.beastClock('player');
       if (s.form === 'beast' && !s.permanentBeast) {
-        return Phaser.Math.Clamp((s.beastUntil - time) / BEAST_DURATION_MS, 0, 1);
+        return Phaser.Math.Clamp((s.beastUntil - time) / clock.lasts, 0, 1);
       }
       if (s.form !== 'human') return 1;
-      const span = s.nextBeastAt > time + BEAST_FIRST_DELAY_MS ? BEAST_RECHARGE_MS : BEAST_FIRST_DELAY_MS;
+      const span = s.nextBeastAt > time + clock.first ? clock.back : clock.first;
       return Phaser.Math.Clamp(1 - (s.nextBeastAt - time) / span, 0, 1);
     }
     if (abilityId === 'hunt-give-in') return 1;
@@ -2042,7 +2089,7 @@ export class HuntKit {
       const ang = Math.atan2(this.api.aimY - p.y, this.api.aimX - p.x);
       const hx = p.x + Math.cos(ang) * 20;
       const hy = p.y + Math.sin(ang) * 20;
-      const left = GRENADE_FUSE_MS - (time - ps.cookStartedAt);
+      const left = this.grenadeFuse('player') - (time - ps.cookStartedAt);
       if (this.isVamp('player')) VampireFx.drawGarlicBomb(a, hx, hy, t, left, ang, true);
       else HuntFx.drawGrenade(a, this.pcol, this.tones('player'), hx, hy, t, left, false, ang, true);
     }
@@ -2068,7 +2115,7 @@ export class HuntKit {
       // The generic yellow charge bar under the HP bar reads the same number.
       this.api.player.chargeRatio = k;
     } else if (ps.cooking) {
-      this.api.player.chargeRatio = Phaser.Math.Clamp((time - ps.cookStartedAt) / GRENADE_FUSE_MS, 0, 1);
+      this.api.player.chargeRatio = Phaser.Math.Clamp((time - ps.cookStartedAt) / this.grenadeFuse('player'), 0, 1);
     } else if (this.api.elementId === 'hunt' && this.api.player.chargeRatio > 0 && this.chargedLastFrame) {
       this.api.player.chargeRatio = 0;
     }
@@ -2503,7 +2550,10 @@ export class HuntKit {
 
     if (!this.started) {
       this.started = true;
-      for (const o of ['player', 'npc'] as const) this.sides[o].nextBeastAt = time + BEAST_FIRST_DELAY_MS;
+      for (const o of ['player', 'npc'] as const) {
+        this.sides[o].nextBeastAt = time + this.beastClock(o).first;
+        this.sides[o].blastCharges = this.blastMax(o);
+      }
     }
 
     this.updateAvatars(delta);

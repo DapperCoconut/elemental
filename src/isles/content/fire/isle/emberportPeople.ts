@@ -117,10 +117,10 @@ export const EMBERPORT_NPCS: NpcDef[] = [
     ],
   },
 
-  // ── Tackle seller ─────────────────────────────────────────────────
+  // ── The angler ─────────────────────────────────────────────────
   {
-    id: 'emberport-tackle', name: 'Sal Gudgeon', title: 'Tackle & Bait', at: AT.tackle,
-    role: { kind: 'tackle', id: 'emberport-tackle' },
+    id: 'emberport-tackle', name: 'Sal Gudgeon', title: 'Angler of Brandmark', at: AT.tackle,
+    role: { kind: 'angler', id: 'emberport-angler' },
     look: { body: 0xb08a6a, accent: 0x3a6a5a, hat: 'straw', traits: ['rod', 'satchel'] },
     talks: [
       {
@@ -133,8 +133,8 @@ export const EMBERPORT_NPCS: NpcDef[] = [
       {
         when: { prince: 'basalt' },
         lines: [
-          'Basalt\'s fallen? Then the Caldera lava\'s open for fishing. Proper fishing! Magma carp!',
-          'Driftwood burns, iron melts. You want obsidian for lava. I have exactly one. Guess the price.',
+          'Basalt\'s fallen? Then the Caldera lava\'s open for fishing. Proper fishing! Carp that glow!',
+          'You want an Obsidian Rod for it. One Kingscale, six Cinder Sprats, a purse of coin, and I will make you one.',
         ],
       },
       {
@@ -146,56 +146,56 @@ export const EMBERPORT_NPCS: NpcDef[] = [
       },
       {
         lines: [
-          'Rods, line, hooks. Driftwood rod for the shallows, iron-ringed for the boiling ponds.',
-          'Obsidian for lava, if you are mad. Stand at the pier, press E at the water, and mind the tug.',
-          'And I buy fish. Whatever you pull out, I will pay for it — less than it is worth, naturally.',
+          'Sal Gudgeon, angler. I sell rods and I buy fish. Stand at the pier, press E at the water, mind the tug.',
+          'And I brew. Cinder Sprats make a Burning Potion: anything you set alight burns hotter, and for longer.',
+          'Perch make a Heal Potion, minnows Speed, eels Clock, pike Damage. Sprats and herring make a Sea Potion.',
+          'Land a Kingscale and I will build you the Obsidian Rod. Nothing on this isle fishes better.',
         ],
       },
     ],
     barks: [
       { when: { prince: 'basalt' }, lines: ['Lava fishing! In my lifetime!'] },
-      { lines: ['Bait! Fresh bait! Worms that have never seen daylight!', 'Bit of a nibble out by the pier today.'] },
+      { lines: ['Potions! Fresh out of the kettle! Mostly fish!', 'Bit of a nibble out by the pier today.'] },
     ],
   },
 
   // ── General store ─────────────────────────────────────────────────
   {
-    id: 'emberport-store', name: 'Marrit Fenwick', title: 'Sundries & Charms', at: AT.store,
+    id: 'emberport-store', name: 'Marrit Fenwick', title: 'Sundries & Potions', at: AT.store,
     role: { kind: 'shop', id: 'emberport-store' },
     look: { body: 0xc89a7a, accent: 0x7a3a4a, hat: 'none', traits: ['glasses', 'apron', 'scarf'] },
     talks: [
       {
         when: KING,
         lines: [
-          'I have been selling sea-charms to frightened people for twenty years. Now I sell them to proud ones.',
-          'Same items. Different faces. I prefer the new faces.',
+          'I have been selling potions to frightened people for twenty years. Now I sell them to proud ones.',
+          'Same bottles. Different faces. I prefer the new faces.',
         ],
       },
       {
         when: { prince: 'fuse' },
         lines: [
-          'Powder Court\'s gunpowder levy is lifted, so the charm-makers can afford brass again. Bells are back.',
-          'Three items at once is the limit. Any more and they start arguing with each other. Truly.',
+          'Powder Court\'s levy is lifted, so the glassblowers have sand again. Proper bottles. Corks and everything.',
+          'Mind how many you drink at once. Past your limit they start arguing with each other, and you lose.',
         ],
       },
       {
         lines: [
-          'Fenwick\'s Sundries. Pitch, sailcloth, and the best sea-charms south of the Kiln.',
-          'Charms are not stats in a bottle — every one has a little trick. A bell, a lantern, a gull.',
-          'Press TAB when you have bought some. Equip three. Fight with them. Thank me after.',
+          'Fenwick\'s Sundries. Potions, crates and rods, and the best prices south of the Kiln.',
+          'Red for damage, green for healing, blue for speed, orange for a quick hand. Bigger bottle, more fights.',
+          'Press TAB when you have bought one, and drink it before you fight. Thank me after.',
         ],
       },
     ],
     barks: [
-      { when: KING, lines: ['Charms for proud people! Get your items!'] },
-      { lines: ['Lanterns, bells, knots and lenses!', 'Buy something before the wardens tax it.'] },
+      { when: KING, lines: ['Potions for proud people!'] },
+      { lines: ['Red ones, green ones, blue ones, orange ones!', 'Buy something before the wardens tax it.'] },
     ],
   },
 
   // ── Baker ─────────────────────────────────────────────────────────
   {
     id: 'emberport-baker', name: 'Bettany Crust', title: 'The Scorched Loaf', at: AT.baker,
-    role: { kind: 'bakery', id: 'emberport-bakery' },
     look: { body: 0xd8a888, accent: 0xf0e0c8, hat: 'chef', traits: ['apron'], size: 1.15 },
     talks: [
       {
@@ -215,14 +215,14 @@ export const EMBERPORT_NPCS: NpcDef[] = [
       {
         lines: [
           'Welcome to the Scorched Loaf! The name is a warning and a promise.',
-          'Bring me fish from the sea and fish from the courts and I will make you a meal worth a fight.',
-          'One meal, one fight. Eat before you go in. It wears off when the bell rings — that is cooking.',
+          'I bake for the port. Every loaf is spoken for by noon, and the crusts go up Cinder Row for nothing.',
+          'Want something for a fight? That is Sal, down on the front. Sal boils fish into bottles. I only do bread.',
         ],
       },
     ],
     barks: [
       { when: KING, lines: ['Crown bread! Tear the crown!'] },
-      { lines: ['Loaves out! Mind, they are hot!', 'Bring me a crayfish and I will show you breakfast.'] },
+      { lines: ['Loaves out! Mind, they are hot!', 'Crusts for Cinder Row! Who is walking up?'] },
     ],
   },
 
@@ -242,26 +242,26 @@ export const EMBERPORT_NPCS: NpcDef[] = [
         when: { prince: 'gauge' },
         lines: [
           'The Boilerworks stopped dumping hot slurry into the bay now Gauge is gone. The water is clearing!',
-          'Saw an ember ray in the shallows yesterday, wings glowing like a stove. Never seen one so close.',
+          'Saw a ray in the shallows yesterday, big as a cartwheel. Never seen one so close in.',
         ],
       },
       {
         when: { questDone: 'emberport-first-catch' },
         lines: [
           'There is the sprat-catcher! Still smells of the pier. Good. Smell like the pier, live like the pier.',
-          'Sal buys fish. Bettany cooks them. I just shout about them. Somebody has to.',
+          'Sal buys fish, and boils them into potions. I just shout about them. Somebody has to.',
         ],
       },
       {
         lines: [
-          'FRESH SPRAT! MACKEREL! EEL THAT IS DEFINITELY NOT BRANDED! — Oh. You are not buying, you are staring.',
+          'FRESH SPRAT! HERRING! EEL THAT IS DEFINITELY NOT BRANDED! — Oh. You are not buying, you are staring.',
           'Never held a rod, have you? Nobody in this town would let a pair of hands go that idle. Come here.',
         ],
       },
     ],
     barks: [
       { when: KING, lines: ['Half-price sprats! Freedom sprats!'] },
-      { lines: ['Sprat! Mackerel! Eel!', 'Who wants a fish? Everyone wants a fish.'] },
+      { lines: ['Sprat! Herring! Eel!', 'Who wants a fish? Everyone wants a fish.'] },
     ],
   },
 
@@ -473,18 +473,18 @@ export const EMBERPORT_NPCS: NpcDef[] = [
         when: KING,
         lines: [
           'All my life I smoked fish over the King\'s coals. Taxed coals. Tonight I smoke them over driftwood.',
-          'Tastes of the beach. Tastes of nothing owned. Best mackerel I ever made.',
+          'Tastes of the beach. Tastes of nothing owned. Best herring I ever made.',
         ],
       },
       {
         when: { prince: 'basalt' },
         lines: [
-          'With Basalt gone the Caldera\'s coal is ours to dig. Cheaper fire, longer smoke. Life is a mackerel.',
+          'With Basalt gone the Caldera\'s coal is ours to dig. Cheaper fire, longer smoke. Life is a herring.',
         ],
       },
       {
         lines: [
-          'Smoke is patience, stranger. You cannot hurry a mackerel. Nor a revolution, I am told.',
+          'Smoke is patience, stranger. You cannot hurry a herring. Nor a revolution, I am told.',
           'I did not say revolution. You misheard. I said "ration". Smoke in your ears.',
         ],
       },
@@ -538,7 +538,7 @@ export const EMBERPORT_CROWD: { count: number; looks: NpcLook[]; paths: Pt[][]; 
       'No collectors from the Hearth this week.', 'Did you hear? Prince Kindle.', 'Shh — not in the plaza.',
     ] },
     { lines: [
-      'Feed the fire, keep the head.', 'Mackerel\'s up two coppers. Tithe\'s up three.', 'Another coal barge for the Kiln.',
+      'Feed the fire, keep the head.', 'Herring\'s up two coppers. Tithe\'s up three.', 'Another coal barge for the Kiln.',
       'Wrist, wrist — keep your sleeve down near Corrow.', 'Gulls got the sergeant\'s hat again.', 'Fog on the water. Good fishing.',
     ] },
   ],

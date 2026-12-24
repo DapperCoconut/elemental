@@ -3,7 +3,6 @@ import { ARCANE_AREA } from './area';
 import { ARCANE_ENCOUNTERS, ARCANE_GIMMICKS } from './encounters';
 import { FALLEN } from './fallen';
 import { ARCANE_FLOOR } from './floor';
-import { ART_SIGIL, ARCANE_FISH, ARCANE_FISHERIES, ARCANE_ITEMS, ARCANE_SCRIPTS, ARCANE_SHOPS } from './items';
 import { ARCANE_COLOR } from './palette';
 import { SIGIL_BOSS } from './prince';
 import { ARCANE_QUESTS } from './quests';
@@ -23,7 +22,7 @@ export const ARCANE_COURT: CourtBundle = {
     isle: 'light',
     element: 'magic',
     name: 'The Arcane Court',
-    prince: { id: 'sigil', name: 'Prince Sigil', title: 'the Radiance of the Circle', artifact: ART_SIGIL },
+    prince: { id: 'sigil', name: 'Prince Sigil', title: 'the Radiance of the Circle' },
     tier: 3,
     area: 'arcane',
     floor: ARCANE_FLOOR,
@@ -34,10 +33,5 @@ export const ARCANE_COURT: CourtBundle = {
   area: ARCANE_AREA,
   gimmicks: ARCANE_GIMMICKS,
   boss: SIGIL_BOSS,
-  items: ARCANE_ITEMS,
-  scripts: ARCANE_SCRIPTS,
-  shops: ARCANE_SHOPS,
-  fish: ARCANE_FISH,
-  fisheries: ARCANE_FISHERIES,
   fallen: FALLEN,
 };

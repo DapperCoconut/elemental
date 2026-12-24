@@ -35,7 +35,7 @@ export const TREASURY_NPCS: NpcDef[] = [
         when: KING,
         lines: [
           'I changed a man\'s coin today and he didn\'t count it after. Didn\'t COUNT it. Trusted me.',
-          'I had to sit down. Charms are on the tray, same prices. I\'ll be honest about them. It\'s the fashion now.',
+          'I had to sit down. Potions are on the tray, same prices. I\'ll be honest about them. It\'s the fashion now.',
         ],
       },
       {
@@ -56,14 +56,14 @@ export const TREASURY_NPCS: NpcDef[] = [
         lines: [
           'Change, stranger? Ledgerwhite\'s Exchange — I\'ll give you crowns for coppers at the King\'s rate.',
           'The King\'s rate is set by the House. It changes when you\'re not looking. I don\'t look.',
-          'The items on the tray are mint-made. Wear three. They play the court\'s own tricks for you.',
+          'Potions on the tray, crates behind me. I\'ll sell you a sealed crate, but I won\'t say what it\'s worth. I don\'t know.',
           'And mind your Lot. If you haven\'t got one, don\'t tell anyone. They\'ll issue you one.',
         ],
       },
     ],
     barks: [
       { when: PRINCE, lines: ['Honest rates! Today only! And tomorrow!', 'No Tithe on the change, friends!'] },
-      { lines: ['Crowns for coppers!', 'Change at the King\'s rate!', 'Count it twice. I won\'t mind.', 'Charms on the tray, mint-made.'] },
+      { lines: ['Crowns for coppers!', 'Change at the King\'s rate!', 'Count it twice. I won\'t mind.', 'Potions on the tray, full measure.'] },
     ],
   },
 
@@ -193,8 +193,8 @@ export const TREASURY_NPCS: NpcDef[] = [
       {
         when: { quest: Q_FOOLS },
         lines: [
-          'The ingot ide swallow the mint\'s spill — there\'s a gold flake in every belly. Two would do.',
-          'You need a fortune rod for gilded water. Tosswater\'s tackle shop sells them. Take them to Ma.',
+          'The carp swallow the mint\'s spill — there\'s a gold flake in every belly. Two would do.',
+          'They\'re heavy. You need a proper rod, not string. Silas in Tosswater sells them. Take the carp to Ma.',
         ],
       },
       {

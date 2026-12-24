@@ -326,7 +326,7 @@ const POIS: Poi[] = [
   { kind: 'sign', at: { x: 1250, y: 120 }, text: 'NORTH — up the terraces to the Brass Court. Prince Fanfare\'s Bandhall. March in step.' },
   { kind: 'sign', at: { x: 110, y: 690 }, text: 'WEST — the Paper Road to the Libretto Court. Prince Folio\'s presses. Mind your words.' },
   { kind: 'sign', at: { x: 2490, y: 700 }, text: 'EAST — the Muffled Road to the Hush Court. Prince Mute\'s wardens. Say nothing.' },
-  { kind: 'sign', at: { x: 1390, y: 1250 }, text: 'LANDING — moorings at the head. Hulls: O. Brasswick, the slip. Tackle: A. Fathom, the east jetty.' },
+  { kind: 'sign', at: { x: 1390, y: 1250 }, text: 'LANDING — moorings at the head. Hulls: O. Brasswick, the slip. Rods, fish and potions: A. Fathom, the east jetty.' },
   {
     kind: 'sign', at: { x: 850, y: 1110 },
     text: 'TUNERS\' CUSTOMS. Every soul landed shall be given a Part, and sing it, and no other. By order of the Maestro.',
@@ -337,9 +337,9 @@ const POIS: Poi[] = [
   },
   { kind: 'sign', at: { x: 1500, y: 690 }, text: 'THE REGISTER OF PARTS. Every household, every note. A ribbon is not a crossing-out.' },
   { kind: 'sign', at: { x: 300, y: 930 }, text: 'CLAPPERTON FOUNDRY. Bells cast to the Score since the Score. The pit is hot. It is always hot.' },
-  { kind: 'chest', id: 'carillon-chest-mole', at: { x: 340, y: 1300 }, coins: 140, orbs: 1 },
-  { kind: 'chest', id: 'carillon-chest-attic', at: { x: 2520, y: 470 }, orbs: 2, coins: 60 },
-  { kind: 'chest', id: 'carillon-chest-fines', at: { x: 1700, y: 1160 }, coins: 420, open: { monarch: 'cadenza' } },
+  { kind: 'chest', id: 'carillon-chest-mole', at: { x: 340, y: 1300 }, crate: 'treasure-rare', orbs: 1 },
+  { kind: 'chest', id: 'carillon-chest-attic', at: { x: 2520, y: 470 }, crate: 'treasure-common', orbs: 2 },
+  { kind: 'chest', id: 'carillon-chest-fines', at: { x: 1700, y: 1160 }, crate: 'treasure-rare', open: { monarch: 'cadenza' } },
 ];
 
 // ── Animation ───────────────────────────────────────────────────────

@@ -35,7 +35,7 @@ export const REMEMBRANCE_NPCS: NpcDef[] = [
         when: KING,
         lines: [
           'People are coming in to SELL me things now. Lockets. Letters. Things they remember the stories of.',
-          'I don\'t take pledges any more. I only buy. The charms are still on the shelf, if you\'re fighting on.',
+          'I don\'t take pledges any more. I only buy. The potions are still on the shelf, if you\'re fighting on.',
         ],
       },
       {
@@ -50,13 +50,13 @@ export const REMEMBRANCE_NPCS: NpcDef[] = [
           'Keepsakes and curios. I don\'t take pledges — that\'s Tally\'s, next door. I sell what helps you keep.',
           'A number drawn for the pledge comes up this row and leaves a memory in a bottle. A good one. They insist.',
           'Redeem it by the second Draw and you can have it back. The fee is always a little more than anyone has.',
-          'Charms on the green shelf, three to a person. They\'re made from things people refused to forget.',
+          'Potions on the green shelf, item crates under it. Things people left and never asked for again. Somebody should use them.',
         ],
       },
     ],
     barks: [
       { when: PRINCE, lines: ['Nothing pawned today!', 'Bring your own bottle home!'] },
-      { lines: ['Keepsakes, curios!', 'String for your finger, a penny.', 'Hold on to it, love.', 'Charms on the green shelf.'] },
+      { lines: ['Keepsakes, curios!', 'String for your finger, a penny.', 'Hold on to it, love.', 'Potions on the green shelf.'] },
     ],
   },
 
@@ -184,8 +184,8 @@ export const REMEMBRANCE_NPCS: NpcDef[] = [
       {
         when: { quest: Q_FLUKES },
         lines: [
-          'Flukes. Forgetful flukes, off the Lethe. Fortune rod, mind. They feed on what we pour out.',
-          'If my Ned\'s mother is anywhere, it\'s in the belly of a fluke. Bring me two. I\'ll do the rest.',
+          'Three Lotfish, out of the Lethe. You\'ll know them, they\'ve no numbers left. They feed on what we pour out.',
+          'If my Ned\'s mother is anywhere, it\'s in the belly of one of those. Bring me three. I\'ll do the rest.',
         ],
       },
       {

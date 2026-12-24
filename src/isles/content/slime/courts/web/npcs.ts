@@ -34,7 +34,7 @@ export const WEB_NPCS: NpcDef[] = [
         when: MATRIARCH,
         lines: [
           'I am selling silk to people who are going to WEAR it. Not tithe it. Wear it. Fancy that.',
-          'The charms are where they always were. I have put the dye-pots out for anyone. Purple for everybody.',
+          'The potions are where they always were. I have put the dye-pots out for anyone. Purple for everybody.',
         ],
       },
       {
@@ -56,7 +56,7 @@ export const WEB_NPCS: NpcDef[] = [
         lines: [
           'Twill and Daughters. Silk by the skein, the bolt, the yard. Spider-dyed. Nobody dyes purple like us.',
           'Twelve skeins a household, every new moon, on the Tithe Reel. Short skeins, short doses. You know the rest.',
-          'The items on the top rack — you can wear three. Odd little things. Spiders\' things, mostly. They bite.',
+          'Potions on the top rack, each in a silk sock so they don\'t knock. Item crates below. Those do knock.',
           'Mind what you say in my shop. The web hears. Not because I\'d tell. Because it does.',
         ],
       },
@@ -66,7 +66,7 @@ export const WEB_NPCS: NpcDef[] = [
       {
         lines: [
           'Silk by the yard!', 'Spider-dyed, colour-fast!', 'Twelve skeins, madam? You\'ll want thirteen.',
-          'Charms on the top rack.', 'Hush — he\'s listening.',
+          'Potions on the top rack.', 'Hush — he\'s listening.',
         ],
       },
     ],
@@ -147,14 +147,14 @@ export const WEB_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_MAUD },
         lines: [
-          'Maud spun! Gold! A whole strand of it, after the shiners. The Pen-Warden had to write her down as working.',
+          'Maud spun! Gold! A whole strand of it, after the minnows. The Pen-Warden had to write her down as working.',
           'Working spiders don\'t go to the brood pens. That\'s the rule. Maud is WORKING.',
         ],
       },
       {
         when: { quest: Q_MAUD },
         lines: [
-          'Spinner-shiners, from the silk pool. Two. They\'re the little ones that flash. Maud loves them best.',
+          'Minnows, from the silk pool. Two. They\'re the little ones that flash. Maud loves them best.',
           'Bring them straight here. The Pen-Warden comes round at dusk with his goad.',
         ],
       },

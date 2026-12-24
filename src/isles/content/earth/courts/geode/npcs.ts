@@ -43,7 +43,7 @@ export const GEODE_NPCS: NpcDef[] = [
         when: PRINCE,
         lines: [
           'The Grinding Wheel has stopped. First time in my life I have heard this street without it.',
-          'Everyone keeps stopping in the doorway to listen to nothing. Charms are on the tray, same as ever.',
+          'Everyone keeps stopping in the doorway to listen to nothing. Potions are on the tray, same as ever.',
         ],
       },
       {
@@ -55,10 +55,10 @@ export const GEODE_NPCS: NpcDef[] = [
       },
       {
         lines: [
-          'Settings, sundries, and charms. Mind the tray — those are cut, and so are you if you grab.',
+          'Settings, sundries, and potions. Mind the tray — the bottles are cut crystal, and so are you if you grab.',
           'The Tithe here is a weight of cut stone, graded at the Loupe Table. Only flawless counts.',
           'A flawed stone goes to the Grinding Wheel. A household that grades short goes down to the Sepulchre.',
-          'The items on the top tray are lapidary\'s tools. You can wear three. They work on people, too.',
+          'Drink one before a fight and it holds. The crates have more in them. I don\'t grade what\'s in the crates.',
         ],
       },
     ],
@@ -187,7 +187,7 @@ export const GEODE_NPCS: NpcDef[] = [
         when: PRINCE,
         lines: [
           'Oil came back down from the Cutting-House this morning. Barrels of it. Every lamp in the Row is lit.',
-          'The tetras are sulking in their jars. Nobody needs them. I\'ll let them back in the pool tonight.',
+          'The minnows are sulking in their jars. Nobody needs them. I\'ll let them back in the pool tonight.',
         ],
       },
       {
@@ -200,21 +200,21 @@ export const GEODE_NPCS: NpcDef[] = [
       {
         when: { quest: Q_LAMP },
         lines: [
-          'Cast off the lip. Tetras run small and quick — hold the line in the bar, they tire fast.',
-          'Three, then take them to Ilse at the lamp-house. She has the jars.',
+          'Cast off the lip. Minnows run small and quick — hold the line in the bar, they tire fast.',
+          'Three minnows, then take them to Ilse at the lamp-house. She has the jars.',
         ],
       },
       {
         lines: [
           'The pool\'s the only thing in this court nobody grades. Clear right down to the points.',
-          'Tetras, and the pike that eat them. You can see both before they bite. Doesn\'t help.',
-          'Fish are the Prince\'s, they say. Everything here is the Prince\'s. But he\'s never come for a tetra.',
+          'Minnows, and the pike that eat them. You can see both before they bite. Doesn\'t help.',
+          'Fish are the Prince\'s, they say. Everything here is the Prince\'s. But he\'s never come for a minnow.',
         ],
       },
     ],
     barks: [
       { when: PRINCE, lines: ['Back you go, little lamps.', 'Oil in every window.'] },
-      { lines: ['Clear to the points.', 'Pike\'s under the big one.', 'Tetras bite at dusk.'] },
+      { lines: ['Clear to the points.', 'Pike\'s under the big one.', 'Minnows bite at dusk.'] },
     ],
   },
 

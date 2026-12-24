@@ -2,8 +2,10 @@ import Phaser from 'phaser';
 import { findElementDef } from '../data/ElementRoster';
 import * as PlayerData from '../data/PlayerData';
 import { GIVERS, getGiver } from '../quests/QuestData';
-import { acceptQuest, giverPhase, refreshGivers, turnIn, type GiverPhase } from '../quests/Quests';
-import { JOURNAL_NAMES, rewardChips } from '../quests/QuestText';
+import { showJournalGift } from '../journal/JournalGift';
+import { openQuestLog } from '../quests/QuestHotkey';
+import { acceptQuest, giverPhase, hasJournal, refreshGivers, takeHunterJournal, turnIn, type GiverPhase } from '../quests/Quests';
+import { rewardChips } from '../quests/QuestText';
 import type { GiverId, Quest } from '../quests/QuestTypes';
 import {
   addBackButton, addButton, addCurrencyMenu, addIconButton, addModal, addPanel,
@@ -29,12 +31,14 @@ const MID = STALL_W / 2, KEEPER_Y = 306;
 /** Where a keeper stands on screen while their panel is open, and the panel itself. */
 const TALK_X = 288, PANEL = { x: 768, y: 340, w: 360, h: 508 };
 
-/** The Quest Board: five counters in a row, each with someone behind it. Slide along it, click a keeper, take their quest. */
+/** The Quest Board: seven counters in a row, each with someone behind it. Slide along it, click a keeper, take their quest. */
 export class QuestScene extends Phaser.Scene {
   private booths: Booth[] = [];
   private slide = 0;
   private slideTo = 0;
   private talking: GiverId | null = null;
+  /** The hunter is still holding the player's journal. */
+  private calling = false;
   private sheet: Phaser.GameObjects.GameObject[] = [];
   private paid: Phaser.GameObjects.GameObject[] | null = null;
   private purse!: { refresh: () => void };
@@ -48,6 +52,7 @@ export class QuestScene extends Phaser.Scene {
     Music.play('menu');
     refreshGivers();
     this.booths = []; this.sheet = []; this.paid = null; this.talking = null;
+    this.calling = !hasJournal('hunter');
     const { width, height } = this.scale;
     GIVERS.forEach((g) => this.booths.push(this.buildBooth(g.id)));
 
@@ -78,8 +83,8 @@ export class QuestScene extends Phaser.Scene {
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => { if (from === null || !p.isDown) return; this.pan(from - p.worldX); from = p.worldX; });
     this.input.on('pointerup', () => { from = null; });
 
-    // Open on whoever has something to pay out, then on whoever was asked for.
-    const ready = GIVERS.findIndex((g) => giverPhase(g.id) === 'ready');
+    // Open on the hunter until the journal is handed over, then on whoever has something to pay out, or was asked for.
+    const ready = this.calling ? 0 : GIVERS.findIndex((g) => giverPhase(g.id) === 'ready');
     this.slide = this.slideTo = this.clampPan((ready > 0 ? ready : 0) * STALL_W + MID - width / 2);
     if (data.giver) { this.talk(data.giver); this.slide = this.slideTo; }
     this.place(0);
@@ -167,13 +172,14 @@ export class QuestScene extends Phaser.Scene {
 
   /** Over the keeper's head: a new quest, a quest done, or one still running. */
   private paintMark(b: Booth, t: number): void {
-    if (b.phase !== 'offer' && b.phase !== 'ready' && b.phase !== 'active') return;
-    const g = b.mark, x = MID + 92, y = 196 + Math.sin(t * 3) * 5, done = b.phase === 'ready', c = b.phase === 'active' ? 0x9a9aaa : 0xffd24a;
+    const call = this.calling && b.id === 'hunt', phase = call ? 'offer' : b.phase;
+    if (phase !== 'offer' && phase !== 'ready' && phase !== 'active') return;
+    const g = b.mark, x = MID + 92, y = 196 + Math.sin(t * 3) * 5, done = phase === 'ready', c = phase === 'active' ? 0x9a9aaa : 0xffd24a;
     g.fillStyle(0x000000, 0.45); g.fillCircle(x + 2, y + 4, 23);
-    if (done) for (let k = 3; k >= 1; k--) { g.fillStyle(0xffd24a, 0.1); g.fillCircle(x, y, 22 + k * 6 + Math.sin(t * 5) * 2); }
+    if (done || call) for (let k = 3; k >= 1; k--) { g.fillStyle(0xffd24a, 0.1); g.fillCircle(x, y, 22 + k * 6 + Math.sin(t * 5) * 2); }
     g.fillStyle(0x140e08, 1); g.fillCircle(x, y, 22); g.lineStyle(3, c, 1); g.strokeCircle(x, y, 20);
     if (done) { g.lineStyle(5, c, 1); g.beginPath(); g.moveTo(x - 9, y); g.lineTo(x - 2, y + 8); g.lineTo(x + 10, y - 8); g.strokePath(); return; }
-    if (b.phase === 'active') { g.fillStyle(c, 1); for (const d of [-8, 0, 8]) g.fillCircle(x + d, y, 2.8); return; }
+    if (phase === 'active') { g.fillStyle(c, 1); for (const d of [-8, 0, 8]) g.fillCircle(x + d, y, 2.8); return; }
     g.fillStyle(c, 1); g.fillRoundedRect(x - 3, y - 12, 6, 15, 3); g.fillCircle(x, y + 9, 3.6);
   }
 
@@ -197,6 +203,17 @@ export class QuestScene extends Phaser.Scene {
     this.booths[i].keeper.poke('raise');
     Sfx.play('ui-open');
     this.drawSheet();
+    if (id === 'hunt' && takeHunterJournal()) this.giveJournal();
+  }
+
+  /** The first talk with the hunter, whatever quest is on the counter. */
+  private giveJournal(): void {
+    this.calling = false;
+    Sfx.play('unlock');
+    this.paid = showJournalGift(this, getGiver('hunt').accent, {
+      open: () => { this.closePaid(); openQuestLog(this.game, 'hunter'); },
+      close: () => this.closePaid(),
+    });
   }
 
   private leave(): void {
@@ -265,8 +282,7 @@ export class QuestScene extends Phaser.Scene {
       y += 176;
     }
     for (const c of rows) {
-      const note = c.text === JOURNAL_NAMES.hunter ? `${c.text}  (still blank)` : c.text;
-      out.push(this.add.text(cx, y + 12, `${c.icon}  ${note}`, { fontSize: c.big ? '18px' : '15px', fontFamily: FONT_DISPLAY, color: hex(mix(c.color, 0xffffff, 0.45)) }).setOrigin(0.5).setDepth(DEPTH.modalContent));
+      out.push(this.add.text(cx, y + 12, `${c.icon}  ${c.text}`, { fontSize: c.big ? '18px' : '15px', fontFamily: FONT_DISPLAY, color: hex(mix(c.color, 0xffffff, 0.45)) }).setOrigin(0.5).setDepth(DEPTH.modalContent));
       y += 30;
     }
     const ok = addButton(this, { x: cx, y: cy + h / 2 - 34, w: 200, h: 42, label: 'TAKE IT', accent: el?.color ?? accent, variant: 'solid', fontSize: 16, depth: DEPTH.modalContent, onClick: () => this.closePaid() });

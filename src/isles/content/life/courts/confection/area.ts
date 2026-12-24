@@ -11,7 +11,6 @@ import {
   taffyWorks, taxScales, waterWheel, windmill,
 } from './buildings';
 import { ENC_CARAMEL, ENC_GINGERBREAD, ENC_PINATA, ENC_SUGAR_RUSH, ENC_TAFFY_PULL } from './encounters';
-import { FISHERY } from './items';
 import { CONFECTION_NPCS, CROWD_BARKS, CROWD_LOOKS } from './npcs';
 
 /**
@@ -19,7 +18,7 @@ import { CONFECTION_NPCS, CROWD_BARKS, CROWD_LOOKS } from './npcs';
  *
  * Gingerbread houses with iced eaves and gumdrop ridges line Peppermint Way down from the Spore
  * road; candy-cane fences pen the gardens; a river of syrup runs down the west side from the
- * cane mill's race into the Treacle Pool, where Licorice Jack hauls up caramel eels. In the
+ * cane mill's race into the Treacle Pool, where Licorice Jack hauls up eels. In the
  * middle, Sugarloaf Square holds the Sweet-Tax House and its scales — a loaf a head a season, and
  * the scales always tip toward the loaf. North-east, Prince Saccharo's Bonbonnière stands like a
  * wedding cake in a garden of lollipop trees, with the Glass Walk of children behind it. East,
@@ -467,7 +466,7 @@ export const CONFECTION_AREA: AreaDef = {
     { kind: 'sign', at: { x: 2300, y: 862 }, text: 'THE CONFECTION COURT. A loaf a head, a head a season, weighed true at the Sweet-Tax scales. — by order of His Sweetness' },
     { kind: 'sign', at: { x: 1046, y: 920 }, text: 'Sugarloaf Square. Tithe-Day at the turn of the season. Short households report to the Weighmaster. Smile.' },
     { kind: 'sign', at: { x: 920, y: 1260 }, text: 'The Salt Steps. To the Saltcellar. Mind the weep-stones. No sweets below this point.' },
-    { kind: 'sign', at: { x: 680, y: 1000 }, text: 'The Treacle Pool. Syrup fishing by licence. Briarwood rods only — anything less, the syrup keeps.' },
+    { kind: 'sign', at: { x: 680, y: 1000 }, text: 'The Treacle Pool. Syrup fishing by licence. Haul, do not reel. Anything you drop, the syrup keeps.' },
     { kind: 'sign', at: { x: 1830, y: 630 }, text: 'The Bonbonnière. Residence of His Sweetness Prince Saccharo. Mill hands to use the back gate.' },
     { kind: 'sign', at: { x: 2130, y: 1080 }, text: 'The Fête Ground. Piñata at noon every Tithe-Day. All sweets the property of the Crown until broken.' },
     { kind: 'encounter', id: ENC_SUGAR_RUSH },
@@ -476,10 +475,10 @@ export const CONFECTION_AREA: AreaDef = {
     { kind: 'encounter', id: ENC_CARAMEL },
     { kind: 'encounter', id: ENC_PINATA },
     { kind: 'prince', id: 'saccharo', at: { x: 1900, y: 540 } },
-    { kind: 'water', id: 'confection-treacle-pool', shape: POOL, fishery: FISHERY },
-    { kind: 'chest', id: 'confection-canefield-chest', at: { x: 190, y: 270 }, coins: 90, orbs: 1 },
-    { kind: 'chest', id: 'confection-saltcellar-chest', at: { x: 620, y: 1560 }, coins: 70 },
-    { kind: 'chest', id: 'confection-glasswalk-chest', at: { x: 2340, y: 520 }, coins: 120, orbs: 1, open: { prince: 'saccharo' } },
+    { kind: 'water', id: 'confection-treacle-pool', shape: POOL, fishery: 'confection-syrup' },
+    { kind: 'chest', id: 'confection-canefield-chest', at: { x: 190, y: 270 }, crate: 'treasure-common', orbs: 1 },
+    { kind: 'chest', id: 'confection-saltcellar-chest', at: { x: 620, y: 1560 }, crate: 'treasure-common' },
+    { kind: 'chest', id: 'confection-glasswalk-chest', at: { x: 2340, y: 520 }, crate: 'treasure-rare', orbs: 1, open: { prince: 'saccharo' } },
   ],
   npcs: CONFECTION_NPCS,
   crowd: {

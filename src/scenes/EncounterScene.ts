@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { CRATES, crateForWin } from '../potions/Crates';
 import { DIFFICULTY_PRESETS } from '../entities/NpcOpponent';
 import { getCharm } from '../data/charms/CharmDefs';
 import { socketsOf } from '../data/charms/Crests';
@@ -142,8 +143,9 @@ export class EncounterScene extends Phaser.Scene {
     g.fillStyle(0x05040a, 0.9); g.fillRect(0, 204, width, 36);
     g.fillStyle(rung, 1); g.fillPoints(leanPoints({ x: 100, y: 222, w: 210, h: 36 }), true, true);
     posterText(this, 106, 222, preset.label.toUpperCase(), { size: 20, max: 180, depth: DEPTH.content + 1 });
-    const pay = Math.round(SHARD_REWARDS[foe.difficulty - 1] * mutationRewardMult(foe.mutations));
-    [[320, `${preset.hp} HP`, '#ffffff'], [530, `MUTATION LEVEL ${mutationLevel(foe.mutations)}`, hex(mix(C.verdant, 0xffffff, 0.5))], [800, `WIN  +${pay} SHARDS`, T.gold]]
+    // The likelier of the crates this foe can drop.
+    const label = CRATES[crateForWin(Math.round(SHARD_REWARDS[foe.difficulty - 1] * mutationRewardMult(foe.mutations)), () => 0.5)].tier.toUpperCase();
+    [[320, `${preset.hp} HP`, '#ffffff'], [530, `MUTATION LEVEL ${mutationLevel(foe.mutations)}`, hex(mix(C.verdant, 0xffffff, 0.5))], [800, `WIN  ${label} CRATE`, T.gold]]
       .forEach(([x, s, c]) => posterText(this, x as number, 222, s as string, { size: 18, stroke: 3, color: c as string, depth: DEPTH.content + 1 }));
   }
 

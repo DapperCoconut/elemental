@@ -2,7 +2,7 @@ import type { Fighter } from '../../../../../entities/Fighter';
 import type { G } from '../../../../art/IsleArt';
 
 /**
- * Plumbing shared by the Arcane Court's gimmicks, prince and charms — mechanics plus the one
+ * Plumbing shared by the Arcane Court's gimmicks and prince — mechanics plus the one
  * piece of drawing every file needs: the chalk letters for the ability keys, since a rune that
  * names a key has to *show* the key, and Graphics cannot write text.
  */

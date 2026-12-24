@@ -133,6 +133,22 @@ const EFFIGY_IGNITE_DPS = 8;
 const EFFIGY_EMBERS = 7;
 const EFFIGY_GATE_MS = 250;
 
+// Focuses
+/** Haberdasher: five needles a drop, and a thrown one runs its target through and flies on. */
+const HABERDASHER_NEEDLES = 5;
+const HABERDASHER_NEEDLE_MAX = 10;
+const HABERDASHER_PUNCH = 12;
+/** Ragdoll: long binds, and a body that comes off one wall into the next. */
+const RAGDOLL_WRAP_MS = 8000;
+const RAGDOLL_BOUNCE_SPEED = 800;
+/** How long after the bounce before a wall can catch them again. */
+const RAGDOLL_BOUNCE_GRACE_MS = 300;
+const RAGDOLL_NEEDLE_DAMAGE = 16;
+/** Voodoo: more pins in you, and your cushion answers for every one. */
+const VOODOO_CHARGES = 5;
+const VOODOO_RETALIATE = 18;
+const VOODOO_NEEDLES = 2;
+
 // ── Clotheslines (Click+) ────────────────────────────────────────────────────
 /** How close to a line the hand has to land to catch it. Kept tight so the floor stays grabbable. */
 const LINE_BAND = 22;
@@ -316,6 +332,8 @@ function makeSide(): Side {
 // ── Arena API ────────────────────────────────────────────────────────────────
 
 export interface ClothArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -415,7 +433,7 @@ export class ClothKit implements SummonPurgeTarget, SummonGraftTarget, FormRever
    * Bodies mid-throw, watching for a wall. The velocity is re-applied every frame because the AI
    * writes its own the moment `doAI` runs, which is *before* this kit updates.
    */
-  private flung = new Map<Fighter, { owner: Owner; until: number; vx: number; vy: number }>();
+  private flung = new Map<Fighter, { owner: Owner; until: number; vx: number; vy: number; bouncedAt?: number }>();
   private stuckUntil = new Map<Fighter, { owner: Owner; until: number }>();
   /** Online: the other tailor is carrying our body to this point. */
   private carriedTo: { x: number; y: number; until: number } | null = null;
@@ -480,6 +498,18 @@ export class ClothKit implements SummonPurgeTarget, SummonGraftTarget, FormRever
   private up(owner: Owner, slot: string): boolean {
     return this.isCloth(owner) && this.api.hasUpgrade(owner, slot);
   }
+
+  private focus(owner: Owner, name: 'haberdasher' | 'ragdoll' | 'voodoo'): boolean {
+    return this.isCloth(owner) && this.api.hasFocus(owner, `cloth-${name}`);
+  }
+  private needleCount(owner: Owner): number {
+    return this.focus(owner, 'haberdasher') ? HABERDASHER_NEEDLES : this.focus(owner, 'voodoo') ? VOODOO_NEEDLES : NEEDLE_COUNT;
+  }
+  private needleMax(owner: Owner): number { return this.focus(owner, 'haberdasher') ? HABERDASHER_NEEDLE_MAX : NEEDLE_MAX; }
+  private needleDamage(owner: Owner): number { return this.focus(owner, 'ragdoll') ? RAGDOLL_NEEDLE_DAMAGE : NEEDLE_DAMAGE; }
+  private wrapMs(owner: Owner): number { return this.focus(owner, 'ragdoll') ? RAGDOLL_WRAP_MS : WRAP_MS; }
+  private pinCharges(owner: Owner): number { return this.focus(owner, 'voodoo') ? VOODOO_CHARGES : PINNED_CHARGES; }
+  private retaliateDamage(owner: Owner): number { return this.focus(owner, 'voodoo') ? VOODOO_RETALIATE : RETALIATE_DAMAGE; }
 
   private targetsOf(owner: Owner): Fighter[] {
     if (owner === 'npc' && this.api.isInvasion) return [];
@@ -916,7 +946,7 @@ export class ClothKit implements SummonPurgeTarget, SummonGraftTarget, FormRever
         const reachHand = Phaser.Math.Distance.Between(hx, hy, t.x, t.y) <= PUNCH_R;
         const reachBody = Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) <= PUNCH_R + HAND_MIN;
         if (!reachHand && !reachBody) continue;
-        this.hurt(owner, t, PUNCH_DAMAGE + (claw ? CLAW_PUNCH_BONUS : 0), claw ? CLT.ember : CLT.clothLit);
+        this.hurt(owner, t, (this.focus(owner, 'haberdasher') ? HABERDASHER_PUNCH : PUNCH_DAMAGE) + (claw ? CLAW_PUNCH_BONUS : 0), claw ? CLT.ember : CLT.clothLit);
         if (claw) this.ignite(owner, t, IGNITE_MS, IGNITE_DPS);
         this.fx(owner).lint(t.x, t.y, 8, 20, 360, claw ? CLT.ember : CLT.cloth);
         landed = true;
@@ -944,7 +974,7 @@ export class ClothKit implements SummonPurgeTarget, SummonGraftTarget, FormRever
     }
     // The cushion, with somebody close enough to it to catch the barrage.
     const c = s.cushion;
-    if (c && c.pins > 0 && Phaser.Math.Distance.Between(f.x, f.y, c.x, c.y) <= reach
+    if (c && c.pins > 0 && !this.focus('npc', 'voodoo') && Phaser.Math.Distance.Between(f.x, f.y, c.x, c.y) <= reach
       && this.nearestTarget('npc', c.x, c.y, 190)) {
       this.punchCushion('npc', c);
       this.avatar('npc')?.play('punch', Math.atan2(c.y - f.y, c.x - f.x));
@@ -988,7 +1018,8 @@ export class ClothKit implements SummonPurgeTarget, SummonGraftTarget, FormRever
     // Never evict the one in the hand. Oldest first, so a spammer refreshes rather than being refused.
     const held = this.side(owner).held?.needle ?? null;
     const mine = this.needles.filter((n) => n.owner === owner && n !== held && !n.stolen && n.state !== 'flying');
-    while (mine.length > NEEDLE_MAX - NEEDLE_COUNT) {
+    const count = this.needleCount(owner);
+    while (mine.length > this.needleMax(owner) - count) {
       const old = mine.shift();
       if (!old) break;
       this.needles = this.needles.filter((n) => n !== old);
@@ -996,16 +1027,17 @@ export class ClothKit implements SummonPurgeTarget, SummonGraftTarget, FormRever
 
     const base = Math.atan2(ty - f.y, tx - f.x);
     const hot = this.burning(owner);
-    for (let i = 0; i < NEEDLE_COUNT; i++) {
+    for (let i = 0; i < count; i++) {
       // Deterministic, so the other machine's replay drops them in the same places.
-      const a = base + (i - 1) * 0.45;
-      const d = i === 1 ? 96 : 78;
+      const off = i - (count - 1) / 2;
+      const a = base + off * 0.45;
+      const d = 96 - Math.abs(off) * 18;
       const x = Phaser.Math.Clamp(f.x + Math.cos(a) * d, this.left, this.right);
       const y = Phaser.Math.Clamp(f.y + Math.sin(a) * d, this.top, this.bottom);
       this.needles.push({
-        owner, x, y, ang: Math.PI / 2 + (i - 1) * 0.25, vx: 0, vy: 0, state: 'falling',
+        owner, x, y, ang: Math.PI / 2 + off * 0.25, vx: 0, vy: 0, state: 'falling',
         at: this.now + NEEDLE_FALL_MS + i * 70, wrapped: false, stolen: false,
-        damage: NEEDLE_DAMAGE, seed: i * 31 + x, hit: new Set(),
+        damage: this.needleDamage(owner), seed: i * 31 + x, hit: new Set(),
       });
       this.api.scene.time.delayedCall(i * 70, () => this.fx(owner).needleFall(x, y, hot));
     }
@@ -1041,7 +1073,7 @@ export class ClothKit implements SummonPurgeTarget, SummonGraftTarget, FormRever
     this.ensureAvatars();
     const s = this.side(owner);
     const purple = this.up(owner, 'f');
-    const max = purple ? CUSHION_PINS_UP : CUSHION_PINS;
+    const max = (purple ? CUSHION_PINS_UP : CUSHION_PINS) / (this.focus(owner, 'ragdoll') ? 2 : 1);
     // A player sets it where the hand is; a bot (or a replay) a short way along the aim.
     let x: number;
     let y: number;
@@ -1129,7 +1161,7 @@ export class ClothKit implements SummonPurgeTarget, SummonGraftTarget, FormRever
         if (!best) {
           best = {
             owner: 'npc', x, y, ang: 0, vx: 0, vy: 0, state: 'ground', at: 0, wrapped: false, stolen: false,
-            damage: NEEDLE_DAMAGE, seed: Math.random() * 999, hit: new Set(),
+            damage: this.needleDamage('npc'), seed: Math.random() * 999, hit: new Set(),
           };
           this.needles.push(best);
         }
@@ -1161,7 +1193,7 @@ export class ClothKit implements SummonPurgeTarget, SummonGraftTarget, FormRever
         if (s.cushion) this.punchCushion('npc', s.cushion);
         break;
       case 'cloth-pinned':
-        s.pinnedCharges = PINNED_CHARGES;
+        s.pinnedCharges = this.pinCharges('npc');
         s.pinnedUntil = this.now + PINNED_MS;
         if (s.cushion) s.cushion.pins = Math.max(0, s.cushion.pins - 1);
         this.nfx.selfPin(this.api.npc.x, this.api.npc.y);
@@ -1237,10 +1269,10 @@ export class ClothKit implements SummonPurgeTarget, SummonGraftTarget, FormRever
       const touching = this.alive(f) && Phaser.Math.Distance.Between(f.x, f.y, c.x, c.y) <= CUSHION_TOUCH_R;
       if (touching && !c.touching && c.pins > 0 && this.simulates(owner)) {
         c.pins--;
-        s.pinnedCharges = PINNED_CHARGES;
+        s.pinnedCharges = this.pinCharges(owner);
         s.pinnedUntil = this.now + PINNED_MS;
         this.fx(owner).selfPin(f.x, f.y);
-        this.api.showFloatingText(f.x, f.y - 52, '📌 PINNED ×3', this.hex(CLT.pinnedLit));
+        this.api.showFloatingText(f.x, f.y - 52, `📌 PINNED ×${s.pinnedCharges}`, this.hex(CLT.pinnedLit));
         Sfx.playAt('stab', f.x, { rate: 0.8, volume: 0.9 });
         this.relay(owner, 'cloth-pinned');
         if (c.pins <= 0) { this.popCushion(owner); continue; }
@@ -1291,10 +1323,11 @@ export class ClothKit implements SummonPurgeTarget, SummonGraftTarget, FormRever
       }
       const attacker = this.nearestTarget(owner, f.x, f.y);
       if (attacker) {
-        this.hurt(owner, attacker, RETALIATE_DAMAGE, CLT.pinnedLit);
+        this.hurt(owner, attacker, this.retaliateDamage(owner), CLT.pinnedLit);
         this.fx(owner).stab(attacker.x, attacker.y, Math.atan2(attacker.y - f.y, attacker.x - f.x), 1.3);
       }
       this.fx(owner).barrage(f.x, f.y, 40, CLT.pinnedLit);
+      if (this.focus(owner, 'voodoo') && s.cushion) this.punchCushion(owner, s.cushion);
       Sfx.playAt('stab', f.x, { rate: 1.3, volume: 0.7 });
     }
 
@@ -1470,7 +1503,7 @@ export class ClothKit implements SummonPurgeTarget, SummonGraftTarget, FormRever
     const own = this.ownerOf(victim);
     if (own && this.isCloth(own) && this.effigyOn(own)) return;
     const prev = this.wraps.get(victim);
-    const until = this.now + WRAP_MS;
+    const until = this.now + this.wrapMs(owner);
     if (prev) {
       prev.owner = owner;
       prev.until = Math.max(prev.until, until);
@@ -1768,8 +1801,11 @@ export class ClothKit implements SummonPurgeTarget, SummonGraftTarget, FormRever
       }
       if (spent) {
         if (n.wrapped) this.needleBomb(n.owner, n.x, n.y, n.ang);
-        this.needles.splice(i, 1);
-        continue;
+        n.wrapped = false;
+        if (n.stolen || !this.focus(n.owner, 'haberdasher')) {
+          this.needles.splice(i, 1);
+          continue;
+        }
       }
 
       const hitWall = n.x <= this.left || n.x >= this.right || n.y <= this.top || n.y >= this.bottom;
@@ -1902,6 +1938,20 @@ export class ClothKit implements SummonPurgeTarget, SummonGraftTarget, FormRever
     }
   }
 
+  /** Ragdoll: the first wall hurts and sends them straight at the opposite one. */
+  private bounceOffWall(victim: Fighter, fl: { owner: Owner; until: number; vx: number; vy: number; bouncedAt?: number }): void {
+    if (this.simulates(fl.owner)) this.hurt(fl.owner, victim, WALL_SLAM_DAMAGE, CLT.clothLit);
+    const side = victim.x <= this.left + 6 || victim.x >= this.right - 6;
+    fl.vx = side ? (victim.x <= this.left + 6 ? 1 : -1) * RAGDOLL_BOUNCE_SPEED : 0;
+    fl.vy = side ? 0 : (victim.y <= this.top + 6 ? 1 : -1) * RAGDOLL_BOUNCE_SPEED;
+    fl.bouncedAt = this.now;
+    fl.until = this.now + FLUNG_MS;
+    if (!this.isRemoteBody(victim)) (victim.body as Phaser.Physics.Arcade.Body).setVelocity(fl.vx, fl.vy);
+    this.fx(fl.owner).burst(victim.x, victim.y, 30, CLT.web);
+    this.api.scene.cameras.main.shake(140, 0.005);
+    Sfx.playAt('boing', victim.x, { rate: 0.7, volume: 1 });
+  }
+
   /** A carried body rides the hand; a thrown one is watching for a wall. */
   private updateCarriedAndFlung(): void {
     for (const owner of BOTH) {
@@ -1928,7 +1978,12 @@ export class ClothKit implements SummonPurgeTarget, SummonGraftTarget, FormRever
 
     for (const [victim, fl] of [...this.flung]) {
       if (!this.alive(victim)) { this.flung.delete(victim); continue; }
-      if (this.onWall(victim)) {
+      const loose = fl.bouncedAt !== undefined && this.now < fl.bouncedAt + RAGDOLL_BOUNCE_GRACE_MS;
+      if (this.onWall(victim) && !loose) {
+        if (fl.bouncedAt === undefined && this.focus(fl.owner, 'ragdoll')) {
+          this.bounceOffWall(victim, fl);
+          continue;
+        }
         this.flung.delete(victim);
         if (this.simulates(fl.owner)) this.hurt(fl.owner, victim, WALL_SLAM_DAMAGE, CLT.clothLit);
         this.stuckUntil.set(victim, { owner: fl.owner, until: this.now + WALL_STUCK_MS });
@@ -2162,7 +2217,7 @@ export class ClothKit implements SummonPurgeTarget, SummonGraftTarget, FormRever
 
     for (const [victim, w] of this.wraps) {
       if (!this.alive(victim)) continue;
-      const life = Phaser.Math.Clamp((w.until - this.now) / WRAP_MS, 0, 1);
+      const life = Phaser.Math.Clamp((w.until - this.now) / this.wrapMs(w.owner), 0, 1);
       if (w.jacket) jacketGlyph(g, this.col(w.owner), victim.x, victim.y, 0, 22, 0.95, this.vizT, { hot: this.burning(w.owner) });
       else clothWrap(g, this.col(w.owner), victim.x, victim.y, 22, 0.95, this.vizT, { hot: this.burning(w.owner), life, seed: w.seed });
     }
@@ -2216,13 +2271,13 @@ export class ClothKit implements SummonPurgeTarget, SummonGraftTarget, FormRever
     const mine = this.needles.filter((n) => n.owner === 'player' && (n.state === 'ground' || n.state === 'wall')).length;
     this.api.setStatusIndicator('cloth-needles', playerIs && mine > 0 ? {
       name: 'Needles', emoji: '🪡', color: CLT.steelLit, priority: 141,
-      description: `Lying on the floor or stuck in a wall, waiting for the hand. Thrown, one is ${NEEDLE_DAMAGE} damage${this.up('player', 'e') ? ' and bursts into a spray of pins' : ''}; one that hits a wall stays stuck in it to be pulled out and thrown again.`,
-      count: mine, suffix: `/${NEEDLE_MAX}`,
+      description: `Lying on the floor or stuck in a wall, waiting for the hand. Thrown, one is ${this.needleDamage('player')} damage${this.up('player', 'e') ? ' and bursts into a spray of pins' : ''}${this.focus('player', 'haberdasher') ? ' and flies on through whoever it hits' : ''}; one that hits a wall stays stuck in it to be pulled out and thrown again.`,
+      count: mine, suffix: `/${this.needleMax('player')}`,
     } : null);
 
     this.api.setStatusIndicator('cloth-pinned', playerIs && s.pinnedCharges > 0 ? {
       name: 'Pinned', emoji: '📌', color: CLT.pinnedLit, priority: 132,
-      description: `You walked into your own pincushion and took three pins. Each of the next ${s.pinnedCharges} hits you take throws a ring of pins out of you and stabs whoever landed it for ${RETALIATE_DAMAGE}.`,
+      description: `You walked into your own pincushion and took its pins. Each of the next ${s.pinnedCharges} hits you take throws a ring of pins out of you and stabs whoever landed it for ${this.retaliateDamage('player')}.${this.focus('player', 'voodoo') ? ' Your pincushion fires as well, wherever it stands.' : ''}`,
       count: s.pinnedCharges, until: s.pinnedUntil,
     } : null);
 
@@ -2232,7 +2287,7 @@ export class ClothKit implements SummonPurgeTarget, SummonGraftTarget, FormRever
       color: c.burning ? CLT.ember : c.purple ? CLT.pinnedLit : CLT.tomatoLit, priority: 138,
       description: c.burning
         ? 'Your pincushion is on fire. It spits a burst of red-hot pins on its own every beat until it is empty, and then it is gone.'
-        : `Punch it with the scarf hand and it fires ${CUSHION_BARRAGE} pins in every direction, one pin lighter. Walk into it and three go into you instead.${c.purple ? ' Enemy shots that reach it become new pins.' : ''}`,
+        : `Punch it with the scarf hand and it fires ${CUSHION_BARRAGE} pins in every direction, one pin lighter. Walk into it and ${this.pinCharges('player')} go into you instead.${c.purple ? ' Enemy shots that reach it become new pins.' : ''}`,
       count: c.pins, suffix: `/${c.max}`,
     } : null);
 
@@ -2306,7 +2361,7 @@ export class ClothKit implements SummonPurgeTarget, SummonGraftTarget, FormRever
   npcCushionPunch(): boolean {
     const f = this.api.npc;
     const c = this.sides.npc.cushion;
-    if (!c || c.pins <= 0 || !this.alive(f)) return false;
+    if (!c || c.pins <= 0 || !this.alive(f) || this.focus('npc', 'voodoo')) return false;
     if (Phaser.Math.Distance.Between(f.x, f.y, c.x, c.y) > this.reach('npc')) return false;
     return !!this.nearestTarget('npc', c.x, c.y, 190);
   }

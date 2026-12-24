@@ -230,6 +230,30 @@ const SHARD_ARRIVE_R = 18;
 /** One shard may only cut the same body this often — a grinder, not one enormous hit. */
 const SHARD_GATE_MS = 500;
 
+// ── Focuses ──────────────────────────────────────────────────────────────────
+
+/** Kirigami: three shurikens at once, and a bleed that lasts. */
+const KIRIGAMI_COUNT = 3;
+const KIRIGAMI_FAN = 0.26;
+const KIRIGAMI_BLEED_MS = 8000;
+const KIRIGAMI_DAMAGE = 10;
+const KIRIGAMI_MACHE = 3;
+/** Menagerie: a bigger scatter, and one waking wakes its neighbours. */
+const MENAGERIE_MACHE = 9;
+const MENAGERIE_WAKE_R = 130;
+const MENAGERIE_STUCK_MS = 4000;
+/** Page-Turner: a fresh page makes the next click bigger, at most this often. */
+const TURNER_GATE_MS = 3000;
+const TURNER_FAN = 0.11;
+const TURNER_LASER_MS = 3500;
+const TURNER_STRIKES = 5;
+const TURNER_SEEDS = 5;
+const TURNER_MACHE = 4;
+/** The bot turns its pages this fast when turning them is the point. */
+const TURNER_NPC_PAGE_MS = 3600;
+/** The five books' own colours say which one is open, so a focus's tint leaves them alone. */
+const BOOK_COLORS = new Set(BOOK_TONE.flatMap((b) => [b.accent, b.deep, b.cover]));
+
 // ── World objects ────────────────────────────────────────────────────────────
 
 /** Excalibur in flight. Bends toward whatever it passes near, which is the whole ability. */
@@ -249,6 +273,8 @@ interface Spike {
   y: number;
   ang: number;
   strikes: number;
+  /** Strikes it has in it altogether. */
+  max: number;
   /** While `now` is under this the spike is inside a portal: no movement, no damage. */
   armedAt: number;
   /** Where the portal it is sitting in was torn, for the painter. */
@@ -454,10 +480,14 @@ interface Side {
   aimY: number;
   /** Alien click: when the burst ends, when the next tick fires, when the reload ends. */
   laserUntil: number;
+  laserMs: number;
   nextLaserAt: number;
   reloadUntil: number;
   /** The npc has no right mouse button, so it cycles on a timer instead. */
   nextBookAt: number;
+  /** Page-Turner: the next click is the big one, and when a page can do that again. */
+  fresh: boolean;
+  freshAt: number;
 
   // ── Mastery — Restructure ──
   /** `scene.time.now` of the last tear. Initialised a full cooldown in the past — see `makeSide`. */
@@ -507,7 +537,7 @@ const STORY_CALL = ['🛡️ ARMOURED', '⚡ AMPLIFIED', '💨 SWIFT', '⛓️ S
 
 function makeSide(owner: Owner): Side {
   return {
-    owner, book: 0, aimX: 0, aimY: 0,
+    owner, book: 0, aimX: 0, aimY: 0, laserMs: LASER_BURST_MS, fresh: false, freshAt: 0,
     laserUntil: 0, nextLaserAt: 0, reloadUntil: 0, nextBookAt: 0,
     // A full cooldown in the past, not zero: readiness is measured against the absolute
     // `scene.time.now`, which does not restart with the scene — at 0 the very first match of a
@@ -521,6 +551,8 @@ function makeSide(owner: Owner): Side {
 // ── Arena API ────────────────────────────────────────────────────────────────
 
 export interface PaperArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -648,8 +680,8 @@ export class PaperKit implements SummonPurgeTarget {
 
   constructor(api: PaperArenaApi) {
     this.api = api;
-    this.pcol = (base) => api.paperColor('player', base);
-    this.ncol = (base) => api.paperColor('npc', base);
+    this.pcol = (base) => (this.focused('player') && BOOK_COLORS.has(base) ? base : api.paperColor('player', base));
+    this.ncol = (base) => (this.focused('npc') && BOOK_COLORS.has(base) ? base : api.paperColor('npc', base));
     this.pfx = new PaperFx(api.scene, this.pcol);
     this.nfx = new PaperFx(api.scene, this.ncol);
   }
@@ -660,6 +692,23 @@ export class PaperKit implements SummonPurgeTarget {
   private side(owner: Owner): Side { return this.sides[owner]; }
   private fighter(owner: Owner): Fighter { return owner === 'player' ? this.api.player : this.api.npc; }
   private fx(owner: Owner): PaperFx { return owner === 'player' ? this.pfx : this.nfx; }
+  private focus(owner: Owner, name: 'kirigami' | 'menagerie' | 'turner'): boolean {
+    return this.api.hasFocus(owner, `paper-${name}`);
+  }
+  private focused(owner: Owner): boolean {
+    return this.focus(owner, 'kirigami') || this.focus(owner, 'menagerie') || this.focus(owner, 'turner');
+  }
+  private macheMax(owner: Owner): number {
+    return this.focus(owner, 'menagerie') ? MENAGERIE_MACHE : this.focus(owner, 'kirigami') ? KIRIGAMI_MACHE
+      : this.focus(owner, 'turner') ? TURNER_MACHE : MACHE_COUNT;
+  }
+  /** Page-Turner: the page has just been turned, so the next click is the big one. */
+  private freshPage(owner: Owner): void {
+    const s = this.sides[owner];
+    if (!this.focus(owner, 'turner') || this.now < s.freshAt) return;
+    s.freshAt = this.now + TURNER_GATE_MS;
+    s.fresh = true;
+  }
   private col(owner: Owner): PaperColorFn { return owner === 'player' ? this.pcol : this.ncol; }
   private body(f: Fighter): Phaser.Physics.Arcade.Body { return f.body as Phaser.Physics.Arcade.Body; }
   private tone(owner: Owner) { return BOOK_TONE[this.sides[owner].book]; }
@@ -889,6 +938,7 @@ export class PaperKit implements SummonPurgeTarget {
     // Cycling out of a half-fired laser drops the burst but not the reload — you do not get to
     // dodge the downside of the Alien book by flipping the page.
     s.laserUntil = 0;
+    this.freshPage(owner);
     const f = this.fighter(owner);
     if (!this.alive(f)) return;
     this.avatar(owner)?.setBook(s.book);
@@ -917,12 +967,17 @@ export class PaperKit implements SummonPurgeTarget {
     s.aimY = ty;
     const ang = Math.atan2(ty - f.y, tx - f.x);
 
+    // Page-Turner: two of whatever is thrown, or more of what is not. A laser that is still
+    // reloading does not use the page up.
+    const fresh = s.fresh;
+    if (s.book !== 1 || (this.now >= s.laserUntil && this.now >= s.reloadUntil)) s.fresh = false;
+    const pair = fresh ? [-TURNER_FAN, TURNER_FAN] : [0];
     switch (s.book) {
-      case 0: this.castExcalibur(owner, f, ang); break;
-      case 1: this.castLaser(owner, f); break;
-      case 2: this.castSpike(owner, f, ang); break;
-      case 3: this.castSlab(owner, f, ang); break;
-      default: this.castSeeds(owner, f, ang); break;
+      case 0: for (const a of pair) this.castExcalibur(owner, f, ang + a); break;
+      case 1: this.castLaser(owner, f, fresh ? TURNER_LASER_MS : LASER_BURST_MS); break;
+      case 2: this.castSpike(owner, f, ang, fresh ? TURNER_STRIKES : SPIKE_STRIKES); break;
+      case 3: for (const a of pair) this.castSlab(owner, f, ang + a); break;
+      default: this.castSeeds(owner, f, ang, fresh ? TURNER_SEEDS : SEED_COUNT); break;
     }
   }
 
@@ -938,7 +993,7 @@ export class PaperKit implements SummonPurgeTarget {
     Sfx.playAt('slash', f.x, { volume: 0.75, rate: 1.05 });
   }
 
-  private castLaser(owner: Owner, f: Fighter): void {
+  private castLaser(owner: Owner, f: Fighter, ms: number): void {
     const s = this.side(owner);
     // Mid-burst or mid-reload the click does nothing at all, and it does not cost the cooldown
     // either — the Alien book's whole economy is its own two clocks, not the ability's.
@@ -949,15 +1004,16 @@ export class PaperKit implements SummonPurgeTarget {
       }
       return;
     }
-    s.laserUntil = this.now + LASER_BURST_MS;
+    s.laserUntil = this.now + ms;
+    s.laserMs = ms;
     // First tick is free and immediate, so the click has a response rather than a delay.
     s.nextLaserAt = this.now;
     this.api.showFloatingText(f.x, f.y - 44, '📘 LASER', this.hex(PAP.beam));
   }
 
-  private castSpike(owner: Owner, f: Fighter, ang: number): void {
+  private castSpike(owner: Owner, f: Fighter, ang: number, max: number): void {
     this.spikes.push({
-      owner, x: f.x, y: f.y, ang, strikes: 0,
+      owner, x: f.x, y: f.y, ang, strikes: 0, max,
       armedAt: 0, portalX: 0, portalY: 0, portalAt: 0,
       diesAt: this.now + SPIKE_LIFE_MS,
       seed: Math.random() * 999,
@@ -991,18 +1047,18 @@ export class PaperKit implements SummonPurgeTarget {
    * behind you, and they pay more the closer they came to a body on the way, so the ability is
    * entirely about how tightly you are willing to shave somebody.
    */
-  private castSeeds(owner: Owner, f: Fighter, ang: number): void {
-    for (let i = 0; i < SEED_COUNT; i++) {
+  private castSeeds(owner: Owner, f: Fighter, ang: number, count: number): void {
+    for (let i = 0; i < count; i++) {
       this.seeds.push({
         owner, x: f.x, y: f.y,
-        ang: ang + (i - (SEED_COUNT - 1) / 2) * SEED_SPREAD,
+        ang: ang + (i - (count - 1) / 2) * SEED_SPREAD,
         near: Infinity,
         diesAt: this.now + SEED_LIFE_MS,
       });
     }
     this.avatar(owner)?.play('punch', ang);
     this.fx(owner).ripple(f.x, f.y, 8, 38, 300, 9, PAP.leaf);
-    this.api.showFloatingText(f.x, f.y - 44, `📓 SEEDS ×${SEED_COUNT}`, this.hex(PAP.leaf));
+    this.api.showFloatingText(f.x, f.y - 44, `📓 SEEDS ×${count}`, this.hex(PAP.leaf));
     Sfx.playAt('spore', f.x, { volume: 0.65, rate: 1.25 });
   }
 
@@ -1067,16 +1123,20 @@ export class PaperKit implements SummonPurgeTarget {
     s.aimY = ty;
     const ang = Math.atan2(ty - f.y, tx - f.x);
 
-    this.shurikens.push({
-      owner, x: f.x, y: f.y,
-      vx: Math.cos(ang) * SHURIKEN_SPEED,
-      vy: Math.sin(ang) * SHURIKEN_SPEED,
-      spin: 0, stuckUntil: 0,
-      gate: new Map<Fighter, number>(),
-      hits: new Set<Fighter>(),
-      diesAt: this.now + 4000,
-      bonusMs: 0, nextKickAt: 0,
-    });
+    const count = this.focus(owner, 'kirigami') ? KIRIGAMI_COUNT : 1;
+    for (let i = 0; i < count; i++) {
+      const a = ang + (i - (count - 1) / 2) * KIRIGAMI_FAN;
+      this.shurikens.push({
+        owner, x: f.x, y: f.y,
+        vx: Math.cos(a) * SHURIKEN_SPEED,
+        vy: Math.sin(a) * SHURIKEN_SPEED,
+        spin: 0, stuckUntil: 0,
+        gate: new Map<Fighter, number>(),
+        hits: new Set<Fighter>(),
+        diesAt: this.now + 4000,
+        bonusMs: 0, nextKickAt: 0,
+      });
+    }
 
     this.avatar(owner)?.play('sweep', ang);
     this.fx(owner).ripple(f.x, f.y, 10, 50, 340, 9, PAP.crease);
@@ -1096,8 +1156,9 @@ export class PaperKit implements SummonPurgeTarget {
     const magical = this.up(owner, 'f');
 
     const phase = Math.random() * TAU;
-    for (let i = 0; i < MACHE_COUNT; i++) {
-      const a = phase + (i / MACHE_COUNT) * TAU + (Math.random() - 0.5) * 0.4;
+    const count = this.macheMax(owner);
+    for (let i = 0; i < count; i++) {
+      const a = phase + (i / count) * TAU + (Math.random() - 0.5) * 0.4;
       const d = 58 + Math.random() * 78;
       const x = Phaser.Math.Clamp(f.x + Math.cos(a) * d, this.left + MACHE_R, this.right - MACHE_R);
       const y = Phaser.Math.Clamp(f.y + Math.sin(a) * d, this.top + MACHE_R, this.bottom - MACHE_R);
@@ -1113,7 +1174,7 @@ export class PaperKit implements SummonPurgeTarget {
     this.avatar(owner)?.play('clap');
     this.fx(owner).ripple(f.x, f.y, 20, 140, 460, 9, PAP.pulp);
     this.api.showFloatingText(f.x, f.y - 46,
-      magical ? `👹 MONSTERS ×${MACHE_COUNT}` : `👹 MÂCHÉ ×${MACHE_COUNT}`, this.hex(PAP.crease));
+      magical ? `👹 MONSTERS ×${count}` : `👹 MÂCHÉ ×${count}`, this.hex(PAP.crease));
     Sfx.playAt('trap-set', f.x, { volume: 0.8, rate: magical ? 0.9 : 1.1 });
   }
 
@@ -1687,10 +1748,10 @@ export class PaperKit implements SummonPurgeTarget {
       // The npc has no right mouse button, so it turns the page on a timer. Slow enough that a
       // player can read which book is open off the character before it changes again.
       if (owner === 'npc' && !s.torn) {
-        if (s.nextBookAt === 0) s.nextBookAt = time + 9000;
+        if (s.nextBookAt === 0) s.nextBookAt = time + (this.focus('npc', 'turner') ? TURNER_NPC_PAGE_MS : 9000);
         else if (time >= s.nextBookAt) {
           this.turnNpcPage(time);
-          s.nextBookAt = time + 9000 + Math.random() * 4000;
+          s.nextBookAt = time + (this.focus('npc', 'turner') ? TURNER_NPC_PAGE_MS : 9000 + Math.random() * 4000);
         }
       }
 
@@ -1730,6 +1791,7 @@ export class PaperKit implements SummonPurgeTarget {
     const from = BOOK_TONE[s.book].cover;
     s.book = pick;
     s.laserUntil = 0;
+    this.freshPage('npc');
     const tone = BOOK_TONE[s.book];
     this.avatar('npc')?.setBook(s.book);
     this.fx('npc').turnPage(f.x, f.y, from, tone.cover);
@@ -1840,9 +1902,9 @@ export class PaperKit implements SummonPurgeTarget {
         this.api.spawnHitFlash(struck.x, struck.y, this.col(sp.owner)(PAP.arcane));
         this.fx(sp.owner).cut(struck.x, struck.y, 22, PAP.arcane);
         sp.strikes++;
-        if (sp.strikes >= SPIKE_STRIKES) {
+        if (sp.strikes >= sp.max) {
           this.fx(sp.owner).shred(sp.x, sp.y, 6, 20, 380, 10, PAP.arcane);
-          this.api.showFloatingText(struck.x, struck.y - 40, '📕 ×3', this.hex(PAP.arcane));
+          this.api.showFloatingText(struck.x, struck.y - 40, `📕 ×${sp.max}`, this.hex(PAP.arcane));
           this.spikes.splice(i, 1);
           continue;
         }
@@ -1995,7 +2057,7 @@ export class PaperKit implements SummonPurgeTarget {
           sh.y = Phaser.Math.Clamp(sh.y, this.top, this.bottom);
           // Every launch it has survived is banked here, so a pinwheel that keeps being shot off
           // the wall keeps getting harder to be rid of.
-          sh.stuckUntil = time + SHURIKEN_STUCK_MS * (pinwheel ? PINWHEEL_STUCK_MULT : 1) + sh.bonusMs;
+          sh.stuckUntil = time + (this.focus(sh.owner, 'menagerie') ? MENAGERIE_STUCK_MS : SHURIKEN_STUCK_MS) * (pinwheel ? PINWHEEL_STUCK_MULT : 1) + sh.bonusMs;
           sh.vx = 0;
           sh.vy = 0;
           this.fx(sh.owner).shred(sh.x, sh.y, 5, 16, 340, 9);
@@ -2059,10 +2121,10 @@ export class PaperKit implements SummonPurgeTarget {
   }
 
   private cutAndBleed(owner: Owner, t: Fighter, mult = 1): void {
-    t.takeDamage(SHURIKEN_DAMAGE * mult);
+    t.takeDamage((this.focus(owner, 'kirigami') ? KIRIGAMI_DAMAGE : SHURIKEN_DAMAGE) * mult);
     this.api.spawnHitFlash(t.x, t.y, this.col(owner)(PAP.blood));
     this.fx(owner).splat(t.x, t.y, 24, PAP.blood);
-    this.applyBleed(owner, t);
+    this.applyBleed(owner, t, this.focus(owner, 'kirigami') ? KIRIGAMI_BLEED_MS : BLEED_MS);
     // Mastery: the requirement is the pinwheel's cuts specifically, so the plain shuriken —
     // which is the same code path with half the wheel — deliberately does not count.
     if (owner === 'player' && this.up('player', 'r')) this.record('pinwheelBleeds');
@@ -2074,7 +2136,7 @@ export class PaperKit implements SummonPurgeTarget {
    * against a husk it is a rounding error and against a boss it is real, which is the right shape
    * for a debuff that is free damage attached to a hit you already landed.
    */
-  private applyBleed(owner: Owner, t: Fighter, ms = BLEED_MS): void {
+  private applyBleed(owner: Owner, t: Fighter, ms: number): void {
     const until = this.now + ms * t.statusDurMult;
     const prev = this.bleeds.get(t);
     this.bleeds.set(t, {
@@ -2134,7 +2196,7 @@ export class PaperKit implements SummonPurgeTarget {
         }
         // Still swallows the bullet that would have flown past it — that is what enrages it, and
         // the bullet stopping is half of why a wall of monsters is worth having.
-        if (!m.enraged && this.eatNearbyProjectile(m)) this.enrage(m);
+        if (!m.enraged && this.eatNearbyProjectile(m)) { this.enrage(m); this.wakeNeighbours(m); }
         if (this.now < m.diesAt) continue;
         this.fx(m.owner).shred(m.x, m.y, 5, 18, 380, 9);
         this.maches.splice(i, 1);
@@ -2160,12 +2222,22 @@ export class PaperKit implements SummonPurgeTarget {
 
       if (this.eatNearbyProjectile(m)) {
         this.enrage(m);
+        this.wakeNeighbours(m);
         continue;
       }
 
       if (this.now < m.diesAt) continue;
       this.fx(m.owner).shred(m.x, m.y, 4, 14, 340, 9);
       this.maches.splice(i, 1);
+    }
+  }
+
+  /** Menagerie: the ones lying near it get up too. */
+  private wakeNeighbours(m: Mache): void {
+    if (!this.focus(m.owner, 'menagerie')) return;
+    for (const o of this.maches) {
+      if (o.owner !== m.owner || o.enraged || Phaser.Math.Distance.Between(o.x, o.y, m.x, m.y) > MENAGERIE_WAKE_R) continue;
+      this.enrage(o);
     }
   }
 
@@ -2773,8 +2845,8 @@ export class PaperKit implements SummonPurgeTarget {
       if (!this.alive(f) || this.torn(owner)) continue;
       const tone = BOOK_TONE[s.book];
       if (this.now < s.laserUntil) {
-        const k = (s.laserUntil - this.now) / LASER_BURST_MS;
-        const elapsed = LASER_BURST_MS - (s.laserUntil - this.now);
+        const k = (s.laserUntil - this.now) / s.laserMs;
+        const elapsed = s.laserMs - (s.laserUntil - this.now);
         const fired = Math.min(4, Math.floor(elapsed / LASER_TICK_MS) + 1);
         burstPage(g, this.col(owner), f.x, f.y - 44 - (1 - k) * 4, this.vizT, fired, 4, k,
           { accent: PAP.beam, cover: tone.cover });
@@ -2795,6 +2867,12 @@ export class PaperKit implements SummonPurgeTarget {
       name: `${tone.name} Book`, emoji: tone.emoji, color: tone.accent,
       description: BOOK_BLURB[s.book] + ' Right-click to turn the page.',
       priority: 152,
+    } : null);
+
+    this.api.setStatusIndicator('paper-fresh', playerIs && s.fresh ? {
+      name: 'Fresh Page', emoji: '📖', color: tone.accent,
+      description: 'The next click is the big one: two of what the book throws, a longer laser, or a spike with five strikes in it.',
+      priority: 7,
     } : null);
 
     this.api.setStatusIndicator('paper-reload', playerIs && time < s.reloadUntil ? {
@@ -2981,7 +3059,7 @@ export class PaperKit implements SummonPurgeTarget {
       return Phaser.Math.Clamp((time - s.restructureAt) / RESTRUCTURE_COOLDOWN_MS, 0, 1);
     }
     if (abilityId === 'paper-storybook') {
-      if (time < s.laserUntil) return Phaser.Math.Clamp((s.laserUntil - time) / LASER_BURST_MS, 0, 1);
+      if (time < s.laserUntil) return Phaser.Math.Clamp((s.laserUntil - time) / s.laserMs, 0, 1);
       if (time < s.reloadUntil) return 1 - Phaser.Math.Clamp((s.reloadUntil - time) / LASER_RELOAD_MS, 0, 1);
     }
     return p.getCooldownRatio(abilityId);

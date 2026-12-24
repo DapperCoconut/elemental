@@ -52,7 +52,7 @@ export const TERMINUS_NPCS: NpcDef[] = [
         lines: [
           'You came over the Breakers in THAT? And you are standing up? Sit down. Have a rail. Everyone grips one.',
           'Welcome to Terminus. The cable comes ashore here — that black thing on the trestles. Do not lick it.',
-          'Boats and hulls: me. Fishing: Gus, east quay. Bread: Delphine at the Element. Quotas: the Meter House.',
+          'Boats and hulls: me. Rods and potions: Gus, east quay. Bread: Delphine. Quotas: the Meter House.',
         ],
       },
     ],
@@ -91,9 +91,9 @@ export const TERMINUS_NPCS: NpcDef[] = [
       },
       {
         lines: [
-          'Sockets & Sundries! Fuses, bulbs, crank-handles, wire by the yard. And items, for the visitor who fights.',
-          'An item runs while you fight. Equip three — TAB, then pick. The bulb sign is lit. I paid. I always pay.',
-          'Food is at the counter too. Crank-cake keeps you on your feet. Brine tea keeps you awake through the Bell.',
+          'Sockets & Sundries! Fuses, bulbs, crank-handles, wire by the yard. And potions, for the visitor who fights.',
+          'Drink one from your bag — TAB — and it lasts a fight or more. Three kinds at once. A fourth turns on you.',
+          'I have crates too, nailed shut, and plain rods by the door. The bulb sign is lit. I paid. I always pay.',
         ],
       },
     ],
@@ -103,43 +103,45 @@ export const TERMINUS_NPCS: NpcDef[] = [
     ],
   },
 
-  // ── Tackle shop ───────────────────────────────────────────────────
+  // ── The angler ────────────────────────────────────────────────────
   {
-    id: 'terminus-tackle', name: 'Gus Varnish', title: 'Varnish & Line', at: AT.tackle,
-    role: { kind: 'tackle', id: 'terminus-tackle' },
+    id: 'terminus-tackle', name: 'Gus Varnish', title: 'Angler, Varnish & Line', at: AT.tackle,
+    role: { kind: 'angler', id: 'terminus-angler' },
     look: { body: 0x8a7a6a, accent: 0x1a1612, hat: 'beanie', traits: ['rod', 'pipe', 'apron'], size: 1.08, eye: 0xc8e8ff },
     talks: [
       {
         when: EMPRESS,
         lines: [
-          'The cable eels have gone quiet. No current in the cable to eat, see. They are just eels now. Sulking.',
-          'I hooked a thunder marlin off the pier at dawn and she lit the whole harbour. Let her go. Felt right.',
+          'The eels have gone quiet. No current in the cable to eat, see. They are just eels now. Sulking.',
+          'I hooked a swordfish off the pier at dawn, long as the slip. Let her go. Felt right.',
         ],
       },
       {
         when: { prince: 'isotope' },
         lines: [
-          'Isotope\'s down. The Halflife cooling pond is fishable now nobody is metering every glowing gar.',
-          'Insulated rod only. Anything else, the line goes green and so do you. I sell the insulated rod. Funny that.',
+          'Isotope\'s down. Nobody is metering the Halflife cooling pond, so fish it all you like. Wash after.',
+          'An insulated rod is the thing for it. A Probability Perch, six Volt Herring and my fee, and I make you one.',
         ],
       },
       {
         when: { questDone: 'terminus-fishlight' },
         lines: [
           'Fenna\'s lamp is running on herring. Every fisher in Terminus has started bringing her the bright ones.',
-          'Best use of a volt herring I ever heard of. Better than eating it. Mind, I still eat it.',
+          'Best use of a Volt Herring I ever heard of. Better than a Charge Potion. Mind, I still brew those.',
         ],
       },
       {
         lines: [
-          'Varnish & Line. Every rod dipped in rubber at the butt — out here, the fish bite back with current.',
-          'Sea fish take any rod. Off the pier or the jetty: herring for learning, snapper for supper, eels for trouble.',
-          'The mill race and the cooling pond and that well in the Superposition — insulated rod. I make them. Dear.',
+          'Varnish & Line. I am the angler here. I sell rods, I buy your catch, and I brew it into potions.',
+          'Volt Herring make a Charge Potion: it strengthens every other potion in you. They bite in all our waters.',
+          'I do the plain ones too. Perch for Heal, Minnow for Speed, Eel for Clock, Pike for Damage.',
+          'Two Volt Herring and two plain Herring make a Sea Potion. It turns the Hub\'s fishing pool into our water.',
+          'Bring me a Probability Perch, one bite in forty, with six Volt Herring, and I will make you an insulated rod.',
         ],
       },
     ],
     barks: [
-      { when: EMPRESS, lines: ['Eels are just eels now.', 'Insulated rods, half off!'] },
+      { when: EMPRESS, lines: ['Eels are just eels now.', 'Volt Herring still glowing!'] },
       { lines: ['Rubber on the butt!', 'Herring running bright.', 'Mind the eel, it bites in volts.', 'Gutta-percha, hot.'] },
     ],
   },
@@ -147,7 +149,6 @@ export const TERMINUS_NPCS: NpcDef[] = [
   // ── Bakery ────────────────────────────────────────────────────────
   {
     id: 'terminus-baker', name: 'Delphine Coyle', title: 'The Element', at: AT.baker,
-    role: { kind: 'bakery', id: 'terminus-bakery' },
     look: { body: 0xc8a08a, accent: 0xd8603a, hat: 'chef', traits: ['apron', 'scarf'], size: 1.1, eye: 0xffc890 },
     talks: [
       {
@@ -168,7 +169,7 @@ export const TERMINUS_NPCS: NpcDef[] = [
         lines: [
           'The Element! Named for my oven. Look at it glow — nichrome, coiled. It eats a household\'s Draw a day.',
           'So I bake for half the Row, and they crank for me. A loaf is a turn. That is the only sum I like.',
-          'Bring me fish and coin and I will bake you something for a fight. One fight. The oven does not do for ever.',
+          'If it is a fight you are feeding, see Gus on the east quay. He brews. I only do bread, and bread is slower.',
         ],
       },
     ],
@@ -403,7 +404,7 @@ export const TERMINUS_NPCS: NpcDef[] = [
         when: princes(2),
         lines: [
           'The herring lamp is holding. Two princes down and the boats are coming in by fishlight. Fishlight!',
-          'A boy from the Halflife road brought me a glowing gar to add. I said no. It glowed the wrong colour.',
+          'A boy from the Halflife road brought me a green minnow to add. I said no. It glowed the wrong colour.',
         ],
       },
       {

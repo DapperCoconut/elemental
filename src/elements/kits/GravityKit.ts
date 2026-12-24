@@ -157,6 +157,21 @@ const CRASH_MAX_MS = 1300;
 const CRASH_R = 150;
 const CRASH_DMG = 60;
 
+// ── Focuses ─────────────────────────────────────────────────────────────────
+/** Starfall: the sky does the work. */
+const STARFALL_FALL_MS = 1500;
+const STARFALL_DMG_MULT = 1.35;
+const STARFALL_SHARDS = 10;
+const STARFALL_PIERCE_MULT = 0.6;
+/** Crush: the walls do. */
+const CRUSH_WALL_DMG = 38;
+const CRUSH_FLOAT_DMG = 8;
+/** Ace: the jet does. */
+const ACE_JET_MS = 12000;
+const ACE_ARMS_MULT = 1.25;
+const ACE_GUN_DMG = 3;
+const ACE_GROUND_MULT = 0.75;
+
 // ── Mastery: Force of Nature ──────────────────────────────────────────────────
 const CATCH_R = 115;
 const HOLD_R = 52;
@@ -447,6 +462,20 @@ export class GravityKit implements KitModule {
     return Math.max(0, t.lastIncomingDamage);
   }
 
+  private focus(owner: Owner, name: 'starfall' | 'crush' | 'ace'): boolean {
+    return this.api.hasFocus(owner, `gravity-${name}`);
+  }
+  private pierceDmg(owner: Owner): number {
+    return PIERCE_DMG * (this.focus(owner, 'starfall') ? STARFALL_PIERCE_MULT : this.focus(owner, 'ace') ? ACE_GROUND_MULT : 1);
+  }
+  private meteorDmg(owner: Owner): number {
+    return METEOR_DMG * (this.focus(owner, 'starfall') ? STARFALL_DMG_MULT : this.focus(owner, 'ace') ? ACE_GROUND_MULT : 1);
+  }
+  private fallMs(owner: Owner): number { return this.focus(owner, 'starfall') ? STARFALL_FALL_MS : METEOR_FALL_MS; }
+  private jetMs(owner: Owner): number { return this.focus(owner, 'ace') ? ACE_JET_MS : JET_MS; }
+  /** The jet's ram, strikes and rockets. */
+  private jetArms(owner: Owner): number { return this.focus(owner, 'ace') ? ACE_ARMS_MULT : 1; }
+
   private blast(owner: Owner, x: number, y: number, r: number, dmg: number): Fighter[] {
     const hit: Fighter[] = [];
     if (!this.simulates(owner)) return hit;
@@ -639,7 +668,7 @@ export class GravityKit implements KitModule {
         if (Math.hypot(t.x - px, t.y - py) > PIERCE_HW + this.bodyR(t) * 0.85) continue;
         c.hit.add(t);
         this.slow(owner, t, PIERCE_SLOW, PIERCE_SLOW_MS);
-        this.hurt(owner, t, PIERCE_DMG, f.x, f.y);
+        this.hurt(owner, t, this.pierceDmg(owner), f.x, f.y);
         this.gfx(owner).flash(t.x, t.y, 14, 8, this.tones(owner));
         this.stat(owner, 'pierceHits');
       }
@@ -655,7 +684,7 @@ export class GravityKit implements KitModule {
     this.gfx(owner).dust(to.x, to.y, 2, 16, 3);
     this.gfx(owner).ring(to.x, to.y, 4, 26, this.tones(owner).lit, 220, 2.4, 4);
     this.sfx(owner, 'stab', to.x, 0.75, 0.35);
-    if (this.simulates(owner)) this.api.notifyAoe(to.x, to.y, 26, owner, PIERCE_DMG);
+    if (this.simulates(owner)) this.api.notifyAoe(to.x, to.y, 26, owner, this.pierceDmg(owner));
   }
 
   // ── Click+: Gravity Fields ─────────────────────────────────────────────────
@@ -833,7 +862,7 @@ export class GravityKit implements KitModule {
 
   doMeteor(owner: Owner, tx: number, ty: number): void {
     const p = this.clamp(tx, ty, 10);
-    this.addMeteor(owner, 'meteor', p.x, p.y, METEOR_R, METEOR_DMG, METEOR_ROCK, METEOR_FALL_MS, METEOR_DIST);
+    this.addMeteor(owner, 'meteor', p.x, p.y, METEOR_R, this.meteorDmg(owner), METEOR_ROCK, this.fallMs(owner), METEOR_DIST);
     this.avatarOf(owner)?.play('raise');
   }
 
@@ -992,8 +1021,9 @@ export class GravityKit implements KitModule {
     const spread = Math.min(260, m.r * 1.3 + 70);
     // Seeded off the mark, so both machines scatter the same shards.
     const seed = Math.round(m.y);
-    for (let k = 0; k < SHARDS; k++) {
-      const a = this.scatterAng(owner, (k / SHARDS) * TAU + rnd(seed + k) * 0.8);
+    const shards = this.focus(owner, 'starfall') ? STARFALL_SHARDS : SHARDS;
+    for (let k = 0; k < shards; k++) {
+      const a = this.scatterAng(owner, (k / shards) * TAU + rnd(seed + k) * 0.8);
       const d = spread * (0.3 + rnd(seed + k * 3 + 1) * 0.7);
       const p = this.clamp(m.x + Math.cos(a) * d, m.y + Math.sin(a) * d * 0.85, 10);
       this.addMeteor(owner, 'shard', p.x, p.y, SHARD_R, SHARD_DMG, SHARD_ROCK, SHARD_FALL_MS + k * 45, SHARD_DIST);
@@ -1217,13 +1247,21 @@ export class GravityKit implements KitModule {
     fx.ring(x, y, 10, slam ? 110 : 70, GRAVITY.violet, 380, 5, 8);
     this.shake(by, slam ? 220 : 110, slam ? 0.01 : 0.005);
     this.sfx(by, 'gravity-slam', x, slam ? 0.8 : 1.1, slam ? 0.8 : 0.45);
-    if (!slam) return; // being thrown is the whole of it
+    const crush = this.focus(by, 'crush');
+    if (!slam) {
+      if (!crush) return; // being thrown is the whole of it
+      // Still weightless: the wall must not count as the hit that throws them again.
+      const float = this.floats.get(v);
+      if (float) float.lockUntil = this.now + 350;
+    }
+    const dmg = slam ? (crush ? CRUSH_WALL_DMG : SLAM_WALL_DMG) : CRUSH_FLOAT_DMG;
     if (selfApplied) {
       // Online: a slam the remote Gravity threw at us. Our own sim lands it on our own body.
-      v.takeDamage(SLAM_WALL_DMG, { source: this.api.npc, sourceX: x, sourceY: y, netApplied: true });
+      v.takeDamage(dmg, { source: this.api.npc, sourceX: x, sourceY: y, netApplied: true });
     } else {
-      this.hurt(by, v, SLAM_WALL_DMG, x, y);
+      this.hurt(by, v, dmg, x, y);
     }
+    if (!slam) return;
     if (!this.alive(v) || v.unstoppable || !(selfApplied || this.simulates(by))) return;
     v.stunnedUntil = Math.max(v.stunnedUntil, Date.now() + SLAM_STUN_MS);
     if (wall && this.up(by, 'f')) {
@@ -1304,7 +1342,7 @@ export class GravityKit implements KitModule {
     const p = this.aimPoint(owner);
     const ang = Math.atan2(p.y - f.y, p.x - f.x);
     s.jet = {
-      born: this.now, until: this.now + JET_MS, ang, bank: 0, burn: 1, red: this.up(owner, 'q'),
+      born: this.now, until: this.now + this.jetMs(owner), ang, bank: 0, burn: 1, red: this.up(owner, 'q'),
       gunAt: 0, strikeAt: this.now + 700, rocketAt: this.now + 500, side: 1, rammed: new Map(), trails: [[], []],
       crash: null, lx: f.x, ly: f.y,
     };
@@ -1423,7 +1461,7 @@ export class GravityKit implements KitModule {
       if (now < (j.rammed.get(t) ?? 0)) continue;
       j.rammed.set(t, now + RAM_EVERY_MS);
       // Struck from behind the nose, so a weightless body is thrown on ahead of the jet.
-      this.hurt(owner, t, RAM_DMG, f.x - Math.cos(j.ang) * 60, f.y - Math.sin(j.ang) * 60);
+      this.hurt(owner, t, RAM_DMG * this.jetArms(owner), f.x - Math.cos(j.ang) * 60, f.y - Math.sin(j.ang) * 60);
       this.gfx(owner).impact(t.x, t.y, 52, { tones: this.tones(owner), rocks: 6, dust: 1, crater: false });
       this.shake(owner, 220, 0.012);
       this.sfx(owner, 'hit-heavy', t.x, 0.7, 0.9);
@@ -1442,7 +1480,7 @@ export class GravityKit implements KitModule {
       st.nextAt = this.now + STRIKE_GAP_MS;
       const k = st.i - (st.n - 1) / 2;
       const p = this.clamp(st.x + Math.cos(st.ang) * k * 56, st.y + Math.sin(st.ang) * k * 56, 10);
-      this.addMeteor(st.owner, 'strike', p.x, p.y, STRIKE_R, STRIKE_DMG, 14, 950, 460);
+      this.addMeteor(st.owner, 'strike', p.x, p.y, STRIKE_R, STRIKE_DMG * this.jetArms(st.owner), 14, 950, 460);
       if (st.red) {
         for (let c = 0; c < 3; c++) {
           const a = this.scatterAng(st.owner, (c / 3) * TAU + rnd(st.i * 5 + c) * 1.4);
@@ -1462,7 +1500,7 @@ export class GravityKit implements KitModule {
       for (const t of this.targetsOf(u.owner)) {
         if (Math.hypot(t.x - u.x, t.y - u.y) > this.bodyR(t) + 7) continue;
         this.slow(u.owner, t, GUN_SLOW, GUN_SLOW_MS);
-        this.hurt(u.owner, t, GUN_DMG, u.x - u.vx * 0.05, u.y - u.vy * 0.05);
+        this.hurt(u.owner, t, this.focus(u.owner, 'ace') ? ACE_GUN_DMG : GUN_DMG, u.x - u.vx * 0.05, u.y - u.vy * 0.05);
         return false;
       }
       return true;
@@ -1482,7 +1520,7 @@ export class GravityKit implements KitModule {
       this.sfx(k.owner, 'gravity-slam', t.x, 0.9, 0.7);
       if (this.simulates(k.owner)) {
         this.bringDown(t);
-        this.hurt(k.owner, t, ROCKET_DMG, k.x, k.y);
+        this.hurt(k.owner, t, ROCKET_DMG * this.jetArms(k.owner), k.x, k.y);
       }
       return false;
     });
@@ -2032,7 +2070,7 @@ export class GravityKit implements KitModule {
     switch (abilityId) {
       case GRAVITY_ID.click: return s.jet ? 0 : null;
       case GRAVITY_ID.f: return s.slamArmedUntil > this.now ? 1 : null;
-      case GRAVITY_ID.q: return s.jet ? Phaser.Math.Clamp((s.jet.until - this.now) / JET_MS, 0, 1) : null;
+      case GRAVITY_ID.q: return s.jet ? Phaser.Math.Clamp((s.jet.until - this.now) / this.jetMs('player'), 0, 1) : null;
       case APOCALYPSE_ID: return s.placing ? 1 : Phaser.Math.Clamp(1 - (s.skyReadyAt - this.now) / SKY_CD_MS, 0, 1);
     }
     return null;
@@ -2196,7 +2234,7 @@ export class GravityKit implements KitModule {
         }
         // Lead a moving target by half the fall.
         const body = this.bodyOf(tgt);
-        const lead = (METEOR_FALL_MS / 1000) * 0.5;
+        const lead = (this.fallMs('npc') / 1000) * 0.5;
         return cast(GRAVITY_ID.e, b.aimX + (body?.velocity.x ?? 0) * lead, b.aimY + (body?.velocity.y ?? 0) * lead);
       }
     }

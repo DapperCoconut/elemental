@@ -115,6 +115,24 @@ const BOLT_MS = 1500;
 const BOLT_DAMAGE = 15;
 const BOLT_RANGE = 200;
 
+// ── Focuses ──────────────────────────────────────────────────────────────────
+/** Buzzsaw: the wedge comes back off the walls, and grows on the shots it eats. */
+const BUZZ_BOUNCES = 2;
+const BUZZ_FEED = 4;
+const BUZZ_FEED_MAX = 20;
+const BUZZ_DAMAGE = 12;
+const BUZZ_LIFE_MS = 4500;
+/** Impaler: the wall is the point. */
+const IMPALER_WALL_DAMAGE = 18;
+const IMPALER_RUST = 0.18;
+const IMPALER_LOCK_MS = 10000;
+const IMPALER_FUSE_MS = 3000;
+/** Epicentre: the ring goes off three times, and hurries you after them. */
+const EPI_ERUPTIONS = 3;
+const EPI_GAP_MS = 1000;
+const EPI_SPEED = 1.25;
+const EPI_DAMAGE = 11;
+
 // ── Mastery ──────────────────────────────────────────────────────────────────
 /** Combo Breaker: what every enemy meter in the game is worth while the mastery is on. */
 const COMBO_BREAKER_MULT = 0.5;
@@ -151,6 +169,8 @@ interface Wedge {
   spin: number;
   seed: number;
   hits: Set<Fighter>;
+  /** Buzzsaw (focus): walls it can still come back off. */
+  bounces: number;
   /** How many shots it has eaten — drives the "SHREDDED" callout when it finally dies. */
   eaten: number;
 }
@@ -231,6 +251,9 @@ interface SpikeRing {
   x: number;
   y: number;
   startedAt: number;
+  /** When it next goes off, and how many times it still will. */
+  nextAt: number;
+  left: number;
   seed: number;
 }
 
@@ -298,6 +321,8 @@ function makeSide(owner: Owner): Side {
 // ── Arena API ────────────────────────────────────────────────────────────────
 
 export interface RuinArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -481,6 +506,20 @@ export class RuinKit {
     return owner === 'player' ? this.playerAvatar : this.npcAvatar;
   }
 
+  private focus(owner: Owner, name: 'buzzsaw' | 'impaler' | 'epicentre'): boolean {
+    return this.api.hasFocus(owner, `ruin-${name}`);
+  }
+  private shredDamage(owner: Owner): number {
+    return this.focus(owner, 'buzzsaw') ? BUZZ_DAMAGE : this.focus(owner, 'epicentre') ? EPI_DAMAGE : SHRED_DAMAGE;
+  }
+  private lockMs(owner: Owner): number { return this.focus(owner, 'impaler') ? IMPALER_LOCK_MS : LOCK_MS; }
+  private fuseMs(owner: Owner): number { return this.focus(owner, 'impaler') ? IMPALER_FUSE_MS : RING_FUSE_MS; }
+  /** 0–1: how close a ring is to its next eruption. */
+  private ringCharge(r: SpikeRing, time: number): number {
+    const gap = r.left < EPI_ERUPTIONS && this.focus(r.owner, 'epicentre') ? EPI_GAP_MS : this.fuseMs(r.owner);
+    return Phaser.Math.Clamp(1 - (r.nextAt - time) / gap, 0, 1);
+  }
+
   private isRuin(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === 'ruin' : this.api.npcElementId === 'ruin';
   }
@@ -609,7 +648,8 @@ export class RuinKit {
       y: f.y + Math.sin(ang) * 26,
       vx: Math.cos(ang) * SHRED_SPEED,
       vy: Math.sin(ang) * SHRED_SPEED,
-      diesAt: this.now + SHRED_LIFE_MS,
+      diesAt: this.now + (this.focus(owner, 'buzzsaw') ? BUZZ_LIFE_MS : SHRED_LIFE_MS),
+      bounces: this.focus(owner, 'buzzsaw') ? BUZZ_BOUNCES : 0,
       spin: Math.random() * 6,
       seed: Math.random() * 999,
       hits: new Set<Fighter>(),
@@ -657,19 +697,19 @@ export class RuinKit {
     }
 
     const abilityName = this.nameOfAbility(victim, abilityId);
-    victim.lockAbility(abilityId, LOCK_MS);
+    victim.lockAbility(abilityId, this.lockMs(owner));
     // Only one padlock per victim is drawn; a second lock replaces the picture, not the effect.
     const existing = this.locks.findIndex((l) => l.victim === victim);
     if (existing >= 0) this.locks.splice(existing, 1);
     this.locks.push({
       owner, victim, abilityId, abilityName,
-      until: this.now + LOCK_MS, seed: Math.random() * 999, snap: 0,
+      until: this.now + this.lockMs(owner), seed: Math.random() * 999, snap: 0,
     });
 
     this.avatar(owner)?.play('sweep', Math.atan2(victim.y - f.y, victim.x - f.x));
     this.fx(owner).lockSnap(f.x, f.y, victim.x, victim.y);
     this.say(owner, victim.x, victim.y - 52, `🔒 ${abilityName.toUpperCase()}`, RUI.rust);
-    this.say(owner, victim.x, victim.y - 32, 'LOCKED 20s', RUI.red);
+    this.say(owner, victim.x, victim.y - 32, `LOCKED ${this.lockMs(owner) / 1000}s`, RUI.red);
     Sfx.playAt('chain', victim.x, { volume: 0.9, rate: 0.8 });
 
     if (this.up(owner, 'e')) this.addLockjaw(owner, victim, abilityId, abilityName);
@@ -760,7 +800,10 @@ export class RuinKit {
     if (!this.alive(f)) return;
     if (this.rings.some((r) => r.owner === owner)) return;
 
-    this.rings.push({ owner, x: f.x, y: f.y, startedAt: this.now, seed: Math.random() * 999 });
+    this.rings.push({
+      owner, x: f.x, y: f.y, startedAt: this.now, nextAt: this.now + this.fuseMs(owner),
+      left: this.focus(owner, 'epicentre') ? EPI_ERUPTIONS : 1, seed: Math.random() * 999,
+    });
     this.avatar(owner)?.play('flex');
     this.fx(owner).ring(f.x, f.y, 12, splashOf(f, RING_R), RUI.red, 520);
     this.say(owner, f.x, f.y - 46, '🔻 SPIKES OF RUIN', RUI.red);
@@ -1413,13 +1456,27 @@ export class RuinKit {
         if (w.hits.has(t)) continue;
         if (Phaser.Math.Distance.Between(w.x, w.y, t.x, t.y) > SHRED_HIT_R) continue;
         w.hits.add(t);
-        t.takeDamage(SHRED_DAMAGE);
+        const dmg = this.shredDamage(w.owner) + (this.focus(w.owner, 'buzzsaw') ? Math.min(BUZZ_FEED_MAX, w.eaten * BUZZ_FEED) : 0);
+        t.takeDamage(dmg);
         this.api.spawnHitFlash(t.x, t.y, this.col(w.owner)(RUI.red));
         this.fx(w.owner).bite(t.x, t.y, 26, RUI.red);
-        this.creditShredDamage(w.owner, SHRED_DAMAGE, t.x, t.y);
+        this.creditShredDamage(w.owner, dmg, t.x, t.y);
       }
 
       w.eaten += this.shredProjectilesAt(w.owner, w.x, w.y);
+
+      if (w.bounces > 0) {
+        const flipX = (w.x < this.left && w.vx < 0) || (w.x > this.right && w.vx > 0);
+        const flipY = (w.y < this.top && w.vy < 0) || (w.y > this.bottom && w.vy > 0);
+        if (flipX || flipY) {
+          if (flipX) w.vx = -w.vx;
+          if (flipY) w.vy = -w.vy;
+          w.bounces--;
+          w.hits.clear();
+          this.fx(w.owner).rustPuff(w.x, w.y, 6, 18, 340, 9);
+          Sfx.playAt('clang', w.x, { volume: 0.35, rate: 1.5 });
+        }
+      }
 
       const gone = time >= w.diesAt
         || w.x < this.left - 20 || w.x > this.right + 20
@@ -1572,7 +1629,7 @@ export class RuinKit {
       // The conversion is a straight move between two health pools rather than damage, so it
       // walks past shields on purpose — and is skipped for a fighter whose HP isn't ours to
       // write (an online replica, or an ally under co-op friendly fire).
-      const rusted = Math.max(1, Math.round(victim.hp * SKEWER_RUST_FRACTION));
+      const rusted = Math.max(1, Math.round(victim.hp * (this.focus(s.owner, 'impaler') ? IMPALER_RUST : SKEWER_RUST_FRACTION)));
       victim.hp = Math.max(1, victim.hp - rusted);
       victim.weakHp += rusted;
       this.say(s.owner, victim.x, victim.y - 56, `⚙️ ${rusted} RUSTED`, RUI.rust);
@@ -1594,6 +1651,10 @@ export class RuinKit {
       const px = Phaser.Math.Clamp(f.x, this.left + 30, this.right - 30);
       const py = Phaser.Math.Clamp(f.y, this.top + 30, this.bottom - 30);
       this.body(f).reset(px, py);
+      if (onWall && this.focus(s.owner, 'impaler')) {
+        f.takeDamage(IMPALER_WALL_DAMAGE);
+        this.api.spawnHitFlash(px, py, this.col(s.owner)(RUI.blood));
+      }
       fx.shatter(px, py, 7, 34, RUI.blood, 460, 10);
       this.say(s.owner, px, py - 42, onWall ? '🧱 TORN OFF' : '🩸 SLID FREE', RUI.rust);
     }
@@ -1617,9 +1678,11 @@ export class RuinKit {
       // Worn, not placed: the circle is wherever its caster is, right up to the eruption.
       r.x = caster.x;
       r.y = caster.y;
-      if (time - r.startedAt < RING_FUSE_MS) continue;
+      if (time < r.nextAt) continue;
       this.erupt(r);
-      this.rings.splice(i, 1);
+      r.left--;
+      r.nextAt = time + EPI_GAP_MS;
+      if (r.left <= 0) this.rings.splice(i, 1);
     }
   }
 
@@ -1803,6 +1866,7 @@ export class RuinKit {
   private ruinSpeedMult(f: Fighter): number {
     let m = 1;
     for (const owner of ['player', 'npc'] as Owner[]) {
+      if (f === this.fighter(owner) && this.hasRing(owner) && this.focus(owner, 'epicentre')) m *= EPI_SPEED;
       if (!this.isEnemyOf(owner, f)) continue;
       if (this.sides[owner].decay) m *= this.decayCurve(owner).slow;
     }
@@ -1917,7 +1981,7 @@ export class RuinKit {
     }
 
     for (const r of this.rings) {
-      const charge = Phaser.Math.Clamp((time - r.startedAt) / RING_FUSE_MS, 0, 1);
+      const charge = this.ringCharge(r, time);
       this.art(r.owner).ruinRing(g, this.col(r.owner), r.x, r.y, splashOf(this.fighter(r.owner), RING_R), this.vizT, 1, charge, r.seed);
     }
 
@@ -2065,7 +2129,7 @@ export class RuinKit {
     this.api.setStatusIndicator('ruin-ring', playerIsRuin && ring ? {
       name: 'Spikes of Ruin', emoji: '🔻', color: RUI.red,
       description: 'A ring of broken ground is following you. When it erupts, anything inside loses its buffs and anything built inside stops existing.',
-      until: ring.startedAt + RING_FUSE_MS, priority: 116,
+      until: ring.nextAt + (ring.left - 1) * EPI_GAP_MS, priority: 116,
     } : null);
 
     const myDecay = this.sides.player.decay;
@@ -2215,7 +2279,7 @@ export class RuinKit {
     }
     if (abilityId === 'ruin-spikes') {
       const ring = this.rings.find((r) => r.owner === 'player');
-      if (ring) return Phaser.Math.Clamp((time - ring.startedAt) / RING_FUSE_MS, 0, 1);
+      if (ring) return this.ringCharge(ring, time);
     }
     if (abilityId === 'ruin-decay' && this.sides.player.decay >= MAX_DECAY) return 1;
     return p.getCooldownRatio(abilityId);

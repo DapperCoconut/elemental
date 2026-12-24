@@ -97,7 +97,7 @@ export const HEARTWOOD_QUESTS: QuestDef[] = [
             'Full measure, Larchmere. I\'ll write it in. Whitlow won\'t like it — he\'s already been sent with his brush.',
           ],
         },
-        hint: 'Resinia sold the sap on. Catch an Amber Carp in the root pool and give it to Weigher Pollard as amber',
+        hint: 'Catch an Amber Carp (rare; in any water on Thornwild) and give it to Weigher Pollard as amber',
       },
       {
         objective: {
@@ -125,9 +125,9 @@ export const HEARTWOOD_QUESTS: QuestDef[] = [
     ],
     complete: [
       'The ring\'s coming off. Look — that\'s my bark under there. A bit pale. It hasn\'t seen the sun in a season.',
-      'I baked. I always bake when I\'m frightened and I\'ve been frightened for a month. Take it, and this.',
+      'I put a Heal Potion by for when the pruners came. I\'ve looked at it every night for a month. You have it, and this.',
     ],
-    reward: { orbs: 6, coins: 40 },
+    reward: { orbs: 6, coins: 40, potions: ['heal:b'] },
   },
   {
     id: 'heartwood-pool',
@@ -137,12 +137,12 @@ export const HEARTWOOD_QUESTS: QuestDef[] = [
     offer: [
       'See the moss line on that root? That was the water a month ago. It\'s down a hand. Two hands.',
       'The Glasshouse sank an iron pipe in my pool to water her hedges. The hedges that used to be people.',
-      'Get the trout out before the shallows dry. Then help me have a word with the pipe.',
+      'Get the perch out before the shallows dry. Then help me have a word with the pipe.',
     ],
-    accept: ['Any rod\'ll do here. Trout in the shallows, chub down by the root-worms. Gently with the little ones.'],
+    accept: ['Any rod\'ll do here. Perch in the shallows, an old carp down by the rootworms. Gently with the little ones.'],
     stages: [
-      { objective: { kind: 'fish', fish: 'fish-sapling-trout', count: 2 }, hint: 'Catch 2 Sapling Trout in the root pool before the shallows dry' },
-      { objective: { kind: 'fish', fish: 'fish-rootworm-chub', count: 1 }, hint: 'Land a Rootworm Chub from down by the roots' },
+      { objective: { kind: 'fish', fish: 'fish-perch', count: 3 }, hint: 'Catch 3 Perch in the Root Pool before the shallows dry' },
+      { objective: { kind: 'fish', fish: 'fish-carp', count: 1 }, hint: 'Catch a Carp in the Root Pool, from down by the roots' },
       { objective: { kind: 'visit', area: 'heartwood', at: { x: 340, y: 1560 }, r: 80, label: 'The Glasshouse pipe' }, hint: 'Look at the iron pipe sunk into the west side of the pool' },
       {
         objective: {
@@ -169,7 +169,7 @@ export const HEARTWOOD_QUESTS: QuestDef[] = [
       },
     ],
     complete: [
-      'Valve bent shut! Listen to that — the pipe\'s coughing. And the trout in my bucket think they\'re in heaven.',
+      'Valve bent shut! Listen to that — the pipe\'s coughing. And the little ones in my bucket think they\'re in heaven.',
       'Pool\'ll be back up by the full moon. Here. Old fishing money. I\'ve nothing to spend it on but bait.',
     ],
     reward: { orbs: 5, coins: 70 },
@@ -230,9 +230,9 @@ export const HEARTWOOD_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Mab, for coin, from the prince. One clump per household he wanted pruned. I knew it. I KNEW it.',
-      'The Pinewicks\' spile ran full this morning. Here — salve money, and something for your trouble.',
+      'The Pinewicks\' spile ran full this morning. Here — salve money, and a Growth Potion. It was for the tree. The tree can spare it.',
     ],
-    reward: { orbs: 5, coins: 50 },
+    reward: { orbs: 5, coins: 50, potions: ['growth:b'] },
   },
   {
     id: 'heartwood-birchbark',
@@ -278,6 +278,6 @@ export const HEARTWOOD_QUESTS: QuestDef[] = [
       'Twenty-two doors. I am going to sit on my stairs and watch who comes out of them. Take this. Take all of it.',
       'Five more of her children to go, and then the Glasshouse at the crown. Sister Espalier keeps the door.',
     ],
-    reward: { orbs: 8, coins: 180 },
+    reward: { orbs: 8, coins: 180, crate: 'treasure-rare' },
   },
 ];

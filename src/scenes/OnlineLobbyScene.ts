@@ -1,5 +1,7 @@
 import { openCrest } from './CrestScene';
 import Phaser from 'phaser';
+import { drawBottle } from '../potions/PotionArt';
+import { cleanKeys, drunkKeys } from '../potions/PotionSave';
 import * as PlayerData from '../data/PlayerData';
 import { isMasteryComplete } from '../data/Mastery';
 import { getQuantumLoadout, loadoutElements, upgradesFor } from '../data/QuantumLoadout';
@@ -27,6 +29,7 @@ interface Loadout {
   skin: string | null;
   /** Quantum only: the elements the loadout carries, Click's first. `elementId` is the first. */
   bond: string[] | null;
+  potions: string[];
   ready: boolean;
 }
 
@@ -39,6 +42,7 @@ interface OtherPlayer extends Loadout {
 /** One leaning card in the party column on the right. */
 interface RosterRow {
   well: Phaser.GameObjects.Graphics;
+  pots: Phaser.GameObjects.Graphics;
   box: { x: number; y: number; w: number; h: number };
   portrait: ElementPortrait | null;
   portraitId: string | null;
@@ -50,7 +54,7 @@ interface RosterRow {
 }
 
 const blankLoadout = (): Loadout => ({
-  elementId: null, focusId: null, upgrades: [], masteryBinds: {}, masteryOn: false, skin: null, bond: null, ready: false,
+  elementId: null, focusId: null, upgrades: [], masteryBinds: {}, masteryOn: false, skin: null, bond: null, potions: [], ready: false,
 });
 
 /** The lobby's own accent — a teal that reads as "network", not "element". */
@@ -339,8 +343,9 @@ export class OnlineLobbyScene extends Phaser.Scene {
       const y = top + rowH * (i + 0.5) - 4, box = { x: 780 + (320 - y) * LEAN * 0.5 + (i - 1.5) * -6, y, w: 300, h: rowH - 8 };
       const well = this.add.graphics().setDepth(DEPTH.panel);
       const line = (dy: number, size: number): Phaser.GameObjects.Text => posterText(this, box.x - 24 - dy * LEAN, y + dy, '', { size, ox: 0, stroke: Math.max(3, size * 0.18) });
-      const r: RosterRow = { well, box, portrait: null, portraitId: null, placeholder: null, tag: line(-32, 12), name: line(-9, 22), focus: line(13, 12), ready: line(33, 14) };
-      this.phaseObjects.push(well, r.tag, r.name, r.focus, r.ready);
+      const pots = this.add.graphics().setDepth(DEPTH.content + 2);
+      const r: RosterRow = { well, pots, box, portrait: null, portraitId: null, placeholder: null, tag: line(-32, 12), name: line(-9, 22), focus: line(13, 12), ready: line(33, 14) };
+      this.phaseObjects.push(well, pots, r.tag, r.name, r.focus, r.ready);
       return r;
     };
     this.myRow = row(0);
@@ -373,13 +378,11 @@ export class OnlineLobbyScene extends Phaser.Scene {
       const forms = loadoutElements(lo);
       this.pickElement(forms[0]);
       // What the opening element brings is the loadout's call, not its own page's: Third
-      // State's per-slot upgrades, Quantum's own mastery (the borrowed passive), no focus.
+      // State's per-slot upgrades, Quantum's own mastery (the borrowed passive). The focus is Splice's.
       this.mySel.upgrades = upgradesFor(lo, forms[0]);
       this.mySel.masteryOn = lo.passive === forms[0];
       this.mySel.masteryBinds = {};
-      this.focusList = [{ id: null, name: 'No focus' }];
-      this.focusIdx = 0;
-      this.mySel.focusId = null;
+      this.loadFocuses('quantum');
       this.mySel.bond = forms;
       this.refreshRoomWidgets();
       this.pushMySelection();
@@ -398,15 +401,19 @@ export class OnlineLobbyScene extends Phaser.Scene {
     this.mySel.masteryBinds = this.mySel.masteryOn ? PlayerData.getMasteryBinds(elementId) : {};
     this.mySel.skin = PlayerData.getEquippedSkin(elementId);
 
-    // The focuses this element can take. Empty outside cheat mode, and then the row is hidden.
+    this.loadFocuses(elementId);
+
+    this.refreshRoomWidgets();
+    this.pushMySelection();
+  }
+
+  /** The focuses this element can take. Empty outside cheat mode, and then the row is hidden. */
+  private loadFocuses(elementId: string): void {
     const equipped = PlayerData.getEquippedFocus(elementId);
     this.focusList = [{ id: null, name: 'No focus' },
       ...getFocusesForElement(elementId).map((f) => ({ id: f.id as string | null, name: `${f.emoji} ${f.name} Focus` }))];
     this.focusIdx = Math.max(0, this.focusList.findIndex((p) => p.id === equipped));
     this.mySel.focusId = this.focusList[this.focusIdx].id;
-
-    this.refreshRoomWidgets();
-    this.pushMySelection();
   }
 
   private cycleFocus(dir: -1 | 1): void {
@@ -426,7 +433,16 @@ export class OnlineLobbyScene extends Phaser.Scene {
   }
 
   private pushMySelection(): void {
-    Net.send({ t: 'sel', elementId: this.mySel.elementId, focusId: this.mySel.focusId, upgrades: this.mySel.upgrades, masteryBinds: this.mySel.masteryBinds, masteryOn: this.mySel.masteryOn, skin: this.mySel.skin, bond: this.mySel.bond, ready: this.mySel.ready });
+    this.mySel.potions = drunkKeys();
+    if (this.myRow) this.drawPotions(this.myRow, this.mySel.potions);
+    Net.send({ t: 'sel', elementId: this.mySel.elementId, focusId: this.mySel.focusId, upgrades: this.mySel.upgrades, masteryBinds: this.mySel.masteryBinds, masteryOn: this.mySel.masteryOn, skin: this.mySel.skin, bond: this.mySel.bond, potions: this.mySel.potions, ready: this.mySel.ready });
+  }
+
+  /** What somebody has drunk for the fight, along the foot of their card. */
+  private drawPotions(row: RosterRow, keys: string[]): void {
+    if (!row.pots.active) return;
+    row.pots.clear();
+    keys.forEach((k, i) => drawBottle(row.pots, k, row.box.x + 124 - i * 17, row.box.y + 32, 9));
   }
 
   private refreshRoomWidgets(): void {
@@ -453,6 +469,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
       row.ready.setText(ready).setColor(ok ? '#8dffb0' : '#ff9aa6');
     };
     if (this.myRow?.name.active) {
+      this.drawPotions(this.myRow, drunkKeys());
       this.setRowPortrait(this.myRow, this.mySel.elementId, 'waiting');
       say(this.myRow, `YOU · PLAYER ${Net.mySlot + 1}`, (findElementDef(this.mySel.elementId ?? '')?.name ?? '').toUpperCase(), this.mySel.masteryOn ? 'Mastered' : '', this.mySel.ready ? 'READY' : 'NOT READY', this.mySel.ready);
     }
@@ -463,6 +480,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
       if (!row.name.active) return;
       const slot = slots[i];
       const other = slot !== undefined ? this.others.get(slot) : undefined;
+      this.drawPotions(row, other?.inLobby ? other.potions : []);
       // In PvP only the first other seat is ever filled; the rest stay dark.
       if (!other) {
         const open = this.roomMode === 'invasion' || i === 0;
@@ -559,7 +577,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
   private static partySel(l: Loadout): NetPartySel {
     return {
       elementId: l.elementId ?? 'fire', focusId: l.focusId, upgrades: l.upgrades, masteryBinds: l.masteryBinds,
-      masteryOn: l.masteryOn, skin: l.skin, bond: l.bond,
+      masteryOn: l.masteryOn, skin: l.skin, bond: l.bond, potions: l.potions,
     };
   }
 
@@ -618,6 +636,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
         npcMasteryBinds: theirs.masteryBinds ?? {},
         npcMasteryOn: theirs.masteryOn ?? false,
         npcSkin: theirs.skin ?? null,
+        npcPotions: isCoop ? [] : cleanKeys(theirs.potions),
         mySlot: Net.mySlot,
         npcSlot: primary.slot,
         extraAllies: isCoop
@@ -660,7 +679,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
         const other = this.others.get(from) ?? { ...blankLoadout(), inLobby: true };
         Object.assign(other, {
           elementId: msg.elementId, focusId: msg.focusId, upgrades: msg.upgrades ?? [], masteryBinds: msg.masteryBinds ?? {},
-          masteryOn: msg.masteryOn ?? false, skin: msg.skin ?? null, bond: msg.bond ?? null, ready: msg.ready, inLobby: true,
+          masteryOn: msg.masteryOn ?? false, skin: msg.skin ?? null, bond: msg.bond ?? null, potions: cleanKeys(msg.potions), ready: msg.ready, inLobby: true,
         });
         this.others.set(from, other);
         this.refreshRoomWidgets();

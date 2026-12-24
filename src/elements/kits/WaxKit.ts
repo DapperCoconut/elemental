@@ -101,6 +101,21 @@ const QUEEN_STING = 3;
 const QUEEN_SPEED = 0.85;
 const GUARD_MULT = 1.6;
 
+// Focuses
+/** Drone: bigger parties that chase whoever is near where they were sent. */
+const DRONE_BEES = 8;
+const DRONE_CHASE_R = 150;
+const DRONE_CHASE_SPEED = 150;
+const DRONE_PINCER_DMG = 3;
+const DRONE_STING_MULT = 0.6;
+/** Honeypot: thick honey, a tough comb, and every burst splits. */
+const HONEYPOT_BREW = 2;
+const HONEYPOT_COMB_HP = 50;
+/** Monarch: a long reign, and the dead hatch through it. */
+const MONARCH_QUEEN_MS = 15000;
+const MONARCH_HATCH_MS = 1500;
+const MONARCH_BEES = 3;
+
 // ── Mastery: Honey Shell ──
 const SHELL_REGROW_MS = 8000;
 
@@ -202,7 +217,7 @@ interface Side {
   comb: Comb | null;
   lastBurstAt: number;
   shards: Shard[];
-  queen: { start: number; until: number } | null;
+  queen: { start: number; until: number; hatchAt: number } | null;
   contactAt: number;
   struckFrame: number;
   struckAmounts: number[];
@@ -294,6 +309,23 @@ export class WaxKit implements KitModule, FormRevertTarget {
 
   private isWax(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === 'wax' : this.api.npcElementId === 'wax';
+  }
+
+  private focus(owner: Owner, name: 'drone' | 'honeypot' | 'monarch'): boolean {
+    return this.api.hasFocus(owner, `wax-${name}`);
+  }
+  private queenMs(owner: Owner): number { return this.focus(owner, 'monarch') ? MONARCH_QUEEN_MS : QUEEN_MS; }
+  private pincerDmg(owner: Owner): number { return this.focus(owner, 'drone') ? DRONE_PINCER_DMG : PINCER_DMG; }
+  /** Bees in one Swarm. The Queen's guards are always the full party. */
+  private sortieBees(owner: Owner): number {
+    if (this.focus(owner, 'drone')) return DRONE_BEES;
+    return this.focus(owner, 'monarch') && !this.side(owner).queen ? MONARCH_BEES : SORTIE_BEES;
+  }
+  private brew(owner: Owner): number { return this.focus(owner, 'honeypot') ? HONEYPOT_BREW : 1; }
+  /** How many times a comb holding this much honey splits when it bursts. */
+  private combTier(owner: Owner, honey: number): number {
+    const n = HONEY_TIERS.filter((h) => honey >= h - 0.01).length;
+    return this.focus(owner, 'honeypot') ? Math.min(BLASTS.length - 1, n + 1) : n;
   }
 
   /** Whether this sim decides what this side does (the online opponent's swarm is only drawn here). */
@@ -664,11 +696,11 @@ export class WaxKit implements KitModule, FormRevertTarget {
     if (!s.ready || !this.alive(f)) return;
     const at = this.within(f, tx, ty, SORTIE_RANGE);
     let team: Bee[];
-    if (s.queen) team = Array.from({ length: SORTIE_BEES }, () => this.spawnGuard(owner, 'sortie'));
+    if (s.queen) team = Array.from({ length: this.sortieBees(owner) }, () => this.spawnGuard(owner, 'sortie'));
     else {
       team = s.bees.filter((b) => b.state === 'swarm')
         .sort((a, c) => this.dist(a.x, a.y, at.x, at.y) - this.dist(c.x, c.y, at.x, at.y))
-        .slice(0, SORTIE_BEES);
+        .slice(0, this.sortieBees(owner));
     }
     for (const b of team) {
       const a = Math.random() * Math.PI * 2;
@@ -703,7 +735,7 @@ export class WaxKit implements KitModule, FormRevertTarget {
     if (s.comb) { this.burst(owner); return; }
     if (this.now - s.lastBurstAt < 50) return;
     const at = this.within(f, tx, ty, COMB_RANGE);
-    const hpMax = COMB_HP * (s.base / BEE_HP);
+    const hpMax = (this.focus(owner, 'honeypot') ? HONEYPOT_COMB_HP : COMB_HP) * (s.base / BEE_HP);
     const body = new TroopBody(this.api.scene, at.x, at.y, 'comb', f.element.color, hpMax, COMB_R);
     body.netAuthoritativeDamage = owner === 'player' && this.api.isOnline && !this.api.isInvasion;
     body.onStruck = (lost) => {
@@ -745,7 +777,7 @@ export class WaxKit implements KitModule, FormRevertTarget {
       b.vx = Math.cos(a) * 300; b.vy = Math.sin(a) * 300;
       if (b.state === 'swarm') this.register(owner, b);
     }
-    const tier = HONEY_TIERS.filter((h) => c.honey >= h - 0.01).length;
+    const tier = this.combTier(owner, c.honey);
     this.removeComb(owner);
     s.lastBurstAt = this.now;
     this.blast(owner, c.x, c.y, 0);
@@ -810,7 +842,7 @@ export class WaxKit implements KitModule, FormRevertTarget {
     const s = this.side(owner);
     const f = this.fighter(owner);
     if (!s.ready || !this.alive(f) || s.queen) return;
-    s.queen = { start: this.now, until: this.now + QUEEN_MS };
+    s.queen = { start: this.now, until: this.now + this.queenMs(owner), hatchAt: this.now + MONARCH_HATCH_MS };
     for (const b of s.bees) {
       if (b.state === 'dead' || b.state === 'comb') continue;
       b.state = 'queen';
@@ -872,6 +904,15 @@ export class WaxKit implements KitModule, FormRevertTarget {
     if (s.queen) {
       s.queenMs += dt * 1000;
       if (s.queenMs >= 1000) { this.stat(owner, 'queenSeconds', Math.floor(s.queenMs / 1000)); s.queenMs %= 1000; }
+      if (this.focus(owner, 'monarch') && this.simulates(owner) && now >= s.queen.hatchAt) {
+        s.queen.hatchAt += MONARCH_HATCH_MS;
+        const egg = s.bees.find((b) => b.state === 'dead');
+        if (egg) {
+          this.reviveBee(owner, egg, s.base / 2);
+          f.hp += s.base / 2;
+          this.fx(owner).sting(f.x, f.y, true);
+        }
+      }
       if (now >= s.queen.until) this.endQueen(owner);
     }
     f.waxIncomingMult = s.queen ? QUEEN_TAKEN : 1;
@@ -902,6 +943,7 @@ export class WaxKit implements KitModule, FormRevertTarget {
     const now = this.now;
     const swarming = s.bees.filter((b) => b.state === 'swarm');
     const n = swarming.length;
+    const prey = this.focus(owner, 'drone') ? this.targetsOf(owner) : [];
     const pincers = [...s.bees, ...s.guards].filter((b) => b.state === 'pincer');
     const jaw = (b: Bee): Pt => {
       const p = s.pincer;
@@ -945,6 +987,16 @@ export class WaxKit implements KitModule, FormRevertTarget {
         case 'sortie': {
           const dHome = this.dist(b.x, b.y, b.tx, b.ty);
           if (!b.until && (dHome < 16 || now - b.t0 > SORTIE_TRAVEL_MS)) b.until = now + SORTIE_HOVER_MS;
+          if (b.until) {
+            for (const t of prey) {
+              const d = this.dist(b.tx, b.ty, t.x, t.y);
+              if (d > DRONE_CHASE_R || d < 6) continue;
+              const go = Math.min(d, DRONE_CHASE_SPEED * dt) / d;
+              b.tx += (t.x - b.tx) * go;
+              b.ty += (t.y - b.ty) * go;
+              break;
+            }
+          }
           const a = this.vizT * 6 + b.seed;
           steer(b, b.tx + Math.cos(a) * 12, b.ty + Math.sin(a) * 10, SORTIE_SPEED);
           if (b.until && now >= b.until) this.goHome(owner, b);
@@ -1016,13 +1068,13 @@ export class WaxKit implements KitModule, FormRevertTarget {
         for (const b of team) {
           if (b.hit.has(t) || this.dist(b.x, b.y, t.x, t.y) > reach) continue;
           b.hit.add(t);
-          dmg.set(t, (dmg.get(t) ?? 0) + PINCER_DMG * this.mult(b));
+          dmg.set(t, (dmg.get(t) ?? 0) + this.pincerDmg(owner) * this.mult(b));
         }
       }
       for (const [t, d] of dmg) {
         this.hit(owner, t, d);
         this.fx(owner).sting(t.x, t.y - 6, false);
-        this.stat(owner, 'pincerSmashes', Math.round(d / PINCER_DMG));
+        this.stat(owner, 'pincerSmashes', Math.round(d / this.pincerDmg(owner)));
       }
     }
     if (!p.snapped && e >= PINCER_OPEN_MS + PINCER_SNAP_MS) {
@@ -1103,7 +1155,7 @@ export class WaxKit implements KitModule, FormRevertTarget {
       b.x = c.x + Math.cos(ang) * step * 0.7;
       b.y = c.y + Math.sin(ang) * step * 0.7;
       b.vx = b.vy = 0;
-      c.honey = Math.min(HONEY_MAX, c.honey + HONEY_PER_BEE_S * dt);
+      c.honey = Math.min(HONEY_MAX, c.honey + HONEY_PER_BEE_S * this.brew(owner) * dt);
       if (this.simulates(owner)) {
         const h = Math.min(COMB_HEAL * dt, cap - b.hp);
         if (h > 0) {
@@ -1111,7 +1163,7 @@ export class WaxKit implements KitModule, FormRevertTarget {
           if (b.body) b.body.hp = b.hp;
           f.maxHp = s.bees.reduce((n, x) => n + Math.max(s.base, x.hp), 0);
           f.hp = Math.min(f.maxHp, f.hp + h);
-          c.honey = Math.min(HONEY_MAX, c.honey + h * HONEY_PER_HP);
+          c.honey = Math.min(HONEY_MAX, c.honey + h * HONEY_PER_HP * this.brew(owner));
         }
       }
       if (b.hp >= cap - 0.01) {
@@ -1160,7 +1212,7 @@ export class WaxKit implements KitModule, FormRevertTarget {
     s.contactAt = this.now + CONTACT_TICK_MS;
     if (!this.simulates(owner)) return;
     const f = this.fighter(owner);
-    const form = FORM_STING[s.formation];
+    const form = FORM_STING[s.formation] * (this.focus(owner, 'drone') ? DRONE_STING_MULT : 1);
     const swarm = s.bees.filter((b) => b.state === 'swarm');
     const sortie = [...s.bees, ...s.guards].filter((b) => b.state === 'sortie' && b.until > 0);
     let any = false;
@@ -1275,7 +1327,7 @@ export class WaxKit implements KitModule, FormRevertTarget {
     if (!WAX_IDS.has(abilityId) || !this.isWax('player')) return null;
     const s = this.sides.player;
     if (abilityId === WAX_ID.comb && s.comb) return Phaser.Math.Clamp(s.comb.honey / HONEY_MAX, 0, 1);
-    if (abilityId === WAX_ID.queen && s.queen) return Phaser.Math.Clamp((s.queen.until - this.now) / QUEEN_MS, 0, 1);
+    if (abilityId === WAX_ID.queen && s.queen) return Phaser.Math.Clamp((s.queen.until - this.now) / this.queenMs('player'), 0, 1);
     if (abilityId === WAX_ID.swarm && s.ready && !this.canSwarm('player')) return 0;
     return null;
   }
@@ -1330,7 +1382,7 @@ export class WaxKit implements KitModule, FormRevertTarget {
     if (!c) return false;
     if (inHex(t.x, t.y, c.x, c.y, BLASTS[0].r * 0.85)) return true;
     if (c.body.hp < c.hpMax * 0.3) return true;
-    const tier = HONEY_TIERS.filter((h) => c.honey >= h).length;
+    const tier = this.combTier('npc', c.honey);
     return tier >= 2 && this.dist(t.x, t.y, c.x, c.y) < 220;
   }
 
@@ -1364,12 +1416,15 @@ export class WaxKit implements KitModule, FormRevertTarget {
 
     if (!b.skipSpecials) {
       // A comb at its own feet once the swarm is worn: the bees heal and the honey brews.
+      // (Honeypot: it always splits, so it is also dropped straight on whoever is near.)
+      if (!s.comb && this.focus('npc', 'honeypot') && b.dist < 300) { const c = cast(WAX_ID.comb, t.x, t.y); if (c) return c; }
       if (!s.comb && !s.queen && this.woundedShare('npc') > 0.3) { const c = cast(WAX_ID.comb, b.self.x, b.self.y); if (c) return c; }
       // Honey rush → Pincher: the fed bees smash half again as hard.
       if (this.npcRushing() >= 4 && b.dist < 240) { const c = cast(WAX_ID.pincher, t.x, t.y); if (c) return c; }
       // A thin swarm in a close fight is one blast from gone: be the Queen instead.
       const alive = this.livingBees('npc').length;
-      if (!s.queen && (b.hpRatio < 0.5 || alive < 12) && b.dist < 320) { const c = cast(WAX_ID.queen); if (c) return c; }
+      const reign = this.focus('npc', 'monarch');
+      if (!s.queen && (b.hpRatio < (reign ? 0.8 : 0.5) || alive < (reign ? 20 : 12)) && b.dist < 320) { const c = cast(WAX_ID.queen); if (c) return c; }
       // Target on top of the swarm: scatter to the walls and come back through them.
       if (b.dist < 110 && b.hpRatio < 0.75) { const c = cast(WAX_ID.flee); if (c) return c; }
       if (b.dist > 60 && b.dist < 230) { const c = cast(WAX_ID.pincher, t.x, t.y); if (c) return c; }

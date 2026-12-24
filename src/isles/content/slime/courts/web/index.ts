@@ -3,7 +3,6 @@ import { WEB_AREA } from './area';
 import { WEB_ENCOUNTERS, WEB_GIMMICKS } from './encounters';
 import { FALLEN } from './fallen';
 import { WEB_FLOOR } from './floor';
-import { ART_WEFT, WEB_FISH, WEB_FISHERIES, WEB_ITEMS, WEB_SCRIPTS, WEB_SHOPS } from './items';
 import { WEB_COLOR } from './palette';
 import { WEFT_BOSS } from './prince';
 import { WEB_QUESTS } from './quests';
@@ -22,7 +21,7 @@ export const WEB_COURT: CourtBundle = {
     isle: 'slime',
     element: 'string',
     name: 'The Web Court',
-    prince: { id: 'weft', name: 'Prince Weft', title: 'the Spymaster', artifact: ART_WEFT },
+    prince: { id: 'weft', name: 'Prince Weft', title: 'the Spymaster' },
     tier: 2,
     area: 'web',
     floor: WEB_FLOOR,
@@ -33,10 +32,5 @@ export const WEB_COURT: CourtBundle = {
   area: WEB_AREA,
   gimmicks: WEB_GIMMICKS,
   boss: WEFT_BOSS,
-  items: WEB_ITEMS,
-  scripts: WEB_SCRIPTS,
-  shops: WEB_SHOPS,
-  fish: WEB_FISH,
-  fisheries: WEB_FISHERIES,
   fallen: FALLEN,
 };

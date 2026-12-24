@@ -2,7 +2,6 @@ import type { CourtBundle } from '../../../../IslesTypes';
 import { FORGE_AREA } from './area';
 import { FORGE_ENCOUNTERS, FORGE_GIMMICKS } from './encounters';
 import { FORGE_FLOOR } from './floor';
-import { ART_ANVIL, FORGE_FISH, FORGE_FISHERIES, FORGE_ITEMS, FORGE_SCRIPTS, FORGE_SHOPS } from './items';
 import { FORGE_COLOR } from './palette';
 import { ANVIL_BOSS } from './prince';
 import { FORGE_QUESTS } from './quests';
@@ -23,7 +22,7 @@ export const FORGE_COURT: CourtBundle = {
     isle: 'earth',
     element: 'metal',
     name: 'The Forge Court',
-    prince: { id: 'anvil', name: 'Prince Anvil', title: 'the Unbending', artifact: ART_ANVIL },
+    prince: { id: 'anvil', name: 'Prince Anvil', title: 'the Unbending' },
     tier: 3,
     area: 'forge',
     floor: FORGE_FLOOR,
@@ -34,10 +33,5 @@ export const FORGE_COURT: CourtBundle = {
   area: FORGE_AREA,
   gimmicks: FORGE_GIMMICKS,
   boss: ANVIL_BOSS,
-  items: FORGE_ITEMS,
-  scripts: FORGE_SCRIPTS,
-  shops: FORGE_SHOPS,
-  fish: FORGE_FISH,
-  fisheries: FORGE_FISHERIES,
   fallen: FALLEN,
 };

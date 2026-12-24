@@ -159,12 +159,34 @@ const GRAB_PULL = 55;
 const BITE_DMG = 22;
 const HUSK_BITE_DMG = 14;
 
+// Focuses
+/** Overgrowth: a garden that plants itself. */
+const OVER_PLANTS = 22;
+const OVER_GROW = 1.4;
+const OVER_SEED_MS = 9000;
+const OVER_SOW_DMG = 6;
+/** Bumper Crop: more mines, quicker back, and one sets off its neighbours. */
+const FIELD_SEEDS = 8;
+const FIELD_RELOAD = 3500;
+const FIELD_CHAIN_R = 90;
+const FIELD_CHAIN_MAX = 3;
+const FIELD_CHAIN_DMG = 8;
+const FIELD_REAP_DMG = 8;
+/** Skinwalker: the knife pollinates, and the Mimic is worse. */
+const SKIN_TORMENT_MS = 28000;
+const SKIN_MIMIC_DMG = 22;
+const SKIN_PLANTS = 8;
+const SKIN_SEEDS = 3;
+const SKIN_REAP_REACH = REAP_DIST - 20;
+
+const KEY_ID: Record<string, string> = { sow: HARVEST_ID.click, mortar: HARVEST_ID.e, ritual: HARVEST_ID.r, reap: HARVEST_ID.f };
+
 interface Pt { x: number; y: number }
 interface Plant {
   id: number; owner: Owner; kind: SeedKind; x: number; y: number; stage: number; prog: number; amalgam: boolean;
   hp: number; born: number; seed: number; until: number;
   nextAt: number; lashNext: number; lashAt: number; lashAng: number; armedAt: number; pulseNext: number; pulseAt: number;
-  healAt: number; regen: number; aim: number; flashAt: number; burst: number; frozen: boolean; novaAt: number; syncAt: number;
+  healAt: number; regen: number; aim: number; flashAt: number; burst: number; frozen: boolean; novaAt: number; syncAt: number; seedAt: number;
 }
 interface Lob { owner: Owner; kind: SeedKind | 'shell'; x0: number; y0: number; x1: number; y1: number; born: number; ms: number; stage: number; mult: number; seed: number; lastK: number }
 interface Bullet { owner: Owner; x: number; y: number; vx: number; vy: number; dmg: number; until: number }
@@ -264,6 +286,20 @@ export class HarvestKit implements KitModule {
   private send(id: string): void { if (this.online) this.api.broadcast(id); }
   private col(owner: Owner): ColorFn { return (base) => this.api.color(owner, base); }
 
+  private focus(owner: Owner, name: 'overgrowth' | 'bumpercrop' | 'skinwalker'): boolean {
+    return this.api.hasFocus(owner, `harvest-${name}`);
+  }
+  private maxPlants(owner: Owner): number {
+    return this.focus(owner, 'overgrowth') ? OVER_PLANTS : this.focus(owner, 'skinwalker') ? SKIN_PLANTS : MAX_PLANTS;
+  }
+  private mortarSeeds(owner: Owner): number {
+    return this.focus(owner, 'bumpercrop') ? FIELD_SEEDS : this.focus(owner, 'skinwalker') ? SKIN_SEEDS : MORTAR_SEEDS;
+  }
+  private mineReload(owner: Owner): number { return this.focus(owner, 'bumpercrop') ? FIELD_RELOAD : MINE_RELOAD; }
+  private tormentMs(owner: Owner): number { return this.focus(owner, 'skinwalker') ? SKIN_TORMENT_MS : TORMENT_MS; }
+  private sowDmg(owner: Owner): number { return this.focus(owner, 'overgrowth') ? OVER_SOW_DMG : SOW_DMG; }
+  private cdMult(owner: Owner, key: string): number { return this.fighter(owner).focusCooldown?.(KEY_ID[key] ?? key) ?? 1; }
+
   private isHarvest(owner: Owner): boolean {
     if (owner === 'npc' && this.api.isInvasion) return false;
     return owner === 'player' ? this.api.elementId === HARVEST_ELEMENT_ID : this.api.npcElementId === HARVEST_ELEMENT_ID;
@@ -284,7 +320,7 @@ export class HarvestKit implements KitModule {
   private duelist(f: Fighter): boolean { return f === this.api.player || f === this.api.npc; }
 
   private ready(owner: Owner, key: string): boolean { return this.now >= (this.side(owner).readyAt[key] ?? 0); }
-  private spend(owner: Owner, key: string, ms: number): void { this.side(owner).readyAt[key] = this.now + ms; }
+  private spend(owner: Owner, key: string, ms: number): void { this.side(owner).readyAt[key] = this.now + ms * this.cdMult(owner, key); }
 
   private sfx(owner: Owner, name: string, x: number, rate = 1, volume = 0.6): void {
     Sfx.playAt(name, x, { rate, volume: owner === 'player' ? volume : volume * 0.7 });
@@ -393,7 +429,7 @@ export class HarvestKit implements KitModule {
     return {
       id, owner, kind, x, y, stage, prog: 0, amalgam: false, hp: PLANT_HP, born: now, seed: Math.random() * 10, until: 0,
       nextAt: 0, lashNext: 0, lashAt: -1e9, lashAng: 0, armedAt: 0, pulseNext: 0, pulseAt: -1e9, healAt: 0, regen: 0,
-      aim: -Math.PI / 2, flashAt: -1e9, burst: 0, frozen: false, novaAt: now + FEAST_NOVA_CD, syncAt: 0,
+      aim: -Math.PI / 2, flashAt: -1e9, burst: 0, frozen: false, novaAt: now + FEAST_NOVA_CD, syncAt: 0, seedAt: 0,
     };
   }
 
@@ -407,7 +443,7 @@ export class HarvestKit implements KitModule {
     const mine = this.plants.filter((p) => p.owner === owner && !p.amalgam);
     const same = kind === 'sanguine' ? mine.filter((p) => p.kind === 'sanguine') : [];
     if (same.length >= MAX_SANGUINE) this.removePlant(same[0], false);
-    else if (mine.length >= MAX_PLANTS) {
+    else if (mine.length >= this.maxPlants(owner)) {
       const old = mine.find((p) => p.kind !== 'sanguine') ?? mine[0];
       this.removePlant(old, false);
     }
@@ -481,7 +517,7 @@ export class HarvestKit implements KitModule {
       // Growth.
       if (sim && p.stage < 3) {
         const need = (p.kind === 'sanguine' ? SANG_GROW_MS : GROW_MS)[p.stage];
-        let gain = dt * 1000 * (this.linked(p) ? LINK_BOOST : 1);
+        let gain = dt * 1000 * (this.linked(p) ? LINK_BOOST : 1) * (this.focus(p.owner, 'overgrowth') ? OVER_GROW : 1);
         if (p.kind === 'sanguine') gain += dmgFor[p.owner] * SANG_MS_PER_DMG;
         p.prog += gain;
         if (p.prog >= need) {
@@ -491,6 +527,7 @@ export class HarvestKit implements KitModule {
         }
       }
       if (p.kind === 'purple') {
+        if (sim && p.stage >= 3 && this.focus(p.owner, 'overgrowth')) this.selfSeed(p);
         if (p.stage >= 2 && now >= p.nextAt) {
           const on = targets.filter((t) => Math.hypot(t.x - p.x, t.y - p.y) <= THORN_R + this.bodyR(t));
           if (on.length) {
@@ -511,9 +548,10 @@ export class HarvestKit implements KitModule {
         }
       } else if (p.kind === 'red') {
         if (p.stage >= 2 && now >= p.armedAt && targets.some((t) => Math.hypot(t.x - p.x, t.y - p.y) <= MINE_TRIGGER + this.bodyR(t))) {
-          p.armedAt = now + MINE_RELOAD;
+          p.armedAt = now + this.mineReload(p.owner);
           this.sfx(p.owner, 'trap-snap', p.x, 1, 0.5);
           this.blast(p.owner, p.x, p.y, MINE_R, MINE_DMG, 'orange', 0.6);
+          if (this.focus(p.owner, 'bumpercrop')) this.chainMines(p);
         }
         if (p.stage >= 3 && now >= p.pulseNext && targets.some((t) => Math.hypot(t.x - p.x, t.y - p.y) <= this.splash(p.owner, PULSE_R) + this.bodyR(t))) {
           p.pulseNext = now + PULSE_CD;
@@ -523,6 +561,28 @@ export class HarvestKit implements KitModule {
       } else {
         this.tickSanguine(p, dt);
       }
+    }
+  }
+
+  /** Overgrowth: a fully grown plant drops a seed of its own beside it, while there is room. */
+  private selfSeed(p: Plant): void {
+    if (!p.seedAt) { p.seedAt = this.now + OVER_SEED_MS; return; }
+    if (this.now < p.seedAt) return;
+    p.seedAt = this.now + OVER_SEED_MS;
+    if (this.plants.filter((q) => q.owner === p.owner && !q.amalgam).length >= OVER_PLANTS) return;
+    const a = Math.random() * TAU, r = 60 + Math.random() * 30;
+    this.plant(p.owner, 'purple', p.x + Math.cos(a) * r, p.y + Math.sin(a) * r);
+  }
+
+  /** Bumper Crop: a mine going off takes its nearest armed neighbours with it. */
+  private chainMines(p: Plant): void {
+    const d = (q: Plant): number => Math.hypot(q.x - p.x, q.y - p.y);
+    const near = this.plants.filter((q) => q !== p && q.owner === p.owner && !q.amalgam && q.kind === 'red' && q.stage >= 2 && this.now >= q.armedAt && d(q) <= FIELD_CHAIN_R
+      // One being stood on goes off by itself, at full strength.
+      && !this.targetsOf(q.owner).some((t) => Math.hypot(t.x - q.x, t.y - q.y) <= MINE_TRIGGER + this.bodyR(t)));
+    for (const q of near.sort((a, b) => d(a) - d(b)).slice(0, FIELD_CHAIN_MAX)) {
+      q.armedAt = this.now + this.mineReload(q.owner);
+      this.blast(q.owner, q.x, q.y, MINE_R, FIELD_CHAIN_DMG, 'orange', 0.4);
     }
   }
 
@@ -659,7 +719,7 @@ export class HarvestKit implements KitModule {
         if (!hit) continue;
         this.lobs.splice(i, 1);
         this.addFx('blast', l.owner, hit.x, hit.y, { r: SOW_HIT_R, ms: 260, tone: 'purple' });
-        this.hurt(l.owner, hit, SOW_DMG, l.x0, l.y0);
+        this.hurt(l.owner, hit, this.sowDmg(l.owner), l.x0, l.y0);
         this.sfx(l.owner, 'slime-splat', hit.x, 1.2, 0.4);
         continue;
       }
@@ -668,7 +728,7 @@ export class HarvestKit implements KitModule {
       if (l.kind === 'purple') {
         const hit = this.inRadius(l.owner, l.x1, l.y1, SOW_HIT_R)[0];
         this.addFx('blast', l.owner, l.x1, l.y1, { r: SOW_HIT_R, ms: 260, tone: 'purple' });
-        if (hit) { this.hurt(l.owner, hit, SOW_DMG, l.x0, l.y0); this.sfx(l.owner, 'slime-splat', l.x1, 1.2, 0.4); }
+        if (hit) { this.hurt(l.owner, hit, this.sowDmg(l.owner), l.x0, l.y0); this.sfx(l.owner, 'slime-splat', l.x1, 1.2, 0.4); }
         else if (sim) this.plant(l.owner, 'purple', l.x1, l.y1);
       } else if (l.kind === 'red') {
         const n = this.blast(l.owner, l.x1, l.y1, MORTAR_R, MORTAR_DMG, 'orange', 0.4);
@@ -779,11 +839,12 @@ export class HarvestKit implements KitModule {
     // The scatter is seeded off the aim, so both machines online throw the same barrage (mirrored).
     const seed = Math.round(cy) * 0.37 + Math.round(d) * 0.11;
     const flip = this.online && owner === 'npc' ? -1 : 1;
-    for (let i = 0; i < MORTAR_SEEDS; i++) {
+    const seeds = this.mortarSeeds(owner);
+    for (let i = 0; i < seeds; i++) {
       const a = hrnd(seed, i) * TAU, r = Math.sqrt(hrnd(seed, i + 20)) * MORTAR_SCATTER;
       s.volley.push({ at: this.now + 220 + i * 95, tx: cx + Math.cos(a) * r * flip, ty: cy + Math.sin(a) * r, i });
     }
-    s.leanUntil = this.now + 220 + MORTAR_SEEDS * 95 + 160;
+    s.leanUntil = this.now + 220 + seeds * 95 + 160;
     this.sfx(owner, 'roar', f.x, 0.6, 0.45);
     playHarvestGroan(owner === 'player' ? 0.35 : 0.25, this.pan(f.x), 0.7);
     const av = this.avatar(owner);
@@ -870,13 +931,13 @@ export class HarvestKit implements KitModule {
   private startTorment(owner: Owner, v: Fighter, sim: boolean): void {
     const now = this.now;
     this.torments.set(v, {
-      owner, victim: v, start: now, until: now + CRACK_MS + TORMENT_MS, sim, mimic: null,
+      owner, victim: v, start: now, until: now + CRACK_MS + this.tormentMs(owner), sim, mimic: null,
       litOwner: false, sentLit: false,
     });
     playHarvestCrack(v === this.api.player ? 1 : 0.6, this.pan(v.x));
     this.sfx(owner, 'bone', v.x, 0.6, 0.7);
     if (v === this.api.player) {
-      playHarvestDrone((CRACK_MS + TORMENT_MS) / 1000, 0.4);
+      playHarvestDrone((CRACK_MS + this.tormentMs(owner)) / 1000, 0.4);
       Sfx.play('fear-breath', { volume: 0.7 });
     }
   }
@@ -964,7 +1025,7 @@ export class HarvestKit implements KitModule {
           this.addFx('ring', tm.owner, m.x, m.y, { r: 30, ms: 300, tone: 'sanguine' });
           this.sfx(tm.owner, 'hush', m.x, 1.4, 0.6);
         } else if (d < 22 + this.bodyR(v)) {
-          this.victimHurt(tm.owner, v, MIMIC_DMG, m.x, m.y);
+          this.victimHurt(tm.owner, v, this.focus(tm.owner, 'skinwalker') ? SKIN_MIMIC_DMG : MIMIC_DMG, m.x, m.y);
           this.addFx('claw', tm.owner, v.x, v.y, { ang: Math.random() * TAU, r: 40, ms: 260, tone: 'sanguine' });
           if (v === this.api.player) this.jumpscare('mimic', this.shellColor(v));
           else this.sfx(tm.owner, 'fear-scream', v.x, 0.9, 0.5);
@@ -1026,7 +1087,7 @@ export class HarvestKit implements KitModule {
       for (const t of this.targetsOf(owner)) {
         if (d.hit.has(t) || Math.hypot(t.x - f.x, t.y - f.y) > REAP_R + this.bodyR(t)) continue;
         d.hit.add(t);
-        this.hurt(owner, t, REAP_DMG, f.x, f.y);
+        this.hurt(owner, t, this.focus(owner, 'bumpercrop') ? FIELD_REAP_DMG : REAP_DMG, f.x, f.y);
         this.addFx('claw', owner, t.x, t.y, { ang: d.ang + 1.2, r: 34, ms: 240, tone: 'sanguine' });
         this.sfx(owner, 'stab', t.x, 1, 0.6);
         const av = this.avatar(owner);
@@ -1034,6 +1095,7 @@ export class HarvestKit implements KitModule {
         if (this.simulates(owner)) {
           const pol = this.pollen.get(t);
           if (pol && pol.owner === owner) this.dropSanguine(owner, t.x, t.y);
+          else if (this.focus(owner, 'skinwalker')) this.pollinate(owner, t);
           if (this.duelist(t)) {
             if (this.owns(t)) this.applyFear(owner, t, f.x, f.y);
             else if (owner === 'player') this.send(`hvx-fear:${Math.round(this.mx(f.x))}:${Math.round(f.y)}`);
@@ -1409,7 +1471,7 @@ export class HarvestKit implements KitModule {
       if (!p.amalgam) {
         if (p.kind === 'purple') drawPurplePlant(gg, p.x, p.y, p.stage, grow, t, p.seed, col, (now - p.lashAt) / 300, p.lashAng);
         else if (p.kind === 'red') {
-          const armed = p.stage >= 2 ? Phaser.Math.Clamp(1 - (p.armedAt - now) / MINE_RELOAD, 0, 1) : 1;
+          const armed = p.stage >= 2 ? Phaser.Math.Clamp(1 - (p.armedAt - now) / this.mineReload(p.owner), 0, 1) : 1;
           drawRedPlant(gg, p.x, p.y, p.stage, grow, t, p.seed, col, armed, Math.max(0, 1 - (now - p.pulseAt) / 400));
         } else drawSanguinePlant(gg, p.x, p.y, p.stage, grow, t, p.seed, col, Phaser.Math.Clamp(1 - (p.healAt - now) / SANG_HEAL_CD, 0, 1));
         // Growth pip: how close the next stage is.
@@ -1751,7 +1813,7 @@ export class HarvestKit implements KitModule {
   getBarRatio(abilityId: string, time: number): number | null {
     if (!this.isHarvest('player')) return null;
     const s = this.side('player');
-    const r = (key: string, ms: number): number => Phaser.Math.Clamp(1 - ((s.readyAt[key] ?? 0) - time) / ms, 0, 1);
+    const r = (key: string, ms: number): number => Phaser.Math.Clamp(1 - ((s.readyAt[key] ?? 0) - time) / (ms * this.cdMult('player', key)), 0, 1);
     switch (abilityId) {
       case HARVEST_ID.click: return r('sow', SOW_CD);
       case HARVEST_ID.e: return r('mortar', MORTAR_CD);
@@ -1922,6 +1984,11 @@ export class HarvestKit implements KitModule {
       if (pollinated && this.rReady('npc')) {
         if (b.dist <= RITUAL_R - 10) { const c = cast(HARVEST_ID.r); if (c) return c; }
         else { b.moveToward(tgt.x, tgt.y, RITUAL_R - 30); }
+      }
+      // Skinwalker: the knife itself carries pollen, so open with it when the Ritual can follow.
+      if (this.focus('npc', 'skinwalker') && !carries && !this.torments.has(tgt) && this.fReady('npc') && this.rReady('npc') && b.dist < SKIN_REAP_REACH) {
+        const c = cast(HARVEST_ID.f, tgt.x, tgt.y);
+        if (c) return c;
       }
       // Pollen → knife (a sanguine seed).
       if (carries && this.fReady('npc') && b.dist < REAP_DIST - 20 && (!this.rReady('npc') || !pollinated)) {

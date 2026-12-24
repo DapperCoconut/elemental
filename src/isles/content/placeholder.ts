@@ -47,11 +47,11 @@ export function placeholderCourt(o: AreaStub & {
   return {
     court: {
       id: o.id, isle: o.isle, element: o.element, name: o.name, tier: o.tier, area: o.id, color: 0x808080,
-      prince: { id: o.prince.id, name: o.prince.name, title: '', artifact: `art-${o.prince.id}` },
+      prince: { id: o.prince.id, name: o.prince.name, title: '' },
       floor: () => {}, encounters: [], quests: [],
     },
     area: stubArea({ ...o, court: o.id }),
-    gimmicks: [], boss: stubBoss(o.prince.id, o.prince.name), items: [], scripts: {}, shops: [],
+    gimmicks: [], boss: stubBoss(o.prince.id, o.prince.name),
     placeholder: true,
   };
 }
@@ -60,18 +60,18 @@ export function placeholderPort(o: AreaStub & { wanderer: string }): PortBundle 
   return {
     area: stubArea({ ...o, pois: [{ kind: 'mooring', at: { x: o.w / 2, y: o.h - 60 }, isle: o.isle }] }),
     wanderer: { id: `${o.isle}-wanderer-placeholder`, name: o.wanderer, title: '', look: { body: 0x808080, accent: 0xffffff, hat: 'none' }, byArea: {}, general: [] },
-    quests: [], items: [], scripts: {}, shops: [], bakeries: [], fish: [], fisheries: [], rods: [], floor: () => {},
+    quests: [],floor: () => {},
   };
 }
 
 export function placeholderDungeon(o: AreaStub & { monarch: { id: string; name: string } }): DungeonBundle {
   return {
     area: stubArea(o), encounters: [], gimmicks: [], boss: stubBoss(o.monarch.id, o.monarch.name),
-    floor: () => {}, items: [], scripts: {},
+    floor: () => {},
   };
 }
 
 /** A Pinnacle bench not yet built: an empty room with its two stairs. */
 export function placeholderBench(o: AreaStub): PinnacleTierBundle {
-  return { area: stubArea(o), encounters: [], gimmicks: [], floor: () => {}, items: [], scripts: {}, cutscenes: [] };
+  return { area: stubArea(o), encounters: [], gimmicks: [], floor: () => {},cutscenes: [] };
 }

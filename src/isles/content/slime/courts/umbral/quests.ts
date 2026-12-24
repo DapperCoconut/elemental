@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { DIAL } from './area';
-import { FISH_PIKE } from './items';
 import { Q_CANDLE, Q_GREY, Q_LANTERN, Q_SHADOW, Q_TITHE } from './npcs';
 
 /**
@@ -139,9 +138,9 @@ export const UMBRAL_QUESTS: QuestDef[] = [
     ],
     complete: [
       'IT\'S ON! It does what I do! Look — (he waves; a beat later, it waves) — it\'s a bit slow on the left foot.',
-      'Sable says it\'ll catch up. Here. It\'s my best thing. A moon-stone, from the mere. It\'s yours.',
+      'Sable says it\'ll catch up. Here. It\'s my best thing. A crate, from the mere. I never opened it. It\'s yours.',
     ],
-    reward: { orbs: 10, coins: 60 },
+    reward: { orbs: 10, coins: 60, crate: 'treasure-common' },
   },
 
   // ── 3. Bitter Liver — fish + deliver + duel ──────────────────────────
@@ -152,27 +151,27 @@ export const UMBRAL_QUESTS: QuestDef[] = [
     giver: 'umbral-perrin',
     offer: [
       'My Hesper\'s going grey. Fingertips first, then the knuckles. Late with the cloth, so they passed us over.',
-      'Old wives say the liver of an umbra pike slows it. Bitter as sin. The Draught House calls that contraband too.',
+      'Old wives say the liver of a pike slows it. Bitter as sin. The Draught House calls that contraband too.',
       'I can\'t hold a line steady any more, not with my hands shaking. Will you catch me one? Then take it to her.',
     ],
     accept: [
-      'Out past the shade perch. It\'ll fight. An antivenin rod, mind — blackwater eats a common line.',
+      'Out past the perch, in the deep of it. It\'ll fight. You won\'t see it coming; feel for the pull.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_PIKE, count: 1 },
-        hint: 'Catch an umbra pike in the Shadow Mere (antivenin rod)',
+        objective: { kind: 'fish', fish: 'fish-pike', count: 1 },
+        hint: 'Catch 1 Pike in the Shadow Mere',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'umbral-hesper', item: FISH_PIKE, count: 1,
+          kind: 'deliver', npc: 'umbral-hesper', item: 'fish-pike', count: 1,
           lines: [
             'A pike! Oh, he sent you. He shouldn\'t have. Give it here, I\'ll have the liver out before it stops twitching.',
             '(she eats it raw, and makes a face) Bitter. Bitter. Good. Bitter means it works, my mother said.',
             'Oh no. That\'s the Dosemaster at the gate. They count the fish that come out of the mere. Someone told.',
           ],
         },
-        hint: 'Take the umbra pike to Hesper Gloam, south of the mere',
+        hint: 'Take the Pike to Hesper Gloam, south of the mere',
       },
       {
         objective: {

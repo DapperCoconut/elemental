@@ -187,9 +187,9 @@ export const TERMINUS_QUESTS: QuestDef[] = [
     complete: [
       'He went off with frost melting down his face like tears. And the candle never once went out. Look at it.',
       'Three hours, it will burn. Tam\'s round took three hours. That is not a coincidence. He cut them to fit.',
-      'Take this. The snuffer-cap off his pole. He would want it on someone who keeps a thing lit.',
+      'Take this. Tam\'s flask, for the long rounds. A Speed Potion. Nobody ever got down a ladder quicker.',
     ],
-    reward: { orbs: 9, coins: 60, item: 'charm-terminus-snuffer-cap' },
+    reward: { orbs: 9, coins: 60, potions: ['speed:b'] },
   },
 
   // ── 4. The Chewed Cable ───────────────────────────────────────────
@@ -199,27 +199,27 @@ export const TERMINUS_QUESTS: QuestDef[] = [
     offer: [
       'The great cable faults out past the Breakers. Every week. And every week the Grid docks my crew for it.',
       '"Current spilled," says the Purser. A week\'s Draw per fault. Hobb was earthed for the last splice.',
-      'But it is not our splices. It is cable eels. They nest in the armour and chew to the copper. Prove it.',
+      'But it is not our splices. It is eels. They nest in the armour and chew to the copper. Prove it.',
     ],
     accept: [
       'They come to the surface near the cable\'s landfall, by the jetty. Two will do. Bring them to the gangway.',
-      'Mind your hands. A cable eel gives you a jolt through the line. Through the rod. Through your teeth.',
+      'Mind your hands. An eel off a cable gives you a jolt through the line. Through the rod. Through your teeth.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: 'fish-cable-eel', count: 2 },
-        hint: 'Catch 2 Cable Eels (they feed near the great cable\'s landfall, by the jetty)',
+        objective: { kind: 'fish', fish: 'fish-eel', count: 2 },
+        hint: 'Catch 2 Eels off the jetty, by the great cable\'s landfall',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'terminus-captain', item: 'fish-cable-eel', count: 2,
+          kind: 'deliver', npc: 'terminus-captain', item: 'fish-eel', count: 2,
           lines: [
             'Open this one up — there. See? Copper in its gut. Strands of it. And this one: armour wire, bitten.',
             'Eels. Not splices. Forty weeks of docked pay and Hobb on a treadmill, for an EEL.',
             'And who should come down the gangway with his ledger but Purser Gilt. He smells a refund. Hates them.',
           ],
         },
-        hint: 'Bring 2 Cable Eels to Captain Splice at the Long Patience\'s gangway',
+        hint: 'Bring 2 Eels to Captain Splice at the Long Patience\'s gangway',
       },
       {
         objective: {
@@ -243,9 +243,9 @@ export const TERMINUS_QUESTS: QuestDef[] = [
     complete: [
       'He wrote "eel" in his own ledger, in his own hand! And signed for Hobb\'s release. I have it here. Look.',
       'Forty weeks of pay, back to the crew. We will put it in a jar and drink it on the Breakers.',
-      'And yours. A cable crew pays its debts. Even to a fisher off the Outer Sea.',
+      'And yours, and a crate we grappled up off the eleventh rod. A cable crew pays its debts.',
     ],
-    reward: { orbs: 9, coins: 110 },
+    reward: { orbs: 9, coins: 110, crate: 'treasure-common' },
   },
 
   // ── 5. The Last Bell ──────────────────────────────────────────────

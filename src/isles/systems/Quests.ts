@@ -1,5 +1,8 @@
 import * as Save from '../IslesSave';
-import { allQuests, getQuest, getIsleItem, getFish, getEncounter } from '../IslesRegistry';
+import { allQuests, getQuest, getFish, getEncounter } from '../IslesRegistry';
+import { bottleName } from '../../potions/PotionDefs';
+import { CRATES } from '../../potions/Crates';
+import { earned, giveCrate, givePotion, takePotion } from '../../potions/PotionSave';
 import type { EncounterDef, QuestDef, QuestObjective } from '../IslesTypes';
 
 /**
@@ -8,14 +11,14 @@ import type { EncounterDef, QuestDef, QuestObjective } from '../IslesTypes';
  * itself a talk/deliver to the giver, which pays out on the spot.
  *
  * Events come in from the world (talk, deliver, visit, collect, fish) and the results screen
- * (defeat, duel, prince) and the bakery (cook). `notify` returns lines for the caller to toast.
+ * (defeat, duel, prince) and the angler (brew). `notify` returns lines for the caller to toast.
  */
 
 export type QuestEvent =
   | { kind: 'defeat'; encounter: string }
   | { kind: 'prince'; prince: string }
   | { kind: 'fish'; fish: string }
-  | { kind: 'cook'; recipe: string }
+  | { kind: 'brew'; potion: string }
   | { kind: 'visit'; area: string; x: number; y: number }
   | { kind: 'collect'; quest: string; spot: number };
 
@@ -38,7 +41,34 @@ export function isReady(q: QuestDef): boolean {
 export function objective(q: QuestDef): QuestObjective | null {
   const s = state(q.id);
   if (!s || s.done || s.stage >= q.stages.length) return null;
-  return q.stages[s.stage].objective;
+  const o = q.stages[s.stage].objective;
+  // Vile Potions: the counted tasks ask for half as much again, each.
+  return s.vile && (o.kind === 'fish' || (o.kind === 'deliver' && !o.item.startsWith('potion-'))) ? { ...o, count: Math.ceil(o.count * (1 + 0.5 * s.vile)) } : o;
+}
+
+// ── Potions poured on a quest ──────────────────────────────────────────
+
+export const VILE_MAX = 3;
+/** Why this quest cannot take a Vile or a Swift-Skip Potion, or null. */
+export function pourBlocker(id: string, potion: 'vile' | 'swift'): string | null {
+  const q = getQuest(id), s = state(id);
+  if (!q || !s || s.done) return 'Only a quest you are on.';
+  if (potion === 'vile') return (s.vile ?? 0) >= VILE_MAX ? 'It cannot take any more.' : isReady(q) ? 'It is already done.' : null;
+  if (s.skipped) return 'One Swift-Skip a quest.';
+  return objective(q)?.kind === 'fish' ? null : 'It only works on a task that is counted.';
+}
+/** Pour one. Returns what to say, or null. */
+export function pour(id: string, key: string): string | null {
+  const potion = key.startsWith('vile') ? 'vile' : 'swift', x = key.endsWith(':x');
+  if (pourBlocker(id, potion) || !takePotion(key)) return null;
+  const q = getQuest(id)!, s = state(id)!;
+  if (potion === 'vile') { s.vile = Math.min(VILE_MAX, (s.vile ?? 0) + (x ? 2 : 1)); Save.persist(); return `${q.name} asks for more, and pays more.`; }
+  const o = objective(q);
+  if (o?.kind !== 'fish') return null;
+  s.skipped = true;
+  s.n = Math.min(o.count, (s.n ?? 0) + Math.max(1, Math.round(o.count * (x ? 0.4 : 0.2))));
+  Save.persist();
+  return s.n >= o.count ? advance(q) : `${q.name}: ${s.n}/${o.count}`;
 }
 
 export function accept(id: string): void {
@@ -70,15 +100,13 @@ export function complete(q: QuestDef): string[] {
   const st = s.quests[q.id];
   if (!st || st.done) return [];
   st.done = true;
-  const out = [`✅ ${q.name} complete`, `+${q.reward.orbs} 🔮`];
-  Save.addOrbs(q.reward.orbs);
-  if (q.reward.coins) { Save.addCoins(q.reward.coins); out.push(`+${q.reward.coins} 🪙`); }
-  if (q.reward.item) {
-    const n = q.reward.itemCount ?? 1;
-    Save.give(q.reward.item, n);
-    const it = getIsleItem(q.reward.item);
-    out.push(`${it?.emoji ?? '🎁'} ${it?.name ?? q.reward.item}${n > 1 ? ` ×${n}` : ''}`);
-  }
+  // Each Vile Potion pays half as much again.
+  const k = 1 + 0.5 * (st.vile ?? 0), r = q.reward, orbs = earned(Math.round(r.orbs * k), true), coins = earned(Math.round((r.coins ?? 0) * k), true);
+  const out = [`✅ ${q.name} complete`, `+${orbs} 🔮`];
+  Save.addOrbs(orbs);
+  if (coins) { Save.addCoins(coins); out.push(`+${coins} 🪙`); }
+  for (const p of r.potions ?? []) { givePotion(p); out.push(bottleName(p)); }
+  if (r.crate) { const n = 1 + Math.floor((k - 1) + 0.01); giveCrate(r.crate, n); out.push(`${CRATES[r.crate].name}${n > 1 ? ` ×${n}` : ''}`); }
   Save.persist();
   return out;
 }
@@ -107,11 +135,11 @@ export function talkObjectiveFor(npcId: string): { q: QuestDef; o: QuestObjectiv
         },
       };
     }
-    if (o.kind === 'deliver' && o.npc === npcId && Save.count(o.item) >= o.count) {
+    if (o.kind === 'deliver' && o.npc === npcId && Save.holding(o.item) >= o.count) {
       return {
         q, o,
         run: () => {
-          Save.take(o.item, o.count);
+          Save.handOver(o.item, o.count);
           const out = [advance(q)];
           if (closesAtGiver(q, o) && isReady(q)) return complete(q);
           return out;
@@ -136,15 +164,15 @@ export function notify(ev: QuestEvent): string[] {
       case 'prince':
         if (o.kind === 'prince' && o.prince === ev.prince) out.push(advance(q));
         break;
-      case 'cook':
-        if (o.kind === 'cook' && o.recipe === ev.recipe) out.push(advance(q));
+      case 'brew':
+        if (o.kind === 'brew' && o.potion === ev.potion) out.push(advance(q));
         break;
       case 'fish':
         if (o.kind === 'fish' && o.fish === ev.fish) {
           st.n = (st.n ?? 0) + 1;
           Save.persist();
           if (st.n >= o.count) out.push(advance(q));
-          else out.push(`📜 ${q.name}: ${st.n}/${o.count} ${getFish(o.fish) ? (getIsleItem(o.fish)?.name ?? o.fish) : o.fish}`);
+          else out.push(`📜 ${q.name}: ${st.n}/${o.count} ${getFish(o.fish)?.name ?? o.fish}`);
         }
         break;
       case 'visit':
@@ -184,7 +212,8 @@ export function duelsIn(area: string): EncounterDef[] {
   const out: EncounterDef[] = [];
   for (const q of allQuests()) {
     const o = objective(q);
-    if (o?.kind === 'duel' && o.area === area) out.push(getEncounter(o.foe.id) ?? o.foe);
+    if (o?.kind !== 'duel' || o.area !== area) continue;
+    out.push(getEncounter(o.foe.id) ?? o.foe);
   }
   return out;
 }
@@ -201,9 +230,9 @@ export function visitsIn(area: string): { x: number; y: number; r: number; label
 }
 
 /** Tracker rows: active quests, current hint and progress. Current area's first. */
-export function tracker(area: string): { name: string; hint: string; here: boolean; ready: boolean }[] {
+export function tracker(area: string): { id: string; name: string; hint: string; here: boolean; ready: boolean; vile: number }[] {
   if (!Save.hasActive()) return [];
-  const rows: { name: string; hint: string; here: boolean; ready: boolean }[] = [];
+  const rows: ReturnType<typeof tracker> = [];
   for (const q of allQuests()) {
     const st = state(q.id);
     if (!st || st.done) continue;
@@ -212,11 +241,14 @@ export function tracker(area: string): { name: string; hint: string; here: boole
     const o = objective(q);
     if (o?.kind === 'fish') hint += ` (${st.n ?? 0}/${o.count})`;
     if (o?.kind === 'collect') hint += ` (${st.took?.length ?? 0}/${o.spots.length})`;
-    if (o?.kind === 'deliver') hint += ` (${Math.min(Save.count(o.item), o.count)}/${o.count})`;
-    rows.push({ name: q.name, hint, here: q.area === area, ready });
+    if (o?.kind === 'deliver') hint += ` (${Math.min(Save.holding(o.item), o.count)}/${o.count})`;
+    rows.push({ id: q.id, name: q.name, hint, here: q.area === area, ready, vile: st.vile ?? 0 });
   }
   rows.sort((a, b) => Number(b.here) - Number(a.here));
   return rows;
 }
 
 export { getQuest };
+
+/** How much tougher Vile Potions have made the quest a duel belongs to. */
+export const vileOf = (quest: string | undefined): number => (quest ? state(quest)?.vile ?? 0 : 0);

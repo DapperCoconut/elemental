@@ -114,6 +114,21 @@ const BEAST_JITTER = 0.6;
 const BEAST_CATCH_R = 30;
 const BEAST_LIFE_MS = 10000;
 
+// Focuses
+/** Sleepwalker: the claw keeps them under. */
+const SLEEPWALKER_SPEED = 1.6;
+const SLEEPWALKER_CLAW_DROWSY = 4;
+const SLEEPWALKER_ROUND = 3;
+/** Insomniac: guns first, sleep hardly ever. */
+const INSOMNIAC_MAG = 45;
+const INSOMNIAC_RELOAD_MS = 3000;
+const INSOMNIAC_KICK = 0.5;
+const INSOMNIAC_DROWSY = 0.5;
+/** Night Terror: the nightmare comes early, stays late, and walks in the waking world too. */
+const TERROR_MS = 5000;
+const TERROR_MIN_DROWSY = 30;
+const TERROR_BURN = 1.6;
+const TERROR_ROUND = 3;
 // ── Shop upgrades ────────────────────────────────────────────────────────────
 
 // Click+ — Amnesia
@@ -244,12 +259,14 @@ interface Guns {
   recoilX: number;
   recoilY: number;
   lastShotAt: number;
+  /** The opening magazine is loaded on the first frame, once this side's focus is known. */
+  loaded: boolean;
 }
 
 function makeGuns(): Guns {
   return {
     mag: SANDMEN_MAG, reloadUntil: 0, pistolMag: PISTOL_MAG, pistolReloadUntil: 0,
-    nextShotAt: 0, side: 0, recoilX: 0, recoilY: 0, lastShotAt: -1e9,
+    nextShotAt: 0, side: 0, recoilX: 0, recoilY: 0, lastShotAt: -1e9, loaded: false,
   };
 }
 
@@ -382,6 +399,8 @@ export interface DreamNpcInfo {
   shouldSurface: boolean;
   /** The target has the 50 drowsiness Nightmare needs. */
   nightmareReady: boolean;
+  /** Night Terror: worth casting whenever it is ready, not kept as a finisher. */
+  nightmareOpens: boolean;
   /** At 10 or less, so the pillow pays its bigger dose. */
   pillowFresh: boolean;
   /** A leech of the bot's is out (stuck or lying about). */
@@ -397,6 +416,8 @@ export interface DreamNpcInfo {
 // ── Arena API ────────────────────────────────────────────────────────────────
 
 export interface DreamArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -550,6 +571,23 @@ export class DreamKit {
   private backrooms(owner: Owner): boolean { return this.api.skinId(owner) === 'anomaly'; }
 
   /** This side is a Dream and owns the upgrade for `slot`. */
+  private focus(owner: Owner, name: 'sleepwalker' | 'insomniac' | 'nightterror'): boolean {
+    return this.api.hasFocus(owner, `dream-${name}`);
+  }
+  private focused(owner: Owner): boolean {
+    return this.focus(owner, 'sleepwalker') || this.focus(owner, 'insomniac') || this.focus(owner, 'nightterror');
+  }
+  private magSize(owner: Owner): number { return this.focus(owner, 'insomniac') ? INSOMNIAC_MAG : SANDMEN_MAG; }
+  private reloadMs(owner: Owner): number { return this.focus(owner, 'insomniac') ? INSOMNIAC_RELOAD_MS : SANDMEN_RELOAD_MS; }
+  private roundDamage(owner: Owner): number {
+    return this.focus(owner, 'sleepwalker') ? SLEEPWALKER_ROUND : this.focus(owner, 'nightterror') ? TERROR_ROUND : SANDMEN_DAMAGE;
+  }
+  /** How much of its usual drowsiness a pillow or a dagger puts in. */
+  private dose(owner: Owner): number { return this.focus(owner, 'insomniac') ? INSOMNIAC_DROWSY : 1; }
+  private nightmareMs(owner: Owner): number { return this.focus(owner, 'nightterror') ? TERROR_MS : NIGHTMARE_MS; }
+  private nightmareNeeds(owner: Owner): number { return this.focus(owner, 'nightterror') ? TERROR_MIN_DROWSY : NIGHTMARE_MIN_DROWSY; }
+  private dreamSpeed(owner: Owner): number { return this.focus(owner, 'sleepwalker') ? SLEEPWALKER_SPEED : DREAM_SPEED_MULT; }
+
   private up(owner: Owner, slot: string): boolean {
     return this.isDream(owner) && this.api.hasUpgrade(owner, slot);
   }
@@ -602,12 +640,13 @@ export class DreamKit {
     return n;
   }
 
-  /** How much faster than usual this body is burning its sleep — Lucid Dream's price. */
+  /** How much faster than usual this body is burning its sleep — Lucid Dream's price, and Night Terror's. */
   private burnMult(f: Fighter): number {
+    const base = this.focus(this.rec(f).by, 'nightterror') ? TERROR_BURN : 1;
     for (const owner of ['player', 'npc'] as Owner[]) {
-      if (this.realms[owner]?.victim === f) return 1 + LUCID_WAKE_PER * DreamKit.bits(this.lucidMask(owner));
+      if (this.realms[owner]?.victim === f) return base * (1 + LUCID_WAKE_PER * DreamKit.bits(this.lucidMask(owner)));
     }
-    return 1;
+    return base;
   }
 
   private rec(f: Fighter): SleepRec {
@@ -802,7 +841,7 @@ export class DreamKit {
     if (box !== 'f' && Phaser.Input.Keyboard.JustDown(this.api.fKey)) p.castAbility('dream-sleep-tight', ctx);
     if (box !== 'q' && Phaser.Input.Keyboard.JustDown(this.api.qKey)) {
       if (this.nightmareTarget('player')) p.castAbility('dream-nightmare', ctx);
-      else if (p.getCooldownRatio('dream-nightmare') >= 1) this.deny(`👁️ NEEDS ${NIGHTMARE_MIN_DROWSY}% DROWSY`);
+      else if (p.getCooldownRatio('dream-nightmare') >= 1) this.deny(`👁️ NEEDS ${this.nightmareNeeds('player')}% DROWSY`);
     }
   }
 
@@ -909,7 +948,7 @@ export class DreamKit {
     const ex = mz.x + Math.cos(ang) * reach, ey = mz.y + Math.sin(ang) * reach;
     const hit = this.rayHit(owner, mz.x, mz.y, ex, ey);
     if (hit.t) {
-      this.strike(hit.t, SANDMEN_DAMAGE, owner);
+      this.strike(hit.t, this.roundDamage(owner), owner);
       this.syncDamage(hit.t);
     }
     this.fx(owner).sandShot(mz.x, mz.y, hit.x, hit.y, !!hit.t);
@@ -918,11 +957,11 @@ export class DreamKit {
     g.side = side === 0 ? 1 : 0;
     g.nextShotAt = this.now + SANDMEN_GAP_MS * f.dreamCooldownMult;
     g.lastShotAt = this.now;
-    this.kickRecoil(owner, SANDMEN_KICK, SANDMEN_KICK_MAX, 0.95);
+    this.kickRecoil(owner, SANDMEN_KICK * (this.focus(owner, 'insomniac') ? INSOMNIAC_KICK : 1), SANDMEN_KICK_MAX, 0.95);
     g.mag--;
     if (g.mag <= 0) {
-      g.reloadUntil = this.now + SANDMEN_RELOAD_MS;
-      g.mag = SANDMEN_MAG;
+      g.reloadUntil = this.now + this.reloadMs(owner);
+      g.mag = this.magSize(owner);
       this.noteReload(owner);
       Sfx.playAt('reload', f.x, { rate: 0.8, volume: 0.6 });
       if (owner === 'player') this.announce(f.x, f.y - 46, '⌛ RELOADING', '#f0d48a', 10);
@@ -1138,11 +1177,11 @@ export class DreamKit {
       this.fx(owner).feathers(t.x, t.y, 9, ang);
       if (t.dreamAsleep) {
         // A sleeper gets tucked in, not hit: no damage, so nothing wakes them.
-        this.addDrowsy(t, PILLOW_DROWSY, owner);
+        this.addDrowsy(t, PILLOW_DROWSY * this.dose(owner), owner);
       } else {
         const fresh = t.dreamDrowsy <= PILLOW_FRESH_AT;
         this.strike(t, PILLOW_DAMAGE, owner);
-        this.addDrowsy(t, fresh ? PILLOW_FRESH_DROWSY : PILLOW_DROWSY, owner);
+        this.addDrowsy(t, (fresh ? PILLOW_FRESH_DROWSY : PILLOW_DROWSY) * this.dose(owner), owner);
         if (fresh) this.announce(t.x, t.y - 46, '🥱 YAWN', '#bfd0ff', 10);
       }
       // R+ Unending Comfort: a few feathers stay behind in them.
@@ -1156,6 +1195,10 @@ export class DreamKit {
     Sfx.playAt('claw', f.x, { rate: 0.9, volume: 0.8 });
     for (const t of this.inArc(owner, f, ang, CLAW_REACH, CLAW_HALF_ARC)) {
       this.strike(t, CLAW_DAMAGE, owner);
+      // Sleepwalker: added by hand, since `addDrowsy` leaves a dreaming body alone.
+      if (this.focus(owner, 'sleepwalker') && t === this.realms[owner]?.victim) {
+        t.dreamDrowsy = Math.min(DROWSY_MAX, t.dreamDrowsy + SLEEPWALKER_CLAW_DROWSY);
+      }
       this.syncDamage(t);
       t.dreamClawedUntil = Math.max(t.dreamClawedUntil, this.now + CLAW_SLOW_MS);
       this.api.spawnHitFlash(t.x, t.y, DRM.claw);
@@ -1238,7 +1281,7 @@ export class DreamKit {
     const sleepy = Phaser.Math.Clamp(t.dreamDrowsy / DROWSY_MAX, 0, 1);
     // A sleeper is not stabbed — only sung to.
     if (!t.dreamAsleep) this.strike(t, DAGGER_DAMAGE, d.owner);
-    this.addDrowsy(t, DAGGER_DROWSY + DAGGER_DROWSY_BONUS * sleepy, d.owner);
+    this.addDrowsy(t, (DAGGER_DROWSY + DAGGER_DROWSY_BONUS * sleepy) * this.dose(d.owner), d.owner);
     this.fx(d.owner).stardust(t.x, t.y, 6, 20, 520, 8);
     this.api.spawnHitFlash(t.x, t.y, DRM.blade);
     // F+ Sleeping Pills: the dagger stays in, and keeps dosing them while it does.
@@ -1331,13 +1374,13 @@ export class DreamKit {
   /** Who a Nightmare from this side would land on. Side-effect free. */
   private nightmareTarget(owner: Owner): Fighter | null {
     const realm = this.realms[owner];
-    if (realm) return this.alive(realm.victim) && realm.victim.dreamDrowsy >= NIGHTMARE_MIN_DROWSY ? realm.victim : null;
+    if (realm) return this.alive(realm.victim) && realm.victim.dreamDrowsy >= this.nightmareNeeds(owner) ? realm.victim : null;
     const f = this.fighter(owner);
     if (!this.alive(f)) return null;
     let best: Fighter | null = null;
     let bestD = NIGHTMARE_RANGE;
     for (const t of this.targetsOf(owner)) {
-      if (t.dreamDrowsy < NIGHTMARE_MIN_DROWSY) continue;
+      if (t.dreamDrowsy < this.nightmareNeeds(owner)) continue;
       const d = Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y);
       if (d <= bestD) { bestD = d; best = t; }
     }
@@ -1355,7 +1398,7 @@ export class DreamKit {
     this.applyNightmare(t, owner);
     t.dreamDrowsy = Math.max(0, t.dreamDrowsy - NIGHTMARE_DROWSY_COST);
     if (t.dreamAsleep && t.dreamDrowsy <= 0) this.wake(t, 'natural');
-    if (realm) {
+    if (realm || this.focus(owner, 'nightterror')) {
       const a = Math.atan2(t.y - f.y, t.x - f.x);
       const bx = f.x + Math.cos(a) * 30, by = f.y + Math.sin(a) * 30;
       this.beasts.push({
@@ -1368,7 +1411,7 @@ export class DreamKit {
 
   private applyNightmare(t: Fighter, owner: Owner): void {
     const r = this.rec(t);
-    t.dreamNightmareUntil = this.now + NIGHTMARE_MS * t.statusDurMult;
+    t.dreamNightmareUntil = this.now + this.nightmareMs(owner) * t.statusDurMult;
     r.nightmareBy = owner;
     r.nightmareAccum = 0;
     // Q+ Sleep Paralysis: for a while after, nothing lets their drowsiness go down.
@@ -1385,7 +1428,7 @@ export class DreamKit {
     for (let i = this.beasts.length - 1; i >= 0; i--) {
       const b = this.beasts[i];
       const v = b.victim;
-      if (!this.alive(v) || this.now >= b.until || !this.realms[b.owner]) {
+      if (!this.alive(v) || this.now >= b.until || (!this.realms[b.owner] && !this.focus(b.owner, 'nightterror'))) {
         this.fx(b.owner).stardust(b.x, b.y, 6, 26, 600, 7);
         this.beasts.splice(i, 1);
         continue;
@@ -1434,8 +1477,8 @@ export class DreamKit {
       g.pistolReloadUntil = this.now + PISTOL_RELOAD_MS * f.dreamCooldownMult;
     } else {
       rounds = g.mag;
-      g.mag = SANDMEN_MAG;
-      g.reloadUntil = this.now + SANDMEN_RELOAD_MS;
+      g.mag = this.magSize(owner);
+      g.reloadUntil = this.now + this.reloadMs(owner);
       if (owner === 'player') this.announce(f.x, f.y - 46, '⌛ RELOADING', '#f0d48a', 10);
     }
     this.noteReload(owner);
@@ -1983,6 +2026,8 @@ export class DreamKit {
 
     // Dreams end when either of the two in them does.
     for (const owner of ['player', 'npc'] as Owner[]) {
+      const g = this.guns[owner];
+      if (!g.loaded && this.isDream(owner)) { g.loaded = true; g.mag = this.magSize(owner); }
       const realm = this.realms[owner];
       if (!realm) continue;
       const f = this.fighter(owner);
@@ -2148,7 +2193,7 @@ export class DreamKit {
     for (const c of this.clips) {
       const u = Phaser.Math.Clamp((this.now - c.t0) / c.dur, 0, 1);
       const x = c.sx + (c.tx - c.sx) * u, y = c.sy + (c.ty - c.sy) * u - Math.sin(u * Math.PI) * 26;
-      const fill = c.dream ? c.rounds / PISTOL_MAG : c.rounds / SANDMEN_MAG;
+      const fill = c.dream ? c.rounds / PISTOL_MAG : c.rounds / this.magSize(c.owner);
       ammoClip(g, this.col(c.owner), x, y, u * c.spin, fill, 1, c.dream);
     }
     for (const p of this.pellets) {
@@ -2191,7 +2236,9 @@ export class DreamKit {
         musicBox(g, tint, m.x, m.y, t, 1, t * 3, fade, 1);
       }
     }
-    for (const o of this.orbs) dreamOrb(g, this.col(o.owner), o.x, o.y, o.bad, t, 1, 5);
+    // Green and red are two different dreams, so a focus leaves them their own colours.
+    const plain: DreamColorFn = (c) => c;
+    for (const o of this.orbs) dreamOrb(g, this.focused(o.owner) ? plain : this.col(o.owner), o.x, o.y, o.bad, t, 1, 5);
     for (const d of this.daggers) {
       const a = Math.atan2(d.vy, d.vx);
       g.lineStyle(2, this.col(d.owner)(DRM.pale), 0.35);
@@ -2254,7 +2301,7 @@ export class DreamKit {
     if (!this.alive(p) || p.dreamNightmareUntil <= this.now) return;
     const cam = this.api.scene.cameras.main;
     const left = p.dreamNightmareUntil - this.now;
-    const fadeIn = Phaser.Math.Clamp((NIGHTMARE_MS * p.statusDurMult - left) / 200, 0, 1);
+    const fadeIn = Phaser.Math.Clamp((this.nightmareMs(this.rec(p).nightmareBy) * p.statusDurMult - left) / 200, 0, 1);
     const fadeOut = Phaser.Math.Clamp(left / 300, 0, 1);
     const by = this.rec(p).nightmareBy;
     nightmareDarkness(g, this.col(by), p.x - cam.scrollX, p.y - cam.scrollY, NIGHTMARE_SIGHT,
@@ -2302,7 +2349,7 @@ export class DreamKit {
     const reloading = dreaming ? this.now < gun.pistolReloadUntil : this.now < gun.reloadUntil;
     if (reloading) {
       const until = dreaming ? gun.pistolReloadUntil : gun.reloadUntil;
-      const total = dreaming ? PISTOL_RELOAD_MS * this.api.player.dreamCooldownMult : SANDMEN_RELOAD_MS;
+      const total = dreaming ? PISTOL_RELOAD_MS * this.api.player.dreamCooldownMult : this.reloadMs('player');
       const k = 1 - Phaser.Math.Clamp((until - this.now) / total, 0, 1);
       g.lineStyle(3, c(DRM.sandDeep), 0.9);
       g.beginPath();
@@ -2310,7 +2357,7 @@ export class DreamKit {
       g.strokePath();
     } else {
       const n = dreaming ? gun.pistolMag : gun.mag;
-      const max = dreaming ? PISTOL_MAG : SANDMEN_MAG;
+      const max = dreaming ? PISTOL_MAG : this.magSize('player');
       const R = r + 12;
       for (let i = 0; i < max; i++) {
         const a = -Math.PI / 2 + (i / max) * Math.PI * 2;
@@ -2355,13 +2402,13 @@ export class DreamKit {
     const realm = this.realms.player;
     this.api.setStatusIndicator('dream-dreamwalking', playerIs && realm ? {
       name: 'Dreamwalking', emoji: '💭', color: DRM.purple,
-      description: `Inside their dream: ${Math.round((DREAM_SPEED_MULT - 1) * 100)}% faster, cooldowns ${Math.round((1 - DREAM_COOLDOWN_MULT) * 100)}% shorter, and every key but E is its dream version. Nothing you do in here wakes their body. It ends when their drowsiness runs out — or when you press E.`,
-      count: Math.ceil(Math.max(0, realm.victim.dreamDrowsy / SLEEP_BURN_PER_SEC)), suffix: 's', priority: 112,
+      description: `Inside their dream: ${Math.round((this.dreamSpeed('player') - 1) * 100)}% faster, cooldowns ${Math.round((1 - DREAM_COOLDOWN_MULT) * 100)}% shorter, and every key but E is its dream version. Nothing you do in here wakes their body. It ends when their drowsiness runs out — or when you press E.`,
+      count: Math.ceil(Math.max(0, realm.victim.dreamDrowsy / (SLEEP_BURN_PER_SEC * this.burnMult(realm.victim)))), suffix: 's', priority: 112,
     } : null);
     const gun = this.guns.player;
     this.api.setStatusIndicator('dream-reload', playerIs && !realm && this.now < gun.reloadUntil ? {
       name: 'Reloading', emoji: '⌛', color: DRM.sandDeep,
-      description: `Both Sandmen are being refilled — ${SANDMEN_MAG} rounds, ${SANDMEN_RELOAD_MS / 1000} seconds.`,
+      description: `Both Sandmen are being refilled — ${this.magSize('player')} rounds, ${this.reloadMs('player') / 1000} seconds.`,
       until: gun.reloadUntil, priority: 111,
     } : null);
 
@@ -2412,7 +2459,7 @@ export class DreamKit {
     const f = this.fighter(owner);
     if (!f) return 1;
     let mult = 1;
-    if (this.realms[owner]) mult *= DREAM_SPEED_MULT;
+    if (this.realms[owner]) mult *= this.dreamSpeed(owner);
     if (this.lucidMask(owner) & LUCID_BUFF) mult *= LUCID_BUFF_SPEED;
     // Online the slow on our own body already arrives as the opponent's speed relay.
     const relayed = owner === 'player' && this.api.isOnline;
@@ -2459,6 +2506,7 @@ export class DreamKit {
       delveReady: !!this.delveCandidate('npc'),
       shouldSurface: !!realm && drowsy < 22,
       nightmareReady: !!this.nightmareTarget('npc'),
+      nightmareOpens: this.focus('npc', 'nightterror'),
       pillowFresh: !realm && drowsy <= PILLOW_FRESH_AT,
       leechOut: this.leeches.some((l) => l.owner === 'npc'),
       featherShots: !realm && !!t && !t.dreamAsleep && this.up('npc', 'r') && this.live(this.marks.get(t)?.feathers ?? []) > 0,
@@ -2506,8 +2554,8 @@ export class DreamKit {
         if (this.now < g.pistolReloadUntil) return 1 - (g.pistolReloadUntil - this.now) / (PISTOL_RELOAD_MS * this.api.player.dreamCooldownMult);
         return g.pistolMag / PISTOL_MAG;
       }
-      if (this.now < g.reloadUntil) return 1 - (g.reloadUntil - this.now) / SANDMEN_RELOAD_MS;
-      return g.mag / SANDMEN_MAG;
+      if (this.now < g.reloadUntil) return 1 - (g.reloadUntil - this.now) / this.reloadMs('player');
+      return g.mag / this.magSize('player');
     }
     return this.api.player.getCooldownRatio(abilityId);
   }

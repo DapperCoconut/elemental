@@ -105,6 +105,24 @@ const BUILDER_LOADED_MS = 10000;
 const BUILDER_OWN_PELLETS = 6;
 const BUILDER_OWN_DMG = 6;
 
+// Focuses
+/** Homecoming: the slug learns its way home, and hits harder each time it gets there. */
+const HOMECOMING_PER_CATCH = 2;
+const HOMECOMING_CATCHES = 5;
+const HOMECOMING_SPEED = 1.25;
+const HOMECOMING_RELOAD_MS = 3500;
+const HOMECOMING_GUNS = 0.65;
+/** Arms Dealer: guns come in pairs. */
+const DEALER_ARSENAL = 6;
+const DEALER_SLUG = 0.6;
+const DEALER_SHRAPNEL = 0.5;
+/** Scrapyard: shrapnel is a minefield first and ammunition second. */
+const SCRAP_REST_MS = 16000;
+const SCRAP_STEP_DMG = 4;
+const SCRAP_RECALL_DMG = 5;
+const SCRAP_ARSENAL = 2;
+const SCRAP_MAX = 60;
+
 /** A projectile swallowed by Bullet Builder: everything needed to fire it back out as itself. */
 interface Swallowed {
   key: string;
@@ -131,6 +149,8 @@ interface Slug {
   backAt: number;
   hit: Set<Fighter>;
   trail: { x: number; y: number }[];
+  /** It has hit somebody this trip. */
+  landed: boolean;
 }
 
 type ShardPhase = 'burst' | 'rest' | 'toUser' | 'past' | 'toAim' | 'loose';
@@ -154,6 +174,8 @@ interface Side {
   slug: Slug | null;
   /** > 0: a new slug is forming until this time. */
   reloadUntil: number;
+  /** Homecoming: trips home since the slug was last lost. */
+  catches: number;
   arsenal: Held[];
   selected: number;
   shards: Shard[];
@@ -171,7 +193,7 @@ interface Side {
 }
 
 const makeSide = (): Side => ({
-  slug: null, reloadUntil: 0, arsenal: [], selected: 0, shards: [], thrown: [], queued: [], tracers: [], blasts: [],
+  slug: null, reloadUntil: 0, catches: 0, arsenal: [], selected: 0, shards: [], thrown: [], queued: [], tracers: [], blasts: [],
   intakeUntil: 0, captured: [], loadedUntil: 0, builderFlashAt: 0, flashAt: 0,
 });
 
@@ -239,6 +261,19 @@ export class LeadKit implements KitModule {
   private avatar(owner: Owner): BaseAvatar | null { return owner === 'player' ? this.playerAvatar : this.npcAvatar; }
   private alive(f: Fighter | null | undefined): boolean { return !!f && f.active && f.hp > 0; }
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
+
+  private focus(owner: Owner, name: 'homecoming' | 'armsdealer' | 'scrapyard'): boolean {
+    return this.api.hasFocus(owner, `lead-${name}`);
+  }
+  private arsenalMax(owner: Owner): number {
+    return this.focus(owner, 'armsdealer') ? DEALER_ARSENAL : this.focus(owner, 'scrapyard') ? SCRAP_ARSENAL : ARSENAL_MAX;
+  }
+  private reloadMs(owner: Owner): number { return this.focus(owner, 'homecoming') ? HOMECOMING_RELOAD_MS : RELOAD_MS; }
+  private slugSpeed(owner: Owner): number { return this.focus(owner, 'homecoming') ? HOMECOMING_SPEED : 1; }
+  private slugDmg(owner: Owner, base: number): number {
+    return base * (this.focus(owner, 'armsdealer') ? DEALER_SLUG : 1) + HOMECOMING_PER_CATCH * this.side(owner).catches;
+  }
+  private gunMult(owner: Owner): number { return this.focus(owner, 'homecoming') ? HOMECOMING_GUNS : 1; }
 
   private isLead(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === LEAD_ELEMENT_ID : this.api.npcElementId === LEAD_ELEMENT_ID;
@@ -361,8 +396,8 @@ export class LeadKit implements KitModule {
     const from = this.hoverSpot(owner);
     const ang = Math.atan2(ty - from.y, tx - from.x);
     s.slug = {
-      x: from.x, y: from.y, vx: Math.cos(ang) * SLUG_SPEED, vy: Math.sin(ang) * SLUG_SPEED,
-      phase: 'out', born: this.now, backAt: 0, hit: new Set(), trail: [],
+      x: from.x, y: from.y, vx: Math.cos(ang) * SLUG_SPEED * this.slugSpeed(owner), vy: Math.sin(ang) * SLUG_SPEED * this.slugSpeed(owner),
+      phase: 'out', born: this.now, backAt: 0, hit: new Set(), trail: [], landed: false,
     };
     s.flashAt = this.now;
     this.avatar(owner)?.play('punch', ang, 260);
@@ -412,7 +447,7 @@ export class LeadKit implements KitModule {
     if (sl.phase === 'back') {
       if (!this.alive(f)) { s.slug = null; return; }
       const k = Math.min(1, (this.now - sl.backAt) / BACK_TURN_RAMP_MS);
-      this.steer(sl, f.x, f.y, (BACK_TURN_MIN + (BACK_TURN_MAX - BACK_TURN_MIN) * k) * dt, SLUG_BACK_SPEED);
+      this.steer(sl, f.x, f.y, (BACK_TURN_MIN + (BACK_TURN_MAX - BACK_TURN_MIN) * k) * this.slugSpeed(owner) * dt, SLUG_BACK_SPEED * this.slugSpeed(owner));
     }
     sl.x += sl.vx * dt;
     sl.y += sl.vy * dt;
@@ -424,7 +459,8 @@ export class LeadKit implements KitModule {
       if (sl.hit.has(t)) continue;
       if (this.segDist(t.x, t.y, px, py, sl.x, sl.y) > this.bodyR(t) + SLUG_HIT_PAD) continue;
       sl.hit.add(t);
-      this.hurt(owner, t, sl.phase === 'out' ? SLUG_DMG : SLUG_BACK_DMG, sl.x, sl.y);
+      sl.landed = true;
+      this.hurt(owner, t, this.slugDmg(owner, sl.phase === 'out' ? SLUG_DMG : SLUG_BACK_DMG), sl.x, sl.y);
       this.sfx(owner, 'hit-medium', t.x, 1.4, 0.4);
     }
 
@@ -432,12 +468,14 @@ export class LeadKit implements KitModule {
       if (this.outOfBounds(sl.x, sl.y, 10)) {
         // Gone off the screen: form a new one.
         s.slug = null;
-        s.reloadUntil = this.now + RELOAD_MS;
+        s.catches = 0;
+        s.reloadUntil = this.now + this.reloadMs(owner);
         this.sfx(owner, 'reload', f.x, 0.8, 0.35);
       }
       return;
     }
     if (Math.hypot(f.x - sl.x, f.y - sl.y) < CATCH_R || this.now - sl.backAt > BACK_MAX_MS) {
+      if (sl.landed && this.focus(owner, 'homecoming')) s.catches = Math.min(HOMECOMING_CATCHES, s.catches + 1);
       s.slug = null;
       this.sfx(owner, 'clang', f.x, 2, 0.25);
     }
@@ -486,7 +524,7 @@ export class LeadKit implements KitModule {
     owner: Owner, gun: Held, ang: number, dmg: number, speed: number, tex: string, life = BULLET_LIFE_MS, quiet = false,
   ): void {
     const m = gunMuzzle(gun.type, gun.x, gun.y, ang, 1);
-    const p = new Projectile(this.api.scene, m.x, m.y, tex, dmg, owner === 'player');
+    const p = new Projectile(this.api.scene, m.x, m.y, tex, dmg * this.gunMult(owner), owner === 'player');
     this.api.projectiles.add(p);
     p.launch(Math.cos(ang) * speed, Math.sin(ang) * speed);
     p.setRotation(ang);
@@ -518,7 +556,7 @@ export class LeadKit implements KitModule {
     const y1 = m.y + dy * end;
     this.side(owner).tracers.push({ x0: m.x, y0: m.y, x1, y1, born: this.now });
     if (victim) {
-      this.hurt(owner, victim, RIFLE_DMG, x1, y1);
+      this.hurt(owner, victim, RIFLE_DMG * this.gunMult(owner), x1, y1);
       this.sfx(owner, 'hit-heavy', victim.x, 1.2, 0.45);
     }
     gun.flashAt = this.now;
@@ -544,7 +582,7 @@ export class LeadKit implements KitModule {
 
   // ── R: Gun Accumulation ────────────────────────────────────────────────────
 
-  canAccumulate(owner: Owner): boolean { return this.side(owner).arsenal.length < ARSENAL_MAX; }
+  canAccumulate(owner: Owner): boolean { return this.side(owner).arsenal.length < this.arsenalMax(owner); }
 
   doAccumulate(owner: Owner): void {
     const f = this.fighter(owner);
@@ -563,10 +601,11 @@ export class LeadKit implements KitModule {
 
   private addGun(owner: Owner, type: GunType): void {
     const s = this.side(owner);
-    if (s.arsenal.length >= ARSENAL_MAX) return;
+    if (s.arsenal.length >= this.arsenalMax(owner)) return;
     const f = this.fighter(owner);
     // It rises out of the gunman's coat, then drifts back to its slot.
-    s.arsenal.push({ type, x: f.x, y: f.y, ang: this.aimOf(owner), flashAt: 0, recoil: 0 });
+    const n = this.focus(owner, 'armsdealer') ? Math.min(2, this.arsenalMax(owner) - s.arsenal.length) : 1;
+    for (let i = 0; i < n; i++) s.arsenal.push({ type, x: f.x, y: f.y, ang: this.aimOf(owner), flashAt: 0, recoil: 0 });
     s.selected = s.arsenal.length - 1;
     this.sfx(owner, 'reload', f.x, 1.2, 0.45);
     this.flare(owner);
@@ -634,7 +673,7 @@ export class LeadKit implements KitModule {
     txt(W / 2, y0 - 32, 'GUN ACCUMULATION', {
       fontSize: '17px', fontFamily: FONT_DISPLAY, color: '#dce4ff', stroke: '#000000', strokeThickness: 4,
     }).setOrigin(0.5);
-    txt(W / 2, y0 - 13, `Pick a gun  ·  carried ${this.side('player').arsenal.length}/${ARSENAL_MAX}  ·  click or 1–3  ·  R picks at random`, {
+    txt(W / 2, y0 - 13, `Pick a gun  ·  carried ${this.side('player').arsenal.length}/${this.arsenalMax('player')}  ·  click or 1–3  ·  R picks at random`, {
       fontSize: '11px', fontFamily: FONT_UI, color: '#a9b3c9', stroke: '#000000', strokeThickness: 3,
     }).setOrigin(0.5);
     offers.forEach((type, i) => {
@@ -742,7 +781,7 @@ export class LeadKit implements KitModule {
     for (const t of this.targetsOf(owner)) {
       if (Math.hypot(t.x - x, t.y - y) <= blastR + this.bodyR(t) * 0.5) this.hurt(owner, t, BLAST_DMG, x, y);
     }
-    const n = LEAD_GUNS[th.type].shrapnel;
+    const n = Math.ceil(LEAD_GUNS[th.type].shrapnel * (this.focus(owner, 'armsdealer') ? DEALER_SHRAPNEL : 1));
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
       const sp = 300 + Math.random() * 200;
@@ -751,6 +790,7 @@ export class LeadKit implements KitModule {
         until: 0, hit: new Set(), spin: Math.random() * 6, travelled: 0,
       });
     }
+    if (this.focus(owner, 'scrapyard') && s.shards.length > SCRAP_MAX) s.shards.splice(0, s.shards.length - SCRAP_MAX);
     this.sfx(owner, 'explosion-medium', x, 1.1, 0.6);
     this.sfx(owner, 'clang', x, 0.7, 0.3);
     this.api.scene.cameras.main.shake(110, 0.004);
@@ -774,6 +814,8 @@ export class LeadKit implements KitModule {
     const now = this.now;
     const targets = this.targetsOf(owner);
     const aim = this.aimPoint(owner);
+    const scrap = this.focus(owner, 'scrapyard');
+    const recallDmg = scrap ? SCRAP_RECALL_DMG : SHARD_RECALL_DMG;
     for (let i = s.shards.length - 1; i >= 0; i--) {
       const sh = s.shards[i];
       const px = sh.x;
@@ -784,12 +826,13 @@ export class LeadKit implements KitModule {
           const drag = Math.exp(-3.4 * dt);
           sh.vx *= drag;
           sh.vy *= drag;
-          if (Math.hypot(sh.vx, sh.vy) < 30) { sh.phase = 'rest'; sh.vx = 0; sh.vy = 0; sh.until = now + SHARD_REST_MS; }
+          if (Math.hypot(sh.vx, sh.vy) < 30) { sh.phase = 'rest'; sh.vx = 0; sh.vy = 0; sh.until = now + (scrap ? SCRAP_REST_MS : SHARD_REST_MS); sh.hit.clear(); }
           dmg = SHARD_BURST_DMG;
           break;
         }
         case 'rest':
           if (now >= sh.until) { s.shards.splice(i, 1); continue; }
+          if (scrap) dmg = SCRAP_STEP_DMG;
           break;
         case 'toUser': {
           if (!this.alive(f)) { s.shards.splice(i, 1); continue; }
@@ -798,23 +841,23 @@ export class LeadKit implements KitModule {
           if (Math.hypot(f.x - sh.x, f.y - sh.y) < 34 || now - sh.at > 2500) {
             sh.phase = 'past'; sh.at = now; sh.travelled = 0; sh.hit.clear();
           }
-          dmg = SHARD_RECALL_DMG;
+          dmg = recallDmg;
           break;
         }
         case 'past':
           sh.travelled += Math.hypot(sh.vx, sh.vy) * dt;
           if (sh.travelled >= SHARD_PAST_DIST) { sh.phase = 'toAim'; sh.at = now; }
-          dmg = SHARD_RECALL_DMG;
+          dmg = recallDmg;
           break;
         case 'toAim': {
           this.steer(sh, aim.x, aim.y, 6.5 * dt, SHARD_RECALL_SPEED);
           if (Math.hypot(aim.x - sh.x, aim.y - sh.y) < 28 || now - sh.at > SHARD_AIM_MS) { sh.phase = 'loose'; sh.at = now; }
-          dmg = SHARD_RECALL_DMG;
+          dmg = recallDmg;
           break;
         }
         case 'loose':
           if (now - sh.at > SHARD_LOOSE_MS || this.outOfBounds(sh.x, sh.y, 20)) { s.shards.splice(i, 1); continue; }
-          dmg = SHARD_RECALL_DMG;
+          dmg = recallDmg;
           break;
       }
       sh.x += sh.vx * dt;
@@ -1143,7 +1186,13 @@ export class LeadKit implements KitModule {
         drawFlyingSlug(ag, col, s.slug.x, s.slug.y, Math.atan2(s.slug.vy, s.slug.vx), s.slug.trail, s.slug.phase === 'back');
       } else if (!(s.intakeUntil > now || s.loadedUntil > 0)) {
         const h = this.hoverSpot(owner);
-        const form = s.reloadUntil > now ? 1 - (s.reloadUntil - now) / RELOAD_MS : 1;
+        const form = s.reloadUntil > now ? 1 - (s.reloadUntil - now) / this.reloadMs(owner) : 1;
+        // Homecoming: a spark circling the slug for each trip home.
+        for (let i = 0; i < s.catches && !f.forceInvisible; i++) {
+          const a = t * 3 + (i / s.catches) * Math.PI * 2;
+          ag.fillStyle(col(LD.magicLit), 0.9 * f.alpha);
+          ag.fillCircle(h.x + Math.cos(a) * 11, h.y + Math.sin(a) * 7, 2);
+        }
         drawHoverSlug(ag, col, h.x, h.y, aim, t, form, f.forceInvisible ? 0 : f.alpha);
       }
       if (bk < 1 && s.loadedUntil === 0 && s.intakeUntil === 0) {
@@ -1205,13 +1254,13 @@ export class LeadKit implements KitModule {
   getBarRatio(abilityId: string, time: number): number | null {
     const s = this.sides.player;
     if (abilityId === LEAD_ID.handgun) {
-      if (s.reloadUntil > time) return 1 - (s.reloadUntil - time) / RELOAD_MS;
+      if (s.reloadUntil > time) return 1 - (s.reloadUntil - time) / this.reloadMs('player');
       return null;
     }
     if (abilityId === LEAD_ID.builder && s.intakeUntil > time) return (s.intakeUntil - time) / BUILDER_MS;
     if (abilityId === LEAD_ID.builder && s.loadedUntil > 0) return 1;
     if ((abilityId === LEAD_ID.barrage || abilityId === LEAD_ID.disposal) && !s.arsenal.length) return 0;
-    if (abilityId === LEAD_ID.accumulate && s.arsenal.length >= ARSENAL_MAX) return 0;
+    if (abilityId === LEAD_ID.accumulate && s.arsenal.length >= this.arsenalMax('player')) return 0;
     return null;
   }
 
@@ -1317,7 +1366,7 @@ export class LeadKit implements KitModule {
         if (c) return c;
       }
       // Throw the gun with the most rounds: it bursts into the most shrapnel.
-      if (this.canDispose('npc') && b.dist < THROW_RANGE && (s.arsenal.length >= ARSENAL_MAX || b.dist < 260)
+      if (this.canDispose('npc') && b.dist < THROW_RANGE && (s.arsenal.length >= this.arsenalMax('npc') || b.dist < 260)
         && self.getCooldownRatio(LEAD_ID.disposal) >= 1) {
         let best = 0;
         s.arsenal.forEach((g, i) => { if (LEAD_GUNS[g.type].shrapnel > LEAD_GUNS[s.arsenal[best].type].shrapnel) best = i; });

@@ -7,6 +7,7 @@ import { Sfx } from '../../audio';
 import { ArmGesture, FireAvatar, FireColorFn, FireFx, FireWreath, FIRE, bombMarker, flameTongue } from './FireVisuals';
 import { BaseAvatar } from './ElementVisuals';
 import { makeSkinAvatar } from './skins/SkinAvatars';
+import { landCombo } from '../../journal/JournalSave';
 
 // ── Heatwave (Fire Mastery) constants ───────────────────────────────────
 const HEATWAVE_COOLDOWN_MS = 6000;
@@ -324,6 +325,9 @@ export class FireKit {
   /** Shared throttle for the lava drips shed by molten targets. */
   private moltenDripAccum = 0;
   private heatwaveLastCastAt = 0;
+  /** For the journal's combos: who a bomb or a dash's blast last caught, and how long Affinity's flames have been on somebody. */
+  private lastCaught = { bomb: new Map<Fighter, number>(), dash: new Map<Fighter, number>() };
+  private furnace: { on: Fighter; ticks: number; last: number } | null = null;
   private heatwaves: Heatwave[] = [];
 
   constructor(private arena: FireArenaApi) {
@@ -436,6 +440,9 @@ export class FireKit {
     this.blazingHits.clear();
     this.blazingLockUntil.clear();
     this.heatwaveLastCastAt = 0;
+    this.lastCaught.bomb.clear();
+    this.lastCaught.dash.clear();
+    this.furnace = null;
     for (const w of this.heatwaves) for (const r of w.rects) r.destroy();
     this.heatwaves = [];
   }
@@ -509,9 +516,11 @@ export class FireKit {
         // Ash: a fatter charge over a wider blast, and it bites its owner 25% harder.
         const ash = this.arena.hasPerk('player', 'fire-ash');
         const radius = splashOf(player, Math.round(220 * (ash ? ASH_RANGE_MULT : 1)));
+        const caught = this.arena.enemies.some((t) => t.active && t.hp > 0 && Phaser.Math.Distance.Between(fx, fy, t.x, t.y) <= radius);
         this.arena.dealFlameNukeDamage(fx, fy, radius, this.scaled('player', ash ? 100 : 80));
         this.igniteBooze('player', fx, fy, radius);
         this.leaveBurningGround('player', fx, fy, radius);
+        if (caught && Phaser.Math.Distance.Between(fx, fy, player.x, player.y) > radius) landCombo('fire:getaway');
         if (Phaser.Math.Distance.Between(fx, fy, player.x, player.y) <= radius) {
           player.applySelfDamage(ash ? 100 : 80);
           this.arena.showFloatingText(player.x, player.y - 28, '🔥 Self-Dmg!', '#ff4400');
@@ -653,6 +662,7 @@ export class FireKit {
             this.flamethrowerTickAccum -= 100;
             const dirX = Math.cos(sprayAngle);
             const dirY = Math.sin(sprayAngle);
+            let scorched: Fighter | null = null;
             for (const t of this.arena.enemies) {
               if (!t.active || t.hp <= 0) continue;
               const dist = Phaser.Math.Distance.Between(player.x, player.y, t.x, t.y);
@@ -661,6 +671,7 @@ export class FireKit {
                 if (dot > 0.866) {
                   const ftDmg = this.enhancedFlameBody ? 8 : 4;
                   t.takeDamage(ftDmg);
+                  if (this.enhancedFlameBody && (!scorched || t === this.furnace?.on)) scorched = t;
                   this.arena.spawnHitFlash(t.x, t.y, this.arena.fireColor('player', 0xff5500));
                   if (this.arena.hasUpgrade('click')) {
                     const wasBurning = t.burningUntil > time;
@@ -670,6 +681,10 @@ export class FireKit {
                 }
               }
             }
+            // A held click throws a fireball twice a second, with a short gap in the flames each time: that is still holding.
+            const on = scorched as Fighter | null, was = this.furnace;
+            if (on) this.furnace = { on, last: time, ticks: was?.on === on && time - was.last < 400 ? was.ticks + 1 : 1 };
+            if (on && this.furnace!.ticks >= 8) landCombo('fire:furnace');
             this.pfx.flameJet(player.x, player.y, sprayAngle, (this.enhancedFlameBody ? 190 : 160) * (melt ? MELT_RANGE / 180 : 1));
           }
           // Melt: the spray leaves burning slag where it lands.
@@ -700,6 +715,7 @@ export class FireKit {
         const dashed = player.castAbility('flame-dash', playerCtx);
         if (dashed) this.playerAvatar?.play('dash', aimAngle);
         if (dashed) this.startRushTrail('player');
+        if (dashed) this.noteCaught('dash', dashStartX, dashStartY, splashOf(player, 90));
         // Propulsion (E+): explosions sampled along the dash — unless Alcohol has swapped every
         // explosion on the dash for booze.
         if (dashed && this.arena.hasUpgrade('e') && !this.arena.hasPerk('player', 'fire-alcohol')) {
@@ -993,6 +1009,7 @@ export class FireKit {
         t.exposedConsumedAt = 0;
         if (t.exposedIcon) { t.exposedIcon.destroy(); t.exposedIcon = null; }
         this.arena.showFloatingText(t.x, t.y - 34, '🌋 Molten!', '#ff9900');
+        if (t !== this.arena.player && this.arena.masteryActive) landCombo('fire:molten');
       }
 
       // Molten DOT
@@ -1006,7 +1023,7 @@ export class FireKit {
         t.moltenTickAccum += delta;
         if (t.moltenTickAccum >= 1000) {
           t.moltenTickAccum -= 1000;
-          t.takeDamage(MOLTEN_DAMAGE_PER_SEC, { fireDot: true });
+          t.takeDamage(MOLTEN_DAMAGE_PER_SEC * (t === this.arena.player ? 1 : this.affinityMult()), { fireDot: true });
           this.arena.spawnHitFlash(t.x, t.y, this.arena.fireColor(t === this.arena.player ? 'npc' : 'player', 0xff9900));
         }
         this.moltenDripAccum += delta;
@@ -1068,8 +1085,11 @@ export class FireKit {
 
   /** Outgoing damage factor fire's abilities use for this owner (CastContext.fireDamageMult). */
   damageMult(owner: 'player' | 'npc'): number {
-    return this.hasInferno(owner) ? 1.5 : 1;
+    return (this.hasInferno(owner) ? 1.5 : 1) * (owner === 'player' ? this.affinityMult() : 1);
   }
+
+  /** Flame Affinity (F+): twice the damage from everything while it is lit. Click doubles by its own route, and does not ask here. */
+  affinityMult(): number { return this.enhancedFlameBody ? 2 : 1; }
 
   private scaled(owner: 'player' | 'npc', base: number): number {
     return Math.round(base * this.damageMult(owner));
@@ -1802,6 +1822,7 @@ export class FireKit {
     const col = c.owner === 'player' ? this.pcol : this.ncol;
 
     if (c.owner === 'player') {
+      if (c.markerScale >= 1) this.noteCaught('bomb', c.x, c.y, c.radius);
       this.arena.damagePlayerTargets(c.x, c.y, c.radius, c.damage, col(FIRE.amber));
     } else {
       const v = this.arena.player;
@@ -1833,6 +1854,16 @@ export class FireKit {
     });
 
     if (c.cluster) this.scatterBomblets(c);
+  }
+
+  /** The player's bomb, or the blast a dash leaves, has gone off here. Both on one enemy inside a second is a combo. */
+  private noteCaught(by: 'bomb' | 'dash', x: number, y: number, radius: number): void {
+    const now = this.arena.scene.time.now, other = this.lastCaught[by === 'bomb' ? 'dash' : 'bomb'];
+    for (const t of this.arena.enemies) {
+      if (!t.active || t.hp <= 0 || Phaser.Math.Distance.Between(x, y, t.x, t.y) > radius) continue;
+      this.lastCaught[by].set(t, now);
+      if (now - (other.get(t) ?? -Infinity) <= 1000) landCombo('fire:one-two');
+    }
   }
 
   /** Cluster Bomb (R+): the shell breaks up and throws bomblets clear of its own crater. */

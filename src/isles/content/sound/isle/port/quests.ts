@@ -3,7 +3,7 @@ import type { QuestDef } from '../../../../IslesTypes';
 /**
  * Carillon Quay's five quests. The first is the isle's welcome in disguise — you are given a Part
  * at the customs house and shown what singing anything else costs. The second sends you out on the
- * east jetty to fish a supper. The rest are small stories about a town that may only sing one
+ * east jetty to fish for a supper and the Harmony Potion that goes with it. The rest are small stories about a town that may only sing one
  * note each: a bell cast in the wrong key, a song folded into a hymn sheet, and one wrong bell rung
  * from the tower in the middle of the Hour.
  *
@@ -71,11 +71,11 @@ export const CARILLON_QUESTS: QuestDef[] = [
     offer: [
       'My mother has not eaten at a table with me in eleven years. Not since they took her voice.',
       'Eating together is talk, the wardens say. Talk is noise. The muted eat alone, at the window.',
-      'Tonight, after Compline, I want to give her a Compline Pie at her own table. Will you fish it for me?',
+      'Two who share a Harmony Potion keep time without a word. I want to pour her one, over supper. Will you fish for it?',
     ],
     accept: [
-      'Two chimefish and a bellmouth. Fish off the east jetty — press E at the water and wait for the ring.',
-      'Marta at the Rising Loaf bakes the pie. Then take it to Mother. Her door is the one with the white ribbon.',
+      'Two Chimefish for the potion and a Cod for the pot. Off the east jetty — press E at the water and wait.',
+      'Bring them here. I brew it, you take it to Mother. A warden watches me; nobody watches you. The white ribbon.',
     ],
     stages: [
       {
@@ -83,23 +83,29 @@ export const CARILLON_QUESTS: QuestDef[] = [
         hint: 'Catch 2 Chimefish off the east jetty or the landing',
       },
       {
-        objective: { kind: 'fish', fish: 'fish-bellmouth', count: 1 },
-        hint: 'Catch a Bellmouth (they boom in the deeper water)',
+        objective: {
+          kind: 'deliver', npc: 'carillon-tackle', item: 'fish-cod', count: 1,
+          lines: [
+            'A Cod. That is supper. I will have it in the pot with an onion before the tower rings.',
+            'And your Chimefish — I can hear them from here. Two make a Lesser Harmony. Ask me to brew it, and I will light the burner.',
+          ],
+        },
+        hint: 'Catch a Cod off the east jetty and bring it to Abel Fathom at the Singing Line',
       },
       {
-        objective: { kind: 'cook', recipe: 'recipe-carillon-compline-pie' },
-        hint: 'Have the Rising Loaf bake a Compline Pie (2 Chimefish, 1 Bellmouth)',
+        objective: { kind: 'brew', potion: 'harmony' },
+        hint: 'Have Abel Fathom brew a Harmony Potion (2 Chimefish makes a Lesser one)',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'carillon-hester', item: 'meal-carillon-compline-pie', count: 1,
+          kind: 'deliver', npc: 'carillon-hester', item: 'potion-harmony', count: 1,
           lines: [
-            '(She looks at the pie, then at you, and puts both hands flat on her heart.)',
-            '(She signs: a table, two chairs, a son. She lays the plates very slowly so they do not clink.)',
+            '(She holds the bottle to the lamp, then looks at you, and puts both hands flat on her heart.)',
+            '(She signs: a table, two cups, a son. She sets the cups down very slowly so they do not clink.)',
             '(Then she stops, and points out of the window. A lantern, earmuffs, a book. A warden.)',
           ],
         },
-        hint: 'Bring the Compline Pie to Hester Fathom, the house with the white ribbon',
+        hint: 'Bring the Harmony Potion to Hester Fathom, the house with the white ribbon',
       },
       {
         objective: {
@@ -114,17 +120,17 @@ export const CARILLON_QUESTS: QuestDef[] = [
               'I have the fine written already. Look. Ten silver, and the son to the Quiet House for a week.',
               'Do not raise your voice. Nobody raises their voice to me. Then again, nobody raises their voice at all.',
             ],
-            beaten: ['...My lantern is out. Fine. Eat your pie. I heard nothing. I never hear anything. That is the job.'],
+            beaten: ['...My lantern is out. Fine. Eat your supper. I heard nothing. I never hear anything. That is the job.'],
           },
         },
         hint: 'Warden Lull is outside Hester\'s door with his fine-book — send him off',
       },
     ],
     complete: [
-      'We ate it all. At the table. She signed the whole time and I talked with my mouth full. Like when I was small.',
-      'Fisher\'s pay, and more than that. Come to supper. Any night. We will be very, very quiet. Probably.',
+      'We drank it, and ate, at the table. She signed the whole time and I never once lost a word. Like when I was small.',
+      'Fisher\'s pay, and a Harmony Potion of your own. Come to supper. Any night. We will be very, very quiet. Probably.',
     ],
-    reward: { orbs: 11, coins: 70 },
+    reward: { orbs: 11, coins: 70, potions: ['harmony:l'] },
   },
 
   // ── 3. The Note Not in the Score ──────────────────────────────────
@@ -292,8 +298,8 @@ export const CARILLON_QUESTS: QuestDef[] = [
     complete: [
       'I rang it. In the middle of Vespers. One wrong note from the tower, and the whole Quay stopped to listen.',
       'A hundred people, mouths open, not singing. You could hear the sea. Then they sang on. But they heard it.',
-      'Ada cast me a little bell in the same sort of note. I want you to have it. Ring it at the wrong moment.',
+      'Ada has cast the tower a new bell in the same sort of note. And the Quay sent up a crate, for you. It rattles.',
     ],
-    reward: { orbs: 14, coins: 150, item: 'charm-carillon-wrong-bell' },
+    reward: { orbs: 14, coins: 150, crate: 'item-rare' },
   },
 ];

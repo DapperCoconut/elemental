@@ -76,7 +76,7 @@ export const WILDHUNT_QUESTS: QuestDef[] = [
     offer: [
       'When we came up short, Reeve Gildersleeve took Tobin\'s wedding ring "as a pledge against the weight".',
       'Then he threw it in my ford. "The river will keep it till you make weight." He laughed.',
-      'There\'s an old antler pike in the pool that takes anything bright. If he took the ring, it\'s still in him.',
+      'There\'s an old pike in the pool that takes anything bright. If he took the ring, it\'s still in him.',
       'Catch him for me? I can\'t — I\'d just sit on the bank and shake.',
     ],
     accept: [
@@ -84,18 +84,18 @@ export const WILDHUNT_QUESTS: QuestDef[] = [
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: 'fish-antler-pike', count: 1 },
-        hint: 'Catch an Antler Pike in the Ford pool',
+        objective: { kind: 'fish', fish: 'fish-pike', count: 1 },
+        hint: 'Catch a Pike in the Ford Pool',
       },
       {
         objective: {
-          kind: 'deliver', npc: NPC_OTTILIE, item: 'fish-antler-pike', count: 1,
+          kind: 'deliver', npc: NPC_OTTILIE, item: 'fish-pike', count: 1,
           lines: [
             'Look at the size of him. Hold him still — there. There! Gold, in his belly. Tobin\'s ring.',
             'Oh, I could sing. I won\'t. Somebody\'d hear and tell Ambrose at the Larder, and he\'d tell the Reeve.',
           ],
         },
-        hint: 'Bring the Antler Pike to Ottilie Wade at the Ford',
+        hint: 'Bring the Pike to Ottilie Wade at the Ford',
       },
       {
         objective: {
@@ -237,9 +237,9 @@ export const WILDHUNT_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Pins. Four of \'em. And Flint\'s powder horn, by the look. You\'re a better poacher than I ever was.',
-      'Families run the park clean now, if they have to. That\'s not nothing. Take this, it\'s honest coin.',
+      'Families run the park clean now, if they have to. That\'s not nothing. Honest coin, and a poacher\'s Speed Potion.',
     ],
-    reward: { orbs: 6, coins: 40 },
+    reward: { orbs: 6, coins: 40, potions: ['speed:b'] },
   },
   {
     id: Q_LASTRUN, area: AREA, name: 'The Last Run', giver: NPC_SORREL,
@@ -270,8 +270,9 @@ export const WILDHUNT_QUESTS: QuestDef[] = [
     ],
     complete: [
       'No horn. No hunt. No Last Run. I stood at the gate all night with nobody to count.',
-      'I counted anyway. To a hundred. Then I opened the gate and left it open. Here — you earned more than this.',
+      'I counted anyway. To a hundred. Then I opened the gate and left it open.',
+      'Here. The prize crate for the best runner. Nobody ever lived to claim it. You earned more than this.',
     ],
-    reward: { orbs: 8, coins: 100 },
+    reward: { orbs: 8, coins: 100, crate: 'treasure-rare' },
   },
 ];

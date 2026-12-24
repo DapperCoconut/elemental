@@ -21,15 +21,16 @@ const fire: ElementCodex = {
       cast: 'Click, aimed at the cursor. No wind-up, no lock — it fires the instant the cooldown is clear.',
       effects: [
         { tag: 'damage', label: 'Impact', detail: '20 damage to the first fighter it touches. The projectile is consumed on contact.' },
+        { tag: 'damage', label: 'Flamethrower', detail: 'Hold Click: flames deal 4 every 0.1s to everything within 180px and 30° of your aim, with a fireball still thrown every 0.5s.' },
         { tag: 'utility', label: 'Flight', detail: '520 px/s in a straight line, spawned 32px out from the caster so it clears their own body.' },
         { tag: 'utility', label: 'Rate of fire', detail: '0.5s cooldown — roughly two per second, and the only fire ability you can lean on continuously.' },
       ],
       upgrade: {
         basics:
-          'The throw is unchanged; what lands now sticks. Every hit sets a burn of 1 damage every 0.5s '
-          + 'for 3 seconds, so a connected fireball is 20 up front and 6 more afterwards.',
+          'The throw is unchanged; what lands now sticks. Every hit sets a burn of 3 damage every 0.5s '
+          + 'for 3 seconds, so a connected fireball is 20 up front and 18 more afterwards.',
         effects: [
-          { tag: 'dot', label: 'Clinging burn', detail: '1 damage every 0.5s for 3s after a hit — 6 extra damage, if they do not break away from the fight.', requiresUpgrade: 'click' },
+          { tag: 'dot', label: 'Clinging burn', detail: '3 damage every 0.5s for 3s after a hit — 18 extra damage, if they do not break away from the fight.', requiresUpgrade: 'click' },
         ],
       },
       notes: [
@@ -107,7 +108,7 @@ const fire: ElementCodex = {
           + 'take double damage, and the wreath widens to 44px. The doubled speed stays — you pay in risk '
           + 'now instead of in health.',
         effects: [
-          { tag: 'buff', label: 'Doubled output', detail: 'All outgoing damage ×2 while lit.', requiresUpgrade: 'f' },
+          { tag: 'buff', label: 'Doubled output', detail: 'Everything you deal is ×2 while lit: Fireball 40, flames 8, Flame Dash 36, Pressure Bomb 64, the big blast 160, and burns too. A bomb counts if you were lit when you planted it.', requiresUpgrade: 'f' },
           { tag: 'cost', label: 'Doubled intake', detail: 'All incoming damage ×2 while lit.', requiresUpgrade: 'f' },
           { tag: 'heal', label: 'No self-burn', detail: 'The 2-per-0.25s self-damage tick does not run in the upgraded form. You pay in risk instead of in health.', requiresUpgrade: 'f' },
           { tag: 'area', label: 'Larger wreath', detail: '44px at 1.35 intensity, visibly hotter than the base form.', requiresUpgrade: 'f' },

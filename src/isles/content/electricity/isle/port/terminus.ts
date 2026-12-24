@@ -878,7 +878,7 @@ function animateUnder(g: G, t: number, view: Rect): void {
       bolt(g, { x: JARS[k].x, y: JARS[k].y - 56 }, { x: JARS[k + 1].x, y: JARS[k + 1].y - 56 }, Math.floor(t * 20), 0.9, 1.5);
     }
   }
-  // The cable eel in Gus's tank, its cells blinking down its length.
+  // The eel in Gus's tank, its cells blinking down its length.
   if (inView(view, EEL_TANK.x, EEL_TANK.y, 60)) {
     for (let k = 0; k < 8; k++) {
       const ex = EEL_TANK.x - 26 + k * 7, ey = EEL_TANK.y + 4 + Math.sin(t * 2 + k * 0.7) * 5;
@@ -1009,13 +1009,13 @@ const POIS: Poi[] = [
   { kind: 'sign', at: { x: 1400, y: 136 }, text: 'NORTH — The Cableway, to the Dynamo Court. Prince Volt\'s generator hall. Do not touch the wires.' },
   { kind: 'sign', at: { x: 120, y: 690 }, text: 'WEST — The Bounce Court. Prince Sprocket\'s toy works. The street will throw you. Let it.' },
   { kind: 'sign', at: { x: 2480, y: 690 }, text: 'EAST — The Halflife Court. Prince Isotope\'s pits. Lead aprons sold at the gate. Buy one.' },
-  { kind: 'sign', at: { x: 1390, y: 1280 }, text: 'TERMINUS LANDING. Hulls: M. Ferrule, at the slip. Tackle: Varnish & Line, east quay. Bread: The Element.' },
+  { kind: 'sign', at: { x: 1390, y: 1280 }, text: 'TERMINUS LANDING. Hulls: M. Ferrule, at the slip. Rods, fish & potions: Varnish & Line, east quay. Bread: The Element.' },
   { kind: 'sign', at: { x: 1060, y: 696 }, text: 'THE DRAW. Every household its quota, drawn at the Brownout Bell. Short houses shall be switched off.' },
   { kind: 'sign', at: { x: 300, y: 300 }, text: 'SEIZED by order of the Grid. Flame is theft. These ladders are the property of the Empress.' },
   { kind: 'sign', at: { x: 640, y: 1110 }, text: 'THE CABLE HOUSE. Landfall of the Great Cable. Trespassers will be earthed, in either sense.' },
-  { kind: 'chest', id: 'terminus-chest-point', at: { x: 110, y: 1282 }, coins: 160, orbs: 1 },
-  { kind: 'chest', id: 'terminus-chest-jetty', at: { x: 615, y: 1436 }, orbs: 2, coins: 70 },
-  { kind: 'chest', id: 'terminus-chest-meterhouse', at: { x: 1140, y: 596 }, coins: 480, open: { monarch: 'ohmrine' } },
+  { kind: 'chest', id: 'terminus-chest-point', at: { x: 110, y: 1282 }, crate: 'treasure-rare', orbs: 1 },
+  { kind: 'chest', id: 'terminus-chest-jetty', at: { x: 615, y: 1436 }, crate: 'treasure-common', orbs: 2 },
+  { kind: 'chest', id: 'terminus-chest-meterhouse', at: { x: 1140, y: 596 }, crate: 'treasure-rare', open: { monarch: 'ohmrine' } },
 ];
 
 export const TERMINUS_AREA: AreaDef = {

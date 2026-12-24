@@ -34,21 +34,21 @@ export const HUSH_NPCS: NpcDef[] = [
         when: MAESTRO,
         lines: [
           'I sold a set of brass bells this morning. To sew on a coat. ON PURPOSE. I nearly fainted on the counter.',
-          'Felt\'s still felt. Keeps the cold out. The charms are on the rail, same as ever. Ring something on the way.',
+          'Felt\'s still felt. Keeps the cold out. The potions are on the rail, same as ever. Ring something on the way.',
         ],
       },
       {
         when: PRINCE,
         lines: [
           'Nobody wants mufflers! Three days and not one muffler. Everybody wants a scarf you can talk through.',
-          'I\'m cutting the old wardens\' earmuffs down into mittens. Waste not. Charms are on the rail.',
+          'I\'m cutting the old wardens\' earmuffs down into mittens. Waste not. Potions are on the rail.',
         ],
       },
       {
         when: { questDone: Q_TRUMPETS },
         lines: [
           '(whispering) The trumpets are gone off the eaves. I said "blast" in my own kitchen and nobody came.',
-          'I said it again, louder. Nobody came. Charms on the rail, love — and I\'m not whispering that bit.',
+          'I said it again, louder. Nobody came. Potions on the rail, love — and I\'m not whispering that bit.',
         ],
       },
       {
@@ -56,7 +56,7 @@ export const HUSH_NPCS: NpcDef[] = [
           '(whispering) Off the Padded Way and through the gate — fine number one, you spoke at the sentry box.',
           '(whispering) Wardens fine noise between the Hours. Talk above a whisper, drop a pan, creak a board.',
           '(whispering) Sing your own tune and it\'s not a fine. It\'s the Tuners. So we pad everything.',
-          '(whispering) Items on the rail. Wear three. Felt things, but they\'ll fight. I\'d buy the earmuffs.',
+          '(whispering) Potions on the rail, in felt jackets so they don\'t clink. Crates at the back. Open them somewhere else.',
         ],
       },
     ],
@@ -147,14 +147,14 @@ export const HUSH_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_TABLE },
         lines: [
-          '(whispering) Mullet soup, three days running, and the fine book closed. The table\'s full every night.',
+          '(whispering) Carp soup, three days running, and the fine book closed. The table\'s full every night.',
           '(whispering) Pennywhisper hasn\'t been back. If she comes, there\'s a bowl for her. Even her.',
         ],
       },
       {
         when: { quest: Q_TABLE },
         lines: [
-          '(whispering) Three mute mullet off the mere. Gaffer Hollin will lend you the knack of it. Then bring them.',
+          '(whispering) Three Carp off the mere. Gaffer Hollin will lend you the knack of it. Then bring them.',
         ],
       },
       {
@@ -376,15 +376,15 @@ export const HUSH_NPCS: NpcDef[] = [
       {
         when: PRINCE,
         lines: [
-          'The sturgeon came up and rolled this morning. Big as a coffin. Showed me his belly and went down again.',
+          'The old carp came up and rolled this morning. Big as a coffin. Showed me his belly and went down again.',
           'I think he\'d been waiting for a noise. Go on, cast. Splash your landing. Nobody will fine you.',
         ],
       },
       {
         lines: [
           '(whispering) Still mere. Mirror flat. A splash carries to the far bank and the wardens fine you for it.',
-          '(whispering) You\'ll want a tuning rod — they sell them down the Carillon. Plain rods spook the fish here.',
-          '(whispering) Mullet bite easy. Whiting\'s quicker. The sturgeon — the sturgeon you feel before you see.',
+          '(whispering) Any rod will do, if you\'re gentle. Abel down the Carillon makes a Tuning Rod. That\'s gentler.',
+          '(whispering) Carp bite easy, and pull heavy. The Whisper Whiting — once a winter, that one, and it shushes you.',
           '(whispering) Cast soft. Reel soft. Land him in the snow, not on the boards. Boards creak.',
         ],
       },

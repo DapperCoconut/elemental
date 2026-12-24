@@ -154,6 +154,23 @@ const STRIKE_OUT_MS = 180;
 const STRIKE_HOLD_MS = 200;
 const STRIKE_BACK_MS = 260;
 
+// ── Focuses ──────────────────────────────────────────────────────────────────
+/** Red Tide: more algae, more of it stuck, harder to shake. */
+const TIDE_SHOTS = 10;
+const TIDE_ALGAE_MAX = 12;
+const TIDE_SHAKE = 480;
+const TIDE_GRIND_MS = 1400;
+/** Trawler: quick bites, and every catch is good for two. */
+const TRAWL_FISH_MS = 1500;
+const TRAWL_USES = 2;
+const TRAWL_SHOTS = 4;
+/** A bot waits this long between the two. */
+const TRAWL_GAP_MS = 800;
+/** Live Bait: gone sooner, a ring of fakes, and the strike leaves a tooth behind. */
+const BAIT_FADE_MS = 900;
+const BAIT_LURES = 3;
+const BAIT_ALGAE_DMG = 2;
+
 interface Pt { x: number; y: number }
 interface Bubble { id: number; owner: Owner; x: number; y: number; born: number; until: number; fake: boolean; seed: number }
 interface Air {
@@ -202,19 +219,22 @@ interface Side {
   alphaOwned: boolean;
   barHidden: boolean;
   forced: boolean;
-  lureId: number;
+  lureIds: number[];
   sentHidden: number;
   fishing: { until: number; sx: number; sy: number; wx: number; wy: number } | null;
   fish: FishKind | null;
   fishAt: number;
+  /** Uses left in the catch, and when the last one went. */
+  fishLeft: number;
+  fishUsedAt: number;
   dash: Dash | null;
   nextBubbleAt: number;
   nextId: number;
 }
 function makeSide(): Side {
   return {
-    stillMs: 0, hidden: 0, alphaOwned: false, barHidden: false, forced: false, lureId: 0, sentHidden: -1,
-    fishing: null, fish: null, fishAt: 0, dash: null, nextBubbleAt: 0, nextId: 1,
+    stillMs: 0, hidden: 0, alphaOwned: false, barHidden: false, forced: false, lureIds: [], sentHidden: -1,
+    fishing: null, fish: null, fishAt: 0, fishLeft: 0, fishUsedAt: 0, dash: null, nextBubbleAt: 0, nextId: 1,
   };
 }
 
@@ -303,6 +323,16 @@ export class DepthsKit implements KitModule {
   private ma(a: number): number { return Math.PI - a; }
   private send(id: string): void { if (this.online) this.api.broadcast(id); }
   private col(owner: Owner): (c: number) => number { return (c) => this.api.color(owner, c); }
+
+  private focus(owner: Owner, name: 'redtide' | 'trawler' | 'bait'): boolean {
+    return this.api.hasFocus(owner, `depths-${name}`);
+  }
+  private algaeMax(owner: Owner): number { return this.focus(owner, 'redtide') ? TIDE_ALGAE_MAX : ALGAE_MAX; }
+  private algaeShots(owner: Owner): number {
+    return this.focus(owner, 'redtide') ? TIDE_SHOTS : this.focus(owner, 'trawler') ? TRAWL_SHOTS : ALGAE_SHOTS;
+  }
+  private grindMs(owner: Owner): number { return this.focus(owner, 'redtide') ? TIDE_GRIND_MS : TOOTH_GRIND_MS; }
+  private fishMs(owner: Owner): number { return this.focus(owner, 'trawler') ? TRAWL_FISH_MS : FISH_MS; }
 
   private isDepths(owner: Owner): boolean {
     if (owner === 'npc' && this.api.isInvasion) return false;
@@ -429,9 +459,8 @@ export class DepthsKit implements KitModule {
 
   private popLure(owner: Owner): void {
     const s = this.side(owner);
-    if (!s.lureId) return;
-    this.removeBubble(owner, s.lureId, true);
-    s.lureId = 0;
+    for (const id of s.lureIds) this.removeBubble(owner, id, true);
+    s.lureIds = [];
   }
 
   private tickLure(owner: Owner, dt: number): void {
@@ -450,15 +479,15 @@ export class DepthsKit implements KitModule {
       const b = f.body as Body | null;
       const still = !!b && Math.hypot(b.velocity.x, b.velocity.y) < 14 && !s.dash && !f.passivesSealed();
       s.stillMs = still ? s.stillMs + dt * 1000 : 0;
-      if (s.stillMs > LURE_DELAY_MS) s.hidden = Math.min(1, s.hidden + (dt * 1000) / LURE_FADE_MS);
+      if (s.stillMs > LURE_DELAY_MS) s.hidden = Math.min(1, s.hidden + (dt * 1000) / (this.focus(owner, 'bait') ? BAIT_FADE_MS : LURE_FADE_MS));
       else s.hidden = Math.max(0, s.hidden - (dt * 1000) / LURE_SHOW_MS);
       if (owner === 'player' && this.online) {
         const q = Math.round(s.hidden * 10);
         if (q !== s.sentHidden) { s.sentHidden = q; this.send(`dpx-hd:${q}`); }
       }
-      // The bait: one fake bubble near you while you are fully gone.
-      if (s.hidden >= 0.98 && !s.lureId) this.spawnLure(owner);
-      if (s.hidden < 0.5 && s.lureId) this.popLure(owner);
+      // The bait: a fake bubble near you while you are fully gone.
+      if (s.hidden >= 0.98 && !s.lureIds.length) for (let i = this.focus(owner, 'bait') ? BAIT_LURES : 1; i > 0; i--) this.spawnLure(owner);
+      if (s.hidden < 0.5) this.popLure(owner);
     }
     // The fade itself, on everybody's screen.
     const veil = owner === 'player' ? Math.min(s.hidden, SELF_VEIL_MAX) : s.hidden;
@@ -478,7 +507,7 @@ export class DepthsKit implements KitModule {
       const x = f.x + Math.cos(a) * d, y = f.y + Math.sin(a) * d;
       if (!this.inBounds(x, y, 30)) continue;
       // Lasts as long as you stay gone; the long life is only a backstop.
-      this.side(owner).lureId = this.addBubble(owner, x, y, true, 60000);
+      this.side(owner).lureIds.push(this.addBubble(owner, x, y, true, 60000));
       return;
     }
   }
@@ -487,7 +516,6 @@ export class DepthsKit implements KitModule {
   private lureStrike(owner: Owner, victim: Fighter): void {
     const s = this.side(owner);
     const f = this.fighter(owner);
-    s.lureId = 0;
     this.reveal(owner);
     if (!this.alive(f) || !this.alive(victim)) return;
     s.dash = { fromX: f.x, fromY: f.y, born: this.now, ms: LURE_DASH_MS, target: victim, toX: victim.x, toY: victim.y, lion: false };
@@ -522,6 +550,7 @@ export class DepthsKit implements KitModule {
       const v = d.target;
       const ang = Math.atan2(v.y - f.y, v.x - f.x);
       this.hurt(owner, v, LURE_DMG, f.x, f.y);
+      if (this.focus(owner, 'bait')) this.lodge(owner, v, ang);
       this.slashFx(owner, f.x, f.y, ang);
       if (owner === 'player') this.send(`dpx-ls:${Math.round(this.mx(f.x))}:${Math.round(f.y)}:${this.ma(ang).toFixed(2)}`);
     }
@@ -594,7 +623,7 @@ export class DepthsKit implements KitModule {
     this.sfx(b.owner, 'bubble', b.x, 0.9, 0.45);
     if (b.fake) {
       if (!remote) this.lureStrike(b.owner, t);
-      else this.side('npc').lureId = 0;
+      else this.side('npc').lureIds = [];
       return;
     }
     const a = this.airOf(t, b.owner);
@@ -619,7 +648,7 @@ export class DepthsKit implements KitModule {
   private addAlgae(owner: Owner, t: Fighter, n: number): void {
     if (this.online && t.netGhost) this.send(`dpx-ah:${n}`);
     const a = this.airOf(t, owner);
-    a.algae = Math.min(ALGAE_MAX, a.algae + n);
+    a.algae = Math.min(this.algaeMax(owner), a.algae + n);
   }
 
   private tickAir(dt: number): void {
@@ -636,7 +665,7 @@ export class DepthsKit implements KitModule {
         a.lastX = t.x; a.lastY = t.y;
         if (a.algae > 0 && step < 60) {
           a.moved += step;
-          if (a.moved >= SHAKE_DIST) {
+          if (a.moved >= (this.focus(owner, 'redtide') ? TIDE_SHAKE : SHAKE_DIST)) {
             a.moved = 0;
             a.algae--;
             this.gfx(owner).bubbles(t.x, t.y, 4, 18, DPT.algae, 420, 8);
@@ -711,7 +740,7 @@ export class DepthsKit implements KitModule {
       if (Math.hypot(b.x - x, b.y - y) > BUBBLE_R + rad) continue;
       // Each bubble's owner sim announces its own pop; the other side's copy of the tooth pops its own.
       this.removeBubble(b.owner, b.id, true);
-      if (b.fake && this.side(b.owner).lureId === b.id) this.side(b.owner).lureId = 0;
+      if (b.fake) this.side(b.owner).lureIds = this.side(b.owner).lureIds.filter((id) => id !== b.id);
       this.gfx(b.owner).bubbles(b.x, b.y, 7, 18, DPT.air, 420, 9);
       this.sfx(b.owner, 'bubble', b.x, 1.4, 0.35);
     }
@@ -722,12 +751,11 @@ export class DepthsKit implements KitModule {
     switch (s.kind) {
       case 'algae':
         this.gfx(o).splash(s.x, s.y, 10, DPT.algae);
-        if (this.simulates(o)) { this.hurt(o, t, ALGAE_DMG, s.x, s.y); this.addAlgae(o, t, 1); }
+        if (this.simulates(o)) { this.hurt(o, t, this.focus(o, 'bait') ? BAIT_ALGAE_DMG : ALGAE_DMG, s.x, s.y); this.addAlgae(o, t, 1); }
         break;
       case 'tooth':
         this.hurt(o, t, TOOTH_HIT_DMG, s.x, s.y);
-        this.stuck = this.stuck.filter((k) => k.victim !== t || k.owner !== o);
-        this.stuck.push({ owner: o, victim: t, until: this.now + Math.round(TOOTH_GRIND_MS * t.statusDurMult), nextTick: this.now + TOOTH_TICK_MS, ang });
+        this.lodge(o, t, ang);
         this.gfx(o).chomp(t.x, t.y, ang, 20);
         this.sfx(o, 'claw', t.x, 0.8, 0.55);
         break;
@@ -747,6 +775,12 @@ export class DepthsKit implements KitModule {
         this.iceBurst(o, t.x, t.y);
         break;
     }
+  }
+
+  /** A tooth goes into `t` and starts grinding. */
+  private lodge(o: Owner, t: Fighter, ang: number): void {
+    this.stuck = this.stuck.filter((k) => k.victim !== t || k.owner !== o);
+    this.stuck.push({ owner: o, victim: t, until: this.now + Math.round(this.grindMs(o) * t.statusDurMult), nextTick: this.now + TOOTH_TICK_MS, ang });
   }
 
   private iceBurst(owner: Owner, x: number, y: number): void {
@@ -788,7 +822,7 @@ export class DepthsKit implements KitModule {
     const f = this.fighter(owner);
     this.reveal(owner);
     const base = Math.atan2(ty - f.y, tx - f.x);
-    for (let i = 0; i < ALGAE_SHOTS; i++) {
+    for (let i = this.algaeShots(owner); i > 0; i--) {
       const a = base + (Math.random() * 2 - 1) * ALGAE_SPREAD;
       const sp = ALGAE_SPEED * (0.82 + Math.random() * 0.36);
       this.fire(owner, 'algae', f.x + Math.cos(a) * 16, f.y + Math.sin(a) * 16, a, sp, ALGAE_RANGE * (0.85 + Math.random() * 0.3));
@@ -814,7 +848,7 @@ export class DepthsKit implements KitModule {
     this.gfx(owner).ring(w.x, w.y, 10, splashOf(f, WHIRL_R), DPT.cyan, 500);
     this.sfx(owner, 'splash', w.x, 0.8, 0.5);
     s.fish = null;
-    s.fishing = { until: this.now + FISH_MS, sx: f.x, sy: f.y, wx: w.x, wy: w.y };
+    s.fishing = { until: this.now + this.fishMs(owner), sx: f.x, sy: f.y, wx: w.x, wy: w.y };
     this.avatarOf(owner)?.play('sweep', a);
   }
 
@@ -845,6 +879,7 @@ export class DepthsKit implements KitModule {
     const s = this.side(owner);
     s.fish = kind;
     s.fishAt = this.now;
+    s.fishLeft = this.focus(owner, 'trawler') ? TRAWL_USES : 1;
     s.fishing = null;
     const f = this.fighter(owner);
     this.gfx(owner).splash(f.x, f.y + 8, 22, FISH_COLOR[kind]);
@@ -860,7 +895,9 @@ export class DepthsKit implements KitModule {
     const s = this.side(owner);
     const kind = s.fish;
     if (!kind) return;
-    s.fish = null;
+    s.fishLeft--;
+    s.fishUsedAt = this.now;
+    if (s.fishLeft <= 0) s.fish = null;
     const f = this.fighter(owner);
     const sx = from?.x ?? f.x, sy = from?.y ?? f.y;
     const a = Math.atan2(ty - sy, tx - sx);
@@ -901,8 +938,10 @@ export class DepthsKit implements KitModule {
         break;
       }
       case 'chum':
+        // A second helping (Trawler) sits in the gaps of the first.
+        const gap = this.chum.some((c) => c.owner === owner) ? 0.5 : 0;
         for (let i = 0; i < CHUM_ARMS; i++) {
-          this.chum.push({ owner, i, until: this.now + CHUM_MS, grab: null, grabUntil: 0, spent: false });
+          this.chum.push({ owner, i: i + gap, until: this.now + CHUM_MS, grab: null, grabUntil: 0, spent: false });
         }
         this.gfx(owner).splash(sx, sy, 30, DPT.chum);
         this.sfx(owner, 'splash', sx, 0.6, 0.6);
@@ -1262,7 +1301,7 @@ export class DepthsKit implements KitModule {
       if (av instanceof DepthsAvatar) {
         av.setFish(s.fish);
         const fi = s.fishing;
-        av.setFishing(fi ? 1 - (fi.until - this.now) / FISH_MS : 0, fi?.wx ?? 0, fi?.wy ?? 0);
+        av.setFishing(fi ? 1 - (fi.until - this.now) / this.fishMs(owner) : 0, fi?.wx ?? 0, fi?.wy ?? 0);
       }
       av.update(delta, f.x, f.y, f.forceInvisible ? 0 : this.alive(f) ? f.alpha : 0);
     }
@@ -1421,7 +1460,7 @@ export class DepthsKit implements KitModule {
     if (!this.isDepths('player')) return null;
     const s = this.side('player');
     if (abilityId === DEPTHS_ID.r) {
-      if (s.fishing) return 1 - (s.fishing.until - this.now) / FISH_MS;
+      if (s.fishing) return 1 - (s.fishing.until - this.now) / this.fishMs('player');
       if (s.fish) return 1;
     }
     if (abilityId === DEPTHS_ID.f && this.slammable('player')) return 1;
@@ -1470,7 +1509,7 @@ export class DepthsKit implements KitModule {
         if (nn) { const a = this.airOf(nn, 'player'); a.o2 = Phaser.Math.Clamp(n(0), 0, O2_MAX); a.algae = n(1); }
         break;
       }
-      case 'dpx-ah': if (me) { const a = this.airOf(me, 'npc'); a.algae = Math.min(ALGAE_MAX, a.algae + Math.max(1, n(0))); } break;
+      case 'dpx-ah': if (me) { const a = this.airOf(me, 'npc'); a.algae = Math.min(this.algaeMax('npc'), a.algae + Math.max(1, n(0))); } break;
       case 'dpx-fc': if ((FISH_KINDS as string[]).includes(rest[0])) this.land('npc', rest[0] as FishKind); break;
       case 'dpx-fx': this.cancelFishing('npc', false); break;
       case 'dpx-fu': {
@@ -1481,7 +1520,10 @@ export class DepthsKit implements KitModule {
         break;
       }
       case 'dpx-sl': this.slamWall('npc', this.ma(n(0))); break;
-      case 'dpx-ls': this.slashFx('npc', this.mx(n(0)), n(1), this.ma(n(2))); break;
+      case 'dpx-ls':
+        this.slashFx('npc', this.mx(n(0)), n(1), this.ma(n(2)));
+        if (me && this.focus('npc', 'bait')) this.lodge('npc', me, this.ma(n(2)));
+        break;
       case 'dpx-ks': { const nn = this.api.npc; if (nn) this.krakenStrike('player', nn, false); break; }
     }
     return true;
@@ -1639,7 +1681,9 @@ export class DepthsKit implements KitModule {
       borderTentacle(g, tint, b.left + 20, b.top + 6, cx - r * 1.2, b.top + 6, 0, 1, this.t, show, th, 3.1);
       borderTentacle(g, tint, b.right - 20, b.top + 6, cx + r * 1.2, b.top + 6, 0, 1, this.t, show, th, 4.4);
     }
-    krakenGiant(g, tint, cx, cy, r, this.t, show, col, blink, warn);
+    // Red and green mean stop and go, so a focus's one hue must not reach the eye.
+    const plain = this.focus(k.owner, 'redtide') || this.focus(k.owner, 'trawler') || this.focus(k.owner, 'bait');
+    krakenGiant(g, plain ? (c) => (c === col ? c : tint(c)) : tint, cx, cy, r, this.t, show, col, blink, warn);
   }
 
   // ── Bot ────────────────────────────────────────────────────────────────────
@@ -1689,7 +1733,7 @@ export class DepthsKit implements KitModule {
     };
 
     // A catch in the mouth: use it when it is worth it, or before it goes stale.
-    if (s.fish) {
+    if (s.fish && this.now - s.fishUsedAt > TRAWL_GAP_MS) {
       const stale = this.now - s.fishAt > 5000;
       const algae = this.algaeOf(tgt);
       let use: Pt | null = null;
@@ -1710,6 +1754,9 @@ export class DepthsKit implements KitModule {
       this.slamWall('npc', Math.atan2(tgt.y - b.self.y, tgt.x - b.self.x));
       return null;
     }
+
+    // Live Bait: a target short of air has to come for a bubble, so let the water take us.
+    if (this.focus('npc', 'bait') && this.o2Of(tgt) < 0.5 && b.dist > 220 && b.hpRatio > 0.35) { b.stop(); return null; }
 
     if (!b.skipSpecials) {
       if (ready(DEPTHS_ID.q) && b.dist < 700 && b.hpRatio > 0.2) { const c = cast(DEPTHS_ID.q); if (c) return c; }

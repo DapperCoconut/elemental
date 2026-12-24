@@ -27,6 +27,8 @@ const BOTH: Owner[] = ['player', 'npc'];
 // ── SoundArenaApi ─────────────────────────────────────────────────────────
 
 export interface SoundArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   readonly player: Fighter;
   readonly npc: Fighter;
   readonly enemies: Fighter[];
@@ -144,6 +146,24 @@ const SOLO_TOLERANCE = 125;
 const SLUR_LANE_GRACE = 160;
 const NPC_SOLO_CHANCE = [0.45, 0.55, 0.68, 0.8, 0.9];
 
+// ── Focuses ───────────────────────────────────────────────────────────────
+
+/** Percussion: a longer leash, and every beat played lands. */
+const PERCUSSION_RANGE = 240;
+const PERCUSSION_PULSE_DMG = 12;
+const PERCUSSION_PULSE_R = 85;
+const PERCUSSION_TUNE_MS = 4000;
+/** Encore: the dance goes on, with a wave every second of it. */
+const ENCORE_DANCE_MS = 3000;
+const ENCORE_WAVE_EVERY_MS = 1000;
+const ENCORE_WAVE_DMG = 20;
+const ENCORE_BATON_MULT = 0.7;
+/** Discord: the longer they are out of tune, the worse it resolves. */
+const DISCORD_TUNE_MS = 10000;
+const DISCORD_DETONATE_MORE = 35;
+const DISCORD_WAVE_DMG = 18;
+const DISCORD_NOTE_DMG = 10;
+
 // ── Perks ─────────────────────────────────────────────────────────────────
 
 const BASS_CHARGE_COUNT = 5;
@@ -249,7 +269,7 @@ const NPC_PIANO_RANGE = 460;
 const AUTOTUNE_LOW_HP = 0.35;
 const AUTOTUNE_HIGH_HP = 0.6;
 /** "Fighting distance": a little past the baton's reach. */
-const AUTOTUNE_CLOSE = BATON_RANGE + 40;
+const AUTOTUNE_CLOSE_PAD = 40;
 const AUTOTUNE_CHECK_MS = 300;
 /** Once it has switched, it holds the new song this long before it will switch again. */
 const AUTOTUNE_HOLD_MS = 1200;
@@ -355,6 +375,8 @@ interface Side {
   npcBeatAt: number;
   // Crescendo
   danceStart: number;
+  /** Encore: when the next wave inside the dance goes off. */
+  waveAt: number;
   danceUntil: number;
   trail: { x: number; y: number; at: number }[];
   // Fermata
@@ -411,7 +433,7 @@ function freshSide(): Side {
     metroStart: 0, lastHitBeat: -1, lastSeenBeat: -1, spin: 0, combo: 0,
     bx: 0, by: 0, rot: 0, aimX: 0, aimY: 0, batonHits: new Map(), batonPlaced: false,
     npcBeat: -1, npcBeatHit: false, npcBeatAt: 0,
-    danceStart: 0, danceUntil: 0, trail: [],
+    danceStart: 0, waveAt: 0, danceUntil: 0, trail: [],
     dash: null, grabUntil: 0, tuned: new Map(),
     regenAccum: 0, resOwned: false, path: [], walkAccum: 0,
     solo: null,
@@ -425,6 +447,7 @@ function freshSide(): Side {
 }
 
 const LANES = 3;
+const SONG_TONES = new Set([...Object.values(SONG_COLORS), ...Object.values(SONG_PALE)]);
 
 // ── SoundKit ──────────────────────────────────────────────────────────────
 
@@ -478,13 +501,30 @@ export class SoundKit {
   private keyDown: Phaser.Input.Keyboard.Key | null = null;
 
   constructor(private arena: SoundArenaApi) {
-    this.pcol = (base) => arena.soundColor('player', base);
-    this.ncol = (base) => arena.soundColor('npc', base);
+    this.pcol = (base) => this.tint('player', base);
+    this.ncol = (base) => this.tint('npc', base);
     this.pfx = new SoundFx(arena.scene, this.pcol);
     this.nfx = new SoundFx(arena.scene, this.ncol);
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────
+
+  private focus(owner: Owner, name: 'percussion' | 'encore' | 'discord'): boolean {
+    return this.arena.hasFocus(owner, `sound-${name}`);
+  }
+  /** The three songs are told apart by colour, so a focus leaves theirs alone. */
+  private tint(owner: Owner, base: number): number {
+    const focused = this.focus(owner, 'percussion') || this.focus(owner, 'encore') || this.focus(owner, 'discord');
+    return focused && SONG_TONES.has(base) ? base : this.arena.soundColor(owner, base);
+  }
+  private batonRange(owner: Owner): number { return this.focus(owner, 'percussion') ? PERCUSSION_RANGE : BATON_RANGE; }
+  private danceMs(owner: Owner): number { return this.focus(owner, 'encore') ? ENCORE_DANCE_MS : DANCE_MS; }
+  private waveDmg(owner: Owner): number {
+    return this.focus(owner, 'encore') ? ENCORE_WAVE_DMG : this.focus(owner, 'discord') ? DISCORD_WAVE_DMG : WAVE_DMG;
+  }
+  private tuneMs(owner: Owner): number {
+    return this.focus(owner, 'discord') ? DISCORD_TUNE_MS : this.focus(owner, 'percussion') ? PERCUSSION_TUNE_MS : TUNE_MS;
+  }
 
   private get now(): number { return this.arena.scene.time.now; }
   private fx(owner: Owner): SoundFx { return owner === 'player' ? this.pfx : this.nfx; }
@@ -600,7 +640,7 @@ export class SoundKit {
     if (s.song === 'melody') m *= 1 + (MELODY_SPEED - 1) * this.songPower(owner);
     if (now < s.selfTapUntil) m *= SELF_TAP_SPEED;
     if (now < s.danceUntil) {
-      const k = Phaser.Math.Clamp((now - s.danceStart) / DANCE_MS, 0, 1);
+      const k = Phaser.Math.Clamp((now - s.danceStart) / this.danceMs(owner), 0, 1);
       m *= DANCE_SPEED_FROM + (DANCE_SPEED_TO - DANCE_SPEED_FROM) * k;
     }
     if (owner === 'player' && now < this.harmonyUntil) m *= 1 + HARMONY_BONUS_PER_STACK * this.harmonyStacks;
@@ -796,6 +836,7 @@ export class SoundKit {
         this.announce(s.bx, s.by - 36, '✦ PERFECT', SOUND.goldRich, 10);
       }
       this.practise(owner);
+      if (this.focus(owner, 'percussion')) this.batonPulse(owner);
       if (owner === 'player') {
         this.beatFlash = 1;
         if (perfect) this.perfectFlash = 1;
@@ -808,6 +849,19 @@ export class SoundKit {
     s.combo = 0;
     this.fx(owner).batonFumble(s.bx, s.by - 10);
     if (owner === 'player') this.fumbleFlash = 1;
+  }
+
+  /** Percussion: a beat played rings out of the baton, wherever it is. */
+  private batonPulse(owner: Owner): void {
+    const s = this.sides[owner];
+    const f = this.fighter(owner);
+    if (!this.alive(f) || this.onStage(owner)) return;
+    const r = splashOf(f, PERCUSSION_PULSE_R);
+    this.fx(owner).ripple(s.bx, s.by, 12, r, SOUND.goldHi, 380, 4, 8, 8);
+    for (const t of this.targets(owner)) {
+      if (Phaser.Math.Distance.Between(s.bx, s.by, t.x, t.y) > r + 14) continue;
+      this.strike(owner, t, PERCUSSION_PULSE_DMG, s.bx, s.by);
+    }
   }
 
   /** A beat that went past with nobody playing it costs a little spin and the combo. */
@@ -871,7 +925,8 @@ export class SoundKit {
     let tx = s.aimX, ty = s.aimY;
     const dx = tx - f.x, dy = ty - f.y;
     const d = Math.hypot(dx, dy);
-    if (d > BATON_RANGE) { tx = f.x + dx / d * BATON_RANGE; ty = f.y + dy / d * BATON_RANGE; }
+    const range = this.batonRange(owner);
+    if (d > range) { tx = f.x + dx / d * range; ty = f.y + dy / d * range; }
 
     if (this.onStage(owner)) { tx = f.x - 18; ty = f.y + 12; }
     if (s.dash) {
@@ -891,7 +946,7 @@ export class SoundKit {
       // The leash holds even when the drum major outruns the baton.
       const lx = s.bx - f.x, ly = s.by - f.y;
       const ld = Math.hypot(lx, ly);
-      if (ld > BATON_RANGE + 30) { s.bx = f.x + lx / ld * (BATON_RANGE + 30); s.by = f.y + ly / ld * (BATON_RANGE + 30); }
+      if (ld > range + 30) { s.bx = f.x + lx / ld * (range + 30); s.by = f.y + ly / ld * (range + 30); }
     }
     s.rot += (BATON_ROT + BATON_ROT_SPIN * s.spin) * dt;
 
@@ -915,7 +970,7 @@ export class SoundKit {
       if (Phaser.Math.Distance.Between(s.bx, s.by, t.x, t.y) > BATON_HIT_R + 16) continue;
       if (time - (s.batonHits.get(t) ?? -Infinity) < BATON_REHIT_MS) continue;
       s.batonHits.set(t, time);
-      this.strike(owner, t, BATON_DMG + BATON_DMG_SPIN * s.spin, s.bx, s.by);
+      this.strike(owner, t, (BATON_DMG + BATON_DMG_SPIN * s.spin) * (this.focus(owner, 'encore') ? ENCORE_BATON_MULT : 1), s.bx, s.by);
       this.fx(owner).waveBurst(t.x, t.y, Math.atan2(t.y - s.by, t.x - s.bx), 0.5 + s.spin * 0.6, 9,
         s.spin > 0.6 ? SOUND.gold : SOUND.maroonPale);
     }
@@ -928,7 +983,8 @@ export class SoundKit {
     const f = this.fighter(owner);
     const now = this.now;
     s.danceStart = now;
-    s.danceUntil = now + DANCE_MS;
+    s.danceUntil = now + this.danceMs(owner);
+    s.waveAt = now + ENCORE_WAVE_EVERY_MS;
     s.trail = [{ x: f.x, y: f.y, at: now }];
     this.avatar(owner)?.play('raise', undefined, 500);
     this.fx(owner).sparkle(f.x, f.y, 6, 26, 10, SONG_COLORS[s.song]);
@@ -942,6 +998,10 @@ export class SoundKit {
       const last = s.trail[s.trail.length - 1];
       if (time < s.danceUntil && (!last || Math.hypot(f.x - last.x, f.y - last.y) >= DANCE_TRAIL_STEP)) {
         s.trail.push({ x: f.x, y: f.y + 8, at: time });
+      }
+      if (this.focus(owner, 'encore') && time >= s.waveAt && time < s.danceUntil - 100) {
+        s.waveAt += ENCORE_WAVE_EVERY_MS;
+        this.releaseWave(owner);
       }
       if (time >= s.danceUntil) {
         s.danceUntil = 0;
@@ -963,7 +1023,7 @@ export class SoundKit {
     const infect = this.up(owner, 'e');
     for (const t of this.targets(owner)) {
       if (Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) > waveR + 14) continue;
-      this.strike(owner, t, WAVE_DMG, f.x, f.y);
+      this.strike(owner, t, this.waveDmg(owner), f.x, f.y);
       // Infectious Moves: they catch the rhythm and dance — free to move, unable to attack. A
       // replica leaves our player alone; the peer's sim puts it on and the status mirror brings it.
       if (!infect || !this.alive(t) || (this.isReplica(owner) && t === this.arena.player)) continue;
@@ -1034,9 +1094,9 @@ export class SoundKit {
       this.strike(owner, t, SLAM_DMG, ix, iy);
       // A replica only keeps the books on our player (so its detonation knows who it popped);
       // the tune itself arrives by the status mirror.
-      s.tuned.set(t, Date.now() + TUNE_MS);
+      s.tuned.set(t, Date.now() + this.tuneMs(owner));
       if (this.isReplica(owner) && t === this.arena.player) continue;
-      t.outOfTuneUntil = Math.max(t.outOfTuneUntil, Date.now() + TUNE_MS);
+      t.outOfTuneUntil = Math.max(t.outOfTuneUntil, Date.now() + this.tuneMs(owner));
       tuned++;
       this.announce(t.x, t.y - 44, '♭ OUT OF TUNE', SOUND.sour, 11);
     }
@@ -1096,7 +1156,10 @@ export class SoundKit {
     for (const t of victims) {
       const x = t.x, y = t.y;
       const both = (other.get(t) ?? 0) > now;
-      const dmg = (kind === 'fermata' ? DETONATE_DMG : PIANO_DETONATE_DMG)
+      // Discord: worth more the longer it was left to sour.
+      const sour = kind === 'fermata' && this.focus(owner, 'discord')
+        ? Phaser.Math.Clamp(1 - ((book.get(t) ?? 0) - now) / DISCORD_TUNE_MS, 0, 1) * DISCORD_DETONATE_MORE : 0;
+      const dmg = (kind === 'fermata' ? DETONATE_DMG : PIANO_DETONATE_DMG) + sour
         + (both ? (kind === 'fermata' ? PIANO_DETONATE_DMG : DETONATE_DMG) : 0);
       this.strike(owner, t, dmg, x, y);
       this.stun(owner, t, DETONATE_STUN_MS);
@@ -1139,6 +1202,8 @@ export class SoundKit {
         if (d && this.now - d.since >= 3000) return true;
         continue;
       }
+      // Discord's grows by the second: hold it until it is nearly gone.
+      if (kind === 'fermata' && this.focus('npc', 'discord')) continue;
       if (left < TUNE_MS - 3500) return true;
     }
     return false;
@@ -1287,7 +1352,7 @@ export class SoundKit {
     if (this.isDeaf('npc')) return hp < 0.5 ? 'smooth' : 'melody';
     if (hp < 0.4) return 'smooth';
     const d = Phaser.Math.Distance.Between(npc.x, npc.y, player.x, player.y);
-    if (d > BATON_RANGE + 140) return 'melody';
+    if (d > this.batonRange('npc') + 140) return 'melody';
     return 'staccato';
   }
 
@@ -1642,7 +1707,7 @@ export class SoundKit {
       } else {
         this.fx(owner).noteShot(bellX, bellY, tx, ty, big ? SOUND.goldHi : SONG_COLORS[s.song], big);
       }
-      this.strike(owner, target, SOLO_NOTE_DMG, bellX, bellY);
+      this.strike(owner, target, this.focus(owner, 'discord') ? DISCORD_NOTE_DMG : SOLO_NOTE_DMG, bellX, bellY);
     }
     if (owner === 'player') this.arena.broadcastMasteryCast(big ? 'sound-solo-hit:big' : 'sound-solo-hit');
   }
@@ -1773,7 +1838,7 @@ export class SoundKit {
     if (hp < AUTOTUNE_LOW_HP) return 'smooth';
     let near = Infinity;
     for (const t of this.targets(owner)) near = Math.min(near, Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y));
-    if (near <= AUTOTUNE_CLOSE) return 'staccato';
+    if (near <= this.batonRange(owner) + AUTOTUNE_CLOSE_PAD) return 'staccato';
     if (hp >= AUTOTUNE_HIGH_HP) return 'melody';
     return null;
   }
@@ -2216,7 +2281,7 @@ export class SoundKit {
       // The leash, faint, so the reach of the baton is readable.
       if (owner === 'player' && !s.solo) {
         g.lineStyle(1, col(SOUND.maroonPale), 0.08);
-        g.strokeCircle(f.x, f.y, BATON_RANGE);
+        g.strokeCircle(f.x, f.y, this.batonRange(owner));
       }
       const vis = f.forceInvisible ? 0 : f.alpha;
       if (!s.solo) {
@@ -2365,7 +2430,7 @@ export class SoundKit {
       const songC = SONG_COLORS[s.song], songP = SONG_PALE[s.song];
       av.setSong?.(skinned ? this.col(owner)(songC) : songC, skinned ? this.col(owner)(songP) : songP);
       const dancing = now < s.danceUntil;
-      av.setDance?.(dancing ? Phaser.Math.Clamp((now - s.danceStart) / DANCE_MS, 0.3, 1) : 0);
+      av.setDance?.(dancing ? Phaser.Math.Clamp((now - s.danceStart) / this.danceMs(owner), 0.3, 1) : 0);
       av.setInstrument?.(s.solo ? 'bugle' : 'none');
       av.setIntensity(s.solo ? 1.4 : dancing ? 1.25 : 1 + s.spin * 0.15);
       // The leading glove reaches toward the baton, conducting it.

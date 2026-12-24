@@ -1,5 +1,8 @@
 # The Ten Isles — campaign design bible
 
+> **2026-12-23:** items, artifacts, food, bakeries and the per-court fish below are gone. Potions, crates and one angler per port replaced
+> them: `docs/claude/potions.md`, `src/isles/content/stores.ts`. Read the item, artifact, bakery and fish-id parts here as history.
+
 The campaign overhaul. Ten tyrant monarchs hold ten isles; each isle is six element courts governed by
 princes. You land on Brandmark (Fire Isle), break its six courts, storm the monarch's dungeon, sail on.
 Free all ten and the Obsidian Pinnacle opens: sixty councilors, then the Obsidian King.

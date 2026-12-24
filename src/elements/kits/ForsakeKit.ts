@@ -111,10 +111,30 @@ const HOLE_MS = 10000;
 const HOLE_AFTER = 5;
 const HELL_TICK = 0.25;
 
+// Focuses
+/** Powder Keg: the first hit off the drill splits a stick in three. */
+const KEG_SPLIT = 2;
+const KEG_SPLIT_POWER = 0.6;
+const KEG_SPREAD = 0.4;
+const KEG_DRILL_MAX = 1500;
+/** Strip Mine: digs faster, and the drill bites harder the deeper you stand. */
+const MINE_DIG = 1.6;
+const MINE_PER_LEVEL = 0.1;
+const MINE_BLAST = 0.6;
+/** Damnation: a crowd of hands, and every one that has a grip burns. */
+const DAMN_BASE = 4;
+const DAMN_MAX = 9;
+const DAMN_HOLD_MS = 2600;
+const DAMN_GRIP_DPS = 4;
+const DAMN_GRIPS = 5;
+const DAMN_DRILL = 2;
+
 interface Pt { x: number; y: number }
 interface Stick {
   owner: Owner; x0: number; y0: number; lx: number; ly: number; born: number;
   mode: 'arc' | 'batted'; x: number; y: number; vx: number; vy: number; travelled: number; power: number; batAt: number; rot: number;
+  /** Powder Keg: already split, or a piece of one. */
+  split?: boolean;
 }
 interface Rail { pts: Pt[]; until: number; loaded: boolean; len: number; plan: Pt[] | null; shown: boolean }
 interface Cart {
@@ -125,7 +145,7 @@ interface Hand {
   owner: Owner; x: number; y: number; target: Fighter; born: number; weak: boolean;
   lx: number; ly: number; grabbed: boolean; until: number; hole: boolean;
 }
-interface Hold { owner: Owner; ox: number; oy: number; until: number; nextTick: number; weak: boolean }
+interface Hold { owner: Owner; ox: number; oy: number; until: number; nextTick: number; weak: boolean; grips: number }
 interface Hole { owner: Owner; x: number; y: number; born: number; until: number; closing: number }
 interface HellStay { run: HellRun; owner: Owner; acc: number; hiddenHere: boolean; wasInvisible: boolean; harm: boolean; tick: number }
 interface Side {
@@ -225,6 +245,17 @@ export class ForsakeKit implements KitModule {
   private mx(x: number): number { return this.api.width - x; }
   private send(id: string): void { if (this.online) this.api.broadcast(id); }
   private col(owner: Owner): ColorFn { return (base) => this.api.color(owner, base); }
+
+  private focus(owner: Owner, name: 'keg' | 'mine' | 'damnation'): boolean {
+    return this.api.hasFocus(owner, `forsake-${name}`);
+  }
+  private drillDmg(owner: Owner): number {
+    if (this.focus(owner, 'damnation')) return DAMN_DRILL;
+    if (!this.focus(owner, 'mine')) return DRILL_DMG;
+    const f = this.fighter(owner);
+    return DRILL_DMG * (1 + MINE_PER_LEVEL * this.depthAt(f.x, f.y));
+  }
+  private holdMs(owner: Owner): number { return this.focus(owner, 'damnation') ? DAMN_HOLD_MS : HOLD_MS; }
 
   isForsake(owner: Owner): boolean {
     if (owner === 'npc' && this.api.isInvasion) return false;
@@ -468,6 +499,7 @@ export class ForsakeKit implements KitModule {
   private ready(owner: Owner, slot: Slot): boolean { return this.now >= this.side(owner).readyAt[slot]; }
   private spend(owner: Owner, slot: Slot, ms: number, from = this.now): void {
     const s = this.side(owner);
+    ms *= this.fighter(owner).focusCooldown?.(FORSAKE_ID[slot]) ?? 1;
     s.readyAt[slot] = from + ms;
     s.cdLen[slot] = Math.max(1, from + ms - this.now);
   }
@@ -525,7 +557,8 @@ export class ForsakeKit implements KitModule {
   }
 
   private handsFor(owner: Owner): number {
-    return Math.min(HAND_MAX, HAND_BASE + Math.floor(this.side(owner).sins / SINS_PER_HAND));
+    const damn = this.focus(owner, 'damnation');
+    return Math.min(damn ? DAMN_MAX : HAND_MAX, (damn ? DAMN_BASE : HAND_BASE) + Math.floor(this.side(owner).sins / SINS_PER_HAND));
   }
 
   // ── Click: Infernal Drill ──────────────────────────────────────────────────
@@ -564,7 +597,7 @@ export class ForsakeKit implements KitModule {
     if (this.simulates(owner) && !this.ready(owner, 'click')) return;
     const c = s.pendingCharge;
     s.pendingCharge = 0;
-    const len = DRILL_MIN + (DRILL_MAX - DRILL_MIN) * c;
+    const len = DRILL_MIN + ((this.focus(owner, 'keg') ? KEG_DRILL_MAX : DRILL_MAX) - DRILL_MIN) * c;
     s.drill = { until: this.now + len, nextTick: this.now, len };
     this.spend(owner, 'click', DRILL_CD, this.now + len);
     this.gesture(owner, 'punch', this.aimAngle(owner), 200);
@@ -586,7 +619,7 @@ export class ForsakeKit implements KitModule {
       const f = this.fighter(owner);
       if (!this.isForsake(owner) || !this.alive(f) || now >= s.drill.until) { s.drill = null; continue; }
       // The ground under you gives way.
-      this.dig(f.x, f.y, 16, DRILL_DIG * dt, owner);
+      this.dig(f.x, f.y, 16, DRILL_DIG * (this.focus(owner, 'mine') ? MINE_DIG : 1) * dt, owner);
       if (now < s.drill.nextTick) continue;
       s.drill.nextTick = now + DRILL_TICK;
       if (Math.random() < 0.4) this.sfx(owner, 'gear-turn', f.x, 1.6, 0.2);
@@ -597,7 +630,7 @@ export class ForsakeKit implements KitModule {
         if (d > DRILL_REACH + this.bodyR(t) + this.bodyR(f) * 0.5) continue;
         const da = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(t.y - f.y, t.x - f.x) - ang));
         if (da > DRILL_ARC && d > this.bodyR(t) + 8) continue;
-        this.hurt(owner, t, DRILL_DMG, f.x, f.y);
+        this.hurt(owner, t, this.drillDmg(owner), f.x, f.y);
         if (Math.random() < 0.5) this.addFx('spark', owner, t.x - Math.cos(ang) * 12, t.y - Math.sin(ang) * 12, 12, 180);
         if (Math.random() < 0.35) this.sfx(owner, 'hit-light', t.x, 1.5, 0.3);
       }
@@ -653,6 +686,13 @@ export class ForsakeKit implements KitModule {
     st.travelled = 0;
     st.power = power;
     st.batAt = this.now;
+    if (!st.split && this.focus(st.owner, 'keg')) {
+      st.split = true;
+      for (let k = 0; k < KEG_SPLIT; k++) {
+        const a = ang + (k ? KEG_SPREAD : -KEG_SPREAD);
+        this.sticks.push({ ...st, vx: Math.cos(a) * BAT_SPEED, vy: Math.sin(a) * BAT_SPEED, power: KEG_SPLIT_POWER });
+      }
+    }
     this.addFx('spark', st.owner, st.x, st.y, 22, 260);
     this.sfx(st.owner, 'clang', st.x, 0.8, 0.8);
     this.sfx(st.owner, 'whoosh', st.x, 0.8, 0.5);
@@ -695,7 +735,7 @@ export class ForsakeKit implements KitModule {
         this.sticks.splice(i, 1);
         const p = this.clamp(st.x, st.y, 4);
         const k = st.power;
-        this.blast(st.owner, p.x, p.y, BLAST_R * (1 + (k - 1) * 0.5), BLAST_DMG * k, BLAST_DIG * k);
+        this.blast(st.owner, p.x, p.y, BLAST_R * (1 + (k - 1) * 0.5), BLAST_DMG * k * (this.focus(st.owner, 'mine') ? MINE_BLAST : 1), BLAST_DIG * k);
       }
     }
   }
@@ -942,7 +982,7 @@ export class ForsakeKit implements KitModule {
         h.until = -1; // resolved
         const t = h.target;
         if (this.simulates(h.owner) && this.alive(t) && !t.forsakeHell && Math.hypot(t.x - h.lx, t.y - h.ly) < HAND_GRAB_R + this.bodyR(t) * 0.5) {
-          const ms = h.weak ? HOLD_MS * 0.5 : HOLD_MS;
+          const ms = this.holdMs(h.owner) * (h.weak ? 0.5 : 1);
           h.grabbed = true;
           h.until = now + ms;
           this.grab(h.owner, t, h.x, h.y, ms, h.weak);
@@ -956,7 +996,7 @@ export class ForsakeKit implements KitModule {
 
   private grab(owner: Owner, t: Fighter, ox: number, oy: number, ms: number, weak: boolean): void {
     const cur = this.holds.get(t);
-    this.holds.set(t, { owner, ox, oy, until: Math.max(cur?.until ?? 0, this.now + ms), nextTick: this.now, weak });
+    this.holds.set(t, { owner, ox, oy, until: Math.max(cur?.until ?? 0, this.now + ms), nextTick: this.now, weak, grips: Math.min(DAMN_GRIPS, (cur?.grips ?? 0) + 1) });
     this.doubled.set(t, Math.max(this.doubled.get(t) ?? 0, this.now + DOUBLE_MS));
     this.sfx(owner, 'grapple', t.x, 0.8, 0.6);
     this.addFx('crash', owner, t.x, t.y, 24, 280);
@@ -976,7 +1016,8 @@ export class ForsakeKit implements KitModule {
       }
       if (now >= h.nextTick) {
         h.nextTick = now + 250;
-        this.hurt(h.owner, f, HAND_DPS * 0.25 * (h.weak ? 0.5 : 1), h.ox, h.oy, false, true);
+        const dps = HAND_DPS + (this.focus(h.owner, 'damnation') ? DAMN_GRIP_DPS * (h.grips - 1) : 0);
+        this.hurt(h.owner, f, dps * 0.25 * (h.weak ? 0.5 : 1), h.ox, h.oy, false, true);
       }
     }
     for (const [f, u] of this.doubled) if (now >= u || !f.active) this.doubled.delete(f);
@@ -1897,14 +1938,15 @@ export class ForsakeKit implements KitModule {
     if (s.drill) { b.moveToward(tgt.x, tgt.y, 30); return null; }
 
     if (s.rev) {
-      const want = b.dist < 90 ? 0.55 : 0.3;
+      // Strip Mine wants the long burst until there is a pit to fight from.
+      const want = this.focus('npc', 'mine') && this.depthAt(b.self.x, b.self.y) < 5 ? 0.9 : b.dist < 90 ? 0.55 : 0.3;
       if (this.revOf('npc') >= want && b.dist < DRILL_REACH + this.bodyR(tgt) + 24) {
         this.releaseRev('npc');
         const c = cast(FORSAKE_ID.click, tgt.x, tgt.y);
         if (!c) s.pendingCharge = 0;
         return c;
       }
-      if (this.revOf('npc') >= 1 && b.dist > 220) {
+      if (this.revOf('npc') >= 1 && b.dist > (this.focus('npc', 'mine') ? 0 : 220)) {
         // Too far to reach: drill the floor here instead.
         this.releaseRev('npc');
         return cast(FORSAKE_ID.click, tgt.x, tgt.y);
@@ -1922,7 +1964,7 @@ export class ForsakeKit implements KitModule {
       if (this.qReady('npc') && (this.npcCircle() >= 3 || b.hpRatio < 0.4) && Math.hypot(tgt.x - c0.x, tgt.y - c0.y) < 260) {
         const c = cast(FORSAKE_ID.q); if (c) return c;
       }
-      if (this.fReady('npc') && (this.npcDeepNear(tgt) || this.npcSins() >= 6) && b.dist < 420) {
+      if (this.fReady('npc') && (this.npcDeepNear(tgt) || this.npcSins() >= (this.focus('npc', 'damnation') ? 3 : 6)) && b.dist < 420) {
         const c = cast(FORSAKE_ID.f); if (c) return c;
       }
       if (this.rReady('npc') && b.dist > 120 && b.dist < 420) {

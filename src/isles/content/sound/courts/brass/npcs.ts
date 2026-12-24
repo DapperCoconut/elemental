@@ -35,7 +35,7 @@ export const BRASS_NPCS: NpcDef[] = [
         when: MAESTRO,
         lines: [
           'Somebody came in this morning and bought a mouthpiece for a SONG. Their own song. Played it at me.',
-          'It was dreadful. I gave them a discount. Charms on the rack, same as ever. Everything else is new.',
+          'It was dreadful. I gave them a discount. Potions on the rack, same as ever. Everything else is new.',
         ],
       },
       {
@@ -57,13 +57,13 @@ export const BRASS_NPCS: NpcDef[] = [
           '(whispering) Valves, slides, mouthpieces. Keep your voice down, friend. It\'s between the Hours.',
           'Talk between the Hours is noise, and the Hush fine noise. A bandsman can only be loud on the beat.',
           'Every child here gets a Part at birth: one note on a brass reed at the collar. Sing that, and nothing else.',
-          'Charms on the rack — you can wear three. Band kit, but it\'ll fight for you. Flour for Bertha, too.',
+          'Potions on the rack, for when it comes to blows. Crates under the bench, sold shut. Old band stock, mostly.',
         ],
       },
     ],
     barks: [
       { when: PRINCE, lines: ['No hurry, he says!', 'Mouthpieces! Any key you like!'] },
-      { lines: ['(whisper) Valve oil?', '(whisper) Mind the slide.', '(whisper) Charms on the rack.', '(whisper) Not till the Hour.'] },
+      { lines: ['(whisper) Valve oil?', '(whisper) Mind the slide.', '(whisper) Potions on the rack.', '(whisper) Not till the Hour.'] },
     ],
   },
 
@@ -74,13 +74,12 @@ export const BRASS_NPCS: NpcDef[] = [
     title: 'The Oompah Bun',
     look: { body: 0xe8c8a8, accent: 0xb8262e, hat: 'chef', traits: ['apron'], size: 1.2 },
     at: { x: 1840, y: 1648 },
-    role: { kind: 'bakery', id: 'brass-bun' },
     talks: [
       {
         when: MAESTRO,
         lines: [
           'I sang while I kneaded this morning. Out loud. In my own key, which turns out to be a terrible one.',
-          'The dough rose anyway. Bring me fish and flour, love — everything\'s on the house till Tuesday.',
+          'The dough rose anyway. The whole band\'s had buns on the house since. I\'ve not a crumb left, love.',
         ],
       },
       {
@@ -93,21 +92,21 @@ export const BRASS_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_WIND },
         lines: [
-          'Wheezy played the whole of Vespers on that cornetto and never once ran out of puff. He wept after.',
-          'Bring me carp and bream any time, dear. I\'ll always find an oven for you.',
+          'Wheezy played the whole of Vespers on that potion and never once ran out of puff. He wept after.',
+          'I sent Abel Fathom a tray of buns for the brewing. He sent back the tray. Polished. In silence. Sweet man.',
         ],
       },
       {
         when: { quest: Q_WIND },
         lines: [
-          'Two cornet carp out of the Bandlake, then come and cook the cornetto here at my oven.',
+          'Three perch out of the Bandlake, then down to Abel Fathom on the Quay for a Heal Potion.',
           'Then up to Wheezy at the little east bandstand, before Vespers. Quick as you can, love.',
         ],
       },
       {
         lines: [
           'The Oompah Bun! Buns for the band, pies for the march. (whispering) Sorry. Buns. Quietly.',
-          'Bring me a fish from the Bandlake and a bag of Slide\'s flour and I\'ll bake you something that blows.',
+          'It\'s all for the bands, mind. The Drum-Major counts the trays. He can hear a bun go missing.',
           'A full belly sings steady, and a steady voice is never muted. That\'s what my mother said.',
         ],
       },
@@ -235,21 +234,21 @@ export const BRASS_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_WIND },
         lines: [
-          'I got through Vespers! Every oom and every pah. Never once ran out. Bertha\'s cornetto, that was.',
+          'I got through Vespers! Every oom and every pah. Never once ran out. Bertha\'s cure, that was.',
           'They\'ve let me off the list. Sit down, young one. Sit by an old tuba for a minute.',
         ],
       },
       {
         when: { quest: Q_WIND },
         lines: [
-          '(wheeze) Carp... in a cornetto. Bertha knows. A good fish dinner and I\'ll have wind for a week.',
+          '(wheeze) A Heal Potion... Bertha knows. Three perch, and Abel on the Quay. I\'ll have wind for a week.',
         ],
       },
       {
         lines: [
           '(wheezing) Fifty-one years on the tuba. I\'ve no wind left, friend. I ran short at Compline.',
           'Ran short. That\'s faltering, that is. The Lung-Warden marked it. One more and they\'ll take my voice.',
-          'Bertha says she could feed me up. Ask her, would you? I can\'t walk to the lake and back. Not now.',
+          'Bertha says she knows a cure. Ask her, would you? I can\'t walk to the lake and back. Not now.',
         ],
       },
     ],

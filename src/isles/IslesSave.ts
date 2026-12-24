@@ -1,5 +1,13 @@
+import { isElementUnlocked, unlockElement } from '../data/PlayerData';
 import { saveKey, isCheatMode } from '../data/Cheats';
 import type { Cond, Pt } from './IslesTypes';
+import { FISH, RODS } from './content/stores';
+import { legacyWorth } from './legacyWorth';
+import { bindCampaignPay } from '../potions/Crates';
+import { Drunk, parseBottle, rollGamble, useOf } from '../potions/PotionDefs';
+import { Boat, freshBoat, fromOldBoat } from './sea/ShipBlocks';
+import type { RuneState } from './sea/Runes';
+import { bag, bindPerma, givePotion, takePotion } from '../potions/PotionSave';
 
 /**
  * The Ten Isles save — three slots in one localStorage record, the campaign's old shape.
@@ -19,6 +27,9 @@ export interface QuestState {
   n?: number;
   /** Pickup spot indices already taken this stage. */
   took?: number[];
+  /** Vile Potions poured on it, and whether a Swift-Skip has been. */
+  vile?: number;
+  skipped?: boolean;
 }
 
 export interface IslesSlot {
@@ -37,20 +48,20 @@ export interface IslesSlot {
   monarchs: string[];
   quests: Record<string, QuestState>;
   flags: string[];
-  /** itemId → count. Artifacts, relics and rods are owned at 1. */
+  /** Fish and rods, by id. (Potions belong to the whole profile: see `PotionSave`.) */
   inv: Record<string, number>;
-  /** Worn items, at most `MAX_ITEMS`. A shop item is used up by the fight it wins; a relic never is. */
-  items: string[];
-  /** Set once a save from before items were used up has had its shop items turned into a stack. */
-  itemsV2?: boolean;
-  artifact: string | null;
-  /** Eaten before the next fight; consumed by it. */
-  meal: string | null;
   rod: string | null;
+  /** Who has handed over a Chalice of Eternity: monarchs, `obsidian-king` and `fallen-king`. One each, for good. */
+  cups: string[];
+  /** What has been poured into them. Never more than there are cups. */
+  perma: Drunk[];
   fishLog: Record<string, { count: number; best: number }>;
   /** element → node → level. Mastery is stored as `<node>*` = 1. */
   genes: Record<string, Record<string, number>>;
-  boat: { owned: string | null; upgrades: Record<string, number>; ubers: string[]; uber: string | null };
+  /** The ship you built, and what is lying in the yard. */
+  boat: Boat;
+  /** The seven rune stones of the Seas of Oblivion, by sin. */
+  runes: Record<string, RuneState>;
   wastesBest: number;
   /** Areas whose waystone has been touched — fast travel targets. */
   waystones: string[];
@@ -116,10 +127,7 @@ interface IslesData {
   slots: (IslesSlot | null)[];
 }
 
-export const MAX_ITEMS = 3;
 export const SLOT_COUNT = 3;
-/** How many of a shop item an old save gets for each one it had bought for good. */
-const OLD_ITEM_STACK = 3;
 
 let cache: IslesData | null = null;
 let cacheKey = '';
@@ -139,8 +147,12 @@ function load(): IslesData {
   data.slots = data.slots.map((s) => (s ? normalise(s) : null));
   cache = data;
   cacheKey = k;
+  if (migrated) { migrated = false; persist(); }
   return data;
 }
+
+const HELD = new Set([...FISH.map((f) => f.id), ...RODS.map((r) => r.id)]);
+let migrated = false;
 
 /** Fill any field an older save is missing, so content can add fields freely. */
 function normalise(s: IslesSlot): IslesSlot {
@@ -148,18 +160,36 @@ function normalise(s: IslesSlot): IslesSlot {
   const out: IslesSlot = {
     ...d, ...s,
     boat: { ...d.boat, ...(s.boat ?? {}) },
+    runes: { ...(s.runes ?? {}) },
     stats: { ...d.stats, ...(s.stats ?? {}) },
     shelf: { ...d.shelf, ...(s.shelf ?? {}) },
   };
-  // Items used to be called charms, and were bought for good. Now a win uses them up, so each becomes a stack.
-  if (!s.itemsV2) {
-    const old = (s as unknown as { charms?: string[] }).charms;
-    out.items = [...(s.items ?? old ?? [])];
-    delete (out as unknown as { charms?: string[] }).charms;
-    out.inv = { ...out.inv };
-    for (const [id, n] of Object.entries(out.inv)) if (n > 0 && isUsedUp(id)) out.inv[id] = n * OLD_ITEM_STACK;
-    out.itemsV2 = true;
+  // A boat bought by name is the same boat in blocks, and the upgrades that became blocks are paid back.
+  const old = s.boat as { owned?: string | null; upgrades?: Record<string, number>; cells?: unknown } | undefined;
+  if (old && !old.cells) {
+    const was = fromOldBoat(old);
+    out.boat = { ...out.boat, ...was.boat };
+    out.coins += was.coins;
+    delete (out.boat as { owned?: unknown }).owned;
+    migrated = true;
   }
+  // Items, artifacts, meals and most of the fish are gone. What a save held is bought back, and every crown it had taken is a Chalice.
+  if (!s.cups) {
+    out.inv = {};
+    for (const [id, n] of Object.entries(s.inv ?? {})) {
+      if (HELD.has(id)) out.inv[id] = n;
+      else if (n > 0) out.coins += legacyWorth(id) * n;
+    }
+    out.fishLog = Object.fromEntries(Object.entries(out.fishLog).filter(([id]) => HELD.has(id)));
+    if (out.rod && !HELD.has(out.rod)) out.rod = null;
+    out.cups = [...new Set([...out.monarchs, ...out.shelf.monarchs])];
+    if (out.cups.includes('obsidian-king')) givePotion('cure:b');
+    if (out.flags.includes(FLAG_FALL_WON)) out.cups.push('fallen-king');
+    for (const k of ['items', 'itemsV2', 'charms', 'artifact', 'meal']) delete (out as unknown as Record<string, unknown>)[k];
+    migrated = true;
+  }
+  // Whoever beat the King before he gave these is owed them.
+  for (const [cup, el] of [['obsidian-king', 'astra'], ['fallen-king', 'quantum']]) if (out.cups.includes(cup) && !isElementUnlocked(el)) unlockElement(el);
   // A save that beat the King before the meteor existed: the star has fallen for it too.
   const kingDown = (out.hard ? out.shelf.flags : out.flags).includes('king-fallen');
   if (kingDown && !out.flags.includes(FLAG_STAR_FELL)) out.flags.push(FLAG_STAR_FELL);
@@ -177,9 +207,9 @@ export function freshSlot(name: string, element: string): IslesSlot {
     area: 'emberport', pos: { x: -1, y: -1 },
     coins: 60, keys: 0, orbs: 0,
     encounters: [], princes: [], monarchs: [],
-    quests: {}, flags: [], inv: {}, items: [], itemsV2: true, artifact: null, meal: null, rod: null,
+    quests: {}, flags: [], inv: {}, rod: null, cups: [], perma: [],
     fishLog: {}, genes: {},
-    boat: { owned: null, upgrades: {}, ubers: [], uber: null },
+    boat: freshBoat(), runes: {},
     wastesBest: 0, waystones: ['emberport'], chests: [], hard: false,
     shelf: { encounters: [], princes: [], monarchs: [], flags: [] },
     stats: { wins: 0, losses: 0, fish: 0, voyages: 0, sunk: 0, quelled: 0, reclaimed: 0 },
@@ -308,26 +338,72 @@ export function give(item: string, n = 1): void {
   persist();
 }
 
+/** A rod is owned once, and the first one is put to use. */
+export function gainRod(id: string): void {
+  const s = S();
+  s.inv[id] = 1;
+  s.rod ??= id;
+  persist();
+}
+
 export function take(item: string, n = 1): boolean {
   const s = S();
   if ((s.inv[item] ?? 0) < n) return false;
   s.inv[item] -= n;
   if (s.inv[item] <= 0) {
     delete s.inv[item];
-    s.items = s.items.filter((c) => c !== item);
-    if (s.artifact === item) s.artifact = null;
-    if (s.meal === item) s.meal = null;
+    if (s.rod === item) s.rod = null;
   }
   persist();
   return true;
 }
 
-/** A fight was won: one of each worn shop item is spent. Returns the ids used, for the result card. */
-export function useUpItems(): string[] {
-  const used = S().items.filter((id) => isUsedUp(id) && count(id) > 0);
-  for (const id of used) take(id, 1);
-  return used;
+/** Holds a fish by id, or any bottle of a potion as `potion-<id>`: what quests ask for. */
+const bottlesOf = (id: string): string[] => Object.keys(bag()).filter((k) => { const b = parseBottle(k); return !!b && b.parts.length === 1 && !b.isle && b.parts[0] === id; })
+  .sort((a, b) => 'lbgx'.indexOf(a.slice(-1)) - 'lbgx'.indexOf(b.slice(-1)));
+export function holding(want: string): number {
+  if (!want.startsWith('potion-')) return count(want);
+  return bottlesOf(want.slice(7)).reduce((n, k) => n + bag()[k], 0);
 }
+/** Hand some over, the smallest bottles first. */
+export function handOver(want: string, n: number): boolean {
+  if (holding(want) < n) return false;
+  if (!want.startsWith('potion-')) return take(want, n);
+  for (const k of bottlesOf(want.slice(7))) { const m = Math.min(n, bag()[k] ?? 0); if (m > 0) { takePotion(k, m); n -= m; } if (n <= 0) break; }
+  return true;
+}
+
+// ── Chalices ───────────────────────────────────────────────────────────
+
+export const freeCups = (): number => S().cups.length - S().perma.length;
+/** A crown has fallen for the first time in this save. False when it had given its cup already. */
+export function giveCup(from: string): boolean {
+  const s = S();
+  if (s.cups.includes(from)) return false;
+  s.cups.push(from);
+  persist();
+  return true;
+}
+/** Why this bottle cannot be poured into a Chalice, or null. */
+export function cupBlocker(key: string): string | null {
+  const u = useOf(key), b = parseBottle(key);
+  if (freeCups() < 1) return 'Every Chalice you own is full.';
+  if (!b || (u !== 'fight' && u !== 'timed')) return 'Only potions that wear off can go in a Chalice.';
+  const parts = b.parts.join('+');
+  if (parts !== 'gamble' && S().perma.some((d) => !d.gamble && d.parts.join('+') === parts)) return 'That potion is already in a Chalice.';
+  return null;
+}
+/** Pour one in: it works in every campaign fight of this save from now on. */
+export function pourCup(key: string, charm?: string): boolean {
+  const b = parseBottle(key);
+  if (!b || cupBlocker(key) || (b.parts[0] === 'harmony' && !charm) || !takePotion(key)) return false;
+  const gamble = b.parts[0] === 'gamble';
+  S().perma.push({ parts: gamble ? rollGamble() : b.parts, ...(b.size === 'x' ? { x: true } : {}), left: 1, ...(gamble ? { gamble } : {}), ...(charm ? { charm } : {}) });
+  persist();
+  return true;
+}
+/** Tip one out. The potion is lost; the cup is free again. */
+export function emptyCup(i: number): void { S().perma.splice(i, 1); persist(); }
 
 export function setFlag(f: string): void {
   const s = S();
@@ -430,16 +506,12 @@ export function logFish(id: string, size: number): void {
 let courtEncounters: (court: string) => string[] = () => [];
 let islePrinces: (isle: string) => string[] = () => [];
 let councilSeats: () => string[] = () => [];
-/** True for an item a winning fight uses up (a shop item, honest or dark — never a relic). */
-let isUsedUp: (item: string) => boolean = () => false;
 
 export function bindRegistry(r: {
   courtEncounters: (court: string) => string[];
   islePrinces: (isle: string) => string[];
   councilSeats: () => string[];
-  isUsedUp: (item: string) => boolean;
 }): void {
-  isUsedUp = r.isUsedUp;
   courtEncounters = r.courtEncounters;
   islePrinces = r.islePrinces;
   councilSeats = r.councilSeats;
@@ -480,7 +552,7 @@ export function test(c: Cond | undefined): boolean {
     return c.stage === undefined || q.done === true || q.stage >= c.stage;
   }
   if ('flag' in c) return s.flags.includes(c.flag);
-  if ('item' in c) return (s.inv[c.item] ?? 0) >= (c.count ?? 1);
+  if ('item' in c) return holding(c.item) >= (c.count ?? 1);
   if ('princesOfIsle' in c) return islePrinces(c.princesOfIsle).filter((p) => s.princes.includes(p)).length >= c.count;
   if ('monarchs' in c) return s.monarchs.filter((m) => m !== 'obsidian-king').length >= c.monarchs;
   if ('seats' in c) return seatsWon() >= c.seats;
@@ -491,3 +563,6 @@ export function test(c: Cond | undefined): boolean {
   if ('any' in c) return c.any.some(test);
   return true;
 }
+
+bindPerma(() => (hasActive() ? S().perma : []));
+bindCampaignPay({ coins: (n) => { if (hasActive()) addCoins(n); }, orbs: (n) => { if (hasActive()) addOrbs(n); } });

@@ -42,7 +42,7 @@ export const DYNAMO_NPCS: NpcDef[] = [
         when: PRINCE,
         lines: [
           'The hall\'s gone quiet. You can hear the race again. I\'d forgotten the race had a voice of its own.',
-          'Charms are still on the bench. The copper doesn\'t care who\'s in charge. It just carries.',
+          'Potions are still on the bench. The copper doesn\'t care who\'s in charge. It just carries.',
         ],
       },
       {
@@ -57,8 +57,7 @@ export const DYNAMO_NPCS: NpcDef[] = [
           'Spool and Sons. There are no sons. There was a Spool. Now there\'s me, and a lot of copper.',
           'Every inch of cable over your head came off my frame. I wound the wire that switches people off.',
           'Somebody would have. I tell myself that on the nights the Bell goes and a door goes dark.',
-          'Charms on the bench — you can wear three. Wound copper does what it\'s told. Tell it something good.',
-          'Meal\'s in the sack by the door, for the Ovenlight. Bettony won\'t bake on an empty bin.',
+          'I keep potions on the bench, for folk with a fight coming, and crates by the door. Three potions at once, no more.',
         ],
       },
     ],
@@ -67,20 +66,19 @@ export const DYNAMO_NPCS: NpcDef[] = [
       {
         lines: [
           'Wound copper, fair weight!', 'Mind the drum, it rolls.', 'Insulators, two a penny.',
-          'Charms on the bench.', 'Every inch off my frame.',
+          'Potions on the bench.', 'Every inch off my frame.',
         ],
       },
     ],
   },
 
-  // ── Bettony Crust — the Ovenlight (bakery) ───────────────────────────
+  // ── Bettony Crust — the Ovenlight ────────────────────────────────────
   {
     id: 'dynamo-bettony',
     name: 'Bettony Crust',
     title: 'The Ovenlight',
     look: { body: 0xe6c6a6, accent: 0xff8a3a, hat: 'chef', traits: ['apron', 'satchel'], size: 1.15, eye: 0xffd98a },
     at: { x: 1720, y: 1452 },
-    role: { kind: 'bakery', id: 'dynamo-ovenlight' },
     talks: [
       {
         when: EMPRESS,
@@ -93,7 +91,7 @@ export const DYNAMO_NPCS: NpcDef[] = [
         when: PRINCE,
         lines: [
           'The Bell didn\'t ring last night. I baked till dawn anyway — habit. Then I gave the lot away on the step.',
-          'Bring me fish and I\'ll bake for you. Same as always. The ovens are still metered. For now.',
+          'Everyone came back for more this morning. The ovens are still metered. For now. I\'ve stopped looking.',
         ],
       },
       {
@@ -106,8 +104,8 @@ export const DYNAMO_NPCS: NpcDef[] = [
       {
         when: { quest: Q_LOAF },
         lines: [
-          'Spark minnows, off the race by the wheelhouses. Two of them. They keep a loaf soft in the cold.',
-          'Then bring them here and I\'ll bake. A switched-off kitchen can\'t, you see. No current, no oven.',
+          'Three perch, off the race by the wheelhouses. Gus Varnish in Terminus makes them into a Heal Potion.',
+          'Then straight to Sal\'s letterbox with it, and the loaves. Number thirteen, on Crank Row.',
         ],
       },
       {
@@ -115,7 +113,7 @@ export const DYNAMO_NPCS: NpcDef[] = [
           'The Ovenlight. Coil ovens, behind that round window. Mine\'s the last warm glass on the lane after the Bell.',
           'Flame is contraband, love. So I bake on current — and the ovens draw double the Draw, every night.',
           'I crank for the shop with my own two arms, and my nephew does the night turn. We are never short.',
-          'Bring me fish, and meal from Spool\'s, and I\'ll bake you something to fight on. Or something to give away.',
+          'What\'s left at the Bell goes out the back door, quietly. There\'s always a house on the Row gone dark.',
         ],
       },
     ],
@@ -123,7 +121,7 @@ export const DYNAMO_NPCS: NpcDef[] = [
       { when: PRINCE, lines: ['Free loaves on the step!', 'No Bell! Bake all night!'] },
       {
         lines: [
-          'Hot bread! Metered, mind.', 'Mind the coils, they bite.', 'Fish for the oven?',
+          'Hot bread! Metered, mind.', 'Mind the coils, they bite.', 'Loaves for the Row!',
           'Ovenlight\'s open till the Bell.', 'Crust on everything.',
         ],
       },
@@ -247,7 +245,7 @@ export const DYNAMO_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_LOAF },
         lines: [
-          'Bread. Warm bread, through the door, on a switched-off night. My girls held it like a lamp.',
+          'Bread. Warm bread, through the door, on a switched-off night. And my little one\'s cough is gone.',
           'Tell Bettony she\'s mad. Tell her thank you. Tell her both, she\'ll know which is which.',
         ],
       },
@@ -366,7 +364,7 @@ export const DYNAMO_NPCS: NpcDef[] = [
       {
         when: EMPRESS,
         lines: [
-          'They\'ve lifted all the grilles. The trout are running up the race and nobody minds a wheel stopping.',
+          'They\'ve lifted all the grilles. The carp are drifting up the race and nobody minds a wheel stopping.',
           'A wheel stopping! I used to dream about it. Bad dreams. Now I dream it on purpose.',
         ],
       },
@@ -381,19 +379,19 @@ export const DYNAMO_NPCS: NpcDef[] = [
         when: { questDone: Q_RACE },
         lines: [
           'Grilles clear, the wheels turning, and Tessa sat in the race up to her middle, laughing. Well done.',
-          'Ivy had a trout on the wheel. First fish she\'s eaten in a month. She said it tasted of the river.',
+          'Ivy had a carp on the wheel. First fish she\'s eaten in a month. She said it tasted of the river.',
         ],
       },
       {
         lines: [
           'The race. Cut straight off the storm river to drive the wheelhouses. I keep the grilles clean.',
           'Fish clog the grilles, the wheel stops, the Wheelhouse comes up short, and the fine lands on me.',
-          'Fishing here needs an insulated rod — the race is charged. Terminus sells them. The fish fight back.',
+          'Fish it if you like, but the race is charged and the fish fight back. Gus in Terminus sells rods.',
         ],
       },
     ],
     barks: [
-      { lines: ['Mind the grilles!', 'Trout in the wheel again.', 'Charged water, friend.', 'The race never stops.'] },
+      { lines: ['Mind the grilles!', 'Carp in the wheel again.', 'Charged water, friend.', 'The race never stops.'] },
     ],
   },
 
@@ -422,7 +420,7 @@ export const DYNAMO_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_RACE },
         lines: [
-          'Trout! A whole trout, on the wheel, from a stranger. I ate it walking. I am very good at eating walking.',
+          'Carp! A whole carp, on the wheel, from a stranger. I ate it walking. I am very good at eating walking.',
         ],
       },
       {

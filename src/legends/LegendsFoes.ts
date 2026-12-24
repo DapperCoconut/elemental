@@ -10,7 +10,7 @@ import { BOONS } from './Boons';
 import { legendFocuses } from './GenericFocuses';
 import type { Foe, Rarity } from './LegendsTypes';
 import { emptyBuild } from './LegendsTypes';
-import { relicPool } from './Relics';
+import { RUN_POTIONS } from './RunPotions';
 
 type Rng = () => number;
 
@@ -71,14 +71,11 @@ export function writeFoe(o: { map: number; row: number; tier: number; rank: Foe[
   f.charms = sample(CHARMS.filter((c) => c.source.kind !== 'star'), Math.min(9, some(depth / 7 - 0.7) + extra), rng)
     .map((c) => ({ id: c.id, form: rng() < (depth - 14) / 30 ? 'greater' as const : 'base' as const }));
   const rarity = (): Rarity => rollRarity({ common: Math.max(0, 70 - depth * 3), rare: 40, epic: depth * 1.4, legendary: Math.max(0, depth - 14) }, rng);
-  const relics = (n: number): void => {
-    for (let i = 0; i < n; i++) {
-      const r = rarity(), it = pick(relicPool('item', r === 'legendary' ? 'epic' : r), rng);
-      if (!f.items.includes(it.id)) f.items.push(it.id);
-    }
+  const potions = (n: number, of?: Rarity): void => {
+    for (let i = 0; i < n; i++) { const r = of ?? rarity(); f.potions.push(pick(RUN_POTIONS.filter((p) => p.rarity === (of || r !== 'legendary' ? r : 'epic')), rng).id); }
   };
-  relics(Math.min(6, some(depth / 8 - 0.6) + (big ? 1 : 0)));
-  f.artifacts = sample(relicPool('artifact'), Math.min(3, Math.floor(Math.max(0, depth - 11) / 12 + rng() * 0.6) + (boss ? 1 : 0)), rng).map((r) => r.id);
+  potions(Math.min(6, some(depth / 8 - 0.6) + (big ? 1 : 0)));
+  potions(Math.min(3, Math.floor(Math.max(0, depth - 11) / 12 + rng() * 0.6) + (boss ? 1 : 0)), 'legendary');
   for (let i = some(depth / 4.5 - 0.5) + extra; i > 0; i--) { const r = rarity(); f.boons.push(pick(BOONS.filter((b) => b.rarity === r), rng).id); }
   f.mutations = rollMutations(Math.min(40, Math.round(depth * 0.5) + (big ? 2 : 0) + (boss ? 3 : 0)), rng);
   return f;

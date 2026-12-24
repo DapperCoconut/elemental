@@ -80,6 +80,18 @@ const ERUPT_BASE = 12;
 const SLASH_MS = 420;
 const ERUPT_FX_MS = 650;
 
+// Focuses
+/** Blur: longer hands, and their shards come back off the walls. */
+const BLUR_HANDS_MS = 9000;
+const BLUR_STARTER_DMG = 5;
+/** Backdraft: be on fire. It suits you. */
+const BACKDRAFT_DMG = 1.6;
+const BACKDRAFT_RETALIATE_MS = 4000;
+/** Flashpoint: a wide blade whose eruption leaves half the burn alight. */
+const FLASHPOINT_R = 170;
+const FLASHPOINT_KEEP = 0.5;
+const FLASHPOINT_HANDS_MS = 4000;
+
 const FX_MS = 360;
 
 type ShardKind = 'starter' | 'barrage' | 'big' | 'mid' | 'small';
@@ -185,6 +197,12 @@ export class FlintKit implements KitModule {
   private avatar(owner: Owner): BaseAvatar | null { return owner === 'player' ? this.playerAvatar : this.npcAvatar; }
   private alive(f: Fighter | null | undefined): boolean { return !!f && f.active && f.hp > 0; }
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
+
+  private focus(owner: Owner, name: 'blur' | 'backdraft' | 'flashpoint'): boolean { return this.api.hasFocus(owner, `flint-${name}`); }
+  private handsMs(owner: Owner): number {
+    return this.focus(owner, 'blur') ? BLUR_HANDS_MS : this.focus(owner, 'flashpoint') ? FLASHPOINT_HANDS_MS : HANDS_MS;
+  }
+  private shockR(owner: Owner): number { return this.focus(owner, 'flashpoint') ? FLASHPOINT_R : SHOCK_R; }
 
   private isFlint(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === FLINT_ELEMENT_ID : this.api.npcElementId === FLINT_ELEMENT_ID;
@@ -320,7 +338,8 @@ export class FlintKit implements KitModule {
     }
     if (!foe) return;
     s.lastRetaliate = this.now;
-    this.ignite(owner, foe, BURN_DPS[0], RETALIATE_MS, RETALIATE_MS);
+    const ms = this.focus(owner, 'backdraft') ? BACKDRAFT_RETALIATE_MS : RETALIATE_MS;
+    this.ignite(owner, foe, BURN_DPS[0], ms, ms);
   }
 
   private hookOwner(owner: Owner): void {
@@ -384,7 +403,7 @@ export class FlintKit implements KitModule {
   doHands(owner: Owner): void {
     const s = this.side(owner);
     const f = this.fighter(owner);
-    s.handsUntil = this.now + HANDS_MS;
+    s.handsUntil = this.now + this.handsMs(owner);
     s.nextBarrage = 0;
     this.avatar(owner)?.play('flex');
     this.flare(owner);
@@ -413,7 +432,7 @@ export class FlintKit implements KitModule {
     this.sfx(owner, 'clang', f.x, 1.6, 0.4);
     this.sfx(owner, 'zap', f.x, 1.8, 0.2);
     // The backfire is rolled on the machine that owns the Flint user (`flt-sb` tells the other).
-    if (this.simulates(owner) && Math.random() < BACKFIRE_CHANCE) this.setSelfBurn(owner);
+    if (this.simulates(owner) && (this.focus(owner, 'backdraft') || Math.random() < BACKFIRE_CHANCE)) this.setSelfBurn(owner);
   }
 
   /** Q: a flaming blade swept all the way round. Every enemy it cuts is stunned, then erupts. */
@@ -428,7 +447,7 @@ export class FlintKit implements KitModule {
     this.sfx(owner, 'slash', f.x, 0.8, 0.6);
     if (!this.simulates(owner)) return;
     for (const t of this.targetsOf(owner)) {
-      if (Math.hypot(t.x - f.x, t.y - f.y) > SHOCK_R + this.bodyR(t)) continue;
+      if (Math.hypot(t.x - f.x, t.y - f.y) > this.shockR(owner) + this.bodyR(t)) continue;
       this.hit(owner, t, SHOCK_DMG);
       this.shock(owner, t);
     }
@@ -524,15 +543,20 @@ export class FlintKit implements KitModule {
     return kind === 'slash' ? SLASH_MS : kind === 'erupt' ? ERUPT_FX_MS : kind === 'strike' ? 520 : FX_MS;
   }
 
-  private shardDmg(kind: ShardKind): number {
-    return kind === 'starter' ? STARTER_DMG : kind === 'barrage' ? BARRAGE_DMG
+  private shardDmg(owner: Owner, kind: ShardKind): number {
+    const mult = this.focus(owner, 'backdraft') && this.heatOn(this.fighter(owner), owner, true) ? BACKDRAFT_DMG : 1;
+    return mult * this.shardBase(owner, kind);
+  }
+
+  private shardBase(owner: Owner, kind: ShardKind): number {
+    return kind === 'starter' ? (this.focus(owner, 'blur') ? BLUR_STARTER_DMG : STARTER_DMG) : kind === 'barrage' ? BARRAGE_DMG
       : kind === 'big' ? BIG_DMG : kind === 'mid' ? MID_DMG : SMALL_DMG;
   }
 
   /** A shard lands on a body: its damage, and it lights or stokes the burn. */
   private shardHits(owner: Owner, sh: Shard, t: Fighter): void {
     if (!this.simulates(owner)) return;
-    this.hit(owner, t, this.shardDmg(sh.kind));
+    this.hit(owner, t, this.shardDmg(owner, sh.kind));
     const dps = BURN_DPS[sh.refine];
     if (sh.kind === 'starter') this.ignite(owner, t, dps, BURN_MS, STARTER_EXT_MS);
     else if (sh.kind === 'barrage') this.ignite(owner, t, dps, BARRAGE_BURN_MS, BARRAGE_EXT_MS);
@@ -560,6 +584,16 @@ export class FlintKit implements KitModule {
       sh.traveled += step;
       const out = sh.x < b.left || sh.x > b.right || sh.y < b.top || sh.y > b.bottom;
       let dead = out;
+      if (out && sh.kind === 'barrage' && !sh.bursts && this.focus(owner, 'blur')) {
+        // Blur: off the wall once, with its full reach again.
+        sh.bursts = 1;
+        sh.traveled = 0;
+        const across = sh.x < b.left || sh.x > b.right;
+        sh.ang = across ? Math.PI - sh.ang : -sh.ang;
+        sh.x = Phaser.Math.Clamp(sh.x, b.left, b.right);
+        sh.y = Phaser.Math.Clamp(sh.y, b.top, b.bottom);
+        dead = false;
+      }
       // Bodies.
       if (!dead) {
         for (const t of targets) {
@@ -604,8 +638,12 @@ export class FlintKit implements KitModule {
       this.sfx(sh.by, 'explosion-medium', sh.f.x, 1.1, 0.65);
       this.sfx(sh.by, 'status-burn', sh.f.x, 0.7, 0.6);
       this.api.scene.cameras.main.shake(140, 0.004 + Math.min(0.006, left / 8000));
-      if (this.simulates(sh.by)) {
-        this.hit(sh.by, sh.f, ERUPT_BASE + left);
+      const keep = this.focus(sh.by, 'flashpoint') ? this.heatOn(sh.f, sh.by) : undefined;
+      if (this.simulates(sh.by)) this.hit(sh.by, sh.f, ERUPT_BASE + left);
+      if (keep) {
+        keep.until = now + (keep.until - now) * FLASHPOINT_KEEP;
+        if (sh.f === this.api.npc) this.relay(sh.by, `flt-ht:${keep.dps}:${Math.round(keep.until - now)}`);
+      } else if (this.simulates(sh.by)) {
         this.clearHeat(sh.by, sh.f);
       } else {
         // The owner detonated it; we only drew it.
@@ -648,7 +686,7 @@ export class FlintKit implements KitModule {
         const k = (now - e.born) / this.fxMs(e.kind);
         if (e.kind === 'strike') drawStrike(ag, col, e.x, e.y, e.ang, k, e.seed);
         else if (e.kind === 'splinter') drawSplinter(ag, col, e.x, e.y, k, e.seed, 16 * e.power);
-        else if (e.kind === 'slash') drawSlashRing(gg, col, e.x, e.y, SHOCK_R, k, e.ang);
+        else if (e.kind === 'slash') drawSlashRing(gg, col, e.x, e.y, this.shockR(owner), k, e.ang);
         else drawEruption(ag, col, e.x, e.y, 70, k, e.seed, e.power);
       }
     }
@@ -748,7 +786,7 @@ export class FlintKit implements KitModule {
 
   getBarRatio(abilityId: string, time: number): number | null {
     const s = this.sides.player;
-    if (abilityId === FLINT_ID.hands && time < s.handsUntil) return (s.handsUntil - time) / HANDS_MS;
+    if (abilityId === FLINT_ID.hands && time < s.handsUntil) return (s.handsUntil - time) / this.handsMs('player');
     return null;
   }
 
@@ -808,7 +846,7 @@ export class FlintKit implements KitModule {
   /** Thermal Shock would pay: the target is in the blade's reach with this much burn on it. */
   npcShockWorth(t: Fighter): boolean {
     const n = this.api.npc;
-    if (Math.hypot(t.x - n.x, t.y - n.y) > SHOCK_R + this.bodyR(t) - 8) return false;
+    if (Math.hypot(t.x - n.x, t.y - n.y) > this.shockR('npc') + this.bodyR(t) - 8) return false;
     return this.burnLeft(t, 'npc') >= 22;
   }
 
@@ -830,10 +868,12 @@ export class FlintKit implements KitModule {
         const c = cast(FLINT_ID.refine);
         if (c) return c;
       }
+      // Backdraft: stay alight for as long as we can afford to.
+      if (this.focus('npc', 'backdraft') && !alight && b.hpRatio > 0.4) { const c = cast(FLINT_ID.refine); if (c) return c; }
       if (burning && !hands && b.dist < BARRAGE_RANGE - 60) { const c = cast(FLINT_ID.hands); if (c) return c; }
     }
     // Close in for the slash while their burn builds (or while we are alight, to draw retaliation).
-    const want = burning || alight ? SHOCK_R * 0.9 : STARTER_RANGE * 0.55;
+    const want = burning || alight ? this.shockR('npc') * 0.9 : STARTER_RANGE * 0.55;
     if (b.dist > want + 30) b.moveToward(t.x, t.y, want);
     if (hands) {
       if (this.now >= s.nextBarrage) {

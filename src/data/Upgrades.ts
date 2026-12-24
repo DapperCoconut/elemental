@@ -23,7 +23,7 @@ export const ALL_UPGRADES: ElementUpgrades[] = [
         slot: 'click',
         displayKey: 'Click',
         name: 'Flameshredder',
-        description: 'Flamethrower hits inflict burning DOT (1 dmg/0.5s × 3s)',
+        description: 'Click hits set enemies burning (3 dmg/0.5s × 3s)',
         price: 10,
       },
       {
@@ -44,7 +44,7 @@ export const ALL_UPGRADES: ElementUpgrades[] = [
         slot: 'f',
         displayKey: 'F',
         name: 'Flame Affinity',
-        description: 'Press F to toggle enhanced Flame Body: 2× self-dmg, 2× output',
+        description: 'Press F to toggle enhanced Flame Body: no self-burn, 2× damage dealt and 2× damage taken',
         price: 50,
       },
       {

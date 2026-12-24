@@ -11,6 +11,9 @@ firing gene rules — are worth the cost). If the engine changed since the last 
 first. Update the reference reading lists if the reference isle changes. -->
 # Ten Isles — content builder brief (shared by every builder)
 
+> **2026-12-23:** items, artifacts, food, bakeries and the per-court fish below are gone. Potions, crates and one angler per port replaced
+> them: `docs/claude/potions.md`, `src/isles/content/stores.ts`. Read the item, artifact, bakery and fish-id parts here as history.
+
 You are one of several parallel builders authoring **Solmara (Light Isle)** of the Ten Isles
 campaign for *Elemental*, a Phaser 3 + TypeScript browser combat game (repo
 `/home/kids/dev/elemental`). Brandmark (Fire Isle, `content/fire/`), the Drowned Reach (Water

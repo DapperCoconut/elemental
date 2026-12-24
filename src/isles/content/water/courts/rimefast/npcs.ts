@@ -60,14 +60,14 @@ export const RIMEFAST_NPCS: NpcDef[] = [
     at: { x: 1470, y: 920 },
     talks: [
       { when: QUEEN, lines: ['Cut my last hole this morning. Tomorrow the ice goes out and I fish off a boat like a Christian.', 'Forty years cutting holes. I\'ll miss it. No I won\'t. My shoulders won\'t.'] },
-      { when: PRINCE, lines: ['No licence on the holes now. I cut nine this morning out of pure spite.', 'Smelt are biting like they\'ve heard the news.'] },
-      { when: { questDone: 'rimefast-short-weight' }, lines: ['Honest weight on the quay again. Tare\'s scales are at the bottom of hole number three.', 'Take a line. Char by the shanty, cod deep under the middle hole.'] },
-      { when: { quest: 'rimefast-short-weight' }, lines: ['Smelt first — they\'re easy, they practically climb up the line. Cod\'s the hard one. Big lad.'] },
-      { lines: ['These are the Rimefast holes. I cut \'em, the Prince licenses \'em, the fish don\'t care either way.', 'Smelt for the pot, char for the market, and glacier cod if your arms are good.'] },
+      { when: PRINCE, lines: ['No licence on the holes now. I cut nine this morning out of pure spite.', 'Shiners are biting like they\'ve heard the news.'] },
+      { when: { questDone: 'rimefast-short-weight' }, lines: ['Honest weight on the quay again. Tare\'s scales are at the bottom of hole number three.', 'Take a line. Shiners by the shanty, carp deep under the middle hole.'] },
+      { when: { quest: 'rimefast-short-weight' }, lines: ['Shiners first — they\'re easy, they practically climb up the line. Carp\'s the hard one. Big lad.'] },
+      { lines: ['These are the Rimefast holes. I cut \'em, the Prince licenses \'em, the fish don\'t care either way.', 'Perch for the pot, shiners for the market, and carp if your arms are good.'] },
     ],
     barks: [
       { when: PRINCE, lines: ['Hole nine! Ha!', 'Biting, biting.'] },
-      { lines: ['*crunch crunch* — through.', 'Shh. Smelt.', 'Licence, licence. Bah.'] },
+      { lines: ['*crunch crunch* — through.', 'Shh. Shiner.', 'Licence, licence. Bah.'] },
     ],
   },
   {

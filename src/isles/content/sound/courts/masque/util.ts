@@ -1,7 +1,7 @@
 import type { Fighter } from '../../../../../entities/Fighter';
 
 /**
- * Plumbing shared by the Masquerade Court's gimmicks, prince and charms. Mechanics only — every
+ * Plumbing shared by the Masquerade Court's gimmicks and prince. Mechanics only — every
  * file paints its own art.
  */
 

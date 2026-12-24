@@ -5,46 +5,71 @@ import { RECIPES } from '../data/Recipes';
 import { UNSTABLE_RECIPES } from '../data/UnstableRecipes';
 import { JournalBook, journalTotals } from '../invasion/HuskJournal';
 import { GIVERS } from '../quests/QuestData';
-import { currentQuest, giverPhase, hasJournal, questsDone, refreshGivers } from '../quests/Quests';
+import { currentQuest, giverPhase, hasJournal, pour, pourBlocker, questsDone, refreshGivers } from '../quests/Quests';
+import { bottleName } from '../potions/PotionDefs';
+import { countOf } from '../potions/PotionSave';
+import { type BagHost, bagButton, bagHush, type BagPlace, bagSaid } from '../ui/bag/Bag';
+import { campaignList, renderCampaign } from '../ui/bag/CampaignTab';
+import { inventoryLeft, inventoryWheel, renderInventory } from '../ui/bag/InventoryTab';
+import { fishBookWheel, renderFishBook } from '../ui/bag/FishBook';
+import { journalBack, openJournal, renderHunterJournal, turnJournal } from '../journal/JournalPage';
 import { JOURNAL_NAMES } from '../quests/QuestText';
 import type { GiverId, JournalId } from '../quests/QuestTypes';
 import { addButton, addIconButton, C, DEPTH, drawIcon, ElementPortrait, FONT_DISPLAY, FONT_UI, hex, type IconName, mix, T } from '../ui';
 import { drawQuestSheet } from '../ui/quests/QuestSheet';
 import { Sfx } from '../audio';
 
-type Tab = 'quests' | JournalId;
-const TABS: { id: Tab; label: string; icon: IconName; accent: number }[] = [
+export type LogTab = 'inventory' | 'quests' | 'campaign' | JournalId;
+const TABS: { id: LogTab; label: string; icon: IconName; accent: number }[] = [
+  { id: 'inventory', label: 'INVENTORY', icon: 'bag', accent: 0xe07aff },
   { id: 'quests', label: 'QUESTS', icon: 'scroll', accent: 0xe0a060 },
+  { id: 'campaign', label: 'CAMPAIGN', icon: 'map', accent: 0xffa050 },
   { id: 'hunter', label: 'HUNTER', icon: 'target', accent: 0xe0702a },
   { id: 'lab', label: 'LAB', icon: 'flask', accent: 0x66cc44 },
   { id: 'husk', label: 'HUSKS', icon: 'skull', accent: 0xb9b9c6 },
+  { id: 'fish', label: 'FISHING', icon: 'book', accent: 0x4a9ad8 },
 ];
+const JOURNALS: readonly LogTab[] = ['hunter', 'lab', 'husk', 'fish'];
 const L = 60, TOP = 74, W = 840, H = 500;
 
 /** Which giver the log was left on. */
 let lastGiver: GiverId = 'hunt';
 
 /**
- * TAB, anywhere: every quest under way, and the journals won so far. An overlay; `QuestHotkey` launches it, holds
+ * TAB, anywhere: what is in the bag, every quest under way, the campaign's own things (in the campaign and the Hub), and
+ * the journals won so far. An overlay; `QuestHotkey` launches it, holds
  * whatever was running and hands it back afterwards.
  */
 export class QuestLogScene extends Phaser.Scene {
-  private tab: Tab = 'quests';
+  private tab: LogTab = 'inventory';
+  private place: BagPlace = 'menu';
+  private campaign = false;
   private parts: Phaser.GameObjects.GameObject[] = [];
   private book: JournalBook | null = null;
   private onClosed: () => void = () => {};
 
   constructor() { super({ key: 'QuestLogScene' }); }
 
-  create(data: { onClosed?: () => void }): void {
+  create(data: { onClosed?: () => void; tab?: LogTab; place?: BagPlace; campaign?: boolean }): void {
     this.onClosed = data.onClosed ?? (() => {});
-    this.tab = 'quests';
+    this.tab = data.tab ?? 'inventory';
+    this.place = data.place ?? 'menu';
+    this.campaign = !!data.campaign;
+    if (this.tab === 'campaign' && !this.campaign) this.tab = 'quests';
     this.parts = [];
     this.book = new JournalBook(this);
     refreshGivers();
     const { width, height } = this.scale;
     this.add.rectangle(width / 2, height / 2, width, height, 0x05040a, 0.82).setInteractive();
     this.input.keyboard!.on('keydown-ESC', () => this.close());
+    this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => {
+      const dir = Math.sign(dy);
+      if (this.tab === 'inventory') inventoryWheel(dir); else if (this.tab === 'campaign') campaignList().scroll += dir; else if (this.tab === 'fish') fishBookWheel(dir); else { this.turn(dir); return; }
+      this.render();
+    });
+    openJournal();
+    for (const k of ['A', 'LEFT']) this.input.keyboard!.on(`keydown-${k}`, () => this.turn(-1));
+    for (const k of ['D', 'RIGHT']) this.input.keyboard!.on(`keydown-${k}`, () => this.turn(1));
     this.render();
     Sfx.play('ui-open');
   }
@@ -52,11 +77,16 @@ export class QuestLogScene extends Phaser.Scene {
   /** TAB or ESC: shut the husk book if that is open, then the log. */
   close(): void {
     if (this.book?.isOpen) { this.book.close(); return; }
+    if (this.tab === 'hunter' && journalBack()) { this.render(); return; }
+    if (this.scene.isActive('CrateScene')) return;
+    inventoryLeft();
     Sfx.play('ui-close');
     const done = this.onClosed;
     this.scene.stop();
     done();
   }
+
+  private turn(dir: number): void { if (this.tab === 'hunter' && hasJournal('hunter') && !this.book?.isOpen) turnJournal(this.host(this.parts[0] as Phaser.GameObjects.Graphics), dir); }
 
   private render(): void {
     for (const o of this.parts) o.destroy();
@@ -71,25 +101,36 @@ export class QuestLogScene extends Phaser.Scene {
     g.lineStyle(1, 0x5a4030, 0.9); for (let x = L + 24; x < L + W - 24; x += 14) { g.lineBetween(x, TOP + 6, x + 7, TOP + 6); g.lineBetween(x, TOP + H - 6, x + 7, TOP + H - 6); }
     for (const [x, y, a, b] of [[L, TOP, 1, 1], [L + W, TOP, -1, 1], [L, TOP + H, 1, -1], [L + W, TOP + H, -1, -1]]) { g.fillStyle(0xb08a3c, 1); g.fillTriangle(x, y + b * 4, x + a * 30, y, x, y + b * 30); g.fillStyle(0xe8c878, 1); g.fillCircle(x + a * 8, y + b * 8, 2.4); }
 
-    TABS.forEach((t, i) => {
-      const mine = t.id === this.tab, locked = t.id !== 'quests' && !hasJournal(t.id), x = L + 92 + i * 164, y = TOP - 16;
-      g.fillStyle(mine ? 0x2a1a14 : 0x18100e, 1); g.fillRoundedRect(x - 76, y - 20, 152, 42, { tl: 10, tr: 10, bl: 0, br: 0 });
-      if (mine) { g.fillStyle(t.accent, 1); g.fillRoundedRect(x - 76, y - 20, 152, 4, { tl: 4, tr: 4, bl: 0, br: 0 }); }
+    const tabs = TABS.filter((t) => t.id !== 'campaign' || this.campaign), step = 780 / tabs.length, tw = step - 6;
+    tabs.forEach((t, i) => {
+      const mine = t.id === this.tab, locked = JOURNALS.includes(t.id) && !hasJournal(t.id as JournalId), x = L + 14 + (i + 0.5) * step, y = TOP - 16;
+      g.fillStyle(mine ? 0x2a1a14 : 0x18100e, 1); g.fillRoundedRect(x - tw / 2, y - 20, tw, 42, { tl: 10, tr: 10, bl: 0, br: 0 });
+      if (mine) { g.fillStyle(t.accent, 1); g.fillRoundedRect(x - tw / 2, y - 20, tw, 4, { tl: 4, tr: 4, bl: 0, br: 0 }); }
       const c = locked ? 0x5a5a6a : mix(t.accent, 0xffffff, mine ? 0.5 : 0.15);
-      drawIcon(g, locked ? 'lock' : t.icon, x - 52, y + 2, 9, c);
-      this.parts.push(this.add.text(x - 34, y + 2, t.label, { fontSize: '14px', fontFamily: FONT_DISPLAY, color: hex(c), letterSpacing: 1 }).setOrigin(0, 0.5).setDepth(DEPTH.content));
-      const hit = this.add.rectangle(x, y, 152, 40, 0xffffff, 0).setDepth(DEPTH.content + 1).setInteractive({ useHandCursor: true });
-      hit.on('pointerdown', () => { if (this.tab === t.id) return; this.tab = t.id; Sfx.play('ui-tab'); this.render(); });
+      // The hunter's is there for the asking, so it is marked rather than locked.
+      const call = locked && t.id === 'hunter', ix = x - tw / 2 + 17;
+      if (call) { g.fillStyle(C.gold, 1); g.fillCircle(ix, y + 2, 9); g.fillStyle(0x181008, 1); g.fillRoundedRect(ix - 1.5, y - 4, 3, 7, 1.5); g.fillCircle(ix, y + 6, 1.7); }
+      else drawIcon(g, locked ? 'lock' : t.icon, ix, y + 2, 9, c);
+      this.parts.push(this.add.text(x - tw / 2 + 32, y + 2, t.label, { fontSize: tabs.length > 6 ? '11px' : '13px', fontFamily: FONT_DISPLAY, color: hex(c) }).setOrigin(0, 0.5).setDepth(DEPTH.content));
+      const hit = this.add.rectangle(x, y, tw, 40, 0xffffff, 0).setDepth(DEPTH.content + 1).setInteractive({ useHandCursor: true });
+      hit.on('pointerdown', () => { if (this.tab === t.id) return; this.tab = t.id; journalBack(); bagHush(); Sfx.play('ui-tab'); this.render(); });
       this.parts.push(hit);
     });
     this.parts.push(addIconButton(this, { x: L + W - 20, y: TOP - 18, r: 15, iconArt: 'cross', accent: C.blood, onClick: () => this.close() }));
-    this.parts.push(this.add.text(this.scale.width / 2, TOP + H + 24, 'TAB or ESC to close', { fontSize: '11px', fontFamily: FONT_UI, color: T.dim }).setOrigin(0.5).setDepth(DEPTH.content));
+    this.parts.push(this.add.text(this.scale.width / 2, TOP + H + 24, bagSaid(this) || 'TAB or ESC to close', { fontSize: bagSaid(this) ? '14px' : '11px', fontFamily: FONT_UI, color: bagSaid(this) ? T.gold : T.dim }).setOrigin(0.5).setDepth(DEPTH.content));
 
-    if (this.tab === 'quests') this.renderQuests(g);
+    if (this.tab === 'inventory') renderInventory(this.host(g));
+    else if (this.tab === 'campaign') renderCampaign(this.host(g));
+    else if (this.tab === 'quests') this.renderQuests(g);
     else if (!hasJournal(this.tab)) this.renderLocked(this.tab);
-    else if (this.tab === 'hunter') this.renderHunter(g);
+    else if (this.tab === 'hunter') renderHunterJournal(this.host(g));
     else if (this.tab === 'lab') this.renderLab(g);
+    else if (this.tab === 'fish') renderFishBook(this.host(g));
     else this.renderHusks();
+  }
+
+  private host(g: Phaser.GameObjects.Graphics): BagHost {
+    return { scene: this, g, parts: this.parts, box: { x: L + 12, y: TOP + 12, w: W - 24, h: H - 24 }, place: this.place, render: () => this.render() };
   }
 
   private text(x: number, y: number, s: string, size: number, color: string, o: { display?: boolean; center?: boolean; wrap?: number } = {}): Phaser.GameObjects.Text {
@@ -103,43 +144,46 @@ export class QuestLogScene extends Phaser.Scene {
   // ── Quests ─────────────────────────────────────────────────────────
 
   private renderQuests(g: Phaser.GameObjects.Graphics): void {
-    const x = L + 26, w = 268, rowH = 86;
+    const x = L + 26, w = 268, gap = 4, rowH = Math.floor((H - 48) / GIVERS.length) - gap, py = (rowH - 46) / 2;
     if (giverPhase(lastGiver) === 'locked') lastGiver = 'hunt';
     GIVERS.forEach((giver, i) => {
-      const y = TOP + 28 + i * (rowH + 4), phase = giverPhase(giver.id), locked = phase === 'locked', mine = giver.id === lastGiver, c = locked ? 0x4a4a5a : giver.accent;
+      const y = TOP + 26 + i * (rowH + gap), phase = giverPhase(giver.id), locked = phase === 'locked', mine = giver.id === lastGiver, c = locked ? 0x4a4a5a : giver.accent;
       g.fillStyle(mix(C.plate, c, mine ? 0.3 : 0.1), 1); g.fillRoundedRect(x, y, w, rowH, 8);
       g.lineStyle(mine ? 2 : 1, c, mine ? 1 : 0.5); g.strokeRoundedRect(x, y, w, rowH, 8);
-      const face = new ElementPortrait(this, { x: x + 42, y: y + rowH / 2, w: 74, h: rowH - 8, elementId: giver.element, mastered: false, depth: DEPTH.content, scale: 0.72, skinId: null });
+      const face = new ElementPortrait(this, { x: x + 42, y: y + rowH / 2, w: 74, h: rowH - 8, elementId: giver.element, mastered: false, depth: DEPTH.content, scale: 0.56, skinId: null });
       if (locked) { const veil = this.add.rectangle(x + 42, y + rowH / 2, 74, rowH - 8, 0x08070c, 0.93).setDepth(DEPTH.content + 1); this.parts.push(veil); const lock = this.add.graphics().setDepth(DEPTH.content + 2); drawIcon(lock, 'lock', x + 42, y + rowH / 2, 12, 0x7a7a8a); this.parts.push(lock); }
       const handle = this.add.rectangle(x + w / 2, y + rowH / 2, w, rowH, 0xffffff, 0).setDepth(DEPTH.content + 3).setInteractive({ useHandCursor: !locked });
       handle.once(Phaser.GameObjects.Events.DESTROY, () => face.destroy());
       handle.on('pointerdown', () => { if (locked) { Sfx.play('ui-denied'); return; } lastGiver = giver.id; Sfx.play('ui-click'); this.render(); });
       this.parts.push(handle);
-      this.text(x + 86, y + 10, locked ? '???' : giver.name.toUpperCase(), 15, hex(mix(c, 0xffffff, 0.45)), { display: true });
-      this.text(x + 86, y + 32, locked ? giver.unlock : currentQuest(giver.id)?.name ?? 'Every quest done', 12, locked ? T.dim : T.normal, { wrap: w - 96 });
+      this.text(x + 86, y + py, locked ? '???' : giver.name.toUpperCase(), 14, hex(mix(c, 0xffffff, 0.45)), { display: true });
+      this.text(x + 86, y + py + 17, locked ? giver.unlock : currentQuest(giver.id)?.name ?? 'Every quest done', locked ? 10 : 12, locked ? T.dim : T.normal, { wrap: w - 92 });
       if (locked) return;
       const say = { offer: 'New quest waiting', active: 'In progress', ready: 'Done. Collect your pay', king: 'Waits on the Disgraced King', finished: '' }[phase as Exclude<typeof phase, 'locked'>];
-      this.text(x + 86, y + 62, `${questsDone(giver.id)}/${giver.quests.length}${say ? `   ${say}` : ''}`, 11, phase === 'ready' ? T.gold : T.dim);
+      this.text(x + 86, y + py + 33, `${questsDone(giver.id)}/${giver.quests.length}${say ? `   ${say}` : ''}`, 11, phase === 'ready' ? T.gold : T.dim);
     });
     const sheet = drawQuestSheet(this, lastGiver, { x: L + 326, y: TOP + 34, w: W - 360 }, DEPTH.content, { where: true });
     this.parts.push(...sheet.objects);
     const phase = giverPhase(lastGiver);
+    if (phase === 'active' && this.place !== 'fight') (['vile', 'swift'] as const).forEach((p, i) => {
+      const key = [`${p}:b`, `${p}:x`].find((k) => countOf(k));
+      if (key && !pourBlocker(lastGiver, p)) bagButton(this.host(g), L + 446 + i * 256, TOP + H - 38, 244, `POUR ${bottleName(key).toUpperCase()} (${countOf(key)})`, p === 'vile' ? 0x8fd61e : 0x9ae0ff, () => { if (pour(lastGiver, key)) Sfx.play('splash'); this.render(); }, { size: 11 });
+    });
     if (phase === 'offer' || phase === 'ready') this.text(L + 326, TOP + H - 44, `${phase === 'offer' ? 'Take this quest' : 'Collect your pay'} at the Quest Board: Adventure, then Quests.`, 12, T.gold);
   }
 
   // ── Journals ───────────────────────────────────────────────────────
 
   private renderLocked(j: JournalId): void {
+    if (j === 'hunter') {
+      this.text(L + W / 2, TOP + H / 2 - 20, JOURNAL_NAMES[j].toUpperCase(), 24, T.gold, { display: true, center: true });
+      this.text(L + W / 2, TOP + H / 2 + 16, 'Talk to the hunter at the Quest Board: Adventure, then Quests.', 14, T.normal, { center: true });
+      return;
+    }
     const giver = GIVERS.find((g) => g.quests.some((q) => q.reward.journal === j))!, n = giver.quests.findIndex((q) => q.reward.journal === j) + 1;
     const known = giverPhase(giver.id) !== 'locked';
     this.text(L + W / 2, TOP + H / 2 - 20, JOURNAL_NAMES[j].toUpperCase(), 24, T.dim, { display: true, center: true });
     this.text(L + W / 2, TOP + H / 2 + 16, known ? `${giver.name}'s quest ${n} pays with this.` : 'Nobody you have met has this to give.', 14, T.normal, { center: true });
-  }
-
-  private renderHunter(g: Phaser.GameObjects.Graphics): void {
-    g.lineStyle(1, 0x3a3044, 0.8); for (let y = TOP + 130; y < TOP + H - 40; y += 26) g.lineBetween(L + 60, y, L + W - 60, y);
-    this.text(L + W / 2, TOP + 66, 'HUNTER\'S JOURNAL', 24, '#ffc08a', { display: true, center: true });
-    this.text(L + W / 2, TOP + 96, 'Blank for now. The pages are ruled and waiting.', 14, T.normal, { center: true });
   }
 
   /** Which pairs have been tried and which have not. What an untried one makes is not written down. */

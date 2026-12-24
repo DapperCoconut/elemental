@@ -36,7 +36,7 @@ export const LANTERN_NPCS: NpcDef[] = [
         when: DESPOT,
         lines: [
           'Nobody\'s ordered a lantern in a week. They\'re ordering shutters. SHUTTERS. I\'ve had to learn hinges.',
-          'The charms are still on the shelf. I make them from the old frames now. Frames that held nobody.',
+          'The potions are still on the shelf. I stand them in the old frames now. Frames that held nobody.',
         ],
       },
       {
@@ -58,7 +58,7 @@ export const LANTERN_NPCS: NpcDef[] = [
           'Lanterns, wicks, panes, shades. Every lantern on every wire in this gorge came off a bench on this row.',
           'When someone\'s going, the Catcher sits with them holding one open. Last breath — snap. Then it comes here.',
           'We tag it, the binders hang it, and it glows. For ever. Wax permitting. That\'s the Prince\'s law.',
-          'Charms are on the top shelf — wear three. They\'re lantern-work. They\'ll hold something for you too.',
+          'Potions are on the top shelf, crates underneath. Drink one before a fight. The Catcher\'s busy enough.',
         ],
       },
     ],
@@ -67,7 +67,7 @@ export const LANTERN_NPCS: NpcDef[] = [
       {
         lines: [
           'Panes, frames, shades and wicks!', 'Mind the drying shades, love.', 'A Catcher\'s lantern? Half price this week.',
-          'Charms on the top shelf.',
+          'Potions on the top shelf.',
         ],
       },
     ],
@@ -248,21 +248,21 @@ export const LANTERN_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_BOAT },
         lines: [
-          'Granny\'s wick-bead went down with the carp. Right to the bottom, where it\'s dark. She can rest now.',
+          'Granny\'s wick-bead went down with the eel. Right to the bottom, where it\'s dark. She can rest now.',
           'Probably. That\'s what the old folk say. I\'m choosing to believe them. You should too.',
         ],
       },
       {
         when: { quest: Q_BOAT },
         lines: [
-          'A soul carp! Big pale one, with a light in its tummy. Cast off the kerb — you\'ll need a fortune rod.',
-          'Or a prism one. They\'re fussy, soul carp. They only bite at things that shine.',
+          'An eel! Just one. A long one, that knows the way down. Cast off the kerb and hang on tight.',
+          'They go deeper than anything else in the lake, eels. That\'s why it has to be an eel.',
         ],
       },
       {
         lines: [
           'I fold the boats. Two hundred a day. A lantern goes in each and the boat takes it across to the Columbarium.',
-          'Granny said soul carp swallow the light that drips off the lanterns and carry it to the bottom, to the dark.',
+          'Granny said the eels swallow the light that drips off the lanterns and carry it to the bottom, to the dark.',
           'She said down there the drips can rest. Granny\'s on Wire Four. I kept her wick-bead. Look. It still glows.',
         ],
       },

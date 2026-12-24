@@ -29,6 +29,30 @@ const SURGE_DAMAGE = 25;
 const SURGE_MS = 3500;
 const SURGE_REGEN_MULT = 3;
 
+// Focuses
+/** Wildcat: chains reach further and climb higher, from a weaker start. */
+const WILDCAT_LINK_PX = 60;
+const WILDCAT_LINK_BONUS = 0.3;
+const WILDCAT_BONUS_MAX = 3;
+const WILDCAT_CAP = 150;
+const WILDCAT_FIRST = 0.6;
+const WILDCAT_GHOUL_COST = 40;
+/** Poltergeist: five ghouls that bite and come round again. */
+const POLTER_FAN = [-0.9, -0.45, 0, 0.45, 0.9];
+const POLTER_BITE = 6;
+const POLTER_FLY_ON_MS = 260;
+const POLTER_TURN = 9;
+const POLTER_BLAST = 0.7;
+const POLTER_DRAIN = 2;
+/** Exhaust: a faster, thriftier Full of Gas with a trail worth lighting. */
+const EXHAUST_SPEED = 1.55;
+const EXHAUST_DRAIN = 0.5;
+const EXHAUST_TRAIL_MS = 180;
+const EXHAUST_TRAIL_R = 39;
+const EXHAUST_MIN_MS = 2000;
+const EXHAUST_BIG_R = 75;
+const EXHAUST_RELEASE = 0.5;
+
 // ── Clouds ────────────────────────────────────────────────────────────────────
 const CLOUD_MS = 9000;
 const CLOUD_FADE_MS = 1500;
@@ -127,6 +151,8 @@ interface Match { owner: Owner; sx: number; sy: number; tx: number; ty: number; 
 
 interface Ghoul {
   x: number; y: number; ang: number; tx: number; ty: number; born: number; seed: number; sincePuff: number;
+  /** Poltergeist: who it has bitten once, and when. */
+  prey: Fighter | null; bitAt: number;
 }
 
 interface Glob { sx: number; sy: number; tx: number; ty: number; r: number; at: number; seed: number }
@@ -138,6 +164,7 @@ interface Push { f: Fighter; dx: number; dy: number; born: number; ms: number; d
 interface Side {
   gas: number;
   pushing: boolean;
+  pushAt: number;
   trailAt: number;
   hits: { at: number; amount: number }[];
   surgeUntil: number;
@@ -156,7 +183,7 @@ interface Side {
 }
 
 const makeSide = (): Side => ({
-  gas: GAS_MAX, pushing: false, trailAt: 0, hits: [], surgeUntil: 0,
+  gas: GAS_MAX, pushing: false, pushAt: 0, trailAt: 0, hits: [], surgeUntil: 0,
   matches: [], ghouls: [], globs: [], fx: [], exposure: new Map(), lidUntil: 0, emptyFlash: 0,
   hooked: null, onHurt: null, syncAt: 0, syncedGas: -1,
 });
@@ -235,6 +262,16 @@ export class GasKit implements KitModule {
   private alive(f: Fighter | null | undefined): boolean { return !!f && f.active && f.hp > 0; }
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
 
+  private focus(owner: Owner, name: 'wildcat' | 'poltergeist' | 'exhaust'): boolean {
+    return this.api.hasFocus(owner, `gas-${name}`);
+  }
+  private ghoulCost(owner: Owner): number { return this.focus(owner, 'wildcat') ? WILDCAT_GHOUL_COST : GHOUL_COST; }
+  private chainCap(owner: Owner): number { return this.focus(owner, 'wildcat') ? WILDCAT_CAP : CHAIN_CAP; }
+  private pushSpeed(owner: Owner): number { return this.focus(owner, 'exhaust') ? EXHAUST_SPEED : PUSH_SPEED; }
+  private drain(owner: Owner): number {
+    return PUSH_DRAIN_PER_S * (this.focus(owner, 'exhaust') ? EXHAUST_DRAIN : this.focus(owner, 'poltergeist') ? POLTER_DRAIN : 1);
+  }
+
   private isGas(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === GAS_ELEMENT_ID : this.api.npcElementId === GAS_ELEMENT_ID;
   }
@@ -298,7 +335,8 @@ export class GasKit implements KitModule {
     const mine = this.clouds.filter((c) => c.owner === owner && !c.fuseAt);
     if (mine.length >= MAX_CLOUDS) this.clouds.splice(this.clouds.indexOf(mine[0]), 1);
     const drift = Math.random() * Math.PI * 2;
-    const sp = loose ? 0 : 4;
+    // Exhaust's trail has to stay linked, so it does not drift apart.
+    const sp = loose || this.focus(owner, 'exhaust') ? 0 : 4;
     this.clouds.push({
       owner, x: p.x, y: p.y, r, born: now, until: now + ms, seed: Math.random() * 10,
       vx: Math.cos(drift) * sp, vy: Math.sin(drift) * sp, fuseAt: 0, litAt: 0, depth: 0, chain: null,
@@ -368,13 +406,20 @@ export class GasKit implements KitModule {
 
   private blastDamage(c: Cloud): number {
     const size = BLAST_BASE + BLAST_SCALE * Math.pow(c.r / 60, BLAST_EXP);
-    return size * (1 + Math.min(LINK_BONUS_MAX, LINK_BONUS * c.depth));
+    if (this.focus(c.owner, 'wildcat')) return size * (c.depth ? 1 + Math.min(WILDCAT_BONUS_MAX, WILDCAT_LINK_BONUS * c.depth) : WILDCAT_FIRST);
+    return size * (1 + Math.min(LINK_BONUS_MAX, LINK_BONUS * c.depth)) * (this.focus(c.owner, 'poltergeist') ? POLTER_BLAST : 1);
   }
 
   /** How big the cloud really is on the floor: `c.r` is the base (damage and merging read that), this adds the owner's splash charms. */
   private cloudR(c: Cloud): number { return splashOf(this.fighter(c.owner), c.r); }
 
   private blastR(c: Cloud): number { return splashOf(this.fighter(c.owner), c.r * 1.1 + 8); }
+
+  /** Whether `a` going up would light `b`. */
+  private links(a: Cloud, b: Cloud): boolean {
+    const far = this.focus(a.owner, 'wildcat') ? WILDCAT_LINK_PX : 0;
+    return Math.hypot(b.x - a.x, b.y - a.y) < this.blastR(a) + this.cloudR(b) * 0.6 + far;
+  }
 
   private light(c: Cloud, chain: Chain, depth: number, delay: number): void {
     if (c.fuseAt) return;
@@ -402,7 +447,7 @@ export class GasKit implements KitModule {
       for (const t of this.targetsOf(owner)) {
         if (Math.hypot(t.x - c.x, t.y - c.y) > R + this.bodyR(t)) continue;
         const had = chain.dealt.get(t) ?? 0;
-        const give = Math.min(dmg, CHAIN_CAP - had);
+        const give = Math.min(dmg, this.chainCap(owner) - had);
         if (give < 1) continue;
         chain.dealt.set(t, had + give);
         t.takeDamage(Math.round(give), { source: src, sourceX: c.x, sourceY: c.y });
@@ -410,7 +455,7 @@ export class GasKit implements KitModule {
     }
     for (const o of this.clouds) {
       if (o.owner !== owner || o.fuseAt) continue;
-      if (Math.hypot(o.x - c.x, o.y - c.y) < R + this.cloudR(o) * 0.6) this.light(o, chain, c.depth + 1, LINK_MS);
+      if (this.links(c, o)) this.light(o, chain, c.depth + 1, LINK_MS);
     }
   }
 
@@ -450,12 +495,12 @@ export class GasKit implements KitModule {
   doGhouls(owner: Owner, tx: number, ty: number): void {
     const f = this.fighter(owner);
     const s = this.side(owner);
-    this.spend(owner, GHOUL_COST);
+    this.spend(owner, this.ghoulCost(owner));
     const ang = Math.atan2(ty - f.y, tx - f.x);
-    for (const off of GHOUL_FAN) {
+    for (const off of this.focus(owner, 'poltergeist') ? POLTER_FAN : GHOUL_FAN) {
       s.ghouls.push({
         x: f.x + Math.cos(ang + off) * 16, y: f.y + Math.sin(ang + off) * 16, ang: ang + off * 1.6,
-        tx, ty, born: this.now, seed: Math.random() * 10, sincePuff: 0,
+        tx, ty, born: this.now, seed: Math.random() * 10, sincePuff: 0, prey: null, bitAt: 0,
       });
     }
     this.avatar(owner)?.play('dash', ang);
@@ -464,11 +509,21 @@ export class GasKit implements KitModule {
     this.sfx(owner, 'smoke', f.x, 1.2, 0.4);
   }
 
+  /** Full of Gas ends. Exhaust: after a proper run, one big cloud where it stops. */
+  private endPush(owner: Owner): void {
+    const s = this.side(owner);
+    if (!s.pushing) return;
+    s.pushing = false;
+    const f = this.fighter(owner);
+    if (this.focus(owner, 'exhaust') && this.now - s.pushAt >= EXHAUST_MIN_MS && this.alive(f)) this.addCloud(owner, f.x, f.y, EXHAUST_BIG_R);
+  }
+
   /** R: toggle Full of Gas. */
   doPush(owner: Owner): void {
     const s = this.side(owner);
     const f = this.fighter(owner);
-    s.pushing = !s.pushing;
+    if (s.pushing) this.endPush(owner);
+    else { s.pushing = true; s.pushAt = this.now; }
     s.trailAt = 0;
     this.puffAvatar(owner);
     this.sfx(owner, s.pushing ? 'gust' : 'smoke', f.x, s.pushing ? 1.3 : 0.9, 0.4);
@@ -486,7 +541,8 @@ export class GasKit implements KitModule {
     this.sfx(owner, 'smoke', f.x, 0.6, 0.8);
     this.sfx(owner, 'gust', f.x, 0.7, 0.6);
     if (!this.simulates(owner)) return; // the owner sends `gsx-q` with the scatter
-    const count = RELEASE_MIN_CLOUDS + Math.round(s.gas / RELEASE_GAS_PER_CLOUD);
+    const full = RELEASE_MIN_CLOUDS + Math.round(s.gas / RELEASE_GAS_PER_CLOUD);
+    const count = this.focus(owner, 'exhaust') ? Math.round(full * EXHAUST_RELEASE) : full;
     const seed = Math.floor(Math.random() * 1e9);
     s.gas = 0;
     this.scatter(owner, seed, count);
@@ -608,9 +664,9 @@ export class GasKit implements KitModule {
     const now = this.now;
     if (this.simulates(owner)) {
       if (s.pushing) {
-        s.gas = Math.max(0, s.gas - PUSH_DRAIN_PER_S * dt);
+        s.gas = Math.max(0, s.gas - this.drain(owner) * dt);
         if (s.gas <= 0) {
-          s.pushing = false;
+          this.endPush(owner);
           s.emptyFlash = 1;
           this.sfx(owner, 'smoke', f.x, 0.8, 0.35);
           this.relay(owner, 'gsx-r:0');
@@ -630,8 +686,9 @@ export class GasKit implements KitModule {
     if (s.pushing && now >= s.trailAt) {
       const body = f.body as Phaser.Physics.Arcade.Body | null;
       const moving = !!body && Math.hypot(body.velocity.x, body.velocity.y) > 30;
-      s.trailAt = now + (moving ? PUSH_TRAIL_MS : PUSH_TRAIL_IDLE_MS);
-      this.addCloud(owner, f.x + (Math.random() - 0.5) * 8, f.y + 8, PUSH_TRAIL_R);
+      const exhaust = this.focus(owner, 'exhaust');
+      s.trailAt = now + (!moving ? PUSH_TRAIL_IDLE_MS : exhaust ? EXHAUST_TRAIL_MS : PUSH_TRAIL_MS);
+      this.addCloud(owner, f.x + (Math.random() - 0.5) * 8, f.y + 8, exhaust ? EXHAUST_TRAIL_R : PUSH_TRAIL_R);
     }
   }
 
@@ -733,9 +790,12 @@ export class GasKit implements KitModule {
     const targets = this.targetsOf(owner);
     for (const gh of [...s.ghouls]) {
       // Curve in on the point it was sent at.
+      const flyOn = !!gh.prey && now - gh.bitAt < POLTER_FLY_ON_MS;
+      if (gh.prey && this.alive(gh.prey)) { gh.tx = gh.prey.x; gh.ty = gh.prey.y; }
       const want = Math.atan2(gh.ty - gh.y, gh.tx - gh.x);
       const diff = Phaser.Math.Angle.Wrap(want - gh.ang);
-      gh.ang += Phaser.Math.Clamp(diff, -GHOUL_TURN * dt, GHOUL_TURN * dt);
+      const turn = flyOn ? 0 : gh.prey ? POLTER_TURN : GHOUL_TURN;
+      gh.ang += Phaser.Math.Clamp(diff, -turn * dt, turn * dt);
       const step = GHOUL_SPEED * dt;
       gh.x += Math.cos(gh.ang) * step;
       gh.y += Math.sin(gh.ang) * step;
@@ -745,8 +805,20 @@ export class GasKit implements KitModule {
         this.addCloud(owner, gh.x, gh.y, GHOUL_PUFF_R);
       }
       let gone = false;
-      for (const t of targets) {
+      for (const t of flyOn ? [] : targets) {
         if (Math.hypot(t.x - gh.x, t.y - gh.y) > this.bodyR(t) + 8) continue;
+        if (this.focus(owner, 'poltergeist')) {
+          if (this.simulates(owner)) t.takeDamage(POLTER_BITE, { source: this.fighter(owner), sourceX: gh.x, sourceY: gh.y });
+          this.sfx(owner, 'hit-light', gh.x, 1.5, 0.3);
+          if (!gh.prey) {
+            // First bite: straight on through, then round for another.
+            gh.prey = t;
+            gh.bitAt = now;
+            gh.born = now;
+            this.haze(owner, t, HAZE_MS);
+            break;
+          }
+        }
         // A ghoul that finds a body: no damage, a fogged screen and a shove.
         this.haze(owner, t, HAZE_MS);
         this.shove(owner, t, gh.ang);
@@ -757,7 +829,7 @@ export class GasKit implements KitModule {
       }
       const b = this.api.bounds;
       const out = gh.x < b.left || gh.x > b.right || gh.y < b.top || gh.y > b.bottom;
-      if (!gone && (Math.hypot(gh.tx - gh.x, gh.ty - gh.y) < 14 || now - gh.born > GHOUL_LIFE_MS || out)) {
+      if (!gone && !flyOn && (Math.hypot(gh.tx - gh.x, gh.ty - gh.y) < 14 || now - gh.born > GHOUL_LIFE_MS || out)) {
         this.addCloud(owner, gh.x, gh.y, GHOUL_BURST_R);
         this.sfx(owner, 'smoke', gh.x, 1.4, 0.25);
         gone = true;
@@ -888,7 +960,7 @@ export class GasKit implements KitModule {
 
     if (pointer.leftButtonDown()) p.castAbility(GAS_ID.match, ctx());
     if (just(eKey)) {
-      if (s.gas >= GHOUL_COST) p.castAbility(GAS_ID.ghouls, ctx());
+      if (s.gas >= this.ghoulCost('player')) p.castAbility(GAS_ID.ghouls, ctx());
       else s.emptyFlash = 1;
     }
     if (just(rKey)) {
@@ -899,18 +971,19 @@ export class GasKit implements KitModule {
   }
 
   getPlayerSpeedMult(): number {
-    return this.isGas('player') && this.sides.player.pushing ? PUSH_SPEED : 1;
+    return this.isGas('player') && this.sides.player.pushing ? this.pushSpeed('player') : 1;
   }
 
   getNpcSpeedMult(): number {
-    return this.isGas('npc') && this.sides.npc.pushing ? PUSH_SPEED : 1;
+    return this.isGas('npc') && this.sides.npc.pushing ? this.pushSpeed('npc') : 1;
   }
 
   getBarRatio(abilityId: string): number | null {
     const s = this.sides.player;
     if (!this.isGas('player')) return null;
     if (abilityId === GAS_ID.push && s.pushing) return s.gas / GAS_MAX;
-    if (abilityId === GAS_ID.ghouls && s.gas < GHOUL_COST && this.api.player.getCooldownRatio(GAS_ID.ghouls) >= 1) return s.gas / GHOUL_COST;
+    const cost = this.ghoulCost('player');
+    if (abilityId === GAS_ID.ghouls && s.gas < cost && this.api.player.getCooldownRatio(GAS_ID.ghouls) >= 1) return s.gas / cost;
     return null;
   }
 
@@ -935,7 +1008,7 @@ export class GasKit implements KitModule {
         s.gas = Phaser.Math.Clamp(n(1), 0, GAS_MAX);
         break;
       case 'gsx-r':
-        s.pushing = n(1) > 0;
+        if (n(1) > 0) s.pushing = true; else this.endPush('npc');
         break;
       default:
         break;
@@ -959,10 +1032,9 @@ export class GasKit implements KitModule {
     const queue = [c];
     while (queue.length) {
       const cur = queue.shift()!;
-      const R = this.blastR(cur);
       for (const o of this.clouds) {
         if (seen.has(o) || o.owner !== c.owner || o.fuseAt) continue;
-        if (Math.hypot(o.x - cur.x, o.y - cur.y) < R + this.cloudR(o) * 0.6) { seen.add(o); queue.push(o); }
+        if (this.links(cur, o)) { seen.add(o); queue.push(o); }
       }
     }
     let area = 0;
@@ -1004,6 +1076,9 @@ export class GasKit implements KitModule {
     const ignite = this.npcIgnitePoint(t);
     // A match in the air already will light it; don't throw a second one at the same chain.
     const matchOut = s.matches.length > 0;
+    const ghoulCost = this.ghoulCost('npc');
+    const polter = this.focus('npc', 'poltergeist');
+    const exhaust = this.focus('npc', 'exhaust');
 
     // Light a chain that reaches them — bigger is better, but don't wait on a lone puff forever.
     if (ignite && !matchOut && ignite.area >= 40 * 40) { const c = cast(GAS_ID.match, ignite.x, ignite.y); if (c) return c; }
@@ -1012,17 +1087,19 @@ export class GasKit implements KitModule {
       // Let it all out with a full dome, then the chain above lights it next tick.
       if (s.gas >= 70 && b.dist < 520) { const c = cast(GAS_ID.release); if (c) return c; }
       // Ghouls on them: clouds where they stand, and the fog.
-      if (s.gas >= GHOUL_COST + (s.pushing ? 10 : 0) && b.dist < 420 && !(ignite && ignite.area > 90 * 90)) {
+      if (s.gas >= ghoulCost + (s.pushing ? 10 : 0) && b.dist < 420 && (polter || !(ignite && ignite.area > 90 * 90))) {
         const c = cast(GAS_ID.ghouls, t.x, t.y);
         if (c) return c;
       }
       // Full of Gas while closing in with gas to spare; off before the ghouls can't be paid for.
-      if (!s.pushing && s.gas >= 65 && b.dist > 180) { const c = cast(GAS_ID.push); if (c) return c; }
-      if (s.pushing && (s.gas < GHOUL_COST + 5 || b.dist < 120)) { const c = cast(GAS_ID.push); if (c) return c; }
+      if (!s.pushing && s.gas >= (exhaust ? 40 : 65) && b.dist > (exhaust ? 130 : 180)) { const c = cast(GAS_ID.push); if (c) return c; }
+      // Exhaust: run it down to the dregs, and stop on top of them so the big cloud lands there.
+      const spent = exhaust ? s.gas < 5 || (b.dist < 120 && this.now - s.pushAt >= EXHAUST_MIN_MS) : s.gas < ghoulCost + 5 || b.dist < 120;
+      if (s.pushing && spent) { const c = cast(GAS_ID.push); if (c) return c; }
     }
 
     // Stay at match range; a pushing bot circles in to lay gas between.
-    const want = s.pushing ? 160 : 300;
+    const want = s.pushing ? (exhaust ? 90 : 160) : 300;
     if (b.dist > want + 40) b.moveToward(t.x, t.y, want);
     // A small chain is still worth it when nothing better is coming.
     if (ignite && !matchOut && self.getCooldownRatio(GAS_ID.match) >= 1) return cast(GAS_ID.match, ignite.x, ignite.y);

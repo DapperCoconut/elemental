@@ -10,7 +10,6 @@ import {
 } from './buildings';
 import { CANDLEWICK_NPCS, CROWD_BARKS, CROWD_LOOKS } from './npcs';
 import { ENC_BOTH_ENDS, ENC_DRIP, ENC_EFFIGIES, ENC_HIVE, ENC_VIGIL } from './encounters';
-import { BEESWAX } from './items';
 import { PIP_HOUSE } from './quests';
 
 /**
@@ -364,8 +363,8 @@ export const CANDLEWICK_AREA: AreaDef = {
     { kind: 'encounter', id: ENC_EFFIGIES },
     { kind: 'prince', id: 'tallow', at: { x: 2060, y: 1090 } },
     { kind: 'water', id: 'candlewick-waxpond', shape: POND, fishery: 'candlewick-waxpond' },
-    { kind: 'chest', id: 'candlewick-belfry-chest', at: { x: 2330, y: 200 }, coins: 90, orbs: 1 },
-    { kind: 'chest', id: 'candlewick-pondside-chest', at: { x: 250, y: 1420 }, coins: 40, item: BEESWAX },
+    { kind: 'chest', id: 'candlewick-belfry-chest', at: { x: 2330, y: 200 }, crate: 'treasure-common', orbs: 1 },
+    { kind: 'chest', id: 'candlewick-pondside-chest', at: { x: 250, y: 1420 }, crate: 'treasure-rare' },
   ],
   npcs: CANDLEWICK_NPCS,
   crowd: {

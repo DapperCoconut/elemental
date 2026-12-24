@@ -1,12 +1,11 @@
 import type { QuestDef } from '../../../../IslesTypes';
-import { FISH_DART } from './items';
 import { Q_OFF, Q_RADIO, Q_RECKON, Q_SEVEN, Q_SPARK } from './npcs';
 
 /**
  * The Circuit Court's five side quests.
  *
  * Circuit is where the Draw is reckoned, so between them they show the machinery: a card punched
- * wrong and the household switched off for it (Nell), the fish that is "unmetered current" and the
+ * wrong and the household switched off for it (Nell), the potion that is "unmetered current" and the
  * meter-reader who says so (Wick), an automaton that has worked out its fee is a fraud (Unit Seven),
  * the pirate radio that reads out the names of the earthed (Hesper), and finally what the Tabulator
  * did to the boy it raised before you face him (Tull). Each is somebody asking to be a name.
@@ -80,7 +79,7 @@ export const CIRCUIT_QUESTS: QuestDef[] = [
     reward: { orbs: 8, coins: 80 },
   },
 
-  // ── 2. Unmetered — fish + deliver + duel ─────────────────────────────
+  // ── 2. Unmetered — fish + brew + deliver + duel ──────────────────────
   {
     id: Q_SPARK,
     area: 'circuit',
@@ -88,28 +87,33 @@ export const CIRCUIT_QUESTS: QuestDef[] = [
     giver: 'circuit-wick',
     offer: [
       'My Gran\'s gone dim. She sits in the dark and doesn\'t crank, and if she doesn\'t crank, she\'s short.',
-      'Diode darts put the spark back in you. Everybody knows. They swim in the sump and glow green.',
-      'But the Grid says a dart\'s unmetered current. Eating one is theft. You\'re not on the Grid, though…',
-      'Would you catch some? Three? I\'d go, but I\'ve got forty more turns before the Bell.',
+      'A Charge Potion puts the spark back in you. Everybody knows. They make it from Volt Herring, out of the sump.',
+      'But the Grid says it\'s unmetered current. Drinking one is theft. You\'re not on the Grid, though…',
+      'Would you get her one? Two herring makes it. I\'d go, but I\'ve got forty more turns before the Bell.',
     ],
     accept: [
-      'The sump\'s the black pool past the Rail. Cast off the rim. Gran\'s at 1-0-7, by the mills. Thank you!',
+      'The sump\'s the black pool past the Rail. Cast off the rim. Gus Varnish in Terminus does the brewing.',
+      'Then Gran\'s at 1-0-7, by the mills. Thank you!',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_DART, count: 3 },
-        hint: 'Catch 3 diode darts in the Coolant Sump',
+        objective: { kind: 'fish', fish: 'fish-volt-herring', count: 2 },
+        hint: 'Catch 2 Volt Herring in the Coolant Sump',
+      },
+      {
+        objective: { kind: 'brew', potion: 'charge' },
+        hint: 'Have Gus Varnish brew a Charge Potion from 2 Volt Herring at Varnish & Line in Terminus',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'circuit-dorrit', item: FISH_DART, count: 3,
+          kind: 'deliver', npc: 'circuit-dorrit', item: 'potion-charge', count: 1,
           lines: [
-            '(through the door) Darts? Wick sent you? Pass them through the letter-flap, dear. Quickly.',
+            '(through the door) A Charge Potion? Wick sent you? Pass it through the letter-flap, dear. Quickly.',
             '…Oh. Oh, that\'s the spark. Like the first lamp of the night. I could crank a week on this.',
-            'Hush. Somebody\'s at the meter. That\'s Ammeter Volk\'s step — he reads the street. He\'s seen the scales.',
+            'Hush. Somebody\'s at the meter. That\'s Ammeter Volk\'s step — he reads the street. He\'s seen the glow.',
           ],
         },
-        hint: 'Pass the 3 diode darts to Dorrit Spindle through her letter-flap',
+        hint: 'Pass 1 Charge Potion to Dorrit Spindle through her letter-flap',
       },
       {
         objective: {
@@ -126,11 +130,11 @@ export const CIRCUIT_QUESTS: QuestDef[] = [
             at: { x: 860, y: 1540 },
             look: { body: 0xb8a890, accent: 0x9af6ff, hat: 'cap', traits: ['satchel', 'tool'], size: 1.1, eye: 0x9af6ff },
             challenge: [
-              'Three diode darts, unmetered, through a letter-flap of a switched-off house. That is a feed, stranger.',
+              'One Charge Potion, unmetered, through the letter-flap of a switched-off house. That is a feed, stranger.',
               'A feed off the Grid is a tap on the Grid. I read this street. Every amp of it is the Empress\'s.',
               'Let\'s see how you read.',
             ],
-            beaten: ['…I\'ll write it as fish. Just fish. Nobody meters fish. Yet. Don\'t tell anyone I said yet.'],
+            beaten: ['…I\'ll write it as cough syrup. Nobody meters cough syrup. Yet. Don\'t tell anyone I said yet.'],
             coins: 90,
           },
         },
@@ -243,9 +247,9 @@ export const CIRCUIT_QUESTS: QuestDef[] = [
     ],
     complete: [
       'It works! Listen — "…and Ambrose Spindle, lamplighter, earthed. Remembered." That\'s Dorrit\'s Ambrose.',
-      'Every night now, the whole Circuit side. Take this. I built three sets out of the spares. I\'m selling them.',
+      'Every night now, the whole Circuit side. Take this, and the crate with it. I built three sets. They\'re selling.',
     ],
-    reward: { orbs: 9, coins: 100 },
+    reward: { orbs: 9, coins: 100, crate: 'item-common' },
   },
 
   // ── 5. The Reckoning — talk + visit + prince ─────────────────────────

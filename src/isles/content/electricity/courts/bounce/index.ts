@@ -3,7 +3,6 @@ import { BOUNCE_AREA } from './area';
 import { BOUNCE_ENCOUNTERS, BOUNCE_GIMMICKS } from './encounters';
 import { BOUNCE_FLOOR } from './floor';
 import { FALLEN } from './fallen';
-import { ART_SPROCKET, BOUNCE_FISH, BOUNCE_FISHERIES, BOUNCE_ITEMS, BOUNCE_SCRIPTS, BOUNCE_SHOPS } from './items';
 import { BOUNCE_COLOR } from './palette';
 import { SPROCKET_BOSS } from './prince';
 import { BOUNCE_QUESTS } from './quests';
@@ -22,7 +21,7 @@ export const BOUNCE_COURT: CourtBundle = {
     isle: 'electricity',
     element: 'rubber',
     name: 'The Bounce Court',
-    prince: { id: 'sprocket', name: 'Prince Sprocket', title: 'the Wound-Up', artifact: ART_SPROCKET },
+    prince: { id: 'sprocket', name: 'Prince Sprocket', title: 'the Wound-Up' },
     tier: 2,
     area: 'bounce',
     floor: BOUNCE_FLOOR,
@@ -33,10 +32,5 @@ export const BOUNCE_COURT: CourtBundle = {
   area: BOUNCE_AREA,
   gimmicks: BOUNCE_GIMMICKS,
   boss: SPROCKET_BOSS,
-  items: BOUNCE_ITEMS,
-  scripts: BOUNCE_SCRIPTS,
-  shops: BOUNCE_SHOPS,
-  fish: BOUNCE_FISH,
-  fisheries: BOUNCE_FISHERIES,
   fallen: FALLEN,
 };

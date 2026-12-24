@@ -1,13 +1,17 @@
 import type { MegaId } from '../data/MutationTree';
+import type { CrateId } from '../potions/PotionSave';
 
 /**
- * Quests, given out over five counters on the Quest Board (`QuestScene`). A giver has one line of quests, taken in
+ * Quests, given out over seven counters on the Quest Board (`QuestScene`). A giver has one line of quests, taken in
  * order: accept it, do its tasks anywhere in the game, come back and be paid. The table is `QuestData.ts`, the
  * book-keeping `Quests.ts`.
  */
 
-export type GiverId = 'hunt' | 'venom' | 'silence' | 'harvest' | 'myth';
-export type JournalId = 'hunter' | 'lab' | 'husk';
+export type GiverId = 'hunt' | 'venom' | 'silence' | 'harvest' | 'depths' | 'stone' | 'myth';
+export type JournalId = 'hunter' | 'lab' | 'husk' | 'fish';
+/** Runes on the edge of the arena: what pressing one does to the foe. See `AnomalyKit`. */
+export type AnomalyKind = 'split' | 'shift' | 'snake' | 'arena';
+export type RockKind = 'gem' | 'rock' | 'mimic' | 'elder';
 
 /** A named foe with fixed everything, fought from the duel menu's BOUNTY button. */
 export interface QuestBounty {
@@ -49,6 +53,16 @@ export interface HuskFilter {
   boss?: true;
   difficulty?: InvasionLevel;
 }
+export interface FishFilter {
+  /** Any of these, by id. */
+  fish?: string[];
+  /** Where that sort of fish lives. */
+  home?: ('any' | 'ocean' | 'isle' | 'rare')[];
+  /** Caught in this isle's waters (or in the Hub's pool while it is that isle's). */
+  isle?: string;
+  /** At least this far up its own range of sizes, 0–1. */
+  minSize?: number;
+}
 export type InvasionLevel = 'normal' | 'brutal' | 'masochistic';
 
 export type QuestTask =
@@ -70,7 +84,15 @@ export type QuestTask =
   | { on: 'legend'; n: number; rank?: 'boss' | 'final' }
   | { on: 'series'; n: number }
   | { on: 'adventure'; n: number; big?: true }
-  | { on: 'king'; n: number };
+  | { on: 'king'; n: number }
+  | ({ on: 'fish'; n: number; /** Each kind, or each isle's waters, counts once. */ each?: 'fish' | 'isle' } & FishFilter)
+  /** Kinds in the campaign's fish log. Already-caught ones count. */
+  | { on: 'logged'; n: number }
+  /** Crates and potions that came up on the line. */
+  | { on: 'haul'; n: number }
+  | { on: 'mine'; n: number; kind?: RockKind; /** This floor or a deeper one. */ minFloor?: number }
+  | { on: 'dungeon'; n: number }
+  | { on: 'anomaly'; n: number; kind?: AnomalyKind; each?: true };
 
 export interface QuestReward {
   shards?: number;
@@ -80,6 +102,15 @@ export interface QuestReward {
   fuel?: number;
   journal?: JournalId;
   element?: string;
+  /** Bottle keys (`heal:b`), one for each. `random:x` is an X-Potion nobody knows until it is paid. */
+  potions?: string[];
+  crate?: CrateId;
+  /** Fish ids and how many. They go to the campaign being played, or wait for one. */
+  fish?: [id: string, n: number][];
+  /** A rod no counter sells. Every campaign has it from then on. */
+  rod?: string;
+  /** A pick-brace: everything dug in the mine is hit this many times harder. Only the best one counts. */
+  brace?: number;
 }
 
 export interface Quest {
@@ -116,4 +147,9 @@ export type QuestEvent =
   | { on: 'legend'; rank: string }
   | { on: 'series' }
   | { on: 'adventure'; big: boolean }
-  | { on: 'king' };
+  | { on: 'king' }
+  | { on: 'fish'; fish: string; home: string; isle: string; /** 0–1 up its range. */ size: number }
+  | { on: 'haul' }
+  | { on: 'mine'; kind: RockKind; floor: number }
+  | { on: 'dungeon' }
+  | { on: 'anomaly'; kind: AnomalyKind };

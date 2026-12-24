@@ -1,5 +1,8 @@
 # Ten Isles — API cheat sheet
 
+> **2026-12-23:** items, artifacts, food, bakeries and the per-court fish below are gone. Potions, crates and one angler per port replaced
+> them: `docs/claude/potions.md`, `src/isles/content/stores.ts`. Read the item, artifact, bakery and fish-id parts here as history.
+
 Sources: `src/isles/IslesTypes.ts`, `src/boss/framework/{BossDefs,BossToolkit,BossRig}.ts`, `src/isles/art/IsleArt.ts`,
 `src/isles/fight/IslesFightKit.ts`, `src/data/Items.ts`. World: `docs/ten-isles.md`. Validate: `node .check-isles.mjs`.
 
@@ -38,7 +41,7 @@ NpcHat  = none cap tophat hood helmet crown bandana chef wizard tricorn beanie v
           cowl plague snake visor jester shako bandmaster domino earmuffs   // cowl hides the face (two eye-glints)
 NpcTrait= apron beard cane satchel pipe scarf glasses eyepatch lantern pack brand bandage rod book tool mask
 Talk    { when?: Cond; lines: string[]; sets?: flag }   // list most-specific first; `sets` flag set when block finishes
-NpcRole = 'shop'|'bakery'|'dock'|'tackle'|'banker'
+NpcRole = 'shop'|'angler'|'dock'|'banker'
 NpcDef  { id; name; title?; look; at: Pt; wander?: radius; present?: Cond; talks: Talk[];
           role?: { kind: NpcRole; id }  /* E opens the counter after talk */; barks?: Talk[] }
 WandererDef { id; name; title; look; byArea: Record<areaId, Talk[]>; general: Talk[] }  // follows the player
@@ -79,7 +82,7 @@ Poi =
   | { kind:'encounter'; id }                          // champion stands at EncounterDef.at
   | { kind:'prince'; id; at } | { kind:'monarch'; id; at } | { kind:'waystone'; at }
   | { kind:'sign'; at; text }
-  | { kind:'chest'; id; at; coins?; item?; orbs?; open?: Cond }
+  | { kind:'chest'; id; at; coins?; crate: CrateId; orbs?; open?: Cond }
   | { kind:'door'; at; to: areaId; arrive: Pt; label; open?: Cond; lockedText? }   // non-edge link
   | { kind:'water'; id; shape: Rect; fishery: fisheryId }                         // cast within reach
   | { kind:'mooring'; at; isle }                                                  // a voyage (SeaVoyageKit, in ArenaScene) starts here
@@ -154,7 +157,7 @@ destroy?()             // on reset (next match)
 ```ts
 QuestDef { id; area /*tracker group*/; name; giver: npcId; requires?: Cond;
            offer: string[] /*last line → Accept/Not now*/; accept: string[]; stages: QuestStage[];
-           complete: string[] /*giver, on turn-in*/; reward: { orbs; coins?; item?; itemCount? } }
+           complete: string[] /*giver, on turn-in*/; reward: { orbs; coins?; potions?: bottleKey[]; crate?: CrateId } }
 QuestStage { objective: QuestObjective; hint: string }
 QuestObjective =
   | { kind:'talk'; npc; lines }
@@ -162,10 +165,10 @@ QuestObjective =
   | { kind:'duel'; area; foe: EncounterDef }    // foe at foe.at only while stage live; never counts toward the prince gate; gimmick may be ''
   | { kind:'prince'; prince }
   | { kind:'fish'; fish; count }                // caught after the stage begins
-  | { kind:'deliver'; npc; item; count; lines } // taken from inventory
+  | { kind:'deliver'; npc; item /*fish id or 'potion-<id>'*/; count; lines }
   | { kind:'collect'; area; spots: Pt[]; label; emoji; color }
   | { kind:'visit'; area; at; r; label }
-  | { kind:'cook'; recipe }
+  | { kind:'brew'; potion }
 ```
 
 ## Items
@@ -227,7 +230,7 @@ PortBundle   { area; wanderer; quests; items; scripts; shops; bakeries; fish; fi
 DungeonBundle{ area; encounters; gimmicks; boss /*monarch, worldId 'isle:<id>'*/; floor; items; scripts }  // <ISLE>_DUNGEON
 IsleDef   { id; name; element; monarch: { id; name; title; artifact }; courts: id[]; port: areaId; color; chart: Pt /*0–1*/ }
 ```
-Also: `BoatDef`, `DockUpgradeDef`, `UberDef`, `IsleBundle`, `IslesFightPayload` — IslesTypes.ts:569–645, 692.
+Also: `DockUpgradeDef`, `UberDef`, `IsleBundle`, `IslesFightPayload` — IslesTypes.ts:569–645, 692.
 
 ## World bosses (BossDefs.ts)
 ```ts

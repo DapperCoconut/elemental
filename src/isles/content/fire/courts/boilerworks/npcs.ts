@@ -17,8 +17,8 @@ export const NPC_AMBROSE = 'boilerworks-ambrose';
 export const NPC_IDA = 'boilerworks-ida';
 
 export const Q_BELL = 'boilerworks-ring-early';
-export const Q_BREAM = 'boilerworks-bream-supper';
-export const Q_GOBY = 'boilerworks-true-reading';
+export const Q_SUPPER = 'boilerworks-bream-supper';
+export const Q_READING = 'boilerworks-true-reading';
 export const Q_GREASE = 'boilerworks-grease-run';
 export const Q_WHISTLE = 'boilerworks-blow-whistle';
 
@@ -40,17 +40,17 @@ export const BOILERWORKS_NPCS: NpcDef[] = [
       ] },
       { when: PRINCE, lines: [
         'The Prince\'s ledger says the workers owe the store eleven years of wages. I\'ve burned the ledger.',
-        'Charms are still for sale. Honest prices. Well. Honest-ish.',
+        'Potions are still for sale. Honest prices. Well. Honest-ish.',
       ] },
       { lines: [
         'Welcome to the Company Store. Everything a stoker needs, at prices a stoker can\'t afford.',
-        'The workers are paid in scrip that only spends here. That\'s not my idea. My idea is the charms.',
-        'I take good fish off the pond too. Bream, eels. Bring me a goby and I\'ll owe you a favour.',
+        'The workers are paid in scrip that only spends here. That\'s not my idea. My idea is the potions.',
+        'Don\'t show me any fish off that pond. It\'s company property, and I\'d have to write it down.',
       ] },
     ],
     barks: [
       { when: PRINCE, lines: ['Who wants a valve that actually works?'] },
-      { lines: ['Charms, tonics, cogs — step in out of the steam.', 'Scrip or coin, scrip or coin.'] },
+      { lines: ['Potions, tonics, crates — step in out of the steam.', 'Scrip or coin, scrip or coin.'] },
     ],
   },
   {
@@ -66,7 +66,7 @@ export const BOILERWORKS_NPCS: NpcDef[] = [
         'They\'ve throttled the Great Boiler back to a sensible line. First time in my life it\'s been quiet.',
         'I can hear my own heart. Turns out it\'s slower than the boiler\'s.',
       ] },
-      { when: { questDone: Q_GOBY }, lines: [
+      { when: { questDone: Q_READING }, lines: [
         'Every gauge on this yard was reading low on purpose. You put that right. Kessel can rest.',
       ] },
       { lines: [
@@ -87,14 +87,14 @@ export const BOILERWORKS_NPCS: NpcDef[] = [
     talks: [
       { when: KING, lines: [
         'The bunkhouses are just houses now. Folk are painting the doors. Over the brands, mostly.',
-        'You come by for supper whenever you like, dear. There\'s always bream.',
+        'You come by for supper whenever you like, dear. There\'s always carp.',
       ] },
       { when: PRINCE, lines: [
         'Eight-hour shifts. Eight! The young ones don\'t know what to do with the rest of the day.',
         'I told them: sleep. Then eat. Then sleep again. That\'s a revolution if I ever saw one.',
       ] },
-      { when: { questDone: Q_BREAM }, lines: [
-        'That bream fed forty. You should have heard the bunkhouse. Like a feast day, it was.',
+      { when: { questDone: Q_SUPPER }, lines: [
+        'That carp fed forty. You should have heard the bunkhouse. Like a feast day, it was.',
       ] },
       { lines: [
         'Shh — night shift\'s sleeping. Or trying. Eighteen hours on, six off, and the bell\'s always early.',
@@ -169,18 +169,18 @@ export const BOILERWORKS_NPCS: NpcDef[] = [
     at: { x: 712, y: 1128 },
     talks: [
       { when: KING, lines: [
-        'With the boilers eased off, the pond\'s cooling. The bream are getting fat and lazy. Like me.',
+        'With the boilers eased off, the pond\'s cooling. The carp are getting fat and lazy. Like me.',
       ] },
       { when: PRINCE, lines: [
-        'The goby\'s spots have gone calm. Pond\'s at a sensible pressure for the first time I can remember.',
-        'You\'ll want an iron rod for this water. Driftwood just poaches.',
+        'The sprats have stopped glowing white. Pond\'s at a sensible pressure for the first time I can remember.',
+        'Good water for eels, now. Take a couple down to Sal in Emberport. Two make a Clock Potion.',
       ] },
-      { when: { questDone: Q_GOBY }, lines: [
-        'A goby never lies. Wendel knows it now, and so does the yard. Good fishing, stoker.',
+      { when: { questDone: Q_READING }, lines: [
+        'A sprat never lies. Wendel knows it now, and so does the yard. Good fishing, stoker.',
       ] },
       { lines: [
         'This pond takes the boilers\' outflow. Warm as soup. The fish come out half-cooked.',
-        'Bring an iron rod — the steam warps wood. Bream for supper, eels if you\'re quick, goby if you\'re lucky.',
+        'Carp for supper, eels if you\'re quick, and Cinder Sprats that glow with the pressure. Pretty, and worrying.',
       ] },
     ],
     barks: [

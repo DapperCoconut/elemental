@@ -797,10 +797,10 @@ const POIS: Poi[] = [
   { kind: 'sign', at: { x: 1040, y: 2300 }, text: 'ROULETTE FLOOR. The ball runs as the arrows run. Players are asked not to stand on the rim.' },
   { kind: 'sign', at: { x: 1060, y: 1640 }, text: 'THE DICE STAIR. One die to a lane. Landings are for resting, not for wagering.' },
   { kind: 'sign', at: { x: 700, y: 965 }, text: 'CARD GALLERY. All cards are dealt fairly. Any card found marked is the property of the House.' },
-  { kind: 'chest', id: 'house-chest-roulette', at: { x: 330, y: 2205 }, item: 'charm-house-lucky-ball', coins: 260 },
-  { kind: 'chest', id: 'house-chest-stair', at: { x: 330, y: 1400 }, item: 'charm-house-loaded-die', orbs: 3 },
-  { kind: 'chest', id: 'house-chest-gallery', at: { x: 330, y: 368 }, item: 'charm-house-ace-sleeve', coins: 200 },
-  { kind: 'chest', id: 'house-chest-table', at: { x: 640, y: 262 }, coins: 620, orbs: 8, open: { monarch: 'lucan' } },
+  { kind: 'chest', id: 'house-chest-roulette', at: { x: 330, y: 2205 }, crate: 'treasure-epic' },
+  { kind: 'chest', id: 'house-chest-stair', at: { x: 330, y: 1400 }, crate: 'treasure-epic', orbs: 3 },
+  { kind: 'chest', id: 'house-chest-gallery', at: { x: 330, y: 368 }, crate: 'treasure-epic' },
+  { kind: 'chest', id: 'house-chest-table', at: { x: 640, y: 262 }, crate: 'treasure-rare', orbs: 8, open: { monarch: 'lucan' } },
 ];
 
 export const HOUSE_AREA: AreaDef = {

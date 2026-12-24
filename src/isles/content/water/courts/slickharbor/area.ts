@@ -108,14 +108,14 @@ export const SLICKHARBOR_AREA: AreaDef = {
     },
     {
       kind: 'sign', at: { x: 600, y: SEA_Y - 40 },
-      text: 'THE SLICK. Royal water. One fish in three is owed the tithe-barge. Iron rods only — tar eats wood.',
+      text: 'THE SLICK. Royal water. One fish in three is owed the tithe-barge. Wipe your line — tar eats it.',
     },
     {
       kind: 'sign', at: { x: 1260, y: 150 },
       text: 'NORTH TO RIMEFAST. Ice road. The tankers stop running when the harbour freezes. The tithe does not.',
     },
-    { kind: 'chest', id: 'slickharbor-chest-slipway', at: { x: 2330, y: 1180 }, coins: 70, orbs: 1 },
-    { kind: 'chest', id: 'slickharbor-chest-sunk-row', at: { x: 60, y: 1290 }, coins: 35, open: { prince: 'crude' } },
+    { kind: 'chest', id: 'slickharbor-chest-slipway', at: { x: 2330, y: 1180 }, crate: 'treasure-common', orbs: 1 },
+    { kind: 'chest', id: 'slickharbor-chest-sunk-row', at: { x: 60, y: 1290 }, crate: 'treasure-common', open: { prince: 'crude' } },
   ],
   npcs: SLICKHARBOR_NPCS,
   crowd: {

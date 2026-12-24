@@ -161,6 +161,21 @@ const NPC_MAGLEV_MARKED_RANGE = 440;
 const NPC_MAGLEV_KICK_HP = 0.35;
 const NPC_MAGLEV_KICK_RANGE = 240;
 
+// Focuses
+/** Mint: more coins in the air, and heavier ones. */
+const MINT_COINS = 12;
+const MINT_COIN_DAMAGE = 8;
+const MINT_NAIL = 0.6;
+/** Pincushion: faster nails that tear out harder. */
+const PIN_NAIL_FLIGHT = 1.4;
+const PIN_RIP_DAMAGE = 21;
+const PIN_COIN_DAMAGE = 4;
+const PIN_SPIKE = 0.7;
+/** Colossus: a quicker, sturdier mech; everything done on foot is weaker. */
+const COLOSSUS_GATHER_MS = 4500;
+const COLOSSUS_CORE = 0.5;
+const COLOSSUS_ON_FOOT = 0.7;
+
 // ── World objects ─────────────────────────────────────────────────────────
 
 interface Coin {
@@ -344,6 +359,7 @@ export interface MagnetArenaApi {
   /** Invasion: take one husk shot within `r` of the point out of the air. False if none. */
   blockHuskShot(x: number, y: number, r: number): boolean;
   hasPerk(owner: Owner, perkId: string): boolean;
+  hasFocus(owner: Owner, focusId: string): boolean;
   /** The owner's shop upgrade in `slot` — our own purchases, or the bot's/remote's loadout. */
   hasUpgrade(owner: Owner, slot: string): boolean;
   spawnHitFlash(x: number, y: number, color: number): void;
@@ -459,6 +475,22 @@ export class MagnetKit {
   private avatar(owner: Owner): MagnetAvatar | null { return owner === 'player' ? this.playerAvatar : this.npcAvatar; }
   private alive(f: Fighter | null | undefined): f is Fighter { return !!f && f.active && f.hp > 0; }
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.radius || 20; }
+  private focus(owner: Owner, name: 'mint' | 'pincushion' | 'colossus'): boolean {
+    return this.arena.hasFocus(owner, `magnet-${name}`);
+  }
+  private coinDamage(owner: Owner): number {
+    return this.focus(owner, 'mint') ? MINT_COIN_DAMAGE : this.focus(owner, 'pincushion') ? PIN_COIN_DAMAGE : COIN_SHOT_DAMAGE;
+  }
+  private nailDamage(owner: Owner): number { return Math.round(NAIL_DAMAGE * (this.focus(owner, 'mint') ? MINT_NAIL : 1)); }
+  private ripDamage(owner: Owner): number {
+    if (this.focus(owner, 'pincushion')) return PIN_RIP_DAMAGE;
+    return Math.round(NAIL_RIP_DAMAGE * (this.focus(owner, 'mint') ? MINT_NAIL : 1));
+  }
+  private nailFlight(owner: Owner): number { return this.focus(owner, 'pincushion') ? PIN_NAIL_FLIGHT : 1; }
+  /** Pincushion: the rod is lighter, dropped or launched. */
+  private spikeMult(owner: Owner): number { return this.focus(owner, 'pincushion') ? PIN_SPIKE : 1; }
+  private gatherMs(owner: Owner): number { return this.focus(owner, 'colossus') ? COLOSSUS_GATHER_MS : GATHER_MS; }
+
   private isMagnet(owner: Owner): boolean {
     return owner === 'player' ? this.arena.elementId === 'magnet' : this.arena.npcElementId === 'magnet';
   }
@@ -491,7 +523,8 @@ export class MagnetKit {
   private get top(): number { return PAD; }
   private get bottom(): number { return this.arena.height - PAD; }
 
-  private hit(owner: Owner, t: Fighter, dmg: number, color: number = MAGNET.sky, dot = false): void {
+  private hit(owner: Owner, t: Fighter, dmg: number, color: number = MAGNET.sky, dot = false, mech = false): void {
+    if (!mech && this.focus(owner, 'colossus')) dmg = Math.max(1, Math.round(dmg * COLOSSUS_ON_FOOT));
     t.takeDamage(dmg, { dot });
     this.arena.spawnHitFlash(t.x, t.y, this.col(owner)(color));
   }
@@ -731,7 +764,7 @@ export class MagnetKit {
     const f = this.fighter(owner);
     if (!this.alive(f)) return;
     const mine = this.coins.filter((c) => c.owner === owner);
-    if (mine.length >= COIN_MAX) {
+    if (mine.length >= (this.focus(owner, 'mint') ? MINT_COINS : COIN_MAX)) {
       // The oldest coin drops out of the air to make room.
       this.coins.splice(this.coins.indexOf(mine[0]), 1);
     }
@@ -796,8 +829,9 @@ export class MagnetKit {
       if (Phaser.Math.Distance.Between(f.x, f.y, n.x, n.y) > NAIL_REFIRE_R) continue;
       const a = Math.atan2(ty - n.y, tx - n.x);
       n.state = 'fly';
-      n.vx = Math.cos(a) * NAIL_SPEED;
-      n.vy = Math.sin(a) * NAIL_SPEED;
+      const speed = NAIL_SPEED * this.nailFlight(owner);
+      n.vx = Math.cos(a) * speed;
+      n.vy = Math.sin(a) * speed;
       n.travelled = 0;
       n.angle = a;
       n.mag = this.up(owner, 'e');
@@ -931,11 +965,12 @@ export class MagnetKit {
     // R+ Nailstorm: a tight fan of three golden nails — close enough that all three can bite one body.
     const storm = this.up(owner, 'r');
     const count = storm ? NAILSTORM_COUNT : 1;
+    const speed = NAIL_SPEED * this.nailFlight(owner);
     for (let k = 0; k < count; k++) {
       const na = a + (count === 1 ? 0 : (k - (count - 1) / 2) * NAILSTORM_SPREAD);
       this.nails.push({
         owner, state: 'fly', x: f.x + Math.cos(na) * 18, y: f.y + Math.sin(na) * 18,
-        vx: Math.cos(na) * NAIL_SPEED, vy: Math.sin(na) * NAIL_SPEED, travelled: 0,
+        vx: Math.cos(na) * speed, vy: Math.sin(na) * speed, travelled: 0,
         victim: null, offX: 0, offY: 0, angle: na, stuckUntil: 0, golden: storm, mag: false, lock: null,
       });
     }
@@ -958,7 +993,7 @@ export class MagnetKit {
       const v = nail.victim;
       if (v && this.alive(v) && this.targetsOf(owner).includes(v)) {
         const bonus = storm ? NAILSTORM_RIP_BONUS * ((counts.get(v) ?? 1) - 1) : 0;
-        this.hit(owner, v, NAIL_RIP_DAMAGE + bonus, storm ? MAGNET.gold : MAGNET.rose);
+        this.hit(owner, v, this.ripDamage(owner) + bonus, storm ? MAGNET.gold : MAGNET.rose);
       }
       nail.state = 'return';
       nail.victim = null;
@@ -1066,13 +1101,13 @@ export class MagnetKit {
     const s = this.sides[owner];
     const f = this.fighter(owner);
     if (!this.alive(f) || s.gatherUntil > 0 || s.piloting) return;
-    s.gatherUntil = this.now + GATHER_MS;
+    s.gatherUntil = this.now + this.gatherMs(owner);
     s.nextBitAt = this.now;
     s.motion = null;
     // Q+ Salvage Salvo: the bot bolts on whatever it fancies; a replica's picks come over the wire.
     if (owner === 'npc' && this.up('npc', 'q') && !this.isReplica('npc')) s.build = randomBuild();
     this.setHover(owner, false);
-    this.avatar(owner)?.play('raise', -Math.PI / 2, GATHER_MS);
+    this.avatar(owner)?.play('raise', -Math.PI / 2, this.gatherMs(owner));
     this.announce(f.x, f.y - 46, 'SCRAP INCOMING', MAGNET.neon);
     Sfx.playAt('electric-charge', f.x, { rate: 0.6, volume: 0.6 });
   }
@@ -1100,7 +1135,7 @@ export class MagnetKit {
       splash: (r) => splashOf(this.fighter(owner), r),
       hit: (t, dmg, dot) => {
         const was = t.active && t.hp > 0;
-        this.hit(owner, t, dmg, mega ? red(MAGNET.neon) : MAGNET.neon, dot);
+        this.hit(owner, t, dmg, mega ? red(MAGNET.neon) : MAGNET.neon, dot, true);
         // Mastery progress: a foe the mech finished off.
         if (was && t.hp <= 0) this.record(owner, 'mechKills');
       },
@@ -1147,8 +1182,9 @@ export class MagnetKit {
   private coreHit(owner: Owner, amount: number): void {
     const s = this.sides[owner];
     if (!s.mech?.active || amount <= 0) return;
-    s.mech.drain(amount * CORE_MS_PER_DAMAGE);
-    s.coreDrainPending += amount * CORE_MS_PER_DAMAGE;
+    const ms = amount * CORE_MS_PER_DAMAGE * (this.focus(owner, 'colossus') ? COLOSSUS_CORE : 1);
+    s.mech.drain(ms);
+    s.coreDrainPending += ms;
     s.coreFlashUntil = this.now + 160;
   }
 
@@ -1400,7 +1436,7 @@ export class MagnetKit {
       if (!gone) {
         for (const t of this.targetsOf(s.owner)) {
           if (Phaser.Math.Distance.Between(s.x, s.y, t.x, t.y) > this.bodyR(t) + 8) continue;
-          this.hit(s.owner, t, COIN_SHOT_DAMAGE, MAGNET.gold);
+          this.hit(s.owner, t, this.coinDamage(s.owner), MAGNET.gold);
           this.record(s.owner, 'coinHits');
           this.fx(s.owner).sparks(s.x, s.y, 4, Math.atan2(s.vy, s.vx) + Math.PI, 10, MAGNET.goldHi);
           gone = true;
@@ -1489,14 +1525,14 @@ export class MagnetKit {
         const sx = n.vx * dt, sy = n.vy * dt;
         n.x += sx; n.y += sy;
         n.travelled += Math.hypot(sx, sy);
-        if (n.travelled > NAIL_RANGE || n.x < this.left || n.x > this.right || n.y < this.top || n.y > this.bottom) {
+        if (n.travelled > NAIL_RANGE * this.nailFlight(n.owner) || n.x < this.left || n.x > this.right || n.y < this.top || n.y > this.bottom) {
           this.fx(n.owner).sparks(n.x, n.y, 3, n.angle + Math.PI, 8, MAGNET.steel);
           this.nails.splice(i, 1);
           continue;
         }
         for (const t of this.targetsOf(n.owner)) {
           if (Phaser.Math.Distance.Between(n.x, n.y, t.x, t.y) > this.bodyR(t) + 6) continue;
-          this.hit(n.owner, t, NAIL_DAMAGE, MAGNET.steel);
+          this.hit(n.owner, t, this.nailDamage(n.owner), MAGNET.steel);
           n.state = 'stuck';
           n.lock = null;
           n.victim = t;
@@ -1546,7 +1582,7 @@ export class MagnetKit {
         for (const t of this.targetsOf(sp.owner)) {
           const d = Phaser.Math.Distance.Between(sp.x, sp.y, t.x, t.y);
           if (d > splashOf(this.fighter(sp.owner), SPIKE_RADIUS) + this.bodyR(t) * 0.5) continue;
-          this.hit(sp.owner, t, SPIKE_DAMAGE);
+          this.hit(sp.owner, t, Math.round(SPIKE_DAMAGE * this.spikeMult(sp.owner)));
           const a = Math.atan2(t.y - sp.y, t.x - sp.x);
           this.shove(sp.owner, t, Math.cos(a) * SPIKE_KNOCK, Math.sin(a) * SPIKE_KNOCK, SPIKE_KNOCK_MS);
         }
@@ -1580,7 +1616,7 @@ export class MagnetKit {
           if (sp.hit.has(t)) continue;
           if (Phaser.Math.Distance.Between(sp.x, sp.y, t.x, t.y) > this.bodyR(t) + 14) continue;
           sp.hit.add(t);
-          this.hit(sp.owner, t, ROD_DAMAGE * (blade ? 2 : 1));
+          this.hit(sp.owner, t, Math.round(ROD_DAMAGE * (blade ? 2 : 1) * this.spikeMult(sp.owner)));
           const a = Math.atan2(sp.vy, sp.vx);
           this.shove(sp.owner, t, Math.cos(a) * ROD_KNOCK, Math.sin(a) * ROD_KNOCK, ROD_KNOCK_MS);
           this.announce(t.x, t.y - 32, blade ? 'RUN THROUGH' : 'SKEWERED', MAGNET.sky);
@@ -2114,7 +2150,7 @@ export class MagnetKit {
       if (s.gatherUntil > 0 && this.alive(f)) {
         // Q+ Salvage Salvo, Furnace head: the pile is already red.
         const tint = this.up(owner, 'q') && s.build.head === 'furnace' ? megaMechTint(this.col(owner)) : this.col(owner);
-        drawGatherPile(g, tint, f.x, f.y, 1 - (s.gatherUntil - now) / GATHER_MS, t);
+        drawGatherPile(g, tint, f.x, f.y, 1 - (s.gatherUntil - now) / this.gatherMs(owner), t);
       }
       // The mech's core, sitting where its pilot gathered it.
       if (s.piloting && s.mech?.active && !s.pod && f?.active) {
@@ -2240,7 +2276,7 @@ export class MagnetKit {
     const nailed = this.nails.filter((n) => n.owner === 'npc' && n.state === 'stuck' && n.victim === p).length;
     this.arena.setStatusIndicator('magnet-nailed', nailed > 0 ? {
       name: 'Nailed', emoji: '📌', color: MAGNET.rose, priority: 60, count: nailed,
-      description: `A magnet nail is in you. Their Repulse can shove you from ${REPULSE_PUSH_RANGE}px, and ripping it out deals ${NAIL_RIP_DAMAGE}. Falls out on its own after ${NAIL_STUCK_MS / 1000}s.`,
+      description: `A magnet nail is in you. Their Repulse can shove you from ${REPULSE_PUSH_RANGE}px, and ripping it out deals ${this.ripDamage('npc')}. Falls out on its own after ${NAIL_STUCK_MS / 1000}s.`,
     } : null);
     const mech = this.sides.player.mech;
     const core = mech?.coreHurtable

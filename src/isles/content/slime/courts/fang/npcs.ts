@@ -25,7 +25,7 @@ export const FANG_NPCS: NpcDef[] = [
   {
     id: 'fang-scaleby',
     name: 'Ossic Scaleby',
-    title: 'Phials & Charms',
+    title: 'Phials & Potions',
     look: { body: 0xc8a888, accent: 0x6a3a6e, hat: 'tricorn', traits: ['glasses', 'satchel', 'pipe'], size: 1.0, eye: 0xb4e83c },
     at: { x: 1500, y: 1066 },
     role: { kind: 'shop', id: 'fang-shop' },
@@ -53,16 +53,16 @@ export const FANG_NPCS: NpcDef[] = [
       },
       {
         lines: [
-          'Phials, items, snakeroot meal for the Basket. A milker\'s town needs all three, and I have all three.',
-          'Charms on the left — wear three. Every one of them does something. Fangmire has no patience for trinkets.',
+          'Phials, potions, crates. A milker\'s town needs all three, and I have all three.',
+          'Potions on the left — Damage, Heal, Speed, Clock. Every one of them does something. Fangmire has no patience for tonics.',
           'Phials on the right. Empty, mind. A full phial without the Matriarch\'s seal is contraband, and I\'m not a fool.',
-          'Meal by the counter. Pomfret buys it by the sack. You\'ll want some if you mean to have her bake for you.',
+          'Item crates by the counter. Potions inside, and no, I don\'t know which. That\'s what the nails are for.',
         ],
       },
     ],
     barks: [
       { when: MATRIARCH, lines: ['Empty phials! For the cure!', 'Stoppers, corks, wax — all you need!'] },
-      { lines: ['Charms that bite back!', 'Snakeroot meal, fresh ground!', 'Phials, sealed or not — not!', 'Mind the stuffed cobra.'] },
+      { lines: ['Potions that bite back!', 'Item crates, nailed shut!', 'Phials, sealed or not — not!', 'Mind the stuffed cobra.'] },
     ],
   },
 
@@ -73,41 +73,40 @@ export const FANG_NPCS: NpcDef[] = [
     title: 'The Charmer\'s Basket',
     look: { body: 0xe0b890, accent: 0xd8b45a, hat: 'chef', traits: ['apron', 'scarf'], size: 1.15, eye: 0x6a3a14 },
     at: { x: 920, y: 1056 },
-    role: { kind: 'bakery', id: 'fang-basket' },
     talks: [
       {
         when: MATRIARCH,
         lines: [
           'I\'m baking the big cobra for the square tonight. Twice the size. We\'re going to tear it apart and eat it.',
-          'Very symbolic, my sister says. I say it\'s good bread. Bring me fish and I\'ll bake you some too.',
+          'Very symbolic, my sister says. I say it\'s good bread. Come and pull a scale off it.',
         ],
       },
       {
         when: PRINCE,
         lines: [
           'The Prince came in. Here. Bought a fritter. Paid for it! Then stood eating it in the door looking lost.',
-          'I gave him a second one for nothing. Don\'t tell anyone. The oven\'s hot — what\'ll it be?',
+          'I gave him a second one for nothing. Don\'t tell anyone. The oven\'s hot and I\'ve a queue.',
         ],
       },
       {
         when: { questDone: Q_BREAD },
         lines: [
           'Nell\'s little ones ate the lot and asked for more. The Beadle came in after and I charged him double.',
-          'Bring me fish, love. Minnows from the fen, herring and eels from the harbour. The Basket bakes anything.',
+          'There\'s a batch goes round to Nell\'s every week now. By the front door. In daylight. Let him write that down.',
         ],
       },
       {
         when: { quest: Q_BREAD },
         lines: [
-          'Three adder minnows off the fen and a scoop of Scaleby\'s meal, then I fry them up — fritters come in twos.',
-          'Take the pair to Nell by the causeway. Mind the Beadle. He counts what goes into the passed-over\'s doors.',
+          'Three minnows off the fen, to me, and I fry them up. Then you go and tell Nell, down by the causeway.',
+          'Mind the Beadle. He counts what goes into the passed-over\'s doors.',
         ],
       },
       {
         lines: [
-          'Welcome to the Basket! Fish from the fen, meal from Scaleby\'s, and my oven. That\'s every recipe in Fang.',
-          'Minnow fritters, catfish coils, herring pie with the heads looking out. The milkers live on it.',
-          'Bring me the fish and the meal, and a few coins for the fire, and I\'ll bake while you wait.',
+          'Welcome to the Basket! Fish from the fen, meal from the mill, and my oven. That\'s how Fang gets fed.',
+          'Minnow fritters, coil-bread, herring pie with the heads looking out. The milkers live on it.',
+          'It\'s all spoken for, love — every loaf\'s on somebody\'s ration. If you want a potion, that\'s Scaleby.',
         ],
       },
     ],
@@ -372,7 +371,7 @@ export const FANG_NPCS: NpcDef[] = [
       {
         when: MATRIARCH,
         lines: [
-          'Fished a cobra-catfish this morning and threw it back, just to see it go. Haven\'t done that in fifty years.',
+          'Fished a viper eel this morning and threw it back, just to see it go. Haven\'t done that in fifty years.',
           'The fen\'s the same black. Everything on it is a different colour.',
         ],
       },
@@ -385,15 +384,15 @@ export const FANG_NPCS: NpcDef[] = [
       },
       {
         lines: [
-          'This is the venom fen. Every fish in it bites, and every bite carries. Bring an antivenin rod or don\'t bother.',
-          'Stilthaven\'s tackle shop has them. Rubber grip, a bitter-root wrap on the line. Keeps the poison off you.',
-          'Adder minnows bite at anything. Cobra-catfish spread their gills like a hood when they\'re hooked. Hold on.',
-          'Bring your catch to Pomfret at the Basket. She\'ll make it worth eating.',
+          'This is the venom fen. Every fish in it bites, and every bite carries. An antivenin rod\'s best, if you can get one.',
+          'Saul Mudgett makes them, down in Stilthaven. Glass sleeve on the line. Keeps the poison off you.',
+          'Minnows bite at anything. A viper eel\'s two yards long and doesn\'t care to come up. Hold on.',
+          'Take four of the eels to Saul and he\'ll brew you a Vile Potion. Smells like this place. Works, though.',
         ],
       },
     ],
     barks: [
-      { lines: ['Bite, you devil.', 'Antivenin rod, or nothing.', 'Steam\'s up today.', 'Hood\'s up — that\'s a big one.'] },
+      { lines: ['Bite, you devil.', 'Viper eel. Two yards if it\'s an inch.', 'Steam\'s up today.', 'Hold on — that\'s a big one.'] },
     ],
   },
 

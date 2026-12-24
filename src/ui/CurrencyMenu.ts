@@ -1,5 +1,4 @@
 import Phaser from 'phaser';
-import * as CP from '../data/CampaignProgress';
 import * as PlayerData from '../data/PlayerData';
 import { Sfx } from '../audio';
 import { C, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix, T, tintPlate } from './Theme';
@@ -10,9 +9,9 @@ export type CurrencyId = 'shards' | 'nuclei' | 'corrupt' | 'fuel' | 'divine' | '
 
 interface Currency {
   id: CurrencyId; name: string; icon: IconName; color: number;
-  get(slot: 0 | 1 | 2): number;
+  get(): number;
   /** Left off the list until this is true. Always listed when absent. */
-  known?(slot: 0 | 1 | 2): boolean;
+  known?(): boolean;
 }
 
 /** Every currency there is, in list order. A new one needs a row here and nothing else. */
@@ -31,12 +30,6 @@ const CURRENCIES: Currency[] = [
   },
 ];
 
-/** Kept per campaign save, so these are listed only where a slot is given. */
-const SLOT_CURRENCIES: Currency[] = [
-  { id: 'keys', name: 'Keys', icon: 'key', color: C.gold, get: CP.getKeys },
-  { id: 'sparks', name: 'Sparks', icon: 'bolt', color: 0x2ee6c0, get: CP.getSparks },
-];
-
 const PILL_H = 22;
 const ROW_H = 20;
 /** Narrowest the list gets. Big balances widen it. */
@@ -50,10 +43,9 @@ const show = (n: number): string => n.toLocaleString('en-US');
  * the campaign towns pin their HUD once and anything made later would land in the world.
  */
 export function addCurrencyMenu(scene: Phaser.Scene, opts: {
-  lead?: CurrencyId; slot?: 0 | 1 | 2; x?: number; y?: number; depth?: number;
+  lead?: CurrencyId; x?: number; y?: number; depth?: number;
 } = {}): { container: Phaser.GameObjects.Container; refresh: () => void } {
-  const slot = opts.slot ?? 0;
-  const all = opts.slot === undefined ? CURRENCIES : [...SLOT_CURRENCIES, ...CURRENCIES];
+  const all = CURRENCIES;
   const lead = all.find((c) => c.id === (opts.lead ?? 'shards')) ?? all[0];
   const container = scene.add.container(opts.x ?? scene.scale.width - 12, opts.y ?? 18).setDepth(opts.depth ?? DEPTH.content + 5);
 
@@ -77,7 +69,7 @@ export function addCurrencyMenu(scene: Phaser.Scene, opts: {
   let open = false, hot = false, restDepth = container.depth;
 
   const refresh = (): void => {
-    value.setText(show(lead.get(slot))).setX(-24);
+    value.setText(show(lead.get())).setX(-24);
     const w = value.width + 24 + 26;
     hit.setSize(w, PILL_H);
     (hit.input!.hitArea as Phaser.Geom.Rectangle).setSize(w, PILL_H);
@@ -93,9 +85,9 @@ export function addCurrencyMenu(scene: Phaser.Scene, opts: {
 
     const top = PILL_H / 2 + 4;
     let n = 0;
-    const listed = rows.filter((r) => open && (r.c.known?.(slot) ?? true));
+    const listed = rows.filter((r) => open && (r.c.known?.() ?? true));
     const h = listed.length * ROW_H + 10;
-    for (const r of listed) r.amount.setText(show(r.c.get(slot)));
+    for (const r of listed) r.amount.setText(show(r.c.get()));
     const menuW = Math.ceil(Math.max(MENU_W, ...listed.map((r) => 29 + r.name.width + 14 + r.amount.width + 10)));
     if (open) {
       fillNotched(g, -menuW, top, menuW, h, mix(C.plateLit, C.well, 0.5), 0.97, 8, ALL_CORNERS);

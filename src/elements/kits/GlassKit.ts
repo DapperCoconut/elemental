@@ -91,6 +91,23 @@ const PUNCH_HALF = 0.8;
 const PUNCH_DMG = 7;
 const PUNCH_NEXT_MS = 300;
 
+// Focuses
+/** Splinter: a bulb breaks into more shards, and they come off the walls. */
+const SPLINTER_SHARDS = 5;
+const SPLINTER_RANGE = 300;
+const SPLINTER_THROW_DMG = 8;
+/** Kiln: twice the tempering, and a hit on it sprays shards. */
+const KILN_RATE = 10;
+const KILN_GAP_MS = 300;
+/** Glazier: a big rack forged fast, and breaking a weapon buys the rush more time. */
+const GLAZIER_WEAPONS = 5;
+const GLAZIER_FORGE_MS = 1200;
+const GLAZIER_EXTRA_MS = 2000;
+const GLAZIER_MAX_MS = 16000;
+const GLAZIER_TEMPER_MS = 3000;
+/** What a bulb hits for in Kiln. */
+const DULL_BULB_DMG = 8;
+
 interface Pt { x: number; y: number }
 
 interface Weapon { kind: GlassWeaponKind; uses: number; born: number }
@@ -107,6 +124,8 @@ interface Missile {
   /** Bodies this one has already hit (a wave pierces; split shards skip the body they came out of). */
   hit: Set<Fighter>;
   dead: boolean;
+  /** Splinter: walls this shard may still come off. */
+  bounces: number;
 }
 
 interface Orbiter { ang: number; color: number; hits: Map<Fighter, number>; len: number }
@@ -127,7 +146,7 @@ interface Throw {
   hidden: boolean;
 }
 
-interface Fx { kind: 'slash' | 'slam' | 'punch' | 'break' | 'wall' | 'land'; x: number; y: number; ang: number; born: number; ms: number; seed: number; color: number; flip: boolean; nx: number; ny: number; big: boolean; r?: number }
+interface Fx { owner: Owner; kind: 'slash' | 'slam' | 'punch' | 'break' | 'wall' | 'land'; x: number; y: number; ang: number; born: number; ms: number; seed: number; color: number; flip: boolean; nx: number; ny: number; big: boolean; r?: number }
 interface PendingSlash { owner: Owner; at: number; ang: number; flip: boolean }
 
 interface Side {
@@ -145,9 +164,11 @@ interface Side {
   weapons: Weapon[];
   rot: number;
   temperUntil: number;
+  purposeAt: number;
   purposeUntil: number;
   orbiters: Orbiter[];
   lastTotal: number;
+  lastTemper: number;
   burstAt: number;
   dashUntil: number;
   dashVx: number; dashVy: number;
@@ -155,7 +176,7 @@ interface Side {
 const makeSide = (): Side => ({
   blowStart: 0, blowShape: 'ball', blowColor: MOSAIC[2], blowTx: 0, blowTy: 0, blowErr: 0, nextClickAt: 0,
   forgeStart: 0, forgeKind: null, pendingKind: null, weapons: [], rot: 0,
-  temperUntil: 0, purposeUntil: 0, orbiters: [], lastTotal: -1, burstAt: 0,
+  temperUntil: 0, purposeAt: 0, purposeUntil: 0, orbiters: [], lastTotal: -1, lastTemper: 0, burstAt: 0,
   dashUntil: 0, dashVx: 0, dashVy: 0,
 });
 
@@ -220,6 +241,13 @@ export class GlassKit implements KitModule {
   private owns(f: Fighter): boolean { return !f.netGhost; }
   private get online(): boolean { return this.api.isOnline && !this.api.isInvasion; }
 
+  private focus(owner: Owner, name: 'splinter' | 'kiln' | 'glazier'): boolean {
+    return this.api.hasFocus(owner, `glass-${name}`);
+  }
+  private maxWeapons(owner: Owner): number { return this.focus(owner, 'glazier') ? GLAZIER_WEAPONS : MAX_WEAPONS; }
+  private forgeMs(owner: Owner): number { return this.focus(owner, 'glazier') ? GLAZIER_FORGE_MS : FORGE_MS; }
+  private temperMs(owner: Owner): number { return this.focus(owner, 'glazier') ? GLAZIER_TEMPER_MS : TEMPER_MS; }
+
   private isGlass(owner: Owner): boolean {
     if (owner === 'npc' && this.api.isInvasion) return false;
     return owner === 'player' ? this.api.elementId === GLASS_ELEMENT_ID : this.api.npcElementId === GLASS_ELEMENT_ID;
@@ -267,8 +295,8 @@ export class GlassKit implements KitModule {
     });
   }
 
-  private addFx(kind: Fx['kind'], x: number, y: number, ms: number, extra: Partial<Fx> = {}): void {
-    this.fx.push({ kind, x, y, ang: 0, born: this.now, ms, seed: Math.floor(Math.random() * 1000), color: MOSAIC[0], flip: false, nx: 0, ny: 0, big: false, ...extra });
+  private addFx(owner: Owner, kind: Fx['kind'], x: number, y: number, ms: number, extra: Partial<Fx> = {}): void {
+    this.fx.push({ owner, kind, x, y, ang: 0, born: this.now, ms, seed: Math.floor(Math.random() * 1000), color: MOSAIC[0], flip: false, nx: 0, ny: 0, big: false, ...extra });
   }
 
   private aimAt(owner: Owner): Pt {
@@ -308,7 +336,7 @@ export class GlassKit implements KitModule {
   /** Whether there is room on the rack for another forge. */
   canForge(owner: Owner): boolean {
     const s = this.side(owner);
-    return !this.forging(owner) && s.weapons.length < MAX_WEAPONS;
+    return !this.forging(owner) && s.weapons.length < this.maxWeapons(owner);
   }
 
   weaponCount(owner: Owner): number { return this.side(owner).weapons.length; }
@@ -344,8 +372,8 @@ export class GlassKit implements KitModule {
     const y = f.y + Math.sin(ang) * 34;
     this.missiles.push({
       owner, kind: 'bulb', x, y, vx: Math.cos(ang) * BULB_SPEED, vy: Math.sin(ang) * BULB_SPEED,
-      r: BULB_R, dmg: BULB_DMG, dist: 0, range: BULB_RANGE, shape: s.blowShape, color: s.blowColor,
-      seed: Math.floor(Math.random() * 1000), hit: new Set(), dead: false,
+      r: BULB_R, dmg: this.focus(owner, 'kiln') ? DULL_BULB_DMG : BULB_DMG, dist: 0, range: BULB_RANGE, shape: s.blowShape, color: s.blowColor,
+      seed: Math.floor(Math.random() * 1000), hit: new Set(), dead: false, bounces: 0,
     });
     this.avatar(owner)?.play('punch', ang);
     this.sfx(owner, 'crystal-chime', f.x, 1.3, 0.4);
@@ -374,7 +402,7 @@ export class GlassKit implements KitModule {
   /** R: the refining fire. */
   doTemper(owner: Owner): void {
     const s = this.side(owner);
-    s.temperUntil = this.now + TEMPER_MS;
+    s.temperUntil = this.now + this.temperMs(owner);
     const f = this.fighter(owner);
     this.avatar(owner)?.play('flex');
     this.flare(owner);
@@ -398,6 +426,7 @@ export class GlassKit implements KitModule {
   doPurpose(owner: Owner): void {
     const s = this.side(owner);
     const f = this.fighter(owner);
+    s.purposeAt = this.now;
     s.purposeUntil = this.now + PURPOSE_MS;
     s.rot = 0;
     s.lastTotal = f.hp + f.temperedHp;
@@ -420,7 +449,7 @@ export class GlassKit implements KitModule {
     if (!s.weapons.length) {
       s.nextClickAt = this.now + PUNCH_NEXT_MS;
       for (const e of this.inCone(owner, f.x, f.y, ang, PUNCH_R, PUNCH_HALF)) this.hurt(owner, e, PUNCH_DMG, f.x, f.y);
-      this.addFx('punch', f.x, f.y, 180, { ang });
+      this.addFx(owner, 'punch', f.x, f.y, 180, { ang });
       this.avatar(owner)?.play('punch', ang);
       this.sfx(owner, 'hit-light', f.x, 1.2, 0.4);
       return;
@@ -438,9 +467,9 @@ export class GlassKit implements KitModule {
         this.missiles.push({
           owner, kind: 'wave', x: f.x + Math.cos(ang) * 24, y: f.y + Math.sin(ang) * 24,
           vx: Math.cos(ang) * BLADE_SPEED, vy: Math.sin(ang) * BLADE_SPEED, r: BLADE_W, dmg: BLADE_DMG,
-          dist: 0, range: BLADE_RANGE, shape: 'ball', color: MOSAIC[2], seed: 0, hit: new Set(), dead: false,
+          dist: 0, range: BLADE_RANGE, shape: 'ball', color: MOSAIC[2], seed: 0, hit: new Set(), dead: false, bounces: 0,
         });
-        this.addFx('slash', f.x, f.y, 200, { ang, color: MOSAIC[2] });
+        this.addFx(owner, 'slash', f.x, f.y, 200, { ang, color: MOSAIC[2] });
         this.avatar(owner)?.play('sweep', ang);
         this.sfx(owner, 'slash', f.x, 0.9, 0.55);
         break;
@@ -450,7 +479,7 @@ export class GlassKit implements KitModule {
         const p = this.clamp(f.x + Math.cos(ang) * MACE_AHEAD, f.y + Math.sin(ang) * MACE_AHEAD, 10);
         for (const e of this.inCone(owner, p.x, p.y, 0, splashOf(f, MACE_R), Math.PI)) this.hurt(owner, e, MACE_DMG, p.x, p.y, true);
         if (this.simulates(owner)) this.api.notifyAoe(p.x, p.y, splashOf(f, MACE_R), owner, MACE_DMG);
-        this.addFx('slam', p.x, p.y, 520, { color: MOSAIC[4], r: splashOf(f, MACE_R) });
+        this.addFx(owner, 'slam', p.x, p.y, 520, { color: MOSAIC[4], r: splashOf(f, MACE_R) });
         this.avatar(owner)?.play('slam', ang);
         this.sfx(owner, 'stone-slam', p.x, 1.2, 0.55);
         this.sfx(owner, 'crystal-shatter', p.x, 1.4, 0.3);
@@ -466,7 +495,8 @@ export class GlassKit implements KitModule {
       for (let k = 0; k < ORBITERS_PER_WEAPON; k++) {
         s.orbiters.push({ ang: Math.random() * Math.PI * 2, color: pick(MOSAIC), hits: new Map(), len: 9 + Math.random() * 4 });
       }
-      this.addFx('break', f.x + Math.cos(ang) * 20, f.y + Math.sin(ang) * 20, 500, { big: true });
+      if (this.focus(owner, 'glazier')) s.purposeUntil = Math.min(s.purposeUntil + GLAZIER_EXTRA_MS, s.purposeAt + GLAZIER_MAX_MS);
+      this.addFx(owner, 'break', f.x + Math.cos(ang) * 20, f.y + Math.sin(ang) * 20, 500, { big: true });
       this.sfx(owner, 'crystal-shatter', f.x, 1.1, 0.55);
     } else {
       s.rot = (i + 1) % s.weapons.length;
@@ -482,7 +512,7 @@ export class GlassKit implements KitModule {
       const f = this.fighter(p.owner);
       if (!this.alive(f)) continue;
       for (const e of this.inCone(p.owner, f.x, f.y, p.ang, DAGGER_R, DAGGER_HALF)) this.hurt(p.owner, e, DAGGER_DMG, f.x, f.y);
-      this.addFx('slash', f.x, f.y, 170, { ang: p.ang, color: MOSAIC[0], flip: p.flip });
+      this.addFx(p.owner, 'slash', f.x, f.y, 170, { ang: p.ang, color: MOSAIC[0], flip: p.flip });
       this.sfx(p.owner, 'stab', f.x, 1.3 + Math.random() * 0.2, 0.35);
     }
   }
@@ -593,14 +623,14 @@ export class GlassKit implements KitModule {
 
   private tickForge(owner: Owner): void {
     const s = this.side(owner);
-    if (!s.forgeStart || this.now - s.forgeStart < FORGE_MS) return;
+    if (!s.forgeStart || this.now - s.forgeStart < this.forgeMs(owner)) return;
     if (!s.forgeKind) {
       // Online replica still waiting on what it is; give up after a while.
-      if (this.now - s.forgeStart > FORGE_MS + 1500) s.forgeStart = 0;
+      if (this.now - s.forgeStart > this.forgeMs(owner) + 1500) s.forgeStart = 0;
       return;
     }
     s.forgeStart = 0;
-    if (s.weapons.length < MAX_WEAPONS) s.weapons.push({ kind: s.forgeKind, uses: WEAPON_USES, born: this.now });
+    if (s.weapons.length < this.maxWeapons(owner)) s.weapons.push({ kind: s.forgeKind, uses: WEAPON_USES, born: this.now });
     s.forgeKind = null;
     const f = this.fighter(owner);
     this.flare(owner);
@@ -613,7 +643,7 @@ export class GlassKit implements KitModule {
     if (this.now >= s.temperUntil) return;
     const f = this.fighter(owner);
     if (!this.alive(f) || !this.simulates(owner) || !this.owns(f)) return;
-    const amt = Math.min(TEMPER_RATE * dt, Math.max(0, f.hp - 1));
+    const amt = Math.min((this.focus(owner, 'kiln') ? KILN_RATE : TEMPER_RATE) * dt, Math.max(0, f.hp - 1));
     if (amt <= 0) return;
     f.hp -= amt;
     f.temperedHp += amt;
@@ -725,8 +755,8 @@ export class GlassKit implements KitModule {
         }
         if (k >= 1) {
           // Through the wall.
-          this.hurt(th.owner, f, THROW_DMG, th.wx, th.wy);
-          this.addFx('wall', th.wx, th.wy, 1300, { nx: th.nx, ny: th.ny });
+          this.hurt(th.owner, f, this.focus(th.owner, 'splinter') ? SPLINTER_THROW_DMG : THROW_DMG, th.wx, th.wy);
+          this.addFx(th.owner, 'wall', th.wx, th.wy, 1300, { nx: th.nx, ny: th.ny });
           this.sfx(th.owner, 'crystal-shatter', th.wx, 0.7, 0.75);
           this.sfx(th.owner, 'ice-shatter', th.wx, 0.9, 0.5);
           this.api.scene.cameras.main.shake(180, 0.005);
@@ -739,7 +769,7 @@ export class GlassKit implements KitModule {
         if (now - th.t0 >= AWAY_MS) { th.phase = 'fall'; th.t0 = now; }
       } else if (now - th.t0 >= FALL_MS) {
         this.release(th, true);
-        this.addFx('land', th.lx, th.ly, 500, { big: true });
+        this.addFx(th.owner, 'land', th.lx, th.ly, 500, { big: true });
         this.sfx(th.owner, 'land', th.lx, 1, 0.6);
         this.sfx(th.owner, 'crystal-chime', th.lx, 0.9, 0.35);
         th.t0 = -1;
@@ -757,20 +787,25 @@ export class GlassKit implements KitModule {
     if (!on) {
       if (s.orbiters.length) {
         // The orbit breaks up when the rush ends.
-        for (const o of s.orbiters) this.addFx('break', f.x + Math.cos(o.ang) * ORBIT_R, f.y + Math.sin(o.ang) * ORBIT_R, 420, {});
+        for (const o of s.orbiters) this.addFx(owner, 'break', f.x + Math.cos(o.ang) * ORBIT_R, f.y + Math.sin(o.ang) * ORBIT_R, 420, {});
         s.orbiters = [];
       }
       s.lastTotal = -1;
+      // Kiln: a hit that chips the tempered layer sprays shards, rush or no rush.
+      if (this.focus(owner, 'kiln') && this.alive(f) && f.temperedHp < s.lastTemper - 0.5 && this.now >= s.burstAt) {
+        s.burstAt = this.now + KILN_GAP_MS;
+        this.spray(owner, f);
+      }
+      s.lastTemper = f.temperedHp;
       return;
     }
+    s.lastTemper = f.temperedHp;
     if (!this.alive(f)) return;
     // Every hit taken sprays shards.
     const total = f.hp + f.temperedHp;
     if (s.lastTotal >= 0 && total < s.lastTotal - 0.5 && this.now >= s.burstAt) {
       s.burstAt = this.now + BURST_GAP_MS;
-      const base = Math.random() * Math.PI * 2;
-      for (let k = 0; k < BURST_SHARDS; k++) this.spawnShard(owner, f.x, f.y, base + (k / BURST_SHARDS) * Math.PI * 2 + (Math.random() - 0.5) * 0.6, null);
-      this.sfx(owner, 'crystal-shatter', f.x, 1.6, 0.3);
+      this.spray(owner, f);
     }
     s.lastTotal = total;
     // The orbit stabs.
@@ -788,19 +823,27 @@ export class GlassKit implements KitModule {
     }
   }
 
+  private spray(owner: Owner, f: Fighter): void {
+    const base = Math.random() * Math.PI * 2;
+    for (let k = 0; k < BURST_SHARDS; k++) this.spawnShard(owner, f.x, f.y, base + (k / BURST_SHARDS) * Math.PI * 2 + (Math.random() - 0.5) * 0.6, null);
+    this.sfx(owner, 'crystal-shatter', f.x, 1.6, 0.3);
+  }
+
   private spawnShard(owner: Owner, x: number, y: number, ang: number, skip: Fighter | null): void {
+    const splinter = this.focus(owner, 'splinter');
     this.missiles.push({
       owner, kind: 'shard', x, y, vx: Math.cos(ang) * SHARD_SPEED, vy: Math.sin(ang) * SHARD_SPEED,
-      r: SHARD_R, dmg: SHARD_DMG, dist: 0, range: SHARD_RANGE, shape: 'spike', color: pick(MOSAIC),
-      seed: Math.floor(Math.random() * 1000), hit: skip ? new Set([skip]) : new Set(), dead: false,
+      r: SHARD_R, dmg: SHARD_DMG, dist: 0, range: splinter ? SPLINTER_RANGE : SHARD_RANGE, shape: 'spike', color: pick(MOSAIC),
+      seed: Math.floor(Math.random() * 1000), hit: skip ? new Set([skip]) : new Set(), dead: false, bounces: splinter ? 1 : 0,
     });
   }
 
   /** A bulb breaks: 3 shards, 120° apart, the first along `ang`. */
   private split(m: Missile, x: number, y: number, ang: number, skip: Fighter | null): void {
     m.dead = true;
-    for (let k = 0; k < 3; k++) this.spawnShard(m.owner, x, y, ang + (k * Math.PI * 2) / 3, skip);
-    this.addFx('break', x, y, 380, {});
+    const n = this.focus(m.owner, 'splinter') ? SPLINTER_SHARDS : 3;
+    for (let k = 0; k < n; k++) this.spawnShard(m.owner, x, y, ang + (k * Math.PI * 2) / n, skip);
+    this.addFx(m.owner, 'break', x, y, 380, {});
     this.sfx(m.owner, 'crystal-shatter', x, 1.3, 0.4);
   }
 
@@ -821,9 +864,15 @@ export class GlassKit implements KitModule {
           const rvx = hitX ? -m.vx : m.vx;
           const rvy = hitY ? -m.vy : m.vy;
           this.split(m, p.x, p.y, Math.atan2(rvy, rvx), null);
+        } else if (m.bounces > 0) {
+          m.bounces--;
+          m.x = p.x;
+          m.y = p.y;
+          if (hitX) m.vx = -m.vx;
+          if (hitY) m.vy = -m.vy;
         } else {
           m.dead = true;
-          if (m.kind === 'wave') this.addFx('break', p.x, p.y, 300, {});
+          if (m.kind === 'wave') this.addFx(m.owner, 'break', p.x, p.y, 300, {});
         }
         continue;
       }
@@ -894,7 +943,7 @@ export class GlassKit implements KitModule {
         fg.strokePath();
       }
       // Temper flames in front of the body (the rig draws the ones behind).
-      if (now < s.temperUntil && this.isGlass(owner)) drawTemperFlame(tg, f.x, f.y, t, Math.min(1, (s.temperUntil - now) / 300) * alpha, false);
+      if (now < s.temperUntil && this.isGlass(owner)) drawTemperFlame(tg, f.x, f.y, t, Math.min(1, (s.temperUntil - now) / 300) * alpha, false, this.col(owner));
     }
 
     for (const m of this.missiles) {
@@ -907,13 +956,14 @@ export class GlassKit implements KitModule {
 
     for (const e of this.fx) {
       const k = Phaser.Math.Clamp((now - e.born) / e.ms, 0, 1);
+      const col = this.col(e.owner);
       switch (e.kind) {
-        case 'slash': drawSlash(fg, e.x, e.y, e.ang, e.color === MOSAIC[2] ? 60 : DAGGER_R, DAGGER_HALF, k, e.color, e.flip); break;
-        case 'slam': drawSlam(fg, e.x, e.y, e.r ?? MACE_R, k, e.seed, e.color); break;
-        case 'punch': drawPunch(fg, e.x, e.y, e.ang, k); break;
-        case 'break': drawBreak(fg, e.x, e.y, k, e.seed, e.big); break;
+        case 'slash': drawSlash(fg, e.x, e.y, e.ang, e.color === MOSAIC[2] ? 60 : DAGGER_R, DAGGER_HALF, k, col(e.color), e.flip); break;
+        case 'slam': drawSlam(fg, e.x, e.y, e.r ?? MACE_R, k, e.seed, col(e.color), col); break;
+        case 'punch': drawPunch(fg, e.x, e.y, e.ang, k, col); break;
+        case 'break': drawBreak(fg, e.x, e.y, k, e.seed, e.big, col); break;
         case 'wall': drawWallShatter(tg, e.x, e.y, e.nx, e.ny, k, e.seed); break;
-        case 'land': drawBreak(fg, e.x, e.y, k, e.seed, true); break;
+        case 'land': drawBreak(fg, e.x, e.y, k, e.seed, true, col); break;
       }
     }
 
@@ -953,7 +1003,7 @@ export class GlassKit implements KitModule {
         gav.blowing = s.blowStart ? Math.min(1, (this.now - s.blowStart) / BLOW_MS) : 0;
         gav.blowShape = s.blowShape;
         gav.blowColor = s.blowColor;
-        gav.forging = s.forgeStart ? Math.min(1, (this.now - s.forgeStart) / FORGE_MS) : 0;
+        gav.forging = s.forgeStart ? Math.min(1, (this.now - s.forgeStart) / this.forgeMs(owner)) : 0;
         gav.forgeKind = s.forgeStart ? (s.forgeKind ?? 'blade') : null;
       }
       av.setHold(s.blowStart ? 'reach' : this.dashing(owner) ? 'ride' : null, ang);
@@ -1014,9 +1064,9 @@ export class GlassKit implements KitModule {
 
   getBarRatio(abilityId: string, time: number): number | null {
     const s = this.sides.player;
-    if (abilityId === GLASS_ID.purpose && time < s.purposeUntil) return Math.max(0, s.purposeUntil - time) / PURPOSE_MS;
-    if (abilityId === GLASS_ID.temper && time < s.temperUntil) return Math.max(0, s.temperUntil - time) / TEMPER_MS;
-    if (abilityId === GLASS_ID.forge && s.forgeStart) return Math.min(1, (time - s.forgeStart) / FORGE_MS);
+    if (abilityId === GLASS_ID.purpose && time < s.purposeUntil) return Phaser.Math.Clamp((s.purposeUntil - time) / PURPOSE_MS, 0, 1);
+    if (abilityId === GLASS_ID.temper && time < s.temperUntil) return Math.max(0, s.temperUntil - time) / this.temperMs('player');
+    if (abilityId === GLASS_ID.forge && s.forgeStart) return Math.min(1, (time - s.forgeStart) / this.forgeMs('player'));
     if (abilityId === GLASS_ID.blow && s.blowStart) return Math.min(1, (time - s.blowStart) / BLOW_MS);
     return null;
   }
@@ -1067,12 +1117,14 @@ export class GlassKit implements KitModule {
   /** The rush has something to swing: 2+ weapons, or 1 when the target is nearly dead. */
   npcPurposeReady(target: Fighter): boolean {
     const n = this.weaponCount('npc');
-    return n >= 2 || (n >= 1 && target.hp / Math.max(1, target.maxHp) < 0.35);
+    return n >= (this.focus('npc', 'glazier') ? 4 : 2) || (n >= 1 && target.hp / Math.max(1, target.maxHp) < 0.35);
   }
 
   /** Temper now: the rush is up and ready to go, or the bot is getting low with nothing tempered. */
   npcWantsTemper(self: Fighter, target: Fighter): boolean {
     if (self.temperedHp > 15) return false;
+    // Kiln: tempered health is the weapon, so keep some up.
+    if (this.focus('npc', 'kiln') && self.hp / Math.max(1, self.maxHp) > 0.35) return true;
     const rushNext = self.getCooldownRatio(GLASS_ID.purpose) >= 1 && this.npcPurposeReady(target);
     return rushNext || self.hp / Math.max(1, self.maxHp) < 0.6;
   }

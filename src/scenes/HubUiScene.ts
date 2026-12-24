@@ -14,13 +14,20 @@ import { Duels } from '../hub/HubDuel';
 import { drawGoods, goodsColor, goodsName, goodsState, ownsGoods, SHARD_ELEMENTS, shardId, shardOf } from '../hub/HubGoods';
 import { myPlot } from '../hub/HubMe';
 import { Hub } from '../hub/HubNet';
-import { hubElement, hubName, listCharm, myListings, mySales, setHubElement, setHubName, setStallColor, stallColor, unlist } from '../hub/HubSave';
+import { hubElement, hubName, listCharm, myListings, mySales, SALES_FOR_ECONOMY, salesEarned, setHubElement, setHubName, setStallColor, stallColor, takeEconomyNews, unlist } from '../hub/HubSave';
 import { Trade } from '../hub/HubTrade';
 import { Listing, MAX_LISTINGS, MAX_PRICE, STALL_COLORS } from '../hub/HubTypes';
 import { priceNote, saleText, worthOf } from '../hub/HubWorth';
 import {
   addButton, addCurrencyMenu, addIconButton, addModal, addWell, C, drawIcon, DEPTH, ElementPortrait, FONT_DISPLAY, FONT_UI, hex, IconName, mix, PanelOptions, showToast, T,
 } from '../ui';
+import { drawRod } from '../isles/art/FishArt';
+import { BASIC_RODS } from '../isles/content/stores';
+import * as IslesSave from '../isles/IslesSave';
+import { drawBottle } from '../potions/PotionArt';
+import { bottleName, ISLE_NAMES } from '../potions/PotionDefs';
+import * as Potions from '../potions/PotionSave';
+import { openFishBag } from '../ui/bag/CampaignTab';
 import { drawRune, runeColor } from '../ui/charms/RuneArt';
 import { CATEGORY_COLOR } from '../ui/charms/Strokes';
 import { openCrest } from './CrestScene';
@@ -37,6 +44,8 @@ export interface HubHost {
   /** Give the shrine a shard. */
   ritual(element: string): void;
   fightBot(id: string): void;
+  /** Pull the line in. False when there was none out. */
+  stopFishing(): boolean;
   /** Is this one on the coliseum's sand? */
   inRing(uid: string): boolean;
 }
@@ -102,6 +111,7 @@ export class HubUiScene extends Phaser.Scene {
 
     this.input.keyboard!.on('keydown', (e: KeyboardEvent) => this.key(e));
     this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => { if (dy) this.wheel?.(Math.sign(dy)); });
+    this.time.addEvent({ delay: 500, loop: true, callback: () => { if (takeEconomyNews()) { Sfx.play('unlock'); showToast(this, 'Economy is yours!', { accent: C.gold, y: this.scale.height - 176, holdMs: 4000 }); } } });
     Trade.events = { note: (s, good) => this.toast(s, good ? C.gold : C.blood), changed: () => { this.host.changed(); this.redo(); } };
     Duels.onChange = (n) => { if (n) this.toast(n, C.frost); this.drawDuel(); };
     Barter.events = {
@@ -157,7 +167,7 @@ export class HubUiScene extends Phaser.Scene {
       if (this.typing === 'chat') this.stopChat();
       else if (this.keep) return;
       else if (this.isOpen) this.closePanel();
-      else this.openLeave();
+      else if (!this.host.stopFishing()) this.openLeave();
       return;
     }
     if (!this.typing) {
@@ -319,6 +329,7 @@ export class HubUiScene extends Phaser.Scene {
         this.add.rectangle(x, y, 40, 44, 0, 0).setDepth(DEPTH.modalContent).setInteractive().on('pointerover', () => tip.setText(`${def.name}\n${describeCharm(ch.asc >= 2 ? def.greater : def.base).join('  ·  ')}`));
       });
 
+      if (c.potions.length) { this.label(p.r - 30, p.t + 18, 'POTIONS READY', 10, T.dim, { ox: 1 }); c.potions.slice(0, 6).forEach((k, i) => drawBottle(g, k, p.r - 46 - (i % 3) * 40, p.t + 52 + Math.floor(i / 3) * 44, 17)); }
       const by = p.b - 36, bx = (i: number): number => p.l + 116 + i * 200, bn = (i: number): number => p.l + 96 + i * 156;
       if (mine) {
         addButton(this, { x: bx(0), y: by, w: 180, h: 42, label: 'CHANGE NAME', fontSize: 13, accent: TEAL, depth: DEPTH.modalContent, onClick: () => this.openName() });
@@ -436,6 +447,8 @@ export class HubUiScene extends Phaser.Scene {
     const sold = mySales()[0];
     if (sold && items.length < 7) this.label(rx, p.b - 78, `Last sale: ${goodsName(sold.id)} to ${sold.to}, ${sold.price}`, 11, T.dim, { wrap: 268, ui: true });
 
+    if (!PlayerData.isElementUnlocked('economy')) this.label(p.l + 424, p.b - 34, `SOLD  ${salesEarned().toLocaleString('en-US')} / ${SALES_FOR_ECONOMY.toLocaleString('en-US')} SHARDS\nUnlocks Economy`, 11, T.gold);
+
     this.label(px, p.b - 62, 'STALL COLOUR', 10, T.dim);
     STALL_COLORS.forEach((col, i) => {
       const x = px + 14 + i * 32, y = p.b - 34;
@@ -519,6 +532,44 @@ export class HubUiScene extends Phaser.Scene {
         addButton(this, { x, y: y + 116, w: 134, h: 40, label: have ? 'UNLOCKED' : 'OFFER IT', fontSize: 13, accent: c, variant: 'solid', disabled: have || !n, depth: DEPTH.modalContent, onClick: () => { this.closePanel(); this.host.ritual(el); } });
       });
       this.label(480, p.b - 26, 'Shards come from the dungeons under the mine. They sell on a stall, or trade with anyone in the market.', 12, T.dim, { ox: 0.5, ui: true });
+    });
+  }
+
+  // ── The angler ───────────────────────────────────────────────────────
+
+  /** Rods for shards, a buyer for your fish, and the Sea Potions that change the water. */
+  openAngler(): void {
+    this.show(() => {
+      const p = this.plate({ w: 780, h: 420, accent: 0x3a9aff, title: 'THE ANGLER', subtitle: 'Rods, fish and the water in the pool' });
+      this.closeButton(p.r, p.t);
+      const g = this.add.graphics().setDepth(DEPTH.modalContent), slot = IslesSave.hasActive();
+      this.label(p.l + 30, p.t + 18, slot ? 'RODS   ·   they go in your campaign bag' : 'RODS   ·   start a campaign in the Ten Isles to keep one', 11, slot ? T.dim : T.bad);
+      BASIC_RODS.forEach((rod, i) => {
+        const x = p.l + 92 + i * 132, y = p.t + 118, cost = Math.round((rod.price ?? 0) / 2), own = slot && IslesSave.count(rod.id) > 0, can = slot && !own && PlayerData.getShards() >= cost;
+        addWell(this, x, y, 122, 170, rod.color, DEPTH.modalContent - 2);
+        drawRod(g, rod, x, y - 34, 30);
+        this.label(x, y + 18, rod.name, 12, T.bright, { ox: 0.5 });
+        this.label(x, y + 36, `Control ×${rod.control}`, 11, T.dim, { ox: 0.5, ui: true });
+        addButton(this, { x, y: y + 64, w: 110, h: 32, label: own ? 'OWNED' : `${cost}`, iconArt: own ? undefined : 'shard', fontSize: 13, accent: C.gold, variant: 'solid', disabled: !can, depth: DEPTH.modalContent, onClick: () => {
+          if (!PlayerData.spendShards(cost)) return;
+          IslesSave.gainRod(rod.id); Sfx.play('ui-purchase'); this.toast(`${rod.name} bought.`); this.redo();
+        } });
+      });
+      addButton(this, { x: p.l + 224, y: p.t + 246, w: 386, h: 40, label: 'SELL FISH', fontSize: 14, accent: 0x3a9aff, disabled: !slot, depth: DEPTH.modalContent, onClick: () => { this.closePanel(); openFishBag(this.game); } });
+      // The water.
+      const wx = p.l + 446, isle = Potions.poolIsle(), keys = Object.keys(Potions.bag()).filter((k) => k.startsWith('sea@'));
+      this.label(wx, p.t + 18, 'THE POOL', 11, T.dim);
+      this.label(wx, p.t + 42, isle ? `The sea of ${ISLE_NAMES[isle]}, for ${Math.max(1, Math.ceil(Potions.poolMs() / 60_000))} more min.` : 'Plain water, plain fish.', 13, T.bright, { oy: 0, wrap: 300, ui: true });
+      if (!keys.length) this.label(wx, p.t + 92, 'A Sea Potion of an isle turns this pool into that isle\'s sea for ten minutes, with everything that swims in it. The angler of each isle makes one.', 12, T.dim, { oy: 0, wrap: 300, ui: true });
+      keys.slice(0, 10).forEach((k, i) => {
+        const x = wx + 32 + (i % 5) * 60, y = p.t + 116 + Math.floor(i / 5) * 84;
+        addWell(this, x, y, 54, 74, 0x3a9aff, DEPTH.modalContent - 2);
+        drawBottle(g, k, x, y - 10, 20);
+        this.label(x, y + 26, `×${Potions.countOf(k)}`, 11, T.gold, { ox: 0.5 });
+        this.hit(x, y, 54, 74, () => { if (Potions.changePool(k)) { Sfx.play('splash'); this.toast(`${bottleName(k)}: the water turns.`, 0x3a9aff); this.redo(); } }, () => tip.setText(`${bottleName(k)}. Click to pour it in.`));
+      });
+      const tip = this.label(wx, p.t + 246, '', 12, T.normal, { wrap: 300, ui: true });
+      this.label(p.l + 390, p.b - 22, 'Walk to the bank and press E to fish.', 12, T.dim, { ox: 0.5, ui: true });
     });
   }
 

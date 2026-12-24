@@ -1627,68 +1627,7 @@ export class ElementPanels {
     }
 
     // ── FOCUS ───────────────────────────────────────────────────────
-    const focuses = getFocusesForElement(elementId);
-    if (focuses.length > 0) {
-      sectionHdr('— FOCUS (pick one) —', '#cc88ff');
-      const chosen = PlayerData.getEquippedFocus(elementId);
-      const pick = (rowHit: Phaser.GameObjects.Rectangle, row: { paint: (h: boolean) => void }, atY: number, id: string | null): void => {
-        rowHit
-          .on('pointerover', () => row.paint(true))
-          .on('pointerout',  () => row.paint(false))
-          .on('pointerdown', () => {
-            if (!inView(atY)) return;
-            PlayerData.equipFocus(elementId, id);
-            rebuild();
-          });
-      };
-      {
-        const rowH = 30;
-        const rowLocalY = innerY + rowH / 2;
-        const row = this.overlayRow(cx, rowLocalY, COL_W, rowH - 4, chosen ? C.steel : C.verdant, !!chosen);
-        const lbl = this.scene.add.text(COL_X + 14, rowLocalY, `— no focus —${chosen ? '' : '  ✓'}`, {
-          fontSize: '11px', fontFamily: FONT_DISPLAY, color: chosen ? '#777788' : '#88ff88',
-        }).setOrigin(0, 0.5);
-        const rowHit = this.overlayRowHit(cx, rowLocalY, COL_W, rowH - 4);
-        pick(rowHit, row, rowLocalY, null);
-        scrollContainer.add([row.g, lbl, rowHit]);
-        innerY += rowH + 2;
-      }
-      for (const f of focuses) {
-        const on = chosen === f.id;
-        const [lit, shade] = focusPair(f);
-        const textX = COL_X + 62;
-        const top = innerY;
-        // The copy is measured first and the plate sized round it.
-        const name = this.scene.add.text(textX, top + 9, `${f.emoji} ${f.name} Focus${on ? '  ✓' : ''}`, {
-          fontSize: '13px', fontFamily: FONT_DISPLAY, color: on ? '#88ff88' : '#' + lit.toString(16).padStart(6, '0'),
-        });
-        const desc = this.scene.add.text(textX, top + 28, f.description, {
-          fontSize: '10px', fontFamily: FONT_UI, color: '#b8bdd0', wordWrap: { width: COL_W - 80 },
-        });
-        const gains = this.scene.add.text(textX, desc.y + desc.height + 5, f.gains.map((g) => `▲ ${g}`).join('\n'), {
-          fontSize: '10px', fontFamily: FONT_UI, color: '#93d79c', wordWrap: { width: COL_W - 80 }, lineSpacing: 2,
-        });
-        const costs = this.scene.add.text(textX, gains.y + gains.height + 3, f.costs.map((c) => `▼ ${c}`).join('\n'), {
-          fontSize: '10px', fontFamily: FONT_UI, color: '#dd9a8e', wordWrap: { width: COL_W - 80 }, lineSpacing: 2,
-        });
-        const rowH = costs.y + costs.height + 10 - top;
-        const midY = top + rowH / 2;
-        const row = this.overlayRow(cx, midY, COL_W, rowH - 4, on ? C.verdant : f.tint);
-        // The element's own ball in the colours this focus turns it to.
-        const orb = this.scene.add.graphics();
-        const ox = COL_X + 34;
-        orb.fillStyle(f.tint, 0.18); orb.fillCircle(ox, midY, 21);
-        orb.fillStyle(shade, 1); orb.fillCircle(ox, midY, 15);
-        orb.fillStyle(focusTint(f, ELEMENT_DATA_MAP[elementId]?.color ?? f.tint), 1); orb.fillCircle(ox, midY - 1.5, 13);
-        orb.fillStyle(lit, 1); orb.fillCircle(ox - 3, midY - 5, 7);
-        orb.fillStyle(0xffffff, 0.75); orb.fillCircle(ox - 5, midY - 7, 2.6);
-        const rowHit = this.overlayRowHit(cx, midY, COL_W, rowH - 4);
-        pick(rowHit, row, midY, f.id);
-        scrollContainer.add([row.g, orb, name, desc, gains, costs, rowHit]);
-        innerY += rowH + 2;
-      }
-      innerY += 12;
-    }
+    innerY = this.renderFocusSection(scrollContainer, elementId, cx, COL_X, COL_W, innerY, sectionHdr, inView, rebuild);
 
     // ── UPGRADES ────────────────────────────────────────────────────
     sectionHdr('— UPGRADES —', '#66ccff');
@@ -2046,6 +1985,9 @@ export class ElementPanels {
     sectionHdr('— ABILITIES —', Q);
     innerY = this.renderQuantumSlots(scrollContainer, cx, COL_X, COL_W, innerY, lo, inView, rebuild);
 
+    // ── FOCUS ── (Splice's own five only; what the loadout carries never takes one)
+    innerY = this.renderFocusSection(scrollContainer, 'quantum', cx, COL_X, COL_W, innerY, sectionHdr, inView, rebuild);
+
     // ── ULTIMATE (mastery: the Q slot's alternate) ──
     if (lo.mastered) {
       sectionHdr('— ULTIMATE —', '#ff9944');
@@ -2138,6 +2080,80 @@ export class ElementPanels {
     innerY += 12;
 
     finishScroll();
+  }
+
+  /** The focus rows, "no focus" first: every element's page and Splice's share them. Returns the new y. */
+  private renderFocusSection(
+    container: Phaser.GameObjects.Container, elementId: string,
+    cx: number, colX: number, colW: number, startY: number,
+    sectionHdr: (text: string, color: string) => void,
+    inView: (localY: number) => boolean, rebuild: () => void,
+  ): number {
+    let innerY = startY;
+    const focuses = getFocusesForElement(elementId);
+    if (focuses.length > 0) {
+      sectionHdr('— FOCUS (pick one) —', '#cc88ff');
+      innerY += 20;
+      const chosen = PlayerData.getEquippedFocus(elementId);
+      const pick = (rowHit: Phaser.GameObjects.Rectangle, row: { paint: (h: boolean) => void }, atY: number, id: string | null): void => {
+        rowHit
+          .on('pointerover', () => row.paint(true))
+          .on('pointerout',  () => row.paint(false))
+          .on('pointerdown', () => {
+            if (!inView(atY)) return;
+            PlayerData.equipFocus(elementId, id);
+            rebuild();
+          });
+      };
+      {
+        const rowH = 30;
+        const rowLocalY = innerY + rowH / 2;
+        const row = this.overlayRow(cx, rowLocalY, colW, rowH - 4, chosen ? C.steel : C.verdant, !!chosen);
+        const lbl = this.scene.add.text(colX + 14, rowLocalY, `— no focus —${chosen ? '' : '  ✓'}`, {
+          fontSize: '11px', fontFamily: FONT_DISPLAY, color: chosen ? '#777788' : '#88ff88',
+        }).setOrigin(0, 0.5);
+        const rowHit = this.overlayRowHit(cx, rowLocalY, colW, rowH - 4);
+        pick(rowHit, row, rowLocalY, null);
+        container.add([row.g, lbl, rowHit]);
+        innerY += rowH + 2;
+      }
+      for (const f of focuses) {
+        const on = chosen === f.id;
+        const [lit, shade] = focusPair(f);
+        const textX = colX + 62;
+        const top = innerY;
+        // The copy is measured first and the plate sized round it.
+        const name = this.scene.add.text(textX, top + 9, `${f.emoji} ${f.name} Focus${on ? '  ✓' : ''}`, {
+          fontSize: '13px', fontFamily: FONT_DISPLAY, color: on ? '#88ff88' : '#' + lit.toString(16).padStart(6, '0'),
+        });
+        const desc = this.scene.add.text(textX, top + 28, f.description, {
+          fontSize: '10px', fontFamily: FONT_UI, color: '#b8bdd0', wordWrap: { width: colW - 80 },
+        });
+        const gains = this.scene.add.text(textX, desc.y + desc.height + 5, f.gains.map((g) => `▲ ${g}`).join('\n'), {
+          fontSize: '10px', fontFamily: FONT_UI, color: '#93d79c', wordWrap: { width: colW - 80 }, lineSpacing: 2,
+        });
+        const costs = this.scene.add.text(textX, gains.y + gains.height + 3, f.costs.map((c) => `▼ ${c}`).join('\n'), {
+          fontSize: '10px', fontFamily: FONT_UI, color: '#dd9a8e', wordWrap: { width: colW - 80 }, lineSpacing: 2,
+        });
+        const rowH = costs.y + costs.height + 10 - top;
+        const midY = top + rowH / 2;
+        const row = this.overlayRow(cx, midY, colW, rowH - 4, on ? C.verdant : f.tint);
+        // The element's own ball in the colours this focus turns it to.
+        const orb = this.scene.add.graphics();
+        const ox = colX + 34;
+        orb.fillStyle(f.tint, 0.18); orb.fillCircle(ox, midY, 21);
+        orb.fillStyle(shade, 1); orb.fillCircle(ox, midY, 15);
+        orb.fillStyle(focusTint(f, ELEMENT_DATA_MAP[elementId]?.color ?? f.tint), 1); orb.fillCircle(ox, midY - 1.5, 13);
+        orb.fillStyle(lit, 1); orb.fillCircle(ox - 3, midY - 5, 7);
+        orb.fillStyle(0xffffff, 0.75); orb.fillCircle(ox - 5, midY - 7, 2.6);
+        const rowHit = this.overlayRowHit(cx, midY, colW, rowH - 4);
+        pick(rowHit, row, midY, f.id);
+        container.add([row.g, orb, name, desc, gains, costs, rowHit]);
+        innerY += rowH + 2;
+      }
+      innerY += 12;
+    }
+    return innerY;
   }
 
   /** The small cyan `CHANGE ▸` button that ends every editable Quantum row. */

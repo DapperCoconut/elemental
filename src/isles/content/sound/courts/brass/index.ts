@@ -3,9 +3,6 @@ import { BRASS_AREA } from './area';
 import { BRASS_ENCOUNTERS, BRASS_GIMMICKS } from './encounters';
 import { FALLEN } from './fallen';
 import { BRASS_FLOOR } from './floor';
-import {
-  ART_FANFARE, BRASS_BAKERIES, BRASS_FISH, BRASS_FISHERIES, BRASS_ITEMS, BRASS_SCRIPTS, BRASS_SHOPS,
-} from './items';
 import { BRASS_COLOR } from './palette';
 import { FANFARE_BOSS } from './prince';
 import { BRASS_QUESTS } from './quests';
@@ -24,7 +21,7 @@ export const BRASS_COURT: CourtBundle = {
     isle: 'sound',
     element: 'sound',
     name: 'The Brass Court',
-    prince: { id: 'fanfare', name: 'Prince Fanfare', title: 'the Herald of the Hours', artifact: ART_FANFARE },
+    prince: { id: 'fanfare', name: 'Prince Fanfare', title: 'the Herald of the Hours' },
     tier: 1,
     area: 'brass',
     floor: BRASS_FLOOR,
@@ -35,11 +32,5 @@ export const BRASS_COURT: CourtBundle = {
   area: BRASS_AREA,
   gimmicks: BRASS_GIMMICKS,
   boss: FANFARE_BOSS,
-  items: BRASS_ITEMS,
-  scripts: BRASS_SCRIPTS,
-  shops: BRASS_SHOPS,
-  bakeries: BRASS_BAKERIES,
-  fish: BRASS_FISH,
-  fisheries: BRASS_FISHERIES,
   fallen: FALLEN,
 };

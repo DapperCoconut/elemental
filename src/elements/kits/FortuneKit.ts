@@ -165,6 +165,22 @@ const PAD_BLURB: Record<PadId, string> = {
   shard: `first dropper x${SHARD_DROPPER_MULT}`,
 };
 
+// ── Focuses ──────────────────────────────────────────────────────────────────
+/** Factory: a busier belt, and droppers a rebirth does not take. */
+const FACTORY_RATE = 1.4;
+const FACTORY_BALLS = 3;
+const FEW_BLADES = 5;
+/** Pool Shark: a full rack and a second shot at it. */
+const SHARK_BALLS = 7;
+const SHARK_BALL_MAX = 14;
+const SHARK_READY_MS = 180;
+const SHARK_ADVANCE_COST = 14;
+/** Cardiac: a heart that lasts, stresses sooner and pays when it goes. */
+const CARDIAC_MS = 9000;
+const CARDIAC_TRAVEL = 280;
+const CARDIAC_GOLD = 5;
+const CARDIAC_RATE = 0.75;
+
 // ── Shop upgrades ────────────────────────────────────────────────────────────
 // Click+ Life-support — right click turns the refiner's output into health. (How much slower the
 // droppers run, and the shard pad's numbers, live with the tycoon.)
@@ -364,6 +380,8 @@ interface Side {
   cue: Cue | null;
   /** R+: a shot has been taken and no ball has hit anybody since. */
   shotOpen: boolean;
+  /** Pool Shark: shots left after this one. */
+  shotsLeft: number;
   /** Bot: when it next looks at its pads. */
   buyAt: number;
   offer: Offer | null;
@@ -393,7 +411,7 @@ function makeSide(owner: Owner): Side {
   return {
     owner, gold: 0, frac: 0, aimX: 0, aimY: 0, stats: emptyStats(), plain: emptyStats(), gems: [],
     ruby: emptyStats(), vigorApplied: 0, tycoon: new Tycoon(), rebirths: 0, rebirthAt: -REBIRTH_FLASH_MS,
-    cue: null, shotOpen: false, buyAt: 0, offer: null,
+    cue: null, shotOpen: false, shotsLeft: 0, buyAt: 0, offer: null,
     floorMs: 0, onFloor: false, pop: 0, popAt: 0, lunge: null, glow: 0,
     painAt: -PAIN_COOLDOWN_MS, augment: false, augmentSince: 0, augmentDebt: 0, spent: 0,
   };
@@ -402,6 +420,8 @@ function makeSide(owner: Owner): Side {
 // ── Arena API ────────────────────────────────────────────────────────────────
 
 export interface FortuneArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -540,6 +560,12 @@ export class FortuneKit {
   private side(owner: Owner): Side { return this.sides[owner]; }
   private fighter(owner: Owner): Fighter { return owner === 'player' ? this.api.player : this.api.npc; }
   private fx(owner: Owner): FortuneFx { return owner === 'player' ? this.pfx : this.nfx; }
+  private focus(owner: Owner, name: 'factory' | 'shark' | 'cardiac'): boolean {
+    return this.api.hasFocus(owner, `fortune-${name}`);
+  }
+  private advanceCost(owner: Owner): number { return this.focus(owner, 'shark') ? SHARK_ADVANCE_COST : ADVANCE_COST; }
+  private dropRate(owner: Owner): number { return this.focus(owner, 'factory') ? FACTORY_RATE : this.focus(owner, 'cardiac') ? CARDIAC_RATE : 1; }
+  private rack(owner: Owner): number { return this.focus(owner, 'shark') ? SHARK_BALLS : this.focus(owner, 'factory') ? FACTORY_BALLS : RACK_BALLS; }
   private col(owner: Owner): FortuneColorFn { return owner === 'player' ? this.pcol : this.ncol; }
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.radius || 20; }
   private avatar(owner: Owner): FortuneAvatar | null {
@@ -786,7 +812,7 @@ export class FortuneKit {
       // Checked before the cast: a refused cast still stamps its cooldown *and voices itself*.
       if (s.offer) {
         // Already choosing.
-      } else if (s.gold < ADVANCE_COST) {
+      } else if (s.gold < this.advanceCost('player')) {
         Sfx.playAt('ui-denied', p.x, { volume: 0.4 });
       } else {
         p.castAbility('fortune-advance', ctx);
@@ -827,7 +853,8 @@ export class FortuneKit {
     s.aimX = tx;
     s.aimY = ty;
     const ang = Math.atan2(ty - f.y, tx - f.x);
-    const n = FRAY_BLADES + Math.floor(SHEAF_BLADES * s.stats.sheaf);
+    const few = this.focus(owner, 'factory') || this.focus(owner, 'cardiac');
+    const n = (few ? FEW_BLADES : FRAY_BLADES) + Math.floor(SHEAF_BLADES * s.stats.sheaf);
     const ox = f.x + Math.cos(ang) * 20;
     const oy = f.y + Math.sin(ang) * 20;
     const dmg = FRAY_DAMAGE * this.might(owner);
@@ -856,8 +883,8 @@ export class FortuneKit {
     const ghost = this.isReplica(owner);
     if (s.offer && !s.offer.ghost) return;
     if (!ghost) {
-      if (s.gold < ADVANCE_COST) return;
-      s.gold -= ADVANCE_COST;
+      if (s.gold < this.advanceCost(owner)) return;
+      s.gold -= this.advanceCost(owner);
     }
     const pool = Phaser.Utils.Array.Shuffle(STATS.map((d) => d.kind));
     const cards: Card[] = pool.slice(0, OFFER_COUNT).map((kind) => ({ kind, jewel: null, price: 0 }));
@@ -879,7 +906,7 @@ export class FortuneKit {
     this.fx(owner).advanceOpen(f.x, f.y - CARD_LIFT);
     this.avatar(owner)?.play('flex');
     Sfx.playAt('money', f.x, { rate: 0.8, volume: 0.6 });
-    if (!ghost) this.announce(f.x, f.y - 40, `-${ADVANCE_COST} 🪙`, FOR.gold, 11);
+    if (!ghost) this.announce(f.x, f.y - 40, `-${this.advanceCost(owner)} 🪙`, FOR.gold, 11);
   }
 
   /**
@@ -894,13 +921,14 @@ export class FortuneKit {
     const s = this.side(owner);
     const ang = Math.atan2(ty - f.y, tx - f.x);
     const d = Phaser.Math.Clamp(Phaser.Math.Distance.Between(f.x, f.y, tx, ty), RACK_MIN, RACK_MAX);
-    const spots = rackSpots(f.x + Math.cos(ang) * d, f.y + Math.sin(ang) * d, ang, RACK_BALLS).map((p) => ({
+    const spots = rackSpots(f.x + Math.cos(ang) * d, f.y + Math.sin(ang) * d, ang, this.rack(owner)).map((p) => ({
       x: Phaser.Math.Clamp(p.x, this.left + BALL_R, this.right - BALL_R),
       y: Phaser.Math.Clamp(p.y, this.top + BALL_R, this.bottom - BALL_R),
     }));
     this.tosses.push({ owner, fx: f.x, fy: f.y, spots, start: this.now });
     s.cue = { readyAt: this.now + TOSS_MS, until: this.now + TOSS_MS + CUE_MS, pullFrom: null };
     s.shotOpen = false;
+    s.shotsLeft = this.focus(owner, 'shark') ? 1 : 0;
     this.avatar(owner)?.play('sweep', ang);
     Sfx.playAt('whoosh', f.x, { rate: 1.1, volume: 0.6 });
   }
@@ -945,7 +973,7 @@ export class FortuneKit {
     if (s.rebirths >= REBIRTH_MAX || (!ghost && !s.tycoon.complete)) return;
     s.rebirths++;
     s.rebirthAt = this.now;
-    s.tycoon.rebirth();
+    s.tycoon.rebirth(this.focus(owner, 'factory'));
     if (!ghost) {
       this.hook(owner);
       f.goldHp += REBIRTH_GOLD_HP;
@@ -1211,7 +1239,7 @@ export class FortuneKit {
 
   private installHeart(by: Owner, t: Fighter): void {
     const was = this.now < t.goldHeartUntil;
-    t.goldHeartUntil = this.now + HEART_MS;
+    t.goldHeartUntil = this.now + (this.focus(by, 'cardiac') ? CARDIAC_MS : HEART_MS);
     const h = this.hearts.get(t);
     if (h && h.live) {
       h.by = by;
@@ -1372,6 +1400,7 @@ export class FortuneKit {
   private updateTycoons(delta: number): void {
     for (const owner of BOTH) {
       if (!this.tycoonShown(owner) || !this.alive(this.fighter(owner))) continue;
+      this.side(owner).tycoon.rate = this.dropRate(owner);
       this.side(owner).tycoon.update(delta, { paid: (v) => this.payOut(owner, v) });
     }
   }
@@ -1405,6 +1434,10 @@ export class FortuneKit {
   private strike(owner: Owner, ox: number, oy: number, ang: number, power: number): void {
     const s = this.side(owner);
     s.cue = null;
+    if (s.shotsLeft > 0) {
+      s.shotsLeft--;
+      s.cue = { readyAt: this.now + SHARK_READY_MS, until: this.now + SHARK_READY_MS + CUE_MS, pullFrom: null };
+    }
     this.ensureLayers();
     const dx = Math.cos(ang);
     const dy = Math.sin(ang);
@@ -1455,7 +1488,7 @@ export class FortuneKit {
       }
       let mine = 0;
       for (const b of this.balls) if (b.owner === t.owner) mine++;
-      while (mine > BALL_MAX) {
+      while (mine > (this.focus(t.owner, 'shark') ? SHARK_BALL_MAX : BALL_MAX)) {
         this.balls.splice(this.balls.findIndex((b) => b.owner === t.owner), 1);
         mine--;
       }
@@ -1577,7 +1610,7 @@ export class FortuneKit {
       h.lx = f.x;
       h.ly = f.y;
       if (!this.stunned(f)) {
-        h.stress = Math.max(0, h.stress + moved / HEART_TRAVEL - HEART_CALM_PER_SEC * dt);
+        h.stress = Math.max(0, h.stress + moved / (this.focus(h.by, 'cardiac') ? CARDIAC_TRAVEL : HEART_TRAVEL) - HEART_CALM_PER_SEC * dt);
       }
       // Blood is money: every 20 the hearted body takes is a coin to whoever gilded it.
       const took = Math.max(0, f.rawDamageTaken - h.raw);
@@ -1598,6 +1631,7 @@ export class FortuneKit {
 
   private heartAttack(by: Owner, f: Fighter): void {
     f.takeDamage(HEART_ATTACK_DAMAGE * this.might(by));
+    if (this.focus(by, 'cardiac') && this.isGold(by)) this.earn(by, CARDIAC_GOLD);
     this.record(by, 'heartAttacks');
     this.stun(f, HEART_STUN_MS);
     this.fx(by).heartAttack(f.x, f.y);
@@ -2030,7 +2064,7 @@ export class FortuneKit {
       capY = o.y + TYCOON_H * TYCOON_SCALE + 8;
       if (hover) {
         const unit = hover.currency === 'shards' ? 'shards' : 'gold';
-        caption = `${hover.name.toUpperCase()}  ·  ${PAD_BLURB[hover.id]}  ·  ${hover.price} ${unit}`;
+        caption = `${hover.name.toUpperCase()}  ·  ${this.padBlurb(hover.id)}  ·  ${hover.price} ${unit}`;
       } else if (this.canRebirth('player') && !this.painBoundOverQ()) {
         caption = 'TYCOON COMPLETE  ·  Q: REBIRTH';
       } else if (s.tycoon.lifeSupport) {
@@ -2049,6 +2083,13 @@ export class FortuneKit {
       }).setOrigin(0.5).setDepth(15).setScrollFactor(0);
     }
     this.padCaption.setText(caption).setPosition(capX, capY).setVisible(true);
+  }
+
+  private padBlurb(id: PadId): string {
+    if (!id.startsWith('drop')) return PAD_BLURB[id];
+    const heavy = id === 'drop4';
+    const secs = (heavy ? HEAVY_MS : DROP_MS) / this.dropRate('player') / 1000;
+    return `${heavy ? HEAVY_VALUE : DROP_VALUE} gold every ${Math.round(secs * 10) / 10}s`;
   }
 
   private painBoundOverQ(): boolean { return this.painSlot('player') === 'q'; }
@@ -2171,7 +2212,7 @@ export class FortuneKit {
     const p = this.api.player;
     this.api.setStatusIndicator('gold-purse', playerIs ? {
       name: 'Gold', emoji: '🪙', color: FOR.gold, priority: 150,
-      description: `Your purse. The tycoon along the top of the screen fills it: every piece of ore that reaches the refiner pays. Click a pad to buy the next machine with it, or spend ${ADVANCE_COST} on Advance (E). A gold-hearted enemy also pays 1 per ${DAMAGE_PER_GOLD} damage they take.`,
+      description: `Your purse. The tycoon along the top of the screen fills it: every piece of ore that reaches the refiner pays. Click a pad to buy the next machine with it, or spend ${this.advanceCost('player')} on Advance (E). A gold-hearted enemy also pays 1 per ${DAMAGE_PER_GOLD} damage they take.`,
       count: s.gold,
     } : null);
     this.api.setStatusIndicator('gold-rebirth', playerIs && s.rebirths > 0 ? {
@@ -2258,7 +2299,7 @@ export class FortuneKit {
   npcCanAdvance(): boolean {
     const s = this.sides.npc;
     if (s.offer) return false;
-    return s.gold >= ADVANCE_COST + (s.tycoon.cheapest()?.price ?? 0);
+    return s.gold >= this.advanceCost('npc') + (s.tycoon.cheapest()?.price ?? 0);
   }
 
   npcLunging(): boolean { return !!this.sides.npc.lunge; }
@@ -2326,7 +2367,7 @@ export class FortuneKit {
     const cd = p.getCooldownRatio(abilityId);
     const s = this.sides.player;
     if (abilityId === 'fortune-advance') {
-      return Math.min(cd, Phaser.Math.Clamp(s.gold / ADVANCE_COST, 0, 1));
+      return Math.min(cd, Phaser.Math.Clamp(s.gold / this.advanceCost('player'), 0, 1));
     }
     if (abilityId === 'fortune-billiards' && s.cue) {
       return 0.1 + 0.9 * Phaser.Math.Clamp((s.cue.until - this.now) / CUE_MS, 0, 1);

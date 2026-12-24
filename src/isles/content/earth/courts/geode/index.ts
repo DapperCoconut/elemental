@@ -3,7 +3,6 @@ import { GEODE_AREA } from './area';
 import { GEODE_ENCOUNTERS, GEODE_GIMMICKS } from './encounters';
 import { GEODE_FLOOR } from './floor';
 import { FALLEN } from './fallen';
-import { ART_FACET, GEODE_FISH, GEODE_FISHERIES, GEODE_ITEMS, GEODE_SCRIPTS, GEODE_SHOPS } from './items';
 import { GEODE_COLOR } from './palette';
 import { FACET_BOSS } from './prince';
 import { GEODE_QUESTS } from './quests';
@@ -23,7 +22,7 @@ export const GEODE_COURT: CourtBundle = {
     isle: 'earth',
     element: 'crystal',
     name: 'The Geode Court',
-    prince: { id: 'facet', name: 'Prince Facet', title: 'the Flawless', artifact: ART_FACET },
+    prince: { id: 'facet', name: 'Prince Facet', title: 'the Flawless' },
     tier: 3,
     area: 'geode',
     floor: GEODE_FLOOR,
@@ -34,10 +33,5 @@ export const GEODE_COURT: CourtBundle = {
   area: GEODE_AREA,
   gimmicks: GEODE_GIMMICKS,
   boss: FACET_BOSS,
-  items: GEODE_ITEMS,
-  scripts: GEODE_SCRIPTS,
-  shops: GEODE_SHOPS,
-  fish: GEODE_FISH,
-  fisheries: GEODE_FISHERIES,
   fallen: FALLEN,
 };

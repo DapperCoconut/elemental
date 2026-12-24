@@ -4,7 +4,7 @@ import { RING } from './layout';
 
 /**
  * Five small stories in the Orbit Court. Each is about what the chains hold and who holds the
- * chains: a child's house three links from the moon, a pool of fish that know where the moon
+ * chains: a child's house three links from the moon, a pool of eels that know where the moon
  * really goes, clocks wound fast so every bill falls due early, a husband hung asleep on the
  * moon's flank, and the frozen ledger where every shortened link was written down.
  */
@@ -77,28 +77,28 @@ export const ORBIT_QUESTS: QuestDef[] = [
     name: 'Where the Moon Really Goes',
     giver: 'orbit-hobb',
     offer: [
-      'Moonfish always swim to the side of the pool nearest Selene\'s little moon. Always. Like compass needles.',
+      'The eels always lie on the side of the pool nearest Selene\'s little moon. Always. Noses to it, like compass needles.',
       'And they point it out in places it is not supposed to be — under the windows of houses that owe the most.',
-      'Land me two moonfish. Ottoline at the Almanac can chart where they point. Then we will know who steers it.',
+      'Land me two eels. Ottoline at the Almanac can chart where they point. Then we will know who steers it.',
     ],
-    accept: ['Cast up into the middle of the ball, where the water is heaviest. Moonfish fight. Hold on.'],
+    accept: ['Cast up into the middle of the ball, where the water is heaviest. Eels fight, and they tie knots. Hold on.'],
     stages: [
-      { objective: { kind: 'fish', fish: 'fish-tidal-moonfish', count: 2 }, hint: 'Land 2 tidal moonfish in the Moonpool' },
+      { objective: { kind: 'fish', fish: 'fish-eel', count: 2 }, hint: 'Catch 2 Eels in the Moonpool' },
       {
         objective: {
-          kind: 'deliver', npc: 'orbit-ottoline', item: 'fish-tidal-moonfish', count: 2, lines: [
+          kind: 'deliver', npc: 'orbit-ottoline', item: 'fish-eel', count: 2, lines: [
             'In the bowl, please. Look at them — noses all turned the same way. Now let me lay the chart beside them.',
             'There. Every perigee for a year, against the published tables. She swings it past the debtors. Every time.',
             'Selene keeps the moon on the Ring-Street, at its foot. Someone ought to ask her about her arithmetic.',
           ],
         },
-        hint: 'Bring the 2 moonfish to Ottoline at the Brass Almanac',
+        hint: 'Bring the 2 Eels to Ottoline at the Brass Almanac',
       },
       { objective: { kind: 'defeat', encounter: 'orbit-tidal-lock' }, hint: 'Beat Moonkeeper Selene at the moon\'s foot' },
     ],
     complete: [
-      'She is steering it true now? The fish say so. They point at the plain old sky, where a moon ought to be.',
-      'Keep a goby or two for luck. Fish are honest. It is the people holding the chains you watch.',
+      'She is steering it true now? The eels say so. They point at the plain old sky, where a moon ought to be.',
+      'Come and fish whenever you like. Fish are honest. It is the people holding the chains you watch.',
     ],
     reward: { orbs: 5, coins: 60 },
   },
@@ -258,7 +258,8 @@ export const ORBIT_QUESTS: QuestDef[] = [
     complete: [
       'The Chain Ledger, thawed and dripping. Every link, every name, every "by order of the Prince Perigee".',
       'We will read it out on the Ring-Street, and every family whose chain was shortened will forge one link back.',
+      'There was a crate frozen in beside it. Nobody in the ledger has a claim on it. I checked. It is yours.',
     ],
-    reward: { orbs: 9, coins: 110 },
+    reward: { orbs: 9, coins: 110, crate: 'treasure-rare' },
   },
 ];

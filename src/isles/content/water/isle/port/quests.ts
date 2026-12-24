@@ -93,29 +93,29 @@ export const BRINEHOLLOW_QUESTS: QuestDef[] = [
           lines: [
             'Tobiah sent you after the run. Good. A driftwood rod does herring fine; they fight like wet paper.',
             'Out on the fishing pier — the thin one. Press E at the water, wait for the tug, keep the fish in the bar.',
-            'Stilt crabs climb the line instead of pulling. Reel slow or they let go at the planks.',
+            'Harbour crabs climb the line instead of pulling. Reel slow or they let go at the planks.',
           ],
         },
         hint: 'Ask Jory Gullet at the Gaff & Gullet (under the jawbone arch) about the herring run',
       },
       {
-        objective: { kind: 'fish', fish: 'fish-brine-herring', count: 4 },
-        hint: 'Catch 4 Brine Herring off the fishing pier',
+        objective: { kind: 'fish', fish: 'fish-herring', count: 4 },
+        hint: 'Catch 4 Herring off the fishing pier',
       },
       {
-        objective: { kind: 'fish', fish: 'fish-stilt-crab', count: 1 },
-        hint: 'Catch a Stilt Crab off the pier (they come up clinging to the line)',
+        objective: { kind: 'fish', fish: 'fish-crab', count: 1 },
+        hint: 'Catch 1 Harbour Crab off the pier (they come up clinging to the line)',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'brinehollow-baker', item: 'fish-brine-herring', count: 4,
+          kind: 'deliver', npc: 'brinehollow-baker', item: 'fish-herring', count: 4,
           lines: [
             'Herring! Into the hardtack you go, every one, before the Crown can count you. Bless you.',
-            'Keep the crab. Bring it back with a Tidewater sand dab some day and I will make you a pasty.',
+            'Keep the crab. Jory will give you coin for it, or it will make you a very rude pet.',
             'Oh — look down at the fishing pier. That is Skerritt\'s boat. The net-warden. He shocks the water.',
           ],
         },
-        hint: 'Take 4 Brine Herring up to Agathe Saltbread at the Brine Oven',
+        hint: 'Take 4 Herring up to Agathe Saltbread at the Brine Oven',
       },
       {
         objective: {
@@ -138,9 +138,9 @@ export const BRINEHOLLOW_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Skerritt rowed off without his cage, and the whole low quarter gets hardtack at high water? Ha!',
-      'Hauler\'s pay. And whenever the herring are running, you know where the pier is. The sea is yours too.',
+      'Hauler\'s pay, and a bottle Jory put up for you. Whenever the herring are running, you know where the pier is.',
     ],
-    reward: { orbs: 3, coins: 35 },
+    reward: { orbs: 3, coins: 35, potions: ['speed:b'] },
   },
 
   // ── 3. What the Tide Kept ─────────────────────────────────────────
@@ -221,25 +221,25 @@ export const BRINEHOLLOW_QUESTS: QuestDef[] = [
           lines: [
             'The old law: a child born at slack water belongs to the sea, not to any ledger. Older than the crown.',
             'Nobody remembers it, because nobody wrote it in the Queen\'s book. I wrote it in mine.',
-            'To claim her, the old way: a Slack-Water Bun on the doorstep. Herring and cod. Agathe knows the bake.',
+            'To claim her, the old way: a Heal Potion, poured over the doorstep at low water. Three perch. Jory knows the brew.',
           ],
         },
         hint: 'Ask Brother Kelp at the Gannet Street crossing about the old law',
       },
       {
-        objective: { kind: 'cook', recipe: 'recipe-brinehollow-slack-water-bun' },
-        hint: 'Have the Brine Oven bake a Slack-Water Bun (2 Brine Herring, 1 Gullet Cod)',
+        objective: { kind: 'brew', potion: 'heal' },
+        hint: 'Have Jory Gullet brew a Heal Potion at the Gaff & Gullet (3 Perch, from any water)',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'brinehollow-dunnage', item: 'meal-brinehollow-slack-water-bun', count: 1,
+          kind: 'deliver', npc: 'brinehollow-dunnage', item: 'potion-heal', count: 1,
           lines: [
-            'On the step it goes. Like that? — Like that. There. She is the sea\'s, Kelp says. Not the Queen\'s.',
+            'Over the step it goes. All of it? — All of it. There. She is the sea\'s, Kelp says. Not the Queen\'s.',
             'Oh no. That is Ottoline Tally at the top of the lane, with her abacus. She never forgets a cradle.',
             'If she gets to the door she will count five. Please. I will hold the baby. You hold the lane.',
           ],
         },
-        hint: 'Lay the Slack-Water Bun on Hob Dunnage\'s doorstep',
+        hint: 'Bring 1 Heal Potion to Hob Dunnage\'s doorstep on Tithe Row',
       },
       {
         objective: {
@@ -252,7 +252,7 @@ export const BRINEHOLLOW_QUESTS: QuestDef[] = [
             challenge: [
               'Dunnage. Four heads at the last count. I heard a fifth through the shutters on Firstday. I remember.',
               'I remember every cradle on Tithe Row. Every one. I have never once forgotten a head.',
-              'A bun on the step will not change my arithmetic. Stand aside, or be counted with them.',
+              'A bottle poured on the step will not change my arithmetic. Stand aside, or be counted with them.',
             ],
             beaten: ['Four. I... I count four. Was it four? I remember — I do not remember. Four. I will write four.'],
           },
@@ -275,7 +275,7 @@ export const BRINEHOLLOW_QUESTS: QuestDef[] = [
     offer: [
       'My tower showed ships the safe channel past the maelstrom. So a wave came at the wrong hour and broke it.',
       'Two of her children are down. She is busy. If I had glass and clean oil I could put a beam on the stump.',
-      'The prisms are on the rocks where the top came down. And Undertow eel oil burns clear. Off the pier end.',
+      'The prisms are on the rocks where the top came down. And eel oil burns clear. They lie deep, off the pier end.',
     ],
     accept: [
       'Mind your footing on the headland. Half those rocks are lighthouse.',
@@ -289,19 +289,19 @@ export const BRINEHOLLOW_QUESTS: QuestDef[] = [
         hint: 'Gather 4 lens prisms from the rocks of the lighthouse headland',
       },
       {
-        objective: { kind: 'fish', fish: 'fish-undertow-eel', count: 2 },
-        hint: 'Catch 2 Undertow Eels off the piers (they rise on the ebb and fight hard)',
+        objective: { kind: 'fish', fish: 'fish-eel', count: 2 },
+        hint: 'Catch 2 Eels off the Brinehollow piers (they fight hard)',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'brinehollow-keeper', item: 'fish-undertow-eel', count: 2,
+          kind: 'deliver', npc: 'brinehollow-keeper', item: 'fish-eel', count: 2,
           lines: [
             'Render the eel, trim the wick, seat the prisms. — There. Light. Look at it go across the channel.',
             'Low, but true. A ship could find the way in on that. — Wait. Out on the rocks. That is not my lantern.',
             'Wreckers. The Queen\'s wreckers hang false lights on the rocks to pull ships in. She is out there now.',
           ],
         },
-        hint: 'Bring 2 Undertow Eels to Ambrose Tallis for the lamp oil',
+        hint: 'Bring 2 Eels to Ambrose Tallis for the lamp oil',
       },
       {
         objective: {
@@ -325,8 +325,8 @@ export const BRINEHOLLOW_QUESTS: QuestDef[] = [
     complete: [
       'Her lanterns are in the sea and mine is on the stump. Forty feet short, and it still finds the channel.',
       'A brig came in on it an hour ago. Sixty souls off Brandmark, and not a scrape on her.',
-      'Take the old wick. It has shown ships the rocks for forty years. Let it show you where they are.',
+      'Take this crate. It came down with the top of the tower, and I have never had the heart to open it. You do it.',
     ],
-    reward: { orbs: 6, coins: 120, item: 'charm-brinehollow-keepers-flame' },
+    reward: { orbs: 6, coins: 120, crate: 'treasure-rare' },
   },
 ];

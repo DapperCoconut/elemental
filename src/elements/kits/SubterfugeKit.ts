@@ -46,6 +46,7 @@ export interface SubterfugeArenaApi {
   hasUpgrade(slot: string): boolean;
   hasNpcUpgrade(slot: string): boolean;
   hasPerk(owner: 'player' | 'npc', perkId: string): boolean;
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   spawnHitFlash(x: number, y: number, color: number): void;
   showFloatingText(x: number, y: number, text: string, color: string): void;
   dealAoeDamage(owner: 'player' | 'npc', cx: number, cy: number, radius: number, damage: number): void;
@@ -257,6 +258,26 @@ const DAGGER_RECALL_LOCK_MS = 850;
 const FIVE_DAGGER_MAX = 5;
 const FIVE_COST = 2;
 const FIVE_MS = 10000;
+
+// Focuses
+/** Cutthroat: one more blade, and the recall is the kill. */
+const CUTTHROAT_EXTRA = 1;
+const CUTTHROAT_RETURN_DMG = 24;
+const CUTTHROAT_GAP_MS = 280;
+const CUTTHROAT_MAG = 25;
+const CUTTHROAT_LOYALTY = 0.6;
+/** Triggerman: a bigger drum, emptied faster. */
+const TRIGGER_INTERVAL_MS = 64;
+const TRIGGER_MAG = 80;
+const TRIGGER_RELOAD = 40;
+const TRIGGER_RETURN_DMG = 11;
+const TRIGGER_BRIBE_MS = 5000;
+/** Kingpin: the crew does the work. */
+const KINGPIN_CREW = 4;
+const KINGPIN_LOYALTY = 1.5;
+const KINGPIN_MONEY_MS = 4000;
+const KINGPIN_THROW_DMG = 5;
+const KINGPIN_RETURN_DMG = 12;
 
 const SPRAY_CONE_HALF = Phaser.Math.DegToRad(7.5); // 15° total cone
 const SPRAY_DMG = 2;
@@ -814,8 +835,24 @@ export class SubterfugeKit {
   }
 
   /** The magazine. E+ used to widen it; it only steadies the aim now. */
-  private _bulletsMax(_owner: 'player' | 'npc'): number {
-    return BULLETS_MAX;
+  private _bulletsMax(owner: 'player' | 'npc'): number {
+    return this._focus(owner, 'triggerman') ? TRIGGER_MAG : this._focus(owner, 'cutthroat') ? CUTTHROAT_MAG : BULLETS_MAX;
+  }
+
+  private _focus(owner: 'player' | 'npc', name: 'cutthroat' | 'triggerman' | 'kingpin'): boolean {
+    return this.api.hasFocus(owner, `subterfuge-${name}`);
+  }
+  private _reload(owner: 'player' | 'npc'): number {
+    return Math.min(this._bulletsMax(owner), this._focus(owner, 'triggerman') ? TRIGGER_RELOAD : BULLETS_RELOAD);
+  }
+  private _crewMax(owner: 'player' | 'npc'): number { return this._focus(owner, 'kingpin') ? KINGPIN_CREW : CREW_MAX; }
+  private _moneyMs(owner: 'player' | 'npc'): number { return this._focus(owner, 'kingpin') ? KINGPIN_MONEY_MS : MONEY_TICK_MS; }
+  private _bribeMs(owner: 'player' | 'npc'): number { return this._focus(owner, 'triggerman') ? TRIGGER_BRIBE_MS : BRIBE_MS; }
+  private _daggerGap(owner: 'player' | 'npc'): number { return this._focus(owner, 'cutthroat') ? CUTTHROAT_GAP_MS : DAGGER_GAP_MS; }
+  private _throwDmg(owner: 'player' | 'npc'): number { return this._focus(owner, 'kingpin') ? KINGPIN_THROW_DMG : DAGGER_THROW_DMG; }
+  private _returnDmg(owner: 'player' | 'npc'): number {
+    if (this._focus(owner, 'cutthroat')) return CUTTHROAT_RETURN_DMG;
+    return this._focus(owner, 'triggerman') ? TRIGGER_RETURN_DMG : this._focus(owner, 'kingpin') ? KINGPIN_RETURN_DMG : DAGGER_RETURN_DMG;
   }
 
   /** An online replica: its owner's machine decides what it bought and what it took. */
@@ -905,7 +942,7 @@ export class SubterfugeKit {
       if (Phaser.Input.Keyboard.JustDown(api.eKey) && loaded <= 0 && player.getCooldownRatio('sub-spray') >= 1
           && this.money >= 1) {
         this._spendMoney('player', 1);
-        this.bullets = Math.min(this._bulletsMax('player'), BULLETS_RELOAD);
+        this.bullets = this._reload('player');
         player.startCooldown('sub-spray');
       }
       if (api.eKey.isDown && this.bullets + this.lux.player > 0) {
@@ -914,7 +951,7 @@ export class SubterfugeKit {
         } else {
           this.sprayHeld = true;
           if (time >= this.nextSprayShotAt) {
-            this.nextSprayShotAt = time + SPRAY_INTERVAL_MS;
+            this.nextSprayShotAt = time + (this._focus('player', 'triggerman') ? TRIGGER_INTERVAL_MS : SPRAY_INTERVAL_MS);
             this._fireSprayShot('player', pointer.worldX, pointer.worldY);
           }
         }
@@ -1298,11 +1335,11 @@ export class SubterfugeKit {
     // Bribes ride on whoever was bought off, in the colours of whoever paid.
     if (time < this.npcBribedUntil) {
       run('npc-bribed', 'bribed', this.api.npc, this.pcol, 26, 13,
-        (this.npcBribedUntil - time) / BRIBE_MS, 0);
+        (this.npcBribedUntil - time) / this._bribeMs('player'), 0);
     }
     if (time < this.playerBribedUntil) {
       run('player-bribed', 'bribed', this.api.player, this.ncol, 26, 13,
-        (this.playerBribedUntil - time) / BRIBE_MS, 0);
+        (this.playerBribedUntil - time) / this._bribeMs('npc'), 0);
     }
     if (this.retainerElementId && time < this.retainerUntil) {
       run('player-retainer', 'retainer', this.api.player, this.pcol, 24, 13,
@@ -1388,15 +1425,15 @@ export class SubterfugeKit {
     if (owner === 'player') {
       if (this.money >= cap) { this.moneyAccumMs = 0; return; }
       this.moneyAccumMs += delta;
-      if (this.moneyAccumMs >= MONEY_TICK_MS) {
-        this.moneyAccumMs -= MONEY_TICK_MS;
+      if (this.moneyAccumMs >= this._moneyMs('player')) {
+        this.moneyAccumMs -= this._moneyMs('player');
         this.money = Math.min(cap, this.money + 1);
       }
     } else {
       if (this.npcMoney >= cap) { this.npcMoneyAccumMs = 0; return; }
       this.npcMoneyAccumMs += delta;
-      if (this.npcMoneyAccumMs >= MONEY_TICK_MS) {
-        this.npcMoneyAccumMs -= MONEY_TICK_MS;
+      if (this.npcMoneyAccumMs >= this._moneyMs('npc')) {
+        this.npcMoneyAccumMs -= this._moneyMs('npc');
         this.npcMoney = Math.min(cap, this.npcMoney + 1);
       }
     }
@@ -1582,7 +1619,7 @@ export class SubterfugeKit {
    * spent — when the payroll is already three deep or the wallet is short.
    */
   private _tryHire(owner: 'player' | 'npc', type: RecruitType, tx?: number, ty?: number): boolean {
-    if (this._crewOf(owner).length >= CREW_MAX) return false;
+    if (this._crewOf(owner).length >= this._crewMax(owner)) return false;
     const cost = RECRUIT_COST[type];
     if (!this._canPay(owner, cost)) return false;
     this._pay(owner, cost);
@@ -1631,7 +1668,8 @@ export class SubterfugeKit {
     if (net) { x = net.x; y = net.y; }
     // Moral perk: the whole payroll signs on for a quarter longer, Bards included.
     const loyalty = RECRUIT_LOYALTY_MS[type]
-      * (this.api.hasPerk(owner, 'moral') ? MORAL_LOYALTY_MULT : 1);
+      * (this.api.hasPerk(owner, 'moral') ? MORAL_LOYALTY_MULT : 1)
+      * (this._focus(owner, 'kingpin') ? KINGPIN_LOYALTY : this._focus(owner, 'cutthroat') ? CUTTHROAT_LOYALTY : 1);
     const l: Lackey = {
       nid: net?.nid ?? ++this.crewSeq,
       owner, type, x, y,
@@ -2219,8 +2257,8 @@ export class SubterfugeKit {
 
     const caster = owner === 'player' ? this.api.player : this.api.npc;
     if (target === 'enemy') {
-      if (owner === 'player') this.npcBribedUntil = time + BRIBE_MS;
-      else this.playerBribedUntil = time + BRIBE_MS;
+      if (owner === 'player') this.npcBribedUntil = time + this._bribeMs('player');
+      else this.playerBribedUntil = time + this._bribeMs('npc');
       this.gesture(owner, 'sub-bribe', Math.atan2(enemy.y - caster.y, enemy.x - caster.x));
       // The money physically crosses the gap. That is the whole ability.
       this.fx(owner).payment(caster.x, caster.y, enemy.x, enemy.y, { count: 6, depth: D_AIR });
@@ -2346,7 +2384,7 @@ export class SubterfugeKit {
       case 'growth': { // two free Thugs — or, with the payroll full, a raise for everyone on it
         let grown = 0;
         for (let k = 0; k < 2; k++) {
-          if (this._crewOf(owner).length >= CREW_MAX) break;
+          if (this._crewOf(owner).length >= this._crewMax(owner)) break;
           this._spawnLackey(owner, 'thug');
           grown++;
         }
@@ -2662,7 +2700,7 @@ export class SubterfugeKit {
       this._daggerWait('player', DAGGER_RECALL_LOCK_MS);
       return;
     }
-    this._daggerWait('player', DAGGER_GAP_MS);
+    this._daggerWait('player', this._daggerGap('player'));
     this.api.player.onKitCast?.('sub-cutter');
     this._throwDagger('player', tx, ty, this._pickBalancedColor('player'));
     // Crystal copy: active clones also throw daggers (extras beyond the 3-dagger cap)
@@ -2683,14 +2721,14 @@ export class SubterfugeKit {
         if (remaining <= 0 || Phaser.Math.Distance.Between(d.x, d.y, d.destX, d.destY) <= DAGGER_ARRIVE_R) {
           d.x = d.destX; d.y = d.destY; d.state = 'planted';
         }
-        this._daggerHit(d, enemies, DAGGER_THROW_DMG);
+        this._daggerHit(d, enemies, this._throwDmg(owner));
       } else if (d.state === 'returning') {
         const dx = caster.x - d.x, dy = caster.y - d.y;
         const dist = Math.hypot(dx, dy) || 1;
         d.dirX = dx / dist; d.dirY = dy / dist;
         d.x += d.dirX * DAGGER_SPEED * dt;
         d.y += d.dirY * DAGGER_SPEED * dt;
-        this._daggerHit(d, enemies, DAGGER_RETURN_DMG);
+        this._daggerHit(d, enemies, this._returnDmg(owner));
         if (dist <= DAGGER_ARRIVE_R + 6) {
           // Sonic Boom perk: it got home ahead of its own noise, which lands where it left.
           if (!d.boomed && this.api.hasPerk(owner, 'sonic-boom')
@@ -2730,7 +2768,8 @@ export class SubterfugeKit {
   // ── Purchases (the money bars' wares) ────────────────────────────────────
 
   private _daggerMax(owner: 'player' | 'npc'): number {
-    return this.api.scene.time.now < this.fiveUntil[owner] ? FIVE_DAGGER_MAX : DAGGER_MAX;
+    return (this.api.scene.time.now < this.fiveUntil[owner] ? FIVE_DAGGER_MAX : DAGGER_MAX)
+      + (this._focus(owner, 'cutthroat') ? CUTTHROAT_EXTRA : 0);
   }
 
   /** Click+ Full Set: five blades instead of three for ten seconds. */
@@ -2803,7 +2842,7 @@ export class SubterfugeKit {
       return c ? { x: c.x + 3, y: c.y - BAR_H - BAR_GAP, w: c.w - 6, h: BAR_H } : null;
     };
     const tell = (id: string): void => this.api.broadcastMasteryCast(id);
-    const full = this._crewOf('player').length >= CREW_MAX;
+    const full = this._crewOf('player').length >= this._crewMax('player');
 
     // E+ — the one bar that still works from the driver's seat.
     const eBar = this._up('player', 'e') ? bar('sub-spray') : null;
@@ -3089,7 +3128,7 @@ export class SubterfugeKit {
       return;
     }
     this._throwDagger('npc', tx, ty, this._pickBalancedColor('npc'));
-    this._daggerWait('npc', DAGGER_GAP_MS);
+    this._daggerWait('npc', this._daggerGap('npc'));
   }
 
   /** NPC Spray — a short burst toward the target; buys a reload when dry. */
@@ -3098,11 +3137,11 @@ export class SubterfugeKit {
     if (this.npcBullets <= 0 && this.lux.npc <= 0) {
       if (this._canPay('npc', 1)) {
         this._pay('npc', 1);
-        this.npcBullets = Math.min(this._bulletsMax('npc'), BULLETS_RELOAD);
+        this.npcBullets = this._reload('npc');
       }
       return;
     }
-    const shots = Math.min(8, this.npcBullets + this.lux.npc);
+    const shots = Math.min(this._focus('npc', 'triggerman') ? 10 : 8, this.npcBullets + this.lux.npc);
     for (let i = 0; i < shots; i++) {
       scene.time.delayedCall(i * 60, () => {
         if (!npc.active || npc.hp <= 0) return;
@@ -3154,7 +3193,7 @@ export class SubterfugeKit {
 
   /** True while the bot has room on the payroll and the note to fill it. */
   getNpcCanRecruit(): boolean {
-    return this.npcMoney >= 1 && this._crewOf('npc').length < CREW_MAX;
+    return this.npcMoney >= 1 && this._crewOf('npc').length < this._crewMax('npc');
   }
 
   /**
@@ -3218,7 +3257,7 @@ export class SubterfugeKit {
         if (!(type in RECRUIT_COST) || !Number.isFinite(nid) || at(args[1])) break;
         // Their payroll has room for him, so ours must: whoever we still hold past the cap
         // already left over there and the word has not reached us.
-        for (let over = crew.length - CREW_MAX; over >= 0; over--) {
+        for (let over = crew.length - this._crewMax('npc'); over >= 0; over--) {
           const stale = this._crewOf('npc')[0];
           if (stale) this.lackeys.splice(this.lackeys.indexOf(stale), 1);
         }

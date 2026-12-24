@@ -47,6 +47,7 @@ export interface EchoArenaApi {
   isEclipseRevealActive(): boolean;
   hasUpgrade(slot: string): boolean;
   hasPerk(owner: 'player' | 'npc', perkId: string): boolean;
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
 }
 
 // ── Internal types ───────────────────────────────────────────────────────────
@@ -212,6 +213,20 @@ interface HeatSample {
 
 // ── EchoKit ──────────────────────────────────────────────────────────────────
 
+// ── Focuses ───────────────────────────────────────────────────────────────
+
+/** Resonance: a shout that grows on every wall (it dies after five). */
+const RESONANCE_BASE = 12;
+const RESONANCE_PER_BOUNCE = 8;
+const RESONANCE_SPEED = 1.3;
+/** Oracle: a surer, sharper Guess. */
+const ORACLE_DIRECT = 38;
+const ORACLE_REACH = 50;
+/** Vampire: a longer latch that feeds. */
+const VAMPIRE_DRAIN = 5;
+const VAMPIRE_LATCH_MS = 4000;
+const VAMPIRE_FLIGHT_MS = 8000;
+
 /** Every ability drives an arm gesture, on the NPC rig as well as the player's. */
 const CAST_GESTURES: Record<string, ArmGesture> = {
   'echo-shot': 'punch',
@@ -360,6 +375,46 @@ export class EchoKit {
   private fx(owner: 'player' | 'npc'): EchoFx { return owner === 'player' ? this.pfx : this.nfx; }
   /** Colour mapper for a side. */
   private col(owner: 'player' | 'npc'): EchoColorFn { return owner === 'player' ? this.pcol : this.ncol; }
+  private focus(owner: 'player' | 'npc', name: 'resonance' | 'oracle' | 'vampire'): boolean {
+    return this.arena.hasFocus(owner, `echo-${name}`);
+  }
+  /**
+   * Resonance's bot shouts at a wall: the target mirrored in it, so the bounce comes back through them.
+   * The shortest such path, or null when it is not Resonance or every bank is too far round.
+   */
+  npcBankAim(): { x: number; y: number } | null {
+    if (!this.focus('npc', 'resonance')) return null;
+    const { player: p, npc: n } = this.arena;
+    const m = 36, W = this.arena.getSceneWidth(), H = this.arena.getSceneHeight();
+    const spots = [
+      { x: 2 * m - p.x, y: p.y }, { x: 2 * (W - m) - p.x, y: p.y },
+      { x: p.x, y: 2 * m - p.y }, { x: p.x, y: 2 * (H - m) - p.y },
+    ];
+    // A bank that runs straight through them first would land unbounced.
+    const direct = Math.atan2(p.y - n.y, p.x - n.x);
+    let best: { x: number; y: number } | null = null;
+    let bestD = 900;
+    for (const s of spots) {
+      const d = Phaser.Math.Distance.Between(n.x, n.y, s.x, s.y);
+      if (d >= bestD || Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(s.y - n.y, s.x - n.x) - direct)) < 0.35) continue;
+      bestD = d;
+      best = s;
+    }
+    return best;
+  }
+  private shoutDamage(owner: 'player' | 'npc', bounces: number): number {
+    if (this.focus(owner, 'resonance')) return RESONANCE_BASE + RESONANCE_PER_BOUNCE * bounces;
+    return this.focus(owner, 'oracle') ? 11 : this.focus(owner, 'vampire') ? 13 : 18;
+  }
+  /** `direct` = right on them; otherwise the wash caught them. */
+  private guessDamage(owner: 'player' | 'npc', direct: boolean): number {
+    if (this.focus(owner, 'oracle')) return direct ? ORACLE_DIRECT : 15;
+    const mult = this.focus(owner, 'resonance') ? 0.6 : this.focus(owner, 'vampire') ? 0.7 : 1;
+    return Math.round((direct ? 30 : 15) * mult);
+  }
+  private latchMs(owner: 'player' | 'npc'): number { return this.focus(owner, 'vampire') ? VAMPIRE_LATCH_MS : 3000; }
+  private flightMs(owner: 'player' | 'npc'): number { return this.focus(owner, 'vampire') ? VAMPIRE_FLIGHT_MS : 5000; }
+
   private fighter(owner: 'player' | 'npc'): Fighter {
     return owner === 'player' ? this.arena.player : this.arena.npc;
   }
@@ -1058,7 +1113,7 @@ export class EchoKit {
   doEcholocation(tx: number, ty: number, owner: 'player' | 'npc'): void {
     const caster = owner === 'player' ? this.arena.player : this.arena.npc;
     const angle = Math.atan2(ty - caster.y, tx - caster.x);
-    const speed = 440;
+    const speed = 440 * (this.focus(owner, 'resonance') ? RESONANCE_SPEED : 1);
     // The shout leaving the mouth, and the arm that threw it.
     this.fx(owner).chirp(caster.x, caster.y, angle, { reach: 44, color: ECHO.lilac });
     this.avatarFor(owner)?.play('punch', angle);
@@ -1123,7 +1178,7 @@ export class EchoKit {
       // Damage check — the whole crescent connects, not just its crest.
       const enemy = p.owner === 'player' ? this.arena.npc : this.arena.player;
       if (enemy.hp > 0 && shockwaveHits(p.x, p.y, Math.atan2(p.vy, p.vx), enemy.x, enemy.y)) {
-        enemy.takeDamage(18);
+        enemy.takeDamage(this.shoutDamage(p.owner, p.bounceCount));
         this.arena.spawnHitFlash(enemy.x, enemy.y, ECHO.lilac);
         // The wavefront collapses on them, harder the further it had travelled to get there.
         const angle = Math.atan2(p.vy, p.vx);
@@ -1151,7 +1206,7 @@ export class EchoKit {
     const caster = owner === 'player' ? this.arena.player : this.arena.npc;
 
     const directDist = Phaser.Math.Distance.Between(tx, ty, enemy.x, enemy.y);
-    const directHit = directDist <= 35;
+    const directHit = directDist <= (this.focus(owner, 'oracle') ? ORACLE_REACH : 35);
     const fx = this.fx(owner);
     const aim = Math.atan2(ty - caster.y, tx - caster.x);
     this.avatarFor(owner)?.play('sweep', aim);
@@ -1163,7 +1218,7 @@ export class EchoKit {
 
     if (directHit) {
       // Direct hit — the dark peels back off them and an eye opens on the spot.
-      enemy.takeDamage(30);
+      enemy.takeDamage(this.guessDamage(owner, true));
       this.arena.spawnHitFlash(enemy.x, enemy.y, ECHO.pale);
       fx.boom(enemy.x, enemy.y, 62, { color: ECHO.pale, arcs: 9, motes: 16 });
       fx.eyeOpen(enemy.x, enemy.y - 34, 14, { color: ECHO.gold, duration: 780 });
@@ -1176,7 +1231,7 @@ export class EchoKit {
     // AoE check
     const aoeDist = Phaser.Math.Distance.Between(tx, ty, enemy.x, enemy.y);
     if (aoeDist <= aoeR && enemy.hp > 0) {
-      enemy.takeDamage(15);
+      enemy.takeDamage(this.guessDamage(owner, false));
       this.arena.spawnHitFlash(enemy.x, enemy.y, ECHO.pale);
       fx.ring(enemy.x, enemy.y, 8, 44, ECHO.pale, 340, 18, 7);
       fx.eyeOpen(enemy.x, enemy.y - 30, 10, { color: ECHO.pale, duration: 560 });
@@ -1391,35 +1446,35 @@ export class EchoKit {
       fx.tether(caster.x, caster.y, enemy.x, enemy.y, ECHO.terror, 17);
       this.arena.showFloatingText(caster.x, caster.y - 40, 'Vision', '#ffdd44');
       if (owner === 'player') {
-        this.playerBatAttach = { targetRef: enemy, drainAccum: 0, endsAt: time + 3000, owner: 'player' };
+        this.playerBatAttach = { targetRef: enemy, drainAccum: 0, endsAt: time + this.latchMs('player'), owner: 'player' };
         caster.isInvincible = true;
         // Bug 1 fix: also show bat form visually during attach
         this.playerBatFormActive = true;
-        this.playerBatFormEndsAt = time + 3000;
+        this.playerBatFormEndsAt = time + this.latchMs('player');
         caster.setScale(0.5);
         if (this.arena.hasUpgrade('f')) {
           caster.setTint(0x888888);
           this.playerBatTracker = { targetRef: enemy, expiresAt: time + 8000, lastPingAt: time };
         }
       } else {
-        this.npcBatAttach = { targetRef: enemy, drainAccum: 0, endsAt: time + 3000, owner: 'npc' };
+        this.npcBatAttach = { targetRef: enemy, drainAccum: 0, endsAt: time + this.latchMs('npc'), owner: 'npc' };
         caster.isInvincible = true;
         // Bug 1 fix (NPC mirror)
         this.npcBatFormActive = true;
-        this.npcBatFormEndsAt = time + 3000;
+        this.npcBatFormEndsAt = time + this.latchMs('npc');
         caster.setScale(0.5);
       }
     } else {
       // Bat form mode
       if (owner === 'player') {
         this.playerBatFormActive = true;
-        this.playerBatFormEndsAt = time + 5000;
+        this.playerBatFormEndsAt = time + this.flightMs('player');
         caster.setScale(0.5);
         this.arena.showFloatingText(caster.x, caster.y - 40, 'Bat Form!', '#ccccff');
         if (this.arena.hasUpgrade('f')) caster.setTint(0x888888);
       } else {
         this.npcBatFormActive = true;
-        this.npcBatFormEndsAt = time + 5000;
+        this.npcBatFormEndsAt = time + this.flightMs('npc');
         caster.setScale(0.5);
       }
     }
@@ -1464,7 +1519,9 @@ export class EchoKit {
       if (attach.drainAccum >= 500) {
         attach.drainAccum -= 500;
         if (target.hp > 0) {
-          target.takeDamage(3);
+          const vampire = this.focus(owner, 'vampire');
+          target.takeDamage(vampire ? VAMPIRE_DRAIN : 3);
+          if (vampire) this.arena.healCaster(owner, VAMPIRE_DRAIN);
           this.arena.spawnHitFlash(target.x, target.y, ECHO.terror);
           // Each pull drags a thread of them back toward the thing on their shoulder.
           this.fx(owner).motes(target.x, target.y, 4, {

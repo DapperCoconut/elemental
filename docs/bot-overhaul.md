@@ -365,6 +365,8 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
   illusion bullets need nothing from the AI: the bot's veil already hangs between it and the
   player, so its own Crack Shots cross it. Reality Shift is automatic (50 damage in 2.5s).
 
+- **Soul, Reaper focus (2026-12-23):** `npcBeamAim()` needs only one body in line (normally two), since the focus
+  makes the beam worth a wind-up on its own.
 - **Soul (2026-10-17), Q → Turn (Hell's Torment deleted), Q+ → We are Legion, mastery passive →
   Corpse Prince.** `SoulKit.npcTurnValue()` → `npcSoulTurnValue`: what a Turn from the bot's spot
   would take right now (own/enemy grave zombies 1, enemy Amalgams 2, an enemy Alpha 3, princes 0).
@@ -1299,3 +1301,19 @@ Replaces `doElectricityAbilities` (deleted). The battery is the bot's real coold
 - **Flash Step** at <45% hp, when crowded, or empty with conduits already round the target; 9s between, and only the bot has that wait.
 - **Dragon → Battery** (Q+): `npcWantsRide` mounts under 3 battery, gets off beside the target with 12+ sparks.
 - **Discharge** under 150px, stopped past 230px or under 0.8 battery.
+
+## Focuses that change bot play: Metal, Plasma, Echo (2026-12-23)
+
+- **Echo, Resonance**: `EchoKit.npcBankAim()` aims the shout at the target mirrored in the nearest useful wall, so it lands after a bounce.
+- **Plasma, Livewire**: `npcBurstRange()` lets it throw Plasma Burst from 420px (normally 130), since a miss costs nothing.
+- **Metal, Ironblood**: `npcArmorEager()` puts Clot Armor on at any health once it holds 50 blood.
+
+## Focuses that change bot play: Rubber to Subterfuge (2026-12-23)
+
+- **Math, Abacus:** the ring holds seven, so "full" is the kit's `npcMathRingFull`, never a literal 5 in the AI.
+  Demolition's wider bombs are read by `npcMathDeriveHits` through `splashOf`.
+- **Fear, Stalker:** Creep goes ahead of the cage and the canister (both would uncloak it). **Night Shift** casts Haunt
+  from 15 fear instead of 40. The Jumpscare lead uses the focus's own wind-up.
+- **Subterfuge, Kingpin:** the payroll cap is the kit's (`getNpcCanRecruit`); the AI's own `lackeys < 3` is gone.
+  Triggerman bursts ten rounds instead of eight.
+- **Technology, Superuser:** the bot buys the phaser whenever 50 abuse is left on its bar, whatever the bar's size.

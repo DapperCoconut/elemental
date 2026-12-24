@@ -148,8 +148,8 @@ export const ELEMENT_MAP: Record<string, Element> = {
   // so the info panel and any future wiring have a real Element to read.
   justice: justiceElement,
   dream: dreamElement,
-  // Late-roster elements: the unstable ten out of the Disgraced Lab, and the seven behind
-  // the Vault's mimic chests — see `ElementRoster.VAULT_ELEMENTS`.
+  // Late-roster elements: the unstable ten out of the Disgraced Lab, and the seven that
+  // used to come out of the Vault — see `ElementRoster.VAULT_ELEMENTS`.
   chalk: chalkElement,
   magma: magmaElement,
   // Quest and test elements — see `ElementRoster.QUEST_ELEMENTS` and `TEST_ELEMENTS`.

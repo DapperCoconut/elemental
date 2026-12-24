@@ -74,6 +74,26 @@ const OVERLOAD_DMG = 26;
 // ── Online ───────────────────────────────────────────────────────────────────
 const SYNC_MS = 150;
 
+// Focuses
+/** Live Grid: every pylon wired to its nearest few, for longer. */
+const GRID_LINKS = 3;
+const GRID_MS = 3500;
+const GRID_SHORT_DMG = 7;
+const GRID_STUN_MS = 400;
+/** Bank Shot: launched pylons slide twice as far, come off walls hard and ram again. */
+const BANKSHOT_FRICTION = 1.2;
+const BANKSHOT_RESTITUTION = 0.95;
+const BANKSHOT_RAM_DMG = 18;
+const BANKSHOT_REHITS = 3;
+/** Pylon-on-pylon knocks in one launch; past this they only shove, or a full field never settles. */
+const BANKSHOT_HOPS = 6;
+const BANKSHOT_HP = 24;
+const BANKSHOT_SLOW = 0.35;
+/** Overcurrent: a dying pylon takes its neighbours with it. */
+const OVERCURRENT_DEATH_DMG = 18;
+const OVERCURRENT_SPLASH = 20;
+const OVERCURRENT_SHARE = 1 / 2;
+
 interface Pt { x: number; y: number }
 
 interface Pylon {
@@ -89,6 +109,9 @@ interface Pylon {
   chargedUntil: number;
   /** Enemies this launch has already rammed. */
   rammed: Set<Fighter>;
+  /** Bank Shot: walls this launch has come off, and how many knocks from the pulse it is. */
+  bounces: number;
+  hops: number;
   /** Overload: the lightning lands at this time (0 = not doomed). */
   doomAt: number;
   seed: number;
@@ -104,10 +127,10 @@ interface Pulse {
   done: boolean;
 }
 
-interface Shock { x: number; y: number; r: number; born: number; ms: number; big: boolean; seed: number }
-interface Arc { ax: number; ay: number; bx: number; by: number; born: number }
-interface Bolt { x: number; y: number; born: number; seed: number }
-interface Wreck { x: number; y: number; born: number; seed: number }
+interface Shock { owner: Owner; x: number; y: number; r: number; born: number; ms: number; big: boolean; seed: number }
+interface Arc { owner: Owner; ax: number; ay: number; bx: number; by: number; born: number }
+interface Bolt { owner: Owner; x: number; y: number; born: number; seed: number }
+interface Wreck { owner: Owner; x: number; y: number; born: number; seed: number }
 interface Slow { pct: number; until: number }
 
 interface Side {
@@ -181,6 +204,13 @@ export class CopperKit implements KitModule {
   private owns(f: Fighter): boolean { return !f.netGhost; }
   private get online(): boolean { return this.api.isOnline && !this.api.isInvasion; }
 
+  private focus(owner: Owner, name: 'grid' | 'bankshot' | 'overcurrent'): boolean {
+    return this.api.hasFocus(owner, `copper-${name}`);
+  }
+  private chainMs(owner: Owner): number { return this.focus(owner, 'grid') ? GRID_MS : CHAIN_MS; }
+  private friction(owner: Owner): number { return this.focus(owner, 'bankshot') ? BANKSHOT_FRICTION : FRICTION; }
+  private ramDmg(p: Pylon): number { return (this.focus(p.owner, 'bankshot') ? BANKSHOT_RAM_DMG : RAM_DMG) * graftDamageMult(p); }
+
   private isCu(owner: Owner): boolean {
     if (owner === 'npc' && this.api.isInvasion) return false;
     return owner === 'player' ? this.api.elementId === COPPER_ELEMENT_ID : this.api.npcElementId === COPPER_ELEMENT_ID;
@@ -230,7 +260,7 @@ export class CopperKit implements KitModule {
   /** An electric blast at (x, y): bodies, then every kit's field objects (enemy pylons included). */
   private blast(owner: Owner, x: number, y: number, baseR: number, dmg: number, big: boolean): void {
     const r = splashOf(this.fighter(owner), baseR);
-    this.shocks.push({ x, y, r, born: this.now, ms: big ? 520 : 360, big, seed: Math.floor(Math.random() * 1000) });
+    this.shocks.push({ owner, x, y, r, born: this.now, ms: big ? 520 : 360, big, seed: Math.floor(Math.random() * 1000) });
     if (!this.simulates(owner)) return;
     for (const e of this.targetsOf(owner)) {
       if (Math.hypot(e.x - x, e.y - y) > r + this.bodyR(e) * 0.5) continue;
@@ -291,12 +321,17 @@ export class CopperKit implements KitModule {
     const i = this.pylons.indexOf(p);
     if (i < 0) return;
     this.pylons.splice(i, 1);
-    this.wrecks.push({ x: p.x, y: p.y, born: this.now, seed: p.seed });
+    this.wrecks.push({ owner: p.owner, x: p.x, y: p.y, born: this.now, seed: p.seed });
     if (cause === 'death') {
-      this.blast(p.owner, p.x, p.y, DEATH_R, DEATH_DMG * graftDamageMult(p), false);
+      const over = this.focus(p.owner, 'overcurrent');
+      this.blast(p.owner, p.x, p.y, DEATH_R, (over ? OVERCURRENT_DEATH_DMG : DEATH_DMG) * graftDamageMult(p), false);
       this.sfx(p.owner, 'explosion-small', p.x, 1.25, 0.45);
       this.sfx(p.owner, 'status-shock', p.x, 1.1, 0.4);
       if (this.simulates(p.owner)) this.sendFor(p.owner, `cpr-dx:${p.id}`);
+      if (over) {
+        const r = splashOf(this.fighter(p.owner), DEATH_R) + PYLON_R;
+        for (const o of this.mine(p.owner)) if (this.landed(o) && Math.hypot(o.x - p.x, o.y - p.y) <= r) this.damagePylon(o, OVERCURRENT_SPLASH);
+      }
     } else if (cause === 'overload') {
       this.blast(p.owner, p.x, p.y, OVERLOAD_R, OVERLOAD_DMG * graftDamageMult(p), true);
       this.sfx(p.owner, 'explosion-medium', p.x, 1.1, 0.55);
@@ -317,11 +352,13 @@ export class CopperKit implements KitModule {
     if (p.hp <= 0) this.destroyPylon(p, 'death');
   }
 
-  private launch(p: Pylon, vx: number, vy: number): void {
+  private launch(p: Pylon, vx: number, vy: number, hops = 0): void {
     p.vx = vx;
     p.vy = vy;
     p.chargedUntil = this.now + CHARGED_MIN_MS;
     p.rammed = new Set();
+    p.bounces = 0;
+    p.hops = hops;
     p.dirty = true;
     if (this.simulates(p.owner)) {
       this.sendFor(p.owner, `cpr-ln:${p.id}:${Math.round(p.x)}:${Math.round(p.y)}:${Math.round(vx)}:${Math.round(vy)}`);
@@ -334,9 +371,10 @@ export class CopperKit implements KitModule {
   doPylon(owner: Owner, tx: number, ty: number): void {
     const s = this.side(owner);
     const p = this.clamp(tx, ty, PYLON_R + 6);
+    const bankshot = this.focus(owner, 'bankshot');
     this.pylons.push({
-      id: s.nextId++, owner, x: p.x, y: p.y, vx: 0, vy: 0, hp: PYLON_HP, born: this.now, hitAt: 0,
-      chargedUntil: 0, rammed: new Set(), doomAt: 0, seed: Math.random() * 10, dirty: false,
+      id: s.nextId++, owner, x: p.x, y: p.y, vx: 0, vy: 0, hp: bankshot ? BANKSHOT_HP : PYLON_HP, maxHp: bankshot ? BANKSHOT_HP : undefined, born: this.now, hitAt: 0,
+      chargedUntil: 0, rammed: new Set(), bounces: 0, hops: 0, doomAt: 0, seed: Math.random() * 10, dirty: false,
     });
     const f = this.fighter(owner);
     this.avatar(owner)?.play('punch', Math.atan2(ty - f.y, tx - f.x));
@@ -347,7 +385,7 @@ export class CopperKit implements KitModule {
   /** E: every pylon wired together for two seconds. */
   doChain(owner: Owner): void {
     const s = this.side(owner);
-    s.chainUntil = this.now + CHAIN_MS;
+    s.chainUntil = this.now + this.chainMs(owner);
     s.chainTickAt = this.now;
     const f = this.fighter(owner);
     this.avatar(owner)?.play('raise');
@@ -372,10 +410,10 @@ export class CopperKit implements KitModule {
     this.avatar(owner)?.play('clap');
     this.flare(owner);
     const list = this.mine(owner).filter((p) => this.landed(p));
-    for (const p of list) this.blast(owner, p.x, p.y, SHORT_R, SHORT_DMG * graftDamageMult(p), false);
+    for (const p of list) this.blast(owner, p.x, p.y, SHORT_R, (this.focus(owner, 'grid') ? GRID_SHORT_DMG : SHORT_DMG) * graftDamageMult(p), false);
     for (const p of list) {
       if (!this.pylons.includes(p)) continue;
-      p.hp -= (p.maxHp ?? PYLON_HP) / 3;
+      p.hp -= (p.maxHp ?? PYLON_HP) * (this.focus(owner, 'overcurrent') ? OVERCURRENT_SHARE : 1 / 3);
       p.hitAt = this.now;
       p.dirty = true;
       // The owner's sim decides who dies; the other copy waits for its `cpr-dx`.
@@ -483,7 +521,8 @@ export class CopperKit implements KitModule {
     const now = this.now;
     for (const p of this.pylons) {
       if (p.vx === 0 && p.vy === 0) continue;
-      const k = Math.exp(-FRICTION * dt);
+      const bankshot = this.focus(p.owner, 'bankshot');
+      const k = Math.exp(-this.friction(p.owner) * dt);
       p.vx *= k;
       p.vy *= k;
       if (Math.hypot(p.vx, p.vy) < 8) { p.vx = 0; p.vy = 0; }
@@ -491,10 +530,16 @@ export class CopperKit implements KitModule {
       p.y += p.vy * dt;
       p.dirty = true;
       const r = PYLON_R;
-      if (p.x < b.left + r) { p.x = b.left + r; if (p.vx < 0) p.vx = -p.vx * WALL_RESTITUTION; }
-      if (p.x > b.right - r) { p.x = b.right - r; if (p.vx > 0) p.vx = -p.vx * WALL_RESTITUTION; }
-      if (p.y < b.top + r) { p.y = b.top + r; if (p.vy < 0) p.vy = -p.vy * WALL_RESTITUTION; }
-      if (p.y > b.bottom - r) { p.y = b.bottom - r; if (p.vy > 0) p.vy = -p.vy * WALL_RESTITUTION; }
+      const spring = bankshot ? BANKSHOT_RESTITUTION : WALL_RESTITUTION;
+      const [vx0, vy0] = [p.vx, p.vy];
+      if (p.x < b.left + r) { p.x = b.left + r; if (p.vx < 0) p.vx = -p.vx * spring; }
+      if (p.x > b.right - r) { p.x = b.right - r; if (p.vx > 0) p.vx = -p.vx * spring; }
+      if (p.y < b.top + r) { p.y = b.top + r; if (p.vy < 0) p.vy = -p.vy * spring; }
+      if (p.y > b.bottom - r) { p.y = b.bottom - r; if (p.vy > 0) p.vy = -p.vy * spring; }
+      if (bankshot && (p.vx * vx0 < 0 || p.vy * vy0 < 0) && p.bounces < BANKSHOT_REHITS) {
+        p.bounces++;
+        p.rammed.clear();
+      }
       // Charge holds while it is moving fast.
       if (p.chargedUntil > 0 && this.speedOf(p) > CHARGED_SPEED) p.chargedUntil = Math.max(p.chargedUntil, now + 60);
     }
@@ -505,8 +550,8 @@ export class CopperKit implements KitModule {
         if (p.rammed.has(e)) continue;
         if (Math.hypot(e.x - p.x, e.y - p.y) > PYLON_R + this.bodyR(e)) continue;
         p.rammed.add(e);
-        this.hurt(p.owner, e, RAM_DMG * graftDamageMult(p), p.x, p.y);
-        this.shocks.push({ x: e.x, y: e.y, r: 34, born: now, ms: 240, big: false, seed: p.id * 7 });
+        this.hurt(p.owner, e, this.ramDmg(p), p.x, p.y);
+        this.shocks.push({ owner: p.owner, x: e.x, y: e.y, r: 34, born: now, ms: 240, big: false, seed: p.id * 7 });
         this.sfx(p.owner, 'zap', e.x, 1.3, 0.45);
       }
     }
@@ -532,7 +577,8 @@ export class CopperKit implements KitModule {
         const overlap = PYLON_R * 2 - d;
         a.x -= nx * overlap / 2; a.y -= ny * overlap / 2;
         c.x += nx * overlap / 2; c.y += ny * overlap / 2;
-        if (ach === cch) {
+        const spent = (ach ? a : c).hops >= BANKSHOT_HOPS && this.focus(a.owner, 'bankshot') && a.owner === c.owner;
+        if (ach === cch || spent) {
           // Same state: an even bounce.
           const rel = (c.vx - a.vx) * nx + (c.vy - a.vy) * ny;
           if (rel < 0) { a.vx += rel * nx; a.vy += rel * ny; c.vx -= rel * nx; c.vy -= rel * ny; }
@@ -541,7 +587,7 @@ export class CopperKit implements KitModule {
         const [hitter, struck, sx, sy] = ach ? [a, c, nx, ny] : [c, a, -nx, -ny];
         // Pylons of the other side just take the hit.
         if (struck.owner !== hitter.owner) {
-          this.damagePylon(struck, RAM_DMG * graftDamageMult(hitter));
+          this.damagePylon(struck, this.ramDmg(hitter));
           const v = this.speedOf(hitter);
           hitter.vx *= 0.4; hitter.vy *= 0.4;
           if (this.simulates(struck.owner) && this.pylons.includes(struck)) { struck.vx = sx * v * 0.6; struck.vy = sy * v * 0.6; struck.dirty = true; }
@@ -549,10 +595,10 @@ export class CopperKit implements KitModule {
         }
         if (!this.simulates(hitter.owner)) continue;
         const sp = Math.max(this.speedOf(hitter) * KNOCK_KEEP, KNOCK_MIN_SPEED);
-        this.launch(struck, sx * sp, sy * sp);
+        this.launch(struck, sx * sp, sy * sp, hitter.hops + 1);
         hitter.vx *= 0.35;
         hitter.vy *= 0.35;
-        this.bolts.push({ x: struck.x, y: struck.y, born: this.now, seed: struck.id });
+        this.bolts.push({ owner: hitter.owner, x: struck.x, y: struck.y, born: this.now, seed: struck.id });
         this.sfx(hitter.owner, 'clang', struck.x, 1.4, 0.4);
         this.sfx(hitter.owner, 'zap', struck.x, 1.5, 0.3);
       }
@@ -610,14 +656,14 @@ export class CopperKit implements KitModule {
         pu.hit.add(p.id);
         const a = Math.atan2(p.y - pu.y, p.x - pu.x);
         this.launch(p, Math.cos(a) * LAUNCH_SPEED, Math.sin(a) * LAUNCH_SPEED);
-        this.bolts.push({ x: p.x, y: p.y, born: now, seed: p.id });
+        this.bolts.push({ owner: pu.owner, x: p.x, y: p.y, born: now, seed: p.id });
         this.sfx(pu.owner, 'zap', p.x, 1.2, 0.45);
       }
       for (const e of this.targetsOf(pu.owner)) {
         if (!inFront(e.x, e.y, this.bodyR(e))) continue;
         this.hurt(pu.owner, e, PULSE_DMG, e.x, e.y);
-        this.stun(e, STUN_MS);
-        this.shocks.push({ x: e.x, y: e.y, r: 40, born: now, ms: 280, big: false, seed: 99 });
+        this.stun(e, this.focus(pu.owner, 'grid') ? GRID_STUN_MS : STUN_MS);
+        this.shocks.push({ owner: pu.owner, x: e.x, y: e.y, r: 40, born: now, ms: 280, big: false, seed: 99 });
         this.sfx(pu.owner, 'status-shock', e.x, 1, 0.55);
         // The lightning arcs to the nearest pylon and throws it at them.
         let best: Pylon | null = null;
@@ -630,9 +676,9 @@ export class CopperKit implements KitModule {
         if (best) {
           const a = Math.atan2(e.y - best.y, e.x - best.x);
           // Fast enough to reach them before it slides to a stop.
-          const sp = Math.max(LAUNCH_SPEED, Math.min(1100, bd * FRICTION * 1.3));
+          const sp = Math.max(LAUNCH_SPEED, Math.min(1100, bd * this.friction(pu.owner) * 1.3));
           this.launch(best, Math.cos(a) * sp, Math.sin(a) * sp);
-          this.arcs.push({ ax: e.x, ay: e.y, bx: best.x, by: best.y, born: now });
+          this.arcs.push({ owner: pu.owner, ax: e.x, ay: e.y, bx: best.x, by: best.y, born: now });
           this.sendFor(pu.owner, `cpr-arc:${Math.round(e.x)}:${Math.round(e.y)}:${best.id}`);
         }
         pu.done = true;
@@ -668,7 +714,16 @@ export class CopperKit implements KitModule {
   private chaining(owner: Owner): boolean { return this.now < this.side(owner).chainUntil; }
 
   private links(owner: Owner): Array<[Pylon, Pylon]> {
-    return this.wiring(this.mine(owner).filter((p) => this.landed(p)));
+    const list = this.mine(owner).filter((p) => this.landed(p));
+    const out = this.wiring(list);
+    if (!this.focus(owner, 'grid')) return out;
+    const key = (a: Pylon, c: Pylon): string => (a.id < c.id ? `${a.id}:${c.id}` : `${c.id}:${a.id}`);
+    const seen = new Set(out.map(([a, c]) => key(a, c)));
+    for (const p of list) {
+      const near = list.filter((o) => o !== p).sort((a, c) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(c.x - p.x, c.y - p.y)).slice(0, GRID_LINKS);
+      for (const o of near) if (!seen.has(key(p, o))) { seen.add(key(p, o)); out.push([p, o]); }
+    }
+    return out;
   }
 
   private tickChains(): void {
@@ -687,7 +742,7 @@ export class CopperKit implements KitModule {
           || this.segDist(e.x, e.y, a.x, a.y, c.x, c.y) <= reach)) continue;
         if (this.simulates(owner)) {
           this.hurt(owner, e, CHAIN_DMG, e.x, e.y, true);
-          this.slow(e, CHAIN_SLOW, CHAIN_TICK_MS + CHAIN_SLOW_LINGER_MS);
+          this.slow(e, this.focus(owner, 'bankshot') ? BANKSHOT_SLOW : CHAIN_SLOW, CHAIN_TICK_MS + CHAIN_SLOW_LINGER_MS);
         }
         zapped = true;
       }
@@ -699,7 +754,7 @@ export class CopperKit implements KitModule {
     const now = this.now;
     for (const p of [...this.pylons]) {
       if (!p.doomAt || now < p.doomAt) continue;
-      this.bolts.push({ x: p.x, y: p.y, born: now, seed: p.id * 13 });
+      this.bolts.push({ owner: p.owner, x: p.x, y: p.y, born: now, seed: p.id * 13 });
       this.sfx(p.owner, 'thunder', p.x, 1.1, 0.45);
       // Both sims strike it on the same schedule; only the owner's deals the damage.
       this.destroyPylon(p, 'overload');
@@ -737,7 +792,7 @@ export class CopperKit implements KitModule {
     const t = this.t;
     const b = this.api.bounds;
 
-    for (const w of this.wrecks) drawPylonWreck(gg, this.pcol, w.x, w.y, Math.min(1, (2400 - (now - w.born)) / 600), w.seed);
+    for (const w of this.wrecks) drawPylonWreck(gg, this.col(w.owner), w.x, w.y, Math.min(1, (2400 - (now - w.born)) / 600), w.seed);
 
     const liveLinks = new Set<Pylon>();
     for (const owner of BOTH) {
@@ -745,7 +800,7 @@ export class CopperKit implements KitModule {
       const fade = Math.min(1, (this.side(owner).chainUntil - now) / 200);
       for (const [a, c] of this.links(owner)) {
         liveLinks.add(a); liveLinks.add(c);
-        drawChainLink(fg, a.x, a.y - 21, c.x, c.y - 21, t, a.id + c.id, fade);
+        drawChainLink(fg, a.x, a.y - 21, c.x, c.y - 21, t, a.id + c.id, fade, this.col(owner));
       }
     }
 
@@ -762,13 +817,13 @@ export class CopperKit implements KitModule {
         live: liveLinks.has(p),
       };
       drawPylon(pg, gg, this.col(p.owner), view);
-      if (p.doomAt) drawSkyBolt(fg, p.x, p.y, b.top - 20, view.doomed, 0, p.id);
+      if (p.doomAt) drawSkyBolt(fg, p.x, p.y, b.top - 20, view.doomed, 0, p.id, this.col(p.owner));
     }
 
-    for (const pu of this.pulses) drawPulse(fg, pu.x, pu.y, pu.ang, pu.r, PULSE_HALF, t, pu.done ? Math.max(0, 1 - (now - pu.born) / 900) : 1);
-    for (const a of this.arcs) drawArc(fg, a.ax, a.ay, a.bx, a.by - 20, t, 1 - (now - a.born) / 260);
-    for (const bo of this.bolts) drawSkyBolt(fg, bo.x, bo.y, b.top - 20, 1, Math.max(0.01, (now - bo.born) / 320), bo.seed);
-    for (const s of this.shocks) drawShock(fg, s.x, s.y, s.r, (now - s.born) / s.ms, s.seed, s.big);
+    for (const pu of this.pulses) drawPulse(fg, pu.x, pu.y, pu.ang, pu.r, PULSE_HALF, t, pu.done ? Math.max(0, 1 - (now - pu.born) / 900) : 1, this.col(pu.owner));
+    for (const a of this.arcs) drawArc(fg, a.ax, a.ay, a.bx, a.by - 20, t, 1 - (now - a.born) / 260, this.col(a.owner));
+    for (const bo of this.bolts) drawSkyBolt(fg, bo.x, bo.y, b.top - 20, 1, Math.max(0.01, (now - bo.born) / 320), bo.seed, this.col(bo.owner));
+    for (const s of this.shocks) drawShock(fg, s.x, s.y, s.r, (now - s.born) / s.ms, s.seed, s.big, this.col(s.owner));
     for (const [f, until] of this.stuns) {
       if (this.alive(f) && until > now) drawStunSparks(fg, f.x, f.y, t, Math.min(1, (until - now) / 200));
     }
@@ -846,7 +901,7 @@ export class CopperKit implements KitModule {
 
   getBarRatio(abilityId: string, time: number): number | null {
     const s = this.sides.player;
-    if (abilityId === COPPER_ID.chain && time < s.chainUntil) return Math.max(0, s.chainUntil - time) / CHAIN_MS;
+    if (abilityId === COPPER_ID.chain && time < s.chainUntil) return Math.max(0, s.chainUntil - time) / this.chainMs('player');
     return null;
   }
 
@@ -913,7 +968,8 @@ export class CopperKit implements KitModule {
         p.vy = Phaser.Math.Clamp(n(4), -2000, 2000);
         p.chargedUntil = this.now + CHARGED_MIN_MS;
         p.rammed = new Set();
-        this.bolts.push({ x: p.x, y: p.y, born: this.now, seed: p.id });
+        p.bounces = 0;
+        this.bolts.push({ owner: 'npc', x: p.x, y: p.y, born: this.now, seed: p.id });
         break;
       }
       case 'cpr-dx': {
@@ -932,7 +988,7 @@ export class CopperKit implements KitModule {
       }
       case 'cpr-arc': {
         const p = this.findPylon('npc', n(2));
-        if (p) this.arcs.push({ ax: n(0), ay: n(1), bx: p.x, by: p.y, born: this.now });
+        if (p) this.arcs.push({ owner: 'npc', ax: n(0), ay: n(1), bx: p.x, by: p.y, born: this.now });
         break;
       }
       case 'cpr-st':
@@ -992,7 +1048,7 @@ export class CopperKit implements KitModule {
     const n = this.api.npc;
     const pylons = this.mine('npc').filter((p) => this.landed(p));
     if (!pylons.length) return null;
-    const slide = LAUNCH_SPEED / FRICTION;
+    const slide = LAUNCH_SPEED / this.friction('npc');
     for (const p of pylons) {
       const d = Math.hypot(p.x - n.x, p.y - n.y);
       if (d > PULSE_RANGE - 20 || d < 10) continue;

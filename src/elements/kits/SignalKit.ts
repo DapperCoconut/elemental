@@ -46,6 +46,25 @@ const TAG_MS = 1500;
 const R_CD = 2500;
 const F_CD = 12000;
 
+// Focuses
+/** Reruns: standing TVs send the face home again with every new Broadcast. */
+const RERUN_LIFE = 6000;
+const RERUN_TVS = 3;
+const RERUN_DMG = 7;
+const RERUN_E_CD = 8000;
+const RERUN_F_CD = 16000;
+/** Appraiser: a readable cycle, and good throws chain. */
+const APPRAISE_CYCLE = 260;
+const APPRAISE_SPEED = 1.3;
+const APPRAISE_FROM = 3;
+const APPRAISE_BACK = 1500;
+const APPRAISE_FACE = 8;
+/** Prime Time: the fight is on the TV. */
+const PRIME_MULT = 1.5;
+const PRIME_F_CD = 7000;
+const PRIME_E_CD = 8000;
+const PRIME_FACE = 9;
+
 interface Pt { x: number; y: number }
 interface Hold { item: number; nextAt: number; start: number; botThrowAt: number }
 interface SideState {
@@ -57,7 +76,7 @@ interface SideState {
 }
 const makeSide = (): SideState => ({ readyAt: {}, hold: null, tag: null, lastThrowAt: -1e9, overSeenAt: -1e9 });
 
-interface Bc { owner: Owner; tx: number; ty: number; born: number; fx: number; fy: number; state: 'wait' | 'fly' | 'home'; hit: Set<Fighter> }
+interface Bc { owner: Owner; tx: number; ty: number; born: number; fx: number; fy: number; state: 'wait' | 'fly' | 'home'; hit: Set<Fighter>; dmg: number }
 interface Throw { owner: Owner; x: number; y: number; vx: number; vy: number; item: number; rot: number; life: number }
 interface Float { x: number; y: number; text: string; color: number; born: number }
 interface Channel { id: ChannelId; game: TvGame; owner: Side; at: number; net: number }
@@ -192,6 +211,15 @@ export class SignalKit implements KitModule {
     Sfx.playAt(name, x, { rate, volume: owner === 'player' ? volume : volume * 0.7 });
   }
 
+  private focus(owner: Owner, name: 'reruns' | 'appraiser' | 'primetime'): boolean { return this.api.hasFocus(owner, `signal-${name}`); }
+  private tvLife(owner: Owner): number { return this.focus(owner, 'reruns') ? RERUN_LIFE : TV_LIFE; }
+  private faceDmg(owner: Owner): number { return this.focus(owner, 'appraiser') ? APPRAISE_FACE : this.focus(owner, 'primetime') ? PRIME_FACE : FACE_DMG; }
+  private cycleMs(owner: Owner): number { return this.focus(owner, 'appraiser') ? APPRAISE_CYCLE : CYCLE_MS; }
+  private appraiseCd(owner: Owner): number { return this.focus(owner, 'reruns') ? RERUN_E_CD : this.focus(owner, 'primetime') ? PRIME_E_CD : E_CD; }
+  private rigCd(owner: Owner): number { return this.focus(owner, 'reruns') ? RERUN_F_CD : this.focus(owner, 'primetime') ? PRIME_F_CD : F_CD; }
+  /** What `side`'s good moments on the TV are worth. */
+  private tvMult(side: Side): number { return this.focus(side, 'primetime') ? PRIME_MULT : 1; }
+
   private avatar(owner: Owner): BaseAvatar | null { return owner === 'player' ? this.playerAvatar : this.npcAvatar; }
   private sigAvatar(owner: Owner): SignalAvatar | null { const a = this.avatar(owner); return a instanceof SignalAvatar ? a : null; }
   private flare(owner: Owner): void { const a = this.sigAvatar(owner); if (a) a.flare = 1; }
@@ -222,7 +250,8 @@ export class SignalKit implements KitModule {
   }
 
   /** A minigame score: `att`'s play damages the other side's fighter. */
-  private hostHit(att: Side, dmg: number): void {
+  private hostHit(att: Side, base: number): void {
+    const dmg = base * this.tvMult(att);
     if (att === 'player') {
       const t = this.foeOf('player');
       if (t) this.hurt('player', t, dmg, t.x, t.y);
@@ -235,7 +264,8 @@ export class SignalKit implements KitModule {
   }
 
   /** A minigame own goal: `side` hurts itself. */
-  private hostSelf(side: Side, dmg: number): void {
+  private hostSelf(side: Side, base: number): void {
+    const dmg = base * this.tvMult(side === 'player' ? 'npc' : 'player');
     if (side === 'player') { this.selfHurt(this.api.player, dmg); return; }
     if (this.online) return;
     const t = this.foeOf('player');
@@ -244,7 +274,7 @@ export class SignalKit implements KitModule {
 
   private hostHeal(side: Side, amt: number): void {
     const f = side === 'player' ? this.api.player : this.online || this.api.isInvasion ? null : this.api.npc;
-    if (f && this.alive(f) && !f.netGhost) f.heal(amt);
+    if (f && this.alive(f) && !f.netGhost) f.heal(amt * this.tvMult(side));
   }
 
   private arrowState(): { up: boolean; down: boolean; left: boolean; right: boolean } {
@@ -275,7 +305,13 @@ export class SignalKit implements KitModule {
     const ang = Math.atan2(ty - f.y, tx - f.x);
     const d = Math.min(BC_RANGE, Math.hypot(tx - f.x, ty - f.y));
     const p = this.clamp(f.x + Math.cos(ang) * Math.max(60, d), f.y + Math.sin(ang) * Math.max(60, d), 30);
-    this.bcs.push({ owner, tx: p.x, ty: p.y, born: this.now, fx: p.x, fy: p.y, state: 'wait', hit: new Set() });
+    if (this.focus(owner, 'reruns')) {
+      // Every TV still on replays: the face flies home from there too.
+      for (const b of this.bcs) if (b.owner === owner && b.state === 'home') Object.assign(b, { state: 'fly', fx: b.tx, fy: b.ty, hit: new Set(), dmg: RERUN_DMG });
+      const mine = this.bcs.filter((b) => b.owner === owner);
+      if (mine.length >= RERUN_TVS) this.bcs.splice(this.bcs.indexOf(mine[0]), 1);
+    }
+    this.bcs.push({ owner, tx: p.x, ty: p.y, born: this.now, fx: p.x, fy: p.y, state: 'wait', hit: new Set(), dmg: this.faceDmg(owner) });
     this.avatar(owner)?.play('punch', ang);
     this.flare(owner);
     this.sfx(owner, 'digital-beep', p.x, 1.1, 0.5);
@@ -300,11 +336,11 @@ export class SignalKit implements KitModule {
       for (const t of this.targetsOf(b.owner)) {
         if (b.hit.has(t) || Math.hypot(t.x - b.fx, t.y - b.fy) > FACE_R + this.bodyR(t)) continue;
         b.hit.add(t);
-        this.hurt(b.owner, t, FACE_DMG, b.fx, b.fy);
+        this.hurt(b.owner, t, b.dmg, b.fx, b.fy);
         this.sfx(b.owner, 'hit-medium', t.x, 1.2, 0.5);
       }
     }
-    this.bcs = this.bcs.filter((b) => now - b.born < TV_LIFE + 250);
+    this.bcs = this.bcs.filter((b) => now - b.born < this.tvLife(b.owner) + 250);
     for (const owner of BOTH) {
       const a = this.sigAvatar(owner);
       if (a) a.faceAway = this.bcs.some((b) => b.owner === owner && b.state !== 'home');
@@ -326,7 +362,7 @@ export class SignalKit implements KitModule {
     }
     if (this.simulates(owner) && !this.ready(owner, 'e')) return;
     if (!this.simulates(owner) && this.now - s.lastThrowAt < 400) return;
-    s.hold = { item: Math.floor(Math.random() * ITEMS.length), nextAt: this.now + CYCLE_MS, start: this.now, botThrowAt: 0 };
+    s.hold = { item: Math.floor(Math.random() * ITEMS.length), nextAt: this.now + this.cycleMs(owner), start: this.now, botThrowAt: 0 };
     this.sfx(owner, 'card-shuffle', f.x, 1.2, 0.45);
   }
 
@@ -336,10 +372,11 @@ export class SignalKit implements KitModule {
     s.hold = null;
     s.lastThrowAt = this.now;
     s.tag = { item, until: this.now + TAG_MS };
-    if (this.simulates(owner)) this.spend(owner, 'e', E_CD);
+    if (this.simulates(owner)) this.spend(owner, 'e', this.appraiseCd(owner));
     if (!this.alive(f)) return;
     const ang = Math.atan2(ty - f.y, tx - f.x);
-    this.throws.push({ owner, x: f.x + Math.cos(ang) * 18, y: f.y + Math.sin(ang) * 18, vx: Math.cos(ang) * THROW_SPEED, vy: Math.sin(ang) * THROW_SPEED, item, rot: 0, life: THROW_LIFE });
+    const sp = THROW_SPEED * (this.focus(owner, 'appraiser') ? APPRAISE_SPEED : 1);
+    this.throws.push({ owner, x: f.x + Math.cos(ang) * 18, y: f.y + Math.sin(ang) * 18, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, item, rot: 0, life: THROW_LIFE });
     this.avatar(owner)?.play('punch', ang);
     this.flare(owner);
     this.sfx(owner, item >= 4 ? 'jackpot' : 'card-throw', f.x, 1, 0.55);
@@ -357,7 +394,7 @@ export class SignalKit implements KitModule {
         let next = Math.floor(Math.random() * (ITEMS.length - 1));
         if (next >= h.item) next++;
         h.item = next;
-        h.nextAt = now + CYCLE_MS;
+        h.nextAt = now + this.cycleMs(owner);
         // The bot reacts to a pricey one — a beat late, like anyone.
         if (owner === 'npc' && this.simulates('npc') && !h.botThrowAt) {
           const want = this.skill > 0.7 ? 4 : this.skill > 0.35 ? 3 : 2;
@@ -382,6 +419,10 @@ export class SignalKit implements KitModule {
       for (const t of this.targetsOf(th.owner)) {
         if (Math.hypot(t.x - th.x, t.y - th.y) > this.bodyR(t) + 12) continue;
         this.hurt(th.owner, t, ITEMS[th.item].dmg, th.x, th.y);
+        if (th.item >= APPRAISE_FROM && this.focus(th.owner, 'appraiser')) {
+          const at = this.side(th.owner).readyAt;
+          at.e = Math.min(at.e ?? 0, now + APPRAISE_BACK);
+        }
         this.sfx(th.owner, th.item >= 3 ? 'hit-heavy' : 'hit-medium', t.x, 1, 0.55);
         th.life = 0;
         break;
@@ -440,7 +481,7 @@ export class SignalKit implements KitModule {
     if (!this.simulates(owner) || !this.channel) return;
     if (!this.ready(owner, 'f')) return;
     if (this.channel.game.rig(owner)) {
-      this.spend(owner, 'f', F_CD);
+      this.spend(owner, 'f', this.rigCd(owner));
       this.sfx(owner, 'glitch', f.x, 1, 0.55);
       this.host.float(SCREEN_W / 2, 22, 'RIGGED!', SG.pink);
     } else if (owner === 'player') Sfx.play('ui-denied', { volume: 0.3 });
@@ -635,7 +676,7 @@ export class SignalKit implements KitModule {
     const now = this.now;
     for (const b of this.bcs) {
       const age = now - b.born;
-      const on = Math.min(1, age / 150) * Math.min(1, (TV_LIFE - age) / 220);
+      const on = Math.min(1, age / 150) * Math.min(1, (this.tvLife(b.owner) - age) / 220);
       const col = this.col(b.owner);
       drawPropTv(g, b.tx, b.ty, Math.max(0, on), b.state === 'wait', this.t + b.born, col);
       if (b.state === 'fly') {
@@ -808,9 +849,9 @@ export class SignalKit implements KitModule {
     const r = (key: string, ms: number): number => Phaser.Math.Clamp(1 - ((s.readyAt[key] ?? 0) - time) / ms, 0, 1);
     switch (abilityId) {
       case SIG_ID.click: return r('click', CLICK_CD);
-      case SIG_ID.e: return s.hold ? 1 : r('e', E_CD);
+      case SIG_ID.e: return s.hold ? 1 : r('e', this.appraiseCd('player'));
       case SIG_ID.r: return r('r', R_CD);
-      case SIG_ID.f: return this.channel ? r('f', F_CD) : 0;
+      case SIG_ID.f: return this.channel ? r('f', this.rigCd('player')) : 0;
       case SIG_ID.q: return this.over ? Math.max(0, this.overEndsAt - time) / OVER_MS : null;
     }
     return null;

@@ -770,10 +770,10 @@ const POIS: Poi[] = [
   { kind: 'sign', at: { x: 1080, y: 2228 }, text: 'TREADMILL GALLERIES. Belts run DOWN. Overseers spark the belts on the beat. Keep walking.' },
   { kind: 'sign', at: { x: 1080, y: 1655 }, text: 'CAPACITOR BANKS. Jars discharge in pairs. The busbar is live until both banks are earthed.' },
   { kind: 'sign', at: { x: 1080, y: 975 }, text: 'FARADAY CAGES. Bars live when lowered. The current goes round, not through. Wait inside.' },
-  { kind: 'chest', id: 'crowncoil-chest-gallery', at: { x: 1500, y: 1760 }, item: 'charm-crowncoil-crank', coins: 160 },
-  { kind: 'chest', id: 'crowncoil-chest-banks', at: { x: 1470, y: 1110 }, item: 'charm-crowncoil-leyden', orbs: 3 },
-  { kind: 'chest', id: 'crowncoil-chest-cages', at: { x: 330, y: 415 }, coins: 320, orbs: 4 },
-  { kind: 'chest', id: 'crowncoil-chest-terminal', at: { x: 640, y: 270 }, coins: 560, orbs: 8, open: { monarch: 'ohmrine' } },
+  { kind: 'chest', id: 'crowncoil-chest-gallery', at: { x: 1500, y: 1760 }, crate: 'treasure-epic' },
+  { kind: 'chest', id: 'crowncoil-chest-banks', at: { x: 1470, y: 1110 }, crate: 'treasure-epic', orbs: 3 },
+  { kind: 'chest', id: 'crowncoil-chest-cages', at: { x: 330, y: 415 }, crate: 'treasure-rare', orbs: 4 },
+  { kind: 'chest', id: 'crowncoil-chest-terminal', at: { x: 640, y: 270 }, crate: 'treasure-rare', orbs: 8, open: { monarch: 'ohmrine' } },
 ];
 
 const CHECKPOINTS: Pt[] = [

@@ -78,6 +78,22 @@ const DESCEND_MS = 650;
 const TOP_PAD = 56;
 const SCORE_WAIT_MS = 900;
 
+// Focuses
+/** Karma: a wider burst, and a glowing shot comes off the wall as two. */
+const KARMA_FORTUNE_R = 160;
+const KARMA_AURA_MS = 9000;
+const KARMA_STRIKE_DMG = 18;
+/** How far apart Karma's twins leave the wall, px. */
+const KARMA_GAP = 14;
+/** Third Strike: quicker lightning, and a third bolt after the second. */
+const THIRD_DELAY_MS = 1500;
+const THIRD_COMBUST_DMG = 12;
+/** Smithereens: in pieces for longer, and they blow up again as they meet. */
+const SMITHER_MS = 4200;
+const SMITHER_QUIET_MS = 1500;
+const SMITHER_REJOIN_DMG = 15;
+const SMITHER_HAIL_HP = 30;
+
 interface FxBurst { owner: Owner; x: number; y: number; born: number; seed: number }
 interface BlessZone { owner: Owner; line: boolean; x1: number; y1: number; x2: number; y2: number; r: number; until: number }
 
@@ -102,7 +118,8 @@ interface Strike {
   owner: Owner;
   sx: number; sy: number; x: number; y: number;
   seed: number; born: number; at: number; r: number;
-  second: boolean; mirror: number;
+  /** 1 for the first bolt, 2 for the one it calls, 3 for Third Strike's last. */
+  tier: number; mirror: number;
 }
 
 interface Bolt { owner: Owner; x: number; y: number; r: number; born: number; seed: number }
@@ -224,6 +241,18 @@ export class MiracleKit implements KitModule {
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
   private mx(x: number): number { return this.api.width - x; }
 
+  private focus(owner: Owner, name: 'karma' | 'third-strike' | 'smithereens'): boolean {
+    return this.api.hasFocus(owner, `miracle-${name}`);
+  }
+  private fortuneR(owner: Owner): number { return this.focus(owner, 'karma') ? KARMA_FORTUNE_R : FORTUNE_R; }
+  private auraMs(owner: Owner): number { return this.focus(owner, 'karma') ? KARMA_AURA_MS : TUNNEL_AURA_MS; }
+  private strikeDelay(owner: Owner): number { return this.focus(owner, 'third-strike') ? THIRD_DELAY_MS : STRIKE_DELAY_MS; }
+  private strikeDmg(owner: Owner): number { return this.focus(owner, 'karma') ? KARMA_STRIKE_DMG : STRIKE_DMG; }
+  private combustDmg(owner: Owner): number { return this.focus(owner, 'third-strike') ? THIRD_COMBUST_DMG : COMBUST_DMG; }
+  private shatterMs(owner: Owner): number { return this.focus(owner, 'smithereens') ? SMITHER_MS : SHATTER_MS; }
+  private quietMs(owner: Owner): number { return this.focus(owner, 'smithereens') ? SMITHER_QUIET_MS : COMBUST_QUIET_MS; }
+  private hailHp(owner: Owner): number { return this.focus(owner, 'smithereens') ? SMITHER_HAIL_HP : HAIL_HP; }
+
   private isMiracle(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === MIRACLE_ELEMENT_ID : this.api.npcElementId === MIRACLE_ELEMENT_ID;
   }
@@ -308,7 +337,7 @@ export class MiracleKit implements KitModule {
   }
 
   canCombust(owner: Owner): boolean {
-    return this.now - this.sides[owner].lastHurtAt >= COMBUST_QUIET_MS;
+    return this.now - this.sides[owner].lastHurtAt >= this.quietMs(owner);
   }
 
   inHailMary(owner: Owner): boolean { return !!this.hail && this.hail.owner === owner; }
@@ -320,7 +349,7 @@ export class MiracleKit implements KitModule {
     if (!this.alive(f)) return;
     const seed = Math.random() * 10;
     this.bursts.push({ owner, x: f.x, y: f.y, born: this.now, seed });
-    this.zones.push({ owner, line: false, x1: f.x, y1: f.y, x2: f.x, y2: f.y, r: splashOf(f, FORTUNE_R), until: this.now + FORTUNE_BLESS_MS });
+    this.zones.push({ owner, line: false, x1: f.x, y1: f.y, x2: f.x, y2: f.y, r: splashOf(f, this.fortuneR(owner)), until: this.now + FORTUNE_BLESS_MS });
     this.avatar(owner)?.play('clap');
     this.flare(owner);
     this.sfx(owner, 'holy-chord', f.x, 1.5, 0.35);
@@ -411,7 +440,15 @@ export class MiracleKit implements KitModule {
 
   /** A glowing shot reached the wall: a white copy of it comes off the wall homing on the enemy. */
   private rebound(g: Glowing): void {
-    const q = this.clampIn(g.x, g.y, 4);
+    const karma = this.focus(g.owner, 'karma');
+    // Karma: a twin leaves the wall either side of where the shot met it.
+    const v = Math.hypot(g.vx, g.vy) || 1;
+    for (const off of karma ? [-KARMA_GAP, KARMA_GAP] : [0]) this.sendBack(g, g.x - (g.vy / v) * off, g.y + (g.vx / v) * off);
+    this.sfx(g.owner, 'zap', g.x, 1.8, 0.25);
+  }
+
+  private sendBack(g: Glowing, x: number, y: number): void {
+    const q = this.clampIn(x, y, 4);
     const img = this.api.scene.add.image(q.x, q.y, g.key, g.frame)
       .setDepth(4.3).setScale(g.scaleX, g.scaleY).setTintFill(0xffffff).setAlpha(0.95);
     this.blessed.push({
@@ -420,7 +457,6 @@ export class MiracleKit implements KitModule {
       size: g.size, dmg: g.dmg, born: this.now, homing: true, homeAt: this.now,
     });
     this.flashes.push({ owner: g.owner, x: q.x, y: q.y, born: this.now, arriving: true });
-    this.sfx(g.owner, 'zap', q.x, 1.8, 0.25);
   }
 
   /** The nearest thing a homing blessed shot can hit: a foe, or a piece of a burst-apart one. */
@@ -488,8 +524,8 @@ export class MiracleKit implements KitModule {
     const p = this.clampIn(tx, ty, 20);
     const seed = (Math.round(p.y) % 97) * 0.37 + 1;
     this.strikes.push({
-      owner, sx: p.x, sy: p.y, x: p.x, y: p.y, seed, born: this.now, at: this.now + STRIKE_DELAY_MS,
-      r: splashOf(f, STRIKE_R), second: false, mirror: this.mirrorOf(owner),
+      owner, sx: p.x, sy: p.y, x: p.x, y: p.y, seed, born: this.now, at: this.now + this.strikeDelay(owner),
+      r: splashOf(f, STRIKE_R), tier: 1, mirror: this.mirrorOf(owner),
     });
     this.avatar(owner)?.play('raise');
     this.flare(owner);
@@ -498,7 +534,7 @@ export class MiracleKit implements KitModule {
 
   /** Where the wandering mark is `s` seconds in. */
   private wander(st: Strike, s: number): { x: number; y: number } {
-    if (st.second) return { x: st.sx, y: st.sy };
+    if (st.tier > 1) return { x: st.sx, y: st.sy };
     const k = st.seed;
     const dx = Math.sin(s * 1.9 + k) * WANDER_X * 0.65 + Math.sin(s * 3.7 + k * 2.1) * WANDER_X * 0.35;
     const dy = Math.cos(s * 1.5 + k * 1.3) * WANDER_Y * 0.65 + Math.sin(s * 4.3 + k * 0.7) * WANDER_Y * 0.35;
@@ -515,20 +551,22 @@ export class MiracleKit implements KitModule {
       if (now < st.at) continue;
       this.strikes.splice(this.strikes.indexOf(st), 1);
       this.bolts.push({ owner: st.owner, x: st.x, y: st.y, r: st.r, born: now, seed: Math.random() });
-      this.sfx(st.owner, 'thunder', st.x, st.second ? 0.85 : 1.05, 0.55);
-      this.api.scene.cameras.main.shake(st.second ? 160 : 110, st.second ? 0.006 : 0.004);
-      const any = this.areaHit(st.owner, st.x, st.y, st.r, STRIKE_DMG);
-      if (any && !st.second && this.simulates(st.owner)) {
-        this.addSecondStrike(st.owner, st.x, st.y);
-        this.relay(st.owner, `mrc-e2:${Math.round(this.mx(st.x))}:${Math.round(st.y)}`);
+      this.sfx(st.owner, 'thunder', st.x, st.tier > 1 ? 0.85 : 1.05, 0.55);
+      this.api.scene.cameras.main.shake(st.tier > 1 ? 160 : 110, st.tier > 1 ? 0.006 : 0.004);
+      const any = this.areaHit(st.owner, st.x, st.y, st.r, this.strikeDmg(st.owner));
+      const last = this.focus(st.owner, 'third-strike') ? 3 : 2;
+      if (any && st.tier < last && this.simulates(st.owner)) {
+        this.addNextStrike(st.owner, st.x, st.y, st.tier + 1);
+        this.relay(st.owner, `mrc-e${st.tier + 1}:${Math.round(this.mx(st.x))}:${Math.round(st.y)}`);
       }
     }
   }
 
-  private addSecondStrike(owner: Owner, x: number, y: number): void {
+  /** The same spot again: twice as wide the second time, three times the third. */
+  private addNextStrike(owner: Owner, x: number, y: number, tier: number): void {
     this.strikes.push({
-      owner, sx: x, sy: y, x, y, seed: 0, born: this.now, at: this.now + STRIKE_DELAY_MS,
-      r: splashOf(this.fighter(owner), STRIKE_R * 2), second: true, mirror: 1,
+      owner, sx: x, sy: y, x, y, seed: 0, born: this.now, at: this.now + this.strikeDelay(owner),
+      r: splashOf(this.fighter(owner), STRIKE_R * tier), tier, mirror: 1,
     });
   }
 
@@ -546,8 +584,8 @@ export class MiracleKit implements KitModule {
       (f.body as Phaser.Physics.Arcade.Body | null)?.reset(to.x, to.y);
     }
     const now = this.now;
-    this.tunnels.push({ owner, x1, y1, x2: to.x, y2: to.y, born: now, until: now + TUNNEL_AURA_MS, seed: Math.random() });
-    this.zones.push({ owner, line: true, x1, y1, x2: to.x, y2: to.y, r: TUNNEL_HALF_W, until: now + TUNNEL_AURA_MS });
+    this.tunnels.push({ owner, x1, y1, x2: to.x, y2: to.y, born: now, until: now + this.auraMs(owner), seed: Math.random() });
+    this.zones.push({ owner, line: true, x1, y1, x2: to.x, y2: to.y, r: TUNNEL_HALF_W, until: now + this.auraMs(owner) });
     this.flashes.push({ owner, x: x1, y: y1, born: now, arriving: false });
     this.flashes.push({ owner, x: to.x, y: to.y, born: now, arriving: true });
     this.flare(owner);
@@ -568,7 +606,7 @@ export class MiracleKit implements KitModule {
     if (!victim) return;
     const now = this.now;
     this.shatters.push({
-      owner, victim, born: now, blastAt: now + COMBUST_GLOW_MS, until: now + COMBUST_GLOW_MS + SHATTER_MS,
+      owner, victim, born: now, blastAt: now + COMBUST_GLOW_MS, until: now + COMBUST_GLOW_MS + this.shatterMs(owner),
       cx: victim.x, cy: victim.y, blasted: false, pieces: [], mirror: this.mirrorOf(owner),
       bodyColor: victim.element?.color ?? 0xffffff, ownsInvincible: false, ownsInvisible: false,
     });
@@ -583,7 +621,7 @@ export class MiracleKit implements KitModule {
     sh.blasted = true;
     sh.cx = v.x;
     sh.cy = v.y;
-    this.hit(sh.owner, v, COMBUST_DMG, v.x, v.y, true);
+    this.hit(sh.owner, v, this.combustDmg(sh.owner), v.x, v.y, true);
     this.sfx(sh.owner, 'explosion-medium', v.x, 1.2, 0.55);
     this.api.scene.cameras.main.shake(160, 0.006);
     for (let i = 0; i < PIECE_COUNT; i++) {
@@ -597,7 +635,7 @@ export class MiracleKit implements KitModule {
     if (this.alive(v)) {
       if (!v.forceInvisible) { v.forceInvisible = true; v.setAlpha(0); sh.ownsInvisible = true; }
       if (this.simulates(sh.owner) && !v.isInvincible) { v.isInvincible = true; sh.ownsInvincible = true; }
-      v.applyDisarm(SHATTER_MS);
+      v.applyDisarm(this.shatterMs(sh.owner));
     }
   }
 
@@ -619,6 +657,12 @@ export class MiracleKit implements KitModule {
       const v = sh.victim;
       if (!this.alive(v) || now >= sh.until) {
         this.endShatter(sh);
+        // Smithereens: the pieces meeting is a second blast.
+        if (sh.blasted && this.alive(v) && this.focus(sh.owner, 'smithereens')) {
+          this.hit(sh.owner, v, SMITHER_REJOIN_DMG, sh.cx, sh.cy, true);
+          this.bursts.push({ owner: sh.owner, x: sh.cx, y: sh.cy, born: now, seed: Math.random() * 10 });
+          this.sfx(sh.owner, 'explosion-medium', sh.cx, 1.4, 0.5);
+        }
         this.shatters.splice(this.shatters.indexOf(sh), 1);
         continue;
       }
@@ -962,18 +1006,18 @@ export class MiracleKit implements KitModule {
     const t = this.t;
 
     for (const tn of this.tunnels) {
-      drawTunnelAura(gg, this.col(tn.owner), tn.x1, tn.y1, tn.x2, tn.y2, TUNNEL_HALF_W, (tn.until - now) / TUNNEL_AURA_MS, t, tn.seed);
+      drawTunnelAura(gg, this.col(tn.owner), tn.x1, tn.y1, tn.x2, tn.y2, TUNNEL_HALF_W, (tn.until - now) / this.auraMs(tn.owner), t, tn.seed);
     }
     for (const st of this.strikes) {
       const k = Phaser.Math.Clamp((now - st.born) / (st.at - st.born), 0, 1);
-      drawWanderMark(gg, this.col(st.owner), st.x, st.y, st.r, k, t, st.second);
+      drawWanderMark(gg, this.col(st.owner), st.x, st.y, st.r, k, t, st.tier > 1);
     }
     for (const [p, g] of this.glowing) {
       if (p.active && p.visible) drawBlessedGlow(sg, this.col(g.owner), p.x, p.y, g.vx, g.vy, g.size, t, false);
     }
     for (const b of this.blessed) drawBlessedGlow(sg, this.col(b.owner), b.x, b.y, b.vx, b.vy, b.size, t, b.homing);
     for (const b of this.bursts) {
-      drawFortuneBurst(ag, this.col(b.owner), b.x, b.y, splashOf(this.fighter(b.owner), FORTUNE_R), (now - b.born) / FORTUNE_MS, b.seed);
+      drawFortuneBurst(ag, this.col(b.owner), b.x, b.y, splashOf(this.fighter(b.owner), this.fortuneR(b.owner)), (now - b.born) / FORTUNE_MS, b.seed);
     }
     for (const b of this.bolts) {
       drawLightning(ag, this.col(b.owner), b.x, b.y, b.r, (now - b.born) / BOLT_MS, b.seed, b.y - 460);
@@ -1072,7 +1116,7 @@ export class MiracleKit implements KitModule {
       else { s.flash = 1; Sfx.playAt('ui-denied', p.x, { volume: 0.4 }); }
     }
     if (just(qKey)) {
-      if (p.hp <= HAIL_HP && !this.hail && this.targetsOf('player').length) p.castAbility(MIRACLE_ID.hail, ctx());
+      if (p.hp <= this.hailHp('player') && !this.hail && this.targetsOf('player').length) p.castAbility(MIRACLE_ID.hail, ctx());
       else { s.flash = 1; Sfx.playAt('ui-denied', p.x, { volume: 0.4 }); }
     }
   }
@@ -1081,7 +1125,7 @@ export class MiracleKit implements KitModule {
     if (!this.isMiracle('player')) return null;
     const p = this.api.player;
     if (abilityId === MIRACLE_ID.combust && !this.canCombust('player')) {
-      const quiet = Phaser.Math.Clamp((this.now - this.sides.player.lastHurtAt) / COMBUST_QUIET_MS, 0, 1);
+      const quiet = Phaser.Math.Clamp((this.now - this.sides.player.lastHurtAt) / this.quietMs('player'), 0, 1);
       return Math.min(quiet, p.getCooldownRatio(MIRACLE_ID.combust));
     }
     const h = this.hail;
@@ -1115,7 +1159,8 @@ export class MiracleKit implements KitModule {
     this.ensureLayers();
     switch (parts[0]) {
       case 'mrc-e2':
-        this.addSecondStrike('npc', this.mx(n(1)), n(2));
+      case 'mrc-e3':
+        this.addNextStrike('npc', this.mx(n(1)), n(2), parts[0] === 'mrc-e3' ? 3 : 2);
         break;
       case 'mrc-score':
         if (this.hail && this.hail.owner === 'player') this.hail.remoteScore = n(1);
@@ -1153,7 +1198,7 @@ export class MiracleKit implements KitModule {
     if (!n || !group) return false;
     return group.getChildren().some((go) => {
       const p = go as Projectile;
-      return p.active && p.visible && p.isFromPlayer && !p.isHeal && p.damage > 0 && !this.glowing.has(p) && Math.hypot(p.x - n.x, p.y - n.y) < FORTUNE_R - 10;
+      return p.active && p.visible && p.isFromPlayer && !p.isHeal && p.damage > 0 && !this.glowing.has(p) && Math.hypot(p.x - n.x, p.y - n.y) < this.fortuneR('npc') - 10;
     });
   }
 
@@ -1169,7 +1214,7 @@ export class MiracleKit implements KitModule {
       const p = go as Projectile;
       if (!p.active || !p.visible || !p.isFromPlayer || p.isHeal || p.damage <= 0) continue;
       const d = Math.hypot(p.x - n.x, p.y - n.y);
-      if (d > 300 || d < FORTUNE_R) continue;
+      if (d > 300 || d < this.fortuneR('npc')) continue;
       const v = (p.body as Phaser.Physics.Arcade.Body | null)?.velocity;
       if (!v || v.x * (n.x - p.x) + v.y * (n.y - p.y) <= 0) continue;
       sx += v.x; sy += v.y; count++;
@@ -1199,7 +1244,7 @@ export class MiracleKit implements KitModule {
 
     if (!b.skipSpecials) {
       // Hail Mary: finish them with the beam, or get out of a fight it is losing.
-      if (self.hp <= HAIL_HP && !this.hail && (t.hp <= 90 || self.hp <= 25)) { const c = cast(MIRACLE_ID.hail); if (c) return c; }
+      if (self.hp <= this.hailHp('npc') && !this.hail && (t.hp <= 90 || self.hp <= 25)) { const c = cast(MIRACLE_ID.hail); if (c) return c; }
       // Lightning where the pieces will come back together.
       const sp = this.npcShatterPoint();
       if (sp) { const c = cast(MIRACLE_ID.twice, sp.x, sp.y); if (c) return c; }

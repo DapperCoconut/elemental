@@ -26,16 +26,16 @@ export const ORBIT_NPCS: NpcDef[] = [
     talks: [
       { when: KING_DOWN, lines: [
         'I have printed next year\'s almanac with no tax-days in it. The pages felt so empty I put in more jokes.',
-        'People keep buying the charms just to have something brass that does not measure them. I understand entirely.',
+        'People keep buying potions just to have something in a bottle that is not somebody. I understand entirely.',
       ] },
       { when: PRINCE_DOWN, lines: [
         'The chains have stopped shortening. I have reprinted the perigee tables with nobody\'s name beside them.',
         'Buy something heavy. It is the first season in my life a heavy thing has not been a bad omen.',
       ] },
       { lines: [
-        'The Brass Almanac. Tide-tables, perigee charts, and charms worked in the same brass as the orrery.',
-        'Little planets, a tether link, a phial from the Moonpool, and an almanac that remembers your near passes.',
-        'And I buy fish from the Moonpool. Gobies dry beautifully. Moonfish I eat, and do not tell the Assessors.',
+        'The Brass Almanac. Tide-tables, perigee charts, and potions, stoppered in the same brass as the orrery.',
+        'I sell them by the bottle or by the crate. The Clock Potion is the one I would keep. But I would say that.',
+        'Fish I do not buy. Fen Halyard does, at the Long Line in Windlass, and brews them too.',
       ] },
     ],
     barks: [
@@ -51,11 +51,11 @@ export const ORBIT_NPCS: NpcDef[] = [
     at: { x: POOL_AT.x + 130, y: POOL_AT.y + 60 },
     talks: [
       { when: KING_DOWN, lines: [
-        'The Moonpool has been calm as a saucer since the King went down. The moonfish swim wherever they like now.',
+        'The Moonpool has been calm as a saucer since the King went down. The eels lie wherever they like now.',
         'I took my meter off and threw it in. It sank straight through the ball and out the bottom. Splendid sight.',
       ] },
       { when: PRINCE_DOWN, lines: [
-        'With the Prince fallen the little moon runs a clean orbit. The moonfish point at it and nobody hides it.',
+        'With the Prince fallen the little moon runs a clean orbit. The eels point at it and nobody hides it.',
       ] },
       { when: { questDone: 'orbit-moonfish' }, lines: [
         'Selene\'s moon goes where the fish say now, not where the ledger wants. The Vanes\' windows are dark at night.',
@@ -63,12 +63,12 @@ export const ORBIT_NPCS: NpcDef[] = [
       ] },
       { lines: [
         'The Moonpool. A whole lake, held up in a ball by the moon. Cast UP into it — the line goes in sideways.',
-        'Gobies round the outside, where the water is lazy. Moonfish in the middle, swimming toward the moon.',
+        'Minnows round the outside, where the water is lazy. Eels in the middle, with their noses to the moon.',
         'Any rod will do. The water in a ball does not bite rods. It does not do much of anything except float.',
       ] },
     ],
     barks: [
-      { lines: ['Cast up, lad. UP.', 'Bite\'s on the moon side.', 'There goes a goby, round and round.'] },
+      { lines: ['Cast up, lad. UP.', 'Bite\'s on the moon side.', 'There goes a minnow, round and round.'] },
     ],
   },
   {

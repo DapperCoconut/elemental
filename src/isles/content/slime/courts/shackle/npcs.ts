@@ -34,7 +34,7 @@ export const SHACKLE_NPCS: NpcDef[] = [
         when: MATRIARCH,
         lines: [
           'Folk are coming to redeem their pledges. With what? With nothing. I\'m giving them back. Don\'t tell anyone.',
-          'Forty years I\'ve held this town\'s wedding rings. It\'s time they went home. The charms still sell, though.',
+          'Forty years I\'ve held this town\'s wedding rings. It\'s time they went home. The potions still sell, though.',
         ],
       },
       {
@@ -56,7 +56,7 @@ export const SHACKLE_NPCS: NpcDef[] = [
           'The Hock & Chain. Everything in this court ends up on my shelf, love. Rings, kettles, wedding shoes.',
           'Passed over at the Draught House? You pawn what you have, you buy a dose on credit, you owe the rest.',
           'Then they chain you and I keep your ring. That is how the Shackle works. I only keep the rings.',
-          'The items on the top shelf were pledged and never redeemed. Three can be worn. Mind, they bite back.',
+          'Potions on the top shelf, bought in, all paid for. The item crates were pledged and never redeemed. Those I\'ll sell.',
         ],
       },
     ],
@@ -65,7 +65,7 @@ export const SHACKLE_NPCS: NpcDef[] = [
       {
         lines: [
           'Pledges taken, pledges sold.', 'Every ring has a story, love. Most of them end here.',
-          'No questions, no Ledger.', 'Charms on the top shelf. Don\'t touch the keyring.',
+          'No questions, no Ledger.', 'Potions on the top shelf. Don\'t touch the keyring.',
         ],
       },
     ],
@@ -146,14 +146,14 @@ export const SHACKLE_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_SHAD },
         lines: [
-          'Uncle Ansel ate both shad, bones and all. He said they were the best he ever had. They\'re bony as anything.',
+          'Uncle Ansel ate both perch, bones and all. He said they were the best he ever had. They\'re bony as anything.',
           'And you knocked the Turnkey in the moat! Everyone saw. Everyone\'s pretending they didn\'t.',
         ],
       },
       {
         when: { quest: Q_SHAD },
         lines: [
-          'Cast in by the posts, where the chains go down. The shad hang round the chains. Don\'t hook a chain.',
+          'Cast in by the posts, where the chains go down. The perch hang round the chains. Don\'t hook a chain.',
           'Two\'s enough. Uncle Ansel\'s on the east bank, on his post. Mind the Turnkey.',
         ],
       },
@@ -167,7 +167,7 @@ export const SHACKLE_NPCS: NpcDef[] = [
     ],
     barks: [
       { when: PRINCE, lines: ['The cage is empty!', 'Clang! Ha!'] },
-      { lines: ['Bite, bite, bite.', 'Not a chain again.', 'Shad\'s bony but it\'s food.', 'Uncle Ansel, look!'] },
+      { lines: ['Bite, bite, bite.', 'Not a chain again.', 'Perch are bony but it\'s food.', 'Uncle Ansel, look!'] },
     ],
   },
 
@@ -196,7 +196,7 @@ export const SHACKLE_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_SHAD },
         lines: [
-          'Two shad. My nephew\'s fish, cooked over a candle-end. I won\'t forget it. I\'ve not much left to forget with.',
+          'Two perch. My nephew\'s fish, cooked over a candle-end. I won\'t forget it. I\'ve not much left to forget with.',
           'Don\'t tell Tadge I\'m grey past the elbow. He thinks it\'s the cold.',
         ],
       },

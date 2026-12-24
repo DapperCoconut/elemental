@@ -3,7 +3,7 @@ import { mulberry32 } from '../campaign/town/TownLayout';
 import { drawProp } from '../campaign/town/TownProps';
 import { getTownTheme } from '../campaign/town/TownTheme';
 import { FONT_DISPLAY, mix } from '../ui';
-import { BENCHES, CAVE, EXIT, FOUNTAIN, isBotPlot, LAMPS, PIT, PLAZA, PLOT_AT, POND, Pt, RING, SHRINE, STALL_W, TREES, WORLD } from './HubMap';
+import { BENCHES, CAVE, EXIT, FOUNTAIN, isBotPlot, LAMPS, NORTH, PIT, PLAZA, PLOT_AT, POND, POOL, Pt, RING, SHRINE, STALL_W, TREES, WORLD } from './HubMap';
 import { drawGoods } from './HubGoods';
 import type { Stall } from './HubTypes';
 import { drawShrine, drawShrineGround } from './ShrineArt';
@@ -122,16 +122,37 @@ function pit(g: G, r: () => number): void {
   }
 }
 
+/** The fishing pool's stone lip and its jetty. The water is drawn live: a Sea Potion changes it. */
+function pool(g: G, r: () => number): void {
+  const { x, y, rx, ry } = POOL;
+  g.fillStyle(dk(GRASS, 0.32), 1); g.fillEllipse(x, y + 8, rx * 2 + 54, ry * 2 + 48, 64);
+  for (let i = 0; i < 54; i++) {
+    const a = (i / 54) * Math.PI * 2, px = x + Math.cos(a) * (rx + 8), py = y + Math.sin(a) * (ry + 7), s = 15 + r() * 9;
+    g.fillStyle(dk(STONE, 0.5), 1); g.fillEllipse(px, py + 5, s * 1.6, s); g.fillStyle(r() < 0.5 ? dk(STONE, 0.12) : lt(STONE, 0.05), 1); g.fillEllipse(px, py, s * 1.55, s * 0.85); g.fillStyle(0xffffff, 0.13); g.fillEllipse(px - s * 0.2, py - s * 0.18, s * 0.7, s * 0.25);
+  }
+}
+
+/** The pool's water, in whatever colour it is just now. */
+export function drawPoolWater(g: G, c: number, t: number): void {
+  const { x, y, rx, ry } = POOL, s = t / 1000;
+  g.fillStyle(dk(c, 0.62), 1); g.fillEllipse(x, y, rx * 2, ry * 2, 64); g.fillStyle(dk(c, 0.45), 1); g.fillEllipse(x, y + 5, rx * 1.86, ry * 1.8, 64); g.fillStyle(dk(c, 0.28), 1); g.fillEllipse(x, y + 9, rx * 1.6, ry * 1.48, 64);
+  g.fillStyle(lt(c, 0.2), 0.22); g.fillEllipse(x - 50, y - 26, rx * 0.95, ry * 0.5);
+  for (let i = 0; i < 7; i++) { const k = (s * 0.22 + i * 0.17) % 1, a = i * 2.4; g.lineStyle(1.6, lt(c, 0.6), (1 - k) * 0.5); g.strokeEllipse(x + Math.cos(a) * rx * 0.62, y + Math.sin(a) * ry * 0.58, k * 56, k * 20); }
+  // Somebody is always about to bite.
+  for (let i = 0; i < 4; i++) { const a = s * (0.22 + i * 0.05) + i * 1.7, px = x + Math.cos(a) * rx * (0.42 + i * 0.09), py = y + Math.sin(a) * ry * (0.4 + i * 0.09), d = Math.sign(-Math.sin(a)) || 1; g.fillStyle(dk(c, 0.75), 0.5); g.fillEllipse(px, py, 26, 9); g.fillTriangle(px - d * 12, py, px - d * 22, py - 6, px - d * 22, py + 6); }
+}
+
 export function bakeGround(scene: Phaser.Scene): void {
   const g = scene.make.graphics({}, false), r = mulberry32(4127), W = WORLD.w, H = WORLD.h;
-  g.fillStyle(GRASS, 1); g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 260; i++) { g.fillStyle(r() < 0.5 ? lt(GRASS, 0.05) : dk(GRASS, 0.1), 0.35); g.fillEllipse(r() * W, r() * H, 90 + r() * 240, 40 + r() * 90); }
-  for (let i = 0; i < 2600; i++) {
-    const x = r() * W, y = r() * H, c = r() < 0.6 ? lt(GRASS, 0.16) : dk(GRASS, 0.24);
+  const deep = H + NORTH, down = (): number => r() * deep - NORTH;
+  g.fillStyle(GRASS, 1); g.fillRect(0, -NORTH, W, deep);
+  for (let i = 0; i < 330; i++) { g.fillStyle(r() < 0.5 ? lt(GRASS, 0.05) : dk(GRASS, 0.1), 0.35); g.fillEllipse(r() * W, down(), 90 + r() * 240, 40 + r() * 90); }
+  for (let i = 0; i < 3300; i++) {
+    const x = r() * W, y = down(), c = r() < 0.6 ? lt(GRASS, 0.16) : dk(GRASS, 0.24);
     g.lineStyle(1.2, c, 0.55); g.lineBetween(x, y, x - 2, y - 5 - r() * 3); g.lineBetween(x + 2, y, x + 4, y - 4 - r() * 3);
   }
-  for (let i = 0; i < 150; i++) {
-    const x = r() * W, y = r() * H, c = [0xf2d3e4, 0xffe08a, 0xb9c8ff, 0xffffff][Math.floor(r() * 4)];
+  for (let i = 0; i < 190; i++) {
+    const x = r() * W, y = down(), c = [0xf2d3e4, 0xffe08a, 0xb9c8ff, 0xffffff][Math.floor(r() * 4)];
     for (let k = 0; k < 4; k++) { const a = k * 1.57; g.fillStyle(c, 0.85); g.fillCircle(x + Math.cos(a) * 2, y + Math.sin(a) * 2, 1.7); }
     g.fillStyle(0xffb43c, 1); g.fillCircle(x, y, 1.3);
   }
@@ -139,6 +160,8 @@ export function bakeGround(scene: Phaser.Scene): void {
   road(g, [{ x: 392, y: EXIT.y }, { x: 372, y: 540 }, { x: SHRINE.x + 40, y: SHRINE.y + 30 }], 56, r);
   road(g, [{ x: 1560, y: 640 }, { x: 1700, y: 645 }, { x: RING.x - RING.rx - 80, y: RING.y }], 88, r);
   road(g, [{ x: 1050, y: 900 }, { x: 1050, y: 1110 }, { x: 1050, y: PIT.y - PIT.ry - 8 }], 84, r);
+  road(g, [{ x: 1050, y: 340 }, { x: 1050, y: 150 }, { x: 1050, y: 34 }], 76, r);
+  pool(g, r);
   paveRings(g, PLAZA.x, PLAZA.y, PLAZA.rx, PLAZA.ry, r);
   // The pond.
   g.fillStyle(dk(GRASS, 0.32), 1); g.fillEllipse(POND.x, POND.y + 4, POND.rx * 2 + 22, POND.ry * 2 + 20);
@@ -160,8 +183,8 @@ export function bakeGround(scene: Phaser.Scene): void {
     for (let q = 0; q < w - 8; q += 14) { g.lineBetween(p.x - w / 2 + 6 + q, p.y - 34, p.x - w / 2 + 13 + q, p.y - 34); g.lineBetween(p.x - w / 2 + 6 + q, p.y + 10, p.x - w / 2 + 13 + q, p.y + 10); }
     g.fillStyle(WARM, 0.5); g.fillRect(p.x - 1.5, p.y - 21, 3, 18); g.fillRect(p.x - 9, p.y - 13.5, 18, 3);
   });
-  const rt = scene.add.renderTexture(0, 0, W, H).setOrigin(0, 0).setDepth(-10_000);
-  rt.draw(g);
+  const rt = scene.add.renderTexture(0, -NORTH, W, deep).setOrigin(0, 0).setDepth(-10_000);
+  rt.draw(g, 0, NORTH);
   g.destroy();
 }
 
@@ -212,6 +235,7 @@ export function buildProps(scene: Phaser.Scene): { caveSign: Phaser.GameObjects.
   }
   drawShrine(at(SHRINE.y - 4));
   sign(scene, 146, 520, 'THE SHRINE', 0xb79cff);
+  sign(scene, 1196, 214, '▲  FISHING', 0x3a9aff);
   sign(scene, 1604, 540, 'COLISEUM  ►', 0xd84a4a);
   sign(scene, 236, 756, '◄  LEAVE', 0xb79cff);
   // The fountain's basin; its water is drawn live.

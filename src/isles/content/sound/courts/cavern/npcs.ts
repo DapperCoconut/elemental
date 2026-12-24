@@ -36,7 +36,7 @@ export const CAVERN_NPCS: NpcDef[] = [
         when: MAESTRO,
         lines: [
           'I sold a chime this morning to a man who wants it to ring out of tune. On purpose. For his wife.',
-          'Charms are on the rack, same as ever. Everything else down here has gone and got loud.',
+          'Potions are on the rack, same as ever. Everything else down here has gone and got loud.',
         ],
       },
       {
@@ -55,7 +55,7 @@ export const CAVERN_NPCS: NpcDef[] = [
           '(low) Chimes and lanterns. Keep your voice down near the post — the horn\'s turned this way today.',
           'Down here the Score never stops. Sung into the rock before I was born. It just keeps coming back.',
           'Every morning we give the Echo Wall our verse, so the Repeat never runs thin. That\'s the law.',
-          'Charms on the rack — you can wear three. Things that hold a sound and give it back. Cave things.',
+          'Potions on the rack, if you\'re going up against a keeper. And crates. Shake one: it tells you nothing, twice.',
         ],
       },
     ],
@@ -201,21 +201,21 @@ export const CAVERN_NPCS: NpcDef[] = [
       },
       {
         when: PRINCE,
-        lines: ['The grouper boomed this morning like it meant it. First time I\'ve heard that fish sound happy.'],
+        lines: ['The whole shoal rang this morning like they meant it. First time I\'ve heard those fish sound happy.'],
       },
       {
         when: { questDone: Q_LESSON },
-        lines: ['Cantle\'s bucket of roach is going like a chandelier in a gale. Whatever he\'s teaching, nobody can hear it.'],
+        lines: ['Cantle\'s bucket of chimefish is going like a chandelier in a gale. Whatever he\'s teaching, nobody can hear it.'],
       },
       {
         lines: [
           'This pool rings. Drop a pebble in and it sings like struck glass, and the cave sings it back.',
-          'A plain line won\'t hold here — the ringing shakes it slack. You want a tuning rod, from the quay tackle.',
-          'Roach bite at anything. The echo eel clicks before it takes. And the hollow grouper… patience.',
+          'The ringing shakes a line slack, so keep it taut. Abel on the Quay makes a Tuning Rod that hums along with it.',
+          'Chimefish bite at anything. An eel clicks before it takes. And the Whisper Whiting… patience.',
         ],
       },
     ],
-    barks: [{ lines: ['(whisper) Ringing well today.', 'Shh. Eel.', 'Tuning rod, or don\'t bother.', 'There\'s a grouper in there.'] }],
+    barks: [{ lines: ['(whisper) Ringing well today.', 'Shh. Eel.', 'Keep it taut.', 'There\'s a Whiting in there. Somewhere.'] }],
   },
 
   // ── Brother Cantle — the cave-choir master ───────────────────────────
@@ -243,7 +243,7 @@ export const CAVERN_NPCS: NpcDef[] = [
       },
       {
         when: { quest: Q_LESSON, stage: 1 },
-        lines: ['Bring the roach in the bucket — I\'ll set it by the stalls. Every flip is a peal. Wonderful.'],
+        lines: ['Bring the chimefish in the bucket — I\'ll set it by the stalls. Every flip is a peal. Wonderful.'],
       },
       {
         lines: [

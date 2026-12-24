@@ -36,14 +36,14 @@ export const WORKSHOP_NPCS: NpcDef[] = [
         when: DESPOT,
         lines: [
           'I sold a box of candles this morning. Candles! For the dark! I had to send to the Arcane Court for them.',
-          'The trinkets are on the rail, same as ever. Everything else I stock is suddenly for night-time.',
+          'The potions are on the rail, same as ever. Everything else I stock is suddenly for night-time.',
         ],
       },
       {
         when: PRINCE,
         lines: [
           'The Prince\'s armature is standing in the atelier with its lens covered in a cloth. A CLOTH. Shade!',
-          'Half the yard\'s gone to look at it. I\'m selling more than I have all year. Tinker\'s items, three a body.',
+          'Half the yard\'s gone to look at it. I\'m selling more than I have all year. Potions by the crate.',
         ],
       },
       {
@@ -56,13 +56,13 @@ export const WORKSHOP_NPCS: NpcDef[] = [
       {
         lines: [
           'Spare parts! Every gear, spring and lens in that yard came through my drawers at some point.',
-          'Charms on the rail — you can wear three. Bits of the Workshop that took to fighting, I like to say.',
+          'Potions on the rail, crates on the floor. Spare parts for people, I like to say. Drink before the fight, not after.',
           'Nothing that casts shade, mind. The Office sends a man round to check. He holds everything up to the sun.',
         ],
       },
     ],
     barks: [
-      { when: PRINCE, lines: ['Candles, soon. Somebody find me candles.', 'Three items a body!'] },
+      { when: PRINCE, lines: ['Candles, soon. Somebody find me candles.', 'Potions by the crate!'] },
       { lines: ['Springs, gears, glass!', 'Spare parts for spare hands.', 'Lens-cloths, three for a coin.', 'Nothing that casts shade.'] },
     ],
   },
@@ -190,21 +190,21 @@ export const WORKSHOP_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_SUPPER },
         lines: [
-          'Ottilie and the polishers get a bleak apiece every shift now. I bring them in my coat. Nobody checks my coat.',
+          'Ottilie and the polishers get a herring apiece every shift now. I bring them in my coat. Nobody checks my coat.',
           'Funny, feeding people you can see through. You can watch it go down. They don\'t mind. They laugh about it.',
         ],
       },
       {
         when: { quest: Q_SUPPER },
         lines: [
-          'Brass bleak, three of them. Cast off the lip — the steam won\'t bite you if you don\'t lean in.',
+          'Glint herring, three of them. Cast off the lip — the steam won\'t bite you if you don\'t lean in.',
           'Then take them round to Ottilie at the hall. In your coat. Not in your hands.',
         ],
       },
       {
         lines: [
           'The quench tank. Every blade, every hinge, every mirror-frame in the court goes red-hot into this water.',
-          'Never cools, never stills. And yet there\'s fish in it. Brass-scaled things. Bred themselves in the heat.',
+          'Never cools, never stills. And yet there\'s fish in it. Bright as brass, some of them. Bred themselves in the heat.',
           'Anything pulled out belongs to the Workshop, the sign says. I\'ve never seen the Workshop eat a fish.',
         ],
       },
@@ -258,7 +258,7 @@ export const WORKSHOP_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_SUPPER }, lines: ['Bleak for supper!', 'Pink knuckles, soon.'] },
+      { when: { questDone: Q_SUPPER }, lines: ['Herring for supper!', 'Pink knuckles, soon.'] },
       { lines: ['Round and round.', 'Not a mark on it.', 'Can you see me? I\'m here.', 'Rouge and water, rouge and water.'] },
     ],
   },

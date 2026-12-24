@@ -195,7 +195,7 @@ export const REVOLT_BARKS = [
 
 /** The dark market's keeper: business only. */
 export const DEALER_LINES = [
-  ['Items. The ones you know, improved. Every one of them takes something back — it says what, on the tag.', 'I am only here while the street is like this. When it is quiet, so am I.'],
-  ['Same goods as the shop that used to be over there. Stronger. Each has a price past the coins: read it before you pay.'],
-  ['Buying? What I sell works. What it costs you is written right under what it does.', 'I pack up the day this court is put back in order.'],
+  ['X-potions. The ones you know, far stronger. One fight each. Item crates too, the good ones. It is dear — it says how dear, on the tag.', 'I am only here while the street is like this. When it is quiet, so am I.'],
+  ['Same goods as the shop that used to be over there. Stronger, and half as dear again. No haggling.'],
+  ['Buying? What I sell works. The price is written right under what it does.', 'I pack up the day this court is put back in order.'],
 ];

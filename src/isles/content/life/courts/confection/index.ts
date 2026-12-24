@@ -9,10 +9,6 @@ import { GINGERBREAD } from './gimmicks/gingerbread';
 import { PINATA } from './gimmicks/pinata';
 import { SUGAR_RUSH } from './gimmicks/sugarRush';
 import { TAFFY_PULL } from './gimmicks/taffyPull';
-import {
-  ART_SACCHARO, CONFECTION_BAKERIES, CONFECTION_FISH, CONFECTION_FISHERIES, CONFECTION_ITEMS, CONFECTION_SCRIPTS,
-  CONFECTION_SHOPS,
-} from './items';
 import { CONFECTION_QUESTS } from './quests';
 
 /**
@@ -27,7 +23,7 @@ export const CONFECTION_COURT: CourtBundle = {
     isle: 'life',
     element: 'gum',
     name: 'The Confection Court',
-    prince: { id: 'saccharo', name: 'Prince Saccharo', title: 'His Sweetness, Keeper of the Sweet-Tax', artifact: ART_SACCHARO },
+    prince: { id: 'saccharo', name: 'Prince Saccharo', title: 'His Sweetness, Keeper of the Sweet-Tax' },
     tier: 2,
     area: 'confection',
     floor: confectionFloor,
@@ -38,11 +34,5 @@ export const CONFECTION_COURT: CourtBundle = {
   area: CONFECTION_AREA,
   gimmicks: [SUGAR_RUSH, TAFFY_PULL, GINGERBREAD, CARAMEL_POUR, PINATA],
   boss: SACCHARO_BOSS,
-  items: CONFECTION_ITEMS,
-  scripts: CONFECTION_SCRIPTS,
-  shops: CONFECTION_SHOPS,
-  bakeries: CONFECTION_BAKERIES,
-  fish: CONFECTION_FISH,
-  fisheries: CONFECTION_FISHERIES,
   fallen: FALLEN,
 };

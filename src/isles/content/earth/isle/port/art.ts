@@ -535,7 +535,7 @@ export function chockShop(g: G, x: number, y: number, rng: () => number): void {
 }
 
 /**
- * Lode & Line — the tackle shop: a timber shack on a granite footing at the head of the crane
+ * Lode & Line — the angler's: a timber shack on a granite footing at the head of the crane
  * pier, nets drying on its gable, rods racked along the wall, and a lead sinker the size of a
  * barrel hung over the door. Silas keeps a bucket of sand by the step for testing delver rods.
  */

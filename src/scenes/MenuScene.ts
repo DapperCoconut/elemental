@@ -4,7 +4,6 @@ import { DIFFICULTY_PRESETS } from '../entities/NpcOpponent';
 import { SHARD_REWARDS } from '../data/Upgrades';
 import { chosenMutations, mutationColor, mutationLabel, mutationLevel, mutationRewardMult, rollMutations, sortedBuild } from '../data/MutationTree';
 import { openMutationTree } from '../ui/MutationTreeView';
-import { clearConsumedItems } from '../data/Items';
 import * as PlayerData from '../data/PlayerData';
 import { applyKonamiCheat } from '../data/CheatSave';
 import { focusLabel, rollNpcFocus } from '../data/Focuses';
@@ -128,7 +127,6 @@ export class MenuScene extends Phaser.Scene {
     this.invasionDifficultyId = 'normal';
     chosenMutations.clear();
     this.closeTree = null;
-    clearConsumedItems();
     this.selectionPhase = 'player';
     this.playerChoice = null;
     this.enemyChoice = null;

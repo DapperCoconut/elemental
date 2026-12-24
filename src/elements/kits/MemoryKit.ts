@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Fighter, DamageOpts } from '../../entities/Fighter';
+import { splashOf, Fighter, DamageOpts } from '../../entities/Fighter';
 import { Ability, CastContext } from '../Ability';
 import type { CustomStatus } from './StatusHudKit';
 import { Sfx } from '../../audio';
@@ -127,6 +127,22 @@ const SALT_TRAIL = 7;
 const SALT_BUBBLE_MS = 900;
 /** What the phantoms used to be, before the static got them. */
 const SALT_COLORS = [0xff6a2a, 0x3a8cff, 0x55d66b, 0xffe24a, 0x9b6a3c, 0x8a5cff, 0x7fe0ff, 0xff4fb8];
+
+// Focuses
+/** Paparazzi: a quick shutter, and static that makes the next picture hurt. */
+const PAPARAZZI_CHARGE_MS = 2000;
+const PAPARAZZI_LATCH_MS = 8000;
+const PAPARAZZI_DMG_PER_STACK = 5;
+const PAPARAZZI_PRACTICE = 2;
+/** Drill: Practice strikes along a cross. */
+const DRILL_PRACTICE = 6;
+const DRILL_FLASH_MULT = 0.7;
+/** Final Cut: every copy goes off when its tape ends. */
+const CUT_BURST_DMG = 18;
+const CUT_BURST_R = 90;
+const CUT_FRAME_MAX = 600;
+const CUT_SNATCH_DMG = 12;
+const CUT_PRACTICE_BASE = 16;
 
 // ── Bot ──────────────────────────────────────────────────────────────────────
 const NPC_SNATCH_RANGE = 500;
@@ -298,6 +314,8 @@ export interface HudRect { x: number; y: number; w: number; h: number }
 // ── Arena API ────────────────────────────────────────────────────────────────
 
 export interface MemoryArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -426,6 +444,25 @@ export class MemoryKit {
 
   private up(owner: Owner, slot: string): boolean {
     return this.isMemory(owner) && this.api.hasUpgrade(owner, slot);
+  }
+
+  private focus(owner: Owner, name: 'paparazzi' | 'drill' | 'final-cut'): boolean {
+    return this.api.hasFocus(owner, `memory-${name}`);
+  }
+  private chargeMs(owner: Owner): number { return this.focus(owner, 'paparazzi') ? PAPARAZZI_CHARGE_MS : FLASH_CHARGE_MS; }
+  /** What a flash through this lens does, to a body already carrying `stacks` of static. */
+  private flashDmg(owner: Owner, L: Lens, stacks = 0): number {
+    return L.dmg * (this.focus(owner, 'drill') ? DRILL_FLASH_MULT : 1)
+      + (this.focus(owner, 'paparazzi') ? PAPARAZZI_DMG_PER_STACK * Math.min(MAX_LATCH, stacks) : 0);
+  }
+  private practiceStep(owner: Owner): number {
+    return this.focus(owner, 'paparazzi') ? PAPARAZZI_PRACTICE : this.focus(owner, 'drill') ? DRILL_PRACTICE : PRACTICE_DMG_PER_USE;
+  }
+  /** Practice's line, wall to wall — and, for Drill, the one that crosses it. */
+  private sweepLines(owner: Owner, sw: Sweep): { x0: number; y0: number; x1: number; y1: number }[] {
+    const out = [this.chord(sw.px, sw.py, sw.ang)];
+    if (this.focus(owner, 'drill')) out.push(this.chord(sw.px, sw.py, sw.ang + Math.PI / 2));
+    return out;
   }
 
   /** Brain Drain: Practice's strike also seals their passives and drains their snowball. */
@@ -659,14 +696,15 @@ export class MemoryKit {
   }
 
   /** The frame between two dragged corners: at least `FRAME_MIN`, at most `FRAME_MAX` a side, inside the arena. */
-  private frameRect(x0: number, y0: number, x1: number, y1: number): Rect {
+  private frameRect(x0: number, y0: number, x1: number, y1: number, owner: Owner = 'player'): Rect {
     const b = this.api.bounds;
+    const max = this.focus(owner, 'final-cut') ? CUT_FRAME_MAX : FRAME_MAX;
     const sideOf = (a: number, c: number): [number, number] => {
       let lo = Math.min(a, c);
       let len = Math.abs(c - a);
       if (len < FRAME_MIN) { lo -= (FRAME_MIN - len) / 2; len = FRAME_MIN; }
       // Clamped from the anchor, so the corner pressed first stays put.
-      if (len > FRAME_MAX) { lo = c < a ? a - FRAME_MAX : a; len = FRAME_MAX; }
+      if (len > max) { lo = c < a ? a - max : a; len = max; }
       return [lo, len];
     };
     let [x, w] = sideOf(x0, x1);
@@ -860,7 +898,7 @@ export class MemoryKit {
       }
       const o = this.flashOrigin(fl);
       if (!o) { drop(); continue; }
-      if (this.now - fl.start < FLASH_CHARGE_MS) continue;
+      if (this.now - fl.start < this.chargeMs(fl.owner)) continue;
       drop();
       this.fireFlash(fl, o.x, o.y);
     }
@@ -890,7 +928,7 @@ export class MemoryKit {
     for (const t of this.targetsOf(owner)) {
       if (!inCone(t)) continue;
       this.fx(owner).flashHit(t.x, t.y);
-      this.hit(owner, t, L.dmg);
+      this.hit(owner, t, this.flashDmg(owner, L, t.memoryShards.filter((u) => u > Date.now()).length));
       this.stun(owner, t, L.stunMs);
       this.latch(owner, t, Math.atan2(oy - t.y, ox - t.x));
     }
@@ -932,7 +970,7 @@ export class MemoryKit {
       const r = this.bodyR(t);
       this.fx(owner).shardBreak(t.x + Math.cos(old) * r, t.y + Math.sin(old) * r);
     }
-    t.memoryShards.push(now + LATCH_MS);
+    t.memoryShards.push(now + (this.focus(owner, 'paparazzi') ? PAPARAZZI_LATCH_MS : LATCH_MS));
     angs.push(fromAng);
     this.latchAngles.set(t, angs);
   }
@@ -1041,7 +1079,7 @@ export class MemoryKit {
       // The main line first: anyone it touches is its, and the slices pass them by.
       if (this.segDist(x0, y0, x1, y1, t.x, t.y) <= SNATCH_W / 2 + r) {
         fx.snatchHit(t.x, t.y, true);
-        this.hit(owner, t, SNATCH_DMG);
+        this.hit(owner, t, this.focus(owner, 'final-cut') ? CUT_SNATCH_DMG : SNATCH_DMG);
         this.snatchCooldowns(owner, t, true);
         continue;
       }
@@ -1152,8 +1190,7 @@ export class MemoryKit {
       // The bot strikes when the line lies across its target.
       const t = this.nearestTarget('npc');
       if (t && this.canAct(f, 'click')) {
-        const e = this.chord(sw.px, sw.py, sw.ang);
-        if (this.segDist(e.x0, e.y0, e.x1, e.y1, t.x, t.y) < this.bodyR(t) * 0.5) { this.fireRebirth('npc'); return; }
+        if (this.sweepLines(owner, sw).some((e) => this.segDist(e.x0, e.y0, e.x1, e.y1, t.x, t.y) < this.bodyR(t) * 0.5)) { this.fireRebirth('npc'); return; }
       }
     }
     // Whoever never clicks gets it anyway, where the line has come to rest. A replica's strike
@@ -1168,8 +1205,8 @@ export class MemoryKit {
     if (!sw) return;
     s.sweep = null;
     s.botPivot = null;
-    const e = this.chord(sw.px, sw.py, sw.ang);
-    this.fx(owner).rebirthBeam(e.x0, e.y0, e.x1, e.y1, REBIRTH_W);
+    const lines = this.sweepLines(owner, sw);
+    for (const e of lines) this.fx(owner).rebirthBeam(e.x0, e.y0, e.x1, e.y1, REBIRTH_W);
     this.api.scene.cameras.main.flash(120, 255, 255, 255, false);
     const f = this.fighter(owner);
     Sfx.playAt('light-beam', f.x, { rate: 0.9, volume: 0.8 });
@@ -1177,11 +1214,11 @@ export class MemoryKit {
     // replica's readout matches; only the owner's count ever deals damage.
     const dmg = this.practiceDamage(owner);
     s.practice++;
-    if (this.alive(f)) this.announce(f.x, f.y - 52, `PRACTICE +${PRACTICE_DMG_PER_USE}`, MEMORY.white, 11);
+    if (this.alive(f)) this.announce(f.x, f.y - 52, `PRACTICE +${this.practiceStep(owner)}`, MEMORY.white, 11);
     if (!this.simulates(owner)) return;
     this.relay(owner, `memory-fire:${Math.round(sw.px)}:${Math.round(sw.py)}:${Math.round(Phaser.Math.Angle.Wrap(sw.ang) * 1000)}`);
     for (const t of this.targetsOf(owner)) {
-      if (this.segDist(e.x0, e.y0, e.x1, e.y1, t.x, t.y) > REBIRTH_W / 2 + this.bodyR(t)) continue;
+      if (!lines.some((e) => this.segDist(e.x0, e.y0, e.x1, e.y1, t.x, t.y) <= REBIRTH_W / 2 + this.bodyR(t))) continue;
       this.fx(owner).rebirthHit(t.x, t.y);
       this.hit(owner, t, dmg);
       if (!this.stripsKit(owner)) continue;
@@ -1198,7 +1235,7 @@ export class MemoryKit {
 
   /** Practice's beam damage for this side's next strike. */
   practiceDamage(owner: Owner): number {
-    return REBIRTH_DMG + PRACTICE_DMG_PER_USE * this.side(owner).practice;
+    return (this.focus(owner, 'final-cut') ? CUT_PRACTICE_BASE : REBIRTH_DMG) + this.practiceStep(owner) * this.side(owner).practice;
   }
 
   /**
@@ -1364,7 +1401,8 @@ export class MemoryKit {
     for (const e of s.echoes.slice()) {
       const el = this.now - e.start;
       if (el > e.life || !memoryAlive) {
-        if (e.on) this.fx(owner).echoFade(e.x, e.y, e.color);
+        if (e.on && memoryAlive && this.focus(owner, 'final-cut')) this.burstEcho(owner, e);
+        else if (e.on) this.fx(owner).echoFade(e.x, e.y, e.color);
         s.echoes.splice(s.echoes.indexOf(e), 1);
         continue;
       }
@@ -1387,6 +1425,17 @@ export class MemoryKit {
         this.echoCast(owner, e, e.casts[e.next]);
         e.next++;
       }
+    }
+  }
+
+  /** Final Cut: a copy still in the picture when its tape ends takes whoever is near it along. */
+  private burstEcho(owner: Owner, e: Echo): void {
+    const r = splashOf(this.fighter(owner), CUT_BURST_R);
+    this.fx(owner).echoBurst(e.x, e.y, r, this.col(owner)(MEMORY.staticHi));
+    Sfx.playAt('explosion-small', e.x, { rate: 1.3, volume: 0.5 });
+    if (!this.simulates(owner)) return;
+    for (const t of this.targetsOf(owner)) {
+      if (Phaser.Math.Distance.Between(e.x, e.y, t.x, t.y) <= r + this.bodyR(t)) this.hit(owner, t, CUT_BURST_DMG, { aoe: true });
     }
   }
 
@@ -1832,7 +1881,7 @@ export class MemoryKit {
       const o = this.flashOrigin(fl);
       if (!o) continue;
       const L = LENSES[fl.lens] ?? LENSES[DEFAULT_LENS];
-      const k = Phaser.Math.Clamp((this.now - fl.start) / FLASH_CHARGE_MS, 0, 1);
+      const k = Phaser.Math.Clamp((this.now - fl.start) / this.chargeMs(fl.owner), 0, 1);
       flashCone(line, this.col(fl.owner), o.x, o.y, fl.ang, L.half, L.range, k, fl.echo ? 0.6 : 0.9);
     }
     for (const b of this.echoBolts) {
@@ -1859,8 +1908,9 @@ export class MemoryKit {
       if (!this.isMemory(owner)) continue;
       const s = this.side(owner);
       if (s.sweep) {
-        const e = this.chord(s.sweep.px, s.sweep.py, s.sweep.ang);
+        const [e, cross] = this.sweepLines(owner, s.sweep);
         rebirthLine(line, this.col(owner), s.sweep.px, s.sweep.py, e, s.sweep.trail, t, 1);
+        if (cross) rebirthLine(line, this.col(owner), s.sweep.px, s.sweep.py, cross, [], t, 1);
       }
       const aim = this.aimOf(owner);
       for (const e of s.echoes) {
@@ -1941,7 +1991,7 @@ export class MemoryKit {
       else av.setAura(null);
       const fl = this.bodyFlash(owner);
       av.setLens(s.lens);
-      av.setShot(fl ? fl.ang : null, fl ? Phaser.Math.Clamp((this.now - fl.start) / FLASH_CHARGE_MS, 0, 1) : 0);
+      av.setShot(fl ? fl.ang : null, fl ? Phaser.Math.Clamp((this.now - fl.start) / this.chargeMs(fl.owner), 0, 1) : 0);
       if (fl) av.setFacing(fl.ang);
       if (s.spin) av.setHold('charge', Math.atan2(aim.y - f.y, aim.x - f.x));
       else if (s.sweep) av.setHold('reach', Math.atan2(s.sweep.py - f.y, s.sweep.px - f.x));
@@ -1969,8 +2019,8 @@ export class MemoryKit {
     const lens = LENSES[s.lens] ?? LENSES[DEFAULT_LENS];
     set('memory-flash', playerIs && fl ? {
       name: `Flash — ${lens.name} lens`, emoji: '📷', color: MEMORY.white, priority: 150,
-      description: `Hold still. The flash fills the cone: ${lens.dmg} damage and a ${(lens.stunMs / 1000).toFixed(1)}s stun.`,
-      until: fl.start + FLASH_CHARGE_MS,
+      description: `Hold still. The flash fills the cone: ${Math.round(this.flashDmg('player', lens))} damage and a ${(lens.stunMs / 1000).toFixed(1)}s stun.`,
+      until: fl.start + this.chargeMs('player'),
     } : null);
     set('memory-frame', playerIs && s.framing ? {
       name: 'Burning Memory', emoji: '🎞️', color: MEMORY.grey, priority: 153,
@@ -2022,7 +2072,7 @@ export class MemoryKit {
     const p = this.api.player;
     const s = this.sides.player;
     const fl = this.bodyFlash('player');
-    if (abilityId === ID.click && fl) return Phaser.Math.Clamp((this.now - fl.start) / FLASH_CHARGE_MS, 0, 1);
+    if (abilityId === ID.click && fl) return Phaser.Math.Clamp((this.now - fl.start) / this.chargeMs('player'), 0, 1);
     if (abilityId === ID.e && s.spin) return Phaser.Math.Clamp((this.now - s.spin.start) / SPIN_MS, 0, 1);
     if (abilityId === ID.r && s.sweep) return 1;
     if (abilityId === ID.f && s.rec) return Phaser.Math.Clamp((this.now - s.rec.start) / RECORD_MS, 0, 1);
@@ -2048,7 +2098,7 @@ export class MemoryKit {
     if (!t) return DEFAULT_LENS;
     const d = Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y);
     const heldFor = Math.max(t.stunnedUntil - Date.now(), (this.stuns.get(t) ?? 0) - this.now);
-    if (heldFor > FLASH_CHARGE_MS * 0.85 && d < LENSES[2].range * 0.9) return 2;
+    if (heldFor > this.chargeMs('npc') * 0.85 && d < LENSES[2].range * 0.9) return 2;
     for (let i = 0; i < LENSES.length; i++) if (d < LENSES[i].range * 0.8) return i;
     return LENSES.length - 1;
   }
@@ -2071,7 +2121,7 @@ export class MemoryKit {
     if (!t) return this.frameRect(f.x - 120, f.y - 100, f.x + 120, f.y + 100);
     if (Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) < 380) {
       const pad = 70;
-      return this.frameRect(Math.min(f.x, t.x) - pad, Math.min(f.y, t.y) - pad, Math.max(f.x, t.x) + pad, Math.max(f.y, t.y) + pad);
+      return this.frameRect(Math.min(f.x, t.x) - pad, Math.min(f.y, t.y) - pad, Math.max(f.x, t.x) + pad, Math.max(f.y, t.y) + pad, 'npc');
     }
     return this.frameRect(t.x - 150, t.y - 120, t.x + 150, t.y + 120);
   }

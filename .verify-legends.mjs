@@ -26,8 +26,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ev = async (fn, ...a) => { beat = Date.now(); const r = await page.evaluate(fn, ...a); beat = Date.now(); return r; };
 const check = (name, ok, detail = '') => { if (!ok) bad++; console.log(ok ? '  ✓' : '  ✗', name, detail === '' ? '' : JSON.stringify(detail)); };
 await ev(async () => {
-  const [run, save, relics, boons, tree, foes, focus] = await Promise.all(['legends/LegendsRun', 'legends/LegendsSave', 'legends/Relics', 'legends/Boons', 'data/MutationTree', 'legends/LegendsFoes', 'legends/GenericFocuses'].map((p) => import(`/src/${p}.ts`)));
-  window.L = { run, save, relics, boons, tree, foes, focus };
+  const [run, save, pots, boons, tree, foes, focus] = await Promise.all(['legends/LegendsRun', 'legends/LegendsSave', 'legends/RunPotions', 'legends/Boons', 'data/MutationTree', 'legends/LegendsFoes', 'legends/GenericFocuses'].map((p) => import(`/src/${p}.ts`)));
+  window.L = { run, save, pots, boons, tree, foes, focus };
 });
 await ev(() => { window.game.loop.sleep(); window.__t = performance.now(); });
 const step = (n, draw = false) => ev((n, draw) => { const g = window.game; g.loop.callback = (draw ? g.step : g.headlessStep).bind(g); for (let i = 0; i < n; i++) { window.__t += 16; g.loop.step(window.__t); } }, n, draw);
@@ -75,14 +75,14 @@ const arena = (fn, ...a) => ev((src, ...a) => { const sc = window.game.scene.get
 /** Start the fight on a kind of square, with both sides carrying `n` of everything. */
 const fight = async (el, map, kind, n, more = null) => {
   await ev((el, map, kind, n, more) => {
-    const { run: R, save, foes, relics } = window.L, run = R.newRun(0, el, 0), rng = window.L.tree.seededRng(`${el}${map}${kind}`);
+    const { run: R, save, foes, pots } = window.L, run = R.newRun(0, el, 0), rng = window.L.tree.seededRng(`${el}${map}${kind}`);
     for (let i = 0; i < map; i++) R.climbOn(0, run);
     for (const c of ['click', 'e', 'r', 'f', 'q']) if (n) R.takeCard(run, { kind: 'upgrade', slot: c });
     if (n) { R.takeCard(run, { kind: 'mastery' }); R.takeCard(run, { kind: 'focus', id: window.L.focus.legendFocuses(el)[0] }); }
     for (let i = 0; i < n; i++) { const h = R.dealHand(run, i % 2 ? 'boss' : 'elite', 4, rng); h.forEach((c) => R.takeCard(run, c)); }
     const node = run.map.nodes.find((x) => x.kind === kind) ?? run.map.nodes.find((x) => x.foe);
-    node.foe.items.push(...foes.sample(relics.relicPool('item'), n, rng).map((x) => x.id)); node.foe.artifacts.push(...foes.sample(relics.relicPool('artifact'), n >> 1, rng).map((x) => x.id));
-    if (more) for (const b of [run.build, node.foe]) { b.artifacts.push(...more.artifacts.filter((x) => !b.artifacts.includes(x))); b.boons.push(...more.boons); }
+    node.foe.potions.push(...foes.sample(pots.RUN_POTIONS, n, rng).map((x) => x.id));
+    if (more) for (const b of [run.build, node.foe]) { b.potions.push(...more.potions.filter((x) => !b.potions.includes(x))); b.boons.push(...more.boons); }
     run.at = node.id; run.done = run.done.filter((d) => d !== node.id); save.setRun(0, run); window.__node = node.id;
   }, el, map, kind, n, more);
   await go('LegendsMapScene', { slot: 0 });
@@ -95,7 +95,7 @@ if (FIGHTS[PART]) {
   for (const [el, map, kind, n] of FIGHTS[PART]) {
     where = `${el} map ${map + 1} ${kind}`;
     await fight(el, map, kind, n);
-    const s = await arena((sc) => ({ foe: sc.npcElementId, hp: [sc.player.maxHp, sc.npc.maxHp], up: sc.activeUpgrades?.length, nUp: sc.npcUpgrades.length, mast: sc.npcMasteryOn, kit: sc.legendsKit.hosts.map((h) => h.scripts.length + h.items.behaviors.length + (h.vault ? 100 : 0)) }));
+    const s = await arena((sc) => ({ foe: sc.npcElementId, hp: [sc.player.maxHp, sc.npc.maxHp], up: sc.activeUpgrades?.length, nUp: sc.npcUpgrades.length, mast: sc.npcMasteryOn, brew: [sc.potionsKit, sc.npcPotionsKit].map((k) => Object.keys(k.live.effect.stats ?? {}).length) }));
     check(where, s.hp.every((x) => Number.isFinite(x) && x > 0) && s.up === (n ? 5 : 0), s);
     await arena((sc) => { sc.player.immortal = true; sc.npc.immortal = true; });
     // Ten seconds of it, casting everything there is.
@@ -124,8 +124,7 @@ if (PART === 'melt') {
     where = `melt ${n}`; await fight('ice', 2, 'final', n); await step(330);
     const at = await arena((sc) => {
       sc.player.immortal = true; const o = sc.npc.takeDamage.bind(sc.npc), log = (window.__log = {}); let who = 'game';
-      const h = sc.legendsKit.hosts[0], ids = sc.legends.you.items.concat(sc.legends.you.artifacts);
-      h.scripts.forEach((s, i) => { for (const k of ['update', 'onCast', 'onHitDealt', 'onHitTaken']) { const f = s[k]; if (f) s[k] = (...a) => { const w = who; who = `script ${i} ${k}`; try { return f.apply(s, a); } finally { who = w; } }; } });
+      const ids = sc.legends.you.potions;
       sc.npc.takeDamage = (amt, ...r) => { const b = sc.npc.hp; o(amt, ...r); const d = b - sc.npc.hp, e = (log[who] ??= [0, 0, 0]); e[0]++; e[1] += Math.round(amt); e[2] += Math.round(d); };
       return { hp: sc.npc.hp, ids: ids.length, taken: sc.npc.islesIncomingMult };
     });
@@ -157,8 +156,8 @@ if (PART.startsWith('hunt')) {
 
 // Any single hit past ten times a fighter's health is one effect feeding another: say which.
 if (PART === 'loops') {
-  // Worst case, the same every time: everything in the Vault, thorns, echoes and raw damage, on both sides.
-  const all = await ev(() => window.L.relics.relicPool('artifact').map((r) => r.id).filter(window.L.relics.isVaultArtifact)), more = { artifacts: all, boons: ['mirror', 'mirror', 'mirror', 'echo', 'echo', 'godhand', 'godhand', 'collapse', 'lastStand'] };
+  // Worst case, the same every time: every potion, thorns, echoes and raw damage, on both sides.
+  const all = await ev(() => window.L.pots.RUN_POTIONS.map((r) => r.id)), more = { potions: all, boons: ['mirror', 'mirror', 'mirror', 'echo', 'echo', 'godhand', 'godhand', 'collapse', 'lastStand'] };
   const quit = Date.now() + 55_000, one = process.env.ELS;
   // The foe is random, so ELS=sand repeats that one matchup for a minute instead.
   for (const [el, map, kind] of one ? Array(40).fill([one, 3, 'boss']) : [['sand', 3, 'boss'], ['mirror', 2, 'elite'], ['light', 2, 'elite']]) {

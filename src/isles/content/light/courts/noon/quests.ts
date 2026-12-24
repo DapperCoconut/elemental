@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { BLEACH_RING, DUSK_HATCH, NOTICES } from './area';
-import { FISH_GOBY, FISH_KOI } from './items';
 
 /**
  * The Noon Court's five side quests.
@@ -126,25 +125,25 @@ export const NOON_QUESTS: QuestDef[] = [
     giver: 'noon-halloran',
     offer: [
       'I kept the observatory for thirty years. Twenty-two of them I have had nothing to look at.',
-      'But in the pool — the gobies. You only see them as dark specks under the glare. Little moving nights.',
-      'Would you catch me two? I want to hold something dark in my hands. Before my eyes go entirely.',
+      'But in the pool — the minnows. You only see them as dark specks under the glare. Little moving nights.',
+      'Would you catch me three? I want to hold something dark in my hands. Before my eyes go entirely.',
     ],
-    accept: ['You\'ll need a prism rod — the glare blinds an ordinary float. The quay\'s tackle shop sells them.'],
+    accept: ['Any rod will do. Watch the float, not the water. If you\'ve no rod, Halloran on the quay sells them.'],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_GOBY, count: 2 },
-        hint: 'Catch 2 glare gobies in the reflecting pool (prism rod)',
+        objective: { kind: 'fish', fish: 'fish-minnow', count: 3 },
+        hint: 'Catch 3 Minnows in the Reflecting Pool',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'noon-halloran', item: FISH_GOBY, count: 2,
+          kind: 'deliver', npc: 'noon-halloran', item: 'fish-minnow', count: 3,
           lines: [
-            'Oh. Oh, look at them. In the bowl. Two dark specks going round and round. Like a double star.',
+            'Oh. Oh, look at them. In the bowl. Three dark specks, all in a row. Like Orion\'s belt.',
             'I can see them. Truly see them. Dark against the light. I\'d forgotten what it does to your chest.',
             'Ah. The Inspector of Clarity. She\'s seen me with a bowl of darkness. She will call it concealment.',
           ],
         },
-        hint: 'Bring the 2 gobies to Old Halloran by the pool',
+        hint: 'Bring the 3 Minnows to Old Halloran by the pool',
       },
       {
         objective: {
@@ -162,21 +161,21 @@ export const NOON_QUESTS: QuestDef[] = [
             look: { body: 0xe4ecf0, accent: 0x8fb8cc, hat: 'tophat', traits: ['glasses', 'book', 'cane'], size: 1.1, eye: 0xdcf2fb },
             challenge: [
               'A bowl of dark things, kept on a windowsill, gazed into for pleasure. That is concealment, sir.',
-              'Darkness is where lies live. Two darknesses are two lies. I am obliged to bleach them.',
+              'Darkness is where lies live. Three darknesses are three lies. I am obliged to bleach them.',
               'And you, stranger, caught them. Accessory. Hold still while I take your particulars.',
             ],
             beaten: ['…They are fish. I shall write that they are fish. Fish are not, strictly, darkness. Strictly.'],
             coins: 110,
           },
         },
-        hint: 'See off Inspector Vitrea Plain before she confiscates the gobies',
+        hint: 'See off Inspector Vitrea Plain before she confiscates the minnows',
       },
     ],
     complete: [
-      'Two dark stars in a bowl on my sill. I shall chart them. Nobody has charted a goby. I will be the first.',
-      'Take this — a zenith koi I caught myself years ago and kept in the cistern. Its spot is the darkest of all.',
+      'Three dark stars in a bowl on my sill. I shall chart them. Nobody has charted a minnow. I will be the first.',
+      'Take this — a Clock Potion. It was for long nights at the telescope. I have had no long nights to spend it on.',
     ],
-    reward: { orbs: 12, coins: 60, item: FISH_KOI, itemCount: 1 },
+    reward: { orbs: 12, coins: 60, potions: ['clock:b'] },
   },
 
   // ── 4. A Curtain for the Cradle — collect + duel ─────────────────────
@@ -269,8 +268,8 @@ export const NOON_QUESTS: QuestDef[] = [
     complete: [
       'He has closed the shutters. CLOSED them. He is sitting on the floor of the Solarium looking at his shadow.',
       'He asked me if it would go away again. I told him no, Highness, they stay. He said "good". Just "good".',
-      'Take the stewardship purse. He says the Solarium needs curtains now, and curtains are expensive.',
+      'Take the stewardship purse, and the crate he had by the door. He says to leave him enough for curtains.',
     ],
-    reward: { orbs: 15, coins: 220 },
+    reward: { orbs: 15, coins: 220, crate: 'item-common' },
   },
 ];

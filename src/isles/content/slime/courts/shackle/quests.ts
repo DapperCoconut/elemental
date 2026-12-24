@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { LEDGER, PRESS } from './area';
-import { FISH_IRONGILL, FISH_SHAD } from './items';
 
 /**
  * The Shackle Court's five side quests.
@@ -77,34 +76,34 @@ export const SHACKLE_QUESTS: QuestDef[] = [
     reward: { orbs: 9, coins: 90 },
   },
 
-  // ── 2. Shad for the Post — fish + deliver + duel ─────────────────────
+  // ── 2. Perch for the Post — fish + deliver + duel ─────────────────────
   {
     id: 'shackle-q-shad',
     area: 'shackle',
-    name: 'Shad for the Post',
+    name: 'Perch for the Post',
     giver: 'shackle-tadge',
     offer: [
       'Uncle Ansel\'s on the post by the moat. They give him half a dose a moon. He\'s grey to the knuckles.',
       'Nobody can throw him a fish — the Turnkey writes it down as a loan. But if you CATCH it, and GIVE it…',
-      'That\'s not lending. That\'s a present. Catch two shad for him? I\'d do it but my rod\'s a stick.',
+      'That\'s not lending. That\'s a present. Catch two perch for him? I\'d do it but my rod\'s a stick.',
     ],
     accept: [
-      'Cast by the posts where the chains go down. Shad hang round the chains. Don\'t hook a chain!',
+      'Cast by the posts where the chains go down. Perch hang round the chains. Don\'t hook a chain!',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_SHAD, count: 2 },
-        hint: 'Catch 2 shackle shad in the chain moat',
+        objective: { kind: 'fish', fish: 'fish-perch', count: 2 },
+        hint: 'Catch 2 Perch in the Chain Moat',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'shackle-ansel', item: FISH_SHAD, count: 2,
+          kind: 'deliver', npc: 'shackle-ansel', item: 'fish-perch', count: 2,
           lines: [
-            'Shad? For me? Tadge sent you. Of course he did. That boy. Look, I can still close my hand round it. Just.',
+            'Perch? For me? Tadge sent you. Of course he did. That boy. Look, I can still close my hand round it. Just.',
             'Ah — hide them. Quick. That\'s Gall coming up the bank with his book. He\'s smelt fish on the wind.',
           ],
         },
-        hint: 'Bring the 2 shad to Ansel Gray on his post at the moat',
+        hint: 'Bring 2 Perch to Ansel Gray on his post at the moat',
       },
       {
         objective: {
@@ -121,7 +120,7 @@ export const SHACKLE_QUESTS: QuestDef[] = [
             at: { x: 880, y: 1210 },
             look: { body: 0x9aa0a0, accent: 0x2a2a30, hat: 'plague', traits: ['book', 'lantern'], size: 1.1, eye: 0x9adf5a },
             challenge: [
-              'Two shad to a debtor. That\'s a loan. A loan is written, and a loan bears interest. To the debtor.',
+              'Two perch to a debtor. That\'s a loan. A loan is written, and a loan bears interest. To the debtor.',
               'Unless the lender pays it. Are you the lender, stranger? Shall I open you a page?',
               'No? Then hand the fish back, and I\'ll write him down for two.',
             ],
@@ -133,10 +132,10 @@ export const SHACKLE_QUESTS: QuestDef[] = [
       },
     ],
     complete: [
-      'You knocked the Turnkey in! He came up with a shad in his hat! I\'ll never stop laughing. Never.',
-      'Uncle Ansel says to give you this. He caught it years ago, before the post. He kept it salted. For a feast.',
+      'You knocked the Turnkey in! He came up with a perch in his hat! I\'ll never stop laughing. Never.',
+      'Uncle Ansel says to give you this. A Speed Potion. He bought it years ago, to run with. He says he left it too late.',
     ],
-    reward: { orbs: 8, coins: 70, item: FISH_IRONGILL, itemCount: 1 },
+    reward: { orbs: 8, coins: 70, potions: ['speed:b'] },
   },
 
   // ── 3. A Blot in the Ledger — collect + visit + defeat ───────────────
@@ -275,8 +274,8 @@ export const SHACKLE_QUESTS: QuestDef[] = [
     complete: [
       'He has sent the keys down to the gang. All of them. In a basket. And he asked me a question I couldn\'t answer.',
       'Whether a debt can be forgiven by the one who owes it. I said I would think. I shall be thinking a long time.',
-      'Take the chapel\'s alms. There is nobody left in the Owing House to give them to.',
+      'Take the chapel\'s alms, crate and all. There is nobody left in the Owing House to give them to.',
     ],
-    reward: { orbs: 12, coins: 160 },
+    reward: { orbs: 12, coins: 160, crate: 'treasure-common' },
   },
 ];

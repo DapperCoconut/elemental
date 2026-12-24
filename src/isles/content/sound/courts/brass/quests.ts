@@ -1,5 +1,4 @@
 import type { QuestDef } from '../../../../IslesTypes';
-import { FISH_CARP, FOOD_CORNETTO, RECIPE_CORNETTO } from './items';
 
 /**
  * The Brass Court's five side quests.
@@ -79,7 +78,7 @@ export const BRASS_QUESTS: QuestDef[] = [
     reward: { orbs: 11, coins: 60 },
   },
 
-  // ── 2. Wind for Wheezy — fish + cook + deliver + duel ────────────────
+  // ── 2. Wind for Wheezy — fish + brew + deliver + duel ────────────────
   {
     id: 'brass-q-wind-for-wheezy',
     area: 'brass',
@@ -88,31 +87,31 @@ export const BRASS_QUESTS: QuestDef[] = [
     offer: [
       'Old Wheezy Bellows ran short of breath at Compline. Fifty-one years on the tuba and he ran short.',
       'That\'s faltering. The Lung-Warden marked him. Once more and he\'s muted, and his voice goes up the hill.',
-      'What he needs is a Carp Cornetto. Fish feeds the lungs, my mother swore by it. I\'ve no carp, love.',
-      'Catch me two cornet carp off the Bandlake? Then we\'ll bake it, and you\'ll run it up to him.',
+      'What he needs is a Heal Potion. My mother swore by it for the lungs. Abel Fathom brews it, down on the Quay.',
+      'It\'s made of perch, and there\'s perch in the Bandlake. Would you catch three, and run the bottle up to him?',
     ],
     accept: [
-      'Off the lake shore, any spot. Carp love the floating stage. Then flour, fish, my oven. Quick.',
+      'Off the lake shore, any spot. Perch love the floating stage. Then down to Abel, and back up to Wheezy. Quick.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_CARP, count: 2 },
-        hint: 'Catch 2 cornet carp in the Bandlake',
+        objective: { kind: 'fish', fish: 'fish-perch', count: 3 },
+        hint: 'Catch 3 Perch in the Bandlake',
       },
       {
-        objective: { kind: 'cook', recipe: RECIPE_CORNETTO },
-        hint: 'Bake a Carp Cornetto at The Oompah Bun (a carp and a bag of Slide\'s flour)',
+        objective: { kind: 'brew', potion: 'heal' },
+        hint: 'Have Abel Fathom on Carillon Quay brew a Heal Potion (3 Perch)',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'brass-wheezy', item: FOOD_CORNETTO, count: 1,
+          kind: 'deliver', npc: 'brass-wheezy', item: 'potion-heal', count: 1,
           lines: [
-            'Bertha\'s cornetto! Still warm. You blow down the end first — (pfff) — there. Tradition.',
-            '(munch) Oh. Oh, that\'s the stuff. I can feel it in my chest already.',
-            'Uh-oh. There\'s the Lung-Warden, on the lawn. He\'s seen you feeding me. Feeding is "aiding a falter".',
+            'Bertha\'s cure! You blow across the neck of the bottle first — (hoooo) — there. Low B flat. Tradition.',
+            '(glug) Oh. Oh, that\'s the stuff. I can feel it in my chest already.',
+            'Uh-oh. There\'s the Lung-Warden, on the lawn. He\'s seen the bottle. A cure is "aiding a falter".',
           ],
         },
-        hint: 'Take the Carp Cornetto up to Wheezy at the east bandstand',
+        hint: 'Take the Heal Potion up to Wheezy at the east bandstand',
       },
       {
         objective: {
@@ -130,7 +129,7 @@ export const BRASS_QUESTS: QuestDef[] = [
             look: { body: 0xd8c4b0, accent: 0x5aa894, hat: 'bandmaster', traits: ['satchel', 'glasses'], size: 1.15, eye: 0xb8f0e0 },
             challenge: [
               'A bandsman\'s breath is the Maestro\'s breath, lent to him for the Score. If it runs short, it is returned.',
-              'Feeding a faltering man so he lasts another Hour is aiding a falter. There is a fine for that.',
+              'Dosing a faltering man so he lasts another Hour is aiding a falter. There is a fine for that.',
               'The fine is wind. Let\'s see how much of yours there is.',
             ],
             beaten: ['...He has wind enough for Vespers, I suppose. I shall measure him again. Next year. Perhaps.'],
@@ -142,9 +141,9 @@ export const BRASS_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Wheezy played through Vespers and never ran short once! The whole band heard him!',
-      'Here, dear — a bun for the road, and Wheezy\'s sent his tips from the bandstand box. Don\'t argue.',
+      'Here, dear — a Heal Potion for yourself, and Wheezy\'s sent his tips from the bandstand box. Don\'t argue.',
     ],
-    reward: { orbs: 12, coins: 70 },
+    reward: { orbs: 12, coins: 70, potions: ['heal:b'] },
   },
 
   // ── 3. His Own Tune — collect + talk + duel ──────────────────────────
@@ -209,9 +208,9 @@ export const BRASS_QUESTS: QuestDef[] = [
     ],
     complete: [
       '(Hazel played it at dusk, soft as a cornet warming up. Tilly signs: thank you. Thank you. Thank you.)',
-      '(She presses Ned\'s old cornet mouthpiece and a purse into your hand, and signs: for the road.)',
+      '(She presses a purse into your hand, and pushes Ned\'s old bandsman\'s crate at you, and signs: for the road.)',
     ],
-    reward: { orbs: 13, coins: 80 },
+    reward: { orbs: 13, coins: 80, crate: 'treasure-common' },
   },
 
   // ── 4. Drummed Out — collect + defeat ────────────────────────────────

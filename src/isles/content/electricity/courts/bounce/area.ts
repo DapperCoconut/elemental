@@ -26,7 +26,7 @@ import { BOUNCE_CROWD, BOUNCE_NPCS } from './npcs';
  * • **the Ball Court** (south): a walled rubber handball court where the town's children used to
  *   play, until the balls were confiscated;
  * • **the plantation** (south-west): tapped rubber trees in rows, the latex pool where the milk
- *   is gathered (and where the rubber guppies breed);
+ *   is gathered;
  * • **the Stretching Walk** (west): the ropewalk where bands are stretched between iron posts;
  * • **the vulcanizing works** (north-west): the only licensed fire on the isle, curing the Grid's
  *   insulation in sulphur, with Ma Gussie's back door onto the yard;
@@ -581,8 +581,8 @@ export const BOUNCE_AREA: AreaDef = {
       kind: 'sign', at: { x: 1120, y: 1150 },
       text: 'THE BALL COURT. All balls are the property of the Toy Works. Play is by licence, on the half hour.',
     },
-    { kind: 'chest', id: 'bounce-chest-plantation', at: { x: 90, y: 1300 }, coins: 110 },
-    { kind: 'chest', id: 'bounce-chest-toybox', at: { x: 2290, y: 560 }, orbs: 2, open: { prince: 'sprocket' } },
+    { kind: 'chest', id: 'bounce-chest-plantation', at: { x: 90, y: 1300 }, crate: 'treasure-common' },
+    { kind: 'chest', id: 'bounce-chest-toybox', at: { x: 2290, y: 560 }, crate: 'treasure-common', orbs: 2, open: { prince: 'sprocket' } },
   ],
   npcs: BOUNCE_NPCS,
   crowd: BOUNCE_CROWD,

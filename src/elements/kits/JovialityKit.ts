@@ -12,7 +12,7 @@ import {
 import { BaseAvatar } from './ElementVisuals';
 import {
   ABSTRACT_COMBINED_ELEMENTS, ABSTRACT_ELEMENTS, COMBINED_ELEMENTS, DIVINE_ELEMENTS, ELEMENTS, type ElementDef,
-  MINE_ELEMENTS, QUEST_ELEMENTS, TEST_ELEMENTS, UNSTABLE_ELEMENTS, VAULT_ELEMENTS,
+  CRATE_ELEMENTS, INVASION_ELEMENTS, KING_ELEMENTS, MARKET_ELEMENTS, MINE_ELEMENTS, QUEST_ELEMENTS, SEA_ELEMENTS, TEST_ELEMENTS, UNSTABLE_ELEMENTS, VAULT_ELEMENTS,
 } from '../../data/ElementRoster';
 
 type Body = Phaser.Physics.Arcade.Body;
@@ -40,6 +40,21 @@ const SELF_TOSS_MS = 260;
 const SHATTER_MS = 320;
 /** The bot has no click finger: it throws at most this often. */
 const BOT_THROW_MS = 190;
+
+// Focuses
+/** Naughty List: colours in a fixed order (two reds to a green) and heavier reds. */
+const NAUGHTY_ORN_DMG = 9;
+const NAUGHTY_WISHES = 1;
+const NAUGHTY_PACIFY_MS = 1000;
+/** Dear Santa: quicker wishes that hurry each other, undone faster by damage. */
+const SANTA_WISH_SECONDS = 16;
+const SANTA_HURRY_SECONDS = 5;
+const SANTA_PUSHBACK_MULT = 2;
+const SANTA_LURE_MS = 2000;
+/** Prankster: every gift goes off in their face. */
+const PRANK_DMG = 18;
+const PRANK_PACIFY_MS = 2200;
+const PRANK_ORN_DMG = 5;
 
 // ── Gift! (E) ─────────────────────────────────────────────────────────────────
 const GIFT_RANGE = 400;
@@ -161,7 +176,7 @@ function wishRoster(): ElementDef[] {
   const out: ElementDef[] = [];
   for (const d of [
     ...ELEMENTS, ...COMBINED_ELEMENTS, ...ABSTRACT_ELEMENTS, ...ABSTRACT_COMBINED_ELEMENTS, ...DIVINE_ELEMENTS,
-    ...VAULT_ELEMENTS, ...UNSTABLE_ELEMENTS, ...QUEST_ELEMENTS, ...MINE_ELEMENTS, ...TEST_ELEMENTS,
+    ...VAULT_ELEMENTS, ...UNSTABLE_ELEMENTS, ...QUEST_ELEMENTS, ...MINE_ELEMENTS, ...CRATE_ELEMENTS, ...MARKET_ELEMENTS, ...SEA_ELEMENTS, ...INVASION_ELEMENTS, ...KING_ELEMENTS, ...TEST_ELEMENTS,
   ]) {
     if (seen.has(d.id)) continue;
     seen.add(d.id);
@@ -186,6 +201,8 @@ interface Side {
   /** Right-click: the next ornaments go straight into yourself, not at the enemy. */
   selfAim: boolean;
   lastThrowAt: number;
+  /** Naughty List: ornaments thrown, for the fixed colour order. */
+  thrown: number;
   bursts: Burst[];
   gifts: Gift[];
   tosses: Toss[];
@@ -208,7 +225,7 @@ interface Side {
 }
 
 const makeSide = (): Side => ({
-  ornaments: [], nextRed: Math.random() < 0.5, selfAim: false, lastThrowAt: -99999, bursts: [], gifts: [], tosses: [], wishes: [], pendingWish: null,
+  ornaments: [], nextRed: Math.random() < 0.5, selfAim: false, lastThrowAt: -99999, thrown: 0, bursts: [], gifts: [], tosses: [], wishes: [], pendingWish: null,
   pacifyUntil: 0, pacifyBorn: 0, pacifyGifts: 0, pacifyFlash: 0, prevAbsorber: null, absorber: null,
   tree: null, presents: [], given: [], lastHp: -1, lastHitAt: -99999,
 });
@@ -301,6 +318,23 @@ export class JovialityKit implements KitModule {
   private mirrorX(x: number): number { return this.api.width - x; }
   private get duelOnline(): boolean { return this.api.isOnline && !this.api.isInvasion; }
 
+  private focus(owner: Owner, name: 'naughty' | 'santa' | 'prankster'): boolean {
+    return this.api.hasFocus(owner, `joviality-${name}`);
+  }
+  /** Red, green and a gift's wrapping are codes, so a focus leaves them their own colours. */
+  private codeCol(owner: Owner): JovialityColorFn {
+    const f = this.focus(owner, 'naughty') || this.focus(owner, 'santa') || this.focus(owner, 'prankster');
+    return f ? (c) => c : this.col(owner);
+  }
+  private ornDmg(owner: Owner): number {
+    return this.focus(owner, 'naughty') ? NAUGHTY_ORN_DMG : this.focus(owner, 'prankster') ? PRANK_ORN_DMG : ORN_DMG;
+  }
+  private pacifyMs(owner: Owner): number {
+    return this.focus(owner, 'naughty') ? NAUGHTY_PACIFY_MS : this.focus(owner, 'prankster') ? PRANK_PACIFY_MS : PACIFY_MS;
+  }
+  private wishMax(owner: Owner): number { return this.focus(owner, 'naughty') ? NAUGHTY_WISHES : WISH_MAX; }
+  private wishSeconds(owner: Owner): number { return this.focus(owner, 'santa') ? SANTA_WISH_SECONDS : WISH_SECONDS; }
+
   private isJov(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === JOVIALITY_ELEMENT_ID : this.api.npcElementId === JOVIALITY_ELEMENT_ID;
   }
@@ -363,6 +397,13 @@ export class JovialityKit implements KitModule {
 
   /** `f` opens a gift of `kind`. `giver` is the Joviality side it came from (it counts toward their tree). */
   private grant(f: Fighter, kind: BoonKind, giver: Owner | null, units = 1): void {
+    // Prankster: it goes off first, so the Shield or Ward inside cannot soften it.
+    if (giver && this.focus(giver, 'prankster')) {
+      this.side(giver).bursts.push({ x: f.x, y: f.y, born: this.now, color: JOV.red, ms: SHATTER_MS, kind: 'shatter' });
+      this.sfx(giver, 'flame-burst', f.x, 1.5, 0.45);
+      this.hit(giver, f, PRANK_DMG);
+      if (!this.alive(f)) return;
+    }
     const b = this.boonsOf(f);
     b.units[kind] += units;
     for (let i = 0; i < units; i++) b.pips.push(BOON_COLOR[kind]);
@@ -476,7 +517,7 @@ export class JovialityKit implements KitModule {
     this.sfx(owner, 'whoosh', f.x, 1.6, 0.3);
     // The next one is rolled by whoever throws it (an online opponent's arrives as `jvl-next`).
     if (this.simulates(owner)) {
-      s.nextRed = Math.random() < 0.5;
+      s.nextRed = this.focus(owner, 'naughty') ? ++s.thrown % 3 !== 0 : Math.random() < 0.5;
       this.relay(owner, `jvl-next:${s.nextRed ? 'r' : 'g'}`);
     }
   }
@@ -497,8 +538,8 @@ export class JovialityKit implements KitModule {
     if (!this.simulates(owner)) return;
     const f = this.fighter(owner);
     if (o.red) {
-      if (t === f) Fighter.asNonAllyDamage(() => f.takeDamage(ORN_DMG));
-      else this.hit(owner, t, ORN_DMG);
+      if (t === f) Fighter.asNonAllyDamage(() => f.takeDamage(this.ornDmg(owner)));
+      else this.hit(owner, t, this.ornDmg(owner));
     } else if (t.netGhost) {
       // Their machine owns their health: tell it.
       if (t === this.api.npc && this.duelOnline) this.api.broadcast(`jvl-heal:${ORN_HEAL}`);
@@ -513,7 +554,7 @@ export class JovialityKit implements KitModule {
     const kind = this.duelOnline ? this.giftKindAtStable(p.x, p.y) : BOON_KINDS[Math.floor(Math.random() * BOON_KINDS.length)];
     const recipient = this.nearestTarget(owner, p.x, p.y);
     const now = this.now;
-    this.side(owner).gifts.push({ x: p.x, y: p.y, kind, born: now, until: now + GIFT_MS, lureUntil: now + LURE_MS, recipient });
+    this.side(owner).gifts.push({ x: p.x, y: p.y, kind, born: now, until: now + GIFT_MS, lureUntil: now + (this.focus(owner, 'santa') ? SANTA_LURE_MS : LURE_MS), recipient });
     this.avatar(owner)?.play('punch', Math.atan2(p.y - f.y, p.x - f.x));
     this.sfx(owner, 'crystal-chime', p.x, 1.2, 0.55);
   }
@@ -535,15 +576,15 @@ export class JovialityKit implements KitModule {
     this.sfx(owner, 'crystal-chime', f.x, 0.8, 0.5);
     if (!id || !this.simulates(owner)) return; // their wish is theirs to keep: it arrives as `jvl-wish`
     const def = wishRoster().find((d) => d.id === id);
-    if (!def || s.wishes.length >= WISH_MAX) return;
-    s.wishes.push({ id, emoji: def.emoji, name: def.name, left: WISH_SECONDS });
+    if (!def || s.wishes.length >= this.wishMax(owner)) return;
+    s.wishes.push({ id, emoji: def.emoji, name: def.name, left: this.wishSeconds(owner) });
   }
 
   doPacify(owner: Owner): void {
     const s = this.side(owner);
     const f = this.fighter(owner);
     s.pacifyBorn = this.now;
-    s.pacifyUntil = this.now + PACIFY_MS;
+    s.pacifyUntil = this.now + this.pacifyMs(owner);
     s.pacifyGifts = 0;
     this.sfx(owner, 'skate', f.x, 1.4, 0.6);
     if (!this.simulates(owner) || f.netGhost) return;
@@ -776,10 +817,13 @@ export class JovialityKit implements KitModule {
     s.lastHp = f.hp;
     if (took > 0) s.lastHitAt = this.now;
     if (!s.wishes.length || !this.simulates(owner)) return;
-    for (const w of s.wishes) w.left = Math.min(WISH_SECONDS, w.left - dt + took * WISH_PUSHBACK);
+    const santa = this.focus(owner, 'santa');
+    const back = took * WISH_PUSHBACK * (santa ? SANTA_PUSHBACK_MULT : 1);
+    for (const w of s.wishes) w.left = Math.min(this.wishSeconds(owner), w.left - dt + back);
     const done = s.wishes.filter((w) => w.left <= 0);
     if (!done.length) return;
     s.wishes = s.wishes.filter((w) => w.left > 0);
+    if (santa) for (const w of s.wishes) w.left -= SANTA_HURRY_SECONDS * done.length;
     for (const w of done) {
       this.deliverWish(owner, w.id);
       this.relay(owner, `jvl-wish:${w.id}`);
@@ -826,6 +870,7 @@ export class JovialityKit implements KitModule {
     for (const owner of BOTH) {
       const s = this.side(owner);
       const col = this.col(owner);
+      const code = this.codeCol(owner);
       const f = this.fighter(owner);
       if (s.tree) {
         const grow = (now - s.tree.born) / 450;
@@ -839,7 +884,7 @@ export class JovialityKit implements KitModule {
         const x = p.fromX + (p.x - p.fromX) * e;
         const y = p.fromY + (p.y - p.fromY) * e - Math.sin(e * Math.PI) * 50;
         const bob = e >= 1 ? Math.sin(t * 3 + p.x) * 1.5 : 0;
-        drawGift(gg, col, x, y + bob, 15, BOON_COLOR[p.kind], BOON_RIBBON[p.kind], t + p.x, 1);
+        drawGift(gg, code, x, y + bob, 15, BOON_COLOR[p.kind], BOON_RIBBON[p.kind], t + p.x, 1);
       }
       for (const g of s.gifts) {
         const r = g.recipient;
@@ -847,7 +892,7 @@ export class JovialityKit implements KitModule {
         const pop = Math.min(1, (now - g.born) / 240);
         const fade = Math.min(1, (g.until - now) / 400);
         const bob = Math.sin(t * 3 + g.x) * 2;
-        drawGift(gg, col, g.x, g.y + bob - (1 - pop) * 30, GIFT_SIZE * (0.4 + 0.6 * Phaser.Math.Easing.Back.Out(pop)),
+        drawGift(gg, code, g.x, g.y + bob - (1 - pop) * 30, GIFT_SIZE * (0.4 + 0.6 * Phaser.Math.Easing.Back.Out(pop)),
           BOON_COLOR[g.kind], BOON_RIBBON[g.kind], t + g.x, fade);
       }
       if (now < s.pacifyUntil && this.alive(f)) {
@@ -860,27 +905,27 @@ export class JovialityKit implements KitModule {
           // Up off the hand and back down onto the head.
           if (!this.alive(f)) continue;
           const k = Math.min(1, (now - o.born) / SELF_TOSS_MS);
-          drawOrnament(ag, col, f.x, f.y - 14 - Math.sin(k * Math.PI) * 46, ORN_R, hue, t * 9);
+          drawOrnament(ag, code, f.x, f.y - 14 - Math.sin(k * Math.PI) * 46, ORN_R, hue, t * 9);
         } else {
-          drawOrnament(ag, col, o.x, o.y - 6, ORN_R, hue, t * 9);
+          drawOrnament(ag, code, o.x, o.y - 6, ORN_R, hue, t * 9);
         }
       }
       // The next ornament's colour floats over the elf's head (and which way it will go).
       if (this.isJov(owner) && this.alive(f) && f.visible && f.alpha > 0.2) {
         const bob = Math.sin(t * 3) * 1.5;
-        drawOrnament(ag, col, f.x, f.y - 60 + bob, 5, s.nextRed ? JOV.red : JOV.green, t * 2);
+        drawOrnament(ag, code, f.x, f.y - 60 + bob, 5, s.nextRed ? JOV.red : JOV.green, t * 2);
         if (s.selfAim) drawAimTag(ag, col, f.x + 11, f.y - 61 + bob);
       }
       for (const ts of s.tosses) {
         const k = Math.min(1, (now - ts.born) / TOSS_MS);
         const x = ts.x0 + (ts.target.x - ts.x0) * k;
         const y = ts.y0 + (ts.target.y - ts.y0) * k - Math.sin(k * Math.PI) * 60;
-        drawGift(ag, col, x, y, 13, BOON_COLOR[ts.kind], BOON_RIBBON[ts.kind], t * 3 + k * 8, 1);
+        drawGift(ag, code, x, y, 13, BOON_COLOR[ts.kind], BOON_RIBBON[ts.kind], t * 3 + k * 8, 1);
       }
       for (const b of s.bursts) {
         const k = (now - b.born) / b.ms;
-        if (b.kind === 'shatter') drawShatter(ag, col, b.x, b.y, k, b.color);
-        else drawUnwrap(ag, col, b.x, b.y, k, b.color);
+        if (b.kind === 'shatter') drawShatter(ag, code, b.x, b.y, k, b.color);
+        else drawUnwrap(ag, code, b.x, b.y, k, b.color);
       }
       if (owner === 'player' && this.menu && this.alive(f)) drawHeldScroll(ag, col, f.x, f.y, f.facingAngle, t);
     }
@@ -935,11 +980,11 @@ export class JovialityKit implements KitModule {
     g.fillRect(x + 3, y + 22, 178, 2);
     s.wishes.forEach((w, i) => {
       const ry = y + 26 + i * rowH;
-      const k = 1 - Phaser.Math.Clamp(w.left / WISH_SECONDS, 0, 1);
+      const k = 1 - Phaser.Math.Clamp(w.left / this.wishSeconds('player'), 0, 1);
       const hurt = this.now - s.lastHitAt < 400;
       g.fillStyle(this.pcol(JOV.paperDark), 0.8);
       g.fillRoundedRect(x + 38, ry + 16, 136, 7, 3);
-      g.fillStyle(this.pcol(hurt ? JOV.red : JOV.green), 1);
+      g.fillStyle(this.codeCol('player')(hurt ? JOV.red : JOV.green), 1);
       g.fillRoundedRect(x + 38, ry + 16, Math.max(4, 136 * k), 7, 3);
       // A ribbon tick where the wish comes true.
       g.fillStyle(this.pcol(JOV.gold), 1);
@@ -1062,7 +1107,7 @@ export class JovialityKit implements KitModule {
         if (t) ang = Math.atan2(t.y - f.y, t.x - f.x);
       }
       const spinning = now < s.pacifyUntil;
-      if (av instanceof JovialityAvatar) { av.spin = spinning ? 1 : 0; av.hatRed = s.nextRed; }
+      if (av instanceof JovialityAvatar) { av.spin = spinning ? 1 : 0; av.hatRed = s.nextRed; av.hatTint = this.codeCol(owner); }
       if (!spinning) av.setFacing(ang);
       av.setMastered(false);
       const reading = owner === 'player' && !!this.menu;
@@ -1110,7 +1155,7 @@ export class JovialityKit implements KitModule {
     }
 
     if (just(eKey)) p.castAbility(JOV_ID.gift, ctx());
-    if (!this.menu && just(rKey) && p.getCooldownRatio(JOV_ID.wishlist) >= 1 && s.wishes.length < WISH_MAX) this.openMenu();
+    if (!this.menu && just(rKey) && p.getCooldownRatio(JOV_ID.wishlist) >= 1 && s.wishes.length < this.wishMax('player')) this.openMenu();
     if (just(fKey) && this.now >= s.pacifyUntil) p.castAbility(JOV_ID.pacify, ctx());
     if (just(qKey)) p.castAbility(JOV_ID.tree, ctx());
   }
@@ -1148,9 +1193,9 @@ export class JovialityKit implements KitModule {
 
   getBarRatio(abilityId: string, time: number): number | null {
     const s = this.sides.player;
-    if (abilityId === JOV_ID.pacify && time < s.pacifyUntil) return (s.pacifyUntil - time) / PACIFY_MS;
+    if (abilityId === JOV_ID.pacify && time < s.pacifyUntil) return (s.pacifyUntil - time) / this.pacifyMs('player');
     if (abilityId === JOV_ID.tree && s.tree && time < s.tree.until) return (s.tree.until - time) / TREE_MS;
-    if (abilityId === JOV_ID.wishlist && s.wishes.length >= WISH_MAX) return 0;
+    if (abilityId === JOV_ID.wishlist && s.wishes.length >= this.wishMax('player')) return 0;
     return null;
   }
 
@@ -1239,6 +1284,7 @@ export class JovialityKit implements KitModule {
   //   Gift → position: a far-off enemy is fetched into ornament range by a gift dropped near us.
   //   Pacify → tree: every hit turned away is a gift thrown, i.e. one more present under the tree.
   //   Tree → presents: walk the presents up before they go.
+  //   Prankster focus: gifts go straight to their feet, where they go off.
   //   Wishlist: write it down while nobody is hitting us (damage pushes it back).
 
   /** Where to throw at a lured target: where they will be when the ornament gets there. */
@@ -1272,7 +1318,10 @@ export class JovialityKit implements KitModule {
   npcJovGiftSpot(target: Fighter): Pt | null {
     const n = this.api.npc;
     const d = Math.hypot(target.x - n.x, target.y - n.y);
-    if (d < 300 || this.sides.npc.gifts.length) return null;
+    if (this.sides.npc.gifts.length) return null;
+    // Prankster: the gift is the weapon, so it lands at their feet whatever the distance.
+    if (this.focus('npc', 'prankster') && d < GIFT_RANGE) return { x: target.x, y: target.y };
+    if (d < 300) return null;
     const ang = Math.atan2(target.y - n.y, target.x - n.x);
     return { x: n.x + Math.cos(ang) * 110, y: n.y + Math.sin(ang) * 110 };
   }
@@ -1304,7 +1353,7 @@ export class JovialityKit implements KitModule {
   /** Quiet for a while: a good moment to write a wish down. */
   npcJovWishWorth(): boolean {
     const s = this.sides.npc;
-    return s.wishes.length < WISH_MAX && this.now - s.lastHitAt > 2000;
+    return s.wishes.length < this.wishMax('npc') && this.now - s.lastHitAt > 2000;
   }
 
   private botWishPick(): string {

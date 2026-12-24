@@ -5,7 +5,7 @@ import { BLUE, BLUE_DEEP, BLUE_LIT, INK, PAPER, WHITE } from './palette';
 
 /**
  * The Inkwell's drawing hand — shared by the town painter, the fight floor, the five fight rules,
- * Prince Blot and the shop's charms, so the whole court is drawn with one pen.
+ * and Prince Blot, so the whole court is drawn with one pen.
  *
  * The house style is the Ink element's: a toon in ink on paper. Solid shapes get a thick black
  * outline; shading is hatching (parallel ink strokes clipped to the shape), never a grey fill;

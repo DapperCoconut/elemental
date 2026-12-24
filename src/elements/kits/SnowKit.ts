@@ -7,7 +7,7 @@ import { makeSkinAvatar } from './skins/SkinAvatars';
 import type { KitArenaApi, KitBot, KitModule, Owner } from './KitModule';
 import {
   SnowAvatar, SnowColorFn, BlizzardFlake,
-  drawBiteSnap, drawBlizzard, drawBlower, drawChillBar, drawFangs, drawFrostbite, drawMachine, drawPile,
+  drawBiteSnap, drawBlizzard, drawBlower, drawChillBar, drawFangs, drawFrostbite, drawFrozen, drawMachine, drawPile,
   drawCarry, drawPuff, drawShovelSwing, drawSlush, drawSnowball, drawWetCone, makeBlizzard,
 } from './SnowVisuals';
 
@@ -118,8 +118,27 @@ const BITE_GAP_OPEN = 64;
 const BITE_GAP_SHUT = 12;
 const BITE_SNAP_MS = 420;
 
+// Focuses
+/** Avalanche: a rolling snowball swallows a pile and carries it into whoever it hits. */
+const AVALANCHE_BONUS = (s: number): number => 8 + 12 * s;
+const AVALANCHE_GROW = 2;
+const AVALANCHE_PILE_MS = 4000;
+const AVALANCHE_CONE_MULT = 0.6;
+/** Snowplough: a long ride that throws every pile it meets at whatever is ahead. */
+const PLOUGH_MS = 7500;
+const PLOUGH_TURN = 1.5;
+const PLOUGH_GAP_MS = 400;
+const PLOUGH_BALL_MULT = 0.7;
+const PLOUGH_MACHINES = 1;
+/** Deep Freeze: a full chill bar is a block of ice. */
+const FREEZE_MS = 1500;
+const FREEZE_LIT_MS = 8000;
+const FREEZE_CHILL_RATE = 1.5;
+const FREEZE_BITE_DMG = 45;
+const FREEZE_BALL_MULT = 0.75;
+
 interface Pt { x: number; y: number }
-interface Ball { x: number; y: number; vx: number; vy: number; traveled: number; seed: number; rot: number; trail: Pt[] }
+interface Ball { x: number; y: number; vx: number; vy: number; traveled: number; seed: number; rot: number; trail: Pt[]; /** Avalanche: size of the pile it swallowed. */ pile?: number }
 interface Pile { x: number; y: number; size: number; born: number; seed: number; bump: number }
 interface Machine {
   x: number; y: number; litUntil: number; fadeUntil: number; born: number; seed: number;
@@ -136,6 +155,8 @@ interface Side {
   balls: Ball[];
   piles: Pile[];
   machines: Machine[];
+  /** Snowplough: scene time the plough can throw another pile. */
+  ploughAt?: number;
   swings: Swing[];
   cones: Cone[];
   snaps: Snap[];
@@ -172,6 +193,8 @@ interface Victim {
   blowUntil: number;
   slushUntil: number;
   bittenUntil: number;
+  /** Deep Freeze: solid ice until then. */
+  frozenUntil?: number;
   lastX: number;
   lastY: number;
   speed: number;
@@ -237,6 +260,24 @@ export class SnowKit implements KitModule {
   private isSnow(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === SNOW_ELEMENT_ID : this.api.npcElementId === SNOW_ELEMENT_ID;
   }
+
+  private focus(owner: Owner, name: 'avalanche' | 'snowplough' | 'deep-freeze'): boolean {
+    return this.api.hasFocus(owner, `snow-${name}`);
+  }
+  /** How grown a snowball is, 0 to 1. */
+  private ballK(owner: Owner, ball: Ball): number {
+    return Math.min(1, ball.traveled / BALL_RANGE * (this.focus(owner, 'avalanche') ? AVALANCHE_GROW : 1));
+  }
+  private ballR(owner: Owner, ball: Ball): number {
+    return BALL_R0 + (BALL_R1 - BALL_R0) * this.ballK(owner, ball) + (ball.pile ? 5 + 7 * ball.pile : 0);
+  }
+  private ballDmg(owner: Owner, ball: Ball): number {
+    const mult = this.focus(owner, 'snowplough') ? PLOUGH_BALL_MULT : this.focus(owner, 'deep-freeze') ? FREEZE_BALL_MULT : 1;
+    return (BALL_DMG0 + (BALL_DMG1 - BALL_DMG0) * this.ballK(owner, ball)) * mult + (ball.pile ? AVALANCHE_BONUS(ball.pile) : 0);
+  }
+  private blowMs(owner: Owner): number { return this.focus(owner, 'snowplough') ? PLOUGH_MS : BLOW_MS; }
+  private machineCap(owner: Owner): number { return this.focus(owner, 'snowplough') ? PLOUGH_MACHINES : MACHINE_CAP; }
+  private litMs(owner: Owner): number { return this.focus(owner, 'deep-freeze') ? FREEZE_LIT_MS : MACHINE_LIT_MS; }
 
   /** Whether this sim decides what this side's kit does (an online opponent or co-op ally is only drawn here). */
   private simulates(owner: Owner): boolean {
@@ -322,6 +363,7 @@ export class SnowKit implements KitModule {
   /** The slow fraction (0 … cap) everything Snow has on `f` adds up to, with diminishing stacks. */
   private combinedSlow(f: Fighter, v: Victim): number {
     const now = this.now;
+    if (now < (v.frozenUntil ?? 0)) return 1;
     const parts: number[] = [];
     for (const s of v.slows) if (now < s.until) parts.push(s.s);
     for (const m of this.side(v.by).machines) {
@@ -379,8 +421,7 @@ export class SnowKit implements KitModule {
     }
     const pile = this.pileInReach(owner, ang);
     if (!pile) return;
-    s.piles.splice(s.piles.indexOf(pile), 1);
-    this.relay(owner, `snow-pg:${Math.round(pile.x)}:${Math.round(pile.y)}`);
+    this.takePile(owner, pile);
     this.startCarry(owner, pile.size);
     this.relay(owner, `snow-carry:${Math.round(pile.size * 100)}`);
     // The throw is the recast: it must not wait out the swing's cooldown.
@@ -436,7 +477,7 @@ export class SnowKit implements KitModule {
     if (!this.simulates(owner)) return;
     for (const t of this.targetsOf(owner)) {
       if (!this.inCone(t.x, t.y, x, y, ang, len, half, this.bodyR(t))) continue;
-      this.hit(owner, t, coneDmg(size));
+      this.hit(owner, t, coneDmg(size) * (this.focus(owner, 'avalanche') ? AVALANCHE_CONE_MULT : 1));
       this.addSlow(owner, t, coneSlow(size), coneSlowMs(size));
       this.victim(t, owner).slushUntil = this.now + coneSlowMs(size);
       this.addChill(owner, t, CHILL_CONE(size));
@@ -445,7 +486,7 @@ export class SnowKit implements KitModule {
 
   private refill(owner: Owner, m: Machine): void {
     const now = this.now;
-    m.litUntil = now + MACHINE_LIT_MS;
+    m.litUntil = now + this.litMs(owner);
     m.fadeUntil = m.litUntil + MACHINE_DARK_MS;
     this.sfx(owner, 'status-freeze', m.x, 1.2, 0.4);
   }
@@ -453,7 +494,7 @@ export class SnowKit implements KitModule {
   doSnowblow(owner: Owner, tx: number, ty: number): void {
     const f = this.fighter(owner);
     const s = this.side(owner);
-    s.blowUntil = this.now + BLOW_MS;
+    s.blowUntil = this.now + this.blowMs(owner);
     s.blowHeading = Math.atan2(ty - f.y, tx - f.x);
     s.blowTick = 0;
     s.blowThrow = 0;
@@ -470,9 +511,10 @@ export class SnowKit implements KitModule {
     const k = d > MACHINE_PLACE ? MACHINE_PLACE / d : 1;
     const p = this.clampToArena(f.x + (tx - f.x) * k, f.y + (ty - f.y) * k);
     const now = this.now;
-    // Max three: a fourth retires the oldest.
-    while (s.machines.length >= MACHINE_CAP) s.machines.shift();
-    s.machines.push({ x: p.x, y: p.y, litUntil: now + MACHINE_LIT_MS, fadeUntil: now + MACHINE_LIT_MS + MACHINE_DARK_MS, born: now, seed: Math.random() * 10 });
+    // At the cap (three, as a rule) a new one retires the oldest.
+    while (s.machines.length >= this.machineCap(owner)) s.machines.shift();
+    const lit = now + this.litMs(owner);
+    s.machines.push({ x: p.x, y: p.y, litUntil: lit, fadeUntil: lit + MACHINE_DARK_MS, born: now, seed: Math.random() * 10 });
     this.avatar(owner)?.play('slam', Math.atan2(p.y - f.y, p.x - f.x));
     this.sfx(owner, 'stone-rise', p.x, 1.5, 0.45);
   }
@@ -496,7 +538,7 @@ export class SnowKit implements KitModule {
     s.snaps.push({ x: b.target.x, y: b.target.y, born: this.now, seed: Math.random() * 10 });
     this.sfx(owner, 'trap-snap', b.target.x, 0.8, 0.8);
     if (!this.simulates(owner) || !this.alive(b.target)) return;
-    this.hit(owner, b.target, BITE_DMG);
+    this.hit(owner, b.target, this.focus(owner, 'deep-freeze') ? FREEZE_BITE_DMG : BITE_DMG);
     this.victim(b.target, owner).bittenUntil = this.now + BITE_AMP_MS;
     this.relay(owner, 'snow-bit');
   }
@@ -580,7 +622,7 @@ export class SnowKit implements KitModule {
     }
     if (!live || !this.simulates(owner)) return;
     s.pileClock += dt * 1000;
-    if (s.pileClock < PILE_EVERY_MS) return;
+    if (s.pileClock < (this.focus(owner, 'avalanche') ? AVALANCHE_PILE_MS : PILE_EVERY_MS)) return;
     s.pileClock = 0;
     if (s.piles.length >= PILE_CAP) return;
     // Somewhere on the floor, away from the other piles and from both fighters' feet.
@@ -615,14 +657,15 @@ export class SnowKit implements KitModule {
       ball.rot += dt * 9;
       ball.trail.unshift({ x: ball.x, y: ball.y });
       if (ball.trail.length > 6) ball.trail.pop();
-      const k = Math.min(1, ball.traveled / BALL_RANGE);
-      const r = BALL_R0 + (BALL_R1 - BALL_R0) * k;
+      if (!ball.pile && this.focus(owner, 'avalanche')) this.swallowPile(owner, ball);
+      const k = this.ballK(owner, ball);
+      const r = this.ballR(owner, ball);
       let done = ball.traveled >= BALL_RANGE || ball.x < b.left || ball.x > b.right || ball.y < b.top || ball.y > b.bottom;
       if (!done) {
         for (const t of this.targetsOf(owner)) {
           if (Math.hypot(t.x - ball.x, t.y - ball.y) > r + this.bodyR(t)) continue;
           if (sim) {
-            this.hit(owner, t, BALL_DMG0 + (BALL_DMG1 - BALL_DMG0) * k);
+            this.hit(owner, t, this.ballDmg(owner, ball));
             this.addSlow(owner, t, BALL_SLOW0 + (BALL_SLOW1 - BALL_SLOW0) * k, BALL_SLOW_MS);
             this.addChill(owner, t, CHILL_BALL0 + (CHILL_BALL1 - CHILL_BALL0) * k);
           }
@@ -634,6 +677,34 @@ export class SnowKit implements KitModule {
       }
       if (done) s.balls.splice(i, 1);
     }
+  }
+
+  /** Avalanche: a ball that rolls over one of its owner's piles takes it along, once. A replica's pile goes by `snow-pg`. */
+  private swallowPile(owner: Owner, ball: Ball): void {
+    const s = this.side(owner);
+    const pile = s.piles.find((p) => Math.hypot(p.x - ball.x, p.y - ball.y) <= pileR(p.size));
+    if (!pile) return;
+    ball.pile = Math.max(0.05, pile.size);
+    this.sfx(owner, 'land', ball.x, 1.3, 0.4);
+    if (this.simulates(owner)) this.takePile(owner, pile);
+  }
+
+  private takePile(owner: Owner, pile: Pile): void {
+    const s = this.side(owner);
+    s.piles.splice(s.piles.indexOf(pile), 1);
+    this.relay(owner, `snow-pg:${Math.round(pile.x)}:${Math.round(pile.y)}`);
+  }
+
+  /** Snowplough: a pile under the auger is thrown ahead as a cone of wet snow. */
+  private ploughPile(owner: Owner, x: number, y: number): void {
+    const s = this.side(owner);
+    if (this.now < (s.ploughAt ?? 0)) return;
+    const pile = s.piles.find((p) => Math.hypot(p.x - x, p.y - y) <= pileR(p.size) + BLOW_BITE_R);
+    if (!pile) return;
+    s.ploughAt = this.now + PLOUGH_GAP_MS;
+    this.takePile(owner, pile);
+    this.throwCone(owner, x, y, s.blowHeading, pile.size);
+    this.relay(owner, `snow-cone:${Math.round(x)}:${Math.round(y)}:${s.blowHeading.toFixed(3)}:${Math.round(pile.size * 100)}`);
   }
 
   private tickBlower(owner: Owner, dt: number, live: boolean): void {
@@ -657,7 +728,8 @@ export class SnowKit implements KitModule {
       }
       const want = Math.atan2(aimY - f.y, aimX - f.x);
       const diff = Phaser.Math.Angle.Wrap(want - s.blowHeading);
-      s.blowHeading += Phaser.Math.Clamp(diff, -BLOW_TURN * dt, BLOW_TURN * dt);
+      const turn = BLOW_TURN * (this.focus(owner, 'snowplough') ? PLOUGH_TURN : 1) * dt;
+      s.blowHeading += Phaser.Math.Clamp(diff, -turn, turn);
       if (owner === 'npc') {
         // The bot is locked while it rides (`locksNpc`); the kit drives its body instead.
         const body = f.body as Phaser.Physics.Arcade.Body | null;
@@ -675,6 +747,7 @@ export class SnowKit implements KitModule {
 
     const noseX = f.x + Math.cos(s.blowHeading) * BLOW_NOSE;
     const noseY = f.y + Math.sin(s.blowHeading) * BLOW_NOSE;
+    if (this.simulates(owner) && this.focus(owner, 'snowplough')) this.ploughPile(owner, noseX, noseY);
     // The auger.
     s.blowTick += dt * 1000;
     if (s.blowTick >= BLOW_TICK_MS) {
@@ -791,9 +864,12 @@ export class SnowKit implements KitModule {
       if (this.simulates(v.by)) {
         const base = Math.max(60, f.speed || 200);
         const frac = v.speed / base;
-        if (snowUp && frac < CHILL_SLOW_FRAC) v.chill += CHILL_RISE * (1 - 0.5 * (frac / CHILL_SLOW_FRAC)) * dt;
+        const deep = this.focus(v.by, 'deep-freeze');
+        if (now < (v.frozenUntil ?? 0)) v.chill = 0;
+        else if (snowUp && frac < CHILL_SLOW_FRAC) v.chill += CHILL_RISE * (deep ? FREEZE_CHILL_RATE : 1) * (1 - 0.5 * (frac / CHILL_SLOW_FRAC)) * dt;
         else if (!snowUp || frac >= CHILL_THAW_FRAC) v.chill -= CHILL_FALL * (snowUp ? 1 : 2) * dt;
         v.chill = Phaser.Math.Clamp(v.chill, 0, CHILL_MAX);
+        if (deep && v.chill >= CHILL_MAX) this.freeze(v.by, f, v);
         if (v.chill > CHILL_DOT_AT) {
           v.chillTick += dt * 1000;
           while (v.chillTick >= CHILL_TICK_MS) {
@@ -826,6 +902,19 @@ export class SnowKit implements KitModule {
     }
   }
 
+  /** Deep Freeze: chilled all the way through. Solid for a moment, then thawed to nothing. */
+  private freeze(owner: Owner, f: Fighter, v: Victim): void {
+    v.chill = 0;
+    if (f.unstoppable) return;
+    v.frozenUntil = this.now + FREEZE_MS;
+    this.sfx(owner, 'status-freeze', f.x, 0.8, 0.8);
+    // A replica's body is held on its own machine.
+    if (f.netGhost) { this.relay(owner, 'snow-fz'); return; }
+    f.applyDisarm(FREEZE_MS);
+    f.stunnedUntil = Math.max(f.stunnedUntil, Date.now() + FREEZE_MS);
+    if (f !== this.api.player) f.earthStunnedUntil = Math.max(f.earthStunnedUntil, this.now + FREEZE_MS);
+  }
+
   // ── Drawing ────────────────────────────────────────────────────────────────
 
   private draw(dt: number): void {
@@ -851,8 +940,7 @@ export class SnowKit implements KitModule {
         drawMachine(gg, col, m.x, m.y, t, lit, 0.25 + 0.75 * fade, splashOf(this.fighter(owner), MACHINE_AURA_R), (now - m.born) / 300, m.seed);
       }
       for (const ball of s.balls) {
-        const k = Math.min(1, ball.traveled / BALL_RANGE);
-        const r = BALL_R0 + (BALL_R1 - BALL_R0) * k;
+        const r = this.ballR(owner, ball);
         for (let i = 1; i < ball.trail.length; i++) {
           drawPuff(ag, col, ball.trail[i].x, ball.trail[i].y, r * (1 - i / ball.trail.length) * 0.8, 1 - i / ball.trail.length);
         }
@@ -890,6 +978,7 @@ export class SnowKit implements KitModule {
     for (const [f, v] of this.victims) {
       const col = this.col(v.by);
       if (now < v.slushUntil) drawSlush(ag, col, f.x, f.y, t, Math.min(1, (v.slushUntil - now) / 600));
+      if (now < (v.frozenUntil ?? 0)) drawFrozen(ag, col, f.x, f.y, this.bodyR(f), (v.frozenUntil! - now) / FREEZE_MS);
       if (now < v.bittenUntil) drawFrostbite(ag, col, f.x, f.y, t, Math.min(1, (v.bittenUntil - now) / 800));
       if (v.chill > 0.5 && f.visible && f.alpha > 0.1) drawChillBar(ag, col, f.x, f.y + this.bodyR(f) + 12, v.chill, t);
     }
@@ -949,7 +1038,9 @@ export class SnowKit implements KitModule {
     if (just(qKey)) p.castAbility(SNOW_ID.bite, ctx());
   }
 
-  getPlayerSpeedMult(): number { return this.api.player.snowSlowMult; }
+  getPlayerSpeedMult(): number {
+    return this.now < (this.victims.get(this.api.player)?.frozenUntil ?? 0) ? 0 : this.api.player.snowSlowMult;
+  }
   getNpcSpeedMult(): number { return this.api.npc.snowSlowMult; }
 
   /** Riding the snowblower: the player skates along its heading instead of walking. */
@@ -969,7 +1060,7 @@ export class SnowKit implements KitModule {
     if (abilityId === SNOW_ID.shovel) return this.sides.player.carry > 0 ? 1 : null;
     if (abilityId !== SNOW_ID.blow) return null;
     const s = this.sides.player;
-    return time < s.blowUntil ? (s.blowUntil - time) / BLOW_MS : null;
+    return time < s.blowUntil ? (s.blowUntil - time) / this.blowMs('player') : null;
   }
 
   /** Snow machines are built things; piles are just snow on the floor and stay. */
@@ -1006,7 +1097,7 @@ export class SnowKit implements KitModule {
       to.machines.push(m);
       return false;
     });
-    if (!dryRun) while (to.machines.length > MACHINE_CAP + 3) to.machines.shift();
+    if (!dryRun) while (to.machines.length > this.machineCap(caster) + 3) to.machines.shift();
     return n;
   }
 
@@ -1049,6 +1140,11 @@ export class SnowKit implements KitModule {
       case 'snow-ch': {
         const me = this.api.player;
         if (this.alive(me)) this.victim(me, 'npc').chill = Phaser.Math.Clamp(n(1), 0, CHILL_MAX);
+        break;
+      }
+      case 'snow-fz': {
+        const me = this.api.player;
+        if (this.alive(me)) this.freeze('npc', me, this.victim(me, 'npc'));
         break;
       }
       case 'snow-bit':
@@ -1142,7 +1238,7 @@ export class SnowKit implements KitModule {
         if (!lead) { const c = cast(SNOW_ID.machine, t.x, t.y); if (c) return c; }
       }
       // Snowblow when they are close enough to run down.
-      if (b.dist < 190) { const c = cast(SNOW_ID.blow, t.x, t.y); if (c) return c; }
+      if (b.dist < (this.focus('npc', 'snowplough') ? 320 : 190)) { const c = cast(SNOW_ID.blow, t.x, t.y); if (c) return c; }
     }
     // Walk over to a pile so the next shovel is a cone.
     const fetch = this.npcSnowPileToFetch();

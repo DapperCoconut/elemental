@@ -102,6 +102,20 @@ const SPRITE_REVIVE_SAP = 100;
 // ── Bot ──────────────────────────────────────────────────────────────────────
 const NPC_SAFE_DIST = 240;
 
+// ── Focuses ──────────────────────────────────────────────────────────────────
+/** Brewmaster: quick cooks, and every pour is two cups. */
+const BREWMASTER_COOK_MS = 1800;
+const BREWMASTER_SECOND = 0.5;
+const BREWMASTER_SAP = 100;
+const BREWMASTER_MEND = 8;
+/** Briar: the healing thorn goes through everyone, and only friends enjoy it. */
+const BRIAR_DAMAGE = 10;
+const BRIAR_REGEN_MS = 1500;
+/** Deep Roots: the root stops at the cursor and grows a circle there. */
+const DEEP_CIRCLE_MS = 8000;
+const DEEP_CIRCLES = 2;
+const DEEP_BREW_MS = 5000;
+
 // ── Gifts ────────────────────────────────────────────────────────────────────
 
 export type WoodBuffKind = BrewKind | 'escape' | 'roots';
@@ -148,6 +162,8 @@ interface Thorn {
   range: number;
   harmful: boolean;
   dead: boolean;
+  /** Briar focus: who it has already been through. */
+  hits: Set<Fighter>;
 }
 
 interface Root {
@@ -167,7 +183,8 @@ interface Root {
 
 interface Dust { owner: Owner; sx: number; sy: number; tx: number; ty: number; start: number; seed: number }
 
-interface RootCircle { x: number; y: number; owner: Owner; seed: number; acc: number }
+/** `until` is Infinity for the roots a death leaves; Deep Roots' own wither. */
+interface RootCircle { x: number; y: number; owner: Owner; seed: number; acc: number; until: number }
 
 interface Sprite {
   ally: Ally;
@@ -295,6 +312,17 @@ export class WoodKit implements KitModule {
   private isWood(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === WOOD_ELEMENT_ID : this.api.npcElementId === WOOD_ELEMENT_ID;
   }
+
+  private focus(owner: Owner, name: 'brewmaster' | 'briar' | 'deep-roots'): boolean {
+    return this.api.hasFocus(owner, `gluttony-${name}`);
+  }
+  /** The four brews are told apart by colour, so a focus's one hue must not reach them. */
+  private brewCol(owner: Owner): WoodColorFn {
+    return this.focus(owner, 'brewmaster') || this.focus(owner, 'briar') || this.focus(owner, 'deep-roots') ? (c) => c : this.col(owner);
+  }
+  private cookMs(owner: Owner): number { return this.focus(owner, 'brewmaster') ? BREWMASTER_COOK_MS : COOK_MAX_MS; }
+  private brewMs(owner: Owner): number { return this.focus(owner, 'deep-roots') ? DEEP_BREW_MS : BREW_MS; }
+  private startSap(owner: Owner): number { return this.focus(owner, 'brewmaster') ? BREWMASTER_SAP : START_SAP; }
 
   /** Whether this sim decides what this side's kit does (an online body is only drawn here). */
   private simulates(owner: Owner): boolean {
@@ -481,7 +509,7 @@ export class WoodKit implements KitModule {
     this.thorns.push({
       owner, x: f.x + Math.cos(ang) * 18, y: f.y + Math.sin(ang) * 18,
       vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, flown: 0,
-      range: harmful ? BRAMBLE_RANGE : MEND_RANGE, harmful, dead: false,
+      range: harmful ? BRAMBLE_RANGE : MEND_RANGE, harmful, dead: false, hits: new Set(),
     });
     this.avatar(owner)?.play('punch', ang);
     this.sfx(owner, harmful ? 'whoosh' : 'vine-grow', f.x, harmful ? 1.6 : 1.8, 0.35);
@@ -492,20 +520,27 @@ export class WoodKit implements KitModule {
     const s = this.side(owner);
     const f = this.fighter(owner);
     const at = this.brewCentre(owner);
-    const cook = s.cook ? Phaser.Math.Clamp((this.now - s.cook.start) / COOK_MAX_MS, 0, 1) : 0.2;
+    const cook = s.cook ? Phaser.Math.Clamp((this.now - s.cook.start) / this.cookMs(owner), 0, 1) : 0.2;
     const kind = s.cook?.kind ?? s.brewKind;
     s.cook = null;
     this.avatar(owner)?.setCooking(null);
     this.avatar(owner)?.drink();
     const pot = POT_MIN + (1 - POT_MIN) * cook;
-    this.hx(owner).brewServe(kind, at.x, at.y, BREW_R);
+    const cups: [BrewKind, number][] = [[kind, pot]];
+    // Brewmaster focus: the next brew on the menu comes with it.
+    if (this.focus(owner, 'brewmaster')) {
+      cups.push([BREW_KINDS[(BREW_KINDS.indexOf(kind) + 1) % BREW_KINDS.length], pot * BREWMASTER_SECOND]);
+    }
+    cups.forEach(([k], i) => this.hx(owner).brewServe(k, at.x, at.y, BREW_R * (1 - i * 0.3)));
     this.sfx(owner, 'heal', f.x, 0.8 + cook * 0.4, 0.5);
     if (!this.simulates(owner)) return;
     for (const a of this.friendsOf(owner)) {
       if (this.dist(a.f.x, a.f.y, at.x, at.y) > BREW_R + this.bodyR(a.f)) continue;
-      const g: WoodGift = { b: kind, p: pot, ms: BREW_MS };
-      if (kind === 'bark') { g.m = BREW_SAP * pot; g.src = 'brew'; }
-      this.give(owner, a, g);
+      for (const [k, p] of cups) {
+        const g: WoodGift = { b: k, p, ms: this.brewMs(owner) };
+        if (k === 'bark') { g.m = BREW_SAP * p; g.src = 'brew'; }
+        this.give(owner, a, g);
+      }
     }
   }
 
@@ -632,7 +667,7 @@ export class WoodKit implements KitModule {
       const s = this.side(owner);
       if (!s.cook) continue;
       const f = this.fighter(owner);
-      const cook = Phaser.Math.Clamp((this.now - s.cook.start) / COOK_MAX_MS, 0, 1);
+      const cook = Phaser.Math.Clamp((this.now - s.cook.start) / this.cookMs(owner), 0, 1);
       s.cook.kind = s.brewKind;
       this.avatar(owner)?.setCooking(cook);
       if (!this.simulates(owner)) continue;
@@ -685,15 +720,28 @@ export class WoodKit implements KitModule {
         }
         continue;
       }
-      // The healing thorn passes through enemies and stops in the first ally.
+      // The healing thorn passes through enemies and stops in the first ally (Briar: in nobody).
+      const briar = this.focus(t.owner, 'briar');
+      if (briar) {
+        const foes = this.simulates(t.owner) ? this.enemiesOf(t.owner)
+          : this.alive(this.api.player) && !this.api.isInvasion ? [this.api.player] : [];
+        for (const e of foes) {
+          if (t.hits.has(e) || this.dist(t.x, t.y, e.x, e.y) > this.bodyR(e) + THORN_HIT_PAD) continue;
+          t.hits.add(e);
+          this.hx(t.owner).thornHit(t.x, t.y, Math.atan2(t.vy, t.vx));
+          if (this.simulates(t.owner)) e.takeDamage(BRIAR_DAMAGE, { source: this.fighter(t.owner) });
+        }
+      }
       if (this.simulates(t.owner)) {
         for (const a of this.alliesOf(t.owner)) {
-          if (this.dist(t.x, t.y, a.f.x, a.f.y) > this.bodyR(a.f) + THORN_HIT_PAD) continue;
-          t.dead = true;
+          if (t.hits.has(a.f) || this.dist(t.x, t.y, a.f.x, a.f.y) > this.bodyR(a.f) + THORN_HIT_PAD) continue;
+          t.hits.add(a.f);
           this.landMend(t.owner, a);
+          if (briar) continue;
+          t.dead = true;
           break;
         }
-      } else if (this.api.isInvasion) {
+      } else if (this.api.isInvasion && !briar) {
         // A teammate's thorn: it stops in us (the heal itself arrives as their gift).
         const p = this.api.player;
         if (this.alive(p) && this.dist(t.x, t.y, p.x, p.y) <= this.bodyR(p) + THORN_HIT_PAD) t.dead = true;
@@ -708,8 +756,8 @@ export class WoodKit implements KitModule {
     this.sfx(owner, 'heal', f.x, 1.5, 0.35);
     const missing = 1 - Phaser.Math.Clamp(f.hp / Math.max(1, f.maxHp), 0, 1);
     const regenerating = a.slot === null ? this.now < (this.regens.get(f)?.until ?? 0) : false;
-    const amount = MEND_HEAL * (1 + MEND_LOW_BONUS * missing) * (regenerating ? MEND_REGEN_BONUS : 1);
-    this.give(owner, a, { m: amount, src: 'mend', rg: MEND_REGEN_HPS, rgMs: MEND_REGEN_MS });
+    const amount = (this.focus(owner, 'brewmaster') ? BREWMASTER_MEND : MEND_HEAL) * (1 + MEND_LOW_BONUS * missing) * (regenerating ? MEND_REGEN_BONUS : 1);
+    this.give(owner, a, { m: amount, src: 'mend', rg: MEND_REGEN_HPS, rgMs: this.focus(owner, 'briar') ? BRIAR_REGEN_MS : MEND_REGEN_MS });
   }
 
   private updateRoots(dt: number): void {
@@ -735,7 +783,8 @@ export class WoodKit implements KitModule {
           last.x = nx;
           last.y = ny;
         }
-        if (r.len >= ROOT_LEN || out) {
+        const deep = !r.ride && this.focus(r.owner, 'deep-roots');
+        if (r.len >= ROOT_LEN || out || (deep && this.dist(nx, ny, r.aimX, r.aimY) <= step + 6)) {
           r.grownAt = this.now;
           r.dieAt = this.now + (r.ride ? ROOT_STAND_MS : 350);
           if (r.ride) this.sfx(r.owner, 'heal', nx, 1.8, 0.4);
@@ -750,6 +799,7 @@ export class WoodKit implements KitModule {
             r.dieAt = this.now + 400;
             break;
           }
+          if (deep && r.grownAt) this.deepCircle(r.owner, t.x, t.y);
         }
       } else if (this.now >= r.dieAt) {
         r.diedAt = this.now;
@@ -815,6 +865,7 @@ export class WoodKit implements KitModule {
 
   /** Cycle of Life: the circles heal, sap and buff every friendly body standing in them. */
   private updateCircles(delta: number): void {
+    this.circles = this.circles.filter((c) => this.now < c.until);
     for (const c of this.circles) {
       c.acc += delta;
       if (c.acc < ROOTS_TICK_MS) continue;
@@ -849,15 +900,23 @@ export class WoodKit implements KitModule {
     }
   }
 
-  private plantCircle(owner: Owner, x: number, y: number): void {
-    this.circles.push({ x, y, owner, seed: Math.random() * 99, acc: 0 });
+  /** Deep Roots focus: a small life of its own where the root came up, the oldest making room. */
+  private deepCircle(owner: Owner, x: number, y: number): void {
+    const mine = this.circles.filter((c) => c.owner === owner && c.until !== Infinity);
+    if (mine.length >= DEEP_CIRCLES) this.circles.splice(this.circles.indexOf(mine[0]), 1);
+    this.plantCircle(owner, x, y, this.now + DEEP_CIRCLE_MS);
+    this.relay(owner, `wdx-rg:${Math.round(this.netX(x))}:${Math.round(y)}`);
+  }
+
+  private plantCircle(owner: Owner, x: number, y: number, until = Infinity): void {
+    this.circles.push({ x, y, owner, seed: Math.random() * 99, acc: 0, until });
     this.pfx.leaves(x, y, 14, 60, 1200, 9, true);
     Sfx.playAt('vine-grow', x, { rate: 0.7, volume: 0.6 });
   }
 
   /** Tag team: where this bout's Woods fell, this one included if it is lying there now. */
   rootsForCarry(): Pt[] {
-    const out: Pt[] = this.circles.filter((c) => c.owner === 'player').map((c) => ({ x: c.x, y: c.y }));
+    const out: Pt[] = this.circles.filter((c) => c.owner === 'player' && c.until === Infinity).map((c) => ({ x: c.x, y: c.y }));
     const p = this.api.player;
     if (this.isWood('player') && p && !this.alive(p) && !this.sides.player.rooted) out.push({ x: p.x, y: p.y });
     return out;
@@ -958,6 +1017,9 @@ export class WoodKit implements KitModule {
       case 'wdx-rt':
         this.plantCircle('npc', this.netX(num(1)), num(2));
         break;
+      case 'wdx-rg':
+        this.deepCircle('npc', this.netX(num(1)), num(2));
+        break;
       case 'wdx-q1':
         s.netTree = { x: this.netX(num(1)), y: num(2) };
         this.nhx.spriteBurst(s.netTree.x, s.netTree.y - 20);
@@ -1028,7 +1090,7 @@ export class WoodKit implements KitModule {
   getBarRatio(abilityId: string): number | null {
     if (!WOOD_ABILITY_IDS.has(abilityId) || !this.isWood('player')) return null;
     const s = this.sides.player;
-    if (abilityId === WOOD_ID.brew && s.cook) return Phaser.Math.Clamp((this.now - s.cook.start) / COOK_MAX_MS, 0, 1);
+    if (abilityId === WOOD_ID.brew && s.cook) return Phaser.Math.Clamp((this.now - s.cook.start) / this.cookMs('player'), 0, 1);
     if (abilityId === WOOD_ID.sprite && s.sprite) return Phaser.Math.Clamp((s.sprite.until - this.now) / SPRITE_MS, 0, 1);
     if (abilityId === WOOD_ID.root && s.sprite && this.roots.some((r) => r.owner === 'player' && r.ride && r.grownAt && !r.diedAt)) return 1;
     return null;
@@ -1087,13 +1149,25 @@ export class WoodKit implements KitModule {
     const s = this.sides.npc;
     if (!s.cook) return false;
     const n = this.api.npc;
-    const cook = (this.now - s.cook.start) / COOK_MAX_MS;
+    const cook = (this.now - s.cook.start) / this.cookMs('npc');
     return cook >= 0.95 || (cook >= 0.25 && this.dist(n.x, n.y, t.x, t.y) < NPC_SAFE_DIST * 0.75);
   }
 
   /** The brew the bot wants: armour and sap when hurt, otherwise speed to keep its distance. */
   npcBrewChoice(hpRatio: number): BrewKind {
     return hpRatio < 0.9 || this.api.npc.sapHp < 60 ? 'bark' : 'swift';
+  }
+
+  /** Deep Roots focus: a hurt bot's own steps are turned toward its circle, after the AI has moved it. */
+  private npcStayHome(): void {
+    const n = this.api.npc;
+    if (!this.focus('npc', 'deep-roots') || !this.simulates('npc') || !this.alive(n) || n.hp > n.maxHp * 0.85) return;
+    const c = this.circles.find((q) => q.owner === 'npc');
+    const v = (n.body as Body | null)?.velocity;
+    if (!c || !v) return;
+    const d = this.dist(n.x, n.y, c.x, c.y);
+    const speed = d < ROOTS_R * 0.5 ? 0 : v.length();
+    v.set(((c.x - n.x) / Math.max(1, d)) * speed, ((c.y - n.y) / Math.max(1, d)) * speed);
   }
 
   bot(b: KitBot): string | null {
@@ -1107,7 +1181,14 @@ export class WoodKit implements KitModule {
       b.moveToward(n.x + Math.cos(ang) * 120, n.y + Math.sin(ang) * 120, 10);
       return null;
     }
+    // Briar focus: the thorn is a weapon now.
+    if (this.focus('npc', 'briar') && b.dist < MEND_RANGE - 60 && b.cast(WOOD_ID.mend, b.aimX, b.aimY)) return WOOD_ID.mend;
     if (b.skipSpecials) return null;
+    // Deep Roots focus: grow a circle a step behind it when hurt (`npcStayHome` keeps it there).
+    if (this.focus('npc', 'deep-roots') && b.hpRatio < 0.85 && !this.circles.some((c) => c.owner === 'npc')) {
+      const ang = Math.atan2(b.self.y - t.y, b.self.x - t.x);
+      if (b.cast(WOOD_ID.root, b.self.x + Math.cos(ang) * 70, b.self.y + 10 + Math.sin(ang) * 70)) return WOOD_ID.root;
+    }
     if (b.self.getCooldownRatio(WOOD_ID.brew) >= 1 && (b.dist > NPC_SAFE_DIST || b.hpRatio < 0.5)) {
       s.brewKind = this.npcBrewChoice(b.hpRatio);
       if (this.startCook('npc')) return null;
@@ -1200,15 +1281,16 @@ export class WoodKit implements KitModule {
       if (!f || !this.isWood(owner) || this.startSapGiven[owner] === f || f.netGhost) continue;
       if (!f.active || f.hp <= 0) continue;
       this.startSapGiven[owner] = f;
-      f.sapHp += START_SAP;
-      this.bucketsOf(f).set('innate', (this.bucketsOf(f).get('innate') ?? 0) + START_SAP);
+      const sap = this.startSap(owner);
+      f.sapHp += sap;
+      this.bucketsOf(f).set('innate', (this.bucketsOf(f).get('innate') ?? 0) + sap);
     }
   }
 
   private loadCarriedRoots(): void {
     if (this.circlesLoaded) return;
     this.circlesLoaded = true;
-    for (const r of this.api.carriedRoots()) this.circles.push({ x: r.x, y: r.y, owner: 'player', seed: Math.random() * 99, acc: 0 });
+    for (const r of this.api.carriedRoots()) this.circles.push({ x: r.x, y: r.y, owner: 'player', seed: Math.random() * 99, acc: 0, until: Infinity });
   }
 
   private idle(): boolean {
@@ -1236,6 +1318,7 @@ export class WoodKit implements KitModule {
     this.updateRoots(dt);
     this.updateDusts();
     this.updateCircles(delta);
+    this.npcStayHome();
     this.updateSprites();
     this.updateRegens(dt);
     this.writeFields(dt);
@@ -1256,7 +1339,7 @@ export class WoodKit implements KitModule {
     gg.clear(); mg.clear(); ag.clear();
     const t = this.vizT;
 
-    for (const c of this.circles) rootCircle(gg, this.col(c.owner), c.x, c.y, ROOTS_R, t, 0.95, c.seed);
+    for (const c of this.circles) rootCircle(gg, this.col(c.owner), c.x, c.y, ROOTS_R, t, 0.95 * Phaser.Math.Clamp((c.until - this.now) / 700, 0, 1), c.seed);
 
     for (const r of this.roots) {
       const life = r.diedAt ? Math.max(0, 1 - (this.now - r.diedAt) / 450) : 1;
@@ -1268,9 +1351,9 @@ export class WoodKit implements KitModule {
       const s = this.side(owner);
       if (!s.cook) continue;
       const f = this.fighter(owner);
-      const cook = Phaser.Math.Clamp((this.now - s.cook.start) / COOK_MAX_MS, 0, 1);
-      brewCauldron(mg, this.col(owner), s.cook.kind, f.x + 22, f.y + 14, cook, t, 1, !!s.sprite);
-      mg.lineStyle(1.5, this.col(owner)(BREW_LOOK[s.cook.kind].glow), 0.25 + 0.2 * cook);
+      const cook = Phaser.Math.Clamp((this.now - s.cook.start) / this.cookMs(owner), 0, 1);
+      brewCauldron(mg, this.brewCol(owner), s.cook.kind, f.x + 22, f.y + 14, cook, t, 1, !!s.sprite);
+      mg.lineStyle(1.5, this.brewCol(owner)(BREW_LOOK[s.cook.kind].glow), 0.25 + 0.2 * cook);
       mg.strokeEllipse(f.x, f.y + 10, BREW_R * 2, BREW_R * 1.5);
     }
 
@@ -1292,7 +1375,7 @@ export class WoodKit implements KitModule {
       sprigAura(mg, this.pcol, f.x, f.y, t, 1);
     }
 
-    for (const th of this.thorns) mendThorn(ag, this.col(th.owner), th.x, th.y, Math.atan2(th.vy, th.vx), 1, th.harmful, t);
+    for (const th of this.thorns) mendThorn(ag, this.col(th.owner), th.x, th.y, Math.atan2(th.vy, th.vx), 1, th.harmful || this.focus(th.owner, 'briar'), t);
 
     for (const d of this.dusts) {
       const u = Phaser.Math.Clamp((this.now - d.start) / DUST_MS, 0, 1);
@@ -1320,9 +1403,9 @@ export class WoodKit implements KitModule {
     const s = this.sides.player;
     const cx = this.api.width / 2;
     const y = this.api.stripTop() + 24;
-    const cook = s.cook ? Phaser.Math.Clamp((this.now - s.cook.start) / COOK_MAX_MS, 0, 1) : null;
+    const cook = s.cook ? Phaser.Math.Clamp((this.now - s.cook.start) / this.cookMs('player'), 0, 1) : null;
     const ready = this.api.player.getCooldownRatio(WOOD_ID.brew) >= 1;
-    this.menuSlots = brewMenu(g, this.pcol, cx, y, s.brewKind, cook, ready, this.vizT, this.menuHover);
+    this.menuSlots = brewMenu(g, this.brewCol('player'), cx, y, s.brewKind, cook, ready, this.vizT, this.menuHover);
     const look = BREW_LOOK[s.brewKind];
     this.menuLabel?.setPosition(cx, y + 26).setText(`${look.name}${cook !== null ? `  ${Math.round(cook * 100)}%` : ''}`)
       .setColor(`#${look.glow.toString(16).padStart(6, '0')}`);

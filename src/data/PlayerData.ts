@@ -389,9 +389,14 @@ export function getShards(): number {
   return load().shards;
 }
 
-export function addShards(amount: number): void {
+/** What an Economy or a Progression Potion does to gains. Bound by `PotionSave`, which reads this file. */
+let boost = { earn: (): number => 1, progress: (): number => 1 };
+export function bindBoosts(b: typeof boost): void { boost = b; }
+
+/** `flat`: a sale, a refund or a cheat, which an Economy Potion does not add to. */
+export function addShards(amount: number, flat = false): void {
   const data = load();
-  data.shards += amount;
+  data.shards += flat || amount <= 0 ? amount : Math.round(amount * boost.earn());
   save(data);
 }
 
@@ -754,9 +759,9 @@ export function getCorruptShards(): number {
   return load().corruptShards;
 }
 
-export function addCorruptShards(amount: number): void {
+export function addCorruptShards(amount: number, flat = false): void {
   const data = load();
-  data.corruptShards += amount;
+  data.corruptShards += flat || amount <= 0 ? amount : Math.round(amount * boost.earn());
   save(data);
 }
 
@@ -817,12 +822,18 @@ export function getMasteryStat(elementId: string, key: string): number {
   return load().masteryProgress[elementId]?.[key] ?? 0;
 }
 
+/** Progress under a Progression Potion. Whole steps stay whole: a half is paid every other time. */
+function quicker(n: number): number {
+  const m = boost.progress(), x = n * m;
+  return m === 1 || !Number.isInteger(n) ? x : Math.floor(x + Math.random());
+}
+
 export function addMasteryStat(elementId: string, key: string, amount: number): void {
   // Practice fights teach you the element; they do not grind it. See ProgressLock.
   if (isProgressLocked()) return;
   const data = load();
   const el = { ...(data.masteryProgress[elementId] ?? {}) };
-  el[key] = (el[key] ?? 0) + amount;
+  el[key] = (el[key] ?? 0) + quicker(amount);
   data.masteryProgress = { ...data.masteryProgress, [elementId]: el };
   save(data);
 }
@@ -1351,7 +1362,7 @@ export function addEntangleQuestProgress(elementId: string, questId: string, amo
   const data = load();
   if (data.quantumResearching !== elementId) return;
   const at = `${elementId}:${questId}`;
-  data.quantumQuestProgress[at] = (data.quantumQuestProgress[at] ?? 0) + amount;
+  data.quantumQuestProgress[at] = (data.quantumQuestProgress[at] ?? 0) + quicker(amount);
   save(data);
 }
 

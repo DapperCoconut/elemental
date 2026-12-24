@@ -3,7 +3,7 @@ import type { QuestDef } from '../../../../IslesTypes';
 /**
  * Tosswater's five quests. The first is the isle's welcome in disguise — your berth is drawn by lot
  * like everyone's, and it comes up the one number nobody draws. The second sends you out on the
- * piers to fish a supper for a woman who may not take one. The rest are small stories about a town
+ * piers to fish a supper, and a Heal Potion to hide in it, for a woman who may take neither. The rest are small stories about a town
  * where everything is a draw: a baby's number, a lighthouse somebody is betting against, and at last
  * the drum itself, which weighs light.
  *
@@ -83,11 +83,11 @@ export const TOSSWATER_QUESTS: QuestDef[] = [
     offer: [
       'You have seen her. On the Hall steps, sweeping. Four-Four-One-Seven. She was my apprentice, once.',
       'She wagered a re-draw at the House for her brother and lost. Lost everything. Even her name.',
-      'The busted eat what the House gives them, which is gruel. I want to bake her a Wishbone Pie. Will you fish?',
+      'The busted eat gruel, and she is coughing. I want to hide a Heal Potion in a wishbone pie. Will you fish for me?',
     ],
     accept: [
-      'Two lotfish and a dice dab. Off either pier, or the quay. Press E at the water and wait for the tug.',
-      'Lotfish bite at anything shiny. Dabs lie on the sand showing their spots. Bring them to my counter.',
+      'Two Lotfish first, for the filling. Off either pier, or the quay. Press E at the water and wait for the tug.',
+      'Lotfish bite at anything shiny. No rod? Silas has them, next door but one. Bring the fish to my counter.',
     ],
     stages: [
       {
@@ -95,23 +95,30 @@ export const TOSSWATER_QUESTS: QuestDef[] = [
         hint: 'Catch 2 Lotfish off the quay or the piers',
       },
       {
-        objective: { kind: 'fish', fish: 'fish-dice-dab', count: 1 },
-        hint: 'Catch a Dice Dab (they lie flat on the sand under the piers)',
+        objective: {
+          kind: 'deliver', npc: 'tosswater-baker', item: 'fish-lotfish', count: 2,
+          lines: [
+            'Lovely fat ones. In they go. I will crimp the lid with my thumb and leave a gap in it for the bottle.',
+            'Now the potion. Silas brews a Heal Potion from three Perch. Perch take any hook, off either pier.',
+            'There, it is out of the oven. Take it with you. Slip the bottle in under the lid when you have it.',
+          ],
+        },
+        hint: 'Bring the 2 Lotfish to Hetty Wishbone at the Lucky Loaf',
       },
       {
-        objective: { kind: 'cook', recipe: 'recipe-tosswater-wishbone-pie' },
-        hint: 'Have the Lucky Loaf bake a Wishbone Pie (2 Lotfish, 1 Dice Dab)',
+        objective: { kind: 'brew', potion: 'heal' },
+        hint: 'Have Silas at the Long Shot brew a Heal Potion (a Basic one takes 3 Perch)',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'tosswater-busted', item: 'meal-tosswater-wishbone-pie', count: 1,
+          kind: 'deliver', npc: 'tosswater-busted', item: 'potion-heal', count: 1,
           lines: [
             'Four-Four-One-Seven may not take gifts. The busted belong to the House. So does what they hold.',
             '...It is still warm. Hetty always crimped it like that. With her thumb. Four-Four-One-Seven remembers.',
-            'Four-Four-One-Seven will — she will eat it. Here. Now. — Oh. The chip-warden. He has seen.',
+            'There is a bottle under the lid. Green. It is for the cough. She will drink it. — Oh. The chip-warden. He has seen.',
           ],
         },
-        hint: 'Bring the Wishbone Pie to Four-Four-One-Seven on the Draw Hall steps',
+        hint: 'Bring the Heal Potion, hidden in the pie, to Four-Four-One-Seven on the Draw Hall steps',
       },
       {
         objective: {
@@ -133,11 +140,11 @@ export const TOSSWATER_QUESTS: QuestDef[] = [
       },
     ],
     complete: [
-      'She ate it. On the steps, in front of the Hall. Every crumb. She said "thank you, Hetty". My name. Not hers.',
+      'She ate it, and drank the bottle. On the steps, in front of the Hall. She said "thank you, Hetty". My name. Not hers.',
       'One day she will have her own name back, and I will bake her a cake with it written on in icing.',
-      'Take this. Fisher\'s pay, and a baker\'s thanks. And a button. Out of the loaf. You found it.',
+      'Take this. Fisher\'s pay, and a baker\'s thanks. And a Heal Potion I had put by. She made me promise.',
     ],
-    reward: { orbs: 10, coins: 60 },
+    reward: { orbs: 10, coins: 60, potions: ['heal:b'] },
   },
 
   // ── 3. A Lucky Number ─────────────────────────────────────────────
@@ -338,9 +345,9 @@ export const TOSSWATER_QUESTS: QuestDef[] = [
     complete: [
       'She has gone back up to the House without her keys. Here — the key to the drum-room. I cannot use it yet.',
       'Not proof. A drawer, a notch, twenty-two years of tallies. But it is a shape, and the shape is a lie.',
-      'Take my chalk. I counted with it every week. Count honestly with it. Somebody on this isle should.',
+      'And take this crate. It was in the Keeper\'s cart with no number on it. If it was never counted, it is yours.',
     ],
-    reward: { orbs: 13, coins: 140, item: 'charm-tosswater-callers-chalk' },
+    reward: { orbs: 13, coins: 140, crate: 'treasure-rare' },
   },
 ];
 

@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { BELL_POSTS, CORWEN_GRAVE, LYCH_HOUSE } from './area';
-import { FISH_ROACH } from './items';
 
 /**
  * The Grave Court's five side quests.
@@ -137,9 +136,9 @@ export const GRAVE_QUESTS: QuestDef[] = [
     ],
     complete: [
       'She\'s ALIVE. She\'s in the Ward with a blanket telling everybody off. She told ME off. For the rags!',
-      'Sexton Toll says this is mine to give and nobody else\'s. It\'s from her grave-post. She wants you to have it.',
+      'Sexton Toll says this is mine to give and nobody else\'s. It was under her grave-post, all nailed up. She wants you to have it.',
     ],
-    reward: { orbs: 11, coins: 60 },
+    reward: { orbs: 11, coins: 60, crate: 'item-common' },
   },
 
   // ── 3. A Wake Without Bread — fish + deliver + duel ──────────────────
@@ -151,23 +150,23 @@ export const GRAVE_QUESTS: QuestDef[] = [
     offer: [
       'The Merrows hold their wake tonight. Passed-over house. There\'ll be nothing on the table but the coffin.',
       'Mother Hessel bakes for wakes when she has flour, but flour\'s on the Tithe. Fish isn\'t, if nobody sees.',
-      'The roach in the Lych Pool, the grey ones. Catch me two and take them to Hessel. Nobody eats them. We will.',
+      'The eels in the Lych Pool. Catch me two and take them to Hessel. Nobody eats them. We will.',
     ],
-    accept: ['You\'ll want an antivenin rod. The water here is black — it bites the line. Fish under the lamp-light.'],
+    accept: ['The water here is black. You won\'t see them till they\'re up. Fish under the lamp-light, and hold on tight.'],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_ROACH, count: 2 },
-        hint: 'Catch 2 wraith roach in the Lych Pool (antivenin rod)',
+        objective: { kind: 'fish', fish: 'fish-eel', count: 2 },
+        hint: 'Catch 2 Eels in the Lych Pool',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'grave-hessel', item: FISH_ROACH, count: 2,
+          kind: 'deliver', npc: 'grave-hessel', item: 'fish-eel', count: 2,
           lines: [
-            'Roach! From the pool? Nan sent you. Of course she did. Give them here, I\'ll bake them in a crust.',
+            'Eels! From the pool? Nan sent you. Of course she did. Give them here, I\'ll bake them in a crust.',
             'Oh, bother. That\'s the cold-house keeper on the walk. He says the pool\'s fish feed the cold-house tithe.',
           ],
         },
-        hint: 'Bring the 2 wraith roach to Mother Hessel at the laying-out house',
+        hint: 'Bring 2 Eels to Mother Hessel at the laying-out house',
       },
       {
         objective: {
@@ -185,9 +184,9 @@ export const GRAVE_QUESTS: QuestDef[] = [
             look: { body: 0xc8d4dc, accent: 0x6aa898, hat: 'hood', traits: ['apron', 'tool'], size: 1.15, eye: 0xc9eef8 },
             challenge: [
               'The Lych Pool is cold-house water. The cold-house keeps the greyed till the holes are dug. The fish are mine.',
-              'A wake with fish on the table. Next you\'ll want the dead warm. It doesn\'t do. Hand over the roach.',
+              'A wake with fish on the table. Next you\'ll want the dead warm. It doesn\'t do. Hand over the eels.',
             ],
-            beaten: ['Keep your roach. Keep your crust. ...Is there enough crust for one more at the Merrows\'?'],
+            beaten: ['Keep your eels. Keep your crust. ...Is there enough crust for one more at the Merrows\'?'],
             coins: 120,
           },
         },
@@ -261,9 +260,9 @@ export const GRAVE_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Nine doses down the Ward and Delve gone off rubbing his head. I\'ll dig slower than ever now. Watch me.',
-      'Tansy left a little extra in the last stone. For whoever carried them, she says. That\'s you.',
+      'Tansy left a Heal Potion in the last stone, a big one. For whoever carried them, she says. That\'s you.',
     ],
-    reward: { orbs: 10, coins: 90 },
+    reward: { orbs: 10, coins: 90, potions: ['heal:g'] },
   },
 
   // ── 5. The Last Bell — talk + visit + the Prince ─────────────────────

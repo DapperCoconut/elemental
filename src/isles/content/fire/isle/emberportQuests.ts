@@ -24,7 +24,7 @@ export const EMBERPORT_QUESTS: QuestDef[] = [
           kind: 'talk', npc: 'emberport-store',
           lines: [
             'Odile sent you? Hold out your wrist. — Oh, bare as a baby\'s. Here. A scarf. Wrap it twice.',
-            'If anybody asks, it is a burn and you hate to talk about it. And buy something some day. Items.',
+            'If anybody asks, it is a burn and you hate to talk about it. And buy something some day. A potion.',
           ],
         },
         hint: 'See Marrit Fenwick at the general store, on the cross road west of the plaza',
@@ -72,7 +72,7 @@ export const EMBERPORT_QUESTS: QuestDef[] = [
       'Catch three cinder sprats and show me. That is not a favour; it is a lesson.',
     ],
     accept: [
-      'Sal\'s tackle shop is just west of my stall. Do not let him sell you the obsidian one. You will cry.',
+      'Sal the angler is just west of my stall. Do not let him talk you into the dear one. You will cry.',
       'And if Gaff on the fishing pier asks for a "toll", the answer is no. Firmly. With your fists.',
     ],
     stages: [
@@ -101,7 +101,7 @@ export const EMBERPORT_QUESTS: QuestDef[] = [
     complete: [
       'Three sprats, warm and wriggling — and Gaff sulking at the pier end. Not bad at all. The tide approves.',
       'Now you can eat on this isle without anyone\'s permission. That is worth more than you think.',
-      'Keep the sprats. Take them to Bettany some day with a court crayfish — toast like no other.',
+      'Keep the sprats. Sal will brew two of them into a Burning Potion, if you have the coin. Try it in a fight.',
     ],
     reward: { orbs: 2, coins: 35 },
   },
@@ -130,7 +130,7 @@ export const EMBERPORT_QUESTS: QuestDef[] = [
           kind: 'talk', npc: 'emberport-boatwright',
           lines: [
             'Glass? You want to glue glass? Iven sent you. Of course he did.',
-            'Fish-glue. Boiled from brand-eel skins. Holds a hull together in a gale; it will hold a lens.',
+            'Fish-glue. Boiled from eel skins. Holds a hull together in a gale; it will hold a lens.',
             'Tell him he owes me a lamp-lit night on the gallery and a bottle of something brown.',
             'And mind the beach on your way back. The Crown\'s glazier has been asking who is picking up glass.',
           ],
@@ -230,7 +230,7 @@ export const EMBERPORT_QUESTS: QuestDef[] = [
       'Corrow let you by, and Hask is limping home with his book shut? Nineteen years and I never thought... well.',
       'I have nothing worth much. Take this. My husband said it was for "the day somebody helps".',
     ],
-    reward: { orbs: 4, coins: 25 },
+    reward: { orbs: 4, coins: 25, potions: ['heal:b'] },
   },
 
   // ── 5. The One That Got Away ──────────────────────────────────────
@@ -243,7 +243,7 @@ export const EMBERPORT_QUESTS: QuestDef[] = [
       'Two princes down — the King is busy. Land one for me. I only want to hold it. Just once.',
     ],
     accept: [
-      'Driftwood will snap like a breadstick. Sal sells iron-ringed rods. Tell him Pell sent you; he will sigh.',
+      'Driftwood will bend like a breadstick. Sal sells better rods. Tell him Pell sent you; he will sigh.',
     ],
     stages: [
       {
@@ -251,14 +251,15 @@ export const EMBERPORT_QUESTS: QuestDef[] = [
           kind: 'talk', npc: 'emberport-tackle',
           lines: [
             'Pell sent you after the Kingscale. Of course he did. He has been sending people after it for years.',
-            'Iron-ringed rod, nothing less. Deep water off the pier end. And patience — it bites when it likes.',
+            'Iron-ringed rod at least. It swims in every water on Brandmark, and it bites perhaps one time in forty.',
+            'So: patience. Or an Angler Potion, if you ever find one. It brings the rare ones up twice as often.',
           ],
         },
-        hint: 'Ask Sal Gudgeon at the tackle shop how to catch a Kingscale',
+        hint: 'Ask Sal Gudgeon on the harbour front how to catch a Kingscale',
       },
       {
         objective: { kind: 'fish', fish: 'fish-kingscale', count: 1 },
-        hint: 'Land a Kingscale off the pier (needs the Iron-Ringed Rod)',
+        hint: 'Catch 1 Kingscale off the pier, or in any water on Brandmark (rare; use a strong rod)',
       },
       {
         objective: {
@@ -294,6 +295,6 @@ export const EMBERPORT_QUESTS: QuestDef[] = [
       'There. Back it goes. Did you see? Did you see it turn gold under the water? That was worth a life.',
       'Here. Coin from a jar I was saving for a new hat. I do not need a hat. I have a story.',
     ],
-    reward: { orbs: 6, coins: 200 },
+    reward: { orbs: 6, coins: 200, crate: 'treasure-rare' },
   },
 ];

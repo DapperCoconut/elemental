@@ -135,6 +135,25 @@ const TORCH_R = 70;
 const BURN = { frac: 0.07, emberEvery: 900, emberRange: 380, emberDmg: 5, step: 6, stepEvery: 500, attack: 4, spreadMs: 2500, troop: 10 };
 const ANARCHY_BUFF = { per: 0.07, cap: 0.7 };
 
+// Focuses
+/** Handball: the arena's walls bank cubes too, and a cube bounces off the first bodies it hits. */
+const HANDBALL_WALLS = 5;
+const HANDBALL_BODIES = 2;
+const HANDBALL_GUNS = 0.65;
+const HANDBALL_SPEAR = 0.7;
+/** Standing Army: more troops, cheaper, on longer marks. */
+const ARMY_CAP = 12;
+const ARMY_PER_BASE = 4;
+const ARMY_COST = 0.6;
+const ARMY_MARK_MS = 8000;
+const ARMY_SHOTS = 0.65;
+const ARMY_LAUNCHER = 1.5;
+/** Junta: half the price, a shorter reign, longer bombing runs. */
+const LAW_COST = 500;
+const LAW_MS = 15000;
+const LAW_BOMBS = 6;
+const LAW_GUNS = 0.7;
+
 // ── Online ───────────────────────────────────────────────────────────────────
 const SYNC_MS = 150;
 
@@ -176,7 +195,7 @@ interface Shot {
   owner: Owner; kind: 'cube' | 'spear' | 'rocket' | 'ember';
   x: number; y: number; vx: number; vy: number;
   dmg: number; until: number; born: number;
-  power: number; walls: number;
+  power: number; walls: number; bodies: number;
   hit: Set<object>; passed: Set<number>;
   sx: number; sy: number; tx: number; ty: number; r: number;
   look: AlkForm; friendly: boolean; seed: number; spin: number;
@@ -321,6 +340,21 @@ export class AlkalineKit implements KitModule {
   private mcx(cx: number): number { return this.api.isInvasion ? cx : this.cols - 1 - cx; }
   /** Whether one side's shots and blasts hurt the other side's buildings and troops (never between co-op allies). */
   private hostile(a: Owner, b: Owner): boolean { return a !== b && !this.api.isInvasion; }
+
+  private focus(owner: Owner, name: 'handball' | 'army' | 'junta'): boolean {
+    return this.api.hasFocus(owner, `alkaline-${name}`);
+  }
+  private dictatorCost(owner: Owner): number { return this.focus(owner, 'junta') ? LAW_COST : AUTH_MAX; }
+  private modeMs(owner: Owner, mode: AlkMode): number {
+    return mode === 'anarchy' ? ANARCHY_MS : this.focus(owner, 'junta') ? LAW_MS : DICTATOR_MS;
+  }
+  private bombs(owner: Owner): number { return this.focus(owner, 'junta') ? LAW_BOMBS : 4; }
+  private markMs(owner: Owner): number { return this.focus(owner, 'army') ? ARMY_MARK_MS : MARK_MS; }
+  /** What troops, launchers and other guns are worth. */
+  private gunMult(owner: Owner): number {
+    if (this.focus(owner, 'handball')) return HANDBALL_GUNS;
+    return this.focus(owner, 'junta') && this.side(owner).mode !== 'dictator' ? LAW_GUNS : 1;
+  }
 
   isAlk(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === ALKALINE_ELEMENT_ID : this.api.npcElementId === ALKALINE_ELEMENT_ID;
@@ -530,7 +564,7 @@ export class AlkalineKit implements KitModule {
       case 'e': return s.authority >= COST.e && this.placeCell(owner, tx, ty).ok;
       case 'r': return s.authority >= COST.r && this.placeCell(owner, tx, ty).ok;
       case 'f': return s.authority >= COST.f && this.placeCell(owner, tx, ty).ok;
-      case 'q': return s.form === 'basic' ? s.authority >= AUTH_MAX : this.now >= s.anarchyReadyAt;
+      case 'q': return s.form === 'basic' ? s.authority >= this.dictatorCost(owner) : this.now >= s.anarchyReadyAt;
     }
   }
 
@@ -927,10 +961,12 @@ export class AlkalineKit implements KitModule {
           const elite = b.kind === 'battlebase';
           const st = elite ? ELITE : TROOP;
           b.nextAt = now + 800;
+          const army = this.focus(owner, 'army');
+          const cost = st.cost * (army ? ARMY_COST : 1);
           const mine = this.troops.filter((t) => !t.diedAt && t.owner === owner);
-          if (mine.length >= TROOP_CAP || mine.filter((t) => t.home === b.id).length >= st.perBase) break;
-          if (s.authority < st.cost) break;
-          s.authority -= st.cost;
+          if (mine.length >= (army ? ARMY_CAP : TROOP_CAP) || mine.filter((t) => t.home === b.id).length >= (army ? ARMY_PER_BASE : st.perBase)) break;
+          if (s.authority < cost) break;
+          s.authority -= cost;
           b.nextAt = now + st.prodMs * speed;
           this.spawnTroop(owner, b, elite);
           break;
@@ -982,7 +1018,7 @@ export class AlkalineKit implements KitModule {
             b.fireAt = now;
           }
           if (now >= b.nextAt && b.burst <= 0) {
-            b.nextAt = now + st.every * speed;
+            b.nextAt = now + st.every * speed * (this.focus(owner, 'army') ? ARMY_LAUNCHER : 1);
             if (batt) { b.burst = BATTERY.burst; b.burstAt = now; } else {
               this.fireRocket(owner, b.x, b.y - 8, tg.x, tg.y, st.dmg * graftDamageMult(b), st.r, 'acid', false);
               b.fireAt = now;
@@ -1125,7 +1161,7 @@ export class AlkalineKit implements KitModule {
     const ey = tg.y + (Math.random() - 0.5) * 10;
     this.tracers.push({ x0: x, y0: y, x1: ex, y1: ey, born: this.now, c, w: 1.4 });
     const m = this.side(owner).marks.get(tg);
-    this.hurt(owner, tg, dmg * (m && m.demon && this.now < m.until ? DEMON_MULT : 1), x, y);
+    this.hurt(owner, tg, dmg * this.gunMult(owner) * (m && m.demon && this.now < m.until ? DEMON_MULT : 1), x, y);
     if (owner === 'player' && this.net) this.side(owner).fxOut.push(`t,${Math.round(this.mx(x))},${Math.round(y)},${Math.round(this.mx(ex))},${Math.round(ey)}`);
     if (Math.random() < 0.3) this.sfx(owner, 'musket', x, 1.5 + Math.random() * 0.3, 0.16);
   }
@@ -1238,7 +1274,7 @@ export class AlkalineKit implements KitModule {
 
   private baseShot(owner: Owner, kind: Shot['kind'], x: number, y: number, vx: number, vy: number, dmg: number, life: number): Shot {
     const sh: Shot = {
-      owner, kind, x, y, vx, vy, dmg, until: this.now + life, born: this.now, power: 0, walls: 0,
+      owner, kind, x, y, vx, vy, dmg, until: this.now + life, born: this.now, power: 0, walls: 0, bodies: 0,
       hit: new Set(), passed: new Set(), sx: x, sy: y, tx: x, ty: y, r: 0,
       look: 'basic', friendly: false, seed: Math.random() * 100, spin: Math.random() * 6,
     };
@@ -1250,7 +1286,7 @@ export class AlkalineKit implements KitModule {
     const ang = Math.atan2(ty - y, tx - x);
     const d = Math.hypot(tx - x, ty - y);
     const speed = 430;
-    const sh = this.baseShot(owner, 'rocket', x, y, Math.cos(ang) * speed, Math.sin(ang) * speed, dmg, (d / speed) * 1000);
+    const sh = this.baseShot(owner, 'rocket', x, y, Math.cos(ang) * speed, Math.sin(ang) * speed, dmg * this.gunMult(owner), (d / speed) * 1000);
     sh.tx = tx; sh.ty = ty; sh.r = r; sh.look = look; sh.friendly = friendly;
     this.sfx(owner, 'mortar-launch', x, 1.3, 0.3);
     if (owner === 'player' && this.net) {
@@ -1373,9 +1409,16 @@ export class AlkalineKit implements KitModule {
           if (this.hostile(sh.owner, hitB.owner)) this.damageBuilding(hitB, sh.dmg, sh.owner);
           this.sfx(sh.owner, 'clang', sh.x, 1.1 + sh.power * 0.12, 0.35);
         }
-        if (sh.walls < CUBE.wallBounces) {
+        const bank = this.focus(sh.owner, 'handball');
+        const walls = sh.walls;
+        if (sh.walls < (bank ? HANDBALL_WALLS : CUBE.wallBounces)) {
           if (sh.x < b.left + 8 || sh.x > b.right - 8) { sh.vx = -sh.vx; sh.x = px; sh.walls++; }
           if (sh.y < b.top + 8 || sh.y > b.bottom - 8) { sh.vy = -sh.vy; sh.y = py; sh.walls++; }
+        }
+        if (bank && sh.walls > walls) {
+          sh.power = Math.min(CUBE.maxPower, sh.power + 1);
+          sh.until = Math.max(sh.until, now + 900);
+          sh.hit.clear();
         }
       } else if (hitB && wasIn && now - sh.born < 80) {
         sh.passed.add(hitB.id * 2 + (hitB.owner === 'player' ? 0 : 1));
@@ -1394,8 +1437,17 @@ export class AlkalineKit implements KitModule {
         sh.hit.add(e);
         this.hurt(sh.owner, e, dmg, sh.x, sh.y);
         this.sfx(sh.owner, sh.power >= 2 ? 'hit-heavy' : 'hit-medium', e.x, 1, 0.45);
-        if (sh.kind === 'spear') this.mark(sh.owner, e, MARK_MS, false);
-        else { sh.until = 0; this.pushFx('zap', sh.owner, sh.x, sh.y, 16 + sh.power * 4, 220, false); }
+        if (sh.kind === 'spear') this.mark(sh.owner, e, this.markMs(sh.owner), false);
+        else {
+          if (this.focus(sh.owner, 'handball') && sh.bodies < HANDBALL_BODIES) {
+            // Off the body, keeping the power it came with.
+            sh.bodies++;
+            const a = Math.atan2(sh.y - e.y, sh.x - e.x);
+            const into = sh.vx * Math.cos(a) + sh.vy * Math.sin(a);
+            if (into < 0) { sh.vx -= 2 * into * Math.cos(a); sh.vy -= 2 * into * Math.sin(a); }
+          } else sh.until = 0;
+          this.pushFx('zap', sh.owner, sh.x, sh.y, 16 + sh.power * 4, 220, false);
+        }
         break;
       }
       if (!sh.until) continue;
@@ -1475,7 +1527,7 @@ export class AlkalineKit implements KitModule {
     if (s.mode === 'dictator') {
       // Four crosshairs in a line ahead, then the bomber.
       av?.play('raise');
-      const pts = [0, 1, 2, 3].map((i) => {
+      const pts = Array.from({ length: this.bombs(owner) }, (_, i) => {
         const p = this.clamp(f.x + Math.cos(ang) * (BOMB.first + i * BOMB.gap), f.y + Math.sin(ang) * (BOMB.first + i * BOMB.gap), 10);
         return { x: p.x, y: p.y, done: false };
       });
@@ -1496,11 +1548,12 @@ export class AlkalineKit implements KitModule {
     if (av instanceof AlkalineAvatar) av.throwT = 1;
     const hx = f.x + Math.cos(ang) * 20;
     const hy = f.y + Math.sin(ang) * 20;
+    const shots = this.focus(owner, 'army') ? ARMY_SHOTS : s.form === 'acid' && this.focus(owner, 'handball') ? HANDBALL_SPEAR : 1;
     if (s.form === 'basic') {
-      this.baseShot(owner, 'cube', hx, hy, Math.cos(ang) * CUBE.speed, Math.sin(ang) * CUBE.speed, CUBE.dmg, CUBE.life);
+      this.baseShot(owner, 'cube', hx, hy, Math.cos(ang) * CUBE.speed, Math.sin(ang) * CUBE.speed, CUBE.dmg * shots, CUBE.life);
       this.sfx(owner, 'whoosh', f.x, 1.3, 0.4);
     } else {
-      this.baseShot(owner, 'spear', hx, hy, Math.cos(ang) * SPEAR.speed, Math.sin(ang) * SPEAR.speed, SPEAR.dmg, SPEAR.life);
+      this.baseShot(owner, 'spear', hx, hy, Math.cos(ang) * SPEAR.speed, Math.sin(ang) * SPEAR.speed, SPEAR.dmg * shots, SPEAR.life);
       this.sfx(owner, 'spear-throw', f.x, 1, 0.5);
     }
   }
@@ -1587,7 +1640,7 @@ export class AlkalineKit implements KitModule {
     if (s.mode) { if (this.simulates(owner)) { this.stamp(owner, 'q'); this.endMode(owner); } return; }
     if (!this.simulates(owner)) return;
     if (s.form === 'basic') {
-      if (!this.spend(owner, AUTH_MAX)) return;
+      if (!this.spend(owner, this.dictatorCost(owner))) return;
       this.startMode(owner, 'dictator');
     } else {
       s.authority = 0;
@@ -1601,7 +1654,7 @@ export class AlkalineKit implements KitModule {
     const f = this.fighter(owner);
     s.mode = mode;
     s.modeStart = this.now;
-    s.modeUntil = this.now + (mode === 'dictator' ? DICTATOR_MS : ANARCHY_MS);
+    s.modeUntil = this.now + this.modeMs(owner, mode);
     s.hammerId = 0;
     this.avatar(owner)?.play('raise');
     if (this.alive(f)) {
@@ -1735,7 +1788,7 @@ export class AlkalineKit implements KitModule {
         if (run.owner === 'player' || !this.online) this.api.scene.cameras.main.shake(90, 0.004);
       });
     }
-    this.bombRuns = this.bombRuns.filter((r) => now - r.born < BOMB.delay + 4 * BOMB.stagger + 900);
+    this.bombRuns = this.bombRuns.filter((r) => now - r.born < BOMB.delay + r.pts.length * BOMB.stagger + 900);
   }
 
   private tickLift(owner: Owner, dt: number): void {
@@ -2010,7 +2063,7 @@ export class AlkalineKit implements KitModule {
       const tx = text[bar.abilityId];
       if (!ab || !tx) return;
       bar.lbl?.setText(`${ab.displayKey}  ${tx.name}`);
-      bar.desc?.setText(tx.description);
+      bar.desc?.setText(tx.description.replace(`${AUTH_MAX} authority`, `${this.dictatorCost('player')} authority`));
     });
   }
 
@@ -2402,7 +2455,7 @@ export class AlkalineKit implements KitModule {
         drawSkullMark(ag, col, f.x, f.y - 44, m.demon, (m.until - now) / m.ms, t);
       }
       if (owner === 'npc' && !this.simulates('npc') && s.remoteMark && now < s.remoteMarkLeft && this.alive(this.api.player)) {
-        const ms = s.remoteMark === 2 ? DEMON_MARK_MS : MARK_MS;
+        const ms = s.remoteMark === 2 ? DEMON_MARK_MS : this.markMs('npc');
         drawSkullMark(ag, col, this.api.player.x, this.api.player.y - 44, s.remoteMark === 2, (s.remoteMarkLeft - now) / ms, t);
       }
       // The attack helicopter and its rope.
@@ -2538,8 +2591,8 @@ export class AlkalineKit implements KitModule {
     if (!slot || !this.isAlk('player')) return null;
     const s = this.sides.player;
     if (slot === 'q') {
-      if (s.mode) return Math.max(0, s.modeUntil - time) / (s.mode === 'dictator' ? DICTATOR_MS : ANARCHY_MS);
-      if (s.form === 'basic') return Math.min(1, s.authority / AUTH_MAX);
+      if (s.mode) return Math.max(0, s.modeUntil - time) / this.modeMs('player', s.mode);
+      if (s.form === 'basic') return Math.min(1, s.authority / this.dictatorCost('player'));
       return Phaser.Math.Clamp(1 - (s.anarchyReadyAt - time) / ANARCHY_CD_MS, 0, 1);
     }
     const c = s.cd.get(this.cdKey('player', slot));
@@ -2558,6 +2611,7 @@ export class AlkalineKit implements KitModule {
   //     target before it marks (`orderTroops`).
   //   Cube → buildings: a cube that banks off a building hits 35% harder a bounce; the bot takes
   //     the bank shot when one lines up (`npcBankShot`).
+  //   Handball focus: the arena's walls count as buildings for that (`npcWallShot`).
   //   Hammer → form: each upgrade needs the right form and the authority; the bot swaps to the
   //     form its best affordable upgrade wants (`npcUpgradePick`).
   //   Two health bars: a form low on health is swapped out while the other is healthier.
@@ -2589,6 +2643,15 @@ export class AlkalineKit implements KitModule {
       }
     }
     return null;
+  }
+
+  /** Handball: the aim that comes off the nearer long wall into the target. */
+  private npcWallShot(target: Fighter): { x: number; y: number } | null {
+    if (!this.focus('npc', 'handball')) return null;
+    const f = this.fighter('npc');
+    const b = this.api.bounds;
+    const top = b.top + 8, bot = b.bottom - 8;
+    return { x: target.x, y: f.y + target.y - 2 * top < 2 * bot - f.y - target.y ? 2 * top - target.y : 2 * bot - target.y };
   }
 
   /** Troops that would open fire if the target were marked now. Side-effect free. */
@@ -2662,7 +2725,7 @@ export class AlkalineKit implements KitModule {
     if (walls < 1 && a >= COST.f + 20) return at(this.freeCellNear(mid.x, mid.y, 0, 2), 'f', s.form);
     if (factories < 3 && a >= COST.e + 20) return at(near(1), 'e', 'basic');
     if (turrets < 2 && a >= COST.r + 30) return at(this.freeCellNear(mid.x, mid.y, 0, 3), 'r', 'acid');
-    if (bases < 2 && a >= COST.e + 60) return at(near(2), 'e', 'acid');
+    if (bases < (this.focus(owner, 'army') ? 3 : 2) && a >= COST.e + 60) return at(near(2), 'e', 'acid');
     if (fields < 1 && a >= COST.r + 60) return at(near(1), 'r', 'basic');
     if (walls < 3 && a >= COST.f + 120) return at(this.freeCellNear(mid.x, mid.y, 0, 3), 'f', s.form);
     return null;
@@ -2685,7 +2748,7 @@ export class AlkalineKit implements KitModule {
         if (b.dist < 520) { const c = cast('e'); if (c) return c; }
         if (b.hpRatio < 0.6 || b.dist < 160) { const c = cast('r', self.x, self.y); if (c) return c; }
       }
-      if (b.dist > BOMB.first - 30 && b.dist < BOMB.first + 3 * BOMB.gap + 30) return cast('click');
+      if (b.dist > BOMB.first - 30 && b.dist < BOMB.first + (this.bombs(owner) - 1) * BOMB.gap + 30) return cast('click');
       b.moveToward(tgt.x, tgt.y, BOMB.first + BOMB.gap);
       return null;
     }
@@ -2738,7 +2801,7 @@ export class AlkalineKit implements KitModule {
             return null;
           }
           // Spear → troops: fight in Acid once there is an army to point.
-          const wantForm: AlkForm = this.npcMarkWorth(owner, tgt) >= 1 ? 'acid' : 'basic';
+          const wantForm: AlkForm = this.npcMarkWorth(owner, tgt) >= (this.focus(owner, 'handball') ? 3 : 1) ? 'acid' : 'basic';
           if (wantForm !== s.form && !s.dead[wantForm]) { this.swapForm(owner); return null; }
         }
       }
@@ -2752,7 +2815,7 @@ export class AlkalineKit implements KitModule {
     if (b.dist > 560) { b.moveToward(tgt.x, tgt.y, 420); return null; }
     if (s.form === 'basic') {
       // Cube → buildings.
-      const bank = this.npcBankShot('npc', tgt);
+      const bank = this.npcBankShot('npc', tgt) ?? (b.dist > 180 ? this.npcWallShot(tgt) : null);
       if (bank) return cast('click', bank.x, bank.y);
     }
     return cast('click', b.aimX, b.aimY);

@@ -1,7 +1,7 @@
 import type { Fighter } from '../../../../../entities/Fighter';
 
 /**
- * Plumbing shared by the Hush Court's gimmicks, prince and charms. Mechanics only — every file
+ * Plumbing shared by the Hush Court's gimmicks and prince. Mechanics only — every file
  * paints its own art.
  */
 

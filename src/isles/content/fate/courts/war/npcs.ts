@@ -34,7 +34,7 @@ export const WAR_NPCS: NpcDef[] = [
         when: KING,
         lines: [
           'I\'m issuing everything back. Coats, boots, the lot. Folk are taking the shakos home to grow beans in.',
-          'Charms are still on the counter. Those were never the House\'s. Those were mine.',
+          'Potions are still on the counter. Those were never the House\'s. Those were mine.',
         ],
       },
       {
@@ -55,7 +55,7 @@ export const WAR_NPCS: NpcDef[] = [
         lines: [
           'Quartermaster. Everything the drawn are given, I give: coat, shako, pike, a number on the door.',
           'You\'re not drawn. You\'ve no Lot. That makes you a customer, which is rarer up here than a hero.',
-          'Charms on the counter. Drill kit, mostly — you can wear three, and they fight the way the court does.',
+          'Potions on the counter, item crates by the door. Drink before you go up, not after. The lads always get that wrong.',
         ],
       },
     ],
@@ -124,7 +124,7 @@ export const WAR_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_STEW },
         lines: [
-          'Hask brought tench down the line last night. Hot. With salt. First hot thing in the trench all month.',
+          'Hask brought carp stew down the line last night. Hot. With salt. First hot thing in the trench all month.',
           'We sang. Quietly. You don\'t sing loud in a trench. The House\'s wall has ears and very good lamps.',
         ],
       },
@@ -259,7 +259,7 @@ export const WAR_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_STEW },
         lines: [
-          'The busted ate tench last night, behind the wall. With salt. Some of them cried. Don\'t tell anyone.',
+          'The busted ate carp stew last night, behind the wall. With salt. Some of them cried. Don\'t tell anyone.',
         ],
       },
       {
@@ -349,18 +349,18 @@ export const WAR_NPCS: NpcDef[] = [
       {
         when: { quest: Q_STEW },
         lines: [
-          'Cast in the brown water there. Iron rod, mind — the sap\'s thick as gravy. Tench bite at dusk and dinner.',
+          'Three Carp. Cast in the brown water there. The sap\'s thick as gravy, so reel steady. They bite at dusk and dinner.',
         ],
       },
       {
         lines: [
           'Dug this sap myself. It flooded the first night. The Captain said dig another. I said I\'d fish this one.',
-          'There\'s tench in it, and barb, and a muskie the length of a pike-shaft. Nobody knows how they got in.',
+          'There\'s carp in it, and eels, and Lotfish. Every one with a number on its side, even down here. Nobody knows how they got in.',
         ],
       },
     ],
     barks: [
-      { lines: ['Bite, you beggar.', 'Mind the duckboards.', 'Tench at dusk.', 'Keep your head below the bags.'] },
+      { lines: ['Bite, you beggar.', 'Mind the duckboards.', 'Carp at dusk.', 'Keep your head below the bags.'] },
     ],
   },
 

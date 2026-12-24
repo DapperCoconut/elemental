@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { MOUTH } from './area';
-import { FISH_CARP } from './items';
 
 /**
  * The Cloak Court's five side quests.
@@ -85,27 +84,27 @@ export const CLOAK_QUESTS: QuestDef[] = [
     offer: [
       'YOU! YES, YOU. COME HERE. NOBODY WHISPERS ROUND ME, SO I HEAR EVERYTHING. I READ LIPS!',
       'RUNNER CAME AT DAWN. DROPPED A LETTER IN MY CISTERN FOR THE HALL\'S BOAT. "SEVEN FOR THE COLLECTOR."',
-      'MY CIPHER CARP ATE IT. HA! THEY EAT ALL THE POST. CATCH TWO AND THE LETTER\'S IN ONE OF THEM.',
-      'TAKE \'EM TO BROTHER COBB. HE WROTE THE CODE. HE CAN READ IT. IRON ROD, MIND!',
+      'MY CARP ATE IT. HA! THEY EAT ALL THE POST. CATCH TWO AND THE LETTER\'S IN ONE OF THEM.',
+      'TAKE \'EM TO BROTHER COBB. HE WROTE THE CODE. HE CAN READ IT.',
     ],
     accept: [
       'CAST OFF THE WEST RIM, BY THE STEPS. THE FAT ONES LIE DEEP.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_CARP, count: 2 },
-        hint: 'Catch 2 cipher carp in the Letter Cistern (an iron rod or better)',
+        objective: { kind: 'fish', fish: 'fish-carp', count: 2 },
+        hint: 'Catch 2 Carp in the Letter Cistern',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'cloak-cobb', item: FISH_CARP, count: 2,
+          kind: 'deliver', npc: 'cloak-cobb', item: 'fish-carp', count: 2,
           lines: [
             'Carp. Thessaly sent you. …Ah. There. Sodden, but the wax held. My own cipher. I\'d know it in the dark.',
             'Seven names. Seven households to be passed over at the new moon. I can warn them all before the bell.',
             'And — oh. The Hall\'s inkwarden is coming down the lane. She fishes the cistern for the post. She knows.',
           ],
         },
-        hint: 'Bring 2 cipher carp to Brother Cobb on the cistern lane',
+        hint: 'Bring 2 Carp to Brother Cobb on the cistern lane',
       },
       {
         objective: {
@@ -135,9 +134,9 @@ export const CLOAK_QUESTS: QuestDef[] = [
     ],
     complete: [
       'COBB SAYS ALL SEVEN GOT TOLD! SEVEN! HA! MY CARP! MY BEAUTIFUL GREEDY CARP!',
-      'TAKE THIS. AND TAKE A CARP. NO — THE BIG ONE. GO ON. I\'LL CATCH ANOTHER. I ALWAYS DO.',
+      'TAKE THIS. AND TAKE THIS BOTTLE. CLOCK POTION! CAME UP INSIDE A CARP, STILL CORKED! THEY EAT EVERYTHING!',
     ],
-    reward: { orbs: 9, coins: 70, item: FISH_CARP, itemCount: 1 },
+    reward: { orbs: 9, coins: 70, potions: ['clock:b'] },
   },
 
   // ── 3. Faces for the Faceless — collect + defeat ─────────────────────

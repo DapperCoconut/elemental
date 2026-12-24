@@ -67,7 +67,7 @@ export const STILTHAVEN_NPCS: NpcDef[] = [
         lines: [
           'Off the pier, mind the gap in the boards — the mire has no bottom. Welcome to Stilthaven. On legs.',
           'You came in on a Draught Night. New moon. You will see the whole town queue tonight. Everybody does.',
-          'Boats and hulls are me. Tackle is Saul, east on the walk. Bread is Hetty, in the house with the tooth.',
+          'Boats and hulls are me. Rods and potions are Saul, east on the walk. Bread is Hetty, in the house with the tooth.',
         ],
       },
     ],
@@ -106,9 +106,9 @@ export const STILTHAVEN_NPCS: NpcDef[] = [
       },
       {
         lines: [
-          'The Coil & Candle! Rope, wicks, tallow, items. Everything a house on legs needs to keep standing.',
-          'Charms with a bit of the mire in them — a milker\'s glove, a pair of mire boots, an asp that sleeps on you.',
-          'Equip three — TAB, then pick. And keep your voice down near the brass ears. They are always open.',
+          'The Coil & Candle! Rope, wicks, tallow, potions. Everything a house on legs needs to keep standing.',
+          'Damage, Heal, Speed and Clock Potions on the shelf. Item crates under it, nailed shut. Rods by the door.',
+          'Drink one before a fight — TAB, then pick. And keep your voice down near the brass ears. They are always open.',
         ],
       },
     ],
@@ -118,51 +118,52 @@ export const STILTHAVEN_NPCS: NpcDef[] = [
     ],
   },
 
-  // ── Tackle shop ───────────────────────────────────────────────────
+  // ── The angler ───────────────────────────────────────────────────
   {
-    id: 'stilthaven-tackle', name: 'Saul Mudgett', title: 'The Bitten Hook', at: AT.tackle,
-    role: { kind: 'tackle', id: 'stilthaven-tackle' },
+    id: 'stilthaven-tackle', name: 'Saul Mudgett', title: 'Angler, the Bitten Hook', at: AT.tackle,
+    role: { kind: 'angler', id: 'stilthaven-angler' },
     look: { body: 0x9a826a, accent: 0x2e4a3a, hat: 'bandana', traits: ['rod', 'bandage', 'eyepatch'], size: 1.1, eye: 0xe8d890 },
     talks: [
       {
         when: NYXA,
         lines: [
-          'Took the hydra sturgeon out past the lighthouse at dawn. Five gill-slits a side. Let her go again.',
-          'And I fished the venom fen all night with no milker watching my creel. Every catch was mine. Mine.',
+          'Took a wraith roach out past the lighthouse at dawn. Looked straight at it and it was gone. Let it go, then.',
+          'And I fished the venom fen all night with no milker watching my creel. Every viper eel was mine. Mine.',
         ],
       },
       {
         when: { prince: 'venin' },
         lines: [
-          'Venin\'s down! The fen up at the Fang Court is fishable now he is not milking it. Adder minnows. Catfish.',
-          'Mind — only the antivenin rod will take that water. Anything else rots through on the first cast.',
+          'Venin\'s down! The fen up at the Fang Court is quiet water now he is not milking it. Viper eels, thick as rope.',
+          'Bring me four and I will brew you a Vile Potion. My antivenin rod brings them in best, if you have one.',
         ],
       },
       {
         when: { prince: 'dusk' },
         lines: [
-          'The Umbral mere has fish in it that are only shadows. Pike. Perch. You reel in a shape and it is cold.',
-          'Blackwater, they call it. Antivenin rod again. The glass sleeve keeps the dark out of the line.',
+          'The Umbral mere has wraith roach in it, if you wait. You reel in a shape, and it is cold, and it is hardly there.',
+          'Blackwater, they call it. One roach and six viper eels, and I will make you an antivenin rod.',
         ],
       },
       {
         lines: [
           'The Bitten Hook. Yes, I was bitten. On the hook hand. By a viper eel. I named the shop after it so I remember.',
-          'Driftwood for the sea, iron for the deep fish. And for the fen and the black meres — the antivenin.',
-          'Glass-sleeved, gut-lined, cork grip soaked in the Draught itself. Venom slides off it. Dear. Worth it.',
+          'I sell rods, I buy fish, I brew fish. Four viper eels make a Vile Potion: a quest asks more, and pays more.',
+          'Perch make Heal, minnows Speed, eels Clock, pike Damage. Every water on Fangmire has those, and the viper eel.',
+          'Viper eel and herring make a Sea Potion. Pour it in the Hub\'s pool and the pool fishes like the mire.',
+          'And the antivenin rod. Glass-sleeved. Venom slides off it. Six viper eels and a wraith roach. Dear. Worth it.',
         ],
       },
     ],
     barks: [
-      { when: NYXA, lines: ['Every catch is mine!', 'Five gill-slits. Let her go.'] },
-      { lines: ['Hold herring by the gills.', 'Eels off the Gaff, after dark.', 'Antivenin! Glass-sleeved! Dear!'] },
+      { when: NYXA, lines: ['Every catch is mine!', 'Vile Potions! No milker\'s cut!'] },
+      { lines: ['Hold herring by the gills.', 'Viper eels off the Gaff, after dark.', 'You catch it, I brew it.'] },
     ],
   },
 
   // ── The Honeyed Fang (bakery) ─────────────────────────────────────
   {
     id: 'stilthaven-baker', name: 'Hetty Combe', title: 'The Honeyed Fang', at: AT.baker,
-    role: { kind: 'bakery', id: 'stilthaven-bakery' },
     look: { body: 0xd0a888, accent: 0xe8a828, hat: 'chef', traits: ['apron', 'scarf'], size: 1.15, eye: 0xf0d070 },
     talks: [
       {
@@ -170,14 +171,14 @@ export const STILTHAVEN_NPCS: NpcDef[] = [
         lines: [
           'Every jar. I gave Tansy every jar of fang-honey I had, and the bees made more while she brewed. Good girls.',
           'My grandmother hid that hive in the fang when the Matriarch smoked out the rest. Now I know why she did.',
-          'Bake? Of course I will bake. Bring me fish. I am going to bake until there is no flour left on this isle.',
+          'Bake? Of course I will bake. Buns for the whole queue. I am going to bake until there is no flour left on this isle.',
         ],
       },
       {
         when: NYXA,
         lines: [
           'I put honey in a bun this morning and nothing else in it. Just honey. It felt very strange. Light.',
-          'Bring me fish and I will bake you something. With the oven door open. With the shutters up.',
+          'I bake with the oven door open now. With the shutters up. Anybody can look in. Anybody does.',
         ],
       },
       {
@@ -185,20 +186,20 @@ export const STILTHAVEN_NPCS: NpcDef[] = [
         lines: [
           'Ottilie is pink to the second knuckle. A drop a moon does not cure. It keeps the cold back. For now.',
           'And Quill wanders about asking people his own name. I sold him a bun. I did not tell him his name.',
-          'Bring me fish when you like. Mullet, herring, eel — whatever the mire coughs up. I will bake it.',
+          'Saul says he never tasted that honey in his kettle. He says it very loudly, near the ear-boxes. Good man.',
         ],
       },
       {
         lines: [
           'The Honeyed Fang! Built round the tooth, yes. Wild bees in the tooth. They make the only honey on Fangmire.',
-          'You bring the fish, I bake the pie, you eat it before a fight. One fight, mind. An item waits for a win. A pie does not.',
+          'My buns are for the queue, love. It is a long wait. If you want something for a fight, Saul brews it, east on the walk.',
           'The fang-honey takes the bitter out of anything. Even almonds. — Do not repeat that. Just a figure of speech.',
         ],
       },
     ],
     barks: [
       { when: NYXA, lines: ['Just honey! Only honey!', 'Shutters up, oven open!'] },
-      { lines: ['Buns! Fang-honey buns!', 'Mind the bees, they mind you.', 'Stargazy pie, heads up!'] },
+      { lines: ['Buns! Fang-honey buns!', 'Mind the bees, they mind you.', 'Buns for the queue!'] },
     ],
   },
 
@@ -344,7 +345,7 @@ export const STILTHAVEN_NPCS: NpcDef[] = [
       {
         when: { questDone: 'stilthaven-grey-day-buns' },
         lines: [
-          'Pink to the second knuckle. Hetty\'s buns. Do not tell anybody what is in them; I do not know what is in them.',
+          'Pink to the second knuckle. Hetty\'s honey. Do not tell anybody what is in it; I do not know what is in it.',
           'Wren cried when she saw my hand. Then she was very cross that she had cried. She is a Pell.',
         ],
       },

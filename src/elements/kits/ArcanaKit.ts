@@ -59,6 +59,16 @@ const MANA_WISP_MS = 1500;
 /** Bot re-picks its school at most this often. */
 const BOT_SWAP_MS = 1400;
 
+// Focuses
+/** Best Friend: the familiar's own numbers are in `ArcanaFamiliar`. */
+const FRIEND_FAM_DMG = 1.4;
+const FRIEND_CRUX = 0.7;
+/** Polymath: a swap charges the next Crux, at most this often. */
+const POLY_EVERY_MS = 2000;
+const POLY_CHARGED = 2;
+const POLY_PLAIN = 0.7;
+const POLY_REFUND_MS = 1000;
+
 interface Side {
   sel: number;
   /** The Side-Spell's own pick (-1 until chosen). */
@@ -70,10 +80,13 @@ interface Side {
   botSwapAt: number;
   rDownAt: number;
   rHeld: boolean;
+  /** Polymath: the next Crux is charged, and when another swap may charge one. */
+  charged: boolean;
+  chargeAt: number;
 }
 
 const makeSide = (): Side => ({
-  sel: 0, side: -1, meditating: false, cruxReadyAt: 0, speedUntil: 0, nextManaAt: 0, botSwapAt: 0, rDownAt: 0, rHeld: false,
+  sel: 0, side: -1, meditating: false, cruxReadyAt: 0, speedUntil: 0, nextManaAt: 0, botSwapAt: 0, rDownAt: 0, rHeld: false, charged: false, chargeAt: 0,
 });
 
 interface ManaOrb { owner: Owner; x: number; y: number; vx: number; vy: number; born: number; seed: number }
@@ -174,7 +187,14 @@ export class ArcanaKit implements KitModule, ArcanaHost {
     this.api = api;
     this.pcol = (base) => api.color('player', base);
     this.ncol = (base) => api.color('npc', base);
-    this.familiars = new ArcanaFamiliars(this);
+    // The familiar's blows go through its own host, so Best Friend can weigh them apart from the caster's.
+    const power = (owner: Owner): number => this.focus(owner, 'friend') ? FRIEND_FAM_DMG : 1;
+    const famHost: Partial<ArcanaHost> = {
+      hurt: (o, t, dmg, x, y, dot) => this.hurt(o, t, dmg * power(o), x, y, dot),
+      aoe: (o, x, y, r, dmg, opts) => this.aoe(o, x, y, r, dmg * power(o), opts),
+      shoot: (o, tex, x, y, ang, speed, dmg, scale) => this.shoot(o, tex, x, y, ang, speed, dmg * power(o), scale),
+    };
+    this.familiars = new ArcanaFamiliars(Object.assign(Object.create(this) as ArcanaHost, famHost));
     this.realms = new ArcanaRealms(this);
     this.spells = new ArcanaSpells(this);
   }
@@ -193,6 +213,26 @@ export class ArcanaKit implements KitModule, ArcanaHost {
   bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
   school(owner: Owner): School { return SCHOOLS[this.sides[owner].sel] ?? 'fire'; }
   meditating(owner: Owner): boolean { return this.sides[owner].meditating; }
+
+  private focus(owner: Owner, name: 'friend' | 'polymath' | 'wayfarer'): boolean {
+    return this.api.hasFocus(owner, `arcana-${name}`);
+  }
+
+  /** What this Crux is worth, spending a Polymath's charge. */
+  private cruxPower(owner: Owner): number {
+    if (this.focus(owner, 'friend')) return FRIEND_CRUX;
+    if (!this.focus(owner, 'polymath')) return 1;
+    const s = this.sides[owner];
+    if (!s.charged) return POLY_PLAIN;
+    s.charged = false;
+    if (this.simulates(owner)) {
+      const f = this.fighter(owner);
+      f.reduceCooldown(ARCANA_ID.spellbook, POLY_REFUND_MS);
+      f.reduceCooldown(ARCANA_ID.side, POLY_REFUND_MS);
+    }
+    this.fx[owner].air.flash(this.fighter(owner).x, this.fighter(owner).y, 30);
+    return POLY_CHARGED;
+  }
 
   isArcana(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === ARCANA_ELEMENT_ID : this.api.npcElementId === ARCANA_ELEMENT_ID;
@@ -341,6 +381,10 @@ export class ArcanaKit implements KitModule, ArcanaHost {
     const s = this.sides[owner];
     if (i < 0 || i >= SCHOOLS.length || s.sel === i) return;
     s.sel = i;
+    if (this.focus(owner, 'polymath') && this.now >= s.chargeAt) {
+      s.charged = true;
+      s.chargeAt = this.now + POLY_EVERY_MS;
+    }
     const av = this.avatar(owner);
     if (av instanceof ArcanaAvatar) { av.school = SCHOOLS[i]; av.flare = 1; }
     this.sfx(owner, 'ui-toggle-on', this.fighter(owner).x, 1.3, 0.3);
@@ -372,18 +416,19 @@ export class ArcanaKit implements KitModule, ArcanaHost {
     const ang = Math.atan2(ty - f.y, tx - f.x);
     const sx = f.x + Math.cos(ang) * 30, sy = f.y + Math.sin(ang) * 30;
     const fx = this.fx[owner];
+    const k = this.cruxPower(owner);
     const av = this.avatar(owner);
     if (av instanceof ArcanaAvatar) av.flare = 1;
     switch (sc) {
       case 'fire':
-        this.shoot(owner, 'proj-fire', sx, sy, ang, CRUX_FIRE_SPEED, CRUX_FIRE_DMG);
+        this.shoot(owner, 'proj-fire', sx, sy, ang, CRUX_FIRE_SPEED, CRUX_FIRE_DMG * k, k > 1 ? 1.35 : 1);
         fx.fire.muzzleFlash(sx, sy, ang, 0.8);
         this.sfx(owner, 'fireball', f.x, 1.1, 0.45);
         av?.play('punch', ang);
         break;
       case 'water': {
-        const p = this.shoot(owner, 'proj-water', sx, sy, ang, CRUX_WATER_SPEED, CRUX_WATER_DMG);
-        p?.setScale(0.85);
+        const p = this.shoot(owner, 'proj-water', sx, sy, ang, CRUX_WATER_SPEED, CRUX_WATER_DMG * k);
+        p?.setScale(k > 1 ? 1.2 : 0.85);
         fx.water.muzzleSpray(sx, sy, ang, 0.7);
         this.sfx(owner, 'water-jet', f.x, 1.3, 0.35);
         av?.play('punch', ang);
@@ -392,7 +437,7 @@ export class ArcanaKit implements KitModule, ArcanaHost {
       case 'life':
         for (const off of [-CRUX_LIFE_SPREAD, 0, CRUX_LIFE_SPREAD]) {
           const a = ang + off;
-          this.shoot(owner, 'proj-life', f.x + Math.cos(a) * 30, f.y + Math.sin(a) * 30, a, CRUX_LIFE_SPEED, CRUX_LIFE_DMG);
+          this.shoot(owner, 'proj-life', f.x + Math.cos(a) * 30, f.y + Math.sin(a) * 30, a, CRUX_LIFE_SPEED, CRUX_LIFE_DMG * k, k > 1 ? 1.35 : 1);
           fx.life.petalMuzzle(f.x + Math.cos(a) * 30, f.y + Math.sin(a) * 30, a, 0.7);
         }
         this.sfx(owner, 'petal-burst', f.x, 1.1, 0.4);
@@ -404,16 +449,16 @@ export class ArcanaKit implements KitModule, ArcanaHost {
         if (owner === 'player' || this.simulates(owner)) this.place(f, lx, ly);
         const ex = f.x + Math.cos(ang) * CRUX_AIR_REACH, ey = f.y + Math.sin(ang) * CRUX_AIR_REACH;
         for (const t of this.targetsOf(owner)) {
-          if (this.segDist(t.x, t.y, f.x, f.y, ex, ey) <= CRUX_AIR_HALF_W + this.bodyR(t)) this.hurt(owner, t, CRUX_AIR_DMG, f.x, f.y);
+          if (this.segDist(t.x, t.y, f.x, f.y, ex, ey) <= CRUX_AIR_HALF_W + this.bodyR(t)) this.hurt(owner, t, CRUX_AIR_DMG * k, f.x, f.y);
         }
-        this.familiars.lineHit(this.other(owner), f.x, f.y, ex, ey, CRUX_AIR_HALF_W, CRUX_AIR_DMG);
+        this.familiars.lineHit(this.other(owner), f.x, f.y, ex, ey, CRUX_AIR_HALF_W, CRUX_AIR_DMG * k);
         pierceBurst(fx.air, (c) => c, f.x, f.y, ang, CRUX_AIR_REACH, 0.2, false);
         this.sfx(owner, 'stab', f.x, 1.2, 0.45);
         av?.play('punch', ang, 220);
         break;
       }
       case 'earth':
-        this.spells.cruxBash(owner, ang, CRUX_EARTH_DASH, CRUX_EARTH_DMG);
+        this.spells.cruxBash(owner, ang, CRUX_EARTH_DASH, CRUX_EARTH_DMG * k);
         av?.play('dash', ang);
         break;
     }
@@ -459,6 +504,10 @@ export class ArcanaKit implements KitModule, ArcanaHost {
     if (!this.alive(f)) return;
     const sc = this.school(owner);
     this.realms.start(owner, sc);
+    if (this.focus(owner, 'wayfarer') && this.simulates(owner)) {
+      f.resetCooldown(ARCANA_ID.spellbook);
+      f.resetCooldown(ARCANA_ID.side);
+    }
     this.familiars.onRealm(owner, sc);
     this.avatar(owner)?.play('raise');
     this.sfx(owner, 'teleport', f.x, 0.8, 0.6);
@@ -606,6 +655,12 @@ export class ArcanaKit implements KitModule, ArcanaHost {
     for (const m of this.mana) {
       const k = Math.min(1, (now - m.born) / 300) * Math.min(1, (MANA_LIFE_MS - (now - m.born)) / 600);
       drawManaOrb(g, this.col(m.owner), m.x, m.y, this.t, m.seed, k);
+    }
+    // Polymath: a charged Crux circles its caster.
+    for (const o of BOTH) {
+      const f = this.fighter(o);
+      if (!this.sides[o].charged || !this.isArcana(o) || !this.alive(f) || f.forceInvisible) continue;
+      drawManaOrb(g, this.col(o), f.x + Math.cos(this.t * 5) * 34, f.y + Math.sin(this.t * 5) * 34, this.t, 0, 1);
     }
   }
 
@@ -870,7 +925,11 @@ export class ArcanaKit implements KitModule, ArcanaHost {
 
     // School to fit the fight.
     if (this.now >= s.botSwapAt) {
-      const want = this.botSchool('npc', t, b.dist);
+      let want = this.botSchool('npc', t, b.dist);
+      // Polymath: trade between Fire and Water at range for the charge.
+      if (want === s.sel && b.dist >= 110 && this.now >= s.chargeAt && this.focus('npc', 'polymath') && !this.realms.realmOf('npc')) {
+        want = SCHOOLS.indexOf(this.school('npc') === 'fire' ? 'water' : 'fire');
+      }
       if (want !== s.sel) { this.setSchool('npc', want); s.botSwapAt = this.now + BOT_SWAP_MS; }
     }
     if (s.side < 0) this.setSideSpell('npc', Math.floor(Math.random() * 5));

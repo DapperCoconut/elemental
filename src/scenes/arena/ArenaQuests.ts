@@ -9,8 +9,10 @@ import type { ArenaScene } from '../ArenaScene';
 export function noteFoeBeaten(arena: ArenaScene): void {
   if (arena.isInvasion || (arena.isOnline && !arena.isles)) return;
   const ids = arena.mutationsLive ? [...arena.mutations] : [];
+  const anomaly = arena.anomalyKit?.active;
+  if (anomaly) note({ on: 'anomaly', kind: anomaly });
   note({
-    on: 'win', as: arena.elementId, vs: arena.npcElement.id, difficulty: arena.npcDifficulty.level,
+    on: 'win', as: arena.elementId, vs: arena.anomalyKit?.homeElement ?? arena.npcElement.id, difficulty: arena.npcDifficulty.level,
     mutation: mutationLevel(ids), capstone: mutationCapstones(ids).length > 0,
     hp: Math.max(0, arena.player.hp) / Math.max(1, arena.player.maxHp), seconds: arena.fightMs / 1000,
     bounty: arena.encounter?.bounty?.id,

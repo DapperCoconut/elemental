@@ -17,7 +17,7 @@ import { cleanCard, cleanPos, FromHost, GemState, HubCard, HubDirect, HubPos, To
  * and all, and are moved across when there is somebody to join. Cheat profiles meet only each other.
  */
 
-const HUB_VERSION = 3;
+const HUB_VERSION = 4;
 const HUBS = 4;
 export const HUB_MAX = 16;
 const SEND_MS = 110;

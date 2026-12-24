@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { WEB_MAP } from './area';
-import { FISH_GOBY, FISH_SHINER } from './items';
 import { Q_BRIDGE, Q_KNOTS, Q_LOFT, Q_MAUD, Q_STRAND } from './npcs';
 
 /**
@@ -89,7 +88,7 @@ export const WEB_QUESTS: QuestDef[] = [
     offer: [
       'Maud\'s stopped spinning. The Pen-Warden says she\'s spent, and spent spiders go to the brood pens.',
       'As FOOD. For the little ones. She\'s older than my gran! She was spinning before the Loft was built!',
-      'She\'s only hungry. Spinner-shiners are her favourite — the flashy little fish in the silk pool.',
+      'She\'s only hungry. Minnows are her favourite — the flashy little fish in the silk pool.',
       'Catch her two? If she eats well she\'ll spin. I know she will.',
     ],
     accept: [
@@ -97,19 +96,19 @@ export const WEB_QUESTS: QuestDef[] = [
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_SHINER, count: 2 },
-        hint: 'Catch 2 spinner-shiners in the silk pool',
+        objective: { kind: 'fish', fish: 'fish-minnow', count: 2 },
+        hint: 'Catch 2 Minnows in the Silk Pool',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'web-lisle', item: FISH_SHINER, count: 2,
+          kind: 'deliver', npc: 'web-lisle', item: 'fish-minnow', count: 2,
           lines: [
             'Two! Maud — MAUD — look! …She\'s eating. She\'s eating both. She never eats both.',
             'She\'s going up the web — she\'s spinning — it\'s GOLD. Look at it. Gold thread. Nobody\'s spun gold in years.',
             'Oh no. That\'s the Pen-Warden\'s goad clacking on the bridge. He\'s seen the light off it.',
           ],
         },
-        hint: 'Bring the 2 spinner-shiners to Lisle at the end pen',
+        hint: 'Bring 2 Minnows to Lisle at the end pen',
       },
       {
         objective: {
@@ -139,9 +138,9 @@ export const WEB_QUESTS: QuestDef[] = [
     ],
     complete: [
       'He wrote her down. WORKING. In the pen book. She\'s safe as long as she spins, and she\'s spinning like mad.',
-      'She spun this for you — look, a gossamer goby wrapped in gold. Maud says thank you. I say thank you too.',
+      'She spun this for you — look, a Damage Potion, all wrapped in gold. He dropped it. Maud says thank you. I say thank you too.',
     ],
-    reward: { orbs: 10, coins: 60, item: FISH_GOBY, itemCount: 1 },
+    reward: { orbs: 10, coins: 60, potions: ['damage:b'] },
   },
 
   // ── 3. Cut the Strand — visit + collect + duel ───────────────────────

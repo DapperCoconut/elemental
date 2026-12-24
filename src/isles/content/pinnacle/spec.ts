@@ -50,7 +50,7 @@ export const SEAT_COUNT = 60;
 export const seatId = (element: string): string => `seat-${element}`;
 /** A bench's intro cinematic id. */
 export const benchIntroId = (benchId: string): string => `cine-${benchId}`;
-/** A bench's relic charm id. */
+/** The id of a bench's chest (it holds a Legend crate; the name is what older saves know it by). */
 export const relicId = (benchId: string): string => `relic-${benchId}`;
 export const benchOf = (id: string): BenchSpec | undefined => BENCHES.find((b) => b.id === id);
 /** The area below / above a bench on the stair. */

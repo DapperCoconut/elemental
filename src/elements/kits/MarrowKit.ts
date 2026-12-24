@@ -208,6 +208,20 @@ const NPC_BRAIN_CELL_HP = 40;
 const FEVER_PEAK = 75;
 const FEVER_REARM = 60;
 
+// Focuses
+/** Vaccine: a thicker coat, and a fresh antibody is an order to bite. */
+const VACCINE_COAT = 14;
+const VACCINE_BITE_GAP_MS = 1000;
+/** Burnout: a neutrophil spends itself on its third strike, and the web it leaves is worse. */
+const BURNOUT_STRIKES = 3;
+const BURNOUT_NET_MS = 9000;
+const BURNOUT_NET_DPS = 8;
+const BURNOUT_MACRO_HP = 50;
+/** Anaphylaxis: more mast cells, and their blasts coat whoever they catch. */
+const ANAPHYLAXIS_MASTS = 7;
+const ANAPHYLAXIS_LATCH = 2;
+const ANAPHYLAXIS_ANTI_DAMAGE = 6;
+
 // ── World objects ────────────────────────────────────────────────────────────
 
 /** Mastery — one brick of the Cellular Defense wall. Not a summon: it takes no socket. */
@@ -307,6 +321,8 @@ interface Summon {
   /** F+ — when this killer T next lunges, and how far through the lunge animation it is. */
   nextDashAt: number;
   dash: number;
+  /** Burnout: hits landed so far. */
+  strikes?: number;
 }
 
 interface Mast {
@@ -372,6 +388,8 @@ interface Side {
   autoUntil: number;
   /** Mastery stat: the bar is above the 75 line and has not yet fallen back under 60. */
   feverPeaked: boolean;
+  /** Vaccine: the next time an antibody may order a bite. */
+  orderReadyAt: number;
   /** Mastery — Cellular Defense: the wall has been raised this match, and how big it was. */
   wallRaised: boolean;
   wallTotal: number;
@@ -397,7 +415,7 @@ function makeSide(owner: Owner): Side {
     owner, aimX: 0, aimY: 0,
     inflammation: 0, lastRaw: -1, hitAccum: 0, regenAccum: 0, tcellArmed: false,
     bcellReadyAt: 0, killerWindowUntil: 0, killerTarget: null, autoUntil: 0,
-    feverPeaked: false, wallRaised: false, wallTotal: 0, wallRegenAccum: 0,
+    feverPeaked: false, orderReadyAt: 0, wallRaised: false, wallTotal: 0, wallRegenAccum: 0,
     brain: null, brainUntil: 0, brainReadyAt: 0, brainInvincible: false,
     rootX: 0, rootY: 0, steerX: 0, steerY: 0, bloom: 0,
   };
@@ -413,6 +431,8 @@ const KIND_NAME: Record<SummonKind, string> = {
 // ── Arena API ────────────────────────────────────────────────────────────────
 
 export interface MarrowArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -555,6 +575,30 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
 
   private avatar(owner: Owner): MarrowAvatar | null {
     return owner === 'player' ? this.playerAvatar : this.npcAvatar;
+  }
+
+  private focus(owner: Owner, name: 'vaccine' | 'burnout' | 'anaphylaxis'): boolean {
+    return this.isMarrow(owner) && this.api.hasFocus(owner, `marrow-${name}`);
+  }
+  private coatMax(owner: Owner): number { return this.focus(owner, 'vaccine') ? VACCINE_COAT : ANTI_PER_VICTIM; }
+  private antiDamage(owner: Owner): number { return this.focus(owner, 'anaphylaxis') ? ANAPHYLAXIS_ANTI_DAMAGE : ANTI_DAMAGE; }
+  private mastsPerCast(owner: Owner): number { return this.focus(owner, 'anaphylaxis') ? ANAPHYLAXIS_MASTS : MAST_COUNT; }
+  private netDps(owner: Owner): number { return this.focus(owner, 'burnout') ? BURNOUT_NET_DPS : NET_DPS; }
+
+  /** Vaccine: the nearest cell with its teeth in reach of them bites now instead of when it is ready. */
+  private orderBite(owner: Owner, victim: Fighter): void {
+    const s = this.side(owner);
+    if (this.now < s.orderReadyAt) return;
+    let best: Summon | null = null;
+    let bestD = Infinity;
+    for (const c of this.summons) {
+      if (c.owner !== owner || c.kind === 'tcell' || s.brain === c) continue;
+      const d = Phaser.Math.Distance.Between(c.x, c.y, victim.x, victim.y);
+      if (d <= this.cellReach(c) + 8 * victim.sizeMult && d < bestD) { best = c; bestD = d; }
+    }
+    if (!best) return;
+    s.orderReadyAt = this.now + VACCINE_BITE_GAP_MS;
+    this.cellAttack(best, victim);
   }
 
   private targetsOf(owner: Owner): Fighter[] {
@@ -815,7 +859,7 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
       owner,
       getX: () => shot.x,
       getY: () => shot.y,
-      damage: ANTI_DAMAGE,
+      damage: this.antiDamage(owner),
       steal: () => {
         const i = this.shots.indexOf(shot);
         if (i >= 0) this.shots.splice(i, 1);
@@ -1031,8 +1075,9 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
   doMastacre(owner: Owner): void {
     const f = this.fighter(owner);
     if (!this.alive(f)) { this.refund(f, 'marrow-mastacre'); return; }
-    for (let i = 0; i < MAST_COUNT; i++) {
-      const a = (i / MAST_COUNT) * Math.PI * 2 + Math.random() * 0.4;
+    const masts = this.mastsPerCast(owner);
+    for (let i = 0; i < masts; i++) {
+      const a = (i / masts) * Math.PI * 2 + Math.random() * 0.4;
       this.masts.push({
         owner,
         x: f.x + Math.cos(a) * 26,
@@ -1052,7 +1097,7 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
     // Q+ — the overflow. Five detonations are worth 100, so the response is armed exactly when
     // the bar could not have held what this cast was about to pay it.
     const s = this.side(owner);
-    if (this.up(owner, 'q') && s.inflammation + INFLAM_PER_MAST * MAST_COUNT >= AUTO_THRESHOLD) {
+    if (this.up(owner, 'q') && s.inflammation + INFLAM_PER_MAST * masts >= AUTO_THRESHOLD) {
       this.beginAutoimmunity(owner);
     }
   }
@@ -1084,7 +1129,7 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
       return false;
     }
 
-    const maxHp = kind === 'macrophage' ? MACRO_HP
+    const maxHp = kind === 'macrophage' ? (this.focus(owner, 'burnout') ? BURNOUT_MACRO_HP : MACRO_HP)
       : kind === 'neutrophil' ? NEUT_HP
         : kind === 'killer' ? KILLER_HP : TCELL_HP;
     const a = Math.random() * Math.PI * 2;
@@ -1188,9 +1233,10 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
       let landed = false;
       for (const t of this.targetsOf(s.owner)) {
         if (Phaser.Math.Distance.Between(s.x, s.y, t.x, t.y) > ANTI_R + 12 * t.sizeMult) continue;
-        t.takeDamage(ANTI_DAMAGE);
+        t.takeDamage(this.antiDamage(s.owner));
         this.api.spawnHitFlash(t.x, t.y, this.col(s.owner)(MRW.bone));
         this.attachAntibody(s.owner, t);
+        if (this.focus(s.owner, 'vaccine') && this.alive(t)) this.orderBite(s.owner, t);
         landed = true;
         break;
       }
@@ -1206,15 +1252,16 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
   /** Ten to a body. Number eleven is simply the 12 damage and nothing else. */
   private attachAntibody(owner: Owner, victim: Fighter): void {
     const on = this.stuck.filter((a) => a.victim === victim && a.owner === owner);
-    if (on.length >= ANTI_PER_VICTIM) return;
+    const cap = this.coatMax(owner);
+    if (on.length >= cap) return;
     const taken = new Set(on.map((a) => a.slot));
     let slot = 0;
-    while (taken.has(slot) && slot < ANTI_PER_VICTIM) slot++;
+    while (taken.has(slot) && slot < cap) slot++;
     this.stuck.push({ owner, victim, slot, seed: Math.random() * 999 });
     this.fx(owner).latch(victim.x, victim.y);
     Sfx.playAt('stab', victim.x, { volume: 0.4, rate: 1.7 });
-    if (on.length + 1 === ANTI_PER_VICTIM) {
-      this.api.showFloatingText(victim.x, victim.y - 40, '🦴 COATED ×10', this.hex(MRW.bone));
+    if (on.length + 1 === cap) {
+      this.api.showFloatingText(victim.x, victim.y - 40, `🦴 COATED ×${cap}`, this.hex(MRW.bone));
     }
   }
 
@@ -1429,6 +1476,9 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
     this.api.spawnHitFlash(t.x, t.y, this.col(c.owner)(MRW.neutLit));
     this.fx(c.owner).spray(t.x, t.y, MRW.neut, 7, 24);
     Sfx.playAt('stab', t.x, { volume: 0.6, rate: 1.25 });
+    if (!this.focus(c.owner, 'burnout')) return;
+    c.strikes = (c.strikes ?? 0) + 1;
+    if (c.strikes >= BURNOUT_STRIKES) this.killCell(c);
   }
 
   /**
@@ -1624,7 +1674,7 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
       owner: c.owner,
       x: Phaser.Math.Clamp(c.x, this.left, this.right),
       y: Phaser.Math.Clamp(c.y, this.top, this.bottom),
-      diesAt: this.now + NET_MS,
+      diesAt: this.now + (this.focus(c.owner, 'burnout') ? BURNOUT_NET_MS : NET_MS),
       tick: 0,
       seed: Math.random() * 999,
     });
@@ -1800,6 +1850,9 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
       if (Phaser.Math.Distance.Between(m.x, m.y, t.x, t.y) > blastR + 8 * t.sizeMult) continue;
       t.takeDamage(dmg);
       this.api.spawnHitFlash(t.x, t.y, this.col(m.owner)(MRW.mastLit));
+      if (this.focus(m.owner, 'anaphylaxis') && this.alive(t)) {
+        for (let k = 0; k < ANAPHYLAXIS_LATCH; k++) this.attachAntibody(m.owner, t);
+      }
       // Mastery stat: the blast is what put them down.
       if (t.hp <= 0) this.record(m.owner, 'mastacreKills');
     }
@@ -1839,7 +1892,7 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
         n.tick -= NET_TICK_MS;
         for (const t of this.targetsOf(n.owner)) {
           if (Phaser.Math.Distance.Between(n.x, n.y, t.x, t.y) > this.netR(n.owner) + 8 * t.sizeMult) continue;
-          t.takeDamage(NET_DPS * (NET_TICK_MS / 1000), { dot: true });
+          t.takeDamage(this.netDps(n.owner) * (NET_TICK_MS / 1000), { dot: true });
         }
       }
     }
@@ -2312,7 +2365,7 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
 
     // Antibodies riding their victims. Ten of them ring the body at fixed slots.
     for (const a of this.stuck) {
-      const ang = (a.slot / ANTI_PER_VICTIM) * Math.PI * 2 + this.vizT * 0.35;
+      const ang = (a.slot / this.coatMax(a.owner)) * Math.PI * 2 + this.vizT * 0.35;
       const r = 15 + (a.slot % 3) * 3.5;
       const bx = a.victim.x + Math.cos(ang) * r;
       const by = a.victim.y + Math.sin(ang) * r * 0.85;
@@ -2606,7 +2659,7 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
     const coat = this.antibodiesOn(p);
     this.api.setStatusIndicator('marrow-coated', coat > 0 ? {
       name: 'Antibody Coat', emoji: '🦴', color: MRW.bone,
-      description: `${coat} antibodies are stuck to you, out of a maximum of ${ANTI_PER_VICTIM}. `
+      description: `${coat} antibodies are stuck to you, out of a maximum of ${this.coatMax('npc')}. `
         + `Every immune cell bites you ${Math.round(ANTI_BITE_BONUS * coat * 100)}% harder because of `
         + `them, and each macrophage bite feeds its owner ${ANTI_HEAL_BONUS * coat} extra HP. They do `
         + 'not fade and there is no way to shake them off.',
@@ -2620,8 +2673,8 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
       description: `${marked} of your antibodies are stuck to the enemy. Every bite your cells land `
         + `on them does ${Math.round(ANTI_BITE_BONUS * marked * 100)}% more damage, and a macrophage `
         + `bite heals it and you ${MACRO_BITE_HEAL + ANTI_HEAL_BONUS * marked} instead of `
-        + `${MACRO_BITE_HEAL}. Ten of them is double damage from the whole board.`,
-      count: marked, suffix: `/${ANTI_PER_VICTIM}`, priority: 125,
+        + `${MACRO_BITE_HEAL}.`,
+      count: marked, suffix: `/${this.coatMax('player')}`, priority: 125,
     } : null);
 
     // ── The mastery ──
@@ -2686,7 +2739,7 @@ export class MarrowKit implements SummonPurgeTarget, SummonGraftTarget {
 
     this.api.setStatusIndicator('marrow-netted', this.inHostileNet(p) ? {
       name: 'Netted', emoji: '🕸️', color: MRW.net,
-      description: `A web of spiked protein from a dead neutrophil. ${NET_DPS} damage a second `
+      description: `A web of spiked protein from a dead neutrophil. ${this.netDps('npc')} damage a second `
         + `and ${Math.round((1 - NET_SLOW) * 100)}% slower for as long as you stand in it.`,
       priority: 5,
     } : null);

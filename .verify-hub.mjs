@@ -76,6 +76,17 @@ if (PART === 'market') {
 }
 if (PART === 'sell') {
   const c = await client('Tester', 'fire', 1000); await c.hub();
+  const eco = await c.ev(async () => {
+    const { CHARMS } = await import('/src/data/charms/CharmDefs.ts'), { Barter } = await import('/src/hub/HubBarter.ts'), R = await import('/src/data/ElementRoster.ts'), id = CHARMS[2].id, out = [];
+    const mark = () => out.push([HS.salesEarned(), PD.isElementUnlocked('economy'), R.allSelectableElements().some((e) => e.id === 'economy')]);
+    const sell = (p) => { CS.receiveCharm(id, { xp: 0, asc: 0 }); HS.listCharm(id, p); CS.takeCharm(id); Trade.sold(id, p, 'Bess'); mark(); };
+    mark(); sell(600); Barter.bank({ goods: [], shards: 0 }, { goods: [], shards: 900 }); mark(); Barter.bank({ goods: [{ id }], shards: 50 }, { goods: [], shards: 449 }); mark(); H.setUp(3); return out;
+  });
+  await c.settle(3); await c.shot('sell-economy');
+  await c.ev(() => { U.closePanel(); Trade.sold('shard:copper', 1, 'Bess'); }); await c.step(45); await c.shot('sell-economy-won');
+  const won = await c.ev(async () => [HS.salesEarned(), PD.isElementUnlocked('economy'), (await import('/src/data/ElementRoster.ts')).allSelectableElements().some((e) => e.id === 'economy')]);
+  check('Economy comes at 1000 shards sold, not before', JSON.stringify([eco, won]) === JSON.stringify([[[0, false, false], [600, false, false], [600, false, false], [999, false, false]], [1000, true, true]]), [eco, won]);
+  await c.ev(() => { HM.setMyPlot(null); PD.addShards(1000 - PD.getShards()); });
   const w = await c.ev(async () => {
     const W = await import('/src/hub/HubWorth.ts'), { CHARMS } = await import('/src/data/charms/CharmDefs.ts'), B = await import('/src/hub/HubBots.ts'), of = (k) => CHARMS.filter((x) => x.source.kind === k).map((x) => W.worthOf(x.id, { xp: 0, asc: 0 }));
     const span = (a) => [Math.min(...a), Math.round(a.reduce((x, y) => x + y, 0) / a.length), Math.max(...a)], ratios = []; for (let i = 0; i < 60; i++) for (const b of B.BOTS) for (const it of B.botPack(b, 1e12 + i * B.STOCK_MS)) ratios.push(it.price / W.worthOf(it.id, it));

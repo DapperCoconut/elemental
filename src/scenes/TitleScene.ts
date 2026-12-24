@@ -1,8 +1,7 @@
-import { readyCount, refreshGivers } from '../quests/Quests';
+import { hasJournal, readyCount, refreshGivers } from '../quests/Quests';
 import Phaser from 'phaser';
 import * as PlayerData from '../data/PlayerData';
 import * as Cheats from '../data/Cheats';
-import { anyAmalgamFelled } from '../data/CampaignProgress';
 import { drawCrack } from '../reality/RealityArt';
 import { REALITY_BLUE, CRACK_RED } from '../reality/RealityTypes';
 import { createCheatSave, verifyCheatSave, applyKonamiCheat } from '../data/CheatSave';
@@ -10,7 +9,7 @@ import { GAUNTLET_COST } from '../data/GauntletData';
 import {
   C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix,
   addCurrencyMenu, addIconButton, addToggle, showToast, drawIcon, drawGlow, IconName, drawMeter, fitText,
-  addPosterBackdrop, addPosterHeader, addPosterPanel, leanSpan, PosterFighter, PosterPanel, posterText, warmRoster,
+  addPosterAlert, addPosterBackdrop, addPosterHeader, addPosterPanel, leanSpan, PosterFighter, PosterPanel, posterText, warmRoster,
 } from '../ui';
 import * as Ranked from '../data/RankedData';
 import { allSelectableElements } from '../data/ElementRoster';
@@ -24,7 +23,7 @@ const LOGO_HOT = 0xff1133;
 /** One mode inside a category. `fighter` is the element that poses on its panel. */
 interface HubMode {
   label: string; blurb: string; icon: IconName; fighter: string;
-  accent: number; badge?: string; action: (() => void) | null;
+  accent: number; badge?: string; /** Somebody there is waiting for the player. */ alert?: boolean; action: (() => void) | null;
 }
 
 /** One panel of the title's mosaic. */
@@ -114,10 +113,8 @@ export class TitleScene extends Phaser.Scene {
         konamiIdx++;
         if (konamiIdx === KONAMI.length) {
           konamiIdx = 0;
-          const { campaignSlot } = applyKonamiCheat();
-          showToast(this, campaignSlot
-            ? 'ALL BASE LEGENDS CLEARED\n+9999 shards · corrupt · keys · essence (Slot 1)\nSlot 1 cheat-flagged'
-            : 'ALL BASE LEGENDS CLEARED\n+9999 shards  ·  +9999 corrupt', { accent: C.gold });
+          applyKonamiCheat();
+          showToast(this, 'ALL BASE LEGENDS CLEARED\n+9999 shards  ·  +9999 corrupt', { accent: C.gold });
         }
       } else {
         konamiIdx = key === KONAMI[0] ? 1 : 0;
@@ -134,7 +131,8 @@ export class TitleScene extends Phaser.Scene {
     const legendsOpen = PlayerData.isGauntletUnlocked();
     const rp = Ranked.getProfile();
     refreshGivers();
-    const ready = readyCount();
+    // A new player is led to the hunter, who hands over the journal.
+    const ready = readyCount(), hunter = !hasJournal('hunter');
     return [
       {
         label: 'HUB', accent: 0x2ee6c0,
@@ -176,12 +174,6 @@ export class TitleScene extends Phaser.Scene {
             action: () => this.scene.start('IslesSlotScene'),
           },
           {
-            // Kept reachable until every isle of the new campaign is charted, then retired.
-            label: 'CLASSIC', fighter: 'earth', icon: 'map', accent: C.steel,
-            blurb: 'Forty-seven Sovereigns, world by world.',
-            action: () => this.scene.start('CampaignSlotSelectScene'),
-          },
-          {
             label: 'LEGENDS', fighter: 'astra', icon: legendsOpen ? 'trophy' : 'lock',
             accent: C.gold,
             blurb: legendsOpen
@@ -191,7 +183,8 @@ export class TitleScene extends Phaser.Scene {
           },
           {
             label: 'QUESTS', fighter: 'hunt', icon: 'scroll', accent: 0xe0a060,
-            blurb: 'Five quest givers, named targets, new elements to earn.',
+            blurb: hunter ? 'The hunter has something for you.' : 'Seven quest givers, named targets, new elements to earn.',
+            alert: hunter,
             badge: ready ? `${ready} DONE` : undefined,
             action: () => this.scene.start('QuestScene'),
           },
@@ -250,12 +243,14 @@ export class TitleScene extends Phaser.Scene {
     const GAP = 5, top = 92, mid = 300, floor = 500;
     const panel = (cat: HubCategory, x0: number, x1: number, y0: number, y1: number, size: number, from: 'left' | 'right' | 'bottom', delay: number, textX: number, fighters: PosterFighter[]): void => {
       const box = leanSpan(x0 + GAP / 2, x1 - GAP / 2, y0 + GAP / 2, y1 - GAP / 2);
-      this.mosaic.push(addPosterPanel(this, {
+      const made = addPosterPanel(this, {
         ...box, color: cat.accent, label: cat.label, sub: cat.blurb, size, fighters, from, delay,
         // Outer panels run off the screen, so their lettering is placed from the screen's edge, not the panel's.
         textAt: { x: textX - box.x, y: box.h / 2 - size * 0.62 - 26, ox: 0 },
         onClick: () => (cat.enter ? cat.enter() : this.openCategory(cat)),
-      }));
+      });
+      if (cat.modes.some((m) => m.alert)) made.add([addPosterAlert(this, 908 - box.x, y0 + 40 - box.y)]);
+      this.mosaic.push(made);
     };
     panel(battle, -120, 452, top, floor, 66, 'left', 0, 26, [
       { id: a, scale: 4.4, dx: -30, dy: -52, look: 'right' }, { id: b, scale: 3.5, dx: 176, dy: 2, look: 'left' },
@@ -283,12 +278,14 @@ export class TitleScene extends Phaser.Scene {
       const x0 = i === 0 ? -over : w * i, x1 = i === n - 1 ? width + over : w * (i + 1);
       const box = leanSpan(x0 + 3, x1 - 3, 72, height + 6), size = n > 3 ? 27 : 38, ty = box.h / 2 - 84;
       const left = (i === 0 ? 0 : x0) + (height / 2 - (box.y + ty)) * 0.17 + (i === 0 ? 62 : 20);
-      out.push(addPosterPanel(this, {
+      const made = addPosterPanel(this, {
         ...box, color: mode.accent, label: mode.label, sub: mode.blurb, size, depth: depth + 1, muted: !mode.action, badge: mode.badge,
         textAt: { x: left - box.x, y: ty, ox: 0 }, textW: w - 74,
         fighters: [{ id: mode.fighter, scale: n > 3 ? 3.4 : 4.6, dx: i === 0 ? 24 : i === n - 1 ? -24 : 0, dy: -46 }],
         from: i % 2 ? 'bottom' : 'top', delay: i * 60, onClick: () => mode.action?.(),
-      }));
+      });
+      if (mode.alert) made.add([addPosterAlert(this, left - box.x + 208, ty, 21)]);
+      out.push(made);
     });
   }
 
@@ -325,8 +322,8 @@ export class TitleScene extends Phaser.Scene {
 
   /**
    * Bottom-left: a fissure that appears once the Disgraced King is down, widens
-   * as Dream and Justice come home, and opens outright when the campaign is
-   * finished. What waits behind it lives in `src/reality/`. After the fight is
+   * as Dream and Justice come home, and opens outright when the Obsidian King
+   * falls (which is also what gives Astra; Splice counts too, since he used to give that). What waits behind it lives in `src/reality/`. After the fight is
    * won it stays — small, and the wrong color — and clicking it fights again.
    */
   private buildRealityCrack(height: number): void {
@@ -335,7 +332,7 @@ export class TitleScene extends Phaser.Scene {
     const ax = 26;
     const ay = height - 30;
     const defeated = PlayerData.isRealityDefeated();
-    const open = !defeated && anyAmalgamFelled();
+    const open = !defeated && (PlayerData.isElementUnlocked('astra') || PlayerData.isElementUnlocked('quantum'));
     const divines = (PlayerData.isElementUnlocked('dream') ? 1 : 0)
       + (PlayerData.isElementUnlocked('justice') ? 1 : 0);
     const size = defeated ? 20 : open ? 92 : 26 + divines * 16;
@@ -359,11 +356,7 @@ export class TitleScene extends Phaser.Scene {
       this.input.enabled = false;
       this.cameras.main.fadeOut(900, 255, 255, 255);
       this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
-        this.scene.start('CampaignElementSelectScene', {
-          reality: { kind: PlayerData.isRealityFountainLit() ? 'boss' : 'trials' },
-          worldId: 'fire', nodeId: 'reality', isChallenge: false, kind: 'fight',
-          slotIdx: 0, hardMode: false, enemyElementId: 'reality', difficulty: 5,
-        });
+        this.scene.start('RealityPickScene', { kind: PlayerData.isRealityFountainLit() ? 'boss' : 'trials' });
       });
     });
   }

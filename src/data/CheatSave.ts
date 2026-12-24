@@ -7,22 +7,14 @@
 
 import * as Cheats from './Cheats';
 import * as PlayerData from './PlayerData';
-import * as CP from './CampaignProgress';
 import { ALL_UPGRADES } from './Upgrades';
-import { isUpgradeUnlocked } from './UpgradeUnlocks';
 import { ALL_PERKS } from './Perks';
 import { DIVINE_PERKS } from './DivinePerks';
 import { ALT_ULTS } from './AltUlts';
 import { MASTERY_DEFS, MASTERY_SLOTS, isMasteryComplete } from './Mastery';
-import { getFightNodes } from './Worlds';
-import { ALL_WORLDS } from './AbstractWorlds';
-import { ITEMS } from './Items';
-import { ARTIFACTS } from './Artifacts';
-import { VAULT_CHESTS, grantReward } from './Vault';
 import { ACHIEVEMENTS } from './Achievements';
 import { SKINS, isSkinUnlocked } from './Skins';
 import { SECRET_MODES, SCREWS_PER_PLATE } from './SecretModes';
-import { getAllStoryBeatIds } from './CampaignStory';
 import { CHARMS } from './charms/CharmDefs';
 import { charmState } from './charms/CharmSave';
 import { ELEMENT_MAP } from '../elements/ElementRegistry';
@@ -31,12 +23,6 @@ const BASE_ELEMENTS = ['fire', 'water', 'life', 'air', 'earth'];
 
 const MAX_SHARDS = 999999;
 const MAX_NUCLEI = 999;
-const MAX_KEYS = 9999;
-const MAX_SPARKS = 9999;
-const MAX_ITEM_STACK = 99;
-
-/** The cheat slot. Slots 1 and 2 are left free for real saves. */
-const CHEAT_SLOT = 0;
 
 /**
  * Registry entries that are not player elements: the body the Disgraced King fights in.
@@ -46,8 +32,8 @@ const NON_PLAYER_ELEMENT_IDS = new Set(['king']);
 
 /**
  * Every element the profile should have, taken from the element registry rather than from
- * the routes that normally grant them (Lab recipes, the Devourer's two endings, the seal
- * behind the Amalgam). Reading the registry is the point: an element added later is in the
+ * the routes that normally grant them (Lab recipes, the Devourer's two endings, the
+ * Obsidian King). Reading the registry is the point: an element added later is in the
  * cheat save the moment it exists, without anyone remembering to come back here.
  */
 function allUnlockableElementIds(): string[] {
@@ -61,8 +47,8 @@ function allUnlockableElementIds(): string[] {
  */
 function maxOutCurrentProfile(): void {
   // ── Currencies ─────────────────────────────────────────────────────
-  PlayerData.addShards(MAX_SHARDS - PlayerData.getShards());
-  PlayerData.addCorruptShards(MAX_SHARDS - PlayerData.getCorruptShards());
+  PlayerData.addShards(MAX_SHARDS - PlayerData.getShards(), true);
+  PlayerData.addCorruptShards(MAX_SHARDS - PlayerData.getCorruptShards(), true);
   PlayerData.addNuclei(MAX_NUCLEI - PlayerData.getNuclei());
   PlayerData.addDivineNuclei(MAX_NUCLEI - PlayerData.getDivineNuclei());
   PlayerData.addNightmareFuel(MAX_SHARDS - PlayerData.getNightmareFuel());
@@ -130,56 +116,6 @@ function maxOutCurrentProfile(): void {
   for (let i = 0; i < PlayerData.PASSION_Q_TAPS_REQUIRED; i++) PlayerData.tapPassionQ();
 }
 
-/** Completes the whole campaign — every realm, both portals and the finale — in one slot. */
-function maxOutCampaignSlot(idx: 0 | 1 | 2): void {
-  CP.markCheated(idx);
-
-  // Both portals are granted outright rather than bought. Purchasing them has
-  // prerequisites (the scar wants five Abstract Sovereigns down) which would make this
-  // function's result depend on the order its own lines run in.
-  CP.unlockPortal(idx);
-  CP.unlockCorruptPortal(idx);
-
-  // Every world of every realm — normal, Abstract and Corrupt. Derived from ALL_WORLDS so
-  // a realm added later completes itself here instead of being quietly left locked.
-  for (const world of ALL_WORLDS) {
-    for (const node of getFightNodes(world)) {
-      CP.markFightCompleted(idx, world.id, node.id);
-    }
-    CP.markChallengeCompleted(idx, world.id);
-    CP.markGauntletCompleted(idx, world.id);
-  }
-
-  // The Amalgam is not a world — its clear is filed under a pseudo-world id of its own.
-  CP.markChallengeCompleted(idx, CP.AMALGAM_WORLD_ID);
-
-  // The campaign is finished, so the dialogue has notionally already been heard.
-  for (const beatId of getAllStoryBeatIds()) CP.markStoryBeatSeen(idx, beatId);
-
-  for (const item of ITEMS) {
-    const have = CP.getInventory(idx)[item.id] ?? 0;
-    if (have < MAX_ITEM_STACK) CP.addItem(idx, item.id, MAX_ITEM_STACK - have);
-  }
-
-  // The Vault, emptied. Every chest is stamped open and its contents granted directly —
-  // `openVaultChest` would charge for them, and a profile built by paying for things depends
-  // on the order these lines run in (see the portals above).
-  for (const chest of VAULT_CHESTS) {
-    if (CP.isVaultChestOpened(idx, chest.id)) continue;
-    grantReward(idx, chest.reward);
-    CP.markVaultChestOpened(idx, chest.id);
-  }
-  // Artifacts are handed out by the chests above, but a rebuild on an existing profile can
-  // land with them mid-cooldown. Nothing in a cheat save should be on a timer.
-  CP.clearArtifactCooldowns(idx);
-
-  // Keys and sparks last: the Vault spends neither here, but the grants above pay sparks in,
-  // and topping up afterwards is what makes the final number the maximum rather than
-  // the maximum plus whatever fifty chests happened to contain.
-  CP.addKeys(idx, MAX_KEYS - CP.getKeys(idx));
-  CP.addSparks(idx, MAX_SPARKS - CP.getSparks(idx));
-}
-
 /**
  * Runs `fn` against the cheat storage namespace, whatever mode is currently on, and puts
  * the mode back afterwards. The real save is never written to or read from inside it.
@@ -203,10 +139,6 @@ function inCheatProfile<T>(fn: () => T): T {
 export function createCheatSave(): string[] {
   inCheatProfile(() => {
     maxOutCurrentProfile();
-
-    if (CP.getSlot(CHEAT_SLOT) === null) CP.createSlot(CHEAT_SLOT, 'CHEAT');
-    CP.setActiveSlot(CHEAT_SLOT);
-    maxOutCampaignSlot(CHEAT_SLOT);
   });
 
   const gaps = verifyCheatSave();
@@ -237,9 +169,6 @@ export function verifyCheatSave(): string[] {
     for (const el of ALL_UPGRADES) {
       for (const up of el.upgrades) {
         want(PlayerData.isUpgradeOwned(el.elementId, up.slot), `upgrade ${el.elementId}/${up.slot} unowned`);
-        // The unstable ten gate their slots on Corrupt-world progress. Owning one
-        // and being allowed to buy it are separate facts, so both are audited.
-        want(isUpgradeUnlocked(el.elementId, up.slot), `upgrade ${el.elementId}/${up.slot} still gated`);
       }
     }
     for (const el of ALL_PERKS) {
@@ -273,32 +202,6 @@ export function verifyCheatSave(): string[] {
     }
     want(PlayerData.isPassionQUnlocked(), "Passion's Q toggle locked");
 
-    // ── Campaign ─────────────────────────────────────────────────────
-    const idx = CHEAT_SLOT;
-    if (CP.getSlot(idx) === null) {
-      gaps.push('cheat campaign slot missing');
-      return gaps;
-    }
-    want(CP.isPortalUnlocked(idx), 'Abstract portal shut');
-    want(CP.isCorruptPortalUnlocked(idx), 'Corrupt portal shut');
-    for (const world of ALL_WORLDS) {
-      want(CP.isWorldUnlocked(idx, world.id), `world ${world.id} locked`);
-      want(CP.areFightsCleared(idx, world.id), `world ${world.id} fights unfinished`);
-      want(CP.isChallengeCompleted(idx, world.id), `world ${world.id} boss standing`);
-      want(CP.isGauntletCompleted(idx, world.id), `world ${world.id} gauntlet unfinished`);
-    }
-    want(CP.isAmalgamFelled(idx), 'the Amalgam still stands');
-    for (const item of ITEMS) {
-      want((CP.getInventory(idx)[item.id] ?? 0) > 0, `item ${item.id} not stocked`);
-    }
-    for (const chest of VAULT_CHESTS) {
-      want(CP.isVaultChestOpened(idx, chest.id), `vault chest ${chest.id} still locked`);
-    }
-    for (const artifact of ARTIFACTS) {
-      want(CP.hasArtifact(idx, artifact.id), `artifact ${artifact.id} not owned`);
-      want(CP.isArtifactReady(idx, artifact.id), `artifact ${artifact.id} on cooldown`);
-    }
-
     return gaps;
   });
 }
@@ -308,21 +211,10 @@ export function verifyCheatSave(): string[] {
  *
  * Single source of truth for the code — TitleScene and MenuScene both call
  * this so the two entry points can never drift apart.
- *
- * Returns what changed, so callers can tailor their toast.
  */
-export function applyKonamiCheat(): { campaignSlot: boolean } {
-  PlayerData.addShards(9999);
-  PlayerData.addCorruptShards(9999);
+export function applyKonamiCheat(): void {
+  PlayerData.addShards(9999, true);
+  PlayerData.addCorruptShards(9999, true);
   PlayerData.unlockGauntlet();
   for (const id of BASE_ELEMENTS) PlayerData.completeGauntlet(id);
-
-
-  const campaignSlot = CP.getSlot(0) !== null;
-  if (campaignSlot) {
-    CP.addKeys(0, 9999);
-    CP.addSparks(0, 9999);
-    CP.markCheated(0);
-  }
-  return { campaignSlot };
 }

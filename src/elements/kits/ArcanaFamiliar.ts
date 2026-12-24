@@ -26,6 +26,10 @@ const LEASH = 330;
 const FIRST_ULT_MS = 8000;
 const ULT_MS = 25000;
 
+/** Best Friend focus. Its damage is weighed in `ArcanaKit`. */
+const FRIEND_HP = 150;
+const FRIEND_ULT_MS = 16000;
+
 // Every damage number below is half the real element's (the familiar's rule).
 // ── Fire ─────────────────────────────────────────────────────────────────────
 const F_BALL_CD = 900, F_BALL_DMG = 10, F_BALL_SPEED = 520, F_BALL_RANGE = 520;
@@ -150,6 +154,9 @@ export class ArcanaFamiliars {
 
   constructor(private h: ArcanaHost) {}
 
+  private friend(owner: Owner): boolean { return this.h.api.hasFocus(owner, 'arcana-friend'); }
+  private maxHp(owner: Owner): number { return this.friend(owner) ? FRIEND_HP : FAM_HP; }
+
   get busy(): boolean {
     return !!(this.fams.player || this.fams.npc) || this.plants.length + this.puddles.length + this.bombs.length + this.quakes.length + this.clouds.length + this.drops.length > 0;
   }
@@ -179,7 +186,7 @@ export class ArcanaFamiliars {
   private make(owner: Owner): Fam {
     const c = this.h.fighter(owner);
     return {
-      owner, el: this.h.school(owner), x: c.x - 40, y: c.y + 30, facing: 0, hp: FAM_HP, wispUntil: 0,
+      owner, el: this.h.school(owner), x: c.x - 40, y: c.y + 30, facing: 0, hp: this.maxHp(owner), wispUntil: 0,
       cd: new Map(), qReadyAt: this.h.now + FIRST_ULT_MS, busyUntil: 0, lock: null, hitKeys: new WeakSet(), hurtAt: -1e9,
       flameBody: false, nukeAt: 0, dash: null,
       daggerAt: 0, daggerAng: 0, rainUntil: 0, rainNext: 0, rainTarget: null,
@@ -290,7 +297,7 @@ export class ArcanaFamiliars {
   heal(owner: Owner, amt: number): void {
     const f = this.fams[owner];
     if (!f || this.isWisp(owner)) return;
-    f.hp = Math.min(FAM_HP, f.hp + amt);
+    f.hp = Math.min(this.maxHp(owner), f.hp + amt);
   }
 
   setHp(owner: Owner, hp: number): void {
@@ -322,7 +329,7 @@ export class ArcanaFamiliars {
     let f = this.fams[owner];
     if (!f) { f = this.make(owner); this.fams[owner] = f; }
     f.wispUntil = 0;
-    f.hp = FAM_HP;
+    f.hp = this.maxHp(owner);
     f.lock = sc;
     this.setEl(f, sc);
     this.h.fx[owner].life.healBloom(f.x, f.y, 30, 6, AR.mana);
@@ -424,7 +431,7 @@ export class ArcanaFamiliars {
       f.flameBody = false;
       return;
     }
-    if (f.wispUntil > 0 && now >= f.wispUntil) { f.wispUntil = 0; f.hp = FAM_HP; h.fx[f.owner].life.healBloom(f.x, f.y, 26, 6, AR.mana); }
+    if (f.wispUntil > 0 && now >= f.wispUntil) { f.wispUntil = 0; f.hp = this.maxHp(f.owner); h.fx[f.owner].life.healBloom(f.x, f.y, 26, 6, AR.mana); }
 
     const target = h.nearestTarget(f.owner, c.x, c.y, 700) ?? h.nearestTarget(f.owner, f.x, f.y, 500);
     if (target) f.facing = Math.atan2(target.y - f.y, target.x - f.x);
@@ -523,7 +530,7 @@ export class ArcanaFamiliars {
     }
   }
 
-  private ultGo(f: Fam): void { f.qReadyAt = this.now() + ULT_MS; }
+  private ultGo(f: Fam): void { f.qReadyAt = this.now() + (this.friend(f.owner) ? FRIEND_ULT_MS : ULT_MS); }
 
   // ── Fire ─────────────────────────────────────────────────────────────────
 
@@ -1172,8 +1179,8 @@ export class ArcanaFamiliars {
       sg.fillStyle(0x000000, 0.55);
       sg.fillRoundedRect(f.x - 17, y - 3, 34, 6, 3);
       sg.fillStyle(o === 'player' ? 0x7cff8a : 0xff6a6a, 0.95);
-      sg.fillRoundedRect(f.x - 16, y - 2, 32 * Phaser.Math.Clamp(f.hp / FAM_HP, 0, 1), 4, 2);
-      sg.fillStyle(AR.mana, 0.9);
+      sg.fillRoundedRect(f.x - 16, y - 2, 32 * Phaser.Math.Clamp(f.hp / this.maxHp(o), 0, 1), 4, 2);
+      sg.fillStyle(h.col(o)(AR.mana), 0.9);
       sg.fillCircle(f.x - 21, y, 2.6);
       if (f.el === 'air' && f.stealth > 1) {
         sg.fillStyle(0xe4f2ff, 0.8);

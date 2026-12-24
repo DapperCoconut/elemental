@@ -92,7 +92,24 @@ const PILLAR_SLOW_MULT = 0.75;
 const SERAPH_FORM_MS = 3000;
 const TRANCE_MS = 10000;
 
+// Focuses
+/** Gladiator: the ring stands longer, and a missed spear comes back off it. */
+const GLADIATOR_RING_MS = 12000;
+const GLADIATOR_BOUNCES = 3;
+const GLADIATOR_FLIGHT_DRAIN = 6;
+const GLADIATOR_SPEAR = 14;
+/** Samson: the facing wall comes too, and they meet in the middle. */
+const SAMSON_MISSING_MS = 9000;
+const SAMSON_PILLAR_MS = 4000;
+const SAMSON_SPEAR = 14;
+/** Martyr: Sheer Will barely drains, and pays double for being hit. */
+const MARTYR_DRAIN = 6;
+const MARTYR_NEXT_HIT = 2;
+const MARTYR_RING_MS = 5000;
+const MARTYR_THROWN = 9;
+
 const ARENA_PAD = 32;
+const OPPOSITE: Record<Edge, Edge> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
 
 // ── Mastery · Combo Excelsius ────────────────────────────────────────────────
 export const EXCELSIUS_ID = 'combo-excelsius';
@@ -229,6 +246,8 @@ interface FlyingWall {
   travelled: number;
   span: number;
   hit: Set<Fighter>;
+  /** Samson: one of a pair, so it stops where the other one is. */
+  paired: boolean;
 }
 
 interface ThrownSpear {
@@ -424,6 +443,8 @@ function makeSide(owner: Owner): Side {
 // ── Arena API ────────────────────────────────────────────────────────────────
 
 export interface JusticeArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -500,6 +521,8 @@ export class JusticeKit {
    */
   private bites = new Map<Fighter, { list: number[]; by: Owner }>();
   private stabShots: StabShot[] = [];
+  /** Gladiator: how many times each thrown spear may still come off the ring. */
+  private bounces = new WeakMap<Projectile, number>();
   /** E+ : `scene.time.now` at which each body may be pricked by holy spikes again. */
   private spikeReadyAt = new Map<Fighter, number>();
   /** `scene.time.now` each arena edge is rebuilt at. 0 = the wall is standing. */
@@ -546,6 +569,19 @@ export class JusticeKit {
   private get top(): number { return ARENA_PAD; }
   private get bottom(): number { return this.api.height - ARENA_PAD; }
 
+  private focus(owner: Owner, name: 'gladiator' | 'samson' | 'martyr'): boolean {
+    return this.api.hasFocus(owner, `justice-${name}`);
+  }
+  private ringMs(owner: Owner): number {
+    return this.focus(owner, 'gladiator') ? GLADIATOR_RING_MS : this.focus(owner, 'martyr') ? MARTYR_RING_MS : COLISEUM_MS;
+  }
+  private spearDamage(owner: Owner): number {
+    return this.focus(owner, 'gladiator') ? GLADIATOR_SPEAR : this.focus(owner, 'samson') ? SAMSON_SPEAR : SPEAR_DAMAGE;
+  }
+  private sheerDrain(owner: Owner): number { return this.focus(owner, 'martyr') ? MARTYR_DRAIN : WILL_DRAIN_SHEER; }
+  private flightDrain(owner: Owner): number { return this.focus(owner, 'gladiator') ? GLADIATOR_FLIGHT_DRAIN : WILL_DRAIN_FLIGHT; }
+  private nextHitMult(owner: Owner): number { return this.focus(owner, 'martyr') ? MARTYR_NEXT_HIT : SHEER_NEXT_HIT_MULT; }
+
   /** Everything this side is allowed to hurt. */
   private targetsOf(owner: Owner): Fighter[] {
     const list = owner === 'player' ? this.api.enemies : this.api.player.bodies();
@@ -566,9 +602,9 @@ export class JusticeKit {
     if (!s.nextHitBonus) return Math.round(out);
     s.nextHitBonus = false;
     const f = this.fighter(owner);
-    this.api.showFloatingText(f.x, f.y - 44, '⚖️ RIGHTEOUS +33%', '#a8ccff');
+    this.api.showFloatingText(f.x, f.y - 44, `⚖️ RIGHTEOUS +${Math.round((this.nextHitMult(owner) - 1) * 100)}%`, '#a8ccff');
     this.awardStyle('righteous-spend', owner);
-    out *= SHEER_NEXT_HIT_MULT;
+    out *= this.nextHitMult(owner);
     return Math.round(out);
   }
 
@@ -1331,10 +1367,11 @@ export class JusticeKit {
     const proj = new Projectile(
       this.api.scene,
       f.x + Math.cos(angle) * 30, f.y + Math.sin(angle) * 30,
-      'proj-justice-spear', this.boosted(owner, STAB_PROJ_DAMAGE), owner === 'player',
+      'proj-justice-spear', this.boosted(owner, this.focus(owner, 'martyr') ? MARTYR_THROWN : STAB_PROJ_DAMAGE), owner === 'player',
     );
     proj.setRotation(angle);
     this.api.projectiles.add(proj);
+    if (this.focus(owner, 'gladiator')) this.bounces.set(proj, GLADIATOR_BOUNCES);
     proj.launch(Math.cos(angle) * STAB_PROJ_SPEED, Math.sin(angle) * STAB_PROJ_SPEED);
     fx.motes(f.x + Math.cos(angle) * 34, f.y + Math.sin(angle) * 34, 4, 12, 420);
     // Click+ Hell-Piercer: this is a long-range spear, so it is one of the two that bite.
@@ -1392,7 +1429,7 @@ export class JusticeKit {
       owner,
       x: f.x, y: f.y,
       bornAt: this.now,
-      until: this.now + COLISEUM_MS,
+      until: this.now + this.ringMs(owner),
       ring: new ColiseumRing(this.api.scene, this.col(owner), COLISEUM_RADIUS),
       inside,
       projSide: new WeakMap(),
@@ -1532,7 +1569,7 @@ export class JusticeKit {
     this.pillars.push({
       owner,
       x,
-      until: this.now + PILLAR_MS,
+      until: this.now + (this.focus(owner, 'samson') ? SAMSON_PILLAR_MS : PILLAR_MS),
       tickAccum: 0,
       fx: new FlamePillar(this.api.scene, this.col(owner), PILLAR_HALF_W, this.top, this.bottom),
       side: new Map(),
@@ -1715,8 +1752,8 @@ export class JusticeKit {
       * (owner === 'player' && this.mastered ? this.rank.will : 1);
     let drain = 0;
     // Refusing to die costs double: on one health the bar is the only thing keeping you there.
-    if (s.sheerActive) drain += WILL_DRAIN_SHEER * (onTheFloor ? INDOMITABLE_DRAIN_MULT : 1);
-    if (s.form === 'flight') drain += WILL_DRAIN_FLIGHT;
+    if (s.sheerActive) drain += this.sheerDrain(owner) * (onTheFloor ? INDOMITABLE_DRAIN_MULT : 1);
+    if (s.form === 'flight') drain += this.flightDrain(owner);
     // Q+ Swift and Blind: for eight seconds after the seraph, the bar simply does not move.
     if (s.blessedUntil > time) s.will = WILL_MAX;
     else s.will = Phaser.Math.Clamp(s.will + (regen - drain) * dt, 0, WILL_MAX);
@@ -1785,12 +1822,12 @@ export class JusticeKit {
     if (owner === 'player') {
       this.api.setStatusIndicator('justice-sheer', s.sheerActive ? {
         name: 'Sheer Will', emoji: '💙', color: JUS.will,
-        description: `+${Math.round((SHEER_SPEED_MULT - 1) * 100)}% speed. Attackers deal 25% less to you for 3s and eat +33% on your next hit. Burns ${WILL_DRAIN_SHEER} Willpower/s.`,
+        description: `+${Math.round((SHEER_SPEED_MULT - 1) * 100)}% speed. Attackers deal 25% less to you for 3s and eat +${Math.round((this.nextHitMult(owner) - 1) * 100)}% on your next hit. Burns ${this.sheerDrain(owner)} Willpower/s.`,
         count: Math.round(s.will), suffix: '', priority: 110,
       } : null);
       this.api.setStatusIndicator('justice-flight', s.form === 'flight' ? {
         name: 'Flight', emoji: '🕊️', color: JUS.pale,
-        description: `+33% speed and you hover over ground hazards and your own walls — but you take 20% more damage and burn ${WILL_DRAIN_FLIGHT} Willpower/s.`,
+        description: `+33% speed and you hover over ground hazards and your own walls — but you take 20% more damage and burn ${this.flightDrain(owner)} Willpower/s.`,
         count: Math.round(s.will), suffix: '', priority: 111,
       } : null);
       this.api.setStatusIndicator('justice-indomitable', indomitable ? {
@@ -1880,6 +1917,7 @@ export class JusticeKit {
         const ang = Math.atan2(proj.y - c.y, proj.x - c.x);
         const hx = c.x + Math.cos(ang) * COLISEUM_RADIUS;
         const hy = c.y + Math.sin(ang) * COLISEUM_RADIUS;
+        if (prev && this.bounceSpear(c, proj, ang)) continue;
         this.fx(c.owner).shards(hx, hy, 4, 110, 380);
         this.api.spawnHitFlash(hx, hy, this.col(c.owner)(JUS.marble));
         // Objection: only a shot that was aimed at *you* is worth anything.
@@ -1891,6 +1929,25 @@ export class JusticeKit {
     const dead = this.coliseums.filter((c) => time >= c.until);
     for (const c of dead) c.ring.destroy();
     if (dead.length) this.coliseums = this.coliseums.filter((c) => time < c.until);
+  }
+
+  /** Gladiator: a spear thrown inside your own ring comes back off the columns. */
+  private bounceSpear(c: Coliseum, proj: Projectile, ang: number): boolean {
+    const left = this.bounces.get(proj);
+    if (left === undefined) return false;
+    const v = (proj.body as Phaser.Physics.Arcade.Body).velocity;
+    const nx = Math.cos(ang), ny = Math.sin(ang), dot = v.x * nx + v.y * ny;
+    // Already turned: this frame's physics step still carried it over the line once more.
+    if (dot <= 0) { c.projSide.set(proj, true); return true; }
+    if (left <= 0) return false;
+    this.bounces.set(proj, left - 1);
+    const vx = v.x - 2 * dot * nx, vy = v.y - 2 * dot * ny;
+    proj.setPosition(c.x + nx * (COLISEUM_RADIUS - 6), c.y + ny * (COLISEUM_RADIUS - 6));
+    c.projSide.set(proj, true);
+    v.set(vx, vy);
+    proj.setRotation(Math.atan2(vy, vx));
+    this.fx(c.owner).shards(proj.x, proj.y, 3, 100, 320);
+    return true;
   }
 
   /** The grappling chain, out to whichever wall it finds. */
@@ -1951,15 +2008,21 @@ export class JusticeKit {
       return;
     }
 
-    this.missingEdges[anchor.edge] = this.now + WALL_MISSING_MS;
+    const samson = this.focus(owner, 'samson');
+    const far = OPPOSITE[anchor.edge];
+    const paired = samson && this.missingEdges[far] <= this.now;
     const vertical = anchor.edge === 'left' || anchor.edge === 'right';
-    this.walls.push({
-      owner,
-      edge: anchor.edge,
-      travelled: 0,
-      span: vertical ? this.bottom - this.top : this.right - this.left,
-      hit: new Set(),
-    });
+    for (const edge of paired ? [anchor.edge, far] : [anchor.edge]) {
+      this.missingEdges[edge] = this.now + (samson ? SAMSON_MISSING_MS : WALL_MISSING_MS);
+      this.walls.push({
+        owner,
+        edge,
+        travelled: 0,
+        span: vertical ? this.bottom - this.top : this.right - this.left,
+        hit: new Set(),
+        paired,
+      });
+    }
 
     this.avatar(owner)?.play('dash', Math.atan2(anchor.y - f.y, anchor.x - f.x));
     this.fx(owner).rubble(anchor.x, anchor.y, 18, vertical ? 60 : 120);
@@ -1973,9 +2036,9 @@ export class JusticeKit {
     const keep: FlyingWall[] = [];
     for (const w of this.walls) {
       w.travelled += WALL_SPEED * dt;
-      const limit = (w.edge === 'left' || w.edge === 'right')
+      const limit = ((w.edge === 'left' || w.edge === 'right')
         ? this.right - this.left
-        : this.bottom - this.top;
+        : this.bottom - this.top) * (w.paired ? 0.5 : 1);
 
       const face = this.wallFace(w);
       for (const t of this.targetsOf(w.owner)) {
@@ -2113,7 +2176,7 @@ export class JusticeKit {
         .filter((t) => Phaser.Math.Distance.Between(s.x, s.y, t.x, t.y) <= blastR);
       if (caught.length >= 2) this.awardStyle('spear-airburst', s.owner);
       this.api.dealAoeDamageFromOwner(
-        s.x, s.y, blastR, this.boosted(s.owner, SPEAR_DAMAGE), s.owner,
+        s.x, s.y, blastR, this.boosted(s.owner, this.spearDamage(s.owner)), s.owner,
       );
       // Click+ Hell-Piercer: the flight stance's long-range spear bites too.
       if (this.upgraded(s.owner, 'click')) {
@@ -2682,9 +2745,9 @@ export class JusticeKit {
     const indomitable = s.sheerActive && this.upgraded('player', 'r');
     const regen = WILL_REGEN_PER_SEC * (s.hurtUntil > this.now ? 1 + WILL_HURT_REGEN_BONUS : 1);
     const sheerDrain = s.sheerActive
-      ? WILL_DRAIN_SHEER * (indomitable && p.hp <= INDOMITABLE_FLOOR ? INDOMITABLE_DRAIN_MULT : 1)
+      ? this.sheerDrain('player') * (indomitable && p.hp <= INDOMITABLE_FLOOR ? INDOMITABLE_DRAIN_MULT : 1)
       : 0;
-    const net = regen - sheerDrain - (s.form === 'flight' ? WILL_DRAIN_FLIGHT : 0);
+    const net = regen - sheerDrain - (s.form === 'flight' ? this.flightDrain('player') : 0);
     // Q+ holds the bar still, so the rate the HUD prints has to say so rather than lying
     // about a drain that is not happening.
     const blessed = s.blessedUntil > this.now;

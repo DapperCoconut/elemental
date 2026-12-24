@@ -3,7 +3,6 @@ import { RUBBLE_AREA } from './area';
 import { RUBBLE_ENCOUNTERS, RUBBLE_GIMMICKS } from './encounters';
 import { FALLEN } from './fallen';
 import { RUBBLE_FLOOR } from './floor';
-import { ART_WRECK, RUBBLE_FISH, RUBBLE_FISHERIES, RUBBLE_ITEMS, RUBBLE_SCRIPTS, RUBBLE_SHOPS } from './items';
 import { RUBBLE_COLOR } from './palette';
 import { WRECK_BOSS } from './prince';
 import { RUBBLE_QUESTS } from './quests';
@@ -24,7 +23,7 @@ export const RUBBLE_COURT: CourtBundle = {
     isle: 'earth',
     element: 'ruin',
     name: 'The Rubble Court',
-    prince: { id: 'wreck', name: 'Prince Wreck', title: 'the Last Demolisher', artifact: ART_WRECK },
+    prince: { id: 'wreck', name: 'Prince Wreck', title: 'the Last Demolisher' },
     tier: 4,
     area: 'rubble',
     floor: RUBBLE_FLOOR,
@@ -35,10 +34,5 @@ export const RUBBLE_COURT: CourtBundle = {
   area: RUBBLE_AREA,
   gimmicks: RUBBLE_GIMMICKS,
   boss: WRECK_BOSS,
-  items: RUBBLE_ITEMS,
-  scripts: RUBBLE_SCRIPTS,
-  shops: RUBBLE_SHOPS,
-  fish: RUBBLE_FISH,
-  fisheries: RUBBLE_FISHERIES,
   fallen: FALLEN,
 };

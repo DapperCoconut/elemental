@@ -75,6 +75,9 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcMetalHasFlail: arena.metalKit.hasFlail('npc'),
     npcMetalFlailSwinging: arena.metalKit.isFlailSwinging('npc'),
     npcMetalBlood: arena.metalKit.getBlood('npc'),
+    npcMetalArmorEager: arena.metalKit.npcArmorEager(),
+    npcPlasmaBurstRange: arena.plasmaKit.npcBurstRange(),
+    npcEchoBankAim: arena.npcElement.id === 'echo' ? arena.echoKit.npcBankAim() : null,
     // Radiation Mastery — X-Ray Vision: a radiologist bot sees an outline whether or not there is a body.
     targetInvisible: !arena.radiationKit.seesInvisible('npc') && (
       arena.kits.npcBlinded()
@@ -132,6 +135,7 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     // Math: the kit owns the graph and the ring; these are its reads of what each key would do.
     npcMathBusy: arena.mathKit.npcMathBusy(),
     npcMathPillars: arena.mathKit.npcMathPillars(),
+    npcMathRingFull: arena.mathKit.npcMathRingFull(),
     npcMathVolleyAim: arena.mathKit.npcMathVolleyAim() ?? undefined,
     npcMathRateCovers: arena.mathKit.npcMathRateCovers(),
     npcMathRateActive: arena.mathKit.npcMathRateActive(),

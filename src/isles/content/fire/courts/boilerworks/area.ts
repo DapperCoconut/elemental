@@ -83,9 +83,9 @@ export const BOILERWORKS_AREA: AreaDef = {
     },
     {
       kind: 'sign', at: { x: 560, y: 1060 },
-      text: 'COOLING POND. Company property. Fish are company property. Iron rods only — steam warps wood.',
+      text: 'COOLING POND. Company property. Fish are company property. So is the steam.',
     },
-    { kind: 'chest', id: 'boilerworks-chest-pipe-nook', at: { x: 300, y: 250 }, coins: 60, orbs: 1 },
+    { kind: 'chest', id: 'boilerworks-chest-pipe-nook', at: { x: 300, y: 250 }, crate: 'treasure-common', orbs: 1 },
   ],
   npcs: BOILERWORKS_NPCS,
   crowd: {

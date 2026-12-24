@@ -29,21 +29,21 @@ const scoria: NpcDef = {
     ] },
     { when: PRINCE, lines: [
       'You did it. The tower bell has not rung all day. Do you know how loud quiet is?',
-      'Charms are on the counter. I will not give them away — I have grandchildren — but I will smile while I sell.',
+      'Potions are on the counter. I will not give them away — I have grandchildren — but I will smile while I sell.',
     ] },
     { when: { questDone: 'caldera-quota' }, lines: [
       'Pell\'s crew made tally because of you. They bought nothing but bread with the coin. Good.',
-      'Charms on the counter. Pick wisely — down here the clever ones live longer than the strong ones.',
+      'Potions on the counter. Pick wisely — down here the careful ones live longer than the strong ones.',
     ] },
     { lines: [
       'Commissary. Everything a miner needs and nothing a miner can afford.',
-      'I am not the one who sets the prices. The Prince takes a cut of the cut. Buy anyway — the charms work.',
-      'Fish? I buy fish. Lava fish fetch a good price, if you are fool enough to catch one.',
+      'I am not the one who sets the prices. The Prince takes a cut of the cut. Buy anyway — the potions work.',
+      'Fish? Ferro on the jetty is the one for fish. I sell what stops you needing a stretcher.',
     ] },
   ],
   barks: [
     { when: PRINCE, lines: ['Half price on buckets! Celebration buckets!'] },
-    { lines: ['Buckets, picks, charms. No credit.', 'Mind the glass on the counter, it bites.', 'Another day, another tithe.'] },
+    { lines: ['Buckets, picks, potions. No credit.', 'Mind the glass on the counter, it bites.', 'Another day, another tithe.'] },
   ],
 };
 
@@ -213,15 +213,15 @@ const ferro: NpcDef = {
       'I think he wanted to be something that floated. Well. He is not floating now.',
     ] },
     { when: { questDone: 'caldera-hooked' }, lines: [
-      'Gar season is nearly over. Come back anyway — the carp do not have seasons, they have moods.',
+      'The pike have gone deep. Come back anyway — the carp do not have seasons, they have moods.',
     ] },
     { lines: [
-      'Lava fishing. You need an obsidian rod — anything else is a torch with ambitions.',
-      'The patch, before you ask: a magma carp. I leaned over. Do not lean over.',
+      'Lava fishing. An Obsidian Rod is best. Sal Gudgeon in Emberport makes them, if you ever land a Kingscale.',
+      'The patch, before you ask: a carp. I leaned over. Do not lean over.',
     ] },
   ],
   barks: [
-    { lines: ['Bite, you beauty. Bite.', 'Do not lean over.', 'Felt a gar nibble. Felt it.'] },
+    { lines: ['Bite, you beauty. Bite.', 'Do not lean over.', 'Felt a pike nibble. Felt it.'] },
   ],
 };
 
@@ -322,8 +322,8 @@ export const CALDERA_AREA: AreaDef = {
     { kind: 'water', id: 'caldera-lava', shape: { x: LAKE.x, y: LAKE.y, w: LAKE.w, h: LAKE.h }, fishery: 'caldera-lava' },
     { kind: 'sign', at: { x: 1255, y: 1530 }, text: 'North: the Prince\'s keep and the Kiln door. West: the forge camp and quarry. East: the lake.' },
     { kind: 'sign', at: { x: 1255, y: 1185 }, text: 'Crust bridge. Walk, do not stop. — by order of the Overseer' },
-    { kind: 'chest', id: 'caldera-chest-vents', at: { x: 2250, y: 410 }, coins: 120, orbs: 1 },
-    { kind: 'chest', id: 'caldera-chest-quarry', at: { x: 120, y: 1100 }, coins: 90, open: { encounter: 'caldera-pumice-brawl' } },
+    { kind: 'chest', id: 'caldera-chest-vents', at: { x: 2250, y: 410 }, crate: 'treasure-rare', orbs: 1 },
+    { kind: 'chest', id: 'caldera-chest-quarry', at: { x: 120, y: 1100 }, crate: 'treasure-common', open: { encounter: 'caldera-pumice-brawl' } },
   ],
   npcs: NPCS,
   crowd: {

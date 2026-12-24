@@ -20,7 +20,7 @@ import { SUITS, type Suit } from './util';
  *   with *The Fortune Cookie* on the east side of the road and the smell of it all the way down;
  * • **Deuce Row** (south-west): the street of card-houses — great houses of cards three and four
  *   storeys high, roped to the baize and held down with paperweights the size of carts — and
- *   Corvina Sleeve's charm shop at its end;
+ *   Corvina Sleeve's potion shop at its end;
  * • **the baize pond and the tents** (south-east): a pond cut through the felt, kerbed in cream
  *   stone, suit-topiary round it; behind it the fortune-tellers' tents, where tarot is read;
  * • **the Cutting Stone** at the crossing of the Red-and-Black and the Cross Street (Clockwork
@@ -359,8 +359,8 @@ export const CARD_AREA: AreaDef = {
       kind: 'sign', at: { x: 1300, y: 130 },
       text: 'TO THE WAR COURT. Conscripts by the Red-and-Black. The House door is at the top of the hill.',
     },
-    { kind: 'chest', id: 'card-chest-mill', at: { x: 180, y: 640 }, coins: 140 },
-    { kind: 'chest', id: 'card-chest-hall', at: { x: 2120, y: 470 }, orbs: 2, open: { prince: 'ante' } },
+    { kind: 'chest', id: 'card-chest-mill', at: { x: 180, y: 640 }, crate: 'treasure-rare' },
+    { kind: 'chest', id: 'card-chest-hall', at: { x: 2120, y: 470 }, crate: 'treasure-common', orbs: 2, open: { prince: 'ante' } },
   ],
   npcs: CARD_NPCS,
   crowd: CARD_CROWD,

@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { QUIET_HOUSE, TRUMPET_SPOTS } from './area';
-import { FISH_MULLET, FISH_WHITING } from './items';
 import { Q_CLAPPER, Q_HOUSE, Q_SIGN, Q_TABLE, Q_TRUMPETS } from './npcs';
 
 /**
@@ -68,25 +67,25 @@ export const HUSH_QUESTS: QuestDef[] = [
     offer: [
       '(whispering) The pot\'s empty. The fine book says the Quiet Table owes for "clatter of spoons". Again.',
       '(whispering) They took the barley. Barley! I can make soup out of anything but I can\'t make it out of air.',
-      '(whispering) The mere\'s full of mute mullet. Nobody fishes them — a splash is a fine. You don\'t mind fines?',
+      '(whispering) The mere\'s full of carp. Nobody fishes them — a splash is a fine. You don\'t mind fines?',
     ],
     accept: [
-      '(whispering) Three mullet. Cast soft. Gaffer Hollin on the boardwalk will show you the still-water way.',
+      '(whispering) Three Carp. Cast soft. Gaffer Hollin on the boardwalk will show you the still-water way.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_MULLET, count: 3 },
-        hint: 'Catch 3 mute mullet in the Hush Mere (tuning rod)',
+        objective: { kind: 'fish', fish: 'fish-carp', count: 3 },
+        hint: 'Catch 3 Carp in the Hush Mere',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'hush-hettie', item: FISH_MULLET, count: 3,
+          kind: 'deliver', npc: 'hush-hettie', item: 'fish-carp', count: 3,
           lines: [
             '(whispering) Three! Fat ones! In the pot with you, my lovelies, and an onion I was saving.',
             '(whispering) Oh, no. Pennywhisper. The fine-collector. She can smell soup from the Quiet House.',
           ],
         },
-        hint: 'Bring the 3 mullet to Hettie Muff at the Quiet Table',
+        hint: 'Bring the 3 Carp to Hettie Muff at the Quiet Table',
       },
       {
         objective: {
@@ -115,10 +114,10 @@ export const HUSH_QUESTS: QuestDef[] = [
       },
     ],
     complete: [
-      '(whispering) Mullet soup for thirty. Thirty! Nobody\'s eaten hot on a Vespers night in a month.',
-      '(whispering) Take this — a whiting Hollin brought me. And the coins Pennywhisper dropped. She won\'t miss them.',
+      '(whispering) Carp soup for thirty. Thirty! Nobody\'s eaten hot on a Vespers night in a month.',
+      '(whispering) Take this — a Clock Potion, somebody\'s thank-you. And the coins Pennywhisper dropped. She won\'t miss them.',
     ],
-    reward: { orbs: 11, coins: 70, item: FISH_WHITING, itemCount: 1 },
+    reward: { orbs: 11, coins: 70, potions: ['clock:b'] },
   },
 
   // ── 3. A Fifth Shape — collect + talk + duel ─────────────────────────
@@ -263,8 +262,8 @@ export const HUSH_QUESTS: QuestDef[] = [
     ],
     complete: [
       '(whispering, then aloud, as if testing it) He is on the step, untying the ribbons, one at a time.',
-      'He hands me each one and I read the name. He mouths it after me. Take the house purse. Buy something loud.',
+      'He hands me each one and I read the name. He mouths it after me. Take the house purse, and the crate by the door. Buy something loud.',
     ],
-    reward: { orbs: 14, coins: 160 },
+    reward: { orbs: 14, coins: 160, crate: 'treasure-rare' },
   },
 ];

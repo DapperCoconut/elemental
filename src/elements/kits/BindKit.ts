@@ -174,6 +174,27 @@ const IDOL_DMG = 0.35;
 const IDOL_SPEED = 0.2;
 const IDOL_ARMOUR = 0.25;
 
+// ── Focuses ──────────────────────────────────────────────────────────────────
+/** Iron Maiden: the walls do the fighting. */
+const MAIDEN_STICK_MS = 9000;
+const MAIDEN_STUCK_MAX = 9;
+const MAIDEN_SPRAY_COUNT = 5;
+const MAIDEN_GAIN_MAX = 0.25;
+/** Choke Chain: a short leash that hurts anyone at the end of it. */
+const CHOKE_LEN = 110;
+const CHOKE_CD_MULT = 1.4;
+const CHOKE_TICK_MS = 400;
+const CHOKE_TICK_DAMAGE = 3;
+/** This close to the chain's full length counts as pulling on it. */
+const CHOKE_SLACK = 8;
+const CHOKE_DAGGER_DAMAGE = 8;
+/** Hatred: souls turn twice as fast, and more of them come for you. */
+const HATE_DRAIN_S = 3;
+const HATE_GAIN_MULT = 2;
+const HATE_REV_MAX = 5;
+const HATE_CHARGE_EVERY = 2000;
+const HATE_SELF_DAMAGE = 18;
+
 // ── World objects ────────────────────────────────────────────────────────────
 
 interface Soul {
@@ -379,6 +400,8 @@ type BindPick =
 // ── Arena API ────────────────────────────────────────────────────────────────
 
 export interface BindArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -468,6 +491,7 @@ export class BindKit {
   private frags: Frag[] = [];
   private revenants: Revenant[] = [];
   private cultists: Cultist[] = [];
+  private chokeAt = new Map<Fighter, number>();
   private tethers: Tether[] = [];
   private shards: Shard[] = [];
   private marks: Mark[] = [];
@@ -602,10 +626,10 @@ export class BindKit {
   }
 
   /** Every Bind hit goes through here — and only on the sim that decides it. */
-  private hit(owner: Owner, t: Fighter, dmg: number, flash: number): void {
+  private hit(owner: Owner, t: Fighter, dmg: number, flash: number, dot = false): void {
     if (!this.simulates(owner) || !this.alive(t)) return;
     const f = this.fighter(owner);
-    t.takeDamage(Math.round(dmg), { source: f, sourceX: f.x, sourceY: f.y });
+    t.takeDamage(Math.round(dmg), { source: f, sourceX: f.x, sourceY: f.y, dot });
     this.api.spawnHitFlash(t.x, t.y, this.col(owner)(flash));
   }
 
@@ -675,6 +699,15 @@ export class BindKit {
     return this.cultists.filter((c) => c.owner === owner);
   }
 
+  private focus(owner: Owner, name: 'maiden' | 'choke' | 'hatred'): boolean {
+    return this.api.hasFocus(owner, `bind-${name}`);
+  }
+  private gainMax(owner: Owner): number { return this.focus(owner, 'maiden') ? MAIDEN_GAIN_MAX : SIPHON_GAIN_MAX; }
+  private revMax(owner: Owner): number { return this.focus(owner, 'hatred') ? HATE_REV_MAX : REV_MAX; }
+  private revChargeEvery(owner: Owner): number { return this.focus(owner, 'hatred') ? HATE_CHARGE_EVERY : REV_CHARGE_EVERY; }
+  private tetherLen(owner: Owner): number { return this.focus(owner, 'choke') ? CHOKE_LEN : TETHER_LEN; }
+  private tetherCd(owner: Owner): number { return this.focus(owner, 'choke') ? CHOKE_CD_MULT : TETHER_CD_MULT; }
+
   /** Whether a soul can be seen — and so bound or siphoned — by that side. */
   private visibleTo(so: Soul, owner: Owner): boolean {
     if (so.ghost) return false;
@@ -707,6 +740,7 @@ export class BindKit {
     this.frags = [];
     this.revenants = [];
     this.cultists = [];
+    this.chokeAt.clear();
     this.tethers = [];
     this.shards = [];
     this.marks = [];
@@ -900,8 +934,9 @@ export class BindKit {
           const t = this.nearestTarget(d.owner, d.x, d.y, STUCK_SPRAY_RANGE);
           if (t) {
             const ang = Math.atan2(t.y - d.y, t.x - d.x);
-            for (let k = 0; k < STUCK_SPRAY_COUNT; k++) {
-              const a = ang + (k - (STUCK_SPRAY_COUNT - 1) / 2) * 0.13 + (Math.random() - 0.5) * 0.06;
+            const count = this.focus(d.owner, 'maiden') ? MAIDEN_SPRAY_COUNT : STUCK_SPRAY_COUNT;
+            for (let k = 0; k < count; k++) {
+              const a = ang + (k - (count - 1) / 2) * 0.13 + (Math.random() - 0.5) * 0.06;
               this.frags.push({
                 owner: d.owner, x: d.x, y: d.y, ang: a,
                 damage: FRAG_SPRAY_DAMAGE * (1 + d.stacks * INSPIRIT_STEP * 0.5),
@@ -935,7 +970,7 @@ export class BindKit {
       for (const t of this.targetsOf(d.owner)) {
         const sd = this.segDist(t.x, t.y, x0, y0, d.x, d.y);
         if (sd > this.bodyR(t) + DAGGER_HIT_PAD) continue;
-        let dmg = d.cult ? CULT_DAGGER_DAMAGE : DAGGER_DAMAGE * (1 + d.stacks * INSPIRIT_STEP);
+        let dmg = d.cult ? CULT_DAGGER_DAMAGE : (this.focus(d.owner, 'choke') ? CHOKE_DAGGER_DAMAGE : DAGGER_DAMAGE) * (1 + d.stacks * INSPIRIT_STEP);
         const core = d.stacks > 0 && sd <= CORE_R;
         if (core) {
           dmg *= 1 + d.stacks * CORE_STEP;
@@ -954,11 +989,11 @@ export class BindKit {
         d.x = Phaser.Math.Clamp(d.x, b.left + 4, b.right - 4);
         d.y = Phaser.Math.Clamp(d.y, b.top + 4, b.bottom - 4);
         if (d.cult) { this.daggers.splice(i, 1); continue; }
-        d.stuckUntil = this.now + DAGGER_STICK_MS;
+        d.stuckUntil = this.now + (this.focus(d.owner, 'maiden') ? MAIDEN_STICK_MS : DAGGER_STICK_MS);
         d.nextSprayAt = this.now + STUCK_SPRAY_MS * 0.6;
         Sfx.playAt('shield-block', d.x, { rate: 1.5, volume: 0.35 });
         const stuck = this.daggers.filter((o) => o.owner === d.owner && o.stuckUntil && !o.cult);
-        if (stuck.length > DAGGER_STUCK_MAX) {
+        if (stuck.length > (this.focus(d.owner, 'maiden') ? MAIDEN_STUCK_MAX : DAGGER_STUCK_MAX)) {
           const oldest = stuck.reduce((a, c) => (c.stuckUntil < a.stuckUntil ? c : a));
           this.daggers.splice(this.daggers.indexOf(oldest), 1);
         }
@@ -1039,8 +1074,9 @@ export class BindKit {
     Sfx.playAt('chain', f.x, { rate: 0.9, volume: 0.9 });
 
     if (pick.kind === 'foe') {
-      this.startTether(owner, pick.f, null, TETHER_MS, TETHER_LEN, true);
-      this.relay(owner, `bind-tether:${TETHER_MS}:${TETHER_LEN}:f`);
+      const len = this.tetherLen(owner);
+      this.startTether(owner, pick.f, null, TETHER_MS, len, true);
+      this.relay(owner, `bind-tether:${TETHER_MS}:${len}:f`);
       if (owner === 'player') this.announce(pick.f.x, pick.f.y - 46, 'BOUND', BND.chainLit, 12);
     } else if (pick.kind === 'soul') {
       pick.soul.boundTo = owner;
@@ -1103,11 +1139,16 @@ export class BindKit {
         this.tethers.splice(i, 1);
         continue;
       }
-      // The victim's own sim decides where it stands — a replica is moved by its owner.
-      if (t.victim.netGhost) continue;
       const ax = t.anchor ? t.anchor.x : caster.x;
       const ay = t.anchor ? t.anchor.y : caster.y;
       const d = this.dist(ax, ay, t.victim.x, t.victim.y);
+      // Choke Chain focus: pulling on the end of it hurts.
+      if (t.main && d >= t.len - CHOKE_SLACK && this.focus(t.owner, 'choke') && this.now >= (this.chokeAt.get(t.victim) ?? 0)) {
+        this.chokeAt.set(t.victim, this.now + CHOKE_TICK_MS);
+        this.hit(t.owner, t.victim, CHOKE_TICK_DAMAGE, BND.chainLit, true);
+      }
+      // The victim's own sim decides where it stands — a replica is moved by its owner.
+      if (t.victim.netGhost) continue;
       if (d <= t.len) continue;
       const k = t.len / d;
       const nx = ax + (t.victim.x - ax) * k;
@@ -1214,7 +1255,7 @@ export class BindKit {
       // always angry — that is all it has left.
       const kind: SoulKind = so ? (this.up(owner, 'r') ? so.kind : 'plain') : 'angry';
       const angry = kind === 'angry';
-      s.gain = Math.min(angry ? ANGRY_GAIN_MAX : SIPHON_GAIN_MAX, s.gain + (angry ? ANGRY_GAIN_PS : SIPHON_GAIN_PS) * dt);
+      s.gain = Math.min(angry ? ANGRY_GAIN_MAX * (this.gainMax(owner) / SIPHON_GAIN_MAX) : this.gainMax(owner), s.gain + (angry ? ANGRY_GAIN_PS : SIPHON_GAIN_PS) * (this.focus(owner, 'hatred') ? HATE_GAIN_MULT : 1) * dt);
       if (kind === 'sad') s.speedGain = Math.min(SAD_SPEED_MAX, s.speedGain + SAD_SPEED_PS * dt);
       if (kind === 'kind') {
         // Healed in whole points, so the drink reads as a steady trickle rather than a blur of popups.
@@ -1230,14 +1271,14 @@ export class BindKit {
       if (s.curse && s.strength > 0) s.strength = Math.max(0, s.strength - CURSE_SIPHON_RATE * dt);
 
       if (so) {
-        so.essence -= dt / SOUL_DRAIN_S;
+        so.essence -= dt / (this.focus(owner, 'hatred') ? HATE_DRAIN_S : SOUL_DRAIN_S);
         if (so.essence <= 0) {
           this.fx(owner).soulPop(so.x, so.y, soulColor(so.kind));
           const wasBound = so.boundTo === owner;
           this.removeSoul(so);
           if (wasBound) this.sendSouls(owner);
           this.stopSiphon(owner, true);
-          if (this.revsOf(owner).length < REV_MAX) this.spawnRevenant(owner, so.x, so.y);
+          if (this.revsOf(owner).length < this.revMax(owner)) this.spawnRevenant(owner, so.x, so.y);
         }
       } else if (rev) {
         // Trial by Faith (F+): the revenant gets worse and worse, and then it kneels.
@@ -1356,7 +1397,7 @@ export class BindKit {
   private spawnRevenant(owner: Owner, x: number, y: number, id = this.nextId++): void {
     this.revenants.push({
       id, owner, x, y, ang: 0, state: 'stalk', stateUntil: 0,
-      nextChargeAt: this.now + REV_CHARGE_EVERY, dash: null, fury: 0, empowered: false,
+      nextChargeAt: this.now + this.revChargeEvery(owner), dash: null, fury: 0, empowered: false,
       seed: Math.random() * 999,
     });
     this.fx(owner).revenantRise(x, y);
@@ -1437,7 +1478,7 @@ export class BindKit {
         // Its summoner, if they did not keep walking…
         if (!dsh.hit.includes(f) && this.segDist(f.x, f.y, x0, y0, r.x, r.y) <= REV_HIT_R + this.bodyR(f) * 0.5) {
           dsh.hit.push(f);
-          this.hurtSelf(r.owner, REV_SELF_DAMAGE * mult, BND.rune);
+          this.hurtSelf(r.owner, (this.focus(r.owner, 'hatred') ? HATE_SELF_DAMAGE : REV_SELF_DAMAGE) * mult, BND.rune);
         }
         // …and anybody else who happened to be standing in the line.
         for (const t of this.targetsOf(r.owner)) {
@@ -1455,7 +1496,7 @@ export class BindKit {
           r.state = 'stalk';
           r.dash = null;
           r.empowered = false;
-          r.nextChargeAt = this.now + REV_CHARGE_EVERY * (1 - fury * 0.5);
+          r.nextChargeAt = this.now + this.revChargeEvery(r.owner) * (1 - fury * 0.5);
         }
       }
     }
@@ -1926,7 +1967,7 @@ export class BindKit {
       }
     }
     for (const t of this.tethers) {
-      if (this.alive(t.victim)) get(t.victim).cd *= TETHER_CD_MULT;
+      if (this.alive(t.victim)) get(t.victim).cd *= this.tetherCd(t.owner);
     }
 
     const fighters = new Set<Fighter>([...this.allFighters(), ...this.appliedOut.keys()]);
@@ -1991,10 +2032,11 @@ export class BindKit {
 
     // Let go of a soul before it turns — unless Trial by Faith can make something of a revenant.
     const so = s.siphonSoul >= 0 ? this.souls.find((x) => x.id === s.siphonSoul) : undefined;
-    if (so && so.essence < 0.15 && !(this.up('npc', 'f') && this.revsOf('npc').length < REV_MAX && so.boundTo === null)) {
+    const wantsRev = (this.up('npc', 'f') || this.focus('npc', 'hatred')) && this.revsOf('npc').length < this.revMax('npc');
+    if (so && so.essence < 0.15 && !(wantsRev && so.boundTo === null)) {
       this.stopSiphon('npc', false);
     }
-    if (s.siphonSoul >= 0 && s.gain >= SIPHON_GAIN_MAX && so && so.boundTo === 'npc') this.stopSiphon('npc', false);
+    if (s.siphonSoul >= 0 && s.gain >= this.gainMax('npc') && so && so.boundTo === 'npc') this.stopSiphon('npc', false);
 
     // False Idol: planted at its feet in the fight, fed a soul when it has spare.
     const slot = this.idolSlot('npc');
@@ -2196,7 +2238,7 @@ export class BindKit {
       if (s.siphonSoul >= 0) src = this.souls.find((x) => x.id === s.siphonSoul);
       else if (s.siphonRev >= 0) src = this.revenants.find((x) => x.id === s.siphonRev);
       else if (s.ghostSiphon) src = this.souls.find((x) => x.ghost) ?? undefined;
-      if (src) siphonStream(g, this.col(owner), src.x, src.y, f.x, f.y, 0.9, t, Math.min(1, s.gain / SIPHON_GAIN_MAX), s.siphonColor);
+      if (src) siphonStream(g, this.col(owner), src.x, src.y, f.x, f.y, 0.9, t, Math.min(1, s.gain / this.gainMax(owner)), s.siphonColor);
     }
 
     // Souls. A wild one is only drawn for a local player whose eyes are open.
@@ -2209,7 +2251,9 @@ export class BindKit {
         if (this.side('player').siphonSoul !== so.id && this.side('npc').siphonSoul !== so.id) continue;
       }
       const tint = this.col(owner ?? 'player');
-      lostSoul(g, tint, so.x, so.y, owner === null ? 0.85 : 0.95, {
+      // Tempers are told apart by colour, so a focus leaves those alone.
+      const focused = !!owner && (this.focus(owner, 'maiden') || this.focus(owner, 'choke') || this.focus(owner, 'hatred'));
+      lostSoul(g, focused && showKinds(owner) ? (c) => c : tint, so.x, so.y, owner === null ? 0.85 : 0.95, {
         kind: showKinds(owner) ? so.kind : 'plain', t, seed: so.seed, ang: so.heading,
         essence: so.essence, bound: owner !== null && !so.onIdol,
       });
@@ -2433,7 +2477,7 @@ export class BindKit {
     set('bind-revenants', playerIs && revs > 0 ? {
       name: 'Revenants', emoji: '😡', color: BND.rune, priority: 5,
       description: 'Souls you drained dry. They keep their distance, wind up, and dash at you — keep walking. Anyone in the way takes far worse.',
-      count: revs, suffix: `/${REV_MAX}`,
+      count: revs, suffix: `/${this.revMax('player')}`,
     } : null);
     const cult = this.cultOf('player').length;
     set('bind-cult', playerIs && cult > 0 ? {
@@ -2452,7 +2496,7 @@ export class BindKit {
     const held = this.tethers.find((th) => th.victim === this.api.player && th.owner === 'npc');
     set('bind-chained', held ? {
       name: 'Chained', emoji: '⛓️', color: BND.chainLit, priority: 6,
-      description: 'You cannot get far from the end of the chain, and your cooldowns are 20% longer.',
+      description: 'You cannot get far from the end of the chain, and your cooldowns are ' + Math.round((this.tetherCd('npc') - 1) * 100) + '% longer.',
       until: held.until,
     } : null);
     const npcS = this.sides.npc;

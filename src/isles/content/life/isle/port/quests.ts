@@ -2,8 +2,8 @@ import type { QuestDef } from '../../../../IslesTypes';
 
 /**
  * Mossgate's five quests. The first is the isle's welcome in disguise — you are weighed on the
- * tithe-scales and shown what a pound short costs. The second sends you out on the Crook to fish a
- * wedding. The rest are small stories about a town that weighs everything: a shoot, two children,
+ * tithe-scales and shown what a pound short costs. The second sends you out on the Crook to fish up a
+ * bride's cup. The rest are small stories about a town that weighs everything: a shoot, two children,
  * and finally the weights themselves.
  *
  * Every quest ends in a fight with one of the Empress's servants in the port. Their elements are all
@@ -80,62 +80,62 @@ export const MOSSGATE_QUESTS: QuestDef[] = [
   {
     id: 'mossgate-wedding', area: 'mossgate', name: 'The Sweetest Tenth', giver: 'mossgate-tackle',
     offer: [
-      'My Elspeth is to be wed under the root-arches. And I have nothing to bake her bride-pie with.',
-      'The fish are running under the Crook, but I am stuck behind this counter on Weighing Day, selling hooks.',
-      'Two mossback mullet and a rootreef snapper, and Dorcas will do the rest. The first slice goes to the bride.',
+      'My Elspeth is to be wed under the root-arches. A Mossgate bride drinks a Heal Potion first, so what breaks will mend.',
+      'I could brew one in my sleep, if I had the perch. But I am stuck behind this counter on Weighing Day, selling hooks.',
+      'Catch me three perch and I will brew the cup. Dorcas sets it by the pie, and the first sip goes to the bride.',
     ],
     accept: [
       'Fish off the Crook — the bent root running out under the last arch. Press E at the water and wait for the tug.',
-      'Mullet are lazy. Snapper live in the root-reef and bite like a debt collector. Mind your fingers.',
+      'Land two mossback mullet first, to get the feel of the line. Keep those. Then the perch. They are spiny; mind your fingers.',
     ],
     stages: [
       {
         objective: { kind: 'fish', fish: 'fish-mossback-mullet', count: 2 },
-        hint: 'Catch 2 Mossback Mullet off the Crook or the Taproot',
+        hint: 'Catch 2 Mossback Mullet in the Rootwater, off the Crook or the Taproot',
       },
       {
-        objective: { kind: 'fish', fish: 'fish-rootreef-snapper', count: 1 },
-        hint: 'Catch a Rootreef Snapper (they lurk in the root-reef under the arches)',
+        objective: { kind: 'fish', fish: 'fish-perch', count: 3 },
+        hint: 'Catch 3 Perch in the Rootwater',
       },
       {
-        objective: { kind: 'cook', recipe: 'recipe-mossgate-bride-pie' },
-        hint: 'Have the Crumb & Thistle bake a Bride-Pie (2 Mossback Mullet, 1 Rootreef Snapper)',
+        objective: { kind: 'brew', potion: 'heal' },
+        hint: 'Have Ezra Reedbottom at the Hook & Bramble brew a Heal Potion (3 Perch)',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'mossgate-tackle', item: 'meal-mossgate-bride-pie', count: 1,
+          kind: 'deliver', npc: 'mossgate-baker', item: 'potion-heal', count: 1,
           lines: [
-            'Look at that crust. Thistle-crimped, like a moss roof. Elspeth will cry. I am crying. Ignore me.',
-            '...Oh no. Footsteps on the quay. Silver fork on a chain. That is Taster Vetch.',
-            'The Empress takes the first tenth of every feast. The sweetest tenth, she calls it. Vetch carries it up.',
+            'The bride\'s cup! Set it here, by the pie. Green as a new leaf. Elspeth will cry. I am crying. Ignore me.',
+            '...Oh no. Look down the quay. Silver cup on a chain. That is Taster Vetch.',
+            'The Empress takes the first tenth of every feast. The sweetest tenth, she calls it. Vetch comes to collect.',
           ],
         },
-        hint: 'Bring the Bride-Pie to Ezra Reedbottom at the Hook & Bramble',
+        hint: 'Bring a Heal Potion to Dorcas Thistlewaite at the Crumb & Thistle',
       },
       {
         objective: {
           kind: 'duel', area: 'mossgate',
           foe: {
-            id: 'mossgate-wedding-duel', court: 'mossgate', name: 'The First Slice',
+            id: 'mossgate-wedding-duel', court: 'mossgate', name: 'The First Sip',
             foeName: 'Taster Vetch', foeElement: 'slime', difficulty: 3, hpMult: 0.95,
             gimmick: '', at: { x: 2120, y: 1236 }, coins: 55,
             look: { body: 0xa8b088, accent: 0x5a2a5a, hat: 'tophat', traits: ['glasses', 'satchel'], size: 0.95, eye: 0xd8f070 },
             challenge: [
-              'A wedding! And a bride-pie, still warm. The first tenth is the Empress\'s. I carry it to her table.',
+              'A wedding! And a bride\'s cup, fresh brewed. The first tenth is the Empress\'s. I carry it to her table.',
               'I taste everything first, of course. For poison. Nothing has ever poisoned me. I am mostly poison.',
-              'Cut me my slice. The middle. The middle is always sweetest. Or stand in my way and be tasted yourself.',
+              'Pour me my sip. Off the top. The top is always sweetest. Or stand in my way and be tasted yourself.',
             ],
-            beaten: ['My fork! — Keep your pie. I have tasted enough of Mossgate. It is bitter all the way down.'],
+            beaten: ['My cup! — Keep yours. I have tasted enough of Mossgate. It is bitter all the way down.'],
           },
         },
-        hint: 'Taster Vetch is on the quay to claim the first slice — keep her off the pie',
+        hint: 'Taster Vetch is on the quay to claim the first sip — keep the bride\'s cup safe',
       },
     ],
     complete: [
-      'She went off up the north road with no fork and no pie! The first slice went to my girl. As it should.',
-      'Fisher\'s pay, and a father\'s thanks. Come to the wedding. Everybody is. Even the scales are invited.',
+      'Vetch went off up the north road with no cup and no sip! The first one went to my girl. As it should.',
+      'Fisher\'s pay, a bottle from my own shelf, and a father\'s thanks. Come to the wedding. Even the scales are invited.',
     ],
-    reward: { orbs: 4, coins: 45 },
+    reward: { orbs: 4, coins: 45, potions: ['heal:b'] },
   },
 
   // ── 3. The Last Green Shoot ───────────────────────────────────────
@@ -319,8 +319,8 @@ export const MOSSGATE_QUESTS: QuestDef[] = [
     complete: [
       'His acorns are at the bottom of the harbour and the pound-stones are back in the pan. I read them myself.',
       'Half of Mossgate weighed true this morning. Half. I counted the carts that did not go. I will always count.',
-      'Take my own pound — the one my mother read with. It has never once told a lie. Let it keep you honest.',
+      'And this crate was behind the scales, under Plumb\'s seal. His thumb\'s worth, five years of it. You carry it off.',
     ],
-    reward: { orbs: 7, coins: 120, item: 'charm-mossgate-honest-pound' },
+    reward: { orbs: 7, coins: 120, crate: 'treasure-rare' },
   },
 ];

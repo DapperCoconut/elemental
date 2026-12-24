@@ -117,12 +117,27 @@ const TOSS_R = 46;
 const TOSS_STEP_MS = 160;
 const TOSS_DMG = 1;
 
+// Focuses
+/** Hot Lap: closing a loop sets off every patch still burning, each patch this many times at most. */
+const LAP_HOT_MS = 8000;
+const LAP_AGAIN_DMG = 16;
+const LAP_AGAIN_MAX = 2;
+const LAP_SPARK_MULT = 0.5;
+/** Top Speed: momentum counts for more, in the legs and in the slide. */
+const TOP_SPEED = 0.8;
+const TOP_SLIDE_DMG = 12;
+const TOP_LOOP_DMG = 20;
+const TOP_HIT_LOSS = 0.5;
+/** Showstopper: dance, flip, then a barrage. No one body eats more than this many of its sparks. */
+const SHOW_CHARGES = 3;
+const SHOW_SPARK_CAP = 12;
+
 const FX_MS = 520;
 
 interface Pt { x: number; y: number }
 interface TPt extends TrailPt { brk: boolean }
 
-interface Zone { poly: Phaser.Geom.Point[]; cx: number; cy: number; born: number; tickAt: number; seed: number }
+interface Zone { poly: Phaser.Geom.Point[]; cx: number; cy: number; born: number; tickAt: number; seed: number; /** Hot Lap: times it has gone off again. */ again: number }
 interface Blast { poly: Phaser.Geom.Point[]; cx: number; cy: number; born: number; seed: number }
 interface Streak { x1: number; y1: number; x2: number; y2: number; born: number; seed: number }
 
@@ -157,6 +172,8 @@ interface Jump { born: number; flip: boolean; ang: number; emitted: number; cdr:
 interface Spark {
   x: number; y: number; vx: number; vy: number; life: number; max: number; color: number; dmg: number;
   size: number; cdr: { done: boolean } | null;
+  /** Showstopper: how many of this barrage each body has taken. */
+  taken?: Map<Fighter, number>;
 }
 interface Fault { born: number; x: number; seed: number; slipped: boolean }
 interface Fx { x: number; y: number; born: number; seed: number; kind: 'burst' | 'small' | 'slip' }
@@ -177,6 +194,7 @@ interface Side {
   eight: Charges;
   dance: Charges;
   lastDanceAt: number;
+  lastFlipAt: number;
   jump: Jump | null;
   sparks: Spark[];
   fault: Fault | null;
@@ -189,7 +207,7 @@ interface Side {
 const makeSide = (): Side => ({
   trail: [], zones: [], blasts: [], streaks: [], momentum: 0, lastHp: -1, lastX: NaN, lastY: NaN,
   glide: { x: 0, y: 0 }, dash: null,
-  eight: { n: EIGHT_CHARGES, prog: 0 }, dance: { n: DANCE_CHARGES, prog: 0 }, lastDanceAt: -1e9,
+  eight: { n: EIGHT_CHARGES, prog: 0 }, dance: { n: DANCE_CHARGES, prog: 0 }, lastDanceAt: -1e9, lastFlipAt: -1e9,
   jump: null, sparks: [], fault: null, fx: [], ghosts: [], streakHitAt: new Map(), ownInvincible: false,
 });
 
@@ -287,6 +305,17 @@ export class FrictionKit implements KitModule {
   private avatar(owner: Owner): BaseAvatar | null { return owner === 'player' ? this.playerAvatar : this.npcAvatar; }
   private alive(f: Fighter | null | undefined): boolean { return !!f && f.active && f.hp > 0; }
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
+
+  private focus(owner: Owner, name: 'hotlap' | 'topspeed' | 'showstopper'): boolean {
+    return this.api.hasFocus(owner, `friction-${name}`);
+  }
+  private danceMax(owner: Owner): number { return this.focus(owner, 'showstopper') ? SHOW_CHARGES : DANCE_CHARGES; }
+  private danceSpark(owner: Owner, dmg: number): number { return this.focus(owner, 'hotlap') ? dmg * LAP_SPARK_MULT : dmg; }
+  private hotMs(owner: Owner): number { return this.focus(owner, 'hotlap') ? LAP_HOT_MS : HOT_MS; }
+  /** Showstopper: the dance straight after a flip is the barrage. */
+  private finaleReady(owner: Owner): boolean {
+    return this.focus(owner, 'showstopper') && this.now - this.side(owner).lastFlipAt < DANCE_COMBO_MS;
+  }
 
   private isFric(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === FRICTION_ELEMENT_ID : this.api.npcElementId === FRICTION_ELEMENT_ID;
@@ -495,8 +524,10 @@ export class FrictionKit implements KitModule {
     const s = this.side(owner);
     if (!this.useCharge(owner, s.dance)) return;
     const now = this.now;
-    const flip = now - s.lastDanceAt < DANCE_COMBO_MS;
-    s.lastDanceAt = flip ? -1e9 : now;
+    const finale = this.finaleReady(owner);
+    const flip = !finale && now - s.lastDanceAt < DANCE_COMBO_MS;
+    s.lastFlipAt = flip ? now : -1e9;
+    s.lastDanceAt = flip || finale ? -1e9 : now;
     if (s.jump?.ownPhase) f.projectilePhase = false;
     const ownPhase = !f.projectilePhase;
     if (ownPhase) f.projectilePhase = true;
@@ -512,13 +543,14 @@ export class FrictionKit implements KitModule {
       };
     }
     // Off the fault line: everything it has, in every colour.
-    if (this.onFault(owner)) {
+    if (finale || this.onFault(owner)) {
+      const taken = finale ? new Map<Fighter, number>() : undefined;
       for (let i = 0; i < FAULT_BARRAGE; i++) {
         const a = (i / FAULT_BARRAGE) * Math.PI * 2 + Math.random() * 0.1;
         const v = SPARK_SPEED * (0.9 + Math.random() * 0.9);
         s.sparks.push({
           x: f.x, y: f.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: SPARK_LIFE * 1.5, max: SPARK_LIFE * 1.5,
-          color: RAINBOW[i % RAINBOW.length], dmg: FAULT_SPARK_DMG, size: 1.5, cdr,
+          color: RAINBOW[i % RAINBOW.length], dmg: this.danceSpark(owner, FAULT_SPARK_DMG), size: 1.5, cdr, taken,
         });
       }
       this.addFx(owner, 'burst', f.x, f.y);
@@ -621,6 +653,7 @@ export class FrictionKit implements KitModule {
       const live = this.isFric(owner) && this.alive(this.fighter(owner));
       if (!live) this.dropSide(owner);
       else {
+        if (this.side(owner).lastHp < 0) this.side(owner).dance.n = this.danceMax(owner);
         this.tickMomentum(owner, dt);
         this.tickDash(owner);
         this.tickJump(owner);
@@ -628,7 +661,7 @@ export class FrictionKit implements KitModule {
       }
       const s = this.side(owner);
       this.tickCharges(s.eight, EIGHT_CHARGES, EIGHT_RECHARGE_MS, dt * 1000);
-      this.tickCharges(s.dance, DANCE_CHARGES, DANCE_RECHARGE_MS, dt * 1000);
+      this.tickCharges(s.dance, this.danceMax(owner), DANCE_RECHARGE_MS, dt * 1000);
       this.tickZones(owner);
       this.tickStreaks(owner);
       this.tickSparks(owner, dt);
@@ -654,7 +687,7 @@ export class FrictionKit implements KitModule {
   private tickMomentum(owner: Owner, dt: number): void {
     const s = this.side(owner);
     const f = this.fighter(owner);
-    if (s.lastHp >= 0 && f.hp < s.lastHp) s.momentum = Math.max(0, s.momentum - MOM_HIT_LOSS);
+    if (s.lastHp >= 0 && f.hp < s.lastHp) s.momentum = Math.max(0, s.momentum - (this.focus(owner, 'topspeed') ? TOP_HIT_LOSS : MOM_HIT_LOSS));
     s.lastHp = f.hp;
     const body = f.body as Phaser.Physics.Arcade.Body | null;
     let sp = body ? Math.hypot(body.velocity.x, body.velocity.y) : 0;
@@ -689,7 +722,7 @@ export class FrictionKit implements KitModule {
           if (d.hit.has(t) || Math.hypot(t.x - f.x, t.y - f.y) > this.bodyR(t) + this.bodyR(f) + 6) continue;
           d.hit.add(t);
           d.chained = true;
-          this.hit(owner, t, SLIDE_HIT_DMG);
+          this.hit(owner, t, SLIDE_HIT_DMG + (this.focus(owner, 'topspeed') ? TOP_SLIDE_DMG * s.momentum : 0));
           this.addFx(owner, 'small', t.x, t.y);
           this.sfx(owner, 'clang', t.x, 1.6, 0.4);
         }
@@ -811,7 +844,7 @@ export class FrictionKit implements KitModule {
       const v = SPARK_SPEED * (0.8 + Math.random() * 0.4);
       s.sparks.push({
         x: f.x, y: f.y - 10, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: SPARK_LIFE, max: SPARK_LIFE,
-        color: i % 3 === 0 ? FRIC.sparkHot : FRIC.spark, dmg: SPARK_DMG, size: 1, cdr: j.cdr,
+        color: i % 3 === 0 ? FRIC.sparkHot : FRIC.spark, dmg: this.danceSpark(owner, SPARK_DMG), size: 1, cdr: j.cdr,
       });
     }
     if (k < 1) return;
@@ -826,7 +859,7 @@ export class FrictionKit implements KitModule {
         const v = FLIP_SPARK_SPEED * (0.85 + Math.random() * 0.3);
         s.sparks.push({
           x: f.x, y: f.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: SPARK_LIFE, max: SPARK_LIFE,
-          color: i % 2 ? FRIC.sparkOrange : FRIC.sparkHot, dmg: FLIP_SPARK_DMG, size: 1.3, cdr: j.cdr,
+          color: i % 2 ? FRIC.sparkOrange : FRIC.sparkHot, dmg: this.danceSpark(owner, FLIP_SPARK_DMG), size: 1.3, cdr: j.cdr,
         });
       }
       this.addFx(owner, 'small', f.x, f.y);
@@ -902,21 +935,35 @@ export class FrictionKit implements KitModule {
     const cy = poly.reduce((a, q) => a + q.y, 0) / poly.length;
     const gp = poly.map((q) => new Phaser.Geom.Point(q.x, q.y));
     s.blasts.push({ poly: gp, cx, cy, born: now, seed: Math.random() * 10 });
+    if (this.focus(owner, 'hotlap')) this.setOffZones(owner);
     while (s.zones.length >= HOT_MAX) s.zones.shift();
-    s.zones.push({ poly: gp, cx, cy, born: now, tickAt: now + HOT_TICK_MS, seed: Math.random() * 10 });
+    s.zones.push({ poly: gp, cx, cy, born: now, tickAt: now + HOT_TICK_MS, seed: Math.random() * 10, again: 0 });
     this.sfx(owner, 'explosion-medium', cx, 1.1, 0.65);
     this.sfx(owner, 'flame-burst', cx, 0.9, 0.5);
     this.api.scene.cameras.main.shake(100, 0.004);
     for (const t of this.targetsOf(owner)) {
       if (!inPoly(poly, t.x, t.y + FOOT) && !inPoly(poly, t.x, t.y)) continue;
-      this.hit(owner, t, LOOP_DMG);
+      this.hit(owner, t, this.focus(owner, 'topspeed') ? TOP_LOOP_DMG : LOOP_DMG);
+    }
+  }
+
+  /** Hot Lap: every patch still burning goes off again. */
+  private setOffZones(owner: Owner): void {
+    const s = this.side(owner);
+    for (const z of s.zones) {
+      if (z.again >= LAP_AGAIN_MAX) continue;
+      z.again++;
+      s.blasts.push({ poly: z.poly, cx: z.cx, cy: z.cy, born: this.now, seed: z.seed });
+      for (const t of this.targetsOf(owner)) {
+        if (inPoly(z.poly, t.x, t.y + FOOT) || inPoly(z.poly, t.x, t.y)) this.hit(owner, t, LAP_AGAIN_DMG);
+      }
     }
   }
 
   private tickZones(owner: Owner): void {
     const s = this.side(owner);
     const now = this.now;
-    s.zones = s.zones.filter((z) => now - z.born < HOT_MS);
+    s.zones = s.zones.filter((z) => now - z.born < this.hotMs(owner));
     s.blasts = s.blasts.filter((b) => now - b.born < LOOP_FX_MS);
     for (const z of s.zones) {
       if (now < z.tickAt) continue;
@@ -958,8 +1005,13 @@ export class FrictionKit implements KitModule {
       if (!done && sp.dmg > 0) {
         for (const t of targets) {
           if (Math.hypot(t.x - sp.x, t.y - sp.y) > this.bodyR(t) + 4) continue;
-          this.hit(owner, t, sp.dmg);
           done = true;
+          if (sp.taken) {
+            const n = sp.taken.get(t) ?? 0;
+            if (n >= SHOW_SPARK_CAP) break;
+            sp.taken.set(t, n + 1);
+          }
+          this.hit(owner, t, sp.dmg);
           if (sp.cdr && !sp.cdr.done && this.alive(f)) {
             // The dance found someone: every other cooldown (and the Figure 8 recharge) −1.5s.
             sp.cdr.done = true;
@@ -1067,7 +1119,7 @@ export class FrictionKit implements KitModule {
         drawFault(gg, col, s.fault.x, b.top, b.bottom, k, s.fault.slipped, shift, t, s.fault.seed, fade);
       }
       for (const z of s.zones) {
-        const a = Math.min(1, (HOT_MS - (now - z.born)) / 600);
+        const a = Math.min(1, (this.hotMs(owner) - (now - z.born)) / 600);
         drawHotZone(gg, col, z.poly, z.cx, z.cy, t, a, z.seed);
       }
       drawScratches(gg, col, s.trail, now, TRAIL_LIFE_MS);
@@ -1142,7 +1194,7 @@ export class FrictionKit implements KitModule {
 
   private speedMult(owner: Owner): number {
     if (!this.isFric(owner)) return 1;
-    return 1 + MOM_SPEED * this.side(owner).momentum + (this.onFault(owner) ? FAULT_SPEED : 0);
+    return 1 + (this.focus(owner, 'topspeed') ? TOP_SPEED : MOM_SPEED) * this.side(owner).momentum + (this.onFault(owner) ? FAULT_SPEED : 0);
   }
 
   /**
@@ -1189,7 +1241,7 @@ export class FrictionKit implements KitModule {
   getBarRatio(abilityId: string): number | null {
     const s = this.sides.player;
     if (abilityId === FRIC_ID.eight) return Math.min(1, (s.eight.n + s.eight.prog / EIGHT_RECHARGE_MS) / EIGHT_CHARGES);
-    if (abilityId === FRIC_ID.dance) return Math.min(1, (s.dance.n + s.dance.prog / DANCE_RECHARGE_MS) / DANCE_CHARGES);
+    if (abilityId === FRIC_ID.dance) return Math.min(1, (s.dance.n + s.dance.prog / DANCE_RECHARGE_MS) / this.danceMax('player'));
     return null;
   }
 
@@ -1209,6 +1261,7 @@ export class FrictionKit implements KitModule {
   //   Wall Grind → corner burst: grind only when the corner (or the wall) it ends at has the target.
   //   Spark Dance → cooldowns: dance with the target inside the spray, so a spark lands and refunds.
   //   Spark Dance ×2 → flip: the second charge straight after, when the target is ahead in the cone.
+  //   Showstopper focus: a third dance straight after the flip is the barrage.
   //   Final Fault → ride + barrage: skate to the line and dance off it.
 
   /** Where to steer to keep tracing a ring round the target (always the same way round). */
@@ -1273,6 +1326,7 @@ export class FrictionKit implements KitModule {
     if (!b.skipSpecials) {
       if (!s.fault) { const c = cast(FRIC_ID.fault); if (c) return c; }
       if (this.npcFlipWorth(t)) { const c = cast(FRIC_ID.dance, t.x, t.y); if (c) return c; }
+      if (this.finaleReady('npc') && s.dance.n > 0 && b.dist < 300) { const c = cast(FRIC_ID.dance, t.x, t.y); if (c) return c; }
       // On the fault line: dance for the barrage.
       if (s.fault && this.onFault('npc') && s.dance.n > 0 && b.dist < 420) {
         const c = cast(FRIC_ID.dance, t.x, t.y);

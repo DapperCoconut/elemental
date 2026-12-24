@@ -3,9 +3,6 @@ import { SUPERPOSITION_AREA } from './area';
 import { SUPERPOSITION_ENCOUNTERS, SUPERPOSITION_GIMMICKS } from './encounters';
 import { FALLEN } from './fallen';
 import { SUPERPOSITION_FLOOR } from './floor';
-import {
-  ART_BOTH, SUPERPOSITION_FISH, SUPERPOSITION_FISHERIES, SUPERPOSITION_ITEMS, SUPERPOSITION_SCRIPTS, SUPERPOSITION_SHOPS,
-} from './items';
 import { SUPERPOSITION_COLOR } from './palette';
 import { BOTH_BOSS } from './prince';
 import { SUPERPOSITION_QUESTS } from './quests';
@@ -25,7 +22,7 @@ export const SUPERPOSITION_COURT: CourtBundle = {
     isle: 'electricity',
     element: 'quantum',
     name: 'The Superposition Court',
-    prince: { id: 'both', name: 'Prince Both', title: 'the Undecided', artifact: ART_BOTH },
+    prince: { id: 'both', name: 'Prince Both', title: 'the Undecided' },
     tier: 4,
     area: 'superposition',
     floor: SUPERPOSITION_FLOOR,
@@ -36,10 +33,5 @@ export const SUPERPOSITION_COURT: CourtBundle = {
   area: SUPERPOSITION_AREA,
   gimmicks: SUPERPOSITION_GIMMICKS,
   boss: BOTH_BOSS,
-  items: SUPERPOSITION_ITEMS,
-  scripts: SUPERPOSITION_SCRIPTS,
-  shops: SUPERPOSITION_SHOPS,
-  fish: SUPERPOSITION_FISH,
-  fisheries: SUPERPOSITION_FISHERIES,
   fallen: FALLEN,
 };

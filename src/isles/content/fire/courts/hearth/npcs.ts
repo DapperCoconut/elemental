@@ -27,7 +27,7 @@ export const HEARTH_NPCS: NpcDef[] = [
         when: KING,
         lines: [
           'The King\'s gone. I took the brand off my sign with a chisel and a very satisfied face.',
-          'Charms are still charms, love. Fire still burns. It just burns for whoever lit it now.',
+          'A bottle\'s still a bottle, love. Fire still burns. It just burns for whoever lit it now.',
         ],
       },
       {
@@ -41,20 +41,20 @@ export const HEARTH_NPCS: NpcDef[] = [
         when: { questDone: 'hearth-q-cold-hearth' },
         lines: [
           'You got old Sorrel\'s fire going. She came in and bought a tin of tea. First in a year.',
-          'Have a look at the charms. Every one\'s made from something the tithe-men threw out.',
+          'Have a look at the potions. Every bottle\'s one the tithe-men threw out. I washed them.',
         ],
       },
       {
         lines: [
-          'Hearthwares. Pokers, tongs, flue-brushes, and the odd charm that does a bit more than poke.',
-          'Charms are permanent. You can wear three at once. Pick ones that suit how you fight.',
-          'And if you\'ve been at the cistern, I\'ll buy crayfish. Everybody in this town eats crayfish.',
+          'Hearthwares. Pokers, tongs, flue-brushes, and a shelf of potions for people who mean trouble.',
+          'Drink one before a fight. A small bottle does you one, a bigger one does two. Pick what suits you.',
+          'And if you\'ve been at the cistern, take your fish down to Sal in Emberport. Sal brews. I only sell.',
         ],
       },
     ],
     barks: [
       { when: PRINCE, lines: ['Two-for-one on brand-breakers, today only. Well. Today and forever.'] },
-      { lines: ['Fresh flue-brushes! Tithe-approved! (Don\'t tell anyone they\'re not.)', 'Charms! Hearth-charms!'] },
+      { lines: ['Fresh flue-brushes! Tithe-approved! (Don\'t tell anyone they\'re not.)', 'Potions! Warm ones!'] },
     ],
   },
 
@@ -76,27 +76,27 @@ export const HEARTH_NPCS: NpcDef[] = [
       {
         when: PRINCE,
         lines: [
-          'You put the Prince down. The Prince who taxed my crayfish by the claw. By the CLAW.',
+          'You put the Prince down. The Prince who taxed my perch by the fin. By the FIN.',
           'Fish the cistern any time. No tithe on it now. I\'ll get used to saying that.',
         ],
       },
       {
         when: { questDone: 'hearth-q-cistern' },
         lines: [
-          'Varnaby took the crayfish and wrote "paid in full". Ha! First time those words were true.',
-          'Soot crayfish bite easy. Tithe perch fight. Watch the bar and don\'t yank it.',
+          'Varnaby took the perch and wrote "paid in full". Ha! First time those words were true.',
+          'Minnows bite easy. Eels fight. Watch the bar and don\'t yank it.',
         ],
       },
       {
         lines: [
           'This cistern catches every drop that runs off the terraces. Soot, ash, and good eating.',
           'Got a rod? Stand at the edge and cast. When it bites, keep the fish inside the catch bar.',
-          'Soot crayfish are easy. Tithe perch thrash. Both sell. Both cook.',
+          'Minnows and perch are easy. Eels thrash. Sal in Emberport buys the lot, or brews it.',
         ],
       },
     ],
     barks: [
-      { when: PRINCE, lines: ['Untaxed crayfish. Tastes better. I\'m sure of it.'] },
+      { when: PRINCE, lines: ['Untaxed perch. Tastes better. I\'m sure of it.'] },
       { lines: ['Shh. They\'re biting.', 'Mind the edge, it\'s slick with soot.', 'Cistern water. Don\'t drink it. Do fish it.'] },
     ],
   },
@@ -237,7 +237,7 @@ export const HEARTH_NPCS: NpcDef[] = [
       },
       {
         when: { quest: 'hearth-q-cistern', stage: 1 },
-        lines: ['You\'re carrying crayfish. On Wick\'s account, I assume. Bring them here, then.'],
+        lines: ['You\'re carrying perch. On Wick\'s account, I assume. Bring them here, then.'],
       },
       {
         lines: [

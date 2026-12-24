@@ -22,7 +22,7 @@ export const CANDLEWICK_NPCS: NpcDef[] = [
         'They\'re lopsided. I was laughing too hard. Buy one anyway.',
       ] },
       { when: PRINCE, lines: [
-        'The Tall Candle, out. I\'d have paid to see that. Actually, I suppose I did — you bought my charms.',
+        'The Tall Candle, out. I\'d have paid to see that. Actually, I suppose I did — I sold you the potions cheap.',
         'The Inchwardens have all gone very quiet. One asked me for work. I said I\'d measure him for it.',
       ] },
       { when: { questDone: Q_INCH_TAX }, lines: [
@@ -31,7 +31,7 @@ export const CANDLEWICK_NPCS: NpcDef[] = [
       ] },
       { lines: [
         'Mind the counter, it\'s still soft. Everything in Candlewick is still soft.',
-        'Charms, honey, wax. The charms are good. The honey is better. The wax is whatever the Inchwardens left me.',
+        'Potions, honey, wax. The potions are good. The honey is better. The wax is whatever the Inchwardens left me.',
       ] },
     ],
     barks: [
@@ -44,7 +44,6 @@ export const CANDLEWICK_NPCS: NpcDef[] = [
     id: NPC.bettony, name: 'Bettony Hivewright', title: 'Baker · The Honeyed Wick',
     look: { body: 0xf2c86a, accent: 0xf6f0e0, hat: 'chef', traits: ['apron'], size: 1.25 },
     at: { x: 1560, y: 838 },
-    role: { kind: 'bakery', id: 'candlewick-bakery' },
     talks: [
       { when: KING, lines: [
         'No more tithe loaves for the Kiln. Everything that comes out of my oven now stays in Candlewick.',
@@ -52,15 +51,15 @@ export const CANDLEWICK_NPCS: NpcDef[] = [
       ] },
       { when: PRINCE, lines: [
         'I baked a cake in the shape of the Prince. Very tall. Then I cut it in half. Very satisfying.',
-        'Bring me fish and comb. I\'ve got a great deal of celebrating to cater.',
+        'Everyone wants a slice. I\'ve got a great deal of celebrating to cater.',
       ] },
       { when: { questDone: Q_POND }, lines: [
-        'Marisol\'s candles! Did you see? White as milk. I\'ve been saving her every drop of trout fat since.',
+        'Marisol\'s candles! Did you see? White as milk. I\'ve been saving her every drop of carp fat since.',
       ] },
       { lines: [
-        'The Honeyed Wick! Bring me a catch from the pond and a bit of comb, I\'ll send you off fed.',
-        'A meal here lasts you one good scrap. Eat before you pick a fight, not after.',
-        'Wickfin on a taper, tallow trout in a seal, honeycomb ray pie... and the hive-loaf, if you\'ve sea mackerel.',
+        'The Honeyed Wick! Honey cake, honey loaf, honey on toast. All of it promised to the Kiln by sundown.',
+        'I set the crumbs aside for the wick-runners. Nobody taxes crumbs. Not yet.',
+        'If it\'s a scrap you\'re off to, cake won\'t help. Cerelle has potions, up the street.',
       ] },
     ],
     barks: [
@@ -147,7 +146,7 @@ export const CANDLEWICK_NPCS: NpcDef[] = [
       { when: PRINCE, lines: [
         'The palace bees came out when the Prince went down. Half of them went straight to Hum, the traitors.',
       ] },
-      { when: { quest: Q_HIVE, stage: 2 }, lines: ['You found them? Then bring me two slabs of comb. Cerelle sells it, the robber.'] },
+      { when: { quest: Q_HIVE, stage: 2 }, lines: ['You found them? Then bring me a Heal Potion for them. Cerelle sells it, the robber.'] },
       { when: { quest: Q_HIVE }, lines: ['Get past Hum, then round the back of the palace. The royal apiary. You\'ll hear it.'] },
       { lines: [
         'Wax comes from bees, you know. Every candle in this court started in one of my towers.',
@@ -170,20 +169,21 @@ export const CANDLEWICK_NPCS: NpcDef[] = [
       ] },
       { when: { questDone: Q_POND }, lines: [
         'The candle burned all night without a flicker. No brand, no tax, no Inchwarden.',
-        'Catch me more wickfin and I\'ll make one for every house on Wick Street.',
+        'Catch me more sprats and I\'ll make one for every house on Wick Street.',
       ] },
       { when: PRINCE, lines: [
         'The Inchwardens threw their measuring rods in my pond. I\'ve hooked six so far. Fish don\'t like them either.',
       ] },
-      { when: { quest: Q_POND }, lines: ['Three wickfin and a tallow trout. Iron rod. Let the line sink; they bite on the way down.'] },
+      { when: { quest: Q_POND, stage: 2 }, lines: ['Now the potion. Two of the sprats to Sal Gudgeon in Emberport. Burning, tell him. He\'ll know.'] },
+      { when: { quest: Q_POND }, lines: ['Three Cinder Sprats and a carp. Let the line sink; they bite on the way down.'] },
       { lines: [
         'This is the wax pond. Hot on top, warm underneath, and full of fish that shouldn\'t exist.',
-        'Bring an iron rod. A wooden one sets solid the moment it touches the surface.',
+        'Keep your line moving. Leave it still and it sets solid, and then you\'ve caught the pond.',
       ] },
     ],
     barks: [
       { when: { questDone: Q_POND }, lines: ['No brand on that one.', 'White as milk.'] },
-      { lines: ['Shh. Something\'s nibbling.', 'Another candle in the pond...', 'Wickfin\'s running.'] },
+      { lines: ['Shh. Something\'s nibbling.', 'Another candle in the pond...', 'Sprats are running.'] },
     ],
   },
 

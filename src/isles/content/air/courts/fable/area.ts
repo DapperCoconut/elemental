@@ -132,8 +132,8 @@ export const FABLE_AREA: AreaDef = {
       kind: 'sign', at: { x: 230, y: 1410 },
       text: 'THE END OF THE PAGE. Nobody who stepped off has ever come back up to complain.',
     },
-    { kind: 'chest', id: 'fable-chest-banned-shelf', at: { x: 1480, y: 300 }, coins: 90, orbs: 1 },
-    { kind: 'chest', id: 'fable-chest-page-corner', at: { x: 2300, y: 1400 }, coins: 60 },
+    { kind: 'chest', id: 'fable-chest-banned-shelf', at: { x: 1480, y: 300 }, crate: 'treasure-common', orbs: 1 },
+    { kind: 'chest', id: 'fable-chest-page-corner', at: { x: 2300, y: 1400 }, crate: 'treasure-common' },
   ],
   npcs: FABLE_NPCS,
   crowd: {

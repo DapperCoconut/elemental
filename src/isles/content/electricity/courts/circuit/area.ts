@@ -307,7 +307,7 @@ const painter: AreaPainter = {
         const x = SUMP.x + 60 + i * 90, y = SUMP.y + SUMP.h - 30 - ph * 20;
         g.lineStyle(1.2, 0x8a7aaa, 0.5 * (1 - ph)); g.strokeCircle(x, y, 3 + ph * 6);
       }
-      // A diode dart's glow passing under the surface now and then.
+      // A Volt Herring's glow passing under the surface now and then.
       const dx = SUMP.x + 40 + ((t * 60) % (SUMP.w - 80));
       glow(g, dx, SUMP.y + SUMP.h / 2 + Math.sin(t * 2) * 30, 14, DIODE, 0.05, 3);
     }
@@ -423,14 +423,14 @@ export const CIRCUIT_AREA: AreaDef = {
     },
     {
       kind: 'sign', at: { x: 1600, y: 1110 },
-      text: 'COOLANT SUMP. Fish taken from the sump are unmetered current. Eating them is a theft from the Grid.',
+      text: 'COOLANT SUMP. Fish taken from the sump are unmetered current. Eating or brewing them is a theft from the Grid.',
     },
     {
       kind: 'sign', at: { x: 760, y: 1340 },
       text: 'MILLS ONE & TWO. One card per household per night. A misfeed is the household\'s fault.',
     },
-    { kind: 'chest', id: 'circuit-chest-sump', at: { x: 2200, y: 1390 }, coins: 110 },
-    { kind: 'chest', id: 'circuit-chest-die', at: { x: 800, y: 500 }, orbs: 2, open: { prince: 'byte' } },
+    { kind: 'chest', id: 'circuit-chest-sump', at: { x: 2200, y: 1390 }, crate: 'treasure-common' },
+    { kind: 'chest', id: 'circuit-chest-die', at: { x: 800, y: 500 }, crate: 'treasure-common', orbs: 2, open: { prince: 'byte' } },
   ],
   npcs: CIRCUIT_NPCS,
   crowd: CIRCUIT_CROWD,

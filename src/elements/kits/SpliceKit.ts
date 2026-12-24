@@ -103,6 +103,25 @@ const CUTS_SPEED = 0.35;
 const CUTS_SLASH_EVERY = 55;
 const CUTS_TP = 320;
 
+// Focuses
+/** Dominion: a bigger zone, and the one it leaves behind caves in. Poor outside it. */
+const DOMINION_ZONE_R = 240;
+const DOMINION_CAVE_DMG = 25;
+const DOMINION_SLASH_DMG = 14;
+const DOMINION_CUTS_R = 110;
+/** Quarry: heavier slabs that split the floor where they land. */
+const QUARRY_ROCK_MULT = 1.3;
+const QUARRY_ROCK_MAX = 120;
+const QUARRY_CRACKS = 3;
+const QUARRY_SLASH_DMG = 14;
+const QUARRY_GRAFT_R = 60;
+/** Blender: a storm you can run with, that every landed cut keeps going. */
+const BLENDER_SPEED = 0.8;
+const BLENDER_FEED_MS = 500;
+const BLENDER_MAX_MS = 9000;
+const BLENDER_ROCK_MULT = 0.7;
+const BLENDER_SPLIT_CD = 14000;
+
 const BOTH: Owner[] = ['player', 'npc'];
 
 interface Seg { ax: number; ay: number; bx: number; by: number }
@@ -123,7 +142,7 @@ interface Rock {
   seed: number;
   autoDropAt: number;
 }
-interface Pit { poly: Pt[]; born: number }
+interface Pit { owner: Owner; poly: Pt[]; born: number }
 
 interface Side {
   zone: Pt | null;
@@ -132,6 +151,7 @@ interface Side {
   splitUntil: number;
   dividingUntil: number;
   cuts: Seg[];
+  stormBorn: number;
   stormUntil: number;
   stormZone: Pt | null;
   stormTickAt: number;
@@ -141,7 +161,7 @@ interface Side {
 }
 const makeSide = (): Side => ({
   zone: null, zoneBorn: 0, splitReadyAt: 0, splitUntil: 0, dividingUntil: 0, cuts: [],
-  stormUntil: 0, stormZone: null, stormTickAt: 0, stormSlashAt: 0, pendingStart: null, inZone: false,
+  stormBorn: 0, stormUntil: 0, stormZone: null, stormTickAt: 0, stormSlashAt: 0, pendingStart: null, inZone: false,
 });
 
 export interface SpliceExtras {
@@ -194,6 +214,23 @@ export class SpliceKit implements KitModule {
   /** A duel opponent sees the field mirrored. */
   private mx(x: number): number { return this.api.isInvasion ? x : this.api.width - x; }
 
+  private focus(owner: Owner, name: 'dominion' | 'quarry' | 'blender'): boolean {
+    return this.api.hasFocus(owner, `quantum-${name}`);
+  }
+  private zoneR(owner: Owner): number { return this.focus(owner, 'dominion') ? DOMINION_ZONE_R : ZONE_R; }
+  private cutsR(owner: Owner): number { return this.focus(owner, 'dominion') ? DOMINION_CUTS_R : CUTS_R; }
+  private graftR(owner: Owner): number { return this.focus(owner, 'quarry') ? QUARRY_GRAFT_R : GRAFT_R; }
+  private splitCd(owner: Owner): number { return this.focus(owner, 'blender') ? BLENDER_SPLIT_CD : SPLIT_CD; }
+  private slashDmg(owner: Owner, inZone: boolean): number {
+    if (this.focus(owner, 'quarry')) return QUARRY_SLASH_DMG;
+    return !inZone && this.focus(owner, 'dominion') ? DOMINION_SLASH_DMG : SLASH_DMG;
+  }
+  private rockDmg(rock: Rock): number {
+    const raw = ROCK_BASE + rock.r * ROCK_PER_R + rock.bonus;
+    if (this.focus(rock.owner, 'quarry')) return Math.min(QUARRY_ROCK_MAX, raw * QUARRY_ROCK_MULT);
+    return Math.min(ROCK_MAX, raw) * (this.focus(rock.owner, 'blender') ? BLENDER_ROCK_MULT : 1);
+  }
+
   /** Whether that side picked Splice at all. */
   private isSplice(owner: Owner): boolean {
     return owner === 'player' ? this.api.playerIsSplice() : this.api.npcIsSplice();
@@ -241,7 +278,7 @@ export class SpliceKit implements KitModule {
   /** Whether (x, y) is inside `owner`'s domination zone. */
   inZone(owner: Owner, x: number, y: number): boolean {
     const z = this.side(owner).zone;
-    return !!z && Math.hypot(x - z.x, y - z.y) <= ZONE_R;
+    return !!z && Math.hypot(x - z.x, y - z.y) <= this.zoneR(owner);
   }
 
   /** Whether `owner` is standing in their own zone (cached each frame). */
@@ -255,7 +292,7 @@ export class SpliceKit implements KitModule {
    * Where the infinite line through a→b crosses the zone circle, or null if it misses. Used to
    * stretch a cut across the whole zone.
    */
-  private chord(z: Pt, a: Pt, b: Pt): Seg | null {
+  private chord(z: Pt, zoneR: number, a: Pt, b: Pt): Seg | null {
     const len = Math.hypot(b.x - a.x, b.y - a.y);
     if (len < 1) return null;
     const ux = (b.x - a.x) / len;
@@ -263,7 +300,7 @@ export class SpliceKit implements KitModule {
     const fx = a.x - z.x;
     const fy = a.y - z.y;
     const bq = fx * ux + fy * uy;
-    const c = fx * fx + fy * fy - ZONE_R * ZONE_R;
+    const c = fx * fx + fy * fy - zoneR * zoneR;
     const disc = bq * bq - c;
     if (disc <= 0) return null;
     const s = Math.sqrt(disc);
@@ -296,19 +333,29 @@ export class SpliceKit implements KitModule {
       b = { x: a.x + (tx - a.x) * k, y: a.y + (ty - a.y) * k };
     }
     let seg: Seg = { ax: a.x, ay: a.y, bx: b.x, by: b.y };
-    let dmg = SLASH_DMG;
+    let big = false;
     const zone = this.side(owner).zone;
     if (zone && s.inZone) {
-      const ch = this.chord(zone, a, b);
-      if (ch) { seg = ch; dmg *= SLASH_ZONE_MULT; }
+      const ch = this.chord(zone, this.zoneR(owner), a, b);
+      if (ch) { seg = ch; big = true; }
     }
-    this.resolveSlash(owner, seg, dmg, dmg > SLASH_DMG);
-    this.send(`spl-sl:${Math.round(seg.ax)}:${Math.round(seg.ay)}:${Math.round(seg.bx)}:${Math.round(seg.by)}:${dmg > SLASH_DMG ? 1 : 0}`);
+    const dmg = this.slashDmg(owner, s.inZone) * (big ? SLASH_ZONE_MULT : 1);
+    this.resolveSlash(owner, seg, dmg, big);
+    this.send(`spl-sl:${Math.round(seg.ax)}:${Math.round(seg.ay)}:${Math.round(seg.bx)}:${Math.round(seg.by)}:${big ? 1 : 0}`);
   }
 
   private resolveSlash(owner: Owner, seg: Seg, dmg: number, big: boolean): void {
+    let landed = false;
     for (const e of this.targetsOf(owner)) {
-      if (this.segDist(e.x, e.y, seg) <= this.bodyR(e) + SLASH_W) this.hurt(owner, e, dmg, e.x, e.y, true);
+      if (this.segDist(e.x, e.y, seg) > this.bodyR(e) + SLASH_W) continue;
+      this.hurt(owner, e, dmg, e.x, e.y, true);
+      landed = true;
+    }
+    // Blender: a cut that lands keeps the storm turning.
+    const s = this.side(owner);
+    if (landed && this.storming(owner) && this.focus(owner, 'blender')) {
+      s.stormUntil = Math.max(s.stormUntil, Math.min(s.stormBorn + BLENDER_MAX_MS, s.stormUntil + BLENDER_FEED_MS));
+      if (owner === 'player') this.send(`spl-qx:${Math.round(s.stormUntil - this.now)}`);
     }
     this.addFx('slash', seg.ax, seg.ay, seg.bx, seg.by, SLASH_FX_MS, this.col(owner), big ? 16 : 11);
     this.sfx(owner, 'space-slash', (seg.ax + seg.bx) / 2, big ? 0.95 : 1.25, 0.5);
@@ -326,10 +373,20 @@ export class SpliceKit implements KitModule {
   private setZone(owner: Owner, x: number, y: number): void {
     const s = this.side(owner);
     const old = s.zone;
-    if (old) this.addFx('ring', old.x, old.y, 0, 0, 380, this.col(owner), ZONE_R);
+    const R = this.zoneR(owner);
+    if (old) this.addFx('ring', old.x, old.y, 0, 0, 380, this.col(owner), R);
+    // Dominion: the ground it leaves caves in on whoever is still there.
+    if (old && this.focus(owner, 'dominion')) {
+      for (const e of this.targetsOf(owner)) if (this.inZone(owner, e.x, e.y)) this.hurt(owner, e, DOMINION_CAVE_DMG, old.x, old.y);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI;
+        this.addFx('slash', old.x - Math.cos(a) * R, old.y - Math.sin(a) * R, old.x + Math.cos(a) * R, old.y + Math.sin(a) * R, 340, this.col(owner), 10);
+      }
+      this.sfx(owner, 'stone-slam', old.x, 1.1, 0.6);
+    }
     s.zone = { x, y };
     s.zoneBorn = this.now;
-    this.addFx('ring', x, y, 0, 0, 520, this.col(owner), ZONE_R * 1.1);
+    this.addFx('ring', x, y, 0, 0, 520, this.col(owner), R * 1.1);
     this.sfx(owner, 'portal', x, 0.8, 0.55);
   }
 
@@ -409,7 +466,7 @@ export class SpliceKit implements KitModule {
       bonus = n * ROCK_PER_OBJ;
       if (owner === 'player') this.send(`spl-pk:${Math.round(cx)}:${Math.round(cy)}:${Math.round(r)}`);
     }
-    this.pits.push({ poly, born: this.now });
+    this.pits.push({ owner, poly, born: this.now });
     this.rocks.push({
       owner, poly, cx, cy, r, bonus, state: 'lift', t0: this.now, ox: 0, oy: 0, fromX: 0, fromY: 0, tx: cx, ty: cy,
       seed: this.seed++, autoDropAt: 0,
@@ -432,12 +489,23 @@ export class SpliceKit implements KitModule {
 
   private impactRock(rock: Rock): void {
     const r = splashOf(this.fighter(rock.owner), Phaser.Math.Clamp(rock.r, ROCK_R_MIN, ROCK_R_MAX));
-    const dmg = Math.min(ROCK_MAX, ROCK_BASE + rock.r * ROCK_PER_R + rock.bonus);
+    const dmg = this.rockDmg(rock);
     if (this.simulates(rock.owner)) {
       for (const e of this.targetsOf(rock.owner)) {
         if (Math.hypot(e.x - rock.tx, e.y - rock.ty) <= r + this.bodyR(e) * 0.5) this.hurt(rock.owner, e, dmg, rock.tx, rock.ty);
       }
       this.api.notifyAoe(rock.tx, rock.ty, r, rock.owner, dmg);
+    }
+    if (this.focus(rock.owner, 'quarry')) {
+      // One shared hit clock: standing where the cracks cross is no worse than standing on one.
+      const hitAt = new Map<Fighter, number>();
+      const L = r * 1.4;
+      for (let i = 0; i < QUARRY_CRACKS; i++) {
+        const a = 0.4 + (i / QUARRY_CRACKS) * Math.PI;
+        const p = this.clamp(rock.tx - Math.cos(a) * L, rock.ty - Math.sin(a) * L, 6);
+        const q = this.clamp(rock.tx + Math.cos(a) * L, rock.ty + Math.sin(a) * L, 6);
+        this.lines.push({ ax: p.x, ay: p.y, bx: q.x, by: q.y, owner: rock.owner, born: this.now, seed: i * 31, hitAt });
+      }
     }
     this.addFx('ring', rock.tx, rock.ty, 0, 0, 520, SP.rockLit, r * 1.2, true);
     this.addFx('ring', rock.tx, rock.ty, 0, 0, 380, this.col(rock.owner), r * 0.8);
@@ -467,10 +535,10 @@ export class SpliceKit implements KitModule {
     const s = this.side(owner);
     const whole = !!s.zone && s.inZone;
     const c = whole && s.zone ? s.zone : this.clamp(tx, ty, 10);
-    const r = whole ? ZONE_R : GRAFT_R;
+    const r = whole ? this.zoneR(owner) : this.graftR(owner);
     // The cut itself: across the mouse, square to the caster's aim — or the zone's whole diameter.
     const ang = Math.atan2(ty - f.y, tx - f.x) + Math.PI / 2;
-    const half = whole ? ZONE_R : GRAFT_LEN / 2;
+    const half = whole ? r : GRAFT_LEN / 2;
     const seg: Seg = {
       ax: c.x - Math.cos(ang) * half, ay: c.y - Math.sin(ang) * half,
       bx: c.x + Math.cos(ang) * half, by: c.y + Math.sin(ang) * half,
@@ -502,6 +570,7 @@ export class SpliceKit implements KitModule {
 
   private startStorm(owner: Owner, inZone: boolean): void {
     const s = this.side(owner);
+    s.stormBorn = this.now;
     s.stormUntil = this.now + CUTS_MS;
     s.stormZone = inZone && s.zone ? { ...s.zone } : null;
     s.stormTickAt = this.now;
@@ -513,9 +582,9 @@ export class SpliceKit implements KitModule {
   private stormCircle(owner: Owner): { x: number; y: number; r: number } | null {
     if (!this.storming(owner)) return null;
     const s = this.side(owner);
-    if (s.stormZone) return { x: s.stormZone.x, y: s.stormZone.y, r: ZONE_R };
+    if (s.stormZone) return { x: s.stormZone.x, y: s.stormZone.y, r: this.zoneR(owner) };
     const f = this.fighter(owner);
-    return this.alive(f) ? { x: f.x, y: f.y, r: CUTS_R } : null;
+    return this.alive(f) ? { x: f.x, y: f.y, r: this.cutsR(owner) } : null;
   }
 
   // ── Passive: Split ─────────────────────────────────────────────────────────
@@ -531,7 +600,7 @@ export class SpliceKit implements KitModule {
     if (this.now < s.splitUntil) return true;
     if (this.now < s.splitReadyAt) return false;
     s.splitUntil = this.now + SPLIT_MS;
-    s.splitReadyAt = this.now + SPLIT_CD;
+    s.splitReadyAt = this.now + this.splitCd(owner);
     const body = proj.body as Phaser.Physics.Arcade.Body | null;
     const ang = body && (body.velocity.x || body.velocity.y) ? Math.atan2(body.velocity.y, body.velocity.x) : 0;
     this.fx.push({ kind: 'split', x: f.x, y: f.y, bx: ang, by: 0, born: this.now, ms: SPLIT_MS + 120, col: this.col(owner), w: 0, flag: false, who: owner });
@@ -566,13 +635,13 @@ export class SpliceKit implements KitModule {
   private speedMult(owner: Owner): number {
     if (!this.isSplice(owner)) return 1;
     let m = this.side(owner).inZone ? ZONE_SPEED : 1;
-    if (this.storming(owner)) m *= CUTS_SPEED;
+    if (this.storming(owner)) m *= this.focus(owner, 'blender') ? BLENDER_SPEED : CUTS_SPEED;
     return m;
   }
 
   getBarRatio(abilityId: string, time: number): number | null {
     const s = this.sides.player;
-    if (abilityId === SPLICE_ID.cuts && time < s.stormUntil) return Math.max(0, s.stormUntil - time) / CUTS_MS;
+    if (abilityId === SPLICE_ID.cuts && time < s.stormUntil) return Math.min(1, Math.max(0, s.stormUntil - time) / CUTS_MS);
     if (abilityId === SPLICE_ID.divide && s.dividingUntil > time) return Math.max(0, s.dividingUntil - time) / DIV_WINDOW;
     return null;
   }
@@ -764,13 +833,13 @@ export class SpliceKit implements KitModule {
       const s = this.side(owner);
       if (s.zone && this.isSplice(owner)) {
         const grow = Math.min(1, (now - s.zoneBorn) / 260);
-        drawZone(g, s.zone.x, s.zone.y, ZONE_R * Phaser.Math.Easing.Back.Out(grow), t, this.col(owner), owner === 'player' ? 1 : 0.85, s.inZone);
+        drawZone(g, s.zone.x, s.zone.y, this.zoneR(owner) * Phaser.Math.Easing.Back.Out(grow), t, this.col(owner), owner === 'player' ? 1 : 0.85, s.inZone);
       }
       const c = this.stormCircle(owner);
       if (c) drawStormEdge(g, c.x, c.y, c.r, t, this.col(owner), Math.min(1, (s.stormUntil - now) / 400));
       for (const cut of s.cuts) drawGroundCut(g, cut.ax, cut.ay, cut.bx, cut.by, t, SP.pale, 0.9, cut.ax);
     }
-    for (const pit of this.pits) drawPit(g, pit.poly, SP.green, 1 - (now - pit.born) / 2400);
+    for (const pit of this.pits) drawPit(g, pit.poly, this.col(pit.owner), 1 - (now - pit.born) / 2400);
     for (const l of this.lines) {
       const left = LINE_MS - (now - l.born);
       drawGroundCut(g, l.ax, l.ay, l.bx, l.by, t, this.col(l.owner), Math.min(1, left / 600), l.seed);
@@ -790,7 +859,7 @@ export class SpliceKit implements KitModule {
       const ey = this.dragFrom.y + (ptr.worldY - this.dragFrom.y) * k;
       let gx0 = this.dragFrom.x, gy0 = this.dragFrom.y, gx1 = ex, gy1 = ey;
       if (!dividing && s.inZone && s.zone) {
-        const ch = this.chord(s.zone, this.dragFrom, { x: ex, y: ey });
+        const ch = this.chord(s.zone, this.zoneR('player'), this.dragFrom, { x: ex, y: ey });
         if (ch) { gx0 = ch.ax; gy0 = ch.ay; gx1 = ch.bx; gy1 = ch.by; }
       }
       drawGuide(fx, gx0, gy0, gx1, gy1, dividing ? SP.pale : this.col('player'), t);
@@ -932,6 +1001,9 @@ export class SpliceKit implements KitModule {
       case 'spl-q':
         this.startStorm('npc', !!n(0));
         break;
+      case 'spl-qx':
+        this.side('npc').stormUntil = this.now + Phaser.Math.Clamp(n(0), 0, BLENDER_MAX_MS);
+        break;
     }
     return true;
   }
@@ -960,14 +1032,14 @@ export class SpliceKit implements KitModule {
   npcStormHits(f: Fighter): boolean {
     if (this.casterInZone('npc')) return this.inZone('npc', f.x, f.y);
     const n = this.api.npc;
-    return Math.hypot(f.x - n.x, f.y - n.y) < CUTS_R - 20;
+    return Math.hypot(f.x - n.x, f.y - n.y) < this.cutsR('npc') - 20;
   }
 
   /** Where a Graft would take something: the zone's middle (standing in it), or the best summon cluster in reach. */
   npcGraftSpot(): Pt | null {
     const s = this.side('npc');
     if (s.inZone && s.zone) {
-      const n = this.api.graftSummons(s.zone.x, s.zone.y, ZONE_R, 'npc', undefined, true);
+      const n = this.api.graftSummons(s.zone.x, s.zone.y, this.zoneR('npc'), 'npc', undefined, true);
       return n > 0 ? { ...s.zone } : null;
     }
     const npc = this.api.npc;
@@ -976,7 +1048,7 @@ export class SpliceKit implements KitModule {
     let best: Pt | null = null;
     let bestScore = 0;
     for (const sp of spots) {
-      const score = spots.reduce((t, o) => t + (Math.hypot(o.x - sp.x, o.y - sp.y) <= GRAFT_R ? (o.conv ? 2 : 1) : 0), 0);
+      const score = spots.reduce((t, o) => t + (Math.hypot(o.x - sp.x, o.y - sp.y) <= this.graftR('npc') ? (o.conv ? 2 : 1) : 0), 0);
       if (score > bestScore) { bestScore = score; best = { x: sp.x, y: sp.y }; }
     }
     return bestScore >= 2 ? best : null;
@@ -991,7 +1063,8 @@ export class SpliceKit implements KitModule {
 
     if (!b.skipSpecials) {
       // Zone over the fight first: everything else is bigger inside it.
-      if (ready(SPLICE_ID.zone) && (!s.zone || (!s.inZone && !this.inZone('npc', tgt.x, tgt.y)))) {
+      if (ready(SPLICE_ID.zone) && (!s.zone || (!s.inZone && !this.inZone('npc', tgt.x, tgt.y))
+        || (this.focus('npc', 'dominion') && this.inZone('npc', tgt.x, tgt.y)))) {
         const spot = this.npcZoneSpot(tgt);
         const c = cast(SPLICE_ID.zone, spot.x, spot.y);
         if (c) return c;
@@ -1020,8 +1093,8 @@ export class SpliceKit implements KitModule {
 
     // Movement: get into the zone when it is near the fight; in a storm, carry it onto them.
     if (this.storming('npc') && !s.stormZone) b.moveToward(tgt.x, tgt.y, 20);
-    else if (s.zone && !s.inZone && Math.hypot(s.zone.x - tgt.x, s.zone.y - tgt.y) < ZONE_R + 160) {
-      b.moveToward(s.zone.x, s.zone.y, ZONE_R * 0.5);
+    else if (s.zone && !s.inZone && Math.hypot(s.zone.x - tgt.x, s.zone.y - tgt.y) < this.zoneR('npc') + 160) {
+      b.moveToward(s.zone.x, s.zone.y, this.zoneR('npc') * 0.5);
     } else if (b.dist > SLASH_LEN - 30) b.moveToward(tgt.x, tgt.y, SLASH_LEN - 60);
     else if (b.dist < 90) {
       const a = Math.atan2(self.y - tgt.y, self.x - tgt.x);

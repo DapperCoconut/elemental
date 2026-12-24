@@ -128,6 +128,20 @@ const AMP_SHARE = 0.4;
 const AMP_DMG_MAX = 90;
 const AMP_R = 74;
 
+// ── Focuses ───────────────────────────────────────────────────────────────────
+/** Onslaught: the whole bar in one Barrage, and what lands puts a little back. */
+const ONSLAUGHT_BACK = 2;
+const ONSLAUGHT_BOUT = 0.7;
+/** Grudge: health spent on Torture rides the next Bout. */
+const GRUDGE_MAX = 40;
+const GRUDGE_BIG = 20;
+const GRUDGE_FOOT = 0.7;
+/** Pile Driver: slam after slam. */
+const PILE_SLAMS = 3;
+const PILE_COST = 15;
+const PILE_PER_PAIN = 0.1;
+const PILE_TORTURE = 0.7;
+
 const SYNC_MS = 200;
 
 export interface PainArenaApi extends KitArenaApi {
@@ -142,8 +156,8 @@ export interface PainArenaApi extends KitArenaApi {
 interface Pt { x: number; y: number }
 interface Fist { owner: Owner; left: number; heavy: boolean; scale: number; seen: Set<Projectile> }
 interface Barrage { left: number; nextAt: number; sucker: boolean }
-interface Leap { kind: 'slam' | 'grab'; target: Fighter; start: number; ms: number }
-interface Combo { stage: 'leap' | 'grab'; target: Fighter; until: number; ms: number }
+interface Leap { kind: 'slam' | 'grab'; target: Fighter; start: number; ms: number; slams?: number }
+interface Combo { stage: 'leap' | 'grab'; target: Fighter; until: number; ms: number; slams?: number }
 interface Side {
   pain: number;
   sentPain: number;
@@ -168,12 +182,14 @@ interface Side {
   endured: number;
   ampReadyAt: number;
   stabAt: number;
+  /** Grudge: extra damage on the next Bout. */
+  grudge: number;
 }
 function makeSide(): Side {
   return {
     pain: 0, sentPain: 0, sentAt: 0, punches: 0, barrage: null, rDownAt: 0, holdCast: false, frenzy: null, selfDealt: 0,
     dash: null, leap: null, combo: null, standUntil: 0, damned: false, ghostUntil: 0, boostUntil: 0,
-    endureFrom: -99999, endured: 0, ampReadyAt: 0, stabAt: -99999,
+    endureFrom: -99999, endured: 0, ampReadyAt: 0, stabAt: -99999, grudge: 0,
   };
 }
 interface Shove { vx: number; vy: number; until: number }
@@ -251,6 +267,9 @@ export class PainKit implements KitModule {
   private send(id: string): void { if (this.online) this.api.broadcast(id); }
   private col(owner: Owner): ColorFn { return (base) => this.api.color(owner, base); }
   private up(owner: Owner, slot: string): boolean { return this.api.hasUpgrade(owner, slot); }
+
+  private focus(owner: Owner, name: 'onslaught' | 'grudge' | 'piledriver'): boolean { return this.api.hasFocus(owner, `sugar-${name}`); }
+  private footMult(owner: Owner): number { return this.focus(owner, 'grudge') ? GRUDGE_FOOT : 1; }
 
   isPain(owner: Owner): boolean {
     if (owner === 'npc' && this.api.isInvasion) return false;
@@ -434,9 +453,12 @@ export class PainKit implements KitModule {
   doClick(owner: Owner, tx: number, ty: number): void {
     const f = this.fighter(owner);
     if (!this.alive(f)) return;
+    const s = this.side(owner);
     const miss = this.missing(owner);
     const ang = Math.atan2(ty - f.y, tx - f.x) + this.crooked(owner, FIST_SPREAD);
-    this.throwFist(owner, ang, FIST_DMG + FIST_DMG_LOW * miss, FIST_SPEED, FIST_RANGE);
+    const extra = s.grudge;
+    s.grudge = 0;
+    this.throwFist(owner, ang, (FIST_DMG + FIST_DMG_LOW * miss) * (this.focus(owner, 'onslaught') ? ONSLAUGHT_BOUT : 1) + extra, FIST_SPEED, FIST_RANGE, extra >= GRUDGE_BIG);
     if (this.up(owner, 'click')) f.reduceCooldown(PAIN_ID.click, FIST_CD * DESPERATION_RATE * miss);
     this.sfx(owner, 'whoosh', f.x, 1.3 + miss * 0.4, 0.4);
   }
@@ -483,10 +505,10 @@ export class PainKit implements KitModule {
     const s = this.side(owner);
     const f = this.fighter(owner);
     if (!this.alive(f)) return;
-    const burned = s.pain / 2;
+    const burned = this.focus(owner, 'onslaught') ? s.pain : s.pain / 2;
     s.pain -= burned;
     s.barrage = {
-      left: Math.round(BARRAGE_BASE + burned * BARRAGE_PER_PAIN), nextAt: this.now,
+      left: Math.round(BARRAGE_BASE + burned * (this.focus(owner, 'piledriver') ? PILE_PER_PAIN : BARRAGE_PER_PAIN)), nextAt: this.now,
       sucker: this.up(owner, 'e') && burned >= SUCKER_AT,
     };
     this.sfx(owner, 'roar', f.x, 1.5, 0.35);
@@ -502,7 +524,10 @@ export class PainKit implements KitModule {
       b.left--;
       b.nextAt += BARRAGE_GAP;
       const ang = this.aimAngle(owner) + this.crooked(owner, BARRAGE_SPREAD);
-      this.throwFist(owner, ang, BARRAGE_DMG, BARRAGE_SPEED, BARRAGE_RANGE, false, () => this.record(owner, 'barrageHits'));
+      this.throwFist(owner, ang, BARRAGE_DMG, BARRAGE_SPEED, BARRAGE_RANGE, false, () => {
+        this.record(owner, 'barrageHits');
+        if (this.focus(owner, 'onslaught') && this.simulates(owner)) this.gainPain(owner, ONSLAUGHT_BACK);
+      });
       this.sfx(owner, 'whoosh', f.x, 1.7, 0.22);
       if (b.left === 0) b.nextAt = this.now + SUCKER_WIND;
     }
@@ -541,8 +566,9 @@ export class PainKit implements KitModule {
     s.stabAt = this.now;
     this.addFx('stab', owner, f.x + (Math.random() - 0.5) * 12, f.y + 4 + (Math.random() - 0.5) * 8, { r: 14 + dmg * 0.5, ms: 260 });
     this.sfx(owner, 'stab', f.x, dmg > 10 ? 0.9 : 1.3, dmg > 10 ? 0.7 : 0.4);
+    if (this.focus(owner, 'grudge') && !f.selfDamageImmune) s.grudge = Math.min(GRUDGE_MAX, s.grudge + dmg);
     if (!this.owns(f) || !this.simulates(owner) || f.selfDamageImmune) return;
-    this.gainPain(owner, pain);
+    this.gainPain(owner, pain * (this.focus(owner, 'piledriver') ? PILE_TORTURE : 1));
     this.record(owner, 'selfDamage', dmg);
     s.selfDealt = total;
     f.applySelfDamage(dmg);
@@ -633,12 +659,12 @@ export class PainKit implements KitModule {
       const t = this.targetsOf(owner).find((e) => Math.hypot(e.x - f.x, e.y - f.y) < DASH_HIT_R + this.bodyR(e));
       if (t) {
         const body = this.root(t);
-        this.hurt(owner, t, DASH_DMG, f.x, f.y);
+        this.hurt(owner, t, DASH_DMG * this.footMult(owner), f.x, f.y);
         this.knock(owner, body, d.ang, DASH_KNOCK);
         this.addFx('hit', owner, t.x, t.y, { ang: d.ang, r: 36, ms: 340 });
         this.sfx(owner, 'hit-heavy', t.x, 0.9, 0.8);
         this.shake(owner, 120, 0.006);
-        s.combo = { stage: 'leap', target: body, until: this.now + COMBO_MS, ms: COMBO_MS };
+        s.combo = { stage: 'leap', target: body, until: this.now + COMBO_MS, ms: COMBO_MS, slams: this.focus(owner, 'piledriver') ? PILE_SLAMS : 1 };
         this.endDash(owner);
         return;
       }
@@ -652,10 +678,12 @@ export class PainKit implements KitModule {
     const c = s.combo;
     return c && this.now < c.until && this.alive(c.target) && !s.leap ? c : null;
   }
-  private comboCost(c: Combo): number { return c.stage === 'leap' ? LEAP_COST : GRAB_COST; }
+  private comboCost(owner: Owner, c: Combo): number {
+    return c.stage === 'grab' ? GRAB_COST : this.focus(owner, 'piledriver') ? PILE_COST : LEAP_COST;
+  }
   comboReady(owner: Owner): boolean {
     const c = this.comboOf(owner);
-    return !!c && !this.busy(owner) && this.side(owner).pain >= this.comboCost(c);
+    return !!c && !this.busy(owner) && this.side(owner).pain >= this.comboCost(owner, c);
   }
 
   /** F again: leap at them and slam, or (F+, after the slam) rush in and grab. */
@@ -664,17 +692,17 @@ export class PainKit implements KitModule {
     if (!c || !this.comboReady(owner)) return false;
     const s = this.side(owner);
     const f = this.fighter(owner);
-    s.pain -= this.comboCost(c);
+    s.pain -= this.comboCost(owner, c);
     s.combo = null;
     const grab = c.stage === 'grab';
     const dist = Math.hypot(c.target.x - f.x, c.target.y - f.y);
-    this.startLeap(owner, c.target, grab, grab ? Phaser.Math.Clamp(dist / GRAB_SPEED * 1000, 90, 600) : LEAP_MS);
+    this.startLeap(owner, c.target, grab, grab ? Phaser.Math.Clamp(dist / GRAB_SPEED * 1000, 90, 600) : LEAP_MS, c.slams);
     if (owner === 'player' && this.root(c.target) === this.api.npc) this.send(`pn-lp:${grab ? 'g' : 's'}`);
     return true;
   }
 
-  private startLeap(owner: Owner, target: Fighter, grab: boolean, ms: number): void {
-    this.side(owner).leap = { kind: grab ? 'grab' : 'slam', target, start: this.now, ms };
+  private startLeap(owner: Owner, target: Fighter, grab: boolean, ms: number, slams = 1): void {
+    this.side(owner).leap = { kind: grab ? 'grab' : 'slam', target, start: this.now, ms, slams };
     this.sfx(owner, grab ? 'dash' : 'jump', this.fighter(owner).x, grab ? 1.3 : 0.9, 0.7);
   }
 
@@ -704,25 +732,28 @@ export class PainKit implements KitModule {
     if (this.now < l.start + l.ms) return;
     s.leap = null;
     if (!this.simulates(owner)) return;
-    if (l.kind === 'slam') this.slam(owner, l.target);
+    if (l.kind === 'slam') this.slam(owner, l.target, (l.slams ?? 1) - 1);
     else if (this.alive(l.target) && Math.hypot(l.target.x - f.x, l.target.y - f.y) < GRAB_REACH + this.bodyR(l.target)) this.hurl(owner, l.target);
   }
 
-  private slam(owner: Owner, target: Fighter): void {
+  /** `left`: Leap Slams still owed after this one. */
+  private slam(owner: Owner, target: Fighter, left = 0): void {
     const s = this.side(owner);
     const f = this.fighter(owner);
     const r = splashOf(f, SLAM_R);
     let hit = false;
     for (const t of this.targetsOf(owner)) {
       if (Math.hypot(t.x - f.x, t.y - f.y) > r + this.bodyR(t) * 0.5) continue;
-      this.hurt(owner, t, SLAM_DMG, f.x, f.y, { aoe: true });
+      this.hurt(owner, t, SLAM_DMG * this.footMult(owner), f.x, f.y, { aoe: true });
       hit = true;
     }
-    this.api.notifyAoe(f.x, f.y, r, owner, SLAM_DMG);
+    this.api.notifyAoe(f.x, f.y, r, owner, SLAM_DMG * this.footMult(owner));
     if (hit) this.record(owner, 'slamHits');
     this.slamFx(owner, f.x, f.y);
     if (owner === 'player') this.send(`pn-sl:${Math.round(this.mx(f.x))}:${Math.round(f.y)}`);
-    if (this.up(owner, 'f') && this.alive(target)) {
+    if (left > 0 && this.alive(target)) {
+      s.combo = { stage: 'leap', target, until: this.now + COMBO_MS, ms: COMBO_MS, slams: left };
+    } else if (this.up(owner, 'f') && this.alive(target)) {
       s.combo = { stage: 'grab', target, until: this.now + GRAB_WINDOW, ms: GRAB_WINDOW };
     }
   }
@@ -1108,6 +1139,10 @@ export class PainKit implements KitModule {
       description: this.mastered('player')
         ? `Fuel for Barrage and the Shoulder Check recasts. You take ${Math.round(RESIST_MAX * 100 * Math.min(1, s.pain / RESIST_FULL_AT))}% less damage.`
         : 'Fuel for Barrage and the Shoulder Check recasts.',
+    } : null);
+    set('pain-grudge', mine && s.grudge > 0 ? {
+      name: 'Grudge', emoji: '👊', color: PN.boltHot, count: Math.round(s.grudge),
+      description: 'Extra damage on your next Bout.',
     } : null);
     set('pain-stand', mine && this.standing('player') ? {
       name: 'Final Stand', emoji: '🩸', color: PN.hair, until: s.standUntil,
@@ -1602,6 +1637,10 @@ export class PainKit implements KitModule {
       }
       if (amp !== 'f' && ((b.dist > 80 && b.dist < 290) || (b.dist < 400 && this.npcIncoming(130)))) {
         const c = cast(PAIN_ID.f, tgt.x, tgt.y); if (c) return c;
+      }
+      // Grudge: a stab whenever the next Bout is close enough to deliver it.
+      if (amp !== 'r' && this.focus('npc', 'grudge') && b.hpRatio > 0.45 && s.grudge === 0 && b.dist > 90 && b.dist < 300) {
+        const c = cast(PAIN_ID.r); if (c) return c;
       }
       if (amp !== 'r' && b.hpRatio > 0.7 && s.pain < max * 0.25 && (b.dist > 220 || (this.up('npc', 'r') && b.dist < 150))
         && this.startFrenzy('npc', () => b.cast(PAIN_ID.r))) return PAIN_ID.r;

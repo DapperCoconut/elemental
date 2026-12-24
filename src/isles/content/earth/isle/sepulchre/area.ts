@@ -848,10 +848,10 @@ const POIS: Poi[] = [
   { kind: 'sign', at: { x: 1060, y: 2215 }, text: 'TITHE SHAFTS. Lifts descend in turn. Do not ride a lift that is going down. Mind the shaft-heads.' },
   { kind: 'sign', at: { x: 700, y: 1540 }, text: 'INTERMENT GALLERIES. Doors close on the turnkey\'s round. Debtors do not speak to visitors.' },
   { kind: 'sign', at: { x: 1060, y: 905 }, text: 'THE CRYPT. The Old King rests. Keep to the sexton\'s path. The vent is NOT to be opened.' },
-  { kind: 'chest', id: 'sepulchre-chest-shafts', at: { x: 345, y: 1865 }, item: 'charm-tithe-weight', coins: 160 },
-  { kind: 'chest', id: 'sepulchre-chest-cell', at: { x: 380, y: 1530 }, item: 'charm-turnkey-ring', orbs: 3 },
-  { kind: 'chest', id: 'sepulchre-chest-crypt', at: { x: 1450, y: 375 }, coins: 320, orbs: 4 },
-  { kind: 'chest', id: 'sepulchre-chest-throne', at: { x: 600, y: 200 }, coins: 520, orbs: 8, open: { monarch: 'gravane' } },
+  { kind: 'chest', id: 'sepulchre-chest-shafts', at: { x: 345, y: 1865 }, crate: 'treasure-epic' },
+  { kind: 'chest', id: 'sepulchre-chest-cell', at: { x: 380, y: 1530 }, crate: 'treasure-epic', orbs: 3 },
+  { kind: 'chest', id: 'sepulchre-chest-crypt', at: { x: 1450, y: 375 }, crate: 'treasure-rare', orbs: 4 },
+  { kind: 'chest', id: 'sepulchre-chest-throne', at: { x: 600, y: 200 }, crate: 'treasure-rare', orbs: 8, open: { monarch: 'gravane' } },
 ];
 
 export const SEPULCHRE_AREA: AreaDef = {

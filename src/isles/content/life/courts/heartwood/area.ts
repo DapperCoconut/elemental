@@ -28,12 +28,12 @@ const burl: NpcDef = {
   role: { kind: 'shop', id: 'heartwood-shop' },
   talks: [
     { when: EMPRESS, lines: [
-      'The Glasshouse doors are open and the hedges are walking home. Mrs Ashlock came in for a charm. Mrs ASHLOCK.',
+      'The Glasshouse doors are open and the hedges are walking home. Mrs Ashlock came in for a potion. Mrs ASHLOCK.',
       'Ten years a privet and she still haggles. I gave it her for nothing. Don\'t tell her I can afford to.',
     ] },
     { when: PRINCE, lines: [
       'The prince is down and the knots he had grown shut are opening. You can hear them, at night. Like a sigh.',
-      'Everything on the counter\'s the same price. Freedom doesn\'t make amber any cheaper to cut.',
+      'Everything on the counter\'s the same price. Freedom doesn\'t make a potion any cheaper to bottle.',
     ] },
     { when: { questDone: 'heartwood-tithe' }, lines: [
       'Old Wren Larchmere\'s ring is scrubbed off. My mother sat with her every tithe-day for forty years. Thank you.',
@@ -41,13 +41,13 @@ const burl: NpcDef = {
     ] },
     { lines: [
       'Welcome to the Burl. Oldest knot on the trunk — the tree grew round my great-grandmother\'s counter.',
-      'Charms worked from amber, bark and bone of birch. I buy fish too. Root-pool carp fetch a good price.',
+      'Potions on the left, crates on the right, all of it stoppered with birch bark and sealed with amber.',
       'Mind you don\'t lean on the walls. The tree feels it. The tree tells HIM.',
     ] },
   ],
   barks: [
     { when: PRINCE, lines: ['Open late! I can stay open late now!'] },
-    { lines: ['The Burl, open for trade.', 'Amber by the bead or by the lump.', 'Don\'t lean on the bark.', 'Fish bought.'] },
+    { lines: ['The Burl, open for trade.', 'Potions, sealed in amber.', 'Don\'t lean on the bark.'] },
   ],
 };
 
@@ -152,7 +152,7 @@ const mossjaw: NpcDef = {
   talks: [
     { when: EMPRESS, lines: [
       'The pipe\'s dug out and the pool\'s back up to the third root. The carp came out of hiding like old men.',
-      'There\'s a trout in there now as long as my arm. I\'m not catching it. We have an understanding.',
+      'There\'s a mullet in there now as long as my arm. I\'m not catching it. We have an understanding.',
     ] },
     { when: PRINCE, lines: [
       'The prince down, eh? The roots feel looser. Daft thing to say about roots. They do, though.',
@@ -163,7 +163,7 @@ const mossjaw: NpcDef = {
     ] },
     { lines: [
       'Root pool. Spring comes up through the Heartwood\'s own roots — taste it, it\'s sweet. Little sap in it.',
-      'Sapling trout in the shallows, chub down by the rootworms, and amber carp if you\'re lucky. Any rod\'ll do.',
+      'Perch in the shallows, carp down by the rootworms, and an amber carp if you\'re very lucky. Any rod\'ll do.',
       'Except it\'s dropping. Look at the moss. Something\'s drinking my pool, and I know which something.',
     ] },
   ],
@@ -368,8 +368,8 @@ export const HEARTWOOD_AREA: AreaDef = {
     { kind: 'sign', at: { x: 1270, y: 1560 }, text: 'UP: the root stairs, the Lantern Ledge and the crown. WEST: the root pool. EAST: the mill. Mind the third rung.' },
     { kind: 'sign', at: { x: PIPE_HEAD.x + 20, y: PIPE_HEAD.y - 70 }, text: 'PROPERTY OF THE GLASSHOUSE. This water is required for the Empress\'s hedges. Do not obstruct the pipe.' },
     { kind: 'sign', at: { x: MILL.x - 160, y: MILL.y + 30 }, text: 'THE MILL. Kept in readiness by order of the Empress, for the day the tree stops giving. Do not touch the chain.' },
-    { kind: 'chest', id: 'heartwood-chest-loft', at: { x: 2130, y: 470 }, coins: 160, orbs: 1 },
-    { kind: 'chest', id: 'heartwood-chest-mill', at: { x: 2230, y: 1690 }, coins: 130, open: { questDone: 'heartwood-mill' } },
+    { kind: 'chest', id: 'heartwood-chest-loft', at: { x: 2130, y: 470 }, crate: 'treasure-rare', orbs: 1 },
+    { kind: 'chest', id: 'heartwood-chest-mill', at: { x: 2230, y: 1690 }, crate: 'treasure-rare', open: { questDone: 'heartwood-mill' } },
   ],
   npcs: NPCS,
   crowd: {

@@ -95,7 +95,22 @@ const GREY_FADE_MS = 1600;
 const STAIN_MAX = 90;
 const STAIN_LIFE_MS = 25000;
 
+// Focuses
+/** Back Alley: the knife goes looking for them. */
+const ALLEY_MELEE_R = 160;
+const ALLEY_STAB_DMG = 20;
+const ALLEY_BULLET_DMG = 5;
+const ALLEY_SANCT_MS = 5000;
+/** Vow: the circle walks with you (its cooldown is in `stats`). */
+const VOW_ROUNDS = 3;
+/** Silencer: every bullet cuts, and the knife is only there to finish the sentence. */
+const SILENCER_ROUNDS = 8;
+const SILENCER_LOAD_MS = 800;
+const SILENCER_STAB_DMG = 9;
+
 const FX_MS = 260;
+
+const FOCUS_IDS = ['mute-backalley', 'mute-vow', 'mute-silencer'];
 
 interface Pt { x: number; y: number }
 interface Bullet { x: number; y: number; vx: number; vy: number; traveled: number; hollow: boolean; barrage: boolean }
@@ -194,6 +209,16 @@ export class SilenceKit implements KitModule {
   }
 
   // ── Small helpers ──────────────────────────────────────────────────────────
+
+  private focused(owner: Owner, name: 'backalley' | 'vow' | 'silencer'): boolean { return this.api.hasFocus(owner, `mute-${name}`); }
+  private meleeR(owner: Owner): number { return this.focused(owner, 'backalley') ? ALLEY_MELEE_R : MELEE_R; }
+  private stabDmg(owner: Owner): number {
+    return this.focused(owner, 'backalley') ? ALLEY_STAB_DMG : this.focused(owner, 'silencer') ? SILENCER_STAB_DMG : STAB_DMG;
+  }
+  private roundsMax(owner: Owner): number {
+    return this.focused(owner, 'silencer') ? SILENCER_ROUNDS : this.focused(owner, 'vow') ? VOW_ROUNDS : ROUNDS;
+  }
+  private sanctMs(owner: Owner): number { return this.focused(owner, 'backalley') ? ALLEY_SANCT_MS : SANCT_MS; }
 
   private get now(): number { return this.api.scene.time.now; }
   private side(owner: Owner): Side { return this.sides[owner]; }
@@ -367,9 +392,24 @@ export class SilenceKit implements KitModule {
   /** Click: the knife for anyone in reach, otherwise a bullet. */
   doTechnique(owner: Owner, tx: number, ty: number): void {
     const f = this.fighter(owner);
-    const near = this.nearest(owner, f.x, f.y, MELEE_R);
-    if (near) this.stab(owner, Math.atan2(near.y - f.y, near.x - f.x));
-    else this.shoot(owner, Math.atan2(ty - f.y, tx - f.x));
+    const near = this.nearest(owner, f.x, f.y, this.meleeR(owner));
+    if (near) {
+      const ang = Math.atan2(near.y - f.y, near.x - f.x);
+      if (this.focused(owner, 'backalley')) this.lunge(owner, near, ang);
+      this.stab(owner, ang);
+    } else this.shoot(owner, Math.atan2(ty - f.y, tx - f.x));
+  }
+
+  /** Back Alley: close the gap before the knife lands. */
+  private lunge(owner: Owner, t: Fighter, ang: number): void {
+    const f = this.fighter(owner);
+    const gap = this.bodyR(t) + this.bodyR(f) + 12;
+    if (Math.hypot(t.x - f.x, t.y - f.y) <= gap) return;
+    const x1 = f.x;
+    const y1 = f.y;
+    this.place(f, t.x - Math.cos(ang) * gap, t.y - Math.sin(ang) * gap);
+    this.side(owner).streaks.push({ x1, y1, x2: f.x, y2: f.y, born: this.now });
+    this.sfx(owner, 'dash', f.x, 1.4, 0.35);
   }
 
   private stab(owner: Owner, ang: number): void {
@@ -385,7 +425,7 @@ export class SilenceKit implements KitModule {
       if (d > STAB_REACH + this.bodyR(t) + this.bodyR(f)) continue;
       const off = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(t.y - f.y, t.x - f.x) - ang));
       if (d > this.bodyR(f) + 6 && off > STAB_HALF) continue;
-      this.stabHit(owner, t, STAB_DMG, ang);
+      this.stabHit(owner, t, this.stabDmg(owner), ang);
     }
   }
 
@@ -430,7 +470,7 @@ export class SilenceKit implements KitModule {
     const f = this.fighter(owner);
     s.rounds = 0;
     s.loadStart = this.now;
-    s.loadUntil = this.now + LOAD_MS;
+    s.loadUntil = this.now + (this.focused(owner, 'silencer') ? SILENCER_LOAD_MS : LOAD_MS);
     this.avatar(owner)?.play('clap');
     this.sfx(owner, 'reload', f.x, 0.9, 0.55);
   }
@@ -670,7 +710,7 @@ export class SilenceKit implements KitModule {
     const s = this.side(owner);
     if (s.loadUntil && this.now >= s.loadUntil) {
       s.loadUntil = 0;
-      s.rounds = ROUNDS;
+      s.rounds = this.roundsMax(owner);
       this.sfx(owner, 'reload', this.fighter(owner).x, 1.4, 0.5);
     }
   }
@@ -705,18 +745,19 @@ export class SilenceKit implements KitModule {
       this.sfx(owner, 'status-bleed', t.x, 1.3, 0.35);
     }
     if (!this.simulates(owner)) return;
-    let dmg = p.hollow ? HOLLOW_DMG : p.barrage ? BARRAGE_DMG : BULLET_DMG;
+    let dmg = p.hollow ? HOLLOW_DMG : p.barrage ? BARRAGE_DMG : this.focused(owner, 'backalley') ? ALLEY_BULLET_DMG : BULLET_DMG;
     if (this.isBleeding(t, owner)) dmg += Math.min(BLEED_CAP, t.maxHp * BLEED_PCT);
     this.hit(owner, t, dmg, p.hollow ? { trueDamage: true } : undefined);
     if (p.hollow) this.mark(owner, t);
-    if (p.barrage) this.addSlice(owner, t);
+    if (p.barrage || this.focused(owner, 'silencer')) this.addSlice(owner, t);
   }
 
   private tickSanctuary(owner: Owner): void {
     const s = this.side(owner);
     const z = s.sanct;
     if (!z) return;
-    if (this.now - z.born > SANCT_MS) { s.sanct = null; return; }
+    if (this.now - z.born > this.sanctMs(owner)) { s.sanct = null; return; }
+    if (this.focused(owner, 'vow')) { const f = this.fighter(owner); z.x = f.x; z.y = f.y + 8; }
     // Silence whoever stands inside — on the machine that owns their body (no relay needed:
     // the Sanctuary is cast on both machines).
     const wall = Date.now();
@@ -873,7 +914,7 @@ export class SilenceKit implements KitModule {
       if (s.sanct) {
         const age = now - s.sanct.born;
         const sanctR = splashOf(f, SANCT_R);
-        const life = Math.min(1, (SANCT_MS - age) / 500);
+        const life = Math.min(1, (this.sanctMs(owner) - age) / 500);
         drawSanctuary(gg, col, s.sanct.x, s.sanct.y, sanctR, t, age / 1000, life, s.sanct.seed, flat);
         if (life > 0.15) zones.push({ x: s.sanct.x, y: s.sanct.y, r: sanctR * Math.min(1, age / 250) });
       }
@@ -910,7 +951,7 @@ export class SilenceKit implements KitModule {
       // Rounds left: five little white bullets under the gunman.
       if (this.isMute(owner) && this.alive(f) && f.visible && s.rounds > 0) {
         for (let i = 0; i < s.rounds; i++) {
-          const px = f.x - 12 + i * 6;
+          const px = f.x - (s.rounds > ROUNDS ? s.rounds - 1 : ROUNDS - 1) * 3 + i * 6;
           ag.fillStyle(col(SIL.ink), 0.8);
           ag.fillRect(px - 1.8, f.y + 27, 3.6, 7);
           ag.fillStyle(col(SIL.hollow), 1);
@@ -922,13 +963,15 @@ export class SilenceKit implements KitModule {
       const e = s.exec;
       if (e && this.alive(e.victim)) {
         const v = e.victim;
+        // Hit or miss, now or not yet: these two keep their own colours under a focus.
+        const cue = FOCUS_IDS.some((id) => this.api.hasFocus(owner, id)) ? (c: number): number => c : col;
         if (!e.remote && owner === 'player' && now >= e.ringFrom) {
           const p = Phaser.Math.Clamp((now - e.ringFrom) / RING_MS, 0, 1.2);
           const r = RING_R0 + (RING_MARK_R - RING_R0) * p;
           const off = now - e.ringAt;
-          drawExecRing(rg, col, v.x, v.y, r, RING_MARK_R, off >= -RING_EARLY_MS && off <= RING_LATE_MS, 1);
+          drawExecRing(rg, cue, v.x, v.y, r, RING_MARK_R, off >= -RING_EARLY_MS && off <= RING_LATE_MS, 1);
         }
-        drawExecTally(rg, col, v.x, v.y - this.bodyR(v) - 22, e.results, EXEC_RINGS);
+        drawExecTally(rg, cue, v.x, v.y - this.bodyR(v) - 22, e.results, EXEC_RINGS);
       }
     }
 
@@ -1007,7 +1050,7 @@ export class SilenceKit implements KitModule {
 
   getBarRatio(abilityId: string, time: number): number | null {
     const s = this.sides.player;
-    if (abilityId === MUTE_ID.hollow && s.loadUntil) return Phaser.Math.Clamp((time - s.loadStart) / LOAD_MS, 0, 1);
+    if (abilityId === MUTE_ID.hollow && s.loadUntil) return Phaser.Math.Clamp((time - s.loadStart) / (s.loadUntil - s.loadStart), 0, 1);
     return null;
   }
 
@@ -1079,7 +1122,7 @@ export class SilenceKit implements KitModule {
 
   /** The knife would pay off more than the gun right now: a hollow mark or slices on them. */
   npcWantsKnife(t: Fighter): boolean {
-    return this.isMarked(t, 'npc') || this.sliceCount(t, 'npc') >= 4;
+    return this.isMarked(t, 'npc') || this.sliceCount(t, 'npc') >= (this.focused('npc', 'silencer') ? 9 : 4);
   }
 
   /** Detonation is worth it: two or more marks, or one with a deep aura. */
@@ -1091,6 +1134,7 @@ export class SilenceKit implements KitModule {
   /** The target stands where a Sanctuary at our feet would catch them. */
   npcSanctuaryWorth(t: Fighter): boolean {
     const n = this.api.npc;
+    if (this.focused('npc', 'vow') && Math.hypot(t.x - n.x, t.y - n.y) < SANCT_R * 1.5) return !this.sides.npc.sanct;
     return !this.sides.npc.sanct && Math.hypot(t.x - n.x, t.y - n.y) < SANCT_R * 0.75;
   }
 
@@ -1108,11 +1152,16 @@ export class SilenceKit implements KitModule {
         const c = cast(MUTE_ID.muffle, t.x, t.y);
         if (c) return c;
       }
-      if (s.rounds === 0 && !s.loadUntil && b.dist > MELEE_R + 40) { const c = cast(MUTE_ID.hollow); if (c) return c; }
+      if (s.rounds === 0 && !s.loadUntil && b.dist > this.meleeR('npc') + 40) { const c = cast(MUTE_ID.hollow); if (c) return c; }
     }
 
     if (this.npcWantsKnife(t) && !this.isBleeding(t, 'npc')) {
       b.moveToward(t.x, t.y, MELEE_R * 0.6);
+    } else if (s.sanct && this.focused('npc', 'vow')) {
+      // Vow: keep them inside the circle.
+      b.moveToward(t.x, t.y, MELEE_R * 0.6);
+    } else if (this.focused('npc', 'backalley') && b.dist > ALLEY_MELEE_R - 20) {
+      b.moveToward(t.x, t.y, ALLEY_MELEE_R - 30);
     } else if (this.isBleeding(t, 'npc') && b.dist < 200) {
       // Bleeding: back off and let the bullets do it.
       const self = b.self;

@@ -8,6 +8,6 @@ The workshop menus are drawn rooms with a character in them, not plates of text:
 - `src/ui/SpeechBubble.ts` — the typewriter bubble (non-blocking; `place`, `offsetX/Y`) and `addHoverLabel`.
 - `src/ui/ItemArt.ts` — procedural wares: `itemKindFor(slot, name)` picks a silhouette per ability slot, tinted by the element.
 - `src/ui/Glassware.ts` + `src/ui/LabBench.ts` — ten vial shapes keyed by element (`VIAL_SHAPE_FOR`), the flask, and the pour → heat → succeed/explode flow both labs run on.
-- `src/ui/characters/` — `MenuCharacter` (update loop, mood, talk flag, blink, pointer-look, `flip`) and its one drawn rig, `VaultKeeper`. `ElementKeeper` puts a real fighter behind a counter instead (live rig via `ElementPortrait`, same mood/talk/look calls, `blacken`, `spectral` for the ghost): Gold in the Shop, Venom in the labs.
+- `src/ui/characters/` — `MenuCharacter` (update loop, mood, talk flag, blink, pointer-look, `flip`). `ElementKeeper` puts a real fighter behind a counter instead (live rig via `ElementPortrait`, same mood/talk/look calls, `blacken`, `spectral` for the ghost): Gold in the Shop, Venom in the labs.
 
 **Dialogue is business only.** A character states prices, what a thing does, asks whether to buy, and reports results ("Fire + Water → Oil. One nucleus spent, 3 left."). No banter, jokes or lore. `.shot-menu.mjs <Scene> '<init json>' <tag> [steps.json]` screenshots a menu with deterministic frames for checking layout.

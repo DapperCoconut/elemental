@@ -1,3 +1,4 @@
+import { drunkKeys } from '../potions/PotionSave';
 import * as PlayerData from '../data/PlayerData';
 import { crestCharms, charmState, ownedCount } from '../data/charms/CharmSave';
 import { focusesLive } from '../data/Focuses';
@@ -20,7 +21,7 @@ export function myCard(): HubCard {
     name: hubName(), element, skin: PlayerData.getEquippedSkin(element), mastered: PlayerData.isMasteryEnabled(element),
     focus: focusesLive() ? PlayerData.getEquippedFocus(element) : null, rank: getProfile().name,
     shards: PlayerData.getShards(), nuclei: PlayerData.getNuclei(), divine: PlayerData.getDivineNuclei(), corrupt: PlayerData.getCorruptShards(), fuel: PlayerData.getNightmareFuel(),
-    charms: crestCharms(element, 'other').filter((id): id is string => !!id).map((id) => ({ id, asc: charmState(id)?.asc ?? 0 })), charmCount: ownedCount(),
+    charms: crestCharms(element, 'other').filter((id): id is string => !!id).map((id) => ({ id, asc: charmState(id)?.asc ?? 0 })), potions: drunkKeys(), charmCount: ownedCount(),
     stall: plot === null ? null : { plot, color: stallColor(), items: myListings() },
   };
 }
@@ -33,11 +34,11 @@ export function mySelection(): NetPartySel {
   const el = hubElement();
   if (el === 'quantum') {
     const lo = getQuantumLoadout(), forms = loadoutElements(lo);
-    return { elementId: forms[0], focusId: null, upgrades: upgradesFor(lo, forms[0]), masteryBinds: {}, masteryOn: lo.passive === forms[0], skin: PlayerData.getEquippedSkin(forms[0]), bond: forms };
+    return { elementId: forms[0], focusId: PlayerData.getEquippedFocus('quantum'), upgrades: upgradesFor(lo, forms[0]), masteryBinds: {}, masteryOn: lo.passive === forms[0], skin: PlayerData.getEquippedSkin(forms[0]), bond: forms, potions: drunkKeys() };
   }
   const masteryOn = PlayerData.isMasteryEnabled(el) && (!REDONE.has(el) || isMasteryComplete(el));
   return {
     elementId: el, focusId: PlayerData.getEquippedFocus(el), upgrades: PlayerData.getActiveUpgrades(el),
-    masteryOn, masteryBinds: masteryOn ? PlayerData.getMasteryBinds(el) : {}, skin: PlayerData.getEquippedSkin(el), bond: null,
+    masteryOn, masteryBinds: masteryOn ? PlayerData.getMasteryBinds(el) : {}, skin: PlayerData.getEquippedSkin(el), bond: null, potions: drunkKeys(),
   };
 }

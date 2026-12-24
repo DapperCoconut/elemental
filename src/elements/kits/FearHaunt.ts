@@ -125,10 +125,11 @@ export class HauntRoom {
     /** Bot skill 0–4, or -1 for a husk. */
     private readonly skill: number,
     mirror: boolean,
+    ms = HAUNT_MS,
   ) {
     const now = host.now;
     this.start = now;
-    this.until = now + HAUNT_MS;
+    this.until = now + ms;
     this.nextAt = now + FIRST_MS;
     const b = host.bounds;
     const cy = b.centerY;

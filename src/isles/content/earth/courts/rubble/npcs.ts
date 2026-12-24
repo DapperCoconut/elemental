@@ -34,7 +34,7 @@ export const RUBBLE_NPCS: NpcDef[] = [
         when: REGENT,
         lines: [
           'They opened the Sepulchre and let the interred out. Half came straight here to buy their things back.',
-          'I gave them back. Don\'t tell anyone. I have a name to keep up. Charms are on the hand, same as ever.',
+          'I gave them back. Don\'t tell anyone. I have a name to keep up. Potions are on the hand, same as ever.',
         ],
       },
       {
@@ -55,7 +55,7 @@ export const RUBBLE_NPCS: NpcDef[] = [
         lines: [
           'Salvage, no questions. Everything on this board came out of the ground with somebody\'s pick in it.',
           'The Regent calls it theft of the Tithe. I call it the city paying us back.',
-          'Charms on the hand there — the colossus\'s, under the tarp. You can wear three. Each one was a real thing once.',
+          'Potions on the hand there — the colossus\'s, under the tarp. The crates I haven\'t opened. That\'s the fun of them.',
         ],
       },
     ],
@@ -400,20 +400,20 @@ export const RUBBLE_NPCS: NpcDef[] = [
         when: { quest: Q_WELL },
         lines: [
           'Axolotls? On the ledges, halfway down, where the old shaft broke. They\'re pale, slow and fight like eels.',
-          'You need a delver\'s rod — the long one from the tackle shop down in Quarrymouth. Nothing else reaches.',
+          'Any rod will reach if you let the line run. They\'re rare, is all. An Angler Potion brings them up quicker.',
         ],
       },
       {
         lines: [
           'The Well of the Capital. Fell in on itself the year they buried the city. Still deep. Still good water.',
-          'Blind cavefish mostly. Sturgeon down at the bottom, old as the city, full of swallowed rubbish.',
-          'You\'ll want a delver\'s rod, from Quarrymouth tackle. Cast it long, and let the line find the ledges.',
+          'Boulder carp and eels mostly. Pike down at the bottom, old as the city, full of swallowed rubbish.',
+          'Cast long, and let the line find the ledges. Once in a while there\'s a tomb axolotl on one, smiling at you.',
         ],
       },
     ],
     barks: [
       { when: PRINCE, lines: ['Biting today.', 'Hear that? Nothing. Lovely.'] },
-      { lines: ['Long rod, long patience.', 'Pale ones on the ledges.', 'Something big down there.'] },
+      { lines: ['Long line, long patience.', 'Pale ones on the ledges.', 'Something big down there.'] },
     ],
   },
 ];

@@ -3,7 +3,6 @@ import { CATHEDRAL_AREA } from './area';
 import { CATHEDRAL_ENCOUNTERS, CATHEDRAL_GIMMICKS } from './encounters';
 import { CATHEDRAL_FLOOR } from './floor';
 import { FALLEN } from './fallen';
-import { ART_VESPER, CATHEDRAL_FISH, CATHEDRAL_FISHERIES, CATHEDRAL_ITEMS, CATHEDRAL_SCRIPTS, CATHEDRAL_SHOPS } from './items';
 import { CATHEDRAL_COLOR } from './palette';
 import { VESPER_BOSS } from './prince';
 import { CATHEDRAL_QUESTS } from './quests';
@@ -22,7 +21,7 @@ export const CATHEDRAL_COURT: CourtBundle = {
     isle: 'sound',
     element: 'passion',
     name: 'The Cathedral Court',
-    prince: { id: 'vesper', name: 'Prince Vesper', title: 'the Evening Voice', artifact: ART_VESPER },
+    prince: { id: 'vesper', name: 'Prince Vesper', title: 'the Evening Voice' },
     tier: 4,
     area: 'cathedral',
     floor: CATHEDRAL_FLOOR,
@@ -33,10 +32,5 @@ export const CATHEDRAL_COURT: CourtBundle = {
   area: CATHEDRAL_AREA,
   gimmicks: CATHEDRAL_GIMMICKS,
   boss: VESPER_BOSS,
-  items: CATHEDRAL_ITEMS,
-  scripts: CATHEDRAL_SCRIPTS,
-  shops: CATHEDRAL_SHOPS,
-  fish: CATHEDRAL_FISH,
-  fisheries: CATHEDRAL_FISHERIES,
   fallen: FALLEN,
 };

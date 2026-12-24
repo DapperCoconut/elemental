@@ -110,6 +110,26 @@ const DRAIN_FRAC = 0.2;
 const FEED_ULT = 15;
 const FIZZLE = 0.35;
 
+// Focuses
+/** Daemon: more statements, looping sooner, but weak at keeping him alive (so ten heals never outrun six). */
+const DAEMON_IFS = 5;
+const DAEMON_RATE = 1500;
+const DAEMON_SUSTAIN = 0.5;
+const DAEMON_CLICK = 1.35;
+/** Mainframe: the terminal as a weapon, and as a lens for his own shots. */
+const MAIN_TERM_DMG = 9;
+const MAIN_DRAG = 160;
+const MAIN_BOT_DRAG = 125;
+const MAIN_BLAST = 1.5;
+const MAIN_IFS = 1;
+const MAIN_QUIT_CD = 13000;
+/** Segfault: apps are bombs, and a Codex crash is one. */
+const SEG_BOOM_DMG = 60;
+const SEG_REACH = 80;
+const SEG_CODEX_CD = 8000;
+const SEG_BLAST = 0.75;
+const APP_REACH = 30;
+
 interface Pt { x: number; y: number }
 export interface Term {
   x: number; y: number; w: number; h: number;
@@ -142,7 +162,7 @@ const makeSide = (): Side => ({
 
 interface Bolt {
   owner: Owner; x: number; y: number; vx: number; vy: number; r: number; dmg: number; color: number;
-  bounces: number; aimHome: boolean; until: number; homing: boolean; seed: number; src: 'blast' | 'mod';
+  bounces: number; aimHome: boolean; until: number; homing: boolean; seed: number; src: 'blast' | 'mod'; hot?: boolean;
 }
 interface Pending { owner: Owner; x: number; y: number; at: number; seed: number }
 interface Burst { owner: Owner; at: number }
@@ -275,6 +295,23 @@ export class CodeKit implements KitModule {
     Sfx.playAt(name, x, { rate, volume: owner === 'player' ? volume : volume * 0.7 });
   }
 
+  private focus(owner: Owner, name: 'daemon' | 'mainframe' | 'segfault'): boolean { return this.api.hasFocus(owner, `code-${name}`); }
+  ifMax(owner: Owner): number { return this.focus(owner, 'daemon') ? DAEMON_IFS : this.focus(owner, 'mainframe') ? MAIN_IFS : IF_MAX; }
+  private sustain(owner: Owner): number { return this.focus(owner, 'daemon') ? DAEMON_SUSTAIN : 1; }
+  private clickCd(owner: Owner): number { return CLICK_CD[this.side(owner).mod] * (this.focus(owner, 'daemon') ? DAEMON_CLICK : 1); }
+  private codexCd(owner: Owner): number { return this.focus(owner, 'segfault') ? SEG_CODEX_CD : R_CD; }
+  private quitCd(owner: Owner): number { return this.focus(owner, 'mainframe') ? MAIN_QUIT_CD : QUIT_CD; }
+  private blastMult(owner: Owner): number { return this.focus(owner, 'segfault') ? SEG_BLAST : 1; }
+  private appReach(owner: Owner): number { return this.focus(owner, 'segfault') ? SEG_REACH : APP_REACH; }
+
+  /** An effect block as this side's If[] runs it. */
+  fxDef(owner: Owner, id: EffectId): ReturnType<typeof effectDef> {
+    const d = effectDef(id), k = this.sustain(owner);
+    if (k === 1 || (id !== 'heal' && id !== 'shield')) return d;
+    const n = (id === 'heal' ? IF_HEAL : IF_SHIELD) * k;
+    return { ...d, code: `${id}(${n})`, name: `${id === 'heal' ? 'Heal' : 'Shield'} ${n}` };
+  }
+
   private avatar(owner: Owner): BaseAvatar | null { return owner === 'player' ? this.playerAvatar : this.npcAvatar; }
   private flare(owner: Owner, red = false): void {
     const av = this.avatar(owner);
@@ -393,9 +430,9 @@ export class CodeKit implements KitModule {
       const sim = this.simulates(owner);
       if (sim) {
         let goal: Pt | null = null;
-        let speed = DRAG_SPEED;
+        let speed = this.focus(owner, 'mainframe') ? MAIN_DRAG : DRAG_SPEED;
         if (owner === 'player' && this.pressMode === 'drag' && this.lDown) goal = { x: this.api.pointer.worldX, y: this.api.pointer.worldY };
-        else if (owner === 'npc' && this.botTermGoal) { goal = this.botTermGoal; speed = BOT_DRAG_SPEED; }
+        else if (owner === 'npc' && this.botTermGoal) { goal = this.botTermGoal; speed = this.focus(owner, 'mainframe') ? MAIN_BOT_DRAG : BOT_DRAG_SPEED; }
         if (goal && !s.editor) {
           const dx = goal.x - term.x, dy = goal.y - term.y;
           const d = Math.hypot(dx, dy);
@@ -420,11 +457,12 @@ export class CodeKit implements KitModule {
       if (s.editor) { term.burnAt = now + TERM_TICK; continue; }
       if (now >= term.burnAt) {
         term.burnAt = now + TERM_TICK;
+        const burn = this.focus(owner, 'mainframe') ? MAIN_TERM_DMG : TERM_DMG;
         for (const t of this.targetsOf(owner)) {
-          if (this.under(term, t.x, t.y)) this.hurt(owner, t, TERM_DMG, term.x, term.y);
+          if (this.under(term, t.x, t.y)) this.hurt(owner, t, burn, term.x, term.y);
         }
         const me = this.fighter(owner);
-        if (this.alive(me) && this.under(term, me.x, me.y)) this.selfHurt(me, TERM_DMG);
+        if (this.alive(me) && this.under(term, me.x, me.y)) this.selfHurt(me, burn);
       }
     }
   }
@@ -438,7 +476,7 @@ export class CodeKit implements KitModule {
     if (!this.alive(f)) return;
     const s = this.side(owner);
     if (this.simulates(owner) && !this.clickReady(owner)) return;
-    this.spend(owner, 'click', CLICK_CD[s.mod]);
+    this.spend(owner, 'click', this.clickCd(owner));
     this.fireModifier(owner, tx, ty, true);
   }
 
@@ -493,7 +531,7 @@ export class CodeKit implements KitModule {
       if (d > SPLICE_RANGE + this.bodyR(t)) continue;
       const da = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(t.y - f.y, t.x - f.x) - ang));
       if (da > SPLICE_HALF + Math.atan2(this.bodyR(t), Math.max(1, d))) continue;
-      this.hurt(owner, t, SPLICE_DMG, f.x, f.y);
+      this.hurt(owner, t, SPLICE_DMG * this.blastMult(owner), f.x, f.y);
       hit = true;
     }
     if (hit) this.fireTrigger(owner, 'hit');
@@ -566,10 +604,19 @@ export class CodeKit implements KitModule {
         this.sfx(bl.owner, 'hit-light', bl.x, 1.5, 0.25);
       }
       if (this.wallBlocks(bl.owner, bl.x, bl.y, bl.r)) { this.addFx('fizzle', bl.owner, bl.x, bl.y, { color: bl.color, ms: 220 }); continue; }
+      if (bl.src === 'blast' && !bl.hot && this.focus(bl.owner, 'mainframe')) {
+        const term = this.side(bl.owner).term;
+        if (term && this.under(term, bl.x, bl.y)) {
+          bl.hot = true;
+          bl.dmg *= MAIN_BLAST;
+          bl.r *= 1.6;
+          this.addFx('ring', bl.owner, bl.x, bl.y, { r: 20, ms: 240, color: CD.greenLit });
+        }
+      }
       let gone = false;
       for (const t of this.targetsOf(bl.owner)) {
         if (Math.hypot(t.x - bl.x, t.y - bl.y) > bl.r + this.bodyR(t)) continue;
-        this.hurt(bl.owner, t, bl.dmg, bl.x, bl.y);
+        this.hurt(bl.owner, t, bl.dmg * (bl.src === 'blast' ? this.blastMult(bl.owner) : 1), bl.x, bl.y);
         this.addFx('ring', bl.owner, bl.x, bl.y, { r: 16, ms: 220, color: bl.color });
         if (bl.src === 'blast') this.fireTrigger(bl.owner, 'hit');
         gone = true;
@@ -604,24 +651,24 @@ export class CodeKit implements KitModule {
         const e2 = EFFECT_IDS[Math.floor(Math.random() * EFFECT_IDS.length)];
         if (e2 !== stmt.fx[0]) stmt.fx.push(e2);
       }
-      if (s.ifs.length >= IF_MAX) s.ifs.shift();
+      if (s.ifs.length >= this.ifMax(owner)) s.ifs.shift();
       s.ifs.push(stmt);
-      this.log(owner, `> ${this.stmtCode(stmt)}`);
+      this.log(owner, `> ${this.stmtCode(stmt, owner)}`);
       this.spend(owner, 'e', E_CD);
       return;
     }
     this.openApp(owner, 'if');
   }
 
-  stmtCode(st: IfStmt): string {
-    return `if(${triggerDef(st.trig).code}){${st.fx.map((e) => effectDef(e).code).join(';')}}`;
+  stmtCode(st: IfStmt, owner: Owner): string {
+    return `if(${triggerDef(st.trig).code}){${st.fx.map((e) => this.fxDef(owner, e).code).join(';')}}`;
   }
 
   private openApp(owner: Owner, app: App): void {
     const s = this.side(owner);
     s.app = app;
     if (app === 'if') {
-      s.draft = { slot: Math.min(s.ifs.length, IF_MAX - 1), trig: null, fx: [] };
+      s.draft = { slot: Math.min(s.ifs.length, this.ifMax(owner) - 1), trig: null, fx: [] };
       this.loadDraft(owner, s.draft.slot);
       this.log(owner, '> open if[].exe');
     }
@@ -637,7 +684,7 @@ export class CodeKit implements KitModule {
   closeApp(owner: Owner, crashed = false): void {
     const s = this.side(owner);
     if (s.app === 'none') return;
-    if (s.app === 'codex') this.spend(owner, 'r', R_CD);
+    if (s.app === 'codex') this.spend(owner, 'r', this.codexCd(owner));
     s.app = 'none';
     s.draft = null;
     if (crashed && s.term) s.term.crashAt = this.now;
@@ -677,7 +724,7 @@ export class CodeKit implements KitModule {
     const st: IfStmt = { trig: d.trig, fx: [...d.fx], lastAt: -1e9, flashAt: this.now };
     if (d.slot < s.ifs.length) s.ifs[d.slot] = st;
     else s.ifs.push(st);
-    this.log(owner, `> ${this.stmtCode(st)}`);
+    this.log(owner, `> ${this.stmtCode(st, owner)}`);
     this.log(owner, '> saved.');
     this.sfx(owner, 'status-buff', this.fighter(owner).x, 1.2, 0.4);
     this.closeApp(owner);
@@ -690,19 +737,20 @@ export class CodeKit implements KitModule {
     if (!d) return;
     if (d.slot < s.ifs.length) s.ifs.splice(d.slot, 1);
     d.slot = Math.min(d.slot, s.ifs.length);
-    this.loadDraft(owner, Math.min(d.slot, IF_MAX - 1));
+    this.loadDraft(owner, Math.min(d.slot, this.ifMax(owner) - 1));
   }
 
   private fireTrigger(owner: Owner, trig: TriggerId): void {
     if (!this.isCode(owner) || !this.simulates(owner)) return;
     const s = this.side(owner);
     const now = this.now;
+    const rate = this.focus(owner, 'daemon') ? DAEMON_RATE : IF_RATE;
     for (const st of s.ifs) {
-      if (st.trig !== trig || now - st.lastAt < IF_RATE) continue;
+      if (st.trig !== trig || now - st.lastAt < rate) continue;
       st.lastAt = now;
       st.flashAt = now;
       for (const e of st.fx) this.runEffect(owner, e);
-      this.log(owner, `> ${this.stmtCode(st)}`);
+      this.log(owner, `> ${this.stmtCode(st, owner)}`);
     }
   }
 
@@ -716,10 +764,10 @@ export class CodeKit implements KitModule {
         if (tg) this.fireModifier(owner, tg.x, tg.y, false);
         break;
       case 'heal':
-        if (this.owns(f)) f.heal(IF_HEAL);
+        if (this.owns(f)) f.heal(IF_HEAL * this.sustain(owner));
         break;
       case 'shield':
-        if (this.owns(f)) f.shieldHp += IF_SHIELD;
+        if (this.owns(f)) f.shieldHp += IF_SHIELD * this.sustain(owner);
         break;
       case 'haste':
         s.hasteUntil = this.now + IF_HASTE_MS;
@@ -798,8 +846,9 @@ export class CodeKit implements KitModule {
         this.addStatEdit(target, a.id, stat, stat === 'cd' ? 1 : -1);
       }
       if (this.side(owner).term) this.side(owner).term!.crashAt = this.now;
+      this.crashBoom(owner);
       this.log(owner, `> codex.edit(${target.element.name}) x5`);
-      this.spend(owner, 'r', R_CD);
+      this.spend(owner, 'r', this.codexCd(owner));
       return;
     }
     this.openApp(owner, 'codex');
@@ -820,8 +869,24 @@ export class CodeKit implements KitModule {
     if (s.codexChanges >= CODEX_CHANGES) {
       this.log(owner, '> FATAL: codex.exe has stopped');
       this.sfx(owner, 'crystal-shatter', this.fighter(owner).x, 1.6, 0.4);
+      this.crashBoom(owner);
       this.closeApp(owner, true);
     }
+  }
+
+  /** Segfault: the Codex goes down like an app Force Quit found open. */
+  private crashBoom(owner: Owner): void {
+    const term = this.side(owner).term;
+    if (term && this.focus(owner, 'segfault')) this.detonate(owner, term);
+  }
+
+  /** `owner` blows up an app in `term`, his own or theirs. */
+  private detonate(owner: Owner, term: Term): void {
+    const seg = this.focus(owner, 'segfault');
+    const reach = this.appReach(owner);
+    term.boomAt = this.now;
+    this.addFx('boom', owner, term.x, term.y, { r: Math.max(term.w, term.h) * 0.7 + reach - APP_REACH, ms: 450, color: CD.red });
+    for (const t of this.targetsOf(owner)) if (this.under(term, t.x, t.y, reach)) this.hurt(owner, t, seg ? SEG_BOOM_DMG : APP_BOOM_DMG, term.x, term.y, true);
   }
 
   private addStatEdit(f: Fighter, abilityId: string, stat: StatId, dir: number): void {
@@ -913,7 +978,7 @@ export class CodeKit implements KitModule {
     if (!this.alive(f)) return;
     const sim = this.simulates(owner);
     if (sim && !this.fReady(owner)) return;
-    if (sim) this.spend(owner, 'quit', QUIT_CD);
+    if (sim) this.spend(owner, 'quit', this.quitCd(owner));
     const ang = Math.atan2(ty - f.y, tx - f.x);
     const cx = f.x + Math.cos(ang) * QUIT_AHEAD, cy = f.y + Math.sin(ang) * QUIT_AHEAD;
     this.flare(owner, true);
@@ -930,10 +995,7 @@ export class CodeKit implements KitModule {
     for (const o of BOTH) {
       const so = this.side(o);
       if (!so.term || !this.appOpen(o)) continue;
-      const term = so.term;
-      term.boomAt = this.now;
-      this.addFx('boom', owner, term.x, term.y, { r: Math.max(term.w, term.h) * 0.7, ms: 450, color: CD.red });
-      for (const t of this.targetsOf(owner)) if (this.under(term, t.x, t.y, 30)) this.hurt(owner, t, APP_BOOM_DMG, term.x, term.y, true);
+      this.detonate(owner, so.term);
       if (this.simulates(o)) {
         if (so.editor && o !== owner) this.endEditor(o, false);
         this.closeApp(o, true);
@@ -1741,10 +1803,10 @@ export class CodeKit implements KitModule {
     const s = this.side('player');
     const r = (key: string, ms: number): number => Phaser.Math.Clamp(1 - ((s.readyAt[key] ?? 0) - time) / ms, 0, 1);
     switch (abilityId) {
-      case CODE_ID.click: return r('click', CLICK_CD[s.mod]);
+      case CODE_ID.click: return r('click', this.clickCd('player'));
       case CODE_ID.e: return s.app === 'if' ? 1 : r('e', E_CD);
-      case CODE_ID.r: return s.app === 'codex' ? 1 : r('r', R_CD);
-      case CODE_ID.f: return r('quit', QUIT_CD);
+      case CODE_ID.r: return s.app === 'codex' ? 1 : r('r', this.codexCd('player'));
+      case CODE_ID.f: return r('quit', this.quitCd('player'));
       case CODE_ID.q: return s.editor ? Math.max(0, s.editor.until - time) / EDIT_MS : null;
     }
     return null;
@@ -1768,7 +1830,7 @@ export class CodeKit implements KitModule {
         break;
       }
       case 'cdx-ap':
-        if (rest[0] === 'none') { s.app = 'none'; s.draft = null; }
+        if (rest[0] === 'none') { s.app = 'none'; s.draft = null; s.codexChanges = 0; }
         break;
       case 'cdx-md':
         s.prevMod = s.mod;
@@ -1781,6 +1843,7 @@ export class CodeKit implements KitModule {
       case 'cdx-cx':
         if (this.alive(me) && ['dmg', 'cd', 'spd', 'size'].includes(rest[1]) && (rest[2] === '1' || rest[2] === '-1')) {
           this.addStatEdit(me, rest[0], rest[1] as StatId, Number(rest[2]));
+          if (++s.codexChanges === CODEX_CHANGES) this.crashBoom('npc');
         }
         break;
       case 'cdx-mod':
@@ -1850,9 +1913,16 @@ export class CodeKit implements KitModule {
     if (dist < QUIT_AHEAD + QUIT_W / 2) return true;
     for (const o of BOTH) {
       const so = this.side(o);
-      if (so.term && this.appOpen(o) && this.under(so.term, target.x, target.y, 30)) return true;
+      if (so.term && this.appOpen(o) && this.under(so.term, target.x, target.y, this.appReach('npc'))) return true;
     }
     return false;
+  }
+
+  /** Worth opening the Codex. Segfault waits for the target to be in the crash, but not forever. */
+  npcCodexValue(target: Fighter, dist: number): boolean {
+    const s = this.side('npc');
+    if (!this.focus('npc', 'segfault')) return dist < 600;
+    return (!!s.term && this.under(s.term, target.x, target.y, SEG_REACH)) || this.now > (s.readyAt.r ?? 0) + 6000;
   }
 
   npcWantMod(dist: number): number {
@@ -1872,8 +1942,8 @@ export class CodeKit implements KitModule {
     if (!b.skipSpecials) {
       if (b.self.getCooldownRatio(CODE_ID.q) >= 1 && b.dist < 520) { const c = cast(CODE_ID.q); if (c) return c; }
       if (this.fReady('npc') && this.npcQuitValue(tgt, b.dist)) { const c = cast(CODE_ID.f, tgt.x, tgt.y); if (c) return c; }
-      if (this.eReady('npc') && (s.ifs.length < IF_MAX || Math.random() < 0.15)) { const c = cast(CODE_ID.e); if (c) return c; }
-      if (this.rReady('npc') && b.dist < 600) { const c = cast(CODE_ID.r); if (c) return c; }
+      if (this.eReady('npc') && (s.ifs.length < this.ifMax('npc') || Math.random() < 0.15)) { const c = cast(CODE_ID.e); if (c) return c; }
+      if (this.rReady('npc') && this.npcCodexValue(tgt, b.dist)) { const c = cast(CODE_ID.r); if (c) return c; }
     }
 
     const want = this.npcWantMod(b.dist);

@@ -3,7 +3,6 @@ import * as Ranked from '../data/RankedData';
 import * as PlayerData from '../data/PlayerData';
 import { findElementDef } from '../data/ElementRoster';
 import { chosenMutations } from '../data/MutationTree';
-import { clearConsumedItems } from '../data/Items';
 import { buildNpcLoadout } from '../data/NpcLoadout';
 import { setProgressLocked } from '../data/ProgressLock';
 import {
@@ -22,7 +21,6 @@ import { Music, Sfx } from '../audio';
 export function startRankedGame(scene: Phaser.Scene, series: Ranked.RankedSeries): void {
   Ranked.setActiveSeries(series);
   chosenMutations.clear();
-  clearConsumedItems();
   const diff = Ranked.rankedDifficulty(series.step);
   scene.scene.start('ArenaScene', {
     elementId: series.playerElement,

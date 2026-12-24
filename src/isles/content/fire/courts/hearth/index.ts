@@ -3,7 +3,6 @@ import { HEARTH_AREA } from './area';
 import { HEARTH_ENCOUNTERS, HEARTH_GIMMICKS } from './encounters';
 import { HEARTH_FLOOR } from './floor';
 import { FALLEN } from './fallen';
-import { HEARTH_FISH, HEARTH_FISHERIES, HEARTH_ITEMS, HEARTH_SCRIPTS, HEARTH_SHOPS } from './items';
 import { EMBER } from './palette';
 import { KINDLE_BOSS } from './prince';
 import { HEARTH_QUESTS } from './quests';
@@ -20,7 +19,7 @@ export const HEARTH_COURT: CourtBundle = {
     isle: 'fire',
     element: 'fire',
     name: 'The Hearth Court',
-    prince: { id: 'kindle', name: 'Prince Kindle', title: 'the Hearthwarden', artifact: 'art-kindle' },
+    prince: { id: 'kindle', name: 'Prince Kindle', title: 'the Hearthwarden' },
     tier: 1,
     area: 'hearth',
     floor: HEARTH_FLOOR,
@@ -31,10 +30,5 @@ export const HEARTH_COURT: CourtBundle = {
   area: HEARTH_AREA,
   gimmicks: HEARTH_GIMMICKS,
   boss: KINDLE_BOSS,
-  items: HEARTH_ITEMS,
-  scripts: HEARTH_SCRIPTS,
-  shops: HEARTH_SHOPS,
-  fish: HEARTH_FISH,
-  fisheries: HEARTH_FISHERIES,
   fallen: FALLEN,
 };

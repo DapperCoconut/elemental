@@ -35,7 +35,7 @@ export const PINNACLE_ISLE: IsleBundle = {
     name: 'The Obsidian Pinnacle',
     // The body under the King's rig — the star he is.
     element: 'astra',
-    monarch: { id: KING_ID, name: 'The Obsidian King', title: 'the Throne Above the Sea', artifact: 'art-obsidian-king' },
+    monarch: { id: KING_ID, name: 'The Obsidian King', title: 'the Throne Above the Sea' },
     courts: [],
     port: PIN_LANDING,
     color: OBS.seam,
@@ -50,13 +50,6 @@ export const PINNACLE_ISLE: IsleBundle = {
   encounters: TIERS.flatMap((t) => t.encounters),
   gimmicks: TIERS.flatMap((t) => t.gimmicks),
   bosses: [OBSIDIAN_KING],
-  items: [...PIN_LANDING_BUNDLE.items, ...TIERS.flatMap((t) => t.items), ...PIN_SUMMIT_BUNDLE.items],
-  scripts: Object.assign({}, PIN_LANDING_BUNDLE.scripts, ...TIERS.map((t) => t.scripts), PIN_SUMMIT_BUNDLE.scripts),
-  shops: PIN_LANDING_BUNDLE.shops,
-  bakeries: PIN_LANDING_BUNDLE.bakeries,
-  fish: [],
-  fisheries: [],
-  rods: [],
   genes: [],
   ubers: [],
   floors: {

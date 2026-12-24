@@ -3,9 +3,6 @@ import { STONEHOLD_AREA } from './area';
 import { STONEHOLD_ENCOUNTERS, STONEHOLD_GIMMICKS } from './encounters';
 import { STONEHOLD_FLOOR } from './floor';
 import { FALLEN } from './fallen';
-import {
-  ART_BOULD, STONEHOLD_BAKERIES, STONEHOLD_FISH, STONEHOLD_FISHERIES, STONEHOLD_ITEMS, STONEHOLD_SCRIPTS, STONEHOLD_SHOPS,
-} from './items';
 import { STONEHOLD_COLOR } from './palette';
 import { BOULD_BOSS } from './prince';
 import { STONEHOLD_QUESTS } from './quests';
@@ -26,7 +23,7 @@ export const STONEHOLD_COURT: CourtBundle = {
     isle: 'earth',
     element: 'earth',
     name: 'The Stonehold Court',
-    prince: { id: 'bould', name: 'Prince Bould', title: 'the Unmoved', artifact: ART_BOULD },
+    prince: { id: 'bould', name: 'Prince Bould', title: 'the Unmoved' },
     tier: 1,
     area: 'stonehold',
     floor: STONEHOLD_FLOOR,
@@ -37,11 +34,5 @@ export const STONEHOLD_COURT: CourtBundle = {
   area: STONEHOLD_AREA,
   gimmicks: STONEHOLD_GIMMICKS,
   boss: BOULD_BOSS,
-  items: STONEHOLD_ITEMS,
-  scripts: STONEHOLD_SCRIPTS,
-  shops: STONEHOLD_SHOPS,
-  bakeries: STONEHOLD_BAKERIES,
-  fish: STONEHOLD_FISH,
-  fisheries: STONEHOLD_FISHERIES,
   fallen: FALLEN,
 };

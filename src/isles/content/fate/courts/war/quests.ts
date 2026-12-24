@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { SQUARE } from './area';
-import { FISH_MUSKIE, FISH_TENCH } from './items';
 
 /**
  * The War Court's five side quests.
@@ -146,25 +145,25 @@ export const WAR_QUESTS: QuestDef[] = [
     offer: [
       'The line eats hard tack and the busted behind the wall eat what the House leaves. Neither\'s had hot in weeks.',
       'Old Hask cooks, when he\'s given anything to cook. He\'d carry a pot down the line and up the wall both.',
-      'Catch three tench out of the sap for him? Iron rod. Brown water. They\'ll come to anything that sinks.',
+      'Catch three carp out of the sap for him? Brown water, big slow fish. They\'ll come to anything that sinks.',
     ],
     accept: [
       'Cast off the south bank. When the float goes under, reel steady. Then take them to Hask at the House step.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_TENCH, count: 3 },
-        hint: 'Catch 3 trench tench in the flooded sap',
+        objective: { kind: 'fish', fish: 'fish-carp', count: 3 },
+        hint: 'Catch 3 Carp in the Flooded Sap',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'war-hask', item: FISH_TENCH, count: 3,
+          kind: 'deliver', npc: 'war-hask', item: 'fish-carp', count: 3,
           lines: [
-            'Tench. Three fat ones. For the line? And for the — for us? Behind the wall? Nobody brings us anything.',
+            'Carp. Three fat ones. For the line? And for the — for us? Behind the wall? Nobody brings us anything.',
             'I\'ll have a pot on by dusk. Ah. Here comes Captain Moil. He\'ll say the sap\'s rations are the House\'s.',
           ],
         },
-        hint: 'Bring the 3 tench to Old Hask on the House step',
+        hint: 'Bring the 3 Carp to Old Hask on the House step',
       },
       {
         objective: {
@@ -194,9 +193,9 @@ export const WAR_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Hask carried the pot down the line and up the wall, and the lads sang, quietly. You don\'t sing loud here.',
-      'He said to give you this — the muskie took his old whistle. He got the whistle back. You can have the fish.',
+      'He said to give you this crate. It came up out of the sap with his old whistle in the lid. He\'s kept the whistle.',
     ],
-    reward: { orbs: 10, coins: 90, item: FISH_MUSKIE, itemCount: 1 },
+    reward: { orbs: 10, coins: 90, crate: 'item-common' },
   },
 
   // ── 4. Nutmeg's Number — collect + defeat ────────────────────────────
@@ -228,9 +227,9 @@ export const WAR_QUESTS: QuestDef[] = [
     ],
     complete: [
       'She\'s in the end stall with no shoes on and her nose in the oats. Retired. Lance signed it himself.',
-      'I\'ve cut the Lot off her bridle. Here — that\'s what the stable keeps for a lame horse. She isn\'t lame. Take it.',
+      'I\'ve cut the Lot off her bridle. Here — the purse, and the Speed Potion they kept to make her gallop. She won\'t be needing it. Take it.',
     ],
-    reward: { orbs: 11, coins: 110 },
+    reward: { orbs: 11, coins: 110, potions: ['speed:g'] },
   },
 
   // ── 5. Number One — talk + visit + prince ────────────────────────────

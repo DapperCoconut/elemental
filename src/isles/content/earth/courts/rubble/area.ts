@@ -356,10 +356,10 @@ export const RUBBLE_AREA: AreaDef = {
     },
     {
       kind: 'sign', at: { x: 1890, y: 1300 },
-      text: 'THE WELL OF THE CAPITAL. (Scratched under it:) still deep. still good. bring a long rod.',
+      text: 'THE WELL OF THE CAPITAL. (Scratched under it:) still deep. still good. bring a long line.',
     },
-    { kind: 'chest', id: 'rubble-chest-hand', at: { x: 120, y: 1290 }, coins: 120 },
-    { kind: 'chest', id: 'rubble-chest-keep', at: { x: 2190, y: 380 }, orbs: 3, open: { prince: 'wreck' } },
+    { kind: 'chest', id: 'rubble-chest-hand', at: { x: 120, y: 1290 }, crate: 'treasure-rare' },
+    { kind: 'chest', id: 'rubble-chest-keep', at: { x: 2190, y: 380 }, crate: 'treasure-rare', orbs: 3, open: { prince: 'wreck' } },
   ],
   npcs: RUBBLE_NPCS,
   crowd: RUBBLE_CROWD,

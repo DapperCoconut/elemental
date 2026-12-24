@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { GALLEY, MILL } from './area';
-import { FISH_PERCH, FISH_PIKE } from './items';
 
 /**
  * The Libretto Court's five side quests.
@@ -86,7 +85,7 @@ export const LIBRETTO_QUESTS: QuestDef[] = [
     giver: 'libretto-vellum',
     offer: [
       '(she signs, slowly: The muted cannot speak. So they write. But ink is rationed. The muted get no slip.)',
-      '(signs: Gall says the nib pike in the Inkwell carry an ink the Office has never heard of. Free ink.)',
+      '(signs: Gall says the pike in the Inkwell have drunk ink all their lives. It can be got out of them. Free ink.)',
       '(signs: Two pike. For my pupils. Will you? — this sign is "please".)',
     ],
     accept: [
@@ -94,18 +93,18 @@ export const LIBRETTO_QUESTS: QuestDef[] = [
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_PIKE, count: 2 },
-        hint: 'Catch 2 nib pike in the Inkwell (they fight hard)',
+        objective: { kind: 'fish', fish: 'fish-pike', count: 2 },
+        hint: 'Catch 2 Pike in the Inkwell (they fight hard)',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'libretto-gall', item: FISH_PIKE, count: 2,
+          kind: 'deliver', npc: 'libretto-gall', item: 'fish-pike', count: 2,
           lines: [
             'Two pike, and big ones. Hester sent you? Good. Give me an hour and a bucket and I\'ll have a winter of ink.',
             '…Oh, look who\'s coming down the lane with her ledger open. The Rationer. She can smell ink, that one.',
           ],
         },
-        hint: 'Bring the 2 nib pike to Gall Oakapple at the Inkwell',
+        hint: 'Bring the 2 Pike to Gall Oakapple at the Inkwell',
       },
       {
         objective: {
@@ -135,9 +134,9 @@ export const LIBRETTO_QUESTS: QuestDef[] = [
     ],
     complete: [
       '(Hester\'s pupils come up the lane each with a full pot, holding them like eggs. She signs for a long time.)',
-      '(signs: They wrote their names. All of them. Then they wrote yours. Take this — and a perch, for the road.)',
+      '(signs: They wrote their names. All of them. Then they wrote yours. Take this — and a Damage Potion. It has a pike\'s teeth in it.)',
     ],
-    reward: { orbs: 10, coins: 90, item: FISH_PERCH, itemCount: 2 },
+    reward: { orbs: 10, coins: 90, potions: ['damage:b'] },
   },
 
   // ── 3. Dead Letters — collect + visit + duel ─────────────────────────

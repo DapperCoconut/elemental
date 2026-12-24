@@ -381,7 +381,7 @@ function stall(g: G, x: number, y: number): void {
   g.lineStyle(3, 0x8a7a6a, 1); g.lineBetween(x - 20, y - 40, x - 6, y - 58); g.lineStyle(4, 0x4a4a4e, 1); g.lineBetween(x - 14, y - 60, x + 2, y - 52);
   g.lineStyle(3, CAL.lavaLit, 1); g.strokeCircle(x + 22, y - 46, 6);
   g.fillStyle(CAL.sulphur, 1); g.fillRoundedRect(x + 38, y - 50, 18, 7, 3);
-  // Hanging goods: buckets, a lantern, a string of dried loach.
+  // Hanging goods: buckets, a lantern, a string of dried fish.
   g.lineStyle(1, 0x2a2224, 1); g.lineBetween(x - 50, y - 84, x - 50, y - 70); g.lineBetween(x + 40, y - 84, x + 40, y - 72);
   g.fillStyle(0x5a5250, 1); g.fillRect(x - 58, y - 70, 16, 14);
   g.fillStyle(CAL.lavaLit, 0.9); g.fillRect(x + 35, y - 72, 10, 12);

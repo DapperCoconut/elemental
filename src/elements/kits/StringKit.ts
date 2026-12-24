@@ -110,6 +110,22 @@ const NPC_HEX_RANGE = 640;
 const NPC_HEX_MIN_AGE_MS = 900;
 const NPC_STEER_ARRIVE = 14;
 
+// Focuses
+/** Unravel: one string snapping on a body takes every other string on it along. */
+const UNRAVEL_SNAGS = 7;
+const UNRAVEL_STRING_MS = 18000;
+const UNRAVEL_CHAIN_DMG = 12;
+const UNRAVEL_SPIDER_DMG = 5;
+/** Nursery: more spiders, for longer, and none of them lost with their string. */
+const NURSERY_SPIDERS = 8;
+const NURSERY_SPIDER_MS = 12000;
+const NURSERY_SNAP_DMG = 10;
+/** Puppeteer: a long hold, and the puppet goes through strings like a knife. */
+const PUPPETEER_MS = 7500;
+const PUPPETEER_STEER = 390;
+const PUPPETEER_SPIDERS = 3;
+const PUPPETEER_HEX_DMG = 14;
+
 // ── Shop upgrades ────────────────────────────────────────────────────────────
 // Click+ Metal Spool: hold click this long and a metal string fires on its own.
 const SPOOL_MS = 2000;
@@ -345,6 +361,8 @@ export interface HuskShotView {
 }
 
 export interface StringArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -494,6 +512,22 @@ export class StringKit {
 
   private isString(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === 'string' : this.api.npcElementId === 'string';
+  }
+
+  private focus(owner: Owner, name: 'unravel' | 'nursery' | 'puppeteer'): boolean {
+    return this.api.hasFocus(owner, `string-${name}`);
+  }
+  private maxSnags(owner: Owner): number { return this.focus(owner, 'unravel') ? UNRAVEL_SNAGS : MAX_SNAGS; }
+  private stringMs(owner: Owner): number { return this.focus(owner, 'unravel') ? UNRAVEL_STRING_MS : STRING_MS; }
+  private snapDmg(owner: Owner): number { return this.focus(owner, 'nursery') ? NURSERY_SNAP_DMG : SNAP_DMG; }
+  private spiderCount(owner: Owner): number {
+    return this.focus(owner, 'nursery') ? NURSERY_SPIDERS : this.focus(owner, 'puppeteer') ? PUPPETEER_SPIDERS : SPIDER_COUNT;
+  }
+  private spiderMs(owner: Owner): number { return this.focus(owner, 'nursery') ? NURSERY_SPIDER_MS : SPIDER_MS; }
+  private hexDmg(owner: Owner): number { return this.focus(owner, 'puppeteer') ? PUPPETEER_HEX_DMG : HEX_SNAP_DMG; }
+  /** The purple strand means something a cream one does not, so a focus's tint leaves it purple. */
+  private hexCol(owner: Owner): (base: number) => number {
+    return (['unravel', 'nursery', 'puppeteer'] as const).some((n) => this.focus(owner, n)) ? (base) => base : this.col(owner);
   }
 
   /** A shop upgrade, on a side that is actually String. */
@@ -672,7 +706,7 @@ export class StringKit {
       if (old) this.removeStrand(old);
     } else {
       const mine = this.strandsOf(owner, 'snag');
-      while (mine.length >= MAX_SNAGS) {
+      while (mine.length >= this.maxSnags(owner)) {
         // A metal string outlasts the plain ones: they are let go first.
         const at = mine.findIndex((x) => !x.metal);
         const old = mine.splice(at < 0 ? 0 : at, 1)[0];
@@ -687,7 +721,7 @@ export class StringKit {
     const s: Strand = {
       id: id ?? side.nextId++, owner, kind, tied, ox: tied ? ox : 0, oy: tied ? oy : 0, ax, ay,
       len: Phaser.Math.Clamp(chord + TIE_SLACK, TIE_MIN, TIE_MAX),
-      dies: this.now + (kind === 'hex' ? HEX_MS : metal ? METAL_MS : STRING_MS),
+      dies: this.now + (kind === 'hex' ? HEX_MS : metal ? METAL_MS : this.stringMs(owner)),
       strain: 0, shots: 0, born: this.now, nodes: this.makeNodes(start, end), seed: Math.random() * 999, metal,
     };
     this.strands.push(s);
@@ -720,7 +754,7 @@ export class StringKit {
    * instead snares everyone caught in it. The other machine hears `string-snap` (or, for our
    * own body breaking their string, the victim side sends `string-yank` and lets them decide).
    */
-  private snap(s: Strand, breaker: Fighter | null, bx: number, by: number): void {
+  private snap(s: Strand, breaker: Fighter | null, bx: number, by: number, chained = false): void {
     if (!this.strands.includes(s)) return;
     const a = this.startOf(s);
     const b = this.endOf(s);
@@ -732,13 +766,16 @@ export class StringKit {
       Sfx.playAt('snap-back', bx, { rate: 1.1, volume: 0.6 });
       if (s.metal) this.fx(s.owner).clang(bx, by);
       if (this.simulates(s.owner) && breaker && this.alive(breaker)) {
-        this.hurt(s.owner, breaker, s.metal ? METAL_SNAP_DMG : SNAP_DMG);
+        this.hurt(s.owner, breaker, s.metal ? METAL_SNAP_DMG : chained ? UNRAVEL_CHAIN_DMG : this.snapDmg(s.owner));
         this.fx(s.owner).lash(breaker.x, breaker.y);
         this.announce(breaker.x, breaker.y - 42, '💥 SNAP', STRING.snap, 12);
       }
     }
     this.removeStrand(s);
     if (this.simulates(s.owner)) this.relay(s.owner, `string-snap:${s.id}:1`);
+    // Unravel: whoever broke it is tied by others, and those go too. Metal strings hold.
+    if (chained || !breaker || s.kind !== 'snag' || !this.simulates(s.owner) || !this.focus(s.owner, 'unravel')) return;
+    for (const o of this.strandsOf(s.owner, 'snag')) if (o.tied === breaker && !o.metal) this.snap(o, breaker, breaker.x, breaker.y, true);
   }
 
   /** The hex strand goes: everyone caught takes the hit and the heavy slow. */
@@ -752,7 +789,7 @@ export class StringKit {
     for (const t of this.targetsOf(s.owner)) {
       const near = this.segNear(a.x, a.y, b.x, b.y, t.x, t.y);
       if (s.tied !== t && near.d > HEX_SNAP_BAND + this.bodyR(t)) continue;
-      this.hurt(s.owner, t, HEX_SNAP_DMG);
+      this.hurt(s.owner, t, this.hexDmg(s.owner));
       t.stringSnareUntil = Math.max(t.stringSnareUntil, Date.now() + HEX_SNARE_MS);
       this.touched.add(t);
       this.fx(s.owner).snared(t.x, t.y, this.bodyR(t));
@@ -1035,7 +1072,8 @@ export class StringKit {
       return;
     }
     const perStrand = new Map<Strand, number>();
-    for (let i = 0; i < SPIDER_COUNT; i++) {
+    const total = this.spiderCount(owner);
+    for (let i = 0; i < total; i++) {
       const s = list[i % list.length];
       perStrand.set(s, (perStrand.get(s) ?? 0) + 1);
     }
@@ -1050,7 +1088,7 @@ export class StringKit {
         const p = pointAlong(s.nodes, d);
         this.spiders.push({
           owner, strand: s, d, dir: (i + k) % 2 ? 1 : -1, x: p.x, y: p.y, ang: p.ang, phase: Math.random() * TAU,
-          until: this.now + (bew ? BEWITCHED_MS : SPIDER_MS), looseUntil: 0, vx: 0, vy: 0, nextTurn: 0, gate: new Map(),
+          until: this.now + (bew ? BEWITCHED_MS : this.spiderMs(owner)), looseUntil: 0, vx: 0, vy: 0, nextTurn: 0, gate: new Map(),
           visual: !this.simulates(owner), scale: bew ? BEWITCHED_SCALE : SPIDER_SCALE,
           bewitched: bew, nextSpit: this.now + 350 + k * 260, brood: false, nextHop: 0,
         });
@@ -1269,6 +1307,7 @@ export class StringKit {
               vx += nx * into;
               vy += ny * into;
             }
+            if (!s.metal && this.pushedPuppet(s.owner, f)) s.strain = snapAt;
             vx += nx * (r - near.d) * PUSH_K;
             vy += ny * (r - near.d) * PUSH_K;
             touched = true;
@@ -1296,6 +1335,11 @@ export class StringKit {
       }
       if (!loaded) s.strain = Math.max(0, s.strain - STRAIN_DECAY * dt);
     }
+  }
+
+  /** Puppeteer: this body is the owner's puppet, and snaps any string it is pushed into. */
+  private pushedPuppet(owner: Owner, f: Fighter): boolean {
+    return this.focus(owner, 'puppeteer') && this.puppets.get(f)?.owner === owner;
   }
 
   /** The hex strand: whatever brushes it is slowed. Settled on the owner's sim, replicas included. */
@@ -1424,6 +1468,10 @@ export class StringKit {
       sp.vx = sp.vy = 0;
       return;
     }
+    if (!sp.brood && this.focus(sp.owner, 'nursery') && this.now < sp.until) {
+      const next = this.nearestStrandFor(sp, old);
+      if (next) { this.board(sp, next); return; }
+    }
     sp.looseUntil = sp.brood ? sp.until : this.now + LOOSE_MS;
   }
 
@@ -1501,7 +1549,7 @@ export class StringKit {
       }
       if (sp.visual) continue;
       const reach = sp.brood ? BROOD_R : SPIDER_R;
-      const dmg = sp.brood ? BROOD_DMG : SPIDER_DMG;
+      const dmg = sp.brood ? BROOD_DMG : this.focus(sp.owner, 'unravel') ? UNRAVEL_SPIDER_DMG : SPIDER_DMG;
       for (const t of this.targetsOf(sp.owner)) {
         if (Phaser.Math.Distance.Between(sp.x, sp.y, t.x, t.y) > reach + this.bodyR(t)) continue;
         if (this.now < (sp.gate.get(t) ?? 0)) continue;
@@ -1899,8 +1947,9 @@ export class StringKit {
   }
 
   private makePuppet(owner: Owner, victim: Fighter): void {
-    this.puppets.set(victim, { owner, until: this.now + PUPPET_MS });
-    victim.stringPuppetUntil = Date.now() + PUPPET_MS;
+    const ms = this.focus(owner, 'puppeteer') ? PUPPETEER_MS : PUPPET_MS;
+    this.puppets.set(victim, { owner, until: this.now + ms });
+    victim.stringPuppetUntil = Date.now() + ms;
     this.touched.add(victim);
     this.fx(owner).barHit(victim.x, victim.y, this.bodyR(victim));
     this.announce(victim.x, victim.y - 46, '🎎 PUPPET', STRING.woodLit, 12);
@@ -1957,7 +2006,8 @@ export class StringKit {
       }
       const m = Math.hypot(sx, sy);
       if (m < 0.01 || this.isRemoteBody(victim)) continue;
-      (victim.body as Phaser.Physics.Arcade.Body).setVelocity((sx / m) * STEER_SPEED, (sy / m) * STEER_SPEED);
+      const v = this.focus(p.owner, 'puppeteer') ? PUPPETEER_STEER : STEER_SPEED;
+      (victim.body as Phaser.Physics.Arcade.Body).setVelocity((sx / m) * v, (sy / m) * v);
     }
   }
 
@@ -1975,7 +2025,11 @@ export class StringKit {
       const d = Phaser.Math.Distance.Between(victim.x, victim.y, sp.x, sp.y);
       if (d < bestD) { bestD = d; best = { x: sp.x, y: sp.y }; }
     }
-    if (best) return best;
+    // Puppeteer: a string snaps the moment they are walked into it, so that comes first.
+    const spiderGoal = best;
+    if (best && !this.focus('npc', 'puppeteer')) return best;
+    best = null;
+    bestD = Infinity;
     for (const s of this.strandsOf('npc')) {
       if (s.kind === 'tomb' || s.tied === victim) continue;
       const a = this.startOf(s);
@@ -1991,7 +2045,7 @@ export class StringKit {
         best = { x: near.x + (nx / nl) * 40, y: near.y + (ny / nl) * 40 };
       }
     }
-    if (best) return best;
+    if (best ?? spiderGoal) return best ?? spiderGoal;
     return { x: bot.x + Math.cos(Math.atan2(victim.y - bot.y, victim.x - bot.x)) * 90, y: bot.y };
   }
 
@@ -2222,7 +2276,7 @@ export class StringKit {
       const pts = s.nodes;
       const end = pts[pts.length - 1];
       if (s.kind === 'hex') {
-        hexRope(rope, tint, pts, t + s.seed, 1, s.shots);
+        hexRope(rope, this.hexCol(s.owner), pts, t + s.seed, 1, s.shots);
       } else if (s.kind === 'tomb') {
         silkLine(rope, tint, pts, 0.95);
       } else if (s.metal) {
@@ -2244,7 +2298,7 @@ export class StringKit {
       const from = { x: f.x, y: f.y - 4 };
       // The line paying out behind the hook, with a little whip in it.
       const mid = { x: (from.x + h.x) / 2 + Math.sin(t * 30) * 1.5, y: (from.y + h.y) / 2 + 1.5 };
-      if (h.kind === 'hex') hexRope(rope, tint, [from, mid, { x: h.x, y: h.y }], t, 0.9, 0);
+      if (h.kind === 'hex') hexRope(rope, this.hexCol(h.owner), [from, mid, { x: h.x, y: h.y }], t, 0.9, 0);
       else if (h.metal) metalLine(rope, tint, [from, mid, { x: h.x, y: h.y }], t, 0.95, 0, 0);
       else ropeLine(rope, tint, [from, mid, { x: h.x, y: h.y }], 2.4, 0.95);
       hookTip(rope, tint, h.x, h.y, Math.atan2(h.vy, h.vx), 1, h.kind === 'hex');
@@ -2355,7 +2409,7 @@ export class StringKit {
     const hx = this.hexOf('player');
     set('string-hex-out', playerIs && hx ? {
       name: 'Hexing Strand', emoji: '🟣', color: STRING.hex, priority: 150,
-      description: `Your purple strand is out. Press R to snap it: ${HEX_SNAP_DMG} damage and a heavy slow to everyone caught in it. ${HEX_SHOTS - hx.shots} more shots and it snaps on its own.`,
+      description: `Your purple strand is out. Press R to snap it: ${this.hexDmg('player')} damage and a heavy slow to everyone caught in it. ${HEX_SHOTS - hx.shots} more shots and it snaps on its own.`,
       until: hx.dies,
     } : null);
     let puppetUntil = 0;
@@ -2430,7 +2484,7 @@ export class StringKit {
     if (!t || !this.alive(f)) return false;
     if (this.puppets.has(t) || Date.now() < t.stringTombedUntil) return false;
     if (Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) > BAR_RANGE * 0.85) return false;
-    return this.spiders.some((sp) => sp.owner === 'npc') || this.strandsOf('npc').length >= 2;
+    return this.spiders.some((sp) => sp.owner === 'npc') || this.strandsOf('npc').length >= (this.focus('npc', 'puppeteer') ? 1 : 2);
   }
 
   /** Click+: the kit is winding the bot's metal string; it holds its plain throws until it fires. */

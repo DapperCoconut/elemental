@@ -23,8 +23,8 @@ export const OSSUARY_NPCS: NpcDef[] = [
     talks: [
       { when: EMPRESS, lines: ['The Glasshouse is open, and they\'re walking home out of the hedges. Walking. Thin as rakes, but walking.', 'I\'m carving cradles now. Bone cradles. Somebody laughed at me for it. Then they ordered two.'] },
       { when: PRINCE, lines: ['No more bones coming down the hill. The Rood\'s cut. First week in nineteen years I\'ve had nothing to carve.', 'I made a whistle out of the last one. Wren plays it badly. It\'s the best sound in the court.'] },
-      { when: { questDone: 'ossuary-ewan' }, lines: ['Nell Ashby came in with Ewan\'s ring on a string round her neck. Asked me to carve him a little bone bird.', 'I did it for nothing. Don\'t tell Wren, she does the accounts. Charms are on the bench.'] },
-      { lines: ['Knell & Daughter. Spoons, pins, combs, dice and charms — all from bones nobody came to claim.', 'Every piece is somebody, so I make every piece well. That\'s the only rule my father taught me.'] },
+      { when: { questDone: 'ossuary-ewan' }, lines: ['Nell Ashby came in with Ewan\'s ring on a string round her neck. Asked me to carve him a little bone bird.', 'I did it for nothing. Don\'t tell Wren, she does the accounts. Potions are on the bench.'] },
+      { lines: ['Knell & Daughter. I carve bones nobody came to claim. Wren sells potions and crates, or we wouldn\'t eat.', 'Every piece is somebody, so I make every piece well. That\'s the only rule my father taught me.'] },
     ],
     barks: [
       { when: EMPRESS, lines: ['Cradles! Bone cradles!', 'They\'re coming home.'] },
@@ -97,13 +97,13 @@ export const OSSUARY_NPCS: NpcDef[] = [
     talks: [
       { when: EMPRESS, lines: ['The marrow\'s going clear. Like broth. I can see down six fathoms for the first time in my life.', 'There\'s a stair down there. Somebody built a stair. I\'m not going to look.'] },
       { when: PRINCE, lines: ['No warden on the well. I fish when I like. I fish at NIGHT. Nobody\'s ever fished at night.'] },
-      { when: { questDone: 'ossuary-deep-well' }, lines: ['Sallow\'s leeches are off the windlass and the carp\'s back in the deep. Drop a line, if your rod can take it.', 'Whalebone or briarwood. Anything less and the marrow eats the line.'] },
-      { when: { quest: 'ossuary-deep-well' }, lines: ['Lampreys first — they come up easy, they want the light. The carp\'s deep. Mind your arms.'] },
-      { lines: ['The Deep Well. Marrow down to forever. Things live in it that have no business living.', 'Needs a whalebone rod or a briarwood one. The marrow\'s hot enough to soften anything softer.'] },
+      { when: { questDone: 'ossuary-deep-well' }, lines: ['Sallow\'s leeches are off the windlass and the carp\'s back in the deep. Drop a line, if your arms can take it.', 'Two eels make a Clock Potion, down in Mossgate. Honest weight, honest brew.'] },
+      { when: { quest: 'ossuary-deep-well' }, lines: ['Eels first — they come up easy, they want the light. The carp\'s deep. Mind your arms.'] },
+      { lines: ['The Deep Well. Marrow down to forever. Things live in it that have no business living.', 'Eels, mostly, and carp older than the chapel. Any rod\'ll reach. It\'s holding on that\'s hard.'] },
     ],
     barks: [
       { when: PRINCE, lines: ['Night fishing! Ha!', 'Clear as broth.'] },
-      { lines: ['Steady… steady…', 'Mind the rim, it leans.', 'Lamprey. Always lamprey.'] },
+      { lines: ['Steady… steady…', 'Mind the rim, it leans.', 'Eel. Always eel.'] },
     ],
   },
   {

@@ -1,3 +1,4 @@
+import { earned } from '../../potions/PotionSave';
 import Phaser from 'phaser';
 import { FONT_DISPLAY, FONT_UI, FONT_MONO } from '../../ui';
 import { Music, Sfx } from '../../audio';
@@ -6,10 +7,17 @@ import type { Fighter } from '../../entities/Fighter';
 import { woodButton, type WoodButton } from '../world/IslesUi';
 import { makeStrikeTarget, type StrikeTarget } from '../../boss/framework/StrikeTargets';
 import * as Save from '../IslesSave';
-import { boats, getUber, allUbers, getIsle, getArea, ISLES } from '../IslesRegistry';
+import { getUber, allUbers, getIsle, getArea, ISLES } from '../IslesRegistry';
+import { offerRespite, spendPotionRound } from '../../scenes/arena/ArenaPotions';
+import type { ArenaScene } from '../../scenes/ArenaScene';
+import { BLUEPRINTS, blueprintCells, shipFaults, shipStats, ShipStats, wreck } from './ShipBlocks';
+import { drawTrail, ShipDeck } from './ShipDeck';
+import { netCatch, NET_SECS } from './Nets';
+import { fightSin, getSin, getTrip, Sin, slay } from './Runes';
+import { SinFight, startSin } from './SinWorms';
 import { OBS, shard, seam, crackPath, drawPinnacle, starfield, mixC, lit, dim } from '../art/PinnacleArt';
 import { mulberry } from '../art/IsleArt';
-import type { BoatDef, IsleDef, Pt } from '../IslesTypes';
+import type { IsleDef, Pt } from '../IslesTypes';
 
 /**
  * Sailing — fought from the deck. The voyage is hosted inside ArenaScene (IslesFightKit owns this kit
@@ -38,20 +46,27 @@ import type { BoatDef, IsleDef, Pt } from '../IslesTypes';
  * over water gone still and black as glass, the spire growing on the horizon the whole way, the
  * Muster's ten boats sailing alongside, and hazards of its own — drifting obsidian shards that split
  * when broken, glass reefs that surface after a seam-flash warning, and the Shroud's last squalls.
+ *
+ * `dest: 'sin:<id>'` is a fight with one of the seven worms (`SinWorms`): the same ship and the same deck, standing
+ * still in the open ocean. Losing it costs nothing, and the ship goes back to the rune it came from.
+ *
+ * The ship itself is the one the player built, block by block (`ShipBlocks`, `ShipDeck`): its shape is the deck.
  */
 
 /** The ship sits low on the screen, bow up, so the sea ahead of her is long enough to read. */
 const SHIP_X = 480;
 /** Her stern rests here whatever her length — just above the ability tray; the bow falls out of that. */
 const STERN_Y = 600;
-/** Where a mid-sized hull's stem lands (only the pre-`start` default; `start` sets the real one). */
-const BOW_Y = STERN_Y - 360;
+/** The Uber-upgrades' art is drawn for a boat this long and blown up to the ship's length. */
+const FIT_LEN = 46;
+/** The biggest the carvings are ever drawn: what a sloop always wore. A longer ship does not get bigger ones. */
+const FIT_MAX = 7;
 /** How far ahead of the stem a beast lies when it crosses the bow. */
 const BEAST_LEAD = 68;
-/** How much of her length the bow takes to fill out to full beam. */
-const BOW_FRAC = 0.38;
 /** How far inside the hull's edge the crew's feet stop. */
-const RAIL = 16;
+const RAIL = 14;
+/** Seconds between a cannon's shots. */
+const CANNON_EVERY = 2.1;
 /** Pixels a second the sea slides past the ship. Slow enough to fight what is coming. */
 const SEA_PX = 58;
 /** How much of a shove actually moves the crew (a walk is ~200 px/s; shoves were sized for a boat). */
@@ -198,7 +213,17 @@ export class SeaVoyageKit {
   private dest = 'wastes';
   private from = 'emberport';
   private fromPos: Pt = { x: -1, y: -1 };
-  private boat!: BoatDef;
+  private boat = { len: FIT_LEN, handling: 2.2, hold: 1 };
+  private stats!: ShipStats;
+  private deck!: ShipDeck;
+  /** Seconds until each cannon is loaded, in the order `deck.fits('cannon')` gives them, and where each points. */
+  private guns: { cd: number; ang: number; kick: number }[] = [];
+  /** Seconds until the nets come up with something, and how full they look. */
+  private netT = 0;
+  /** The worm, when this is a fight with one. */
+  private sin: SinFight | null = null;
+  private sinDef: Sin | null = null;
+  private slowed: { mult: number; until: number } = { mult: 1, until: 0 };
   /** Where the crew (the player) stands on the deck — what the sea aims at. */
   private bx = 480;
   private by = 400;
@@ -207,10 +232,10 @@ export class SeaVoyageKit {
   /** The ship: its deck length, half-beam, and where the tip of the bow sits on screen. */
   private shipLen = 360;
   private shipHw = 96;
-  private bowY = BOW_Y;
+  private bowY = 240;
   /** Where the boat's own gear measures from: the foredeck. */
   private kx = SHIP_X;
-  private ky = BOW_Y + 44;
+  private ky = 284;
   private speed = 150;
   private hull = 3;
   private maxHull = 3;
@@ -228,7 +253,6 @@ export class SeaVoyageKit {
   private beastTarget: StrikeTarget | null = null;
   private nextSpawn = 0;
   private nextLoot = 0;
-  private fireCd = 0;
   private turretCd = 0;
   private invuln = 0;
   /** Seconds the crew cannot be hurt again by the sea. */
@@ -236,6 +260,12 @@ export class SeaVoyageKit {
   private over = false;
   private beastChecks = 0;
   private g!: Phaser.GameObjects.Graphics;
+  /** The blocks, drawn once, and over them everything that is on the water or on the deck. */
+  private gShip!: Phaser.GameObjects.Graphics;
+  private gTop!: Phaser.GameObjects.Graphics;
+  /** A worm over the deck: above the crew. */
+  private gAir!: Phaser.GameObjects.Graphics;
+  private meterText: Phaser.GameObjects.Text | null = null;
   private gFit!: Phaser.GameObjects.Graphics;
   private gHud!: Phaser.GameObjects.Graphics;
   private hudText!: Phaser.GameObjects.Text;
@@ -283,8 +313,10 @@ export class SeaVoyageKit {
     this.dest = v.dest ?? 'wastes';
     this.from = v.from ?? 'emberport';
     this.fromPos = v.pos ?? { x: -1, y: -1 };
-    this.crossing = this.dest === 'wastes' ? null : getIsle(this.dest) ?? null;
-    if (!this.crossing) this.dest = 'wastes';
+    this.sinDef = this.dest.startsWith('sin:') ? getSin(this.dest.slice(4)) ?? null : null;
+    this.sin = null;
+    this.crossing = this.sinDef || this.dest === 'wastes' ? null : getIsle(this.dest) ?? null;
+    if (!this.crossing && !this.sinDef) this.dest = 'wastes';
     this.last = !!this.crossing?.pinnacle;
     this.rough = !!this.crossing?.outer && !this.last;
     this.nextSquall = 12;
@@ -298,7 +330,7 @@ export class SeaVoyageKit {
     this.hazards = []; this.loot = []; this.shots = [];
     this.beast = null;
     this.dist = 0; this.seaY = 0; this.haul = 0; this.orbs = 0; this.beastChecks = 0; this.lastBand = -1;
-    this.bvx = 0; this.invuln = 0; this.crewInvuln = 0; this.fireCd = 2; this.turretCd = 0;
+    this.bvx = 0; this.invuln = 0; this.crewInvuln = 0; this.turretCd = 0;
     this.create();
   }
 
@@ -308,16 +340,22 @@ export class SeaVoyageKit {
     const scene = this.scene, { player, npc } = this.api;
     this.tuned = false;
     const s = Save.S();
-    this.boat = boats().find((b) => b.id === s.boat.owned) ?? boats()[0];
-    this.maxHull = this.boat.hull + this.up('hull') * 2;
-    this.hull = this.maxHull;
-    this.speed = this.boat.speed * (1 + this.up('sails') * 0.12);
+    // The ship as built. (A save that has none is only ever here from a test or a cheat: it gets the raft.)
+    const cells = Object.keys(s.boat.cells).length && !shipFaults(s.boat.cells).length ? s.boat.cells : blueprintCells(BLUEPRINTS[0]);
+    this.stats = shipStats(cells, s.boat.upgrades);
+    this.boat = { len: FIT_LEN, handling: this.stats.handling, hold: this.stats.hold };
+    this.maxHull = this.hull = this.stats.hull;
+    this.speed = this.stats.speed;
     this.elementColor = findElementDef(s.element)?.color ?? 0xff7a2f;
-    // A bigger boat is more deck to stand on — and more hull for the sea to find.
-    this.shipLen = Math.round(190 + this.boat.len * 3.85);
-    this.shipHw = Math.round(this.shipLen * 0.27);
-    this.bowY = STERN_Y - this.shipLen;
-    this.kx = SHIP_X; this.ky = this.bowY + 44;
+    const cell = ShipDeck.cellFor(cells), probe = new ShipDeck(cells, cell, SHIP_X, 0);
+    // A crossing keeps her low, with the sea ahead long enough to read; a worm comes from every side.
+    this.deck = new ShipDeck(cells, cell, SHIP_X, this.sinDef ? 340 : STERN_Y - probe.length / 2);
+    this.shipLen = this.deck.length;
+    this.shipHw = this.deck.halfBeam;
+    this.bowY = this.deck.y0;
+    this.kx = SHIP_X; this.ky = this.bowY + Math.min(44, this.shipLen * 0.3);
+    this.guns = this.deck.fits('cannon').map((_, i) => ({ cd: 1.2 + i * 0.45, ang: -Math.PI / 2, kick: 0 }));
+    this.netT = NET_SECS; this.slowed = { mult: 1, until: 0 };
 
     // Nobody to duel out here: the opponent's body is shelved for the whole voyage.
     this.api.removeEnemy(npc);
@@ -330,20 +368,26 @@ export class SeaVoyageKit {
     if (nb) { nb.reset(SHIP_X, -900); nb.enable = false; }
 
     // The crew starts amidships.
-    const py = this.bowY + this.shipLen * 0.62;
-    player.setPosition(SHIP_X, py);
-    (player.body as Phaser.Physics.Arcade.Body | null)?.reset(SHIP_X, py);
-    this.bx = SHIP_X; this.by = py;
+    const { x: px, y: py } = this.deck.stand(SHIP_X, this.bowY + this.shipLen * 0.62);
+    player.setPosition(px, py);
+    (player.body as Phaser.Physics.Arcade.Body | null)?.reset(px, py);
+    this.bx = px; this.by = py;
 
     this.g = scene.add.graphics().setDepth(-100);
+    this.gShip = scene.add.graphics().setDepth(-99.5);
+    this.deck.drawBlocks(this.gShip);
     this.gFit = scene.add.graphics().setDepth(-99);
+    this.gTop = scene.add.graphics().setDepth(-98.5);
+    this.gAir = scene.add.graphics().setDepth(14);
+    this.meterText = null;
     this.gHud = scene.add.graphics().setDepth(210).setScrollFactor(0);
     this.hudText = scene.add.text(16, 12, '', { fontFamily: FONT_MONO, fontSize: '14px', color: '#e8f4ff', stroke: '#000', strokeThickness: 4 }).setDepth(211).setScrollFactor(0);
     this.bandText = scene.add.text(480, 110, '', { fontFamily: FONT_DISPLAY, fontSize: '26px', color: '#d8eeff', stroke: '#000', strokeThickness: 6 }).setOrigin(0.5).setDepth(211).setScrollFactor(0).setAlpha(0);
+    if (this.sinDef) { this.meetSin(this.sinDef); return; }
     const hint = scene.add.text(480, 84, 'Break what drifts at the ship before it reaches the hull  ·  H heads for home', { fontFamily: FONT_UI, fontSize: '13px', color: '#cfe4f4', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(211).setScrollFactor(0);
     scene.tweens.add({ targets: hint, alpha: 0, delay: 7000, duration: 900, onComplete: () => hint.destroy() });
     this.homeKey = scene.input.keyboard?.addKey('H') ?? null;
-    this.homeButton = woodButton(scene, 72, 80, 128, 26, '⚓ Head home (H)', () => {
+    this.homeButton = woodButton(scene, 72, 92, 128, 26, '⚓ Head home (H)', () => {
       if (this.over) return;
       // The mouse is also the weapon: a stray click up here must not end the voyage.
       if (scene.time.now < this.homeArmedUntil) { this.finish(false); return; }
@@ -372,50 +416,30 @@ export class SeaVoyageKit {
 
   // ── The ship ─────────────────────────────────────────────────────────
 
-  /** Half the hull's beam at screen height `y` (0 off either end): a pointed bow, straight sides, a slightly drawn-in stern. */
-  private hullHalf(y: number): number {
-    const v = (y - this.bowY) / this.shipLen;
-    if (v < 0 || v > 1) return 0;
-    if (v < BOW_FRAC) { const k = 1 - v / BOW_FRAC; return this.shipHw * (1 - k * k); }
-    const k = (v - BOW_FRAC) / (1 - BOW_FRAC);
-    return this.shipHw * (1 - 0.14 * k * k);
-  }
+  private hullHalf(y: number): number { return this.deck.half(y); }
 
-  /** How far a point is from the hull (0 on or inside it). Rough, and good enough for rocks. */
-  private hullDist(x: number, y: number): number {
-    const cy = Phaser.Math.Clamp(y, this.bowY, this.sternY);
-    const dx = Math.max(0, Math.abs(x - SHIP_X) - this.hullHalf(cy));
-    return Math.hypot(dx, y - cy);
-  }
+  /** How far a point is from the hull (0 on or inside it). */
+  private hullDist(x: number, y: number): number { return this.deck.dist(x, y); }
 
   /** A solid thing of radius `r` has run onto the hull. */
-  private hullTouch(x: number, y: number, r: number): boolean {
-    // Looked up a little ahead of the centre, so a rock dead ahead meets the stem rather than sliding up the deck.
-    const cy = Phaser.Math.Clamp(y + r * 0.6, this.bowY, this.sternY);
-    return y + r > this.bowY && y - r < this.sternY && Math.abs(x - SHIP_X) < this.hullHalf(cy) + r * 0.85;
-  }
+  private hullTouch(x: number, y: number, r: number): boolean { return this.deck.dist(x, y) < r * 0.85; }
 
-  private onHull(x: number, y: number): boolean {
-    return y > this.bowY && y < this.sternY && Math.abs(x - SHIP_X) < this.hullHalf(y);
-  }
+  private onHull(x: number, y: number): boolean { return this.deck.on(x, y); }
 
   /** A random spot the crew can actually stand on. */
-  private deckSpot(): Pt {
-    const y = this.bowY + this.shipLen * (0.2 + this.rng() * 0.72);
-    return { x: SHIP_X + (this.rng() - 0.5) * 2 * Math.max(10, this.hullHalf(y) - RAIL), y };
-  }
+  private deckSpot(): Pt { return this.deck.spot(this.rng); }
 
   /** The rail is the edge of the world: walking, dashing or being thrown, the crew stays aboard. */
   private keepOnDeck(): void {
-    const p = this.api.player;
-    const y = Phaser.Math.Clamp(p.y, this.bowY + 46, this.sternY - RAIL);
-    const half = Math.max(8, this.hullHalf(y) - RAIL);
-    const x = Phaser.Math.Clamp(p.x, SHIP_X - half, SHIP_X + half);
-    if (x !== p.x || y !== p.y) { p.x = x; p.y = y; }
+    const p = this.api.player, at = this.deck.stand(p.x, p.y, RAIL);
+    if (at.x !== p.x || at.y !== p.y) { p.x = at.x; p.y = at.y; }
   }
 
   /** Slowed while wading through venom on the deck. Folded into the player's speed by IslesFightKit. */
-  getPlayerSpeedMult(): number { return this.live && this.slickDrag > 0 ? 0.55 : 1; }
+  getPlayerSpeedMult(): number { 
+    if (!this.live) return 1;
+    return (this.slickDrag > 0 ? 0.55 : 1) * (this.scene.time.now < this.slowed.until ? this.slowed.mult : 1);
+  }
 
   /** Things an attack can break (and the bow gun will shoot at). */
   private breakable(h: Hazard): boolean {
@@ -468,7 +492,7 @@ export class SeaVoyageKit {
     const p = this.api.player;
     // The sea takes the boat, never the sailor: the last point of health stays, and the kit ends the voyage itself.
     p.minHpFloor = Math.max(p.minHpFloor, 1);
-    if (!this.tuned) { this.tuned = true; Music.play('gauntlet'); }
+    if (!this.tuned) { this.tuned = true; Music.play(this.sin ? 'boss' : 'gauntlet'); }
     if (this.over) { this.keepOnDeck(); this.syncTargets(); this.draw(time / 1000); return; }
 
     // Shoves bleed off fast; the crew can lean against a gust but not ignore it.
@@ -476,6 +500,7 @@ export class SeaVoyageKit {
     if (Math.abs(this.bvx) > 6) p.x += this.bvx * SHOVE * dt;
     this.keepOnDeck();
     this.bx = p.x; this.by = p.y;
+    if (this.sin) { this.updateSin(dt, time); return; }
     this.sailT += dt;
     this.slickDrag = Math.max(0, this.slickDrag - dt);
     this.crewInvuln -= dt;
@@ -534,22 +559,19 @@ export class SeaVoyageKit {
     }
 
     // The boat's own guns: the Bow Cannon picks its own marks, and the Uber-upgrade does its work.
-    this.fireCd -= dt; this.turretCd -= dt;
-    const cannon = this.up('cannon');
-    if (cannon > 0 && this.fireCd <= 0) {
+    this.turretCd -= dt;
+    this.workGuns(dt, (from) => {
       let best: Pt | null = null, bd = 430;
       for (const h of this.hazards) {
-        if (h.dead || !this.breakable(h) || h.y < 0 || h.y > this.ky + 80) continue;
-        const at = h.kind === 'die' ? this.dieAt(h) : h, d = Math.hypot(at.x - this.kx, at.y - this.ky);
+        if (h.dead || !this.breakable(h) || h.y < 0 || h.y > from.y + 90) continue;
+        const at = h.kind === 'die' ? this.dieAt(h) : h, d = Math.hypot(at.x - from.x, at.y - from.y);
         if (d < bd) { bd = d; best = at; }
       }
-      if (!best && this.beast?.phase === 'fight') best = this.beast;
-      if (best) {
-        const a = Math.atan2(best.y - (this.bowY + 26), best.x - this.kx);
-        this.shots.push({ x: this.kx, y: this.bowY + 26, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, dmg: 1 + cannon * 0.5, life: 1.2 });
-        this.fireCd = 2.4 - cannon * 0.45;
-        Sfx.play('fireball');
-      } else this.fireCd = 0.3;
+      return best ?? (this.beast?.phase === 'fight' ? this.beast : null);
+    });
+    if (this.stats.nets && !this.over) {
+      this.netT -= dt * this.stats.nets;
+      if (this.netT <= 0) { this.netT = NET_SECS; const f = netCatch(null), n = this.deck.fits('net')[0]; this.float(n.x, n.y, `🎣 ${f.name}`, '#bfe8ff'); Sfx.play('splash'); }
     }
     this.bowWaveT += dt;
     this.helmT += dt;
@@ -684,10 +706,10 @@ export class SeaVoyageKit {
     }
 
     // Loot: lean out from the rail as it passes.
-    const reach = 78 + this.up('net') * 34;
+    const nets = Math.min(2, this.stats.nets), reach = 78 + nets * 34;
     for (const l of this.loot) {
       const d = Math.hypot(l.x - this.bx, l.y - this.by);
-      if (d < reach * 2 && this.up('net') > 0) { l.x += (this.bx - l.x) * dt * 2; l.y += (this.by - l.y) * dt * 2; }
+      if (d < reach * 2 && nets > 0) { l.x += (this.bx - l.x) * dt * 2; l.y += (this.by - l.y) * dt * 2; }
       if (d < reach) {
         l.taken = true;
         const deep = 1 + this.band() * 0.6;
@@ -1383,14 +1405,13 @@ export class SeaVoyageKit {
     if (this.over) return;
     this.over = true;
     const s = Save.S();
-    const lost = boats().find((x) => x.id === s.boat.owned);
-    s.boat.owned = null;
+    const lost = wreck(s.boat, this.rng);
     s.stats.sunk += 1;
     if (!this.crossing) s.wastesBest = Math.max(s.wastesBest, Math.round(this.dist));
     Save.persist();
     Sfx.play('defeat');
     this.scene.cameras.main.shake(600, 0.012);
-    this.endCard('SUNK', [`${lost?.name ?? 'Your boat'} went down at ${Math.round(this.dist)} m.`, `The hold (${this.haul} 🪙) sank with it.`, 'A fisherman dragged you back to port.'], '#ff8a7a');
+    this.endCard('SUNK', [`She went down at ${Math.round(this.dist)} m, and took the hold (${this.haul} 🪙) with her.`, `${lost} blocks are gone. The rest was towed back to port.`, 'The shipwright can patch her up.'], '#ff8a7a');
   }
 
   /** Swept off the deck: the hold goes over the side with you, but the boat is towed home. */
@@ -1402,13 +1423,14 @@ export class SeaVoyageKit {
     Save.persist();
     Sfx.play('defeat');
     this.scene.cameras.main.shake(400, 0.01);
-    this.endCard('OVERBOARD', [`Swept off the deck at ${Math.round(this.dist)} m.`, `The hold (${this.haul} 🪙) went over the side with you.`, `${this.boat.name} was towed back to port.`], '#ff8a7a');
+    this.endCard('OVERBOARD', [`Swept off the deck at ${Math.round(this.dist)} m.`, `The hold (${this.haul} 🪙) went over the side with you.`, 'Your ship was towed back to port.'], '#ff8a7a');
   }
 
   private finish(_arrived: boolean): void {
     if (this.over) return;
     this.over = true;
     const s = Save.S();
+    this.haul = earned(this.haul, true); this.orbs = earned(this.orbs, true);
     Save.addCoins(this.haul);
     Save.addOrbs(this.orbs);
     if (!this.crossing) s.wastesBest = Math.max(s.wastesBest, Math.round(this.dist));
@@ -1423,6 +1445,7 @@ export class SeaVoyageKit {
     this.over = true;
     const isle = this.crossing;
     const s = Save.S();
+    this.haul = earned(this.haul, true); this.orbs = earned(this.orbs, true);
     Save.addCoins(this.haul);
     Save.addOrbs(this.orbs);
     const port = getArea(isle.port);
@@ -1452,7 +1475,7 @@ export class SeaVoyageKit {
     ], '#9dd8ff');
   }
 
-  private endCard(title: string, lines: string[], color: string): void {
+  private endCard(title: string, lines: string[], color: string, again = false): void {
     const W = this.scene.scale.width, scene = this.scene;
     scene.add.rectangle(W / 2, 320, 520, 240, 0x08121c, 0.92).setDepth(400).setScrollFactor(0).setStrokeStyle(2, 0x6ac8ff);
     scene.add.text(W / 2, 240, title, { fontFamily: FONT_DISPLAY, fontSize: '36px', color, stroke: '#000', strokeThickness: 6 }).setOrigin(0.5).setDepth(401).setScrollFactor(0);
@@ -1461,9 +1484,12 @@ export class SeaVoyageKit {
     this.homeButton = null;
     // Not "any key": the crew is still mashing their abilities when the card comes up.
     scene.time.delayedCall(700, () => {
-      const ashore = () => scene.scene.start('IsleWorldScene', { area: this.from, pos: this.fromPos });
+      // A worm is fought out at a rune, and the ship is still lying there.
+      const out = !!this.sinDef && !!getTrip();
+      const ashore = () => (out ? scene.scene.start('OblivionScene', {}) : scene.scene.start('IsleWorldScene', { area: this.from, pos: this.fromPos }));
       scene.input.keyboard?.once('keydown-ENTER', ashore);
-      woodButton(scene, W / 2, 408, 200, 36, 'Go ashore (ENTER)', ashore, { depth: 402, accent: 0x6ac8ff });
+      if (again) woodButton(scene, W / 2 + 112, 408, 200, 36, 'Fight it again', () => fightSin(scene, this.sinDef!.id), { depth: 402, accent: 0xff8a7a });
+      woodButton(scene, W / 2 - (again ? 112 : 0), 408, 200, 36, out ? 'Sail on (ENTER)' : 'Go ashore (ENTER)', ashore, { depth: 402, accent: 0x6ac8ff });
     });
   }
 
@@ -1471,8 +1497,9 @@ export class SeaVoyageKit {
 
   private draw(t: number): void {
     const W = this.scene.scale.width, H = this.scene.scale.height;
-    const g = this.g;
+    let g = this.g;
     g.clear();
+    this.gTop.clear();
     const bi = this.band();
     const bands = this.bands();
     const B = bands[bi], N = bands[Math.min(bands.length - 1, bi + 1)];
@@ -1496,7 +1523,23 @@ export class SeaVoyageKit {
     if (this.last) this.drawLastWater(g, t, B);
     if (this.crossing && this.toLand() < COAST_M + 200) { if (this.last) this.drawLastCoast(g, t); else this.drawCoast(g, t); }
     if (this.last) this.drawMuster(g, t);
-    if (!this.over || this.hull > 0) this.drawShip(g, t);
+    const afloat = !this.over || this.hull > 0;
+    this.gShip.setVisible(afloat);
+    if (this.sin) this.sin.drawUnder(g, t);
+    if (afloat) this.drawWake(g, t);
+    // Everything from here on is on the deck or over it.
+    g = this.gTop;
+    if (this.sin) {
+      this.sin.drawDeck(g, t);
+      this.drawShots(g);
+      this.gAir.clear();
+      this.sin.drawAir(this.gAir, t);
+      this.drawFittings(this.gFit, t);
+      this.gRig(t);
+      this.drawSinHud();
+      return;
+    }
+    this.gRig(t);
     for (const l of this.loot) this.drawLoot(g, l, t);
     for (const h of this.hazards) this.drawHazard(g, h, t);
     // How much is left of anything the crew has started on.
@@ -1591,17 +1634,29 @@ export class SeaVoyageKit {
       g.lineStyle(6 * (1 - k) + 2, 0xd8f4ff, 0.7 * (1 - k));
       g.beginPath(); g.arc(this.kx, this.ky - 10, 40 + k * 290, -Math.PI / 2 - 0.55, -Math.PI / 2 + 0.55, false); g.strokePath();
     }
-    for (const s of this.shots) {
-      const c = s.foe ? BEASTS[this.beast?.kind ?? 'magmaw']?.shot ?? 0xff5a1a : this.elementColor;
-      g.fillStyle(c, 0.35); g.fillCircle(s.x, s.y, s.big ? 10 : 7);
-      g.fillStyle(0xffffff, 0.9); g.fillCircle(s.x, s.y, s.big ? 4 : 3);
-    }
+    this.drawShots(g);
     // Deep vignette
     if (bi >= 2) {
       for (let r = 0; r < 6; r++) { g.lineStyle(60, 0x000000, 0.08 + bi * 0.03); g.strokeCircle(SHIP_X, this.bowY + this.shipLen / 2, 420 + r * 60 - bi * 30); }
     }
     this.drawFittings(this.gFit, t);
     this.drawHud();
+  }
+
+  private drawShots(g: Phaser.GameObjects.Graphics): void {
+    for (const s of this.shots) {
+      const c = s.foe ? BEASTS[this.beast?.kind ?? 'magmaw']?.shot ?? 0xff5a1a : this.elementColor;
+      g.fillStyle(c, 0.35); g.fillCircle(s.x, s.y, s.big ? 10 : 7);
+      g.fillStyle(0xffffff, 0.9); g.fillCircle(s.x, s.y, s.big ? 4 : 3);
+    }
+  }
+
+  /** Masts and guns on their own layer, between the blocks and whatever is on them. */
+  private gRigLayer: Phaser.GameObjects.Graphics | null = null;
+  private gRig(t: number): void {
+    if (!this.gRigLayer?.scene) this.gRigLayer = this.scene.add.graphics().setDepth(-99.2);
+    this.gRigLayer.clear();
+    if (!this.over || this.hull > 0) this.drawRig(this.gRigLayer, t);
   }
 
   /**
@@ -1642,7 +1697,7 @@ export class SeaVoyageKit {
   }
 
   /** Scale of the boat's fittings: their art is drawn in the old little-boat units and blown up to the deck. */
-  private get fitS(): number { return this.shipLen / (this.boat.len + 6); }
+  private get fitS(): number { return Math.min(this.shipLen / (this.boat.len + 6), FIT_MAX); }
 
   /** A point in the fittings' boat-local units, on screen. */
   private fit(m: Pt): Pt {
@@ -1650,98 +1705,149 @@ export class SeaVoyageKit {
     return { x: SHIP_X + m.x * S, y: this.bowY + (this.boat.len / 2 + 6 + m.y) * S };
   }
 
-  /** The ship from above — hull, planking, masts with their sails furled out of the way, hatch and wheel: a floor to fight on. */
-  private drawShip(g: Phaser.GameObjects.Graphics, t: number): void {
-    const b = this.boat, L = this.shipLen, top = this.bowY, hw = this.shipHw, stern = this.sternY;
-    const shade = (amt: number) => (amt < 0 ? Phaser.Display.Color.ValueToColor(b.color).darken(-amt).color : Phaser.Display.Color.ValueToColor(b.color).lighten(amt).color);
-    const dark = shade(-38), deck = shade(8), pale = shade(26);
-    const outline = (grow: number, ox = 0, oy = 0): Phaser.Geom.Point[] => {
-      const pts: Phaser.Geom.Point[] = [], n = 24;
-      for (let i = 0; i <= n; i++) { const y = top + L * (i / n); pts.push(new Phaser.Geom.Point(SHIP_X + Math.max(0, this.hullHalf(y) + grow) + ox, y + oy)); }
-      for (let i = n; i >= 0; i--) { const y = top + L * (i / n); pts.push(new Phaser.Geom.Point(SHIP_X - Math.max(0, this.hullHalf(y) + grow) + ox, y + oy)); }
-      return pts;
-    };
-    // Her shadow on the water, and the wake she leaves.
-    g.fillStyle(0x000000, 0.24); g.fillPoints(outline(8, 7, 10), true, true);
+  /** What the water does round the hull. The blocks themselves are on `gShip`, which never changes. */
+  private drawWake(g: Phaser.GameObjects.Graphics, t: number): void {
+    const L = this.shipLen, top = this.bowY, hw = this.shipHw, stern = this.sternY, run = this.sin ? 0.35 : 1;
     for (const side of [-1, 1]) {
       for (let i = 0; i < 9; i++) {
         const k = ((this.seaY * 0.012 + i / 9) % 1), y = stern - 6 + k * 150, x = SHIP_X + side * (hw * 0.8 + k * 70);
-        g.fillStyle(0xffffff, 0.3 * (1 - k)); g.fillEllipse(x + Math.sin(t * 2 + i) * 3, y, 26 - k * 8, 7);
+        g.fillStyle(0xffffff, 0.3 * (1 - k) * run); g.fillEllipse(x + Math.sin(t * 2 + i) * 3, y, 26 - k * 8, 7);
       }
-      // The bow wave curling off the stem.
       for (let i = 0; i < 6; i++) {
         const k = ((this.seaY * 0.02 + i / 6) % 1), y = top + 6 + k * L * 0.34, x = SHIP_X + side * (this.hullHalf(y) + 6 + k * 16);
-        g.fillStyle(0xffffff, 0.42 * (1 - k)); g.fillEllipse(x, y, 16 - k * 6, 5);
+        g.fillStyle(0xffffff, 0.42 * (1 - k) * run); g.fillEllipse(x, y, 16 - k * 6, 5);
       }
     }
     for (let i = 0; i < 7; i++) {
       const k = ((this.seaY * 0.016 + i / 7) % 1);
-      g.fillStyle(0xffffff, 0.22 * (1 - k)); g.fillEllipse(SHIP_X + Math.sin(i * 2.3 + t) * hw * 0.5, stern + 8 + k * 130, 30, 8);
+      g.fillStyle(0xffffff, 0.22 * (1 - k) * run); g.fillEllipse(SHIP_X + Math.sin(i * 2.3 + t) * hw * 0.5, stern + 8 + k * 130, 30, 8);
     }
-    // Hull and deck.
-    g.fillStyle(dark, 1); g.fillPoints(outline(0), true, true);
-    g.fillStyle(deck, 1); g.fillPoints(outline(-9), true, true);
-    // Planks run fore and aft, each starting where the bow has opened wide enough for it.
-    for (let off = -hw + 14; off < hw - 6; off += 15) {
-      let y0 = top + 12;
-      while (y0 < stern && this.hullHalf(y0) - 11 < Math.abs(off)) y0 += 5;
-      if (y0 >= stern - 20) continue;
-      g.lineStyle(1.5, dark, 0.4); g.lineBetween(SHIP_X + off, y0, SHIP_X + off, stern - 10);
-      // Butt joints, staggered.
-      for (let y = y0 + 30 + ((off * 7 + 900) % 50); y < stern - 20; y += 86) { g.lineStyle(1.5, dark, 0.35); g.lineBetween(SHIP_X + off, y, SHIP_X + off + 15, y); }
+    // Water lapping at every open side.
+    for (const s of this.deck.slabs) {
+      const C = this.deck.cell, a = 0.2 + 0.1 * Math.sin(t * 2.4 + s.c + s.r);
+      g.fillStyle(0xffffff, a);
+      if (!s.w) g.fillEllipse(s.x - 5, s.y + C / 2, 7, C * 0.9);
+      if (!s.e) g.fillEllipse(s.x + C + 5, s.y + C / 2, 7, C * 0.9);
+      if (!s.s) g.fillEllipse(s.x + C / 2, s.y + C + 5, C * 0.9, 7);
     }
-    g.lineStyle(3, pale, 0.5); g.strokePoints(outline(-9), true, true);
-    g.lineStyle(4, 0x1a1008, 0.85); g.strokePoints(outline(0), true, true);
-    if (b.sails > 0) {
-      // Hatch amidships.
-      const hy = top + L * 0.66;
-      g.fillStyle(0x1a1008, 0.85); g.fillRoundedRect(SHIP_X - 24, hy - 17, 48, 34, 4);
-      g.lineStyle(1.5, pale, 0.5);
-      for (let i = -2; i <= 2; i++) g.lineBetween(SHIP_X + i * 8, hy - 15, SHIP_X + i * 8, hy + 15);
-      for (let i = -1; i <= 1; i++) g.lineBetween(SHIP_X - 22, hy + i * 9, SHIP_X + 22, hy + i * 9);
-      // Masts: the yard swung fore-and-aft and the sail furled along it, so the deck stays clear.
-      for (let m = 0; m < b.sails; m++) {
-        const my = top + L * (b.sails > 1 ? 0.34 + m * 0.2 : 0.42), span = (this.hullHalf(my) - 14) * 0.95;
-        g.fillStyle(0x000000, 0.18); g.fillRoundedRect(SHIP_X - span + 4, my + 2, span * 2, 12, 6);
-        g.fillStyle(0x4a3220, 1); g.fillRoundedRect(SHIP_X - span, my - 4, span * 2, 8, 4);
-        for (let x = -span + 10; x < span - 6; x += 15) { g.fillStyle(0xe8dcc0, 0.95); g.fillCircle(SHIP_X + x, my - 1 + Math.sin(t * 1.5 + x) * 0.6, 7); g.fillStyle(0xcbbd9c, 0.9); g.fillCircle(SHIP_X + x + 2, my + 1, 3); }
-        g.fillStyle(0x2a1a0e, 1); g.fillCircle(SHIP_X, my, 12);
-        g.fillStyle(0x6a4a2e, 1); g.fillCircle(SHIP_X, my, 8);
-        g.fillStyle(this.elementColor, 0.95); g.fillTriangle(SHIP_X + 4, my - 4, SHIP_X + 4, my + 4, SHIP_X + 22 + Math.sin(t * 5 + m) * 3, my + Math.sin(t * 4 + m) * 3);
-      }
-    } else {
-      // A raft: logs lashed with rope.
-      for (const v of [0.3, 0.55, 0.8]) {
-        const y = top + L * v, w = this.hullHalf(y) - 6;
-        g.lineStyle(5, 0x3a2a18, 0.7); g.lineBetween(SHIP_X - w, y, SHIP_X + w, y);
-        g.lineStyle(2, 0xcbb890, 0.8); g.lineBetween(SHIP_X - w, y - 2, SHIP_X + w, y - 2);
-      }
-    }
+  }
+
+  /** Masts, engines, winches and guns, the nets astern, the wheel, and the flash of a blow to the hull. */
+  private drawRig(g: Phaser.GameObjects.Graphics, t: number): void {
+    for (const n of this.sin ? [] : this.deck.fits('net')) drawTrail(g, { x: n.x, y: Math.max(n.y + 8, this.deck.y1 - 4) }, 70, 24, t, 1 - this.netT / NET_SECS);
+    const at = this.deck.fits('cannon');
+    this.deck.drawFits(g, t, { accent: this.elementColor, aim: (p) => this.guns[at.findIndex((q) => q.x === p.x && q.y === p.y)]?.ang ?? -Math.PI / 2 });
     if (Save.S().boat.uber !== 'uber-fortunehelm') {
-      // The wheel, aft.
-      const wy = stern - 34;
-      g.fillStyle(0x000000, 0.2); g.fillCircle(SHIP_X + 2, wy + 3, 15);
-      g.lineStyle(3, 0x5a3a1e, 1); g.strokeCircle(SHIP_X, wy, 12);
-      for (let i = 0; i < 6; i++) { const a = i * (Math.PI / 3) + Math.sin(t * 0.8) * 0.3; g.lineStyle(2, 0x7a5430, 1); g.lineBetween(SHIP_X, wy, SHIP_X + Math.cos(a) * 15, wy + Math.sin(a) * 15); }
-      g.fillStyle(0xc8a050, 1); g.fillCircle(SHIP_X, wy, 3.5);
+      const w = this.deck.stand(SHIP_X, this.sternY - this.deck.cell * 1.5);
+      g.fillStyle(0x000000, 0.2); g.fillCircle(w.x + 2, w.y + 3, 13);
+      g.lineStyle(3, 0x5a3a1e, 1); g.strokeCircle(w.x, w.y, 10);
+      for (let i = 0; i < 6; i++) { const a = i * (Math.PI / 3) + Math.sin(t * 0.8) * 0.3; g.lineStyle(2, 0x7a5430, 1); g.lineBetween(w.x, w.y, w.x + Math.cos(a) * 13, w.y + Math.sin(a) * 13); }
+      g.fillStyle(0xc8a050, 1); g.fillCircle(w.x, w.y, 3);
     }
-    // Stores lashed down on the quarters.
-    for (const side of [-1, 1]) {
-      const y = stern - 26, x = SHIP_X + side * (this.hullHalf(y) - 24);
-      g.fillStyle(0x000000, 0.2); g.fillCircle(x + 2, y + 3, 11);
-      g.fillStyle(0x6a4a2a, 1); g.fillCircle(x, y, 10); g.lineStyle(2, 0x2a2a2e, 0.9); g.strokeCircle(x, y, 10); g.lineStyle(1.5, 0x2a2a2e, 0.7); g.strokeCircle(x, y, 5);
+    if (this.invuln > 0) for (const s of this.deck.slabs) {
+      // Struck: the gunwale flares.
+      const C = this.deck.cell;
+      g.lineStyle(5, 0xff5a3a, 0.35 + 0.35 * Math.sin(t * 40));
+      if (!s.n) g.lineBetween(s.x, s.y, s.x + C, s.y);
+      if (!s.s) g.lineBetween(s.x, s.y + C, s.x + C, s.y + C);
+      if (!s.w) g.lineBetween(s.x, s.y, s.x, s.y + C);
+      if (!s.e) g.lineBetween(s.x + C, s.y, s.x + C, s.y + C);
     }
-    if (this.up('cannon') > 0) {
-      // The Bow Cannon, trained ahead.
-      const cy = top + 30, kick = Math.max(0, 1 - (2.4 - this.up('cannon') * 0.45 - this.fireCd) * 6) * 4;
-      g.fillStyle(0x3a2a1a, 1); g.fillRoundedRect(SHIP_X - 9, cy - 2, 18, 16, 3);
-      g.fillStyle(0x2a2a2e, 1); g.fillRoundedRect(SHIP_X - 5, cy - 20 + kick, 10, 24, 3);
-      g.fillStyle(0x55555c, 1); g.fillRect(SHIP_X - 5, cy - 20 + kick, 3, 24);
+  }
+
+  /** Every cannon picks its own mark, turns to it and fires when it is loaded. */
+  private workGuns(dt: number, mark: (from: Pt) => Pt | null): void {
+    this.deck.fits('cannon').forEach((p, i) => {
+      const gun = this.guns[i], to = mark(p);
+      gun.cd -= dt;
+      if (to) gun.ang = Phaser.Math.Angle.RotateTo(gun.ang, Math.atan2(to.y - p.y, to.x - p.x), dt * 5);
+      if (!to || gun.cd > 0) return;
+      this.shots.push({ x: p.x, y: p.y, vx: Math.cos(gun.ang) * 520, vy: Math.sin(gun.ang) * 520, dmg: 1.5, life: 1.3 });
+      gun.cd = CANNON_EVERY;
+      Sfx.play('fireball');
+    });
+  }
+
+  // ── The seven worms ──────────────────────────────────────────────────
+
+  private meetSin(def: Sin): void {
+    const kit = this, { scene } = this;
+    this.sin = startSin({
+      deck: this.deck,
+      get you() { return { x: kit.bx, y: kit.by }; },
+      get coins() { return Save.S().coins; },
+      target: (d) => makeStrikeTarget(scene, d, (f) => this.api.addEnemy(f), (f) => this.api.removeEnemy(f)),
+      hurt: (n) => {
+        const p = this.api.player;
+        if (this.crewInvuln > 0 || this.over || !p.active) return false;
+        this.crewInvuln = 0.5;
+        p.takeDamage(Math.round(n));
+        scene.cameras.main.shake(110, 0.004);
+        return true;
+      },
+      slow: (mult, secs) => { this.slowed = { mult, until: scene.time.now + secs * 1000 }; },
+      drag: (dx, dy) => { this.api.player.x += dx; this.api.player.y += dy; this.keepOnDeck(); },
+      shake: (ms, k) => { scene.cameras.main.shake(ms, k); },
+      banner: (text, color) => this.shout(text, color),
+      float: (x, y, text, color) => this.float(x, y, text, color),
+      earn: (n, x, y) => { Save.addCoins(n); this.float(x, y, `+${n} 🪙`, '#ffd27a'); },
+    }, def, Save.S().hard);
+    this.shout(`${def.worm} · ${def.title.toUpperCase()}`, '#ffffff');
+    this.meterText = scene.add.text(480, 45, '', { fontFamily: FONT_UI, fontSize: '12px', color: '#ffffff', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(212).setScrollFactor(0);
+    this.hudText.setText(def.worm).setPosition(480, 59).setOrigin(0.5).setFontFamily(FONT_DISPLAY).setFontSize(17);
+    scene.cameras.main.shake(900, 0.007);
+    Sfx.play('boss-intro');
+  }
+
+  private shout(text: string, color: string): void {
+    this.scene.tweens.killTweensOf(this.bandText);
+    this.bandText.setText(text).setColor(color).setAlpha(1);
+    this.scene.tweens.add({ targets: this.bandText, alpha: 0, delay: 1700, duration: 600 });
+  }
+
+  private updateSin(dt: number, time: number): void {
+    const f = this.sin!, p = this.api.player;
+    this.crewInvuln -= dt; this.slickDrag = Math.max(0, this.slickDrag - dt);
+    this.seaY += SEA_PX * 0.3 * dt;
+    f.update(dt);
+    this.workGuns(dt, (from) => f.aim(from));
+    for (const s of this.shots) { s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt; if (f.ball(s.x, s.y, s.dmg * HP_UNIT)) { s.life = 0; this.explode(s.x, s.y, 16); } }
+    this.shots = this.shots.filter((s) => s.life > 0);
+    if (f.won) this.sinSlain();
+    else if (p.hp <= 1 && !this.over) {
+      this.over = true;
+      const arena = this.scene as ArenaScene, lose = () => this.sinLost();
+      if (!offerRespite(arena, lose, () => { this.over = false; this.crewInvuln = 1.5; })) lose();
     }
-    if (this.invuln > 0) {
-      // Struck: the gunwale flares where the planks went.
-      g.lineStyle(6, 0xff5a3a, 0.35 + 0.35 * Math.sin(t * 40)); g.strokePoints(outline(2), true, true);
-    }
+    this.draw(time / 1000);
+  }
+
+  private sinSlain(): void {
+    const def = this.sinDef!, won = slay(def.id), el = won.element ? findElementDef(won.element) : null;
+    this.over = true;
+    spendPotionRound(this.scene as ArenaScene);
+    Sfx.play('victory');
+    this.scene.cameras.main.flash(500, 255, 240, 200);
+    this.endCard(`${def.worm} IS DEAD`, [el ? `${el.name} is yours.` : 'It has nothing left to teach you.', `+${won.coins} 🪙`], '#ffd27a');
+    if (el) Sfx.play('unlock');
+  }
+
+  private sinLost(): void {
+    this.over = true;
+    this.sin?.clear();
+    spendPotionRound(this.scene as ArenaScene);
+    Sfx.play('defeat');
+    this.scene.cameras.main.shake(400, 0.01);
+    this.endCard('OVERBOARD', [`${this.sinDef!.worm} knocked you into the sea.`, 'The rune is still awake. Your ship is unharmed.'], '#ff8a7a', true);
+  }
+
+  private drawSinHud(): void {
+    const g = this.gHud, f = this.sin!, bars = f.bars(), W = 420, x0 = 480 - W / 2, w = W / bars.length, m = f.meter();
+    g.clear();
+    g.fillStyle(0x000000, 0.55); g.fillRoundedRect(x0 - 10, 46, W + 20, m ? 62 : 44, 8);
+    bars.forEach((b, i) => { const x = x0 + i * w, bw = w - (bars.length > 1 ? 6 : 0); g.fillStyle(0x2a1a1a, 1); g.fillRoundedRect(x, 71, bw, 12, 3); g.fillStyle(b.color, 1); g.fillRect(x + 1, 72, (bw - 2) * b.k, 10); g.fillStyle(0xffffff, 0.3); g.fillRect(x + 1, 72, (bw - 2) * b.k, 3); });
+    if (m) { g.fillStyle(0x1a1a22, 1); g.fillRect(x0 + 60, 100, W - 120, 5); g.fillStyle(m.color, 1); g.fillRect(x0 + 60, 100, (W - 120) * Phaser.Math.Clamp(m.k, 0, 1), 5); }
+    this.meterText?.setText(m?.label ?? '').setY(92);
   }
 
   /** The boat's Uber-upgrade, on its own scaled layer (`gFit`): the same carvings as ever, at deck size. */
@@ -3491,12 +3597,13 @@ export class SeaVoyageKit {
   private drawHud(): void {
     const g = this.gHud;
     g.clear();
-    g.fillStyle(0x000000, 0.45); g.fillRoundedRect(8, 6, Math.max(300, 24 + this.maxHull * 18), 54, 8);
+    g.fillStyle(0x000000, 0.45); g.fillRoundedRect(8, 6, 216, 68, 8);
+    const pip = Math.min(18, 200 / this.maxHull);
     for (let i = 0; i < this.maxHull; i++) {
-      g.fillStyle(i < this.hull ? 0x8ad8a0 : 0x3a2a2a, 1); g.fillRoundedRect(16 + i * 18, 40, 14, 12, 3);
+      g.fillStyle(i < this.hull ? 0x8ad8a0 : 0x3a2a2a, 1); g.fillRoundedRect(16 + i * pip, 56, pip - Math.min(4, pip * 0.25), 12, 3);
     }
-    const leg = this.crossing ? `  → ${this.crossing.name} ${Math.max(0, Math.round(this.toLand()))} m` : `  ${Math.round(this.dist)} m`;
-    this.hudText.setText(`${this.boat.name}${leg}\nHold ${this.haul} 🪙  ${this.orbs ? this.orbs + ' 🔮' : ''}`);
+    const leg = this.crossing ? `  land ${Math.max(0, Math.round(this.toLand()))} m` : `  ${Math.round(this.dist)} m`;
+    this.hudText.setText(`Hull ${this.hull}/${this.maxHull}${leg}\nHold ${this.haul} 🪙  ${this.orbs ? this.orbs + ' 🔮' : ''}`);
     if (Save.S().boat.uber === 'uber-fortunehelm') {
       // The Fortune Helm's dial: a gold arc filling toward the next spin, the last boon's colour in the
       // hub, and a gold pip while a ward is held.

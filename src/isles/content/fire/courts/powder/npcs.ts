@@ -21,9 +21,9 @@ export const POWDER_NPCS: NpcDef[] = [
     talks: [
       { when: KING, lines: ['The King\'s gone? Then the ledgers are mine to close.', 'Forty years of counting kegs for a fire that never needed them. Buy something. I\'m celebrating.'] },
       { when: PRINCE, lines: ['Fuse is down and the magazine\'s under my key now.', 'I\'ve started selling the good stock. The Prince always kept the good stock for "occasions".'] },
-      { when: { questDone: 'powder-wet-powder' }, lines: ['Damp corner\'s doing nicely. Terrible weather, this year. Terrible.', 'What\'ll it be? Charms are dry, at least.'] },
+      { when: { questDone: 'powder-wet-powder' }, lines: ['Damp corner\'s doing nicely. Terrible weather, this year. Terrible.', 'What\'ll it be? The potions are meant to be wet, at least.'] },
       { when: { quest: 'powder-wet-powder' }, lines: ['You\'re dripping on my floor. I\'m not looking at it. I\'m looking at my ledger.'] },
-      { lines: ['Quartermastery. Everything signed for, everything counted, everything for sale if the price is right.', 'Charms from the armoury, fish bought by the pound. Speak up, the noon gun\'s due.'] },
+      { lines: ['Quartermastery. Everything signed for, everything counted, everything for sale if the price is right.', 'Potions by the bottle, crates by the crate. Speak up, the noon gun\'s due.'] },
     ],
     barks: [
       { when: KING, lines: ['Ledger closed. Ha!', 'No more tithe columns. Lovely.'] },
@@ -114,7 +114,7 @@ export const POWDER_NPCS: NpcDef[] = [
       { when: KING, lines: ['King\'s gone and the moat\'s still full of pike. Some things just keep biting.', 'They\'re going to drain the moat for a garden, they say. Over my rod.'] },
       { when: PRINCE, lines: ['No more noon gun. The pike don\'t know what to do — they\'re biting all day now.'] },
       { when: { quest: 'powder-hardtack' }, lines: ['For Sister Tamp? Minnows school by the bridge pilings. Pike lie deep under the keep wall.', 'Pike fight like a gun crew. Give them line, then haul.'] },
-      { lines: ['Moat fishing. Flint pike, fuse minnows, and the odd boot. All edible if you\'re brave.', 'The pike bite after the noon gun. Shock wakes them up. Wakes me up too.'] },
+      { lines: ['Moat fishing. Pike, minnows, and the odd boot. All edible if you\'re brave.', 'The pike bite after the noon gun. Shock wakes them up. Wakes me up too.'] },
     ],
     barks: [
       { when: PRINCE, lines: ['Biting all day now.', 'Quiet water. Good water.'] },

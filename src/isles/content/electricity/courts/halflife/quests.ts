@@ -1,5 +1,4 @@
 import type { QuestDef } from '../../../../IslesTypes';
-import { FISH_GAR, FISH_KOI } from './items';
 import { Q_CLOCKS, Q_DOME, Q_GAR, Q_LEAD, Q_TICKET } from './npcs';
 
 /**
@@ -78,34 +77,34 @@ export const HALFLIFE_QUESTS: QuestDef[] = [
     reward: { orbs: 8, coins: 120 },
   },
 
-  // ── 2. Gar Broth — fish + deliver + duel ─────────────────────────────
+  // ── 2. Minnow Broth — fish + deliver + duel ─────────────────────────────
   {
     id: Q_GAR,
     area: 'halflife',
-    name: 'Gar Broth',
+    name: 'Minnow Broth',
     giver: 'halflife-tobern',
     offer: [
-      'The Hodd boy\'s in the Glow Ward, green to the eyebrows. Fenn\'s packing him with gar to draw it out.',
+      'The Hodd boy\'s in the Glow Ward, green to the eyebrows. Fenn\'s packing him with minnows to draw it out.',
       'She\'s run out. The pond\'s the Prince\'s coolant, see — fishing it\'s not allowed, strictly.',
-      'Strictly. You\'re a stranger. Strangers don\'t know what\'s strict. Two glow gar for the Ward?',
+      'Strictly. You\'re a stranger. Strangers don\'t know what\'s strict. Five minnows for the Ward?',
     ],
     accept: [
-      'Insulated rod, mind, or the water bites back. Cast where it\'s bluest. Gar come up for the warm.',
+      'Mind your hands, the water bites back. Cast where it\'s bluest. Minnows come up for the warm.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_GAR, count: 2 },
-        hint: 'Catch 2 glow gar in the cooling pond (insulated rod)',
+        objective: { kind: 'fish', fish: 'fish-minnow', count: 5 },
+        hint: 'Catch 5 Minnows in the Cooling Pond',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'halflife-fenn', item: FISH_GAR, count: 2,
+          kind: 'deliver', npc: 'halflife-fenn', item: 'fish-minnow', count: 5,
           lines: [
-            'Gar! Two, and lively. On the boy\'s chest, quick, while they\'re glowing — look, look, it\'s going into them.',
-            'He\'s going grey. GREY. Oh — and here\'s the Coolant-Keeper at my door. He\'ll have seen the wet sack.',
+            'Minnows! Five, and lively. On the boy\'s chest, quick — look, look, they\'re going green. It\'s going into them.',
+            'And the rest in the broth. He\'s going grey. GREY. Oh — and here\'s the Coolant-Keeper at my door. He\'ll have seen the wet sack.',
           ],
         },
-        hint: 'Bring the 2 gar to Nurse Ottilie Fenn at the Glow Ward',
+        hint: 'Bring the 5 Minnows to Nurse Ottilie Fenn at the Glow Ward',
       },
       {
         objective: {
@@ -126,7 +125,7 @@ export const HALFLIFE_QUESTS: QuestDef[] = [
               'Spent fuel belongs to His Highness. On a sick child\'s chest is not a place His Highness keeps fuel.',
               'Give me the sack. It\'s cold work, keeping things cold. I\'m very good at it.',
             ],
-            beaten: ['…They\'re only gar. The core doesn\'t miss them. Don\'t tell Moss I said that.'],
+            beaten: ['…They\'re only minnows. The core doesn\'t miss them. Don\'t tell Moss I said that.'],
             coins: 105,
           },
         },
@@ -135,9 +134,9 @@ export const HALFLIFE_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Fenn says the boy\'s grey all over and asking for bread. Grey and hungry! That\'s a well child, that is.',
-      'Here — a koi I had in the bucket. Keep it. Don\'t eat it near anyone you love. It hums.',
+      'Here — a crate I hooked off the bottom of the pond. Never dared open it. It hums. It\'s yours.',
     ],
-    reward: { orbs: 8, coins: 100, item: FISH_KOI, itemCount: 1 },
+    reward: { orbs: 8, coins: 100, crate: 'treasure-common' },
   },
 
   // ── 3. Wind Them Back — collect + duel ───────────────────────────────

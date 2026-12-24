@@ -3,7 +3,6 @@ import { TRIBUNAL_AREA } from './area';
 import { TRIBUNAL_ENCOUNTERS, TRIBUNAL_GIMMICKS } from './encounters';
 import { TRIBUNAL_FLOOR } from './floor';
 import { FALLEN } from './fallen';
-import { ART_VERDICT, TRIBUNAL_FISH, TRIBUNAL_FISHERIES, TRIBUNAL_ITEMS, TRIBUNAL_SCRIPTS, TRIBUNAL_SHOPS } from './items';
 import { TRIBUNAL_COLOR } from './palette';
 import { VERDICT_BOSS } from './prince';
 import { TRIBUNAL_QUESTS } from './quests';
@@ -22,7 +21,7 @@ export const TRIBUNAL_COURT: CourtBundle = {
     isle: 'light',
     element: 'justice',
     name: 'The Tribunal Court',
-    prince: { id: 'verdict', name: 'Prince Verdict', title: 'Radiance of the Tribunal', artifact: ART_VERDICT },
+    prince: { id: 'verdict', name: 'Prince Verdict', title: 'Radiance of the Tribunal' },
     tier: 4,
     area: 'tribunal',
     floor: TRIBUNAL_FLOOR,
@@ -33,10 +32,5 @@ export const TRIBUNAL_COURT: CourtBundle = {
   area: TRIBUNAL_AREA,
   gimmicks: TRIBUNAL_GIMMICKS,
   boss: VERDICT_BOSS,
-  items: TRIBUNAL_ITEMS,
-  scripts: TRIBUNAL_SCRIPTS,
-  shops: TRIBUNAL_SHOPS,
-  fish: TRIBUNAL_FISH,
-  fisheries: TRIBUNAL_FISHERIES,
   fallen: FALLEN,
 };

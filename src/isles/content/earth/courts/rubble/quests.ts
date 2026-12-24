@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { FEET, GRATE, NAME_STONES } from './area';
-import { FISH_AXOLOTL, FISH_STURGEON } from './items';
 
 /**
  * The Rubble Court's five side quests.
@@ -96,20 +95,20 @@ export const RUBBLE_QUESTS: QuestDef[] = [
         objective: {
           kind: 'talk', npc: 'rubble-dredge',
           lines: [
-            'Axolotls. On the ledges, halfway down, where the old shaft broke. You\'ll want a delver\'s rod for that.',
+            'Axolotls. On the ledges, halfway down, where the old shaft broke. They\'re rare. One bite in forty, maybe.',
             'Pale, slow and slippery. Cast long and let the line settle on the ledge. Don\'t yank — they let go.',
-            'And if you hook a sturgeon, keep it. They\'ve eaten half the city. Something of the Book might be in one.',
+            'You\'ll pull up plenty else first. Keep the pike. They\'ve eaten half the city. Bring patience, or an Angler Potion.',
           ],
         },
         hint: 'Ask Old Dredge by the well how to reach the axolotl ledges',
       },
       {
-        objective: { kind: 'fish', fish: FISH_AXOLOTL, count: 1 },
-        hint: 'Catch a tomb axolotl in the collapsed well (delver rod)',
+        objective: { kind: 'fish', fish: 'fish-tomb-axolotl', count: 1 },
+        hint: 'Catch 1 Tomb Axolotl in the Well of the Capital (rare: an Angler Potion helps)',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'rubble-ysolde', item: FISH_AXOLOTL, count: 1,
+          kind: 'deliver', npc: 'rubble-ysolde', item: 'fish-tomb-axolotl', count: 1,
           lines: [
             'Oh, look at you. Smiling. All right. I\'ll sing the beginning, and you tell me what comes next.',
             '(she sings, very low, for a long while; then she stops, and starts again, and her voice changes) …There.',
@@ -117,7 +116,7 @@ export const RUBBLE_QUESTS: QuestDef[] = [
             'Oh, no. The pulp-cart. He heard me singing. He always hears.',
           ],
         },
-        hint: 'Bring the axolotl to Cantor Ysolde',
+        hint: 'Bring the Tomb Axolotl to Cantor Ysolde',
       },
       {
         objective: {
@@ -148,8 +147,9 @@ export const RUBBLE_QUESTS: QuestDef[] = [
     complete: [
       'I have all of it now. All eleven verses of the Colossus and the whole Street of Lamps.',
       'The axolotl is back on its ledge. Take this — it is what the Book\'s readers paid me, long ago, to sing.',
+      'And Dredge hauled a crate up from the bottom while you were fishing. He says it is yours.',
     ],
-    reward: { orbs: 9, coins: 80, item: FISH_STURGEON, itemCount: 1 },
+    reward: { orbs: 9, coins: 80, crate: 'treasure-rare' },
   },
 
   // ── 3. Kit in the Cellar — visit + collect + duel ────────────────────
@@ -206,9 +206,10 @@ export const RUBBLE_QUESTS: QuestDef[] = [
     ],
     complete: [
       'He\'s out! Grey with dust from his hair to his boots, and he came up still singing, the little horror.',
-      'This was his grandfather\'s. A picker\'s purse. It\'s yours. He says thank you too, when he stops singing.',
+      'This was his grandfather\'s. A picker\'s purse. It\'s yours. So is the crate he was sitting on.',
+      'He says thank you too, when he stops singing.',
     ],
-    reward: { orbs: 8, coins: 100 },
+    reward: { orbs: 8, coins: 100, crate: 'treasure-common' },
   },
 
   // ── 4. Tam's Lamp — talk + visit + duel ──────────────────────────────

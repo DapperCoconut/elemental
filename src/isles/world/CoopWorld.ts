@@ -32,7 +32,7 @@ export interface CoopWorldHooks {
 
 interface Other { walker: TownWalker; plate: Phaser.GameObjects.Text; x: number; y: number; face: number; element: string }
 
-const OVERLAYS = ['IslesInventoryScene', 'IslesGeneScene', 'IslesMapScene', 'CrestScene'];
+const OVERLAYS = ['QuestLogScene', 'CrateScene', 'IslesGeneScene', 'IslesMapScene', 'CrestScene'];
 
 export class CoopWorld {
   private others = new Map<number, Other>();

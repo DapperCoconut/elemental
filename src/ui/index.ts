@@ -6,7 +6,6 @@ export * from './Theme';
 export * from './Shapes';
 export * from './Icons';
 export * from './Cards';
-export * from './ChestArt';
 export * from './Backdrop';
 export * from './Panel';
 export * from './Button';

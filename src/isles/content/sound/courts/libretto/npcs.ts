@@ -34,7 +34,7 @@ export const LIBRETTO_NPCS: NpcDef[] = [
         when: MAESTRO,
         lines: [
           'I sold a whole ream this morning to a woman who said she was going to write a song. A WHOLE REAM.',
-          'No ration slip. No proof. She just wanted it. Charms are on the board, same as ever. Everything else is free.',
+          'No ration slip. No proof. She just wanted it. Potions are on the shelf, same as ever. Everything else is free.',
         ],
       },
       {
@@ -55,7 +55,7 @@ export const LIBRETTO_NPCS: NpcDef[] = [
         lines: [
           '(whispering) Quires and quills. Ink by the ration slip, paper by the ration slip, sealing wax by the stick.',
           'You can buy as much as you like. You can only write what the Office passes. That\'s the trouble.',
-          'Charms are on the board — you can wear three. Stationer\'s things, but the copyists swear by them.',
+          'Potions on the shelf behind me, next to the ink. Do read the label. And crates, sealed, contents unlisted.',
           'Mind you whisper. It\'s not an Hour, and the wardens from the Hush come down this terrace on Thursdays.',
         ],
       },
@@ -187,7 +187,7 @@ export const LIBRETTO_NPCS: NpcDef[] = [
       {
         when: { quest: Q_INK },
         lines: [
-          '(she signs a fish, a long one with a pointed snout, then a pen: The nib pike. Their ink is free.)',
+          '(she signs a fish, a long one with a pointed snout, then a pen: The Pike in the Inkwell. Their ink is free.)',
           '(signs: Two of them. Take them to Gall at the Inkwell. She knows how to make ink of them. Quietly.)',
         ],
       },
@@ -237,8 +237,8 @@ export const LIBRETTO_NPCS: NpcDef[] = [
       {
         lines: [
           'Ink-maker. Oak-gall and iron and gum for the Score\'s black. The Office rations every drop I make. Every drop.',
-          'There is one ink they don\'t ration, because they don\'t know about it: the sac of a nib pike. Lovely and dark.',
-          'The Inkwell\'s full of them. You\'d need a decent rod. Don\'t tell the Office I told you.',
+          'There is one ink they don\'t ration, because they don\'t know about it: what comes out of an Inkwell pike. Lovely and dark.',
+          'The water\'s full of them. You\'d need a decent rod. Don\'t tell the Office I told you.',
         ],
       },
     ],

@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { ENC_HIVE, ENC_VIGIL } from './encounters';
-import { FISH_TROUT, FISH_WICKFIN, HONEYCOMB, RECIPE_TROUT, ROYAL_JELLY } from './items';
 
 /**
  * Candlewick's five side stories. Each is a small life under the Inch-Tax: a boy whose family
@@ -57,7 +56,7 @@ export const CANDLEWICK_QUESTS: QuestDef[] = [
           kind: 'talk', npc: NPC.cerelle, lines: [
             'Wick-ends? Off my own lane? You have some nerve. Give them here.',
             'Tallowby boy\'s house, is it. Hm. Hold still while I braid. Three strands, a twist for luck.',
-            'No charge. If anyone asks, you bought a very expensive charm.',
+            'No charge. If anyone asks, you bought a very expensive potion.',
           ],
         },
         hint: 'Bring the wick-ends to Mother Cerelle at the chandlery',
@@ -169,14 +168,14 @@ export const CANDLEWICK_QUESTS: QuestDef[] = [
       },
       {
         objective: {
-          kind: 'deliver', npc: NPC.hob, item: HONEYCOMB, count: 2, lines: [
+          kind: 'deliver', npc: NPC.hob, item: 'potion-heal', count: 1, lines: [
             'You found them? In glass boxes? Oh, my girls.',
-            'They\'ll need fresh comb to move into. Real comb, not palace wax. Give it here.',
-            'There. Smell that? They\'re ready. Now somebody has to break the glass.',
+            'Months without a flower. They\'ll be weak as water. Give it here. A drop in every feeding dish.',
+            'There. The towers are ready for them. Now somebody has to break the glass.',
             'The palace keeps a Glasswarden on that rack. Pane, she\'s called. She won\'t open it for asking.',
           ],
         },
-        hint: 'Bring Hob 2 Honeycomb Slabs for the queens to come home to',
+        hint: 'Bring Hob a Heal Potion for the weakened queens (Mother Cerelle sells them; an angler brews one from 3 Perch)',
       },
       {
         objective: {
@@ -199,29 +198,30 @@ export const CANDLEWICK_QUESTS: QuestDef[] = [
     ],
     complete: [
       'You broke the glass! The first one came over the wall an hour ago. Then four more. Then a cloud.',
-      'Here — royal jelly, from the queens themselves. Bettony at the Honeyed Wick will know what to do with it.',
+      'Here — a big one, stirred up with royal jelly from the queens themselves. It\'ll mend nearly anything.',
     ],
-    reward: { orbs: 4, item: ROYAL_JELLY, itemCount: 2 },
+    reward: { orbs: 4, potions: ['heal:g'] },
   },
 
   {
     id: Q_POND, area: 'candlewick', name: 'What the Pond Keeps', giver: NPC.marisol,
     offer: [
       'Every candle that gutters in Candlewick gets thrown in this pond. Hundreds a year.',
-      'The wickfin grow up eating the ends. Their fins are wicks, near enough — and the brand never took on them.',
-      'A candle made with a wickfin wick doesn\'t carry his mark. Doesn\'t answer to his tax.',
+      'The sprats in here grow up eating the ends. Their fins are wicks, near enough — and the brand never took on them.',
+      'A candle made with a sprat-fin wick doesn\'t carry his mark. Doesn\'t answer to his tax.',
       'I\'m making a few. Quietly. Want to help me catch the makings?',
     ],
     accept: [
-      'Three wickfin for the wicks, and a fat tallow trout for the wax. You\'ll need an iron rod; the pond eats wood.',
+      'Three Cinder Sprats: one for the wick, two for a potion. And a fat carp for the tallow.',
+      'A drop of Burning Potion in the melt boils the brand-grey right out. Sal Gudgeon in Emberport brews it.',
       'And keep an eye out for the Brander. He walks the bank sniffing for any wax that hasn\'t felt his iron.',
     ],
     stages: [
-      { objective: { kind: 'fish', fish: FISH_WICKFIN, count: 3 }, hint: 'Catch 3 Wickfin in the wax pond' },
-      { objective: { kind: 'fish', fish: FISH_TROUT, count: 1 }, hint: 'Catch a Tallow Trout in the wax pond' },
+      { objective: { kind: 'fish', fish: 'fish-cinder-sprat', count: 3 }, hint: 'Catch 3 Cinder Sprats in the Wax Pond' },
+      { objective: { kind: 'fish', fish: 'fish-carp', count: 1 }, hint: 'Catch 1 Carp in the Wax Pond' },
       {
-        objective: { kind: 'cook', recipe: RECIPE_TROUT },
-        hint: 'Have Bettony at the Honeyed Wick seal a trout in tallow (she keeps the drippings for me)',
+        objective: { kind: 'brew', potion: 'burning' },
+        hint: 'Have Sal Gudgeon, the angler in Emberport, brew a Burning Potion (2 Cinder Sprats)',
       },
       {
         objective: {
@@ -244,7 +244,7 @@ export const CANDLEWICK_QUESTS: QuestDef[] = [
     ],
     complete: [
       'The Brander came for it? And went home with a cold iron? Ha!',
-      'Bettony\'s drippings set white, look — no brand-grey in them at all.',
+      'One drop in the carp fat and it set white, look — no brand-grey in it at all. Keep the rest of the bottle.',
       'First unbranded candle in Candlewick in twenty years. I\'m going to light it on the pier tonight. In the open.',
     ],
     reward: { orbs: 3, coins: 60 },
@@ -309,6 +309,6 @@ export const CANDLEWICK_QUESTS: QuestDef[] = [
       'She is hanging them now. I can hear her reading the knots like beads.',
       'Forty years of counting. I think I may sleep tonight.',
     ],
-    reward: { orbs: 5, coins: 100 },
+    reward: { orbs: 5, coins: 100, crate: 'treasure-common' },
   },
 ];

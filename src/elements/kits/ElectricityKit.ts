@@ -101,6 +101,24 @@ const DRAGON_SEAT = 7;
 const RIDE_SPARK_MS = 420;
 const RIDE_SPARK_MAX = 28;
 
+// ── Focuses ──────────────────────────────────────────────────────────────────
+/** Grid: conduits land charged and stand longer. */
+const GRID_CONDUIT_MS = 25000;
+const GRID_SPEAR_DMG = 8;
+const GRID_BALL_TICK_MS = 1100;
+/** Overload: a thicker spray that feeds itself, never as fast as it drains. */
+const OVERLOAD_SPARK_EVERY_MS = 43;
+const OVERLOAD_SPARK_BACK = 0.15;
+const OVERLOAD_BACK_PER_SEC = 0.9;
+const OVERLOAD_SPEAR_DMG = 7;
+const OVERLOAD_CONDUIT_MS = 8000;
+/** Skyfall: down sooner, harder, and in pieces. */
+const SKYFALL_FLASH_MS = 1500;
+const SKYFALL_R = 125;
+const SKYFALL_DMG = 24;
+const SKYFALL_SPARKS = 16;
+const SKYFALL_REGEN_MULT = 0.7;
+
 // ── Theseus' Binds (mastery) ─────────────────────────────────────────────────
 const CORD_SPEED = 1150;
 const CORD_RANGE = 480;
@@ -191,6 +209,8 @@ interface Side {
   charge: number;
   discharging: boolean;
   sparkAt: number;
+  /** Overload: battery its sparks may still give back; refills with time. */
+  sparkBack: number;
   chargingBall: boolean;
   ballExtra: number;
   /** The next click cast is the right-click strike. */
@@ -206,7 +226,7 @@ interface Side {
   botFlashAt: number;
 }
 const makeSide = (): Side => ({
-  charge: BATTERY_MAX, discharging: false, sparkAt: 0, chargingBall: false, ballExtra: 0, strikeNext: false, nextPower: 0,
+  charge: BATTERY_MAX, discharging: false, sparkAt: 0, sparkBack: OVERLOAD_BACK_PER_SEC, chargingBall: false, ballExtra: 0, strikeNext: false, nextPower: 0,
   flash: null, flashReadyAt: 0, stored: 0, storeAt: 0, cord: null, botFlashAt: 0,
 });
 
@@ -297,6 +317,18 @@ export class ElectricityKit implements KitModule {
     if (owner === 'npc' && this.api.isInvasion) return false;
     return (owner === 'player' ? this.api.elementId : this.api.npcElementId) === ELECTRICITY_ELEMENT_ID;
   }
+
+  private focus(owner: Owner, name: 'grid' | 'overload' | 'skyfall'): boolean {
+    return this.api.hasFocus(owner, `electricity-${name}`);
+  }
+  private spearDmg(owner: Owner): number {
+    return this.focus(owner, 'grid') ? GRID_SPEAR_DMG : this.focus(owner, 'overload') ? OVERLOAD_SPEAR_DMG : SPEAR_DMG;
+  }
+  private conduitMs(owner: Owner): number {
+    return this.focus(owner, 'grid') ? GRID_CONDUIT_MS : this.focus(owner, 'overload') ? OVERLOAD_CONDUIT_MS : CONDUIT_MS;
+  }
+  private flashMs(owner: Owner): number { return this.focus(owner, 'skyfall') ? SKYFALL_FLASH_MS : FLASH_MS; }
+  private flashR(owner: Owner): number { return this.focus(owner, 'skyfall') ? SKYFALL_R : FLASH_R; }
 
   /** Whether this machine decides what this side's kit does (an online opponent's is only drawn here). */
   private simulates(owner: Owner): boolean {
@@ -392,6 +424,7 @@ export class ElectricityKit implements KitModule {
     if (!this.alive(f)) { s.discharging = false; s.chargingBall = false; return; }
     if (!this.isEl(owner)) return;
     const riding = this.riding(owner);
+    s.sparkBack = Math.min(OVERLOAD_BACK_PER_SEC, s.sparkBack + OVERLOAD_BACK_PER_SEC * this.dt);
     if (s.discharging) {
       s.charge = Math.max(0, s.charge - DISCHARGE_DRAIN * this.dt);
       if (this.simulates(owner) && s.charge <= 0) this.setDischarge(owner, false);
@@ -399,7 +432,7 @@ export class ElectricityKit implements KitModule {
     }
     if (s.chargingBall) return;
     const cap = BATTERY_MAX + (riding ? OVERCHARGE : 0);
-    if (s.charge < cap) s.charge = Math.min(cap, s.charge + REGEN_PER_SEC * (riding ? RIDE_REGEN_MULT : 1) * this.dt);
+    if (s.charge < cap) s.charge = Math.min(cap, s.charge + REGEN_PER_SEC * (riding ? RIDE_REGEN_MULT : 1) * (this.focus(owner, 'skyfall') ? SKYFALL_REGEN_MULT : 1) * this.dt);
   }
 
   /** Memory's Rebirth: the struck side loses what it has banked. */
@@ -546,7 +579,7 @@ export class ElectricityKit implements KitModule {
     const f = this.fighter(owner);
     const ang = Math.atan2(ty - f.y, tx - f.x);
     const x = f.x + Math.cos(ang) * 30, y = f.y + Math.sin(ang) * 30;
-    const p = new Projectile(this.api.scene, x, y, 'proj-zeus-spear', SPEAR_DMG, owner === 'player');
+    const p = new Projectile(this.api.scene, x, y, 'proj-zeus-spear', this.spearDmg(owner), owner === 'player');
     this.api.projectiles.add(p);
     p.setRotation(ang);
     p.launch(Math.cos(ang) * SPEAR_SPEED, Math.sin(ang) * SPEAR_SPEED);
@@ -573,8 +606,8 @@ export class ElectricityKit implements KitModule {
       this.sfx(s.owner, 'thunder', s.x, 1.25, 0.5);
       this.blast(s.owner, s.x, s.y, STRIKE_R, STRIKE_DMG);
       this.conduits.push({
-        owner: s.owner, x: s.x, y: s.y, born: now, until: now + CONDUIT_MS, seed: Math.random() * 10,
-        charges: [], fieldUntil: 0, fieldAt: 0,
+        owner: s.owner, x: s.x, y: s.y, born: now, until: now + this.conduitMs(s.owner), seed: Math.random() * 10,
+        charges: this.focus(s.owner, 'grid') ? [{ readyAt: now + SHOCK_MS, wave: this.newWave() }] : [], fieldUntil: 0, fieldAt: 0,
       });
       return false;
     });
@@ -710,7 +743,7 @@ export class ElectricityKit implements KitModule {
         return false;
       }
       if (now >= o.tickAt) {
-        o.tickAt = now + BALL_TICK_MS * (1 - 0.55 * o.power);
+        o.tickAt = now + (this.focus(o.owner, 'grid') ? GRID_BALL_TICK_MS : BALL_TICK_MS) * (1 - 0.55 * o.power);
         this.crackle(o.owner, o.x, o.y, BALL_REACH, BALL_DMG);
       }
       return true;
@@ -777,12 +810,22 @@ export class ElectricityKit implements KitModule {
     for (let i = 0; i < n; i++) this.spawnSpark(owner, (i / n) * TAU + Math.random() * 0.4);
   }
 
+  /** Overload: a spark that lands puts a little back, up to `OVERLOAD_BACK_PER_SEC`. */
+  private sparkFeed(owner: Owner): void {
+    const s = this.side(owner);
+    const n = Math.min(OVERLOAD_SPARK_BACK, s.sparkBack, BATTERY_MAX - s.charge);
+    if (n <= 0) return;
+    s.sparkBack -= n;
+    s.charge += n;
+  }
+
   private tickSparks(): void {
     const now = this.now;
     for (const owner of BOTH) {
       const s = this.side(owner);
       if (!s.discharging) continue;
-      while (now >= s.sparkAt) { s.sparkAt += SPARK_EVERY_MS; this.spawnSpark(owner, Math.random() * TAU); }
+      const every = this.focus(owner, 'overload') ? OVERLOAD_SPARK_EVERY_MS : SPARK_EVERY_MS;
+      while (now >= s.sparkAt) { s.sparkAt += every; this.spawnSpark(owner, Math.random() * TAU); }
     }
     if (this.sparks.length) {
       const b = this.api.bounds;
@@ -810,6 +853,7 @@ export class ElectricityKit implements KitModule {
           if (this.segDist(f.x, f.y, ox, oy, k.x, k.y) > this.bodyR(f) + 5) continue;
           this.hurt(k.owner, f, SPARK_DMG, k.x, k.y);
           this.stat(k.owner, 'sparkHits');
+          if (this.focus(k.owner, 'overload')) this.sparkFeed(k.owner);
           if (this.up(k.owner, 'r')) this.aftershocks.push({ owner: k.owner, f, at: now + AFTERSHOCK_MS });
           this.fx(k.owner).sparks(k.x, k.y, 3, { speed: 110, size: 1.6, life: 180, tones: this.tones(k.owner) });
           return false;
@@ -838,7 +882,7 @@ export class ElectricityKit implements KitModule {
     s.chargingBall = false;
     this.fx(owner).skyStrike(f.x, f.y, 460, 7, this.tones(owner));
     this.fx(owner).scorch(f.x, f.y, 30, 1, this.tones(owner));
-    s.flash = { x: f.x, y: f.y, at: this.now + FLASH_MS, wasInvisible: f.forceInvisible };
+    s.flash = { x: f.x, y: f.y, at: this.now + this.flashMs(owner), wasInvisible: f.forceInvisible };
     f.glassAway = true;
     f.forceInvisible = true;
     f.setAlpha(0);
@@ -862,15 +906,16 @@ export class ElectricityKit implements KitModule {
     if (body) { body.enable = true; body.reset(fl.x, fl.y); }
     if (!land || !this.alive(f)) return;
     this.fx(owner).skyStrike(fl.x, fl.y, 520, 7, this.tones(owner));
-    this.fx(owner).ring(fl.x, fl.y, 12, FLASH_R, this.tones(owner).hot, 420, 5, 4.6);
+    this.fx(owner).ring(fl.x, fl.y, 12, this.flashR(owner), this.tones(owner).hot, 420, 5, 4.6);
     this.sfx(owner, 'thunder', fl.x, 0.9, 0.7);
     this.avatars[owner]?.play('slam');
     if (owner === 'player') this.api.scene.cameras.main.shake(180, 0.006);
     const wave = this.newWave();
-    this.blast(owner, fl.x, fl.y, FLASH_R, FLASH_DMG, (t) => {
+    this.blast(owner, fl.x, fl.y, this.flashR(owner), this.focus(owner, 'skyfall') ? SKYFALL_DMG : FLASH_DMG, (t) => {
       this.applyShock(owner, t, wave);
       this.stat(owner, 'flashHits');
     });
+    if (this.focus(owner, 'skyfall')) this.letFly(owner, SKYFALL_SPARKS);
     // Two shocks of his own, leaving one after the other.
     this.applyShock(owner, f, this.newWave(), SHOCK_MS);
     this.applyShock(owner, f, this.newWave(), SHOCK_MS * 2);
@@ -1288,7 +1333,7 @@ export class ElectricityKit implements KitModule {
         x: c.x, y: c.y, seed: c.seed, t,
         born: Math.min(1, (now - c.born) / 90),
         charges: c.charges.length,
-        life: Math.max(0, (c.until - now) / CONDUIT_MS),
+        life: Math.max(0, (c.until - now) / this.conduitMs(c.owner)),
         aura: this.up(c.owner, 'click') ? AURA_R : 0,
         field: Phaser.Math.Clamp((c.fieldUntil - now) / 400, 0, 1),
         fieldR: AURA_R,
@@ -1319,7 +1364,7 @@ export class ElectricityKit implements KitModule {
           ridable: owner === 'player' && !d.ridden && this.up(owner, 'q') && f2 <= DRAGON_MOUNT_R,
         });
       }
-      if (s.flash) drawLanding(gg, col, tones, s.flash.x, s.flash.y, FLASH_R, 1 - Phaser.Math.Clamp((s.flash.at - now) / FLASH_MS, 0, 1), t);
+      if (s.flash) drawLanding(gg, col, tones, s.flash.x, s.flash.y, this.flashR(owner), 1 - Phaser.Math.Clamp((s.flash.at - now) / this.flashMs(owner), 0, 1), t);
       if (!this.alive(f) || s.flash) continue;
       const a = f.forceInvisible ? 0 : f.alpha;
       if (a <= 0.05) continue;
@@ -1552,7 +1597,7 @@ export class ElectricityKit implements KitModule {
       report?.(px, py, false);
       n++;
     };
-    for (const c of this.conduits) if (Math.hypot(c.x - x, c.y - y) <= radius + 10) touch(c, c.x, c.y, CONDUIT_MS);
+    for (const c of this.conduits) if (Math.hypot(c.x - x, c.y - y) <= radius + 10) touch(c, c.x, c.y, this.conduitMs(c.owner));
     for (const d of [...this.dragons]) if (this.dragons.includes(d) && this.dragonDist(d, x, y) <= radius) touch(d, d.spine[0].x, d.spine[0].y, DRAGON_MS);
     return n;
   }
@@ -1680,9 +1725,9 @@ export class ElectricityKit implements KitModule {
       }
       // Up and out when hurt or crowded, coming down among his conduits.
       if (has('f') && b.time >= s.botFlashAt && b.time >= s.flashReadyAt
-        && (b.hpRatio < 0.45 || b.dist < 90 || (s.charge < 1 && !this.npcWantsConduit(f)))) {
+        && (b.hpRatio < 0.45 || b.dist < 90 || this.focus('npc', 'skyfall') || (s.charge < 1 && !this.npcWantsConduit(f)))) {
         const c = cast(ELECTRICITY_ID.f, 0);
-        if (c) { s.botFlashAt = b.time + 9000; return c; }
+        if (c) { s.botFlashAt = b.time + (this.focus('npc', 'skyfall') ? 5000 : 9000); return c; }
       }
     }
 
@@ -1695,7 +1740,8 @@ export class ElectricityKit implements KitModule {
         const c = strike(b.aimX + (v?.x ?? 0) * 0.26, b.aimY + (v?.y ?? 0) * 0.26);
         if (c) return c;
       }
-      if (has('r') && b.dist < 150 && s.charge >= 3) { const c = cast(ELECTRICITY_ID.r, 1); if (c) return c; }
+      const spray = this.focus('npc', 'overload');
+      if (has('r') && b.dist < (spray ? 200 : 150) && s.charge >= (spray ? 2 : 3)) { const c = cast(ELECTRICITY_ID.r, 1); if (c) return c; }
       if (b.dist < 330 && s.charge >= 3 && !this.balls.some((o) => o.owner === 'npc')) {
         // E+: whatever is over the price and one spear goes into it.
         const extra = this.up('npc', 'e') ? Math.min(BALL_EXTRA_MAX, Math.max(0, s.charge - COST.ball - 1)) : 0;

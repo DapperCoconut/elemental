@@ -835,7 +835,7 @@ export const CORONA_PAINTER: AreaPainter = {
       g.lineBetween(p.x, p.y - 6 * k, p.x, p.y + 6 * k);
       g.fillStyle(0xffffff, k); g.fillCircle(p.x, p.y, 1.5);
     }
-    // The glass pool: the sun's reflection wobbling, rings spreading, photon tetras flashing.
+    // The glass pool: the sun's reflection wobbling, rings spreading, minnows flashing.
     const pr = POOL;
     if (inView(view, pr.x + pr.w / 2, pr.y + pr.h / 2, pr.w)) {
       const rx = pr.x + pr.w * 0.62, ry = pr.y + pr.h * 0.4;

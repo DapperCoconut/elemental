@@ -346,7 +346,7 @@ pieces.push({
 });
 solids.push({ kind: 'rect', x: 1720, y: 1050, w: 200, h: 30 }, { kind: 'rect', x: 1912, y: 1046, w: 50, h: 34 });
 
-// The Long Shot: a sea-blue tackle shop with a gilt marlin over the door and rods racked outside.
+// The Long Shot: the angler's sea-blue shop with a gilt marlin over the door and rods racked outside.
 pieces.push({
   x: 1600, y: 1185, w: 220, h: 190, draw: (g, rng) => {
     house(g, 1600, 1185, 150, 90, { wall: 0x3a5a6a, roof: 0x2a2a30, trim: 0xe8e0d0, glow: LAMP, roofStyle: 'slant' }, rng);
@@ -634,9 +634,9 @@ const POIS: Poi[] = [
   { kind: 'sign', at: { x: 1760, y: 330 }, text: 'THE LOT WALL. Here hang the Lots of those who wagered and lost. The House thanks them.' },
   { kind: 'sign', at: { x: 560, y: 410 }, text: 'THE ALLOTMENTS. Plots drawn by lot each spring. Drawn holders forfeit. No appeals.' },
   { kind: 'sign', at: { x: 2380, y: 1180 }, text: 'THE TOP. Whipped at dusk, spun till dawn. Do not touch the point. — W. Topsy, Keeper' },
-  { kind: 'chest', id: 'tosswater-chest-quay', at: { x: 40, y: 1240 }, coins: 120, orbs: 1 },
-  { kind: 'chest', id: 'tosswater-chest-pier', at: { x: 2015, y: 1420 }, orbs: 2, coins: 60 },
-  { kind: 'chest', id: 'tosswater-chest-drum', at: { x: 1300, y: 980 }, coins: 400, open: KING },
+  { kind: 'chest', id: 'tosswater-chest-quay', at: { x: 40, y: 1240 }, crate: 'treasure-rare', orbs: 1 },
+  { kind: 'chest', id: 'tosswater-chest-pier', at: { x: 2015, y: 1420 }, crate: 'treasure-common', orbs: 2 },
+  { kind: 'chest', id: 'tosswater-chest-drum', at: { x: 1300, y: 980 }, crate: 'treasure-rare', open: KING },
 ];
 
 export const TOSSWATER_AREA: AreaDef = {

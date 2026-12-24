@@ -3,7 +3,7 @@ import type { QuestDef } from '../../../../IslesTypes';
 /**
  * Five small stories from the bottom of the trench: a lamplighter whose row is going dark, a
  * bone-carver who will not let Old Grey be sold, a girl writing letters to a father who is
- * asleep in the Undertow, a trench angler with a poacher problem, and the Breathwarden who has
+ * asleep in the Undertow, a trench fisher with a poacher problem, and the Breathwarden who has
  * counted everyone's air for eleven years and would like, finally, to stop.
  */
 export const ABYSSAL_QUESTS: QuestDef[] = [
@@ -171,9 +171,9 @@ export const ABYSSAL_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Quell took them? All four? And Grell\'s hook got bent in HALF?',
-      'I\'m writing another one tonight. A long one. Here — I saved this for when somebody helped. You helped.',
+      'I\'m writing another one tonight. A long one. Here — I saved this crate for when somebody helped. You helped.',
     ],
-    reward: { orbs: 4, coins: 50 },
+    reward: { orbs: 4, coins: 50, crate: 'item-common' },
   },
   {
     id: 'abyssal-gulper',
@@ -182,13 +182,13 @@ export const ABYSSAL_QUESTS: QuestDef[] = [
     giver: 'abyssal-dorrit',
     offer: [
       'Trench fishing\'s not like anywhere else. Your line goes down past where the light gives up.',
-      'Get yourself a whalebone rod and show me you can handle it: two lanternfish, then a gulper. A proper one.',
+      'Get yourself a rod and show me you can handle it: two eels, then a lanternfish. A proper one, lamp and all.',
       'Volta\'s been setting eel-pots off my jetty, too. Wired ones. She thinks I don\'t know.',
     ],
-    accept: ['Let it run when it runs. Gulpers swallow, they don\'t bite. You\'ll feel the whole weight at once.'],
+    accept: ['Let it run when it runs. They\'re rare, mind. Drink one of Jory\'s Sea Potions, name the lanternfish, and it\'ll come looking.'],
     stages: [
-      { objective: { kind: 'fish', fish: 'fish-lanternfish', count: 2 }, hint: 'Catch 2 Lanternfish in the trench (whalebone rod)' },
-      { objective: { kind: 'fish', fish: 'fish-gulper-eel', count: 1 }, hint: 'Land a Gulper Eel in the trench' },
+      { objective: { kind: 'fish', fish: 'fish-eel', count: 2 }, hint: 'Catch 2 Eels in the Abyssal Trench' },
+      { objective: { kind: 'fish', fish: 'fish-lanternfish', count: 1 }, hint: 'Catch 1 Lanternfish in the Abyssal Trench (rare: a Sea Potion from Jory in Brinehollow helps)' },
       {
         objective: {
           kind: 'duel', area: 'abyssal',
@@ -203,21 +203,21 @@ export const ABYSSAL_QUESTS: QuestDef[] = [
             at: { x: 1560, y: 1000 },
             look: { body: 0x6a7a5a, accent: 0x2a3424, hand: 0xd8e858, hat: 'goggles', traits: ['tool', 'pack'], size: 1.0, eye: 0xf0ff8a },
             challenge: [
-              'A gulper on a line! Do you know what the Gape\'s kitchen pays for gulper? I shock them out by the dozen.',
+              'A lanternfish on a line! Do you know what the Gape\'s kitchen pays for lanternfish? I shock them up by the dozen.',
               'That one swam right past my pots and onto your hook. Seems only fair I take it back.',
             ],
             beaten: ['All right, all right! I\'ll pull the pots. My hair\'s going to stand up for a week.'],
             coins: 80,
           },
         },
-        hint: 'Eel-Poacher Volta wants the gulper — beat her on the east road',
+        hint: 'Eel-Poacher Volta wants the lanternfish — beat her on the east road',
       },
     ],
     complete: [
-      'A gulper! Look at that jaw — like an umbrella turned inside out. And Volta\'s pulled her pots? Ha!',
-      'You\'ve got the wrist for the trench. Here. Fishing money. Spend it on bait and don\'t tell me if you don\'t.',
+      'A lanternfish! Look at it — lamp still lit, cross as a purser. And Volta\'s pulled her pots? Ha!',
+      'You\'ve got the wrist for the trench. Here, fishing money, and an Angler Potion. Bites come twice as fast on it.',
     ],
-    reward: { orbs: 4, coins: 90 },
+    reward: { orbs: 4, coins: 90, potions: ['angler:b'] },
   },
   {
     id: 'abyssal-lanternjaw',

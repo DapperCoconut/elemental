@@ -9,9 +9,6 @@ import { GUSHER } from './gimmicks/gusher';
 import { SLICK } from './gimmicks/slick';
 import { SPARK_HAZARD } from './gimmicks/sparkHazard';
 import { TAR_PIT } from './gimmicks/tarPit';
-import {
-  ART_CRUDE, CHARM_BILGE, CHARM_HOOK, CHARM_SOLES, CHARM_TAPER, SLICKHARBOR_ITEMS, SLICKHARBOR_SCRIPTS,
-} from './items';
 import { SLICKHARBOR_QUESTS } from './quests';
 
 /**
@@ -25,7 +22,7 @@ const COURT: CourtDef = {
   isle: 'water',
   element: 'oil',
   name: 'The Slickharbor Court',
-  prince: { id: 'crude', name: 'Prince Crude', title: 'The Lamp-Oil Prince', artifact: ART_CRUDE },
+  prince: { id: 'crude', name: 'Prince Crude', title: 'The Lamp-Oil Prince' },
   tier: 2,
   area: 'slickharbor',
   floor: SLICKHARBOR_FLOOR,
@@ -40,18 +37,4 @@ export const SLICKHARBOR_COURT: CourtBundle = {
   gimmicks: [SLICK, GUSHER, TAR_PIT, SPARK_HAZARD, CRANE_HOOK],
   boss: CRUDE_BOSS,
   fallen: FALLEN,
-  items: SLICKHARBOR_ITEMS,
-  scripts: SLICKHARBOR_SCRIPTS,
-  shops: [{
-    id: 'slickharbor-shop',
-    name: 'The Slop Chest',
-    stock: [CHARM_SOLES, CHARM_BILGE, CHARM_TAPER, CHARM_HOOK],
-    buys: true,
-  }],
-  fisheries: [{ id: 'slickharbor-slick', name: 'The Slick', kind: 'oil' }],
-  fish: [
-    { id: 'fish-tar-catfish', fisheries: ['slickharbor-slick'], weight: 55, fight: 2, size: [30, 74] },
-    { id: 'fish-slick-sculpin', fisheries: ['slickharbor-slick'], weight: 33, fight: 4, size: [12, 30] },
-    { id: 'fish-rainbow-shiner', fisheries: ['slickharbor-slick'], weight: 12, fight: 3, size: [7, 16] },
-  ],
 };

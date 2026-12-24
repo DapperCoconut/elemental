@@ -6,6 +6,7 @@ import { darken, FONT_DISPLAY, FONT_UI, hex, lighten, mix } from '../ui/Theme';
 import { star } from './LegendsArt';
 import { cardFace, CardFace } from './LegendsRun';
 import type { Build, Card, Rarity } from './LegendsTypes';
+import { drawBottle } from '../potions/PotionArt';
 
 type G = Phaser.GameObjects.Graphics;
 type Obj = Phaser.GameObjects.GameObject;
@@ -19,6 +20,7 @@ export function fit(t: Phaser.GameObjects.Text, maxH: number, from: number, min 
 function emblem(scene: Phaser.Scene, parent: Phaser.GameObjects.Container, g: G, c: Card, f: CardFace, x: number, y: number, r: number): void {
   const charm = c.kind === 'charm' || c.kind === 'temper' ? getCharm(c.id) : undefined;
   if (charm) { drawRune(g, charm, x, y, r * 0.92); return; }
+  if (c.kind === 'potion') { drawBottle(g, c.id, x, y, r); return; }
   parent.add(scene.add.text(x, y, f.emoji, { fontSize: `${Math.round(r * 1.05)}px`, fontFamily: FONT_UI }).setOrigin(0.5));
 }
 
@@ -111,8 +113,7 @@ export function buildGroups(b: Build): { name: string; cards: { card: Card; n: n
   return [
     { name: 'UPGRADES', cards: one([...b.upgrades.map((slot): Card => ({ kind: 'upgrade', slot })), ...(b.masteryOn ? [{ kind: 'mastery' } as Card] : []), ...(b.focus ? [{ kind: 'focus', id: b.focus } as Card] : [])]) },
     { name: 'CHARMS', cards: one(b.charms.map((c): Card => ({ kind: 'charm', id: c.id, form: c.form }))) },
-    { name: 'ITEMS', cards: one(b.items.map((id): Card => ({ kind: 'item', id }))) },
-    { name: 'ARTIFACTS', cards: one(b.artifacts.map((id): Card => ({ kind: 'artifact', id }))) },
+    { name: 'POTIONS', cards: [...new Set(b.potions)].map((id) => ({ card: { kind: 'potion', id } as Card, n: b.potions.filter((x) => x === id).length })) },
     { name: 'BOONS', cards: boons },
     { name: 'MUTATIONS', cards: one(b.mutations.map((id): Card => ({ kind: 'mutation', id }))) },
   ];

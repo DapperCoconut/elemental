@@ -72,6 +72,8 @@ export class JovialityAvatar extends BaseAvatar {
   spin = 0;
   /** The next ornament's colour, worn as the hat (null: the plain green-and-red hat, e.g. a portrait). */
   hatRed: boolean | null = null;
+  /** The hat's colour says which ornament is next, so a focus may leave it untinted. */
+  hatTint: JovialityColorFn | null = null;
 
   constructor(scene: Phaser.Scene, tint: JovialityColorFn, depth = 6) {
     super(scene, tint, depth, JOV_AVATAR);
@@ -174,6 +176,7 @@ export class JovialityAvatar extends BaseAvatar {
       pts.push({ x: px, y: py, w: 12 * (1 - k) + 1.2 });
     }
     // The hat is the colour of the next ornament (red or green, white stripes).
+    const hc = this.hatTint ?? col;
     const worn = this.hatRed;
     const hatCol = worn === null ? JOV.hat : worn ? JOV.red : JOV.green;
     const hatDark = worn === null ? JOV.hatDark : worn ? 0x8e1717 : JOV.hatDark;
@@ -184,13 +187,13 @@ export class JovialityAvatar extends BaseAvatar {
       const q = pts[i + 1];
       const nAng = Math.atan2(q.y - p.y, q.x - p.x) + Math.PI / 2;
       const c = i % 2 === 1 ? stripe : hatCol;
-      g.fillStyle(col(i % 2 === 1 ? stripeDark : hatDark), alpha);
+      g.fillStyle(hc(i % 2 === 1 ? stripeDark : hatDark), alpha);
       g.fillTriangle(
         p.x + Math.cos(nAng) * (p.w + 1), p.y + Math.sin(nAng) * (p.w + 1),
         p.x - Math.cos(nAng) * (p.w + 1), p.y - Math.sin(nAng) * (p.w + 1),
         q.x + Math.cos(nAng) * (q.w + 1), q.y + Math.sin(nAng) * (q.w + 1),
       );
-      g.fillStyle(col(c), alpha);
+      g.fillStyle(hc(c), alpha);
       g.fillPoints([
         { x: p.x + Math.cos(nAng) * p.w, y: p.y + Math.sin(nAng) * p.w },
         { x: q.x + Math.cos(nAng) * q.w, y: q.y + Math.sin(nAng) * q.w },
@@ -200,25 +203,25 @@ export class JovialityAvatar extends BaseAvatar {
     }
     // Fur brim.
     const trim = this.mastered ? JOV.gold : JOV.trim;
-    g.fillStyle(col(JOV.trimShade), alpha);
+    g.fillStyle(hc(JOV.trimShade), alpha);
     g.fillRoundedRect(x - 16, baseY - 1, 32, 7.5, 3.6);
-    g.fillStyle(col(trim), alpha);
+    g.fillStyle(hc(trim), alpha);
     g.fillRoundedRect(x - 16, baseY - 2, 32, 6.5, 3.2);
-    g.fillStyle(col(JOV.white), 0.7 * alpha);
+    g.fillStyle(hc(JOV.white), 0.7 * alpha);
     for (let i = -5; i <= 5; i++) g.fillCircle(x + i * 2.8, baseY - 1 + (i % 2) * 1.2, 1.1);
     // The bell at the tip, jingling.
     const tip = pts[pts.length - 1];
     const ring = Math.sin(t * 11) * (1 + moving * 1.5);
-    g.fillStyle(col(JOV.bellDark), alpha);
+    g.fillStyle(hc(JOV.bellDark), alpha);
     g.fillCircle(tip.x + ring * 0.4, tip.y + 1, 4.3);
-    g.fillStyle(col(JOV.bell), alpha);
+    g.fillStyle(hc(JOV.bell), alpha);
     g.fillCircle(tip.x + ring * 0.4, tip.y, 3.8);
-    g.fillStyle(col(JOV.white), 0.8 * alpha);
+    g.fillStyle(hc(JOV.white), 0.8 * alpha);
     g.fillCircle(tip.x + ring * 0.4 - 1.3, tip.y - 1.3, 1.1);
-    g.lineStyle(0.9, col(JOV.bellDark), alpha);
+    g.lineStyle(0.9, hc(JOV.bellDark), alpha);
     g.lineBetween(tip.x + ring * 0.4 - 2.4, tip.y + 0.8, tip.x + ring * 0.4 + 2.4, tip.y + 0.8);
     if (this.mastered) {
-      g.fillStyle(col(JOV.gold), alpha);
+      g.fillStyle(hc(JOV.gold), alpha);
       star(g, tip.x, tip.y - 7, 4.5, 1.9, t);
     }
 

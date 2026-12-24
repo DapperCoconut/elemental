@@ -1,5 +1,4 @@
 import { ELEMENT_MAP } from '../elements/ElementRegistry';
-import { getAnyWorld } from './AbstractWorlds';
 import * as PlayerData from './PlayerData';
 import { isProgressLocked } from './ProgressLock';
 
@@ -84,11 +83,6 @@ function pickAbility(elementId: string): { id: string; name: string; displayKey:
   return { id: a.id, name: a.name, displayKey: a.displayKey };
 }
 
-/** True when this element has a campaign world of its own to send the player into. */
-export function hasCampaignWorld(elementId: string): boolean {
-  return !!getAnyWorld(elementId);
-}
-
 /**
  * The three quests that entangle an element. Order is stable: the cast errand, the wins
  * errand, then the proof on its own ground.
@@ -118,27 +112,15 @@ export function entangleQuests(elementId: string): BondQuest[] {
     detail: `Win ${WINS_TARGET} fights while playing ${nameOf(elementId)}.`,
   });
 
-  // The proof: the element's own campaign challenge is the good version of this. Elements
-  // with no world of their own fall back to being beaten head-on instead.
-  if (hasCampaignWorld(elementId)) {
-    quests.push({
-      id: `challenge-${elementId}`,
-      kind: 'challenge',
-      worldId: elementId,
-      target: 1,
-      title: `${emojiOf(elementId)} ${nameOf(elementId)}'s Challenge`,
-      detail: `Clear the ${nameOf(elementId)} world challenge in the campaign, playing anyone.`,
-    });
-  } else {
-    quests.push({
-      id: `versus-${elementId}`,
-      kind: 'versus',
-      versus: elementId,
-      target: VERSUS_TARGET,
-      title: `vs ${emojiOf(elementId)}`,
-      detail: `Defeat ${VERSUS_TARGET} ${nameOf(elementId)} opponents, playing anyone.`,
-    });
-  }
+  // The proof: beaten head-on.
+  quests.push({
+    id: `versus-${elementId}`,
+    kind: 'versus',
+    versus: elementId,
+    target: VERSUS_TARGET,
+    title: `vs ${emojiOf(elementId)}`,
+    detail: `Defeat ${VERSUS_TARGET} ${nameOf(elementId)} opponents, playing anyone.`,
+  });
 
   return quests;
 }
@@ -202,14 +184,5 @@ export function noteWin(playingAs: string, versus: string): void {
   for (const q of active.quests) {
     if (q.kind === 'wins' && q.playAs === playingAs) bank(active.elementId, q.id, 1);
     if (q.kind === 'versus' && q.versus === versus) bank(active.elementId, q.id, 1);
-  }
-}
-
-/** Player cleared a campaign world's challenge. */
-export function noteChallengeCleared(_playingAs: string, worldId: string): void {
-  const active = activeQuests();
-  if (!active) return;
-  for (const q of active.quests) {
-    if (q.kind === 'challenge' && q.worldId === worldId) bank(active.elementId, q.id, q.target);
   }
 }

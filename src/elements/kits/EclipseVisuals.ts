@@ -351,7 +351,7 @@ export function drawStab(g: Phaser.GameObjects.Graphics, col: ColorFn, x: number
 }
 
 /** Marks over a head: up to three discs, sun ones rayed, moon ones crescent. */
-export function drawMarks(g: Phaser.GameObjects.Graphics, col: ColorFn, x: number, y: number, marks: MarkKind[], t: number, sunHits: number): void {
+export function drawMarks(g: Phaser.GameObjects.Graphics, col: ColorFn, x: number, y: number, marks: MarkKind[], t: number, sunHits: number, sunNeed = 5): void {
   const n = marks.length;
   for (let i = 0; i < n; i++) {
     const mx = x + (i - (n - 1) / 2) * 15, my = y + Math.sin(t * 4 + i) * 1.5;
@@ -378,9 +378,9 @@ export function drawMarks(g: Phaser.GameObjects.Graphics, col: ColorFn, x: numbe
   }
   // Progress toward the next sun mark: five tiny pips.
   if (sunHits > 0) {
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < sunNeed; i++) {
       g.fillStyle(col(i < sunHits ? EC.sunLit : EC.night), i < sunHits ? 0.95 : 0.4);
-      g.fillCircle(x + (i - 2) * 5, y + 10, 1.6);
+      g.fillCircle(x + (i - (sunNeed - 1) / 2) * 5, y + 10, 1.6);
     }
   }
 }

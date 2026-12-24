@@ -33,15 +33,15 @@ export const ARCANE_NPCS: NpcDef[] = [
       {
         when: DESPOT,
         lines: [
-          'I sold a blackout charm this morning. Openly! A charm that makes a little dark round your pillow.',
-          'The Bureau used to fine me for stocking those. I had them in a box marked "spoons". Charms are on the shelf.',
+          'I sold a blackout ribbon this morning. Openly! A ribbon that makes a little dark round your pillow.',
+          'The Bureau used to fine me for stocking those. I had them in a box marked "spoons". Potions are on the shelf.',
         ],
       },
       {
         when: PRINCE,
         lines: [
           'His Highness put his chalk down, they say. Just set it on the lectern and walked out into the light.',
-          'Business is odd. People want charms for sleeping. I\'ve never been asked for a charm for sleeping.',
+          'Business is odd. People want potions for sleeping. I\'ve never been asked for a potion for sleeping.',
         ],
       },
       {
@@ -54,14 +54,14 @@ export const ARCANE_NPCS: NpcDef[] = [
       {
         lines: [
           'Thrice\'s Wards and Wonders. Three generations in this stall. Thrice, Thrice, and Thrice. That\'s me.',
-          'Charms on the rack — wear three. Every one\'s a bit of the Academy\'s own magic, licensed and stamped.',
+          'Potions on the rack, crates by the step. Every bottle\'s the Academy\'s own mixing, licensed and stamped.',
           'Watch the glare on the bottles. Everything here shines. Nothing here gets a moment\'s rest from shining.',
         ],
       },
     ],
     barks: [
-      { when: PRINCE, lines: ['Sleeping charms! Who wants a sleeping charm!', 'Dark-pockets! Blackout ribbons!'] },
-      { lines: ['Wards! Wonders! Licensed!', 'Retort runes, fresh cut.', 'Font vials, topped up.', 'No refunds on surges.'] },
+      { when: PRINCE, lines: ['Sleeping draughts! Who wants a sleeping draught!', 'Dark-pockets! Blackout ribbons!'] },
+      { lines: ['Wards! Wonders! Licensed!', 'Potions, fresh stoppered.', 'Crates, still nailed.', 'No refunds on empties.'] },
     ],
   },
 
@@ -231,21 +231,21 @@ export const ARCANE_NPCS: NpcDef[] = [
       {
         when: { quest: Q_INK, stage: 1 },
         lines: [
-          'Is that a hex eel? A real one? Its ink is the only dark thing in the Font. I need every drop.',
+          'Is that a Clock Potion? A real one? The dregs are the only dark thing on this terrace. I need every drop.',
           'Then I chalk the sigil backwards, at the edge of the Anchor Circle, where the beam is weakest.',
         ],
       },
       {
         when: { quest: Q_INK },
         lines: [
-          'A hex eel, from the Font. You\'ll want a prism rod — the Font\'s too bright for anything else.',
-          'Don\'t tell the Proctor what it\'s for. Tell him it\'s for supper. Eels are for supper. Mostly.',
+          'A Clock Potion. Two eels, from the Font or anywhere, and Halloran on Meridian Quay will brew them down.',
+          'Don\'t tell the Proctor what it\'s for. Tell him I\'m late for something. I\'m always late for something.',
         ],
       },
       {
         lines: [
           'I found something. I chalked a sigil backwards by mistake and it cast a shadow. A REAL one. For a second.',
-          'The chalk wasn\'t dark enough to hold it. It needs dark ink. The only dark ink on Solmara is in a hex eel.',
+          'The chalk wasn\'t dark enough to hold it. It needs dark ink. The only thing I know that dark is what\'s left at the bottom of a Clock Potion.',
           'I could be bleached for this. I could also be the first person in twenty-two years to draw a night.',
         ],
       },

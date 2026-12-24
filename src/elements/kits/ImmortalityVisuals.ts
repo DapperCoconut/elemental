@@ -30,6 +30,16 @@ export const IM = {
   space: 0x07061a,
 };
 
+/** The gold everything of the god's is painted in right now: its own, or turned to a focus's hue. */
+const GOLD = { gold: IM.gold, goldDeep: IM.goldDeep, goldLit: IM.goldLit, armour: IM.armour };
+let G = GOLD;
+/** Run `draw` with the gold passed through `tint`. Hoods, plumes, steel and the rage red keep their own colours. */
+export function inGold(tint: ColorFn, draw: () => void): void {
+  G = { gold: tint(IM.gold), goldDeep: tint(IM.goldDeep), goldLit: tint(IM.goldLit), armour: tint(IM.armour) };
+  draw();
+  G = GOLD;
+}
+
 const HANDS: AvatarSpec = {
   hands: [
     { r: 7.4, color: IM.goldDeep, alpha: 0.95 },
@@ -83,9 +93,9 @@ export function drawSword(g: Phaser.GameObjects.Graphics, x: number, y: number, 
   poly(g, [[bx + px * 2.6, by + py * 2.6], [tx - c * 6 + px * 2.2, ty - s * 6 + py * 2.2], [tx, ty], [tx - c * 6 - px * 2.2, ty - s * 6 - py * 2.2], [bx - px * 2.6, by - py * 2.6]], sharp ? 0xeefcff : IM.steel, alpha);
   g.lineStyle(1, 0xffffff, 0.7 * alpha);
   g.lineBetween(bx + c * 2, by + s * 2, tx - c * 7, ty - s * 7);
-  g.lineStyle(3, IM.goldDeep, alpha);
+  g.lineStyle(3, G.goldDeep, alpha);
   g.lineBetween(bx + px * 7, by + py * 7, bx - px * 7, by - py * 7);
-  g.fillStyle(IM.gold, alpha);
+  g.fillStyle(G.gold, alpha);
   g.fillCircle(x - c * 3, y - s * 3, 2.6);
   if (sharp) {
     const k = (t * 1.7) % 1;
@@ -151,12 +161,12 @@ export function drawPistol(g: Phaser.GameObjects.Graphics, x: number, y: number,
   g.lineBetween(x + c * 2 - px, y + s * 2 - py, x + c * 19 - px, y + s * 19 - py);
   g.lineStyle(4, IM.wood, alpha);
   g.lineBetween(x, y, x - c * 3 + px * 7, y - s * 3 + py * 7);
-  g.fillStyle(IM.gold, alpha);
+  g.fillStyle(G.gold, alpha);
   g.fillCircle(x + c * 6, y + s * 6, 2);
   if (drum) {
     g.fillStyle(IM.steelDark, alpha);
     g.fillCircle(x + c * 9 + px * 5, y + s * 9 + py * 5, 5);
-    g.fillStyle(IM.gold, alpha);
+    g.fillStyle(G.gold, alpha);
     g.fillCircle(x + c * 9 + px * 5, y + s * 9 + py * 5, 2);
   }
 }
@@ -171,7 +181,7 @@ export function drawMinigun(g: Phaser.GameObjects.Graphics, x: number, y: number
     g.lineStyle(2.2, shadeLight(IM.steelDark, 0.4 * sh), alpha);
     g.lineBetween(x + c * 12 + px * o, y + s * 12 + py * o, x + c * 30 + px * o, y + s * 30 + py * o);
   }
-  g.lineStyle(2, IM.gold, alpha);
+  g.lineStyle(2, G.gold, alpha);
   g.strokeCircle(x + c * 22, y + s * 22, 4.5);
 }
 
@@ -198,7 +208,7 @@ export function drawMace(g: Phaser.GameObjects.Graphics, x: number, y: number, a
   }
   g.fillStyle(IM.steel, alpha);
   g.fillCircle(hx, hy, 8);
-  g.fillStyle(IM.gold, alpha);
+  g.fillStyle(G.gold, alpha);
   g.fillCircle(hx, hy, 3.4);
   g.fillStyle(0xffffff, 0.6 * alpha);
   g.fillCircle(hx - 2.5, hy - 2.5, 2);
@@ -213,7 +223,7 @@ export function paintChampionBody(g: Phaser.GameObjects.Graphics, x: number, y: 
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * TAU + t * 1.3;
       const fl = 0.6 + 0.4 * Math.sin(t * 9 + i * 1.7);
-      g.fillStyle(i % 2 ? IM.flame : IM.gold, 0.55 * alpha);
+      g.fillStyle(i % 2 ? IM.flame : G.gold, 0.55 * alpha);
       g.fillTriangle(
         x + Math.cos(a - 0.3) * r, y + Math.sin(a - 0.3) * r,
         x + Math.cos(a + 0.3) * r, y + Math.sin(a + 0.3) * r,
@@ -221,7 +231,7 @@ export function paintChampionBody(g: Phaser.GameObjects.Graphics, x: number, y: 
       );
     }
   }
-  let base = look.rage ? IM.rage : IM.armour;
+  let base = look.rage ? IM.rage : G.armour;
   if (look.host === 'archer') base = m.has('ninja') ? 0xd9b25a : 0xe8c45a;
   if (look.host === 'gun') base = 0xe6b84a;
   drawCritterOrb(g, x, y, r, base, alpha);
@@ -249,7 +259,7 @@ export function paintChampionBody(g: Phaser.GameObjects.Graphics, x: number, y: 
   if (look.host === 'gun' && m.has('strapped')) {
     g.lineStyle(4, IM.woodDark, alpha);
     g.lineBetween(x - r * 0.75, y - r * 0.35, x + r * 0.6, y + r * 0.75);
-    g.fillStyle(IM.gold, alpha);
+    g.fillStyle(G.gold, alpha);
     for (let i = 1; i < 5; i++) {
       const k = i / 5;
       g.fillCircle(x - r * 0.75 + r * 1.35 * k, y - r * 0.35 + r * 1.1 * k, 1.5);
@@ -276,7 +286,7 @@ export function paintChampionHead(g: Phaser.GameObjects.Graphics, x: number, y: 
   switch (look.host) {
     case 'sword': {
       // A gold helm cap with a plume (a tall crest for the Gladiator).
-      g.fillStyle(steelOr(IM.goldDeep), alpha);
+      g.fillStyle(steelOr(G.goldDeep), alpha);
       g.beginPath();
       g.arc(x, y - r * 0.15, r * 0.98, Math.PI * 1.08, Math.PI * 1.92);
       g.closePath();
@@ -305,7 +315,7 @@ export function paintChampionHead(g: Phaser.GameObjects.Graphics, x: number, y: 
         g.strokeEllipse(x, top - 10, r * 1.2, r * 0.36);
         for (let i = 0; i < 8; i++) {
           const a = (i / 8) * TAU + t * 0.5;
-          g.lineStyle(1.4, IM.goldLit, 0.5 * alpha);
+          g.lineStyle(1.4, G.goldLit, 0.5 * alpha);
           g.lineBetween(x + Math.cos(a) * r * 1.15, y + Math.sin(a) * r * 1.15, x + Math.cos(a) * r * 1.6, y + Math.sin(a) * r * 1.6);
         }
       }
@@ -360,7 +370,7 @@ export function paintChampionHead(g: Phaser.GameObjects.Graphics, x: number, y: 
         g.lineBetween(tx, ty, tx + Math.cos(back - 0.2) * 12, ty + Math.sin(back - 0.2) * 12 + Math.cos(t * 8) * 2);
       }
       if (m.has('sniper')) {
-        g.lineStyle(1.6, IM.gold, alpha);
+        g.lineStyle(1.6, G.gold, alpha);
         g.strokeCircle(x + r * 0.36, y - r * 0.12, r * 0.3);
         g.lineBetween(x + r * 0.62, y - r * 0.05, x + r * 0.8, y + r * 0.4);
       }
@@ -379,7 +389,7 @@ export function paintChampionHead(g: Phaser.GameObjects.Graphics, x: number, y: 
         g.fillEllipse(x, top + 3, r * 2.4, r * 0.4);
         g.fillStyle(IM.wood, alpha);
         g.fillRoundedRect(x - r * 0.6, top - r * 0.5, r * 1.2, r * 0.6, 4);
-        g.fillStyle(IM.gold, alpha);
+        g.fillStyle(G.gold, alpha);
         g.fillRect(x - r * 0.6, top - 1, r * 1.2, 2.4);
       }
       if (m.has('focus')) {
@@ -390,14 +400,14 @@ export function paintChampionHead(g: Phaser.GameObjects.Graphics, x: number, y: 
         g.lineBetween(x - r * 0.95, y - r * 0.2, x + r * 0.95, y - r * 0.2);
       }
       if (m.has('barrage')) {
-        g.fillStyle(IM.gold, alpha);
+        g.fillStyle(G.gold, alpha);
         for (let i = 0; i < 4; i++) g.fillRect(x - r * 0.75 + i * r * 0.42, y + r * 0.72, 3, 5);
       }
       break;
     }
     case 'jugg': {
       // A great helm with a visor slit.
-      g.fillStyle(steelOr(IM.goldDeep), alpha);
+      g.fillStyle(steelOr(G.goldDeep), alpha);
       g.beginPath();
       g.arc(x, y - r * 0.05, r * 1.0, Math.PI * 1.02, Math.PI * 1.98);
       g.closePath();
@@ -458,15 +468,15 @@ export function paintChampionAura(g: Phaser.GameObjects.Graphics, x: number, y: 
     g.fillStyle(IM.violet, 0.16 * alpha);
     g.fillCircle(x, y, r * 1.7);
   }
-  g.fillStyle(look.rage ? IM.rage : IM.gold, 0.14 * alpha);
+  g.fillStyle(look.rage ? IM.rage : G.gold, 0.14 * alpha);
   g.fillCircle(x, y, r * 1.45);
   g.fillStyle(0x000000, 0.22 * alpha);
   g.fillEllipse(x, y + r + 2, r * 1.8, r * 0.5);
   if (look.shield > 0) {
     const k = Math.min(1, look.shield / 25);
-    g.fillStyle(IM.goldLit, 0.12 + 0.12 * k);
+    g.fillStyle(G.goldLit, 0.12 + 0.12 * k);
     g.fillCircle(x, y, r * 1.85);
-    g.lineStyle(2, IM.gold, 0.5 + 0.4 * k);
+    g.lineStyle(2, G.gold, 0.5 + 0.4 * k);
     g.strokeCircle(x, y, r * 1.85);
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * TAU + t * 0.6;
@@ -481,7 +491,7 @@ export function paintChampionBright(g: Phaser.GameObjects.Graphics, x: number, y
   const pulse = 1 + Math.sin(t * (10 + bright * 30)) * 0.12;
   g.fillStyle(IM.white, Math.min(0.9, 0.25 + bright * 0.65));
   g.fillCircle(x, y, r * (1 + bright * 1.4) * pulse);
-  g.fillStyle(IM.goldLit, 0.35 * bright);
+  g.fillStyle(G.goldLit, 0.35 * bright);
   g.fillCircle(x, y, r * (1.6 + bright * 2.6) * pulse);
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * TAU + t * 2;
@@ -507,8 +517,8 @@ export function paintChampionStatic(g: Phaser.GameObjects.Graphics, x: number, y
     if (look.mods.has('crossbow')) drawCrossbow(g, rh.x, rh.y, face, alpha);
     else drawBow(g, lh.x + r * 2.5, lh.y - r * 0.1, face, alpha, look.mods.has('sniper'));
   } else paintChampionWeapon(g, rh.x, rh.y, -0.6, look, t, alpha);
-  drawCritterBall(g, lh.x, lh.y, r * 0.38, IM.gold, alpha);
-  drawCritterBall(g, rh.x, rh.y, r * 0.38, IM.gold, alpha);
+  drawCritterBall(g, lh.x, lh.y, r * 0.38, G.gold, alpha);
+  drawCritterBall(g, rh.x, rh.y, r * 0.38, G.gold, alpha);
   if (look.host === 'sword' && look.mods.has('proficient')) {
     for (const h of [lh, rh]) { g.lineStyle(2, IM.blue, alpha); g.strokeCircle(h.x, h.y, r * 0.44); }
   }
@@ -537,14 +547,19 @@ export class ChampionAvatar extends BaseAvatar {
   protected applyMastery(_on: boolean): void {}
 
   protected drawGlow(g: Phaser.GameObjects.Graphics, x: number, y: number, _a: number, alpha: number): void {
-    paintChampionAura(g, x, y, 17, this.look, this.t, alpha);
+    inGold(this.tint, () => paintChampionAura(g, x, y, 17, this.look, this.t, alpha));
   }
 
   protected drawBody(g: Phaser.GameObjects.Graphics, x: number, y: number, _a: number, alpha: number): void {
-    paintChampionBody(g, x, y, 17, this.look, this.t, alpha);
+    inGold(this.tint, () => paintChampionBody(g, x, y, 17, this.look, this.t, alpha));
   }
 
   protected drawExtras(g: Phaser.GameObjects.Graphics, x: number, y: number, _a: number, alpha: number): void {
+    inGold(this.tint, () => this.drawKit(g, x, y, alpha));
+  }
+
+  /** Helmet, weapon and shine. */
+  private drawKit(g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): void {
     const look = this.look;
     paintChampionHead(g, x, y, 17, look, this.t, alpha, this.facing);
     if (look.host === 'archer') {
@@ -578,29 +593,29 @@ export function paintGod(g: Phaser.GameObjects.Graphics, x: number, y: number, r
   for (let i = 0; i < 14; i++) {
     const a = (i / 14) * TAU + t * 0.15;
     const len = r * (2.1 + 0.35 * Math.sin(t * 2 + i));
-    g.fillStyle(IM.goldLit, 0.08 * alpha);
+    g.fillStyle(G.goldLit, 0.08 * alpha);
     g.fillTriangle(x, y, x + Math.cos(a - 0.09) * len, y + Math.sin(a - 0.09) * len, x + Math.cos(a + 0.09) * len, y + Math.sin(a + 0.09) * len);
   }
-  g.fillStyle(IM.gold, 0.12 * alpha);
+  g.fillStyle(G.gold, 0.12 * alpha);
   g.fillCircle(x, y, r * 1.6);
   g.lineStyle(3, IM.white, 0.75 * alpha);
   g.strokeCircle(x, y - r * 0.1, r * 1.25);
   // Robe hem falling away beneath.
   g.fillStyle(IM.white, 0.85 * alpha);
   g.fillTriangle(x - r * 0.8, y + r * 0.3, x + r * 0.8, y + r * 0.3, x + Math.sin(t * 1.4) * 4, y + r * 1.6);
-  drawCritterOrb(g, x, y, r, IM.gold, alpha);
+  drawCritterOrb(g, x, y, r, G.gold, alpha);
   g.fillStyle(IM.white, 0.9 * alpha);
   g.fillEllipse(x, y + r * 0.55, r * 1.3, r * 0.5);
   drawCritterGlint(g, x, y, r, alpha);
   drawCritterEyes(g, x, y, r, look, alpha, { squint: 0.35 });
   // The crown.
   const cy = y - r * 0.82;
-  g.fillStyle(IM.goldDeep, alpha);
+  g.fillStyle(G.goldDeep, alpha);
   g.fillRect(x - r * 0.62, cy - 2, r * 1.24, r * 0.22);
   for (let i = 0; i < 5; i++) {
     const px = x - r * 0.62 + (i + 0.5) * (r * 1.24 / 5);
     const h = i === 2 ? r * 0.55 : r * 0.38;
-    g.fillStyle(IM.gold, alpha);
+    g.fillStyle(G.gold, alpha);
     g.fillTriangle(px - r * 0.12, cy, px + r * 0.12, cy, px, cy - h);
     g.fillStyle(i === 2 ? 0xff3a5a : 0x5ad8ff, alpha);
     g.fillCircle(px, cy - h + 3, 2.2);
@@ -609,7 +624,7 @@ export function paintGod(g: Phaser.GameObjects.Graphics, x: number, y: number, r
   for (const sd of [-1, 1]) {
     const hx = x + sd * r * (creating ? 1.25 : 1.35);
     const hy = y + (creating ? -r * 0.7 + Math.sin(t * 3 + sd) * 3 : r * 0.35 + Math.sin(t * 2 + sd) * 2);
-    drawCritterBall(g, hx, hy, r * 0.32, IM.gold, alpha);
+    drawCritterBall(g, hx, hy, r * 0.32, G.gold, alpha);
   }
 }
 

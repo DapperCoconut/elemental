@@ -74,16 +74,16 @@ export const CALDERA_QUESTS: QuestDef[] = [
     giver: 'caldera-ferro',
     offer: [
       'People say you cannot fish lava. People say a lot of things right before I prove them wrong.',
-      'You need a rod that will not melt — obsidian, nothing else lasts a cast.',
-      'Bring in two magma carp, then something with real teeth: an obsidian gar. I will make it worth it.',
+      'The fish swim in it, the line holds if you are quick, and the rest is nerve.',
+      'Bring in two carp, then something with real teeth: a pike. I will make it worth it.',
     ],
     accept: [
       'Cast long, reel slow, and do not lean over the edge. The lake has eaten better anglers than us.',
-      'And watch for Hookjaw Mott. He poaches for the keep kitchen, and he can smell a gar on a line.',
+      'And watch for Hookjaw Mott. He poaches for the keep kitchen, and he can smell a pike on a line.',
     ],
     stages: [
-      { objective: { kind: 'fish', fish: 'fish-magma-carp', count: 2 }, hint: 'Catch 2 Magma Carp in the lava lake (obsidian rod)' },
-      { objective: { kind: 'fish', fish: 'fish-obsidian-gar', count: 1 }, hint: 'Land an Obsidian Gar in the lava lake' },
+      { objective: { kind: 'fish', fish: 'fish-carp', count: 2 }, hint: 'Catch 2 Carp in the Caldera Lake' },
+      { objective: { kind: 'fish', fish: 'fish-pike', count: 1 }, hint: 'Catch 1 Pike in the Caldera Lake' },
       {
         objective: {
           kind: 'duel', area: 'caldera',
@@ -98,21 +98,21 @@ export const CALDERA_QUESTS: QuestDef[] = [
             at: { x: 1600, y: 1000 },
             look: { body: 0x6a4a34, accent: 0x3a2e22, hand: 0x4a3426, hat: 'hood', traits: ['rod', 'satchel', 'eyepatch'], size: 1.05, eye: 0xffb347 },
             challenge: [
-              'That is a gar on your hook. The Prince\'s cook pays a week\'s water for a gar.',
+              'That is a pike on your hook. The Prince\'s cook pays a week\'s water for a lava pike.',
               'I have been tracking that fish since spring. You just pulled it out from under me. Hand it over.',
             ],
             beaten: ['Keep it. Tell Ferro he still owes me a rod. He knows which one.'],
             coins: 65,
           },
         },
-        hint: 'Hookjaw Mott wants the gar — beat him on the jetty road',
+        hint: 'Hookjaw Mott wants the pike — beat him on the jetty road',
       },
     ],
     complete: [
-      'A gar! Look at that snout — like a glazier\'s knife. And Mott ran off with an empty sack? Good.',
-      'Forty years on this jetty and you are the second person I have seen land one. The first was me.',
+      'A pike! Look at those teeth — like a row of glazier\'s knives. And Mott ran off with an empty sack? Good.',
+      'Forty years on this jetty and you are the second person I have seen land one. The first was me. Have a bottle on it.',
     ],
-    reward: { orbs: 4, coins: 80 },
+    reward: { orbs: 4, coins: 80, potions: ['burning:b'] },
   },
   {
     id: 'caldera-waterboy',
@@ -211,9 +211,9 @@ export const CALDERA_QUESTS: QuestDef[] = [
     complete: [
       'The keep sent a hush after you? Then it is true. Grandmother says: the stone will not break for blows.',
       'High vents say: it breaks for its own heat. Surtr\'s clock says: wait, and it will open on its own.',
-      'So when the Prince boils over — and he will — wait for the crack. Then hit him. Take this.',
+      'So when the Prince boils over — and he will — wait for the crack. Then hit him. Take this. It is good for timing.',
     ],
-    reward: { orbs: 5 },
+    reward: { orbs: 5, potions: ['clock:b'] },
   },
   {
     id: 'caldera-heir',
@@ -259,6 +259,6 @@ export const CALDERA_QUESTS: QuestDef[] = [
       'The board burns. Eleven years of marks, gone up in a minute. I am crying and laughing. Both.',
       'There is one door left in this crater. Up on the rim. I do not envy you it.',
     ],
-    reward: { orbs: 6, coins: 150 },
+    reward: { orbs: 6, coins: 150, crate: 'treasure-rare' },
   },
 ];

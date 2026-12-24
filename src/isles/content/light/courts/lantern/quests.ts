@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { COLUMBARIUM, MOURNING, wireFoot } from './area';
-import { FISH_CARP, FISH_PIKE } from './items';
 
 /**
  * The Lantern Court's five side quests.
@@ -85,28 +84,28 @@ export const LANTERN_QUESTS: QuestDef[] = [
     name: 'A Boat With No Lantern',
     giver: 'lantern-nell',
     offer: [
-      'Granny said soul carp carry the light that drips off the lanterns down to the bottom, to the dark.',
+      'Granny said the eels carry the light that drips off the lanterns down to the bottom, to the dark.',
       'She said down there it rests. I kept her wick-bead when they hung her. It still glows. Look.',
-      'If you caught me a soul carp, I could tie the bead to it and let it go. Then a bit of her could rest.',
+      'If you caught me an eel, I could tie the bead to it and let it go. Then a bit of her could rest.',
     ],
     accept: [
-      'Cast off the kerb. Soul carp only bite at shiny things. Fortune rod, or a prism one. Don\'t tell the Warden.',
+      'Cast off the kerb. They pull hard and they tie your line in knots. Don\'t let go. Don\'t tell the Warden.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_CARP, count: 1 },
-        hint: 'Catch a soul carp in the Lantern Lake',
+        objective: { kind: 'fish', fish: 'fish-eel', count: 1 },
+        hint: 'Catch 1 Eel in the Lantern Lake',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'lantern-nell', item: FISH_CARP, count: 1,
+          kind: 'deliver', npc: 'lantern-nell', item: 'fish-eel', count: 1,
           lines: [
-            'Oh, he\'s BEAUTIFUL. Hold him still. There — the bead\'s tied to his fin. Off you go, fishy.',
+            'Oh, he\'s BEAUTIFUL. Hold him STILL. There — the bead\'s tied behind his fin. Off you go, wriggly.',
             'He\'s going down! Right down! I can\'t see the light any more. That means it\'s dark down there!',
             'Uh oh. That\'s the Lake-Warden. He counts every light on the lake. He\'s just counted one fewer.',
           ],
         },
-        hint: 'Bring the soul carp to Nell at the boat landing',
+        hint: 'Bring the Eel to Nell at the boat landing',
       },
       {
         objective: {
@@ -136,9 +135,9 @@ export const LANTERN_QUESTS: QuestDef[] = [
     ],
     complete: [
       'He went away grumbling and didn\'t write me down! He wrote down "sank". I watched him.',
-      'Granny\'s resting. A bit of her. Here — it\'s a ghostlight pike. I caught it with my hands. Nobody believes me.',
+      'Granny\'s resting. A bit of her. Here — it\'s a Speed Potion. I won it off a lamp-boy, racing. Nobody believes me.',
     ],
-    reward: { orbs: 11, coins: 90, item: FISH_PIKE, itemCount: 1 },
+    reward: { orbs: 11, coins: 90, potions: ['speed:b'] },
   },
 
   // ── 3. Nailed Open — collect + talk + duel ───────────────────────────
@@ -290,8 +289,8 @@ export const LANTERN_QUESTS: QuestDef[] = [
     complete: [
       'He has opened the little lantern. It was empty. He says he always knew. He says he couldn\'t bear to look.',
       'Then he opened one more. Just one. It went up, and up, and we all watched it until it was gone.',
-      'Take the Columbarium\'s alms. He says the dead have no need of wax money. He is right, of course.',
+      'Take the alms, and the crate they were kept on. He says the dead have no need of either. He is right, of course.',
     ],
-    reward: { orbs: 15, coins: 260 },
+    reward: { orbs: 15, coins: 260, crate: 'treasure-common' },
   },
 ];

@@ -636,6 +636,30 @@ export function drawBiteSnap(g: Phaser.GameObjects.Graphics, col: SnowColorFn, x
   }
 }
 
+/** Deep Freeze: a block of ice round the body, cracking as `left` (1 to 0) runs out. */
+export function drawFrozen(g: Phaser.GameObjects.Graphics, col: SnowColorFn, x: number, y: number, r: number, left: number): void {
+  const R = r + 11;
+  const pts = Array.from({ length: 7 }, (_, i) => {
+    const a = (i / 7) * Math.PI * 2 - 1.3;
+    const d = R * (i % 2 ? 1.12 : 0.94);
+    return new Phaser.Math.Vector2(x + Math.cos(a) * d, y + Math.sin(a) * d);
+  });
+  g.fillStyle(col(0x9fd4ff), 0.45);
+  g.fillPoints(pts, true);
+  g.lineStyle(2.4, col(0xe6f6ff), 0.95);
+  g.strokePoints(pts, true);
+  g.lineStyle(1.6, col(0xffffff), 0.8);
+  g.lineBetween(x - R * 0.5, y - R * 0.55, x - R * 0.1, y - R * 0.75);
+  g.lineBetween(x - R * 0.6, y - R * 0.3, x - R * 0.35, y - R * 0.42);
+  if (left > 0.45) return;
+  g.lineStyle(1.4, col(0xffffff), 0.9);
+  for (const a of [0.4, 2.2, 4.1]) {
+    const mx = x + Math.cos(a) * R * 0.5, my = y + Math.sin(a) * R * 0.5;
+    g.lineBetween(x + Math.cos(a) * R, y + Math.sin(a) * R, mx, my);
+    g.lineBetween(mx, my, mx + Math.cos(a + 0.9) * R * 0.35, my + Math.sin(a + 0.9) * R * 0.35);
+  }
+}
+
 /** Frostbitten (Frost's Bite landed): rime crystals climbing the victim. */
 export function drawFrostbite(g: Phaser.GameObjects.Graphics, col: SnowColorFn, x: number, y: number, t: number, a: number): void {
   g.lineStyle(2, col(SNOW.fang), 0.55 * a);

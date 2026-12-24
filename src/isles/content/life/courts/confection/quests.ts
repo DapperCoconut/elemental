@@ -1,5 +1,4 @@
 import type { QuestDef } from '../../../../IslesTypes';
-import { FISH_EEL, FOOD_TONIC, RECIPE_TONIC, ROCK_SALT } from './items';
 
 /**
  * The Confection Court's five side stories — sweet on top, salt underneath. A junior weigh-clerk
@@ -187,9 +186,10 @@ export const CONFECTION_QUESTS: QuestDef[] = [
       },
     ],
     complete: [
-      'Damp! He\'ll say it was damp. Bless the man\'s cowardice. Here — a fistful for you. Salt your soup with it, or your enemies.',
+      'Damp! He\'ll say it was damp. Bless the man\'s cowardice.',
+      'Here, a Damage Potion. We kept it under the salt for the day Frappé came down. You\'ve earned it, love.',
     ],
-    reward: { orbs: 5, coins: 40, item: ROCK_SALT, itemCount: 3 },
+    reward: { orbs: 5, coins: 40, potions: ['damage:b'] },
   },
 
   {
@@ -197,24 +197,24 @@ export const CONFECTION_QUESTS: QuestDef[] = [
     offer: [
       'My girl Candy Mae works the cube press. Twelve-hour shifts. And she comes home happy. That\'s the trouble.',
       'Nanny Sugarplum spoons her lullaby syrup into every mill child at the gate. They work, they smile, they forget.',
-      'Old anglers\' cure for a sweet head: the gall of a caramel eel. Bitter as a tithe-bill. One spoon wakes the dead.',
-      'Catch me an eel out of the Pool. Demerara knows the tonic. My hands shake too much now to land one.',
+      'Old anglers\' cure for a sweet head: a Clock Potion. One sip and you know the hour, and how many you\'ve lost.',
+      'It takes two eels, and Ezra Reedbottom in Mossgate to brew them. My hands shake too much now to land one.',
     ],
     accept: [
-      'You\'ll want a briarwood rod for the syrup — Mossgate sells them. The eels lie deep, where it\'s darkest.',
+      'Take a good rod, they pull. The eels lie deep, where it\'s darkest. Then east down the road to Mossgate.',
     ],
     stages: [
-      { objective: { kind: 'fish', fish: FISH_EEL, count: 1 }, hint: 'Land a caramel eel in the Treacle Pool (briarwood rod)' },
-      { objective: { kind: 'cook', recipe: RECIPE_TONIC }, hint: 'Have The Sugar Loaf make an Eel-Gall Tonic' },
+      { objective: { kind: 'fish', fish: 'fish-eel', count: 2 }, hint: 'Catch 2 Eels in the Treacle Pool' },
+      { objective: { kind: 'brew', potion: 'clock' }, hint: 'Have Ezra Reedbottom in Mossgate brew a Clock Potion (2 Eels)' },
       {
         objective: {
-          kind: 'deliver', npc: NPC.candymae, item: FOOD_TONIC, count: 1, lines: [
-            'Bleh! That\'s — that\'s HORRIBLE! Why would you — oh. Oh. Where\'s Da? How long have I been on the press?',
+          kind: 'deliver', npc: NPC.candymae, item: 'potion-clock', count: 1, lines: [
+            'Bleh! That\'s SOUR! It ticks all the way down! Why would you — oh. Oh. Where\'s Da? How long have I been on the press?',
             'My hands hurt. They\'ve been hurting for months, haven\'t they. Why didn\'t they hurt before?',
             'Nanny\'s coming. She always comes when one of us stops smiling.',
           ],
         },
-        hint: 'Give Candy Mae the tonic in the mill yard',
+        hint: 'Give Candy Mae a Clock Potion in the mill yard',
       },
       {
         objective: {
@@ -288,7 +288,8 @@ export const CONFECTION_QUESTS: QuestDef[] = [
     complete: [
       'Two hundred and six families. Their sugar, back in their own cupboards, with their own names on it.',
       'What\'s rotten we\'re burning in the square tonight. The whole town will smell of toffee. Come and stand by the fire.',
+      'And there was a crate at the back with nobody\'s name on it. I looked twice. So it\'s yours.',
     ],
-    reward: { orbs: 7, coins: 80 },
+    reward: { orbs: 7, coins: 80, crate: 'treasure-common' },
   },
 ];

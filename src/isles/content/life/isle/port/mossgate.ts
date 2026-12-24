@@ -264,7 +264,7 @@ function paintGround(g: G, rng: () => number): void {
   g.fillStyle(SEA_SHALLOW, 1); g.fillRect(0, SEA_Y, W, H - SEA_Y);
   g.fillStyle(SEA, 1); g.fillRect(0, SEA_Y + 50, W, H - SEA_Y - 50);
   g.fillStyle(SEA_DEEP, 1); g.fillRect(0, SEA_Y + 150, W, H - SEA_Y - 150);
-  // Drowned roots showing dark under the shallows — the root-reef the snapper live in.
+  // Drowned roots showing dark under the shallows — the root-reef the mullet graze.
   for (let k = 0; k < 9; k++) {
     let x = 100 + k * 290, y = SEA_Y + 20;
     g.lineStyle(10 - k % 3 * 2, 0x163a32, 0.55);
@@ -894,16 +894,16 @@ const POIS: Poi[] = [
   { kind: 'sign', at: { x: 1390, y: 150 }, text: 'NORTH — up the Elder to the Bloom Court. Prince Petalis\'s gardens. Keep to the gravel.' },
   { kind: 'sign', at: { x: 110, y: 690 }, text: 'WEST — The Confection Court. Prince Saccharo\'s Sweet-Tax house. Lick nothing.' },
   { kind: 'sign', at: { x: 2490, y: 690 }, text: 'EAST — The Wildhunt Court. Prince Fang\'s lodge. Do not run. Runners are hunted.' },
-  { kind: 'sign', at: { x: 1380, y: 1170 }, text: 'THE TAPROOT — Moorings at the end. Hulls: B. Underbough. Tackle: E. Reedbottom, under the last arch.' },
+  { kind: 'sign', at: { x: 1380, y: 1170 }, text: 'THE TAPROOT — Moorings at the end. Hulls: B. Underbough. Rods, fish and potions: E. Reedbottom, under the last arch.' },
   {
     kind: 'sign', at: { x: 1760, y: 1220 },
     text: 'THE BLOOM TITHE. Each house, each season, against the Empress\'s weight. Short houses shall be pruned to flower.',
   },
   { kind: 'sign', at: { x: 980, y: 290 }, text: 'THE GREEN SHOOT. The Elder\'s last. Do not tread, cut, graft or weigh it. — M. Sorrel' },
   { kind: 'sign', at: { x: 560, y: 1110 }, text: 'THE FALLEN ELDER. Came down in the first storm. We moved in. It did not mind.' },
-  { kind: 'chest', id: 'mossgate-chest-plate', at: { x: 44, y: 1220 }, coins: 110, orbs: 1 },
-  { kind: 'chest', id: 'mossgate-chest-crook', at: { x: 2200, y: 1430 }, orbs: 2, coins: 50 },
-  { kind: 'chest', id: 'mossgate-chest-tithe', at: { x: 1730, y: 1250 }, coins: 360, open: { monarch: 'verdigra' } },
+  { kind: 'chest', id: 'mossgate-chest-plate', at: { x: 44, y: 1220 }, crate: 'treasure-common', orbs: 1 },
+  { kind: 'chest', id: 'mossgate-chest-crook', at: { x: 2200, y: 1430 }, crate: 'treasure-common', orbs: 2 },
+  { kind: 'chest', id: 'mossgate-chest-tithe', at: { x: 1730, y: 1250 }, crate: 'treasure-rare', open: { monarch: 'verdigra' } },
 ];
 
 export const MOSSGATE_AREA: AreaDef = {

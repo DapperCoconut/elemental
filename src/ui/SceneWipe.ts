@@ -11,12 +11,12 @@ import Phaser from 'phaser';
 
 /** Every menu, and the colour it is wiped in with. A scene that is not here is never wiped to or from. */
 const MENUS: Record<string, string> = {
-  TitleScene: '#ff6a1e', MenuScene: '#e8213c', EncounterScene: '#e8213c', GameOverScene: '#ffc44d', CampaignElementSelectScene: '#ff7a2f',
+  TitleScene: '#ff6a1e', MenuScene: '#e8213c', EncounterScene: '#e8213c', GameOverScene: '#ffc44d', RealityPickScene: '#2b4fd8',
   RankedScene: '#d9a441', RankedBanScene: '#e8213c', RankedSelectScene: '#d9a441', RankedIntermissionScene: '#d9a441',
-  OnlineLobbyScene: '#17c3a2', StrongholdSetupScene: '#3f86f0', IslesSlotScene: '#ff7a2f', CampaignSlotSelectScene: '#ff7a2f',
+  OnlineLobbyScene: '#17c3a2', StrongholdSetupScene: '#3f86f0', IslesSlotScene: '#ff7a2f',
   LegendsScene: '#e0a92e', LegendsMapScene: '#e0a92e', CrestScene: '#ff7a2f',
   ShopScene: '#3aa9e8', LabScene: '#8a4bf0', DisgracedLabScene: '#8a4bf0', QuantumLabScene: '#8a4bf0',
-  AchievementsScene: '#e0a92e', QuestScene: '#c98a45', VaultScene: '#e0a92e', HubScene: '#17c3a2',
+  AchievementsScene: '#e0a92e', QuestScene: '#c98a45', HubScene: '#17c3a2',
 };
 
 const COVER_MS = 190, REVEAL_MS = 260, STAGGER_MS = 40;

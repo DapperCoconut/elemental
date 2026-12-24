@@ -35,7 +35,7 @@ export const FORGE_NPCS: NpcDef[] = [
         when: REGENT,
         lines: [
           'They\'re unsealing the cells. I\'ve a crowbar for every household on the Row and I\'m giving them away.',
-          'Giving! Me! Ezra would laugh himself silly. Charms are still for sale. I\'m not a saint.',
+          'Giving! Me! Ezra would laugh himself silly. Potions are still for sale. I\'m not a saint.',
         ],
       },
       {
@@ -57,13 +57,13 @@ export const FORGE_NPCS: NpcDef[] = [
           'Clinker and Daughter. I\'m the daughter. Clinker\'s been in the Sepulchre eleven years. He hung light.',
           'The Iron Tithe, love: your stone\'s owed as ore, smelted, and hung on the Hook as pig. By weight.',
           'Hang light and they wall you up. Brick your forge. Cast your name on a bell. You\'ll see the bells.',
-          'Charms on the rail behind me. Three at a time, they\'ll take. Forge-made. They\'ll fight with you.',
+          'Potions on the rail behind me, crates under it. Drink one before you fight. It\'ll do more than nails would.',
         ],
       },
     ],
     barks: [
       { when: PRINCE, lines: ['Listen! No hammer!', 'I can hear the kettle!'] },
-      { lines: ['Nails, hinges, charms!', 'Don\'t touch that, it\'s hot.', 'Everything\'s hot, love. That\'s the trade.', 'Mind the Hook.'] },
+      { lines: ['Nails, hinges, potions!', 'Don\'t touch that, it\'s hot.', 'Everything\'s hot, love. That\'s the trade.', 'Mind the Hook.'] },
     ],
   },
 
@@ -172,7 +172,7 @@ export const FORGE_NPCS: NpcDef[] = [
         when: REGENT,
         lines: [
           'The cells are open and half the town is coming home thin as rail. My pot\'s been on since dawn.',
-          'Bring me perch, if you\'re passing. The pond\'s anyone\'s now. It was always anyone\'s.',
+          'It\'s perch again. I caught them in broad daylight. The pond\'s anyone\'s now. It was always anyone\'s.',
         ],
       },
       {
@@ -191,7 +191,7 @@ export const FORGE_NPCS: NpcDef[] = [
       {
         when: { quest: Q_PERCH },
         lines: [
-          'Ironscale perch, three. Cast off the kerb where the steam\'s thickest — they like it warm.',
+          'Perch, three. Cast off the kerb where the steam\'s thickest — they like it warm.',
           'Then take them to Fenwick at the third furnace. He\'ll say he\'s not hungry. Feed him anyway.',
         ],
       },

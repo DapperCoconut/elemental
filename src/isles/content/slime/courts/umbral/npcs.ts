@@ -41,7 +41,7 @@ export const UMBRAL_NPCS: NpcDef[] = [
         when: PRINCE,
         lines: [
           'His Highness lit a lamp. A yellow one, in the Bole\'s door. People have stood before it for hours.',
-          'Just standing. Looking at their own hands. Charms are where they always were, dear.',
+          'Just standing. Looking at their own hands. Potions are where they always were, dear.',
         ],
       },
       {
@@ -54,13 +54,13 @@ export const UMBRAL_NPCS: NpcDef[] = [
         lines: [
           'The Unlit Window, dear. I sell what a body needs in the dark. Come in. Mind the step; there\'s no light.',
           'You\'re new. You look up when you walk in here. Everyone new does. There\'s nothing up there. Leaves.',
-          'Charms on the shelf by feel — you can wear three. A hook, a pin, a locket, a ring. All of them work blind.',
+          'Potions on the shelf by feel. Damage is the square bottle, Heal the round one. Item crates underneath; mind your shins.',
         ],
       },
     ],
     barks: [
-      { when: PRINCE, lines: ['A lamp! A yellow lamp!', 'Charms, dear. In the light, now.'] },
-      { lines: ['Charms by feel.', 'Mind the step, dear.', 'Something for the dark?', 'Hush. Somebody\'s listening.'] },
+      { when: PRINCE, lines: ['A lamp! A yellow lamp!', 'Potions, dear. In the light, now.'] },
+      { lines: ['Potions by feel.', 'Mind the step, dear.', 'Something for the dark?', 'Hush. Somebody\'s listening.'] },
     ],
   },
 
@@ -288,13 +288,13 @@ export const UMBRAL_NPCS: NpcDef[] = [
       {
         when: { quest: Q_GREY },
         lines: [
-          'An umbra pike. Long, black, mean. Antivenin rod — blackwater eats an ordinary line. Then to Hesper.',
+          'A pike. Just the one. Long, dark, mean. Out in the deep of the mere. Then to Hesper.',
         ],
       },
       {
         lines: [
-          'Blackwater. Nothing in it casts a shadow, so you fish by feel. You\'ll need an antivenin rod for it.',
-          'Shade perch near the bank. Pike further out. And the eclipse eel, which bites only in the dark of the dark.',
+          'Blackwater. Nothing in it casts a shadow, so you fish by feel.',
+          'Perch near the bank. Pike further out. And the wraith roach, which I\'ve had on the line twice and never once seen.',
           'My Hesper\'s going grey. We were late with the cloth. They passed us over. Twice now.',
         ],
       },

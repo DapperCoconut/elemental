@@ -1,7 +1,7 @@
 import type { Fighter } from '../../../../../entities/Fighter';
 
 /**
- * Plumbing shared by the Dynamo Court's gimmicks, prince and charms. Mechanics only — the art
+ * Plumbing shared by the Dynamo Court's gimmicks and prince. Mechanics only — the art
  * lives in `art.ts`.
  */
 

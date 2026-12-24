@@ -11,7 +11,6 @@ import {
   testRig, traveller, walkHouse, yardstick, type LineSheet,
 } from './buildings';
 import { ENC_DRYING_LINES, ENC_FULL_SAIL, ENC_LOOM, ENC_PATCHWORK, ENC_ROPE_WALK } from './encounters';
-import { FISHERY } from './items';
 import { CROWD_BARKS, CROWD_LOOKS, SAILMAKER_NPCS } from './npcs';
 import { WARP_COTTAGE } from './quests';
 
@@ -523,10 +522,10 @@ export const SAILMAKER_AREA: AreaDef = {
     { kind: 'encounter', id: ENC_LOOM },
     { kind: 'encounter', id: ENC_PATCHWORK },
     { kind: 'prince', id: 'hem', at: { x: 400, y: 886 } },
-    { kind: 'water', id: 'sailmaker-cove', shape: COVE, fishery: FISHERY },
-    { kind: 'chest', id: 'sailmaker-wreck-chest', at: { x: 96, y: 1290 }, coins: 70, orbs: 1 },
-    { kind: 'chest', id: 'sailmaker-crowsnest-chest', at: { x: 2300, y: 300 }, coins: 110 },
-    { kind: 'chest', id: 'sailmaker-loft-chest', at: { x: 1120, y: 196 }, coins: 50, orbs: 1 },
+    { kind: 'water', id: 'sailmaker-cove', shape: COVE, fishery: 'sailmaker-cove' },
+    { kind: 'chest', id: 'sailmaker-wreck-chest', at: { x: 96, y: 1290 }, crate: 'treasure-common', orbs: 1 },
+    { kind: 'chest', id: 'sailmaker-crowsnest-chest', at: { x: 2300, y: 300 }, crate: 'treasure-common' },
+    { kind: 'chest', id: 'sailmaker-loft-chest', at: { x: 1120, y: 196 }, crate: 'treasure-common', orbs: 1 },
   ],
   npcs: SAILMAKER_NPCS,
   crowd: {

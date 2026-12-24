@@ -878,10 +878,10 @@ const POIS: Poi[] = [
   { kind: 'sign', at: { x: 1060, y: 2222 }, text: 'BELLOWS HALL. The rows blow in turn, south to north. Keep off the grilles. Mind the hoppers.' },
   { kind: 'sign', at: { x: 1060, y: 1650 }, text: 'BOTTLING FLOOR. Cracked stock bursts on the belt. The line-brake is for the Corkwarden\'s use only.' },
   { kind: 'sign', at: { x: 700, y: 970 }, text: 'VANE GALLERY. The wind is the King\'s and blows where he says. Keep clear of the vanes.' },
-  { kind: 'chest', id: 'lung-chest-bellows', at: { x: 1100, y: 1800 }, coins: 300, orbs: 3 },
-  { kind: 'chest', id: 'lung-chest-bottling', at: { x: 950, y: 1420 }, item: 'charm-lung-corked-breath', coins: 160 },
-  { kind: 'chest', id: 'lung-chest-gallery', at: { x: 1460, y: 900 }, item: 'charm-lung-vane-feather', orbs: 4 },
-  { kind: 'chest', id: 'lung-chest-throne', at: { x: 640, y: 262 }, coins: 520, orbs: 8, open: { monarch: 'aerion' } },
+  { kind: 'chest', id: 'lung-chest-bellows', at: { x: 1100, y: 1800 }, crate: 'treasure-rare', orbs: 3 },
+  { kind: 'chest', id: 'lung-chest-bottling', at: { x: 950, y: 1420 }, crate: 'treasure-epic' },
+  { kind: 'chest', id: 'lung-chest-gallery', at: { x: 1460, y: 900 }, crate: 'treasure-epic', orbs: 4 },
+  { kind: 'chest', id: 'lung-chest-throne', at: { x: 640, y: 262 }, crate: 'treasure-rare', orbs: 8, open: { monarch: 'aerion' } },
 ];
 
 export const LUNG_AREA: AreaDef = {

@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { CRACK_LEDGE, GRINDING_WHEEL, LAPIDARY_BENCHES, OLD_ROD } from './area';
-import { FISH_PIKE, FISH_TETRA } from './items';
 
 /**
  * The Geode Court's five side quests.
@@ -89,25 +88,26 @@ export const GEODE_QUESTS: QuestDef[] = [
     offer: [
       'The Cutting-House takes the lamp oil, for the chandeliers. After the crack goes dark, so does the Row.',
       'Little ones can\'t sleep in the dark in here. The walls creak and the points look like teeth.',
-      'But a tetra glows. Violet, faint, all night in a jar. Catch me three and take them to Ilse.',
+      'But the minnows in my pool eat crystal dust, and they glow. Violet, faint, all night in a jar.',
+      'Catch me three and take them to Ilse.',
     ],
     accept: [
       'Off the lip. They\'re quick and small — keep them in the bar and they tire. Ilse is at the lamp-house.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_TETRA, count: 3 },
-        hint: 'Catch 3 amethyst tetras in the crystal pool',
+        objective: { kind: 'fish', fish: 'fish-minnow', count: 3 },
+        hint: 'Catch 3 Minnows in the Crystal Pool',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'geode-ilse', item: FISH_TETRA, count: 3,
+          kind: 'deliver', npc: 'geode-ilse', item: 'fish-minnow', count: 3,
           lines: [
             'Three! Glowing already, look. One to the Mullions, one to the Seams, one to the twins at the end.',
             'Oh. Don\'t turn round. The Light-Warden is at the gate. Light is tithed, she\'ll say. All light.',
           ],
         },
-        hint: 'Bring the 3 tetras to Ilse at the lamp-house',
+        hint: 'Bring the 3 Minnows to Ilse at the lamp-house',
       },
       {
         objective: {
@@ -124,7 +124,7 @@ export const GEODE_QUESTS: QuestDef[] = [
             at: { x: 1500, y: 1110 },
             look: { body: 0xd8e4ec, accent: 0x9aaabb, hat: 'veil', traits: ['lantern', 'book'], size: 1.05, eye: 0xc8f0ff },
             challenge: [
-              'Oil, tallow, tetra. Anything that gives light in the Geode Court gives it first to the Cutting-House.',
+              'Oil, tallow, minnow. Anything that gives light in the Geode Court gives it first to the Cutting-House.',
               'A fish in a jar is a lamp. A lamp is tithed. These are three unpaid lamps.',
               'Come stand in the light, then. All of it. Let us see how you like it.',
             ],
@@ -137,9 +137,9 @@ export const GEODE_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Ilse says three windows on the Row are violet tonight. Three children asleep before the fourth bell.',
-      'Here — a pike. I caught it last spring and never told the Cutting-House. It\'s clearer than a lie.',
+      'Here — a Damage Potion. I caught two pike last spring, had them brewed, and never told the Cutting-House.',
     ],
-    reward: { orbs: 7, coins: 50, item: FISH_PIKE, itemCount: 1 },
+    reward: { orbs: 7, coins: 50, potions: ['damage:b'] },
   },
 
   // ── 3. The Buried Song — talk + visit + duel ─────────────────────────
@@ -238,9 +238,9 @@ export const GEODE_QUESTS: QuestDef[] = [
     ],
     complete: [
       'He flashed back! Three short and a long. That\'s "alive". He\'s alive. He\'s ALIVE.',
-      'Here — what I\'d saved for a bribe. I don\'t need a bribe now. I need a mirror and noon.',
+      'Here — what I\'d saved for a bribe. Coins and a Clock Potion. I don\'t need a bribe now. I need a mirror and noon.',
     ],
-    reward: { orbs: 8, coins: 60 },
+    reward: { orbs: 8, coins: 60, potions: ['clock:b'] },
   },
 
   // ── 5. The Back of the Stone — talk + visit + prince ─────────────────

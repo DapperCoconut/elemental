@@ -3,7 +3,6 @@ import { GRAVE_AREA } from './area';
 import { GRAVE_ENCOUNTERS, GRAVE_GIMMICKS } from './encounters';
 import { GRAVE_FLOOR } from './floor';
 import { FALLEN } from './fallen';
-import { ART_MORTIS, GRAVE_FISH, GRAVE_FISHERIES, GRAVE_ITEMS, GRAVE_SCRIPTS, GRAVE_SHOPS } from './items';
 import { GRAVE_COLOR } from './palette';
 import { MORTIS_BOSS } from './prince';
 import { GRAVE_QUESTS } from './quests';
@@ -22,7 +21,7 @@ export const GRAVE_COURT: CourtBundle = {
     isle: 'slime',
     element: 'death',
     name: 'The Grave Court',
-    prince: { id: 'mortis', name: 'Prince Mortis', title: 'Keeper of the Register', artifact: ART_MORTIS },
+    prince: { id: 'mortis', name: 'Prince Mortis', title: 'Keeper of the Register' },
     tier: 4,
     area: 'grave',
     floor: GRAVE_FLOOR,
@@ -33,10 +32,5 @@ export const GRAVE_COURT: CourtBundle = {
   area: GRAVE_AREA,
   gimmicks: GRAVE_GIMMICKS,
   boss: MORTIS_BOSS,
-  items: GRAVE_ITEMS,
-  scripts: GRAVE_SCRIPTS,
-  shops: GRAVE_SHOPS,
-  fish: GRAVE_FISH,
-  fisheries: GRAVE_FISHERIES,
   fallen: FALLEN,
 };

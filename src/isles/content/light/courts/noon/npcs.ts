@@ -41,13 +41,13 @@ export const NOON_NPCS: NpcDef[] = [
         when: PRINCE,
         lines: [
           'Somebody saw the Prince\'s shadow. A real one, on the Solarium steps. I sold forty pairs of specs by noon.',
-          'Well. By the next bell. Charms are on the counter, love. Mind the salve, it\'s for the sunburnt.',
+          'Well. By the next bell. Potions are on the counter, love. Mind the salve, it\'s for the sunburnt.',
         ],
       },
       {
         when: { questDone: Q_DARK },
         lines: [
-          'Old Halloran came in for the darkest lens I had. Said he\'d seen a black fish and wanted to see another.',
+          'Old Halloran came in for the darkest lens I had. Said he\'d three dark fish in a bowl and wanted a better look.',
           'I gave him my own, no charge. Man\'s eyes are older than the Noon. Somebody ought to look after them.',
         ],
       },
@@ -56,7 +56,7 @@ export const NOON_NPCS: NpcDef[] = [
           'Smoked glass, licensed. Salve for the burn. You\'ll want both if you\'re stopping on the square.',
           'The Noon\'s been up twenty-two years, love. The Despot pinned the sun overhead and it never came down.',
           'Licensed smoked glass is the only shade you\'re let carry. One lens per eye, stamped. I do the stamping.',
-          'Charms on the counter — you can wear three. Light-work, all of it. Turned to your side, for once.',
+          'Potions and crates on the counter. A Lesser potion does you one fight. Go up a size if you\'re stopping longer.',
         ],
       },
     ],
@@ -78,33 +78,32 @@ export const NOON_NPCS: NpcDef[] = [
     title: 'The Sunrise Bun',
     look: { body: 0xe2bc96, accent: 0xe8a834, hat: 'chef', traits: ['apron'], size: 1.15, eye: 0x8a5a2a },
     at: { x: 2140, y: 1604 },
-    role: { kind: 'bakery', id: 'noon-bun' },
     talks: [
       {
         when: DESPOT,
         lines: [
           'I got up before dawn this morning. BEFORE DAWN. There was a dawn to be before! I wept into the dough.',
-          'Every bun I bake now is the real thing. Bring me fish and flour and I\'ll bake you a sunrise.',
+          'Every bun I bake now is the real thing. Every one\'s a sunrise, and there\'s one outside to match.',
         ],
       },
       {
         when: PRINCE,
         lines: [
           'The Censor came to scrape my sign again and the Prince\'s man sent him away. Said it was "a nice sun".',
-          'A NICE SUN. Coming up. On my own sign. Bring me your catch, I\'m in a baking mood.',
+          'A NICE SUN. Coming up. On my own sign. I\'ve painted it twice as big. I\'m in a baking mood.',
         ],
       },
       {
         lines: [
           'The Sunrise Bun! The sign\'s a sun coming up. The Censor scrapes it off once a month and I paint it back.',
           'My mother baked at dawn. Real dawn, when the sky went pink. I was nine. I bake as if it still happens.',
-          'Bring me flour off Gilly\'s cart and anything out of the pool and I\'ll bake it. Pool fish rise lovely.',
+          'I bake for the square, and for the Dusk-house queue. Flour off Gilly\'s cart. It\'s only buns. It\'s only hope.',
         ],
       },
     ],
     barks: [
       { when: PRINCE, lines: ['Buns! Shaped like a sunrise! Legally!', 'Hot from the oven, like everything.'] },
-      { lines: ['Sunrise Buns, hot!', 'Bream bloomers on the hour — any hour!', 'I remember pink. Pink, I tell you.'] },
+      { lines: ['Sunrise Buns, hot!', 'Fresh on the hour — any hour!', 'I remember pink. Pink, I tell you.'] },
     ],
   },
 
@@ -115,13 +114,12 @@ export const NOON_NPCS: NpcDef[] = [
     title: 'The Mill Cart',
     look: { body: 0xd8b48e, accent: 0xefe2c4, hat: 'straw', traits: ['pack'], size: 0.85 },
     at: { x: 1860, y: 1640 },
-    role: { kind: 'shop', id: 'noon-mill' },
     talks: [
       {
         when: DESPOT,
         lines: [
           'The mill\'s stopped bleaching the flour. It\'s gone a sort of yellow. Honor says that\'s what flour IS.',
-          'I never knew. I never knew flour had a colour. Want some? It\'s yellow!',
+          'I never knew. I never knew flour had a colour. Look at it! It\'s yellow!',
         ],
       },
       {
@@ -131,7 +129,7 @@ export const NOON_NPCS: NpcDef[] = [
       {
         lines: [
           'Flour off the lower terrace mill. Bleached in the open sun, by law. Everything on Solmara is.',
-          'Honor buys it by the sack for the Sunrise Bun. You can too. She\'ll bake whatever you bring her with it.',
+          'Honor buys it by the sack for the Sunrise Bun. The whole cart, most days. I push it up and roll it down.',
           'I\'m nineteen. I\'ve never seen a night. Honor says the stars were like flour spilt on a black table.',
         ],
       },
@@ -326,13 +324,13 @@ export const NOON_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_DARK },
         lines: [
-          'I keep the gobies in a bowl on my sill. Two little dark shapes going round. I watch them for hours.',
+          'I keep the minnows in a bowl on my sill. Three little dark shapes going round. I watch them for hours.',
           'Star-gazing, I call it. Don\'t laugh. It\'s the closest I have.',
         ],
       },
       {
         when: { quest: Q_DARK },
-        lines: ['Glare gobies, from the pool. Two. You\'ll need a prism rod or the glare blinds the float. Go on.'],
+        lines: ['Minnows, from the pool. Three. Watch the float and not the water, or the glare will have your eyes too. Go on.'],
       },
       {
         lines: [
@@ -343,7 +341,7 @@ export const NOON_NPCS: NpcDef[] = [
       },
     ],
     barks: [
-      { when: { questDone: Q_DARK }, lines: ['Round and round, two dark stars.', 'Patient things.'] },
+      { when: { questDone: Q_DARK }, lines: ['Round and round, three dark stars.', 'Patient things.'] },
       { lines: ['There. There goes one.', 'Thirty years of tables.', 'A dark shape. A small night.'] },
     ],
   },

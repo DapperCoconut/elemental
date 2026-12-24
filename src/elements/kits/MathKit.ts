@@ -30,6 +30,20 @@ export const MATH_ID = {
 const PILLAR_CAP = 5;
 const ORBIT_R = 46;
 const ORBIT_SPEED = 2.6;
+// Focuses
+/** Abacus: a bigger ring, thrown faster. */
+const ABACUS_PILLARS = 7;
+const ABACUS_SPEED = 1.3;
+const ABACUS_RATE = 0.65;
+/** Integral: the burning ground lasts, and the graph hardly sinks. */
+const INTEGRAL_RATE_MS = 5500;
+const INTEGRAL_DROP_MULT = 0.5;
+const INTEGRAL_PILLAR_DMG = 10;
+const INTEGRAL_BOMB_DMG = 16;
+/** Demolition: bigger clusters, thrown wider (the width is `stats.splash`). */
+const DEMOLITION_BOMBLETS = 5;
+const DEMOLITION_RATE_MS = 2200;
+
 const PILLAR_WINDUP_MS = 140;
 const PILLAR_SPEED = 1000;
 const PILLAR_RANGE = 540;
@@ -200,6 +214,7 @@ export interface MathArenaApi {
   /** 0 (flawless) … ~0.5 (easy): the bot's `castSkipChance`, read as how slow it is at sums. */
   get npcSlack(): number;
   isTargetable(f: Fighter): boolean;
+  hasFocus(owner: Owner, focusId: string): boolean;
   mathColor(owner: Owner, base: number): number;
   buildPlayerContext(x: number, y: number): CastContext;
   /** Online: relay something only the owner's sim decides as a pseudo-cast. */
@@ -273,6 +288,14 @@ export class MathKit {
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.radius || 20; }
   private alive(f: Fighter | null | undefined): boolean { return !!f && f.active && f.hp > 0; }
   private hex(color: number): string { return `#${color.toString(16).padStart(6, '0')}`; }
+
+  private focus(owner: Owner, name: 'abacus' | 'integral' | 'demolition'): boolean {
+    return this.api.hasFocus(owner, `magic-${name}`);
+  }
+  private pillarCap(owner: Owner): number { return this.focus(owner, 'abacus') ? ABACUS_PILLARS : PILLAR_CAP; }
+  private rateMs(owner: Owner): number {
+    return this.focus(owner, 'integral') ? INTEGRAL_RATE_MS : this.focus(owner, 'demolition') ? DEMOLITION_RATE_MS : RATE_MS;
+  }
 
   private isMath(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === MATH_ELEMENT_ID : this.api.npcElementId === MATH_ELEMENT_ID;
@@ -349,7 +372,7 @@ export class MathKit {
     const b = this.api.bounds;
     let u = (x - b.centerX) / (b.width / 2);
     if (this.mirrored(owner)) u = -u;
-    const g = degree <= 0 ? FLAT_LEVEL : Math.pow(u, degree) - INTEGRAL_DROP * (degree - 1);
+    const g = degree <= 0 ? FLAT_LEVEL : Math.pow(u, degree) - INTEGRAL_DROP * (this.focus(owner, 'integral') ? INTEGRAL_DROP_MULT : 1) * (degree - 1);
     return b.centerY - (b.height / 2) * CURVE_SCALE * g;
   }
 
@@ -487,7 +510,7 @@ export class MathKit {
     }
     const s = this.sides.player;
     const p = this.api.player;
-    if (!this.isMath('player') || !this.alive(p) || this.cine || !s.problem || s.pillars >= PILLAR_CAP) return;
+    if (!this.isMath('player') || !this.alive(p) || this.cine || !s.problem || s.pillars >= this.pillarCap('player')) return;
     if (!this.canAct(p, 'click')) return;
     if (e.key === 'Backspace') { s.typed = s.typed.slice(0, -1); return; }
     if (!/^[0-9]$/.test(e.key)) return;
@@ -509,7 +532,7 @@ export class MathKit {
 
   private solve(owner: Owner): void {
     const s = this.side(owner);
-    if (s.pillars >= PILLAR_CAP) return;
+    if (s.pillars >= this.pillarCap(owner)) return;
     s.pillars += 1;
     s.typed = '';
     s.problem = owner === 'player' ? crunchProblem() : null;
@@ -560,7 +583,7 @@ export class MathKit {
         fl.launched = true;
         this.fx(fl.owner).launch(fl.x, fl.y, fl.ang);
       }
-      const step = PILLAR_SPEED * dt;
+      const step = PILLAR_SPEED * (this.focus(fl.owner, 'abacus') ? ABACUS_SPEED : 1) * dt;
       const nx = fl.x + Math.cos(fl.ang) * step;
       const ny = fl.y + Math.sin(fl.ang) * step;
       for (const t of this.targetsOf(fl.owner)) {
@@ -569,7 +592,7 @@ export class MathKit {
         fl.hit.add(t);
         this.fx(fl.owner).pillarHit(t.x, t.y, fl.ang);
         if (this.simulates(fl.owner)) {
-          this.hit(fl.owner, t, PILLAR_DMG);
+          this.hit(fl.owner, t, this.focus(fl.owner, 'integral') ? INTEGRAL_PILLAR_DMG : PILLAR_DMG);
           if (!t.unstoppable) {
             this.knocks.set(t, { vx: Math.cos(fl.ang) * PILLAR_KNOCK, vy: Math.sin(fl.ang) * PILLAR_KNOCK, until: this.now + PILLAR_KNOCK_MS });
           }
@@ -619,7 +642,7 @@ export class MathKit {
     const f = this.fighter(owner);
     if (!this.alive(f)) return;
     this.ensureLayers();
-    s.rateUntil = this.now + RATE_MS;
+    s.rateUntil = this.now + this.rateMs(owner);
     s.rateTick = this.now + RATE_TICK_MS;
     this.avatar(owner)?.play('slam', Math.PI / 2);
     this.api.scene.cameras.main.shake(160, 0.004);
@@ -632,7 +655,7 @@ export class MathKit {
     for (const t of this.targetsOf(owner)) {
       if (!this.under(owner, t.x, t.y)) continue;
       this.fx(owner).painTick(t.x, t.y);
-      this.hit(owner, t, RATE_TICK_DMG[s.degree] ?? RATE_TICK_DMG[1], { dot: true });
+      this.hit(owner, t, (RATE_TICK_DMG[s.degree] ?? RATE_TICK_DMG[1]) * (this.focus(owner, 'abacus') ? ABACUS_RATE : 1), { dot: true });
     }
   }
 
@@ -648,7 +671,7 @@ export class MathKit {
       const x = b.left + (b.width * (i + 0.5)) / BOMB_COUNT;
       const y = Phaser.Math.Clamp(this.curveY(owner, x), b.top + 20, b.bottom - 20);
       this.bombs.push({
-        owner, x, y, r: splashOf(f, BOMB_R), dmg: BOMB_DMG, start: this.now, at: this.now + BOMB_FUSE_MS + i * 28, big: true, seed: i,
+        owner, x, y, r: splashOf(f, BOMB_R), dmg: this.focus(owner, 'integral') ? INTEGRAL_BOMB_DMG : BOMB_DMG, start: this.now, at: this.now + BOMB_FUSE_MS + i * 28, big: true, seed: i,
       });
     }
     // Differentiating the flat line leaves nothing: the board is wiped back to y = x.
@@ -671,9 +694,10 @@ export class MathKit {
       if (bomb.big) {
         this.api.scene.cameras.main.shake(120, 0.005);
         Sfx.playAt('explosion-medium', bomb.x, { volume: 0.5, rate: 0.9 + (bomb.seed % 3) * 0.12 });
-        for (let k = 0; k < BOMBLET_COUNT; k++) {
+        const bomblets = this.focus(bomb.owner, 'demolition') ? DEMOLITION_BOMBLETS : BOMBLET_COUNT;
+        for (let k = 0; k < bomblets; k++) {
           // Fixed scatter, so both machines of an online match see the same cluster.
-          const a = bomb.seed * 2.4 + (k / BOMBLET_COUNT) * TAU;
+          const a = bomb.seed * 2.4 + (k / bomblets) * TAU;
           spawned.push({
             owner: bomb.owner,
             x: Phaser.Math.Clamp(bomb.x + Math.cos(a) * BOMBLET_THROW, b.left + 12, b.right - 12),
@@ -865,7 +889,7 @@ export class MathKit {
     const s = this.sides.npc;
     switch (parts[0]) {
       case 'math-pil': {
-        const want = Phaser.Math.Clamp(n(1), 0, PILLAR_CAP);
+        const want = Phaser.Math.Clamp(n(1), 0, this.pillarCap('npc'));
         if (want > s.pillars) {
           this.ensureLayers();
           const a = s.orbit + ((want - 1) / want) * TAU;
@@ -911,7 +935,7 @@ export class MathKit {
     if (s.nextSolveAt === 0) s.nextSolveAt = this.now + BOT_SOLVE_MS;
     if (this.now >= s.nextSolveAt) {
       s.nextSolveAt = this.now + BOT_SOLVE_MS + BOT_SOLVE_SLACK_MS * Phaser.Math.Clamp(this.api.npcSlack, 0, 1) * 2;
-      if (s.pillars < PILLAR_CAP) this.solve('npc');
+      if (s.pillars < this.pillarCap('npc')) this.solve('npc');
     }
   }
 
@@ -919,6 +943,9 @@ export class MathKit {
 
   /** Pillars the bot has circling. */
   npcMathPillars(): number { return this.sides.npc.pillars; }
+
+  /** The ring holds all it can: solving on would be wasted. */
+  npcMathRingFull(): boolean { return this.sides.npc.pillars >= this.pillarCap('npc'); }
 
   /** The volley is worth throwing: the ring has closed on the target, so every pillar crosses them. */
   npcMathVolleyAim(): { x: number; y: number } | null {
@@ -928,7 +955,7 @@ export class MathKit {
     if (!t) return null;
     const d = Phaser.Math.Distance.Between(s.aimX, s.aimY, t.x, t.y);
     // A full ring fires on a looser read; one or two pillars wait for a clean one.
-    return d <= (s.pillars >= PILLAR_CAP ? 70 : s.pillars >= 3 ? 44 : 26) ? { x: s.aimX, y: s.aimY } : null;
+    return d <= (this.npcMathRingFull() ? 70 : s.pillars >= 3 ? 44 : 26) ? { x: s.aimX, y: s.aimY } : null;
   }
 
   /** Rate of Pain would burn the target right now (they stand well under the graph). */
@@ -952,10 +979,11 @@ export class MathKit {
     const t = this.nearestTarget('npc');
     if (!t) return false;
     const b = this.api.bounds;
+    const reach = splashOf(this.api.npc, BOMB_R) * 0.7;
     const cy = Phaser.Math.Clamp(this.curveY('npc', t.x), b.top + 20, b.bottom - 20);
-    if (Math.abs(cy - t.y) <= BOMB_R * 0.7) return true;
+    if (Math.abs(cy - t.y) <= reach) return true;
     // A steep curve passes close beside them without being close above or below.
-    return this.samples('npc').some((p) => Phaser.Math.Distance.Between(p.x, p.y, t.x, t.y) <= BOMB_R * 0.7);
+    return this.samples('npc').some((p) => Phaser.Math.Distance.Between(p.x, p.y, t.x, t.y) <= reach);
   }
 
   /** Differentiating would move the graph over a target that has stepped out of Rate of Pain. */
@@ -1029,7 +1057,7 @@ export class MathKit {
       const rewriting = 1 - this.morphK(owner);
       if (this.rateActive(owner)) {
         const left = s.rateUntil - this.now;
-        const fade = Math.min(1, left / 300) * Math.min(1, (RATE_MS - left) / 180);
+        const fade = Math.min(1, left / 300) * Math.min(1, (this.rateMs(owner) - left) / 180);
         drawPainRegion(ground, tint, pts, b.bottom, t, fade);
       }
       // The opponent's graph is drawn dimmer, so two boards in a mirror match stay readable.
@@ -1050,7 +1078,7 @@ export class MathKit {
       air.strokeCircle(s.aimX, s.aimY, ORBIT_R);
       for (let i = 0; i < s.pillars; i++) {
         const p = this.pillarPos(owner, i, s.pillars);
-        drawPillar(air, tint, p.x, p.y + 20, i * 3 + 1, t, 0.95, s.pillars >= PILLAR_CAP ? 0.6 : 0);
+        drawPillar(air, tint, p.x, p.y + 20, i * 3 + 1, t, 0.95, s.pillars >= this.pillarCap(owner) ? 0.6 : 0);
       }
     }
     // Pillars in flight: frozen and heating through the wind-up, then lying along their line.
@@ -1097,7 +1125,8 @@ export class MathKit {
     }
     this.slateText.setVisible(show);
     if (!show || !s.problem) return;
-    const full = s.pillars >= PILLAR_CAP;
+    const cap = this.pillarCap('player');
+    const full = s.pillars >= cap;
     const sitting = !!this.exams.npc && this.exams.npc.mode === 'interactive';
     this.slateText.setText(full ? 'FULL — CLICK' : `${s.problem.text} = ${s.typed || '?'}`);
     const x = p.x;
@@ -1114,9 +1143,9 @@ export class MathKit {
     air.lineStyle(1.5, this.pcol(full ? MATHC.gold : MATHC.slateLit), a);
     air.strokeRoundedRect(x - w / 2, y - 11, w, 22, 4);
     // One pip per pillar banked.
-    for (let i = 0; i < PILLAR_CAP; i++) {
+    for (let i = 0; i < cap; i++) {
       air.fillStyle(this.pcol(i < s.pillars ? MATHC.graph : MATHC.slate), a);
-      air.fillRect(x - 22 + i * 9.5, y + 13, 7, 3);
+      air.fillRect(x - (cap * 9.5 - 2.5) / 2 + i * 9.5, y + 13, 7, 3);
     }
   }
 
@@ -1210,7 +1239,7 @@ export class MathKit {
         if (t) { ax = t.x; ay = t.y; }
       }
       av.setFacing(Math.atan2(ay - f.y, ax - f.x));
-      av.setStock(s.pillars / PILLAR_CAP);
+      av.setStock(s.pillars / this.pillarCap(owner));
       av.setIntensity(this.rateActive(owner) ? 1.4 : 1);
       av.setMastered(false);
       av.update(delta, f.x, f.y, f.alpha);

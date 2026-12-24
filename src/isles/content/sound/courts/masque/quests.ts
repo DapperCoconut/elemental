@@ -1,5 +1,4 @@
 import type { QuestDef } from '../../../../IslesTypes';
-import { FISH_DORY, FISH_HAKE } from './items';
 
 /**
  * The Masquerade Court's five side quests.
@@ -140,9 +139,9 @@ export const MASQUE_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Not one crash. A whole week. The boys look in Nane\'s mirrors and wave to each other. WAVE.',
-      'Here. The Warden\'s fines I\'d have paid. And a hake — they rise for me now the water\'s quiet.',
+      'Here. The Warden\'s fines I\'d have paid. And a Speed Potion. I\'m in no hurry now.',
     ],
-    reward: { orbs: 12, coins: 100, item: FISH_HAKE, itemCount: 2 },
+    reward: { orbs: 12, coins: 100, potions: ['speed:b'] },
   },
 
   // ── 3. The Night Boats — visit + collect + defeat ────────────────────
@@ -274,24 +273,24 @@ export const MASQUE_QUESTS: QuestDef[] = [
             'He\'s my brother. Amadeo. He couldn\'t keep a thing off his face — every joy, every sulk, out in the open.',
             'He laughed out loud at Vespers once, at a dog. The Maestro was passing. He thought it was charming.',
             'He gave Amadeo a porcelain mask that never comes off, and made him Prince of a court with no faces.',
-            'Mamma used to cook him dory in saor every Sunday. Onions, raisins, vinegar. He\'d grin like a fool.',
+            'Mamma used to cook him eel in saor every Sunday. Onions, raisins, vinegar. He\'d grin like a fool.',
           ],
         },
         hint: 'Ask Ottavia Gesso who the Prince was before the mask',
       },
       {
-        objective: { kind: 'fish', fish: FISH_DORY, count: 1 },
-        hint: 'Catch a domino dory in the Rio dei Mascherai',
+        objective: { kind: 'fish', fish: 'fish-eel', count: 1 },
+        hint: 'Catch an Eel in the Rio dei Mascherai',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'masque-ventaglio', item: FISH_DORY, count: 1,
+          kind: 'deliver', npc: 'masque-ventaglio', item: 'fish-eel', count: 1,
           lines: [
-            'Dory. In saor, you say. I will have the kitchen do it so, and set it at his place without a word.',
+            'Eel. In saor, you say. I will have the kitchen do it so, and set it at his place without a word.',
             'He has seen it. He is standing at the eye window. He has put his hand to his mask. He will see you now.',
           ],
         },
-        hint: 'Bring the dory to Ser Ventaglio on the steps of the Palazzo Facciata',
+        hint: 'Bring the Eel to Ser Ventaglio on the steps of the Palazzo Facciata',
       },
       {
         objective: { kind: 'prince', prince: 'facade' },
@@ -300,8 +299,8 @@ export const MASQUE_QUESTS: QuestDef[] = [
     ],
     complete: [
       'He came down the stairs with the mask in his hand. He did not look at me. He looked at the street.',
-      'Then he asked me — me — whether his face would do. I said it would do very well. Take the household purse.',
+      'Then he asked me — me — whether his face would do. I said it would do very well. Take the household purse. And a crate.',
     ],
-    reward: { orbs: 14, coins: 200 },
+    reward: { orbs: 14, coins: 200, crate: 'treasure-rare' },
   },
 ];

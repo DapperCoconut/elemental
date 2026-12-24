@@ -2,13 +2,13 @@ import type { QuestDef } from '../../../../IslesTypes';
 import { ENC_CONVEYOR, ENC_OVERPRESSURE } from './encounters';
 import {
   NPC_AMBROSE, NPC_CRANKSHAW, NPC_DAGNY, NPC_IDA, NPC_NAN, NPC_PIP, NPC_WENDEL,
-  Q_BELL, Q_BREAM, Q_GOBY, Q_GREASE, Q_WHISTLE,
+  Q_BELL, Q_SUPPER, Q_READING, Q_GREASE, Q_WHISTLE,
 } from './npcs';
 import { BELL_TOWER, TOWER } from './areaArt';
 
 /**
  * Five small stories from the Boilerworks: a bell rung an hour early, a supper caught from the
- * cooling pond, a fish that reads truer than the Prince's gauges, a grease run that is really a
+ * cooling pond, two fish that read truer than the Prince's gauges, a grease run that is really a
  * union meeting, and the strike whistle that brings the whole works to a stop.
  */
 
@@ -77,32 +77,32 @@ export const BOILERWORKS_QUESTS: QuestDef[] = [
       'I heard it from up here. Rang clean. Rang right. And then I heard Clatt\'s rattle stop dead.',
       'Forty kept their hour. Take this — it\'s more than the Prince ever paid for one.',
     ],
-    reward: { orbs: 3, coins: 40 },
+    reward: { orbs: 3, coins: 40, potions: ['clock:b'] },
   },
   {
-    id: Q_BREAM, area: AREA, name: 'Supper from the Cooling Pond', giver: NPC_NAN,
+    id: Q_SUPPER, area: AREA, name: 'Supper from the Cooling Pond', giver: NPC_NAN,
     offer: [
       'The Company Store sells me boiled water and calls it soup. Forty mouths, and I\'ve got boiled water.',
-      'The cooling pond\'s full of bream. Comes out cooked, even. But the overseer says the fish are company property.',
+      'The cooling pond\'s full of carp. Come out half cooked, even. But the overseer says the fish are company property.',
       'You\'re not company. Catch me three and nobody can say a thing.',
     ],
     accept: [
-      'Dagny at the pond will show you where they bite. You\'ll need an iron rod — the steam warps wood.',
+      'Dagny at the pond will show you where they bite. Carp are heavy, so take a rod you trust.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: 'fish-boiled-bream', count: 3 },
-        hint: 'Catch 3 Boiled Bream in the cooling pond',
+        objective: { kind: 'fish', fish: 'fish-carp', count: 3 },
+        hint: 'Catch 3 Carp in the Cooling Pond',
       },
       {
         objective: {
-          kind: 'deliver', npc: NPC_NAN, item: 'fish-boiled-bream', count: 3,
+          kind: 'deliver', npc: NPC_NAN, item: 'fish-carp', count: 3,
           lines: [
             'Oh, look at them. Fat as foremen. Into the pot, the lot of you.',
             'Uh-oh. Tally from the Company Store saw you carry them in. He\'s outside, ledger out. Don\'t let him in.',
           ],
         },
-        hint: 'Bring the bream to Nan Rivet at the bunkhouses',
+        hint: 'Bring 3 Carp to Nan Rivet at the bunkhouses',
       },
       {
         objective: {
@@ -118,7 +118,7 @@ export const BOILERWORKS_QUESTS: QuestDef[] = [
             at: { x: 2000, y: 1330 },
             look: { body: 0xd0b090, accent: 0x6a5a20, hat: 'tophat', traits: ['book', 'glasses'], size: 1 },
             challenge: [
-              'Three bream, company pond. That\'s three fish owed, plus pot rent, plus the salt. Plus interest.',
+              'Three carp, company pond. That\'s three fish owed, plus pot rent, plus the salt. Plus interest.',
               'Pay it in coin or I take it out of you. The Store always collects.',
             ],
             beaten: ['Entered as... a loss. Spilled in transit. The fish are yours. Today.'],
@@ -135,28 +135,28 @@ export const BOILERWORKS_QUESTS: QuestDef[] = [
     reward: { orbs: 3, coins: 30 },
   },
   {
-    id: Q_GOBY, area: AREA, name: 'A True Reading', giver: NPC_DAGNY,
+    id: Q_READING, area: AREA, name: 'A True Reading', giver: NPC_DAGNY,
     offer: [
-      'See the goby\'s spots? They shift with the pressure in the water. Old stokers used them before brass dials.',
+      'See how the Cinder Sprats glow? Brighter, the harder the water\'s pressed. Stokers read them before brass dials.',
       'Thing is, the pond\'s been reading hot for months. Hotter than any gauge on the yard says.',
-      'Somebody\'s fixed the yard gauges to read low. Catch me a goby and show Wendel. He\'ll know what it means.',
+      'Somebody\'s fixed the yard gauges to read low. Catch me two sprats and show Wendel. He\'ll know what it means.',
     ],
-    accept: ['Gobies hide under the outflow. Be patient. They\'re shy, and they\'re smarter than the Prince.'],
+    accept: ['They school under the outflow. Two, mind: one sprat\'s an opinion, two\'s a reading.'],
     stages: [
       {
-        objective: { kind: 'fish', fish: 'fish-gauge-goby', count: 1 },
-        hint: 'Catch a Gauge Goby in the cooling pond',
+        objective: { kind: 'fish', fish: 'fish-cinder-sprat', count: 2 },
+        hint: 'Catch 2 Cinder Sprats in the Cooling Pond',
       },
       {
         objective: {
-          kind: 'deliver', npc: NPC_WENDEL, item: 'fish-gauge-goby', count: 1,
+          kind: 'deliver', npc: NPC_WENDEL, item: 'fish-cinder-sprat', count: 2,
           lines: [
-            'Let me see... spots all bunched to the tail. That\'s past the red. Way past.',
+            'Let me see... white-hot, the pair of them, nose to tail. That\'s past the red. Way past.',
             'Every needle on the yard reads a third low. The Prince has us running at a pressure that\'ll kill someone.',
             'And it\'s Kessel\'s boiler that takes the worst of it. Somebody has to vent that heart before it goes.',
           ],
         },
-        hint: 'Show the goby to Wendel Coke by the Great Boiler',
+        hint: 'Show 2 Cinder Sprats to Wendel Coke by the Great Boiler',
       },
       {
         objective: { kind: 'defeat', encounter: ENC_OVERPRESSURE },
@@ -164,7 +164,7 @@ export const BOILERWORKS_QUESTS: QuestDef[] = [
       },
     ],
     complete: [
-      'Pond\'s already cooling. The goby\'s spots have spread right out — that\'s a calm fish.',
+      'Pond\'s already cooling. The sprats have gone down to a dull orange. That\'s a calm fish.',
       'You saved a boiler and a man inside it. Not many can say that.',
     ],
     reward: { orbs: 4, coins: 20 },
@@ -269,6 +269,6 @@ export const BOILERWORKS_QUESTS: QuestDef[] = [
       'You should have seen him come down off that tower. Red as his own gauge.',
       'The yard\'s ours now. Not the King\'s, not the Prince\'s. Ours. Thank you, stoker.',
     ],
-    reward: { orbs: 6, coins: 80 },
+    reward: { orbs: 6, coins: 80, crate: 'treasure-rare' },
   },
 ];

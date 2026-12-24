@@ -57,7 +57,7 @@ export const LODESTAR_NPCS: NpcDef[] = [
           'Compasses and keepers. Every needle on my stall points the same way: up the road, at the stone.',
           'The stone pulls on everything iron. Nails, needles — and the needle in every Draw meter on the crag.',
           'So Lodestar meters read short, and Lodestar households get switched off for current they cranked.',
-          'Charms are on the top hook. You can wear three. They\'re magnets, mostly. They\'ll pull for you.',
+          'There\'s potions on the top shelf, if you\'ve a fight coming, and crates under it. The nails pull a bit.',
         ],
       },
     ],
@@ -66,7 +66,7 @@ export const LODESTAR_NPCS: NpcDef[] = [
       {
         lines: [
           'Needles, cases, keepers!', 'Every one points at the stone, madam.', 'Soft iron, hard iron.',
-          'Charms on the top hook.',
+          'Potions on the top shelf.',
         ],
       },
     ],
@@ -97,7 +97,7 @@ export const LODESTAR_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_CHAR },
         lines: [
-          'The char glows on my sill like a little piece of sky. The Grid can\'t meter it. It can\'t switch it off.',
+          'The herring glow on my sill like a little piece of sky. The Grid can\'t meter them. It can\'t switch them off.',
           'The children from the Row come and sit in the window to read. In my house! It\'s been years.',
         ],
       },
@@ -140,14 +140,14 @@ export const LODESTAR_NPCS: NpcDef[] = [
       {
         when: EMPRESS,
         lines: [
-          'Every char in the tarn is mine to catch now, and yours, and anyone\'s. They glow the same either way.',
-          'I gave the Observatory\'s lens-folk a char of their own. Told them to put it on a windowsill. Not in a book.',
+          'Every herring in the tarn is mine to catch now, and yours, and anyone\'s. They glow the same either way.',
+          'I gave the Observatory\'s lens-folk one of their own. Told them to put it on a windowsill. Not in a book.',
         ],
       },
       {
         when: PRINCE,
         lines: [
-          'The Observatory sent word: char are the fisher\'s now. All of them. The Prince wrote it himself, they say.',
+          'The Observatory sent word: the herring are the fisher\'s now. All of them. The Prince wrote it himself, they say.',
           'Badly, they say. Big letters. Like a lad who\'s never had to write a kind thing before.',
         ],
       },
@@ -161,14 +161,14 @@ export const LODESTAR_NPCS: NpcDef[] = [
       {
         when: { quest: Q_CHAR },
         lines: [
-          'Char come up green under the aurora. You\'ll need a sky-rod for this water — the line wants to float.',
+          'Volt Herring show blue under the aurora. Cast at the blue. The green\'s only sky.',
           'Two of them, mind. One for each of Ada\'s windows.',
         ],
       },
       {
         lines: [
-          'Loach and pike are mine to sell. Char belong to the Observatory. They read the sky in the char\'s scales.',
-          'A char\'s oil glows a week in a jar, cold, no flame. A light no meter in the world can read.',
+          'Perch and pike are mine to sell. Volt Herring belong to the Observatory. They read the sky in the scales.',
+          'Thing is, in a jar of tarn water one glows a week. Cold, no flame. A light no meter in the world can read.',
           'Think on that, up here, where half the doors have chalk on them.',
         ],
       },

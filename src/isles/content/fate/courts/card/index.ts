@@ -3,9 +3,6 @@ import { CARD_AREA } from './area';
 import { CARD_ENCOUNTERS, CARD_GIMMICKS } from './encounters';
 import { FALLEN } from './fallen';
 import { CARD_FLOOR } from './floor';
-import {
-  ART_ANTE, CARD_BAKERIES, CARD_FISH, CARD_FISHERIES, CARD_ITEMS, CARD_SCRIPTS, CARD_SHOPS,
-} from './items';
 import { CARD_COLOR } from './palette';
 import { ANTE_BOSS } from './prince';
 import { CARD_QUESTS } from './quests';
@@ -24,7 +21,7 @@ export const CARD_COURT: CourtBundle = {
     isle: 'fate',
     element: 'fate',
     name: 'The Card Court',
-    prince: { id: 'ante', name: 'Prince Ante', title: 'the Opening Stake', artifact: ART_ANTE },
+    prince: { id: 'ante', name: 'Prince Ante', title: 'the Opening Stake' },
     tier: 1,
     area: 'card',
     floor: CARD_FLOOR,
@@ -35,11 +32,5 @@ export const CARD_COURT: CourtBundle = {
   area: CARD_AREA,
   gimmicks: CARD_GIMMICKS,
   boss: ANTE_BOSS,
-  items: CARD_ITEMS,
-  scripts: CARD_SCRIPTS,
-  shops: CARD_SHOPS,
-  bakeries: CARD_BAKERIES,
-  fish: CARD_FISH,
-  fisheries: CARD_FISHERIES,
   fallen: FALLEN,
 };

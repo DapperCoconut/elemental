@@ -39,14 +39,14 @@ const quillon: NpcDef = {
       'Have a look at the wares. Everything up here is made of something that fell.',
     ] },
     { lines: [
-      'Welcome to the Almanac. Star-charts, tide-tables for the cloud sea, and charms ground from fallen glass.',
-      'I buy fish. The Starpool kind — they keep their light for a week if you salt them.',
+      'Welcome to the Almanac. Star-charts, tide-tables for the cloud sea, and potions in bottles blown from fallen glass.',
+      'Hold one up to the window. The good ones glow. Crates of them at the back, if you\'re climbing higher.',
       'Breathe slowly in here. The meter-men count from the door. I don\'t charge for browsing; the King does.',
     ] },
   ],
   barks: [
     { when: PRINCE, lines: ['Charts! For looking at!'] },
-    { lines: ['Almanacs, this year\'s.', 'Mind your breath.', 'Fish bought, Starpool only.', 'Fallen-glass charms.'] },
+    { lines: ['Almanacs, this year\'s.', 'Mind your breath.', 'Potions, by starlight.', 'Fallen-glass bottles.'] },
   ],
 };
 
@@ -128,16 +128,16 @@ const halloran: NpcDef = {
     ] },
     { when: { questDone: 'starfall-starpool' }, lines: [
       'Siphon\'s out and the pool\'s filling back up with light. You can see your face in it again. More\'s the pity.',
-      'Bring the skyline rod by any night. It\'s always night. That\'s the best thing about up here.',
+      'Bring a rod by any night. It\'s always night. That\'s the best thing about up here.',
     ] },
     { lines: [
-      'The Starpool. Not water — starlight, pooled up where it fell and cooling. You need the skyline rod for it.',
-      'Comet minnows in the shallows, nebula rays gliding, and meteor perch at the bottom, heavy as sin.',
+      'The Starpool. Not water — starlight, pooled up where it fell and cooling. Any rod does. The Skyline does it best.',
+      'Plain fish, mostly, lit up from inside. And once in forty bites, a comet minnow, trailing its little tail.',
       'Mind, the pool\'s been going dim. The lampwrights stuck copper in it. Says it\'s for the Lung\'s lamps.',
     ] },
   ],
   barks: [
-    { lines: ['Shh. Comets running.', 'Pool\'s dim again.', 'Skyline rod or nothing.', 'Tch. That copper.'] },
+    { lines: ['Shh. Comets running.', 'Pool\'s dim again.', 'One bite in forty.', 'Tch. That copper.'] },
   ],
 };
 
@@ -372,8 +372,8 @@ export const STARFALL_AREA: AreaDef = {
     { kind: 'sign', at: { x: 1060, y: 790 }, text: 'THE REGISTRY OF STARS. Every soul, a star. Every star, a debt. Plaques inked by order of the Prince.' },
     { kind: 'sign', at: { x: 1310, y: 300 }, text: 'THE LAST STAIR. Collectors and crates only. Beyond: THE LUNG. Breathe quietly in His Majesty\'s presence.' },
     { kind: 'sign', at: { x: SIPHON.x + 40, y: SIPHON.y + 50 }, text: 'PROPERTY OF THE LAMP-OFFICE. Starlight drawn for the Lung\'s lamps. Do not disturb the copper.' },
-    { kind: 'chest', id: 'starfall-chest-rim', at: { x: 2100, y: 960 }, coins: 180, orbs: 1 },
-    { kind: 'chest', id: 'starfall-chest-kiln', at: { x: 1860, y: 570 }, coins: 150, open: { encounter: 'starfall-dying-star' } },
+    { kind: 'chest', id: 'starfall-chest-rim', at: { x: 2100, y: 960 }, crate: 'treasure-rare', orbs: 1 },
+    { kind: 'chest', id: 'starfall-chest-kiln', at: { x: 1860, y: 570 }, crate: 'treasure-rare', open: { encounter: 'starfall-dying-star' } },
   ],
   npcs: NPCS,
   crowd: {

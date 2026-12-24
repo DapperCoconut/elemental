@@ -9,17 +9,15 @@ export interface Build {
   binds: Record<string, string>;
   focus: string | null;
   charms: { id: string; form: CharmForm }[];
-  /** Relic ids: campaign shop items and Ten Isles items. */
-  items: string[];
-  /** Artifact ids: the Vault's and the Ten Isles'. */
-  artifacts: string[];
+  /** Potion keys (`PotionDefs`), drunk for the whole run; the same one can be held many times. */
+  potions: string[];
   /** Boon ids; the same one can be held many times. */
   boons: string[];
   /** Mutation tree nodes. */
   mutations: string[];
 }
 
-export const emptyBuild = (): Build => ({ upgrades: [], masteryOn: false, binds: {}, focus: null, charms: [], items: [], artifacts: [], boons: [], mutations: [] });
+export const emptyBuild = (): Build => ({ upgrades: [], masteryOn: false, binds: {}, focus: null, charms: [], potions: [], boons: [], mutations: [] });
 
 export interface Foe extends Build {
   elementId: string;
@@ -53,8 +51,7 @@ export type Card =
   | { kind: 'charm'; id: string; form: CharmForm }
   | { kind: 'temper'; id: string }
   | { kind: 'socket' }
-  | { kind: 'item'; id: string }
-  | { kind: 'artifact'; id: string }
+  | { kind: 'potion'; id: string }
   | { kind: 'boon'; id: string }
   | { kind: 'mutation'; id: string }
   | { kind: 'life' }

@@ -1,7 +1,7 @@
 /**
  * Cheat-mode coordination.
  *
- * This module is deliberately import-free so that PlayerData / CampaignProgress
+ * This module is deliberately import-free so that PlayerData / IslesSave
  * can depend on it for storage namespacing without creating an import cycle.
  * The "build a maxed-out save" logic lives in CheatSave.ts, which is allowed to
  * import everything.

@@ -280,7 +280,6 @@ export function computeSpeedMults(arena: ArenaScene, time: number, delta: number
     }
   }
   // Card — Cripple: 15% slow on NPC for 2s after any player hit
-  if (arena.cardCrippleActive && time < arena.cardCrippleSlowUntil) arena.npcSpeedMult *= 0.70;
 
   // ── Online PvP: the slow the opponent's sim is applying to us ─────
   // Their machine owns every slow they land (see OnlineKit's `fx` mirror), so it is

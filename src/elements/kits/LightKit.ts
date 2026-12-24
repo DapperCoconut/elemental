@@ -10,6 +10,8 @@ import {
 // ── LightArenaApi ─────────────────────────────────────────────────────────
 
 export interface LightArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   readonly player: Fighter;
   readonly npc: Fighter;
   readonly enemies: Fighter[];
@@ -169,6 +171,20 @@ const KEBAB_BASE_DAMAGE = 25;
 const KEBAB_MAX_BONUS_DAMAGE = 130; // added at full acceleration (scales with ratio^2)
 const KEBAB_COLOR = LIGHT.amber;
 
+// ── Focuses ─────────────────────────────────────────────────────────────
+/** Prismatic: wider fans, and a lance that flies into another ramp sets it off. */
+const PRISMATIC_LANCES = 5;
+const PRISMATIC_CHAIN_DAMAGE = 12;
+const PRISMATIC_LANCE_BONUS = 60;
+/** Pulsar: the beam leaves the back of him too, and swings faster. */
+const PULSAR_TURN_MULT = 2;
+/** Afterimage: more blinks, each leaving a burst where it started. */
+const AFTERIMAGE_CHARGES = 4;
+const AFTERIMAGE_RECHARGE_MS = 3000;
+const AFTERIMAGE_DAMAGE = 18;
+const AFTERIMAGE_NOVA_MS = 4000;
+const AFTERIMAGE_RAMPS = 3;
+
 /** Every ability drives an arm gesture, on the NPC rig as well as the player's. */
 const CAST_GESTURES: Record<string, ArmGesture> = {
   blink: 'dash',
@@ -191,6 +207,9 @@ interface LightRamp {
   owner: 'player' | 'npc';
   overlapping: Set<Fighter>;
 }
+
+/** Prismatic: a ramp's lance in flight, and every ramp its chain has already set off. */
+interface PrismLance { proj: Projectile; owner: 'player' | 'npc'; spent: Set<LightRamp> }
 
 /** A live Supernova beam. Owner-agnostic: the NPC's (bot or online replica) runs here too. */
 interface LightNova {
@@ -305,6 +324,7 @@ export class LightKit {
   private flickerGhosts: Array<{ x: number; y: number; angle: number; owner: 'player' | 'npc'; bornAt: number; flareAt: number }> = [];
 
   private ramps: LightRamp[] = [];
+  private prismLances: PrismLance[] = [];
   private lanceHitCooldowns: Map<Fighter, number> = new Map();
 
   /** Q — Supernova, per side. Null when no beam is open. */
@@ -363,7 +383,13 @@ export class LightKit {
     this.ncol = (base) => arena.lightColor('npc', base);
     this.pfx = new LightFx(arena.scene, this.pcol);
     this.nfx = new LightFx(arena.scene, this.ncol);
+    this.blinkCharges = this.blinkMaxCharges();
   }
+
+  private focus(owner: 'player' | 'npc', name: 'prismatic' | 'pulsar' | 'afterimage'): boolean {
+    return this.arena.hasFocus(owner, `light-${name}`);
+  }
+  private maxRamps(owner: 'player' | 'npc'): number { return this.focus(owner, 'afterimage') ? AFTERIMAGE_RAMPS : MAX_RAMPS; }
 
   // ── Visual helpers ─────────────────────────────────────────────────────
 
@@ -422,6 +448,7 @@ export class LightKit {
     this.carBoostUntil = 0;
 
     this.blinkCharges = this.blinkMaxCharges();
+    this.prismLances = [];
     this.blinkRechargeQueue = [];
     this.flickerGhosts = [];
 
@@ -564,7 +591,11 @@ export class LightKit {
       // Mirror the player's gestures on the NPC rig, so a light opponent visibly casts.
       const gesture = npcCastId ? CAST_GESTURES[npcCastId] : undefined;
       if (gesture) this.npcAvatar?.play(gesture, this.npcCarAngle);
-      if (npcCastId === 'blink') {
+      // Afterimage: the bot blinks on top of its target too, to leave the burst there.
+      const flare = this.focus('npc', 'afterimage') && !this.arena.isOnline && !this.npcNova && Date.now() >= npc.disarmedUntil
+        && npc.getCooldownRatio('blink') >= 1 && Phaser.Math.Distance.Between(npc.x, npc.y, player.x, player.y) < FLICKER_FLARE_RADIUS * 0.7;
+      if (flare) npc.triggerCooldown('blink');
+      if (npcCastId === 'blink' || flare) {
         this.leaveFlickerGhost('npc', npc.x, npc.y, this.npcCarAngle, time);
         this.npcCarAngle = Math.atan2(player.y - npc.y, player.x - npc.x);
         this.npcCarBoostUntil = time + BLINK_BOOST_MS;
@@ -581,7 +612,7 @@ export class LightKit {
       if (npcCastId === 'light-supernova' && !this.npcNova) {
         // A replica's banked speed lives on the other machine: run it long and let the
         // owner's relayed stop end it.
-        this.startNova('npc', time, this.arena.isOnline ? NOVA_MAX_MS : this.novaMsFor(this.npcCarSpeed));
+        this.startNova('npc', time, this.arena.isOnline ? NOVA_MAX_MS : this.novaMsFor('npc', this.npcCarSpeed));
       }
     }
 
@@ -600,6 +631,7 @@ export class LightKit {
     // on whichever side isn't playing Light this match.
     this.updateRampArray(time, this.ramps, player, this.arena.enemies);
     this.updateRampArray(time, this.npcRamps, npc, [player]);
+    this.updatePrismChains();
     this.resolvePendingDrill(time);
 
     this.updateScorches(time);
@@ -635,16 +667,18 @@ export class LightKit {
   // ── Flicker (perk) ───────────────────────────────────────────────────────
 
   private blinkMaxCharges(): number {
+    if (this.focus('player', 'afterimage')) return AFTERIMAGE_CHARGES;
     return this.arena.hasPerk('player', 'flicker') ? FLICKER_MAX_CHARGES : BLINK_MAX_CHARGES;
   }
 
   private blinkRechargeMs(): number {
+    if (this.focus('player', 'afterimage')) return AFTERIMAGE_RECHARGE_MS;
     return this.arena.hasPerk('player', 'flicker') ? FLICKER_RECHARGE_MS : BLINK_RECHARGE_MS;
   }
 
   /** The light you left behind — it hangs for a beat, then goes off where you were. */
   private leaveFlickerGhost(owner: 'player' | 'npc', x: number, y: number, angle: number, time: number): void {
-    if (!this.arena.hasPerk(owner, 'flicker')) return;
+    if (!this.focus(owner, 'afterimage') && !this.arena.hasPerk(owner, 'flicker')) return;
     this.flickerGhosts.push({ x, y, angle, owner, bornAt: time, flareAt: time + FLICKER_FLARE_DELAY_MS });
   }
 
@@ -667,7 +701,7 @@ export class LightKit {
         if (!t || !t.active || t.hp <= 0) continue;
         if (Phaser.Math.Distance.Between(gh.x, gh.y, t.x, t.y) > flareR) continue;
         const hx = t.x, hy = t.y;
-        t.takeDamage(FLICKER_FLARE_DAMAGE);
+        t.takeDamage(this.focus(gh.owner, 'afterimage') ? AFTERIMAGE_DAMAGE : FLICKER_FLARE_DAMAGE);
         fx.shards(hx, hy, 4, { speed: 190, size: 10, color: LIGHT.glow, depth: 10 });
       }
     }
@@ -955,7 +989,8 @@ export class LightKit {
           hitCooldowns.set(t, time + LANCE_HIT_COOLDOWN_MS);
           continue;
         }
-        const dmg = LANCE_BASE_DAMAGE + Math.round(LANCE_MAX_BONUS_DAMAGE * ratio * ratio);
+        const bonus = this.focus(owner, 'prismatic') ? PRISMATIC_LANCE_BONUS : LANCE_MAX_BONUS_DAMAGE;
+        const dmg = LANCE_BASE_DAMAGE + Math.round(bonus * ratio * ratio);
         const hx = t.x, hy = t.y;
         t.takeDamage(dmg);
         // A lance run through at speed spits far more of itself out the other side.
@@ -1102,7 +1137,7 @@ export class LightKit {
     const arr = owner === 'player' ? this.ramps : this.npcRamps;
     // Oldest ramp falls away when the fifth is planted — it is pure data, so dropping it is all
     // the teardown there is.
-    if (arr.length >= MAX_RAMPS) arr.shift();
+    if (arr.length >= this.maxRamps(owner)) arr.shift();
     const x = originX + Math.cos(angle) * RAMP_OFFSET;
     const y = originY + Math.sin(angle) * RAMP_OFFSET;
     // Set down, not thrown: a short flare and a spectrum spray as the glass lands.
@@ -1250,21 +1285,39 @@ export class LightKit {
     }
   }
 
-  private launchRampLances(ramp: LightRamp): void {
+  private launchRampLances(ramp: LightRamp, chain?: Set<LightRamp>): void {
     const { scene, projectiles } = this.arena;
-    const colors = [LIGHT.prismR, LIGHT.prismG, LIGHT.prismB];
+    const prismatic = this.focus(ramp.owner, 'prismatic');
+    const n = prismatic ? PRISMATIC_LANCES : 3;
+    const colors = prismatic ? [LIGHT.prismR, LIGHT.gold, LIGHT.prismG, LIGHT.cyan, LIGHT.prismB] : [LIGHT.prismR, LIGHT.prismG, LIGHT.prismB];
+    const spent = chain ?? new Set<LightRamp>();
+    spent.add(ramp);
     const isPlayerOwned = ramp.owner === 'player';
     const ratio = (ramp.owner === 'player' ? this.carSpeed : this.npcCarSpeed) / CAR_MAX_SPEED;
-    const dmg = LANCE_BASE_DAMAGE + Math.round(LANCE_MAX_BONUS_DAMAGE * ratio * ratio);
-    for (let i = -1; i <= 1; i++) {
-      const a = ramp.angle + i * Phaser.Math.DegToRad(RAMP_LANCE_SPREAD_DEG);
+    const dmg = chain ? PRISMATIC_CHAIN_DAMAGE : LANCE_BASE_DAMAGE + Math.round(LANCE_MAX_BONUS_DAMAGE * ratio * ratio);
+    for (let i = 0; i < n; i++) {
+      const a = ramp.angle + (i - (n - 1) / 2) * Phaser.Math.DegToRad(RAMP_LANCE_SPREAD_DEG);
       const proj = new Projectile(scene, ramp.x, ramp.y, 'proj-light-triangle', dmg, isPlayerOwned);
-      proj.setTint(colors[i + 1]);
+      proj.setTint(colors[i]);
       projectiles.add(proj);
       proj.launch(Math.cos(a) * RAMP_LANCE_SPEED, Math.sin(a) * RAMP_LANCE_SPEED);
+      if (prismatic) this.prismLances.push({ proj, owner: ramp.owner, spent });
     }
     // The prism doing its one job: white in, three colours out.
     this.fx(ramp.owner).flare(ramp.x, ramp.y, 0.8, 11, LIGHT.white, ramp.angle);
+  }
+
+  /** Prismatic: a lance flying into another of its owner's ramps sets that one off, once each per chain. */
+  private updatePrismChains(): void {
+    if (this.prismLances.length === 0) return;
+    this.prismLances = this.prismLances.filter((l) => l.proj.active);
+    for (const l of [...this.prismLances]) {
+      for (const r of l.owner === 'player' ? this.ramps : this.npcRamps) {
+        if (l.spent.has(r) || Phaser.Math.Distance.Between(l.proj.x, l.proj.y, r.x, r.y) > RAMP_TRIGGER_RADIUS) continue;
+        this.launchRampLances(r, l.spent);
+        this.fx(l.owner).boom(r.x, r.y, 54, { color: LIGHT.cyan, shards: 8, mark: false });
+      }
+    }
   }
 
   // ── Light Trick ──────────────────────────────────────────────────────────
@@ -1341,8 +1394,8 @@ export class LightKit {
   }
 
   /** How long a beam this much speed buys. Redline's doubled top end is capped at NOVA_MAX_MS. */
-  private novaMsFor(speed: number): number {
-    return Math.min(NOVA_MAX_MS, (speed / CAR_MAX_SPEED) * NOVA_MS_AT_TOP_SPEED);
+  private novaMsFor(owner: 'player' | 'npc', speed: number): number {
+    return Math.min(NOVA_MAX_MS, (speed / CAR_MAX_SPEED) * (this.focus(owner, 'afterimage') ? AFTERIMAGE_NOVA_MS : NOVA_MS_AT_TOP_SPEED));
   }
 
   /**
@@ -1424,11 +1477,12 @@ export class LightKit {
     }
   }
 
-  /** Beam endpoints for this frame: palms → the wall, however far that is. */
-  private novaSegment(nova: LightNova, f: Fighter): { x0: number; y0: number; x1: number; y1: number } {
-    const cos = Math.cos(nova.angle), sin = Math.sin(nova.angle);
+  /** Beam endpoints for this frame: palms → the wall, however far that is. `back` is Pulsar's second one. */
+  private novaSegment(nova: LightNova, f: Fighter, back = false): { x0: number; y0: number; x1: number; y1: number } {
+    const ang = back ? nova.angle + Math.PI : nova.angle;
+    const cos = Math.cos(ang), sin = Math.sin(ang);
     const x0 = f.x + cos * NOVA_PALM_OFFSET, y0 = f.y + sin * NOVA_PALM_OFFSET;
-    const len = rayToWall(x0, y0, nova.angle, this.arena.width, this.arena.height);
+    const len = rayToWall(x0, y0, ang, this.arena.width, this.arena.height);
     return { x0, y0, x1: x0 + cos * len, y1: y0 + sin * len };
   }
 
@@ -1455,7 +1509,8 @@ export class LightKit {
     }
     const want = Math.atan2(nova.pullY - f.y, nova.pullX - f.x);
     const diff = Phaser.Math.Angle.Wrap(want - nova.angle);
-    const maxTurn = NOVA_TURN_RATE * (delta / 1000);
+    const pulsar = this.focus(owner, 'pulsar');
+    const maxTurn = NOVA_TURN_RATE * (pulsar ? PULSAR_TURN_MULT : 1) * (delta / 1000);
     nova.angle += Phaser.Math.Clamp(diff, -maxTurn, maxTurn);
     (f.body as Phaser.Physics.Arcade.Body | null)?.setVelocity(0, 0);
 
@@ -1476,7 +1531,9 @@ export class LightKit {
       for (const t of targets) {
         if (!t?.active || t.hp <= 0) continue;
         const dx = t.x - seg.x0, dy = t.y - seg.y0;
-        const along = dx * cos + dy * sin;
+        // Pulsar's back beam lies on the same line, starting a palm's width behind him.
+        const ahead = dx * cos + dy * sin;
+        const along = pulsar ? Math.max(ahead, -ahead - NOVA_PALM_OFFSET * 2) : ahead;
         const perp = Math.abs(-dx * sin + dy * cos);
         if (along < -NOVA_HIT_PAD || perp > NOVA_HALF_WIDTH + NOVA_HIT_PAD) continue;
         const hx = t.x, hy = t.y;
@@ -1491,7 +1548,8 @@ export class LightKit {
       nova.scorchAccum += delta;
       if (nova.scorchAccum >= SCORCH_EVERY_MS) {
         nova.scorchAccum -= SCORCH_EVERY_MS;
-        this.layScorch(owner, f.x, f.y, seg.x1, seg.y1, time);
+        const from = pulsar ? this.novaSegment(nova, f, true) : null;
+        this.layScorch(owner, from?.x1 ?? f.x, from?.y1 ?? f.y, seg.x1, seg.y1, time);
       }
     }
 
@@ -1521,6 +1579,10 @@ export class LightKit {
       const span = Math.max(1, nova.endsAt - nova.startedAt);
       const fuel = Phaser.Math.Clamp((nova.endsAt - time) / span, 0, 1);
       LightFx.drawNova(g, tint, seg.x0, seg.y0, seg.x1, seg.y1, fuel, this.vizT);
+      if (this.focus(nova.owner, 'pulsar')) {
+        const back = this.novaSegment(nova, f, true);
+        LightFx.drawNova(g, tint, back.x0, back.y0, back.x1, back.y1, fuel, this.vizT);
+      }
       // The fuel gauge: the speed that is left, burning down from gold to ember.
       if (nova.owner === 'npc' && this.arena.isOnline) continue;
       const bw = 52, bh = 6, bx = f.x - bw / 2, by = f.y - 56;
@@ -1836,7 +1898,7 @@ export class LightKit {
           // Nothing to convert: refused here, so the charge isn't spent on a quarter-second flash.
           this.arena.showFloatingText(player.x, player.y - 34, '🌟 NO SPEED TO BURN', '#bbaa77');
         } else if (player.castAbility('light-supernova', playerCtx)) {
-          this.startNova('player', time, this.novaMsFor(speed));
+          this.startNova('player', time, this.novaMsFor('player', speed));
         }
       }
     }

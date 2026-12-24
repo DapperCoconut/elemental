@@ -9,8 +9,8 @@ import type { Cond, Talk, WandererDef } from '../../../../IslesTypes';
  * a forgery. Her magpie Tuppence steals shiny things off the House's informers and drops them at
  * her feet; Marlo returns them, by post, with a note.
  *
- * She is the isle's narrator: the tutorial nudges (the Lot and the Draw, gilded and lethe fishing,
- * the fortune rod, the Outer Sea), gossip about every prince, a reaction to each court freed — and
+ * She is the isle's narrator: the tutorial nudges (the Lot and the Draw, fishing and brewing,
+ * the Fortune Rod, the Outer Sea), gossip about every prince, a reaction to each court freed — and
  * her own story, which only moves once the King falls. The drum is broken open in Tosswater and has
  * a false bottom full of the favourites' Lots. In the House's counting-room she finds the Book of
  * Numbers, every busted number beside the name it took — her own among them: the forged Lot was to
@@ -144,7 +144,7 @@ export const MARLO: WandererDef = {
         lines: [
           'Six princes. The House door on the War Court summit is open. Lucan is up there, dealing to himself.',
           'Roulette Floor, Dice Stair, Card Gallery, then the High Table. Each hall ends in a warden.',
-          'Eat at the Lucky Loaf before you go. Hetty\'s Jackpot Steak, if you can catch the marlin for it.',
+          'See Silas at the Long Shot before you go. Take him your fish and drink what he brews. You will need it.',
         ],
       },
       {
@@ -160,7 +160,7 @@ export const MARLO: WandererDef = {
         lines: [
           'Ante is down! The Card Court prince. He dealt himself aces from a deck he printed. I watched him once.',
           'Five more. West to the mint, east to the mentalists. Or north, through the cards, to the clocks and the war.',
-          'The Card Court\'s baize pond fishes kindly now. Driftwood rod. Aces bite on anything.',
+          'The Card Court\'s baize pond fishes kindly now. Lotfish, mostly, and once in a long while an Ace Angler.',
         ],
       },
       {
@@ -168,7 +168,7 @@ export const MARLO: WandererDef = {
         lines: [
           'Berth nought! Tuppence brought me Capstan\'s hook. I am sending it back to him by post, with a note.',
           'Touch the waystone by the landing if you have not. M opens the isle map; you can walk the roads in a blink.',
-          'Silas at the Long Shot sells the fortune rod. Dear. The only thing on the isle that fishes gold and Lethe.',
+          'Silas at the Long Shot can make a Fortune Rod, if you bring him an Ace Angler and six Lotfish. Best rod for these waters.',
         ],
       },
       {
@@ -176,8 +176,8 @@ export const MARLO: WandererDef = {
         lines: [
           'Still in Tosswater? It is a good town. Loud, kind, and frightened of a drum. Most towns are, here.',
           'North up the hill is the Card Court. West is the mint. East is the mind-readers. Mind your thoughts.',
-          'Fish off either pier. Lotfish for learning. Silas will sell you a rod; Hetty will bake what you catch.',
-          'A meal lasts one fight. An item lasts until you win with it. Equip three. Pick ones that play well at the same table.',
+          'Fish off either pier. Silas will sell you a rod, buy your fish, or brew them into potions. Lotfish make the Gamble Potion.',
+          'A Lesser potion lasts one fight, a Basic two, a Greater three. Do not mix too many. Pick ones that play well together.',
         ],
       },
       {
@@ -206,7 +206,7 @@ export const MARLO: WandererDef = {
         lines: [
           'You beat Ante. Lucky child number one. He dealt the Card Court for the King and never lost a hand.',
           'His deck is on the floor of the Dealing Hall. Tuppence went through it. Fifty-two aces. Fifty-two.',
-          'The baize pond fishes now — aces and spades. A driftwood rod will do. Tuppence likes the aces.',
+          'Nobody minds who fishes the baize pond now. Lotfish, and the odd Ace Angler. Tuppence likes the aces.',
         ],
       },
       {
@@ -221,8 +221,8 @@ export const MARLO: WandererDef = {
         when: pre({ flag: 'marlo-card' }),
         lines: [
           'Every champion here plays a rule — a deck to cut, a house to topple, tarot underfoot. Read the fight card.',
-          'Lose and you wake where you stood, a little poorer. Win and the court pays. Coin buys charms.',
-          'The Fortune Cookie bakes up here. Ask for your fortune. It is always good. That is the trick.',
+          'Lose and you wake where you stood, a little poorer. Win and the court pays. Coin buys potions.',
+          'The Fortune Cookie is up here, for a sit-down. Ask for your fortune. It is always good. That is the trick.',
         ],
       },
       {
@@ -248,7 +248,7 @@ export const MARLO: WandererDef = {
         lines: [
           'Bullion is down! The mint prince. He weighed every coin and clipped every one, for thirty years.',
           'The presses have stopped. The quiet up there is enormous. Tuppence cannot cope with so much gold.',
-          'The gilded pool fishes now. The fortune rod only — gold water eats any other line in an afternoon.',
+          'Nobody guards the gilded pool now. Fish it all you like. Tuppence has been in twice, after the pennies.',
         ],
       },
       {
@@ -263,7 +263,7 @@ export const MARLO: WandererDef = {
         when: pre({ flag: 'marlo-treasury' }),
         lines: [
           'Every champion here plays a rule. Presses, ledgers, tolls, scales. The fight card says which.',
-          'The gilded pool under the mint is where the spill settles. Fortune rod, from Silas. Gold fish.',
+          'The gilded pool under the mint is where the spill settles. Fish it when the Reeve is not looking.',
           'Mind the toll bridge. It costs. Everything up here costs. Even standing still costs a little.',
         ],
       },
@@ -290,7 +290,7 @@ export const MARLO: WandererDef = {
         lines: [
           'Tock is down! The clock prince. Every hour paid into his clocks, he wound into his own spring.',
           'The great clock in the square has stopped at the moment you beat him. They are leaving it like that.',
-          'The oil sump under the works fishes now. Iron rod at least. Cogs and minnows. Mind the gears.',
+          'Nobody counts what you take from the oil sump now. Good for eels. Two make a Clock Potion. Mind the gears.',
         ],
       },
       {
@@ -332,7 +332,7 @@ export const MARLO: WandererDef = {
         lines: [
           'Hindsight is down. The memory prince. Every pawned memory on the isle, he had a look at first.',
           'The bottles in the windows are glowing brighter. Somebody said they are remembering who they belong to.',
-          'The Lethe pool fishes now. Fortune rod only. The fish come up and forget they were caught. So might you.',
+          'You can fish the Lethe pool in peace now. The fish come up and forget they were caught. So might you.',
         ],
       },
       {
@@ -347,7 +347,7 @@ export const MARLO: WandererDef = {
         when: pre({ flag: 'marlo-remembrance' }),
         lines: [
           'Every champion here plays a rule with memory in it. Bottles, flowers, portraits. The card says which.',
-          'The Lethe pool is pale water where pawned memories are washed out. Fortune rod. Lethe fish.',
+          'The Lethe pool is pale water where pawned memories are washed out. Even the Lotfish in it have lost their numbers.',
           'Do not drink it. Whatever you do. Tuppence drank it once and forgot she was a magpie for a week.',
         ],
       },
@@ -374,7 +374,7 @@ export const MARLO: WandererDef = {
         lines: [
           'Gambit is down. The mind prince. He read every bet in Lotterhaven before it was placed. Every bluff.',
           'Nobody can read you now. I played a hand on my crate last night and bluffed, and won. I nearly fainted.',
-          'The séance well fishes now. Thought trout. Insulated rod, or the fortune rod. The fish think back.',
+          'The readers fish the séance well for fun now. The pike in it think back. Think about something dull.',
         ],
       },
       {
@@ -389,7 +389,7 @@ export const MARLO: WandererDef = {
         when: pre({ flag: 'marlo-mind' }),
         lines: [
           'Every champion here plays a rule with your head in it. Boards, spirals, swapped minds. The card says.',
-          'The séance well fishes things that are and are not there. Insulated rod, or the fortune rod.',
+          'The séance well is good for pike. Two of them make a Damage Potion, if they do not talk you out of it.',
           'Think of something boring while you walk through. I think of the tide tables. They hate it.',
         ],
       },
@@ -416,7 +416,7 @@ export const MARLO: WandererDef = {
         lines: [
           'Banneret is down! The war prince. Every conscript drawn on Lotterhaven marched under his banner.',
           'The Drafting Wheel has stopped. The regiments are standing in the yard with no orders. Waiting.',
-          'The trench fishes now — tench and muskie. Iron rod at least. Bring boots.',
+          'The flooded sap is quiet enough to fish now. Carp, big brown ones. Bring boots.',
         ],
       },
       {
@@ -482,12 +482,12 @@ export const MARLO: WandererDef = {
     ARC_BELL,
     { when: princes(6), lines: [
       'All six princes. The House door on the War Court summit is open. Three halls, three wardens, then him.',
-      'Take meals from the Lucky Loaf. Take your best items. Do not take any bet he offers. Ever.',
+      'Have Silas brew for you first. Take your best potions. Do not take any bet he offers. Ever.',
       'Tuppence keeps flying north and coming back with nothing. Something up there is too shiny even for her.',
     ] },
     { when: princes(5), lines: [
       'Five princes! The King has stopped smiling, they say. He sits at the High Table shuffling and shuffling.',
-      'Items last until you win, meals last one fight. Three items at once. Pick the ones that play together.',
+      'Lesser potions last one fight, Basic two, Greater three. Drink the ones that play together, and save one for him.',
       'One court left. Then the House door opens.',
     ] },
     { when: princes(4), lines: [
@@ -506,7 +506,7 @@ export const MARLO: WandererDef = {
       'If one court is too hard, try another and come back. The roads all go round. So does the Wheel.',
     ] },
     { when: princes(1), lines: [
-      'One prince down! Every prince drops something of theirs — an artifact. You can wear one at a time.',
+      'One prince down! Every prince leaves you crates. Potions in one sort, shards in the other. Open them.',
       'And a key. Keys open things. Not the drum. The drum needs a crowbar and the whole town watching.',
       'The Card Court is gentlest. The War Court is hardest — leave it. Mint and clocks sit between.',
     ] },
@@ -514,15 +514,15 @@ export const MARLO: WandererDef = {
       lines: [
         'Six courts, six princes, and one King at the top of the hill dealing to himself. Start with the Card Court.',
         'Press E near anyone to talk. Near water with a rod, E casts. Near a counter, E opens it.',
-        'TAB is your pack — items go on there, charms under C. G is your gene tree; Orbs grow it. M is the isle map.',
-        'Fish off the piers in Tosswater. Silas sells rods. Hetty at the Lucky Loaf bakes what you catch.',
+        'TAB is your pack — drink your potions there, charms under C. G is your gene tree; Orbs grow it. M is the isle map.',
+        'Fish off the piers in Tosswater. Silas sells rods, and brews what you catch into potions.',
         'Each court has its own water — a baize pond, a gilded pool, an oil sump, the Lethe, a well, a trench.',
-        'Driftwood for sea and ponds. Iron for oil and the trench. Gold water and the Lethe want the fortune rod.',
-        'The séance well wants the insulated rod or the fortune rod. The fortune rod takes everything but fire.',
+        'Any rod will fish any water. A better one holds the fish better. Silas makes a Fortune Rod, the best for Lotterhaven.',
+        'Lotfish live in every water on the isle, and Ace Anglers hide among them. Two Lotfish make a small Gamble Potion.',
         'Waystones! Touch one in every court and the map lets you jump between them. My feet thank you.',
         'The Lot on my chain? A forgery. I made it myself. Why? Ask me when the King is down.',
         'Lose a fight and you wake where you stood, a little poorer. The House always wins. Not always. Not today.',
-        'The Outer Sea is rough. Good boat, good items. Something huge out there wears a roulette wheel on its back.',
+        'The Outer Sea is rough. Good boat, good potions. Something huge out there wears a roulette wheel on its back.',
       ],
     },
   ],

@@ -12,7 +12,7 @@ import { CANDLEWICK_COURT } from './courts/candlewick';
  * Brandmark — the Fire Isle. See docs/ten-isles.md.
  *
  * Each court lives in its own folder under `courts/` and exports a `CourtBundle`; the port, the
- * Kiln dungeon, King Ashgrave, the wanderer, the sea fish and rods live under `isle/`.
+ * Kiln dungeon, King Ashgrave and the wanderer live under `isle/`.
  */
 export const FIRE_ISLE: IsleBundle = {
   ...FIRE_CORE,

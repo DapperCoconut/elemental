@@ -37,7 +37,7 @@ export const FALLEN: FallenBundle = {
         'The hook takes the first one it finds. I only throw it. Mind you stand where you mean to.',
       ],
       beaten: [
-        'Wait. The winch… I hauled the fishing nets with that winch. Smelt, and herring. Wasn\'t it nets?',
+        'Wait. The winch… I hauled the fishing nets with that winch. Perch, and herring. Wasn\'t it nets?',
         'I never let a soul down that hole. I pulled the Augur boy OUT of one. I remember his hand on the rope.',
       ],
       coins: 140,

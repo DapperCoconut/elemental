@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { BELL_PIT, TRIP } from './area';
-import { FISH_PERCH, FISH_SUCKER } from './items';
 
 /**
  * The Forge Court's five side quests.
@@ -88,25 +87,25 @@ export const FORGE_QUESTS: QuestDef[] = [
     offer: [
       'The furnace crews work the night through on an empty belly. Eat before the Hook, they say, and you\'re short.',
       'Nobody weighs a fish, though. Not a perch out of the quench pond. I\'d make a stew, if I had the perch.',
-      'Three ironscale perch. Catch them for me, love, and take them up to Fenwick at Number Three.',
+      'Three perch. Catch them for me, love, and take them up to Fenwick at Number Three.',
     ],
     accept: [
       'Cast off the kerb where the steam\'s thickest. Perch like it warm. Mind the Reeve — she hates anglers.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_PERCH, count: 3 },
-        hint: 'Catch 3 ironscale perch in the quench pond',
+        objective: { kind: 'fish', fish: 'fish-perch', count: 3 },
+        hint: 'Catch 3 Perch in the Quench Pond',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'forge-fenwick', item: FISH_PERCH, count: 3,
+          kind: 'deliver', npc: 'forge-fenwick', item: 'fish-perch', count: 3,
           lines: [
             'PERCH? FOR ME? NAN SENT YOU? I\'M NOT HUNGRY! …I\'M VERY HUNGRY! THE CREW\'LL HAVE A STEW!',
             'OH! THERE\'S THE QUENCH-REEVE! SHE\'S COMING UP FROM THE POND! SHE SAYS THE PERCH COOL THE WATER!',
           ],
         },
-        hint: 'Bring the 3 perch to Fenwick Bellows at the third furnace',
+        hint: 'Bring the 3 Perch to Fenwick Bellows at the third furnace',
       },
       {
         objective: {
@@ -136,9 +135,9 @@ export const FORGE_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Fed the whole night shift! Three crews! Fenwick had thirds and swore it was seconds.',
-      'Here — a slag sucker. Caught it off the bottom with a bit of bacon. Don\'t ask where I got the bacon.',
+      'Here — a Heal Potion. Silas at the harbour brews them out of perch. Don\'t ask what I traded him for it.',
     ],
-    reward: { orbs: 6, coins: 50, item: FISH_SUCKER, itemCount: 1 },
+    reward: { orbs: 6, coins: 50, potions: ['heal:b'] },
   },
 
   // ── 3. The Song in the Bell — talk + collect + duel ──────────────────
@@ -282,7 +281,8 @@ export const FORGE_QUESTS: QuestDef[] = [
       'He has stopped the Great Hammer. He walked out and put his hand on the cam, and it stopped.',
       'He has asked for small tongs and a piece of soft iron. He says he wants to make a hinge.',
       'Take the Hall\'s purse. He says he has a lot of doors to open now, and will need very good hinges.',
+      'And a Greater Brawler Brew, from the five smiths. They say you hit like a hammer that listens.',
     ],
-    reward: { orbs: 10, coins: 150 },
+    reward: { orbs: 10, coins: 150, potions: ['brawler:g'] },
   },
 ];

@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { BELL, CAGE, CIRCUIT_SEVEN, ROW_N } from './area';
-import { FISH_MINNOW, FISH_TROUT, FOOD_LOAF, RECIPE_LOAF } from './items';
 
 /**
  * The Dynamo Court's five side quests.
@@ -83,7 +82,7 @@ export const DYNAMO_QUESTS: QuestDef[] = [
     reward: { orbs: 8, coins: 60 },
   },
 
-  // ── 2. A Loaf for the Switched-Off — fish + cook + deliver + duel ────
+  // ── 2. A Loaf for the Switched-Off — fish + brew + deliver + duel ────
   {
     id: 'dynamo-q-brownout-loaf',
     area: 'dynamo',
@@ -92,30 +91,31 @@ export const DYNAMO_QUESTS: QuestDef[] = [
     offer: [
       'Sal Draycott\'s house is off. Her girls are locked inside it — the lock\'s on the current, see.',
       'No heat in there, no oven. And it\'s a theft from the Grid to pass warm food to an unmetered house.',
-      'So I bake a Brownout Loaf. Spark minnow through the crumb keeps it soft in the cold. Catch me two?',
+      'The bread I can do. But the little one\'s coughing, and bread won\'t mend that. A Heal Potion would. Get her one?',
     ],
     accept: [
-      'Off the race by the wheelhouses — you\'ll want an insulated rod. Then bring them here and I\'ll bake.',
+      'Three perch, off the race by the wheelhouses. Gus Varnish brews them, down in Terminus. East quay.',
+      'And put these two loaves under your coat. They\'ll keep warm there. Through the letterbox, mind, all of it.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_MINNOW, count: 2 },
-        hint: 'Catch 2 spark minnows in the Mill Race',
+        objective: { kind: 'fish', fish: 'fish-perch', count: 3 },
+        hint: 'Catch 3 Perch in the Mill Race',
       },
       {
-        objective: { kind: 'cook', recipe: RECIPE_LOAF },
-        hint: 'Have Bettony bake Brownout Loaves at the Ovenlight',
+        objective: { kind: 'brew', potion: 'heal' },
+        hint: 'Have Gus Varnish brew a Heal Potion from 3 Perch at Varnish & Line in Terminus',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'dynamo-sal', item: FOOD_LOAF, count: 2,
+          kind: 'deliver', npc: 'dynamo-sal', item: 'potion-heal', count: 1,
           lines: [
-            'Bread? Warm bread? Through the letterbox — careful — girls, come here. Come HERE.',
-            'They\'ve got it. They\'re eating it by the door. Oh, that\'s the first warm thing in that house in a week.',
+            'Bread? Warm bread? And a Heal Potion? Through the letterbox — careful — girls, come here. Come HERE.',
+            'She\'s drunk it. She\'s stopped coughing. They\'re eating by the door. The first warm thing in there in a week.',
             '…That\'s Rimewell Sharpe coming down the Row. The Cold-Warden. She checks switched-off houses stay cold.',
           ],
         },
-        hint: 'Pass the 2 loaves through Sal Draycott\'s letterbox on Crank Row',
+        hint: 'Pass 1 Heal Potion and the loaves through Sal Draycott\'s letterbox on Crank Row',
       },
       {
         objective: {
@@ -144,9 +144,9 @@ export const DYNAMO_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Rimewell wrote me up for heat loss. I\'ve pinned the ticket by the oven where I can see it.',
-      'Take a share of the till, love. I\'ll bake another batch tonight. There are more houses off than Sal\'s.',
+      'Take a share of the till, love, and a flask for yourself. I\'ll bake again tonight. More houses are off than Sal\'s.',
     ],
-    reward: { orbs: 9, coins: 50 },
+    reward: { orbs: 9, coins: 50, potions: ['heal:b'] },
   },
 
   // ── 3. Three Times Off — talk + visit + duel ─────────────────────────
@@ -217,26 +217,26 @@ export const DYNAMO_QUESTS: QuestDef[] = [
     name: 'Grilles of the Race',
     giver: 'dynamo-bram',
     offer: [
-      'Turbine trout. Fat as loaves this season, and lazy. They lie up behind the wheels and clog my grilles.',
+      'Carp. Fat as loaves this season, and lazy. They lie up behind the wheels and clog my grilles.',
       'A clogged grille, a stopped wheel, a short Wheelhouse — and Tessa fines me for it. Fines are paid in Draw.',
       'Catch me three of them out of the race? Nobody\'s allowed to eat them, mind. They\'re the Grid\'s fish.',
     ],
-    accept: ['You\'ll need an insulated rod. The race is live — the fish are half current themselves.'],
+    accept: ['Any rod will do it. Mind your fingers. The race is live — the fish are half current themselves.'],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_TROUT, count: 3 },
-        hint: 'Catch 3 turbine trout in the Mill Race',
+        objective: { kind: 'fish', fish: 'fish-carp', count: 3 },
+        hint: 'Catch 3 Carp in the Mill Race',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'dynamo-ivy', item: FISH_TROUT, count: 2,
+          kind: 'deliver', npc: 'dynamo-ivy', item: 'fish-carp', count: 2,
           lines: [
             'For me? On the wheel? …Bram sent you. He always says the fish are the Grid\'s, and then he does this.',
             'I shall eat one walking and keep one for the yard. Oh, that smells of the river. Thank you.',
             'Tessa is watching from the bank, dear. She has a list of fish in her pocket. You are on it now.',
           ],
         },
-        hint: 'Take 2 of the trout to Ivy Faraday on the treadwheel',
+        hint: 'Take 2 of the Carp to Ivy Faraday on the treadwheel',
       },
       {
         objective: { kind: 'defeat', encounter: 'dynamo-mill-race' },
@@ -245,9 +245,9 @@ export const DYNAMO_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Grilles clean, wheels turning, and Tessa sat down in her own race. Never seen her wet above the boots.',
-      'She\'s cancelled my fines. All of them. Here — the fine money I\'d put aside. Spend it on something dry.',
+      'She\'s cancelled my fines. All of them. Here — the fine money I\'d put aside, and a crate out of the grilles.',
     ],
-    reward: { orbs: 7, coins: 55 },
+    reward: { orbs: 7, coins: 55, crate: 'treasure-common' },
   },
 
   // ── 5. The Brownout Bell — talk + visit + prince ─────────────────────

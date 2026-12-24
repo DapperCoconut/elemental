@@ -140,8 +140,28 @@ const RAIN_PUDDLE_SLOW = 0.35;
 const RAIN_PUDDLE_MS = 3000;
 const RAIN_CUBE_R = 22;
 
+// Focuses
+/** Sledge: Slammy keeps pounding for as long as he sits there. */
+const SLEDGE_SLAMS = 3;
+const SLEDGE_GAP_MS = 800;
+const SLEDGE_SLAM_R = 84;
+const SLEDGE_CAUGHT_MAX = 3;
+const SLEDGE_PUDDLE_MS = 2500;
+/** Treat Bag: one treat feeds the whole litter; a hungry slime hardly tries. */
+const TREAT_HUNGRY = 0.6;
+const TREAT_SHIELD_HP = 45;
+/** Fall Guy: a broken shield bursts, and the next slime steps in. */
+const FALLGUY_BURST_R = 110;
+const FALLGUY_BURST_DMG = 25;
+const FALLGUY_TIRED_MS = 16000;
+const FALLGUY_SLAM_DMG = 16;
+
 const SLOW_CAP = 0.75;
 const FX_MS = 480;
+
+type FocusName = 'sledge' | 'treatbag' | 'fallguy';
+const FOCUS_NAMES: FocusName[] = ['sledge', 'treatbag', 'fallguy'];
+const MUT_HUES = new Set<number>(MUTS.map((m) => MUT_COLOR[m]));
 
 interface Pt { x: number; y: number }
 type SlimeState = 'home' | 'out' | 'sit' | 'back' | 'shield' | 'ride' | 'tired';
@@ -160,6 +180,7 @@ interface Slime {
   arrivedAt: number;
   sitUntil: number;
   acted: boolean;
+  slams: number;
   tiredUntil: number;
   tiredMs: number;
   mut: SlimeMut | null;
@@ -216,7 +237,7 @@ interface Side {
 }
 
 const makeSlime = (kind: SlimeKind, i: number): Slime => ({
-  kind, state: 'home', x: 0, y: 0, tx: 0, ty: 0, homing: null, arrivedAt: 0, sitUntil: 0, acted: false,
+  kind, state: 'home', x: 0, y: 0, tx: 0, ty: 0, homing: null, arrivedAt: 0, sitUntil: 0, acted: false, slams: 0,
   tiredUntil: 0, tiredMs: 1, mut: null, mutUntil: 0, mutMs: 1, hits: new Set(), caught: [], bits: null,
   dropX: 0, dropY: 0, touchAt: 0, hop: 0, seed: i * 2.3 + Math.random(),
 });
@@ -287,8 +308,8 @@ export class GooKit implements KitModule {
 
   constructor(api: KitArenaApi & GooExtras) {
     this.api = api;
-    this.pcol = (base) => api.color('player', base);
-    this.ncol = (base) => api.color('npc', base);
+    this.pcol = (base) => this.paint('player', base);
+    this.ncol = (base) => this.paint('npc', base);
   }
 
   // ── Small helpers ──────────────────────────────────────────────────────────
@@ -299,6 +320,13 @@ export class GooKit implements KitModule {
   private col(owner: Owner): GooColorFn { return owner === 'player' ? this.pcol : this.ncol; }
   private avatar(owner: Owner): BaseAvatar | null { return owner === 'player' ? this.playerAvatar : this.npcAvatar; }
   private alive(f: Fighter | null | undefined): boolean { return !!f && f.active && f.hp > 0; }
+  /** Mutation colours say which mutation it is, so a focus leaves them alone. */
+  private paint(owner: Owner, base: number): number {
+    return MUT_HUES.has(base) && this.focused(owner) ? base : this.api.color(owner, base);
+  }
+  private focus(owner: Owner, name: FocusName): boolean { return this.api.hasFocus(owner, `goo-${name}`); }
+  private focused(owner: Owner): boolean { return FOCUS_NAMES.some((n) => this.focus(owner, n)); }
+  private slamDmg(owner: Owner): number { return this.focus(owner, 'fallguy') ? FALLGUY_SLAM_DMG : SLAM_DMG; }
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
   private slime(owner: Owner, kind: SlimeKind): Slime { return this.side(owner).slimes.find((s) => s.kind === kind)!; }
 
@@ -336,6 +364,7 @@ export class GooKit implements KitModule {
   /** A hit from a slime: a Fiery one hits harder and burns, a Frosty one slows. */
   private slimeHit(owner: Owner, t: Fighter, dmg: number, mut: SlimeMut | null): void {
     if (!this.simulates(owner) || !this.alive(t)) return;
+    if (!mut && this.focus(owner, 'treatbag')) dmg *= TREAT_HUNGRY;
     this.hit(owner, t, mut === 'fiery' ? dmg * FIERY_DMG : dmg);
     if (mut === 'fiery') this.burn(owner, t, BURN_DPS, BURN_MS);
     if (mut === 'frosty') this.slow(owner, t, FROST_SLOW, FROST_SLOW_MS);
@@ -494,7 +523,8 @@ export class GooKit implements KitModule {
     if (!sl) return;
     const f = this.fighter(owner);
     sl.state = 'shield';
-    const max = sl.mut === 'friendly' ? SHIELD_FRIENDLY_HP : SHIELD_HP;
+    const base = this.focus(owner, 'treatbag') ? TREAT_SHIELD_HP : SHIELD_HP;
+    const max = sl.mut === 'friendly' ? base * SHIELD_FRIENDLY_HP / SHIELD_HP : base;
     const sh: Shield = {
       kind: sl.kind, mut: sl.mut, hp: max, max, nextSlam: this.now + 400, nextCatch: this.now, held: null,
       hurtAt: 0, lastPuddle: 0, prev: f.damageAbsorber, fn: null, on: f,
@@ -651,7 +681,7 @@ export class GooKit implements KitModule {
   private puddleAt(owner: Owner, x: number, y: number, mut: SlimeMut | null, scale: number): void {
     const frosty = mut === 'frosty';
     this.addPuddle(owner, x, y, PUDDLE_R * scale * this.size(mut), frosty ? FROSTY_PUDDLE_SLOW : PUDDLE_SLOW,
-      PUDDLE_MS * (frosty ? FROSTY_PUDDLE_MS : 1), mut === 'fiery' ? FIRE_PATCH_DPS : 0, frosty, GOO.sticky);
+      (this.focus(owner, 'sledge') ? SLEDGE_PUDDLE_MS : PUDDLE_MS) * (frosty ? FROSTY_PUDDLE_MS : 1), mut === 'fiery' ? FIRE_PATCH_DPS : 0, frosty, GOO.sticky);
     this.sfx(owner, 'slime-splat', x, 1.1, 0.5);
     this.addFx(owner, 'splat', x, y, 0, GOO.sticky);
   }
@@ -893,6 +923,7 @@ export class GooKit implements KitModule {
     sl.arrivedAt = this.now;
     sl.sitUntil = this.now + this.sitMs(sl);
     sl.acted = false;
+    sl.slams = 0;
     sl.homing = null;
     sl.hop = 1;
     this.sfx(owner, 'slime-splat', sl.x, 1, 0.45);
@@ -928,10 +959,12 @@ export class GooKit implements KitModule {
     const allReady = spots.every((p) => p.ready);
 
     if (sl.kind === 'slammy') {
-      if (!sl.acted && allReady && now - sl.arrivedAt >= SLAM_WINDUP_MS + (sl.bits ? BIT_OUT_MS : 0)) {
-        sl.acted = true;
+      const slams = this.focus(owner, 'sledge') ? SLEDGE_SLAMS : 1;
+      if (sl.slams < slams && allReady && now - sl.arrivedAt >= SLAM_WINDUP_MS + (sl.bits ? BIT_OUT_MS : 0) + sl.slams * SLEDGE_GAP_MS) {
+        sl.slams++;
+        sl.acted = sl.slams >= slams;
         for (const p of spots) {
-          this.slamAt(owner, p.x, p.y, SLAM_R * sz * (sl.bits ? BIT_REACH : 1), SLAM_DMG * p.scale, mut);
+          this.slamAt(owner, p.x, p.y, (this.focus(owner, 'sledge') ? SLEDGE_SLAM_R : SLAM_R) * sz * (sl.bits ? BIT_REACH : 1), this.slamDmg(owner) * p.scale, mut);
         }
         this.api.scene.cameras.main.shake(70, 0.0025);
       }
@@ -945,7 +978,7 @@ export class GooKit implements KitModule {
       const r = CUBE_R * sz * (sl.bits ? BIT_REACH : 1);
       const zones = spots.map((p) => ({ x: p.x, y: p.y - r * 0.6, r }));
       if (!sl.acted) { sl.acted = true; this.sfx(owner, 'stretch', sl.x, 0.8, 0.5); }
-      const room = CAUGHT_MAX - sl.caught.length;
+      const room = (this.focus(owner, 'sledge') ? SLEDGE_CAUGHT_MAX : CAUGHT_MAX) - sl.caught.length;
       if (room > 0) {
         const got = this.catchShots(owner, zones, room);
         if (got.length) {
@@ -1018,8 +1051,10 @@ export class GooKit implements KitModule {
         if (fed) {
           done = true;
           if (this.simulates(owner)) {
-            const pool = MUTS.filter((m) => m !== fed.mut);
-            this.mutate(owner, fed, pool[Math.floor(Math.random() * pool.length)], SNACK_MUT_MS);
+            for (const sl of this.focus(owner, 'treatbag') ? s.slimes : [fed]) {
+              const pool = MUTS.filter((m) => m !== sl.mut);
+              this.mutate(owner, sl, pool[Math.floor(Math.random() * pool.length)], SNACK_MUT_MS);
+            }
           }
           fed.hop = 1;
           this.sfx(owner, 'bubble', tr.x, 0.9, 0.5);
@@ -1074,10 +1109,15 @@ export class GooKit implements KitModule {
     const f = this.fighter(owner);
     this.dropShield(owner);
     const sl = this.slime(owner, sh.kind);
-    this.exhaust(owner, sl, SHIELD_TIRED_MS);
+    const fallguy = this.focus(owner, 'fallguy');
+    this.exhaust(owner, sl, fallguy ? FALLGUY_TIRED_MS : SHIELD_TIRED_MS);
     this.addFx(owner, 'splat', f.x, f.y, 0, KIND_COLORS[sh.kind].body);
     this.sfx(owner, 'shield-break', f.x, 1.2, 0.6);
     this.sfx(owner, 'slime-splat', f.x, 0.7, 0.6);
+    if (fallguy) {
+      this.slamAt(owner, f.x, f.y, FALLGUY_BURST_R, FALLGUY_BURST_DMG, sh.mut);
+      this.doShield(owner);
+    }
   }
 
   /** Take the absorber off (the slime's state is the caller's business). */
@@ -1415,8 +1455,9 @@ export class GooKit implements KitModule {
         if (sl.state === 'sit') {
           const age = now - sl.arrivedAt;
           if (sl.kind === 'slammy') {
-            raise = sl.acted ? 0 : Math.min(1, age / SLAM_WINDUP_MS);
-            if (sl.acted && age - SLAM_WINDUP_MS < 200) squash = 0.6;
+            const beat = age - Math.max(0, sl.slams - (sl.acted ? 1 : 0)) * SLEDGE_GAP_MS;
+            raise = sl.acted ? 0 : Phaser.Math.Clamp(beat / SLAM_WINDUP_MS, 0, 1);
+            if (sl.slams && age - SLAM_WINDUP_MS - (sl.slams - 1) * SLEDGE_GAP_MS < 200) squash = 0.6;
           }
           if (sl.kind === 'stocky') puff = Math.min(1, age / 160);
         }
@@ -1498,7 +1539,8 @@ export class GooKit implements KitModule {
     if (this.isGoo('player') && this.alive(this.api.player)) {
       const rects = stripRects(this.api.width / 2, this.api.stripTop(), 3);
       const d = this.drag;
-      drawStrip(hg, this.pcol, rects, this.stripSlots('player'), t, d ? d.index : -1, d?.x ?? 0, d?.y ?? 0, d?.hover ?? -1);
+      // The strip is where you tell the slimes apart, so it keeps their own colours.
+      drawStrip(hg, this.focused('player') ? (c) => c : this.pcol, rects, this.stripSlots('player'), t, d ? d.index : -1, d?.x ?? 0, d?.y ?? 0, d?.hover ?? -1);
     }
   }
 
@@ -1739,6 +1781,10 @@ export class GooKit implements KitModule {
         const c = cast(GOO_ID.shield);
         if (c) return c;
       }
+      // Fall Guy: a shield is worth having up whenever another slime can step in behind it.
+      if (!s.shield && homeCount >= 2 && this.focus('npc', 'fallguy')) { const c = cast(GOO_ID.shield); if (c) return c; }
+      const treatSpot = this.focus('npc', 'treatbag') ? this.npcFeedSpot() : null;
+      if (treatSpot) { const c = cast(GOO_ID.snack, treatSpot.x, treatSpot.y); if (c) return c; }
       const slideAim = this.npcSlideAim();
       if (slideAim && homeCount && !s.slide) { const c = cast(GOO_ID.slide, slideAim.x, slideAim.y); if (c) return c; }
       if (!s.mark && homeCount >= 2 && b.dist < SNACK_RANGE - 40) { const c = cast(GOO_ID.snack, t.x, t.y); if (c) return c; }

@@ -26,7 +26,7 @@ import { ARCANE_CROWD, ARCANE_NPCS } from './npcs';
  * • **the Mana Font** (south): a marble basin of liquid light, Wellspring kneeling at its rim and
  *   Wren's scribing table beside it;
  * • **the potion row** (south-east): alembics bubbling under awnings slit into ribbons, and
- *   Bellamy Thrice's charm stall down the lane;
+ *   Bellamy Thrice's potion stall down the lane;
  * • **the Academy** (north-east): the Spellwrights' Academy, its gilded lecture dome — Prince
  *   Sigil's hall — and Evoke's pentacle on the east road before it.
  *
@@ -326,8 +326,8 @@ export const ARCANE_AREA: AreaDef = {
       kind: 'sign', at: { x: 1960, y: 520 },
       text: 'THE SPELLWRIGHTS\' ACADEMY. Lectures hourly. There are no hours. Lectures continually.',
     },
-    { kind: 'chest', id: 'arcane-chest-cliff', at: { x: 2300, y: 1500 }, coins: 160 },
-    { kind: 'chest', id: 'arcane-chest-academy', at: { x: 2240, y: 640 }, orbs: 3, open: { prince: 'sigil' } },
+    { kind: 'chest', id: 'arcane-chest-cliff', at: { x: 2300, y: 1500 }, crate: 'treasure-rare' },
+    { kind: 'chest', id: 'arcane-chest-academy', at: { x: 2240, y: 640 }, crate: 'treasure-rare', orbs: 3, open: { prince: 'sigil' } },
   ],
   npcs: ARCANE_NPCS,
   crowd: ARCANE_CROWD,

@@ -45,6 +45,24 @@ const PUNCH_HOLD_ANIM_MS = 60; // hold at full extension
 const PUNCH_SNAP_MS = 100;     // retract time
 const PUNCH_FIST_RADIUS = 40;  // hit detection radius from fist tip
 
+// Focuses
+/** Heavyweight: a longer, heavier full punch, and next to nothing behind a short one. */
+const HEAVY_MIN_DMG = 4;
+const HEAVY_MAX_DMG = 48;
+const HEAVY_REACH = 1.3;
+const HEAVY_BAZOOKA_DMG = 65;
+const HEAVY_SLING_DMG = 20;
+/** Slingshot: the launch is the weapon. Only the first hit of a launch is at full weight. */
+const SLINGER_DMG = 40;
+const SLINGER_REPEAT_DMG = 20;
+const SLINGER_SPEED = 1.25;
+const SLINGER_BOUNCES = 2;
+const SLINGER_PUNCH = 0.65;
+/** Ball Pit: more balls for longer. */
+const BALL_PIT_EXTRA = 9;
+const BALL_PIT_EXTRA_MS = 3000;
+const BALL_PIT_PUNCH = 0.7;
+
 const SLING_MAX_PULL = 130;
 const SLING_MIN_PULL_TO_FIRE = 20; // below this, releasing just lets the band go slack instead of launching
 const SLING_MIN_SPEED = 400;
@@ -178,6 +196,7 @@ export interface RubberArenaApi {
   readonly qKey: Phaser.Input.Keyboard.Key;
   hasUpgrade(slot: string): boolean;
   hasPerk(owner: 'player' | 'npc', perkId: string): boolean;
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   /** True when the local player's element is Rubber (upgrade flags are only meaningful then). */
   readonly isPlayerRubber: boolean;
   /** True when the opponent is Rubber — drives their rig, auras and world art. */
@@ -305,6 +324,8 @@ export class RubberKit {
   private punchStretchDirX = 0;
   private punchStretchDirY = 0;
   private punchStretchDamage = 0;
+  /** Bodies this launch has already hit. */
+  private slingLanded = 0;
   private punchStretchMaxReach = PUNCH_REACH;
   private punchStretchHit = false;
   /** Live fist position while the arm is out, so paintWorld can draw it. */
@@ -1197,11 +1218,12 @@ export class RubberKit {
     const caster = owner === 'player' ? player : npc;
     const time = scene.time.now;
     const isPlus = owner === 'player' && this.arena.hasUpgrade('q');
-    const count = isPlus ? RUBBERAGE_COUNT_PLUS : RUBBERAGE_COUNT;
+    const pit = this.focus(owner, 'ballpit');
+    const count = (isPlus ? RUBBERAGE_COUNT_PLUS : RUBBERAGE_COUNT) + (pit ? BALL_PIT_EXTRA : 0);
     // Uber-Gear: heavier balls, and a swarm that stays out half again as long.
     const uberK = this.uberK(owner);
     const dmg = Math.round((isPlus ? RUBBERAGE_DMG_PLUS : RUBBERAGE_DMG) * (1 + uberK));
-    const duration = Math.round((isPlus ? RUBBERAGE_DURATION_PLUS_MS : RUBBERAGE_DURATION_MS)
+    const duration = Math.round(((isPlus ? RUBBERAGE_DURATION_PLUS_MS : RUBBERAGE_DURATION_MS) + (pit ? BALL_PIT_EXTRA_MS : 0))
       * (this.arena.hasPerk(owner, 'uber-gear') ? UBER_RUBBERAGE_DURATION_MULT : 1));
 
     // Vulcanization 75%+: the player's swarm comes out glowing.
@@ -1261,13 +1283,33 @@ export class RubberKit {
 
   // ── Private helpers ───────────────────────────────────────────────────────
 
+  private focus(owner: 'player' | 'npc', name: 'heavyweight' | 'slingshot' | 'ballpit'): boolean {
+    return this.arena.hasFocus(owner, `rubber-${name}`);
+  }
+
+  private punchDamage(owner: 'player' | 'npc', pullRatio: number): number {
+    if (this.focus(owner, 'heavyweight')) return HEAVY_MIN_DMG + (HEAVY_MAX_DMG - HEAVY_MIN_DMG) * pullRatio;
+    const base = PUNCH_MIN_DMG + (PUNCH_MAX_DMG - PUNCH_MIN_DMG) * pullRatio;
+    return base * (this.focus(owner, 'slingshot') ? SLINGER_PUNCH : this.focus(owner, 'ballpit') ? BALL_PIT_PUNCH : 1);
+  }
+
+  private punchReach(owner: 'player' | 'npc'): number {
+    return PUNCH_REACH * (this.focus(owner, 'heavyweight') ? HEAVY_REACH : 1);
+  }
+
+  /** What the next body a launch meets takes; `landed` is how many it has already hit. */
+  private slingDamage(owner: 'player' | 'npc', landed: number): number {
+    if (this.focus(owner, 'slingshot')) return landed > 0 ? SLINGER_REPEAT_DMG : SLINGER_DMG;
+    return this.focus(owner, 'heavyweight') ? HEAVY_SLING_DMG : SLING_CONTACT_DMG;
+  }
+
   private startStretchPunch(owner: 'player' | 'npc', targetX: number, targetY: number, pullRatio: number): void {
     const { player, npc, scene } = this.arena;
     const caster = owner === 'player' ? player : npc;
     // Uber-Gear: a wound-up fist lands harder than the same pull would otherwise.
-    const damage = Math.round((PUNCH_MIN_DMG + (PUNCH_MAX_DMG - PUNCH_MIN_DMG) * pullRatio)
+    const damage = Math.round(this.punchDamage(owner, pullRatio)
       * (1 + this.uberK(owner)));
-    const maxReach = PUNCH_REACH;
+    const maxReach = this.punchReach(owner);
 
     const dx = targetX - caster.x;
     const dy = targetY - caster.y;
@@ -1290,7 +1332,7 @@ export class RubberKit {
       this.npcPunchStretchDirX = dx / dist;
       this.npcPunchStretchDirY = dy / dist;
       this.npcPunchStretchDamage = damage;
-      this.npcPunchStretchMaxReach = PUNCH_REACH;
+      this.npcPunchStretchMaxReach = maxReach;
       this.npcPunchStretchHit = false;
       this.npcPunchArmFistX = caster.x;
       this.npcPunchArmFistY = caster.y;
@@ -1442,7 +1484,9 @@ export class RubberKit {
     // Vulcanized rubber snaps back harder, so the whole launch is faster.
     const speed = (SLING_MIN_SPEED + (SLING_MAX_SPEED - SLING_MIN_SPEED) * pullRatio)
       * (1 + VULC_SLING_SPEED * this.vulcK())
-      * (1 + this.uberK('player'));
+      * (1 + this.uberK('player'))
+      * (this.focus('player', 'slingshot') ? SLINGER_SPEED : 1);
+    this.slingLanded = 0;
     this.slingSpeed = speed;
     // Real slingshot: launch back through the rest position, opposite the pull direction.
     const vx = -(pdx / pullDist) * speed;
@@ -1480,6 +1524,7 @@ export class RubberKit {
     // E+ Bouncy House: the launch bounces off the rubber-coated walls up to 3 more times.
     // Vulcanization adds bounces of its own, coating or not.
     this.slingBouncesLeft = (this.arena.hasUpgrade('e') ? 3 : 0)
+      + (this.focus('player', 'slingshot') ? SLINGER_BOUNCES : 0)
       + Math.floor(VULC_SLING_BOUNCES * this.vulcK());
   }
 
@@ -1532,7 +1577,7 @@ export class RubberKit {
       if (d < 52) {
         // A vulcanized fireball launch hits harder and leaves the target burning.
         const fireball = owner === 'player' && this.fireballFlight;
-        t.takeDamage(Math.round(SLING_CONTACT_DMG * (fireball ? VULC_FIRE_SLING_MULT : 1)));
+        t.takeDamage(Math.round(this.slingDamage(owner, owner === 'player' ? this.slingLanded++ : 0) * (fireball ? VULC_FIRE_SLING_MULT : 1)));
         this.noteUberHit(owner);
         if (fireball) this.applyFireDot(t);
         hitSet.add(t);
@@ -1985,7 +2030,7 @@ export class RubberKit {
     const dirX = -dx / dist, dirY = -dy / dist;
     // Fixed 50 damage on a fully over-stretched (max charge) release.
     void overRatio;
-    const dmg = 50;
+    const dmg = this.focus('player', 'heavyweight') ? HEAVY_BAZOOKA_DMG : 50;
     this.bazookas.push({
       x: player.x, y: player.y,
       vx: dirX * BAZOOKA_SPEED, vy: dirY * BAZOOKA_SPEED,

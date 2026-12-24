@@ -94,7 +94,7 @@ export const BRINEHOLLOW_NPCS: NpcDef[] = [
         when: { prince: 'crude' },
         lines: [
           'Lamp oil from Slickharbor is half what it was. Crude used to tithe every barrel twice.',
-          'I have restocked the Tidemark Chalk. People want to measure how far the water is NOT coming.',
+          'I have moved the chalk to the front. People want to measure how far the water is NOT coming.',
         ],
       },
       {
@@ -106,64 +106,64 @@ export const BRINEHOLLOW_NPCS: NpcDef[] = [
       },
       {
         lines: [
-          'Barnacle & Daughters. Items, chalk, rope, and the only dry flour on the seafront.',
-          'Every item here does a trick. Barnacles that grow while you are left alone, a pearl that grows from grit.',
-          'Equip three — TAB, then pick. And mind the step, it is slick. Everything is slick. It is Brinehollow.',
+          'Barnacle & Daughters. Potions, crates, a rod or two, and the only dry flour on the seafront.',
+          'Damage, Heal, Speed and Clock, corked tight. Drink one before a fight. It wears off when the label says so.',
+          'What is in the crates? No idea. That is why they are cheap. And mind the step, it is slick. Everything is slick.',
         ],
       },
     ],
     barks: [
       { when: QUEEN, lines: ['Never Flooded Again! ...Probably!'] },
-      { lines: ['Dry flour! Dry flour while it lasts!', 'Chalk for your tide marks! Rope for your rafters!'] },
+      { lines: ['Dry flour! Dry corks! Dry while it lasts!', 'Potions for your nerves! Crates for your luck!'] },
     ],
   },
 
-  // ── Tackle shop ───────────────────────────────────────────────────
+  // ── The angler ────────────────────────────────────────────────────
   {
-    id: 'brinehollow-tackle', name: 'Jory Gullet', title: 'The Gaff & Gullet', at: AT.tackle,
-    role: { kind: 'tackle', id: 'brinehollow-tackle' },
+    id: 'brinehollow-tackle', name: 'Jory Gullet', title: 'Angler at The Gaff & Gullet', at: AT.tackle,
+    role: { kind: 'angler', id: 'brinehollow-angler' },
     look: { body: 0x9a7a62, accent: 0x3a4a3a, hat: 'souwester', traits: ['rod', 'beard', 'pipe'], size: 1.05 },
     talks: [
       {
         when: QUEEN,
         lines: [
-          'You know what came up in my nets this morning? A pearl queenfish. Not a tithe-boat in sight to claim it.',
-          'I put her back. She looked at me like she knew. They are all a bit like that, queenfish.',
+          'You know what came up in my nets this morning? A swordfish, long as the pier. Not a tithe-boat in sight to claim it.',
+          'I put her back. She looked at me like she knew. They are all a bit like that, the big ones.',
         ],
       },
       {
         when: { prince: 'lanternjaw' },
         lines: [
           'Lanternjaw is down and the trench is open for fishing. Proper fishing. Things with lights on their heads.',
-          'You will want the whalebone rod for the trench. Iron crushes down there. Bone bends.',
+          'Bring me one lanternfish, six rainbow shiners and some coin, and I will carve you the whalebone rod. Bone bends.',
         ],
       },
       {
         when: { questDone: 'brinehollow-herring-run' },
         lines: [
           'Skerritt\'s eel-cage is on my porch. He left it. I am keeping it as a planter.',
-          'Herring are running off the fishing pier all week. Go on. I will buy every one.',
+          'Herring are running off the fishing pier all week. Go on. I will buy every one, or brew with them.',
         ],
       },
       {
         lines: [
-          'The Gaff & Gullet. Rods, lines, items that smell of bait. Whalebone rod above the door, if you are rich.',
-          'Driftwood for the shallows. Iron for slick and ice and ink. Whalebone for everything, even the trench.',
-          'Off the fishing pier for herring and cod. Off the end, at night, for things you will tell stories about.',
-          'And I buy fish. Cheap. I am a fishmonger; that is what the word means.',
+          'The Gaff & Gullet. I am the isle\'s angler: I sell rods, I buy fish, and I brew what you catch into potions.',
+          'Four rainbow shiners makes a Sea Potion. Name a fish as you drink it, and that fish comes looking for you.',
+          'Two shiners and two herring makes the other sort: pour it in the Hub\'s pool and it fishes like the Reach.',
+          'Bring me a lanternfish, and six shiners with it, and I will carve you the whalebone rod. Best there is in our water.',
+          'Shiners bite in every water on the isle. Lanternfish hardly ever. Herring and cod, only off my pier.',
         ],
       },
     ],
     barks: [
       { when: QUEEN, lines: ['Put her back. They always know.'] },
-      { lines: ['Herring\'s running! Herring\'s running!', 'Bait, line, hooks, whalebone.', 'Mind the gaff, it\'s sharp.'] },
+      { lines: ['Herring\'s running! Herring\'s running!', 'Rods, hooks, bottles, whalebone.', 'Mind the gaff, it\'s sharp.'] },
     ],
   },
 
   // ── Baker ─────────────────────────────────────────────────────────
   {
     id: 'brinehollow-baker', name: 'Agathe Saltbread', title: 'The Brine Oven', at: AT.baker,
-    role: { kind: 'bakery', id: 'brinehollow-bakery' },
     look: { body: 0xd8b098, accent: 0xe8e2d0, hat: 'chef', traits: ['apron'], size: 1.2 },
     talks: [
       {
@@ -177,7 +177,7 @@ export const BRINEHOLLOW_NPCS: NpcDef[] = [
         when: { prince: 'ebb' },
         lines: [
           'Ebb is down! The noon tide came in an hour late and nobody\'s bread got wet. A miracle of timing.',
-          'Bring me a Tidewater sand dab and a stilt crab and I will make you a pasty you can fight in.',
+          'I baked two hundred loaves to celebrate and gave the first to Sump. Sump cried on it. It was salted already.',
         ],
       },
       {
@@ -189,14 +189,14 @@ export const BRINEHOLLOW_NPCS: NpcDef[] = [
       {
         lines: [
           'The Brine Oven! Everything salted, everything hot, everything slightly damp. You will get used to it.',
-          'Bring me fish — sea fish off the pier and court fish from up the roads — and I bake you a meal.',
-          'One meal, one fight. It wears off with the bell. Bread is not forever. Neither is anything else.',
+          'I bake for the low quarter first. They cannot light an oven with the sea in the kitchen, so I light mine twice.',
+          'If you want something to fight on, that is Jory, down at the pier. Jory bottles it. I only do bread.',
         ],
       },
     ],
     barks: [
       { when: QUEEN, lines: ['Crown cake! Eat the crown!'] },
-      { lines: ['Hardtack out! Mind your teeth!', 'Salt crust on the turbot! Who wants it?', 'The boiler\'s singing. Bread\'s ready.'] },
+      { lines: ['Hardtack out! Mind your teeth!', 'Salt crust on the cod! Who wants it?', 'The boiler\'s singing. Bread\'s ready.'] },
     ],
   },
 
@@ -364,7 +364,7 @@ export const BRINEHOLLOW_NPCS: NpcDef[] = [
     ],
     barks: [
       { when: QUEEN, lines: ['Our herring! All of it!'] },
-      { lines: ['Pot\'s full! Pot\'s full!', 'Mind your fingers. Stilt crabs pinch like tithe-reeves.'] },
+      { lines: ['Pot\'s full! Pot\'s full!', 'Mind your fingers. Harbour crabs pinch like tithe-reeves.'] },
     ],
   },
 

@@ -71,12 +71,12 @@ export const FALLEN: FallenBundle = {
       at: { x: 1890, y: 1320 },
       look: { body: 0x5e5a52, accent: 0x2a3446, hand: 0x7a6a52, hat: 'souwester', traits: ['rod', 'pipe', 'beard'], size: 1.2, eye: 0xffa040 },
       challenge: [
-        'The prince pays by the head. I fish for heads. Same rods, same bait, better money than grenadier.',
+        'The prince pays by the head. I fish for heads. Same rods, same bait, better money than pike.',
         'Four rods in the walls. They cast where you stand and reel what they catch. Stand still if you like.',
         'Touch my rods and I will take them back. A gaffman is never far from his own line.',
       ],
       beaten: [
-        'I was fishing the trench. Grenadier, gulper, the odd lanternfish for Gilly. Wasn\'t I? Only ever fish.',
+        'I was fishing the trench. Eel, pike, the odd lanternfish for Gilly. Wasn\'t I? Only ever fish.',
         'Who pays a man in hooks? Nobody. I made these. For the jetty. For fish.',
       ],
       coins: 160,

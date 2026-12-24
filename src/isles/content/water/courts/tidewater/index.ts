@@ -3,10 +3,6 @@ import { TIDEWATER_AREA } from './area';
 import { TIDEWATER_ENCOUNTERS, TIDEWATER_GIMMICKS } from './encounters';
 import { TIDEWATER_FLOOR } from './floor';
 import { FALLEN } from './fallen';
-import {
-  ART_EBB, TIDEWATER_BAKERIES, TIDEWATER_FISH, TIDEWATER_FISHERIES, TIDEWATER_ITEMS, TIDEWATER_SCRIPTS,
-  TIDEWATER_SHOPS,
-} from './items';
 import { TIDEWATER_COLOR } from './palette';
 import { EBB_BOSS } from './prince';
 import { TIDEWATER_QUESTS } from './quests';
@@ -24,7 +20,7 @@ export const TIDEWATER_COURT: CourtBundle = {
     isle: 'water',
     element: 'water',
     name: 'The Tidewater Court',
-    prince: { id: 'ebb', name: 'Prince Ebb', title: 'the Tidecaller', artifact: ART_EBB },
+    prince: { id: 'ebb', name: 'Prince Ebb', title: 'the Tidecaller' },
     tier: 1,
     area: 'tidewater',
     floor: TIDEWATER_FLOOR,
@@ -35,11 +31,5 @@ export const TIDEWATER_COURT: CourtBundle = {
   area: TIDEWATER_AREA,
   gimmicks: TIDEWATER_GIMMICKS,
   boss: EBB_BOSS,
-  items: TIDEWATER_ITEMS,
-  scripts: TIDEWATER_SCRIPTS,
-  shops: TIDEWATER_SHOPS,
-  bakeries: TIDEWATER_BAKERIES,
-  fish: TIDEWATER_FISH,
-  fisheries: TIDEWATER_FISHERIES,
   fallen: FALLEN,
 };

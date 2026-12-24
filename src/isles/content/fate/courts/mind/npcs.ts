@@ -35,7 +35,7 @@ export const MIND_NPCS: NpcDef[] = [
         when: KING,
         lines: [
           'I looked into my best ball this morning and saw nothing at all. Nothing! Isn\'t it marvellous?',
-          'The future\'s gone back to being a surprise. Charms are on the shelf. They still work. I checked.',
+          'The future\'s gone back to being a surprise. Potions are on the shelf. They still work. I checked.',
         ],
       },
       {
@@ -53,16 +53,16 @@ export const MIND_NPCS: NpcDef[] = [
       },
       {
         lines: [
-          'Crystal, lens and charm. Every reader on the Row buys their glass from me, so I know who sees what.',
+          'Crystal, lens and bottle. Every reader on the Row buys their glass from me, so I know who sees what.',
           'Every bet against the House is read here first. A bluff is declined. An honest hand loses anyway.',
           'The readers\' notes go to the Exchange and are sold. Hide from the Draw and somebody buys the hiding.',
-          'Charms are behind the counter — wear three. They\'re readers\' tricks, turned round the other way.',
+          'Potions are behind the counter, and item crates. I\'ve looked into the crates. I\'m not telling you.',
         ],
       },
     ],
     barks: [
       { when: PRINCE, lines: ['Pretty glass! No futures!', 'Look into it for fun, dear.'] },
-      { lines: ['Crystal, lens and charm!', 'See it coming, madam?', 'Mind the claw feet.', 'Clearest glass on the Row.'] },
+      { lines: ['Crystal, lens and bottle!', 'See it coming, madam?', 'Mind the claw feet.', 'Clearest glass on the Row.'] },
     ],
   },
 
@@ -168,7 +168,7 @@ export const MIND_NPCS: NpcDef[] = [
       {
         when: KING,
         lines: [
-          'We\'re chalking the Exchange board with recipes now. Thoughts are free. Soup is a penny.',
+          'We\'re chalking the Exchange board with soup recipes now. Thoughts are free. A bowl is a penny.',
         ],
       },
       {
@@ -222,7 +222,7 @@ export const MIND_NPCS: NpcDef[] = [
       {
         when: PRINCE,
         lines: [
-          'The readers are fishing the well now, for fun. They keep throwing back the trout. Soft lot.',
+          'The readers are fishing the well now, for fun. They keep throwing back the pike. Soft lot.',
         ],
       },
       {
@@ -235,13 +235,13 @@ export const MIND_NPCS: NpcDef[] = [
       {
         when: { quest: Q_WELL },
         lines: [
-          'Thought trout, from the well. They rise to whatever you were about to do. Strike before you mean to.',
+          'Two Pike, from the well. They rise to whatever you were about to do. Strike before you mean to.',
         ],
       },
       {
         lines: [
           'I read for the Row, but I won\'t read for the House. So I\'m poor, and I fish.',
-          'This is the séance well. Whatever a drowned soul last thought sinks here and is eaten by the trout.',
+          'This is the séance well. Whatever a drowned soul last thought sinks here and is eaten by the pike.',
           'My son Pell drowned off the breakwater. Swimming to Tosswater, at night. I never knew why.',
         ],
       },

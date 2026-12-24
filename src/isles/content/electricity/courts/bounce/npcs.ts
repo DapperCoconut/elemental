@@ -38,14 +38,14 @@ export const BOUNCE_NPCS: NpcDef[] = [
         when: EMPRESS,
         lines: [
           'The skeins are slack in every attic and nobody\'s winding. I sold a band this morning for a CATAPULT.',
-          'For fun, she said. Fun! I\'d forgotten rubber did that. Charms are on the hook, same as ever.',
+          'For fun, she said. Fun! I\'d forgotten rubber did that. Potions are on the shelf, same as ever.',
         ],
       },
       {
         when: PRINCE,
         lines: [
           'The Toy Works hasn\'t thrown its lever two nights running. My arm\'s gone soft. Look at it. Soft!',
-          'People are buying elastic for garters again. Garters. I could weep. Have a look at the charms.',
+          'People are buying elastic for garters again. Garters. I could weep. Have a look at the shelf.',
         ],
       },
       {
@@ -60,7 +60,7 @@ export const BOUNCE_NPCS: NpcDef[] = [
           'Bands, belts, garters, gaskets, bungs and bumpers. If it stretches, Percival\'s sells it.',
           'Skein splice? Crank grease? You\'re not from a crank-house, are you. No winder\'s callus on you.',
           'Every attic in Bounce has a skein. You wind it all day; the Toy Works unwinds it all at the Bell.',
-          'Slack at the Bell, you\'re switched off. The items on the hook fight better than they look. Three, mind.',
+          'Slack at the Bell, you\'re switched off. I\'ve potions on the shelf, rubber-stoppered, and crates that bounce.',
         ],
       },
     ],
@@ -69,7 +69,7 @@ export const BOUNCE_NPCS: NpcDef[] = [
       {
         lines: [
           'If it stretches, I sell it!', 'Fresh splice, guaranteed to the Bell!', 'Crank grease, two a tin!',
-          'Charms on the hook — wear three.',
+          'Potions! Drop one, it comes back!',
         ],
       },
     ],
@@ -151,14 +151,14 @@ export const BOUNCE_NPCS: NpcDef[] = [
         when: { questDone: Q_SKEIN },
         lines: [
           'That splice I did for the Lattimers will outlast the house. Fresh milk, hot-cured, wrapped twelve turns.',
-          'Take some of my rubber guppies from the pool if you\'re fishing. They squeak. Children love them.',
+          'Take some minnows from the pool if you\'re fishing. They squeak, in latex. Children love them.',
         ],
       },
       {
         lines: [
           'Score the bark, half a spiral, never too deep. Milk runs down the cut into the cup. That\'s tapping.',
           'All of it goes to the works. Cured, it\'s the Grid\'s insulation — every cable on the isle wears our milk.',
-          'Fish the pool if you\'ve the patience. Briar rod or better; the latex holds the line like glue.',
+          'Fish the pool if you\'ve the patience. Any rod will do it, but the latex holds the line like glue.',
         ],
       },
     ],
@@ -289,7 +289,7 @@ export const BOUNCE_NPCS: NpcDef[] = [
       {
         when: { quest: Q_SUPPER },
         lines: [
-          'Two bounce bass out of the latex pool, for Gussie at the works\' back door. She has the only warm stove.',
+          'Two pike out of the latex pool, for Gussie at the works\' back door. She has the only warm stove.',
           'Licensed fire, you understand. For the Grid. Not for soup. She uses it for soup.',
         ],
       },
@@ -332,7 +332,7 @@ export const BOUNCE_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_SUPPER },
         lines: [
-          'Bass and potato, simmered on the curing fire. Licensed for the Grid. The Grid never asked for soup.',
+          'Pike and potato, simmered on the curing fire. Licensed for the Grid. The Grid never asked for soup.',
           'You come round the back any time, you hear? There\'s always a bowl on Ma Gussie\'s stove.',
         ],
       },

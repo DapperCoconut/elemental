@@ -1,7 +1,7 @@
 import type { Fighter } from '../../../../../entities/Fighter';
 
 /**
- * Plumbing shared by the Remembrance Court's gimmicks, prince and charms. Mechanics only —
+ * Plumbing shared by the Remembrance Court's gimmicks and prince. Mechanics only —
  * every file paints its own art.
  */
 

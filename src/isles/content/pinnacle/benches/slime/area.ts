@@ -277,7 +277,7 @@ const NPCS: NpcDef[] = [
 const POIS: Poi[] = [
   { kind: 'waystone', at: { x: 640, y: 1850 } },
   ...ORDER.map((el): Poi => ({ kind: 'encounter', id: seatId(el) })),
-  { kind: 'chest', id: relicId(B.id), at: CHEST, item: relicId(B.id), orbs: 8, open: { courtReady: B.id } },
+  { kind: 'chest', id: relicId(B.id), at: CHEST, crate: 'treasure-legend', orbs: 8, open: { courtReady: B.id } },
 ];
 
 export const PIN_SLIME_AREA: AreaDef = {

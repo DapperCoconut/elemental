@@ -126,6 +126,25 @@ const PLATE_MIN_FROM = 150;
 const MOUNT_SLOW = 0.75;
 const MOUNT_SLOW_MS = 8000;
 
+// Focuses
+/** Ballast: a long chain and an anchor that hits harder and keeps swinging. */
+const BALLAST_ROPE = 111;
+const BALLAST_HIT = 1.75;
+const BALLAST_KEEP = 0.9;
+/** Daisy Chain: more mines, and one blast sets off the next. */
+const DAISY_COUNT = 12;
+const DAISY_MAX = 24;
+const DAISY_REACH = 150;
+const DAISY_FUSE_MS = 130;
+const DAISY_DMG = 12;
+const DAISY_WAVE_DMG = 5;
+const DAISY_RUST_MS = 14000;
+/** Tetanus: rust takes two abilities, for longer, picked on the bar or not. */
+const TETANUS_RUST_MS = 36000;
+const TETANUS_LOCKDOWN_MS = 700;
+/** Ballast and Tetanus carry fewer mines. */
+const FEW_MINES = 4;
+
 // ── HUD ───────────────────────────────────────────────────────────────────────
 const BAR_W = 108;
 const BAR_H = 34;
@@ -139,7 +158,7 @@ interface Anchor {
 interface Wave {
   owner: Owner; pts: Pt[]; head: number; doneAt: number; hit: Set<Fighter>; selfHit: boolean; anchorHit: boolean;
 }
-interface Mine { id: number; owner: Owner; x: number; y: number; born: number; until: number; seed: number }
+interface Mine { id: number; owner: Owner; x: number; y: number; born: number; until: number; seed: number; chainAt?: number }
 interface Blast { owner: Owner; x: number; y: number; r: number; born: number; seed: number }
 interface WhirlVictim { f: Fighter; ang: number; r: number; phase: number }
 interface Whirl { at: number; endAt: number; cx: number; cy: number; victims: WhirlVictim[]; nextTick: number }
@@ -148,7 +167,7 @@ interface Plate {
   born: number; until: number; seed: number; text: Phaser.GameObjects.Text | null;
 }
 interface Push { f: Fighter; dx: number; dy: number; born: number; ms: number; done: number }
-interface Fx { kind: 'rust' | 'misfire'; x: number; y: number; born: number; ms: number; seed: number }
+interface Fx { owner: Owner; kind: 'rust' | 'misfire'; x: number; y: number; born: number; ms: number; seed: number }
 
 interface Side {
   selected: Slot;
@@ -257,6 +276,18 @@ export class CorrosionKit implements KitModule {
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
   private owns(f: Fighter): boolean { return !f.netGhost; }
   private get online(): boolean { return this.api.isOnline && !this.api.isInvasion; }
+
+  private focus(owner: Owner, name: 'ballast' | 'daisychain' | 'tetanus'): boolean {
+    return this.api.hasFocus(owner, `corrosion-${name}`);
+  }
+  private ropeL(owner: Owner): number { return this.focus(owner, 'ballast') ? BALLAST_ROPE : ROPE_L; }
+  private mineCount(owner: Owner): number {
+    if (this.focus(owner, 'daisychain')) return DAISY_COUNT;
+    return this.focus(owner, 'ballast') || this.focus(owner, 'tetanus') ? FEW_MINES : MINE_COUNT;
+  }
+  private rustMs(owner: Owner): number {
+    return this.focus(owner, 'tetanus') ? TETANUS_RUST_MS : this.focus(owner, 'daisychain') ? DAISY_RUST_MS : RUST_MS;
+  }
 
   private isCrs(owner: Owner): boolean {
     if (owner === 'npc' && this.api.isInvasion) return false;
@@ -417,9 +448,13 @@ export class CorrosionKit implements KitModule {
       const slot = this.slotOf(f, abilityId);
       if (!slot) continue;
       const s = this.side(owner);
+      const r = s.rust[slot];
       s.foeCastAt[slot] = now;
       s.castCounts[slot]++;
-      if (slot !== s.selected) continue;
+      if (slot !== s.selected) {
+        if (r && now < r.until && this.focus(owner, 'tetanus')) this.fireRust(owner, f, r.kind, abilityId);
+        continue;
+      }
       s.selWindowUntil = now + SEL_WINDOW_MS;
       // The selected ability "hits" the mines around its user.
       if (this.simulates(owner)) {
@@ -427,7 +462,6 @@ export class CorrosionKit implements KitModule {
           if (m.owner === owner && now - m.born >= MINE_ARM_MS && Math.hypot(m.x - f.x, m.y - f.y) <= SEL_MINE_R) this.detonate(m);
         }
       }
-      const r = s.rust[slot];
       if (r && now < r.until) this.fireRust(owner, f, r.kind, abilityId);
     }
   }
@@ -463,7 +497,7 @@ export class CorrosionKit implements KitModule {
       if (!a.init || Math.hypot(f.x - a.prevX, f.y - a.prevY) > 140) {
         const back = f.facingAngle + Math.PI;
         Object.assign(a, makeAnchor(), {
-          x: f.x + Math.cos(back) * ROPE_L * 0.8, y: f.y + Math.sin(back) * ROPE_L * 0.8,
+          x: f.x + Math.cos(back) * this.ropeL(owner) * 0.8, y: f.y + Math.sin(back) * this.ropeL(owner) * 0.8,
           ang: back, init: true, prevX: f.x, prevY: f.y,
         });
         continue;
@@ -487,7 +521,7 @@ export class CorrosionKit implements KitModule {
       }
       if (a.planted) {
         a.planted = false;
-        a.ropeLen = Math.max(ROPE_L, Math.hypot(a.x - f.x, a.y - f.y));
+        a.ropeLen = Math.max(this.ropeL(owner), Math.hypot(a.x - f.x, a.y - f.y));
       }
 
       // Stopping dead after a run flings the anchor on ahead.
@@ -519,7 +553,8 @@ export class CorrosionKit implements KitModule {
 
       // The chain: inextensible. Anything moving outward faster than the diver is stopped by it —
       // which is how dragging, swinging and circling all happen.
-      if (a.ropeLen > ROPE_L) a.ropeLen = Math.max(ROPE_L, a.ropeLen - REEL_SPEED * dt);
+      const rope = this.ropeL(owner);
+      if (a.ropeLen !== rope) a.ropeLen = Math.max(rope, a.ropeLen - REEL_SPEED * dt);
       const dx = a.x - f.x, dy = a.y - f.y;
       const dist = Math.hypot(dx, dy);
       if (dist > a.ropeLen && dist > 0) {
@@ -562,14 +597,15 @@ export class CorrosionKit implements KitModule {
       if (Math.hypot(t.x - a.x, t.y - a.y) > this.bodyR(t) + ANCHOR_R) continue;
       if (now < (this.hitCd.get(t) ?? 0)) continue;
       this.hitCd.set(t, now + HIT_CD_MS);
-      const dmg = Phaser.Math.Clamp(sp * HIT_DMG_K, HIT_DMG_MIN, HIT_DMG_MAX);
+      const heavy = this.focus(owner, 'ballast');
+      const dmg = Phaser.Math.Clamp(sp * HIT_DMG_K, HIT_DMG_MIN, HIT_DMG_MAX) * (heavy ? BALLAST_HIT : 1);
       this.hurt(owner, t, dmg, a.x, a.y);
       this.push(t, Math.atan2(a.vy, a.vx), 50 + sp * 0.12, 220);
       Sfx.playAt(sp > 380 ? 'anvil' : 'clang', a.x, { volume: 0.5, rate: 0.7 + Math.random() * 0.2 });
       this.api.scene.cameras.main.shake(90, Math.min(0.006, sp / 90000));
-      a.vx *= 0.55;
-      a.vy *= 0.55;
-      this.fx.push({ kind: 'rust', x: a.x, y: a.y, born: now, ms: 300, seed: Math.random() * TAU });
+      a.vx *= heavy ? BALLAST_KEEP : 0.55;
+      a.vy *= heavy ? BALLAST_KEEP : 0.55;
+      this.fx.push({ owner, kind: 'rust', x: a.x, y: a.y, born: now, ms: 300, seed: Math.random() * TAU });
     }
   }
 
@@ -643,7 +679,7 @@ export class CorrosionKit implements KitModule {
     for (const t of this.targetsOf(w.owner)) {
       if (w.hit.has(t) || Math.hypot(t.x - p.x, t.y - p.y) > WAVE_W + this.bodyR(t)) continue;
       w.hit.add(t);
-      this.hurt(w.owner, t, WAVE_DMG, p.x, p.y);
+      this.hurt(w.owner, t, this.focus(w.owner, 'daisychain') ? DAISY_WAVE_DMG : WAVE_DMG, p.x, p.y);
       this.push(t, ang, WAVE_PUSH, 360);
       if (t === this.foeOf(w.owner) && this.simulates(w.owner)) {
         const slot = s.selected;
@@ -708,14 +744,16 @@ export class CorrosionKit implements KitModule {
       }
       return;
     }
-    s.rust[s.selected] = { kind, until: this.now + RUST_MS };
+    const until = this.now + this.rustMs(owner);
+    s.rust[s.selected] = { kind, until };
+    if (this.focus(owner, 'tetanus')) s.rust[SLOTS[(SLOTS.indexOf(s.selected) + 1) % SLOTS.length]] = { kind, until };
     const foe = this.foeOf(owner);
-    if (foe) this.fx.push({ kind: 'rust', x: foe.x, y: foe.y, born: this.now, ms: 500, seed: Math.random() * TAU });
+    if (foe) this.fx.push({ owner, kind: 'rust', x: foe.x, y: foe.y, born: this.now, ms: 500, seed: Math.random() * TAU });
   }
 
   private fireRust(owner: Owner, f: Fighter, kind: RustKind, abilityId: string): void {
     const now = this.now;
-    this.fx.push({ kind: 'rust', x: f.x, y: f.y, born: now, ms: 520, seed: Math.random() * TAU });
+    this.fx.push({ owner, kind: 'rust', x: f.x, y: f.y, born: now, ms: 520, seed: Math.random() * TAU });
     const body = this.owns(f) && this.alive(f);
     switch (kind) {
       case 'destroy': {
@@ -750,7 +788,7 @@ export class CorrosionKit implements KitModule {
         this.sfx(owner, 'status-debuff', f.x, 0.8, 0.45);
         break;
       case 'lockdown':
-        if (body) this.stun(f, LOCKDOWN_MS);
+        if (body) this.stun(f, this.focus(owner, 'tetanus') ? TETANUS_LOCKDOWN_MS : LOCKDOWN_MS);
         this.sfx(owner, 'status-stun', f.x, 0.8, 0.5);
         break;
       case 'drain': {
@@ -782,13 +820,13 @@ export class CorrosionKit implements KitModule {
         if (Math.hypot(h.x - at.x, h.y - at.y) > INVASION_MISFIRE_R) continue;
         this.stun(h, INVASION_MISFIRE_STUN);
         this.hurt(owner, h, INVASION_MISFIRE_DMG, h.x, h.y);
-        this.fx.push({ kind: 'misfire', x: h.x, y: h.y, born: now, ms: 600, seed: Math.random() * TAU });
+        this.fx.push({ owner, kind: 'misfire', x: h.x, y: h.y, born: now, ms: 600, seed: Math.random() * TAU });
       }
       return;
     }
     const foe = this.foeOf(owner);
     if (!foe) return;
-    this.fx.push({ kind: 'misfire', x: foe.x, y: foe.y, born: now, ms: 700, seed: Math.random() * TAU });
+    this.fx.push({ owner, kind: 'misfire', x: foe.x, y: foe.y, born: now, ms: 700, seed: Math.random() * TAU });
     this.sfx(owner, 'error-popup', foe.x, 0.9, 0.5);
     // The body's own sim makes it fire (an online foe does it on its machine, from this replayed cast).
     if (!this.owns(foe)) return;
@@ -812,7 +850,8 @@ export class CorrosionKit implements KitModule {
     if (!this.simulates(owner)) return; // an online opponent's mines arrive by relay
     const avoid: Pt[] = this.targetsOf(owner).map((t) => ({ x: t.x, y: t.y }));
     const placed: Mine[] = [];
-    for (let i = 0; i < MINE_COUNT; i++) {
+    const count = this.mineCount(owner);
+    for (let i = 0; i < count; i++) {
       const spacing = [...this.mines, ...placed].map((m) => ({ x: m.x, y: m.y }));
       const p = this.randomSpot(50, avoid, MINE_SAFE_R, spacing, MINE_SPACING);
       placed.push(this.addMine(owner, this.mineSeq++, p.x, p.y));
@@ -824,7 +863,7 @@ export class CorrosionKit implements KitModule {
     const m: Mine = { id, owner, x, y, born: this.now, until: this.now + MINE_LIFE_MS, seed: Math.random() * TAU };
     this.mines.push(m);
     const mine = this.mines.filter((o) => o.owner === owner);
-    if (mine.length > MINE_MAX) this.mines.splice(this.mines.indexOf(mine[0]), 1);
+    if (mine.length > (this.focus(owner, 'daisychain') ? DAISY_MAX : MINE_MAX)) this.mines.splice(this.mines.indexOf(mine[0]), 1);
     return m;
   }
 
@@ -837,12 +876,19 @@ export class CorrosionKit implements KitModule {
     Sfx.playAt('explosion-medium', m.x, { volume: 0.55, rate: 0.85 });
     this.api.scene.cameras.main.shake(120, 0.005);
     if (this.simulates(m.owner)) {
+      const dmg = m.chainAt ? DAISY_DMG : MINE_DMG;
       for (const t of this.targetsOf(m.owner)) {
         if (Math.hypot(t.x - m.x, t.y - m.y) > r + this.bodyR(t)) continue;
-        this.hurt(m.owner, t, MINE_DMG, m.x, m.y);
+        this.hurt(m.owner, t, dmg, m.x, m.y);
         this.push(t, Math.atan2(t.y - m.y, t.x - m.x), 70, 260);
       }
-      this.api.notifyAoe(m.x, m.y, r, m.owner, MINE_DMG);
+      this.api.notifyAoe(m.x, m.y, r, m.owner, dmg);
+      if (this.focus(m.owner, 'daisychain')) {
+        for (const o of this.mines) {
+          if (o.owner !== m.owner || o.chainAt || this.now - o.born < MINE_ARM_MS || Math.hypot(o.x - m.x, o.y - m.y) > DAISY_REACH) continue;
+          o.chainAt = this.now + DAISY_FUSE_MS;
+        }
+      }
       if (relay && m.owner === 'player') this.send(`crx-mx:${m.id}`);
     }
   }
@@ -852,6 +898,10 @@ export class CorrosionKit implements KitModule {
     this.mines = this.mines.filter((m) => now < m.until);
     for (const m of [...this.mines]) {
       if (!this.simulates(m.owner) || now - m.born < MINE_ARM_MS) continue;
+      if (m.chainAt) {
+        if (now >= m.chainAt) this.detonate(m);
+        continue;
+      }
       const touched = this.targetsOf(m.owner).some((t) => Math.hypot(t.x - m.x, t.y - m.y) <= MINE_R + this.bodyR(t));
       if (touched) { this.detonate(m); continue; }
       // Shots from the selected ability, just after it was used.
@@ -1154,7 +1204,7 @@ export class CorrosionKit implements KitModule {
       const x = p.fx + (p.x - p.fx) * e;
       const y = p.fy + (p.y - p.fy) * e;
       const fly = Math.sin(k * Math.PI);
-      drawPlate(gg, this.ncol, x, y, t, p.seed, fly);
+      drawPlate(gg, this.col(p.victim === this.api.player ? 'npc' : 'player'), x, y, t, p.seed, fly);
       p.text?.setPosition(x, y - fly * 18).setAlpha(Math.min(1, (p.until - now) / 600));
     }
     for (const w of this.waves) {
@@ -1171,7 +1221,7 @@ export class CorrosionKit implements KitModule {
       const sp = Math.hypot(a.vx, a.vy);
       const ringX = a.x - Math.cos(a.ang) * 26, ringY = a.y - Math.sin(a.ang) * 26;
       const dist = Math.hypot(ringX - f.x, ringY - f.y);
-      const slack = Math.max(0, Math.min(1, 1 - dist / Math.max(ROPE_L, a.ropeLen)));
+      const slack = Math.max(0, Math.min(1, 1 - dist / Math.max(this.ropeL(owner), a.ropeLen)));
       drawChain(ag, col, f.x, f.y + 6, ringX, ringY, a.planted ? 0.2 : slack, t);
       drawAnchor(ag, col, a.x, a.y, a.ang, Math.min(1, sp / 420), t, a.planted ? 1 : 0, a.planted ? 1.25 : 1);
     }
@@ -1179,7 +1229,7 @@ export class CorrosionKit implements KitModule {
     for (const b of this.blasts) drawBlast(fg, this.col(b.owner), b.x, b.y, b.r, (now - b.born) / BLAST_MS, b.seed);
     for (const e of this.fx) {
       const k = (now - e.born) / e.ms;
-      if (e.kind === 'rust') drawRustBurst(fg, this.pcol, e.x, e.y, k, e.seed);
+      if (e.kind === 'rust') drawRustBurst(fg, this.col(e.owner), e.x, e.y, k, e.seed);
       else {
         // A puff of black smoke and sparks: the ability went off wrong.
         for (let i = 0; i < 8; i++) {
@@ -1226,7 +1276,7 @@ export class CorrosionKit implements KitModule {
     rects.forEach((r, i) => {
       const rust = s.rust[r.slot];
       const live = rust && now < rust.until ? rust : null;
-      drawBarPlate(hg, this.pcol, r.x, r.y, BAR_W, BAR_H, s.selected === r.slot, live ? (live.until - now) / RUST_MS : 0, this.t);
+      drawBarPlate(hg, this.pcol, r.x, r.y, BAR_W, BAR_H, s.selected === r.slot, live ? (live.until - now) / this.rustMs('player') : 0, this.t);
       const ab = foe ? this.abilityOn(foe, r.slot) : null;
       const name = ab ? (ab.name.length > 15 ? `${ab.name.slice(0, 14)}…` : ab.name) : '—';
       const tags: string[] = [];
@@ -1517,6 +1567,11 @@ export class CorrosionKit implements KitModule {
         if (c) return c;
       }
       // Rust the selected ability when it carries none (or it is running out).
+      if (this.focus('npc', 'tetanus') && self.getCooldownRatio(CORROSION_ID.rust) >= 1) {
+        // Tetanus: rust fires off the bar too, so fill the slots that have none.
+        const bare = SLOTS.find((k) => (s.rust[k]?.until ?? 0) <= this.now);
+        if (bare) this.select('npc', bare);
+      }
       const r = s.rust[s.selected];
       if ((!r || r.until - this.now < 4000) && self.getCooldownRatio(CORROSION_ID.rust) >= 1) {
         s.pendingRust = this.npcRustPick(tgt);
@@ -1525,7 +1580,7 @@ export class CorrosionKit implements KitModule {
         s.pendingRust = null;
       }
       // Minefield.
-      if (b.dist < 520 && this.mines.filter((m) => m.owner === 'npc').length < 6) {
+      if (b.dist < 520 && this.mines.filter((m) => m.owner === 'npc').length < (this.focus('npc', 'daisychain') ? 12 : 6)) {
         const c = cast(CORROSION_ID.mines);
         if (c) return c;
       }

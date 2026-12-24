@@ -9,7 +9,7 @@ import {
 /**
  * Five small stories from Slickharbor: four lamps lit on the dark Black Row in defiance of the
  * snuffers; a chowder the tithe-barge wants its cut of; a family's keepsakes waded out of a house
- * left under; a fish that proves the Prince waters his own crude; and every pump in the Nodding
+ * left under; three fish that prove the Prince waters his own crude; and every pump in the Nodding
  * Field stopped at once, so that the Prince has to come down and look.
  */
 
@@ -86,27 +86,27 @@ export const SLICKHARBOR_QUESTS: QuestDef[] = [
     id: Q_CHOWDER, area: AREA, name: 'Chowder for the Night Gang', giver: NPC_BESSA,
     offer: [
       'The night gang come off the tanker at dawn with nothing in them but crude fumes.',
-      'I\'d make them a chowder — a proper one, catfish and biscuit — but the tithe-barge takes my fish.',
-      'Bring me three tar catfish out of the Slick. Bottom-feeders. They taste of oil and they\'re lovely.',
+      'I\'d make them a chowder — a proper one, carp and biscuit — but the tithe-barge takes my fish.',
+      'Bring me three carp out of the Slick. Bottom-feeders. They taste of oil and they\'re lovely.',
     ],
     accept: [
-      'Fenwick on the west jetty knows where they lie. Iron rod, mind. The Slick eats wood.',
+      'Fenwick on the west jetty knows where they lie. Let your line sink. Carp are too heavy to come up and look.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: 'fish-tar-catfish', count: 3 },
-        hint: 'Catch 3 Tar Catfish in the Slick',
+        objective: { kind: 'fish', fish: 'fish-carp', count: 3 },
+        hint: 'Catch 3 Carp in the Slick',
       },
       {
         objective: {
-          kind: 'deliver', npc: NPC_BESSA, item: 'fish-tar-catfish', count: 3,
+          kind: 'deliver', npc: NPC_BESSA, item: 'fish-carp', count: 3,
           lines: [
             'Three! And fat! Into the pot, the lot of you, whiskers and all.',
             'Oh, stars. Bargemaster Tolle\'s on the oil jetty already, sniffing. He\'ll want one in three.',
             'One in three of three is one, and one is the difference between chowder and soup. Stop him?',
           ],
         },
-        hint: 'Bring the catfish to Bessa at the Bilge & Biscuit',
+        hint: 'Bring 3 Carp to Bessa at the Bilge & Biscuit',
       },
       {
         objective: {
@@ -123,7 +123,7 @@ export const SLICKHARBOR_QUESTS: QuestDef[] = [
             look: { body: 0x9ab0b8, accent: 0x1e3a4a, hat: 'souwester', traits: ['book', 'beard'], size: 1.2 },
             challenge: [
               'Fish out of royal water owe the royal barge. One in three, landed or cooked, no exceptions.',
-              'Hand over the catfish or go in after it. The tide answers to my Queen, and so do I.',
+              'Hand over the carp or go in after it. The tide answers to my Queen, and so do I.',
             ],
             beaten: ['Entered as... lost overboard. She can keep her chowder. My barge is half sunk anyway.'],
             coins: 55,
@@ -134,9 +134,9 @@ export const SLICKHARBOR_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Tolle went back to his barge without a single fish. I watched him from the hatch. Lovely sight.',
-      'The night gang ate standing up and then sat down and slept on my floor. I let them. Here — for you.',
+      'The night gang ate standing up and then slept on my floor. I let them. Here — a bottle for you, for the bruises.',
     ],
-    reward: { orbs: 3, coins: 40 },
+    reward: { orbs: 3, coins: 40, potions: ['heal:b'] },
   },
   {
     id: Q_TIDEMARK, area: AREA, name: 'Under the Tidemark', giver: NPC_NELL,
@@ -203,27 +203,27 @@ export const SLICKHARBOR_QUESTS: QuestDef[] = [
     offer: [
       'Every household fined for short weight has been fined by my readings. My readings are honest.',
       'But the Prince\'s own wells read thinner and thinner — as if his crude is being cut with sea.',
-      'There\'s a fish for it. A rainbow shiner only shows its colours in pure crude. In watered oil, grey.',
-      'Catch me one out of the Slick, by the oil jetty where his wells empty. Then we\'ll see.',
+      'There\'s a fish for it. A rainbow shiner keeps its colours in clean sea, and in pure crude. Cut one with the other: grey.',
+      'Catch me three out of the Slick, by the oil jetty where his wells empty. One is a sick fish. Three is a reading.',
     ],
     accept: [
       'Shiners swim up top, under the skin. Shy. Fenwick says they bite best when you hold very still.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: 'fish-rainbow-shiner', count: 1 },
-        hint: 'Catch a Rainbow Shiner in the Slick',
+        objective: { kind: 'fish', fish: 'fish-rainbow-shiner', count: 3 },
+        hint: 'Catch 3 Rainbow Shiners in the Slick',
       },
       {
         objective: {
           kind: 'talk', npc: NPC_PRUETT,
           lines: [
-            'A shiner? Grey as a ledger, poor thing. Grey means watered. Watered means... oh dear.',
+            'Shiners? Grey as ledgers, poor things. All three. Grey means watered. Watered means... oh dear.',
             'The Prince\'s barrels are cut with sea and weighed full. The households\' are pure and fined short.',
             'The well logs would prove it. Riggerman Pitch keeps them on his belt. He won\'t give them up nicely.',
           ],
         },
-        hint: 'Show the grey shiner to Pruett Ledgersby at the Barrel Tithe',
+        hint: 'Tell Pruett Ledgersby at the Barrel Tithe about the grey shiners',
       },
       {
         objective: { kind: 'defeat', encounter: ENC_GUSHER },

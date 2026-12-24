@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { LEDGER, SHELVES, SQUARE } from './area';
-import { FISH_FLUKE, FISH_KOI } from './items';
 import { Q_ARCHIVE, Q_ELSIE, Q_FLUKES, Q_FORTY_ONE, Q_PORTRAIT } from './npcs';
 
 /**
@@ -84,27 +83,27 @@ export const REMEMBRANCE_QUESTS: QuestDef[] = [
     giver: 'remembrance-sudds',
     offer: [
       'My Ned pawned his mother at nine for the pledge. It lapsed. I poured it in myself. My own daughter.',
-      'The flukes in the Lethe feed on what we pour. Some say a fluke\'s belly keeps a little, if it\'s fresh.',
-      'Catch me two forgetful flukes off the Lethe. Fortune rod, mind. I\'ll open them. I\'ve a knack.',
+      'The Lotfish in the Lethe feed on what we pour. Some say a belly keeps a little, if it\'s fresh.',
+      'Catch me three out of the Lethe. Out of this water, mind, not the harbour. I\'ll open them. I\'ve a knack.',
     ],
     accept: [
-      'Off the jetty or the banks, either. Flukes come up pale. If they glow inside, all the better.',
+      'Off the jetty or the banks, either. They come up pale here, the numbers washed off their sides.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_FLUKE, count: 2 },
-        hint: 'Catch 2 forgetful flukes in the Lethe (fortune rod)',
+        objective: { kind: 'fish', fish: 'fish-lotfish', count: 3 },
+        hint: 'Catch 3 Lotfish in the Lethe',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'remembrance-sudds', item: FISH_FLUKE, count: 2,
+          kind: 'deliver', npc: 'remembrance-sudds', item: 'fish-lotfish', count: 3,
           lines: [
-            'Two. Good. Hold the bowl. …Nothing in this one. And this — oh. Oh, look. A light. A little bead of it.',
+            'Three. Good. Hold the bowl. …Nothing in this one. Nor this. And this — oh. Oh, look. A light. A little bead of it.',
             'That\'s her. That\'s her humming. Ned\'s mother humming in the kitchen. I\'ll get it in a bottle —',
             'Blast. The Lethe-Warden. She walks the banks for exactly this. Don\'t let her near the bowl.',
           ],
         },
-        hint: 'Bring the 2 flukes to Mother Sudds at the washhouse',
+        hint: 'Bring the 3 Lotfish to Mother Sudds at the washhouse',
       },
       {
         objective: {
@@ -122,7 +121,7 @@ export const REMEMBRANCE_QUESTS: QuestDef[] = [
             look: { body: 0xc4c8c4, accent: 0x9fb4b2, hat: 'cowl', traits: ['lantern', 'cane'], size: 1.1, eye: 0xf2f8f4 },
             challenge: [
               'What the Lethe takes it keeps. That is the whole of its mercy. Nothing comes back to hurt anyone.',
-              'You are holding a fluke\'s bead in a washerwoman\'s bowl. That is the water\'s, and the water is the Prince\'s.',
+              'You are holding a fish\'s bead in a washerwoman\'s bowl. That is the water\'s, and the water is the Prince\'s.',
               'Into the pools with you, then. Let\'s see what you forget first.',
             ],
             beaten: ['…Keep the bead. I had a mother who hummed. I can\'t remember the tune. Go on.'],
@@ -134,9 +133,9 @@ export const REMEMBRANCE_QUESTS: QuestDef[] = [
     ],
     complete: [
       'He listened to it. Ned. Held the bottle to his ear like a shell. Then he said "she hummed when she cooked".',
-      'Here. A koi from the Lethe — the keepsake kind. They say it brings back what you\'ve lost. Eat it, love.',
+      'Here. A Heal Potion, a Greater one. It won\'t bring back what you\'ve lost, but it\'ll keep you standing. Take it, love.',
     ],
-    reward: { orbs: 11, coins: 120, item: FISH_KOI, itemCount: 1 },
+    reward: { orbs: 11, coins: 120, potions: ['heal:g'] },
   },
 
   // ── 3. The Torn Portrait — talk + collect + defeat ───────────────────

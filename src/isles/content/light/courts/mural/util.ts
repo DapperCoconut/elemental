@@ -2,7 +2,7 @@ import type { Fighter } from '../../../../../entities/Fighter';
 import type { Pt } from '../../../../IslesTypes';
 
 /**
- * Plumbing shared by the Mural Court's gimmicks, prince and charms. Mechanics only — every file
+ * Plumbing shared by the Mural Court's gimmicks and prince. Mechanics only — every file
  * paints its own art.
  */
 

@@ -68,7 +68,7 @@ export const TOSSWATER_NPCS: NpcDef[] = [
         lines: [
           'Off the jetty and welcome to Tosswater. Mind the bollards — they are dice, and they bark your shins.',
           'Every berth in this harbour is drawn by lot, weekly. Yours too. Lottie at the kiosk draws them. Go and see.',
-          'Hulls and mending, that is me, here at the slip. Fish is Silas, east on the quay. Bread is Hetty.',
+          'Hulls and mending, that is me, here at the slip. Rods and brewing is Silas, east on the quay. Bread is Hetty.',
         ],
       },
     ],
@@ -108,69 +108,68 @@ export const TOSSWATER_NPCS: NpcDef[] = [
       {
         lines: [
           'Odds & Ends! Mostly ends. The odds are all up at the House, and the House keeps them.',
-          'Charms — the lucky kind and the honest kind. I will not tell you which is which. That is the fun of it.',
-          'Equip three — TAB, then pick. Food at the counter too. The chips are hot. The tea is Draw-day strong.',
+          'Potions, rods, and item crates. I do not know what is in the crates. Nobody does. That is the fun of it.',
+          'TAB is your pack. Drink a potion from there before a fight. Heal, Speed, Clock and Damage, all on the shelf.',
         ],
       },
     ],
     barks: [
       { when: KING, lines: ['One loaf, one loaf!', 'Prices that stay put!'] },
-      { lines: ['Hot chips! Not the House kind!', 'Charms, chains, string.', 'Odds and ends. Mostly ends.'] },
+      { lines: ['Hot chips! Not the House kind!', 'Potions, crates, string.', 'Odds and ends. Mostly ends.'] },
     ],
   },
 
-  // ── Tackle shop ───────────────────────────────────────────────────
+  // ── The angler ───────────────────────────────────────────────────
   {
-    id: 'tosswater-tackle', name: 'Silas Longodds', title: 'The Long Shot', at: AT.tackle,
-    role: { kind: 'tackle', id: 'tosswater-tackle' },
+    id: 'tosswater-tackle', name: 'Silas Longodds', title: 'Angler, The Long Shot', at: AT.tackle,
+    role: { kind: 'angler', id: 'tosswater-angler' },
     look: { body: 0x9a7a62, accent: 0x2e5a4a, hat: 'cap', traits: ['rod', 'pipe', 'beard'], size: 1.05 },
     talks: [
       {
         when: KING,
         lines: [
-          'I landed the jackpot marlin at dawn. Third time in my life. Let her go. Felt like the right bet, for once.',
+          'I landed an Ace Angler at dawn. Third time in my life. Let her go. Felt like the right bet, for once.',
           'Nobody is making book on my catches now. A man can fish without the whole quay wagering on his line.',
         ],
       },
       {
         when: { prince: 'hindsight' },
         lines: [
-          'Hindsight is down. The Lethe pool up at the Remembrance Court fishes now — pale fish, very forgetful.',
-          'Only the fortune rod will take it. Anything else comes up and you cannot remember why you are holding it.',
+          'Hindsight is down. You can fish the Lethe up at the Remembrance Court in peace now. Pale fish, very forgetful.',
+          'A Fortune Rod likes that water. With anything less you forget why you are holding it. Lotfish bite there, and aces.',
         ],
       },
       {
         when: { prince: 'bullion' },
         lines: [
-          'Bullion is down. The gilded pool under the mint is open. Fish made of spill and greed. Fortune rod only.',
-          'Gold water eats an ordinary line. It is a very rich man\'s pool. Like everything up there.',
+          'Bullion is down. The gilded pool under the mint is open. The Lotfish in it are fat with spill and greed.',
+          'Bring me two and I will brew you a small Gamble Potion. Nobody up there can tell you the odds on it. Nor can I.',
         ],
       },
       {
         when: { questDone: 'tosswater-wreckers-light' },
         lines: [
           'Wynn\'s top has spun every night since. Three boats in through the fog this week and not a plank lost.',
-          'Slate\'s book is at the bottom of the harbour. I have caught two dabs reading it.',
+          'Slate\'s book is at the bottom of the harbour. I have caught two crabs reading it.',
         ],
       },
       {
         lines: [
-          'The Long Shot. Rods, hooks, and the only fortune rod on Lotterhaven. Fish the quay or either pier.',
-          'Lotfish for learning. Dice dabs lie on the sand showing their pips. The jackpot marlin wants an iron rod.',
-          'The mint\'s gilded pool and the Lethe at the Remembrance Court want the fortune rod. It is not cheap.',
+          'The Long Shot. I am the angler here. I sell rods, I buy your catch, and I brew fish into potions.',
+          'Lotfish make a Gamble Potion. Two effects, rolled as you drink it. You will not find it brewed off this isle.',
+          'Six Lotfish and one Ace Angler, and I will make you a Fortune Rod. Aces are rare. Any water on the isle has them.',
         ],
       },
     ],
     barks: [
       { when: KING, lines: ['Let her go. Right bet.', 'Nobody wagering on my line!'] },
-      { lines: ['Lotfish off the pier!', 'The long shot\'s the only shot.', 'Mind the hook, mind the odds.'] },
+      { lines: ['Lotfish off the pier!', 'The long shot\'s the only shot.', 'Lotfish in, Gamble Potion out.'] },
     ],
   },
 
   // ── Bakery ────────────────────────────────────────────────────────
   {
     id: 'tosswater-baker', name: 'Hetty Wishbone', title: 'The Lucky Loaf', at: AT.baker,
-    role: { kind: 'bakery', id: 'tosswater-bakery' },
     look: { body: 0xd8b498, accent: 0xc8303e, hat: 'chef', traits: ['apron'], size: 1.1 },
     talks: [
       {
@@ -190,15 +189,15 @@ export const TOSSWATER_NPCS: NpcDef[] = [
       {
         when: { questDone: 'tosswater-black-chip-supper' },
         lines: [
-          'She ate the pie. Four-Four-One-Seven, on the Hall steps, in front of everyone. I saw her chew. I cried.',
+          'She ate the pie, and her cough is gone. Four-Four-One-Seven, on the Hall steps, in front of everyone. I saw her chew. I cried.',
           'Marrow has not been back. If he comes I have a rolling pin and a long memory.',
         ],
       },
       {
         lines: [
           'The Lucky Loaf! Every Draw-eve loaf has a brass button baked in. Find it and you are lucky. Allegedly.',
-          'Nobody finds it the week they are drawn. Funny, that. Bring me fish and I will bake you something.',
-          'Lotfish, dice dabs, and the odd thing from up the hill. A meal lasts one fight. Pick it like a card.',
+          'Nobody finds it the week they are drawn. Funny, that. The rest is bread. Good bread. It is only bread.',
+          'If it is something for a fight you want, see Silas on the quay. He brews potions out of fish. I just crimp pies.',
         ],
       },
     ],
@@ -345,7 +344,7 @@ export const TOSSWATER_NPCS: NpcDef[] = [
       {
         when: { questDone: 'tosswater-black-chip-supper' },
         lines: [
-          'Four-Four-One-Seven thanks you. She has no name to thank you with. The pie was very good.',
+          'Four-Four-One-Seven thanks you. She has no name to thank you with. The pie was very good. The cough is gone.',
           'The busted may not take gifts. She took one. The chip on her chain felt lighter. That is not allowed either.',
         ],
       },

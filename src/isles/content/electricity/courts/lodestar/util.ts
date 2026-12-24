@@ -2,7 +2,7 @@ import type { Fighter } from '../../../../../entities/Fighter';
 import type { Pt } from '../../../../IslesTypes';
 
 /**
- * Plumbing shared by the Lodestar Court's gimmicks, prince and charms. Mechanics only — every
+ * Plumbing shared by the Lodestar Court's gimmicks and prince. Mechanics only — every
  * file paints its own art.
  */
 

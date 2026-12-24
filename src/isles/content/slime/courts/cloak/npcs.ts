@@ -34,7 +34,7 @@ export const CLOAK_NPCS: NpcDef[] = [
         when: MATRIARCH,
         lines: [
           'People keep coming in to buy loud things. Bells. Whistles. A man bought a drum and walked off playing it.',
-          'I don\'t stock loud things. I may have to start. Charms are on the hook, same as ever.',
+          'I don\'t stock loud things. I may have to start. Potions are under the counter, same as ever.',
         ],
       },
       {
@@ -55,7 +55,7 @@ export const CLOAK_NPCS: NpcDef[] = [
         lines: [
           '(low) Quiet things, friend. Latches, linings, soft-soled boots. Things that help a body not be heard.',
           'Every ear-trumpet on every corner runs under the streets to the Hall. Mind what you say near the brass.',
-          'Charms on the hook — you can wear three. Informers\' tools, mostly. Turned round to point the other way.',
+          'Potions under the counter. Damage, Heal, Speed, Clock. Item crates behind. They go out in plain paper.',
         ],
       },
     ],
@@ -183,25 +183,25 @@ export const CLOAK_NPCS: NpcDef[] = [
         when: { questDone: Q_CARP },
         lines: [
           'COBB READ YOU THE NAMES? AND THE RUNNERS NEVER GOT THEM? HA! THE CARP ATE THE PRINCE\'S POST.',
-          'BEST FISH IN THE COURT, CIPHER CARP. I\'VE ALWAYS SAID SO. I\'VE ALWAYS SAID IT VERY LOUD.',
+          'BEST FISH IN THE COURT, CARP. I\'VE ALWAYS SAID SO. I\'VE ALWAYS SAID IT VERY LOUD.',
         ],
       },
       {
         when: { quest: Q_CARP },
         lines: [
-          'CIPHER CARP! THE FAT BLACK ONES! YOU\'LL NEED AN IRON ROD AT LEAST. THEN TAKE THEM TO COBB.',
+          'TWO CARP! THE FAT ONES! THEY PULL, SO HANG ON. THEN TAKE THEM TO COBB.',
         ],
       },
       {
         lines: [
           'EH? SPEAK UP. I\'M THE ONE PERSON IN CLOAK NOBODY BOTHERS TO WHISPER ROUND. DEAF AS A POST.',
           'SO THEY TALK IN FRONT OF ME. RUNNERS. SPIES. THEY DROP LETTERS IN MY CISTERN FOR THE HALL TO FISH OUT.',
-          'AND MY CARP EAT \'EM. HA! YOU CAN FISH HERE IF YOU LIKE. IT\'S INK, MIND. BRING A PROPER ROD.',
+          'AND MY CARP EAT \'EM. HA! YOU CAN FISH HERE IF YOU LIKE. IT\'S INK, MIND. DON\'T WEAR WHITE.',
         ],
       },
     ],
     barks: [
-      { lines: ['EH?', 'SPEAK UP!', 'CARP\'RE BITING!', 'NOBODY WHISPERS ROUND ME.', 'INK WATER, IRON ROD!'] },
+      { lines: ['EH?', 'SPEAK UP!', 'CARP\'RE BITING!', 'NOBODY WHISPERS ROUND ME.', 'MIND YOUR CUFFS, IT\'S INK!'] },
     ],
   },
 

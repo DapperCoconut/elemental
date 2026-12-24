@@ -51,7 +51,7 @@ export const TAMSIN: WandererDef = {
         when: princes(3),
         lines: [
           'Half the courts! Wick has been running up and down the boardwalk shouting it since dawn.',
-          'Odile closed the tithe ledger. Nella dropped her prices. Marrit sold out of gull feathers.',
+          'Odile closed the tithe ledger. Nella dropped her prices. Marrit sold out of every green bottle.',
           'And me? I have been sleeping. Properly. First time in years.',
         ],
       },
@@ -79,7 +79,7 @@ export const TAMSIN: WandererDef = {
           'You came off a ship. A ship! Nobody comes TO Brandmark. They come FROM it, in chains, to the Kiln.',
           'And your wrist is bare. No brand. Do you know what that makes you here? A miracle, or a corpse.',
           'Talk to folk — walk up and press E. Odile at the harbour office will know what to do with you.',
-          'TAB opens your pack, if you are wondering where things go. I will be about. I always am.',
+          'TAB opens your bag, if you are wondering where things go. I will be about. I always am.',
         ],
       },
     ],
@@ -115,7 +115,7 @@ export const TAMSIN: WandererDef = {
         lines: [
           'Each champion here has a trick to their fight. Read the card before you swing — it tells you the rule.',
           'Lose? No shame. You wake up where you started with your pride a bit singed. Try again.',
-          'Win and you get coin. Coin buys charms. Charms do odd clever things. Odd clever things win fights.',
+          'Win and you get coin. Coin buys potions. Drink one before a hard fight. That is what they are for.',
         ],
       },
       {
@@ -176,7 +176,7 @@ export const TAMSIN: WandererDef = {
         when: { prince: 'gauge' },
         lines: [
           'Gauge is down and somebody opened the relief valves. The whole yard sighed like an old dog.',
-          'The cooling ponds are clearing. Good fishing if you have an iron-ringed rod — steam melts driftwood.',
+          'The cooling ponds are clearing. Good fishing: fat carp, and sprats that glow when the water is hot.',
           'He measured everything. Hours worked, coal burned, words spoken. I hope he finds something worth not counting.',
         ],
       },
@@ -225,7 +225,7 @@ export const TAMSIN: WandererDef = {
         lines: [
           'The Candlewick Court. A city of candles, melting into its own streets. Watch your boots.',
           'Prince Tallow is the eldest. He has burned so long they say there is barely any of him left.',
-          'The wax pond takes an iron-ringed rod. Wickfin bite at dusk. Honeycomb rays bite whenever they want.',
+          'The wax pond has fish in it. Sprats at dusk, carp whenever they want. Do not ask how they breathe.',
           'I love it here and I hate it here. It is beautiful, and every light in it is a tithe.',
         ],
       },
@@ -284,7 +284,7 @@ export const TAMSIN: WandererDef = {
       {
         when: { prince: 'basalt' },
         lines: [
-          'Basalt is down. The lava rivers are crusting over. Fishers will be up here with obsidian rods by dawn.',
+          'Basalt is down. The lava rivers are crusting over. Fishers will be up here with their rods by dawn.',
           'He was the eldest son. Stone through and through, they said. He held the Kiln door for his father.',
           'The door up on the rim stays shut until every prince is down. All six. That is the King\'s seal.',
         ],
@@ -300,7 +300,7 @@ export const TAMSIN: WandererDef = {
         lines: [
           'The Caldera Court. The inside of the mountain, with the lid off. Everything here is either hot or hotter.',
           'Up on the north rim — see that iron door? That is the way into the Kiln. Six seals. One per prince.',
-          'The lava fishes, if you have an obsidian rod. Magma carp. Do not ask what they eat.',
+          'There are fish in the lava. Carp, mostly. Do not ask what they eat.',
           'I have not been this close to the Kiln since I was nine. My hands will not stop shaking. Ignore them.',
         ],
       },
@@ -371,7 +371,7 @@ export const TAMSIN: WandererDef = {
       lines: [
         'All six princes. The isle is free except for one mountain. You know which.',
         'The Kiln door is up on the Caldera\'s north rim. Six seals, all broken now.',
-        'Three halls, a warden at the end of each. Then the throne. Eat something at the Scorched Loaf first.',
+        'Three halls, a warden at the end of each. Then the throne. See Sal first, and take a potion or two up with you.',
         'Hal went up that road when he was twelve. I was nine. I let the fire go out. I was supposed to watch it.',
         'I have never told anyone that out loud. Funny who you tell things to.',
       ],
@@ -382,7 +382,7 @@ export const TAMSIN: WandererDef = {
         'Five princes! One left. The isle can smell it — the barges are sitting idle at the quay.',
         'The King has not been seen in a week. They say he sits on his throne in the Kiln and does not move.',
         'He is not resting. He is waiting. That is worse.',
-        'Remember: meals from the bakery last one fight. Items last until you win. Three at once, choose well.',
+        'Remember: a potion lasts a fight or three, by the size of the bottle. Too many at once will make you ill.',
       ],
     },
     {
@@ -408,14 +408,14 @@ export const TAMSIN: WandererDef = {
         'Two princes down. The King knows your face now, I would bet on it.',
         'Quests pay in Orbs mostly — those little lights. Folk here do not know what they are. You do, I hope.',
         'If you get stuck on a fight, try another court and come back stronger. The roads all go round.',
-        'Old Pell at the nets has a story about a Kingscale. Ask him. Then get an iron rod. You will see.',
+        'Old Pell at the nets has a story about a Kingscale. Ask him. Then get a good rod. You will see.',
       ],
     },
     {
       when: princes(1),
       lines: [
         'One prince down! I heard it from three different pans — I mean people. Three different people.',
-        'Every prince drops something of theirs. An artifact. You can wear one at a time. Pick the loud one.',
+        'Every prince leaves a crate or two behind. Potions, coin, all sorts. Open them. You have earned them.',
         'Each prince also leaves a key. Keys open things — gates, coves, the odd sealed chest.',
         'Some of the courts are harder than others. Powder and Boilerworks next, I would say. Caldera last.',
       ],
@@ -424,8 +424,8 @@ export const TAMSIN: WandererDef = {
       lines: [
         'Six courts, six princes, one King. The Hearth Court first — it is the gentlest, if anything here is gentle.',
         'Press E near anyone to talk. Near water with a rod, E casts. Near a counter, E opens the counter.',
-        'TAB is your pack. Equip items there, charms under C. G is your gene tree — Orbs grow it. M is the isle map.',
-        'Fish in the sea off the Emberport pier. Sal sells the rods. Bettany cooks what you catch into meals.',
+        'TAB is your bag: potions and crates. Charms are under C. G is your gene tree — Orbs grow it. M is the isle map.',
+        'Fish in the sea off the Emberport pier. Sal sells the rods, and brews what you catch into potions.',
         'Boats are at Hobb\'s dock on the east beach. Not yet, though — the isle first. The sea will wait.',
         'Waystones! Touch one in every court and the map lets you jump between them.',
         'My pans? Tin, copper, one iron one I use for hitting wardens. Allegedly. Never proven.',

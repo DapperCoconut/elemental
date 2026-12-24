@@ -286,7 +286,7 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
     complexity: 4,
   },
 
-  // ── The Vault ───────────────────────────────────────────────────────
+  // ── The seven from the old Vault ───────────────────────────────────────────────────────
   illusion: {
     archetype: 'Phantom',
     blurb: 'Evasive trickster who fills the air with fakes and is never where they look.',

@@ -55,13 +55,13 @@ export const CLOCKWORK_NPCS: NpcDef[] = [
         lines: [
           'Watches cleaned, chains mended, hands straightened. No hours bought, no hours sold. I\'m a repairer.',
           'Up the road they take an afternoon off you when your Lot comes up. I can\'t mend that. Nobody can.',
-          'Charms in the case — you may wear three. Clockwork that fights for you. Mind the cuckoo, it bites.',
+          'Potions in the case, item crates on the floor. The Clock Potion is the one I\'d drink. Mind the cuckoo, it bites.',
         ],
       },
     ],
     barks: [
       { when: PRINCE, lines: ['Whatever time you like!', 'Watches set wrong, half price!'] },
-      { lines: ['Mainsprings! Balance staffs!', 'Your watch is slow, sir.', 'Tick, tock, keep it clean.', 'Charms in the case.'] },
+      { lines: ['Mainsprings! Balance staffs!', 'Your watch is slow, sir.', 'Tick, tock, keep it clean.', 'Potions in the case.'] },
     ],
   },
 
@@ -193,7 +193,7 @@ export const CLOCKWORK_NPCS: NpcDef[] = [
       {
         when: { quest: Q_OIL },
         lines: [
-          'Escapement eels. Iron rod or better, cast off the coaming. They fight in jerks — tick, tick — keep up.',
+          'Two Eels. Cast off the coaming, any rod you like. They fight in jerks — tick, tick — keep up.',
         ],
       },
       {

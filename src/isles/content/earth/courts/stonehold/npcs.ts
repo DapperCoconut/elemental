@@ -57,24 +57,23 @@ export const STONEHOLD_NPCS: NpcDef[] = [
           'Keepsakes, stranger. Bits of the court, made small. My stall\'s an old tomb, so I don\'t pay rent on it.',
           'The Stone Tithe: a weight of cut stone each household owes, each season. It\'s rolled down to the Scales.',
           'Short weight, and you\'re interred. Walled up in the Sepulchre until somebody else quarries your debt.',
-          'Charms on the capstone shelf — wear three. And spelt for the bakery, if you\'re going Bryn\'s way.',
+          'Potions on the capstone shelf, crates underneath. Drink one before a fight. It weighs less than armour.',
         ],
       },
     ],
     barks: [
       { when: PRINCE, lines: ['The Prince bought a marble!', 'Keepsakes! Something light, for a change!'] },
-      { lines: ['Keepsakes and charms!', 'Spelt for the Flatbread Stone!', 'Lucky stones, two a copper.', 'Mind the capstone, it drips.'] },
+      { lines: ['Keepsakes and potions!', 'Spelt for the Flatbread Stone!', 'Lucky stones, two a copper.', 'Mind the capstone, it drips.'] },
     ],
   },
 
-  // ── Bryn Hearth — the Flatbread Stone (bakery) ───────────────────────
+  // ── Bryn Hearth — the Flatbread Stone ────────────────────────────────
   {
     id: 'stonehold-bryn',
     name: 'Bryn Hearth',
     title: 'The Flatbread Stone',
     look: { body: 0xe0b890, accent: 0xff8a3a, hat: 'chef', traits: ['apron', 'tool'], size: 1.15 },
     at: { x: 1700, y: 812 },
-    role: { kind: 'bakery', id: 'stonehold-flatbread' },
     talks: [
       {
         when: REGENT,
@@ -94,7 +93,7 @@ export const STONEHOLD_NPCS: NpcDef[] = [
         when: { questDone: Q_CARP },
         lines: [
           'The pit gang ate carp for the first time in a year. Fat Lugg weighed the bones afterward. Out of spite.',
-          'I\'ve put Carp in the Coals on the slate for good. Bring me a boulder carp and a sack of spelt.',
+          'It\'s carp in the coals for them every rest day now. They bring their own carp. Ness showed them how.',
         ],
       },
       {
@@ -107,14 +106,14 @@ export const STONEHOLD_NPCS: NpcDef[] = [
       {
         lines: [
           'The Flatbread Stone. That slab out front has been hot every day for three hundred years. Never cooled once.',
-          'Bring me fish and a sack of Quoit\'s spelt and I\'ll slap you something on it. Eat before a fight — it holds.',
-          'I\'ll bake the harbour\'s fish too. Bream, sole. Anything that comes up the road that isn\'t stone.',
+          'It feeds the short houses first, then the pit gang, then whoever\'s left. There\'s never much left.',
+          'If you\'ve fish to spare, take it to Silas at the harbour. He brews boulder carp into Brawler Brew.',
         ],
       },
     ],
     barks: [
       { when: PRINCE, lines: ['The Prince tried the slap! Burnt his thumb!', 'Free crust for the Prince\'s conqueror!'] },
-      { lines: ['Hot off the stone!', 'Flatbread! Fold it, eat it, go!', 'Mind the coals.', 'Stone\'s hot, bread\'s hot, sun\'s hot.'] },
+      { lines: ['Hot off the stone!', 'Flatbread! One to a house!', 'Mind the coals.', 'Stone\'s hot, bread\'s hot, sun\'s hot.'] },
     ],
   },
 
@@ -289,7 +288,7 @@ export const STONEHOLD_NPCS: NpcDef[] = [
         when: { questDone: Q_CARP },
         lines: [
           'The pit gang came to thank me. Twelve of them, dusty as moles. One of them hugged me. I let him.',
-          'Fish the pool any time, stranger. Dace for the stone, carp for a fight. Lugg\'s got no claim on you.',
+          'Fish the pool any time, stranger. Minnows for an easy day, boulder carp for a fight. Lugg\'s got no claim on you.',
         ],
       },
       {
@@ -301,13 +300,13 @@ export const STONEHOLD_NPCS: NpcDef[] = [
       {
         lines: [
           'This was the first quarry in Stonehold. They dug it so deep they hit a spring. Now it\'s a pool.',
-          'Pebble dace in the shallows, boulder carp in the deep. Old as the town, some of those carp.',
+          'Minnows in the shallows, boulder carp in the deep. Old as the town, some of those carp.',
           'Cast from the ledges. Your driftwood rod will do. Mind the Pit-Reeve — he weighs fish as tithe.',
         ],
       },
     ],
     barks: [
-      { lines: ['Bite, you old stone.', 'Deep water, deep fish.', 'Lugg\'s coming. Hide the creel.', 'Dace. Again. Fine.'] },
+      { lines: ['Bite, you old stone.', 'Deep water, deep fish.', 'Lugg\'s coming. Hide the creel.', 'Minnow. Again. Fine.'] },
     ],
   },
 

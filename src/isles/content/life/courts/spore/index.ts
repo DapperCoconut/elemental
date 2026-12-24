@@ -7,7 +7,6 @@ import { SPORE_QUESTS } from './quests';
 import { SPORE_GIMMICKS } from './gimmicks';
 import { MYCEL_BOSS } from './boss';
 import { FALLEN } from './fallen';
-import { SPORE_FISH, SPORE_FISHERIES, SPORE_ITEMS, SPORE_SCRIPTS, SPORE_SHOPS } from './items';
 
 /**
  * The Spore Court — growth, tier 3, Prince Mycel. A fungal bog town of mushroom houses on rotten
@@ -20,7 +19,7 @@ const SPORE: CourtDef = {
   isle: 'life',
   element: 'growth',
   name: 'The Spore Court',
-  prince: { id: 'mycel', name: 'Prince Mycel', title: 'The Ear Beneath the Floor', artifact: 'art-mycel' },
+  prince: { id: 'mycel', name: 'Prince Mycel', title: 'The Ear Beneath the Floor' },
   tier: 3,
   area: 'spore',
   floor: SPORE_FLOOR,
@@ -34,10 +33,5 @@ export const SPORE_COURT: CourtBundle = {
   area: SPORE_AREA,
   gimmicks: SPORE_GIMMICKS,
   boss: MYCEL_BOSS,
-  items: SPORE_ITEMS,
-  scripts: SPORE_SCRIPTS,
-  shops: SPORE_SHOPS,
-  fish: SPORE_FISH,
-  fisheries: SPORE_FISHERIES,
   fallen: FALLEN,
 };

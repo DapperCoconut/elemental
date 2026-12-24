@@ -3,7 +3,6 @@ import { CIRCUIT_AREA } from './area';
 import { CIRCUIT_ENCOUNTERS, CIRCUIT_GIMMICKS } from './encounters';
 import { CIRCUIT_FLOOR } from './floor';
 import { FALLEN } from './fallen';
-import { ART_BYTE, CIRCUIT_FISH, CIRCUIT_FISHERIES, CIRCUIT_ITEMS, CIRCUIT_SCRIPTS, CIRCUIT_SHOPS } from './items';
 import { CIRCUIT_COLOR } from './palette';
 import { BYTE_BOSS } from './prince';
 import { CIRCUIT_QUESTS } from './quests';
@@ -22,7 +21,7 @@ export const CIRCUIT_COURT: CourtBundle = {
     isle: 'electricity',
     element: 'technology',
     name: 'The Circuit Court',
-    prince: { id: 'byte', name: 'Prince Byte', title: 'the Reckoner', artifact: ART_BYTE },
+    prince: { id: 'byte', name: 'Prince Byte', title: 'the Reckoner' },
     tier: 2,
     area: 'circuit',
     floor: CIRCUIT_FLOOR,
@@ -33,10 +32,5 @@ export const CIRCUIT_COURT: CourtBundle = {
   area: CIRCUIT_AREA,
   gimmicks: CIRCUIT_GIMMICKS,
   boss: BYTE_BOSS,
-  items: CIRCUIT_ITEMS,
-  scripts: CIRCUIT_SCRIPTS,
-  shops: CIRCUIT_SHOPS,
-  fish: CIRCUIT_FISH,
-  fisheries: CIRCUIT_FISHERIES,
   fallen: FALLEN,
 };

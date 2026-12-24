@@ -6,7 +6,7 @@ import { fillStar } from '../Shapes';
 import { mix } from '../Theme';
 
 /**
- * The five places on the Quest Board, painted. Each has what stands behind its keeper (`back`), the counter in front of
+ * The seven places on the Quest Board, painted. Each has what stands behind its keeper (`back`), the counter in front of
  * them (`front`) and whatever moves (`live`, redrawn every frame it is in view). Local coordinates: a stall is `STALL_W`
  * wide with its keeper at the middle, the counter's top at `COUNTER_Y`; the last one is painted `LAST_W` wide so the
  * board can slide past its end.
@@ -294,6 +294,149 @@ const HARVEST: Stall = {
   },
 };
 
+// ── Depths: the end of a pier, over water that does not stop ─────────────
+
+/** A fish hung by its tail. */
+const hung = (g: G, x: number, y: number, s: number, c: number): void => {
+  line(g, [[x, y - 24 * s], [x, y]], 1.6, 0xc8b890);
+  poly(g, [[x, y + 2], [x - 13 * s, y - 9 * s], [x - 4 * s, y + 8 * s], [x + 4 * s, y + 8 * s], [x + 13 * s, y - 9 * s]], mix(c, 0x0a1420, 0.35));
+  g.fillStyle(mix(c, 0x0a1420, 0.4), 1); g.fillEllipse(x, y + 38 * s, 27 * s, 70 * s); g.fillStyle(c, 1); g.fillEllipse(x + 2 * s, y + 38 * s, 22 * s, 64 * s);
+  g.fillStyle(mix(c, 0xffffff, 0.55), 0.8); g.fillEllipse(x + 6 * s, y + 38 * s, 8 * s, 50 * s);
+  for (let k = 0; k < 4; k++) { g.lineStyle(1.2, mix(c, 0x0a1420, 0.5), 0.7); g.beginPath(); g.arc(x, y + (20 + k * 9) * s, 8 * s, 0.4, 2.7); g.strokePath(); }
+  poly(g, [[x - 10 * s, y + 30 * s], [x - 21 * s, y + 42 * s], [x - 10 * s, y + 46 * s]], mix(c, 0x0a1420, 0.3));
+  g.fillStyle(0xf4f8ff, 1); g.fillCircle(x + 3 * s, y + 60 * s, 4 * s); g.fillStyle(0x0a1018, 1); g.fillCircle(x + 3 * s, y + 60 * s, 2 * s);
+};
+const crab = (g: G, x: number, y: number, s: number, up: number): void => {
+  for (const d of [-1, 1]) { for (let k = 0; k < 3; k++) line(g, [[x + d * 10 * s, y], [x + d * (20 + k * 3) * s, y - (5 - k * 3) * s], [x + d * (23 + k * 3) * s, y + 7 * s]], 2.4 * s, 0x9a3020); line(g, [[x + d * 11 * s, y - 4 * s], [x + d * 21 * s, y - (12 + up) * s]], 3.4 * s, 0xb83c26); g.fillStyle(0xe8603c, 1); g.fillCircle(x + d * 22 * s, y - (17 + up) * s, 6.5 * s); poly(g, [[x + d * 22 * s, y - (17 + up) * s], [x + d * 18 * s, y - (26 + up) * s], [x + d * 26 * s, y - (26 + up) * s]], 0x2a1a14); }
+  g.fillStyle(0x9a3020, 1); g.fillEllipse(x, y, 34 * s, 22 * s); g.fillStyle(0xd8553a, 1); g.fillEllipse(x, y - 2 * s, 31 * s, 17 * s); g.fillStyle(0xffa080, 0.6); g.fillEllipse(x - 5 * s, y - 6 * s, 13 * s, 5 * s);
+  for (const d of [-1, 1]) { line(g, [[x + d * 5 * s, y - 8 * s], [x + d * 6 * s, y - 14 * s]], 2 * s, 0xb83c26); g.fillStyle(0xffffff, 1); g.fillCircle(x + d * 6 * s, y - 16 * s, 3.6 * s); g.fillStyle(0x0a1018, 1); g.fillCircle(x + d * 6 * s, y - 16 * s, 1.8 * s); }
+};
+
+const DEPTHS: Stall = {
+  back(g) {
+    wash(g, 0, 0, STALL_W, 300, 0x0a1630, 0x3a6a8a, 24);
+    const r = dice(91);
+    for (let i = 0; i < 60; i++) { g.fillStyle(0xffffff, 0.2 + r() * 0.5); g.fillCircle(4 + r() * (STALL_W - 8), 40 + r() * 170, 0.6 + r()); }
+    glow(g, 500, 176, 110, 0xd8f0ff, 0.16); g.fillStyle(0xe8f4ff, 1); g.fillCircle(500, 176, 34); g.fillStyle(0xb8d0e4, 0.6); g.fillCircle(490, 168, 8); g.fillCircle(512, 186, 6);
+    for (const [x, y, w] of [[130, 146, 210], [370, 220, 170], [500, 250, 190]]) { g.fillStyle(0x6a90b0, 0.22); g.fillEllipse(x, y, w, 12); g.fillEllipse(x + 20, y + 7, w * 0.6, 8); }
+    // A headland and its light.
+    poly(g, [[0, 300], [0, 262], [60, 250], [118, 270], [164, 300]], 0x0c1a2c); poly(g, [[62, 252], [66, 190], [82, 190], [86, 256]], 0xc8ccd4); g.fillStyle(0xb8402c, 1); g.fillRect(65, 206, 19, 12); g.fillRect(63, 230, 22, 12); g.fillStyle(0x1a2030, 1); g.fillRect(62, 176, 24, 14); poly(g, [[60, 176], [74, 162], [88, 176]], 0xb8402c);
+    // The sea: bands going down into nothing.
+    wash(g, 0, 300, STALL_W, H - 300, 0x2a6a88, 0x020812, 26);
+    for (let i = 0; i < 46; i++) { const y = 306 + r() * 120, w = 14 + r() * 44, x = 24 + r() * (STALL_W - 48 - w); g.fillStyle(0xbfe8ff, 0.08 + r() * 0.14); g.fillRoundedRect(x, y, w, 2, 1); }
+    for (let i = 0; i < 9; i++) { g.fillStyle(0xe8f4ff, 0.22 - i * 0.02); g.fillEllipse(500, 306 + i * 11, 76 - i * 5, 3); }
+    // The pier: posts, then planks running at us.
+    for (const x of [88, 206, 414, 532]) { wash(g, x - 11, 330, 22, 160, 0x4a3a2c, 0x120c0a, 8); g.fillStyle(0x6a5644, 1); g.fillEllipse(x, 330, 22, 8); g.fillStyle(0x3a6a4a, 0.6); g.fillRect(x - 11, 418, 22, 12); for (let k = 0; k < 4; k++) { g.lineStyle(3, k % 2 ? 0xd8c08a : 0xa88a5a, 1); g.lineBetween(x - 12, 352 + k * 5, x + 12, 350 + k * 5); } }
+    line(g, [[88, 356], [147, 382], [206, 356]], 3, 0xb89a68); line(g, [[414, 356], [473, 382], [532, 356]], 3, 0xb89a68);
+    poly(g, [[0, 452], [STALL_W, 452], [STALL_W, H], [0, H]], 0x2a1e16);
+    for (let i = 0; i < 7; i++) { const y = 452 + i * i * 4.2 + i * 6, y2 = 452 + (i + 1) * (i + 1) * 4.2 + (i + 1) * 6; g.fillStyle(mix(0x6a5440, 0x2c2018, i / 7 + r() * 0.2), 1); g.fillRect(0, y, STALL_W, Math.min(H, y2) - y - 2); for (let k = 0; k < 8; k++) { const x = 10 + r() * (STALL_W - 90); line(g, [[x, y + 4 + r() * 6], [x + 30 + r() * 40, y + 4 + r() * 6]], 1, 0x1a120c, 0.5); } }
+    // A drying frame with the morning's catch, and a rack of rods.
+    line(g, [[30, 470], [30, 232]], 8, 0x4a3422); line(g, [[214, 470], [214, 232]], 8, 0x4a3422); line(g, [[18, 240], [228, 240]], 8, 0x5a4230); line(g, [[18, 238], [228, 238]], 2, 0x9a7a58);
+    hung(g, 62, 268, 0.95, 0x8ab8d8); hung(g, 104, 268, 0.8, 0xd8a04a); hung(g, 146, 268, 1.15, 0x5a8a9a); hung(g, 188, 268, 0.72, 0xd86a8a);
+    line(g, [[408, 300], [604, 300]], 6, 0x5a4230); line(g, [[408, 424], [604, 424]], 6, 0x5a4230);
+    for (const [x, c, l] of [[430, 0x8a94a0, 196], [464, 0xc89a3a, 176], [500, 0x4a6ae0, 206], [536, 0x6a8a3a, 184], [574, 0x8a5a3a, 214]]) { line(g, [[x, 446], [x + 6, 446 - l]], 5, 0x120c0a); line(g, [[x, 446], [x + 6, 446 - l]], 3, c); line(g, [[x, 446], [x + 1, 408]], 6, 0x3a2618); g.fillStyle(0x2a2a30, 1); g.fillCircle(x + 7, 396, 8); g.fillStyle(0xc8ccd4, 1); g.fillCircle(x + 7, 396, 4.5); for (const k of [0.4, 0.65, 0.95]) { g.lineStyle(1.4, 0xe8ecf4, 1); g.strokeCircle(x + 6 * k + 3, 446 - l * k, 2.4); } }
+  },
+  front(g) {
+    shadowUnder(g, MID, 540, 560);
+    // An upturned boat for a counter, with a plank across the keel.
+    poly(g, [[36, COUNTER_Y + 126], [20, COUNTER_Y + 64], [64, COUNTER_Y + 18], [556, COUNTER_Y + 18], [600, COUNTER_Y + 64], [584, COUNTER_Y + 126]], 0x16303e);
+    for (let k = 0; k < 5; k++) { const y = COUNTER_Y + 20 + k * 21, i = Math.abs(k - 2) * 7; poly(g, [[36 + i * 0.6, y], [584 - i * 0.6, y], [590 - i * 0.6, y + 18], [30 + i * 0.6, y + 18]], [0x3f7a92, 0x366c84, 0x2f6076, 0x285468, 0x21485a][k]); line(g, [[38 + i * 0.6, y + 1], [582 - i * 0.6, y + 1]], 1.6, 0x8ac8dc, 0.5); for (let n = 0; n < 9; n++) { g.fillStyle(0x0e222c, 0.8); g.fillCircle(66 + n * 61, y + 9, 1.8); } }
+    line(g, [[36, COUNTER_Y + 94], [584, COUNTER_Y + 94]], 5, 0xe8e0d0, 0.8);
+    drawPlank(g, 30, COUNTER_Y, 560, 20, { seed: 31 });
+    // Net over one end, floats and all.
+    const net = (x: number, y: number): [number, number] => [30 + x * 21 + Math.sin(y * 1.2) * 4, COUNTER_Y + 2 + y * 17 + Math.sin(x * 1.4) * 5];
+    for (let x = 0; x < 8; x++) for (let y = 0; y < 5 - Math.floor(x / 3); y++) { line(g, [net(x, y), net(x + 1, y + 1)], 1.4, 0xd8c8a0, 0.8); line(g, [net(x + 1, y), net(x, y + 1)], 1.4, 0xd8c8a0, 0.8); }
+    for (const [x, y, c] of [[40, 88, 0xd84a2c], [104, 76, 0xf0c040], [172, 58, 0xd84a2c]]) { g.fillStyle(0x0a1018, 0.4); g.fillCircle(x + 1, COUNTER_Y + y + 2, 10); g.fillStyle(c, 1); g.fillCircle(x, COUNTER_Y + y, 9.5); g.fillStyle(0xffffff, 0.45); g.fillEllipse(x - 3, COUNTER_Y + y - 4, 6, 4); }
+    // A tackle tin, hooks in cork, a knife; a bucket at the foot of it.
+    wash(g, 430, COUNTER_Y - 24, 66, 24, 0xc84a3a, 0x6a1c18, 5); g.fillStyle(0x2a0e0c, 1); g.fillRect(430, COUNTER_Y - 15, 66, 2); g.fillStyle(0xe8c878, 1); g.fillRect(458, COUNTER_Y - 18, 10, 7); line(g, [[448, COUNTER_Y - 24], [452, COUNTER_Y - 32], [474, COUNTER_Y - 32], [478, COUNTER_Y - 24]], 2.5, 0x4a4a52);
+    g.fillStyle(0xb8864a, 1); g.fillEllipse(396, COUNTER_Y - 3, 34, 10); for (let k = 0; k < 4; k++) { const x = 384 + k * 8; g.lineStyle(1.6, 0xe0e8f0, 1); g.lineBetween(x + 3, COUNTER_Y - 4, x + 3, COUNTER_Y - 15); g.beginPath(); g.arc(x, COUNTER_Y - 15, 3, Math.PI, 0); g.strokePath(); }
+    wash(g, 516, 520, 64, 56, 0x9aa4b0, 0x4a525c, 6); g.fillStyle(0x2a3038, 1); g.fillEllipse(548, 520, 64, 16); g.fillStyle(0x4a90b0, 1); g.fillEllipse(548, 521, 56, 11); poly(g, [[556, 518], [566, 496], [576, 490], [572, 502], [584, 504], [566, 516]], 0xd8a04a); g.lineStyle(2, 0xc8d0d8, 1); g.beginPath(); g.arc(548, 520, 33, 0.15, Math.PI - 0.15); g.strokePath();
+  },
+  live(g, t) {
+    // The light goes round; the sea moves; something with a lamp goes by underneath.
+    const a = Math.sin(t * 0.5), k = Math.max(0, Math.cos(t * 0.5));
+    poly(g, [[74, 183], [inX(74 + a * 520), 110 - k * 14], [inX(74 + a * 520), 176 + k * 26]], 0xfff0c0, 0.1 + 0.06 * k); glow(g, 74, 183, 22, 0xfff0c0, 0.5);
+    for (let i = 0; i < 16; i++) { const y = 312 + i * 8, w = 26 + ((i * 37) % 40), x = 30 + ((i * 131 + t * (6 + i)) % (STALL_W - 100)); g.fillStyle(0xd8f4ff, 0.16 * (0.6 + 0.4 * Math.sin(t * 1.5 + i))); g.fillRoundedRect(x, y, w, 2, 1); }
+    const p = (t * 0.045) % 1, lx = 60 + p * 500, ly = 432 + Math.sin(t * 0.8) * 8, o = Math.min(1, p * 8, (1 - p) * 8);
+    g.fillStyle(0x040c16, 0.55 * o); g.fillEllipse(lx - 34, ly + 4, 66, 20); poly(g, [[lx - 64, ly + 4], [lx - 84, ly - 7 + Math.sin(t * 5) * 4], [lx - 84, ly + 14 + Math.sin(t * 5) * 4]], 0x040c16, 0.55 * o); glow(g, lx + 8, ly - 6, 26, 0x8af0ff, 0.4 * o); g.fillStyle(0xe8ffff, o); g.fillCircle(lx + 8, ly - 6, 2.6);
+    // A crab that lives on the counter.
+    const c = Math.sin(t * 0.35) * 34, w = Math.max(0, Math.sin(t * 1.7)) * 5;
+    crab(g, 262 + c, COUNTER_Y - 8, 0.8, w);
+    // Drips off the catch.
+    for (let i = 0; i < 4; i++) { const d = (t * 0.6 + i * 0.27) % 1; g.fillStyle(0xaee4ff, 0.8 * (1 - d)); g.fillEllipse([62, 104, 146, 188][i], [336, 324, 348, 320][i] + d * d * 110, 3, 6); }
+  },
+};
+
+// ── Stone: a ring of standing stones, and what is cut into them ──────────
+
+const RUNE_LIT = 0x5ae0c0;
+/** A few strokes that look like they mean something. Every `i` is a different one. */
+const RUNES: [number, number][][][] = [
+  [[[0, -10], [0, 10]], [[0, -8], [7, -2]], [[0, -1], [7, 5]]],
+  [[[-6, -10], [6, 0], [-6, 10]], [[-6, 0], [2, 0]]],
+  [[[-6, 10], [-6, -6], [0, -10], [6, -6], [6, 10]], [[-6, 2], [6, 2]]],
+  [[[0, -10], [7, 0], [0, 10], [-7, 0], [0, -10]], [[0, -4], [0, 4]]],
+  [[[-7, -10], [7, 10]], [[7, -10], [-7, 10]], [[0, -10], [0, 10]]],
+  [[[0, 10], [0, -10], [-7, -3]], [[0, -10], [7, -3]]],
+];
+export const strokeRune = (g: G, i: number, x: number, y: number, s: number, w: number, c: number, a = 1): void => {
+  for (const s1 of RUNES[i % RUNES.length]) line(g, s1.map(([px, py]): [number, number] => [x + px * s, y + py * s]), w, c, a);
+};
+const MENHIRS: [x: number, y: number, w: number, h: number, rune: number][] = [[64, 456, 74, 236, 0], [158, 440, 56, 196, 1], [464, 440, 58, 204, 2], [556, 458, 78, 250, 3]];
+
+const STONE: Stall = {
+  back(g) {
+    // A cavern, open to the sky through one long crack.
+    wash(g, 0, 0, STALL_W, FLOOR, 0x0c1218, 0x24343a, 24);
+    const r = dice(58);
+    for (let i = 0; i < 34; i++) { const x = 26 + r() * (STALL_W - 90), y = 60 + r() * 330, s = 18 + r() * 34; poly(g, [[x, y], [x + s, y - s * 0.3], [Math.min(STALL_W, x + s * 1.5), y + s * 0.4], [x + s * 0.7, y + s * 0.8]], mix(0x1a262c, 0x3a4c52, r()), 0.55); }
+    poly(g, [[254, 0], [286, 0], [300, 60], [340, 96], [366, 0], [392, 0], [352, 120], [312, 128], [280, 78]], 0x6ab0c8, 0.5);
+    for (let k = 0; k < 4; k++) poly(g, [[286 - k * 4, 110], [340 + k * 6, 110], [404 + k * 26, FLOOR], [216 - k * 26, FLOOR]], 0xaef0ff, 0.035);
+    for (let i = 0; i < 12; i++) { const x = 20 + i * 50 + r() * 14, l = 40 + r() * 70; if (x > 230 && x < 390) continue; poly(g, [[Math.max(0, x - 15), 48], [Math.min(STALL_W, x + 15), 48], [x + 2, 48 + l]], 0x141e24); line(g, [[x - 6, 50], [x + 1, 44 + l]], 1.5, 0x5a7078, 0.6); }
+    // Hands and hunts, painted on the wall.
+    for (const [x, y] of [[226, 300], [398, 286], [246, 262]]) { g.fillStyle(0xc86a3a, 0.4); g.fillCircle(x, y, 9); for (let k = 0; k < 5; k++) { const a = -2.5 + k * 0.42; line(g, [[x, y], [x + Math.cos(a) * 18, y + Math.sin(a) * 18]], 4.5, 0xc86a3a, 0.4); } }
+    line(g, [[384, 336], [396, 328], [414, 330], [420, 322]], 3, 0xc86a3a, 0.5); for (const x of [388, 394, 408, 413]) line(g, [[x, 330], [x - 1, 344]], 2, 0xc86a3a, 0.5);
+    wash(g, 0, FLOOR - 32, STALL_W, H - FLOOR + 32, 0x2c3a38, 0x080c0e, 16);
+    // The circle cut into the floor.
+    for (const [w, h, a] of [[520, 104, 0.5], [420, 80, 0.7], [250, 46, 0.5]]) { g.lineStyle(3, 0x0a1012, 1); g.strokeEllipse(MID, 486, w, h); g.lineStyle(1.4, RUNE_LIT, a * 0.5); g.strokeEllipse(MID, 485, w, h); }
+    // The stones themselves.
+    for (const [x, y, w, h, i] of MENHIRS) {
+      g.fillStyle(0x000000, 0.4); g.fillEllipse(x, y + 2, Math.min(w * 1.4, x * 2), 18);
+      poly(g, [[x - w / 2, y], [x - w * 0.42, y - h * 0.8], [x - w * 0.12, y - h], [x + w * 0.32, y - h * 0.92], [x + w / 2, y - h * 0.4], [x + w * 0.46, y]], 0x4a585c);
+      poly(g, [[x - w / 2, y], [x - w * 0.42, y - h * 0.8], [x - w * 0.12, y - h], [x - w * 0.18, y - h * 0.5], [x - w * 0.28, y]], 0x74868a); poly(g, [[x + w * 0.2, y], [x + w * 0.26, y - h * 0.6], [x + w * 0.32, y - h * 0.92], [x + w / 2, y - h * 0.4], [x + w * 0.46, y]], 0x323e42);
+      for (let k = 0; k < 9; k++) { const px = x - w * 0.36 + r() * w * 0.7, py = y - r() * h * 0.75; line(g, [[px, py], [px + 5, py + 7], [px + 3, py + 13]], 1.2, 0x1c2628, 0.7); }
+      g.fillStyle(0x4a7a44, 0.75); g.fillEllipse(x - w * 0.1, y - 3, w * 0.8, 10); g.fillEllipse(x - w * 0.3, y - h * 0.78, w * 0.3, 7);
+      strokeRune(g, i, x, y - h * 0.56, 1.7, 7, 0x141c1e); strokeRune(g, i + 2, x - 2, y - h * 0.25, 1, 4, 0x141c1e);
+    }
+    // Bones and feathers on a cord between the middle two.
+    line(g, [[182, 262], [MID - 60, 292], [MID, 298], [MID + 60, 292], [440, 258]], 2, 0xb8a888);
+    for (const [x, y, c] of [[206, 270, 0xe8e0cc], [236, 283, 0xd84a3a], [386, 282, 0x5ae0c0], [414, 270, 0xe8e0cc]]) { line(g, [[x, y], [x, y + 12]], 1.2, 0xb8a888); poly(g, [[x, y + 10], [x - 5, y + 24], [x, y + 38], [x + 5, y + 24]], c, 0.9); line(g, [[x, y + 12], [x, y + 36]], 1, 0x2a2420, 0.7); }
+  },
+  front(g) {
+    shadowUnder(g, MID, 540, 560);
+    // A capstone on two boulders, cut all the way round.
+    for (const [x, w] of [[112, 118], [508, 118]]) { poly(g, [[x - w / 2, 538], [x - w * 0.46, 446], [x - w * 0.2, 424], [x + w * 0.3, 426], [x + w * 0.5, 456], [x + w * 0.46, 538]], 0x3e4c50); poly(g, [[x - w / 2, 538], [x - w * 0.46, 446], [x - w * 0.2, 424], [x - w * 0.12, 470], [x - w * 0.26, 538]], 0x62747a); g.fillStyle(0x4a7a44, 0.8); g.fillEllipse(x, 536, w * 0.94, 12); }
+    poly(g, [[22, COUNTER_Y + 12], [48, COUNTER_Y], [566, COUNTER_Y - 2], [600, COUNTER_Y + 10], [590, COUNTER_Y + 48], [540, COUNTER_Y + 58], [70, COUNTER_Y + 56], [28, COUNTER_Y + 44]], 0x46565a);
+    poly(g, [[22, COUNTER_Y + 12], [48, COUNTER_Y], [566, COUNTER_Y - 2], [600, COUNTER_Y + 10], [560, COUNTER_Y + 17], [60, COUNTER_Y + 17]], 0x8a9ca0); line(g, [[60, COUNTER_Y + 18], [560, COUNTER_Y + 18]], 2, 0x1c2628);
+    const r = dice(7); for (let i = 0; i < 22; i++) { const x = 40 + r() * 530, y = COUNTER_Y + 24 + r() * 26; line(g, [[x, y], [x + 7, y + 3], [x + 10, y + 9]], 1.2, 0x1c2628, 0.6); }
+    for (let i = 0; i < 9; i++) strokeRune(g, i, 94 + i * 54, COUNTER_Y + 37, 1.05, 4.5, 0x141c1e);
+    // Paint in shells, a hand drum, a geode split open, a pick with its brace.
+    for (const [x, c] of [[86, 0xd8603a], [118, 0xe8e0cc], [150, 0x3ab8a0]]) { g.fillStyle(0xd8ccb8, 1); g.fillEllipse(x, COUNTER_Y + 1, 28, 13); g.fillStyle(0x8a7a64, 1); g.fillEllipse(x, COUNTER_Y - 1, 24, 9); g.fillStyle(c, 1); g.fillEllipse(x, COUNTER_Y - 1, 18, 6); }
+    wash(g, 186, COUNTER_Y - 26, 54, 28, 0x9a5a34, 0x4a2414, 6); g.fillStyle(0xe8d8b8, 1); g.fillEllipse(213, COUNTER_Y - 26, 56, 15); g.lineStyle(2, 0x6a3a1c, 1); g.strokeEllipse(213, COUNTER_Y - 26, 56, 15); for (let k = 0; k < 5; k++) line(g, [[188 + k * 10, COUNTER_Y - 20], [193 + k * 10, COUNTER_Y], [198 + k * 10, COUNTER_Y - 20]], 1.4, 0xe8d8b8);
+    g.fillStyle(0x5a666a, 1); g.fillCircle(426, COUNTER_Y - 13, 21); g.fillStyle(0x7a4ad0, 1); g.fillEllipse(429, COUNTER_Y - 13, 28, 32); g.fillStyle(0x2a1450, 1); g.fillEllipse(431, COUNTER_Y - 12, 17, 21); for (let k = 0; k < 9; k++) { const a = k * 0.7; poly(g, [[430 + Math.cos(a) * 13, COUNTER_Y - 13 + Math.sin(a) * 15], [430 + Math.cos(a + 0.5) * 13, COUNTER_Y - 13 + Math.sin(a + 0.5) * 15], [431 + Math.cos(a + 0.25) * 5, COUNTER_Y - 12 + Math.sin(a + 0.25) * 6]], k % 2 ? 0xd8b8ff : 0xa878f0); }
+    line(g, [[484, COUNTER_Y + 2], [554, COUNTER_Y - 40]], 8, 0x3a2414); line(g, [[484, COUNTER_Y + 1], [554, COUNTER_Y - 41]], 3, 0x9a6a3c); poly(g, [[520, COUNTER_Y - 56], [544, COUNTER_Y - 48], [562, COUNTER_Y - 30], [576, COUNTER_Y - 2], [566, COUNTER_Y - 14], [548, COUNTER_Y - 30]], 0xb8c8cc); for (const k of [0.25, 0.42]) { const x = 484 + 70 * k, y = COUNTER_Y + 2 - 42 * k; g.fillStyle(0x5ae0c0, 1); g.fillCircle(x, y, 4); g.lineStyle(2, 0x141c1e, 1); g.strokeCircle(x, y, 5.5); }
+  },
+  live(g, t) {
+    // The runes breathe in turn, round the circle.
+    for (const [n, [x, y, , h, i]] of MENHIRS.entries()) { const k = 0.35 + 0.65 * Math.max(0, Math.sin(t * 0.9 - n * 1.1)); glow(g, x, y - h * 0.56, 44, RUNE_LIT, 0.22 * k); strokeRune(g, i, x, y - h * 0.56, 1.7, 3.4, RUNE_LIT, k); strokeRune(g, i + 2, x - 2, y - h * 0.25, 1, 2, RUNE_LIT, k * 0.8); strokeRune(g, i, x, y - h * 0.56, 1.7, 1.2, 0xffffff, k * k); }
+    for (let i = 0; i < 9; i++) strokeRune(g, i, 94 + i * 54, COUNTER_Y + 37, 1.05, 2.2, RUNE_LIT, 0.25 + 0.75 * Math.max(0, Math.sin(t * 1.6 - i * 0.55)));
+    // Pebbles that will not lie down.
+    for (let i = 0; i < 9; i++) { const a = t * 0.32 + i * 0.698, x = MID + Math.cos(a) * 224, y = 440 + Math.sin(a) * 34 - 26 - 12 * Math.sin(t * 1.2 + i * 2), s = 5 + (i % 3) * 2.4; poly(g, [[x - s, y], [x - s * 0.3, y - s], [x + s, y - s * 0.4], [x + s * 0.7, y + s * 0.8], [x - s * 0.5, y + s * 0.7]], 0x6a7c80); line(g, [[x - s * 0.8, y - 1], [x - s * 0.2, y - s * 0.8], [x + s * 0.7, y - s * 0.4]], 1.2, 0xb8d0d4); }
+    // Smoke off the drum, dust in the shaft of light.
+    for (let i = 0; i < 14; i++) { const k = (t * 0.04 + i / 14) % 1; g.fillStyle(0xd8ffff, 0.5 * Math.sin(k * Math.PI)); g.fillCircle(248 + ((i * 47) % 130) + Math.sin(t * 0.5 + i) * 10, 130 + k * 290, 1.3); }
+  },
+};
+
 // ── Myth: the roots of the tree stories come off ─────────────────────────
 
 const CONSTELLATIONS: [number, number][][] = [
@@ -356,4 +499,4 @@ const MYTH: Stall = {
   },
 };
 
-export const STALLS: Record<GiverId, Stall> = { hunt: HUNT, venom: VENOM, silence: SILENCE, harvest: HARVEST, myth: MYTH };
+export const STALLS: Record<GiverId, Stall> = { hunt: HUNT, venom: VENOM, silence: SILENCE, harvest: HARVEST, depths: DEPTHS, stone: STONE, myth: MYTH };

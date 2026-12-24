@@ -1,7 +1,6 @@
 import type {
-  AreaDef, ArenaFloor, BakeryDef, BoatDef, CourtDef, CutsceneDef, DockUpgradeDef, EncounterDef, FishDef, FisheryDef,
-  GeneTree, GimmickDef, IsleBundle, IsleDef, IsleItemDef, ItemScriptFactory, MeteorDef, QuestDef, RodDef,
-  ShopDef, UberDef, WandererDef,
+  AreaDef, ArenaFloor, CourtDef, CutsceneDef, DockUpgradeDef, EncounterDef, FishDef, FisheryDef,
+  GeneTree, GimmickDef, IsleBundle, IsleDef, MeteorDef, QuestDef, RodDef, UberDef, WandererDef,
 } from './IslesTypes';
 import type { WorldBossDef } from '../boss/framework/BossDefs';
 import { bindRegistry, hasActive, S } from './IslesSave';
@@ -20,10 +19,10 @@ import { LIGHT_ISLE } from './content/light';
 import { PINNACLE_ISLE } from './content/pinnacle';
 import { METEOR_BUNDLE } from './content/meteor';
 import { FALLPOINT } from './content/meteor/spec';
-import { BOATS, DOCK_UPGRADES } from './content/sea';
+import { DOCK_UPGRADES } from './content/sea';
 import { RIOT_GIMMICKS } from './content/unrest/riot';
 import { LEADER_GIMMICKS } from './content/unrest/ringleader';
-import { darken, darkShop, strengthen } from './content/unrest/darkMarket';
+import { FISH, FISHERIES, RODS } from './content/stores';
 
 /**
  * Every isle's content, flattened into lookup tables. Isles register by being listed in
@@ -47,13 +46,9 @@ const courts = new Map<string, CourtDef>();
 const encounters = new Map<string, EncounterDef>();
 const gimmicks = new Map<string, GimmickDef>();
 const bosses = new Map<string, WorldBossDef>();
-const items = new Map<string, IsleItemDef>();
-const scripts = new Map<string, ItemScriptFactory>();
-const shops = new Map<string, ShopDef>();
-const bakeries = new Map<string, BakeryDef>();
-const fish = new Map<string, FishDef>();
-const fisheries = new Map<string, FisheryDef>();
-const rods = new Map<string, RodDef>();
+const fish = new Map<string, FishDef>(FISH.map((f) => [f.id, f]));
+const fisheries = new Map<string, FisheryDef>(FISHERIES.map((f) => [f.id, f]));
+const rods = new Map<string, RodDef>(RODS.map((r) => [r.id, r]));
 const genes = new Map<string, GeneTree>();
 const quests = new Map<string, QuestDef>();
 const ubers = new Map<string, UberDef>();
@@ -76,13 +71,6 @@ for (const b of BUNDLES) {
   for (const e of b.encounters) put(encounters, e.id, e, 'encounter');
   for (const g of b.gimmicks) put(gimmicks, g.id, g, 'gimmick');
   for (const d of b.bosses) put(bosses, d.worldId, d, 'boss');
-  for (const it of b.items) put(items, it.id, it, 'item');
-  for (const [k, f] of Object.entries(b.scripts)) put(scripts, k, f, 'script');
-  for (const s of b.shops) put(shops, s.id, s, 'shop');
-  for (const s of b.bakeries) put(bakeries, s.id, s, 'bakery');
-  for (const f of b.fish) put(fish, f.id, f, 'fish');
-  for (const f of b.fisheries) put(fisheries, f.id, f, 'fishery');
-  for (const r of b.rods) put(rods, r.id, r, 'rod');
   for (const t of b.genes) put(genes, t.element, t, 'gene tree');
   for (const u of b.ubers) put(ubers, u.id, u, 'uber');
   for (const [k, f] of Object.entries(b.floors)) floors.set(k, f);
@@ -103,36 +91,15 @@ for (const b of BUNDLES) {
       for (const g of cb.fallen.gimmicks) put(gimmicks, g.id, g, 'gimmick');
     }
     put(bosses, cb.boss.worldId, cb.boss, 'boss');
-    for (const it of cb.items) put(items, it.id, it, 'item');
-    for (const [k, f] of Object.entries(cb.scripts)) put(scripts, k, f, 'script');
-    for (const s of cb.shops) put(shops, s.id, s, 'shop');
-    for (const s of cb.bakeries ?? []) put(bakeries, s.id, s, 'bakery');
-    for (const f of cb.fish ?? []) put(fish, f.id, f, 'fish');
-    for (const f of cb.fisheries ?? []) put(fisheries, f.id, f, 'fishery');
   }
 }
 
-// The unrest: its street-fight rules, and a dark market for every court — the tainted twin of each item
-// that court's own counters sell (see `content/unrest/darkMarket`).
+// The unrest's street-fight rules.
 for (const g of [...RIOT_GIMMICKS, ...LEADER_GIMMICKS]) put(gimmicks, g.id, g, 'gimmick');
-for (const b of BUNDLES) {
-  for (const cb of b.courts) {
-    const wares = [...new Set(cb.shops.flatMap((s) => s.stock))].filter((id) => {
-      const it = items.get(id);
-      return !!it && it.kind === 'item' && it.price !== undefined;
-    });
-    for (const id of wares) { const d = darken(items.get(id)!); put(items, d.id, d, 'item'); }
-    const shop = darkShop(cb.court.id, cb.court.name, wares);
-    put(shops, shop.id, shop, 'shop');
-  }
-}
-
 
 // Fallpoint — the meteor's shoal — rides the Pinnacle's bundle (the Ferryman is its wanderer there too).
 put(areas, METEOR_BUNDLE.area.id, METEOR_BUNDLE.area, 'area');
 isleOfArea.set(METEOR_BUNDLE.area.id, PINNACLE_ISLE.isle.id);
-for (const it of METEOR_BUNDLE.items) put(items, it.id, it, 'item');
-for (const [k, f] of Object.entries(METEOR_BUNDLE.scripts)) put(scripts, k, f, 'script');
 for (const c of METEOR_BUNDLE.cutscenes) put(cutscenes, c.id, c, 'cutscene');
 if (METEOR_BUNDLE.ferryman.length) PINNACLE_ISLE.wanderer.byArea[FALLPOINT] = METEOR_BUNDLE.ferryman;
 
@@ -140,16 +107,6 @@ if (METEOR_BUNDLE.ferryman.length) PINNACLE_ISLE.wanderer.byArea[FALLPOINT] = ME
 for (const q of quests.values()) {
   for (const st of q.stages) {
     if (st.objective.kind === 'duel') put(encounters, st.objective.foe.id, { ...st.objective.foe, quest: q.id }, 'encounter');
-  }
-}
-
-// Items: whatever a counter sells is cheap, strong and used up by the fight it wins; the rest are relics, kept
-// for good. (After the dark market, whose twins are made from the numbers as they are written.)
-{
-  const sold = new Set([...shops.values()].flatMap((s) => s.stock));
-  for (const it of [...items.values()]) {
-    if (it.kind !== 'item' || it.potency) continue;
-    items.set(it.id, sold.has(it.id) && it.price !== undefined ? strengthen(it) : { ...it, relic: true });
   }
 }
 
@@ -184,7 +141,6 @@ bindRegistry({
   },
   islePrinces: (isle) => [...courts.values()].filter((c) => c.isle === isle).map((c) => c.prince.id),
   councilSeats: () => allSeats,
-  isUsedUp: (id) => { const it = items.get(id); return it?.kind === 'item' && !it.relic; },
 });
 
 /** The six seat ids of a Pinnacle bench (by its area id). */
@@ -207,10 +163,6 @@ export const getEncounter = (id: string) => encounters.get(id) ?? dynamicEncount
 export const allGimmicks = (): GimmickDef[] => [...gimmicks.values()];
 export const getGimmick = (id: string) => gimmicks.get(id);
 export const getIslesBoss = (worldId: string) => bosses.get(worldId);
-export const getIsleItem = (id: string) => items.get(id);
-export const getItemScript = (id: string) => scripts.get(id);
-export const getShop = (id: string) => shops.get(id);
-export const getBakery = (id: string) => bakeries.get(id);
 export const getFish = (id: string) => fish.get(id);
 export const getFishery = (id: string) => fisheries.get(id);
 export const getRod = (id: string) => rods.get(id);
@@ -228,7 +180,6 @@ export const allAreas = (): AreaDef[] => [...areas.values()];
 /** Every fight the registry knows: court champions, dungeon wardens and quest duel foes. */
 export const allEncounters = (): EncounterDef[] => [...encounters.values()];
 export const allFish = (): FishDef[] => [...fish.values()];
-export const allItems = (): IsleItemDef[] => [...items.values()];
 export const allUbers = (): UberDef[] => [...ubers.values()];
 export const allRods = (): RodDef[] => [...rods.values()];
 
@@ -245,7 +196,6 @@ export function questsInArea(areaId: string): QuestDef[] {
   return [...quests.values()].filter((q) => q.area === areaId);
 }
 
-export const boats = (): BoatDef[] => BOATS;
 export const dockUpgrades = (): DockUpgradeDef[] => DOCK_UPGRADES;
 
 /**

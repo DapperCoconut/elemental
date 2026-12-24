@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { ENC_FULL_SAIL, ENC_LOOM } from './encounters';
-import { FISH_BASS, FISH_GAR } from './items';
 
 /**
  * The Sailmaker's five side stories. Each is a small life under the Yardage — a yard of sailcloth
@@ -154,19 +153,19 @@ export const SAILMAKER_QUESTS: QuestDef[] = [
     offer: [
       'See them roofs out in the cove? That was Lowstitch. Forty houses. The tide came in and the tithe didn\'t.',
       'The families sleep in the loft attics now, on the sail-bales. Nobody feeds them. The Prince says they\'re idle.',
-      'Bass run in the cove of an evening. Rope-gar under the old roofs. I\'m too slow on the rod these days.',
-      'Catch me a few, would you, dear? And the gar — I need its spine. Best netting needle there is.',
+      'Perch run in the cove of an evening. Pike under the old roofs. I\'m too slow on the rod these days.',
+      'Catch me a few, would you, dear? And the pike — I need its jawbone. Best netting needle there is.',
     ],
     accept: [
-      'Three bass, one gar. Cast from the jetty. Mind the roofs — the lines snag on the chimneys.',
+      'Three perch, one pike. Cast from the jetty. Mind the roofs — the lines snag on the chimneys.',
     ],
     stages: [
-      { objective: { kind: 'fish', fish: FISH_BASS, count: 3 }, hint: 'Catch 3 sailfin bass in Lowstitch Cove' },
-      { objective: { kind: 'fish', fish: FISH_GAR, count: 1 }, hint: 'Catch a rope-gar under the drowned roofs' },
+      { objective: { kind: 'fish', fish: 'fish-perch', count: 3 }, hint: 'Catch 3 Perch in Lowstitch Cove' },
+      { objective: { kind: 'fish', fish: 'fish-pike', count: 1 }, hint: 'Catch 1 Pike under the drowned roofs of Lowstitch Cove' },
       {
         objective: {
           kind: 'talk', npc: NPC.purl, lines: [
-            'Oh, that\'s a fat one. That\'s supper for the whole Mallow attic. And the gar — look at that spine.',
+            'Oh, that\'s a fat one. That\'s supper for the whole Mallow attic. And the pike — look at that jaw.',
             'Here comes trouble, though. That\'s the tithe-skiff, rowing in. Sluice comes for Lowstitch\'s Dry Tithe still.',
             'Says the houses are only resting. Says a coin a head and he\'ll give them back. He never gives anything back.',
           ],
@@ -251,9 +250,9 @@ export const SAILMAKER_QUESTS: QuestDef[] = [
     ],
     complete: [
       'She\'s rigged. She\'s ready. The Second Chance — fourteen families, if they squeeze, and they will.',
-      'Not yet. When the tide\'s right. When the Prince is looking the other way. But she\'s ready. Thank you.',
+      'Not yet. When the tide\'s right. But she\'s ready. Take this crate — it won\'t fit, not with fourteen families aboard.',
     ],
-    reward: { orbs: 5, coins: 60 },
+    reward: { orbs: 5, coins: 60, crate: 'treasure-common' },
   },
 
   {

@@ -78,7 +78,27 @@ const PILE_VALUE = 6_000;
 const PILE_MS = 9000;
 const PILE_R = 26;
 
-interface Coin { owner: Owner; x: number; y: number; vx: number; vy: number; travelled: number; lv: number; spin: number }
+// Focuses
+/** Loose Change: a wider toss, and what misses is still on the floor. */
+const CHANGE_COINS = 5;
+const CHANGE_SPREAD = 0.14;
+const CHANGE_LOAN = 120_000;
+const CHANGE_BAR_DMG = 5;
+/** Day Trader: a share sold well above what it cost throws a coin (`gap` keeps a sell-off from being a volley). */
+const TRADER_SHARES = 20;
+const TRADER_PROFIT = 1.1;
+const TRADER_COIN_DMG = 10;
+const TRADER_GAP = 250;
+const TRADER_RETURN = 0.3;
+const TRADER_INSURE_MS = 8000;
+/** Leverage: hit harder on borrowed money. */
+const LEV_LOAN = 350_000;
+const LEV_INTEREST = 125_000;
+const LEV_MORTGAGE = 45_000;
+const LEV_DMG = 1.4;
+const LEV_INSURE_COST = 100_000;
+
+interface Coin { owner: Owner; x: number; y: number; vx: number; vy: number; travelled: number; lv: number; spin: number; free?: boolean }
 interface Bar { owner: Owner; x: number; y: number; land: number }
 interface Pile { owner: Owner; x: number; y: number; born: number }
 interface Rain { x: number; y: number; start: number; until: number; total: number; dropped: number }
@@ -94,6 +114,9 @@ interface Side {
   qDownAt: number;
   stake: number;
   shares: [number, number, number];
+  /** Average price paid per share held. */
+  paid: [number, number, number];
+  tradeCoinAt: number;
   readyAt: Record<string, number>;
   perHp: number;
   rain: Rain | null;
@@ -102,7 +125,7 @@ interface Side {
 function makeSide(): Side {
   return {
     invest: 0, loanDue: 0, insuredUntil: 0, mortgages: new Map(), lost: new Set(), pickUntil: 0, rDownAt: -1, qDownAt: -1,
-    stake: STAKES[0], shares: [0, 0, 0], readyAt: {}, perHp: 0, rain: null, ptrWasDown: false,
+    stake: STAKES[0], shares: [0, 0, 0], paid: [0, 0, 0], tradeCoinAt: 0, readyAt: {}, perHp: 0, rain: null, ptrWasDown: false,
   };
 }
 
@@ -184,6 +207,16 @@ export class EconomyKit implements KitModule {
   private mx(x: number): number { return this.api.width - x; }
   private send(id: string): void { if (this.online) this.api.broadcast(id); }
   private col(owner: Owner): ColorFn { return (base) => this.api.color(owner, base); }
+
+  private focus(owner: Owner, name: 'change' | 'trader' | 'leverage'): boolean { return this.api.hasFocus(owner, `economy-${name}`); }
+  private coinCount(owner: Owner): number { return this.focus(owner, 'change') ? CHANGE_COINS : 3; }
+  private tossCost(owner: Owner): number { return coinCost(this.side(owner).invest) * this.coinCount(owner); }
+  private loanOf(owner: Owner): number { return this.focus(owner, 'leverage') ? LEV_LOAN : this.focus(owner, 'change') ? CHANGE_LOAN : LOAN; }
+  private interestOf(owner: Owner): number { return this.focus(owner, 'leverage') ? LEV_INTEREST : INTEREST; }
+  private insureCost(owner: Owner): number { return this.focus(owner, 'leverage') ? LEV_INSURE_COST : INSURE_COST; }
+  private insureMs(owner: Owner): number { return this.focus(owner, 'trader') ? TRADER_INSURE_MS : INSURE_MS; }
+  private barDmg(owner: Owner): number { return this.focus(owner, 'change') ? CHANGE_BAR_DMG : BAR_DMG; }
+  private maxShares(owner: Owner): number { return this.focus(owner, 'trader') ? TRADER_SHARES : MAX_SHARES; }
 
   isEconomy(owner: Owner): boolean {
     if (owner === 'npc' && this.api.isInvasion) return false;
@@ -290,7 +323,7 @@ export class EconomyKit implements KitModule {
     const s = this.side(owner);
     const left = s.mortgages.get(slot);
     if (left === undefined) return;
-    if (this.simulates(owner)) this.earn(owner, MORTGAGE_PAY);
+    if (this.simulates(owner)) this.earn(owner, this.focus(owner, 'leverage') ? LEV_MORTGAGE : MORTGAGE_PAY);
     if (left <= 1) {
       s.mortgages.delete(slot);
       s.lost.add(slot);
@@ -313,8 +346,7 @@ export class EconomyKit implements KitModule {
   // ── Click: Coin Toss ───────────────────────────────────────────────────────
 
   clickReady(owner: Owner): boolean {
-    const s = this.side(owner);
-    return this.slotUsable(owner, 'click') && this.ready(owner, 'click') && this.canAfford(owner, coinCost(s.invest) * 3);
+    return this.slotUsable(owner, 'click') && this.ready(owner, 'click') && this.canAfford(owner, this.tossCost(owner));
   }
 
   doClick(owner: Owner, tx: number, ty: number): void {
@@ -324,10 +356,12 @@ export class EconomyKit implements KitModule {
     if (this.simulates(owner) && !this.clickReady(owner)) return;
     this.wait(owner, 'click', CLICK_CD);
     const lv = s.invest;
-    this.spend(owner, coinCost(lv) * 3);
+    this.spend(owner, this.tossCost(owner));
     const ang = Math.atan2(ty - f.y, tx - f.x);
-    for (let i = -1; i <= 1; i++) {
-      const a = ang + i * COIN_SPREAD;
+    const n = this.coinCount(owner);
+    const spread = n > 3 ? CHANGE_SPREAD : COIN_SPREAD;
+    for (let i = 0; i < n; i++) {
+      const a = ang + (i - (n - 1) / 2) * spread;
       this.coins.push({
         owner, x: f.x + Math.cos(a) * 16, y: f.y + Math.sin(a) * 16, vx: Math.cos(a) * COIN_SPEED, vy: Math.sin(a) * COIN_SPEED,
         travelled: 0, lv, spin: Math.random() * 6,
@@ -351,12 +385,15 @@ export class EconomyKit implements KitModule {
       if (!dead) {
         for (const t of this.targetsOf(c.owner)) {
           if (Math.hypot(t.x - c.x, t.y - c.y) > this.bodyR(t) + COIN_R) continue;
-          this.hurt(c.owner, t, coinDmg(c.lv), c.x, c.y);
-          this.earn(c.owner, coinCost(c.lv) * coinReturn(c.lv), c.x, c.y);
+          this.hurt(c.owner, t, c.free ? TRADER_COIN_DMG : coinDmg(c.lv), c.x, c.y);
+          if (!c.free) this.earn(c.owner, coinCost(c.lv) * (coinReturn(c.lv) - (this.focus(c.owner, 'trader') ? TRADER_RETURN : 0)), c.x, c.y);
           this.sfx(c.owner, 'money', c.x, 1.7, 0.3);
           dead = true;
           break;
         }
+      } else if (!c.free && this.focus(c.owner, 'change')) {
+        const p = this.clampRain(c.x, c.y);
+        this.piles.push({ owner: c.owner, x: p.x, y: p.y, born: this.now });
       }
       if (dead) this.coins.splice(i, 1);
     }
@@ -367,7 +404,8 @@ export class EconomyKit implements KitModule {
     if (!this.simulates(owner) || !this.alive(t) || dmg <= 0) return 0;
     t.lastDamageOwner = owner;
     t.lastIncomingDamage = 0;
-    t.takeDamage(Math.max(1, Math.round(dmg)), { source: this.fighter(owner), sourceX: x, sourceY: y, aoe });
+    const k = this.focus(owner, 'leverage') && this.now < this.side(owner).loanDue ? LEV_DMG : 1;
+    t.takeDamage(Math.max(1, Math.round(dmg * k)), { source: this.fighter(owner), sourceX: x, sourceY: y, aoe });
     return Math.max(0, t.lastIncomingDamage);
   }
 
@@ -413,7 +451,7 @@ export class EconomyKit implements KitModule {
     if (this.simulates(owner) && !this.rReady(owner)) return;
     this.wait(owner, 'r', LOAN_CD);
     s.loanDue = this.now + LOAN_MS;
-    this.earn(owner, LOAN);
+    this.earn(owner, this.loanOf(owner));
     this.sfx(owner, 'jackpot', f.x, 1.1, 0.45);
   }
 
@@ -425,17 +463,18 @@ export class EconomyKit implements KitModule {
       s.loanDue = 0;
       const f = this.fighter(owner);
       if (!this.alive(f)) continue;
-      this.float(f.x, f.y - 44, `-${money(LOAN + INTEREST)}`, '#ff6a6a');
+      const owed = this.loanOf(owner) + this.interestOf(owner);
+      this.float(f.x, f.y - 44, `-${money(owed)}`, '#ff6a6a');
       this.sfx(owner, 'error-popup', f.x, 0.8, 0.6);
       // The one charge that can bankrupt you.
-      if (this.simulates(owner) && this.owns(f)) f.applySelfDamage((LOAN + INTEREST) / this.perHp(owner));
+      if (this.simulates(owner) && this.owns(f)) f.applySelfDamage(owed / this.perHp(owner));
     }
   }
 
   // ── F: Insurance ───────────────────────────────────────────────────────────
 
   fReady(owner: Owner): boolean {
-    return this.slotUsable(owner, 'f') && this.ready(owner, 'f') && this.canAfford(owner, INSURE_COST);
+    return this.slotUsable(owner, 'f') && this.ready(owner, 'f') && this.canAfford(owner, this.insureCost(owner));
   }
 
   doF(owner: Owner): void {
@@ -444,8 +483,8 @@ export class EconomyKit implements KitModule {
     if (!this.alive(f)) return;
     if (this.simulates(owner) && !this.fReady(owner)) return;
     this.wait(owner, 'f', INSURE_CD);
-    this.spend(owner, INSURE_COST);
-    s.insuredUntil = this.now + INSURE_MS;
+    this.spend(owner, this.insureCost(owner));
+    s.insuredUntil = this.now + this.insureMs(owner);
     if (this.simulates(owner) && this.owns(f)) {
       f.damageBudget = INSURE_CAP / this.perHp(owner);
       this.budgeted.add(f);
@@ -498,7 +537,7 @@ export class EconomyKit implements KitModule {
   price(i: number): number { return Math.round(this.prices[i] / 100) * 100; }
 
   canBuy(owner: Owner, i: number): boolean {
-    return this.side(owner).shares[i] < MAX_SHARES && this.canAfford(owner, this.price(i));
+    return this.side(owner).shares[i] < this.maxShares(owner) && this.canAfford(owner, this.price(i));
   }
 
   /** Buy (`buy`) or sell one share of stock `i`. */
@@ -509,16 +548,31 @@ export class EconomyKit implements KitModule {
     if (buy) {
       if (!this.canBuy(owner, i)) return false;
       this.spend(owner, this.price(i));
-      s.shares[i]++;
+      this.settle(owner, i, s.shares[i] + 1);
       this.sfx(owner, 'ui-purchase', f.x, 1.2, 0.35);
     } else {
       if (s.shares[i] <= 0) return false;
-      s.shares[i]--;
+      this.settle(owner, i, s.shares[i] - 1);
       this.earn(owner, this.price(i));
       this.sfx(owner, 'money', f.x, 1.1, 0.4);
     }
     if (owner === 'player') this.send(`ecn-st:${i}:${s.shares[i]}`);
     return true;
+  }
+
+  /** Hold `n` of stock `i` now: keeps the average cost, and throws Day Trader's coin on a good sale. */
+  private settle(owner: Owner, i: number, n: number): void {
+    const s = this.side(owner);
+    const had = s.shares[i], p = this.price(i);
+    s.shares[i] = n;
+    if (n > had) { s.paid[i] = (s.paid[i] * had + p * (n - had)) / n; return; }
+    if (n === had || !this.focus(owner, 'trader') || p < s.paid[i] * TRADER_PROFIT || this.now < s.tradeCoinAt) return;
+    const f = this.fighter(owner);
+    const tg = this.nearest(this.targetsOf(owner), f.x, f.y);
+    if (!tg) return;
+    s.tradeCoinAt = this.now + TRADER_GAP;
+    const a = Math.atan2(tg.y - f.y, tg.x - f.x);
+    this.coins.push({ owner, x: f.x + Math.cos(a) * 16, y: f.y + Math.sin(a) * 16, vx: Math.cos(a) * COIN_SPEED, vy: Math.sin(a) * COIN_SPEED, travelled: 0, lv: s.invest, spin: 0, free: true });
   }
 
   portfolio(owner: Owner): number {
@@ -614,9 +668,9 @@ export class EconomyKit implements KitModule {
       if (this.simulates(b.owner)) {
         const barR = splashOf(this.fighter(b.owner), BAR_R);
         for (const t of this.targetsOf(b.owner)) {
-          if (Math.hypot(t.x - b.x, t.y - b.y) <= barR + this.bodyR(t)) this.hurt(b.owner, t, BAR_DMG, b.x, b.y, true);
+          if (Math.hypot(t.x - b.x, t.y - b.y) <= barR + this.bodyR(t)) this.hurt(b.owner, t, this.barDmg(b.owner), b.x, b.y, true);
         }
-        this.api.notifyAoe(b.x, b.y, barR, b.owner, BAR_DMG);
+        this.api.notifyAoe(b.x, b.y, barR, b.owner, this.barDmg(b.owner));
       }
       this.piles.push({ owner: b.owner, x: b.x, y: b.y, born: now });
       this.sfx(b.owner, 'clang', b.x, 1.3 + Math.random() * 0.3, 0.25);
@@ -762,7 +816,7 @@ export class EconomyKit implements KitModule {
       const ab = economyElement.abilities.find((a) => a.id === bar.abilityId);
       if (!ab) return;
       let name = ab.name;
-      if (ab.id === ECO_ID.click) name += ` (${money(coinCost(s.invest) * 3)})`;
+      if (ab.id === ECO_ID.click) name += ` (${money(this.tossCost('player'))})`;
       if (ab.id === ECO_ID.e) name += s.invest >= MAX_INVEST ? ' MAX' : ` Lv${s.invest} (${money(investCost(s.invest))})`;
       if (ab.id === ECO_ID.r && s.pickUntil > 0) name = 'Mortgage: press a key';
       const slot = SLOT_OF[ab.id];
@@ -1079,10 +1133,10 @@ export class EconomyKit implements KitModule {
     if (slot && s.lost.has(slot)) return 0;
     const r = (key: string, ms: number): number => Phaser.Math.Clamp(1 - ((s.readyAt[key] ?? 0) - time) / ms, 0, 1);
     switch (abilityId) {
-      case ECO_ID.click: return this.canAfford('player', coinCost(s.invest) * 3) ? r('click', CLICK_CD) : 0;
+      case ECO_ID.click: return this.canAfford('player', this.tossCost('player')) ? r('click', CLICK_CD) : 0;
       case ECO_ID.e: return s.invest >= MAX_INVEST && !s.mortgages.has('e') ? 1 : r('e', INVEST_CD);
       case ECO_ID.r: return s.loanDue > time ? (s.loanDue - time) / LOAN_MS : r('r', LOAN_CD);
-      case ECO_ID.f: return s.insuredUntil > time ? (s.insuredUntil - time) / INSURE_MS : r('f', INSURE_CD);
+      case ECO_ID.f: return s.insuredUntil > time ? (s.insuredUntil - time) / this.insureMs('player') : r('f', INSURE_CD);
       case ECO_ID.q: return s.qDownAt >= 0 ? Math.min(1, (time - s.qDownAt) / (STAKE_STEP_MS * (STAKES.length - 1))) : null;
     }
     return null;
@@ -1106,7 +1160,7 @@ export class EconomyKit implements KitModule {
       }
       case 'ecn-st': {
         const i = Phaser.Math.Clamp(Math.round(n(0)), 0, 2);
-        s.shares[i] = Phaser.Math.Clamp(Math.round(n(1)), 0, MAX_SHARES);
+        this.settle('npc', i, Phaser.Math.Clamp(Math.round(n(1)), 0, this.maxShares('npc')));
         break;
       }
       case 'ecn-mg': {
@@ -1141,12 +1195,14 @@ export class EconomyKit implements KitModule {
   /** A trade worth making, or null. Side-effect free. */
   npcStockTrade(): { i: number; buy: boolean } | null {
     const s = this.side('npc');
+    const trader = this.focus('npc', 'trader');
     for (let i = 0; i < 3; i++) {
       const p = this.prices[i], avg = this.average(i);
-      if (s.shares[i] > 0 && p > avg * 1.12) return { i, buy: false };
+      if (trader && s.shares[i] > 0 && p >= s.paid[i] * TRADER_PROFIT && this.now >= s.tradeCoinAt) return { i, buy: false };
+      if (!trader && s.shares[i] > 0 && p > avg * 1.12) return { i, buy: false };
     }
     if (this.moneyOf('npc') < 450_000) return null;
-    let best = -1, bestDip = 0.88;
+    let best = -1, bestDip = trader ? 0.95 : 0.88;
     for (let i = 0; i < 3; i++) {
       const dip = this.prices[i] / this.average(i);
       if (dip < bestDip && this.canBuy('npc', i)) { bestDip = dip; best = i; }
@@ -1162,6 +1218,8 @@ export class EconomyKit implements KitModule {
 
   /** The loan can be paid back with room to spare. Side-effect free. */
   npcLoanSafe(): boolean {
+    // Leverage borrows to hit harder: all it must keep back is the interest.
+    if (this.focus('npc', 'leverage')) return this.moneyOf('npc') + this.portfolio('npc') > LEV_INTEREST + 250_000;
     return this.moneyOf('npc') + this.portfolio('npc') > LOAN + INTEREST + 250_000 && this.moneyOf('npc') < 700_000;
   }
 
@@ -1201,7 +1259,7 @@ export class EconomyKit implements KitModule {
       if (this.npcMortgageE()) this.mortgage('npc', 'e');
       if (s.mortgages.has('e') && s.invest >= MAX_INVEST && this.eReady('npc')) { const c = cast(ECO_ID.e); if (c) return c; }
       if (s.invest < MAX_INVEST && this.eReady('npc') && this.moneyOf('npc') - investCost(s.invest) > 550_000) { const c = cast(ECO_ID.e); if (c) return c; }
-      if (this.rReady('npc') && this.npcLoanSafe() && b.hpRatio < 0.55) { const c = cast(ECO_ID.r); if (c) return c; }
+      if (this.rReady('npc') && this.npcLoanSafe() && (b.hpRatio < 0.55 || (this.focus('npc', 'leverage') && b.dist < COIN_RANGE))) { const c = cast(ECO_ID.r); if (c) return c; }
       const tr = this.npcStockTrade();
       if (tr && Math.random() < 0.25) this.trade('npc', tr.i, tr.buy);
     }

@@ -129,12 +129,30 @@ const RUSH_R = 16;
 const RUSH_KNOCK = 70;
 const RUSH_REFILL_MS = 3000;
 
+// Focuses
+/** Butcher: a fourth cleaver, and every one comes back off the first wall. */
+const BUTCHER_KNIVES = 4;
+const BUTCHER_BOUNCE_DMG = 12;
+const BUTCHER_STACK = 3;
+/** Five Star: the customers are the build. */
+const FIVE_STAR_MEAL = 1.4;
+const FIVE_STAR_PATIENCE = 1.5;
+const FIVE_STAR_KNIFE_DMG = 15;
+/** Slow Roast: the oven drags people in and keeps them. */
+const ROAST_PULL_R = 140;
+const ROAST_PULL_SPEED = 80;
+const ROAST_HOLD_MS = 3000;
+const ROAST_KNIVES = 2;
+const ROAST_PATIENCE = 0.6;
+
 interface Pt { x: number; y: number }
 
 interface Knife {
   state: 'held' | 'fly' | 'stuck';
   x: number; y: number; vx: number; vy: number; ang: number;
   paste: boolean; hits: Set<Fighter>; traveled: number;
+  /** Butcher focus: it has already come back off a wall. */
+  bounced: boolean;
 }
 interface Blob { id: number; x: number; y: number; until: number; seed: number }
 interface Customer {
@@ -184,7 +202,7 @@ interface Victim {
 }
 interface Knock { f: Fighter; vx: number; vy: number; until: number }
 
-const makeKnife = (): Knife => ({ state: 'held', x: 0, y: 0, vx: 0, vy: 0, ang: 0, paste: false, hits: new Set(), traveled: 0 });
+const makeKnife = (): Knife => ({ state: 'held', x: 0, y: 0, vx: 0, vy: 0, ang: 0, paste: false, hits: new Set(), traveled: 0, bounced: false });
 const makeBuffs = (): Buffs => ({ resist: 0, dmg: 0, speed: 0, resistUntil: 0, dmgUntil: 0, speedUntil: 0 });
 const makeSide = (): Side => ({
   knives: Array.from({ length: KNIVES }, makeKnife), blobs: [], stack: [], queue: [], stars: STARS_START,
@@ -293,6 +311,21 @@ export class SavorKit implements KitModule {
     return owner === 'player' ? this.api.elementId === SAVOR_ELEMENT_ID : this.api.npcElementId === SAVOR_ELEMENT_ID;
   }
 
+  private focus(owner: Owner, name: 'butcher' | 'five-star' | 'slow-roast'): boolean {
+    return this.api.hasFocus(owner, `gum-${name}`);
+  }
+  private focused(owner: Owner): boolean {
+    return this.focus(owner, 'butcher') || this.focus(owner, 'five-star') || this.focus(owner, 'slow-roast');
+  }
+  private knifeCap(owner: Owner): number {
+    return this.focus(owner, 'butcher') ? BUTCHER_KNIVES : this.focus(owner, 'slow-roast') ? ROAST_KNIVES : KNIVES;
+  }
+  private knifeDmg(owner: Owner, k: Knife): number {
+    return k.bounced ? BUTCHER_BOUNCE_DMG : this.focus(owner, 'five-star') ? FIVE_STAR_KNIFE_DMG : KNIFE_DMG;
+  }
+  private stackMax(owner: Owner): number { return this.focus(owner, 'butcher') ? BUTCHER_STACK : STACK_MAX; }
+  private ovenHold(owner: Owner): number { return this.focus(owner, 'slow-roast') ? ROAST_HOLD_MS : OVEN_HOLD_MS; }
+
   /** Whether this sim decides what this side's kit does (an online opponent or co-op ally is only drawn here). */
   private simulates(owner: Owner): boolean {
     return owner === 'player' || (!this.api.isOnline && !this.api.isInvasion);
@@ -398,8 +431,9 @@ export class SavorKit implements KitModule {
     return kinds.map((kind) => ({ kind, cooked: Math.random() < 0.3 }));
   }
 
-  private patienceFor(order: Food[]): number {
-    return PATIENCE_MS + (order.length - 1) * PATIENCE_PER_EXTRA_MS + order.filter((f) => f.cooked).length * PATIENCE_PER_COOKED_MS;
+  private patienceFor(owner: Owner, order: Food[]): number {
+    const k = this.focus(owner, 'five-star') ? FIVE_STAR_PATIENCE : this.focus(owner, 'slow-roast') ? ROAST_PATIENCE : 1;
+    return k * (PATIENCE_MS + (order.length - 1) * PATIENCE_PER_EXTRA_MS + order.filter((f) => f.cooked).length * PATIENCE_PER_COOKED_MS);
   }
 
   private addCustomer(owner: Owner, order: Food[], patience: number): void {
@@ -478,7 +512,7 @@ export class SavorKit implements KitModule {
     // Refill.
     if (this.waiting(owner).length < LINE_SIZE && now >= s.refillAt) {
       const order = this.newOrder();
-      this.addCustomer(owner, order, this.patienceFor(order));
+      this.addCustomer(owner, order, this.patienceFor(owner, order));
       s.refillAt = now + LINE_REFILL_MS;
     }
   }
@@ -519,7 +553,7 @@ export class SavorKit implements KitModule {
     let selfDmg = 0;
     for (const it of items) {
       const k = foodKey(it);
-      const m = factor * (combo.includes(it.kind) ? comboMult : 1);
+      const m = factor * (combo.includes(it.kind) ? comboMult : 1) * (this.focus(owner, 'five-star') ? FIVE_STAR_MEAL : 1);
       const [res, dmg, spd, hp] = EAT[k];
       if (res) { b.resist = Math.min(RESIST_CAP, (this.now < b.resistUntil ? b.resist : 0) + res * m); b.resistUntil = until; }
       if (dmg) { b.dmg = Math.min(DMG_CAP, (this.now < b.dmgUntil ? b.dmg : 0) + dmg * m); b.dmgUntil = until; }
@@ -541,6 +575,14 @@ export class SavorKit implements KitModule {
     const left = this.patienceLeft(owner, c);
     if (this.matches(c.order, items)) {
       this.eat(owner, items, 0.5 + 0.5 * left, c.order.map((o) => o.kind));
+      // Five Star focus: a right order starts every buff's clock again.
+      if (this.focus(owner, 'five-star')) {
+        const b = this.side(owner).buffs;
+        const until = this.now + BUFF_MS;
+        if (this.now < b.resistUntil) b.resistUntil = until;
+        if (this.now < b.dmgUntil) b.dmgUntil = until;
+        if (this.now < b.speedUntil) b.speedUntil = until;
+      }
       this.bumpStars(owner, STAR_SERVED + STAR_SERVED_FAST * left);
       this.leave(owner, c, true);
       this.sfx(owner, 'money', c.x, 1.2, 0.55);
@@ -625,6 +667,7 @@ export class SavorKit implements KitModule {
     k.paste = false;
     k.hits.clear();
     k.traveled = 0;
+    k.bounced = false;
     this.avatar(owner)?.play('punch', ang);
     this.sfx(owner, 'whoosh', f.x, 1.4, 0.45);
   }
@@ -671,14 +714,14 @@ export class SavorKit implements KitModule {
     for (let i = 0; i < s.knives.length; i++) {
       const k = s.knives[i];
       if (k.state !== 'stuck' || !k.paste || !inCone(k.x, k.y)) continue;
-      if (s.stack.length + s.homing.length >= STACK_MAX) break;
+      if (s.stack.length + s.homing.length >= this.stackMax(owner)) break;
       k.paste = false;
       this.transmute(owner, k.x, k.y);
       this.relay(owner, `svr-kn:${i}:${this.mx(k.x)}:${Math.round(k.y)}:0:${Math.round((Math.PI - k.ang) * 100) / 100}`);
     }
     for (const bl of s.blobs.slice()) {
       if (!inCone(bl.x, bl.y)) continue;
-      if (s.stack.length + s.homing.length >= STACK_MAX) break;
+      if (s.stack.length + s.homing.length >= this.stackMax(owner)) break;
       s.blobs = s.blobs.filter((x) => x !== bl);
       this.transmute(owner, bl.x, bl.y);
       this.relay(owner, `svr-px:${bl.id}`);
@@ -851,7 +894,7 @@ export class SavorKit implements KitModule {
       this.tickLine(owner, dt, up);
       this.tickKnives(owner, dt, up);
       this.tickMeals(owner, dt);
-      this.tickOven(owner);
+      this.tickOven(owner, dt);
       this.tickHoming(owner, dt);
       this.tickRunners(owner, dt);
       const s = this.side(owner);
@@ -903,6 +946,9 @@ export class SavorKit implements KitModule {
     const s = this.side(owner);
     const f = this.fighter(owner);
     const b = this.api.bounds;
+    const cap = this.knifeCap(owner);
+    while (s.knives.length < cap) s.knives.push(makeKnife());
+    while (s.knives.length > cap && s.knives[s.knives.length - 1].state === 'held') s.knives.pop();
     for (let i = 0; i < s.knives.length; i++) {
       const k = s.knives[i];
       if (k.state === 'fly') {
@@ -914,13 +960,23 @@ export class SavorKit implements KitModule {
           for (const t of this.targetsOf(owner)) {
             if (k.hits.has(t) || Math.hypot(t.x - k.x, t.y - k.y) > this.bodyR(t) + KNIFE_R) continue;
             k.hits.add(t);
-            this.hit(owner, t, KNIFE_DMG);
+            this.hit(owner, t, this.knifeDmg(owner, k));
             k.paste = true;
             this.sfx(owner, 'slash', t.x, 1.2, 0.55);
           }
         }
         const out = k.x < b.left + 6 || k.x > b.right - 6 || k.y < b.top + 6 || k.y > b.bottom - 6;
-        if (out) {
+        if (out && !k.bounced && this.focus(owner, 'butcher')) {
+          if (k.x < b.left + 6 || k.x > b.right - 6) k.vx = -k.vx;
+          if (k.y < b.top + 6 || k.y > b.bottom - 6) k.vy = -k.vy;
+          const p = this.clampToArena(k.x, k.y, 7);
+          k.x = p.x; k.y = p.y;
+          k.ang = Math.atan2(k.vy, k.vx);
+          k.bounced = true;
+          k.hits.clear();
+          this.fx(owner).clang(k.x, k.y, k.ang);
+          this.sfx(owner, 'clang', k.x, 1.6, 0.45);
+        } else if (out) {
           const p = this.clampToArena(k.x, k.y, 6);
           k.x = p.x; k.y = p.y;
           k.state = 'stuck';
@@ -1035,7 +1091,7 @@ export class SavorKit implements KitModule {
     }
   }
 
-  private tickOven(owner: Owner): void {
+  private tickOven(owner: Owner, dt: number): void {
     const s = this.side(owner);
     const ov = s.oven;
     if (!ov) return;
@@ -1055,10 +1111,20 @@ export class SavorKit implements KitModule {
     // Cooked food flies back while the plate has room.
     for (const c of ov.cooking.slice()) {
       if (now < c.done) continue;
-      if (s.stack.length + s.homing.length >= STACK_MAX) break;
+      if (s.stack.length + s.homing.length >= this.stackMax(owner)) break;
       ov.cooking.splice(ov.cooking.indexOf(c), 1);
       s.homing.push({ food: { kind: c.food.kind, cooked: true }, x: ov.x, y: ov.y - 20 });
       this.sfx(owner, 'star', ov.x, 1.2, 0.4);
+    }
+    // Slow Roast focus: the draught drags people toward the door. Each sim moves the bodies it owns.
+    if (!ov.victim && this.focus(owner, 'slow-roast')) {
+      for (const t of this.targetsOf(owner)) {
+        const d = Math.hypot(ov.x - t.x, ov.y - t.y);
+        if (d < 4 || d > ROAST_PULL_R + this.bodyR(t) || t.unstoppable || (ov.immune.get(t) ?? 0) > now) continue;
+        const step = Math.min(d, ROAST_PULL_SPEED * dt);
+        // Not `place`: syncing the body mid-frame would make Arcade count the move twice.
+        if (this.owns(t)) t.setPosition(t.x + ((ov.x - t.x) / d) * step, t.y + ((ov.y - t.y) / d) * step);
+      }
     }
     // Swallow an enemy who walks in.
     if (!ov.victim && this.simulates(owner)) {
@@ -1066,16 +1132,16 @@ export class SavorKit implements KitModule {
         if ((ov.immune.get(t) ?? 0) > now) continue;
         if (Math.hypot(t.x - ov.x, t.y - ov.y) > OVEN_GRAB_R + this.bodyR(t) * 0.5) continue;
         ov.victim = t;
-        ov.victimUntil = now + OVEN_HOLD_MS;
+        ov.victimUntil = now + this.ovenHold(owner);
         ov.nextBurn = now + OVEN_BURN_TICK;
         this.sfx(owner, 'trap-snap', ov.x, 0.9, 0.6);
-        if (t.netGhost && t === this.api.npc) this.relay(owner, `svr-cap:${OVEN_HOLD_MS}`);
+        if (t.netGhost && t === this.api.npc) this.relay(owner, `svr-cap:${this.ovenHold(owner)}`);
         break;
       }
     }
     const v = ov.victim;
     // The door drops open to swallow, and again to spit.
-    const gaping = !!v && (now < ov.victimUntil - OVEN_HOLD_MS + 250 || now > ov.victimUntil - 250);
+    const gaping = !!v && (now < ov.victimUntil - this.ovenHold(owner) + 250 || now > ov.victimUntil - 250);
     ov.open = Phaser.Math.Clamp(ov.open + (gaping ? 0.2 : -0.08), 0, 1);
     if (v) {
       if (!this.alive(v)) { v.setAlpha(1); ov.victim = null; return; }
@@ -1106,7 +1172,7 @@ export class SavorKit implements KitModule {
       const d = Math.hypot(tx - h.x, ty - h.y);
       const step = HOMING_SPEED * dt;
       if (d <= step + 4) {
-        if (s.stack.length < STACK_MAX) {
+        if (s.stack.length < this.stackMax(owner)) {
           if (this.simulates(owner)) s.stack.push(h.food);
           this.sfx(owner, 'bubble', f.x, 1.3, 0.35);
           continue;
@@ -1227,6 +1293,7 @@ export class SavorKit implements KitModule {
     for (const owner of BOTH) {
       const s = this.side(owner);
       const col = this.col(owner);
+      const food = this.focused(owner) ? (c: number): number => c : col;
 
       for (const bl of s.blobs) {
         const fade = Math.min(1, (bl.until - now) / 1500);
@@ -1237,13 +1304,26 @@ export class SavorKit implements KitModule {
         const ov = s.oven;
         const fadeIn = Math.min(1, (now - ov.born) / 160);
         const heat = ov.cooking.some((c) => now < c.done) || ov.victim ? 1 : 0.4;
+        if (this.focus(owner, 'slow-roast') && !ov.victim) {
+          // The draught: arcs closing on the door.
+          for (let i = 0; i < 3; i++) {
+            const u = 1 - ((t * 0.7 + i / 3) % 1);
+            gg.lineStyle(2, col(SAVOR.fire), 0.45 * (1 - u) + 0.12);
+            for (let j = 0; j < 6; j++) {
+              const a = (j / 6) * Math.PI * 2 + i * 0.5 + u * 1.2;
+              gg.beginPath();
+              gg.arc(ov.x, ov.y, 20 + u * (ROAST_PULL_R - 20), a, a + 0.55);
+              gg.strokePath();
+            }
+          }
+        }
         drawOven(fg, ov.x, ov.y - (1 - fadeIn) * 40, t, ov.open, heat, Math.min(1, (ov.until - now) / 400), col);
         // What is cooking shows above the oven with a little progress ring.
         ov.cooking.forEach((c, i) => {
           const x = ov.x - 18 + i * 12;
           const y = ov.y - 30;
           const k = Math.min(1, 1 - (c.done - now) / COOK_MS);
-          drawFood(ag, x, y, { kind: c.food.kind, cooked: k >= 1 }, 0.55, 0.95, col);
+          drawFood(ag, x, y, { kind: c.food.kind, cooked: k >= 1 }, 0.55, 0.95, food);
           if (k < 1) {
             ag.lineStyle(1.6, col(SAVOR.fire), 0.9);
             ag.beginPath();
@@ -1281,10 +1361,10 @@ export class SavorKit implements KitModule {
         ag.fillEllipse(m.x, m.y + 4, 26, 7);
         ag.fillStyle(col(SAVOR.plate), 1);
         ag.fillEllipse(m.x, m.y + 3, 24, 5.6);
-        m.items.forEach((it, i) => drawFood(ag, m.x + Math.sin(m.spin + i) * 1.5, m.y - 2 - i * 7, it, 0.62, 1, col));
+        m.items.forEach((it, i) => drawFood(ag, m.x + Math.sin(m.spin + i) * 1.5, m.y - 2 - i * 7, it, 0.62, 1, food));
       }
 
-      for (const h of s.homing) drawFood(ag, h.x, h.y, h.food, 0.62, 1, col);
+      for (const h of s.homing) drawFood(ag, h.x, h.y, h.food, 0.62, 1, food);
 
       // The line.
       const front = this.front(owner);
@@ -1297,7 +1377,7 @@ export class SavorKit implements KitModule {
         }, col);
         if (isFront && !c.leaving) {
           const by = owner === 'player' ? c.y + 22 : c.y - 52;
-          drawOrderBubble(ag, c.x, by, c.order, c.order.map((o) => o.cooked), left, 1, col);
+          drawOrderBubble(ag, c.x, by, c.order, c.order.map((o) => o.cooked), left, 1, food);
         }
       }
       if (this.isSavor(owner) || s.queue.length) {
@@ -1356,6 +1436,7 @@ export class SavorKit implements KitModule {
       av.setMastered(false);
       av.setIntensity(this.buffOf(owner, 'dmg') > 0 ? 1.15 : 1);
       if (av instanceof SavorAvatar) {
+        av.foodTint = this.focused(owner) ? (c) => c : null;
         av.setStack(s.stack);
         av.setKnives(this.knivesHeld(owner));
       }
@@ -1555,7 +1636,7 @@ export class SavorKit implements KitModule {
 
     if (!b.skipSpecials) {
       // Lunch Rush: on a good rating, or to cash in a full plate.
-      if (s.stars >= 3 || s.stack.length >= 4) { const c = cast(SAVOR_ID.rush); if (c) return c; }
+      if (s.stars >= 3 || s.stack.length >= Math.min(4, this.stackMax('npc'))) { const c = cast(SAVOR_ID.rush); if (c) return c; }
       // Serve a matching plate to the customer.
       const serve = this.npcServeAim();
       if (serve) { const c = cast(SAVOR_ID.serve, serve.x, serve.y); if (c) return c; }
@@ -1566,12 +1647,12 @@ export class SavorKit implements KitModule {
         if (c) return c;
       }
       // A target on top of us: drop the oven in its path.
-      if (b.dist < 110 && !s.oven) { const c = cast(SAVOR_ID.cook, t.x, t.y); if (c) return c; }
+      if (b.dist < (this.focus('npc', 'slow-roast') ? 190 : 110) && !s.oven) { const c = cast(SAVOR_ID.cook, t.x, t.y); if (c) return c; }
       // Season a wound.
       if (b.dist < SEASON_RANGE - 10 && this.woundOf(t) >= 30) { const c = cast(SAVOR_ID.season, t.x, t.y); if (c) return c; }
       // Paste to season into food, if the plate has room.
       const paste = this.npcPasteSpot();
-      if (paste && s.stack.length + s.homing.length < STACK_MAX) {
+      if (paste && s.stack.length + s.homing.length < this.stackMax('npc')) {
         if (Math.hypot(paste.x - me.x, paste.y - me.y) < SEASON_RANGE - 30) {
           const c = cast(SAVOR_ID.season, paste.x, paste.y);
           if (c) return c;
@@ -1580,7 +1661,7 @@ export class SavorKit implements KitModule {
         }
       }
       // A plate that will never match: throw it at the target for the debuffs.
-      if (s.stack.length >= STACK_MAX && !this.npcServeAim() && b.dist < 360) {
+      if (s.stack.length >= this.stackMax('npc') && !this.npcServeAim() && b.dist < 360) {
         const c = cast(SAVOR_ID.serve, b.aimX, b.aimY);
         if (c) return c;
       }

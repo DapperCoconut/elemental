@@ -82,9 +82,29 @@ const SHRINK_RATE = 0.09;
 const SHRINK_MAX = 0.4;
 const SHRINK_RECOVER = 0.15;
 
+// ── Focuses ───────────────────────────────────────────────────────────────────
+/** Rebound: Blitz comes off a wall and goes again. */
+const REBOUND_BOUNCES = 2;
+const REBOUND_DMG_MAX = 40;
+const REBOUND_DMG_MIN = 10;
+/** Tesseract: a wider, quicker cluster, and squares that burst when they go. */
+const TESSERACT_REACH = 330;
+const TESSERACT_REST_MS = 2500;
+const TESSERACT_BLOCKS = 6;
+const TESSERACT_FLING = 95;
+const TESSERACT_BURST_R = 85;
+const TESSERACT_BURST_DMG = 9;
+const TESSERACT_SLICE_MULT = 0.75;
+/** Vise: the seam closes in, and grinds whoever it is pressed against. */
+const VISE_MS = 7000;
+const VISE_CREEP = 20;       // px/s
+const VISE_GRIND_MS = 500;
+const VISE_GRIND_DMG = 6;
+const VISE_BLITZ_MAX = 45;
+
 interface Pt { x: number; y: number }
 interface Slice { x: number; y: number; ang: number; born: number; struck: number }
-interface Cut extends CutGeom { born: number; until: number; seed: number }
+interface Cut extends CutGeom { born: number; until: number; seed: number; nextGrind: number }
 interface Cluster { x: number; y: number; born: number; until: number; restUntil: number; seed: number; dwell: Map<Fighter, number> }
 interface Block {
   x: number; y: number; rot: number; born: number; until: number; red: boolean;
@@ -94,7 +114,7 @@ interface Block {
    */
   phasing: Set<Fighter>;
 }
-interface Blitz { ang: number; born: number; trail: Pt[]; lastX: number; lastY: number; struck: boolean }
+interface Blitz { ang: number; born: number; trail: Pt[]; lastX: number; lastY: number; struck: boolean; bounces: number }
 interface Eruption { x: number; y: number; r: number; power: number; born: number; seed: number }
 interface Flash { x: number; y: number; born: number }
 
@@ -219,6 +239,20 @@ export class SpaceKit implements KitModule {
 
   private isSpace(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === SPACE_ELEMENT_ID : this.api.npcElementId === SPACE_ELEMENT_ID;
+  }
+
+  private focus(owner: Owner, name: 'rebound' | 'tesseract' | 'vise'): boolean {
+    return this.api.hasFocus(owner, `space-${name}`);
+  }
+  private clusterReach(owner: Owner): number { return this.focus(owner, 'tesseract') ? TESSERACT_REACH : CLUSTER_REACH; }
+  private clusterRest(owner: Owner): number { return this.focus(owner, 'tesseract') ? TESSERACT_REST_MS : CLUSTER_REST_MS; }
+  private cutMs(owner: Owner): number { return this.focus(owner, 'vise') ? VISE_MS : CUT_MS; }
+  /** An eruption's damage off a wall met at `power` (1 at once, 0 at the dash's end). */
+  private blitzDmg(owner: Owner, power: number): number {
+    const rebound = this.focus(owner, 'rebound');
+    const min = rebound ? REBOUND_DMG_MIN : BLITZ_DMG_MIN;
+    const max = rebound ? REBOUND_DMG_MAX : this.focus(owner, 'vise') ? VISE_BLITZ_MAX : BLITZ_DMG_MAX;
+    return min + (max - min) * power;
   }
 
   /** Whether this sim decides what this side's kit does (an online opponent or co-op ally is only drawn here). */
@@ -455,7 +489,7 @@ export class SpaceKit implements KitModule {
 
   private landCut(owner: Owner, geom: CutGeom): void {
     const s = this.side(owner);
-    s.cut = { ...geom, born: this.now, until: this.now + CUT_MS, seed: Math.random() * 100 };
+    s.cut = { ...geom, born: this.now, until: this.now + this.cutMs(owner), seed: Math.random() * 100, nextGrind: this.now + VISE_GRIND_MS };
     const seg = cutPolygon(this.api.bounds, geom);
     const mid = seg.length ? seg[0] : { x: this.fighter(owner).x, y: 0 };
     this.sfx(owner, 'space-slash', mid.x, 0.8, 0.8);
@@ -477,9 +511,11 @@ export class SpaceKit implements KitModule {
       this.place(f, c.x, c.y);
       // Deterministic scatter (both machines lay the same blocks from the same cluster).
       const base = (Math.round(c.x) * 0.013 + Math.round(c.y) * 0.029) % (Math.PI * 2);
-      for (let i = 0; i < BLOCK_COUNT; i++) {
-        const ang = base + (i / BLOCK_COUNT) * Math.PI * 2 + ((i * 37) % 7) * 0.08;
-        const d = BLOCK_FLING + ((i * 53) % 5) * 6;
+      const wide = this.focus(owner, 'tesseract');
+      const count = wide ? TESSERACT_BLOCKS : BLOCK_COUNT;
+      for (let i = 0; i < count; i++) {
+        const ang = base + (i / count) * Math.PI * 2 + ((i * 37) % 7) * 0.08;
+        const d = (wide ? TESSERACT_FLING : BLOCK_FLING) + ((i * 53) % 5) * 6;
         const p = this.clampToArena(c.x + Math.cos(ang) * d, c.y + Math.sin(ang) * d, BLOCK_SIZE / 2 + 4);
         const k: Block = { x: p.x, y: p.y, rot: ang, born: now, until: now + BLOCK_MS, red: i % 2 === 0, phasing: new Set() };
         // Appearing on someone never traps them: they may walk out of it.
@@ -504,7 +540,7 @@ export class SpaceKit implements KitModule {
     const f = this.fighter(owner);
     const s = this.side(owner);
     const ang = Math.atan2(ty - f.y, tx - f.x);
-    s.blitz = { ang, born: this.now, trail: [{ x: f.x, y: f.y }], lastX: f.x, lastY: f.y, struck: false };
+    s.blitz = { ang, born: this.now, trail: [{ x: f.x, y: f.y }], lastX: f.x, lastY: f.y, struck: false, bounces: this.focus(owner, 'rebound') ? REBOUND_BOUNCES : 0 };
     this.avatar(owner)?.play('dash', ang);
     this.sfx(owner, 'zap', f.x, 0.8, 0.7);
   }
@@ -516,7 +552,7 @@ export class SpaceKit implements KitModule {
     this.sfx(owner, power > 0.5 ? 'thunder' : 'explosion-medium', x, 1, 0.5 + 0.4 * power);
     this.api.scene.cameras.main.shake(140 + 160 * power, 0.004 + 0.008 * power);
     if (!this.simulates(owner)) return;
-    const dmg = BLITZ_DMG_MIN + (BLITZ_DMG_MAX - BLITZ_DMG_MIN) * power;
+    const dmg = this.blitzDmg(owner, power);
     for (const t of this.targetsOf(owner)) {
       if (Math.hypot(t.x - x, t.y - y) <= splashOf(this.fighter(owner), BLITZ_R) + this.bodyR(t)) this.hit(owner, t, dmg);
     }
@@ -531,6 +567,33 @@ export class SpaceKit implements KitModule {
     s.blitz = null;
     const f = this.fighter(owner);
     if (owner === 'npc' && this.simulates('npc')) (f.body as Body | null)?.setVelocity(0, 0);
+  }
+
+  /** Rebound: off the wall it met and away again, as if the dash had just begun. */
+  private bounceBlitz(owner: Owner, b: Blitz): void {
+    const f = this.fighter(owner);
+    b.bounces--;
+    b.born = this.now;
+    b.struck = false;
+    if (!this.simulates(owner)) return; // the replica's body is moved by its own machine
+    // The way out: away from every side something solid is on.
+    const reach = this.bodyR(f) + 10;
+    let nx = 0;
+    let ny = 0;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      if (!this.wallAt(f.x + Math.cos(a) * reach, f.y + Math.sin(a) * reach, 2)) continue;
+      nx -= Math.cos(a);
+      ny -= Math.sin(a);
+    }
+    const l = Math.hypot(nx, ny);
+    let dx = Math.cos(b.ang);
+    let dy = Math.sin(b.ang);
+    const into = l > 0.01 ? (dx * nx + dy * ny) / l : -1;
+    if (l > 0.01 && into < 0) { dx -= 2 * into * (nx / l); dy -= 2 * into * (ny / l); }
+    else if (l <= 0.01) { dx = -dx; dy = -dy; }
+    b.ang = Math.atan2(dy, dx);
+    this.avatar(owner)?.play('dash', b.ang);
   }
 
   doCrumple(owner: Owner): void {
@@ -620,6 +683,7 @@ export class SpaceKit implements KitModule {
       this.setHidden(owner, live && this.now < this.side(owner).crumpleUntil);
       this.tickEffects(owner);
     }
+    for (const owner of BOTH) this.tickVise(owner, dt);
     this.enforceWalls();
     this.tickVictims(dt);
     this.draw();
@@ -641,7 +705,7 @@ export class SpaceKit implements KitModule {
         const by = sl.y + sn * (mid + SLICE_LEN / 2);
         if (i > 0) this.sfx(owner, 'stab', ax, 1.25 + i * 0.12, 0.25);
         for (const t of this.targetsOf(owner)) {
-          if (this.segDist(t.x, t.y, ax, ay, bx, by) <= this.bodyR(t) + SLICE_PAD) this.hit(owner, t, SLICE_DMG[i]);
+          if (this.segDist(t.x, t.y, ax, ay, bx, by) <= this.bodyR(t) + SLICE_PAD) this.hit(owner, t, SLICE_DMG[i] * (this.focus(owner, 'tesseract') ? TESSERACT_SLICE_MULT : 1));
         }
       }
     }
@@ -658,7 +722,7 @@ export class SpaceKit implements KitModule {
     for (const t of this.targetsOf(owner)) {
       const d = Math.hypot(t.x - c.x, t.y - c.y);
       const dwell = c.dwell.get(t) ?? 0;
-      if (d > CLUSTER_REACH) {
+      if (d > this.clusterReach(owner)) {
         c.dwell.set(t, Math.max(0, dwell - dt * 2));
         continue;
       }
@@ -668,7 +732,7 @@ export class SpaceKit implements KitModule {
       if (d <= this.bodyR(t) + CLUSTER_TOUCH) {
         // Pulled all the way in: stunned, and the cluster rests.
         this.stun(t, CLUSTER_STUN_MS, owner);
-        c.restUntil = now + CLUSTER_REST_MS;
+        c.restUntil = now + this.clusterRest(owner);
         c.dwell.clear();
         this.sfx(owner, 'status-stun', c.x, 1.2, 0.6);
         if (owner === 'npc' && this.api.isOnline && !this.api.isInvasion) this.api.broadcast('spc-rest');
@@ -683,7 +747,19 @@ export class SpaceKit implements KitModule {
   private tickBlocks(owner: Owner): void {
     const s = this.side(owner);
     const now = this.now;
+    const gone = s.blocks.filter((k) => now >= k.until);
+    if (!gone.length) return;
     s.blocks = s.blocks.filter((k) => now < k.until);
+    if (!this.isSpace(owner) || !this.focus(owner, 'tesseract')) return;
+    // Tesseract: a square whose time is up bursts.
+    const r = splashOf(this.fighter(owner), TESSERACT_BURST_R);
+    for (const k of gone) {
+      s.flashes.push({ x: k.x, y: k.y, born: now });
+      for (const t of this.targetsOf(owner)) {
+        if (Math.hypot(t.x - k.x, t.y - k.y) <= r + this.bodyR(t)) this.hit(owner, t, TESSERACT_BURST_DMG, { aoe: true });
+      }
+    }
+    this.sfx(owner, 'explosion-small', gone[0].x, 1.4, 0.5);
   }
 
   private tickBlitz(owner: Owner): void {
@@ -735,7 +811,8 @@ export class SpaceKit implements KitModule {
     if (elapsed > 30 && (b.struck || stalled)) {
       const power = 1 - Phaser.Math.Clamp(elapsed / BLITZ_MS, 0, 1);
       this.erupt(owner, f.x + Math.cos(b.ang) * r, f.y + Math.sin(b.ang) * r, power);
-      this.endBlitz(owner);
+      if (b.bounces > 0) this.bounceBlitz(owner, b);
+      else this.endBlitz(owner);
       return;
     }
     if (elapsed >= BLITZ_MS) this.endBlitz(owner);
@@ -781,6 +858,20 @@ export class SpaceKit implements KitModule {
     s.flashes = s.flashes.filter((e) => now - e.born < SWAP_FLASH_MS);
     if (s.fadeTrail.length && now - s.fadeTrailAt > 400) s.fadeTrail = [];
     if (s.cut && now >= s.cut.until) s.cut = null;
+  }
+
+  /** Vise: the seam slides toward its caster's side, and grinds whoever it is pressed against. */
+  private tickVise(owner: Owner, dt: number): void {
+    const cut = this.side(owner).cut;
+    if (!cut || this.now >= cut.until || !this.focus(owner, 'vise')) return;
+    const rect = this.api.bounds;
+    const next = { nx: cut.nx, ny: cut.ny, c: cut.c - VISE_CREEP * dt };
+    if (this.polyArea(cutPolygon(rect, next)) <= rect.width * rect.height * CUT_MAX_FRAC) cut.c = next.c;
+    if (this.now < cut.nextGrind) return;
+    cut.nextGrind = this.now + VISE_GRIND_MS;
+    for (const t of this.targetsOf(owner)) {
+      if (rect.contains(t.x, t.y) && cut.nx * t.x + cut.ny * t.y - cut.c > -(this.bodyR(t) + 6)) this.hit(owner, t, VISE_GRIND_DMG);
+    }
   }
 
   /** Nobody stands in a severed slice of the arena, nor inside a block. */
@@ -886,11 +977,11 @@ export class SpaceKit implements KitModule {
         const c = s.cluster;
         const pulling = now >= c.restUntil;
         const fade = Math.min(1, (c.until - now) / 500);
-        drawCluster(gg, col, c.x, c.y, t, pulling, CLUSTER_REACH, (now - c.born) / 260, c.seed, fade);
+        drawCluster(gg, col, c.x, c.y, t, pulling, this.clusterReach(owner), (now - c.born) / 260, c.seed, fade);
         if (pulling) {
           for (const tg of this.targetsOf(owner)) {
             const w = c.dwell.get(tg) ?? 0;
-            if (w > 0 && Math.hypot(tg.x - c.x, tg.y - c.y) <= CLUSTER_REACH) {
+            if (w > 0 && Math.hypot(tg.x - c.x, tg.y - c.y) <= this.clusterReach(owner)) {
               drawTether(ag, col, tg.x, tg.y, c.x, c.y, Math.min(1, (PULL_START + PULL_GROW * w) / PULL_MAX), t);
             }
           }
@@ -997,7 +1088,7 @@ export class SpaceKit implements KitModule {
     const s = this.sides.player;
     if (abilityId === SPACE_ID.swap && s.cluster) return 1;
     if (abilityId === SPACE_ID.crumple && time < s.crumpleUntil) return (s.crumpleUntil - time) / CRUMPLE_MS;
-    if (abilityId === SPACE_ID.constrict && s.cut && time < s.cut.until) return (s.cut.until - time) / CUT_MS;
+    if (abilityId === SPACE_ID.constrict && s.cut && time < s.cut.until) return (s.cut.until - time) / this.cutMs('player');
     return null;
   }
 
@@ -1036,12 +1127,13 @@ export class SpaceKit implements KitModule {
       }
       case 'spc-boom':
         this.erupt('npc', this.mirrorX(n(1)), n(2), Phaser.Math.Clamp(n(3), 0, 1));
-        this.endBlitz('npc');
+        if (this.sides.npc.blitz && this.sides.npc.blitz.bounces > 0) this.bounceBlitz('npc', this.sides.npc.blitz);
+        else this.endBlitz('npc');
         break;
       case 'spc-rest': {
         // Our cluster pulled them in on their machine.
         const c = this.sides.player.cluster;
-        if (c) { c.restUntil = this.now + CLUSTER_REST_MS; c.dwell.clear(); }
+        if (c) { c.restUntil = this.now + this.clusterRest('player'); c.dwell.clear(); }
         break;
       }
       default:
@@ -1107,7 +1199,7 @@ export class SpaceKit implements KitModule {
   npcSpaceClusterAt(target: Fighter): Pt | null {
     const n = this.api.npc;
     const d = Math.hypot(target.x - n.x, target.y - n.y);
-    if (this.sides.npc.cluster || d > CLUSTER_REACH + 160) return null;
+    if (this.sides.npc.cluster || d > this.clusterReach('npc') + 160) return null;
     const k = Math.min(d * 0.35, 120);
     const ang = Math.atan2(target.y - n.y, target.x - n.x);
     return { x: n.x + Math.cos(ang) * k, y: n.y + Math.sin(ang) * k };

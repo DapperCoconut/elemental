@@ -3,7 +3,7 @@ import type { QuestDef } from '../../../../IslesTypes';
 /**
  * Meridian Quay's five quests. The first is the isle's welcome in disguise — you are emptied out on
  * the Customs table like everyone else, and shown what a lid costs. The second sends you out on the
- * Stair to fish bread for the Dusk-house queue. The rest are small stories about a town that is not
+ * Stair to fish up a Heal Potion for an old man in the Dusk-house queue. The rest are small stories about a town that is not
  * allowed the dark: a boy and a dead lamp, a seamstress and her bleached brother, and finally the
  * mirror-buoys that watch the quay for the hill.
  *
@@ -78,36 +78,32 @@ export const MERIDIAN_QUESTS: QuestDef[] = [
     id: 'meridian-queue-bread', area: 'meridian', name: 'Bread for the Queue', giver: 'meridian-baker',
     offer: [
       'People faint in the Dusk-house queue. Old Ezekiel Hobb has gone down twice this week. He is seventy-nine.',
-      'I want to bake him a queue-loaf — herring in it, and mackerel, so it keeps him on his feet till his hour.',
-      'Only I cannot leave the oven, and the Stair is full of herring this noon. Two herring and a mackerel?',
+      'I send him a loaf every noon. Bread is not enough. He needs a Heal Potion to wash it down with.',
+      'Halloran brews them out of perch, three to a bottle. Only I cannot leave the oven. Would you catch them?',
     ],
     accept: [
       'Fish off the Meridian Stair, or either mole. Press E at the water and wait for the tug. Eyes half shut.',
-      'The mackerel will flash the sun at you on the way up. Do not blink. That is how they get away.',
+      'Then Wren Halloran, at the kiosk east by the lighthouse. And take this loaf along with you. Under your coat.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: 'fish-glint-herring', count: 2 },
-        hint: 'Catch 2 Glint Herring off the Meridian Stair or the moles',
+        objective: { kind: 'fish', fish: 'fish-perch', count: 3 },
+        hint: 'Catch 3 Perch off the Meridian Stair or the moles',
       },
       {
-        objective: { kind: 'fish', fish: 'fish-mirror-mackerel', count: 1 },
-        hint: 'Catch a Mirror Mackerel (they flash on the way up — don\'t blink)',
-      },
-      {
-        objective: { kind: 'cook', recipe: 'recipe-meridian-queue-loaf' },
-        hint: 'Have the Golden Crust bake a Queue-Loaf (2 Glint Herring, 1 Mirror Mackerel)',
+        objective: { kind: 'brew', potion: 'heal' },
+        hint: 'Have Wren Halloran brew a Heal Potion (3 Perch) at the kiosk by the lighthouse',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'meridian-hobb', item: 'meal-meridian-queue-loaf', count: 1,
+          kind: 'deliver', npc: 'meridian-hobb', item: 'potion-heal', count: 1,
           lines: [
-            'For me? From Dorrit? A queue-loaf. Still warm — well. Everything is still warm. But warm from the oven.',
-            'I have not eaten in the queue for twenty years. You lose your place if you sit. I will eat it standing.',
+            'For me? From Dorrit? A Heal Potion, and a loaf. Still warm — well. Everything is. But warm from the oven.',
+            '(he drinks it off) Oh, that is better. My knees have stopped arguing. Now the loaf. I will eat it standing.',
             '...Oh. Oh, no. The watch has stopped ticking. That means the clerk is looking at me. He is coming out.',
           ],
         },
-        hint: 'Bring the Queue-Loaf to Ezekiel Hobb in the Dusk-house queue',
+        hint: 'Bring the Heal Potion to Ezekiel Hobb in the Dusk-house queue',
       },
       {
         objective: {
@@ -129,8 +125,8 @@ export const MERIDIAN_QUESTS: QuestDef[] = [
       },
     ],
     complete: [
-      'He ate it in the queue and kept his whole hour! He came and told me himself, with crumbs in his beard.',
-      'A baker\'s thanks and a fisher\'s pay. I will bake twelve for the line every day now. Let them dock me.',
+      'He stood the whole queue and kept his whole hour! He came and told me himself, with crumbs in his beard.',
+      'A baker\'s thanks and a fisher\'s pay. I will send twelve loaves to the line every day now. Let them dock me.',
     ],
     reward: { orbs: 12, coins: 80 },
   },
@@ -188,9 +184,9 @@ export const MERIDIAN_QUESTS: QuestDef[] = [
     complete: [
       'We put it back! The bottom ring, and a gap where the rest goes. It is still the best thing on the isle.',
       'Mrs Merrow stood in the lamp room and touched it. I could see the glass through her hand. She did not mind.',
-      'Here — her last wage, never collected, from the keeper\'s drawer. She says it is for whoever helps.',
+      'Here — her last wage, from the keeper\'s drawer, and the crate under it. She says it is for whoever helps.',
     ],
-    reward: { orbs: 13, coins: 90 },
+    reward: { orbs: 13, coins: 90, crate: 'treasure-common' },
   },
 
   // ── 4. Lined with Night ───────────────────────────────────────────
@@ -292,7 +288,7 @@ export const MERIDIAN_QUESTS: QuestDef[] = [
             'And there — on the Stair. Gold coat, brass glass at his eye. The Signal-Master. He has come down himself.',
           ],
         },
-        hint: 'Go back to Wren Halloran at the tackle kiosk',
+        hint: 'Go back to Wren Halloran at the kiosk by the lighthouse',
       },
       {
         objective: {
@@ -316,8 +312,8 @@ export const MERIDIAN_QUESTS: QuestDef[] = [
     complete: [
       'He went up the Noon Steps with his eyeglass in his pocket, and the buoys are still face-down.',
       'My father would have laughed. He laughed at the buoy the day it flashed him. I never understood. I do now.',
-      'Take this. It is the first buoy mirror, off the end of the Stair. Face-down, it will keep watching for you.',
+      'Take this. Divine Respite, my own brewing. If a fight kills you, drink it, and get up again. He never could.',
     ],
-    reward: { orbs: 15, coins: 150, item: 'charm-meridian-face-down-mirror' },
+    reward: { orbs: 15, coins: 150, potions: ['respite:b'] },
   },
 ];

@@ -69,7 +69,7 @@ export const QUARRYMOUTH_NPCS: NpcDef[] = [
         lines: [
           'Up off the Barge Pier — mind the bollards — and welcome to Quarrymouth. The whole town is a hole.',
           'You landed on a Tithe Day. Every house brings a block down to the Scales. Do not stand in the queue.',
-          'Hulls and mending: me. Tackle: Silas, east by the crane pier. Bread: Nan, up the Grand Stair.',
+          'Hulls and mending: me. Rods and brewing: Silas, east by the crane pier. Potions: Mags, up the Grand Stair.',
         ],
       },
     ],
@@ -109,62 +109,63 @@ export const QUARRYMOUTH_NPCS: NpcDef[] = [
       {
         lines: [
           'The Chock & Chisel. My walls are made of tithe-rejects — every block the Scales would not take.',
-          'Charms with a bit of the Hold in them: plumb-bobs, feathers and wedges, a keystone that keeps an arch.',
-          'Equip three — TAB, then pick. Food at the counter too. I sell it by the loaf. Not by the pound. Never.',
+          'Potions on the shelf: Damage, Heal, Speed, Clock. Crates on the floor, nailed shut. Plain rods by the door.',
+          'Drink a potion and it lasts you a fight or two. I sell by the bottle. Not by the pound. Never.',
         ],
       },
     ],
     barks: [
       { when: REGENT, lines: ['Cobble Row! It was Cobble Row!', 'Lenses from the Geode, fair price!'] },
-      { lines: ['Rope, lamp-oil, chisels!', 'Hardtack! Dust-cutter!', 'Every wall a reject. Every reject a wall.'] },
+      { lines: ['Rope, lamp-oil, chisels!', 'Potions! Crates! Plain rods!', 'Every wall a reject. Every reject a wall.'] },
     ],
   },
 
-  // ── Tackle shop ───────────────────────────────────────────────────
+  // ── The angler ────────────────────────────────────────────────────
   {
-    id: 'quarrymouth-tackle', name: 'Silas Sounder', title: 'Lode & Line', at: AT.tackle,
-    role: { kind: 'tackle', id: 'quarrymouth-tackle' },
+    id: 'quarrymouth-tackle', name: 'Silas Sounder', title: 'Angler, Lode & Line', at: AT.tackle,
+    role: { kind: 'angler', id: 'quarrymouth-angler' },
     look: { body: 0xa07a5c, accent: 0x2e4a4a, hat: 'beanie', traits: ['rod', 'beard', 'satchel'], size: 1.05 },
     talks: [
       {
         when: REGENT,
         lines: [
           'They are dredging the harbour under the Scales. Forty years of the Regent\'s weights down there. And keys.',
-          'I landed a basalt marlin off the crane pier at dawn. Black as a cell door. I let it go. Felt right.',
+          'I landed a swordfish off the crane pier at dawn. Black as a cell door. I let it go. Felt right.',
         ],
       },
       {
         when: { prince: 'wreck' },
         lines: [
-          'Wreck is down, and the old capital\'s collapsed well can be fished. Blind fish. Older than the Regent.',
-          'Delver rod only. Anything else snaps at the bottom of a hundred foot of dark. I sell the delver.',
+          'Wreck is down, and the old capital\'s well is quiet enough to fish. There are tomb axolotls on the ledges.',
+          'Bring me one, with six boulder carp, and I will make you a Delver Rod. Or a very strong Brawler Brew.',
         ],
       },
       {
         when: { prince: 'sirocco' },
         lines: [
-          'The Dunesea\'s open water now Sirocco\'s down. Sand water, I should say. Eels swim in it. Ask them how.',
-          'You cast a sinker into a dune and wait for it to move. Only a delver rod will take sand. I have the delver.',
+          'The Dunesea\'s open water now Sirocco\'s down. Sand water, I should say. Eels swim in it. Two eels make a Clock Potion.',
+          'You cast a sinker into a dune and wait for it to move. Bring what you get to me. I buy it or I brew it.',
         ],
       },
       {
         lines: [
-          'Lode & Line. Hooks, line, sinkers, and the delver rod — the only rod on the Hold that fishes sand and dark.',
-          'Driftwood does the harbour: bream, mackerel, crabs. The granite grouper wants iron. The marlin wants luck.',
+          'Lode & Line. I sell rods, I buy fish, and I brew fish into potions. The Hold\'s own is Brawler Brew.',
+          'That takes boulder carp. Perch make Heal, minnows Speed, eels Clock, pike Damage. All of them live here.',
+          'Six boulder carp and a tomb axolotl, and I will make you a Delver Rod. Nothing fishes the Hold better.',
+          'I do a Sea Potion too. Pour it in the fishing pool at the Hub and it turns into our water, carp and all.',
           'Cast off the crane pier or the quay edge. E at the water and wait. The fish here are as heavy as the stone.',
         ],
       },
     ],
     barks: [
-      { when: REGENT, lines: ['Keys in the harbour mud!', 'Let the marlin go. Felt right.'] },
-      { lines: ['Delver rods, sand-tested!', 'Bream are biting.', 'Heavier than they look, every one.', 'Lead sinkers, three a copper.'] },
+      { when: REGENT, lines: ['Keys in the harbour mud!', 'Let the swordfish go. Felt right.'] },
+      { lines: ['Brawler Brew! Boulder carp in every bottle!', 'Perch are biting.', 'Heavier than they look, every one.', 'Lead sinkers, three a copper.'] },
     ],
   },
 
   // ── Baker ─────────────────────────────────────────────────────────
   {
     id: 'quarrymouth-baker', name: 'Nan Quernby', title: 'The Hearthstone', at: AT.baker,
-    role: { kind: 'bakery', id: 'quarrymouth-bakery' },
     look: { body: 0xd4a888, accent: 0x8a5a2a, hat: 'chef', traits: ['apron', 'scarf'], size: 1.1 },
     talks: [
       {
@@ -184,21 +185,21 @@ export const QUARRYMOUTH_NPCS: NpcDef[] = [
       {
         when: { questDone: 'quarrymouth-slit-loaf' },
         lines: [
-          'The slit-pies went up honest this week. Murk has a new turnkey now. A frightened one. Better.',
+          'The slit-loaves went up honest this week. My brother is on his feet again. Murk has a new turnkey now. A frightened one. Better.',
           'I have started writing on the crusts with a skewer. Little words. Names. My brother sent one back.',
         ],
       },
       {
         lines: [
           'The Hearthstone. That slab under the oven was too heavy to tithe, so the town built a bakery on it.',
-          'Bring me what you catch — harbour fish, and the courts\' fish too — and I bake it on the stone. One fight.',
+          'I bake for the town, and the town quarries all night, so I bake all night. What you catch, take to Silas.',
           'And slit-loaves, every morning. Two fingers wide. That is how wide the gap is in a cell door.',
         ],
       },
     ],
     barks: [
       { when: REGENT, lines: ['A loaf too wide for any slit!', 'Is it Tuesday? It is not Tuesday.'] },
-      { lines: ['Flatbread off the stone!', 'Slit-loaves, two fingers wide.', 'Mind the oven mouth.', 'Mackerel on the stone today.'] },
+      { lines: ['Flatbread off the stone!', 'Slit-loaves, two fingers wide.', 'Mind the oven mouth.', 'Herring on the stone today.'] },
     ],
   },
 
@@ -496,7 +497,7 @@ export const QUARRYMOUTH_CROWD: { count: number; looks: NpcLook[]; paths: Pt[][]
     ] },
     { lines: [
       'Tithe Day. Tithe Day.', 'Is your block heavy enough?', 'The Pratts went up the road last spring.',
-      'Mind the bollards.', 'Bream off the crane pier.', 'They dry your block before they weigh it.', 'Gone up the road. Resting.',
+      'Mind the bollards.', 'Cod off the crane pier.', 'They dry your block before they weigh it.', 'Gone up the road. Resting.',
     ] },
   ],
 };

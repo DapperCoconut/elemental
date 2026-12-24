@@ -3,7 +3,6 @@ import { BLOOM_AREA } from './area';
 import { BLOOM_ENCOUNTERS, BLOOM_GIMMICKS } from './encounters';
 import { FALLEN } from './fallen';
 import { BLOOM_FLOOR } from './floor';
-import { ART_PETALIS, BLOOM_FISH, BLOOM_FISHERIES, BLOOM_ITEMS, BLOOM_SCRIPTS, BLOOM_SHOPS } from './items';
 import { BLOOM_COLOR } from './palette';
 import { PETALIS_BOSS } from './prince';
 import { BLOOM_QUESTS } from './quests';
@@ -22,7 +21,7 @@ export const BLOOM_COURT: CourtBundle = {
     isle: 'life',
     element: 'life',
     name: 'The Bloom Court',
-    prince: { id: 'petalis', name: 'Prince Petalis', title: 'the Ever-Blooming', artifact: ART_PETALIS },
+    prince: { id: 'petalis', name: 'Prince Petalis', title: 'the Ever-Blooming' },
     tier: 1,
     area: 'bloom',
     floor: BLOOM_FLOOR,
@@ -33,10 +32,5 @@ export const BLOOM_COURT: CourtBundle = {
   area: BLOOM_AREA,
   gimmicks: BLOOM_GIMMICKS,
   boss: PETALIS_BOSS,
-  items: BLOOM_ITEMS,
-  scripts: BLOOM_SCRIPTS,
-  shops: BLOOM_SHOPS,
-  fish: BLOOM_FISH,
-  fisheries: BLOOM_FISHERIES,
   fallen: FALLEN,
 };

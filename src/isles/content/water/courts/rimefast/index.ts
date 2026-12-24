@@ -3,7 +3,6 @@ import { RIMEFAST_AREA } from './area';
 import { HOARFROST_BOSS } from './boss';
 import { RIMEFAST_ENCOUNTERS } from './encounters';
 import { RIMEFAST_FLOOR } from './floor';
-import { RIMEFAST_FISH, RIMEFAST_FISHERIES, RIMEFAST_ITEMS, RIMEFAST_SCRIPTS, RIMEFAST_SHOPS } from './items';
 import { RIMEFAST_QUESTS } from './quests';
 import { THIN_ICE } from './gimmicks/thinIce';
 import { ICEBREAKER } from './gimmicks/icebreaker';
@@ -22,7 +21,7 @@ export const RIMEFAST_COURT: CourtBundle = {
     isle: 'water',
     element: 'ice',
     name: 'The Rimefast Court',
-    prince: { id: 'hoarfrost', name: 'Prince Hoarfrost', title: 'Master of the Rimefast Court', artifact: 'art-hoarfrost' },
+    prince: { id: 'hoarfrost', name: 'Prince Hoarfrost', title: 'Master of the Rimefast Court' },
     tier: 3,
     area: 'rimefast',
     floor: RIMEFAST_FLOOR,
@@ -33,10 +32,5 @@ export const RIMEFAST_COURT: CourtBundle = {
   area: RIMEFAST_AREA,
   gimmicks: [THIN_ICE, ICEBREAKER, FROSTBITE, ICICLE_GALLERY, SNOW_FORTS],
   boss: HOARFROST_BOSS,
-  items: RIMEFAST_ITEMS,
-  scripts: RIMEFAST_SCRIPTS,
-  shops: RIMEFAST_SHOPS,
-  fish: RIMEFAST_FISH,
-  fisheries: RIMEFAST_FISHERIES,
   fallen: FALLEN,
 };

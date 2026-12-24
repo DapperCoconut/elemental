@@ -120,6 +120,28 @@ const LANCE_W = 34;
 const LANCE_DMG = 18;
 const CELL = 16;
 
+// Focuses
+/** Contamination: a puddle from every slug, and a deeper poison. */
+const CONTAM_VULN_MAX = 0.45;
+const CONTAM_VULN_MS = 6000;
+const CONTAM_SPLAT_CD = 9500;
+/** Quicksilver: the slide is the weapon. */
+const QUICK_SLIDE_CD = 4000;
+const QUICK_DMG = 14;
+const QUICK_DMG_FAST = 10;
+const QUICK_DROP_MS = 200;
+const QUICK_MAX_MS = 3000;
+const QUICK_SPLAT = 0.7;
+const QUICK_BEAD_CD = 13000;
+/** Liquefaction: melting is an attack, and the slime is the better half. */
+const LIQ_MELT_MS = 11000;
+const LIQ_BURST_R = 130;
+const LIQ_BURST_DMG = 20;
+const LIQ_PUDDLES = 5;
+const LIQ_DASH = 1.5;
+const LIQ_REFORM_HP = 70;
+const WEAK_SLUG = 0.7;
+
 interface Pt { x: number; y: number }
 interface Puddle { owner: Owner; x: number; y: number; r: number; seed: number; born: number; recall: boolean; hit: Set<Fighter> }
 interface StoredBead { owner: Owner; x: number; y: number; hp: number; born: number }
@@ -129,7 +151,7 @@ interface Shot {
 }
 interface Bead { x: number; y: number; hurt: number; nextPuddle: number; hitAt: Map<Fighter, number> }
 interface Thermo { start: number; want: number }
-interface Slide { until: number; mult: number; ang: number; touched: Set<Puddle> }
+interface Slide { until: number; mult: number; ang: number; touched: Set<Puddle>; start: number; nextDrop: number; hit: Set<Fighter> }
 interface Dash { vx: number; vy: number; until: number; hit: Set<Fighter>; dmg: number }
 interface Metal { start: number; until: number; x: number; y: number; nextSpike: number; nextWall: number; nextBot: number }
 interface Drag { x: number; y: number; dragging: boolean }
@@ -252,6 +274,14 @@ export class MercuryKit implements KitModule {
     return list.filter((f) => this.alive(f) && this.api.isTargetable(f));
   }
 
+  private focus(owner: Owner, name: 'contamination' | 'quicksilver' | 'liquefaction'): boolean { return this.api.hasFocus(owner, `mercury-${name}`); }
+  private meltMs(owner: Owner): number { return this.focus(owner, 'liquefaction') ? LIQ_MELT_MS : MELT_MS; }
+  private slideCd(owner: Owner): number { return this.focus(owner, 'quicksilver') ? QUICK_SLIDE_CD : SLIDE_CD; }
+  private splatCd(owner: Owner): number { return this.focus(owner, 'contamination') ? CONTAM_SPLAT_CD : SPLAT_CD; }
+  private beadCd(owner: Owner): number { return this.focus(owner, 'quicksilver') ? QUICK_BEAD_CD : BEAD_CD; }
+  private splatMult(owner: Owner): number { return this.focus(owner, 'quicksilver') ? QUICK_SPLAT : 1; }
+  private slugMult(owner: Owner): number { return this.focus(owner, 'contamination') || this.focus(owner, 'liquefaction') ? WEAK_SLUG : 1; }
+
   /** Melted: dead-and-waiting, or poured into the floor by Extreme Metallurgy. */
   isSlime(owner: Owner): boolean {
     const s = this.side(owner);
@@ -347,8 +377,9 @@ export class MercuryKit implements KitModule {
     let p = map.get(t);
     if (!p) { p = { vuln: 0, vulnUntil: 0, puddleAt: 0 }; map.set(t, p); }
     const cur = this.now < p.vulnUntil ? p.vuln : 0;
-    p.vuln = Math.min(VULN_MAX, cur + doses * VULN_PER);
-    p.vulnUntil = this.now + VULN_MS;
+    const deep = this.focus(owner, 'contamination');
+    p.vuln = Math.min(deep ? CONTAM_VULN_MAX : VULN_MAX, cur + doses * VULN_PER);
+    p.vulnUntil = this.now + (deep ? CONTAM_VULN_MS : VULN_MS);
   }
 
   private tickPoison(): void {
@@ -483,14 +514,32 @@ export class MercuryKit implements KitModule {
     const f = this.fighter(owner);
     s.melts++;
     if (this.owns(f)) f.hp = f.maxHp;
-    s.slime = { start: this.now, until: this.now + MELT_MS };
+    s.slime = { start: this.now, until: this.now + this.meltMs(owner) };
     s.runeUsed = false;
     s.thermo = null;
     s.slide = null;
     this.addFx('splash', owner, f.x, f.y, { r: 50, ms: 520 });
+    if (this.focus(owner, 'liquefaction')) this.meltBurst(owner, f.x, f.y);
     this.sfx(owner, 'slime-splat', f.x, 0.7, 0.9);
     this.sfx(owner, 'splash', f.x, 0.8, 0.6);
     if (owner === 'player') this.send(`mcy-m:${Math.round(this.mx(f.x))}:${Math.round(f.y)}`);
+  }
+
+  /** Liquefaction: the body goes everywhere at once. */
+  private meltBurst(owner: Owner, x: number, y: number): void {
+    const r = splashOf(this.fighter(owner), LIQ_BURST_R);
+    this.addFx('ring', owner, x, y, { r, ms: 420 });
+    this.addFx('splash', owner, x, y, { r, ms: 620 });
+    if (!this.simulates(owner)) return;
+    for (const t of this.targetsOf(owner)) {
+      if (Math.hypot(t.x - x, t.y - y) > r + this.bodyR(t)) continue;
+      this.hurt(owner, t, LIQ_BURST_DMG, x, y, { aoe: true });
+      this.poison(owner, t, 2);
+    }
+    for (let i = 0; i < LIQ_PUDDLES; i++) {
+      const a = (i / LIQ_PUDDLES) * TAU;
+      this.addPuddle(owner, x + Math.cos(a) * 70, y + Math.sin(a) * 60);
+    }
   }
 
   /** Back to solid: +25% max health per Tough rune on top of the base. From a slime the body comes
@@ -506,7 +555,7 @@ export class MercuryKit implements KitModule {
       const newMax = Math.round(s.baseMax * (1 + RUNE_HP * s.stacks[2]));
       if (newMax !== f.maxHp) f.setMaxHp(newMax);
       f.hp = fromSlime
-        ? Math.min(REFORM_HP, newMax)
+        ? Math.min(this.focus(owner, 'liquefaction') ? LIQ_REFORM_HP : REFORM_HP, newMax)
         : Phaser.Math.Clamp(Math.max(hp, Math.round(newMax * REFORM_MIN)), 1, newMax);
     }
     this.addFx('splash', owner, f.x, f.y, { r: 36, ms: 420 });
@@ -588,7 +637,7 @@ export class MercuryKit implements KitModule {
       this.spend(owner, 'dash', DASH_CD);
       const speed = DASH_DIST / (DASH_MS / 1000);
       const quick = this.speedMultFor(owner);
-      const dmg = DASH_DMG * quick + 4 * Math.min(1.5, this.velocityOf(f) / 250);
+      const dmg = (DASH_DMG * quick + 4 * Math.min(1.5, this.velocityOf(f) / 250)) * (this.focus(owner, 'liquefaction') ? LIQ_DASH : 1);
       s.dash = { vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, until: this.now + DASH_MS, hit: new Set(), dmg };
       if (this.simulates(owner)) {
         this.addPuddle(owner, f.x, f.y);
@@ -603,7 +652,7 @@ export class MercuryKit implements KitModule {
     const momentum = Math.min(1, this.velocityOf(f) / 260);
     this.shots.push({
       owner, x: f.x + Math.cos(ang) * 18, y: f.y + Math.sin(ang) * 18, vx: Math.cos(ang) * SHOT_SPEED, vy: Math.sin(ang) * SHOT_SPEED,
-      travelled: 0, range: SHOT_RANGE, dmg: SHOT_DMG + SHOT_MOMENTUM * momentum, r: 6 + momentum * 2, kind: 'slug', vulnBonus: false,
+      travelled: 0, range: SHOT_RANGE, dmg: (SHOT_DMG + SHOT_MOMENTUM * momentum) * this.slugMult(owner), r: 6 + momentum * 2, kind: 'slug', vulnBonus: false,
     });
     this.wobble(owner);
     this.sfx(owner, 'water-jet', f.x, 1.4, 0.4);
@@ -655,7 +704,7 @@ export class MercuryKit implements KitModule {
       }
       if (dead) {
         // A slug that runs out of road leaves a drop of itself behind.
-        if (sh.kind === 'slug' && this.simulates(sh.owner) && sh.travelled >= sh.range) this.addPuddle(sh.owner, sh.x, sh.y);
+        if (sh.kind === 'slug' && this.simulates(sh.owner) && (sh.travelled >= sh.range || this.focus(sh.owner, 'contamination'))) this.addPuddle(sh.owner, sh.x, sh.y);
         this.shots.splice(i, 1);
       }
     }
@@ -723,7 +772,7 @@ export class MercuryKit implements KitModule {
     s.thermo = null;
     if (!this.alive(f)) return;
     const ang = angle ?? this.aimAngle(owner);
-    if (this.simulates(owner)) this.spend(owner, 'splat', SPLAT_CD);
+    if (this.simulates(owner)) this.spend(owner, 'splat', this.splatCd(owner));
     if (owner === 'player') this.send(`mcy-e:${g}:${(Math.PI - ang).toFixed(3)}`);
     this.wobble(owner);
     if (g === 2) {
@@ -731,7 +780,7 @@ export class MercuryKit implements KitModule {
       this.addFx('beam', owner, f.x, f.y, { ang, r: BEAM_LEN, ms: 340 });
       for (const t of this.targetsOf(owner)) {
         if (this.segDist(t.x, t.y, f.x, f.y, ex, ey) > this.bodyR(t) + BEAM_W / 2) continue;
-        this.hurt(owner, t, BEAM_DMG, t.x, t.y, { vulnBonus: true });
+        this.hurt(owner, t, BEAM_DMG * this.splatMult(owner), t.x, t.y, { vulnBonus: true });
         this.poison(owner, t, 2);
       }
       this.sfx(owner, 'water-jet', f.x, 0.7, 0.9);
@@ -739,7 +788,7 @@ export class MercuryKit implements KitModule {
     }
     const n = g === 1 ? 8 : 12;
     const spread = g === 1 ? 0.18 : 0.6;
-    const dmg = g === 1 ? 6 : 4;
+    const dmg = (g === 1 ? 6 : 4) * this.splatMult(owner);
     const speed = g === 1 ? 680 : 560;
     const range = g === 1 ? 460 : 380;
     for (let i = 0; i < n; i++) {
@@ -855,8 +904,8 @@ export class MercuryKit implements KitModule {
       return;
     }
     if (this.simulates(owner) && !this.ready(owner, 'slide')) return;
-    this.spend(owner, 'slide', SLIDE_CD);
-    s.slide = { until: this.now + SLIDE_MS, mult: SLIDE_MULT, ang: Math.atan2(ty - f.y, tx - f.x), touched: new Set() };
+    this.spend(owner, 'slide', this.slideCd(owner));
+    s.slide = { until: this.now + SLIDE_MS, mult: SLIDE_MULT, ang: Math.atan2(ty - f.y, tx - f.x), touched: new Set(), start: this.now, nextDrop: this.now, hit: new Set() };
     this.sfx(owner, 'whoosh', f.x, 0.9, 0.5);
   }
 
@@ -889,10 +938,30 @@ export class MercuryKit implements KitModule {
         if (Math.hypot(f.x - pd.x, (f.y - pd.y) * 1.4) > pd.r + 10) continue;
         sl.touched.add(pd);
         sl.until += SLIDE_PUDDLE_MS;
+        if (this.focus(owner, 'quicksilver')) sl.until = Math.min(sl.until, sl.start + QUICK_MAX_MS);
         sl.mult = Math.min(SLIDE_MAX_MULT, sl.mult + SLIDE_PUDDLE_MULT);
         this.addFx('splash', owner, pd.x, pd.y, { r: 18, ms: 260 });
         this.sfx(owner, 'splash', pd.x, 1.4, 0.3);
       }
+      if (this.focus(owner, 'quicksilver')) this.slideCut(owner, f, sl);
+    }
+  }
+
+  /** Quicksilver: the slide sheds puddles, and cuts whoever it runs through once. */
+  private slideCut(owner: Owner, f: Fighter, sl: Slide): void {
+    if (!this.simulates(owner)) return;
+    if (this.now >= sl.nextDrop) {
+      sl.nextDrop = this.now + QUICK_DROP_MS;
+      this.addPuddle(owner, f.x, f.y + 10);
+      sl.touched.add(this.puddles[this.puddles.length - 1]);
+    }
+    for (const t of this.targetsOf(owner)) {
+      if (sl.hit.has(t) || Math.hypot(t.x - f.x, t.y - f.y) > this.bodyR(t) + 26) continue;
+      sl.hit.add(t);
+      this.hurt(owner, t, QUICK_DMG + QUICK_DMG_FAST * (sl.mult - SLIDE_MULT) / (SLIDE_MAX_MULT - SLIDE_MULT), f.x, f.y);
+      this.poison(owner, t, 1);
+      this.addFx('splash', owner, t.x, t.y, { r: 34, ms: 320 });
+      this.sfx(owner, 'slash', t.x, 1.2, 0.5);
     }
   }
 
@@ -922,7 +991,7 @@ export class MercuryKit implements KitModule {
     if (!this.simulates(owner)) return;
     const cost = this.beadCost(owner);
     if (!this.ready(owner, 'bead') || f.hp <= cost) return;
-    this.spend(owner, 'bead', BEAD_CD);
+    this.spend(owner, 'bead', this.beadCd(owner));
     if (this.owns(f)) f.hp -= cost;
     this.dropBead(owner, f.x, f.y + 6, cost);
     if (owner === 'player') this.send(`mcy-sb:${Math.round(this.mx(f.x))}:${Math.round(f.y + 6)}`);
@@ -1359,7 +1428,7 @@ export class MercuryKit implements KitModule {
         const stretch = s.dash ? 1 : 0;
         drawSlime(bg, col, f.x, f.y, t, face, 1, stretch);
         // How long until it reforms.
-        const left = Phaser.Math.Clamp((s.slime.until - now) / MELT_MS, 0, 1);
+        const left = Phaser.Math.Clamp((s.slime.until - now) / this.meltMs(owner), 0, 1);
         ug.lineStyle(3, col(HG.lit), 0.7);
         ug.beginPath();
         ug.arc(f.x, f.y + 2, 30, -Math.PI / 2, -Math.PI / 2 + TAU * left);
@@ -1645,7 +1714,7 @@ export class MercuryKit implements KitModule {
     for (const owner of BOTH) {
       if (this.fighter(owner) !== f) continue;
       const s = this.side(owner);
-      if (s.thermo) { s.thermo = null; this.spend(owner, 'splat', SPLAT_CD); return ['Splatter']; }
+      if (s.thermo) { s.thermo = null; this.spend(owner, 'splat', this.splatCd(owner)); return ['Splatter']; }
     }
     return [];
   }
@@ -1657,9 +1726,9 @@ export class MercuryKit implements KitModule {
     const r = (key: string, ms: number): number => Phaser.Math.Clamp(1 - ((s.readyAt[key] ?? 0) - time) / ms, 0, 1);
     switch (abilityId) {
       case MERCURY_ID.click: return s.q ? 1 : slime ? r('dash', DASH_CD) : r('shot', SHOT_CD);
-      case MERCURY_ID.e: return s.thermo ? this.thermoLevel('player') : slime ? r('beads', BEADS_CD) : r('splat', SPLAT_CD);
-      case MERCURY_ID.r: return slime ? r('recall', RECALL_CD) : r('slide', SLIDE_CD);
-      case MERCURY_ID.f: return slime ? (s.runeUsed ? 0 : 1) : r('bead', BEAD_CD);
+      case MERCURY_ID.e: return s.thermo ? this.thermoLevel('player') : slime ? r('beads', BEADS_CD) : r('splat', this.splatCd('player'));
+      case MERCURY_ID.r: return slime ? r('recall', RECALL_CD) : r('slide', this.slideCd('player'));
+      case MERCURY_ID.f: return slime ? (s.runeUsed ? 0 : 1) : r('bead', this.beadCd('player'));
       case MERCURY_ID.q: return s.q ? Math.max(0, s.q.until - time) / METAL_MS : null;
     }
     return null;
@@ -1674,10 +1743,11 @@ export class MercuryKit implements KitModule {
     switch (head) {
       case 'mcy-m':
         s.melts = Math.min(MAX_MELTS, s.melts + 1);
-        s.slime = { start: this.now, until: this.now + MELT_MS };
+        s.slime = { start: this.now, until: this.now + this.meltMs('npc') };
         s.runeUsed = false;
         s.thermo = null;
         this.addFx('splash', 'npc', this.mx(n(0)), n(1), { r: 50, ms: 520 });
+        if (this.focus('npc', 'liquefaction')) this.meltBurst('npc', this.mx(n(0)), n(1));
         this.sfx('npc', 'slime-splat', this.mx(n(0)), 0.7, 0.9);
         break;
       case 'mcy-r':
@@ -1844,9 +1914,10 @@ export class MercuryKit implements KitModule {
       if (this.fReady('npc') && b.hpRatio > 0.8 && b.dist > 300 && !this.npcBeadSpot()) {
         const c = cast(MERCURY_ID.f); if (c) return c;
       }
-      if (this.rReady('npc') && b.dist > 260) {
+      const ram = this.focus('npc', 'quicksilver') && b.dist > 90 && b.dist < 340;
+      if (this.rReady('npc') && (b.dist > 260 || ram)) {
         const line = this.npcSlideLine(tgt);
-        if (line || b.dist > 420) { const c = cast(MERCURY_ID.r, tgt.x, tgt.y); if (c) return c; }
+        if (line || ram || b.dist > 420) { const c = cast(MERCURY_ID.r, tgt.x, tgt.y); if (c) return c; }
       }
     }
 

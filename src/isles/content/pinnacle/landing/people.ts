@@ -432,15 +432,15 @@ export const PIN_LANDING_NPCS: NpcDef[] = [
       {
         when: S40,
         lines: [
-          'Forty seats. I have moved the Muster Roll to the front of the shelf. You will want it for the top.',
+          'Forty seats. I have moved the big bottles to the front of the shelf. You will want them for the top.',
           'Every isle sent stores. The Reach sent rope. The Hold sent stone. Highspire sent a crate of air. Labelled.',
         ],
       },
       {
         lines: [
-          'Quartermaster. Ten isles packed this camp and I wrote down every crate. Items are dear. They are worth it.',
-          'The Muster Roll, the Second Oar, a Splinter of Shell, the Tally Chalk. Made for the climb and nothing else.',
-          'Food at the counter too. Real food, not trail rations. Nobody climbs that thing on hardtack alone.',
+          'Quartermaster. Ten isles packed this camp and I wrote down every crate. They are dear. They are worth it.',
+          'Potions, the good sizes. Damage, healing, speed, clock. Crates of them too, up to Legend.',
+          'Drink before you go up, not on the stair. And see Dottie for supper. Nobody climbs that thing on hardtack.',
         ],
       },
     ],
@@ -452,33 +452,32 @@ export const PIN_LANDING_NPCS: NpcDef[] = [
   // ── The camp cook (kitchen) ───────────────────────────────────────
   {
     id: 'pin-kitchen', name: 'Dottie Firkin', title: 'Cook to the Muster', at: AT.kitchen,
-    role: { kind: 'bakery', id: 'pin-kitchen' },
     look: { body: 0xd0a080, accent: 0xe8e0d0, hat: 'chef', traits: ['apron', 'tool'], size: 1.2 },
     talks: [
       {
         when: KING,
         lines: [
           'Last supper turned into first breakfast. I have never been so glad to get a menu wrong.',
-          'Bring fish. I will cook it all. We are going to eat like ten isles that do not owe anybody anything.',
+          'Sit down, all of you. We are going to eat like ten isles that do not owe anybody anything.',
         ],
       },
       {
         when: S60,
         lines: [
-          'All sixty, and you look half-starved. Sit. Bring me fish from home — anybody\'s home — and I will cook.',
+          'All sixty, and you look half-starved. Sit. There is a pot on, and it is not going anywhere until you do.',
           'Ten bowls on that table, one from every isle. The eleventh is yours. Nobody has eaten out of it yet.',
         ],
       },
       {
         lines: [
-          'Cook. Somebody has to feed a war that is not a war. Bring me fish from the isles — any of them.',
+          'Cook. Somebody has to feed a war that is not a war. Ten isles, ten ways of doing potatoes.',
           'Last-supper cooking: a bit of everywhere in every pot. Sprat from Brandmark, herring from the Reach.',
-          'One meal lasts one fight. Up there, one fight is all you get. Eat properly.',
+          'It will not win you a fight. Hesper\'s bottles are for that. This is so you remember what you are fighting for.',
         ],
       },
     ],
     barks: [
-      { lines: ['Bring fish!', 'Sit. Eat.', 'A bit of everywhere.'] },
+      { lines: ['Mind the pot!', 'Sit. Eat.', 'A bit of everywhere.'] },
     ],
   },
 ];

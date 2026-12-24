@@ -88,6 +88,25 @@ const AIRDROP_DAMAGE = 200;
 
 const BODY_R = 22;
 
+// Focuses
+/** Quickscope: two quicker tracers confirm, and a miss shakes only one of them loose. */
+const QUICKSCOPE_TRACERS = 2;
+const QUICKSCOPE_SPEED = 1.25;
+const QUICKSCOPE_BARRAGE_SHOTS = 3;
+const QUICKSCOPE_BUNKER_HP = 50;
+/** Meltdown: a fallen bunker gives back half of what it soaked, and doses what it catches. */
+const MELTDOWN_BLAST_R = 170;
+const MELTDOWN_BLAST_DMG = 20;
+const MELTDOWN_SOAK_SHARE = 0.5;
+const MELTDOWN_DOSE_MS = 6000;
+const MELTDOWN_RAIL_DMG = 35;
+/** Exposure: a dosed enemy burns for as long as they stand near you. */
+const EXPOSURE_R = 200;
+const EXPOSURE_TICK_MS = 500;
+const EXPOSURE_TICK_DMG = 3;
+const EXPOSURE_ROD_REACH = 120;
+const EXPOSURE_RAIL_DMG = 30;
+
 // ── Shop upgrades ────────────────────────────────────────────────────────────
 /** Click+ Flick Shot: aim this far off the nearest enemy counts as facing away from them. */
 const FLICK_AWAY_RAD = 100 * DEG;
@@ -317,6 +336,8 @@ function makeSide(owner: Owner): Side {
 // ── Arena API ────────────────────────────────────────────────────────────────
 
 export interface RadiationArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -417,6 +438,7 @@ export class RadiationKit {
   private puddles: Puddle[] = [];
   /** Victim → game clock of their next puddle tick, so overlapping pools never double up. */
   private puddleTickAt = new Map<Fighter, number>();
+  private exposureTickAt = new Map<Fighter, number>();
   /** Fighters whose `hitboxMult` currently carries the Mutation factor. */
   private grown = new Set<Fighter>();
   /** Mastery — the stand-in an AI chases while a side's dummy is up. See `decoyOf`. */
@@ -459,6 +481,17 @@ export class RadiationKit {
 
   private alive(f: Fighter | null | undefined): boolean {
     return !!f && f.active && f.hp > 0;
+  }
+
+  private focus(owner: Owner, name: 'quickscope' | 'meltdown' | 'exposure'): boolean {
+    return this.api.hasFocus(owner, `radiation-${name}`);
+  }
+  private tracersNeeded(owner: Owner): number { return this.focus(owner, 'quickscope') ? QUICKSCOPE_TRACERS : TRACERS_TO_CONFIRM; }
+  private barrageShots(owner: Owner): number { return this.focus(owner, 'quickscope') ? QUICKSCOPE_BARRAGE_SHOTS : BARRAGE_SHOTS; }
+  private bunkerHp(owner: Owner): number { return this.focus(owner, 'quickscope') ? QUICKSCOPE_BUNKER_HP : BUNKER_HP; }
+  private rodReach(owner: Owner): number { return this.focus(owner, 'exposure') ? EXPOSURE_ROD_REACH : ROD_REACH; }
+  private railDamage(owner: Owner): number {
+    return this.focus(owner, 'exposure') ? EXPOSURE_RAIL_DMG : this.focus(owner, 'meltdown') ? MELTDOWN_RAIL_DMG : RAIL_DAMAGE;
   }
 
   private isRadiation(owner: Owner): boolean {
@@ -546,6 +579,7 @@ export class RadiationKit {
     this.grown.clear();
     this.puddles = [];
     this.puddleTickAt.clear();
+    this.exposureTickAt.clear();
 
     this.sides = { player: makeSide('player'), npc: makeSide('npc') };
     this.rounds = [];
@@ -687,14 +721,15 @@ export class RadiationKit {
     // Click+ Flick Shot: a tracer thrown straight out of facing away from them comes out barbed.
     const spiked = !flaring && this.up(owner, 'click') && this.now - s.awayAt <= FLICK_WINDOW_MS
       && !this.facingAway(owner, ang);
+    const tracerSpeed = TRACER_SPEED * (this.focus(owner, 'quickscope') ? QUICKSCOPE_SPEED : 1);
     if (spiked) Sfx.playAt('whoosh', f.x, { rate: 1.6, volume: 0.6 });
     this.rounds.push({
       spiked,
       owner,
       kind: flaring ? 'flare' : 'tracer',
       x: m.x, y: m.y,
-      vx: Math.cos(ang) * (flaring ? FLARE_SPEED : TRACER_SPEED),
-      vy: Math.sin(ang) * (flaring ? FLARE_SPEED : TRACER_SPEED),
+      vx: Math.cos(ang) * (flaring ? FLARE_SPEED : tracerSpeed),
+      vy: Math.sin(ang) * (flaring ? FLARE_SPEED : tracerSpeed),
       ang,
       left: flaring ? FLARE_RANGE : TRACER_RANGE,
     });
@@ -746,7 +781,7 @@ export class RadiationKit {
     this.dropBunker(owner, true);
     const s = this.side(owner);
     s.bunker = {
-      x: f.x, y: f.y, hp: BUNKER_HP,
+      x: f.x, y: f.y, hp: this.bunkerHp(owner),
       builtAt: this.now, until: this.now + BUNKER_MS,
       hit: 0, seed: Math.random() * 999,
       turrets: this.up(owner, 'r')
@@ -782,7 +817,7 @@ export class RadiationKit {
     let anyHot = false;
     for (const t of this.targetsOf(owner)) {
       const d = Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y);
-      if (d > ROD_REACH + BODY_R + this.swell(t)) continue;
+      if (d > this.rodReach(owner) + BODY_R + this.swell(t)) continue;
       const off = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(t.y - f.y, t.x - f.x) - ang));
       if (off > ROD_ARC) continue;
 
@@ -883,9 +918,9 @@ export class RadiationKit {
     this.fx(owner).stick(victim.x, victim.y);
     Sfx.playAt('nail', victim.x, { rate: 1 + n * 0.18, volume: 0.7 });
 
-    if (n < TRACERS_TO_CONFIRM) {
+    if (n < this.tracersNeeded(owner)) {
       s.stuck.set(victim, n);
-      this.api.showFloatingText(victim.x, victim.y - 40, `TRACER ${n}/${TRACERS_TO_CONFIRM}`, this.hex(RAD.hazard));
+      this.api.showFloatingText(victim.x, victim.y - 40, `TRACER ${n}/${this.tracersNeeded(owner)}`, this.hex(RAD.hazard));
       return;
     }
     // Confirmed. The three are spent on the shot rather than left on the body, so the next
@@ -903,13 +938,15 @@ export class RadiationKit {
     this.fx(owner).shed(x, y);
     if (!s.stuck.size) return;
     for (const [v] of s.stuck) this.fx(owner).shed(v.x, v.y - 8);
-    s.stuck.clear();
+    if (this.focus(owner, 'quickscope')) {
+      for (const [v, n] of [...s.stuck]) if (n > 1) s.stuck.set(v, n - 1); else s.stuck.delete(v);
+    } else s.stuck.clear();
     const f = this.fighter(owner);
     this.api.showFloatingText(f.x, f.y - 46, '✖ TRACERS LOST', this.hex(RAD.hazard));
     Sfx.playAt('status-expire', f.x, { rate: 1.2, volume: 0.8 });
   }
 
-  /** The confirmed shot: hitscan from the muzzle, 50 damage, and a dose on the way out. */
+  /** The confirmed shot: hitscan from the muzzle, and a dose on the way out. */
   private fireRailgun(owner: Owner, victim: Fighter): void {
     const m = this.muzzle(owner);
     const ang = Math.atan2(victim.y - m.y, victim.x - m.x);
@@ -917,7 +954,7 @@ export class RadiationKit {
     this.fx(owner).railHit(victim.x, victim.y, ang);
     this.avatar(owner)?.ping?.();
 
-    victim.takeDamage(RAIL_DAMAGE);
+    victim.takeDamage(this.railDamage(owner));
     this.record(owner, 'snipes');
     this.api.spawnHitFlash(victim.x, victim.y, this.col(owner)(RAD.core));
     this.irradiate(victim, owner, IRRADIATED_MS, true);
@@ -1147,7 +1184,7 @@ export class RadiationKit {
       }
       if (this.lockProgress(b) < 1) continue;
       // Closed. The cone is spent and the burst begins on the next frame.
-      b.shotsLeft = BARRAGE_SHOTS;
+      b.shotsLeft = this.barrageShots(owner);
       b.nextShotAt = this.now;
       if (this.up(owner, 'e')) {
         b.firingSince = this.now;
@@ -1248,6 +1285,39 @@ export class RadiationKit {
     Sfx.playAt('explosion-small', bk.x, { rate: 0.8, volume: 0.9 });
     this.api.scene.cameras.main.shake(160, 0.005);
     this.dropBunker(owner, true);
+    this.meltdown(owner, bk);
+  }
+
+  /** Meltdown focus: the fallen bunker goes off. */
+  private meltdown(owner: Owner, bk: Bunker): void {
+    const f = this.fighter(owner);
+    if (!this.focus(owner, 'meltdown') || !this.alive(f)) return;
+    const r = splashOf(f, MELTDOWN_BLAST_R);
+    const soaked = Phaser.Math.Clamp(this.bunkerHp(owner) - bk.hp, 0, this.bunkerHp(owner));
+    this.fx(owner).meltdown(bk.x, bk.y, r);
+    Sfx.playAt('explosion-large', bk.x, { rate: 0.9, volume: 0.9 });
+    this.api.scene.cameras.main.shake(320, 0.01);
+    for (const t of this.targetsOf(owner)) {
+      if (Phaser.Math.Distance.Between(bk.x, bk.y, t.x, t.y) > r + BODY_R + this.swell(t)) continue;
+      t.takeDamage(Math.round(MELTDOWN_BLAST_DMG + soaked * MELTDOWN_SOAK_SHARE));
+      this.irradiate(t, owner, MELTDOWN_DOSE_MS, true);
+    }
+  }
+
+  /** Exposure focus: every dosed enemy standing near burns. */
+  private updateExposure(): void {
+    for (const owner of BOTH) {
+      if (!this.focus(owner, 'exposure')) continue;
+      const f = this.fighter(owner);
+      if (!this.alive(f)) continue;
+      for (const t of this.targetsOf(owner)) {
+        if (!this.isIrradiated(t) || Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) > EXPOSURE_R) continue;
+        if (this.now < (this.exposureTickAt.get(t) ?? 0)) continue;
+        this.exposureTickAt.set(t, this.now + EXPOSURE_TICK_MS);
+        t.takeDamage(EXPOSURE_TICK_DMG, { dot: true });
+        this.fx(owner).stick(t.x, t.y);
+      }
+    }
   }
 
   /** Take the bunker away and hand the absorber slot back if nobody has claimed it since. */
@@ -1262,6 +1332,7 @@ export class RadiationKit {
     if (!bk || silent) return;
     this.fx(owner).bunkerBreak(bk.x, bk.y, BUNKER_R);
     Sfx.playAt('status-expire', bk.x, { rate: 0.8, volume: 0.6 });
+    this.meltdown(owner, bk);
   }
 
   /**
@@ -1815,6 +1886,7 @@ export class RadiationKit {
     this.updateRounds(delta);
     this.updateBarrage(delta);
     this.updateIrradiated();
+    this.updateExposure();
     this.updateStuns();
     this.updateBunkers(delta);
     this.updateTurrets(delta);
@@ -1848,7 +1920,7 @@ export class RadiationKit {
       if (!bk) continue;
       const fade = Phaser.Math.Clamp((bk.until - this.now) / 500, 0, 1);
       const nest = {
-        hp: bk.hp / BUNKER_HP,
+        hp: bk.hp / this.bunkerHp(owner),
         built: Phaser.Math.Clamp((this.now - bk.builtAt) / BUNKER_BUILD_MS, 0, 1),
         occupied: this.sheltered(owner),
         hit: bk.hit,
@@ -1865,6 +1937,27 @@ export class RadiationKit {
     }
 
     this.paintDummies(g);
+
+    for (const owner of BOTH) {
+      const f = this.fighter(owner);
+      if (!this.alive(f)) continue;
+      const tint = this.col(owner);
+      if (this.focus(owner, 'exposure')) {
+        const live = this.targetsOf(owner).some((t) => this.isIrradiated(t));
+        g.lineStyle(2, tint(live ? RAD.hot : RAD.neon), live ? 0.6 : 0.25);
+        for (let i = 0; i < 24; i++) {
+          const a0 = (i / 24) * TAU + this.vizT * 0.25;
+          g.beginPath();
+          g.arc(f.x, f.y, EXPOSURE_R, a0, a0 + TAU / 48, false);
+          g.strokePath();
+        }
+      }
+      const bk = this.side(owner).bunker;
+      if (bk && this.focus(owner, 'meltdown')) {
+        g.lineStyle(2, tint(RAD.hazard), 0.25 + 0.4 * (1 - Math.max(0, bk.hp) / this.bunkerHp(owner)));
+        g.strokeCircle(bk.x, bk.y, splashOf(f, MELTDOWN_BLAST_R));
+      }
+    }
 
     const a = this.airdrop;
     if (a) {
@@ -1926,7 +2019,7 @@ export class RadiationKit {
         if (!this.alive(v)) continue;
         const blink = 0.4 + 0.6 * Math.abs(Math.sin(this.vizT * (3 + n * 2.6)));
         for (let i = 0; i < n; i++) {
-          const a = this.vizT * 1.6 + (i / TRACERS_TO_CONFIRM) * TAU;
+          const a = this.vizT * 1.6 + (i / this.tracersNeeded(owner)) * TAU;
           if (this.sniper(owner)) {
             laserDot(g, v.x + Math.cos(a) * 20, v.y + Math.sin(a) * 20 - 2, 0.95, blink);
             continue;
@@ -1934,7 +2027,7 @@ export class RadiationKit {
           geigerTracer(g, tint, v.x + Math.cos(a) * 20, v.y + Math.sin(a) * 20 - 2,
             a + Math.PI / 2, 0.95, { lamp: blink, legs: true, scale: 0.85 });
         }
-        this.pips(g, tint, v.x, v.y - 46, n, TRACERS_TO_CONFIRM, blink);
+        this.pips(g, tint, v.x, v.y - 46, n, this.tracersNeeded(owner), blink);
       }
     }
 
@@ -1966,16 +2059,16 @@ export class RadiationKit {
       const a = s.swing.ang - ROD_ARC + e * ROD_ARC * 2;
       const tint = this.col(owner);
       if (this.sniper(owner)) {
-        kukriSwing(g, ox, oy, s.swing.ang - ROD_ARC, a, ROD_REACH, t, s.swing.hot);
+        kukriSwing(g, ox, oy, s.swing.ang - ROD_ARC, a, this.rodReach(owner), t, s.swing.hot);
         continue;
       }
       // A faint trail of where the rod has been this swing.
       g.lineStyle(10, tint(s.swing.hot ? RAD.hazard : RAD.neon), 0.18 * (1 - t));
       g.beginPath();
-      g.arc(ox, oy, ROD_REACH * 0.85, s.swing.ang - ROD_ARC, a, false);
+      g.arc(ox, oy, this.rodReach(owner) * 0.85, s.swing.ang - ROD_ARC, a, false);
       g.strokePath();
       uraniumRod(g, tint, ox + Math.cos(a) * 14, oy + Math.sin(a) * 14,
-        ox + Math.cos(a) * ROD_REACH, oy + Math.sin(a) * ROD_REACH, 1 - t * 0.3, this.vizT,
+        ox + Math.cos(a) * this.rodReach(owner), oy + Math.sin(a) * this.rodReach(owner), 1 - t * 0.3, this.vizT,
         { heat: s.swing.hot ? 1 : 0.3 });
     }
 
@@ -2122,6 +2215,10 @@ export class RadiationKit {
    * A bunker standing round them when it lands takes the self-hit for them.
    */
   needsCover(owner: Owner): boolean {
+    // Meltdown focus: the bunker is also the bomb, so it goes up as soon as somebody is in its blast.
+    const t = this.focus(owner, 'meltdown') && !this.side(owner).bunker ? this.nearestTarget(owner) : null;
+    const f = this.fighter(owner);
+    if (t && Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) < MELTDOWN_BLAST_R) return true;
     return !!this.airdrop && this.airdrop.owner === owner && !this.sheltered(owner) && !this.dummyStanding(owner);
   }
 
@@ -2143,6 +2240,7 @@ export class RadiationKit {
   wantsDose(owner: Owner): boolean {
     const t = this.nearestTarget(owner);
     if (!t || this.isIrradiated(t)) return false;
+    if (this.focus(owner, 'exposure')) return true;
     if (this.up(owner, 'q') && this.airdrop?.owner === owner) return true;
     const bk = this.side(owner).bunker;
     return !!bk?.turrets && Phaser.Math.Distance.Between(bk.x, bk.y, t.x, t.y) < TURRET_RANGE + 80;

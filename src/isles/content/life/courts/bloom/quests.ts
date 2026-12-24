@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { CART, HOB_CLOCHE } from './area';
-import { FISH_KOI, FISH_PERCH } from './items';
 
 /**
  * The Bloom Court's five side quests.
@@ -95,18 +94,18 @@ export const BLOOM_QUESTS: QuestDef[] = [
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_PERCH, count: 3 },
-        hint: 'Catch 3 lilypad perch in the lily pond',
+        objective: { kind: 'fish', fish: 'fish-perch', count: 3 },
+        hint: 'Catch 3 Perch in the Lily Pond',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'bloom-nettle', item: FISH_PERCH, count: 3,
+          kind: 'deliver', npc: 'bloom-nettle', item: 'fish-perch', count: 3,
           lines: [
             'Perch! Three of them, and fat. Aldous sent you? Of course he did. Sit, they\'ll be in the pot by dusk.',
             'Oh — no. That\'s the Pond-Bailiff on the path. He\'ll say they\'re the Prince\'s. He says everything wet is.',
           ],
         },
-        hint: 'Bring the 3 perch to Sister Nettle in the knot garden',
+        hint: 'Bring 3 Perch to Sister Nettle in the knot garden',
       },
       {
         objective: {
@@ -136,9 +135,9 @@ export const BLOOM_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Nettle says the pot fed eleven. Eleven! Off three perch and her cleverness.',
-      'Here — take a koi. I caught it myself and I didn\'t count it. Don\'t tell anybody, and don\'t tell the koi.',
+      'Here — a Speed Potion. For when the Bailiff\'s feeling better. Don\'t tell anybody, and don\'t tell the koi.',
     ],
-    reward: { orbs: 4, coins: 40, item: FISH_KOI, itemCount: 1 },
+    reward: { orbs: 4, coins: 40, potions: ['speed:b'] },
   },
 
   // ── 3. Under Glass — talk + collect + duel ───────────────────────────
@@ -281,8 +280,8 @@ export const BLOOM_QUESTS: QuestDef[] = [
     complete: [
       'He has opened the orangery doors and he is sitting on the step. There are petals all round him.',
       'He asked me not to sweep them. I have been his steward eleven years and he has never asked me not to sweep.',
-      'Take the steward\'s purse. He says the garden is to be untidy now, and untidiness is expensive.',
+      'Take the steward\'s purse, and the crate from his cellar. He says the garden is to be untidy now.',
     ],
-    reward: { orbs: 8, coins: 140 },
+    reward: { orbs: 8, coins: 140, crate: 'item-rare' },
   },
 ];

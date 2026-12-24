@@ -76,21 +76,21 @@ export const RIMEFAST_QUESTS: QuestDef[] = [
       'Every fish out of these holes goes over the Prince\'s scales, and a tenth goes to the palace kitchens.',
       'Only Weighmaster Tare\'s tenth is more like a third. His scales lie.',
       'I can\'t prove it — he\'s the one who does the weighing.',
-      'Land me some fish. Bring me a glacier cod and we\'ll weigh it on mine first. Then on his.',
+      'Land me some fish. Bring me a carp and we\'ll weigh it on mine first. Then on his.',
     ],
-    accept: ['Good. Smelt first, to warm your arms up. Then go deep for the cod.'],
+    accept: ['Good. Shiners first, to warm your arms up. Then go deep for the carp.'],
     stages: [
-      { objective: { kind: 'fish', fish: 'fish-icicle-smelt', count: 3 }, hint: 'Catch 3 Icicle Smelt in the Rimefast holes' },
+      { objective: { kind: 'fish', fish: 'fish-rainbow-shiner', count: 3 }, hint: 'Catch 3 Rainbow Shiners in the Rimefast Holes' },
       {
         objective: {
-          kind: 'deliver', npc: 'rimefast-augur', item: 'fish-glacier-cod', count: 1,
+          kind: 'deliver', npc: 'rimefast-augur', item: 'fish-carp', count: 1,
           lines: [
             'Look at the size of her. On my scale: forty pounds and a bit. Honest iron, honest spring.',
             'Now watch Tare weigh the same fish. …Twenty-six. He calls it twenty-six, with a straight face.',
             'He\'s seen us comparing. Here he comes, scales and all.',
           ],
         },
-        hint: 'Bring a Glacier Cod to Old Tom to weigh it honestly',
+        hint: 'Bring 1 Carp to Old Tom to weigh it honestly',
       },
       {
         objective: {
@@ -156,9 +156,9 @@ export const RIMEFAST_QUESTS: QuestDef[] = [
     complete: [
       'Hackle\'s cut her free, and the Rimebiter\'s tied up at the ridge with her fires drawn.',
       'She\'s sitting in slush now, not ice. The first thaw will lift her.',
-      'Take this — a share of her first cargo, paid in advance.',
+      'Take this — a crate of her first cargo, paid in advance.',
     ],
-    reward: { orbs: 5, coins: 60 },
+    reward: { orbs: 5, coins: 60, crate: 'item-common' },
   },
   {
     id: 'rimefast-forts',
@@ -206,9 +206,9 @@ export const RIMEFAST_QUESTS: QuestDef[] = [
     ],
     complete: [
       'All five mittens! And the forts! And Slush ran off squelching!',
-      'You\'re an honorary Rimeling now. That means you get this, and you have to be on our side forever.',
+      'You\'re an honorary Rimeling now. That means you get our two best bottles, and you\'re on our side forever.',
     ],
-    reward: { orbs: 4, coins: 30, item: 'fish-frostback-char', itemCount: 2 },
+    reward: { orbs: 4, coins: 30, potions: ['speed:l', 'damage:l'] },
   },
   {
     id: 'rimefast-tithe-hole',
@@ -246,8 +246,8 @@ export const RIMEFAST_QUESTS: QuestDef[] = [
     complete: [
       'I read every name to him. Arn first. He listened to all of them. He didn\'t say a word.',
       'Then he asked me to open the window. Thank you.',
-      'These were left at the palace by people who could pay. Use them.',
+      'This crate was left at the palace by people who could pay. Use what is in it.',
     ],
-    reward: { orbs: 6, coins: 80 },
+    reward: { orbs: 6, coins: 80, crate: 'treasure-rare' },
   },
 ];

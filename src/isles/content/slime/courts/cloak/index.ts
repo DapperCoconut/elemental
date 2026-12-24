@@ -2,7 +2,6 @@ import type { CourtBundle } from '../../../../IslesTypes';
 import { CLOAK_AREA } from './area';
 import { CLOAK_ENCOUNTERS, CLOAK_GIMMICKS } from './encounters';
 import { CLOAK_FLOOR } from './floor';
-import { ART_WHISPER, CLOAK_FISH, CLOAK_FISHERIES, CLOAK_ITEMS, CLOAK_SCRIPTS, CLOAK_SHOPS } from './items';
 import { CLOAK_COLOR } from './palette';
 import { FALLEN } from './fallen';
 import { WHISPER_BOSS } from './prince';
@@ -23,7 +22,7 @@ export const CLOAK_COURT: CourtBundle = {
     isle: 'slime',
     element: 'subterfuge',
     name: 'The Cloak Court',
-    prince: { id: 'whisper', name: 'Prince Whisper', title: 'the Ear of the Mire', artifact: ART_WHISPER },
+    prince: { id: 'whisper', name: 'Prince Whisper', title: 'the Ear of the Mire' },
     tier: 3,
     area: 'cloak',
     floor: CLOAK_FLOOR,
@@ -34,10 +33,5 @@ export const CLOAK_COURT: CourtBundle = {
   area: CLOAK_AREA,
   gimmicks: CLOAK_GIMMICKS,
   boss: WHISPER_BOSS,
-  items: CLOAK_ITEMS,
-  scripts: CLOAK_SCRIPTS,
-  shops: CLOAK_SHOPS,
-  fish: CLOAK_FISH,
-  fisheries: CLOAK_FISHERIES,
   fallen: FALLEN,
 };

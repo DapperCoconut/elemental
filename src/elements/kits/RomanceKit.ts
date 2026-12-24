@@ -103,6 +103,25 @@ const DATE_VERDICT = [
   'Where have you BEEN all my life?',
 ];
 
+// Focuses
+/** Cupid: the heart of the heart, three times running. */
+const CUPID_BITE_MAX = 22;
+const CUPID_BITE_MIN = 2;
+const CUPID_CLOSE = 0.75;
+const CUPID_EVERY = 3;
+const CUPID_BONUS = 20;
+/** Chocolatier: a bigger box, and puddles that keep the goo on. */
+const CHOCOLATIER_N = 11;
+const CHOCOLATIER_STACKS = 5;
+const CHOCOLATIER_PUDDLE_MS = 6000;
+const CHOCOLATIER_CLING_MS = 400;
+const CHOCOLATIER_BITE_MIN = 3;
+const CHOCOLATIER_BITE_MAX = 10;
+/** Heartbreaker: grabbed sooner, swooning sooner. */
+const BREAKER_MIN_TIER = 1;
+const BREAKER_SWOON_HP = 0.25;
+const BREAKER_CHOC_N = 4;
+
 interface Pt { x: number; y: number }
 
 interface Bite { x: number; y: number; vx: number; vy: number; traveled: number; seed: number }
@@ -133,6 +152,8 @@ interface DateState {
 
 interface Side {
   bites: Bite[];
+  /** Cupid: dead-centre hearts in a row. */
+  streak: number;
   dash: Dash | null;
   grab: Grab | null;
   chocs: Choc[];
@@ -144,7 +165,7 @@ interface Side {
 }
 
 function makeSide(): Side {
-  return { bites: [], dash: null, grab: null, chocs: [], puddles: [], hearts: [], fx: [], streaks: [], date: null };
+  return { bites: [], streak: 0, dash: null, grab: null, chocs: [], puddles: [], hearts: [], fx: [], streaks: [], date: null };
 }
 
 interface Victim {
@@ -231,6 +252,21 @@ export class RomanceKit implements KitModule {
   private alive(f: Fighter | null | undefined): boolean { return !!f && f.active && f.hp > 0; }
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
   private mirrorX(x: number): number { return this.api.width - x; }
+
+  private focus(owner: Owner, name: 'cupid' | 'chocolatier' | 'heartbreaker'): boolean {
+    return this.api.hasFocus(owner, `romance-${name}`);
+  }
+  private biteDmg(owner: Owner, close: number): number {
+    const [min, max] = this.focus(owner, 'cupid') ? [CUPID_BITE_MIN, CUPID_BITE_MAX]
+      : this.focus(owner, 'chocolatier') ? [CHOCOLATIER_BITE_MIN, CHOCOLATIER_BITE_MAX] : [BITE_MIN, BITE_MAX];
+    return min + (max - min) * close;
+  }
+  private chocCount(owner: Owner): number {
+    return this.focus(owner, 'chocolatier') ? CHOCOLATIER_N : this.focus(owner, 'heartbreaker') ? BREAKER_CHOC_N : CHOC_N;
+  }
+  private puddleMs(owner: Owner): number { return this.focus(owner, 'chocolatier') ? CHOCOLATIER_PUDDLE_MS : PUDDLE_MS; }
+  private makeoutTier(owner: Owner): number { return this.focus(owner, 'heartbreaker') ? BREAKER_MIN_TIER : MAKEOUT_MIN_TIER; }
+  private swoonHp(owner: Owner): number { return this.focus(owner, 'heartbreaker') ? BREAKER_SWOON_HP : SWOON_HP; }
 
   private isRomance(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === ROMANCE_ELEMENT_ID : this.api.npcElementId === ROMANCE_ELEMENT_ID;
@@ -386,10 +422,10 @@ export class RomanceKit implements KitModule {
     this.avatar(owner)?.play('dash', ang);
   }
 
-  /** Whether Make-out has a date to grab: a tier-2+ enemy within the dash. */
+  /** Whether Make-out has a date to grab: a vulnerable enough enemy within the dash. */
   canMakeout(owner: Owner): boolean {
     const f = this.fighter(owner);
-    return !!this.nearestTarget(owner, f.x, f.y, MAKEOUT_DASH + 50, (t) => this.tier(t) >= MAKEOUT_MIN_TIER);
+    return !!this.nearestTarget(owner, f.x, f.y, MAKEOUT_DASH + 50, (t) => this.tier(t) >= this.makeoutTier(owner));
   }
 
   /** R: seven chocolates lobbed in a fan across the aim. */
@@ -398,8 +434,9 @@ export class RomanceKit implements KitModule {
     const s = this.side(owner);
     const ang = Math.atan2(ty - f.y, tx - f.x);
     const now = this.now;
-    for (let i = 0; i < CHOC_N; i++) {
-      const u = i / (CHOC_N - 1);
+    const n = this.chocCount(owner);
+    for (let i = 0; i < n; i++) {
+      const u = i / (n - 1);
       const a = ang - CHOC_SPREAD + u * CHOC_SPREAD * 2;
       const d = i % 2 === 0 ? CHOC_FAR - Math.abs(u - 0.5) * 60 : CHOC_NEAR + Math.abs(u - 0.5) * 30;
       const p = this.clampToArena(f.x + Math.cos(a) * d, f.y + Math.sin(a) * d);
@@ -536,20 +573,41 @@ export class RomanceKit implements KitModule {
       for (const t of this.targetsOf(owner)) {
         const [cx, cy] = closestOnSeg(t.x, t.y, x0, y0, b.x, b.y);
         const d = Math.hypot(t.x - cx, t.y - cy);
-        if (d <= this.bodyR(t) + BITE_R) { hitT = t; off = d; break; }
+        if (d > this.bodyR(t) + BITE_R) continue;
+        hitT = t;
+        // Cupid and Chocolatier go by how far off centre its line runs, not where it first touched (nearly always the rim).
+        off = this.focus(owner, 'cupid') || this.focus(owner, 'chocolatier')
+          ? Math.abs((t.x - b.x) * b.vy - (t.y - b.y) * b.vx) / BITE_SPEED : d;
+        break;
       }
       if (hitT) {
         const close = 1 - Phaser.Math.Clamp(off / (this.bodyR(hitT) + BITE_R), 0, 1);
-        this.hit(owner, hitT, BITE_MIN + (BITE_MAX - BITE_MIN) * close);
+        this.hit(owner, hitT, this.biteDmg(owner, close) + (this.cupidHit(owner, hitT, close) ? CUPID_BONUS : 0));
         this.addFx(owner, 'bite', b.x, b.y, close);
         if (close > 0.75) this.sfx(owner, 'crystal-chime', hitT.x, 1.8, 0.4);
         continue;
       }
       const bd = this.api.bounds;
-      if (b.traveled > BITE_RANGE || !bd.contains(b.x, b.y)) continue;
+      if (b.traveled > BITE_RANGE || !bd.contains(b.x, b.y)) { s.streak = 0; continue; }
       keep.push(b);
     }
     s.bites = keep;
+  }
+
+  /** Cupid: counts dead-centre hearts; true on the third in a row. */
+  private cupidHit(owner: Owner, t: Fighter, close: number): boolean {
+    if (!this.focus(owner, 'cupid')) return false;
+    const s = this.side(owner);
+    s.streak = close > CUPID_CLOSE ? s.streak + 1 : 0;
+    if (s.streak < CUPID_EVERY) {
+      if (s.streak) this.spill(owner, t.x, t.y - 10, 2 * s.streak, 80, false, false);
+      return false;
+    }
+    s.streak = 0;
+    this.addFx(owner, 'swoon', t.x, t.y);
+    this.spill(owner, t.x, t.y, 12, 200, true, false);
+    this.sfx(owner, 'holy-chord', t.x, 1.8, 0.4);
+    return true;
   }
 
   private tickDash(owner: Owner): void {
@@ -566,7 +624,7 @@ export class RomanceKit implements KitModule {
     }
     if (this.simulates(owner)) {
       for (const t of this.targetsOf(owner)) {
-        if (d.kind === 'makeout' && this.tier(t) < MAKEOUT_MIN_TIER) continue;
+        if (d.kind === 'makeout' && this.tier(t) < this.makeoutTier(owner)) continue;
         const dx = t.x - f.x;
         const dy = t.y - f.y;
         const dist = Math.hypot(dx, dy);
@@ -637,7 +695,7 @@ export class RomanceKit implements KitModule {
       return;
     }
     // Make-out: the big finish, or the swoon.
-    if (this.simulates(owner) && t.hp / t.maxHp < SWOON_HP && !(t as unknown as { boss?: unknown }).boss) {
+    if (this.simulates(owner) && t.hp / t.maxHp < this.swoonHp(owner) && !(t as unknown as { boss?: unknown }).boss) {
       this.addFx(owner, 'swoon', t.x, t.y);
       this.sfx(owner, 'holy-chord', t.x, 1.4, 0.7);
       if (t === this.api.npc) this.relay(owner, 'rmc-sw');
@@ -677,11 +735,20 @@ export class RomanceKit implements KitModule {
         const v = this.victim(t, owner);
         v.goo.push(now + GOO_MS * t.statusDurMult);
         v.goo.sort((a, b) => b - a);
-        if (v.goo.length > GOO_MAX_STACKS) v.goo.length = GOO_MAX_STACKS;
+        const cap = this.focus(owner, 'chocolatier') ? CHOCOLATIER_STACKS : GOO_MAX_STACKS;
+        if (v.goo.length > cap) v.goo.length = cap;
       }
     }
     s.chocs = keep;
-    s.puddles = s.puddles.filter((p) => now - p.born < PUDDLE_MS);
+    s.puddles = s.puddles.filter((p) => now - p.born < this.puddleMs(owner));
+    if (!this.focus(owner, 'chocolatier')) return;
+    // Standing in a puddle: nothing wears off, and a clean pair of shoes gets one stack.
+    for (const t of this.targetsOf(owner)) {
+      if (!s.puddles.some((p) => Math.hypot(t.x - p.x, t.y - p.y) < chocR * 0.7 + this.bodyR(t) * 0.5)) continue;
+      const v = this.victim(t, owner);
+      const until = now + CHOCOLATIER_CLING_MS;
+      v.goo = v.goo.length ? v.goo.map((u) => Math.max(u, until)) : [until];
+    }
   }
 
   private tickHearts(owner: Owner, dt: number): void {
@@ -913,7 +980,7 @@ export class RomanceKit implements KitModule {
       const f = this.fighter(owner);
 
       for (const p of s.puddles) {
-        const k = (now - p.born) / PUDDLE_MS;
+        const k = (now - p.born) / this.puddleMs(owner);
         const a = Math.min(1, (1 - k) * 3) * Math.min(1, (now - p.born) / 120);
         drawGoo(gg, col, p.x, p.y, splashOf(this.fighter(owner), CHOC_R) * 0.7, a, p.seed, t);
       }
@@ -1215,11 +1282,12 @@ export class RomanceKit implements KitModule {
   //   Vulnerable → Shoot Your Shot: the date's blow grows with the tier — sit them down at tier 2+.
   //   Vulnerable → Smooch / Chocolates: both scale with the tier; spend them once the blush shows.
   //   Smooch → Chocolates: the fling lands them at chocolate range — lob the box after the throw.
+  //   Chocolatier focus: the box is the weapon — lob it whenever they stand in its ring.
   //   Love Bite: the heart pays for accuracy — aim at the centre (the difficulty's error does the rest).
 
   /** The F finisher is live: a swoon (under 15%) in reach. */
   npcSwoonReady(t: Fighter): boolean {
-    return this.tier(t) >= MAKEOUT_MIN_TIER && t.hp / t.maxHp < SWOON_HP && this.canMakeout('npc');
+    return this.tier(t) >= this.makeoutTier('npc') && t.hp / t.maxHp < this.swoonHp('npc') && this.canMakeout('npc');
   }
 
   bot(b: KitBot): string | null {
@@ -1231,11 +1299,11 @@ export class RomanceKit implements KitModule {
 
     if (!b.skipSpecials) {
       if (this.npcSwoonReady(t)) { const c = cast(ROMANCE_ID.makeout, t.x, t.y); if (c) return c; }
-      if (tier >= MAKEOUT_MIN_TIER && this.canMakeout('npc')) { const c = cast(ROMANCE_ID.makeout, t.x, t.y); if (c) return c; }
+      if (tier >= this.makeoutTier('npc') && this.canMakeout('npc')) { const c = cast(ROMANCE_ID.makeout, t.x, t.y); if (c) return c; }
       if (tier >= 2 && b.dist < DATE_RANGE) { const c = cast(ROMANCE_ID.shot, t.x, t.y); if (c) return c; }
       if (tier >= 1 && b.dist < SMOOCH_DASH + 40) { const c = cast(ROMANCE_ID.smooch, t.x, t.y); if (c) return c; }
       // Chocolates: at their landing ring — right after a throw, or once the blush shows.
-      if (b.dist > CHOC_NEAR - 40 && b.dist < CHOC_FAR + 30 && (tier >= 1 || this.victims.get(t)?.fling)) {
+      if (b.dist > CHOC_NEAR - 40 && b.dist < CHOC_FAR + 30 && (tier >= 1 || this.victims.get(t)?.fling || this.focus('npc', 'chocolatier'))) {
         const c = cast(ROMANCE_ID.chocolates, t.x, t.y);
         if (c) return c;
       }

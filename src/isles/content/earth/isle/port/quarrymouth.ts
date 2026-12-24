@@ -19,7 +19,7 @@ import { AT, QUARRYMOUTH_CROWD, QUARRYMOUTH_NPCS } from './people';
  * the Haul Road north to the Stonehold. The Long Step in the middle is the street: doorways cut
  * straight into the bedding, the Hearthstone, the Chock & Chisel, and the plaza where the Regent's
  * statue stands on the buried Old King. The quay at the bottom is cut stone to the water's edge, with
- * treadwheel cranes lowering blocks onto barges, the boatwright's slip, the tackle shop at the crane
+ * treadwheel cranes lowering blocks onto barges, the boatwright's slip, the angler's shack at the crane
  * pier — and in the middle of it, the size of a chapel, the Tithe Scales.
  *
  * You land at the end of the Barge Pier and walk up it straight at the Scales' right-hand pan,
@@ -493,7 +493,7 @@ const POIS: Poi[] = [
   { kind: 'sign', at: { x: 1400, y: 110 }, text: 'NORTH — the Haul Road to the Stonehold Court. Prince Bould\'s keep. Mind the rolling stones.' },
   { kind: 'sign', at: { x: 110, y: 690 }, text: 'WEST — the Dust Road to the Dunesea Court. Prince Sirocco\'s sands. Carry water.' },
   { kind: 'sign', at: { x: 2420, y: 690 }, text: 'EAST — the Glint Cut to the Geode Court. Prince Facet\'s town in the stone. Shade your eyes.' },
-  { kind: 'sign', at: { x: 1400, y: 1260 }, text: 'THE BARGE PIER — Moorings. Hulls: H. Bollard, at the slip. Tackle: Lode & Line, by the crane pier.' },
+  { kind: 'sign', at: { x: 1400, y: 1260 }, text: 'THE BARGE PIER — Moorings. Hulls: H. Bollard, at the slip. Rods and brewing: Lode & Line, by the crane pier.' },
   {
     kind: 'sign', at: { x: 600, y: 1150 },
     text: 'THE STONE TITHE. One block a season, each house, against the Regent\'s weight. The short shall rest until quarried.',
@@ -501,9 +501,9 @@ const POIS: Poi[] = [
   { kind: 'sign', at: { x: 1540, y: 560 }, text: 'REGENT GRAVANE, STEWARD OF THE HOLD, UNTIL THE KING WAKES. (Underneath, scratched: HE IS UNDER YOU.)' },
   { kind: 'sign', at: { x: 1660, y: 210 }, text: 'THE NAME-PIT. Street names, by order, to be retired. Do not dig. — the Regent\'s Clerk' },
   { kind: 'sign', at: { x: 1360, y: 960 }, text: 'THE GRAND STAIR. Four hundred steps to the Rim, or the lift (east). The steps disagree about the number.' },
-  { kind: 'chest', id: 'quarrymouth-chest-yard', at: { x: 80, y: 60 }, coins: 120, orbs: 1 },
-  { kind: 'chest', id: 'quarrymouth-chest-pier', at: { x: 2000, y: 1420 }, orbs: 2, coins: 60 },
-  { kind: 'chest', id: 'quarrymouth-chest-tithe', at: { x: 1060, y: 1250 }, coins: 380, open: { monarch: 'gravane' } },
+  { kind: 'chest', id: 'quarrymouth-chest-yard', at: { x: 80, y: 60 }, crate: 'treasure-rare', orbs: 1 },
+  { kind: 'chest', id: 'quarrymouth-chest-pier', at: { x: 2000, y: 1420 }, crate: 'treasure-common', orbs: 2 },
+  { kind: 'chest', id: 'quarrymouth-chest-tithe', at: { x: 1060, y: 1250 }, crate: 'treasure-rare', open: { monarch: 'gravane' } },
 ];
 
 export const QUARRYMOUTH_AREA: AreaDef = {

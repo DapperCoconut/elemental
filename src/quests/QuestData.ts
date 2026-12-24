@@ -15,7 +15,7 @@ const bounty = (name: string, element: string, level: number, mega?: QuestBounty
 const HUNT: Quest[] = [
   q('Fresh Tracks', 'Bring down three. Any three.', { shards: 60 }, { on: 'win', n: 3 }),
   q('Two Scents', 'I am fire and life. Beat me one of each.', { shards: 80 }, { on: 'win', n: 1, vs: ['fire'] }, { on: 'win', n: 1, vs: ['life'] }),
-  q('First Name on the Board', 'Cinderjaw is wanted. Pick BOUNTY in the duel menu to find him.', { shards: 100, journal: 'hunter' }, bounty('Old Cinderjaw', 'fire', 2)),
+  q('First Name on the Board', 'Cinderjaw is wanted. Pick BOUNTY in the duel menu to find him.', { shards: 100, crate: 'item-common' }, bounty('Old Cinderjaw', 'fire', 2)),
   q('Thin the Herd', 'Not the same one six times, either.', { shards: 120 }, { on: 'win', n: 6 }, { on: 'win', n: 4, each: 'vs' }),
   q('Bigger Game', 'These ones bite back.', { shards: 140 }, { on: 'win', n: 3, minDifficulty: 3 }),
   q('The Drowned Stag', 'It drinks from the deep end. Learn water first, then take it.', { shards: 170 }, { on: 'win', n: 2, vs: ['water'] }, bounty('The Drowned Stag', 'water', 5)),
@@ -112,7 +112,56 @@ const HARVEST: Quest[] = [
   q('Fill the Barn', 'A hundred and twenty points.', { shards: 400, corrupt: 100, fuel: 5 }, { on: 'points', n: 120 }),
   q('The Prize Bull', 'He charges, he turns round, he charges again.', { shards: 460, corrupt: 140, fuel: 7 }, bounty('The Prize Bull', 'hunt', 15, ['mega-juggernaut'])),
   q('Last Light', 'Level twenty. Two of them, before it gets dark.', { shards: 480, corrupt: 130, fuel: 6 }, { on: 'win', n: 2, minMutation: 20 }),
-  q('Harvest Home', 'One left standing in the field. It is wearing my face. Two MEGAs.', { shards: 900, corrupt: 300, fuel: 15, element: 'harvest' }, { on: 'points', n: 100, minMutation: 8 }, bounty('The Straw King', 'harvest', 17, ['mega-eruption', 'mega-heartroot'])),
+  q('Harvest Home', 'One left standing in the field. It is wearing my face. Two MEGAs.', { shards: 900, corrupt: 300, fuel: 15, element: 'marrow' }, { on: 'points', n: 100, minMutation: 8 }, bounty('The Straw King', 'harvest', 17, ['mega-eruption', 'mega-heartroot'])),
+];
+
+/** Fish he hands over, by short name. */
+const f = (id: string, n: number): [string, number] => [`fish-${id}`, n];
+
+const DEPTHS: Quest[] = [
+  q('Get the Line Wet', 'Three fish. Any fish, any water. The Hub has a pool.', { shards: 60, fish: [f('minnow', 3)], potions: ['angler:l'] }, { on: 'fish', n: 3 }),
+  q('Bait Money', 'Minnows for bait, perch for lunch.', { shards: 75, fish: [f('carp', 2)], potions: ['angler:l'] }, { on: 'fish', n: 3, fish: ['fish-minnow'] }, { on: 'fish', n: 2, fish: ['fish-perch'] }),
+  q('Four in the Book', 'Four kinds. Learn their names and I will give you my book.', { shards: 90, journal: 'fish', potions: ['sea@water:b'] }, { on: 'fish', n: 4, each: 'fish' }),
+  q('Rainbow Water', 'Tip a Sea Potion of the Drowned Reach in the Hub\'s pool, or sail there. Same fish.', { shards: 110, fish: [f('eel', 2), f('pike', 1)], potions: ['angler:l', 'sea@life:b'] }, { on: 'fish', n: 3, fish: ['fish-rainbow-shiner'] }),
+  q('Old Iron', 'Big ones only. My first rod was dredged up with a boat still on it.', { shards: 140, rod: 'rod-dredge', potions: ['angler:b'] }, { on: 'fish', n: 10 }, { on: 'fish', n: 3, minSize: 0.7 }),
+  q('Something Heavy', 'That rod brings up more than fish. Show me.', { shards: 140, fish: [f('mossback-mullet', 2)], potions: ['sea@fire:b', 'sea@earth:b'] }, { on: 'haul', n: 1 }, { on: 'fish', n: 3, isle: 'life' }),
+  q('Off the Pier', 'Sea fish. Crab, cod, ray. The pool will not have them unless you salt it.', { shards: 150, fish: [f('herring', 4), f('swordfish', 1)], potions: ['angler:b'] }, { on: 'fish', n: 6, home: ['ocean'] }),
+  q('Teeth', 'Eel and pike. Mind your fingers.', { shards: 165, fish: [f('volt-herring', 2)], potions: ['sea@electricity:b', 'angler:l'] }, { on: 'fish', n: 3, fish: ['fish-eel'] }, { on: 'fish', n: 3, fish: ['fish-pike'] }),
+  q('Three Tides', 'Three isles, three waters. One of each will do.', { shards: 180, potions: ['sea@air:b', 'sea@slime:b', 'angler:b'] }, { on: 'fish', n: 3, each: 'isle' }),
+  q('Storm Coming In', 'Fish bite before a squall. Fill the boat. What is following it is yours.', { shards: 280, element: 'tempest', potions: ['angler:b', 'sea@air:b'] }, { on: 'fish', n: 20 }, { on: 'fish', n: 8, each: 'fish' }),
+  q('Home Waters', 'Every isle has a fish that will not leave it. Four of those.', { shards: 220, fish: [f('viper-eel', 2)], potions: ['sea@fate:b', 'sea@sound:b'] }, { on: 'fish', n: 4, home: ['isle'], each: 'fish' }),
+  q('Salvage Rights', 'Finders, keepers. Three things that are not fish.', { shards: 230, fish: [f('lotfish', 2)], potions: ['angler:b', 'angler:b'] }, { on: 'haul', n: 3 }),
+  q('The Lamp Below', 'Rare ones live in every isle\'s water, one kind to each. Bring me one. Call it with the potion.', { shards: 260, fish: [f('chimefish', 2)], potions: ['sea:b', 'angler:g', 'sea@water:b'] }, { on: 'fish', n: 1, home: ['rare'] }),
+  q('Swordsman', 'One swordfish. Then four more monsters, so I know it was not luck.', { shards: 270, potions: ['sea@light:b', 'sea:b', 'angler:b'] }, { on: 'fish', n: 1, fish: ['fish-swordfish'] }, { on: 'fish', n: 4, minSize: 0.85 }),
+  q('Fifteen Fathoms', 'Fifteen kinds in the book. Do that and take the rod off my wall.', { shards: 350, rod: 'rod-depths', potions: ['angler:g', 'sea@fire:b'] }, { on: 'logged', n: 15 }, { on: 'fish', n: 15 }),
+  q('Deep Freight', 'Now you have a proper rod. Six hauls.', { shards: 330, fish: [f('glint-herring', 3)], potions: ['angler:g', 'sea@electricity:b'] }, { on: 'haul', n: 6 }),
+  q('All Weathers', 'Six different waters. No sitting in one spot.', { shards: 350, potions: ['sea@slime:b', 'sea@fate:b', 'sea@sound:b', 'sea:b'] }, { on: 'fish', n: 6, each: 'isle' }),
+  q('Two of a Kind You Never See', 'Two rare ones, and not the same one twice.', { shards: 400, fish: [f('lanternfish', 1)], potions: ['angler:x', 'sea:b', 'sea@light:b'] }, { on: 'fish', n: 2, home: ['rare'], each: 'fish' }),
+  q('A Full Hold', 'Forty. I will bring the ice.', { shards: 450, fish: [f('kingscale', 1), f('amber-carp', 1)], potions: ['sea:x', 'angler:g'] }, { on: 'fish', n: 40 }, { on: 'haul', n: 4 }),
+  q('What the Anchor Caught', 'Twenty kinds in the book and three rare ones on the deck. Then help me haul this up.', { shards: 850, element: 'corrosion', potions: ['angler:x', 'sea:x'] }, { on: 'logged', n: 20 }, { on: 'fish', n: 3, home: ['rare'] }, { on: 'haul', n: 5 }),
+];
+
+const STONE: Quest[] = [
+  q('Listen to the Rock', 'Break two crystals in the mine under the Hub. Listen while you do.', { shards: 70, crate: 'treasure-common', potions: ['mining:l'] }, { on: 'mine', n: 2, kind: 'gem' }),
+  q('A Rune on the Wall', 'Some fights have a small rune on the edge of the arena. Press E beside it and beat what it makes.', { shards: 100, crate: 'item-common', potions: ['mining:l'] }, { on: 'anomaly', n: 1 }),
+  q('Rubble', 'Plain rocks. The spirits hide under dull things, and so do trapdoors.', { shards: 110, crate: 'treasure-common', potions: ['mining:l', 'mining:l'] }, { on: 'mine', n: 5, kind: 'rock' }),
+  q('The Second Floor', 'Go down one. The songs are lower there.', { shards: 130, crate: 'item-common', potions: ['mining:b'] }, { on: 'mine', n: 5, kind: 'gem', minFloor: 2 }),
+  q('Bound Hands', 'Twelve of anything. I am binding you a brace; your swings will land harder down there.', { shards: 160, brace: 1.35, potions: ['mining:b'] }, { on: 'mine', n: 12 }, { on: 'anomaly', n: 1 }),
+  q('It Has Teeth', 'Not every crystal is a crystal. Break one that bites.', { shards: 170, crate: 'treasure-rare', potions: ['mining:l'] }, { on: 'mine', n: 1, kind: 'mimic' }),
+  q('Two Marks', 'Two more runes. The ring of stones wants to hear about them.', { shards: 190, crate: 'item-rare', potions: ['mining:b'] }, { on: 'anomaly', n: 2 }),
+  q('The Red Seam', 'Third floor. Five.', { shards: 200, crate: 'treasure-rare', potions: ['mining:b', 'mining:l'] }, { on: 'mine', n: 5, minFloor: 3 }),
+  q('False Idols', 'Three mimics. They do not belong in my circle.', { shards: 220, crate: 'item-rare', potions: ['mining:b'] }, { on: 'mine', n: 3, kind: 'mimic' }),
+  q('Older Than Bone', 'Something is asleep in the resin. Dig, and wake it kindly.', { shards: 320, element: 'amber', crate: 'treasure-rare', potions: ['mining:g'] }, { on: 'mine', n: 20 }, { on: 'anomaly', n: 2 }),
+  q('Different Voices', 'There are four runes. Beat two that are not alike.', { shards: 250, crate: 'item-rare', potions: ['mining:b', 'mining:b'] }, { on: 'anomaly', n: 2, each: true }),
+  q('The Deepest Floor', 'Fourth floor. It is warm down there. It should not be.', { shards: 270, crate: 'treasure-rare', potions: ['mining:g'] }, { on: 'mine', n: 6, minFloor: 4 }),
+  q('Under the Trapdoor', 'Rocks hide trapdoors. Find one, and clear all five rooms before the time runs out.', { shards: 320, crate: 'item-epic', potions: ['mining:g'] }, { on: 'dungeon', n: 1 }),
+  q('Twenty Crystals', 'Crystals. Rocks do not count today.', { shards: 320, crate: 'treasure-epic', potions: ['mining:g', 'mining:b'] }, { on: 'mine', n: 20, kind: 'gem' }),
+  q('The Second Binding', 'Three runes and ten from the deep floors. Then I bind your arms again, properly.', { shards: 380, brace: 1.8, potions: ['mining:g'] }, { on: 'anomaly', n: 3 }, { on: 'mine', n: 10, minFloor: 3 }),
+  q('The Elder', 'The big one at the bottom. Bring friends, or bring a lot of potion.', { shards: 420, crate: 'treasure-epic', potions: ['mining:x'] }, { on: 'mine', n: 1, kind: 'elder' }),
+  q('Against the Clock', 'Two dungeons.', { shards: 430, crate: 'item-epic', potions: ['mining:g', 'mining:g'] }, { on: 'dungeon', n: 2 }),
+  q('Teeth on a String', 'Six mimics. I am making a necklace.', { shards: 440, crate: 'treasure-epic', potions: ['mining:g', 'mining:b'] }, { on: 'mine', n: 6, kind: 'mimic' }),
+  q('Three of the Four', 'Three runes, no two alike, and a dungeon to finish.', { shards: 480, crate: 'item-legend', potions: ['mining:x'] }, { on: 'anomaly', n: 3, each: true }, { on: 'dungeon', n: 1 }),
+  q('The Whole Circle', 'All four runes, two dungeons, thirty stones. The spirits will teach you the rest themselves.', { shards: 900, element: 'arcana', crate: 'treasure-legend', potions: ['mining:x'] }, { on: 'anomaly', n: 4, each: true }, { on: 'dungeon', n: 2 }, { on: 'mine', n: 30 }),
 ];
 
 const MYTH: Quest[] = [
@@ -130,6 +179,46 @@ const MYTH: Quest[] = [
     bounty('The First Story', 'myth', 25, ['mega-watchers'])),
 ];
 
+/**
+ * Potions paid on top, by quest number. Hunt pays in quantity, Venom in mixtures, Silence in Slayers, Harvest in full bottles of
+ * the common four with a Nightmare every fifth, Myth in Economy, Progression and surprises.
+ */
+const POTIONS: Partial<Record<GiverId, Record<number, string[]>>> = {
+  hunt: {
+    1: ['damage:l', 'heal:l'], 2: ['speed:l', 'speed:l', 'heal:l'], 4: ['damage:b', 'clock:l', 'heal:l'], 5: ['heal:b', 'heal:l', 'speed:l'], 7: ['heal:b', 'heal:b', 'clock:l'],
+    8: ['speed:b', 'speed:l', 'clock:l'], 10: ['damage:b', 'damage:b', 'heal:b'], 11: ['clock:b', 'speed:b', 'heal:l', 'heal:l'], 13: ['damage:b', 'heal:b', 'speed:b', 'clock:b'],
+    15: ['heal:b', 'heal:b', 'damage:b', 'speed:l', 'clock:l'], 16: ['damage:b', 'clock:b', 'clock:b'], 18: ['damage:g', 'heal:g', 'speed:b', 'clock:b'], 19: ['damage:b', 'damage:b', 'heal:b', 'heal:b', 'speed:b', 'clock:b'],
+  },
+  venom: {
+    3: ['damage+heal:l'], 5: ['clock+speed:l'], 7: ['clock+damage:b'], 9: ['heal+speed:b'], 11: ['damage+speed:b'], 13: ['clock+heal:b'], 15: ['damage+heal:b', 'clock+speed:b'],
+    16: ['angler+economy:b'], 18: ['clock+damage:g'], 19: ['heal+speed:g'], 21: ['damage+speed:g'], 23: ['economy+progression:g'], 25: ['clock+heal:g', 'damage+heal:g'], 27: ['clock+damage:g', 'heal+speed:g'], 29: ['damage+heal:x'],
+  },
+  silence: {
+    1: ['slayer:l'], 2: ['slayer:l'], 4: ['slayer:b'], 6: ['slayer:l', 'slayer:l'], 8: ['slayer:b'], 9: ['slayer:b'], 11: ['slayer:b', 'slayer:l'], 12: ['slayer:g'], 14: ['slayer:b', 'slayer:b'],
+    15: ['slayer:g'], 17: ['slayer:g', 'slayer:b'], 18: ['slayer:x'], 19: ['slayer:g', 'slayer:g'],
+  },
+  harvest: {
+    1: ['damage:b', 'heal:b'], 2: ['clock:b', 'speed:b'], 4: ['damage:b'], 5: ['nightmare:b', 'heal:g'], 6: ['damage:b', 'clock:b'], 7: ['speed:g', 'heal:b'], 9: ['damage:g', 'heal:b'],
+    10: ['nightmare:b', 'clock:g'], 11: ['heal:g', 'speed:b'], 12: ['damage:g', 'clock:b'], 14: ['heal:g', 'speed:g'], 15: ['nightmare:b', 'damage:g'], 16: ['clock:g', 'heal:g'], 17: ['damage:g', 'speed:g'], 19: ['heal:g', 'clock:g'], 20: ['nightmare:b', 'damage:g', 'heal:g'],
+  },
+  myth: {
+    1: ['economy:b', 'progression:b', 'random:x'], 2: ['economy:g', 'progression:g', 'random:x'], 3: ['economy:g', 'progression:g', 'random:x', 'random:x'],
+    4: ['cure:b', 'economy:g', 'random:x'], 5: ['economy:x', 'progression:x', 'random:x', 'random:x'],
+  },
+};
+/** Crates paid on top: a few. */
+const CRATES_PAID: Partial<Record<GiverId, Record<number, QuestReward['crate']>>> = {
+  hunt: { 6: 'item-common', 9: 'item-rare', 12: 'item-rare', 17: 'item-epic', 20: 'item-legend' },
+  venom: { 10: 'treasure-rare', 20: 'treasure-epic', 30: 'treasure-legend' },
+  silence: { 7: 'treasure-rare', 13: 'treasure-epic', 20: 'treasure-legend' },
+  harvest: { 8: 'treasure-rare', 18: 'treasure-epic' },
+};
+const LINES: [GiverId, Quest[]][] = [['hunt', HUNT], ['venom', VENOM], ['silence', SILENCE], ['harvest', HARVEST], ['depths', DEPTHS], ['stone', STONE], ['myth', MYTH]];
+for (const [id, line] of LINES) line.forEach((quest, i) => {
+  const potions = POTIONS[id]?.[i + 1], crate = CRATES_PAID[id]?.[i + 1];
+  quest.reward = { ...quest.reward, ...(potions ? { potions } : {}), ...(crate ? { crate } : {}) };
+});
+
 /** The gate for quests the Disgraced King stands in front of. */
 export const VENOM_KING_FROM = 20;
 
@@ -139,6 +228,8 @@ export const GIVERS: readonly Giver[] = [
   { id: 'venom', element: 'slime', name: 'Venom', title: 'THE BREWING BENCH', accent: 0x66cc44, unlock: 'Discover an element in the Lab.', quests: VENOM, kingFrom: VENOM_KING_FROM },
   { id: 'silence', element: 'mute', name: 'Silence', title: 'THE QUIET ROOM', accent: 0xb9b9c6, unlock: 'Get five stretches down an isle in Invasion.', quests: SILENCE },
   { id: 'harvest', element: 'harvest', name: 'Harvest', title: 'THE LAST FIELD', accent: 0xa66ae0, unlock: 'Beat a foe of mutation level 10 or higher.', quests: HARVEST },
+  { id: 'depths', element: 'depths', name: 'Depths', title: 'THE LAST PIER', accent: 0x4a9ad8, unlock: 'Catch a fish.', quests: DEPTHS },
+  { id: 'stone', element: 'stone', name: 'Stone', title: 'THE RUNE CIRCLE', accent: 0x5ae0c0, unlock: 'Break something in the Hub\'s mine.', quests: STONE },
   { id: 'myth', element: 'myth', name: 'Myth', title: 'THE STORY TREE', accent: 0x9a86ff, unlock: 'Finish a Legend: beat its final boss.', quests: MYTH },
 ];
 

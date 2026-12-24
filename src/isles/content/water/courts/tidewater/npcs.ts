@@ -47,58 +47,57 @@ export const TIDEWATER_NPCS: NpcDef[] = [
       {
         lines: [
           'Wrack & Sundries. Anything the sea leaves on the flats, I dry it, price it and sell it back to you.',
-          'Charms are for keeping — you can wear three. Samphire and kelp salt are for Morwenna\'s ovens.',
-          'Fish? I\'ll buy fish. Blennies, dabs, anything with a face on it.',
+          'Charms are for keeping: set them in your crest. Potions are for drinking. Do not mix the two up. People have.',
+          'Fish? I\'ll buy fish. Minnows, perch, anything with a face on it.',
         ],
       },
     ],
     barks: [
       { when: PRINCE, lines: ['Half off wrack! Well. A third.', 'Nobody\'s counting the tithe today. I am counting my till.'] },
-      { lines: ['Fresh wrack, dry as a bone!', 'Charms, floats, salvage — mind the step, it\'s wet.', 'Kelp salt! Samphire! Bottled things!'] },
+      { lines: ['Fresh wrack, dry as a bone!', 'Charms, floats, salvage — mind the step, it\'s wet.', 'Kelp salt! Bottled things! Crates off the wreck!'] },
     ],
   },
 
-  // ── Morwenna Kettle — the bakery ─────────────────────────────────────
+  // ── Morwenna Kettle — the baker ──────────────────────────────────────
   {
     id: 'tidewater-morwenna',
     name: 'Morwenna Kettle',
     title: 'The Low-Tide Larder',
     look: { body: 0xe6c3a3, accent: 0x8a5a3a, hat: 'chef', traits: ['apron'], size: 1.2 },
     at: { x: 760, y: 1092 },
-    role: { kind: 'bakery', id: 'tidewater-larder' },
     talks: [
       {
         when: QUEEN,
         lines: [
           'I baked through a whole flood and the oven never went out. I\'m going to bake through ALL of them now.',
-          'Bring me fish and I\'ll put a crust on it. Same as ever. Better than ever.',
+          'The low row\'s children come up for the first tray. They used to come up for the crumbs. Same oven. Better than ever.',
         ],
       },
       {
         when: PRINCE,
         lines: [
           'No Taster at my door this morning. First pasty of the batch went to a child. A CHILD. As it should.',
-          'The ovens are hot and the tide\'s nobody\'s. What are we cooking?',
+          'The ovens are hot and the tide\'s nobody\'s. I hardly know what to do with a whole batch.',
         ],
       },
       {
         when: { questDone: 'tidewater-q-first-pasty' },
         lines: [
           'Brill Salter\'s not been back since you salted him. My pasties go to who I say now.',
-          'Blennies and samphire, dabs in batter, chowder when the cod comes in. Bring me the sea.',
+          'Minnow and samphire for the low row, tonight and every night. And nobody stands at the oven door but me.',
         ],
       },
       {
         lines: [
           'The Low-Tide Larder. I bake between tides — the oven\'s up on the stilts, the flour stays dry, mostly.',
-          'You bring the fish, I bring the crust. Eat it before a fight and it\'ll see you through.',
-          'Blennies off the tide pools, dabs off the flats, and Brinehollow cod if you\'ve been down the causeway.',
+          'It all goes to the walk and the low row. If you want something to fight on, that\'s a bottle, not a pasty.',
+          'Jory Gullet brews those, on the Brinehollow pier. Bring Jory the fish. Bring me the gossip.',
         ],
       },
     ],
     barks: [
       { when: PRINCE, lines: ['First pasty\'s free! Because I SAY so!'] },
-      { lines: ['Pasties hot before the flood!', 'Mind the crust, mind the tide.', 'Who\'s brought me blennies?'] },
+      { lines: ['Pasties hot before the flood!', 'Mind the crust, mind the tide.', 'Who\'s after a crust?'] },
     ],
   },
 
@@ -254,7 +253,7 @@ export const TIDEWATER_NPCS: NpcDef[] = [
         when: QUEEN,
         lines: [
           'Queen\'s gone into her own maelstrom, they\'re saying. Sea doesn\'t care. Sea never cared. Lovely, that.',
-          'Pools are full of blennies this morning. Even the fish have heard.',
+          'Pools are full of minnows this morning. Even the fish have heard.',
         ],
       },
       {
@@ -267,21 +266,21 @@ export const TIDEWATER_NPCS: NpcDef[] = [
       {
         when: { questDone: 'tidewater-q-first-pasty' },
         lines: [
-          'Heard you cooked blennies for Morwenna and saw off the Taster. Hah! Brill Salter, salted.',
-          'Blennies bite at anything. Sand dabs lie flat and fight sideways. Keep \'em in the bar.',
+          'Heard you caught minnows for Morwenna and saw off the Taster. Hah! Brill Salter, salted.',
+          'Minnows bite at anything. Shiners flash and run. Pike bite back. Keep \'em in the bar.',
         ],
       },
       {
         lines: [
           'The tide pools. Every flood fills them, every ebb leaves the fish behind. Easiest fishing on the isle.',
           'Got a rod? Cast from the rocks. When it bites, keep the fish inside the catch bar till the line\'s in.',
-          'Tidepool blennies are greedy little things. Sand dabs are flat, and sly, and fight dirty.',
+          'Minnows are greedy little things. Shiners are the pretty ones. Jory brews four of those into a Sea Potion.',
         ],
       },
     ],
     barks: [
       { when: PRINCE, lines: ['Untaxed knots. Every one.'] },
-      { lines: ['Shh. Blenny.', 'Mind the rocks, the weed\'s slick.', 'Tide\'s turning. Tide\'s always turning.'] },
+      { lines: ['Shh. Minnow.', 'Mind the rocks, the weed\'s slick.', 'Tide\'s turning. Tide\'s always turning.'] },
     ],
   },
 

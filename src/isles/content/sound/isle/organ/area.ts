@@ -642,14 +642,14 @@ const POIS: Poi[] = [
   { kind: 'waystone', at: { x: 660, y: 2430 } },
   { kind: 'sign', at: { x: 1080, y: 2480 }, text: 'THE GREAT ORGAN. Blowers to the wheel. Silence in the instrument. By order of the Maestro.' },
   { kind: 'encounter', id: 'organ-warden-1' },
-  { kind: 'chest', id: 'organ-chest-valve', at: { x: 1480, y: 1770 }, item: 'charm-bellows-valve' },
+  { kind: 'chest', id: 'organ-chest-valve', at: { x: 1480, y: 1770 }, crate: 'treasure-epic' },
   { kind: 'lever', at: STOP_W, flag: FLAG_DIAPASON, label: 'Draw the Open Diapason' },
   { kind: 'lever', at: STOP_E, flag: FLAG_VOX, label: 'Draw the Vox Humana' },
   { kind: 'sign', at: { x: 900, y: 1640 }, text: 'When the key lights, the pipe speaks. Stand off the pallet.' },
-  { kind: 'chest', id: 'organ-chest-forest', at: { x: 300, y: 1600 }, coins: 160, orbs: 4 },
+  { kind: 'chest', id: 'organ-chest-forest', at: { x: 300, y: 1600 }, crate: 'treasure-rare', orbs: 4 },
   { kind: 'encounter', id: 'organ-warden-2' },
   { kind: 'encounter', id: 'organ-warden-3' },
-  { kind: 'chest', id: 'organ-chest-loft', at: { x: 360, y: 430 }, item: 'charm-vox-humana' },
+  { kind: 'chest', id: 'organ-chest-loft', at: { x: 360, y: 430 }, crate: 'treasure-epic' },
   { kind: 'monarch', id: 'cadenza', at: { x: MID, y: 210 } },
 ];
 

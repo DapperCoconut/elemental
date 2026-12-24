@@ -5,7 +5,7 @@ import { mixC } from '../../../../art/IsleArt';
 
 /**
  * The Abyssal Court's colours and the drawing bricks every part of it shares — the world
- * painter, the arena floor, the five gimmicks, Prince Lanternjaw and the charms all paint with
+ * painter, the arena floor, the five gimmicks and Prince Lanternjaw all paint with
  * these, so the trench city reads as one place from the map to the fight.
  *
  * The look: a city at the bottom of the sea inside one vast bubble of air. The ground is
@@ -221,8 +221,8 @@ export function drawRib(g: Phaser.GameObjects.Graphics, x: number, y: number, h:
 }
 
 /**
- * A small deep-sea fish seen from the side — used for shoals, hagfish, lanternfish on the
- * charms and the trench. `glow` lights a row of photophores along its belly.
+ * A small deep-sea fish seen from the side — used for shoals, hagfish and the
+ * trench. `glow` lights a row of photophores along its belly.
  */
 export function drawFish(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, s: number, body: number, glow: number, alpha = 1): void {
   const ux = Math.cos(a), uy = Math.sin(a), nx = -uy, ny = ux;

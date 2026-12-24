@@ -26,7 +26,6 @@ export const LASER_ID = {
 // ── Reflection scaling (shared by every laser) ────────────────────────────────
 /** Damage multiplier by reflections so far (walls, bounces inside a laser field and a tripwire crossing), capped at 4. */
 const REFL_MULT = [1, 1.6, 2.3, 3.1, 4.0];
-const REFL_CAP = REFL_MULT.length - 1;
 /** No beam is longer than this, however it bounces. */
 const BEAM_MAX_LEN = 2600;
 const MUZZLE = 18;
@@ -78,6 +77,21 @@ const SPLICER_SWAP_MS = 400;
 /** The railgun's muzzle sits this far out from the body along the beam. */
 const RAIL_LEN = 40;
 const RAIL_LIFT = 6;
+
+// Focuses
+/** Trickshot: more walls, and one more reflection that counts. */
+const TRICK_WALLS = 5;
+const TRICK_MAX_LEN = 4200;
+const TRICK_MULT = [0.5, ...REFL_MULT.slice(1), 5.0];
+/** Lattice: a second field, and both of them burn. */
+const LATTICE_FIELDS = 2;
+const LATTICE_FIELD_DMG = 4;
+const LATTICE_WALLS = 2;
+/** Dragnet: the wire creeps after whoever is nearest, this many px a second. */
+const DRAGNET_CRAWL = 70;
+const DRAGNET_MARK_MULT = 1.6;
+const DRAGNET_FIELD_MS = 3500;
+const DRAGNET_CLICK_DMG = 6;
 
 type LaserKind = 'click' | 'splicer';
 
@@ -184,6 +198,11 @@ export class LaserKit implements KitModule {
   private alive(f: Fighter | null | undefined): boolean { return !!f && f.active && f.hp > 0; }
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
 
+  private focus(owner: Owner, name: 'trickshot' | 'lattice' | 'dragnet'): boolean { return this.api.hasFocus(owner, `laser-${name}`); }
+  private clickWalls(owner: Owner): number {
+    return this.focus(owner, 'trickshot') ? TRICK_WALLS : this.focus(owner, 'lattice') ? LATTICE_WALLS : CLICK_WALLS;
+  }
+
   private isLaser(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === LASER_ELEMENT_ID : this.api.npcElementId === LASER_ELEMENT_ID;
   }
@@ -267,7 +286,7 @@ export class LaserKit implements KitModule {
    */
   trace(owner: Owner, ox: number, oy: number, ang: number, kind: LaserKind): Trace {
     const caster = this.fighter(owner);
-    const maxWalls = kind === 'splicer' ? 0 : CLICK_WALLS;
+    const maxWalls = kind === 'splicer' ? 0 : this.clickWalls(owner);
     const pad = kind === 'splicer' ? SPLICER_PAD : CLICK_PAD;
     const bodies = this.targetsOf(owner);
     if (this.alive(caster) && !bodies.includes(caster)) bodies.push(caster);
@@ -285,7 +304,7 @@ export class LaserKit implements KitModule {
     let dy = Math.sin(ang);
     let refl = 0;
     let walls = 0;
-    let budget = BEAM_MAX_LEN;
+    let budget = this.focus(owner, 'trickshot') ? TRICK_MAX_LEN : BEAM_MAX_LEN;
     const live = this.fields.filter((fd) => this.now < fd.until);
     // A field the laser starts inside never traps it.
     for (const fd of live) if (Math.hypot(fd.x - ox, fd.y - oy) <= fd.r) usedFields.push(fd);
@@ -377,9 +396,10 @@ export class LaserKit implements KitModule {
 
   /** What a hit does: the base times the reflection multiplier (and the mark). */
   private hitDamage(owner: Owner, kind: LaserKind, h: Hit): number {
-    const base = kind === 'splicer' ? SPLICER_DMG : CLICK_DMG;
-    let d = base * REFL_MULT[Math.min(REFL_CAP, h.refl)];
-    if (h.refl > 0 && h.f !== this.fighter(owner) && this.isMarked(h.f, owner)) d *= MARK_MULT;
+    const base = kind === 'splicer' ? SPLICER_DMG : this.focus(owner, 'dragnet') ? DRAGNET_CLICK_DMG : CLICK_DMG;
+    const table = kind === 'click' && this.focus(owner, 'trickshot') ? TRICK_MULT : REFL_MULT;
+    let d = base * table[Math.min(table.length - 1, h.refl)];
+    if (h.refl > 0 && h.f !== this.fighter(owner) && this.isMarked(h.f, owner)) d *= this.focus(owner, 'dragnet') ? DRAGNET_MARK_MULT : MARK_MULT;
     return Math.round(d);
   }
 
@@ -441,9 +461,9 @@ export class LaserKit implements KitModule {
     const x = Phaser.Math.Clamp(tx, b.left + FIELD_R * 0.5, b.right - FIELD_R * 0.5);
     const y = Phaser.Math.Clamp(ty, b.top + FIELD_R * 0.5, b.bottom - FIELD_R * 0.5);
     const mine = this.fields.filter((fd) => fd.owner === owner);
-    if (mine.length >= FIELD_MAX) this.fields.splice(this.fields.indexOf(mine[0]), 1);
+    if (mine.length >= (this.focus(owner, 'lattice') ? LATTICE_FIELDS : FIELD_MAX)) this.fields.splice(this.fields.indexOf(mine[0]), 1);
     const now = this.now;
-    this.fields.push({ owner, x, y, r: splashOf(f, FIELD_R), born: now, until: now + FIELD_MS, seed: Math.random() * 10, flashAt: now, tickAt: now + FIELD_TICK_MS });
+    this.fields.push({ owner, x, y, r: splashOf(f, FIELD_R), born: now, until: now + (this.focus(owner, 'dragnet') ? DRAGNET_FIELD_MS : FIELD_MS), seed: Math.random() * 10, flashAt: now, tickAt: now + FIELD_TICK_MS });
     this.avatar(owner)?.play('punch', Math.atan2(y - f.y, x - f.x));
     this.flare(owner);
     this.sfx(owner, 'beam-charge', x, 1.5, 0.45);
@@ -459,7 +479,7 @@ export class LaserKit implements KitModule {
         const caster = this.fighter(fd.owner);
         for (const f of this.targetsOf(fd.owner)) {
           if (Math.hypot(f.x - fd.x, f.y - fd.y) > fd.r + this.bodyR(f) * 0.5) continue;
-          f.takeDamage(FIELD_DMG, { source: caster, sourceX: fd.x, sourceY: fd.y, dot: true });
+          f.takeDamage(this.focus(fd.owner, 'lattice') ? LATTICE_FIELD_DMG : FIELD_DMG, { source: caster, sourceX: fd.x, sourceY: fd.y, dot: true });
         }
       }
     }
@@ -680,7 +700,7 @@ export class LaserKit implements KitModule {
       s.beams = s.beams.filter((b) => now - b.born < CLICK_FX_MS);
       s.blinks = s.blinks.filter((b) => now - b.born < PHOTON_FX_MS);
       if (s.trip && now >= s.trip.until) s.trip = null;
-      this.tickTrip(owner);
+      this.tickTrip(owner, dt);
     }
     this.tickFields();
     this.marks = this.marks.filter((m) => now < m.until && this.alive(m.f));
@@ -688,10 +708,25 @@ export class LaserKit implements KitModule {
     this.updateAvatars(delta);
   }
 
+  /** Dragnet: both ends slide along their walls toward the nearest enemy. */
+  private crawl(owner: Owner, tr: Tripwire, dt: number): void {
+    const flat = tr.ay === tr.by;
+    let gap = Infinity;
+    for (const f of this.targetsOf(owner)) {
+      const d = flat ? f.y - tr.ay : f.x - tr.ax;
+      if (Math.abs(d) < Math.abs(gap)) gap = d;
+    }
+    if (!Number.isFinite(gap)) return;
+    const step = Phaser.Math.Clamp(gap, -DRAGNET_CRAWL * dt, DRAGNET_CRAWL * dt);
+    if (flat) { tr.ay += step; tr.by += step; } else { tr.ax += step; tr.bx += step; }
+  }
+
   /** Bodies on the tripwire beam are hurt and marked (once a second each). */
-  private tickTrip(owner: Owner): void {
+  private tickTrip(owner: Owner, dt: number): void {
     const tr = this.side(owner).trip;
-    if (!tr || !this.simulates(owner)) return;
+    if (!tr) return;
+    if (this.focus(owner, 'dragnet')) this.crawl(owner, tr, dt);
+    if (!this.simulates(owner)) return;
     const now = this.now;
     const ex = tr.bx - tr.ax;
     const ey = tr.by - tr.ay;
@@ -827,7 +862,7 @@ export class LaserKit implements KitModule {
     if (abilityId === LASER_ID.tripwire && s.trip) return Math.max(0, s.trip.until - time) / TRIP_MS;
     if (abilityId === LASER_ID.field) {
       const fd = this.fields.find((q) => q.owner === 'player');
-      if (fd) return Math.max(0, fd.until - time) / FIELD_MS;
+      if (fd) return Math.max(0, fd.until - time) / (fd.until - fd.born);
     }
     return null;
   }
@@ -956,8 +991,7 @@ export class LaserKit implements KitModule {
       }
       const splicerReady = self.getCooldownRatio(LASER_ID.splice) >= 1 && !this.splicing('npc');
       // A field on them first, so the Splicer (and the bank shots) bounce inside it.
-      const myField = this.fields.find((fd) => fd.owner === 'npc');
-      const fieldOnThem = !!myField && Math.hypot(myField.x - t.x, myField.y - t.y) < myField.r;
+      const fieldOnThem = this.fields.some((fd) => fd.owner === 'npc' && Math.hypot(fd.x - t.x, fd.y - t.y) < fd.r);
       if (fieldReady && !fieldOnThem && b.dist < 650) {
         const c = cast(LASER_ID.field, t.x, t.y);
         if (c) return c;

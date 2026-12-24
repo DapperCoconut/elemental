@@ -23,13 +23,13 @@ export const STORMEYE_NPCS: NpcDef[] = [
     role: { kind: 'shop', id: 'stormeye-shop' },
     talks: [
       { when: KING, lines: ['Sold my last oilskin to a man going UP to the Lung to smash bottles. Gave him a discount. Twice.', 'There\'s sun on the wall-walk some mornings now. I don\'t know what to stock for sun.'] },
-      { when: PRINCE, lines: ['No forecast posted this morning. Nobody knows what to wear. Business has never been better.', 'Charms on the bench. The copper\'s honest even when the weather isn\'t.'] },
+      { when: PRINCE, lines: ['No forecast posted this morning. Nobody knows what to wear. Business has never been better.', 'Potions on the bench. What\'s in the bottle is honest even when the weather isn\'t.'] },
       { when: { questDone: 'stormeye-torn-row' }, lines: ['Orrin bought every sack of mortar I had for the Torn Row. Paid in coin, not breath. I nearly wept.'] },
-      { lines: ['Brassey\'s. Oilskins, copper braid, storm glass, and charms for folk who\'d like to see tomorrow.', 'Everything here has been struck by lightning at least once. That\'s not a boast, it\'s just Stormeye.'] },
+      { lines: ['Brassey\'s. Oilskins, copper braid, storm glass, and potions for folk who\'d like to see tomorrow.', 'Everything here has been struck by lightning at least once. That\'s not a boast, it\'s just Stormeye.'] },
     ],
     barks: [
       { when: KING, lines: ['Sunhats? Do we sell sunhats?', 'Blue sky. Imagine.'] },
-      { when: PRINCE, lines: ['No forecast! Ha!', 'Copper, coats, charms.'] },
+      { when: PRINCE, lines: ['No forecast! Ha!', 'Copper, coats, potions.'] },
       { lines: ['Oilskins! Dry as a sermon!', 'Copper braid by the yard.', 'Mind the gutter, it bites.'] },
     ],
   },
@@ -98,14 +98,14 @@ export const STORMEYE_NPCS: NpcDef[] = [
     talks: [
       { when: KING, lines: ['Fish soup for the whole isle, I said. They came up from Windlass with pots. I said: bring bigger pots.'] },
       { when: PRINCE, lines: ['No permits, no Dredge, no tithe. Just a woman, a pot and a cistern. Pull up a crate.'] },
-      { when: { questDone: 'stormeye-cistern-supper' }, lines: ['Shad stew on the boil and a crab for the becalmed, mashed fine so they can sip it.', 'Every Thursday from now on. Dredge can come and eat it if he likes. He won\'t.'] },
-      { when: { quest: 'stormeye-cistern-supper', stage: 1 }, lines: ['Crabs hide in the hail at the bottom. Cold, slow, and sweet as you like. Bring me one.'] },
-      { when: { quest: 'stormeye-cistern-supper' }, lines: ['Shad first. They come up in the rain, silver as a flash. Any rod does.'] },
+      { when: { questDone: 'stormeye-cistern-supper' }, lines: ['Perch stew on the boil and an eel for the becalmed, mashed fine so they can sip it.', 'Every Thursday from now on. Dredge can come and eat it if he likes. He won\'t.'] },
+      { when: { quest: 'stormeye-cistern-supper', stage: 1 }, lines: ['Eels lie in the hail at the bottom. Cold, cross, and sweet as you like. Bring me one.'] },
+      { when: { quest: 'stormeye-cistern-supper' }, lines: ['Three perch first. They come up in the rain, spines and all. Any rod does.'] },
       { lines: ['I feed the becalmed. Broth, mostly — they can\'t chew asleep. The cistern\'s fish are the best thing for it.', 'But Sluicewarden Dredge says the fish are the Prince\'s rain, so they\'re the Prince\'s fish. Permits only.'] },
     ],
     barks: [
       { when: PRINCE, lines: ['Pull up a crate!', 'No permits, love.'] },
-      { lines: ['Broth for the sleepers.', 'Shad in the rain.', 'Permits, he says. Permits.'] },
+      { lines: ['Broth for the sleepers.', 'Perch in the rain.', 'Permits, he says. Permits.'] },
     ],
   },
   {

@@ -146,14 +146,14 @@ export const SAILMAKER_NPCS: NpcDef[] = [
         'Forty houses. Wet through, every one. But they\'re ours again, and you can\'t tithe a doorstep.',
       ] },
       { when: { questDone: Q_COVE }, lines: [
-        'The gar spine makes a lovely needle. I\'ve mended three nets with it already. Bass in every one.',
+        'The pike\'s jaw makes a lovely needle. I\'ve mended three nets with it already. Perch in every one.',
         'Fish when you like, dear. The cove\'s yours. Nobody else\'s, now that Sluice won\'t row in.',
       ] },
       { when: PRINCE, lines: [
         'Hem\'s gone and the skiff\'s stopped coming. Never thought I\'d see the cove without a tithe-boat in it.',
       ] },
       { when: { quest: Q_COVE, stage: 3 }, lines: ['That\'s Sluice beaching his skiff. Mind him, dear — he\'s wetter than he looks.'] },
-      { when: { quest: Q_COVE }, lines: ['Three bass, one gar. Off the jetty end is best. Mind the chimney-pots.'] },
+      { when: { quest: Q_COVE }, lines: ['Three perch, one pike. Off the jetty end is best. Mind the chimney-pots.'] },
       { lines: [
         'That out there was Lowstitch. I was born in the third house from the jetty. You can see the chimney.',
         'Fish bite well round the roofs. They like a drowned house. Lots of places to hide.',
@@ -162,7 +162,7 @@ export const SAILMAKER_NPCS: NpcDef[] = [
     ],
     barks: [
       { when: PRINCE, lines: ['No skiff today. Nor tomorrow.', 'Doorsteps! I can see doorsteps!'] },
-      { lines: ['Over, under, knot...', 'Third house from the jetty.', 'Bass are running.'] },
+      { lines: ['Over, under, knot...', 'Third house from the jetty.', 'Perch are running.'] },
     ],
   },
 

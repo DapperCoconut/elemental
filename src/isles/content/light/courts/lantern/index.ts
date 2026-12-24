@@ -3,7 +3,6 @@ import { LANTERN_AREA } from './area';
 import { LANTERN_ENCOUNTERS, LANTERN_GIMMICKS } from './encounters';
 import { FALLEN } from './fallen';
 import { LANTERN_FLOOR } from './floor';
-import { ART_WISP, LANTERN_FISH, LANTERN_FISHERIES, LANTERN_ITEMS, LANTERN_SCRIPTS, LANTERN_SHOPS } from './items';
 import { LANTERN_COLOR } from './palette';
 import { WISP_BOSS } from './prince';
 import { LANTERN_QUESTS } from './quests';
@@ -22,7 +21,7 @@ export const LANTERN_COURT: CourtBundle = {
     isle: 'light',
     element: 'soul',
     name: 'The Lantern Court',
-    prince: { id: 'wisp', name: 'Prince Wisp', title: 'the Lamplighter', artifact: ART_WISP },
+    prince: { id: 'wisp', name: 'Prince Wisp', title: 'the Lamplighter' },
     tier: 2,
     area: 'lantern',
     floor: LANTERN_FLOOR,
@@ -33,10 +32,5 @@ export const LANTERN_COURT: CourtBundle = {
   area: LANTERN_AREA,
   gimmicks: LANTERN_GIMMICKS,
   boss: WISP_BOSS,
-  items: LANTERN_ITEMS,
-  scripts: LANTERN_SCRIPTS,
-  shops: LANTERN_SHOPS,
-  fish: LANTERN_FISH,
-  fisheries: LANTERN_FISHERIES,
   fallen: FALLEN,
 };

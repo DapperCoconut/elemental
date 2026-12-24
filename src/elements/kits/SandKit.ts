@@ -187,6 +187,24 @@ const MINI_IDOL_SHOT_MS = 1500;
 const MINI_IDOL_R = 52;
 const MINI_IDOL_SPIN = 1.1;
 
+// ── Focuses ──
+/** Airborne: shoot from the air. A shot that lands from there hurries the next one. */
+const AIRBORNE_FLOOR_BASE = 20;
+const AIRBORNE_AIR = 10;
+const AIRBORNE_RELOAD = 0.65;
+const AIRBORNE_AWAKE_MS = 9000;
+/** Pharaoh: a shorter climb to an idol that answers your gun. */
+const PHARAOH_STEPS = 5;
+const PHARAOH_AWAKE_MS = 18000;
+const PHARAOH_BASE = 22;
+/** Caravan: two long-lived decks, and the gun likes them. */
+const CARAVAN_BRIDGE_MS = 9000;
+const CARAVAN_BRIDGES = 2;
+const CARAVAN_RELOAD = 0.6;
+const CARAVAN_GOLDEN_MS = 4000;
+/** How long before the gun is ready a Airborne bot leaves the floor. */
+const AIRBORNE_BOT_LEAD_MS = 150;
+
 // ── Laser hazards ──
 // What a course is salted with. All three are the same 8 on the same re-hit clock, and all three
 // are answered the same way every other danger in this kit is: be in the air. A laser only ever
@@ -481,6 +499,8 @@ function makeSide(owner: Owner): Side {
 // ── Arena API ────────────────────────────────────────────────────────────────
 
 export interface SandArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -592,6 +612,22 @@ export class SandKit implements SummonPurgeTarget {
 
   private isSand(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === 'dune' : this.api.npcElementId === 'dune';
+  }
+
+  private focus(owner: Owner, name: 'airborne' | 'pharaoh' | 'caravan'): boolean {
+    return this.api.hasFocus(owner, `dune-${name}`);
+  }
+  private awakeMs(owner: Owner): number {
+    return this.focus(owner, 'pharaoh') ? PHARAOH_AWAKE_MS : this.focus(owner, 'airborne') ? AIRBORNE_AWAKE_MS : PYRAMID_AWAKE_MS;
+  }
+  private bridgeMs(owner: Owner): number { return this.focus(owner, 'caravan') ? CARAVAN_BRIDGE_MS : BRIDGE_LIFE_MS; }
+  private airBonus(owner: Owner): number { return this.focus(owner, 'airborne') ? AIRBORNE_AIR : SHOT_BONUS_AIR; }
+  /** Off the floor with nothing under you. */
+  private inAir(s: Side): boolean { return s.standing === null && s.onBridge === null && s.z > AIRBORNE_Z; }
+  /** Poison, lasers and lava are warnings, so a focus's one hue must not reach them. */
+  private dangerCol(owner: Owner): SandColorFn {
+    const f = this.focus(owner, 'airborne') || this.focus(owner, 'pharaoh') || this.focus(owner, 'caravan');
+    return f ? (c) => c : this.col(owner);
   }
 
   /** Shop upgrades, for whichever side is asking. */
@@ -1125,7 +1161,7 @@ export class SandKit implements SummonPurgeTarget {
 
     const id = ++this.courseSeq;
     const long = kind === 'pyramid';
-    const steps = long ? 8 + Math.floor(Math.random() * 3) : 3 + Math.floor(Math.random() * 2);
+    const steps = long ? (this.focus(owner, 'pharaoh') ? PHARAOH_STEPS : 8) + Math.floor(Math.random() * 3) : 3 + Math.floor(Math.random() * 2);
     const c: Course = {
       id, owner, kind, claimed: false, reached: -1, total: steps + 1,
       expiresAt: this.now + (long ? PYRAMID_LIFE_MS : RUINS_LIFE_MS),
@@ -1261,7 +1297,7 @@ export class SandKit implements SummonPurgeTarget {
 
     if (c.kind === 'ruins') {
       const s = this.side(owner);
-      s.goldenUntil = time + GOLDEN_MS;
+      s.goldenUntil = time + (this.focus(owner, 'caravan') ? CARAVAN_GOLDEN_MS : GOLDEN_MS);
       this.avatar(owner)?.setGolden(true);
       this.fx(owner).blast(goal.x, goal.y, 60, SND.gold);
       Sfx.playAt('reward-big', f.x, { rate: 1.1, volume: 0.8 });
@@ -1273,7 +1309,7 @@ export class SandKit implements SummonPurgeTarget {
     }
 
     const s = this.side(owner);
-    s.pyramidUntil = time + PYRAMID_AWAKE_MS;
+    s.pyramidUntil = time + this.awakeMs(owner);
     s.pyramidX = goal.x;
     s.pyramidY = goal.y;
     s.pyramidNextShotAt = time + 400;
@@ -1378,7 +1414,8 @@ export class SandKit implements SummonPurgeTarget {
 
   private reloadMs(owner: Owner): number {
     const base = this.now < this.side(owner).goldenUntil ? RELOAD_GOLDEN_MS : RELOAD_MS;
-    return base * (1 - this.comboCut(owner));
+    const deck = this.side(owner).onBridge && this.focus(owner, 'caravan') ? CARAVAN_RELOAD : 1;
+    return base * deck * (1 - this.comboCut(owner));
   }
 
   /** Tempered Temptation: how many balls come out per pull. One, unless you are glass. */
@@ -1395,9 +1432,11 @@ export class SandKit implements SummonPurgeTarget {
   private shotDamage(owner: Owner): number {
     const s = this.side(owner);
     const onPlatform = s.standing !== null || s.launchedFromPlatform
-      || (s.onBridge !== null && s.z > AIRBORNE_Z);
-    const inAir = s.standing === null && s.onBridge === null && s.z > AIRBORNE_Z;
-    return SHOT_BASE + (onPlatform ? SHOT_BONUS_PLATFORM : 0) + (inAir ? SHOT_BONUS_AIR : 0);
+      || (s.onBridge !== null && (s.z > AIRBORNE_Z || this.focus(owner, 'caravan')));
+    const inAir = this.inAir(s);
+    const base = this.focus(owner, 'pharaoh') ? PHARAOH_BASE
+      : this.focus(owner, 'airborne') && !onPlatform && !inAir ? AIRBORNE_FLOOR_BASE : SHOT_BASE;
+    return base + (onPlatform ? SHOT_BONUS_PLATFORM : 0) + (inAir ? this.airBonus(owner) : 0);
   }
 
   doStriker(owner: Owner, tx: number, ty: number): void {
@@ -1408,6 +1447,8 @@ export class SandKit implements SummonPurgeTarget {
     s.aimY = ty;
     if (this.now < s.nextShotAt) return;
     s.nextShotAt = this.now + this.reloadMs(owner);
+    // These two can reload faster than the ability's own cooldown; `nextShotAt` is the real gate.
+    if (this.focus(owner, 'airborne') || this.focus(owner, 'caravan')) f.resetCooldown('dune-striker');
 
     const shots = this.burstCount(owner);
     // A burst is worth the same as the single shot it replaced, spread over five: half damage
@@ -1485,10 +1526,14 @@ export class SandKit implements SummonPurgeTarget {
       hitFighter.takeDamage(full * mult);
       this.api.spawnHitFlash(hitFighter.x, hitFighter.y, this.col(owner)(golden ? SND.gold : SND.sand));
       this.fx(owner).ping(endX, endY, 20, golden ? SND.gold : SND.sand);
+      if (first && this.inAir(s) && this.focus(owner, 'airborne')) {
+        s.nextShotAt = this.now + (s.nextShotAt - this.now) * AIRBORNE_RELOAD;
+      }
+      if (first && this.now < s.pyramidUntil && this.focus(owner, 'pharaoh')) this.idolShot(owner, hitFighter);
       // Sand Mastery: the top of the curve, and only the top of it — in the air, off something
       // you built. A tempered burst still counts, because the tier is about where you fired
       // from and the halving is about how many balls you got for it.
-      if (owner === 'player' && full >= SHOT_BASE + SHOT_BONUS_PLATFORM + SHOT_BONUS_AIR) {
+      if (owner === 'player' && this.inAir(s) && s.launchedFromPlatform) {
         this.api.recordMasteryStat('fullPowerShots', 1);
       }
     } else {
@@ -1624,10 +1669,12 @@ export class SandKit implements SummonPurgeTarget {
     }
 
     // One deck per side. A second cast moves it rather than laying a lattice.
-    this.bridges = this.bridges.filter((b) => b.owner !== owner);
+    const mine = this.bridges.filter((b) => b.owner === owner);
+    const old = this.focus(owner, 'caravan') ? mine.slice(0, Math.max(0, mine.length - CARAVAN_BRIDGES + 1)) : mine;
+    this.bridges = this.bridges.filter((b) => !old.includes(b));
     this.bridges.push({
       owner, x1, y1, z1, x2, y2, z2,
-      halfW: BRIDGE_HALF_W, expiresAt: this.now + BRIDGE_LIFE_MS, seed: Math.random() * 999,
+      halfW: BRIDGE_HALF_W, expiresAt: this.now + this.bridgeMs(owner), seed: Math.random() * 999,
     });
     this.dropOrphanedRiders();
 
@@ -1638,7 +1685,7 @@ export class SandKit implements SummonPurgeTarget {
     if (!dest && this.up(owner, 'f')) {
       this.devils.push({
         owner, x: x2, y: y2, r: DEVIL_R,
-        expiresAt: this.now + BRIDGE_LIFE_MS, seed: Math.random() * 999,
+        expiresAt: this.now + this.bridgeMs(owner), seed: Math.random() * 999,
       });
       this.fx(owner).puff(x2, y2, 10, 22, 520, SND.gold);
     }
@@ -2200,15 +2247,21 @@ export class SandKit implements SummonPurgeTarget {
       }
       if (!best) continue;
 
-      this.beams.push({
-        owner: o, x1: s.pyramidX, y1: s.pyramidY - 30, x2: best.x, y2: best.y,
-        bornAt: time, golden: true, seed: Math.random() * 999,
-      });
-      best.takeDamage(PYRAMID_SHOT_DAMAGE);
-      this.api.spawnHitFlash(best.x, best.y, this.col(o)(SND.goldHot));
-      this.fx(o).ping(best.x, best.y, 18, SND.gold);
-      Sfx.playAt('beam-fire', s.pyramidX, { rate: 1.25, volume: 0.5 });
+      this.idolShot(o, best);
     }
+  }
+
+  /** One beam off the awake idol. */
+  private idolShot(o: Owner, t: Fighter): void {
+    const s = this.sides[o];
+    this.beams.push({
+      owner: o, x1: s.pyramidX, y1: s.pyramidY - 30, x2: t.x, y2: t.y,
+      bornAt: this.now, golden: true, seed: Math.random() * 999,
+    });
+    t.takeDamage(PYRAMID_SHOT_DAMAGE);
+    this.api.spawnHitFlash(t.x, t.y, this.col(o)(SND.goldHot));
+    this.fx(o).ping(t.x, t.y, 18, SND.gold);
+    Sfx.playAt('beam-fire', s.pyramidX, { rate: 1.25, volume: 0.5 });
   }
 
   // ── Moving platforms ───────────────────────────────────────────────────────
@@ -2311,6 +2364,9 @@ export class SandKit implements SummonPurgeTarget {
     const s = this.sides.npc;
     const c = s.course;
     const f = this.api.npc;
+    // Airborne: leave the floor just before the gun is ready, so the shot goes off in the air.
+    if (this.focus('npc', 'airborne') && (!c || c.claimed) && this.alive(f) && f.frozenUntil <= this.now
+      && s.nextShotAt - this.now < AIRBORNE_BOT_LEAD_MS) this.tryJump('npc');
     if (!c || c.claimed || !this.alive(f)) return;
 
     // Back on the floor means back to the bottom of the course: from down there the only slab
@@ -2824,12 +2880,12 @@ export class SandKit implements SummonPurgeTarget {
     // Lava first: it is the floor of the Final Trail, and everything else in the race stands
     // above it. The divider goes down with it so neither runner reads the other lane as a route.
     if (this.trail) {
-      lavaTide(g, this.pcol, 0, this.api.height * 0.5, this.api.width, this.api.height * 0.5,
+      lavaTide(g, this.dangerCol('player'), 0, this.api.height * 0.5, this.api.width, this.api.height * 0.5,
         this.trail.lavaZ, t, 1);
       laneDivider(g, this.pcol, this.api.width / 2, this.top, this.bottom, t, 1);
     }
 
-    for (const p of this.poisons) poisonPatch(g, this.col(p.owner), p.x, p.y, p.r, t, 1, { seed: p.seed });
+    for (const p of this.poisons) poisonPatch(g, this.dangerCol(p.owner), p.x, p.y, p.r, t, 1, { seed: p.seed });
 
     // Fractures, under everything else on the ground — they are *in* the floor.
     for (const fr of this.fractures) {
@@ -2839,7 +2895,7 @@ export class SandKit implements SummonPurgeTarget {
     }
 
     for (const b of this.bridges) {
-      const k = (b.expiresAt - this.now) / BRIDGE_LIFE_MS;
+      const k = (b.expiresAt - this.now) / this.bridgeMs(b.owner);
       sandBridge(g, this.col(b.owner), b.x1, b.y1, b.z1, b.x2, b.y2, b.z2, b.halfW, k, t, 1,
         { seed: b.seed });
     }
@@ -2865,7 +2921,7 @@ export class SandKit implements SummonPurgeTarget {
         { seed: p.seed, grey: p.grey, lit, t, glass: p.glass, crumble, next: p === nextUp ? 1 : 0 });
       const h = p.hazard;
       if (h) {
-        const c = this.col(p.owner);
+        const c = this.dangerCol(p.owner);
         if (h.kind === 'spinner') {
           laserSpinner(g, c, p.x, p.y, p.r * SPINNER_REACH, this.spinnerAngle(h), Math.sign(h.speed), t, 1);
         } else if (h.kind === 'brick') {
@@ -3016,8 +3072,8 @@ export class SandKit implements SummonPurgeTarget {
     this.api.setStatusIndicator('dune-height', isSand && (s.z > AIRBORNE_Z || upHigh) ? {
       name: upHigh ? 'Off The Floor' : 'Airborne', emoji: upHigh ? '🧱' : '🪂', color: SND.stoneWarmLit,
       description: upHigh
-        ? `Standing ${Math.round(s.z)} up. The flintlock hits for ${shot} from here, and the poison below cannot reach you. Fire it mid-jump off this and it hits for ${SHOT_BASE + SHOT_BONUS_PLATFORM + SHOT_BONUS_AIR}.${onLiveCourse ? ` Drop to the floor before you reach the end and it costs you ${FALL_DAMAGE}.` : ''}`
-        : `Off the ground — the flintlock hits for ${shot}. ${SHOT_BASE} is the flat-footed shot; every step up from the floor is worth more.`,
+        ? `Standing ${Math.round(s.z)} up. The flintlock hits for ${shot} from here, and the poison below cannot reach you. Fire it mid-jump off this and it hits for ${(this.focus('player', 'pharaoh') ? PHARAOH_BASE : SHOT_BASE) + SHOT_BONUS_PLATFORM + this.airBonus('player')}.${onLiveCourse ? ` Drop to the floor before you reach the end and it costs you ${FALL_DAMAGE}.` : ''}`
+        : `Off the ground — the flintlock hits for ${shot}. ${this.focus('player', 'pharaoh') ? PHARAOH_BASE : this.focus('player', 'airborne') ? AIRBORNE_FLOOR_BASE : SHOT_BASE} is the flat-footed shot; every step up from the floor is worth more.`,
       count: Math.round(s.z), priority: 122,
     } : null);
 
@@ -3143,10 +3199,10 @@ export class SandKit implements SummonPurgeTarget {
       return Phaser.Math.Clamp((c.reached + 1) / c.total, 0, 1);
     }
     if (abilityId === 'dune-pyramid' && time < s.pyramidUntil) {
-      return Phaser.Math.Clamp((s.pyramidUntil - time) / PYRAMID_AWAKE_MS, 0, 1);
+      return Phaser.Math.Clamp((s.pyramidUntil - time) / this.awakeMs('player'), 0, 1);
     }
     if (abilityId === 'dune-sandwalk') {
-      const b = this.bridges.find((x) => x.owner === 'player');
+      const b = this.focus('player', 'caravan') ? null : this.bridges.find((x) => x.owner === 'player');
       if (b) return Phaser.Math.Clamp((b.expiresAt - time) / BRIDGE_LIFE_MS, 0, 1);
     }
     if (abilityId === 'dune-final-trail') {

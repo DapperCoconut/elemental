@@ -250,7 +250,7 @@ const NPCS: NpcDef[] = [
         when: { courtReady: B.id },
         lines: [
           'All six struck off. I have drawn a line under the bench. It is the neatest line I have ever drawn.',
-          'There are two more benches above this one, and then him. Take the relic. Quill would want it used honestly.',
+          'There are two more benches above this one, and then him. Take what is in the chest. Quill would want it used honestly.',
         ],
       },
       {
@@ -273,7 +273,7 @@ const NPCS: NpcDef[] = [
 const POIS: Poi[] = [
   { kind: 'waystone', at: { x: 620, y: 1860 } },
   ...B.elements.map((el): Poi => ({ kind: 'encounter', id: seatId(el) })),
-  { kind: 'chest', id: relicId(B.id), at: { x: 1040, y: 250 }, item: relicId(B.id), orbs: 8, open: { courtReady: B.id } },
+  { kind: 'chest', id: relicId(B.id), at: { x: 1040, y: 250 }, crate: 'treasure-legend', orbs: 8, open: { courtReady: B.id } },
   { kind: 'sign', at: { x: 980, y: 1870 }, text: 'THE LOT BENCH. Every child is given a number. Every number may be called. Some numbers are kept somewhere warm.' },
 ];
 

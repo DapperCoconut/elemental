@@ -33,7 +33,7 @@ export const SUPERPOSITION_NPCS: NpcDef[] = [
         when: EMPRESS,
         lines: [
           'The Grid\'s cut and every house on the hill has picked a state. Just one! On their own! It\'s chaos.',
-          'Lovely chaos. The charms still work both ways. I checked. Twice.',
+          'Lovely chaos. The potions still work, whichever way up you hold them. I checked. Twice.',
         ],
       },
       {
@@ -55,7 +55,7 @@ export const SUPERPOSITION_NPCS: NpcDef[] = [
           'Eigenstates and sundries, my dear. Everything on the shelf is two things until you buy it.',
           'Then it\'s one, and it\'s yours, and I can\'t take it back, because the other one\'s gone.',
           'The Draw, here, is metered twice: once for each state of your house. You pay on both.',
-          'Charms are in the top drawers — the open ones. Also the shut ones. You can wear three.',
+          'Potions are in the top drawers — the open ones. Also the shut ones. The crates are only ever shut.',
         ],
       },
     ],
@@ -63,7 +63,7 @@ export const SUPERPOSITION_NPCS: NpcDef[] = [
       { when: PRINCE, lines: ['Candles! Single-state candles!', 'Everything half price — the other half is free!'] },
       {
         lines: [
-          'Locket, dial, coin or lens!', 'Two of everything, one at a time.', 'Mind the drawers — both of them.',
+          'Potion or crate, or both!', 'Two of everything, one at a time.', 'Mind the drawers — both of them.',
           'Bought is decided, dear.',
         ],
       },
@@ -259,7 +259,7 @@ export const SUPERPOSITION_NPCS: NpcDef[] = [
         when: EMPRESS,
         lines: [
           'The well\'s only one colour now. Purple. Just purple. The fish are confused and so am I.',
-          'Bring your insulated rod. They\'re biting both ways, out of habit.',
+          'Bring your rod. They\'re biting both ways, out of habit.',
         ],
       },
       {
@@ -272,27 +272,27 @@ export const SUPERPOSITION_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_FISH },
         lines: [
-          'Hesper ate both perch and said they were the best she\'s had, and also the only ones. Both true.',
+          'Hesper ate all three perch and said they were the best she\'s had, and also the only ones. Both true.',
           'The Odds-Clerk hasn\'t been back. I think he couldn\'t work out the odds of you.',
         ],
       },
       {
         when: { quest: Q_FISH },
         lines: [
-          'Probability perch — striped little things, bite when they\'re likely to. Cast and wait.',
+          'Three perch — striped little things, bite when they\'re likely to. Cast and wait.',
           'Then take them to Hesper Ket on the Row. Her house is switched off. No heat but her own.',
         ],
       },
       {
         lines: [
-          'The Quantum Well. Water from under the Coil. Charged, and in two minds. You\'ll want insulation.',
-          'Insulated rod, sold down in Terminus. Anything else and the line\'s live, and so are you.',
-          'Sprat, perch, and the eels that come in pairs. Catch one, someone somewhere feels the other bite.',
+          'The Quantum Well. Water from under the Coil. Charged, and in two minds. Mind your hands.',
+          'Perch, herring, and the eels that come in pairs. Catch one, someone somewhere feels the other bite.',
+          'One in forty is a Probability Perch. Its stripes are where they probably are. Gus in Terminus wants those.',
         ],
       },
     ],
     barks: [
-      { lines: ['Mind the rim, it\'s live.', 'Both ripples. Always both.', 'Bite, or don\'t. Your choice.', 'Insulated rods only.'] },
+      { lines: ['Mind the rim, it\'s live.', 'Both ripples. Always both.', 'Bite, or don\'t. Your choice.', 'Probably a perch.'] },
     ],
   },
 

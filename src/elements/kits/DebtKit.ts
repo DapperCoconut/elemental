@@ -104,6 +104,23 @@ const SPIN_MS = 450;
 const Q_SPEED_MULT = 1 / 3;
 const Q_PELLETS = 5;
 
+// Focuses
+/** Usurer: the tab grows by itself. */
+const USURER_PER_S = 4;
+const USURER_CAP = 200;
+const USURER_MARKUP = 1.3;
+const USURER_BULLET = 12;
+/** Repeater: three rounds to a bolt. */
+const REPEATER_ROUNDS = 3;
+const REPEATER_SPEED = 1.3;
+const REPEATER_BULLET = 13;
+const REPEATER_KICK_MAX = 35;
+/** Repo Man: the claw feeds him. */
+const REPO_RANGE = 600;
+const REPO_KICK_MIN = 16;
+const REPO_HEAL = 0.5;
+const REPO_BRACE_MS = 1000;
+
 type ShotKind = 'bullet' | 'pellet' | 'smg' | 'heli' | 'mg' | 'shell';
 interface Shot {
   owner: Owner;
@@ -137,6 +154,8 @@ interface Side {
   debtPopAt: Map<Fighter, number>;
   prevHp: number;
   loaded: boolean;
+  /** Rounds fired since the bolt was last worked (Repeater holds more than one). */
+  spent: number;
   /** 0 closed … 1 racked fully back. */
   bolt: number;
   boltOpen: boolean;
@@ -165,7 +184,7 @@ interface Side {
 
 const makeSide = (): Side => ({
   debt: new Map(), debtPopAt: new Map(), prevHp: -1,
-  loaded: true, bolt: 0, boltOpen: false, boltAutoStart: 0, boltAutoEnd: 0, flashAt: 0, shotgunFlashAt: 0,
+  loaded: true, spent: 0, bolt: 0, boltOpen: false, boltAutoStart: 0, boltAutoEnd: 0, flashAt: 0, shotgunFlashAt: 0,
   braceUntil: 0, retAt: 0, taxed: false,
   claw: null, rideVictim: null, rideAt: 0, kickAt: 0,
   q: false, qDebt: 0, spinUntil: 0,
@@ -236,6 +255,16 @@ export class DebtKit implements KitModule {
   private avatar(owner: Owner): BaseAvatar | null { return owner === 'player' ? this.playerAvatar : this.npcAvatar; }
   private alive(f: Fighter | null | undefined): f is Fighter { return !!f && f.active && f.hp > 0; }
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
+
+  private focus(owner: Owner, name: 'usurer' | 'repeater' | 'repoman'): boolean {
+    return this.api.hasFocus(owner, `debt-${name}`);
+  }
+  private rounds(owner: Owner): number { return this.focus(owner, 'repeater') ? REPEATER_ROUNDS : 1; }
+  private bulletDmg(owner: Owner): number {
+    return this.focus(owner, 'repeater') ? REPEATER_BULLET : this.focus(owner, 'usurer') ? USURER_BULLET : BULLET_DMG;
+  }
+  private clawRange(owner: Owner): number { return this.focus(owner, 'repoman') ? REPO_RANGE : CLAW_RANGE; }
+  private braceMs(owner: Owner): number { return this.focus(owner, 'repoman') ? REPO_BRACE_MS : BRACE_MS; }
 
   private isDebt(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === DEBT_ELEMENT_ID : this.api.npcElementId === DEBT_ELEMENT_ID;
@@ -396,12 +425,16 @@ export class DebtKit implements KitModule {
   }
 
   /** Terminal Taxes: health the hunter lost since last frame goes on the attacker's tab. */
-  private tickPassive(owner: Owner): void {
+  private tickPassive(owner: Owner, dt: number): void {
     const s = this.side(owner);
     const f = this.fighter(owner);
     if (!this.isDebt(owner) || !this.alive(f)) { s.prevHp = -1; return; }
     if (this.simulates(owner) && s.prevHp >= 0 && f.hp < s.prevHp - 0.01) {
-      this.addDebt(owner, this.nearestTarget(owner), s.prevHp - f.hp);
+      this.addDebt(owner, this.nearestTarget(owner), (s.prevHp - f.hp) * (this.focus(owner, 'usurer') ? USURER_MARKUP : 1));
+    }
+    // Usurer: interest, frozen while Death and Taxes collects.
+    if (this.simulates(owner) && !s.q && this.focus(owner, 'usurer')) {
+      for (const [d, owed] of s.debt) if (owed < USURER_CAP && this.alive(d)) s.debt.set(d, Math.min(USURER_CAP, owed + USURER_PER_S * dt));
     }
     s.prevHp = f.hp;
   }
@@ -477,7 +510,7 @@ export class DebtKit implements KitModule {
     const g = this.gripSpot(owner);
     const ang = Math.atan2(ty - g.y, tx - g.x);
     const m = rifleMuzzle(g.x, g.y, ang, 1);
-    this.fire(owner, 'bullet', m.x, m.y, ang, BULLET_SPEED, BULLET_DMG, BULLET_LIFE_MS);
+    this.fire(owner, 'bullet', m.x, m.y, ang, BULLET_SPEED * (this.focus(owner, 'repeater') ? REPEATER_SPEED : 1), this.bulletDmg(owner), BULLET_LIFE_MS);
     s.flashAt = this.now;
     this.flare(owner);
     this.avatar(owner)?.play('punch', ang, 200);
@@ -489,6 +522,8 @@ export class DebtKit implements KitModule {
       s.spinUntil = this.now + SPIN_MS;
       return;
     }
+    if (++s.spent < this.rounds(owner)) return;
+    s.spent = 0;
     s.loaded = false;
     s.boltOpen = false;
     s.bolt = 0;
@@ -541,7 +576,7 @@ export class DebtKit implements KitModule {
 
   doCycle(owner: Owner): void {
     const s = this.side(owner);
-    s.braceUntil = this.now + BRACE_MS;
+    s.braceUntil = this.now + this.braceMs(owner);
     s.taxed = false;
     s.retAt = 0;
     this.avatar(owner)?.play('flex', this.aimOf(owner), 260);
@@ -638,7 +673,7 @@ export class DebtKit implements KitModule {
           return;
         }
       }
-      if (c.travelled >= CLAW_RANGE || this.outOfBounds(c.x, c.y, 0)) c.phase = 'back';
+      if (c.travelled >= this.clawRange(owner) || this.outOfBounds(c.x, c.y, 0)) c.phase = 'back';
       return;
     }
     if (c.phase === 'back') {
@@ -685,8 +720,11 @@ export class DebtKit implements KitModule {
     const f = this.fighter(owner);
     s.rideVictim = null;
     s.kickAt = this.now + KICK_MS;
-    const dmg = Math.min(KICK_MAX, KICK_BASE + this.debtOf(owner, v) * KICK_PER_DEBT);
-    this.hurt(owner, v, dmg, f.x, f.y, true);
+    const repo = this.focus(owner, 'repoman');
+    const top = this.focus(owner, 'repeater') ? REPEATER_KICK_MAX : KICK_MAX;
+    const dmg = Phaser.Math.Clamp(KICK_BASE + this.debtOf(owner, v) * KICK_PER_DEBT, repo ? REPO_KICK_MIN : 0, top);
+    const dealt = this.hurt(owner, v, dmg, f.x, f.y, true);
+    if (repo && dealt > 0) f.heal(dealt * REPO_HEAL);
     const a = Math.atan2(v.y - f.y, v.x - f.x);
     this.knock(v, Math.cos(a) * KICK_VICTIM_DIST, Math.sin(a) * KICK_VICTIM_DIST, owner);
     this.knock(f, -Math.cos(a) * KICK_SELF_DIST, -Math.sin(a) * KICK_SELF_DIST, owner);
@@ -1027,6 +1065,7 @@ export class DebtKit implements KitModule {
     s.q = true;
     s.qDebt = Math.max(1, this.totalDebt(owner));
     s.loaded = true;
+    s.spent = 0;
     s.boltAutoEnd = 0;
     s.bolt = 0;
     s.boltOpen = false;
@@ -1161,7 +1200,7 @@ export class DebtKit implements KitModule {
       }
       // Debtors who have left the field owe nothing any more.
       for (const f of [...s.debt.keys()]) if (!f.active || !f.scene) s.debt.delete(f);
-      this.tickPassive(owner);
+      this.tickPassive(owner, dt);
       this.updateAutoBolt(owner);
       this.updateClaw(owner, dt);
       this.updateHessians(owner, dt);
@@ -1262,7 +1301,7 @@ export class DebtKit implements KitModule {
         const cy = f.y + Math.sin(aim) * 20;
         const across = aim + Math.PI / 2;
         drawRifle(ag, col, cx - Math.cos(across) * 6, cy - Math.sin(across) * 6, across, 1.05, 0, alpha);
-        const k = (s.braceUntil - now) / BRACE_MS;
+        const k = (s.braceUntil - now) / this.braceMs(owner);
         ag.lineStyle(2, col(DB.brass), 0.35 * alpha * Math.min(1, k * 4));
         ag.beginPath();
         ag.arc(f.x, f.y, this.bodyR(f) + BRACE_REACH, aim - BRACE_HALF, aim + BRACE_HALF);
@@ -1290,6 +1329,16 @@ export class DebtKit implements KitModule {
         ag.beginPath();
         ag.arc(f.x, f.y, 26, aim - Math.PI * 0.2 + k * TAU, aim + Math.PI * 0.6 + k * TAU);
         ag.strokePath();
+      }
+      // Repeater: the rounds still in the rifle.
+      if (this.focus(owner, 'repeater') && s.loaded && !s.q && alpha > 0) {
+        for (let i = 0; i < REPEATER_ROUNDS; i++) {
+          const x = f.x + (i - (REPEATER_ROUNDS - 1) / 2) * 9;
+          const y = f.y + this.bodyR(f) + 14;
+          const left = i < REPEATER_ROUNDS - s.spent;
+          ag.fillStyle(left ? col(DB.brassLit) : 0x000000, (left ? 1 : 0.35) * alpha);
+          ag.fillRoundedRect(x - 2.5, y - 6, 5, 12, 2);
+        }
       }
       // The bolt to work by hand.
       if (owner === 'player' && this.simulates('player') && !s.q && !s.loaded) {
@@ -1407,7 +1456,7 @@ export class DebtKit implements KitModule {
       if (s.q) return s.spinUntil > time ? 1 - (s.spinUntil - time) / SPIN_MS : null;
       return s.loaded ? null : (s.boltOpen ? 0.5 + 0.5 * (1 - s.bolt) : 0.5 * s.bolt);
     }
-    if (abilityId === DEBT_ID.cycle && s.braceUntil > time) return (s.braceUntil - time) / BRACE_MS;
+    if (abilityId === DEBT_ID.cycle && s.braceUntil > time) return (s.braceUntil - time) / this.braceMs('player');
     if (abilityId === DEBT_ID.taxes && s.q) return Phaser.Math.Clamp(this.totalDebt('player') / s.qDebt, 0, 1);
     if (abilityId === DEBT_ID.taxes && this.totalDebt('player') <= 0.5) return 0;
     return null;
@@ -1518,7 +1567,8 @@ export class DebtKit implements KitModule {
         const c = cast(DEBT_ID.cycle, t.x, t.y);
         if (c) return c;
       }
-      if (owed >= 45 && b.dist < CLAW_RANGE - 30 && this.canShark('npc')) {
+      // Repo Man claws whenever it can: every kick is health.
+      if ((owed >= 45 || this.focus('npc', 'repoman')) && b.dist < this.clawRange('npc') - 30 && this.canShark('npc')) {
         const c = cast(DEBT_ID.shark, t.x, t.y);
         if (c) return c;
       }

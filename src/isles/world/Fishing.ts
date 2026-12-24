@@ -2,8 +2,16 @@ import Phaser from 'phaser';
 import { FONT_DISPLAY, FONT_UI } from '../../ui';
 import { Sfx } from '../../audio';
 import * as Save from '../IslesSave';
-import { allFish, getFishery, getIsleItem, getRod } from '../IslesRegistry';
+import { getFishery, getRod } from '../IslesRegistry';
+import { fishIn, rodControl, rodPull, rollHaul } from '../content/stores';
+import { drawFish } from '../art/FishArt';
+import { biteSpeed, fishLuck, giveCrate, givePotion, seaCall, spendSea } from '../../potions/PotionSave';
+import { bottleName } from '../../potions/PotionDefs';
+import { CRATES } from '../../potions/Crates';
+import { drawBottle, drawCrate } from '../../potions/PotionArt';
+import { deliverCatch, note } from '../../quests/Quests';
 import type { FishDef, FisheryDef, Pt } from '../IslesTypes';
+import type { CrateId } from '../../potions/PotionSave';
 import * as Quests from '../systems/Quests';
 import { rollFishCharm } from '../../data/charms/CharmSave';
 import { revealCharm } from '../../ui/charms/CharmReveal';
@@ -19,7 +27,7 @@ type Phase = 'idle' | 'cast' | 'wait' | 'bite' | 'reel' | 'done';
 const Z = 29000;
 const GAUGE_H = 260;
 
-const WATER_TINT: Record<FisheryDef['kind'], number> = {
+export const WATER_TINT: Record<FisheryDef['kind'], number> = {
   sea: 0x6ac8ff, lava: 0xff7a2f, pond: 0x7ad8c8, wax: 0xffe2a8, steam: 0xd8e8f0, oil: 0x6a5a3a,
   ice: 0xc8f0ff, ink: 0x2a2a3a, abyss: 0x3a6ab8, bog: 0x6a7a3a, syrup: 0xd88a3a,
   cloud: 0xf4f8ff, aurora: 0x8ae8d8, sand: 0xe0c080, cavern: 0x2a4a5a,
@@ -35,6 +43,8 @@ export class Fishing {
   private fishery: FisheryDef | null = null;
   /** Whose waters these are: each isle's hold their own charms. */
   private isle = '';
+  /** Perma-potions only help in the campaign. */
+  private campaign = true;
   private bob: Pt = { x: 0, y: 0 };
   private from: Pt = { x: 0, y: 0 };
   private t = 0;
@@ -65,39 +75,19 @@ export class Fishing {
   get busy(): boolean { return this.phase !== 'idle'; }
 
   /** Why this water can't be fished right now, or null if it can. */
-  static blocker(fisheryId: string): string | null {
-    const fy = getFishery(fisheryId);
-    if (!fy) return 'Nothing bites here.';
-    const rodId = Save.S().rod;
-    if (!rodId) return 'You need a fishing rod — any port\'s tackle stall sells them.';
-    const rod = getRod(rodId);
-    if (!rod?.kinds.includes(fy.kind)) {
-      return fy.kind === 'lava' ? 'Your rod would melt in that. Only an obsidian rod fishes lava.'
-        : fy.kind === 'abyss' ? 'The line runs out before it finds the bottom. Only a whalebone rod reaches the trench.'
-        : fy.kind === 'syrup' ? 'Your line gums up and sets solid. Only a briarwood rod fishes syrup.'
-        : fy.kind === 'cloud' ? 'The line just blows sideways in the updraft. Only a skyline rod casts into cloud.'
-        : fy.kind === 'aurora' ? 'Your line frays to light the moment it touches. Only a skyline rod holds in starlight.'
-        : fy.kind === 'sand' ? 'The hook just skitters over the dune. Only a delver rod\'s drill-lure bites into sand.'
-        : fy.kind === 'cavern' ? 'Your line runs out halfway down the shaft. Only a delver rod reaches the black lake.'
-        : fy.kind === 'charged' ? 'The line jumps in your hands and the rod sparks. Only an insulated rod fishes live water.'
-        : fy.kind === 'coolant' ? 'The line glows, then goes brittle and snaps. Only an insulated rod holds in coolant.'
-        : fy.kind === 'quantum' ? 'Your hook is in the well and also not. Only an insulated rod settles the question.'
-        : fy.kind === 'venom' ? 'The line hisses and eats through where it touches. Only an antivenin rod fishes the fen.'
-        : fy.kind === 'blackwater' ? 'Your line goes into the black and comes back without a shadow. Only an antivenin rod holds.'
-        : fy.kind === 'gilded' ? 'The hook just rings off the coins and comes up bare. Only a fortune rod fishes gilded water.'
-        : fy.kind === 'lethe' ? 'You cast, and forget why you are holding a rod. Only a fortune rod remembers the line.'
-        : fy.kind === 'resonant' ? 'The pool rings when the line touches and the fish scatter. Only a tuning rod casts in tune.'
-        : fy.kind === 'still' ? 'Your cast shatters the mirror and nothing will rise to it. Only a tuning rod falls silent.'
-        : fy.kind === 'sunpool' ? 'The glare off the pool blinds you; you cannot even find your float. Only a prism rod splits it.'
-        : fy.kind === 'mana' ? 'The line unravels into light where it touches the font. Only a prism rod holds in it.' : `Your ${rod?.name ?? 'rod'} can't handle ${fy.kind} water.`;
-    }
-    return null;
+  static blocker(): string | null {
+    if (!Save.hasActive()) return 'You need a campaign to keep fish and rods in.';
+    deliverCatch();
+    return Save.S().rod ? null : 'You need a fishing rod. Any port sells them, and so does the Hub.';
   }
 
-  start(fisheryId: string, from: Pt, to: Pt, onEnd: (msg: string[]) => void, isle = ''): void {
-    this.isle = isle;
-    this.fishery = getFishery(fisheryId) ?? null;
+  /** `water`: a fishery of the isles by id, or the Hub's own pool. */
+  start(water: string | FisheryDef, from: Pt, to: Pt, onEnd: (msg: string[]) => void, campaign = true): void {
+    deliverCatch();
+    this.fishery = typeof water === 'string' ? getFishery(water) ?? null : water;
     if (!this.fishery) return;
+    this.isle = this.fishery.isle;
+    this.campaign = campaign;
     this.onEnd = onEnd;
     this.from = { ...from };
     this.bob = { ...to };
@@ -108,14 +98,16 @@ export class Fishing {
   }
 
   private pick(): FishDef | null {
-    const fy = this.fishery!;
-    const rod = getRod(Save.S().rod ?? '');
-    const pool = allFish().filter((f) => f.fisheries.includes(fy.id) && (!f.rod || f.rod === rod?.id || rodRank(rod?.id) >= rodRank(f.rod)) && Save.test(f.when));
+    const rod = getRod(Save.S().rod ?? ''), sea = seaCall(), luck = fishLuck(this.campaign);
+    const pull = rod ? rodPull(rod, this.isle) : 1;
+    const pool = fishIn(this.isle, this.fishery!.ocean).map((fish) => ({
+      fish, weight: fish.weight * (fish.home === 'rare' ? luck * pull : fish.home === 'isle' ? pull : 1) * (sea?.fish === fish.id ? sea.pull : 1),
+    }));
     if (!pool.length) return null;
     const total = pool.reduce((a, f) => a + f.weight, 0);
     let r = Math.random() * total;
-    for (const f of pool) { r -= f.weight; if (r <= 0) return f; }
-    return pool[pool.length - 1];
+    for (const f of pool) { r -= f.weight; if (r <= 0) return f.fish; }
+    return pool[pool.length - 1].fish;
   }
 
   /** `strike` = the action key went down this frame; `hold` = it is held. */
@@ -127,7 +119,7 @@ export class Fishing {
 
     if (this.phase === 'cast' && this.t > 0.55) {
       this.phase = 'wait';
-      this.biteAt = this.t + 1.6 + Math.random() * 4.2;
+      this.biteAt = this.t + (1.6 + Math.random() * 4.2) / biteSpeed(this.campaign);
       Sfx.play('splash');
     } else if (this.phase === 'wait') {
       if (strike) { this.end(['Too early — the water goes still.']); return; }
@@ -156,9 +148,7 @@ export class Fishing {
 
   private reel(dt: number, hold: boolean): void {
     const f = this.fish!;
-    const rod = getRod(Save.S().rod ?? '');
-    const control = rod?.control ?? 1;
-    const bandHalf = 0.09 + 0.05 * control - f.fight * 0.008;
+    const bandHalf = this.bandHalf(f);
     // The band: hold to rise, release to sink.
     this.bandV += (hold ? 1.9 : -1.6) * dt;
     this.bandV *= Math.pow(0.18, dt);
@@ -177,23 +167,56 @@ export class Fishing {
     const inBand = Math.abs(this.fishY - this.bandY) <= bandHalf;
     this.progress += (inBand ? 0.32 : -0.22 - f.fight * 0.03) * dt;
     if (this.progress >= 1) this.land();
-    else if (this.progress <= 0) this.end([`The ${getIsleItem(f.id)?.name ?? 'fish'} snapped free.`]);
+    else if (this.progress <= 0) this.end([`The ${f.name} snapped free.`]);
+  }
+
+  private bandHalf(f: FishDef): number {
+    const rod = getRod(Save.S().rod ?? '');
+    return 0.09 + 0.05 * (rod ? rodControl(rod, this.isle) : 1) - f.fight * 0.008;
   }
 
   private land(): void {
     const f = this.fish!;
-    const it = getIsleItem(f.id);
     const size = Math.round(f.size[0] + Math.random() * (f.size[1] - f.size[0]));
     const best = Save.S().fishLog[f.id]?.best ?? 0;
     const first = !Save.S().fishLog[f.id];
     Save.give(f.id, 1);
     Save.logFish(f.id, size);
+    spendSea();
     Sfx.play('reward-big');
-    const msg = [`🎣 ${it?.emoji ?? '🐟'} ${it?.name ?? f.id} — ${size} cm${first ? '  (new!)' : size > best ? '  (record!)' : ''}`];
+    const msg = [`🎣 ${f.name}: ${size} cm${first ? '  (new!)' : size > best ? '  (record!)' : ''}`];
     msg.push(...Quests.notify({ kind: 'fish', fish: f.id }));
+    note({ on: 'fish', fish: f.id, home: f.home, isle: this.isle, size: (size - f.size[0]) / Math.max(1, f.size[1] - f.size[0]) });
+    const rod = getRod(Save.S().rod ?? ''), haul = rod ? rollHaul(rod) : null;
+    if (haul) {
+      if ('crate' in haul) giveCrate(haul.crate); else givePotion(haul.potion);
+      note({ on: 'haul' });
+      msg.push(`${'crate' in haul ? CRATES[haul.crate].name : bottleName(haul.potion)} came up on the grapple`);
+      this.showHaul(haul);
+    }
+    // Now and then there is a bottle on the line as well.
+    if (Math.random() < 0.03) { const key = Math.random() < 0.08 ? 'angler:x' : Math.random() < 0.5 ? 'angler:l' : 'angler:b'; givePotion(key); msg.push(`${bottleName(key)} came up with it`); }
     const charm = rollFishCharm(this.isle);
     if (charm) { msg.push(`${charm.name} was in the net`); revealCharm(this.scene, charm); }
     this.end(msg);
+  }
+
+  /** It breaks the surface, swings over and drops into your hands. */
+  private showHaul(haul: { crate: CrateId } | { potion: string }): void {
+    const g = this.scene.add.graphics().setDepth(9600), k = { v: 0 }, { x, y } = this.bob, to = { x: this.from.x, y: this.from.y - 40 }, tint = WATER_TINT[this.fishery?.kind ?? 'sea'];
+    this.scene.tweens.add({
+      targets: k, v: 1, duration: 1100, ease: 'Sine.easeInOut',
+      onUpdate: () => {
+        g.clear();
+        const px = x + (to.x - x) * k.v, py = y + (to.y - y) * k.v - Math.sin(k.v * Math.PI) * 70, a = k.v > 0.85 ? (1 - k.v) / 0.15 : 1;
+        for (let i = 0; i < 8; i++) { const q = i / 8 * Math.PI * 2; g.fillStyle(tint, Math.max(0, 0.8 - k.v * 1.6)); g.fillCircle(x + Math.cos(q) * 60 * k.v, y + Math.sin(q) * 22 * k.v - Math.sin(Math.min(1, k.v * 2) * Math.PI) * 26, 4); }
+        g.lineStyle(2, 0xb0b8c4, a); g.lineBetween(this.from.x + 14, this.from.y - 36, px, py - 16);
+        for (let i = 0; i < 3; i++) { g.fillStyle(tint, 0.7 * a); g.fillEllipse(px - 10 + i * 10, py + 18 + ((this.scene.time.now / 6 + i * 13) % 26), 3, 6); }
+        if ('crate' in haul) drawCrate(g, haul.crate, px, py + 14, 38); else drawBottle(g, haul.potion, px, py, 19);
+        g.setAlpha(a);
+      },
+      onComplete: () => g.destroy(),
+    });
   }
 
   private end(msg: string[]): void {
@@ -242,8 +265,7 @@ export class Fishing {
     const gx = W - 150, gy = H / 2 - GAUGE_H / 2;
     h.fillStyle(0x000000, 0.45); h.fillRoundedRect(gx - 36, gy - 50, 120, GAUGE_H + 90, 14);
     h.fillStyle(0x1a2a34, 1); h.fillRoundedRect(gx - 14, gy, 36, GAUGE_H, 10);
-    const rod = getRod(Save.S().rod ?? '');
-    const bandHalf = 0.09 + 0.05 * (rod?.control ?? 1) - f.fight * 0.008;
+    const bandHalf = this.bandHalf(f);
     const yOf = (v: number) => gy + GAUGE_H - v * GAUGE_H;
     const inBand = Math.abs(this.fishY - this.bandY) <= bandHalf;
     h.fillStyle(inBand ? 0x6aff9a : 0x9ad8ff, 0.55);
@@ -251,9 +273,7 @@ export class Fishing {
     h.lineStyle(2, 0xffffff, 0.8); h.strokeRoundedRect(gx - 12, yOf(this.bandY + bandHalf), 32, bandHalf * 2 * GAUGE_H, 6);
     // Fish icon
     const fy = yOf(this.fishY);
-    h.fillStyle(tint, 1); h.fillEllipse(gx + 4, fy, 22, 11);
-    h.fillTriangle(gx + 14, fy, gx + 22, fy - 6, gx + 22, fy + 6);
-    h.fillStyle(0x000000, 1); h.fillCircle(gx - 2, fy - 1, 1.6);
+    drawFish(h, f, gx + 3, fy, 17, this.t);
     // Progress
     h.fillStyle(0x2a1a10, 1); h.fillRoundedRect(gx + 34, gy, 12, GAUGE_H, 5);
     h.fillStyle(this.progress > 0.66 ? 0x6aff9a : this.progress > 0.33 ? 0xffd27a : 0xff7a5a, 1);
@@ -262,5 +282,3 @@ export class Fishing {
     void FONT_UI;
   }
 }
-
-const rodRank = (id?: string): number => (id === 'rod-obsidian' ? 3 : id === 'rod-iron' ? 2 : id ? 1 : 0);

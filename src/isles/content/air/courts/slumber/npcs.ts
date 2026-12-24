@@ -30,10 +30,10 @@ export const SLUMBER_NPCS: NpcDef[] = [
       ] },
       { when: { questDone: Q_BREATHS }, lines: [
         'Pip Dozey came in with her slate — fourteen a minute! I gave her a pillow with her mam\'s name on it.',
-        'Now then. Something for the road? The ribbon\'s the dearest. It remembers where you walked. Uncanny.',
+        'Now then. Something for the road? A Heal Potion\'s as good as a night\'s sleep. Better, in this town.',
       ] },
       { lines: [
-        'Eiderdown\'s. Feathers, bedding, and the odd useful little thing you\'d keep by a bed. Mind your voice, love.',
+        'Eiderdown\'s. Feathers, bedding, and potions, the sort you\'d keep by a bed. Mind your voice, love.',
         'Everything I sell is soft. Some of it is soft the way a snuffer is soft. Have a look.',
       ] },
     ],
@@ -118,17 +118,17 @@ export const SLUMBER_NPCS: NpcDef[] = [
       ] },
       { when: { questDone: Q_PIKE }, lines: [
         'Still fizzing! Dreams going home all night long, uphill to their beds. The carp can\'t believe their luck.',
-        'That pike\'s still in there, mind. Sulking. Bring me another one some day and I\'ll shake your hand twice.',
+        'The pike are still in there, mind. Sulking. Two of them make a Damage Potion, down at Fen\'s. Serves them right.',
       ] },
       { when: { quest: Q_PIKE, stage: 2 }, lines: ['Glumm? A collector? On the bottom of MY lake? South shore, you say. Mind the mist.'] },
-      { when: { quest: Q_PIKE, stage: 1 }, lines: ['Got him! Lord, look at the teeth. Take him to Lull\'s booth, up by the ward. Quick, he\'s glaring.'] },
-      { when: { quest: Q_PIKE }, lines: ['Deep water, dark bait. The pike lies under where the mist is thickest.'] },
+      { when: { quest: Q_PIKE, stage: 1 }, lines: ['Got one! Lord, look at the teeth. Take it to Lull\'s booth, up by the ward. Quick, it\'s glaring.'] },
+      { when: { quest: Q_PIKE }, lines: ['Deep water, dark bait. The pike lie under where the mist is thickest. Any one will do.'] },
       { when: PRINCE, lines: [
         'The Prince fished here once. Caught a dozing carp, said "how restful," and threw it back. Odd lad.',
       ] },
       { lines: [
         'Lake of Nod. The sweetest fishing on the spire, if you can keep your eyes open. I mostly can.',
-        'Carp, loach, and the pike. Don\'t look the pike in the eye. Driftwood rod does fine here.',
+        'Carp, perch, and the pike. Don\'t look a pike in the eye. Driftwood rod does fine here.',
       ] },
     ],
     barks: [
@@ -152,7 +152,7 @@ export const SLUMBER_NPCS: NpcDef[] = [
       ] },
       { when: { quest: Q_DREAM, stage: 1 }, lines: ['Mara. On Lampless Row. A black lantern is still only a lantern. Break it.'] },
       { when: { quest: Q_DREAM }, lines: ['Sister Coverlet, by the pump on the Long Ward. Softly.'] },
-      { when: { quest: Q_PIKE, stage: 1 }, lines: ['A nightmare pike? Bring it. I have never read a fish. I\'ve always wanted to.'] },
+      { when: { quest: Q_PIKE, stage: 1 }, lines: ['A pike full of nightmares? Bring it. I have never read a fish. I\'ve always wanted to.'] },
       { when: PRINCE, lines: [
         'I read the Prince once, asleep in his great bed. He dreams of being woken up. Nobody ever does.',
       ] },

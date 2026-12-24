@@ -902,7 +902,7 @@ export function cookieShop(g: G, x: number, y: number, rng: () => number): Pt {
 }
 
 /**
- * Sleeve & Deck, the charm shop: a tall narrow mahogany front with a gilt fascia, a green awning,
+ * Sleeve & Deck, the potion shop: a tall narrow mahogany front with a gilt fascia, a green awning,
  * a window of fanned decks and charms on velvet, and over the door a gilt hand fanning five cards.
  */
 export function sleeveShop(g: G, x: number, y: number, rng: () => number): Pt {
@@ -1046,7 +1046,7 @@ export function pondKerb(g: G, r: Rect): void {
 /** Lerp a colour toward card red — used for the Prince's tells. */
 export const toRed = (c: number, t: number): number => mixC(c, CARD_RED, t);
 
-/** A small fanned hand of cards (the Prince's ruff, a charm's icon) round (x, y). */
+/** A small fanned hand of cards (the Prince's ruff) round (x, y). */
 export function fan(g: G, x: number, y: number, n: number, w: number, spread: number, upAng: number, faceUp: boolean, alpha = 1): void {
   for (let i = 0; i < n; i++) {
     const t = n === 1 ? 0 : i / (n - 1) - 0.5;

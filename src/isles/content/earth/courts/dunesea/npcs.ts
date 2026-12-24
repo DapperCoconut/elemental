@@ -35,7 +35,7 @@ export const DUNESEA_NPCS: NpcDef[] = [
         when: REGENT,
         lines: [
           'The Regent\'s under the mountain he dug. I\'ve sold every shovel I had. People are digging UP, now.',
-          'Out of the camp, out of the dunes, back into their own front rooms. Charms are where they always are.',
+          'Out of the camp, out of the dunes, back into their own front rooms. Potions are where they always are.',
         ],
       },
       {
@@ -56,13 +56,13 @@ export const DUNESEA_NPCS: NpcDef[] = [
         lines: [
           'Saddlebags, sandals, salt, shade-cloth. Whatever a caravan forgets, Halima remembers.',
           'You\'re new on the dunes. Rule one: the wind does what the Prince wants. Rule two: never say rule one.',
-          'Charms on the back rail — you can wear three. Every one of them was made by somebody the sand took.',
+          'Potions on the back rail, crates under the awning. Drink before you fight, friend. Never after.',
         ],
       },
     ],
     barks: [
       { when: PRINCE, lines: ['Sweets! Sweets for a still day!', 'Shade-cloth half price — no sun-storm coming!'] },
-      { lines: ['Salt and shade-cloth!', 'Charms, friend — the back rail.', 'Water\'s rationed. Dates aren\'t.', 'Mind the camel. He bites.'] },
+      { lines: ['Salt and shade-cloth!', 'Potions, friend — the back rail.', 'Water\'s rationed. Dates aren\'t.', 'Mind the camel. He bites.'] },
     ],
   },
 
@@ -226,7 +226,7 @@ export const DUNESEA_NPCS: NpcDef[] = [
       {
         when: PRINCE,
         lines: [
-          'There\'s no wind! The sand sea\'s gone flat and you can see the skippers jumping all the way across!',
+          'There\'s no wind! The sand sea\'s gone flat and you can see the eels coming up all the way across!',
         ],
       },
       {
@@ -239,20 +239,20 @@ export const DUNESEA_NPCS: NpcDef[] = [
       {
         when: { quest: Q_SOUP },
         lines: [
-          'You need a delver rod — the drill-lure bites into the sand. They sell them at the Quarrymouth tackle.',
-          'Three skippers. They jump when you\'re close. Gran\'s at the fire in the camp.',
+          'Cast it into the sand like it\'s water. Any proper rod does. They sell them at the harbour in Quarrymouth.',
+          'Two eels. The dune wriggles when you\'re close. Gran\'s at the fire in the camp.',
         ],
       },
       {
         lines: [
           'I fish the sand. You can, you know — the sand sea flows like water, and things live in it.',
-          'Sandskippers. Gran makes soup with them. Only I haven\'t caught one in a week, and the camp\'s hungry.',
+          'Eels, mostly. Gran makes soup with them. Only I haven\'t caught one in a week, and the camp\'s hungry.',
           'Our house is under that dune by the camp. The wind put it there. That\'s what you say. "The wind."',
         ],
       },
     ],
     barks: [
-      { lines: ['Come on, skipper.', 'Bite, bite, bite.', 'I nearly had one!', 'Gran says patience. Gran says lots.'] },
+      { lines: ['Come on, eel.', 'Bite, bite, bite.', 'I nearly had one!', 'Gran says patience. Gran says lots.'] },
     ],
   },
 
@@ -286,7 +286,7 @@ export const DUNESEA_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_SOUP },
         lines: [
-          'Skipper soup for the whole camp, and a Glass-Timer\'s hourglass to boil it on. Best fuel I ever burned.',
+          'Eel soup for the whole camp, and a Glass-Timer\'s hourglass to boil it on. Best fuel I ever burned.',
         ],
       },
       {

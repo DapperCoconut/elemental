@@ -3,11 +3,10 @@ import type { JourneyResult } from '../invasion/journey/JourneyTypes';
 import { note } from '../quests/Quests';
 import Phaser from 'phaser';
 import * as PlayerData from '../data/PlayerData';
-import * as CP from '../data/CampaignProgress';
 import { SHARD_REWARDS } from '../data/Upgrades';
-import { getCampaignReward } from '../data/CampaignFights';
-import { getEffectiveFightDef } from '../data/CampaignFightsHard';
-import { getAnyWorld } from '../data/AbstractWorlds';
+import { CRATES, crateForWin, isleCrate } from '../potions/Crates';
+import { type CrateId, giveCrate } from '../potions/PotionSave';
+import { drawCrate } from '../potions/PotionArt';
 import { currentBountySeed } from '../data/Bounties';
 import { getSecretMode } from '../data/SecretModes';
 import { getUnstableRecipe } from '../data/UnstableRecipes';
@@ -16,19 +15,14 @@ import {
   C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix, fillDiamond, fitText,
   addPosterBackdrop, addPosterButton, addPosterPanel, leanPoints, leanSpan, posterText, PosterButton,
 } from '../ui';
-import { maybePlayStory } from './DialogueScene';
 import { Sfx } from '../audio';
 import type { EncounterFight } from '../data/Encounters';
 import { DIFFICULTY_PRESETS } from '../entities/NpcOpponent';
 import { findElementDef } from '../data/ElementRoster';
 import { startEncounterFight } from './EncounterScene';
 
-type CampaignPayload = {
-  slot: 0 | 1 | 2; worldId: string; fightId: string; isChallenge: boolean; hardMode?: boolean;
-};
-
 /** One line in the rewards ledger. */
-type RewardLine = { icon: string; text: string; color: string; big?: boolean };
+type RewardLine = { icon: string; text: string; color: string; big?: boolean; crate?: CrateId };
 
 /** Killing the Disgraced King. The first clear is the one that pays properly. */
 const BOSS_FIRST_CLEAR_SHARDS = 400;
@@ -49,7 +43,6 @@ export class GameOverScene extends Phaser.Scene {
     playerElementId?: string;
     enemyElementId?: string;
     rewardMult?: number;
-    isGauntlet?: boolean;
     mode?: string;
     wavesCompleted?: number;
     corruptShardsEarned?: number;
@@ -58,11 +51,7 @@ export class GameOverScene extends Phaser.Scene {
     invasionDifficulty?: string;
     /** ArenaScene data to run the same journey again (solo). */
     relaunch?: Record<string, unknown>;
-    campaign?: CampaignPayload;
     bounty?: { key: string; reward: number };
-    curseShardMult?: number;
-    gauntletElement?: string;
-    hardMode?: boolean;
     online?: boolean;
     onlineReason?: string;
     bossHard?: boolean;
@@ -88,7 +77,6 @@ export class GameOverScene extends Phaser.Scene {
 
     const isInvasion = data.mode === 'invasion';
     const isBoss = data.mode === 'boss';
-    const isCampaign = !!data.campaign;
     const isOnline = !!data.online;
 
     // ── The Disgraced King ──────────────────────────────────────────
@@ -148,50 +136,12 @@ export class GameOverScene extends Phaser.Scene {
     const secretMode = getSecretMode(data.secretMode);
     const baseShard = secretMode
       ? (data.playerWon ? secretMode.shardReward : 0)
-      : (!isInvasion && !isBoss && !isCampaign && !isOnline && data.playerWon) ? SHARD_REWARDS[data.difficulty - 1] : 0;
-    const shardsEarned = Math.round(baseShard * (data.rewardMult ?? 1));
-    if (shardsEarned > 0) {
-      PlayerData.addShards(shardsEarned);
-    }
-
-    // Mark campaign progress on win and award currencies. The payout is the same
-    // figure the fight briefing promised — both sides call getCampaignReward().
-    let keysEarned = 0;
-    let sparksEarned = 0;
-    let campaignHardMode = false;
-    // Worlds opened by this win — the five fights are the gate, not the challenge.
-    let worldsOpened: string[] = [];
-    /** Set only on the run that first pulls Quantum out of the Amalgam. */
-    let quantumFirstUnlock = false;
-    if (isCampaign && data.playerWon && data.campaign) {
-      const c = data.campaign;
-      note({ on: 'adventure', big: c.isChallenge });
-      campaignHardMode = !!c.hardMode;
-      const reward = getCampaignReward(c.worldId, c.fightId, c.isChallenge, campaignHardMode);
-      if (c.isChallenge) {
-        CP.markChallengeCompleted(c.slot, c.worldId);
-        // The sealed 43rd element, behind the thing that was wearing all the others. Granted
-        // on the profile rather than the slot: elements are account-wide, and a finale clear
-        // on any save is a clear. `unlockElement` is idempotent, so replays are free.
-        if (c.worldId === CP.AMALGAM_WORLD_ID) {
-          quantumFirstUnlock = !PlayerData.isElementUnlocked('quantum');
-          PlayerData.unlockElement('quantum');
-        }
-      } else {
-        const wasAlreadyWon = CP.isFightCompleted(c.slot, c.worldId, c.fightId);
-        CP.markFightCompleted(c.slot, c.worldId, c.fightId);
-        if (!wasAlreadyWon && CP.areFightsCleared(c.slot, c.worldId)) {
-          worldsOpened = CP.getUnlockedChildWorlds(c.slot, c.worldId)
-            .flatMap((id) => { const w = getAnyWorld(id); return w ? [w.name] : []; });
-        }
-      }
-      if (reward.keys > 0) {
-        CP.addKeys(c.slot, reward.keys);
-        keysEarned = reward.keys;
-      }
-      CP.addSparks(c.slot, reward.sparks);
-      sparksEarned = reward.sparks;
-    }
+      : (!isInvasion && !isBoss && !isOnline && data.playerWon) ? SHARD_REWARDS[data.difficulty - 1] : 0;
+    // The win is worth what it always was in shards; it is paid as a Treasure Crate that averages that much.
+    const worth = Math.round(baseShard * (data.rewardMult ?? 1)), crates: CrateId[] = worth > 0 ? [crateForWin(worth)] : [];
+    // An isle put behind you: Silence's husk-killers brew from what is in this, and each isle's holds an element of its own.
+    if (data.journey?.escaped) crates.push(isleCrate(data.journey.isle));
+    for (const c of crates) giveCrate(c);
 
     // ── Headline ────────────────────────────────────────────────────
     let title: string, subtitle: string, accent: number;
@@ -207,15 +157,6 @@ export class GameOverScene extends Phaser.Scene {
       [title, subtitle, accent] = data.playerWon
         ? ['VICTORY', data.onlineReason ?? 'You beat your rival.', C.gold]
         : ['DEFEATED', data.onlineReason ?? 'Your rival takes this round.', C.frost];
-    } else if (data.isGauntlet && !data.playerWon) {
-      [title, subtitle, accent] = ['GAUNTLET FAILED', 'Your run has ended.', C.blood];
-    } else if (isCampaign && data.campaign) {
-      // Campaign results name the bout that was won or lost, so a run reads as a story.
-      const boutName = getEffectiveFightDef(data.campaign.fightId, !!data.campaign.hardMode)?.name;
-      const hardTag = data.campaign.hardMode ? '  ·  HARD MODE' : '';
-      [title, subtitle, accent] = data.playerWon
-        ? ['VICTORY', boutName ? `${boutName} cleared${hardTag}` : 'The world bends a little further.', C.gold]
-        : ['DEFEATED', boutName ? `${boutName} holds${hardTag}` : 'The world holds. Try again.', C.frost];
     } else if (data.encounter) {
       const foeName = data.encounter.bounty?.id === 'mirror-match' ? 'Your reflection' : data.encounter.bounty?.name ?? findElementDef(data.encounter.foe.elementId)?.name ?? 'The challenger';
       [title, subtitle, accent] = data.playerWon
@@ -259,17 +200,7 @@ export class GameOverScene extends Phaser.Scene {
       lines.push({ icon: '💀', text: `${j.kills}  put back down`, color: T.normal });
     }
 
-    if (shardsEarned > 0) {
-      const multLabel = (data.rewardMult ?? 1) > 1 ? `   ×${data.rewardMult!.toFixed(2)} bonus` : '';
-      lines.push({ icon: '💎', text: `+${shardsEarned}  shards${multLabel}`, color: T.gold, big: true });
-    }
-    if (sparksEarned > 0) {
-      const hardLabel = campaignHardMode ? '   ×1.75 HARD MODE' : '';
-      lines.push({ icon: '⚡', text: `+${sparksEarned}  Sparks${hardLabel}`, color: '#7cf5d8', big: true });
-    }
-    if (keysEarned > 0) {
-      lines.push({ icon: '🗝️', text: `+${keysEarned}  Key${keysEarned === 1 ? '' : 's'}`, color: T.gold });
-    }
+    for (const c of crates) lines.push({ icon: '', crate: c, text: CRATES[c].name, color: hex(mix(CRATES[c].color, 0xffffff, 0.5)), big: true });
     if (isInvasion && (data.corruptShardsEarned ?? 0) > 0) {
       lines.push({ icon: '🩸', text: `+${data.corruptShardsEarned}  Corrupt Shards`, color: hex(mix(C.corrupt, 0xffffff, 0.4)) });
     }
@@ -306,19 +237,6 @@ export class GameOverScene extends Phaser.Scene {
         });
       }
     }
-    if (quantumFirstUnlock) {
-      lines.push({
-        icon: '⚛️',
-        text: 'QUANTUM UNLOCKED — the sealed element, from behind what was wearing the others',
-        color: '#7df9ff',
-        big: true,
-      });
-      lines.push({
-        icon: '🔗',
-        text: 'It has no abilities of its own. Bond two elements to it in the Entanglement Lab.',
-        color: T.faint,
-      });
-    }
     if (stabilised && stabiliseRecipe) {
       lines.push({
         icon: stabiliseRecipe.resultEmoji,
@@ -326,11 +244,7 @@ export class GameOverScene extends Phaser.Scene {
         color: '#a8f070',
         big: true,
       });
-      lines.push({
-        icon: '🔒',
-        text: 'Its five upgrades are locked behind its own Corrupt world — one per fight, from the second on.',
-        color: T.faint,
-      });
+      lines.push({ icon: '🛒', text: 'Its five upgrades are on sale in the Shop.', color: T.faint });
     } else if (forgeLost) {
       lines.push({
         icon: '💠',
@@ -347,13 +261,6 @@ export class GameOverScene extends Phaser.Scene {
         big: true,
       });
     }
-    if (worldsOpened.length > 0) {
-      lines.push({
-        icon: '🗺️',
-        text: `World${worldsOpened.length === 1 ? '' : 's'} opened — ${worldsOpened.join(', ')}`,
-        color: hex(mix(C.gold, 0xffffff, 0.3)),
-      });
-    }
 
     // Rows as tall as there is room for: a finale can hand over eight lines at once.
     const top = 172 + (under.height > 24 ? 10 : 0), floor = data.encounter ? 416 : 478, rowH = Math.min(50, (floor - top) / Math.max(1, lines.length));
@@ -362,12 +269,13 @@ export class GameOverScene extends Phaser.Scene {
       g.fillStyle(0x05040a, 0.82); g.fillPoints(leanPoints({ x: mid, y, w: R - L, h }), true, true);
       g.fillStyle(line.big ? accent : mix(accent, 0x000000, 0.5), 1); g.fillPoints(leanPoints({ x: L + 4, y, w: 8, h }), true, true);
       const icon = this.add.text(L + 32, y, line.icon, { fontSize: line.big ? '21px' : '17px' }).setOrigin(0.5).setDepth(DEPTH.content);
-      const wrap = line.text.length > 46 && rowH >= 40;
-      const text = this.add.text(L + 54, y, line.text, {
+      if (line.crate) drawCrate(g, line.crate, L + 32, y + h * 0.36, h * 0.86);
+      const wrap = line.text.length > (line.crate ? 32 : 46) && rowH >= 40;
+      const text = this.add.text(L + (line.crate ? 66 : 54), y, line.crate ? `${line.text}  ·  TAB to open` : line.text, {
         fontSize: wrap ? '13px' : line.big ? '18px' : '15px', fontFamily: line.big ? FONT_DISPLAY : FONT_UI, color: line.color === T.faint ? T.normal : line.color,
         ...(wrap ? { wordWrap: { width: R - L - 74 } } : {}),
       }).setOrigin(0, 0.5).setDepth(DEPTH.content);
-      fitText(text, R - L - 72);
+      fitText(text, R - L - (line.crate ? 84 : 72));
       for (const o of [g, icon, text]) { const home = o.x; o.x = home + 520; this.tweens.add({ targets: o, x: home, duration: 260, delay: 260 + i * 70, ease: 'Cubic.easeOut' }); }
     });
     if (!lines.length) posterText(this, mid, (top + floor) / 2, 'NO SPOILS THIS TIME', { size: 22, color: T.normal });
@@ -383,14 +291,6 @@ export class GameOverScene extends Phaser.Scene {
         this.scene.start('DisgracedLabScene', { tab: 'bounties' });
       } else if (isStabilise) {
         this.scene.start('DisgracedLabScene', { tab: 'synthesis' });
-      } else if (data.campaign?.worldId === 'amalgam') {
-        // The finale has no world of its own — its pit is in Ruin Town's square.
-        this.scene.start('CampaignWorldScene', { worldId: 'ruin', slotIdx: data.campaign.slot });
-      } else if (data.campaign) {
-        this.scene.start('CampaignWorldScene', {
-          worldId: data.campaign!.worldId,
-          slotIdx: data.campaign!.slot,
-        });
       } else if (j) {
         this.scene.start('MenuScene', { mode: 'invasion' });
       } else {
@@ -398,24 +298,9 @@ export class GameOverScene extends Phaser.Scene {
       }
     };
 
-    // A lost campaign bout offers a one-click rematch — walking back through the
-    // world map to retry the fight you just lost is pure friction.
-    // Only scripted bouts can be retried in place — invasion and gauntlet runs are
-    // re-entered from their own nodes.
+    // An island journey can be set out on again in place.
     const again = data.relaunch && j ? data.relaunch : null;
-    const canRetry = !!again || (isCampaign && !data.playerWon && !!data.campaign && !data.isGauntlet && !isInvasion);
-    const retry = () => {
-      if (again) { this.scene.start('ArenaScene', again); return; }
-      const c = data.campaign!;
-      this.scene.start('CampaignFightMenuScene', {
-        worldId: c.worldId,
-        nodeId: c.fightId,
-        isChallenge: c.isChallenge,
-        kind: c.isChallenge ? 'challenge' : 'fight',
-        slotIdx: c.slot,
-        hardMode: !!c.hardMode,
-      });
-    };
+    const retry = () => { if (again) this.scene.start('ArenaScene', again); };
 
     if (data.encounter) {
       this.addEncounterButtons(data.encounter, mid, goBack);
@@ -426,24 +311,17 @@ export class GameOverScene extends Phaser.Scene {
       : isBoss ? 'BACK TO THE DOOR'
       : data.bounty ? 'BACK TO CONTRACTS'
       : isStabilise ? 'BACK TO THE BENCH'
-      : data.campaign ? 'BACK TO WORLD'
       : j ? 'BACK TO THE CHART'
       : 'PLAY AGAIN';
     const button = (y: number, h: number, label: string, color: number, onClick: () => void): PosterButton =>
       addPosterButton(this, { x: mid - 10, y, w: R - L - 20, h, label, color, onClick });
-    if (canRetry) {
-      button(530, 68, again ? 'SET OUT AGAIN' : 'RETRY', 0xe8213c, retry).pulse();
+    if (again) {
+      button(530, 68, 'SET OUT AGAIN', 0xe8213c, retry).pulse();
       button(600, 46, btnLabel, 0x4a4a66, goBack);
     } else button(560, 76, btnLabel, 0xe8213c, goBack).pulse();
 
     this.input.keyboard!.on('keydown-ESC', goBack);
 
-    // A freed Sovereign gets the last word — once, on the first clear.
-    if (isCampaign && data.playerWon && data.campaign?.isChallenge) {
-      this.time.delayedCall(600, () => {
-        maybePlayStory(this, data.campaign!.slot, `boss-post:${data.campaign!.worldId}`);
-      });
-    }
   }
 
   /** An encounter's three ways on: the same foe again, a new one at the same difficulty and mutation level, or out. */

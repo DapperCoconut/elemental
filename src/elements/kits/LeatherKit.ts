@@ -26,7 +26,6 @@ export const LEATHER_ID = {
 // ── Leather Whip (Click) ──────────────────────────────────────────────────────
 const WHIP_LEN = 175;
 const WHIP_SEGS = 14;
-const WHIP_SEG = WHIP_LEN / WHIP_SEGS;
 /** A click lashes the whip across this arc (either side of the aim) in LASH_MS. */
 const LASH_HALF = 1.25;
 const LASH_MS = 230;
@@ -112,6 +111,22 @@ const RIFLE_BRANDED_DMG = 75;
 const RIFLE_GAP_MS = 450;
 const TRACER_MS = 200;
 
+// Focuses
+/** Bullwhip: a longer whip that is all edge. */
+const BULL_LEN = 230;
+const BULL_CRACK_DMG = 36;
+const BULL_WHIP_DMG = 6;
+const BULL_SHOTS = 4;
+/** Gunslinger: the dial comes up every time, and a run of reloads heats the rounds. */
+const SLINGER_SHOTS = 8;
+const SLINGER_HEAT_DMG = 2;
+const SLINGER_HEAT_MAX = 2;
+const SLINGER_CRACK_DMG = 14;
+/** Wrangler: a long rope that hardly loosens, and a haul that ends on the iron. */
+const WRANGLER_RANGE = 540;
+const WRANGLER_LOOSEN_PX = 760;
+const WRANGLER_CRACK_DMG = 16;
+
 interface Pt { x: number; y: number }
 
 interface Whip {
@@ -153,6 +168,8 @@ interface Side {
   gun: Gun | null;
   bullets: Bullet[];
   reload: Reload | null;
+  /** Gunslinger: reloads landed in a row. */
+  heat: number;
   hotUntil: number;
   loop: Loop | null;
   lasso: Lasso | null;
@@ -172,7 +189,7 @@ const makeWhip = (): Whip => ({
 });
 
 const makeSide = (): Side => ({
-  whip: makeWhip(), gun: null, bullets: [], reload: null, hotUntil: 0, loop: null, lasso: null, yank: null,
+  whip: makeWhip(), gun: null, bullets: [], reload: null, heat: 0, hotUntil: 0, loop: null, lasso: null, yank: null,
   pokes: [], ride: null, strands: [], tracers: [], muzzles: [], fx: [], whipHits: new Map(),
 });
 
@@ -245,6 +262,20 @@ export class LeatherKit implements KitModule {
   private alive(f: Fighter | null | undefined): boolean { return !!f && f.active && f.hp > 0; }
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
   private mirrorX(x: number): number { return this.api.width - x; }
+
+  private focus(owner: Owner, name: 'bullwhip' | 'gunslinger' | 'wrangler'): boolean {
+    return this.api.hasFocus(owner, `leather-${name}`);
+  }
+  private whipLen(owner: Owner): number { return this.focus(owner, 'bullwhip') ? BULL_LEN : WHIP_LEN; }
+  private crackDmg(owner: Owner): number {
+    if (this.focus(owner, 'bullwhip')) return BULL_CRACK_DMG;
+    return this.focus(owner, 'gunslinger') ? SLINGER_CRACK_DMG : this.focus(owner, 'wrangler') ? WRANGLER_CRACK_DMG : CRACK_DMG;
+  }
+  private gunShots(owner: Owner): number {
+    return this.focus(owner, 'gunslinger') ? SLINGER_SHOTS : this.focus(owner, 'bullwhip') ? BULL_SHOTS : GUN_SHOTS;
+  }
+  private bulletDmg(owner: Owner): number { return BULLET_DMG + SLINGER_HEAT_DMG * this.side(owner).heat; }
+  private loopRange(owner: Owner): number { return this.focus(owner, 'wrangler') ? WRANGLER_RANGE : LOOP_RANGE; }
 
   private isLeather(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === LEATHER_ELEMENT_ID : this.api.npcElementId === LEATHER_ELEMENT_ID;
@@ -375,7 +406,7 @@ export class LeatherKit implements KitModule {
     w.out = true;
     w.lashStart = this.now;
     w.lashAng = Math.atan2(ty - f.y, tx - f.x);
-    w.lashR = Phaser.Math.Clamp(d, 90, WHIP_LEN);
+    w.lashR = Phaser.Math.Clamp(d, 90, this.whipLen(owner));
     w.lashDir = -w.lashDir;
     w.tgtX = tx;
     w.tgtY = ty;
@@ -510,12 +541,14 @@ export class LeatherKit implements KitModule {
     const k = (this.now - r.start) / RELOAD_MS;
     if (k >= RELOAD_ZONE[0] && k <= RELOAD_ZONE[1]) {
       s.reload = null;
+      if (this.focus(owner, 'gunslinger')) s.heat = Math.min(SLINGER_HEAT_MAX, s.heat + 1);
       s.hotUntil = this.now + HOT_MS;
       this.fighter(owner).resetCooldown(LEATHER_ID.barrel);
       this.sfx(owner, 'reload', this.fighter(owner).x, 1.2, 0.7);
       this.sfx(owner, 'sizzle', this.fighter(owner).x, 1.4, 0.4);
     } else {
       r.failed = true;
+      s.heat = 0;
       this.sfx(owner, 'ui-denied', this.fighter(owner).x, 1, 0.4);
     }
   }
@@ -647,7 +680,8 @@ export class LeatherKit implements KitModule {
     const lashK = (now - w.lashStart) / LASH_MS;
     let tx: number;
     let ty: number;
-    let reach = WHIP_LEN;
+    const len = this.whipLen(owner);
+    const seg = len / WHIP_SEGS;
     if (lashK < 1) {
       const e = Phaser.Math.Easing.Sine.InOut(Phaser.Math.Clamp(lashK, 0, 1));
       const a = w.lashAng + w.lashDir * LASH_HALF * (2 * e - 1);
@@ -661,7 +695,7 @@ export class LeatherKit implements KitModule {
       const k = (now - w.releasedAt) / WHIP_RETRACT_MS;
       if (k >= 1) { w.out = false; return; }
       const a = this.aimOf(owner);
-      reach = WHIP_LEN * (1 - k) + 8;
+      const reach = len * (1 - k) + 8;
       tx = root.x + Math.cos(a) * reach * 0.5;
       ty = root.y + Math.sin(a) * reach * 0.5 + 10 * k;
     }
@@ -669,7 +703,7 @@ export class LeatherKit implements KitModule {
     const dx = tx - root.x;
     const dy = ty - root.y;
     const d = Math.hypot(dx, dy);
-    if (d > WHIP_LEN) { tx = root.x + (dx / d) * WHIP_LEN; ty = root.y + (dy / d) * WHIP_LEN; }
+    if (d > len) { tx = root.x + (dx / d) * len; ty = root.y + (dy / d) * len; }
 
     // FABRIK: tip to the target, then root back to the hand.
     for (let i = 0; i < w.pts.length; i++) { w.prev[i].x = w.pts[i].x; w.prev[i].y = w.pts[i].y; }
@@ -678,10 +712,10 @@ export class LeatherKit implements KitModule {
     const follow = lashK < 1 ? 1 : Math.min(1, dt * 30);
     tip.x += (tx - tip.x) * follow;
     tip.y += (ty - tip.y) * follow;
-    for (let i = n - 1; i >= 0; i--) this.constrain(w.pts[i], w.pts[i + 1]);
+    for (let i = n - 1; i >= 0; i--) this.constrain(w.pts[i], w.pts[i + 1], seg);
     w.pts[0].x = root.x;
     w.pts[0].y = root.y;
-    for (let i = 1; i <= n; i++) this.constrain(w.pts[i], w.pts[i - 1]);
+    for (let i = 1; i <= n; i++) this.constrain(w.pts[i], w.pts[i - 1], seg);
     w.glow = Math.max(0, w.glow - dt * 5);
 
     // Hits: any part of the whip moving fast enough across an enemy.
@@ -702,7 +736,7 @@ export class LeatherKit implements KitModule {
       }
       if (!touched) continue;
       s.whipHits.set(t, now);
-      this.hit(owner, t, crack ? CRACK_DMG : WHIP_DMG);
+      this.hit(owner, t, crack ? this.crackDmg(owner) : this.focus(owner, 'bullwhip') ? BULL_WHIP_DMG : WHIP_DMG);
       this.stun(owner, t, crack ? CRACK_STUN_MS : WHIP_STUN_MS);
       this.addFx(owner, crack ? 'crack-big' : 'crack', crack ? w.pts[n].x : t.x, crack ? w.pts[n].y : t.y);
       if (crack) {
@@ -716,13 +750,13 @@ export class LeatherKit implements KitModule {
   }
 
   /** Keep `p` exactly one segment from `anchor`, along the line between them. */
-  private constrain(p: Pt, anchor: Pt): void {
+  private constrain(p: Pt, anchor: Pt, seg: number): void {
     const dx = p.x - anchor.x;
     const dy = p.y - anchor.y;
     const d = Math.hypot(dx, dy) || 0.0001;
-    if (d <= WHIP_SEG) return; // slack rope may bunch up
-    p.x = anchor.x + (dx / d) * WHIP_SEG;
-    p.y = anchor.y + (dy / d) * WHIP_SEG;
+    if (d <= seg) return; // slack rope may bunch up
+    p.x = anchor.x + (dx / d) * seg;
+    p.y = anchor.y + (dy / d) * seg;
   }
 
   private tickGun(owner: Owner, dt: number): void {
@@ -731,7 +765,7 @@ export class LeatherKit implements KitModule {
     if (!g) return;
     const now = this.now;
     const age = now - g.born;
-    const spinEnd = GUN_OUT_MS + 40 + GUN_SHOTS * GUN_SHOT_MS;
+    const spinEnd = GUN_OUT_MS + 40 + this.gunShots(owner) * GUN_SHOT_MS;
     const h = this.handOf(owner);
     g.rot += dt * 16;
     if (age < GUN_OUT_MS) {
@@ -743,7 +777,7 @@ export class LeatherKit implements KitModule {
     if (age < spinEnd) {
       g.x = g.tx + Math.cos(g.rot * 0.5) * 3;
       g.y = g.ty + Math.sin(g.rot * 0.5) * 3;
-      if (now >= g.nextShot && g.shots < GUN_SHOTS) {
+      if (now >= g.nextShot && g.shots < this.gunShots(owner)) {
         g.shots++;
         g.nextShot += GUN_SHOT_MS;
         const t = this.nearestTarget(owner, g.x, g.y);
@@ -764,7 +798,7 @@ export class LeatherKit implements KitModule {
     }
     // Home. With anyone branded, the reload dial comes up.
     s.gun = null;
-    if (this.simulates(owner) && this.targetsOf(owner).some((t) => this.isBranded(t))) {
+    if (this.simulates(owner) && (this.focus(owner, 'gunslinger') || this.targetsOf(owner).some((t) => this.isBranded(t)))) {
       const lvl = this.api.npcLevel;
       s.reload = { start: now, failed: false, botHits: Math.random() < 0.3 + 0.15 * lvl };
       this.sfx(owner, 'clock-tick', this.fighter(owner).x, 1.2, 0.4);
@@ -783,7 +817,7 @@ export class LeatherKit implements KitModule {
       if (!done) {
         for (const t of this.targetsOf(owner)) {
           if (Math.hypot(t.x - u.x, t.y - u.y) > this.bodyR(t) + 3) continue;
-          this.hit(owner, t, BULLET_DMG);
+          this.hit(owner, t, this.bulletDmg(owner));
           this.addFx(owner, 'crack', u.x, u.y);
           done = true;
           break;
@@ -798,7 +832,7 @@ export class LeatherKit implements KitModule {
     const r = s.reload;
     if (!r) return;
     const k = (this.now - r.start) / RELOAD_MS;
-    if (k >= 1) { s.reload = null; return; }
+    if (k >= 1) { s.reload = null; s.heat = 0; return; }
     // The bot's hand: it either catches the band in the middle or lets it go by.
     if (owner === 'npc' && this.simulates('npc') && r.botHits && k >= (RELOAD_ZONE[0] + RELOAD_ZONE[1]) / 2) {
       this.tryQuickReload('npc');
@@ -814,7 +848,7 @@ export class LeatherKit implements KitModule {
     l.traveled += LOOP_SPEED * dt;
     l.rot += dt * 10;
     const b = this.api.bounds;
-    if (l.traveled >= LOOP_RANGE || l.x < b.left || l.x > b.right || l.y < b.top || l.y > b.bottom) { s.loop = null; return; }
+    if (l.traveled >= this.loopRange(owner) || l.x < b.left || l.x > b.right || l.y < b.top || l.y > b.bottom) { s.loop = null; return; }
     for (const t of this.targetsOf(owner)) {
       if (Math.hypot(t.x - l.x, t.y - l.y) > LOOP_R + this.bodyR(t)) continue;
       s.loop = null;
@@ -843,7 +877,7 @@ export class LeatherKit implements KitModule {
     const moved = Math.hypot(t.x - l.lastX, t.y - l.lastY);
     l.lastX = t.x;
     l.lastY = t.y;
-    l.tight -= Math.min(moved, 20) / LOOSEN_PX;
+    l.tight -= Math.min(moved, 20) / (this.focus(owner, 'wrangler') ? WRANGLER_LOOSEN_PX : LOOSEN_PX);
     if (l.tight <= 0) {
       if (this.simulates(owner)) { this.snapLasso(owner); return; }
       l.tight = 0.02; // the owner says when (`lth-ls`)
@@ -875,7 +909,10 @@ export class LeatherKit implements KitModule {
     const k = (this.now - y.born) / YANK_MS;
     const t = y.target;
     if (!this.alive(t) || k >= 1) {
-      if (this.alive(t)) this.place(t, y.toX, y.toY);
+      if (this.alive(t)) {
+        this.place(t, y.toX, y.toY);
+        if (this.focus(owner, 'wrangler') && this.simulates(owner)) this.brand(owner, t);
+      }
       s.yank = null;
       return;
     }
@@ -1135,7 +1172,7 @@ export class LeatherKit implements KitModule {
       if (hand && s.gun) {
         const g = s.gun;
         drawStrap(ag, col, hand.x, hand.y, g.x, g.y, t, 1);
-        const firing = now - g.born > GUN_OUT_MS && g.shots < GUN_SHOTS;
+        const firing = now - g.born > GUN_OUT_MS && g.shots < this.gunShots(owner);
         drawRevolver(ag, col, g.x, g.y, firing ? g.aim : g.rot, 1.15, 1);
       }
       if (hand && s.loop) drawLassoFlying(ag, col, hand.x, hand.y, s.loop.x, s.loop.y, LOOP_R, s.loop.rot, t);
@@ -1156,7 +1193,7 @@ export class LeatherKit implements KitModule {
       // The quick-reload dial (only the owner's own; the other machine has no dial to press).
       if (s.reload && this.alive(f) && (owner === 'player' || this.simulates('npc'))) {
         const r = s.reload;
-        drawReloadDial(ag, col, f.x, f.y - 58, Math.min(1, (now - r.start) / RELOAD_MS), RELOAD_ZONE, r.failed, t);
+        drawReloadDial(ag, this.focus(owner, 'gunslinger') ? (c) => c : col, f.x, f.y - 58, Math.min(1, (now - r.start) / RELOAD_MS), RELOAD_ZONE, r.failed, t);
       }
       // Quick reload landed: the barrel glows white-hot in hand for a moment.
       if (now < s.hotUntil && this.alive(f) && hand) {
@@ -1341,6 +1378,7 @@ export class LeatherKit implements KitModule {
   //   Brand → Barrel Whip: quick reloads (the kit's tick catches the band, by difficulty).
   //   Brand → Trusty Steed: the rifle hits branded targets 2.5× — mount up on a brand.
   //   Brand → fire: burst a fresh brand (Barrel Whip's six rounds, a crack) to light it.
+  //   Wrangler focus: the haul itself brands, so haul as soon as the rope catches.
   //   Whip crack: the edge is the strong part — keep the target at the tip's distance.
 
   /** The lasso holds the target and is worth spending on a haul now. */
@@ -1349,6 +1387,7 @@ export class LeatherKit implements KitModule {
     if (!l || l.target !== t) return false;
     const n = this.api.npc;
     const d = Math.hypot(t.x - n.x, t.y - n.y);
+    if (this.focus('npc', 'wrangler') && !this.isBranded(t)) return true;
     const brandReady = n.getCooldownRatio(LEATHER_ID.brand) >= 1;
     if (brandReady && !this.isBranded(t) && d > BRAND_REACH + 10) return true;
     return l.tight < 0.25;
@@ -1368,19 +1407,19 @@ export class LeatherKit implements KitModule {
       // Branded: the rifle is worth 2.5× — mount up; and the Barrel Whip burst lights the fire.
       if (branded && b.dist < 380) { const c = cast(LEATHER_ID.steed, t.x, t.y); if (c) return c; }
       if (!s.gun && b.dist < GUN_REACH + 180) {
-        const c = branded || b.dist > WHIP_LEN ? cast(LEATHER_ID.barrel, t.x, t.y) : null;
+        const c = branded || b.dist > WHIP_LEN || this.focus('npc', 'gunslinger') ? cast(LEATHER_ID.barrel, t.x, t.y) : null;
         if (c) return c;
       }
       // Brand → Lasso (rope burn), or a lasso to set up the haul.
-      if (!s.lasso && !s.loop && b.dist < LOOP_RANGE * 0.9) { const c = cast(LEATHER_ID.lasso); if (c) return c; }
+      if (!s.lasso && !s.loop && b.dist < this.loopRange('npc') * 0.9) { const c = cast(LEATHER_ID.lasso); if (c) return c; }
     }
     // Hold the whip's crack distance.
-    const want = WHIP_LEN * 0.85;
+    const want = this.whipLen('npc') * 0.85;
     if (!s.lasso) {
       const a = Math.atan2(b.self.y - t.y, b.self.x - t.x);
       if (Math.abs(b.dist - want) > 35) b.moveToward(t.x + Math.cos(a) * want, t.y + Math.sin(a) * want, 12);
     }
-    if (b.dist < WHIP_LEN + 25) return cast(LEATHER_ID.whip, t.x, t.y);
+    if (b.dist < this.whipLen('npc') + 25) return cast(LEATHER_ID.whip, t.x, t.y);
     return null;
   }
 }

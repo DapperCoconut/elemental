@@ -1,10 +1,9 @@
 import Phaser from 'phaser';
 import * as PlayerData from '../data/PlayerData';
 import { ALL_UPGRADES, getElementUpgrades } from '../data/Upgrades';
-import { isUpgradeUnlocked, upgradeGate } from '../data/UpgradeUnlocks';
 import { GAUNTLET_COST } from '../data/GauntletData';
 import { ABSTRACT_ELEMENT_IDS, ABSTRACT_ELEMENT_UNLOCK_MAP, ABSTRACT_MIX_ELEMENT_IDS } from '../data/AbstractElements';
-import { allSelectableElements, findElementDef, VAULT_ELEMENTS } from '../data/ElementRoster';
+import { allSelectableElements, findElementDef } from '../data/ElementRoster';
 import { getElementProfile } from '../data/ElementProfiles';
 import {
   C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix,
@@ -15,6 +14,9 @@ import { drawItem, itemKindFor, ItemKind } from '../ui/ItemArt';
 import { addHangingSign, drawPlank, drawShelf, drawPriceTag, WOOD } from '../ui/Woodwork';
 import { SpeechBubble, addHoverLabel } from '../ui/SpeechBubble';
 import { ElementKeeper } from '../ui/characters/ElementKeeper';
+import { CRATES } from '../potions/Crates';
+import { drawCrate } from '../potions/PotionArt';
+import { type CrateId, crates, giveCrate } from '../potions/PotionSave';
 import { Music, Sfx } from '../audio';
 
 const ELEMENT_COLORS: Record<string, number> = {
@@ -60,10 +62,12 @@ interface ShopItem {
   /** Short, on the tag; long, in the card. */
   lockLabel?: string;
   lockHint?: string;
+  /** An Item Crate, drawn as itself. */
+  crate?: CrateId;
   elementId?: string;
   slot?: string;
   slotLabel?: string;
-  /** Still on the shelf after you buy it (the nucleus). */
+  /** Still on the shelf after you buy it (nuclei, crates). */
   repeatable?: boolean;
   /** Take the money and hand it over. Returns whether it was paid for. */
   onBuy?: () => boolean;
@@ -183,18 +187,16 @@ export class ShopScene extends Phaser.Scene {
    */
   private buildPages(): ShopPage[] {
     const playable = new Set(allSelectableElements().map((e) => e.id));
-    // The Vault elements' upgrades come out of Vault chests, one per chest — not sold here.
-    const vaultIds = new Set(VAULT_ELEMENTS.map((e) => e.id));
     const withUpgrades = ALL_UPGRADES.map((e) => e.elementId);
     const baseIds = withUpgrades.filter((id) => BASE_ELEMENT_IDS.includes(id));
     const combinedIds = withUpgrades.filter((id) =>
       !BASE_ELEMENT_IDS.includes(id) && !ABSTRACT_ELEMENT_IDS.includes(id) && !ABSTRACT_MIX_ELEMENT_IDS.includes(id)
-      && !vaultIds.has(id) && playable.has(id));
+      && playable.has(id));
     const abstractIds = ABSTRACT_ELEMENT_IDS.filter((id) =>
       (playable.has(id) || PlayerData.getCompletedGauntlets().includes(ABSTRACT_ELEMENT_UNLOCK_MAP[id])) && withUpgrades.includes(id));
     const mixIds = ABSTRACT_MIX_ELEMENT_IDS.filter((id) => playable.has(id) && withUpgrades.includes(id));
 
-    const pages: ShopPage[] = [this.buildCounterPage()];
+    const pages: ShopPage[] = [this.buildCounterPage(), this.buildCratePage()];
     const chunk = (ids: string[], name: string, accent: number, currency: Currency): void => {
       const n = Math.ceil(ids.length / 2);
       for (let i = 0; i < n; i++) {
@@ -266,6 +268,21 @@ export class ShopScene extends Phaser.Scene {
     };
   }
 
+  /** Page two: potions, by the crate. */
+  private buildCratePage(): ShopPage {
+    const crate = (id: CrateId): ShopItem => ({
+      name: CRATES[id].name, kind: 'dust', crate: id, color: CRATES[id].color, price: CRATES[id].shards!, currency: 'shards', description: `${CRATES[id].text} Open it from your inventory: press TAB.`, status: 'buy', repeatable: true,
+      onBuy: () => { if (!PlayerData.spendShards(CRATES[id].shards!)) return false; giveCrate(id); return true; },
+    });
+    return {
+      name: 'ITEM CRATES', accent: 0x9a4ae0,
+      shelves: [
+        { plaque: 'EVERYDAY', accent: CRATES['item-common'].color, items: [crate('item-common'), crate('item-rare')] },
+        { plaque: 'TOP SHELF', accent: CRATES['item-legend'].color, items: [crate('item-epic'), crate('item-legend')] },
+      ],
+    };
+  }
+
   /** One element's five upgrades, as five objects. */
   private buildElementShelf(elementId: string, currency: Currency): Shelf {
     const rosterDef = findElementDef(elementId);
@@ -282,16 +299,10 @@ export class ShopScene extends Phaser.Scene {
       }
       const owned = PlayerData.isUpgradeOwned(elementId, slot);
       const active = PlayerData.isUpgradeActive(elementId, slot);
-      // The unstable ten buy their kit back one Corrupt bout at a time. An owned slot is
-      // never re-locked — only the right to *buy* is gated.
-      const gate = owned ? null : upgradeGate(elementId, slot);
-      const gated = !!gate && !isUpgradeUnlocked(elementId, slot);
       return {
         name: def.name, description: def.description, kind: itemKindFor(slot, def.name), color: accent,
         price, currency,
-        status: owned ? (active ? 'active' : 'shelved') : gated ? 'locked' : 'buy',
-        lockLabel: gated ? `🔒 ${gate!.stepLabel}` : undefined,
-        lockHint: gated ? `Win ${gate!.stepLabel} · ${gate!.fightName} in the Corrupt Realm's ${gate!.worldId.toUpperCase()} world.` : undefined,
+        status: owned ? (active ? 'active' : 'shelved') : 'buy',
         elementId, slot, slotLabel: SLOT_DISPLAY[slotIdx],
         onBuy: () => {
           const paid = currency === 'shards' ? PlayerData.spendShards(price) : PlayerData.spendCorruptShards(price);
@@ -428,6 +439,7 @@ export class ShopScene extends Phaser.Scene {
   /** The keeper's opening quote for a page: what shelf this is and what it trades in. */
   private stockLine(page: ShopPage): string {
     if (this.currentPage === 0) return `Keys, nuclei and lab gear. Click a ware and I'll quote it.`;
+    if (page.shelves.every((s) => !s.elementId)) return 'Item crates: potions inside, and nobody knows which. Shards. Click one for its price.';
     const corrupt = page.shelves.some((s) => s.items.some((i) => i.currency === 'corrupt'));
     const names = page.shelves.map((s) => findElementDef(s.elementId ?? '')?.name ?? s.elementId).join(' and ');
     return `${names}. ${corrupt ? 'Corrupt shards only on this shelf.' : 'Shards.'} Click a ware for its price.`;
@@ -485,7 +497,8 @@ export class ShopScene extends Phaser.Scene {
         const c = item.status === 'active' ? C.verdant : C.blood;
         for (let k = 3; k >= 1; k--) { g.fillStyle(c, 0.05); g.fillCircle(x, cy + 4, ITEM_S * (0.8 + k * 0.28)); }
       }
-      drawItem(g, item.kind, x, cy - lit * 5, ITEM_S, item.color, { lit, muted, t });
+      if (item.crate) drawCrate(g, item.crate, x, cy + ITEM_S - lit * 5, ITEM_S * 2.1);
+      else drawItem(g, item.kind, x, cy - lit * 5, ITEM_S, item.color, { lit, muted, t });
       if (item.status === 'locked') {
         // A small padlock hung on the thing.
         const px = x + ITEM_S * 0.7;
@@ -511,7 +524,7 @@ export class ShopScene extends Phaser.Scene {
     const tagW = Math.max(46, tagLabel.length * 6.2 + 14);
     const pos = drawPriceTag(tg, x, shelfY + 14, tagW, item.color, { muted });
     this.add.text(pos.textX, pos.textY, tagLabel, {
-      fontSize: '9px', fontFamily: FONT_DISPLAY, letterSpacing: 0.5,
+      fontSize: '9px', fontFamily: FONT_DISPLAY,
       color: item.status === 'active' ? '#1f6b3a' : item.status === 'shelved' ? '#8a2436' : muted ? '#2a2622' : '#2a1a08',
     }).setOrigin(0.5).setDepth(DEPTH.content + 1);
 
@@ -573,7 +586,8 @@ export class ShopScene extends Phaser.Scene {
       art.clear();
       for (let k = 5; k >= 1; k--) { art.fillStyle(item.color, 0.05); art.fillCircle(ax, ay, 18 + k * 9); }
       drawPlank(art, ax - 54, ay + 50, 108, 10, { seed: 41, lit: 0.1 });
-      drawItem(art, item.kind, ax, ay, 44, item.color, { t, muted: locked || soon, lit: 0.2 });
+      if (item.crate) drawCrate(art, item.crate, ax, ay + 48, 92);
+      else drawItem(art, item.kind, ax, ay, 44, item.color, { t, muted: locked || soon, lit: 0.2 });
     };
     paintArt(0);
     const ware = { paint: paintArt };
@@ -645,11 +659,12 @@ export class ShopScene extends Phaser.Scene {
           if (!paid) { this.bubble?.say([`That's ${item.price}. You have ${wallet}. No.`]); return; }
           const left = item.currency === 'shards' ? PlayerData.getShards() : PlayerData.getCorruptShards();
           if (item.repeatable) {
-            // The nucleus stays on the shelf: no page flip, just the purse and the quote.
+            // It stays on the shelf: no page flip, just the purse and the quote.
             this.purse.refresh();
             this.closeDetail();
             this.keeper?.setMood('greedy');
-            this.bubble?.say([`Sold. ${PlayerData.getNuclei()} nuclei on you, ${left} shards left. Another?`]);
+            const held = item.crate ? `${crates()[item.crate] ?? 0} of those` : `${PlayerData.getNuclei()} nuclei`;
+            this.bubble?.say([`Sold. ${held} on you, ${left} shards left. Another?`]);
             return;
           }
           commit([`Sold. ${item.name} is yours. ${left} ${item.currency === 'shards' ? 'shards' : 'corrupt shards'} left.`]);

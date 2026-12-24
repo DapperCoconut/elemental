@@ -64,7 +64,7 @@ export const CARILLON_NPCS: NpcDef[] = [
         lines: [
           'Off the jetty — mind the ferry-horns, they bite your elbow. Welcome to Carillon Quay. Keep your voice down.',
           'You will want the customs house before anything. The red door. They give every sailor a Part. A note.',
-          'Boats, hulls, mending: that is me. Fish is Abel, east by the jetty. Bread is Marta, up at the Rising Loaf.',
+          'Boats, hulls, mending: that is me. Rods, fish and brewing: Abel, east by the jetty. Dorrit has the store.',
         ],
       },
     ],
@@ -104,62 +104,62 @@ export const CARILLON_NPCS: NpcDef[] = [
       {
         lines: [
           'Chime & Sundry, love. Mind the bell over the door — it is stuffed with felt. A warden came round about it.',
-          'Charms with the harbour in them. A buoy\'s clapper. A carillon you can fit in a pocket. A woolled bell.',
-          'Equip three — TAB, then pick. Biscuits and tea on the counter too. Eat quietly. I mean it, eat quietly.',
+          'Potions on the shelf: Heal, Damage, Speed and Clock. Drink one before a fight. The corks come out quietly.',
+          'Crates by the door, sold shut; I do not know what is in them. Rods in the stand. And whisper, love. I mean it.',
         ],
       },
     ],
     barks: [
       { when: MAESTRO, lines: ['Ding! Ding! Ha!', 'Come in, come in — loudly!'] },
-      { lines: ['Charms, biscuits, wool, string.', 'Shh — the bell.', 'Bell biscuits. Tap them; they ring.'] },
+      { lines: ['Potions, crates, rods, string.', 'Shh — the bell.', 'Mind the bottles. They clink.'] },
     ],
   },
 
-  // ── Tackle shop ───────────────────────────────────────────────────
+  // ── The angler ────────────────────────────────────────────────────
   {
-    id: 'carillon-tackle', name: 'Abel Fathom', title: 'The Singing Line', at: AT.tackle,
-    role: { kind: 'tackle', id: 'carillon-tackle' },
+    id: 'carillon-tackle', name: 'Abel Fathom', title: 'Angler, the Singing Line', at: AT.tackle,
+    role: { kind: 'angler', id: 'carillon-angler' },
     look: { body: 0xa07a5c, accent: 0x3a4a5a, hat: 'souwester', traits: ['rod', 'pipe', 'beard'], size: 1.05 },
     talks: [
       {
         when: MAESTRO,
         lines: [
           'My mother came home from the Organ on Tuesday. She has not stopped talking since. I have not asked her to.',
-          'I landed an aria marlin at dawn. It sang. I sang back. Let it go. We are even, me and that fish.',
+          'I landed a Whisper Whiting at dawn. It hushed me. I said no, out loud, and let it go. We are even, me and that fish.',
         ],
       },
       {
         when: { prince: 'reprise' },
         lines: [
-          'Reprise is down. The cave pool in the Echo Caves rings when you so much as breathe on it. Fish it anyway.',
-          'Only the tuning rod takes a singing pool. Anything else shatters on the first strike. I have the tuning rod.',
+          'Reprise is down. The cave pool in the Echo Caves rings when you so much as breathe on it. Good Chimefish in there.',
+          'Take a Tuning Rod, if I have made you one. It hums along with the water and holds steadier here than any rod money buys.',
         ],
       },
       {
         when: { questDone: 'carillon-supper' },
         lines: [
-          'We ate together. Mother and me. At a table. She signed the whole time and I talked with my mouth full.',
+          'We ate together. Mother and me. At a table, with a Harmony Potion in two cups. I never lost a word of her hands.',
           'Lull went off up the east road with no fine-book. Mother signs that she would like to see him fined.',
         ],
       },
       {
         lines: [
-          'The Singing Line. Hooks, lines, rods — and the tuning rod, which is the only thing that fishes a singing pool.',
-          'Off the east jetty is best. Chimefish round the buoys for learning; bellmouth deeper. Press E at the water.',
-          'The aria marlin wants an iron rod at least. It sings before it runs. If you hear it, hold on.',
+          'The Singing Line. I sell rods, I buy fish, and I brew fish into potions. Off the east jetty is best. Press E.',
+          'Chimefish make a Harmony Potion: one more charm on you, and every charm stronger. That is this isle\'s own.',
+          'A Whisper Whiting and six Chimefish, and I will make you a Tuning Rod. You will wait a long while for the Whiting.',
+          'And a Sea Potion, from Chimefish and Herring. Pour it in the Hub\'s pool and it fishes like these waters.',
         ],
       },
     ],
     barks: [
       { when: MAESTRO, lines: ['Mother says the fish were always out of tune.', 'Sing to them! They like it!'] },
-      { lines: ['Chimefish round the buoys.', 'Hear that? Bellmouth.', 'Tuning rod, iron rod, driftwood.'] },
+      { lines: ['Chimefish round the buoys.', 'Hear that? A shoal, ringing.', 'Rods sold, fish bought, potions brewed.'] },
     ],
   },
 
   // ── Bakery ────────────────────────────────────────────────────────
   {
     id: 'carillon-baker', name: 'Marta Leaven', title: 'The Rising Loaf', at: AT.baker,
-    role: { kind: 'bakery', id: 'carillon-bakery' },
     look: { body: 0xe0b898, accent: 0xf0e8d8, hat: 'chef', traits: ['apron'], size: 1.15 },
     talks: [
       {
@@ -173,27 +173,27 @@ export const CARILLON_NPCS: NpcDef[] = [
         when: { prince: 'fanfare' },
         lines: [
           'Fanfare is down and the Brass Court bands have been playing whatever they like on the greens. Polkas!',
-          'Cornet carp have come down the north road for the first time in years. My fiddler turnovers are back.',
+          'A tuba marched down here for a tray of baps and played for the change. Out of step. I gave away a second tray.',
         ],
       },
       {
         when: { questDone: 'carillon-supper' },
         lines: [
-          'Abel ate a Compline Pie at a table with his mother, in a whisper, and the warden got nothing. Good.',
-          'I have had six orders for Compline Pie since. Families. Eating together after the last Hour. Quietly.',
+          'Abel ate supper at a table with his mother, in a whisper, and the warden got nothing. Good.',
+          'I have sold six big loaves since, the sort you share. Families. Eating together after the last Hour. Quietly.',
         ],
       },
       {
         lines: [
-          'The Rising Loaf. Bring me fish and I will bake you something to fight on. One meal, one fight.',
+          'The Rising Loaf. Bread for the Quay, and every loaf spoken for before Matins. I have none to spare, love.',
           'I bake between the Hours, with the oven door shut. Dough is not noise. The wardens checked.',
-          'Chimefish make a bap. Chimefish and a bellmouth make a Compline Pie. The rest, ask and I will tell you.',
+          'If it is something to fight on you want, see Abel at the Singing Line. He puts it in a bottle, not a crust.',
         ],
       },
     ],
     barks: [
       { when: MAESTRO, lines: ['Up, dough! Up!', 'Sung bread! Sung bread!'] },
-      { lines: ['Baps, pies, turnovers.', 'Dough is not noise.', 'Mind the peel.'] },
+      { lines: ['Baps, cobs, tin loaves.', 'Dough is not noise.', 'Mind the peel.'] },
     ],
   },
 

@@ -13,6 +13,8 @@ const ID = (c: number): number => c;
 const FADE_MS = 400;
 /** How long a Teleportation realm stands. */
 export const REALM_MS = 12000;
+/** Wayfarer focus. */
+const WAYFARER_MS = 18000;
 
 // ── Volcano (Fire) ───────────────────────────────────────────────────────────
 const LAVA_W = 14;
@@ -168,7 +170,7 @@ export class ArcanaRealms {
     const b = h.api.bounds;
     const rect: Rect = { x: b.x, y: b.y, w: b.width, h: b.height };
     const r: Realm = {
-      owner, el, start: now, until: now + REALM_MS, rt: null,
+      owner, el, start: now, until: now + (this.h.api.hasFocus(owner, 'arcana-wayfarer') ? WAYFARER_MS : REALM_MS), rt: null,
       vx: b.centerX, vy: b.top + b.height * 0.3, trails: [], lavaTick: now, rocks: [],
       waves: [], nextWave: now + 600, piranhas: [],
       vines: [], nextVine: now + 1200,

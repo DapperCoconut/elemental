@@ -230,15 +230,15 @@ export const INKWELL_NPCS: NpcDef[] = [
     talks: [
       { when: QUEEN_DOWN, lines: [
         'The canal is running clear at the edges. CLEAR. I saw the bottom yesterday. It is mostly bicycles.',
-        'The rays are still black, mind. That is just how rays are. Some things were always going to be black.',
+        'The eels are still black, mind. That is just how eels are. Some things were always going to be black.',
       ] },
       { when: PRINCE_DOWN, lines: [
         'Fish are biting easier with the presses quiet. Less ink in the water. They can see the hook coming. Ha!',
       ] },
       { lines: [
-        'This is the reach — quietest stretch of the Grand Canal. Cast off my stage if you have an iron rod.',
-        'Inkfin squid shoal by the bridge. Quill pike sit still as a pen and bite like a censor. Blotted rays are rare.',
-        'A ray\'s back takes up ink like a blotter. The forgers would kill for one. Not that I know any forgers.',
+        'This is the reach — quietest stretch of the Grand Canal. Cast off my stage if you have a rod.',
+        'Eels lie by the bridge. Pike sit still as a pen and bite like a censor. Shiners are the only colour in the water.',
+        'An eel\'s skin takes up ink like a blotter. The forgers would kill for one. Not that I know any forgers.',
       ] },
     ],
     barks: [

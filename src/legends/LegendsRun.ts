@@ -15,7 +15,8 @@ import { drawMap, FINAL_MAP } from './LegendsMap';
 import * as Save from './LegendsSave';
 import type { Build, Card, Foe, LegendsFight, MapNode, Offer, Rarity, Run, Shop } from './LegendsTypes';
 import { emptyBuild } from './LegendsTypes';
-import { getRelic, relicPool } from './Relics';
+import { boostCharm, Brew, brew } from '../potions/PotionDefs';
+import { asDrunk, getRunPotion, RUN_POTIONS } from './RunPotions';
 import { note } from '../quests/Quests';
 import { STAR_SIGNS, starCharm } from './StarSigns';
 
@@ -56,12 +57,15 @@ export function liveBuild(run: Run): Build {
   return { ...run.build, charms: run.build.charms.filter((c) => set.has(c.id)) };
 }
 
+/** What a build has drunk. A run's potions never wear off, and nobody is counting how many. */
+export const buildBrew = (b: Build): Brew => brew(b.potions.map(asDrunk).filter((d) => !!d), Infinity);
+
 /** Everything numeric in a build, but its mutations (the arena runs those itself). */
 export function buildEffects(b: Build): CharmEffect[] {
-  const out: CharmEffect[] = [];
-  for (const c of b.charms) { const d = getCharm(c.id); if (d) out.push(effectOf(d, c.form)); }
+  const out: CharmEffect[] = [], potions = buildBrew(b);
+  for (const c of b.charms) { const d = getCharm(c.id); if (d) out.push(boostCharm(effectOf(d, c.form), potions.charmBoost)); }
   for (const id of b.boons) { const d = getBoon(id); if (d) out.push(d.effect); }
-  for (const id of [...b.items, ...b.artifacts]) { const d = getRelic(id); if (d) out.push(d.effect); }
+  out.push(potions.effect);
   return out;
 }
 
@@ -125,9 +129,9 @@ export function cardFace(run: { element: string; build: Build }, c: Card): CardF
       return face(`${form === 'greater' ? 'GREATER ' : ''}CHARM  ·  ${d.category.toUpperCase()}`, d.name, '', form === 'greater' ? 'epic' : 'rare', describeCharm(effectOf(d, form)));
     }
     case 'socket': return face('CREST', 'Open a Socket', '🔓', 'rare', ['One more charm can be set in your crest.']);
-    case 'item': case 'artifact': {
-      const r = getRelic(c.id);
-      return face(c.kind.toUpperCase(), r?.name ?? c.id, r?.emoji ?? '❔', r?.rarity ?? 'common', r?.lines ?? []);
+    case 'potion': {
+      const p = getRunPotion(c.id);
+      return face(p?.x ? 'X-POTION' : 'POTION', p?.name ?? c.id, '', p?.rarity ?? 'common', p?.lines ?? [], p?.color);
     }
     case 'boon': { const b = getBoon(c.id)!; return face('BOON', b.name, b.emoji, b.rarity, describeCharm(b.effect)); }
     case 'mutation': {
@@ -157,8 +161,7 @@ export function takeCard(run: Run, c: Card): void {
     case 'charm': if (!b.charms.some((x) => x.id === c.id)) { b.charms.push({ id: c.id, form: c.form }); autoSet(run); } break;
     case 'temper': { const x = b.charms.find((y) => y.id === c.id); if (x) x.form = 'greater'; break; }
     case 'socket': { const i = nextSocket(run); if (i !== undefined) openSocket(run, i); break; }
-    case 'item': if (!b.items.includes(c.id)) b.items.push(c.id); break;
-    case 'artifact': if (!b.artifacts.includes(c.id)) b.artifacts.push(c.id); break;
+    case 'potion': b.potions.push(c.id); break;
     case 'boon': b.boons.push(c.id); break;
     case 'mutation': if (!b.mutations.includes(c.id)) b.mutations.push(c.id); break;
     case 'life': run.lives++; break;
@@ -177,11 +180,8 @@ export function charmCards(run: Run, n: number, rng: () => number, greater = 0):
   const cats = new Set(socketCategories(run));
   return sample(CHARMS.filter((c) => c.source.kind !== 'star' && cats.has(c.category) && !own.has(c.id)), n, rng).map((c) => ({ kind: 'charm', id: c.id, form: rng() < greater ? 'greater' : 'base' }));
 }
-export function relicCard(run: Run, kind: 'item' | 'artifact', r: Rarity, rng: () => number): Card {
-  const own = new Set([...run.build.items, ...run.build.artifacts]);
-  const pool = (kind === 'artifact' ? relicPool('artifact') : relicPool('item', r === 'legendary' ? 'epic' : r)).filter((x) => !own.has(x.id));
-  return pool.length ? { kind, id: pick(pool, rng).id } : boonCard(r, rng);
-}
+/** A potion for the rest of the run. X-potions are the legendary ones. The same one can turn up again, and adds to itself. */
+export const potionCard = (r: Rarity, rng: () => number): Card => ({ kind: 'potion', id: pick(RUN_POTIONS.filter((p) => p.rarity === r), rng).id });
 function mutationCard(run: Run, rng: () => number, rarity: Rarity): Card {
   const own = growable(run);
   // The rarer the roll, the further up the tree it reaches.
@@ -202,12 +202,12 @@ export function dealHand(run: Run, from: NonNullable<Offer['from']>, n: number, 
   const missing = missingUpgrades(run);
   const push = (c: Card): void => { const k = cardKey(c); if (!seen.has(k)) { seen.add(k); out.push(c); } };
   if (from === 'fight' && missing.length) push({ kind: 'upgrade', slot: pick(missing, rng) });
-  if (from === 'elite') push(rng() < 0.35 ? relicCard(run, 'artifact', 'legendary', rng) : relicCard(run, 'item', 'epic', rng));
-  if (from === 'boss') { push(relicCard(run, 'artifact', 'legendary', rng)); push(boonCard('legendary', rng)); }
+  if (from === 'elite') push(rng() < 0.35 ? potionCard('legendary', rng) : potionCard('epic', rng));
+  if (from === 'boss') { push(potionCard('legendary', rng)); push(boonCard('legendary', rng)); }
   for (let guard = 0; out.length < n && guard < 60; guard++) {
     const r = rollRarity(odds, rng), roll = rng();
     if (roll < 0.14) push(boonCard(r, rng));
-    else if (roll < 0.5) push(r === 'legendary' ? relicCard(run, 'artifact', r, rng) : relicCard(run, 'item', r, rng));
+    else if (roll < 0.5) push(potionCard(r, rng));
     else if (roll < 0.72) push(charmCards(run, 1, rng, from === 'fight' ? m * 0.12 : 0.6)[0] ?? boonCard(r, rng));
     else if (roll < 0.94) push(mutationCard(run, rng, r));
     else if (sealedSockets(run).length) push({ kind: 'socket' });
@@ -232,7 +232,7 @@ export function stockShop(run: Run): Shop {
   const rng = dice(run, 'shop'), cards: Card[] = [];
   const missing = missingUpgrades(run);
   if (missing.length) cards.push({ kind: 'upgrade', slot: pick(missing, rng) });
-  cards.push(relicCard(run, 'item', 'rare', rng), relicCard(run, 'item', 'epic', rng), relicCard(run, 'artifact', 'legendary', rng));
+  cards.push(potionCard('rare', rng), potionCard('epic', rng), potionCard('legendary', rng));
   cards.push(...charmCards(run, 1, rng, 0.35), boonCard('rare', rng), boonCard('epic', rng));
   if (sealedSockets(run).length) cards.push({ kind: 'socket' });
   cards.push({ kind: 'life' });
@@ -264,11 +264,14 @@ export interface FightResult {
   rank: Foe['rank'];
   dust: number;
   shards: number;
-  /** The abstract element this win unlocked. */
+  /** The element this win unlocked: an abstract one for a first map, `LEGEND_ELEMENT` for a first Legend. */
   unlocked?: string;
   /** Set when that was the last life: the run as it ended (its slot is already empty). */
   over?: Run;
 }
+
+/** Devotion: given the first time a Legend's final boss is beaten, whatever element climbed. */
+export const LEGEND_ELEMENT = 'passion';
 
 const ABSTRACT_OF: Record<string, string> = { fire: 'electricity', water: 'slime', life: 'fate', air: 'sound', earth: 'light' };
 
@@ -301,6 +304,10 @@ export function settleFight(fight: LegendsFight, won: boolean): FightResult | nu
     run.endless = true;
     const fresh = STAR_SIGNS.filter((s) => { const c = starCharm(s.id); return c && !ownsCharm(c.id); });
     run.crowning = sample(fresh.length ? fresh : STAR_SIGNS, 3, rng).map((s) => s.id);
+    if (!PlayerData.isElementUnlocked(LEGEND_ELEMENT)) {
+      PlayerData.unlockElement(LEGEND_ELEMENT);
+      res.unlocked = LEGEND_ELEMENT;
+    }
   } else if (rank === 'boss') {
     run.stats.bosses++;
     run.lives++;

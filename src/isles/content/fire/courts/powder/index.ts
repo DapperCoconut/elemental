@@ -3,7 +3,6 @@ import { POWDER_AREA } from './area';
 import { FUSE_BOSS } from './boss';
 import { POWDER_ENCOUNTERS } from './encounters';
 import { POWDER_FLOOR } from './floor';
-import { POWDER_FISH, POWDER_FISHERIES, POWDER_ITEMS, POWDER_SCRIPTS, POWDER_SHOPS } from './items';
 import { POWDER_QUESTS } from './quests';
 import { KEG_ALLEY } from './gimmicks/kegAlley';
 import { CANNON_RIDGE } from './gimmicks/cannonRidge';
@@ -22,7 +21,7 @@ export const POWDER_COURT: CourtBundle = {
     isle: 'fire',
     element: 'gunpowder',
     name: 'The Powder Court',
-    prince: { id: 'fuse', name: 'Prince Fuse', title: 'Master of the Powder Court', artifact: 'art-fuse' },
+    prince: { id: 'fuse', name: 'Prince Fuse', title: 'Master of the Powder Court' },
     tier: 2,
     area: 'powder',
     floor: POWDER_FLOOR,
@@ -33,10 +32,5 @@ export const POWDER_COURT: CourtBundle = {
   area: POWDER_AREA,
   gimmicks: [KEG_ALLEY, CANNON_RIDGE, TWENTY_PACES, SMOKE_SCREEN, MINEFIELD_DRILL],
   boss: FUSE_BOSS,
-  items: POWDER_ITEMS,
-  scripts: POWDER_SCRIPTS,
-  shops: POWDER_SHOPS,
-  fish: POWDER_FISH,
-  fisheries: POWDER_FISHERIES,
   fallen: FALLEN,
 };

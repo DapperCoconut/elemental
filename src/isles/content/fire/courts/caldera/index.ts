@@ -3,7 +3,6 @@ import { CALDERA_AREA } from './area';
 import { BASALT_BOSS } from './basalt';
 import { CALDERA_ENCOUNTERS } from './encounters';
 import { calderaFloor } from './floor';
-import { CALDERA_FISH, CALDERA_FISHERIES, CALDERA_ITEMS, CALDERA_SCRIPTS, CALDERA_SHOPS } from './items';
 import { CALDERA_QUESTS } from './quests';
 import { crustWalkGimmick } from './gimmicks/crustWalk';
 import { eruptionClockGimmick } from './gimmicks/eruptionClock';
@@ -26,7 +25,7 @@ export const CALDERA_COURT: CourtBundle = {
     isle: 'fire',
     element: 'magma',
     name: 'The Caldera Court',
-    prince: { id: 'basalt', name: 'Prince Basalt', title: 'the Molten Heir', artifact: 'art-basalt' },
+    prince: { id: 'basalt', name: 'Prince Basalt', title: 'the Molten Heir' },
     tier: 4,
     area: 'caldera',
     floor: calderaFloor,
@@ -37,10 +36,5 @@ export const CALDERA_COURT: CourtBundle = {
   area: CALDERA_AREA,
   gimmicks: GIMMICKS,
   boss: BASALT_BOSS,
-  items: CALDERA_ITEMS,
-  scripts: CALDERA_SCRIPTS,
-  shops: CALDERA_SHOPS,
-  fish: CALDERA_FISH,
-  fisheries: CALDERA_FISHERIES,
   fallen: FALLEN,
 };

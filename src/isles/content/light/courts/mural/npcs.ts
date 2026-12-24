@@ -34,14 +34,14 @@ export const MURAL_NPCS: NpcDef[] = [
         when: DESPOT,
         lines: [
           'The sun went DOWN. I sold out of lamp-black by the second evening. I had to grind more. Openly. In a window.',
-          'Charms are where they always were. Everything else in this shop is suddenly the wrong colour. Glorious.',
+          'Potions are where they always were. Everything else in this shop is suddenly the wrong colour. Glorious.',
         ],
       },
       {
         when: PRINCE,
         lines: [
           'A man came in this morning and asked for umber. Out loud. In daylight. I nearly dropped the vermilion.',
-          'I sold it him. Under the counter, mind. Habits. Charms on the top shelf, as ever.',
+          'I sold it him. Under the counter, mind. Habits. Potions on the top shelf, as ever.',
         ],
       },
       {
@@ -56,7 +56,7 @@ export const MURAL_NPCS: NpcDef[] = [
           'Madder\'s Colours. Every pigment the Canon allows, ground fine, bound in good linseed. Thirty-one of them.',
           'The Canon of Light, friend: nothing painted may hold a shadow. So the dark earths are off the shelf.',
           'Umber. Lamp-black. Payne\'s grey. You\'ll not find them here. You\'ll not find them anywhere. Officially.',
-          'Charms on the top shelf — wear three. Painters\' tools, but His Highness\'s champions don\'t fight fair.',
+          'Potions on the top shelf, crates by the door. Don\'t drink the turpentine. His Highness\'s champions don\'t fight fair.',
         ],
       },
     ],
@@ -103,8 +103,8 @@ export const MURAL_NPCS: NpcDef[] = [
       {
         when: { quest: Q_UMBER },
         lines: [
-          'The eels in the river below the bridge. Their ink is umber, real umber. Nobody fishes them. Nobody dares.',
-          'One eel. Bring it to me and I\'ll go up on the boards and do it. Before the sun bleaches me out of nerve.',
+          'The carp in the river below the bridge. They root in the old umber, real umber, and it sticks to them.',
+          'Two carp. Bring them to me and I\'ll go up on the boards and do it. Before the sun bleaches me out of nerve.',
         ],
       },
       {
@@ -375,20 +375,20 @@ export const MURAL_NPCS: NpcDef[] = [
       {
         when: PRINCE,
         lines: [
-          'Snapper are biting in the red stripe. They always do when nobody\'s watching the river.',
-          'Censors used to count my catch for anything dark. Umber eel\'s a crime to land, did you know? Not now.',
+          'Perch are biting in the red stripe. They always do when nobody\'s watching the river.',
+          'Censors used to count my catch for anything dark. A muddy carp was a crime to land, did you know? Not now.',
         ],
       },
       {
         lines: [
-          'The pigment river. Five stripes off the dye works. Iron rod or better — the colour gums a soft line.',
-          'Perch in every stripe, painted like the stripe they live in. Snapper in the red, if you\'re patient.',
-          'And the umber eel, at the bottom where it\'s darkest. Illegal to land. Inks like a shadow when it bites.',
+          'The pigment river. Five stripes off the dye works. Any rod will do, but wipe the line. The colour gums it.',
+          'Perch in every stripe, painted like the stripe they live in. Pike in the red, if you\'re patient.',
+          'And carp, at the bottom where it\'s darkest. They come up brown. Rinse them, or the censors call it a shadow.',
         ],
       },
     ],
     barks: [
-      { lines: ['Red stripe\'s biting.', 'Iron rod, mind.', 'Shh. Snapper.', 'Mixes brown at the sea, the whole lot.'] },
+      { lines: ['Red stripe\'s biting.', 'Wipe your line, mind.', 'Shh. Pike.', 'Mixes brown at the sea, the whole lot.'] },
     ],
   },
 

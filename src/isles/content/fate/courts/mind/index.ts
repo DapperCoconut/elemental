@@ -3,7 +3,6 @@ import { MIND_AREA } from './area';
 import { MIND_ENCOUNTERS, MIND_GIMMICKS } from './encounters';
 import { FALLEN } from './fallen';
 import { MIND_FLOOR } from './floor';
-import { ART_GAMBIT, MIND_FISH, MIND_FISHERIES, MIND_ITEMS, MIND_SCRIPTS, MIND_SHOPS } from './items';
 import { MIND_COLOR } from './palette';
 import { GAMBIT_BOSS } from './prince';
 import { MIND_QUESTS } from './quests';
@@ -22,7 +21,7 @@ export const MIND_COURT: CourtBundle = {
     isle: 'fate',
     element: 'psychic',
     name: 'The Mind Court',
-    prince: { id: 'gambit', name: 'Prince Gambit', title: 'the Move Ahead', artifact: ART_GAMBIT },
+    prince: { id: 'gambit', name: 'Prince Gambit', title: 'the Move Ahead' },
     tier: 3,
     area: 'mind',
     floor: MIND_FLOOR,
@@ -33,10 +32,5 @@ export const MIND_COURT: CourtBundle = {
   area: MIND_AREA,
   gimmicks: MIND_GIMMICKS,
   boss: GAMBIT_BOSS,
-  items: MIND_ITEMS,
-  scripts: MIND_SCRIPTS,
-  shops: MIND_SHOPS,
-  fish: MIND_FISH,
-  fisheries: MIND_FISHERIES,
   fallen: FALLEN,
 };

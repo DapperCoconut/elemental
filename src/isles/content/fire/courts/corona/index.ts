@@ -7,7 +7,6 @@ import { CORONA_QUESTS } from './quests';
 import { CORONA_GIMMICKS } from './gimmicks';
 import { FLUX_BOSS } from './boss';
 import { FALLEN } from './fallen';
-import { CORONA_FISH, CORONA_FISHERIES, CORONA_ITEMS, CORONA_SCRIPTS, CORONA_SHOPS } from './items';
 
 /**
  * The Corona Court — plasma, tier 3, Prince Flux. A plateau of sand fused into glass, where the
@@ -19,7 +18,7 @@ const CORONA: CourtDef = {
   isle: 'fire',
   element: 'plasma',
   name: 'The Corona Court',
-  prince: { id: 'flux', name: 'Prince Flux', title: 'Keeper of the Captive Sun', artifact: 'art-flux' },
+  prince: { id: 'flux', name: 'Prince Flux', title: 'Keeper of the Captive Sun' },
   tier: 3,
   area: 'corona',
   floor: CORONA_FLOOR,
@@ -33,10 +32,5 @@ export const CORONA_COURT: CourtBundle = {
   area: CORONA_AREA,
   gimmicks: CORONA_GIMMICKS,
   boss: FLUX_BOSS,
-  items: CORONA_ITEMS,
-  scripts: CORONA_SCRIPTS,
-  shops: CORONA_SHOPS,
-  fish: CORONA_FISH,
-  fisheries: CORONA_FISHERIES,
   fallen: FALLEN,
 };

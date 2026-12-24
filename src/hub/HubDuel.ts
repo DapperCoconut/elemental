@@ -1,3 +1,4 @@
+import { cleanKeys, type CrateId } from '../potions/PotionSave';
 import type Phaser from 'phaser';
 import * as PlayerData from '../data/PlayerData';
 import type { EncounterFoe } from '../data/Encounters';
@@ -14,7 +15,7 @@ export type HubArena =
   | { mode: 'duel'; id: string; side: 0 | 1; name: string; /** The other player's Hub uid. */ who?: string; bot?: string; build?: EncounterFoe };
 
 /** What HubScene is started with when you come back from one. */
-export interface HubReturn { from: 'mine' | 'ring'; won?: boolean; name?: string; shards?: number; corrupt?: number; fuel?: number; /** An element whose shard you found. */ shard?: string }
+export interface HubReturn { from: 'mine' | 'ring'; won?: boolean; name?: string; shards?: number; corrupt?: number; fuel?: number; /** An element whose shard you found. */ shard?: string; crate?: CrateId; potion?: string }
 
 export function enterMine(scene: Phaser.Scene): void {
   const el = hubElement();
@@ -147,7 +148,7 @@ class HubDuels {
       elementId: mine.bond?.length ? 'quantum' : mine.elementId, enemyElementId: theirBond ? 'quantum' : them.elementId, npcQuantumForms: theirBond,
       difficulty: 3, playerFocus: mine.focusId, npcFocus: them.focusId,
       online: {
-        isHost: Net.isHost, npcUpgrades: them.upgrades ?? [], npcMasteryBinds: them.masteryBinds ?? {}, npcMasteryOn: them.masteryOn ?? false, npcSkin: them.skin ?? null,
+        isHost: Net.isHost, npcUpgrades: them.upgrades ?? [], npcMasteryBinds: them.masteryBinds ?? {}, npcMasteryOn: them.masteryOn ?? false, npcSkin: them.skin ?? null, npcPotions: cleanKeys(them.potions),
         mySlot: Net.mySlot, npcSlot: Net.otherSlots[0] ?? (Net.isHost ? 1 : 0), extraAllies: [],
       },
       hub: { mode: 'duel', id: l.id.slice(0, 24), side: l.side, who: l.who, name: Hub.cardOf(l.who)?.name ?? 'Your rival' } satisfies HubArena,

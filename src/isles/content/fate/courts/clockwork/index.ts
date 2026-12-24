@@ -3,9 +3,6 @@ import { CLOCKWORK_AREA } from './area';
 import { CLOCKWORK_ENCOUNTERS, CLOCKWORK_GIMMICKS } from './encounters';
 import { CLOCKWORK_FLOOR } from './floor';
 import { FALLEN } from './fallen';
-import {
-  ART_TOCK, CLOCKWORK_FISH, CLOCKWORK_FISHERIES, CLOCKWORK_ITEMS, CLOCKWORK_SCRIPTS, CLOCKWORK_SHOPS,
-} from './items';
 import { CLOCKWORK_COLOR } from './palette';
 import { TOCK_BOSS } from './prince';
 import { CLOCKWORK_QUESTS } from './quests';
@@ -24,7 +21,7 @@ export const CLOCKWORK_COURT: CourtBundle = {
     isle: 'fate',
     element: 'sand',
     name: 'The Clockwork Court',
-    prince: { id: 'tock', name: 'Prince Tock', title: 'Keeper of the Hours', artifact: ART_TOCK },
+    prince: { id: 'tock', name: 'Prince Tock', title: 'Keeper of the Hours' },
     tier: 2,
     area: 'clockwork',
     floor: CLOCKWORK_FLOOR,
@@ -35,10 +32,5 @@ export const CLOCKWORK_COURT: CourtBundle = {
   area: CLOCKWORK_AREA,
   gimmicks: CLOCKWORK_GIMMICKS,
   boss: TOCK_BOSS,
-  items: CLOCKWORK_ITEMS,
-  scripts: CLOCKWORK_SCRIPTS,
-  shops: CLOCKWORK_SHOPS,
-  fish: CLOCKWORK_FISH,
-  fisheries: CLOCKWORK_FISHERIES,
   fallen: FALLEN,
 };

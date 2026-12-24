@@ -7,8 +7,8 @@ import type { Cond, Talk, WandererDef } from '../../../../IslesTypes';
  * mortar on a cord round her neck, and on her shoulder a mongoose called Pestle, who growls at informers
  * and has never once been wrong. She is quick, warm, unafraid, and talks to Pestle as an equal.
  *
- * She is the isle's narrator: the tutorial nudges (the Mark and the Draught, venom and blackwater fishing,
- * the antivenin rod, waystones, the Outer Sea), gossip about every prince, a reaction to each court freed —
+ * She is the isle's narrator: the tutorial nudges (the Mark and the Draught, the isle's waters, its angler
+ * and the Vile Potion, waystones, the Outer Sea), gossip about every prince, a reaction to each court freed —
  * and her own story, which only moves once the Matriarch falls. The Draught Houses are thrown open, but a
  * dose is still a dose. Tansy goes to the Matriarch's still in the nest and reads the true recipe off the
  * copper: the Draught was always half a cure on purpose, and the missing half is fang-honey — honey from
@@ -122,7 +122,7 @@ export const TANSY: WandererDef = {
       ARC_OPEN,
       { when: between(1, 2), lines: [
         'The still is in the nest, at the top of the Slough. North through the Grave Court. Pestle is pulling.',
-        'Bring your best meal from the Honeyed Fang. Ha — the Honeyed Fang. I will tell you later.',
+        'Bring your best potions. And smell the air outside the Honeyed Fang as you go. I will tell you later.',
       ] },
       ARC_HONEY, ARC_QUEUE, ARC_AFTER,
       {
@@ -130,7 +130,7 @@ export const TANSY: WandererDef = {
         lines: [
           'Six princes. The Slough\'s door in the Grave Court is open. Her cast skin, coiled in the deepest mire.',
           'You walk it from the tail up to the head. The nest is in the skull. And her still. I would love to see it.',
-          'Eat at the Honeyed Fang before you go. Take your best items. Pestle says take him. Pestle is not going.',
+          'See Saul at the Bitten Hook before you go. Take your best potions. Pestle says take him. Pestle is not going.',
         ],
       },
       {
@@ -138,7 +138,7 @@ export const TANSY: WandererDef = {
         lines: [
           'Half the courts! Clerk Vellum read the board last night and there were only four black lines. Four!',
           'People are queueing slower. Talking in the queue. Pestle growled at the ear-box and nobody shushed him.',
-          'If you have not, fish the black meres — Umbral, the Grave pool. The antivenin rod. Strange fish there.',
+          'If you have not, fish the black meres — Umbral, the Grave pool. Wraith roach. They vanish when you look at them.',
         ],
       },
       {
@@ -146,7 +146,7 @@ export const TANSY: WandererDef = {
         lines: [
           'Venin is down. The Fang Court\'s prince — he ran the milking sheds. No milkers came down the road today.',
           'Five more. West along the chains, east into the dark, or on up the Fen Road past the fangs.',
-          'The fen up there fishes now — adder minnows, cobra catfish. Only the antivenin rod lives in that water.',
+          'The fen up there is good for viper eels. Four of them and Saul at the Bitten Hook will brew you a Vile Potion.',
         ],
       },
       {
@@ -154,7 +154,7 @@ export const TANSY: WandererDef = {
         lines: [
           'You sent the Markwarden home with her fang in her boot. Pestle has not stopped chattering about it.',
           'Touch the waystone on the Mooring Walk if you have not. M opens the isle map; walk the roads in a blink.',
-          'Saul at the Bitten Hook sells the antivenin rod. Dear. The only rod that takes venom-water or blackwater.',
+          'Saul at the Bitten Hook makes the antivenin rod. Six viper eels and a wraith roach. Nothing fishes the mire better.',
         ],
       },
       {
@@ -162,8 +162,8 @@ export const TANSY: WandererDef = {
         lines: [
           'Still in Stilthaven? It is a good town. Wet, quiet, polite, frightened of a velvet rope. Most towns are.',
           'North up the Fen Road is the Fang Court. West along the Chain Causeway, the Shackle. East, the Dark Walk.',
-          'Fish off the Gaff at the west end. Mullet for learning. Saul at the Bitten Hook will sell you a rod.',
-          'Hetty at the Honeyed Fang bakes what you catch. A meal lasts one fight. An item lasts until you win with it.',
+          'Fish off the Gaff at the west end. Perch for learning. Saul at the Bitten Hook will sell you a rod.',
+          'Saul brews what you catch, too. Perch for a Heal Potion, viper eels for a Vile one. He is nearly as good as me.',
         ],
       },
       {
@@ -174,7 +174,7 @@ export const TANSY: WandererDef = {
           'Tansy Rue. Hedge-apothecary. Wanted, mostly. I brew the Draught under the mangroves and give it away.',
           'You have no Mark. Show me. — Nothing! Every wrist on this isle is bitten at a week old. Not yours.',
           'Talk to anyone — press E. Morrow on the slip first. Then go and look at the queue. Everyone does.',
-          'TAB opens your pack. If anyone asks, you have never seen me. Pestle, say goodbye. — He will not.',
+          'TAB opens your bag. If anyone asks, you have never seen me. Pestle, say goodbye. — He will not.',
         ],
       },
     ],
@@ -196,7 +196,7 @@ export const TANSY: WandererDef = {
         lines: [
           'You beat Venin. In his own Milking Hall, among his racks. He milked a snake a minute, they say. For her.',
           'The venom troughs are dry. The milkers sat down on the floor of the shed and cried. Pestle helped.',
-          'The fen fishes now. Adder minnows, cobra catfish — antivenin rod only. And the Charmer\'s Basket bakes.',
+          'The fen is just water now. Green, steaming, full of viper eels. Take four to Saul for a Vile Potion.',
         ],
       },
       {
@@ -205,7 +205,7 @@ export const TANSY: WandererDef = {
           'The Fang Court. The milking town. Everything she drinks, and everything you are dosed with, starts here.',
           'Venin is her eldest. Plants himself, flares his hood, rakes the room with spit. Do not stand where it lands.',
           'Those white teeth in the fen are fangs, yes. Of what, nobody knows. Something that bit the whole isle.',
-          'The fen is venom-water — antivenin rod or nothing. Pestle will not go near it. Sensible animal.',
+          'The fen is venom-water. Viper eels love it. Pestle will not go near it. Sensible animal.',
         ],
       },
     ],
@@ -226,7 +226,7 @@ export const TANSY: WandererDef = {
         lines: [
           'Weft is down! The Spymaster. He had a thread for every spy on the isle, strung across a map of it.',
           'They are cutting the threads one at a time. Every time one goes, somewhere a spy feels it. Ha!',
-          'The silk pool fishes now. It is boggy — iron rod will do. Silkfin are lovely. Pestle tried to eat one.',
+          'Nobody minds you fishing the silk pool now. The minnows flash like needles. Pestle tried to eat one.',
         ],
       },
       {
@@ -255,7 +255,7 @@ export const TANSY: WandererDef = {
         lines: [
           'You beat Fetter! The gaoler prince. The chain-gangs are walking down the causeway still in their chains.',
           'Nobody has a key. Nobody ever had a key. The smiths are cutting them off one by one. It is a long line.',
-          'The chain moat fishes — a pond, driftwood rod will do. Shackle shad. Hetty uses them in her chowder.',
+          'Anybody may fish the chain moat now. Perch hang round the old chains. Three make a Heal Potion.',
         ],
       },
       {
@@ -284,7 +284,7 @@ export const TANSY: WandererDef = {
         lines: [
           'Whisper is down! The informers\' prince. The masks are coming off all over the town. Small faces under them.',
           'Pestle has not stopped growling since we came in. This town is still full of them. Habit, I suppose.',
-          'The cistern fishes — ink-water, iron rod. Eavesdrop eels. They come up the line listening.',
+          'Fish the cistern, if you like ink. Two eels make a Clock Potion. They come up the line as if they were listening.',
         ],
       },
       {
@@ -313,7 +313,7 @@ export const TANSY: WandererDef = {
         lines: [
           'You beat Dusk! In the dark, with only his lantern to see by. Pestle hid in my satchel the whole time.',
           'The black lamps have gone out. The shadows are just shadows again — they stay where they are put.',
-          'The shadow mere fishes now. Blackwater — antivenin rod. You reel in a shape, and it is cold. Lovely.',
+          'Fish the shadow mere, now it is safe. There are wraith roach in it. You reel in a shape, and it is cold. Lovely.',
         ],
       },
       {
@@ -321,7 +321,7 @@ export const TANSY: WandererDef = {
         lines: [
           'No light reaches here. The canopy is that thick. The lamps burn black. Do not ask me how; I do not know.',
           'Dusk only takes a blow where his lantern shines. Stay in the light with him. Close. Uncomfortably close.',
-          'The mere is blackwater. Its fish are shadows. Antivenin rod, or the line just goes cold and slack.',
+          'The mere is blackwater. You cannot see what you have hooked until it is in your hand. Sometimes not then.',
         ],
       },
     ],
@@ -350,7 +350,7 @@ export const TANSY: WandererDef = {
         lines: [
           'Mortis is down. The gravedigger prince. They are opening the graves — some of the greyed were only cold.',
           'Only cold. Carried off grey and buried breathing. I want to put my mortar through her nest.',
-          'The lych pool fishes — blackwater, antivenin rod. Bonefish, wraith roach. Hetty will bake those too.',
+          'There are wraith roach in the lych pool, if you are patient. Saul wants one for every antivenin rod he makes.',
         ],
       },
       {
@@ -396,12 +396,12 @@ export const TANSY: WandererDef = {
     ] },
     { when: princes(6), lines: [
       'All six princes. The Slough\'s door in the Grave Court is open. Three halls, three wardens, then her.',
-      'Take meals from the Honeyed Fang. Take your best items. Do not let her drink the vials first.',
+      'Take a Heal Potion from Saul. Take your best bottles. Do not let her drink the vials first.',
       'Pestle has stopped eating. He knows where we are going.',
     ] },
     { when: princes(5), lines: [
       'Five princes! The Draught Houses are short this moon, they say. She is rationing her own brood now.',
-      'Items last until you win, meals last one fight. Three items at once. Pick the ones that get on together.',
+      'A Lesser potion lasts one fight, a Basic two, a Greater three. Do not drink everything at once. I have. You wobble.',
       'One court left. Then the Slough opens.',
     ] },
     { when: princes(4), lines: [
@@ -420,7 +420,7 @@ export const TANSY: WandererDef = {
       'If one court is too hard, try another and come back. The walks all go round. So do snakes.',
     ] },
     { when: princes(1), lines: [
-      'One prince down! Every prince drops an artifact of theirs. You can wear one at a time.',
+      'One prince down! Every prince leaves a crate of potions behind. The Matriarch has a Chalice. Pour a potion in it and it never wears off.',
       'And a key. Keys open things. Not the Draught House strongroom. Yet. Pestle has his eye on it.',
       'Fang is gentlest. The Grave is hardest — leave it. The rest are somewhere between, like everything.',
     ] },
@@ -428,11 +428,11 @@ export const TANSY: WandererDef = {
       lines: [
         'Six courts, six broodlings, and one Matriarch coiled in the mire. Start at the Fang Court, north.',
         'Press E near anyone to talk. Near water with a rod, E casts. Near a counter, E opens it.',
-        'TAB is your pack — items go on there, charms under C. G is your gene tree; Orbs grow it. M is the isle map.',
+        'TAB is your bag — potions, crates, fish. C is your charms. G is your gene tree; Orbs grow it. M is the isle map.',
         'Every child here is bitten at a week old — the Mark. Her venom sleeps as long as the Draught comes.',
         'One dose a moon, rationed by loyalty. Late with the tithe, named by a spy — passed over. Then grey.',
         'Each court has its water — a venom fen, a silk pool, a chain moat, a cistern, a shadow mere, a lych pool.',
-        'Driftwood for sea and ponds, iron for the bog and the ink. Venom and blackwater want the antivenin rod.',
+        'Any rod fishes any water; a better one holds on better. The antivenin rod holds best of all here on the mire.',
         'Waystones! Touch one in every court and the map jumps you between them. My feet are grateful.',
         'Fangmire is past the Breakwater. The Outer Sea out there is rough — breakers, swells. Take a heavy hull.',
         'Something with five heads lives out past the Fang Light. Its slicks eat hulls. Pestle hates it most of all.',

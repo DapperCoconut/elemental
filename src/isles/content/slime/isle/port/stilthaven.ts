@@ -652,17 +652,17 @@ const POIS: Poi[] = [
   { kind: 'sign', at: { x: 1440, y: 120 }, text: 'NORTH — the Fen Road to the Fang Court. Prince Venin\'s Milking Hall. Keep to the logs.' },
   { kind: 'sign', at: { x: 120, y: 760 }, text: 'WEST — the Chain Causeway to the Shackle Court. Debtors walk in front.' },
   { kind: 'sign', at: { x: 2480, y: 760 }, text: 'EAST — the Dark Walk to the Umbral Court. Carry a light. It will not help.' },
-  { kind: 'sign', at: { x: 1366, y: 1272 }, text: 'THE LANDING PIER — Moorings at the end. Hulls: M. Gall, on the slip. Tackle: S. Mudgett, east.' },
+  { kind: 'sign', at: { x: 1366, y: 1272 }, text: 'THE LANDING PIER — Moorings at the end. Hulls: M. Gall, on the slip. Rods and potions: S. Mudgett, east.' },
   {
     kind: 'sign', at: { x: 1440, y: 680 },
     text: 'THE DRAUGHT HOUSE. One dose, one Mark, one moon. By Her hand only. All other draughts are contraband.',
   },
   { kind: 'sign', at: { x: 200, y: 1276 }, text: 'THE LOWERING STAGE. By order: no lanterns, no flowers, no names spoken.' },
-  { kind: 'sign', at: { x: 650, y: 1276 }, text: 'THE GAFF. Mullet off the end, eels after dark. Herring bite. Hold them by the gills.' },
-  { kind: 'sign', at: { x: 1186, y: 1180 }, text: 'THE HONEYED FANG. Buns, pies, and nothing in them but honey. — H. Combe' },
-  { kind: 'chest', id: 'stilthaven-chest-stage', at: { x: 120, y: 1380 }, coins: 140, orbs: 1 },
-  { kind: 'chest', id: 'stilthaven-chest-fang', at: { x: 2420, y: 1410 }, orbs: 2, coins: 80 },
-  { kind: 'chest', id: 'stilthaven-chest-draught', at: { x: 1950, y: 470 }, coins: 420, open: NYXA },
+  { kind: 'sign', at: { x: 650, y: 1276 }, text: 'THE GAFF. Perch off the end, viper eels after dark. Herring bite. Hold them by the gills.' },
+  { kind: 'sign', at: { x: 1186, y: 1180 }, text: 'THE HONEYED FANG. Buns, and nothing in them but honey. — H. Combe' },
+  { kind: 'chest', id: 'stilthaven-chest-stage', at: { x: 120, y: 1380 }, crate: 'treasure-rare', orbs: 1 },
+  { kind: 'chest', id: 'stilthaven-chest-fang', at: { x: 2420, y: 1410 }, crate: 'treasure-common', orbs: 2 },
+  { kind: 'chest', id: 'stilthaven-chest-draught', at: { x: 1950, y: 470 }, crate: 'treasure-rare', open: NYXA },
 ];
 
 export const STILTHAVEN_AREA: AreaDef = {

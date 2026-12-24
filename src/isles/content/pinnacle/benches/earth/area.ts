@@ -20,7 +20,7 @@ import {
  *                                Drifts (east) flank it; the Tallyman still adds stones at its foot.
  *                                When the six seats are empty, the beam has tipped back to the stone.
  *   Upper aisle    (y  300–760)  the Seats of Fetters (west) and Remainders (east).
- *   The stair up   (y    0–300)  the relic chest, and the stair to the Storm Bench, weighed shut until
+ *   The stair up   (y    0–300)  the chest, and the stair to the Storm Bench, weighed shut until
  *                                every seat is empty. A hairline of starlight in the face above it.
  */
 
@@ -344,7 +344,7 @@ const NPCS: NpcDef[] = [
 const POIS: Poi[] = [
   { kind: 'waystone', at: { x: 640, y: 1860 } },
   ...SEAT_SPOTS.map((s): Poi => ({ kind: 'encounter', id: seatId(s.el) })),
-  { kind: 'chest', id: relicId(B.id), at: { x: 1000, y: 250 }, item: relicId(B.id), orbs: 8, open: { courtReady: B.id } },
+  { kind: 'chest', id: relicId(B.id), at: { x: 1000, y: 250 }, crate: 'treasure-legend', orbs: 8, open: { courtReady: B.id } },
 ];
 
 export const EARTH_BENCH_AREA: AreaDef = {

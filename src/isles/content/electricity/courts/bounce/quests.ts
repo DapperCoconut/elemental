@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { TAPPED, TOY_BOX } from './area';
-import { CHARM_GASBAG, FISH_BASS } from './items';
 
 /**
  * The Bounce Court's five side quests.
@@ -140,9 +139,9 @@ export const BOUNCE_QUESTS: QuestDef[] = [
     ],
     complete: [
       'It\'s going UP! Right up! Past the pylons, past the Toy Works, into the clouds — up the Coil!',
-      'Mr Loft says you can have this. He says it\'s for being brave at the doctor\'s. I said you were braver.',
+      'Mr Loft says you can have this crate. He says it\'s for being brave with a Lineman. I said you were braver.',
     ],
-    reward: { orbs: 8, coins: 60, item: CHARM_GASBAG, itemCount: 1 },
+    reward: { orbs: 8, coins: 60, crate: 'item-common' },
   },
 
   // ── 3. Supper for the Switched-Off — fish + deliver + duel ───────────
@@ -154,26 +153,26 @@ export const BOUNCE_QUESTS: QuestDef[] = [
     offer: [
       'Half of Crank Row is switched off. No heat, no stove. They\'re not ill, they\'re cold, and they\'re starving.',
       'Ma Gussie cooks on the curing fire at the works\' back door. Licensed for the Grid. Not for soup.',
-      'Bring her two bounce bass from the latex pool and she\'ll do a pot for the Row. I\'ll carry it myself.',
+      'Bring her two pike from the latex pool and she\'ll do a pot for the Row. I\'ll carry it myself.',
     ],
     accept: [
-      'The bass live deep in the latex. Strong rod, steady hands. They come up with a boing.',
+      'The pike live deep in the latex. Steady hands, and mind the teeth. They come up with a boing.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_BASS, count: 2 },
-        hint: 'Catch 2 bounce bass in the latex pool',
+        objective: { kind: 'fish', fish: 'fish-pike', count: 2 },
+        hint: 'Catch 2 Pike in the Latex Pool',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'bounce-gussie', item: FISH_BASS, count: 2,
+          kind: 'deliver', npc: 'bounce-gussie', item: 'fish-pike', count: 2,
           lines: [
-            'Two bass, fat as pillows. For the Row? Course it is. Pot\'s on. Potatoes, bass, a bit of sulphur. Joking.',
+            'Two pike, long as bolsters. For the Row? Course it is. Pot\'s on. Potatoes, pike, a bit of sulphur. Joking.',
             'Oh — get behind the racks, pet. That sniffing at the gate. That\'s the Flame-Finder, nose first.',
             'He smells a cookpot on licensed fire, he\'ll call it theft and take the fire AND the pot. Go on, stop him.',
           ],
         },
-        hint: 'Bring the 2 bass to Ma Gussie at the vulcanizing works\' back door',
+        hint: 'Bring the 2 Pike to Ma Gussie at the vulcanizing works\' back door',
       },
       {
         objective: {
@@ -190,7 +189,7 @@ export const BOUNCE_QUESTS: QuestDef[] = [
             at: { x: 470, y: 670 },
             look: { body: 0xd0bca4, accent: 0x3a3e46, hat: 'tophat', traits: ['lantern', 'cane', 'mask'], size: 1.1, eye: 0xf08a2a },
             challenge: [
-              'I smell it. Onion. Bass. A flame turned to a private use. Every flame on Voltreach belongs to the Grid.',
+              'I smell it. Onion. Pike. A flame turned to a private use. Every flame on Voltreach belongs to the Grid.',
               'I keep the confiscated ones in jars on my belt. Lovely little things. They\'d like company.',
               'Step out of the yard. I\'ll snuff that pot, and anything standing between me and it.',
             ],
@@ -203,9 +202,9 @@ export const BOUNCE_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Twenty-two bowls down Crank Row, and the Moffats\' little girl asked for seconds. SECONDS.',
-      'Warm food. That\'s the whole prescription, and I can\'t write it. Take my fee. I haven\'t earned it; you have.',
+      'Warm food. That\'s the whole prescription, and I can\'t write it. Take my fee, and a flask from my bag. You\'ve earned them.',
     ],
-    reward: { orbs: 9, coins: 110 },
+    reward: { orbs: 9, coins: 110, potions: ['heal:b'] },
   },
 
   // ── 4. Confiscated — collect + defeat ────────────────────────────────

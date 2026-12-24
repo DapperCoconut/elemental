@@ -207,6 +207,8 @@ function makeSide(): Side {
 // ── SlimeArenaApi ─────────────────────────────────────────────────────────
 
 export interface SlimeArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   readonly player: Fighter;
   readonly npc: Fighter;
   /** The player's enemies: `[npc]` in a duel, the husks in an Invasion. */
@@ -384,6 +386,21 @@ const BOTTLE_DURATION_MULT = 2;
 // Acid Flood (Q+): each rain beat, every clean cell touching acid has this chance to fill.
 const FLOOD_CREEP_CHANCE = 0.15;
 
+// Focuses
+/** Apothecary: more shots to a vial, and Inject feeds on every poison already in them. */
+const APOTHECARY_SHOTS = 2;
+const APOTHECARY_PER_POISON = 5;
+const APOTHECARY_BITE = 18;
+/** Cluster: more bomblets, shed again when the bomb lands. */
+const CLUSTER_FOCUS_COUNT = 8;
+const CLUSTER_INJECT_DAMAGE = 8;
+/** Lurker: a wider bite that leaves acid to dive back into. */
+const LURKER_BITE = 42;
+const LURKER_REACH = 130;
+const LURKER_LOCK_MS = 700;
+const LURKER_POOL_RADIUS = 60;
+const LURKER_MAG = 2;
+
 // Electrolysis (perk)
 const ELECTRO_INTERVAL_MS = 1400;
 const ELECTRO_MAX_SPAN = 220;
@@ -531,6 +548,14 @@ export class SlimeKit {
 
   private isAcid(owner: Owner): boolean {
     return owner === 'player' ? this.arena.elementId === 'slime' : this.arena.npcElementId === 'slime';
+  }
+
+  private focus(owner: Owner, name: 'apothecary' | 'cluster' | 'lurker'): boolean {
+    return this.arena.hasFocus(owner, `slime-${name}`);
+  }
+  private magSize(owner: Owner): number { return this.focus(owner, 'lurker') ? LURKER_MAG : MAG_SIZE; }
+  private biteDamage(owner: Owner): number {
+    return this.focus(owner, 'lurker') ? LURKER_BITE : this.focus(owner, 'apothecary') ? APOTHECARY_BITE : BITE_DAMAGE;
   }
 
   /** An online opponent's body: drawn here, simulated on their own machine. */
@@ -754,6 +779,11 @@ export class SlimeKit {
     const pure = (proj as unknown as { venomPure?: number }).venomPure ?? 0;
     if (pure > 0) target.takeDamage(pure, { source: this.fighter(owner), sourceX: proj.x, sourceY: proj.y, trueDamage: true });
     this.addToxin(target, INJECT_TOXIN);
+    if (this.focus(owner, 'apothecary')) {
+      const running = [target.venomRotUntil, target.venomParalyzedUntil, target.purgedUntil, target.venomMeltingUntil]
+        .filter((until) => this.now < until).length;
+      if (running > 0) this.hit(owner, target, running * APOTHECARY_PER_POISON, { source: this.fighter(owner), sourceX: proj.x, sourceY: proj.y });
+    }
     if (poison !== null) this.applyPoison(owner, target, poison);
     // The trickle runs all the way into the puddle, not just to where the shot last dripped.
     const blob = this.blobs.find((b) => b.proj === proj);
@@ -1069,7 +1099,7 @@ export class SlimeKit {
     if (!this.alive(f) || s.burrowed) return;
     // A replica already fired on its own machine; only a local trigger can be refused.
     if (!this.isReplica(owner) && this.reloading(owner)) return;
-    if (s.ammo <= 0) s.ammo = MAG_SIZE;
+    if (s.ammo <= 0) s.ammo = this.magSize(owner);
     const ang = Math.atan2(ty - f.y, tx - f.x);
     s.aimX = tx;
     s.aimY = ty;
@@ -1077,7 +1107,7 @@ export class SlimeKit {
     const poison = s.loadedShots > 0 ? s.loaded : null;
     if (s.loadedShots > 0 && --s.loadedShots === 0) s.loaded = null;
 
-    const total = Math.round(INJECT_DAMAGE * (this.boon(owner, 2) ? BOON_DAMAGE_MULT : 1));
+    const total = Math.round((this.focus(owner, 'cluster') ? CLUSTER_INJECT_DAMAGE : INJECT_DAMAGE) * (this.boon(owner, 2) ? BOON_DAMAGE_MULT : 1));
     const pure = this.now < s.trueUntil ? Math.round(total * PURGE_BOMB_TRUE_SHARE) : 0;
     const proj = new Projectile(this.arena.scene, mx, my, 'proj-venom-blob', total - pure, owner === 'player');
     (proj as unknown as { venomPoison: PoisonKind | null }).venomPoison = poison;
@@ -1110,7 +1140,7 @@ export class SlimeKit {
     const replica = relayed !== undefined;
     if (!replica && (this.reloading(owner) || s.ammo <= 0 || this.now < s.selfInjectAt)) return;
     s.selfInjectAt = this.now + SELF_INJECT_GAP_MS;
-    if (s.ammo <= 0) s.ammo = MAG_SIZE;
+    if (s.ammo <= 0) s.ammo = this.magSize(owner);
     const poison = replica ? relayed : (s.loadedShots > 0 ? s.loaded : null);
     if (s.loadedShots > 0 && --s.loadedShots === 0) s.loaded = null;
     this.relay(owner, `acid-self-${poison ?? 'n'}`);
@@ -1168,7 +1198,7 @@ export class SlimeKit {
       s.bombPoison = kind;
     } else {
       s.loaded = kind;
-      s.loadedShots = 1;
+      s.loadedShots = this.focus(owner, 'apothecary') ? APOTHECARY_SHOTS : 1;
     }
   }
 
@@ -1186,8 +1216,9 @@ export class SlimeKit {
     return opts.length === 0 ? 0 : opts[Math.floor(Math.random() * opts.length)];
   }
 
-  private bombTier(coverage: number): number {
+  private bombTier(owner: Owner, coverage: number): number {
     let tier = 1;
+    if (this.focus(owner, 'apothecary')) return tier;
     BOMB_TIERS.forEach((def, i) => { if (coverage >= def.minCoverage) tier = i + 1; });
     return tier;
   }
@@ -1227,7 +1258,7 @@ export class SlimeKit {
     this.bombs.push({
       owner, x: f.x + Math.cos(ang) * 28, y: f.y + Math.sin(ang) * 28,
       vx: Math.cos(ang) * BOMB_SPEED, vy: Math.sin(ang) * BOMB_SPEED,
-      tier: this.bombTier(coverage), coverage, bornAt: this.now, clustered: false, spin: Math.random() * 6, poison,
+      tier: this.bombTier(owner, coverage), coverage, bornAt: this.now, clustered: false, spin: Math.random() * 6, poison,
     });
     if (poison !== null) this.fx(owner).ring(f.x, f.y, 6, 34, POISONS[poison].color, 260, 4, 8);
     this.avatar(owner)?.play('slam', ang);
@@ -1266,7 +1297,10 @@ export class SlimeKit {
       }
       if (!burst) continue;
       this.bombs.splice(i, 1);
-      this.explodeBomb(bomb, Phaser.Math.Clamp(bomb.x, b.x + r, b.right - r), Phaser.Math.Clamp(bomb.y, b.y + r, b.bottom - r));
+      bomb.x = Phaser.Math.Clamp(bomb.x, b.x + r, b.right - r);
+      bomb.y = Phaser.Math.Clamp(bomb.y, b.y + r, b.bottom - r);
+      this.explodeBomb(bomb, bomb.x, bomb.y);
+      if (this.focus(bomb.owner, 'cluster')) this.cluster(bomb, bomb.poison, Math.PI * 2);
     }
   }
 
@@ -1330,13 +1364,14 @@ export class SlimeKit {
     }
   }
 
-  /** The bomb sheds five bomblets ahead of itself, each carrying the shot's poison if it had one. */
-  private cluster(bomb: Bomb, poison: PoisonKind | null): void {
+  /** The bomb sheds bomblets ahead of itself (or all round it), each carrying the shot's poison if it had one. */
+  private cluster(bomb: Bomb, poison: PoisonKind | null, spread = 2.6): void {
     bomb.clustered = true;
     const b = this.arena.bounds;
     const heading = Math.atan2(bomb.vy, bomb.vx);
-    for (let i = 0; i < CLUSTER_COUNT; i++) {
-      const a = heading + ((i / (CLUSTER_COUNT - 1)) - 0.5) * 2.6 + (Math.random() - 0.5) * 0.3;
+    const n = this.focus(bomb.owner, 'cluster') ? CLUSTER_FOCUS_COUNT : CLUSTER_COUNT;
+    for (let i = 0; i < n; i++) {
+      const a = heading + ((i / (spread > 6 ? n : n - 1)) - 0.5) * spread + (Math.random() - 0.5) * 0.3;
       const d = 80 + Math.random() * 80;
       this.bomblets.push({
         owner: bomb.owner, x0: bomb.x, y0: bomb.y,
@@ -1414,7 +1449,7 @@ export class SlimeKit {
   }
 
   /** How far the emerging bite reaches from this body's centre — the bot surfaces inside it. */
-  biteReach(owner: Owner): number { return BITE_REACH + this.bodyR(this.fighter(owner)); }
+  biteReach(owner: Owner): number { return (this.focus(owner, 'lurker') ? LURKER_REACH : BITE_REACH) + this.bodyR(this.fighter(owner)); }
 
   /**
    * Come up — by recast, or because the acid ran out. `bite` is false only when something else
@@ -1425,7 +1460,7 @@ export class SlimeKit {
     if (!s.burrowed) return;
     s.burrowed = false;
     s.lastUnburrowAt = this.now;
-    s.burrowLockUntil = this.now + BURROW_LOCK_MS;
+    s.burrowLockUntil = this.now + (this.focus(owner, 'lurker') ? LURKER_LOCK_MS : BURROW_LOCK_MS);
     if (owner === 'player') this.despawnMurkToad();
     const f = this.fighter(owner);
     f.isInvincible = false;
@@ -1453,7 +1488,7 @@ export class SlimeKit {
       }
       // Consume (F+): the bottle is filled from what they carried the moment the teeth went in.
       if (consume) this.fillBottle(owner, t);
-      this.hit(owner, t, BITE_DAMAGE, { source: f, sourceX: f.x, sourceY: f.y });
+      this.hit(owner, t, this.biteDamage(owner), { source: f, sourceX: f.x, sourceY: f.y });
       this.refreshDebuffs(t);
       this.addToxin(t, t.toxinStacks * (BITE_TOXIN_MULT - 1));
       fx.punctures(t.x, t.y, ang, 9, tones);
@@ -1463,6 +1498,7 @@ export class SlimeKit {
       bitten++;
     }
     if (bitten === 0) this.avatar(owner)?.play('flex');
+    else if (this.focus(owner, 'lurker')) this.addSplat(owner, f.x, f.y, LURKER_POOL_RADIUS);
   }
 
   /**
@@ -1640,10 +1676,11 @@ export class SlimeKit {
     const s = this.side(owner);
     const f = this.fighter(owner);
     const grid = this.grid(owner);
+    s.ammo = Math.min(s.ammo, this.magSize(owner));
 
     // The syringe: the self-stab finishes and the barrel is full again.
     if (s.ammo <= 0 && time >= s.reloadUntil) {
-      s.ammo = MAG_SIZE;
+      s.ammo = this.magSize(owner);
       if (this.alive(f)) this.fx(owner).ring(f.x, f.y, 26, 8, ACID.glow, 220, 3, 7);
     }
     if (!this.alive(f)) { s.bombHeld = false; s.bombPoison = null; s.wheelOpen = false; s.bottle = null; }
@@ -2084,7 +2121,7 @@ export class SlimeKit {
       // The bomb in hand, hefted over the off shoulder and swelling as it is pulled out.
       if (s.bombHeld && !s.burrowed) {
         const grow = Phaser.Math.Clamp((time - s.bombHeldAt) / 220, 0, 1);
-        const tier = this.bombTier(this.coverage(owner));
+        const tier = this.bombTier(owner, this.coverage(owner));
         const hx = f.x + Math.cos(facing - 2.1) * 30;
         const hy = f.y + Math.sin(facing - 2.1) * 30 - 6 + Math.sin(t * 5) * 2;
         drawAcidBomb(sg, this.col(owner), hx, hy, BOMB_TIERS[tier - 1].size * grow, tier, t, t * 1.2, this.tones(owner), f.alpha);
@@ -2139,14 +2176,15 @@ export class SlimeKit {
       const cov = this.coverage(owner);
       const x = W / 2 - bw / 2;
       const shedding = !!this.shedSlot(owner);
-      drawAcidBar(g, this.col(owner), x, y, bw, bh, cov, t, this.tones(owner), shedding ? SHED_MILESTONES : [], s.shedReached, BOMB_MARKS);
+      drawAcidBar(g, this.col(owner), x, y, bw, bh, cov, t, this.tones(owner), shedding ? SHED_MILESTONES : [], s.shedReached,
+        this.focus(owner, 'apothecary') ? [] : BOMB_MARKS);
       if (!this.barText[owner]) {
         this.barText[owner] = scene.add.text(0, 0, '', {
           fontSize: '10px', fontFamily: 'Arial Black', color: '#ccff88', stroke: '#0a1406', strokeThickness: 3,
         }).setOrigin(0, 0.5).setDepth(20).setScrollFactor(0);
       }
       const shed = shedding ? ` · SHED ${this.shedCharges(owner)}` : '';
-      const load = s.loaded !== null ? ` · ${POISONS[s.loaded].name}` : '';
+      const load = s.loaded !== null ? ` · ${POISONS[s.loaded].name}${s.loadedShots > 1 ? ` ×${s.loadedShots}` : ''}` : '';
       const who = owner === 'player' ? 'ACID' : 'FOE ACID';
       this.barText[owner]!.setVisible(true).setPosition(x + bw + 10, y + bh / 2)
         .setColor(owner === 'player' ? '#ccff88' : '#eeff99')
@@ -2178,7 +2216,7 @@ export class SlimeKit {
         : Math.atan2(player.y - f.y, player.x - f.x);
       // The barrel: a third gone per shot, then drawn back full out of the venom's own body.
       const reloadP = this.now < s.reloadUntil ? Phaser.Math.Clamp((this.now - s.reloadStart) / RELOAD_MS, 0.01, 1) : 0;
-      const fill = reloadP > 0 ? Phaser.Math.Clamp((reloadP - 0.4) / 0.6, 0, 1) : s.ammo / MAG_SIZE;
+      const fill = reloadP > 0 ? Phaser.Math.Clamp((reloadP - 0.4) / 0.6, 0, 1) : s.ammo / this.magSize(owner);
       av.setSyringe(fill, s.loaded !== null ? POISONS[s.loaded].color : null, reloadP);
       av.setFacing(facing);
       av.setIntensity(this.now < s.rainUntil ? 1.25 : 1 + s.shedSpeed);
@@ -2362,7 +2400,7 @@ export class SlimeKit {
     const d = Phaser.Math.Distance.Between(npc.x, npc.y, tgt.x, tgt.y);
     const wantsDive = npc.getCooldownRatio('venom-burrow') >= 1 && this.now >= s.burrowLockUntil && this.npcShedSlot() !== 'f'
       && !this.up('npc', 'f') && !this.onAcid('npc', npc.x, npc.y) && !s.grid?.nearestAcid(npc.x, npc.y, 160)
-      && (npc.hp / Math.max(1, npc.maxHp) < 0.35 || (tgt.toxinStacks >= 12 && d < 380));
+      && (npc.hp / Math.max(1, npc.maxHp) < 0.35 || this.focus('npc', 'lurker') || (tgt.toxinStacks >= 12 && d < 380));
     return wantsDive || (s.ammo === 1 && d > 420);
   }
 
@@ -2392,7 +2430,7 @@ export class SlimeKit {
     const d = Phaser.Math.Distance.Between(npc.x, npc.y, tgt.x, tgt.y);
     const time = this.now;
     const poisoned = time < tgt.venomRotUntil || time < tgt.venomParalyzedUntil || time < tgt.venomMeltingUntil
-      || time < tgt.purgedUntil || tgt.toxinStacks >= 12;
+      || time < tgt.purgedUntil || tgt.toxinStacks >= 12 || this.focus('npc', 'lurker');
     const hurt = npc.hp / Math.max(1, npc.maxHp) < 0.35;
     if (!onAcid) return poisoned && d > this.biteReach('npc') * 0.8 && d < this.biteReach('npc') * 0.8 + 90;
     return (poisoned && d > this.biteReach('npc') * 0.8 && d < 380) || (hurt && d < 260);
@@ -2406,7 +2444,7 @@ export class SlimeKit {
     const tgt = this.arena.player;
     if (!this.alive(npc) || !this.alive(tgt) || this.onAcid('npc', npc.x, npc.y)) return null;
     if (npc.getCooldownRatio('venom-burrow') < 1 || this.npcShedSlot() === 'f') return null;
-    if (npc.hp / Math.max(1, npc.maxHp) >= 0.35 && tgt.toxinStacks < 12) return null;
+    if (npc.hp / Math.max(1, npc.maxHp) >= 0.35 && tgt.toxinStacks < 12 && !this.focus('npc', 'lurker')) return null;
     return s.grid?.nearestAcid(npc.x, npc.y, 160) ?? null;
   }
 

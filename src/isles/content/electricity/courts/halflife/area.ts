@@ -128,7 +128,7 @@ addPiece(230, 852, 60, 100, (g) => halflifeWaystone(g, 230, 852), { kind: 'circl
 // The Decay Square: the Scram Bell, the Tally House, Becquerel's stall, the clocks.
 addPiece(SQUARE.x, SQUARE.y, 90, 120, (g) => scramBell(g, SQUARE.x, SQUARE.y), { kind: 'circle', x: SQUARE.x, y: SQUARE.y - 4, r: 30 });
 addPiece(TALLY.x, TALLY.y, 300, 160, (g, rng) => tallyHouse(g, TALLY.x, TALLY.y, rng), { kind: 'rect', x: TALLY.x - 132, y: TALLY.y - 30, w: 264, h: 30 });
-/** Becquerel's stall: a lead-roofed barrow of charms and lead luck-pieces under a green lamp. */
+/** Becquerel's stall: a lead-roofed barrow of lead and luck-pieces under a green lamp. */
 const STALL: Pt = { x: 980, y: 950 };
 addPiece(STALL.x, STALL.y, 160, 130, (g, rng) => {
   const { x, y } = STALL;
@@ -139,7 +139,7 @@ addPiece(STALL.x, STALL.y, 160, 130, (g, rng) => {
   g.fillStyle(LEAD, 1); g.fillTriangle(x - 74, y - 90, x + 74, y - 90, x, y - 116);
   g.fillStyle(LEAD_LIT, 0.6); g.fillTriangle(x - 70, y - 91, x - 10, y - 91, x - 2, y - 112);
   hazardStripe(g, x - 74, y - 92, 148, 5);
-  // Wares: lead charms on hooks, dosimeter badges, jars of glowcap.
+  // Wares: lead luck-pieces on hooks, dosimeter badges, jars of glowcap.
   for (let i = 0; i < 7; i++) {
     const hx = x - 48 + i * 16;
     g.lineStyle(1, LEAD_LIT, 1); g.lineBetween(hx, y - 86, hx, y - 70);
@@ -325,7 +325,7 @@ const painter: AreaPainter = {
     if (inView(PIT.x, PIT.y, view, 340)) pitGlints(g, PIT.x, PIT.y, PIT.rx * 0.3, PIT.ry * 0.3, t);
     if (inView(POND.x + POND.w / 2, POND.y + POND.h / 2, view, 300)) {
       pondSurface(g, POND, t);
-      // A glow gar, a slow green streak under the surface.
+      // A minnow full of glow, a slow green streak under the surface.
       const gx = POND.x + POND.w / 2 + Math.cos(t * 0.5) * 170, gy = POND.y + POND.h / 2 + Math.sin(t * 0.5) * 60;
       const a = t * 0.5 + Math.PI / 2;
       g.fillStyle(GLOW, 0.4); g.fillEllipse(gx, gy, 26, 6);
@@ -409,8 +409,8 @@ export const HALFLIFE_AREA: AreaDef = {
       kind: 'sign', at: { x: 160, y: 1230 },
       text: 'LEADROW. Roof lead is lent by His Highness to households in good standing. Lead is recalled when Draw is short.',
     },
-    { kind: 'chest', id: 'halflife-chest-pit', at: { x: 120, y: 470 }, coins: 110 },
-    { kind: 'chest', id: 'halflife-chest-dome', at: { x: 2320, y: 620 }, orbs: 3, open: { prince: 'isotope' } },
+    { kind: 'chest', id: 'halflife-chest-pit', at: { x: 120, y: 470 }, crate: 'treasure-common' },
+    { kind: 'chest', id: 'halflife-chest-dome', at: { x: 2320, y: 620 }, crate: 'treasure-rare', orbs: 3, open: { prince: 'isotope' } },
   ],
   npcs: HALFLIFE_NPCS,
   crowd: HALFLIFE_CROWD,

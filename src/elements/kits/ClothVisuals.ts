@@ -1034,7 +1034,7 @@ export class ClothAvatar extends BaseAvatar {
 
   setBurn(on: boolean): void { this.burnTarget = on ? 1 : 0; }
   setEffigy(on: boolean): void { this.charred = on; }
-  setPins(n: number): void { this.pins = Math.max(0, Math.min(3, n)); }
+  setPins(n: number): void { this.pins = Math.max(0, Math.min(5, n)); }
 
   update(delta: number, x: number, y: number, alpha: number): void {
     this.flare = Math.max(0, this.flare - delta / 340);

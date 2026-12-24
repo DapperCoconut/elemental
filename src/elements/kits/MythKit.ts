@@ -177,6 +177,23 @@ const CLOUD_MS = 5000;
 
 const FIGHTER_R = 20;
 
+// Focuses
+/** Morningstar: a mace that lands stays, for free. */
+const MORNINGSTAR_TIP = 30;
+const MORNINGSTAR_MACE_MS = 5000;
+/** Free ones only; a shard's maces are on top. */
+const MORNINGSTAR_MACE_CAP = 3;
+const MORNINGSTAR_TRUTH = 14;
+/** Duelist: a longer guard, a shard for every hit it catches. */
+const DUELIST_PARRY_MS = 800;
+const DUELIST_RIPOSTE = 50;
+const DUELIST_TIP = 16;
+const DUELIST_TIP_STUN_MS = 300;
+/** High Noon: more time behind the guns, and more out of each. */
+const NOON_MS = 22000;
+const NOON_VULN_MAX = 6;
+const NOON_HEADSHOT = 2;
+
 // ── Mastery ──────────────────────────────────────────────────────────────────
 /** The passive's enhancement id (its name is Indomitable) and the bindable's. */
 export const LAST_STAND_ID = 'myth-last-stand';
@@ -226,6 +243,8 @@ export const MYTH_NET_IDS = [
 ] as const;
 
 export interface MythArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -280,6 +299,8 @@ interface Mace {
   born: number; until: number;
   seed: number;
   hitAt: Map<Fighter, number>;
+  /** Morningstar: left by a landed mace, not a shard. */
+  free?: boolean;
 }
 
 interface Beast {
@@ -679,6 +700,16 @@ export class MythKit {
     return this.is(owner) && this.api.hasUpgrade(owner, slot);
   }
 
+  private focus(owner: Owner, name: 'morningstar' | 'duelist' | 'highnoon'): boolean {
+    return this.is(owner) && this.api.hasFocus(owner, `myth-${name}`);
+  }
+  private tipDamage(owner: Owner): number {
+    return this.focus(owner, 'morningstar') ? MORNINGSTAR_TIP : this.focus(owner, 'duelist') ? DUELIST_TIP : TIP_DAMAGE;
+  }
+  private parryMs(owner: Owner): number { return this.focus(owner, 'duelist') ? DUELIST_PARRY_MS : PARRY_MS; }
+  private riposteDamage(owner: Owner): number { return this.focus(owner, 'duelist') ? DUELIST_RIPOSTE : RIPOSTE_DAMAGE; }
+  private headshotMult(owner: Owner): number { return this.focus(owner, 'highnoon') ? NOON_HEADSHOT : HEADSHOT_MULT; }
+
   /** Click+ Unquenched holds five. */
   private shardMax(owner: Owner): number {
     return this.up(owner, 'click') ? SHARD_MAX_UP : SHARD_MAX;
@@ -916,8 +947,8 @@ export class MythKit {
       if (d > WHIP_HALF_W + r) continue;
       const tipD = Math.hypot(t.x - x1, t.y - y1);
       if (tipD <= TIP_LEN / 2 + r) {
-        this.hit(owner, t, TIP_DAMAGE);
-        this.stun(owner, t, TIP_STUN_MS);
+        this.hit(owner, t, this.tipDamage(owner));
+        this.stun(owner, t, this.focus(owner, 'duelist') ? DUELIST_TIP_STUN_MS : TIP_STUN_MS);
         this.fx(owner).tipHit(t.x, t.y);
         this.api.spawnHitFlash(t.x, t.y, this.col(owner)(MYTH.mace));
         this.text(owner, t.x, t.y - 40, 'STAR MACE', MYTH.gold);
@@ -928,8 +959,17 @@ export class MythKit {
       }
     }
     if (tipLanded) { Sfx.playAt('hit-heavy', x1, { rate: 1.2, volume: 0.6 }); this.shake(90, 0.003); }
-    if (this.now < s.whipPlusUntil) {
-      this.maces.push({ owner, cx: x1, cy: y1, born: this.now, until: this.now + MACE_LIFE_MS, seed: Math.random() * 999, hitAt: new Map() });
+    const morningstar = this.focus(owner, 'morningstar');
+    const paid = this.now < s.whipPlusUntil;
+    if (paid || (morningstar && tipLanded)) {
+      if (!paid) {
+        const free = this.maces.filter((m) => m.owner === owner && m.free);
+        if (free.length >= MORNINGSTAR_MACE_CAP) this.maces.splice(this.maces.indexOf(free[0]), 1);
+      }
+      this.maces.push({
+        owner, cx: x1, cy: y1, born: this.now, until: this.now + (morningstar ? MORNINGSTAR_MACE_MS : MACE_LIFE_MS),
+        seed: Math.random() * 999, hitAt: new Map(), free: !paid,
+      });
     }
   }
 
@@ -970,7 +1010,7 @@ export class MythKit {
       if (d > TRUTH_R + r) continue;
       const da = Phaser.Math.Angle.Wrap(Math.atan2(t.y - f.y, t.x - f.x) - ang);
       if (Math.abs(da) > TRUTH_HALF + (r / Math.max(1, d))) continue;
-      this.hit(owner, t, TRUTH_DAMAGE, { trueDamage: true });
+      this.hit(owner, t, this.focus(owner, 'morningstar') ? MORNINGSTAR_TRUTH : TRUTH_DAMAGE, { trueDamage: true });
       this.excaliburStat(owner);
       this.api.spawnHitFlash(t.x, t.y, this.col(owner)(MYTH.gold));
       if (!any) this.text(owner, t.x, t.y - 44, 'TRUE', MYTH.gold);
@@ -1040,7 +1080,7 @@ export class MythKit {
     const f = this.fighter(owner);
     const s = this.side(owner);
     this.closeParry(owner);
-    s.parryUntil = this.now + PARRY_MS;
+    s.parryUntil = this.now + this.parryMs(owner);
     s.parriedFoe = null;
     s.riposteUntil = 0;
     s.reparryUntil = 0;
@@ -1091,6 +1131,7 @@ export class MythKit {
     s.parriedFoe = t;
     s.riposteUntil = this.now + RIPOSTE_WINDOW_MS;
     s.indomitableUntil = Math.max(s.indomitableUntil, this.now + INDOMITABLE_MS);
+    if (this.focus(owner, 'duelist')) s.shards = Math.min(this.shardMax(owner), s.shards + 1);
     this.relay(owner, 'myth-parry-hit');
     if (owner === 'player') this.api.recordMasteryStat('parries', 1);
     const fx = this.fx(owner);
@@ -1128,13 +1169,13 @@ export class MythKit {
     s.parriedFoe = null;
     this.relay(owner, 'myth-riposte');
     const ang = Math.atan2(t.y - f.y, t.x - f.x);
-    this.hit(owner, t, RIPOSTE_DAMAGE, { trueDamage: true });
+    this.hit(owner, t, this.riposteDamage(owner), { trueDamage: true });
     this.excaliburStat(owner);
     const fx = this.fx(owner);
     fx.dashTrail(f.x, f.y, t.x, t.y);
     fx.slash(t.x, t.y, ang, 70, Math.PI / 3, 10);
     this.api.spawnHitFlash(t.x, t.y, this.col(owner)(MYTH.gold));
-    this.text(owner, t.x, t.y - 46, `RIPOSTE ${RIPOSTE_DAMAGE} TRUE`, MYTH.gold);
+    this.text(owner, t.x, t.y - 46, `RIPOSTE ${this.riposteDamage(owner)} TRUE`, MYTH.gold);
     const av = this.avatar(owner);
     av?.setBlade(true);
     av?.play('sweep', ang, 300);
@@ -1267,7 +1308,7 @@ export class MythKit {
     const s = this.side(owner);
     if (s.destinyLive) { this.refund(f, 'myth-destiny'); return; }
     s.destinyLive = true;
-    s.destinyUntil = this.now + DESTINY_MS;
+    s.destinyUntil = this.now + (this.focus(owner, 'highnoon') ? NOON_MS : DESTINY_MS);
     s.yaw = Math.atan2(ty - f.y, tx - f.x);
     s.gun = 'pistol';
     s.gunRecoil = 0;
@@ -1424,14 +1465,14 @@ export class MythKit {
       const { d } = segDist(t.x, t.y, f.x, f.y, x1, y1);
       if (d > RIFLE_HALF_W + r) continue;
       const head = d <= HEADSHOT_R;
-      this.hit(owner, t, head ? RIFLE_DAMAGE * HEADSHOT_MULT : RIFLE_DAMAGE);
+      this.hit(owner, t, head ? RIFLE_DAMAGE * this.headshotMult(owner) : RIFLE_DAMAGE);
       this.api.spawnHitFlash(t.x, t.y, this.col(owner)(head ? MYTH.gold : MYTH.star));
       s.hitMark = 1;
       if (head) {
         anyHead = true;
         s.headMark = 1;
         this.fx(owner).headshot(t.x, t.y);
-        this.text(owner, t.x, t.y - 46, `HEADSHOT ${Math.round(RIFLE_DAMAGE * HEADSHOT_MULT)}`, MYTH.gold);
+        this.text(owner, t.x, t.y - 46, `HEADSHOT ${Math.round(RIFLE_DAMAGE * this.headshotMult(owner))}`, MYTH.gold);
       }
     }
     if (anyHead) {
@@ -2855,7 +2896,7 @@ export class MythKit {
           this.side(bl.owner).hitMark = 1;
           if (!(t.unstoppable)) {
             const live = Date.now() < t.mythVulnUntil ? t.mythVulnStacks : 0;
-            t.mythVulnStacks = Math.min(VULN_MAX, live + 1);
+            t.mythVulnStacks = Math.min(this.focus(bl.owner, 'highnoon') ? NOON_VULN_MAX : VULN_MAX, live + 1);
             t.mythVulnUntil = Date.now() + VULN_MS;
           }
           this.api.spawnHitFlash(t.x, t.y, this.col(bl.owner)(MYTH.star));
@@ -3555,7 +3596,7 @@ export class MythKit {
       if (s.parryUntil > 0) {
         const tint = this.col(owner);
         const aim = owner === 'player' ? Math.atan2(s.aimY - f.y, s.aimX - f.x) : (() => { const q = this.foes(owner)[0]; return q ? Math.atan2(q.y - f.y, q.x - f.x) : 0; })();
-        const k = Phaser.Math.Clamp((s.parryUntil - this.now) / PARRY_MS, 0, 1);
+        const k = Phaser.Math.Clamp((s.parryUntil - this.now) / this.parryMs(owner), 0, 1);
         g.lineStyle(7, tint(MYTH.gold), 0.18 + 0.12 * Math.sin(t * 30));
         g.beginPath(); g.arc(f.x, f.y, 34, aim - 1.1, aim + 1.1, false); g.strokePath();
         g.lineStyle(2.5, tint(MYTH.star), 0.85);
@@ -3613,7 +3654,7 @@ export class MythKit {
     } : null);
     set('myth-whip-plus', playerIs && this.now < s.whipPlusUntil ? {
       name: 'Phantom Maces', emoji: '🔮', color: MYTH.mace,
-      description: `Every lash leaves a mace circling where the tip landed: ${MACE_DAMAGE} per touch for 3s.`,
+      description: `Every lash leaves a mace circling where the tip landed: ${MACE_DAMAGE} per touch for ${this.focus('player', 'morningstar') ? 5 : 3}s.`,
       until: s.whipPlusUntil,
     } : null);
     set('myth-truth-window', playerIs && this.now < s.truthWindowUntil && !s.destinyLive ? {
@@ -3633,7 +3674,7 @@ export class MythKit {
     } : null);
     set('myth-riposte', playerIs && this.riposteReady('player') ? {
       name: 'Riposte Open', emoji: '🗡️', color: MYTH.gold,
-      description: `R again with an Echo Shard: cut the foe you parried for ${RIPOSTE_DAMAGE} true damage.`,
+      description: `R again with an Echo Shard: cut the foe you parried for ${this.riposteDamage('player')} true damage.`,
       until: s.riposteUntil,
     } : null);
     set('myth-reparry', playerIs && this.reparryReady('player') && s.shards > 0 ? {
@@ -3751,7 +3792,7 @@ export class MythKit {
       return Phaser.Math.Clamp((s.truthWindowUntil - this.now) / TRUTH_WINDOW_MS, 0, 1);
     }
     if (abilityId === 'myth-beast' && this.beastOf('player')) return 1;
-    if (abilityId === 'myth-determination' && s.parryUntil > 0) return Phaser.Math.Clamp((s.parryUntil - this.now) / PARRY_MS, 0, 1);
+    if (abilityId === 'myth-determination' && s.parryUntil > 0) return Phaser.Math.Clamp((s.parryUntil - this.now) / this.parryMs('player'), 0, 1);
     if (abilityId === 'myth-determination' && this.riposteReady('player') && s.shards > 0) {
       return Phaser.Math.Clamp((s.riposteUntil - this.now) / RIPOSTE_WINDOW_MS, 0, 1);
     }

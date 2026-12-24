@@ -3,9 +3,6 @@ import { REMEMBRANCE_AREA } from './area';
 import { REMEMBRANCE_ENCOUNTERS, REMEMBRANCE_GIMMICKS } from './encounters';
 import { REMEMBRANCE_FLOOR } from './floor';
 import { FALLEN } from './fallen';
-import {
-  ART_HINDSIGHT, REMEMBRANCE_FISH, REMEMBRANCE_FISHERIES, REMEMBRANCE_ITEMS, REMEMBRANCE_SCRIPTS, REMEMBRANCE_SHOPS,
-} from './items';
 import { REMEMBRANCE_COLOR } from './palette';
 import { HINDSIGHT_BOSS } from './prince';
 import { REMEMBRANCE_QUESTS } from './quests';
@@ -24,7 +21,7 @@ export const REMEMBRANCE_COURT: CourtBundle = {
     isle: 'fate',
     element: 'memory',
     name: 'The Remembrance Court',
-    prince: { id: 'hindsight', name: 'Prince Hindsight', title: 'the Backward-Looking', artifact: ART_HINDSIGHT },
+    prince: { id: 'hindsight', name: 'Prince Hindsight', title: 'the Backward-Looking' },
     tier: 3,
     area: 'remembrance',
     floor: REMEMBRANCE_FLOOR,
@@ -35,10 +32,5 @@ export const REMEMBRANCE_COURT: CourtBundle = {
   area: REMEMBRANCE_AREA,
   gimmicks: REMEMBRANCE_GIMMICKS,
   boss: HINDSIGHT_BOSS,
-  items: REMEMBRANCE_ITEMS,
-  scripts: REMEMBRANCE_SCRIPTS,
-  shops: REMEMBRANCE_SHOPS,
-  fish: REMEMBRANCE_FISH,
-  fisheries: REMEMBRANCE_FISHERIES,
   fallen: FALLEN,
 };

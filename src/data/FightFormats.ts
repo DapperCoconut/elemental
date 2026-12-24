@@ -1,48 +1,4 @@
-/**
- * Campaign fight formats — the shapes a bout can take beyond a straight duel.
- *
- * A format changes the *rules* of a fight, not its opponent: tag-team chains
- * several opponents (and lets a fallen player tag in a fresh element), horde
- * feeds husks into the duel, survival makes the clock the win condition, and
- * flood takes the arena away until the kill lands.
- *
- * Formats are pure data on `CampaignFightDef`; the machinery lives in
- * `CampaignFormatKit` (horde/survival/flood) and in the tag-team scene loop
- * (ArenaScene ⇄ CampaignElementSelectScene).
- */
-
-export type FightFormat =
-  | {
-      kind: 'tagteam';
-      /** Every opponent, in order. The def's own enemyElementId is ignored. */
-      enemies: string[];
-    }
-  | {
-      kind: 'horde';
-      /** Ms between waves. Default 9000. */
-      intervalMs?: number;
-      /** Husks per wave. Default 2. */
-      perWave?: number;
-    }
-  | {
-      kind: 'survival';
-      /** Outlast this many seconds. The foe is nigh-unkillable. */
-      seconds: number;
-    }
-  | {
-      kind: 'flood';
-      /** Seconds of clean arena before the corruption starts pouring in. */
-      graceSeconds: number;
-    }
-  | {
-      kind: 'pledge';
-      /**
-       * Times a freed Sovereign may stand in for you. One opponent, not a chain: you fall,
-       * an element you have not burned this bout takes the floor, and the foe keeps every
-       * wound — a phased boss keeps its phase too.
-       */
-      pledges: number;
-    };
+/** Fights that go on past the player's fall: the Disgraced King's tags and Reality's vessels. */
 
 /**
  * Tag-team run state, carried between ArenaScene restarts and the element
@@ -140,17 +96,3 @@ export function freshRealityTagTeam(unlockedCount: number): TagTeamState {
 }
 
 /** One line for briefings and scouting reports. */
-export function describeFormat(f: FightFormat): string {
-  switch (f.kind) {
-    case 'tagteam':
-      return `⚔ TAG TEAM — ${f.enemies.length} foes in a row. Fall, and you tag in another element; damage you dealt sticks.`;
-    case 'horde':
-      return '👾 HORDE — husks pour into the duel in waves.';
-    case 'survival':
-      return `⏳ SURVIVAL — outlast ${f.seconds}s. The foe barely bleeds; the clock is the kill.`;
-    case 'flood':
-      return `🔴 FLOOD — after ${f.graceSeconds}s the corruption starts swallowing the arena. Finish it fast.`;
-    case 'pledge':
-      return `🛡 PLEDGE — the Sovereigns you freed stand in for you. Fall ${f.pledges} time${f.pledges === 1 ? '' : 's'} and another element takes the floor; every wound you dealt stays dealt.`;
-  }
-}

@@ -10,7 +10,7 @@ import {
   AmberAvatar, AmberColorFn, RuneKind,
   drawAmberCube, drawBackpack, drawBiteJaws, drawBoneDust, drawBrush, drawClawRakes, drawCollect, drawDigsite, drawDirtFleck,
   drawMoskeeter, drawPterodactyl, drawRaptor, drawRoar, drawRuneSack, drawSling, drawStegoTail, drawTRexArm,
-  drawTRexSkull, drawTriceratops, drawWarnBand,
+  drawTRexSkull, drawTriceratops, drawWarnBand, RUNE_COLOR,
 } from './AmberVisuals';
 
 const BOTH: Owner[] = ['player', 'npc'];
@@ -131,9 +131,24 @@ const BITE_DMG = 55;
 const KING_LEAVE_AT = 4600;
 const KING_END_AT = 5300;
 
+// Focuses
+/** Excavator: quick digs, quick refills, and a rune kept back. */
+const EXCAVATOR_STROKES = 3;
+const EXCAVATOR_REFILL_MS = 18000;
+const EXCAVATOR_SLING = 0.7;
+/** Trebuchet: a full swing sets its victim in amber. */
+const TREBUCHET_RAD = TAU;
+const TREBUCHET_AT = 0.8;
+const TREBUCHET_HOLD_MS = 800;
+const TREBUCHET_STROKES = 8;
+/** Bloodsucker: more drones, and a second trip. */
+const SUCKER_COUNT = 4;
+const SUCKER_TICK_DMG = 2;
+const SUCKER_SLING = 0.65;
+
 interface Site { ready: boolean; refillAt: number; prog: Record<Owner, number>; seed: number }
 
-interface Cube { owner: Owner; x: number; y: number; vx: number; vy: number; dmg: number; size: number; dieAt: number; spin: number }
+interface Cube { owner: Owner; x: number; y: number; vx: number; vy: number; dmg: number; size: number; dieAt: number; spin: number; preserves: boolean }
 
 interface Mosk {
   owner: Owner;
@@ -146,6 +161,8 @@ interface Mosk {
   tickAt: number;
   born: number;
   seed: number;
+  /** Bloodsucker: on its second trip. */
+  again: boolean;
 }
 
 interface Ptero { owner: Owner; x: number; y: number; dir: number; cruiseY: number; speed: number; diveAt: number; fromX: number; fromY: number; toX: number; toY: number; hit: boolean; nextDiveAt: number; born: number }
@@ -237,6 +254,8 @@ export class AmberKit implements KitModule {
   private kings: King[] = [];
   private knocks: Knock[] = [];
   private puffs: Puff[] = [];
+  /** Trebuchet: bodies set in amber. */
+  private encased = new Map<Fighter, { until: number; by: Owner }>();
   private flecks: Fleck[] = [];
   /** Bodies whose amber fields we wrote, so they can be put back. */
   private slowed = new Set<Fighter>();
@@ -249,8 +268,8 @@ export class AmberKit implements KitModule {
 
   constructor(api: KitArenaApi & AmberExtras) {
     this.api = api;
-    this.pcol = (base) => api.color('player', base);
-    this.ncol = (base) => api.color('npc', base);
+    this.pcol = (base) => this.tint('player', base);
+    this.ncol = (base) => this.tint('npc', base);
     this.sites = this.freshSites();
   }
 
@@ -263,6 +282,23 @@ export class AmberKit implements KitModule {
   private avatar(owner: Owner): BaseAvatar | null { return owner === 'player' ? this.playerAvatar : this.npcAvatar; }
   private alive(f: Fighter | null | undefined): f is Fighter { return !!f && f.active && f.hp > 0; }
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
+
+  private focus(owner: Owner, name: 'excavator' | 'trebuchet' | 'bloodsucker'): boolean {
+    return this.api.hasFocus(owner, `amber-${name}`);
+  }
+  private digStrokes(owner: Owner): number {
+    return this.focus(owner, 'excavator') ? EXCAVATOR_STROKES : this.focus(owner, 'trebuchet') ? TREBUCHET_STROKES : DIG_STROKES;
+  }
+  private slingMult(owner: Owner): number {
+    return this.focus(owner, 'excavator') ? EXCAVATOR_SLING : this.focus(owner, 'bloodsucker') ? SUCKER_SLING : 1;
+  }
+  private slingRad(owner: Owner): number { return this.focus(owner, 'trebuchet') ? TREBUCHET_RAD : SLING_FULL_RAD; }
+  private moskDmg(owner: Owner): number { return this.focus(owner, 'bloodsucker') ? SUCKER_TICK_DMG : MOSK_TICK_DMG; }
+  /** A rune's colour says which rune it is, so a focus leaves those alone. */
+  private tint(owner: Owner, base: number): number {
+    const rune = RUNE_KINDS.some((k) => RUNE_COLOR[k] === base);
+    return rune && (this.focus(owner, 'excavator') || this.focus(owner, 'trebuchet') || this.focus(owner, 'bloodsucker')) ? base : this.api.color(owner, base);
+  }
 
   private isAmber(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === AMBER_ELEMENT_ID : this.api.npcElementId === AMBER_ELEMENT_ID;
@@ -474,7 +510,7 @@ export class AmberKit implements KitModule {
       this.flecks.push({ x: p.x + (Math.random() - 0.5) * 20, y: p.y, vx: Math.cos(a) * 70, vy: Math.sin(a) * 90 - 30, born: this.now });
     }
     if (!this.simulates(owner)) return;
-    site.prog[owner] = Math.min(1, site.prog[owner] + 1 / DIG_STROKES);
+    site.prog[owner] = Math.min(1, site.prog[owner] + 1 / this.digStrokes(owner));
     if (site.prog[owner] >= 0.999) {
       const kind = RUNE_KINDS[Math.floor(Math.random() * RUNE_KINDS.length)];
       this.dug(owner, i, kind);
@@ -488,7 +524,7 @@ export class AmberKit implements KitModule {
     const site = this.sites[i];
     if (!site) return;
     site.ready = false;
-    site.refillAt = this.now + SITE_REFILL_MS;
+    site.refillAt = this.now + (this.focus(owner, 'excavator') ? EXCAVATOR_REFILL_MS : SITE_REFILL_MS);
     site.prog = { player: 0, npc: 0 };
     const s = this.side(owner);
     s.collect = { kind, at: this.now };
@@ -545,13 +581,13 @@ export class AmberKit implements KitModule {
       s.pouchAng += swung;
       if (this.simulates(owner)) {
         const lvl = Phaser.Math.Clamp(Math.round(this.api.npcLevel), 0, BOT_SPIN_RATE.length - 1);
-        s.charge = Math.min(1, s.charge + BOT_SPIN_RATE[lvl] * dt);
+        s.charge = Math.min(1, s.charge + BOT_SPIN_RATE[lvl] * (SLING_FULL_RAD / this.slingRad(owner)) * dt);
       } else s.charge = Math.min(1, s.charge + 0.8 * dt);
     } else {
       const want = this.aimOf(owner);
       swung = Math.abs(Phaser.Math.Angle.Wrap(want - s.pouchAng));
       s.pouchAng = want;
-      s.charge = Math.min(1, Math.max(0, s.charge + swung / SLING_FULL_RAD - SLING_DECAY * dt));
+      s.charge = Math.min(1, Math.max(0, s.charge + swung / this.slingRad(owner) - SLING_DECAY * dt));
     }
     if (swung > 0.25 && Math.floor(this.t * 4) !== Math.floor((this.t - dt) * 4)) {
       this.sfx(owner, 'whoosh', f.x, 1.6 + s.charge * 0.6, 0.12 + s.charge * 0.18);
@@ -573,8 +609,8 @@ export class AmberKit implements KitModule {
     const speed = SLING_SPEED_MIN + (SLING_SPEED_MAX - SLING_SPEED_MIN) * charge;
     this.cubes.push({
       owner, x: from.x, y: from.y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
-      dmg: SLING_DMG_MIN + (SLING_DMG_MAX - SLING_DMG_MIN) * charge, size: 5 + charge * 3,
-      dieAt: this.now + SLING_LIFE_MS, spin: Math.random() * TAU,
+      dmg: (SLING_DMG_MIN + (SLING_DMG_MAX - SLING_DMG_MIN) * charge) * this.slingMult(owner), size: 5 + charge * 3,
+      dieAt: this.now + SLING_LIFE_MS, spin: Math.random() * TAU, preserves: this.focus(owner, 'trebuchet') && charge >= TREBUCHET_AT,
     });
     s.wind = false;
     s.windAuto = false;
@@ -582,6 +618,15 @@ export class AmberKit implements KitModule {
     this.avatar(owner)?.play('punch', ang, 240);
     if (charge > 0.6) this.flare(owner);
     this.sfx(owner, 'rock-throw', f.x, 1.25 - charge * 0.3, 0.45);
+  }
+
+  /** Trebuchet: `t` is set in amber. A replica is told to hold itself (`amb-hd`). */
+  private encase(owner: Owner, t: Fighter, ms: number): void {
+    if (t.unstoppable) return;
+    this.encased.set(t, { until: this.now + ms, by: owner });
+    this.sfx(owner, 'crystal-chime', t.x, 0.6, 0.5);
+    if (!t.netGhost) this.knock(t, 0, 0, owner, ms);
+    else if (t === this.api.npc) this.relay(owner, `amb-hd:${ms}`);
   }
 
   private updateCubes(dt: number): void {
@@ -598,6 +643,7 @@ export class AmberKit implements KitModule {
         for (const t of this.targetsOf(c.owner)) {
           if (this.segDist(t.x, t.y, px, py, c.x, c.y) > this.bodyR(t) + c.size) continue;
           this.hurt(c.owner, t, c.dmg, c.x, c.y);
+          if (c.preserves && this.simulates(c.owner) && this.alive(t)) this.encase(c.owner, t, TREBUCHET_HOLD_MS);
           this.sfx(c.owner, c.dmg > 26 ? 'hit-heavy' : 'hit-medium', t.x, 1.1, 0.4);
           this.puff(c.x, c.y, 10 + c.size);
           gone = true;
@@ -613,11 +659,12 @@ export class AmberKit implements KitModule {
   doMoskeeters(owner: Owner, tx: number, ty: number): void {
     const f = this.fighter(owner);
     const ang = Math.atan2(ty - f.y, tx - f.x);
-    for (let i = 0; i < MOSK_COUNT; i++) {
-      const a = ang + (i - (MOSK_COUNT - 1) / 2) * MOSK_FAN;
+    const count = this.focus(owner, 'bloodsucker') ? SUCKER_COUNT : MOSK_COUNT;
+    for (let i = 0; i < count; i++) {
+      const a = ang + (i - (count - 1) / 2) * MOSK_FAN;
       this.mosks.push({
         owner, x: f.x + Math.cos(a) * 16, y: f.y + Math.sin(a) * 16, ang: a, phase: 'out', target: null,
-        travelled: 0, drained: 0, ticks: 0, tickAt: 0, born: this.now, seed: Math.random() * 10,
+        travelled: 0, drained: 0, ticks: 0, tickAt: 0, born: this.now, seed: Math.random() * 10, again: false,
       });
     }
     this.avatar(owner)?.play('clap', ang, 300);
@@ -669,14 +716,21 @@ export class AmberKit implements KitModule {
         if (now >= m.tickAt) {
           m.tickAt = now + MOSK_TICK_MS;
           m.ticks++;
-          if (this.simulates(m.owner)) m.drained += this.hurt(m.owner, t, MOSK_TICK_DMG * graftDamageMult(m), m.x, m.y);
-          else m.drained += MOSK_TICK_DMG;
+          if (this.simulates(m.owner)) m.drained += this.hurt(m.owner, t, this.moskDmg(m.owner) * graftDamageMult(m), m.x, m.y);
+          else m.drained += this.moskDmg(m.owner);
           if (m.ticks >= MOSK_TICKS) { m.phase = 'back'; this.sfx(m.owner, 'drone-buzz', m.x, 2, 0.2); }
         }
       } else {
         this.steer(m, home.x, home.y, MOSK_BACK_SPEED, dt, 10);
         if (Math.hypot(home.x - m.x, home.y - m.y) < this.bodyR(home)) {
           if (m.drained > 0 && this.simulates(m.owner)) home.heal(m.drained);
+          const next = m.drained > 0 && !m.again && this.focus(m.owner, 'bloodsucker') ? this.nearestTarget(m.owner, m.x, m.y) : null;
+          if (next) {
+            // Bloodsucker: emptied, and straight back out.
+            Object.assign(m, { phase: 'out', target: null, travelled: 0, drained: 0, ticks: 0, born: now, again: true });
+            m.ang = Math.atan2(next.y - m.y, next.x - m.x);
+            continue;
+          }
           this.mosks.splice(i, 1);
         }
       }
@@ -693,8 +747,9 @@ export class AmberKit implements KitModule {
     const s = this.side(owner);
     if (!s.runes.length) return;
     const runes = s.runes.slice();
-    this.setRunes(owner, []);
+    // The sack goes out after the summon, which empties the other machine's copy.
     this.relay(owner, `amb-sm:${runes.map((r) => RUNE_CODE[r]).join('')}`);
+    this.setRunes(owner, this.focus(owner, 'excavator') && runes.length >= 2 ? runes.slice(-1) : []);
     this.raise(owner, runes);
   }
 
@@ -1204,6 +1259,7 @@ export class AmberKit implements KitModule {
     this.kings = [];
     this.knocks = [];
     this.puffs = [];
+    this.encased.clear();
     this.flecks = [];
     this.t = 0;
     this.leftWasDown = false;
@@ -1369,6 +1425,12 @@ export class AmberKit implements KitModule {
     }
     for (const c of this.cubes) drawAmberCube(ag, this.col(c.owner), c.x, c.y, c.size, c.spin, 1, c.size > 6.5 ? 0.8 : 0.3);
     for (const p of this.puffs) drawBoneDust(ag, pc, p.x, p.y, p.r, (now - p.born) / 500, p.seed);
+
+    for (const [f, e] of this.encased) {
+      if (now >= e.until || !this.alive(f)) { this.encased.delete(f); continue; }
+      const left = (e.until - now) / 200;
+      drawAmberCube(ag, this.col(e.by), f.x, f.y, this.bodyR(f) + 12, 0.35, 0.5 * Math.min(1, left), 0.5);
+    }
 
     // The fighters' own pieces.
     for (const owner of BOTH) {
@@ -1574,6 +1636,11 @@ export class AmberKit implements KitModule {
         if (runes.length) this.raise('npc', runes);
         break;
       }
+      case 'amb-hd': {
+        const ms = Number(a);
+        if (Number.isFinite(ms) && ms > 0) this.encase('npc', this.api.player, Math.min(2000, ms));
+        break;
+      }
       case 'amb-kn': {
         const dx = Number(a);
         const dy = Number(b);
@@ -1605,7 +1672,9 @@ export class AmberKit implements KitModule {
 
     // Mid-swing: keep whirling until the charge is worth it, then let go.
     if (s.wind) {
-      if (s.charge >= BOT_RELEASE_AT[lvl] || now - s.windAt > 1600) {
+      // Trebuchet: hold on for the swing that sets them in amber.
+      const enough = this.focus('npc', 'trebuchet') ? Math.max(TREBUCHET_AT + 0.02, BOT_RELEASE_AT[lvl]) : BOT_RELEASE_AT[lvl];
+      if (s.charge >= enough || now - s.windAt > 1600) {
         const c = cast(AMBER_ID.sling);
         if (!c) s.wind = false;
         return c;
@@ -1628,7 +1697,7 @@ export class AmberKit implements KitModule {
         const c = cast(AMBER_ID.ponder);
         if (c) return c;
       }
-      if (b.dist < 420 && (b.hpRatio < 0.8 || b.dist < 220)) {
+      if (b.dist < 420 && (b.hpRatio < 0.8 || b.dist < 220 || this.focus('npc', 'bloodsucker'))) {
         const c = cast(AMBER_ID.moskeeters, t.x, t.y);
         if (c) return c;
       }

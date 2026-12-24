@@ -325,7 +325,7 @@ const painter: AreaPainter = {
       if (inView(x, y, view)) { gasBubbles(g, x, y, t, 4, 120, x); ripple(g, x + 40, y + 30, t, x * 0.001); }
     }
     for (const [x, y, w] of PUDDLES) if (inView(x, y, view)) ripple(g, x, y, t, (x + y) * 0.0007 + w * 0.001);
-    // The moat: ripples, a shad turning, the cage swaying low over the water.
+    // The moat: ripples, a perch turning, the cage swaying low over the water.
     if (inView(MOAT.x + MOAT.w / 2, MOAT.y + MOAT.h / 2, view, 300)) {
       for (let i = 0; i < 4; i++) ripple(g, MOAT.x + 60 + i * 110, MOAT.y + 60 + (i % 2) * 50, t, i * 0.27);
       const fx = MOAT.x + MOAT.w / 2 + Math.cos(t * 0.5) * 170, fy = MOAT.y + MOAT.h / 2 + Math.sin(t * 0.5) * 40;
@@ -445,8 +445,8 @@ export const SHACKLE_AREA: AreaDef = {
       kind: 'sign', at: { x: 820, y: 1170 },
       text: 'THE CHAIN MOAT. The fish are the Prince\'s. Feeding a debtor is lending to him, and will be written in the Ledger.',
     },
-    { kind: 'chest', id: 'shackle-chest-moat', at: { x: 180, y: 1140 }, coins: 120 },
-    { kind: 'chest', id: 'shackle-chest-keep', at: { x: 1900, y: 680 }, orbs: 2, open: { prince: 'fetter' } },
+    { kind: 'chest', id: 'shackle-chest-moat', at: { x: 180, y: 1140 }, crate: 'treasure-rare' },
+    { kind: 'chest', id: 'shackle-chest-keep', at: { x: 1900, y: 680 }, crate: 'treasure-common', orbs: 2, open: { prince: 'fetter' } },
   ],
   npcs: SHACKLE_NPCS,
   crowd: SHACKLE_CROWD,

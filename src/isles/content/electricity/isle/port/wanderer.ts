@@ -124,7 +124,7 @@ export const WREN: WandererDef = {
         when: pre(princes(6)),
         lines: [
           'Six princes. The Crown Coil\'s door in the Superposition is open. The wires are humming in a minor key.',
-          'Eat at the Element before you go up. It is three halls and three wardens, then her, at the very top.',
+          'Have Gus brew you something before you go up. It is three halls and three wardens, then her, at the top.',
           'Radio Candle says the Coil is drinking so hard the Empress has started cranking it herself. Ha!',
         ],
       },
@@ -133,7 +133,7 @@ export const WREN: WandererDef = {
         lines: [
           'Half the courts! The lights did not dip at the Bell last night. Not on the Row, not anywhere. Ambrose wept.',
           'The Linesmen walk in pairs now. In PAIRS. Because people look at them. That is all — they just look.',
-          'Gus has insulated rods back in. The waters up in the courts are live. Do not fish them with your bare line.',
+          'Gus will make an insulated rod if you find him a Probability Perch. The waters in the courts are live.',
         ],
       },
       {
@@ -148,7 +148,7 @@ export const WREN: WandererDef = {
         lines: [
           'Cutwell, sent up the Cableway with a bent pole! Radio Candle had it on the air within the hour.',
           'Touch the waystone by the landing if you have not. M opens the isle map, and you can jump between them.',
-          'Gus sells the insulated rod at Varnish & Line. Dear. You will need it for the waters up the roads.',
+          'Gus at Varnish & Line brews Volt Herring into Charge Potions. They bite in every water on the isle.',
         ],
       },
       {
@@ -156,8 +156,8 @@ export const WREN: WandererDef = {
         lines: [
           'Still in Terminus? Good town. Wet, cranky, and frightened of a bell. Most towns are frightened of something.',
           'North up the Cableway is the Dynamo. West along the Row is the Bounce. East is the Halflife. Go and look.',
-          'Fish off the pier or the jetty. Herring for learning. Gus will sell you a rod; your old one does the sea.',
-          'Delphine at the Element bakes what you catch. A meal lasts one fight. An item lasts until you win with it. Both help.',
+          'Fish off the pier or the jetty. Herring for learning. Gus will sell you a rod if you have none.',
+          'Gus brews what you catch, too. Perch for a Heal Potion, Volt Herring for Charge. A Basic one lasts two fights.',
         ],
       },
       first('wren-met', [
@@ -185,7 +185,7 @@ export const WREN: WandererDef = {
         lines: [
           'You beat Volt. In his own generator hall. He used to call the Draw "the family business". It was.',
           'The treadwheels are running half speed. Nobody told them to. People just... slowed down. Lovely.',
-          'The mill race is fishable — turbine trout, spark minnows. Insulated rod, or you will light up like me.',
+          'The mill race is fishable — fat carp, perch, Volt Herring. An insulated rod pulls the herring in quicker.',
         ],
       },
       {
@@ -200,7 +200,7 @@ export const WREN: WandererDef = {
         when: pre({ flag: 'wren-dynamo' }),
         lines: [
           'Every champion here plays a rule — a treadwheel, a storm, a brownout. The fight card says which.',
-          'Lose? You wake where you stood, a bit singed. Win and the court pays. Coin buys charms in Terminus.',
+          'Lose? You wake where you stood, a bit singed. Win and the court pays. Coin buys potions in any court.',
           'The lightning rods here do not just catch the storm — they choose who it hits. Stand near one.',
         ],
       },
@@ -227,7 +227,7 @@ export const WREN: WandererDef = {
         when: pre({ prince: 'byte' }),
         lines: [
           'You beat Byte! The Tabulator printed one card when he fell, and it just said ERROR. Framed already.',
-          'The sump is fishable — solder smelt, diode darts, relay rays. Oil, so an iron rod or better.',
+          'The sump is fishable — Volt Herring, mostly, glowing down there in the oil like a dropped lantern.',
           'Ottoline says prices have gone strange. Good strange. Byte\'s machine set every price on the isle.',
         ],
       },
@@ -244,7 +244,7 @@ export const WREN: WandererDef = {
         lines: [
           'The streets are traces. Pulses run along them. Stand on the board, not on the copper.',
           'The automatons march for whoever struck them last. Strike them first. Manners do not apply to clockwork.',
-          'The sump fish are oily. Iron rod or better. Insulated works too. Everything works with insulated.',
+          'The sump fish are oily, but they bite. Volt Herring glow in the black. Any rod will do for them.',
         ],
       },
       first('wren-circuit', [
@@ -270,7 +270,7 @@ export const WREN: WandererDef = {
         when: pre({ prince: 'sprocket' }),
         lines: [
           'You beat Sprocket! The toy prince. He cried, I heard. Clockwork tears. Oil, mostly.',
-          'The latex pool is fishable — rubber guppies, bounce bass. Syrup, so briarwood or better. Insulated does it.',
+          'The latex pool is fishable — pike, down deep, and herring that come up with a boing. Patience does it.',
           'Marlo has rubber fenders on the slip now. Boats come back from the Breakers bouncing.',
         ],
       },
@@ -313,7 +313,7 @@ export const WREN: WandererDef = {
         when: pre({ prince: 'polar' }),
         lines: [
           'You beat Polar! The compasses on the quay all swung back north. Rhosyn nearly ran aground.',
-          'The aurora tarn is fishable — loach, compass pike, aurora char. Skyline rod, or the insulated one.',
+          'The aurora tarn is fishable — perch, pike, Volt Herring. The pike all point at the stone. Nobody knows why.',
           'The iron filings here have lain down flat for the first time in years. Like a cat. I patted them.',
         ],
       },
@@ -330,7 +330,7 @@ export const WREN: WandererDef = {
         lines: [
           'The lodestone pulls, then flips and flings. Count the pulls. It always flips on the same count.',
           'The aurora curtains shield you and mark you at once. Stand in one when they shoot, not when they aim.',
-          'The tarn fishes aurora char. Skyline rod, or the insulated one. My rod would melt.',
+          'The tarn has Volt Herring in it, blue under all that green. I have watched them for an hour at a time.',
         ],
       },
       first('wren-lodestar', [
@@ -356,8 +356,8 @@ export const WREN: WandererDef = {
         when: pre({ prince: 'isotope' }),
         lines: [
           'You beat Isotope! The miners took off their lead aprons and threw them in the pond. Then fished them out.',
-          'The cooling pond is fishable — glow gar, isotope koi, halflife carp. Insulated rod. Gloves too, honestly.',
-          'Delphine glazes tuna with the gar. It glows in the dark. I do not ask what it does to you.',
+          'The cooling pond is fishable — minnows by the hundred, eels, Volt Herring. Wear gloves, honestly.',
+          'Gus takes the minnows for Speed Potions. They glow in the bottle. I do not ask what it does to you.',
         ],
       },
       {
@@ -373,7 +373,7 @@ export const WREN: WandererDef = {
         lines: [
           'The isotope rods halve their burn every few seconds. Wait them out, or pick one up and throw it. Ow.',
           'The lead screens slide if you strike them. Keep one between you and the vent sweep.',
-          'Coolant fishing — insulated rod. The fish glow. The fishers glow. I glow, a bit, after visiting.',
+          'You can fish the coolant. The fish glow. The fishers glow. I glow, a bit, after visiting.',
         ],
       },
       first('wren-halflife', [
@@ -399,7 +399,7 @@ export const WREN: WandererDef = {
         when: pre({ prince: 'both' }),
         lines: [
           'You beat Both! Both of him. Or one. He would not say which, as he fell. He fell twice.',
-          'The quantum well is fishable — sprats, entangled eels, perch that are and are not. Insulated rod.',
+          'The quantum well is fishable — eels, herring, perch that are perch and perch that only probably are.',
           'And the door. The Crown Coil\'s door, north. When all six fall, it opens. Up, not down.',
         ],
       },
@@ -416,7 +416,7 @@ export const WREN: WandererDef = {
         lines: [
           'The boxes are a cat and a vial until opened. Open them where the foe cannot see. Then it is whichever.',
           'The street is only there while somebody watches it. Walk it with a friend, or with a nervous eye.',
-          'The well fishes quantum. Insulated rod. The fish may not be there when you land them. Most are.',
+          'You can fish the well. The fish may not be there when you land them. Most are.',
         ],
       },
       first('wren-superposition', [
@@ -468,12 +468,12 @@ export const WREN: WandererDef = {
     ] },
     { when: princes(6), lines: [
       'All six princes. The Crown Coil\'s door in the Superposition is open. Three halls, three wardens, then her.',
-      'Take meals from the Element. Take your best items. Do not touch the bars in the Faraday Cages.',
+      'Open your crates. Drink your best potions. Do not touch the bars in the Faraday Cages.',
       'Radio Candle is broadcasting from somewhere on the Coil itself. Somebody up there is on our side.',
     ] },
     { when: princes(5), lines: [
       'Five princes! The Empress has started drawing the Draw twice a night, they say. The Coil is thirsty.',
-      'Items last until you win, meals last one fight. Three items at once. Pick the ones that get on.',
+      'Three potions in you at once, no more, or they turn on you. Make one a Charge. It strengthens the others.',
       'One court left. Then the door north of the Superposition opens.',
     ] },
     { when: princes(4), lines: [
@@ -492,7 +492,7 @@ export const WREN: WandererDef = {
       'If one court is too hard, try another and come back. The roads all go round. Like wires.',
     ] },
     { when: princes(1), lines: [
-      'One prince down! Every prince drops something of theirs — an artifact. You can wear one at a time.',
+      'One prince down! Every prince leaves crates behind. They are in your bag. Open them, it is allowed.',
       'And a key. Keys open things. Not my lantern. My lantern has no lock. That is the point of it.',
       'The Dynamo is gentlest. The Superposition is hardest — leave it. The rest are somewhere in between.',
     ] },
@@ -500,11 +500,11 @@ export const WREN: WandererDef = {
       lines: [
         'Six courts, six princes, and an Empress at the top of a copper tower. Start with the Dynamo, north.',
         'Press E near anyone to talk. Near water with a rod, E casts. Near a counter, E opens it.',
-        'TAB is your pack — items go on there, charms under C. G is your gene tree; Orbs grow it. M is the isle map.',
+        'TAB is your bag — potions and crates; charms are under C. G is your gene tree; Orbs grow it. M is the map.',
         'Every night the Brownout Bell rings and the Grid draws every house off down the wires. Watch the windows dip.',
         'Short houses are switched off. Three times and they are earthed — taken up the Coil to crank. Forever.',
-        'The courts\' waters are live: a mill race, a cooling pond, a well that is and is not. Insulated rod only.',
-        'The sump wants iron. The latex pool wants briarwood. The aurora tarn wants skyline. Insulated takes all.',
+        'The courts\' waters are live: a mill race, a cooling pond, a well that is and is not. Any rod will fish them.',
+        'Gus the angler makes an insulated rod. In these waters it holds best, and our own fish come to it sooner.',
         'Waystones! Touch one in every court and the map lets you jump between them. Faster than roofs, nearly.',
         'You crossed the Outer Sea to get here. Past the Breakers. Thread the trough and do not look at the swell.',
         'The Galvaneel hunts out there: strings arcs between its floats. Slip through when they gutter. Or swim.',

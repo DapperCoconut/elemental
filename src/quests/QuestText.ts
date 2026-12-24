@@ -1,5 +1,8 @@
 import { findElementDef } from '../data/ElementRoster';
-import type { ElementFilter, QuestReward, QuestTask } from './QuestTypes';
+import { CRATES } from '../potions/Crates';
+import { bottleColors, bottleName, ISLE_NAMES } from '../potions/PotionDefs';
+import { FISH, RODS } from '../isles/content/stores';
+import type { AnomalyKind, ElementFilter, QuestReward, QuestTask, RockKind } from './QuestTypes';
 
 /** Task and reward wording, written from the data so a line can never promise the wrong number. */
 
@@ -13,6 +16,11 @@ const AS: Record<string, string> = { base: 'a base element', lab: 'an element yo
 const VS: Record<string, string> = { base: 'base element', lab: 'Lab element', unstable: 'unstable element' };
 const as = (f: ElementFilter): string => (typeof f === 'string' ? AS[f] : list(f));
 const modeWord = (d?: string): string => (d ? ` on ${cap(d)}` : '');
+
+const fishName = (id: string): string => FISH.find((x) => x.id === id)?.name ?? id;
+const HOMES: Record<string, string> = { any: 'common', ocean: 'sea', isle: 'isle', rare: 'rare' };
+export const ANOMALY_NAMES: Record<AnomalyKind, string> = { split: 'Twin Rune', shift: 'Shifting Rune', snake: 'Serpent Rune', arena: 'Living Rune' };
+const ROCKS: Record<RockKind, [string, string]> = { gem: ['crystal', 'crystals'], rock: ['plain rock', 'plain rocks'], mimic: ['mimic', 'mimics'], elder: ['Elder Mimic', 'Elder Mimics'] };
 
 export function taskText(t: QuestTask): string {
   switch (t.on) {
@@ -47,12 +55,36 @@ export function taskText(t: QuestTask): string {
     case 'legend': return t.rank === 'final' ? (t.n === 1 ? 'Beat the final boss of a Legend' : `Beat ${t.n} Legend final bosses`) : t.rank === 'boss' ? `Beat ${plural(t.n, 'Legend map boss', 'Legend map bosses')}` : `Win ${plural(t.n, 'fight')} in Legends`;
     case 'series': return `Win ${plural(t.n, 'ranked series', 'ranked series')}`;
     case 'adventure': return t.big ? `Beat ${plural(t.n, 'campaign boss', 'campaign bosses')} (prince, monarch, councilor or Sovereign)` : `Win ${plural(t.n, 'campaign fight')}`;
+    case 'fish': {
+      if (t.each === 'isle') return `Catch a fish in the waters of ${t.n} different isles`;
+      const kind = t.fish ? (t.fish.length === 1 ? fishName(t.fish[0]) : t.fish.map(fishName).join(' or ')) : t.home ? `${t.home.map((x) => HOMES[x]).join(' or ')} fish` : 'fish';
+      const size = t.minSize ? `big ` : '', where = t.isle ? ` in the waters of ${ISLE_NAMES[t.isle]}` : '';
+      return `Catch ${t.each === 'fish' ? `${t.n} different kinds of ${size}${kind}` : `${t.n} ${size}${kind}`}${where}${t.minSize ? ` (${Math.round(t.minSize * 100)}%+ of the way to its full size)` : ''}`;
+    }
+    case 'logged': return `Have ${t.n} kinds of fish in your log`;
+    case 'haul': return `Fish up ${plural(t.n, 'crate or potion', 'crates or potions')}`;
+    case 'mine': return `Break ${t.kind ? plural(t.n, ...ROCKS[t.kind]) : plural(t.n, 'crystal or rock', 'crystals or rocks')}${t.minFloor ? ` on ${t.minFloor < 4 ? `floor ${t.minFloor} or deeper` : 'the deepest floor'}` : ''}`;
+    case 'dungeon': return `Clear ${plural(t.n, 'mine dungeon')} (all five rooms)`;
+    case 'anomaly': return t.kind ? `Beat ${t.n === 1 ? 'a foe' : `${t.n} foes`} changed by the ${ANOMALY_NAMES[t.kind]}` : t.each ? `Beat ${t.n} different anomalies` : `Beat ${plural(t.n, 'anomaly', 'anomalies')}`;
     case 'king': return t.n === 1 ? 'Beat the Disgraced King' : `Beat the Disgraced King ${t.n} times`;
   }
 }
 
 /** How far a task has to run. */
 export const taskGoal = (t: QuestTask): number => (t.on === 'bounty' || t.on === 'reach' ? 1 : t.n);
+
+/** What a Vile Potion can ask more of, and a Swift-Skip can shorten: things that are simply counted. */
+export const isCounted = (t: QuestTask): boolean =>
+  (['win', 'fish', 'anomaly'].includes(t.on) && !('each' in t && t.each)) || ['haul', 'mine', 'points', 'husk', 'wave', 'explode', 'contract', 'series', 'adventure', 'legend'].includes(t.on);
+/** The task as it stands with `vile` Vile Potions on it. */
+export const harderTask = (t: QuestTask, vile: number): QuestTask =>
+  (vile && isCounted(t) && 'n' in t ? { ...t, n: Math.ceil(t.n * (1 + 0.5 * vile)) } : t);
+/** Currencies grow with every Vile Potion; one-off prizes do not. */
+export function vileReward(r: QuestReward, vile: number): QuestReward {
+  if (!vile) return r;
+  const up = (n?: number): number | undefined => (n ? Math.round(n * (1 + 0.5 * vile)) : n);
+  return { ...r, shards: up(r.shards), nuclei: up(r.nuclei), corrupt: up(r.corrupt), divine: up(r.divine), fuel: up(r.fuel) };
+}
 
 /** Where to go to do it, for the log. */
 export function taskWhere(t: QuestTask): string {
@@ -65,12 +97,17 @@ export function taskWhere(t: QuestTask): string {
     case 'stabilised': case 'contract': return 'the Disgraced Lab';
     case 'legend': return 'Legends';
     case 'series': return 'Ranked';
-    case 'adventure': return 'the Ten Isles or Classic';
+    case 'adventure': return 'the Ten Isles';
     case 'king': return 'the last page of the Shop';
+    case 'fish': case 'logged': return t.on === 'fish' && !t.isle && !t.each && !t.home && !t.fish?.includes('fish-swordfish') ? 'any water in the Ten Isles, or the Hub\'s pool' : 'the Ten Isles, or the Hub\'s pool with a Sea Potion in it';
+    case 'haul': return 'any water, with the Dredge Rod or the Depths Rod';
+    case 'mine': return 'the mine under the Hub';
+    case 'dungeon': return 'the mine: trapdoors hide under rocks';
+    case 'anomaly': return 'duels: a rune on the edge of the arena, E beside it';
   }
 }
 
-export const JOURNAL_NAMES = { hunter: 'Hunter\'s Journal', lab: 'Lab Journal', husk: 'Husk Journal' } as const;
+export const JOURNAL_NAMES = { hunter: 'Hunter\'s Journal', lab: 'Lab Journal', husk: 'Husk Journal', fish: 'Fishing Book' } as const;
 
 export interface RewardChip { icon: string; text: string; color: number; big?: boolean }
 
@@ -80,6 +117,14 @@ export function rewardChips(r: QuestReward): RewardChip[] {
   const el = r.element ? findElementDef(r.element) : undefined;
   if (el) out.push({ icon: el.emoji, text: `${el.name.toUpperCase()} (element)`, color: el.color, big: true });
   if (r.journal) out.push({ icon: '📖', text: JOURNAL_NAMES[r.journal], color: 0xe4d0a0, big: true });
+  const rod = r.rod ? RODS.find((x) => x.id === r.rod) : undefined;
+  if (rod) out.push({ icon: '🎣', text: rod.name, color: rod.color, big: true });
+  if (r.brace) out.push({ icon: '⛏️', text: `${r.brace > 1.5 ? 'Greater Pick-Brace' : 'Pick-Brace'} (+${Math.round((r.brace - 1) * 100)}% mining)`, color: 0x5ae0c0, big: true });
+  if (r.crate) out.push({ icon: '📦', text: CRATES[r.crate].name, color: CRATES[r.crate].color, big: true });
+  const bottles = new Map<string, number>();
+  for (const p of r.potions ?? []) bottles.set(p, (bottles.get(p) ?? 0) + 1);
+  for (const [key, n] of bottles) out.push({ icon: '🧪', text: `${key === 'random:x' ? 'Any X-Potion' : bottleName(key)}${n > 1 ? ` ×${n}` : ''}`, color: bottleColors(key)[0] ?? 0xe07aff });
+  for (const [id, n] of r.fish ?? []) { const d = FISH.find((x) => x.id === id); out.push({ icon: '🐟', text: `${fishName(id)}${n > 1 ? ` ×${n}` : ''}`, color: d?.color ?? 0x9ab4c8 }); }
   if (r.divine) out.push({ icon: '💠', text: plural(r.divine, 'Divine Nucleus', 'Divine Nuclei'), color: 0xc98aff });
   if (r.nuclei) out.push({ icon: '⚛️', text: plural(r.nuclei, 'Nucleus', 'Nuclei'), color: 0x7df9ff });
   if (r.shards) out.push({ icon: '💎', text: `${r.shards} Shards`, color: 0xffd36a });

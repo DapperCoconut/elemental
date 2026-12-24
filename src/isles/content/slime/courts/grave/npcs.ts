@@ -34,7 +34,7 @@ export const GRAVE_NPCS: NpcDef[] = [
         when: MATRIARCH,
         lines: [
           'I had an order this morning for a cradle. A CRADLE. My daughter cried. I cried. I\'ve forgotten how.',
-          'Coffins are still on the shelf, if you want them. The charms too. Business is wonderfully awful.',
+          'Coffins are still on the shelf, if you want them. The potions too. Business is wonderfully awful.',
         ],
       },
       {
@@ -54,14 +54,14 @@ export const GRAVE_NPCS: NpcDef[] = [
       {
         lines: [
           'Lathe & Daughter. Coffins in oak, elm and peat-board. Peat-board for the passed-over; the Tithe pays.',
-          'People ask why I sell charms. The dead leave things. A bell off a post, a nail. They\'re not using them.',
-          'You can wear three. They\'ll serve you better than they served their last owners.',
+          'People ask why I sell potions. The living come in too. I like to see them go out again on their own feet.',
+          'Damage, Heal, Speed, Clock. And item crates — I nail those shut myself. I have the nails.',
         ],
       },
     ],
     barks: [
       { when: PRINCE, lines: ['Chairs! Fine chairs!', 'A coffin makes a good bench, you know.'] },
-      { lines: ['Measure twice, bury once.', 'Oak or elm, madam?', 'Peat-board\'s on the Tithe.', 'Charms on the top shelf.'] },
+      { lines: ['Measure twice, bury once.', 'Oak or elm, madam?', 'Peat-board\'s on the Tithe.', 'Potions on the top shelf.'] },
     ],
   },
 
@@ -322,7 +322,7 @@ export const GRAVE_NPCS: NpcDef[] = [
       },
       {
         when: { quest: Q_WAKE },
-        lines: ['Wraith roach, two of them. They swim under the lamp\'s reflection. Then take them to Mother Hessel.'],
+        lines: ['Eels, two of them. They lie under the lamp\'s reflection. Then take them to Mother Hessel.'],
       },
       {
         lines: [
@@ -373,7 +373,7 @@ export const GRAVE_NPCS: NpcDef[] = [
       },
       {
         when: { questDone: Q_WAKE },
-        lines: ['Nan brought me two roach and I baked them in bread for the Merrows. A wake with food. Imagine.'],
+        lines: ['You brought me two eels and I baked them in bread for the Merrows. A wake with food. Imagine.'],
       },
       {
         lines: [

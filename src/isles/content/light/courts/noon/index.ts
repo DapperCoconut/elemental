@@ -3,9 +3,6 @@ import { NOON_AREA } from './area';
 import { NOON_ENCOUNTERS, NOON_GIMMICKS } from './encounters';
 import { FALLEN } from './fallen';
 import { NOON_FLOOR } from './floor';
-import {
-  ART_LUMEN, NOON_BAKERIES, NOON_FISH, NOON_FISHERIES, NOON_ITEMS, NOON_SCRIPTS, NOON_SHOPS,
-} from './items';
 import { NOON_COLOR } from './palette';
 import { LUMEN_BOSS } from './prince';
 import { NOON_QUESTS } from './quests';
@@ -24,7 +21,7 @@ export const NOON_COURT: CourtBundle = {
     isle: 'light',
     element: 'light',
     name: 'The Noon Court',
-    prince: { id: 'lumen', name: 'Prince Lumen', title: 'the Unshadowed', artifact: ART_LUMEN },
+    prince: { id: 'lumen', name: 'Prince Lumen', title: 'the Unshadowed' },
     tier: 1,
     area: 'noon',
     floor: NOON_FLOOR,
@@ -35,11 +32,5 @@ export const NOON_COURT: CourtBundle = {
   area: NOON_AREA,
   gimmicks: NOON_GIMMICKS,
   boss: LUMEN_BOSS,
-  items: NOON_ITEMS,
-  scripts: NOON_SCRIPTS,
-  shops: NOON_SHOPS,
-  bakeries: NOON_BAKERIES,
-  fish: NOON_FISH,
-  fisheries: NOON_FISHERIES,
   fallen: FALLEN,
 };

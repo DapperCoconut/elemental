@@ -47,7 +47,7 @@ export interface SecretMapArenaApi {
   get playerDashing(): boolean;
 }
 
-/** Below the HP bar and the ability tray. Matches GimmickKit's floor. */
+/** Below the HP bar and the ability tray. */
 const FIELD_TOP = 96;
 
 // ── Graveyard ────────────────────────────────────────────────────────
@@ -363,7 +363,7 @@ export class SecretMapKit {
 
     // Bumper and ice-slide displacements are applied last, as position writes.
     // ArenaScene rebuilds every fighter's velocity from scratch each frame, so a
-    // velocity write here would be gone before it drew — see GimmickKit's note.
+    // velocity write here would be gone before it drew.
     this.applyLaunches(time, delta);
   }
 

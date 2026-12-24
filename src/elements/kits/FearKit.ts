@@ -74,6 +74,22 @@ const UNCLOAK_SCARE = 20;
 const SCARE_SHOW_MS = 520;
 
 // ── Claustrophobia (R) ───────────────────────────────────────────────────
+// Focuses
+/** Stalker: hiding is the attack; a beam cast in the open is slow. */
+const STALKER_CREEP_MS = 5000;
+const STALKER_FEAR = 80;
+const STALKER_WIND_MS = 900;
+const STALKER_CAGE_MS = 3500;
+/** Warden: a bigger cage that holds longer and frightens faster. */
+const WARDEN_CAGE_MS = 7000;
+const WARDEN_CAGE_R0 = 160;
+const WARDEN_FEAR_PER_S = 14;
+const WARDEN_SCARE_DMG = 17;
+/** Night Shift: a longer haunting by things that hit harder. */
+const NIGHT_HAUNT_MS = 22000;
+const NIGHT_DMG = 1.4;
+const NIGHT_PANIC_MS = 4000;
+
 const CAGE_RANGE = 420;
 const CAGE_MS = 5000;
 const CAGE_R0 = 130;
@@ -102,7 +118,7 @@ const VISION_R = 85;
 /** The jumpscare: cast at `ang` from (x, y), fires at `fireAt`, burns until `endAt`. */
 interface Scare { x: number; y: number; ang: number; start: number; fireAt: number; endAt: number; fired: boolean; seed: number }
 
-interface Cage { x: number; y: number; start: number; inside: Map<Fighter, boolean> }
+interface Cage { x: number; y: number; start: number; ms: number; r0: number; inside: Map<Fighter, boolean> }
 
 interface Grenade { fromX: number; fromY: number; x: number; y: number; thrownAt: number; landAt: number; boomAt: number; landed: boolean; spin: number }
 
@@ -231,6 +247,13 @@ export class FearKit implements KitModule {
   private alive(f: Fighter | null | undefined): boolean { return !!f && f.active && f.hp > 0; }
   private dist(ax: number, ay: number, bx: number, by: number): number { return Math.hypot(ax - bx, ay - by); }
   private mirrorX(x: number): number { return this.api.width - x; }
+
+  private focus(owner: Owner, name: 'stalker' | 'warden' | 'nightshift'): boolean {
+    return this.api.hasFocus(owner, `silence-${name}`);
+  }
+  private windMs(owner: Owner): number { return this.focus(owner, 'stalker') ? STALKER_WIND_MS : WIND_MS; }
+  private creepMs(owner: Owner): number { return this.focus(owner, 'stalker') ? STALKER_CREEP_MS : CREEP_MS; }
+  private panicMs(owner: Owner): number { return this.focus(owner, 'nightshift') ? NIGHT_PANIC_MS : PANIC_MS; }
 
   private isFear(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === FEAR_ELEMENT_ID : this.api.npcElementId === FEAR_ELEMENT_ID;
@@ -429,7 +452,7 @@ export class FearKit implements KitModule {
     s.primedUntil = 0;
     this.uncloak(owner);
     const ang = Math.atan2(ty - f.y, tx - f.x);
-    const fireAt = instant ? now : now + WIND_MS;
+    const fireAt = instant ? now : now + this.windMs(owner);
     s.scare = {
       x: f.x + Math.cos(ang) * 12, y: f.y + 6 + Math.sin(ang) * 8, ang, start: now, fireAt, endAt: fireAt + BEAM_MS,
       fired: false, seed: Math.random() * 100,
@@ -469,7 +492,7 @@ export class FearKit implements KitModule {
     const ey = c.y + Math.sin(c.ang) * BEAM_LEN;
     for (const t of this.targetsOf(owner)) {
       if (this.segDist(c.x, c.y, ex, ey, t.x, t.y) > this.bodyR(t) + BEAM_W / 2) continue;
-      this.hit(owner, t, SCARE_DMG, 'strike');
+      this.hit(owner, t, this.focus(owner, 'warden') ? WARDEN_SCARE_DMG : SCARE_DMG, 'strike');
       this.addFear(owner, t, SCARE_FEAR);
       this.fx(owner).beamHit(t.x, t.y, c.ang);
     }
@@ -482,8 +505,8 @@ export class FearKit implements KitModule {
     if (!this.alive(f)) return;
     const s = this.side(owner);
     const now = this.now;
-    s.creepUntil = now + CREEP_MS;
-    s.primedUntil = now + CREEP_MS + PRIMED_AFTER_MS;
+    s.creepUntil = now + this.creepMs(owner);
+    s.primedUntil = now + this.creepMs(owner) + PRIMED_AFTER_MS;
     this.gesture(owner, 'flex');
     this.fx(owner).uncloak(f.x, f.y, 0);
     this.sfx(owner, 'fear-breath', f.x, 1.2, 0.5);
@@ -499,10 +522,11 @@ export class FearKit implements KitModule {
     const f = this.fighter(owner);
     if (!this.alive(f)) return;
     let best = 0;
+    const fright = this.focus(owner, 'stalker') ? STALKER_FEAR : UNCLOAK_FEAR;
     for (const t of this.targetsOf(owner)) {
       const d = this.dist(f.x, f.y, t.x, t.y);
       if (d >= UNCLOAK_R) continue;
-      const gain = UNCLOAK_FEAR * Math.pow(1 - d / UNCLOAK_R, 1.3);
+      const gain = fright * Math.pow(1 - d / UNCLOAK_R, 1.3);
       best = Math.max(best, gain);
       if (!this.simulates(owner)) continue;
       this.addFear(owner, t, gain);
@@ -510,7 +534,7 @@ export class FearKit implements KitModule {
       if (t === this.api.player) this.scareShow = { start: this.now, by: owner };
       else if (this.isRemote(t)) this.relay(owner, 'fear-js');
     }
-    this.fx(owner).uncloak(f.x, f.y, best / UNCLOAK_FEAR);
+    this.fx(owner).uncloak(f.x, f.y, best / fright);
     this.sfx(owner, best >= UNCLOAK_SCARE ? 'fear-jumpscare' : 'whoosh', f.x, best >= UNCLOAK_SCARE ? 1.25 : 0.7, 0.55);
   }
 
@@ -537,32 +561,35 @@ export class FearKit implements KitModule {
     if (!this.alive(f)) return;
     this.uncloak(owner);
     const p = this.within(f, tx, ty, CAGE_RANGE);
-    this.side(owner).cage = { x: p.x, y: p.y, start: this.now, inside: new Map() };
+    const ms = this.focus(owner, 'warden') ? WARDEN_CAGE_MS : this.focus(owner, 'stalker') ? STALKER_CAGE_MS : CAGE_MS;
+    const r0 = this.focus(owner, 'warden') ? WARDEN_CAGE_R0 : CAGE_R0;
+    this.side(owner).cage = { x: p.x, y: p.y, start: this.now, ms, r0, inside: new Map() };
     this.gesture(owner, 'slam', Math.atan2(p.y - f.y, p.x - f.x));
     this.api.scene.time.delayedCall(CAGE_DROP_MS, () => {
-      this.fx(owner).cageSlam(p.x, p.y, CAGE_R0);
+      this.fx(owner).cageSlam(p.x, p.y, r0);
       this.sfx(owner, 'clang', p.x, 0.6, 0.8);
     });
   }
 
   private cageR(c: Cage): number {
-    const k = Phaser.Math.Clamp((this.now - c.start) / CAGE_MS, 0, 1);
-    return CAGE_R0 + (CAGE_R1 - CAGE_R0) * k;
+    const k = Phaser.Math.Clamp((this.now - c.start) / c.ms, 0, 1);
+    return c.r0 + (CAGE_R1 - c.r0) * k;
   }
 
   private updateCage(owner: Owner, delta: number): void {
     const s = this.side(owner);
     const c = s.cage;
     if (!c) return;
-    if (this.now - c.start >= CAGE_MS) { s.cage = null; return; }
+    if (this.now - c.start >= c.ms) { s.cage = null; return; }
     const r = this.cageR(c);
     const targets = this.targetsOf(owner);
+    const perS = this.focus(owner, 'warden') ? WARDEN_FEAR_PER_S : CAGE_FEAR_PER_S;
     for (const f of this.allFighters()) {
       if (!this.alive(f)) continue;
       let inside = c.inside.get(f);
       if (inside === undefined) { inside = Math.abs(f.x - c.x) < r && Math.abs(f.y - c.y) < r; c.inside.set(f, inside); }
       this.keepToCage(f, c, r, inside);
-      if (inside && targets.includes(f)) this.addFear(owner, f, (CAGE_FEAR_PER_S * delta) / 1000);
+      if (inside && targets.includes(f)) this.addFear(owner, f, (perS * delta) / 1000);
     }
   }
 
@@ -645,9 +672,9 @@ export class FearKit implements KitModule {
 
   private panic(owner: Owner, t: Fighter): void {
     const v = this.victim(t, owner);
-    v.panicUntil = this.now + PANIC_MS;
+    v.panicUntil = this.now + this.panicMs(owner);
     this.size(t);
-    if (this.isRemote(t)) this.relay(owner, `fear-pa:${PANIC_MS}`);
+    if (this.isRemote(t)) this.relay(owner, `fear-pa:${this.panicMs(owner)}`);
   }
 
   /** The heart swells the hitbox. Only on a body whose hits this sim decides — or that is drawn swollen here. */
@@ -708,9 +735,12 @@ export class FearKit implements KitModule {
     else if (this.isRemote(t)) mode = 'view';
     else mode = 'sim';
     const skill = t === this.api.npc ? this.api.npcLevel : -1;
-    this.side(owner).haunt = new HauntRoom(this.host, owner, t, mode, skill, mode === 'view');
+    this.side(owner).haunt = new HauntRoom(this.host, owner, t, mode, skill, mode === 'view',
+      this.focus(owner, 'nightshift') ? NIGHT_HAUNT_MS : undefined);
     this.addFear(owner, t, 10);
   }
+
+  private hauntDmg(owner: Owner, dmg: number): number { return dmg * (this.focus(owner, 'nightshift') ? NIGHT_DMG : 1); }
 
   private hauntHurt(room: HauntRoom, dmg: number, fear: number): void {
     if (room.mode === 'view') return;
@@ -719,7 +749,7 @@ export class FearKit implements KitModule {
       if (this.api.isOnline && !this.api.isInvasion) this.api.broadcast(`fear-hh:${Math.round(dmg)}:${Math.round(fear * 10) / 10}`);
       return;
     }
-    if (dmg > 0) this.hit(room.by, room.victim, dmg, 'dread');
+    if (dmg > 0) this.hit(room.by, room.victim, this.hauntDmg(room.by, dmg), 'dread');
     this.addFear(room.by, room.victim, fear);
   }
 
@@ -808,7 +838,7 @@ export class FearKit implements KitModule {
         const t = this.api.npc;
         if (!this.sides.player.haunt || !this.alive(t)) break;
         const dmg = Phaser.Math.Clamp(n(1), 0, 30);
-        if (dmg > 0) this.hit('player', t, dmg, 'dread');
+        if (dmg > 0) this.hit('player', t, this.hauntDmg('player', dmg), 'dread');
         this.addFear('player', t, Phaser.Math.Clamp(n(2), 0, 30));
         break;
       }
@@ -871,7 +901,7 @@ export class FearKit implements KitModule {
     const s = this.sides.player;
     const now = this.now;
     if (abilityId === FEAR_ID.scare && s.scare && !s.scare.fired) return Phaser.Math.Clamp((now - s.scare.start) / (s.scare.fireAt - s.scare.start || 1), 0, 1);
-    if (abilityId === FEAR_ID.creep && now < s.creepUntil) return Phaser.Math.Clamp((s.creepUntil - now) / CREEP_MS, 0, 1);
+    if (abilityId === FEAR_ID.creep && now < s.creepUntil) return Phaser.Math.Clamp((s.creepUntil - now) / this.creepMs('player'), 0, 1);
     return null;
   }
 
@@ -948,7 +978,9 @@ export class FearKit implements KitModule {
 
     if (!b.skipSpecials) {
       // Fear → Haunt: frightened, or hurt enough, to be worth a whole night shift.
-      if (this.fearOf(t) >= 40 || t.hp < t.maxHp * 0.5) { const c = cast(FEAR_ID.haunt); if (c) return c; }
+      if (this.fearOf(t) >= (this.focus('npc', 'nightshift') ? 15 : 40) || t.hp < t.maxHp * 0.5) { const c = cast(FEAR_ID.haunt); if (c) return c; }
+      // Stalker → Creep before anything that would give it away.
+      if (this.focus('npc', 'stalker') && b.dist > 120 && b.dist < 620) { const c = cast(FEAR_ID.creep); if (c) return c; }
       if (b.dist < CAGE_RANGE * 0.95) { const c = cast(FEAR_ID.cage, t.x, t.y); if (c) return c; }
       if (b.dist < PANIC_RANGE * 0.85) { const c = cast(FEAR_ID.panic, t.x, t.y); if (c) return c; }
       // Creep in from range when the beam is ready to follow it.
@@ -960,7 +992,7 @@ export class FearKit implements KitModule {
     if (b.dist < BEAM_LEN * 0.85) {
       // Lead the target: the beam goes where it was cast, a beat later.
       const v = (t.body as Body | null)?.velocity;
-      const lead = (WIND_MS / 1000) * 0.6;
+      const lead = (this.windMs('npc') / 1000) * 0.6;
       return cast(FEAR_ID.scare, b.aimX + (v?.x ?? 0) * lead, b.aimY + (v?.y ?? 0) * lead);
     }
     return null;
@@ -1129,9 +1161,9 @@ export class FearKit implements KitModule {
 
       if (s.cage) {
         const c = s.cage;
-        const k = (now - c.start) / CAGE_MS;
+        const k = (now - c.start) / c.ms;
         const drop = Phaser.Math.Clamp((now - c.start) / CAGE_DROP_MS, 0, 1);
-        const fade = Math.min(1, (CAGE_MS - (now - c.start)) / 250);
+        const fade = Math.min(1, (c.ms - (now - c.start)) / 250);
         drawCage(ground, air, tint, c.x, c.y, this.cageR(c), k, drop, fade);
       }
 

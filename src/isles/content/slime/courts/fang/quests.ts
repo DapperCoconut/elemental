@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { WEEPING_FANG } from './area';
-import { FISH_MINNOW, FOOD_FRITTERS, RECIPE_FRITTERS } from './items';
 
 /**
  * The Fang Court's five side quests.
@@ -78,7 +77,7 @@ export const FANG_QUESTS: QuestDef[] = [
     reward: { orbs: 9, coins: 60 },
   },
 
-  // ── 2. Bread for the Grey — fish + cook + deliver + duel ─────────────
+  // ── 2. Bread for the Grey — fish + deliver + talk + duel ─────────────
   {
     id: 'fang-q-bread-for-the-grey',
     area: 'fang',
@@ -87,29 +86,35 @@ export const FANG_QUESTS: QuestDef[] = [
     offer: [
       'Nell Mudlark\'s house is passed over. Three of them left. The Beadle takes their bread for "arrears".',
       'I can\'t send bread. He\'d see. But fritters? Fritters are fish. Fish isn\'t on his list. Yet.',
-      'Catch me three adder minnows off the fen and I\'ll fry them. You carry them. He won\'t stop a stranger.',
+      'Catch me three minnows off the fen and I\'ll fry them. Then you keep the Beadle\'s eyes off Nell\'s back shutter.',
     ],
     accept: [
-      'Antivenin rod, mind — Stilthaven sells them. And bring a scoop of Scaleby\'s meal for the batter.',
+      'Any rod will do for minnows. Down the west side, where the steam comes off. Mind your fingers, they nip.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_MINNOW, count: 3 },
-        hint: 'Catch 3 adder minnows in the venom fen (antivenin rod)',
-      },
-      {
-        objective: { kind: 'cook', recipe: RECIPE_FRITTERS },
-        hint: 'Have The Charmer\'s Basket fry Adder Minnow Fritters (buy snakeroot meal at Scaleby\'s)',
+        objective: { kind: 'fish', fish: 'fish-minnow', count: 3 },
+        hint: 'Catch 3 Minnows in the Venom Fen',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'fang-nell', item: FOOD_FRITTERS, count: 2,
+          kind: 'deliver', npc: 'fang-pomfret', item: 'fish-minnow', count: 3,
           lines: [
-            'Fritters? Hot ones? From Pomfret? Oh — children, CHILDREN — no, wait, wait, share them—',
+            'Three! Lovely. In the batter, in the pan — hear that? That\'s the best noise in Fang.',
+            'My sister will run them round the back in good paper. You go to the front and tell Nell. Look innocent.',
+          ],
+        },
+        hint: 'Bring 3 Minnows to Pomfret at The Charmer\'s Basket',
+      },
+      {
+        objective: {
+          kind: 'talk', npc: 'fang-nell',
+          lines: [
+            'The back shutter? Now? From Pomfret? — Oh, fritters! Hot ones! Children, CHILDREN — no, wait, share them—',
             'Oh no. That\'s the Beadle on the walk. He\'s seen the paper. He always sees the paper.',
           ],
         },
-        hint: 'Carry 2 fritters to Nell Mudlark by the causeway',
+        hint: 'Tell Nell Mudlark, by the causeway, to open her back shutter',
       },
       {
         objective: {
@@ -127,7 +132,7 @@ export const FANG_QUESTS: QuestDef[] = [
             look: { body: 0xd0a888, accent: 0x5a3a24, hat: 'helmet', traits: ['apron', 'book'], size: 1.35, eye: 0xd8b45a },
             challenge: [
               'A passed-over house is in arrears to the Hall. Arrears are paid in bread. Fritters are bread, fried.',
-              'I eat what I collect. It saves on carts. Hand over the paper.',
+              'I eat what I collect. It saves on carts. Stand away from that shutter.',
             ],
             beaten: ['…Let them have it. I\'m full anyway. I\'m always full. It never helps.'],
             coins: 90,
@@ -197,9 +202,9 @@ export const FANG_QUESTS: QuestDef[] = [
     ],
     complete: [
       'She went into the fen without looking back. Forty years and not a look. I\'d have looked back.',
-      'Hask has written her down as dead in the yoke. Here — my jar-money. I shan\'t need it. I\'m going slower now.',
+      'Hask has written her down as dead in the yoke. Here — my jar-money, and a Vile Potion off my own shelf. I\'m going slower now.',
     ],
-    reward: { orbs: 11, coins: 40 },
+    reward: { orbs: 11, coins: 40, potions: ['vile:b'] },
   },
 
   // ── 4. The Ear at the Window — collect + duel ────────────────────────

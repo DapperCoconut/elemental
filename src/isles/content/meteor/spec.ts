@@ -19,8 +19,6 @@ export const METEOR_KEYS = 60;
 export const CINE_METEOR = 'cine-meteor';
 export const CINE_FALL = 'cine-fall';
 export const CINE_FALL_END = 'cine-fall-end';
-/** The artifact the Fallen King drops inside the Fall. */
-export const FALLEN_ARTIFACT = 'art-fallen-star';
 
 /** A Fallen champion's encounter id and its gimmick's id (they are the same string). */
 export const fallenId = (court: string, slug: string): string => `fallen-${court}-${slug}`;

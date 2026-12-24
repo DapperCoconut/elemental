@@ -130,6 +130,25 @@ const COUNTER_GAP_MS = 170;
 // F.
 const KNEEL_CD_MS = 7000;
 const KNEEL_MS = 2000;
+// Focuses
+/** Annihilation: the comet is antimatter's own trigger, and every blast throws a bigger flock. */
+const ANNIHILATION_PHOTONS = 5;
+const ANNIHILATION_PHOTON_MAX = 25;
+const ANNIHILATION_NOVA_PER_MASS = 0.3;
+/** How near the target the bot's own comet must lie to be worth setting off. */
+const ANNIHILATION_BOT_R = 90;
+/** Red Giant: mass is only ever fuel for Supernova. It never collapses. */
+const GIANT_SPEND = 80;
+const GIANT_DUST_MASS = 15;
+const GIANT_DUST_GAP_MS = 1500;
+const GIANT_BOOM_DMG = 12;
+/** Satellite: the comet on its orbit is a weapon. */
+const SATELLITE_DMG = 10;
+const SATELLITE_GAP_MS = 500;
+const SATELLITE_ACC = 8.7;
+const SATELLITE_PHOTONS = 1;
+const SATELLITE_FUSION_MS = 2000;
+
 // Bot.
 const BOT_DOOM_AFTER_MS = 10000;
 const BOT_SEEK_R = 320;
@@ -184,6 +203,8 @@ interface Comet {
   vx: number;
   vy: number;
   heat: number;
+  /** Satellite: when each body may be struck by the orbit again. */
+  orbitHit?: Map<Fighter, number>;
 }
 
 interface Crack { x: number; y: number; born: number; seed: number; r?: number }
@@ -287,6 +308,8 @@ function makeSide(): Side {
 // ── Arena API ────────────────────────────────────────────────────────────────
 
 export interface AstraArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -443,6 +466,18 @@ export class AstraKit {
   private singular(owner: Owner): boolean { return this.side(owner).singSince > 0; }
   private anySingular(): boolean { return this.sides.player.singSince > 0 || this.sides.npc.singSince > 0; }
   private fusing(owner: Owner): boolean { return this.now < this.side(owner).fusionUntil; }
+
+  private focus(owner: Owner, name: 'annihilation' | 'red-giant' | 'satellite'): boolean {
+    return this.api.hasFocus(owner, `astra-${name}`);
+  }
+  private photonCount(owner: Owner): number {
+    return this.focus(owner, 'annihilation') ? ANNIHILATION_PHOTONS : this.focus(owner, 'satellite') ? SATELLITE_PHOTONS : PHOTONS;
+  }
+  private photonMax(owner: Owner): number { return this.focus(owner, 'annihilation') ? ANNIHILATION_PHOTON_MAX : PHOTON_MAX; }
+  private novaSpend(owner: Owner): number { return this.focus(owner, 'red-giant') ? GIANT_SPEND : NOVA_SPEND; }
+  private dustMass(owner: Owner): number { return this.focus(owner, 'red-giant') ? GIANT_DUST_MASS : DUST_MASS; }
+  /** The mass bar is full, and this Astra is one that collapses. */
+  private canCollapse(owner: Owner): boolean { return this.side(owner).mass >= MASS_MAX && !this.focus(owner, 'red-giant'); }
 
   /** The radius the mass gives the body — the real hitbox, and the halo drawn round it. */
   private massMult(mass: number): number { return 1 + MASS_SIZE * Phaser.Math.Clamp(mass / MASS_MAX, 0, 1); }
@@ -616,7 +651,7 @@ export class AstraKit {
       else this.throwComet('player');
     }
 
-    if (Phaser.Input.Keyboard.JustDown(this.api.qKey) && s.mass >= MASS_MAX && this.canAct(p, 'other')) {
+    if (Phaser.Input.Keyboard.JustDown(this.api.qKey) && this.canCollapse('player') && this.canAct(p, 'other')) {
       p.castAbility(ID.q, this.api.buildPlayerContext(mouseX, mouseY));
     }
   }
@@ -712,6 +747,7 @@ export class AstraKit {
         if (d < bestD) { bestD = d; best = i; }
       });
       if (best >= 0) this.blobs.splice(best, 1);
+      this.useOwnComet('npc', x, y, 30);
       this.nfx.annihilate(x, y, splashOf(this.api.npc, BOOM_R));
       this.spawnPhotons('npc', x, y);
     } else if (head === 'astra-cg') {
@@ -771,6 +807,7 @@ export class AstraKit {
     if (!this.alive(f) || this.singular(owner) || this.doom) return;
     this.ensureLayers();
     const s = this.side(owner);
+    if (owner === 'npc' && this.cometByTarget()) { tx = s.comet!.x; ty = s.comet!.y; }
     const ang = Math.atan2(ty - f.y, tx - f.x);
     const x = f.x + Math.cos(ang) * 22;
     const y = f.y + Math.sin(ang) * 22;
@@ -788,14 +825,14 @@ export class AstraKit {
     if (!this.alive(f) || this.singular(owner) || this.doom) return;
     this.ensureLayers();
     const s = this.side(owner);
-    const spent = Math.min(s.mass, NOVA_SPEND);
+    const spent = Math.min(s.mass, this.novaSpend(owner));
     const r = splashOf(f, this.bodyR(f) + NOVA_R + spent * NOVA_R_PER_MASS);
     s.mass = Math.max(0, s.mass - spent);
     this.fx(owner).supernova(f.x, f.y, r);
     this.avatar(owner)?.play('flex');
     this.npcSound(owner, 'flame-burst', f.x, 0.8, 0.9);
     if (!this.simulates(owner)) return;
-    const dmg = NOVA_DMG + spent * NOVA_DMG_PER_MASS;
+    const dmg = NOVA_DMG + spent * (this.focus(owner, 'annihilation') ? ANNIHILATION_NOVA_PER_MASS : NOVA_DMG_PER_MASS);
     for (const t of this.targetsOf(owner)) {
       if (this.dist(f.x, f.y, t.x, t.y) > r + this.bodyR(t)) continue;
       this.hit(owner, t, dmg, { aoe: true });
@@ -808,7 +845,7 @@ export class AstraKit {
     if (!this.alive(f) || this.singular(owner) || this.doom) return;
     this.ensureLayers();
     const s = this.side(owner);
-    s.fusionUntil = this.now + FUSION_MS;
+    s.fusionUntil = this.now + (this.focus(owner, 'satellite') ? SATELLITE_FUSION_MS : FUSION_MS);
     s.nextBurn = this.now + 200;
     this.fx(owner).ignite(f.x, f.y, this.bodyR(f));
     this.avatar(owner)?.play('flex');
@@ -836,9 +873,17 @@ export class AstraKit {
   doSingularity(owner: Owner): void {
     const f = this.fighter(owner);
     if (!this.alive(f) || this.singular(owner) || this.doom) return;
-    if (this.simulates(owner) && this.side(owner).mass < MASS_MAX) return;
+    if (this.simulates(owner) && !this.canCollapse(owner)) return;
     this.ensureLayers();
     this.enterSingularity(owner);
+  }
+
+  /** Annihilation, the bot: its comet lies close enough to the target for the blast to reach them. */
+  private cometByTarget(): boolean {
+    const c = this.sides.npc.comet;
+    if (!this.focus('npc', 'annihilation') || !this.simulates('npc') || c?.state !== 'ground') return false;
+    const t = this.nearestTarget('npc');
+    return !!t && this.dist(c.x, c.y, t.x, t.y) < ANNIHILATION_BOT_R;
   }
 
   // ── Mass and pickups ───────────────────────────────────────────────────────
@@ -864,7 +909,7 @@ export class AstraKit {
     const mine = this.pickups.filter((p) => p.owner === owner && p.kind === 'dust').length;
     if (s.nextDustAt === 0) s.nextDustAt = this.now + 900;
     if (this.now >= s.nextDustAt) {
-      s.nextDustAt = this.now + DUST_GAP_MS;
+      s.nextDustAt = this.now + (this.focus(owner, 'red-giant') ? GIANT_DUST_GAP_MS : DUST_GAP_MS);
       if (mine < DUST_MAX) {
         const b = this.api.bounds;
         for (let tries = 0; tries < 6; tries++) {
@@ -882,7 +927,7 @@ export class AstraKit {
       if (p.owner !== owner) continue;
       if (this.dist(p.x, p.y, f.x, f.y) > reach + (p.kind === 'dust' ? DUST_R : SHARD_R)) continue;
       this.pickups.splice(i, 1);
-      s.mass = Math.min(MASS_MAX, s.mass + (p.kind === 'dust' ? DUST_MASS : SHARD_MASS));
+      s.mass = Math.min(MASS_MAX, s.mass + (p.kind === 'dust' ? this.dustMass(owner) : SHARD_MASS));
       this.fx(owner).eat(p.x, p.y, () => ({ x: f.x, y: f.y }), p.kind === 'shard');
       this.relay(owner, `astra-eat:${p.id}`);
     }
@@ -955,7 +1000,18 @@ export class AstraKit {
     if (oi >= 0) { this.blobs.splice(oi, 1); return true; }
     const oc = this.sides[theirs].comet;
     if (oc && oc.state !== 'falling' && this.dist(oc.x, oc.y, blob.x, blob.y) <= BLOB_R + COMET_R) return true;
+    if (this.useOwnComet(owner, blob.x, blob.y)) return true;
     return this.api.purgeSummons(blob.x, blob.y, reach, owner) > 0;
+  }
+
+  /** Annihilation: antimatter goes off on its owner's own comet, wherever it lies, and the comet goes with it. */
+  private useOwnComet(owner: Owner, x: number, y: number, slack = 0): boolean {
+    const s = this.side(owner);
+    const c = s.comet;
+    if (!this.focus(owner, 'annihilation') || c?.state !== 'ground') return false;
+    if (this.dist(c.x, c.y, x, y) > BLOB_R + COMET_R + slack) return false;
+    s.comet = null;
+    return true;
   }
 
   private detonate(owner: Owner, x: number, y: number, early: boolean): void {
@@ -966,21 +1022,22 @@ export class AstraKit {
     if (!this.simulates(owner)) return;
     for (const t of this.targetsOf(owner)) {
       if (this.dist(x, y, t.x, t.y) > splashOf(this.fighter(owner), BOOM_R) + this.bodyR(t)) continue;
-      this.hit(owner, t, BOOM_DMG, { aoe: true });
+      this.hit(owner, t, this.focus(owner, 'red-giant') ? GIANT_BOOM_DMG : BOOM_DMG, { aoe: true });
     }
   }
 
-  /** Three photons out of an annihilation, flung apart before the cursor starts to draw them in. */
+  /** The photons out of an annihilation, flung apart before the cursor starts to draw them in. */
   private spawnPhotons(owner: Owner, x: number, y: number): void {
-    for (let i = 0; i < PHOTONS; i++) {
-      const a = (i / PHOTONS) * Math.PI * 2 + this.vizT * 3;
+    const n = this.photonCount(owner);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + this.vizT * 3;
       this.photons.push({
         owner, x, y, vx: Math.cos(a) * 260, vy: Math.sin(a) * 260, phase: a + this.photons.length,
         born: this.now, until: this.now + PHOTON_MS,
       });
     }
     // They stack, to a point: past it the oldest wink out.
-    let over = this.photons.filter((p) => p.owner === owner).length - PHOTON_MAX;
+    let over = this.photons.filter((p) => p.owner === owner).length - this.photonMax(owner);
     if (over > 0) this.photons = this.photons.filter((p) => p.owner !== owner || over-- <= 0);
   }
 
@@ -1017,6 +1074,24 @@ export class AstraKit {
       keep.push(p);
     }
     this.photons = keep;
+  }
+
+  /** Satellite: everyone the swung comet passes is struck, each at most twice a second. */
+  private orbitStrike(owner: Owner, c: Comet): void {
+    c.orbitHit ??= new Map();
+    for (const t of this.targetsOf(owner)) {
+      if (this.now < (c.orbitHit.get(t) ?? 0)) continue;
+      if (this.dist(c.x, c.y, t.x, t.y) > COMET_R + this.bodyR(t)) continue;
+      c.orbitHit.set(t, this.now + SATELLITE_GAP_MS);
+      this.fx(owner).photonHit(c.x, c.y);
+      this.hit(owner, t, SATELLITE_DMG);
+    }
+  }
+
+  /** Satellite, the bot: the target is on the orbit, so keep swinging instead of throwing. */
+  private onOrbit(c: Comet, t: Fighter): boolean {
+    const f = this.api.npc;
+    return this.focus('npc', 'satellite') && Math.abs(this.dist(f.x, f.y, t.x, t.y) - c.offD) < COMET_R + this.bodyR(t);
   }
 
   // ── Fusion ─────────────────────────────────────────────────────────────────
@@ -1160,7 +1235,7 @@ export class AstraKit {
     }
     if (c.state === 'held') {
       if (s.spinning) {
-        c.omega = Math.min(SPIN_MAX, c.omega + SPIN_ACC * dt);
+        c.omega = Math.min(SPIN_MAX, c.omega + (this.focus(owner, 'satellite') ? SATELLITE_ACC : SPIN_ACC) * dt);
         c.offA += c.omega * dt;
         // Swung out to the rim of the body, so the orbit is as wide as Astra is heavy.
         const rim = Math.max(38, this.bodyR(f) + 8);
@@ -1171,6 +1246,7 @@ export class AstraKit {
       c.x = f.x + Math.cos(c.offA) * c.offD;
       c.y = f.y + Math.sin(c.offA) * c.offD;
       c.heat = Phaser.Math.Clamp((c.omega - SPIN_START) / (SPIN_MAX - SPIN_START), 0, 1);
+      if (s.spinning && decide && this.focus(owner, 'satellite')) this.orbitStrike(owner, c);
       return;
     }
     // Flying.
@@ -1742,7 +1818,7 @@ export class AstraKit {
       const tangent = c.offA + Math.PI / 2;
       const bearing = Math.atan2(t.y - c.y, t.x - c.x);
       const off = Math.abs(Phaser.Math.Angle.Wrap(bearing - tangent));
-      if ((c.heat >= 0.7 && off < 0.2) || this.now - c.spinSince > 4500) this.throwComet(owner);
+      if ((c.heat >= 0.7 && off < 0.2 && !this.onOrbit(c, t)) || this.now - c.spinSince > 4500) this.throwComet(owner);
       return;
     }
 
@@ -1936,7 +2012,7 @@ export class AstraKit {
       if (abilityId === ID.f) return clock(s.kneelAt, KNEEL_CD_MS);
       if (abilityId === ID.q) return clock(s.singSince + SING_LEAVE_MIN_MS, SING_LEAVE_MIN_MS);
     }
-    if (abilityId === ID.q) return Phaser.Math.Clamp(s.mass / MASS_MAX, 0, 1);
+    if (abilityId === ID.q) return this.focus('player', 'red-giant') ? 0 : Phaser.Math.Clamp(s.mass / MASS_MAX, 0, 1);
     if (abilityId === ID.f && s.comet?.state === 'held') return s.spinning ? Math.max(0.15, s.comet.heat) : 1;
     if (abilityId === ID.e && s.mass < NOVA_MIN) return Math.min(p.getCooldownRatio(abilityId), s.mass / NOVA_MIN * 0.5);
     return p.getCooldownRatio(abilityId);
@@ -1960,7 +2036,7 @@ export class AstraKit {
     const s = this.sides.npc;
     if (!this.isAstra('npc') || !this.alive(f) || !this.simulates('npc') || s.singSince > 0 || this.doom) return null;
     const c = s.comet;
-    if (c?.state === 'ground' && this.dist(c.x, c.y, f.x, f.y) < BOT_SEEK_R * 1.4) return { x: c.x, y: c.y };
+    if (c?.state === 'ground' && !this.cometByTarget() && this.dist(c.x, c.y, f.x, f.y) < BOT_SEEK_R * 1.4) return { x: c.x, y: c.y };
     if (s.mass >= MASS_MAX || s.spinning) return null;
     let best: Pickup | null = null;
     let bestD = BOT_SEEK_R;
@@ -1977,8 +2053,8 @@ export class AstraKit {
     const f = this.api.npc;
     const s = this.sides.npc;
     const t = this.nearestTarget('npc');
-    if (!t || !this.alive(f) || s.singSince > 0 || s.mass < 25 || s.mass >= MASS_MAX) return false;
-    const r = this.bodyR(f) + NOVA_R + Math.min(s.mass, NOVA_SPEND) * NOVA_R_PER_MASS;
+    if (!t || !this.alive(f) || s.singSince > 0 || s.mass < 25 || this.canCollapse('npc')) return false;
+    const r = this.bodyR(f) + NOVA_R + Math.min(s.mass, this.novaSpend('npc')) * NOVA_R_PER_MASS;
     return this.dist(f.x, f.y, t.x, t.y) < r + this.bodyR(t) - 12;
   }
 
@@ -2010,6 +2086,6 @@ export class AstraKit {
   /** The mass bar is full: collapse. */
   npcAstraSingReady(): boolean {
     const s = this.sides.npc;
-    return this.alive(this.api.npc) && s.singSince <= 0 && s.mass >= MASS_MAX && !!this.nearestTarget('npc');
+    return this.alive(this.api.npc) && s.singSince <= 0 && this.canCollapse('npc') && !!this.nearestTarget('npc');
   }
 }

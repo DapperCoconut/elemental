@@ -1,5 +1,4 @@
 import type { QuestDef } from '../../../../IslesTypes';
-import { FISH_ROACH } from './items';
 import { BRIDGES, DEAD_SPOT, ECHO_WALL, GALLERY, GALLERY_RX, GALLERY_RY } from './spots';
 
 /**
@@ -143,24 +142,24 @@ export const CAVERN_QUESTS: QuestDef[] = [
     offer: [
       '(very low) The children sing a harmony under their Parts in the evenings. Softly. Just a second note.',
       'Chirrup\'s bats hear it. They hunt for voices in the dark for the Prince, and they are getting close.',
-      'Ringing roach. A bucket of them flips and peals like a chandelier. Under that, nobody hears a choir.',
+      'Chimefish. A bucket of them flips and peals like a chandelier. Under that, nobody hears a choir.',
       'Three would do. Agnes at the pool will show you how. Will you? Quietly?',
     ],
-    accept: ['You\'ll want a tuning rod — the pool rings, and an ordinary line shakes loose. Agnes will explain.'],
+    accept: ['The ringing pool, just down the way. Keep your line taut — the water hums, and it shakes the hook loose.'],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_ROACH, count: 3 },
-        hint: 'Catch 3 ringing roach in the ringing pool (tuning rod)',
+        objective: { kind: 'fish', fish: 'fish-chimefish', count: 3 },
+        hint: 'Catch 3 Chimefish in the Ringing Pool',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'cavern-cantle', item: FISH_ROACH, count: 3,
+          kind: 'deliver', npc: 'cavern-cantle', item: 'fish-chimefish', count: 3,
           lines: [
             'Into the bucket — listen to them! Like a chandelier in a cellar. Perfect. Perfect.',
             '(lower) Oh. There\'s a bat on the stalls. Watching. That means Chirrup heard the bucket. And us.',
           ],
         },
-        hint: 'Bring the 3 roach to Brother Cantle at the choir stalls',
+        hint: 'Bring the 3 Chimefish to Brother Cantle at the choir stalls',
       },
       {
         objective: { kind: 'defeat', encounter: 'cavern-sonar' },
@@ -273,8 +272,8 @@ export const CAVERN_QUESTS: QuestDef[] = [
     ],
     complete: [
       'He has said something new. To me. Six words. I will not tell you what they were. They were only said once.',
-      'The steward\'s purse. He says the Shell is to be a room again. Just a room, with an echo, like anywhere.',
+      'The steward\'s purse, and a crate from behind the Shell. He says the Shell is to be a room again. Just a room, with an echo, like anywhere.',
     ],
-    reward: { orbs: 14, coins: 150 },
+    reward: { orbs: 14, coins: 150, crate: 'treasure-rare' },
   },
 ];

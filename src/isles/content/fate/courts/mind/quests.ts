@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { BOARD_KING_SQUARE, SPIRIT_BOARD } from './area';
-import { FISH_BASS, FISH_TROUT } from './items';
 import { Q_MARKET, Q_MATE, Q_NAME, Q_READER, Q_WELL } from './npcs';
 
 /**
@@ -140,9 +139,9 @@ export const MIND_QUESTS: QuestDef[] = [
     ],
     complete: [
       'WITHDRAWN. I chalked it myself. The Marrows went down to Tosswater an hour ago with one bag each.',
-      'Take my week\'s chalk money. And a trout — Hesper sent it. She says you\'ll want to meet her.',
+      'Take my week\'s chalk money. And a Speed Potion — Hesper sent it. She says you\'ll want to meet her.',
     ],
-    reward: { orbs: 12, coins: 90, item: FISH_TROUT, itemCount: 1 },
+    reward: { orbs: 12, coins: 90, potions: ['speed:b'] },
   },
 
   // ── 3. What the Well Heard — fish + deliver + duel ───────────────────
@@ -153,27 +152,27 @@ export const MIND_QUESTS: QuestDef[] = [
     giver: 'mind-hesper',
     offer: [
       'Pell drowned three years ago, swimming the breakwater at night. Something made him swim.',
-      'His last thought is in the well. The trout eat them. Eat a trout, and for a moment you hear it.',
-      'I can\'t cast any more — my hands. Two trout. Will you? The well wants the insulated kind of rod.',
+      'His last thought is in the well. The pike eat them. Eat a pike, and for a moment you hear it.',
+      'I can\'t cast any more — my hands. Two pike. Will you? They bite back. They always did.',
     ],
     accept: [
-      'Strike before you mean to. Thought trout rise to the cast you were about to make.',
+      'Strike before you mean to. A pike in this well rises to the cast you were about to make.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_TROUT, count: 2 },
-        hint: 'Catch 2 thought trout in the séance well',
+        objective: { kind: 'fish', fish: 'fish-pike', count: 2 },
+        hint: 'Catch 2 Pike in the Séance Well',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'mind-hesper', item: FISH_TROUT, count: 2,
+          kind: 'deliver', npc: 'mind-hesper', item: 'fish-pike', count: 2,
           lines: [
             '(she eats, eyes shut) …The Draw Hall. Night. Pell, cleaning. The great drum, open on its side.',
             'A false bottom. Lots in it. Never in the drum — under it. The King\'s favourites. He saw it.',
             'He swam to tell Tosswater. Oh, Pell. And here comes the hush. They always know when the well speaks.',
           ],
         },
-        hint: 'Bring the 2 trout to Hesper Marrow at the well',
+        hint: 'Bring the 2 Pike to Hesper Marrow at the well',
       },
       {
         objective: {
@@ -203,9 +202,9 @@ export const MIND_QUESTS: QuestDef[] = [
     ],
     complete: [
       'The drum has a false bottom. I said it in the Row, and in the Exchange, and to Quist at his booth.',
-      'Nobody can prove it yet. But everybody knows it now. Here — Pell\'s savings. He\'d want you fed.',
+      'Nobody can prove it yet. But everybody knows it now. Here — Pell\'s savings, and the Heal Potion he left on the shelf.',
     ],
-    reward: { orbs: 10, coins: 120, item: FISH_BASS, itemCount: 1 },
+    reward: { orbs: 10, coins: 120, potions: ['heal:b'] },
   },
 
   // ── 4. A Reader Who Won't — visit + talk + defeat ────────────────────

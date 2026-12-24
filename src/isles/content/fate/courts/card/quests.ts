@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { HALL, MILL, STONE_AT, TABLES } from './area';
-import { FISH_ANGLER, FISH_SOLE } from './items';
 import { Q_LAST, Q_MARKED, Q_NAME, Q_READING, Q_REDRAW } from './npcs';
 
 /**
@@ -154,27 +153,27 @@ export const CARD_QUESTS: QuestDef[] = [
     offer: [
       'The Seer took my Major Arcana. Twenty-two cards, my grandmother\'s. She reads for the House with them.',
       'She tells the drawn they were always going to be drawn. It goes down easier, coming from a Tower.',
-      'I can\'t read without something to read. The spade soles in the baize pond — their backs are lattice.',
-      'Catch me two. I\'ll read in their scales, and I\'ll tell you how to get my cards back.',
+      'I can\'t read without something to read. The Lotfish in the baize pond — four dark marks on every flank.',
+      'Catch me two. I\'ll read the marks, and I\'ll tell you how to get my cards back.',
     ],
     accept: [
-      'Cast from the stone kerb. Soles lie flat on the bottom. Be patient with them — they are patient with you.',
+      'Cast from the stone kerb. Lotfish come up for anything red. Be patient with them — they are patient with you.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_SOLE, count: 2 },
-        hint: 'Catch 2 spade soles in the baize pond',
+        objective: { kind: 'fish', fish: 'fish-lotfish', count: 2 },
+        hint: 'Catch 2 Lotfish in the Baize Pond',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'card-querida', item: FISH_SOLE, count: 2,
+          kind: 'deliver', npc: 'card-querida', item: 'fish-lotfish', count: 2,
           lines: [
-            'Two soles. Lay them there, on the cloth. Let me look. …The lattice runs crooked. Here, and here.',
+            'Two Lotfish. Lay them there, on the cloth. Let me look. …The third mark runs crooked. Here, and here.',
             'The Seer never shows the Star twice in the same place. She shuffles three times, and she watches your eyes.',
             'Watch the card, not her hands, and you\'ll beat her. She keeps my deck in her sleeve. Win it back.',
           ],
         },
-        hint: 'Bring the 2 spade soles to Madame Querida at the tents',
+        hint: 'Bring the 2 Lotfish to Madame Querida at the tents',
       },
       {
         objective: { kind: 'defeat', encounter: 'card-tarot' },
@@ -183,9 +182,9 @@ export const CARD_QUESTS: QuestDef[] = [
     ],
     complete: [
       'My Arcana! Every card, even the Fool. The Tower is creased. I shall keep the crease. It\'s honest.',
-      'Here — an angler I caught the honest way, and a little coin. I read that you\'d need both.',
+      'Here — a Gamble Potion, and a little coin. Even I can\'t read what\'s in the bottle. You\'ll have to drink it.',
     ],
-    reward: { orbs: 9, coins: 60, item: FISH_ANGLER, itemCount: 1 },
+    reward: { orbs: 9, coins: 60, potions: ['gamble:b'] },
   },
 
   // ── 4. A Re-Draw — talk + collect + duel ─────────────────────────────

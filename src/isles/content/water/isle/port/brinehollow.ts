@@ -281,7 +281,7 @@ building(380, 640, 160, 100, (g, rng) => {
   }
 });
 
-// Barnacle & Daughters — a narrow tall shop, bay window of charms, a barnacled anchor for a sign.
+// Barnacle & Daughters — a narrow tall shop, bay window of bottles, a barnacled anchor for a sign.
 building(860, 640, 220, 130, (g, rng) => {
   house(g, 860, 640, 220, 130, { wall: 0x6e6a5a, roof: 0x3a2e3a, roofStyle: 'gable', glow: 0xffe0a0, trim: 0x2a2420, door: 0x5a3a5a }, rng);
   tideMarks(g, 750, 970, 640, [22], rng);
@@ -965,7 +965,7 @@ const POIS: Poi[] = [
   { kind: 'sign', at: { x: 1400, y: 140 }, text: 'NORTH — The Tidewater Court. Prince Ebb keeps the tide clock. Mind the noon flood.' },
   { kind: 'sign', at: { x: 150, y: 700 }, text: 'WEST — The Sailmaker\'s Court. Prince Hem\'s lofts. Every bolt of canvas is the Queen\'s.' },
   { kind: 'sign', at: { x: 2450, y: 700 }, text: 'EAST — The Slickharbor Court. Prince Crude\'s refinery. No open flame on the quays.' },
-  { kind: 'sign', at: { x: 1380, y: 1176 }, text: 'MAIN PIER — Mooring at the end. Hulls: Hesper Gullwing. Tackle: Jory Gullet, fishing pier.' },
+  { kind: 'sign', at: { x: 1380, y: 1176 }, text: 'MAIN PIER — Mooring at the end. Hulls: Hesper Gullwing. Rods and brewing: Jory Gullet, fishing pier.' },
   {
     kind: 'sign', at: { x: 1470, y: 650 },
     text: 'THE DRY TITHE. One coin a head, each tide. Paid floors are given back at low water. By order of the Crown.',
@@ -975,9 +975,9 @@ const POIS: Poi[] = [
     text: 'GANNET STREET. Eleven doors, left under in the year of the rise. They are not dead. They are sleeping.',
   },
   { kind: 'sign', at: { x: 2250, y: 1270 }, text: 'THE BROKEN LIGHT. Keeper: A. Tallis. Lantern kept lit whether or not anybody is looking.' },
-  { kind: 'chest', id: 'brinehollow-chest-drowned', at: { x: 52, y: 1050 }, coins: 90, orbs: 1 },
-  { kind: 'chest', id: 'brinehollow-chest-lighthouse', at: { x: 2560, y: 1250 }, orbs: 2, coins: 40 },
-  { kind: 'chest', id: 'brinehollow-chest-tithe', at: { x: 1780, y: 690 }, coins: 300, open: { monarch: 'maresa' } },
+  { kind: 'chest', id: 'brinehollow-chest-drowned', at: { x: 52, y: 1050 }, crate: 'treasure-common', orbs: 1 },
+  { kind: 'chest', id: 'brinehollow-chest-lighthouse', at: { x: 2560, y: 1250 }, crate: 'treasure-common', orbs: 2 },
+  { kind: 'chest', id: 'brinehollow-chest-tithe', at: { x: 1780, y: 690 }, crate: 'treasure-rare', open: { monarch: 'maresa' } },
 ];
 
 export const BRINEHOLLOW_AREA: AreaDef = {

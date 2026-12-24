@@ -39,7 +39,9 @@ export { BossToolkit } from ${JSON.stringify(join(process.cwd(), 'src/boss/frame
 export * as U from ${JSON.stringify(join(process.cwd(), 'src/isles/systems/Unrest.ts'))};
 export * as SV from ${JSON.stringify(join(process.cwd(), 'src/isles/IslesSave.ts'))};
 export * as UL from ${JSON.stringify(join(process.cwd(), 'src/isles/content/unrest/lines.ts'))};
-export * as DM from ${JSON.stringify(join(process.cwd(), 'src/isles/content/unrest/darkMarket.ts'))};
+export * as ST from ${JSON.stringify(join(process.cwd(), 'src/isles/content/stores.ts'))};
+export * as PD from ${JSON.stringify(join(process.cwd(), 'src/potions/PotionDefs.ts'))};
+export { CRATES } from ${JSON.stringify(join(process.cwd(), 'src/potions/Crates.ts'))};
 `);
 globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 globalThis.window = globalThis; globalThis.navigator = { userAgent: 'node' }; globalThis.document = { createElement: () => ({ getContext: () => null, style: {} }), addEventListener() {} };
@@ -48,7 +50,7 @@ await build({
   entryPoints: [entry], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error',
   plugins: [{ name: 'stub-phaser', setup(b) { b.onResolve({ filter: /^phaser$/ }, () => ({ path: stub })); } }],
 });
-const { R, ELEMENT_DATA_MAP, BossToolkit, ALL_PERKS, U, SV, UL, DM } = await import(pathToFileURL(out).href);
+const { R, ELEMENT_DATA_MAP, BossToolkit, ALL_PERKS, U, SV, UL, ST, PD, CRATES } = await import(pathToFileURL(out).href);
 const PERK_IDS = new Set(ALL_PERKS.flatMap((e) => (e.perks ?? []).map((p) => p.id)));
 rmSync(dir, { recursive: true, force: true });
 
@@ -63,14 +65,14 @@ if (ONLY) {
   if (court) ONLY_IDS.push(`isle:${court.prince.id}`, `art-${court.prince.id}`, `fallen-${court.id}-`);
   for (const isle of R.ISLES) {
     const dungeonArea = R.allAreas().find((a) => a.id === ONLY && a.isle === isle.id && !a.court && a.id !== isle.port);
-    if (dungeonArea) ONLY_IDS.push(`isle:${isle.monarch.id}`, isle.monarch.artifact);
+    if (dungeonArea) ONLY_IDS.push(`isle:${isle.monarch.id}`);
   }
 }
 // The Pinnacle: `--only bench-fire` also shows its six seats, its relic and its intro; `--only pin-summit` and
 // `--only king` the Obsidian King; `--only cine` every cinematic.
 if (ONLY) {
   const seats = R.benchSeats(ONLY);
-  if (ONLY.startsWith('bench-')) ONLY_IDS.push(...seats, `relic-${ONLY}`, `cine-${ONLY}`);
+  if (ONLY.startsWith('bench-')) ONLY_IDS.push(...seats, `cine-${ONLY}`);
   if (ONLY === 'pin-summit' || ONLY === 'king') ONLY_IDS.push('isle:obsidian-king', 'art-obsidian-king', 'cine-throne');
   if (ONLY === 'pin-landing') ONLY_IDS.push('cine-landfall');
   if (ONLY === 'cine') ONLY_IDS.push('cine-');
@@ -95,9 +97,11 @@ const areas = R.allAreas().filter((a) => !a.placeholder);
 const npcIds = new Map();
 for (const a of areas) for (const n of a.npcs) { if (npcIds.has(n.id)) err(`duplicate npc id ${n.id}`); npcIds.set(n.id, a.id); }
 for (const isle of R.ISLES) { const w = R.getWanderer(isle.id); if (w) npcIds.set(w.id, '*'); }
-const item = (id) => R.getIsleItem(id);
+// What an errand can ask for: any size of a potion (`potion-heal`), or a fish.
+const item = (id) => (id.startsWith('potion-') ? PD.getPotion(id.slice(7)) : R.getFish(id));
+const reward = (at, r) => { for (const k of r.potions ?? []) if (!PD.parseBottle(k)) err(`${at}: no potion ${k}`); if (r.crate && !CRATES[r.crate]) err(`${at}: no crate ${r.crate}`); };
 
-console.log(`Areas ${areas.length}, courts ${R.allCourts().length}, quests ${R.allQuests().length}, items ${R.allItems().length}, fish ${R.allFish().length}`);
+console.log(`Areas ${areas.length}, courts ${R.allCourts().length}, quests ${R.allQuests().length}, fish ${R.allFish().length}`);
 
 // Areas & exits
 for (const a of areas) {
@@ -114,15 +118,14 @@ for (const a of areas) {
     if ((p.kind === 'prince' || p.kind === 'monarch') && !R.getIslesBoss(`isle:${p.id}`)) err(`${a.id}: ${p.kind} ${p.id} has no boss def`);
     if (p.kind === 'door' && !R.getArea(p.to)) err(`${a.id}: door to unknown area ${p.to}`);
     if (p.kind === 'water' && !R.getFishery(p.fishery)) err(`${a.id}: water uses unknown fishery ${p.fishery}`);
-    if (p.kind === 'chest' && p.item && !item(p.item)) err(`${a.id}: chest ${p.id} gives unknown item ${p.item}`);
+    if (p.kind === 'chest' && !CRATES[p.crate]) err(`${a.id}: chest ${p.id} holds unknown crate ${p.crate}`);
     const at = p.at ?? (p.shape ? { x: p.shape.x, y: p.shape.y } : null);
     if (at && (at.x < 0 || at.y < 0 || at.x > a.w || at.y > a.h)) err(`${a.id}: poi ${p.kind} out of bounds`);
   }
   if (!a.pois.some((p) => p.kind === 'waystone')) warn(`${a.id}: no waystone`);
   for (const n of a.npcs) {
     if (n.role) {
-      const ok = n.role.kind === 'bakery' ? R.getBakery(n.role.id) : n.role.kind === 'dock' ? true : R.getShop(n.role.id);
-      if (!ok) err(`${a.id}: npc ${n.id} keeps unknown ${n.role.kind} ${n.role.id}`);
+      if (!['shop', 'dock', 'angler'].includes(n.role.kind)) err(`${a.id}: npc ${n.id} keeps unknown ${n.role.kind}`);
     }
     if (!n.talks?.length) err(`${a.id}: npc ${n.id} has no talks`);
   }
@@ -213,8 +216,6 @@ for (const c of R.allCourts()) {
   if (c.encounters.length !== 5) err(`court ${c.id}: ${c.encounters.length} encounters (want 5)`);
   if (c.quests.length < 5) warn(`court ${c.id}: ${c.quests.length} quests (want 5)`);
   if (!R.getIslesBoss(`isle:${c.prince.id}`)) err(`court ${c.id}: no boss isle:${c.prince.id}`);
-  const art = item(c.prince.artifact);
-  if (!art) err(`court ${c.id}: artifact ${c.prince.artifact} missing`); else if (art.kind !== 'artifact') err(`${art.id} is not kind artifact`);
   const area = R.getArea(c.area);
   if (area && !area.pois.some((p) => p.kind === 'prince' && p.id === c.prince.id)) err(`court ${c.id}: area has no prince poi for ${c.prince.id}`);
   const gims = new Set();
@@ -231,7 +232,6 @@ for (const isle of R.ISLES) {
   if (!R.getArea(isle.port)?.pois.some((p) => p.kind === 'mooring')) err(`isle ${isle.id}: port ${isle.port} has no mooring`);
   if (!R.allUbers().some((u) => u.isle === isle.id)) warn(`isle ${isle.id}: no sea-beast Uber-upgrade`);
   for (const c of isle.courts) if (!R.getCourt(c)) err(`isle ${isle.id}: court ${c} not registered`);
-  if (!item(isle.monarch.artifact)) err(`isle ${isle.id}: monarch artifact ${isle.monarch.artifact} missing`);
   if (!R.getIslesBoss(`isle:${isle.monarch.id}`)) err(`isle ${isle.id}: monarch boss missing`);
 }
 
@@ -274,8 +274,6 @@ const fallPending = [];
     if (!fp.pois.some((p) => p.kind === 'meteor')) err(`fallpoint: no meteor poi`);
     if (!fp.pois.some((p) => p.kind === 'door' && p.to === 'emberport')) err(`fallpoint: no door back to emberport (the Ferryman's skiff)`);
     for (const id of ['cine-meteor', 'cine-fall', 'cine-fall-end']) if (!R.getCutscene(id)) err(`fallpoint: cutscene ${id} is not registered`);
-    const star = item('art-fallen-star');
-    if (!star) err(`fallpoint: art-fallen-star missing`); else if (star.kind !== 'artifact' || !star.script) err(`art-fallen-star must be an artifact with a script`);
     const m = R.getMeteor();
     for (const k of ['sealed', 'short', 'offer', 'inFall', 'won']) {
       if (!m[k]?.length) err(`fallpoint: meteor.${k} has no lines`);
@@ -307,7 +305,6 @@ const fallPending = [];
       if (!b.pois.some((p) => p.kind === 'encounter' && p.id === e.id)) err(`${b.id}: no encounter poi for ${e.id}`);
     }
     if (!b.intro || !R.getCutscene(b.intro)) err(`${b.id}: intro cinematic ${b.intro ?? '(none)'} missing`);
-    if (!item(`relic-${b.id}`)) err(`${b.id}: relic relic-${b.id} missing`);
     const up = b.exits.find((x) => x.side === 'n');
     if (!up?.open) err(`${b.id}: the stair up (north exit) must be gated on { courtReady: '${b.id}' }`);
   }
@@ -366,7 +363,7 @@ for (const q of R.allQuests()) {
   if (!['duel', 'defeat', 'prince'].includes(last)) err(`quest ${q.id}: does not end with a fight (last stage ${last})`);
   if (!npcIds.has(q.giver)) err(`quest ${q.id}: giver ${q.giver} unknown`);
   if (!R.getArea(q.area)) err(`quest ${q.id}: area ${q.area} unknown`);
-  if (q.reward.item && !item(q.reward.item)) err(`quest ${q.id}: reward item ${q.reward.item} unknown`);
+  reward(`quest ${q.id}`, q.reward);
   q.stages.forEach((s, i) => {
     const o = s.objective;
     const at = `quest ${q.id} stage ${i}`;
@@ -385,7 +382,8 @@ for (const q of R.allQuests()) {
       if (!f.challenge?.length) err(`${at}: duel foe has no challenge lines`);
     }
     if (o.kind === 'fish' && !R.getFish(o.fish)) err(`${at}: fish ${o.fish} unknown`);
-    if (o.kind === 'cook' && !R.allItems && true) {}
+    if (o.kind === 'fish') { const f = R.getFish(o.fish), isle = R.isleOf(q.area); if (f?.isle && f.isle !== isle) err(`${at}: ${o.fish} does not swim off ${isle}`); }
+    if (o.kind === 'brew') { const want = o.potion ?? o.id; if (!ST.anglerRecipes(R.isleOf(q.area)).some((r) => r.potion && PD.parseBottle(r.potion).parts[0] === want)) err(`${at}: no angler of ${R.isleOf(q.area)} brews ${want}`); }
     if ((o.kind === 'collect' || o.kind === 'visit') && !R.getArea(o.area)) err(`${at}: area ${o.area} unknown`);
     if (o.kind === 'collect') { const a = R.getArea(o.area); for (const p of o.spots) if (a && (p.x < 0 || p.y < 0 || p.x > a.w || p.y > a.h)) err(`${at}: spot out of bounds`); }
   });
@@ -401,31 +399,18 @@ for (const q of R.allQuests()) {
     for (const [el, who] of list) { if (seen.has(el)) err(`court ${court}: element ${el} used by both ${seen.get(el)} and ${who}`); else seen.set(el, who); }
   }
 }
-const recipeIds = new Set();
-for (const a of areas) for (const n of a.npcs) if (n.role?.kind === 'bakery') for (const r of R.getBakery(n.role.id)?.recipes ?? []) recipeIds.add(r.id);
-for (const q of R.allQuests()) for (const s of q.stages) if (s.objective.kind === 'cook' && !recipeIds.has(s.objective.recipe)) err(`quest ${q.id}: recipe ${s.objective.recipe} unknown`);
-
-// Items, scripts, shops, bakeries, fish
-for (const it of R.allItems()) {
-  if (it.script && !R.getItemScript(it.script)) err(`item ${it.id}: script ${it.script} not registered`);
-  if ((it.kind === 'item' || it.kind === 'artifact') && !it.script) warn(`item ${it.id}: ${it.kind} without a script`);
+// Fish, rods and the anglers
+for (const isle of R.ISLES) {
+  const homes = ST.FISH.filter((f) => f.isle === isle.id).map((f) => f.home).sort().join();
+  if (homes !== 'isle,rare') err(`isle ${isle.id}: its own fish are "${homes}" (want one of its own and one rare)`);
+  if (!ST.FISHERIES.some((f) => f.isle === isle.id && f.ocean)) err(`isle ${isle.id}: no sea to fish`);
+  if (!phAreas.has(isle.port) && !R.getArea(isle.port)?.npcs.some((n) => n.role?.kind === 'angler')) err(`isle ${isle.id}: no angler at ${isle.port}`);
+  if (R.allRods().filter((r) => r.isle === isle.id).length !== 1) err(`isle ${isle.id}: wants one rod of its own`);
+  const makes = ST.anglerRecipes(isle.id);
+  if (!makes.some((r) => r.rod) || !makes.some((r) => r.potion?.startsWith('sea@'))) err(`isle ${isle.id}: its angler makes no rod or no Sea Potion`);
+  if (!makes.some((r) => r.potion?.startsWith(`${PD.ISLE_POTION[isle.id]}:x`))) err(`isle ${isle.id}: its angler makes no X of its own potion`);
+  for (const r of makes) { if (r.potion && !PD.parseBottle(r.potion)) err(`${r.id}: no potion ${r.potion}`); for (const i of r.inputs) if (!R.getFish(i.fish)) err(`${r.id}: no fish ${i.fish}`); }
 }
-for (const a of areas) for (const n of a.npcs) {
-  if (!n.role) continue;
-  const shop = R.getShop(n.role.id);
-  for (const id of shop?.stock ?? []) { const it = item(id); if (!it) err(`shop ${shop.id}: stock ${id} unknown`); else if (it.price == null) err(`shop ${shop.id}: ${id} has no price`); }
-  const bak = R.getBakery(n.role.id);
-  for (const r of bak?.recipes ?? []) {
-    if (!item(r.output)) err(`bakery ${bak.id}: output ${r.output} unknown`);
-    for (const i of r.inputs) if (!item(i.item)) err(`bakery ${bak.id} recipe ${r.id}: input ${i.item} unknown`);
-  }
-}
-for (const f of R.allFish()) {
-  if (!item(f.id)) err(`fish ${f.id}: no item def`);
-  for (const fy of f.fisheries) if (!R.getFishery(fy)) err(`fish ${f.id}: fishery ${fy} unknown`);
-  if (f.rod && !R.getRod(f.rod)) err(`fish ${f.id}: rod ${f.rod} unknown`);
-}
-for (const r of R.allRods()) if (!item(r.id)) err(`rod ${r.id}: no item def`);
 
 // Boss defs: signatures referenced exist; sfx names valid (best effort).
 for (const c of R.allCourts()) {
@@ -584,23 +569,6 @@ for (const c of R.allCourts()) {
       if (!acts) warn(`gimmick ${e.gimmick}: did nothing to the fight in ~40 s of simulated play (no spawns, hits, pushes, CC, text or multipliers)`);
     });
   }
-  for (const it of R.allItems()) {
-    if (!it.script) continue;
-    const f = R.getItemScript(it.script);
-    if (!f) continue;
-    const player = fighter(), npc = fighter();
-    tryRun(`script ${it.id}`, () => {
-      const sc = f({ scene, W: 960, H: 640, player, npc, rng, hit: () => {}, heal: () => {}, float: () => {}, flash: () => {}, sfx: () => {},
-        slotOf: () => 'e', refund: () => {}, boostDamage: () => {}, boostSpeed: () => {},
-        nudge: (f, dx, dy) => { f.x += dx; f.y += dy; }, stun: () => {}, facing: () => 0 });
-      for (let i = 0; i < 300; i++) {
-        scene.time.now = 1000 + i * 16;
-        sc.update?.(scene.time.now, 0.016);
-        if (i % 30 === 0) { sc.onHitDealt?.(12); sc.onHitTaken?.(9); sc.onCast?.('x', ['click', 'e', 'r', 'f', 'q'][i % 5]); }
-        sc.drawGround?.(G, scene.time.now); sc.drawAir?.(G, scene.time.now);
-      }
-    });
-  }
 }
 
 // ── The unrest: revolts, anarchy, the dark market (docs/ten-isles/unrest.md) ──
@@ -611,19 +579,6 @@ for (const c of R.allCourts()) {
   const pools = Object.entries(UL).flatMap(([k, v]) => (Array.isArray(v) ? v.flat().map((l) => [k, l]) : k === 'ISLE_VOICES' ? Object.entries(v).flatMap(([isle, o]) => Object.values(o).map((l) => [`${k}.${isle}`, l])) : []));
   for (const [k, l] of pools) if (typeof l === 'string' && l.length > 140) say2(`${k}: line over 140 chars (${l.length}): ${l.slice(0, 40)}…`);
   for (const isle of R.ISLES) if (!UL.ISLE_VOICES[isle.id]) say2(`no unrest voice for isle ${isle.id}`);
-  // Every court has a dark market, and every dark charm really is its twin with a price attached.
-  for (const c of R.allCourts().filter((c) => !phCourts.has(c.id))) {
-    const shop = R.getShop(DM.darkShopIdOf(c.id));
-    if (!shop || !shop.stock.length) { warn(`unrest: ${c.id} has no items on sale, so its dark market is empty`); continue; }
-    for (const id of shop.stock) {
-      const d = R.getIsleItem(id), b = R.getIsleItem(DM.baseIdOf(id) ?? '');
-      if (!d || !b) { say2(`${c.id}: dark item ${id} or its twin is missing`); continue; }
-      if (d.script !== b.script) say2(`${id}: script differs from its twin's`);
-      if (!(d.price > b.price)) say2(`${id}: must cost more than ${b.id}`);
-      const t = DM.taintOf(b.id);
-      for (const k of Object.keys(t.curse)) if (d.effect?.[k] === undefined) say2(`${id}: lost its curse (${k})`);
-    }
-  }
   // A whole cycle on a finished save: a revolt rises, is ignored into anarchy, and is fought back.
   const real = Math.random;
   let seed = 12345;
@@ -682,7 +637,7 @@ for (const c of R.allCourts()) {
     }
   } catch (e) { say2(`cycle threw: ${e?.stack ?? e}`); }
   Math.random = real;
-  console.log(`Unrest: ${R.allGimmicks().filter((g) => g.id.startsWith('unrest-')).length} street rules, ${R.allItems().filter((i) => i.id.startsWith('dark-')).length} dark-market items`);
+  console.log(`Unrest: ${R.allGimmicks().filter((g) => g.id.startsWith('unrest-')).length} street rules`);
 }
 
 // ── Co-op: a guest's view of the host's world never leaks into the guest's own save ──

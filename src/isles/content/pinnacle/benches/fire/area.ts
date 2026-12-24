@@ -317,7 +317,7 @@ const npcs: NpcDef[] = [
 const pois: Poi[] = [
   { kind: 'waystone', at: { x: 620, y: 1870 } },
   ...SEATS.map((s): Poi => ({ kind: 'encounter', id: seatId(s.el) })),
-  { kind: 'chest', id: relicId(B.id), at: { x: MID, y: BRAND.y + 70 }, item: relicId(B.id), orbs: 8, open: { courtReady: B.id } },
+  { kind: 'chest', id: relicId(B.id), at: { x: MID, y: BRAND.y + 70 }, crate: 'treasure-legend', orbs: 8, open: { courtReady: B.id } },
   { kind: 'sign', at: { x: 980, y: 1880 }, text: 'THE EMBER BENCH. Here was written the Brand: that every hearth be kept, and every keeper marked.' },
 ];
 

@@ -94,6 +94,22 @@ const SLASH_HOLD_MS = 380;
 const WATCH_MS = 15000;
 const WATCH_EAGLES = 4;
 
+// ── Focuses ───────────────────────────────────────────────────────────────────
+/** Falconer: the eagle circles its archer, a little fuller. */
+const FALCON_ORBIT_R = 110;
+const FALCON_SHARDS = 4;
+const FALCON_ARROW_MULT = 0.75;
+/** Longbow: weak when hurried, and a full draw marks. */
+const LONGBOW_DMG = 5;
+const LONGBOW_DMG_FULL = 38;
+const LONGBOW_EYE_MS = 3000;
+const LONGBOW_SHARDS = 1;
+/** A bot has no string to pull, so under Longbow it waits out the draw. */
+const LONGBOW_BOT_GAP_MS = 1150;
+/** Switchblade: slash where you land as well. */
+const SWITCH_BOOST_MS = 4000;
+const SWITCH_PERCH_MS = 2000;
+
 type EagleState = 'patrol' | 'swoop' | 'return' | 'slash';
 
 interface Eagle {
@@ -134,7 +150,7 @@ interface Shot {
   from: Eagle | null;
 }
 
-interface Fx { kind: 'spark' | 'slash' | 'puff'; x: number; y: number; r: number; born: number; ms: number; power: number; seed: number }
+interface Fx { owner: Owner; kind: 'spark' | 'slash' | 'puff'; x: number; y: number; r: number; born: number; ms: number; power: number; seed: number }
 
 interface Side {
   drawing: boolean;
@@ -204,6 +220,16 @@ export class ObsidianKit implements KitModule {
   private avatar(owner: Owner): BaseAvatar | null { return owner === 'player' ? this.playerAvatar : this.npcAvatar; }
   private alive(f: Fighter | null | undefined): f is Fighter { return !!f && f.active && f.hp > 0; }
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
+
+  private focus(owner: Owner, name: 'falconer' | 'longbow' | 'switchblade'): boolean {
+    return this.api.hasFocus(owner, `obsidian-${name}`);
+  }
+  private maxShards(owner: Owner): number {
+    return this.focus(owner, 'falconer') ? FALCON_SHARDS : this.focus(owner, 'longbow') ? LONGBOW_SHARDS : EAGLE_MAX_SHARDS;
+  }
+  private perchMs(owner: Owner): number { return this.focus(owner, 'switchblade') ? SWITCH_PERCH_MS : PERCH_MS; }
+  /** Falconer: the eagle flies round its archer. They Watch On still sends all four to the edge. */
+  private heeled(owner: Owner): boolean { return this.focus(owner, 'falconer') && !this.watching(owner); }
 
   private isObsidian(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === OBSIDIAN_ELEMENT_ID : this.api.npcElementId === OBSIDIAN_ELEMENT_ID;
@@ -280,8 +306,8 @@ export class ObsidianKit implements KitModule {
     return Math.max(0, t.lastIncomingDamage);
   }
 
-  private addFx(kind: Fx['kind'], x: number, y: number, r: number, ms: number, power = 0): void {
-    this.fx.push({ kind, x, y, r, born: this.now, ms, power, seed: Math.random() * Math.PI * 2 });
+  private addFx(owner: Owner, kind: Fx['kind'], x: number, y: number, r: number, ms: number, power = 0): void {
+    this.fx.push({ owner, kind, x, y, r, born: this.now, ms, power, seed: Math.random() * Math.PI * 2 });
   }
 
   watching(owner: Owner): boolean { return this.now < this.side(owner).watchUntil; }
@@ -296,6 +322,15 @@ export class ObsidianKit implements KitModule {
     const w = Math.max(10, b.width - EAGLE_INSET * 2);
     const h = Math.max(10, b.height - EAGLE_INSET * 2);
     return { x0, y0, w, h, len: 2 * (w + h) };
+  }
+
+  /** Where `owner`'s eagle is on its rounds: the arena's edge, or a ring round a Falconer. */
+  private roundPoint(owner: Owner, s: number): { x: number; y: number; dir: number } {
+    if (!this.heeled(owner)) return this.pathPoint(s);
+    const f = this.fighter(owner);
+    const a = s / FALCON_ORBIT_R;
+    const p = this.clampToArena(f.x + Math.cos(a) * FALCON_ORBIT_R, f.y + Math.sin(a) * FALCON_ORBIT_R);
+    return { ...p, dir: a + Math.PI / 2 };
   }
 
   /** The point `s` px clockwise round the path from its top-left corner, and the heading there. */
@@ -314,7 +349,7 @@ export class ObsidianKit implements KitModule {
   private eaglesOf(owner: Owner): Eagle[] { return this.eagles.filter((e) => e.owner === owner); }
 
   private makeEagle(owner: Owner, idx: number, s: number): Eagle {
-    const p = this.pathPoint(s);
+    const p = this.roundPoint(owner, s);
     return {
       owner, idx, s, x: p.x, y: p.y, dir: p.dir, flap: Math.random(), shards: 0,
       state: 'patrol', target: null, stateUntil: 0, perchUntil: 0, perchStart: 0, perchX: p.x, perchY: p.y,
@@ -341,7 +376,7 @@ export class ObsidianKit implements KitModule {
   /** Where the eagle belongs when it is not off attacking. */
   private home(e: Eagle): { x: number; y: number } {
     if (this.perched(e)) return { x: e.perchX, y: e.perchY };
-    return this.pathPoint(e.s);
+    return this.roundPoint(e.owner, e.s);
   }
 
   /** The eye mark's beam: from the perch toward the arena's centre, out to the far wall. */
@@ -369,13 +404,13 @@ export class ObsidianKit implements KitModule {
     return out;
   }
 
-  private mark(owner: Owner, t: Fighter): void {
+  private mark(owner: Owner, t: Fighter, ms = EYE_MS): void {
     if (!this.simulates(owner)) return;
     const now = this.now;
     const prev = this.marks[owner].get(t) ?? 0;
-    this.marks[owner].set(t, now + EYE_MS);
+    this.marks[owner].set(t, Math.max(prev, now + ms));
     if (prev <= now) this.sfx(owner, 'status-mark', t.x, 1, 0.5);
-    if (t.netGhost && t === this.api.npc && prev < now + EYE_MS - 600) this.relay(owner, `obs-eye:${EYE_MS}`);
+    if (t.netGhost && t === this.api.npc && prev < now + ms - 600) this.relay(owner, `obs-eye:${ms}`);
   }
 
   // ── Click: the bow ─────────────────────────────────────────────────────────
@@ -391,12 +426,20 @@ export class ObsidianKit implements KitModule {
     s.pendingPower = 0;
     s.shotAt = this.now;
     const ang = Math.atan2(ty - f.y, tx - f.x);
-    const dmg = Math.round(Phaser.Math.Linear(ARROW_DMG, ARROW_DMG_FULL, k));
+    const long = this.focus(owner, 'longbow');
+    const mult = this.focus(owner, 'falconer') ? FALCON_ARROW_MULT : 1;
+    const dmg = Math.round(Phaser.Math.Linear(long ? LONGBOW_DMG : ARROW_DMG, long ? LONGBOW_DMG_FULL : ARROW_DMG_FULL, k) * mult);
     const speed = Phaser.Math.Linear(ARROW_SPEED, ARROW_SPEED_FULL, k);
     const sx = f.x + Math.cos(ang) * 22;
     const sy = f.y + Math.sin(ang) * 22;
     const p = this.spawnShot(owner, 'arrow', TEX_OBS_ARROW, sx, sy, ang, speed, dmg, ARROW_LIFE_MS, null);
     p.setScale(1 + 0.25 * k);
+    if (long && k >= 0.99) {
+      p.hitOverride = (t) => {
+        if (t instanceof Fighter && this.alive(t)) this.mark(owner, t, LONGBOW_EYE_MS);
+        return false;
+      };
+    }
     this.sfx(owner, 'crossbow', f.x, 1.25 - 0.25 * k, 0.35 + 0.2 * k);
     this.avatar(owner)?.play('punch', ang, 260);
   }
@@ -463,12 +506,12 @@ export class ObsidianKit implements KitModule {
     const r = watch ? CATCH_R_WATCH : CATCH_R;
     const p = sh.p;
     for (const e of this.eagles) {
-      if (e.owner !== sh.owner || e.shards >= EAGLE_MAX_SHARDS || e === sh.from) continue;
+      if (e.owner !== sh.owner || e.shards >= this.maxShards(sh.owner) || e === sh.from) continue;
       if (e.state === 'slash') continue;
       if (this.segDist(e.x, e.y, sh.px, sh.py, p.x, p.y) > r) continue;
       e.shards++;
       e.caughtAt = this.now;
-      this.addFx('spark', e.x, e.y, 18, 320);
+      this.addFx(sh.owner, 'spark', e.x, e.y, 18, 320);
       this.sfx(sh.owner, 'crystal-chime', e.x, 1 + e.shards * 0.12, 0.45);
       return true;
     }
@@ -480,13 +523,13 @@ export class ObsidianKit implements KitModule {
   doPerch(owner: Owner): void {
     const now = this.now;
     for (const e of this.eaglesOf(owner)) {
-      const h = this.pathPoint(e.s);
+      const h = this.roundPoint(owner, e.s);
       // An eagle off attacking perches back on its path.
       const atHome = e.state === 'patrol';
       e.perchX = atHome ? e.x : h.x;
       e.perchY = atHome ? e.y : h.y;
       e.perchStart = now;
-      e.perchUntil = now + PERCH_MS;
+      e.perchUntil = now + this.perchMs(owner);
     }
     this.flare(owner);
     this.avatar(owner)?.play('raise', this.aimOf(owner), 500);
@@ -518,7 +561,7 @@ export class ObsidianKit implements KitModule {
       e.shards = 0;
       if (e.state !== 'slash') { e.state = 'patrol'; e.target = null; }
       e.molt = { start: now, until: now + MOLT_MS, nextAt: now, spin: Math.random() * Math.PI * 2, count };
-      this.addFx('spark', e.x, e.y, 26, 400);
+      this.addFx(owner, 'spark', e.x, e.y, 26, 400);
     }
     this.flare(owner);
     this.avatar(owner)?.play('flex', this.aimOf(owner), 420);
@@ -568,13 +611,15 @@ export class ObsidianKit implements KitModule {
       }
     }
     const dest = this.clampToArena(pick.x, pick.y);
-    this.addFx('puff', ox, oy, 26, 420);
+    this.addFx(owner, 'puff', ox, oy, 26, 420);
     if (!f.netGhost) {
       (f.body as Phaser.Physics.Arcade.Body | null)?.setVelocity(0, 0);
       f.setPosition(dest.x, dest.y);
     }
-    this.addFx('puff', dest.x, dest.y, 26, 420);
-    this.side(owner).boostUntil = now + BOOST_MS;
+    this.addFx(owner, 'puff', dest.x, dest.y, 26, 420);
+    const twice = this.focus(owner, 'switchblade');
+    this.side(owner).boostUntil = now + (twice ? SWITCH_BOOST_MS : BOOST_MS);
+    if (twice) this.slashAt(owner, dest.x, dest.y, pick);
     const slashers = watch ? mine : [pick];
     for (const e of slashers) {
       e.x = ox + (slashers.length > 1 ? Math.cos(e.idx * 1.57) * 14 : 0);
@@ -583,16 +628,27 @@ export class ObsidianKit implements KitModule {
       e.target = null;
       e.stateUntil = now + SLASH_HOLD_MS;
       e.slashAt = now;
-      e.slashPower = e.shards / EAGLE_MAX_SHARDS;
-      this.addFx('slash', ox, oy, SLASH_R, 420, e.slashPower);
-      const dmg = (SLASH_DMG + SLASH_DMG_PER_SHARD * e.shards) * graftDamageMult(e);
-      for (const t of this.targetsOf(owner)) {
-        if (Math.hypot(t.x - ox, t.y - oy) <= SLASH_R + this.bodyR(t)) this.hurt(owner, t, dmg, ox, oy);
-      }
+      e.slashPower = e.shards / this.maxShards(owner);
+      this.slashAt(owner, ox, oy, e);
     }
     this.flare(owner);
     this.sfx(owner, 'teleport', dest.x, 1.2, 0.45);
     this.sfx(owner, 'slash', ox, 0.9 + slashers.length * 0.05, 0.5);
+  }
+
+  private slashAt(owner: Owner, x: number, y: number, e: Eagle): void {
+    this.addFx(owner, 'slash', x, y, SLASH_R, 420, e.shards / this.maxShards(owner));
+    const dmg = (SLASH_DMG + SLASH_DMG_PER_SHARD * e.shards) * graftDamageMult(e);
+    for (const t of this.targetsOf(owner)) {
+      if (Math.hypot(t.x - x, t.y - y) <= SLASH_R + this.bodyR(t)) this.hurt(owner, t, dmg, x, y);
+    }
+  }
+
+  /** Switchblade: whether Become would land its slash on `t`. Side-effect free. */
+  landsOn(owner: Owner, t: Fighter): boolean {
+    if (!this.focus(owner, 'switchblade') || this.watching(owner)) return false;
+    const e = this.eaglesOf(owner)[0];
+    return !!e && Math.hypot(e.x - t.x, e.y - t.y) < SLASH_R;
   }
 
   // ── Q: They Watch On ───────────────────────────────────────────────────────
@@ -619,7 +675,7 @@ export class ObsidianKit implements KitModule {
       this.eagles.push(e);
     }
     this.side(owner).watchUntil = now + WATCH_MS;
-    this.addFx('spark', first.x, first.y, 30, 500);
+    this.addFx(owner, 'spark', first.x, first.y, 30, 500);
     this.flare(owner);
     this.avatar(owner)?.play('raise', this.aimOf(owner), 900);
     this.sfx(owner, 'screech', first.x, 0.9, 0.55);
@@ -632,7 +688,7 @@ export class ObsidianKit implements KitModule {
       if (s.watchUntil === 0 || this.now < s.watchUntil) continue;
       s.watchUntil = 0;
       for (const e of this.eagles) {
-        if (e.owner === owner && e.idx > 0) this.addFx('puff', e.x, e.y, 20, 420);
+        if (e.owner === owner && e.idx > 0) this.addFx(owner, 'puff', e.x, e.y, 20, 420);
       }
       this.eagles = this.eagles.filter((e) => e.owner !== owner || e.idx === 0);
     }
@@ -670,7 +726,7 @@ export class ObsidianKit implements KitModule {
             e.dir = this.beamOf(e).ang;
           } else {
             e.s += EAGLE_SPEED * dt;
-            const p = this.pathPoint(e.s);
+            const p = this.roundPoint(e.owner, e.s);
             e.x = p.x;
             e.y = p.y;
             e.dir = p.dir;
@@ -694,7 +750,7 @@ export class ObsidianKit implements KitModule {
           const d = this.moveEagle(e, t.x, t.y, SWOOP_SPEED, dt);
           if (d <= this.bodyR(t) + 6) {
             this.hurt(e.owner, t, (SWOOP_DMG + SWOOP_DMG_PER_SHARD * e.shards) * graftDamageMult(e), e.x, e.y);
-            this.addFx('slash', t.x, t.y, 30, 260, e.shards / EAGLE_MAX_SHARDS);
+            this.addFx(e.owner, 'slash', t.x, t.y, 30, 260, e.shards / this.maxShards(e.owner));
             this.sfx(e.owner, 'claw', t.x, 1.2, 0.4);
             e.state = 'return';
             e.target = null;
@@ -731,7 +787,7 @@ export class ObsidianKit implements KitModule {
       const off = n === 1 ? 0 : (i / (n - 1) - 0.5) * GUARD_SPREAD * Math.min(1, n / 3);
       this.spawnShot(e.owner, 'guard', TEX_OBS_SHARD, e.x, e.y, ang + off, GUARD_SPEED + (i % 3) * 30, GUARD_DMG * graftDamageMult(e), GUARD_LIFE_MS, e);
     }
-    this.addFx('spark', e.x, e.y, 20, 300);
+    this.addFx(e.owner, 'spark', e.x, e.y, 20, 300);
     this.sfx(e.owner, 'ice-shard', e.x, 1.2, 0.4);
   }
 
@@ -820,11 +876,11 @@ export class ObsidianKit implements KitModule {
     for (const e of this.eagles) {
       if (!this.beamLive(e)) continue;
       const bm = this.beamOf(e);
-      drawPerchBeam(gg, this.col(e.owner), bm.x, bm.y, bm.ang, bm.len, PERCH_HALF_ANG, (now - e.perchStart) / PERCH_MS, t + e.seed);
+      drawPerchBeam(gg, this.col(e.owner), bm.x, bm.y, bm.ang, bm.len, PERCH_HALF_ANG, (now - e.perchStart) / this.perchMs(e.owner), t + e.seed);
     }
     for (const f of this.fx) {
       const k = (now - f.born) / f.ms;
-      const col = this.pcol;
+      const col = this.col(f.owner);
       if (f.kind === 'slash') drawSlash(ag, col, f.x, f.y, f.r, k, f.power, f.seed);
       else if (f.kind === 'spark') drawSpark(ag, col, f.x, f.y, f.r, k, f.seed);
       else {
@@ -960,12 +1016,12 @@ export class ObsidianKit implements KitModule {
     let best: { x: number; y: number } | null = null;
     let bd = within;
     for (const e of this.eagles) {
-      if (e.owner !== owner || e.shards >= EAGLE_MAX_SHARDS || e.state !== 'patrol') continue;
+      if (e.owner !== owner || e.shards >= this.maxShards(owner) || e.state !== 'patrol') continue;
       const d = Math.hypot(e.x - from.x, e.y - from.y);
       if (d >= bd) continue;
       // Lead the eagle along its path by the arrow's flight time.
       const lead = this.perched(e) ? 0 : (d / ARROW_SPEED_FULL) * EAGLE_SPEED;
-      const p = this.perched(e) ? { x: e.x, y: e.y } : this.pathPoint(e.s + lead);
+      const p = this.perched(e) ? { x: e.x, y: e.y } : this.roundPoint(owner, e.s + lead);
       bd = d;
       best = { x: p.x, y: p.y };
     }
@@ -1023,7 +1079,7 @@ export class ObsidianKit implements KitModule {
         if (c) return c;
       }
       // Become: the eagle slashes where the bot stands, so do it with the target close — or to escape.
-      if ((b.dist < SLASH_R && (this.shardTotal('npc') > 0 || watch)) || (b.hpRatio < 0.4 && b.dist < 160)) {
+      if (this.landsOn('npc', t) || (b.dist < SLASH_R && (this.shardTotal('npc') > 0 || watch)) || (b.hpRatio < 0.4 && b.dist < 160)) {
         const c = cast(OBSIDIAN_ID.become);
         if (c) return c;
       }
@@ -1032,10 +1088,16 @@ export class ObsidianKit implements KitModule {
     // The bow. Feed a hungry eagle when the target is far; otherwise shoot the target, pulling
     // back harder the farther it stands (a marked target gets quick homing shots).
     let shot: string | null = null;
-    const feed = b.dist > 300 ? this.feedShot('npc', self) : null;
+    const long = this.focus('npc', 'longbow');
+    const feed = b.dist > (this.heeled('npc') ? 160 : 300) ? this.feedShot('npc', self) : null;
     if (feed) {
       this.setDraw('npc', 0.6);
       shot = cast(OBSIDIAN_ID.arrow, feed.x, feed.y);
+    } else if (long && this.now - this.side('npc').shotAt < LONGBOW_BOT_GAP_MS) {
+      // Still pulling the string back.
+    } else if (long && b.dist < 640) {
+      this.setDraw('npc', 1);
+      shot = cast(OBSIDIAN_ID.arrow, b.aimX, b.aimY);
     } else if (b.dist < 640) {
       this.setDraw('npc', marked ? 0.2 : Phaser.Math.Clamp((b.dist - 120) / 400, 0.15, 1) * (0.6 + 0.4 * (1 - this.api.npcSlack)));
       shot = cast(OBSIDIAN_ID.arrow, b.aimX, b.aimY);

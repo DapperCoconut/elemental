@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { LEAP, TOLLEY_BOTTLE, VANES } from './area';
-import { FISH_SPRAT, FOOD_BAP, RECIPE_BAP } from './items';
 import { NPC, Q_CORKED, Q_HOUSE, Q_KITEMAIL, Q_LOAVES, Q_NORTH } from './npcs';
 
 /**
@@ -80,7 +79,7 @@ export const GALEWARD_QUESTS: QuestDef[] = [
     reward: { orbs: 6, coins: 60 },
   },
 
-  // ── 2. Bread for the Becalmed — fish + cook + deliver + duel ─────────
+  // ── 2. Bread for the Becalmed — fish + deliver + talk + duel ─────────
   {
     id: Q_LOAVES,
     area: 'galeward',
@@ -92,26 +91,33 @@ export const GALEWARD_QUESTS: QuestDef[] = [
       'Cast off the edge for me, would you? Three cirrus sprat. Then take them to Quern at the Millstone.',
     ],
     accept: [
-      'Out over the white, let it drop. Sprats bite near the tops. Skyline rod, mind — the cloud eats anything less.',
+      'Out over the white, let it drop. Any rod. Sprats bite near the tops. You\'ll think it\'s the wind. It isn\'t.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_SPRAT, count: 3 },
-        hint: 'Catch 3 cirrus sprat off the Cloudbank',
-      },
-      {
-        objective: { kind: 'cook', recipe: RECIPE_BAP },
-        hint: 'Have Dusty Quern bake sprat baps at the Millstone',
+        objective: { kind: 'fish', fish: 'fish-cirrus-sprat', count: 3 },
+        hint: 'Catch 3 Cirrus Sprat off the Cloudbank',
       },
       {
         objective: {
-          kind: 'deliver', npc: NPC.wren, item: FOOD_BAP, count: 2,
+          kind: 'deliver', npc: NPC.quern, item: 'fish-cirrus-sprat', count: 3,
+          lines: [
+            'Skeet\'s sprats? Bless him. A pinch of the Grindstone\'s flour, a hot stone, and — there. Sprat baps.',
+            'Every loaf\'s rise is taxed, you know. Air in the crumb. I let these ones rise. Don\'t tell the Assessor.',
+            'I\'ll send the boy down with the tray. Run ahead and tell Wren at the cots they\'re coming.',
+          ],
+        },
+        hint: 'Take 3 Cirrus Sprat to Dusty Quern at the Millstone',
+      },
+      {
+        objective: {
+          kind: 'talk', npc: NPC.wren,
           lines: [
             'Baps! From Quern? Still warm! I\'ll break them up for the cot families. Everyone gets a bit.',
             'Oh — oh, don\'t look now. That\'s the Assessor. She weighs the bread. She says the rise in it is breath.',
           ],
         },
-        hint: 'Take 2 sprat baps to Wren at the cots of the becalmed',
+        hint: 'Tell Wren at the cots of the becalmed that the baps are coming',
       },
       {
         objective: {
@@ -142,8 +148,9 @@ export const GALEWARD_QUESTS: QuestDef[] = [
     complete: [
       'Every cot family had a bite. Quern\'s been baking for them since, and leaving the bread to rise. On purpose.',
       'The cot families had a whip-round for you. Coppers, mostly. The first money in years they chose to spend.',
+      'And this is off me. A Swift-Skip Potion. Fen Halyard makes them out of my sprats, down in Windlass.',
     ],
-    reward: { orbs: 6, coins: 50 },
+    reward: { orbs: 6, coins: 50, potions: ['swift:b'] },
   },
 
   // ── 3. True North — talk + collect + duel ────────────────────────────

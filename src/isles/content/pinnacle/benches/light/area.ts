@@ -283,7 +283,7 @@ const NPCS: NpcDef[] = [
 const POIS: Poi[] = [
   { kind: 'waystone', at: { x: 560, y: 1860 } },
   ...B.elements.map((el): Poi => ({ kind: 'encounter', id: seatId(el) })),
-  { kind: 'chest', id: relicId(B.id), at: { x: 1010, y: 300 }, item: relicId(B.id), orbs: 8, open: { courtReady: B.id } },
+  { kind: 'chest', id: relicId(B.id), at: { x: 1010, y: 300 }, crate: 'treasure-legend', orbs: 8, open: { courtReady: B.id } },
   { kind: 'sign', at: { x: 940, y: 1880 }, text: 'THE NOON BENCH. Here the Endless Noon was written. Visitors stand in the light, where they can be seen.' },
 ];
 

@@ -22,7 +22,7 @@ import { BENCH, SEAT_AT } from './councilors';
  *                                  every breath owed on Highspire — with the Seat of the Plumb Line
  *                                  and the Seat of the Long Sleep either side; its tallyman still
  *                                  writing.
- *   The Upper Span   (y 160–400)   the Seat of the Zenith and the Seat of the Last Word, the relic,
+ *   The Upper Span   (y 160–400)   the Seat of the Zenith and the Seat of the Last Word, the chest,
  *                                  and the stair up to the Stone Bench (sealed until six seats empty).
  *
  * Two bridges cross each gap but the first, so the climb loops past every seat. Everything not a
@@ -56,7 +56,7 @@ const MX = MID;
 const MY = 820;
 const CLERK = { x: 690, y: 910 };
 const WAYSTONE = { x: 620, y: 1820 };
-const RELIC_AT = { x: 800, y: 250 };
+const CHEST_AT = { x: 800, y: 250 };
 const BANNERS: { x: number; y: number; dir: number }[] = [
   { x: 500, y: 1740, dir: -1 }, { x: 1100, y: 1740, dir: 1 },
   { x: 260, y: 1300, dir: -1 }, { x: 1340, y: 1300, dir: 1 },
@@ -315,7 +315,7 @@ const NPCS: NpcDef[] = [
 const POIS: Poi[] = [
   { kind: 'waystone', at: WAYSTONE },
   ...BENCH.elements.map((el): Poi => ({ kind: 'encounter', id: seatId(el) })),
-  { kind: 'chest', id: relicId(BENCH.id), at: RELIC_AT, item: relicId(BENCH.id), orbs: 8, open: { courtReady: BENCH.id } },
+  { kind: 'chest', id: relicId(BENCH.id), at: CHEST_AT, crate: 'treasure-legend', orbs: 8, open: { courtReady: BENCH.id } },
   { kind: 'sign', at: { x: 940, y: 1840 }, text: 'THE GALE BENCH. Here the Breath-Tax was drafted. Keep to the spans. The air is not yours.' },
 ];
 

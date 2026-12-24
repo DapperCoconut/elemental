@@ -28,6 +28,7 @@ export interface PlasmaArenaApi {
   plasmaColor(owner: 'player' | 'npc', base: number): number;
   hasUpgrade(slot: string): boolean;
   hasPerk(owner: 'player' | 'npc', perkId: string): boolean;
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   spawnHitFlash(x: number, y: number, color: number): void;
   spawnDamageNumber(x: number, y: number, amount: number): void;
   showFloatingText(x: number, y: number, text: string, color: string): void;
@@ -167,6 +168,22 @@ interface PlasmaPermanentOrb {
   active: boolean;
 }
 
+// ── Focuses ───────────────────────────────────────────────────────────────
+
+/** Livewire: Plasma Burst strikes more often, wider, and never bites back. */
+const LIVEWIRE_STRIKES = 5;
+const LIVEWIRE_RADIUS = 1.3;
+const LIVEWIRE_ARENA_DAMAGE = 48;
+/** Faultline: the floor goes sooner and spares its owner most of it. */
+const FAULTLINE_FUSE_MS = 2000;
+const FAULTLINE_SELF_DAMAGE = 30;
+const FAULTLINE_BURST_DAMAGE = 2;
+/** Entropy: more blades for longer, and more volleys. */
+const ENTROPY_VOLLEY_MS = 3500;
+const ENTROPY_EXTRA_BLADES = 2;
+const ENTROPY_BLADE_MS = 11000;
+const ENTROPY_MISS_DAMAGE = 4;
+
 /** How far the Permanent Chaos orb reaches out to zap anyone who wanders close. */
 const PERMANENT_ORB_STRIKE_RADIUS = 110;
 
@@ -305,6 +322,14 @@ export class PlasmaKit {
   private avatar(owner: 'player' | 'npc'): PlasmaAvatar | null {
     return owner === 'player' ? this.playerAvatar : this.npcAvatar;
   }
+  private focus(owner: 'player' | 'npc', name: 'livewire' | 'faultline' | 'entropy'): boolean {
+    return this.arena.hasFocus(owner, `plasma-${name}`);
+  }
+  /** How far off the bot bothers with Plasma Burst: Livewire's wide, free strikes are worth throwing from range. */
+  npcBurstRange(): number { return this.focus('npc', 'livewire') ? 420 : 130; }
+  /** How long anyone may stand in this side's Unstable Arena before it goes. */
+  private arenaFuse(owner: 'player' | 'npc'): number { return this.focus(owner, 'faultline') ? FAULTLINE_FUSE_MS : 3000; }
+
   private fighter(owner: 'player' | 'npc'): Fighter {
     return owner === 'player' ? this.arena.player : this.arena.npc;
   }
@@ -546,7 +571,7 @@ export class PlasmaKit {
 
       if (playerIn) {
         arena.playerInAccum += delta;
-        if (arena.playerInAccum >= 3000) {
+        if (arena.playerInAccum >= this.arenaFuse(arena.owner)) {
           this.doPlasmaArenaExplode(arena);
           this.plasmaArenas.splice(i, 1);
           continue;
@@ -557,7 +582,7 @@ export class PlasmaKit {
 
       if (npcIn) {
         arena.npcInAccum += delta;
-        if (arena.npcInAccum >= 3000) {
+        if (arena.npcInAccum >= this.arenaFuse(arena.owner)) {
           this.doPlasmaArenaExplode(arena);
           this.plasmaArenas.splice(i, 1);
           continue;
@@ -747,8 +772,9 @@ export class PlasmaKit {
       }
 
       chaos.volleyAccum += delta;
-      if (chaos.volleyAccum >= 5000) {
-        chaos.volleyAccum -= 5000;
+      const volleyMs = this.focus(chaos.owner, 'entropy') ? ENTROPY_VOLLEY_MS : 5000;
+      if (chaos.volleyAccum >= volleyMs) {
+        chaos.volleyAccum -= volleyMs;
         this.doPlasmaChaosVolley(chaos.owner);
       }
     }
@@ -915,7 +941,7 @@ export class PlasmaKit {
       const g = this.ground();
       g.clear();
       for (const z of this.plasmaArenas) {
-        const urgency = Math.max(z.playerInAccum, z.npcInAccum) / 3000;
+        const urgency = Math.max(z.playerInAccum, z.npcInAccum) / this.arenaFuse(z.owner);
         PlasmaFx.drawZone(g, this.col(z.owner), z.x, z.y, z.radius, Phaser.Math.Clamp(urgency, 0, 1), t);
       }
       for (const p of this.solarPuddles) {
@@ -1035,7 +1061,8 @@ export class PlasmaKit {
     this.avatar(owner)?.play('punch', Math.atan2(ty - caster.y, tx - caster.x));
 
     // Three small AoEs land at the cursor, 0.2s apart.
-    for (let i = 0; i < 3; i++) {
+    const strikes = this.focus(owner, 'livewire') ? LIVEWIRE_STRIKES : 3;
+    for (let i = 0; i < strikes; i++) {
       this.plasmaClickBlasts.push({ x: tx, y: ty, owner, fireAt: now + i * 200 });
     }
     this.arena.showFloatingText(caster.x, caster.y - 36, '⚡ Plasma Burst', '#dd66ff');
@@ -1045,8 +1072,8 @@ export class PlasmaKit {
   private doPlasmaClickBlast(tx: number, ty: number, owner: 'player' | 'npc'): void {
     const caster = owner === 'player' ? this.arena.player : this.arena.npc;
     const targets = owner === 'player' ? this.arena.enemies : [this.arena.player];
-    const aoeRadius = splashOf(caster, 42);
-    const dmg = 4;
+    const aoeRadius = splashOf(caster, 42 * (this.focus(owner, 'livewire') ? LIVEWIRE_RADIUS : 1));
+    const dmg = this.focus(owner, 'faultline') ? FAULTLINE_BURST_DAMAGE : 4;
     const fx = this.fx(owner);
 
     // The strike itself: a bolt down from the caster, a rosette of forks at the impact and a
@@ -1097,9 +1124,9 @@ export class PlasmaKit {
     }
 
     // Missed: a red bolt snaps back to the caster, who takes 2 self-damage.
-    if (hitSet.size === 0) {
+    if (hitSet.size === 0 && !this.focus(owner, 'livewire')) {
       this.doPlasmaChainLightning(tx, ty, caster.x, caster.y, PLASMA.red);
-      caster.takeDamage(2, { selfInflicted: true });
+      caster.takeDamage(this.focus(owner, 'entropy') ? ENTROPY_MISS_DAMAGE : 2, { selfInflicted: true });
       this.arena.spawnHitFlash(caster.x, caster.y, this.col(owner)(0xff2244));
       fx.discharge(caster.x, caster.y, 22, 4, PLASMA.red, 220, 9);
       this.arena.showFloatingText(caster.x, caster.y - 30, '⚡ Missed!', '#ff4444');
@@ -1203,7 +1230,8 @@ export class PlasmaKit {
     const { scene } = this.arena;
     const caster = owner === 'player' ? this.arena.player : this.arena.npc;
     const bladeStorm = owner === 'player' && this.arena.hasUpgrade('f');
-    const count = bladeStorm ? 6 : 3;
+    const entropy = this.focus(owner, 'entropy');
+    const count = (bladeStorm ? 6 : 3) + (entropy ? ENTROPY_EXTRA_BLADES : 0);
     const speed = bladeStorm ? 475 : 380;
     const now = scene.time ? scene.time.now : 0;
 
@@ -1213,7 +1241,7 @@ export class PlasmaKit {
         x: caster.x, y: caster.y,
         vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
         owner,
-        expiresAt: now + 8000,
+        expiresAt: now + (entropy ? ENTROPY_BLADE_MS : 8000),
         spawnedAt: now,
         active: true,
       });
@@ -1702,16 +1730,19 @@ export class PlasmaKit {
 
     const player = this.arena.player;
     const npc = this.arena.npc;
+    const dmg = this.focus(arena.owner, 'livewire') ? LIVEWIRE_ARENA_DAMAGE : 80;
+    const selfDmg = this.focus(arena.owner, 'faultline') ? FAULTLINE_SELF_DAMAGE : dmg;
     const pDist = Phaser.Math.Distance.Between(arena.x, arena.y, player.x, player.y);
     if (pDist <= radius) {
       // Our own collapsing floor still hits us in co-op; the ally's is blocked.
-      if (arena.owner === 'player') Fighter.asNonAllyDamage(() => player.takeDamage(80, { selfInflicted: true }));
-      else player.takeDamage(80);
+      if (arena.owner === 'player') Fighter.asNonAllyDamage(() => player.takeDamage(selfDmg, { selfInflicted: true }));
+      else player.takeDamage(dmg);
       this.arena.spawnHitFlash(player.x, player.y, this.col(arena.owner)(0xaa22ff));
     }
     const nDist = Phaser.Math.Distance.Between(arena.x, arena.y, npc.x, npc.y);
     if (nDist <= radius) {
-      npc.takeDamage(80, arena.owner === 'npc' ? { selfInflicted: true } : undefined);
+      if (arena.owner === 'npc') npc.takeDamage(selfDmg, { selfInflicted: true });
+      else npc.takeDamage(dmg);
       this.arena.spawnHitFlash(npc.x, npc.y, this.col(arena.owner)(0xaa22ff));
       // Mastery req: the floor crumbling under an enemy, not under you.
       if (arena.owner === 'player') this.arena.recordMasteryStat('arenaCrumbles', 1);

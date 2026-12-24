@@ -85,18 +85,29 @@ in `splashOf(owner, r)`. Run `node .check-charms.mjs`. Details: `docs/claude/cha
 ### Focuses (perks are retired)
 
 One playstyle per element: a boost to part of its kit, nerfs elsewhere, and a tint (`src/data/Focuses.ts`, `FocusKit`).
-Cheat mode only for now; base five + Oil, Shadow, Ice, Growth, Crystal done. Kits read `hasFocus(owner, id)`; don't add perks or `hasPerk` branches.
-Run `.verify-focuses.mjs`. Details: `docs/claude/focuses.md`.
+Cheat mode only for now; all 100 elements have three (`src/data/focuses/` holds everything after the Lab fusions). A new element needs three. Kits read `hasFocus(owner, id)`; don't add perks or `hasPerk` branches.
+Run `node .check-focuses.mjs` and `.verify-focuses.mjs <element>`. Details: `docs/claude/focuses.md`.
+
+### Potions, crates and fishing
+
+Replaced every campaign item, artifact and food, the Vault and the Classic campaign: `src/potions/`, `ArenaPotions`, `src/ui/bag/` (TAB menu),
+fish/rods/anglers in `src/isles/content/stores.ts`. `potionsWork(arena)` says where they count (never ranked). A fight win pays a crate, not
+shards. Run `node .check-potions.mjs`. Details: `docs/claude/potions.md`.
 
 ### Quests
 
-Five quest givers on `QuestScene`, a TAB log (`QuestLogScene`), bounties and MEGA mutations (`src/quests/`). Report anything a quest could
+Seven quest givers on `QuestScene`, a TAB log (`QuestLogScene`), bounties, MEGA mutations (`src/quests/`) and anomaly runes in duels (`AnomalyKit`). Report anything a quest could
 count through `note()`. Run `node .check-quests.mjs`. Details: `docs/claude/quests.md`.
+
+### Hunter's Journal (replacing the Codex)
+
+The HUNTER tab in the TAB menu: `src/journal/`. Taped photos are small stills; clicking one runs the real arena in a window from a key script
+(`showcase`). Only Fire so far. Run `.verify-journal.mjs`. Details: `docs/claude/hunter-journal.md`.
 
 ### Legends (replaced the gauntlets)
 
-The roguelike climb: `src/legends/`, `LegendsScene`, `LegendsMapScene`. Both fighters can carry charms, items, artifacts, boons, focuses,
-masteries and mutations. **Damage from any charm, item or relic goes through `Fighter.dealEffect`, and anything that answers a hit
+The roguelike climb: `src/legends/`, `LegendsScene`, `LegendsMapScene`. Both fighters can carry charms, run-only potions, boons, focuses,
+masteries and mutations. **Damage from any charm, potion or boon goes through `Fighter.dealEffect`, and anything that answers a hit
 skips `Fighter.effectHit`**: otherwise the two sides' effects feed each other until the game freezes. In the arena, read what the
 player owns through the `arena.legends` gate, not `PlayerData`. Run `node .check-legends.mjs`. Details: `docs/claude/legends.md`.
 
@@ -120,7 +131,7 @@ Selection screens are slanted colour panels with live fighters, built from `src/
 
 ### Menu Dioramas
 
-The workshop menus (Shop, Labs, Vault, trophy hall, kit bag) are drawn rooms with a character, built from
+The workshop menus (Shop, Labs, trophy hall) are drawn rooms with a character, built from
 `src/ui/{Woodwork,SpeechBubble,ItemArt,Glassware,LabBench}.ts` + `src/ui/characters/`. **Dialogue there is
 business only** (prices, effects, "buy?", results — no banter). Details and the `.shot-menu.mjs` screenshot
 tool: `docs/claude/menu-dioramas.md`.
@@ -232,6 +243,11 @@ ability's controls change. Details: `docs/claude/ability-tray.md`.
 - **`Upgrades.ts`**: Upgrade definitions with `elementId`, `slot` (`click/e/r/f/q`), name, and `shardCost`. Only base elements (fire, water, life, air, earth) have upgrades.
 - **`MutationTree.ts`**: the mutation tree, and the builds rolled from it. Details: `docs/claude/mutations.md`.
 - **`Recipes.ts`**: Eight order-independent element fusion recipes.
+
+### Seas of Oblivion (ships and the open sea)
+
+Ships are built block by block (`ShipyardScene`), steered on open water (`OblivionScene`), and fought on: seven potion-fed rune stones each wake a
+deadly-sin worm that gives an element (`SinWorms.ts`). All in `src/isles/sea/`. Run `.verify-seas.mjs <part>`. Details: `docs/claude/seas-of-oblivion.md`.
 
 ### Ten Isles (the campaign)
 

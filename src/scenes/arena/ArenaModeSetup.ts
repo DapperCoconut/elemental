@@ -10,26 +10,24 @@ import { InvasionCoopKit, InvasionCoopArenaApi } from '../../invasion/InvasionCo
 import { DisgracedKingKit, DisgracedKingArenaApi } from '../../boss/DisgracedKingKit';
 import { WorldBossKit, WorldBossArenaApi } from '../../boss/framework/WorldBossKit';
 import { getWorldBossDef } from '../../boss/bosses';
-import { CampaignFormatKit, CampaignFormatArenaApi } from '../../elements/kits/CampaignFormatKit';
-import { GimmickKit, GimmickArenaApi } from '../../elements/kits/GimmickKit';
 import { IslesFightKit } from '../../isles/fight/IslesFightKit';
 import { SecretMapKit, SecretMapArenaApi } from '../../elements/kits/SecretMapKit';
 import { DuoKit, DuoArenaApi } from '../../elements/kits/DuoKit';
 import { isPledgeFight } from '../../data/FightFormats';
 import { RealityDungeonKit, RealityDungeonArenaApi } from '../../reality/RealityDungeonKit';
 import { RealityBossKit, RealityBossArenaApi } from '../../reality/RealityBossKit';
-import { getEffectiveFightDef } from '../../data/CampaignFightsHard';
 import { Net } from '../../network/NetworkManager';
 import { waterElement } from '../../elements/water';
 import { shotsNear } from '../../combat/ShotHandles';
 import { HubArenaKit } from '../../hub/HubArenaKit';
 import { LegendsKit } from '../../legends/LegendsKit';
+import { AnomalyKit } from '../../elements/kits/AnomalyKit';
 // Registers the sky's own boss with the resolver.
 import '../../legends/Zodiac';
 import { ELEMENT_MAP } from '../../elements/ElementRegistry';
 import { replayNpcMastery } from '../arena/NpcMasteryReplay';
 import { ELEMENT_TEXTURES } from './arenaConstants';
-import type { DifficultyConfig } from '../../entities/NpcOpponent';
+import type { DifficultyConfig, NpcOpponent } from '../../entities/NpcOpponent';
 import type { ArenaScene, ArenaSceneData } from '../ArenaScene';
 
 export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficultyConfig: DifficultyConfig, W: number, cy: number): void {
@@ -129,10 +127,8 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
       arena.npc.setHealthBarVisible(false);
       arena.npc.setActive(false).setVisible(false);
       (arena.npc.body as Phaser.Physics.Arcade.Body).enable = false;
-      // A campaign invasion is themed to its world: element-tinted manor,
-      // kin-only elemental husks.
-      // Island journeys are the mode; the City is unlisted, and the mansion is the campaign's.
-      arena.invasionKit.reset(invasionDifficulty, null, data.campaign?.worldId ?? null,
+      // Island journeys are the mode; the City and the mansion are unlisted.
+      arena.invasionKit.reset(invasionDifficulty, null, null,
         data.invasionMap === 'city' ? { partySize: data.invasionParty ?? 2 } : null,
         arena.journeyIsle ? { isle: arena.journeyIsle, partySize: data.invasionParty ?? 4 } : null);
     }
@@ -217,7 +213,7 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
       // A pledge fight hands the body on: the Sovereign resumes on the phase and at the
       // HP the last element left it, rather than standing back up whole.
       arena.worldBossKit.reset(
-        bossDef, arena.campaign?.hardMode === true || arena.isles?.hard === true, arena.tagTeam?.bossResume ?? null,
+        bossDef, arena.isles?.hard === true, arena.tagTeam?.bossResume ?? null,
       );
     }
   }
@@ -284,50 +280,10 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
     }
   }
 
-  // ── Standing arena rules: formats, gimmicks, secret modes ──────
-  // Formats come off the fight def; the gimmick is the world's standing rule
-  // and also runs under boss fights. Invasion and gauntlet nodes get neither
-  // (their ids resolve to no def, and their modes carry their own machinery).
+  // ── Standing arena rules ──────
   // World Shift's map kit and Duo's second opponent are built here too — they
   // are the same shape of thing: a rule the whole arena is playing under.
   {
-    if (!arena.formatKit) {
-      const api: CampaignFormatArenaApi = {
-        get scene() { return arena as Phaser.Scene; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        addEnemy: (f) => { arena.enemies.push(f); arena.enemyGroup.add(f, true); },
-        removeEnemy: (f) => {
-          arena.enemies = arena.enemies.filter((e) => e !== f);
-          arena.enemyGroup.remove(f, false, false);
-        },
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-        formatVictory: () => arena.endGame(true),
-      };
-      arena.formatKit = new CampaignFormatKit(api);
-    }
-    const fightDef = arena.campaign && !arena.isInvasion && !arena.gauntletState && !arena.worldBossId
-      ? getEffectiveFightDef(arena.campaign.fightId, arena.campaign.hardMode === true)
-      : undefined;
-    arena.formatKit.reset(fightDef?.format ?? null, arena.npcDifficulty.level);
-
-    if (!arena.gimmickKit) {
-      const api: GimmickArenaApi = {
-        get scene() { return arena as Phaser.Scene; },
-        get player() { return arena.player; },
-        get npc() { return arena.npc; },
-        get width() { return arena.scale.width; },
-        get height() { return arena.scale.height; },
-        showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-      };
-      arena.gimmickKit = new GimmickKit(api);
-    }
-    arena.gimmickKit.reset(
-      arena.campaign && !arena.isInvasion && !arena.gauntletState ? arena.campaign.worldId : null,
-    );
-
     // ── Ten Isles ────────────────────────────────────────────────
     if (!arena.islesKit) {
       arena.islesKit = new IslesFightKit({
@@ -447,6 +403,32 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
       });
     }
 
+    // ── Anomalies: a rune in the wall of a plain bot duel ─────────
+    arena.anomalyKit ??= new AnomalyKit({
+      get scene() { return arena as Phaser.Scene; },
+      get player() { return arena.player as Fighter; },
+      get npc() { return arena.npc as NpcOpponent; },
+      get width() { return arena.scale.width; },
+      get height() { return arena.scale.height; },
+      get duo() { return arena.duoKit; },
+      get npcElement() { return arena.npcElement; },
+      get npcDifficulty() { return arena.npcDifficulty; },
+      get npcSpeedMult() { return arena.npcSpeedMult; },
+      gameEnded: () => arena.gameEnded,
+      addEnemy: (f) => arena.addMapEnemy(f),
+      removeEnemy: (f) => arena.removeMapEnemy(f),
+      spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
+      becomeElement: (id) => {
+        // Its gear is by slot and comes along; a mastery belongs to the element it was learned on.
+        arena.applyNpcElement(id, { upgrades: arena.npcUpgrades, masteryBinds: {}, masteryOn: false, skin: null });
+        arena.npc.setTexture(ELEMENT_TEXTURES[id] ?? 'elem-water');
+      },
+      tickDormant: (ids, time, delta) => arena.quantumKit.tickLeftBehind(ids.filter((id) => !arena.playerIs(id)), time, delta),
+      win: () => arena.endGame(true),
+    });
+    arena.anomalyKit.reset(!arena.isOnline && !arena.isInvasion && !arena.isBossFight && !arena.worldBossId && !arena.reality && !arena.isles
+      && !arena.legends && !arena.rankedSeries && !arena.hub && !arena.secretMode && !data.secretMap && !arena.secretTag && !arena.tagTeam && !data.stabilize);
+
     // A tag-team enemy carries its wounds across the player's element swap. A boss does
     // too, but through its own kit — its HP is a per-phase pool, not one bar.
     if (arena.tagTeam?.enemyHp != null && !arena.worldBossId && !arena.isBossFight && !arena.reality) {
@@ -469,10 +451,6 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
         fontSize: '15px', color: '#8ad2ff', stroke: '#0a0510', strokeThickness: 3,
         letterSpacing: 2,
       }).setOrigin(0, 0.5).setDepth(21);
-    } else if (arena.tagTeam) {
-      const total = arena.tagTeam.enemies.length;
-      arena.showFloatingText(W / 2, 172,
-        `⚔ FOE ${arena.tagTeam.index + 1} / ${total}`, '#ffd27a');
     }
   }
 

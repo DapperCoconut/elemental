@@ -854,10 +854,10 @@ const POIS: Poi[] = [
   { kind: 'sign', at: { x: 1060, y: 2225 }, text: 'LENS GALLERY. Spots walk on the hour, every hour, which is now. Keep to the cool boards.' },
   { kind: 'sign', at: { x: 1060, y: 1640 }, text: 'MIRROR MAZE. Mirrors are to be turned by authorised staff only. Staff are bleached.' },
   { kind: 'sign', at: { x: 1060, y: 1000 }, text: 'SUN CHAIN. The sun is held by this chain. Do not touch the chain. Do not touch the sun.' },
-  { kind: 'chest', id: 'heliostat-chest-gallery', at: { x: 330, y: 1960 }, item: 'charm-heliostat-heliograph', coins: 220 },
-  { kind: 'chest', id: 'heliostat-chest-maze', at: { x: 1440, y: 1500 }, coins: 340, orbs: 4 },
-  { kind: 'chest', id: 'heliostat-chest-chain', at: { x: 1460, y: 460 }, item: 'charm-heliostat-pawl', orbs: 3 },
-  { kind: 'chest', id: 'heliostat-chest-crown', at: { x: 620, y: 260 }, coins: 600, orbs: 8, open: { monarch: 'auriel' } },
+  { kind: 'chest', id: 'heliostat-chest-gallery', at: { x: 330, y: 1960 }, crate: 'treasure-epic' },
+  { kind: 'chest', id: 'heliostat-chest-maze', at: { x: 1440, y: 1500 }, crate: 'treasure-rare', orbs: 4 },
+  { kind: 'chest', id: 'heliostat-chest-chain', at: { x: 1460, y: 460 }, crate: 'treasure-epic', orbs: 3 },
+  { kind: 'chest', id: 'heliostat-chest-crown', at: { x: 620, y: 260 }, crate: 'treasure-rare', orbs: 8, open: { monarch: 'auriel' } },
 ];
 
 export const HELIOSTAT_AREA: AreaDef = {

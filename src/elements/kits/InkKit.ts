@@ -106,6 +106,25 @@ const CARD_FLY_MS = 650;
 const CARD_DMG = 8;
 const CARD_R = 55;
 
+// Focuses
+/** Pinball: every wall makes the bounce hit harder, up to a cap. Winds up twice as fast. */
+const PINBALL_CHARGE = 2;
+const PINBALL_PER_WALL = 3;
+const PINBALL_DMG_MAX = 25;
+const PINBALL_GUN_DMG = 2;
+/** Slapstick: three peels at once, and a fall hurts (at most once per body in this long). */
+const SLAPSTICK_PEELS = [-0.7, 0, 0.7];
+const SLAPSTICK_BEHIND = 44;
+const SLAPSTICK_DMG = 10;
+const SLAPSTICK_GAP_MS = 1000;
+const SLAPSTICK_SKED_MS = 3000;
+/** Acme: out in half the time, and it bounces on past whoever it landed on. */
+const ACME_PULL_MS = 1500;
+const ACME_HOLD_MS = 2000;
+const ACME_HOP = 110;
+const ACME_HOP_MS = 480;
+const ACME_HOP_DMG = 20;
+
 // ── Bot ──────────────────────────────────────────────────────────────────────
 const NPC_SLAM_AT_MS = 2500;
 
@@ -144,6 +163,11 @@ interface FallingAnvil {
   ms: number;
   /** The crush: it lands on its own maker. */
   self: boolean;
+  /** Acme: where its one bounce goes (dx, dy), and whether this is that bounce. */
+  hop?: { x: number; y: number };
+  hopped?: boolean;
+  fromX?: number;
+  fromY?: number;
 }
 
 interface RestingAnvil {
@@ -188,6 +212,8 @@ interface Bounce {
   vy: number;
   until: number;
   hits: Map<Fighter, number>;
+  /** Walls hit so far (Pinball). */
+  walls: number;
   lastFlipX: number;
   lastFlipY: number;
 }
@@ -247,6 +273,8 @@ export interface InkHudCard {
 // ── Arena API ────────────────────────────────────────────────────────────────
 
 export interface InkArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -335,6 +363,8 @@ export class InkKit {
   /** A slipping body's carried velocity. */
   private slipVel = new Map<Fighter, { vx: number; vy: number }>();
   /** Bodies drawn squashed flat. */
+  /** Slapstick: when each body last took a fall's damage. */
+  private fellAt = new WeakMap<Fighter, number>();
   private squashed = new Set<Fighter>();
   /** Foux World: the set's walls and the studio round them while it is open. */
   private arenaRect: Phaser.Geom.Rectangle | null = null;
@@ -367,6 +397,18 @@ export class InkKit {
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.radius || 20; }
   private alive(f: Fighter | null | undefined): boolean { return !!f && f.active && f.hp > 0; }
   private get bounds(): Phaser.Geom.Rectangle { return this.api.scene.physics.world.bounds; }
+
+  private focus(owner: Owner, name: 'pinball' | 'slapstick' | 'acme'): boolean {
+    return this.api.hasFocus(owner, `ink-${name}`);
+  }
+  private gunDmg(owner: Owner): number { return this.focus(owner, 'pinball') ? PINBALL_GUN_DMG : GUN_DMG; }
+  private skedMax(owner: Owner): number { return this.focus(owner, 'slapstick') ? SLAPSTICK_SKED_MS : SKED_MAX_MS; }
+  private pullMs(owner: Owner): number { return this.focus(owner, 'acme') ? ACME_PULL_MS : PULL_MS; }
+  private holdMs(owner: Owner): number { return this.focus(owner, 'acme') ? ACME_HOLD_MS : HOLD_MS; }
+  /** How long a bounce the run so far is worth. */
+  private charged(owner: Owner): number {
+    return (this.now - this.side(owner).chargeStart) * (this.focus(owner, 'pinball') ? PINBALL_CHARGE : 1);
+  }
 
   private isInk(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === 'ink' : this.api.npcElementId === 'ink';
@@ -556,7 +598,7 @@ export class InkKit {
       && this.canAct(p, false) && p.getCooldownRatio(ID.r) >= 1) {
       this.startCharge('player');
     }
-    if (s.chargeStart > 0 && (rReleased || this.now - s.chargeStart >= SKED_MAX_MS)) {
+    if (s.chargeStart > 0 && (rReleased || this.charged('player') >= this.skedMax('player'))) {
       this.releaseCharge('player', mouseX, mouseY);
     }
 
@@ -588,7 +630,7 @@ export class InkKit {
   /** Let go of R: the run becomes a bounce, as long as the charge. */
   private releaseCharge(owner: Owner, tx: number, ty: number): void {
     const s = this.side(owner);
-    const ms = Phaser.Math.Clamp(this.now - s.chargeStart, SKED_MIN_MS, SKED_MAX_MS);
+    const ms = Phaser.Math.Clamp(this.charged(owner), SKED_MIN_MS, this.skedMax(owner));
     s.chargeStart = 0;
     this.avatar(owner)?.setRunning(false);
     this.avatar(owner)?.setHold(null);
@@ -684,7 +726,7 @@ export class InkKit {
     }
     this.bullets.push({
       owner, kind: 'shot', x: hand.x, y: hand.y, vx: Math.cos(ang) * BULLET_SPEED, vy: Math.sin(ang) * BULLET_SPEED,
-      born: this.now, life: this.bulletLife(), dmg: GUN_DMG,
+      born: this.now, life: this.bulletLife(), dmg: this.gunDmg(owner),
     });
     this.fx(owner).muzzle(hand.x, hand.y, ang);
     // Click+: every 50th shot, the hand goes too. The owner counts; the replica is told.
@@ -727,9 +769,11 @@ export class InkKit {
     // The owner's sim places it and names it; the replica waits for `ink-peel`.
     if (this.isReplica(owner)) return;
     const back = owner === 'player' ? Math.atan2(ty - f.y, tx - f.x) + Math.PI : f.facingAngle + Math.PI;
-    const x = f.x + Math.cos(back) * PEEL_BEHIND;
-    const y = f.y + Math.sin(back) * PEEL_BEHIND;
-    this.placePeel(owner, x, y);
+    const slap = this.focus(owner, 'slapstick');
+    const far = slap ? SLAPSTICK_BEHIND : PEEL_BEHIND;
+    for (const off of slap ? SLAPSTICK_PEELS : [0]) {
+      this.placePeel(owner, f.x + Math.cos(back + off) * far, f.y + Math.sin(back + off) * far);
+    }
   }
 
   private placePeel(owner: Owner, x: number, y: number): void {
@@ -771,7 +815,7 @@ export class InkKit {
     const ang = Math.atan2(ty - f.y, tx - f.x);
     s.bounce = {
       vx: Math.cos(ang) * SKED_SPEED, vy: Math.sin(ang) * SKED_SPEED,
-      until: this.now + ms, hits: new Map(), lastFlipX: -1e9, lastFlipY: -1e9,
+      until: this.now + ms, hits: new Map(), walls: 0, lastFlipX: -1e9, lastFlipY: -1e9,
     };
     this.fx(owner).word(f.x, f.y - 34, 'ZOOM!', 14, 22);
     this.fx(owner).dust(f.x, f.y + 14, 6, 26);
@@ -828,7 +872,9 @@ export class InkKit {
     const k = d > ANVIL_RANGE ? ANVIL_RANGE / d : 1;
     const x = f.x + (tx - f.x) * k;
     const y = f.y + (ty - f.y) * k;
-    this.falling.push({ owner, x, y, start: this.now, ms: ANVIL_FALL_MS, self: false });
+    const ang = Math.atan2(y - f.y, x - f.x);
+    const hop = this.focus(owner, 'acme') ? { x: Math.cos(ang) * ACME_HOP, y: Math.sin(ang) * ACME_HOP } : undefined;
+    this.falling.push({ owner, x, y, start: this.now, ms: ANVIL_FALL_MS, self: false, hop });
     this.relay(owner, `ink-slam:${Math.round(x)}:${Math.round(y)}`);
   }
 
@@ -862,10 +908,18 @@ export class InkKit {
       if (!this.isReplica(a.owner)) {
         for (const t of this.targetsOf(a.owner)) {
           if (Phaser.Math.Distance.Between(a.x, a.y, t.x, t.y) > r + this.bodyR(t)) continue;
-          this.hit(a.owner, t, ANVIL_DMG, true);
+          this.hit(a.owner, t, a.hopped ? ACME_HOP_DMG : ANVIL_DMG, true);
           if (this.alive(t)) this.flatten(t, FLAT_MS);
         }
       }
+    }
+    if (a.hop) {
+      const b = this.bounds;
+      this.falling.push({
+        owner: a.owner, x: Phaser.Math.Clamp(a.x + a.hop.x, b.x + 10, b.right - 10), y: Phaser.Math.Clamp(a.y + a.hop.y, b.y + 10, b.bottom - 10),
+        start: this.now, ms: ACME_HOP_MS, self: false, hopped: true, fromX: a.x, fromY: a.y,
+      });
+      return;
     }
     // F+ Doombringer: the anvil stays where it fell.
     if (this.up(a.owner, 'f')) this.resting.push({ owner: a.owner, x: a.x, y: a.y, until: this.now + DOOM_REST_MS, near: false, fed: false });
@@ -1140,7 +1194,7 @@ export class InkKit {
         }
       }
       // The anvil: pulled out over 3s, then held for up to 3s.
-      if (s.anvil === 'pull' && this.now - s.anvilAt >= PULL_MS) {
+      if (s.anvil === 'pull' && this.now - s.anvilAt >= this.pullMs(owner)) {
         s.anvil = 'held';
         s.anvilAt = this.now;
         this.avatar(owner)?.setHold('brace');
@@ -1151,8 +1205,8 @@ export class InkKit {
       if (s.anvil === 'held') {
         const held = this.now - s.anvilAt;
         if (this.isReplica(owner)) {
-          if (held >= HOLD_MS + REPLICA_HOLD_GRACE_MS) { s.anvil = null; this.avatar(owner)?.setHold(null); }
-        } else if (held >= HOLD_MS) {
+          if (held >= this.holdMs(owner) + REPLICA_HOLD_GRACE_MS) { s.anvil = null; this.avatar(owner)?.setHold(null); }
+        } else if (held >= this.holdMs(owner)) {
           this.crush(owner);
         } else if (owner === 'npc') {
           this.updateBotAnvil(held);
@@ -1179,6 +1233,7 @@ export class InkKit {
       if (f.y - r <= b.y + 2 && bo.vy < 0) { bo.vy = -bo.vy; bo.lastFlipY = this.now; flipped = true; this.fx(owner).wallBoing(f.x, f.y, 0, -1); }
       if (f.y + r >= b.bottom - 2 && bo.vy > 0) { bo.vy = -bo.vy; bo.lastFlipY = this.now; flipped = true; this.fx(owner).wallBoing(f.x, f.y, 0, 1); }
       if (flipped) {
+        bo.walls += 1;
         this.sfx(owner, 'boing', f.x, 1.2 + Math.random() * 0.3, 0.45);
         // The DVD logo's one moment of glory.
         if (Math.abs(bo.lastFlipX - bo.lastFlipY) < CORNER_MS) {
@@ -1191,7 +1246,7 @@ export class InkKit {
         if (Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) > r + this.bodyR(t) + SKED_HIT_PAD - 20) continue;
         if (this.now < (bo.hits.get(t) ?? 0)) continue;
         bo.hits.set(t, this.now + SKED_REHIT_MS);
-        this.hit(owner, t, SKED_DMG);
+        this.hit(owner, t, this.focus(owner, 'pinball') ? Math.min(PINBALL_DMG_MAX, SKED_DMG + bo.walls * PINBALL_PER_WALL) : SKED_DMG);
         this.fx(owner).word((f.x + t.x) / 2, (f.y + t.y) / 2 - 20, 'BONK!', 13, 18);
         this.sfx(owner, 'hit-heavy', t.x, 1.3, 0.6);
       }
@@ -1208,13 +1263,15 @@ export class InkKit {
     if (!this.alive(f) || !this.canAct(f, false)) { this.dropCharge(owner); return; }
     const t = this.targetsOf(owner)[0];
     if (t) { s.aimX = t.x; s.aimY = t.y; }
-    if (this.now - s.chargeStart >= s.plan) this.releaseCharge(owner, s.aimX, s.aimY);
+    if (this.charged(owner) >= Math.min(s.plan, this.skedMax(owner))) this.releaseCharge(owner, s.aimX, s.aimY);
   }
 
   /** How long a bot runs on the spot. A flattened or slipping target cannot get away from a long one. */
   private botSkedPlan(): number {
     const t = this.targetsOf('npc')[0];
     const wall = Date.now();
+    // Pinball: only a long bounce finds enough walls.
+    if (this.focus('npc', 'pinball')) return 3600 + Math.random() * 1400;
     if (t && (t.inkFlatUntil > wall + 1500 || t.inkSlipUntil > wall + 2500)) return 3000 + Math.random() * 1200;
     return 1200 + Math.random() * 900;
   }
@@ -1223,12 +1280,13 @@ export class InkKit {
   private updateBotAnvil(held: number): void {
     const f = this.api.npc;
     const t = this.targetsOf('npc')[0];
-    if (!t) { if (held >= NPC_SLAM_AT_MS) this.slam('npc', f.x + 60, f.y); return; }
+    const lastCall = Math.min(NPC_SLAM_AT_MS, this.holdMs('npc') - 500);
+    if (!t) { if (held >= lastCall) this.slam('npc', f.x + 60, f.y); return; }
     const d = Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y);
     const wall = Date.now();
     const helpless = t.stunnedUntil > wall + ANVIL_FALL_MS || t.inkSlipUntil > wall || t.inkFlatUntil > wall;
     const inReach = d <= ANVIL_RANGE + 20;
-    if ((helpless && inReach) || (inReach && held >= 1200) || held >= NPC_SLAM_AT_MS) {
+    if ((helpless && inReach) || (inReach && held >= 1200) || held >= lastCall) {
       // Lead the target by the fall.
       const body = t.body as Phaser.Physics.Arcade.Body | null;
       const lead = ANVIL_FALL_MS / 1000;
@@ -1308,6 +1366,10 @@ export class InkKit {
       }
       if (tripped) {
         this.slip(p.owner, tripped);
+        if (this.focus(p.owner, 'slapstick') && this.now - (this.fellAt.get(tripped) ?? -1e9) >= SLAPSTICK_GAP_MS) {
+          this.fellAt.set(tripped, this.now);
+          this.hit(p.owner, tripped, SLAPSTICK_DMG);
+        }
         this.relay(p.owner, `ink-pop:${p.id}`);
         continue;
       }
@@ -1404,7 +1466,7 @@ export class InkKit {
           const hy = sm.y + Math.sin(sm.aim) * 30;
           this.bullets.push({
             owner: sm.owner, kind: 'shot', x: hx, y: hy, vx: Math.cos(sm.aim) * BULLET_SPEED, vy: Math.sin(sm.aim) * BULLET_SPEED,
-            born: this.now, life: this.bulletLife(), dmg: GUN_DMG,
+            born: this.now, life: this.bulletLife(), dmg: this.gunDmg(sm.owner),
           });
           this.fx(sm.owner).muzzle(hx, hy, sm.aim);
         }
@@ -1541,14 +1603,14 @@ export class InkKit {
       if (!s.anvil || !this.alive(f)) continue;
       const tint = this.col(owner);
       if (s.anvil === 'pull') {
-        const u = Phaser.Math.Clamp((this.now - s.anvilAt) / PULL_MS, 0, 1);
+        const u = Phaser.Math.Clamp((this.now - s.anvilAt) / this.pullMs(owner), 0, 1);
         const back = Math.atan2(s.aimY - f.y, s.aimX - f.x) + Math.PI;
         const e = u * u * (3 - 2 * u);
         const ax = f.x + Math.cos(back) * 26 * (1 - e);
         const ay = f.y + Math.sin(back) * 10 * (1 - e) - 52 * e + Math.sin(t * 40) * (1 - e) * 1.2;
         anvil(air, tint, ax, ay, 0.35 + 0.65 * e, 1);
       } else {
-        const held = (this.now - s.anvilAt) / HOLD_MS;
+        const held = (this.now - s.anvilAt) / this.holdMs(owner);
         // The last second it starts to wobble — a warning.
         const wob = held > 0.66 ? Math.sin(t * 30) * (held - 0.66) * 6 : 0;
         anvil(air, tint, f.x + wob, f.y - 54, 1, 1, wob * 0.3);
@@ -1571,6 +1633,12 @@ export class InkKit {
       const u = Phaser.Math.Clamp((this.now - a.start) / a.ms, 0, 1);
       const tint = this.col(a.owner);
       dropShadow(ground, tint, a.x, a.y + 16, 30 + 50 * u, 0.4 + 0.6 * u);
+      // Acme's bounce: an arc from where it landed.
+      if (a.hopped) {
+        const fx = a.fromX ?? a.x, fy = a.fromY ?? a.y;
+        anvil(air, tint, fx + (a.x - fx) * u, fy + (a.y - fy) * u - Math.sin(u * Math.PI) * 80, 1, 1);
+        continue;
+      }
       const h = (1 - u * u) * (a.self ? 54 : 420);
       anvil(air, tint, a.x, a.y - h, 1, 1);
     }
@@ -1683,13 +1751,13 @@ export class InkKit {
     } : null);
     set('ink-sked', playerIs && s.chargeStart > 0 ? {
       name: 'Skedaddle', emoji: '💨', color: INK.white, priority: 151,
-      description: 'Running on the spot. Let go of R to bounce for as long as you have run (up to 5s).',
-      count: Math.round(Math.min(SKED_MAX_MS, this.now - s.chargeStart) / 100) / 10,
+      description: 'Running on the spot. Let go of R to bounce for as long as you have charged.',
+      count: Math.round(Math.min(this.skedMax('player'), this.charged('player')) / 100) / 10,
     } : null);
     set('ink-anvil', playerIs && s.anvil === 'held' ? {
       name: 'Anvil overhead', emoji: '⚓', color: INK.gray, priority: 149,
       description: 'Click to drop it on the cursor. Hold it too long and it lands on you.',
-      until: Date.now() + Math.max(0, HOLD_MS - (this.now - s.anvilAt)),
+      until: Date.now() + Math.max(0, this.holdMs('player') - (this.now - s.anvilAt)),
     } : null);
     set('ink-foux', playerIs && this.now < s.fouxUntil ? {
       name: 'Foux World', emoji: '🎬', color: INK.white, priority: 148,
@@ -1720,9 +1788,9 @@ export class InkKit {
   getBarRatio(abilityId: string): number {
     const p = this.api.player;
     const s = this.sides.player;
-    if (abilityId === ID.r && s.chargeStart > 0) return Math.min(1, (this.now - s.chargeStart) / SKED_MAX_MS);
-    if (abilityId === ID.f && s.anvil === 'pull') return Math.min(1, (this.now - s.anvilAt) / PULL_MS);
-    if (abilityId === ID.f && s.anvil === 'held') return Math.max(0, 1 - (this.now - s.anvilAt) / HOLD_MS);
+    if (abilityId === ID.r && s.chargeStart > 0) return Math.min(1, this.charged('player') / this.skedMax('player'));
+    if (abilityId === ID.f && s.anvil === 'pull') return Math.min(1, (this.now - s.anvilAt) / this.pullMs('player'));
+    if (abilityId === ID.f && s.anvil === 'held') return Math.max(0, 1 - (this.now - s.anvilAt) / this.holdMs('player'));
     if (abilityId === ID.click) {
       if (this.now < s.handBackAt) return 0;
       if (this.up('player', 'click')) return s.shots / HAND_EVERY;

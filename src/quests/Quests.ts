@@ -2,11 +2,14 @@ import { isCheatMode, saveKey } from '../data/Cheats';
 import { CHARMS } from '../data/charms/CharmDefs';
 import { ownsCharm } from '../data/charms/CharmSave';
 import * as PlayerData from '../data/PlayerData';
+import * as IslesSave from '../isles/IslesSave';
 import { isProgressLocked } from '../data/ProgressLock';
 import { RECIPES } from '../data/Recipes';
 import { UNSTABLE_RECIPES } from '../data/UnstableRecipes';
 import { GIVERS, getGiver, HARVEST_LEVEL, SILENCE_WAVE } from './QuestData';
-import { taskGoal, taskText } from './QuestText';
+import { harderTask, isCounted, taskGoal, taskText, vileReward } from './QuestText';
+import { bottleKey, POTIONS } from '../potions/PotionDefs';
+import { giveCrate, givePotion, takePotion } from '../potions/PotionSave';
 import type { ElementFilter, GiverId, JournalId, Quest, QuestBounty, QuestEvent, QuestReward, QuestTask } from './QuestTypes';
 
 /**
@@ -27,8 +30,14 @@ interface GiverState {
   count: number[];
   /** For tasks that want different things: what has been seen. */
   seen: string[][];
+  /** Vile Potions on the current quest, and whether it has had its Swift-Skip. */
+  vile?: number;
+  skipped?: boolean;
+  /** The hunter has handed over the journal. */
+  journal?: boolean;
 }
-type Save = Record<GiverId, GiverState>;
+/** `fish`: catches owed to a campaign that was not there to take them. */
+type Save = Record<GiverId, GiverState> & { fish?: Record<string, number> };
 
 const blank = (open = false): GiverState => ({ open, done: 0, accepted: false, count: [], seen: [] });
 
@@ -40,10 +49,11 @@ function load(): Save {
   let raw: string | null = null;
   try { raw = localStorage.getItem(key); } catch { /* storage unavailable */ }
   if (cache && cache.key === key && cache.raw === raw) return cache.save;
-  let p: Partial<Record<GiverId, Partial<GiverState>>> = {};
+  let p: Partial<Record<GiverId, Partial<GiverState>>> & { fish?: Record<string, number> } = {};
   try { p = raw ? JSON.parse(raw) : {}; } catch { /* corrupted: start fresh */ }
   const save = {} as Save;
   for (const g of GIVERS) save[g.id] = { ...blank(g.id === 'hunt'), ...(p[g.id] ?? {}) };
+  if (p.fish) save.fish = p.fish;
   cache = { key, raw, save };
   return save;
 }
@@ -62,6 +72,9 @@ const news: QuestNews[] = [];
 export const nextNews = (): QuestNews | undefined => news.shift();
 export const hasNews = (): boolean => news.length > 0;
 
+/** Something worth telling on the next menu that is not about a quest. */
+export function tellNews(text: string, accent: number): void { news.push({ text, accent }); }
+
 /** One line for each quest: a later step replaces the one still waiting to be shown. */
 function tell(id: GiverId, key: string, text: string): void {
   const accent = getGiver(id).accent, tag = `${key}\n`;
@@ -74,14 +87,40 @@ function tell(id: GiverId, key: string, text: string): void {
 
 export type GiverPhase = 'locked' | 'offer' | 'active' | 'ready' | 'king' | 'finished';
 
+export const vileOn = (id: GiverId): number => load()[id].vile ?? 0;
+
+/** The quest a giver is on, with its Vile Potions worked in. */
 export function currentQuest(id: GiverId): Quest | null {
-  return getGiver(id).quests[load()[id].done] ?? null;
+  const s = load()[id], quest = getGiver(id).quests[s.done], vile = s.vile ?? 0;
+  return !quest ? null : vile ? { ...quest, tasks: quest.tasks.map((t) => harderTask(t, vile)), reward: vileReward(quest.reward, vile) } : quest;
+}
+
+export const VILE_MAX = 3;
+/** Why this quest cannot take a Vile or a Swift-Skip Potion, or null. */
+export function pourBlocker(id: GiverId, potion: 'vile' | 'swift'): string | null {
+  const s = load()[id];
+  if (giverPhase(id) !== 'active') return 'Only a quest you are on.';
+  if (!currentQuest(id)!.tasks.some(isCounted)) return 'Nothing in this quest is counted.';
+  return potion === 'vile' ? ((s.vile ?? 0) >= VILE_MAX ? 'It cannot take any more.' : null) : s.skipped ? 'One Swift-Skip a quest.' : null;
+}
+/** Pour one on. True when it took. */
+export function pour(id: GiverId, key: string): boolean {
+  const potion = key.startsWith('vile') ? 'vile' : 'swift', x = key.endsWith(':x');
+  if (pourBlocker(id, potion) || !takePotion(key)) return false;
+  const s = load()[id];
+  if (potion === 'vile') s.vile = Math.min(VILE_MAX, (s.vile ?? 0) + (x ? 2 : 1));
+  else {
+    s.skipped = true;
+    currentQuest(id)!.tasks.forEach((t, i) => { if (isCounted(t)) s.count[i] = Math.min(taskGoal(t), (s.count[i] ?? 0) + Math.max(1, Math.round(taskGoal(t) * (x ? 0.4 : 0.2)))); });
+  }
+  persist();
+  return true;
 }
 
 export function giverPhase(id: GiverId): GiverPhase {
   const s = load()[id], g = getGiver(id);
   if (!s.open) return 'locked';
-  const quest = g.quests[s.done];
+  const quest = currentQuest(id);
   if (!quest) return 'finished';
   if (g.kingFrom !== undefined && s.done >= g.kingFrom && !PlayerData.isKingDefeated()) return 'king';
   if (!s.accepted) return 'offer';
@@ -98,6 +137,7 @@ export function taskCount(id: GiverId, i: number): number {
   const t = currentQuest(id)?.tasks[i], s = load()[id];
   if (!t) return 0;
   const n = t.on === 'fused' ? fusedCount(!!t.abstract)
+    : t.on === 'logged' ? (IslesSave.hasActive() ? Object.keys(IslesSave.S().fishLog).length : 0)
     : t.on === 'stabilised' ? UNSTABLE_RECIPES.filter((r) => PlayerData.isElementUnlocked(r.result)).length
     : s.count[i] ?? 0;
   return Math.min(taskGoal(t), n);
@@ -117,7 +157,36 @@ export const readyCount = (): number => GIVERS.filter((g) => giverPhase(g.id) ==
 
 export function hasJournal(j: JournalId): boolean {
   if (isCheatMode()) return true;
+  // The hunter gives it for talking. It used to be the pay for quest three, so whoever had done that has it.
+  if (j === 'hunter') return !!load().hunt.journal || load().hunt.done >= 3;
   return GIVERS.some((g) => g.quests.some((qq, i) => qq.reward.journal === j && i < load()[g.id].done));
+}
+
+/** The first talk with the hunter: true when the journal has just changed hands. */
+export function takeHunterJournal(): boolean {
+  if (hasJournal('hunter')) return false;
+  load().hunt.journal = true;
+  persist();
+  return true;
+}
+
+const paidSoFar = (id: GiverId): QuestReward[] => { const n = load()[id].done; return getGiver(id).quests.slice(0, n).map((qq) => qq.reward); };
+
+/** How many times harder everything in the mine is hit: the best pick-brace Stone has bound. */
+export const braceMult = (): number => Math.max(1, ...paidSoFar('stone').map((r) => r.brace ?? 1));
+
+/** The chance of a rune on the edge of an ordinary fight. Every quest done for Stone adds a little. */
+export const anomalyChance = (): number => 0.15 + 0.0125 * questsDone('stone');
+
+/** Rods and fish a quest paid belong to a campaign: hand them to the one being played, if there is one. */
+export function deliverCatch(): void {
+  if (!IslesSave.hasActive()) return;
+  for (const r of paidSoFar('depths')) if (r.rod && !IslesSave.count(r.rod)) IslesSave.gainRod(r.rod);
+  const s = load();
+  if (!s.fish) return;
+  for (const [id, n] of Object.entries(s.fish)) IslesSave.give(id, n);
+  delete s.fish;
+  persist();
 }
 
 /** Is a task of this kind being worked on? The Lab only brews samples while someone wants them. */
@@ -142,18 +211,30 @@ export function turnIn(id: GiverId): Quest | null {
   s.done++;
   s.accepted = false;
   s.count = []; s.seen = [];
+  delete s.vile; delete s.skipped;
   persist();
-  pay(quest.reward);
-  return quest;
+  // The surprises are settled here, so the board can say what came out.
+  const reward = { ...quest.reward, potions: quest.reward.potions?.map((p) => (p === 'random:x' ? randomX() : p)) };
+  pay(reward);
+  return { ...quest, reward };
 }
 
+/** Any X-Potion but the ones got in one way only. */
+const randomX = (): string => { const all = POTIONS.filter((p) => p.xText && !['slayer', 'respite'].includes(p.id)); return bottleKey([all[Math.floor(Math.random() * all.length)].id], 'x'); };
+
 function pay(r: QuestReward): void {
+  for (const p of r.potions ?? []) givePotion(p);
+  if (r.crate) giveCrate(r.crate);
   if (r.shards) PlayerData.addShards(r.shards);
   if (r.nuclei) PlayerData.addNuclei(r.nuclei);
   if (r.corrupt) PlayerData.addCorruptShards(r.corrupt);
   if (r.divine) PlayerData.addDivineNuclei(r.divine);
   if (r.fuel) PlayerData.addNightmareFuel(r.fuel);
   if (r.element) PlayerData.unlockElement(r.element);
+  if (r.fish) { const s = load(), owed = (s.fish ??= {}); for (const [id, n] of r.fish) owed[id] = (owed[id] ?? 0) + n; persist(); }
+  if (r.fish || r.rod) deliverCatch();
+  // A new rod goes straight into the hand: it is better than the one that was there, or has something the others do not.
+  if (r.rod && IslesSave.hasActive()) { IslesSave.S().rod = r.rod; IslesSave.persist(); }
 }
 
 function open(id: GiverId): void {
@@ -167,8 +248,10 @@ function open(id: GiverId): void {
 /** Bring out anyone whose terms were met before there was a board to stand at. */
 export function refreshGivers(): void {
   if (isProgressLocked()) return;
+  deliverCatch();
   if (isCheatMode()) { for (const g of GIVERS) if (!load()[g.id].open) { load()[g.id].open = true; persist(); } return; }
   if (fusedCount(false) > 0) open('venom');
+  if (IslesSave.hasActive() && Object.keys(IslesSave.S().fishLog).length) open('depths');
   // A star sign's charm is given only by the last boss of a Legend.
   if (CHARMS.some((c) => c.source.kind === 'star' && ownsCharm(c.id))) open('myth');
 }
@@ -201,6 +284,14 @@ function worth(t: QuestTask, e: QuestEvent): { n: number; key?: string } | null 
   if (t.on === 'sample' && e.on === 'sample') return { n: 1, key: e.result };
   if (t.on === 'explode' && e.on === 'explode') return !!t.grave === e.grave ? one : null;
   if (t.on === 'legend' && e.on === 'legend') return !t.rank || e.rank === t.rank ? one : null;
+  if (t.on === 'fish' && e.on === 'fish') {
+    if ((t.fish && !t.fish.includes(e.fish)) || (t.home && !t.home.includes(e.home as 'any')) || (t.isle && e.isle !== t.isle) || e.size < (t.minSize ?? 0)) return null;
+    // The Hub's own pool is nobody's water.
+    if (t.each === 'isle') return e.isle ? { n: 1, key: e.isle } : null;
+    return t.each ? { n: 1, key: e.fish } : one;
+  }
+  if (t.on === 'mine' && e.on === 'mine') return (!t.kind || t.kind === e.kind) && e.floor >= (t.minFloor ?? 0) ? one : null;
+  if (t.on === 'anomaly' && e.on === 'anomaly') return t.kind && t.kind !== e.kind ? null : t.each ? { n: 1, key: e.kind } : one;
   if (t.on === 'adventure' && e.on === 'adventure') return !t.big || e.big ? one : null;
   return one;
 }
@@ -208,16 +299,19 @@ function worth(t: QuestTask, e: QuestEvent): { n: number; key?: string } | null 
 const INVASION_ORDER = ['normal', 'brutal', 'masochistic'];
 const harder = (got: string, asked: string): boolean => INVASION_ORDER.indexOf(got) >= INVASION_ORDER.indexOf(asked);
 
+/** The mine runs in an arena whose fights count for nothing, but digging there is the whole point of it. */
+const ALWAYS: QuestEvent['on'][] = ['mine', 'dungeon'];
+
 /** Something happened. Moves every accepted quest it counts for, and opens anyone it should. */
 export function note(e: QuestEvent): void {
-  if (isProgressLocked()) return;
+  if (isProgressLocked() && !ALWAYS.includes(e.on)) return;
   const save = load();
   let changed = false;
   for (const g of GIVERS) {
-    const s = save[g.id], quest = g.quests[s.done];
+    const s = save[g.id], quest = currentQuest(g.id);
     if (!s.open || !s.accepted || !quest) continue;
     // Cheap test first: this runs on every husk that dies.
-    const counted = quest.tasks.findIndex((t) => e.on === 'lab' && (t.on === 'fused' || t.on === 'stabilised'));
+    const counted = quest.tasks.findIndex((t) => (e.on === 'lab' && (t.on === 'fused' || t.on === 'stabilised')) || (e.on === 'fish' && t.on === 'logged'));
     if (counted < 0 && !quest.tasks.some((t) => worth(t, e))) continue;
     const before = quest.tasks.map((_, i) => taskCount(g.id, i));
     let moved = false;
@@ -248,4 +342,6 @@ export function note(e: QuestEvent): void {
   if (e.on === 'wave' && e.wave >= SILENCE_WAVE) open('silence');
   if (e.on === 'legend' && e.rank === 'final') open('myth');
   if (e.on === 'lab') open('venom');
+  if (e.on === 'fish') open('depths');
+  if (e.on === 'mine') open('stone');
 }

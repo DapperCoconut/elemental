@@ -65,7 +65,7 @@ export const MERIDIAN_NPCS: NpcDef[] = [
         lines: [
           'Off the Stair and onto the quay — eyes down, the stones throw it back at you. Welcome to Meridian.',
           'It is noon. It is always noon. You will stop asking what time it is in about a day. Everybody does.',
-          'Hulls, mending, boats: that is me. Tackle is Halloran, east by the lighthouse. Bread is the Golden Crust.',
+          'Hulls, mending, boats: that is me. Rods and brewing is Halloran, east by the lighthouse. Potions, the Glass Counter.',
           'Customs will want your bags first. All of them. Opened. On the table. In the sun. Do not argue. It is quicker.',
         ],
       },
@@ -105,28 +105,28 @@ export const MERIDIAN_NPCS: NpcDef[] = [
       },
       {
         lines: [
-          'The Glass Counter! Every item on show, nothing in a drawer, nothing under a cloth. Clarity is good for trade.',
-          'That is what I am supposed to say. Items — bits of the isle that do things. Lenses, tickets, a locket.',
-          'Equip three — TAB, then pick. Food at the counter too. Eat it here. Wrapped food is a hiding place, I am told.',
+          'The Glass Counter! Every bottle on show, nothing in a drawer, nothing under a cloth. Clarity is good for trade.',
+          'That is what I am supposed to say. Potions, then: Damage, Heal, Speed, Clock. And a rod, if you fish.',
+          'I sell crates as well. Nailed shut! I am told a crate is a hiding place. I tell them it is a surprise.',
         ],
       },
     ],
     barks: [
       { when: DESPOT, lines: ['A box! With a lid! Come and look!'] },
-      { lines: ['Everything on show!', 'Charms, lenses, sun-tea.', 'Nothing hidden here, officer.'] },
+      { lines: ['Everything on show!', 'Potions, crates, rods.', 'Nothing hidden here, officer.'] },
     ],
   },
 
-  // ── Tackle shop ───────────────────────────────────────────────────
+  // ── The angler ────────────────────────────────────────────────────
   {
-    id: 'meridian-tackle', name: 'Wren Halloran', title: 'Halloran\'s Lines & Lenses', at: AT.tackle,
-    role: { kind: 'tackle', id: 'meridian-tackle' },
+    id: 'meridian-tackle', name: 'Wren Halloran', title: 'Angler — Halloran\'s Lines & Lenses', at: AT.tackle,
+    role: { kind: 'angler', id: 'meridian-angler' },
     look: { body: 0xb8785a, accent: 0x3a6a7a, hat: 'souwester', traits: ['rod', 'scarf'], size: 1.0, eye: 0xc8e0f0 },
     talks: [
       {
         when: DESPOT,
         lines: [
-          'I fished last night. In the dark. The beacon bass came up glowing like a lamp under the water. Hundreds.',
+          'I fished last night. In the dark. The Glint Herring came up shining like lamps under the water. Hundreds.',
           'They come up to feed at night. Nobody knew. Twenty-two years and nobody knew what a fish does at night.',
         ],
       },
@@ -140,28 +140,28 @@ export const MERIDIAN_NPCS: NpcDef[] = [
       {
         when: { prince: 'sigil' },
         lines: [
-          'Sigil is down and the Mana Font in the Arcane Court is fishable without a permit. Rune trout! Hex eels!',
-          'You want the prism rod for it. The font is liquid light; a plain rod just shows you glare. Prism splits it.',
+          'Sigil is down and nobody asks for a permit at the Mana Font any more. I went up and fished it. In a hat!',
+          'I had a Zenith Koi on the line. Nearly. White as the noon, with one black spot. Bring me one if you do better.',
         ],
       },
       {
         lines: [
-          'Halloran\'s Lines and Lenses. Rods, hooks, and the only prism rod on the Outer Sea. I grind the tips myself.',
-          'Sea fish off the Stair or the moles — herring for learning, skate if you have a strong arm and patience.',
-          'The noon pool up the hill and the Mana Font want the prism rod. Too bright to see into without it.',
+          'Halloran\'s Lines and Lenses. I sell rods, I buy fish, and I brew fish into potions. Any angler will.',
+          'Solmara\'s own is Divine Respite: drink it when you die, and you get up again. Eight Glint Herring, that takes.',
+          'Bring a Zenith Koi and six Glint Herring and I will make you a Prism Rod. Koi are rare. I grind the tips myself.',
+          'I do a Sea Potion too. Pour it in the Hub\'s fishing pool and the pool turns to our water, herring, koi and all.',
         ],
       },
     ],
     barks: [
-      { when: DESPOT, lines: ['They feed at NIGHT!', 'Beacon bass by the hundred.'] },
-      { lines: ['Prism rods, ground by hand.', 'Herring on the Stair this morning.', 'Do not look at the buoys. They look back.'] },
+      { when: DESPOT, lines: ['They feed at NIGHT!', 'Glint Herring by the hundred.'] },
+      { lines: ['Fish in, potions out.', 'Prism Rods, ground by hand.', 'Herring on the Stair this morning.', 'Do not look at the buoys. They look back.'] },
     ],
   },
 
-  // ── Bakery ────────────────────────────────────────────────────────
+  // ── The baker ─────────────────────────────────────────────────────
   {
     id: 'meridian-baker', name: 'Dorrit Amberley', title: 'The Golden Crust', at: AT.baker,
-    role: { kind: 'bakery', id: 'meridian-bakery' },
     look: { body: 0xe8b890, accent: 0xf4ecd8, hat: 'chef', traits: ['apron'], size: 1.2, eye: 0xa86a3a },
     talks: [
       {
@@ -181,15 +181,15 @@ export const MERIDIAN_NPCS: NpcDef[] = [
       {
         when: { questDone: 'meridian-queue-bread' },
         lines: [
-          'Old Ezekiel ate his queue-loaf in the queue and nobody docked him a minute. The whole line clapped.',
+          'Old Ezekiel drank his potion and ate his loaf in the queue and nobody docked him a minute. The line clapped.',
           'I bake twelve for the queue every morning now. Every noon, I mean. There is no morning. You know what I mean.',
         ],
       },
       {
         lines: [
           'The Golden Crust! Everything gold on this isle is the Despot\'s except my crust. He has not thought of it yet.',
-          'Bring me a catch and coin and I will bake it into something that sees you through a fight. One fight.',
-          'I bake for the Dusk-house queue as well. People faint in that line. Bread helps. Shade would help more.',
+          'It is only bread, mind. If you want seeing through a fight, that is a potion: the Glass Counter, or Halloran.',
+          'I bake for the Dusk-house queue. People faint in that line. Bread helps. Shade would help more.',
         ],
       },
     ],
@@ -275,7 +275,7 @@ export const MERIDIAN_NPCS: NpcDef[] = [
     ],
     barks: [
       { when: DESPOT, lines: ['Lids on! Lids on everything!', 'Salt herring! Kept in the dark!'] },
-      { lines: ['Herring! Fresh as now!', 'Mackerel like a mirror!', 'Buy it before the slab cooks it.'] },
+      { lines: ['Herring! Fresh as now!', 'Cod as long as your arm!', 'Buy it before the slab cooks it.'] },
     ],
   },
 

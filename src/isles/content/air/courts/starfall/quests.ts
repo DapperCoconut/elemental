@@ -81,12 +81,12 @@ export const STARFALL_QUESTS: QuestDef[] = [
     offer: [
       'The pool\'s dimming. Every week, a shade darker. Comets used to run so thick you could read by them.',
       'The Lamp-Office sank copper rods in it last spring. Draws the light off into jars, for the Lung\'s lamps.',
-      'Catch me a few, so I know they\'re still running. Then let\'s go and look at that copper together.',
+      'Catch me one comet, so I know they\'re still running. Then let\'s go and look at that copper together.',
     ],
-    accept: ['Skyline rod, mind. Anything else melts. Minnows in the shallows; perch sit deep and fight like falling.'],
+    accept: ['Two plain minnows first. Comets chase them. Then sit and wait. One bite in forty, so bring a pipe.'],
     stages: [
-      { objective: { kind: 'fish', fish: 'fish-comet-minnow', count: 2 }, hint: 'Catch 2 Comet Minnows in the Starpool (skyline rod)' },
-      { objective: { kind: 'fish', fish: 'fish-meteor-perch', count: 1 }, hint: 'Land a Meteor Perch from the bottom of the Starpool' },
+      { objective: { kind: 'fish', fish: 'fish-minnow', count: 2 }, hint: 'Catch 2 Minnows in the Starpool to draw the comets in' },
+      { objective: { kind: 'fish', fish: 'fish-comet-minnow', count: 1 }, hint: 'Catch 1 Comet Minnow in the Starpool (rare: a Skyline Rod or an Angler Potion helps)' },
       { objective: { kind: 'visit', area: 'starfall', at: { x: SIPHON.x, y: 1390 }, r: 70, label: 'The Lamp-Office siphon' }, hint: 'Look at the copper siphon on the Starpool\'s east rim' },
       {
         objective: {
@@ -114,9 +114,9 @@ export const STARFALL_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Copper out and the pool filling with light again. Look — you can see the comets turning in it.',
-      'Here. Fishing money. I\'ve nothing to spend it on but hooks, and the hooks never wear out up here.',
+      'Here. Fishing money, and a crate I hooked years back and never opened. I was after comets. Not crates.',
     ],
-    reward: { orbs: 6, coins: 60 },
+    reward: { orbs: 6, coins: 60, crate: 'treasure-rare' },
   },
   {
     id: 'starfall-newstar',
@@ -168,9 +168,9 @@ export const STARFALL_QUESTS: QuestDef[] = [
     ],
     complete: [
       'IT\'S MINE. Well, it\'s the sky\'s. But I get to name it. I\'m calling it Ashwick\'s Star. After all of us.',
-      'Here — my pocket money. And Grandad says have his best nebula ray. It\'s full of tiny stars. Like mine.',
+      'Here — my pocket money. And Grandad says have his Angler Potion. Fish bite twice as fast. He only ever falls asleep.',
     ],
-    reward: { orbs: 7, coins: 40, item: 'fish-nebula-ray', itemCount: 1 },
+    reward: { orbs: 7, coins: 40, potions: ['angler:b'] },
   },
   {
     id: 'starfall-lamps',

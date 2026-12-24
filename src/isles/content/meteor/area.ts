@@ -411,7 +411,7 @@ const POIS: Poi[] = [
   { kind: 'meteor', at: METEOR_AT },
   { kind: 'waystone', at: { x: 1030, y: 1170 } },
   { kind: 'door', at: { x: SKIFF.x, y: SKIFF.y - 34 }, to: 'emberport', arrive: EMBERPORT_PIER, label: 'The Ferryman’s skiff — back to Emberport' },
-  { kind: 'chest', id: 'fallpoint-chest-wreck', at: { x: 330, y: 760 }, coins: 600, orbs: 3, item: 'charm-fallpoint-glass' },
+  { kind: 'chest', id: 'fallpoint-chest-wreck', at: { x: 330, y: 760 }, crate: 'treasure-epic', orbs: 3 },
   {
     kind: 'sign', at: { x: 1000, y: 1250 },
     text: 'Scratched in the glass with a boat-hook: FALLPOINT. Under it, smaller, in another hand: IT DID NOT GO OUT.',

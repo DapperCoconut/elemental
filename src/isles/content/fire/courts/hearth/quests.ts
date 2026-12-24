@@ -77,36 +77,36 @@ export const HEARTH_QUESTS: QuestDef[] = [
     reward: { orbs: 2, coins: 30 },
   },
 
-  // ── 2. Paid in Claws — fish + deliver + duel ────────────────────────────────
+  // ── 2. Paid in Fins — fish + deliver + duel ────────────────────────────────
   {
     id: 'hearth-q-cistern',
     area: 'hearth',
-    name: 'Paid in Claws',
+    name: 'Paid in Fins',
     giver: 'hearth-wick',
     offer: [
-      'The Prince taxes my catch by the claw. I\'m two crayfish short this quarter. Two!',
+      'The Prince taxes my catch by the fin. I\'m two perch short this quarter. Two!',
       'Varnaby the clerk takes tithe in kind if you bring it to him at the office. Up top, by the lamps.',
-      'Catch me two soot crayfish and walk them up to him on my account? My knees don\'t climb.',
+      'Catch me two perch and walk them up to him on my account? My knees don\'t climb.',
     ],
     accept: [
-      'Stand at the cistern\'s edge and cast. When it bites, keep it in the bar. Crayfish are lazy.',
+      'Stand at the cistern\'s edge and cast. When it bites, keep it in the bar. Perch are easily fooled.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: 'fish-soot-crayfish', count: 2 },
-        hint: 'Catch 2 soot crayfish in the cistern',
+        objective: { kind: 'fish', fish: 'fish-perch', count: 2 },
+        hint: 'Catch 2 Perch in the Hearth Cistern',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'hearth-varnaby', item: 'fish-soot-crayfish', count: 2,
+          kind: 'deliver', npc: 'hearth-varnaby', item: 'fish-perch', count: 2,
           lines: [
-            'Two soot crayfish, on account of W. Dunmore. Paid. In full.',
+            'Two perch, on account of W. Dunmore. Paid. In full.',
             'Between us, his account says he paid six. Tell him nothing. He\'ll only worry.',
             'One thing. Bailiff Sluice watched you fish. The cistern\'s the Prince\'s water. He\'ll want a rod-fee.',
             'He waits at the foot of the middle stair. He charges whatever you\'ve got. Don\'t pay him.',
           ],
         },
-        hint: 'Take 2 soot crayfish up to Varnaby at the tithe office',
+        hint: 'Take 2 Perch up to Varnaby at the tithe office',
       },
       {
         objective: {
@@ -123,10 +123,10 @@ export const HEARTH_QUESTS: QuestDef[] = [
             at: { x: 1200, y: 960 },
             look: { body: 0x7f8f96, accent: 0x2b3a44, hat: 'tricorn', traits: ['rod', 'satchel', 'brand'], size: 1.15 },
             challenge: [
-              'You dipped a line in the Prince\'s cistern. Two claws out. That\'s a rod-fee, and the fee is everything.',
+              'You dipped a line in the Prince\'s cistern. Two perch out. That\'s a rod-fee, and the fee is everything.',
               'Dunmore\'s paid up? Lovely. Then you can pay for him. Turn out your pockets.',
             ],
-            beaten: ['Fine. Fine! Fish where you like. I\'ll say the crayfish jumped out on their own.'],
+            beaten: ['Fine. Fine! Fish where you like. I\'ll say the perch jumped out on their own.'],
             coins: 30,
           },
         },
@@ -170,9 +170,9 @@ export const HEARTH_QUESTS: QuestDef[] = [
     ],
     complete: [
       'He PAID me! All four days! And he said "the boy can keep his brushes, they\'re cursed anyway".',
-      'I don\'t know what that means but I\'m keeping them. Here, this is from my secret tin.',
+      'I don\'t know what that means but I\'m keeping them. Here, this is from my secret tin. It makes you run fast.',
     ],
-    reward: { orbs: 3, coins: 20 },
+    reward: { orbs: 3, coins: 20, potions: ['speed:l'] },
   },
 
   // ── 4. Cooked Books — collect + talk + defeat ────────────────────────
@@ -249,6 +249,6 @@ export const HEARTH_QUESTS: QuestDef[] = [
       'He yielded. I heard it through the door. "Then let them keep their own." That\'s what he said.',
       'The watch is yours if you ever want it. You won\'t. Take this instead. And my thanks. And my oath.',
     ],
-    reward: { orbs: 6, coins: 100 },
+    reward: { orbs: 6, coins: 100, crate: 'treasure-rare' },
   },
 ];

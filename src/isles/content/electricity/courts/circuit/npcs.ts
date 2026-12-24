@@ -35,7 +35,7 @@ export const CIRCUIT_NPCS: NpcDef[] = [
         when: EMPRESS,
         lines: [
           'I sold a box of candles this morning. CANDLES. Out of my own back room, where they\'ve been for nine years.',
-          'Charms on the shelf, same as ever. Everything else I own is suddenly legal. I don\'t know how to price it.',
+          'Potions on the shelf, same as ever. Everything else I own is suddenly legal. I don\'t know how to price it.',
         ],
       },
       {
@@ -57,7 +57,7 @@ export const CIRCUIT_NPCS: NpcDef[] = [
           'Pennywhistle\'s Components. Resistors, valves, fuses, wire by the yard — all metered, all stamped.',
           'You\'re not from the Grid, are you. No number on you. Lucky. Everyone in here has a number by the door.',
           'Mine\'s 4-7-2, brown-violet-red. That\'s how much I\'m allowed to draw. That\'s all a rating is.',
-          'Charms are on the top shelf — you can wear three. Components, but they\'ll fight for you.',
+          'Potions are on the top shelf, crates on the bottom. Neither\'s rated. Nobody\'s asked me yet, so shh.',
         ],
       },
     ],
@@ -66,7 +66,7 @@ export const CIRCUIT_NPCS: NpcDef[] = [
       {
         lines: [
           'Stamped and metered!', 'Valves, warm or cold!', 'Wire by the yard, to the rating.',
-          'Mind the charms, they\'re live.',
+          'Mind the shelf, it\'s live.',
         ],
       },
     ],
@@ -221,7 +221,7 @@ export const CIRCUIT_NPCS: NpcDef[] = [
         when: EMPRESS,
         lines: [
           'I took the handle off our crank. Look! I\'m using it as a sword. Gran says I\'m terrible at sword.',
-          'We had diode darts for supper and nobody said "theft" once. Gran had THREE.',
+          'We had Volt Herring for supper and nobody said "theft" once. Gran had THREE.',
         ],
       },
       {
@@ -233,22 +233,22 @@ export const CIRCUIT_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_SPARK },
         lines: [
-          'Gran ate two darts and she was up out of the chair. She cranked a whole hour. A WHOLE HOUR.',
+          'Gran drank it all and she was up out of the chair. She cranked a whole hour. A WHOLE HOUR.',
           'We made the Draw. First time this season. The meter-reader went past and didn\'t even stop.',
         ],
       },
       {
         when: { quest: Q_SPARK },
         lines: [
-          'The darts are in the sump. The black pool past the Rail. They glow green when they swim.',
-          'Bring them to Gran. She\'s in the dark house by the mill. Number 1-0-7, with the red lock.',
+          'Volt Herring are in the sump. The black pool past the Rail. They glow blue. Two, then Gus in Terminus brews.',
+          'Take the potion to Gran. She\'s in the dark house by the mill. Number 1-0-7, with the red lock.',
         ],
       },
       {
         lines: [
           'I crank for us and for Gran down by the mill. Two quotas. My arms are ever so long now. Look.',
           'Gran used to be a lamplighter. Before. She doesn\'t talk about it. She sits in the dark a lot.',
-          'They say a diode dart puts the spark back in you. Gran\'s spark\'s gone out, I think.',
+          'They say a Charge Potion puts the spark back in you. Gran\'s spark\'s gone out, I think.',
         ],
       },
     ],
@@ -283,7 +283,7 @@ export const CIRCUIT_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_SPARK },
         lines: [
-          'Wick\'s darts. I\'d forgotten what it feels like, the spark. Like lighting the first lamp of the night.',
+          'Wick\'s potion. I\'d forgotten what it feels like, the spark. Like lighting the first lamp of the night.',
           'My Ambrose lit the lamps on this street. They earthed him the first year. Lamplighters went first.',
         ],
       },

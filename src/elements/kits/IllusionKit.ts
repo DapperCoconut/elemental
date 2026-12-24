@@ -148,6 +148,29 @@ const SHIFT_WINDOW_MS = 2500;
 /** After a shift, the tally starts again from nothing and cannot fire for this long. */
 const SHIFT_LOCK_MS = 1500;
 
+// ── Focuses ──────────────────────────────────────────────────────────────────
+/** Kaleidoscope: a wider fan of illusions, and they crack a little when they reach a wall. */
+const KALEIDO_FAN: Array<{ deg: number; speed: number }> = [
+  { deg: -32, speed: 1 }, { deg: -24, speed: 0.95 }, { deg: -16, speed: 1 }, { deg: -8, speed: 0.95 },
+  { deg: 8, speed: 0.95 }, { deg: 16, speed: 1 }, { deg: 24, speed: 0.95 }, { deg: 32, speed: 1 }, { deg: 0, speed: 0.8 },
+];
+/** Share of a full crack: 3 of 10. */
+const KALEIDO_WALL_CRACK = 0.3;
+const KALEIDO_SHOT_DAMAGE = 14;
+/** Body Double: the clone stays, pays back double and goes off. */
+const DOUBLE_GUISE_MS = 5000;
+const DOUBLE_PAYOUT = 0.4;
+const DOUBLE_BURST_DAMAGE = 25;
+const DOUBLE_BURST_R = 100;
+const DOUBLE_VEIL_MS = 4000;
+/** …so a bot walks its clone right up to them. */
+const DOUBLE_BOT_RANGE = 45;
+/** Quick Change: arriving anywhere loads a fan of three. */
+const QUICK_MS = 3000;
+const QUICK_FAN = [-0.15, 0, 0.15];
+const QUICK_HOP_MS = 2000;
+const QUICK_CRACK_DAMAGE = 5;
+
 // ── World objects ────────────────────────────────────────────────────────────
 
 /** A Crack Shot in flight. The Projectile itself lives in ArenaScene's shared group. */
@@ -298,6 +321,8 @@ interface Side {
   cloneSentAt: number;
   /** Re-Trick (F+): the surprise bonus runs until here. */
   retrickUntil: number;
+  /** Quick Change (focus): the next Crack Shot before here is a fan of three. */
+  quickUntil: number;
 }
 
 function makeSide(owner: Owner): Side {
@@ -308,13 +333,15 @@ function makeSide(owner: Owner): Side {
     masked: false, maskCastAt: -MASK_COOLDOWN_MS,
     shiftLog: [], shiftRaw: -1, shiftLockUntil: 0, dupUntil: 0, dupVeil: null,
     guiseUntil: 0, guiseInstalled: false, cloneX: 0, cloneY: 0, cloneVx: 0, cloneVy: 0,
-    cloneStored: 0, cloneTexture: '', cloneScale: 1, cloneSentAt: 0, retrickUntil: 0,
+    cloneStored: 0, cloneTexture: '', cloneScale: 1, cloneSentAt: 0, retrickUntil: 0, quickUntil: 0,
   };
 }
 
 // ── Arena API ────────────────────────────────────────────────────────────────
 
 export interface IllusionArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -499,6 +526,16 @@ export class IllusionKit {
     return owner === 'player' ? this.api.hasUpgrade(slot) : this.api.hasNpcUpgrade(slot);
   }
 
+  private focus(owner: Owner, name: 'kaleidoscope' | 'double' | 'quickchange'): boolean {
+    return this.api.hasFocus(owner, `illusion-${name}`);
+  }
+  private shotDamage(owner: Owner): number { return this.focus(owner, 'kaleidoscope') ? KALEIDO_SHOT_DAMAGE : SHOT_DAMAGE; }
+  private crackDamage(owner: Owner): number { return this.focus(owner, 'quickchange') ? QUICK_CRACK_DAMAGE : CRACK_DAMAGE; }
+  private veilMs(owner: Owner): number { return this.focus(owner, 'double') ? DOUBLE_VEIL_MS : VEIL_MS; }
+  private guiseMs(owner: Owner): number { return this.focus(owner, 'double') ? DOUBLE_GUISE_MS : GUISE_MS; }
+  private payoutShare(owner: Owner): number { return this.focus(owner, 'double') ? DOUBLE_PAYOUT : GUISE_PAYOUT; }
+  private hopMs(owner: Owner): number { return this.focus(owner, 'quickchange') ? QUICK_HOP_MS : DANCE_HOP_MS; }
+
   private get left(): number { return ARENA_PAD; }
   private get right(): number { return this.api.width - ARENA_PAD; }
   private get top(): number { return ARENA_PAD; }
@@ -621,7 +658,13 @@ export class IllusionKit {
     const ang = Math.atan2(ty - f.y, tx - f.x);
     const sx = f.x + Math.cos(ang) * 26;
     const sy = f.y + Math.sin(ang) * 26;
-    if (this.dupActive(owner)) {
+    const side = this.side(owner);
+    if (side.quickUntil > this.now) {
+      side.quickUntil = 0;
+      const dup = this.dupActive(owner) ? [-DUP_OFFSET, DUP_OFFSET] : [0];
+      for (const a of QUICK_FAN) for (const o of dup) this.spawnShot(owner, sx - Math.sin(ang) * o, sy + Math.cos(ang) * o, ang + a);
+      this.fx(owner).split(sx, sy, ang, 0.3, ILL.spark);
+    } else if (this.dupActive(owner)) {
       // E+ (Duplication): two bullets side by side on the same heading, one either side of the
       // aim line — a pair, not a spread, so both still go where you pointed.
       const px = -Math.sin(ang) * DUP_OFFSET;
@@ -639,7 +682,7 @@ export class IllusionKit {
 
   /** One bullet, tracked. Shared by the ability and by Duplication's pair. */
   private spawnShot(owner: Owner, x: number, y: number, ang: number): Shot {
-    const proj = new Projectile(this.api.scene, x, y, 'proj-illusion-crack', SHOT_DAMAGE, owner === 'player');
+    const proj = new Projectile(this.api.scene, x, y, 'proj-illusion-crack', this.shotDamage(owner), owner === 'player');
     proj.setRotation(ang);
     this.api.projectiles.add(proj);
     proj.launch(Math.cos(ang) * SHOT_SPEED, Math.sin(ang) * SHOT_SPEED);
@@ -670,7 +713,7 @@ export class IllusionKit {
     if (s.owner === 'player') this.api.recordMasteryStat('crackShotHits', 1);
     if (!pierces) return false;
 
-    target.takeDamage(SHOT_DAMAGE);
+    target.takeDamage(this.shotDamage(s.owner));
     this.api.spawnHitFlash(target.x, target.y, this.col(s.owner)(ILL.crimson));
     const body = proj.body as Phaser.Physics.Arcade.Body | null;
     const through = body ? Math.atan2(body.velocity.y, body.velocity.x) : 0;
@@ -690,7 +733,7 @@ export class IllusionKit {
     const y = Phaser.Math.Clamp(f.y + Math.sin(ang) * VEIL_STANDOFF, this.top + 20, this.bottom - 20);
     // The pane stands across the aim, not along it — you hang it between yourself and them.
     this.veils.push({
-      owner, x, y, ang: ang + Math.PI / 2, until: this.now + VEIL_MS,
+      owner, x, y, ang: ang + Math.PI / 2, until: this.now + this.veilMs(owner),
       seed: Math.random() * 999, bent: new Set(), consumed: false,
     });
 
@@ -743,7 +786,7 @@ export class IllusionKit {
     s.cloneVy = 0;
     s.cloneStored = 0;
     s.cloneSentAt = 0;
-    s.guiseUntil = this.now + GUISE_MS;
+    s.guiseUntil = this.now + this.guiseMs(owner);
     this.installGuise(owner);
 
     // The puff is visible to everyone — it is the clone's opponent who is meant to believe the
@@ -841,8 +884,20 @@ export class IllusionKit {
       fx.blinkOut(s.cloneX, s.cloneY, ILL.violet);
       this.sfx(owner, 'crystal-shatter', s.cloneX, { volume: 0.6, rate: 1.2 });
     }
+    const burst = this.focus(owner, 'double') ? splashOf(this.fighter(owner), DOUBLE_BURST_R) : 0;
+    if (burst) {
+      fx.phantomBurst(s.cloneX, s.cloneY, burst);
+      this.sfx(owner, 'blink', s.cloneX, { volume: 0.7, rate: 0.7 });
+    }
     if (owner === 'npc' && this.api.isOnline) return;
-    const amount = Math.round(s.cloneStored * GUISE_PAYOUT);
+    if (burst) {
+      for (const t of this.targetsOf(owner)) {
+        if (Phaser.Math.Distance.Between(s.cloneX, s.cloneY, t.x, t.y) > burst) continue;
+        t.takeDamage(DOUBLE_BURST_DAMAGE);
+        this.api.spawnHitFlash(t.x, t.y, this.col(owner)(ILL.violet));
+      }
+    }
+    const amount = Math.round(s.cloneStored * this.payoutShare(owner));
     if (amount < 1) return;
     const target = owner === 'player'
       ? this.api.getNearestEnemy(s.cloneX, s.cloneY)
@@ -901,8 +956,9 @@ export class IllusionKit {
         } else {
           const p = this.api.player;
           const ang = Math.atan2(s.cloneY - p.y, s.cloneX - p.x) + dt * 0.7;
-          gx = p.x + Math.cos(ang) * CLONE_BOT_RANGE;
-          gy = p.y + Math.sin(ang) * CLONE_BOT_RANGE;
+          const range = this.focus(owner, 'double') ? DOUBLE_BOT_RANGE : CLONE_BOT_RANGE;
+          gx = p.x + Math.cos(ang) * range;
+          gy = p.y + Math.sin(ang) * range;
         }
         gx = Phaser.Math.Clamp(gx, this.left + 24, this.right - 24);
         gy = Phaser.Math.Clamp(gy, this.top + 24, this.bottom - 24);
@@ -968,6 +1024,7 @@ export class IllusionKit {
         this.clones[owner] = c;
       }
       c.img.setPosition(s.cloneX, s.cloneY);
+      if (f.isTinted && f.tintFill) c.img.setTintFill(f.tintTopLeft, f.tintTopRight, f.tintBottomLeft, f.tintBottomRight);
       // The opponent's copy faces whoever it is pretending to fight; ours faces the way it walks.
       const foe = owner === 'player' ? this.api.getNearestEnemy(s.cloneX, s.cloneY) : this.api.player;
       const facing = foe && foe.active
@@ -1031,7 +1088,7 @@ export class IllusionKit {
     const s = this.side(owner);
     const f = this.fighter(owner);
     s.danceUntil = this.now + DANCE_MS;
-    s.nextHopAt = this.now + DANCE_HOP_MS;
+    s.nextHopAt = this.now + this.hopMs(owner);
     // Q+: the dance's opening counts as the first teleport, so the first hop can already
     // pay out if nothing has touched you in the three seconds since you pressed it.
     s.damageMark = f ? f.rawDamageTaken : 0;
@@ -1153,6 +1210,7 @@ export class IllusionKit {
     // only be undone by the next packet, so the replay keeps the effect and drops the jump.
     if (!(owner === 'npc' && this.api.isOnline)) this.body(f).reset(to.x, to.y);
     fx.blinkIn(to.x, to.y, ILL.magenta);
+    if (this.focus(owner, 'quickchange')) this.side(owner).quickUntil = this.now + QUICK_MS;
     this.sfx(owner, 'blink', to.x, { volume: 0.8 });
 
     this.avatar(owner)?.play('dash');
@@ -1485,7 +1543,7 @@ export class IllusionKit {
     const target = this.enemyOf(owner);
     if (!target) return;
     fx.crackBeam(x, y, target.x, target.y, ILL.crimson);
-    target.takeDamage(CRACK_DAMAGE * mult);
+    target.takeDamage(this.crackDamage(owner) * mult);
     this.api.spawnHitFlash(target.x, target.y, this.col(owner)(ILL.crimson));
     // The splinter counts towards Off The Wall exactly as the bullet does — the requirement is
     // about landing the click, and this element gives the click two ways to land.
@@ -1599,12 +1657,14 @@ export class IllusionKit {
     const { scene } = this.api;
     const now = this.now;
     const hidden = this.hides(v.owner);
-    for (const d of DECOY_FAN) {
+    for (const d of this.focus(v.owner, 'kaleidoscope') ? KALEIDO_FAN : DECOY_FAN) {
       const ang = heading + Phaser.Math.DegToRad(d.deg);
       const sp = speed * d.speed;
       // The same dart as the real thing. Telling them apart is meant to be the hard part.
       const img = scene.add.image(parent.x, parent.y, 'proj-illusion-crack')
         .setRotation(ang).setDepth(parent.depth).setAlpha(hidden ? 0 : 0.92);
+      // A skin or a focus repaints the real one, so the copies wear the same paint.
+      if (parent.isTinted) img.setTintFill(parent.tintTopLeft, parent.tintTopRight, parent.tintBottomLeft, parent.tintBottomRight);
       this.decoyShots.push({
         owner: v.owner, x: parent.x, y: parent.y,
         vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, ang,
@@ -1637,6 +1697,7 @@ export class IllusionKit {
         this.fx(d.owner).shards(d.x, d.y, 4, 14, ILL.ghost, 280, 6);
         d.img.destroy();
         this.decoyShots.splice(i, 1);
+        if (out && this.focus(d.owner, 'kaleidoscope')) this.crack(d.owner, d.x, d.y, d.ang + Math.PI, KALEIDO_WALL_CRACK * (d.mult ?? 1));
         continue;
       }
 
@@ -1728,7 +1789,7 @@ export class IllusionKit {
     this.avatar(owner)?.setScattered(true);
 
     if (time >= s.nextHopAt) {
-      s.nextHopAt = time + DANCE_HOP_MS;
+      s.nextHopAt = time + this.hopMs(owner);
       // Q+ (Bomb Dance): decided before the jump, thrown after it — the volley has to come out
       // of where the illusionist arrives, not out of where they left.
       const clean = !!f && f.rawDamageTaken <= s.damageMark;
@@ -2130,8 +2191,8 @@ export class IllusionKit {
     this.api.setStatusIndicator('illusion-dance', playerIsIllusion && s.danceUntil > time ? {
       name: 'Illusion Dance', emoji: '🎭', color: ILL.magenta,
       description: this.up('player', 'q')
-        ? 'Projectiles pass straight through you, and you are thrown to a new corner every 3 seconds — a clean hop throws 12 bombs, and so does every Relocate you take. Blasts, beams and contact damage still land.'
-        : 'Projectiles pass straight through you, and you are thrown to a new corner every 3 seconds. Blasts, beams and contact damage still land.',
+        ? `Projectiles pass straight through you, and you are thrown to a new corner every ${this.hopMs('player') / 1000} seconds — a clean hop throws 12 bombs, and so does every Relocate you take. Blasts, beams and contact damage still land.`
+        : `Projectiles pass straight through you, and you are thrown to a new corner every ${this.hopMs('player') / 1000} seconds. Blasts, beams and contact damage still land.`,
       until: s.danceUntil, priority: 100,
     } : null);
 
@@ -2156,19 +2217,27 @@ export class IllusionKit {
     } : null);
 
     const myVeil = this.veils.find((v) => v.owner === 'player');
+    const bullets = this.focus('player', 'kaleidoscope') ? 'nine' : 'five';
     this.api.setStatusIndicator('illusion-veil', playerIsIllusion && myVeil ? {
       name: 'Illusion Veil', emoji: '🌫️', color: ILL.warp,
       description: this.up('player', 'e') && !myVeil?.consumed
-        ? 'A pane of warped space is hanging out there. Enemy shots that cross it come out 10° off; your Crack Shots come out with five illusion bullets. Walk through it to double your shots.'
-        : 'A pane of warped space is hanging out there. Enemy shots that cross it come out 10° off; your Crack Shots come out with five illusion bullets that crack for 10 if anything hits them.',
+        ? `A pane of warped space is hanging out there. Enemy shots that cross it come out 10° off; your Crack Shots come out with ${bullets} illusion bullets. Walk through it to double your shots.`
+        : `A pane of warped space is hanging out there. Enemy shots that cross it come out 10° off; your Crack Shots come out with ${bullets} illusion bullets that crack for ${this.crackDamage('player')} if anything hits them.`,
       until: myVeil.until, priority: 116,
+    } : null);
+
+    const pays = Math.round(this.payoutShare('player') * 100);
+    this.api.setStatusIndicator('illusion-quickchange', playerIsIllusion && s.quickUntil > time ? {
+      name: 'Quick Change', emoji: '🎩', color: ILL.spark,
+      description: 'You just arrived: your next Crack Shot fires three bullets.',
+      until: s.quickUntil, priority: 105,
     } : null);
 
     this.api.setStatusIndicator('illusion-guise', playerIsIllusion && this.guised('player') ? {
       name: 'Guise', emoji: '🎭', color: ILL.magenta,
       description: this.up('player', 'f')
-        ? 'You are tiny, fast and invisible, and your clone is drawing the fire. Everything you throw is invisible too. When it fades it pays back 20% of what it soaked up — or press F to swap into it.'
-        : 'You are tiny, fast and invisible, and your clone is drawing the fire. Everything you throw is invisible too. When it fades it pays back 20% of what it soaked up.',
+        ? `You are tiny, fast and invisible, and your clone is drawing the fire. Everything you throw is invisible too. When it fades it pays back ${pays}% of what it soaked up — or press F to swap into it.`
+        : `You are tiny, fast and invisible, and your clone is drawing the fire. Everything you throw is invisible too. When it fades it pays back ${pays}% of what it soaked up.`,
       until: s.guiseUntil, count: Math.round(s.cloneStored), priority: 101,
     } : null);
 
@@ -2249,6 +2318,8 @@ export class IllusionKit {
    * Side-effect-free.
    */
   npcDanceRelocateReady(): boolean {
+    // Quick Change: every arrival is a loaded fan, so jump whenever the last one is spent.
+    if (!this.api.isOnline && this.focus('npc', 'quickchange') && !this.isDancing('npc')) return this.sides.npc.quickUntil <= this.now;
     if (this.api.isOnline || !this.isDancing('npc') || !this.up('npc', 'q')) return false;
     return this.dupActive('npc') || !this.npcVeilWalkPoint();
   }
@@ -2344,11 +2415,11 @@ export class IllusionKit {
     }
     if (abilityId === 'illusion-veil') {
       const v = this.veils.find((veil) => veil.owner === 'player');
-      if (v) return Phaser.Math.Clamp((v.until - time) / VEIL_MS, 0, 1);
+      if (v) return Phaser.Math.Clamp((v.until - time) / this.veilMs('player'), 0, 1);
     }
     // The clone's own clock while it is out — the card is the Re-Trick window too.
     if (abilityId === 'illusion-guise' && this.guised('player')) {
-      return Phaser.Math.Clamp((s.guiseUntil - time) / GUISE_MS, 0, 1);
+      return Phaser.Math.Clamp((s.guiseUntil - time) / this.guiseMs('player'), 0, 1);
     }
     return p.getCooldownRatio(abilityId);
   }

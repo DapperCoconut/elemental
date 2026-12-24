@@ -534,10 +534,10 @@ const POIS: Poi[] = [
   { kind: 'sign', at: { x: 1060, y: 2205 }, text: 'MILKING SHEDS. Racks spit on the beat. Boards alternate. Do not touch the troughs.' },
   { kind: 'sign', at: { x: 1060, y: 1648 }, text: 'MOULTING HOLLOW. The Matriarch\'s skins are not to be taken down, worn or spoken to.' },
   { kind: 'sign', at: { x: 700, y: 990 }, text: 'THE CLUTCH. Keep moving. The brood is warm. The damper is for the Broodnurse only.' },
-  { kind: 'chest', id: 'slough-chest-sheds', at: { x: 1420, y: 1945 }, item: 'charm-slough-milking-cup', coins: 220 },
-  { kind: 'chest', id: 'slough-chest-hollow', at: { x: 340, y: 1400 }, item: 'charm-slough-cast-skin', orbs: 4 },
-  { kind: 'chest', id: 'slough-chest-clutch', at: { x: 340, y: 590 }, coins: 360, orbs: 4 },
-  { kind: 'chest', id: 'slough-chest-nest', at: { x: 560, y: 250 }, coins: 560, orbs: 8, open: { monarch: 'nyxa' } },
+  { kind: 'chest', id: 'slough-chest-sheds', at: { x: 1420, y: 1945 }, crate: 'treasure-epic' },
+  { kind: 'chest', id: 'slough-chest-hollow', at: { x: 340, y: 1400 }, crate: 'treasure-epic', orbs: 4 },
+  { kind: 'chest', id: 'slough-chest-clutch', at: { x: 340, y: 590 }, crate: 'treasure-rare', orbs: 4 },
+  { kind: 'chest', id: 'slough-chest-nest', at: { x: 560, y: 250 }, crate: 'treasure-rare', orbs: 8, open: { monarch: 'nyxa' } },
 ];
 
 export const SLOUGH_AREA: AreaDef = {

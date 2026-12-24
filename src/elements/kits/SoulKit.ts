@@ -47,6 +47,7 @@ export interface SoulArenaApi {
   /** Skins: maps a soul visual color through the owner's skin. */
   soulColor(owner: Owner, base: number): number;
   hasPerk(owner: Owner, perkId: string): boolean;
+  hasFocus(owner: Owner, focusId: string): boolean;
   spawnHitFlash(x: number, y: number, color: number): void;
   spawnDamageNumber(x: number, y: number, amount: number): void;
   showFloatingText(x: number, y: number, text: string, color: string): void;
@@ -348,6 +349,27 @@ const GRAVE_MAX_TIER = 3;
  * than queueing them up, and Arise refuses without spending the corpse.
  */
 const SOUL_HUSK_CAP = 3;
+
+// ── Focuses ──────────────────────────────────────────────────────────
+/** Horde: more bodies, faster graves; each one frailer and a thinner shield. */
+const HORDE_CAP = 5;
+const HORDE_GRAVE_MS = 3000;
+const HORDE_HP_MULT = 0.75;
+const HORDE_SHIELD_SHARE = 0.07;
+/** Reaper: the beam is the weapon, and the dead are a sideline. */
+const REAPER_CHARGE_MULT = 0.5;
+const REAPER_BEAM_DMG_MULT = 1.4;
+const REAPER_BEAM_LENGTH = 620;
+const REAPER_BITE_MULT = 0.6;
+const REAPER_GRAVE_MS = 7000;
+/** Champion: two bodies, built to last. */
+const CHAMPION_CAP = 2;
+const CHAMPION_HP_MULT = 1.8;
+const CHAMPION_BITE_MULT = 1.6;
+const CHAMPION_SHIELD_SHARE = 0.2;
+const CHAMPION_SIZE = 1.25;
+/** Horde and Reaper both leave the lantern this much of its damage. */
+const DIM_LANTERN_MULT = 0.6;
 
 const GRAVE_SPAWN_INTERVAL_MS = 5000;
 const GRAVE_ZOMBIE_HP = 20;
@@ -817,6 +839,26 @@ export class SoulKit {
   }
 
   /** Damage multiplier from this match's kills: +5% each, up to ×3. */
+  private focus(owner: Owner, name: 'horde' | 'reaper' | 'champion'): boolean {
+    return this.arena.hasFocus(owner, `soul-${name}`);
+  }
+  /** How many bodies this side can have standing. */
+  private huskCap(owner: Owner): number {
+    return this.focus(owner, 'horde') ? HORDE_CAP : this.focus(owner, 'champion') ? CHAMPION_CAP : SOUL_HUSK_CAP;
+  }
+  private graveMs(owner: Owner): number {
+    return this.focus(owner, 'horde') ? HORDE_GRAVE_MS : this.focus(owner, 'reaper') ? REAPER_GRAVE_MS : GRAVE_SPAWN_INTERVAL_MS;
+  }
+  /** Soul Shield: the part of every hit one summon takes. */
+  private shieldShare(owner: Owner): number {
+    return this.focus(owner, 'horde') ? HORDE_SHIELD_SHARE : this.focus(owner, 'champion') ? CHAMPION_SHIELD_SHARE : SHIELD_SHARE;
+  }
+  private shieldMax(owner: Owner): number { return this.focus(owner, 'horde') ? HORDE_CAP : SHIELD_MAX_BODIES; }
+  private lanternDamage(owner: Owner): number {
+    return LANTERN_DAMAGE * (this.focus(owner, 'horde') || this.focus(owner, 'reaper') ? DIM_LANTERN_MULT : 1);
+  }
+  private beamLength(owner: Owner): number { return this.focus(owner, 'reaper') ? REAPER_BEAM_LENGTH : BEAM_LENGTH; }
+
   private killMult(owner: Owner): number {
     return 1 + Math.min(LANTERN_KILL_BONUS_CAP, this.kills[owner] * LANTERN_KILL_BONUS);
   }
@@ -985,7 +1027,7 @@ export class SoulKit {
       for (const t of targetsOf(b.owner)) {
         if (t === b.ignore || !t.active || t.hp <= 0) continue;
         if (Phaser.Math.Distance.Between(b.x, b.y, t.x, t.y) > reach) continue;
-        this.soulStrike(b.owner, t, Math.max(1, Math.round(LANTERN_DAMAGE * b.frac * this.killMult(b.owner))));
+        this.soulStrike(b.owner, t, Math.max(1, Math.round(this.lanternDamage(b.owner) * b.frac * this.killMult(b.owner))));
         this.fx(b.owner).flash(b.x, b.y, b.small ? 10 : 18, 7, this.tonesOf(b.owner));
         // Soul Lord 5: a full wisp bursts into smaller ones on impact.
         if (!b.small && this.lordTier(b.owner, LORD_SPLIT_KILLS)) this.spawnShards(b, t);
@@ -999,7 +1041,8 @@ export class SoulKit {
   private beamChargeFrac(owner: Owner, time: number): number {
     const c = this.beamCharge[owner];
     if (!c) return 0;
-    const full = this.lordTier(owner, LORD_ASCEND_KILLS) ? BEAM_CHARGE_ASCENDED_MS : BEAM_CHARGE_MS;
+    const full = (this.lordTier(owner, LORD_ASCEND_KILLS) ? BEAM_CHARGE_ASCENDED_MS : BEAM_CHARGE_MS)
+      * (this.focus(owner, 'reaper') ? REAPER_CHARGE_MULT : 1);
     return Phaser.Math.Clamp((time - c.startedAt) / full, 0, 1);
   }
 
@@ -1024,10 +1067,12 @@ export class SoulKit {
     const caster = this.fighterOf(owner);
     const scene = this.arena.scene;
     const ang = Math.atan2(ty - caster.y, tx - caster.x);
+    const length = this.beamLength(owner);
     const x1 = caster.x + Math.cos(ang) * 16, y1 = caster.y + Math.sin(ang) * 16;
-    const x2 = caster.x + Math.cos(ang) * BEAM_LENGTH, y2 = caster.y + Math.sin(ang) * BEAM_LENGTH;
+    const x2 = caster.x + Math.cos(ang) * length, y2 = caster.y + Math.sin(ang) * length;
     const width = BEAM_MIN_WIDTH + (BEAM_MAX_WIDTH - BEAM_MIN_WIDTH) * charge;
-    const dmg = Math.round((BEAM_MIN_DMG + (BEAM_MAX_DMG - BEAM_MIN_DMG) * charge) * this.killMult(owner));
+    const dmg = Math.round((BEAM_MIN_DMG + (BEAM_MAX_DMG - BEAM_MIN_DMG) * charge) * this.killMult(owner)
+      * (this.focus(owner, 'reaper') ? REAPER_BEAM_DMG_MULT : 1));
     const hemo = this.lordTier(owner, LORD_HEMO_KILLS);
 
     // Pierces: everything along the line takes the full hit.
@@ -1076,7 +1121,7 @@ export class SoulKit {
       const g = this.beamChargeGfx[owner] ??= this.arena.scene.add.graphics().setDepth(7);
       g.clear();
       SoulFx.drawBeamCharge(g, this.col(owner), this.tonesOf(owner),
-        caster.x + Math.cos(ang) * 20, caster.y + Math.sin(ang) * 20, ang, BEAM_LENGTH - 20, frac, time / 1000);
+        caster.x + Math.cos(ang) * 20, caster.y + Math.sin(ang) * 20, ang, this.beamLength(owner) - 20, frac, time / 1000);
       if (owner === 'npc' && frac >= 1) {
         this.beamCharge.npc = null;
         this.fireBeam('npc', c!.tx, c!.ty, 1);
@@ -1201,12 +1246,13 @@ export class SoulKit {
     const { npc } = this.arena;
     const now = this.arena.scene.time.now;
     if (this.beamCharge.npc || now < this.beamReadyAt.npc || !npc.active) return null;
-    const targets = this.lanternTargets('npc').filter((t) => Phaser.Math.Distance.Between(npc.x, npc.y, t.x, t.y) <= BEAM_LENGTH - 30);
+    const length = this.beamLength('npc');
+    const targets = this.lanternTargets('npc').filter((t) => Phaser.Math.Distance.Between(npc.x, npc.y, t.x, t.y) <= length - 30);
     let best: Fighter | null = null;
     let bestCount = 0;
     for (const aim of targets) {
       const ang = Math.atan2(aim.y - npc.y, aim.x - npc.x);
-      const x2 = npc.x + Math.cos(ang) * BEAM_LENGTH, y2 = npc.y + Math.sin(ang) * BEAM_LENGTH;
+      const x2 = npc.x + Math.cos(ang) * length, y2 = npc.y + Math.sin(ang) * length;
       let n = 0;
       for (const t of targets) if (distToSegment(t.x, t.y, npc.x, npc.y, x2, y2) <= BEAM_MAX_WIDTH / 2 + 16) n++;
       if (n > bestCount) { bestCount = n; best = aim; }
@@ -1214,7 +1260,8 @@ export class SoulKit {
     if (!best) return null;
     const hemoSetup = this.lordTier('npc', LORD_HEMO_KILLS) && !(best instanceof Husk)
       && targets.some((t) => t !== best && Phaser.Math.Distance.Between(best!.x, best!.y, t.x, t.y) <= splashOf(npc, HEMO_RADIUS));
-    return bestCount >= 2 || hemoSetup ? { x: best.x, y: best.y } : null;
+    // Reaper: the beam is worth a wind-up on one body alone.
+    return bestCount >= (this.focus('npc', 'reaper') ? 1 : 2) || hemoSetup ? { x: best.x, y: best.y } : null;
   }
 
   doArise(owner: Owner): void {
@@ -1229,10 +1276,10 @@ export class SoulKit {
     }
     // The field is full. The corpse is not spent, so this costs nothing but the cooldown.
     // An Alpha's corpse is the exception, as the Alpha always has been: it is a trophy, not a body.
-    if (!queue[0].alpha && this.huskCount(owner) >= SOUL_HUSK_CAP) {
+    if (!queue[0].alpha && this.huskCount(owner) >= this.huskCap(owner)) {
       this.avatar(owner)?.play('raise', undefined, 420);
       if (owner === 'player') {
-        this.arena.showFloatingText(caster.x, caster.y - 44, `🪦 ${SOUL_HUSK_CAP} BODIES ALREADY`, '#775588');
+        this.arena.showFloatingText(caster.x, caster.y - 44, `🪦 ${this.huskCap(owner)} BODIES ALREADY`, '#775588');
       }
       return;
     }
@@ -1281,7 +1328,7 @@ export class SoulKit {
     const sprite = scene.add.image(x, y, 'soul-grave').setDepth(3);
     this.graves.push({
       sprite, aura: scene.add.graphics().setDepth(2), auraT: Math.random() * 10,
-      x, y, owner, nextSpawnAt: scene.time.now + GRAVE_SPAWN_INTERVAL_MS, tier: 1,
+      x, y, owner, nextSpawnAt: scene.time.now + this.graveMs(owner), tier: 1,
     });
     fx.stain(x, y + 20, 26, 1, tones);
     fx.bloom(x, y + 6, 26, 8, 4, tones);
@@ -1617,7 +1664,7 @@ export class SoulKit {
    * reduced hit, and each machine hurts its own copy.
    */
   private shieldBodies(owner: Owner): number {
-    return Math.min(SHIELD_MAX_BODIES, this.amalgamCount(owner));
+    return Math.min(this.shieldMax(owner), this.amalgamCount(owner));
   }
 
   private updateSoulTank(): void {
@@ -1625,7 +1672,7 @@ export class SoulKit {
       const f = this.fighterOf(owner);
       if (!f) continue;
       const isSoul = owner === 'player' ? this.arena.elementId === 'soul' : this.arena.npcElementId === 'soul';
-      f.soulTankIncomingMult = isSoul ? 1 - SHIELD_SHARE * this.shieldBodies(owner) : 1;
+      f.soulTankIncomingMult = isSoul ? 1 - this.shieldShare(owner) * this.shieldBodies(owner) : 1;
       if (isSoul && !this.tankHooked.has(f)) {
         this.tankHooked.add(f);
         f.on('damaged', (amount: number) => this.shareHit(f, amount));
@@ -1641,12 +1688,12 @@ export class SoulKit {
       .filter((rec) => rec.owner === owner && rec.husk.active && rec.husk.hp > 0)
       .sort((a, b) => Phaser.Math.Distance.Between(f.x, f.y, a.husk.x, a.husk.y)
         - Phaser.Math.Distance.Between(f.x, f.y, b.husk.x, b.husk.y))
-      .slice(0, SHIELD_MAX_BODIES);
+      .slice(0, this.shieldMax(owner));
     if (near.length === 0) return;
     // `amount` is what got through after the shield, so the original hit is amount / mult and
     // each summon's 12% is worked out from that.
     const original = amount / f.soulTankIncomingMult;
-    const share = Math.max(1, Math.round(original * SHIELD_SHARE));
+    const share = Math.max(1, Math.round(original * this.shieldShare(owner)));
     for (const rec of near) {
       const h = rec.husk;
       this.fx(owner).tether(f.x, f.y, h.x, h.y, 220, 3, this.tonesOf(owner));
@@ -1696,7 +1743,12 @@ export class SoulKit {
     const variant = prince ? BASIC_HUSK : (corpse.variant ?? BASIC_HUSK);
     const angered = !prince && !!corpse.angered;
 
-    const maxHp = Math.max(10, corpse.maxHp);
+    // A focus builds the ordinary dead differently; the Prince is always himself. Only a fresh rise is
+    // scaled in health: a turned body keeps what it had.
+    const champion = this.focus(owner, 'champion') && !prince;
+    const hpMult = prince || at ? 1 : champion ? CHAMPION_HP_MULT : this.focus(owner, 'horde') ? HORDE_HP_MULT : 1;
+    const biteMult = champion ? CHAMPION_BITE_MULT : this.focus(owner, 'reaper') ? REAPER_BITE_MULT : 1;
+    const maxHp = Math.max(10, Math.round(corpse.maxHp * hpMult));
     let biteDmg: number;
     let dashDmg: number;
     let speed: number;
@@ -1705,12 +1757,13 @@ export class SoulKit {
       dashDmg = PRINCE_LUNGE_DMG;
       speed = PRINCE_SPEED;
     } else {
-      biteDmg = Math.max(1, Math.round(AMALGAM_BITE_DMG * variant.damageMult));
-      dashDmg = Math.max(1, Math.round(AMALGAM_DASH_BITE_DMG * variant.damageMult));
+      biteDmg = Math.max(1, Math.round(AMALGAM_BITE_DMG * variant.damageMult * biteMult));
+      dashDmg = Math.max(1, Math.round(AMALGAM_DASH_BITE_DMG * variant.damageMult * biteMult));
       speed = AMALGAM_SPEED * variant.speedMult * (angered ? ANGERED_SPEED_MULT : 1);
     }
 
     const husk = new Husk(scene, ox, oy, maxHp, Math.round(speed), biteDmg, AMALGAM_BITE_CD_MS, variant);
+    if (champion) { husk.sizeMult *= CHAMPION_SIZE; husk.applySizeMult(); }
     husk.world = this.huskWorld;
     if (at) husk.hp = Phaser.Math.Clamp(Math.round(at.hp), 1, maxHp);
     husk.onBite = (dmg, target) => {
@@ -2390,7 +2443,7 @@ export class SoulKit {
       g.auraT += delta / 1000;
       // The plot exhales while it works on the next one, and the light swells as it gets close.
       const tones = g.tier >= 3 ? ANGERED_TONES : this.tonesOf(g.owner);
-      const ready = 1 - Phaser.Math.Clamp((g.nextSpawnAt - time) / GRAVE_SPAWN_INTERVAL_MS, 0, 1);
+      const ready = 1 - Phaser.Math.Clamp((g.nextSpawnAt - time) / this.graveMs(g.owner), 0, 1);
       const gfx = g.aura;
       gfx.clear();
       // A graveyard's plot is wider than a single grave's, so a built-up one is obvious.
@@ -2399,8 +2452,8 @@ export class SoulKit {
       if (time >= g.nextSpawnAt) {
         // The clock keeps running while the field is full, so a capped-out grave does not bank
         // up a backlog that all arrives the instant a slot opens.
-        g.nextSpawnAt = time + GRAVE_SPAWN_INTERVAL_MS;
-        if (this.huskCount(g.owner) < SOUL_HUSK_CAP) this.spawnGraveZombie(g);
+        g.nextSpawnAt = time + this.graveMs(g.owner);
+        if (this.huskCount(g.owner) < this.huskCap(g.owner)) this.spawnGraveZombie(g);
       }
     }
   }
@@ -2721,10 +2774,11 @@ export class SoulKit {
     this.updateCorpseTip(queue);
     // Bodies standing, against the cap — turns red at the ceiling, which is when Arise refuses.
     const bodies = this.huskCount('player');
+    const cap = this.huskCap('player');
     // Corpse Prince: while he is away, how long until he is back in the queue.
     const princeIn = this.princeReturnIn('player', this.arena.scene.time.now);
-    this.hudBodyCount?.setText(`🧟 ${bodies}/${SOUL_HUSK_CAP}${princeIn > 0 ? `  👑 ${princeIn}s` : ''}`)
-      .setColor(bodies >= SOUL_HUSK_CAP ? '#ff7777' : '#9977bb');
+    this.hudBodyCount?.setText(`🧟 ${bodies}/${cap}${princeIn > 0 ? `  👑 ${princeIn}s` : ''}`)
+      .setColor(bodies >= cap ? '#ff7777' : '#9977bb');
     // Kills, and — with Soul Lord — how many more until the next power.
     const k = this.kills.player;
     let label = `☠ ${k}`;
@@ -2733,7 +2787,7 @@ export class SoulKit {
       label += next ? ` → ${next}` : ' ✨';
     }
     this.hudKills?.setText(label).setColor(this.ascended.player ? '#ffe07a' : '#ccaaff');
-    this.drawHudPlate(queue, bodies >= SOUL_HUSK_CAP);
+    this.drawHudPlate(queue, bodies >= cap);
   }
 
   /** What a queued corpse is, in a line: its name, element, tier and the HP it will rise with. */
@@ -2988,7 +3042,7 @@ export class SoulKit {
         n++;
         if (dryRun) continue;
         g.owner = caster;
-        g.nextSpawnAt = now + GRAVE_SPAWN_INTERVAL_MS;
+        g.nextSpawnAt = now + this.graveMs(caster);
         this.fx(caster).bloom(g.x, g.y + 6, 26, 8, 4, this.tonesOf(caster));
       }
       for (const gz of [...this.graveZombies]) {

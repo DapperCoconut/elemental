@@ -9,8 +9,6 @@ import { InvasionCoopKit, InvasionCoopArenaApi, CoopAllySpec, isCoopRelayId } fr
 import { DisgracedKingKit, DisgracedKingArenaApi, BossOutcome } from '../boss/DisgracedKingKit';
 import { WorldBossKit, WorldBossArenaApi } from '../boss/framework/WorldBossKit';
 import { getWorldBossDef } from '../boss/bosses';
-import { CampaignFormatKit, CampaignFormatArenaApi } from '../elements/kits/CampaignFormatKit';
-import { GimmickKit, GimmickArenaApi } from '../elements/kits/GimmickKit';
 import { IslesFightKit, paintIslesFloor } from '../isles/fight/IslesFightKit';
 import type { IslesFightPayload } from '../isles/IslesTypes';
 import { SecretMapKit, SecretMapArenaApi } from '../elements/kits/SecretMapKit';
@@ -19,12 +17,13 @@ import { DuoKit, DuoArenaApi } from '../elements/kits/DuoKit';
 import { HubArenaKit } from '../hub/HubArenaKit';
 import { SecretTagState } from '../data/SecretModes';
 import { setProgressLocked } from '../data/ProgressLock';
+import { landCombo } from '../journal/JournalSave';
+import { beginShowcase, stageShowcase, stepShowcase, type Showcase } from './arena/ArenaShowcase';
 import { TagTeamState, isPledgeFight, freshRealityTagTeam } from '../data/FightFormats';
 import { RealityRunPayload } from '../reality/RealityTypes';
 import { RealityDungeonKit, RealityDungeonArenaApi } from '../reality/RealityDungeonKit';
 import { RealityBossKit, RealityBossArenaApi } from '../reality/RealityBossKit';
 import { allSelectableElements, findElementDef } from '../data/ElementRoster';
-import { getEffectiveFightDef } from '../data/CampaignFightsHard';
 import { Projectile } from '../combat/Projectile';
 import { OnlineKit, OnlineArenaApi } from '../network/OnlineKit';
 import { Net } from '../network/NetworkManager';
@@ -215,21 +214,17 @@ import { recordJournalResult } from '../data/PaperJournal';
 import * as PlayerData from '../data/PlayerData';
 import { getEnhancement, isMasteryComplete } from '../data/Mastery';
 import { mutationCapstones, mutationEffects, mutationLevel, mutationRewardMult, sortedBuild } from '../data/MutationTree';
-import { consumedItemIds, clearConsumedItems } from '../data/Items';
-import { armedArtifactIds, clearArmedArtifacts } from '../data/Artifacts';
 import { HP_SCALE } from '../data/Balance';
-import { ItemsKit } from '../elements/kits/ItemsKit';
+import type { PotionsKit } from '../elements/kits/PotionsKit';
 import { FocusKit } from '../elements/kits/FocusKit';
+import { focusTint, getFocusById } from '../data/Focuses';
 import { LegendsKit } from '../legends/LegendsKit';
+import type { AnomalyKit } from '../elements/kits/AnomalyKit';
 import type { LegendsFight } from '../legends/LegendsTypes';
 import { buildEffects, settleFight } from '../legends/LegendsRun';
 import { paintLegendsFloor } from '../legends/LegendsArt';
 import { CharmsKit, releaseCharms } from '../elements/kits/CharmsKit';
-import { crestEffects } from '../data/charms/CharmSave';
-import { ArtifactsKit } from '../elements/kits/ArtifactsKit';
-import { computeCurseShardMult } from '../data/GauntletBoosts';
-import { GauntletState, getEffectiveStacks } from '../data/GauntletData';
-import { drawCampaignBackground } from './CampaignBackground';
+import { armPotions, slayer, spendPotionRound } from './arena/ArenaPotions';
 import * as UI from '../ui';
 import { abilityTags } from '../data/AbilityTags';
 import { Sfx, Music } from '../audio';
@@ -329,7 +324,7 @@ interface PosSnapshot {
 const BOT_QUANTUM_POOL = ['fire', 'water', 'life', 'air', 'earth', 'ice', 'electricity', 'shadow', 'metal', 'plasma'];
 
 /** What a scene start hands ArenaScene: the elements, the mode and everything each mode carries. */
-export type ArenaSceneData = { elementId: string; enemyElementId?: string; difficulty?: number; mutations?: string[]; playerMutations?: string[]; mode?: string; invasionDifficulty?: string; invasionMap?: import('../network/NetworkManager').InvasionMapId; invasionParty?: number; invasionIsle?: string; gauntlet?: import('../data/GauntletData').GauntletState; playerFocus?: string | null; npcFocus?: string | null; npcLoadout?: import('../data/NpcLoadout').NpcLoadout; campaign?: { slot: 0 | 1 | 2; worldId: string; fightId: string; isChallenge: boolean; hardMode?: boolean }; npcQuantumForms?: string[]; hpMult?: number; npcOutgoingDamageMult?: number; legends?: import('../legends/LegendsTypes').LegendsFight; encounter?: import('../data/Encounters').EncounterFight; bounty?: { key: string; reward: number }; bossHard?: boolean; bossId?: string; isles?: IslesFightPayload; tagTeam?: TagTeamState; secretMode?: string; secretMap?: string; duoEnemyElementId?: string; secretTag?: SecretTagState; stabilize?: { result: string }; reality?: RealityRunPayload; online?: { isHost: boolean; npcUpgrades?: string[]; npcMasteryBinds?: Record<string, string>; npcMasteryOn?: boolean; npcSkin?: string | null; mySlot?: number; npcSlot?: number; extraAllies?: CoopAllySpec[] }; ranked?: import('../data/RankedData').RankedSeries; npcDifficulty?: DifficultyConfig; hub?: import('../hub/HubDuel').HubArena };
+export type ArenaSceneData = { elementId: string; enemyElementId?: string; difficulty?: number; mutations?: string[]; playerMutations?: string[]; mode?: string; invasionDifficulty?: string; invasionMap?: import('../network/NetworkManager').InvasionMapId; invasionParty?: number; invasionIsle?: string; playerFocus?: string | null; npcFocus?: string | null; npcLoadout?: import('../data/NpcLoadout').NpcLoadout; npcQuantumForms?: string[]; hpMult?: number; npcOutgoingDamageMult?: number; legends?: import('../legends/LegendsTypes').LegendsFight; encounter?: import('../data/Encounters').EncounterFight; bounty?: { key: string; reward: number }; bossHard?: boolean; bossId?: string; isles?: IslesFightPayload; tagTeam?: TagTeamState; secretMode?: string; secretMap?: string; duoEnemyElementId?: string; secretTag?: SecretTagState; stabilize?: { result: string }; reality?: RealityRunPayload; online?: { isHost: boolean; npcUpgrades?: string[]; npcMasteryBinds?: Record<string, string>; npcMasteryOn?: boolean; npcSkin?: string | null; npcPotions?: string[]; mySlot?: number; npcSlot?: number; extraAllies?: CoopAllySpec[] }; ranked?: import('../data/RankedData').RankedSeries; npcDifficulty?: DifficultyConfig; hub?: import('../hub/HubDuel').HubArena; showcase?: Showcase };
 
 export class ArenaScene extends Phaser.Scene {
   player!: Player;
@@ -367,15 +362,12 @@ export class ArenaScene extends Phaser.Scene {
   reality: RealityRunPayload | null = null;
   realityDungeonKit: RealityDungeonKit | null = null;
   realityBossKit: RealityBossKit | null = null;
-  /** Campaign fight formats (horde/survival/flood) — see CampaignFormatKit. */
-  formatKit: CampaignFormatKit | null = null;
-  /** The campaign world's standing arena rule — see GimmickKit. */
-  gimmickKit: GimmickKit | null = null;
   /** Ten Isles: the court rule, charm scripts and genome for an `isles` fight. */
   islesKit: IslesFightKit | null = null;
   /** A Legends run's fight: both builds, and the kit that runs their relics. */
   legends: LegendsFight | null = null;
   legendsKit: LegendsKit | null = null;
+  anomalyKit: AnomalyKit | null = null;
   isles: IslesFightPayload | null = null;
   /** The duel menu's FIGHT: a rolled foe, kept whole for its charms and for the rematch. */
   encounter: import('../data/Encounters').EncounterFight | null = null;
@@ -395,7 +387,6 @@ export class ArenaScene extends Phaser.Scene {
   private onlineEndReason: string | null = null;
   private onlineForfeitArmedUntil = 0;
   private onlinePingText: Phaser.GameObjects.Text | null = null;
-  campaign: { slot: 0 | 1 | 2; worldId: string; fightId: string; isChallenge: boolean; hardMode?: boolean } | null = null;
   enemies: Fighter[] = [];
   enemyGroup!: Phaser.Physics.Arcade.Group;
   /** Extra hit bodies of the player's own (String's abdomen): npc shots overlap these too. */
@@ -430,6 +421,8 @@ export class ArenaScene extends Phaser.Scene {
    * still and unable to die, with a five-second damage tally over its head.
    */
   dummyPractice = false;
+  /** The journal is showing an ability off: a practice fight in a window, played by a script. */
+  showcase: Showcase | null = null;
   /** O toggles the target's abilities back on. It still never moves on its own. */
   private dummyAttacksOn = false;
   dummyComboDamage = 0;
@@ -487,18 +480,10 @@ export class ArenaScene extends Phaser.Scene {
   private echoHypersenseNextDodgeAt = 0; // Echo Q+ Hypersense: internal auto-dodge throttle
   gameEnded = false;
   playerSpeedMult = 1;
-  gauntletState: import('../data/GauntletData').GauntletState | null = null;
   /** Ranked best-of-3 series in flight — scored by RankedIntermissionScene, not here. */
-  private rankedSeries: import('../data/RankedData').RankedSeries | null = null;
+  rankedSeries: import('../data/RankedData').RankedSeries | null = null;
   gauntletSpeedMult = 1;
   // Card-system state (reset each match start)
-  cardCrippleActive = false;
-  cardCrippleSlowUntil = 0;
-  private cardSluggishDisableDodge = false;
-  private cardDodgeLengthMult = 1;
-  private cardDodgeCdMult = 1;
-  private cardPsychoActive = false;
-  private cardBomberStacks = 0;
 
   // (Player fire state moved to FireKit)
   pointerWasDown = false;
@@ -744,6 +729,8 @@ export class ArenaScene extends Phaser.Scene {
   npcQuantumForms: string[] | null = null;
   /** Kept so a mid-match re-key can re-issue skin loadouts without losing the npc's. */
   npcSkinId: string | null = null;
+  /** What the other side has drunk, for the strip under its health bar. */
+  foePotions: string[] = [];
 
   /** Splice: the two-row tray's card rects (Splice's own row, the loadout's row), for the kit's mode overlay. */
   spliceTrayRows: { splice: Phaser.Geom.Rectangle[]; loadout: Phaser.Geom.Rectangle[] } | null = null;
@@ -838,7 +825,10 @@ export class ArenaScene extends Phaser.Scene {
   justiceMasteryOn = false;
 
   // ── Items kit ─────────────────────────────────────────────────────────
-  private itemsKit!: ItemsKit;
+  potionsKit!: PotionsKit;
+  npcPotionsKit!: PotionsKit;
+  /** This fight costs a round of every potion that has been drunk, and has not been charged for yet. */
+  potionRound = false;
   /** The player's crest: see CharmsKit. */
   charmsKit!: CharmsKit;
   /** The same engine for the opponent: its mutations, and in Legends its charms, boons and gear. */
@@ -847,7 +837,6 @@ export class ArenaScene extends Phaser.Scene {
   npcBuildSpeedMult = 1;
   /** Both sides' focus for this match. */
   focusKit!: FocusKit;
-  private artifactsKit!: ArtifactsKit;
 
   // ── Fate kit ──────────────────────────────────────────────────────────
   fateKit!: FateKit;
@@ -876,6 +865,8 @@ export class ArenaScene extends Phaser.Scene {
 
   create(data: ArenaSceneData): void {
     setArenaSize(this, data.mode === 'invasion' && data.invasionMap === 'journey'); // Before anything asks how big the arena is.
+    this.showcase = data.showcase ?? null;
+    if (this.showcase) beginShowcase(this, this.showcase);
     this.selectedElementId = data.elementId ?? 'fire';
     // ── Secret modes ────────────────────────────────────────────────
     this.secretMode = data.secretMode ?? null;
@@ -947,6 +938,7 @@ export class ArenaScene extends Phaser.Scene {
     // One set of fields, two suppliers: the online handshake describes what the remote
     // player owns; the solo loadout describes what a Hard+ bot fights with. Everything
     // downstream (hasNpcUpgrade, npcMasteryActive, the kits) reads only these fields.
+    this.foePotions = data.online?.npcPotions ?? data.legends?.foe.potions ?? [];
     this.npcUpgrades = data.online?.npcUpgrades ?? data.npcLoadout?.upgrades ?? [];
     this.npcMasteryBinds = data.online?.npcMasteryBinds ?? data.npcLoadout?.masteryBinds ?? {};
     this.npcMasteryOn = data.online?.npcMasteryOn ?? data.npcLoadout?.masteryOn ?? false;
@@ -954,7 +946,6 @@ export class ArenaScene extends Phaser.Scene {
     if (this.isInvasion && data.invasionMap === 'city') { this.npcUpgrades = []; this.npcMasteryBinds = {}; this.npcMasteryOn = false; }
     this.onlineEndReason = null;
     this.onlineForfeitArmedUntil = 0;
-    this.campaign = data.campaign ?? null;
     this.isles = data.isles ?? null;
     this.legends = data.legends ?? null;
     this.encounter = data.encounter ?? null;
@@ -965,7 +956,8 @@ export class ArenaScene extends Phaser.Scene {
       : null;
     const enemyElementId = this.npcQuantumForms ? this.npcQuantumForms[0] : this.npcSelectedElementId;
     this.npcElementId = enemyElementId;
-    // A City run starts bare and Quantum carries abilities, not focuses.
+    // A City run starts bare. Splice keeps a focus of its own five; the elements it carries bring none.
+    const spliceOnly = (id: string | null | undefined): string | null => (getFocusById(id)?.elementId === 'quantum' ? id ?? null : null);
     const focusArena = this;
     this.focusKit ??= new FocusKit({
       get player() { return focusArena.player; },
@@ -978,8 +970,8 @@ export class ArenaScene extends Phaser.Scene {
       ignitePlayer: (until) => { focusArena.playerBurningUntil = Math.max(focusArena.playerBurningUntil, until); },
     });
     this.focusKit.begin(
-      this.cityRun || this.playerLoadout ? null : (data.playerFocus ?? null),
-      this.cityRun || this.npcQuantumForms ? null : (data.npcFocus ?? null),
+      this.cityRun ? null : this.playerLoadout ? spliceOnly(data.playerFocus) : (data.playerFocus ?? null),
+      this.cityRun ? null : this.npcQuantumForms ? spliceOnly(data.npcFocus) : (data.npcFocus ?? null),
     );
     const difficultyLevel = Math.max(1, Math.min(5, data.difficulty ?? 3));
     // Online: the "NPC" is a remote human replica — neutral stats matching a Player, no AI fuzz.
@@ -1021,16 +1013,8 @@ export class ArenaScene extends Phaser.Scene {
     this.playerHuntRageTriggeredBeast = false;
     this.npcHuntRageTriggeredBeast    = false;
     this.playerSpeedMult = 1;
-    this.gauntletState = data.gauntlet ?? null;
     this.gauntletSpeedMult = 1;
     this.npcBuildSpeedMult = 1;
-    this.cardCrippleActive = false;
-    this.cardCrippleSlowUntil = 0;
-    this.cardSluggishDisableDodge = false;
-    this.cardDodgeLengthMult = 1;
-    this.cardDodgeCdMult = 1;
-    this.cardPsychoActive = false;
-    this.cardBomberStacks = 0;
     // Seed from the real pointer state rather than hardcoding false: the mouse button used to
     // click the difficulty/start button in MenuScene can still be physically down on the very
     // first Arena frame, and a hardcoded false reads that as a fresh click — instantly firing a
@@ -1081,8 +1065,6 @@ export class ArenaScene extends Phaser.Scene {
       paintLegendsFloor(this, this.legends.mapIndex, W, H);
     } else if (this.hub?.mode === 'mine') {
       // MineKit paints each floor as you come to it.
-    } else if (this.campaign?.worldId) {
-      drawCampaignBackground(this, this.campaign.worldId, W, H).setDepth(-100);
     } else if (this.isBossFight) {
       // The Disgraced King fights in his own throne room — DisgracedKingKit
       // paints it. Drawing the default grid here would sit on top of it.
@@ -1170,7 +1152,7 @@ export class ArenaScene extends Phaser.Scene {
 
     // ── Practice range furniture ─────────────────────────────────────
     // Nothing in here can be won, so the only way out is a button.
-    if (this.dummyPractice) {
+    if (this.dummyPractice && !this.showcase) {
       this.dummyBackBtn = this.add.text(14, 14, '◀ BACK', {
         fontSize: '15px',
         fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif',
@@ -1193,7 +1175,7 @@ export class ArenaScene extends Phaser.Scene {
       this.dummyBackBtn = null;
     }
 
-    if (this.dummyPractice) this.buildDummyHud();
+    if (this.dummyPractice && !this.showcase) this.buildDummyHud();
 
     // ── Unified enemy physics group ────────────────────────────────
     this.enemyGroup = this.physics.add.group();
@@ -1203,29 +1185,10 @@ export class ArenaScene extends Phaser.Scene {
     }
     this.showMutationLabel(cx, pad + 14);
 
-    // ── Gauntlet boosts ───────────────────────────────────────────────
-    if (this.gauntletState) {
-      this.applyGauntletBoosts(this.gauntletState);
-    }
 
-    // ── Item buffs ────────────────────────────────────────────────────
+    // ── Charms, potions and mutations ─────────────────────────────────
     {
       const arena = this;
-      if (this.itemsKit) {
-        this.itemsKit.reset();
-      } else {
-        this.itemsKit = new ItemsKit({
-          get scene() { return arena; },
-          get player() { return arena.player; },
-          get npc() { return arena.npc; },
-          applySelfDamage: (n) => arena.player.applySelfDamage(n),
-          applyPlayerSpeedMult: (f) => { arena.gauntletSpeedMult *= f; },
-          showFloatingText: (x, y, t, c) => arena.spawnFloatingText(x, y, t, c),
-        });
-      }
-      // Nothing packed for another mode comes into a legend, and nothing is spent by one.
-      if (!this.legends) { this.itemsKit.applyConsumed(consumedItemIds); clearConsumedItems(); }
-
       // The crest. In the Ten Isles every charm you own works; everywhere else only an ascended one does.
       this.charmsKit ??= new CharmsKit({
         side: 'player',
@@ -1241,28 +1204,13 @@ export class ArenaScene extends Phaser.Scene {
       });
       const foeMutations = this.mutationsLive ? this.mutations : new Set<string>();
       this.charmsKit.reset([
-        ...(this.legends ? buildEffects(this.legends.you) : crestEffects(this.elementId, this.isles ? 'campaign' : 'other')), ...mutationEffects(this.playerMutations),
-      ], this.playerMutations.size > 0 || foeMutations.size > 0);
+        ...armPotions(this), ...(this.legends ? buildEffects(this.legends.you) : []), ...mutationEffects(this.playerMutations),
+      ], this.playerMutations.size > 0 || foeMutations.size > 0 || !!slayer(this));
+      this.charmsKit.foeMult = slayer(this);
       const foeBuild = this.legends?.foe ?? this.encounter?.foe ?? (this.hub?.mode === 'duel' ? this.hub.build : undefined);
       this.npcCharmsKit.reset([...(foeBuild ? buildEffects(foeBuild) : []), ...mutationEffects(foeMutations)], this.playerMutations.size > 0 || foeMutations.size > 0);
       this.mutationKit.arm('player', this.playerMutations);
       this.mutationKit.arm('npc', foeMutations);
-
-      // Vault artifacts ride the same arming step but are their own kit — see ArtifactsKit
-      // for why a rule-changing relic cannot be expressed as an ItemEffect.
-      if (this.artifactsKit) {
-        this.artifactsKit.reset();
-      } else {
-        this.artifactsKit = new ArtifactsKit({
-          get scene() { return arena; },
-          get player() { return arena.player; },
-          get npc() { return arena.npc; },
-          get projectiles() { return arena.projectiles; },
-          applyPlayerSpeedMult: (f) => { arena.gauntletSpeedMult *= f; },
-          showFloatingText: (x, y, t, c) => arena.spawnFloatingText(x, y, t, c),
-        });
-      }
-      if (!this.legends) { this.artifactsKit.arm(armedArtifactIds); clearArmedArtifacts(); }
     }
 
     this.focusKit.arm();
@@ -1448,7 +1396,7 @@ export class ArenaScene extends Phaser.Scene {
     // ── Audio ──────────────────────────────────────────────────────
     // The fight opens with a stinger and the groove that matches the mode; the
     // arena track then thickens on its own as the fight turns (see `update`).
-    this.startFightAudio();
+    if (this.showcase) stageShowcase(this, this.showcase); else this.startFightAudio();
   }
 
   /**
@@ -1470,7 +1418,6 @@ export class ArenaScene extends Phaser.Scene {
     if (this.isInvasion) Music.play('invasion', { intensity: 0.4 });
     else if (this.isOnline) Music.play('online', { intensity: 0.45 });
     else if (this.legends) Music.play(this.legends.foe.rank === 'fight' ? 'gauntlet' : 'boss', { intensity: 0.5 });
-    else if (this.gauntletState) Music.play('gauntlet', { intensity: 0.45 });
     else Music.play('arena', { intensity: 0.35 });
   }
 
@@ -1613,6 +1560,7 @@ export class ArenaScene extends Phaser.Scene {
    */
   private masteryOnFor(elementId: string): boolean {
     // A legend starts bare: its own cards say what is mastered, never the save.
+    if (this.showcase) return !!this.showcase.script.binds && elementId === this.elementId;
     if (this.legends) return this.legends.you.masteryOn && elementId === (this.borrowHost ?? this.legendElement);
     const lo = this.playerLoadout;
     // A borrowed kit is the enemy's, not the player's: their own mastery of it never comes along.
@@ -1850,6 +1798,7 @@ export class ArenaScene extends Phaser.Scene {
     for (const t of this.reachableEnemies) {
       if (!t.active || t.hp <= 0) continue;
       if (Phaser.Math.Distance.Between(cx, cy, t.x, t.y) <= radius) {
+        if (t.exposedUntil > this.time.now && this.playerIs('fire')) landCombo('fire:sunstruck');
         t.takeDamage(damage);
         this.spawnHitFlash(t.x, t.y, this.skinsKit.fireColor('player', 0xff6600));
         if (t.hp <= 0) kills++;
@@ -2058,6 +2007,7 @@ export class ArenaScene extends Phaser.Scene {
     this.kits.add(new GlassKit(this.kitApi('glass')));
     this.kits.add(new AtomKit(this.kitApi('atom')));
     this.kits.add(new MirrorKit(this.kitApi('mirror', {
+      ...this.ownFocus(),
       borrowElement: (id: string, carry: string[], upgrades: Record<string, string[]>) => this.borrowElement(id, carry, upgrades),
       setBorrowKeySwap: (slot: 'r' | 'f' | null) => this.setBorrowKeySwap(slot),
       applyNpcElement: (id: string) => this.applyNpcElement(id),
@@ -2068,6 +2018,7 @@ export class ArenaScene extends Phaser.Scene {
       stripTop: () => this.hpBarY + this.hpBarH / 2 + 8,
     })));
     this.kits.add(new SpliceKit(this.kitApi('quantum', {
+      ...this.ownFocus(),
       playerIsSplice: () => !!this.playerLoadout,
       npcIsSplice: () => this.npcSelectedElementId === 'quantum' && !this.isInvasion,
       spliceMode: () => this.quantumKit.isPlayerSpliceMode(),
@@ -2227,6 +2178,17 @@ export class ArenaScene extends Phaser.Scene {
     return api as KitArenaApi & E;
   }
 
+  /**
+   * Splice and Mirror lend their keys to other elements, but their own kit's focus and tint hold the
+   * whole time. `FocusKit.def` (stats, everyone else's tint) still wants the element live.
+   */
+  private ownFocus(): Pick<KitArenaApi, 'hasFocus' | 'color'> {
+    return {
+      hasFocus: (owner, focusId) => this.focusKit.id(owner) === focusId,
+      color: (owner, base) => focusTint(getFocusById(this.focusKit.id(owner)), this.skinsKit.colorFor(owner, base)),
+    };
+  }
+
   /** What a kit's `elementId` getter reports: its own id while carried, else the live element. */
   liveElementFor(elementId: string): string {
     return this.loadoutSet.has(elementId) ? elementId : this.elementId;
@@ -2373,46 +2335,29 @@ export class ArenaScene extends Phaser.Scene {
     const bedrockLeap = this.playerIs('clay') && this.clayKit.startBedrockLeap('player', mouseX, mouseY);
 
     // A teleport and a dash are different moves and should not share a sound.
-    Sfx.playAt(this.cardPsychoActive ? 'teleport' : 'dash', this.player.x);
+    Sfx.playAt('dash', this.player.x);
 
     // Death Mastery — Delay The Inevitable: three times as far for the eight seconds.
     const deathDash = this.playerIs('death') ? this.deathKit.getDodgeLengthMult() : 1;
     // Water — Poseidon: the dodge is a wave you ride, longer and a touch faster.
-    const waveRide = this.playerIs('water') && !bedrockLeap && !this.cardPsychoActive ? this.waterKit.startWaveRide() : null;
+    const waveRide = this.playerIs('water') && !bedrockLeap ? this.waterKit.startWaveRide() : null;
 
     // Splice: inside its domination zone (or during Death by a Million Cuts) a dodge is a teleport.
     const kitTp = bedrockLeap ? null : this.kits.dodgeTeleport(mouseX, mouseY);
 
-    // Card — Psycho: teleport to cursor; Card — Technique: extended dash length.
     if (bedrockLeap) {
       playerBody.stop();
     } else if (kitTp) {
       playerBody.reset(kitTp.x, kitTp.y);
       playerBody.setVelocity(0, 0);
-    } else if (this.cardPsychoActive) {
-      const { width, height } = this.scale;
-      const pad = 44;
-      playerBody.reset(Math.max(pad, Math.min(width - pad, mouseX)), Math.max(pad, Math.min(height - pad, mouseY)));
-      playerBody.setVelocity(0, 0);
     } else {
-      const len = 520 * this.cardDodgeLengthMult * deathDash * (waveRide?.speedMult ?? 1);
+      const len = 520 * this.potionsKit.dashMult * deathDash * (waveRide?.speedMult ?? 1);
       playerBody.setVelocity(dx * len, dy * len);
     }
 
     // Echo light trail on dodge (consumes a psychic eye if one is orbiting)
     if (this.playerIs('echo') && this.echoKit) {
       this.echoKit.tryConsumeEyeForDodge(this.player.x, this.player.y, dx, dy);
-    }
-
-    // Card — Bomber: AoE explosion at dodge origin
-    if (this.cardBomberStacks > 0) {
-      const bx = this.player.x;
-      const by = this.player.y;
-      const boomR = splashOf(this.player, 70);
-      this.dealAoeDamageFromOwner(bx, by, boomR, Math.round(20 * this.cardBomberStacks * this.player.cardOutgoingDamageMult), 'player');
-      const boom = this.add.circle(bx, by, boomR / 7, 0xff8800, 0.8).setDepth(9);
-      this.tweens.add({ targets: boom, scaleX: 8, scaleY: 8, alpha: 0, duration: 300, onComplete: () => boom.destroy() });
-      this.showFloatingText(bx, by - 20, `💥 ${20 * this.cardBomberStacks}`, '#ffaa44');
     }
 
     const trail = this.add.circle(this.player.x, this.player.y, 18, 0x8844ff, 0.4).setDepth(4);
@@ -2428,7 +2373,7 @@ export class ArenaScene extends Phaser.Scene {
     if (waveRide) this.time.delayedCall(waveRide.ms, () => { if (this.player.active) this.isDodging = false; });
     if (!bypassCooldown) {
       const clayCd = this.playerIs('clay') ? this.clayKit.getDodgeCooldownMult('player') : 1;
-      this.time.delayedCall(Math.round(1000 * this.cardDodgeCdMult * clayCd), () => { this.dodgeOnCooldown = false; });
+      this.time.delayedCall(Math.round(1000 * clayCd), () => { this.dodgeOnCooldown = false; });
     }
   }
 
@@ -2481,116 +2426,6 @@ export class ArenaScene extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(20);
   }
 
-  private applyGauntletBoosts(gs: GauntletState): void {
-    const b = gs.boosts;
-    const sac = b.sacrificeActive;
-
-    // ── Cards ───────────────────────────────────────────────────────
-    // Every per-stack figure below is twice what it originally was: a full run of
-    // picks used to leave the fight feeling exactly the same as fight one. Curses
-    // are deliberately left at their old strength — they are what the shard bonus
-    // is paying for, and doubling both sides would just cancel out.
-    const quick = getEffectiveStacks(b, 'quick');
-    if (quick > 0) this.gauntletSpeedMult *= Math.pow(1.30, quick);
-
-    const dodgy = getEffectiveStacks(b, 'dodgy');
-    if (dodgy > 0) this.player.dodgeChance += 0.20 * dodgy;
-
-    const deadly = getEffectiveStacks(b, 'deadly');
-    if (deadly > 0) this.player.cardOutgoingDamageMult *= Math.pow(1.30, deadly);
-
-    const healthy = getEffectiveStacks(b, 'healthy');
-    if (healthy > 0) this.player.setMaxHp(this.player.maxHp + 40 * healthy);
-
-    const regenerative = getEffectiveStacks(b, 'regenerative');
-    if (regenerative > 0) this.player.regenPerSecond += 6 * regenerative;
-
-    const aggressive = getEffectiveStacks(b, 'aggressive');
-    if (aggressive > 0) this.player.cooldownMult *= Math.pow(0.8, aggressive);
-
-    const technique = getEffectiveStacks(b, 'technique');
-    if (technique > 0) this.cardDodgeLengthMult = Math.pow(1.60, technique);
-
-    const protected_ = getEffectiveStacks(b, 'protected');
-    if (protected_ > 0) this.player.cardDamageTakenMult *= Math.pow(0.8, protected_);
-
-    const thorns = getEffectiveStacks(b, 'thorns');
-    if (thorns > 0) this.player.reflectFraction = 1 - Math.pow(0.90, thorns);
-
-    const bomber = getEffectiveStacks(b, 'bomber');
-    if (bomber > 0) this.cardBomberStacks = bomber;
-
-    const painful = getEffectiveStacks(b, 'painful');
-    if (painful > 0) {
-      this.npc.statusDurMult *= Math.pow(1.30, painful);
-      this.npc.statusDmgMult *= Math.pow(1.30, painful);
-    }
-
-    // Rare cards
-    const finality = getEffectiveStacks(b, 'finality');
-    if (finality > 0) this.player.ultimateCooldownMult *= Math.pow(0.25, finality);
-
-    const cripple = getEffectiveStacks(b, 'cripple');
-    if (cripple > 0) this.cardCrippleActive = true;
-
-    const psycho = getEffectiveStacks(b, 'psycho');
-    if (psycho >= 1) {
-      this.cardPsychoActive = true;
-      if (psycho > 1) this.cardDodgeCdMult *= Math.pow(0.70, psycho - 1);
-    }
-
-    // ── Curses ──────────────────────────────────────────────────────
-    const sluggish = getEffectiveStacks(b, 'sluggish');
-    if (sluggish > 0) {
-      if (sac) {
-        this.gauntletSpeedMult *= Math.pow(1.20, sluggish);
-      } else {
-        this.gauntletSpeedMult *= Math.pow(0.80, sluggish);
-        this.cardSluggishDisableDodge = true;
-      }
-    }
-
-    const pathetic = getEffectiveStacks(b, 'pathetic');
-    if (pathetic > 0) {
-      if (sac) {
-        this.player.cardOutgoingDamageMult *= Math.pow(1.25, pathetic);
-      } else {
-        this.player.cardOutgoingDamageMult *= Math.pow(0.75, pathetic);
-      }
-    }
-
-    const weak = getEffectiveStacks(b, 'weak');
-    if (weak > 0) {
-      if (sac) {
-        this.player.setMaxHp(this.player.maxHp + 25 * weak);
-      } else {
-        this.player.setMaxHp(Math.max(10, this.player.maxHp - 25 * weak));
-      }
-    }
-
-    const unfortunate = getEffectiveStacks(b, 'unfortunate');
-    if (unfortunate > 0) {
-      if (sac) {
-        this.player.critChance = (this.player.critChance ?? 0) + 0.10 * unfortunate;
-        this.player.critMult = 2;
-      } else {
-        this.npc.critChance = (this.npc.critChance ?? 0) + 0.10 * unfortunate;
-        this.npc.critMult = 2;
-      }
-    }
-
-    const fat = getEffectiveStacks(b, 'fat');
-    if (fat > 0) {
-      if (sac) {
-        this.player.sizeMult *= Math.pow(0.85, fat);
-      } else {
-        this.player.sizeMult *= Math.pow(1.15, fat);
-      }
-      this.player.applySizeMult();
-    }
-    // 'petri' is handled at fight-launch time in GauntletIntermediaryScene
-  }
-
   /** Online: end the match locally (death, forfeit, or opponent disconnect). */
   endOnlineMatch(playerWon: boolean, reason?: string): void {
     if (this.gameEnded) return;
@@ -2630,78 +2465,9 @@ export class ArenaScene extends Phaser.Scene {
 
   // ── Tag-team transitions ──────────────────────────────────────────
 
-  /** The current foe fell but the chain continues — restart into the next one. */
   /** Wood's Cycle of Life: every root circle this bout's Woods left, for the next element. */
   woodRootsForCarry(): { x: number; y: number }[] {
     return (this.kits.get('gluttony') as WoodKit | undefined)?.rootsForCarry() ?? [];
-  }
-
-  tagTeamNextEnemy(): void {
-    if (this.gameEnded || !this.tagTeam) return;
-    this.gameEnded = true;
-    noteFoeBeaten(this);
-    const next = this.tagTeam.enemies[this.tagTeam.index + 1];
-    Sfx.play('victory');
-    this.cameras.main.flash(300, 255, 200, 60);
-    this.showFloatingText(this.scale.width / 2, this.scale.height / 2 - 40,
-      '⚔ NEXT CHALLENGER', '#ffd27a');
-    this.time.delayedCall(1300, () => {
-      this.scene.restart({
-        ...this.bootData,
-        enemyElementId: next,
-        tagTeam: { ...this.tagTeam!, index: this.tagTeam!.index + 1, enemyHp: null, woodRoots: this.woodRootsForCarry() },
-      });
-    });
-  }
-
-  /**
-   * The player fell mid-chain: burn this element and send them back to the
-   * element picker. The foe keeps its current HP — progress is never wasted,
-   * which is what makes the format generous rather than punishing.
-   */
-  tagTeamSwapOut(): void {
-    if (this.gameEnded || !this.tagTeam || !this.campaign) return;
-
-    // A pledge fight is a bounded number of falls, not the whole roster: when the last
-    // Sovereign has already taken the floor, this death is the bout.
-    const pledge = isPledgeFight(this.tagTeam);
-    if (pledge && (this.tagTeam.pledgesLeft ?? 0) <= 0) {
-      this.endGame(false);
-      return;
-    }
-
-    this.gameEnded = true;
-    Music.stop(0.5);
-    Sfx.play('defeat');
-    this.cameras.main.flash(350, 120, 40, 60);
-    this.showFloatingText(this.scale.width / 2, this.scale.height / 2 - 40,
-      pledge ? '🛡 A SOVEREIGN ANSWERS' : '⟳ TAG IN A NEW ELEMENT', '#8ad2ff');
-    const c = this.campaign;
-    const carried: TagTeamState = {
-      ...this.tagTeam,
-      woodRoots: this.woodRootsForCarry(),
-      enemyHp: Math.max(1, this.npc.hp),
-      usedElements: [...this.tagTeam.usedElements, this.elementId],
-      ...(pledge ? {
-        pledgesLeft: (this.tagTeam.pledgesLeft ?? 0) - 1,
-        // The Sovereign is left exactly as wounded as this element left it.
-        bossResume: this.worldBossKit?.getResumeState() ?? this.tagTeam.bossResume ?? null,
-      } : {}),
-    };
-    this.time.delayedCall(1500, () => {
-      this.scene.start('CampaignElementSelectScene', {
-        worldId: c.worldId,
-        nodeId: c.fightId,
-        isChallenge: c.isChallenge,
-        kind: 'fight',
-        slotIdx: c.slot,
-        hardMode: c.hardMode ?? false,
-        enemyElementId: this.tagTeam!.enemies[this.tagTeam!.index],
-        difficulty: this.npcDifficulty.level,
-        mutations: [...this.mutations],
-        tagTeam: carried,
-      });
-    });
   }
 
   /**
@@ -2709,8 +2475,7 @@ export class ArenaScene extends Phaser.Scene {
    * element, take the fight's body and health with us, and go back to the door
    * to tag in another.
    *
-   * The campaign's pledge fights do the same thing through
-   * `CampaignElementSelectScene`; the Disgraced fights are loaded out in
+   * The Disgraced fights are loaded out in
    * MenuScene, so that is where this returns to. The resume state is read *now*
    * rather than inside the delayed call — the fight keeps running underneath the
    * defeat sting, and by the time the scene changes the King has moved on.
@@ -2829,14 +2594,7 @@ export class ArenaScene extends Phaser.Scene {
       realityResume: this.realityBossKit?.getResumeState() ?? this.tagTeam.realityResume ?? null,
     };
     this.time.delayedCall(burnLife ? 1500 : 200, () => {
-      this.scene.start('CampaignElementSelectScene', {
-        reality: { kind: 'boss' },
-        tagTeam: carried,
-        // Campaign furniture the scene's init expects; the reality flag
-        // overrides everything it would drive.
-        worldId: 'fire', nodeId: 'reality', isChallenge: false, kind: 'fight',
-        slotIdx: 0, hardMode: false, enemyElementId: 'reality', difficulty: 5,
-      });
+      this.scene.start('RealityPickScene', { kind: 'boss', tagTeam: carried });
     });
   }
 
@@ -3031,6 +2789,7 @@ export class ArenaScene extends Phaser.Scene {
   endGame(playerWon: boolean): void {
     if (this.gameEnded) return;
     this.gameEnded = true;
+    spendPotionRound(this);
     if (this.isOnline) this.onlineKit?.onMatchEnded();
     if (playerWon) noteFoeBeaten(this);
     // Written down the moment it is decided: closing the game now changes nothing.
@@ -3072,11 +2831,6 @@ export class ArenaScene extends Phaser.Scene {
     }
     if (playerWon && !this.isInvasion && !this.isOnline) {
       QuantumBonds.noteWin(this.elementId, this.npcElement.id);
-      // Fired here rather than from the results screen, which is where the clear is *recorded*:
-      // this is the only place that knows which element was carrying it.
-      if (this.campaign?.isChallenge) {
-        QuantumBonds.noteChallengeCleared(this.elementId, this.campaign.worldId);
-      }
     }
 
     this.cameras.main.flash(
@@ -3100,22 +2854,6 @@ export class ArenaScene extends Phaser.Scene {
         });
       } else if (this.rankedSeries) {
         this.scene.start('RankedIntermissionScene', { ranked: this.rankedSeries, playerWon });
-      } else if (this.gauntletState) {
-        const gs = this.gauntletState;
-        if (playerWon) {
-          this.scene.start('GauntletIntermediaryScene', { gauntlet: gs });
-        } else {
-          this.scene.start('GameOverScene', {
-            playerWon: false,
-            ...this.fighterIds(),
-            difficulty: this.npcDifficulty.level,
-            isGauntlet: true,
-            curseShardMult: computeCurseShardMult(gs.boosts),
-            gauntletId: gs.gauntletElement,
-            hardMode: gs.hardMode,
-            campaign: gs.campaignContext ? { slot: gs.campaignContext.slot, worldId: gs.campaignContext.worldId, fightId: gs.gauntletElement, isChallenge: false } : undefined,
-          });
-        }
       } else if (this.legends) {
         this.scene.start('LegendsMapScene', { slot: this.legends.slot, result });
       } else if (this.isles) {
@@ -3141,9 +2879,6 @@ export class ArenaScene extends Phaser.Scene {
           mode: 'invasion',
           wavesCompleted: this.invasionKit.wavesCompleted,
           corruptShardsEarned: this.invasionKit.shardsEarned,
-          // Present only when launched from a campaign world's invasion node — it
-          // sends the results screen back to that world instead of the title.
-          campaign: this.campaign ?? undefined,
         });
       } else {
         this.scene.start('GameOverScene', {
@@ -3151,7 +2886,6 @@ export class ArenaScene extends Phaser.Scene {
           ...this.fighterIds(),
           difficulty: this.npcDifficulty.level,
           rewardMult: playerWon ? mutationRewardMult(this.mutations) * this.astraKit.rewardMult() : undefined,
-          campaign: this.campaign ?? undefined,
           bounty: this.bounty ?? undefined,
           // A secret mode pays its own flat purse instead of the difficulty table's.
           secretMode: this.secretMode ?? undefined,
@@ -3503,12 +3237,11 @@ export class ArenaScene extends Phaser.Scene {
     const lo = this.playerLoadout;
     this.elementId = id;
     // What the element brings is the loadout's call: only the upgrades switched on for the
-    // slots it sits on, the one mastery bind Quantum grants, and no focus at all.
+    // slots it sits on, the one mastery bind Quantum grants, and no focus (Splice's own stays on its kit).
     this.activeUpgrades = lo ? upgradesFor(lo, id) : this.legends ? [...this.legends.you.upgrades] : PlayerData.getActiveUpgrades(id);
     this.playerElement = withAltUlt(ELEMENT_MAP[id] ?? fireElement, this.activeUpgrades);
     this.player.element = this.playerElement;
     this.masterySlotBinds = {};
-    this.focusKit.equip('player', null);
     this.skinsKit.setLoadouts(PlayerData.getEquippedSkin(id), this.npcSkinId);
     this.applyMasteryFlags();
     // Online: the peer's sim has a replica of us that has to become the same thing, and it
@@ -3645,6 +3378,7 @@ export class ArenaScene extends Phaser.Scene {
 
   update(time: number, delta: number): void {
     if (this.gameEnded) return;
+    if (this.showcase) stepShowcase(this, this.showcase, delta);
 
     const pointer = this.input.activePointer;
     pointer.updateWorldPoint(this.cameras.main);
@@ -3764,7 +3498,7 @@ export class ArenaScene extends Phaser.Scene {
         t.burnTickAccum += delta;
         if (t.burnTickAccum >= 500) {
           t.burnTickAccum -= 500;
-          t.takeDamage(Math.round(3 + t.fireStokeBonus), { fireDot: true }); this.spawnHitFlash(t.x, t.y, auraColor);
+          t.takeDamage(Math.round((3 + t.fireStokeBonus) * (this.playerIs('fire') ? this.fireKit.affinityMult() : 1)), { fireDot: true }); this.spawnHitFlash(t.x, t.y, auraColor);
         }
       } else {
         t.burnTickAccum = 0;
@@ -3923,7 +3657,7 @@ export class ArenaScene extends Phaser.Scene {
     // your E ability into the bookshelves.
     const invasionProp = this.isInvasion && this.invasionKit
       ? this.invasionKit.handleInteractInput(this.eKey, delta)
-      : false;
+      : this.anomalyKit?.handleInput() ?? false;
     // The journal and the telescope are full-screen: they also hold you still.
     if (this.isInvasion && this.invasionKit?.isOverlayOpen()) playerBody.setVelocity(0, 0);
 
@@ -4234,7 +3968,7 @@ export class ArenaScene extends Phaser.Scene {
       && Phaser.Input.Keyboard.JustDown(this.spaceKey)
       // Clay's Slipstream (F+) banks dashes: a stored charge is the gate rather than the cooldown.
       && ((this.playerIs('clay') && this.hasUpgrade('f')) ? this.clayKit.hasSlipstreamCharge('player') : !this.dodgeOnCooldown)
-      && !this.isDodging && !this.clayKit.isLeaping('player') && !this.nukeChanneling && !this.cardSluggishDisableDodge && !this.kits.playerControlLost() && time >= this.player.highGravityUntil
+      && !this.isDodging && !this.clayKit.isLeaping('player') && !this.nukeChanneling && !this.kits.playerControlLost() && time >= this.player.highGravityUntil
       && time >= this.player.mobilityBlockedUntil) {
       let dx = (this.dKey.isDown ? 1 : 0) - (this.aKey.isDown ? 1 : 0);
       let dy = (this.sKey.isDown ? 1 : 0) - (this.wKey.isDown ? 1 : 0);
@@ -4252,7 +3986,7 @@ export class ArenaScene extends Phaser.Scene {
 
     // ── Echo Q+ Hypersense: auto-dodge incoming attacks during the 4s reveal ──
     if (this.playerIs('echo') && this.echoKit.isHypersenseActive() && !this.isDodging
-        && !this.nukeChanneling && !this.cardSluggishDisableDodge && !this.kits.playerControlLost()
+        && !this.nukeChanneling && !this.kits.playerControlLost()
         && time >= this.echoHypersenseNextDodgeAt) {
       const threat = this.findHypersenseThreat();
       if (threat) {
@@ -4355,7 +4089,7 @@ export class ArenaScene extends Phaser.Scene {
     // ── Practice range ────────────────────────────────────────────
     // After the AI block, so the velocity written here is the last word even
     // once the target's abilities have been switched back on.
-    if (this.dummyPractice) this.updateDummyPractice(time, delta);
+    if (this.dummyPractice && !this.showcase) this.updateDummyPractice(time, delta);
     if (this.hub) this.hubKit.update(time, delta);
 
     // ── Generic toxic DOT (Death / Life kits) ──────────────
@@ -4441,8 +4175,9 @@ export class ArenaScene extends Phaser.Scene {
     // ── Mutation capstones ───────────────────────────────────────
     this.mutationKit.update(time, delta);
 
-    // ── Item effects per-frame ────────────────────────────────────
-    this.itemsKit?.update(delta);
+    // ── Charm and potion effects per-frame ────────────────────────
+    this.potionsKit?.update(delta);
+    this.npcPotionsKit?.update(delta);
     this.charmsKit?.update(delta);
     this.npcCharmsKit?.update(delta);
     this.focusKit.update(delta);
@@ -4633,10 +4368,7 @@ export class ArenaScene extends Phaser.Scene {
 
     // ── Clean up projectiles ──────────────────────────────────────
     // Chaos Realm gets first refusal: anything it bounces back inside the arena
-    // is still in play when the cull below looks at it. The Ricochet Glyph has the
-    // same claim, which is why the artifact kit ticks here rather than down with the
-    // item kit — a bounced shot has to be turned around before the cull sees it.
-    this.artifactsKit?.update(delta);
+    // is still in play when the cull below looks at it.
     this.secretMapKit.reflectProjectiles();
     const wb = this.physics.world.bounds;
     const allProj = this.projectiles.getChildren().slice() as Projectile[];
@@ -4669,9 +4401,6 @@ export class ArenaScene extends Phaser.Scene {
       }
     }
 
-    // Campaign shop items with a per-second cost (Hot Sauce and friends).
-    this.itemsKit?.update(delta);
-
     updateArenaHud(this, time, delta);
 
     // ── Disgraced King ────────────────────────────────────────────────
@@ -4686,11 +4415,10 @@ export class ArenaScene extends Phaser.Scene {
     if (this.reality?.kind === 'trials') this.realityDungeonKit?.update(time, delta);
     if (this.reality?.kind === 'boss') this.realityBossKit?.update(time, delta);
     if (!this.gameEnded) {
-      this.formatKit?.update(time, delta);
-      this.gimmickKit?.update(time, delta);
       if (this.isles) this.islesKit?.update(time, delta);
       if (this.legends) this.legendsKit?.update(time, delta);
     }
+    this.anomalyKit?.update(time, delta);
   }
 
   /**

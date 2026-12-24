@@ -140,15 +140,6 @@ export const HOST_MAP: Record<HostId, HostDef> = {
   sword: HOSTS[0], archer: HOSTS[1], gun: HOSTS[2], jugg: HOSTS[3],
 };
 
-export const MIN_HOST_COST = Math.min(...HOSTS.map((h) => h.cost));
-
-export function buildCost(host: HostId, mods: Iterable<string>): number {
-  const h = HOST_MAP[host];
-  let c = h.cost;
-  for (const m of mods) c += h.mods.find((d) => d.id === m)?.cost ?? 0;
-  return c;
-}
-
 /** The tray text for a slot, with the mods that rework it. */
 export function abilityText(host: HostId, mods: ReadonlySet<string>, slot: Slot): AbilityText {
   const h = HOST_MAP[host];

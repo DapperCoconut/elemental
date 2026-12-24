@@ -68,7 +68,7 @@ export const GALEWARD_NPCS: NpcDef[] = [
         lines: [
           'The Ropewalk. Every line on every kite and every mill in Galeward was twisted under this roof.',
           'The Prince taxes rope by the yard of air it holds up. Kite line is dearest. A sail-sheet\'s worse.',
-          'Charms on the hooks — three at once is all a body can carry. They\'re wind things. They\'ll fight for you.',
+          'Potions on the hooks, corked and roped so they don\'t blow off. Three at once is all a body can hold.',
           'And mind that brass on your chest. Nobody leaves the toll without one. It reads every breath you take.',
         ],
       },
@@ -77,27 +77,26 @@ export const GALEWARD_NPCS: NpcDef[] = [
       { when: PRINCE, lines: ['Line by the yard — untaxed!', 'Fly something, it\'s free now!'] },
       {
         lines: [
-          'Glass line, hemp line, sail-sheet!', 'Mind the jack, it bites.', 'Charms on the hooks.',
+          'Glass line, hemp line, sail-sheet!', 'Mind the jack, it bites.', 'Potions on the hooks.',
           'Every yard\'s metered, love. Every yard.',
         ],
       },
     ],
   },
 
-  // ── Dusty Quern — the Millstone (bakery) ─────────────────────────────
+  // ── Dusty Quern — miller and baker at the Millstone ──────────────────
   {
     id: NPC.quern,
     name: 'Dusty Quern',
     title: 'Miller-Baker · The Millstone',
     look: { body: 0xe8d4bc, accent: 0xf6f0e2, hat: 'chef', traits: ['apron', 'beard'], size: 1.25, eye: 0xd8b46a },
     at: { x: 918, y: 1150 },
-    role: { kind: 'bakery', id: 'galeward-millstone' },
     talks: [
       {
         when: KING,
         lines: [
           'The Lung\'s bellows have stopped. Do you know what that means for a miller? The wind\'s come back to the sails.',
-          'All of it. The Grindstone\'s turning like she\'s young. Bring me anything you\'ve caught — the oven\'s free.',
+          'All of it. The Grindstone\'s turning like she\'s young. Everyone\'s loaf is rising. Mine too.',
         ],
       },
       {
@@ -110,22 +109,22 @@ export const GALEWARD_NPCS: NpcDef[] = [
       {
         when: { quest: Q_LOAVES, stage: 1 },
         lines: [
-          'Skeet\'s sprats? Bless him. Two to a bap and a pinch of the Grindstone\'s flour. Pick the bap off the board.',
-          'Every loaf\'s rise is taxed, you know. Air in the crumb. I bake them flat for the sleepers\' families.',
+          'Skeet sent you? Three sprats and I can fill a tray for the cots. The oven\'s hot. It\'s always hot.',
+          'Every loaf\'s rise is taxed, you know. Air in the crumb. I bake flat, mostly. Mostly.',
         ],
       },
       {
         when: { questDone: Q_LOAVES },
         lines: [
           'The Assessor\'s gone off to measure somebody else\'s bread. Every family on the cots got a bap.',
-          'And they rose. I let them rise. Bring me fish, any fish. The Millstone bakes for whoever\'s hungry.',
+          'And they rose. I let them rise. I bake a tray for the cots every morning now, and nobody has weighed one.',
         ],
       },
       {
         lines: [
           'The Millstone. Mill on one side, oven on the other — I grind it, I bake it, and the Prince taxes both.',
           'The wind that turns the stone is metered. The breath in the dough is metered. I\'m metered.',
-          'Bring me fish off the cliffs and flour from Lanyard\'s and I\'ll bake you something to fight on.',
+          'It all goes to the cots, what I bake. For something to fight on you want a potion. Lanyard\'s has them.',
         ],
       },
     ],
@@ -146,7 +145,7 @@ export const GALEWARD_NPCS: NpcDef[] = [
       {
         when: KING,
         lines: [
-          'The flyingfish have been coming up out of the cloud in shoals all morning. Like they heard.',
+          'The sprats have been coming up out of the cloud in shoals all morning. Like they heard.',
           'Fifty years on this edge and I\'ve never seen the cloud so white. It\'s all the breath, gone back to the sky.',
         ],
       },
@@ -161,13 +160,13 @@ export const GALEWARD_NPCS: NpcDef[] = [
         when: { questDone: Q_LOAVES },
         lines: [
           'Quern says the sprat baps went round every cot. Every one. Off three little sprats and your casting arm.',
-          'You\'ve the wrist for it. Come back with a skyline rod and try for a flyingfish. They fight like the wind.',
+          'You\'ve the wrist for it. Keep at it and you might see a comet minnow. One bite in forty. They fight like the wind.',
         ],
       },
       {
         lines: [
-          'Cloud fishing. You need a skyline rod — they sell them down at Windlass. Line long enough to reach the sea.',
-          'You cast off the edge, into the white. Sprats bite in the tops. Flyingfish come up from underneath.',
+          'Cloud fishing. Any rod does it. My cousin Fen makes the best, down at Windlass. The Skyline. Line for a mile.',
+          'You cast off the edge, into the white. Cirrus sprat bite in the tops. Fen brews them into Swift-Skip Potions.',
           'Air\'s cheaper down there below the cloud line. Fish don\'t pay the tax. Lucky fish.',
         ],
       },

@@ -583,8 +583,8 @@ export const STORMEYE_AREA: AreaDef = {
     { kind: 'sign', at: { x: 1500, y: 440 }, text: 'THE ROD FIELD. Stand among the rods, not between them. The lightning keeps its own count.' },
     { kind: 'sign', at: { x: 1580, y: 1000 }, text: 'THE GREAT CISTERN. Rainwater is the property of the court. Fishing by permit. Permits by tax.' },
     { kind: 'sign', at: { x: 1640, y: 1310 }, text: 'THE TORN ROW. Arrears of this street are being collected by the weather. — S.' },
-    { kind: 'chest', id: 'stormeye-chest-pen', at: { x: PEN.x + PEN.w / 2, y: PEN.y + 46 }, coins: 140, orbs: 1 },
-    { kind: 'chest', id: 'stormeye-chest-row', at: { x: 1700, y: 1328 }, coins: 120 },
+    { kind: 'chest', id: 'stormeye-chest-pen', at: { x: PEN.x + PEN.w / 2, y: PEN.y + 46 }, crate: 'treasure-rare', orbs: 1 },
+    { kind: 'chest', id: 'stormeye-chest-row', at: { x: 1700, y: 1328 }, crate: 'treasure-rare' },
   ],
   gates: [
     { rect: { x: PEN.x + 8, y: PEN.y + PEN.h - 4, w: PEN.w - 16, h: 14 }, open: { prince: 'squall' }, look: 'lightning', label: 'The Charging Pen — live until the Prince falls' },

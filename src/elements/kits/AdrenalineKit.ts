@@ -163,6 +163,21 @@ const DUNK_R_PER = 50;
 const CRACK_MS = 6000;
 const CRACK_SLOW = 0.7;
 
+// Focuses
+/** Back Nine: every wall takes a stroke off instead of adding one, and costs the ball no speed. */
+const NINE_MULT = [0.7, 1, 1.3, 1.6, 1.9, 2.2];
+/** Playbook: the other receivers run with the catcher and blow up too. */
+const PLAYBOOK_DMG = 14;
+/** Thrasher: a longer ride, and a ram that lands keeps you on the board. */
+const THRASHER_SKATE_MS = 14000;
+const THRASHER_KEEP = 0.5;
+const THRASHER_RAM_GAP = 1200;
+const THRASHER_RECOIL = 260;
+/** What the click and the bat lose under the other focuses. */
+const PLAYBOOK_PUTT = 0.65;
+const THRASHER_BAT = 0.7;
+const THRASHER_REGEN = 0.5;
+
 interface Pt { x: number; y: number }
 interface Ball {
   owner: Owner; x: number; y: number; vx: number; vy: number;
@@ -174,6 +189,8 @@ interface Spring { owner: Owner; x: number; y: number; squashAt: number }
 interface Receiver {
   pts: Pt[]; seg: number; x: number; y: number; ang: number; speed: number;
   done: boolean; caught: boolean; carryUntil: number; gone: boolean;
+  /** Playbook: running with the catcher, without the ball. */
+  escort: boolean;
 }
 interface Touchdown { phase: 'set' | 'run'; start: number; ang: number; receivers: Receiver[]; thrown: boolean }
 interface Football { owner: Owner; x: number; y: number; vx: number; vy: number; travelled: number; range: number; spin: number }
@@ -183,7 +200,7 @@ interface Ram { ang: number; until: number; vx: number; vy: number }
 interface Skate {
   start: number; vx: number; vy: number; combo: number;
   inputs: Array<{ d: Dir; at: number }>; anchor: Pt | null; grind: Grind | null; railCd: number;
-  trickAt: number; trickKind: number; distAcc: number; ram: Ram | null;
+  trickAt: number; trickKind: number; distAcc: number; ram: Ram | null; ramAt: number;
   sentCombo: number; sentAt: number; botNext: number; botQueue: Dir[];
 }
 interface Dribble { start: number; bounces: number; next: number; interval: number }
@@ -301,6 +318,11 @@ export class AdrenalineKit implements KitModule {
   private mAng(a: number): number { return Math.PI - a; }
   private send(id: string): void { if (this.online) this.api.broadcast(id); }
   private col(owner: Owner): ColorFn { return (base) => this.api.color(owner, base); }
+
+  private focus(owner: Owner, name: 'backnine' | 'playbook' | 'thrasher'): boolean {
+    return this.api.hasFocus(owner, `adrenaline-${name}`);
+  }
+  private skateMs(owner: Owner): number { return this.focus(owner, 'thrasher') ? THRASHER_SKATE_MS : SKATE_MS; }
 
   isAdr(owner: Owner): boolean {
     if (owner === 'npc' && this.api.isInvasion) return false;
@@ -464,7 +486,7 @@ export class AdrenalineKit implements KitModule {
       if (s.sprinting) {
         this.spendStamina(owner, SPRINT_DRAIN * dt);
       } else if (now >= s.regenAt) {
-        s.stamina = Math.min(STAMINA_MAX, s.stamina + (s.exhausted ? STAMINA_REGEN_EXHAUSTED : STAMINA_REGEN) * dt);
+        s.stamina = Math.min(STAMINA_MAX, s.stamina + (s.exhausted ? STAMINA_REGEN_EXHAUSTED : STAMINA_REGEN) * (this.focus(owner, 'thrasher') ? THRASHER_REGEN : 1) * dt);
         if (s.exhausted && s.stamina >= STAMINA_MAX) {
           s.exhausted = false;
           if (owner === 'player') Sfx.play('ability-ready', { volume: 0.35 });
@@ -594,8 +616,13 @@ export class AdrenalineKit implements KitModule {
     if (i >= 0) this.balls.splice(i, 1);
   }
 
-  private parMult(b: Ball): number { return PAR_MULT[Math.min(b.strokes, PAR_MULT.length - 1)]; }
-  private parName(b: Ball): string { return PAR_NAMES[b.strokes] ?? `+${b.strokes - 2}`; }
+  private parMult(b: Ball): number {
+    if (this.focus(b.owner, 'backnine')) return NINE_MULT[Math.min(b.strokes, NINE_MULT.length - 1)];
+    return PAR_MULT[Math.min(b.strokes, PAR_MULT.length - 1)] * (this.focus(b.owner, 'playbook') ? PLAYBOOK_PUTT : 1);
+  }
+  /** Strokes over an eagle; Back Nine counts down to one. */
+  private par(b: Ball): number { return this.focus(b.owner, 'backnine') ? Math.max(0, PAR_NAMES.length - 1 - b.strokes) : b.strokes; }
+  private parName(b: Ball): string { return PAR_NAMES[this.par(b)] ?? `+${this.par(b) - 2}`; }
 
   private tickBalls(dt: number): void {
     const now = this.now;
@@ -622,7 +649,7 @@ export class AdrenalineKit implements KitModule {
         if (b.y < bd.top + BALL_R) { b.y = bd.top + BALL_R; b.vy = Math.abs(b.vy); wall = true; }
         if (b.y > bd.bottom - BALL_R) { b.y = bd.bottom - BALL_R; b.vy = -Math.abs(b.vy); wall = true; }
         if (wall) {
-          b.vx *= BALL_WALL_KEEP; b.vy *= BALL_WALL_KEEP;
+          if (!this.focus(b.owner, 'backnine')) { b.vx *= BALL_WALL_KEEP; b.vy *= BALL_WALL_KEEP; }
           b.strokes++;
           b.flashUntil = now + 500;
           b.zv = Math.max(b.zv, 60);
@@ -774,7 +801,7 @@ export class AdrenalineKit implements KitModule {
         default: fwd += 230 * j(); local.push([fwd, side]); fwd -= 50; side -= sign * 30; local.push([fwd, side]); break;               // curl
       }
       const pts = local.map(([a, b]) => world(a, b));
-      out.push({ pts, seg: 0, x: pts[0].x, y: pts[0].y, ang, speed: 200 + rand() * 50, done: false, caught: false, carryUntil: 0, gone: false });
+      out.push({ pts, seg: 0, x: pts[0].x, y: pts[0].y, ang, speed: 200 + rand() * 50, done: false, caught: false, carryUntil: 0, gone: false, escort: false });
     }
     return out;
   }
@@ -844,19 +871,19 @@ export class AdrenalineKit implements KitModule {
 
   private touchdownBlast(owner: Owner, r: Receiver): void {
     r.gone = true;
-    this.blastAt(owner, r.x, r.y);
+    this.blastAt(owner, r.x, r.y, r.escort ? PLAYBOOK_DMG : TD_DMG);
     if (owner === 'player') this.send(`adx-tx:${Math.round(this.mx(r.x))}:${Math.round(r.y)}`);
   }
 
-  private blastAt(owner: Owner, x: number, y: number): void {
+  private blastAt(owner: Owner, x: number, y: number, dmg = TD_DMG): void {
     const r = splashOf(this.fighter(owner), TD_R);
     for (const t of this.targetsOf(owner)) {
       if (Math.hypot(t.x - x, t.y - y) <= r + this.bodyR(t) * 0.5) {
-        this.hurt(owner, t, TD_DMG, x, y, true);
+        this.hurt(owner, t, dmg, x, y, true);
         this.knock(owner, t, Math.atan2(t.y - y, t.x - x), 60, 160);
       }
     }
-    if (this.simulates(owner)) this.api.notifyAoe(x, y, r, owner, TD_DMG);
+    if (this.simulates(owner)) this.api.notifyAoe(x, y, r, owner, dmg);
     this.addFx('boom', owner, x, y, { r, ms: 520 });
     this.sfx(owner, 'explosion-medium', x, 1.1, 0.8);
     if (owner === 'player' || !this.online) this.api.scene.cameras.main.shake(140, 0.005);
@@ -906,6 +933,13 @@ export class AdrenalineKit implements KitModule {
     r.caught = true;
     r.done = true;
     r.carryUntil = this.now + CARRY_MS;
+    if (td && this.focus(owner, 'playbook')) {
+      for (const q of td.receivers) {
+        if (q.caught || q.gone) continue;
+        q.caught = q.done = q.escort = true;
+        q.carryUntil = r.carryUntil;
+      }
+    }
     this.addFx('ring', owner, r.x, r.y, { r: 20, ms: 260 });
     this.sfx(owner, 'whistle', r.x, 1.5, 0.5);
   }
@@ -973,7 +1007,7 @@ export class AdrenalineKit implements KitModule {
         for (const t of this.targetsOf(owner)) {
           if (sw.hit.has(t) || !this.inArc(f, t.x, t.y, sw.ang, reach, this.bodyR(t))) continue;
           sw.hit.add(t);
-          this.hurt(owner, t, BAT_DMG_MIN + BAT_DMG_PER * sw.charge, f.x, f.y);
+          this.hurt(owner, t, (BAT_DMG_MIN + BAT_DMG_PER * sw.charge) * (this.focus(owner, 'thrasher') ? THRASHER_BAT : 1), f.x, f.y);
           if (fire) this.ignite(owner, t, BURN_MS);
           this.knock(owner, t, Math.atan2(t.y - f.y, t.x - f.x), BAT_KNOCK * (0.5 + sw.charge * 0.5), 200);
           this.addFx('impact', owner, t.x, t.y, { r: 18 + sw.charge * 10, ms: 260, ang: sw.ang });
@@ -1068,7 +1102,7 @@ export class AdrenalineKit implements KitModule {
     const a = this.aimAngle(owner);
     s.skate = {
       start: this.now, vx: Math.cos(a) * 160, vy: Math.sin(a) * 160, combo: 0, inputs: [], anchor: null,
-      grind: null, railCd: 0, trickAt: -99999, trickKind: 0, distAcc: 0, ram: null,
+      grind: null, railCd: 0, trickAt: -99999, trickKind: 0, distAcc: 0, ram: null, ramAt: -99999,
       sentCombo: 0, sentAt: 0, botNext: this.now + 250, botQueue: [],
     };
     this.gesture(owner, 'flex');
@@ -1141,7 +1175,7 @@ export class AdrenalineKit implements KitModule {
     const s = this.side(owner);
     const sk = s.skate;
     const f = this.fighter(owner);
-    if (!sk || sk.ram || !this.alive(f)) return;
+    if (!sk || sk.ram || !this.alive(f) || this.now - sk.ramAt < THRASHER_RAM_GAP) return;
     let a = ang;
     if (a === undefined) {
       const tg = this.nearest(this.targetsOf(owner), f.x, f.y, RAM_SEEK);
@@ -1192,18 +1226,26 @@ export class AdrenalineKit implements KitModule {
             this.addFx('impact', owner, hit.x, hit.y, { r: 20 + Math.min(30, sk.combo), ms: 320, ang: sk.ram.ang });
             this.sfx(owner, 'hit-heavy', hit.x, 0.8, 0.9);
             if (owner === 'player' || !this.online) this.api.scene.cameras.main.shake(160, 0.004 + Math.min(0.008, sk.combo * 0.0003));
-            this.endSkate(owner, true);
+            if (this.focus(owner, 'thrasher')) {
+              sk.vx = -Math.cos(sk.ram.ang) * THRASHER_RECOIL;
+              sk.vy = -Math.sin(sk.ram.ang) * THRASHER_RECOIL;
+              sk.combo = Math.floor(sk.combo * THRASHER_KEEP);
+              sk.ram = null;
+              sk.ramAt = now;
+            } else this.endSkate(owner, true);
             continue;
           }
           if (now >= sk.ram.until) { this.endSkate(owner, true); continue; }
+        } else if (this.focus(owner, 'thrasher')) {
+          if (now >= sk.ram.until) sk.ram = null; // a miss is relayed; a hit rides on
         } else if (now >= sk.ram.until + 600) {
           this.endSkate(owner, true, false); // the relay never came
         }
         continue;
       }
 
-      if (this.simulates(owner) && now - sk.start >= SKATE_MS) { this.endSkate(owner, false); continue; }
-      if (!this.simulates(owner) && now - sk.start >= SKATE_MS + 1500) { s.skate = null; continue; } // the relay never came
+      if (this.simulates(owner) && now - sk.start >= this.skateMs(owner)) { this.endSkate(owner, false); continue; }
+      if (!this.simulates(owner) && now - sk.start >= this.skateMs(owner) + 1500) { s.skate = null; continue; } // the relay never came
       if (!drive) continue;
 
       if (owner === 'npc') this.botSkate(sk, f);
@@ -1280,7 +1322,7 @@ export class AdrenalineKit implements KitModule {
     const lvl = this.api.npcLevel;
     sk.botNext = now + 340 - lvl * 40 + Math.random() * 120;
     const tg = this.nearest(this.targetsOf('npc'), f.x, f.y);
-    const left = SKATE_MS - (now - sk.start);
+    const left = this.skateMs('npc') - (now - sk.start);
     if (tg && (sk.combo >= 12 + lvl * 2 || left < 2200) && Math.hypot(tg.x - f.x, tg.y - f.y) < RAM_SEEK - 40) {
       this.startRam('npc');
       return;
@@ -1617,7 +1659,7 @@ export class AdrenalineKit implements KitModule {
             fontFamily: FONT_DISPLAY, fontSize: '10px', color: '#ffffff', stroke: '#0a1a0a', strokeThickness: 3,
           }).setOrigin(0.5).setDepth(9.3);
         }
-        const c = b.strokes < 2 ? '#8cff5a' : b.strokes === 2 ? '#ffffff' : '#ff7a6a';
+        const c = this.par(b) < 2 ? '#8cff5a' : this.par(b) === 2 ? '#ffffff' : '#ff7a6a';
         b.label.setText(this.parName(b)).setColor(c).setPosition(b.x, b.y - b.z - 14)
           .setScale(now < b.flashUntil ? 1.25 : 1).setAlpha(fade);
       } else if (b.label) {
@@ -1667,7 +1709,7 @@ export class AdrenalineKit implements KitModule {
         for (const r of td.receivers) {
           if (r.gone) continue;
           const fade = r.done && !r.caught ? 0.75 : 1;
-          drawReceiver(bg, col, r.x, r.y, r.ang, t, td.phase === 'run' && (!r.done || r.caught), r.caught, fade);
+          drawReceiver(bg, col, r.x, r.y, r.ang, t, td.phase === 'run' && (!r.done || r.caught), r.caught && !r.escort, fade);
         }
         // The cocked football behind the shoulder.
         if (!td.thrown && f?.active) {
@@ -2035,7 +2077,7 @@ export class AdrenalineKit implements KitModule {
       case ADR_ID.click: return s.putt ? this.puttPower('player') : null;
       case ADR_ID.e: return s.td ? Math.max(0, 1 - (time - s.td.start) / (TD_SET_MS + TD_RUN_MAX_MS)) : null;
       case ADR_ID.r: return s.bat ? this.batCharge('player') : null;
-      case ADR_ID.f: return s.skate ? Math.max(0, 1 - (time - s.skate.start) / SKATE_MS) : null;
+      case ADR_ID.f: return s.skate ? Math.max(0, 1 - (time - s.skate.start) / this.skateMs('player')) : null;
       case ADR_ID.q: return s.dribble ? Math.min(1, s.dribble.bounces / (DRIBBLE_SPEED_MAX / DRIBBLE_SPEED_PER)) : null;
     }
     return null;
@@ -2060,9 +2102,11 @@ export class AdrenalineKit implements KitModule {
         break;
       }
       case 'adx-tx': {
-        const r = s.td?.receivers.find((q) => q.caught && !q.gone);
+        const bx = this.mx(n(0)), by = n(1);
+        const d = (q: Receiver): number => Math.hypot(q.x - bx, q.y - by);
+        const r = s.td?.receivers.filter((q) => q.caught && !q.gone).sort((a, b) => d(a) - d(b))[0];
         if (r) r.gone = true;
-        this.blastAt('npc', this.mx(n(0)), n(1));
+        this.blastAt('npc', bx, by);
         break;
       }
       case 'adx-bc': s.bat = null; s.pendingCharge = Phaser.Math.Clamp(n(0), 0, 1); break;
@@ -2094,6 +2138,7 @@ export class AdrenalineKit implements KitModule {
   // Synergies (the bot synergy contract), every check kit-side:
   //   Spring → Putt: with a spring of its own lying between it and the target, it putts through
   //     the spring for the boost (`npcSpringShot`); with none, it drops one on the line first.
+  //   Back Nine focus: putts come off the nearer long wall (`npcBankShot`), since a bounce adds damage.
   //   Batter Up → golf ball: it walks behind a resting ball of its own, charges the bat to full
   //     and drives the ball (on fire) at the target (`npcBallToBat`).
   //   Batter Up reflects: it snaps a quick swing when an enemy shot is about to reach it (`npcShotIncoming`).
@@ -2127,6 +2172,15 @@ export class AdrenalineKit implements KitModule {
       if (Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(sp.y - f.y, sp.x - f.x) - ta)) < 0.45) return { x: sp.x, y: sp.y };
     }
     return null;
+  }
+
+  /** Back Nine: where to aim so the ball comes off the nearer long wall into `tg`. */
+  npcBankShot(tg: Fighter): Pt | null {
+    if (!this.focus('npc', 'backnine')) return null;
+    const f = this.fighter('npc');
+    const bd = this.api.bounds;
+    const top = bd.top + BALL_R, bot = bd.bottom - BALL_R;
+    return { x: tg.x, y: f.y + tg.y - top * 2 < bot * 2 - f.y - tg.y ? 2 * top - tg.y : 2 * bot - tg.y };
   }
 
   /** A resting ball of the bot's own near it: the spot behind it (away from `tg`) to swing from. */
@@ -2249,7 +2303,7 @@ export class AdrenalineKit implements KitModule {
       }
       if (this.eReady('npc') && b.dist < 520) { this.prepE('npc'); const c = cast(ADR_ID.e); if (c) return c; }
       if (this.fReady('npc') && b.dist > 160 && b.dist < 620 && b.hpRatio > 0.3) { const c = cast(ADR_ID.f); if (c) return c; }
-      if (this.springCount('npc') < MAX_SPRINGS && b.dist > 220 && b.dist < 640 && !this.npcSpringShot(tgt) && this.clickReady('npc')) {
+      if (this.springCount('npc') < MAX_SPRINGS && b.dist > 220 && b.dist < 640 && !this.focus('npc', 'backnine') && !this.npcSpringShot(tgt) && this.clickReady('npc')) {
         const k = 0.4 + Math.random() * 0.15;
         this.placeSpring('npc', b.self.x + (tgt.x - b.self.x) * k, b.self.y + (tgt.y - b.self.y) * k);
       }
@@ -2257,9 +2311,10 @@ export class AdrenalineKit implements KitModule {
 
     // Putt: stop, line it up (through a spring when one is on the line), and swing to the distance.
     if (this.clickReady('npc') && b.dist < 680 && this.side('npc').speed < 80) {
-      const through = this.npcSpringShot(tgt);
-      s.botPuttAim = through ?? { x: b.aimX, y: b.aimY };
-      s.botPuttPower = Phaser.Math.Clamp((b.dist - 120) / 560 + (through ? -0.15 : 0), 0.25, 1);
+      const bank = this.npcBankShot(tgt);
+      const through = bank ? null : this.npcSpringShot(tgt);
+      s.botPuttAim = bank ?? through ?? { x: b.aimX, y: b.aimY };
+      s.botPuttPower = bank ? 1 : Phaser.Math.Clamp((b.dist - 120) / 560 + (through ? -0.15 : 0), 0.25, 1);
       b.stop();
       this.startPutt('npc');
       return null;

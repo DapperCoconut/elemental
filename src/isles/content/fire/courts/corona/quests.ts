@@ -76,13 +76,13 @@ export const CORONA_QUESTS: QuestDef[] = [
     giver: 'corona-hesper',
     offer: [
       'Sunwarden Helia walks a little sun about on a leash. Hers is a cutting from the big one — same light, smaller.',
-      'Beat her and she will let you near the glass pool without her clerks. The sunscales there hold light for days.',
+      'Beat her and she will let you near the glass pool without her clerks. The carp in there hold the light for days.',
       'Bring me one. If I hold it, I think I will feel what colour it is. I would like to know one colour again.',
     ],
     accept: ['Helia is on the plaza under the cage. Be careful in the warm band — it makes everyone hit harder.'],
     stages: [
       { objective: { kind: 'defeat', encounter: 'corona-captive-sun' }, hint: 'Beat Sunwarden Helia in the Captive Sun' },
-      { objective: { kind: 'fish', fish: 'fish-sunscale', count: 1 }, hint: 'Land a sunscale in the glass pool' },
+      { objective: { kind: 'fish', fish: 'fish-carp', count: 1 }, hint: 'Catch 1 Carp in the Glass Pool' },
       {
         objective: {
           kind: 'duel', area: 'corona',
@@ -97,14 +97,14 @@ export const CORONA_QUESTS: QuestDef[] = [
             at: { x: 840, y: 1300 },
             look: { body: 0xc8e8f0, accent: 0x3d5a58, hat: 'cap', traits: ['book', 'glasses'], eye: 0xf4fff8 },
             challenge: [
-              'A sunscale holds three days of light. Light is metered. That fish belongs in my ledger, not your pocket.',
+              'A glass-pool carp holds three days of light. Light is metered. That fish belongs in my ledger, not your pocket.',
               'Helia let you near the pool. She did not let you leave with it.',
             ],
             beaten: ['Keep the fish. I will write it down as "lost to evaporation". Everyone does.'],
             coins: 55,
           },
         },
-        hint: 'Keep the sunscale from Pool-Clerk Facet (east bank of the glass pool)',
+        hint: 'Keep the carp from Pool-Clerk Facet (east bank of the glass pool)',
       },
     ],
     complete: [
@@ -259,6 +259,6 @@ export const CORONA_QUESTS: QuestDef[] = [
       'Morrow\'s clock has stopped, and the dark has held. Look at them all lying on the glass. Nobody is speaking.',
       'That is the Kettle, little one. Seven stars. Yes. It was always there. We just could not see it.',
     ],
-    reward: { orbs: 6, coins: 80 },
+    reward: { orbs: 6, coins: 80, crate: 'treasure-rare' },
   },
 ];

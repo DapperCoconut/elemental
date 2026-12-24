@@ -68,7 +68,7 @@ export const RCOL = {
 };
 
 /**
- * A frame clock driven by the scene time each `update` is handed. Gimmicks and item scripts
+ * A frame clock driven by the scene time each `update` is handed. Gimmicks and scripts
  * derive their own step from it instead of trusting the caller's `dt` unit, so they behave the
  * same whether the host passes milliseconds or seconds.
  */

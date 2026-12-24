@@ -36,7 +36,7 @@ export const MASQUE_NPCS: NpcDef[] = [
         lines: [
           'I have a commission for forty masks, and not one of them is to have a Part on the brow. Forty!',
           'People want faces that look like their faces. I have had to learn to paint freckles.',
-          'Charms are on the shelf as always. Everything else here is suddenly a portrait.',
+          'Potions are on the shelf as always. Everything else here is suddenly a portrait.',
         ],
       },
       {
@@ -49,7 +49,7 @@ export const MASQUE_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_FACE },
         lines: [
-          'You took him the dory. Our mother\'s way, with onions and raisins. He will know what it means.',
+          'You took him the eel. Our mother\'s way, with onions and raisins. He will know what it means.',
           'Whatever happens in there — thank you for not going in angry.',
         ],
       },
@@ -65,7 +65,7 @@ export const MASQUE_NPCS: NpcDef[] = [
           'Masks and mirrors, signore. Papier-mâché off last year\'s Score, gesso, gilt. Every face in this court.',
           'Prince Facade\'s decree: a choir has no faces, only Parts. So everyone over seven goes masked.',
           'And on every brow, small, in brass: the Part. The Tuners can\'t see who you are. Only what you sing.',
-          'Charms are on the top shelf — you may wear three. They\'re masquerade things. They fight dirty.',
+          'Potions are on the top shelf, for the duels. And crates: even the boxes here won\'t show you what\'s inside.',
         ],
       },
     ],
@@ -74,7 +74,7 @@ export const MASQUE_NPCS: NpcDef[] = [
       {
         lines: [
           'Volto, colombina, bauta…', 'Mind the gesso, it\'s wet.', 'A mask for the Hours, signora?',
-          'Charms on the top shelf.',
+          'Potions on the top shelf.',
         ],
       },
     ],
@@ -393,7 +393,7 @@ export const MASQUE_NPCS: NpcDef[] = [
       {
         when: PRINCE,
         lines: [
-          'He ate the dory. All of it. Then he sat at the table with the mask in his lap until the candles went.',
+          'He ate the eel. All of it. Then he sat at the table with the mask in his lap until the candles went.',
           'I have served him nineteen years. I had never seen his chin. It is a perfectly ordinary chin.',
         ],
       },

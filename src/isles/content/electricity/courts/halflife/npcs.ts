@@ -35,7 +35,7 @@ export const HALFLIFE_NPCS: NpcDef[] = [
       {
         when: EMPRESS,
         lines: [
-          'The Grid\'s cut. The dome\'s banked down to a simmer. And I have sold every lead charm I own as a keepsake.',
+          'The Grid\'s cut. The dome\'s banked down to a simmer. And I have sold every luckpiece I own as a keepsake.',
           'People want to keep the lead. Funny. We hated it. It\'s ours now, see. Nobody can recall it.',
         ],
       },
@@ -58,7 +58,7 @@ export const HALFLIFE_NPCS: NpcDef[] = [
           'Lead and luckpieces, love. Lead to keep the glow in, luck for when the lead runs out.',
           'Here the Draw\'s paid in ore. A hod a house a night, weighed at the Tally before the Bell.',
           'Short, and His Highness recalls his lead. Your roof comes off. Then the glow gets in your bones.',
-          'Charms are on the hooks — wear three. Pit-made, every one. They\'ll fight for you.',
+          'Potions too, in lead flasks, and crates off the pit carts. For when it\'s a fight and not the glow.',
         ],
       },
     ],
@@ -130,33 +130,33 @@ export const HALFLIFE_NPCS: NpcDef[] = [
         when: EMPRESS,
         lines: [
           'The pond\'s going clear. You can see the old rods on the bottom, all gone dull.',
-          'The gar\'ll go dull too, in time. I\'ll miss the glow. That\'s a strange thing to say, isn\'t it.',
+          'The fish\'ll go dull too, in time. I\'ll miss the glow. That\'s a strange thing to say, isn\'t it.',
         ],
       },
       {
         when: PRINCE,
         lines: [
           'The Prince came down to the kerb and sat. Took his gloves off and put his hands in the water.',
-          'The gar came up round him like moths to a lamp. I\'ve never seen them do that for anyone.',
+          'The minnows came up round him like moths to a lamp. I\'ve never seen them do that for anyone.',
         ],
       },
       {
         when: { questDone: Q_GAR },
         lines: [
           'Nurse Fenn says the broth\'s working. The little Hodd boy\'s gone from green to grey. Grey\'s good!',
-          'Cast where the water\'s bluest. Gar like it warm. Mind your rod — insulated, or you\'ll feel it.',
+          'Cast where the water\'s bluest. Minnows like it warm. Mind your hands, or you\'ll feel it.',
         ],
       },
       {
         lines: [
           'Coolant pond. Water off the dome runs through here to cool. Fish live in it. Glowing fish.',
-          'Glow gar drink the glow, see. Out of the water, out of you. The Ward packs them on the sick.',
-          'Can\'t fish it with any old stick. The water bites. You want an insulated rod — Terminus sells \'em.',
+          'Minnows drink the glow, see. Out of the water, out of you. The Ward packs them on the sick.',
+          'Any rod\'ll fish it, if you don\'t mind a nip. Gus Varnish in Terminus makes one that doesn\'t nip.',
         ],
       },
     ],
     barks: [
-      { lines: ['Bites like a live wire, the koi.', 'Warm today. Gar\'ll be up.', 'Don\'t drink it. Obviously.'] },
+      { lines: ['Bites like a live wire, that one.', 'Warm today. Minnows\'ll be up.', 'Don\'t drink it. Obviously.'] },
     ],
   },
 
@@ -319,15 +319,15 @@ export const HALFLIFE_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_GAR },
         lines: [
-          'The gar broth is doing what a doctor never could. The Hodd boy is GREY. Lovely, healthy grey.',
-          'If you catch more gar, bring them. There\'s always someone glowing.',
+          'The minnow broth is doing what a doctor never could. The Hodd boy is GREY. Lovely, healthy grey.',
+          'Tobern brings me a bucket himself now, every morning. There\'s always someone glowing.',
         ],
       },
       {
         lines: [
           'The Glow Ward. Whoever\'s roof comes off ends up here sooner or later. Glowing at the fingertips first.',
           'Then the eyes. Then they stop needing a lamp to read by. That\'s when I worry.',
-          'Lead keeps it out, and the Prince owns all the lead. So I make do with glowcap tea and gar.',
+          'Lead keeps it out, and the Prince owns all the lead. So I make do with glowcap tea and minnows.',
         ],
       },
     ],

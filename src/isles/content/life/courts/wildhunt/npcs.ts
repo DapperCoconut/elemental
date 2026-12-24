@@ -47,12 +47,12 @@ export const WILDHUNT_NPCS: NpcDef[] = [
       ] },
       { when: PRINCE, lines: [
         'Fang\'s down and the pens are open. I\'ve had three families in here buying boots. Walking boots. To leave.',
-        'Charms are still on the hooks. Take what you like. I\'ll put it on the Prince\'s account. Ha!',
+        'Potions are still on the shelf. Take what you like. I\'ll put it on the Prince\'s account. Ha!',
       ] },
       { lines: [
-        'Antler & Awl. Hides, harness, horn — and a few charms off people who don\'t need them any more.',
+        'Antler & Awl. Hides, harness, horn — and potions, for the hunters. They like to be quick. So might you.',
         'Everything I stretch on that hoop came out of the Prince\'s forest. I try not to ask whose deer it was.',
-        'I\'ll buy fish too. Ford salmon\'s good eating. An antler pike, now — that\'s a story on a plate.',
+        'Crates in the back, too. Left behind by people who had to run. I\'d sooner you had them than the Reeve.',
       ] },
     ],
     barks: [
@@ -146,22 +146,22 @@ export const WILDHUNT_NPCS: NpcDef[] = [
     wander: 20,
     talks: [
       { when: EMPRESS, lines: [
-        'Salmon ran this morning like they had somewhere to be. I know the feeling now.',
+        'The mullet ran this morning like they had somewhere to be. I know the feeling now.',
       ] },
       { when: PRINCE, lines: [
         'Nobody\'s washing hunt-blood in my ford any more. The water\'s gone clear down to the stones.',
       ] },
       { when: { questDone: Q_RING }, lines: [
-        'Tobin\'s ring is back on his finger. He wears it to fish. Says it brings the salmon. It doesn\'t. He knows.',
+        'Tobin\'s ring is back on his finger. He wears it to fish. Says it brings the mullet. It doesn\'t. He knows.',
       ] },
       { lines: [
         'I keep the Ford. Mend the stones, pull out who falls in. Quarry, mostly. They run for the water.',
         'Hounds can\'t follow a scent through running water. Everybody knows. The hunters know too.',
-        'Fish the pool if you\'ve a rod. Salmon in the deeps. And the old antler pike, if he\'s in a mood.',
+        'Fish the pool if you\'ve a rod. Perch by the stones, mullet in the deeps. And a pike, if he\'s in a mood.',
       ] },
     ],
     barks: [
-      { lines: ['Stones are slick, mind.', 'Water\'s up. Salmon\'ll be in.'] },
+      { lines: ['Stones are slick, mind.', 'Water\'s up. Mullet\'ll be in.'] },
     ],
   },
   {

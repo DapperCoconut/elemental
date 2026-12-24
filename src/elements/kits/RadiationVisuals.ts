@@ -1143,6 +1143,21 @@ export class RadiationFx extends FxBase {
     });
   }
 
+  /** Meltdown focus: the bunker going off, a hot core and two rings out to `r`. */
+  meltdown(x: number, y: number, r: number, depth = 18): void {
+    this.flashIn(x, y, r * 0.9, RAD.core, RAD.hot, depth);
+    this.anim(depth, 620, (g, t) => {
+      const e = easeOut(t);
+      g.fillStyle(this.tint(RAD.neon), (1 - t) * 0.28);
+      g.fillCircle(x, y, r * e);
+      g.lineStyle(7 * (1 - t) + 1, this.tint(RAD.hazard), (1 - t) * 0.9);
+      g.strokeCircle(x, y, r * e);
+      g.lineStyle(3, this.tint(RAD.core), (1 - t) * 0.7);
+      g.strokeCircle(x, y, r * e * 0.72);
+      trefoil(g, this.tint, x, y, r * 0.55 * e, (1 - t) * 0.8, { phase: t * 3 });
+    });
+  }
+
   /** The rod landing: a green crack where it struck and a ring of fuel sparks. */
   rodStrike(x: number, y: number, ang: number, hot: boolean, depth = 17): void {
     const seed = Math.random() * 999;

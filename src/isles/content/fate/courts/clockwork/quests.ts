@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { ASTRO, BRIDGES, CUT, HOUR_CART } from './area';
-import { FISH_EEL, FISH_MINNOW } from './items';
 
 /**
  * The Clockwork Court's five side quests.
@@ -86,25 +85,25 @@ export const CLOCKWORK_QUESTS: QuestDef[] = [
     offer: [
       'Old Ottilie at number four, Cuckoo Row. Her gable clock\'s dry. Losing a minute a day.',
       'A minute slow on the Row is an hour fined. She\'s paid three hundred hours this year, and she\'s no time left.',
-      'Clock oil\'s sold by the hour at the Oil Office. But an escapement eel\'s full of it. The best there is.',
+      'Clock oil\'s sold by the hour at the Oil Office. But an eel out of the sump\'s full of it. The best there is.',
       'Catch me two out of the sump. Take them to her. Don\'t let Gallon see you carry them.',
     ],
-    accept: ['Iron rod or better. They swim in jerks, tick, tick. Keep them in the bar and don\'t let go.'],
+    accept: ['Eels in the sump swim in jerks, tick, tick. They\'ll try to knot your line. Keep them in the bar and don\'t let go.'],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_EEL, count: 2 },
-        hint: 'Catch 2 escapement eels in the oil sump',
+        objective: { kind: 'fish', fish: 'fish-eel', count: 2 },
+        hint: 'Catch 2 Eels in the Oil Sump',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'clockwork-pennywhistle', item: FISH_EEL, count: 2,
+          kind: 'deliver', npc: 'clockwork-pennywhistle', item: 'fish-eel', count: 2,
           lines: [
             'Eels! Oh, look at the shine on them. Gus sent you? Of course. He used to carry my shopping.',
             'One drop on the pallets, one on the pivots — listen! Listen to her! She\'s caught up already!',
             'Oh dear. That\'s Gallon. The Oil-Warden. He smells unlicensed oil like a dog smells sausages.',
           ],
         },
-        hint: 'Bring the 2 eels to Ottilie Pennywhistle at No. 4, Cuckoo Row',
+        hint: 'Bring the 2 Eels to Ottilie Pennywhistle at No. 4, Cuckoo Row',
       },
       {
         objective: {
@@ -134,9 +133,9 @@ export const CLOCKWORK_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Ottilie\'s clock is keeping the Regulator\'s time to the second. She stood in the lane and cried at it.',
-      'Here — have a pail of minnows too. They\'re not counted. They\'re too small to count. Like us.',
+      'Here — have a Clock Potion too. That\'s what Silas in Tosswater makes of my eels. Nobody\'s counted that one.',
     ],
-    reward: { orbs: 11, coins: 100, item: FISH_MINNOW, itemCount: 3 },
+    reward: { orbs: 11, coins: 100, potions: ['clock:b'] },
   },
 
   // ── 3. The Thirteenth Stroke — collect + visit + duel ────────────────

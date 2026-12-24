@@ -16,7 +16,7 @@ const PRINCE = { prince: 'glaze' } as const;
 const REGENT = { monarch: 'gravane' } as const;
 
 const Q_RING = 'potter-q-ringing';
-const Q_LOACH = 'potter-q-loach';
+const Q_CARP = 'potter-q-loach';
 const Q_SONGS = 'potter-q-songs';
 const Q_DONKEY = 'potter-q-donkey';
 const Q_GLOST = 'potter-q-glost';
@@ -35,7 +35,7 @@ export const POTTER_NPCS: NpcDef[] = [
         when: REGENT,
         lines: [
           'I threw a teapot this morning. A TEAPOT. Forty years of soldiers and I\'d forgotten I could make a spout.',
-          'Charms are on the board, same as ever. Everything else in the shop is suddenly for drinking out of.',
+          'Potions are on the board, same as ever. Everything else in the shop is suddenly for drinking out of.',
         ],
       },
       {
@@ -54,16 +54,16 @@ export const POTTER_NPCS: NpcDef[] = [
       },
       {
         lines: [
-          'Wheel and Wedge. Everything on that board was thrown on my wheel or wedged on my bench.',
+          'Wheel and Wedge. Every bottle on that board was thrown on my wheel and glazed in my kiln.',
           'You\'ll want to know about the Tithe. Everyone does. One soldier a household a season. Life-size.',
           'Fired whole. Tapped at muster. If it rings false — a crack, a dunt, a bubble — your household is short.',
-          'Charms are on the board. You can wear three. Clay things, but they\'ll stand up for you.',
+          'There\'s potions in the bottles, and crates of them on the floor. Drink one before a fight, not after.',
         ],
       },
     ],
     barks: [
       { when: PRINCE, lines: ['Bowls! Who wants a bowl!', 'Nobody\'s tapping anything today!'] },
-      { lines: ['Wedge it well or it\'ll blow in the kiln.', 'Charms on the board!', 'Mind the slip, it\'s fresh.', 'Thrown today, fired Thursday.'] },
+      { lines: ['Wedge it well or it\'ll blow in the kiln.', 'Potions on the board!', 'Mind the slip, it\'s fresh.', 'Thrown today, fired Thursday.'] },
     ],
   },
 
@@ -171,41 +171,41 @@ export const POTTER_NPCS: NpcDef[] = [
       {
         when: REGENT,
         lines: [
-          'Glazed tench come up in the pond this morning, three of them, green as the Prince\'s roof. A sign, that is.',
+          'Three carp come up in the pond this morning glazed all over, green as the Prince\'s roof. A sign, that is.',
           'Of what I don\'t know. I\'m going to cook one and find out.',
         ],
       },
       {
         when: PRINCE,
         lines: [
-          'No Slip-Reeve on the bank today. I fished all morning and nobody wrote down a single loach.',
+          'No Slip-Reeve on the bank today. I fished all morning and nobody wrote down a single carp.',
           'Didn\'t taste any different. I thought it might. Freedom, I thought, might be in the flavour.',
         ],
       },
       {
-        when: { questDone: Q_LOACH },
+        when: { questDone: Q_CARP },
         lines: [
           'The placers ate. You should\'ve seen them — black to the eyebrows, spoons going like wheels.',
-          'The Reeve\'s gone quiet. I think he\'s scared of you. I think he\'s scared of loach.',
+          'The Reeve\'s gone quiet. I think he\'s scared of you. I think he\'s scared of carp.',
         ],
       },
       {
-        when: { quest: Q_LOACH },
+        when: { quest: Q_CARP },
         lines: [
-          'Cast in near the jetty. Loach lie on the bottom, in the thick. Iron rod or better, mind — it\'s a bog.',
-          'Three for the pot. Take them to Jory on Kiln Row. Don\'t let the Reeve see the creel.',
+          'Cast in near the jetty. Carp lie on the bottom, in the thick. Strike slow, mind — it\'s a bog.',
+          'Three carp for the pot. Take them to Jory on Kiln Row. Don\'t let the Reeve see the creel.',
         ],
       },
       {
         lines: [
           'Slip pond. Clay from the pits, runs down the channel, settles here. The fish don\'t mind. Fish never do.',
-          'Clay loach. Kiln catfish by the warm outfall. Glazed tench, if you\'re lucky and patient and old.',
+          'Carp on the bottom. Eels by the warm outfall. Boulder carp, if you\'re lucky and patient and strong.',
           'The Slip-Reeve says the fish are slip, and the slip is the Prince\'s. Says it every morning. Writes it down.',
         ],
       },
     ],
     barks: [
-      { lines: ['Thick today.', 'Bite\'s slow in the slip.', 'Loach on the bottom.', 'Don\'t splash, lad.'] },
+      { lines: ['Thick today.', 'Bite\'s slow in the slip.', 'Carp on the bottom.', 'Don\'t splash, lad.'] },
     ],
   },
 
@@ -232,9 +232,9 @@ export const POTTER_NPCS: NpcDef[] = [
         ],
       },
       {
-        when: { questDone: Q_LOACH },
+        when: { questDone: Q_CARP },
         lines: [
-          'Loach stew! I had two bowls. Big Tam had four and was sick behind number three kiln.',
+          'Carp stew! I had two bowls. Big Tam had four and was sick behind number three kiln.',
           'You\'re the best person. Except Mum. And maybe Elwin. You\'re third best. That\'s very good.',
         ],
       },

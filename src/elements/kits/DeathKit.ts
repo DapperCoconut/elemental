@@ -130,6 +130,23 @@ const DEAL_TOLL = 50;
 /** What honouring it is worth, taken straight off the clock. */
 const DEAL_REWARD_MS = 10_000;
 
+// ── Focuses ──────────────────────────────────────────────────────────────────
+/** Swordsman: every shot the blade cuts is time off the clock. */
+const SWORDSMAN_CUT_MS = 500;
+/** Most one Riposte can take off, so a machine gun is not a sentence. */
+const SWORDSMAN_GUARD_CAP_MS = 4000;
+const SWORDSMAN_GUARD_MS = 4000;
+const SWORDSMAN_STUN = 600;
+/** Anatomist: a third limb and a longer dash, on a slower clock. */
+const ANATOMIST_LIMBS = 3;
+const ANATOMIST_REACH = 440;
+const ANATOMIST_MIDNIGHT_MS = 75_000;
+/** Broker: the deal is where the minute goes. */
+const BROKER_REWARD_MS = 16_000;
+const BROKER_TOLL = 80;
+const BROKER_STARS = 2;
+const BROKER_GUARD_MS = 2000;
+
 // ── Mastery: Inevitability (passive) ─────────────────────────────────────────
 /**
  * Fifty damage inside two seconds is not chip — it is somebody committing to killing him, and
@@ -425,6 +442,8 @@ interface Side {
   aimY: number;
   /** Milliseconds left before midnight. */
   clockMs: number;
+  /** How long the clock was wound for: a minute, unless a focus says otherwise. */
+  woundMs: number;
   /** True once the clock has struck and taken somebody — it does not run twice. */
   clockSpent: boolean;
   /** Largest `TOLL_MARKS` entry already announced, so a warning fires exactly once. */
@@ -450,6 +469,8 @@ interface Side {
   guardPowered: boolean;
   /** Damage the blade has eaten this guard. A fifth of it becomes the wave's slow. */
   guardBlocked: number;
+  /** Swordsman: how much this Riposte has already taken off the clock. */
+  guardShaved: number;
 
   // ── True Grimdark (Q upgrade) ──
   /** Damage instances the mask has left. Zero and it is off. */
@@ -481,7 +502,7 @@ interface Side {
 
 function makeSide(owner: Owner): Side {
   return {
-    owner, aimX: 0, aimY: 0, clockMs: MIDNIGHT_MS, clockSpent: false, lastToll: 999,
+    owner, aimX: 0, aimY: 0, clockMs: MIDNIGHT_MS, woundMs: MIDNIGHT_MS, guardShaved: 0, clockSpent: false, lastToll: 999,
     hasteUntil: 0, guardUntil: 0, deal: null, dodgeGiven: 0, dash: null,
     lastDrawAt: 0, sheathed: false, volley: null, guardPowered: false, guardBlocked: 0,
     maskCharges: 0, maskOn: null, maskPrev: null, grabNextAt: 0,
@@ -497,6 +518,8 @@ function makeSide(owner: Owner): Side {
 // ── Arena API ────────────────────────────────────────────────────────────────
 
 export interface DeathArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -647,6 +670,24 @@ export class DeathKit {
   private side(owner: Owner): Side { return this.sides[owner]; }
   private fighter(owner: Owner): Fighter { return owner === 'player' ? this.api.player : this.api.npc; }
   private fx(owner: Owner): DeathFx { return owner === 'player' ? this.pfx : this.nfx; }
+  private focus(owner: Owner, name: 'swordsman' | 'anatomist' | 'broker'): boolean {
+    return this.api.hasFocus(owner, `death-${name}`);
+  }
+  private midnightMs(owner: Owner): number { return this.focus(owner, 'anatomist') ? ANATOMIST_MIDNIGHT_MS : MIDNIGHT_MS; }
+  private ampMax(owner: Owner): number { return this.focus(owner, 'anatomist') ? ANATOMIST_LIMBS : AMP_MAX; }
+  private stars(owner: Owner): number { return this.focus(owner, 'broker') ? BROKER_STARS : STYX_COUNT; }
+  private guardMs(owner: Owner): number {
+    return this.focus(owner, 'swordsman') ? SWORDSMAN_GUARD_MS : this.focus(owner, 'broker') ? BROKER_GUARD_MS : RIPOSTE_MS;
+  }
+  private dealReward(owner: Owner): number { return this.focus(owner, 'broker') ? BROKER_REWARD_MS : DEAL_REWARD_MS; }
+  private dealToll(owner: Owner, powered: boolean): number {
+    return (this.focus(owner, 'broker') ? BROKER_TOLL : DEAL_TOLL) + (powered ? SHEATH_DEAL_TOLL - DEAL_TOLL : 0);
+  }
+  /** Gold is your midnight and red is theirs, so a focus's one hue must not reach the dial. */
+  private clockCol(owner: Owner): DeathColorFn {
+    const f = this.focus(owner, 'swordsman') || this.focus(owner, 'anatomist') || this.focus(owner, 'broker');
+    return f ? (c) => c : this.col(owner);
+  }
   private col(owner: Owner): DeathColorFn { return owner === 'player' ? this.pcol : this.ncol; }
   private body(f: Fighter): Phaser.Physics.Arcade.Body { return f.body as Phaser.Physics.Arcade.Body; }
   private other(owner: Owner): Owner { return owner === 'player' ? 'npc' : 'player'; }
@@ -796,7 +837,7 @@ export class DeathKit {
 
   /** Fraction of the minute already spent, for the avatar and the dial. */
   private doomOf(owner: Owner): number {
-    return 1 - Phaser.Math.Clamp(this.sides[owner].clockMs / MIDNIGHT_MS, 0, 1);
+    return 1 - Phaser.Math.Clamp(this.sides[owner].clockMs / this.sides[owner].woundMs, 0, 1);
   }
 
   /**
@@ -1072,16 +1113,17 @@ export class DeathKit {
     // after another straight down the cursor, so all three stacks land at any range instead of
     // only at knife range. `updateVolleys` throws them; the cast itself only loads the barrel.
     if (this.drawBlade(owner)) {
-      s.volley = { left: STYX_COUNT, nextAt: this.now };
+      s.volley = { left: this.stars(owner), nextAt: this.now };
       this.api.showFloatingText(f.x, f.y - 46, '🗡️ DRAWN — STRAIGHT LINE', this.hex(DEA.edge));
       Sfx.playAt('clang', f.x, { volume: 0.55, rate: 1.7 });
       this.avatar(owner)?.play('punch', aim);
       return;
     }
 
-    for (let i = 0; i < STYX_COUNT; i++) {
+    const stars = this.stars(owner);
+    for (let i = 0; i < stars; i++) {
       // Centred fan: with three stars that is one straight down the aim and one to each side.
-      this.fireStar(owner, aim + (i - (STYX_COUNT - 1) / 2) * STYX_SPREAD);
+      this.fireStar(owner, aim + (i - (stars - 1) / 2) * STYX_SPREAD);
     }
 
     this.avatar(owner)?.play('punch', aim);
@@ -1194,7 +1236,7 @@ export class DeathKit {
       const stacks = this.markOn(owner, t)?.stacks ?? 0;
       // A powered swing is worth a second of stillness on its own — that is the "one second
       // longer" in the upgrade, and it is what makes the cleave worth throwing at a clean target.
-      const ms = stacks * DISARM_STUN_PER_STACK + (powered ? SHEATH_STUN_BONUS : 0);
+      const ms = stacks * (this.focus(owner, 'swordsman') ? SWORDSMAN_STUN : DISARM_STUN_PER_STACK) + (powered ? SHEATH_STUN_BONUS : 0);
       if (ms <= 0) {
         this.api.showFloatingText(t.x, t.y - 40, '🌊 NO STACKS', this.hex(DEA.pale));
         continue;
@@ -1229,7 +1271,8 @@ export class DeathKit {
     const s = this.side(owner);
     s.aimX = tx;
     s.aimY = ty;
-    s.guardUntil = this.now + RIPOSTE_MS;
+    s.guardUntil = this.now + this.guardMs(owner);
+    s.guardShaved = 0;
     // Everything the blade eats from here is weighed at the end: a fifth of it comes back out
     // of the floor as a slow when the guard drops. Only a guard drawn from a full sheath owes
     // that wave, so the tally is reset either way and read only if it was powered.
@@ -1267,7 +1310,7 @@ export class DeathKit {
 
     const powered = this.drawBlade(owner);
     const ang = Math.atan2(ty - f.y, tx - f.x);
-    const reach = Phaser.Math.Clamp(Phaser.Math.Distance.Between(f.x, f.y, tx, ty), AMP_MIN, AMP_REACH);
+    const reach = Phaser.Math.Clamp(Phaser.Math.Distance.Between(f.x, f.y, tx, ty), AMP_MIN, this.focus(owner, 'anatomist') ? ANATOMIST_REACH : AMP_REACH);
     s.dash = {
       powered,
       x0: f.x,
@@ -1299,7 +1342,7 @@ export class DeathKit {
    */
   private pickLimbFor(victim: Fighter): Limb | null {
     const gone = this.limbsGone(victim);
-    if (gone.size >= AMP_MAX) return null;
+    if (gone.size >= this.ampMax('npc')) return null;
     return LIMBS.slice().sort((a, b) => Number(isLeg(b)) - Number(isLeg(a))).find((l) => !gone.has(l)) ?? null;
   }
 
@@ -1310,7 +1353,7 @@ export class DeathKit {
   private amputate(owner: Owner, victim: Fighter, wanted: Limb): boolean {
     let set = this.amputations.get(victim);
     if (!set) { set = new Set<Limb>(); this.amputations.set(victim, set); }
-    if (set.size >= AMP_MAX) {
+    if (set.size >= this.ampMax(owner)) {
       this.api.showFloatingText(victim.x, victim.y - 44, '🦴 NOTHING LEFT', this.hex(DEA.pale));
       return false;
     }
@@ -1347,7 +1390,7 @@ export class DeathKit {
       lines.push(`−${Math.round((1 - AMP_ARM_DMG[arms]) * 100)}% DAMAGE`);
     }
     this.api.showFloatingText(victim.x, victim.y - 38, lines.join(' · '), this.hex(DEA.bone));
-    if (set.size >= AMP_MAX) {
+    if (set.size >= this.ampMax(owner)) {
       this.api.showFloatingText(victim.x, victim.y - 20, 'NOTHING MORE TO TAKE', this.hex(DEA.pale));
     }
     Sfx.playAt('slash', victim.x, { volume: 1, rate: 0.55 });
@@ -1392,7 +1435,7 @@ export class DeathKit {
         if (d.powered) this.openBleed(owner, t);
         // Nothing left to give: the blade still went through them, it just has nothing to carry
         // away. That is a slash, not an amputation, and it opens no menu.
-        if (this.limbsGone(t).size >= AMP_MAX) {
+        if (this.limbsGone(t).size >= this.ampMax(owner)) {
           this.api.showFloatingText(t.x, t.y - 44, '🗡️ SLASHED — NOTHING LEFT', this.hex(DEA.pale));
           continue;
         }
@@ -1474,7 +1517,7 @@ export class DeathKit {
       endsAt: 0,
       rawAt0: f.rawDamageTaken,
       // A bargain struck with the blade still in the saya is a more generous one.
-      toll: powered ? SHEATH_DEAL_TOLL : DEAL_TOLL,
+      toll: this.dealToll(owner, powered),
       grim: this.up(owner, 'q'),
     };
     if (owner === 'player') this.syncDodgeClaim();
@@ -1484,7 +1527,7 @@ export class DeathKit {
 
     this.avatar(owner)?.play('punch', Math.atan2(victim.y - ay, victim.x - ax));
     this.api.showFloatingText(ax, ay - 50, '🤝 DEAL WITH DEATH', this.hex(DEA.gold));
-    if (powered) this.api.showFloatingText(ax, ay - 66, `🗡️ DRAWN — ${SHEATH_DEAL_TOLL} DMG ALLOWED`, this.hex(DEA.edge));
+    if (powered) this.api.showFloatingText(ax, ay - 66, `🗡️ DRAWN — ${s.deal.toll} DMG ALLOWED`, this.hex(DEA.edge));
     Sfx.playAt('judgement', ax, { volume: 0.9, rate: 0.7 });
   }
 
@@ -1596,7 +1639,9 @@ export class DeathKit {
     for (const owner of BOTH) {
       const is = owner === 'player' ? playerIs : npcIs;
       const s = this.sides[owner];
-      if (!is) { s.clockMs = MIDNIGHT_MS; s.clockSpent = false; s.lastToll = 999; continue; }
+      const wound = this.midnightMs(owner);
+      if (s.woundMs !== wound) { s.clockMs += wound - s.woundMs; s.woundMs = wound; }
+      if (!is) { s.clockMs = wound; s.clockSpent = false; s.lastToll = 999; continue; }
       if (s.clockSpent) continue;
       const f = this.fighter(owner);
       if (!this.alive(f)) continue;
@@ -1704,7 +1749,7 @@ export class DeathKit {
 
     // A wave is not one person: in Invasion the minute simply starts again.
     if (this.api.isInvasion && owner === 'player') {
-      s.clockMs = MIDNIGHT_MS;
+      s.clockMs = s.woundMs;
       s.lastToll = 999;
       return;
     }
@@ -1862,6 +1907,11 @@ export class DeathKit {
   /** One shot becomes two pieces of a shot, thrown wide to either side. */
   private cleave(owner: Owner, x: number, y: number, inAng: number): void {
     const f = this.fighter(owner);
+    const sd = this.sides[owner];
+    if (this.focus(owner, 'swordsman') && sd.guardShaved < SWORDSMAN_GUARD_CAP_MS && !sd.clockSpent) {
+      sd.guardShaved += SWORDSMAN_CUT_MS;
+      sd.clockMs = Math.max(0, sd.clockMs - SWORDSMAN_CUT_MS);
+    }
     for (const side of [1, -1] as const) {
       const a = inAng + side * RIPOSTE_DEFLECT;
       this.halves.push({
@@ -1984,12 +2034,12 @@ export class DeathKit {
       return;
     }
 
-    s.clockMs = Math.max(0, s.clockMs - DEAL_REWARD_MS);
+    s.clockMs = Math.max(0, s.clockMs - this.dealReward(owner));
     s.lastToll = 999;
     this.record(owner, 'dealsHonoured');
     this.fx(owner).toll(f.x, f.y, 14, 150, 720, 11, DEA.gold);
     this.api.showFloatingText(f.x, f.y - 50, '🕛 DEAL HONOURED', this.hex(DEA.gold));
-    this.api.showFloatingText(f.x, f.y - 32, '−10s TO MIDNIGHT', this.hex(DEA.blood));
+    this.api.showFloatingText(f.x, f.y - 32, `−${this.dealReward(owner) / 1000}s TO MIDNIGHT`, this.hex(DEA.blood));
     Sfx.playAt('clock-tick', f.x, { volume: 0.95, rate: 0.5 });
   }
 
@@ -2866,10 +2916,10 @@ export class DeathKit {
       if (!seg) continue;
       const tint = this.col(owner);
       const s = this.sides[owner];
-      const k = Phaser.Math.Clamp((s.guardUntil - this.now) / RIPOSTE_MS, 0, 1);
+      const k = Phaser.Math.Clamp((s.guardUntil - this.now) / this.guardMs(owner), 0, 1);
       if (this.conductor(owner)) {
         // Held out at arm's length, flushing from white to red as it goes up.
-        const red = Phaser.Math.Clamp((RIPOSTE_MS - (s.guardUntil - this.now)) / 380, 0, 1);
+        const red = Phaser.Math.Clamp((this.guardMs(owner) - (s.guardUntil - this.now)) / 380, 0, 1);
         const sx = seg.ax + (seg.bx - seg.ax) * 0.62;
         const sy = seg.ay + (seg.by - seg.ay) * 0.62;
         stopSign(g, sx, sy, seg.ang, RIPOSTE_R * 0.82, red, Math.min(1, k * 6), this.vizT);
@@ -3039,7 +3089,7 @@ export class DeathKit {
     }
 
     const s = this.sides[owner];
-    const frac = Phaser.Math.Clamp(s.clockMs / MIDNIGHT_MS, 0, 1);
+    const frac = Phaser.Math.Clamp(s.clockMs / s.woundMs, 0, 1);
     const secs = s.clockSpent ? 0 : Math.ceil(s.clockMs / 1000);
     const late = frac < 0.25 ? 1 - frac / 0.25 : 0;
     // A beat on every whole second, so the dial visibly ticks rather than sliding.
@@ -3060,18 +3110,19 @@ export class DeathKit {
         .setText(s.clockSpent ? '— —' : `${mm}:${ss}`);
       return;
     }
-    this.paintCoffin(g, cx, cy, this.col(owner)(accent), late, tick, this.col(owner));
-    clockFace(g, this.col(owner), cx, cy, CLOCK_R, frac, 1,
+    const dial = this.clockCol(owner);
+    this.paintCoffin(g, cx, cy, dial(accent), late, tick, dial);
+    clockFace(g, dial, cx, cy, CLOCK_R, frac, 1,
       { hostile: !mine || frac < 0.08, seed: 7 });
     // Mastery: the eight seconds this dial was just given, ringed in gold around it — the number
     // under the face went *up*, and that has never happened before in this element.
     if (this.now < s.delayUntil) {
-      g.lineStyle(3, this.col(owner)(DEA.gold), 0.35 + 0.3 * Math.sin(this.vizT * 5));
+      g.lineStyle(3, dial(DEA.gold), 0.35 + 0.3 * Math.sin(this.vizT * 5));
       g.strokeCircle(cx, cy, CLOCK_R + 6 + Math.sin(this.vizT * 5) * 1.5);
     }
     // Twin hourglasses flank the count, their sand the same minute as the dial.
-    this.paintHourglass(g, cx - 30, cy + CLOCK_R + 7, frac, this.col(owner)(accent), 0, this.col(owner));
-    this.paintHourglass(g, cx + 30, cy + CLOCK_R + 7, frac, this.col(owner)(accent), 0.5, this.col(owner));
+    this.paintHourglass(g, cx - 30, cy + CLOCK_R + 7, frac, dial(accent), 0, dial);
+    this.paintHourglass(g, cx + 30, cy + CLOCK_R + 7, frac, dial(accent), 0.5, dial);
 
     this.hudTitle.setVisible(true).setPosition(cx, cy - CLOCK_R - 13)
       .setColor(this.hex(accent))
@@ -3246,7 +3297,7 @@ export class DeathKit {
     // panel is a statement about that body, because the cut has already been made in it.
     const victim = this.pickCaught[0] ?? null;
     const gone = victim ? this.limbsGone(victim) : new Set<Limb>();
-    const left = AMP_MAX - gone.size;
+    const left = this.ampMax('player') - gone.size;
     const also = this.pickCaught.length - 1;
 
     const g = this.pickGfx.setVisible(true);
@@ -3409,7 +3460,7 @@ export class DeathKit {
     this.api.setStatusIndicator('death-amputated-me', mine.arms + mine.legs > 0 ? {
       name: 'Amputated', emoji: '🦴', color: DEA.blood,
       description: this.amputationBlurb(mine.arms, mine.legs, true),
-      count: mine.arms + mine.legs, suffix: `/${AMP_MAX}`, priority: 1,
+      count: mine.arms + mine.legs, suffix: `/${this.ampMax('npc')}`, priority: 1,
     } : null);
 
     let out: { arms: number; legs: number } | null = null;
@@ -3423,12 +3474,13 @@ export class DeathKit {
     this.api.setStatusIndicator('death-amputated-out', out ? {
       name: 'Amputated', emoji: '🦴', color: DEA.blood,
       description: this.amputationBlurb(out.arms, out.legs, false),
-      count: out.arms + out.legs, suffix: `/${AMP_MAX}`, priority: 119,
+      count: out.arms + out.legs, suffix: `/${this.ampMax('player')}`, priority: 119,
     } : null);
 
     this.api.setStatusIndicator('death-guard', playerIs && this.now < s.guardUntil ? {
       name: 'Riposte', emoji: '🗡️', color: DEA.blade,
-      description: 'The katana is out along your cursor. Any shot that reaches it is cut in half and both pieces go wide.',
+      description: 'The katana is out along your cursor. Any shot that reaches it is cut in half and both pieces go wide.'
+        + (this.focus('player', 'swordsman') ? ` Each one takes ${SWORDSMAN_CUT_MS / 1000}s off midnight, up to ${SWORDSMAN_GUARD_CAP_MS / 1000}s.` : ''),
       until: s.guardUntil, priority: 116,
     } : null);
 
@@ -3457,7 +3509,7 @@ export class DeathKit {
     this.api.setStatusIndicator('death-sheath', playerIs && this.up('player', 'click') ? {
       name: s.sheathed ? 'Sheathed' : 'Sheathing', emoji: '🗡️', color: s.sheathed ? DEA.edge : DEA.smoke,
       description: s.sheathed
-        ? 'The blade is away and the next thing you draw it for comes out powered: the shurikens fly in a line, Disarm stuns a second longer and knocks them off their feet, Riposte gives back a fifth of everything it ate as a slow, Amputate leaves them exsanguinating, and a Deal will tolerate 75 damage.'
+        ? 'The blade is away and the next thing you draw it for comes out powered: the shurikens fly in a line, Disarm stuns a second longer and knocks them off their feet, Riposte gives back a fifth of everything it ate as a slow, Amputate leaves them exsanguinating, and a Deal will tolerate ' + this.dealToll('player', true) + ' damage.'
         : `Three seconds without casting anything and the katana goes back in the saya. ${Math.round(this.sheathCharge('player') * 100)}% of the way there.`,
       count: s.sheathed ? undefined : Math.round(this.sheathCharge('player') * 100),
       suffix: s.sheathed ? undefined : '%', priority: 151,
@@ -3546,7 +3598,7 @@ export class DeathKit {
       name: deal.phase === 'shake' ? 'Shaking Hands' : 'Deal with Death', emoji: '🤝', color: DEA.gold,
       description: deal.phase === 'shake'
         ? 'You are shaking their hand. The bargain starts the moment you let go.'
-        : `+33% speed and +33% dodge. Reach the end of the 10 seconds having taken under ${deal.toll} damage and the clock jumps 10 seconds closer to midnight. You have taken ${taken}.`,
+        : `+33% speed and +33% dodge. Reach the end of the 10 seconds having taken under ${deal.toll} damage and the clock jumps ${this.dealReward('player') / 1000} seconds closer to midnight. You have taken ${taken}.`,
       until: deal.phase === 'shake' ? deal.shakeUntil : deal.endsAt,
       count: deal.phase === 'settled' ? taken : undefined,
       suffix: deal.phase === 'settled' ? `/${deal.toll}` : undefined,
@@ -3566,7 +3618,7 @@ export class DeathKit {
     }
     const lost = [legs > 0 ? `${legs} leg${legs === 1 ? '' : 's'}` : '', arms > 0 ? `${arms} arm${arms === 1 ? '' : 's'}` : '']
       .filter(Boolean).join(' and ');
-    return `${who} missing ${lost} — ${parts.join(', ')}. Nothing grows back, and a body only has ${AMP_MAX} to lose in a game.`;
+    return `${who} missing ${lost} — ${parts.join(', ')}. Nothing grows back, and a body only has ${this.ampMax(mine ? 'npc' : 'player')} to lose in a game.`;
   }
 
   // ── Accessors read by ArenaScene / the NPC ─────────────────────────────────
@@ -3623,8 +3675,8 @@ export class DeathKit {
   isDealing(owner: Owner): boolean { return !!this.sides[owner].deal; }
   /** Stacks this side currently has on `f`, for the bot's "don't overcap" check. */
   markStacks(owner: Owner, f: Fighter): number { return this.markOn(owner, f)?.stacks ?? 0; }
-  /** Limbs already off `f`, so the bot stops pressing F once the body has nothing left. */
-  limbsTaken(f: Fighter): number { return this.limbsGone(f).size; }
+  /** Limbs already off `f`, so the bot stops pressing F once the body has nothing left. It stops at two: Butcher's third is not counted. */
+  limbsTaken(f: Fighter): number { return this.limbsGone(f).size - (this.ampMax('npc') - AMP_MAX); }
   /** Seconds left on that side's doomsday clock. */
   clockSeconds(owner: Owner): number { return Math.ceil(this.sides[owner].clockMs / 1000); }
 
@@ -3663,7 +3715,7 @@ export class DeathKit {
     const p = this.api.player;
     const s = this.sides.player;
     if (abilityId === 'death-riposte' && time < s.guardUntil) {
-      return Phaser.Math.Clamp((s.guardUntil - time) / RIPOSTE_MS, 0, 1);
+      return Phaser.Math.Clamp((s.guardUntil - time) / this.guardMs('player'), 0, 1);
     }
     if (abilityId === 'death-deal' && s.deal) {
       if (s.deal.phase === 'shake') return 0.1;

@@ -3,7 +3,6 @@ import { MURAL_AREA } from './area';
 import { MURAL_ENCOUNTERS, MURAL_GIMMICKS } from './encounters';
 import { MURAL_FLOOR } from './floor';
 import { FALLEN } from './fallen';
-import { ART_HUE, MURAL_FISH, MURAL_FISHERIES, MURAL_ITEMS, MURAL_SCRIPTS, MURAL_SHOPS } from './items';
 import { MURAL_COLOR } from './palette';
 import { HUE_BOSS } from './prince';
 import { MURAL_QUESTS } from './quests';
@@ -22,7 +21,7 @@ export const MURAL_COURT: CourtBundle = {
     isle: 'light',
     element: 'chalk',
     name: 'The Mural Court',
-    prince: { id: 'hue', name: 'Prince Hue', title: 'the Painter Royal', artifact: ART_HUE },
+    prince: { id: 'hue', name: 'Prince Hue', title: 'the Painter Royal' },
     tier: 2,
     area: 'mural',
     floor: MURAL_FLOOR,
@@ -33,10 +32,5 @@ export const MURAL_COURT: CourtBundle = {
   area: MURAL_AREA,
   gimmicks: MURAL_GIMMICKS,
   boss: HUE_BOSS,
-  items: MURAL_ITEMS,
-  scripts: MURAL_SCRIPTS,
-  shops: MURAL_SHOPS,
-  fish: MURAL_FISH,
-  fisheries: MURAL_FISHERIES,
   fallen: FALLEN,
 };

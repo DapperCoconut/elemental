@@ -1,13 +1,16 @@
+import * as PlayerData from '../../data/PlayerData';
 import { note } from '../../quests/Quests';
 import Phaser from 'phaser';
 import { FONT_DISPLAY, FONT_UI } from '../../ui';
 import { Music, Sfx } from '../../audio';
 import * as Save from '../IslesSave';
 import {
-  getEncounter, getCourt, courtOfPrince, getIsle, getIsleItem, ISLES, getIslesBoss, ALL_ISLE_IDS, PINNACLE, benchSeats, getArea, getCutscene,
+  getEncounter, getCourt, courtOfPrince, getIsle, ISLES, getIslesBoss, ALL_ISLE_IDS, PINNACLE, benchSeats, getArea, getCutscene,
   courtChampions,
 } from '../IslesRegistry';
-import { CINE_FALL_END, FALLEN_ARTIFACT } from '../content/meteor/spec';
+import { CINE_FALL_END } from '../content/meteor/spec';
+import { crateForWin, CRATES } from '../../potions/Crates';
+import { CrateId, earned, giveCrate, givePotion } from '../../potions/PotionSave';
 import * as Quests from '../systems/Quests';
 import * as Unrest from '../systems/Unrest';
 import { rewardCrest } from '../../data/charms/CharmSave';
@@ -136,6 +139,8 @@ export class IslesResultScene extends Phaser.Scene {
     const p = this.payload;
     const s = Save.S();
     const push = (text: string, color = '#f2e6d0', big = false) => this.lines.push({ text, color, big });
+    const crate = (id: CrateId) => { giveCrate(id); push(`${CRATES[id].name}`, `#${CRATES[id].color.toString(16).padStart(6, '0')}`, true); };
+    const cup = (from: string) => { if (Save.giveCup(from)) push('A Chalice of Eternity. Fill it from the Campaign tab.', '#ffd86a', true); };
     if (p.coop?.guest) {
       // A guest in someone else's world: the world is theirs to change. You take home what you earned.
       const e = getEncounter(p.id);
@@ -143,12 +148,14 @@ export class IslesResultScene extends Phaser.Scene {
       if (this.won) s.stats.wins += 1; else s.stats.losses += 1;
       if (!this.won) { push('The party was driven back.', '#d8c8b0'); Save.persist(); return; }
       const king = p.kind === 'monarch' && p.id === PINNACLE.monarch.id;
-      const coins = king ? 1000 : p.kind === 'monarch' ? 400 : p.kind === 'prince' ? 120 : Math.round((e?.coins ?? 30) * 0.6);
-      const orbs = king ? 12 : p.kind === 'monarch' ? 6 : p.kind === 'prince' ? 2 : p.kind === 'councilor' || p.id.endsWith(':leader') ? 1 : 0;
+      const coins = earned(king ? 1000 : p.kind === 'monarch' ? 400 : p.kind === 'prince' ? 120 : Math.round((e?.coins ?? 30) * 0.6), true);
+      const orbs = earned(king ? 12 : p.kind === 'monarch' ? 6 : p.kind === 'prince' ? 2 : p.kind === 'councilor' || p.id.endsWith(':leader') ? 1 : 0, true);
       Save.addCoins(coins);
       push(`+${coins} 🪙 coins`, '#ffd27a', true);
       if (orbs) { Save.addOrbs(orbs); push(`+${orbs} 🔮 orbs`, '#d0a8ff'); }
       push(Coop.isGuest ? `Fought for ${Coop.nameOf(0)}'s world. What it changes is theirs.` : 'The party has gone. You are back in your own world.', '#9dd8ff');
+      crate(crateForWin(orbs ? 40 : 14));
+      if (king || p.kind === 'monarch' || p.kind === 'prince') crate(king || p.kind === 'monarch' ? 'item-epic' : 'item-rare');
       Save.persist();
       return;
     }
@@ -159,6 +166,7 @@ export class IslesResultScene extends Phaser.Scene {
       if (this.won) s.stats.wins += 1; else s.stats.losses += 1;
       if (!this.won) push('You limp back to where you stood.', '#d8c8b0');
       for (const n of Unrest.settle(p, this.won)) push(n.text, n.color, n.big);
+      if (this.won) crate(crateForWin(p.id.endsWith(':leader') ? 70 : 26));
       Save.persist();
       return;
     }
@@ -177,10 +185,11 @@ export class IslesResultScene extends Phaser.Scene {
     if (p.kind === 'councilor') {
       const e = getEncounter(p.id);
       const first = !s.encounters.includes(p.id);
-      const coins = Math.round((e?.coins ?? 240) * hardMult * (first ? 1 : 0.3));
+      const coins = earned(Math.round((e?.coins ?? 240) * hardMult * (first ? 1 : 0.3)), true);
       Save.markEncounter(p.id);
       Save.addCoins(coins);
       push(`+${coins} 🪙 coins${first ? '' : ' (rematch)'}`, '#ffd27a', true);
+      crate(crateForWin(first ? 80 * hardMult : 20));
       if (first && e) {
         Save.addOrbs(3);
         push('+3 🔮 orbs', '#d0a8ff');
@@ -201,28 +210,28 @@ export class IslesResultScene extends Phaser.Scene {
       }
     } else if (king) {
       const first = !s.monarchs.includes(p.id);
-      const coins = Math.round((first ? 3000 : 600) * hardMult);
+      const coins = earned(Math.round((first ? 3000 : 600) * hardMult), true);
       Save.markMonarch(p.id);
       Save.addCoins(coins);
       push(`+${coins} 🪙 coins`, '#ffd27a', true);
+      if (!first) crate('item-epic');
       if (first) {
         Save.addKeys(5);
         Save.addOrbs(40);
         push('+5 🗝️ keys   +40 🔮 orbs', '#d0a8ff');
-        const art = getIsleItem(PINNACLE.monarch.artifact);
-        if (art && Save.count(art.id) === 0) {
-          Save.give(art.id, 1);
-          push(`Artifact: ${art.emoji} ${art.name}`, '#ff9d5c', true);
+        crate('item-legend');
+        crate('treasure-legend');
+        cup(p.hard ? 'fallen-king' : p.id);
+        if (!p.hard) {
+          givePotion('cure:b'); push('The Cure', '#f4f4ff', true);
         }
+        // Astra is his; Splice, the element that carries the others, takes beating him again inside the Fall.
+        const [el, named] = p.hard ? ['quantum', 'SPLICE'] : ['astra', 'ASTRA'];
+        if (!PlayerData.isElementUnlocked(el)) { PlayerData.unlockElement(el); push(`${named}, a new element`, '#7df9ff', true); }
         Save.setFlag('king-fallen');
         if (p.hard) {
           // The Fallen King, beaten inside the Fall: the retrial is lost for good.
           Save.setFlag(Save.FLAG_FALL_WON);
-          const star = getIsleItem(FALLEN_ARTIFACT);
-          if (star && Save.count(star.id) === 0) {
-            Save.give(star.id, 1);
-            push(`Artifact: ${star.emoji} ${star.name}`, '#ff9d5c', true);
-          }
           push('The Fall is broken. There is nothing left to appeal to.', '#ffb49a', true);
           if (getCutscene(CINE_FALL_END)) this.cine = CINE_FALL_END;
         } else {
@@ -234,10 +243,11 @@ export class IslesResultScene extends Phaser.Scene {
     } else if (p.kind === 'encounter' || p.kind === 'warden') {
       const e = getEncounter(p.id);
       const first = !s.encounters.includes(p.id);
-      const coins = Math.round((e?.coins ?? 30) * hardMult * (first ? 1 : 0.3));
+      const coins = earned(Math.round((e?.coins ?? 30) * hardMult * (first ? 1 : 0.3)), true);
       Save.markEncounter(p.id);
       Save.addCoins(coins);
       push(`+${coins} 🪙 coins${first ? '' : ' (rematch)'}`, '#ffd27a', true);
+      crate(first ? crateForWin((10 + 7 * (e?.difficulty ?? 1)) * hardMult) : 'treasure-common');
       if (first && e && !e.quest) {
         const court = getCourt(e.court);
         // One of the Fallen Five pays in orbs as well: the star's own light, shaken loose.
@@ -255,21 +265,18 @@ export class IslesResultScene extends Phaser.Scene {
       const court = courtOfPrince(p.id);
       const first = !s.princes.includes(p.id);
       const tier = court?.tier ?? 1;
-      const coins = Math.round((first ? 150 + 60 * tier : 60) * hardMult);
+      const coins = earned(Math.round((first ? 150 + 60 * tier : 60) * hardMult), true);
       Save.markPrince(p.id);
       Save.addCoins(coins);
       push(`+${coins} 🪙 coins`, '#ffd27a', true);
+      crate(first ? (tier >= 3 ? 'item-epic' : 'item-rare') : 'item-common');
+      crate(crateForWin(first ? (40 + 14 * tier) * hardMult : 14));
       if (first) {
         Save.addKeys(1);
         Save.addOrbs(4 + tier);
         push('+1 🗝️ key', '#ffe9a8');
         push(`+${4 + tier} 🔮 orbs`, '#d0a8ff');
         if (court) {
-          const art = getIsleItem(court.prince.artifact);
-          if (art && Save.count(art.id) === 0) {
-            Save.give(art.id, 1);
-            push(`Artifact: ${art.emoji} ${art.name}`, '#ff9d5c', true);
-          }
           Save.setFlag(`freed-${court.id}`);
           push(`${court.name} is free.`, '#9dffb0');
         }
@@ -277,22 +284,20 @@ export class IslesResultScene extends Phaser.Scene {
       for (const l of Quests.notify({ kind: 'prince', prince: p.id })) push(l, '#9dd8ff');
     } else if (p.kind === 'monarch') {
       const first = !s.monarchs.includes(p.id);
-      const coins = Math.round((first ? 900 : 200) * hardMult);
+      const coins = earned(Math.round((first ? 900 : 200) * hardMult), true);
       Save.markMonarch(p.id);
       Save.addCoins(coins);
       push(`+${coins} 🪙 coins`, '#ffd27a', true);
+      crate(first ? 'item-legend' : 'item-rare');
+      crate(crateForWin(first ? 170 * hardMult : 40));
       if (first) {
+        cup(p.id);
         Save.addKeys(3);
         Save.addOrbs(15);
         push('+3 🗝️ keys', '#ffe9a8');
         push('+15 🔮 orbs', '#d0a8ff');
         const isle = ISLES.find((i) => i.monarch.id === p.id);
         if (isle) {
-          const art = getIsleItem(isle.monarch.artifact);
-          if (art && Save.count(art.id) === 0) {
-            Save.give(art.id, 1);
-            push(`Artifact: ${art.emoji} ${art.name}`, '#ff9d5c', true);
-          }
           push(`${getIsle(isle.id)?.name ?? isle.name} is free. The sea is calling.`, '#9dffb0', true);
           const next = getIsle(ALL_ISLE_IDS[ALL_ISLE_IDS.indexOf(isle.id) + 1] ?? '');
           if (next) push(`The docks can chart a course for ${next.name} now.`, '#9dd8ff');
@@ -311,13 +316,10 @@ export class IslesResultScene extends Phaser.Scene {
     Save.persist();
   }
 
-  /** What a win costs and teaches, in your own world or a friend's: worn items are spent, set charms learn. */
+  /** What a win costs and teaches, in your own world or a friend's: set charms learn. */
   private settleKit(): void {
     if (!Save.hasActive()) return;
     const p = this.payload;
-    const used = Save.useUpItems().map((id) => getIsleItem(id)).filter((d) => !!d).map((d) => `${d.emoji} ${d.name}`);
-    if (used.length) this.lines.push({ text: `Used up: ${used.join('  ')}`, color: '#d8b48a' });
-    Save.persist();
     if (!this.element) return;
     const big = p.kind === 'councilor' || p.kind === 'prince' || (p.kind === 'unrest' && p.id.endsWith(':leader'));
     const points = p.kind === 'monarch' ? 3 : big ? 2 : 1;

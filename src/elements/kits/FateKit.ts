@@ -191,6 +191,20 @@ const CAPTURE_SPIN_MS = 340;
 export const ALL_IN_PER_CARD = 20;
 export const ALL_IN_PER_USE = 6;
 
+// Focuses
+/** Snake Eyes: a die that lands is rolled again, this many times a cast. */
+const SNAKE_REROLLS = 3;
+const SNAKE_CARD_USES = 2;
+/** Hexer: the curse holds, and shooting it off sets it off. */
+const HEX_EXTRA_CRIT = 0.2;
+const HEX_LIFE_MS = 20000;
+const HEX_BURST_DMG = 30;
+const HEX_TRAIL_CARDS = 3;
+/** High Stakes: win and the wager comes back; lose and it costs blood too. */
+const STAKES_RADIUS = 70;
+const STAKES_LOSS_HP = 30;
+const STAKES_DRAW_MS = 7000;
+
 // Health-bar geometry (mirrors HealthBar.ts) so the Q+ gamble marker lines up.
 const HB_W = 52;
 const HB_H = 7;
@@ -260,6 +274,8 @@ interface FateHeldDie {
   settleAt: number;
   /** NPC only: when the bot commits to a use of it. */
   decideAt: number;
+  /** Snake Eyes: fresh rolls this cast still has in it. */
+  rerolls: number;
 }
 
 /** R: a launched die. Kit-managed so it can tumble and carry its face's on-hit rider. */
@@ -272,6 +288,7 @@ interface FateDieShot {
   size: number;
   spin: number;
   expiresAt: number;
+  rerolls: number;
 }
 
 /** F: a talisman in flight, or stuck orbiting the fighter it hit. */
@@ -310,6 +327,8 @@ interface FateAllIn {
   hpStake: number;
   /** Cards thrown on the table — they are gone either way. */
   cards: number;
+  /** High Stakes: the cards themselves, to be handed back on a win. */
+  staked: FateCard[];
   /** Cocky curse: the whole health bar is on the table, and the wheel says so. */
   cocky: boolean;
 }
@@ -383,6 +402,8 @@ interface FateSlow { factor: number; until: number; }
 // ── Arena API ────────────────────────────────────────────────────────────────
 
 export interface FateArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get player(): Fighter;
   get npc(): Fighter;
   readonly enemies: Fighter[];
@@ -758,6 +779,12 @@ export class FateKit {
       : this.arena.hasNpcUpgrade(slot);
   }
 
+  private focus(owner: 'player' | 'npc', name: 'snakeeyes' | 'hexer' | 'highstakes'): boolean {
+    return this.arena.hasFocus(owner, `fate-${name}`);
+  }
+  private cardUses(owner: 'player' | 'npc'): number { return this.focus(owner, 'snakeeyes') ? SNAKE_CARD_USES : CARD_USES; }
+  private drawMs(owner: 'player' | 'npc'): number { return this.focus(owner, 'highstakes') ? STAKES_DRAW_MS : DRAW_INTERVAL_MS; }
+
   // ── Draw pool (Click+ New Cards, E+ Force the Hand) ───────────────
 
   /** The card types the given side may currently draw. */
@@ -788,7 +815,7 @@ export class FateKit {
     // including every card a Side Shuffle decoy pays out.
     if (owner === 'player') this.arena.recordMasteryStat('cardsDrawn', 1);
     return {
-      type: pick, uses: CARD_USES, wear: 0, seed: Math.floor(Math.random() * 0x7fffffff),
+      type: pick, uses: this.cardUses(owner), wear: 0, seed: Math.floor(Math.random() * 0x7fffffff),
       enchanted: false, greatEnchanted: false, curse: null,
     };
   }
@@ -1405,16 +1432,16 @@ export class FateKit {
     // Draw timers (Force-the-Hand withholds the player's deal until a face card is picked)
     if (isPlayer && !this.forceHandPending) {
       this.playerDrawAccum += delta;
-      if (this.playerDrawAccum >= DRAW_INTERVAL_MS) {
-        this.playerDrawAccum -= DRAW_INTERVAL_MS;
+      if (this.playerDrawAccum >= this.drawMs('player')) {
+        this.playerDrawAccum -= this.drawMs('player');
         if (this.playerHand.length < this.playerHandSize) this.playerHand.push(this.drawCardFor('player'));
       }
       this.refreshBar();
     }
     if (isNpc) {
       this.npcDrawAccum += delta;
-      if (this.npcDrawAccum >= DRAW_INTERVAL_MS) {
-        this.npcDrawAccum -= DRAW_INTERVAL_MS;
+      if (this.npcDrawAccum >= this.drawMs('npc')) {
+        this.npcDrawAccum -= this.drawMs('npc');
         if (this.npcHand.length < this.npcHandSize) this.npcHand.push(this.drawCardFor('npc'));
       }
     }
@@ -2484,8 +2511,9 @@ export class FateKit {
     this.avatar(owner)?.play('dash', dir);
     // Cards are dealt from wherever the body actually is, so a shuffle stopped by a wall leaves
     // its trail where it really went rather than through the wall.
-    for (let i = 0; i < SHUFFLE_TRAIL_CARDS; i++) {
-      scene.time.delayedCall(i * (SHUFFLE_MS / SHUFFLE_TRAIL_CARDS), () => {
+    const dealt = this.focus(owner, 'hexer') ? HEX_TRAIL_CARDS : SHUFFLE_TRAIL_CARDS;
+    for (let i = 0; i < dealt; i++) {
+      scene.time.delayedCall(i * (SHUFFLE_MS / dealt), () => {
         if (!caster.active) return;
         const now = scene.time.now;
         this.trail.push({
@@ -2531,7 +2559,7 @@ export class FateKit {
       hand.push(this.drawCardFor(owner));
     } else {
       let worst: FateCard | null = null;
-      for (const c of hand) if (c.uses < CARD_USES && (!worst || c.uses < worst.uses)) worst = c;
+      for (const c of hand) if (c.uses < this.cardUses(owner) && (!worst || c.uses < worst.uses)) worst = c;
       if (worst) { worst.uses += 1; worst.wear = Math.max(0, worst.wear - 1); }
     }
     const caster = this.casterOf(owner);
@@ -2544,12 +2572,12 @@ export class FateKit {
   // ═══════════════════════════════════════════════════════════════════
 
   /** Throws a die up over the head. A die already held is replaced by the new roll. */
-  doDice(owner: 'player' | 'npc'): void {
+  doDice(owner: 'player' | 'npc', rerolls = this.focus(owner, 'snakeeyes') ? SNAKE_REROLLS : 0): void {
     const now = this.arena.scene.time.now;
     const die: FateHeldDie = {
       face: 1 + Math.floor(Math.random() * 6),
       rolledAt: now, settleAt: now + DIE_ROLL_MS,
-      decideAt: now + DIE_ROLL_MS + 450 + Math.random() * 500,
+      decideAt: now + DIE_ROLL_MS + 450 + Math.random() * 500, rerolls,
     };
     if (owner === 'player') { this.playerDie = die; this.dieDrag = null; } else this.npcDie = die;
     const caster = this.casterOf(owner);
@@ -2595,12 +2623,14 @@ export class FateKit {
     let act: 'use' | 'launch' | 'hold' = 'hold';
     switch (die.face) {
       case 1: act = card && !card.enchanted ? 'use' : inRange ? 'launch' : 'hold'; break;
-      case 2: act = card && card.uses < CARD_USES ? 'use' : inRange ? 'launch' : 'hold'; break;
+      case 2: act = card && card.uses < this.cardUses('npc') ? 'use' : inRange ? 'launch' : 'hold'; break;
       case 3: act = 'hold'; break;
       case 4: act = inRange ? 'launch' : 'hold'; break;
       case 5: act = inRange ? 'launch' : 'hold'; break;
       case 6: act = dist < 280 ? 'launch' : card && this.starsFor('npc', card.type) < MAX_STARS ? 'use' : 'hold'; break;
     }
+    // Snake Eyes: a die that lands is another roll.
+    if (die.rerolls > 0) act = inRange && (die.face !== 6 || dist < 280) ? 'launch' : 'hold';
     if (act === 'use') this.useDie('npc', idx);
     else if (act === 'launch') this.launchDie('npc', player.x, player.y);
     else die.decideAt = this.arena.scene.time.now + 700;
@@ -2629,7 +2659,7 @@ export class FateKit {
     const p = this.diePos(owner);
     switch (face) {
       case 1: card!.enchanted = true; break;
-      case 2: card!.uses = Math.max(card!.uses, CARD_USES); card!.wear = 0; break;
+      case 2: card!.uses = Math.max(card!.uses, this.cardUses(owner)); card!.wear = 0; break;
       case 3: this.addMod(owner, 'speed', 1.5, DIE_CLICK_MS); break;
       case 4: this.addMod(owner, 'cd', 0.75, DIE_CLICK_MS); break;
       case 5: this.addMod(owner, 'dodge', 0.25, DIE_CLICK_MS); break;
@@ -2661,7 +2691,7 @@ export class FateKit {
     const shot = (a: number, speed: number, dmg: number, size: number, life: number) => {
       this.dieShots.push({
         x: from.x, y: from.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
-        owner, face: die.face, dmg: Math.round(dmg * mult), size, spin: 0, expiresAt: now + life,
+        owner, face: die.face, dmg: Math.round(dmg * mult), size, spin: 0, expiresAt: now + life, rerolls: die.rerolls,
       });
     };
     switch (die.face) {
@@ -2704,6 +2734,7 @@ export class FateKit {
       case 4: caster.reduceCooldowns(3000); fx.ring(caster.x, caster.y, 34, 10, FATE.mint, 300, 3, 5); break;
       case 5: caster.fateSureDodges = Math.min(3, caster.fateSureDodges + 1); break;
     }
+    if (d.rerolls > 0 && caster.active && !(d.owner === 'player' ? this.playerDie : this.npcDie)) this.doDice(d.owner, d.rerolls - 1);
     const big = d.face === 1 || d.face === 6;
     fx.payout(target.x, target.y, big ? 56 : 30, {
       cards: big ? 8 : 3, chips: big ? 6 : 2, litter: false, depth: 9, face: FATE.gold, tones: this.tones(d.owner),
@@ -2730,7 +2761,7 @@ export class FateKit {
       vx: Math.cos(ang) * TALISMAN_SPEED, vy: Math.sin(ang) * TALISMAN_SPEED,
       victim: null, hp: plus ? TALISMAN_HP_PLUS : TALISMAN_HP, maxHp: plus ? TALISMAN_HP_PLUS : TALISMAN_HP,
       angle: 0, expiresAt: now + TALISMAN_FLIGHT_MS,
-      crit: plus ? TALISMAN_CRIT_PLUS : TALISMAN_CRIT, pullR: plus ? TALISMAN_PULL_R_PLUS : TALISMAN_PULL_R,
+      crit: (plus ? TALISMAN_CRIT_PLUS : TALISMAN_CRIT) + (this.focus(owner, 'hexer') ? HEX_EXTRA_CRIT : 0), pullR: plus ? TALISMAN_PULL_R_PLUS : TALISMAN_PULL_R,
     });
     this.avatar(owner)?.play('punch', ang);
     this.fx(owner).flick(caster.x, caster.y, ang, FATE.curse, 1, 9, TAROT_TONES);
@@ -2756,7 +2787,7 @@ export class FateKit {
             if (o !== tal && o.victim === hit) { this.talismans.splice(j, 1); if (j < i) i--; }
           }
           tal.victim = hit;
-          tal.expiresAt = time + TALISMAN_LIFE_MS;
+          tal.expiresAt = time + (this.focus(tal.owner, 'hexer') ? HEX_LIFE_MS : TALISMAN_LIFE_MS);
           tal.angle = Math.atan2(tal.y - hit.y, tal.x - hit.x);
           hit.fateCurseCrit = tal.crit;
           hit.takeDamage(TALISMAN_HIT_DMG);
@@ -2778,6 +2809,11 @@ export class FateKit {
         if (broken) {
           fx.cards(tal.x, tal.y, 6, { speed: 120, size: 6, life: 520, fall: 30, depth: 9, face: 0xf1dc95, tones: TAROT_TONES });
           fx.flash(tal.x, tal.y, 22, 9, FATE.great);
+          if (this.focus(tal.owner, 'hexer') && v.active && v.hp > 0) {
+            v.takeDamage(HEX_BURST_DMG);
+            this.arena.spawnHitFlash(v.x, v.y, this.col(tal.owner)(FATE.curse));
+            fx.ring(v.x, v.y, 14, 70, FATE.curse, 420, 5, 8);
+          }
         } else {
           fx.sparkle(tal.x, tal.y, 6, 18, 9, FATE.curse);
         }
@@ -2863,7 +2899,8 @@ export class FateKit {
     const allIn: FateAllIn = {
       owner, activatesAt: time + orbitMs, orbitMs, orbitAngle: startAng,
       x: caster.x + Math.cos(startAng) * 100, y: caster.y + Math.sin(startAng) * 100,
-      radius: splashOf(caster, 50), wager, hpStake, cards: cards.length, cocky,
+      radius: splashOf(caster, this.focus(owner, 'highstakes') ? STAKES_RADIUS : 50), wager, hpStake, cards: cards.length, cocky,
+      staked: this.focus(owner, 'highstakes') ? cards : [],
     };
     if (owner === 'player') this.playerAllIn = allIn; else this.npcAllIn = allIn;
     // Putting the bet on the table: every wagered card is pitched onto the wheel, then the ante
@@ -2917,6 +2954,13 @@ export class FateKit {
       }
       // Mastery "High Roller": only the player's landed wagers count.
       if (owner === 'player') this.arena.recordMasteryStat('allInHits', 1);
+      const hand = owner === 'player' ? this.playerHand : this.npcHand;
+      const room = (owner === 'player' ? this.playerHandSize : this.npcHandSize) - hand.length;
+      for (const c of allIn.staked.slice(0, Math.max(0, room))) {
+        c.greatEnchanted = false;
+        c.curse = null;
+        hand.push(c);
+      }
       // A won bet pays out in proportion to what was staked.
       const stake = Phaser.Math.Clamp(allIn.wager / 120, 0.3, 1.6);
       fx.payout(ax, ay, allIn.radius * 2, {
@@ -2926,7 +2970,8 @@ export class FateKit {
       });
       this.arena.scene.cameras.main.shake(180 + stake * 140, 0.005 + stake * 0.004);
     } else {
-      if (allIn.hpStake > 0) caster.applySelfDamage(allIn.hpStake);
+      const lost = allIn.hpStake + (this.focus(owner, 'highstakes') ? STAKES_LOSS_HP : 0);
+      if (lost > 0) caster.applySelfDamage(lost);
       // A lost bet is swept off the table: dead cards, no chips, no sparkle.
       fx.cards(ax, ay, 6 + allIn.cards * 3, {
         speed: 130, size: 11, life: 700, fall: 90, depth: 8,

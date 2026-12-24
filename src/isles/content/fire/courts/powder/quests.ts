@@ -175,7 +175,7 @@ export const POWDER_QUESTS: QuestDef[] = [
       'Cut in three. That\'s Hask\'s idea of a joke. It\'s a gunner\'s idea of a splice.',
       'And young Larkspur came for it? Then he\'s learned it\'s worth fighting for. There — keep something of mine.',
     ],
-    reward: { orbs: 4, coins: 25 },
+    reward: { orbs: 4, coins: 25, potions: ['damage:b'] },
   },
   {
     id: 'powder-hardtack',
@@ -184,21 +184,21 @@ export const POWDER_QUESTS: QuestDef[] = [
     giver: 'powder-tamp',
     offer: [
       'Half the garrison has the gripes. Hardtack, salt pork, and powder-dust in everything.',
-      'Fresh fish would set them right. The moat\'s full of flint pike, and the minnows make a broth.',
+      'Fresh fish would set them right. The moat\'s full of pike, and the minnows make a broth.',
       'Would you? I\'d go myself, but somebody has to hold the basin.',
     ],
     accept: ['Bless you. Reedy Nell by the moat will tell you where they bite.'],
     stages: [
-      { objective: { kind: 'fish', fish: 'fish-fuse-minnow', count: 3 }, hint: 'Catch 3 Fuse Minnows in the Powder Moat' },
+      { objective: { kind: 'fish', fish: 'fish-minnow', count: 3 }, hint: 'Catch 3 Minnows in the Powder Moat' },
       {
         objective: {
-          kind: 'deliver', npc: 'powder-tamp', item: 'fish-flint-pike', count: 2,
+          kind: 'deliver', npc: 'powder-tamp', item: 'fish-pike', count: 2,
           lines: [
             'Two pike! That\'s supper for a whole barrack-room. And the minnows for broth.',
             'Oh, no. Surgeon-Major Gall smelled the pot. He says "no rations off the books". Please — keep him off it.',
           ],
         },
-        hint: 'Bring 2 Flint Pike to Sister Tamp',
+        hint: 'Catch 2 Pike in the Powder Moat and bring them to Sister Tamp by the barracks',
       },
       {
         objective: {
@@ -228,7 +228,7 @@ export const POWDER_QUESTS: QuestDef[] = [
       'The barracks smells of fish broth, nobody is groaning, and the Surgeon-Major is lying down. That is medicine.',
       'He prescribes "discipline". I prescribe supper. Take this, with my thanks.',
     ],
-    reward: { orbs: 3, coins: 35 },
+    reward: { orbs: 3, coins: 35, potions: ['heal:b'] },
   },
   {
     id: 'powder-deserter',

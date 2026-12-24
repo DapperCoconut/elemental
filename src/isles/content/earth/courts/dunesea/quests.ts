@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { KITE_DUNE, MOORING_POST } from './area';
-import { FISH_EEL, FISH_SKIPPER } from './items';
 
 /**
  * The Dunesea Court's five side quests.
@@ -58,35 +57,35 @@ export const DUNESEA_QUESTS: QuestDef[] = [
     reward: { orbs: 7, coins: 70 },
   },
 
-  // ── 2. Skipper Soup — fish + deliver + duel ──────────────────────────
+  // ── 2. Eel Soup — fish + deliver + duel ──────────────────────────
   {
     id: 'dunesea-q-skipper-soup',
     area: 'dunesea',
-    name: 'Skipper Soup',
+    name: 'Eel Soup',
     giver: 'dunesea-yusuf',
     offer: [
-      'The camp\'s had dates for nine days. Just dates. Gran says skipper soup would put the colour back in us.',
-      'But the skippers won\'t bite for me. My rod\'s only a stick with a nail. You need a proper delver.',
-      'Could you catch three? Gran\'s by the fire in the camp. She\'ll know what to do with them.',
+      'The camp\'s had dates for nine days. Just dates. Gran says eel soup would put the colour back in us.',
+      'But the sand eels won\'t bite for me. My rod\'s only a stick with a nail. You need a proper one.',
+      'Could you catch two? Gran\'s by the fire in the camp. She\'ll know what to do with them.',
     ],
     accept: [
-      'Cast from the Strand. The sand sea flows — let the lure ride it. Skippers jump when they bite.',
+      'Cast from the Strand. The sand sea flows — let the lure ride it. When the dune moves, that\'s an eel.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_SKIPPER, count: 3 },
-        hint: 'Catch 3 sandskippers in the sand sea (delver rod)',
+        objective: { kind: 'fish', fish: 'fish-eel', count: 2 },
+        hint: 'Catch 2 Eels in the Sand Sea',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'dunesea-sefa', item: FISH_SKIPPER, count: 3,
+          kind: 'deliver', npc: 'dunesea-sefa', item: 'fish-eel', count: 2,
           lines: [
-            'Skippers! Three fat ones. Yusuf sent you, didn\'t he. Sit — the pot\'s already on.',
+            'Eels! Two fat ones. Yusuf sent you, didn\'t he. Sit — the pot\'s already on.',
             'Oh, no. Here comes the Glass-Timer with his hourglass under his arm. He turns it at every tent.',
             'When the sand\'s through, a tent that hasn\'t paid is taken down. He says fish are payment. In kind.',
           ],
         },
-        hint: 'Bring the 3 sandskippers to Grandmother Sefa in the Sanded Camp',
+        hint: 'Bring the 2 Eels to Grandmother Sefa in the Sanded Camp',
       },
       {
         objective: {
@@ -104,7 +103,7 @@ export const DUNESEA_QUESTS: QuestDef[] = [
             look: { body: 0xc8b8a4, accent: 0xd0a040, hat: 'tophat', traits: ['glasses', 'book', 'cane'], size: 1.1, eye: 0xf4d68a },
             challenge: [
               'This glass holds one season of a tent\'s life. I turn it at the door. It runs. When it\'s through, so are they.',
-              'Three fish is a part-payment. A part-payment stops nothing. Look — the last grains are going.',
+              'Two eels is a part-payment. A part-payment stops nothing. Look — the last grains are going.',
               'Your hour is up too, I\'m afraid. Everyone\'s is, eventually. I simply keep the count.',
             ],
             beaten: ['…The glass is broken. I don\'t know how long anything has left. How does anyone live like this?'],
@@ -116,9 +115,9 @@ export const DUNESEA_QUESTS: QuestDef[] = [
     ],
     complete: [
       'The whole camp had soup. Gran used the hourglass frame for the fire. It burned blue!',
-      'She says give you this — I caught it. Well. It caught itself on my nail. Same thing.',
+      'She says give you this. It\'s a Speed Potion. She was saving it to outrun the wind, but you need it more.',
     ],
-    reward: { orbs: 6, coins: 50, item: FISH_EEL, itemCount: 1 },
+    reward: { orbs: 6, coins: 50, potions: ['speed:b'] },
   },
 
   // ── 3. The Drowned Library — collect + duel ──────────────────────────
@@ -171,9 +170,10 @@ export const DUNESEA_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Room six. The atlases. The sea is where we said it was, and there are islands we have no names for.',
-      'Take this for the carrying. And come back when you can — I will read you one. Slowly.',
+      'Take this for the carrying, and the crate the atlases were packed on.',
+      'It is not a book. I checked. Come back when you can — I will read you one. Slowly.',
     ],
-    reward: { orbs: 8, coins: 60 },
+    reward: { orbs: 8, coins: 60, crate: 'treasure-common' },
   },
 
   // ── 4. The Last Sail — talk + visit + duel ───────────────────────────

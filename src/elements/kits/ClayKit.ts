@@ -99,6 +99,22 @@ const LIFE_STEP = 8;
 const CREATURE_MS = 12000;
 const CREATURE_HIT_MS = 700;
 const CREATURE_MIN_NODES = 4;
+// Focuses
+/** Wallcrawler: more barrages, and each shard comes back off the wall once. */
+const WALLCRAWLER_BURSTS = 5;
+const WALLCRAWLER_SLAM = 13;
+const WALLCRAWLER_LAYERS = 6;
+/** Shatter: Rupture goes off three times over. */
+const SHATTER_WAVES = 3;
+const SHATTER_WAVE_MS = 220;
+const SHATTER_SHARD = 8;
+const SHATTER_SLAM = 13;
+/** Strata: a thick shell that throws clay at whoever chips it. */
+const STRATA_LAYERS = 12;
+const STRATA_CHIP_SHARDS = 4;
+const STRATA_SPLIT_SHARDS = 4;
+const STRATA_BURSTS = 2;
+const SPLIT_SHARDS = 6;
 
 interface Golem {
   x: number;
@@ -154,8 +170,12 @@ interface Shard {
   angle: number;
   until: number;
   hits: Set<Fighter>;
+  bounces: number;
   reg: RegisteredProjectile | null;
 }
+
+/** Shatter: a later wave of a Rupture, still on its way out. */
+interface Wave { owner: ClayOwner; x: number; y: number; at: number; offset: number }
 
 interface OrbitShard {
   owner: ClayOwner;
@@ -202,6 +222,8 @@ function makeSide(): Side {
 }
 
 export interface ClayArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -247,6 +269,7 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
   private npcAvatar: BaseAvatar | null = null;
   private sides: Record<ClayOwner, Side> = { player: makeSide(), npc: makeSide() };
   private shards: Shard[] = [];
+  private waves: Wave[] = [];
   private orbitShards: OrbitShard[] = [];
   private creatures: Creature[] = [];
   private puddles: Puddle[] = [];
@@ -277,6 +300,20 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
   private isClay(owner: ClayOwner): boolean {
     return owner === 'player' ? this.api.elementId === 'clay' : this.api.npcElementId === 'clay';
   }
+  private focus(owner: ClayOwner, name: 'wallcrawler' | 'shatter' | 'strata'): boolean {
+    return this.api.hasFocus(owner, `clay-${name}`);
+  }
+  private burstMax(owner: ClayOwner): number {
+    return this.focus(owner, 'wallcrawler') ? WALLCRAWLER_BURSTS : this.focus(owner, 'strata') ? STRATA_BURSTS : SLINK_BURSTS;
+  }
+  private layerMax(owner: ClayOwner): number {
+    return this.focus(owner, 'strata') ? STRATA_LAYERS : this.focus(owner, 'wallcrawler') ? WALLCRAWLER_LAYERS : FUSE_HITS;
+  }
+  private slamDamage(owner: ClayOwner): number {
+    return this.focus(owner, 'wallcrawler') ? WALLCRAWLER_SLAM : this.focus(owner, 'shatter') ? SHATTER_SLAM : SLAM_DAMAGE;
+  }
+  private shardDamage(owner: ClayOwner): number { return this.focus(owner, 'shatter') ? SHATTER_SHARD : SHARD_DAMAGE; }
+  private splitShards(owner: ClayOwner): number { return this.focus(owner, 'strata') ? STRATA_SPLIT_SHARDS : SPLIT_SHARDS; }
   private up(owner: ClayOwner, slot: Slot): boolean {
     return owner === 'player' ? this.api.hasUpgrade(slot) : this.api.hasNpcUpgrade(slot);
   }
@@ -349,6 +386,7 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
     for (const s of this.shards) if (s.reg) this.api.projectileRegistry.remove(s.reg);
     for (const s of this.orbitShards) if (s.reg) this.api.projectileRegistry.remove(s.reg);
     this.shards = [];
+    this.waves = [];
     this.orbitShards = [];
     this.creatures = [];
     this.puddles = [];
@@ -402,16 +440,17 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
     const f = this.fighter(owner);
     if (s.slink === 'wall' && !s.fused) {
       // On the wall the click is the barrage.
-      if (s.slinkBursts >= SLINK_BURSTS) return;
+      if (s.slinkBursts >= this.burstMax(owner)) return;
       s.slinkBursts++;
       const aim = this.aimPoint(owner);
       const base = Math.atan2(aim.y - f.y, aim.x - f.x);
-      for (let i = 0; i < 8; i++) this.spawnShard(owner, f.x, f.y, base + (i - 3.5) * 0.065);
+      const bounces = this.focus(owner, 'wallcrawler') ? 1 : 0;
+      for (let i = 0; i < 8; i++) this.spawnShard(owner, f.x, f.y, base + (i - 3.5) * 0.065, bounces);
       this.fx(owner).clods(f.x, f.y, 5, 120, 380);
-      this.announce(f.x, f.y - 40, `${SLINK_BURSTS - s.slinkBursts} BARRAGES LEFT`, '#c38352');
+      this.announce(f.x, f.y - 40, `${this.burstMax(owner) - s.slinkBursts} BARRAGES LEFT`, '#c38352');
       Sfx.playAt('rock-throw', f.x, { rate: 1.2, volume: 0.6 });
       // A bot cannot press the form's recast; it drops off once the last barrage is spent.
-      if (owner === 'npc' && s.slinkBursts >= SLINK_BURSTS) this.leaveWall(owner);
+      if (owner === 'npc' && s.slinkBursts >= this.burstMax(owner)) this.leaveWall(owner);
       return;
     }
     const g = this.golem(owner);
@@ -430,8 +469,13 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
     const g = this.golem(owner);
     const at = s.fused ? { x: f.x, y: f.y } : { x: g.x, y: g.y };
     this.spawnRadial(owner, at.x, at.y, RUPTURE_COUNT, Math.PI / 8);
+    const waves = this.focus(owner, 'shatter') ? SHATTER_WAVES : 1;
+    // Each wave leaves through the gaps in the one before.
+    for (let i = 1; i < waves; i++) {
+      this.waves.push({ owner, x: at.x, y: at.y, at: this.now + SHATTER_WAVE_MS * i, offset: (Math.PI / 8) * (1 + i * 0.66) });
+    }
     if (this.up(owner, 'e')) this.spawnOrbitShards(owner);
-    if (!s.fused) g.hiddenUntil = this.now + RUPTURE_HIDE_MS;
+    if (!s.fused) g.hiddenUntil = this.now + RUPTURE_HIDE_MS + SHATTER_WAVE_MS * (waves - 1);
     this.fx(owner).burst(at.x, at.y, 80, 14, this.mastered(owner));
     this.avatar(owner)?.play('flex');
     this.api.scene.cameras.main.shake(120, 0.004);
@@ -517,7 +561,7 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
   update(time: number, delta: number): void {
     const dt = Math.min(delta, 50) / 1000;
     this.t += dt;
-    const live = this.isClay('player') || this.isClay('npc') || this.shards.length + this.orbitShards.length + this.creatures.length + this.puddles.length > 0;
+    const live = this.isClay('player') || this.isClay('npc') || this.shards.length + this.waves.length + this.orbitShards.length + this.creatures.length + this.puddles.length > 0;
     if (!live) { this.updateAvatars(time, delta); return; }
     this.ensureLayers();
     this.updateAvatars(time, delta);
@@ -539,6 +583,7 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
       this.updateShieldHits(owner);
       this.updateGolemHits(owner);
     }
+    this.updateWaves(time);
     this.updateShards(dt, time);
     this.updateOrbitShards(dt, time);
     this.updateCreatures(dt, time);
@@ -575,7 +620,7 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
         const s = this.side(owner);
         av.setFacing(this.aimAngle(owner));
         av.setMastered(this.mastered(owner));
-        (av as BaseAvatar & { setFused?(on: boolean, layers: number, max: number): void }).setFused?.(s.fused, s.hitsLeft, FUSE_HITS);
+        (av as BaseAvatar & { setFused?(on: boolean, layers: number, max: number): void }).setFused?.(s.fused, s.hitsLeft, this.layerMax(owner));
         av.setRigScale(f.claySizeMult);
         av.setIntensity(s.fused ? 1.2 : 1);
         if (s.slink === 'wall') av.setHold('ride', this.wallHeading(s));
@@ -653,7 +698,7 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
     this.api.scene.cameras.main.shake(140, 0.005);
     for (const t of this.targets(owner)) {
       if (Phaser.Math.Distance.Between(x, y, t.x, t.y) > slamR) continue;
-      this.hit(owner, t, SLAM_DAMAGE, this, x, y, false, true);
+      this.hit(owner, t, this.slamDamage(owner), this, x, y, false, true);
       if (stunMs > 0 && t.hp > 0) {
         t.applyDisarm(stunMs);
         t.mobilityBlockedUntil = Math.max(t.mobilityBlockedUntil, this.now + stunMs);
@@ -671,9 +716,9 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
     for (let i = 0; i < count; i++) this.spawnShard(owner, x, y, offset + (i / count) * Math.PI * 2);
   }
 
-  private spawnShard(owner: ClayOwner, x: number, y: number, angle: number): void {
-    const shard: Shard = { owner, x, y, angle, vx: Math.cos(angle) * SHARD_SPEED, vy: Math.sin(angle) * SHARD_SPEED, until: this.now + SHARD_LIFE_MS, hits: new Set(), reg: null };
-    shard.reg = { owner, getX: () => shard.x, getY: () => shard.y, damage: SHARD_DAMAGE, steal: () => this.removeShard(shard) };
+  private spawnShard(owner: ClayOwner, x: number, y: number, angle: number, bounces = 0): void {
+    const shard: Shard = { owner, x, y, angle, vx: Math.cos(angle) * SHARD_SPEED, vy: Math.sin(angle) * SHARD_SPEED, until: this.now + SHARD_LIFE_MS, hits: new Set(), bounces, reg: null };
+    shard.reg = { owner, getX: () => shard.x, getY: () => shard.y, damage: this.shardDamage(owner), steal: () => this.removeShard(shard) };
     this.shards.push(shard);
     this.api.projectileRegistry.add(shard.reg);
   }
@@ -684,11 +729,37 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
     if (i >= 0) this.shards.splice(i, 1);
   }
 
+  /** Wallcrawler: off the wall and back in, free to hit the same body again. */
+  private bounceShard(s: Shard, time: number): void {
+    const inX = s.x > PAD && s.x < this.api.width - PAD, inY = s.y > PAD && s.y < this.api.height - PAD;
+    if (inX && inY) return;
+    if (!inX) s.vx = -s.vx;
+    if (!inY) s.vy = -s.vy;
+    s.x = Phaser.Math.Clamp(s.x, PAD + 1, this.api.width - PAD - 1);
+    s.y = Phaser.Math.Clamp(s.y, PAD + 1, this.api.height - PAD - 1);
+    s.angle = Math.atan2(s.vy, s.vx);
+    s.until = time + SHARD_LIFE_MS;
+    s.bounces--;
+    s.hits.clear();
+    this.fx(s.owner).clods(s.x, s.y, 2, 60, 240);
+  }
+
+  private updateWaves(time: number): void {
+    for (const w of this.waves) {
+      if (time < w.at) continue;
+      this.spawnRadial(w.owner, w.x, w.y, RUPTURE_COUNT, w.offset);
+      this.fx(w.owner).burst(w.x, w.y, 60, 9, this.mastered(w.owner));
+      Sfx.playAt('rock-throw', w.x, { rate: 1.25, volume: 0.6 });
+    }
+    this.waves = this.waves.filter((w) => time < w.at);
+  }
+
   private updateShards(dt: number, time: number): void {
     for (let i = this.shards.length - 1; i >= 0; i--) {
       const s = this.shards[i];
       s.x += s.vx * dt;
       s.y += s.vy * dt;
+      if (s.bounces > 0) this.bounceShard(s, time);
       if (time >= s.until || s.x < PAD || s.x > this.api.width - PAD || s.y < PAD || s.y > this.api.height - PAD) {
         this.fx(s.owner).clods(s.x, s.y, 3, 70, 300);
         this.removeShard(s);
@@ -697,7 +768,7 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
       for (const t of this.targets(s.owner)) {
         if (s.hits.has(t) || Phaser.Math.Distance.Between(s.x, s.y, t.x, t.y) > SHARD_HIT_R + 22) continue;
         s.hits.add(t);
-        this.hit(s.owner, t, SHARD_DAMAGE, s, s.x, s.y, true);
+        this.hit(s.owner, t, this.shardDamage(s.owner), s, s.x, s.y, true);
         if (s.owner === 'player') this.api.recordMasteryStat('shardHits', 1);
         this.api.spawnHitFlash(t.x, t.y, CLAY.light);
         this.fx(s.owner).clods(t.x, t.y, 3, 90, 320);
@@ -709,7 +780,7 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
     for (const sh of [...this.orbitShards]) if (sh.owner === owner) this.removeOrbitShard(sh);
     for (let i = 0; i < ORBIT_COUNT; i++) {
       const sh: OrbitShard = { owner, angle: (i / ORBIT_COUNT) * Math.PI * 2, until: this.now + ORBIT_MS, x: 0, y: 0, reg: null };
-      sh.reg = { owner, getX: () => sh.x, getY: () => sh.y, damage: SHARD_DAMAGE, steal: () => this.removeOrbitShard(sh) };
+      sh.reg = { owner, getX: () => sh.x, getY: () => sh.y, damage: this.shardDamage(owner), steal: () => this.removeOrbitShard(sh) };
       this.orbitShards.push(sh);
       this.api.projectileRegistry.add(sh.reg);
     }
@@ -732,7 +803,7 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
       sh.y = centre.y + Math.sin(sh.angle) * ORBIT_RADIUS * 0.8;
       const t = this.targets(sh.owner).find((f) => Phaser.Math.Distance.Between(sh.x, sh.y, f.x, f.y) <= SHARD_HIT_R + 22);
       if (!t) continue;
-      this.hit(sh.owner, t, SHARD_DAMAGE, sh, sh.x, sh.y, true);
+      this.hit(sh.owner, t, this.shardDamage(sh.owner), sh, sh.x, sh.y, true);
       if (sh.owner === 'player') this.api.recordMasteryStat('shardHits', 1);
       this.api.spawnHitFlash(t.x, t.y, CLAY.light);
       this.fx(sh.owner).clods(t.x, t.y, 3, 90, 320);
@@ -921,11 +992,12 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
     const f = this.fighter(owner);
     s.fusing = false;
     s.fused = true;
-    s.hitsLeft = FUSE_HITS;
+    s.hitsLeft = this.layerMax(owner);
     s.dashTarget = null;
     const absorber: Fighter['fuseHitAbsorber'] = () => {
       if (!s.fused) return false;
       s.hitsLeft = Math.max(0, s.hitsLeft - 1);
+      if (this.focus(owner, 'strata')) this.spawnRadial(owner, f.x, f.y, STRATA_CHIP_SHARDS, Math.random() * Math.PI * 2);
       this.applyFrenzy(owner);
       this.api.spawnHitFlash(f.x, f.y, CLAY.light);
       this.fx(owner).clods(f.x, f.y, 5, 120, 420);
@@ -942,14 +1014,14 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
     this.api.purgeDebuffs(f);
     this.fx(owner).merge(f.x, f.y);
     this.api.scene.cameras.main.shake(200, 0.008);
-    this.announce(f.x, f.y - 58, '🗿 FUSED · 8 LAYERS', '#f3d7ae', 13, 1300);
+    this.announce(f.x, f.y - 58, '🗿 FUSED', '#f3d7ae', 13, 1300);
     Sfx.playAt('stone-slam', f.x, { rate: 0.7, volume: 0.9 });
   }
 
   private applyFrenzy(owner: ClayOwner): void {
     const s = this.side(owner);
     const f = this.fighter(owner);
-    const lost = FUSE_HITS - s.hitsLeft;
+    const lost = this.layerMax(owner) - s.hitsLeft;
     f.claySizeMult = this.up(owner, 'q') ? FUSE_SIZE * Math.pow(FRENZY_SIZE, lost) : FUSE_SIZE;
     f.applySizeMult();
   }
@@ -1006,8 +1078,8 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
     g.moodUntil = 0;
     g.hiddenUntil = this.now + 200;
     if (split && remaining > 0) {
-      this.spawnRadial(owner, f.x, f.y, remaining * 6, Math.random());
-      this.announce(f.x, f.y - 58, `SPLIT · ${remaining * 6} SHARDS`, '#f3d7ae', 13, 1300);
+      this.spawnRadial(owner, f.x, f.y, remaining * this.splitShards(owner), Math.random());
+      this.announce(f.x, f.y - 58, `SPLIT · ${remaining * this.splitShards(owner)} SHARDS`, '#f3d7ae', 13, 1300);
       this.api.scene.cameras.main.shake(220, 0.009);
     }
     this.fx(owner).burst(f.x, f.y, 82, 14, this.mastered(owner));
@@ -1229,7 +1301,7 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
   private speedMult(owner: ClayOwner): number {
     const s = this.side(owner);
     const f = this.fighter(owner);
-    const frenzy = s.fused && this.up(owner, 'q') ? 1 + (FUSE_HITS - s.hitsLeft) * FRENZY_SPEED : 1;
+    const frenzy = s.fused && this.up(owner, 'q') ? 1 + (this.layerMax(owner) - s.hitsLeft) * FRENZY_SPEED : 1;
     let m = s.fused ? FUSE_SPEED_MULT * frenzy : 1;
     const other: ClayOwner = owner === 'player' ? 'npc' : 'player';
     if (this.puddles.some((p) => p.owner === other && Phaser.Math.Distance.Between(p.x, p.y, f.x, f.y) <= splashOf(this.fighter(other), PUDDLE_RADIUS))) m *= PUDDLE_SLOW;
@@ -1322,12 +1394,12 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
       description: 'Your immortal golem follows the cursor, swallows every shot that touches it, and does the slamming and the rupturing.',
     } : null);
     this.api.setStatusIndicator('clay-slink', on && s.slink !== 'none' ? {
-      name: 'Slink', emoji: '🪱', color: CLAY.light, count: Math.max(0, SLINK_BURSTS - s.slinkBursts), suffix: ' barrages', priority: 112,
+      name: 'Slink', emoji: '🪱', color: CLAY.light, count: Math.max(0, this.burstMax('player') - s.slinkBursts), suffix: ' barrages', priority: 112,
       description: 'Bound to the arena edge. Click fires an eight-shard barrage; F drops you off.',
     } : null);
     this.api.setStatusIndicator('clay-fuse', on && s.fused ? {
       name: 'Fused', emoji: '🗿', color: CLAY.light, count: s.hitsLeft, suffix: ' layers', priority: 113,
-      description: 'Every hit takes one layer, whatever its size. No effect can take hold. Q splits: six shards a layer.',
+      description: 'Every hit takes one layer, whatever its size. No effect can take hold. Q splits you into shards, ' + this.splitShards('player') + ' for each layer left.',
     } : null);
     this.api.setStatusIndicator('clay-shield', on && s.shield.length > 0 ? {
       name: 'Clay Clot', emoji: '🏺', color: CLAY.guide, count: s.shield.length, suffix: ' clay', priority: 111,
@@ -1403,7 +1475,7 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
   isFused(owner: ClayOwner): boolean { return this.side(owner).fused; }
   isFusing(owner: ClayOwner): boolean { return this.side(owner).fusing; }
   isSlinking(owner: ClayOwner): boolean { return this.side(owner).slink !== 'none'; }
-  slinkBurstsLeft(owner: ClayOwner): number { return Math.max(0, SLINK_BURSTS - this.side(owner).slinkBursts); }
+  slinkBurstsLeft(owner: ClayOwner): number { return Math.max(0, this.burstMax(owner) - this.side(owner).slinkBursts); }
   shieldPieces(owner: ClayOwner): number { return this.side(owner).shield.length; }
   fuseHitsLeft(owner: ClayOwner): number { return this.side(owner).hitsLeft; }
   npcGiveLifeSlot(): MasterySlot | null { return this.mastered('npc') ? this.masterySlot('npc') : null; }

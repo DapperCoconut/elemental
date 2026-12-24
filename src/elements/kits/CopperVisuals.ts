@@ -74,7 +74,7 @@ export function drawCog(
 /** A jagged lightning line from a to b; `seed` keeps its shape for a few frames. */
 export function drawBolt(
   g: Phaser.GameObjects.Graphics, ax: number, ay: number, bx: number, by: number, seed: number,
-  width: number, alpha: number, jag = 0.18, segs = 0,
+  width: number, alpha: number, jag = 0.18, segs = 0, col: CopperColorFn = (c) => c,
 ): void {
   const len = Math.hypot(bx - ax, by - ay);
   if (len < 1) return;
@@ -88,9 +88,9 @@ export function drawBolt(
     pts.push(new Phaser.Geom.Point(ax + (bx - ax) * u + nx * off, ay + (by - ay) * u + ny * off));
   }
   pts.push(new Phaser.Geom.Point(bx, by));
-  g.lineStyle(width * 3.2, CU.sparkDeep, 0.22 * alpha);
+  g.lineStyle(width * 3.2, col(CU.sparkDeep), 0.22 * alpha);
   g.strokePoints(pts, false);
-  g.lineStyle(width * 1.6, CU.spark, 0.75 * alpha);
+  g.lineStyle(width * 1.6, col(CU.spark), 0.75 * alpha);
   g.strokePoints(pts, false);
   g.lineStyle(Math.max(1, width * 0.6), CU.sparkHot, alpha);
   g.strokePoints(pts, false);
@@ -177,7 +177,7 @@ export class CopperAvatar extends BaseAvatar {
       for (let i = 0; i < 2; i++) {
         const a0 = rnd(s, i) * TAU;
         const a1 = a0 + 0.9 + rnd(s, i + 5);
-        drawBolt(g, x + Math.cos(a0) * 15, y + Math.sin(a0) * 15, x + Math.cos(a1) * 15, y + Math.sin(a1) * 15, s + i, 0.8, 0.8 * alpha * this.charging, 0.4, 4);
+        drawBolt(g, x + Math.cos(a0) * 15, y + Math.sin(a0) * 15, x + Math.cos(a1) * 15, y + Math.sin(a1) * 15, s + i, 0.8, 0.8 * alpha * this.charging, 0.4, 4, col);
       }
     }
   }
@@ -209,7 +209,7 @@ export class CopperAvatar extends BaseAvatar {
     g.fillCircle(x - 9, y - 27, 1.1);
     if (this.flare > 0.2) {
       const s = Math.floor(this.t * 20);
-      drawBolt(g, x - 9, y - 27, x - 9 + (rnd(s, 1) - 0.5) * 18, y - 35 - rnd(s, 2) * 6, s, 0.7, this.flare * alpha, 0.5, 3);
+      drawBolt(g, x - 9, y - 27, x - 9 + (rnd(s, 1) - 0.5) * 18, y - 35 - rnd(s, 2) * 6, s, 0.7, this.flare * alpha, 0.5, 3, col);
     }
   }
 }
@@ -284,7 +284,7 @@ export function drawPylon(g: Phaser.GameObjects.Graphics, ground: Phaser.GameObj
   const s = Math.floor(v.t * 6 + v.seed * 10);
   if (rnd(s, 3) > 0.82 || glow > 0) {
     const ang = rnd(s, 4) * TAU;
-    drawBolt(g, x, y - 21, x + Math.cos(ang) * (7 + glow * 8), y - 21 + Math.sin(ang) * (7 + glow * 8), s, 0.6, 0.7 * a, 0.5, 3);
+    drawBolt(g, x, y - 21, x + Math.cos(ang) * (7 + glow * 8), y - 21 + Math.sin(ang) * (7 + glow * 8), s, 0.6, 0.7 * a, 0.5, 3, col);
   }
   // Charged: a crackling shell round the whole pylon.
   if (v.charged > 0) {
@@ -292,7 +292,7 @@ export function drawPylon(g: Phaser.GameObjects.Graphics, ground: Phaser.GameObj
     for (let i = 0; i < 3; i++) {
       const a0 = rnd(cs, i) * TAU;
       const a1 = a0 + 1 + rnd(cs, i + 9);
-      drawBolt(g, x + Math.cos(a0) * 15, y - 6 + Math.sin(a0) * 17, x + Math.cos(a1) * 15, y - 6 + Math.sin(a1) * 17, cs + i, 0.9, v.charged * a, 0.5, 4);
+      drawBolt(g, x + Math.cos(a0) * 15, y - 6 + Math.sin(a0) * 17, x + Math.cos(a1) * 15, y - 6 + Math.sin(a1) * 17, cs + i, 0.9, v.charged * a, 0.5, 4, col);
     }
   }
   // Health pip under the foot when hurt.
@@ -316,14 +316,14 @@ export function drawPylonWreck(g: Phaser.GameObjects.Graphics, col: CopperColorF
 }
 
 /** A chain link: a fat, crackling lightning arc between two pylon caps. */
-export function drawChainLink(g: Phaser.GameObjects.Graphics, ax: number, ay: number, bx: number, by: number, t: number, seed: number, fade: number): void {
+export function drawChainLink(g: Phaser.GameObjects.Graphics, ax: number, ay: number, bx: number, by: number, t: number, seed: number, fade: number, col: CopperColorFn = (c) => c): void {
   const s = Math.floor(t * 18) + seed * 31;
-  drawBolt(g, ax, ay, bx, by, s, 2.2, fade, 0.12);
-  drawBolt(g, ax, ay, bx, by, s + 7, 1, 0.55 * fade, 0.2);
+  drawBolt(g, ax, ay, bx, by, s, 2.2, fade, 0.12, 0, col);
+  drawBolt(g, ax, ay, bx, by, s + 7, 1, 0.55 * fade, 0.2, 0, col);
 }
 
 /** The pulse front: an arc of lightning sweeping forward, `half` radians wide. */
-export function drawPulse(g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, r: number, half: number, t: number, fade: number): void {
+export function drawPulse(g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, r: number, half: number, t: number, fade: number, col: CopperColorFn = (c) => c): void {
   const s = Math.floor(t * 30);
   const n = 7;
   const pts: { x: number; y: number }[] = [];
@@ -332,52 +332,52 @@ export function drawPulse(g: Phaser.GameObjects.Graphics, x: number, y: number, 
     const rr = r + (rnd(s, i) - 0.5) * 10;
     pts.push({ x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr });
   }
-  g.fillStyle(CU.spark, 0.12 * fade);
+  g.fillStyle(col(CU.spark), 0.12 * fade);
   g.beginPath();
   g.moveTo(x + Math.cos(ang - half) * (r - 22), y + Math.sin(ang - half) * (r - 22));
   for (const p of pts) g.lineTo(p.x, p.y);
   g.lineTo(x + Math.cos(ang + half) * (r - 22), y + Math.sin(ang + half) * (r - 22));
   g.closePath();
   g.fillPath();
-  for (let i = 0; i < n; i++) drawBolt(g, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y, s + i, 1.6, fade, 0.3, 3);
+  for (let i = 0; i < n; i++) drawBolt(g, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y, s + i, 1.6, fade, 0.3, 3, col);
 }
 
 /** An electric blast ring: `k` 0→1 over its life. `big` for Overload. */
-export function drawShock(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, k: number, seed: number, big: boolean): void {
+export function drawShock(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, k: number, seed: number, big: boolean, col: CopperColorFn = (c) => c): void {
   const fade = 1 - k;
   const rr = r * (0.35 + 0.65 * Phaser.Math.Easing.Cubic.Out(Math.min(1, k * 1.4)));
-  g.fillStyle(CU.sparkDeep, 0.22 * fade);
+  g.fillStyle(col(CU.sparkDeep), 0.22 * fade);
   g.fillCircle(x, y, rr);
-  g.fillStyle(CU.spark, 0.35 * fade);
+  g.fillStyle(col(CU.spark), 0.35 * fade);
   g.fillCircle(x, y, rr * 0.55);
   g.fillStyle(CU.sparkHot, (big ? 0.85 : 0.6) * Math.max(0, 1 - k * 2.5));
   g.fillCircle(x, y, rr * 0.3);
-  g.lineStyle(big ? 3 : 2, CU.spark, 0.8 * fade);
+  g.lineStyle(big ? 3 : 2, col(CU.spark), 0.8 * fade);
   g.strokeCircle(x, y, rr);
   const n = big ? 10 : 6;
   for (let i = 0; i < n; i++) {
     const a = rnd(seed, i) * TAU;
     const len = rr * (0.7 + rnd(seed, i + 20) * 0.5);
-    drawBolt(g, x, y, x + Math.cos(a) * len, y + Math.sin(a) * len, seed + i + Math.floor(k * 8), big ? 1.4 : 1, fade, 0.35, 4);
+    drawBolt(g, x, y, x + Math.cos(a) * len, y + Math.sin(a) * len, seed + i + Math.floor(k * 8), big ? 1.4 : 1, fade, 0.35, 4, col);
   }
 }
 
 /** Overload: a bolt from the top of the screen down onto (x, y). `warn` is the 0..1 telegraph. */
-export function drawSkyBolt(g: Phaser.GameObjects.Graphics, x: number, y: number, top: number, warn: number, strike: number, seed: number): void {
+export function drawSkyBolt(g: Phaser.GameObjects.Graphics, x: number, y: number, top: number, warn: number, strike: number, seed: number, col: CopperColorFn = (c) => c): void {
   if (strike <= 0) {
     // A tightening ring of static on the target.
-    g.lineStyle(1.5, CU.spark, 0.4 + warn * 0.5);
+    g.lineStyle(1.5, col(CU.spark), 0.4 + warn * 0.5);
     g.strokeCircle(x, y, 40 * (1 - warn) + 10);
     return;
   }
   const fade = Math.max(0, 1 - strike);
-  drawBolt(g, x + (rnd(seed, 1) - 0.5) * 60, top, x, y - 20, seed + Math.floor(strike * 6), 3, fade, 0.12, 9);
-  drawBolt(g, x + (rnd(seed, 2) - 0.5) * 80, top, x, y - 20, seed + 3 + Math.floor(strike * 6), 1.4, 0.6 * fade, 0.18, 7);
+  drawBolt(g, x + (rnd(seed, 1) - 0.5) * 60, top, x, y - 20, seed + Math.floor(strike * 6), 3, fade, 0.12, 9, col);
+  drawBolt(g, x + (rnd(seed, 2) - 0.5) * 80, top, x, y - 20, seed + 3 + Math.floor(strike * 6), 1.4, 0.6 * fade, 0.18, 7, col);
 }
 
 /** The arc that jumps from a stunned enemy to the pylon it throws at them. */
-export function drawArc(g: Phaser.GameObjects.Graphics, ax: number, ay: number, bx: number, by: number, t: number, fade: number): void {
-  drawBolt(g, ax, ay, bx, by, Math.floor(t * 30), 1.8, fade, 0.22);
+export function drawArc(g: Phaser.GameObjects.Graphics, ax: number, ay: number, bx: number, by: number, t: number, fade: number, col: CopperColorFn = (c) => c): void {
+  drawBolt(g, ax, ay, bx, by, Math.floor(t * 30), 1.8, fade, 0.22, 0, col);
 }
 
 /** Stun marker: a few sparks circling over a head. */

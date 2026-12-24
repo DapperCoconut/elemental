@@ -365,7 +365,7 @@ export function crankHouse(g: G, x: number, y: number, w: number, h: number, o: 
 /**
  * Spool & Sons, the cablewright's: a wide brick workshop with a loading door, cable drums stacked
  * in the yard, a winding frame paying copper off a drum through a die, and a swinging sign of a
- * cable spool. Every charm Ottilie sells is wound on that frame.
+ * cable spool. Every yard of cable Ottilie sells is wound on that frame.
  */
 export function spoolShop(g: G, x: number, y: number, w: number, h: number, rng: () => number): void {
   const x0 = x - w / 2;

@@ -99,6 +99,23 @@ const CRATE_OPEN_MS = 350;
 const CRATE_SPREAD_X = 250;
 const CRATE_SPREAD_Y = 80;
 
+// ── Focuses ──────────────────────────────────────────────────────────────────
+/** Percussive: hit it until it works. */
+const PERC_DMG = 16;
+const PERC_MS = 5000;
+const PERC_REPAIR = 25;
+const PERC_RATE = 0.5;
+const PERC_LAUNCH = 0.5;
+/** Derby: a booster for every turret in reach. */
+const DERBY_BOOST_MS = 8000;
+const DERBY_RAM_DMG = 16;
+const DERBY_WRENCH_DMG = 7;
+const DERBY_RATE = 1.4;
+/** Overwatch: everything hangs on the joystick. */
+const WATCH_MS = 12000;
+const WATCH_RATE = 0.7;
+const WATCH_RANGE = 0.7;
+
 // ── Online ───────────────────────────────────────────────────────────────────
 const SYNC_MS = 200;
 
@@ -131,6 +148,8 @@ interface Turret {
   /** Online: position/health changed since the last sync batch. */
   dirty: boolean;
   bounces: number;
+  /** Percussive: firing twice as fast until this time. */
+  tunedUntil: number;
 }
 
 interface Bullet {
@@ -279,7 +298,21 @@ export class SteelKit implements KitModule {
   private mine(owner: Owner): Turret[] { return this.turrets.filter((t) => t.owner === owner); }
   private liveMine(owner: Owner): Turret[] { return this.turrets.filter((t) => t.owner === owner && t.state === 'live'); }
   private stats(t: Turret): TierStats { return TIERS[t.tier]; }
-  private range(t: Turret): number { return this.stats(t).range * (t.sheen === 'plain' ? 1 : ELITE_RANGE); }
+  private focus(owner: Owner, name: 'percussive' | 'derby' | 'overwatch'): boolean { return this.api.hasFocus(owner, `steel-${name}`); }
+  private wrenchDmg(owner: Owner): number {
+    return this.focus(owner, 'percussive') ? PERC_DMG : this.focus(owner, 'derby') ? DERBY_WRENCH_DMG : WRENCH_DMG;
+  }
+  private launchSpeed(owner: Owner, tier: Tier): number {
+    return LAUNCH_SPEED * (1.15 - 0.15 * tier) * (this.focus(owner, 'percussive') ? PERC_LAUNCH : 1);
+  }
+  private wrangleMs(owner: Owner): number { return this.focus(owner, 'overwatch') ? WATCH_MS : WRANGLE_MS; }
+  /** Multiplier on the time between a turret's shots. */
+  private pace(t: Turret, wrangled: boolean): number {
+    if (this.now < t.tunedUntil) return PERC_RATE;
+    if (this.focus(t.owner, 'derby')) return DERBY_RATE;
+    return wrangled && this.focus(t.owner, 'overwatch') ? WATCH_RATE : 1;
+  }
+  private range(t: Turret): number { return this.stats(t).range * (this.focus(t.owner, 'overwatch') ? WATCH_RANGE : 1) * (t.sheen === 'plain' ? 1 : ELITE_RANGE); }
   private speedOf(t: Turret): number { return Math.hypot(t.vx, t.vy); }
 
   wrangling(owner: Owner): boolean { return this.now < this.side(owner).wrangleUntil; }
@@ -295,7 +328,7 @@ export class SteelKit implements KitModule {
       rockets: tier === 4 ? ROCKETS : 0, rocketReloadAt: 0,
       salvoLeft: 0, salvoNext: 0, salvoX: 0, salvoY: 0,
       booster: null, ramRearm: new Map(),
-      seed: Math.random() * 10, legT: 0, flashAt: 0, hitAt: 0, dirty: false, bounces: 0,
+      seed: Math.random() * 10, legT: 0, flashAt: 0, hitAt: 0, dirty: false, bounces: 0, tunedUntil: 0,
     };
   }
 
@@ -349,14 +382,14 @@ export class SteelKit implements KitModule {
     let clang = false;
     for (const e of this.targetsOf(owner)) {
       if (!inArc(e.x, e.y, this.bodyR(e))) continue;
-      this.hurt(owner, e, WRENCH_DMG, e.x, e.y);
+      this.hurt(owner, e, this.wrenchDmg(owner), e.x, e.y);
       this.push(e, Math.atan2(e.y - f.y, e.x - f.x), WRENCH_PUSH_PX, WRENCH_PUSH_MS);
       this.sfx(owner, 'hit-heavy', e.x, 0.8, 0.5);
     }
     for (const t of this.turrets) {
       if (t.state === 'crate' || !inArc(t.x, t.y, TIERS[t.tier].r)) continue;
       if (t.state === 'build') continue;
-      const sp = LAUNCH_SPEED * (1.15 - 0.15 * t.tier);
+      const sp = this.launchSpeed(owner, t.tier);
       t.vx = Math.cos(ang) * sp;
       t.vy = Math.sin(ang) * sp;
       // A boostered turret has its booster knocked round to thrust along the swing too.
@@ -367,7 +400,11 @@ export class SteelKit implements KitModule {
       t.flashAt = this.now;
       t.dirty = true;
       t.ramRearm.clear();
-      if (t.owner !== owner) this.damageTurret(t, WRENCH_DMG);
+      if (t.owner !== owner) this.damageTurret(t, this.wrenchDmg(owner));
+      else if (this.focus(owner, 'percussive')) {
+        t.tunedUntil = this.now + PERC_MS;
+        t.hp = Math.min(t.maxHp, t.hp + PERC_REPAIR);
+      }
       clang = true;
     }
     if (clang) this.sfx(owner, 'clang', f.x, 1, 0.6);
@@ -410,9 +447,13 @@ export class SteelKit implements KitModule {
     if (!t) return;
     // Thrust from the turret toward the cursor (from the caster, if the cursor is on the turret).
     const ang = Math.hypot(tx - t.x, ty - t.y) > 24 ? Math.atan2(ty - t.y, tx - t.x) : Math.atan2(ty - f.y, tx - f.x);
-    t.booster = { ang, spin: 0, until: this.now + BOOST_MS };
-    t.flashAt = this.now;
-    t.dirty = true;
+    const derby = this.focus(owner, 'derby');
+    for (const u of derby ? this.liveMine(owner) : [t]) {
+      if (Math.hypot(u.x - f.x, u.y - f.y) > STRAP_REACH + TIERS[u.tier].r) continue;
+      u.booster = { ang: u === t ? ang : Math.atan2(ty - u.y, tx - u.x), spin: 0, until: this.now + (derby ? DERBY_BOOST_MS : BOOST_MS) };
+      u.flashAt = this.now;
+      u.dirty = true;
+    }
     this.sfx(owner, 'mortar-launch', t.x, 1.2, 0.5);
   }
 
@@ -420,7 +461,7 @@ export class SteelKit implements KitModule {
   doWrangle(owner: Owner): void {
     const s = this.side(owner);
     const f = this.fighter(owner);
-    s.wrangleUntil = this.now + WRANGLE_MS;
+    s.wrangleUntil = this.now + this.wrangleMs(owner);
     s.wrangleHold = false;
     s.wx = f.x;
     s.wy = f.y;
@@ -605,7 +646,7 @@ export class SteelKit implements KitModule {
           if (now < (t.ramRearm.get(e) ?? 0)) continue;
           t.ramRearm.set(e, now + RAM_REARM_MS);
           const a = Math.atan2(e.y - t.y, e.x - t.x);
-          this.hurt(t.owner, e, RAM_DMG * graftDamageMult(t), e.x, e.y);
+          this.hurt(t.owner, e, (this.focus(t.owner, 'derby') ? DERBY_RAM_DMG : RAM_DMG) * graftDamageMult(t), e.x, e.y);
           this.push(e, a, RAM_PUSH_PX, WRENCH_PUSH_MS);
           // The turret glances off.
           const vn = t.vx * Math.cos(a) + t.vy * Math.sin(a);
@@ -663,20 +704,23 @@ export class SteelKit implements KitModule {
     const s = this.side(t.owner);
     let aimX: number | null = null;
     let aimY = 0;
+    let held = false;
     const wrangled = this.wrangling(t.owner);
     if (wrangled && s.wrangleHold && Math.hypot(s.wx - t.x, s.wy - t.y) < WRANGLE_RANGE) {
       aimX = s.wx; aimY = s.wy;
+      held = true;
     } else {
       const tg = this.nearestTarget(t.owner, t.x, t.y, this.range(t));
       if (tg) { aimX = tg.x; aimY = tg.y; }
     }
+    const pace = this.pace(t, held);
     if (aimX !== null) {
       const want = Math.atan2(aimY - t.y, aimX - t.x);
       const diff = Phaser.Math.Angle.Wrap(want - t.aim);
       const step = GUN_TURN * dt;
       t.aim += Math.abs(diff) <= step ? diff : Math.sign(diff) * step;
       if (Math.abs(diff) < 0.35 && now >= t.nextShot && t.burstLeft === 0) {
-        t.nextShot = now + st.every;
+        t.nextShot = now + st.every * pace;
         t.burstLeft = st.burst;
         t.burstNext = now;
       }
@@ -685,7 +729,7 @@ export class SteelKit implements KitModule {
     }
     while (t.burstLeft > 0 && now >= t.burstNext) {
       t.burstLeft--;
-      t.burstNext += st.gap;
+      t.burstNext += st.gap * pace;
       this.fireRound(t, st);
       if (st.gap === 0) break;
     }
@@ -795,6 +839,7 @@ export class SteelKit implements KitModule {
     n.nextShot = this.now + 400;
     const bo = [a.booster, c.booster].filter((q): q is Booster => !!q).sort((p, q) => q.until - p.until)[0];
     n.booster = bo ? { ...bo } : null;
+    n.tunedUntil = Math.max(a.tunedUntil, c.tunedUntil);
     n.flashAt = this.now;
     n.dirty = true;
     // A grafted turret keeps its graft through a merge.
@@ -937,7 +982,7 @@ export class SteelKit implements KitModule {
     return {
       x: t.x, y: t.y, tier: t.tier, sheen: t.sheen, aim: t.aim, t: this.t, seed: t.seed,
       legT: t.legT, moving: this.speedOf(t) > 8,
-      flash: Math.max(0, 1 - (now - t.flashAt) / 120),
+      flash: Math.max(now < t.tunedUntil ? 0.3 + 0.25 * Math.sin(this.t * 12) : 0, 1 - (now - t.flashAt) / 120),
       hit: Math.max(0, 1 - (now - t.hitAt) / 200),
       hpFrac: Math.max(0, t.hp / t.maxHp),
       booster: t.booster ? { ang: t.booster.ang, fade: Math.min(1, (t.booster.until - now) / 300) } : null,
@@ -1086,7 +1131,7 @@ export class SteelKit implements KitModule {
 
   getBarRatio(abilityId: string, time: number): number | null {
     const s = this.sides.player;
-    if (abilityId === STEEL_ID.wrangle && time < s.wrangleUntil) return Math.max(0, s.wrangleUntil - time) / WRANGLE_MS;
+    if (abilityId === STEEL_ID.wrangle && time < s.wrangleUntil) return Math.max(0, s.wrangleUntil - time) / this.wrangleMs('player');
     return null;
   }
 
@@ -1213,7 +1258,7 @@ export class SteelKit implements KitModule {
         if (i === j || a.tier !== c.tier) continue;
         const gap = Math.hypot(c.x - a.x, c.y - a.y);
         // A launch slides ~ speed / friction; keep it to shots that will reach.
-        const slide = LAUNCH_SPEED * (1.15 - 0.15 * a.tier) / SLIDE_FRICTION;
+        const slide = this.launchSpeed('npc', a.tier) / SLIDE_FRICTION;
         if (gap > slide * 0.9) continue;
         const ang = Math.atan2(c.y - a.y, c.x - a.x);
         const p = this.clamp(a.x - Math.cos(ang) * (TIERS[a.tier].r + 26), a.y - Math.sin(ang) * (TIERS[a.tier].r + 26), 22);
@@ -1255,7 +1300,7 @@ export class SteelKit implements KitModule {
         if (c) return c;
       }
       // Wrangle: turrets up, but the target is outside their reach.
-      if (!this.wrangling('npc') && live.length >= 2 && !live.some(near)
+      if (!this.wrangling('npc') && live.length >= 2 && (!live.some(near) || this.focus('npc', 'overwatch'))
         && live.some((t) => Math.hypot(t.x - tgt.x, t.y - tgt.y) < WRANGLE_RANGE * 0.7)) {
         const c = cast(STEEL_ID.wrangle);
         if (c) return c;
@@ -1288,6 +1333,16 @@ export class SteelKit implements KitModule {
       }
       b.stop();
       return null;
+    }
+
+    // Percussive: give the nearest idle turret that can see them a knock.
+    if (this.focus('npc', 'percussive')) {
+      const dist = (t: Turret): number => Math.hypot(t.x - self.x, t.y - self.y);
+      const idle = live.filter((t) => this.now >= t.tunedUntil && near(t)).sort((p, q) => dist(p) - dist(q))[0];
+      if (idle) {
+        if (dist(idle) > WRENCH_REACH - 10) { b.moveToward(idle.x, idle.y, 40); return null; }
+        return cast(STEEL_ID.wrench, idle.x, idle.y);
+      }
     }
 
     // Fight inside the turrets' cover: hold near them, let the target come.

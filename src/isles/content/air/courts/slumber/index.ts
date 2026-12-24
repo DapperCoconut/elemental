@@ -9,9 +9,6 @@ import { COUNTING_SHEEP } from './gimmicks/countingSheep';
 import { LULLABY } from './gimmicks/lullaby';
 import { PILLOW_FIGHT } from './gimmicks/pillowFight';
 import { SLEEPWALK } from './gimmicks/sleepwalk';
-import {
-  ART_REVERIE, SLUMBER_FISH, SLUMBER_FISHERIES, SLUMBER_ITEMS, SLUMBER_SCRIPTS, SLUMBER_SHOPS,
-} from './items';
 import { SLUMBER_QUESTS } from './quests';
 
 /**
@@ -27,7 +24,7 @@ export const SLUMBER_COURT: CourtBundle = {
     isle: 'air',
     element: 'dream',
     name: 'The Slumber Court',
-    prince: { id: 'reverie', name: 'Prince Reverie', title: 'His Drowsiness, Warden of the Long Ward', artifact: ART_REVERIE },
+    prince: { id: 'reverie', name: 'Prince Reverie', title: 'His Drowsiness, Warden of the Long Ward' },
     tier: 2,
     area: 'slumber',
     floor: slumberFloor,
@@ -38,10 +35,5 @@ export const SLUMBER_COURT: CourtBundle = {
   area: SLUMBER_AREA,
   gimmicks: [COUNTING_SHEEP, SLEEPWALK, BAD_DREAM, PILLOW_FIGHT, LULLABY],
   boss: REVERIE_BOSS,
-  items: SLUMBER_ITEMS,
-  scripts: SLUMBER_SCRIPTS,
-  shops: SLUMBER_SHOPS,
-  fish: SLUMBER_FISH,
-  fisheries: SLUMBER_FISHERIES,
   fallen: FALLEN,
 };

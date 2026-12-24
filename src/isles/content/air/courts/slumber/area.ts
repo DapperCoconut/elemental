@@ -10,7 +10,6 @@ import {
   fourPoster, hurdle, nightcapCottage, pastureCloud,
 } from './buildings';
 import { ENC_BAD_DREAM, ENC_LULLABY, ENC_PILLOW, ENC_SHEEP, ENC_SLEEPWALK } from './encounters';
-import { FISHERY } from './items';
 import { CROWD_BARKS, CROWD_LOOKS, SLUMBER_NPCS } from './npcs';
 import { LAMPLESS_LAMPS } from './quests';
 
@@ -432,7 +431,7 @@ export const SLUMBER_AREA: AreaDef = {
     { kind: 'sign', at: { x: 2300, y: 870 }, text: 'THE SLUMBER COURT. Breathe low. Sleep sound. Owe nothing. — by order of His Drowsiness Prince Reverie' },
     { kind: 'sign', at: { x: 700, y: 960 }, text: 'The Long Ward. Becalmed households, by number. Collection after the evening bell. Do not wake the debtors.' },
     { kind: 'sign', at: { x: 1060, y: 600 }, text: 'The Lullaby Belfry. The bell is rung at dusk by order. Felt to be maintained by the Feltmaker.' },
-    { kind: 'sign', at: { x: 1060, y: 1130 }, text: 'The Lake of Nod. Fishing by the drowsy permitted. Do not look the pike in the eye.' },
+    { kind: 'sign', at: { x: 1060, y: 1130 }, text: 'The Lake of Nod. Fishing by the drowsy permitted. Do not look a pike in the eye.' },
     { kind: 'sign', at: { x: 1690, y: 1000 }, text: 'Lampless Row. Dimming Order in force. Lamps to be hooded at all hours. By the Prince\'s seal.' },
     { kind: 'sign', at: { x: 700, y: 690 }, text: 'The Fold. Dream-sheep. Counted nightly. Please do not distract the shepherd.' },
     { kind: 'sign', at: { x: 1760, y: 590 }, text: 'The Four-Poster. Residence of His Drowsiness. Callers to whisper.' },
@@ -442,10 +441,10 @@ export const SLUMBER_AREA: AreaDef = {
     { kind: 'encounter', id: ENC_PILLOW },
     { kind: 'encounter', id: ENC_LULLABY },
     { kind: 'prince', id: 'reverie', at: { x: 1880, y: 540 } },
-    { kind: 'water', id: 'slumber-lake-of-nod', shape: LAKE, fishery: FISHERY },
-    { kind: 'chest', id: 'slumber-fold-chest', at: { x: 380, y: 330 }, coins: 90, orbs: 1 },
-    { kind: 'chest', id: 'slumber-cliff-chest', at: { x: 360, y: 1540 }, coins: 80 },
-    { kind: 'chest', id: 'slumber-four-poster-chest', at: { x: 2130, y: 330 }, coins: 130, orbs: 1, open: { prince: 'reverie' } },
+    { kind: 'water', id: 'slumber-lake-of-nod', shape: LAKE, fishery: 'slumber-lake' },
+    { kind: 'chest', id: 'slumber-fold-chest', at: { x: 380, y: 330 }, crate: 'treasure-common', orbs: 1 },
+    { kind: 'chest', id: 'slumber-cliff-chest', at: { x: 360, y: 1540 }, crate: 'treasure-common' },
+    { kind: 'chest', id: 'slumber-four-poster-chest', at: { x: 2130, y: 330 }, crate: 'treasure-rare', orbs: 1, open: { prince: 'reverie' } },
   ],
   npcs: SLUMBER_NPCS,
   crowd: {

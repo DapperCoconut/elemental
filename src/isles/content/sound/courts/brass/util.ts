@@ -1,7 +1,7 @@
 import type { Fighter } from '../../../../../entities/Fighter';
 import type { Pt, Rect } from '../../../../IslesTypes';
 
-/** Small maths shared by the Brass Court's gimmicks, items and prince. */
+/** Small maths shared by the Brass Court's gimmicks and prince. */
 
 export const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 export const dist = (ax: number, ay: number, bx: number, by: number): number => Math.hypot(ax - bx, ay - by);

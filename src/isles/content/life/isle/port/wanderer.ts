@@ -7,8 +7,8 @@ import type { Cond, Talk, WandererDef } from '../../../../IslesTypes';
  * she lets them out, fly north — toward the Heartwood's crown and the Glasshouse. She has always
  * assumed they want the Empress's roses. She is dry, kind, unhurried, and listens to bees.
  *
- * She is the isle's narrator: the tutorial nudges (pollen, bogs, the syrup river and the briarwood
- * rod, the bone-well, waystones, the counters), gossip about every prince, a reaction to each court
+ * She is the isle's narrator: the tutorial nudges (pollen, bogs, fishing and
+ * brewing, waystones, the counters), gossip about every prince, a reaction to each court
  * freed — and her own story, which only moves once the Empress falls. The Ladies swarm the
  * Glasshouse at dawn and settle on one hedge in the gallery: her sister Primrose, pruned thirty years
  * ago in the wet summer the Burrows' honey came up short. The bees have been feeding her every day.
@@ -127,7 +127,7 @@ export const WENDELINE: WandererDef = {
         lines: [
           'Six princes. The Glasshouse door on the Heartwood crown is open. The Ladies have gone very quiet.',
           'They always hum toward the north. Today they are not humming at all. Listening, I think.',
-          'Eat at the Crumb & Thistle before you go up. The halls in there clip, shift and grow. Bring a good rod.',
+          'Have Ezra brew you something before you go up. The halls in there clip, shift and grow. Drink it at the door.',
         ],
       },
       {
@@ -151,7 +151,7 @@ export const WENDELINE: WandererDef = {
         lines: [
           'The cart went back up the road empty. The whole quay heard Hask swearing. The Ladies enjoyed it.',
           'Touch the waystone by the scales if you have not. M opens the isle map; you can walk the roads in a blink.',
-          'The Hook & Bramble sells the briarwood rod. Dear. The only thing on Thornwild that will fish syrup.',
+          'Ezra makes a briarwood rod, for an amber carp and six mullet. Our own fish come to it. Nothing better here.',
         ],
       },
       {
@@ -160,7 +160,7 @@ export const WENDELINE: WandererDef = {
           'Still in Mossgate? It is a good town. Damp, kind, and frightened of a set of scales. Most towns are.',
           'North through the trunk is the Bloom Court. West out of the Westknot is sugar. East is the hunt.',
           'Fish off the Crook, the bent root under the last arch. Mullet for learning. Ezra will sell you a rod.',
-          'Dorcas at the Crumb & Thistle bakes what you catch. A meal lasts one fight. An item lasts until you win with it.',
+          'Ezra brews what you catch, too. Six mullet make a Growth Potion. Three perch make a Heal. Drink one before a fight.',
         ],
       },
       {
@@ -171,7 +171,7 @@ export const WENDELINE: WandererDef = {
           'Wendeline Burrows. And these are the Ladies. — Ladies, a visitor, off the Reach boat. Be civil.',
           'You have landed in Mossgate on Weighing Day. Inside the Elder, yes. It fell a hundred years ago.',
           'Walk up to anyone and press E. Bram on the quay first. Then go and look at the scales. Everyone does.',
-          'TAB opens your pack, if you are wondering. I will be about. Look for the bees. They are hard to miss.',
+          'TAB opens your bag, if you are wondering. I will be about. Look for the bees. They are hard to miss.',
         ],
       },
     ],
@@ -195,7 +195,7 @@ export const WENDELINE: WandererDef = {
         lines: [
           'You beat Petalis. The Bloom prince, among his own beds. He used to deadhead people. He called it that.',
           'The orangery is open. There were cots in it. Rows. Where the pruned waited to be "hardened off".',
-          'The lily pond fishes kindly now — perch and petal koi. A driftwood rod will do. The Ladies like the lilies.',
+          'The lily pond fishes kindly now. Perch for a Heal Potion, mullet for a Growth. The Ladies like the lilies.',
         ],
       },
       {
@@ -210,7 +210,7 @@ export const WENDELINE: WandererDef = {
         when: pre({ flag: 'wendeline-bloom' }),
         lines: [
           'Every champion here plays a rule — blooms to cut, pollen, a sundial. The fight card tells you which.',
-          'Lose? You wake where you stood, smelling of compost. Win and the court pays. Coin buys charms.',
+          'Lose? You wake where you stood, smelling of compost. Win and the court pays. Coin buys potions.',
           'Pollen clouds make you sneeze. Sneeze at the wrong moment and you are stood still. Breathe through cloth.',
         ],
       },
@@ -245,7 +245,7 @@ export const WENDELINE: WandererDef = {
         lines: [
           'Mycel is down! The spore prince. His threads ran under every house; he heard every word said on them.',
           'People are talking out loud on the boardwalks. You would not believe how loud. All of them at once.',
-          'The bog fishes — loach, glowcap eel, mire frog. Iron rod at least; driftwood rots in the black water.',
+          'The bog fishes well now. Eels, down where the drowned caps are. Two of them make a Clock Potion.',
         ],
       },
       {
@@ -260,7 +260,7 @@ export const WENDELINE: WandererDef = {
         when: pre({ flag: 'wendeline-spore' }),
         lines: [
           'The bog is soft off the boardwalks. Stand still on it and it takes you, slow. Keep to the planks.',
-          'Bog fishing wants an iron rod. The black water rots anything softer. Ezra in Mossgate has iron.',
+          'Eels in that black water. They pull hard, so take a good rod. Ezra in Mossgate sells three kinds.',
           'Do not step in a fairy ring as it closes. You come out somewhere else, and usually somewhere wetter.',
         ],
       },
@@ -301,7 +301,7 @@ export const WENDELINE: WandererDef = {
         when: pre({ prince: 'birchbark' }),
         lines: [
           'Birchbark is down. The Heartwood prince. He was planted here, they say — rooted. Now he has walked.',
-          'The root pool fishes now — sapling trout, amber carp, the rootworm chub. Driftwood does it.',
+          'The root pool fishes now. Mullet and perch, and once in a long while an amber carp. Keep that one.',
           'The Glasshouse is at the crown. The door is sealed six ways, one for each prince. You have one more broken.',
         ],
       },
@@ -351,8 +351,8 @@ export const WENDELINE: WandererDef = {
         when: pre({ prince: 'fang' }),
         lines: [
           'Fang is down. The hunting prince. When a short house ran rather than be pruned, Fang was who they sent.',
-          'The ford fishes now — ford salmon, antler pike. Driftwood will do it. The water is clean and cold.',
-          'Ezra in Mossgate will buy the salmon at a good price. Dorcas will bake them. Everyone wins but the salmon.',
+          'The ford fishes now. Mullet, perch, and pike under the stones. The water is clean and cold.',
+          'Ezra in Mossgate brews two pike into a Damage Potion. Everyone wins but the pike.',
         ],
       },
       {
@@ -401,8 +401,8 @@ export const WENDELINE: WandererDef = {
         when: pre({ prince: 'sinew' }),
         lines: [
           'Sinew is down. The bone prince. The pruned who never flowered came to him. He composted them.',
-          'The bone-well fishes — lampreys, bonefish, the reliquary carp. It is an abyss; whalebone or briarwood only.',
-          'I do not like the fish here. I do not like what they eat. Bake them; do not think about it.',
+          'The bone-well fishes, if you must. Eels and old carp. It is an abyss; let out a great deal of line.',
+          'I do not like the fish here. I do not like what they eat. Brew them; do not think about it.',
         ],
       },
       {
@@ -416,7 +416,7 @@ export const WENDELINE: WandererDef = {
       {
         when: pre({ flag: 'wendeline-ossuary' }),
         lines: [
-          'The bone-well is an abyss. Iron cracks in it. Whalebone or briarwood. Ezra in Mossgate has the briarwood.',
+          'The bone-well is an abyss. There are fish in it all the same. The better your rod, the better you will hold them.',
           'The lilies here are fed. You do not want to know on what. You already know on what.',
           'Thirty years I have come here and looked at the bones, in case. I do it every time. I am doing it now.',
         ],
@@ -450,8 +450,8 @@ export const WENDELINE: WandererDef = {
         when: pre({ prince: 'saccharo' }),
         lines: [
           'Saccharo is down. The sugar prince. He taxed the sweetness out of everything — even the honey. Mine.',
-          'The syrup river fishes now — gummy minnows, toffee catfish, caramel eels. Briarwood only; anything else gums.',
-          'There is a bakery here, the Sugar Loaf. It will bake syrup fish. Do not ask me what it tastes of.',
+          'The Treacle Pool fishes now, and no licence asked. Minnows at the top, eels at the bottom. Wipe your line.',
+          'There is a bakery here, the Sugar Loaf. She makes plain bread now. People queue round the square for it.',
         ],
       },
       {
@@ -466,7 +466,7 @@ export const WENDELINE: WandererDef = {
         when: pre({ flag: 'wendeline-confection' }),
         lines: [
           'Sugar cubes give you a rush and then a crash. Eat three and you will sit down whether you mean to or not.',
-          'The syrup river wants the briarwood rod. Anything else gums solid on the first cast.',
+          'The Treacle Pool has eels in it. Two make a Clock Potion, if you carry them down to Ezra in Mossgate.',
           'The Sweet-Tax house weighs every jar of honey on the isle. Mine too. They took a tenth for thirty years.',
         ],
       },
@@ -524,12 +524,12 @@ export const WENDELINE: WandererDef = {
     ] },
     { when: princes(6), lines: [
       'All six princes. The Glasshouse door at the Heartwood crown is open. Three halls, three wardens, then her.',
-      'Take meals from the Crumb & Thistle. Take your best items. Do not touch the hedges.',
+      'Take potions from Ezra. Drink them at the door, not on the stairs. Do not touch the hedges.',
       'The Ladies are pulling north so hard the skep straps cut my shoulders. Something is up there.',
     ] },
     { when: princes(5), lines: [
       'Five princes! The Empress has started pruning her own gardeners, they say. She cannot stop cutting.',
-      'Items last until you win, meals last one fight. Three items at once. Pick the ones that get on.',
+      'A Lesser potion lasts one fight, a Basic two, a Greater three. Save the Greater ones for a prince.',
       'One court left. Then the door at the Heartwood crown opens.',
     ] },
     { when: princes(4), lines: [
@@ -548,7 +548,7 @@ export const WENDELINE: WandererDef = {
       'If one court is too hard, try another and come back. The roads all go round. So do bees.',
     ] },
     { when: princes(1), lines: [
-      'One prince down! Every prince drops something of theirs — an artifact. You can wear one at a time.',
+      'One prince down! Every prince leaves a crate behind. Potions, mostly. Open it from your bag.',
       'And a key. Keys open things. Not my veil; that is a promise, not a lock.',
       'The Bloom is gentlest. The Heartwood is hardest — leave it. The bones and the bog sit somewhere between.',
     ] },
@@ -556,10 +556,10 @@ export const WENDELINE: WandererDef = {
       lines: [
         'Six courts, six princes, and one Empress at the top of a tree. Start with the Bloom, north of Mossgate.',
         'Press E near anyone to talk. Near water with a rod, E casts. Near a counter, E opens it.',
-        'TAB is your pack — items go on there, charms under C. G is your gene tree; Orbs grow it. M is the isle map.',
-        'Fish off the Crook in Mossgate. Ezra sells rods. Dorcas at the Crumb & Thistle bakes what you catch.',
+        'TAB is your bag — potions, fish and crates. Charms are under C. G is your gene tree; Orbs grow it. M is the isle map.',
+        'Fish off the Crook in Mossgate. Ezra sells rods, buys fish, and brews what you catch into potions.',
         'Each court has its own water — a lily pond, a bog, a root pool, a ford, a bone-well and a syrup river.',
-        'Driftwood for sea and ponds. Iron for the bog. The bone-well wants whalebone or briarwood. Syrup, briarwood.',
+        'Any rod will fish any of them. A better one holds better. Mullet swim in all of them; six make a Growth Potion.',
         'Waystones! Touch one in every court and the map lets you jump between them. My knees thank you.',
         'Pollen is the Bloom\'s weather. Spores are the bog\'s. Breathe through your sleeve in both.',
         'Every season\'s turn, every house is weighed. A house that comes up short is pruned. I will not say more.',

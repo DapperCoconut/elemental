@@ -3,7 +3,6 @@ import { MASQUE_AREA } from './area';
 import { MASQUE_ENCOUNTERS, MASQUE_GIMMICKS } from './encounters';
 import { MASQUE_FLOOR } from './floor';
 import { FALLEN } from './fallen';
-import { ART_FACADE, MASQUE_FISH, MASQUE_FISHERIES, MASQUE_ITEMS, MASQUE_SCRIPTS, MASQUE_SHOPS } from './items';
 import { MASQUE_COLOR } from './palette';
 import { FACADE_BOSS } from './prince';
 import { MASQUE_QUESTS } from './quests';
@@ -23,7 +22,7 @@ export const MASQUE_COURT: CourtBundle = {
     isle: 'sound',
     element: 'illusion',
     name: 'The Masquerade Court',
-    prince: { id: 'facade', name: 'Prince Facade', title: 'the Two-Faced', artifact: ART_FACADE },
+    prince: { id: 'facade', name: 'Prince Facade', title: 'the Two-Faced' },
     tier: 3,
     area: 'masque',
     floor: MASQUE_FLOOR,
@@ -34,10 +33,5 @@ export const MASQUE_COURT: CourtBundle = {
   area: MASQUE_AREA,
   gimmicks: MASQUE_GIMMICKS,
   boss: FACADE_BOSS,
-  items: MASQUE_ITEMS,
-  scripts: MASQUE_SCRIPTS,
-  shops: MASQUE_SHOPS,
-  fish: MASQUE_FISH,
-  fisheries: MASQUE_FISHERIES,
   fallen: FALLEN,
 };

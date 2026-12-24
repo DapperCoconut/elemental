@@ -136,6 +136,24 @@ const OUTPLAYED_TIERS: { gap: number; mult: number }[] = [
   { gap: 50, mult: 1.25 },
   { gap: 25, mult: 1.1 },
 ];
+// Focuses
+/** Promotion: long steps, and every third pawn that lasts becomes a piece. */
+const PROMOTION_STEP = 180;
+const PROMOTION_EVERY = 3;
+const PROMOTION_LIFE_MS = 5000;
+const PROMOTION_ORDER: PieceKind[] = ['knight', 'bishop', 'rook'];
+/** Promoted pieces are numbered by their pawn, clear of the cast serials, so both machines agree. */
+const PROMOTION_ID = 100_000;
+/** Blitz: pieces barely pause, and a move buys them time. */
+const BLITZ_SETTLE_MS = 900;
+const BLITZ_WIND_MS = 1000;
+const BLITZ_WINDS = 6;
+const BLITZ_AURA_STEP = 0.08;
+const BLITZ_STRIKE_DAMAGE = 10;
+/** Matriarch: a longer reign that leaves pawns behind it. */
+const MATRIARCH_MS = 22_000;
+const MATRIARCH_PIECE_MS = 5000;
+
 const PREMOVE_ID = 'pre-move';
 const PREMOVE_COOLDOWN_MS = 14_000;
 /** How long the psychic has to choose the key before the pre-move lapses unspent. */
@@ -199,6 +217,9 @@ interface Piece {
   y: number;
   born: number;
   until: number;
+  /** How long it was stood for, and (Blitz) how many moves have bought it more. */
+  life: number;
+  winds: number;
   /** Scene time from which it may move again. */
   readyAt: number;
   move: Move | null;
@@ -224,6 +245,8 @@ interface Pawn {
   /** Steps taken so far, and when the current one began. Insight Move allows a second. */
   steps: number;
   stepAt: number;
+  /** Which throw of this owner's it was; 0 for a pawn a queen left behind. */
+  no: number;
 }
 
 /** E+ Sight Lines: one lit square of a diagonal a bishop slid down. */
@@ -269,6 +292,8 @@ interface Side {
   aimY: number;
   /** Next piece serial. */
   serial: number;
+  /** Pawns thrown so far. */
+  pawnSerial: number;
   /** The piece the player has picked up, by serial; -1 for none. */
   selected: number;
   /** Queen form: scene time it ends, 0 when not crowned. */
@@ -292,7 +317,7 @@ interface Side {
 
 function makeSide(owner: Owner): Side {
   return {
-    owner, aimX: 0, aimY: 0, serial: 0, selected: -1,
+    owner, aimX: 0, aimY: 0, serial: 0, pawnSerial: 0, selected: -1,
     queenUntil: 0, queenReadyAt: 0, queenMove: null, stolen: [], ride: null, sightHitAt: new Map(),
     premoveCastAt: -PREMOVE_COOLDOWN_MS, premoveChoosingUntil: 0, premoveKey: null, premoveUntil: 0,
     npcPremoveCheckAt: 0,
@@ -317,6 +342,8 @@ interface NpcPlan {
 }
 
 export interface PsychicArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -620,6 +647,37 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
     return slot === 'r' ? this.api.rKey : slot === 'f' ? this.api.fKey : this.api.qKey;
   }
 
+  private focus(owner: Owner, name: 'promotion' | 'blitz' | 'matriarch'): boolean {
+    return this.isPsychic(owner) && this.api.hasFocus(owner, `psychic-${name}`);
+  }
+  private pawnStep(owner: Owner): number { return this.focus(owner, 'promotion') ? PROMOTION_STEP : PAWN_STEP; }
+  private strikeDamage(owner: Owner): number { return this.focus(owner, 'blitz') ? BLITZ_STRIKE_DAMAGE : PAWN_STRIKE_DAMAGE; }
+  private settleMs(owner: Owner): number { return this.focus(owner, 'blitz') ? BLITZ_SETTLE_MS : PIECE_SETTLE_MS; }
+  private auraStep(owner: Owner): number { return this.focus(owner, 'blitz') ? BLITZ_AURA_STEP : AURA_STEP; }
+  private queenMs(owner: Owner): number { return this.focus(owner, 'matriarch') ? MATRIARCH_MS : QUEEN_MS; }
+
+  /** Promotion: a pawn that lasted is a piece now, where it stood. */
+  private promote(pw: Pawn): void {
+    const turn = pw.no / PROMOTION_EVERY - 1;
+    this.pieces.push({
+      id: PROMOTION_ID + pw.no, kind: PROMOTION_ORDER[turn % PROMOTION_ORDER.length], owner: pw.owner,
+      x: pw.x, y: pw.y, born: this.now, until: this.now + PROMOTION_LIFE_MS, life: PROMOTION_LIFE_MS, winds: 0,
+      readyAt: this.now + 250, move: null, face: Math.cos(pw.ang) >= 0 ? 1 : -1, seed: Math.random() * 999, castled: false,
+    });
+    this.fx(pw.owner).summonPiece(pw.x, pw.y, true);
+    Sfx.playAt('sparkle', pw.x, { rate: 1.1, volume: 0.6 });
+  }
+
+  /** Matriarch: every move leaves a pawn on the square she left, facing the way she went. */
+  private leavePawn(owner: Owner, m: Move): void {
+    if (!this.focus(owner, 'matriarch')) return;
+    this.pawns.push({
+      owner, x: m.fx, y: m.fy, fx: m.fx, fy: m.fy, tx: m.fx, ty: m.fy, ang: Math.atan2(m.ty - m.fy, m.tx - m.fx),
+      born: this.now, until: this.now + PAWN_LIFE_MS, touched: new Set(), nextStrikeAt: this.now + PAWN_STEP_MS,
+      steps: PAWN_MAX_STEPS, stepAt: this.now - PAWN_STEP_MS, no: 0,
+    });
+  }
+
   /** That side's psychic owns the shop upgrade in `slot`. */
   private up(owner: Owner, slot: string): boolean {
     return this.isPsychic(owner) && this.api.hasUpgrade(owner, slot);
@@ -732,14 +790,14 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
     const ang = Math.atan2(ty - f.y, tx - f.x);
     const fx = this.clampX(f.x + Math.cos(ang) * 18);
     const fy = this.clampY(f.y + Math.sin(ang) * 18);
-    const step = Math.min(PAWN_STEP, Math.max(30, Phaser.Math.Distance.Between(fx, fy, tx, ty)));
+    const step = Math.min(this.pawnStep(owner), Math.max(30, Phaser.Math.Distance.Between(fx, fy, tx, ty)));
     this.pawns.push({
       owner, x: fx, y: fy, fx, fy,
       tx: this.clampX(fx + Math.cos(ang) * step),
       ty: this.clampY(fy + Math.sin(ang) * step),
       ang, born: this.now, until: this.now + PAWN_LIFE_MS,
       touched: new Set(), nextStrikeAt: this.now + PAWN_STEP_MS,
-      steps: 1, stepAt: this.now,
+      steps: 1, stepAt: this.now, no: ++s.pawnSerial,
     });
     this.avatar(owner)?.play('punch', ang);
   }
@@ -758,9 +816,10 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
     s.aimY = ty;
     const x = this.clampX(tx);
     const y = this.clampY(ty);
+    const life = this.focus(owner, 'matriarch') ? MATRIARCH_PIECE_MS : PIECE_LIFE_MS;
     this.pieces.push({
       id: s.serial++, kind, owner, x, y,
-      born: this.now, until: this.now + PIECE_LIFE_MS,
+      born: this.now, until: this.now + life, life, winds: 0,
       readyAt: this.now + 250, move: null,
       face: x >= f.x ? 1 : -1, seed: Math.random() * 999, castled: false,
     });
@@ -776,7 +835,7 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
     if (!this.alive(f)) return;
     this.ensureLayers();
     const s = this.side(owner);
-    s.queenUntil = this.now + QUEEN_MS;
+    s.queenUntil = this.now + this.queenMs(owner);
     s.queenReadyAt = this.now + 200;
     s.queenMove = null;
     if (owner === 'player') s.selected = -1;
@@ -915,6 +974,7 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
       fx: f.x, fy: f.y, tx: dest.x, ty: dest.y, start: this.now,
       ms: Math.max(110, (d / speed) * 1000), leap: false, hit: new Set(),
     };
+    this.leavePawn(owner, s.queenMove);
     this.avatar(owner)?.play('dash', Math.atan2(dest.y - f.y, dest.x - f.x));
     Sfx.playAt('whoosh', f.x, { rate: 1.1, volume: 0.8 });
     if (owner === 'player' && this.api.isOnline) {
@@ -1019,7 +1079,11 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
       pc.y = ny;
       if (k < 1) continue;
       pc.move = null;
-      pc.readyAt = this.now + PIECE_SETTLE_MS;
+      pc.readyAt = this.now + this.settleMs(pc.owner);
+      if (this.focus(pc.owner, 'blitz') && pc.winds < BLITZ_WINDS) {
+        pc.winds++;
+        pc.until += BLITZ_WIND_MS;
+      }
       if (m.leap) this.blast(pc.owner, pc.x, pc.y, KNIGHT_BLAST_R, KNIGHT_DAMAGE * graftDamageMult(pc));
       else this.fx(pc.owner).slide(m.fx, m.fy, m.tx, m.ty);
       if (pc.kind === 'bishop' && this.up(pc.owner, 'e')) this.lightDiagonal(pc.owner, m.fx, m.fy, m.tx, m.ty);
@@ -1031,7 +1095,8 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
       const pw = this.pawns[i];
       if (this.now >= pw.until || !this.alive(this.fighter(pw.owner))) {
         this.pawns.splice(i, 1);
-        this.fx(pw.owner).vanish(pw.x, pw.y);
+        if (pw.no > 0 && pw.no % PROMOTION_EVERY === 0 && this.focus(pw.owner, 'promotion') && this.alive(this.fighter(pw.owner))) this.promote(pw);
+        else this.fx(pw.owner).vanish(pw.x, pw.y);
         continue;
       }
       const k = Phaser.Math.Clamp((this.now - pw.stepAt) / PAWN_STEP_MS, 0, 1);
@@ -1063,8 +1128,8 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
     pw.steps++;
     pw.fx = pw.x;
     pw.fy = pw.y;
-    pw.tx = this.clampX(pw.x + Math.cos(pw.ang) * PAWN_STEP);
-    pw.ty = this.clampY(pw.y + Math.sin(pw.ang) * PAWN_STEP);
+    pw.tx = this.clampX(pw.x + Math.cos(pw.ang) * this.pawnStep(pw.owner));
+    pw.ty = this.clampY(pw.y + Math.sin(pw.ang) * this.pawnStep(pw.owner));
     pw.stepAt = this.now;
     pw.nextStrikeAt = this.now + PAWN_STEP_MS;
     // A fresh step: whoever the first one walked through can be walked through again.
@@ -1091,7 +1156,7 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
       }
       if (!caught) continue;
       any = true;
-      t.takeDamage(PAWN_STRIKE_DAMAGE * graftDamageMult(pw));
+      t.takeDamage(this.strikeDamage(pw.owner) * graftDamageMult(pw));
       this.smash(pw.owner);
       this.fx(pw.owner).pieceHit(t.x, t.y, pw.ang);
       this.api.spawnHitFlash(t.x, t.y, this.col(pw.owner)(PSY.gold));
@@ -1331,22 +1396,22 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
 
   /** The queen is every aura at three times the size, multiplied onto whatever else is up. */
   private queenStep(owner: Owner): number {
-    return this.queen(owner) ? AURA_STEP * QUEEN_MULT : 0;
+    return this.queen(owner) ? this.auraStep(owner) * QUEEN_MULT : 0;
   }
 
   /** Damage taken, ×. The bishop's light. */
   private guardMult(owner: Owner): number {
-    return Math.pow(1 - AURA_STEP, this.stacks(owner, 'bishop')) * (1 - this.queenStep(owner));
+    return Math.pow(1 - this.auraStep(owner), this.stacks(owner, 'bishop')) * (1 - this.queenStep(owner));
   }
 
   /** Movement speed, ×. The knight's stride. */
   private speedMult(owner: Owner): number {
-    return Math.pow(1 + AURA_STEP, this.stacks(owner, 'knight')) * (1 + this.queenStep(owner));
+    return Math.pow(1 + this.auraStep(owner), this.stacks(owner, 'knight')) * (1 + this.queenStep(owner));
   }
 
   /** Damage dealt, ×. The rook's might. */
   private mightMult(owner: Owner): number {
-    return Math.pow(1 + AURA_STEP, this.stacks(owner, 'rook')) * (1 + this.queenStep(owner));
+    return Math.pow(1 + this.auraStep(owner), this.stacks(owner, 'rook')) * (1 + this.queenStep(owner));
   }
 
   /**
@@ -1461,7 +1526,7 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
       for (const o of this.pieces) {
         if (o === rook || o.owner !== 'npc' || o.kind === 'rook') continue;
         // Only once the piece has done most of its job — a fresh bishop is worth more standing.
-        if (o.until - this.now > PIECE_LIFE_MS * 0.5) continue;
+        if (o.until - this.now > o.life * 0.5) continue;
         const dest = this.legalDest('rook', rook.x, rook.y, o.x, o.y);
         if (dest && this.segDist(rook.x, rook.y, dest.x, dest.y, o.x, o.y) <= CAPTURE_R - 4) {
           this.npcPlan = { piece: rook.id, x: dest.x, y: dest.y };
@@ -1655,6 +1720,7 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
           ms: Math.max(110, (Phaser.Math.Distance.Between(f.x, f.y, msg.x, msg.y) / QUEEN_SLIDE_SPEED) * 1000),
           leap: false, hit: new Set(),
         };
+        this.leavePawn('npc', s.queenMove);
         break;
       }
       case 'castle': {
@@ -2305,7 +2371,7 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
       chessPiece(g, tint, pc.kind, pc.owner === 'player' ? 'white' : 'black',
         pc.x, pc.y - 8 - (1 - born) * 18, 1, life * (0.4 + 0.6 * born), { face: pc.face, lift, glow: isSel ? 1 : 0.5 });
       // Its eight seconds, as a ring that empties round its foot.
-      const left = Phaser.Math.Clamp((pc.until - this.now) / PIECE_LIFE_MS, 0, 1);
+      const left = Phaser.Math.Clamp((pc.until - this.now) / pc.life, 0, 1);
       g.lineStyle(2, tint(PSY.violetLit), 0.55 * life);
       g.beginPath();
       g.arc(pc.x, pc.y + 6, 19, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2, false);
@@ -2484,17 +2550,17 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
     const crowned = playerIs && this.queen('player');
     this.api.setStatusIndicator('psychic-grace', !crowned && grace < 0.999 ? {
       name: "Bishop's Grace", emoji: '✝️', color: PSY.gold, priority: 154,
-      description: `Standing in heavenly light: ${pct(grace)}% less damage taken. Every bishop's light you stand in (and every one a rook has taken for you) is another 15%.`,
+      description: `Standing in heavenly light: ${pct(grace)}% less damage taken. Every bishop's light you stand in (and every one a rook has taken for you) is another ${Math.round(this.auraStep('player') * 100)}%.`,
       count: this.stacks('player', 'bishop'),
     } : null);
     this.api.setStatusIndicator('psychic-stride', !crowned && stride > 1.001 ? {
       name: "Knight's Stride", emoji: '🐎', color: PSY.violetLit, priority: 155,
-      description: `${pct(stride)}% faster. Every knight's aura you stand in (and every one a rook has taken for you) is another 15%.`,
+      description: `${pct(stride)}% faster. Every knight's aura you stand in (and every one a rook has taken for you) is another ${Math.round(this.auraStep('player') * 100)}%.`,
       count: this.stacks('player', 'knight'),
     } : null);
     this.api.setStatusIndicator('psychic-might', !crowned && might > 1.001 ? {
       name: "Rook's Might", emoji: '🏰', color: PSY.stress, priority: 156,
-      description: `${pct(might)}% more damage dealt. Every rook's aura you stand in (and every one a rook has taken for you) is another 15%.`,
+      description: `${pct(might)}% more damage dealt. Every rook's aura you stand in (and every one a rook has taken for you) is another ${Math.round(this.auraStep('player') * 100)}%.`,
       count: this.stacks('player', 'rook'),
     } : null);
     this.api.setStatusIndicator('psychic-queen', crowned ? {
@@ -2608,7 +2674,7 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
       return Phaser.Math.Clamp((time - s.premoveCastAt) / PREMOVE_COOLDOWN_MS, 0, 1);
     }
     if (abilityId === 'psychic-queen' && time < s.queenUntil) {
-      return 0.1 + 0.9 * Phaser.Math.Clamp((s.queenUntil - time) / QUEEN_MS, 0, 1);
+      return 0.1 + 0.9 * Phaser.Math.Clamp((s.queenUntil - time) / this.queenMs('player'), 0, 1);
     }
     return this.api.player.getCooldownRatio(abilityId);
   }
@@ -2672,7 +2738,7 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
         pc.id = this.side(caster).serial++;
         // A slide in progress finishes where it was going, but on nobody's orders.
         if (pc.move) { pc.x = pc.move.tx; pc.y = pc.move.ty; pc.move = null; }
-        pc.readyAt = this.now + PIECE_SETTLE_MS;
+        pc.readyAt = this.now + this.settleMs(caster);
       }
       report?.(pc.x, pc.y, true);
       n++;

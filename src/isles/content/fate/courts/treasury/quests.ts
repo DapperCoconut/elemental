@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { SCALES_AT, VAULT } from './area';
-import { FISH_IDE, FISH_SUNFISH } from './items';
 
 /**
  * The Treasury Court's five side quests.
@@ -82,25 +81,25 @@ export const TREASURY_QUESTS: QuestDef[] = [
     giver: 'treasury-jory',
     offer: [
       'Ma owes Compound two shillings a day on the re-draw stake. She makes one. You can see the trouble.',
-      'But the ingot ide in the pool eat the mint\'s spill. There\'s gold leaf in their bellies. Real gold.',
-      'Two would pay a week\'s interest. I can\'t catch them — you need a fortune rod for gilded water.',
+      'But the carp in the pool eat the mint\'s spill. There\'s gold leaf in their bellies. Real gold.',
+      'Two would pay a week\'s interest. I can\'t land them — I\'ve only got string, and they\'re heavy.',
       'The Reeve says the pool\'s the Prince\'s. But the fish never signed anything.',
     ],
-    accept: ['Tosswater\'s tackle shop sells the rods. Cast off the north kerb, where the coins are thickest.'],
+    accept: ['Silas in Tosswater sells rods, if you\'ve none. Cast off the north kerb, where the coins are thickest.'],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_IDE, count: 2 },
-        hint: 'Catch 2 ingot ide in the gilded pool (needs a fortune rod)',
+        objective: { kind: 'fish', fish: 'fish-carp', count: 2 },
+        hint: 'Catch 2 Carp in the Gilded Pool',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'treasury-bess', item: FISH_IDE, count: 2,
+          kind: 'deliver', npc: 'treasury-bess', item: 'fish-carp', count: 2,
           lines: [
-            'Ide? From the pool? …Oh. Oh, look at that. Gold, in the belly, like he said. Like a tooth.',
+            'Carp? From the pool? …Oh. Oh, look at that. Gold, in the belly, like he said. Like a tooth.',
             'That\'s the week paid. A whole week. — That\'s the Pool-Reeve on the corner, and he\'s seen the scales.',
           ],
         },
-        hint: 'Bring the 2 ingot ide to Bess Farthing on Counting-House Row',
+        hint: 'Bring the 2 Carp to Bess Farthing on Counting-House Row',
       },
       {
         objective: {
@@ -130,9 +129,9 @@ export const TREASURY_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Ma paid Compound the week, in gold leaf, and he weighed it twice and couldn\'t find a fault in it.',
-      'He looked so sad. Here — I caught you a sunfish. Took me all morning. Don\'t tell the Reeve.',
+      'He was so upset he left his Economy Potion on our step. Just a little one. You have it. Don\'t tell Compound.',
     ],
-    reward: { orbs: 11, coins: 60, item: FISH_SUNFISH, itemCount: 1 },
+    reward: { orbs: 11, coins: 60, potions: ['economy:l'] },
   },
 
   // ── 3. The Lot Register — collect + talk + duel ──────────────────────
@@ -227,9 +226,9 @@ export const TREASURY_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Over on a token, and Levy sat on the planks rubbing his head. The bakers have their grain. Bread tomorrow!',
-      'Here — I kept one token back for you. And this. Carters\' purse. We\'ve had a whip-round.',
+      'Here — the carters\' purse. We\'ve had a whip-round. And a crate off the back of my cart. Nobody\'s claimed it.',
     ],
-    reward: { orbs: 9, coins: 90 },
+    reward: { orbs: 9, coins: 90, crate: 'treasure-common' },
   },
 
   // ── 5. The Gold Standard — talk + visit + prince ─────────────────────

@@ -291,7 +291,7 @@ const painter: AreaPainter = {
         const rx = cx - 140 + i * 130, ry = cy + ((i * 37) % 60) - 30;
         g.lineStyle(1, TARN_LIT, 0.4 * (1 - ph)); g.strokeEllipse(rx, ry, 10 + ph * 50, 4 + ph * 16);
       }
-      // A char turning far down, lit from inside.
+      // A herring turning far down, lit from inside.
       const fx = cx + Math.cos(t * 0.35) * 150, fy = cy + Math.sin(t * 0.35) * 50;
       g.fillStyle(AURORA_GREEN, 0.25); g.fillEllipse(fx, fy, 20, 7);
     }
@@ -416,14 +416,14 @@ export const LODESTAR_AREA: AreaDef = {
     },
     {
       kind: 'sign', at: { x: 1620, y: 1060 },
-      text: 'THE AURORA TARN. Char caught here are the Observatory\'s, for the reading of the sky. Loach and pike, the fisher\'s.',
+      text: 'THE AURORA TARN. Volt Herring caught here are the Observatory\'s, for the reading of the sky. Perch and pike, the fisher\'s.',
     },
     {
       kind: 'sign', at: { x: 1700, y: 1520 },
       text: 'THE SKY-QUARRY. Stone floated on the field. Keep from under the chains. Quarry Foreman Plumb has the keeping.',
     },
-    { kind: 'chest', id: 'lodestar-chest-quarry', at: { x: 2270, y: 1530 }, coins: 110 },
-    { kind: 'chest', id: 'lodestar-chest-observatory', at: { x: 2220, y: 400 }, orbs: 3, open: { prince: 'polar' } },
+    { kind: 'chest', id: 'lodestar-chest-quarry', at: { x: 2270, y: 1530 }, crate: 'treasure-common' },
+    { kind: 'chest', id: 'lodestar-chest-observatory', at: { x: 2220, y: 400 }, crate: 'treasure-rare', orbs: 3, open: { prince: 'polar' } },
   ],
   npcs: LODESTAR_NPCS,
   crowd: LODESTAR_CROWD,

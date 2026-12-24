@@ -123,6 +123,23 @@ const CRASH_MARK_MS = 700;
 const CRASH_R = 120;
 const CRASH_FAITH = 80;
 
+// ── Focuses ──────────────────────────────────────────────────────────────────
+/** Baptist: more water, sooner, and the first step into a puddle is worth something by itself. */
+const BAPTIST_CHARGES = 3;
+const BAPTIST_RECHARGE_MS = 5000;
+const BAPTIST_STEP_FAITH = 8;
+const BAPTIST_LETTER_MULT = 2 / 3;
+const BAPTIST_AURA_R = 65;
+/** Sanctuary: a wide aura that heals the priest and taxes every shot. */
+const SANCTUARY_AURA_R = 130;
+const SANCTUARY_SHOT_FAITH = 4;
+const SANCTUARY_HPS = 4;
+const SANCTUARY_BURST_FAITH = 28;
+/** Rapture: the chariot turns round and comes back. */
+const RAPTURE_RETURN_FAITH = 40;
+const RAPTURE_LETTERS = 8;
+const RAPTURE_BURST_FAITH = 30;
+
 // ── Shop upgrades ────────────────────────────────────────────────────────────
 /** Click+ Disarming Words: what a letter does to an enemy shot it passes through. */
 const DISARM_DAMAGE_MULT = 0.8;
@@ -233,6 +250,8 @@ interface Puddle {
   nextText: Map<Fighter, number>;
   /** E+ Purge Sins: who is standing in it, so stepping in can be told from standing in. */
   inside: Set<Fighter>;
+  /** Baptist: who has already paid for stepping in. */
+  splashed: Set<Fighter>;
 }
 
 interface Grenade {
@@ -300,6 +319,8 @@ interface Side {
   pendingCharge: number;
   // E — Holy Water
   waterCharges: number;
+  /** The satchel has been filled to its size (a focus can change it). */
+  waterReady: boolean;
   /** Refill times, oldest first. */
   waterRefills: number[];
   // F — the one standing crucifix (Crucifix lives in `crucifixes`)
@@ -313,6 +334,8 @@ interface Side {
   chariotDone: boolean;
   /** The chariot has set off — the frame it does is the thunder. */
   chariotRolling: boolean;
+  /** Rapture: on its way back along the line. */
+  chariotBack: boolean;
   /** Everyone the chariot has already run over this pass. */
   struck: Fighter[];
   // The ride
@@ -349,9 +372,9 @@ function makeSide(owner: Owner): Side {
   return {
     owner,
     chargeStartedAt: 0, pendingCharge: 0,
-    waterCharges: WATER_CHARGES, waterRefills: [],
+    waterCharges: WATER_CHARGES, waterReady: false, waterRefills: [],
     lineY: 0, lineDir: 1, warnStartedAt: 0, chariotAt: 0, chariotX: 0, chariotDone: true,
-    chariotRolling: false, struck: [],
+    chariotRolling: false, chariotBack: false, struck: [],
     rideUntil: 0, rideX: 0, rideY: 0, rideOwnsInvincible: false,
     skyRide: false, pillarsLeft: 0, nextPillarAt: 0, nextPocketAt: 0,
     prayAt: 0, answerAt: 0, prayPoseUntil: 0, blessUntil: 0,
@@ -363,6 +386,8 @@ function makeSide(owner: Owner): Side {
 // ── Arena API ────────────────────────────────────────────────────────────────
 
 export interface PassionArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -483,6 +508,18 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
   private fighter(owner: Owner): Fighter { return owner === 'player' ? this.api.player : this.api.npc; }
   private splash(owner: Owner, r: number): number { return splashOf(this.fighter(owner), r); }
   private fx(owner: Owner): PassionFx { return owner === 'player' ? this.pfx : this.nfx; }
+  private focus(owner: Owner, name: 'baptist' | 'sanctuary' | 'rapture'): boolean {
+    return this.api.hasFocus(owner, `passion-${name}`);
+  }
+  private waterMax(owner: Owner): number { return this.focus(owner, 'baptist') ? BAPTIST_CHARGES : WATER_CHARGES; }
+  private waterRefillMs(owner: Owner): number { return this.focus(owner, 'baptist') ? BAPTIST_RECHARGE_MS : WATER_RECHARGE_MS; }
+  private shotFaith(owner: Owner): number { return this.focus(owner, 'sanctuary') ? SANCTUARY_SHOT_FAITH : SHOT_FAITH; }
+  private auraR(owner: Owner): number {
+    return this.focus(owner, 'sanctuary') ? SANCTUARY_AURA_R : this.focus(owner, 'baptist') ? BAPTIST_AURA_R : AURA_R;
+  }
+  private burstFaith(owner: Owner): number {
+    return this.focus(owner, 'sanctuary') ? SANCTUARY_BURST_FAITH : this.focus(owner, 'rapture') ? RAPTURE_BURST_FAITH : BURST_FAITH;
+  }
   private col(owner: Owner): PassionColorFn { return owner === 'player' ? this.pcol : this.ncol; }
   private body(f: Fighter): Phaser.Physics.Arcade.Body { return f.body as Phaser.Physics.Arcade.Body; }
   private avatar(owner: Owner): DevotionAvatar | null {
@@ -756,8 +793,8 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
     // F+: a priest with the cross in hand brandishes it on the click instead of preaching.
     if (this.crucifixes.some((c) => c.owner === owner && c.held)) return;
 
-    const n = Math.round(Phaser.Math.Linear(SERMON_MIN_LETTERS, SERMON_MAX_LETTERS, charge));
-    const faith = Phaser.Math.Linear(SERMON_MIN_FAITH, SERMON_MAX_FAITH, charge);
+    const n = Math.round(Phaser.Math.Linear(SERMON_MIN_LETTERS, this.focus(owner, 'rapture') ? RAPTURE_LETTERS : SERMON_MAX_LETTERS, charge));
+    const faith = Phaser.Math.Linear(SERMON_MIN_FAITH, SERMON_MAX_FAITH, charge) * (this.focus(owner, 'baptist') ? BAPTIST_LETTER_MULT : 1);
     const ang = Math.atan2(ty - f.y, tx - f.x);
     // One straight file along the aim: the stagger alone spaces the letters out.
     for (let i = 0; i < n; i++) {
@@ -792,7 +829,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
       s.waterCharges--;
       // Refills queue: the second bottle starts its 7s only once the first is back.
       const last = s.waterRefills[s.waterRefills.length - 1] ?? this.now;
-      s.waterRefills.push(Math.max(this.now, last) + WATER_RECHARGE_MS);
+      s.waterRefills.push(Math.max(this.now, last) + this.waterRefillMs(owner));
     }
     const ang = Math.atan2(ty - f.y, tx - f.x);
     const d = Math.min(WATER_RANGE, Phaser.Math.Distance.Between(f.x, f.y, tx, ty));
@@ -842,7 +879,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
     }
     this.crucifixes.push({ owner, x, y, bornAt: this.now, flareUntil: 0, held: false, raised: false });
     this.avatar(owner)?.play('slam', ang);
-    this.fx(owner).plant(x, y, AURA_R);
+    this.fx(owner).plant(x, y, this.auraR(owner));
     this.api.showFloatingText(x, y - 70, this.line(owner, '✝️ CRUCIFIX'), this.hex(this.col(owner)(DEV.holy)));
     Sfx.playAt('stone-slam', x, { volume: 0.7, rate: 1.1 });
   }
@@ -861,6 +898,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
     s.chariotX = s.lineDir > 0 ? this.left - 120 : this.right + 120;
     s.chariotDone = false;
     s.chariotRolling = false;
+    s.chariotBack = false;
     s.struck = [];
     this.avatar(owner)?.play('raise');
     this.fx(owner).ring(f.x, f.y, 10, 90, DEV.fire, 700);
@@ -901,7 +939,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
       if (owner === 'player') this.api.broadcastMasteryCast('devotion-place');
       return true;
     }
-    if (Phaser.Math.Distance.Between(f.x, f.y, c.x, c.y) > AURA_R) return false;
+    if (Phaser.Math.Distance.Between(f.x, f.y, c.x, c.y) > this.auraR(owner)) return false;
     if (!this.canAct(f, false)) return true;
     this.pickUpCrucifix(owner);
     if (owner === 'player') this.api.broadcastMasteryCast('devotion-pickup');
@@ -930,7 +968,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
     c.y = Phaser.Math.Clamp(f.y, this.top + 40, this.bottom - 10);
     c.bornAt = this.now;
     this.avatar(owner)?.play('slam');
-    this.fx(owner).plant(c.x, c.y, AURA_R);
+    this.fx(owner).plant(c.x, c.y, this.auraR(owner));
     this.api.showFloatingText(c.x, c.y - 70, this.line(owner, '✝️ SET DOWN'), this.hex(this.col(owner)(DEV.holy)));
     Sfx.playAt('stone-slam', c.x, { volume: 0.6, rate: 1.2 });
   }
@@ -943,7 +981,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
     c.raised = raised;
     if (raised) {
       c.bornAt = this.now;
-      this.fx(owner).ring(f.x, f.y, 20, AURA_R, DEV.gold, 500);
+      this.fx(owner).ring(f.x, f.y, 20, this.auraR(owner), DEV.gold, 500);
       this.api.showFloatingText(f.x, f.y - 60, this.line(owner, '✝️ BEHOLD'), this.hex(this.col(owner)(DEV.white)));
       Sfx.playAt('holy-chord', f.x, { volume: 0.5, rate: 1.25 });
     } else {
@@ -1032,7 +1070,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
     this.updatePuddles(time, dt);
     this.updateGrenades(time, dt);
     this.updatePillars(time, dt);
-    this.updateCrucifixes();
+    this.updateCrucifixes(dt);
     this.updateStages();
     this.prune(time);
     this.updateAvatars(delta, playerIs, npcIs);
@@ -1054,9 +1092,10 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
 
   private updateRefills(owner: Owner, time: number): void {
     const s = this.side(owner);
+    if (!s.waterReady && this.isDevotion(owner)) { s.waterReady = true; s.waterCharges = this.waterMax(owner); }
     while (s.waterRefills.length && time >= s.waterRefills[0]) {
       s.waterRefills.shift();
-      s.waterCharges = Math.min(WATER_CHARGES, s.waterCharges + 1);
+      s.waterCharges = Math.min(this.waterMax(owner), s.waterCharges + 1);
     }
   }
 
@@ -1150,7 +1189,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
       s.struck.push(t);
       this.api.spawnHitFlash(t.x, t.y, DEV.fire);
       this.fx(owner).sparkle(t.x, t.y, 10, 34, DEV.fireHot, 600);
-      this.addFaith(owner, t, CHARIOT_FAITH, '🔥');
+      this.addFaith(owner, t, s.chariotBack ? RAPTURE_RETURN_FAITH : CHARIOT_FAITH, '🔥');
     }
 
     // Caught in it yourself: the chariot hauls you aboard. On the peer's replay this is only
@@ -1160,7 +1199,12 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
     }
 
     const off = s.lineDir > 0 ? s.chariotX > this.api.width + 200 : s.chariotX < -200;
-    if (off) {
+    if (off && !s.chariotBack && this.focus(owner, 'rapture')) {
+      s.chariotBack = true;
+      s.lineDir = -s.lineDir;
+      s.struck = [];
+      Sfx.playAt('meteor', this.api.width / 2, { volume: 0.5, rate: 0.85 });
+    } else if (off) {
       s.chariotDone = true;
       s.chariotAt = 0;
     }
@@ -1363,7 +1407,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
       this.bottles.splice(i, 1);
       this.puddles.push({
         owner: b.owner, x: b.toX, y: b.toY, bornAt: time, diesAt: time + PUDDLE_MS,
-        seed: Math.random() * 999, nextText: new Map(), inside: new Set(),
+        seed: Math.random() * 999, nextText: new Map(), inside: new Set(), splashed: new Set(),
       });
       this.fx(b.owner).shatter(b.toX, b.toY, this.splash(b.owner, PUDDLE_R));
       Sfx.playAt('ice-shatter', b.toX, { volume: 0.6, rate: 1.2 });
@@ -1383,7 +1427,11 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
           p.inside.add(t);
           if (this.up(p.owner, 'e')) this.purgeSins(p.owner, t);
         }
-        const landed = this.addFaith(p.owner, t, PUDDLE_FAITH_PER_SEC * dt);
+        let landed = this.addFaith(p.owner, t, PUDDLE_FAITH_PER_SEC * dt);
+        if (!p.splashed.has(t) && this.focus(p.owner, 'baptist')) {
+          p.splashed.add(t);
+          landed += this.addFaith(p.owner, t, BAPTIST_STEP_FAITH, '💧');
+        }
         if (p.owner === 'player' && landed > 0) {
           this.waterFaithBank += landed;
           const whole = Math.floor(this.waterFaithBank);
@@ -1454,7 +1502,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
       // who is pinned against its edge.
       for (const t of this.targetsOf(gr.owner)) this.bounceOff(gr, t.x, t.y, 22);
       for (const c of this.crucifixes) {
-        if (c.owner !== gr.owner && (!c.held || c.raised)) this.bounceOff(gr, c.x, c.y, AURA_R);
+        if (c.owner !== gr.owner && (!c.held || c.raised)) this.bounceOff(gr, c.x, c.y, this.auraR(c.owner));
       }
 
       if (time < gr.explodeAt) continue;
@@ -1466,7 +1514,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
       Sfx.playAt('holy-chord', gr.x, { volume: 0.6, rate: 1.3 + gr.stage * 0.1 });
       for (const t of this.targetsOf(gr.owner)) {
         if (Phaser.Math.Distance.Between(gr.x, gr.y, t.x, t.y) > burstR + 14) continue;
-        this.addFaith(gr.owner, t, BURST_FAITH * share, '💥');
+        this.addFaith(gr.owner, t, this.burstFaith(gr.owner) * share, '💥');
         this.record(gr.owner, 'grenadeHits');
       }
       // R+ Repentance: it survives its own blast and leaps at the enemy, twice.
@@ -1547,21 +1595,26 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
    * its rim, on whichever sim owns their body — and every enemy shot that crosses into it pays
    * its shooter 1 faith, once per shot.
    */
-  private updateCrucifixes(): void {
+  private updateCrucifixes(dt: number): void {
     for (const c of this.crucifixes) {
       if (!this.isDevotion(c.owner)) continue;
+      const auraR = this.auraR(c.owner);
       // F+ — a cross in the hand goes where the priest goes; only a brandished one has an aura.
       if (c.held) {
         const f = this.fighter(c.owner);
         if (f) { c.x = f.x; c.y = f.y; }
         if (!c.raised || !this.alive(f) || this.side(c.owner).rideUntil > 0) continue;
       }
+      if (this.focus(c.owner, 'sanctuary') && this.authority(c.owner)) {
+        const f = this.fighter(c.owner);
+        if (this.alive(f) && Phaser.Math.Distance.Between(f.x, f.y, c.x, c.y) <= auraR) f.heal(SANCTUARY_HPS * dt);
+      }
       for (const t of this.targetsOf(c.owner)) {
         const d = Phaser.Math.Distance.Between(t.x, t.y, c.x, c.y);
-        if (d >= AURA_R || !this.canMove(t)) continue;
+        if (d >= auraR || !this.canMove(t)) continue;
         // Set down on the nearest clear spot of the rim (inside the arena), keeping velocity
         // along it. No clear spot at all: leave the body be so it can walk out — never pinned.
-        if (!blockOutOfCircles(this.api.scene, t, [{ x: c.x, y: c.y, r: AURA_R }])) continue;
+        if (!blockOutOfCircles(this.api.scene, t, [{ x: c.x, y: c.y, r: auraR }])) continue;
         const nx = t.x, ny = t.y;
         if (c.flareUntil < this.now) {
           this.fx(c.owner).blessShot(nx, ny);
@@ -1574,6 +1627,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
   }
 
   private blessShots(c: Crucifix): void {
+    const auraR = this.auraR(c.owner);
     const enemySide: Owner = c.owner === 'player' ? 'npc' : 'player';
     // The shooter: in a duel the one fighter on the other side; in Invasion a shared-group shot
     // has no shooter to pay, so only husk shots (which carry one) count there.
@@ -1584,7 +1638,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
       this.fx(c.owner).blessShot(x, y);
       c.flareUntil = this.now + 160;
       if (shooter && this.alive(shooter) && this.targetsOf(c.owner).includes(shooter)) {
-        this.addFaith(c.owner, shooter, SHOT_FAITH, '✝');
+        this.addFaith(c.owner, shooter, this.shotFaith(c.owner), '✝');
       }
     };
 
@@ -1594,15 +1648,15 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
         if (!(obj instanceof Projectile) || !obj.active || obj.isHeal) continue;
         const fromPlayer = obj.isFromPlayer;
         if ((enemySide === 'player') !== fromPlayer) continue;
-        if (Phaser.Math.Distance.Between(obj.x, obj.y, c.x, c.y) > AURA_R) continue;
+        if (Phaser.Math.Distance.Between(obj.x, obj.y, c.x, c.y) > auraR) continue;
         pay(obj, obj.x, obj.y, duelShooter);
       }
     }
-    for (const p of this.api.projectileRegistry?.within(enemySide, c.x, c.y, AURA_R) ?? []) {
+    for (const p of this.api.projectileRegistry?.within(enemySide, c.x, c.y, auraR) ?? []) {
       pay(p, p.getX(), p.getY(), duelShooter);
     }
     if (this.api.isInvasion && c.owner === 'player') {
-      for (const s of this.api.huskShotsNear(c.x, c.y, AURA_R)) pay(s.key, c.x, c.y, s.from);
+      for (const s of this.api.huskShotsNear(c.x, c.y, auraR)) pay(s.key, c.x, c.y, s.from);
     }
   }
 
@@ -1679,7 +1733,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
     for (const c of this.crucifixes) {
       if (c.held && (!c.raised || this.side(c.owner).rideUntil > 0)) continue;
       const rise = Phaser.Math.Clamp((now - c.bornAt) / 260, 0, 1);
-      (this.isLove(c.owner) ? heartAura : crucifixAura)(g, this.col(c.owner), c.x, c.y, AURA_R * rise, t, 1, c.flareUntil > now ? 1 : 0);
+      (this.isLove(c.owner) ? heartAura : crucifixAura)(g, this.col(c.owner), c.x, c.y, this.auraR(c.owner) * rise, t, 1, c.flareUntil > now ? 1 : 0);
     }
     for (const pl of this.pillars) {
       const drop = Phaser.Math.Clamp(1 - (pl.landAt - now) / PILLAR_DROP_MS, 0, 1);
@@ -1819,8 +1873,8 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
 
     this.api.setStatusIndicator('passion-water', playerIsDevotion ? {
       name: 'Holy Water', emoji: '💧', color: DEV.water,
-      description: `${s.waterCharges} of ${WATER_CHARGES} bottles in hand. One refills every `
-        + `${WATER_RECHARGE_MS / 1000}s.`,
+      description: `${s.waterCharges} of ${this.waterMax('player')} bottles in hand. One refills every `
+        + `${this.waterRefillMs('player') / 1000}s.`,
       count: s.waterCharges, priority: 60,
     } : null);
 
@@ -1871,10 +1925,10 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
       name: c.held ? (c.raised ? 'Crucifix Raised' : 'Crucifix in Hand') : 'Crucifix', emoji: '✝️', color: DEV.gold,
       description: c.held
         ? (c.raised
-          ? `Held aloft: its ${AURA_R}px aura stands round you and moves with you. Click to lower it, F to set it down here.`
+          ? `Held aloft: its ${this.auraR('player')}px aura stands round you and moves with you. Click to lower it, F to set it down here.`
           : 'Carried. Click to raise it — the aura goes up round you — or press F to set it down where you stand.')
-        : `Standing. No enemy can enter its ${AURA_R}px aura, and every shot they fire into `
-          + 'it gives them 1 faith. Plant another to move it.',
+        : `Standing. No enemy can enter its ${this.auraR('player')}px aura, and every shot they fire into `
+          + `it gives them ${this.shotFaith('player')} faith. ${this.focus('player', 'sanctuary') ? `Standing in it heals you ${SANCTUARY_HPS} a second. ` : ''}Plant another to move it.`,
       priority: 58,
     } : null);
   }
@@ -2281,7 +2335,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
     if (!c || !this.alive(npc) || !this.alive(p)) return;
     const d = Phaser.Math.Distance.Between(npc.x, npc.y, p.x, p.y);
     if (!c.held) {
-      if (d < 170 && Phaser.Math.Distance.Between(npc.x, npc.y, c.x, c.y) <= AURA_R && this.canAct(npc, false)) {
+      if (d < 170 && Phaser.Math.Distance.Between(npc.x, npc.y, c.x, c.y) <= this.auraR('npc') && this.canAct(npc, false)) {
         this.pickUpCrucifix('npc');
         if (this.canAct(npc, true)) this.setRaised('npc', true);
       }
@@ -2313,7 +2367,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
     if (!this.alive(p)) return false;
     if (this.puddles.some((w) => w.owner === 'npc' && Phaser.Math.Distance.Between(p.x, p.y, w.x, w.y) < this.splash('npc', PUDDLE_R))) return true;
     return this.crucifixes.some((c) => c.owner === 'npc'
-      && Phaser.Math.Distance.Between(p.x, p.y, c.x, c.y) < AURA_R + 40);
+      && Phaser.Math.Distance.Between(p.x, p.y, c.x, c.y) < this.auraR('npc') + 40);
   }
 
   /**
@@ -2352,7 +2406,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
 
     const mine = this.crucifixes.find((c) => c.owner === 'npc');
     if (dist < 150) {
-      if (!mine || Phaser.Math.Distance.Between(mine.x, mine.y, npc.x, npc.y) > AURA_R * 0.6) {
+      if (!mine || Phaser.Math.Distance.Between(mine.x, mine.y, npc.x, npc.y) > this.auraR('npc') * 0.6) {
         out.crucifixPoint = { x: npc.x, y: npc.y };
       }
     } else if (!mine) {
@@ -2376,10 +2430,10 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
       return Phaser.Math.Clamp((time - s.chargeStartedAt) / SERMON_CHARGE_MS, 0, 1);
     }
     if (abilityId === 'passion-holy-water') {
-      if (s.waterCharges >= WATER_CHARGES) return 1;
+      if (s.waterCharges >= this.waterMax('player')) return 1;
       const next = s.waterRefills[0] ?? time;
-      const into = 1 - Phaser.Math.Clamp((next - time) / WATER_RECHARGE_MS, 0, 1);
-      return Phaser.Math.Clamp((s.waterCharges + into) / WATER_CHARGES, 0, 1);
+      const into = 1 - Phaser.Math.Clamp((next - time) / this.waterRefillMs('player'), 0, 1);
+      return Phaser.Math.Clamp((s.waterCharges + into) / this.waterMax('player'), 0, 1);
     }
     if (abilityId === 'passion-ascendance' && s.chariotAt > time) {
       return Phaser.Math.Clamp((s.chariotAt - time) / ASCEND_WARN_MS, 0, 1);

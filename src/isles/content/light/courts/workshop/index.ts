@@ -3,7 +3,6 @@ import { WORKSHOP_AREA } from './area';
 import { WORKSHOP_ENCOUNTERS, WORKSHOP_GIMMICKS } from './encounters';
 import { WORKSHOP_FLOOR } from './floor';
 import { FALLEN } from './fallen';
-import { ART_ARTIFEX, WORKSHOP_FISH, WORKSHOP_FISHERIES, WORKSHOP_ITEMS, WORKSHOP_SCRIPTS, WORKSHOP_SHOPS } from './items';
 import { WORKSHOP_COLOR } from './palette';
 import { ARTIFEX_BOSS } from './prince';
 import { WORKSHOP_QUESTS } from './quests';
@@ -22,7 +21,7 @@ export const WORKSHOP_COURT: CourtBundle = {
     isle: 'light',
     element: 'creation',
     name: 'The Workshop Court',
-    prince: { id: 'artifex', name: 'Prince Artifex', title: 'the Radiance of the Workshop', artifact: ART_ARTIFEX },
+    prince: { id: 'artifex', name: 'Prince Artifex', title: 'the Radiance of the Workshop' },
     tier: 3,
     area: 'workshop',
     floor: WORKSHOP_FLOOR,
@@ -33,10 +32,5 @@ export const WORKSHOP_COURT: CourtBundle = {
   area: WORKSHOP_AREA,
   gimmicks: WORKSHOP_GIMMICKS,
   boss: ARTIFEX_BOSS,
-  items: WORKSHOP_ITEMS,
-  scripts: WORKSHOP_SCRIPTS,
-  shops: WORKSHOP_SHOPS,
-  fish: WORKSHOP_FISH,
-  fisheries: WORKSHOP_FISHERIES,
   fallen: FALLEN,
 };

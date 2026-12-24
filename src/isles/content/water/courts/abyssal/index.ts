@@ -2,7 +2,6 @@ import type { CourtBundle, GimmickDef } from '../../../../IslesTypes';
 import { ABYSSAL_AREA } from './area';
 import { ABYSSAL_ENCOUNTERS } from './encounters';
 import { abyssalFloor } from './floor';
-import { ABYSSAL_FISH, ABYSSAL_FISHERIES, ABYSSAL_ITEMS, ABYSSAL_SCRIPTS, ABYSSAL_SHOPS } from './items';
 import { LANTERNJAW_BOSS } from './lanternjaw';
 import { ABYSSAL_QUESTS } from './quests';
 import { lureGimmick } from './gimmicks/theLure';
@@ -27,7 +26,7 @@ export const ABYSSAL_COURT: CourtBundle = {
     isle: 'water',
     element: 'depths',
     name: 'The Abyssal Court',
-    prince: { id: 'lanternjaw', name: 'Prince Lanternjaw', title: 'the Lamp Below', artifact: 'art-lanternjaw' },
+    prince: { id: 'lanternjaw', name: 'Prince Lanternjaw', title: 'the Lamp Below' },
     tier: 4,
     area: 'abyssal',
     floor: abyssalFloor,
@@ -38,10 +37,5 @@ export const ABYSSAL_COURT: CourtBundle = {
   area: ABYSSAL_AREA,
   gimmicks: GIMMICKS,
   boss: LANTERNJAW_BOSS,
-  items: ABYSSAL_ITEMS,
-  scripts: ABYSSAL_SCRIPTS,
-  shops: ABYSSAL_SHOPS,
-  fish: ABYSSAL_FISH,
-  fisheries: ABYSSAL_FISHERIES,
   fallen: FALLEN,
 };

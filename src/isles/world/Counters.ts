@@ -1,24 +1,30 @@
 import Phaser from 'phaser';
 import { FONT_DISPLAY, FONT_UI, FONT_MONO } from '../../ui';
 import { Sfx } from '../../audio';
-import { describeEffect } from '../../data/Items';
 import * as Save from '../IslesSave';
-import { MAX_ITEMS } from '../IslesSave';
 import { isCheatMode } from '../../data/Cheats';
 import {
-  getShop, getBakery, getIsleItem, boats, dockUpgrades, getUber, getRod, ISLES, ALL_ISLE_IDS, routeOpen, getIsle, PINNACLE,
+  allFish, getFish, dockUpgrades, getUber, getRod, ISLES, ALL_ISLE_IDS, routeOpen, getIsle, PINNACLE,
   meteorArea, getMeteor,
 } from '../IslesRegistry';
-import type { CourtDef, IsleItemDef } from '../IslesTypes';
+import type { CourtDef, RodDef, ShopDef } from '../IslesTypes';
+import { anglerRecipes, BASIC_RODS, coinsBack, coinsFor, crateCoins } from '../content/stores';
+import { drawFish, drawRod } from '../art/FishArt';
+import { drawBottle, drawCrate } from '../../potions/PotionArt';
+import { bottleName, bottleText, bottleWorth, ISLE_NAMES, lastsText, parseBottle } from '../../potions/PotionDefs';
+import { CRATES } from '../../potions/Crates';
+import { bag, countOf, CrateId, crates, giveCrate, givePotion, takePotion } from '../../potions/PotionSave';
 import { charmPrice, courtCharms } from '../../data/charms/CharmDefs';
 import { grantCharm, ownsCharm } from '../../data/charms/CharmSave';
 import { describeCharm } from '../../data/charms/CharmTypes';
 import { drawRune } from '../../ui/charms/RuneArt';
 import * as Quests from '../systems/Quests';
+import { shipFaults, shipStats } from '../sea/ShipBlocks';
+import { SINS } from '../sea/Runes';
 import { woodButton, onRightClick, onWheel } from './IslesUi';
 
 /**
- * The counters you walk up to: a shop, the tackle stall, a bakery, the dock. Each is one
+ * The counters you walk up to: a shop, the isle's angler, the dock. Each is one
  * screen-space ledger panel (rows on the left, the selected row's detail on the right) drawn over
  * the living world. Mouse first: click a row to pick it (click it again, or the button, to act),
  * the wheel scrolls, click a tab, ✕ or right-click leaves. Keyboard still works: W/S pick, E acts,
@@ -240,74 +246,81 @@ export class LedgerPanel {
   }
 }
 
-// ── Item read-outs ─────────────────────────────────────────────────────
+// ── Rows ───────────────────────────────────────────────────────────────
 
-export function itemDetail(it: IsleItemDef): string[] {
-  const kind = {
-    item: it.relic ? `Relic — never used up. Wear up to ${MAX_ITEMS} items or relics` : `Item — wear up to ${MAX_ITEMS}. Used up by the fight you win with it`,
-    food: 'Meal — eaten before your next fight',
-    artifact: 'Artifact — one equipped at a time',
-    fish: 'Fish — sell it, cook it, or eat it raw',
-    material: 'Ingredient',
-    rod: 'Fishing rod',
-    key: 'Key',
-  }[it.kind];
-  const out = [kind, '', `“${it.flavor}”`, ''];
-  if (it.effect) out.push(...describeEffect(it.effect).map((l) => `• ${l}`));
-  for (const l of it.scriptText ?? []) out.push(`• ${l}`);
-  if (it.scriptText?.length && it.potency) out.push(`• Its damage, healing and boosts land ${Math.round((it.potency - 1) * 100)}% stronger than listed`);
-  if (it.kind === 'rod') {
-    const r = getRod(it.id);
-    if (r) out.push(`• Fishes: ${r.kinds.join(', ')}`, `• Control ×${r.control}`);
-  }
-  return out;
-}
+const GOOD = '#9dffb0', PRICE = '#ffd27a', POOR = '#c86a5a';
+const afford = (n: number): string => (Save.S().coins >= n ? PRICE : POOR);
 
-const owned = (it: IsleItemDef): boolean => ((it.kind === 'item' && !!it.relic) || it.kind === 'artifact' || it.kind === 'rod') && Save.count(it.id) > 0;
-
-function buyRow(it: IsleItemDef, onBought?: () => void): Row {
-  const have = Save.count(it.id);
-  const price = it.price ?? 0;
-  const isOwned = owned(it);
+function potionRow(key: string, markup = 1): Row {
+  const price = Math.round(coinsFor(key) * markup), have = countOf(key);
   return {
-    icon: it.emoji,
-    name: it.name + (have > 0 && !isOwned ? `  ×${have}` : ''),
-    right: isOwned ? 'OWNED' : `${price} 🪙`,
-    rightColor: isOwned ? '#9dffb0' : Save.S().coins >= price ? '#ffd27a' : '#c86a5a',
-    detail: itemDetail(it),
-    verb: isOwned ? null : 'BUY',
-    dim: isOwned,
+    icon: '', draw: (g, x, y, r) => drawBottle(g, key, x, y, r), name: bottleName(key) + (have ? `  ×${have}` : ''),
+    right: `${price} 🪙`, rightColor: afford(price),
+    detail: [...bottleText(key), lastsText(key)].filter(Boolean), verb: 'BUY',
     act: () => {
       if (!Save.spendCoins(price)) { Sfx.play('ui-denied'); return 'Not enough coins.'; }
-      Save.give(it.id, 1);
-      if (it.kind === 'rod' && !Save.S().rod) { Save.S().rod = it.id; Save.persist(); }
+      givePotion(key);
       Sfx.play('ui-purchase');
-      onBought?.();
-      return `Bought ${it.name}.`;
+      return `Bought a ${bottleName(key)}.`;
     },
   };
 }
 
-function sellRows(): Row[] {
-  const s = Save.S();
-  const rows: Row[] = [];
-  for (const [id, n] of Object.entries(s.inv)) {
-    const it = getIsleItem(id);
-    if (!it || !it.sell || n <= 0) continue;
-    if (it.kind === 'item' || it.kind === 'artifact' || it.kind === 'rod') continue;
-    rows.push({
-      icon: it.emoji, name: `${it.name}  ×${n}`, right: `+${it.sell} 🪙`, rightColor: '#9dffb0',
-      detail: itemDetail(it), verb: 'SELL ONE',
-      act: () => {
-        if (!Save.take(id, 1)) return null;
-        Save.addCoins(it.sell!);
-        Sfx.play('money');
-        return `Sold ${it.name} for ${it.sell} coins.`;
-      },
-    });
-  }
-  return rows;
+function crateRow(id: CrateId, markup = 1): Row {
+  const price = Math.round(crateCoins(id) * markup), d = CRATES[id], have = crates()[id] ?? 0;
+  return {
+    icon: '', draw: (g, x, y, r) => drawCrate(g, id, x, y, r * 1.7), name: d.name + (have ? `  ×${have}` : ''),
+    right: `${price} 🪙`, rightColor: afford(price), detail: [d.text, '', 'Open it from your inventory.'], verb: 'BUY',
+    act: () => {
+      if (!Save.spendCoins(price)) { Sfx.play('ui-denied'); return 'Not enough coins.'; }
+      giveCrate(id);
+      Sfx.play('ui-purchase');
+      return `Bought a ${d.name}.`;
+    },
+  };
 }
+
+export function rodDetail(rod: RodDef): string[] {
+  return [`“${rod.flavor}”`, '', `Control ×${rod.control}: a wider catch band.`,
+    ...(rod.isle ? [`In the waters of ${ISLE_NAMES[rod.isle]}: a wider band still, and its own fish bite twice as often.`] : []),
+    ...(rod.haul ? [`${Math.round(rod.haul.chance * 100)}% of catches bring up a crate or a potion as well${rod.haul.rich ? ', and good ones' : ''}.`] : [])];
+}
+
+function rodRow(id: string): Row {
+  const rod = getRod(id)!, mine = Save.count(id) > 0, price = rod.price ?? 0;
+  return {
+    icon: '', draw: (g, x, y, r) => drawRod(g, rod, x, y, r), name: rod.name, right: mine ? 'OWNED' : `${price} 🪙`, rightColor: mine ? GOOD : afford(price),
+    detail: rodDetail(rod), verb: mine ? null : 'BUY', dim: mine,
+    act: () => {
+      if (!Save.spendCoins(price)) { Sfx.play('ui-denied'); return 'Not enough coins.'; }
+      Save.gainRod(id);
+      Sfx.play('ui-purchase');
+      return `Bought the ${rod.name}.`;
+    },
+  };
+}
+
+const fishRows = (): Row[] => allFish().filter((f) => Save.count(f.id) > 0).map((f) => ({
+  icon: '', draw: (g, x, y, r) => drawFish(g, f, x, y, r), name: `${f.name}  ×${Save.count(f.id)}`, right: `+${f.sell} 🪙`, rightColor: GOOD,
+  detail: [`“${f.flavor}”`, '', f.home === 'rare' ? 'Rare. Anglers need it for X-Potions and for their rod.' : 'Anglers brew with it.'], verb: 'SELL ONE',
+  act: () => {
+    if (!Save.take(f.id, 1)) return null;
+    Save.addCoins(f.sell);
+    Sfx.play('money');
+    return `Sold a ${f.name} for ${f.sell} coins.`;
+  },
+}));
+
+const sellRows = (): Row[] => [...fishRows(), ...Object.keys(bag()).filter((k) => bottleWorth(k) > 0).map((key): Row => ({
+  icon: '', draw: (g, x, y, r) => drawBottle(g, key, x, y, r), name: `${bottleName(key)}  ×${countOf(key)}`, right: `+${coinsBack(key)} 🪙`, rightColor: GOOD,
+  detail: bottleText(key), verb: 'SELL ONE',
+  act: () => {
+    if (!takePotion(key)) return null;
+    Save.addCoins(coinsBack(key));
+    Sfx.play('money');
+    return `Sold a ${bottleName(key)} for ${coinsBack(key)} coins.`;
+  },
+}))];
 
 /** The two charms this court cuts, in its own element's signs. */
 function charmRows(court: CourtDef): Row[] {
@@ -330,77 +343,61 @@ function charmRows(court: CourtDef): Row[] {
   });
 }
 
-export function openShop(p: LedgerPanel, shopId: string, accent: number, onClose?: () => void, court?: CourtDef): boolean {
-  const shop = getShop(shopId);
-  if (!shop) return false;
-  const tabs: Tab[] = [{
-    label: 'BUY',
-    rows: () => shop.stock.map((id) => getIsleItem(id)).filter((x): x is IsleItemDef => !!x).map((it) => buyRow(it)),
-  }];
+/** A shop: potions, Item crates and (in a port) rods. The dark market of a court in anarchy keeps other stock. */
+export function openShop(p: LedgerPanel, title: string, stock: ShopDef, accent: number, onClose?: () => void, court?: CourtDef): void {
+  const tabs: Tab[] = [
+    { label: 'POTIONS', rows: () => stock.potions.map((k) => potionRow(k, stock.markup)) },
+    { label: 'CRATES', rows: () => stock.crates.map((c) => crateRow(c, stock.markup)) },
+  ];
+  if (stock.rods.length) tabs.push({ label: 'RODS', rows: () => stock.rods.map(rodRow) });
   if (court) tabs.push({ label: 'CHARMS', rows: () => charmRows(court) });
   tabs.push({ label: 'SELL', rows: sellRows });
-  p.open(shop.name, tabs, accent, onClose);
-  return true;
+  p.open(title, tabs, accent, onClose);
 }
 
-export function openBakery(p: LedgerPanel, bakeryId: string, accent: number, onClose?: () => void, toast?: (s: string) => void): boolean {
-  const b = getBakery(bakeryId);
-  if (!b) return false;
-  const rows = (): Row[] => b.recipes.map((r) => {
-    const out = getIsleItem(r.output);
-    const canIn = r.inputs.every((i) => Save.count(i.item) >= i.count);
-    const can = canIn && Save.S().coins >= r.coins;
-    const need = r.inputs.map((i) => {
-      const it = getIsleItem(i.item);
-      return `${Save.count(i.item) >= i.count ? '✓' : '✗'} ${it?.emoji ?? '?'} ${it?.name ?? i.item}  ${Save.count(i.item)}/${i.count}`;
-    });
+/** The isle's angler: turns fish into potions, makes the isle's rod, sells the plain ones and buys the catch. */
+export function openAngler(p: LedgerPanel, title: string, isle: string, accent: number, onClose?: () => void, toast?: (s: string) => void): void {
+  const rows = (): Row[] => anglerRecipes(isle).map((r) => {
+    const rod = r.rod ? getRod(r.rod) : undefined, key = r.potion ?? '';
+    const has = r.inputs.every((i) => Save.count(i.fish) >= i.count), mine = !!rod && Save.count(rod.id) > 0;
+    const need = r.inputs.map((i) => `${Save.count(i.fish) >= i.count ? '✓' : '✗'} ${getFish(i.fish)?.name ?? i.fish}  ${Save.count(i.fish)}/${i.count}`);
+    const can = has && !mine && Save.S().coins >= r.coins;
     return {
-      icon: out?.emoji ?? '🍞',
-      name: r.name,
-      right: `${r.coins} 🪙`,
-      rightColor: can ? '#ffd27a' : '#c86a5a',
-      detail: ['Needs:', ...need, '', ...(out ? itemDetail(out) : [])],
-      verb: can ? 'BAKE' : null,
-      dim: !can,
+      icon: '', draw: (g, x, y, rr) => (rod ? drawRod(g, rod, x, y, rr) : drawBottle(g, key, x, y, rr)),
+      name: rod ? rod.name : bottleName(key), right: mine ? 'OWNED' : `${r.coins} 🪙`, rightColor: mine ? GOOD : can ? PRICE : POOR,
+      detail: ['Takes:', ...need, '', ...(rod ? rodDetail(rod) : [...bottleText(key), lastsText(key)]).filter(Boolean)],
+      verb: can ? (rod ? 'MAKE' : 'BREW') : null, dim: !can,
       act: () => {
-        if (!r.inputs.every((i) => Save.count(i.item) >= i.count) || !Save.spendCoins(r.coins)) return 'Missing ingredients.';
-        for (const i of r.inputs) Save.take(i.item, i.count);
-        Save.give(r.output, r.makes ?? 1);
+        if (!r.inputs.every((i) => Save.count(i.fish) >= i.count)) return 'Not enough fish.';
+        if (!Save.spendCoins(r.coins)) return 'Not enough coins.';
+        for (const i of r.inputs) Save.take(i.fish, i.count);
         Sfx.play('craft-complete');
-        for (const l of Quests.notify({ kind: 'cook', recipe: r.id })) toast?.(l);
-        return `${out?.name ?? r.output} ×${r.makes ?? 1}, fresh from the oven.`;
+        if (rod) { Save.gainRod(rod.id); return `The ${rod.name} is yours.`; }
+        givePotion(key);
+        for (const part of parseBottle(key)?.parts ?? []) for (const l of Quests.notify({ kind: 'brew', potion: part })) toast?.(l);
+        return `Brewed a ${bottleName(key)}.`;
       },
     };
   });
-  p.open(b.name, [{ label: 'RECIPES', rows }, { label: 'SELL', rows: sellRows }], accent, onClose);
-  return true;
+  p.open(title, [{ label: 'BREW', rows }, { label: 'RODS', rows: () => BASIC_RODS.map((r) => rodRow(r.id)) }, { label: 'SELL', rows: sellRows }], accent, onClose);
 }
 
-/** The dock: boats, upgrades, uber-upgrades and casting off. */
+/** The dock: the shipyard, upgrades, uber-upgrades and casting off. */
 /** `here` is the isle the dock stands on — every other charted isle is a crossing from it. */
-export function openDock(p: LedgerPanel, accent: number, here: string, setSail: (dest: string) => void, onClose?: () => void): void {
+export function openDock(p: LedgerPanel, accent: number, here: string, setSail: (dest: string) => void, toYard: () => void, onClose?: () => void): void {
   const s = () => Save.S();
-  const boatRows = (): Row[] => boats().map((b) => {
-    const mine = s().boat.owned === b.id;
-    return {
-      icon: '⛵', name: b.name, right: mine ? 'MOORED' : `${b.price} 🪙`,
-      rightColor: mine ? '#9dffb0' : s().coins >= b.price ? '#ffd27a' : '#c86a5a',
+  const yardRows = (): Row[] => {
+    const b = s().boat, st = shipStats(b.cells, b.upgrades), faults = shipFaults(b.cells);
+    return [{
+      icon: '🔨', name: 'The shipwright', right: !st.blocks ? 'NO SHIP' : faults.length ? 'NOT READY' : `HULL ${st.hull}`, rightColor: faults.length ? '#ffb07a' : '#9dffb0',
       detail: [
-        `Hull ${b.hull} · Speed ${b.speed} · Handling ${b.handling} · Hold ×${b.hold}`,
-        '',
-        'A boat lost at sea is gone for good, along with what you paid for it.',
-        s().boat.owned && !mine ? 'Buying this replaces your current boat (no refund).' : '',
+        ...(st.blocks ? [`${st.blocks} blocks · hull ${st.hull} · speed ${st.speed} · hold ×${st.hold}`, `Masts ${st.masts} · engines ${st.engines} · nets ${st.nets} · cannons ${st.cannons}`, ''] : []),
+        ...faults, ...(faults.length ? [''] : []),
+        'Build a ship block by block, or start from a blueprint.', 'A ship that sinks loses about a third of its blocks. The rest is towed home.',
       ],
-      verb: mine ? null : 'BUY',
-      act: () => {
-        if (!Save.spendCoins(b.price)) return 'Not enough coins.';
-        s().boat.owned = b.id;
-        Save.persist();
-        Sfx.play('ui-purchase');
-        return `${b.name} is yours. Mind the rocks.`;
-      },
-    };
-  });
+      verb: 'BUILD', act: () => { toYard(); return null; },
+    }];
+  };
   const upRows = (): Row[] => dockUpgrades().map((u) => {
     const lvl = s().boat.upgrades[u.id] ?? 0;
     const next = u.prices[lvl];
@@ -408,7 +405,7 @@ export function openDock(p: LedgerPanel, accent: number, here: string, setSail: 
       icon: '🔧', name: `${u.name}  ${'◆'.repeat(lvl)}${'◇'.repeat(u.prices.length - lvl)}`,
       right: next === undefined ? 'MAX' : `${next} 🪙`,
       rightColor: next === undefined ? '#9dffb0' : s().coins >= next ? '#ffd27a' : '#c86a5a',
-      detail: [u.text, '', 'Upgrades stay with you across every boat you own.'],
+      detail: [u.text, '', 'Upgrades stay with you whatever you build.'],
       verb: next === undefined ? null : 'UPGRADE',
       act: () => {
         if (next === undefined || !Save.spendCoins(next)) return 'Not enough coins.';
@@ -434,10 +431,17 @@ export function openDock(p: LedgerPanel, accent: number, here: string, setSail: 
     return rows;
   };
   const sailRows = (): Row[] => {
-    const has = !!s().boat.owned;
+    const has = !shipFaults(s().boat.cells).length;
+    const slain = SINS.filter((x) => s().runes[x.id]?.slain).length, awake = SINS.filter((x) => s().runes[x.id]?.lit).length;
     const rows: Row[] = [
       {
-        icon: '🌊', name: 'The Far Wastes', right: has ? `best ${s().wastesBest}m` : 'NO BOAT',
+        icon: '🗿', name: 'The Seas of Oblivion', right: has ? `${slain}/7 worms` : 'NO SHIP', rightColor: '#c9b0ff',
+        detail: ['Open ocean. Steer her yourself, and land at any isle whose waters are open.', '', 'Seven rune stones stand out there. Sail up to one and it shows what potions it wants. Something lives under each.', '', `Awake: ${awake} of 7. Killed: ${slain} of 7.`],
+        verb: has ? 'SET SAIL' : null,
+        act: () => { setSail('oblivion'); return null; },
+      },
+      {
+        icon: '🌊', name: 'The Far Wastes', right: has ? `best ${s().wastesBest}m` : 'NO SHIP',
         detail: ['Endless sea. Deeper is darker, richer and stranger.', 'Sea beasts surface out there — they drop Uber-upgrade parts.', 'Turn back any time with the coins you have hauled.'],
         verb: has ? 'SET SAIL' : null,
         act: () => { setSail('wastes'); return null; },
@@ -448,7 +452,7 @@ export function openDock(p: LedgerPanel, accent: number, here: string, setSail: 
       const open = routeOpen(isle.id);
       const prev = getIsle(ALL_ISLE_IDS[ALL_ISLE_IDS.indexOf(isle.id) - 1] ?? '');
       rows.push({
-        icon: isle.outer ? '⛈️' : '🧭', name: isle.name, right: !open ? 'NO CHART' : has ? (isle.outer ? 'ROUGH SEAS' : 'CROSSING') : 'NO BOAT',
+        icon: isle.outer ? '⛈️' : '🧭', name: isle.name, right: !open ? 'NO CHART' : has ? (isle.outer ? 'ROUGH SEAS' : 'CROSSING') : 'NO SHIP',
         rightColor: open && has ? (isle.outer ? '#ffb07a' : '#9dd8ff') : '#8a6a4a',
         detail: open
           ? [`Held by ${isle.monarch.name}, ${isle.monarch.title}.`, '',
@@ -466,7 +470,7 @@ export function openDock(p: LedgerPanel, accent: number, here: string, setSail: 
       const open = routeOpen(PINNACLE.id);
       const fallen = ISLES.filter((i) => s().monarchs.includes(i.monarch.id)).length;
       rows.push({
-        icon: '🗡️', name: PINNACLE.name, right: !open ? 'THE SHROUD' : has ? 'THE LAST CROSSING' : 'NO BOAT',
+        icon: '🗡️', name: PINNACLE.name, right: !open ? 'THE SHROUD' : has ? 'THE LAST CROSSING' : 'NO SHIP',
         rightColor: open && has ? '#c9b0ff' : '#8a6a4a',
         detail: open
           ? ['The black spire in the middle of the sea. The storm that hid it is gone.', '',
@@ -506,7 +510,7 @@ export function openDock(p: LedgerPanel, accent: number, here: string, setSail: 
   };
   p.open('THE DOCKS', [
     { label: 'SAIL', rows: sailRows },
-    { label: 'BOATS', rows: boatRows },
+    { label: 'SHIPYARD', rows: yardRows },
     { label: 'UPGRADES', rows: upRows },
     { label: 'UBER', rows: uberRows },
   ], accent, onClose);

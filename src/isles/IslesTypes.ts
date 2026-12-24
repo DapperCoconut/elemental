@@ -143,7 +143,7 @@ export interface Talk {
   sets?: string;
 }
 
-export type NpcRole = 'shop' | 'bakery' | 'dock' | 'tackle' | 'banker';
+export type NpcRole = 'shop' | 'angler' | 'dock' | 'banker';
 
 export interface NpcDef {
   id: string;
@@ -157,7 +157,7 @@ export interface NpcDef {
   /** Only present while this holds (e.g. hiding until their prince falls). */
   present?: Cond;
   talks: Talk[];
-  /** Counter this NPC keeps: E opens it after the talk. Id of the shop / bakery / dock. */
+  /** Counter this NPC keeps: E opens it after the talk. What a shop or an angler has is worked out in `content/stores.ts`. */
   role?: { kind: NpcRole; id: string };
   /** Ambient lines they mutter when you walk by, per state (first matching wins). */
   barks?: Talk[];
@@ -193,14 +193,14 @@ export type QuestObjective =
   | { kind: 'prince'; prince: string }
   /** Land `count` of a fish (any caught after the stage begins). */
   | { kind: 'fish'; fish: string; count: number }
-  /** Hand `count` of an item to an NPC (taken from the inventory). */
+  /** Hand `count` of something to an NPC: a fish's id, or `potion-<id>` for any bottle of that potion. */
   | { kind: 'deliver'; npc: string; item: string; count: number; lines: string[] }
   /** Pick up quest-only pickups the engine spawns at these spots while the stage is live. */
   | { kind: 'collect'; area: string; spots: Pt[]; label: string; emoji: string; color: number }
   /** Walk to a place. */
   | { kind: 'visit'; area: string; at: Pt; r: number; label: string }
-  /** Have a bakery make this recipe. */
-  | { kind: 'cook'; recipe: string };
+  /** Have an angler brew this potion (any size). */
+  | { kind: 'brew'; potion: string };
 
 export interface QuestStage {
   objective: QuestObjective;
@@ -223,7 +223,8 @@ export interface QuestDef {
   stages: QuestStage[];
   /** Said by the giver on turn-in (always the final beat). */
   complete: string[];
-  reward: { orbs: number; coins?: number; item?: string; itemCount?: number };
+  /** `potions` are bottle keys (`heal:b`, see `PotionDefs`). */
+  reward: { orbs: number; coins?: number; potions?: string[]; crate?: import('../potions/PotionSave').CrateId };
 }
 
 // ── Places ─────────────────────────────────────────────────────────────
@@ -257,7 +258,7 @@ export type Poi =
   | { kind: 'monarch'; id: string; at: Pt }
   | { kind: 'waystone'; at: Pt }
   | { kind: 'sign'; at: Pt; text: string }
-  | { kind: 'chest'; id: string; at: Pt; coins?: number; item?: string; orbs?: number; open?: Cond }
+  | { kind: 'chest'; id: string; at: Pt; crate: import('../potions/PotionSave').CrateId; orbs?: number; open?: Cond }
   /** A door into another area that is not an edge exit (a dungeon, a cellar). */
   | { kind: 'door'; at: Pt; to: string; arrive: Pt; label: string; open?: Cond; lockedText?: string }
   /** Fishing water. Cast from anywhere within `reach` of the shape. */
@@ -582,137 +583,70 @@ export interface GimmickDef {
 /** The arena floor for a court's fights, painted once under everything. */
 export type ArenaFloor = (g: Phaser.GameObjects.Graphics, W: number, H: number, rng: () => number) => void;
 
-// ── Items ──────────────────────────────────────────────────────────────
+// ── Counters ───────────────────────────────────────────────────────────
 
-export type IsleItemKind = 'item' | 'food' | 'artifact' | 'fish' | 'material' | 'rod' | 'key';
-
-export interface IsleItemDef {
-  id: string;
-  name: string;
-  emoji: string;
-  kind: IsleItemKind;
-  /** Shop price in coins (absent: not sold). */
-  price?: number;
-  /** What a shop pays you for one. */
-  sell?: number;
-  flavor: string;
-  /** Plain stats + generic triggered behaviours (see Items.ts). */
-  effect?: ItemEffect;
-  /** Bespoke runtime behaviour — id into `ITEM_SCRIPTS`. */
-  script?: string;
-  /** Hand-written lines for what the script does (stat lines are generated). */
-  scriptText?: string[];
-  /** Isle the item belongs to (journal grouping). */
-  isle: string;
-  /**
-   * Set by the registry, never by content. How much harder the item's script hits, heals and boosts than the
-   * numbers written in it: shop items are used up by the fight they win, so they are strong.
-   */
-  potency?: number;
-  /** Set by the registry on `item`s: no counter sells it, so it is a Relic — worn for good, never used up. */
-  relic?: boolean;
-}
-
-export interface ItemScriptCtx {
-  scene: Phaser.Scene;
-  W: number;
-  H: number;
-  player: Fighter;
-  npc: Fighter;
-  rng: () => number;
-  hit(f: Fighter, amount: number, x?: number, y?: number): void;
-  heal(f: Fighter, amount: number): void;
-  float(x: number, y: number, text: string, color: string): void;
-  flash(x: number, y: number, color: number): void;
-  sfx(name: string): void;
-  /** Slot of an ability id for the player's element: 'click' | 'e' | 'r' | 'f' | 'q'. */
-  slotOf(abilityId: string): string | null;
-  /** Shave time off one of the player's cooldowns. */
-  refund(abilityId: string, ms: number): void;
-  /** Temporary multiplier on damage the *foe* takes (i.e. your damage), stacked by the kit. */
-  boostDamage(mult: number, ms: number): void;
-  /** Temporary multiplier on the player's speed. */
-  boostSpeed(mult: number, ms: number): void;
-  /** Positional shove, clamped to the arena — an item that knocks the foe back. */
-  nudge(f: Fighter, dx: number, dy: number): void;
-  /** A real stun (see GimmickCtx.stun). */
-  stun(f: Fighter, ms: number): void;
-  /** Where a fighter is looking (see GimmickCtx.facing). */
-  facing(f: Fighter): number;
-}
-
-export interface ItemScript {
-  /** `time` is scene ms; `dt` is SECONDS. */
-  update?(time: number, dt: number): void;
-  onHitDealt?(amount: number): void;
-  onHitTaken?(amount: number): void;
-  onCast?(abilityId: string, slot: string | null): void;
-  drawGround?(g: Phaser.GameObjects.Graphics, time: number): void;
-  drawAir?(g: Phaser.GameObjects.Graphics, time: number): void;
-}
-
-export type ItemScriptFactory = (ctx: ItemScriptCtx) => ItemScript;
-
+/** What a counter has in: bottle keys, crates and rods. Built by `content/stores.ts`. */
 export interface ShopDef {
-  id: string;
-  name: string;
-  stock: string[];
-  /** Buys fish / materials at their `sell` price. */
-  buys?: boolean;
+  potions: string[];
+  crates: import('../potions/PotionSave').CrateId[];
+  rods: string[];
+  /** Prices are this many times the usual (the dark market). */
+  markup?: number;
 }
 
+/** One thing an angler makes out of fish. */
 export interface RecipeDef {
   id: string;
-  name: string;
-  inputs: { item: string; count: number }[];
+  /** Bottle key, or a rod. */
+  potion?: string;
+  rod?: string;
+  inputs: { fish: string; count: number }[];
   coins: number;
-  output: string;
-  /** How many the oven turns out. Default 1. */
-  makes?: number;
-}
-
-export interface BakeryDef {
-  id: string;
-  name: string;
-  recipes: RecipeDef[];
 }
 
 // ── Fishing ────────────────────────────────────────────────────────────
 
 export interface FishDef {
-  /** Item id — a fish is an `IsleItemDef` of kind 'fish' with the same id. */
   id: string;
-  fisheries: string[];
-  /** Relative weight in its fisheries. */
+  name: string;
+  /** `any` water, off a port (`ocean`), or one isle's waters only. */
+  home: 'any' | 'ocean' | 'isle' | 'rare';
+  isle?: string;
+  /** Relative weight in the waters it lives in. */
   weight: number;
   /** 1 (lazy) – 5 (thrashing): how hard the reel is. */
   fight: number;
   /** Size range in cm for the log. */
   size: [number, number];
-  /** Rod needed (by id). Absent: any rod. */
-  rod?: string;
-  /** Only bites at night / in the rain, etc. — flavour gating via a Cond. */
-  when?: Cond;
+  /** Coins from an angler. */
+  sell: number;
+  color: number;
+  fin: number;
+  shape: 'slim' | 'plain' | 'round' | 'long' | 'eel' | 'ray' | 'crab' | 'sword' | 'lure' | 'axolotl' | 'comet';
+  flavor: string;
 }
 
 export interface FisheryDef {
   id: string;
   name: string;
+  isle: string;
+  /** The sea off a port: ocean fish bite here too. */
+  ocean: boolean;
   /** Water look for the bobber splash. */
   kind: 'sea' | 'lava' | 'pond' | 'wax' | 'steam' | 'oil' | 'ice' | 'ink' | 'abyss' | 'bog' | 'syrup'
-    /** Fishing off a cliff edge down into the cloud sea; `aurora` a pool of cooling starlight. Both need the skyline rod. */
+    /** Fishing off a cliff edge down into the cloud sea; `aurora` a pool of cooling starlight.  */
     | 'cloud' | 'aurora'
-    /** `sand` fishing the dune-sea's sand-swimmers; `cavern` a black lake at the foot of a deep shaft. Both need the delver rod. */
+    /** `sand` fishing the dune-sea's sand-swimmers; `cavern` a black lake at the foot of a deep shaft.  */
     | 'sand' | 'cavern'
-    /** `charged` a storm-fed mill race fizzing with current; `coolant` a reactor's glowing cooling pond; `quantum` a well whose fish are and are not there. All need the insulated rod. */
+    /** `charged` a storm-fed mill race fizzing with current; `coolant` a reactor's glowing cooling pond; `quantum` a well whose fish are and are not there.  */
     | 'charged' | 'coolant' | 'quantum'
-    /** `venom` a steaming green venom fen; `blackwater` still black water whose fish are shadows. Both need the antivenin rod. */
+    /** `venom` a steaming green venom fen; `blackwater` still black water whose fish are shadows.  */
     | 'venom' | 'blackwater'
-    /** `gilded` gold-bright water over sunken coins; `lethe` pale still water of forgetting. Both need the fortune rod. */
+    /** `gilded` gold-bright water over sunken coins; `lethe` pale still water of forgetting.  */
     | 'gilded' | 'lethe'
-    /** `resonant` a cave pool that rings like a struck glass when touched; `still` a silent mirror-flat mere. Both need the tuning rod. */
+    /** `resonant` a cave pool that rings like a struck glass when touched; `still` a silent mirror-flat mere.  */
     | 'resonant' | 'still'
-    /** `sunpool` a pool too bright to look into, its fish only dark shapes; `mana` a spring of liquid light whose fish are runes. Both need the prism rod. */
+    /** `sunpool` a pool too bright to look into, its fish only dark shapes; `mana` a spring of liquid light whose fish are runes.  */
     | 'sunpool' | 'mana';
 }
 
@@ -721,8 +655,16 @@ export interface RodDef {
   name: string;
   /** Widens the catch bar. */
   control: number;
-  /** Fisheries kinds it can survive. */
-  kinds: FisheryDef['kind'][];
+  /** Coins, for the three sold at counters. */
+  price?: number;
+  /** Made by this isle's angler, and better in its waters. */
+  isle?: string;
+  /** Never sold or made: Depths pays it for a quest. */
+  quest?: true;
+  /** How likely a crate or a potion is to come up with the fish, and whether they are the good ones. */
+  haul?: { chance: number; rich?: true };
+  color: number;
+  flavor: string;
 }
 
 // ── Genes ──────────────────────────────────────────────────────────────
@@ -783,22 +725,6 @@ export interface GeneTree {
 
 // ── Sea ────────────────────────────────────────────────────────────────
 
-export interface BoatDef {
-  id: string;
-  name: string;
-  price: number;
-  hull: number;
-  speed: number;
-  /** Turn rate. */
-  handling: number;
-  /** Cargo — loot multiplier. */
-  hold: number;
-  /** Simple silhouette params for the sea scene. */
-  len: number;
-  sails: number;
-  color: number;
-}
-
 export interface DockUpgradeDef {
   id: string;
   name: string;
@@ -822,8 +748,7 @@ export interface CourtDef {
   isle: string;
   element: string;
   name: string;
-  /** `artifact` is the item id the prince drops (kind 'artifact', defined in the court's items). */
-  prince: { id: string; name: string; title: string; artifact: string };
+  prince: { id: string; name: string; title: string };
   /** 1 (first court) – 4 (last): drives difficulty labels and the map's suggested order. */
   tier: number;
   /** Area id. */
@@ -839,7 +764,7 @@ export interface IsleDef {
   id: string;
   name: string;
   element: string;
-  monarch: { id: string; name: string; title: string; artifact: string };
+  monarch: { id: string; name: string; title: string };
   courts: string[];
   /** Dock area id — where boats land. */
   port: string;
@@ -862,7 +787,7 @@ export interface IslesFightPayload {
   kind: 'encounter' | 'prince' | 'monarch' | 'warden' | 'councilor' | 'voyage' | 'unrest';
   /** Encounter id, prince id or monarch id (a voyage: its destination). */
   id: string;
-  /** `kind: 'voyage'` — where the boat is bound: an isle id, `'pinnacle'` or `'wastes'`. Fought from the deck (SeaVoyageKit). */
+  /** `kind: 'voyage'` — where the boat is bound: an isle id, `'pinnacle'`, `'wastes'`, or `'sin:<id>'` for the worm under a rune stone. Fought from the deck (SeaVoyageKit). */
   voyage?: { dest: string };
   court?: string;
   /** Where to put the player back. */
@@ -883,12 +808,6 @@ export interface CourtBundle {
   gimmicks: GimmickDef[];
   /** The prince. `worldId` must be `isle:<prince id>`. */
   boss: import('../boss/framework/BossDefs').WorldBossDef;
-  items: IsleItemDef[];
-  scripts: Record<string, ItemScriptFactory>;
-  shops: ShopDef[];
-  bakeries?: BakeryDef[];
-  fish?: FishDef[];
-  fisheries?: FisheryDef[];
   /** The court's Fallen Five (hard mode). Absent until its builder lands; the validator lists what is missing. */
   fallen?: FallenBundle;
   /** A stand-in from `content/placeholder.ts` while its builder works; the validator skips it. */
@@ -912,13 +831,6 @@ export interface PortBundle {
   area: AreaDef;
   wanderer: WandererDef;
   quests: QuestDef[];
-  items: IsleItemDef[];
-  scripts: Record<string, ItemScriptFactory>;
-  shops: ShopDef[];
-  bakeries: BakeryDef[];
-  fish: FishDef[];
-  fisheries: FisheryDef[];
-  rods: RodDef[];
   /** Arena backdrop for the port's quest duels (registered under the port's area id). */
   floor: ArenaFloor;
 }
@@ -930,8 +842,6 @@ export interface DungeonBundle {
   gimmicks: GimmickDef[];
   boss: import('../boss/framework/BossDefs').WorldBossDef;
   floor: ArenaFloor;
-  items: IsleItemDef[];
-  scripts: Record<string, ItemScriptFactory>;
 }
 
 /** Everything one isle contributes. */
@@ -948,13 +858,6 @@ export interface IsleBundle {
   gimmicks: GimmickDef[];
   /** Monarch (+ anything else). `worldId` = `isle:<id>`. */
   bosses: import('../boss/framework/BossDefs').WorldBossDef[];
-  items: IsleItemDef[];
-  scripts: Record<string, ItemScriptFactory>;
-  shops: ShopDef[];
-  bakeries: BakeryDef[];
-  fish: FishDef[];
-  fisheries: FisheryDef[];
-  rods: RodDef[];
   genes: GeneTree[];
   ubers: UberDef[];
   /** Floor for non-court fights (dungeon wardens, the monarch). */
@@ -1037,9 +940,7 @@ export interface PinnacleTierBundle {
   gimmicks: GimmickDef[];
   /** Arena backdrop for the six fights (registered under the tier's area id). */
   floor: ArenaFloor;
-  /** The bench's relic (a charm) and anything else. */
-  items: IsleItemDef[];
-  scripts: Record<string, ItemScriptFactory>;
+
   /** The tier's intro cinematic (its id is the area's `intro`). */
   cutscenes: CutsceneDef[];
 }
@@ -1051,10 +952,6 @@ export interface PinnacleLandingBundle {
   area: AreaDef;
   /** Who climbs with you — lines for the landing, every bench and the summit. */
   wanderer: WandererDef;
-  items: IsleItemDef[];
-  scripts: Record<string, ItemScriptFactory>;
-  shops: ShopDef[];
-  bakeries: BakeryDef[];
   cutscenes: CutsceneDef[];
 }
 
@@ -1063,9 +960,7 @@ export interface PinnacleSummitBundle {
   area: AreaDef;
   /** The hall floor under the King's fight (registered under the summit's area id). */
   floor: ArenaFloor;
-  /** The King's artifact, and anything else found in the hall. */
-  items: IsleItemDef[];
-  scripts: Record<string, ItemScriptFactory>;
+
   cutscenes: CutsceneDef[];
 }
 
@@ -1096,9 +991,7 @@ export interface MeteorBundle {
   meteor: MeteorDef;
   /** The Ferryman's lines out here (folded into the Pinnacle wanderer's `byArea.fallpoint`). */
   ferryman: Talk[];
-  /** The artifact the Fallen King drops, and anything else found here. */
-  items: IsleItemDef[];
-  scripts: Record<string, ItemScriptFactory>;
+
   /** `cine-meteor` (the locks turn), `cine-fall` (the first step into the Fall), `cine-fall-end` (the true ending). */
   cutscenes: CutsceneDef[];
 }

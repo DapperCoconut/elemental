@@ -9,10 +9,6 @@ import { DRIP } from './gimmicks/drip';
 import { EFFIGIES } from './gimmicks/effigies';
 import { HIVE_MIND } from './gimmicks/hive';
 import { VIGIL } from './gimmicks/vigil';
-import {
-  ART_TALLOW, CANDLEWICK_BAKERIES, CANDLEWICK_FISH, CANDLEWICK_FISHERIES, CANDLEWICK_ITEMS,
-  CANDLEWICK_SCRIPTS, CANDLEWICK_SHOPS,
-} from './items';
 import { CANDLEWICK_QUESTS } from './quests';
 
 /**
@@ -25,7 +21,7 @@ export const CANDLEWICK_COURT: CourtBundle = {
     isle: 'fire',
     element: 'wax',
     name: 'The Candlewick Court',
-    prince: { id: 'tallow', name: 'Prince Tallow', title: 'The Tall Candle', artifact: ART_TALLOW },
+    prince: { id: 'tallow', name: 'Prince Tallow', title: 'The Tall Candle' },
     tier: 3,
     area: 'candlewick',
     floor: candlewickFloor,
@@ -36,11 +32,5 @@ export const CANDLEWICK_COURT: CourtBundle = {
   area: CANDLEWICK_AREA,
   gimmicks: [DRIP, VIGIL, HIVE_MIND, BOTH_ENDS, EFFIGIES],
   boss: TALLOW_BOSS,
-  items: CANDLEWICK_ITEMS,
-  scripts: CANDLEWICK_SCRIPTS,
-  shops: CANDLEWICK_SHOPS,
-  bakeries: CANDLEWICK_BAKERIES,
-  fish: CANDLEWICK_FISH,
-  fisheries: CANDLEWICK_FISHERIES,
   fallen: FALLEN,
 };

@@ -4,13 +4,13 @@ A focus is one part of an element's kit to build a whole playstyle on: it pushes
 several other stats down to pay for it, and turns everything the element draws to its own hue. One per element.
 They replaced perks on 2026-12-22. **Cheat mode only for now** (`focusesLive()` in `src/data/Focuses.ts`).
 
-Done: Fire, Water, Life, Air, Earth, Oil, Shadow, Ice, Growth, Crystal (three each). Next in recipe order: Soul, Hunt, Time, Gravity, Creation. An element with no entries simply shows no focus UI.
+Done: all 100 elements, three each. An element with no entries simply shows no focus UI.
 
 ## Where things live
 
 | Part | File |
 |---|---|
-| The table: name, tint, gains, costs, stats, `showcase` ability | `src/data/Focuses.ts` |
+| The table: name, tint, gains, costs, stats, `showcase` ability | `src/data/Focuses.ts` (base five, Lab fusions), `src/data/focuses/<set>.ts` (everything later, five elements a file, with their `homeHue` and `greyLift`) |
 | Which focus each side has, and its plain numbers | `src/elements/kits/FocusKit.ts` |
 | What it *does* | the element's own kit, behind `hasFocus(owner, id)` (`ctx.hasFocus(id)` in a `cast()`) |
 | Tint in a fight | `SkinsKit.remap` / `pair` → `focusTint`, `focusPair` |
@@ -27,16 +27,21 @@ Done: Fire, Water, Life, Air, Earth, Oil, Shadow, Ice, Growth, Crystal (three ea
   its opportunity taught to the bot in the kit, as Bramble does in `npcSwingTarget` / `npcPlantPlan`.
   If the bot never casts the ability the focus is built on (Oil's train, Crystal's gates), mark it `playerOnly` and bots won't roll it.
 - Anything that multiplies per bounce, pass or stack needs a ceiling under a focus: Crystal's shards ran away to thousands of damage
-  when a bot filled the arena with mirrors (`bounceDamage`).
+  when a bot filled the arena with mirrors (`bounceDamage`). Time's five overlapping Epoch bubbles are clamped in `bubbleSpeed` for the same reason.
+- A tint turns everything to one hue. Where two colours *mean* different things (Time's blue and yellow bubbles), draw them
+  untinted under a focus (`TimeKit.bubbleTint`).
 - `Fighter.focusCooldown` is applied inside `Fighter`; a kit that computes a cooldown of its own (Growth's `baseCooldown`) must apply it too.
+- Splice and Mirror lend their keys to other elements, so their kits get `ArenaScene.ownFocus()`: their own focus and tint hold the
+  whole time, and nothing they carry or copy sees it. Splice's `focusId` is a `quantum-…` one; what the loadout carries brings none.
+- A check that only reads "the bot dealt damage" can't pass for Death (deals none by design) or for Wood outside Briar.
 
 ## Adding an element
 
-1. Three entries in `FOCUSES`. Each should be a different way to play, not three sizes of the same buff, and every
+1. Three entries in a set file under `src/data/focuses/`. Each should be a different way to play, not three sizes of the same buff, and every
    line in `gains` / `costs` must be true in the kit.
-2. A `HOME_HUE` entry if the element's main hue needs one; `GREY_LIFT` if it draws mostly greys.
+2. Its `homeHue` in the same file; `greyLift` if it draws mostly greys.
 3. Behaviour in the kit. Registered kits already have `this.api.hasFocus`; a legacy kit's `ArenaApi` needs it added.
-4. In `.verify-focuses.mjs`: one check per focus that its main effect works, and one screenshot for the tint. Run it
+4. `node .check-focuses.mjs <element>` for the card text, ids and tints, then in `.verify-focuses/<set>.mjs`: one check per focus that its main effect works, and one screenshot for the tint. Run it
    for the new elements only, and don't re-run what passed. Bot fights (`PART=bot`) only for a focus that changes how
    the bot plays;
    `FOCUS=<name>` runs one of the three. To judge a bot's damage, step `Date.now()` along with the game clock, or it barely casts.

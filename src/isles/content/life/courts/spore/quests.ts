@@ -67,19 +67,25 @@ export const SPORE_QUESTS: QuestDef[] = [
     offer: [
       'The Bailiff took my whole frog choir for the Scales. He says frogs are produce. Frogs are NOT produce.',
       'If I had two new frogs they could teach the tadpoles the songs. Mire frogs. From the Black Mere. Big ones.',
-      'Please? I would go myself but Mam says the Mere eats children. It does not. It only eats rods.',
+      'Please? I would go myself but Mam says the Mere eats children. It does not. It only eats boots.',
     ],
-    accept: ['Mister Mossop at the jetty knows where the frogs sit. You need an iron rod. Do you have an iron rod?'],
+    accept: ['They sit on the bank by Mister Mossop\'s jetty, where it is squishy. Use both hands. Say sorry first.'],
     stages: [
-      { objective: { kind: 'fish', fish: 'fish-mire-frog', count: 2 }, hint: 'Land 2 mire frogs in the Black Mere' },
       {
         objective: {
-          kind: 'deliver', npc: 'spore-pip', item: 'fish-mire-frog', count: 2, lines: [
+          kind: 'collect', area: 'spore', label: 'Mire frog', emoji: '🐸', color: 0x5f8240,
+          spots: [{ x: 390, y: 700 }, { x: 650, y: 555 }],
+        },
+        hint: 'Pick up 2 mire frogs from the banks of the Black Mere',
+      },
+      {
+        objective: {
+          kind: 'talk', npc: 'spore-pip', lines: [
             'GERALD. And... Mabel. Hello, Mabel. Look at her chin wobble! She is going to be a soprano.',
             'Oh no. Oh no, there is Plumb. He heard them sing. He is coming down the boards with the weights.',
           ],
         },
-        hint: 'Give the 2 mire frogs to Pip Puddock',
+        hint: 'Bring the 2 mire frogs to Pip Puddock',
       },
       {
         objective: {
@@ -245,7 +251,8 @@ export const SPORE_QUESTS: QuestDef[] = [
     complete: [
       'The ledgers? Every whisper since the Prince came, and against each one, the basket it cost. Look at them.',
       'Edric Peat. Wat Mould\'s father. The Hobbes. All of them. We will read them out at the Scales. Every name.',
+      'Rhizo kept a crate under the desk as well. The low street wants you to have it.',
     ],
-    reward: { orbs: 8, coins: 100 },
+    reward: { orbs: 8, coins: 100, crate: 'item-rare' },
   },
 ];

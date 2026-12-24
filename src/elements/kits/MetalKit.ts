@@ -142,6 +142,7 @@ export interface MetalArenaApi {
   skinId(owner: 'player' | 'npc'): string | null;
   hasUpgrade(slot: string): boolean;
   hasPerk(owner: 'player' | 'npc', perkId: string): boolean;
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   spawnHitFlash(x: number, y: number, color: number): void;
   spawnDamageNumber(x: number, y: number, amount: number): void;
   showFloatingText(x: number, y: number, text: string, color: string): void;
@@ -201,6 +202,23 @@ const GOLD_BARRAGE_GAP_MS = 90;
 /** Blood Blade under Gold: fixed cadence, damage scaling off the blood bar instead. */
 const GOLD_BLADE_INTERVAL_MS = 450;
 const GOLD_BLADE_DMG_PER_BLOOD = 0.5;
+
+// ── Focuses ──────────────────────────────────────────────────────────
+/** Wrecker: the flail outlives its cooldown's worst, and hits wider. */
+const WRECKER_LIFE = 1.6;
+const WRECKER_SPIN = 2;
+const WRECKER_REACH = 1.35;
+const WRECKER_BLADE = 0.65;
+/** Bloodletter: deeper, longer wounds and fuller puddles, but thin blood when it is yours. */
+const LETTER_TICK = 5;
+const LETTER_BLEED_MS = 6000;
+const LETTER_PUDDLE_BLOOD = 40;
+const LETTER_PUDDLE_SIZE = 1.35;
+const LETTER_HEAL = 0.5;
+/** Ironblood: thicker armour that bursts sooner, and a slower transfusion. */
+const IRON_SHIELD = 2;
+const IRON_SHARD_EVERY = 18;
+const IRON_TRANSFUSION = 0.5;
 
 const SABRE_CHARGE_MS = 3000;
 const SABRE_MIN_DMG = 25;
@@ -767,7 +785,7 @@ export class MetalKit {
       g.clear();
       for (const p of this.metalBloodPuddles) {
         MetalFx.drawPuddle(g, this.col(p.owner), p.x, p.y, p.radius,
-          p.blood / PUDDLE_BLOOD_CAPACITY, p.seed, p.draining, t);
+          Math.min(1, p.blood / this.puddleBlood(p.owner)), p.seed, p.draining, t);
       }
       for (const fp of this.metalFirePuddles) {
         const life = Phaser.Math.Clamp((fp.expiresAt - time) / 3000, 0, 1);
@@ -916,6 +934,19 @@ export class MetalKit {
 
   // ── Conduit / Gold (divine perks) ─────────────────────────────────────
 
+  private focus(owner: 'player' | 'npc', name: 'wrecker' | 'bloodletter' | 'ironblood'): boolean {
+    return this.arena.hasFocus(owner, `metal-${name}`);
+  }
+  /** Wrecker: every hand-held blade is worth less. */
+  private bladeMult(owner: 'player' | 'npc'): number { return this.focus(owner, 'wrecker') ? WRECKER_BLADE : 1; }
+  private puddleBlood(owner: 'player' | 'npc'): number { return this.focus(owner, 'bloodletter') ? LETTER_PUDDLE_BLOOD : PUDDLE_BLOOD_CAPACITY; }
+  private bleedMs(owner: 'player' | 'npc'): number { return this.focus(owner, 'bloodletter') ? LETTER_BLEED_MS : 3000; }
+  /** Ironblood's bot armours up at any health, as soon as half a bar of blood is worth wearing. */
+  npcArmorEager(): boolean {
+    return this.focus('npc', 'ironblood') && !this.clotArmorActive.npc && this.blood.npc >= 50;
+  }
+  private bleedTick(owner: 'player' | 'npc'): number { return this.focus(owner, 'bloodletter') ? LETTER_TICK : 2; }
+
   /** Conduit: this side's steel is running live. */
   private conduit(owner: 'player' | 'npc'): boolean {
     return this.arena.hasPerk(owner, 'conduit');
@@ -1034,11 +1065,13 @@ export class MetalKit {
       if (!target.active || target.hp <= 0) continue;
       const dist = Phaser.Math.Distance.Between(caster.x, caster.y, target.x, target.y);
       if (dist <= 90) {
-        const dmg = live
-          ? Math.round((dmgOverride ?? 25) * CONDUIT_DAMAGE_MULT)
-          : dmgOverride ?? 25;
+        const dmg = Math.round((dmgOverride ?? 25) * (live ? CONDUIT_DAMAGE_MULT : 1) * this.bladeMult(owner));
         const hx = target.x, hy = target.y;
         target.takeDamage(dmg);
+        // Bloodletter: the blade opens a wound too. The bleed is kept on the duel's two fighters.
+        if (this.focus(owner, 'bloodletter') && target === (owner === 'player' ? npc : player)) {
+          this.applyMetalAggressiveBleeding(owner, this.bleedMs(owner));
+        }
         this.arena.spawnHitFlash(target.x, target.y, this.col(owner)(METAL.steel));
         this.arena.showFloatingText(caster.x, caster.y - 36, `🗡️ ${dmg}`, '#aabbcc');
         // Opened up: blood thrown along the swing, sparks where steel bit, a splat under them.
@@ -1086,7 +1119,7 @@ export class MetalKit {
 
     // E+: Heavy Metal Rock — black spiked mace on a shorter chain.
     const heavy = owner === 'player' && this.arena.hasUpgrade('e');
-    const headSize = heavy ? 14 : 9;
+    const headSize = Math.round((heavy ? 14 : 9) * (this.focus(owner, 'wrecker') ? WRECKER_REACH : 1));
     const idleRadius = FLAIL_IDLE_RADIUS * (heavy ? HEAVY_RADIUS_MULT : 1);
     const startAngle = Math.PI / 2; // trails south of the caster
 
@@ -1158,16 +1191,17 @@ export class MetalKit {
 
   private updateTransfusion(time: number, delta: number): void {
     const dt = delta / 1000;
-    const bloodPerSec = 2 * TRANSFUSION_PER_TICK / (TRANSFUSION_TICK_MS / 1000); // 30 blood/s
     for (const owner of ['player', 'npc'] as const) {
       if (time >= this.transfusionActiveUntil[owner] || this.blood[owner] <= 0) continue;
       const caster = owner === 'player' ? this.arena.player : this.arena.npc;
 
-      // Smoothly drain blood and heal fractional HP this frame.
+      // Smoothly drain blood and heal fractional HP this frame: 30 blood/s, or half that for Ironblood.
+      const bloodPerSec = 2 * TRANSFUSION_PER_TICK / (TRANSFUSION_TICK_MS / 1000) * (this.focus(owner, 'ironblood') ? IRON_TRANSFUSION : 1);
       const drain = Math.min(bloodPerSec * dt, this.blood[owner]);
       this.blood[owner] -= drain;
-      caster.heal(drain);
-      if (owner === 'player') this.arena.recordMasteryStat('transfusionHealed', drain);
+      const healed = drain * (this.focus(owner, 'bloodletter') ? LETTER_HEAL : 1);
+      caster.heal(healed);
+      if (owner === 'player') this.arena.recordMasteryStat('transfusionHealed', healed);
 
       // Conduit: running live burns the body out. Transfusion eats away max HP as it heals —
       // but only the *empty* part of the bar, so it can never undo the healing it just did or
@@ -1207,7 +1241,7 @@ export class MetalKit {
     this.blood[owner] = 0;
 
     // Recast: fully replace — discard remaining shieldHp, don't add to it.
-    caster.shieldHp = Math.round(bloodAmount * 1.25);
+    caster.shieldHp = Math.round(bloodAmount * (this.focus(owner, 'ironblood') ? IRON_SHIELD : 1.25));
     this.clotArmorMaxHp[owner] = Math.max(1, caster.shieldHp);
     this.clotArmorLostAccum[owner] = 0;
 
@@ -1261,10 +1295,11 @@ export class MetalKit {
     // Quad perk Exsanguinate: blood puddles are 50% bigger.
     let mult = 1;
     if (owner === 'player' && this.arena.hasPerk('player', 'gunpowder')) mult *= 1.5;
+    if (this.focus(owner, 'bloodletter')) mult *= LETTER_PUDDLE_SIZE;
     const r = Math.round(base * mult);
     this.metalBloodPuddles.push({
       x, y, radius: r, owner, drainAccum: 0, draining: false,
-      blood: PUDDLE_BLOOD_CAPACITY, seed: Math.random() * 10,
+      blood: this.puddleBlood(owner), seed: Math.random() * 10,
     });
     // It lands rather than appearing: a short spray outward and a spatter ring.
     this.fx(owner).spray(x, y, 7, { speed: 130, size: 3, life: 500, depth: 3 });
@@ -1324,8 +1359,9 @@ export class MetalKit {
       // other side. Every hit counts here, not only shots: the absorber has no shooter to ask.
       this.earthShotBack(owner, caster.x, caster.y);
       this.clotArmorLostAccum[owner] += amount;
-      while (this.clotArmorLostAccum[owner] >= CLOT_SHARD_THRESHOLD) {
-        this.clotArmorLostAccum[owner] -= CLOT_SHARD_THRESHOLD;
+      const every = this.focus(owner, 'ironblood') ? IRON_SHARD_EVERY : CLOT_SHARD_THRESHOLD;
+      while (this.clotArmorLostAccum[owner] >= every) {
+        this.clotArmorLostAccum[owner] -= every;
         this.fireClotShardBurst(owner);
       }
       if (caster.shieldHp <= 0) {
@@ -1374,7 +1410,7 @@ export class MetalKit {
         this.npcAggressiveBleedTickAccum += delta;
         if (this.npcAggressiveBleedTickAccum >= 1000) {
           this.npcAggressiveBleedTickAccum -= 1000;
-          npc.takeDamage(2, { dot: true });
+          npc.takeDamage(this.bleedTick('player'), { dot: true });
         }
         this.npcAggressiveBleedPuddleAccum += delta;
         if (this.npcAggressiveBleedPuddleAccum >= 3000) {
@@ -1391,7 +1427,7 @@ export class MetalKit {
         this.playerAggressiveBleedTickAccum += delta;
         if (this.playerAggressiveBleedTickAccum >= 1000) {
           this.playerAggressiveBleedTickAccum -= 1000;
-          player.takeDamage(2, { dot: true });
+          player.takeDamage(this.bleedTick('npc'), { dot: true });
         }
         this.playerAggressiveBleedPuddleAccum += delta;
         if (this.playerAggressiveBleedPuddleAccum >= 3000) {
@@ -1517,13 +1553,13 @@ export class MetalKit {
             this.metalChainTetherEnd = time + CHAIN_TETHER_MS;
             this.metalTetherNextPuddleAt = time + CHAIN_TETHER_PUDDLE_INTERVAL;
             this.metalTetherPuddlesLeft = CHAIN_TETHER_PUDDLE_COUNT;
-            this.applyMetalAggressiveBleeding('player', 3000);
+            this.applyMetalAggressiveBleeding('player', this.bleedMs('player'));
           } else {
             this.npcMetalChainTethered = true;
             this.npcMetalChainTetherEnd = time + CHAIN_TETHER_MS;
             this.npcMetalTetherNextPuddleAt = time + CHAIN_TETHER_PUDDLE_INTERVAL;
             this.npcMetalTetherPuddlesLeft = CHAIN_TETHER_PUDDLE_COUNT;
-            this.applyMetalAggressiveBleeding('npc', 3000);
+            this.applyMetalAggressiveBleeding('npc', this.bleedMs('npc'));
           }
           break;
         }
@@ -1539,10 +1575,10 @@ export class MetalKit {
       const caster = owner === 'player' ? this.arena.player : this.arena.npc;
 
       // E+ Heavy Metal Rock loses its spin twice as fast.
-      const decayMs = FLAIL_SWING_DECAY_MS / (flail.heavy ? 2 : 1);
+      const decayMs = FLAIL_SWING_DECAY_MS / (flail.heavy ? 2 : 1) * (this.focus(owner, 'wrecker') ? WRECKER_SPIN : 1);
 
       // Hard lifetime cap — the mace lives 10s from creation, swinging or not.
-      if (time - flail.createdAt > FLAIL_LIFETIME_MS) { this.destroyFlail(owner); continue; }
+      if (time - flail.createdAt > FLAIL_LIFETIME_MS * (this.focus(owner, 'wrecker') ? WRECKER_LIFE : 1)) { this.destroyFlail(owner); continue; }
 
       if (flail.swinging) {
         const elapsed = time - flail.swingStartAt;
@@ -1591,7 +1627,7 @@ export class MetalKit {
           const targets = owner === 'player' ? this.arena.enemies : [this.arena.player];
           for (const t of targets) {
             if (!t.active || t.hp <= 0) continue;
-            if (Phaser.Math.Distance.Between(flail.x, flail.y, t.x, t.y) <= FLAIL_CONTACT_RADIUS) {
+            if (Phaser.Math.Distance.Between(flail.x, flail.y, t.x, t.y) <= FLAIL_CONTACT_RADIUS * (this.focus(owner, 'wrecker') ? WRECKER_REACH : 1)) {
               const hx = t.x, hy = t.y;
               t.takeDamage(dmg);
               this.arena.spawnHitFlash(t.x, t.y, this.col(owner)(METAL.rose));
@@ -1893,7 +1929,7 @@ export class MetalKit {
       if (Phaser.Math.Distance.Between(caster.x, caster.y, t.x, t.y) > BLOOD_BLADE_RANGE) continue;
       const toAng = Math.atan2(t.y - caster.y, t.x - caster.x);
       if (Math.abs(Phaser.Math.Angle.Wrap(toAng - ang)) > Math.PI / 2) continue;
-      const dmg = dmgOverride ?? BLOOD_BLADE_SWING_DMG;
+      const dmg = Math.round((dmgOverride ?? BLOOD_BLADE_SWING_DMG) * this.bladeMult('player'));
       const hx = t.x, hy = t.y;
       t.takeDamage(dmg);
       this.arena.spawnHitFlash(t.x, t.y, this.pcol(METAL.crimson));

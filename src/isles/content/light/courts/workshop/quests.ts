@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { CRANE } from './area';
-import { FISH_BLEAK } from './items';
 
 /**
  * The Workshop Court's five side quests.
@@ -88,25 +87,25 @@ export const WORKSHOP_QUESTS: QuestDef[] = [
     offer: [
       'See the Clears on the polishing wheels? They get fed once a day, out in the sun, and Burnish counts the bites.',
       'Clears don\'t need much, he says. You can see through them, so you can see how little\'s in them.',
-      'The brass bleak in my tank are nobody\'s. Catch three, and take them to Ottilie Glim. Quietly.',
+      'The glint herring in my tank are nobody\'s. Catch three, and take them to Ottilie Glim. Quietly.',
     ],
     accept: [
-      'Cast off the lip. Bleak bite at anything bright. Then round to the hall — in your coat, mind.',
+      'Cast off the lip. Herring bite at anything bright. Then round to the hall — in your coat, mind.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_BLEAK, count: 3 },
-        hint: 'Catch 3 brass bleak in the quench tank',
+        objective: { kind: 'fish', fish: 'fish-glint-herring', count: 3 },
+        hint: 'Catch 3 Glint Herring in the Quench Tank',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'workshop-glim', item: FISH_BLEAK, count: 3,
+          kind: 'deliver', npc: 'workshop-glim', item: 'fish-glint-herring', count: 3,
           lines: [
             'For us? Oh — three! There are five of us on the wheels, we\'ll halve them. Quick, behind the trough.',
             'Is it showing? It must be showing. You can see it go down. Oh no — that\'s Overseer Burnish.',
           ],
         },
-        hint: 'Bring the 3 bleak to Ottilie Glim at the grinding hall',
+        hint: 'Bring the 3 Glint Herring to Ottilie Glim at the grinding hall',
       },
       {
         objective: {
@@ -135,7 +134,7 @@ export const WORKSHOP_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Ottilie came round to thank me herself. Laughing. You can watch the laugh go all the way down, you know.',
-      'I\'ll bring them bleak every shift now. Take this — the Workshop paid me in it, and the Workshop can spare it.',
+      'I\'ll bring them herring every shift now. Take this — the Workshop paid me in it, and the Workshop can spare it.',
     ],
     reward: { orbs: 13, coins: 90 },
   },
@@ -277,8 +276,8 @@ export const WORKSHOP_QUESTS: QuestDef[] = [
     ],
     complete: [
       'The pawl slipped. Funny thing. Mirror went down forty feet onto the cobbles. Ten thousand pieces.',
-      'He came out and looked at it for a long time and said, "Oh. That\'s what it\'s like." Take this. Crane wages.',
+      'He came out and looked at it for a long time and said, "Oh. That\'s what it\'s like." Take this. Crane wages, and a crate off the hook.',
     ],
-    reward: { orbs: 15, coins: 170 },
+    reward: { orbs: 15, coins: 170, crate: 'treasure-rare' },
   },
 ];

@@ -7,7 +7,7 @@ import type { Cond, Talk, WandererDef } from '../../../../IslesTypes';
  * went down off the Abyssal shelf with her aboard. He came up alone, still bolted in. He calls the
  * helmet "the Bell" and talks to it. He is muffled, echoing, and relentlessly cheerful.
  *
- * He is the isle's narrator: the tutorial nudges (tides, fishing, the whalebone rod for the trench,
+ * He is the isle's narrator: the tutorial nudges (tides, fishing, the angler and the whalebone rod,
  * waystones, the counters), gossip about every prince, a reaction to each court freed — and his own
  * story, which only moves once the Queen falls and the drowned walk home out of the Undertow. One of
  * them is Tilly Brackwater, who has had the key round her neck the whole time.
@@ -113,7 +113,7 @@ export const ODO: WandererDef = {
           'Six princes. Every court on the Reach answers to nobody tonight. Except the bottom of the sea.',
           'The tide clock on the plaza has stopped. Sump stood under it with his ledger and did not write a thing.',
           'The Undertow door is on the Abyssal Court\'s north rim. Six seals; you broke them all. It is open.',
-          'Eat at the Brine Oven before you go down. Bring the whalebone rod. Bring me back... no. Never mind.',
+          'Have Jory brew you something before you go down. Heal, for choice. Bring me back... no. Never mind.',
         ],
       },
       {
@@ -145,7 +145,7 @@ export const ODO: WandererDef = {
         lines: [
           'Still in Brinehollow? Good town. Wet, but good. Everybody here has a bucket and a sense of humour.',
           'North is Tidewater — Prince Ebb, the tide clock. West is Sailmaker\'s. East is Slickharbor. Pick one.',
-          'The fishing pier is the thin one east of the main pier. Herring for beginners, eels for the brave.',
+          'The fishing pier is the thin one east of the main pier. Herring for beginners, swordfish for the brave.',
           'The tide comes into the low quarter and goes out again on the clock. Watch the gauge in the plaza.',
         ],
       },
@@ -159,7 +159,7 @@ export const ODO: WandererDef = {
           'You came in off the Brandmark boat! Off a boat, onto the pier, on tithe-day. Brave or lost?',
           'Walk up the pier and talk to Hesper — the dockmistress. Walk up to anyone and press E, really.',
           'Up Ladder Street is the plaza and the tithe-house. You will want to see the tide clock. Everyone does.',
-          'TAB opens your pack, if you are wondering. I will be about. I am hard to miss. I am mostly brass.',
+          'TAB opens your bag, if you are wondering. I will be about. I am hard to miss. I am mostly brass.',
         ],
       },
     ],
@@ -181,7 +181,7 @@ export const ODO: WandererDef = {
         lines: [
           'You beat Ebb. The tide-prince, on his own tide. He used to surf the flood down the high street.',
           'He was always the one with the timetable. The Queen trusted him with the clock because he loved it.',
-          'There is a little bakery here, the Low-Tide Larder. Try it. They put sand dabs in everything.',
+          'There is a little bakery here, the Low-Tide Larder. The first pasty goes to whoever she likes now. Smell that!',
         ],
       },
       {
@@ -196,8 +196,8 @@ export const ODO: WandererDef = {
         when: pre({ flag: 'odo-tidewater' }),
         lines: [
           'Every champion here plays a rule — the tide coming in, crabs, rip currents. The card tells you which.',
-          'Lose? You wake where you stood, wetter. Win and the court pays. Coin buys charms; charms do tricks.',
-          'Tide pools for fishing here. Blennies and sand dabs. Gentle stuff. A driftwood rod does fine.',
+          'Lose? You wake where you stood, wetter. Win and the court pays. Coin buys potions, crates, and charms for your crest.',
+          'Tide pools for fishing here. Minnows and perch, mostly, and rainbow shiners. Gentle stuff. A driftwood rod does fine.',
         ],
       },
       {
@@ -243,7 +243,7 @@ export const ODO: WandererDef = {
       {
         when: pre({ flag: 'odo-sailmaker' }),
         lines: [
-          'The cove below the cliffs has sailfin bass and rope-gars. Fish it from the shingle.',
+          'The cove below the cliffs has perch and pike round the drowned roofs. Fish it from the shingle.',
           'Every bolt of canvas in this court goes into the Queen\'s new fleet. Every single bolt.',
           'What does a Queen who owns the tide need a fleet for? The Bell says: for the other isles.',
         ],
@@ -277,7 +277,7 @@ export const ODO: WandererDef = {
         lines: [
           'Crude is down! The oil-prince. He tithed in barrels, twice: once at the derrick, once at the dock.',
           'Pernille\'s lamp oil has halved in price already. The whole of Brinehollow is reading after dark.',
-          'Bring an iron rod to the slick. Tar catfish, sculpins, and a shiner that shows you every colour at once.',
+          'Fish the slick while you are here. Carp on the bottom, and a shiner that shows you every colour at once.',
         ],
       },
       {
@@ -291,7 +291,7 @@ export const ODO: WandererDef = {
       {
         when: pre({ flag: 'odo-slickharbor' }),
         lines: [
-          'The oil on the water here is fishable, if your rod can stand it. Iron or better; driftwood rots.',
+          'The oil on the water here is fishable, if you can stand the smell. The Bell keeps most of it out. Lucky me.',
           'Every barrel of crude pays the Dry Tithe twice. That is why Slickharbor houses never flood. They float.',
           'No open flames on the quays! They say it everywhere. Someone always forgets.',
         ],
@@ -325,7 +325,7 @@ export const ODO: WandererDef = {
         lines: [
           'Blot is down! The ink-prince. He wrote the Dry Tithe ledgers. Every one Sump keeps came from here.',
           'They say the decrees on the lines are drying blank. Nobody to fill them in. Lovely, lovely blank.',
-          'The canal fishes. Inkfin squid, quill-pike and a ray like a spilled bottle. Iron rod, at least.',
+          'The canal fishes. Eels as black as the water, pike sitting still as pens, and a shiner if you want colour.',
         ],
       },
       {
@@ -373,7 +373,7 @@ export const ODO: WandererDef = {
         lines: [
           'Hoarfrost is down! The ice-prince. He did not drown houses that could not pay. He froze them. Shut.',
           'Imma at the salt pans has doubled her price. The Rimefast roads need salt again now the ice is going.',
-          'The ice holes fish beautifully. Frostback char, icicle smelt, glacier cod. Iron rod or better.',
+          'The ice holes fish beautifully. Shiners flash under the ice like dropped coins. And there is carp down deep.',
         ],
       },
       {
@@ -429,8 +429,8 @@ export const ODO: WandererDef = {
         when: pre({ prince: 'lanternjaw' }),
         lines: [
           'Lanternjaw is down! He carried the left-under down to the Undertow himself. Every one. By lure-light.',
-          'The trench fishes now — lanternfish, gulper eels, the ghost grenadier. Whalebone rod only. Iron crushes.',
-          'Jory sells the whalebone at the Gaff & Gullet. It is dear. It is worth it. Bone bends; iron breaks.',
+          'The trench fishes now. Eels, pike, and once in a long while a lanternfish, up from the bottom with its lamp lit.',
+          'Take a lanternfish to Jory at the Gaff & Gullet, with six rainbow shiners. That is a whalebone rod. Bone bends.',
         ],
       },
       {
@@ -445,7 +445,7 @@ export const ODO: WandererDef = {
         when: pre({ flag: 'odo-abyssal' }),
         lines: [
           'This is the deepest court. The champions here are the hardest on the Reach. Come back stronger if you must.',
-          'The trench fishing needs the whalebone rod. Nothing else survives the crush. Ask Jory in Brinehollow.',
+          'Lanternfish live in every water on the Reach, but they are rare. Jory brews a Sea Potion that calls one closer.',
           'The north rim is where the Undertow door sits. Sealed six ways. One seal per prince.',
         ],
       },
@@ -506,12 +506,12 @@ export const ODO: WandererDef = {
     ] },
     { when: princes(6), lines: [
       'All six princes. The Undertow door on the Abyssal rim is open. Three halls, three wardens, then her.',
-      'Take meals from the Brine Oven. Take your best items. Take the long way round the sluices.',
+      'Take potions from Jory. Take a charm in your crest. Take the long way round the sluices.',
       'And if you find anyone asleep with a key round their neck... no. Go on. Go.',
     ] },
     { when: princes(5), lines: [
       'Five princes! The Queen has stopped letting the tide out of the low streets at all, they say. Spite.',
-      'Items last until you win, meals last one fight. Three items at once. Pick the ones that argue least.',
+      'A Lesser potion lasts one fight, a Basic two, a Greater three. It says on the label. I cannot read the label.',
       'One court left. Then the door on the Abyssal rim opens.',
     ] },
     { when: princes(4), lines: [
@@ -530,18 +530,18 @@ export const ODO: WandererDef = {
       'If one court is too hard, try another and come back. The roads all go round.',
     ] },
     { when: princes(1), lines: [
-      'One prince down! Every prince drops something of theirs — an artifact. You can wear one at a time.',
-      'And a key. Keys open things. Not the Bell, sadly. I asked. I ask every prince\'s key.',
+      'One prince down! Did you see the look on the tithe-boats? The whole Reach will know by the next tide.',
+      'Every prince carries a key, and now you do. Keys open things. Not the Bell, sadly. I ask every prince\'s key.',
       'Tidewater is gentlest. Abyssal is hardest — save it. Rimefast and Inkwell sit somewhere in between.',
     ] },
     {
       lines: [
         'Six courts, six princes, one Queen at the bottom of the sea. Start with Tidewater, north of Brinehollow.',
         'Press E near anyone to talk. Near water with a rod, E casts. Near a counter, E opens it.',
-        'TAB is your pack — items go on there, charms under C. G is your gene tree; Orbs grow it. M is the isle map.',
-        'Fish off the Brinehollow piers. Jory sells rods. Agathe at the Brine Oven bakes what you catch.',
-        'Each court has its own water. Pools, coves, oil, ink, ice holes and the trench. Each wants a rod.',
-        'Driftwood for sea and pools. Iron for oil, ice and ink. The trench needs whalebone. Nothing else holds.',
+        'TAB is your bag: potions, crates and fish. C is your crest, for charms. G is your gene tree. M is the isle map.',
+        'Fish off the Brinehollow piers. Jory sells rods, buys fish, and brews what you catch into potions.',
+        'Each court has its own water. Pools, coves, oil, ink, ice holes and the trench. Rainbow shiners bite in all of them.',
+        'Any rod fishes any water. A better one only makes the holding easier. A whalebone one, from Jory, is best here.',
         'Waystones! Touch one in every court and the map lets you jump between them. My legs thank you.',
         'Twice a day the tide comes into the low streets. Twice a day everybody pays to get their floor back.',
         'The Bell? Brass, copper rivets, a glass faceplate, and me. The key went down with the Merrow\'s Ladle.',

@@ -128,6 +128,22 @@ const STAL_MAX = 64;
 const STAL_R = 13;
 const CATA_CHUNKS = 8;
 
+// Focuses
+/** Skipping Stones: a lobbed rock skips off the ground, harder each time. */
+const SKIP_BOUNCES = 2;
+const SKIP_DMG = 5;
+const SKIP_REST = 0.62;
+const SKIP_STATUE_MULT = 0.7;
+/** Monolith: the quake comes round a second time. */
+const AFTER_MS = 500;
+const AFTER_DMG_MULT = 0.6;
+const AFTER_R_MULT = 1.3;
+const MONOLITH_SLABS = 1;
+/** Landslide: a spent slab falls instead of crumbling, and they are spent quickly. */
+const LANDSLIDE_LIFE_MS = 6000;
+const LANDSLIDE_WARN_MS = 800;
+const LANDSLIDE_LOB_MULT = 0.65;
+
 const FX_MS = 560;
 
 type Pt = { x: number; y: number };
@@ -167,6 +183,8 @@ interface Rock {
   geysers: Set<number>;
   /** Waits here before it starts to fall (stalactites let go in a ripple). */
   holdUntil: number;
+  /** Skipping Stones: bounces made off the ground. */
+  skips: number;
 }
 
 interface Geyser { id: number; x: number; base: number; born: number; seed: number; tickAt: number }
@@ -217,6 +235,8 @@ interface Side {
   rocks: Rock[];
   geysers: Geyser[];
   cata: Catacomb | null;
+  /** Monolith: second quakes on their way. */
+  after: { x: number; y: number; r: number; dmg: number; at: number }[];
   fx: Fx[];
   drag: Pt & { born: number } | null;
   mover: Mover;
@@ -233,7 +253,7 @@ const makeMover = (): Mover => ({
 });
 
 const makeSide = (): Side => ({
-  slabs: [], rocks: [], geysers: [], cata: null, fx: [], drag: null, mover: makeMover(), ghostStatue: 0,
+  slabs: [], rocks: [], geysers: [], cata: null, after: [], fx: [], drag: null, mover: makeMover(), ghostStatue: 0,
 });
 
 interface MoveInput { x: number; up: boolean; down: boolean; jump: boolean; jumpHeld: boolean; drop: boolean }
@@ -284,6 +304,12 @@ export class StoneKit implements KitModule {
   private avatar(owner: Owner): BaseAvatar | null { return owner === 'player' ? this.playerAvatar : this.npcAvatar; }
   private alive(f: Fighter | null | undefined): boolean { return !!f && f.active && f.hp > 0; }
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
+
+  private focus(owner: Owner, name: 'skipping' | 'monolith' | 'landslide'): boolean {
+    return this.api.hasFocus(owner, `stone-${name}`);
+  }
+  private slabMax(owner: Owner): number { return this.focus(owner, 'monolith') ? MONOLITH_SLABS : SLAB_MAX; }
+  private slabLife(owner: Owner): number { return this.focus(owner, 'landslide') ? LANDSLIDE_LIFE_MS : SLAB_LIFE_MS; }
 
   private isStone(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === STONE_ELEMENT_ID : this.api.npcElementId === STONE_ELEMENT_ID;
@@ -639,7 +665,7 @@ export class StoneKit implements KitModule {
   private makeRock(kind: RockKind, x: number, y: number, vx: number, vy: number, r: number, len = 0, holdUntil = 0): Rock {
     return {
       kind, x, y, vx, vy, r, apexY: y, born: this.now, spin: Math.random() * Math.PI * 2, seed: Math.random() * 10,
-      len, hit: new Set(), geysers: new Set(), holdUntil,
+      len, hit: new Set(), geysers: new Set(), holdUntil, skips: 0,
     };
   }
 
@@ -673,7 +699,7 @@ export class StoneKit implements KitModule {
     cx = Phaser.Math.Clamp(cx, fr.left + w / 2, fr.right - w / 2);
     // Never flush with the ceiling (something has to fit above to stand on it) or below the floor.
     cy = Phaser.Math.Clamp(cy, fr.top + 60 + h / 2, fr.bottom - h / 2);
-    while (s.slabs.length >= SLAB_MAX) this.crumbleSlab(owner, s.slabs[0], false);
+    this.makeRoom(owner);
     const hp = Math.round(SLAB_HP + (w * h) / SLAB_HP_AREA);
     const slab: Slab = {
       id: ++this.seq, x: cx - w / 2, y: cy - h / 2, w, h, hp, maxHp: hp, born: this.now, seed: Math.random() * 10,
@@ -685,6 +711,19 @@ export class StoneKit implements KitModule {
     this.avatar(owner)?.play('raise');
     const W = this.api.width;
     this.relay(owner, `stn-pf:${Math.round(W - slab.x - w)}:${Math.round(slab.y)}:${Math.round(w)}:${Math.round(h)}`);
+  }
+
+  /** Oldest slabs go until there is room for one more. */
+  private makeRoom(owner: Owner): void {
+    const standing = this.side(owner).slabs.filter((q) => !q.falling);
+    for (let i = 0; i <= standing.length - this.slabMax(owner); i++) this.spendSlab(owner, standing[i], false);
+  }
+
+  /** A slab broken, timed out or replaced: it crumbles, or under Landslide it comes down whole. */
+  private spendSlab(owner: Owner, slab: Slab, loud = true): void {
+    if (!this.focus(owner, 'landslide') || slab.falling) { this.crumbleSlab(owner, slab, loud); return; }
+    slab.falling = { vy: 0, apexY: slab.y, hit: new Set(), geysers: new Set() };
+    this.sfx(owner, 'stone-slam', slab.x + slab.w / 2, 0.7, 0.4);
   }
 
   private crumbleSlab(owner: Owner, slab: Slab, loud = true): void {
@@ -732,12 +771,13 @@ export class StoneKit implements KitModule {
     const fall = m.statue ? Math.max(0, f.y - m.statue.startY) : 0;
     const p = power ?? Phaser.Math.Clamp(fall / STATUE_FALL_UNIT, STATUE_P_MIN, STATUE_P_MAX);
     const r = splashOf(f, STATUE_R + STATUE_R_PER * Math.min(p, 1.4));
-    const dmg = STATUE_DMG + STATUE_DMG_PER * p;
+    const dmg = (STATUE_DMG + STATUE_DMG_PER * p) * (this.focus(owner, 'skipping') ? SKIP_STATUE_MULT : 1);
     this.addFx(owner, 'quake', x, y, r, 700);
     this.addFx(owner, 'dust', x, y, r * 0.8, 650);
     this.sfx(owner, p > 0.8 ? 'explosion-large' : 'stone-slam', x, 0.8, 0.5 + 0.3 * Math.min(1, p));
     this.api.scene.cameras.main.shake(140 + 120 * Math.min(1, p), 0.004 + 0.006 * Math.min(1, p));
     // Rocks knocked up out of the ground — they come down again, and they hurt.
+    this.queueAfter(owner, x, y, r, dmg);
     const n = 3 + Math.round(4 * Math.min(p, 1.2));
     const s = this.side(owner);
     for (let i = 0; i < n; i++) {
@@ -748,7 +788,7 @@ export class StoneKit implements KitModule {
     if (slab) {
       slab.hp -= 30 * p;
       slab.hurtAt = this.now;
-      if (slab.hp <= 0) this.crumbleSlab(this.slabOwner(slab), slab);
+      if (slab.hp <= 0) this.spendSlab(this.slabOwner(slab), slab);
     }
     if (this.simulates(owner)) {
       for (const t of this.targetsOf(owner)) {
@@ -761,6 +801,27 @@ export class StoneKit implements KitModule {
     const W = this.api.width;
     this.relay(owner, `stn-sl:${Math.round(W - x)}:${Math.round(y)}:${Math.round(p * 100)}:${mid ? 1 : 0}`);
     if (!mid) this.endStatue(owner);
+  }
+
+  /** Monolith: the same quake again a moment later, wider and softer. */
+  private queueAfter(owner: Owner, x: number, y: number, r: number, dmg: number): void {
+    if (!this.focus(owner, 'monolith')) return;
+    this.side(owner).after.push({ x, y, r: r * AFTER_R_MULT, dmg: dmg * AFTER_DMG_MULT, at: this.now + AFTER_MS });
+  }
+
+  private tickAfter(owner: Owner): void {
+    const s = this.side(owner);
+    s.after = s.after.filter((q) => {
+      if (this.now < q.at) return true;
+      this.addFx(owner, 'quake', q.x, q.y, q.r, 700);
+      this.addFx(owner, 'dust', q.x, q.y, q.r * 0.8, 650);
+      this.sfx(owner, 'stone-slam', q.x, 0.55, 0.6);
+      this.api.scene.cameras.main.shake(160, 0.005);
+      for (const t of this.targetsOf(owner)) {
+        if (Math.hypot(t.x - q.x, t.y - q.y) <= q.r + this.bodyR(t)) this.hit(owner, t, q.dmg);
+      }
+      return false;
+    });
   }
 
   private endStatue(owner: Owner): void {
@@ -915,7 +976,7 @@ export class StoneKit implements KitModule {
           const rr = k.kind === 'stal' ? STAL_R + k.len * 0.3 : k.r;
           if (Math.hypot(t.x - k.x, t.y - cy) > rr + this.bodyR(t)) continue;
           k.hit.add(t);
-          this.hit(owner, t, this.rockDamage(k, fall));
+          this.hit(owner, t, this.rockDamage(owner, k, fall));
           this.sfx(owner, 'stone-slam', k.x, k.kind === 'stal' ? 0.9 : 1.4, 0.4);
           if (k.kind !== 'stal') { gone = true; break; }
         }
@@ -931,14 +992,21 @@ export class StoneKit implements KitModule {
             if (k.kind === 'stal' || k.kind === 'chunk') {
               slab.hp -= k.kind === 'stal' ? 30 : 15;
               slab.hurtAt = now;
-              if (slab.hp <= 0) this.crumbleSlab(this.slabOwner(slab), slab);
+              if (slab.hp <= 0) this.spendSlab(this.slabOwner(slab), slab);
             }
             k.y = slab.y - (k.kind === 'stal' ? k.len : k.r);
             break;
           }
         }
         if (!gone && tip >= fr.bottom) { gone = true; k.y = fr.bottom - (k.kind === 'stal' ? k.len : k.r); }
-        if (gone) {
+        if (gone && k.kind === 'lob' && k.skips < SKIP_BOUNCES && this.focus(owner, 'skipping')) {
+          gone = false;
+          k.skips++;
+          k.vy = -Math.abs(k.vy) * SKIP_REST;
+          k.apexY = k.y;
+          this.addFx(owner, 'dust', k.x, k.y + k.r, 16, 300);
+          this.sfx(owner, 'stone-slam', k.x, 1.5 + 0.2 * k.skips, 0.3);
+        } else if (gone) {
           this.addFx(owner, 'shatter', k.x, k.kind === 'stal' ? k.y + k.len : k.y + k.r, k.kind === 'stal' ? 26 : k.r * 1.8, 460);
           if (k.kind !== 'debris') this.sfx(owner, 'crystal-shatter', k.x, k.kind === 'stal' ? 0.6 : 1.2, 0.3);
         }
@@ -950,9 +1018,11 @@ export class StoneKit implements KitModule {
     s.rocks = keep;
   }
 
-  private rockDamage(k: Rock, fall: number): number {
+  private rockDamage(owner: Owner, k: Rock, fall: number): number {
     switch (k.kind) {
-      case 'lob': return Math.min(LOB_MAX, LOB_DMG + fall * LOB_FALL_DMG);
+      case 'lob':
+        return (Math.min(LOB_MAX, LOB_DMG + fall * LOB_FALL_DMG) + SKIP_DMG * k.skips)
+          * (this.focus(owner, 'landslide') ? LANDSLIDE_LOB_MULT : 1);
       case 'debris': return Math.min(22, 5 + fall * 0.035);
       case 'chunk': return Math.min(32, 10 + fall * 0.04);
       default: return Math.min(STAL_MAX, STAL_DMG + fall * STAL_FALL_DMG);
@@ -967,7 +1037,7 @@ export class StoneKit implements KitModule {
     const fr = this.frame();
     for (const slab of [...s.slabs]) {
       if (!slab.falling) {
-        if (now - slab.born > SLAB_LIFE_MS) this.crumbleSlab(owner, slab);
+        if (now - slab.born > this.slabLife(owner)) this.spendSlab(owner, slab);
         continue;
       }
       const fl = slab.falling;
@@ -1054,7 +1124,7 @@ export class StoneKit implements KitModule {
         this.sfx(owner, 'stone-slam', p.x, 1.8, 0.25);
         p.setActive(false).setVisible(false);
         (p.body as Phaser.Physics.Arcade.Body | null)?.stop();
-        if (slab.hp <= 0) this.crumbleSlab(owner, slab);
+        if (slab.hp <= 0) this.spendSlab(owner, slab);
         break;
       }
     }
@@ -1178,7 +1248,7 @@ export class StoneKit implements KitModule {
 
   private busy(owner: Owner): boolean {
     const s = this.side(owner);
-    return !!(s.slabs.length || s.rocks.length || s.geysers.length || s.cata || s.fx.length);
+    return !!(s.slabs.length || s.rocks.length || s.geysers.length || s.cata || s.after.length || s.fx.length);
   }
 
   private idle(): boolean {
@@ -1210,6 +1280,7 @@ export class StoneKit implements KitModule {
     for (const owner of BOTH) {
       if (!(this.isStone(owner) && this.alive(this.fighter(owner)))) this.dropSide(owner);
       this.tickCata(owner);
+      this.tickAfter(owner);
       this.tickRocks(owner);
       this.tickSlabs(owner);
       this.tickGeysers(owner);
@@ -1251,10 +1322,14 @@ export class StoneKit implements KitModule {
         drawGeyser(gg, col, g.x, g.base, this.geyserCap(g), GEYSER_W, t, g.seed, Math.min(1, (GEYSER_MS - age) / 400));
       }
       for (const slab of s.slabs) {
-        const life = Math.min(1, (SLAB_LIFE_MS - (now - slab.born)) / 500);
+        const slide = this.focus(owner, 'landslide');
+        const left = this.slabLife(owner) - (now - slab.born);
+        const life = slide ? 1 : Math.min(1, left / 500);
+        // Landslide: it shakes before it goes.
+        const jx = slide && !slab.falling && left < LANDSLIDE_WARN_MS ? Math.sin(now * 0.09) * 2.5 : 0;
         const rise = Math.min(1, (now - slab.born) / 180);
         const hurt = Math.max(0, 1 - (now - slab.hurtAt) / 220);
-        drawSlab(gg, col, slab.x, slab.y, slab.w, slab.h, 1 - slab.hp / slab.maxHp, slab.seed, t, slab.falling ? 1 : life, rise, hurt);
+        drawSlab(gg, col, slab.x + jx, slab.y, slab.w, slab.h, 1 - slab.hp / slab.maxHp, slab.seed, t, slab.falling ? 1 : life, rise, hurt);
       }
       if (s.drag && owner === 'player') {
         const p = this.api.pointer;
@@ -1386,7 +1461,7 @@ export class StoneKit implements KitModule {
         // The opponent raised a slab (already mirrored: x is its left edge here).
         const w = n(3);
         const h = n(4);
-        while (s.slabs.length >= SLAB_MAX) this.crumbleSlab('npc', s.slabs[0], false);
+        this.makeRoom('npc');
         const hp = Math.round(SLAB_HP + (w * h) / SLAB_HP_AREA);
         s.slabs.push({ id: ++this.seq, x: n(1), y: n(2), w, h, hp, maxHp: hp, born: this.now, seed: Math.random() * 10, hurtAt: 0, falling: null });
         this.addFx('npc', 'dust', n(1) + w / 2, n(2) + h, w * 0.6, 500);
@@ -1399,6 +1474,7 @@ export class StoneKit implements KitModule {
         const y = n(2);
         const p = n(3) / 100;
         const r = splashOf(this.fighter('npc'), STATUE_R + STATUE_R_PER * Math.min(p, 1.4));
+        this.queueAfter('npc', x, y, r, 0);
         this.addFx('npc', 'quake', x, y, r, 700);
         this.addFx('npc', 'dust', x, y, r * 0.8, 650);
         this.sfx('npc', p > 0.8 ? 'explosion-large' : 'stone-slam', x, 0.8, 0.6);
@@ -1428,6 +1504,7 @@ export class StoneKit implements KitModule {
   //   Earth-rend → height: ride the geyser up toward the ceiling.
   //   Ceiling → Catacombs: climb to hang, then bring the roof down.
   //   Rock Formation → Catacombs: slabs above the target fall on them with the roof.
+  //   Landslide focus: slabs go up over the target's head and come down on it by themselves.
   //   Rock Formation → shield: a slab between us soaks a shooter's fire.
 
   /** The launch point that lobs a rock onto `t` from the npc (high arc when we have height), or null. */
@@ -1473,7 +1550,9 @@ export class StoneKit implements KitModule {
   /** A slab to raise: above the target when the roof is about to come down, else a shield between us. */
   npcSlabPlan(t: Fighter, ultSoon: boolean): { x: number; y: number; w: number; h: number } | null {
     const n = this.api.npc;
-    if (this.sides.npc.slabs.length >= SLAB_MAX) return null;
+    // Landslide: a slab over their head is a slow bomb.
+    if (this.focus('npc', 'landslide') && t.y > this.frame().top + 200) return { x: t.x - 110, y: t.y - 190, w: 220, h: 60 };
+    if (this.sides.npc.slabs.length >= this.slabMax('npc')) return null;
     if (ultSoon) return { x: t.x - 70, y: Math.max(this.frame().top + 70, t.y - 190), w: 140, h: 30 };
     const d = Math.hypot(t.x - n.x, t.y - n.y);
     if (d < 220) return null;
@@ -1513,7 +1592,7 @@ export class StoneKit implements KitModule {
         if (c) return c;
       }
       const plan = this.npcSlabPlan(t, false);
-      if (plan && b.dist > 260) { this.botSlab = plan; const c = cast(STONE_ID.form, plan.x, plan.y); if (c) return c; this.botSlab = null; }
+      if (plan && (b.dist > 260 || this.focus('npc', 'landslide'))) { this.botSlab = plan; const c = cast(STONE_ID.form, plan.x, plan.y); if (c) return c; this.botSlab = null; }
     }
     const aim = this.npcLobAim(t);
     if (aim && b.dist < 620) return cast(STONE_ID.lob, aim.x, aim.y);

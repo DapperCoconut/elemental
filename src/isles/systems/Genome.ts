@@ -1,15 +1,13 @@
-import { consumedItemIds, ItemDef, ItemEffect, registerItemResolver } from '../../data/Items';
+import { ItemDef, ItemEffect, registerItemResolver } from '../../data/Items';
 import * as Save from '../IslesSave';
-import { getGeneTree, getIsleItem } from '../IslesRegistry';
+import { getGeneTree } from '../IslesRegistry';
 import type { GeneGrant, GeneNode } from '../IslesTypes';
 
 /**
- * Genes and loadouts → the fight.
+ * Genes → the fight.
  *
- * Stats ride the old campaign's item engine: every worn item, the artifact, the meal and one
- * synthetic `isles-genome` item (the merged stat half of the element's whole gene tree) are put in
- * `consumedItemIds` just before ArenaScene starts, and `ItemsKit` applies them like any shop item.
- * The on-cast half of the genome is handed to IslesFightKit by `genomeCastRules`.
+ * Stats ride `ItemsKit`: `IslesFightKit` applies one synthetic item, `isles-genome`, which is the merged stat half of the
+ * element's whole gene tree. The on-cast half goes to the same kit through `genomeCastRules`.
  */
 
 export const GENOME_ITEM_ID = 'isles-genome';
@@ -76,36 +74,14 @@ export function mergeEffects(list: ItemEffect[]): ItemEffect {
   return out;
 }
 
-// ── Item resolver — Isles items are visible to ItemsKit ───────────────
-
 registerItemResolver((id): ItemDef | undefined => {
-  if (id === GENOME_ITEM_ID) {
-    if (!Save.hasActive()) return undefined;
-    const el = Save.S().element;
-    return {
-      id, name: 'Genome', emoji: '🧬', elementId: el, priceSparks: 0,
-      flavor: 'Your element, sequenced.', effect: genomeEffect(el),
-    };
-  }
-  const def = getIsleItem(id);
-  if (!def) return undefined;
-  return {
-    id, name: def.name, emoji: def.emoji, elementId: def.isle, priceSparks: def.price ?? 0,
-    flavor: def.flavor, effect: def.effect ?? {},
-  };
+  if (id !== GENOME_ITEM_ID || !Save.hasActive()) return undefined;
+  const el = Save.S().element;
+  return { id, name: 'Genome', emoji: '🧬', elementId: el, priceSparks: 0, flavor: 'Your element, sequenced.', effect: genomeEffect(el) };
 });
 
-/**
- * Fill the match's item set from the active slot. Called right before `scene.start('ArenaScene')`.
- * Returns the meal id that this fight will eat (the caller clears it on the save).
- */
-export function prepareLoadout(): string | null {
-  consumedItemIds.clear();
-  if (!Save.hasActive()) return null;
-  const s = Save.S();
-  for (const c of s.items) if (Save.count(c) > 0) consumedItemIds.add(c);
-  if (s.artifact && Save.count(s.artifact) > 0) consumedItemIds.add(s.artifact);
-  if (s.meal && Save.count(s.meal) > 0) consumedItemIds.add(s.meal);
-  if (getGeneTree(s.element) && activeGrants(s.element).some((g) => g.effect)) consumedItemIds.add(GENOME_ITEM_ID);
-  return s.meal && Save.count(s.meal) > 0 ? s.meal : null;
+/** The item set `ItemsKit` should apply to this fight: the genome, when it has any stats. */
+export function genomeItems(): Set<string> {
+  const on = Save.hasActive() && !!getGeneTree(Save.S().element) && activeGrants(Save.S().element).some((g) => g.effect);
+  return new Set(on ? [GENOME_ITEM_ID] : []);
 }

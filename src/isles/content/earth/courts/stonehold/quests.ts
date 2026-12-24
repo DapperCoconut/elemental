@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { FALLEN, HOLLIN_HOUSE, PLASTERED, RUNNEL_BEND } from './area';
-import { FISH_CARP, FOOD_CARP_COALS } from './items';
 
 /**
  * The Stonehold Court's five side quests.
@@ -87,7 +86,7 @@ export const STONEHOLD_QUESTS: QuestDef[] = [
     giver: 'stonehold-ness',
     offer: [
       'The pit gang work the treadwheel all season for nothing. It\'s their own tithe, walking. They eat dust.',
-      'Bryn would bake them Carp in the Coals if she had carp. I\'ve no luck — the big ones know my face.',
+      'Bryn would do them carp in the coals if she had carp. I\'ve no luck — the big ones know my face.',
       'Catch two boulder carp for Bryn? Only — mind Pit-Reeve Lugg. He weighs fish as tithe. Anything heavy is.',
     ],
     accept: [
@@ -95,18 +94,18 @@ export const STONEHOLD_QUESTS: QuestDef[] = [
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_CARP, count: 2 },
-        hint: 'Catch 2 boulder carp in the quarry pool',
+        objective: { kind: 'fish', fish: 'fish-boulder-carp', count: 2 },
+        hint: 'Catch 2 Boulder Carp in the Quarry Pool',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'stonehold-bryn', item: FISH_CARP, count: 2,
+          kind: 'deliver', npc: 'stonehold-bryn', item: 'fish-boulder-carp', count: 2,
           lines: [
             'Two boulder carp! Look at the size of them. Into the coals with you, gentlemen.',
             'Oh, stone and sorrow. That\'s Lugg on the road with his steelyard. He\'s seen the carp tails. Run — no. Fight.',
           ],
         },
-        hint: 'Bring the 2 boulder carp to Bryn Hearth at the Flatbread Stone',
+        hint: 'Bring the 2 Boulder Carp to Bryn Hearth at the Flatbread Stone',
       },
       {
         objective: {
@@ -135,10 +134,10 @@ export const STONEHOLD_QUESTS: QuestDef[] = [
       },
     ],
     complete: [
-      'The pit gang ate like kings. Bryn sent you one too, in a cloth, still hot. Mind your fingers.',
+      'The pit gang ate like kings. They clubbed together for this: a Brawler Brew. Good for a fight up close.',
       'And Lugg\'s steelyard is in my pool now. Somebody dropped it. Wasn\'t me. Probably wasn\'t you.',
     ],
-    reward: { orbs: 6, coins: 40, item: FOOD_CARP_COALS, itemCount: 1 },
+    reward: { orbs: 6, coins: 40, potions: ['brawler:b'] },
   },
 
   // ── 3. The Runaway Stone — visit + talk + defeat ─────────────────────

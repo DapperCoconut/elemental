@@ -10,7 +10,7 @@ import { TownWalker } from '../../campaign/town/TownWalker';
 import * as Save from '../IslesSave';
 import {
   getArea, getEncounter, getIslesBoss, bossIdFor, getWanderer, isleOf,
-  allQuests, getIsle, allAreas, getIsleItem, courtOfArea, getCourt, getCutscene, councilSeatCount,
+  allQuests, getIsle, allAreas, courtOfArea, getCourt, getCutscene, councilSeatCount,
   courtChampions, getMeteor,
 } from '../IslesRegistry';
 import { FALLPOINT, FALLPOINT_LANDING, CINE_METEOR, CINE_FALL } from '../content/meteor/spec';
@@ -23,11 +23,17 @@ import type {
 import { mulberry, hashStr, motes, dim, lit } from '../art/IsleArt';
 import { drawNpc } from './NpcArt';
 import { WorldDialogue, DialogueOpts } from './WorldDialogue';
-import { LedgerPanel, openShop, openBakery, openDock } from './Counters';
+import { LedgerPanel, openAngler, openShop, openDock } from './Counters';
+import { shipFaults } from '../sea/ShipBlocks';
+import { setTrip } from '../sea/Runes';
+import { drawRing, RING } from './Rings';
+import { DARK_STOCK, shopStock } from '../content/stores';
+import { drawCrate } from '../../potions/PotionArt';
+import { giveCrate } from '../../potions/PotionSave';
+import { CRATES } from '../../potions/Crates';
 import { Fishing } from './Fishing';
 import { CheatTravel } from './CheatTravel';
 import * as Quests from '../systems/Quests';
-import { prepareLoadout } from '../systems/Genome';
 import { openCrest } from '../../scenes/CrestScene';
 import * as Unrest from '../systems/Unrest';
 import { UnrestWorld, type Roamer } from './UnrestWorld';
@@ -305,7 +311,7 @@ export class IsleWorldScene extends Phaser.Scene {
         'His six children run the courts for him. Beat a court\'s five champions and its prince has to face you himself.',
         'Free all six courts and the Kiln up the mountain opens. Then it\'s you and the Brand-King.',
         'Folk here need help. Help them — they pay in Orbs, and Orbs grow your genes. Press G once you have a few.',
-        'TAB is your bag, M your map. Touch the waystones and they\'ll carry you back across the isle.',
+        'TAB is your inventory, M your map. Touch the waystones and they\'ll carry you back across the isle.',
         'And past all ten isles, they say, a black spire waits. Good luck, wanderer.',
       ],
       onDone: () => this.toast('📜 Look for someone in Emberport who needs a hand.'),
@@ -596,7 +602,7 @@ export class IsleWorldScene extends Phaser.Scene {
         case 'chest':
           list.push({
             x: p.at.x, y: p.at.y, r: REACH - 10, prio: 3,
-            label: () => (Save.S().chests.includes(p.id) ? 'Empty chest' : Save.unlocked(p.open) ? 'Open chest' : 'Locked chest'),
+            label: () => (Save.S().chests.includes(p.id) ? 'Nothing left here' : Save.unlocked(p.open) ? `Take the ${CRATES[p.crate].name}` : 'Locked crate'),
             use: () => this.openChest(p),
           });
           break;
@@ -717,7 +723,7 @@ export class IsleWorldScene extends Phaser.Scene {
     const role = trouble?.closed ? undefined : a.def.role;
     this.say(a, {
       lines: [...lines, ...remind],
-      choices: role ? [{ label: roleVerb(role.kind), pick: () => this.openRole(role.kind, role.id, a.def.look.accent) }, { label: 'Leave', pick: () => {} }] : undefined,
+      choices: role ? [{ label: roleVerb(role.kind), pick: () => this.openRole(role.kind, role.id, a.def.look.accent, a.def.name.toUpperCase()) }, { label: 'Leave', pick: () => {} }] : undefined,
       onDone: () => { if (block?.sets) Save.setFlag(block.sets); },
     });
   }
@@ -739,9 +745,12 @@ export class IsleWorldScene extends Phaser.Scene {
     this.say(a, { lines: block?.lines ?? ['Mind how you go.'], onDone: () => { if (block?.sets) Save.setFlag(block.sets); } });
   }
 
-  private openRole(kind: string, id: string, accent: number): void {
-    if (kind === 'shop' || kind === 'tackle' || kind === 'banker') openShop(this.ledger, id, accent, () => this.refreshHud(), kind === 'shop' ? courtOfArea(this.def.id) : undefined);
-    else if (kind === 'bakery') openBakery(this.ledger, id, accent, () => this.refreshHud(), (l) => this.toast(l));
+  private openRole(kind: string, id: string, accent: number, title: string): void {
+    const court = courtOfArea(this.def.id), isle = isleOf(this.def.id) ?? 'fire', done = () => this.refreshHud();
+    if (kind === 'shop') {
+      const dark = id.startsWith('dark-'), port = !court && !getIsle(isle)?.pinnacle;
+      openShop(this.ledger, title, dark ? DARK_STOCK : shopStock(court?.tier ?? (port ? 2 : 4), port), accent, done, court);
+    } else if (kind === 'angler') openAngler(this.ledger, title, isle, accent, done, (l) => this.toast(l));
     else if (kind === 'dock') this.openDockPanel();
   }
 
@@ -749,6 +758,11 @@ export class IsleWorldScene extends Phaser.Scene {
     openDock(this.ledger, 0x6ac8ff, isleOf(this.def.id) ?? 'fire', (dest) => {
       this.ledger.close();
       this.sail(dest);
+    }, () => {
+      this.ledger.close();
+      Save.setPlace(this.def.id, { x: this.px, y: this.py });
+      this.leaving = true;
+      this.scene.start('ShipyardScene', { area: this.def.id, pos: { x: Math.round(this.px), y: Math.round(this.py) } });
     }, () => this.refreshHud());
   }
 
@@ -756,17 +770,23 @@ export class IsleWorldScene extends Phaser.Scene {
     // Fallpoint is not sailed to: the Ferryman rows you, boat or no boat.
     if (Coop.isGuest) { this.toast('Only the host charts the course. Wait on the quay.'); return; }
     if (dest === FALLPOINT) { this.travel(FALLPOINT, { pos: { ...FALLPOINT_LANDING } }); return; }
-    if (!Save.S().boat.owned) { this.toast('You need a boat.'); return; }
+    const fault = Object.keys(Save.S().boat.cells).length ? shipFaults(Save.S().boat.cells)[0] : 'You need a ship. The shipwright here will sell you the blocks.';
+    if (fault) { this.toast(fault); return; }
     Coop.send({ k: 'sea', dest });
     Save.setPlace(this.def.id, { x: this.px, y: this.py });
+    if (dest === 'oblivion') {
+      this.leaving = true;
+      setTrip(null);
+      this.cameras.main.fadeOut(400, 0, 0, 0);
+      this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('OblivionScene', { area: this.def.id, pos: { x: Math.round(this.px), y: Math.round(this.py) } }));
+      return;
+    }
     // A voyage is fought from the deck with your whole element: it runs in the arena (SeaVoyageKit), no opponent aboard.
     const s = Save.S();
     const payload: IslesFightPayload = {
       slot: Save.activeIndex(), kind: 'voyage', id: dest, voyage: { dest }, area: this.def.id,
       pos: { x: Math.round(this.px), y: Math.round(this.py) }, hard: s.hard,
     };
-    const meal = prepareLoadout();
-    if (meal) { Save.take(meal, 1); s.meal = Save.count(meal) > 0 ? meal : null; Save.persist(); }
     this.leaving = true;
     this.cameras.main.fadeOut(400, 0, 0, 0);
     this.cameras.main.once('camerafadeoutcomplete', () => {
@@ -867,8 +887,6 @@ export class IsleWorldScene extends Phaser.Scene {
       pos: { x: Math.round(this.px), y: Math.round(this.py) }, hard: s.hard,
       ...(call && call.n > 1 ? { coop: { n: call.n, seed: call.seed, guest: Coop.isGuest } } : {}),
     };
-    const meal = prepareLoadout();
-    if (meal) { Save.take(meal, 1); s.meal = Save.count(meal) > 0 ? meal : null; Save.persist(); }
     const boss = p.kind === 'prince' || p.kind === 'monarch';
     this.leaving = true;
     Sfx.play('boss-intro');
@@ -912,12 +930,11 @@ export class IsleWorldScene extends Phaser.Scene {
     if (!Save.unlocked(p.open)) { this.toast('Locked tight.'); Sfx.play('ui-denied'); return; }
     s.chests.push(p.id);
     const got: string[] = [];
-    if (p.coins) { Save.addCoins(p.coins); got.push(`+${p.coins} 🪙`); }
+    giveCrate(p.crate); got.push(CRATES[p.crate].name);
     if (p.orbs) { Save.addOrbs(p.orbs); got.push(`+${p.orbs} 🔮`); }
-    if (p.item) { Save.give(p.item, 1); const it = getIsleItem(p.item); got.push(`${it?.emoji ?? '🎁'} ${it?.name ?? p.item}`); }
     Save.persist();
     Sfx.play('reward-big');
-    this.toast(`Chest: ${got.join('  ')}`);
+    this.toast(`${got.join('  ')}. Open it from your inventory (TAB).`);
     this.refreshHud();
   }
 
@@ -1012,14 +1029,14 @@ export class IsleWorldScene extends Phaser.Scene {
   }
 
   private startFishing(p: Extract<Poi, { kind: 'water' }>): void {
-    const why = Fishing.blocker(p.fishery);
+    const why = Fishing.blocker();
     if (why) { this.toast(why); Sfx.play('ui-denied'); return; }
     const q = nearestInRect(p.shape, this.px, this.py);
     const dx = q.x - this.px, dy = q.y - this.py;
     const d = Math.hypot(dx, dy) || 1;
     const to = clampInRect(p.shape, { x: q.x + (dx / d) * 50, y: q.y + (dy / d) * 50 });
     this.facing = Math.atan2(dy, dx);
-    this.fishing.start(p.fishery, { x: this.px, y: this.py }, to, (msg) => { this.toastAll(msg); this.refreshHud(); }, isleOf(this.def.id) ?? '');
+    this.fishing.start(p.fishery, { x: this.px, y: this.py }, to, (msg) => { this.toastAll(msg); this.refreshHud(); });
   }
 
   private openMap(): void {
@@ -1033,6 +1050,9 @@ export class IsleWorldScene extends Phaser.Scene {
     Save.setPlace(this.def.id, { x: this.px, y: this.py });
     openCrest(this, Save.S().element, 'campaign');
   }
+
+  /** TAB belongs to whatever is open over the world. */
+  ownsTab(): boolean { return this.dialogue.isOpen || this.ledger.isOpen || this.fishing.busy; }
 
   private openOverlay(key: string): void {
     Save.setPlace(this.def.id, { x: this.px, y: this.py });
@@ -1118,7 +1138,7 @@ export class IsleWorldScene extends Phaser.Scene {
         return;
       }
     }
-    if (JD(k.TAB) || JD(k.I)) { this.openOverlay('IslesInventoryScene'); return; }
+    if (JD(k.I)) { openQuestLog(this.game, 'inventory'); return; }
     if (JD(k.G)) { this.openOverlay('IslesGeneScene'); return; }
     if (JD(k.C)) { this.openCharms(); return; }
     if (JD(k.M)) { this.openMap(); return; }
@@ -1157,7 +1177,7 @@ export class IsleWorldScene extends Phaser.Scene {
       choices: [
         { label: 'Resume', pick: () => {} },
         { label: 'Isle map (M)', pick: () => this.openMap() },
-        { label: 'Bag (TAB)', pick: () => this.openOverlay('IslesInventoryScene') },
+        { label: 'Inventory (TAB)', pick: () => { this.time.delayedCall(30, () => openQuestLog(this.game, 'inventory')); } },
         { label: 'Charms (C)', pick: () => this.openCharms() },
         { label: 'Gene tree (G)', pick: () => this.openOverlay('IslesGeneScene') },
         ...(Coop.active
@@ -1206,7 +1226,7 @@ export class IsleWorldScene extends Phaser.Scene {
     this.drawWeather(t, view);
     this.drawPois(t, view);
     this.drawHazards(now, view);
-    this.drawMarks(t);
+    this.drawMarks(t, view);
     this.updateActors(dt, now, view);
     this.updateCrowd(dt, now, view);
     this.unrest.update(now, view);
@@ -2451,6 +2471,20 @@ export class IsleWorldScene extends Phaser.Scene {
     }
   }
 
+  /** Coloured circles under what matters: red to fight, yellow for quests, blue for the angler, green for ships. */
+  private drawRings(t: number, view: Rect): void {
+    const g = this.gMarks;
+    const ring = (x: number, y: number, c: number, r = 26, on = true) => { if (on && inView(view, x, y)) drawRing(g, x, y, r, c, t); };
+    for (const c of this.champions) ring(c.pos.x, c.pos.y, RING.fight, 26, !c.beaten);
+    for (const b of this.bosses) ring(b.at.x, b.at.y, RING.fight, 44, !b.beaten);
+    for (const p of this.def.pois) if (p.kind === 'mooring') ring(p.at.x, p.at.y, RING.ship, 40);
+    const quests = allQuests();
+    for (const a of this.actors) {
+      if (quests.some((q) => q.giver === a.def.id && (Quests.offerable(q) || Quests.isReady(q))) || Quests.talkObjectiveFor(a.def.id)) ring(a.x, a.y, RING.quest);
+      else if (a.def.role?.kind === 'angler') ring(a.x, a.y, RING.angler);
+    }
+  }
+
   private drawPois(t: number, view: Rect): void {
     const g = this.gPoi;
     g.clear();
@@ -2475,11 +2509,9 @@ export class IsleWorldScene extends Phaser.Scene {
           break;
         case 'chest': {
           const open = Save.S().chests.includes(p.id);
-          g.fillStyle(0x000000, 0.3); g.fillEllipse(at!.x, at!.y + 2, 40, 12);
-          g.fillStyle(0x5a3618, 1); g.fillRect(at!.x - 16, at!.y - 20, 32, 20);
-          g.fillStyle(open ? 0x2a1608 : 0x7a4a22, 1); g.fillRect(at!.x - 17, at!.y - (open ? 30 : 26), 34, open ? 6 : 9);
-          g.fillStyle(0xe8b33a, 1); g.fillRect(at!.x - 3, at!.y - 18, 6, 7);
-          if (!open) { g.fillStyle(0xffe08a, 0.25 + Math.sin(t * 3) * 0.2); g.fillCircle(at!.x, at!.y - 14, 18); }
+          // The crate itself, and once it has been taken only the straw it stood on.
+          g.fillStyle(0x000000, 0.3); g.fillEllipse(at!.x, at!.y + 2, 44, 13);
+          if (open) { g.lineStyle(2, 0xb09a5a, 0.7); for (let i = 0; i < 7; i++) g.lineBetween(at!.x - 16 + i * 5, at!.y - 2 + (i % 3), at!.x - 12 + i * 5, at!.y - 6 + (i % 2) * 3); } else drawCrate(g, p.crate, at!.x, at!.y, 40, { t: t * 1000 });
           break;
         }
         case 'lever': {
@@ -3772,9 +3804,10 @@ export class IsleWorldScene extends Phaser.Scene {
     }
   }
 
-  private drawMarks(t: number): void {
+  private drawMarks(t: number, view: Rect): void {
     const g = this.gMarks;
     g.clear();
+    this.drawRings(t, view);
     for (const p of Quests.pickupsIn(this.def.id)) {
       const bob = Math.sin(t * 3 + p.spot) * 4;
       for (let k = 3; k >= 1; k--) { g.fillStyle(p.color, 0.08); g.fillCircle(p.x, p.y - 10 + bob, 8 + k * 6); }
@@ -4021,11 +4054,11 @@ export class IsleWorldScene extends Phaser.Scene {
       this.current.use();
     });
     const bar: [string, () => void][] = [
-      ['🎒 Bag', () => this.openOverlay('IslesInventoryScene')],
+      ['🎒 Bag', () => { openQuestLog(this.game, 'inventory'); }],
       ['💠 Charms', () => this.openCharms()],
       ['🧬 Genes', () => this.openOverlay('IslesGeneScene')],
       ['🗺️ Map', () => this.openMap()],
-      ['📜 Quests', () => openQuestLog(this.game)],
+      ['📜 Quests', () => { openQuestLog(this.game, 'campaign'); }],
       ['☰ Menu', () => this.pauseMenu()],
     ];
     bar.forEach(([label, fn], i) => {
@@ -4056,7 +4089,7 @@ export class IsleWorldScene extends Phaser.Scene {
     // Trouble elsewhere heads the tracker: where it is, and how long it will keep.
     const trouble = Unrest.active().filter((x) => x.court.id !== court?.id).slice(0, 3)
       .map((x) => `${x.u.state === 'revolt' ? '⚠' : '☠'} ${x.court.name}\n${Unrest.hudLine(x.court.id).replace(/^. [A-Z]+ — /, '')}`);
-    this.hudTracker.setText([...trouble, ...rows.map((r) => `${r.ready ? '✔' : '◆'} ${r.name}\n${r.hint}`)].join('\n'));
+    this.hudTracker.setText([...trouble, ...rows.map((r) => `${r.ready ? '✔' : '◆'} ${r.name}${r.vile ? `  ${'☠'.repeat(r.vile)}` : ''}\n${r.hint}`)].join('\n'));
   }
 
   private hudBusy(): boolean {
@@ -4155,7 +4188,7 @@ export class IsleWorldScene extends Phaser.Scene {
 // ── Helpers ────────────────────────────────────────────────────────────
 
 function roleVerb(kind: string): string {
-  return ({ shop: 'Browse wares', tackle: 'Browse tackle', bakery: 'Order from the oven', dock: 'Boats & sailing', banker: 'Trade' } as Record<string, string>)[kind] ?? 'Trade';
+  return ({ shop: 'Browse wares', angler: 'Fish, rods and potions', dock: 'Boats & sailing', banker: 'Trade' } as Record<string, string>)[kind] ?? 'Trade';
 }
 
 const inView = (v: Rect, x: number, y: number): boolean => x > v.x - 80 && x < v.x + v.w + 80 && y > v.y - 80 && y < v.y + v.h + 140;

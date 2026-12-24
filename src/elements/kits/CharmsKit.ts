@@ -99,6 +99,8 @@ export class CharmsKit {
 
   /** Stats something else is granting this instant (a mutation's rage, a wind at the back). Written by `MutationKit`. */
   readonly extra: CharmLiveStats = {};
+  /** Multiplies hits by who they land on (a Slayer Potion). Set after `reset`, which clears it. */
+  foeMult: ((victim: Fighter) => number) | null = null;
 
   constructor(private api: CharmsArenaApi) {}
 
@@ -111,6 +113,7 @@ export class CharmsKit {
     if (at >= 0) worn.splice(at, 1);
     hook();
     for (const k of Object.keys(this.extra) as (keyof CharmLiveStats)[]) delete this.extra[k];
+    this.foeMult = null;
     const m = mergeCharms(effects);
     this.stats = m.stats;
     this.when = m.when;
@@ -479,7 +482,7 @@ export class CharmsKit {
     }
     if (this.echoing || opts?.netApplied || (this.api.side === 'player' && victim.lastDamageOwner === 'npc') || !this.api.enemies.includes(victim)) return amount;
     const dot = !!(opts?.dot || opts?.fireDot);
-    let mult = 1 + this.live('damage', victim) / 100;
+    let mult = (1 + this.live('damage', victim) / 100) * (this.foeMult?.(victim) ?? 1);
     if (dot) {
       const w = this.pow, r = this.run, t = this.elapsed;
       this.ticked.set(victim, t);

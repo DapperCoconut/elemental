@@ -125,7 +125,7 @@ export const GIDEON: WandererDef = {
         lines: [
           'Six princes. The Sepulchre door in the Rubble\'s mountain face will be standing open now.',
           'The Duchess has gone quiet. She does that at a shaft-head, before the cage goes down. Listening.',
-          'Eat at the Hearthstone before you go. The halls in there drop, grind and bury. I know. I lived in one.',
+          'Drink a potion before you go. Two, if you have them. The halls in there drop, grind and bury. I know. I lived in one.',
         ],
       },
       {
@@ -148,7 +148,7 @@ export const GIDEON: WandererDef = {
         lines: [
           'The collar cart went up empty! Ruth will have a collar left over. I hope she drops it in the harbour.',
           'Touch the waystone by the Scales if you have not. M opens the isle map; walk the roads in a blink.',
-          'Silas at Lode & Line sells the delver rod. Dear. The only thing on the Hold that will fish sand or a dry well.',
+          'Silas at Lode & Line makes a Delver Rod, if you bring him a tomb axolotl. Nothing fishes the Hold better.',
         ],
       },
       {
@@ -156,7 +156,7 @@ export const GIDEON: WandererDef = {
         lines: [
           'Still on the quay? It is a good town. Dusty, stubborn, and terrified of a set of scales. Most towns are.',
           'The Grand Stair goes up to the Long Step and the Rim. Or take Jenny\'s lift, by the east face. Free ride.',
-          'Fish off the crane pier. Bream for learning. Nan at the Hearthstone bakes your catch; a meal lasts a fight.',
+          'Fish off the crane pier. Minnows for learning. Silas at Lode & Line brews your catch into potions.',
           'North up the Haul Road: the Stonehold. West: the Dunesea. East, through the Glint Cut: the Geode.',
         ],
       },
@@ -188,7 +188,7 @@ export const GIDEON: WandererDef = {
         lines: [
           'Bould is down and the menhir avenue is just an avenue again. People are leaning on the stones. Leaning!',
           'The Tithe pit here is filling with rainwater. Somebody has put fish in it. I like this court.',
-          'Have you tried the Flatbread Stone? Theirs is thinner than Nan\'s. Do not tell Nan I said so. Ever.',
+          'Smell that? The Flatbread Stone. Bryn\'s is thinner than Nan\'s. Do not tell Nan I said so. Ever.',
         ],
       },
       {
@@ -231,7 +231,7 @@ export const GIDEON: WandererDef = {
         lines: [
           'The Potter\'s Court. Look at the army — rows of clay soldiers. That is the tithe here: fired men. Life-size.',
           'Prince Glaze takes a house\'s clay in place of stone. A potter short on clay sits for the mould. You see.',
-          'There is fishing in the slip pond. Loach and catfish, all the colour of mud. They taste of it as well.',
+          'There is fishing in the slip pond. Perch and carp, all the colour of mud. They taste of it as well.',
         ],
       },
     ],
@@ -256,15 +256,15 @@ export const GIDEON: WandererDef = {
       {
         when: pre({ item: 'rod-delver' }),
         lines: [
-          'You have the delver! Good. Cast it into the sands like water. The pick bites, the line goes down.',
-          'Then wait for the dune to move. That is a fish. Dune eels, sandskippers, and the scarab ray, if you are lucky.',
+          'You have the Delver Rod! Good. Cast it into the sands like water. The pick bites, the line goes down.',
+          'Then wait for the dune to move. That is a fish. Eels, boulder carp, and a tomb axolotl, if you are very lucky.',
         ],
       },
       {
         when: { not: REGENT },
         lines: [
           'The Dunesea. The mesa\'s rain-shadow. A whole sea of sand, and under it a city the Regent buried by wind.',
-          'Fish swim in the sand here. I know. You need Silas\'s delver rod; anything else just lies on the top.',
+          'Fish swim in the sand here. I know. Cast into it like water and wait for the dune to move. That is a bite.',
           'Prince Sirocco tithes by the sandglass: what is not paid when the glass runs out is buried where it stands.',
         ],
       },
@@ -292,7 +292,7 @@ export const GIDEON: WandererDef = {
         lines: [
           'The Geode. A town inside a split stone. Amethyst walls, a crack of sky at the top. Mind the prisms.',
           'Prince Facet tithes in gems. A house short a gem gives a tooth. He likes them cut. He has a drawer.',
-          'Crystal-pool fishing in the middle. Tetra and pike. You can see them through the water. They see you too.',
+          'Crystal-pool fishing in the middle. Minnows and pike. You can see them through the water. They see you too.',
         ],
       },
     ],
@@ -319,7 +319,7 @@ export const GIDEON: WandererDef = {
         lines: [
           'The Forge Court. Blast furnaces, ore carts, trip-hammers. The iron pin in my collar was made here.',
           'Prince Anvil tithes in iron. A house short on iron forges it out of its own pots and hinges. Doors fall off.',
-          'Quench-pond fishing. The perch are scaled like armour. The slag-suckers are better not described.',
+          'Quench-pond fishing. The perch are scaled like armour. The eels are better not described.',
         ],
       },
     ],
@@ -339,7 +339,7 @@ export const GIDEON: WandererDef = {
         when: pre({ prince: 'wreck' }),
         lines: [
           'Wreck is down. They are digging out the old capital. Yesterday they found a street sign. It said HOME STREET.',
-          'The well can be fished now — down in the dark. Blind fish, older than the Regent. The delver will reach.',
+          'The well is quiet now, without the crane. Good fishing, down in the dark. Some of those pike knew the Old King.',
         ],
       },
       {
@@ -352,8 +352,8 @@ export const GIDEON: WandererDef = {
       {
         when: pre({ item: 'rod-delver' }),
         lines: [
-          'The collapsed well, there. With the delver you can fish it. Drop the line down the dark till it stops falling.',
-          'Cavefish. No eyes. Sturgeon covered in old coins. A tomb axolotl, which smiles. The Duchess hates it.',
+          'The collapsed well, there. The Delver Rod was made for it. Drop the line down the dark till it stops falling.',
+          'Boulder carp. Pike, fat on old rubbish. Now and then a tomb axolotl, which smiles. The Duchess hates it.',
         ],
       },
       {
@@ -361,7 +361,7 @@ export const GIDEON: WandererDef = {
         lines: [
           'The Rubble. This was the capital before the Regent buried it. Towers, aqueducts, a colossus. Now: this.',
           'The Sepulchre\'s gate is in the mountain face, north. Sealed till all six princes are down. I came out of it.',
-          'There is a well here that goes down a long way. Only a delver rod will fish it. Silas sells them.',
+          'There is a well here that goes down a long way. Tomb axolotls live in it. Silas would dearly like one.',
         ],
       },
     ],

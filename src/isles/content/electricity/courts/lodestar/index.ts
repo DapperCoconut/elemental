@@ -2,7 +2,6 @@ import type { CourtBundle } from '../../../../IslesTypes';
 import { LODESTAR_AREA } from './area';
 import { LODESTAR_ENCOUNTERS, LODESTAR_GIMMICKS } from './encounters';
 import { LODESTAR_FLOOR } from './floor';
-import { ART_POLAR, LODESTAR_FISH, LODESTAR_FISHERIES, LODESTAR_ITEMS, LODESTAR_SCRIPTS, LODESTAR_SHOPS } from './items';
 import { LODESTAR_COLOR } from './palette';
 import { POLAR_BOSS } from './prince';
 import { LODESTAR_QUESTS } from './quests';
@@ -23,7 +22,7 @@ export const LODESTAR_COURT: CourtBundle = {
     isle: 'electricity',
     element: 'magnet',
     name: 'The Lodestar Court',
-    prince: { id: 'polar', name: 'Prince Polar', title: 'True North', artifact: ART_POLAR },
+    prince: { id: 'polar', name: 'Prince Polar', title: 'True North' },
     tier: 3,
     area: 'lodestar',
     floor: LODESTAR_FLOOR,
@@ -34,10 +33,5 @@ export const LODESTAR_COURT: CourtBundle = {
   area: LODESTAR_AREA,
   gimmicks: LODESTAR_GIMMICKS,
   boss: POLAR_BOSS,
-  items: LODESTAR_ITEMS,
-  scripts: LODESTAR_SCRIPTS,
-  shops: LODESTAR_SHOPS,
-  fish: LODESTAR_FISH,
-  fisheries: LODESTAR_FISHERIES,
   fallen: FALLEN,
 };

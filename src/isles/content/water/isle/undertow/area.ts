@@ -781,10 +781,10 @@ const POIS: Poi[] = [
   { kind: 'sign', at: { x: 1060, y: 2275 }, text: 'SLUICE HALL. The west mouth and the east mouth take turns. Where the brass marks the floor, both reach.' },
   { kind: 'sign', at: { x: 1080, y: 1690 }, text: 'CURRENT HALL. Do not feed the eel. The eel is fed at the Queen\'s pleasure.' },
   { kind: 'sign', at: { x: 760, y: 950 }, text: 'THE GALLERY. Flooded by royal decree. Sluice lever to the west, for the Queen\'s portrait-cleaners only.' },
-  { kind: 'chest', id: 'undertow-chest-sluice', at: { x: 1470, y: 2142 }, coins: 240, orbs: 3 },
-  { kind: 'chest', id: 'undertow-chest-current', at: { x: 1410, y: 1080 }, item: 'charm-eelskin-gloves', coins: 120 },
-  { kind: 'chest', id: 'undertow-chest-gallery', at: { x: 1460, y: 950 }, item: 'charm-courtiers-locket', orbs: 4 },
-  { kind: 'chest', id: 'undertow-chest-throne', at: { x: 560, y: 260 }, coins: 400, orbs: 6, open: { monarch: 'maresa' } },
+  { kind: 'chest', id: 'undertow-chest-sluice', at: { x: 1470, y: 2142 }, crate: 'treasure-rare', orbs: 3 },
+  { kind: 'chest', id: 'undertow-chest-current', at: { x: 1410, y: 1080 }, crate: 'treasure-epic' },
+  { kind: 'chest', id: 'undertow-chest-gallery', at: { x: 1460, y: 950 }, crate: 'treasure-epic', orbs: 4 },
+  { kind: 'chest', id: 'undertow-chest-throne', at: { x: 560, y: 260 }, crate: 'treasure-rare', orbs: 6, open: { monarch: 'maresa' } },
 ];
 
 export const UNDERTOW_AREA: AreaDef = {

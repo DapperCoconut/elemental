@@ -646,7 +646,7 @@ export class TimeArsenal {
         const r = this.k.alive(t) ? this.k.bodyR(t) : 16;
         if (sh.x - r <= b.left || sh.x + r >= b.right || sh.y - r <= b.top || sh.y + r >= b.bottom) {
           if (sh.live && this.k.alive(t)) this.k.stun(t, ROCKET_STUN, sh.owner);
-          this.k.blast(sh.owner, sh.x, sh.y, this.k.splash(sh.owner, 70), ROCKET_WALL_DMG, t);
+          this.k.weaponBlast(sh.owner, sh.x, sh.y, this.k.splash(sh.owner, 70), ROCKET_WALL_DMG, t);
           const fx = this.k.gfx(sh.owner);
           fx.detonate(sh.x, sh.y, this.k.splash(sh.owner, 70), { tones: this.k.tones(sh.owner), shells: 2, smoke: 2, duration: 420 });
           this.k.sfx(sh.owner, 'explosion-medium', sh.x, 1, 0.7);
@@ -687,7 +687,7 @@ export class TimeArsenal {
       if (dead) {
         if (sh.kind === 'spear') this.spearLands(sh, i);
         else if (sh.kind === 'pod') {
-          this.k.blast(sh.owner, sh.x, sh.y, this.k.splash(sh.owner, 40), sh.hit.size ? 0 : POD_DMG * 0.5);
+          this.k.weaponBlast(sh.owner, sh.x, sh.y, this.k.splash(sh.owner, 40), sh.hit.size ? 0 : POD_DMG * 0.5);
           this.k.gfx(sh.owner).flash(sh.x, sh.y, 20, 9, this.k.tones(sh.owner));
           this.shots.splice(i, 1);
         } else if (sh.kind === 'rocket' && sh.carry) {
@@ -708,7 +708,7 @@ export class TimeArsenal {
     }
     switch (sh.kind) {
       case 'bolt':
-        this.k.hurt(sh.owner, t, sh.dmg, t.x, t.y);
+        this.k.weaponHurt(sh.owner, t, sh.dmg, t.x, t.y);
         this.k.hex(t, sh.owner, HEX_MS);
         break;
       case 'shuriken': {
@@ -719,22 +719,22 @@ export class TimeArsenal {
           if (sh.idx === 2 && v.hits[0] && v.hits[1]) dmg = SHURIKEN_DMG[2];
           v.hits[sh.idx] = true;
         }
-        this.k.hurt(sh.owner, t, dmg, t.x, t.y);
+        this.k.weaponHurt(sh.owner, t, dmg, t.x, t.y);
         break;
       }
       case 'rocket':
-        this.k.hurt(sh.owner, t, sh.dmg, t.x, t.y);
+        this.k.weaponHurt(sh.owner, t, sh.dmg, t.x, t.y);
         sh.carry = t;
         sh.x = t.x; sh.y = t.y;
         this.k.knock(t, Math.cos(sh.ang) * ROCKET_CARRY, Math.sin(sh.ang) * ROCKET_CARRY, this.msToWall(t.x, t.y, sh.ang, ROCKET_CARRY), sh.owner);
         this.k.sfx(sh.owner, 'hit-heavy', t.x, 0.8, 0.7);
         break;
       case 'pod':
-        this.k.hurt(sh.owner, t, sh.dmg, t.x, t.y);
-        this.k.blast(sh.owner, sh.x, sh.y, this.k.splash(sh.owner, 40), POD_DMG * 0.5, t);
+        this.k.weaponHurt(sh.owner, t, sh.dmg, t.x, t.y);
+        this.k.weaponBlast(sh.owner, sh.x, sh.y, this.k.splash(sh.owner, 40), POD_DMG * 0.5, t);
         break;
       default:
-        this.k.hurt(sh.owner, t, sh.dmg, t.x, t.y);
+        this.k.weaponHurt(sh.owner, t, sh.dmg, t.x, t.y);
     }
   }
 
@@ -754,7 +754,7 @@ export class TimeArsenal {
   private spearLands(sh: Shot, i: number): void {
     const t = this.k.nearest(this.k.targetsOf(sh.owner), sh.x, sh.y, 999);
     if (t && Math.hypot(t.x - sh.x, t.y - sh.y) <= this.k.bodyR(t) + 8) {
-      if (sh.live) this.k.hurt(sh.owner, t, sh.hit.has(t) ? SPEAR_DIRECT_DMG - SPEAR_PASS_DMG : SPEAR_DIRECT_DMG, t.x, t.y);
+      if (sh.live) this.k.weaponHurt(sh.owner, t, sh.hit.has(t) ? SPEAR_DIRECT_DMG - SPEAR_PASS_DMG : SPEAR_DIRECT_DMG, t.x, t.y);
       this.k.gfx(sh.owner).flash(t.x, t.y, 22, 9, this.k.tones(sh.owner));
       this.k.sfx(sh.owner, 'hit-heavy', t.x, 1.1, 0.6);
       this.shots.splice(i, 1);
@@ -808,7 +808,7 @@ export class TimeArsenal {
             if (sc.flyHit.has(t)) continue;
             if (this.k.segDist(t.x, t.y, ox, oy, sc.x, sc.y) > this.k.bodyR(t) + 22) continue;
             sc.flyHit.add(t);
-            this.k.hurt(o, t, SCYTHE_FLY_DMG, t.x, t.y);
+            this.k.weaponHurt(o, t, SCYTHE_FLY_DMG, t.x, t.y);
             this.k.gfx(o).flash(t.x, t.y, 12, 9, this.k.tones(o));
           }
           if (d <= sp) {
@@ -819,7 +819,7 @@ export class TimeArsenal {
           sc.nextTick = now + SCYTHE_SPIN_MS / Math.max(1, m);
           for (const t of this.k.targetsOf(o)) {
             if (Math.hypot(t.x - sc.x, t.y - sc.y) > SCYTHE_SPIN_R + this.k.bodyR(t)) continue;
-            this.k.hurt(o, t, SCYTHE_SPIN_DMG, sc.x, sc.y);
+            this.k.weaponHurt(o, t, SCYTHE_SPIN_DMG, sc.x, sc.y);
           }
         }
       }
@@ -830,7 +830,7 @@ export class TimeArsenal {
         let healed = 0;
         for (const t of this.k.targetsOf(o)) {
           if (Math.hypot(t.x - cx, t.y - cy) > SWEEP_R + this.k.bodyR(t) * 0.5) continue;
-          healed += this.k.hurt(o, t, SWEEP_DMG, cx, cy);
+          healed += this.k.weaponHurt(o, t, SWEEP_DMG, cx, cy);
         }
         if (healed > 0 && this.k.owns(f) && this.k.simulates(o)) f.heal(Math.max(1, Math.round(healed * 0.5)));
       }
@@ -849,7 +849,7 @@ export class TimeArsenal {
       if (d > reach + this.k.bodyR(t)) continue;
       if (Math.abs(this.k.angDiff(Math.atan2(t.y - f.y, t.x - f.x), ang)) > HAMMER_ARC && d > this.k.bodyR(t) + 10) continue;
       if (this.k.simulates(o)) {
-        this.k.hurt(o, t, dmg, t.x, t.y);
+        this.k.weaponHurt(o, t, dmg, t.x, t.y);
         this.k.stun(t, stun, o);
         const a = Math.atan2(t.y - f.y, t.x - f.x);
         this.k.knock(t, Math.cos(a) * 260, Math.sin(a) * 260, 160, o);
@@ -893,7 +893,7 @@ export class TimeArsenal {
           st.on = true;
           st.passes++;
           if (this.k.simulates(c.owner)) {
-            this.k.hurt(c.owner, t, CRACK_DMG, t.x, t.y);
+            this.k.weaponHurt(c.owner, t, CRACK_DMG, t.x, t.y);
             this.k.stun(t, st.passes >= 2 ? CRACK_BIG_STUN : CRACK_STUN, c.owner);
           }
           this.k.gfx(c.owner).flash(t.x, t.y, st.passes >= 2 ? 30 : 16, 9, this.k.tones(c.owner));
@@ -917,7 +917,7 @@ export class TimeArsenal {
       if (this.k.segDist(t.x, t.y, ax, ay, bx, by) > this.k.bodyR(t) + 10) continue;
       const along = (t.x - ax) * c + (t.y - ay) * sn;
       const tip = along >= THRUST_REACH * 0.62;
-      this.k.hurt(o, t, tip ? THRUST_TIP_DMG : THRUST_DMG, t.x, t.y);
+      this.k.weaponHurt(o, t, tip ? THRUST_TIP_DMG : THRUST_DMG, t.x, t.y);
       this.k.gfx(o).flash(t.x, t.y, tip ? 18 : 10, 9, this.k.tones(o));
     }
     this.fx.push({ kind: 'thrust', owner: o, x: f.x, y: f.y, ang, born: this.now, ms: 200 });
@@ -993,7 +993,7 @@ export class TimeArsenal {
           if (h.bumped.has(t) || Math.hypot(t.x - f.x, t.y - f.y) > this.k.bodyR(t) + 34) continue;
           h.bumped.add(t);
           if (this.k.simulates(o)) {
-            this.k.hurt(o, t, HORSE_BUMP, t.x, t.y);
+            this.k.weaponHurt(o, t, HORSE_BUMP, t.x, t.y);
             this.k.knock(t, Math.cos(h.ang) * 320, Math.sin(h.ang) * 320, 180, o);
           }
           this.k.sfx(o, 'hit-medium', t.x, 0.8, 0.6);
@@ -1011,7 +1011,7 @@ export class TimeArsenal {
     if (!s.horse) return;
     this.endHorse(o, true);
     if (!f) return;
-    this.k.blast(o, f.x, f.y, this.k.splash(o, HORSE_BURST_R), HORSE_BURST_DMG);
+    this.k.weaponBlast(o, f.x, f.y, this.k.splash(o, HORSE_BURST_R), HORSE_BURST_DMG);
     s.fastSpearUntil = this.now + FAST_SPEAR_MS;
     const fx = this.k.gfx(o);
     fx.detonate(f.x, f.y, this.k.splash(o, HORSE_BURST_R) * 0.8, { tones: this.k.tones(o), shells: 4, smoke: 2, duration: 460 });
@@ -1065,7 +1065,7 @@ export class TimeArsenal {
             if (Math.hypot(t.x - bx, t.y - by) > this.k.bodyR(t) + 9) continue;
             if (now < (s.orbitHits.get(t) ?? 0)) continue;
             s.orbitHits.set(t, now + ORBIT_ICD);
-            this.k.hurt(o, t, ORBIT_DMG, bx, by);
+            this.k.weaponHurt(o, t, ORBIT_DMG, bx, by);
             this.k.gfx(o).flash(bx, by, 10, 9, this.k.tones(o));
           }
         }
@@ -1106,7 +1106,7 @@ export class TimeArsenal {
       for (let j = 0; cur && j <= CHAIN_JUMPS; j++) {
         visited.add(cur);
         pts.push({ x: cur.x, y: cur.y });
-        if (cur.body) this.k.hurt(o, cur.body, dmg, cur.x, cur.y);
+        if (cur.body) this.k.weaponHurt(o, cur.body, dmg, cur.x, cur.y);
         if (cur.tank) this.shockTank(cur.tank);
         dmg *= CHAIN_FALLOFF;
         let next: Node | null = null;
@@ -1221,7 +1221,7 @@ export class TimeArsenal {
   private fireRifle(o: Owner, t: Fighter, relay = true): void {
     const f = this.k.fighter(o);
     if (!f) return;
-    this.k.hurt(o, t, RIFLE_DMG, t.x, t.y);
+    this.k.weaponHurt(o, t, RIFLE_DMG, t.x, t.y);
     this.fx.push({ kind: 'tracer', owner: o, x: f.x, y: f.y, ang: 0, born: this.now, ms: 240, x2: t.x, y2: t.y });
     this.k.gfx(o).muzzleFire(f.x + Math.cos(this.k.aimAngle(o)) * 26, f.y + Math.sin(this.k.aimAngle(o)) * 26, Math.atan2(t.y - f.y, t.x - f.x), 1.2, 9, this.k.tones(o));
     this.k.sfx(o, 'musket', f.x, 1.2, 0.8);
@@ -1262,7 +1262,7 @@ export class TimeArsenal {
     const i = this.kegs.indexOf(g);
     if (i < 0) return;
     this.kegs.splice(i, 1);
-    const hit = this.k.blast(g.owner, g.x, g.y, this.k.splash(g.owner, KEG_R), KEG_DMG);
+    const hit = this.k.weaponBlast(g.owner, g.x, g.y, this.k.splash(g.owner, KEG_R), KEG_DMG);
     if (this.k.simulates(g.owner)) {
       for (const t of hit) this.addFocus(g.owner, t, FOCUS_FIRE);
       for (const b of [...this.k.bubbles]) {
@@ -1368,7 +1368,7 @@ export class TimeArsenal {
     }
     const end = first ? { x: first.x, y: first.y } : { x: ex, y: ey };
     if (first) {
-      this.k.hurt(o, first, LASER_DMG, first.x, first.y);
+      this.k.weaponHurt(o, first, LASER_DMG, first.x, first.y);
       if (this.k.simulates(o)) this.k.laser(first, o, 'purple', PURPLE_MS);
     }
     this.fx.push({ kind: 'laser', owner: o, x: f.x + c * 24, y: f.y + sn * 24, ang, born: this.now, ms: 180, x2: end.x, y2: end.y });
@@ -1389,7 +1389,7 @@ export class TimeArsenal {
       if (this.k.frozen()) { n.born += 16; continue; }
       if (now - n.born < NADE_FLIGHT) continue;
       this.nades.splice(i, 1);
-      this.k.blast(n.owner, n.tx, n.ty, this.k.splash(n.owner, FIELD_R), NADE_DMG);
+      this.k.weaponBlast(n.owner, n.tx, n.ty, this.k.splash(n.owner, FIELD_R), NADE_DMG);
       this.fields.push({ owner: n.owner, x: n.tx, y: n.ty, until: now + FIELD_MS, born: now });
       this.k.gfx(n.owner).ring(n.tx, n.ty, 10, this.k.splash(n.owner, FIELD_R), 0xff3355, 360, 4, 8);
       this.k.sfx(n.owner, 'thunder', n.tx, 1.4, 0.6);

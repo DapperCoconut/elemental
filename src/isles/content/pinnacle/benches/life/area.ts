@@ -407,7 +407,7 @@ const POIS: Poi[] = [
     text: 'THE THORN BENCH. Here the Pruning was drafted, clause by clause: what does not flower is cut; what is cut is kept.',
   },
   ...B.elements.map((el): Poi => ({ kind: 'encounter', id: seatId(el) })),
-  { kind: 'chest', id: relicId(B.id), at: { x: MID, y: 430 }, item: relicId(B.id), orbs: 8, open: { courtReady: B.id } },
+  { kind: 'chest', id: relicId(B.id), at: { x: MID, y: 430 }, crate: 'treasure-legend', orbs: 8, open: { courtReady: B.id } },
 ];
 
 export const BENCH_LIFE_AREA: AreaDef = {

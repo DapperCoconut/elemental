@@ -30,14 +30,14 @@ export const SPORE_NPCS: NpcDef[] = [
         'I am stocking the good jars again. The ones I hid when the Prince\'s Ear came round to count my shelves.',
       ] },
       { lines: [
-        'The Gill & Gather. Charms grown, picked, potted or bottled — nothing in here that was ever weighed for the tithe.',
-        'Puffball pouches, glowcap jars, rot in a cloth and a wisp that will not leave. They work. Do not ask me how.',
-        'And I buy fish. Mere fish keep in brine for the winter, when the caps stop and the Scales do not.',
+        'The Gill & Gather. Potions, steeped and strained and bottled — nothing in here was ever weighed for the tithe.',
+        'Damage, Heal, Speed and Clock, and a few crates the bog gave back. They work. Do not ask me how.',
+        'If it is fish you have, that is Ezra Reedbottom\'s trade, down in Mossgate. I cannot abide the smell.',
       ] },
     ],
     barks: [
       { when: PRINCE_DOWN, lines: ['Short! Short, short, short!', 'Speak up, love, nobody\'s listening.'] },
-      { lines: ['Jars, charms, a little rot...', 'Mind the step, it\'s gill.', 'Hush. The floor has ears.'] },
+      { lines: ['Jars, bottles, a little rot...', 'Mind the step, it\'s gill.', 'Hush. The floor has ears.'] },
     ],
   },
   {
@@ -198,16 +198,16 @@ export const SPORE_NPCS: NpcDef[] = [
         'Fish what you like, keep what you catch. Strangest law I ever heard, and the oldest one. Pull up a stool.',
       ] },
       { when: PRINCE_DOWN, lines: [
-        'The Mere\'s gone still since the Prince fell. The eels have stopped glowing quite so nervously.',
+        'The Mere\'s gone still since the Prince fell. The eels have stopped diving quite so nervously.',
       ] },
       { lines: [
-        'The Black Mere. Bog water. Your driftwood rod will rot in it — you want iron at least, or better.',
-        'Loach in the peat at the edge, glowcap eels out in the middle where the drowned caps are, and mire frogs.',
-        'A mire frog is a big black thing that fights like a cat in a bag. The tithe-weighers take them by the sack.',
+        'The Black Mere. Bog water. Any rod will fish it, but rinse it after, or it grows caps.',
+        'Mullet in the peat at the edge, eels out in the middle where the drowned caps are. And frogs on the bank.',
+        'You don\'t hook a mire frog. You pick it up, and it kicks like a cat. The tithe-weighers take them by the sack.',
       ] },
     ],
     barks: [
-      { lines: ['Bite\'s slow under the peat.', 'Iron rod, or don\'t bother.', 'Shh. Eel.'] },
+      { lines: ['Bite\'s slow under the peat.', 'Rinse your rod after.', 'Shh. Eel.'] },
     ],
   },
   {

@@ -20,14 +20,14 @@ function frame(ui: CodeUi, kit: CodeKit, owner: Owner, term: Term, title: string
   const x = term.x - term.w / 2, y = term.y - term.h / 2;
   const edge = col(red ? CD.red : CD.green);
   ui.box(x, y, term.w, term.h, CD.screen, 0.55, edge, 0.9, 1.5);
-  ui.box(x, y, term.w, 12, red ? 0x3a0008 : 0x0b3a1a, 0.8);
+  ui.box(x, y, term.w, 12, red ? 0x3a0008 : col(0x0b3a1a), 0.8);
   for (let i = 0; i < 3; i++) {
     ui.g.fillStyle([0xff5f56, 0xffbd2e, 0x27c93f][i], 0.9);
     ui.g.fillCircle(x + 6 + i * 7, y + 6, 2.2);
   }
   const s = kit.side(owner);
   const tag = ui.text(x + term.w - 4, y + 6, `[${MOD_NAMES[s.mod]}]`, { size: 7, color: CD.amber, ox: 1, oy: 0.5 });
-  ui.text(x + 28, y + 6, title, { size: 8, color: CD.greenLit, oy: 0.5, maxW: Math.max(20, term.w - 28 - tag.width - 10) });
+  ui.text(x + 28, y + 6, title, { size: 8, color: col(CD.greenLit), oy: 0.5, maxW: Math.max(20, term.w - 28 - tag.width - 10) });
   // Scanlines.
   ui.g.fillStyle(0x000000, 0.12);
   for (let yy = y + 13; yy < y + term.h; yy += 3) ui.g.fillRect(x + 1, yy, term.w - 2, 1);
@@ -57,13 +57,13 @@ export function drawTerminalIdle(ui: CodeUi, kit: CodeKit, owner: Owner, term: T
   const ifH = s.ifs.length * 9;
   const rows = Math.max(1, Math.floor((term.h - 18 - ifH) / 9));
   const lines = term.log.slice(-rows);
-  lines.forEach((l, i) => ui.text(x + 4, y + 15 + i * 9, l.length > 30 ? `${l.slice(0, 29)}…` : l, { size: 7, color: CD.green, alpha: 0.55 + 0.45 * ((i + 1) / lines.length) }));
-  if (Math.floor(kit.now / 400) % 2) ui.box(x + 4, y + 15 + lines.length * 9, 5, 7, CD.green, 0.8);
+  lines.forEach((l, i) => ui.text(x + 4, y + 15 + i * 9, l.length > 30 ? `${l.slice(0, 29)}…` : l, { size: 7, color: col(CD.green), alpha: 0.55 + 0.45 * ((i + 1) / lines.length) }));
+  if (Math.floor(kit.now / 400) % 2) ui.box(x + 4, y + 15 + lines.length * 9, 5, 7, col(CD.green), 0.8);
   s.ifs.forEach((st, i) => {
     const flash = Math.max(0, 1 - (kit.now - st.flashAt) / 400);
     const yy = y + term.h - 4 - (s.ifs.length - i) * 9;
-    if (flash > 0) ui.box(x + 2, yy - 1, term.w - 4, 9, CD.green, 0.3 * flash);
-    const code = kit.stmtCode(st);
+    if (flash > 0) ui.box(x + 2, yy - 1, term.w - 4, 9, col(CD.green), 0.3 * flash);
+    const code = kit.stmtCode(st, owner);
     ui.text(x + 4, yy, code.length > 32 ? `${code.slice(0, 31)}…` : code, { size: 7, color: flash > 0 ? CD.white : CD.amber });
   });
 }
@@ -88,7 +88,8 @@ export function drawIfApp(ui: CodeUi, kit: CodeKit, owner: Owner, term: Term, in
   const d = s.draft;
   if (!d) return;
   // Slot tabs.
-  for (let i = 0; i < IF_MAX; i++) {
+  const max = kit.ifMax(owner);
+  for (let i = 0; i < max; i++) {
     const usable = i <= s.ifs.length;
     const sel = d.slot === i;
     const filled = i < s.ifs.length;
@@ -98,7 +99,7 @@ export function drawIfApp(ui: CodeUi, kit: CodeKit, owner: Owner, term: Term, in
     });
     else ui.box(x0 + 6 + i * 44, y0 + 15, 40, 12, 0x111111, 0.6, 0x333333);
   }
-  ui.text(x0 + APP_W - 6, y0 + 21, 'click a block to add it', { size: 7, color: CD.greenDim, ox: 1, oy: 0.5, maxW: APP_W - 6 - 142 - 6 });
+  if (max <= 3) ui.text(x0 + APP_W - 6, y0 + 21, 'click a block to add it', { size: 7, color: CD.greenDim, ox: 1, oy: 0.5, maxW: APP_W - 6 - 142 - 6 });
   // The script.
   ui.box(x0 + 4, y0 + 30, APP_W - 8, 46, 0x0d1a12, 0.9, CD.greenDim, 0.6);
   const trig = d.trig ? triggerDef(d.trig) : null;
@@ -106,13 +107,13 @@ export function drawIfApp(ui: CodeUi, kit: CodeKit, owner: Owner, term: Term, in
   for (let i = 0; i < 2; i++) {
     const e = d.fx[i];
     if (e) {
-      const ed = effectDef(e);
+      const ed = kit.fxDef(owner, e);
       ui.block(x0 + 20, y0 + 48 + i * 13, 138, 12, `${ed.name}  ✕`, ed.color, () => kit.draftRemoveEffect(owner, i));
     } else {
       ui.block(x0 + 20, y0 + 48 + i * 13, 138, 12, i === 0 ? 'then … (an effect)' : 'and … (optional)', 0x4c97ff, null, true);
     }
   }
-  const preview = trig && d.fx.length ? `if(${trig.code}){\n  ${d.fx.map((e) => effectDef(e).code).join(';\n  ')};\n}` : '// pick a trigger\n// and an effect';
+  const preview = trig && d.fx.length ? `if(${trig.code}){\n  ${d.fx.map((e) => kit.fxDef(owner, e).code).join(';\n  ')};\n}` : '// pick a trigger\n// and an effect';
   ui.text(x0 + 166, y0 + 33, preview, { size: 7, color: CD.green, maxW: APP_W - 166 - 8 });
   // Palettes.
   ui.text(x0 + 6, y0 + 80, 'when', { size: 8, color: 0xffab19, bold: true });
@@ -123,12 +124,12 @@ export function drawIfApp(ui: CodeUi, kit: CodeKit, owner: Owner, term: Term, in
   ui.text(x0 + 142, y0 + 80, 'do', { size: 8, color: 0x4c97ff, bold: true });
   EFFECTS.forEach((e, i) => {
     const c = i % 2, r = Math.floor(i / 2);
-    ui.block(x0 + 142 + c * 67, y0 + 91 + r * 15, 64, 13, e.name, e.color, () => kit.draftEffect(owner, e.id), d.fx.includes(e.id));
+    ui.block(x0 + 142 + c * 67, y0 + 91 + r * 15, 64, 13, kit.fxDef(owner, e.id).name, e.color, () => kit.draftEffect(owner, e.id), d.fx.includes(e.id));
   });
   // Footer.
   const fy = y0 + APP_H - 17;
   ui.button(x0 + 6, fy, 44, 13, 'DELETE', () => kit.deleteDraft(owner), { fill: 0x3a0008, stroke: CD.red, size: 8 });
-  ui.text(x0 + APP_W / 2, fy + 6, `${s.ifs.length}/${IF_MAX} running · E: close`, { size: 7, color: CD.greenDim, ox: 0.5, oy: 0.5, maxW: APP_W - 2 * 58 - 8 });
+  ui.text(x0 + APP_W / 2, fy + 6, `${s.ifs.length}/${max} running · E: close`, { size: 7, color: CD.greenDim, ox: 0.5, oy: 0.5, maxW: APP_W - 2 * 58 - 8 });
   const ok = !!d.trig && d.fx.length > 0;
   ui.button(x0 + APP_W - 58, fy, 52, 13, 'SAVE', () => kit.saveDraft(owner), {
     fill: ok ? 0x1f7a3d : 0x1a1a1a, stroke: ok ? CD.greenLit : 0x444444, size: 9, bold: true, color: ok ? 0xffffff : 0x777777,

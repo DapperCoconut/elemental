@@ -34,7 +34,7 @@ export const BLOOM_NPCS: NpcDef[] = [
         when: EMPRESS,
         lines: [
           'I sold a packet of dandelion seed this morning. DANDELION. Somebody wants weeds. On purpose.',
-          'I could weep. Charms are on the shelf, same as ever. Everything else is suddenly allowed.',
+          'I could weep. Potions are on the shelf, same as ever. Everything else is suddenly allowed.',
         ],
       },
       {
@@ -56,7 +56,7 @@ export const BLOOM_NPCS: NpcDef[] = [
           'Seeds and sundries. Every stripe in those beds started in one of my drawers, and every stripe gets weighed.',
           'The Bloom Tithe, friend: a measure from each household, of whatever it grows, at each season\'s turn.',
           'Short of the measure and you\'re pruned. Carted north to the Glasshouse. So people buy good seed.',
-          'Charms are on the top shelf — you can wear three. They\'re garden things, but they\'ll fight for you.',
+          'Potions are on the top shelf, and a crate or two behind the bulbs. Drink one before a champion, not after.',
         ],
       },
     ],
@@ -65,7 +65,7 @@ export const BLOOM_NPCS: NpcDef[] = [
       {
         lines: [
           'Seed, bulb and cutting!', 'Marigold for the measure, madam?', 'Sow early, weigh heavy.',
-          'Charms on the top shelf — mind the snips.',
+          'Potions on the top shelf — mind the snips.',
         ],
       },
     ],
@@ -193,12 +193,12 @@ export const BLOOM_NPCS: NpcDef[] = [
         when: { questDone: Q_SOUP },
         lines: [
           'Nettle\'s pot\'s full of perch and the Bailiff\'s off nursing his pride. Good fishing, that.',
-          'Perch bite at anything. The koi\'re fussier — they want a still line and a patient hand.',
+          'Perch bite at anything. Never the koi. They know a hook when they see one.',
         ],
       },
       {
         lines: [
-          'That\'s the lily pond. Lilypad perch in it, nobody\'s, and petal koi — those are the Prince\'s.',
+          'That\'s the lily pond. The perch in it are nobody\'s. The koi are the Prince\'s, and too clever to bite.',
           'Every koi\'s counted into the Tithe at the turn. A koi short and it\'s the keeper\'s stripe they weigh.',
           'Cast from the kerb. When the float goes under, reel; keep the fish inside the bar. You\'ll get the knack.',
         ],

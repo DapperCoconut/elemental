@@ -2,7 +2,7 @@ import * as PlayerData from '../data/PlayerData';
 import { botPack, botPurse, botTaste, getBot, HubBot, stockSlot } from './HubBots';
 import { goodsName, goodsState, hasOnlyOne, ownsGoods, receiveGoods, shardOf, takeGoods } from './HubGoods';
 import { Hub } from './HubNet';
-import { boughtFrom, markBought, shiftPurse, unlist } from './HubSave';
+import { boughtFrom, markBought, noteEarned, shiftPurse, unlist } from './HubSave';
 import { cleanListings, HubDirect, Listing, MAX_PRICE } from './HubTypes';
 import { worthOf } from './HubWorth';
 
@@ -256,6 +256,7 @@ class HubBarter {
     if (d.theirs.goods.some((g) => !pack.some((p) => p.id === g.id)) || d.theirs.shards > botPurse(b, Hub.now)) { d.auto = true; this.suggest(d); this.events?.note(`${b.name} no longer has that.`, false); this.events?.changed(); return; }
     this.give(d.mine);
     this.take(d.theirs);
+    this.bank(d.mine, d.theirs);
     for (const g of d.theirs.goods) markBought(slot, g.id);
     shiftPurse(b.id, Hub.now, d.mine.shards - d.theirs.shards);
     d.mine = side(); d.theirs = side(); d.auto = true; d.pick = 0;
@@ -269,8 +270,11 @@ class HubBarter {
   }
   private take(s: Side): void {
     for (const g of s.goods) receiveGoods(g.id, { xp: g.xp, asc: g.asc });
-    if (s.shards) PlayerData.addShards(s.shards);
+    if (s.shards) PlayerData.addShards(s.shards, true);
   }
+
+  /** Goods handed over for shards are a sale, less any shards that went the other way. */
+  private bank(mine: Side, theirs: Side): void { if (mine.goods.length) noteEarned(theirs.shards - mine.shards); }
 
   private lead(d: Deal): void {
     const tx = `${d.id}:${d.mine.v}:${d.theirs.v}`;
@@ -333,6 +337,7 @@ class HubBarter {
         if (this.paid.has(tx) || this.owed.some((o) => o.tx === tx && o.to === from)) { Hub.sendTo(from, { k: 'tr-done', tx }); return; }
         if (!d || d.lead || d.id !== m.id || !d.mine.ok || m.a !== d.theirs.v || m.b !== d.mine.v || d.theirs.goods.some((g) => hasOnlyOne(g.id) && ownsGoods(g.id))) { Hub.sendTo(from, { k: 'tr-void', tx }); return; }
         this.take(d.theirs);
+        this.bank(d.mine, d.theirs);
         this.owed.push({ tx, to: from, mine: d.mine, theirs: d.theirs, at: 0, tries: 0, settled: false });
         this.close(`Traded with ${Hub.cardOf(from)?.name ?? 'them'}`, true);
         this.tick();
@@ -352,6 +357,7 @@ class HubBarter {
           s.settled = true;
           this.give(s.mine);
           this.take(s.theirs);
+          this.bank(s.mine, s.theirs);
           const note = `Traded with ${Hub.cardOf(from)?.name ?? 'them'}`;
           if (this.deal?.going === s.tx) this.close(note, true); else { this.events?.note(note, true); this.events?.changed(); }
         }

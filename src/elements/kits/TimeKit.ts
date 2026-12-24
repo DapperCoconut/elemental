@@ -77,6 +77,25 @@ const RED_TOX_MULT = 1.5;
 const STOP_MS = 8000;
 const STOP_BLAST_DMG = 15;
 
+// ── Focuses ───────────────────────────────────────────────────────────────────
+/** Epoch: the bubbles are the weapon. */
+const EPOCH_MAX = 5;
+const EPOCH_R_MULT = 1.25;
+const EPOCH_STRENGTH = 1.25;
+/** Five overlapping bubbles stop where three plain ones would: this slow, and this fast. */
+const EPOCH_SPEED_FLOOR = 0.125;
+const EPOCH_SPEED_CEIL = 3.4;
+/** Decay: everything ends in Time Toxin. */
+const DECAY_CUSP_MS = 1200;
+const DECAY_ARC_TOX_MS = 3000;
+const DECAY_TOX_BASE = 4;
+const DECAY_BUBBLE_LIFE_MS = 10000;
+/** Both of those leave the era's Click and E this much of their damage. */
+const FOCUS_WEAPON_MULT = 0.7;
+/** Standstill: what a Full Stop holds back lands harder. */
+const STANDSTILL_BLAST_DMG = 28;
+const STANDSTILL_HELD_MULT = 1.25;
+
 // ── Evolution ─────────────────────────────────────────────────────────────────
 const XP_FLUSH_MS = 2000;
 const ERA_SWAP_CD = 600;
@@ -358,6 +377,28 @@ export class TimeKit implements KitModule {
     return landed;
   }
 
+  private focus(owner: Owner, name: 'epoch' | 'decay' | 'standstill'): boolean {
+    return this.api.hasFocus(owner, `sand-${name}`);
+  }
+  private cuspMs(owner: Owner): number { return this.focus(owner, 'decay') ? DECAY_CUSP_MS : CUSP_MS; }
+  private toxBase(owner: Owner): number { return this.focus(owner, 'decay') ? DECAY_TOX_BASE : TOX_BASE; }
+  private weaponMult(owner: Owner): number {
+    return this.focus(owner, 'epoch') || this.focus(owner, 'decay') ? FOCUS_WEAPON_MULT : 1;
+  }
+  /** Blue and yellow mean opposite things, so a focus's one hue must not reach the bubbles. */
+  private bubbleTint(owner: Owner): (c: number) => number {
+    const f = this.focus(owner, 'epoch') || this.focus(owner, 'decay') || this.focus(owner, 'standstill');
+    return f ? (c) => c : this.col(owner);
+  }
+
+  /** A hit from the era's Click or E, as a focus leaves it. */
+  weaponHurt(owner: Owner, t: Fighter, base: number, x: number, y: number): number {
+    return this.hurt(owner, t, base * this.weaponMult(owner), x, y);
+  }
+  weaponBlast(owner: Owner, x: number, y: number, r: number, dmg: number, except?: Fighter): Fighter[] {
+    return this.blast(owner, x, y, r, dmg * this.weaponMult(owner), except);
+  }
+
   /** A blast radius as this side's splash charms make it. `blast` takes it already scaled. */
   splash(owner: Owner, r: number): number { return splashOf(this.fighter(owner), r); }
 
@@ -491,11 +532,12 @@ export class TimeKit implements KitModule {
 
   spawnBubble(owner: Owner, x: number, y: number, kind: BubbleKind, baseR = BUBBLE_R): Bubble {
     const s = this.side(owner);
-    const r = splashOf(this.fighter(owner), baseR);
+    const epoch = this.focus(owner, 'epoch');
+    const r = splashOf(this.fighter(owner), baseR * (epoch ? EPOCH_R_MULT : 1));
     const mine = this.bubbles.filter((b) => b.owner === owner);
-    if (mine.length >= BUBBLE_MAX) this.removeBubble(mine[0], false);
+    if (mine.length >= (epoch ? EPOCH_MAX : BUBBLE_MAX)) this.removeBubble(mine[0], false);
     const b: Bubble = {
-      id: s.nextBubbleId++, owner, x, y, r, kind, born: this.now, until: this.now + BUBBLE_LIFE_MS,
+      id: s.nextBubbleId++, owner, x, y, r, kind, born: this.now, until: this.now + (this.focus(owner, 'decay') ? DECAY_BUBBLE_LIFE_MS : BUBBLE_LIFE_MS),
       focus: 0, flipAt: -99999, tx: x, ty: y,
     };
     this.bubbles.push(b);
@@ -577,6 +619,7 @@ export class TimeKit implements KitModule {
   private strength(b: { owner: Owner }, f: Fighter | null): number {
     let k = 1;
     if (this.eraOf(b.owner) === 'medieval' && this.isTime(b.owner)) k *= MEDIEVAL_STRENGTH;
+    if (this.focus(b.owner, 'epoch')) k *= EPOCH_STRENGTH;
     if (f && this.isHexedBy(f, b.owner)) k *= HEX_STRENGTH;
     return k;
   }
@@ -591,6 +634,7 @@ export class TimeKit implements KitModule {
       if (b.kind === 'blue' && b.owner !== s) m *= 1 - Math.min(0.85, BLUE_SLOW * this.strength(b, f));
       else if (b.kind === 'yellow' && b.owner === s && this.isTime(s)) m *= 1 + (YELLOW_HASTE - 1) * this.strength(b, null);
     }
+    if (this.focus('player', 'epoch') || this.focus('npc', 'epoch')) m = Phaser.Math.Clamp(m, EPOCH_SPEED_FLOOR, EPOCH_SPEED_CEIL);
     for (const o of BOTH) {
       const a = this.auraOf(o);
       if (!a) continue;
@@ -712,7 +756,7 @@ export class TimeKit implements KitModule {
 
   chargeOf(owner: Owner): number {
     const s = this.side(owner);
-    return s.fChargeStart === null ? 0 : Phaser.Math.Clamp((this.now - s.fChargeStart) / CUSP_MS, 0, 1);
+    return s.fChargeStart === null ? 0 : Phaser.Math.Clamp((this.now - s.fChargeStart) / this.cuspMs(owner), 0, 1);
   }
 
   doF(owner: Owner, tx: number, ty: number): void {
@@ -720,7 +764,7 @@ export class TimeKit implements KitModule {
     const f = this.fighter(owner);
     let cusp: boolean;
     if (s.pendingCusp !== null) cusp = s.pendingCusp;
-    else cusp = s.fChargeStart !== null && this.now - s.fChargeStart >= CUSP_MS;
+    else cusp = s.fChargeStart !== null && this.now - s.fChargeStart >= this.cuspMs(owner);
     s.pendingCusp = null;
     s.fChargeStart = null;
     if (!this.alive(f)) return;
@@ -775,6 +819,7 @@ export class TimeKit implements KitModule {
     this.hurt(w.owner, t, w.cusp ? CUSP_DMG : ARC_DMG, t.x, t.y);
     this.rewind(t, w.owner);
     if (w.cusp) this.poison(t, w.owner, TOX_MS, TOX_IVL);
+    else if (this.focus(w.owner, 'decay')) this.poison(t, w.owner, DECAY_ARC_TOX_MS, TOX_IVL);
   }
 
   // ── Time Toxin ─────────────────────────────────────────────────────────────
@@ -805,7 +850,7 @@ export class TimeKit implements KitModule {
       x.nextIn -= dms * (yellow ? YELLOW_TOX_RATE : 1);
       while (x.nextIn <= 0 && x.left > 0) {
         x.nextIn += x.ivl;
-        const dmg = (TOX_BASE + TOX_GROW * x.ticks) * (mark?.kind === 'red' ? RED_TOX_MULT : 1);
+        const dmg = (this.toxBase(x.by) + TOX_GROW * x.ticks) * (mark?.kind === 'red' ? RED_TOX_MULT : 1);
         x.ticks++;
         if (this.simulates(x.by)) {
           this.hurt(x.by, t, dmg, t.x, t.y, false, true);
@@ -819,7 +864,7 @@ export class TimeKit implements KitModule {
     const me = this.api.player;
     const tx = this.toxins.get(me);
     this.api.setStatusIndicator('time-toxin', tx ? {
-      name: 'Time Toxin', emoji: '☠️', color: ERA_INK.toxin, priority: 108, count: TOX_BASE + TOX_GROW * tx.ticks, suffix: '/tick',
+      name: 'Time Toxin', emoji: '☠️', color: ERA_INK.toxin, priority: 108, count: this.toxBase(tx.by) + TOX_GROW * tx.ticks, suffix: '/tick',
       description: 'Each tick hits harder than the last. A yellow bubble ticks it twice as often; a blue one burns it out 3x faster.',
     } : null);
     const lm = this.laserOn(me);
@@ -893,11 +938,12 @@ export class TimeKit implements KitModule {
       if (p.active && body) body.setVelocity(v.vx, v.vy);
     }
     // Everything held lands at once.
-    for (const h of st.pending) this.hurt(st.owner, h.t, h.dmg, h.x, h.y, h.aoe);
+    const still = this.focus(st.owner, 'standstill');
+    for (const h of st.pending) this.hurt(st.owner, h.t, h.dmg * (still ? STANDSTILL_HELD_MULT : 1), h.x, h.y, h.aoe);
     // And every bubble goes off.
     const fx = this.gfx(st.owner);
     for (const b of this.bubbles.filter((x) => x.owner === st.owner)) {
-      const hit = this.blast(st.owner, b.x, b.y, b.r, STOP_BLAST_DMG);
+      const hit = this.blast(st.owner, b.x, b.y, b.r, still ? STANDSTILL_BLAST_DMG : STOP_BLAST_DMG);
       for (const t of hit) {
         if (!this.simulates(st.owner)) continue;
         if (b.kind === 'yellow') this.poison(t, st.owner, 5000, 500);
@@ -1367,14 +1413,14 @@ export class TimeKit implements KitModule {
       const age = (now - b.born) / 300;
       const fade = this.stop ? 1 : Phaser.Math.Clamp((b.until - now) / 800, 0, 1);
       const flip = Phaser.Math.Clamp(1 - (now - b.flipAt) / 400, 0, 1);
-      drawBubble(gg, ag, this.col(b.owner), b.x, b.y, b.r * Math.min(1, age), b.kind, t, fade, flip, b.focus / 50, this.stop?.owner === b.owner);
+      drawBubble(gg, ag, this.bubbleTint(b.owner), b.x, b.y, b.r * Math.min(1, age), b.kind, t, fade, flip, b.focus / 50, this.stop?.owner === b.owner);
     }
     for (const o of BOTH) {
       const a = this.auraOf(o);
       const f = this.fighter(o);
       if (!a || !f || !this.alive(f)) continue;
       const fade = Phaser.Math.Clamp((a.until - now) / 600, 0, 1);
-      drawBubble(gg, ag, this.col(o), f.x, f.y, AURA_R, a.kind, t, fade, 0, 0, false, true);
+      drawBubble(gg, ag, this.bubbleTint(o), f.x, f.y, AURA_R, a.kind, t, fade, 0, 0, false, true);
     }
 
     this.arsenal.draw(gg, bg, ag, ug);
@@ -1470,7 +1516,7 @@ export class TimeKit implements KitModule {
         else this.beginAnomaly('player');
       }
     } else if (s.fChargeStart !== null) {
-      const cusp = this.now - s.fChargeStart >= CUSP_MS;
+      const cusp = this.now - s.fChargeStart >= this.cuspMs('player');
       this.send(`tmx-fk:${cusp ? 1 : 0}`);
       if (!p.castAbility(TIME_ID.f, ctx())) { s.fChargeStart = null; denied(); }
     }
@@ -1660,7 +1706,7 @@ export class TimeKit implements KitModule {
         const line = this.npcBurstLine(tgt);
         if (line || (b.dist > 220 && b.dist < 560)) {
           this.beginAnomaly('npc');
-          s.botHoldF = { until: now + CUSP_MS + 120, x: tgt.x, y: tgt.y };
+          s.botHoldF = { until: now + this.cuspMs('npc') + 120, x: tgt.x, y: tgt.y };
           return null;
         }
         if (b.dist < 200) { this.beginAnomaly('npc'); s.botHoldF = { until: now + 120, x: b.aimX, y: b.aimY }; return null; }

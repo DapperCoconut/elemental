@@ -3,8 +3,8 @@ import { EAR_BOXES, SPOTS } from './stilthaven';
 
 /**
  * Stilthaven's five quests. The first is the isle's welcome in disguise — you land on Draught Night,
- * unmarked, and the Markwarden comes down the walk to fix that. The second is a bakery job with
- * contraband in the honey. The rest are small stories about a town that lives one dose at a time:
+ * unmarked, and the Markwarden comes down the walk to fix that. The second is a potion for
+ * a passed-over grandmother, with contraband honey in it. The rest are small stories about a town that lives one dose at a time:
  * a tannery a skin short of its tithe, a child who wants a black line rubbed off a board, and a
  * lighthouse keeper who wants a lantern for the people the mire took.
  *
@@ -62,9 +62,9 @@ export const STILTHAVEN_QUESTS: QuestDef[] = [
     complete: [
       'You sent the Markwarden back up the Fen Road with her fang in her boot? On your first night? Ha!',
       'That is the Mark, then. Everybody here has two little scars, and one dose a moon between them and grey.',
-      'Six broodlings hold the courts up those roads. North is the Fang Court. Here — landing money, from the box.',
+      'Six broodlings hold the courts up those roads. North is the Fang Court. Here — landing money, from the box, and a Heal Potion.',
     ],
-    reward: { orbs: 8, coins: 60 },
+    reward: { orbs: 8, coins: 60, potions: ['heal:b'] },
   },
 
   // ── 2. Honey on the Tongue ────────────────────────────────────────
@@ -72,36 +72,32 @@ export const STILTHAVEN_QUESTS: QuestDef[] = [
     id: 'stilthaven-grey-day-buns', area: 'stilthaven', name: 'Honey on the Tongue', giver: 'stilthaven-baker',
     offer: [
       'Old Ottilie Pell has been passed over. Third moon running. Her fingertips are going grey — it creeps.',
-      'I bake her a bun every new moon. Honey on it. And a drop of something in the honey that is not on the board.',
-      'Two mire mullet and a fanged herring, off the Gaff. I am out of fish, and Ottilie is out of time.',
+      'I send her a bun every new moon. Honey on it. And a drop of something in the honey that is not on the board.',
+      'A bun is not enough now. She wants a Heal Potion, with my honey in it. Three perch, and Saul will brew one.',
     ],
     accept: [
       'The Gaff is the thin pier at the west end of the Mooring Walk. Press E at the water and wait for the tug.',
-      'Herring have teeth. Hold them by the gills. Bring the fish to my counter and I will do the rest.',
+      'Take the perch to Saul Mudgett at the Bitten Hook. Here is a thimble of my honey. Stir it in where nobody looks.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: 'fish-mire-mullet', count: 2 },
-        hint: 'Catch 2 Mire Mullet off the Gaff or the Landing Pier',
+        objective: { kind: 'fish', fish: 'fish-perch', count: 3 },
+        hint: 'Catch 3 Perch off the Gaff or the Landing Pier',
       },
       {
-        objective: { kind: 'fish', fish: 'fish-fanged-herring', count: 1 },
-        hint: 'Catch a Fanged Herring (they school in the fangs\' shadows)',
-      },
-      {
-        objective: { kind: 'cook', recipe: 'recipe-stilthaven-grey-day-buns' },
-        hint: 'Have the Honeyed Fang bake Grey-Day Buns (2 Mire Mullet, 1 Fanged Herring)',
+        objective: { kind: 'brew', potion: 'heal' },
+        hint: 'Have Saul Mudgett at the Bitten Hook brew a Heal Potion (3 Perch)',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'stilthaven-gran', item: 'meal-stilthaven-grey-day-buns', count: 1,
+          kind: 'deliver', npc: 'stilthaven-gran', item: 'potion-heal', count: 1,
           lines: [
-            'A honey bun. From Hetty. ...It tastes of almonds under the honey. She has put something in it again.',
+            'A Heal Potion. From Hetty. ...It tastes of almonds under the honey. She has put something in it again.',
             'Look. My fingertip. It was grey this morning to the knuckle. It is pink at the end. Look at it.',
-            '— Hide the bag. There is a man on the walk who never forgets a face. Quill. He is looking at my hand.',
+            '— Hide the bottle. There is a man on the walk who never forgets a face. Quill. He is looking at my hand.',
           ],
         },
-        hint: 'Take the Grey-Day Buns to Ottilie Pell at her door on the Mooring Walk',
+        hint: 'Take a Heal Potion to Ottilie Pell at her door on the Mooring Walk',
       },
       {
         objective: {
@@ -113,10 +109,10 @@ export const STILTHAVEN_QUESTS: QuestDef[] = [
             look: { body: 0xa8a090, accent: 0x2a2430, hat: 'cowl', traits: ['book', 'scarf'], size: 1.0, eye: 0xd8e070 },
             challenge: [
               'Ottilie Pell. Passed over at the dark of the moon. Grey to the knuckle on Tuesday. Pink today. Interesting.',
-              'I remember every face in that queue, and every finger. And I remember the baker buys almonds.',
+              'I remember every face in that queue, and every finger. And I remember the baker smells of almonds.',
               'Every name I bring the Draught House is a dose for me. Hers will do nicely. Unless you make me forget.',
             ],
-            beaten: ['I... the baker. The baker who? A bun? — I do not remember why I came. Do not let me remember.'],
+            beaten: ['I... the baker. The baker who? A bottle? — I do not remember why I came. Do not let me remember.'],
           },
         },
         hint: 'Remembrancer Quill is on the Mooring Walk — make him forget what he saw',
@@ -125,7 +121,7 @@ export const STILTHAVEN_QUESTS: QuestDef[] = [
     complete: [
       'Quill went up the Dark Walk asking people what his own name was. Good. Let him queue for that.',
       'Ottilie is pink to the second knuckle. A drop a moon does not cure her. It keeps the cold back.',
-      'Tansy Rue brews it. You did not hear that from me. Take this — and a bun for the road. Honey keeps.',
+      'Tansy Rue brews it. You did not hear that from me. Take this. And mind how you go. Honey keeps. So do secrets.',
     ],
     reward: { orbs: 9, coins: 55 },
   },
@@ -242,7 +238,7 @@ export const STILTHAVEN_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Gran is on the board with no line! Clerk Vellum rubbed it out with her thumb. Her thumb went black.',
-      'Gran says she is getting her dose this moon and I am to have the bun. Here — I saved these. They glow.',
+      'Gran says she is getting her dose this moon and I can stop reading the board. Here — I saved these. They glow.',
     ],
     reward: { orbs: 10, coins: 65 },
   },
@@ -298,8 +294,8 @@ export const STILTHAVEN_QUESTS: QuestDef[] = [
     complete: [
       'Forty lanterns on the stage tonight. Forty. Half the town came down the walk and nobody said a word.',
       'I lit my brother\'s first. Then I went up and lit the big lamp with honest oil. Let her see that from the nest.',
-      'Take my old lantern. It found boats in the mire for thirty years. It will find you the way back.',
+      'Take this crate. The mire gave it back to the light, years ago, and nobody ever came for it. You came.',
     ],
-    reward: { orbs: 12, coins: 120, item: 'charm-stilthaven-lowering-lantern' },
+    reward: { orbs: 12, coins: 120, crate: 'treasure-rare' },
   },
 ];

@@ -75,7 +75,7 @@ export const WINDLASS_NPCS: NpcDef[] = [
         lines: [
           'Off the South Quay and onto the stone — mind the rings, they trip. Welcome to Windlass. Foot of the spire.',
           'Down here, under the cloud, the air is free. Up there it is the King\'s. Enjoy your breath while it is yours.',
-          'Boats, hulls, mending: me. Fishing is Fen at the Long Line, east quay. Bread is Hester, at the Rising Loaf.',
+          'Boats, hulls, mending: me. Rods and potions are Fen, at the Long Line, east quay. Fen brews whatever you catch.',
         ],
       },
     ],
@@ -115,35 +115,35 @@ export const WINDLASS_NPCS: NpcDef[] = [
       {
         lines: [
           'The Lee Side! The only shop on Highspire out of the wind. Well. Mostly out of it. The door does not shut.',
-          'Charms with a breath of the isle in them — a vane that knows the wind, a kite that bites, a bottle of you.',
-          'Equip three — TAB, then pick. Food at the counter too. Breathe as hard as you like in here. It is free.',
+          'Potions on the shelf — Damage, Heal, Speed, Clock — crates of them under it, and a rod or two by the door.',
+          'TAB opens your bag. Drink one there and it lasts you a fight or two. Breathe as hard as you like in here.',
         ],
       },
     ],
     barks: [
       { when: KING, lines: ['Sigh! Go on, sigh!'] },
-      { lines: ['Vanes, kites, bottles, biscuits!', 'Shut the door — oh, it does not.', 'Breathe all you like in here.'] },
+      { lines: ['Potions, crates, rods, ribbon!', 'Shut the door — oh, it does not.', 'Breathe all you like in here.'] },
     ],
   },
 
-  // ── Tackle shop ───────────────────────────────────────────────────
+  // ── The isle's angler ─────────────────────────────────────────────
   {
-    id: 'windlass-tackle', name: 'Fen Halyard', title: 'The Long Line', at: AT.tackle,
-    role: { kind: 'tackle', id: 'windlass-tackle' },
+    id: 'windlass-tackle', name: 'Fen Halyard', title: 'Angler · The Long Line', at: AT.tackle,
+    role: { kind: 'angler', id: 'windlass-angler' },
     look: { body: 0xa8846a, accent: 0x3a5a6a, hat: 'aviator', traits: ['rod', 'scarf', 'beard'], size: 1.05 },
     talks: [
       {
         when: KING,
         lines: [
           'I cast a skyline off the summit last night, down into the starpool, breathing like a bellows. Nobody counted.',
-          'Landed a windborne marlin this morning, off the Gull Mole. Blue as the line. Let her go. She earned it.',
+          'Landed a comet minnow. Tail of light as long as my arm. Let her go. She earned it.',
         ],
       },
       {
         when: { prince: 'nova' },
         lines: [
           'Nova\'s down. The starpool on the summit is fishable without a collector counting your gasps. Go on up.',
-          'Comets and nebula rays, in a pool of cold starlight. Only the skyline holds in it. Which I sell. Ahem.',
+          'Comet minnows, in a pool of cold starlight. Bring me one and six cirrus sprat and I make you a Skyline Rod. Ahem.',
         ],
       },
       {
@@ -155,23 +155,23 @@ export const WINDLASS_NPCS: NpcDef[] = [
       },
       {
         lines: [
-          'The Long Line. Driftwood for the sea, iron for the deep stuff, and the skyline for everything above it.',
-          'Skyline\'s a kite-cane rod with a mile of kite line on the reel. Cast it off a ledge and it flies down.',
-          'Only rod on Highspire that fishes the cloud sea or the starpool. Everything else blows sideways or frays.',
-          'Off the Gull Mole for herring and cod. And I buy fish. Somebody has to. The King only buys breath.',
+          'The Long Line. I sell rods, I buy fish, and I brew what you catch. That kettle has not been cold in years.',
+          'Highspire\'s own is the Swift-Skip Potion, out of cirrus sprat. It does a fifth of a long job for you.',
+          'Perch for Heal, minnow for Speed, eel for Clock, pike for Damage. Plain fish. They bite anywhere.',
+          'The Skyline Rod I make to order: six cirrus sprat and a comet minnow. A mile of kite line. It flies down.',
+          'And sprat with herring makes a Sea Potion. Pour it in the Hub\'s pool and you are fishing Highspire\'s water.',
         ],
       },
     ],
     barks: [
       { when: KING, lines: ['Let her go. She earned it.', 'Nobody counted!'] },
-      { lines: ['Herring\'s running!', 'A mile of line on that reel.', 'Cast down, not out.'] },
+      { lines: ['Herring\'s running!', 'A mile of line on that reel.', 'Kettle\'s on. What have you caught?'] },
     ],
   },
 
   // ── Baker ─────────────────────────────────────────────────────────
   {
     id: 'windlass-baker', name: 'Hester Leaven', title: 'The Rising Loaf', at: AT.baker,
-    role: { kind: 'bakery', id: 'windlass-bakery' },
     look: { body: 0xe0b494, accent: 0xc87a4a, hat: 'chef', traits: ['apron'], size: 1.25 },
     talks: [
       {
@@ -184,20 +184,20 @@ export const WINDLASS_NPCS: NpcDef[] = [
       {
         when: { prince: 'reverie' },
         lines: [
-          'Reverie is down. The Slumber Court is sending Lake of Nod carp. Dozy things — they fall asleep in the pie.',
+          'Reverie is down. The Slumber Court has sent for bread. Seed loaves, they said, that smell like morning.',
         ],
       },
       {
         when: { questDone: 'windlass-long-haul' },
         lines: [
-          'Those hauliers\' pasties! I have six orders a day off the wheel now. Tam says they turn faster on pastry.',
+          'You drove off Dole! I send a tray of rolls up to the wheel every shift now. Tam says they turn faster on crust.',
         ],
       },
       {
         lines: [
           'The Rising Loaf! Bread rises higher down here than anywhere on the isle. Free air. It gets into the dough.',
-          'Bring me fish — off the Gull Mole, or the courts\' waters up the spire — and I bake you a meal.',
-          'One meal, one fight. It wears off with the bell. Up the spire they charge you for the air in a loaf.',
+          'Up the spire they charge you for the air in a loaf. They weigh it. They hold it up to the light.',
+          'I only bake for the town, love. If it is something for a fight you want, Fen has a kettle on the east quay.',
         ],
       },
     ],
@@ -278,8 +278,8 @@ export const WINDLASS_NPCS: NpcDef[] = [
       {
         when: { questDone: 'windlass-long-haul' },
         lines: [
-          'Pasties on the ledge every shift now. Hester sends them up in the cage. Dole sends nobody at all.',
-          'Twenty men in a wheel the size of a house, chewing. Best sound on Highspire.',
+          'A bottle goes up to the ledge every shift now. Fen sends it in the cage. Dole sends nobody at all.',
+          'Twenty men in a wheel the size of a house, smacking their lips. Best sound on Highspire.',
         ],
       },
       {

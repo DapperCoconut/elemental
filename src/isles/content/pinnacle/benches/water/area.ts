@@ -348,7 +348,7 @@ const NPCS: NpcDef[] = [
 const POIS: Poi[] = [
   { kind: 'waystone', at: { x: 620, y: 1880 } },
   ...B.elements.map((el): Poi => ({ kind: 'encounter', id: seatId(el) })),
-  { kind: 'chest', id: relicId(B.id), at: { x: 1060, y: 240 }, item: relicId(B.id), orbs: 8, open: { courtReady: B.id } },
+  { kind: 'chest', id: relicId(B.id), at: { x: 1060, y: 240 }, crate: 'treasure-legend', orbs: 8, open: { courtReady: B.id } },
 ];
 
 export const WATER_BENCH_AREA: AreaDef = {

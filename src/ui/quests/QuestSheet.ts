@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { getGiver } from '../../quests/QuestData';
-import { currentQuest, giverPhase, questsDone, taskCount } from '../../quests/Quests';
+import { currentQuest, giverPhase, questsDone, taskCount, vileOn } from '../../quests/Quests';
 import { rewardChips, taskGoal, taskText, taskWhere } from '../../quests/QuestText';
 import type { GiverId } from '../../quests/QuestTypes';
 import { drawIcon } from '../Icons';
@@ -45,6 +45,8 @@ export function drawQuestSheet(
   }
 
   line(`QUEST ${questsDone(id) + 1} OF ${giver.quests.length}`, 10, hex(mix(accent, 0xffffff, 0.35)), { display: true }).setLetterSpacing(2);
+  // A green skull for each Vile Potion on it.
+  for (let i = 0; i < vileOn(id); i++) drawIcon(g, 'skull', x + w - 10 - i * 22, y + 6, 9, 0x8fd61e);
   y += 17;
   const name = line(quest.name, 21, T.bright, { display: true });
   for (let s = 21; s > 15 && name.height > 32; s--) name.setFontSize(s);

@@ -61,7 +61,7 @@ function build(b: HubBot, now: number): { foe: EncounterFoe; card: HubCard } {
     name: b.name, element, skin: null, mastered: foe.masteryOn, focus: foe.focus,
     rank: ['Bronze II', 'Silver I', 'Gold III', 'Platinum II', 'Diamond I'][b.level - 1],
     shards: purse(120, 900 * b.level), nuclei: purse(0, 3 * b.level), divine: purse(0, b.level - 1), corrupt: purse(0, 160 * b.level), fuel: purse(0, b.level),
-    charms: foe.charms.map((c) => ({ id: c.id, asc: c.form === 'greater' ? 2 as const : 1 as const })), charmCount: purse(6, 20 * b.level), stall: null,
+    charms: foe.charms.map((c) => ({ id: c.id, asc: c.form === 'greater' ? 2 as const : 1 as const })), potions: [], charmCount: purse(6, 20 * b.level), stall: null,
   };
   const out = { hour, foe, card };
   builds.set(b.id, out);

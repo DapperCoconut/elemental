@@ -268,7 +268,7 @@ export const DIVINE_ELEMENTS: ElementDef[] = [
 ];
 
 /**
- * The sealed element, cut out from behind the Amalgam by finishing the campaign. Its own
+ * The sealed element, given by the Obsidian King when he is beaten in the Fall (the campaign's hard mode). Its own
  * roster because it is the only element that is not a thing on its own: a Quantum is whatever
  * pair has been bonded to it in the Entanglement Lab.
  */
@@ -334,15 +334,9 @@ export const ELEMENT_FORM_TABS: Record<string,
 };
 
 /**
- * The seven the Vault's mimics guard.
- *
- * These used to be the *test* elements: finished kits with no obtainment at all, visible only
- * to a cheat profile. The Vault gave them one — the seven black-and-silver chests on its last
- * page are the only route to them (see `Vault.ts`), and each one hands out a real
- * `PlayerData.unlockElement`, so a legitimate save can now own every element in the game.
- *
- * Cheat mode still grants them outright, on the same grounds as `unlockedFinaleElements`: a
- * cheat profile is minted once and never topped up.
+ * Seven finished kits that used to come out of the Vault, which is gone. Illusion, Emotion, Gold, Savor and Wood are taken from
+ * the sea worms (`isles/sea/Runes.ts`); Devotion is for beating a Legend (`LEGEND_ELEMENT` in
+ * `legends/LegendsRun.ts`); Death is cheat exclusive for now. A save that won one keeps it.
  */
 export const VAULT_ELEMENTS: ElementDef[] = [
   { id: 'illusion', name: 'Illusion', emoji: '🎭', color: 0xb45cff, available: true },
@@ -380,7 +374,7 @@ export const UNSTABLE_ELEMENTS: ElementDef[] = [
 
 /**
  * Won from the quest givers on the Quest Board, two or three to each (see `src/quests/QuestData.ts`).
- * Real save flags. Cheat mode hands them out by the mode alone, as it does the Vault's.
+ * Real save flags. Cheat mode hands them out by the mode alone, as it does the seven above.
  */
 export const QUEST_ELEMENTS: ElementDef[] = [
   // A cowboy: a bullwhip, a revolver on a strap, a lasso, a branding iron and a leather horse.
@@ -399,10 +393,17 @@ export const QUEST_ELEMENTS: ElementDef[] = [
   { id: 'mute', name: 'Silence', emoji: '🔇', color: 0xdedede, available: true },
   // Slime (id `goo` — `slime` is Venom): a blobby caretaker of three slimes — Slammy, Sticky and Stocky.
   { id: 'goo', name: 'Slime', emoji: '🫧', color: 0x5fd35a, available: true },
-  // A cultist in a wendigo skull: seeds that plant themselves and grow, a Ritual that mutates them into amalgams, a knife that harvests pollen, the Mimic that hunts by flashlight, and the Egg of Fate.
-  { id: 'harvest', name: 'Harvest', emoji: '🎃', color: 0x8a4fc4, available: true },
+  // Harvest's last quest pays this; its old recipe slot went to Cloth.
+  { id: 'marrow', name: 'Marrow', emoji: '🦴', color: 0xb8323f, available: true },
   // A fragile, cracked glass being with a bone flute: a quarter of the health, but it dies three times and comes back as a ghoul through the great mirror.
   { id: 'mirror', name: 'Mirror', emoji: '🪞', color: 0x9aa7b8, available: true },
+  { id: 'tempest', name: 'Tempest', emoji: '🌪️', color: 0x7fb4ff, available: true },
+  // A deep-sea diver in rusted, barnacled metal armour dragging a giant anchor: immune to debuffs, a rusted bar that targets one of the enemy's abilities, drawn currents, rusts, misfires, sea mines and a whirlpool that scatters their abilities as plates.
+  { id: 'corrosion', name: 'Corrosion', emoji: '⚓', color: 0x3e8a80, available: true },
+  // A paleontologist with a giant rune strapped to their back and a brush on their belt: digsites at the corners hold runes, a whirled amber sling, mosquito drones that drink, bone dinosaurs, and the T-Rex king.
+  { id: 'amber', name: 'Amber', emoji: '🦖', color: 0xe89a2c, available: true },
+  // A wizard in a tall starry hat who casts all five base elements, picked from a circle menu: a familiar of the chosen element fights beside them, mana orbs while meditating, and teleports the fight into a volcano, ocean, jungle, desert or cave. (`magic` is Math.)
+  { id: 'arcana', name: 'Magic', emoji: '🪄', color: 0x7a4ad0, available: true },
   // The ultimate element, and the last thing the last quest giver has to give.
   { id: 'myth', name: 'Myth', emoji: '🌠', color: 0x7d5cff, available: true },
 ];
@@ -424,6 +425,61 @@ export const MINE_ELEMENTS: ElementDef[] = [
   { id: 'mercury', name: 'Mercury', emoji: '🌡️', color: 0xb8c4ce, available: true },
 ];
 
+/** Given by the Obsidian King the first time he is beaten, on normal. Cheat mode hands these out by the mode alone. */
+export const KING_ELEMENTS: ElementDef[] = [
+  // A cracked shell of deep space with a dwarf star inside; gathers mass from space dust, and at full mass becomes a black hole.
+  { id: 'astra', name: 'Astra', emoji: '🌟', color: 0x6a4cff, available: true },
+];
+
+/** Found in a legendary treasure crate (`potions/Crates.ts`). Cheat mode hands these out by the mode alone. */
+export const CRATE_ELEMENTS: ElementDef[] = [
+  // A white being with golden eyes held shut and floating golden ornaments: luck so extreme it never opens its eyes — blessed shots that never miss, wandering lightning, a tunnel, a body burst to pieces and a Hail Mary.
+  { id: 'miracle', name: 'Miracle', emoji: '😇', color: 0xf4eedc, available: true },
+];
+
+/** Earned by selling in the Hub (`SALES_FOR_ECONOMY` in `hub/HubSave.ts`). Cheat mode hands these out by the mode alone. */
+export const MARKET_ELEMENTS: ElementDef[] = [
+  // A stockbroker whose health is a $1M bank balance: coins that pay back double, self-investment, loans and mortgages, insurance, a stock market on the back wall, and gold bars raining down.
+  { id: 'economy', name: 'Economy', emoji: '📈', color: 0x2f9e5a, available: true },
+];
+
+/**
+ * Taken from two of the seven sea worms (`isles/sea/Runes.ts`). The other five give elements that came from the
+ * Vault, which stay in their own list. Cheat mode hands these out by the mode alone.
+ */
+export const SEA_ELEMENTS: ElementDef[] = [
+  // A pink gentleman (id `romance` — `passion` is Devotion): a heart pistol, kisses, chocolates and a dating sim.
+  { id: 'romance', name: 'Passion', emoji: '🌹', color: 0xff5fa2, available: true },
+  // Pain (replaced Sugar): a one-eyed red boxer who stores the damage he takes and spends it: crackling fists, a barrage, self-torture, a shoulder dash into a slam, and a last stand.
+  { id: 'sugar', name: 'Pain', emoji: '💢', color: 0xe0242c, available: true },
+];
+
+/**
+ * One for each isle escaped in Invasion, out of that isle's Vile Crate (`ISLE_CRATES` in `potions/Crates.ts`), in the
+ * order of the chart. Cheat mode hands these out by the mode alone.
+ */
+export const INVASION_ELEMENTS: ElementDef[] = [
+  // A fire-starter in a flint mask: burns with a heat counter, a shard barrage, a fractal shard, flint on steel and a molten eruption.
+  { id: 'flint', name: 'Flint', emoji: '🔥', color: 0xff6a14, available: true },
+  // A snowman in a beanie and scarf: a blizzard that chills the still, and slows that stack.
+  { id: 'snow', name: 'Snow', emoji: '☃️', color: 0xdcecff, available: true },
+  // A peaceful nature being with a lotus on their head: a life simulation all fight — grass, thorns, cows that graze and breed, a red wolf that eats them, and a natural apocalypse.
+  { id: 'nature', name: 'Nature', emoji: '🪷', color: 0x5aa83c, available: true },
+  // A steam robot with a giant gauntlet; every key is held to build pressure.
+  { id: 'pressure', name: 'Pressure', emoji: '🔩', color: 0xc7462e, available: true },
+  { id: 'clay', name: 'Clay', emoji: '🏺', color: 0x9a5c32, available: true },
+  // A fighter who is an atom: dials its own size, orbits electrons, launches bouncing atoms, drains them with fluorine, bonds them into flails and climbs inside enemies.
+  { id: 'atom', name: 'Atom', emoji: '⚛️', color: 0x4fc3ff, available: true },
+  // A big velvet spider: taut hooked strings, spiders walking them, a puppet and a silk tomb.
+  { id: 'string', name: 'String', emoji: '🕸️', color: 0xd9c8a6, available: true },
+  // A ruthless bounty hunter, eyes lost under his brim: whoever hurts him runs up a debt — a bolt-action rifle, a braced block that shoots back, a claw and a kickflip, hired guns up to a tank, and a shroud where only the debt matters.
+  { id: 'debt', name: 'Debt', emoji: '💸', color: 0x3f7a45, available: true },
+  // A gameshow host who lives in a TV: a studio TV over the arena whose five channels are minigames both fighters play, a face that flies home through enemies, valuables to appraise and throw, and Overstimulate.
+  { id: 'signal', name: 'Signal', emoji: '📺', color: 0xff4fa3, available: true },
+  // A brawler whose face is half sun, half moon: right-click swaps sun daggers for a lunar claymore at any time, marks that combo four ways, masks, and a true form.
+  { id: 'eclipse', name: 'Eclipse', emoji: '🌗', color: 0xe8a33a, available: true },
+];
+
 /**
  * Elements with no obtainment yet. They exist to be played and tuned, so they are handed to a
  * cheat profile by the mode alone and are invisible to every unlock system in the game — no
@@ -433,68 +489,32 @@ export const MINE_ELEMENTS: ElementDef[] = [
  */
 export const TEST_ELEMENTS: ElementDef[] = [
   { id: 'wax', name: 'Wax', emoji: '🐝', color: 0xf2c85b, available: true },
-  { id: 'clay', name: 'Clay', emoji: '🏺', color: 0x9a5c32, available: true },
-  // Marrow's old recipe slot went to Cloth, so it is back here as a pick with no obtainment.
-  { id: 'marrow', name: 'Marrow', emoji: '🦴', color: 0xb8323f, available: true },
-  { id: 'tempest', name: 'Tempest', emoji: '🌪️', color: 0x7fb4ff, available: true },
+  // A horned knight in black infernal armour with a huge drill: the whole floor digs down nine levels toward hell, enemies in the deep are crushed by pressure, dynamite, a minecart rail, hellfire hands, and a hole to Dante's circles.
+  { id: 'forsake', name: 'Forsake', emoji: '⛏️', color: 0xb01e1e, available: true },
+  // A cultist in a wendigo skull: seeds that plant themselves and grow, a Ritual that mutates them into amalgams, a knife that harvests pollen, the Mimic that hunts by flashlight, and the Egg of Fate.
+  { id: 'harvest', name: 'Harvest', emoji: '🎃', color: 0x8a4fc4, available: true },
   // A golden god who cannot be hurt: it spends 400 power building champions (host + mods) to fight for it.
   { id: 'immortality', name: 'Immortality', emoji: '👑', color: 0xffd34a, available: true },
-  // A steam robot with a giant gauntlet; every key is held to build pressure.
-  { id: 'pressure', name: 'Pressure', emoji: '🔩', color: 0xc7462e, available: true },
   // A black-and-white rubber-hose cartoon: finger guns, banana peels and a six-ton anvil.
   { id: 'ink', name: 'Ink', emoji: '🖋️', color: 0x1a1a1a, available: true },
-  // A cracked shell of deep space with a dwarf star inside; gathers mass from space dust, and at full mass becomes a black hole.
-  { id: 'astra', name: 'Astra', emoji: '🌟', color: 0x6a4cff, available: true },
   // A gentleman in a top hat with a cane, and a face of static. Every hit makes them guiltier.
   { id: 'memory', name: 'Memory', emoji: '🎩', color: 0x4a4458, available: true },
-  // A big velvet spider: taut hooked strings, spiders walking them, a puppet and a silk tomb.
-  { id: 'string', name: 'String', emoji: '🕸️', color: 0xd9c8a6, available: true },
-  // A snowman in a beanie and scarf: a blizzard that chills the still, and slows that stack.
-  { id: 'snow', name: 'Snow', emoji: '☃️', color: 0xdcecff, available: true },
   // Space the concept, not the place: red and white hollow squares, cuts in the arena, a dash into walls.
   { id: 'space', name: 'Space', emoji: '🔲', color: 0xe3202f, available: true },
   // A Christmas elf: ornaments that shatter, gifts that lure, a wishlist, and a tree full of presents.
   { id: 'joviality', name: 'Joviality', emoji: '🧝', color: 0x2fa84f, available: true },
-  // A pink gentleman (id `romance` — `passion` is Devotion): a heart pistol, kisses, chocolates and a dating sim.
-  { id: 'romance', name: 'Passion', emoji: '🌹', color: 0xff5fa2, available: true },
   // A street thug on flint ice skates: scratch trails that blow when they close, spark dashes, wall grinds and a fault line.
   { id: 'friction', name: 'Friction', emoji: '⛸️', color: 0x4b4d55, available: true },
-  // A fire-starter in a flint mask: burns with a heat counter, a shard barrage, a fractal shard, flint on steel and a molten eruption.
-  { id: 'flint', name: 'Flint', emoji: '🔥', color: 0xff6a14, available: true },
   // A blue riot cop: a shield held out to the right, a crippling baton, protestors, tear gas, a taser and Martial Law.
   { id: 'authority', name: 'Authority', emoji: '🚔', color: 0x2a5bd7, available: true },
   // A purple Greek god of wine in a toga, a grape branch out of his head: flasks, Molotovs, puddles of alcohol, drunkenness for everyone, a drunken rage and a poisoned toast.
   { id: 'alcohol', name: 'Alcohol', emoji: '🍷', color: 0x8a3fbf, available: true },
-  // A white being with golden eyes held shut and floating golden ornaments: luck so extreme it never opens its eyes — blessed shots that never miss, wandering lightning, a tunnel, a body burst to pieces and a Hail Mary.
-  { id: 'miracle', name: 'Miracle', emoji: '😇', color: 0xf4eedc, available: true },
-  // A ruthless bounty hunter, eyes lost under his brim: whoever hurts him runs up a debt — a bolt-action rifle, a braced block that shoots back, a claw and a kickflip, hired guns up to a tank, and a shroud where only the debt matters.
-  { id: 'debt', name: 'Debt', emoji: '💸', color: 0x3f7a45, available: true },
-  // A paleontologist with a giant rune strapped to their back and a brush on their belt: digsites at the corners hold runes, a whirled amber sling, mosquito drones that drink, bone dinosaurs, and the T-Rex king.
-  { id: 'amber', name: 'Amber', emoji: '🦖', color: 0xe89a2c, available: true },
-  // A peaceful nature being with a lotus on their head: a life simulation all fight — grass, thorns, cows that graze and breed, a red wolf that eats them, and a natural apocalypse.
-  { id: 'nature', name: 'Nature', emoji: '🪷', color: 0x5aa83c, available: true },
-  // A wizard in a tall starry hat who casts all five base elements, picked from a circle menu: a familiar of the chosen element fights beside them, mana orbs while meditating, and teleports the fight into a volcano, ocean, jungle, desert or cave. (`magic` is Math.)
-  { id: 'arcana', name: 'Magic', emoji: '🪄', color: 0x7a4ad0, available: true },
-  // A deep-sea diver in rusted, barnacled metal armour dragging a giant anchor: immune to debuffs, a rusted bar that targets one of the enemy's abilities, drawn currents, rusts, misfires, sea mines and a whirlpool that scatters their abilities as plates.
-  { id: 'corrosion', name: 'Corrosion', emoji: '⚓', color: 0x3e8a80, available: true },
-  // A brawler whose face is half sun, half moon: right-click swaps sun daggers for a lunar claymore at any time, marks that combo four ways, masks, and a true form.
-  { id: 'eclipse', name: 'Eclipse', emoji: '🌗', color: 0xe8a33a, available: true },
   // A glass cannon, a mosaic of many colours: blows splitting glass bulbs, forges glass weapons for one rush, tempers its health and throws enemies out through the arena wall.
   { id: 'glass', name: 'Glass', emoji: '🪟', color: 0x7fd8d0, available: true },
-  // A fighter who is an atom: dials its own size, orbits electrons, launches bouncing atoms, drains them with fluorine, bonds them into flails and climbs inside enemies.
-  { id: 'atom', name: 'Atom', emoji: '⚛️', color: 0x4fc3ff, available: true },
   // A green-and-black hacker made of code: a dragged terminal that burns, five click modifiers, If[] statements, Codex stat edits, Force Quit and a Mod Editor that rewrites the enemy.
   { id: 'code', name: 'Code', emoji: '💻', color: 0x22ff66, available: true },
-  // A gameshow host who lives in a TV: a studio TV over the arena whose five channels are minigames both fighters play, a face that flies home through enemies, valuables to appraise and throw, and Overstimulate.
-  { id: 'signal', name: 'Signal', emoji: '📺', color: 0xff4fa3, available: true },
-  // A stockbroker whose health is a $1M bank balance: coins that pay back double, self-investment, loans and mortgages, insurance, a stock market on the back wall, and gold bars raining down.
-  { id: 'economy', name: 'Economy', emoji: '📈', color: 0x2f9e5a, available: true },
-  // Pain (replaced Sugar): a one-eyed red boxer who stores the damage he takes and spends it: crackling fists, a barrage, self-torture, a shoulder dash into a slam, and a last stand.
-  { id: 'sugar', name: 'Pain', emoji: '💢', color: 0xe0242c, available: true },
   // An all-sports athlete in a football helmet: golf balls that bounce and score their strokes, springs, a touchdown pass to wide receivers, a baseball bat that drives balls and knocks shots back on fire, a skateboard with tricks and rails, and a dunk that cracks the floor. Sprints on a stamina bar.
   { id: 'adrenaline', name: 'Adrenaline', emoji: '🏈', color: 0xff5a1f, available: true },
-  // A horned knight in black infernal armour with a huge drill: the whole floor digs down nine levels toward hell, enemies in the deep are crushed by pressure, dynamite, a minecart rail, hellfire hands, and a hole to Dante's circles.
-  { id: 'forsake', name: 'Forsake', emoji: '⛏️', color: 0xb01e1e, available: true },
   // The hundredth element, in two forms on Space with a health bar each: bleach-white Basic (dictatorship, white buildings) and acid-green Acid (anarchism, black buildings). Builds factories, defenses and walls on a grid with an authority bar, hammers them into upgrades, marks enemies for its troops, and rules as the Dictator or riots as the Anarchist.
   { id: 'alkaline', name: 'Alkaline', emoji: '🧪', color: 0xe9f1ff, available: true },
 ];
@@ -534,16 +554,20 @@ export function unlockedExtraElements(): ElementDef[] {
   // Stabilised in the Disgraced Lab's second tier. A real save flag, so unlike the test
   // elements below these are not handed to cheat mode by the mode alone.
   const unlockedUnstable = UNSTABLE_ELEMENTS.filter((e) => PlayerData.isElementUnlocked(e.id));
-  // Cut out of the Vault's mimic chests. A real save flag like the unstable ten, with cheat
-  // mode short-circuiting it for the reason given on `unlockedFinaleElements`.
+  // Real save flags; cheat mode hands them out by the mode alone.
   const unlockedVault = VAULT_ELEMENTS.filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id));
   const unlockedQuest = QUEST_ELEMENTS.filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id));
   const unlockedMine = MINE_ELEMENTS.filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id));
-  // No obtainment at all — the cheat profile is the only save that may pick these.
-  const unlockedTest = isCheatMode() ? TEST_ELEMENTS : [];
+  const unlockedCrate = CRATE_ELEMENTS.filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id));
+  const unlockedMarket = MARKET_ELEMENTS.filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id));
+  const unlockedSea = SEA_ELEMENTS.filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id));
+  const unlockedInvasion = INVASION_ELEMENTS.filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id));
+  const unlockedKing = KING_ELEMENTS.filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id));
+  // No obtainment at all — the cheat profile is the only save that may pick these, bar one that won Harvest while a quest gave it.
+  const unlockedTest = TEST_ELEMENTS.filter((e) => isCheatMode() || (e.id === 'harvest' && PlayerData.isElementUnlocked(e.id)));
   return [
     ...unlockedCombined, ...unlockedAbstract, ...unlockedAbstractCombined, ...unlockedDivine,
-    ...unlockedFinale, ...unlockedUnstable, ...unlockedVault, ...unlockedQuest, ...unlockedMine, ...unlockedTest,
+    ...unlockedFinale, ...unlockedUnstable, ...unlockedVault, ...unlockedQuest, ...unlockedMine, ...unlockedCrate, ...unlockedMarket, ...unlockedSea, ...unlockedInvasion, ...unlockedKing, ...unlockedTest,
   ];
 }
 
@@ -567,5 +591,10 @@ export function findElementDef(id: string): ElementDef | undefined {
     ?? VAULT_ELEMENTS.find((e) => e.id === id)
     ?? QUEST_ELEMENTS.find((e) => e.id === id)
     ?? MINE_ELEMENTS.find((e) => e.id === id)
+    ?? CRATE_ELEMENTS.find((e) => e.id === id)
+    ?? MARKET_ELEMENTS.find((e) => e.id === id)
+    ?? SEA_ELEMENTS.find((e) => e.id === id)
+    ?? INVASION_ELEMENTS.find((e) => e.id === id)
+    ?? KING_ELEMENTS.find((e) => e.id === id)
     ?? TEST_ELEMENTS.find((e) => e.id === id);
 }

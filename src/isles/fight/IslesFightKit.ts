@@ -7,12 +7,14 @@ import { ELEMENT_DATA_MAP } from '../../data/ElementRoster';
 import { mulberry, hashStr } from '../art/IsleArt';
 import * as Save from '../IslesSave';
 import {
-  getEncounter, getGimmick, getIsleItem, getItemScript, getFloor, getCourt,
+  getEncounter, getGimmick, getFloor, getCourt,
 } from '../IslesRegistry';
 import type {
-  EncounterGimmick, GimmickCtx, IslesFightPayload, ItemScript, ItemScriptCtx, GeneGrant,
+  EncounterGimmick, GimmickCtx, IslesFightPayload, GeneGrant,
 } from '../IslesTypes';
-import { genomeCastRules } from '../systems/Genome';
+import { genomeCastRules, genomeItems } from '../systems/Genome';
+import { vileOf } from '../systems/Quests';
+import { ItemsKit } from '../../elements/kits/ItemsKit';
 import { makeStrikeTarget } from '../../boss/framework/StrikeTargets';
 import type { ProjectileRegistry } from '../../combat/ProjectileRegistry';
 import { shotsNear, type ShotHandle } from '../../combat/ShotHandles';
@@ -22,9 +24,8 @@ import '../systems/Unrest';
 import { CoopFight } from './CoopFight';
 
 /**
- * The Ten Isles' half of a fight: the encounter's gimmick, the item / artifact / meal scripts,
- * and the genome's on-cast rules. Stats from all of those already went in through ItemsKit (the
- * launcher filled `consumedItemIds`); this kit runs everything that needs a heartbeat.
+ * The Ten Isles' half of a fight: the encounter's gimmick, and the
+ * genome, both halves of it: its stats (through its own ItemsKit) and its on-cast rules.
  *
  * Constructed once by ArenaScene and `reset()` every match, like every other kit. Multipliers
  * are *pulled* — ArenaScene folds `getPlayerSpeedMult()` / `getNpcSpeedMult()` into its own
@@ -59,25 +60,12 @@ const FIELD_TOP = 96;
 
 interface Window { mult: number; until: number }
 
-/**
- * The script context of a shop item: everything it does to numbers lands `k` times as hard. Built on the shared
- * context (not a copy) so its live getters stay live.
- */
-function potent(ctx: ItemScriptCtx, k: number): ItemScriptCtx {
-  const push = (mult: number): number => 1 + (mult - 1) * (mult > 1 ? k : 1);
-  return Object.create(ctx, {
-    hit: { value: (f: Fighter, n: number, x?: number, y?: number) => ctx.hit(f, f === ctx.player ? n : n * k, x, y) },
-    heal: { value: (f: Fighter, n: number) => ctx.heal(f, f === ctx.player ? n * k : n) },
-    boostDamage: { value: (mult: number, ms: number) => ctx.boostDamage(push(mult), ms) },
-    boostSpeed: { value: (mult: number, ms: number) => ctx.boostSpeed(push(mult), ms) },
-  }) as ItemScriptCtx;
-}
-
 export class IslesFightKit {
   private payload: IslesFightPayload | null = null;
   private tk: BossToolkit | null = null;
   private gimmick: EncounterGimmick | null = null;
-  private scripts: ItemScript[] = [];
+  private genome: ItemsKit | null = null;
+  private genomeSpeed = 1;
   private rules: ReturnType<typeof genomeCastRules> = [];
   private gGround: Phaser.GameObjects.Graphics | null = null;
   private gAir: Phaser.GameObjects.Graphics | null = null;
@@ -113,7 +101,6 @@ export class IslesFightKit {
     this.payload = payload;
     this.tk = null;
     this.gimmick = null;
-    this.scripts = [];
     this.rules = [];
     this.dmgWindows = [];
     this.spdWindows = [];
@@ -166,6 +153,9 @@ export class IslesFightKit {
       const enc = getEncounter(payload.id);
       if (enc) {
         this.foePower = enc.power ?? 1;
+        // Vile Potions on the quest this duel belongs to.
+        const vile = vileOf(enc.quest);
+        if (vile) { this.foePower *= 1 + 0.25 * vile; npc.setMaxHp(Math.round(npc.maxHp * (1 + 0.25 * vile))); npc.hp = npc.maxHp; }
         if (enc.hpMult && enc.hpMult !== 1) {
           npc.setMaxHp(Math.max(10, Math.round(npc.maxHp * enc.hpMult)));
           npc.hp = npc.maxHp;
@@ -195,17 +185,20 @@ export class IslesFightKit {
       }
     }
 
-    // Item / artifact / meal scripts.
+    // The genome: its stats through the item engine, its on-cast rules here.
+    this.genomeSpeed = 1;
     if (Save.hasActive()) {
-      const s = Save.S();
-      const ids = [...s.items, ...(s.artifact ? [s.artifact] : []), ...(s.meal ? [s.meal] : [])];
-      const ctx = this.scriptCtx();
-      for (const id of ids) {
-        const def = getIsleItem(id);
-        const make = def?.script ? getItemScript(def.script) : undefined;
-        if (!make) continue;
-        try { this.scripts.push(make(def?.potency ? potent(ctx, def.potency) : ctx)); } catch (e) { console.error('[isles] item script failed', id, e); }
-      }
+      const kit = this;
+      this.genome ??= new ItemsKit({
+        get scene() { return kit.api.scene; },
+        get player() { return kit.api.player; },
+        get npc() { return kit.api.npc; },
+        applySelfDamage: (n) => kit.api.player.applySelfDamage(n),
+        applyPlayerSpeedMult: (f) => { kit.genomeSpeed *= f; },
+        showFloatingText: (x, y, t, c) => kit.api.showFloatingText(x, y, t, c),
+      });
+      this.genome.reset();
+      this.genome.applyConsumed(genomeItems());
       this.rules = genomeCastRules(geneElement);
     }
 
@@ -214,7 +207,6 @@ export class IslesFightKit {
       if (!this.payload) return;
       const slot = this.slotMap.get(abilityId) ?? null;
       this.gimmick?.onPlayerCast?.(abilityId, slot);
-      for (const sc of this.scripts) sc.onCast?.(abilityId, slot);
       this.applyCastRules(abilityId, slot);
     };
     const prevCast = player.onCastStamp;
@@ -247,7 +239,6 @@ export class IslesFightKit {
       if (!this.payload || amount <= 0) return;
       this.gimmick?.onPlayerHurt?.(amount);
       if (this.internalHit) return;
-      for (const sc of this.scripts) sc.onHitTaken?.(amount);
     };
     const prevN = npc.onDamaged;
     npc.onDamaged = (amount) => {
@@ -255,7 +246,6 @@ export class IslesFightKit {
       if (!this.payload || amount <= 0) return;
       this.gimmick?.onNpcHurt?.(amount);
       if (this.internalHit) return;
-      for (const sc of this.scripts) sc.onHitDealt?.(amount);
     };
 
     if (this.gimmick || payload.kind === 'encounter' || payload.kind === 'unrest') {
@@ -400,31 +390,6 @@ export class IslesFightKit {
     };
   }
 
-  private scriptCtx(): ItemScriptCtx {
-    const api = this.api;
-    const kit = this;
-    return {
-      scene: api.scene,
-      W: api.width,
-      H: api.height,
-      get player() { return api.player; },
-      get npc() { return api.npc; },
-      rng: this.rng,
-      hit: this.hit,
-      heal: this.heal,
-      float: (x, y, t, c) => api.showFloatingText(x, y, t, c),
-      flash: (x, y, c) => api.spawnHitFlash(x, y, c),
-      sfx: (n) => Sfx.playAt(n, api.player.x),
-      slotOf: (id) => kit.slotMap.get(id) ?? null,
-      refund: (id, ms) => api.player.reduceCooldown(id, ms),
-      boostDamage: (mult, ms) => { kit.dmgWindows.push({ mult, until: api.scene.time.now + ms }); },
-      boostSpeed: (mult, ms) => { kit.spdWindows.push({ mult, until: api.scene.time.now + ms }); },
-      nudge: this.nudge,
-      stun: this.stun,
-      facing: this.facing,
-    };
-  }
-
   private applyCastRules(abilityId: string, slot: string | null): void {
     if (!slot) return;
     const { player, scene } = this.api;
@@ -485,7 +450,7 @@ export class IslesFightKit {
       console.error('[isles] gimmick update failed', e);
       this.gimmick = null;
     }
-    for (const sc of this.scripts) sc.update?.(time, dt);
+    this.genome?.update(delta);
 
     // Headings: where each fighter last walked (the bot's gaze; the player's is the mouse).
     for (const f of [player, npc]) {
@@ -536,10 +501,8 @@ export class IslesFightKit {
       gG.clear(); gA.clear(); gH.clear();
       this.tk?.drawGround(gG, time);
       this.gimmick?.drawGround?.(gG, time);
-      for (const sc of this.scripts) sc.drawGround?.(gG, time);
       this.tk?.drawAir(gA, time);
       this.gimmick?.drawAir?.(gA, time);
-      for (const sc of this.scripts) sc.drawAir?.(gA, time);
       this.gimmick?.drawHud?.(gH, time);
     }
     // Last of all: the voyage puts the crew back on the deck after everything else has moved them.
@@ -555,6 +518,7 @@ export class IslesFightKit {
   getPlayerSpeedMult(): number {
     if (!this.payload) return 1;
     let m = (this.gimmick?.playerSpeedMult?.() ?? 1) * (this.tk?.getPlayerSpeedMult() ?? 1);
+    m *= this.genomeSpeed;
     for (const w of this.spdWindows) m *= w.mult;
     m *= this.voyage?.getPlayerSpeedMult() ?? 1;
     return Phaser.Math.Clamp(m, 0.25, 2.2);

@@ -488,6 +488,11 @@ export class QuantumKit {
    * ArenaScene and are the same per-frame work those elements do normally, minus the character
    * rig and the HUD — see `DormantTicks`.
    */
+  /** Run kits whose element the npc has stopped being (the Shifting Rune): their rigs go, what they left out finishes. */
+  tickLeftBehind(ids: string[], time: number, delta: number): void {
+    for (const id of ids) this.dormantTicks[id]?.(time, delta);
+  }
+
   private tickDormant(time: number, delta: number): void {
     // One tick per element per frame, however many dormant slots point at it — the player's
     // list and the npc's can overlap.

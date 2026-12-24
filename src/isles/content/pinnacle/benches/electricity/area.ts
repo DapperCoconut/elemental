@@ -263,7 +263,7 @@ const NPCS: NpcDef[] = [
 
 const POIS: Poi[] = [
   { kind: 'waystone', at: { x: 640, y: 1830 } },
-  { kind: 'chest', id: relicId(B.id), at: { x: METER.x, y: METER.y + 90 }, item: relicId(B.id), orbs: 8, open: { courtReady: B.id } },
+  { kind: 'chest', id: relicId(B.id), at: { x: METER.x, y: METER.y + 90 }, crate: 'treasure-legend', orbs: 8, open: { courtReady: B.id } },
   ...SEAT_KINDS.map((el): Poi => ({ kind: 'encounter', id: seatId(el) })),
 ];
 

@@ -142,6 +142,8 @@ export class Tycoon {
   /** Click+: the shard pad has been paid for. Like the glory machines, it survives a rebirth. */
   shardDropper = false;
   lifeSupport = false;
+  /** How fast every dropper runs; a focus changes it. */
+  rate = 1;
   ores: Ore[] = [];
   /** Flaming Furnace heat, 0–1. */
   heat = 0;
@@ -154,8 +156,8 @@ export class Tycoon {
   private seed = 1;
 
   /** Rebirth: everything gold bought is gone. The glory machines and the shard dropper stay. */
-  rebirth(): void {
-    this.owned.clear();
+  rebirth(keepDroppers = false): void {
+    for (const id of [...this.owned]) if (!keepDroppers || !id.startsWith('drop')) this.owned.delete(id);
     this.ores = [];
     this.clocks = {};
     this.heat = 0;
@@ -214,7 +216,7 @@ export class Tycoon {
 
   private interval(id: DropperId): number {
     const base = id === 'drop4' ? HEAVY_MS : id === 'drill' ? DRILL_MS : DROP_MS;
-    return base / (this.lifeSupport ? LIFE_SUPPORT_RATE : 1);
+    return base / ((this.lifeSupport ? LIFE_SUPPORT_RATE : 1) * this.rate);
   }
 
   private spawn(id: DropperId): void {

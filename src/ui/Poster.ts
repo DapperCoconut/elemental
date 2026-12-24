@@ -324,6 +324,22 @@ export function addPosterPanel(scene: Phaser.Scene, o: PosterPanelOpts): PosterP
   };
 }
 
+/** A gold exclamation mark that will not hold still: someone in there wants the player. */
+export function addPosterAlert(scene: Phaser.Scene, x: number, y: number, r = 19): Phaser.GameObjects.Container {
+  const halo = scene.add.graphics(), g = scene.add.graphics(), k = r / 19;
+  for (let i = 3; i >= 1; i--) { halo.fillStyle(C.gold, 0.13); halo.fillCircle(0, 0, r + i * 5 * k); }
+  g.fillStyle(0x000000, 0.45); g.fillCircle(2, 4, r + 1);
+  g.fillStyle(C.gold, 1); g.fillCircle(0, 0, r); g.lineStyle(3 * k, 0x181008, 1); g.strokeCircle(0, 0, r - 1);
+  g.fillStyle(0x181008, 1); g.fillRoundedRect(-3 * k, -11 * k, 6 * k, 14 * k, 3 * k); g.fillCircle(0, 8 * k, 3.4 * k);
+  const mark = scene.add.container(x, y, [halo, g]).setName('alert');
+  const moves = [
+    scene.tweens.add({ targets: mark, y: y - 5 * k, duration: 620, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }),
+    scene.tweens.add({ targets: halo, scale: 1.25, alpha: 0.4, duration: 620, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }),
+  ];
+  mark.once('destroy', () => moves.forEach((t) => t.remove()));
+  return mark;
+}
+
 // ── Name banners ─────────────────────────────────────────────────────
 
 export interface FighterCardOpts extends Box {

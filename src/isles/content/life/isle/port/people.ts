@@ -66,7 +66,7 @@ export const MOSSGATE_NPCS: NpcDef[] = [
         lines: [
           'Off the Taproot and onto the quay — mind the root, it humps. Welcome to Mossgate. Inside the tree, yes.',
           'You landed on Weighing Day. Season\'s turn. Everybody carries their tithe down to the scales today.',
-          'Boats, hulls, mending: that is me. Fishing is Ezra, east under the last arch. Bread is Dorcas, in the Burl.',
+          'Boats, hulls, mending: that is me. Rods and potions are Ezra, east under the last arch. Bread is Dorcas, in the Burl.',
         ],
       },
     ],
@@ -93,7 +93,7 @@ export const MOSSGATE_NPCS: NpcDef[] = [
         when: { prince: 'saccharo' },
         lines: [
           'Sugar from the Confection Court has come down the west road at a fair price. Saccharo tithed it twice.',
-          'I have sold Moss Tea sweetened for the first time in years. People cried into it. It was not that good.',
+          'I drank my moss tea sweetened for the first time in years. I cried into it. It was not that good.',
         ],
       },
       {
@@ -106,50 +106,50 @@ export const MOSSGATE_NPCS: NpcDef[] = [
       {
         lines: [
           'The Knothole Emporium! It was a knot. Now it is a shop. That is how everything in Mossgate happens.',
-          'Charms with a bit of the Elder in them — moss that grows north, seeds that sprout under your enemy.',
-          'Equip three — TAB, then pick. Food at the counter too. I do not weigh it. I am told I ought to.',
+          'Potions, mostly. Red to hit harder, green to mend, blue for quick feet, orange for quick hands. And crates.',
+          'TAB opens your bag, and you drink them from there. I do not weigh them. I am told I ought to.',
         ],
       },
     ],
     barks: [
       { when: EMPRESS, lines: ['No idea what it weighs! None!'] },
-      { lines: ['Moss tea! Acorn cake!', 'Seeds, items, cork, string.', 'I do not weigh it. Do not tell anyone.'] },
+      { lines: ['Potions! Crates!', 'Seeds, bottles, cork, string.', 'I do not weigh it. Do not tell anyone.'] },
     ],
   },
 
-  // ── Tackle shop ───────────────────────────────────────────────────
+  // ── Angler ───────────────────────────────────────────────────
   {
-    id: 'mossgate-tackle', name: 'Ezra Reedbottom', title: 'The Hook & Bramble', at: AT.tackle,
-    role: { kind: 'tackle', id: 'mossgate-tackle' },
+    id: 'mossgate-tackle', name: 'Ezra Reedbottom', title: 'Angler, the Hook & Bramble', at: AT.tackle,
+    role: { kind: 'angler', id: 'mossgate-angler' },
     look: { body: 0xa07a5c, accent: 0x3a5a3a, hat: 'straw', traits: ['rod', 'pipe', 'beard'], size: 1.05 },
     talks: [
       {
         when: EMPRESS,
         lines: [
           'Elspeth\'s baby came this morning. I was going to say "and nobody weighed her". I keep saying it. Nobody.',
-          'I landed a verdant sturgeon at dawn. Green as a leaf, long as a bench. Let her go. Felt right.',
+          'I landed an amber carp at dawn. Gold as a lamp, long as a bench. Let her go. Felt right.',
         ],
       },
       {
         when: { prince: 'saccharo' },
         lines: [
-          'Saccharo\'s down. The syrup river is fishable now he is not tithing every jar of it. Sticky work.',
-          'Only the briarwood will take syrup. Anything else gums solid on the first cast. I have the briarwood.',
+          'Saccharo\'s down. Folk are fishing the Treacle Pool with no licence and nobody tithing the catch. Sticky work.',
+          'Bring me mullet out of it, or out of any water on Thornwild. Six make a Growth Potion, syrup and all.',
         ],
       },
       {
         when: { questDone: 'mossgate-wedding' },
         lines: [
-          'Elspeth wed in the root-arches with the whole quay singing, and the first slice went where it belonged.',
-          'Vetch\'s little silver tasting-fork washed up under the Crook. I use it for picking out hooks.',
+          'Elspeth wed in the root-arches with the whole quay singing, and the first sip went where it belonged.',
+          'Vetch\'s little silver tasting-cup washed up under the Crook. I keep hooks in it.',
         ],
       },
       {
         lines: [
-          'The Hook & Bramble. Driftwood for the sea, iron for the bog, briarwood for everything — even the syrup.',
-          'Briarwood is grown, not cut. Bent on a frame for nine years. Thorns left on, so the line never slips.',
-          'Fish off the Crook — the bent root that runs out under the last arch. Mullet for learning. Rays for pride.',
-          'And I buy fish. Somebody has to. The Empress only buys fish by the pound, and only her own pounds.',
+          'The Hook & Bramble. I sell rods, I buy fish, and I brew fish into potions. Fish off the Crook, right there.',
+          'Six mossback mullet make a Growth Potion, and you are hardier for good. They swim in every water on Thornwild.',
+          'Six more and one amber carp, and I make you a Briarwood Rod. Grown, not cut. Our fish come to it.',
+          'Two mullet and two herring make our Sea Potion. Pour it in the Hub\'s pool and our fish bite there.',
         ],
       },
     ],
@@ -162,7 +162,6 @@ export const MOSSGATE_NPCS: NpcDef[] = [
   // ── Baker ─────────────────────────────────────────────────────────
   {
     id: 'mossgate-baker', name: 'Dorcas Thistlewaite', title: 'The Crumb & Thistle', at: AT.baker,
-    role: { kind: 'bakery', id: 'mossgate-bakery' },
     look: { body: 0xd8aa88, accent: 0xb85a8a, hat: 'chef', traits: ['apron'], size: 1.25 },
     talks: [
       {
@@ -182,7 +181,7 @@ export const MOSSGATE_NPCS: NpcDef[] = [
       {
         when: { prince: 'mycel' },
         lines: [
-          'Mycel is down. The Spore Court is sending us their bog-fish again. A glowcap eel in a pie — it glows. Really.',
+          'Mycel is down. The Spore Court is sending us their mushrooms again. I put glowcaps in a pie. It glows. Really.',
         ],
       },
       {
@@ -194,8 +193,8 @@ export const MOSSGATE_NPCS: NpcDef[] = [
       {
         lines: [
           'The Crumb & Thistle! Oven in the burl, thistle on the crust. Everything here is baked with a prickle.',
-          'Bring me fish — sea fish off the Crook, court fish from up the roads — and I make you a meal.',
-          'One meal, one fight. It wears off with the bell. And for pity\'s sake do not weigh it.',
+          'It is all spoken for on Weighing Day, love. Every house takes a loaf down to the scales, and I bake for most.',
+          'If it is fish you have, that is Ezra, east under the last arch. A brew does more for you than a bun.',
         ],
       },
     ],

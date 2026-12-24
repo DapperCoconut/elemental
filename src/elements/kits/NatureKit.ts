@@ -133,6 +133,25 @@ const LAVA_R = 40;
 const LAVA_DMG = 5;
 const LAVA_LINGER_MS = 1500;
 
+// Focuses
+/** Briar Patch: thorns stay up, and grow their own grass. */
+const BRIAR_THORN_MS = 9000;
+const BRIAR_THORN_CAP = 90;
+const BRIAR_GRASS = 0.45;
+const BRIAR_COW_HP = 50;
+/** Cattle Drive: longer, harder stampedes that spread through the herd (each cow at most once per `DRIVE_REST_MS`). */
+const DRIVE_MS = 6000;
+const DRIVE_TRAMPLE_DMG = 16;
+const DRIVE_REST_MS = 14000;
+const DRIVE_THORN_MULT = 0.5;
+/** Wolfpack: one more wolf, twice as hungry, frenzied after a kill. */
+const PACK_WOLVES = 3;
+const PACK_HUNGER_MULT = 0.5;
+const PACK_FRENZY_MS = 6000;
+const PACK_FRENZY_SPEED = 1.4;
+const PACK_FRENZY_BITE_MS = 500;
+const PACK_COWS = 1;
+
 interface Thorn { owner: Owner; x: number; y: number; born: number; power: boolean; seed: number }
 
 interface Cow {
@@ -157,6 +176,8 @@ interface Cow {
   vx: number; vy: number;
   stampedeUntil: number;
   pokedAt: number;
+  /** Cattle Drive: another cow can't set it off before this. */
+  spookAt: number;
   trampled: Map<Fighter, number>;
   calfAt: number;
   walk: number;
@@ -178,6 +199,8 @@ interface Wolf {
   eatUntil: number;
   biteAt: number;
   nextBiteAt: number;
+  /** Wolfpack: frenzied until this. */
+  frenzyUntil: number;
   run: number;
   flash: number;
   born: number;
@@ -283,6 +306,13 @@ export class NatureKit implements KitModule {
   private alive(f: Fighter | null | undefined): f is Fighter { return !!f && f.active && f.hp > 0; }
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
   private other(owner: Owner): Owner { return owner === 'player' ? 'npc' : 'player'; }
+
+  private focus(owner: Owner, name: 'briar' | 'drive' | 'pack'): boolean {
+    return this.api.hasFocus(owner, `nature-${name}`);
+  }
+  private thornLife(owner: Owner): number { return this.focus(owner, 'briar') ? BRIAR_THORN_MS : THORN_LIFE_MS; }
+  private wolfCap(owner: Owner): number { return this.focus(owner, 'pack') ? PACK_WOLVES : WOLF_CAP; }
+  private wolfHunger(owner: Owner, ms: number): number { return this.focus(owner, 'pack') ? ms * PACK_HUNGER_MULT : ms; }
 
   private isNature(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === NATURE_ELEMENT_ID : this.api.npcElementId === NATURE_ELEMENT_ID;
@@ -511,8 +541,10 @@ export class NatureKit implements KitModule {
     const p = this.clampToArena(tx + Math.cos(a) * d, ty + Math.sin(a) * d, 10);
     const power = this.grassAt(p.x, p.y) >= THORN_GRASS_LEVEL;
     this.thorns.push({ owner, x: p.x, y: p.y, born: this.now, power, seed: Math.random() * 10 });
+    const briar = this.focus(owner, 'briar');
+    if (briar && !this.scorched()) this.sprout(this.cellAt(p.x, p.y), BRIAR_GRASS);
     const mine = this.thorns.filter((th) => th.owner === owner);
-    if (mine.length > THORN_CAP) this.thorns.splice(this.thorns.indexOf(mine[0]), 1);
+    if (mine.length > (briar ? BRIAR_THORN_CAP : THORN_CAP)) this.thorns.splice(this.thorns.indexOf(mine[0]), 1);
     const s = this.side(owner);
     if (this.now - s.lastThornSfx > 220) {
       s.lastThornSfx = this.now;
@@ -529,7 +561,7 @@ export class NatureKit implements KitModule {
 
   private updateThorns(): void {
     const now = this.now;
-    this.thorns = this.thorns.filter((th) => now - th.born < THORN_LIFE_MS);
+    this.thorns = this.thorns.filter((th) => now - th.born < this.thornLife(th.owner));
     for (const owner of BOTH) {
       const s = this.side(owner);
       const mine = this.thorns.filter((th) => th.owner === owner && now - th.born >= THORN_GROW_MS * 0.5);
@@ -544,7 +576,7 @@ export class NatureKit implements KitModule {
         }
         if (dmg > 0) {
           s.thornTickAt.set(t, now + THORN_TICK_MS);
-          this.hurt(owner, t, dmg, t.x, t.y, true);
+          this.hurt(owner, t, this.focus(owner, 'drive') ? dmg * DRIVE_THORN_MULT : dmg, t.x, t.y, true);
         }
       }
     }
@@ -583,12 +615,12 @@ export class NatureKit implements KitModule {
   doCows(owner: Owner): void {
     const f = this.fighter(owner);
     const ang = this.aimOf(owner);
-    for (const side of [-1, 1]) {
+    for (const side of this.focus(owner, 'pack') ? Array<number>(PACK_COWS).fill(0) : [-1, 1]) {
       const px = f.x + Math.cos(ang) * 46 - Math.sin(ang) * side * 24;
       const py = f.y + Math.sin(ang) * 46 + Math.cos(ang) * side * 24;
       const p = this.clampToArena(px, py, 30);
       this.addCow(owner, p.x, p.y, false);
-      this.puff(p.x, p.y + 8, 22, NT.grassLit, 500);
+      this.puff(p.x, p.y + 8, 22, this.col(owner)(NT.grassLit), 500);
     }
     this.avatar(owner)?.play('clap', ang, 380);
     this.flare(owner);
@@ -599,11 +631,12 @@ export class NatureKit implements KitModule {
   private addCow(owner: Owner, x: number, y: number, calf: boolean): Cow | null {
     if (this.cowCount(owner) >= COW_CAP) return null;
     const now = this.now;
+    const maxHp = this.focus(owner, 'briar') ? BRIAR_COW_HP : COW_HP;
     const c: Cow = {
-      id: this.nextCowId++, owner, x, y, dir: Math.random() < 0.5 ? -1 : 1, hp: COW_HP,
+      id: this.nextCowId++, owner, x, y, dir: Math.random() < 0.5 ? -1 : 1, hp: maxHp, maxHp,
       fullness: 0, hungryAt: now + COW_FIRST_HUNGER_MS, fedAt: now + COW_FIRST_HUNGER_MS,
       state: 'roam', goalX: x, goalY: y, goalCell: -1, retargetAt: 0, eatUntil: 0, mate: 0, mateUntil: 0,
-      vx: 0, vy: 0, stampedeUntil: 0, pokedAt: 0, trampled: new Map(), calfAt: calf ? now : 0,
+      vx: 0, vy: 0, stampedeUntil: 0, pokedAt: 0, spookAt: 0, trampled: new Map(), calfAt: calf ? now : 0,
       walk: Math.random() * TAU, flash: 0, seed: Math.random() * 10,
     };
     this.cows.push(c);
@@ -622,12 +655,13 @@ export class NatureKit implements KitModule {
     c.state = 'stampede';
     c.vx = Math.cos(ang) * COW_STAMPEDE_SPEED;
     c.vy = Math.sin(ang) * COW_STAMPEDE_SPEED;
-    c.stampedeUntil = now + COW_STAMPEDE_MS;
+    c.stampedeUntil = now + (this.focus(c.owner, 'drive') ? DRIVE_MS : COW_STAMPEDE_MS);
+    c.spookAt = now + DRIVE_REST_MS;
     c.pokedAt = now;
     c.trampled.clear();
     c.mate = 0;
     this.sfx(c.owner, 'roar', c.x, 1.7, 0.35);
-    this.puff(c.x, c.y + 10, 18, NT.thornLit, 400);
+    this.puff(c.x, c.y + 10, 18, this.col(c.owner)(NT.thornLit), 400);
   }
 
   private nearestGrassCell(x: number, y: number, taken: Set<number>): number {
@@ -677,12 +711,18 @@ export class NatureKit implements KitModule {
         if (c.x > b.right - pad) { c.x = b.right - pad; c.vx = -Math.abs(c.vx); this.bounceJitter(c); }
         if (c.y < b.top + pad) { c.y = b.top + pad; c.vy = Math.abs(c.vy); this.bounceJitter(c); }
         if (c.y > b.bottom - pad) { c.y = b.bottom - pad; c.vy = -Math.abs(c.vy); this.bounceJitter(c); }
-        if (Math.random() < dt * 14) this.puff(c.x - c.dir * 14, c.y + 12, 8, NT.thornLit, 350);
+        if (Math.random() < dt * 14) this.puff(c.x - c.dir * 14, c.y + 12, 8, this.col(c.owner)(NT.thornLit), 350);
+        if (this.focus(c.owner, 'drive')) {
+          for (const o of this.cows) {
+            if (o.owner !== c.owner || o.state === 'stampede' || now < o.spookAt) continue;
+            if (Math.hypot(o.x - c.x, o.y - c.y) <= COW_R * 2) this.stampede(o, c.x, c.y);
+          }
+        }
         for (const t of this.targetsOf(c.owner)) {
           if (now < (c.trampled.get(t) ?? 0)) continue;
           if (Math.hypot(t.x - c.x, t.y - c.y) > COW_R * this.cowScale(c) + this.bodyR(t)) continue;
           c.trampled.set(t, now + COW_TRAMPLE_CD_MS);
-          this.hurt(c.owner, t, COW_TRAMPLE_DMG * graftDamageMult(c), c.x, c.y);
+          this.hurt(c.owner, t, (this.focus(c.owner, 'drive') ? DRIVE_TRAMPLE_DMG : COW_TRAMPLE_DMG) * graftDamageMult(c), c.x, c.y);
           if (this.simulates(c.owner)) {
             const sp = Math.hypot(c.vx, c.vy) || 1;
             this.knock(t, (c.vx / sp) * COW_TRAMPLE_KNOCK, (c.vy / sp) * COW_TRAMPLE_KNOCK, c.owner);
@@ -717,7 +757,7 @@ export class NatureKit implements KitModule {
           if (c.id < m.id) {
             const calf = this.addCow(c.owner, (c.x + m.x) / 2, (c.y + m.y) / 2 + 10, true);
             if (calf) {
-              this.puff(calf.x, calf.y + 6, 20, NT.lotusLit, 600);
+              this.puff(calf.x, calf.y + 6, 20, this.col(c.owner)(NT.lotusLit), 600);
               this.sfx(c.owner, 'sparkle', calf.x, 1.3, 0.35);
             }
           }
@@ -777,7 +817,7 @@ export class NatureKit implements KitModule {
     for (let i = this.cows.length - 1; i >= 0; i--) {
       const c = this.cows[i];
       if (c.hp > 0) continue;
-      this.puff(c.x, c.y, 24, NT.cowShade, 600);
+      this.puff(c.x, c.y, 24, this.col(c.owner)(NT.cowShade), 600);
       this.sfx(c.owner, 'death-npc', c.x, 1.6, 0.25);
       this.cows.splice(i, 1);
     }
@@ -809,14 +849,15 @@ export class NatureKit implements KitModule {
     const ang = this.aimOf(owner);
     const p = this.clampToArena(f.x + Math.cos(ang) * 40, f.y + Math.sin(ang) * 40, 30);
     const mine = this.wolves.filter((w) => w.owner === owner);
-    if (mine.length >= WOLF_CAP) this.wolves.splice(this.wolves.indexOf(mine[0]), 1);
+    if (mine.length >= this.wolfCap(owner)) this.wolves.splice(this.wolves.indexOf(mine[0]), 1);
     const now = this.now;
+    const hungryAt = now + this.wolfHunger(owner, WOLF_FIRST_HUNGER_MS);
     this.wolves.push({
       owner, x: p.x, y: p.y, dir: Math.cos(ang) >= 0 ? 1 : -1, hp: WOLF_HP,
-      hungryAt: now + WOLF_FIRST_HUNGER_MS, fedAt: now + WOLF_FIRST_HUNGER_MS,
-      state: 'fight', prey: 0, eatUntil: 0, biteAt: 0, nextBiteAt: now + 400, run: 0, flash: 0, born: now,
+      hungryAt, fedAt: hungryAt,
+      state: 'fight', prey: 0, eatUntil: 0, biteAt: 0, nextBiteAt: now + 400, frenzyUntil: 0, run: 0, flash: 0, born: now,
     });
-    this.puff(p.x, p.y + 6, 26, NT.wolfDark, 500);
+    this.puff(p.x, p.y + 6, 26, this.col(owner)(NT.wolfDark), 500);
     this.avatar(owner)?.play('slam', ang, 420);
     this.flare(owner);
     this.sfx(owner, 'beast-transform', p.x, 1.2, 0.45);
@@ -875,10 +916,11 @@ export class NatureKit implements KitModule {
           w.state = 'eat';
           w.eatUntil = now + WOLF_EAT_MS;
           w.biteAt = now;
-          w.hungryAt = now + WOLF_SATED_MS;
+          w.hungryAt = now + this.wolfHunger(w.owner, WOLF_SATED_MS);
+          if (this.focus(w.owner, 'pack')) w.frenzyUntil = w.eatUntil + PACK_FRENZY_MS;
           w.fedAt = w.hungryAt;
           if (sim) w.hp = w.maxHp ?? WOLF_HP;
-          this.puff(cow.x, cow.y, 22, NT.heart, 500);
+          this.puff(cow.x, cow.y, 22, this.col(w.owner)(NT.heart), 500);
           this.sfx(w.owner, 'claw', cow.x, 0.8, 0.5);
           this.sfx(w.owner, 'trap-snap', cow.x, 0.9, 0.35);
         }
@@ -899,9 +941,10 @@ export class NatureKit implements KitModule {
         continue;
       }
       const reach = WOLF_REACH + this.bodyR(t) * 0.5;
-      const d = this.moveWolf(w, t.x, t.y, WOLF_SPEED, dt, reach * 0.7);
+      const frenzy = now < w.frenzyUntil;
+      const d = this.moveWolf(w, t.x, t.y, WOLF_SPEED * (frenzy ? PACK_FRENZY_SPEED : 1), dt, reach * 0.7);
       if (d <= reach && now >= w.nextBiteAt) {
-        w.nextBiteAt = now + WOLF_BITE_MS;
+        w.nextBiteAt = now + (frenzy ? PACK_FRENZY_BITE_MS : WOLF_BITE_MS);
         w.biteAt = now;
         const dealt = this.hurt(w.owner, t, WOLF_BITE_DMG * graftDamageMult(w), w.x, w.y);
         if (dealt > 0) w.hp = Math.min(w.maxHp ?? WOLF_HP, w.hp + dealt * WOLF_BITE_HEAL * 0.25);
@@ -911,7 +954,7 @@ export class NatureKit implements KitModule {
     for (let i = this.wolves.length - 1; i >= 0; i--) {
       const w = this.wolves[i];
       if (w.hp > 0) continue;
-      this.puff(w.x, w.y, 26, NT.wolfDark, 600);
+      this.puff(w.x, w.y, 26, this.col(w.owner)(NT.wolfDark), 600);
       this.sfx(w.owner, 'ghost-wail', w.x, 1.6, 0.25);
       this.wolves.splice(i, 1);
     }
@@ -1290,7 +1333,8 @@ export class NatureKit implements KitModule {
     }
     for (const th of this.thorns) {
       const age = now - th.born;
-      const fade = age > THORN_LIFE_MS - 500 ? (THORN_LIFE_MS - age) / 500 : 1;
+      const life = this.thornLife(th.owner);
+      const fade = age > life - 500 ? (life - age) / 500 : 1;
       drawThorn(gg, this.col(th.owner), th.x, th.y, this.thornR(th), age / THORN_GROW_MS, th.power, th.seed, fade);
     }
     for (const s of this.strikes) {
@@ -1325,6 +1369,7 @@ export class NatureKit implements KitModule {
           const col = this.col(w.owner);
           const bite = w.biteAt ? Math.max(0, 1 - (now - w.biteAt) / 300) : 0;
           drawWolf(ag, col, w.x, w.y, w.dir, w.run, 1.05, 1, w.state === 'eat' ? 0.5 + 0.5 * Math.sin(t * 14) : bite, w.state === 'flee');
+          if (now < w.frenzyUntil) { ag.lineStyle(2, 0xff5a3c, 0.55 + 0.35 * Math.sin(t * 16)); ag.strokeCircle(w.x, w.y - 3, 17); }
           if (w.flash > 0) { ag.fillStyle(0xffffff, 0.45 * w.flash); ag.fillCircle(w.x, w.y - 3, 12.6); }
           drawHpPip(ag, w.x, w.y - 22, 26, w.hp / (w.maxHp ?? WOLF_HP), 0.9);
         },
@@ -1470,7 +1515,7 @@ export class NatureKit implements KitModule {
         const c = cast(NATURE_ID.cows, t.x, t.y);
         if (c) return c;
       }
-      if (this.wolfCount('npc') < WOLF_CAP && (cows >= 2 || b.dist < 260)) {
+      if (this.wolfCount('npc') < this.wolfCap('npc') && (cows >= (this.focus('npc', 'pack') ? 1 : 2) || b.dist < 260)) {
         const c = cast(NATURE_ID.wolf, t.x, t.y);
         if (c) return c;
       }

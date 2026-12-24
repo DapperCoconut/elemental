@@ -134,7 +134,7 @@ class HubTrade {
   }
 
   private sold(id: string, price: number, who: string): void {
-    PlayerData.addShards(price);
+    PlayerData.addShards(price, true);
     unlist(id);
     noteSale(id, price, who);
     this.events?.note(`${who} bought your ${goodsName(id)} for ${price} shards`, true);

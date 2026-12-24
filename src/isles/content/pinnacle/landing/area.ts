@@ -624,8 +624,8 @@ const POIS: Poi[] = [
     kind: 'sign', at: { x: 260, y: 640 },
     text: 'A longship\'s ribs, glass grown up between them. A name was cut on the keel. The glass has grown over it.',
   },
-  { kind: 'chest', id: 'pin-landing-chest-galley', at: { x: 2250, y: 530 }, coins: 420, orbs: 3 },
-  { kind: 'chest', id: 'pin-landing-chest-oar', at: { x: 2340, y: 1290 }, coins: 260, orbs: 2, open: { seats: 30 } },
+  { kind: 'chest', id: 'pin-landing-chest-galley', at: { x: 2250, y: 530 }, crate: 'treasure-rare', orbs: 3 },
+  { kind: 'chest', id: 'pin-landing-chest-oar', at: { x: 2340, y: 1290 }, crate: 'treasure-rare', orbs: 2, open: { seats: 30 } },
 ];
 
 export const PIN_LANDING_AREA: AreaDef = {

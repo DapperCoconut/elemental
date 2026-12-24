@@ -116,8 +116,8 @@ export const WILDHUNT_AREA: AreaDef = {
       kind: 'sign', at: { x: 1580, y: 760 },
       text: 'THE FORD. Cross at the stones. Hounds lose the scent in running water. So, it is said, do men.',
     },
-    { kind: 'chest', id: 'wildhunt-chest-mews-wood', at: { x: 2330, y: 1180 }, coins: 80, orbs: 1 },
-    { kind: 'chest', id: 'wildhunt-chest-poachers-cache', at: { x: 70, y: 1500 }, coins: 45, open: { prince: 'fang' } },
+    { kind: 'chest', id: 'wildhunt-chest-mews-wood', at: { x: 2330, y: 1180 }, crate: 'treasure-common', orbs: 1 },
+    { kind: 'chest', id: 'wildhunt-chest-poachers-cache', at: { x: 70, y: 1500 }, crate: 'treasure-common', open: { prince: 'fang' } },
   ],
   npcs: WILDHUNT_NPCS,
   crowd: {

@@ -6,7 +6,6 @@ import { ORBIT_ENCOUNTERS } from './encounters';
 import { ORBIT_QUESTS } from './quests';
 import { ORBIT_GIMMICKS } from './gimmicks';
 import { PERIGEE_BOSS } from './boss';
-import { ORBIT_FISH, ORBIT_FISHERIES, ORBIT_ITEMS, ORBIT_SCRIPTS, ORBIT_SHOPS } from './items';
 import { FALLEN } from './fallen';
 
 /**
@@ -20,7 +19,7 @@ const ORBIT: CourtDef = {
   isle: 'air',
   element: 'gravity',
   name: 'The Orbit Court',
-  prince: { id: 'perigee', name: 'Prince Perigee', title: 'The Closest Approach', artifact: 'art-perigee' },
+  prince: { id: 'perigee', name: 'Prince Perigee', title: 'The Closest Approach' },
   tier: 3,
   area: 'orbit',
   floor: ORBIT_FLOOR,
@@ -34,10 +33,5 @@ export const ORBIT_COURT: CourtBundle = {
   area: ORBIT_AREA,
   gimmicks: ORBIT_GIMMICKS,
   boss: PERIGEE_BOSS,
-  items: ORBIT_ITEMS,
-  scripts: ORBIT_SCRIPTS,
-  shops: ORBIT_SHOPS,
-  fish: ORBIT_FISH,
-  fisheries: ORBIT_FISHERIES,
   fallen: FALLEN,
 };

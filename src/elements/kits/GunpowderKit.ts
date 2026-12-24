@@ -103,6 +103,21 @@ const SOLDIER_BOOM_R = 70;
 const VOLLEY_GRACE_MS = 1200;
 
 // ── Mastery: Fireworks (passive, unchanged from the old kit) ──────────────────
+// ── Focuses ──────────────────────────────────────────────────────────
+/** Fusilier: the musket, reloaded fast. */
+const FUSILIER_RELOAD_MS = 3200;
+const FUSILIER_SHOT_DMG = 36;
+const FUSILIER_THRUST_DMG = 7;
+/** Bombardier: a bigger battery on a shorter cycle. */
+const BOMBARDIER_MORTARS = 5;
+const BOMBARDIER_PERIOD = 6500;
+const BOMBARDIER_SHOT_DMG = 20;
+/** Grenadier: powder and the bayonet. */
+const GRENADIER_THRUST_DMG = 18;
+const GRENADIER_BURST_DMG = 24;
+const GRENADIER_POWDER_MS = 9000;
+const GRENADIER_RELOAD_MS = 7000;
+
 const FIREWORK_PLANT_CD_MS = 500;
 const FIREWORK_FUSE_MS = 1000;
 const FIREWORK_MIN_GAP = 48;
@@ -219,6 +234,22 @@ export class GunpowderKit implements KitModule {
   // ── Small helpers ──────────────────────────────────────────────────────────
 
   private get now(): number { return this.api.scene.time.now; }
+  private focus(owner: Owner, name: 'fusilier' | 'bombardier' | 'grenadier'): boolean {
+    return this.api.hasFocus(owner, `gunpowder-${name}`);
+  }
+  private reloadMs(owner: Owner): number {
+    return this.focus(owner, 'fusilier') ? FUSILIER_RELOAD_MS : this.focus(owner, 'grenadier') ? GRENADIER_RELOAD_MS : RELOAD_MS;
+  }
+  private shotDmg(owner: Owner): number {
+    return this.focus(owner, 'fusilier') ? FUSILIER_SHOT_DMG : this.focus(owner, 'bombardier') ? BOMBARDIER_SHOT_DMG : SHOT_DMG;
+  }
+  private thrustDmg(owner: Owner): number {
+    return this.focus(owner, 'fusilier') ? FUSILIER_THRUST_DMG : this.focus(owner, 'grenadier') ? GRENADIER_THRUST_DMG : THRUST_DMG;
+  }
+  private mortarMax(owner: Owner): number {
+    return this.focus(owner, 'bombardier') ? BOMBARDIER_MORTARS : this.focus(owner, 'fusilier') ? 1 : MORTAR_MAX;
+  }
+  private mortarPeriod(owner: Owner): number { return this.focus(owner, 'bombardier') ? BOMBARDIER_PERIOD : MORTAR_PERIOD; }
   private side(owner: Owner): Side { return this.sides[owner]; }
   private fighter(owner: Owner): Fighter { return owner === 'player' ? this.api.player : this.api.npc; }
   private alive(f: Fighter | null | undefined): f is Fighter { return !!f && f.active && f.hp > 0; }
@@ -356,7 +387,7 @@ export class GunpowderKit implements KitModule {
     this.yanks.set(f, { vx, vy, until: this.now + ms });
   }
 
-  private powder(f: Fighter, by: Owner, ms = POWDER_MS): void {
+  private powder(f: Fighter, by: Owner, ms = this.focus(by, 'grenadier') ? GRENADIER_POWDER_MS : POWDER_MS): void {
     if (!this.alive(f)) return;
     const cur = this.powders.get(f);
     this.powders.set(f, {
@@ -390,7 +421,7 @@ export class GunpowderKit implements KitModule {
   }
 
   private powderBurst(owner: Owner, x: number, y: number, relay = true): void {
-    this.blast(owner, x, y, this.splash(owner, POWDER_BURST_R), POWDER_BURST_DMG);
+    this.blast(owner, x, y, this.splash(owner, POWDER_BURST_R), this.focus(owner, 'grenadier') ? GRENADIER_BURST_DMG : POWDER_BURST_DMG);
     this.gfx(owner).boom(x, y, this.splash(owner, POWDER_BURST_R) * 0.8, { color: GUNPOWDER.flame, petals: 14, shrapnel: 10, smoke: 6 });
     this.sfx(owner, 'explosion-medium', x, 1.05, 0.7);
     this.shake(owner, 160, 0.006);
@@ -506,7 +537,7 @@ export class GunpowderKit implements KitModule {
   /** 0 just fired → 1 loaded. */
   reloadProgress(owner: Owner): number {
     const left = this.side(owner).reloadUntil - this.now;
-    return left <= 0 ? 1 : Phaser.Math.Clamp(1 - left / RELOAD_MS, 0, 1);
+    return left <= 0 ? 1 : Phaser.Math.Clamp(1 - left / this.reloadMs(owner), 0, 1);
   }
 
   doClick(owner: Owner, tx: number, ty: number): void {
@@ -524,10 +555,10 @@ export class GunpowderKit implements KitModule {
     const c = Math.cos(ang), sn = Math.sin(ang);
     const mx = f.x + c * 34, my = f.y + sn * 34;
     this.balls.push({
-      owner, kind: 'musket', x: mx, y: my, vx: c * SHOT_SPEED, vy: sn * SHOT_SPEED, r: SHOT_R, dmg: SHOT_DMG,
+      owner, kind: 'musket', x: mx, y: my, vx: c * SHOT_SPEED, vy: sn * SHOT_SPEED, r: SHOT_R, dmg: this.shotDmg(owner),
       hit: new Set(), live: this.simulates(owner), born: this.now,
     });
-    s.reloadUntil = this.now + RELOAD_MS;
+    s.reloadUntil = this.now + this.reloadMs(owner);
     s.lastShotAt = this.now;
     const fx = this.gfx(owner);
     fx.muzzle(mx, my, ang, 1.5, 10, GUNPOWDER.blaze);
@@ -551,7 +582,7 @@ export class GunpowderKit implements KitModule {
       const d = Math.hypot(t.x - f.x, t.y - f.y);
       if (d > THRUST_REACH + this.bodyR(t)) continue;
       if (Math.abs(this.angDiff(Math.atan2(t.y - f.y, t.x - f.x), ang)) > THRUST_ARC && d > this.bodyR(t) + 8) continue;
-      this.hurt(owner, t, THRUST_DMG, f.x, f.y);
+      this.hurt(owner, t, this.thrustDmg(owner), f.x, f.y);
     }
     this.fx.push({ kind: 'thrust', owner, x: f.x, y: f.y, ang, born: this.now, ms: THRUST_SHOW_MS });
     this.sfx(owner, 'stab', f.x, 1.1, 0.6);
@@ -691,7 +722,7 @@ export class GunpowderKit implements KitModule {
     const ang = Math.atan2(ty - f.y, tx - f.x);
     const at = this.clamp(f.x - Math.cos(ang) * 30, f.y - Math.sin(ang) * 30 + 6, 26);
     const mine = this.mortars.filter((m) => m.owner === owner);
-    if (mine.length >= MORTAR_MAX) {
+    if (mine.length >= this.mortarMax(owner)) {
       const old = mine[0];
       this.mortars.splice(this.mortars.indexOf(old), 1);
       this.gfx(owner).smoke(old.x, old.y, 5, { spread: TAU, speed: 40, radius: 9, life: 800 });
@@ -721,8 +752,9 @@ export class GunpowderKit implements KitModule {
     const now = this.now;
     for (const m of this.mortars) {
       if (now < m.nextAt) continue;
-      m.nextAt += MORTAR_PERIOD;
-      if (m.nextAt < now) m.nextAt = now + MORTAR_PERIOD;
+      const period = this.mortarPeriod(m.owner);
+      m.nextAt += period;
+      if (m.nextAt < now) m.nextAt = now + period;
       m.firedAt = now;
       this.shells.push({ owner: m.owner, sx: m.x, sy: m.y - 8, tx: m.tx, ty: m.ty, born: now, live: this.simulates(m.owner), mult: graftDamageMult(m) });
       const fx = this.gfx(m.owner);
@@ -1216,7 +1248,7 @@ export class GunpowderKit implements KitModule {
 
     // Where every mortar is laid, and the shells coming down on it.
     for (const m of this.mortars) {
-      const due = 1 - Phaser.Math.Clamp((m.nextAt - now) / MORTAR_PERIOD, 0, 1);
+      const due = 1 - Phaser.Math.Clamp((m.nextAt - now) / this.mortarPeriod(m.owner), 0, 1);
       if (m.owner === 'player' || this.isGP(m.owner)) drawMortarMark(gg, this.col(m.owner), m.tx, m.ty, this.splash(m.owner, SHELL_R), due * 0.4, t, 0.55);
     }
     for (const sh of this.shells) {
@@ -1520,7 +1552,7 @@ export class GunpowderKit implements KitModule {
       const spot = this.npcReaimSpot(tgt);
       if (spot && ready(GUNPOWDER_ID.r) && s.reaimLockUntil <= this.now) { this.reaim('npc', spot.x, spot.y); return null; }
       if (ready(GUNPOWDER_ID.e) && b.dist < 130 && !powdered) { const c = cast(GUNPOWDER_ID.e, tgt.x, tgt.y); if (c) return c; }
-      if (ready(GUNPOWDER_ID.r) && this.mortarCount('npc') < MORTAR_MAX) { const c = cast(GUNPOWDER_ID.r, tgt.x, tgt.y); if (c) return c; }
+      if (ready(GUNPOWDER_ID.r) && this.mortarCount('npc') < this.mortarMax('npc')) { const c = cast(GUNPOWDER_ID.r, tgt.x, tgt.y); if (c) return c; }
       if (ready(GUNPOWDER_ID.f) && !s.cannon && b.dist > 140 && b.dist < 560) { const c = cast(GUNPOWDER_ID.f, tgt.x, tgt.y); if (c) return c; }
       // Close in for the slam when it is up and the musket is spent.
       if (ready(GUNPOWDER_ID.e) && !loaded && b.dist < 260) b.moveToward(tgt.x, tgt.y, 40);

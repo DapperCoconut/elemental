@@ -1,7 +1,7 @@
 import type { Fighter } from '../../../../../entities/Fighter';
 
 /**
- * Small mechanical helpers for the Grave Court's rules, prince and charms. No art lives here —
+ * Small mechanical helpers for the Grave Court's rules and prince. No art lives here —
  * every file paints its own.
  */
 

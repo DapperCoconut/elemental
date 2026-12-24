@@ -28,14 +28,14 @@ export const CORONA_NPCS: NpcDef[] = [
         'Mostly I am selling dark lenses now. People want to look straight at the sun and laugh at it.',
       ] },
       { lines: [
-        'Brightwell\'s Lenses! Charms, curios, and the only honest glass on the plateau.',
-        'Everything here was fused by the captive sun. I just pick it up, polish it, and charge you for my trouble.',
-        'I buy fish too. Glass-pool fish keep their light for days — the Prince\'s people pay well for lamp-stock.',
+        'Brightwell\'s Lenses! Potions, curios, and the only honest glass on the plateau.',
+        'Every bottle here was fused by the captive sun. I just fill it, polish it, and charge you for my trouble.',
+        'The fish in the glass pool keep their light for days. The Prince\'s people used to buy them for lamps.',
       ] },
     ],
     barks: [
       { when: PRINCE_DOWN, lines: ['Dark lenses! Look the sun in the eye!', 'Ration-glass, going cheap, going cheaper.'] },
-      { lines: ['Charms! Fused by a captive star!', 'Mind the window, it focuses.', 'Polish, polish, polish...'] },
+      { lines: ['Potions! Glass by a captive star!', 'Mind the window, it focuses.', 'Polish, polish, polish...'] },
     ],
   },
   {
@@ -85,7 +85,7 @@ export const CORONA_NPCS: NpcDef[] = [
         'I was his tutor, you know. Flux. He asked me once what was behind the sky. I should have said "us".',
       ] },
       { when: { questDone: 'corona-blind-hesper' }, lines: [
-        'The sunscale is under my pillow. Warm as a hand. I dream in colours I had forgotten were colours.',
+        'The carp is in a glass bowl by my pillow. Warm as a hand. I dream in colours I had forgotten were colours.',
         'You wrestled the little sun and won me a fish. That is the best sentence I have ever said aloud.',
       ] },
       { lines: [
@@ -108,8 +108,8 @@ export const CORONA_NPCS: NpcDef[] = [
     wander: 40,
     talks: [
       { when: KING_DOWN, lines: [
-        'The tetras blink at night! All at once! Like the pool is talking! Hesper says that is what stars looked like.',
-        'I am going to catch the biggest sunscale in the WORLD and name it after you. Probably.',
+        'The minnows blink at night! All at once! Like the pool is talking! Hesper says that is what stars looked like.',
+        'I am going to catch the biggest carp in the WORLD and name it after you. Probably.',
       ] },
       { when: PRINCE_DOWN, lines: [
         'Is it true it gets dark now? Like properly dark? Mam says I have to go to bed when it gets dark. Unfair.',
@@ -117,12 +117,12 @@ export const CORONA_NPCS: NpcDef[] = [
       ] },
       { lines: [
         'This is the glass pool! The bottom is made of glass and the top is made of water. I checked.',
-        'Little ones are photon tetras. They blink. The big gold one is a sunscale and it bites and I hate it.',
-        'If you have a rod you can fish anywhere round the edge. Ottoline buys them. She pays in coins, not sweets.',
+        'Little ones are minnows. They blink. The big gold one is a carp and it is older than me and I hate it.',
+        'If you have a rod you can fish anywhere round the edge. Sal down in Emberport buys them. He pays in coins, not sweets.',
       ] },
     ],
     barks: [
-      { lines: ['Blink, blink, blink!', 'I nearly had it!', 'Don\'t scare the tetras!'] },
+      { lines: ['Blink, blink, blink!', 'I nearly had it!', 'Don\'t scare the minnows!'] },
     ],
   },
   {

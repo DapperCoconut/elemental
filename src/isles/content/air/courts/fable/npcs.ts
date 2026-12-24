@@ -48,13 +48,12 @@ export const FABLE_NPCS: NpcDef[] = [
       ] },
       { when: PRINCE, lines: [
         'No more licences. I\'m binding everything — the Low Road tales, the nursery rhymes, the rude ones.',
-        'The charms are still on the shelf. Each one\'s a tale too short to bind. Carry one. It carries you.',
+        'The potions are still on the shelf. Each one\'s a tale too short to bind. Drink one. It carries you.',
       ] },
       { lines: [
         'The Last Page. Licensed bindings only, says the sign. The sign is a liar and so am I, a little.',
-        'Those charms are tales too short for a book. A garter that walks seven leagues, a seed, a locket.',
-        'A story you carry and never speak aloud costs no breath. The meter can\'t hear a pocket.',
-        'I buy fish as well. Wishing carp from the moat. A bard bass, if you\'re lucky, still humming.',
+        'Those bottles are tales too short for a book. "Drink me", says the label. The rest is up to you.',
+        'A story you swallow and never speak aloud costs no breath. The meter can\'t hear a stomach.',
       ] },
     ],
     barks: [
@@ -161,7 +160,7 @@ export const FABLE_NPCS: NpcDef[] = [
       { lines: [
         'Our household\'s three breaths short. At midnight the Clockwarden strikes, and our book shuts on us.',
         'Stepsisters, mother, me. All folded up together in the dark till somebody pays. Somebody never pays.',
-        'They say a wishing carp in the moat will grant one wish if you catch it fair. I can\'t fish. Can you?',
+        'They say a carp in the moat will grant one wish if you catch it fair. I can\'t fish. Can you?',
       ] },
     ],
     barks: [
@@ -212,8 +211,8 @@ export const FABLE_NPCS: NpcDef[] = [
       ] },
       { lines: [
         'I keep the moat. Skim the lilies, feed the carp, fish out the odd licence somebody threw in.',
-        'Wishing carp — gold fins, wise old faces. Catch one fair and it owes you a small wish. Small, mind.',
-        'And the bard bass. Sing near the water and they hum it back for a year. Half the town\'s songs live in there.',
+        'Moat carp — slow, heavy, wise old faces. Catch one fair and it owes you a small wish. Small, mind.',
+        'And the cirrus sprat. Sing near the water and they hum it back for a year. Half the town\'s songs live in there.',
       ] },
     ],
     barks: [

@@ -101,6 +101,11 @@ export class LabScene extends Phaser.Scene {
       });
     }
 
+    addButton(this, {
+      x: 260, y: height - 36, w: 150, h: 32, label: 'MIX POTIONS', iconArt: 'flask', accent: 0x43c463, fontSize: 11,
+      onClick: () => { this.scene.launch('PotionBenchScene'); this.scene.bringToTop('PotionBenchScene'); this.scene.pause(); },
+    });
+
     this.purse = addCurrencyMenu(this, { lead: 'nuclei' });
 
     // ── The bench: Venom, flask, vials, the big red button ──

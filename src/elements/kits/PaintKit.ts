@@ -176,6 +176,24 @@ const PELLET_LIFE_MS = 1200;
 const CHIP_GREEN_SPEED = 170;
 const CHIP_GREEN_HPS = 4;
 
+// Focuses
+/** Doublecoat: the orange line runs its length twice. */
+const DOUBLECOAT_DRAW_MS = 2800;
+const DOUBLECOAT_GAP_MS = 400;
+const DOUBLECOAT_SPLOTCH = 0.7;
+const DOUBLECOAT_STILL_MS = 4500;
+/** Muralist: a big wall that throws your own paint back for every shot it stops. */
+const MURALIST_DRAW_MS = 2500;
+const MURALIST_LIFE_MS = 10000;
+const MURALIST_THROW_GAP_MS = 150;
+const MURALIST_BLAST = 4;
+/** Portraitist: they stay a picture for longer, and pictures take paint badly. */
+const PORTRAIT_MS = 11000;
+const PORTRAIT_SPLOTCH = 1.4;
+const PORTRAIT_WALL_MS = 3500;
+/** Colours that say what a paint does; a focus leaves these alone. */
+const MEANT = new Set<number>([PNT.red, PNT.redDeep, PNT.blue, PNT.blueDeep, PNT.green, PNT.greenDeep, PNT.white, PNT.whiteDeep]);
+
 // Mastery — Yin-Yang.
 const YY_COOLDOWN_MS = 40000;
 const YY_DRAW_MS = 3500;
@@ -213,6 +231,8 @@ interface Dab {
   until: number;
   /** 0 = no fuse; Infinity = armed, waiting for its window to close; otherwise when it blows. */
   fuseAt: number;
+  /** Doublecoat: when it blows a second time. */
+  againAt?: number;
   seed: number;
   stroke: number;
   /** Brush width (strokes) / blob radius (fill). */
@@ -326,6 +346,8 @@ interface Side {
   mpPaint: PaintKind;
   mpSavedInvincible: boolean;
   mpCount: number;
+  /** Muralist: when the wall may throw a shot back again. */
+  throwBackAt: number;
   nextChipAt: number;
   /** Painter footing, read before anything deals damage each frame. */
   onMpRed: boolean;
@@ -445,6 +467,7 @@ function makeSide(owner: Owner): Side {
     mpPaint: 'red',
     mpSavedInvincible: false,
     mpCount: 0,
+    throwBackAt: 0,
     nextChipAt: 0,
     onMpRed: false,
     onMpBlue: false,
@@ -490,6 +513,8 @@ function ringTpl(r: number, kinds: (u: number) => PaintKind): CanvasPt[] {
 // ── Arena API ────────────────────────────────────────────────────────────────
 
 export interface PaintArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -591,8 +616,8 @@ export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
 
   constructor(api: PaintArenaApi) {
     this.api = api;
-    this.pcol = (base) => api.paintColor('player', base);
-    this.ncol = (base) => api.paintColor('npc', base);
+    this.pcol = (base) => (MEANT.has(base) && this.focused('player') ? base : api.paintColor('player', base));
+    this.ncol = (base) => (MEANT.has(base) && this.focused('npc') ? base : api.paintColor('npc', base));
     this.pfx = new PaintFx(api.scene, this.pcol);
     this.nfx = new PaintFx(api.scene, this.ncol);
   }
@@ -601,6 +626,18 @@ export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
 
   private get now(): number { return this.api.scene.time.now; }
   private side(owner: Owner): Side { return this.sides[owner]; }
+  private focus(owner: Owner, name: 'doublecoat' | 'muralist' | 'portraitist'): boolean {
+    return this.api.hasFocus(owner, `chalk-${name}`);
+  }
+  private focused(owner: Owner): boolean {
+    return this.focus(owner, 'doublecoat') || this.focus(owner, 'muralist') || this.focus(owner, 'portraitist');
+  }
+  private wallLife(owner: Owner): number {
+    return this.focus(owner, 'muralist') ? MURALIST_LIFE_MS : this.focus(owner, 'portraitist') ? PORTRAIT_WALL_MS : WALL_LIFE_MS;
+  }
+  private stillMs(owner: Owner): number {
+    return this.focus(owner, 'portraitist') ? PORTRAIT_MS : this.focus(owner, 'doublecoat') ? DOUBLECOAT_STILL_MS : STILL_MS;
+  }
   private fighter(owner: Owner): Fighter { return owner === 'player' ? this.api.player : this.api.npc; }
   private fx(owner: Owner): PaintFx { return owner === 'player' ? this.pfx : this.nfx; }
   private col(owner: Owner): PaintColorFn { return owner === 'player' ? this.pcol : this.ncol; }
@@ -842,7 +879,7 @@ export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
 
   /** E — Volatile Orange: two seconds of fuse paint under the cursor. */
   doOrange(owner: Owner): void {
-    this.openSession(owner, 'orange', 'orange', ORANGE_DRAW_MS, false, ORANGE_STEP, ORANGE_W);
+    this.openSession(owner, 'orange', 'orange', this.focus(owner, 'doublecoat') ? DOUBLECOAT_DRAW_MS : ORANGE_DRAW_MS, false, ORANGE_STEP, ORANGE_W);
     const f = this.fighter(owner);
     this.avatar(owner)?.play('sweep');
     this.fx(owner).ring(f.x, f.y, 10, 46, 'orange', 360);
@@ -852,7 +889,7 @@ export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
   /** R — Congealed Paint: a second and a half of thick paint that sets into a wall. */
   doCongeal(owner: Owner): void {
     const kind: PaintKind = owner === 'npc' && this.up(owner, 'r') && !this.remote(owner) ? this.npcWallPaint() : 'congeal';
-    this.openSession(owner, 'wall', kind, WALL_DRAW_MS, false, WALL_STEP, WALL_W);
+    this.openSession(owner, 'wall', kind, this.focus(owner, 'muralist') ? MURALIST_DRAW_MS : WALL_DRAW_MS, false, WALL_STEP, WALL_W);
     const f = this.fighter(owner);
     this.avatar(owner)?.play('slam');
     this.fx(owner).ring(f.x, f.y, 10, 44, 'congeal', 380);
@@ -938,7 +975,12 @@ export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
     if (sess.role === 'orange') {
       // The whole run is given its turn, counted from now, in the order it was painted.
       const run = this.dabs.filter((d) => d.owner === owner && d.role === 'orange' && d.fuseAt === Infinity);
-      run.forEach((d, i) => { d.fuseAt = t + ORANGE_FUSE_MS + i * ORANGE_STAGGER_MS; });
+      const twice = this.focus(owner, 'doublecoat');
+      run.forEach((d, i) => {
+        d.fuseAt = t + ORANGE_FUSE_MS + i * ORANGE_STAGGER_MS;
+        // Back the way it came: the last dab to blow is the first to blow again.
+        if (twice) d.againAt = t + ORANGE_FUSE_MS + DOUBLECOAT_GAP_MS + (2 * run.length - 1 - i) * ORANGE_STAGGER_MS;
+      });
       if (this.up(owner, 'e')) this.throwBuckets(owner, run);
     } else if (sess.role === 'yy') {
       if (owner === 'player' && this.api.isOnline) this.sendYinYang();
@@ -1240,7 +1282,7 @@ export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
     target.applySizeMult();
     const sl: StillLife = {
       owner, target, dabs, radius,
-      until: this.now + STILL_MS,
+      until: this.now + this.stillMs(owner),
       red: area.red, blue: area.blue, green: area.green,
       hitboxApplied: hitbox,
       outApplied: 1,
@@ -1491,7 +1533,7 @@ export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
     const dab: Dab = {
       owner, role, kind, x, y,
       px: sess.lastX, py: sess.lastY, linked,
-      until: role === 'wall' ? sess.until - (sess.remote ? 900 : 0) + WALL_LIFE_MS : role === 'mp' ? t + MP_LIFE_MS : 0,
+      until: role === 'wall' ? sess.until - (sess.remote ? 900 : 0) + this.wallLife(owner) : role === 'mp' ? t + MP_LIFE_MS : 0,
       fuseAt: role === 'orange' ? Infinity : 0,
       seed: Math.random() * 999,
       stroke: sess.stroke,
@@ -1544,8 +1586,11 @@ export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
   private updateFuses(time: number): void {
     if (!this.dabs.some((d) => d.fuseAt > 0 && d.fuseAt !== Infinity && time >= d.fuseAt)) return;
     const going = this.dabs.filter((d) => d.fuseAt > 0 && d.fuseAt !== Infinity && time >= d.fuseAt);
-    this.dabs = this.dabs.filter((d) => !(d.fuseAt > 0 && d.fuseAt !== Infinity && time >= d.fuseAt));
-    for (const d of going) this.detonate(d, time);
+    this.dabs = this.dabs.filter((d) => !(d.fuseAt > 0 && d.fuseAt !== Infinity && time >= d.fuseAt) || !!d.againAt);
+    for (const d of going) {
+      this.detonate(d, time);
+      if (d.againAt) { d.fuseAt = d.againAt; d.againAt = undefined; }
+    }
     // Forget the per-stroke tallies of lines that have finished going off.
     if (this.orangeCounted.size) {
       for (const stroke of [...this.orangeCounted.keys()]) {
@@ -1564,7 +1609,7 @@ export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
       if (Phaser.Math.Distance.Between(d.x, d.y, t.x, t.y) > radius + this.bodyR(t) * 0.5) continue;
       if (time < (this.blastGate.get(t) ?? 0)) continue;
       this.blastGate.set(t, time + BLAST_GATE_MS);
-      this.hurt(t, ORANGE_DAMAGE);
+      this.hurt(t, this.focus(d.owner, 'muralist') ? MURALIST_BLAST : ORANGE_DAMAGE);
       this.api.spawnHitFlash(t.x, t.y, this.col(d.owner)(PNT.orange));
       let seen = this.orangeCounted.get(d.stroke);
       if (!seen) { seen = new Set(); this.orangeCounted.set(d.stroke, seen); }
@@ -1805,6 +1850,7 @@ export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
     Sfx.playAt('shield-block', x, { volume: 0.35, rate: 1.2 });
     this.note(d.owner, 'wallBlocks', 1);
     const f = this.fighter(d.owner);
+    if (this.focus(d.owner, 'muralist')) this.throwBack(d, x, y, vx, vy);
     if (d.kind === 'red') {
       const thrower = this.throwerOf(d.owner, x, y, vx, vy);
       if (thrower) {
@@ -1816,6 +1862,19 @@ export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
     } else if (d.kind === 'green' && this.alive(f)) {
       f.heal(WALL_GREEN_HIT_HEAL);
     }
+  }
+
+  /** Muralist: a stopped shot goes back the way it came as one of your splotches. */
+  private throwBack(d: Dab, x: number, y: number, vx: number, vy: number): void {
+    const s = this.side(d.owner);
+    if (this.now < s.throwBackAt || Math.hypot(vx, vy) < 1) return;
+    if (this.splotches.filter((sp) => sp.owner === d.owner).length >= SPLOTCH_MAX_ALIVE) return;
+    s.throwBackAt = this.now + MURALIST_THROW_GAP_MS;
+    const ang = Math.atan2(-vy, -vx);
+    this.splotches.push({
+      owner: d.owner, x, y, vx: Math.cos(ang) * SPLOTCH_SPEED, vy: Math.sin(ang) * SPLOTCH_SPEED,
+      ang, shape: s.shape, until: this.now + SPLOTCH_LIFE_MS, seed: Math.random() * 999,
+    });
   }
 
   /** Whoever fired the shot that just hit a red wall: the enemy the shot was coming from. */
@@ -1882,7 +1941,9 @@ export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
         }
         if (!hit) continue;
         const zone = t.paintZoneMult?.(hit.x, hit.y) ?? 1;
-        const raw = sp.shape.tick * (1 + SPLOTCH_RED_BONUS * sp.shape.red) * zone * (delta / SPLOTCH_TICK_MS);
+        const raw = sp.shape.tick * (1 + SPLOTCH_RED_BONUS * sp.shape.red) * zone * (delta / SPLOTCH_TICK_MS)
+          * (this.focus(sp.owner, 'doublecoat') ? DOUBLECOAT_SPLOTCH : 1)
+          * (this.focus(sp.owner, 'portraitist') && this.stillOn(t)?.owner === sp.owner ? PORTRAIT_SPLOTCH : 1);
         contact.set(t, Math.max(contact.get(t) ?? 0, raw));
         if (sp.shape.blue > 0) {
           const mult = 1 - SPLOTCH_BLUE_SLOW * sp.shape.blue;

@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { CENSUS, COIL_DOOR, HESPER_METER } from './area';
-import { FISH_EEL, FISH_PERCH } from './items';
 
 /**
  * The Superposition Court's five side quests.
@@ -116,8 +115,9 @@ export const SUPERPOSITION_QUESTS: QuestDef[] = [
     complete: [
       'POUNCE! Felis opened it herself, with her back to everybody, and he jumped straight at her face.',
       'He\'s only ONE cat. He\'s only ever been one. Here — this is my money box. It\'s not sealed, look.',
+      'And Tamsin says have a crate. She checked it. There\'s no cat in this one.',
     ],
-    reward: { orbs: 8, coins: 90 },
+    reward: { orbs: 8, coins: 90, crate: 'item-common' },
   },
 
   // ── 3. Probably Perch — fish + deliver + duel ────────────────────────
@@ -129,25 +129,25 @@ export const SUPERPOSITION_QUESTS: QuestDef[] = [
     offer: [
       'Hesper Ket\'s house is switched off. No light, no heat, no stove. She\'s eating cold.',
       'I can\'t give her fish from the well. The well\'s the Grid\'s. Probably. The Odds-Clerk says probably.',
-      'But a stranger with a rod… Two probability perch, and take them to her. If you\'ve an insulated rod.',
+      'But a stranger with a rod… Three perch, and take them to her. They\'re probably only perch.',
     ],
     accept: [
       'Cast where the two ripples cross. Perch like the bright bits. Don\'t touch the rim with a wet hand.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_PERCH, count: 2 },
-        hint: 'Catch 2 probability perch in the Quantum Well (insulated rod)',
+        objective: { kind: 'fish', fish: 'fish-perch', count: 3 },
+        hint: 'Catch 3 Perch in the Quantum Well',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'superposition-hesper', item: FISH_PERCH, count: 2,
+          kind: 'deliver', npc: 'superposition-hesper', item: 'fish-perch', count: 3,
           lines: [
             'Perch! From Fennick\'s well? Oh, he\'s a dear. I\'ll wrap them in a cloth and sit on them till they warm.',
             'Oh. That\'s the Odds-Clerk at the gate with his slate. He says there\'s a chance they\'re the Empress\'s.',
           ],
         },
-        hint: 'Bring the 2 perch to Hesper Ket on Lower Either Row',
+        hint: 'Bring the 3 Perch to Hesper Ket on Lower Either Row',
       },
       {
         objective: {
@@ -165,7 +165,7 @@ export const SUPERPOSITION_QUESTS: QuestDef[] = [
             look: { body: 0xd0c4b0, accent: 0xcfa94e, hat: 'tophat', traits: ['book', 'glasses', 'cane'], size: 1.05, eye: 0xf4dc94 },
             challenge: [
               'Every fish in the well is the Grid\'s with a probability of nine in ten. I have it on my slate.',
-              'Two fish. Point nine each. One point eight fish owed. I\'ll take two and call it rounding.',
+              'Three fish. Point nine each. Two point seven fish owed. I\'ll take three and call it rounding.',
               'Or we can play it out, and see whose odds come in.',
             ],
             beaten: ['…The odds were very much against that. I shall rub out the slate. Both columns.'],
@@ -176,9 +176,10 @@ export const SUPERPOSITION_QUESTS: QuestDef[] = [
       },
     ],
     complete: [
-      'Hesper ate both and said they were the best she\'d had. Have an eel — they come in pairs, so I\'ve one spare.',
+      'Hesper ate all three and said they were the best she\'d had.',
+      'Have a Clock Potion. It\'s made from eel, and eels in this well come in pairs, so I\'ve two. Have both.',
     ],
-    reward: { orbs: 8, coins: 80, item: FISH_EEL, itemCount: 1 },
+    reward: { orbs: 8, coins: 80, potions: ['clock:b', 'clock:b'] },
   },
 
   // ── 4. The Man Who Is Twice — talk + visit + duel ────────────────────

@@ -132,11 +132,11 @@ export const INKWELL_QUESTS: QuestDef[] = [
       'But the clerks check the signature — Sumi\'s brush. Beat her and she will sign your defeat. Bring me the sheet.',
     ],
     accept: [
-      'And I need a blotter that drinks her ink clean — a blotted ray\'s back. Wick will tell you where they sit.',
+      'And I need blotters that drink her ink clean — eel skin, two of them. Wick will tell you where they lie.',
     ],
     stages: [
       { objective: { kind: 'defeat', encounter: 'inkwell-wet-ink' }, hint: 'Beat Calligrapher Sumi in the scriptorium lane' },
-      { objective: { kind: 'fish', fish: 'fish-blotted-ray', count: 1 }, hint: 'Land a blotted ray in the Grand Canal reach' },
+      { objective: { kind: 'fish', fish: 'fish-eel', count: 2 }, hint: 'Catch 2 Eels in the Grand Canal Reach' },
       {
         objective: {
           kind: 'duel', area: 'inkwell',
@@ -162,7 +162,7 @@ export const INKWELL_QUESTS: QuestDef[] = [
       },
     ],
     complete: [
-      'Sumi\'s signature, a ray-skin blotter, and the auditor sat in a gutter doing sums on his fingers. Perfect.',
+      'Sumi\'s signature, eel-skin blotters, and the auditor sat in a gutter doing sums on his fingers. Perfect.',
       'Watch. One stroke, loop UNDER — she told you that? Ha. PAID IN FULL. The Hobbs keep their floor tonight.',
     ],
     reward: { orbs: 5, coins: 50 },
@@ -280,8 +280,8 @@ export const INKWELL_QUESTS: QuestDef[] = [
     ],
     complete: [
       'You have it? Read it to me. No — let me. "Teodor Lorn. Apprentice compositor. Aged nineteen."',
-      'Kept, they say. Sleeping, in the Undertow. Then he will wake up and find himself written down. Thank you.',
+      'Kept, they say. Sleeping, in the Undertow. He will wake up and find himself written down. Take his box of things. He would share.',
     ],
-    reward: { orbs: 7, coins: 90 },
+    reward: { orbs: 7, coins: 90, crate: 'treasure-rare' },
   },
 ];

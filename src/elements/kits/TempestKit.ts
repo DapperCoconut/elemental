@@ -186,7 +186,27 @@ const AMB_PUDDLE_LIFE_MS = 6500;
 /** The breeze: px/s to the right of the screen, on the storm's foes only. */
 const BREEZE = 42;
 
+// Focuses
+/** Squall: more wind, sooner, and a wall slam pays for the burst that made it. */
+const SQUALL_CHARGES = 4;
+const SQUALL_RECHARGE_DIST = 160;
+const SQUALL_LAND_MULT = 0.5;
+/** Slipstream: four fast lanes that skin whoever rides one uninvited. */
+const SLIPSTREAM_FRONTS = 4;
+const SLIPSTREAM_PUSH = 440;
+const SLIPSTREAM_SCOUR = 8;
+const SLIPSTREAM_SCOUR_MS = 500;
+const SLIPSTREAM_GALE_MULT = 0.6;
+/** Skydiver: a harder launch, a harder landing, and a fresh current where it hit. */
+const SKYDIVER_LAUNCH_VZ = 800;
+const SKYDIVER_LAND_SPAN = 54;
+const SKYDIVER_CHARGES = 1;
+/** Bot only: how soon it wants to be back in the air. */
+const SKYDIVER_FLIGHT_GAP_MS = 2500;
+
 export interface TempestArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -256,6 +276,8 @@ interface Current {
   x: number; y: number;
   bornAt: number; diesAt: number;
   seed: number;
+  /** Skydiver: left by a landing, on top of the three. */
+  extra?: Owner;
 }
 
 interface Pong {
@@ -364,7 +386,7 @@ interface Side {
   slam: Slam | null;
   /** The in-air Q: falling at dive speed, with the currents waiting at the bottom. */
   diving: boolean;
-  wallSlamAt: Map<Fighter, number>;
+  scouredAt: Map<Fighter, number>; wallSlamAt: Map<Fighter, number>;
   /** E+: the static line the roll in progress is laying. */
   laying: StaticLine | null;
   /** Q+: the Herald has already gone out for this fall — the weather comes when it lands. */
@@ -387,12 +409,13 @@ interface Side {
 function makeSide(): Side {
   return {
     aimX: 0, aimY: 0, z: 0, vz: 0, airborne: false,
-    charges: GALE_MAX_CHARGES, walked: 0, lastX: NaN, lastY: NaN,
+    // Filled on the first tick, once the side's focus is known.
+    charges: -1, walked: 0, lastX: NaN, lastY: NaN,
     rollUntil: 0, rollVx: 0, rollVy: 0, rollHit: new Set(), trailAccum: 0,
     dodgeUntil: 0, dodgeGiven: false,
     dashUntil: 0, dashVx: 0, dashVy: 0,
     grab: null, slam: null, diving: false,
-    wallSlamAt: new Map(),
+    scouredAt: new Map(), wallSlamAt: new Map(),
     laying: null,
     heralded: false,
     nextFlightAt: 2500,
@@ -496,6 +519,18 @@ export class TempestKit {
     if (f === this.api.npc) return 'npc';
     return null;
   }
+
+  private focus(owner: Owner, name: 'squall' | 'slipstream' | 'skydiver'): boolean {
+    return this.is(owner) && this.api.hasFocus(owner, `tempest-${name}`);
+  }
+  private maxCharges(owner: Owner): number {
+    return this.focus(owner, 'squall') ? SQUALL_CHARGES : this.focus(owner, 'skydiver') ? SKYDIVER_CHARGES : GALE_MAX_CHARGES;
+  }
+  private rechargeDist(owner: Owner): number { return this.focus(owner, 'squall') ? SQUALL_RECHARGE_DIST : GALE_RECHARGE_DIST; }
+  private galeDamage(owner: Owner, hail: boolean): number {
+    return Math.round((hail ? HAIL_DAMAGE : GALE_DAMAGE) * (this.focus(owner, 'slipstream') ? SLIPSTREAM_GALE_MULT : 1));
+  }
+  private frontMax(owner: Owner): number { return this.focus(owner, 'slipstream') ? SLIPSTREAM_FRONTS : FRONT_MAX; }
 
   /** This side is a Tempest and owns the upgrade for `slot`. */
   private up(owner: Owner, slot: string): boolean {
@@ -657,7 +692,7 @@ export class TempestKit {
       owner,
       getX: () => shot.x,
       getY: () => shot.y,
-      damage: this.up(owner, 'click') ? HAIL_DAMAGE : GALE_DAMAGE,
+      damage: this.galeDamage(owner, this.up(owner, 'click')),
       steal: () => {
         const i = this.shots.indexOf(shot);
         if (i >= 0) this.shots.splice(i, 1);
@@ -678,8 +713,9 @@ export class TempestKit {
     const s = this.side(owner);
     s.aimX = tx; s.aimY = ty;
     if (s.slam) { this.deny(owner, 'tempest-kick', 'SLAMMING'); return; }
-    if (s.charges < GALE_MAX_CHARGES) this.text(owner, f.x, f.y - 56, `💨 GALE ×${GALE_MAX_CHARGES}`);
-    s.charges = GALE_MAX_CHARGES;
+    const full = this.maxCharges(owner);
+    if (s.charges < full) this.text(owner, f.x, f.y - 56, `💨 GALE ×${full}`);
+    s.charges = full;
     s.walked = 0;
 
     if (s.airborne) {
@@ -736,7 +772,7 @@ export class TempestKit {
     const ang = Math.atan2(ty - f.y, tx - f.x);
     const mine = this.fronts.filter((fr) => fr.owner === owner && fr.fadeAt === 0);
     // A third front retires the oldest — they only ever fade when you try to place one too many.
-    while (mine.length >= FRONT_MAX) {
+    while (mine.length >= this.frontMax(owner)) {
       const old = mine.shift()!;
       old.fadeAt = this.now + FRONT_FADE_MS;
     }
@@ -767,9 +803,10 @@ export class TempestKit {
     }
     if (!c) { this.deny(owner, 'tempest-updraft', '🌀 NO CURRENT'); return; }
     this.currents.splice(this.currents.indexOf(c), 1);
-    this.respawnAt.push(this.now + CURRENT_RESPAWN_MS);
-    this.launch(owner, LAUNCH_VZ);
-    s.nextFlightAt = this.now + 6500;
+    if (!c.extra) this.respawnAt.push(this.now + CURRENT_RESPAWN_MS);
+    const skydiver = this.focus(owner, 'skydiver');
+    this.launch(owner, skydiver ? SKYDIVER_LAUNCH_VZ : LAUNCH_VZ);
+    s.nextFlightAt = this.now + (skydiver ? SKYDIVER_FLIGHT_GAP_MS : 6500);
     this.fx(owner).launch(c.x, c.y);
     this.avatar(owner)?.play('raise');
     this.text(owner, f.x, f.y - 70, '⬆ UPDRAFT', TMP.white);
@@ -907,7 +944,7 @@ export class TempestKit {
     s.vz = Math.sqrt(2 * GRAVITY * peak) * this.liftMult();
     s.z = 1;
     s.slam = null;
-    s.charges = GALE_MAX_CHARGES;
+    s.charges = this.maxCharges(owner);
   }
 
   private inFront(fr: Front, x: number, y: number): boolean {
@@ -931,7 +968,13 @@ export class TempestKit {
     s.heralded = false;
     const k = Phaser.Math.Clamp(speed / LAND_SPEED_FULL, 0, 1);
     const r = splashOf(f, LAND_R_MIN + LAND_R_SPAN * k);
-    const dmg = Math.round(LAND_DAMAGE_MIN + LAND_DAMAGE_SPAN * k);
+    const skydiver = this.focus(owner, 'skydiver');
+    const dmg = Math.round((LAND_DAMAGE_MIN + (skydiver ? SKYDIVER_LAND_SPAN : LAND_DAMAGE_SPAN) * k)
+      * (this.focus(owner, 'squall') ? SQUALL_LAND_MULT : 1));
+    if (skydiver) {
+      this.currents = this.currents.filter((c) => c.extra !== owner);
+      this.currents.push({ x: f.x, y: f.y, bornAt: this.now, diesAt: this.now + CURRENT_LIFE_MS, seed: Math.random() * 999, extra: owner });
+    }
     this.fx(owner).landing(f.x, f.y, r, k);
     this.api.scene.cameras.main.shake(80 + k * 200, 0.002 + k * 0.006);
     Sfx.playAt('land', f.x, { rate: 1.1 - k * 0.4, volume: 0.6 + k * 0.5 });
@@ -1018,7 +1061,7 @@ export class TempestKit {
     for (const t of this.foes(owner)) {
       const d = Phaser.Math.Distance.Between(shot.x, shot.y, t.x, t.y);
       if (d > galeR) continue;
-      t.takeDamage(shot.hail ? HAIL_DAMAGE : GALE_DAMAGE, { aoe: true });
+      t.takeDamage(this.galeDamage(owner, shot.hail), { aoe: true });
       this.api.spawnHitFlash(t.x, t.y, TMP.white);
       const a = d > 1 ? Math.atan2(t.y - shot.y, t.x - shot.x) : Math.atan2(shot.vy, shot.vx);
       this.shove(owner, t, Math.cos(a) * GALE_SHOVE, Math.sin(a) * GALE_SHOVE, GALE_SHOVE_MS);
@@ -1034,15 +1077,16 @@ export class TempestKit {
       const d = Number.isNaN(s.lastX) ? 0 : Math.hypot(f.x - s.lastX, f.y - s.lastY);
       s.lastX = f.x;
       s.lastY = f.y;
-      if (s.charges >= GALE_MAX_CHARGES) { s.walked = 0; continue; }
+      const full = this.maxCharges(owner);
+      if (s.charges < 0 || s.charges >= full) { s.charges = full; s.walked = 0; continue; }
       // A teleport is not a walk.
       if (d > 60) continue;
       s.walked += d;
-      if (s.walked >= GALE_RECHARGE_DIST) {
-        s.walked -= GALE_RECHARGE_DIST;
+      if (s.walked >= this.rechargeDist(owner)) {
+        s.walked -= this.rechargeDist(owner);
         s.charges += 1;
         this.text(owner, f.x, f.y - 50, '💨 +1 GALE');
-        if (s.charges >= GALE_MAX_CHARGES) s.walked = 0;
+        if (s.charges >= full) s.walked = 0;
       }
     }
   }
@@ -1194,6 +1238,7 @@ export class TempestKit {
     if (this.now - last < WALL_CD_MS) return;
     s.wallSlamAt.set(victim, this.now);
     victim.takeDamage(WALL_DAMAGE);
+    if (this.focus(owner, 'squall')) s.charges = Math.min(this.maxCharges(owner), s.charges + 1);
     if (owner === 'player') this.api.recordMasteryStat('wallBlasts', 1);
     this.api.spawnHitFlash(victim.x, victim.y, TMP.white);
     Sfx.playAt('stone-slam', victim.x, { rate: 1.4, volume: 0.7 });
@@ -1279,6 +1324,21 @@ export class TempestKit {
       const fr = this.fronts[i];
       if (fr.fadeAt !== 0 && this.now >= fr.fadeAt) this.fronts.splice(i, 1);
     }
+    // Slipstream: one scour a beat per body, however many lanes it is standing in.
+    for (const owner of BOTH) {
+      if (!this.focus(owner, 'slipstream')) continue;
+      const scoured = this.side(owner).scouredAt;
+      for (const t of this.foes(owner)) {
+        if (this.now - (scoured.get(t) ?? -Infinity) < SLIPSTREAM_SCOUR_MS) continue;
+        const o = this.ownerOf(t);
+        if (o && this.side(o).airborne) continue;
+        const lane = this.fronts.find((fr) => fr.owner === owner && fr.fadeAt === 0 && this.inFront(fr, t.x, t.y));
+        if (!lane) continue;
+        scoured.set(t, this.now);
+        t.takeDamage(SLIPSTREAM_SCOUR, { dot: true });
+        this.fx(owner).streak(t.x, t.y, lane.ang, 40);
+      }
+    }
     // Every body on the floor, inside a live lane, is carried. Yours too.
     for (const owner of BOTH) {
       const f = this.fighter(owner);
@@ -1286,7 +1346,8 @@ export class TempestKit {
       const body = this.body(f);
       for (const fr of this.fronts) {
         if (fr.fadeAt !== 0 || !this.inFront(fr, f.x, f.y)) continue;
-        body.setVelocity(body.velocity.x + Math.cos(fr.ang) * FRONT_PUSH, body.velocity.y + Math.sin(fr.ang) * FRONT_PUSH);
+        const push = this.focus(fr.owner, 'slipstream') ? SLIPSTREAM_PUSH : FRONT_PUSH;
+        body.setVelocity(body.velocity.x + Math.cos(fr.ang) * push, body.velocity.y + Math.sin(fr.ang) * push);
       }
     }
   }
@@ -1308,11 +1369,11 @@ export class TempestKit {
     if (!anyTempest) { this.currents = []; this.respawnAt = []; return; }
     for (let i = this.currents.length - 1; i >= 0; i--) {
       if (this.now >= this.currents[i].diesAt) {
-        this.currents.splice(i, 1);
-        this.respawnAt.push(this.now + CURRENT_RESPAWN_MS);
+        const [gone] = this.currents.splice(i, 1);
+        if (!gone.extra) this.respawnAt.push(this.now + CURRENT_RESPAWN_MS);
       }
     }
-    while (this.currents.length + this.respawnAt.length < CURRENT_COUNT) this.respawnAt.push(this.now + 300);
+    while (this.currents.filter((c) => !c.extra).length + this.respawnAt.length < CURRENT_COUNT) this.respawnAt.push(this.now + 300);
     for (let i = this.respawnAt.length - 1; i >= 0; i--) {
       if (this.now < this.respawnAt[i]) continue;
       this.respawnAt.splice(i, 1);
@@ -2163,9 +2224,9 @@ export class TempestKit {
       description: 'Off the floor. Melee swings and floor hazards cannot reach you; shots and blasts still can. You drift at half speed, and the landing hits harder the faster you come down.',
       count: Math.round(s.z), suffix: 'px',
     } : null);
-    set('tempest-gale', playerIs && s.charges < GALE_MAX_CHARGES ? {
+    set('tempest-gale', playerIs && s.charges < this.maxCharges('player') ? {
       name: 'Gale Burst', emoji: '💨', color: TMP.gust,
-      description: `Charges held. Walk ${GALE_RECHARGE_DIST}px for the next one; Kick Blast refills both.`,
+      description: `Charges held. Walk ${this.rechargeDist('player')}px for the next one; Kick Blast refills them all.`,
       count: s.charges,
     } : null);
     set('tempest-kick', playerIs && s.dodgeGiven && this.now < s.dodgeUntil ? {
@@ -2251,8 +2312,9 @@ export class TempestKit {
     }
     if (abilityId === 'tempest-gale') {
       // Charges, not a cooldown: the card drains as they are spent and fills as you walk.
-      if (s.charges >= GALE_MAX_CHARGES) return 0;
-      return Phaser.Math.Clamp(1 - (s.charges + s.walked / GALE_RECHARGE_DIST) / GALE_MAX_CHARGES, 0, 1);
+      const full = this.maxCharges('player');
+      if (s.charges >= full) return 0;
+      return Phaser.Math.Clamp(1 - (s.charges + s.walked / this.rechargeDist('player')) / full, 0, 1);
     }
     if (abilityId === 'tempest-forecast' && s.grab && !s.grab.crashing) {
       return Phaser.Math.Clamp((s.grab.releaseAt - time) / FORECAST_HOLD_MS, 0, 1);
@@ -2266,7 +2328,11 @@ export class TempestKit {
 
   isAirborne(owner: Owner): boolean { return this.sides[owner].airborne; }
   galeCharges(owner: Owner): number { return this.sides[owner].charges; }
-  frontCount(owner: Owner): number { return this.fronts.filter((f) => f.owner === owner && f.fadeAt === 0).length; }
+  /** Lanes laid, less the extra ones Slipstream allows: the bot stops laying at two. */
+  frontCount(owner: Owner): number {
+    const laid = this.fronts.filter((f) => f.owner === owner && f.fadeAt === 0).length;
+    return Math.max(0, laid - (this.frontMax(owner) - FRONT_MAX));
+  }
   isGrabbing(owner: Owner): boolean { return this.sides[owner].grab !== null; }
   eyeLive(owner: Owner): boolean { return this.pongs.some((p) => p.owner === owner); }
 

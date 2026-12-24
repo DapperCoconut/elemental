@@ -35,7 +35,7 @@ export const CATHEDRAL_NPCS: NpcDef[] = [
         when: MAESTRO,
         lines: [
           'I gave a candle away this morning. Just handed it over. My hands did it before I could stop them.',
-          'Then another. I am ruined, friend, and I have never slept so well. The charms are still for sale.',
+          'Then another. I am ruined, friend, and I have never slept so well. The potions are still for sale.',
         ],
       },
       {
@@ -56,7 +56,7 @@ export const CATHEDRAL_NPCS: NpcDef[] = [
         lines: [
           '(whispering) Not so loud, friend — it\'s between the Hours. Candles. A penny a flame. Every flame a prayer.',
           'Prayers to the Maestro, mind. Brother Osric counts them each night and the count goes up the mountain.',
-          'Below the candles I keep a few items. Holy things. They fight better than they pray. You can wear three.',
+          'Below the candles I keep potions, and crates the pilgrims left. Sold unopened. I am told that is more honest.',
         ],
       },
     ],
@@ -149,8 +149,8 @@ export const CATHEDRAL_NPCS: NpcDef[] = [
       {
         when: { quest: Q_VOICE },
         lines: [
-          '(whispering) Two char from the cloister pond — the little speckled ones. Sister Fenella will know what to do.',
-          'Gran made a char-and-honey poultice for the throat. She said it held her voice up through three winters.',
+          '(whispering) Two Chimefish from the cloister pond — the silver ones that ring. Sister Fenella will know what to do.',
+          'Gran made a chimefish-and-honey poultice for the throat. She said it held her voice up through three winters.',
         ],
       },
       {
@@ -179,34 +179,34 @@ export const CATHEDRAL_NPCS: NpcDef[] = [
         when: MAESTRO,
         lines: [
           'I\'ve had nine people in the infirmary this morning with sore throats. From SINGING. Their own songs!',
-          'I have never been so happy to brew a poultice. Catch me a salmon, would you? I\'m out of everything.',
+          'I have never been so happy to brew a poultice. I\'m out of honey. I\'m out of flannel. I\'m out of everything!',
         ],
       },
       {
         when: PRINCE,
         lines: [
           'The ice sang last night. Not the Score — just ice, settling. It made the most terrible noise. I loved it.',
-          'Cast through the holes as always. The char don\'t know anything has changed. Fish never do.',
+          'Cast through the holes as always. The chimefish don\'t know anything has changed. Fish never do.',
         ],
       },
       {
         when: { questDone: Q_VOICE },
         lines: [
-          'Young Penn held his note. Char-and-honey: his granny\'s cure. I should have thought of it myself.',
+          'Young Penn held his note. Chimefish-and-honey: his granny\'s cure. I should have thought of it myself.',
           'Mind — it only buys him a season. By spring he\'ll be a baritone. Let\'s hope the world has changed by spring.',
         ],
       },
       {
         lines: [
-          '(whispering) The pond is frozen nine months of twelve. We fish it through the holes. An iron rod, at least.',
-          'Chorister char, small and speckled. Psalm salmon, when they rise. And the vendace — they come up at Vespers.',
+          '(whispering) The pond is frozen nine months of twelve. We fish it through the holes. Any rod will do.',
+          'Chimefish, mostly. You hear them ring under the ice. And a Whisper Whiting, once in a winter, at Vespers.',
           'I\'m the infirmarian. When the Tuners take a voice, the throat is very sore after. I see them all.',
         ],
       },
     ],
     barks: [
-      { when: PRINCE, lines: ['Ha! The ice is groaning!', 'Bite, you little char.'] },
-      { lines: ['(whisper) Bite, bite…', '(whisper) Mind the thin ice by the kerb.', '(whisper) Vespers soon. Vendace rise.'] },
+      { when: PRINCE, lines: ['Ha! The ice is groaning!', 'Bite, you little bell.'] },
+      { lines: ['(whisper) Bite, bite…', '(whisper) Mind the thin ice by the kerb.', '(whisper) Vespers soon. They rise for it.'] },
     ],
   },
 

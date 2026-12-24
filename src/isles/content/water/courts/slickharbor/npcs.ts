@@ -50,7 +50,7 @@ export const SLICKHARBOR_NPCS: NpcDef[] = [
       { lines: [
         'Welcome to the Slop Chest. Oilskins, rope, lamp-glass, and the odd charm with a story in it.',
         'Everything a body needs to work the Prince\'s oil. Nothing a body needs to leave.',
-        'I\'ll buy fish off you, too. Catfish fry up black, sculpin\'s bony, and a shiner — well. Bring one.',
+        'I\'ll buy fish off you, too. Carp fry up black, eel\'s all bone, and a shiner — well. Bring one.',
       ] },
     ],
     barks: [
@@ -179,7 +179,7 @@ export const SLICKHARBOR_NPCS: NpcDef[] = [
         'The wells are logged honestly now. The Queen got exactly what came out of the ground. For once.',
       ] },
       { when: { questDone: Q_RAINBOW }, lines: [
-        'Pitch\'s logbook and a shiner with no colour in it. Proof that holds water. Ha. Literally.',
+        'Pitch\'s logbook and three shiners with no colour in them. Proof that holds water. Ha. Literally.',
         'The weighmen have been short-weighing honest barrels while the Prince waters his own. Not any more.',
       ] },
       { lines: [
@@ -233,13 +233,13 @@ export const SLICKHARBOR_NPCS: NpcDef[] = [
       ] },
       { when: { encounter: ENC_SLICK }, lines: [
         'Heard Gunnel go over this morning. Took her bucket with her, by the sound of it. Hah!',
-        'The Slick bites best by the oil jetty. Catfish on the bottom, sculpin in the weed, shiners up top.',
+        'The Slick bites best by the oil jetty. Carp on the bottom, eels in the weed, shiners up top.',
       ] },
       { lines: [
         'Forty years under the harbour in a brass hat. Went blind from the crude in the glass.',
-        'You fishing? Iron rod or nothing — the Slick eats wood like a bilge rat eats biscuit.',
-        'Tar catfish on the bottom. Slick sculpin in the weed. And a rainbow shiner, if the water\'s honest.',
-        'A shiner only shows its colours in pure crude. Watered oil, it comes up grey. Remember that.',
+        'You fishing? Any rod will do. Wipe the line after, or the Slick will have it by morning.',
+        'Carp on the bottom. Eels in the weed. And a rainbow shiner up top, if the water\'s honest.',
+        'A shiner keeps its colours in clean sea or pure crude. Mix the two and it comes up grey. Remember that.',
       ] },
     ],
     barks: [

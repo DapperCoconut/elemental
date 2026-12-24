@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { ADA_DOOR, BOULDERS, STONE } from './area';
-import { FISH_CHAR, FISH_PIKE } from './items';
 
 /**
  * The Lodestar Court's five side quests.
@@ -89,27 +88,27 @@ export const LODESTAR_QUESTS: QuestDef[] = [
     requires: { questDone: 'lodestar-q-short-meter' },
     offer: [
       'Ada Lodestrom\'s been dark two winters. Switched off, then switched on, then off. No light, no heat.',
-      'A char\'s oil glows a week in a jar. Cold. No flame, so it\'s no theft. No wire, so no meter can read it.',
-      'Char are the Observatory\'s, though. Catch two for Ada and the Lens-Warden will want words. Will you?',
+      'A Volt Herring in a jar of tarn water glows a week. Cold. No flame, no theft. No wire, so no meter can read it.',
+      'The herring here are the Observatory\'s, though. Catch two and the Lens-Warden will want words. Will you?',
     ],
     accept: [
-      'Sky-rod for this water, or your line floats off. Char come up green. Two, for her two windows.',
+      'Cast where the tarn shows blue, not green. Green\'s only the sky. Blue\'s herring. Two, for her two windows.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_CHAR, count: 2 },
-        hint: 'Catch 2 aurora char in the aurora tarn (skyline rod)',
+        objective: { kind: 'fish', fish: 'fish-volt-herring', count: 2 },
+        hint: 'Catch 2 Volt Herring in the Aurora Tarn',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'lodestar-ada', item: FISH_CHAR, count: 2,
+          kind: 'deliver', npc: 'lodestar-ada', item: 'fish-volt-herring', count: 2,
           lines: [
-            'Char! Oh, they\'re glowing in the creel. Hollin sent you? He would. Put them in the jars on the sill.',
-            'Look at that. Look. Green on my own wall. And not a wire anywhere near it.',
+            'Herring! Oh, they\'re glowing in the creel. Hollin sent you? He would. Put them in the jars on the sill.',
+            'Look at that. Look. Blue on my own wall. And not a wire anywhere near it.',
             'Oh — love. There\'s a woman on the path with a brass glass in her eye. That\'s the Lens-Warden.',
           ],
         },
-        hint: 'Bring the 2 aurora char to Ada Lodestrom in Underhill',
+        hint: 'Bring the 2 Volt Herring to Ada Lodestrom in Underhill',
       },
       {
         objective: {
@@ -126,22 +125,22 @@ export const LODESTAR_QUESTS: QuestDef[] = [
             at: { x: 760, y: 1320 },
             look: { body: 0xe0e4ec, accent: 0x7fd0c0, hat: 'goggles', traits: ['glasses', 'book'], size: 1, eye: 0xcfeff0 },
             challenge: [
-              'Every char in the tarn carries a map of the sky in its scales. His Highness reads them. Not windows.',
-              'A char in a jar on a sill is a chart thrown away. That is waste. Waste is short.',
+              'Every herring in the tarn carries a map of the sky in its scales. His Highness reads them. Not windows.',
+              'A herring in a jar on a sill is a chart thrown away. That is waste. Waste is short.',
               'Hand me the jars. I will grind the scales to lenses and put the light where it belongs: in a book.',
             ],
             beaten: ['…Keep them, then. I have more sky than I can read. I only wanted to be the one reading it.'],
             coins: 100,
           },
         },
-        hint: 'Face Lens-Warden Quartzby Glint before she takes the char',
+        hint: 'Face Lens-Warden Quartzby Glint before she takes the herring',
       },
     ],
     complete: [
-      'Ada\'s window\'s lit. You can see it from the tarn. Green, like a bit of the sky came down to visit.',
-      'Have a pike, and my thanks. Pike\'s the fisher\'s, always was. That one\'s never been counted.',
+      'Ada\'s window\'s lit. You can see it from the tarn. Blue, like a bit of the sky came down to visit.',
+      'Have a Damage Potion, and my thanks. Brewed from pike. Pike\'s the fisher\'s, always was. Nobody counted those.',
     ],
-    reward: { orbs: 8, coins: 60, item: FISH_PIKE, itemCount: 1 },
+    reward: { orbs: 8, coins: 60, potions: ['damage:b'] },
   },
 
   // ── 3. Keeper Chains — collect + talk + duel ─────────────────────────

@@ -3,7 +3,6 @@ import { POTTER_AREA } from './area';
 import { POTTER_ENCOUNTERS, POTTER_GIMMICKS } from './encounters';
 import { POTTER_FLOOR } from './floor';
 import { FALLEN } from './fallen';
-import { ART_GLAZE, POTTER_FISH, POTTER_FISHERIES, POTTER_ITEMS, POTTER_SCRIPTS, POTTER_SHOPS } from './items';
 import { POTTER_COLOR } from './palette';
 import { GLAZE_BOSS } from './prince';
 import { POTTER_QUESTS } from './quests';
@@ -22,7 +21,7 @@ export const POTTER_COURT: CourtBundle = {
     isle: 'earth',
     element: 'clay',
     name: 'The Potter\'s Court',
-    prince: { id: 'glaze', name: 'Prince Glaze', title: 'the Unbroken', artifact: ART_GLAZE },
+    prince: { id: 'glaze', name: 'Prince Glaze', title: 'the Unbroken' },
     tier: 2,
     area: 'potter',
     floor: POTTER_FLOOR,
@@ -33,10 +32,5 @@ export const POTTER_COURT: CourtBundle = {
   area: POTTER_AREA,
   gimmicks: POTTER_GIMMICKS,
   boss: GLAZE_BOSS,
-  items: POTTER_ITEMS,
-  scripts: POTTER_SCRIPTS,
-  shops: POTTER_SHOPS,
-  fish: POTTER_FISH,
-  fisheries: POTTER_FISHERIES,
   fallen: FALLEN,
 };

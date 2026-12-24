@@ -39,13 +39,13 @@ const gilly: NpcDef = {
     ] },
     { lines: [
       'Welcome aboard the Pressure Hull. She was a purser\'s bell once. Now she\'s a purser\'s shop.',
-      'Charms for the deep — every one tried on somebody braver than me. Fish bought, too. Trench fish fetch silver.',
+      'Charms for the deep — every one tried on somebody braver than me. Potions too. And I buy fish. Trench fish fetch silver.',
       'Mind your breath in here. The Breathworks pumps by the coin, and I\'m behind on my share.',
     ] },
   ],
   barks: [
     { when: PRINCE, lines: ['Fresh air! Well. Recycled air, but FREE recycled air!'] },
-    { lines: ['Pressure Hull, open for trade.', 'No credit. Credit drowns.', 'Lanternfish, gulper, grenadier — I buy the lot.'] },
+    { lines: ['Pressure Hull, open for trade.', 'No credit. Credit drowns.', 'Eel, pike, lanternfish — I buy the lot.'] },
   ],
 };
 
@@ -182,7 +182,7 @@ const quell: NpcDef = {
 const dorrit: NpcDef = {
   id: 'abyssal-dorrit',
   name: 'Dorrit Gulpwell',
-  title: 'Trench Angler',
+  title: 'Trench Fisher',
   look: { body: 0x8a6a56, accent: 0x2a3c46, hand: 0x6a4e3e, hat: 'souwester', traits: ['rod', 'pipe'], size: 1.05 },
   at: { x: TRENCH.x - 50, y: 1060 },
   talks: [
@@ -194,13 +194,13 @@ const dorrit: NpcDef = {
       'Everything came up to look. Then it didn\'t go back down.',
     ] },
     { when: { questDone: 'abyssal-gulper' }, lines: [
-      'You\'ve the wrist for it now. Come back when the grenadiers run — they come up white as ghosts in spring.',
+      'You\'ve the wrist for it now. Come back in spring — the pike come up from the bottom white as ghosts.',
       'And if you see Volta\'s eel-pots, kick them in. I\'ll pretend I didn\'t see.',
     ] },
     { lines: [
-      'You can\'t fish the trench with driftwood. The pressure down there crushes a soft rod like a biscuit.',
-      'Whalebone, that\'s what you want. Brinehollow\'s tackle shop carves them. Pricey. Worth it.',
-      'Lanternfish shallow, gulpers deeper, and ghost grenadiers right at the bottom of the line. If you\'re patient.',
+      'Any rod\'ll fish the trench. It\'s holding on that\'s hard. A soft one bends like a biscuit in tea.',
+      'Whalebone, that\'s what you want. Jory Gullet in Brinehollow carves one for a lanternfish and six rainbow shiners.',
+      'Eels shallow, pike deeper, and a lanternfish right at the bottom of the line. If you\'re patient.',
     ] },
   ],
   barks: [
@@ -365,10 +365,10 @@ export const ABYSSAL_AREA: AreaDef = {
     },
     { kind: 'water', id: 'abyssal-trench', shape: { x: TRENCH.x, y: TRENCH.y, w: TRENCH.w, h: TRENCH.h }, fishery: 'abyssal-trench' },
     { kind: 'sign', at: { x: 1262, y: 1560 }, text: 'North: Lamplight Square, the Gape and the Maelstrom Stair. East: the trench. West: Old Grey.' },
-    { kind: 'sign', at: { x: 1740, y: 1140 }, text: 'THE TRENCH. Whalebone rods only. Do not lean over the drop. — D. Gulpwell' },
+    { kind: 'sign', at: { x: 1740, y: 1140 }, text: 'THE TRENCH. Hold on to your rod. Do not lean over the drop. — D. Gulpwell' },
     { kind: 'sign', at: { x: 980, y: 950 }, text: 'BREATHWORKS. Every household pays its share. Valves in arrears will be turned down. — by order of the Prince' },
-    { kind: 'chest', id: 'abyssal-chest-gardens', at: { x: 2230, y: 650 }, coins: 140, orbs: 1 },
-    { kind: 'chest', id: 'abyssal-chest-skull', at: { x: 150, y: 1310 }, coins: 110, open: { encounter: 'abyssal-whale-fall' } },
+    { kind: 'chest', id: 'abyssal-chest-gardens', at: { x: 2230, y: 650 }, crate: 'treasure-rare', orbs: 1 },
+    { kind: 'chest', id: 'abyssal-chest-skull', at: { x: 150, y: 1310 }, crate: 'treasure-common', open: { encounter: 'abyssal-whale-fall' } },
   ],
   npcs: NPCS,
   crowd: {

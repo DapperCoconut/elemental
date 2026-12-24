@@ -3,7 +3,6 @@ import { WAR_AREA } from './area';
 import { WAR_ENCOUNTERS, WAR_GIMMICKS } from './encounters';
 import { WAR_FLOOR } from './floor';
 import { FALLEN } from './fallen';
-import { ART_BANNERET, WAR_FISH, WAR_FISHERIES, WAR_ITEMS, WAR_SCRIPTS, WAR_SHOPS } from './items';
 import { WAR_COLOR } from './palette';
 import { BANNERET_BOSS } from './prince';
 import { WAR_QUESTS } from './quests';
@@ -22,7 +21,7 @@ export const WAR_COURT: CourtBundle = {
     isle: 'fate',
     element: 'conquest',
     name: 'The War Court',
-    prince: { id: 'banneret', name: 'Prince Banneret', title: 'the Never-Drawn', artifact: ART_BANNERET },
+    prince: { id: 'banneret', name: 'Prince Banneret', title: 'the Never-Drawn' },
     tier: 4,
     area: 'war',
     floor: WAR_FLOOR,
@@ -33,10 +32,5 @@ export const WAR_COURT: CourtBundle = {
   area: WAR_AREA,
   gimmicks: WAR_GIMMICKS,
   boss: BANNERET_BOSS,
-  items: WAR_ITEMS,
-  scripts: WAR_SCRIPTS,
-  shops: WAR_SHOPS,
-  fish: WAR_FISH,
-  fisheries: WAR_FISHERIES,
   fallen: FALLEN,
 };

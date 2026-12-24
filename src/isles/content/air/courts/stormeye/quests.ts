@@ -137,20 +137,20 @@ export const STORMEYE_QUESTS: QuestDef[] = [
     offer: [
       'I feed the becalmed. Broth, mostly — you can\'t chew asleep.', 'Cistern fish make the best of it, and the cistern\'s right there.',
       'But Sluicewarden Dredge says the rain is the Prince\'s, so the fish in it are the Prince\'s.', 'So it\'s permits or nothing.',
-      'Catch me two shad and a hailstone crab, and I\'ll cook in plain sight.', 'Let him come and take a sleeping girl\'s supper.',
+      'Catch me three perch and an eel, and I\'ll cook in plain sight.', 'Let him come and take a sleeping girl\'s supper.',
     ],
-    accept: ['Shad first — silver as a flash, they rise in the rain.', 'Any rod does. Crab after; they hide in the hail on the bottom.'],
+    accept: ['Perch first — striped as a warning, they rise in the rain.', 'Any rod does. Eel after; they lie in the hail on the bottom.'],
     stages: [
-      { objective: { kind: 'fish', fish: 'fish-squall-shad', count: 2 }, hint: 'Catch 2 Squall Shad in the Great Cistern' },
+      { objective: { kind: 'fish', fish: 'fish-perch', count: 3 }, hint: 'Catch 3 Perch in the Great Cistern' },
       {
         objective: {
-          kind: 'deliver', npc: 'stormeye-nan', item: 'fish-hailstone-crab', count: 1,
+          kind: 'deliver', npc: 'stormeye-nan', item: 'fish-eel', count: 1,
           lines: [
-            'Oh, look at him. White as hail and twice as cold.', 'Mashed fine with the shad, he\'ll go down a sleeper\'s throat like milk.',
+            'Oh, look at him. Long as a gutter and twice as cold.', 'Mashed fine with the perch, he\'ll go down a sleeper\'s throat like milk.',
             'There. Pot\'s on, smoke\'s up, and here comes a brass helmet down the cistern steps. Right on time.',
           ],
         },
-        hint: 'Bring a Hailstone Crab to Nan Drizzle by the Great Cistern',
+        hint: 'Catch 1 Eel in the Great Cistern and bring it to Nan Drizzle beside it',
       },
       {
         objective: {
@@ -177,10 +177,10 @@ export const STORMEYE_QUESTS: QuestDef[] = [
       },
     ],
     complete: [
-      'Shad stew for the sleepers, every Thursday, permit or no permit. You\'re the first name on the list of cooks.',
-      'Take a gar for your trouble. They only bite after thunder — count to three and strike, my mother used to say.',
+      'Perch stew for the sleepers, every Thursday, permit or no permit. You\'re the first name on the list of cooks.',
+      'Take a Heal Potion for your trouble. It\'s only perch again, with the bones out. Fen in Windlass has the knack.',
     ],
-    reward: { orbs: 5, coins: 50, item: 'fish-thunderhead-gar', itemCount: 1 },
+    reward: { orbs: 5, coins: 50, potions: ['heal:b'] },
   },
   {
     id: 'stormeye-false-glass',
@@ -259,8 +259,8 @@ export const STORMEYE_QUESTS: QuestDef[] = [
     complete: [
       'The eye\'s holding on its own. No grip on it, no one shrinking it.', 'Turns out the storm keeps a calm because storms do.',
       'I\'m relaying every wall he had knocked down.', 'Nobody will point the gale at a street again — not while I\'ve hands.',
-      'This was in his forecast-box, under a stack of tomorrows. Spend it on something that doesn\'t need a roof.',
+      'This crate was in his forecast-box, under a stack of tomorrows. Spend it on something that doesn\'t need a roof.',
     ],
-    reward: { orbs: 9, coins: 100 },
+    reward: { orbs: 9, coins: 100, crate: 'treasure-rare' },
   },
 ];

@@ -1,8 +1,8 @@
 import { getBoon } from './Boons';
 import { pick } from './LegendsFoes';
-import { cardFace, charmCards, dealHand, relicCard, sealedSockets, takeCard } from './LegendsRun';
+import { cardFace, charmCards, dealHand, potionCard, sealedSockets, takeCard } from './LegendsRun';
 import type { Card, Run } from './LegendsTypes';
-import { getRelic } from './Relics';
+import { getRunPotion } from './RunPotions';
 import { getCharm } from '../data/charms/CharmDefs';
 
 /** The people and things met on the path. Each is a choice, and every choice says what it costs before it is made. */
@@ -35,7 +35,7 @@ export const EVENTS: LegendEvent[] = [
   {
     id: 'beggar-king', name: 'The Beggar King', text: 'He has a crown and no shoes. He is looking at what you are carrying.',
     choices: [
-      { label: 'Give him an item', cost: 'Lose a random item. Gain an artifact.', can: (run) => run.build.items.length > 0, go: (run, rng) => { const id = pick(run.build.items, rng); lose(run.build.items, id); return { text: `He takes ${getRelic(id)?.name ?? 'it'} and hands you something out of his coat.`, got: [relicCard(run, 'artifact', 'legendary', rng)] }; } },
+      { label: 'Give him a potion', cost: 'Lose a random potion. Gain an X-potion.', can: (run) => run.build.potions.length > 0, go: (run, rng) => { const id = pick(run.build.potions, rng); lose(run.build.potions, id); return { text: `He takes ${getRunPotion(id)?.name ?? 'it'} and hands you something out of his coat.`, got: [potionCard('legendary', rng)] }; } },
       { label: 'Give him stardust', cost: 'Pay 25 stardust. Gain a rare boon.', can: (run) => run.dust >= 25, go: (run, rng) => { run.dust -= 25; return { text: 'He bows lower than you expected.', got: [boonOf(run, rng, 'rare')] }; } },
       walk('He does not look surprised.'),
     ],
@@ -66,7 +66,7 @@ export const EVENTS: LegendEvent[] = [
   {
     id: 'hungry-wolf', name: 'A Wolf in the Road', text: 'It is thin, and it is not moving.',
     choices: [
-      { label: 'Feed it an item', cost: 'Lose a random item. Gain two rare boons.', can: (run) => run.build.items.length > 0, go: (run, rng) => { const id = pick(run.build.items, rng); lose(run.build.items, id); return { text: `It eats ${getRelic(id)?.name ?? 'it'} whole and walks with you a while.`, got: [boonOf(run, rng, 'rare'), boonOf(run, rng, 'rare')] }; } },
+      { label: 'Feed it a potion', cost: 'Lose a random potion. Gain two rare boons.', can: (run) => run.build.potions.length > 0, go: (run, rng) => { const id = pick(run.build.potions, rng); lose(run.build.potions, id); return { text: `It eats ${getRunPotion(id)?.name ?? 'it'} whole and walks with you a while.`, got: [boonOf(run, rng, 'rare'), boonOf(run, rng, 'rare')] }; } },
       { label: 'Let it bite', cost: 'Gain a mutation. Your next foe has 3 more mutation levels.', go: (run, rng) => { run.omen += 3; const m = dealHand(run, 'elite', 12, rng).find((c) => c.kind === 'mutation'); return { text: 'It lets go sooner than it had to.', got: [m ?? boonOf(run, rng, 'rare')] }; } },
       walk('You go the long way round.'),
     ],
@@ -74,8 +74,8 @@ export const EVENTS: LegendEvent[] = [
   {
     id: 'sleeping-giant', name: 'The Sleeping Giant', text: 'The hill is breathing. There is something in its pocket.',
     choices: [
-      { label: 'Pick the pocket', cost: '65%: an artifact. Otherwise your next foe has 8 more mutation levels.', go: (run, rng) => { if (rng() < 0.65) return { text: 'It rolls over. You have the thing.', got: [relicCard(run, 'artifact', 'legendary', rng)] }; run.omen += 8; return { text: 'One eye opens. By nightfall everyone up the mountain has heard.' }; } },
-      { label: 'Climb over quietly', cost: 'A rare item.', go: (run, rng) => ({ text: 'Somebody before you was less quiet. They dropped this.', got: [relicCard(run, 'item', 'rare', rng)] }) },
+      { label: 'Pick the pocket', cost: '65%: an X-potion. Otherwise your next foe has 8 more mutation levels.', go: (run, rng) => { if (rng() < 0.65) return { text: 'It rolls over. You have the thing.', got: [potionCard('legendary', rng)] }; run.omen += 8; return { text: 'One eye opens. By nightfall everyone up the mountain has heard.' }; } },
+      { label: 'Climb over quietly', cost: 'A rare potion.', go: (run, rng) => ({ text: 'Somebody before you was less quiet. They dropped this.', got: [potionCard('rare', rng)] }) },
     ],
   },
   {

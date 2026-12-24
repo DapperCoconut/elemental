@@ -1,12 +1,11 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { LOW_WATER_STONE } from './area';
-import { FISH_BLENNY, FOOD_DAB, RECIPE_PASTY } from './items';
 
 /**
  * The Tidewater Court's five side quests.
  *
  * The first court on the isle, so between them they teach the tide town's ways — wade into the
- * drowned row at low water (Pell), fish the pools and bake (Morwenna), read a tide-staff and
+ * drowned row at low water (Pell), fish the pools for the oven (Morwenna), read a tide-staff and
  * gather (Teague), go out on the sandbars (Kip), and finally go down to the Low-Water Stone
  * where the Prince calls the sea (Hesper). Each is somebody trying to keep one thing dry.
  */
@@ -80,7 +79,7 @@ export const TIDEWATER_QUESTS: QuestDef[] = [
     reward: { orbs: 4, coins: 40 },
   },
 
-  // ── 2. The First Pasty — fish + cook + duel ──────────────────────────
+  // ── 2. The First Pasty — fish + deliver + duel ───────────────────────
   {
     id: 'tidewater-q-first-pasty',
     area: 'tidewater',
@@ -89,20 +88,27 @@ export const TIDEWATER_QUESTS: QuestDef[] = [
     offer: [
       'Every batch I bake, the first pasty goes to the Prince. Not to eat. To be TASTED. By Brill Salter.',
       'He takes one bite and if it\'s not salt enough for the Crown he has the whole batch thrown in the creek.',
-      'I\'m baking blenny pasties for the children on the low row, and Brill is not having the first one.',
-      'Catch me two blennies off the tide pools and bring a bit of samphire from Gilly\'s. Then we\'ll bake.',
+      'I\'m baking minnow pasties for the children on the low row, and Brill is not having the first one.',
+      'Catch me four minnows off the tide pools. I\'ve the flour, the samphire and the temper. Then we\'ll bake.',
     ],
     accept: [
-      'Fen Netley\'s down at the pools — he\'ll show you how to cast. Blennies bite at anything.',
+      'Fen Netley\'s down at the pools — he\'ll show you how to cast. Minnows bite at anything.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_BLENNY, count: 2 },
-        hint: 'Catch 2 tidepool blennies in the tide pools',
+        objective: { kind: 'fish', fish: 'fish-minnow', count: 4 },
+        hint: 'Catch 4 Minnows in the Tide Pools',
       },
       {
-        objective: { kind: 'cook', recipe: RECIPE_PASTY },
-        hint: 'Have Morwenna bake a Blenny Pasty at the Low-Tide Larder (needs samphire from Gilly\'s)',
+        objective: {
+          kind: 'deliver', npc: 'tidewater-morwenna', item: 'fish-minnow', count: 4,
+          lines: [
+            'Four! Look at the shine on them. In with the samphire, crimp the edge, into the oven. Stand back.',
+            'There. Smell that? That\'s the first pasty off this walk in six years that isn\'t the Crown\'s.',
+            'Oh, he\'s smelled it too. That\'s Brill Salter, coming down the walk with his little silver fork.',
+          ],
+        },
+        hint: 'Bring 4 Minnows to Morwenna at the Low-Tide Larder',
       },
       {
         objective: {
@@ -119,7 +125,7 @@ export const TIDEWATER_QUESTS: QuestDef[] = [
             at: { x: 840, y: 1150 },
             look: { body: 0xe8d6c0, accent: 0xf1ecdf, hat: 'chef', traits: ['apron', 'glasses'], size: 1.1 },
             challenge: [
-              'I smell crust. Blenny. Samphire. And no Taster at the oven door. Tsk.',
+              'I smell crust. Minnow. Samphire. And no Taster at the oven door. Tsk.',
               'The first bite of every batch is the Crown\'s. Hand it over and I\'ll tell you if it\'s salt enough.',
               'It won\'t be. It never is. That is rather the point of me.',
             ],
@@ -132,9 +138,9 @@ export const TIDEWATER_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Ha! He went off down the walk spitting samphire. First pasty of the batch to a child on the low row.',
-      'Have a pair of my dabs in batter on the house, and something for the trouble.',
+      'Take the bottle I keep by the oven for burns. It mends more than burns. And something for the trouble.',
     ],
-    reward: { orbs: 3, coins: 30, item: FOOD_DAB, itemCount: 2 },
+    reward: { orbs: 3, coins: 30, potions: ['heal:b'] },
   },
 
   // ── 3. The Gauge Runs Fast — visit + collect + duel ──────────────────
@@ -193,9 +199,9 @@ export const TIDEWATER_QUESTS: QuestDef[] = [
     complete: [
       'Listen. *tick*. *tick*. That is an honest tick. Two minutes slow, the way it was built to be.',
       'Two minutes is the length of a ladder and a coin purse. You have bought every family on the flats two minutes.',
-      'Here. I keep this for winding days. Today is a winding day.',
+      'Here. A Clock Potion. I keep one for winding days. Today is a winding day.',
     ],
-    reward: { orbs: 5, coins: 50 },
+    reward: { orbs: 5, coins: 50, potions: ['clock:b'] },
   },
 
   // ── 4. The Crown Pots — collect + defeat ─────────────────────────────

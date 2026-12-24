@@ -10,7 +10,7 @@ import type { Cond, Talk, WandererDef } from '../../../../IslesTypes';
  * mean (a Clear cannot hide anything, so she has stopped trying).
  *
  * She is the isle's narrator: the tutorial nudges (the Noon and Clarity, Dusk Tickets, the Clears,
- * sunpool and mana fishing, the prism rod, the Outer Sea), gossip about every prince, a reaction to
+ * fishing and potions, the prism rod, the Outer Sea), gossip about every prince, a reaction to
  * each court freed — and her own story, which only moves once the Despot falls. The Heliostat's
  * mirrors are turned away one by one and the sun is let go; it sets, and Solmara watches its first
  * evening in total silence; then the first night, children screaming at the stars; then Sable lights
@@ -143,7 +143,7 @@ export const SABLE: WandererDef = {
         lines: [
           'Six Radiances down. The Heliostat door on the Tribunal terrace stands open. Up the summit, past the Palace.',
           'The mirrors up there are shaking. I can see it from the Stair. Like a crown on a head that is afraid.',
-          'Eat at the Golden Crust before you climb. The Heliostat\'s halls burn, bounce and grind. Bring your best.',
+          'Drink a potion or two before you climb. The Heliostat\'s halls burn, bounce and grind. Bring your best.',
         ],
       },
       {
@@ -167,7 +167,7 @@ export const SABLE: WandererDef = {
         lines: [
           'Glaze went up the hill holding half a mirror. The quay will be talking about it for years. Quietly.',
           'Touch the waystone by the Stair if you have not. M opens the isle map; you can walk the roads in a blink.',
-          'Wren Halloran sells the prism rod. Dear. The only thing on Solmara that fishes the noon pool or the Font.',
+          'Bring Wren Halloran a Zenith Koi and she will make you a Prism Rod. Every water on Solmara bites better for it.',
         ],
       },
       {
@@ -175,8 +175,8 @@ export const SABLE: WandererDef = {
         lines: [
           'Still on the quay? It is a good harbour. Bright, tired, and frightened of a mirror on a float. Most are.',
           'North up the Noon Steps is the Noon Court. West is the Painters\' Road. East is the Sigil Road.',
-          'Fish off the Stair or the moles. Herring for learning. Wren sells rods; Dorrit at the Crust bakes your catch.',
-          'A meal lasts one fight. An item lasts until you win with it. Halloran\'s and the Glass Counter both sell items.',
+          'Fish off the Stair or the moles. Herring for learning. Wren sells rods, and brews your catch into potions.',
+          'A Lesser potion lasts one fight, a Basic two, a Greater three. The Glass Counter sells them if you do not fish.',
         ],
       },
       intro('sable-met', [
@@ -184,7 +184,7 @@ export const SABLE: WandererDef = {
         'Sable Merrow. I kept the light on the rock there, before. This is Nocturne. — She likes you. You are shady.',
         'Welcome to Solmara. It is noon. It has been noon for twenty-two years. You will stop asking soon.',
         'Walk up to anyone and press E. Ottoline on the quay first. Then Customs. They will want your bags. Let them.',
-        'TAB opens your pack. I will be about. Look for the moth. Nobody looks for me; they look through me.',
+        'TAB opens your bag. I will be about. Look for the moth. Nobody looks for me; they look through me.',
       ]),
     ],
 
@@ -204,7 +204,7 @@ export const SABLE: WandererDef = {
         lines: [
           'You beat Lumen. On his own plaza. He bleached nine people a day under that lens. I was one, once.',
           'The Clears who were waiting in line just walked away. Nobody stopped them. They did not know where to go.',
-          'The reflecting pool fishes now — blaze bream, glare goby, zenith koi. Prism rod. Otherwise it is all glare.',
+          'Nobody guards the reflecting pool now. Glint Herring in it, and a Zenith Koi if you can sit still long enough.',
         ],
       },
       {
@@ -219,8 +219,8 @@ export const SABLE: WandererDef = {
         when: pre({ flag: 'sable-noon' }),
         lines: [
           'Every champion here plays a rule — the lens, the noon bell, the awnings. The fight card names it.',
-          'Lose? You wake where you stood, sunburnt. Win and the court pays. Coin buys charms at the shops.',
-          'The pool here is a sunpool — too bright to see into. Wren\'s prism rod breaks the glare. Nothing else does.',
+          'Lose? You wake where you stood, sunburnt. Win and the court pays. Coin buys potions at the shops.',
+          'The pool here is a sunpool — too bright to see into. Any rod will do. Watch the float, not the water.',
           'The Sunrise Bun is the bakery up here. Their buns have a hole in the middle, for the sun. They mean it kindly.',
         ],
       },
@@ -248,7 +248,7 @@ export const SABLE: WandererDef = {
         lines: [
           'Verdict is down. The Tribunal Radiance. He tried me. Eleven minutes. I counted the gavel.',
           'The galleries emptied out. Nobody wants to watch a trial through a glass wall when there are no trials.',
-          'The fountain fishes now — gavel gar, bail barbel. A driftwood rod does it; it is plain water. Plain!',
+          'Nobody guards the fountain now. Perch under the coins, Glint Herring over them. It is plain water. Plain!',
         ],
       },
       {
@@ -299,7 +299,7 @@ export const SABLE: WandererDef = {
         lines: [
           'Wisp is down. The Lantern Radiance. He caught every soul that died on Solmara so none would lie in the dark.',
           'Nobody has let them out yet. Nobody knows how. But nobody is hanging new ones. That is something.',
-          'The lake fishes — wick loach, soul carp, ghostlight pike. It is lethe water; Wren\'s prism rod will do it.',
+          'The lake is there to be fished. Eels, mostly, at the bottom, where the lantern-light does not reach.',
         ],
       },
       {
@@ -314,7 +314,7 @@ export const SABLE: WandererDef = {
         when: pre({ flag: 'sable-lantern' }),
         lines: [
           'The champions here play with souls — lanterns to free, wicks to trim, a thread, a scale. Read the card.',
-          'The lantern-lake is lethe water. It forgets your hook. The fortune rod or the prism rod will hold.',
+          'The lantern-lake is lethe water. It forgets your hook. Be patient with it, and strike hard.',
           'If a lantern gutters in a fight, its soul gets out angry. Trim them. I would be angry too.',
         ],
       },
@@ -342,7 +342,7 @@ export const SABLE: WandererDef = {
         lines: [
           'Sigil is down. The Arcane Radiance. His circles held the Heliostat\'s mirrors to the sun, spell by spell.',
           'Some have gone dark already. Up on the Crown a mirror sags. Just one. But it sags.',
-          'The Mana Font fishes — rune trout, hex eel, wyrd wrasse. Prism rod only. They are runes. Mind your eyes.',
+          'You can fish the Mana Font without a permit now. The herring come out of it still glowing. Mind your eyes.',
         ],
       },
       {
@@ -357,7 +357,7 @@ export const SABLE: WandererDef = {
         when: pre({ flag: 'sable-arcane' }),
         lines: [
           'The champions here play spells — wards, familiars, wild magic, a summoning circle. The card names the rule.',
-          'The Mana Font is liquid light. Any rod but the prism just shows you glare. Wren on the quay sells it.',
+          'The Mana Font is liquid light. You can fish it with any rod, if you can bear to look at the float.',
           'Do not step in a lit sigil circle. You will be holding a mirror to the sun for an hour before you know it.',
         ],
       },
@@ -365,7 +365,7 @@ export const SABLE: WandererDef = {
         'The Arcane Court. The mages\' town. Those towers are observatories. Not a star seen in twenty-two years.',
         'The circles burned into the flagstones hold the Heliostat\'s mirrors on the sun. Spells, holding a sky still.',
         'Prince Sigil keeps it. Clever. He invented the circles. He is quite proud. Five champions, then him.',
-        'The Mana Font is the spring of light over there. Fish swim in it. They are made of letters. Truly.',
+        'The Mana Font is the spring of light over there. Fish swim in it. It makes their scales look like letters. Truly.',
       ]),
     ],
 
@@ -385,7 +385,7 @@ export const SABLE: WandererDef = {
         lines: [
           'Artifex is down. The Workshop Radiance. Every mirror on the Heliostat was ground and hung by his people.',
           'The furnaces are still going, but nobody knows what to make. Somebody made a shade. A lampshade. It sold.',
-          'The quench tank fishes — brass bleak, gear gudgeon, lens loach. Steam water; anything past driftwood.',
+          'Nobody minds you fishing the quench tank now. Glint Herring, bright as new brass, and pike in the deep end.',
         ],
       },
       {
@@ -400,7 +400,7 @@ export const SABLE: WandererDef = {
         when: pre({ flag: 'sable-workshop' }),
         lines: [
           'The champions here play machines — a blueprint, a prototype, molten glass, a golem, a hanging mobile.',
-          'The quench tank fishes with anything better than driftwood. It is steaming. The fish are used to it.',
+          'You can fish the quench tank. It is steaming. The fish are used to it. So is Old Sprue.',
           'Every mirror up on the Crown started here, on one of those benches. Somebody\'s hands. Remember that.',
         ],
       },
@@ -428,7 +428,7 @@ export const SABLE: WandererDef = {
         lines: [
           'Hue is down. The Mural Radiance. Every wall in this town is the Despot, in noon light, by his order.',
           'Nobody has painted over him yet. But somebody chalked a cloud in the corner of the big one. A small cloud.',
-          'The pigment river fishes — palette perch, umber eel, vermilion snapper. Iron rod at least. It stains.',
+          'Nobody counts your catch at the pigment river now. Carp and perch, all colours, till you rinse them. It stains.',
         ],
       },
       {
@@ -443,7 +443,7 @@ export const SABLE: WandererDef = {
         when: pre({ flag: 'sable-mural' }),
         lines: [
           'The champions here play paint — a colour wheel, painted doors, whitewash, numbers, a portrait. Read the card.',
-          'The pigment river runs in stripes from the dye works. It is ink water; the iron rod or better.',
+          'The pigment river runs in stripes from the dye works. You can fish it below the bridge. Wear old sleeves.',
           'The censors whitewash any shadow they find on a wall. If you see a fresh white patch, someone was brave there.',
         ],
       },
@@ -484,7 +484,7 @@ export const SABLE: WandererDef = {
     { when: pre(princes(5)), lines: [
       'Five Radiances. One left. The Despot has not come out of the Palace of Noon in a week, they say.',
       'The Heliostat door opens at six. Six Radiances down and the Tribunal terrace lets you climb to the Crown.',
-      'Eat first. Equip your best three items. And bring a rod you trust; there is water even up there.',
+      'Go up with a potion in you and two in your bag. Heal, if you have it. Divine Respite, if Wren has brewed you one.',
     ] },
     { when: pre(princes(4)), lines: [
       'Four courts free. Somebody hung a curtain in Meridian and nobody came to take it down. Nobody.',
@@ -497,7 +497,7 @@ export const SABLE: WandererDef = {
       'If one court is too hard, try another and come back. The roads go round. So does the sun, ordinarily.',
     ] },
     { when: pre(princes(1)), lines: [
-      'One Radiance down! Every prince drops something of theirs — an artifact. You may wear one at a time.',
+      'One Radiance down! Every prince leaves a crate behind, with potions in it. Open yours before the next one.',
       'And a key. Keys open things. The dungeon gate, the sealed coves out at sea. Not a curtain. Those are banned.',
       'The Noon is gentlest. The Tribunal is hardest — leave it. The gorge, the painters and the mages sit between.',
     ] },
@@ -505,9 +505,9 @@ export const SABLE: WandererDef = {
       lines: [
         'Six courts, six Radiances, one Despot at the top under a pinned sun. Start with the Noon Court, north.',
         'Press E near anyone to talk. Near water with a rod, E casts. Near a counter, E opens it.',
-        'TAB is your pack — items go on there, charms under C. G is your gene tree; Orbs grow it. M is the isle map.',
-        'Each court has its own water. Two of them — the noon pool and the Mana Font — want the prism rod. Wren has it.',
-        'A sunpool is too bright to look into; you fish for dark shapes. A mana font is light with letters in it.',
+        'TAB is your bag — potions and crates are in there. G is your gene tree; Orbs grow it. M is the isle map.',
+        'Each court has its own water, and any rod fishes it. Wren on the quay brews what you catch into potions.',
+        'A sunpool is too bright to look into; you fish for dark shapes. A mana font is light you can get wet in.',
         'Waystones! Touch one in every court and the map lets you jump between them. My glass knees thank you.',
         'Clarity is the law: everything seen. No curtains, no lids, no shade but an hour a day by Dusk Ticket.',
         'The Clears are the bleached. Like me. You can see through us. The colour comes back only in the dark. So.',

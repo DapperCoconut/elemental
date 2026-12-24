@@ -119,6 +119,23 @@ const KIN_HIT_EVERY = 800;
 /** An enemy standing on a creature brawls with it. */
 const KIN_BRAWL_DPS = 14;
 
+// ── Focuses ───────────────────────────────────────────────────────────────────
+/** Undertow: Repulse drags in, from further out, and leaves its catch hollowed. */
+const UNDERTOW_R = 460;
+const UNDERTOW_STOP = 70;
+const UNDERTOW_HOLLOW = 15;
+const UNDERTOW_SAW_MS = 4000;
+/** Long Leash: the saw runs out to the cursor. */
+const LEASH_REACH = 170;
+const LEASH_SAW_MS = 8000;
+const LEASH_SHARD_HOLLOW = 4;
+/** Procession: a longer march, with a second Titan. */
+const PROCESSION_EXTRA: Array<{ at: number; kind: KinKind }> = [
+  { at: 7800, kind: 'titan' }, { at: 8200, kind: 'flyer' }, { at: 8800, kind: 'walker' }, { at: 9400, kind: 'flyer' },
+];
+const PROCESSION_SPEED = 1.25;
+const PROCESSION_COLLAPSE = 1.15;
+
 interface Shot { p: Projectile; owner: Owner; dieAt: number; healed: Set<number> }
 interface Summon {
   owner: Owner; kind: HornKind; x: number; y: number; born: number; until: number; aim: number;
@@ -230,6 +247,16 @@ export class VoidKit implements KitModule {
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
   private get online(): boolean { return this.api.isOnline && !this.api.isInvasion; }
   private owns(f: Fighter): boolean { return !f.netGhost; }
+
+  private focus(owner: Owner, name: 'undertow' | 'leash' | 'procession'): boolean {
+    return this.api.hasFocus(owner, `void-${name}`);
+  }
+  private sawMs(owner: Owner): number {
+    return this.focus(owner, 'leash') ? LEASH_SAW_MS : this.focus(owner, 'undertow') ? UNDERTOW_SAW_MS : SAW_MS;
+  }
+  private march(owner: Owner): Array<{ at: number; kind: KinKind }> {
+    return this.focus(owner, 'procession') ? [...KIN_SCHEDULE, ...PROCESSION_EXTRA] : KIN_SCHEDULE;
+  }
 
   private isVoid(owner: Owner): boolean {
     if (owner === 'npc' && this.api.isInvasion) return false;
@@ -563,7 +590,7 @@ export class VoidKit implements KitModule {
       this.hollowBy.delete(f);
       this.drainAcc.delete(f);
       if (exec) this.hurt(owner, f, Math.ceil(f.hp) + 1, f.x, f.y, { trueDamage: true });
-      else this.hurt(owner, f, amt * COLLAPSE_MULT, f.x, f.y, { pierce: true });
+      else this.hurt(owner, f, amt * (this.focus(owner, 'procession') ? PROCESSION_COLLAPSE : COLLAPSE_MULT), f.x, f.y, { pierce: true });
       this.fx.push({ kind: 'collapse', owner, x: f.x, y: f.y, born: this.now, ms: COLLAPSE_FX_MS, big: exec });
       if (owner === 'player') this.send(`vd-cl:${Math.round(f.x)}:${Math.round(f.y)}:${exec ? 1 : 0}`);
       this.sfx(owner, exec ? 'black-hole' : 'dark-drain', f.x, exec ? 1.2 : 1.1, 0.6);
@@ -589,7 +616,7 @@ export class VoidKit implements KitModule {
     const shot: Shot = { p, owner, dieAt: this.now + SHARD_LIFE_MS, healed: new Set() };
     p.hitOverride = (target) => {
       if (target instanceof Fighter && this.alive(target)) {
-        const amt = SHARD_HOLLOW * (this.inDomain(owner, target) ? FIELD_HOLLOW_MULT : 1);
+        const amt = (this.focus(owner, 'leash') ? LEASH_SHARD_HOLLOW : SHARD_HOLLOW) * (this.inDomain(owner, target) ? FIELD_HOLLOW_MULT : 1);
         this.addHollow(owner, target, amt);
         Sfx.playAt('hit-light', target.x, { rate: 1.6, volume: 0.22 });
       }
@@ -796,7 +823,7 @@ export class VoidKit implements KitModule {
   doSaw(owner: Owner): void {
     const f = this.fighter(owner);
     if (!this.alive(f)) return;
-    this.side(owner).saw = { until: this.now + SAW_MS, x: f.x, y: f.y, spin: 0, nextTick: 0 };
+    this.side(owner).saw = { until: this.now + this.sawMs(owner), x: f.x, y: f.y, spin: 0, nextTick: 0 };
     this.sfx(owner, 'engine', f.x, 1.8, 0.35);
     this.avatar(owner)?.play('sweep', this.aimOf(owner), 400);
     this.flare(owner);
@@ -816,7 +843,9 @@ export class VoidKit implements KitModule {
       const f = this.fighter(owner);
       if (now >= saw.until || !this.alive(f)) { s.saw = null; continue; }
       const ang = this.aimOf(owner);
-      const tx = f.x + Math.cos(ang) * SAW_LEAD, ty = f.y + Math.sin(ang) * SAW_LEAD;
+      const aim = this.aimPoint(owner);
+      const lead = this.focus(owner, 'leash') ? Phaser.Math.Clamp(Math.hypot(aim.x - f.x, aim.y - f.y), SAW_LEAD, LEASH_REACH) : SAW_LEAD;
+      const tx = f.x + Math.cos(ang) * lead, ty = f.y + Math.sin(ang) * lead;
       const k = Math.min(1, dt * 10);
       saw.x += (tx - saw.x) * k;
       saw.y += (ty - saw.y) * k;
@@ -843,13 +872,19 @@ export class VoidKit implements KitModule {
     const c = this.crystal(owner);
     const now = this.now;
     this.side(owner).domainPulse = 1;
-    const r = splashOf(this.fighter(owner), REPULSE_R);
+    const r = splashOf(this.fighter(owner), this.focus(owner, 'undertow') ? UNDERTOW_R : REPULSE_R);
     const projR = splashOf(this.fighter(owner), REPULSE_PROJ_R);
     this.fx.push({ kind: 'ring', owner, x: c.x, y: c.y, born: now, ms: 500, r });
     for (const t of this.targetsOf(owner)) {
       const d = Math.hypot(t.x - c.x, t.y - c.y);
       if (d > r + this.bodyR(t)) continue;
       const ang = d > 1 ? Math.atan2(t.y - c.y, t.x - c.x) : Math.PI / 2;
+      if (this.focus(owner, 'undertow')) {
+        this.push(t, ang + Math.PI, Math.max(0, d - UNDERTOW_STOP), REPULSE_PUSH_MS);
+        this.addHollow(owner, t, UNDERTOW_HOLLOW);
+        this.hurt(owner, t, REPULSE_DMG, c.x, c.y);
+        continue;
+      }
       const px = REPULSE_PUSH * (1 - 0.5 * Math.min(1, d / r)) + 60;
       this.push(t, ang, px, REPULSE_PUSH_MS);
       this.hurt(owner, t, REPULSE_DMG, c.x, c.y);
@@ -939,13 +974,14 @@ export class VoidKit implements KitModule {
         }
       }
       // The march.
-      while (k.spawnIdx < KIN_SCHEDULE.length && now - k.at >= KIN_SCHEDULE[k.spawnIdx].at) {
-        const e = KIN_SCHEDULE[k.spawnIdx];
+      const march = this.march(owner);
+      while (k.spawnIdx < march.length && now - k.at >= march[k.spawnIdx].at) {
+        const e = march[k.spawnIdx];
         this.spawnKin(owner, e.kind, k.spawnIdx + s.kinSeq * 100, c.x + (Math.random() - 0.5) * 20, c.y + 10);
         k.spawnIdx++;
       }
       k.soulHurt = Math.max(0, k.soulHurt - dt * 4);
-      const done = k.spawnIdx >= KIN_SCHEDULE.length && !this.kin.some((x) => x.owner === owner);
+      const done = k.spawnIdx >= march.length && !this.kin.some((x) => x.owner === owner);
       if (done || now >= k.endAt || !this.alive(this.fighter(owner))) this.endKin(owner);
     }
   }
@@ -999,7 +1035,7 @@ export class VoidKit implements KitModule {
       const reach = goal.husk ? this.bodyR(goal.husk) + st.r : 18;
       if (d > reach) {
         const haste = now < c.hasteUntil ? KIN_HASTE : 1;
-        const step = Math.min(d - reach + 0.5, st.speed * haste * dt);
+        const step = Math.min(d - reach + 0.5, st.speed * haste * (this.focus(c.owner, 'procession') ? PROCESSION_SPEED : 1) * dt);
         const a = Math.atan2(goal.y - c.y, goal.x - c.x);
         const wob = c.kind === 'flyer' ? 0 : Math.sin(now / 400 + c.wob) * 0.25;
         c.x += Math.cos(a + wob) * step;
@@ -1250,7 +1286,12 @@ export class VoidKit implements KitModule {
   /** True when `owner`'s crystal needs Repulse. Side-effect free. */
   repulseWanted(owner: Owner): boolean {
     const c = this.crystal(owner);
-    if (this.targetsOf(owner).some((t) => Math.hypot(t.x - c.x, t.y - c.y) < 150)) return true;
+    // Undertow drags, so it wants a foe outside the shadow and in reach.
+    const drags = this.focus(owner, 'undertow');
+    if (this.targetsOf(owner).some((t) => {
+      const d = Math.hypot(t.x - c.x, t.y - c.y);
+      return drags ? d > DOMAIN_R && d < UNDERTOW_R : d < 150;
+    })) return true;
     return this.hostileShots(owner).filter((p) => Math.hypot(p.x - c.x, p.y - c.y) < 200).length >= 3;
   }
 
@@ -1308,7 +1349,7 @@ export class VoidKit implements KitModule {
         }
       }
       const front = this.kinFront('npc');
-      if ((b.dist < 220 || front) && !this.sawActive('npc')) {
+      if ((b.dist < (this.focus('npc', 'leash') ? LEASH_REACH + 100 : 220) || front) && !this.sawActive('npc')) {
         const c = cast(VOID_ID.saw);
         if (c) return c;
       }

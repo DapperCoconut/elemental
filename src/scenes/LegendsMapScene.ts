@@ -187,7 +187,7 @@ export class LegendsMapScene extends Phaser.Scene {
     text(234, `✨ ${run.dust}`, 22, '#ffd970', FONT_DISPLAY);
     text(262, 'stardust', 12, '#b9a878');
     const b = run.build;
-    text(286, `${b.upgrades.length}/5 upgrades${b.masteryOn ? '  ·  mastered' : ''}\n${b.items.length} items  ·  ${b.artifacts.length} artifacts\n${b.boons.length} boons  ·  ${b.charms.length} charms\nmutation level ${mutationLevel(b.mutations)}`, 13, '#c8c8e4').setLineSpacing(3);
+    text(286, `${b.upgrades.length}/5 upgrades${b.masteryOn ? '  ·  mastered' : ''}\n${b.potions.length} potions\n${b.boons.length} boons  ·  ${b.charms.length} charms\nmutation level ${mutationLevel(b.mutations)}`, 13, '#c8c8e4').setLineSpacing(3);
     add(addButton(this, { x, y: 386, w: w - 30, h: 42, label: 'YOUR BUILD', accent: el?.color ?? C.gold, depth: D.hud + 3, onClick: () => { if (!this.layer.length) this.openBuild(); } }));
     this.tipHead = text(424, '', 16, '#ffffff', FONT_DISPLAY);
     this.tip = text(448, '', 13, '#c8c8e4');
@@ -255,7 +255,7 @@ export class LegendsMapScene extends Phaser.Scene {
     const rng = L.dice(run, n.kind);
     if (n.kind === 'shop') run.shop = L.stockShop(run);
     else if (n.kind === 'event') run.event = pick(EVENTS, rng).id;
-    else if (n.kind === 'treasure') run.offers.push({ title: 'Take one', cards: this.distinct([L.relicCard(run, 'item', 'rare', rng), L.relicCard(run, 'item', 'epic', rng), L.relicCard(run, 'artifact', 'legendary', rng)]) });
+    else if (n.kind === 'treasure') run.offers.push({ title: 'Take one', cards: this.distinct([L.potionCard('rare', rng), L.potionCard('epic', rng), L.potionCard('legendary', rng)]) });
     else if (n.kind === 'focus') run.offers.push({ title: run.build.focus ? 'Take another focus, or keep yours' : 'Take a focus', cards: L.focusCards(run), skip: run.build.focus ? 15 : undefined });
     else if (n.kind === 'altar') {
       const had = L.sealedSockets(run).length;

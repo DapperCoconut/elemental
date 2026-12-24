@@ -10,7 +10,7 @@ import {
  * censors' bonfire before the fire could finish them; a woodcutter's twins who followed a sugar
  * trail to a tollhouse that buys children's breath; a toymaker's wooden boy strung up to play the
  * Prince's squire because a boy who never breathes is never taxed; a scullery maid whose household
- * is folded shut at midnight unless a wishing carp buys her an hour; and the ending of Prince
+ * is folded shut at midnight unless a carp's wish buys her an hour; and the ending of Prince
  * Legend's own story, which a dragon was chained for telling.
  */
 
@@ -175,7 +175,7 @@ export const FABLE_QUESTS: QuestDef[] = [
     id: Q_MIDNIGHT, area: AREA, name: 'Before Midnight', giver: NPC_ELLA,
     offer: [
       'Midnight is when the Clockwarden strikes the debts. Twelve strokes, and our book folds shut over us.',
-      'A wishing carp caught fair grants one small wish. I only need a small one. One more hour, that\'s all.',
+      'A carp caught fair in the moat grants one small wish. I only need a small one. One more hour, that\'s all.',
       'One more hour, and the coal-money comes in, and we\'re paid. Will you catch me a carp?',
     ],
     accept: [
@@ -183,19 +183,19 @@ export const FABLE_QUESTS: QuestDef[] = [
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: 'fish-wishing-carp', count: 1 },
-        hint: 'Catch a Wishing Carp in the castle moat',
+        objective: { kind: 'fish', fish: 'fish-carp', count: 1 },
+        hint: 'Catch 1 Carp in the castle moat',
       },
       {
         objective: {
-          kind: 'deliver', npc: NPC_ELLA, item: 'fish-wishing-carp', count: 1,
+          kind: 'deliver', npc: NPC_ELLA, item: 'fish-carp', count: 1,
           lines: [
             'Oh, look at its face. It looks like my grandfather. All right, carp. One more hour. Please.',
             '...It blinked. Did you see? It blinked! Listen — the castle clock. It\'s gone back. It\'s eleven again.',
             'Oh no. He\'ll notice. The Clockwarden notices everything that runs slow. He\'ll come to wind it.',
           ],
         },
-        hint: 'Bring the Wishing Carp to Ella Hearthstone on the castle road',
+        hint: 'Bring the Carp to Ella Hearthstone on the castle road',
       },
       {
         objective: {
@@ -228,26 +228,26 @@ export const FABLE_QUESTS: QuestDef[] = [
     offer: [
       'Granny Yarrow\'s book is back. Good. Now there\'s one story left that nobody in Fable is allowed to finish.',
       'The Prince\'s own. The Legend of Legend. Every licensed copy stops at "and he was given the pen."',
-      'The old ending was sung on the moat once, years back. The bard bass still hum it, if you can land one.',
-      'Catch me a bass and I\'ll learn the tune. Then we\'ll go and ask the dragon for the words.',
+      'The old ending was sung on the moat once, years back. The cirrus sprat still hum it, in parts.',
+      'One sprat\'s only a note. Catch me three and I\'ll have the tune. Then we\'ll go and ask the dragon for the words.',
     ],
     accept: [
-      'Bard bass lie deep under the drawbridge. They fight like a chorus. Bring one back still humming.',
+      'They school under the drawbridge, thin as breath. Put your ear to the water. Bring them back still humming.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: 'fish-bard-bass', count: 1 },
-        hint: 'Catch a Bard Bass in the castle moat',
+        objective: { kind: 'fish', fish: 'fish-cirrus-sprat', count: 3 },
+        hint: 'Catch 3 Cirrus Sprat in the castle moat',
       },
       {
         objective: {
-          kind: 'deliver', npc: NPC_CORWIN, item: 'fish-bard-bass', count: 1,
+          kind: 'deliver', npc: NPC_CORWIN, item: 'fish-cirrus-sprat', count: 3,
           lines: [
-            'Hold it up. Listen. Mm-mm-mmm... that\'s it. That\'s the old tune. A minor key. It ends low.',
+            'Hold them up together. Listen. Mm-mm-mmm... that\'s it. That\'s the old tune. A minor key. It ends low.',
             'Not "and the Prince saved the day." It ends on the dragon\'s note. Go to Bramwell. He reads to her.',
           ],
         },
-        hint: 'Bring the Bard Bass to Corwin Lark on Once Street',
+        hint: 'Bring the 3 Cirrus Sprat to Corwin Lark on Once Street',
       },
       {
         objective: {
@@ -268,8 +268,8 @@ export const FABLE_QUESTS: QuestDef[] = [
     ],
     complete: [
       'You read him his ending and he couldn\'t argue with it. A hero, alone on a page. Nobody clapping.',
-      'I\'ve put it in a song. Seven verses, sung in the open, every word paid for by nobody. Here — and thank you.',
+      'I\'ve put it in a song. Seven verses, sung in the open, every word paid for by nobody. Here, a crate the crowd threw. Thank you.',
     ],
-    reward: { orbs: 9, coins: 100 },
+    reward: { orbs: 9, coins: 100, crate: 'treasure-rare' },
   },
 ];

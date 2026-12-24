@@ -50,6 +50,9 @@ is held back from the stall (`Barter.holds`).
 middle leaves the charm with both, never with neither. The buyer pays the price they clicked, whatever `deal` says. Charms move with
 xp and ascension (`takeCharm` / `receiveCharm`), out of the seller's collection and crests. Clients are trusted; there is no server to check them.
 
+**Economy** unlocks at 1,000 shards earned by selling, all told (`noteEarned`, `SALES_FOR_ECONOMY` in `HubSave.ts`): stall sales, and goods traded
+face to face for shards, less any shards paid in the same trade. Your stall shows the count until then.
+
 Focuses are not sold yet: `Listing.kind` is there for them once they can be earned outside cheat mode.
 
 ## The mine
@@ -81,3 +84,9 @@ A rival silent for 10 s on both `Net` and `Hub` forfeits (`rivalGone`): `Net` al
 `.verify-hub.mjs <title|look|panels|market|sell|trade|swap|mine|floors|mimic|elder|dungeon|kick|shrine|sweep|duel|watch|online|exits>`. `swap` is two clients trading with the script as the wire (lost messages included). `online` and `exits` run two clients over the public
 PeerJS broker: run them alone. The other parts are cut off from it, so they can run side by side. `sweep 0/6` … `5/6` takes every element down the cave;
 `CONTROL=1` repeats it on an ordinary fighter. Some elements land nothing with the script's hands in either; that says nothing about gems.
+
+## The pool
+
+North of the market (`POOL`, `ANGLER` in `HubMap`): fishing with the last-played campaign slot's rod and bag, so it needs a slot. The Angler
+sells the three plain rods for shards and buys fish. A Sea Potion of an isle makes the pool that isle's water for ten minutes, for you only.
+Mining Potions multiply damage to rocks (`rockMult`), and so does a pick-brace from Stone's quests (`braceMult`); mimics sometimes hold one. Fight potions do nothing in the mine.

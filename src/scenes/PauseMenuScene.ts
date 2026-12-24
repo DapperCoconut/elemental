@@ -3,6 +3,7 @@ import { DEPTH, addPosterButton, addScrim, leanPoints, posterText } from '../ui'
 import type { IslesFightPayload } from '../isles/IslesTypes';
 import type { HubArena } from '../hub/HubDuel';
 import type { LegendsFight } from '../legends/LegendsTypes';
+import { spendPotionRound } from './arena/ArenaPotions';
 import { settleFight } from '../legends/LegendsRun';
 
 export class PauseMenuScene extends Phaser.Scene {
@@ -30,6 +31,8 @@ export class PauseMenuScene extends Phaser.Scene {
     const inHub = !!(this.scene.get(this.parentSceneKey) as unknown as { hub?: HubArena | null }).hub;
 
     const exitToMenu = () => {
+      // Walking out costs the round the fight would have.
+      if (this.parentSceneKey === 'ArenaScene') spendPotionRound(this.scene.get('ArenaScene') as unknown as { potionRound: boolean });
       // A Ten Isles fight retreats to where you stood in the world rather than the duel menu.
       const isles = (this.scene.get(this.parentSceneKey) as unknown as { isles?: IslesFightPayload | null }).isles;
       this.scene.stop(this.parentSceneKey);

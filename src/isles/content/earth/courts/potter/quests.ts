@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { SHARD_RUCK } from './area';
-import { FISH_LOACH, FISH_TENCH } from './items';
 
 /**
  * The Potter's Court's five side quests.
@@ -88,26 +87,26 @@ export const POTTER_QUESTS: QuestDef[] = [
     giver: 'potter-elwin',
     offer: [
       'The placer boys on Kiln Row go twelve hours in the kilns on firing days. Twelve hours. Saggars on their heads.',
-      'They get bread and water, and the water\'s warm. A loach stew\'d put the strength back in their necks.',
-      'But the Slip-Reeve counts every loach out of this pond. Catch me three, quiet, for Jory and his lot?',
+      'They get bread and water, and the water\'s warm. A carp stew\'d put the strength back in their necks.',
+      'But the Slip-Reeve counts every carp out of this pond. Catch me three, quiet, for Jory and his lot?',
     ],
     accept: [
-      'Cast near the jetty. Loach lie in the thick at the bottom. Slow strike — slip holds the hook.',
+      'Cast near the jetty. Carp lie in the thick at the bottom. Slow strike — slip holds the hook.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_LOACH, count: 3 },
-        hint: 'Catch 3 clay loach in the slip pond',
+        objective: { kind: 'fish', fish: 'fish-carp', count: 3 },
+        hint: 'Catch 3 Carp in the Slip Pond',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'potter-jory', item: FISH_LOACH, count: 3,
+          kind: 'deliver', npc: 'potter-jory', item: 'fish-carp', count: 3,
           lines: [
-            'Loach! Three! Elwin sent you? Big Tam\'s got a pot, he\'s had a pot hid in number three kiln for a year.',
+            'Carp! Three! Elwin sent you? Big Tam\'s got a pot, he\'s had a pot hid in number three kiln for a year.',
             'Uh-oh. That\'s the Slip-Reeve on the lane. He\'s seen the creel. He\'s got his tally-stick out.',
           ],
         },
-        hint: 'Bring the 3 loach to Jory Placer on Kiln Row',
+        hint: 'Bring the 3 Carp to Jory Placer on Kiln Row',
       },
       {
         objective: {
@@ -125,10 +124,10 @@ export const POTTER_QUESTS: QuestDef[] = [
             look: { body: 0xc4a888, accent: 0x5e3e2a, hat: 'souwester', traits: ['satchel', 'book'], size: 1.1, eye: 0xdcb48e },
             challenge: [
               'Every drop of slip in this court runs from the Prince\'s pits. What lives in the Prince\'s slip is slip.',
-              'Three loach unaccounted. That\'s three loach owed. Owed loach go on a household\'s tally.',
+              'Three carp unaccounted. That\'s three carp owed. Owed carp go on a household\'s tally.',
               'Shall I put them on the boys\'? Or on yours?',
             ],
-            beaten: ['…Loach are not strictly slip. I may have been wrong about loach. Get out of my pond.'],
+            beaten: ['…Carp are not strictly slip. I may have been wrong about carp. Get out of my pond.'],
             coins: 80,
           },
         },
@@ -137,9 +136,9 @@ export const POTTER_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Fed the lot of them, Jory says. Black faces and full bellies. That\'s a good day on Kiln Row.',
-      'Here — a tench. A glazed one. I\'ve been saving it for somebody who\'d earned it.',
+      'Here — a crate. Came up out of the slip on my line last spring, and the Reeve never counted it. It\'s yours.',
     ],
-    reward: { orbs: 6, coins: 60, item: FISH_TENCH, itemCount: 1 },
+    reward: { orbs: 6, coins: 60, crate: 'treasure-common' },
   },
 
   // ── 3. Songs Under the Glaze — collect + talk + duel ─────────────────

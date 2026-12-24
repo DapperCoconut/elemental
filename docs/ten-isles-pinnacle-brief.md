@@ -1,5 +1,8 @@
 # The Obsidian Pinnacle — content builder brief (shared by every Pinnacle builder)
 
+> **2026-12-23:** items, artifacts, food, bakeries and the per-court fish below are gone. Potions, crates and one angler per port replaced
+> them: `docs/claude/potions.md`, `src/isles/content/stores.ts`. Read the item, artifact, bakery and fish-id parts here as history.
+
 You are one of several parallel builders authoring **the Obsidian Pinnacle**, the finale of the Ten Isles
 campaign for *Elemental*, a Phaser 3 + TypeScript browser combat game (repo `/home/kids/dev/elemental`).
 All ten isles are built; this is the last place the player goes. The user's instruction for it: **"as

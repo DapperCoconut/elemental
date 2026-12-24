@@ -118,6 +118,25 @@ const EXCEED_CRASH_MS = 3000;
 const NPC_HOLD_GRACE_MS = 2500;
 const NPC_EXCEED_RANGE = 320;
 
+// ── Focuses ──────────────────────────────────────────────────────────────────
+/** Jackhammer: a punch that lands leaves the gauntlet half wound. */
+const JACK_RATE = 1.4;
+const JACK_KEEP = 35;
+const JACK_MIN = 50;
+const JACK_GROUND_MS = 1500;
+/** Old Faithful: Release fills fast and its jet can be aimed as it blows. */
+const GEYSER_BANK = 2;
+const GEYSER_LEN = 100;
+/** Radians a second the jet turns toward the cursor. */
+const GEYSER_TURN = 1.4;
+const GEYSER_PUNCH = 0.7;
+/** Aftershock: the floor answers twice. */
+const SHOCK_COUNT = 2;
+const SHOCK_GAP_MS = 450;
+const SHOCK_GROW = 40;
+const SHOCK_DAMAGE = 0.5;
+const SHOCK_EXCEED_MS = 10000;
+
 // ── Types ────────────────────────────────────────────────────────────────────
 
 interface Lunge {
@@ -150,6 +169,9 @@ interface Vent {
   nextTick: number;
 }
 
+/** Aftershock focus: a ring still to come, where the slam landed. */
+interface Shock { owner: Owner; x: number; y: number; at: number; r: number; p: number }
+
 interface Pin {
   x: number;
   y: number;
@@ -170,6 +192,8 @@ interface Side {
   store: number;
   /** Click+ Pressure-gear's wound-up punch. */
   gear: number;
+  /** Jackhammer focus: what the last landed punch left wound. */
+  head: number;
   /** Scene time Exceed ends (0 = off), and whether its crash is still owed. */
   exceedUntil: number;
   crashOwed: boolean;
@@ -195,7 +219,7 @@ interface Side {
 
 function makeSide(): Side {
   return {
-    aimX: 0, aimY: 0, charging: null, charge: 0, chargeStart: 0, pending: -1, store: 0, gear: 0,
+    aimX: 0, aimY: 0, charging: null, charge: 0, chargeStart: 0, pending: -1, store: 0, gear: 0, head: 0,
     exceedUntil: 0, crashOwed: false, compressUntil: 0, compressCost: 0, compressBonus: 0,
     hurtBoostUntil: 0, lastHp: -1, lunge: null, wasLeft: false, wasE: false, wasR: false, wasF: false,
     fDownAt: 0, plan: 0, planDeadline: 0, hooked: null,
@@ -205,6 +229,8 @@ function makeSide(): Side {
 // ── Arena API ────────────────────────────────────────────────────────────────
 
 export interface PressureArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -276,6 +302,7 @@ export class PressureKit {
   private sides: Record<Owner, Side> = { player: makeSide(), npc: makeSide() };
   private orbs: Orb[] = [];
   private vents: Vent[] = [];
+  private shocks: Shock[] = [];
   /** Bodies driven into the floor, wherever they were driven in. */
   private pins = new Map<Fighter, Pin>();
   /** Victim side: when a body was last knocked loose, so a stale mirror cannot re-pin it. */
@@ -309,6 +336,15 @@ export class PressureKit {
   private isPressure(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === 'pressure' : this.api.npcElementId === 'pressure';
   }
+
+  private focus(owner: Owner, name: 'jackhammer' | 'old-faithful' | 'aftershock'): boolean {
+    return this.api.hasFocus(owner, `pressure-${name}`);
+  }
+  private ventLen(owner: Owner, p: number): number {
+    return (p >= MAX_PRESSURE ? VENT_LEN_100 : VENT_LEN) + (this.focus(owner, 'old-faithful') ? GEYSER_LEN : 0);
+  }
+  private exceedMs(owner: Owner): number { return this.focus(owner, 'aftershock') ? SHOCK_EXCEED_MS : EXCEED_MS; }
+  private groundMs(owner: Owner): number { return this.focus(owner, 'jackhammer') ? JACK_GROUND_MS : GROUND_MS; }
 
   /** An online opponent's body (or a co-op ally's): drawn here, simulated on their own machine. */
   private isReplica(owner: Owner): boolean {
@@ -355,7 +391,8 @@ export class PressureKit {
     if (slot !== 'f' && s.store >= MAX_PRESSURE) r *= 1 + BANKED_FULL_BONUS;
     if (this.now < s.compressUntil) r *= 1 + s.compressBonus;
     if (this.now < s.hurtBoostUntil) r *= 2;
-    if (slot === 'f') r *= RELEASE_RATE;
+    if (slot === 'f') r *= RELEASE_RATE * (this.focus(owner, 'old-faithful') ? GEYSER_BANK : 1);
+    if (slot === 'click' && this.focus(owner, 'jackhammer')) r *= JACK_RATE;
     return r;
   }
 
@@ -452,6 +489,7 @@ export class PressureKit {
     this.sides = { player: makeSide(), npc: makeSide() };
     this.orbs = [];
     this.vents = [];
+    this.shocks = [];
     this.pins.clear();
     this.loosedAt.clear();
     this.joltSeen.clear();
@@ -565,6 +603,10 @@ export class PressureKit {
     if (slot === 'click' && this.up(owner, 'click')) {
       s.charge = s.gear;
       s.gear = 0;
+    }
+    if (slot === 'click') {
+      s.charge = Math.max(s.charge, s.head);
+      s.head = 0;
     }
     this.avatar(owner)?.setHold(slot === 'click' ? 'brace' : 'charge', Math.atan2(s.aimY - this.fighter(owner).y, s.aimX - this.fighter(owner).x));
     this.relay(owner, `pressure-hold:${slot}`);
@@ -709,7 +751,7 @@ export class PressureKit {
     if (!this.alive(f)) return;
     this.ensureLayers();
     const s = this.side(owner);
-    s.exceedUntil = this.now + EXCEED_MS;
+    s.exceedUntil = this.now + this.exceedMs(owner);
     s.crashOwed = true;
     this.fx(owner).exceedOn(f.x, f.y);
     this.avatar(owner)?.play('raise');
@@ -757,8 +799,9 @@ export class PressureKit {
     }
     const t = best;
     const dmg = PUNCH_BASE + PUNCH_PER_P * p + (p >= MAX_PRESSURE ? PUNCH_FULL_BONUS : 0);
+    if (p >= JACK_MIN && this.focus(owner, 'jackhammer')) this.side(owner).head = JACK_KEEP;
     this.fx(owner).punchHit(t.x - Math.cos(ang) * this.bodyR(t) * 0.6, t.y - Math.sin(ang) * this.bodyR(t) * 0.6, ang, p);
-    this.hit(owner, t, dmg, p);
+    this.hit(owner, t, dmg * (this.focus(owner, 'old-faithful') ? GEYSER_PUNCH : 1), p);
     if (p >= MAX_PRESSURE) {
       this.stun(t, PUNCH_STUN_MS * (p / MAX_PRESSURE));
       this.api.scene.cameras.main.shake(160, 0.005);
@@ -779,7 +822,30 @@ export class PressureKit {
     for (const t of this.targetsOf(owner)) {
       if (Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) > R + this.bodyR(t)) continue;
       this.hit(owner, t, dmg, p, { aoe: true });
-      if (p >= MAX_PRESSURE && this.alive(t)) this.ground(owner, t, GROUND_MS * (p / MAX_PRESSURE));
+      if (p >= MAX_PRESSURE && this.alive(t)) this.ground(owner, t, this.groundMs(owner) * (p / MAX_PRESSURE));
+    }
+    if (this.focus(owner, 'aftershock')) {
+      for (let i = 1; i <= SHOCK_COUNT; i++) {
+        this.shocks.push({ owner, x: f.x, y: f.y, at: this.now + SHOCK_GAP_MS * i, r: R + splashOf(f, SHOCK_GROW) * i, p });
+      }
+    }
+  }
+
+  /** Aftershock focus: each ring is wider and half as hard, and a full slam's drive them back into the floor. */
+  private updateShocks(): void {
+    const due = this.shocks.filter((q) => this.now >= q.at);
+    if (!due.length) return;
+    this.shocks = this.shocks.filter((q) => this.now < q.at);
+    for (const q of due) {
+      if (!this.alive(this.fighter(q.owner))) continue;
+      this.fx(q.owner).slam(q.x, q.y + 6, q.r, q.p * 0.5);
+      Sfx.playAt('stone-slam', q.x, { rate: 1.2, volume: 0.6 });
+      for (const t of this.targetsOf(q.owner)) {
+        if (Phaser.Math.Distance.Between(q.x, q.y, t.x, t.y) > q.r + this.bodyR(t)) continue;
+        // At no pressure, so Shell-Shock (E+) cannot set itself off.
+        this.hit(q.owner, t, (SLAM_BASE + SLAM_PER_P * q.p) * SHOCK_DAMAGE, 0, { aoe: true });
+        if (q.p >= MAX_PRESSURE && this.alive(t)) this.ground(q.owner, t, this.groundMs(q.owner) * (q.p / MAX_PRESSURE));
+      }
     }
   }
 
@@ -801,11 +867,10 @@ export class PressureKit {
   private resolveRelease(owner: Owner, p: number, tx: number, ty: number): void {
     const f = this.fighter(owner);
     const ang = Math.atan2(ty - f.y, tx - f.x);
-    const full = p >= MAX_PRESSURE;
     this.vents = this.vents.filter((v) => v.owner !== owner);
     this.vents.push({
       owner, ang, p,
-      len: full ? VENT_LEN_100 : VENT_LEN,
+      len: this.ventLen(owner, p),
       width: VENT_W,
       start: this.now,
       until: this.now + VENT_BASE_MS + VENT_PER_P_MS * p,
@@ -822,7 +887,7 @@ export class PressureKit {
     void time;
     const playerIs = this.isPressure('player');
     const npcIs = this.isPressure('npc');
-    const anyState = this.orbs.length || this.vents.length || this.pins.size || this.playerAvatar;
+    const anyState = this.orbs.length || this.vents.length || this.shocks.length || this.pins.size || this.playerAvatar;
     if (!playerIs && !npcIs && !anyState) return;
     this.ensureLayers();
     this.ensureAvatars();
@@ -833,7 +898,8 @@ export class PressureKit {
     this.updateBotBank(dt);
     this.updateBotHolds();
     this.updateOrbs(dt);
-    this.updateVents();
+    this.updateVents(dt);
+    this.updateShocks();
     this.updateGrounded();
     this.updateHuskPain();
     this.updateHolds();
@@ -1009,7 +1075,7 @@ export class PressureKit {
     this.fx(o.owner).orbHit(t.x, t.y);
     this.hit(o.owner, t, ORB_BASE + ORB_PER_P * p, p);
     const wall = Date.now();
-    const lockMs = LOCK_BASE_MS + LOCK_PER_P_MS * p;
+    const lockMs = (LOCK_BASE_MS + LOCK_PER_P_MS * p) * (this.focus(o.owner, 'aftershock') ? 0.5 : 1);
     const live = wall < t.painLockUntil;
     t.painLockUntil = Math.max(t.painLockUntil, wall + lockMs);
     const cost = p >= MAX_PRESSURE ? LOCK_COST_100 + Math.round((p - MAX_PRESSURE) * 0.08) : LOCK_COST;
@@ -1048,12 +1114,23 @@ export class PressureKit {
     return this.segDist(o.x, o.y, ex, ey, t.x, t.y) <= half + this.bodyR(t);
   }
 
-  private updateVents(): void {
+  private updateVents(dt: number): void {
     const keep: Vent[] = [];
     for (const v of this.vents) {
       const f = this.fighter(v.owner);
       if (!this.alive(f)) continue;
       const done = this.now >= v.until;
+      if (!done && this.focus(v.owner, 'old-faithful')) {
+        const s = this.side(v.owner);
+        if (this.isReplica(v.owner)) v.ang = f.facingAngle;
+        else {
+          const diff = Phaser.Math.Angle.Wrap(Math.atan2(s.aimY - f.y, s.aimX - f.x) - v.ang);
+          v.ang += Phaser.Math.Clamp(diff, -GEYSER_TURN * dt, GEYSER_TURN * dt);
+          // Relayed as the facing angle, so the opponent's picture of the jet turns with it.
+          if (v.owner === 'player') f.facingAngle = v.ang;
+        }
+        this.avatar(v.owner)?.setHold('spray', v.ang);
+      }
       if (!done) {
         const wall = Date.now();
         const inside = this.targetsOf(v.owner).filter((t) => this.inVent(v, t));
@@ -1285,6 +1362,7 @@ export class PressureKit {
     if (s.charging && s.charging !== 'f' && SLOT_ID[s.charging] === abilityId) return Math.min(1, s.charge / MAX_PRESSURE);
     if (abilityId === SLOT_ID.f) return Math.min(1, s.store / MAX_PRESSURE);
     if (abilityId === SLOT_ID.click && this.up('player', 'click')) return Math.min(1, s.gear / MAX_PRESSURE);
+    if (abilityId === SLOT_ID.click && s.head > 0) return s.head / MAX_PRESSURE;
     return cd;
   }
 
@@ -1309,9 +1387,11 @@ export class PressureKit {
     const t = this.targetsOf('npc')[0];
     if (!t || !this.alive(f) || s.store < 50) return false;
     const d = Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y);
-    if (d > (s.store >= MAX_PRESSURE ? VENT_LEN_100 : VENT_LEN) * 0.85) return false;
+    if (d > this.ventLen('npc', s.store) * 0.85) return false;
     const finisher = t.hp < t.maxHp * 0.3;
     const peel = f.hp < f.maxHp * 0.35 && d < 150;
+    // Old Faithful fills up again soon enough to spend a full bank on sight.
+    if (this.focus('npc', 'old-faithful')) return s.store >= MAX_PRESSURE || finisher || peel;
     const keep = s.store >= MAX_PRESSURE || (this.up('npc', 'f') && s.store >= DEPRESS_MIN);
     return !keep || finisher || peel || this.npcTargetPinned();
   }

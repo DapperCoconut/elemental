@@ -614,7 +614,7 @@ function galley(g: G, rng: () => number): void {
   g.fillStyle(0x1a1a1a, 1); g.fillRect(x + 44, y - 46, 34, 40);
   g.lineStyle(1, 0xe8e8e8, 0.7);
   for (let k = 0; k < 4; k++) g.lineBetween(x + 48, y - 40 + k * 8, x + 72 - (k % 2) * 8, y - 40 + k * 8);
-  // A string of drying catfish under the eave.
+  // A string of drying carp under the eave.
   for (let k = 0; k < 5; k++) {
     const fx = x - 80 + k * 14;
     g.lineStyle(1, 0x8a7a5a, 1); g.lineBetween(fx, y - h + 4, fx, y - h + 14);

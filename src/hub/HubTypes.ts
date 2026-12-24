@@ -1,3 +1,4 @@
+import { cleanKeys } from '../potions/PotionSave';
 import type { NetPartySel } from '../network/NetworkManager';
 import type { CharmState } from '../data/charms/CharmSave';
 import { getCharm } from '../data/charms/CharmDefs';
@@ -72,6 +73,8 @@ export interface HubCard {
   /** Set in the crest of the element they are wearing. */
   charms: { id: string; asc: 0 | 1 | 2 }[];
   /** How many of the 150 they own. */
+  /** Potions drunk for the next fight, as bottle keys. */
+  potions: string[];
   charmCount: number;
   stall: Stall | null;
 }
@@ -186,6 +189,7 @@ export function cleanCard(v: unknown): HubCard {
     charms: Array.isArray(c.charms)
       ? c.charms.slice(0, 12).filter((x) => x && getCharm(x.id)).map((x) => ({ id: x.id, asc: x.asc === 1 || x.asc === 2 ? x.asc : 0 }))
       : [],
+    potions: cleanKeys(c.potions),
     charmCount: Math.min(150, count(c.charmCount)),
     stall: st && typeof st === 'object'
       ? { plot: Math.round(num(st.plot, 0, PLOTS - 1)), color: Math.round(num(st.color, 0, 0xffffff)), items: cleanListings(st.items) }

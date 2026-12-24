@@ -16,6 +16,7 @@ import { TroopBody } from '../../entities/TroopBody';
 import { AirKit } from '../../elements/kits/AirKit';
 import * as PlayerData from '../../data/PlayerData';
 import { DUMMY_COMBO_WINDOW_MS } from './arenaConstants';
+import { offerRespite } from './ArenaPotions';
 import type { ArenaScene } from '../ArenaScene';
 
 /** Where a shot came from, for anything that cares which side a hit landed on (Earth's plates). */
@@ -190,7 +191,7 @@ export function wireCombatEvents(arena: ArenaScene): void {
   });
 
   // ── Defeat + damage events ────────────────────────────────────
-  arena.player.once('defeated', () => {
+  const fallen = (): void => {
     // Reality's mirror: every real loss is filed under the element that dealt
     // it. Only roster elements count — husk waves, kings and dungeon hazards
     // have no one element to blame (`findElementDef` is the roster test).
@@ -220,20 +221,16 @@ export function wireCombatEvents(arena: ArenaScene): void {
       arena.bossTagSwapOut();
       return;
     }
-    // Tag-team: falling burns this element and offers a fresh one. The
-    // opponent keeps every scratch it took.
-    if (arena.tagTeam && arena.campaign) {
-      arena.tagTeamSwapOut();
-      return;
-    }
     // Secret Tag Team: the bench was picked up front, so there is nobody to
     // ask — the next element simply walks on.
     if (arena.secretTag) {
       arena.secretTagSwapIn();
       return;
     }
+    if (offerRespite(arena, () => arena.endGame(false), () => arena.player.once('defeated', fallen))) return;
     arena.endGame(false);
-  });
+  };
+  arena.player.once('defeated', fallen);
 
 
   // Practice range: the five-second tally. Reading the `damaged` event rather
@@ -257,12 +254,6 @@ export function wireCombatEvents(arena: ArenaScene): void {
     arena.npc.takeDamage(reflected);
     arena.showFloatingText(arena.npc.x, arena.npc.y - 20, `🌵 ${reflected}`, '#88cc44');
   });
-  // Card — Cripple: slow NPC for 2s on any hit dealt by player
-  arena.npc.on('damaged', (amount: number) => {
-    if (amount <= 0 || !arena.cardCrippleActive) return;
-    arena.cardCrippleSlowUntil = arena.time.now + 2000;
-  });
-
   // Subterfuge Mastery — Smoke Break: every hit taken burns a second off the cigarette
   arena.player.on('damaged', (amount: number) => {
     arena.subterfugeKit.onDamageReceived('player', amount);
@@ -308,11 +299,6 @@ export function wireCombatEvents(arena: ArenaScene): void {
   // the boss kit decides when the fight is actually over (bossVictory()).
   if (!arena.isInvasion && !arena.isBossFight && !arena.worldBossId && !arena.reality) {
     arena.npc.once('defeated', () => {
-      // Tag-team: this was one head of the hydra, not the bout.
-      if (arena.tagTeam && arena.tagTeam.index + 1 < arena.tagTeam.enemies.length) {
-        arena.tagTeamNextEnemy();
-        return;
-      }
       // Secret Tag Team: same idea, its own chain — see `secretTagNextEnemy`.
       if (arena.secretTag && arena.secretTag.enemyIndex + 1 < arena.secretTag.enemies.length) {
         arena.secretTagNextEnemy();

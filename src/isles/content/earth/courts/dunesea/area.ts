@@ -26,7 +26,7 @@ import { inView } from './util';
  *   domes and its bell-tower just clear the sand, and the households dig their Tithe stone out of
  *   its streets in pits worked by shadufs. The great dome is the Drowned Library;
  * • **the Strand and the sand sea** (west-centre): a basin where the sand runs like water — the
- *   sand-ships moor along its north shore, and you fish it with a delver rod;
+ *   sand-ships moor along its north shore, and you can fish it like water;
  * • **the oasis** (south-east), rationed, under its palms; the wind-watcher's tower beyond it;
  * • **the Sanded Camp** (south-west): the tents of households whose houses the Prince let the dune take;
  * • **the Palace of Winds** (south): Prince Sirocco's seat at the end of the south road, its
@@ -381,8 +381,8 @@ export const DUNESEA_AREA: AreaDef = {
       kind: 'sign', at: { x: 1160, y: 180 },
       text: 'THE POTTER\'S STAIR. Mind the falls. What comes down the cliff does not stop for you.',
     },
-    { kind: 'chest', id: 'dunesea-chest-wreck', at: { x: 2330, y: 1540 }, coins: 90 },
-    { kind: 'chest', id: 'dunesea-chest-library', at: { x: 120, y: 470 }, orbs: 2, open: { prince: 'sirocco' } },
+    { kind: 'chest', id: 'dunesea-chest-wreck', at: { x: 2330, y: 1540 }, crate: 'treasure-common' },
+    { kind: 'chest', id: 'dunesea-chest-library', at: { x: 120, y: 470 }, crate: 'treasure-common', orbs: 2, open: { prince: 'sirocco' } },
   ],
   npcs: DUNESEA_NPCS,
   crowd: DUNESEA_CROWD,

@@ -442,7 +442,7 @@ const POIS: Poi[] = [
   { kind: 'sign', at: { x: 1000, y: 2470 }, text: 'THE KILN. All tithes rendered here. By order of the Brand-King.' },
   { kind: 'sign', at: { x: 1440, y: 2330 }, text: 'QUENCH LEVER — for stokers crossing the channel. Pull and wait for the crust.' },
   { kind: 'sign', at: { x: 1440, y: 1700 }, text: 'THE BRANDLINE. Irons to the presses. Keep your arms inside the belts.' },
-  { kind: 'chest', id: 'kiln-chest-stokers', at: { x: 1450, y: 892 }, coins: 180, orbs: 3 },
+  { kind: 'chest', id: 'kiln-chest-stokers', at: { x: 1450, y: 892 }, crate: 'treasure-rare', orbs: 3 },
 ];
 
 export const KILN_AREA: AreaDef = {

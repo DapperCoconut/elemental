@@ -1,4 +1,19 @@
 import { isCheatMode } from './Cheats';
+import { electricityToLight } from './focuses/electricity-to-light';
+import { justiceToClay } from './focuses/justice-to-clay';
+import { waxToSand } from './focuses/wax-to-sand';
+import { emotionToGold } from './focuses/emotion-to-gold';
+import { clothToPsychic } from './focuses/cloth-to-psychic';
+import { radiationToPressure } from './focuses/radiation-to-pressure';
+import { astraToSpace } from './focuses/astra-to-space';
+import { jovialityToFriction } from './focuses/joviality-to-friction';
+import { slimeToSteel } from './focuses/slime-to-steel';
+import { authorityToAmber } from './focuses/authority-to-amber';
+import { natureToVoid } from './focuses/nature-to-void';
+import { corrosionToAtom } from './focuses/corrosion-to-atom';
+import { codeToPain } from './focuses/code-to-pain';
+import { adrenalineToAlcohol } from './focuses/adrenaline-to-alcohol';
+import { miracleToImmortality } from './focuses/miracle-to-immortality';
 
 /**
  * Focuses — the system that replaced perks (2026-12-22). A focus is one part of an element's kit it
@@ -50,7 +65,22 @@ export interface FocusDef {
   playerOnly?: boolean;
 }
 
+/** One file's worth of elements under `focuses/`: their entries, home hues and grey lifts (see `HOME_HUE`, `GREY_LIFT`). */
+export interface FocusSet {
+  homeHue: Record<string, number>;
+  greyLift: Record<string, number>;
+  focuses: FocusDef[];
+}
+
+const SETS: FocusSet[] = [
+  electricityToLight, justiceToClay, waxToSand, emotionToGold, clothToPsychic,
+  radiationToPressure, astraToSpace, jovialityToFriction, slimeToSteel, authorityToAmber,
+  natureToVoid, corrosionToAtom, codeToPain, adrenalineToAlcohol, miracleToImmortality,
+];
+
+/** The base five and the Lab fusions are listed here; every later element is in `focuses/`. */
 export const FOCUSES: FocusDef[] = [
+  ...SETS.flatMap((s) => s.focuses),
   // ── Fire ────────────────────────────────────────────────────────
   {
     id: 'fire-burn', elementId: 'fire', name: 'Burn', emoji: '♨️', tint: 0xd8301a,
@@ -459,6 +489,710 @@ export const FOCUSES: FocusDef[] = [
     ],
     stats: { taken: 1.1, cooldowns: { 'crystal-trick': 0.7 } },
   },
+
+  // ── Soul ────────────────────────────────────────────────────────
+  {
+    id: 'soul-horde', elementId: 'soul', name: 'Horde', emoji: '🧟', tint: 0x58c838,
+    description: 'There is always room for one more.',
+    showcase: 'soul-grave',
+    gains: [
+      'Five bodies can stand at once instead of three',
+      'Graves raise one every 3 seconds instead of 5',
+      'Arise comes back 40% sooner',
+    ],
+    costs: [
+      'Amalgams you raise have 25% less health',
+      'Each summon takes 7% of a hit aimed at you instead of 12%',
+      'The lantern deals 40% less damage',
+    ],
+    stats: { cooldowns: { 'soul-arise': 0.6 } },
+  },
+  {
+    id: 'soul-reaper', elementId: 'soul', name: 'Reaper', emoji: '🔦', tint: 0x28c4e0,
+    description: 'One clean line through everything.',
+    showcase: 'soul-lantern',
+    gains: [
+      'Soul Beam charges in half the time',
+      'It hits 40% harder',
+      'It reaches a third further',
+    ],
+    costs: [
+      'The lantern deals 40% less damage',
+      'Amalgams bite and lunge 40% softer',
+      'Graves raise one every 7 seconds instead of 5',
+    ],
+    stats: {},
+  },
+  {
+    id: 'soul-champion', elementId: 'soul', name: 'Champion', emoji: '🏆', tint: 0xf0a828,
+    description: 'Not an army. A bodyguard.',
+    showcase: 'soul-arise',
+    gains: [
+      'Amalgams you raise have 80% more health',
+      'They are bigger, and bite and lunge 60% harder',
+      'Each summon takes 20% of a hit aimed at you instead of 12%',
+    ],
+    costs: [
+      'Two bodies can stand at once instead of three',
+      'Arise takes 60% longer to come back',
+      'Death Whistle takes 25% longer',
+    ],
+    stats: { cooldowns: { 'soul-arise': 1.6, 'soul-death-whistle': 1.25 } },
+  },
+
+  // ── Hunt ────────────────────────────────────────────────────────
+  {
+    id: 'hunt-feral', elementId: 'hunt', name: 'Feral', emoji: '🌕', tint: 0xa058e8,
+    description: 'You are only dressed as a hunter.',
+    showcase: 'hunt-slash',
+    gains: [
+      'The beast first comes out after 15 seconds instead of 30',
+      'It stays for 18 seconds instead of 12',
+      'It is back 32 seconds later instead of 50',
+    ],
+    costs: [
+      'Crossbow, Blast and Grenade deal 35% less damage',
+    ],
+    stats: {},
+  },
+  {
+    id: 'hunt-deadeye', elementId: 'hunt', name: 'Deadeye', emoji: '🎯', tint: 0x3f8cf0,
+    description: 'Put it in them now. Collect it later.',
+    showcase: 'hunt-crossbow',
+    gains: [
+      'Bolts hit 20% harder and fly 40% faster',
+      'Five bolts can stay in one body instead of three',
+      'A bolt the beast rips out deals 24 instead of 15',
+    ],
+    costs: [
+      'The beast first comes out after 45 seconds instead of 30',
+      'It stays for 7 seconds instead of 12',
+      'Blast deals 40% less damage',
+    ],
+    stats: {},
+  },
+  {
+    id: 'hunt-sapper', elementId: 'hunt', name: 'Sapper', emoji: '🧨', tint: 0xb8d028,
+    description: 'Why track it when you can level the hill?',
+    showcase: 'hunt-grenade',
+    gains: [
+      'Grenade comes back in half the time',
+      'Its fuse is 1.6 seconds instead of 3, and its blast 35% wider',
+      'Blast holds three charges instead of two',
+    ],
+    costs: [
+      'Bolts deal 40% less damage',
+      'The beast needs 65 seconds to come back instead of 50',
+    ],
+    stats: { cooldowns: { 'hunt-grenade': 0.5 } },
+  },
+
+  // ── Time ────────────────────────────────────────────────────────
+  {
+    id: 'sand-epoch', elementId: 'sand', name: 'Epoch', emoji: '🫧', tint: 0x3f9cf0,
+    description: 'Slice the room into hours and rule each one.',
+    showcase: 'time-bubble',
+    gains: [
+      'Five bubbles at once instead of three',
+      'Bubbles are 25% wider, and slow or quicken 25% more',
+      'Time Bubble comes back 35% sooner',
+    ],
+    costs: [
+      'Click and E deal 30% less damage',
+      'Anomaly takes 25% longer to come back',
+    ],
+    stats: { cooldowns: { 'time-bubble': 0.65, 'time-anomaly': 1.25 } },
+  },
+  {
+    id: 'sand-decay', elementId: 'sand', name: 'Decay', emoji: '☠️', tint: 0x60c83c,
+    description: 'Everything ends. You just hurry it along.',
+    showcase: 'time-anomaly',
+    gains: [
+      'Anomaly sharpens into a cusp in 1.2 seconds instead of 2',
+      'A plain arc leaves 3 seconds of Time Toxin too',
+      'Time Toxin starts at 4 a tick instead of 2',
+    ],
+    costs: [
+      'Click and E deal 30% less damage',
+      'Bubbles last 10 seconds instead of 18',
+    ],
+    stats: {},
+  },
+  {
+    id: 'sand-standstill', elementId: 'sand', name: 'Standstill', emoji: '⏸️', tint: 0xa868f0,
+    description: 'One perfect moment, held as long as you like.',
+    showcase: 'time-full-stop',
+    gains: [
+      'Full Stop costs 30% less to charge',
+      'Everything it held back lands 25% harder',
+      'Bubbles explode for 28 instead of 15 when it ends',
+    ],
+    costs: [
+      'Time Bubble and Anomaly take 40% longer to come back',
+      'You move 8% slower',
+    ],
+    stats: { speed: 0.92, cooldowns: { 'time-full-stop': 0.7, 'time-bubble': 1.4, 'time-anomaly': 1.4 } },
+  },
+
+  // ── Gravity ─────────────────────────────────────────────────────
+  {
+    id: 'gravity-starfall', elementId: 'gravity', name: 'Starfall', emoji: '🌠', tint: 0xff7a28,
+    description: 'Why reach for them? Let the sky do it.',
+    showcase: 'grav-meteor',
+    gains: [
+      'Meteors land in 1.5 seconds instead of 2.2',
+      'They hit 35% harder',
+      'A meteor the scythe shatters breaks into ten shards instead of seven',
+    ],
+    costs: [
+      'Pierce deals 40% less damage',
+      'Gravity Slam takes 40% longer to come back',
+    ],
+    stats: { cooldowns: { 'grav-slam': 1.4 } },
+  },
+  {
+    id: 'gravity-crush', elementId: 'gravity', name: 'Crush', emoji: '🧱', tint: 0x28c0a0,
+    description: 'Every wall is a weapon.',
+    showcase: 'grav-slam',
+    gains: [
+      'A slam into a wall deals 38 instead of 26',
+      'Gravity Slam comes back 35% sooner',
+      'Weightless enemies take 8 damage from every wall they are thrown into',
+    ],
+    costs: [
+      'Meteor Fall takes twice as long to come back',
+      'Unbounded costs 25% more to charge',
+    ],
+    stats: { cooldowns: { 'grav-slam': 0.65, 'grav-meteor': 2, 'grav-unbound': 1.25 } },
+  },
+  {
+    id: 'gravity-ace', elementId: 'gravity', name: 'Ace', emoji: '✈️', tint: 0x4098ff,
+    description: 'The ground was only ever a place to take off from.',
+    showcase: 'grav-unbound',
+    gains: [
+      'The jet flies for 12 seconds instead of 8',
+      'Unbounded costs 25% less to charge',
+      'Its ram, strikes and rockets hit 25% harder, and its guns 50% harder',
+    ],
+    costs: [
+      'Pierce and meteors deal 25% less damage',
+      'Reap takes 40% longer to come back',
+    ],
+    stats: { cooldowns: { 'grav-unbound': 0.75, 'grav-reap': 1.4 } },
+  },
+
+  // ── Creation ────────────────────────────────────────────────────
+  {
+    id: 'creation-rocketeer', elementId: 'creation', name: 'Rocketeer', emoji: '🚀', tint: 0x3f90ff,
+    description: 'Every problem has a rocket-shaped answer.',
+    showcase: 'crt-rocket',
+    gains: [
+      'Rocket Spray charges twice as fast',
+      'Rockets hit 40% harder',
+      'It fans two more rockets',
+    ],
+    costs: [
+      'Everything you build or throw from the hotbar deals 35% less damage',
+      'Scavenge takes 40% longer to come back',
+    ],
+    stats: { cooldowns: { 'crt-scavenge': 1.4 } },
+  },
+  {
+    id: 'creation-workshop', elementId: 'creation', name: 'Workshop', emoji: '🔧', tint: 0x50c060,
+    description: 'Give me ten seconds and some scrap.',
+    showcase: 'crt-craft',
+    gains: [
+      'Scavenge finds one more item and comes back 30% sooner',
+      'Everything you build or throw from the hotbar deals 25% more damage',
+      'Toy robots last 50% longer',
+    ],
+    costs: [
+      'Rockets deal 40% less damage',
+      'Enhancements build 40% less cog health',
+    ],
+    stats: { cooldowns: { 'crt-scavenge': 0.7 } },
+  },
+  {
+    id: 'creation-ironclad', elementId: 'creation', name: 'Ironclad', emoji: '🛡️', tint: 0xa068e0,
+    description: 'Bolt it on. Then bolt some more on.',
+    showcase: 'crt-enhance',
+    gains: [
+      'Enhancements build 85 cog health instead of 50',
+      'Barrages come 35% sooner',
+      'Each barrage fires two more rockets',
+    ],
+    costs: [
+      'You move 12% slower',
+      'Scavenge takes 50% longer to come back',
+    ],
+    stats: { speed: 0.88, cooldowns: { 'crt-scavenge': 1.5 } },
+  },
+
+  // ── Magnet ────────────────────────────────────────────────────────
+  {
+    id: 'magnet-mint', elementId: 'magnet', name: 'Mint', emoji: '🪙', tint: 0xf0b020,
+    description: 'Make your own ammunition. Make far too much of it.',
+    showcase: 'magnet-coin',
+    gains: [
+      'Twelve coins in the air instead of eight',
+      'A fired coin hits for 8 instead of 6',
+      'Coin Flip comes back 25% sooner',
+    ],
+    costs: [
+      'Nails hit and rip 40% softer',
+      'Steel Spike takes 40% longer to come back',
+    ],
+    stats: { cooldowns: { 'magnet-coin': 0.75, 'magnet-spike': 1.4 } },
+  },
+  {
+    id: 'magnet-pincushion', elementId: 'magnet', name: 'Pincushion', emoji: '📌', tint: 0x40c468,
+    description: 'In is easy. Out is the part they remember.',
+    showcase: 'magnet-nail',
+    gains: [
+      'Nail Implant comes back 45% sooner',
+      'Ripping a nail out deals 21 instead of 15',
+      'Nails fly 40% faster and 40% further',
+    ],
+    costs: [
+      'A fired coin hits for 4 instead of 6',
+      'Steel Spike deals 30% less damage, dropped or launched',
+    ],
+    stats: { cooldowns: { 'magnet-nail': 0.55 } },
+  },
+  {
+    id: 'magnet-colossus', elementId: 'magnet', name: 'Colossus', emoji: '🤖', tint: 0xa060f0,
+    description: 'Everything before the mech is just waiting for the mech.',
+    showcase: 'magnet-mecha',
+    gains: [
+      'The scrap gathers in 4.5 seconds instead of 7.5',
+      'Mecha Massacre costs 25% less to charge',
+      'Hits to the core shorten the mech half as much',
+    ],
+    costs: [
+      'Everything you do outside the mech deals 30% less damage',
+      'Steel Spike takes 30% longer to come back',
+    ],
+    stats: { cooldowns: { 'magnet-mecha': 0.75, 'magnet-spike': 1.3 } },
+  },
+
+  // ── Metal ────────────────────────────────────────────────────────
+  {
+    id: 'metal-wrecker', elementId: 'metal', name: 'Wrecker', emoji: '⛓️', tint: 0xf08028,
+    description: 'Give it a push and stand well back.',
+    showcase: 'metal-flail-craft',
+    gains: [
+      'The flail lasts 16 seconds instead of 10',
+      'A swing takes twice as long to slow down',
+      'Its head is bigger and reaches 35% further',
+    ],
+    costs: [
+      'Your blades deal 35% less damage',
+      'Chain Tether takes 40% longer to come back',
+    ],
+    stats: { cooldowns: { 'metal-chain-tether': 1.4 } },
+  },
+  {
+    id: 'metal-bloodletter', elementId: 'metal', name: 'Bloodletter', emoji: '🩸', tint: 0xe040a0,
+    description: 'It was theirs. Now it is a puddle. Soon it is yours.',
+    showcase: 'metal-slash',
+    gains: [
+      'Bleeding deals 5 a second instead of 2, and lasts 6 seconds instead of 3',
+      'Slash makes them bleed too',
+      'Blood puddles are 35% wider and hold 40 blood instead of 25',
+    ],
+    costs: [
+      'Blood Transfusion heals half as much for the same blood',
+      'You take 10% more damage',
+    ],
+    stats: { taken: 1.1 },
+  },
+  {
+    id: 'metal-ironblood', elementId: 'metal', name: 'Ironblood', emoji: '🛡️', tint: 0x4088e8,
+    description: 'Let them hit you. It is the worst thing they could do.',
+    showcase: 'metal-clot-armor',
+    gains: [
+      'Clot Armor turns blood into twice its value in shield instead of 1.25 times',
+      'It bursts into shards every 18 shield lost instead of 25',
+      'It costs 30% less to charge',
+    ],
+    costs: [
+      'Blood Transfusion works half as fast',
+      'You move 10% slower',
+    ],
+    stats: { speed: 0.9, cooldowns: { 'metal-clot-armor': 0.7 } },
+  },
+
+  // ── Plasma ────────────────────────────────────────────────────────
+  {
+    id: 'plasma-livewire', elementId: 'plasma', name: 'Livewire', emoji: '⚡', tint: 0xf0c828,
+    description: 'Never miss. Or miss, and never mind.',
+    showcase: 'plasma-burst',
+    gains: [
+      'Plasma Burst strikes five times instead of three',
+      'Each strike is 30% wider',
+      'A miss no longer snaps back at you',
+    ],
+    costs: [
+      'Unstable Arena deals 48 instead of 80',
+      'Pure CHAOS! costs 40% more to charge',
+    ],
+    stats: { cooldowns: { 'plasma-pure-chaos': 1.4 } },
+  },
+  {
+    id: 'plasma-faultline', elementId: 'plasma', name: 'Faultline', emoji: '🌋', tint: 0x38c878,
+    description: 'The floor is not on their side.',
+    showcase: 'plasma-arena',
+    gains: [
+      'Unstable Arena goes off after 2 seconds instead of 3',
+      'Your own arena hurts you for 30 instead of 80',
+      'Unstable Arena comes back 35% sooner',
+    ],
+    costs: [
+      'Plasma Burst deals 2 a strike instead of 4',
+      'Chaos Blades take 30% longer to come back',
+    ],
+    stats: { cooldowns: { 'plasma-arena': 0.65, 'plasma-chaos-blades': 1.3 } },
+  },
+  {
+    id: 'plasma-entropy', elementId: 'plasma', name: 'Entropy', emoji: '🎲', tint: 0x3c90f8,
+    description: 'Throw it all in the air. Something will land on them.',
+    showcase: 'plasma-chaos-blades',
+    gains: [
+      'Chaos Blades throws two more blades',
+      'Blades bounce for 11 seconds instead of 8',
+      'Pure CHAOS! spits a volley every 3.5 seconds instead of 5',
+    ],
+    costs: [
+      'A missed Plasma Burst strike hurts you for 4 instead of 2',
+      'Plasma Current takes 50% longer to come back',
+    ],
+    stats: { cooldowns: { 'plasma-current': 1.5 } },
+  },
+
+  // ── Gunpowder ────────────────────────────────────────────────────────
+  {
+    id: 'gunpowder-fusilier', elementId: 'gunpowder', name: 'Fusilier', emoji: '🎖️', tint: 0x4080f0,
+    description: 'Prime, load, present, fire. Again.',
+    showcase: 'gunpowder-fire',
+    gains: [
+      'Reloading takes 3.2 seconds instead of 5',
+      'A musket ball hits for 36 instead of 30',
+    ],
+    costs: [
+      'A bayonet thrust deals 7 instead of 12',
+      'One mortar at most',
+    ],
+    stats: {},
+  },
+  {
+    id: 'gunpowder-bombardier', elementId: 'gunpowder', name: 'Bombardier', emoji: '💣', tint: 0x60b840,
+    description: 'Pick a patch of ground. Nobody stands there any more.',
+    showcase: 'gunpowder-mortar-battery',
+    gains: [
+      'Five mortars at once instead of three',
+      'Each one fires every 6.5 seconds instead of 8',
+      'Mortar Battery comes back 30% sooner',
+    ],
+    costs: [
+      'A musket ball hits for 20 instead of 30',
+      'Cannon Barrage takes 40% longer to come back',
+    ],
+    stats: { cooldowns: { 'gunpowder-mortar-battery': 0.7, 'gunpowder-cannon-barrage': 1.4 } },
+  },
+  {
+    id: 'gunpowder-grenadier', elementId: 'gunpowder', name: 'Grenadier', emoji: '🔥', tint: 0xf04830,
+    description: 'Close enough to smell the powder on them.',
+    showcase: 'gunpowder-powder-slam',
+    gains: [
+      'Powder Slam comes back 40% sooner, and its powder clings for 9 seconds instead of 6',
+      'Powder explodes for 24 instead of 18',
+      'A bayonet thrust deals 18 instead of 12',
+    ],
+    costs: [
+      'Reloading takes 7 seconds instead of 5',
+      'Mortar Battery takes 60% longer to come back',
+    ],
+    stats: { cooldowns: { 'gunpowder-powder-slam': 0.6, 'gunpowder-mortar-battery': 1.6 } },
+  },
+
+  // ── Echo ────────────────────────────────────────────────────────
+  {
+    id: 'echo-resonance', elementId: 'echo', name: 'Resonance', emoji: '🔊', tint: 0xff9030,
+    description: 'Every wall says it louder.',
+    showcase: 'echo-shot',
+    gains: [
+      'A shout gains 8 damage with every wall it bounces off, up to 52',
+      'Shouts travel 30% faster',
+    ],
+    costs: [
+      'A shout that has not bounced deals 12 instead of 18',
+      'Guess deals 40% less damage',
+    ],
+    stats: {},
+  },
+  {
+    id: 'echo-oracle', elementId: 'echo', name: 'Oracle', emoji: '👁️', tint: 0x28c8a0,
+    description: 'You were never guessing.',
+    showcase: 'echo-guess',
+    gains: [
+      'A Guess right on them deals 38 instead of 30',
+      'It counts as right on them from 50 away instead of 35',
+      'Guess comes back 30% sooner',
+    ],
+    costs: [
+      'A shout deals 11 instead of 18',
+      'Bat Form takes 40% longer to come back',
+    ],
+    stats: { cooldowns: { 'echo-guess': 0.7, 'echo-bat': 1.4 } },
+  },
+  {
+    id: 'echo-vampire', elementId: 'echo', name: 'Vampire', emoji: '🧛', tint: 0xe03850,
+    description: 'It is dark, you are hungry, and they are right there.',
+    showcase: 'echo-bat',
+    gains: [
+      'Latched on, you drain 5 a bite instead of 3 and heal as much',
+      'You stay latched for 4 seconds instead of 3, and fly for 8 instead of 5',
+      'Bat Form comes back 20% sooner',
+    ],
+    costs: [
+      'A shout deals 13 instead of 18',
+      'Guess deals 30% less damage',
+    ],
+    stats: { cooldowns: { 'echo-bat': 0.8 } },
+  },
+
+  // ── Rubber ────────────────────────────────────────────────────────
+  {
+    id: 'rubber-heavyweight', elementId: 'rubber', name: 'Heavyweight', emoji: '🥊', tint: 0xf0b020,
+    description: 'Wind it all the way back. They only need hitting once.',
+    showcase: 'rubber-punch',
+    gains: [
+      'A fully wound Rubber Punch deals 48 instead of 35',
+      'Your fist reaches 30% further',
+    ],
+    costs: [
+      'A barely pulled punch deals 4 instead of 8',
+      'Sling Shot hits for 20 instead of 28',
+      'Rubberage costs 40% more to charge',
+    ],
+    stats: { cooldowns: { rubberage: 1.4 } },
+  },
+  {
+    id: 'rubber-slingshot', elementId: 'rubber', name: 'Slingshot', emoji: '🏹', tint: 0x3c98f0,
+    description: 'You are the ammunition.',
+    showcase: 'rubber-sling',
+    gains: [
+      'A launch hits for 40 instead of 28, and bounces you off two more walls towards your cursor',
+      'You fly 25% faster',
+      'Sling Shot comes back 35% sooner',
+    ],
+    costs: [
+      'Every hit after the first in one launch deals 20',
+      'Rubber Punch deals 35% less',
+      'Bounce Form takes 50% longer to come back',
+    ],
+    stats: { cooldowns: { 'rubber-sling': 0.65, 'rubber-bounce-form': 1.5 } },
+  },
+  {
+    id: 'rubber-ballpit', elementId: 'rubber', name: 'Ball Pit', emoji: '🟢', tint: 0x48c848,
+    description: 'Fill the room. Let physics sort it out.',
+    showcase: 'rubberage',
+    gains: [
+      'Rubberage throws nine more balls',
+      'They bounce for 3 seconds longer',
+      'It costs 25% less to charge',
+    ],
+    costs: [
+      'Rubber Punch deals 30% less',
+      'Sling Shot takes 50% longer to come back',
+    ],
+    stats: { cooldowns: { rubberage: 0.75, 'rubber-sling': 1.5 } },
+  },
+
+  // ── Math (id `magic`) ────────────────────────────────────────────────────────
+  {
+    id: 'magic-abacus', elementId: 'magic', name: 'Abacus', emoji: '🧮', tint: 0xf0b028,
+    description: 'Show your working. Then throw it at them.',
+    showcase: 'math-crunch',
+    gains: [
+      'Seven pillars can circle your cursor instead of five',
+      'They fly 30% faster',
+    ],
+    costs: [
+      'Rate of Pain burns 35% less',
+      'Derivitize takes 40% longer to come back',
+    ],
+    stats: { cooldowns: { 'math-derive': 1.4 } },
+  },
+  {
+    id: 'magic-integral', elementId: 'magic', name: 'Integral', emoji: '∫', tint: 0x9858f0,
+    description: 'Everything under the line belongs to you.',
+    showcase: 'math-rate',
+    gains: [
+      'Rate of Pain burns for 5.5 seconds instead of 3.5',
+      'Integrating sinks your graph half as far, so more of the ground burns',
+      'Integrate comes back 40% sooner',
+    ],
+    costs: [
+      'A pillar deals 10 instead of 16',
+      'Derivitize\'s big bombs deal 16 instead of 24',
+    ],
+    stats: { cooldowns: { 'math-integrate': 0.6 } },
+  },
+  {
+    id: 'magic-demolition', elementId: 'magic', name: 'Demolition', emoji: '💥', tint: 0xf07830,
+    description: 'The best thing to do with a curve is blow it up.',
+    showcase: 'math-derive',
+    gains: [
+      'Each of Derivitize\'s bombs throws five bomblets instead of three',
+      'Every blast is 20% wider',
+      'Derivitize comes back 30% sooner',
+    ],
+    costs: [
+      'Rate of Pain burns for 2.2 seconds instead of 3.5',
+      '42 costs 30% more to charge',
+    ],
+    stats: { splash: 1.2, cooldowns: { 'math-derive': 0.7, 'math-42': 1.3 } },
+  },
+
+  // ── Technology ────────────────────────────────────────────────────────
+  {
+    id: 'technology-streak', elementId: 'technology', name: 'Streak', emoji: '🔥', tint: 0xf08030,
+    description: 'Do not miss.',
+    showcase: 'tech-cruncher',
+    gains: [
+      'Each Cruncher hit speeds you up, and hardens and hastens your shots, twice as much',
+      'Crunchers fly 25% faster',
+    ],
+    costs: [
+      'A miss costs you twice as much',
+      'Overt Advertisement opens seven popups instead of twelve',
+    ],
+    stats: {},
+  },
+  {
+    id: 'technology-adware', elementId: 'technology', name: 'Adware', emoji: '📢', tint: 0xe850b8,
+    description: 'Congratulations! There is nowhere left to stand.',
+    showcase: 'tech-ads',
+    gains: [
+      'Overt Advertisement opens eighteen popups instead of twelve',
+      'They stay up for 5 seconds instead of 3',
+      'A touched popup lets out three critters instead of two',
+    ],
+    costs: [
+      'Crunchers deal 30% less',
+      'Zip Bomb takes 50% longer to come back',
+    ],
+    stats: { cooldowns: { 'tech-zip': 1.5 } },
+  },
+  {
+    id: 'technology-superuser', elementId: 'technology', name: 'Superuser', emoji: '🔑', tint: 0x4080f8,
+    description: 'Permission granted. You granted it.',
+    showcase: 'tech-admin',
+    gains: [
+      'The Admin Console\'s abuse bar holds 150 instead of 100',
+      'It costs 25% less to charge',
+      'Jail holds them for 4.5 seconds instead of 3',
+    ],
+    costs: [
+      'Crunchers deal 25% less',
+      'Overt Advertisement takes 50% longer to come back',
+    ],
+    stats: { cooldowns: { 'tech-admin': 0.75, 'tech-ads': 1.5 } },
+  },
+
+  // ── Fear (id `silence`) ────────────────────────────────────────────────────────
+  {
+    id: 'silence-stalker', elementId: 'silence', name: 'Stalker', emoji: '👣', tint: 0x38c078,
+    description: 'They will not see you until you want them to.',
+    showcase: 'fear-creep',
+    gains: [
+      'Creep hides you for 5 seconds instead of 3',
+      'Uncloaking frightens them up to 45% more',
+      'Creep comes back 30% sooner',
+    ],
+    costs: [
+      'A Jumpscare cast in the open takes 0.9 seconds to fire instead of 0.6',
+      'Claustrophobia lasts 3.5 seconds instead of 5',
+    ],
+    stats: { cooldowns: { 'fear-creep': 0.7 } },
+  },
+  {
+    id: 'silence-warden', elementId: 'silence', name: 'Warden', emoji: '⛓️', tint: 0xf08838,
+    description: 'Take your time. They are not going anywhere.',
+    showcase: 'fear-cage',
+    gains: [
+      'Claustrophobia holds for 7 seconds instead of 5, and drops 23% wider',
+      'Fear builds inside it more than twice as fast',
+    ],
+    costs: [
+      'Jumpscare deals 17 instead of 24',
+      'Creep takes 40% longer to come back',
+    ],
+    stats: { cooldowns: { 'fear-creep': 1.4 } },
+  },
+  {
+    id: 'silence-nightshift', elementId: 'silence', name: 'Night Shift', emoji: '🚪', tint: 0xf03848,
+    description: 'Six hours until morning. It will feel longer.',
+    showcase: 'fear-haunt',
+    gains: [
+      'Haunt lasts 22 seconds instead of 16',
+      'What gets in hurts them 40% more',
+      'It costs 25% less to charge',
+    ],
+    costs: [
+      'Panic lasts 4 seconds instead of 6',
+      'Claustrophobia takes 40% longer to come back',
+    ],
+    stats: { cooldowns: { 'fear-haunt': 0.75, 'fear-cage': 1.4 } },
+  },
+
+  // ── Subterfuge ────────────────────────────────────────────────────────
+  {
+    id: 'subterfuge-cutthroat', elementId: 'subterfuge', name: 'Cutthroat', emoji: '🗡️', tint: 0x4090f0,
+    description: 'The knife in front is a distraction.',
+    showcase: 'sub-cutter',
+    gains: [
+      'You carry one more dagger',
+      'A recalled dagger hits for 24 instead of 18',
+      'You throw them 25% faster',
+    ],
+    costs: [
+      'Spray holds 25 bullets instead of 50',
+      'Recruits stay 40% less time',
+    ],
+    stats: {},
+  },
+  {
+    id: 'subterfuge-triggerman', elementId: 'subterfuge', name: 'Triggerman', emoji: '🔫', tint: 0xf08830,
+    description: 'Negotiations have broken down.',
+    showcase: 'sub-spray',
+    gains: [
+      'Spray fires 25% faster',
+      'It holds 80 bullets instead of 50',
+      '1 money buys 40 rounds instead of 25',
+    ],
+    costs: [
+      'A recalled dagger hits for 11 instead of 18',
+      'A bribed enemy stays bribed for 5 seconds instead of 8',
+    ],
+    stats: {},
+  },
+  {
+    id: 'subterfuge-kingpin', elementId: 'subterfuge', name: 'Kingpin', emoji: '👑', tint: 0x40c060,
+    description: 'You have people for that.',
+    showcase: 'sub-recruit',
+    gains: [
+      'Four recruits at once instead of three',
+      'They stay 50% longer',
+      'You earn 1 money every 4 seconds instead of 5',
+    ],
+    costs: [
+      'A dagger hits for 5 thrown and 12 recalled, instead of 8 and 18',
+      'Dark Treachery costs 30% more to charge',
+    ],
+    stats: { cooldowns: { 'sub-treachery': 1.3 } },
+  },
 ];
 
 const BY_ID = new Map(FOCUSES.map((f) => [f.id, f]));
@@ -497,9 +1231,15 @@ export function rollNpcFocus(elementId: string, difficultyLevel = 5, rng: () => 
 
 /** Each element's own hue, which a focus turns away from. */
 const HOME_HUE: Record<string, number> = { fire: 22, water: 205, life: 125, air: 200, earth: 32,
-  oil: 34, shadow: 275, ice: 205, growth: 85, crystal: 200 };
+  oil: 34, shadow: 275, ice: 205, growth: 85, crystal: 200,
+  soul: 270, hunt: 18, sand: 45, gravity: 275, creation: 25,
+  magnet: 350, metal: 350, plasma: 285, gunpowder: 25, echo: 235,
+  rubber: 348, magic: 165, technology: 160, silence: 268, subterfuge: 352,
+  ...Object.assign({}, ...SETS.map((x) => x.homeHue)) };
 /** How saturated a colour must be to count as fully coloured; Air and Earth are drawn in near-greys. */
-const GREY_LIFT: Record<string, number> = { air: 0.45, earth: 0.3, ice: 0.4, crystal: 0.45, oil: 0.25 };
+const GREY_LIFT: Record<string, number> = { air: 0.45, earth: 0.3, ice: 0.4, crystal: 0.45, oil: 0.25, creation: 0.3,
+  metal: 0.35, gunpowder: 0.3, echo: 0.4, technology: 0.25, silence: 0.3, subterfuge: 0.3,
+  ...Object.assign({}, ...SETS.map((x) => x.greyLift)) };
 
 function toHsl(c: number): [number, number, number] {
   const r = ((c >> 16) & 0xff) / 255, g = ((c >> 8) & 0xff) / 255, b = (c & 0xff) / 255;

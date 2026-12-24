@@ -9,9 +9,6 @@ import { FULL_SAIL } from './gimmicks/fullSail';
 import { PATCHWORK } from './gimmicks/patchwork';
 import { ROPE_WALK } from './gimmicks/ropeWalk';
 import { THE_LOOM } from './gimmicks/theLoom';
-import {
-  ART_HEM, SAILMAKER_FISH, SAILMAKER_FISHERIES, SAILMAKER_ITEMS, SAILMAKER_SCRIPTS, SAILMAKER_SHOPS,
-} from './items';
 import { SAILMAKER_QUESTS } from './quests';
 
 /**
@@ -25,7 +22,7 @@ export const SAILMAKER_COURT: CourtBundle = {
     isle: 'water',
     element: 'cloth',
     name: 'The Sailmaker\'s Court',
-    prince: { id: 'hem', name: 'Prince Hem', title: 'Royal Tailor of the Sailmaker\'s Court', artifact: ART_HEM },
+    prince: { id: 'hem', name: 'Prince Hem', title: 'Royal Tailor of the Sailmaker\'s Court' },
     tier: 2,
     area: 'sailmaker',
     floor: sailmakerFloor,
@@ -36,10 +33,5 @@ export const SAILMAKER_COURT: CourtBundle = {
   area: SAILMAKER_AREA,
   gimmicks: [DRYING_LINES, ROPE_WALK, FULL_SAIL, THE_LOOM, PATCHWORK],
   boss: HEM_BOSS,
-  items: SAILMAKER_ITEMS,
-  scripts: SAILMAKER_SCRIPTS,
-  shops: SAILMAKER_SHOPS,
-  fish: SAILMAKER_FISH,
-  fisheries: SAILMAKER_FISHERIES,
   fallen: FALLEN,
 };

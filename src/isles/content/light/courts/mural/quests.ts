@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { GALLERY, SCAFFOLD } from './area';
-import { FISH_EEL } from './items';
 
 /**
  * The Mural Court's five side quests.
@@ -21,25 +20,25 @@ export const MURAL_QUESTS: QuestDef[] = [
     offer: [
       'Forty thousand left eyes, and not one shadow. Not one. I want to paint one, stranger. Just one. A small one.',
       'Under his heel, on the Mural. Where nobody looks. But there\'s no umber in the court. Not a grain.',
-      'Except in the eels. The umber eels under the bridge ink pure umber when they bite. Catch me one?',
+      'Except on the river bed. We washed our brushes there, before. Umber sinks, and the carp root in it. Catch me two?',
     ],
     accept: [
-      'Iron rod or better — the river gums a soft line. Below the bridge, at the bottom. Mind nobody sees.',
+      'Below the bridge, at the bottom. They come up brown to the gills, and it\'s the brown I want. Mind nobody sees.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_EEL, count: 1 },
-        hint: 'Catch an umber eel in the pigment river below the footbridge',
+        objective: { kind: 'fish', fish: 'fish-carp', count: 2 },
+        hint: 'Catch 2 Carp in the Pigment River below the footbridge',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'mural-tobiah', item: FISH_EEL, count: 1,
+          kind: 'deliver', npc: 'mural-tobiah', item: 'fish-carp', count: 2,
           lines: [
-            'Look at the ink on your hands. That\'s it. That\'s the colour. I\'d forgotten. I\'d actually forgotten.',
+            'Look at the mud on your hands. That\'s it. That\'s the colour. I\'d forgotten. I\'d actually forgotten.',
             'I\'m going up. Stand at the foot of the scaffold and whistle if a censor comes. One thumbnail. That\'s all.',
           ],
         },
-        hint: 'Bring the umber eel to Tobiah Fresco at the scaffold',
+        hint: 'Bring the 2 Carp to Tobiah Fresco at the scaffold',
       },
       {
         objective: { kind: 'visit', area: 'mural', at: { x: SCAFFOLD.x + 60, y: SCAFFOLD.y + 60 }, r: 70, label: 'Keep watch at the scaffold' },
@@ -275,8 +274,8 @@ export const MURAL_QUESTS: QuestDef[] = [
     ],
     complete: [
       'He has asked me for a lamp. He is in the back room, turning the canvases round. Every one has a shadow.',
-      'He put a chalk drawing in the empty frame. A shadow. Nobody\'s, just a shadow. He signed it. Take the purse.',
+      'He put a chalk drawing in the empty frame. A shadow. Nobody\'s, just a shadow. He signed it. Take the purse, and the crate.',
     ],
-    reward: { orbs: 15, coins: 220 },
+    reward: { orbs: 15, coins: 220, crate: 'item-common' },
   },
 ];

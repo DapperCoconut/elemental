@@ -12,6 +12,10 @@ import type { HubReturn } from './HubDuel';
 import { drawElementShard, goodsName, SHARD_ELEMENTS, shardId } from './HubGoods';
 import { DUNGEON_FLOOR, floorGems, FLOORS, gemMax, GEMS, MAX_BLOW, reward, trapdoorChance } from './HubMine';
 import { Hub, HubListener } from './HubNet';
+import { lastFind } from './HubPay';
+import { bottleName } from '../potions/PotionDefs';
+import { rockMult } from '../potions/PotionSave';
+import { braceMult, note as noteQuest } from '../quests/Quests';
 import type { HubCard, HubPos } from './HubTypes';
 import { drawGem, drawPad, drawRock, drawStump, PadKind, paintMine } from './MineArt';
 import { Foe, FoeKind, FoeWorld, makeFoe, MineFoes, slowOf } from './MineFoes';
@@ -63,15 +67,18 @@ export class MineKit {
   private tally!: Phaser.GameObjects.Text;
   private note!: Phaser.GameObjects.Text;
   private ground: Phaser.GameObjects.RenderTexture | null = null;
-  private got = { shards: 0, corrupt: 0, fuel: 0 };
+  private got: { shards: number; corrupt: number; fuel: number; potion?: string } = { shards: 0, corrupt: 0, fuel: 0 };
   private prize: string | null = null;
   private working: Foe | null = null;
   /** Between floors, in the dark. */
   private busy = false;
   private gone = false;
+  /** Stone's pick-brace, if you have one. */
+  private brace = 1;
   private fights: MineFoes;
 
   constructor(private api: HubArenaApi) {
+    this.brace = braceMult();
     const kit = this;
     const world: FoeWorld = {
       get player() { return kit.api.player; },
@@ -145,7 +152,8 @@ export class MineKit {
   private struck(f: Fighter, n: number): void {
     const o = this.foes.find((x) => x.f === f);
     if (!(n > 0) || !o?.up || this.busy) return;
-    const a = Math.min(MAX_BLOW, n), now = this.api.scene.time.now;
+    // A Mining Potion and a pick-brace work on anything down here that is stone.
+    const a = Math.min(MAX_BLOW, n) * (o.gem >= 0 || o.kind === 'gem' || o.kind === 'rock' ? rockMult() * this.brace : 1), now = this.api.scene.time.now;
     if (o.gem >= 0) Hub.dig(o.gem, a); else o.hp -= a;
     this.working = o;
     o.shake = Math.min(1, o.shake + 0.25 + n / 80);
@@ -247,8 +255,10 @@ export class MineKit {
       const r = reward(i, mimic);
       this.got.shards += r.shards; this.got.corrupt += r.corrupt; this.got.fuel += r.fuel;
       Sfx.play('ui-purchase');
-      if (r.fuel) this.say(`THE ELDER IS DEAD\n+${r.fuel} NIGHTMARE FUEL   +${r.corrupt} CORRUPT SHARDS`, '#e0a8ff', 3400);
-      else if (r.corrupt) this.say(`+${r.corrupt} CORRUPT SHARDS`, '#d58cff', 1100);
+      const find = lastFind ? `\n${bottleName(lastFind).toUpperCase()}` : '';
+      if (lastFind) this.got.potion = lastFind;
+      if (r.fuel) this.say(`THE ELDER IS DEAD\n+${r.fuel} NIGHTMARE FUEL   +${r.corrupt} CORRUPT SHARDS${find}`, '#e0a8ff', 3400);
+      else if (r.corrupt) this.say(`+${r.corrupt} CORRUPT SHARDS${find}`, '#d58cff', find ? 2600 : 1100);
       if (!o || mimic || this.busy || this.pads.some((p) => p.kind === 'trap') || Math.random() >= trapdoorChance(i)) return;
       this.say('A TRAPDOOR!', '#ffc873', 2200);
       Sfx.play('fear-door');
@@ -285,6 +295,7 @@ export class MineKit {
         const { player } = this.api;
         player.heal(Math.round(player.maxHp * 0.2));
         Sfx.play('level-up');
+        if (d.room + 1 === ROOMS.length) noteQuest({ on: 'dungeon' });
         this.say(d.room + 1 < ROOMS.length ? 'CLEARED' : 'DUNGEON CLEARED', '#a8ffb8');
         return;
       }

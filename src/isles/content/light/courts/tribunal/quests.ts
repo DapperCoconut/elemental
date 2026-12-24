@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { COURTHOUSE, SCALE } from './area';
-import { FISH_BARBEL, FISH_GAR } from './items';
 
 /**
  * The Tribunal Court's five side quests.
@@ -80,36 +79,36 @@ export const TRIBUNAL_QUESTS: QuestDef[] = [
     reward: { orbs: 12, coins: 90 },
   },
 
-  // ── 2. Bail in Barbels — fish + deliver + duel ───────────────────────
+  // ── 2. Bail in Perch — fish + deliver + duel ───────────────────────
   {
     id: 'tribunal-q-bail-in-barbels',
     area: 'tribunal',
-    name: 'Bail in Barbels',
+    name: 'Bail in Perch',
     giver: 'tribunal-mott',
     offer: [
       'My boy Tam\'s in the cells for pulling his hat down over his eyes. Over his EYES. That\'s shade, they said.',
-      'Bail\'s two barbels. Don\'t laugh. Forty years back a clerk wrote "barbel" for "bail" and nobody dared fix it.',
+      'Bail\'s two perch. Don\'t laugh. It was two purses. Forty years back a clerk wrote "perch" and nobody dared fix it.',
       'Clarity says a written law is a seen law. So it\'s fish. I can\'t fish — my hands shake in this heat.',
-      'Catch two bail barbels from the Fountain and take them to Pettifer, the Clerk of Bail?',
+      'Catch two perch from the Fountain and take them to Pettifer, the Clerk of Bail?',
     ],
     accept: [
       'Cast off the rim. They hide under the coins at the bottom, the only dark place in the court.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_BARBEL, count: 2 },
-        hint: 'Catch 2 bail barbels in the Fountain of Testimony',
+        objective: { kind: 'fish', fish: 'fish-perch', count: 2 },
+        hint: 'Catch 2 Perch in the Fountain of Testimony',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'tribunal-pettifer', item: FISH_BARBEL, count: 2,
+          kind: 'deliver', npc: 'tribunal-pettifer', item: 'fish-perch', count: 2,
           lines: [
-            'Two barbels. Wet, whiskered, in order. Bail is posted for Tam Haddle. I\'ll stamp it. Ah.',
+            'Two perch. Wet, striped, in order. Bail is posted for Tam Haddle. I\'ll stamp it. Ah.',
             'Ah. The Bailiff is reading over my shoulder. He says bail is revoked if the fish were caught in shade.',
             'They were caught in the Fountain. At noon. He says the bottom of the Fountain is shady. He\'s coming.',
           ],
         },
-        hint: 'Bring the 2 barbels to Clerk Pettifer by the courthouse steps',
+        hint: 'Bring the 2 Perch to Clerk Pettifer by the courthouse steps',
       },
       {
         objective: {
@@ -138,9 +137,9 @@ export const TRIBUNAL_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Tam\'s out! He\'s got his hat in his hand, he won\'t put it on. I told him to put it on. Put it ON, Tam.',
-      'Here — the last fish I bought before my hands went. A gavel gar. I was saving it for his release.',
+      'Here — a Heal Potion, brewed off the last perch I caught before my hands went. I was saving it for his release.',
     ],
-    reward: { orbs: 11, coins: 80, item: FISH_GAR, itemCount: 1 },
+    reward: { orbs: 11, coins: 80, potions: ['heal:b'] },
   },
 
   // ── 3. Juror Seven — talk + visit + defeat ───────────────────────────
@@ -282,8 +281,8 @@ export const TRIBUNAL_QUESTS: QuestDef[] = [
     complete: [
       'He came out onto the steps with his wig in his hands. He walked to the scale and looked in the pan.',
       'It was empty, child. It was always empty. It hung low because somebody bent the beam, years ago.',
-      'He sat down in the shade of it. The only shade in the court. Nobody arrested him. Take the Bench\'s purse.',
+      'He sat down in the shade of it. The only shade in the court. Nobody arrested him. The Bench\'s purse and crate are yours.',
     ],
-    reward: { orbs: 15, coins: 240 },
+    reward: { orbs: 15, coins: 240, crate: 'treasure-rare' },
   },
 ];

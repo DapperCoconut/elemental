@@ -3,7 +3,6 @@ import { STARFALL_AREA } from './area';
 import { NOVA_BOSS } from './nova';
 import { STARFALL_ENCOUNTERS } from './encounters';
 import { starfallFloor } from './floor';
-import { STARFALL_FISH, STARFALL_FISHERIES, STARFALL_ITEMS, STARFALL_SCRIPTS, STARFALL_SHOPS } from './items';
 import { STARFALL_QUESTS } from './quests';
 import { shootingStarsGimmick } from './gimmicks/shootingStars';
 import { constellationGimmick } from './gimmicks/constellation';
@@ -28,7 +27,7 @@ export const STARFALL_COURT: CourtBundle = {
     isle: 'air',
     element: 'astra',
     name: 'The Starfall Court',
-    prince: { id: 'nova', name: 'Prince Nova', title: 'the Evening Star', artifact: 'art-nova' },
+    prince: { id: 'nova', name: 'Prince Nova', title: 'the Evening Star' },
     tier: 4,
     area: 'starfall',
     floor: starfallFloor,
@@ -39,10 +38,5 @@ export const STARFALL_COURT: CourtBundle = {
   area: STARFALL_AREA,
   gimmicks: GIMMICKS,
   boss: NOVA_BOSS,
-  items: STARFALL_ITEMS,
-  scripts: STARFALL_SCRIPTS,
-  shops: STARFALL_SHOPS,
-  fish: STARFALL_FISH,
-  fisheries: STARFALL_FISHERIES,
   fallen: FALLEN,
 };

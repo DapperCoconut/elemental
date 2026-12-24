@@ -7,10 +7,10 @@ import type { KitArenaApi, KitBot, KitModule, Owner } from './KitModule';
 import { immortalityElement } from '../immortality';
 import { CodeUi } from './CodeUi';
 import {
-  CREATE_MS, HOSTS, HOST_MAP, HostId, MIN_HOST_COST, START_POWER, Slot, abilityText, buildCost, decodeMods, encodeMods, isHostId,
+  CREATE_MS, HOSTS, HOST_MAP, HostId, START_POWER, Slot, abilityText, decodeMods, encodeMods, isHostId,
 } from './ImmortalityDefs';
 import {
-  ChampLook, ChampionAvatar, IM, blankLook, paintChampionStatic, paintGod, paintStarfield, sizeOfLook,
+  ChampLook, ChampionAvatar, IM, blankLook, inGold, paintChampionStatic, paintGod, paintStarfield, sizeOfLook,
 } from './ImmortalityVisuals';
 
 const BOTH: Owner[] = ['player', 'npc'];
@@ -59,6 +59,24 @@ const Q = {
   brightMs: 1000, blastR: 160, base: 15, perHp: 0.45, chosenPerHp: 0.35,
   abyssDrain: 0.45, abyssMin: 0.1, abyssBase: 20, abyssPer: 1.1, abyssLethal: 1.3,
 };
+
+// Focuses
+/** Legion: cheap, frail champions, each angrier than the last. */
+const LEGION_HOST_COST = 0.6;
+const LEGION_HP = 0.7;
+const LEGION_DMG_PER = 0.08;
+const LEGION_DMG_STEPS = 5;
+/** Paragon: dear champions who earn their power back by lasting. */
+const PARAGON_HP = 1.35;
+const PARAGON_COST = 1.3;
+const PARAGON_REGEN = 3;
+const PARAGON_REGEN_MAX = 200;
+const PARAGON_BLAST = 0.6;
+/** Swansong: a wide, quick blast that pays some of its champion back. */
+const SWANSONG_R = 216;
+const SWANSONG_BRIGHT_MS = 600;
+const SWANSONG_REFUND = 30;
+const SWANSONG_HIT = 0.75;
 
 interface Pt { x: number; y: number }
 
@@ -149,6 +167,9 @@ interface Side {
   ptrWasDown: boolean;
   botAbyssUntil: number;
   spawnedAt: number;
+  /** Champions sent down this fight (Legion), and power won back (Paragon). */
+  sent: number;
+  regained: number;
 }
 
 function makeSide(): Side {
@@ -157,7 +178,7 @@ function makeSide(): Side {
     ammo: GN.ammo, reloadUntil: 0, holdMs: 0, rev: 0, trigUntil: 0, focus: 0,
     dash: null, spin: null, volley: null, hook: null, rain: null, quake: null,
     shield: 0, shieldUntil: 0, shieldRegenAt: 0, rageUntil: 0, bright: null, abyss: null, pendingBless: false,
-    swingAt: -9999, swingKind: 'slash', burnAcc: 0, regenAcc: 0, ptrWasDown: false, botAbyssUntil: 0, spawnedAt: 0,
+    swingAt: -9999, swingKind: 'slash', burnAcc: 0, regenAcc: 0, ptrWasDown: false, botAbyssUntil: 0, spawnedAt: 0, sent: 0, regained: 0,
   };
 }
 
@@ -228,6 +249,36 @@ export class ImmortalityKit implements KitModule {
   private get online(): boolean { return this.api.isOnline && !this.api.isInvasion; }
   private mx(x: number): number { return this.api.width - x; }
   private send(id: string): void { if (this.online) this.api.broadcast(id); }
+
+  private focus(owner: Owner, name: 'legion' | 'paragon' | 'swansong'): boolean {
+    return this.api.hasFocus(owner, `immortality-${name}`);
+  }
+  private hostCost(owner: Owner, host: HostId): number {
+    const c = HOST_MAP[host].cost;
+    return Math.round(c * (this.focus(owner, 'legion') ? LEGION_HOST_COST : this.focus(owner, 'paragon') ? PARAGON_COST : 1));
+  }
+  private modCost(owner: Owner, cost: number): number { return Math.round(cost * (this.focus(owner, 'paragon') ? PARAGON_COST : 1)); }
+  /** What a build costs this side, focus and all. */
+  private costOf(owner: Owner, host: HostId, mods: Iterable<string>): number {
+    let c = this.hostCost(owner, host);
+    for (const m of mods) c += this.modCost(owner, HOST_MAP[host].mods.find((d) => d.id === m)?.cost ?? 0);
+    return c;
+  }
+  private minCost(owner: Owner): number { return Math.min(...HOSTS.map((h) => this.hostCost(owner, h.id))); }
+  private hpMult(owner: Owner): number { return this.focus(owner, 'legion') ? LEGION_HP : this.focus(owner, 'paragon') ? PARAGON_HP : 1; }
+  private blastR(owner: Owner): number { return this.focus(owner, 'swansong') ? SWANSONG_R : Q.blastR; }
+  private brightMs(owner: Owner): number { return this.focus(owner, 'swansong') ? SWANSONG_BRIGHT_MS : Q.brightMs; }
+  private blastMult(owner: Owner): number { return this.focus(owner, 'paragon') ? PARAGON_BLAST : 1; }
+  /** Swansong: a champion spent on a blast is not all wasted. */
+  private refund(owner: Owner): void {
+    if (this.focus(owner, 'swansong')) this.side(owner).power = Math.min(START_POWER, this.side(owner).power + SWANSONG_REFUND);
+  }
+  private build(owner: Owner, host: HostId, mods: Set<string>, blessed: boolean): Champ {
+    const c = makeChamp(host, mods, blessed);
+    c.maxHp = Math.round(c.maxHp * this.hpMult(owner));
+    if (this.focus(owner, 'legion')) c.dmg *= 1 + LEGION_DMG_PER * Math.min(LEGION_DMG_STEPS, this.side(owner).sent);
+    return c;
+  }
 
   isImm(owner: Owner): boolean {
     if (owner === 'npc' && this.api.isInvasion) return false;
@@ -324,19 +375,20 @@ export class ImmortalityKit implements KitModule {
   }
 
   /** Every hit the god's own sim decides. Returns what landed. */
-  private hurt(owner: Owner, t: Fighter, base: number, x: number, y: number, o: { aoe?: boolean; raw?: boolean } = {}): number {
+  private hurt(owner: Owner, t: Fighter, base: number, x: number, y: number, o: { aoe?: boolean; raw?: boolean; blast?: boolean } = {}): number {
     if (!this.simulates(owner) || !this.alive(t) || base <= 0) return 0;
-    const dmg = Math.max(1, Math.round(o.raw ? base : base * this.dmgMult(owner, t)));
+    const soft = this.focus(owner, 'swansong') && !o.blast ? SWANSONG_HIT : 1;
+    const dmg = Math.max(1, Math.round(o.raw ? base : base * this.dmgMult(owner, t) * soft));
     t.lastDamageOwner = owner;
     t.lastIncomingDamage = 0;
     t.takeDamage(dmg, { source: this.fighter(owner), sourceX: x, sourceY: y, aoe: o.aoe });
     return Math.max(0, t.lastIncomingDamage);
   }
 
-  private aoe(owner: Owner, x: number, y: number, r: number, base: number, raw = false): void {
+  private aoe(owner: Owner, x: number, y: number, r: number, base: number, raw = false, blast = false): void {
     for (const t of this.targetsOf(owner)) {
       if (Math.hypot(t.x - x, t.y - y) > r + this.bodyR(t)) continue;
-      this.hurt(owner, t, base, x, y, { aoe: true, raw });
+      this.hurt(owner, t, base, x, y, { aoe: true, raw, blast });
     }
     if (this.simulates(owner)) this.api.notifyAoe(x, y, r, owner, base);
   }
@@ -442,7 +494,7 @@ export class ImmortalityKit implements KitModule {
     const f = this.fighter(owner);
     this.addFx('boom', owner, f.x, f.y, { r: 50, ms: 500 });
     this.sfx(owner, 'holy-chord', f.x, 0.7, 0.6);
-    if (s.power < MIN_HOST_COST) return false;
+    if (s.power < this.minCost(owner)) return false;
     f.hp = Math.max(1, f.maxHp);
     this.openCreation(owner);
     if (owner === 'player') this.send('imx-dn');
@@ -469,7 +521,7 @@ export class ImmortalityKit implements KitModule {
   private openCreation(owner: Owner): void {
     const s = this.side(owner);
     this.clearChampionState(s);
-    const host = s.power >= HOST_MAP[s.lastHost].cost ? s.lastHost : (HOSTS.find((h) => h.cost <= s.power)?.id ?? 'sword');
+    const host = s.power >= this.hostCost(owner, s.lastHost) ? s.lastHost : (HOSTS.find((h) => this.hostCost(owner, h.id) <= s.power)?.id ?? 'sword');
     s.creating = { until: this.now + CREATE_MS, host, mods: new Set(), botAt: this.now + 1400 + Math.random() * 1800 };
     const f = this.fighter(owner);
     if (this.owns(f) && f.active) {
@@ -492,14 +544,15 @@ export class ImmortalityKit implements KitModule {
   /** Spend the power and send the champion down. The sim that owns the god decides; the relay mirrors. */
   completeCreation(owner: Owner, host: HostId, mods: Set<string>, relayed = false): boolean {
     const s = this.side(owner);
-    const cost = buildCost(host, mods);
+    const cost = this.costOf(owner, host, mods);
     if (!relayed && cost > s.power) { Sfx.play('ui-denied', { volume: 0.4 }); return false; }
     s.power = Math.max(0, s.power - cost);
     const blessed = s.pendingBless;
     s.pendingBless = false;
     s.creating = null;
     s.lastHost = host;
-    const c = makeChamp(host, mods, blessed);
+    const c = this.build(owner, host, mods, blessed);
+    s.sent += 1;
     s.champ = c;
     s.ammo = c.ammoMax;
     s.spawnedAt = this.now;
@@ -525,26 +578,27 @@ export class ImmortalityKit implements KitModule {
     if (!cr) return;
     let host = cr.host;
     let mods = new Set(cr.mods);
-    if (HOST_MAP[host].cost > s.power) {
-      host = [...HOSTS].reverse().find((h) => h.cost <= s.power)?.id ?? 'sword';
+    if (this.hostCost(owner, host) > s.power) {
+      host = [...HOSTS].reverse().find((h) => this.hostCost(owner, h.id) <= s.power)?.id ?? 'sword';
       mods = new Set();
     }
-    for (const m of [...mods].reverse()) if (buildCost(host, mods) > s.power) mods.delete(m);
+    for (const m of [...mods].reverse()) if (this.costOf(owner, host, mods) > s.power) mods.delete(m);
     this.completeCreation(owner, host, mods);
   }
 
   /** The bot's champion: a host it can afford, then mods at random, keeping a reserve for one more. */
   private botBuild(owner: Owner): { host: HostId; mods: Set<string> } {
     const s = this.side(owner);
-    const affordable = HOSTS.filter((h) => h.cost <= s.power);
+    const affordable = HOSTS.filter((h) => this.hostCost(owner, h.id) <= s.power);
     const pick = affordable[Math.floor(Math.random() * affordable.length)] ?? HOSTS[0];
     const mods = new Set<string>();
-    const reserve = s.power - pick.cost >= MIN_HOST_COST * 2 ? MIN_HOST_COST : 0;
+    const min = this.minCost(owner);
+    const reserve = s.power - this.hostCost(owner, pick.id) >= min * 2 ? min : 0;
     const order = Phaser.Utils.Array.Shuffle([...pick.mods]);
     for (const m of order) {
       if (m.id === 'chosen' && Math.random() < 0.6) continue;
       if (Math.random() < 0.45) continue;
-      if (buildCost(pick.id, [...mods, m.id]) <= s.power - reserve) mods.add(m.id);
+      if (this.costOf(owner, pick.id, [...mods, m.id]) <= s.power - reserve) mods.add(m.id);
     }
     return { host: pick.id, mods };
   }
@@ -960,7 +1014,7 @@ export class ImmortalityKit implements KitModule {
       this.sfx(owner, 'dark-drain', f.x, 0.8, 0.7);
       return;
     }
-    s.bright = { start: this.now, until: this.now + Q.brightMs };
+    s.bright = { start: this.now, until: this.now + this.brightMs(owner) };
     this.avatars[owner]?.play('raise');
     this.sfx(owner, 'beam-charge', f.x, 1, 0.7);
   }
@@ -973,13 +1027,13 @@ export class ImmortalityKit implements KitModule {
     if (!c) return;
     const chosen = c.mods.has('chosen');
     const hp = Math.max(0, f.hp);
-    const dmg = Q.base + (chosen ? Q.chosenPerHp : Q.perHp) * hp;
-    const r = splashOf(f, Q.blastR);
-    this.aoe(owner, f.x, f.y, r, dmg);
+    const dmg = (Q.base + (chosen ? Q.chosenPerHp : Q.perHp) * hp) * this.blastMult(owner);
+    const r = splashOf(f, this.blastR(owner));
+    this.aoe(owner, f.x, f.y, r, dmg, false, true);
     this.addFx('boom', owner, f.x, f.y, { r, ms: 650 });
     this.sfx(owner, 'explosion-large', f.x, 1, 0.9);
     this.sfx(owner, 'holy-chord', f.x, 1.3, 0.5);
-    if (!chosen) this.killChampion(owner);
+    if (!chosen) { this.refund(owner); this.killChampion(owner); }
   }
 
   /** Abyss: let go of Q. `drained` is what the owner poured in (the relay carries it). */
@@ -1002,10 +1056,10 @@ export class ImmortalityKit implements KitModule {
       }
       if (f.hp <= 0.5) lethal = true;
     }
-    let dmg = Q.abyssBase + Q.abyssPer * drained;
+    let dmg = (Q.abyssBase + Q.abyssPer * drained) * this.blastMult(owner);
     if (lethal) dmg *= Q.abyssLethal;
-    const r = splashOf(f, 130 + drained * 0.3);
-    this.aoe(owner, f.x, f.y, r, dmg);
+    const r = splashOf(f, (130 + drained * 0.3) * (this.blastR(owner) / Q.blastR));
+    this.aoe(owner, f.x, f.y, r, dmg, false, true);
     this.addFx('boom', owner, f.x, f.y, { r, ms: 700 });
     this.addFx('ring', owner, f.x, f.y, { r: r * 1.1, ms: 600 });
     this.sfx(owner, 'black-hole', f.x, 1.1, 0.7);
@@ -1013,6 +1067,7 @@ export class ImmortalityKit implements KitModule {
     if (owner === 'player') this.send(`imx-ab:${Math.round(drained)}:${lethal ? 1 : 0}`);
     if (lethal) {
       s.pendingBless = true;
+      this.refund(owner);
       this.killChampion(owner);
     }
   }
@@ -1229,6 +1284,11 @@ export class ImmortalityKit implements KitModule {
       if (!c) continue;
       const f = this.fighter(owner);
       if (!this.alive(f)) continue;
+      // Paragon: a champion who lasts pays for the next one, up to a point.
+      if (this.focus(owner, 'paragon')) {
+        const back = Math.min(PARAGON_REGEN * dt, PARAGON_REGEN_MAX - s.regained, START_POWER - s.power);
+        if (back > 0) { s.regained += back; s.power += back; }
+      }
       // Gun.
       if (c.host === 'gun') {
         if (s.reloadUntil && now >= s.reloadUntil) this.finishReload(owner);
@@ -1356,7 +1416,7 @@ export class ImmortalityKit implements KitModule {
         look.shield = s.shield;
         look.blessed = c.blessed;
         look.spin += (c.mods.has('commando') ? s.rev * 40 + (now - (s.readyAt.click ?? 0) < 120 ? 20 : 0) : 0) * delta / 1000;
-        look.bright = s.bright ? Phaser.Math.Clamp((now - s.bright.start) / Q.brightMs, 0, 1)
+        look.bright = s.bright ? Phaser.Math.Clamp((now - s.bright.start) / this.brightMs(owner), 0, 1)
           : s.abyss ? Math.min(1, 0.3 + (now - s.abyss.start) / 3000) : 0;
         // Swing: a slash sweeps across, a slam lifts then drops.
         const k = (now - s.swingAt) / 200;
@@ -1601,7 +1661,7 @@ export class ImmortalityKit implements KitModule {
       const gp = this.godPos(owner);
       const f = this.fighter(owner);
       const look = s.champ && f ? Math.atan2(f.y - gp.y, f.x - gp.x) : Math.PI / 2;
-      paintGod(ug, gp.x, gp.y, 24, look, t, !!s.creating);
+      inGold((c) => col(owner, c), () => paintGod(ug, gp.x, gp.y, 24, look, t, !!s.creating));
       const bw = 120;
       const bx = gp.x - bw / 2, by = gp.y + 32;
       ug.fillStyle(0x1a1208, 0.85);
@@ -1665,11 +1725,12 @@ export class ImmortalityKit implements KitModule {
     const now = this.now;
     ui.begin();
     paintStarfield(ui.g, W, H, t, 1);
-    const gold = IM.gold, lit = IM.goldLit;
+    const hue = (c: number): number => this.api.color('player', c);
+    const gold = hue(IM.gold), lit = hue(IM.goldLit);
     ui.text(W / 2, 26, 'CREATION', { size: 26, color: lit, ox: 0.5, oy: 0.5, bold: true });
-    const cost = buildCost(cr.host, cr.mods);
+    const cost = this.costOf('player', cr.host, cr.mods);
     const left = Math.max(0, cr.until - now);
-    ui.text(W / 2, 52, `POWER ${s.power}   ·   ${Math.ceil(left / 1000)}s`, { size: 13, color: gold, ox: 0.5, oy: 0.5 });
+    ui.text(W / 2, 52, `POWER ${Math.floor(s.power)}   ·   ${Math.ceil(left / 1000)}s`, { size: 13, color: gold, ox: 0.5, oy: 0.5 });
     ui.box(W / 2 - 200, 62, 400, 3, 0x3a2a08, 0.9);
     ui.box(W / 2 - 200, 62, 400 * (left / CREATE_MS), 3, gold, 1);
 
@@ -1678,13 +1739,14 @@ export class ImmortalityKit implements KitModule {
     HOSTS.forEach((h, i) => {
       const x = x0 + i * (cw + gap);
       const sel = cr.host === h.id;
-      const can = h.cost <= s.power;
+      const price = this.hostCost('player', h.id);
+      const can = price <= s.power;
       ui.box(x, y0, cw, chh, sel ? 0x2a1e08 : 0x0d0b20, sel ? 0.95 : 0.8, sel ? lit : (can ? 0x8a6a2a : 0x3a3048), 1, sel ? 2 : 1);
       const look = { ...blankLook(h.id), mods: sel ? cr.mods : new Set<string>() };
-      paintChampionStatic(ui.g, x + cw / 2, y0 + 62, 1.5, look, t + i, can ? 1 : 0.35);
+      inGold(hue, () => paintChampionStatic(ui.g, x + cw / 2, y0 + 62, 1.5, look, t + i, can ? 1 : 0.35));
       ui.text(x + cw / 2, y0 + 112, h.name, { size: 15, color: can ? lit : 0x7a7088, ox: 0.5, oy: 0.5, bold: true });
-      ui.text(x + cw / 2, y0 + 131, `${h.cost} power  ·  ${h.hp} health`, { size: 11, color: can ? gold : 0x7a7088, ox: 0.5, oy: 0.5 });
-      ui.text(x + cw / 2, y0 + 150, h.desc, { size: 10, color: 0xd8d0e8, ox: 0.5, oy: 0.5, maxW: cw - 12 });
+      ui.text(x + cw / 2, y0 + 131, `${price} power  ·  ${Math.round(h.hp * this.hpMult('player'))} health`, { size: 11, color: can ? gold : 0x7a7088, ox: 0.5, oy: 0.5 });
+      ui.text(x + cw / 2, y0 + 150, h.desc.replace(`${h.hp} health`, `${Math.round(h.hp * this.hpMult('player'))} health`), { size: 10, color: 0xd8d0e8, ox: 0.5, oy: 0.5, maxW: cw - 12 });
       ui.button(x, y0, cw, chh, '', () => {
         if (!can) { Sfx.play('ui-denied', { volume: 0.4 }); return; }
         if (cr.host !== h.id) { cr.host = h.id; cr.mods = new Set(); Sfx.play('ui-click', { volume: 0.5 }); }
@@ -1698,12 +1760,13 @@ export class ImmortalityKit implements KitModule {
     host.mods.forEach((m, i) => {
       const y = my + i * (mh + 6);
       const on = cr.mods.has(m.id);
-      const fits = on || cost + m.cost <= s.power;
+      const price = this.modCost('player', m.cost);
+      const fits = on || cost + price <= s.power;
       ui.box(mx, y, mw, mh, on ? 0x2a1e08 : 0x0d0b20, 0.85, on ? lit : (fits ? 0x6a5020 : 0x3a3048), 1, on ? 2 : 1);
       ui.box(mx + 10, y + 13, 16, 16, on ? gold : 0x000000, on ? 1 : 0.4, fits ? gold : 0x5a5068);
       if (on) ui.text(mx + 18, y + 21, '✓', { size: 13, color: 0x2a1a00, ox: 0.5, oy: 0.5, bold: true });
       ui.text(mx + 36, y + 12, m.name, { size: 13, color: fits ? lit : 0x7a7088, oy: 0.5, bold: true });
-      ui.text(mx + mw - 10, y + 12, `${m.cost}`, { size: 13, color: fits ? gold : 0x7a7088, ox: 1, oy: 0.5, bold: true });
+      ui.text(mx + mw - 10, y + 12, `${price}`, { size: 13, color: fits ? gold : 0x7a7088, ox: 1, oy: 0.5, bold: true });
       ui.text(mx + 36, y + 30, m.desc, { size: 10, color: 0xd8d0e8, oy: 0.5, maxW: mw - 48 });
       ui.button(mx, y, mw, mh, '', () => {
         if (on) { cr.mods.delete(m.id); Sfx.play('ui-toggle-off', { volume: 0.5 }); return; }
@@ -1716,14 +1779,14 @@ export class ImmortalityKit implements KitModule {
     // The build: big preview, totals, Complete.
     const px = x0 + mw + 30, pw = W - x0 - px;
     const look = { ...blankLook(cr.host), mods: cr.mods, blessed: s.pendingBless };
-    paintChampionStatic(ui.g, px + pw / 2, 352, 2.6, look, t, 1);
-    const after = s.power - cost;
+    inGold(hue, () => paintChampionStatic(ui.g, px + pw / 2, 352, 2.6, look, t, 1));
+    const after = Math.floor(s.power) - cost;
     const ok = cost <= s.power;
     ui.text(px + pw / 2, 440, `Cost ${cost}`, { size: 16, color: ok ? lit : 0xff6a5a, ox: 0.5, oy: 0.5, bold: true });
     ui.text(px + pw / 2, 460, ok ? `${after} power left after` : 'Not enough power', { size: 11, color: ok ? gold : 0xff6a5a, ox: 0.5, oy: 0.5 });
     if (s.pendingBless) ui.text(px + pw / 2, 478, 'Blessed by the Abyss: +25% health, +20% damage', { size: 10, color: 0xc8a0ff, ox: 0.5, oy: 0.5, maxW: pw });
-    if (ok && after < MIN_HOST_COST) ui.text(px + pw / 2, 494, 'Your last champion', { size: 10, color: 0xffa07a, ox: 0.5, oy: 0.5 });
-    const c = makeChamp(cr.host, cr.mods, s.pendingBless);
+    if (ok && after < this.minCost('player')) ui.text(px + pw / 2, 494, 'Your last champion', { size: 10, color: 0xffa07a, ox: 0.5, oy: 0.5 });
+    const c = this.build('player', cr.host, cr.mods, s.pendingBless);
     ui.text(mx, 512, `${c.maxHp} health`, { size: 11, color: gold, oy: 0.5 });
     SLOTS.forEach((sl, i) => {
       const tx = abilityText(cr.host, cr.mods, sl);
@@ -1844,7 +1907,7 @@ export class ImmortalityKit implements KitModule {
         if (c.host === 'jugg' && this.raging('player')) return (s.rageUntil - time) / JG.rageMs;
         return r('f', cds[c.host].f);
       case IMM_ID.q:
-        if (s.bright) return 1 - (time - s.bright.start) / Q.brightMs;
+        if (s.bright) return 1 - (time - s.bright.start) / this.brightMs('player');
         return null;
     }
     return null;
@@ -1917,8 +1980,8 @@ export class ImmortalityKit implements KitModule {
   npcMartyrdomKills(target: Fighter): boolean {
     const c = this.champ('npc');
     const f = this.api.npc;
-    if (!c || Math.hypot(target.x - f.x, target.y - f.y) > Q.blastR * 0.85) return false;
-    const dmg = (Q.base + (c.mods.has('chosen') ? Q.chosenPerHp : Q.perHp) * f.hp) * c.dmg;
+    if (!c || Math.hypot(target.x - f.x, target.y - f.y) > this.blastR('npc') * 0.85) return false;
+    const dmg = (Q.base + (c.mods.has('chosen') ? Q.chosenPerHp : Q.perHp) * f.hp) * c.dmg * this.blastMult('npc');
     return dmg >= target.hp;
   }
 
@@ -1957,9 +2020,10 @@ export class ImmortalityKit implements KitModule {
     const qReady = b.self.getCooldownRatio(IMM_ID.q) >= 1;
 
     // Martyrdom first: a sure kill, a Chosen One's free burst, or a doomed champion in range.
-    if (!b.skipSpecials && qReady && b.dist < Q.blastR * 0.8) {
+    if (!b.skipSpecials && qReady && b.dist < this.blastR('npc') * 0.8) {
       const chosen = c.mods.has('chosen');
-      const doomed = b.hpRatio < 0.22;
+      // Martyr: the blast is the plan, so it does not wait until there is no health left to spend.
+      const doomed = b.hpRatio < (this.focus('npc', 'swansong') ? 0.6 : 0.22);
       const abyss = c.host === 'jugg' && c.mods.has('abyss');
       if (this.npcMartyrdomKills(tgt) || chosen || (doomed && !abyss) || (abyss && b.hpRatio < 0.45)) {
         const r = cast(IMM_ID.q); if (r) return r;

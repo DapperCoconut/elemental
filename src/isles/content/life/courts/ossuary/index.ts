@@ -3,7 +3,6 @@ import { OSSUARY_AREA } from './area';
 import { SINEW_BOSS } from './boss';
 import { OSSUARY_ENCOUNTERS } from './encounters';
 import { OSSUARY_FLOOR } from './floor';
-import { OSSUARY_FISH, OSSUARY_FISHERIES, OSSUARY_ITEMS, OSSUARY_SCRIPTS, OSSUARY_SHOPS } from './items';
 import { OSSUARY_QUESTS } from './quests';
 import { BONE_GARDEN } from './gimmicks/boneGarden';
 import { CALCIFY } from './gimmicks/calcify';
@@ -22,7 +21,7 @@ export const OSSUARY_COURT: CourtBundle = {
     isle: 'life',
     element: 'marrow',
     name: 'The Ossuary Court',
-    prince: { id: 'sinew', name: 'Prince Sinew', title: 'Keeper of the Ossuary Court', artifact: 'art-sinew' },
+    prince: { id: 'sinew', name: 'Prince Sinew', title: 'Keeper of the Ossuary Court' },
     tier: 3,
     area: 'ossuary',
     floor: OSSUARY_FLOOR,
@@ -33,10 +32,5 @@ export const OSSUARY_COURT: CourtBundle = {
   area: OSSUARY_AREA,
   gimmicks: [BONE_GARDEN, CALCIFY, MARROW_WELLS, KNUCKLEBONES, RELIQUARY],
   boss: SINEW_BOSS,
-  items: OSSUARY_ITEMS,
-  scripts: OSSUARY_SCRIPTS,
-  shops: OSSUARY_SHOPS,
-  fish: OSSUARY_FISH,
-  fisheries: OSSUARY_FISHERIES,
   fallen: FALLEN,
 };

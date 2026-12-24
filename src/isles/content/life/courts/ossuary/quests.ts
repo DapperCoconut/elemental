@@ -75,21 +75,21 @@ export const OSSUARY_QUESTS: QuestDef[] = [
     offer: [
       'Half of every catch out of the Deep Well goes up the hill to the Glasshouse kitchens. The Leech-Warden sees to it.',
       'Only Sallow takes the half and then bleeds the rest — sets his leeches on the catch and sells what they suck out as "tonic".',
-      'Bring up a pair of lampreys, then the old carp from the deep. I\'ll weigh them in front of him, and we\'ll see whose they are.',
+      'Bring up a pair of eels, then the old carp from the deep. I\'ll weigh them in front of him, and we\'ll see whose they are.',
     ],
-    accept: ['Good. Whalebone rod or briarwood, mind, or the marrow will have your line before the fish do.'],
+    accept: ['Good. Eels come up easy, they want the light. The carp lies deep. Give her line, and mind your arms.'],
     stages: [
-      { objective: { kind: 'fish', fish: 'fish-marrow-lamprey', count: 2 }, hint: 'Catch 2 Marrow Lampreys in the Deep Marrow Well (whalebone or briarwood rod)' },
+      { objective: { kind: 'fish', fish: 'fish-eel', count: 2 }, hint: 'Catch 2 Eels in the Deep Marrow Well' },
       {
         objective: {
-          kind: 'deliver', npc: 'ossuary-brandt', item: 'fish-reliquary-carp', count: 1,
+          kind: 'deliver', npc: 'ossuary-brandt', item: 'fish-carp', count: 1,
           lines: [
             'Look at her. Gold to the gills. The wellmen say she swallowed a saint\'s knuckle. I believe it, looking at her.',
             'That\'s ours. All of her. Not half, not a leech\'s worth — all.',
             'And there\'s Sallow coming down the steps with his jar. Stand by me, would you?',
           ],
         },
-        hint: 'Bring a Reliquary Carp to Old Brandt at the Deep Well',
+        hint: 'Catch a Carp in the Deep Marrow Well and bring it to Old Brandt',
       },
       {
         objective: {
@@ -117,9 +117,9 @@ export const OSSUARY_QUESTS: QuestDef[] = [
     ],
     complete: [
       'Sallow\'s leeches are in the marrow where they belong, and he\'s gone up the hill without his jars.',
-      'Every catch out of this well is honest weight from today. Take a share of the first honest one.',
+      'Every catch out of this well is honest weight from today. Take a share of the first, ready brewed.',
     ],
-    reward: { orbs: 5, coins: 50, item: 'fish-bonefish', itemCount: 2 },
+    reward: { orbs: 5, coins: 50, potions: ['clock:b'] },
   },
   {
     id: 'ossuary-white-lilies',

@@ -2,7 +2,6 @@ import type { CourtBundle } from '../../../../IslesTypes';
 import { SHACKLE_AREA } from './area';
 import { SHACKLE_ENCOUNTERS, SHACKLE_GIMMICKS } from './encounters';
 import { SHACKLE_FLOOR } from './floor';
-import { ART_FETTER, SHACKLE_FISH, SHACKLE_FISHERIES, SHACKLE_ITEMS, SHACKLE_SCRIPTS, SHACKLE_SHOPS } from './items';
 import { SHACKLE_COLOR } from './palette';
 import { FETTER_BOSS } from './prince';
 import { SHACKLE_QUESTS } from './quests';
@@ -23,7 +22,7 @@ export const SHACKLE_COURT: CourtBundle = {
     isle: 'slime',
     element: 'bind',
     name: 'The Shackle Court',
-    prince: { id: 'fetter', name: 'Prince Fetter', title: 'Keeper of the Keys', artifact: ART_FETTER },
+    prince: { id: 'fetter', name: 'Prince Fetter', title: 'Keeper of the Keys' },
     tier: 2,
     area: 'shackle',
     floor: SHACKLE_FLOOR,
@@ -34,10 +33,5 @@ export const SHACKLE_COURT: CourtBundle = {
   area: SHACKLE_AREA,
   gimmicks: SHACKLE_GIMMICKS,
   boss: FETTER_BOSS,
-  items: SHACKLE_ITEMS,
-  scripts: SHACKLE_SCRIPTS,
-  shops: SHACKLE_SHOPS,
-  fish: SHACKLE_FISH,
-  fisheries: SHACKLE_FISHERIES,
   fallen: FALLEN,
 };

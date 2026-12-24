@@ -29,10 +29,10 @@ export const CONFECTION_NPCS: NpcDef[] = [
       ] },
       { when: { questDone: Q_SCALE }, lines: [
         'Thirty-one families full weight all along! I gave the Fondant boy a whole box of creams. He cried into it.',
-        'Now then. A charm? The lozenge is real lead, mind. Real Sweet-Tax lead. Very fashionable this week.',
+        'Now then. A potion? Full measure in every bottle, mind. I had the Fondant boy weigh them himself.',
       ] },
       { lines: [
-        'Marzipan\'s. Tongs, hooks, spoons, weights — the little tools of a sweet town. And salt, under the counter.',
+        'Marzipan\'s. Potions in pretty bottles, and crates nobody\'s opened yet. And salt, under the counter.',
         'Everything up front is pink. Everything at the back is useful. Don\'t tell the Weighmaster which is which.',
       ] },
     ],
@@ -46,7 +46,6 @@ export const CONFECTION_NPCS: NpcDef[] = [
     id: NPC.demerara, name: 'Dame Demerara', title: 'Baker · The Sugar Loaf',
     look: { body: 0xc8946a, accent: 0xfdf8f2, hat: 'chef', traits: ['apron'], size: 1.25 },
     at: { x: 900, y: 902 },
-    role: { kind: 'bakery', id: 'confection-sugarloaf' },
     talks: [
       { when: EMPRESS, lines: [
         'The Empress is down and the first thing anyone in this town asked me for was bread. Plain bread. No sugar.',
@@ -54,18 +53,18 @@ export const CONFECTION_NPCS: NpcDef[] = [
       ] },
       { when: { questDone: Q_CAVITY }, lines: [
         'Two hundred and six cupboards with their own sugar back in them. I counted them on my fingers twice.',
-        'Bring me anything you\'ve caught. My ovens are free now, and so am I.',
+        'My ovens are free now, and so am I. I bake what I like, and I like bread.',
       ] },
       { when: { quest: Q_CAVITY }, lines: ['The vault\'s on the west side of the Sweet-Tax House. Tallies first, then whatever\'s eating the sugar.'] },
       { when: PRINCE, lines: [
         'Saccharo used to send down for a cake every morning and eat the icing off it. Just the icing.',
         'The rest came back to me. I fed it to the Saltcellar children. He never knew, and they never thanked him.',
       ] },
-      { when: { quest: Q_LULLABY, stage: 1 }, lines: ['A caramel eel and a pinch of rock salt and I\'ll have that tonic stewed in no time. Bitter as a bill.'] },
+      { when: { quest: Q_LULLABY, stage: 1 }, lines: ['A Clock Potion for the Cane girl? That\'s angler\'s work, not baker\'s. Ezra in Mossgate, two eels. Be quick, love.'] },
       { when: { quest: Q_SCALE, stage: 1 }, lines: ['Lozenges? Bring one here. My kitchen scale was my mother\'s. It has never once lied to me.'] },
       { lines: [
-        'The Sugar Loaf. Fish from the Pool, sugar from the mill, salt from under the floor — that\'s every recipe in Confection.',
-        'Everything sweet in this town is made by somebody who\'s never allowed to eat it. Except here. Sit down.',
+        'The Sugar Loaf. Sugar from the mill, salt from under the floor, and every loaf of it promised to the scales.',
+        'Everything sweet in this town is made by somebody who\'s never allowed to eat it. Me included.',
       ] },
     ],
     barks: [
@@ -172,15 +171,15 @@ export const CONFECTION_NPCS: NpcDef[] = [
       ] },
       { when: { questDone: Q_LULLABY }, lines: [
         'Mae slept a whole night through. Cried half of it. That\'s all right. Crying\'s awake.',
-        'There\'s eels deep in the Pool if you want another. The gall\'s in demand now. Every mill parent wants a bottle.',
+        'There\'s eels deep in the Pool if you want more. Every mill parent wants a Clock Potion in the cupboard now.',
       ] },
       { when: { quest: Q_LULLABY, stage: 3 }, lines: ['Sugarplum\'s gone up the mill yard. She never lets a child stop smiling for long. Go!'] },
       { when: { quest: Q_LULLABY, stage: 2 }, lines: ['Take it to Mae at the press. Hold her nose if you have to. I always did.'] },
-      { when: { quest: Q_LULLABY }, lines: ['Eel first. Deep water, dark syrup, briarwood rod. They pull like a cart-horse.'] },
-      { when: PRINCE, lines: ['The Prince is gone and the palace bins are full of cake. The catfish are fat as pigs.'] },
+      { when: { quest: Q_LULLABY }, lines: ['Two eels first. Deep and dark, they pull like a cart-horse. Then Ezra in Mossgate, for the brewing.'] },
+      { when: PRINCE, lines: ['The Prince is gone and the palace bins are full of cake. The carp are fat as pigs.'] },
       { lines: [
-        'Syrup fishing\'s not like water. You don\'t reel, you haul. Bring a briarwood rod or don\'t bother.',
-        'Gummies near the top, toffee cats on the bottom, and the caramel eels where it\'s darkest. Mind your fingers.',
+        'Syrup fishing\'s not like water. You don\'t reel, you haul. Any rod\'ll do it, if your arms will.',
+        'Minnows near the top, carp on the bottom, and the eels where it\'s darkest. Mind your fingers.',
       ] },
     ],
     barks: [

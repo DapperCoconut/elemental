@@ -177,6 +177,26 @@ const GIANT_SMASH_DMG = 30;
 const GIANT_STUN_MS = 2500;
 const GIANT_ARMOR = 0.5;
 
+// Focuses
+/** Quark: stay small. A Dash Cut that lands is ready again sooner. */
+const QUARK_RANGE = 200;
+const QUARK_HIT_CD = 500;
+const QUARK_FRAIL = 50;
+const QUARK_GROW = 0.6;
+const QUARK_SHARD_DMG = 3;
+/** Covalent: bonds feed the shells that hold them. */
+const COVALENT_RAM_ELECTRONS = 2;
+const COVALENT_BOND_CD = 3600;
+const COVALENT_BLAST_DMG = 24;
+const COVALENT_SLASH_DMG = 8;
+const COVALENT_BOT_BONDS = 5;
+/** Fission: grow fast, cut often, and every cut hurries the rest. */
+const FISSION_GROW = 1.6;
+const FISSION_SHARDS = 2;
+const FISSION_REFUND_MS = 4000;
+/** What a slam hits for in Fission and Covalent. */
+const LIGHT_SLAM_DMG = 13;
+
 interface Pt { x: number; y: number }
 
 /** Where a cast comes from: the Atom itself, or (Atomic Split) its other half. */
@@ -206,6 +226,7 @@ interface Dash {
   sx: number; sy: number; ex: number; ey: number;
   t0: number; ms: number; ang: number;
   hit: Set<Fighter>;
+  landed?: boolean;
 }
 
 interface Twin {
@@ -361,6 +382,15 @@ export class AtomKit implements KitModule {
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
   private owns(f: Fighter): boolean { return !f.netGhost; }
   private get online(): boolean { return this.api.isOnline && !this.api.isInvasion; }
+
+  private focus(owner: Owner, name: 'quark' | 'covalent' | 'fission'): boolean {
+    return this.api.hasFocus(owner, `atom-${name}`);
+  }
+  private growRate(owner: Owner): number {
+    return GROW_RATE * (this.focus(owner, 'quark') ? QUARK_GROW : this.focus(owner, 'fission') ? FISSION_GROW : 1);
+  }
+  private dashRange(owner: Owner): number { return this.focus(owner, 'quark') ? QUARK_RANGE : DASH_RANGE; }
+  private slamDmg(owner: Owner): number { return this.focus(owner, 'fission') || this.focus(owner, 'covalent') ? LIGHT_SLAM_DMG : SLAM_DMG; }
 
   private isAtom(owner: Owner): boolean {
     if (owner === 'npc' && this.api.isInvasion) return false;
@@ -529,7 +559,7 @@ export class AtomKit implements KitModule {
     const f = this.fighter(owner);
     if (!f) return;
     const atom = this.isAtom(owner);
-    if (atom && s.growing && this.canGrow(owner) && this.simulates(owner)) s.size = Math.min(SIZE_MAX, s.size + GROW_RATE * dt);
+    if (atom && s.growing && this.canGrow(owner) && this.simulates(owner)) s.size = Math.min(SIZE_MAX, s.size + this.growRate(owner) * dt);
     const want = atom ? this.shownSize(owner) : 1;
     const eased = s.applied + (want - s.applied) * Math.min(1, SIZE_EASE * dt);
     const shown = Math.abs(want - eased) < 0.003 ? want : eased;
@@ -636,7 +666,9 @@ export class AtomKit implements KitModule {
   // ── Casts ──────────────────────────────────────────────────────────────────
 
   private cdRefund(owner: Owner, id: string, full: number, want: number): void {
-    if (want < full && this.simulates(owner)) this.fighter(owner).reduceCooldown(id, full - want);
+    if (want >= full || !this.simulates(owner)) return;
+    const f = this.fighter(owner);
+    f.reduceCooldown(id, (full - want) * (f.focusCooldown?.(id) ?? 1));
   }
 
   private beginCast(owner: Owner): boolean {
@@ -651,7 +683,7 @@ export class AtomKit implements KitModule {
     for (const who of this.bodiesOf(owner)) {
       const o = this.posOf(owner, who);
       const ang = Math.atan2(ty - o.y, tx - o.x);
-      if (tier === 'small') this.startDash(owner, who, 'click', ang, DASH_RANGE, DASH_MS);
+      if (tier === 'small') this.startDash(owner, who, 'click', ang, this.dashRange(owner), DASH_MS);
       else if (tier === 'medium') this.addElectron(owner, who);
       else this.slam(owner, who);
     }
@@ -666,7 +698,9 @@ export class AtomKit implements KitModule {
     const before = s.size;
     s.size = Math.max(SIZE_MIN, s.size / 2);
     const lost = before - s.size;
-    const n = CUT_SHARDS_MIN + Math.round(lost * CUT_SHARDS_PER);
+    const fission = this.focus(owner, 'fission');
+    const n = (CUT_SHARDS_MIN + Math.round(lost * CUT_SHARDS_PER)) * (fission ? FISSION_SHARDS : 1);
+    if (fission && this.simulates(owner)) for (const id of [ATOM_ID.r, ATOM_ID.f]) this.fighter(owner).reduceCooldown(id, FISSION_REFUND_MS);
     for (const who of this.bodiesOf(owner)) {
       const o = this.posOf(owner, who);
       const r = this.bodyR(this.fighter(owner));
@@ -688,7 +722,7 @@ export class AtomKit implements KitModule {
   doR(owner: Owner, tx: number, ty: number): void {
     if (!this.beginCast(owner)) return;
     const tier = this.tier(owner);
-    if (tier === 'medium') { this.bond(owner); this.cdRefund(owner, ATOM_ID.r, R_CD, BOND_CD); return; }
+    if (tier === 'medium') { this.bond(owner); this.cdRefund(owner, ATOM_ID.r, R_CD, this.focus(owner, 'covalent') ? COVALENT_BOND_CD : BOND_CD); return; }
     for (const who of this.bodiesOf(owner)) {
       const o = this.posOf(owner, who);
       const ang = Math.atan2(ty - o.y, tx - o.x);
@@ -746,6 +780,13 @@ export class AtomKit implements KitModule {
     this.sfx(owner, kind === 'drain' ? 'magnet-pull' : 'whoosh', o.x, kind === 'tear' ? 1.4 : 1.7, 0.45);
   }
 
+  /** Quark: the first hit of a Dash Cut brings the next one forward. */
+  private dashLanded(owner: Owner, who: Who, dash: Dash): void {
+    if (dash.landed || who !== 'main') return;
+    dash.landed = true;
+    if (this.focus(owner, 'quark')) this.cdRefund(owner, ATOM_ID.click, DASH_CD, QUARK_HIT_CD);
+  }
+
   private tickDash(owner: Owner, who: Who, dash: Dash): boolean {
     const k = Math.min(1, (this.now - dash.t0) / dash.ms);
     const e = 1 - (1 - k) * (1 - k);
@@ -758,13 +799,15 @@ export class AtomKit implements KitModule {
       dash.hit.add(tg);
       if (dash.kind === 'click') {
         this.hurt(owner, tg, DASH_DMG, x, y);
+        this.dashLanded(owner, who, dash);
         this.addFx('cut', owner, tg.x, tg.y, this.bodyR(tg) * 2.4, 260, dash.ang + 0.5);
         this.sfx(owner, 'slash', tg.x, 1.5, 0.45);
       } else if (dash.kind === 'tear') {
         this.barrages.push({ owner, victim: tg, left: TEAR_SLASHES, nextAt: this.now, seed: Math.random() * TAU });
         if (this.simulates(owner)) {
-          this.makeFrail(tg, TEAR_FRAIL, TEAR_FRAIL_MS);
-          if (tg === this.api.npc && owner === 'player') this.send(`atm-fr:${TEAR_FRAIL}:${TEAR_FRAIL_MS}`);
+          const frail = this.focus(owner, 'quark') ? QUARK_FRAIL : TEAR_FRAIL;
+          this.makeFrail(tg, frail, TEAR_FRAIL_MS);
+          if (tg === this.api.npc && owner === 'player') this.send(`atm-fr:${frail}:${TEAR_FRAIL_MS}`);
         }
         this.sfx(owner, 'slash', tg.x, 1.1, 0.55);
       } else {
@@ -782,7 +825,8 @@ export class AtomKit implements KitModule {
         const d = Math.hypot(tg.x - x, tg.y - y);
         if (d > DASH_SLASH_R + this.bodyR(tg)) continue;
         if (d > 16 && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(tg.y - y, tg.x - x) - dash.ang)) > DASH_SLASH_HALF) continue;
-        this.hurt(owner, tg, DASH_SLASH_DMG, x, y);
+        this.hurt(owner, tg, this.focus(owner, 'covalent') ? COVALENT_SLASH_DMG : DASH_SLASH_DMG, x, y);
+        this.dashLanded(owner, who, dash);
       }
       this.addFx('slash', owner, x + Math.cos(dash.ang) * 14, y + Math.sin(dash.ang) * 14, DASH_SLASH_R * 0.8, 240, dash.ang);
       if (who === 'main') this.avatar(owner)?.play('sweep', dash.ang);
@@ -812,10 +856,10 @@ export class AtomKit implements KitModule {
     for (const tg of this.targetsOf(owner)) {
       const d = Math.hypot(tg.x - o.x, tg.y - o.y);
       if (d > r + this.bodyR(tg) * 0.6) continue;
-      this.hurt(owner, tg, SLAM_DMG, o.x, o.y, true);
+      this.hurt(owner, tg, this.slamDmg(owner), o.x, o.y, true);
       if (this.owns(tg) && d > 1) (tg.body as Phaser.Physics.Arcade.Body | null)?.setVelocity(((tg.x - o.x) / d) * SLAM_KNOCK, ((tg.y - o.y) / d) * SLAM_KNOCK);
     }
-    if (this.simulates(owner)) this.api.notifyAoe(o.x, o.y, r, owner, SLAM_DMG);
+    if (this.simulates(owner)) this.api.notifyAoe(o.x, o.y, r, owner, this.slamDmg(owner));
     this.addFx('slam', owner, o.x, o.y, r, 480);
     if (who === 'main') this.avatar(owner)?.play('slam', this.aimOf(owner));
     this.flare(owner);
@@ -890,7 +934,7 @@ export class AtomKit implements KitModule {
     if (a.dead) return;
     a.dead = true;
     if (a.bond) this.detach(a.owner, a.bond, false);
-    this.blast(a.owner, a.x, a.y, ATOM_BLAST_R, ATOM_BLAST_DMG, false);
+    this.blast(a.owner, a.x, a.y, ATOM_BLAST_R, this.focus(a.owner, 'covalent') ? COVALENT_BLAST_DMG : ATOM_BLAST_DMG, false);
   }
 
   private clobber(owner: Owner, who: Who, ang: number): void {
@@ -1290,6 +1334,7 @@ export class AtomKit implements KitModule {
         a.hits.set(e, this.now + RAM_GAP_MS);
         this.hurt(owner, e, RAM_DMG, a.x, a.y);
         b.hp -= RAM_COST;
+        if (this.focus(owner, 'covalent')) for (let j = 0; j < COVALENT_RAM_ELECTRONS; j++) this.flyers.push({ owner, sx: a.x, sy: a.y, t0: this.now + j * 60, ms: 320 });
         this.addFx('pop', owner, a.x, a.y, 20, 280, 0, true);
         this.sfx(owner, 'hit-medium', e.x, 1.2, 0.5);
       }
@@ -1365,7 +1410,7 @@ export class AtomKit implements KitModule {
       if (sh.x < b.left || sh.x > b.right || sh.y < b.top || sh.y > b.bottom) { sh.life = 0; continue; }
       for (const tg of this.targetsOf(sh.owner)) {
         if (Math.hypot(tg.x - sh.x, tg.y - sh.y) > this.bodyR(tg) + 5) continue;
-        this.hurt(sh.owner, tg, SHARD_DMG, sh.x, sh.y);
+        this.hurt(sh.owner, tg, this.focus(sh.owner, 'quark') ? QUARK_SHARD_DMG : SHARD_DMG, sh.x, sh.y);
         this.addFx('pop', sh.owner, sh.x, sh.y, 12, 220);
         sh.life = 0;
         break;
@@ -2220,6 +2265,8 @@ export class AtomKit implements KitModule {
     const hp = self.hp / Math.max(1, self.maxHp);
     const d = Math.hypot(target.x - self.x, target.y - self.y);
     const ready = (id: string): boolean => self.getCooldownRatio(id) >= 1;
+    if (this.focus('npc', 'quark')) return 'small';
+    if (this.focus('npc', 'covalent')) return 'medium';
     if (this.isClobbered(target) || target.atomFrailHp > 0) return 'large';
     if (hp < 0.3 && ready(ATOM_ID.f)) return 'small';
     if (d < 170 && (ready(ATOM_ID.r) || ready(ATOM_ID.f))) return 'large';
@@ -2268,7 +2315,7 @@ export class AtomKit implements KitModule {
         }
         if (ready(ATOM_ID.r) && b.dist < CLOBBER_R * Math.max(1, s.size * 0.7) + 20) { const c = cast(ATOM_ID.r, tgt.x, tgt.y); if (c) return c; }
       } else if (tier === 'medium') {
-        if (ready(ATOM_ID.r) && (this.npcBondPickup() || s.bonds.length < Math.min(2, this.bondCap('npc')))) { const c = cast(ATOM_ID.r); if (c) return c; }
+        if (ready(ATOM_ID.r) && (this.npcBondPickup() || s.bonds.length < Math.min(this.focus('npc', 'covalent') ? COVALENT_BOT_BONDS : 2, this.bondCap('npc')))) { const c = cast(ATOM_ID.r); if (c) return c; }
         if (ready(ATOM_ID.f) && b.dist < DRAIN_RANGE + 30 && (this.electronCount('npc') < 6 || !this.isUnstable(tgt))) {
           const c = cast(ATOM_ID.f, tgt.x, tgt.y); if (c) return c;
         }
@@ -2282,7 +2329,7 @@ export class AtomKit implements KitModule {
     }
 
     if (this.canClick('npc')) {
-      const inReach = tier === 'small' ? b.dist < DASH_RANGE + 40 : tier === 'large' ? b.dist < SLAM_R * Math.max(1, s.size * 0.75) + 30 : true;
+      const inReach = tier === 'small' ? b.dist < this.dashRange('npc') + 40 : tier === 'large' ? b.dist < SLAM_R * Math.max(1, s.size * 0.75) + 30 : true;
       if (inReach) { const c = cast(ATOM_ID.click, tgt.x, tgt.y); if (c) return c; }
     }
 

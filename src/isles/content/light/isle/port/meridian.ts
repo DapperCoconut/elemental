@@ -22,7 +22,7 @@ import { MERIDIAN_CROWD, MERIDIAN_NPCS } from './people';
  * at the east end the Dusk-house, the only dark building on the quay, with its booth, its clerk's
  * stopwatch and its queue. The bottom terrace is the quay itself: the glass-roofed fish market, the
  * boatwright's slip, the Customs of Clarity with every landed bag emptied out on its sunlit table,
- * Halloran's tackle kiosk, and the old lighthouse on its rock at the east end, unlit since the noon began.
+ * Halloran's angling kiosk, and the old lighthouse on its rock at the east end, unlit since the noon began.
  *
  * Three walkways run out into the white water: the west mole, the Meridian Stair (the central jetty,
  * where crossings moor), and the east mole under the lighthouse. Mirror-buoys flash off all three.
@@ -458,9 +458,9 @@ const POIS: Poi[] = [
   { kind: 'sign', at: { x: 1990, y: 900 }, text: 'DUSK-HOUSE. One hour of licensed shade per ticket per household per day. Clerk\'s watch is final.' },
   { kind: 'sign', at: { x: 2330, y: 1130 }, text: 'MERIDIAN LIGHT. Decommissioned by Clarity. A lamp implies a night. There is no night.' },
   { kind: 'sign', at: { x: 1620, y: 1210 }, text: 'CUSTOMS OF CLARITY. Every bag opened, every lid lifted, every letter read. Thank you for being seen.' },
-  { kind: 'chest', id: 'meridian-chest-mole', at: { x: 335, y: 1452 }, coins: 140, orbs: 1 },
-  { kind: 'chest', id: 'meridian-chest-terrace', at: { x: 2560, y: 380 }, orbs: 2, coins: 60 },
-  { kind: 'chest', id: 'meridian-chest-dusk', at: { x: 2250, y: 690 }, coins: 420, open: DESPOT },
+  { kind: 'chest', id: 'meridian-chest-mole', at: { x: 335, y: 1452 }, crate: 'treasure-rare', orbs: 1 },
+  { kind: 'chest', id: 'meridian-chest-terrace', at: { x: 2560, y: 380 }, crate: 'treasure-common', orbs: 2 },
+  { kind: 'chest', id: 'meridian-chest-dusk', at: { x: 2250, y: 690 }, crate: 'treasure-rare', open: DESPOT },
 ];
 
 export const MERIDIAN_AREA: AreaDef = {

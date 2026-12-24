@@ -17,8 +17,8 @@ import { FANG_CROWD, FANG_NPCS } from './npcs';
  * Read it from the Stilthaven causeway up:
  * • **the causeway** (south): the boardwalk comes in over black water past the waystone, two
  *   carved serpent posts and the Draught ration board — the list of who gets a dose this moon;
- * • **the venom fen** (south-west): the court's deep pool, where the adders and the cobra-catfish
- *   are fished with an antivenin rod — Granny Hesp's stilt-hut on its north bank;
+ * • **the venom fen** (south-west): the court's deep pool, where the adders swim and the
+ *   viper eels are fished — Granny Hesp's stilt-hut on its north bank;
  * • **the Charmers' Square** at the crossing of the causeway and the Long Walk (Web Court west,
  *   Cloak Court east): a round plank deck where the charmers play, with *The Charmer's Basket*
  *   bakery on its south-west corner and Scaleby's phial stall to the south-east;
@@ -282,7 +282,7 @@ const painter: AreaPainter = {
       });
       const sx = FEN_POOL.x + 40 + ((t * 18) % (FEN_POOL.w - 80));
       g.lineStyle(2, 0x5a3a6a, 0.18); g.strokeEllipse(sx, fcy + Math.sin(t * 0.5) * 30, 90, 16);
-      // A cobra-catfish's back breaking the surface now and then.
+      // A viper eel's back breaking the surface now and then.
       const ph = (t * 0.1) % 1;
       if (ph < 0.12) {
         const k = ph / 0.12;
@@ -466,10 +466,10 @@ export const FANG_AREA: AreaDef = {
     },
     {
       kind: 'sign', at: { x: 640, y: 1500 },
-      text: 'THE VENOM FEN. Fish only with an antivenin rod. A bitten line is your own business.',
+      text: 'THE VENOM FEN. Viper eels. They bite. A bitten hand is your own business.',
     },
-    { kind: 'chest', id: 'fang-chest-fen', at: { x: 2330, y: 1640 }, coins: 110 },
-    { kind: 'chest', id: 'fang-chest-hall', at: { x: 2240, y: 330 }, orbs: 2, open: { prince: 'venin' } },
+    { kind: 'chest', id: 'fang-chest-fen', at: { x: 2330, y: 1640 }, crate: 'treasure-common' },
+    { kind: 'chest', id: 'fang-chest-hall', at: { x: 2240, y: 330 }, crate: 'treasure-common', orbs: 2, open: { prince: 'venin' } },
   ],
   npcs: FANG_NPCS,
   crowd: FANG_CROWD,

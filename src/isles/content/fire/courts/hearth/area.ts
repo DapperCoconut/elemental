@@ -424,7 +424,7 @@ const painter: AreaPainter = {
       const a = 0.05 + Math.sin(t * 2.3 + l.x) * 0.015;
       glow(g, l.x, l.y + 40, 60, GLOW, a, 3);
     }
-    // Cistern: slow sooty ripples and the odd crayfish bubble.
+    // Cistern: slow sooty ripples and the odd fish's bubble.
     if (inView(CISTERN.x + CISTERN.w / 2, CISTERN.y + CISTERN.h / 2, view, 300)) {
       for (let i = 0; i < 5; i++) {
         const ph = (t * 0.35 + i / 5) % 1;
@@ -491,8 +491,8 @@ export const HEARTH_AREA: AreaDef = {
     { kind: 'encounter', id: 'hearth-keeper' },
     { kind: 'sign', at: { x: 1290, y: 500 }, text: 'BY ORDER OF PRINCE KINDLE: every hearth lit by dusk. A cold hearth is a confession.' },
     { kind: 'sign', at: { x: 1270, y: 1560 }, text: 'THE HEARTH COURT. Upper terrace: the Prince. Middle: the cross street. Mind the tithe.' },
-    { kind: 'chest', id: 'hearth-chest-flue', at: { x: 2350, y: 950 }, coins: 60 },
-    { kind: 'chest', id: 'hearth-chest-manor', at: { x: 2330, y: 450 }, orbs: 2, open: { prince: 'kindle' } },
+    { kind: 'chest', id: 'hearth-chest-flue', at: { x: 2350, y: 950 }, crate: 'treasure-common' },
+    { kind: 'chest', id: 'hearth-chest-manor', at: { x: 2330, y: 450 }, crate: 'treasure-common', orbs: 2, open: { prince: 'kindle' } },
   ],
   npcs: HEARTH_NPCS,
   crowd: HEARTH_CROWD,

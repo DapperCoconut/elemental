@@ -4,17 +4,24 @@ import { TownWalker } from '../campaign/town/TownWalker';
 import { allSelectableElements, findElementDef } from '../data/ElementRoster';
 import * as PlayerData from '../data/PlayerData';
 import { setProgressLocked } from '../data/ProgressLock';
-import { animate, bakeGround, buildProps, drawStall } from '../hub/HubArt';
+import { animate, bakeGround, buildProps, drawPoolWater, drawStall } from '../hub/HubArt';
 import { botCard, botLine, botPos, BOTS, getBot } from '../hub/HubBots';
 import { Duels, enterMine, fightBot, HubReturn } from '../hub/HubDuel';
 import { goodsName, shardId } from '../hub/HubGoods';
-import { CAVE, EXIT, inRing, isBotPlot, nearestWalkable, PIT, PLOT_AT, Pt, RING, ringPoint, SHRINE, SPAWN, STALL_W, walkable, WORLD } from '../hub/HubMap';
+import { ANGLER, byPool, CAVE, EXIT, inRing, isBotPlot, nearestWalkable, PIT, NORTH, PLOT_AT, POOL, Pt, RING, ringPoint, SHRINE, SPAWN, STALL_W, walkable, WORLD } from '../hub/HubMap';
 import { myCard, myPlot, setMyPlot } from '../hub/HubMe';
 import { Hub, HubListener } from '../hub/HubNet';
 import { installHubPay } from '../hub/HubPay';
 import { hubElement, hubName, setHubElement } from '../hub/HubSave';
 import type { DuelView, HubCard, Stall } from '../hub/HubTypes';
 import { animateShrine, RITUAL_MS } from '../hub/ShrineArt';
+import { FISHERIES } from '../isles/content/stores';
+import type { FisheryDef } from '../isles/IslesTypes';
+import { Fishing, WATER_TINT } from '../isles/world/Fishing';
+import { drawRing, RING as MARK } from '../isles/world/Rings';
+import { CRATES } from '../potions/Crates';
+import { bottleName } from '../potions/PotionDefs';
+import { poolIsle } from '../potions/PotionSave';
 import { Net } from '../network/NetworkManager';
 import { C, FONT_DISPLAY, FONT_UI, hex, mix } from '../ui';
 import type { HubHost, HubUiScene } from './HubUiScene';
@@ -60,6 +67,9 @@ export class HubScene extends Phaser.Scene {
   private cardAt = 0;
   private lineKey = -1;
   private going = false;
+  private fishing!: Fishing;
+  private angler!: TownWalker;
+  private clicked = false;
   /** A ritual at the shrine: the element, and how long it has been going. */
   private rite: { element: string; t: number } | null = null;
 
@@ -79,6 +89,10 @@ export class HubScene extends Phaser.Scene {
 
     bakeGround(this);
     this.caveSign = buildProps(this).caveSign;
+    this.angler = new TownWalker(this, 'depths', ANGLER.x, ANGLER.y, { bare: true });
+    this.add.text(ANGLER.x, ANGLER.y - 50, 'THE ANGLER', { fontFamily: FONT_DISPLAY, fontSize: '11px', color: '#bfe2ff', stroke: '#0c0a18', strokeThickness: 4 }).setOrigin(0.5, 1).setDepth(PLATE);
+    this.fishing = new Fishing(this);
+    this.clicked = false;
     this.groundFx = this.add.graphics().setDepth(-9000);
     this.airFx = this.add.graphics().setDepth(8000);
     this.bars = this.add.graphics().setDepth(PLATE - 1);
@@ -98,6 +112,7 @@ export class HubScene extends Phaser.Scene {
       mine: () => this.go(() => enterMine(this)),
       ritual: (el) => this.ritual(el),
       fightBot: (id) => this.go(() => fightBot(this, id)),
+      stopFishing: () => { const was = this.fishing.busy; if (was) this.fishing.update(0, false, false, true); return was; },
       inRing: (uid) => (uid === Hub.uid ? inRing(this.me.x, this.me.y) : this.onSand(uid)),
     };
     this.scene.launch('HubUiScene', { host });
@@ -118,13 +133,16 @@ export class HubScene extends Phaser.Scene {
     });
     this.time.delayedCall(60, () => {
       if (!hubName()) this.ui.openName(true);
-      else if (back?.from === 'ring' && back.won !== undefined) this.ui.toast(back.won ? `You beat ${back.name}!${back.shards ? `   +${back.shards} shards` : ''}` : `${back.name} wins this one.`, back.won ? C.gold : C.frost);
+      else if (back?.from === 'ring' && back.won !== undefined) this.ui.toast(back.won ? `You beat ${back.name}!${back.crate ? `   ${CRATES[back.crate].name} won` : ''}` : `${back.name} wins this one.`, back.won ? C.gold : C.frost);
       else if (back?.from === 'mine') {
-        const found = [back.shard ? `the ${goodsName(shardId(back.shard))}` : '', back.fuel ? `${back.fuel} nightmare fuel` : '', back.corrupt ? `${back.corrupt} corrupt shards` : '', back.shards ? `${back.shards} shards` : ''].filter(Boolean);
+        const found = [back.shard ? `the ${goodsName(shardId(back.shard))}` : '', back.fuel ? `${back.fuel} nightmare fuel` : '', back.corrupt ? `${back.corrupt} corrupt shards` : '', back.shards ? `${back.shards} shards` : '', back.potion ? `a ${bottleName(back.potion)}` : ''].filter(Boolean);
         if (found.length) this.ui.toast(`You came up with ${found.join(', ')}`, back.corrupt || back.fuel ? C.corrupt : C.gold);
       }
     });
   }
+
+  /** TAB waits until the line is in. */
+  ownsTab(): boolean { return this.fishing.busy; }
 
   private pos(): { z: 'hub'; x: number; y: number; f: number; m: boolean } { return { z: 'hub', x: Math.round(this.me.x), y: Math.round(this.me.y), f: +this.face.toFixed(2), m: this.moving }; }
 
@@ -175,7 +193,7 @@ export class HubScene extends Phaser.Scene {
 
   update(time: number, delta: number): void {
     if (this.going) return;
-    this.walk(delta);
+    if (!this.fishing.busy) this.walk(delta); else this.moving = false;
     Hub.setPos(this.pos());
     if (time > this.cardAt) this.pushCard();
     this.layStalls();
@@ -202,16 +220,29 @@ export class HubScene extends Phaser.Scene {
     cam.scrollX += (lx - cam.scrollX) * k;
     cam.scrollY += (ly - cam.scrollY) * k;
     animate(this.groundFx, this.airFx, time, new Phaser.Geom.Rectangle(cam.scrollX, cam.scrollY, 960, 640));
+    this.angler.update(delta, ANGLER.x, ANGLER.y, false, Math.PI / 2);
+    const water = this.water(), t = time / 1000;
+    drawPoolWater(this.groundFx, WATER_TINT[water.kind], time);
+    drawRing(this.groundFx, ANGLER.x, ANGLER.y + 8, 34, MARK.angler, t);
+    drawRing(this.groundFx, RING.x - RING.rx - RING.wall - 58, RING.y, 40, MARK.fight, t);
+    drawRing(this.groundFx, EXIT.x, EXIT.y, 62, MARK.ship, t);
     this.shrine(time, delta);
     const below = BOTS.filter((b) => b.job === 'miner').length + [...Hub.others.values()].filter((o) => o.pos.z === 'mine').length;
     this.caveSign.setText(`THE MINE\n${below} mining`);
 
+    const click = this.clicked;
+    this.clicked = false;
+    if (this.fishing.busy) {
+      this.use = null; this.ui.setPrompt(null);
+      if (!this.ui.blocking) this.fishing.update(delta, Phaser.Input.Keyboard.JustDown(this.keys.E) || click, this.keys.E.isDown || this.input.activePointer.leftButtonDown(), false);
+      return;
+    }
     this.use = this.ui.blocking || this.rite ? null : this.nearby();
     this.ui.setPrompt(this.use ? `E    ${this.use.label}` : null);
     if (this.use && Phaser.Input.Keyboard.JustDown(this.keys.E)) this.use.run();
   }
 
-  private look(): [number, number] { return [Phaser.Math.Clamp(this.me.x - 480, 0, WORLD.w - 960), Phaser.Math.Clamp(this.me.y - 330, 0, WORLD.h - 640)]; }
+  private look(): [number, number] { return [Phaser.Math.Clamp(this.me.x - 480, 0, WORLD.w - 960), Phaser.Math.Clamp(this.me.y - 330, -NORTH, WORLD.h - 640)]; }
 
   private walk(delta: number): void {
     const { keys: q, me } = this;
@@ -376,6 +407,22 @@ export class HubScene extends Phaser.Scene {
     if (r.t >= RITUAL_MS) this.rite = null;
   }
 
+  // ── The fishing pool ─────────────────────────────────────────────────
+
+  /** Plain water with the plain fish in it, or a port's sea while somebody's Sea Potion lasts. */
+  private water(): FisheryDef {
+    const isle = poolIsle(), sea = isle && FISHERIES.find((f) => f.isle === isle && f.ocean);
+    return sea || { id: 'hub-pool', name: 'The Hub pool', isle: '', ocean: false, kind: 'pond' };
+  }
+
+  private cast(): void {
+    const why = Fishing.blocker();
+    if (why) { Sfx.play('ui-denied'); this.ui.toast(why, C.frost); return; }
+    const a = Math.atan2((POOL.y - this.me.y) / POOL.ry, (POOL.x - this.me.x) / POOL.rx);
+    this.face = Math.atan2(POOL.y - this.me.y, POOL.x - this.me.x);
+    this.fishing.start(this.water(), { ...this.me }, { x: POOL.x - Math.cos(a) * POOL.rx * 0.5, y: POOL.y - Math.sin(a) * POOL.ry * 0.5 }, (msg) => { if (msg.length) this.ui.toast(msg.join('   ·   '), C.frost); }, false);
+  }
+
   // ── Using things ─────────────────────────────────────────────────────
 
   private nearby(): Use | null {
@@ -383,6 +430,8 @@ export class HubScene extends Phaser.Scene {
     if (Math.abs(x - CAVE.x) < 50 && y > PIT.y - PIT.ry - 16 && y < PIT.y) return { label: 'Go down into the mine', run: () => this.ui.openCave() };
     if (Math.hypot(x - EXIT.x, (y - EXIT.y) * 1.5) < 66) return { label: 'Leave the Hub', run: () => this.ui.openLeave() };
     if (Math.abs(x - SHRINE.x) < 130 && y > SHRINE.y - 34 && y < SHRINE.y + 62) return { label: 'Use the shrine', run: () => this.ui.openShrine() };
+    if (Math.hypot(x - ANGLER.x, (y - ANGLER.y) * 1.4) < 72) return { label: 'Talk to the angler', run: () => this.ui.openAngler() };
+    if (byPool(x, y)) return { label: 'Fish', run: () => this.cast() };
     for (let i = 0; i < PLOT_AT.length; i++) {
       const p = PLOT_AT[i];
       if (Math.abs(x - p.x) > STALL_W / 2 + 22 || y < p.y - 54 || y > p.y + 54) continue;
@@ -399,6 +448,8 @@ export class HubScene extends Phaser.Scene {
 
   private click(p: Phaser.Input.Pointer): void {
     if (this.ui.blocking || this.going || p.rightButtonDown()) return;
+    if (this.fishing.busy) { this.clicked = true; return; }
+    if (Math.hypot(ANGLER.x - p.worldX, ANGLER.y - 16 - p.worldY) < 34) { this.ui.openAngler(); return; }
     let best: string | null = null, bd = 34;
     for (const [uid, a] of this.actors) { const d = Math.hypot(a.x - p.worldX, a.y - 16 - p.worldY); if (d < bd) { bd = d; best = uid; } }
     if (best) { this.ui.openProfile(best); return; }

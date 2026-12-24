@@ -3,7 +3,7 @@ import type { QuestDef } from '../../../../IslesTypes';
 /**
  * Windlass's five quests. The first is the isle's welcome in disguise — you are fitted with a
  * breath-meter at the Meter House and shown what a cough costs. The second sends you out on the
- * Gull Mole to fish for the men on the wheel. The rest are small stories about a town that lives
+ * Gull Mole to fish, and to Fen's kettle to brew, for the men on the wheel. The rest are small stories about a town that lives
  * under the one free sky on Highspire and works under the taxed one: kites, gulls, and finally the
  * meters themselves.
  *
@@ -82,61 +82,58 @@ export const WINDLASS_QUESTS: QuestDef[] = [
     id: 'windlass-long-haul', area: 'windlass', name: 'The Long Haul', giver: 'windlass-foreman',
     offer: [
       'My lads have been on the wheel since before light. Twenty of them, walking inside it, hauling the cage.',
-      'They have not eaten. There is a new man up there, a tally-man, and eating on shift costs extra breath.',
-      'Two gull herring and a cliff cod, and Hester will make pasties. I will smuggle them up in the cage.',
+      'They are worn to string. There is a new man up there, a tally-man, and resting on shift costs extra breath.',
+      'Three perch, and Fen at the Long Line will brew a Heal Potion. I will smuggle it up in the cage.',
     ],
     accept: [
       'Fish off the Gull Mole, east of the South Quay. Press E at the water and wait for the tug.',
-      'Herring come up like washing. Cod live under the drowned ledges and pull like a sulk.',
+      'Perch are the striped ones, spines up like a cross cat. Then take them to Fen. The kettle is always on.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: 'fish-gull-herring', count: 2 },
-        hint: 'Catch 2 Gull Herring off the Gull Mole or the South Quay',
+        objective: { kind: 'fish', fish: 'fish-perch', count: 3 },
+        hint: 'Catch 3 Perch off the Gull Mole or the South Quay',
       },
       {
-        objective: { kind: 'fish', fish: 'fish-cliff-cod', count: 1 },
-        hint: 'Catch a Cliff Cod (they lurk under the drowned ledges)',
-      },
-      {
-        objective: { kind: 'cook', recipe: 'recipe-windlass-haulers-pasty' },
-        hint: 'Have the Rising Loaf bake a Haulier\'s Pasty (2 Gull Herring, 1 Cliff Cod)',
+        objective: { kind: 'brew', potion: 'heal' },
+        hint: 'Have Fen Halyard brew a Heal Potion at the Long Line (3 Perch)',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'windlass-foreman', item: 'meal-windlass-haulers-pasty', count: 1,
+          kind: 'deliver', npc: 'windlass-foreman', item: 'potion-heal', count: 1,
           lines: [
-            'Look at that crust. Hester crimps them like a wheel-rung. The lads will eat it walking. They are good at that.',
+            'Look at the green on that. Four sips a man, if they are careful. They will drink it walking. They are good at that.',
             '...Oh no. Abacus on a chain, coming down the Turns. That is Tallyman Dole.',
-            'He counts every bite. Chewing is breathing, he says. Every bite a breath. Every breath a coin.',
+            'He counts every sip. You gasp after a swallow, he says. Every sip a breath. Every breath a coin.',
           ],
         },
-        hint: 'Bring the Haulier\'s Pasty to Big Tam Capstan at the Lift Foot',
+        hint: 'Bring a Heal Potion to Big Tam Capstan at the Lift Foot',
       },
       {
         objective: {
           kind: 'duel', area: 'windlass',
           foe: {
-            id: 'windlass-long-haul-duel', court: 'windlass', name: 'Chewing Is Breathing',
+            id: 'windlass-long-haul-duel', court: 'windlass', name: 'Every Sip a Breath',
             foeName: 'Tallyman Crispin Dole', foeElement: 'fortune', difficulty: 3, hpMult: 0.95,
             gimmick: '', at: { x: 1540, y: 560 }, coins: 60,
             look: { body: 0xb0a088, accent: 0xd4aa4a, hat: 'tophat', traits: ['book', 'glasses', 'satchel'], size: 0.95, eye: 0xf0e080 },
             challenge: [
-              'A pasty! For the wheel! How thoughtful. That will be four bites a man. Eighty breaths. Payable now.',
+              'A potion! For the wheel! How thoughtful. That will be four sips a man. Eighty breaths. Payable now.',
               'I do not make the rates. I only add them up. I add them up very, very well.',
               'Stand aside, visitor, or I will tally you. I have a column for visitors. It is mostly debt.',
             ],
-            beaten: ['My abacus — my beads! ...Fine. "Wheel lads: fasted." There. I have written it. Let them eat.'],
+            beaten: ['My abacus — my beads! ...Fine. "Wheel lads: parched." There. I have written it. Let them drink.'],
           },
         },
-        hint: 'Tallyman Dole is on the Lift Yard to charge the hauliers for every bite — stop him',
+        hint: 'Tallyman Dole is on the Lift Yard to charge the hauliers for every sip — stop him',
       },
     ],
     complete: [
-      'He went back up the Turns with half his beads in his pockets! The pasties went up in the cage. All of them.',
-      'Fisher\'s pay, and a foreman\'s thanks. Next time you ride the cage, the lads will haul you gentle.',
+      'He went back up the Turns with half his beads in his pockets! The bottle went up in the cage. It came down empty.',
+      'Fisher\'s pay, and a Speed Potion the lads clubbed together for. TAB opens your bag; drink it before a fight.',
+      'Next time you ride the cage, the lads will haul you gentle.',
     ],
-    reward: { orbs: 5, coins: 55 },
+    reward: { orbs: 5, coins: 55, potions: ['speed:b'] },
   },
 
   // ── 3. Unlicensed Air ─────────────────────────────────────────────
@@ -310,8 +307,8 @@ export const WINDLASS_QUESTS: QuestDef[] = [
     complete: [
       'His thirteen-tooth wheels are at the bottom of the harbour, and I am re-cutting every ratchet by hand.',
       'Half of Windlass came out of debt this morning. Half. I counted the corks that did not go up.',
-      'Take my mother\'s meter — twelve teeth, cut true. It never counted a breath twice. Let it count for you.',
+      'Take this. A Clock Potion, a Greater one — Fen brewed it for my nerves. Spend it on something that ticks true.',
     ],
-    reward: { orbs: 8, coins: 130, item: 'charm-windlass-true-meter' },
+    reward: { orbs: 8, coins: 130, potions: ['clock:g'] },
   },
 ];

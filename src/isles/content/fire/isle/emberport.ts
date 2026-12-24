@@ -188,7 +188,7 @@ building(560, 420, 160, 100, (g, rng) => {
 // Fenwick's Sundries — bay window full of bells, lanterns and lenses.
 building(900, 640, 220, 130, (g, rng) => {
   house(g, 900, 640, 220, 130, { wall: 0x5a4636, roof: 0x24384a, roofStyle: 'gable', glow: 0xffd28a, trim: 0x2a1e18, door: 0x3a4a5a }, rng);
-  // Bay window with the charms on display.
+  // Bay window with the bottles on display.
   g.fillStyle(0x2a1e18, 1); g.fillRect(800, 572, 70, 46);
   g.fillStyle(0xffd28a, 0.85); g.fillRect(804, 576, 62, 38);
   g.fillStyle(0xc9952f, 1); g.fillTriangle(812, 600, 822, 600, 817, 588); g.fillCircle(817, 592, 3.4);
@@ -602,11 +602,11 @@ const POIS: Poi[] = [
   { kind: 'sign', at: { x: 1400, y: 150 }, text: 'NORTH — The Hearth Court. Prince Kindle\'s terraces. Every chimney counted.' },
   { kind: 'sign', at: { x: 150, y: 690 }, text: 'WEST — The Powder Court. Prince Fuse\'s magazine town. No naked flames past the ramparts.' },
   { kind: 'sign', at: { x: 2450, y: 690 }, text: 'EAST — The Candlewick Court. Prince Tallow\'s wax city. Boots recommended.' },
-  { kind: 'sign', at: { x: 1380, y: 1184 }, text: 'MAIN PIER — Mooring at the end. Boats: Hobb Tarrow, east beach. Fishing: Sal Gudgeon, west.' },
+  { kind: 'sign', at: { x: 1380, y: 1184 }, text: 'MAIN PIER — Mooring at the end. Boats: Hobb Tarrow, east beach. Rods and potions: Sal Gudgeon, west.' },
   { kind: 'sign', at: { x: 1196, y: 862 }, text: 'THE TITHE FIRE OF EMBERPORT. Feed it in the King\'s name. A cold hearth is a cold heart.' },
-  { kind: 'chest', id: 'emberport-chest-lighthouse', at: { x: 160, y: 1104 }, coins: 70 },
-  { kind: 'chest', id: 'emberport-chest-wreck', at: { x: 2462, y: 1206 }, orbs: 2, item: 'mat-sailcloth' },
-  { kind: 'chest', id: 'emberport-chest-strongbox', at: { x: 1640, y: 1050 }, coins: 250, open: { monarch: 'ashgrave' } },
+  { kind: 'chest', id: 'emberport-chest-lighthouse', at: { x: 160, y: 1104 }, crate: 'treasure-common' },
+  { kind: 'chest', id: 'emberport-chest-wreck', at: { x: 2462, y: 1206 }, crate: 'treasure-rare', orbs: 2 },
+  { kind: 'chest', id: 'emberport-chest-strongbox', at: { x: 1640, y: 1050 }, crate: 'treasure-rare', open: { monarch: 'ashgrave' } },
 ];
 
 export const EMBERPORT_AREA: AreaDef = {

@@ -15,6 +15,9 @@ import {
 
 const BOTH: Owner[] = ['player', 'npc'];
 
+/** The taser's spark. */
+const AUTHORITY_SPARK = 0xbfe8ff;
+
 export const AUTHORITY_ELEMENT_ID = 'authority';
 export const AUTHORITY_ID = {
   cripple: 'authority-cripple',
@@ -105,6 +108,23 @@ const MARTIAL_MS = 12000;
 const PICKUP_MS = 2400;
 const FLYBY_MS = 2600;
 
+// Focuses
+/** Phalanx: a longer shield, and every stop goes into the next baton swing. */
+const PHALANX_LEN = 72;
+const PHALANX_SWAT_LEN = 110;
+const PHALANX_PER_STOP = 0.4;
+const PHALANX_STOPS = 5;
+/** Agitator: the baton points your own crowd at the enemy. */
+const RALLY_MS = 8000;
+const RALLY_SPEED = 1.4;
+const RALLY_DMG = 1.25;
+const AGITATOR_PROTESTORS = 8;
+const AGITATOR_BATON_DMG = 6;
+/** Riot Act: a taser dart sets the gas off. */
+const FLASH_DMG = 45;
+const FLASH_STUN_MS = 500;
+const FLASH_FX_MS = 420;
+
 // ── Online ───────────────────────────────────────────────────────────────────
 const SYNC_MS = 200;
 
@@ -132,6 +152,8 @@ interface Protestor {
   diedAt: number;
   /** Grafted over by Splice: it fights for its new owner and leaves that owner alone. */
   turned?: boolean;
+  /** Agitator: sent after the enemy until this time. */
+  rallyUntil: number;
 }
 
 interface Thrown {
@@ -183,12 +205,14 @@ interface Side {
   nextRevoAt: number;
   shieldFlashAt: number;
   nextId: number;
+  /** Phalanx: shots stopped since the last Cripple that hit. */
+  guard: number;
 }
 
 const makeSide = (): Side => ({
   swings: [], martialUntil: 0, chargedUntil: 0,
   pickupBorn: 0, pickupX: 0, pickupY: 0, pickupDir: 1,
-  nextRevoAt: 0, shieldFlashAt: 0, nextId: 1,
+  nextRevoAt: 0, shieldFlashAt: 0, nextId: 1, guard: 0,
 });
 
 /**
@@ -237,6 +261,7 @@ export class AuthorityKit implements KitModule {
   private gases: Gas[] = [];
   private darts: Dart[] = [];
   private flybys: Flyby[] = [];
+  private flashes: { owner: Owner; x: number; y: number; r: number; born: number }[] = [];
   private nextFlybyAt = 0;
   private victims = new Map<Fighter, Victim>();
   private slowed = new Set<Fighter>();
@@ -258,6 +283,23 @@ export class AuthorityKit implements KitModule {
   private avatar(owner: Owner): BaseAvatar | null { return owner === 'player' ? this.playerAvatar : this.npcAvatar; }
   private alive(f: Fighter | null | undefined): f is Fighter { return !!f && f.active && f.hp > 0; }
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
+
+  private focus(owner: Owner, name: 'phalanx' | 'agitator' | 'riotact'): boolean {
+    return this.api.hasFocus(owner, `authority-${name}`);
+  }
+  private batonDmg(owner: Owner): number {
+    return (this.focus(owner, 'agitator') ? AGITATOR_BATON_DMG : BATON_DMG) * (this.martial(owner) ? SWAT_BATON_MULT : 1);
+  }
+  private shieldLen(owner: Owner): number {
+    const long = this.focus(owner, 'phalanx');
+    return this.martial(owner) ? (long ? PHALANX_SWAT_LEN : SWAT_SHIELD_LEN) : long ? PHALANX_LEN : SHIELD_LEN;
+  }
+  /** Phalanx: what the stopped shots add to the next Cripple. */
+  private guardMult(owner: Owner): number { return 1 + PHALANX_PER_STOP * this.side(owner).guard; }
+  private protestorCap(owner: Owner): number { return this.focus(owner, 'agitator') ? AGITATOR_PROTESTORS : MAX_PROTESTORS; }
+  private rallied(p: Protestor): boolean { return this.now < p.rallyUntil; }
+  /** Grafted over, or sent by an Agitator: it won't touch the side it fights for. */
+  private spares(p: Protestor): boolean { return !!p.turned || this.rallied(p); }
 
   private isAuthority(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === AUTHORITY_ELEMENT_ID : this.api.npcElementId === AUTHORITY_ELEMENT_ID;
@@ -359,7 +401,7 @@ export class AuthorityKit implements KitModule {
     const swat = this.martial(owner);
     const dist = swat ? SHIELD_DIST + 4 : SHIELD_DIST;
     const at = aim + (swat ? SHIELD_SIDE * 0.8 : SHIELD_SIDE);
-    return { x: f.x + Math.cos(at) * dist, y: f.y + Math.sin(at) * dist, face: aim + SHIELD_FACE, len: swat ? SWAT_SHIELD_LEN : SHIELD_LEN };
+    return { x: f.x + Math.cos(at) * dist, y: f.y + Math.sin(at) * dist, face: aim + SHIELD_FACE, len: this.shieldLen(owner) };
   }
 
   /**
@@ -390,6 +432,7 @@ export class AuthorityKit implements KitModule {
     const s = this.side(owner);
     if (this.now - s.shieldFlashAt > 90) this.sfx(owner, 'shield-block', x, 1.1, 0.4);
     s.shieldFlashAt = this.now;
+    if (this.focus(owner, 'phalanx')) s.guard = Math.min(PHALANX_STOPS, s.guard + 1);
   }
 
   // ── Casts ──────────────────────────────────────────────────────────────────
@@ -403,7 +446,7 @@ export class AuthorityKit implements KitModule {
 
   /** What a Cripple would deal to `f` right now. Side-effect free. */
   crippleDamage(owner: Owner, f: Fighter): number {
-    const base = BATON_DMG * (this.martial(owner) ? SWAT_BATON_MULT : 1);
+    const base = this.batonDmg(owner) * this.guardMult(owner);
     if (this.stunned(f)) return base * STUN_MULT;
     return base * (1 + SLOW_BONUS * this.slowness(f));
   }
@@ -426,8 +469,10 @@ export class AuthorityKit implements KitModule {
       if (d < extra + 6) return true;
       return Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(y - f.y, x - f.x) - ang)) <= BATON_HALF;
     };
+    let landed = false;
     for (const e of this.targetsOf(owner)) {
       if (!inArc(e.x, e.y, this.bodyR(e))) continue;
+      landed = true;
       const dmg = this.crippleDamage(owner, e);
       this.hurt(owner, e, dmg, f.x, f.y);
       this.cripple(owner, e);
@@ -435,9 +480,17 @@ export class AuthorityKit implements KitModule {
       this.sfx(owner, dmg > BATON_DMG * 2 ? 'crit' : 'hit-heavy', e.x, 0.9, 0.5);
       if (charged) this.sfx(owner, 'zap', e.x, 1.2, 0.4);
     }
+    if (landed) this.side(owner).guard = 0;
+    const agitator = this.focus(owner, 'agitator');
     for (const p of this.liveProtestors()) {
       if (!inArc(p.x, p.y, PROTESTOR_R)) continue;
-      const base = BATON_DMG * (swat ? SWAT_BATON_MULT : 1);
+      if (agitator && p.owner === owner) {
+        p.rallyUntil = this.now + RALLY_MS;
+        p.retargetAt = 0;
+        this.sfx(owner, 'roar', p.x, 1.7, 0.25);
+        continue;
+      }
+      const base = this.batonDmg(owner);
       const dmg = this.now < p.stunUntil ? base * STUN_MULT : this.now < p.slowUntil ? base * (1 + SLOW_BONUS * CRIPPLE_SLOW) : base;
       p.slowUntil = this.now + CRIPPLE_SLOW_MS;
       if (charged) p.stunUntil = Math.max(p.stunUntil, this.now + CHARGED_STUN_MS);
@@ -496,13 +549,13 @@ export class AuthorityKit implements KitModule {
       burstLeft: 0, burstNext: 0, attackAt: 0,
       stunUntil: 0, slowUntil: 0,
       born: this.now, seed: Math.random() * 1000, walkT: Math.random() * 3,
-      hitAt: 0, fleeing: false, diedAt: 0,
+      hitAt: 0, fleeing: false, diedAt: 0, rallyUntil: 0,
     };
     if (id !== undefined) this.side(owner).nextId = Math.max(this.side(owner).nextId, id + 1);
     this.protestors.push(p);
     // Over the cap: the oldest of this side's crowd goes home.
     const mine = this.liveProtestors().filter((q) => q.owner === owner);
-    if (mine.length > MAX_PROTESTORS) {
+    if (mine.length > this.protestorCap(owner)) {
       const oldest = mine.reduce((a, c) => (a.born <= c.born ? a : c));
       this.killProtestor(oldest, false);
     }
@@ -537,8 +590,9 @@ export class AuthorityKit implements KitModule {
   doTase(owner: Owner, tx: number, ty: number): void {
     const f = this.fighter(owner);
     const ang = Math.atan2(ty - f.y, tx - f.x);
-    for (let i = 0; i < DARTS; i++) {
-      const a = ang + (i - (DARTS - 1) / 2) * DART_SPREAD;
+    const darts = this.focus(owner, 'phalanx') ? 1 : DARTS;
+    for (let i = 0; i < darts; i++) {
+      const a = ang + (i - (darts - 1) / 2) * DART_SPREAD;
       this.darts.push({
         owner, x: f.x + Math.cos(a) * 16, y: f.y + Math.sin(a) * 16,
         vx: Math.cos(a) * DART_SPEED, vy: Math.sin(a) * DART_SPEED,
@@ -580,6 +634,7 @@ export class AuthorityKit implements KitModule {
     this.gases = [];
     this.darts = [];
     this.flybys = [];
+    this.flashes = [];
     this.nextFlybyAt = 0;
     this.victims.clear();
     this.syncAt = 0;
@@ -617,7 +672,7 @@ export class AuthorityKit implements KitModule {
     if (this.isAuthority('player') || this.isAuthority('npc')) return false;
     if (this.playerAvatar || this.npcAvatar) return false;
     return !(this.protestors.length || this.thrown.length || this.gases.length || this.darts.length
-      || this.flybys.length || this.slowed.size
+      || this.flybys.length || this.flashes.length || this.slowed.size
       || BOTH.some((o) => this.side(o).pickupBorn || this.side(o).swings.length));
   }
 
@@ -653,6 +708,7 @@ export class AuthorityKit implements KitModule {
     this.holdStunned();
     this.tickFlybys();
     this.tickSync();
+    this.flashes = this.flashes.filter((f) => now - f.born < FLASH_FX_MS);
 
     this.protestors = this.protestors.filter((p) => !p.diedAt || now - p.diedAt < DEATH_MS);
     this.draw();
@@ -761,7 +817,7 @@ export class AuthorityKit implements KitModule {
         p.revo = revo;
       }
       const st = STATS[p.kind][p.revo ? 'revo' : 'calm'];
-      const pool = p.turned ? crowd.filter((f) => f !== this.fighter(p.owner)) : crowd;
+      const pool = this.spares(p) ? crowd.filter((f) => f !== this.fighter(p.owner)) : crowd;
       if (now >= p.retargetAt || !this.alive(p.target) || !pool.includes(p.target)) {
         p.retargetAt = now + RETARGET_MS;
         p.target = this.nearestOf(pool, p.x, p.y);
@@ -772,7 +828,7 @@ export class AuthorityKit implements KitModule {
       const gas = this.gasAt(p.x, p.y, GAS_FLEE_PAD);
       p.fleeing = !!gas;
       if (gas) slow = Math.max(slow, gas.strong ? SWAT_GAS_SLOW : GAS_SLOW);
-      const speed = st.speed * (1 - slow) * (p.fleeing ? 1.15 : 1);
+      const speed = st.speed * (1 - slow) * (p.fleeing ? 1.15 : 1) * (this.rallied(p) ? RALLY_SPEED : 1);
       let mx = 0;
       let my = 0;
       const tg = p.target;
@@ -824,7 +880,7 @@ export class AuthorityKit implements KitModule {
       if (gas) p.slowUntil = Math.max(p.slowUntil, now + GAS_ATTACK_SLOW_MS);
       if (p.kind === 'brawler') {
         const mult = tg === this.fighter(p.owner) ? SUMMONER_MULT : 1;
-        this.hurt(p.owner, tg, st.dmg * mult * graftDamageMult(p), p.x, p.y, false);
+        this.hurt(p.owner, tg, st.dmg * mult * graftDamageMult(p) * (this.rallied(p) ? RALLY_DMG : 1), p.x, p.y, false);
         this.sfx(p.owner, 'hit-medium', p.x, p.revo ? 1.1 : 0.9, 0.35);
       } else {
         this.throwAt(p, tg, st);
@@ -845,8 +901,8 @@ export class AuthorityKit implements KitModule {
       owner: p.owner, kind,
       x: p.x + Math.cos(a) * 12, y: p.y + Math.sin(a) * 12,
       vx: Math.cos(a) * st.throwSpeed, vy: Math.sin(a) * st.throwSpeed,
-      dmg: st.dmg * graftDamageMult(p), until: this.now + (st.reach * 1.4 / st.throwSpeed) * 1000, spin: Math.random() * 6,
-      turned: p.turned,
+      dmg: st.dmg * graftDamageMult(p) * (this.rallied(p) ? RALLY_DMG : 1), until: this.now + (st.reach * 1.4 / st.throwSpeed) * 1000, spin: Math.random() * 6,
+      turned: this.spares(p),
     });
     p.attackAt = this.now;
     this.sfx(p.owner, p.revo ? 'musket' : 'whoosh', p.x, p.revo ? 1.4 : 1.3, p.revo ? 0.3 : 0.25);
@@ -881,6 +937,20 @@ export class AuthorityKit implements KitModule {
     this.thrown = keep;
   }
 
+  /** Riot Act: a dart at (x, y) inside its side's own cloud sets the cloud off. */
+  private igniteGas(owner: Owner, x: number, y: number): void {
+    const g = this.gases.find((q) => q.owner === owner && this.now >= q.landAt && Math.hypot(x - q.x, y - q.y) <= q.r);
+    if (!g) return;
+    this.gases.splice(this.gases.indexOf(g), 1);
+    this.flashes.push({ owner, x: g.x, y: g.y, r: g.r, born: this.now });
+    for (const e of this.targetsOf(owner)) {
+      if (Math.hypot(e.x - g.x, e.y - g.y) <= g.r + this.bodyR(e) * 0.5) this.hurt(owner, e, FLASH_DMG, g.x, g.y);
+    }
+    for (const p of this.liveProtestors()) if (Math.hypot(p.x - g.x, p.y - g.y) <= g.r) this.damageProtestor(p, FLASH_DMG);
+    this.sfx(owner, 'explosion-medium', g.x, 1.2, 0.6);
+    this.api.scene.cameras.main.shake(160, 0.006);
+  }
+
   private tickDarts(dt: number): void {
     const now = this.now;
     const b = this.api.bounds;
@@ -905,14 +975,17 @@ export class AuthorityKit implements KitModule {
       }
       const other: Owner = d.owner === 'player' ? 'npc' : 'player';
       if (this.shieldStops(other, px, py, d.x, d.y, 2)) { this.flashShield(other, d.x); d.dead = true; d.stuckUntil = now + 250; continue; }
+      const flash = this.focus(d.owner, 'riotact');
+      if (flash) this.igniteGas(d.owner, d.x, d.y);
+      const stunMs = flash ? FLASH_STUN_MS : DART_STUN_MS;
       let hitF: Fighter | null = null;
       for (const e of this.targetsOf(d.owner)) {
         if (Math.hypot(e.x - d.x, e.y - d.y) <= this.bodyR(e) + 2) { hitF = e; break; }
       }
       if (hitF) {
         const v = this.victim(hitF);
-        // Darts on one body stack: each adds a second.
-        const ms = Math.max(0, v.taseUntil - now) + DART_STUN_MS;
+        // Darts on one body stack.
+        const ms = Math.max(0, v.taseUntil - now) + stunMs;
         if (this.simulates(d.owner)) this.stun(d.owner, hitF, ms);
         else v.taseUntil = now + ms;
         d.stuckIn = hitF;
@@ -922,7 +995,7 @@ export class AuthorityKit implements KitModule {
       }
       const hp = this.liveProtestors().find((p) => Math.hypot(p.x - d.x, p.y - d.y) <= PROTESTOR_R + 2);
       if (hp) {
-        hp.stunUntil = Math.max(hp.stunUntil, now) + DART_STUN_MS;
+        hp.stunUntil = Math.max(hp.stunUntil, now) + stunMs;
         d.stuckP = hp;
         d.stuckUntil = hp.stunUntil;
         this.damageProtestor(hp, 1);
@@ -1097,7 +1170,30 @@ export class AuthorityKit implements KitModule {
       }
     }
 
+    // Riot Act: the cloud going up.
+    for (const f of this.flashes) {
+      const k = (now - f.born) / FLASH_FX_MS;
+      const col = this.col(f.owner);
+      sg.fillStyle(col(AUTHORITY_SPARK), 0.5 * (1 - k));
+      sg.fillCircle(f.x, f.y, f.r * (0.5 + 0.5 * k));
+      sg.fillStyle(0xffffff, 0.7 * Math.max(0, 1 - k * 2.5));
+      sg.fillCircle(f.x, f.y, f.r * 0.55 * (1 - k * 0.5));
+      for (let i = 0; i < 9; i++) {
+        const a = i * 0.7 + f.born;
+        const r = f.r * (0.3 + 0.75 * k);
+        sg.fillStyle(col(i % 2 ? 0x5b86f0 : AUTHORITY_SPARK), 0.75 * (1 - k));
+        sg.fillCircle(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, 13 * (1 - k * 0.6));
+      }
+      sg.lineStyle(4 * (1 - k), col(0x5b86f0), 1 - k);
+      sg.strokeCircle(f.x, f.y, f.r * (0.6 + 0.45 * k));
+    }
+
     for (const p of this.protestors) {
+      if (this.rallied(p) && !p.diedAt) {
+        // Agitator: whose orders they are on.
+        gg.lineStyle(2.5, this.col(p.owner)(0x5b86f0), 0.6 + 0.3 * Math.sin(t * 8 + p.seed));
+        gg.strokeEllipse(p.x, p.y + PROTESTOR_R - 1, 32, 14);
+      }
       const st = STATS[p.kind][p.revo ? 'revo' : 'calm'];
       const atk = p.attackAt ? Math.max(0, 1 - (now - p.attackAt) / 320) : 0;
       const alpha = p.diedAt ? Math.max(0, 1 - (now - p.diedAt) / DEATH_MS) : Math.min(1, (now - p.born) / FADE_IN_MS);
@@ -1129,7 +1225,7 @@ export class AuthorityKit implements KitModule {
       for (const w of s.swings) drawBatonArc(ag, col, f.x, f.y, w.ang, w.reach, BATON_HALF, (now - w.born) / BATON_FX_MS, w.swat, w.charged);
       const sh = this.shield(owner);
       if (sh) {
-        const flash = Math.max(0, 1 - (now - s.shieldFlashAt) / SHIELD_FLASH_MS);
+        const flash = Math.max((s.guard / PHALANX_STOPS) * 0.6, 1 - (now - s.shieldFlashAt) / SHIELD_FLASH_MS);
         drawShield(ag, col, sh.x, sh.y, sh.face, sh.len, this.martial(owner), flash, f.forceInvisible ? 0 : f.alpha, t);
       }
       // The pickup: the helicopter swoops in, winches the blue officer up and leaves.
@@ -1297,8 +1393,7 @@ export class AuthorityKit implements KitModule {
 
   /** How much a Cripple would be worth on the target, ×base (1 = nothing special). Side-effect free. */
   npcCrippleValue(target: Fighter): number {
-    const base = BATON_DMG * (this.martial('npc') ? SWAT_BATON_MULT : 1);
-    return this.crippleDamage('npc', target) / base;
+    return this.crippleDamage('npc', target) / this.batonDmg('npc');
   }
 
   /** Protestors whose current target is the npc and who are close to it. Side-effect free. */
@@ -1324,6 +1419,14 @@ export class AuthorityKit implements KitModule {
     const value = this.npcCrippleValue(tgt);
     const batonReady = self.getCooldownRatio(AUTHORITY_ID.cripple) >= 1;
 
+    // Agitator: Riot → Cripple. Swing at our own crowd whenever some of it is in reach and not yet sent.
+    const agitator = this.focus('npc', 'agitator');
+    if (agitator && batonReady) {
+      const idle = this.liveProtestors().find((p) => p.owner === 'npc' && this.now > p.rallyUntil - 1500
+        && Math.hypot(p.x - self.x, p.y - self.y) <= (this.martial('npc') ? SWAT_BATON_REACH : BATON_REACH));
+      if (idle) { const c = cast(AUTHORITY_ID.cripple, idle.x, idle.y); if (c) return c; }
+    }
+
     // Tase/Gas → Cripple: a stunned or slowed target is worth closing on.
     if (value >= 1.5) {
       if (b.dist <= reach && batonReady) return cast(AUTHORITY_ID.cripple, tgt.x, tgt.y);
@@ -1343,7 +1446,9 @@ export class AuthorityKit implements KitModule {
       }
       // Tase: in range and not already stunned (under Martial Law, close — the charged baton follows).
       const taseRange = this.martial('npc') ? 150 : DART_RANGE * 0.85;
-      if (b.dist < taseRange && !this.stunned(tgt)) {
+      // Riot Act: Gas → Tase. The darts wait for a cloud on them unless none is coming soon.
+      const wait = this.focus('npc', 'riotact') && !this.gasAt(tgt.x, tgt.y, 0, 'npc') && self.getCooldownRatio(AUTHORITY_ID.gas) > 0.6;
+      if (b.dist < taseRange && !this.stunned(tgt) && !wait) {
         const c = cast(AUTHORITY_ID.tase, tgt.x, tgt.y);
         if (c) return c;
       }
@@ -1354,7 +1459,7 @@ export class AuthorityKit implements KitModule {
       }
       // Riot when the crowd will go for the target.
       const mine = this.liveProtestors().filter((p) => p.owner === 'npc').length;
-      if (mine < 6 && this.npcRiotFavoured(tgt)) {
+      if (mine < 6 && (agitator || this.npcRiotFavoured(tgt))) {
         const c = cast(AUTHORITY_ID.riot);
         if (c) return c;
       }

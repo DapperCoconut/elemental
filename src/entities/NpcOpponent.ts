@@ -265,6 +265,12 @@ export interface NpcAiState {
   npcMetalHasFlail?: boolean;
   npcMetalFlailSwinging?: boolean;
   npcMetalBlood?: number;
+  /** Ironblood focus: enough blood to be worth wearing now. */
+  npcMetalArmorEager?: boolean;
+  /** How far off Plasma Burst is worth throwing (Livewire focus: far). */
+  npcPlasmaBurstRange?: number;
+  /** Resonance focus: where to shout so it comes back off a wall into the target. */
+  npcEchoBankAim?: { x: number; y: number } | null;
   // Rubber
   npcRubberBounceFormActive?: boolean;
   npcRubberageActive?: boolean;
@@ -276,6 +282,8 @@ export interface NpcAiState {
   npcMathBusy?: boolean;
   /** Pillars circling the bot's creeping cursor (0–5). */
   npcMathPillars?: number;
+  /** The bot's ring is full (five pillars, more under Abacus). */
+  npcMathRingFull?: boolean;
   /** Set when the ring has closed on the target: throw the volley through this point. */
   npcMathVolleyAim?: { x: number; y: number };
   /** The target stands under the graph: Rate of Pain burns them. */
@@ -359,6 +367,7 @@ export interface NpcAiState {
     delveReady: boolean;
     shouldSurface: boolean;
     nightmareReady: boolean;
+    nightmareOpens: boolean;
     pillowFresh: boolean;
     leechOut: boolean;
     /** R+: feathers are in an awake target, so every round it lands also adds drowsiness. */
@@ -3282,7 +3291,7 @@ export class NpcOpponent extends Fighter {
     if (dist < 560) { const c = cast('dream-sleep-tight'); if (c) return c; }
     if (dist < 100) { const c = cast('dream-pillow-fight'); if (c) return c; }
     // Out here a Nightmare costs sleep, so it is a finisher or a way out, not a rotation.
-    if (!skipSpecials && info.nightmareReady && hpRatio < 0.4) { const c = cast('dream-nightmare'); if (c) return c; }
+    if (!skipSpecials && info.nightmareReady && (hpRatio < 0.4 || info.nightmareOpens)) { const c = cast('dream-nightmare'); if (c) return c; }
     if (info.canFire && dist < 520) return cast('dream-sandmen');
     return null;
   }
@@ -4229,7 +4238,7 @@ export class NpcOpponent extends Fighter {
     hpRatio: number,
     aimX: number,
     aimY: number,
-    _aiState: NpcAiState,
+    aiState: NpcAiState,
   ): string | null {
     const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
 
@@ -4253,7 +4262,7 @@ export class NpcOpponent extends Fighter {
     }
 
     // Click: Plasma Burst when close
-    if (dist <= 130) {
+    if (dist <= (aiState.npcPlasmaBurstRange ?? 130)) {
       if (this.castAbility('plasma-burst', buildContext(aimX, aimY))) return 'plasma-burst';
     }
 
@@ -4277,7 +4286,7 @@ export class NpcOpponent extends Fighter {
 
     if (!skipSpecials) {
       // Clot Armor when low HP and blood is worth converting
-      if (hpRatio < 0.35 && blood >= 20) {
+      if ((hpRatio < 0.35 && blood >= 20) || aiState.npcMetalArmorEager) {
         if (this.castAbility('metal-clot-armor', buildContext(aimX, aimY))) return 'metal-clot-armor';
       }
       // Blood Transfusion when hurt, safe distance, and blood available
@@ -4411,7 +4420,7 @@ export class NpcOpponent extends Fighter {
     }
 
     // Cornered or hurt: throw whatever is banked rather than wait for the ring to close.
-    if (pillars > 0 && (dist < 150 || hpRatio < 0.3 || pillars >= 5)) {
+    if (pillars > 0 && (dist < 150 || hpRatio < 0.3 || aiState.npcMathRingFull)) {
       const id = cast('math-crunch');
       if (id) return id;
     }
@@ -4569,7 +4578,7 @@ export class NpcOpponent extends Fighter {
     _hpRatio: number,
     aimX: number,
     aimY: number,
-    _aiState: NpcAiState,
+    aiState: NpcAiState,
   ): string | null {
     const skip = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
 
@@ -4594,7 +4603,8 @@ export class NpcOpponent extends Fighter {
 
     // Click: Echolocation as primary attack
     if (dist < 500 && (this.aiState === 'attack' || this.aiState === 'chase')) {
-      if (this.castAbility('echo-shot', buildContext(aimX, aimY))) return 'echo-shot';
+      const bank = aiState.npcEchoBankAim;
+      if (this.castAbility('echo-shot', buildContext(bank?.x ?? aimX, bank?.y ?? aimY))) return 'echo-shot';
     }
 
     return null;
@@ -4613,7 +4623,6 @@ export class NpcOpponent extends Fighter {
     const skip = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
     const money = aiState.subMoney ?? 0;
     const bullets = aiState.subBullets ?? 0;
-    const lackeys = aiState.subLackeys ?? 0;
 
     if (!skip) {
       // Synergy — Bribe a recruit of its own: a promotion under F+, or a refill for one about
@@ -4627,7 +4636,7 @@ export class NpcOpponent extends Fighter {
         if (this.castAbility('sub-treachery', buildContext(aimX, aimY))) return 'sub-treachery';
       }
       // R: Recruit — recruits stand where they are hired, so hire them in range of the fight
-      if (aiState.subCanRecruit && lackeys < 3 && dist < 480 && Math.random() < 0.05) {
+      if (aiState.subCanRecruit && dist < 480 && Math.random() < 0.05) {
         if (this.castAbility('sub-recruit', buildContext(aimX, aimY))) return 'sub-recruit';
       }
       // F: Bribe the enemy — occasionally, and only with money to spare

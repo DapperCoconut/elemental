@@ -39,6 +39,21 @@ const FIREWALL_REGEN_MS = 20000;
 // ── Overt Advertisement (E) ──────────────────────────────────────────────────
 const ADS_COUNT = 12;
 const ADS_LIFETIME_MS = 3000;
+// Focuses
+/** Streak: everything rides on the run of hits. */
+const STREAK_STEP = 2;
+const STREAK_SPEED = 1.25;
+const STREAK_ADS = 7;
+/** Adware: the arena is mostly popups. */
+const ADWARE_ADS = 18;
+const ADWARE_LIFETIME_MS = 5000;
+const ADWARE_BUGS = 3;
+const ADWARE_CRUNCHER = 0.7;
+/** Superuser: a longer console session. */
+const SUPERUSER_ABUSE_MAX = 150;
+const SUPERUSER_JAIL_MS = 4500;
+const SUPERUSER_CRUNCHER = 0.75;
+
 const ADS_W = 138;
 const ADS_H = 96;
 const ADS_SHELTER_DMG_MULT = 0.75;
@@ -303,6 +318,7 @@ export interface TechArenaApi {
   readonly projReg: ProjectileRegistry;
   hasUpgrade(owner: Owner, slot: string): boolean;
   hasPerk(owner: Owner, perkId: string): boolean;
+  hasFocus(owner: Owner, focusId: string): boolean;
   /** Broadcast a tech event to the online peer. No-op offline. */
   sendTechMsg(msg: NetTechMsg): void;
   spawnHitFlash(x: number, y: number, color: number): void;
@@ -541,6 +557,15 @@ export class TechnologyKit {
   }
 
   // ── Public accessors ──────────────────────────────────────────────────
+
+  private focus(owner: Owner, name: 'streak' | 'adware' | 'superuser'): boolean {
+    return this.arena.hasFocus(owner, `technology-${name}`);
+  }
+  private abuseMax(owner: Owner): number { return this.focus(owner, 'superuser') ? SUPERUSER_ABUSE_MAX : ADMIN_ABUSE_MAX; }
+  private jailMs(owner: Owner): number { return this.focus(owner, 'superuser') ? SUPERUSER_JAIL_MS : ADMIN_JAIL_MS; }
+  private adCount(owner: Owner): number {
+    return this.focus(owner, 'adware') ? ADWARE_ADS : this.focus(owner, 'streak') ? STREAK_ADS : ADS_COUNT;
+  }
 
   isPlayerSheltered(): boolean {
     // The PainClicker window (F+) is no shelter at all — you keep fighting while it is open.
@@ -1219,8 +1244,10 @@ export class TechnologyKit {
     const angle = Math.atan2(ty - caster.y, tx - caster.x);
     // ;give — the phaser throws faster, angrier, harder-hitting red pac-men.
     const gun = time < this.gunUntil[owner];
-    const speed = CRUNCHER_BASE_SPEED * (1 + this.cruncherSpeed[owner] / 100) * (gun ? ADMIN_GUN_SPEED : 1);
-    const damage = CRUNCHER_BASE_DAMAGE * (1 + this.cruncherDmg[owner] / 100) * (gun ? ADMIN_GUN_DMG : 1);
+    const speed = CRUNCHER_BASE_SPEED * (1 + this.cruncherSpeed[owner] / 100) * (gun ? ADMIN_GUN_SPEED : 1)
+      * (this.focus(owner, 'streak') ? STREAK_SPEED : 1);
+    const damage = CRUNCHER_BASE_DAMAGE * (1 + this.cruncherDmg[owner] / 100) * (gun ? ADMIN_GUN_DMG : 1)
+      * (this.focus(owner, 'adware') ? ADWARE_CRUNCHER : this.focus(owner, 'superuser') ? SUPERUSER_CRUNCHER : 1);
     this.gesture(owner, 'tech-cruncher', angle);
     const entry = {
       x: caster.x, y: caster.y,
@@ -1261,14 +1288,15 @@ export class TechnologyKit {
   }
 
   private bumpCruncher(owner: Owner, hit: boolean): void {
+    const k = this.focus(owner, 'streak') ? STREAK_STEP : 1;
     if (hit) {
-      this.cruncherCd[owner] = Math.min(100, this.cruncherCd[owner] + 5);
-      this.cruncherDmg[owner] = Math.min(100, this.cruncherDmg[owner] + 5);
-      this.cruncherSpeed[owner] = Math.min(100, this.cruncherSpeed[owner] + 5);
+      this.cruncherCd[owner] = Math.min(100, this.cruncherCd[owner] + 5 * k);
+      this.cruncherDmg[owner] = Math.min(100, this.cruncherDmg[owner] + 5 * k);
+      this.cruncherSpeed[owner] = Math.min(100, this.cruncherSpeed[owner] + 5 * k);
     } else {
-      this.cruncherCd[owner] = Math.max(0, this.cruncherCd[owner] - 40);
-      this.cruncherDmg[owner] = Math.max(0, this.cruncherDmg[owner] - 20);
-      this.cruncherSpeed[owner] = Math.max(0, this.cruncherSpeed[owner] - 20);
+      this.cruncherCd[owner] = Math.max(0, this.cruncherCd[owner] - 40 * k);
+      this.cruncherDmg[owner] = Math.max(0, this.cruncherDmg[owner] - 20 * k);
+      this.cruncherSpeed[owner] = Math.max(0, this.cruncherSpeed[owner] - 20 * k);
     }
     this.bumpAdrenaline(owner, hit);
   }
@@ -1475,7 +1503,8 @@ export class TechnologyKit {
     const now = this.arena.scene.time.now;
     const id0 = this.adSeq;
     const pts: number[] = [];
-    for (let i = 0; i < ADS_COUNT; i++) {
+    const count = this.adCount(owner);
+    for (let i = 0; i < count; i++) {
       const x = Phaser.Math.Between(70, W - 70);
       const y = Phaser.Math.Between(60, H - 60);
       this.spawnAd(owner, x, y, now, this.adSeq++);
@@ -1487,7 +1516,7 @@ export class TechnologyKit {
   private spawnAd(owner: Owner, x: number, y: number, now: number, id: number): void {
     this.ads.push({
       id, owner, x, y, w: ADS_W, h: ADS_H, variant: id % AD_VARIANTS.length,
-      bornAt: now, expiresAt: now + ADS_LIFETIME_MS,
+      bornAt: now, expiresAt: now + (this.focus(owner, 'adware') ? ADWARE_LIFETIME_MS : ADS_LIFETIME_MS),
     });
   }
 
@@ -1530,7 +1559,8 @@ export class TechnologyKit {
     const touched = (this.popupsTouched.get(victim) ?? 0) + 1;
     this.popupsTouched.set(victim, touched);
     const ids: number[] = [];
-    for (let i = 0; i < BUGS_PER_POPUP; i++) {
+    const bugs = this.focus(casterOwner, 'adware') ? ADWARE_BUGS : BUGS_PER_POPUP;
+    for (let i = 0; i < bugs; i++) {
       const b = this.spawnBug(victim, casterOwner, 'virus', time);
       if (b) { b.mult = mult; ids.push(b.id); }
     }
@@ -2398,7 +2428,7 @@ export class TechnologyKit {
       const t = this.adminTarget(owner);
       if (!t || t.hp / t.maxHp >= ADMIN_BAN_HP) return null;
     }
-    if (st.abuse + def.cost <= ADMIN_ABUSE_MAX) return { pay: 'abuse', hp: 0 };
+    if (st.abuse + def.cost <= this.abuseMax(owner)) return { pay: 'abuse', hp: 0 };
     if (!this.arena.hasUpgrade(owner, 'q')) return null;
     const hp = Math.ceil(def.cost * ADMIN_HP_PER_ABUSE * (1 + ADMIN_OVERUSE_STEP * st.overuse));
     return this.fighterOf(owner).hp > hp ? { pay: 'hp', hp } : null;
@@ -2419,7 +2449,7 @@ export class TechnologyKit {
     this.runAdminCommand(owner, cmd);
     if (owner === 'player' && this.arena.isOnline) this.arena.sendTechMsg({ t: 'tech', k: 'cmd', c: cmd });
     // Bar spent and no Admin Abuse to lean on: the console leaves, a beat after its last line.
-    if (!this.arena.hasUpgrade(owner, 'q') && ADMIN_ABUSE_MAX - st.abuse < ADMIN_CHEAPEST) {
+    if (!this.arena.hasUpgrade(owner, 'q') && this.abuseMax(owner) - st.abuse < ADMIN_CHEAPEST) {
       st.closeAt = this.arena.scene.time.now + 650;
     }
     if (owner === 'player') this.refreshAdminTexts();
@@ -2503,7 +2533,7 @@ export class TechnologyKit {
     this.jails = this.jails.filter((j) => j.f !== target);
     this.jails.push({
       f: target, owner, x: target.x, y: target.y, w: ADMIN_JAIL_SIZE, h: ADMIN_JAIL_SIZE,
-      lastDmgAt: 0, expiresAt: now + ADMIN_JAIL_MS,
+      lastDmgAt: 0, expiresAt: now + this.jailMs(owner),
     });
     // A window slams open around them — the cell is a dialog box they cannot close.
     this.fx(owner).crash(target.x, target.y, 70, { bits: 10, rings: 2, duration: 520, color: TECH.alert, mark: false });
@@ -2528,7 +2558,7 @@ export class TechnologyKit {
         g.lineBetween(bx, box.y - box.h / 2 + 16, bx, box.y + box.h / 2);
       }
       // The sentence, draining along the sill.
-      const left = Phaser.Math.Clamp((box.expiresAt - time) / ADMIN_JAIL_MS, 0, 1);
+      const left = Phaser.Math.Clamp((box.expiresAt - time) / this.jailMs(box.owner), 0, 1);
       g.fillStyle(tint(TECH.alert), 0.9);
       g.fillRect(box.x - box.w / 2, box.y + box.h / 2 - 3, box.w * left, 3);
     }
@@ -2670,7 +2700,7 @@ export class TechnologyKit {
       }
       // The abuse bar: ten notches, filling red, throbbing once it is nearly spent.
       const bx = x0 + 14, by = y0 + ADMIN_BAR_H + 12, bw = ADMIN_WIN_W - 28, bh = 14;
-      const frac = Phaser.Math.Clamp(st.abuse / ADMIN_ABUSE_MAX, 0, 1);
+      const frac = Phaser.Math.Clamp(st.abuse / this.abuseMax('player'), 0, 1);
       cg.fillStyle(this.pcol(TECH.night), 0.95);
       cg.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
       cg.fillStyle(this.pcol(0x441018), 1);
@@ -2714,7 +2744,7 @@ export class TechnologyKit {
 
   private refreshAdminTexts(): void {
     const st = this.admin.player;
-    this.adminAbuseText?.setText(`ABUSE ${Math.min(st.abuse, ADMIN_ABUSE_MAX)} / ${ADMIN_ABUSE_MAX}`);
+    this.adminAbuseText?.setText(`ABUSE ${Math.min(st.abuse, this.abuseMax('player'))} / ${this.abuseMax('player')}`);
     for (const c of ADMIN_COMMANDS) {
       const lbl = this.adminBtnLabels.get(c.id);
       if (!lbl) continue;
@@ -2760,7 +2790,7 @@ export class TechnologyKit {
     // Cornered and fresh at the console: the whole bar on five seconds of god mode.
     if (npc.hp / npc.maxHp < 0.3 && st.abuse === 0) order.push('invincible');
     if (dist < 130) order.push('fling');
-    if (time >= this.gunUntil.npc && st.abuse <= 50) order.push('give');
+    if (time >= this.gunUntil.npc && st.abuse <= this.abuseMax('npc') - 50) order.push('give');
     // Cage first, then smite what cannot dodge.
     if (!caged) order.push('jail');
     order.push('kill');

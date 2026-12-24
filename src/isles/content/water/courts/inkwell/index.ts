@@ -7,7 +7,6 @@ import { INKWELL_QUESTS } from './quests';
 import { INKWELL_GIMMICKS } from './gimmicks';
 import { BLOT_BOSS } from './boss';
 import { FALLEN } from './fallen';
-import { INKWELL_FISH, INKWELL_FISHERIES, INKWELL_ITEMS, INKWELL_SCRIPTS, INKWELL_SHOPS } from './items';
 
 /**
  * The Inkwell Court — ink, tier 3, Prince Blot. A scriptorium town on canals of ink, drawn in
@@ -20,7 +19,7 @@ const INKWELL: CourtDef = {
   isle: 'water',
   element: 'ink',
   name: 'The Inkwell Court',
-  prince: { id: 'blot', name: 'Prince Blot', title: 'The Queen\'s Censor', artifact: 'art-blot' },
+  prince: { id: 'blot', name: 'Prince Blot', title: 'The Queen\'s Censor' },
   tier: 3,
   area: 'inkwell',
   floor: INKWELL_FLOOR,
@@ -34,10 +33,5 @@ export const INKWELL_COURT: CourtBundle = {
   area: INKWELL_AREA,
   gimmicks: INKWELL_GIMMICKS,
   boss: BLOT_BOSS,
-  items: INKWELL_ITEMS,
-  scripts: INKWELL_SCRIPTS,
-  shops: INKWELL_SHOPS,
-  fish: INKWELL_FISH,
-  fisheries: INKWELL_FISHERIES,
   fallen: FALLEN,
 };

@@ -5,7 +5,7 @@ import { dim, lit, mixC, type G } from '../../../../art/IsleArt';
 /**
  * Slickharbor's shared hand — the palette and the handful of oil-port parts (tarred planking,
  * iridescent slicks, oil drums, nodding pump-jacks, flame tongues, the Queen's lamp) that the
- * harbour, the fight floor, the gimmicks, the charms and Prince Crude all draw with, so the
+ * harbour, the fight floor, the gimmicks and Prince Crude all draw with, so the
  * whole court reads as one black, glossy, rainbow-sheened place.
  *
  * The look in one line: everything is coated. Timber is tarred, steel is greased, the sea is a

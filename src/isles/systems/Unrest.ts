@@ -1,3 +1,4 @@
+import { earned } from '../../potions/PotionSave';
 import * as Save from '../IslesSave';
 import type { CourtUnrest } from '../IslesSave';
 import {
@@ -263,7 +264,8 @@ export function settle(payload: IslesFightPayload, won: boolean): News[] {
   const u = s.unrest[courtId];
   if (!court || !u) return news;
   const enc = encounterFor(payload.id);
-  const pay = (coins: number, orbs: number, keys = 0) => {
+  const pay = (coins0: number, orbs0: number, keys = 0) => {
+    const coins = earned(coins0, true), orbs = earned(orbs0, true);
     Save.addCoins(coins);
     news.push({ text: `+${coins} 🪙 coins`, color: '#ffd27a', big: true });
     if (orbs) { Save.addOrbs(orbs); }

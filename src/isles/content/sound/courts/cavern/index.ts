@@ -2,7 +2,6 @@ import type { CourtBundle } from '../../../../IslesTypes';
 import { CAVERN_AREA } from './area';
 import { CAVERN_ENCOUNTERS, CAVERN_GIMMICKS } from './encounters';
 import { CAVERN_FLOOR } from './floor';
-import { ART_REPRISE, CAVERN_FISH, CAVERN_FISHERIES, CAVERN_ITEMS, CAVERN_SCRIPTS, CAVERN_SHOPS } from './items';
 import { CAVERN_COLOR } from './palette';
 import { REPRISE_BOSS } from './prince';
 import { CAVERN_QUESTS } from './quests';
@@ -22,7 +21,7 @@ export const CAVERN_COURT: CourtBundle = {
     isle: 'sound',
     element: 'echo',
     name: 'The Cavern Court',
-    prince: { id: 'reprise', name: 'Prince Reprise', title: 'the Twice-Heard', artifact: ART_REPRISE },
+    prince: { id: 'reprise', name: 'Prince Reprise', title: 'the Twice-Heard' },
     tier: 2,
     area: 'cavern',
     floor: CAVERN_FLOOR,
@@ -33,10 +32,5 @@ export const CAVERN_COURT: CourtBundle = {
   area: CAVERN_AREA,
   gimmicks: CAVERN_GIMMICKS,
   boss: REPRISE_BOSS,
-  items: CAVERN_ITEMS,
-  scripts: CAVERN_SCRIPTS,
-  shops: CAVERN_SHOPS,
-  fish: CAVERN_FISH,
-  fisheries: CAVERN_FISHERIES,
   fallen: FALLEN,
 };

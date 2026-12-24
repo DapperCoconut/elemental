@@ -123,6 +123,24 @@ const HOUSE_MS = 10000;
 const SIGHT_R = 150;
 const PANES = 11;
 
+// Focuses
+/** Fractal: every branch splits three ways. */
+const FRACTAL_WAYS = [-1.3, 0.45, 1.3];
+/** Fractal: what it copies takes this much longer to come back. */
+const FRACTAL_COPY_CD = 1.3;
+const FRACTAL_REFLECT_CD = 11000;
+/** Looking Glass: Positional Reflect as the weapon; both ends throw glass out in a ring. */
+const GLASS_REFLECT_CD = 3500;
+const GLASS_REFLECT_R = 95;
+const GLASS_REFLECT_DMG = 18;
+const GLASS_RING = 6;
+const GLASS_HOUSE_MS = 7000;
+/** Gilded: a fourth alteration, and Quicksilver from the first second. */
+const GILDED_ALTS = 4;
+const GILDED_ALTER_CD = 9000;
+/** Looking Glass and Gilded both let the click go. */
+const SLOW_CLICK = 1.4;
+
 // ── HUD cards ────────────────────────────────────────────────────────────────
 const CARD_GAP = 8;
 const CARD_H = 74;
@@ -168,7 +186,7 @@ interface Extra { at: number; owner: Owner; ability: Ability; fx: number | null;
 
 interface Fx { kind: 'shatter' | 'reform' | 'mirror' | 'glint' | 'ring'; x: number; y: number; r: number; born: number; ms: number; seed: number; owner: Owner }
 
-interface House { until: number; el: string | null; panes: Array<{ x: number; y: number; ang: number; len: number; seed: number }> }
+interface House { born: number; until: number; el: string | null; panes: Array<{ x: number; y: number; ang: number; len: number; seed: number }> }
 
 interface Picker {
   kind: 'copy' | 'alter';
@@ -194,12 +212,14 @@ interface Side {
   /** Cooldown-mult ids this side has written onto its fighter, to take back off. */
   cdTouched: Set<string>;
   adoptUntil: number;
+  /** Gilded: the alteration it starts with has been laid on. */
+  gilded: boolean;
 }
 
 function makeSide(): Side {
   return {
     readyAt: {}, steal: null, alts: [], twin: new Map(), silverUntil: 0, weakUntil: 0, lastStolenAt: -1e9,
-    house: null, npcBorrowUntil: 0, seen: new Map(), cdTouched: new Set(), adoptUntil: 0,
+    house: null, npcBorrowUntil: 0, seen: new Map(), cdTouched: new Set(), adoptUntil: 0, gilded: false,
   };
 }
 
@@ -314,6 +334,21 @@ export class MirrorKit implements KitModule {
   private get online(): boolean { return this.api.isOnline && !this.api.isInvasion; }
   private mx(x: number): number { return this.api.width - x; }
   private send(id: string): void { if (this.online) this.api.broadcast(id); }
+
+  private focus(owner: Owner, name: 'fractal' | 'looking-glass' | 'gilded'): boolean {
+    return this.api.hasFocus(owner, `mirror-${name}`);
+  }
+  private reflectCd(owner: Owner): number {
+    return this.focus(owner, 'looking-glass') ? GLASS_REFLECT_CD : this.focus(owner, 'fractal') ? FRACTAL_REFLECT_CD : REFLECT_CD;
+  }
+  private houseMs(owner: Owner): number { return this.focus(owner, 'looking-glass') ? GLASS_HOUSE_MS : HOUSE_MS; }
+  private alterCd(owner: Owner): number { return this.focus(owner, 'gilded') ? GILDED_ALTER_CD : ALTER_CD; }
+  private maxAlts(owner: Owner): number { return this.focus(owner, 'gilded') ? GILDED_ALTS : MAX_ALTS; }
+  /** Which ways a branch splits, as shares of its fan. The near one swaps sides at each shed. */
+  private ways(owner: Owner, shed: number): number[] {
+    if (!this.focus(owner, 'fractal')) return [-1, 1];
+    return shed % 2 ? FRACTAL_WAYS : FRACTAL_WAYS.map((w) => -w);
+  }
 
   /** A Mirror at heart, whatever kit it has borrowed. */
   private isHost(owner: Owner): boolean {
@@ -475,8 +510,9 @@ export class MirrorKit implements KitModule {
 
   private fractalCd(owner: Owner): number {
     const ab = this.clickAbility(owner);
-    if (!ab) return FRACTAL_BARE_CD;
-    return Phaser.Math.Clamp(ab.cooldown * FRACTAL_CD_MULT, FRACTAL_MIN_CD, FRACTAL_MAX_CD);
+    const slow = this.focus(owner, 'looking-glass') || this.focus(owner, 'gilded') ? SLOW_CLICK : 1;
+    if (!ab) return FRACTAL_BARE_CD * slow;
+    return Phaser.Math.Clamp(ab.cooldown * FRACTAL_CD_MULT, FRACTAL_MIN_CD, FRACTAL_MAX_CD) * slow;
   }
 
   clickReady(owner: Owner): boolean { return this.ready(owner, 'click'); }
@@ -568,8 +604,8 @@ export class MirrorKit implements KitModule {
     if (!spec) return;
     if (this.liveSplits(sp.owner) >= MAX_SPLITS) return;
     const fan = BRANCH[sp.lvl].fan;
-    for (const off of [-fan, fan]) {
-      const a = sp.ang + off;
+    for (const way of this.ways(sp.owner, sp.shed)) {
+      const a = sp.ang + way * fan;
       const cx = x + Math.cos(a) * 8, cy = y + Math.sin(a) * 8;
       const c = this.cloneProjectile(sp.p, cx, cy, a, Math.max(260, sp.speed), sp.base * spec.dmg);
       if (!c) continue;
@@ -633,7 +669,7 @@ export class MirrorKit implements KitModule {
       this.castAs(sh.owner, sh.recast, sh.x + Math.cos(sh.ang) * sh.reach, sh.y + Math.sin(sh.ang) * sh.reach, sh.x, sh.y);
     }
     if (!BRANCH[next]) return;
-    for (const off of [-spec.fan, spec.fan]) this.spawnShard(sh.owner, next, sh.x, sh.y, sh.ang + off, sh.tint, sh.recast, sh.reach * 0.85);
+    for (const way of this.ways(sh.owner, sh.shed)) this.spawnShard(sh.owner, next, sh.x, sh.y, sh.ang + way * spec.fan, sh.tint, sh.recast, sh.reach * 0.85);
     this.addFx('glint', sh.owner, sh.x, sh.y, 9, 200);
   }
 
@@ -945,12 +981,23 @@ export class MirrorKit implements KitModule {
     this.addFx('reform', owner, to.x, to.y, splashOf(f, 46), 420);
     this.sfx(owner, 'crystal-shatter', from.x, 1, 0.7);
     this.flare(owner);
+    const glass = this.focus(owner, 'looking-glass');
+    if (glass) {
+      for (const end of [from, to]) {
+        for (let i = 0; i < GLASS_RING; i++) {
+          const a = (i / GLASS_RING) * TAU;
+          this.spawnShard(owner, 1, end.x + Math.cos(a) * 14, end.y + Math.sin(a) * 14, a, this.api.color(owner, MR.glassDeep), null, 0);
+        }
+      }
+    }
     if (!this.simulates(owner)) return;
-    this.spend(owner, 'reflect', REFLECT_CD);
-    const reflectR = splashOf(f, REFLECT_R);
+    this.spend(owner, 'reflect', this.reflectCd(owner));
+    const reflectR = splashOf(f, glass ? GLASS_REFLECT_R : REFLECT_R);
+    // Gilded: the glass is for framing, not cutting.
+    const cut = glass ? GLASS_REFLECT_DMG : this.focus(owner, 'gilded') ? 0 : REFLECT_DMG;
     for (const t of this.targetsOf(owner)) {
-      if (Math.hypot(t.x - from.x, t.y - from.y) <= reflectR + this.bodyR(t)) this.hurt(owner, t, REFLECT_DMG, from.x, from.y);
-      else if (Math.hypot(t.x - to.x, t.y - to.y) <= reflectR + this.bodyR(t)) this.hurt(owner, t, REFLECT_DMG, to.x, to.y);
+      if (Math.hypot(t.x - from.x, t.y - from.y) <= reflectR + this.bodyR(t)) this.hurt(owner, t, cut, from.x, from.y);
+      else if (Math.hypot(t.x - to.x, t.y - to.y) <= reflectR + this.bodyR(t)) this.hurt(owner, t, cut, to.x, to.y);
     }
     f.setPosition(to.x, to.y);
     (f.body as Phaser.Physics.Arcade.Body | null)?.reset(to.x, to.y);
@@ -964,8 +1011,8 @@ export class MirrorKit implements KitModule {
     const s = this.side(owner);
     if (s.alts.includes(id)) return;
     s.alts.push(id);
-    while (s.alts.length > MAX_ALTS) s.alts.shift();
-    this.spend(owner, 'alter', ALTER_CD);
+    while (s.alts.length > this.maxAlts(owner)) s.alts.shift();
+    this.spend(owner, 'alter', this.alterCd(owner));
     this.flare(owner);
     const f = this.fighter(owner);
     if (f) { this.addFx('ring', owner, f.x, f.y, 60, 500); this.sfx(owner, 'crystal-chime', f.x, 1.4, 0.6); }
@@ -994,9 +1041,10 @@ export class MirrorKit implements KitModule {
     const s = this.side(owner);
     if (!f) return;
     const want = new Map<string, number>();
-    if (this.isHost(owner) && s.alts.length) {
+    const slow = this.focus(owner, 'fractal') ? FRACTAL_COPY_CD : 1;
+    if (this.isHost(owner) && (s.alts.length || slow !== 1)) {
       for (const id of this.alteredIds(owner)) {
-        let m = s.alts.includes('quick') ? 0.5 : 1;
+        let m = slow * (s.alts.includes('quick') ? 0.5 : 1);
         if (this.plain(id)) { if (s.alts.includes('kaleido')) m *= KALEIDO_CD; } else {
           for (const a of ['echo', 'kaleido', 'reflect'] as AltId[]) if (s.alts.includes(a)) m *= NONPLAIN_CUT;
         }
@@ -1085,11 +1133,12 @@ export class MirrorKit implements KitModule {
     if (!this.alive(f)) return;
     const s = this.side(owner);
     const el = this.simulates(owner) ? this.foeElement(owner) : null;
-    this.startHouse(owner, el, HOUSE_MS);
+    const ms = this.houseMs(owner);
+    this.startHouse(owner, el, ms);
     this.flare(owner);
     this.sfx(owner, 'crystal-shatter', f.x, 0.6, 0.9);
     if (!this.simulates(owner)) return;
-    this.send(`mrx-q:${HOUSE_MS}`);
+    this.send(`mrx-q:${ms}`);
     if (!el) return;
     if (owner === 'player') {
       this.api.setBorrowKeySwap(null);
@@ -1101,7 +1150,7 @@ export class MirrorKit implements KitModule {
     }
     // Every Q they could have (an alternate ultimate included) is shut for the House.
     for (const a of [...f.element.abilities, ...ELEMENT_MAP[el].abilities]) {
-      if (a.displayKey === 'Q' && a.id !== MIRROR_ID.q) f.lockAbility(a.id, HOUSE_MS + 200);
+      if (a.displayKey === 'Q' && a.id !== MIRROR_ID.q) f.lockAbility(a.id, ms + 200);
     }
     s.lastStolenAt = this.now;
   }
@@ -1119,7 +1168,7 @@ export class MirrorKit implements KitModule {
         seed: seed + i,
       });
     }
-    this.side(owner).house = { until: this.now + ms, el, panes };
+    this.side(owner).house = { born: this.now, until: this.now + ms, el, panes };
     this.closePicker();
   }
 
@@ -1324,6 +1373,11 @@ export class MirrorKit implements KitModule {
     this.tickShards(dt);
     this.tickExtras();
     for (const owner of BOTH) {
+      const s = this.side(owner);
+      if (!s.gilded && this.isHost(owner) && this.focus(owner, 'gilded')) {
+        s.gilded = true;
+        if (!s.alts.includes('quick')) s.alts.push('quick');
+      }
       this.tickTwin(owner);
       this.syncCooldowns(owner);
       this.applyOutgoing(owner);
@@ -1376,7 +1430,7 @@ export class MirrorKit implements KitModule {
     const ho = this.houseOwner();
     if (ho) {
       const h = this.side(ho).house!;
-      const k = Math.min(1, (now - (h.until - HOUSE_MS)) / 400) * Math.min(1, (h.until - now) / 400);
+      const k = Math.min(1, (now - h.born) / 400) * Math.min(1, (h.until - now) / 400);
       for (const p of h.panes) drawHousePane(fg, p.x, p.y, p.ang, p.len, k, t, p.seed);
     }
 
@@ -1420,7 +1474,7 @@ export class MirrorKit implements KitModule {
     if (ho) {
       const victimLocal = ho === 'npc' && this.alive(this.api.player);
       const h = this.side(ho).house!;
-      const k = Math.min(1, (now - (h.until - HOUSE_MS)) / 500) * Math.min(1, (h.until - now) / 500);
+      const k = Math.min(1, (now - h.born) / 500) * Math.min(1, (h.until - now) / 500);
       if (victimLocal) drawSightFog(dg, this.api.player.x, this.api.player.y, SIGHT_R, k);
       for (const r of this.paneRects()) drawFunhouseFrame(frame, r.x, r.y, r.w, r.h, t);
     }
@@ -1571,7 +1625,7 @@ export class MirrorKit implements KitModule {
     const r = (key: string, ms: number): number => Phaser.Math.Clamp(1 - ((s.readyAt[key] ?? 0) - time) / ms, 0, 1);
     // Charge is read off the Mirror's own Q definition: while a borrowed kit is live, the fighter's
     // element is theirs, and a lookup by id would find nothing and call the card ready.
-    if (abilityId === MIRROR_ID.q) return s.house ? Math.max(0, s.house.until - time) / HOUSE_MS : p.getCooldownRatio(own.id, own);
+    if (abilityId === MIRROR_ID.q) return s.house ? Math.max(0, s.house.until - time) / this.houseMs('player') : p.getCooldownRatio(own.id, own);
     if (s.house?.el) {
       const theirs = ELEMENT_MAP[s.house.el]?.abilities.find((a) => a.displayKey === own.displayKey);
       return theirs ? p.getCooldownRatio(theirs.id, theirs) : 1;
@@ -1582,8 +1636,8 @@ export class MirrorKit implements KitModule {
         const ab = this.stolenAbility('player');
         return ab ? p.getCooldownRatio(ab.id, ab) : 1;
       }
-      case MIRROR_ID.r: return r('reflect', REFLECT_CD);
-      case MIRROR_ID.f: return r('alter', ALTER_CD);
+      case MIRROR_ID.r: return r('reflect', this.reflectCd('player'));
+      case MIRROR_ID.f: return r('alter', this.alterCd('player'));
     }
     return null;
   }
@@ -1664,7 +1718,7 @@ export class MirrorKit implements KitModule {
 
     if (!b.skipSpecials) {
       if (!s.steal && this.copyOptions('npc').length) { const c = cast(MIRROR_ID.e); if (c) return c; }
-      if (s.steal && s.alts.length < MAX_ALTS && this.alterReady('npc')) { const c = cast(MIRROR_ID.f); if (c) return c; }
+      if (s.steal && s.alts.length < this.maxAlts('npc') && this.alterReady('npc')) { const c = cast(MIRROR_ID.f); if (c) return c; }
       if (b.self.getCooldownRatio(MIRROR_ID.q) >= 1 && b.dist < 460 && (s.alts.length > 0 || b.hpRatio < 0.5) && this.foeElement('npc')) {
         const c = cast(MIRROR_ID.q);
         if (c) return c;
@@ -1673,6 +1727,8 @@ export class MirrorKit implements KitModule {
       if (this.reflectReady('npc')) {
         const m = this.mirrorPoint('npc');
         const far = Math.hypot(m.x - tgt.x, m.y - tgt.y);
+        // Looking Glass: the reflect is the attack, whenever either end of it is on them.
+        if (this.focus('npc', 'looking-glass') && Math.min(b.dist, far) < GLASS_REFLECT_R) { const c = cast(MIRROR_ID.r); if (c) return c; }
         if (b.hpRatio < 0.45 && b.dist < 180 && far > b.dist + 150) { const c = cast(MIRROR_ID.r); if (c) return c; }
         // Flank: the mirror image is right beside them.
         if (b.dist > 380 && far < 140) { const c = cast(MIRROR_ID.r); if (c) return c; }

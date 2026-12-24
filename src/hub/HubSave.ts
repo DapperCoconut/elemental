@@ -1,4 +1,5 @@
 import { saveKey } from '../data/Cheats';
+import { isElementUnlocked, unlockElement } from '../data/PlayerData';
 import { goodsState, ownsGoods } from './HubGoods';
 import { cleanListings, Listing, MAX_LISTINGS, STALL_COLORS } from './HubTypes';
 
@@ -16,7 +17,12 @@ interface HubRecord {
   purses: { hour: number; by: Record<string, number> };
   /** Your last few sales, newest first. */
   sales: { id: string; price: number; to: string; at: number }[];
+  /** Every shard selling has ever brought in. */
+  earned: number;
 }
+
+/** Shards earned by selling, in all, that make Economy yours. */
+export const SALES_FOR_ECONOMY = 1000;
 
 let cache: HubRecord | null = null;
 let cacheKey = '';
@@ -24,9 +30,15 @@ let cacheKey = '';
 function load(): HubRecord {
   const k = saveKey('elemental_hub');
   if (cache && cacheKey === k) return cache;
-  const fresh: HubRecord = { v: 1, name: '', element: 'fire', color: STALL_COLORS[0], items: [], bought: { slot: 0, ids: [] }, purses: { hour: 0, by: {} }, sales: [] };
-  try { cache = { ...fresh, ...(JSON.parse(localStorage.getItem(k) ?? 'null') as HubRecord | null) }; } catch { cache = fresh; }
+  const fresh: HubRecord = { v: 1, name: '', element: 'fire', color: STALL_COLORS[0], items: [], bought: { slot: 0, ids: [] }, purses: { hour: 0, by: {} }, sales: [], earned: 0 };
+  try {
+    const was = JSON.parse(localStorage.getItem(k) ?? 'null') as HubRecord | null;
+    cache = { ...fresh, ...was };
+    // Saves from before the total was kept start from the sales they remember.
+    if (was && was.earned === undefined) cache.earned = cache.sales.reduce((n, s) => n + s.price, 0);
+  } catch { cache = fresh; }
   cacheKey = k;
+  if (cache.earned >= SALES_FOR_ECONOMY) winEconomy();
   return cache;
 }
 
@@ -68,7 +80,26 @@ export function noteSale(id: string, price: number, to: string): void {
   const r = load();
   r.sales = [{ id, price, to, at: Date.now() }, ...r.sales].slice(0, 6);
   persist();
+  noteEarned(price);
 }
+
+let news = false;
+function winEconomy(): void {
+  if (isElementUnlocked('economy')) return;
+  unlockElement('economy');
+  news = true;
+}
+/** Bank what a sale or a trade brought in towards Economy. */
+export function noteEarned(shards: number): void {
+  if (shards <= 0) return;
+  const r = load();
+  r.earned += shards;
+  persist();
+  if (r.earned >= SALES_FOR_ECONOMY) winEconomy();
+}
+export const salesEarned = (): number => load().earned;
+/** True once, after Economy was won. A stall sells while you are down the mine, so the Hub asks when it can show it. */
+export function takeEconomyNews(): boolean { const n = news; news = false; return n; }
 export const mySales = (): HubRecord['sales'] => load().sales;
 
 export const boughtFrom = (slot: number, key: string): boolean => load().bought.slot === slot && load().bought.ids.includes(key);

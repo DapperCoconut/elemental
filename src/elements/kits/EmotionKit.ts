@@ -112,6 +112,22 @@ const ORDER_SNAP = 20;
 const NET_SNAP_MS = 120;
 const BOT_ORDER_MS = 900;
 
+// Focuses
+/** Despair: the pike keeps them crying, and a crying enemy is worth far more. */
+const DESPAIR_AMP = 0.8;
+const DESPAIR_STAB_MS = 1500;
+const DESPAIR_KNIGHTS = 2;
+/** Elation: a quick wind-up, and a charge that lands buys the next one. */
+const ELATION_CHARGE_MS = 500;
+const ELATION_CHAIN = 3;
+const ELATION_DMG = 28;
+const ELATION_KNIGHTS = 1;
+/** Fervour: every fallen soldier sets off the ones beside it. */
+const FERVOUR_KNIGHTS = 4;
+const FERVOUR_R = 160;
+const FERVOUR_STAB_DMG = 9;
+const FERVOUR_DEPRESS_MS = 5000;
+
 // ── State ────────────────────────────────────────────────────────────────────
 
 interface Troop {
@@ -154,6 +170,8 @@ interface Side {
   stab: { at: number; ang: number } | null;
   rile: { at: number; done: boolean } | null;
   charge: { at: number; ang: number } | null;
+  /** Elation: charges landed in a row. */
+  chain: number;
   dash: { at: number; ang: number; fromX: number; fromY: number; lastX: number; lastY: number; struck: Set<Fighter> } | null;
   stance: { since: number } | null;
   planted: { x: number; y: number; at: number; called: number; seed: number } | null;
@@ -165,13 +183,15 @@ interface Side {
 function makeSide(): Side {
   return {
     troops: [], nextId: 1, aimX: 0, aimY: 0, wasLeft: false, drag: null, stab: null, rile: null,
-    charge: null, dash: null, stance: null, planted: null, botOrderAt: 0, snapAt: 0, snapHadTroops: false,
+    charge: null, chain: 0, dash: null, stance: null, planted: null, botOrderAt: 0, snapAt: 0, snapHadTroops: false,
   };
 }
 
 // ── Arena API ────────────────────────────────────────────────────────────────
 
 export interface EmotionArenaApi {
+  /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
+  hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
   get scene(): Phaser.Scene;
   get player(): Fighter;
   get npc(): Fighter;
@@ -276,6 +296,15 @@ export class EmotionKit {
   private fx(owner: Owner): EmotionFx { return owner === 'player' ? this.pfx : this.nfx; }
   private col(owner: Owner): EmotionColorFn { return owner === 'player' ? this.pcol : this.ncol; }
   private avatar(owner: Owner): BaseAvatar | null { return owner === 'player' ? this.playerAvatar : this.npcAvatar; }
+  private focus(owner: Owner, name: 'despair' | 'elation' | 'fervour'): boolean {
+    return this.api.hasFocus(owner, `conquest-${name}`);
+  }
+  private knights(owner: Owner): number {
+    return this.focus(owner, 'fervour') ? FERVOUR_KNIGHTS : this.focus(owner, 'despair') ? DESPAIR_KNIGHTS
+      : this.focus(owner, 'elation') ? ELATION_KNIGHTS : RILE_COUNT;
+  }
+  private depressMs(owner: Owner): number { return this.focus(owner, 'fervour') ? FERVOUR_DEPRESS_MS : DEPRESS_MS; }
+  private chargeMs(owner: Owner): number { return this.focus(owner, 'elation') ? ELATION_CHARGE_MS : EUPHORIA_CHARGE_MS; }
   private bodyR(f: Fighter): number { return (f.body as Body | null)?.radius || 20; }
   private alive(f: Fighter | null | undefined): boolean { return !!f && f.active && f.hp > 0; }
   private dist(ax: number, ay: number, bx: number, by: number): number { return Math.hypot(ax - bx, ay - by); }
@@ -663,7 +692,15 @@ export class EmotionKit {
     const sim = this.simulates(owner);
     for (const tr of [...s.troops]) {
       if (sim) {
-        if (!this.alive(tr.body)) { this.removeTroop(tr, true); continue; }
+        if (!this.alive(tr.body)) {
+          this.removeTroop(tr, true);
+          if (this.focus(owner, 'fervour')) {
+            for (const o of s.troops) {
+              if (this.alive(o.body) && !this.rising(o) && this.dist(tr.x, tr.y, o.x, o.y) <= FERVOUR_R) this.makeEcstatic(o);
+            }
+          }
+          continue;
+        }
         this.tickTroop(tr, dt);
       } else {
         // A replica: glide to where its owner last said it was. Struck down here, it stays down
@@ -701,7 +738,11 @@ export class EmotionKit {
     const ex = f.x + Math.cos(ang) * STAB_REACH, ey = f.y + Math.sin(ang) * STAB_REACH;
     for (const t of this.targetsOf(owner)) {
       if (this.segDist(f.x, f.y, ex, ey, t.x, t.y) > this.bodyR(t) + STAB_W) continue;
-      this.hit(owner, t, STAB_DMG);
+      this.hit(owner, t, this.focus(owner, 'fervour') ? FERVOUR_STAB_DMG : STAB_DMG);
+      const wall = Date.now();
+      if (this.focus(owner, 'despair') && this.simulates(owner) && this.alive(t) && !t.unstoppable && t.emotionDepressedUntil > wall) {
+        t.emotionDepressedUntil = Math.max(t.emotionDepressedUntil, Math.min(wall + DEPRESS_MS, t.emotionDepressedUntil + DESPAIR_STAB_MS));
+      }
     }
   }
 
@@ -729,8 +770,9 @@ export class EmotionKit {
         const f = this.fighter(owner);
         const t = this.mainTarget(owner);
         const toward = t ? Math.atan2(t.y - f.y, t.x - f.x) : (owner === 'player' ? 0 : Math.PI);
-        for (let i = 0; i < RILE_COUNT; i++) {
-          const a = toward + (i - (RILE_COUNT - 1) / 2) * 0.95;
+        const count = this.knights(owner);
+        for (let i = 0; i < count; i++) {
+          const a = toward + (i - (count - 1) / 2) * 0.95;
           this.spawn(owner, 'knight', f.x + Math.cos(a) * RILE_RING, f.y + Math.sin(a) * RILE_RING);
         }
         this.sfx(owner, 'stone-rise', f.x, 1.2, 0.6);
@@ -761,7 +803,7 @@ export class EmotionKit {
 
   private depress(owner: Owner, t: Fighter): void {
     if (!this.alive(t) || t.unstoppable) return;
-    t.emotionDepressedUntil = Math.max(t.emotionDepressedUntil, Date.now() + DEPRESS_MS);
+    t.emotionDepressedUntil = Math.max(t.emotionDepressedUntil, Date.now() + this.depressMs(owner));
     this.depressedBy.set(t, owner);
     this.fx(owner).gloom(t.x, t.y);
     this.sfx(owner, 'status-debuff', t.x, 0.8, 0.5);
@@ -805,7 +847,7 @@ export class EmotionKit {
       if (!this.isEmotion(by) || !this.alive(src) || t.maxHp <= 0 || src.maxHp <= 0) continue;
       const edge = Phaser.Math.Clamp(src.hp / src.maxHp - Math.min(1, t.hp / t.maxHp), 0, 1);
       if (edge <= 0) continue;
-      t.conquestIncomingMult *= 1 + DEPRESS_AMP * edge;
+      t.conquestIncomingMult *= 1 + (this.focus(by, 'despair') ? DESPAIR_AMP : DEPRESS_AMP) * edge;
       this.weighed.add(t);
     }
   }
@@ -863,7 +905,7 @@ export class EmotionKit {
         const t = this.mainTarget(owner);
         if (t) c.ang = Math.atan2(t.y - f.y, t.x - f.x);
       }
-      if (this.now - c.at >= EUPHORIA_CHARGE_MS) {
+      if (this.now - c.at >= this.chargeMs(owner)) {
         s.charge = null;
         s.dash = { at: this.now, ang: c.ang, fromX: f.x, fromY: f.y, lastX: f.x, lastY: f.y, struck: new Set() };
         const v = (EUPHORIA_LEN / EUPHORIA_DASH_MS) * 1000;
@@ -885,7 +927,7 @@ export class EmotionKit {
       if (d.struck.has(t)) continue;
       if (this.segDist(d.lastX, d.lastY, f.x, f.y, t.x, t.y) > this.bodyR(t) + EUPHORIA_W) continue;
       d.struck.add(t);
-      this.hit(owner, t, EUPHORIA_DMG);
+      this.hit(owner, t, this.focus(owner, 'elation') ? ELATION_DMG : EUPHORIA_DMG);
       this.fx(owner).spark(t.x, t.y, EMO.joy, 7);
       if (this.simulates(owner)) this.sfx(owner, 'stab', t.x, 0.8, 0.8);
     }
@@ -893,6 +935,11 @@ export class EmotionKit {
     d.lastY = f.y;
     if (this.now - d.at >= EUPHORIA_DASH_MS) {
       s.dash = null;
+      if (this.focus(owner, 'elation')) {
+        s.chain = d.struck.size ? s.chain + 1 : 0;
+        if (s.chain >= ELATION_CHAIN) s.chain = 0;
+        else if (s.chain) f.resetCooldown(EMOTION_ID.euphoria);
+      }
       this.fx(owner).dashTrail(d.fromX, d.fromY, f.x, f.y);
       if (!f.netGhost) (f.body as Body | null)?.setVelocity(0, 0);
     }
@@ -1155,7 +1202,7 @@ export class EmotionKit {
       return Phaser.Math.Clamp(1 - (this.now - s.stance.since) / STANCE_MAX_MS, 0, 1);
     }
     if (abilityId === EMOTION_ID.euphoria && s.charge) {
-      return Phaser.Math.Clamp((this.now - s.charge.at) / EUPHORIA_CHARGE_MS, 0, 1);
+      return Phaser.Math.Clamp((this.now - s.charge.at) / this.chargeMs('player'), 0, 1);
     }
     // Holding the standard: every other card is dark.
     if (s.stance && abilityId !== EMOTION_ID.nationalism) return 0;
@@ -1438,7 +1485,7 @@ export class EmotionKit {
       const col = this.col(owner);
       if (this.isEmotion(owner) && this.alive(f)) {
         if (s.charge) {
-          drawEuphoriaCharge(ground, f.x, f.y, s.charge.ang, EUPHORIA_LEN, Phaser.Math.Clamp((this.now - s.charge.at) / EUPHORIA_CHARGE_MS, 0, 1), t);
+          drawEuphoriaCharge(ground, f.x, f.y, s.charge.ang, EUPHORIA_LEN, Phaser.Math.Clamp((this.now - s.charge.at) / this.chargeMs(owner), 0, 1), t);
         }
         if (s.stance) drawRallyRing(ground, col, f.x, f.y, RALLY_R, t, 1);
       }
@@ -1516,7 +1563,7 @@ export class EmotionKit {
       av.setIntensity(s.stance ? 1.25 : 1);
       if (av instanceof EmotionAvatar) {
         av.setStandard(!!s.stance);
-        av.setCharge(s.charge ? (this.now - s.charge.at) / EUPHORIA_CHARGE_MS : s.dash ? 1 : 0);
+        av.setCharge(s.charge ? (this.now - s.charge.at) / this.chargeMs(owner) : s.dash ? 1 : 0);
       }
       av.setHold(s.stance ? 'ride' : s.charge ? 'brace' : s.dash ? 'reach' : null, ang);
       av.update(delta, f.x, f.y, f.forceInvisible ? 0 : f.alpha);

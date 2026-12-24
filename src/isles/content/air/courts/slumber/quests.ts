@@ -1,12 +1,11 @@
 import type { Pt, QuestDef } from '../../../../IslesTypes';
 import { ENC_BAD_DREAM } from './encounters';
-import { CHARM_BELL, FISH_PIKE } from './items';
 
 /**
  * The Slumber Court's five side stories — the town where the becalmed are laid down to sleep. A
  * child counting her mother's breaths and finding the Night-Collector still corking a paid debt;
  * a lamplighter keeping one lamp alight on a row the King wants dark; an old angler who wants to
- * know what the nightmare pike has been eating; a dream-reader who hears thirty sleepers dreaming
+ * know what the lake's pike have been eating; a dream-reader who hears thirty sleepers dreaming
  * the same bad dream; and — once Reverie is down — a bellringer who wants to ring the lullaby bell
  * the other way, just once. Every one ends in a fight, and no element fights twice here.
  */
@@ -141,28 +140,28 @@ export const SLUMBER_QUESTS: QuestDef[] = [
     id: Q_PIKE, area: 'slumber', name: 'What the Pike Ate', giver: NPC.fennick,
     offer: [
       'Dreams sink, you know. A sleeper dreams, and it drifts off like a bubble and rolls downhill to the lake.',
-      'The carp feed on the sweet ones. That\'s why they\'re so fat and dozy. But there\'s a pike eats the bad ones.',
-      'Ten feet if he\'s an inch, and getting bigger every season. Nobody has bad dreams like that many bad dreams.',
-      'Catch me a nightmare pike. Take it to Lull, the dream-reader. I want to know what\'s in its belly.',
+      'The carp feed on the sweet ones. That\'s why they\'re so fat and dozy. But the pike eat the bad ones.',
+      'All teeth, and there\'s more of them every season. Nobody has that many bad dreams. Not by accident.',
+      'Catch me a pike. Take it to Lull, the dream-reader. I want to know what\'s in its belly.',
     ],
     accept: [
-      'Deep water, dark bait. And don\'t look into his eyes when you land him. You\'ll not sleep for a week.',
+      'Deep water, dark bait. And don\'t look it in the eye when you land it. You\'ll not sleep for a week.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_PIKE, count: 1 },
-        hint: 'Land a nightmare pike from the Lake of Nod',
+        objective: { kind: 'fish', fish: 'fish-pike', count: 1 },
+        hint: 'Catch 1 Pike in the Lake of Nod',
       },
       {
         objective: {
-          kind: 'deliver', npc: NPC.lull, item: FISH_PIKE, count: 1, lines: [
+          kind: 'deliver', npc: NPC.lull, item: 'fish-pike', count: 1, lines: [
             'Lay it here, on the cloth. Gently. Now hush. Let me put the trumpet to it...',
             'One dream, over and over. A man at the bottom of the lake with a sack of corked dreams round his neck.',
             'A collector. Fell in with a full sack nine winters ago. He sleeps down there, feeding the pike our nightmares.',
             'His name was Glumm. He\'ll be on the south shore at low mist. Bring Fennick his lake back.',
           ],
         },
-        hint: 'Take the nightmare pike to Dreamwright Lull\'s booth',
+        hint: 'Take the Pike to Dreamwright Lull\'s booth',
       },
       {
         objective: {
@@ -185,7 +184,7 @@ export const SLUMBER_QUESTS: QuestDef[] = [
     ],
     complete: [
       'The whole lake\'s fizzing! Bubbles coming up all over, rolling uphill back to the beds. Never seen the like.',
-      'The carp are going mad for it. The pike\'s sulking under the jetty. Here, for your trouble.',
+      'The carp are going mad for it. The pike are sulking under the jetty. Here, for your trouble.',
     ],
     reward: { orbs: 7, coins: 40 },
   },
@@ -265,8 +264,8 @@ export const SLUMBER_QUESTS: QuestDef[] = [
     complete: [
       'I cut the jacket off with my mother\'s shears and I rang it. Just once. DONNNG. The whole court heard it.',
       'Every sleeper on the Long Ward turned over at once. Six hundred of them. Like a field of wheat in a wind.',
-      'Not awake. Not yet. But dreaming of getting up. Take this — the sheep-bell off the fold gate. It rings true.',
+      'Not awake. Not yet. But dreaming of getting up. Take this crate. It was Mumm\'s, up in the felt. It rattles.',
     ],
-    reward: { orbs: 9, coins: 80, item: CHARM_BELL },
+    reward: { orbs: 9, coins: 80, crate: 'treasure-common' },
   },
 ];

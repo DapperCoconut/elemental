@@ -102,6 +102,7 @@ export class DuoKit {
   }
 
   reset(): void {
+    this.namePartner = true;
     this.despawn();
   }
 
@@ -165,11 +166,13 @@ export class DuoKit {
 
   /** A nameplate over the second body, so the two foes are told apart at a glance. */
   private plate: Phaser.GameObjects.Text | null = null;
+  /** Off when both bodies are the same foe (the Twin Rune): there is nothing to tell apart. */
+  namePartner = true;
 
   drawNameplate(): void {
     const npc = this.partner;
     const el = this.partnerElement;
-    if (!npc || !el) return;
+    if (!npc || !el || !this.namePartner) return;
     if (!npc.active || npc.hp <= 0) { this.plate?.setVisible(false); return; }
     if (!this.plate) {
       this.plate = this.api.scene.add.text(npc.x, npc.y - 52, `${el.emoji} ${el.name.toUpperCase()}`, {

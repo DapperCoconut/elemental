@@ -91,6 +91,26 @@ const TOAST_HP = 100;
 const TOAST_MS = 12000;
 const TOAST_GLASS_MS = 900;
 
+// Focuses
+/** Flambé: another Molotov, longer fires, and a puddle flares as it catches. */
+const FLAMBE_CHARGES = 3;
+const FLAMBE_FIRE_MS = 8000;
+const FLAMBE_FLARE = 10;
+const FLAMBE_FLARE_GAP_MS = 500;
+const FLAMBE_FLASK_DMG = 7;
+const FLAMBE_BREW = 5;
+/** Bender: a longer whip that pours some of the fight back in. */
+const BENDER_RANGE = 200;
+const BENDER_HALF_W = 28;
+const BENDER_SIP = 4;
+const BENDER_CHARGES = 1;
+const BENDER_FLASK_DMG = 8;
+/** Open Bar: big lasting puddles, and flasks that hit the drunk harder. */
+const BAR_PUDDLE = 1.4;
+const BAR_PUDDLE_MS = 10000;
+const BAR_WHIP_DMG = 8;
+const BAR_DR = 0.5;
+
 interface Lob {
   owner: Owner; molotov: boolean;
   sx: number; sy: number; tx: number; ty: number; born: number; ms: number; h: number; spin: number;
@@ -107,6 +127,7 @@ interface Fx { kind: 'splash' | 'fire' | 'whip'; x: number; y: number; r: number
 interface Toast { foe: Fighter; until: number; born: number }
 
 interface Side {
+  /** −1 until the first frame fills it: the cap depends on the focus. */
   charges: number;
   rechargeAt: number;
   brewing: boolean;
@@ -120,7 +141,7 @@ interface Side {
 }
 
 const makeSide = (): Side => ({
-  charges: MOLOTOV_CHARGES, rechargeAt: 0, brewing: false, raging: false,
+  charges: -1, rechargeAt: 0, brewing: false, raging: false,
   lobs: [], fx: [], toast: null, flash: 0, syncAt: 0, synced: -1,
 });
 
@@ -171,6 +192,7 @@ export class AlcoholKit implements KitModule {
 
   private sides: Record<Owner, Side> = { player: makeSide(), npc: makeSide() };
   private puddles: Puddle[] = [];
+  private flaredAt = new Map<Fighter, number>();
   private stumbles = new Map<Fighter, Stumble>();
   private burnTickAt = 0;
   private screenShown = 0;
@@ -194,6 +216,20 @@ export class AlcoholKit implements KitModule {
   private avatar(owner: Owner): BaseAvatar | null { return owner === 'player' ? this.playerAvatar : this.npcAvatar; }
   private alive(f: Fighter | null | undefined): boolean { return !!f && f.active && f.hp > 0; }
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
+
+  private focus(owner: Owner, name: 'flambe' | 'bender' | 'openbar'): boolean {
+    return this.api.hasFocus(owner, `alcohol-${name}`);
+  }
+  private maxCharges(owner: Owner): number {
+    return this.focus(owner, 'flambe') ? FLAMBE_CHARGES : this.focus(owner, 'bender') ? BENDER_CHARGES : MOLOTOV_CHARGES;
+  }
+  private fireMs(owner: Owner): number { return this.focus(owner, 'flambe') ? FLAMBE_FIRE_MS : FIRE_MS; }
+  private whipRange(owner: Owner): number { return this.focus(owner, 'bender') ? BENDER_RANGE : WHIP_RANGE; }
+  private flaskDmg(owner: Owner, t: Fighter): number {
+    if (this.focus(owner, 'flambe')) return FLAMBE_FLASK_DMG;
+    if (this.focus(owner, 'bender')) return BENDER_FLASK_DMG;
+    return FLASK_DMG * (this.focus(owner, 'openbar') ? 1 + t.drunkenness / DRUNK_MAX : 1);
+  }
 
   private isAlcohol(owner: Owner): boolean {
     return owner === 'player' ? this.api.elementId === ALCOHOL_ELEMENT_ID : this.api.npcElementId === ALCOHOL_ELEMENT_ID;
@@ -252,7 +288,7 @@ export class AlcoholKit implements KitModule {
     if (mine.length >= MAX_PUDDLES) this.puddles.splice(this.puddles.indexOf(mine[0]), 1);
     this.puddles.push({
       owner, x: p.x, y: p.y, r: splashOf(this.fighter(owner), r), born: now, seed: Math.random() * 10,
-      until: now + (burning ? FIRE_MS : PUDDLE_MS), burnAt: burning ? now : 0, igniteAt: 0,
+      until: now + (burning ? this.fireMs(owner) : this.focus(owner, 'openbar') ? BAR_PUDDLE_MS : PUDDLE_MS), burnAt: burning ? now : 0, igniteAt: 0,
     });
   }
 
@@ -272,8 +308,21 @@ export class AlcoholKit implements KitModule {
     const now = this.now;
     p.burnAt = now;
     p.igniteAt = 0;
-    p.until = now + FIRE_MS * 0.8;
+    p.until = now + this.fireMs(p.owner) * 0.8;
+    if (this.focus(p.owner, 'flambe')) this.flash(p);
     this.sfx(p.owner, 'flame-burst', p.x, 1.2, 0.25);
+  }
+
+  /** Flambé: the burst of flame as a puddle catches. Once a body per half second, however many go up. */
+  private flash(p: Puddle): void {
+    const now = this.now;
+    this.side(p.owner).fx.push({ kind: 'fire', x: p.x, y: p.y, r: p.r, ang: 0, born: now, ms: 420, seed: p.seed });
+    if (!this.simulates(p.owner)) return;
+    for (const t of this.targetsOf(p.owner)) {
+      if (!this.inPuddle(p, t) || now < (this.flaredAt.get(t) ?? 0)) continue;
+      this.flaredAt.set(t, now + FLAMBE_FLARE_GAP_MS);
+      this.hit(p.owner, t, FLAMBE_FLARE, p.x, p.y);
+    }
   }
 
   private tickPuddles(dt: number): void {
@@ -338,7 +387,7 @@ export class AlcoholKit implements KitModule {
   /** E: a Molotov (the charge was checked at the press; a replay just throws). */
   doMolotov(owner: Owner, tx: number, ty: number): void {
     const s = this.side(owner);
-    if (s.charges >= MOLOTOV_CHARGES) s.rechargeAt = this.now + MOLOTOV_RECHARGE_MS;
+    if (s.charges >= this.maxCharges(owner)) s.rechargeAt = this.now + MOLOTOV_RECHARGE_MS;
     s.charges = Math.max(0, s.charges - 1);
     this.lob(owner, tx, ty, true);
     this.sfx(owner, 'status-burn', this.fighter(owner).x, 1.4, 0.3);
@@ -421,7 +470,9 @@ export class AlcoholKit implements KitModule {
     const f = this.fighter(owner);
     const s = this.side(owner);
     const ang = Math.atan2(ty - f.y, tx - f.x);
-    s.fx.push({ kind: 'whip', x: f.x, y: f.y, r: WHIP_RANGE, ang, born: this.now, ms: WHIP_MS, seed: Math.random() * 10 });
+    const range = this.whipRange(owner);
+    const halfW = this.focus(owner, 'bender') ? BENDER_HALF_W : WHIP_HALF_W;
+    s.fx.push({ kind: 'whip', x: f.x, y: f.y, r: range, ang, born: this.now, ms: WHIP_MS, seed: Math.random() * 10 });
     this.avatar(owner)?.play('sweep', ang);
     this.sfx(owner, 'whip', f.x, 1.1, 0.5);
     const cd = f.getCooldownRatio(ALCOHOL_ID.flask);
@@ -429,15 +480,18 @@ export class AlcoholKit implements KitModule {
     if (!this.simulates(owner)) return;
     const cx = Math.cos(ang);
     const cy = Math.sin(ang);
+    let landed = false;
     for (const t of this.targetsOf(owner)) {
       const dx = t.x - f.x;
       const dy = t.y - f.y;
       const along = dx * cx + dy * cy;
       const across = Math.abs(-dx * cy + dy * cx);
-      if (along < -10 || along > WHIP_RANGE + this.bodyR(t) || across > WHIP_HALF_W + this.bodyR(t)) continue;
-      this.hit(owner, t, WHIP_DMG, f.x, f.y);
+      if (along < -10 || along > range + this.bodyR(t) || across > halfW + this.bodyR(t)) continue;
+      this.hit(owner, t, this.focus(owner, 'openbar') ? BAR_WHIP_DMG : WHIP_DMG, f.x, f.y);
       this.intoxicate(owner, t, WHIP_DRUNK);
+      landed = true;
     }
+    if (landed && this.focus(owner, 'bender')) this.intoxicate(owner, f, BENDER_SIP);
   }
 
   /** A lob lands. */
@@ -455,7 +509,7 @@ export class AlcoholKit implements KitModule {
     }
     for (const t of this.targetsOf(owner)) {
       if (Math.hypot(t.x - l.tx, t.y - l.ty) > r + this.bodyR(t)) continue;
-      this.hit(owner, t, l.molotov ? MOLOTOV_DMG : FLASK_DMG, l.tx, l.ty);
+      this.hit(owner, t, l.molotov ? MOLOTOV_DMG : this.flaskDmg(owner, t), l.tx, l.ty);
       this.intoxicate(owner, t, l.molotov ? MOLOTOV_DRUNK : FLASK_DRUNK);
     }
     // His own flask catches him: drunker, never hurt.
@@ -470,7 +524,7 @@ export class AlcoholKit implements KitModule {
         this.addPuddle(owner, l.tx + Math.cos(a) * 48, l.ty + Math.sin(a) * 30, 28, true);
       }
     } else {
-      this.addPuddle(owner, l.tx, l.ty, PUDDLE_R, false);
+      this.addPuddle(owner, l.tx, l.ty, PUDDLE_R * (this.focus(owner, 'openbar') ? BAR_PUDDLE : 1), false);
     }
   }
 
@@ -527,7 +581,7 @@ export class AlcoholKit implements KitModule {
         continue;
       }
       if (this.simulates(owner)) {
-        if (s.brewing) f.drunkenness = Math.min(DRUNK_MAX, f.drunkenness + BREW_PER_S * dt);
+        if (s.brewing) f.drunkenness = Math.min(DRUNK_MAX, f.drunkenness + (this.focus(owner, 'flambe') ? FLAMBE_BREW : BREW_PER_S) * dt);
         if (s.raging) {
           f.drunkenness = Math.max(0, f.drunkenness - (RAGE_DRAIN_PER_S - DRUNK_DECAY_PER_S) * dt);
           if (f.drunkenness <= 0.01) this.endRage(owner);
@@ -541,7 +595,7 @@ export class AlcoholKit implements KitModule {
         s.raging = false;
       }
       const d = f.drunkenness / DRUNK_MAX;
-      const dr = Math.min(DR_CAP, d * (s.brewing ? DR_BREWING : DR_PLAIN) + (s.raging ? DR_RAGE : 0));
+      const dr = Math.min(DR_CAP, d * (s.brewing ? DR_BREWING : DR_PLAIN) * (this.focus(owner, 'openbar') ? BAR_DR : 1) + (s.raging ? DR_RAGE : 0));
       f.alcoholIncomingMult = 1 - dr;
     }
   }
@@ -638,6 +692,7 @@ export class AlcoholKit implements KitModule {
     this.sides = { player: makeSide(), npc: makeSide() };
     this.puddles = [];
     this.stumbles.clear();
+    this.flaredAt.clear();
     this.burnTickAt = 0;
     this.screenShown = 0;
     this.t = 0;
@@ -694,9 +749,11 @@ export class AlcoholKit implements KitModule {
       const s = this.side(owner);
       s.flash = Math.max(0, s.flash - dt * 2.5);
       // Molotov charges come back one at a time.
-      if (s.charges < MOLOTOV_CHARGES && this.now >= s.rechargeAt) {
+      const cap = this.maxCharges(owner);
+      if (s.charges < 0) s.charges = cap;
+      if (s.charges < cap && this.now >= s.rechargeAt) {
         s.charges++;
-        if (s.charges < MOLOTOV_CHARGES) s.rechargeAt = this.now + MOLOTOV_RECHARGE_MS;
+        if (s.charges < cap) s.rechargeAt = this.now + MOLOTOV_RECHARGE_MS;
       }
       this.tickLobs(owner);
       this.tickToast(owner);
@@ -929,13 +986,14 @@ export class AlcoholKit implements KitModule {
       if (!s.brewing && (drunk < 60 || s.raging || s.toast)) { const c = cast(ALCOHOL_ID.brewery); if (c) return c; }
       if (s.brewing && drunk > 92 && !s.raging) { const c = cast(ALCOHOL_ID.brewery); if (c) return c; }
       // A Molotov on them with both charges up anyway.
-      if (s.charges >= MOLOTOV_CHARGES && b.dist < MOLOTOV_RANGE) { const c = cast(ALCOHOL_ID.molotov); if (c) return c; }
+      if (s.charges >= this.maxCharges('npc') && b.dist < MOLOTOV_RANGE) { const c = cast(ALCOHOL_ID.molotov); if (c) return c; }
     }
 
     if (s.raging || s.toast) {
       // Press in: whip range.
-      if (b.dist > WHIP_RANGE * 0.8) b.moveToward(t.x, t.y, WHIP_RANGE * 0.7);
-      if (s.raging && b.dist < WHIP_RANGE + 20) return cast(ALCOHOL_ID.flask);
+      const reach = this.whipRange('npc');
+      if (b.dist > reach * 0.8) b.moveToward(t.x, t.y, reach * 0.7);
+      if (s.raging && b.dist < reach + 20) return cast(ALCOHOL_ID.flask);
     } else if (b.dist > 320) {
       b.moveToward(t.x, t.y, 280);
     }

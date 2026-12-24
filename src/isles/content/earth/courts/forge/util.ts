@@ -3,7 +3,7 @@ import { mixC } from '../../../../art/IsleArt';
 import { HEAT_RAMP } from './palette';
 
 /**
- * Plumbing shared by the Forge Court's gimmicks, prince and charms. Mechanics only — every file
+ * Plumbing shared by the Forge Court's gimmicks and prince. Mechanics only — every file
  * paints its own art (the heat ramp lives here because every one of them glows).
  */
 

@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { ORGAN_DOOR, PAUPER_CANDLES, RUBY_SHARDS, VENTS } from './area';
-import { FISH_CHAR, FISH_VENDACE } from './items';
 import { Q_COMPLINE, Q_GLASS, Q_TALLOW, Q_VESPERS, Q_VOICE } from './npcs';
 
 /**
@@ -87,26 +86,26 @@ export const CATHEDRAL_QUESTS: QuestDef[] = [
     giver: 'cathedral-tobiah',
     offer: [
       '(whispering) My voice cracked at the Magnificat. Brother Quell wrote it down. If it cracks again, I\'m muted.',
-      'Gran used to make char-and-honey for her throat. She held her high note through three winters on it.',
-      'The char are in the cloister pond, under the ice. I can\'t fish — I can\'t be seen not practising. Could you?',
+      'Gran used to put chimefish-and-honey on her throat. She held her high note through three winters on it.',
+      'There are chimefish in the cloister pond, under the ice. I can\'t fish — I can\'t be seen not practising. Could you?',
     ],
     accept: [
-      'Two char. The speckled ones. Then Sister Fenella will make it — she\'s the infirmarian. She knows Gran\'s cure.',
+      'Two Chimefish. The silver ones that ring. Then Sister Fenella will make it — she\'s the infirmarian. She knows Gran\'s cure.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_CHAR, count: 2 },
-        hint: 'Catch 2 chorister char through the ice of the cloister pond',
+        objective: { kind: 'fish', fish: 'fish-chimefish', count: 2 },
+        hint: 'Catch 2 Chimefish through the ice of the cloister pond',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'cathedral-fenella', item: FISH_CHAR, count: 2,
+          kind: 'deliver', npc: 'cathedral-fenella', item: 'fish-chimefish', count: 2,
           lines: [
-            'Char! For Penn? Char-and-honey, then, and a pinch of salt. His granny\'s poultice. Tough as a gargoyle, she was.',
+            'Chimefish! For Penn? Chimefish-and-honey, then, and a pinch of salt. His granny\'s poultice. Tough as a gargoyle, she was.',
             '(She works quickly.) There. Warm on the throat before Vespers. Go — Brother Quell is on the walk. Listening.',
           ],
         },
-        hint: 'Bring the 2 char to Sister Fenella at the cloister pond',
+        hint: 'Bring the 2 Chimefish to Sister Fenella at the cloister pond',
       },
       {
         objective: {
@@ -136,9 +135,9 @@ export const CATHEDRAL_QUESTS: QuestDef[] = [
     ],
     complete: [
       'High G! I held it! Right through Vespers! I only squeaked on the Amen, and nobody minds the Amen.',
-      'Here — it\'s my prize money from the Christmas solo. I won\'t win it next year. I\'ll be a goose. Take it.',
+      'Here — my prize for the Christmas solo. Money, and a Harmony Potion. I won\'t win it next year. I\'ll be a goose.',
     ],
-    reward: { orbs: 11, coins: 100, item: FISH_VENDACE, itemCount: 1 },
+    reward: { orbs: 11, coins: 100, potions: ['harmony:b'] },
   },
 
   // ── 3. The Face in the Glass — collect + talk + duel ─────────────────
@@ -280,8 +279,8 @@ export const CATHEDRAL_QUESTS: QuestDef[] = [
     complete: [
       'She came out of the chancel and asked me for a tuning fork. I gave her one. She struck it and listened.',
       'Then she asked for an E. I struck one. She sang it — just the one note, very small — and sat down on the step.',
-      'The choir fund. She says the choir is to sing what it likes now. It will cost a fortune in throat sweets.',
+      'The choir fund, and a crate from the vestry. She says the choir is to sing what it likes now. It will cost a fortune in throat sweets.',
     ],
-    reward: { orbs: 14, coins: 260 },
+    reward: { orbs: 14, coins: 260, crate: 'item-rare' },
   },
 ];

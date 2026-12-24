@@ -932,7 +932,7 @@ const POIS: Poi[] = [
   { kind: 'sign', at: { x: 1410, y: 440 }, text: 'NORTH — the Hundred Turns, up to the Galeward Court and the cloud line. Meters will be worn.' },
   { kind: 'sign', at: { x: 110, y: 690 }, text: 'WEST — The Fable Court. Prince Legend\'s storybook town. Banned stories will be burned. So will readers.' },
   { kind: 'sign', at: { x: 2490, y: 690 }, text: 'EAST — The Orbit Court. Prince Perigee\'s orrery. Hold on to something. Down is not always down.' },
-  { kind: 'sign', at: { x: 1300, y: 1236 }, text: 'THE SOUTH QUAY — Moorings at the end. Hulls: H. Cleat. Tackle: F. Halyard, the Long Line, east quay.' },
+  { kind: 'sign', at: { x: 1300, y: 1236 }, text: 'THE SOUTH QUAY — Moorings at the end. Hulls: H. Cleat. Rods & potions: F. Halyard, the Long Line, east quay.' },
   {
     kind: 'sign', at: { x: 2060, y: 700 },
     text: 'THE METER HOUSE. All persons going above the cloud line shall be fitted. Breathe small. — By the King\'s order.',
@@ -940,9 +940,9 @@ const POIS: Poi[] = [
   { kind: 'sign', at: { x: 1950, y: 520 }, text: 'THE LIFT. Cargo only. Fare: forty breaths the hundredweight, payable by the wheel.' },
   { kind: 'sign', at: { x: 470, y: 760 }, text: 'THE KITE MARKET. AIR LICENCES checked at all hours. Unlicensed lines will be cut. — Kite Warden' },
   { kind: 'sign', at: { x: 300, y: 1000 }, text: 'THE GULL POST. A letter up the spire: one herring. A letter down: one herring. Gulls do not haggle.' },
-  { kind: 'chest', id: 'windlass-chest-ledge', at: { x: 60, y: 470 }, coins: 120, orbs: 1 },
-  { kind: 'chest', id: 'windlass-chest-mole', at: { x: 2062, y: 1436 }, orbs: 2, coins: 60 },
-  { kind: 'chest', id: 'windlass-chest-meters', at: { x: 2380, y: 690 }, coins: 380, open: { monarch: 'aerion' } },
+  { kind: 'chest', id: 'windlass-chest-ledge', at: { x: 60, y: 470 }, crate: 'treasure-rare', orbs: 1 },
+  { kind: 'chest', id: 'windlass-chest-mole', at: { x: 2062, y: 1436 }, crate: 'treasure-common', orbs: 2 },
+  { kind: 'chest', id: 'windlass-chest-meters', at: { x: 2380, y: 690 }, crate: 'treasure-rare', open: { monarch: 'aerion' } },
 ];
 
 export const WINDLASS_AREA: AreaDef = {

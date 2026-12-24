@@ -23,7 +23,7 @@ export const Q_REDRAW = 'card-q-redraw';
 export const Q_LAST = 'card-q-last-hand';
 
 export const CARD_NPCS: NpcDef[] = [
-  // ── Corvina Sleeve — the charm shop ──────────────────────────────────
+  // ── Corvina Sleeve — the potion shop ──────────────────────────────────
   {
     id: 'card-corvina',
     name: 'Corvina Sleeve',
@@ -36,14 +36,14 @@ export const CARD_NPCS: NpcDef[] = [
         when: KING,
         lines: [
           'I sold an honest deck today. Plain backs, no nicks, no marks. The man cried. He\'d never held one.',
-          'Charms are where they always were. The decks are new. I printed them with Ninian, by hand.',
+          'The potions are where they always were. The decks are new. I printed them with Ninian, by hand.',
         ],
       },
       {
         when: PRINCE,
         lines: [
           'The Dealing Hall\'s doors are open and the Prince is playing patience on the step. Alone. Losing.',
-          'He says it\'s the first game he\'s ever lost. He sounds pleased about it. Charms are on the felt.',
+          'He says it\'s the first game he\'s ever lost. He sounds pleased about it. Potions are on the felt.',
         ],
       },
       {
@@ -55,10 +55,10 @@ export const CARD_NPCS: NpcDef[] = [
       },
       {
         lines: [
-          'Sleeve and Deck. Charms on the felt, decks under glass. Every deck in this court is the House\'s print.',
+          'Sleeve and Deck. Potions on the felt, decks under glass. Every deck in this court is the House\'s print.',
           'You\'ll have seen the brass at everyone\'s throat. That\'s a Lot. You get it the day you\'re born.',
           'Each week they all go in the drum at the Draw Halls. If yours is called, you owe. Simple as that.',
-          'Charms you can wear three at a time. They\'re gamblers\' things, but they\'ll fight for you.',
+          'The decks aren\'t for you. The potions are, and the item crates. What\'s in a crate is the only honest gamble here.',
         ],
       },
     ],
@@ -66,27 +66,26 @@ export const CARD_NPCS: NpcDef[] = [
       { when: PRINCE, lines: ['Honest decks! Printed this week!', 'Plain backs, friend. Plain backs.'] },
       {
         lines: [
-          'Charms on the felt!', 'A lucky die, sir? Ivory, true-weighted.', 'Mind your sleeves in here.',
+          'Potions on the felt!', 'A crate, sir? Nobody\'s peeked in it.', 'Mind your sleeves in here.',
           'Every deck the House\'s print.',
         ],
       },
     ],
   },
 
-  // ── Biscotta Fairweather — The Fortune Cookie (bakery) ───────────────
+  // ── Biscotta Fairweather — The Fortune Cookie ───────────────
   {
     id: 'card-biscotta',
     name: 'Biscotta Fairweather',
     title: 'The Fortune Cookie',
     look: { body: 0xecc8a0, accent: 0xc9202f, hat: 'chef', traits: ['apron', 'scarf'], size: 1.15, eye: 0x6a3a14 },
     at: { x: 1492, y: 1474 },
-    role: { kind: 'bakery', id: 'card-cookie' },
     talks: [
       {
         when: KING,
         lines: [
           'I\'m writing new fortunes. The old slips said LUCK FAVOURS THE HOUSE. The new ones say YOUR NAME.',
-          'Just your name. People open them in the square and read them out loud. Bring fish, I\'ll bake.',
+          'Just your name. People open them in the square and read them out loud.',
         ],
       },
       {
@@ -100,21 +99,21 @@ export const CARD_NPCS: NpcDef[] = [
         when: { questDone: Q_LAST },
         lines: [
           'You took him the cookie. Sixteen years in his pocket, and he opened it. Thank you for that.',
-          'Pull up a stool. Bring me a fish and some flour and I\'ll fry you something lucky.',
+          'Pull up a stool. No charge, not to you. Mind the fryer. I\'ll write you a slip while you sit.',
         ],
       },
       {
         lines: [
           'The Fortune Cookie! Fried, baked, folded. Every cookie with a slip inside, every slip a fortune.',
-          'Bring me what you catch — the baize pond, the harbour, anything with fins — and the flour, and coin.',
-          'And I\'ll make you something you\'ll be glad you ate before a fight. The slips are free.',
+          'One to a customer. The Row queues for them on Draw day. It\'s something to hold while the numbers go up.',
+          'They\'re only for luck. If you\'re off to fight, Corvina at Sleeve & Deck has potions. I just have slips.',
           'They all say LUCK FAVOURS THE HOUSE. I\'m required to. The House prints the slips too.',
         ],
       },
     ],
     barks: [
       { when: PRINCE, lines: ['New slips! Honest fortunes!', 'Cookies, hot! Fortunes, true!'] },
-      { lines: ['Fortune cookies, hot!', 'Bring me fish, I\'ll bring you luck.', 'Every slip a fortune!', 'Mind, the oil spits.'] },
+      { lines: ['Fortune cookies, hot!', 'Mind your teeth on the slip.', 'Every slip a fortune!', 'Mind, the oil spits.'] },
     ],
   },
 
@@ -248,7 +247,7 @@ export const CARD_NPCS: NpcDef[] = [
       {
         when: { quest: Q_READING },
         lines: [
-          'Two spade soles, from the baize pond. Their backs are printed like card backs. I read the scales.',
+          'Two Lotfish, from the baize pond. Four marks on every flank, like a number on a Lot. I read the marks.',
         ],
       },
       {

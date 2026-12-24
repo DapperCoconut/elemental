@@ -91,6 +91,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       hasNpcUpgrade: (slot) => arena.hasNpcUpgrade(slot),
       broadcastMasteryCast: (id) => arena.broadcastMasteryCast(id),
       hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       soulColor: (owner, base) => arena.skinsKit.soulColor(owner, base),
       spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
       spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
@@ -139,6 +140,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       skinId: (owner) => arena.skinsKit.skinId(owner),
       hasUpgrade: (slot) => arena.hasUpgradeFor('hunt', slot),
       hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
       showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
       dealAoeDamageFromOwner: (x, y, r, d, o, ex) => arena.dealAoeDamageFromOwner(x, y, r, d, o, ex),
@@ -218,6 +220,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
   // sim reproduces the opponent's upgraded abilities via the lobby handshake
   // (npcUpgrades → hasNpcUpgrade, honored in each kit's NPC replay path).
   arena.activeUpgrades = arena.cityRun ? []
+    : arena.showcase ? arena.showcase.script.upgrades ?? []
     : arena.legends ? [...arena.legends.you.upgrades]
     : arena.playerLoadout ? upgradesFor(arena.playerLoadout, arena.elementId)
     : PlayerData.getActiveUpgrades(arena.elementId);
@@ -229,7 +232,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
   arena.fKeyHeldSince = 0;
   arena.fKeyWasDown = false;
   // Quantum's binds are answered live by `quantumBindFor` rather than read from a table.
-  arena.masterySlotBinds = arena.legends ? { ...arena.legends.you.binds } : PlayerData.isMasteryEnabled(arena.elementId) && !arena.cityRun && !arena.playerLoadout
+  arena.masterySlotBinds = arena.showcase ? arena.showcase.script.binds ?? {} : arena.legends ? { ...arena.legends.you.binds } : PlayerData.isMasteryEnabled(arena.elementId) && !arena.cityRun && !arena.playerLoadout
     ? PlayerData.getMasteryBinds(arena.elementId)
     : {};
   arena.fireBurstWindow = [];
@@ -294,7 +297,8 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       get npc() { return arena.npc; },
       get scene(): Phaser.Scene { return arena; },
       get projectiles() { return arena.projectiles; },
-      focusOf: (owner) => arena.focusKit.def(owner),
+      // Splice's and Mirror's kits tint themselves (`ownFocus`), so nothing they carry or copy takes the hue.
+      focusOf: (owner) => { const d = arena.focusKit.def(owner); return d && (d.elementId === 'quantum' || d.elementId === 'mirror') ? undefined : d; },
       bodyLocked: (owner) => owner === 'player' ? !!arena.playerLoadout : arena.npcSelectedElementId === 'quantum',
     };
     arena.skinsKit = new SkinsKit(skinsApi);
@@ -443,6 +447,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
     arena.soundKit.reset();
   } else {
     const soundApi: SoundArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get player() { return arena.player; },
       get npc() { return arena.npc; },
       get enemies() { return arena.reachableEnemies; },
@@ -483,6 +488,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
     arena.lightKit.reset();
   } else {
     const lightApi: LightArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get player() { return arena.player; },
       get npc() { return arena.npc; },
       get scene(): Phaser.Scene { return arena; },
@@ -604,6 +610,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
     arena.slimeKit.reset();
   } else {
     const slimeApi: SlimeArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get player() { return arena.player; },
       get npc() { return arena.npc; },
       get enemies() { return arena.reachableEnemies; },
@@ -689,6 +696,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       isTargetable: (f) => !arena.isInvasion || !(f instanceof Husk) || arena.invasionKit.isHuskTargetable(f),
       blockHuskShot: (x, y, r) => arena.isInvasion && arena.invasionKit.blockShotNear(x, y, r),
       hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       hasUpgrade: (owner, slot) => (owner === 'player' ? arena.hasUpgradeFor('magnet', slot) : arena.hasNpcUpgrade(slot)),
       spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
       buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
@@ -728,6 +736,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       skinId: (owner) => arena.skinsKit.skinId(owner),
       hasUpgrade: (slot) => arena.hasUpgradeFor('metal', slot),
       hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
       spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
       showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
@@ -766,6 +775,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       plasmaColor: (owner, base) => arena.skinsKit.plasmaColor(owner, base),
       hasUpgrade: (slot) => arena.hasUpgradeFor('plasma', slot),
       hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
       spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
       showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
@@ -787,6 +797,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.justiceKit.reset();
   } else {
     const justiceApi: JusticeArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -829,6 +840,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.dreamKit.reset();
   } else {
     const dreamApi: DreamArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -868,6 +880,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.chalkKit.reset();
   } else {
     const chalkApi: PaintArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -912,6 +925,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.clayKit.reset();
   } else {
     const clayApi: ClayArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -953,6 +967,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.magmaKit.reset();
   } else {
     const magmaApi: MagmaArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -986,6 +1001,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.illusionKit.reset();
   } else {
     const illusionApi: IllusionArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -1027,6 +1043,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.pressureKit.reset();
   } else {
     const pressureApi: PressureArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -1058,6 +1075,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.astraKit.reset();
   } else {
     const astraApi: AstraArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -1090,6 +1108,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.memoryKit.reset();
   } else {
     const memoryApi: MemoryArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -1128,6 +1147,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.stringKit.reset();
   } else {
     const stringApi: StringArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -1168,6 +1188,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.inkKit.reset();
   } else {
     const inkApi: InkArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -1200,6 +1221,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.passionKit.reset();
   } else {
     const passionApi: PassionArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -1248,6 +1270,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.ruinKit.reset();
   } else {
     const ruinApi: RuinArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -1299,6 +1322,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.sandKit.reset();
   } else {
     const sandApi: SandArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -1337,6 +1361,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.paperKit.reset();
   } else {
     const paperApi: PaperArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -1383,6 +1408,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.deathKit.reset();
   } else {
     const deathApi: DeathArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       skinId: (owner) => arena.skinsKit.skinId(owner),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
@@ -1427,6 +1453,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.fortuneKit.reset();
   } else {
     const fortuneApi: FortuneArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -1466,6 +1493,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.clothKit.reset();
   } else {
     const clothApi: ClothArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -1507,6 +1535,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.marrowKit.reset();
   } else {
     const marrowApi: MarrowArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -1553,6 +1582,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.tempestKit.reset();
   } else {
     const tempestApi: TempestArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -1592,6 +1622,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.mythKit.reset();
   } else {
     const mythApi: MythArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -1639,6 +1670,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.psychicKit.reset();
   } else {
     const psychicApi: PsychicArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -1685,6 +1717,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.radiationKit.reset();
   } else {
     const radiationApi: RadiationArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -1729,6 +1762,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.bindKit.reset();
   } else {
     const bindApi: BindArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -1767,6 +1801,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.emotionKit.reset();
   } else {
     const emotionApi: EmotionArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -1800,6 +1835,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.rubberKit.reset();
   } else {
     const rubberApi: RubberArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get player() { return arena.player; },
       get npc() { return arena.npc; },
       get enemies() { return arena.reachableEnemies; },
@@ -1842,6 +1878,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.mathKit.reset();
   } else {
     const mathApi: MathArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get scene(): Phaser.Scene { return arena; },
       get player() { return arena.player; },
       get npc() { return arena.npc; },
@@ -1869,6 +1906,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.techKit.reset();
   } else {
     const techApi: TechArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get player() { return arena.player; },
       get npc() { return arena.npc; },
       get enemies() { return arena.reachableEnemies; },
@@ -1955,6 +1993,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       isEclipseRevealActive: () => arena.echoKit?.isEclipseRevealActive() ?? false,
       hasUpgrade: (slot) => arena.hasUpgradeFor('echo', slot),
       hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       echoColor: (owner, base) => arena.skinsKit.echoColor(owner, base),
       skinId: (owner) => arena.skinsKit.skinId(owner),
     };
@@ -1973,6 +2012,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       try { fn(); } finally { arena.foreignCastSuppress = false; }
     };
     const subterfugeApi: SubterfugeArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get player() { return arena.player as Fighter; },
       get npc() { return arena.npc; },
       get scene(): Phaser.Scene { return arena; },
@@ -2141,6 +2181,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.fateKit.reset();
   } else {
     const fApi: FateArenaApi = {
+      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
       get player() { return arena.player as Fighter; },
       get npc() { return arena.npc; },
       get enemies() { return arena.reachableEnemies; },

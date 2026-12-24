@@ -5,6 +5,9 @@ reports for cross-court repeats (send one back), tsc, `node .check-isles.mjs` (t
 `npm run build`, update docs/ten-isles.md status. -->
 # The Fall — content builder brief (shared by every Fall builder)
 
+> **2026-12-23:** items, artifacts, food, bakeries and the per-court fish below are gone. Potions, crates and one angler per port replaced
+> them: `docs/claude/potions.md`, `src/isles/content/stores.ts`. Read the item, artifact, bakery and fish-id parts here as history.
+
 You are one of several parallel builders authoring **the Fall** — hard mode of the Ten Isles campaign for
 *Elemental*, a Phaser 3 + TypeScript browser combat game (repo `/home/kids/dev/elemental`). All ten isles and
 the Obsidian Pinnacle are built. The engine side of the Fall is built too; you write content.

@@ -1,5 +1,5 @@
 // Plays whole legends without the arena: every element that can climb, map drawing, foes, hands, shops, events, and the
-// numbers they turn into. Also builds every relic and the Zodiac. No browser, no dev server.
+// numbers they turn into. Also reads every run potion and the Zodiac. No browser, no dev server.
 //   node .check-legends.mjs [runs-per-element]
 import { build } from './node_modules/esbuild/lib/main.js';
 import { mkdtempSync, rmSync, writeFileSync } from 'fs';
@@ -7,13 +7,13 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 const dir = mkdtempSync(join(tmpdir(), 'legends-')), N = Number(process.argv[2] ?? 2), src = `${process.cwd()}/src`;
 writeFileSync(`${dir}/phaser.mjs`, `const deep = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'prototype' ? {} : deep()), apply: () => deep(), construct: () => deep() });\nexport default deep();`);
-writeFileSync(`${dir}/entry.ts`, ['legends/LegendsRun', 'legends/LegendsMap', 'legends/LegendsFoes', 'legends/LegendsSave', 'legends/LegendsEvents', 'legends/Relics', 'legends/Boons', 'legends/StarSigns', 'data/ElementRoster', 'data/charms/CharmDefs', 'data/MutationTree', 'data/Focuses', 'isles/IslesRegistry']
+writeFileSync(`${dir}/entry.ts`, ['legends/LegendsRun', 'legends/LegendsMap', 'legends/LegendsFoes', 'legends/LegendsSave', 'legends/LegendsEvents', 'legends/RunPotions', 'legends/Boons', 'legends/StarSigns', 'data/ElementRoster', 'data/charms/CharmDefs', 'data/MutationTree', 'data/Focuses']
   .map((f, i) => `export * as m${i} from '${src}/${f}';`).join('\n'));
 await build({ entryPoints: [`${dir}/entry.ts`], bundle: true, format: 'esm', outfile: `${dir}/out.mjs`, platform: 'node', logLevel: 'error', alias: { phaser: `${dir}/phaser.mjs` } });
 const store = new Map();
 globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
 const M = await import(`${dir}/out.mjs`);
-const [Run, , Foes, Save, Ev, Relics, Boons, Signs, Roster, Charms, Tree, Focus, Isles] = Array.from({ length: 13 }, (_, i) => M[`m${i}`]);
+const [Run, , Foes, Save, Ev, Pots, Boons, Signs, Roster, Charms, Tree, Focus] = Array.from({ length: 12 }, (_, i) => M[`m${i}`]);
 rmSync(dir, { recursive: true });
 
 let bad = 0;
@@ -29,13 +29,8 @@ for (const s of Signs.STAR_SIGNS) {
 if (Signs.STAR_SIGNS.length !== 12) fail('not twelve signs');
 const face = (run, c) => { const f = Run.cardFace(run, c); if (!f.title || !f.lines.length || f.lines.some((l) => !l || /undefined|NaN/.test(l)) || !Number.isFinite(f.color)) fail(`card ${JSON.stringify(c)} for ${run.element}: ${JSON.stringify(f)}`); return f; };
 const count = {};
-for (const kind of ['item', 'artifact']) for (const r of Relics.relicPool(kind)) {
-  count[`${kind} ${r.rarity}`] = (count[`${kind} ${r.rarity}`] ?? 0) + 1;
-  face({ element: 'fire', build: {} }, { kind, id: r.id });
-  if (r.script && !Isles.getItemScript(r.script)) fail(`${r.id}: script ${r.script} missing`);
-  if (Object.values(r.effect.stats ?? {}).some((v) => !Number.isFinite(v))) fail(`${r.id}: a stat is not a number`);
-}
-console.log('relics', JSON.stringify(count));
+for (const p of Pots.RUN_POTIONS) { count[p.rarity] = (count[p.rarity] ?? 0) + 1; face({ element: 'fire', build: {} }, { kind: 'potion', id: p.id }); }
+console.log('run potions', JSON.stringify(count));
 for (const b of Boons.BOONS) face({ element: 'fire', build: {} }, { kind: 'boon', id: b.id });
 
 // ── Whole runs ──
@@ -46,12 +41,13 @@ const checkFoe = (f, where) => {
   if (!Roster.ELEMENT_DATA_MAP[f.elementId]) fail(`${where}: foe element ${f.elementId}`);
   if (f.difficulty < 1 || f.difficulty > 4) fail(`${where}: difficulty ${f.difficulty}`);
   for (const c of f.charms) if (!Charms.getCharm(c.id)) fail(`${where}: charm ${c.id}`);
-  for (const id of [...f.items, ...f.artifacts]) if (!Relics.getRelic(id)) fail(`${where}: relic ${id}`);
+  for (const id of f.potions) if (!Pots.getRunPotion(id)) fail(`${where}: potion ${id}`);
   if (f.focus && !Focus.getFocusById(f.focus)) fail(`${where}: focus ${f.focus}`);
   if (Tree.pruneMutations(f.mutations).length !== f.mutations.length) fail(`${where}: a mutation with nothing under it`);
   if (new Set(f.mutations).size !== f.mutations.length) fail(`${where}: a mutation twice`);
 };
 const stat = (b, k) => Run.buildEffects(b).reduce((n, e) => n + (e.stats?.[k] ?? 0), 0);
+let legendGiven = false;
 function climb(element, tier, maps) {
   const run = Run.newRun(0, element, tier);
   let guard = 0;
@@ -66,16 +62,19 @@ function climb(element, tier, maps) {
     if (n.foe) {
       const pay = Run.fightPayload(0, run, n); checkFoe(pay.foe, `${element} map ${run.map.index} ${n.id}`);
       const d = run.map.index * 12 + n.row, c = (curve[d] ??= { n: 0, hp: 0, dmg: 0, foeMut: 0, foeThings: 0, you: 0, youDmg: 0, foeDmg: 0 });
-      c.n++; c.hp += pay.foe.hpMult; c.dmg += pay.foe.dmgMult; c.foeMut += Tree.mutationLevel(pay.foe.mutations); c.foeThings += pay.foe.items.length + pay.foe.artifacts.length + pay.foe.charms.length + pay.foe.boons.length;
-      c.you += run.build.items.length + run.build.artifacts.length + pay.you.charms.length + run.build.boons.length; c.youDmg += stat(pay.you, 'damage'); c.foeDmg += stat(pay.foe, 'damage');
+      c.n++; c.hp += pay.foe.hpMult; c.dmg += pay.foe.dmgMult; c.foeMut += Tree.mutationLevel(pay.foe.mutations); c.foeThings += pay.foe.potions.length + pay.foe.charms.length + pay.foe.boons.length;
+      c.you += run.build.potions.length + pay.you.charms.length + run.build.boons.length; c.youDmg += stat(pay.you, 'damage'); c.foeDmg += stat(pay.foe, 'damage');
       const r = Run.settleFight(pay, true);
       if (!r?.won) fail('a win was not written down');
+      // Devotion: the first final boss beaten, and only that one.
+      if ((r?.unlocked === Run.LEGEND_ELEMENT) !== (r?.rank === 'final' && !legendGiven)) fail(`${element}: Devotion ${legendGiven ? 'twice' : 'at the wrong time'} (${r?.rank})`);
+      if (r?.rank === 'final') legendGiven = true;
       if (Run.settleFight(pay, true)) fail('a win was paid twice');
     } else {
       run.at = n.id; const rng = Run.dice(run, 't');
       if (n.kind === 'shop') { const s = Run.stockShop(run); for (const x of s.stock) { face(run, x.card); if (!(x.price > 0)) fail(`price of ${JSON.stringify(x.card)}`); if (run.dust >= x.price) { run.dust -= x.price; Run.takeCard(run, x.card); } } }
       else if (n.kind === 'event') { const e = pickOf(Ev.EVENTS); for (const c of e.choices) if (!c.can || c.can(run)) { const o = c.go(run, rng); if (!o.text) fail(`${e.id}: says nothing`); for (const x of [...(o.got ?? []), ...(o.offer ?? [])]) { face(run, x); Run.takeCard(run, x); } break; } }
-      else if (n.kind === 'treasure') run.offers.push({ title: 'treasure', cards: [Run.relicCard(run, 'item', 'rare', rng), Run.relicCard(run, 'artifact', 'legendary', rng)] });
+      else if (n.kind === 'treasure') run.offers.push({ title: 'treasure', cards: [Run.potionCard('rare', rng), Run.potionCard('legendary', rng)] });
       else if (n.kind === 'focus') run.offers.push({ title: 'focus', cards: Run.focusCards(run) });
       else if (n.kind === 'altar') { Run.takeCard(run, { kind: 'socket' }); run.offers.push({ title: 'altar', cards: Run.charmCards(run, 3, rng, 0.3) }); }
       else if (n.kind === 'mutagen') { const g = Run.growable(run); if (g.length) Run.takeCard(run, { kind: 'mutation', id: pickOf(g) }); }
@@ -85,7 +84,7 @@ function climb(element, tier, maps) {
   // The save has to come back as it went.
   if (JSON.stringify(JSON.parse(JSON.stringify(run))) !== JSON.stringify(run)) fail('the run does not survive a save');
   const w = Object.entries(run.sockets).filter(([, v]) => v); for (const [i, id] of w) if (Charms.getCharm(id).category !== Run.socketCategories(run)[i]) fail(`${element}: ${id} is in the wrong socket`);
-  ends.push({ el: element, fights: run.stats.wins, up: run.build.upgrades.length, mast: +run.build.masteryOn, focus: +!!run.build.focus, set: w.length, charms: run.build.charms.length, items: run.build.items.length, art: run.build.artifacts.length, boons: run.build.boons.length, mut: Tree.mutationLevel(run.build.mutations), dmg: stat(Run.liveBuild(run), 'damage') });
+  ends.push({ el: element, fights: run.stats.wins, up: run.build.upgrades.length, mast: +run.build.masteryOn, focus: +!!run.build.focus, set: w.length, charms: run.build.charms.length, potions: run.build.potions.length, boons: run.build.boons.length, mut: Tree.mutationLevel(run.build.mutations), dmg: stat(Run.liveBuild(run), 'damage') });
 }
 for (const el of els) for (let i = 0; i < N; i++) climb(el, 0, 3);
 climb('fire', 10, 9); climb('ice', 5, 6);

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import * as PlayerData from '../data/PlayerData';
+import { crateForWin } from '../potions/Crates';
+import { giveCrate } from '../potions/PotionSave';
 import { SHARD_REWARDS } from '../data/Upgrades';
 import type { Element } from '../elements/Element';
 import type { Fighter } from '../entities/Fighter';
@@ -86,7 +87,8 @@ export class HubArenaKit {
     if (!hub || hub.mode === 'mine') return this.mine?.finish() ?? { from: 'mine' };
     // Another player's shards are not at stake, and beating a friend on purpose should not mint any.
     const shards = won && hub.bot && hub.build ? SHARD_REWARDS[hub.build.difficulty - 1] : 0;
-    if (shards) PlayerData.addShards(shards);
-    return { from: 'ring', won, name: hub.name, shards };
+    const crate = shards ? crateForWin(shards) : undefined;
+    if (crate) giveCrate(crate);
+    return { from: 'ring', won, name: hub.name, crate };
   }
 }

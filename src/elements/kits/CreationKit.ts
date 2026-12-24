@@ -64,6 +64,23 @@ const WEAPON_MS = 12000;
 const ROCKET_DMG = 8;
 const ROCKET_SPEED = 620;
 const ROCKET_TIER_MS = 600;
+
+// ── Focuses ──────────────────────────────────────────────────────────────────
+/** Rocketeer. */
+const ROCKETEER_TIER_MULT = 0.5;
+const ROCKETEER_DMG_MULT = 1.4;
+const ROCKETEER_EXTRA = 2;
+const ROCKETEER_CRAFT_MULT = 0.65;
+/** Workshop. */
+const WORKSHOP_CRAFT_MULT = 1.25;
+const WORKSHOP_BOT_LIFE = 1.5;
+const WORKSHOP_ROCKET_MULT = 0.6;
+const WORKSHOP_ARMOR_MULT = 0.6;
+/** Ironclad. The knowledge tree already builds up to 125, so its share stops at a ceiling. */
+const IRONCLAD_ARMOR_MULT = 1.7;
+const IRONCLAD_ARMOR_MAX = 160;
+const IRONCLAD_BARRAGE_MULT = 0.65;
+const IRONCLAD_EXTRA = 2;
 const SCAV_MS = 2000;
 const SCAV_TICK = 400;
 const BUILD_MS = 5000;
@@ -287,10 +304,23 @@ export class CreationKit implements KitModule {
 
   // Tree-driven multipliers.
   private outMult(owner: Owner): number { return this.has(owner, 'ex2') ? 1.15 : 1; }
-  private craftMult(owner: Owner): number { return (this.has(owner, 'rs9') ? 1.2 : 1) * (this.has(owner, 'rs10') ? 1.2 : 1); }
+  private focus(owner: Owner, name: 'rocketeer' | 'workshop' | 'ironclad'): boolean {
+    return this.api.hasFocus(owner, `creation-${name}`);
+  }
+  private focusCraft(owner: Owner): number {
+    return this.focus(owner, 'rocketeer') ? ROCKETEER_CRAFT_MULT : this.focus(owner, 'workshop') ? WORKSHOP_CRAFT_MULT : 1;
+  }
+  private rocketMult(owner: Owner): number {
+    return this.focus(owner, 'rocketeer') ? ROCKETEER_DMG_MULT : this.focus(owner, 'workshop') ? WORKSHOP_ROCKET_MULT : 1;
+  }
+  private armorFor(owner: Owner, base: number): number {
+    if (this.focus(owner, 'ironclad')) return Math.max(base, Math.min(IRONCLAD_ARMOR_MAX, Math.round(base * IRONCLAD_ARMOR_MULT)));
+    return this.focus(owner, 'workshop') ? Math.round(base * WORKSHOP_ARMOR_MULT) : base;
+  }
+  private craftMult(owner: Owner): number { return this.focusCraft(owner) * (this.has(owner, 'rs9') ? 1.2 : 1) * (this.has(owner, 'rs10') ? 1.2 : 1); }
   private weaponMult(owner: Owner): number { return this.craftMult(owner) * (this.has(owner, 'rs15') ? 1.3 : 1); }
   private craftRadius(owner: Owner): number { return this.has(owner, 'rs11') ? 2 : 1; }
-  private botLife(owner: Owner): number { return this.has(owner, 'rs12') ? 2 : 1; }
+  private botLife(owner: Owner): number { return (this.has(owner, 'rs12') ? 2 : 1) * (this.focus(owner, 'workshop') ? WORKSHOP_BOT_LIFE : 1); }
   private elite(owner: Owner): boolean { return this.has(owner, 'rs13'); }
   private brutal(owner: Owner): number { return this.has(owner, 'ch4') ? 1.6 : 1; }
   private overcharged(owner: Owner): boolean { return this.has(owner, 'en4') && this.side(owner).armored; }
@@ -310,7 +340,7 @@ export class CreationKit implements KitModule {
     return base * k;
   }
   private instantCharge(owner: Owner): boolean { return this.side(owner).overclockUntil > this.now; }
-  private rocketMaxTier(owner: Owner): number { return 5 + (this.has(owner, 'ch3') ? 1 : 0); }
+  private rocketMaxTier(owner: Owner): number { return 5 + (this.has(owner, 'ch3') ? 1 : 0) + (this.focus(owner, 'rocketeer') ? ROCKETEER_EXTRA : 0); }
   private weaponMaxTier(owner: Owner): number { return WEAPON_TIERS + (this.has(owner, 'ch3') ? 1 : 0); }
 
   /** Every hit the Creation's own sim decides. */
@@ -390,7 +420,7 @@ export class CreationKit implements KitModule {
     const lone = this.has(owner, 'rk5');
     const count = lone ? 1 : n;
     const charged = !lone && n > 1;
-    const dmg = (lone ? 30 : ROCKET_DMG) * (this.has(owner, 'rk3') ? 1.5 : 1) * (charged ? this.brutal(owner) : 1);
+    const dmg = (lone ? 30 : ROCKET_DMG) * (this.has(owner, 'rk3') ? 1.5 : 1) * (charged ? this.brutal(owner) : 1) * this.rocketMult(owner);
     const blast = splashOf(f, this.has(owner, 'rk1') ? (lone ? 70 : 42) : 0);
     const base = Math.atan2(ty - f.y, tx - f.x);
     this.avatarOf(owner)?.play('sweep', base, 300 + count * 30);
@@ -521,7 +551,7 @@ export class CreationKit implements KitModule {
     if (!this.simulates(owner)) return;
     const pool: CreationItemId[] = [...CREATION_MATERIALS];
     if (this.has(owner, 'rs6')) pool.push('bomb');
-    const n = 2 + (this.has(owner, 'rs1') ? 1 : 0) + (this.has(owner, 'rs6') ? 1 : 0);
+    const n = 2 + (this.has(owner, 'rs1') ? 1 : 0) + (this.has(owner, 'rs6') ? 1 : 0) + (this.focus(owner, 'workshop') ? 1 : 0);
     for (let i = 0; i < n; i++) this.give(owner, pool[Math.floor(Math.random() * pool.length)]);
     if (s.scavHit) this.give(owner, 'heart');
     this.gfx(owner).gearPulse(f.x, f.y, 26, 420, CREATION.brass, 6);
@@ -535,7 +565,7 @@ export class CreationKit implements KitModule {
     const f = this.fighter(owner);
     s.buildStart = this.now;
     s.buildMs = this.has(owner, 'en2') ? 2000 : this.has(owner, 'en1') ? 3500 : BUILD_MS;
-    s.armorMax = this.has(owner, 'en6') ? 125 : this.has(owner, 'en5') ? 75 : 50;
+    s.armorMax = this.armorFor(owner, this.has(owner, 'en6') ? 125 : this.has(owner, 'en5') ? 75 : 50);
     s.armorAdded = 0;
     s.armored = true;
     s.barrageAt = this.now + 900;
@@ -570,7 +600,8 @@ export class CreationKit implements KitModule {
       return;
     }
     if (now >= s.barrageAt) {
-      s.barrageAt = now + (this.has(owner, 'en10') ? 1800 : BARRAGE_MS) * (this.overcharged(owner) ? 0.7 : 1);
+      s.barrageAt = now + (this.has(owner, 'en10') ? 1800 : BARRAGE_MS) * (this.overcharged(owner) ? 0.7 : 1)
+        * (this.focus(owner, 'ironclad') ? IRONCLAD_BARRAGE_MULT : 1);
       this.fireBarrage(owner);
     }
     // Forcefield recharge.
@@ -596,7 +627,7 @@ export class CreationKit implements KitModule {
 
   private fireBarrage(owner: Owner): void {
     const f = this.fighter(owner);
-    const n = this.has(owner, 'en9') ? 6 : 4;
+    const n = (this.has(owner, 'en9') ? 6 : 4) + (this.focus(owner, 'ironclad') ? IRONCLAD_EXTRA : 0);
     const heavy = this.has(owner, 'en11');
     const tg = this.nearest(this.targetsOf(owner), f.x, f.y, 700);
     const centre = tg ? { x: tg.x, y: tg.y } : this.aimPoint(owner);
@@ -1338,7 +1369,7 @@ export class CreationKit implements KitModule {
         } else { s.charging = true; s.chargeStart = now; }
       }
       if (s.charging) {
-        const tm = this.tierMs('player', ROCKET_TIER_MS);
+        const tm = this.tierMs('player', ROCKET_TIER_MS * (this.focus('player', 'rocketeer') ? ROCKETEER_TIER_MULT : 1));
         const held = now - s.chargeStart;
         const n = Math.min(max, 1 + Math.floor(held / tm));
         this.preview = { n, x: mouseX, y: mouseY, tier: n, max, frac: (held % tm) / tm };

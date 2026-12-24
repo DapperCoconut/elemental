@@ -859,10 +859,10 @@ const POIS: Poi[] = [
   { kind: 'sign', at: { x: 1060, y: 2222 }, text: 'PRUNING GALLERY. The shears run the rows in turn. Visitors keep to the lawn between.' },
   { kind: 'sign', at: { x: 1060, y: 1650 }, text: 'TOPIARY WALK. Subjects stand where the bell tells them. First bell east. Second bell further east.' },
   { kind: 'sign', at: { x: 700, y: 965 }, text: 'NURSERY. The lamps are not to be shut off. Valves for the Nursemaid\'s use only.' },
-  { kind: 'chest', id: 'glasshouse-chest-gallery', at: { x: 330, y: 1964 }, coins: 280, orbs: 3 },
-  { kind: 'chest', id: 'glasshouse-chest-maze', at: { x: 330, y: 1380 }, item: 'charm-graft-twine', coins: 140 },
-  { kind: 'chest', id: 'glasshouse-chest-nursery', at: { x: 1460, y: 600 }, item: 'charm-cloche', orbs: 4 },
-  { kind: 'chest', id: 'glasshouse-chest-throne', at: { x: 640, y: 262 }, coins: 480, orbs: 7, open: { monarch: 'verdigra' } },
+  { kind: 'chest', id: 'glasshouse-chest-gallery', at: { x: 330, y: 1964 }, crate: 'treasure-rare', orbs: 3 },
+  { kind: 'chest', id: 'glasshouse-chest-maze', at: { x: 330, y: 1380 }, crate: 'treasure-epic' },
+  { kind: 'chest', id: 'glasshouse-chest-nursery', at: { x: 1460, y: 600 }, crate: 'treasure-epic', orbs: 4 },
+  { kind: 'chest', id: 'glasshouse-chest-throne', at: { x: 640, y: 262 }, crate: 'treasure-rare', orbs: 7, open: { monarch: 'verdigra' } },
 ];
 
 export const GLASSHOUSE_AREA: AreaDef = {

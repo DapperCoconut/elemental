@@ -137,6 +137,25 @@ const KNIGHT_SHIELD_PER_HIT = 5;
 const FROST_SLOW = 0.2;
 const FROST_SLOW_MS = 600;
 
+// Focuses
+/** Syzygy: marks come quicker, and a combo leaves the mark that set it off. */
+const SYZYGY_SUN_HITS = 3;
+const SYZYGY_SUN_DMG = 2;
+const SYZYGY_MOON_DMG = 14;
+/** Masquerade: thicker masks, back sooner, that burst when they go. */
+const MASQUERADE_HP = 1.4;
+const MASQUERADE_CD_MS = 10000;
+const MASQUERADE_R = 120;
+const MASQUERADE_DMG = 24;
+/** Twilight: the first hit after a swap is a heavy one; standing still in one form dulls the rest. */
+const TWILIGHT_BONUS = 16;
+const TWILIGHT_PRIME_MS = 1500;
+const TWILIGHT_GAP_MS = 1200;
+const TWILIGHT_STALE_MS = 3000;
+const TWILIGHT_STALE = 0.75;
+const TWILIGHT_MOVE = 1.5;
+const TWILIGHT_MASK = 0.6;
+
 interface Pt { x: number; y: number }
 type ComboKind = 'solar' | 'chill' | 'blood' | 'blue';
 
@@ -190,16 +209,22 @@ interface Side {
   marks: Map<Fighter, MarkState>;
   lastSwapAt: number;
   botPlan: ComboKind | null;
+  /** Twilight: the next hit carries the bonus until this time, and when it was last spent. */
+  primeUntil: number;
+  primeUsedAt: number;
+  /** Masquerade: faces of a mask that just broke, burst on the next tick. */
+  shattered: MarkKind[] | null;
 }
 const makeSide = (): Side => ({
   form: 'sun', variant: null, penumbraUntil: 0, strikeReadyAt: 0, maskReadyAt: { sun: 0, moon: 0 }, mask: null,
   maskSent: '', barrage: null, move: null, marks: new Map(), lastSwapAt: -1e9, botPlan: null,
+  primeUntil: 0, primeUsedAt: -1e9, shattered: null,
 });
 
 interface Fx {
   kind: 'slash' | 'stab' | 'burst' | 'ring';
   x: number; y: number; ang: number; r: number; spread: number; born: number; ms: number;
-  c1: number; c2: number; width: number; seed: number;
+  c1: number; c2: number; width: number; seed: number; col: ColorFn;
 }
 interface Shard {
   owner: Owner; x: number; y: number; vx: number; vy: number; born: number; blood: boolean;
@@ -278,6 +303,21 @@ export class EclipseKit implements KitModule {
   private bodyR(f: Fighter): number { return (f.body as Phaser.Physics.Arcade.Body | null)?.halfWidth || 20; }
   private owns(f: Fighter): boolean { return !f.netGhost; }
   private get online(): boolean { return this.api.isOnline && !this.api.isInvasion; }
+
+  private focus(owner: Owner, name: 'syzygy' | 'masquerade' | 'twilight'): boolean {
+    return this.api.hasFocus(owner, `eclipse-${name}`);
+  }
+  /** Marks, combos and mask bars mean something by their colour, so a focus leaves them alone. */
+  private plain(owner: Owner): ColorFn {
+    const f = this.focus(owner, 'syzygy') || this.focus(owner, 'masquerade') || this.focus(owner, 'twilight');
+    return f ? (c) => c : this.col(owner);
+  }
+  private sunHitsNeeded(owner: Owner): number { return this.focus(owner, 'syzygy') ? SYZYGY_SUN_HITS : SUN_HITS_PER_MARK; }
+  private maskCd(owner: Owner): number { return this.focus(owner, 'masquerade') ? MASQUERADE_CD_MS : MASK_CD_MS; }
+  private maskHp(owner: Owner, form: EclipseForm): number {
+    return (form === 'sun' ? SUN_MASK_HP : MOON_MASK_HP) * (this.focus(owner, 'masquerade') ? MASQUERADE_HP : this.focus(owner, 'twilight') ? TWILIGHT_MASK : 1);
+  }
+  private moveMult(owner: Owner): number { return this.focus(owner, 'twilight') ? TWILIGHT_MOVE : 1; }
 
   private isEcl(owner: Owner): boolean {
     if (owner === 'npc' && this.api.isInvasion) return false;
@@ -358,10 +398,10 @@ export class EclipseKit implements KitModule {
     return this.targetsOf(owner).filter((t) => Math.hypot(t.x - x, t.y - y) <= r + this.bodyR(t));
   }
 
-  private addFx(kind: Fx['kind'], x: number, y: number, o: Partial<Fx>): void {
+  private addFx(owner: Owner, kind: Fx['kind'], x: number, y: number, o: Partial<Fx>): void {
     this.fx.push({
       kind, x, y, ang: 0, r: 40, spread: 1, born: this.now, ms: 260, c1: EC.sun, c2: EC.sunLit, width: 1,
-      seed: Math.random() * TAU, ...o,
+      seed: Math.random() * TAU, col: this.col(owner), ...o,
     });
   }
 
@@ -402,6 +442,15 @@ export class EclipseKit implements KitModule {
     const moons = m ? m.marks.length - suns : 0;
     let mult = this.outMult(owner) * (1 + SUN_MARK_AMP * suns);
     if (m && now < m.vulnUntil) mult *= 1 + VULN_AMP;
+    if (!o.dot && this.focus(owner, 'twilight')) {
+      const s = this.side(owner);
+      if (now < s.primeUntil) {
+        s.primeUntil = 0;
+        s.primeUsedAt = now;
+        base += TWILIGHT_BONUS;
+        this.addFx(owner, 'burst', t.x, t.y, { r: 34, ms: 320, c1: EC.sun, c2: EC.moonLit });
+      } else if (now - s.lastSwapAt > TWILIGHT_STALE_MS) mult *= TWILIGHT_STALE;
+    }
     const dmg = Math.max(1, Math.round(base * mult));
     const trueDamage = !!o.trueDmg || (!!m && now < m.sunburntUntil);
     t.lastDamageOwner = owner;
@@ -470,8 +519,9 @@ export class EclipseKit implements KitModule {
     if (!this.simulates(owner)) return;
     const m = this.marksOf(owner, t);
     m.sunHits += n;
-    while (m.sunHits >= SUN_HITS_PER_MARK) {
-      m.sunHits -= SUN_HITS_PER_MARK;
+    const need = this.sunHitsNeeded(owner);
+    while (m.sunHits >= need) {
+      m.sunHits -= need;
       this.addMark(owner, t, 's');
     }
     this.relayMarks(owner, t, m);
@@ -487,6 +537,10 @@ export class EclipseKit implements KitModule {
       m.sunHits = 0;
       const combo: ComboKind = suns === 3 ? 'solar' : suns === 0 ? 'chill' : suns === 1 ? 'blood' : 'blue';
       this.combo(owner, t, combo);
+      if (this.focus(owner, 'syzygy')) {
+        m.marks.push(kind);
+        this.side(owner).botPlan = null;
+      }
     } else {
       m.marks.push(kind);
       this.sfx(owner, kind === 's' ? 'sparkle' : 'crystal-chime', t.x, kind === 's' ? 1.3 : 1, 0.35);
@@ -528,7 +582,7 @@ export class EclipseKit implements KitModule {
     const [c1, c2, snd] = kind === 'solar' ? [EC.flame, EC.sunLit, 'explosion-medium']
       : kind === 'chill' ? [EC.ice, EC.iceLit, 'ice-shatter']
         : kind === 'blood' ? [EC.blood, EC.bloodLit, 'dark-drain'] : [EC.blueFlame, EC.blueFlameLit, 'beam-fire'];
-    this.addFx('burst', x, y, { r: kind === 'solar' ? splashOf(this.fighter(owner), SOLAR_R) : 70, ms: 520, c1, c2 });
+    this.addFx(owner, 'burst', x, y, { r: kind === 'solar' ? splashOf(this.fighter(owner), SOLAR_R) : 70, ms: 520, c1, c2, col: this.plain(owner) });
     this.sfx(owner, snd, x, 1, 0.6);
   }
 
@@ -564,7 +618,7 @@ export class EclipseKit implements KitModule {
         if (Math.hypot(t.x - s.x, t.y - s.y) > this.bodyR(t) + 6) continue;
         s.hit.add(t);
         this.hurt(s.owner, t, s.dmg, s.x, s.y);
-        this.addFx('ring', s.x, s.y, { r: 14, ms: 200, c1: s.blood ? EC.blood : EC.ice, c2: s.blood ? EC.bloodLit : EC.iceLit });
+        this.addFx(s.owner, 'ring', s.x, s.y, { r: 14, ms: 200, c1: s.blood ? EC.blood : EC.ice, c2: s.blood ? EC.bloodLit : EC.iceLit, col: this.plain(s.owner) });
         dead = true;
         break;
       }
@@ -605,6 +659,7 @@ export class EclipseKit implements KitModule {
     const now = this.now;
     if (now - s.lastSwapAt < SWAP_DEBOUNCE_MS) return;
     s.lastSwapAt = now;
+    if (this.focus(owner, 'twilight') && now - s.primeUsedAt >= TWILIGHT_GAP_MS) s.primeUntil = now + TWILIGHT_PRIME_MS;
     const f = this.fighter(owner);
     if (s.variant) {
       s.variant = s.variant === 'knight' ? 'blood' : s.variant === 'blood' ? 'knight' : s.variant === 'foursun' ? 'frost' : 'foursun';
@@ -628,7 +683,7 @@ export class EclipseKit implements KitModule {
     if (mv.kind === 'flame' && s.form === 'moon') {
       // Path of Flame → stop and slam the swords into the ground.
       s.move = null;
-      this.slam(owner, f.x, f.y, FLAME_SLAM_R, FLAME_SLAM_DMG, true);
+      this.slam(owner, f.x, f.y, FLAME_SLAM_R, FLAME_SLAM_DMG * this.moveMult(owner), true);
     } else if (mv.kind === 'leap' && s.form === 'sun') {
       // Moonleap → stop and unleash a flurry over the area.
       s.move = { kind: 'flurry', at: this.now, x: f.x, y: f.y, done: 0 };
@@ -664,28 +719,28 @@ export class EclipseKit implements KitModule {
       const hits = frost ? this.inRadius(owner, f.x, f.y, range + 20) : this.inArc(owner, f.x, f.y, ang, range, SUN_STRIKE_ARC);
       const list = frost ? hits : hits.slice(0, 1).concat(s.variant === 'foursun' ? hits.slice(1, 2) : []);
       for (const t of list) {
-        this.hurt(owner, t, SUN_STRIKE_DMG, f.x, f.y);
+        this.hurt(owner, t, this.focus(owner, 'syzygy') ? SYZYGY_SUN_DMG : SUN_STRIKE_DMG, f.x, f.y);
         this.sunHit(owner, t);
         if (s.mask?.sun && this.simulates(owner)) this.ignite(owner, t, MASK_IGNITE_MS);
         if (frost && this.simulates(owner)) this.slow(t, FROST_SLOW, FROST_SLOW_MS);
       }
       av?.play('punch', ang, 140);
       const jitter = (Math.random() - 0.5) * 0.6;
-      this.addFx('stab', f.x + Math.cos(ang) * 10, f.y + Math.sin(ang) * 10, {
+      this.addFx(owner, 'stab', f.x + Math.cos(ang) * 10, f.y + Math.sin(ang) * 10, {
         ang: ang + jitter, r: range + 6, ms: 140, c1: frost ? EC.ice : EC.flame, c2: frost ? EC.iceLit : EC.sunLit,
       });
       if (Math.random() < 0.5) this.sfx(owner, 'stab', f.x, 1.3 + Math.random() * 0.3, 0.28);
     } else {
       const range = MOON_STRIKE_RANGE * (v?.range ?? 1);
       for (const t of this.inArc(owner, f.x, f.y, ang, range, MOON_STRIKE_ARC)) {
-        this.hurt(owner, t, MOON_STRIKE_DMG, f.x, f.y);
+        this.hurt(owner, t, this.focus(owner, 'syzygy') ? SYZYGY_MOON_DMG : MOON_STRIKE_DMG, f.x, f.y);
         this.addMark(owner, t, 'm');
         if (s.variant === 'knight') this.shield(owner, KNIGHT_SHIELD_PER_HIT);
       }
       av?.swing();
       av?.play('sweep', ang, 380);
       const blood = s.variant === 'blood';
-      this.addFx('slash', f.x, f.y, {
+      this.addFx(owner, 'slash', f.x, f.y, {
         ang, r: range, spread: MOON_STRIKE_ARC, ms: 300, c1: blood ? EC.blood : EC.moonDeep, c2: blood ? EC.bloodLit : EC.moonLit,
         width: v ? 1.5 : 1.1,
       });
@@ -731,7 +786,7 @@ export class EclipseKit implements KitModule {
           }
           av?.swing();
           av?.play('sweep', ang, 260);
-          this.addFx('slash', f.x, f.y, { ang, r: BAR_MOON_RANGE, spread: MOON_STRIKE_ARC, ms: 300, c1: EC.moonDeep, c2: EC.moonLit, width: 1.3 });
+          this.addFx(owner, 'slash', f.x, f.y, { ang, r: BAR_MOON_RANGE, spread: MOON_STRIKE_ARC, ms: 300, c1: EC.moonDeep, c2: EC.moonLit, width: 1.3 });
           this.sfx(owner, 'slash', f.x, 0.8, 0.6);
         }
       }
@@ -742,7 +797,7 @@ export class EclipseKit implements KitModule {
           const hit = this.inArc(owner, f.x, f.y, ang, BAR_SUN_RANGE, SUN_STRIKE_ARC)[0];
           if (hit) { this.hurt(owner, hit, BAR_SUN_DMG, f.x, f.y); this.sunHit(owner, hit); }
           av?.play('punch', ang, 100);
-          this.addFx('stab', f.x + Math.cos(ang) * 8, f.y + Math.sin(ang) * 8, { ang: ang + (Math.random() - 0.5) * 0.7, r: BAR_SUN_RANGE, ms: 140, c1: EC.flame, c2: EC.sunLit });
+          this.addFx(owner, 'stab', f.x + Math.cos(ang) * 8, f.y + Math.sin(ang) * 8, { ang: ang + (Math.random() - 0.5) * 0.7, r: BAR_SUN_RANGE, ms: 140, c1: EC.flame, c2: EC.sunLit });
           this.sfx(owner, 'stab', f.x, 1.2 + Math.random() * 0.4, 0.3);
         }
       }
@@ -788,15 +843,15 @@ export class EclipseKit implements KitModule {
           this.sunHit(owner, hit, 2);
           if (icy && this.simulates(owner)) this.slow(hit, FIN_ICE_SLOW, FIN_ICE_MS);
         }
-        this.addFx('stab', f.x, f.y, { ang, r: FIN_STAB_RANGE + 14, ms: 320, c1: icy ? EC.ice : EC.flame, c2: icy ? EC.iceLit : EC.sunLit, width: 2 });
-        if (icy) this.addFx('burst', f.x + Math.cos(ang) * 60, f.y + Math.sin(ang) * 60, { r: 40, ms: 420, c1: EC.ice, c2: EC.iceLit });
+        this.addFx(owner, 'stab', f.x, f.y, { ang, r: FIN_STAB_RANGE + 14, ms: 320, c1: icy ? EC.ice : EC.flame, c2: icy ? EC.iceLit : EC.sunLit, width: 2 });
+        if (icy) this.addFx(owner, 'burst', f.x + Math.cos(ang) * 60, f.y + Math.sin(ang) * 60, { r: 40, ms: 420, c1: EC.ice, c2: EC.iceLit });
         this.sfx(owner, icy ? 'ice-shatter' : 'stab', f.x, 0.8, 0.7);
       } else {
         const cx = f.x + Math.cos(ang) * 40, cy = f.y + Math.sin(ang) * 40;
         this.slam(owner, cx, cy, FIN_SLAM_R, FIN_SLAM_DMG, true);
         if (fiery) {
           for (const t of this.inRadius(owner, cx, cy, splashOf(f, FIN_BOOM_R))) this.hurt(owner, t, FIN_BOOM_DMG, cx, cy, { aoe: true });
-          this.addFx('burst', cx, cy, { r: splashOf(f, FIN_BOOM_R), ms: 560, c1: EC.flame, c2: EC.flameLit });
+          this.addFx(owner, 'burst', cx, cy, { r: splashOf(f, FIN_BOOM_R), ms: 560, c1: EC.flame, c2: EC.flameLit });
           this.spawnCracks(owner, cx, cy, ang);
           this.sfx(owner, 'explosion-large', cx, 1, 0.6);
         }
@@ -813,8 +868,8 @@ export class EclipseKit implements KitModule {
       if (mark) this.addMark(owner, t, 'm');
     }
     this.avatar(owner)?.swing();
-    this.addFx('burst', x, y, { r, ms: 460, c1: EC.moonDeep, c2: EC.moonLit });
-    this.addFx('ring', x, y, { r: r * 1.1, ms: 600, c1: EC.moon, c2: EC.moonLit });
+    this.addFx(owner, 'burst', x, y, { r, ms: 460, c1: EC.moonDeep, c2: EC.moonLit });
+    this.addFx(owner, 'ring', x, y, { r: r * 1.1, ms: 600, c1: EC.moon, c2: EC.moonLit });
     this.sfx(owner, 'stone-slam', x, 0.9, 0.7);
     this.api.scene.cameras.main.shake(owner === 'player' ? 120 : 80, 0.004);
   }
@@ -870,10 +925,10 @@ export class EclipseKit implements KitModule {
     if (!this.alive(f)) return;
     if (this.simulates(owner) && !this.maskReady(owner, form)) return;
     const now = this.now;
-    s.maskReadyAt[form] = now + MASK_CD_MS;
+    s.maskReadyAt[form] = now + this.maskCd(owner);
     if (!s.mask) s.mask = { sun: false, moon: false, hp: 0, max: 0, until: 0 };
     const m = s.mask;
-    const add = form === 'sun' ? SUN_MASK_HP : MOON_MASK_HP;
+    const add = this.maskHp(owner, form);
     if (form === 'sun' ? m.sun : m.moon) m.hp = Math.min(m.max, m.hp + add);
     else { m.max += add; m.hp += add; }
     if (form === 'sun') m.sun = true; else m.moon = true;
@@ -886,10 +941,11 @@ export class EclipseKit implements KitModule {
   private breakMask(owner: Owner): void {
     const s = this.side(owner);
     if (!s.mask) return;
+    if (this.focus(owner, 'masquerade')) s.shattered = [...(s.mask.sun ? ['s' as const] : []), ...(s.mask.moon ? ['m' as const] : [])];
     s.mask = null;
     const f = this.fighter(owner);
     if (!f) return;
-    this.addFx('burst', f.x, f.y, { r: 36, ms: 380, c1: EC.gold, c2: EC.duskLit });
+    this.addFx(owner, 'burst', f.x, f.y, { r: 36, ms: 380, c1: EC.gold, c2: EC.duskLit });
     this.sfx(owner, 'crystal-shatter', f.x, 1, 0.55);
   }
 
@@ -926,6 +982,17 @@ export class EclipseKit implements KitModule {
       const f = this.fighter(owner);
       if (s.mask && (now >= s.mask.until || !this.isEcl(owner))) this.breakMask(owner);
       if (!f) continue;
+      if (s.shattered) {
+        // Off the hit that broke it, so one side's burst never lands inside the other's.
+        const faces = s.shattered;
+        s.shattered = null;
+        const r = splashOf(f, MASQUERADE_R);
+        this.addFx(owner, 'burst', f.x, f.y, { r, ms: 480, c1: EC.gold, c2: EC.duskLit });
+        for (const t of this.inRadius(owner, f.x, f.y, r)) {
+          this.hurt(owner, t, MASQUERADE_DMG, f.x, f.y, { aoe: true });
+          for (const k of faces) this.addMark(owner, t, k);
+        }
+      }
       if (this.isEcl(owner) && this.owns(f)) {
         if (!this.absorbing.has(f)) {
           f.eclipseMaskAbsorb = (amt, pierce) => this.absorb(owner, amt, pierce);
@@ -1068,9 +1135,9 @@ export class EclipseKit implements KitModule {
       mv.done++;
       const a = Math.random() * TAU, r = Math.random() * splashOf(this.fighter(owner), FLURRY_R) * 0.8;
       const sx = mv.x + Math.cos(a) * r, sy = mv.y + Math.sin(a) * r;
-      this.addFx('slash', sx, sy, { ang: Math.random() * TAU, r: 34, spread: 1.1, ms: 240, c1: EC.flame, c2: EC.sunLit, width: 1.2 });
+      this.addFx(owner, 'slash', sx, sy, { ang: Math.random() * TAU, r: 34, spread: 1.1, ms: 240, c1: EC.flame, c2: EC.sunLit, width: 1.2 });
       for (const t of this.inRadius(owner, mv.x, mv.y, splashOf(this.fighter(owner), FLURRY_R))) {
-        this.hurt(owner, t, FLURRY_DMG, mv.x, mv.y, { aoe: true });
+        this.hurt(owner, t, FLURRY_DMG * this.moveMult(owner), mv.x, mv.y, { aoe: true });
         this.sunHit(owner, t);
       }
       this.avatar(owner)?.play('punch', a, 90);
@@ -1090,7 +1157,7 @@ export class EclipseKit implements KitModule {
     s.strikeReadyAt = 0;
     this.flare(owner);
     this.avatar(owner)?.play('raise');
-    this.addFx('burst', f.x, f.y, { r: 90, ms: 700, c1: s.form === 'moon' ? EC.moon : EC.sun, c2: s.form === 'moon' ? EC.iceLit : EC.flameLit });
+    this.addFx(owner, 'burst', f.x, f.y, { r: 90, ms: 700, c1: s.form === 'moon' ? EC.moon : EC.sun, c2: s.form === 'moon' ? EC.iceLit : EC.flameLit });
     this.sfx(owner, 'roar', f.x, s.form === 'moon' ? 0.7 : 1.1, 0.7);
   }
 
@@ -1257,7 +1324,7 @@ export class EclipseKit implements KitModule {
     }
     for (const e of this.embers) {
       const k = (now - e.born) / e.ms;
-      drawFlame(gg, this.pcol, e.x, e.y, e.s * (1 - k * 0.6), 1 - k, t, e.blue);
+      drawFlame(gg, this.plain('player'), e.x, e.y, e.s * (1 - k * 0.6), 1 - k, t, e.blue);
     }
 
     for (const owner of BOTH) {
@@ -1288,7 +1355,11 @@ export class EclipseKit implements KitModule {
           ag.lineStyle(1.5, col(EC.flame), 0.6);
           ag.strokeCircle(tg.x, tg.y, this.bodyR(tg) + 10);
         }
-        if (m.marks.length || m.sunHits) drawMarks(ag, col, tg.x, tg.y - this.bodyR(tg) - 30, m.marks, t, m.sunHits);
+        if (m.marks.length || m.sunHits) drawMarks(ag, this.plain(owner), tg.x, tg.y - this.bodyR(tg) - 30, m.marks, t, m.sunHits, this.sunHitsNeeded(owner));
+      }
+      if (now < s.primeUntil && f && this.alive(f)) {
+        ag.lineStyle(2, col(EC.sunLit), 0.55 + 0.3 * Math.sin(t * 16));
+        ag.strokeCircle(f.x, f.y, this.bodyR(f) + 7);
       }
       // Mask health over the wearer.
       if (s.mask && f && this.alive(f)) {
@@ -1296,17 +1367,17 @@ export class EclipseKit implements KitModule {
         const y = f.y - this.bodyR(f) - 22;
         ag.fillStyle(col(EC.night), 0.7);
         ag.fillRect(f.x - w / 2 - 1, y - 1, w + 2, 5);
-        ag.fillStyle(col(s.mask.moon ? (s.mask.sun ? EC.gold : EC.duskLit) : EC.gold), 0.95);
+        ag.fillStyle(this.plain(owner)(s.mask.moon ? (s.mask.sun ? EC.gold : EC.duskLit) : EC.gold), 0.95);
         ag.fillRect(f.x - w / 2, y, w * k, 3);
       }
     }
 
     for (const sh of this.shards) {
-      drawShard(ag, this.col(sh.owner), sh.x, sh.y, Math.atan2(sh.vy, sh.vx), sh.blood ? EC.blood : EC.ice, sh.blood ? EC.bloodLit : EC.iceLit);
+      drawShard(ag, this.plain(sh.owner), sh.x, sh.y, Math.atan2(sh.vy, sh.vx), sh.blood ? EC.blood : EC.ice, sh.blood ? EC.bloodLit : EC.iceLit);
     }
     for (const e of this.fx) {
       const k = Math.min(1, (now - e.born) / e.ms);
-      const col = this.pcol;
+      const col = e.col;
       if (e.kind === 'slash') drawSlashArc(ag, col, e.x, e.y, e.ang, e.r, e.spread, k, e.c1, e.c2, e.width);
       else if (e.kind === 'stab') drawStab(ag, col, e.x, e.y, e.ang, e.r * (0.6 + 0.4 * Math.min(1, k * 3)), k, e.c1, e.c2);
       else if (e.kind === 'burst') drawBurst(ag, col, e.x, e.y, e.r, k, e.c1, e.c2, e.seed);
@@ -1372,7 +1443,7 @@ export class EclipseKit implements KitModule {
       return Phaser.Math.Clamp(1 - (s.strikeReadyAt - time) / iv, 0, 1);
     }
     if (abilityId === ECLIPSE_ID.mask) {
-      return Phaser.Math.Clamp(1 - (s.maskReadyAt[s.form] - time) / MASK_CD_MS, 0, 1);
+      return Phaser.Math.Clamp(1 - (s.maskReadyAt[s.form] - time) / this.maskCd('player'), 0, 1);
     }
     if (abilityId === ECLIPSE_ID.penumbra && s.variant) return Math.max(0, s.penumbraUntil - time) / PENUMBRA_MS;
     return null;
@@ -1422,7 +1493,7 @@ export class EclipseKit implements KitModule {
       case 'ecl-mk': {
         const flags = rest[0] ?? '-';
         const hp = Number(rest[1]) || 0, max = Number(rest[2]) || 0;
-        if (flags === '-' || max <= 0) s.mask = null;
+        if (flags === '-' || max <= 0) { if (this.focus('npc', 'masquerade')) this.breakMask('npc'); s.mask = null; }
         else s.mask = { sun: flags.includes('s'), moon: flags.includes('m'), hp, max, until: this.now + MASK_MS };
         break;
       }
@@ -1528,8 +1599,11 @@ export class EclipseKit implements KitModule {
       }
     }
 
-    // Marks → combos.
-    if (!s.variant && swapReady) {
+    if (this.focus('npc', 'twilight')) {
+      // Twilight: swap as soon as the bonus is back and there is someone to spend it on.
+      if (b.dist < MOON_STRIKE_RANGE && swapReady && now >= s.primeUntil && now - s.primeUsedAt >= TWILIGHT_GAP_MS) { this.swap('npc'); return null; }
+    } else if (!s.variant && swapReady) {
+      // Marks → combos.
       const want = this.npcWantForm(tgt, self);
       if (want !== s.form) { this.swap('npc'); return null; }
     }

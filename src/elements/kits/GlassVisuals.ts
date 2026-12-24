@@ -122,7 +122,7 @@ export class GlassAvatar extends BaseAvatar {
         g.strokePath();
       }
     }
-    if (this.temper > 0) drawTemperFlame(g, x, y, this.t, this.temper * a, true);
+    if (this.temper > 0) drawTemperFlame(g, x, y, this.t, this.temper * a, true, this.tint);
   }
 
   protected drawBody(g: Phaser.GameObjects.Graphics, x: number, y: number, _a: number, alpha: number): void {
@@ -376,7 +376,7 @@ export function drawBladeWave(g: Phaser.GameObjects.Graphics, x: number, y: numb
 }
 
 /** Mace: the slam — a ring of cracked floor and glass thrown up. `k` 0..1. */
-export function drawSlam(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, k: number, seed: number, color: number): void {
+export function drawSlam(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, k: number, seed: number, color: number, col: GlassColorFn = (c) => c): void {
   const a = 1 - k;
   const rr = r * (0.4 + 0.6 * Math.min(1, k * 2.2));
   g.fillStyle(color, 0.18 * a);
@@ -395,17 +395,17 @@ export function drawSlam(g: Phaser.GameObjects.Graphics, x: number, y: number, r
   for (let i = 0; i < 8; i++) {
     const ang = (i / 8) * TAU + rnd(seed, i + 20);
     const d = rr * (0.6 + k * 0.6);
-    drawShard(g, x + Math.cos(ang) * d, y + Math.sin(ang) * d - Math.sin(k * Math.PI) * 18, ang, 7, MOSAIC[i % MOSAIC.length], a);
+    drawShard(g, x + Math.cos(ang) * d, y + Math.sin(ang) * d - Math.sin(k * Math.PI) * 18, ang, 7, col(MOSAIC[i % MOSAIC.length]), a);
   }
 }
 
 /** A bare glass fist: a short jab flash. */
-export function drawPunch(g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, k: number): void {
+export function drawPunch(g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, k: number, col: GlassColorFn = (c) => c): void {
   const a = 1 - k;
   const d = 10 + k * 10;
   const px = x + Math.cos(ang) * d;
   const py = y + Math.sin(ang) * d;
-  g.fillStyle(GL.glassLit, 0.6 * a);
+  g.fillStyle(col(GL.glassLit), 0.6 * a);
   g.fillCircle(px, py, 9 * a + 3);
   g.lineStyle(2, GL.white, 0.9 * a);
   for (let i = -1; i <= 1; i++) {
@@ -415,13 +415,13 @@ export function drawPunch(g: Phaser.GameObjects.Graphics, x: number, y: number, 
 }
 
 /** Glass breaking: a burst of tumbling pieces. `k` 0..1. */
-export function drawBreak(g: Phaser.GameObjects.Graphics, x: number, y: number, k: number, seed: number, big: boolean): void {
+export function drawBreak(g: Phaser.GameObjects.Graphics, x: number, y: number, k: number, seed: number, big: boolean, col: GlassColorFn = (c) => c): void {
   const a = 1 - k;
   const n = big ? 12 : 7;
   for (let i = 0; i < n; i++) {
     const ang = (i / n) * TAU + rnd(seed, i);
     const d = (big ? 40 : 22) * (0.3 + k) * (0.6 + rnd(seed, i + 5) * 0.6);
-    drawShard(g, x + Math.cos(ang) * d, y + Math.sin(ang) * d + k * k * 10, ang + k * 6 * (rnd(seed, i + 9) - 0.5), big ? 8 : 5, MOSAIC[(i + seed) % MOSAIC.length], a);
+    drawShard(g, x + Math.cos(ang) * d, y + Math.sin(ang) * d + k * k * 10, ang + k * 6 * (rnd(seed, i + 9) - 0.5), big ? 8 : 5, col(MOSAIC[(i + seed) % MOSAIC.length]), a);
   }
   g.fillStyle(GL.white, 0.6 * a * (1 - k));
   g.fillCircle(x, y, (big ? 16 : 8) * (1 - k * 0.5));
@@ -430,7 +430,7 @@ export function drawBreak(g: Phaser.GameObjects.Graphics, x: number, y: number, 
 // ── Temper (R) ──────────────────────────────────────────────────────────────
 
 /** Refining fire: tongues of white-hot flame licking up round the body. */
-export function drawTemperFlame(g: Phaser.GameObjects.Graphics, x: number, y: number, t: number, a: number, behind: boolean): void {
+export function drawTemperFlame(g: Phaser.GameObjects.Graphics, x: number, y: number, t: number, a: number, behind: boolean, col: GlassColorFn = (c) => c): void {
   const n = 9;
   for (let i = 0; i < n; i++) {
     const base = (i / n) * TAU + t * 0.8;
@@ -442,10 +442,10 @@ export function drawTemperFlame(g: Phaser.GameObjects.Graphics, x: number, y: nu
     const w = 5 + Math.sin(t * 7 + i) * 1.2;
     const sway = Math.sin(t * 6 + i * 2.1) * 3;
     const pts = [P(bx - w, by), P(bx + sway * 0.5, by - h * 0.55 - w * 0.2), P(bx + sway, by - h), P(bx + w, by)];
-    g.fillStyle(GL.flameDeep, 0.45 * a);
+    g.fillStyle(col(GL.flameDeep), 0.45 * a);
     g.fillPoints(pts, true);
     const inner = [P(bx - w * 0.5, by), P(bx + sway * 0.7, by - h * 0.7), P(bx + w * 0.5, by)];
-    g.fillStyle(GL.flameHot, 0.7 * a);
+    g.fillStyle(col(GL.flameHot), 0.7 * a);
     g.fillPoints(inner, true);
   }
 }

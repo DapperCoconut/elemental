@@ -2,7 +2,6 @@ import type { CourtBundle } from '../../../../IslesTypes';
 import { UMBRAL_AREA } from './area';
 import { UMBRAL_ENCOUNTERS, UMBRAL_GIMMICKS } from './encounters';
 import { UMBRAL_FLOOR } from './floor';
-import { ART_DUSK, UMBRAL_FISH, UMBRAL_FISHERIES, UMBRAL_ITEMS, UMBRAL_SCRIPTS, UMBRAL_SHOPS } from './items';
 import { UMBRAL_COLOR } from './palette';
 import { DUSK_BOSS } from './prince';
 import { UMBRAL_QUESTS } from './quests';
@@ -22,7 +21,7 @@ export const UMBRAL_COURT: CourtBundle = {
     isle: 'slime',
     element: 'shadow',
     name: 'The Umbral Court',
-    prince: { id: 'dusk', name: 'Prince Dusk', title: 'the Lamp-Snuffer', artifact: ART_DUSK },
+    prince: { id: 'dusk', name: 'Prince Dusk', title: 'the Lamp-Snuffer' },
     tier: 3,
     area: 'umbral',
     floor: UMBRAL_FLOOR,
@@ -33,10 +32,5 @@ export const UMBRAL_COURT: CourtBundle = {
   area: UMBRAL_AREA,
   gimmicks: UMBRAL_GIMMICKS,
   boss: DUSK_BOSS,
-  items: UMBRAL_ITEMS,
-  scripts: UMBRAL_SCRIPTS,
-  shops: UMBRAL_SHOPS,
-  fish: UMBRAL_FISH,
-  fisheries: UMBRAL_FISHERIES,
   fallen: FALLEN,
 };

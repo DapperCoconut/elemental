@@ -5,7 +5,7 @@ import { isCheatMode } from './Cheats';
 import { CHARMS } from './charms/CharmDefs';
 import type { CharmForm } from './charms/CharmSave';
 import { crestSockets } from './charms/Crests';
-import { MINE_ELEMENTS, QUEST_ELEMENTS, TEST_ELEMENTS } from './ElementRoster';
+import { CRATE_ELEMENTS, INVASION_ELEMENTS, KING_ELEMENTS, MARKET_ELEMENTS, MINE_ELEMENTS, QUEST_ELEMENTS, SEA_ELEMENTS, TEST_ELEMENTS } from './ElementRoster';
 import { rollNpcFocus } from './Focuses';
 import { getMasteryDef } from './Mastery';
 import { rollMutations } from './MutationTree';
@@ -72,9 +72,9 @@ const between = ([lo, hi]: Range, rng: Rng): number => lo + Math.floor(rng() * (
 const recent: string[] = [];
 const REMEMBER = 8;
 
-/** Anyone with a bot behind them. Quest and mine elements are met once earned; those still being tuned only in cheat mode. */
+/** Anyone with a bot behind them. Quest, mine, crate, market, sea, invasion and king elements are met once earned; those still being tuned only in cheat mode. */
 function rollElement(not: string): string {
-  const pool = [...rankedBotRoster(), ...[...QUEST_ELEMENTS, ...MINE_ELEMENTS].filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id)), ...(isCheatMode() ? TEST_ELEMENTS : [])].map((e) => e.id);
+  const pool = [...rankedBotRoster(), ...[...QUEST_ELEMENTS, ...MINE_ELEMENTS, ...CRATE_ELEMENTS, ...MARKET_ELEMENTS, ...SEA_ELEMENTS, ...INVASION_ELEMENTS, ...KING_ELEMENTS].filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id)), ...(isCheatMode() ? TEST_ELEMENTS : [])].map((e) => e.id);
   const id = pick(pool.filter((x) => x !== not && !recent.includes(x)), Math.random);
   recent.push(id);
   if (recent.length > REMEMBER) recent.shift();

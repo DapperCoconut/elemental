@@ -3,7 +3,7 @@ import type { QuestDef } from '../../../../IslesTypes';
 /**
  * Quarrymouth's five quests. The first is the isle's welcome — you arrive on a Tithe Day and watch a
  * family come up three pounds short because a boy chipped a corner off their block. The second
- * bakes bread small enough to pass through a cell door. The rest are about what the Regent buries:
+ * hides a potion in a loaf small enough to pass through a cell door. The rest are about what the Regent buries:
  * a song, the names in a lift's counterweight, and the book in which his own mason wrote down
  * everyone she ever walled up.
  *
@@ -85,25 +85,32 @@ export const QUARRYMOUTH_QUESTS: QuestDef[] = [
     id: 'quarrymouth-slit-loaf', area: 'quarrymouth', name: 'Bread Through the Slit', giver: 'quarrymouth-baker',
     offer: [
       'The interred are fed once a day, through a slit in the cell door two fingers wide. Whatever fits, they eat.',
-      'So we bake slit-pies: long, flat, two fingers wide. My brother is in the Galleries. Nine years. I bake his.',
-      'But Turnkey Murk weighs every pie at the Sepulchre cart and takes "the excess". All of it is excess, to Murk.',
+      'So I bake slit-loaves: long, flat, two fingers wide. My brother is in the Galleries. Nine years. He is ill now.',
+      'A Heal Potion comes in a thin bottle. Baked inside a loaf, it would fit. But Turnkey Murk weighs every loaf.',
     ],
     accept: [
-      'A proper slit-pie: two quarry bream and a cliff crab, baked hard. Too hard to break. Too good to take.',
-      'Fish off the crane pier or the quay edge. Bream are everywhere. Crabs hide under the blocks by the piers.',
+      'Silas Sounder brews Heal out of three perch. He is by the crane pier. Bring me the bottle and I will hide it.',
+      'Fish off the crane pier or the quay edge. Perch are easily fooled. Murk is not, so do not show him the bottle.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: 'fish-quarry-bream', count: 2 },
-        hint: 'Catch 2 Quarry Bream in the harbour',
+        objective: { kind: 'fish', fish: 'fish-perch', count: 3 },
+        hint: 'Catch 3 Perch in the harbour',
       },
       {
-        objective: { kind: 'fish', fish: 'fish-cliff-crab', count: 1 },
-        hint: 'Catch a Cliff Crab (they hide under the fallen blocks near the piers)',
+        objective: { kind: 'brew', potion: 'heal' },
+        hint: 'Have Silas Sounder at Lode & Line brew a Heal Potion (3 Perch)',
       },
       {
-        objective: { kind: 'cook', recipe: 'recipe-quarrymouth-slit-pie' },
-        hint: 'Have the Hearthstone bake a Slit-Pie (2 Quarry Bream, 1 Cliff Crab)',
+        objective: {
+          kind: 'deliver', npc: 'quarrymouth-baker', item: 'potion-heal', count: 1,
+          lines: [
+            'Look at it. Thin as a candle. In it goes, dough round it, crust over it. You would never know.',
+            'Hard as a brick and two fingers wide. He will know. He always broke his bread before he ate it.',
+            '— That is a lantern on the Long Step. In daylight. Murk. He never comes down this early.',
+          ],
+        },
+        hint: 'Bring the Heal Potion to Nan Quernby at the Hearthstone',
       },
       {
         objective: {
@@ -114,19 +121,19 @@ export const QUARRYMOUTH_QUESTS: QuestDef[] = [
             gimmick: '', at: { x: 980, y: 726 }, coins: 60,
             look: { body: 0x5a5260, accent: 0x1e1a24, hat: 'hood', traits: ['lantern', 'satchel'], size: 1.05, eye: 0xc8b8ff },
             challenge: [
-              'Slit-pies for the Galleries. Let me weigh them. A ration is a ration. Anything over is excess.',
+              'Slit-loaves for the Galleries. Let me weigh them. A ration is a ration. Anything over is excess.',
               'The dark is very good for the interred. It rests the eyes. Bread only excites them. Crust, especially.',
-              'That one is heavy. Crab, is it? Hand it over, visitor, or I will put out your lamp and find it myself.',
+              'That one is heavy. Something in it, is there? Hand it over, visitor, or I will put out your lamp and find it myself.',
             ],
-            beaten: ['My lantern — out — I cannot see — take your pie. Take it through the slit yourself. I am going home.'],
+            beaten: ['My lantern — out — I cannot see — take your loaf. Take it through the slit yourself. I am going home.'],
           },
         },
-        hint: 'Turnkey Murk has come down the Long Step for the pie cart — keep him off the Slit-Pie',
+        hint: 'Turnkey Murk has come down the Long Step for the bread cart — keep him off Nan\'s loaf',
       },
     ],
     complete: [
       'He went off up the Haul Road in his own dark, feeling his way along the face. I watched him the whole way.',
-      'The cart goes up honest tomorrow. My brother will get a whole pie through that slit, crab and all.',
+      'The cart goes up honest tomorrow. My brother will get a whole loaf through that slit, bottle and all.',
       'Fisher\'s pay, and a sister\'s thanks. I wrote your name on his crust with a skewer. He will wonder who you are.',
     ],
     reward: { orbs: 6, coins: 50 },
@@ -323,8 +330,8 @@ export const QUARRYMOUTH_QUESTS: QuestDef[] = [
     complete: [
       'The Book is on my bench, open. There is a queue down the Grand Stair. They are reading for their own.',
       'I am going to keep cutting collars when the order comes. Badly. With a flaw in the grain. They will crack.',
-      'Take this. A copy of the first page, cut in slate. Every name I wrote. Carry it, so somebody always counts.',
+      'Take this crate. It was in the footing beside the Book. He buried it and forgot it. I do not forget things.',
     ],
-    reward: { orbs: 9, coins: 120, item: 'charm-quarrymouth-book-of-marks' },
+    reward: { orbs: 9, coins: 120, crate: 'treasure-rare' },
   },
 ];

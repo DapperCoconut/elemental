@@ -577,6 +577,9 @@ export class SavorAvatar extends BaseAvatar {
     super(scene, tint, depth, SAVOR_AVATAR);
   }
 
+  /** Set under a focus: food keeps its own colours, since they say what it is. */
+  foodTint: ColorFn | null = null;
+
   setStack(stack: Food[]): void {
     if (stack.length !== this.stack.length) this.jiggle = 1;
     this.stack = stack.slice();
@@ -655,7 +658,7 @@ export class SavorAvatar extends BaseAvatar {
     g.lineStyle(0.9, col(this.mastered ? SAVOR.gold : SAVOR.plateRim), alpha);
     g.strokeEllipse(x + sway * 0.5, py, 21, 3.8);
     this.stack.forEach((f, i) => {
-      drawFood(g, x + sway * (0.6 + i * 0.25), py - 5 - i * 8.5, f, 0.72, alpha, col);
+      drawFood(g, x + sway * (0.6 + i * 0.25), py - 5 - i * 8.5, f, 0.72, alpha, this.foodTint ?? col);
     });
 
     // ── The cleaver in the right hand (when there is one to hold). ──

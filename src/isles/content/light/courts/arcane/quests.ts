@@ -1,6 +1,5 @@
 import type { QuestDef } from '../../../../IslesTypes';
 import { ANCHOR, LECTERN, PYLONS } from './area';
-import { FISH_EEL } from './items';
 
 /**
  * The Arcane Court's five side quests.
@@ -139,7 +138,7 @@ export const ARCANE_QUESTS: QuestDef[] = [
     reward: { orbs: 11, coins: 110 },
   },
 
-  // ── 3. Ink That Drinks the Light — fish + deliver + visit + duel ──────
+  // ── 3. Ink That Drinks the Light — brew + deliver + visit + duel ──────
   {
     id: 'arcane-q-dark-ink',
     area: 'arcane',
@@ -147,26 +146,26 @@ export const ARCANE_QUESTS: QuestDef[] = [
     giver: 'arcane-wren',
     offer: [
       'I chalked a sigil backwards by accident, at the edge of the Anchor Circle. It cast a shadow. Then it faded.',
-      'Chalk isn\'t dark enough to hold a night. But a hex eel\'s ink is — the only dark thing in the Font.',
-      'Catch me one? Then I\'ll draw it again, properly. A little night, on purpose. For everyone.',
+      'Chalk isn\'t dark enough to hold a night. But a Clock Potion is boiled down from eels, and the dregs are BLACK.',
+      'Bring me one? Then I\'ll draw it again, properly. A little night, on purpose. For everyone.',
     ],
     accept: [
-      'The Font, with a prism rod. Hex eels coil by the spring-head and bite anything bright. Which is everything.',
+      'Two eels makes one. They coil at the bottom of the Font. Then take them to Halloran, the angler on the quay.',
     ],
     stages: [
       {
-        objective: { kind: 'fish', fish: FISH_EEL, count: 1 },
-        hint: 'Catch a hex eel in the Mana Font (you\'ll need a prism rod)',
+        objective: { kind: 'brew', potion: 'clock' },
+        hint: 'Catch 2 Eels (the Mana Font has them) and have Wren Halloran on Meridian Quay brew a Clock Potion',
       },
       {
         objective: {
-          kind: 'deliver', npc: 'arcane-wren', item: FISH_EEL, count: 1,
+          kind: 'deliver', npc: 'arcane-wren', item: 'potion-clock', count: 1,
           lines: [
-            'A hex eel! Look at it coil — every coil is a rune. Hold still, little one. Just a drop. Two. There.',
+            'A Clock Potion! Don\'t shake it. Orange on top — pour that off — and there, at the bottom. Look. LOOK.',
             'Ink as black as the inside of a shut eye. I\'ll grind it into the chalk. Meet me at the Anchor Circle.',
           ],
         },
-        hint: 'Bring the hex eel to Wren at her scribing table',
+        hint: 'Bring the Clock Potion to Wren at her scribing table',
       },
       {
         objective: { kind: 'visit', area: 'arcane', at: { x: ANCHOR.x, y: ANCHOR.y - 150 }, r: 70, label: 'The north rim of the Anchor Circle' },
@@ -283,8 +282,8 @@ export const ARCANE_QUESTS: QuestDef[] = [
     ],
     complete: [
       'He\'s on the steps with my coat over his head. He asked me to tell you the Anchor is loose. Only one line.',
-      'One line, out of the whole circle. He rubbed it out with his thumb on the way out. Take the Academy\'s purse.',
+      'One line, out of the whole circle. He rubbed it out with his thumb on the way out. Take the Academy\'s purse. And a crate from the stores.',
     ],
-    reward: { orbs: 15, coins: 220 },
+    reward: { orbs: 15, coins: 220, crate: 'item-rare' },
   },
 ];

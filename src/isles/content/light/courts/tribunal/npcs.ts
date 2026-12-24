@@ -37,7 +37,7 @@ export const TRIBUNAL_NPCS: NpcDef[] = [
         when: DESPOT,
         lines: [
           'I notarised a sunset this evening. "Witnessed: the sun went down." Signed it, sealed it, wept on it.',
-          'Charms are still on the rack. The seals are for sale too, now. Nobody has to seal anything any more.',
+          'Potions are still on the rack. The seals are for sale too, now. Nobody has to seal anything any more.',
         ],
       },
       {
@@ -59,7 +59,7 @@ export const TRIBUNAL_NPCS: NpcDef[] = [
           'Notary to the Tribunal. Everything in this court is sworn, sealed and witnessed. Twice. In the sun.',
           'Clarity, stranger: everything must be seen. Doors of glass. No curtains. Nothing folded where it can hide.',
           'Even a letter must be opened in the light before it is sent. I unseal them, read them, reseal them.',
-          'Charms on the rack — instruments of the court. You may wear three. They\'re honest. More than most here.',
+          'Potions on the rack, crates below. Every label sworn and witnessed. They\'re honest. More than most here.',
         ],
       },
     ],
@@ -186,7 +186,7 @@ export const TRIBUNAL_NPCS: NpcDef[] = [
         when: DESPOT,
         lines: [
           'Tam wore his hat down over his eyes all evening. In front of everyone. I\'ve never been prouder.',
-          'Somebody wants to change the bail law back. I said leave it. Barbels are the best law we ever had.',
+          'Somebody wants to change the bail law back. I said leave it. Perch is the best law we ever had.',
         ],
       },
       {
@@ -200,27 +200,27 @@ export const TRIBUNAL_NPCS: NpcDef[] = [
         when: { questDone: Q_BAIL },
         lines: [
           'Tam\'s home. He sleeps with his face in the pillow. I don\'t tell anyone. A pillow is a kind of shade.',
-          'Two barbels. Forty years of a clerk\'s spelling and two fish. I\'ll never eat barbel again. Never.',
+          'Two perch. Forty years of a clerk\'s spelling and two fish. I\'ll never eat perch again. Never.',
         ],
       },
       {
         when: { quest: Q_BAIL },
         lines: [
-          'Bail barbels, two of them, from the Fountain. They hide under the coins at the bottom. Smart fish.',
+          'Perch, two of them, from the Fountain. They hide under the coins at the bottom. Smart fish.',
           'Then take them to Pettifer on the courthouse steps. Mind the Bailiff. He reads over shoulders.',
         ],
       },
       {
         lines: [
           'My boy\'s in the cells. Pulled his hat down over his eyes against the glare. That\'s shade, they said.',
-          'Bail\'s set in barbels. Two. On account of a clerk\'s spelling, forty years back. Nobody dared fix it.',
+          'Bail\'s set in perch. Two. On account of a clerk\'s spelling, forty years back. Nobody dared fix it.',
           'I sold fish on the quay thirty years. Now my hands shake in the heat. Can you fish, stranger?',
         ],
       },
     ],
     barks: [
-      { when: { questDone: Q_BAIL }, lines: ['Tam\'s home!', 'No more barbel. Ever.'] },
-      { lines: ['Two barbels for a boy.', 'Hat over his EYES.', 'My hands, my hands.'] },
+      { when: { questDone: Q_BAIL }, lines: ['Tam\'s home!', 'No more perch. Ever.'] },
+      { lines: ['Two perch for a boy.', 'Hat over his EYES.', 'My hands, my hands.'] },
     ],
   },
 
@@ -248,20 +248,20 @@ export const TRIBUNAL_NPCS: NpcDef[] = [
       {
         when: { questDone: Q_BAIL },
         lines: [
-          'Bail posted, two barbels, stamped and stored in the cool cellar. Which is shade. Don\'t tell anyone.',
+          'Bail posted, two perch, stamped and stored in the cool cellar. Which is shade. Don\'t tell anyone.',
           'The Bailiff has agreed the bottom of the Fountain is bright. In writing. I\'ve framed it.',
         ],
       },
       {
         lines: [
-          'Clerk of Bail. I take what the law says bail is and I write that it was taken. The law says barbels.',
-          'A clerk wrote "barbel" for "bail" in my grandfather\'s day. Under Clarity, what is written is seen.',
+          'Clerk of Bail. I take what the law says bail is and I write that it was taken. The law says perch.',
+          'A clerk wrote "perch" for "purse" in my grandfather\'s day. Under Clarity, what is written is seen.',
           'And what is seen is true. So bail is fish. I don\'t make the law. I only make it legible.',
         ],
       },
     ],
     barks: [
-      { lines: ['Next. Two barbels, please.', 'Stamp. Stamp. Blot.', 'Legible is lawful.'] },
+      { lines: ['Next. Two perch, please.', 'Stamp. Stamp. Blot.', 'Legible is lawful.'] },
     ],
   },
 

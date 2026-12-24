@@ -29,7 +29,7 @@ import {
  *   Landing A  y 1440–1612  Seat of the Part (W) · Seat of the Repeat (E)
  *   Landing B  y 1100–1288  Seat of the Rest (W) · Seat of the Mask (E)
  *   Landing C  y  760– 948  Seat of the Vow (W)  · Seat of the Word (E)
- *   Terrace    y  250– 608  the Vault's foot, the copyist, the relic
+ *   Terrace    y  250– 608  the Vault's foot, the copyist, the chest
  *   The Vault  y    0– 250  shelves; the door north at x 720–880
  */
 
@@ -513,7 +513,7 @@ const NPCS: NpcDef[] = [
 const POIS: Poi[] = [
   { kind: 'waystone', at: { x: 600, y: 1880 } },
   ...SEATS.map((s): Poi => ({ kind: 'encounter', id: seatId(s.el) })),
-  { kind: 'chest', id: relicId(B.id), at: { x: 1040, y: 430 }, item: relicId(B.id), orbs: 8, open: { courtReady: B.id } },
+  { kind: 'chest', id: relicId(B.id), at: { x: 1040, y: 430 }, crate: 'treasure-legend', orbs: 8, open: { courtReady: B.id } },
 ];
 
 export const CHOIR_AREA: AreaDef = {
