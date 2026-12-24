@@ -41,6 +41,10 @@ export function drawEmblem(g: G, id: PotionEmblem, x: number, y: number, r: numb
     case 'sword': tri(0.75, -0.85, -0.4, 0.1, -0.1, 0.4); line(-0.6, 0.1, -0.05, 0.65); line(-0.3, 0.4, -0.7, 0.8); break;
     case 'heart': dot(-0.33, -0.25, 0.4); dot(0.33, -0.25, 0.4); tri(-0.7, -0.08, 0.7, -0.08, 0, 0.8); break;
     case 'eye': g.fillEllipse(x, y, r * 1.7, r * 0.95); dot(0, 0, 0.34, back); dot(0.06, -0.06, 0.12); break;
+    case 'pumpkin': g.fillEllipse(x - r * 0.42, y + r * 0.14, r * 0.8, r * 1.15); g.fillEllipse(x + r * 0.42, y + r * 0.14, r * 0.8, r * 1.15); g.fillEllipse(x, y + r * 0.14, r * 0.8, r * 1.25); line(0, -0.4, 0.14, -0.85); g.fillStyle(back, 1); tri(-0.52, 0.08, -0.16, 0.08, -0.34, -0.24); tri(0.52, 0.08, 0.16, 0.08, 0.34, -0.24); tri(-0.5, 0.28, 0.5, 0.28, 0, 0.6); break;
+    case 'cauldron': g.fillEllipse(x, y + r * 0.22, r * 1.5, r * 1.15); g.fillRoundedRect(x - r * 0.84, y - r * 0.42, r * 1.68, r * 0.26, r * 0.1); line(-0.45, 0.6, -0.58, 0.9); line(0.45, 0.6, 0.58, 0.9); dot(-0.25, -0.68, 0.15); dot(0.22, -0.8, 0.12); break;
+    case 'mug': g.fillRoundedRect(x - r * 0.7, y - r * 0.25, r * 1.1, r * 1.05, r * 0.16); g.strokeCircle(x + r * 0.46, y + r * 0.24, r * 0.3); g.lineStyle(w * 0.7, c, 1); for (const k of [-0.42, -0.02]) line(k, -0.42, k + 0.12, -0.6, k, -0.76, k + 0.12, -0.94); break;
+    case 'snowflake': g.lineStyle(w * 0.75, c, 1); for (let i = 0; i < 6; i++) { const q = i * TAU / 6 + Math.PI / 6, C = Math.cos(q), S = Math.sin(q); line(0, 0, C * 0.92, S * 0.92); for (const k of [-0.6, 0.6]) line(C * 0.52, S * 0.52, C * 0.52 + Math.cos(q + k) * 0.32, S * 0.52 + Math.sin(q + k) * 0.32); } break;
     case 'cup': g.fillRect(x - r * 0.55, y - r * 0.7, r * 1.1, r * 0.45); tri(-0.55, -0.27, 0.55, -0.27, 0, 0.45); line(0, 0.2, 0, 0.7); g.fillRect(x - r * 0.42, y + r * 0.66, r * 0.84, r * 0.2); break;
   }
 }

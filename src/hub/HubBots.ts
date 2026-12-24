@@ -2,8 +2,8 @@ import { mulberry32 } from '../campaign/town/TownLayout';
 import { CHARMS } from '../data/charms/CharmDefs';
 import { rollEncounter, type EncounterFoe } from '../data/Encounters';
 import { rankedBotRoster } from '../data/RankedData';
-import { SHARD_ELEMENTS, shardId } from './HubGoods';
-import { BOT_PLOTS, PLOT_AT, Pt } from './HubMap';
+import { MINE_SHARDS, shardId } from './HubGoods';
+import { BOT_PLOTS, HAUNTS, PLOT_AT, Pt } from './HubMap';
 import { floorGems, GEMS, standing } from './HubMine';
 import { purseShift } from './HubSave';
 import type { GemState, HubCard, HubPos, Listing } from './HubTypes';
@@ -14,7 +14,8 @@ import { worthOf } from './HubWorth';
  * bots in the same places selling the same things, with nothing about them sent over the wire.
  */
 
-export type BotJob = 'trader' | 'fighter' | 'miner';
+/** A `regular` has no post: they stroll about, bid at the auction, and come when called. */
+export type BotJob = 'trader' | 'fighter' | 'miner' | 'regular';
 export interface HubBot {
   id: string;
   name: string;
@@ -35,6 +36,16 @@ export const BOTS: readonly HubBot[] = [
   { id: 'bot-fenn', name: 'Fenn', job: 'fighter', level: 4, lines: ['Nearly had you.', 'Step onto the sand and challenge me.', 'Good fight.'] },
   { id: 'bot-dig', name: 'Digby', job: 'miner', level: 2, lines: ['This one is nearly through.', 'Everyone who helps gets paid.'] },
   { id: 'bot-opal', name: 'Opal', job: 'miner', level: 3, lines: ['The big one pays best.', 'They grow back, give them a minute.', 'Some of the crystals down there bite.', 'Break the plain rocks too. There are doors under some.'] },
+  { id: 'bot-pip', name: 'Pip', job: 'regular', level: 1, lines: ['Is anything on at the auction?', 'Call out what you are doing. Somebody will come.'] },
+  { id: 'bot-hale', name: 'Hale', job: 'regular', level: 4, lines: ['Looking for a fight, if you are.', 'I pay fair prices.'] },
+  { id: 'bot-juno', name: 'Juno', job: 'regular', level: 3, lines: ['I will have the next star sign that comes up.', 'Never open too high. Nobody bids.'] },
+  { id: 'bot-wick', name: 'Wick', job: 'regular', level: 2, lines: ['Two of us wanted the same charm yesterday. It went for double.', 'I collect elemental shards.'] },
+  { id: 'bot-tamsin', name: 'Tamsin', job: 'regular', level: 5, lines: ['Swap you something?', 'Traders ask too much some days.'] },
+  { id: 'bot-orrin', name: 'Orrin', job: 'regular', level: 3, lines: ['The mine goes quicker with company.', 'Digby says there are doors under the rocks.'] },
+  { id: 'bot-sable', name: 'Sable', job: 'regular', level: 4, lines: ['Wait for the hammer, then bid.', 'Something good went cheap this morning.'] },
+  { id: 'bot-moss', name: 'Moss', job: 'regular', level: 2, lines: ['The gardener has seeds in.', 'Quiet by the pool today.'] },
+  { id: 'bot-ivo', name: 'Ivo', job: 'regular', level: 3, lines: ['I am after fish charms, mostly.', 'Selling? Say so, and I will have a look.'] },
+  { id: 'bot-bram', name: 'Bram', job: 'regular', level: 5, lines: ['I have shards to spend.', 'Nobody outbids me twice.'] },
 ];
 export const getBot = (id: string): HubBot | undefined => BOTS.find((b) => b.id === id);
 export const isBot = (id: string): boolean => id.startsWith('bot-');
@@ -60,7 +71,7 @@ function build(b: HubBot, now: number): { foe: EncounterFoe; card: HubCard } {
   const card: HubCard = {
     name: b.name, element, skin: null, mastered: foe.masteryOn, focus: foe.focus,
     rank: ['Bronze II', 'Silver I', 'Gold III', 'Platinum II', 'Diamond I'][b.level - 1],
-    shards: purse(120, 900 * b.level), nuclei: purse(0, 3 * b.level), divine: purse(0, b.level - 1), corrupt: purse(0, 160 * b.level), fuel: purse(0, b.level),
+    shards: b.job === 'regular' ? purse(900 + 200 * b.level, 2400 + 700 * b.level) : purse(120, 900 * b.level), nuclei: purse(0, 3 * b.level), divine: purse(0, b.level - 1), corrupt: purse(0, 160 * b.level), fuel: purse(0, b.level),
     charms: foe.charms.map((c) => ({ id: c.id, asc: c.form === 'greater' ? 2 as const : 1 as const })), potions: [], charmCount: purse(6, 20 * b.level), stall: null,
   };
   const out = { hour, foe, card };
@@ -86,6 +97,19 @@ function asking(worth: number, rng: () => number): number {
 
 let stockCache: { slot: number; of: Map<string, Listing[]> } | null = null;
 
+/** One thing off the pile that nobody else has: `shards` of the time an elemental shard, `stars` of the rest a star sign. */
+export function dealGoods(rng: () => number, taken: Set<string>, shards: number, stars: number): Listing {
+  for (;;) {
+    if (rng() < shards) {
+      const id = shardId(MINE_SHARDS[Math.floor(rng() * MINE_SHARDS.length)]);
+      if (!taken.has(id)) { taken.add(id); return { kind: 'shard', id, price: 0, xp: 0, asc: 0 }; }
+    }
+    const kind = rng() < stars ? 'star' : rng() < 0.18 ? 'fish' : 'court';
+    const left = CHARMS.filter((c) => c.source.kind === kind && !taken.has(c.id)), c = left[Math.floor(rng() * left.length)];
+    if (c) { taken.add(c.id); return { kind: 'charm', id: c.id, price: 0, xp: 0, asc: rng() < 0.08 ? 1 : 0 }; }
+  }
+}
+
 /** What each regular has to part with this slot: a trader's is out on the stall, the others carry theirs. */
 export function botPack(b: HubBot, now: number): Listing[] {
   const slot = stockSlot(now);
@@ -94,17 +118,7 @@ export function botPack(b: HubBot, now: number): Listing[] {
     const of = new Map<string, Listing[]>(), taken = new Set<string>();
     for (const t of [...BOTS].sort((x, y) => +(y.plot !== undefined) - +(x.plot !== undefined))) {
       const rng = dice(t.id, slot), items: Listing[] = [], n = (t.plot === undefined ? 3 : 4) + Math.floor(rng() * 2);
-      const add = (id: string, asc: 0 | 1, shard: boolean): void => { taken.add(id); items.push({ kind: shard ? 'shard' : 'charm', id, price: asking(worthOf(id, { xp: 0, asc }), rng), xp: 0, asc }); };
-      while (items.length < n) {
-        if (rng() < (t.job === 'miner' ? 0.12 : 0.03)) {
-          const id = shardId(SHARD_ELEMENTS[Math.floor(rng() * SHARD_ELEMENTS.length)]);
-          if (!taken.has(id)) { add(id, 0, true); continue; }
-        }
-        const kind = rng() < 0.05 ? 'star' : rng() < 0.18 ? 'fish' : 'court';
-        const left = CHARMS.filter((c) => c.source.kind === kind && !taken.has(c.id));
-        const c = left[Math.floor(rng() * left.length)];
-        if (c) add(c.id, rng() < 0.08 ? 1 : 0, false);
-      }
+      while (items.length < n) { const it = dealGoods(rng, taken, t.job === 'miner' ? 0.12 : 0.03, 0.05); items.push({ ...it, price: asking(worthOf(it.id, it), rng) }); }
       of.set(t.id, items);
     }
     stockCache = { slot, of };
@@ -160,9 +174,16 @@ function mining(b: HubBot, now: number, gems: GemState[]): HubPos {
   return { z: 'mine', x: to.x + Math.sin(now / 700 + side) * 6, y: to.y, f: g < 0 ? Math.PI / 2 : Math.atan2(GEMS[g].y - to.y, GEMS[g].x - to.x), m: false, g, l };
 }
 
+/** Where a regular with nothing on is headed: somewhere new every half minute or so. */
+export function strollTo(b: HubBot, now: number): Pt {
+  const every = 26_000 + (seedOf(b.id, 1) % 16_000), rng = dice(b.id, 7000 + Math.floor(now / every)), p = HAUNTS[Math.floor(rng() * HAUNTS.length)];
+  return { x: p.x + (rng() - 0.5) * 70, y: p.y + (rng() - 0.5) * 36 };
+}
+
 export function botPos(b: HubBot, now: number, gems: GemState[]): HubPos {
   if (b.job === 'fighter') return sparring(b, now);
   if (b.job === 'miner') return mining(b, now, gems);
+  if (b.job === 'regular') return { z: 'hub', ...strollTo(b, now), f: Math.PI / 2, m: false };
   const p = PLOT_AT[b.plot!];
   // Behind the counter, shuffling along it.
   const k = Math.sin(now / 5200 + b.plot!), v = Math.cos(now / 5200 + b.plot!);

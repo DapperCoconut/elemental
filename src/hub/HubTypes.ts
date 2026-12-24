@@ -2,9 +2,10 @@ import { cleanKeys } from '../potions/PotionSave';
 import type { NetPartySel } from '../network/NetworkManager';
 import type { CharmState } from '../data/charms/CharmSave';
 import { getCharm } from '../data/charms/CharmDefs';
-import { isGoods, shardOf } from './HubGoods';
+import { goodsKind, GoodsKind, hasOnlyOne, isGoods } from './HubGoods';
 import { findElementDef } from '../data/ElementRoster';
 import { cleanText } from './ChatFilter';
+import type { VoidMsg } from '../voidboss/VoidTypes';
 
 /**
  * The Hub's shared vocabulary: what a player looks like to everyone else, what goes over the wire, and the
@@ -12,7 +13,7 @@ import { cleanText } from './ChatFilter';
  */
 
 /** `away`: in a fight or a menu that is not part of the Hub's ground. */
-export type HubZone = 'hub' | 'mine' | 'ring';
+export type HubZone = 'hub' | 'mine' | 'ring' | 'void';
 
 /** A fight as the coliseum's crowd sees it. Coordinates are the arena's own (960×640). */
 export interface DuelView {
@@ -43,8 +44,8 @@ export interface HubPos {
 }
 
 export interface Listing {
-  kind: 'charm' | 'shard';
-  /** A charm's id, or `shard:<element>`. */
+  kind: GoodsKind;
+  /** A charm's id, `shard:<element>` or `seed:<id>`. */
   id: string;
   price: number;
   xp: number;
@@ -55,6 +56,27 @@ export interface Stall {
   plot: number;
   color: number;
   items: Listing[];
+}
+
+/** What is on the auction block. `it.price` is the opening price. */
+export interface Lot {
+  id: string;
+  /** The seller, a bot's id or a player's, and their name. */
+  by: string;
+  n: string;
+  it: Listing;
+  /** Who is ahead ('' until somebody bids), their name, their bid, and how many bids there have been. */
+  b: string;
+  bn: string;
+  p: number;
+  c: number;
+  /** Its seller called people over. */
+  hot: 0 | 1;
+  /** Hub time: put up; when a regular next thinks of bidding; when the hammer falls (or fell). */
+  at: number;
+  nx: number;
+  ends: number;
+  end: '' | 'sold' | 'none';
 }
 
 /** What clicking on somebody shows. */
@@ -110,7 +132,9 @@ export type HubDirect =
   | { k: 'duel'; id: string }
   | { k: 'duel-yes'; id: string; sel: NetPartySel }
   | { k: 'duel-no'; id: string; why: string }
-  | { k: 'duel-go'; id: string; code: string; sel: NetPartySel };
+  | { k: 'duel-go'; id: string; code: string; sel: NetPartySel }
+  // Perfect Void (`voidboss/`). Checked by `cleanVoid`.
+  | VoidMsg;
 
 export type ToHost =
   | { k: 'peek' }
@@ -119,14 +143,18 @@ export type ToHost =
   | { k: 'card'; card: HubCard }
   | { k: 'say'; s: string }
   | { k: 'dig'; g: number; a: number }
+  | { k: 'lot'; it: Listing }
+  | { k: 'bid'; id: string; p: number }
+  | { k: 'heat'; id: string }
   | { k: 'to'; to: string; m: HubDirect };
 
 export type FromHost =
   | { k: 'peeked'; n: number; count: number }
   | { k: 'full' }
-  | { k: 'welcome'; now: number; all: { uid: string; card: HubCard; pos: HubPos }[]; gems: GemState[] }
+  | { k: 'welcome'; now: number; all: { uid: string; card: HubCard; pos: HubPos }[]; gems: GemState[]; lot?: Lot | null }
   | { k: 'all'; now: number; p: [string, HubPos][]; gems?: GemState[] }
   | { k: 'card'; uid: string; card: HubCard }
+  | { k: 'lot'; lot: Lot | null }
   | { k: 'bye'; uid: string }
   | { k: 'say'; uid: string; s: string }
   | { k: 'broke'; g: number; pay: string[]; m?: 1 }
@@ -146,7 +174,7 @@ const count = (v: unknown): number => Math.floor(num(v, 0, 1e9));
 export function cleanPos(v: unknown): HubPos {
   const p = (v ?? {}) as Partial<HubPos>;
   const out: HubPos = {
-    z: p.z === 'mine' || p.z === 'ring' ? p.z : 'hub',
+    z: p.z === 'mine' || p.z === 'ring' || p.z === 'void' ? p.z : 'hub',
     x: num(p.x, -100, 4000), y: num(p.y, -100, 4000), f: num(p.f, -10, 10, 0), m: !!p.m,
   };
   if (out.z === 'mine') { out.g = Math.round(num(p.g, -1, 63, -1)); out.l = Math.round(num(p.l, 1, 5)); }
@@ -170,9 +198,18 @@ export function cleanListings(v: unknown): Listing[] {
   for (const raw of v.slice(0, MAX_LISTINGS) as Partial<Listing>[]) {
     if (!raw || typeof raw.id !== 'string' || !isGoods(raw.id) || seen.has(raw.id)) continue;
     seen.add(raw.id);
-    out.push({ kind: shardOf(raw.id) ? 'shard' : 'charm', id: raw.id, price: Math.round(num(raw.price, 1, MAX_PRICE)), ...(shardOf(raw.id) ? { xp: 0, asc: 0 } : cleanState(raw)) });
+    out.push({ kind: goodsKind(raw.id), id: raw.id, price: Math.round(num(raw.price, 1, MAX_PRICE)), ...(hasOnlyOne(raw.id) ? cleanState(raw) : { xp: 0, asc: 0 }) });
   }
   return out;
+}
+
+export function cleanLot(v: unknown): Lot | null {
+  const l = (v ?? null) as Partial<Lot> | null, it = l && cleanListings([l.it])[0];
+  if (!l || !it || typeof l.id !== 'string' || typeof l.by !== 'string') return null;
+  return {
+    id: str(l.id, 16), by: str(l.by, 16), n: cleanText(str(l.n, 14)) || 'Somebody', it, b: str(l.b, 16), bn: cleanText(str(l.bn, 14)), p: Math.round(num(l.p, 0, MAX_PRICE)), c: count(l.c),
+    hot: l.hot === 1 ? 1 : 0, at: num(l.at, 0, 1e14), nx: num(l.nx, 0, 1e14), ends: num(l.ends, 0, 1e14), end: l.end === 'sold' || l.end === 'none' ? l.end : '',
+  };
 }
 
 export function cleanCard(v: unknown): HubCard {

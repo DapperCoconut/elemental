@@ -8,10 +8,13 @@ import { allSelectableElements, findElementDef } from '../data/ElementRoster';
 import { focusLabel } from '../data/Focuses';
 import * as PlayerData from '../data/PlayerData';
 import { CHAT_MAX, cleanText } from '../hub/ChatFilter';
+import { Auction } from '../hub/HubAuction';
 import { Barter } from '../hub/HubBarter';
 import { getBot, STOCK_MS } from '../hub/HubBots';
+import { CallId, Calls } from '../hub/HubCalls';
 import { Duels } from '../hub/HubDuel';
-import { drawGoods, goodsColor, goodsName, goodsState, ownsGoods, SHARD_ELEMENTS, shardId, shardOf } from '../hub/HubGoods';
+import { growMs, seedText, timeText } from '../hub/HubGarden';
+import { ALL_SEEDS, drawGoods, goodsColor, goodsCount, goodsKind, goodsName, goodsState, hasOnlyOne, ownsGoods, seedOf, SHARD_ELEMENTS, shardId, shardOf } from '../hub/HubGoods';
 import { myPlot } from '../hub/HubMe';
 import { Hub } from '../hub/HubNet';
 import { hubElement, hubName, listCharm, myListings, mySales, SALES_FOR_ECONOMY, salesEarned, setHubElement, setHubName, setStallColor, stallColor, takeEconomyNews, unlist } from '../hub/HubSave';
@@ -32,6 +35,9 @@ import { drawRune, runeColor } from '../ui/charms/RuneArt';
 import { CATEGORY_COLOR } from '../ui/charms/Strokes';
 import { openCrest } from './CrestScene';
 import type { HubPickData } from './HubPickScene';
+import { buildAuctionPanel, Offering } from './hub/AuctionPanel';
+import { buildCalls, buildVisit } from './hub/CallPanel';
+import { buildGarden } from './hub/GardenPanel';
 import { buildTrade } from './hub/TradePanel';
 
 /** What the ground scene does for its menus. */
@@ -46,12 +52,14 @@ export interface HubHost {
   fightBot(id: string): void;
   /** Pull the line in. False when there was none out. */
   stopFishing(): boolean;
+  /** Shout one of the callouts. */
+  call(id: CallId): void;
   /** Is this one on the coliseum's sand? */
   inRing(uid: string): boolean;
 }
 
 const TEAL = 0x2ee6c0;
-const tint = (id: string): number => (shardOf(id) ? goodsColor(id) : runeColor(getCharm(id)!));
+const tint = (id: string): number => (hasOnlyOne(id) ? runeColor(getCharm(id)!) : goodsColor(id));
 const ownsElement = (id: string): boolean => allSelectableElements().some((e) => e.id === id);
 const LEVEL = (l: { xp: number; asc: number }): string => (l.asc >= 2 ? 'ASCENDED TWICE' : `${l.asc ? 'ASCENDED  ·  ' : ''}LEVEL ${l.xp >= 8 ? 3 : l.xp >= 3 ? 2 : 1}`);
 
@@ -71,6 +79,12 @@ export class HubUiScene extends Phaser.Scene {
   private onShut: (() => void) | null = null;
   private scroll = 0;
   private wheel: ((d: number) => void) | null = null;
+  /** What is open answers the number keys, or runs every frame, until it shuts. */
+  digits: ((n: number) => void) | null = null;
+  ticker: (() => void) | null = null;
+  /** The regular who came over and is being talked to. */
+  talking: string | null = null;
+  private bidding = false;
   private duelObjs: Phaser.GameObjects.GameObject[] = [];
   private prompt!: Phaser.GameObjects.Text;
   private promptG!: Phaser.GameObjects.Graphics;
@@ -92,7 +106,7 @@ export class HubUiScene extends Phaser.Scene {
 
   create(d: { host: HubHost }): void {
     this.host = d.host;
-    this.typing = null; this.panel = []; this.portrait = null; this.again = null; this.duelObjs = []; this.log = []; this.shardsSeen = -1; this.wheel = null; this.nameText = null; this.scroll = 0; this.onShut = null;
+    this.typing = null; this.panel = []; this.portrait = null; this.again = null; this.duelObjs = []; this.log = []; this.shardsSeen = -1; this.wheel = null; this.nameText = null; this.scroll = 0; this.onShut = null; this.digits = null; this.ticker = null; this.talking = null; this.bidding = false;
     const W = this.scale.width, H = this.scale.height;
     this.status = this.add.text(16, 14, '', { fontFamily: FONT_UI, fontSize: '13px', color: '#d6f5ee', backgroundColor: 'rgba(12,16,30,0.78)', padding: { x: 9, y: 5 } });
     this.purse = addCurrencyMenu(this, { y: 28 });
@@ -101,11 +115,12 @@ export class HubUiScene extends Phaser.Scene {
       ['shield', 'Crest', 0x58a6ff, () => { this.closePanel(); openCrest(this, hubElement(), 'other'); this.events.once('resume', () => this.host.changed()); }],
       ['flame', 'Change element', C.ember, () => this.pickElement()],
       ['eye', 'Your card', TEAL, () => this.openProfile(Hub.uid)],
+      ['speaker', 'Call out (C)', C.gold, () => this.openCalls()],
     ];
     icons.forEach(([iconArt, tooltip, accent, onClick], i) => addIconButton(this, { x: W - 34 - i * 48, y: 74, r: 19, iconArt, tooltip, accent, onClick }));
     this.promptG = this.add.graphics().setDepth(DEPTH.panel);
     this.prompt = this.add.text(W / 2, H - 58, '', { fontFamily: FONT_DISPLAY, fontSize: '15px', color: '#fff3d8' }).setOrigin(0.5).setDepth(DEPTH.panel + 1);
-    this.add.text(W - 16, H - 14, 'WASD walk  ·  E use  ·  click anyone  ·  ENTER chat', { fontFamily: FONT_UI, fontSize: '11px', color: '#cfd4ea', stroke: '#0b0d18', strokeThickness: 3 }).setOrigin(1, 1).setAlpha(0.85);
+    this.add.text(W - 16, H - 14, 'WASD walk  ·  E use, or call out  ·  click anyone  ·  ENTER chat', { fontFamily: FONT_UI, fontSize: '11px', color: '#cfd4ea', stroke: '#0b0d18', strokeThickness: 3 }).setOrigin(1, 1).setAlpha(0.85);
     this.entryG = this.add.graphics().setDepth(DEPTH.panel);
     this.entry = this.add.text(24, H - 27, '', { fontFamily: FONT_UI, fontSize: '14px', color: '#ffffff' }).setOrigin(0, 0.5).setDepth(DEPTH.panel + 1);
 
@@ -118,7 +133,8 @@ export class HubUiScene extends Phaser.Scene {
       note: (s, good) => this.toast(s, good ? C.gold : C.blood), asked: () => this.drawDuel(), opened: () => this.openTrade(),
       changed: () => { this.host.changed(); this.redo(); }, closed: () => { this.host.changed(); if (this.onShut) { this.onShut = null; this.closePanel(); } },
     };
-    this.events.once('shutdown', () => { Barter.cancel(); if (Barter.outgoing) Barter.unask(); Trade.events = null; Duels.onChange = null; Barter.events = null; });
+    Auction.onChange = () => { if (this.bidding) this.redo(); };
+    this.events.once('shutdown', () => { Auction.onChange = null; Barter.cancel(); if (Barter.outgoing) Barter.unask(); Trade.events = null; Duels.onChange = null; Barter.events = null; });
     this.drawDuel();
   }
 
@@ -127,6 +143,7 @@ export class HubUiScene extends Phaser.Scene {
     this.status.setText(Hub.status === 'joined' || Hub.status === 'open' ? `HUB ${room}  ·  ${n === 1 ? 'nobody else here yet' : `${n} players`}` : Hub.status === 'looking' ? 'Looking for other players…' : 'Offline. Trying again soon.');
     const s = PlayerData.getShards();
     if (s !== this.shardsSeen) { this.shardsSeen = s; this.purse.refresh(); }
+    this.ticker?.();
     const now = this.time.now;
     for (const l of this.log) l.t.setAlpha(this.typing === 'chat' ? 1 : Phaser.Math.Clamp((l.at + 14_000 - now) / 1500, 0, 1));
     if (this.typing) {
@@ -171,6 +188,7 @@ export class HubUiScene extends Phaser.Scene {
       return;
     }
     if (!this.typing) {
+      if (this.digits && /^[1-9]$/.test(e.key) && !e.repeat) { this.digits(+e.key); return; }
       if (e.key === 'Enter' && !this.isOpen && !e.repeat) { this.typing = 'chat'; this.text = ''; this.drawEntry(true); }
       return;
     }
@@ -212,6 +230,8 @@ export class HubUiScene extends Phaser.Scene {
   private shut(): void { const f = this.onShut; this.onShut = null; f?.(); }
 
   private clearPanel(): void {
+    this.digits = null;
+    this.ticker = null;
     this.portrait?.destroy();
     this.portrait = null;
     for (const o of this.panel) if (o.active) { this.tweens.killTweensOf(o); o.destroy(); }
@@ -290,13 +310,14 @@ export class HubUiScene extends Phaser.Scene {
   }
 
   goodsDetail(id: string, state: { xp: number; asc: number }, x: number, y: number, w: number): void {
-    const el = shardOf(id);
-    if (!el) { this.charmDetail(getCharm(id)!, state, x, y, w); return; }
-    const name = findElementDef(el)?.name ?? el, g = this.add.graphics().setDepth(DEPTH.modalContent);
+    const el = shardOf(id), seed = seedOf(id);
+    if (!el && !seed) { this.charmDetail(getCharm(id)!, state, x, y, w); return; }
+    const g = this.add.graphics().setDepth(DEPTH.modalContent);
     drawGoods(g, id, x + 34, y + 34, 27);
     this.label(x + 74, y + 18, goodsName(id), 15, hex(mix(goodsColor(id), 0xffffff, 0.6)), { wrap: w - 76 });
-    this.label(x + 74, y + 48, `ELEMENTAL SHARD   ·   YOU HOLD ${PlayerData.getElementShards(el)}`, 10, T.dim, { ui: true });
-    this.label(x, y + 78, `Give it to the shrine to unlock the ${name} element.${ownsElement(el) ? ' You already have it.' : ''}`, 12, T.bright, { oy: 0, wrap: w, ui: true });
+    this.label(x + 74, y + 48, `${seed ? 'SEED' : 'ELEMENTAL SHARD'}   ·   YOU HOLD ${goodsCount(id)}`, 10, T.dim, { ui: true });
+    const text = seed ? `${seedText(seed)}\nRipe in ${timeText(growMs(seed))}.` : `Give it to the shrine to unlock the ${findElementDef(el!)?.name ?? el} element.${ownsElement(el!) ? ' You already have it.' : ''}`;
+    this.label(x, y + 78, text, 12, T.bright, { oy: 0, wrap: w, ui: true });
   }
 
   // ── Somebody's card ──────────────────────────────────────────────────
@@ -336,7 +357,7 @@ export class HubUiScene extends Phaser.Scene {
         addButton(this, { x: bx(1), y: by, w: 180, h: 42, label: 'CHANGE ELEMENT', fontSize: 13, accent: C.ember, depth: DEPTH.modalContent, onClick: () => this.pickElement() });
         return;
       }
-      const ready = this.host.inRing(uid) && this.host.inRing(Hub.uid), busy = Duels.linking || !!Duels.outgoing;
+      const ready = (this.host.inRing(uid) && this.host.inRing(Hub.uid)) || Calls.waiting(uid)?.call === 'fight', busy = Duels.linking || !!Duels.outgoing;
       addButton(this, {
         x: bn(0), y: by, w: 150, h: 46, label: 'CHALLENGE', iconArt: 'sword', fontSize: 14, accent: C.blood, variant: 'solid', disabled: !ready || busy, depth: DEPTH.modalContent,
         sublabel: ready ? undefined : 'Coliseum only',
@@ -392,7 +413,7 @@ export class HubUiScene extends Phaser.Scene {
     g.fillStyle(on ? mix(0x1c1830, col, 0.26) : 0x131022, 0.95); g.fillRoundedRect(x, y, w, 41, 7);
     if (on) { g.lineStyle(2, mix(col, 0xffffff, 0.3), 0.9); g.strokeRoundedRect(x, y, w, 41, 7); }
     drawGoods(g, it.id, x + 24, y + 20, 15, it.asc > 0);
-    this.label(x + 50, y + 14, goodsName(it.id), 13, tag ? T.dim : T.bright); this.label(x + 50, y + 30, shardOf(it.id) ? 'ELEMENTAL SHARD' : LEVEL(it), 9, T.dim, { ui: true });
+    this.label(x + 50, y + 14, goodsName(it.id), 13, tag ? T.dim : T.bright); this.label(x + 50, y + 30, { shard: 'ELEMENTAL SHARD', seed: 'SEED', charm: LEVEL(it) }[goodsKind(it.id)], 9, T.dim, { ui: true });
     if (tag) this.label(x + w - 14, y + 20, tag, 11, T.dim, { ox: 1 });
     else { const t = this.label(x + w - 14, y + 20, it.price.toLocaleString('en-US'), 14, T.gold, { ox: 1 }); drawIcon(g, 'shard', x + w - 26 - t.width, y + 20, 7, C.gold); }
     this.add.rectangle(x + w / 2, y + 20, w, 41, 0, 0).setDepth(DEPTH.modalContent).setInteractive({ useHandCursor: true })
@@ -436,7 +457,7 @@ export class HubUiScene extends Phaser.Scene {
         depth: DEPTH.modalContent, onClick: () => { listCharm(id, this.price); this.host.changed(); this.redo(); },
       });
       if (listed) addButton(this, { x: mx + 128, y: y + 96, w: 256, h: 30, label: 'TAKE IT DOWN', fontSize: 12, accent: C.blood, variant: 'quiet', depth: DEPTH.modalContent, onClick: () => { unlist(id); this.host.changed(); this.redo(); } });
-      else this.label(mx, y + 96, shardOf(id) ? 'One sells at a time. Put the next out after.' : 'When it sells it leaves your collection and your crests, with its level and ascension.', 11, T.dim, { wrap: 256, ui: true });
+      else this.label(mx, y + 96, !hasOnlyOne(id) ? 'One sells at a time. Put the next out after.' : 'When it sells it leaves your collection and your crests, with its level and ascension.', 11, T.dim, { wrap: 256, ui: true });
     } else this.label(mx + 128, p.t + 180, 'Pick something to sell.', 14, T.dim, { ox: 0.5, ui: true });
 
     // Right: what is out, and the stall itself.
@@ -461,9 +482,9 @@ export class HubUiScene extends Phaser.Scene {
 
   /** Everything you own, five across, under its own heading. */
   goodsGrid(g: Phaser.GameObjects.Graphics, px: number, top: number, accent: number, o: { on(id: string): boolean; marked(id: string): boolean; pick(id: string): void; hover?(id: string): void }): void {
-    const owned = [...SHARD_ELEMENTS.map(shardId).filter(ownsGoods), ...CHARMS.filter((c) => ownsCharm(c.id)).map((c) => c.id)], cols = 5, rows = 7, cell = 50, py = top + 18, most = Math.max(0, Math.ceil(owned.length / cols) - rows);
+    const owned = [...ALL_SEEDS.filter(ownsGoods), ...SHARD_ELEMENTS.map(shardId).filter(ownsGoods), ...CHARMS.filter((c) => ownsCharm(c.id)).map((c) => c.id)], cols = 5, rows = 7, cell = 50, py = top + 18, most = Math.max(0, Math.ceil(owned.length / cols) - rows);
     this.scroll = Math.min(this.scroll, most);
-    this.label(px, top, `YOUR CHARMS  ·  ${ownedCount()}${owned.length > ownedCount() ? `   ·   SHARDS  ·  ${owned.length - ownedCount()}` : ''}`, 11, T.dim);
+    this.label(px, top, [['CHARMS', ownedCount()], ['SHARDS', PlayerData.getElementShardTotal()], ['SEEDS', ALL_SEEDS.reduce((n, s) => n + goodsCount(s), 0)]].filter(([, n], i) => !i || n).map(([s, n]) => `${s}  ${n}`).join('   ·   '), 11, T.dim);
     addWell(this, px + (cols * cell) / 2, py + (rows * cell) / 2, cols * cell + 8, rows * cell + 8, accent, DEPTH.modalContent - 2);
     owned.slice(this.scroll * cols, (this.scroll + rows) * cols).forEach((id, i) => {
       const x = px + (i % cols + 0.5) * cell, y = py + (Math.floor(i / cols) + 0.5) * cell;
@@ -519,7 +540,7 @@ export class HubUiScene extends Phaser.Scene {
 
   openShrine(): void {
     this.show(() => {
-      const p = this.plate({ w: 760, h: 368, accent: 0xb79cff, title: 'THE SHRINE', subtitle: 'One elemental shard, one element' });
+      const p = this.plate({ w: 908, h: 368, accent: 0xb79cff, title: 'THE SHRINE', subtitle: 'One elemental shard, one element' });
       this.closeButton(p.r, p.t);
       const g = this.add.graphics().setDepth(DEPTH.modalContent);
       SHARD_ELEMENTS.forEach((el, i) => {
@@ -531,7 +552,7 @@ export class HubUiScene extends Phaser.Scene {
         this.label(x, y + 62, n ? `You hold ${n}` : 'No shard', 11, n ? T.gold : T.dim, { ox: 0.5, ui: true });
         addButton(this, { x, y: y + 116, w: 134, h: 40, label: have ? 'UNLOCKED' : 'OFFER IT', fontSize: 13, accent: c, variant: 'solid', disabled: have || !n, depth: DEPTH.modalContent, onClick: () => { this.closePanel(); this.host.ritual(el); } });
       });
-      this.label(480, p.b - 26, 'Shards come from the dungeons under the mine. They sell on a stall, or trade with anyone in the market.', 12, T.dim, { ox: 0.5, ui: true });
+      this.label(480, p.b - 26, 'Shards come from the dungeons under the mine, and Wax from pollinated plants. They sell on a stall, or trade with anyone in the market.', 12, T.dim, { ox: 0.5, ui: true });
     });
   }
 
@@ -572,6 +593,31 @@ export class HubUiScene extends Phaser.Scene {
       this.label(p.l + 390, p.b - 22, 'Walk to the bank and press E to fish.', 12, T.dim, { ox: 0.5, ui: true });
     });
   }
+
+  // ── Callouts and the auction ─────────────────────────────────────────
+
+  openCalls(): void { this.show(() => buildCalls(this, (id) => { this.closePanel(); this.host.call(id); })); }
+
+  /** One of the regulars who came when called. */
+  openVisit(bot: string): void {
+    const v = Calls.waiting(bot);
+    if (!v) return;
+    if (v.call === 'trade') { this.closePanel(); Calls.swap(v); return; }
+    if (v.call === 'fight') this.openProfile(bot); else this.show(() => buildVisit(this, v));
+    this.talking = bot;
+    this.onShut = () => { this.talking = null; };
+  }
+
+  openAuction(): void {
+    const o: Offering = { id: null, open: 5 };
+    this.scroll = 0;
+    this.show(() => buildAuctionPanel(this, o));
+    this.bidding = true;
+    this.onShut = () => { this.bidding = false; };
+  }
+
+  /** The gardener's seeds, or what you hold of them when `bed` is waiting for one. */
+  openGarden(bed: number | null = null): void { this.show(() => buildGarden(this, bed)); }
 
   openLeave(): void {
     this.show(() => {

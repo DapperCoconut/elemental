@@ -1,3 +1,4 @@
+import { voidFight, voidReach, voidTint } from '../../voidboss/VoidHooks';
 import Phaser from 'phaser';
 import { Fighter, splashOf } from '../../entities/Fighter';
 import type { CustomStatus } from './StatusHudKit';
@@ -281,6 +282,8 @@ const KINGPIN_RETURN_DMG = 12;
 
 const SPRAY_CONE_HALF = Phaser.Math.DegToRad(7.5); // 15° total cone
 const SPRAY_DMG = 2;
+/** Perfect Void: chaos shards come back far slower than money. */
+const VOID_SHARD_MS = 11_000;
 const SPRAY_INTERVAL_MS = 80;
 const SPRAY_RANGE = 520;
 const BULLETS_MAX = 50;
@@ -846,7 +849,7 @@ export class SubterfugeKit {
     return Math.min(this._bulletsMax(owner), this._focus(owner, 'triggerman') ? TRIGGER_RELOAD : BULLETS_RELOAD);
   }
   private _crewMax(owner: 'player' | 'npc'): number { return this._focus(owner, 'kingpin') ? KINGPIN_CREW : CREW_MAX; }
-  private _moneyMs(owner: 'player' | 'npc'): number { return this._focus(owner, 'kingpin') ? KINGPIN_MONEY_MS : MONEY_TICK_MS; }
+  private _moneyMs(owner: 'player' | 'npc'): number { if (voidFight && owner === 'player') return voidFight.empowered() ? 1500 : VOID_SHARD_MS; return this._focus(owner, 'kingpin') ? KINGPIN_MONEY_MS : MONEY_TICK_MS; }
   private _bribeMs(owner: 'player' | 'npc'): number { return this._focus(owner, 'triggerman') ? TRIGGER_BRIBE_MS : BRIBE_MS; }
   private _daggerGap(owner: 'player' | 'npc'): number { return this._focus(owner, 'cutthroat') ? CUTTHROAT_GAP_MS : DAGGER_GAP_MS; }
   private _throwDmg(owner: 'player' | 'npc'): number { return this._focus(owner, 'kingpin') ? KINGPIN_THROW_DMG : DAGGER_THROW_DMG; }
@@ -1446,6 +1449,10 @@ export class SubterfugeKit {
   }
 
   /** Single chokepoint for money leaving a wallet, so the mastery "spend 50" stat can't drift. */
+  /** Perfect Void's rune: put `n` chaos shards into it. False if you have not got them. */
+  payShard(n: number): boolean { if (this.money < n) return false; this._spendMoney('player', n); return true; }
+  get shards(): number { return this.money; }
+
   private _spendMoney(owner: 'player' | 'npc', amount: number): void {
     if (owner === 'player') {
       this.money -= amount;
@@ -1508,8 +1515,8 @@ export class SubterfugeKit {
     const ey = sy + Math.sin(angle) * SPRAY_RANGE;
     for (const t of this._foes(owner)) {
       if (!t.active || t.hp <= 0) continue;
-      if (this._pointToSegmentDist(t.x, t.y, sx, sy, ex, ey) <= 24) {
-        t.takeDamage(dmg);
+      if (this._pointToSegmentDist(t.x, t.y, sx, sy, ex, ey) <= voidReach(t, 24)) {
+        t.takeDamage(voidFight?.empowered() && owner === 'player' ? dmg * 2 : dmg);
         this.api.spawnHitFlash(t.x, t.y, this.col(owner)(color));
         this._addSprayAmmoFromDamage(owner, dmg);
         this._noteSmokeAttack(owner);
@@ -1619,11 +1626,13 @@ export class SubterfugeKit {
    * spent — when the payroll is already three deep or the wallet is short.
    */
   private _tryHire(owner: 'player' | 'npc', type: RecruitType, tx?: number, ty?: number): boolean {
-    if (this._crewOf(owner).length >= this._crewMax(owner)) return false;
+    const pack = owner === 'player' && !!voidFight?.empowered();
+    if (!pack && this._crewOf(owner).length >= this._crewMax(owner)) return false;
     const cost = RECRUIT_COST[type];
     if (!this._canPay(owner, cost)) return false;
     this._pay(owner, cost);
     this.gesture(owner, 'sub-recruit');
+    if (pack) { voidFight!.horde(this._fighter(owner).x, this._fighter(owner).y); return true; }
     this._spawnLackey(owner, type, tx, ty);
     return true;
   }
@@ -1904,7 +1913,7 @@ export class SubterfugeKit {
     const ex = sx + Math.cos(angle) * range;
     const ey = sy + Math.sin(angle) * range;
     const onLine = this._foes(l.owner)
-      .filter((f) => f.active && f.hp > 0 && this._pointToSegmentDist(f.x, f.y, sx, sy, ex, ey) <= 24)
+      .filter((f) => f.active && f.hp > 0 && this._pointToSegmentDist(f.x, f.y, sx, sy, ex, ey) <= voidReach(f, 24))
       .sort((a, b) => Phaser.Math.Distance.Between(sx, sy, a.x, a.y) - Phaser.Math.Distance.Between(sx, sy, b.x, b.y));
     const hit = pierce ? onLine : onLine.slice(0, 1);
     dmg *= graftDamageMult(l);
@@ -2257,6 +2266,7 @@ export class SubterfugeKit {
 
     const caster = owner === 'player' ? this.api.player : this.api.npc;
     if (target === 'enemy') {
+      if (owner === 'player') voidFight?.bribe();
       if (owner === 'player') this.npcBribedUntil = time + this._bribeMs('player');
       else this.playerBribedUntil = time + this._bribeMs('npc');
       this.gesture(owner, 'sub-bribe', Math.atan2(enemy.y - caster.y, enemy.x - caster.x));
@@ -2356,6 +2366,7 @@ export class SubterfugeKit {
    * it replays an already-stolen contract without re-opening the 8s window.
    */
   private _executeTreachery(owner: 'player' | 'npc', time: number, forcedId?: string): void {
+    if (voidFight && owner === 'player') { voidFight.empower(); return; }
     const { api } = this;
     const caster = owner === 'player' ? api.player : api.npc;
     const enemyId = forcedId ?? (owner === 'player' ? api.npcElementId : api.elementId);
@@ -2745,7 +2756,7 @@ export class SubterfugeKit {
   private _daggerHit(d: SubDagger, enemies: Fighter[], dmg: number): void {
     for (const t of enemies) {
       if (!t.active || t.hp <= 0 || d.hitSet.has(t)) continue;
-      if (Phaser.Math.Distance.Between(d.x, d.y, t.x, t.y) <= 20) {
+      if (Phaser.Math.Distance.Between(d.x, d.y, t.x, t.y) <= voidReach(t, 20)) {
         d.hitSet.add(t);
         t.takeDamage(dmg);
         this.api.spawnHitFlash(t.x, t.y, this.col(d.owner)(DAGGER_FILL[d.color]));
@@ -2991,7 +3002,7 @@ export class SubterfugeKit {
     const p = this.api.pointer;
     for (const b of this.buttons) {
       const hover = p.worldX >= b.x && p.worldX <= b.x + b.w && p.worldY >= b.y && p.worldY <= b.y + b.h;
-      drawMoneyButton(g, this.pcol, b.x, b.y, b.w, b.h, t, {
+      drawMoneyButton(g, voidFight ? voidTint(this.pcol) : this.pcol, b.x, b.y, b.w, b.h, t, {
         cost: b.cost, affordable: this.money >= b.cost && !b.blocked, hover: hover && !b.blocked,
         progress: b.progress < 0 ? -1 : Phaser.Math.Clamp(b.progress, 0, 1), icon: b.icon, open: b.open,
       });

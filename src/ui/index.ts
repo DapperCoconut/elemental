@@ -19,3 +19,4 @@ export * from './TypewriterBox';
 export * from './CombatHud';
 export * from './Poster';
 export * from './RosterTiles';
+export * from './UnlockTip';

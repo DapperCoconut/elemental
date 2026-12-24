@@ -1,3 +1,4 @@
+import { voidFight } from '../../voidboss/VoidHooks';
 import Phaser from 'phaser';
 import { type Fighter, splashOf } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
@@ -8,7 +9,7 @@ import { makeSkinAvatar } from './skins/SkinAvatars';
 import { RageAvatar } from './skins/RageAvatar';
 import type { KitArenaApi, KitBot, KitModule, Owner } from './KitModule';
 import { GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
-import { BoltTones, ElectricColorFn, ElectricityFx, LIVE_TONES, NPC_TONES, Pt } from './ElectricityVisuals';
+import { BoltTones, ElectricColorFn, ElectricityFx, LIVE_TONES, NPC_TONES, PLASMA_TONES, Pt } from './ElectricityVisuals';
 import {
   ElectricityAvatar, drawBattery, drawConduit, drawCord, drawDragon, drawEmberBurn, drawLanding, drawLightningBall,
   drawShocked, drawSpark, drawStrikeMark,
@@ -47,6 +48,7 @@ const AURA_R = 135;
 
 // ── Shock ────────────────────────────────────────────────────────────────────
 const SHOCK_MS = 1000;
+const VOID_SHOCK_MS = 3000;
 const SHOCK_DMG = 7;
 const SHOCK_R = 165;
 const SHOCK_SLOW = 0.5;
@@ -148,7 +150,7 @@ export interface ElectricityArenaApi extends KitArenaApi {
  * One release of current, however many bodies it has split into. A body holds one copy of a wave at a
  * time, so a wave runs for as long as it has somewhere to go but never multiplies past one per body.
  */
-interface Wave { mult: number }
+interface Wave { mult: number; /** Perfect Void's: purple, slow, and the owner soaks it up. */ dark?: boolean }
 interface Shock { owner: Owner; leaveAt: number; wave: Wave }
 interface Held { list: Shock[]; x: number; y: number }
 /** `waiting`: it was ready to go and found nothing in reach. */
@@ -389,6 +391,7 @@ export class ElectricityKit implements KitModule {
   private hurt(owner: Owner, f: Fighter, dmg: number, x: number, y: number, opts: { aoe?: boolean; dot?: boolean } = {}): void {
     if (!this.simulates(owner) || !this.alive(f) || dmg <= 0) return;
     f.lastDamageOwner = owner;
+    if (voidFight && owner === 'player') dmg *= voidFight.power();
     f.takeDamage(Math.max(1, Math.round(dmg)), { source: this.fighter(owner), sourceX: x, sourceY: y, ...opts });
   }
 
@@ -480,7 +483,7 @@ export class ElectricityKit implements KitModule {
     const me = this.fighter(owner);
     const r = splashOf(me, SHOCK_R);
     const fx = this.fx(owner);
-    const tones = this.tones(owner);
+    const tones = wave.dark ? PLASMA_TONES : this.tones(owner);
     /** The point the arc leaves from: the nearest vertebra for the dragon. */
     const origin = (tx: number, ty: number): Pt => {
       if (!spine) return { x, y };
@@ -515,9 +518,9 @@ export class ElectricityKit implements KitModule {
       if (this.shockDragon(d, wave, x, y, r)) jump({ x, y }, d.spine[4].x, d.spine[4].y);
     }
     // Conductive Armor: the owner is one more body for it to run through.
-    if (me !== from && this.mastered(owner) && this.alive(me) && !me.glassAway) {
+    if (me !== from && (this.mastered(owner) || wave.dark) && this.alive(me) && !me.glassAway) {
       const o = reach(me.x, me.y);
-      if (o && this.applyShock(owner, me, wave)) jump(o, me.x, me.y);
+      if (o && this.applyShock(owner, me, wave, wave.dark ? VOID_SHOCK_MS : SHOCK_MS)) jump(o, me.x, me.y);
     }
     if (any) this.sfx(owner, 'zap', x, 1.2 + Math.random() * 0.3, 0.3);
     return any;
@@ -537,7 +540,8 @@ export class ElectricityKit implements KitModule {
     for (const { f, h, out } of leaving) {
       for (const s of out) {
         const mine = f === this.fighter(s.owner);
-        this.fx(s.owner).sparks(h.x, h.y, 5, { speed: 150, size: 2, life: 260, tones: this.tones(s.owner) });
+        this.fx(s.owner).sparks(h.x, h.y, 5, { speed: 150, size: 2, life: 260, tones: s.wave.dark ? PLASMA_TONES : this.tones(s.owner) });
+        if (mine && s.wave.dark) voidFight?.absorbed();
         if (!mine) this.hurt(s.owner, f, SHOCK_DMG * s.wave.mult, h.x, h.y);
         this.release(s.owner, h.x, h.y, f, s.wave);
       }
@@ -615,8 +619,20 @@ export class ElectricityKit implements KitModule {
 
   private chargeConduit(c: Conduit, wave: Wave): boolean {
     if (c.charges.length >= CONDUIT_MAX_CHARGES || !this.accepts(c.charges, wave)) return false;
-    c.charges.push({ readyAt: this.now + SHOCK_MS, wave });
+    c.charges.push({ readyAt: this.now + (wave.dark ? VOID_SHOCK_MS : SHOCK_MS), wave });
     return true;
+  }
+
+  /** Perfect Void: one of the boss's electric balls arcs into the player and any conduit within `r` of it. */
+  voidZap(x: number, y: number, r: number): boolean {
+    if (!this.isEl('player')) return false;
+    const me = this.api.player, wave: Wave = { mult: 2, dark: true }, fx = this.fx('player');
+    let any = false;
+    const arc = (tx: number, ty: number): void => { any = true; fx.arc(x, y, tx, ty, { width: 3.4, depth: 5.6, tones: PLASMA_TONES }); };
+    if (this.alive(me) && !me.downed && Math.hypot(me.x - x, me.y - y) <= r && this.applyShock('player', me, wave, VOID_SHOCK_MS)) arc(me.x, me.y);
+    for (const c of this.conduits) if (c.owner === 'player' && Math.hypot(c.x - x, c.y - y) <= r && this.chargeConduit(c, wave)) arc(c.x, c.y - 22);
+    if (any) this.sfx('player', 'plasma-arc', x, 0.8, 0.4);
+    return any;
   }
 
   private tickConduits(): void {
@@ -722,6 +738,12 @@ export class ElectricityKit implements KitModule {
     const power = Phaser.Math.Clamp(extra, 0, 1);
     const f = this.fighter(owner);
     const a = Math.atan2(ty - f.y, tx - f.x);
+    if (voidFight && owner === 'player') {
+      voidFight.summonOrb(tx, ty, power);
+      this.avatars[owner]?.play('clap', a);
+      this.fx(owner).muzzleArc(f.x, f.y, a, 1.6, 7, PLASMA_TONES);
+      return;
+    }
     const sp = BALL_SPEED * (1 + 1.6 * power);
     this.balls.push({
       owner, x: f.x + Math.cos(a) * 34, y: f.y + Math.sin(a) * 34, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
@@ -1346,8 +1368,10 @@ export class ElectricityKit implements KitModule {
     for (const k of this.sparks) drawSpark(fg, this.cols[k.owner], this.tones(k.owner), k.trail, k.x, k.y, Math.min(1, (SPARK_MS - (now - k.born)) / 250));
     for (const [f, h] of this.held) {
       const by = h.list[0]?.owner;
-      if (!by || !this.alive(f) || f.glassAway || f.alpha <= 0 || f === this.fighter(by)) continue;
-      drawShocked(fg, this.cols[by], this.tones(by), f.x, f.y, this.bodyR(f), h.list.length, t);
+      if (!by || !this.alive(f) || f.glassAway || f.alpha <= 0) continue;
+      const dark = h.list.some((s) => s.wave.dark);
+      if (f === this.fighter(by) && !dark) continue;
+      drawShocked(fg, dark ? (c) => c : this.cols[by], dark ? PLASMA_TONES : this.tones(by), f.x, f.y, this.bodyR(f), h.list.length, t);
     }
     for (const [f, e] of this.embers) if (this.alive(f)) drawEmberBurn(fg, this.cols[e.owner], f.x, f.y, this.bodyR(f), e.stacks.length, t);
 

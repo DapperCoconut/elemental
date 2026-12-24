@@ -1,3 +1,4 @@
+import { voidFight } from '../../voidboss/VoidHooks';
 import Phaser from 'phaser';
 import { Fighter } from '../../entities/Fighter';
 import type { CastContext } from '../Ability';
@@ -351,9 +352,9 @@ export class WoodKit implements KitModule {
    * co-op teammate itself in an Invasion — it never has allies of its own.
    */
   private alliesOf(owner: Owner): Ally[] {
-    if (owner !== 'player' || !this.api.isInvasion) return [];
+    if (owner !== 'player' || !(this.api.isInvasion || voidFight)) return [];
     const out: Ally[] = [];
-    if (this.api.isOnline) {
+    if (this.api.isOnline || voidFight) {
       for (const t of this.api.coopTeammates()) if (t.fighter.active) out.push({ f: t.fighter, slot: t.slot });
     }
     for (const c of this.api.companions()) if (this.alive(c)) out.push({ f: c, slot: null });
@@ -362,9 +363,9 @@ export class WoodKit implements KitModule {
 
   /** Fallen allies in reach of a revive. */
   private corpsesOf(owner: Owner): Ally[] {
-    if (owner !== 'player' || !this.api.isInvasion) return [];
+    if (owner !== 'player' || !(this.api.isInvasion || voidFight)) return [];
     const out: Ally[] = [];
-    if (this.api.isOnline) for (const t of this.api.coopDowned()) out.push({ f: t.fighter, slot: t.slot });
+    if (this.api.isOnline || voidFight) for (const t of this.api.coopDowned()) out.push({ f: t.fighter, slot: t.slot });
     for (const c of this.api.companions()) if (c.active && (c.downed || c.hp <= 0)) out.push({ f: c, slot: null });
     return out;
   }
@@ -462,6 +463,9 @@ export class WoodKit implements KitModule {
     this.applyGift(p, g);
     this.phx.mendHit(p.x, p.y);
   }
+
+  /** Perfect Void: a Wood player elsewhere gave this to a bot that lives here. */
+  giveTo(f: Fighter, g: WoodGift): void { this.applyGift(f, g); this.phx.mendHit(f.x, f.y); }
 
   private teleport(f: Fighter, x: number, y: number): void {
     const b = this.api.bounds;

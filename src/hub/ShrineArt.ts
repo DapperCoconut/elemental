@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import { findElementDef } from '../data/ElementRoster';
 import { mix } from '../ui';
-import { drawElementShard, SHARD_ELEMENTS } from './HubGoods';
+import { drawElementShard, MINE_SHARDS } from './HubGoods';
 import { SHRINE } from './HubMap';
 
 /** The shrine at the market's west end: five standing stones, one to each element the mine gives up, round a basin. */
@@ -21,13 +21,13 @@ export function drawShrineGround(g: G): void {
   for (const [w, h, c] of [[256, 124, 0x3a3550], [240, 112, 0x575070], [196, 88, 0x474060], [184, 80, 0x5f5879]] as const) { g.fillStyle(c, 1); g.fillEllipse(x, y - 18, w, h, 48); }
   for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; g.lineStyle(1.5, 0x353050, 0.8); g.lineBetween(x + Math.cos(a) * 98, y - 18 + Math.sin(a) * 44, x + Math.cos(a) * 119, y - 18 + Math.sin(a) * 55); }
   // Channels cut from every stone to the basin.
-  STONES.forEach(([dx, dy], i) => { g.lineStyle(5, 0x2c2742, 1); g.lineBetween(x + dx, y + dy + 4, BASIN.x, BASIN.y); g.lineStyle(2, colorOf(SHARD_ELEMENTS[i]), 0.6); g.lineBetween(x + dx, y + dy + 4, BASIN.x, BASIN.y); });
+  STONES.forEach(([dx, dy], i) => { g.lineStyle(5, 0x2c2742, 1); g.lineBetween(x + dx, y + dy + 4, BASIN.x, BASIN.y); g.lineStyle(2, colorOf(MINE_SHARDS[i]), 0.6); g.lineBetween(x + dx, y + dy + 4, BASIN.x, BASIN.y); });
 }
 
 export function drawShrine(g: G): void {
   const { x, y } = SHRINE;
   STONES.forEach(([dx, dy], i) => {
-    const px = x + dx, py = y + dy, c = colorOf(SHARD_ELEMENTS[i]), h = i === 2 ? 98 : i % 4 ? 84 : 70, w = 15, lean = dx * 0.05;
+    const px = x + dx, py = y + dy, c = colorOf(MINE_SHARDS[i]), h = i === 2 ? 98 : i % 4 ? 84 : 70, w = 15, lean = dx * 0.05;
     const P = (ax: number, ay: number): Phaser.Math.Vector2 => ({ x: px + ax, y: py + ay }) as Phaser.Math.Vector2;
     g.fillStyle(0x000000, 0.3); g.fillEllipse(px, py + 2, 44, 13);
     g.fillStyle(mix(STONE, 0x0c0a18, 0.5), 1); g.fillPoints([P(-w - 3, 2), P(-w + lean, -h * 0.86), P(lean, -h - 3), P(w + 2 + lean, -h * 0.78), P(w + 4, 2)], true, true);
@@ -52,7 +52,7 @@ export function animateShrine(g: G, time: number, element: string | null, t: num
   STONES.forEach(([dx, dy], i) => {
     const k = Math.min(1, Math.max(0, (t - i * 230) / 420));
     if (k <= 0 || t > end - 300) return;
-    const sc = SHARD_ELEMENTS[i] === element ? c : mix(colorOf(SHARD_ELEMENTS[i]), 0xffffff, 0.3), py = y + dy - 46;
+    const sc = MINE_SHARDS[i] === element ? c : mix(colorOf(MINE_SHARDS[i]), 0xffffff, 0.3), py = y + dy - 46;
     g.fillStyle(sc, 0.3 * k); g.fillCircle(x + dx, py, 24 + Math.sin(s * 14 + i) * 3);
     g.lineStyle(7, sc, 0.25 * k); g.lineBetween(x + dx, py, x + dx + (bx - x - dx) * k, py + (by - 60 - py) * k); g.lineStyle(2.5, 0xffffff, 0.85 * k); g.lineBetween(x + dx, py, x + dx + (bx - x - dx) * k, py + (by - 60 - py) * k);
   });

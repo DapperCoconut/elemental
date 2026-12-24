@@ -35,6 +35,8 @@ class HubTrade {
   private owed: Owed[] = [];
   private browsed = Date.now();
   events: TradeEvents | null = null;
+  /** The auction's say (`HubAuction`): what is on the block, who has won something of mine at what price, and that it is paid for. */
+  auction: { holds(id: string): boolean; owes(to: string, id: string, price: number): boolean; sold(id: string): void } | null = null;
 
   /** A purchase is waiting on the other side. */
   get pending(): string | null { return this.asking?.item.id ?? null; }
@@ -64,6 +66,13 @@ class HubTrade {
       this.events?.changed();
       return;
     }
+    this.ask(seller, item);
+  }
+
+  /** Collect something I won off another player at the auction. */
+  claim(seller: string, item: Listing): void { if (!this.asking) this.ask(seller, item); }
+
+  private ask(seller: string, item: Listing): void {
     const tx = `${Hub.uid}-${Date.now().toString(36)}`;
     this.asking = { tx, from: seller, item, at: Date.now() };
     Hub.sendTo(seller, { k: 'buy', tx, id: item.id, price: item.price });
@@ -74,10 +83,11 @@ class HubTrade {
     switch (m.k) {
       case 'buy': {
         const no = (why: string): void => Hub.sendTo(from, { k: 'no', tx: m.tx, why });
-        const item = myListings().find((l) => l.id === m.id), stall = Hub.cardOf(Hub.uid)?.stall;
-        if (!stall || !item) { no('That has just gone.'); return; }
+        const won = ownsGoods(m.id) && !!this.auction?.owes(from, m.id, m.price);
+        const item = won ? { price: m.price } : myListings().find((l) => l.id === m.id), stall = Hub.cardOf(Hub.uid)?.stall;
+        if ((!stall && !won) || !item) { no('That has just gone.'); return; }
         if (item.price !== m.price) { no('The price has changed.'); return; }
-        if (this.promised(m.id)) { no('Somebody else is buying that.'); return; }
+        if (!won && this.promised(m.id)) { no('Somebody else is buying that.'); return; }
         const s = goodsState(m.id);
         this.offers.push({ tx: String(m.tx).slice(0, 40), to: from, id: m.id, price: item.price, until: Date.now() + HOLD_MS, paid: false });
         this.offers = this.offers.slice(-40);
@@ -119,7 +129,7 @@ class HubTrade {
   }
 
   /** Somebody is already in the middle of getting this. */
-  private promised(id: string): boolean { return Barter.holds(id) || this.offers.some((o) => o.id === id && !o.paid && o.until > Date.now()); }
+  promised(id: string): boolean { return Barter.holds(id) || !!this.auction?.holds(id) || this.offers.some((o) => o.id === id && !o.paid && o.until > Date.now()); }
 
   /** The regulars look over my stall. */
   private browse(t: number): void {
@@ -133,7 +143,9 @@ class HubTrade {
     }
   }
 
-  private sold(id: string, price: number, who: string): void {
+  /** Mine is gone: bank it, and say so. */
+  sold(id: string, price: number, who: string): void {
+    this.auction?.sold(id);
     PlayerData.addShards(price, true);
     unlist(id);
     noteSale(id, price, who);

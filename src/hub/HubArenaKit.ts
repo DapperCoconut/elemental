@@ -8,9 +8,12 @@ import { Net } from '../network/NetworkManager';
 import type { HubArena, HubReturn } from './HubDuel';
 import { Hub } from './HubNet';
 import { MineKit } from './MineKit';
+import type { KitModule } from '../elements/kits/KitModule';
+import type { SubterfugeKit } from '../elements/kits/SubterfugeKit';
+import { VoidKit } from '../voidboss/VoidKit';
 
 /**
- * The Hub's half of ArenaScene. Two jobs: opening the mine (`MineKit`), and telling the coliseum's crowd how a duel
+ * The Hub's half of ArenaScene. Three jobs: opening the mine (`MineKit`), Perfect Void (`voidboss/VoidKit`), and telling the coliseum's crowd how a duel
  * is going.
  */
 
@@ -26,6 +29,10 @@ export interface HubArenaApi {
   leave(back: HubReturn): void;
   addEnemy(f: Fighter): void;
   removeEnemy(f: Fighter): void;
+  /** Perfect Void leans on the four kits that fight it. */
+  kit(id: string): KitModule | undefined;
+  readonly sub: SubterfugeKit;
+  readonly keys: { space: Phaser.Input.Keyboard.Key; e: Phaser.Input.Keyboard.Key; q: Phaser.Input.Keyboard.Key };
 }
 
 const GONE_MS = 10_000;
@@ -33,6 +40,7 @@ const GONE_MS = 10_000;
 export class HubArenaKit {
   private hub: HubArena | null = null;
   mine: MineKit | null = null;
+  boss: VoidKit | null = null;
   private casts = 0;
   /** Last sign of life from the other duellist, over either connection. */
   private heardAt = 0;
@@ -42,20 +50,24 @@ export class HubArenaKit {
 
   get mining(): boolean { return this.hub?.mode === 'mine'; }
   /** A gem other than the one in the npc seat: hits on it are its own. */
-  owns(f: Fighter): boolean { return !!this.mine?.owns(f); }
+  owns(f: Fighter): boolean { return !!this.mine?.owns(f) || !!this.boss?.owns(f); }
+  holdsPlayer(): boolean { return !!this.boss?.holdsPlayer(); }
 
   reset(hub: HubArena | null): void {
     // Last match's objects went with the scene.
     this.mine?.close();
     this.mine = null;
+    this.boss?.close();
+    this.boss = null;
     this.casts = 0;
     this.hub = hub;
     Net.offMessage(this.hear);
     if (!hub) return;
     if (hub.mode === 'duel' && hub.who) { this.hear(); Net.onMessage(this.hear); }
     this.api.player.on('cast', () => { this.casts++; });
-    this.api.scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.mine?.close(); this.mine = null; Net.offMessage(this.hear); this.hub = null; });
+    this.api.scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.mine?.close(); this.mine = null; this.boss?.close(); this.boss = null; Net.offMessage(this.hear); this.hub = null; });
     if (hub.mode === 'mine') this.mine = new MineKit(this.api);
+    if (hub.mode === 'void') this.boss = new VoidKit(this.api, hub);
   }
 
   update(time: number, delta: number): void {
@@ -79,11 +91,13 @@ export class HubArenaKit {
     }
 
     this.mine?.update(time, delta);
+    this.boss?.update(time, delta);
   }
 
   /** The fight is over: settle up, and say what the Hub should be told. */
   finish(won: boolean): HubReturn {
     const hub = this.hub;
+    if (hub?.mode === 'void') return this.boss?.finish() ?? { from: 'void' };
     if (!hub || hub.mode === 'mine') return this.mine?.finish() ?? { from: 'mine' };
     // Another player's shards are not at stake, and beating a friend on purpose should not mint any.
     const shards = won && hub.bot && hub.build ? SHARD_REWARDS[hub.build.difficulty - 1] : 0;

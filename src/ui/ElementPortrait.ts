@@ -7,7 +7,7 @@ import { makeSkinAvatar } from '../elements/kits/skins/SkinAvatars';
 import { getSkinDef, skinColor } from '../data/Skins';
 import { equippedFocus, equippedSkin, focusedPair, skinnedColorFn } from './AbilityPreview';
 
-interface PhotoOpts { elementId: string; mastered: boolean; w: number; h: number; scale: number; skinId?: string | null; look?: 'left' | 'right'; foot?: number }
+interface PhotoOpts { elementId: string; mastered: boolean; w: number; h: number; scale: number; skinId?: string | null; look?: 'left' | 'right'; foot?: number; /** Drained of colour. Sheet photographs only. */ grey?: boolean }
 
 /** Texels per screen unit in a photograph. */
 const PHOTO_RES = 2;
@@ -17,8 +17,8 @@ const SHEET_W = 2048, SHEET_H = 1024;
 const sheetOf = new Map<string, string>(), sheetCount = new Map<string, number>();
 
 /** An empty texture to work on, kept between photographs. */
-function scratch(scene: Phaser.Scene, w: number, h: number): Phaser.Textures.DynamicTexture {
-  const name = `portrait-scratch-${w}x${h}`;
+function scratch(scene: Phaser.Scene, w: number, h: number, tag = ''): Phaser.Textures.DynamicTexture {
+  const name = `portrait-scratch-${w}x${h}${tag}`;
   if (!scene.textures.exists(name)) return scene.textures.addDynamicTexture(name, w, h)!;
   const tex = scene.textures.get(name) as Phaser.Textures.DynamicTexture;
   tex.dirty = true; // `clear` skips a texture it did not see drawn on, and the copies below go round it.
@@ -40,6 +40,17 @@ function halve(scene: Phaser.Scene, from: Phaser.Textures.DynamicTexture, to: Ph
   const img = scene.make.image({ key: from.key }, false).setOrigin(0).setScale(0.5);
   to.draw(img, 0, 0);
   img.destroy();
+}
+
+/** The same picture in greys. Without WebGL it comes back as it was: the tile's tint has to do. */
+function drain(scene: Phaser.Scene, from: Phaser.Textures.DynamicTexture): Phaser.Textures.DynamicTexture {
+  const { renderer } = scene.game;
+  if (!(renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer)) return from;
+  const to = scratch(scene, from.width, from.height, '-grey');
+  renderer.pipelines.setUtility().drawFrame(from.renderTarget, to.renderTarget, true, new Phaser.Display.ColorMatrix().grayscale(1));
+  renderer.resetScissor();
+  renderer.resetViewport();
+  return to;
 }
 
 /** Copy a `w`×`h` picture onto `sheet` at `x`,`y`. */
@@ -174,7 +185,7 @@ export class ElementPortrait {
     // A gap round each picture keeps its neighbours from bleeding in when it is shown scaled.
     const GAP = 2, w = opts.w * PHOTO_RES, h = opts.h * PHOTO_RES, size = `${w}x${h}`;
     const cols = Math.floor(SHEET_W / (w + GAP)), room = cols * Math.floor(SHEET_H / (h + GAP));
-    const shot = ElementPortrait.photograph(scene, opts, () => scratch(scene, w, h));
+    const taken = ElementPortrait.photograph(scene, opts, () => scratch(scene, w, h)), shot = opts.grey ? drain(scene, taken) : taken;
     const n = sheetCount.get(size) ?? 0, slot = n % room, texture = `portrait-sheet-${size}-${Math.floor(n / room)}`;
     const sheet = scene.textures.exists(texture)
       ? scene.textures.get(texture) as Phaser.Textures.DynamicTexture : scene.textures.addDynamicTexture(texture, SHEET_W, SHEET_H)!;

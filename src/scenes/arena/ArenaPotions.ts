@@ -12,7 +12,7 @@ import type { ArenaScene } from '../ArenaScene';
 
 /** Where the profile's own potions work: everywhere but ranked, a legend (which deals its own), practice and the mine. */
 export function potionsWork(arena: ArenaScene): boolean {
-  return !arena.rankedSeries && !arena.legends && !arena.dummyPractice && !arena.cityRun && arena.hub?.mode !== 'mine' && !arena.reality;
+  return !arena.rankedSeries && !arena.legends && !arena.dummyPractice && !arena.cityRun && !arena.hubRoom && !arena.reality;
 }
 
 /** Match start, before the charms are armed. Returns everything the player's `CharmsKit` should wear for the crest and the potions. */
@@ -23,7 +23,7 @@ export function armPotions(arena: ArenaScene): CharmEffect[] {
   arena.potionRound = false;
   const place = arena.isles ? 'campaign' : 'other';
   if (arena.legends) { arena.potionsKit.reset(buildBrew(arena.legends.you)); return []; }
-  const crest = arena.showcase ? [] : crestEffects(arena.elementId, place);
+  const crest = arena.showcase || arena.inVoid ? [] : crestEffects(arena.elementId, place);
   if (!potionsWork(arena)) { arena.potionsKit.reset(EMPTY_BREW); return crest; }
   const brew: Brew = Potions.currentBrew(!!arena.isles);
   arena.potionsKit.reset(brew);

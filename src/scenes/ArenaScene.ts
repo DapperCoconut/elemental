@@ -864,7 +864,7 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   create(data: ArenaSceneData): void {
-    setArenaSize(this, data.mode === 'invasion' && data.invasionMap === 'journey'); // Before anything asks how big the arena is.
+    setArenaSize(this, data.mode === 'invasion' && data.invasionMap === 'journey' || data.hub?.mode === 'void'); // Before anything asks how big the arena is.
     this.showcase = data.showcase ?? null;
     if (this.showcase) beginShowcase(this, this.showcase);
     this.selectedElementId = data.elementId ?? 'fire';
@@ -884,7 +884,7 @@ export class ArenaScene extends Phaser.Scene {
     // both ways, so a mode change can never leave the lock stuck on.
     this.hub = data.hub ?? null;
     // Gems do not fight back either, so nothing done to them counts toward anything but shards.
-    setProgressLocked(this.dummyPractice || this.hub?.mode === 'mine');
+    setProgressLocked(this.dummyPractice || this.hubRoom);
     // Quantum is several elements wearing one body: resolve the loadout up front and run the
     // whole of create() as Click's element, so every downstream read (upgrades, mastery binds,
     // the skin, the ability tray, every per-element gate) keys off a real kit rather than off
@@ -914,7 +914,7 @@ export class ArenaScene extends Phaser.Scene {
         && nearQuantum(this.npc, x, y) && !nearQuantum(this.player, x, y)) return false;
       if (avatar instanceof QuantumAvatar) return true;
       // Mirror wears its own glass body whatever kit it has borrowed.
-      if (this.hub?.mode === 'mine' && nearQuantum(this.npc, x, y) && !nearQuantum(this.player, x, y)) return false;
+      if (this.hubRoom && nearQuantum(this.npc, x, y) && !nearQuantum(this.player, x, y)) return false;
       const mirrorRig = this.kits.get('mirror') as MirrorKit | undefined;
       const mv = mirrorRig?.rigVeto(avatar, x, y);
       if (mv !== undefined && mv !== null) return mv;
@@ -1063,7 +1063,7 @@ export class ArenaScene extends Phaser.Scene {
       paintIslesFloor(this, this.isles, W, H);
     } else if (this.legends) {
       paintLegendsFloor(this, this.legends.mapIndex, W, H);
-    } else if (this.hub?.mode === 'mine') {
+    } else if (this.hubRoom) {
       // MineKit paints each floor as you come to it.
     } else if (this.isBossFight) {
       // The Disgraced King fights in his own throne room — DisgracedKingKit
@@ -1084,7 +1084,7 @@ export class ArenaScene extends Phaser.Scene {
 
     const border = this.add.graphics();
     border.lineStyle(3, 0x3a3a5a, 1);
-    if (!this.journeyIsle && this.hub?.mode !== 'mine') border.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
+    if (!this.journeyIsle && !this.hubRoom) border.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
 
     // ── Physics ───────────────────────────────────────────────────
     this.physics.world.setBounds(pad, pad, W - pad * 2, H - pad * 2);
@@ -1375,9 +1375,9 @@ export class ArenaScene extends Phaser.Scene {
     this.createHUD(screenW, screenH);
 
     setUpModeKits(this, data, difficultyConfig, W, cy);
-    if (this.journeyIsle) setArenaCameras(this);
+    if (this.journeyIsle || this.inVoid) setArenaCameras(this);
     // ── Arena labels ───────────────────────────────────────────────
-    if (!this.isInvasion && !this.isBossFight && !this.worldBossId && !this.reality && this.isles?.kind !== 'voyage' && this.hub?.mode !== 'mine') {
+    if (!this.isInvasion && !this.isBossFight && !this.worldBossId && !this.reality && this.isles?.kind !== 'voyage' && !this.hubRoom) {
       this.add.text(180, 20, `${this.playerElement.emoji} YOU`, {
         fontSize: '14px', color: '#ffffff',
       }).setOrigin(0.5).setDepth(20);
@@ -1559,6 +1559,7 @@ export class ArenaScene extends Phaser.Scene {
    * borrowed ability can be made without touching fifty kits.
    */
   private masteryOnFor(elementId: string): boolean {
+    if (this.inVoid) return false;
     // A legend starts bare: its own cards say what is mastered, never the save.
     if (this.showcase) return !!this.showcase.script.binds && elementId === this.elementId;
     if (this.legends) return this.legends.you.masteryOn && elementId === (this.borrowHost ?? this.legendElement);
@@ -1732,6 +1733,10 @@ export class ArenaScene extends Phaser.Scene {
 
     this.updatePlayerHpBar();
   }
+
+  /** One of the Hub's own fights: the mine, or Perfect Void. */
+  get hubRoom(): boolean { return !!this.hub && this.hub.mode !== 'duel'; }
+  get inVoid(): boolean { return this.hub?.mode === 'void'; }
 
   /** Refresh the top health bar's width, colour, shield overlay and numeric readout. */
   updatePlayerHpBar(): void {
@@ -2059,15 +2064,15 @@ export class ArenaScene extends Phaser.Scene {
       npcMasteryBind: (slot: string) => this.npcMasteryBindFor(slot),
     })));
     this.kits.add(new WoodKit(this.kitApi('gluttony', {
-      coopTeammates: () => (this.isInvasion && this.isOnline ? this.invasionCoopKit?.teammates() ?? [] : []),
-      coopDowned: () => (this.isInvasion && this.isOnline ? this.invasionCoopKit?.downedTeammates() ?? [] : []),
-      sendGift: (slot: number, g: import('../elements/kits/WoodKit').WoodGift) => this.invasionCoopKit?.sendWoodGift(slot, g),
-      reviveCoop: (slot: number) => this.invasionCoopKit?.reviveTeammate(slot),
-      companions: () => this.invasionKit?.journeyDirector?.party.list ?? this.invasionKit?.cityDirector?.companionsHere() ?? [],
-      reviveCompanion: (f: Fighter, frac: number) => (this.invasionKit?.journeyDirector?.party ?? this.invasionKit?.cityDirector?.companions)?.revive(f, frac),
+      coopTeammates: () => this.hubKit.boss?.woodMates(false) ?? (this.isInvasion && this.isOnline ? this.invasionCoopKit?.teammates() ?? [] : []),
+      coopDowned: () => this.hubKit.boss?.woodMates(true) ?? (this.isInvasion && this.isOnline ? this.invasionCoopKit?.downedTeammates() ?? [] : []),
+      sendGift: (slot: number, g: import('../elements/kits/WoodKit').WoodGift) => { if (this.hubKit.boss) this.hubKit.boss.sendGift(slot, g); else this.invasionCoopKit?.sendWoodGift(slot, g); },
+      reviveCoop: (slot: number) => { if (this.hubKit.boss) this.hubKit.boss.reviveSlot(slot); else this.invasionCoopKit?.reviveTeammate(slot); },
+      companions: () => this.hubKit.boss?.woodBots() ?? this.invasionKit?.journeyDirector?.party.list ?? this.invasionKit?.cityDirector?.companionsHere() ?? [],
+      reviveCompanion: (f: Fighter, frac: number) => this.hubKit.boss?.owns(f) ? this.hubKit.boss.reviveBody(f) : (this.invasionKit?.journeyDirector?.party ?? this.invasionKit?.cityDirector?.companions)?.revive(f, frac),
       purgeDebuffs: (f: Fighter) => this.purgeDebuffs(f),
       carriedRoots: () => this.tagTeam?.woodRoots ?? [],
-      stripTop: () => this.hpBarY + this.hpBarH / 2 + 8,
+      stripTop: () => this.inVoid ? 668 : this.hpBarY + this.hpBarH / 2 + 8,
     })));
     this.kits.add(new WaxKit(this.kitApi('wax', {
       masteryOn: () => this.waxMasteryOn && this.playerIs('wax'),
@@ -2912,7 +2917,7 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   private openPauseMenu(): void {
-    if (this.gameEnded) return;
+    if (this.gameEnded || this.hubKit.boss?.noPause()) return;
     if (this.scene.isPaused()) return;
     this.pausedAt = Date.now();
     this.scene.launch('PauseMenuScene', { parentSceneKey: this.scene.key });
@@ -3646,7 +3651,8 @@ export class ArenaScene extends Phaser.Scene {
 
     // ── Invasion co-op: downed, awaiting revive ────────────────────
     const invasionDowned = !!this.invasionCoopKit?.isPlayerDowned()
-      || (this.isInvasion && this.invasionKit.isPlayerDowned());
+      || (this.isInvasion && this.invasionKit.isPlayerDowned())
+      || this.hubKit.holdsPlayer();
     if (invasionDowned) {
       playerBody.setVelocity(0, 0);
     }
@@ -3962,6 +3968,8 @@ export class ArenaScene extends Phaser.Scene {
       && !this.subterfugeKit.claimsSpace()
       // Ice: Space drops you off a piton.
       && !this.iceKit.claimsSpace()
+      // Perfect Void: Space is a jump.
+      && !this.inVoid
       // Alkaline: Space swaps forms.
       && !this.kits.claimsSpace()
       && !(this.reality?.kind === 'trials' && this.realityDungeonKit?.claimsSpace())
@@ -4029,7 +4037,7 @@ export class ArenaScene extends Phaser.Scene {
       // body and every attack it makes.
       // The practice range is the other body that never decides for itself: the
       // player drives it, and `O` is the only thing that hands it back its kit.
-      : (this.isInvasion || this.isBossFight || !!this.worldBossId || this.isles?.kind === 'voyage' || this.reality?.kind === 'boss' || (this.reality?.kind === 'trials' && this.realityDungeonKit?.npcDormant() === true) || (this.dummyPractice && !this.dummyAttacksOn) || this.hub?.mode === 'mine') ? null : (this.npc as NpcOpponent).doAI(
+      : (this.isInvasion || this.isBossFight || !!this.worldBossId || this.isles?.kind === 'voyage' || this.reality?.kind === 'boss' || (this.reality?.kind === 'trials' && this.realityDungeonKit?.npcDormant() === true) || (this.dummyPractice && !this.dummyAttacksOn) || this.hubRoom) ? null : (this.npc as NpcOpponent).doAI(
         npcTarget,
         (tx: number, ty: number) => this.buildNpcContext(tx, ty),
         time,

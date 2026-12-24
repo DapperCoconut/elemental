@@ -1,11 +1,11 @@
 import Phaser from 'phaser';
 import * as PlayerData from '../data/PlayerData';
-import { allSelectableElements, ElementDef } from '../data/ElementRoster';
+import { allSelectableElements, ElementDef, lockedElements } from '../data/ElementRoster';
 import { getElementProfile } from '../data/ElementProfiles';
 import {
   C, T, DEPTH, FONT_UI, hex, mix, showToast, ElementPortrait, fitText,
   addPosterBackdrop, addPosterButton, addPosterHeader, addRosterPhoto, addRosterTile, bakeTiles, fitTiles,
-  LEAN, leanPoints, paintLean, posterText, PosterButton, RosterTile,
+  LEAN, leanPoints, paintLean, posterText, PosterButton, RosterTile, wireUnlockTip,
 } from '../ui';
 import { Music, Sfx } from '../audio';
 import { TOWER_DEFS } from '../stronghold/StrongholdTowers';
@@ -150,14 +150,18 @@ export class StrongholdSetupScene extends Phaser.Scene {
   /** Every element that can stand as a tower, on one page. */
   private renderGrid(): void {
     const { width } = this.scale, top = 258, floor = 470, gap = 4;
-    const { cols, tileW, tileH } = fitTiles(this.roster.length, width - 70, floor - top, { max: 96, min: 32, gap, aspect: 0.82 });
-    const rows = Math.ceil(this.roster.length / cols), y0 = top + (floor - top - rows * (tileH + gap) + gap) / 2 + tileH / 2;
-    const tiles = this.roster.map((el, i) => {
-      const row = Math.floor(i / cols), inRow = Math.min(cols, this.roster.length);
-      const tile = addRosterTile(this, {
-        id: el.id, name: el.name, color: el.color, w: tileW, h: tileH, y: y0 + row * (tileH + gap),
-        x: width / 2 + ((i % cols) - (inRow - 1) / 2) * (tileW + gap) + ((rows - 1) / 2 - row) * (tileH + gap) * LEAN,
-      });
+    const all = [...this.roster, ...lockedElements().filter((e) => !!TOWER_DEFS[e.id])];
+    const { cols, tileW, tileH } = fitTiles(all.length, width - 70, floor - top, { max: 96, min: 32, gap, aspect: 0.82 });
+    const rows = Math.ceil(all.length / cols), y0 = top + (floor - top - rows * (tileH + gap) + gap) / 2 + tileH / 2;
+    const tiles = all.map((el, i) => {
+      const row = Math.floor(i / cols), inRow = Math.min(cols, all.length), grey = i >= this.roster.length;
+      const box = { w: tileW, h: tileH, y: y0 + row * (tileH + gap), x: width / 2 + ((i % cols) - (inRow - 1) / 2) * (tileW + gap) + ((rows - 1) / 2 - row) * (tileH + gap) * LEAN };
+      const tile = addRosterTile(this, { id: el.id, name: el.name, color: el.color, grey, ...box });
+      if (grey) {
+        wireUnlockTip(this, tile, el, box);
+        tile.hit.on('pointerover', () => tile.paint({ state: 'hot' })).on('pointerout', () => tile.paint({ state: 'idle' }));
+        return tile;
+      }
       this.tiles.set(el.id, tile);
       tile.hit.on('pointerover', () => { this.paint(el.id, true); this.showTower(el.id); });
       tile.hit.on('pointerout', () => this.paint(el.id, false));

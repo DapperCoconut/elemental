@@ -172,6 +172,9 @@ export abstract class BaseAvatar {
    */
   static readonly rigScalers = new Set<(x: number, y: number) => number>();
 
+  /** How far off the ground whatever stands at (x, y) is, in px. Same rules as {@link rigScalers}. */
+  static readonly rigLifts = new Set<(x: number, y: number) => number>();
+
   /** Every rig that has been built and not destroyed — see {@link handsAt}. */
   private static readonly rigs = new Set<BaseAvatar>();
   private anchorX = NaN;
@@ -355,6 +358,7 @@ export abstract class BaseAvatar {
     this.anchorX = x;
     this.anchorY = y;
     this.anchorShown = visible;
+    for (const up of BaseAvatar.rigLifts) y -= up(x, y);
     for (const c of this.armObjs) c.setVisible(visible);
     for (const e of this.eyeObjs) { e.white.setVisible(visible); e.pupil.setVisible(visible); }
 

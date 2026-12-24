@@ -4,7 +4,8 @@ import { NET_PROTOCOL_VERSION } from '../network/NetworkManager';
 import { CHAT_MAX, cleanText } from './ChatFilter';
 import { BOT_DPS, BOTS, botCard, botPos } from './HubBots';
 import { cleanGems, digGem, freshGems, growGems, MAX_BLOW } from './HubMine';
-import { cleanCard, cleanPos, FromHost, GemState, HubCard, HubDirect, HubPos, ToHost } from './HubTypes';
+import { botLot, heatLot, lotGap, newLot, placeBid, runLot } from './HubLots';
+import { cleanCard, cleanListings, cleanLot, cleanPos, FromHost, GemState, HubCard, HubDirect, HubPos, Listing, Lot, ToHost } from './HubTypes';
 
 /**
  * The Hub's own connection, separate from `Net` so that a duel or a co-op room can come and go without leaving it.
@@ -17,7 +18,7 @@ import { cleanCard, cleanPos, FromHost, GemState, HubCard, HubDirect, HubPos, To
  * and all, and are moved across when there is somebody to join. Cheat profiles meet only each other.
  */
 
-const HUB_VERSION = 4;
+const HUB_VERSION = 7;
 const HUBS = 4;
 export const HUB_MAX = 16;
 const SEND_MS = 110;
@@ -34,6 +35,8 @@ export interface HubListener {
   onStatus?(): void;
   /** A gem broke. `paid` = you are owed for it. */
   onBroke?(gem: number, paid: boolean, miners: number, mimic: boolean): void;
+  /** Something changed on the auction block. */
+  onLot?(lot: Lot | null): void;
 }
 
 type JoinResult = 'ok' | 'none' | 'no' | 'offline';
@@ -46,6 +49,8 @@ class HubSession {
   status: HubStatus = 'looking';
   room = 0;
   gems: GemState[] = freshGems();
+  /** On the auction block. */
+  lot: Lot | null = null;
   readonly others = new Map<string, HubPlayer>();
   readonly muted = new Set<string>();
   readonly listeners = new Set<HubListener>();
@@ -68,6 +73,8 @@ class HubSession {
   private dug = new Map<number, number>();
   /** Keeper only: when each gem was last hit. */
   private struck = new Map<number, number>();
+  /** Keeper only: when a regular next puts something up. */
+  private lotAt = 0;
 
   get active(): boolean { return this.on; }
   /** This machine keeps the room (or has none and keeps its own). */
@@ -85,6 +92,8 @@ class HubSession {
     this.on = true;
     this.uid = newUid();
     this.gems = freshGems();
+    this.lot = null;
+    this.lotAt = 0;
     this.struck.clear();
     this.muted.clear();
     this.tickAt = Date.now();
@@ -113,6 +122,7 @@ class HubSession {
     this.host = null;
     this.guests.clear();
     this.ahead = 0;
+    this.lotAt = 0;
     this.room = 0;
     try { host?.close(); for (const c of guests) c.close(); peer?.destroy(); } catch { /* gone already */ }
   }
@@ -280,7 +290,7 @@ class HubSession {
         this.guests.set(conn, { uid, at: Date.now() });
         this.others.set(uid, { uid, card, pos, at: Date.now() });
         this.raw(conn, {
-          k: 'welcome', now: this.now, gems: this.gems,
+          k: 'welcome', now: this.now, gems: this.gems, lot: this.lot,
           all: [{ uid: this.uid, card: this.card!, pos: this.pos }, ...[...this.others.values()].filter((o) => o.uid !== uid).map(({ uid: u, card: c, pos: p }) => ({ uid: u, card: c, pos: p }))],
         });
         this.tell({ k: 'card', uid, card }, uid);
@@ -313,6 +323,9 @@ class HubSession {
       case 'card': o.card = cleanCard(m.card); this.tell({ k: 'card', uid, card: o.card }, uid); return;
       case 'say': { const s = this.words(m.s); if (s) { this.tell({ k: 'say', uid, s }, uid); this.heard(uid, s); } return; }
       case 'dig': if (typeof m.a === 'number' && Number.isInteger(m.g)) this.work(m.g, uid, m.a); return;
+      case 'lot': { const it = cleanListings([m.it])[0]; if (it) this.offerLot(uid, o.card.name, it); return; }
+      case 'bid': if (typeof m.p === 'number' && Number.isFinite(m.p) && o.card.shards >= m.p) this.takeBid(uid, o.card.name, m.id, Math.floor(m.p)); return;
+      case 'heat': if (this.lot?.id === m.id && this.lot.by === uid && heatLot(this.lot, this.now)) this.lotChanged(); return;
       case 'to':
         if (!m.m || typeof m.m.k !== 'string') return;
         if (m.to === this.uid) this.direct(uid, m.m);
@@ -334,6 +347,30 @@ class HubSession {
     this.broke(i, pay, mimic);
   }
 
+  private offerLot(uid: string, name: string, it: Listing): void {
+    if (this.lot) return;
+    this.lot = newLot(uid, name, it, this.now);
+    this.lotChanged();
+  }
+  private takeBid(uid: string, name: string, id: string, p: number): void {
+    if (this.lot?.id === id && placeBid(this.lot, uid, name, p, this.now)) this.lotChanged();
+  }
+  private lotChanged(): void {
+    this.tell({ k: 'lot', lot: this.lot });
+    this.lotNews();
+  }
+  private lotNews(): void { for (const l of [...this.listeners]) l.onLot?.(this.lot); }
+
+  private runBlock(now: number): void {
+    if (!this.lotAt) this.lotAt = now + lotGap(true);
+    if (this.lot) {
+      const r = runLot(this.lot, now, (uid) => uid === this.uid || this.others.has(uid));
+      if (r === 'same') return;
+      if (r === 'over') { this.lot = null; this.lotAt = now + lotGap(false); }
+      this.lotChanged();
+    } else if (now >= this.lotAt) { this.lot = botLot(now); this.lotChanged(); }
+  }
+
   // ── Guest ────────────────────────────────────────────────────────────
 
   private fromHost(m: FromHost): void {
@@ -344,7 +381,10 @@ class HubSession {
         for (const uid of [...this.others.keys()]) if (!m.all.some((o) => o.uid === uid)) this.forget(uid);
         for (const o of m.all.slice(0, HUB_MAX)) if (o.uid !== this.uid) this.others.set(String(o.uid).slice(0, 16), { uid: o.uid, card: cleanCard(o.card), pos: cleanPos(o.pos), at: Date.now() });
         this.gems = cleanGems(m.gems);
+        this.lot = cleanLot(m.lot);
+        this.lotNews();
         return;
+      case 'lot': this.lot = cleanLot(m.lot); this.lotNews(); return;
       case 'all':
         this.clock(m.now);
         for (const [uid, pos] of m.p) { const o = this.others.get(uid); if (o) { o.pos = cleanPos(pos); o.at = Date.now(); } }
@@ -399,6 +439,12 @@ class HubSession {
     return s;
   }
 
+  /** Put something on the block. It may be taken by the time this arrives. */
+  putUp(it: Listing): void { if (this.host) this.raw(this.host, { k: 'lot', it }); else this.offerLot(this.uid, this.card!.name, it); }
+  bid(id: string, p: number): void { if (this.host) this.raw(this.host, { k: 'bid', id, p }); else this.takeBid(this.uid, this.card!.name, id, p); }
+  /** More people for my lot. */
+  heat(id: string): void { if (this.host) this.raw(this.host, { k: 'heat', id }); else if (this.lot?.id === id && heatLot(this.lot, this.now)) this.lotChanged(); }
+
   sendTo(uid: string, m: HubDirect): void {
     if (this.host) { this.raw(this.host, { k: 'to', to: uid, m }); return; }
     for (const [c, g] of this.guests) if (g.uid === uid) this.raw(c, { k: 'from', from: this.uid, m });
@@ -426,6 +472,7 @@ class HubSession {
     }
     const now = this.now;
     growGems(this.gems, this.struck, now);
+    this.runBlock(now);
     for (const [g, a] of dug) this.work(g, this.uid, a);
     const dt = Math.min(2000, t - this.tickAt) / 1000;
     this.tickAt = t;

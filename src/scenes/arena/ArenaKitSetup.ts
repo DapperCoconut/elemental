@@ -219,7 +219,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
   // Each player always uses their own equipped upgrades — online too. The peer's
   // sim reproduces the opponent's upgraded abilities via the lobby handshake
   // (npcUpgrades → hasNpcUpgrade, honored in each kit's NPC replay path).
-  arena.activeUpgrades = arena.cityRun ? []
+  arena.activeUpgrades = arena.cityRun || arena.inVoid ? []
     : arena.showcase ? arena.showcase.script.upgrades ?? []
     : arena.legends ? [...arena.legends.you.upgrades]
     : arena.playerLoadout ? upgradesFor(arena.playerLoadout, arena.elementId)
@@ -232,7 +232,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
   arena.fKeyHeldSince = 0;
   arena.fKeyWasDown = false;
   // Quantum's binds are answered live by `quantumBindFor` rather than read from a table.
-  arena.masterySlotBinds = arena.showcase ? arena.showcase.script.binds ?? {} : arena.legends ? { ...arena.legends.you.binds } : PlayerData.isMasteryEnabled(arena.elementId) && !arena.cityRun && !arena.playerLoadout
+  arena.masterySlotBinds = arena.showcase ? arena.showcase.script.binds ?? {} : arena.legends ? { ...arena.legends.you.binds } : PlayerData.isMasteryEnabled(arena.elementId) && !arena.cityRun && !arena.inVoid && !arena.playerLoadout
     ? PlayerData.getMasteryBinds(arena.elementId)
     : {};
   arena.fireBurstWindow = [];

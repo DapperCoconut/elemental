@@ -43,7 +43,7 @@ export class PauseMenuScene extends Phaser.Scene {
       }
       const hub = (this.scene.get(this.parentSceneKey) as unknown as { hub?: HubArena | null }).hub;
       if (hub) {
-        this.scene.start('HubScene', { from: hub.mode === 'mine' ? 'mine' : 'ring' });
+        this.scene.start('HubScene', { from: hub.mode === 'mine' ? 'mine' : hub.mode === 'void' ? 'void' : 'ring' });
         return;
       }
       if (isles) {

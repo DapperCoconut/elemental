@@ -120,9 +120,14 @@ unlisted, but the Mansion still runs campaign invasion nodes. Run `node .check-j
 
 ### The Hub
 
-A walkable place shared live with other players: market stalls (charms for shards), a four-floor mine (mimics, timed dungeons), a shrine that turns elemental shards into elements, a coliseum, and bots.
+A walkable place shared live with other players: market stalls (charms for shards), a four-floor mine (mimics, timed dungeons), a shrine that turns elemental shards into elements, a garden (seeds that ripen offline, event seeds, golden seeds), a coliseum, an auction, callouts (E) that bring bots over, and bots.
 `src/hub/`, `HubScene` (ground) + `HubUiScene` (menus). The `Hub` peer singleton is separate from `Net`, which only carries a duel.
-Arena hooks go through `HubArenaKit`. Run `.verify-hub.mjs`. Details: `docs/claude/hub.md`.
+Arena hooks go through `HubArenaKit`. Run `.verify-hub.mjs` and `.check-auction.mjs`. Details: `docs/claude/hub.md`.
+
+### Perfect Void (the Hub's boss)
+
+Four platforms round the shrine start a five-phase boss for Subterfuge, Wood, Earth and Electricity, people or bots: `src/voidboss/`, `hub.mode === 'void'`.
+Its hooks into those four kits go through `voidFight` (`VoidHooks.ts`). Run `.verify-void.mjs`. Details: `docs/claude/perfect-void.md`.
 
 ### Menu Style
 

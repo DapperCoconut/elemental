@@ -318,6 +318,9 @@ export function setUpModeKits(arena: ArenaScene, data: ArenaSceneData, difficult
       gameEnded: () => arena.gameEnded,
       rivalGone: () => arena.endOnlineMatch(true, 'Opponent disconnected'),
       leave: (back) => { if (arena.gameEnded) return; arena.gameEnded = true; arena.scene.start('HubScene', back); },
+      kit: (id) => arena.kits.get(id),
+      get sub() { return arena.subterfugeKit; },
+      get keys() { return { space: arena.spaceKey, e: arena.eKey, q: arena.qKey }; },
       addEnemy: (f) => arena.addMapEnemy(f),
       removeEnemy: (f) => arena.removeMapEnemy(f),
     });

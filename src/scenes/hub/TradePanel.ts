@@ -3,7 +3,7 @@ import { Sfx } from '../../audio';
 import * as PlayerData from '../../data/PlayerData';
 import { Barter, Deal, LOOK_MS, MAX_GOODS, Side, sideWorth } from '../../hub/HubBarter';
 import { botPurse } from '../../hub/HubBots';
-import { drawGoods, goodsState, hasOnlyOne, ownsGoods } from '../../hub/HubGoods';
+import { drawGoods, goodsKind, goodsState, hasOnlyOne, ownsGoods } from '../../hub/HubGoods';
 import { Hub } from '../../hub/HubNet';
 import type { Listing } from '../../hub/HubTypes';
 import { worthOf } from '../../hub/HubWorth';
@@ -33,7 +33,7 @@ export function buildTrade(ui: HubUiScene): void {
     for (const o of detail) o.destroy();
     detail = ui.later(() => { ui.goodsDetail(it.id, it, rx, detailY, 232); });
   };
-  const mine = (id: string): Listing => ({ kind: 'charm', id, price: 1, ...goodsState(id) });
+  const mine = (id: string): Listing => ({ kind: goodsKind(id), id, price: 1, ...goodsState(id) });
 
   // Left: everything you own.
   ui.goodsGrid(g, p.l + 22, p.t + 16, TEAL, {

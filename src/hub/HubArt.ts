@@ -3,7 +3,9 @@ import { mulberry32 } from '../campaign/town/TownLayout';
 import { drawProp } from '../campaign/town/TownProps';
 import { getTownTheme } from '../campaign/town/TownTheme';
 import { FONT_DISPLAY, mix } from '../ui';
-import { BENCHES, CAVE, EXIT, FOUNTAIN, isBotPlot, LAMPS, NORTH, PIT, PLAZA, PLOT_AT, POND, POOL, Pt, RING, SHRINE, STALL_W, TREES, WORLD } from './HubMap';
+import { BENCHES, CAVE, EXIT, FOUNTAIN, GARDEN, isBotPlot, LAMPS, NORTH, PIT, PLAZA, PLOT_AT, POND, POOL, Pt, RING, SHRINE, STALL_W, TREES, WORLD } from './HubMap';
+import { buildAuction } from './AuctionStage';
+import { buildGardenProps, drawGardenGround } from './GardenArt';
 import { drawGoods } from './HubGoods';
 import type { Stall } from './HubTypes';
 import { drawShrine, drawShrineGround } from './ShrineArt';
@@ -161,6 +163,10 @@ export function bakeGround(scene: Phaser.Scene): void {
   road(g, [{ x: 1560, y: 640 }, { x: 1700, y: 645 }, { x: RING.x - RING.rx - 80, y: RING.y }], 88, r);
   road(g, [{ x: 1050, y: 900 }, { x: 1050, y: 1110 }, { x: 1050, y: PIT.y - PIT.ry - 8 }], 84, r);
   road(g, [{ x: 1050, y: 340 }, { x: 1050, y: 150 }, { x: 1050, y: 34 }], 76, r);
+  // Its own dice, so the rest of the ground falls as it always has.
+  road(g, [{ x: 1642, y: 650 }, { x: 1655, y: 820 }, { x: 1800, y: 1040 }, { x: 1870, y: 1230 }, { x: GARDEN.l + 10, y: GARDEN.gate }], 58, mulberry32(77));
+  road(g, [{ x: 1060, y: 1104 }, { x: 1240, y: 1138 }, { x: 1330, y: 1262 }, { x: 1490, y: 1284 }, { x: 1660, y: 1262 }, { x: 1790, y: 1216 }, { x: 1866, y: 1226 }], 60, mulberry32(78));
+  drawGardenGround(g);
   pool(g, r);
   paveRings(g, PLAZA.x, PLAZA.y, PLAZA.rx, PLAZA.ry, r);
   // The pond.
@@ -234,9 +240,14 @@ export function buildProps(scene: Phaser.Scene): { caveSign: Phaser.GameObjects.
     g.fillStyle(0xd3c2ff, 1); g.fillTriangle(x - 7, y - 104, x + 7, y - 104, x, y - 120);
   }
   drawShrine(at(SHRINE.y - 4));
-  sign(scene, 146, 520, 'THE SHRINE', 0xb79cff);
+  sign(scene, 44, 466, 'THE SHRINE', 0xb79cff);
   sign(scene, 1196, 214, '▲  FISHING', 0x3a9aff);
   sign(scene, 1604, 540, 'COLISEUM  ►', 0xd84a4a);
+  sign(scene, 1735, 850, 'GARDEN  ▼', 0x6ac46a);
+  sign(scene, 2340, GARDEN.t + 2, 'THE GARDEN', 0x6ac46a);
+  buildGardenProps(at);
+  buildAuction(at);
+  sign(scene, 1190, 1010, 'AUCTION  ►', 0xe0566a);
   sign(scene, 236, 756, '◄  LEAVE', 0xb79cff);
   // The fountain's basin; its water is drawn live.
   {

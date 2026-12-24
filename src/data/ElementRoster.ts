@@ -336,13 +336,12 @@ export const ELEMENT_FORM_TABS: Record<string,
 /**
  * Seven finished kits that used to come out of the Vault, which is gone. Illusion, Emotion, Gold, Savor and Wood are taken from
  * the sea worms (`isles/sea/Runes.ts`); Devotion is for beating a Legend (`LEGEND_ELEMENT` in
- * `legends/LegendsRun.ts`); Death is cheat exclusive for now. A save that won one keeps it.
+ * `legends/LegendsRun.ts`). A save that won one keeps it.
  */
 export const VAULT_ELEMENTS: ElementDef[] = [
   { id: 'illusion', name: 'Illusion', emoji: '🎭', color: 0xb45cff, available: true },
   { id: 'conquest', name: 'Emotion', emoji: '🚩', color: 0xc23a2e, available: true },
   { id: 'passion', name: 'Devotion', emoji: '🙏', color: 0xf5e08a, available: true },
-  { id: 'death', name: 'Death', emoji: '⚰️', color: 0x4a4468, available: true },
   { id: 'fortune', name: 'Gold', emoji: '🪙', color: 0xd8a531, available: true },
   // Savor keeps the id `gum` (the slot was Slime's) — `slime` still belongs to Acid/Venom.
   { id: 'gum', name: 'Savor', emoji: '🍳', color: 0xf7b2d0, available: true },
@@ -481,6 +480,34 @@ export const INVASION_ELEMENTS: ElementDef[] = [
 ];
 
 /**
+ * Taken from Perfect Void, the boss behind the Hub's shrine (`voidboss/VoidRewards.ts`): one for each of the four elements
+ * that can face him, and Forsake for dropping your friends off the bridge. Cheat mode hands these out by the mode alone.
+ */
+export const VOID_ELEMENTS: ElementDef[] = [
+  // A gentleman in a top hat with a cane, and a face of static. Every hit makes them guiltier.
+  { id: 'memory', name: 'Memory', emoji: '🎩', color: 0x4a4458, available: true },
+  { id: 'death', name: 'Death', emoji: '⚰️', color: 0x4a4468, available: true },
+  // The hundredth element, in two forms on Space with a health bar each: bleach-white Basic (dictatorship, white buildings) and acid-green Acid (anarchism, black buildings). Builds factories, defenses and walls on a grid with an authority bar, hammers them into upgrades, marks enemies for its troops, and rules as the Dictator or riots as the Anarchist.
+  { id: 'alkaline', name: 'Alkaline', emoji: '🧪', color: 0xe9f1ff, available: true },
+  // Space the concept, not the place: red and white hollow squares, cuts in the arena, a dash into walls.
+  { id: 'space', name: 'Space', emoji: '🔲', color: 0xe3202f, available: true },
+  // A horned knight in black infernal armour with a huge drill: the whole floor digs down nine levels toward hell, enemies in the deep are crushed by pressure, dynamite, a minecart rail, hellfire hands, and a hole to Dante's circles.
+  { id: 'forsake', name: 'Forsake', emoji: '⛏️', color: 0xb01e1e, available: true },
+];
+
+/**
+ * Grown in the Hub's garden (`hub/HubGarden.ts`): a pollinated plant may hold a Wax Shard for the shrine, the Halloween
+ * seed bears Harvest and the Christmas one Joviality. Cheat mode hands these out by the mode alone.
+ */
+export const GARDEN_ELEMENTS: ElementDef[] = [
+  { id: 'wax', name: 'Wax', emoji: '🐝', color: 0xf2c85b, available: true },
+  // A cultist in a wendigo skull: seeds that plant themselves and grow, a Ritual that mutates them into amalgams, a knife that harvests pollen, the Mimic that hunts by flashlight, and the Egg of Fate.
+  { id: 'harvest', name: 'Harvest', emoji: '🎃', color: 0x8a4fc4, available: true },
+  // A Christmas elf: ornaments that shatter, gifts that lure, a wishlist, and a tree full of presents.
+  { id: 'joviality', name: 'Joviality', emoji: '🧝', color: 0x2fa84f, available: true },
+];
+
+/**
  * Elements with no obtainment yet. They exist to be played and tuned, so they are handed to a
  * cheat profile by the mode alone and are invisible to every unlock system in the game — no
  * recipe, no chest, no Lab tier. When one earns a real obtainment, move its row into whichever
@@ -488,21 +515,10 @@ export const INVASION_ELEMENTS: ElementDef[] = [
  * file. Campaign worlds for them still exist: a Sovereign is an opponent, not a pick.
  */
 export const TEST_ELEMENTS: ElementDef[] = [
-  { id: 'wax', name: 'Wax', emoji: '🐝', color: 0xf2c85b, available: true },
-  // A horned knight in black infernal armour with a huge drill: the whole floor digs down nine levels toward hell, enemies in the deep are crushed by pressure, dynamite, a minecart rail, hellfire hands, and a hole to Dante's circles.
-  { id: 'forsake', name: 'Forsake', emoji: '⛏️', color: 0xb01e1e, available: true },
-  // A cultist in a wendigo skull: seeds that plant themselves and grow, a Ritual that mutates them into amalgams, a knife that harvests pollen, the Mimic that hunts by flashlight, and the Egg of Fate.
-  { id: 'harvest', name: 'Harvest', emoji: '🎃', color: 0x8a4fc4, available: true },
   // A golden god who cannot be hurt: it spends 400 power building champions (host + mods) to fight for it.
   { id: 'immortality', name: 'Immortality', emoji: '👑', color: 0xffd34a, available: true },
   // A black-and-white rubber-hose cartoon: finger guns, banana peels and a six-ton anvil.
   { id: 'ink', name: 'Ink', emoji: '🖋️', color: 0x1a1a1a, available: true },
-  // A gentleman in a top hat with a cane, and a face of static. Every hit makes them guiltier.
-  { id: 'memory', name: 'Memory', emoji: '🎩', color: 0x4a4458, available: true },
-  // Space the concept, not the place: red and white hollow squares, cuts in the arena, a dash into walls.
-  { id: 'space', name: 'Space', emoji: '🔲', color: 0xe3202f, available: true },
-  // A Christmas elf: ornaments that shatter, gifts that lure, a wishlist, and a tree full of presents.
-  { id: 'joviality', name: 'Joviality', emoji: '🧝', color: 0x2fa84f, available: true },
   // A street thug on flint ice skates: scratch trails that blow when they close, spark dashes, wall grinds and a fault line.
   { id: 'friction', name: 'Friction', emoji: '⛸️', color: 0x4b4d55, available: true },
   // A blue riot cop: a shield held out to the right, a crippling baton, protestors, tear gas, a taser and Martial Law.
@@ -515,8 +531,6 @@ export const TEST_ELEMENTS: ElementDef[] = [
   { id: 'code', name: 'Code', emoji: '💻', color: 0x22ff66, available: true },
   // An all-sports athlete in a football helmet: golf balls that bounce and score their strokes, springs, a touchdown pass to wide receivers, a baseball bat that drives balls and knocks shots back on fire, a skateboard with tricks and rails, and a dunk that cracks the floor. Sprints on a stamina bar.
   { id: 'adrenaline', name: 'Adrenaline', emoji: '🏈', color: 0xff5a1f, available: true },
-  // The hundredth element, in two forms on Space with a health bar each: bleach-white Basic (dictatorship, white buildings) and acid-green Acid (anarchism, black buildings). Builds factories, defenses and walls on a grid with an authority bar, hammers them into upgrades, marks enemies for its troops, and rules as the Dictator or riots as the Anarchist.
-  { id: 'alkaline', name: 'Alkaline', emoji: '🧪', color: 0xe9f1ff, available: true },
 ];
 
 /** Abstract combined elements — created by fusing two abstract elements in a Lvl 1+ Lab. */
@@ -563,17 +577,29 @@ export function unlockedExtraElements(): ElementDef[] {
   const unlockedSea = SEA_ELEMENTS.filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id));
   const unlockedInvasion = INVASION_ELEMENTS.filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id));
   const unlockedKing = KING_ELEMENTS.filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id));
-  // No obtainment at all — the cheat profile is the only save that may pick these, bar one that won Harvest while a quest gave it.
-  const unlockedTest = TEST_ELEMENTS.filter((e) => isCheatMode() || (e.id === 'harvest' && PlayerData.isElementUnlocked(e.id)));
+  const unlockedVoid = VOID_ELEMENTS.filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id));
+  const unlockedGarden = GARDEN_ELEMENTS.filter((e) => isCheatMode() || PlayerData.isElementUnlocked(e.id));
+  // No obtainment at all — the cheat profile is the only save that may pick these.
+  const unlockedTest = isCheatMode() ? TEST_ELEMENTS : [];
   return [
     ...unlockedCombined, ...unlockedAbstract, ...unlockedAbstractCombined, ...unlockedDivine,
-    ...unlockedFinale, ...unlockedUnstable, ...unlockedVault, ...unlockedQuest, ...unlockedMine, ...unlockedCrate, ...unlockedMarket, ...unlockedSea, ...unlockedInvasion, ...unlockedKing, ...unlockedTest,
+    ...unlockedFinale, ...unlockedUnstable, ...unlockedVault, ...unlockedQuest, ...unlockedMine, ...unlockedCrate, ...unlockedMarket, ...unlockedSea, ...unlockedInvasion, ...unlockedKing, ...unlockedGarden, ...unlockedVoid, ...unlockedTest,
   ];
 }
 
 /** The base five plus everything this save has unlocked — the full pickable roster. */
 export function allSelectableElements(): ElementDef[] {
   return [...ELEMENTS, ...unlockedExtraElements()];
+}
+
+/** Everything this save has yet to unlock, in roster order: the grey tiles after the pickable ones. */
+export function lockedElements(): ElementDef[] {
+  const owned = new Set(allSelectableElements().map((e) => e.id));
+  return [
+    ...COMBINED_ELEMENTS, ...ABSTRACT_ELEMENTS, ...ABSTRACT_COMBINED_ELEMENTS, ...DIVINE_ELEMENTS, ...FINALE_ELEMENTS, ...UNSTABLE_ELEMENTS,
+    ...VAULT_ELEMENTS, ...QUEST_ELEMENTS, ...MINE_ELEMENTS, ...CRATE_ELEMENTS, ...MARKET_ELEMENTS, ...SEA_ELEMENTS, ...INVASION_ELEMENTS,
+    ...KING_ELEMENTS, ...GARDEN_ELEMENTS, ...VOID_ELEMENTS, ...TEST_ELEMENTS,
+  ].filter((e) => !owned.has(e.id));
 }
 
 /**
@@ -596,5 +622,7 @@ export function findElementDef(id: string): ElementDef | undefined {
     ?? SEA_ELEMENTS.find((e) => e.id === id)
     ?? INVASION_ELEMENTS.find((e) => e.id === id)
     ?? KING_ELEMENTS.find((e) => e.id === id)
+    ?? GARDEN_ELEMENTS.find((e) => e.id === id)
+    ?? VOID_ELEMENTS.find((e) => e.id === id)
     ?? TEST_ELEMENTS.find((e) => e.id === id);
 }

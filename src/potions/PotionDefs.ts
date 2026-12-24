@@ -24,7 +24,7 @@ export const SIZES: Record<PotionSize, { name: string; vessel: string; fights: n
 export type PotionUse = 'fight' | 'timed' | 'quest' | 'once' | 'held' | 'sea' | 'inert';
 export type PotionEmblem =
   | 'skull' | 'plus' | 'wing' | 'cog' | 'flame' | 'fish' | 'leaf' | 'feather' | 'fist' | 'bolt' | 'fang' | 'dice' | 'note' | 'halo'
-  | 'hook' | 'pick' | 'coin' | 'arrow' | 'sword' | 'heart' | 'eye' | 'cup';
+  | 'hook' | 'pick' | 'coin' | 'arrow' | 'sword' | 'heart' | 'eye' | 'cup' | 'pumpkin' | 'cauldron' | 'mug' | 'snowflake';
 
 export interface PotionDef {
   id: string;
@@ -72,6 +72,12 @@ const list: PotionDef[] = [
   { id: 'progression', name: 'Progression Potion', color: 0x5a7aff, emblem: 'arrow', use: 'timed', worth: 110, text: 'Mastery and Splice attunement progress count 50% more.', xText: 'Mastery and Splice attunement progress count twice over.' },
   { id: 'slayer', name: 'Slayer Potion', color: 0x9a2a5a, emblem: 'sword', use: 'timed', worth: 90, text: '+30% damage to husks.', xText: '+70% damage to husks.' },
 
+  // Grown from the garden's event seeds, and got no other way.
+  { id: 'pumpkin', name: 'Pumpkin Potion', color: 0xff8a1e, emblem: 'pumpkin', use: 'fight', worth: 80, text: '+8% move speed, and +30% damage to foes below 30% HP.', xText: '+18% move speed, and +70% damage to foes below 30% HP.', effect: { stats: { speed: 8 }, when: { foeLow: { damage: 30 } } }, xEffect: { stats: { speed: 18 }, when: { foeLow: { damage: 70 } } } },
+  { id: 'witch', name: 'Witch\'s Brew', color: 0x9a4af0, emblem: 'cauldron', use: 'fight', worth: 80, text: '+8% damage, and 8% of the damage you deal heals you.', xText: '+18% damage, and 18% of the damage you deal heals you.', effect: { stats: { damage: 8, lifesteal: 8 } }, xEffect: { stats: { damage: 18, lifesteal: 18 } } },
+  { id: 'cocoa', name: 'Hot Cocoa Potion', color: 0x9a5a34, emblem: 'mug', use: 'fight', worth: 80, text: 'Heals 1 HP a second.', xText: 'Heals 2.5 HP a second.', effect: { stats: { regen: 1 } }, xEffect: { stats: { regen: 2.5 } } },
+  { id: 'frost', name: 'Frost Potion', color: 0x9adcff, emblem: 'snowflake', use: 'fight', worth: 80, text: '10% less damage taken, and an 8% chance to dodge a hit.', xText: '22% less damage taken, and an 18% chance to dodge a hit.', effect: { stats: { armor: 10, dodge: 8 } }, xEffect: { stats: { armor: 22, dodge: 18 } } },
+
   // Got in one way only.
   { id: 'cure', name: 'The Cure', color: 0xf4f4ff, emblem: 'heart', use: 'once', worth: 1500, oneSize: true, text: 'You can hold one more potion before you are intoxicated, for good.' },
   { id: 'nightmare', name: 'Nightmare Potion', color: 0x5a2a8a, emblem: 'eye', use: 'inert', worth: 200, oneSize: true, text: 'It does nothing. For now.' },
@@ -81,6 +87,8 @@ export const POTIONS: readonly PotionDef[] = list;
 const byId = new Map(list.map((p) => [p.id, p]));
 export const getPotion = (id: string): PotionDef | undefined => byId.get(id);
 
+/** From event seeds only: nothing else may roll them. */
+export const SEASONAL = ['pumpkin', 'witch', 'cocoa', 'frost'];
 export const COMMON = ['damage', 'heal', 'speed', 'clock'];
 export const ISLE_POTION: Record<string, string> = Object.fromEntries(list.filter((p) => p.isle).map((p) => [p.isle!, p.id]));
 /** Fight potions the Lab will mix with each other, and that a Gamble can turn into. */

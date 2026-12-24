@@ -8,8 +8,9 @@ import { DIFFICULTY_PRESETS, NpcOpponent } from '../entities/NpcOpponent';
 import { FONT_DISPLAY, FONT_UI, mix } from '../ui';
 import type { HubArenaApi } from './HubArenaKit';
 import { botCard, botPos, BOTS } from './HubBots';
+import { Calls } from './HubCalls';
 import type { HubReturn } from './HubDuel';
-import { drawElementShard, goodsName, SHARD_ELEMENTS, shardId } from './HubGoods';
+import { drawElementShard, goodsName, MINE_SHARDS, shardId } from './HubGoods';
 import { DUNGEON_FLOOR, floorGems, FLOORS, gemMax, GEMS, MAX_BLOW, reward, trapdoorChance } from './HubMine';
 import { Hub, HubListener } from './HubNet';
 import { lastFind } from './HubPay';
@@ -34,6 +35,8 @@ const USE_MS = 1000;
 const TRAP_MS = 45_000;
 /** What a regular takes off a dungeon creature each second. */
 const HELP_DPS = 6;
+/** What each of those you called along takes off your gem a second. */
+const PARTY_DPS = 8;
 
 type Spec = [kind: FoeKind, x: number, y: number, r: number, hp: number, bite?: number];
 /** The five floors of a dungeon: seconds, and what has to be gone by then. The first of each sits in the npc seat. */
@@ -269,7 +272,7 @@ export class MineKit {
   // ── Dungeons ─────────────────────────────────────────────────────────
 
   enterDungeon(): void {
-    this.dungeon = { room: 0, left: 0, from: this.floor, phase: 'fight', wait: 0, prize: null, opened: 0, help: BOTS.filter((b) => b.job === 'miner').map((b, i) => ({ id: b.id, x: 420 + i * 120, y: 540 })) };
+    this.dungeon = { room: 0, left: 0, from: this.floor, phase: 'fight', wait: 0, prize: null, opened: 0, help: BOTS.filter((b) => b.job === 'miner' || Calls.party.includes(b.id)).map((b, i) => ({ id: b.id, x: 420 + i * 120, y: 540 })) };
     this.openRoom(0);
   }
 
@@ -321,7 +324,7 @@ export class MineKit {
 
   private openChest(d: Dungeon): void {
     if (d.prize) return;
-    const el = SHARD_ELEMENTS[Math.floor(Math.random() * SHARD_ELEMENTS.length)];
+    const el = MINE_SHARDS[Math.floor(Math.random() * MINE_SHARDS.length)];
     PlayerData.addElementShard(el);
     d.prize = this.prize = el;
     this.pads.find((p) => p.kind === 'chest')?.label.setText('');
@@ -467,6 +470,24 @@ export class MineKit {
     if (this.tally.text !== s) this.tally.setText(s);
   }
 
+  private party = new Map<string, { x: number; y: number }>();
+  /** Whoever answered "I'm mining!": they keep by you and hit what you hit, and it counts as your work. */
+  private drawParty(show: (id: string, card: HubCard, pos: HubPos, at: Foe | undefined) => void, delta: number): void {
+    const { player } = this.api, at = this.working?.up && !this.busy ? this.working : undefined;
+    Calls.party.forEach((id, i) => {
+      const b = BOTS.find((x) => x.id === id);
+      if (!b) return;
+      const p = this.party.get(id) ?? { x: player.x, y: player.y + 40 }, side = [2.5, 0.64, 1.57][i % 3];
+      const to = at ? { x: at.x + Math.cos(side) * (at.r + 70), y: at.y + Math.sin(side) * (at.r + 50) } : { x: player.x + Math.cos(side) * 72, y: player.y + Math.sin(side) * 60 };
+      const dx = to.x - p.x, dy = to.y - p.y, d = Math.hypot(dx, dy), step = Math.min(d, 0.2 * delta), far = d > 26;
+      if (d > 8) { p.x += (dx / d) * step; p.y += (dy / d) * step; }
+      this.party.set(id, p);
+      if (at && !far && at.gem >= 0) Hub.dig(at.gem, (PARTY_DPS * delta) / 1000);
+      const face = at ?? player;
+      show(id, botCard(b, Hub.now), { z: 'mine', x: p.x, y: p.y, f: Math.atan2(face.y - p.y, face.x - p.x), m: far }, far ? undefined : at);
+    });
+  }
+
   /** The others down here, bots and people, and what they are hitting. */
   private drawMiners(g: Phaser.GameObjects.Graphics, time: number, delta: number): void {
     const { scene } = this.api, live = new Set<string>(), d = this.dungeon, now = Hub.now;
@@ -500,6 +521,7 @@ export class MineKit {
         show(h.id, botCard(b, now), { z: 'mine', x: h.x, y: h.y, f: Math.atan2(dy, dx), m: far }, far ? undefined : at);
       }
     } else {
+      this.drawParty(show, delta);
       const at = (p: HubPos): Foe | undefined => this.foes.find((o) => o.gem === p.g);
       for (const b of BOTS) if (b.job === 'miner') { const p = botPos(b, now, Hub.gems); if (p.l === this.floor) show(b.id, botCard(b, now), p, at(p)); }
       for (const o of Hub.others.values()) if (o.pos.z === 'mine' && o.pos.l === this.floor) show(o.uid, o.card, o.pos, at(o.pos));

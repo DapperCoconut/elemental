@@ -18,7 +18,12 @@ and whoever else is playing. No server: PeerJS rooms with known ids.
 | `hub/HubMine.ts`, `HubPay.ts` | The gem table and rules; banking a broken gem |
 | `hub/MineKit.ts`, `MineFoes.ts`, `MineArt.ts` | The mine in the arena: floors and dungeons; what fights; how it looks |
 | `hub/HubGoods.ts`, `ShrineArt.ts` | Anything a stall can hold, elemental shards included; the shrine |
-| `hub/HubBots.ts` | The seven bots, their stock, positions, builds |
+| `hub/HubBots.ts` | The bots: seven with a post, ten regulars who stroll; their stock, positions, builds |
+| `hub/HubStroll.ts` | The regulars on foot; `route` in `HubMap` finds their way |
+| `hub/HubCalls.ts`, `scenes/hub/CallPanel.ts` | Callouts: who comes, what they want, haggling; the menu and their offers |
+| `hub/HubLots.ts` | The auction's rules, run by the keeper of the room: moods, limits, bidding |
+| `hub/HubAuction.ts`, `AuctionStage.ts`, `scenes/hub/AuctionPanel.ts` | My side of the auction and settling; the block and what is said there; its menu |
+| `hub/HubGarden.ts`, `GardenArt.ts`, `scenes/hub/GardenPanel.ts` | The garden: rules and save; how it looks; its menu |
 | `hub/HubMap.ts`, `HubArt.ts` | Layout and walkability; ground, stalls, coliseum, pit |
 | `hub/ChatFilter.ts` | Word filter for chat and names |
 
@@ -28,13 +33,35 @@ Four public rooms of 16 (`elemental-hub-1-<protocol>-<c|n>-<n>`). The first play
 Two people opening at the same moment can land in different rooms; a lone host looks at the others after 25–40 s and merges.
 Cheat saves only meet cheat saves. `Hub` stays connected while its player is in the cave or a duel, so stalls keep selling.
 
-Bots are pure functions of `Hub.now` (the host's clock): nothing about them is sent.
+Bots are pure functions of `Hub.now` (the host's clock): nothing about them is sent. The regulars' *goals* are; each machine walks its own copy there.
+Anything that changes the bot list or how they are dealt changes what everybody sees: bump `HUB_VERSION`.
+
+## Callouts
+
+E with nothing in reach, C, or the loudspeaker button. What is said goes out as chat (`callIn` also takes it typed, "im mining"), and two or three free
+regulars walk over: with offers for your things (`sell`, your open stall first), their own to sell (`buy`), a swap, a challenge (fightable where you stand),
+or to come down the mine (`Calls.party`, `MineKit.drawParty`: they hit what you hit, and it counts as yours). 20 s between callouts; they wait 45 s.
+Haggling moves a price towards `Ask.last`; the first "that is as far as I go" is a warning, and after it they may leave. "I'm auctioning" makes your lot `hot`.
+Other machines show visitors too, but picked by their own dice, and only the caller's can be dealt with.
+
+## The auction
+
+South-east of the market (`BLOCK`). One lot at a time, `Hub.lot`, run by the keeper of the room and sent whenever it changes (`lot`, `bid`, `heat`).
+A regular puts something up 70–150 s after the last lot, opening at 30–65 % of its worth; the block is anybody's in between.
+
+- **Moods** (`moodOf`, from the lot's id): war 30 % (the two keenest go to 112–162 % of its worth and answer each other fast), cool 14 %, usual the rest. Called
+  over: 42 % and 5 %, and two more bidders. On average a lot opened at half brings about 0.97 of its worth; one opened at 130 % sells one time in four.
+- A bid stands 11 s; 40 s for the first. A bidder who leaves the Hub starts it again; a seller who leaves takes the lot along.
+- **Nothing changes hands until the hammer.** Against a regular each side settles alone. Between two players the winner collects through the stall exchange
+  (`Trade.claim`, `Trade.auction.owes`). What is on the block is held back from stall and table.
+
+Run `node .check-auction.mjs` after touching limits, timing, `HAUNTS` or anything that blocks the way.
 
 ## Prices
 
 Sellers ask what they like; `worthOf(id, state)` is only the recommendation. It is the work of getting the thing, in shards: a court charm is
 the court's own champions' coins and difficulty against the shop price, plus the road there (180–720); fish 520–790; star signs 2400; elemental
-shards 800; each ascension adds 224. The regulars buy from open stalls: `saleMs` is the average wait (1 min at 70 %, 4 at 100 %, 15 at
+shards 800; seeds 70 % of the gardener's price; each ascension adds 224. The regulars buy from open stalls: `saleMs` is the average wait (1 min at 70 %, 4 at 100 %, 15 at
 130 %, never past 220 %), rolled by the stall owner's machine only. Bot asking prices (`asking`) wander from 62 % to 156 %.
 
 ## Trading face to face
@@ -79,11 +106,33 @@ Challenges need both on the sand (`inRing`). Bots pay `SHARD_REWARDS` for their 
 Players duel over `Net`, exactly like an online lobby match. The crowd sees `HubPos.d` (position, health, cast count), side 1 mirrored.
 A rival silent for 10 s on both `Net` and `Hub` forfeits (`rivalGone`): `Net` alone does not notice a closed tab.
 
+## Perfect Void
+
+The four platforms round the shrine (`VOID_PADS`, `VoidLobby`) and the seventh callout: see `perfect-void.md`.
+
 ## Testing
 
-`.verify-hub.mjs <title|look|panels|market|sell|trade|swap|mine|floors|mimic|elder|dungeon|kick|shrine|sweep|duel|watch|online|exits>`. `swap` is two clients trading with the script as the wire (lost messages included). `online` and `exits` run two clients over the public
+`.verify-hub.mjs <title|look|panels|market|sell|trade|swap|mine|floors|mimic|elder|dungeon|kick|shrine|garden|calls|auction|sweep|duel|watch|online|bids|exits>`. `swap` is two clients trading with the script as the wire (lost messages included). `online`, `bids` and `exits` run two clients over the public
 PeerJS broker: run them alone. The other parts are cut off from it, so they can run side by side. `sweep 0/6` … `5/6` takes every element down the cave;
 `CONTROL=1` repeats it on an ordinary fighter. Some elements land nothing with the script's hands in either; that says nothing about gems.
+
+## The garden
+
+South of the coliseum (`GARDEN`, `BED_AT`, `GARDENER` in `HubMap`): `HubGarden.ts` (seeds, beds, save key `elemental_garden`), `GardenArt.ts`,
+`scenes/hub/GardenPanel.ts`. Four beds to start, up to twelve for shards. Seeds: shard, potion, nucleus, crate. A bed stores when it was planted,
+so it grows by the clock with the game closed; what it bears is rolled as it is planted. Cheat saves grow 60 times as fast. Everyone sees only
+their own plants: nothing about them is sent. Run `node .check-garden.mjs` and `.verify-hub.mjs garden`.
+
+- **Golden Seed**: 1 % from picking any other plant (`GOLDEN_CHANCE`). Seven days to ripen, always great loot, and the seed comes back. Never sold by
+  the gardener, except to a cheat save.
+- **Event seeds** (`SeedDef.season`): Dark, Oct 18–31, bears Harvest; Jolly, Dec 18–31, bears Joviality. 600 shards, a day to ripen, three of the
+  season's own potions each (`SEASONAL` in `PotionDefs`, from nowhere else). Owning the element already makes it an Epic Treasure Crate. Sold only
+  in season by the player's own clock (always in cheat mode), but planted and traded all year.
+- **Pollination** (`pollenChance`): 4 %, golden 20 %, settled at planting and shown by bees from halfway. Bears twice, and 25 % of them hold a Wax
+  Shard, which the shrine turns into Wax. `MINE_SHARDS` is what the mine and the bots deal in; `SHARD_ELEMENTS` adds Wax.
+- What a bed bears (`Planted.got`) is a list of tokens separated by spaces; `pay` reads it.
+- **Seeds are goods** (`seed:<id>`): stalls and trades take them like shards. `seedWorth` is 70 % of the gardener's price while they sell it, so
+  reselling is no living.
 
 ## The pool
 

@@ -10,11 +10,11 @@ import { Net, NetMsg, NetStatus, NetMatchMode, NetPartyMember, NetPartySel, MAX_
 import { JOURNEY_CHART, isJourneyOpen } from '../invasion/journey/content';
 import type { InvasionMapId } from '../network/NetworkManager';
 import { INVASION_DIFFICULTIES } from '../invasion/InvasionKit';
-import { allSelectableElements, findElementDef } from '../data/ElementRoster';
+import { allSelectableElements, findElementDef, lockedElements } from '../data/ElementRoster';
 import {
   C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix, showToast, ElementPortrait,
   addPosterBackdrop, addPosterButton, addPosterHeader, addPosterPanel, addRosterTile, bakeTiles, fitText, fitTiles,
-  LEAN, leanPoints, leanSpan, paintLean, posterText, PosterButton, PosterHeader, RosterTile,
+  LEAN, leanPoints, leanSpan, paintLean, posterText, PosterButton, PosterHeader, RosterTile, wireUnlockTip,
 } from '../ui';
 import { Music } from '../audio';
 
@@ -306,22 +306,21 @@ export class OnlineLobbyScene extends Phaser.Scene {
     }
 
     // ── Your pick: the whole roster, on one page ──────────────────────
-    const pool = allSelectableElements(), top = 118, floor = 508, gap = 4;
+    const owned = allSelectableElements(), pool = [...owned, ...lockedElements()], top = 118, floor = 508, gap = 4;
     const { cols, tileW, tileH } = fitTiles(pool.length, splitX - 74, floor - top, { max: 92, min: 30, gap, aspect: 0.82 });
     const rows = Math.ceil(pool.length / cols), blockW = Math.min(cols, pool.length) * (tileW + gap) - gap;
     const gx0 = splitX / 2 - blockW / 2 + tileW / 2, gy0 = top + Math.max(0, (floor - top - rows * (tileH + gap) + gap) / 2) + tileH / 2;
     const tiles = pool.map((el, i) => {
-      const row = Math.floor(i / cols);
-      const tile = addRosterTile(this, {
-        id: el.id, name: el.name, color: el.color, w: tileW, h: tileH, y: gy0 + row * (tileH + gap),
-        x: gx0 + (i % cols) * (tileW + gap) + ((rows - 1) / 2 - row) * (tileH + gap) * LEAN,
-      });
+      const row = Math.floor(i / cols), grey = i >= owned.length;
+      const box = { w: tileW, h: tileH, y: gy0 + row * (tileH + gap), x: gx0 + (i % cols) * (tileW + gap) + ((rows - 1) / 2 - row) * (tileH + gap) * LEAN };
+      const tile = addRosterTile(this, { id: el.id, name: el.name, color: el.color, grey, ...box });
+      if (grey) wireUnlockTip(this, tile, el, box);
       this.phaseObjects.push(...tile.objects);
       this.tileByElement.set(el.id, tile);
       const rest = (): void => tile.paint({ state: this.mySel.elementId === el.id ? 'on' : 'idle' });
       tile.hit.on('pointerover', () => { if (this.mySel.elementId !== el.id) tile.paint({ state: 'hot' }); });
       tile.hit.on('pointerout', rest);
-      tile.hit.on('pointerdown', () => this.pickElement(el.id));
+      if (!grey) tile.hit.on('pointerdown', () => this.pickElement(el.id));
       return tile;
     });
     this.phaseObjects.push(bakeTiles(this, tiles));

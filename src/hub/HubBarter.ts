@@ -1,6 +1,6 @@
 import * as PlayerData from '../data/PlayerData';
 import { botPack, botPurse, botTaste, getBot, HubBot, stockSlot } from './HubBots';
-import { goodsName, goodsState, hasOnlyOne, ownsGoods, receiveGoods, shardOf, takeGoods } from './HubGoods';
+import { goodsKind, goodsName, goodsState, hasOnlyOne, ownsGoods, receiveGoods, takeGoods } from './HubGoods';
 import { Hub } from './HubNet';
 import { boughtFrom, markBought, noteEarned, shiftPurse, unlist } from './HubSave';
 import { cleanListings, HubDirect, Listing, MAX_PRICE } from './HubTypes';
@@ -48,13 +48,15 @@ export interface BarterEvents { note(s: string, good: boolean): void; opened(): 
 const side = (): Side => ({ goods: [], shards: 0, v: 0, ok: false });
 const empty = (s: Side): boolean => !s.goods.length && !s.shards;
 export const sideWorth = (s: Side): number => s.goods.reduce((a, g) => a + worthOf(g.id, g), s.shards);
-const listing = (id: string): Listing => { const s = goodsState(id); return { kind: shardOf(id) ? 'shard' : 'charm', id, price: 1, xp: s.xp, asc: s.asc }; };
+const listing = (id: string): Listing => { const s = goodsState(id); return { kind: goodsKind(id), id, price: 1, xp: s.xp, asc: s.asc }; };
 
 class HubBarter {
   deal: Deal | null = null;
   incoming: TradeAsk[] = [];
   outgoing: TradeAsk | null = null;
   events: BarterEvents | null = null;
+  /** On the auction block, so not to be traded away. */
+  onBlock: (id: string) => boolean = () => false;
   /** Mine to lead: waiting for `done`. Kept after it, to answer a repeated one. */
   private led: Swap[] = [];
   /** Theirs to lead: I have what they gave, and owe my half until `fin`. */
@@ -131,7 +133,7 @@ class HubBarter {
     const d = this.deal;
     if (!d || d.going) return;
     const had = d.mine.goods.some((g) => g.id === id);
-    if (!had && (d.mine.goods.length >= MAX_GOODS || !ownsGoods(id))) return;
+    if (!had && (d.mine.goods.length >= MAX_GOODS || !ownsGoods(id) || this.onBlock(id))) return;
     d.mine.goods = had ? d.mine.goods.filter((g) => g.id !== id) : [...d.mine.goods, listing(id)];
     this.mineChanged(d);
   }

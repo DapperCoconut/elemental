@@ -1,3 +1,4 @@
+import { voidFight, voidReach, voidTint } from '../../voidboss/VoidHooks';
 import Phaser from 'phaser';
 import { splashOf } from '../../entities/Fighter';
 import type { DamageOpts, Fighter } from '../../entities/Fighter';
@@ -90,6 +91,7 @@ const ROCK_TOUCH_CD = 500;
 const LAUNCH_SPEED = 500;
 const LD_LAUNCH_SPEED = 680;
 const LAUNCH_DMG = 40;
+const BIG_ROCK_MULT = 4;
 const LAUNCH_STUN_MS = 3000;
 const LAUNCH_LIFE_MS = 1200;
 const KNOCK_SPEED = 640;
@@ -155,7 +157,7 @@ interface Rush {
   trampled: Map<Fighter, number>;
 }
 interface Landing { sx: number; sy: number; lx: number; ly: number; start: number; end: number }
-interface Rock { g: Phaser.GameObjects.Graphics; hitCdUntil: number; sharp: boolean }
+interface Rock { g: Phaser.GameObjects.Graphics; hitCdUntil: number; sharp: boolean; /** One of Perfect Void's great rocks. */ big?: boolean }
 interface Side {
   main: Plate; back: Plate; left: Plate; right: Plate;
   split: boolean; shiftAt: number;
@@ -174,7 +176,7 @@ interface Side {
   ptrWasDown: boolean;
   lastSync: string; lastSyncAt: number; lastAimSent: number; lastAimAt: number;
 }
-interface Launched { owner: Owner; g: Phaser.GameObjects.Graphics; x: number; y: number; vx: number; vy: number; born: number; sharp: boolean; trail: number }
+interface Launched { owner: Owner; g: Phaser.GameObjects.Graphics; x: number; y: number; vx: number; vy: number; born: number; sharp: boolean; big?: boolean; trail: number }
 interface Thrown { owner: Owner; sprite: StoneShield; x: number; y: number; vx: number; vy: number; dist: number; dmg: number; spin: number; spiked: boolean }
 interface Shove { by: Owner; vx: number; vy: number; until: number; relayed: boolean }
 interface Pin { by: Owner; until: number; x: number; y: number; wallAng: number; relayed: boolean }
@@ -287,6 +289,8 @@ export class EarthKit implements KitModule {
   private ma(a: number): number { return Math.PI - a; }
   private send(id: string): void { if (this.online) this.api.broadcast(id); }
   private col(owner: Owner): EarthColorFn { return (base) => this.api.color(owner, base); }
+  /** Against Perfect Void the plates run purple. */
+  private shieldCol(owner: Owner): EarthColorFn { const c = this.col(owner); return voidFight ? voidTint(c) : c; }
   private up(owner: Owner, slot: string): boolean { return this.api.hasUpgrade(owner, slot); }
   private isReplica(owner: Owner): boolean { return owner === 'npc' && this.online; }
 
@@ -459,6 +463,21 @@ export class EarthKit implements KitModule {
     if (s.split) return (s.left.broken ? 0 : s.left.hp) + (s.right.broken ? 0 : s.right.hp);
     return s.main.broken ? 0 : s.main.hp;
   }
+  /** Perfect Void: a hit on somebody standing in your forcefield. Returns what the shield did not stop. */
+  guardAlly(n: number): number { return this.absorb('player', n, undefined); }
+  shieldFull(): number { return Math.max(1, this.side('player').main.max); }
+  /** Perfect Void: one of the great rocks he drops, up off the floor and into the dance. */
+  takeBigRock(x: number, y: number): boolean {
+    const s = this.side('player');
+    if (!this.isEarth('player') || s.piloting || !this.alive(this.api.player) || s.rocks.filter((r) => r.big).length >= 2) return false;
+    const g = this.api.scene.add.graphics().setDepth(8);
+    EarthFx.drawRock(g, voidTint(this.col('player')), 21, Math.random(), false);
+    g.setPosition(x, y);
+    s.rocks.push({ g, hitCdUntil: 0, sharp: false, big: true });
+    this.fx('player').debris(x, y, 12, { speed: 170, size: 4, life: 520, fall: 120, depth: 7 });
+    this.sfx('player', 'stone-rise', x, 1, 0.7);
+    return true;
+  }
   private frontUp(owner: Owner): boolean { return this.shieldHp(owner) > 0; }
   private spikedFront(owner: Owner): boolean {
     const s = this.side(owner);
@@ -622,7 +641,7 @@ export class EarthKit implements KitModule {
     const speed = rock.sharp ? LD_LAUNCH_SPEED : LAUNCH_SPEED;
     this.launched.push({
       owner, g: rock.g, x: rock.g.x, y: rock.g.y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
-      born: this.now, sharp: rock.sharp, trail: 0,
+      born: this.now, sharp: rock.sharp, big: rock.big, trail: 0,
     });
     s.boostUntil = this.now + LD_BOOST_MS;
     this.fx(owner).muzzleRubble(rock.g.x, rock.g.y, ang, 1, 8, false);
@@ -810,7 +829,7 @@ export class EarthKit implements KitModule {
       const dmg = (STRIKE_BASE + p.hp * STRIKE_PER_HP) * spike;
       const scale = p.kind === 'main' ? 1 : 0.72;
       // The plate that was on the arm is the one that flies.
-      const sprite = p.sprite ?? new StoneShield(this.api.scene, this.col(owner), { depth: 8, scale, spiked: p.spiked });
+      const sprite = p.sprite ?? new StoneShield(this.api.scene, this.shieldCol(owner), { depth: 8, scale, spiked: p.spiked });
       p.sprite = null;
       const sx = f.x + Math.cos(a) * SHIELD_DIST, sy = f.y + Math.sin(a) * SHIELD_DIST;
       this.thrown.push({
@@ -948,9 +967,10 @@ export class EarthKit implements KitModule {
       const slide = this.api.hasFocus(lr.owner, 'earth-rockslide');
       let hit: Fighter | null = null;
       for (const t of this.targetsOf(lr.owner)) {
-        if (Math.hypot(lr.x - t.x, lr.y - t.y) > 28) continue;
+        if (Math.hypot(lr.x - t.x, lr.y - t.y) > voidReach(t, 28) + (lr.big ? 14 : 0)) continue;
         hit = t;
-        this.hurt(lr.owner, t, LAUNCH_DMG, lr.x, lr.y);
+        const blow = (): void => { this.hurt(lr.owner, t, LAUNCH_DMG * (lr.big ? BIG_ROCK_MULT : 1), lr.x, lr.y); };
+        if (voidFight) voidFight.asRock(blow); else blow();
         const fx = this.fx(lr.owner);
         fx.impact(t.x, t.y, 74, { shards: 11, dust: 3, depth: 7, duration: 420 });
         this.shake(lr.owner, 190, 0.011);
@@ -1176,7 +1196,7 @@ export class EarthKit implements KitModule {
     s.titan = new EarthTitan({
       scene: this.api.scene,
       width: this.api.width,
-      height: this.api.height,
+      height: voidFight?.bottom ?? this.api.height,
       tint: this.col(owner),
       fx: this.fx(owner),
       targets: () => this.targetsOf(owner),
@@ -1194,7 +1214,7 @@ export class EarthKit implements KitModule {
         this.body(t)?.reset(x, t.y);
       },
       shake: (ms, k) => this.shake(owner, ms, k),
-    }, owner === 'npc', this.now);
+    }, owner === 'npc' || !!voidFight, this.now);
     s.piloting = true;
     s.titanLive = true;
     s.preHp = f.hp;
@@ -1574,7 +1594,7 @@ export class EarthKit implements KitModule {
           p.belt.update(delta, alpha);
         } else {
           if (!p.sprite) {
-            p.sprite = new StoneShield(this.api.scene, c, {
+            p.sprite = new StoneShield(this.api.scene, this.shieldCol(owner), {
               steel: p.kind === 'back', depth: p.kind === 'back' ? 6 : 7, scale, spiked: p.spiked,
             });
           }

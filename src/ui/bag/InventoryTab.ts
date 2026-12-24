@@ -182,5 +182,5 @@ function shards(h: BagHost, top: number): void {
     drawElementShard(h.g, cx, cy - rh * 0.12, rh * 0.24, el?.color ?? 0xffffff, n ? 1 : 0.2);
     bagText(h, cx, cy + rh * 0.32, n ? `${el?.name ?? id} ${n}` : el?.name ?? id, 9, n ? T.bright : T.faint, { ox: 0.5, oy: 0.5, depth: DEPTH.content });
   });
-  bagText(h, x + w / 2, h.box.y + h.box.h - 20, 'Found in the Hub\'s mine. The shrine down there turns them into elements.', 11, T.dim, { ox: 0.5, oy: 0.5 });
+  bagText(h, x + w / 2, h.box.y + h.box.h - 20, 'Found in the Hub\'s mine, and Wax in its garden. The shrine turns them into elements.', 11, T.dim, { ox: 0.5, oy: 0.5 });
 }

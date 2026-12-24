@@ -2,7 +2,8 @@ import { charmPrice, getCharm } from '../data/charms/CharmDefs';
 import type { CharmState } from '../data/charms/CharmSave';
 import { SHARD_REWARDS } from '../data/Upgrades';
 import { ALL_ISLE_IDS, getCourt } from '../isles/IslesRegistry';
-import { shardOf } from './HubGoods';
+import { seedWorth } from './HubGarden';
+import { hasOnlyOne, seedOf, shardOf } from './HubGoods';
 
 /**
  * What everything is worth, in shards: the work of getting one yourself, priced at what a duel of the same difficulty
@@ -17,7 +18,7 @@ const PER_ISLE = 30, PER_TIER = 40;
 const FISH = 520;
 /** A whole legend won, for one sign out of three. */
 const STAR = 2400;
-/** One rock in ten hides a dungeon; five timed floors; one shard of five kinds. */
+/** One rock in ten hides a dungeon; five timed floors; one shard of five kinds. Wax takes about a hundred plants. */
 const SHARD = 800;
 /** A point toward a charm's next level: a won Isles fight, shared with whatever else is in the crest. */
 const PER_POINT = 28, POINTS_PER_ASCENSION = 8;
@@ -46,7 +47,10 @@ function baseWorth(id: string): number {
 
 /** The recommended price of one of these, as far along as it is. */
 export function worthOf(id: string, s: Pick<CharmState, 'xp' | 'asc'>): number {
-  return tidy(baseWorth(id) + (shardOf(id) ? 0 : (s.asc * POINTS_PER_ASCENSION + (s.asc >= 2 ? 0 : Math.min(s.xp, POINTS_PER_ASCENSION))) * PER_POINT));
+  // Not kept with the rest: an event seed's worth goes with the calendar.
+  const seed = seedOf(id);
+  if (seed) return Math.max(5, Math.round(seedWorth(seed) / 5) * 5);
+  return tidy(baseWorth(id) + (!hasOnlyOne(id) ? 0 : (s.asc * POINTS_PER_ASCENSION + (s.asc >= 2 ? 0 : Math.min(s.xp, POINTS_PER_ASCENSION))) * PER_POINT));
 }
 
 // ── How fast it sells ──────────────────────────────────────────────────

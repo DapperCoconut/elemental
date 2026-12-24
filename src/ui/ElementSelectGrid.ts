@@ -2,7 +2,7 @@ import { openCrest } from '../scenes/CrestScene';
 import Phaser from 'phaser';
 import * as PlayerData from '../data/PlayerData';
 import { getMasteryDef } from '../data/Mastery';
-import { ElementDef, ELEMENTS, ELEMENT_DATA_MAP, findElementDef, unlockedExtraElements } from '../data/ElementRoster';
+import { allSelectableElements, ElementDef, ELEMENT_DATA_MAP, findElementDef, lockedElements } from '../data/ElementRoster';
 import { getElementProfile } from '../data/ElementProfiles';
 import { C, T, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix } from './Theme';
 import { addPagerButton } from './Button';
@@ -10,6 +10,7 @@ import { fillStar, strokeStar } from './Shapes';
 import { ElementPanels } from './ElementPanels';
 import { addFighterCard, addPosterButton, addVsMark, HEADER_H, LEAN, leanPoints, leanSpan, posterText } from './Poster';
 import { addRosterTile, bakeTiles, fitTiles, legible, TileLook } from './RosterTiles';
+import { wireUnlockTip } from './UnlockTip';
 
 export interface ElementGridOptions {
   /** Where the roster starts; it fills down to the match-up strip. Under the poster header by default. */
@@ -56,6 +57,7 @@ const shutdownHooked = new WeakSet<Phaser.Scene>();
 /**
  * The character select: the whole roster on one page as small photograph tiles, and along the bottom the match-up it is
  * building — you in the left corner, your foe in the right, live and large, with the pick's dossier between them.
+ * Elements still to be unlocked come last, in grey; pointing at one says how to get it.
  * Clicking a tile puts that fighter in the corner; CONTINUE (or the tile again) confirms it.
  *
  * Every screen that asks "which element" draws this: the duel, the campaign, Legends, ranked and the Hub. One grid, one
@@ -82,7 +84,7 @@ export function renderElementGrid(
   const top = (opts.top ?? HEADER_H) + 6, stripTop = height - STRIP_H;
   // The block leans with everything else, so its rows need a little room to slide sideways in.
   const gridW = width - MARGIN * 2 - 50, GAP = 4;
-  const roster: ElementDef[] = [...ELEMENTS, ...unlockedExtraElements()];
+  const owned = allSelectableElements(), roster: ElementDef[] = [...owned, ...lockedElements()];
   let gridH = stripTop - top - 8;
   const limits = { max: 104, min: 44, gap: GAP, aspect: 0.82 };
   let fit = fitTiles(roster.length, gridW, gridH, limits);
@@ -117,7 +119,7 @@ export function renderElementGrid(
     prior && prior.key === selKey && roster.some((e) => e.id === prior.id) ? prior.id : null;
   const paint = (t: Tile): void => {
     const state: TileLook['state'] = t.id === selectedId ? 'on' : t.id === hovered ? 'hot' : 'idle';
-    t.paint({ state, muted: !t.clickable, struck: t.locked !== null });
+    t.paint({ state, muted: !t.clickable && !t.grey, struck: t.locked !== null && !t.grey });
   };
 
   // ── The strip: two corners, and the pick's dossier between them ────────
@@ -148,7 +150,7 @@ export function renderElementGrid(
 
   const confirm = (t: Tile): void => {
     if (!t.clickable) {
-      if (t.el.available && opts.onLockedSelect) opts.onLockedSelect(t.id);
+      if (!t.grey && t.el.available && opts.onLockedSelect) opts.onLockedSelect(t.id);
       return;
     }
     selection.delete(scene);
@@ -196,9 +198,10 @@ export function renderElementGrid(
 
     const small = [
       { label: 'INFO', color: 0x2f7fc4, onClick: () => opts.panels.showElementInfo(el.id, width, height, cx) },
-      { label: 'MASTERY', color: t.mastered ? 0xb8860b : 0x55557a, onClick: () => opts.panels.openMastery(el.id, width, height, cx) },
-      { label: 'CREST', color: 0xc4581c, onClick: () => openCrest(scene, el.id, 'other') },
-      ...(opts.showCustomize !== false ? [{ label: 'CUSTOMIZE', color: 0x7a3fe0, onClick: () => opts.panels.openCustomize(el.id, width, height, cx) }] : []),
+      // The rest is for a fighter you have.
+      ...(t.grey ? [] : [{ label: 'MASTERY', color: t.mastered ? 0xb8860b : 0x55557a, onClick: () => opts.panels.openMastery(el.id, width, height, cx) },
+      { label: 'CREST', color: 0xc4581c, onClick: () => openCrest(scene, el.id, 'other') }]),
+      ...(opts.showCustomize !== false && !t.grey ? [{ label: 'CUSTOMIZE', color: 0x7a3fe0, onClick: () => opts.panels.openCustomize(el.id, width, height, cx) }] : []),
     ];
     const sw = (right - left - (small.length - 1) * 4) / small.length;
     small.forEach((b, i) => add(addPosterButton(scene, { x: left + sw / 2 + i * (sw + 4), y: height - 63, w: sw, h: 24, label: b.label, size: 11, color: b.color, onClick: b.onClick }).container));
@@ -206,7 +209,7 @@ export function renderElementGrid(
     const locked = t.locked ?? (el.available ? null : 'COMING SOON');
     add(addPosterButton(scene, {
       x: midX, y: height - 26, w: right - left, h: 40, label: locked ?? 'CONTINUE', size: locked ? 15 : 21,
-      color: enemy ? 0xd11f38 : 0x16a34a, disabled: locked !== null && !(el.available && opts.onLockedSelect), onClick: () => confirm(t),
+      color: enemy ? 0xd11f38 : 0x16a34a, disabled: locked !== null && (t.grey || !(el.available && opts.onLockedSelect)), onClick: () => confirm(t),
     }).container);
   };
 
@@ -214,12 +217,13 @@ export function renderElementGrid(
   shown.forEach((el, i) => {
     const row = Math.floor(i / cols), y = gy0 + row * (tileH + GAP) + tileH / 2;
     const x = cx - blockW / 2 + (i % cols) * (tileW + GAP) + tileW / 2 + ((usedRows - 1) / 2 - row) * (tileH + GAP) * LEAN;
-    const locked = opts.lockedLabel?.(el) ?? null, mastered = el.available && PlayerData.isMasteryEnabled(el.id);
+    const grey = page * perPage + i >= owned.length, locked = grey ? 'NOT UNLOCKED' : opts.lockedLabel?.(el) ?? null, mastered = !grey && el.available && PlayerData.isMasteryEnabled(el.id);
     const color = mastered ? getMasteryDef(el.id)?.enhancedColor ?? el.color : el.color;
-    const t: Tile = Object.assign(addRosterTile(scene, { id: el.id, name: el.name, color, x, y, w: tileW, h: tileH, mastered }), { el, locked, color, clickable: el.available && locked === null });
+    const t: Tile = Object.assign(addRosterTile(scene, { id: el.id, name: el.name, color, x, y, w: tileW, h: tileH, mastered, grey }), { el, locked, color, clickable: el.available && locked === null });
     tiles.push(t);
     paint(t);
     out.push(...t.objects);
+    if (grey) wireUnlockTip(scene, t, el, { x, y, w: tileW, h: tileH });
     t.hit.on('pointerover', () => { hovered = el.id; paint(t); });
     t.hit.on('pointerout', () => { if (hovered === el.id) hovered = null; paint(t); });
     t.hit.on('pointerdown', () => {

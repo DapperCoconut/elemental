@@ -8,7 +8,7 @@ import { RECIPES } from '../data/Recipes';
 import { UNSTABLE_RECIPES } from '../data/UnstableRecipes';
 import { GIVERS, getGiver, HARVEST_LEVEL, SILENCE_WAVE } from './QuestData';
 import { harderTask, isCounted, taskGoal, taskText, vileReward } from './QuestText';
-import { bottleKey, POTIONS } from '../potions/PotionDefs';
+import { bottleKey, POTIONS, SEASONAL } from '../potions/PotionDefs';
 import { giveCrate, givePotion, takePotion } from '../potions/PotionSave';
 import type { ElementFilter, GiverId, JournalId, Quest, QuestBounty, QuestEvent, QuestReward, QuestTask } from './QuestTypes';
 
@@ -220,7 +220,7 @@ export function turnIn(id: GiverId): Quest | null {
 }
 
 /** Any X-Potion but the ones got in one way only. */
-const randomX = (): string => { const all = POTIONS.filter((p) => p.xText && !['slayer', 'respite'].includes(p.id)); return bottleKey([all[Math.floor(Math.random() * all.length)].id], 'x'); };
+const randomX = (): string => { const all = POTIONS.filter((p) => p.xText && !['slayer', 'respite', ...SEASONAL].includes(p.id)); return bottleKey([all[Math.floor(Math.random() * all.length)].id], 'x'); };
 
 function pay(r: QuestReward): void {
   for (const p of r.potions ?? []) givePotion(p);
