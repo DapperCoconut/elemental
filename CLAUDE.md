@@ -85,7 +85,7 @@ in `splashOf(owner, r)`. Run `node .check-charms.mjs`. Details: `docs/claude/cha
 ### Focuses (perks are retired)
 
 One playstyle per element: a boost to part of its kit, nerfs elsewhere, and a tint (`src/data/Focuses.ts`, `FocusKit`).
-Cheat mode only for now; all 100 elements have three (`src/data/focuses/` holds everything after the Lab fusions). A new element needs three. Kits read `hasFocus(owner, id)`; don't add perks or `hasPerk` branches.
+Each element has one mixed in the Lab, one in the Disgraced Lab (`src/data/FocusRecipes.ts`) and one with no source yet; cheat mode has all. All 100 elements have three (`src/data/focuses/` holds everything after the Lab fusions). A new element needs three. Kits read `hasFocus(owner, id)`; don't add perks or `hasPerk` branches.
 Run `node .check-focuses.mjs` and `.verify-focuses.mjs <element>`. Details: `docs/claude/focuses.md`.
 
 ### Potions, crates and fishing

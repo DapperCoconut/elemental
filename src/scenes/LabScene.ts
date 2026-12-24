@@ -3,6 +3,8 @@ import Phaser from 'phaser';
 import * as PlayerData from '../data/PlayerData';
 import { isCheatMode } from '../data/Cheats';
 import { findRecipe, Recipe } from '../data/Recipes';
+import { FocusDef } from '../data/Focuses';
+import { findFocusMix, isAbstractVial, isLabMade } from '../data/FocusRecipes';
 import { ABSTRACT_ELEMENT_IDS, ABSTRACT_ELEMENT_UNLOCK_MAP } from '../data/AbstractElements';
 import { findElementDef } from '../data/ElementRoster';
 import {
@@ -10,12 +12,14 @@ import {
   addBackButton, addButton, addCurrencyMenu, addModal, addElementCrest,
 } from '../ui';
 import { LabBench } from '../ui/LabBench';
+import { labMadeVials, VialShelf } from '../ui/VialShelf';
+import { showFocusCard } from '../ui/FocusCard';
 import { drawPlank, WOOD } from '../ui/Woodwork';
 import { SpeechBubble } from '../ui/SpeechBubble';
 import { ElementKeeper } from '../ui/characters/ElementKeeper';
 import { Music, Sfx } from '../audio';
 
-/** Two vials to a fusion. (Perk forging lived here too, until focuses replaced perks.) */
+/** Two vials to a fusion. Two plain ones make an element; a Lab-made one and a base make a focus. */
 const CAPACITY = 2;
 
 /** A forge ingredient. */
@@ -41,12 +45,12 @@ const ALL_ABSTRACT_ELEMENTS: LabElement[] = [
 type Outcome =
   | { kind: 'say'; say: string; mood: 'thinking' | 'grumpy' }
   | { kind: 'explode'; say: string }
-  | { kind: 'element' | 'sample'; recipe: Recipe; say: string };
+  | { kind: 'element' | 'sample'; recipe: Recipe; say: string }
+  | { kind: 'focus'; focus: FocusDef; say: string };
 
 const FLASK_X = 480;
 const FLASK_Y = 338;
 const BENCH_Y = 446;
-const VIAL_H = 58;
 
 export class LabScene extends Phaser.Scene {
   /** The flask, the vials and every animation between them. */
@@ -121,6 +125,12 @@ export class LabScene extends Phaser.Scene {
     this.bench = new LabBench(this, {
       flaskX: FLASK_X, flaskY: FLASK_Y, capacity: CAPACITY,
       elements: this.getAvailableElements(),
+      canPour: (id, poured) => {
+        const both = [...poured, id];
+        if (both.filter(isLabMade).length === 2) return 'Two Lab-made elements don\'t mix. Lab-made needs a base.';
+        if (both.some(isLabMade) && both.some(isAbstractVial)) return 'Lab-made with an abstract takes a Divine Nucleus. Not in this flask.';
+        return null;
+      },
       fullLine: 'Flask is full. Press COMBINE, or click the flask to empty it.',
       say: (line) => { this.alchemist?.setMood('grumpy'); this.bubble?.say([line]); },
       onPoured: (el, _poured, left) => {
@@ -236,7 +246,7 @@ export class LabScene extends Phaser.Scene {
   }
 
   private instruction(): string {
-    return 'Pour two vials into the flask and press COMBINE.';
+    return 'Pour two vials into the flask and press COMBINE.\nLab-made element + base = a focus.';
   }
 
   private costLine(): string {
@@ -244,7 +254,7 @@ export class LabScene extends Phaser.Scene {
   }
 
   private openingLine(): string {
-    return `Nuclei: ${PlayerData.getNuclei()}. Pour two vials into the flask and press COMBINE. One nucleus a mix, three for two abstracts.`;
+    return `Nuclei: ${PlayerData.getNuclei()}. One a mix, three for two abstracts. Lab-made and a base make a focus.`;
   }
 
   // ── Vials ──────────────────────────────────────────────────────────
@@ -258,10 +268,10 @@ export class LabScene extends Phaser.Scene {
   }
 
   private getAvailableElements(): LabElement[] {
-    return [...BASE_ELEMENTS, ...this.getUnlockedAbstractElements()];
+    return [...BASE_ELEMENTS, ...this.getUnlockedAbstractElements(), ...labMadeVials()];
   }
 
-  /** Base vials in a rack on the bench; abstract vials on a wall shelf above them. */
+  /** Base vials in a rack on the bench; abstract and Lab-made vials on a wall shelf above, a page at a time. */
   private buildVials(width: number): void {
     const rackLeft = 590;
     const rackW = width - rackLeft - 40;
@@ -278,7 +288,8 @@ export class LabScene extends Phaser.Scene {
     BASE_ELEMENTS.forEach((el, i) => this.bench.addVial(el, rackLeft + step * (i + 0.5), BENCH_Y - 18));
 
     const abstract = this.getUnlockedAbstractElements();
-    if (abstract.length > 0) {
+    const made = labMadeVials();
+    if (abstract.length + made.length > 0) {
       const shelfY = 300;
       const shelf = this.add.graphics().setDepth(DEPTH.panel);
       for (let i = 0; i < 5; i++) { shelf.fillStyle(0x000000, 0.1 * (1 - i / 5)); shelf.fillRect(rackLeft, shelfY + 10 + i * 2, rackW, 2); }
@@ -287,11 +298,7 @@ export class LabScene extends Phaser.Scene {
       for (const bx of [rackLeft + 20, rackLeft + rackW - 20]) {
         shelf.lineStyle(3, 0x3b3a44, 1); shelf.beginPath(); shelf.moveTo(bx, shelfY + 12); shelf.lineTo(bx, shelfY + 30); shelf.lineTo(bx + 14, shelfY + 12); shelf.strokePath();
       }
-      this.add.text(rackLeft + rackW / 2, shelfY - VIAL_H - 30, 'ABSTRACT', {
-        fontSize: '9px', fontFamily: FONT_DISPLAY, color: hex(mix(C.corrupt, 0xffffff, 0.3)), letterSpacing: 3,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-      const astep = rackW / Math.max(abstract.length, 3);
-      abstract.forEach((el, i) => this.bench.addVial(el, rackLeft + astep * (i + 0.5), shelfY - 1));
+      new VialShelf(this, this.bench, { x: rackLeft, y: shelfY, w: rackW, abstract, made, accent: C.arcane });
     }
   }
 
@@ -359,6 +366,16 @@ export class LabScene extends Phaser.Scene {
     const broke = (cost: number): Outcome => ({ kind: 'say', mood: 'grumpy', say: `That mix needs ${cost} nucle${cost === 1 ? 'us' : 'i'}. You have ${have}. The shop sells them.` });
 
     const [a, b] = ids;
+    if (isLabMade(a) || isLabMade(b)) {
+      const focus = findFocusMix('lab', a, b);
+      if (!focus) return { kind: 'say', mood: 'thinking', say: `${this.names(ids)}: Lab-made needs a base. Nothing spent.` };
+      const owner = findElementDef(focus.elementId)?.name ?? focus.elementId;
+      if (PlayerData.isFocusUnlocked(focus.id)) return { kind: 'say', mood: 'thinking', say: `${this.names(ids)} → ${focus.name}, a ${owner} focus. Already made. Nothing spent.` };
+      if (!PlayerData.spendNucleus()) return broke(1);
+      PlayerData.unlockFocus(focus.id);
+      this.refreshNuclei();
+      return { kind: 'focus', focus, say: `${this.names(ids)} → ${focus.name}, a ${owner} focus. One nucleus spent, ${PlayerData.getNuclei()} left.` };
+    }
     const a1 = ABSTRACT_ELEMENT_IDS.includes(a);
     const a2 = ABSTRACT_ELEMENT_IDS.includes(b);
     // Mixed base + abstract: fails and wastes 1 nucleus.
@@ -407,6 +424,14 @@ export class LabScene extends Phaser.Scene {
       if (outcome.kind === 'explode') {
         this.alchemist?.blacken(1);
         this.bench.explode(() => this.bubble?.say([outcome.say], { hold: 1200 }));
+        return;
+      }
+      if (outcome.kind === 'focus') {
+        this.alchemist?.setMood('pleased');
+        this.bench.succeed(outcome.focus.tint, () => {
+          showFocusCard(this, outcome.focus, () => this.resetBench());
+          this.bubble?.say([outcome.say], { hold: 1500 });
+        });
         return;
       }
       const color = findElementDef(outcome.recipe.result)?.color ?? C.arcane;

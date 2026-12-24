@@ -2,7 +2,8 @@
 
 A focus is one part of an element's kit to build a whole playstyle on: it pushes that part far past normal, takes
 several other stats down to pay for it, and turns everything the element draws to its own hue. One per element.
-They replaced perks on 2026-12-22. **Cheat mode only for now** (`focusesLive()` in `src/data/Focuses.ts`).
+They replaced perks on 2026-12-22. A normal save uses the ones it has unlocked; cheat mode has them all,
+and bots only bring one in cheat mode (`focusesLive()` in `src/data/Focuses.ts`).
 
 Done: all 100 elements, three each. An element with no entries simply shows no focus UI.
 
@@ -35,6 +36,18 @@ Done: all 100 elements, three each. An element with no entries simply shows no f
   whole time, and nothing they carry or copy sees it. Splice's `focusId` is a `quantum-…` one; what the loadout carries brings none.
 - A check that only reads "the bot dealt damage" can't pass for Death (deals none by design) or for Wood outside Briar.
 
+## Getting them
+
+`src/data/FocusRecipes.ts` holds both tables. A Lab-made element (the twenty in `Recipes.ts`) goes back in the flask with one plain vial:
+
+- **Lab**: + a base vial, 1 nucleus. 100 mixes, exactly one focus for every element.
+- **Disgraced Lab**: + an abstract vial, 1 Divine Nucleus. Another 100, one for every element.
+- **The third focus** of each element has no source yet (`UNMIXED=1 node .check-focuses.mjs` lists them). Give one with `PlayerData.unlockFocus(id)`.
+
+A mix should make sense for the focus it gives, not only for the element: Ice + Sound is Snow's Avalanche. `MIXES=1` prints all 200.
+A focus can be made before its element is owned. Labs read the plain `isFocusUnlocked` flag, so they can be tried in cheat mode; pickers read
+`getUsableFocuses`. The shelf that pages through the vials is `src/ui/VialShelf.ts`. In the game: `.verify-focus-labs.mjs <lab|disgraced|panels>`.
+
 ## Adding an element
 
 1. Three entries in a set file under `src/data/focuses/`. Each should be a different way to play, not three sizes of the same buff, and every
@@ -49,6 +62,6 @@ Done: all 100 elements, three each. An element with no entries simply shows no f
 ## Retired perks
 
 `PERKS_RETIRED` in `src/data/Perks.ts` empties every perk list and `ArenaScene.hasPerk` always says no. The kits'
-old perk branches are dormant, not deleted. Saves keep `unlockedPerks`, because the nuclei spent are owed back when
-focuses are released. The two doors under the shop now want Lab fusions (10, then all of them); a save that already
+old perk branches are dormant, not deleted. Saves keep `unlockedPerks`, because the nuclei spent are owed back now that
+focuses can be earned (not done yet). The two doors under the shop now want Lab fusions (10, then all of them); a save that already
 met the old perk price stays open.

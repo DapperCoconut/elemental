@@ -3,7 +3,8 @@ import * as PlayerData from '../data/PlayerData';
 import { getElementUpgrades } from '../data/Upgrades';
 import { isCheatMode } from '../data/Cheats';
 import { Element } from '../elements/Element';
-import { FocusDef, focusPair, focusTint, getFocusesForElement } from '../data/Focuses';
+import { FocusDef, focusPair, focusTint, getAllFocuses } from '../data/Focuses';
+import { mixFor } from '../data/FocusRecipes';
 import { PERKS_RETIRED } from '../data/Perks';
 import { ALT_ULTS } from '../data/AltUlts';
 import { TIME_ERAS, eraThreshold, erasUnlocked } from '../data/TimeEras';
@@ -210,7 +211,7 @@ export class ElementPanels {
     const tabs: Array<{ id: InfoTab; label: string; accent: number }> = [
       { id: 'abilities', label: '⚔ ABILITIES', accent: C.frost },
     ];
-    if (getFocusesForElement(elementId).length) tabs.push({ id: 'focus', label: '◎ FOCUS', accent: C.arcane });
+    if (getAllFocuses(elementId).length) tabs.push({ id: 'focus', label: '◎ FOCUS', accent: C.arcane });
     else if (this.infoTab === 'focus') this.infoTab = 'abilities';
     if (getMasteryDef(elementId)) tabs.push({ id: 'mastery', label: '★ MASTERY', accent: C.gold });
     if (elementId === 'creation') tabs.push({ id: 'build', label: '📓 JOURNAL', accent: 0xcc6622 });
@@ -312,7 +313,7 @@ export class ElementPanels {
 
     // Each tab fills the same rail with a different cast of subjects; everything downstream
     // — the cards, the dossier, the showcase — is shared.
-    const focuses = this.infoTab === 'focus' ? getFocusesForElement(elementId) : [];
+    const focuses = this.infoTab === 'focus' ? getAllFocuses(elementId) : [];
     const enhancements = this.infoTab === 'mastery' ? (getMasteryDef(elementId)?.enhancements ?? []) : [];
     const shownPassives = this.infoTab === 'abilities' ? passives : [];
     const shownAbilities = this.infoTab === 'abilities' ? abilities : [];
@@ -426,7 +427,7 @@ export class ElementPanels {
     for (const f of focuses) {
       card({
         badge: f.emoji, badgeColor: '#ffffff', title: f.name,
-        sub: PlayerData.getEquippedFocus(elementId) === f.id ? '✓ chosen' : 'not chosen',
+        sub: this.focusState(f, '✓ unlocked'),
         accent: f.tint, on: sel.kind === 'focus' && sel.id === f.id,
         pick: () => onPick({ kind: 'focus', id: f.id }),
       });
@@ -493,7 +494,7 @@ export class ElementPanels {
     const subtitle = ability
       ? (ability.cooldown >= 1000 ? `${ability.cooldown / 1000}s cooldown` : 'no cooldown')
       : passive ? 'always on — not bound to a key'
-      : focus ? (PlayerData.getEquippedFocus(elementId) === focus.id ? '✓ chosen' : 'choose it on the customize screen')
+      : focus ? this.focusState(focus, 'choose it on the customize screen')
       : enh ? (PlayerData.isMasteryEnabled(elementId)
         ? (enh.bindable ? 'mastery active — bindable to a key' : 'mastery active — passive')
         : '🔒 mastery switched off for this element')
@@ -2082,6 +2083,18 @@ export class ElementPanels {
     finishScroll();
   }
 
+  /** One line on where a focus stands: chosen, usable (the caller's wording), or how to get it. */
+  private focusState(f: FocusDef, usable: string): string {
+    if (PlayerData.getEquippedFocus(f.elementId) === f.id) return '✓ chosen';
+    if (PlayerData.getUsableFocuses(f.elementId).includes(f)) return usable;
+    const made = mixFor(f.id);
+    if (!made) return '🔒 not in the labs';
+    // The Disgraced Lab is a secret until the King is dead.
+    if (made.lab === 'disgraced' && !PlayerData.isKingDefeated()) return '🔒 ???';
+    const name = ELEMENT_DATA_MAP[made.made]?.name ?? made.made;
+    return made.lab === 'lab' ? `🔒 Lab: ${name} + a base` : `🔒 Disgraced: ${name} + an abstract`;
+  }
+
   /** The focus rows, "no focus" first: every element's page and Splice's share them. Returns the new y. */
   private renderFocusSection(
     container: Phaser.GameObjects.Container, elementId: string,
@@ -2090,7 +2103,7 @@ export class ElementPanels {
     inView: (localY: number) => boolean, rebuild: () => void,
   ): number {
     let innerY = startY;
-    const focuses = getFocusesForElement(elementId);
+    const focuses = PlayerData.getUsableFocuses(elementId);
     if (focuses.length > 0) {
       sectionHdr('— FOCUS (pick one) —', '#cc88ff');
       innerY += 20;

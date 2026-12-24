@@ -24,8 +24,8 @@ import { miracleToImmortality } from './focuses/miracle-to-immortality';
  * numbers in a fight; what a focus *does* lives in the element's own kit behind
  * `hasFocus(owner, id)`. How to add one: docs/claude/focuses.md.
  *
- * Cheat mode only for now — every read below that hands a focus to a fight goes through
- * `focusesLive()`, so releasing them is that one function.
+ * A player uses the focuses their save has unlocked (`PlayerData.getUsableFocuses`), mostly mixed in the labs
+ * (`FocusRecipes.ts`). Cheat mode has all of them, and only there do bots bring one (`focusesLive()`).
  */
 
 export interface FocusStats {
@@ -1197,7 +1197,7 @@ export const FOCUSES: FocusDef[] = [
 
 const BY_ID = new Map(FOCUSES.map((f) => [f.id, f]));
 
-/** Focuses exist only in cheat mode until they are released. */
+/** Every focus free to use, and bots rolling them: cheat mode only. A normal save uses what it has unlocked. */
 export function focusesLive(): boolean {
   return isCheatMode();
 }
@@ -1210,9 +1210,12 @@ export function getFocusById(id: string | null | undefined): FocusDef | undefine
 let extraFocus: ((id: string) => FocusDef | undefined) | null = null;
 export function registerFocusResolver(fn: (id: string) => FocusDef | undefined): void { extraFocus = fn; }
 
-/** What the pickers offer: empty outside cheat mode, and for elements not reached yet. */
+/** An element's three, whoever owns them. */
+export const getAllFocuses = (elementId: string): FocusDef[] => FOCUSES.filter((f) => f.elementId === elementId);
+
+/** What bots and drafts roll from: empty outside cheat mode. */
 export function getFocusesForElement(elementId: string): FocusDef[] {
-  return focusesLive() ? FOCUSES.filter((f) => f.elementId === elementId) : [];
+  return focusesLive() ? getAllFocuses(elementId) : [];
 }
 
 export function focusLabel(id: string | null | undefined): string | null {

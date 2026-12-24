@@ -20,6 +20,10 @@ import {
   addElementCrest,
 } from '../ui';
 import { LabBench } from '../ui/LabBench';
+import { labMadeVials, VialShelf } from '../ui/VialShelf';
+import { showFocusCard } from '../ui/FocusCard';
+import { FocusDef } from '../data/Focuses';
+import { findFocusMix, isAbstractVial, isLabMade } from '../data/FocusRecipes';
 import { drawPlank, WOOD } from '../ui/Woodwork';
 import { SpeechBubble } from '../ui/SpeechBubble';
 import { ElementKeeper } from '../ui/characters/ElementKeeper';
@@ -171,10 +175,11 @@ export class DisgracedLabScene extends Phaser.Scene {
     });
     this.bench = new LabBench(this, {
       flaskX: FLASK_X, flaskY: FLASK_Y, capacity, decayed: true,
-      elements: [...NORMAL_ELEMENTS, ...ABSTRACT_ELEMENTS],
+      elements: [...NORMAL_ELEMENTS, ...ABSTRACT_ELEMENTS, ...labMadeVials()],
       canPour, fullLine,
       say: (line) => { this.ghost?.setMood('grumpy'); this.bubble?.say([line]); },
-      onPoured: (el, _poured, left) => {
+      onPoured: (el, poured, remaining) => {
+        const left = poured.some(isLabMade) ? 2 - poured.length : remaining;
         this.ghost?.setMood('pleased');
         this.refreshVerdict();
         this.bubble?.say([left > 0 ? `${el.name} in. ${left} more.` : `${el.name} in. The flask is full — press FORGE.`]);
@@ -201,17 +206,10 @@ export class DisgracedLabScene extends Phaser.Scene {
     for (const bx of [rackLeft + 20, rackLeft + rackW - 20]) {
       shelf.lineStyle(3, 0x3b3a44, 1); shelf.beginPath(); shelf.moveTo(bx, shelfY + 12); shelf.lineTo(bx, shelfY + 30); shelf.lineTo(bx + 14, shelfY + 12); shelf.strokePath();
     }
-    this.add.text(rackLeft + rackW / 2, shelfY - VIAL_H - 30, 'ABSTRACT', {
-      fontSize: '9px', fontFamily: FONT_DISPLAY, color: hex(mix(C.corrupt, 0xffffff, 0.3)), letterSpacing: 3,
-    }).setOrigin(0.5).setDepth(DEPTH.content);
-    if (abstract.length === 0) {
-      this.add.text(rackLeft + rackW / 2, shelfY - 30, 'None unlocked. Clear the first map of a Legend.', {
-        fontSize: '10px', fontFamily: FONT_UI, color: T.ghost,
-      }).setOrigin(0.5).setDepth(DEPTH.content);
-    } else {
-      const astep = rackW / Math.max(abstract.length, 3);
-      abstract.forEach((el, i) => this.bench!.addVial(el, rackLeft + astep * (i + 0.5), shelfY - 1));
-    }
+    new VialShelf(this, this.bench, {
+      x: rackLeft, y: shelfY, w: rackW, abstract, made: labMadeVials(), accent: DECAY,
+      noAbstract: 'None unlocked. Clear the first map of a Legend.',
+    });
   }
 
   /** The corroded brass plate with the red button, on the bench front. */
@@ -500,14 +498,14 @@ export class DisgracedLabScene extends Phaser.Scene {
       return;
     }
 
-    this.add.text(cx, 126, 'TWO BASE.  ONE ABSTRACT.  THAT IS THE WHOLE GRAMMAR.', {
+    this.add.text(cx, 126, 'TWO BASE + ONE ABSTRACT = AN ELEMENT.   LAB-MADE + ONE ABSTRACT = A FOCUS.', {
       fontSize: '11px', fontFamily: FONT_DISPLAY, color: hex(mix(UNSTABLE, 0xffffff, 0.35)), letterSpacing: 2,
     }).setOrigin(0.5).setDepth(DEPTH.content);
-    this.add.text(cx, 148, 'What comes out of here does not hold on its own. You will have to hold it down yourself.', {
+    this.add.text(cx, 148, 'An element does not hold on its own. You will have to hold it down yourself. A focus is yours at once.', {
       fontSize: '11px', fontFamily: FONT_UI, color: T.ghost,
     }).setOrigin(0.5).setDepth(DEPTH.content);
 
-    this.buildBench(width, 3, () => null, 'Flask is full. Press FORGE, or click the flask to empty it.');
+    this.buildBench(width, 3, (id, poured) => this.refusePour(id, poured), 'Flask is full. Press FORGE, or click the flask to empty it.');
 
     // Live read-out, chalked on the bench front beside the button: what the flask would
     // make, or the reason it will not.
@@ -523,13 +521,55 @@ export class DisgracedLabScene extends Phaser.Scene {
 
     this.buildForgeButton(cx, 'FORGE  ·  1 💠', UNSTABLE, () => this.attemptUnstableForge());
     this.time.delayedCall(350, () => this.bubble?.say([
-      `Divine nuclei: ${PlayerData.getDivineNuclei()}. Two base vials and one abstract, then FORGE. What comes out, you fight for.`,
+      `Divine nuclei: ${PlayerData.getDivineNuclei()}. One a forge. An element, you fight for. A focus, you keep.`,
     ], { silent: true }));
+  }
+
+  /** A Lab-made vial takes exactly one abstract beside it. Everything else pours, and may blow up. */
+  private refusePour(id: string, poured: string[]): string | null {
+    const all = [...poured, id];
+    if (!all.some(isLabMade)) return null;
+    if (all.length > 2) return 'A focus takes two vials: one Lab-made, one abstract.';
+    if (all.length === 2 && !all.some(isAbstractVial)) return 'Lab-made needs an abstract down here.';
+    return null;
+  }
+
+  /** The focus in the flask, when it holds a Lab-made vial and an abstract. */
+  private focusInFlask(): FocusDef | undefined {
+    const [a, b] = this.bench?.poured ?? [];
+    return a && b ? findFocusMix('disgraced', a, b) : undefined;
+  }
+
+  /** A focus holds: the Divine Nucleus buys it outright, with nothing to fight. */
+  private forgeFocus(focus: FocusDef): void {
+    const deny = (line: string): void => { Sfx.play('ui-denied'); this.ghost?.setMood('thinking'); this.bubble?.say([line]); };
+    const owner = findElementDef(focus.elementId)?.name ?? focus.elementId;
+    if (PlayerData.isFocusUnlocked(focus.id)) { deny(`${focus.name}, a ${owner} focus. Already made. Nothing spent.`); return; }
+    if (!PlayerData.spendDivineNuclei(1)) { deny(`That takes a Divine Nucleus. You have ${PlayerData.getDivineNuclei()}. Complete a bounty.`); return; }
+    PlayerData.unlockFocus(focus.id);
+    this.purse.refresh();
+    this.bubble?.hide();
+    this.bench!.heatThen(() => {
+      this.ghost?.setMood('pleased');
+      this.bench!.succeed(focus.tint, () => {
+        showFocusCard(this, focus, () => { this.bench?.reset(); this.refreshVerdict(); });
+        this.bubble?.say([`${focus.name}, a ${owner} focus. One Divine Nucleus spent, ${PlayerData.getDivineNuclei()} left.`], { hold: 1500 });
+      });
+    });
   }
 
   /** Re-stamps the line under the flask from whatever has been poured. */
   private refreshVerdict(): void {
     if (!this.verdictText || !this.bench) return;
+    if (this.bench.poured.some(isLabMade)) {
+      const focus = this.focusInFlask();
+      if (!focus) { this.verdictText.setText('One abstract with it makes a focus.').setColor(T.ghost); return; }
+      const owner = findElementDef(focus.elementId);
+      const made = PlayerData.isFocusUnlocked(focus.id);
+      this.verdictText.setText(`${focus.emoji}  ${focus.name.toUpperCase()} FOCUS${made ? '   (already made)' : ''}\nfor ${owner?.emoji ?? ''} ${owner?.name ?? focus.elementId}`)
+        .setColor(made ? T.faint : hex(mix(focus.tint, 0xffffff, 0.55)));
+      return;
+    }
     const [a, b, c] = this.bench.poured;
     const attempt = readUnstableSockets(a ?? null, b ?? null, c ?? null);
 
@@ -555,6 +595,14 @@ export class DisgracedLabScene extends Phaser.Scene {
   private attemptUnstableForge(): void {
     const bench = this.bench;
     if (!bench || bench.busy) return;
+    if (bench.poured.some(isLabMade)) {
+      const focus = this.focusInFlask();
+      if (focus) { this.forgeFocus(focus); return; }
+      Sfx.play('ui-denied');
+      this.ghost?.setMood('thinking');
+      this.bubble?.say(['One abstract first. Lab-made and an abstract make a focus.']);
+      return;
+    }
     const [a, b, c] = bench.poured;
     const attempt = readUnstableSockets(a ?? null, b ?? null, c ?? null);
     const say = (line: string, mood: 'thinking' | 'grumpy' = 'grumpy'): void => {

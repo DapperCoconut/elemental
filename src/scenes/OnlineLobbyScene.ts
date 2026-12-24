@@ -5,7 +5,7 @@ import { cleanKeys, drunkKeys } from '../potions/PotionSave';
 import * as PlayerData from '../data/PlayerData';
 import { isMasteryComplete } from '../data/Mastery';
 import { getQuantumLoadout, loadoutElements, upgradesFor } from '../data/QuantumLoadout';
-import { focusLabel, getFocusesForElement } from '../data/Focuses';
+import { focusLabel } from '../data/Focuses';
 import { Net, NetMsg, NetStatus, NetMatchMode, NetPartyMember, NetPartySel, MAX_PLAYERS } from '../network/NetworkManager';
 import { JOURNEY_CHART, isJourneyOpen } from '../invasion/journey/content';
 import type { InvasionMapId } from '../network/NetworkManager';
@@ -406,11 +406,11 @@ export class OnlineLobbyScene extends Phaser.Scene {
     this.pushMySelection();
   }
 
-  /** The focuses this element can take. Empty outside cheat mode, and then the row is hidden. */
+  /** The focuses this element can take. With none unlocked the row is hidden. */
   private loadFocuses(elementId: string): void {
     const equipped = PlayerData.getEquippedFocus(elementId);
     this.focusList = [{ id: null, name: 'No focus' },
-      ...getFocusesForElement(elementId).map((f) => ({ id: f.id as string | null, name: `${f.emoji} ${f.name} Focus` }))];
+      ...PlayerData.getUsableFocuses(elementId).map((f) => ({ id: f.id as string | null, name: `${f.emoji} ${f.name} Focus` }))];
     this.focusIdx = Math.max(0, this.focusList.findIndex((p) => p.id === equipped));
     this.mySel.focusId = this.focusList[this.focusIdx].id;
   }

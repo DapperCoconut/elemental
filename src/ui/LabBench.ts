@@ -166,6 +166,15 @@ export class LabBench {
     });
   }
 
+  /** Take vials off the bench: a shelf turning its page. */
+  removeVials(ids: string[]): void {
+    for (const v of this.vials.filter((x) => ids.includes(x.el.id))) {
+      this.scene.tweens.killTweensOf(v.container);
+      v.container.destroy();
+    }
+    this.vials = this.vials.filter((x) => !ids.includes(x.el.id));
+  }
+
   private snapHome(vial: Vial, ms = 220): void {
     this.scene.tweens.add({ targets: vial.container, x: vial.homeX, y: vial.homeY, rotation: 0, duration: ms, ease: 'Cubic.easeOut' });
   }

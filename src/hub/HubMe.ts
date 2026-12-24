@@ -1,7 +1,6 @@
 import { drunkKeys } from '../potions/PotionSave';
 import * as PlayerData from '../data/PlayerData';
 import { crestCharms, charmState, ownedCount } from '../data/charms/CharmSave';
-import { focusesLive } from '../data/Focuses';
 import { isMasteryComplete } from '../data/Mastery';
 import { getQuantumLoadout, loadoutElements, upgradesFor } from '../data/QuantumLoadout';
 import { getProfile } from '../data/RankedData';
@@ -19,7 +18,7 @@ export function myCard(): HubCard {
   const element = hubElement();
   return {
     name: hubName(), element, skin: PlayerData.getEquippedSkin(element), mastered: PlayerData.isMasteryEnabled(element),
-    focus: focusesLive() ? PlayerData.getEquippedFocus(element) : null, rank: getProfile().name,
+    focus: PlayerData.getEquippedFocus(element), rank: getProfile().name,
     shards: PlayerData.getShards(), nuclei: PlayerData.getNuclei(), divine: PlayerData.getDivineNuclei(), corrupt: PlayerData.getCorruptShards(), fuel: PlayerData.getNightmareFuel(),
     charms: crestCharms(element, 'other').filter((id): id is string => !!id).map((id) => ({ id, asc: charmState(id)?.asc ?? 0 })), potions: drunkKeys(), charmCount: ownedCount(),
     stall: plot === null ? null : { plot, color: stallColor(), items: myListings() },

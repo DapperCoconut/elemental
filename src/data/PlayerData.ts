@@ -1,6 +1,6 @@
 import { saveKey, isCheatMode } from './Cheats';
 import { isProgressLocked } from './ProgressLock';
-import { focusesLive, getFocusById } from './Focuses';
+import { FocusDef, focusesLive, getAllFocuses, getFocusById } from './Focuses';
 import { getPerksForElement, perkSlotsFor, splitPerkIds, PERK_SEP } from './Perks';
 import { ALT_ULT_SLOT, hasAltUlt } from './AltUlts';
 import { RECIPES } from './Recipes';
@@ -36,6 +36,7 @@ interface SaveData {
   unlockedPerks: Record<string, string[]>;   // elementId → owned perk ids
   equippedPerks: Record<string, string>;     // elementId → single equipped perk id
   equippedFocuses: Record<string, string>;   // elementId → its focus id (data/Focuses.ts)
+  unlockedFocuses: string[];                 // focus ids this save has made or been given
   infinityBestFightNormal: number;   // furthest fight reached in Infinity (normal)
   infinityBestFightHard: number;     // furthest fight reached in Infinity (hard)
   masteryProgress: Record<string, Record<string, number>>; // elementId -> statKey -> count
@@ -298,6 +299,7 @@ function load(): SaveData {
         unlockedPerks: parsed.unlockedPerks ?? {},
         equippedPerks: parsed.equippedPerks ?? {},
         equippedFocuses: parsed.equippedFocuses ?? {},
+        unlockedFocuses: parsed.unlockedFocuses ?? [],
         infinityBestFightNormal: parsed.infinityBestFightNormal ?? 0,
         infinityBestFightHard: parsed.infinityBestFightHard ?? 0,
         masteryProgress: parsed.masteryProgress ?? {},
@@ -374,7 +376,7 @@ function load(): SaveData {
     // corrupted save — start fresh
   }
   // A save that never existed has nothing to migrate — born already stamped.
-  return { shards: 0, owned: {}, active: {}, nuclei: 0, unlockedElements: [], gauntletUnlocked: false, gauntletsCompleted: [], gauntletHardUnlocked: false, gauntletsCompletedHard: [], labLevel: 0, corruptShards: 0, nightmareFuel: 0, elementShards: {}, huskJournal: [], apocalypseSeen: false, unlockedPerks: {}, equippedPerks: {}, equippedFocuses: {}, infinityBestFightNormal: 0, infinityBestFightHard: 0, masteryProgress: {}, masteryEnabled: {}, masteryBinds: {}, achievements: [], equippedSkins: {}, divineNuclei: 0, kingDefeated: false, devourerDefeated: false, devourerChoice: '', bountyRerollOffset: 0, completedBountyKeys: [], passionQTaps: 0, passionQCensored: false, paperJournal: {}, quantumSlots: {}, quantumResearched: [], quantumResearching: '', quantumQuestProgress: {}, quantumUpgrades: {}, quantumPassive: '', quantumSixth: '', quantumAltQ: false, migratedSubterfugeId: true, restoredMagmaChalk: true, retiredMagicKit: true, screwdriverFound: false, screwdriverPage: -1, screwsRemoved: {}, secretModesUnlocked: [], pendingUnstable: null, deathsByElement: {}, realityFountainLit: false, realityIntroSeen: false, realityDefeated: false, realityKillOrder: '', strongholdBest: {}, journeyBest: {}, altUltsUnlocked: [], altUltsEquipped: [], timeEvolution: { xp: 0, selected: 0 } };
+  return { shards: 0, owned: {}, active: {}, nuclei: 0, unlockedElements: [], gauntletUnlocked: false, gauntletsCompleted: [], gauntletHardUnlocked: false, gauntletsCompletedHard: [], labLevel: 0, corruptShards: 0, nightmareFuel: 0, elementShards: {}, huskJournal: [], apocalypseSeen: false, unlockedPerks: {}, equippedPerks: {}, equippedFocuses: {}, unlockedFocuses: [], infinityBestFightNormal: 0, infinityBestFightHard: 0, masteryProgress: {}, masteryEnabled: {}, masteryBinds: {}, achievements: [], equippedSkins: {}, divineNuclei: 0, kingDefeated: false, devourerDefeated: false, devourerChoice: '', bountyRerollOffset: 0, completedBountyKeys: [], passionQTaps: 0, passionQCensored: false, paperJournal: {}, quantumSlots: {}, quantumResearched: [], quantumResearching: '', quantumQuestProgress: {}, quantumUpgrades: {}, quantumPassive: '', quantumSixth: '', quantumAltQ: false, migratedSubterfugeId: true, restoredMagmaChalk: true, retiredMagicKit: true, screwdriverFound: false, screwdriverPage: -1, screwsRemoved: {}, secretModesUnlocked: [], pendingUnstable: null, deathsByElement: {}, realityFountainLit: false, realityIntroSeen: false, realityDefeated: false, realityKillOrder: '', strongholdBest: {}, journeyBest: {}, altUltsUnlocked: [], altUltsEquipped: [], timeEvolution: { xp: 0, selected: 0 } };
 }
 
 function save(data: SaveData): void {
@@ -514,11 +516,28 @@ export function getUnlockedPerks(elementId: string): string[] {
   return load().unlockedPerks[elementId] ?? [];
 }
 
-/** The focus this element fights with, or null. Always null until focuses are live for this save. */
+/** Has this save been given the focus? The plain flag: cheat mode's free use of all of them doesn't count here. */
+export function isFocusUnlocked(focusId: string): boolean {
+  return load().unlockedFocuses.includes(focusId);
+}
+
+/** Hand the save a focus, whatever paid for it. Kept even if its element isn't owned yet. */
+export function unlockFocus(focusId: string): void {
+  const data = load();
+  if (!data.unlockedFocuses.includes(focusId)) data.unlockedFocuses = [...data.unlockedFocuses, focusId];
+  save(data);
+}
+
+/** The focuses the player may pick for this element: the unlocked ones, or all of them in cheat mode. */
+export function getUsableFocuses(elementId: string): FocusDef[] {
+  return getAllFocuses(elementId).filter((f) => focusesLive() || isFocusUnlocked(f.id));
+}
+
+/** The focus this element fights with, or null. */
 export function getEquippedFocus(elementId: string): string | null {
-  if (!focusesLive()) return null;
   const def = getFocusById(load().equippedFocuses[elementId]);
-  return def?.elementId === elementId ? def.id : null;
+  if (def?.elementId !== elementId) return null;
+  return focusesLive() || isFocusUnlocked(def.id) ? def.id : null;
 }
 
 export function equipFocus(elementId: string, focusId: string | null): void {
