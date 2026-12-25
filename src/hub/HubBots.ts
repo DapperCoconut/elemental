@@ -2,11 +2,14 @@ import { mulberry32 } from '../campaign/town/TownLayout';
 import { CHARMS } from '../data/charms/CharmDefs';
 import { rollEncounter, type EncounterFoe } from '../data/Encounters';
 import { rankedBotRoster } from '../data/RankedData';
-import { MINE_SHARDS, shardId } from './HubGoods';
+import { FISH } from '../isles/content/stores';
+import { bottleKey, COMMON, getPotion, ISLE_POTION, PotionSize, TIMED } from '../potions/PotionDefs';
+import type { CrateId } from '../potions/PotionSave';
+import { goodsKind, MINE_SHARDS, potionId, seedId, shardId } from './HubGoods';
 import { BOT_PLOTS, HAUNTS, PLOT_AT, Pt } from './HubMap';
 import { floorGems, GEMS, standing } from './HubMine';
 import { purseShift } from './HubSave';
-import type { GemState, HubCard, HubPos, Listing } from './HubTypes';
+import { type GemState, type HubCard, type HubPos, type Listing, MAX_LISTINGS } from './HubTypes';
 import { worthOf } from './HubWorth';
 
 /**
@@ -97,9 +100,41 @@ function asking(worth: number, rng: () => number): number {
 
 let stockCache: { slot: number; of: Map<string, Listing[]> } | null = null;
 
+type Rng = () => number;
+const pickOf = <X>(a: readonly X[], rng: Rng): X => a[Math.floor(rng() * a.length)];
+function weigh<K>(rng: Rng, w: readonly (readonly [K, number])[]): K {
+  let r = rng() * w.reduce((n, [, x]) => n + x, 0);
+  for (const [k, n] of w) { r -= n; if (r < 0) return k; }
+  return w[0][0];
+}
+
+/** How much of what they deal in is neither a charm nor an elemental shard. */
+const SUNDRY = 0.45;
+const ODD_POTIONS = [...Object.values(ISLE_POTION), ...TIMED];
+/** Not worth carrying to market under this. */
+const DEALT_FISH = FISH.filter((f) => f.sell >= 14);
+const DEALT_CRATES: readonly (readonly [CrateId, number])[] = [['item-common', 26], ['item-rare', 24], ['item-epic', 12], ['item-legend', 4], ['treasure-rare', 18], ['treasure-epic', 10], ['treasure-legend', 2], ['vile', 4]];
+/**
+ * A potion, crate, fish, seed or currency. Left out is whatever is meant to be got one way only: seasonal potions, The Cure, golden and
+ * event seeds, Wax, and the isles' own Vile Crates. They will still buy those. Worth must not hang on this machine's calendar.
+ */
+function sundry(rng: Rng): string {
+  switch (weigh(rng, [['potion', 42], ['fish', 18], ['crate', 16], ['seed', 12], ['stuff', 12]] as const)) {
+    case 'potion': { const p = pickOf(rng() < 0.45 ? COMMON : ODD_POTIONS, rng), one = getPotion(p)!.oneSize; return potionId(bottleKey([p], weigh<PotionSize>(rng, one ? [['b', 92], ['x', 8]] : [['l', 32], ['b', 40], ['g', 21], ['x', 7]]))); }
+    case 'fish': return `fish:${pickOf(DEALT_FISH, rng).id}`;
+    case 'crate': return `crate:${weigh(rng, DEALT_CRATES)}`;
+    case 'seed': return seedId(pickOf(['shard', 'potion', 'nucleus', 'crate'] as const, rng));
+    default: return `stuff:${weigh(rng, [['nucleus', 50], ['corrupt', 28], ['fuel', 16], ['divine', 6]] as const)}`;
+  }
+}
+
 /** One thing off the pile that nobody else has: `shards` of the time an elemental shard, `stars` of the rest a star sign. */
 export function dealGoods(rng: () => number, taken: Set<string>, shards: number, stars: number): Listing {
   for (;;) {
+    if (rng() < SUNDRY) {
+      const id = sundry(rng);
+      if (!taken.has(id)) { taken.add(id); return { kind: goodsKind(id), id, price: 0, xp: 0, asc: 0 }; }
+    }
     if (rng() < shards) {
       const id = shardId(MINE_SHARDS[Math.floor(rng() * MINE_SHARDS.length)]);
       if (!taken.has(id)) { taken.add(id); return { kind: 'shard', id, price: 0, xp: 0, asc: 0 }; }
@@ -117,7 +152,7 @@ export function botPack(b: HubBot, now: number): Listing[] {
     // Dealt together, so no two of them have the same thing.
     const of = new Map<string, Listing[]>(), taken = new Set<string>();
     for (const t of [...BOTS].sort((x, y) => +(y.plot !== undefined) - +(x.plot !== undefined))) {
-      const rng = dice(t.id, slot), items: Listing[] = [], n = (t.plot === undefined ? 3 : 4) + Math.floor(rng() * 2);
+      const rng = dice(t.id, slot), items: Listing[] = [], n = t.plot === undefined ? 3 + Math.floor(rng() * 2) : MAX_LISTINGS - Math.floor(rng() * 3);
       while (items.length < n) { const it = dealGoods(rng, taken, t.job === 'miner' ? 0.12 : 0.03, 0.05); items.push({ ...it, price: asking(worthOf(it.id, it), rng) }); }
       of.set(t.id, items);
     }

@@ -55,6 +55,8 @@ export interface IslesSlot {
   cups: string[];
   /** What has been poured into them. Never more than there are cups. */
   perma: Drunk[];
+  /** Foes a Splash Weakening Potion has been thrown at, by encounter, prince or monarch id. Each waits for its next fight. */
+  weak: string[];
   fishLog: Record<string, { count: number; best: number }>;
   /** element → node → level. Mastery is stored as `<node>*` = 1. */
   genes: Record<string, Record<string, number>>;
@@ -207,7 +209,7 @@ export function freshSlot(name: string, element: string): IslesSlot {
     area: 'emberport', pos: { x: -1, y: -1 },
     coins: 60, keys: 0, orbs: 0,
     encounters: [], princes: [], monarchs: [],
-    quests: {}, flags: [], inv: {}, rod: null, cups: [], perma: [],
+    quests: {}, flags: [], inv: {}, rod: null, cups: [], perma: [], weak: [],
     fishLog: {}, genes: {},
     boat: freshBoat(), runes: {},
     wastesBest: 0, waystones: ['emberport'], chests: [], hard: false,
@@ -404,6 +406,16 @@ export function pourCup(key: string, charm?: string): boolean {
 }
 /** Tip one out. The potion is lost; the cup is free again. */
 export function emptyCup(i: number): void { S().perma.splice(i, 1); persist(); }
+
+export const isWeak = (id: string): boolean => S().weak.includes(id);
+export function weaken(id: string): void { if (!isWeak(id)) { S().weak.push(id); persist(); } }
+/** The fight is starting. True when they had been weakened for it. */
+export function spendWeak(id: string): boolean {
+  if (!isWeak(id)) return false;
+  S().weak = S().weak.filter((x) => x !== id);
+  persist();
+  return true;
+}
 
 export function setFlag(f: string): void {
   const s = S();

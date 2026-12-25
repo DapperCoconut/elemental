@@ -141,6 +141,8 @@ export class IslesResultScene extends Phaser.Scene {
     const push = (text: string, color = '#f2e6d0', big = false) => this.lines.push({ text, color, big });
     const crate = (id: CrateId) => { giveCrate(id); push(`${CRATES[id].name}`, `#${CRATES[id].color.toString(16).padStart(6, '0')}`, true); };
     const cup = (from: string) => { if (Save.giveCup(from)) push('A Chalice of Eternity. Fill it from the Campaign tab.', '#ffd86a', true); };
+    /** One fight in twelve leaves a Splash Weakening Potion. */
+    const bottle = () => { if (Math.random() < 1 / 12) { givePotion('weaken:b'); push('A Splash Weakening Potion', '#c0a8ff', true); } };
     if (p.coop?.guest) {
       // A guest in someone else's world: the world is theirs to change. You take home what you earned.
       const e = getEncounter(p.id);
@@ -156,6 +158,7 @@ export class IslesResultScene extends Phaser.Scene {
       push(Coop.isGuest ? `Fought for ${Coop.nameOf(0)}'s world. What it changes is theirs.` : 'The party has gone. You are back in your own world.', '#9dd8ff');
       crate(crateForWin(orbs ? 40 : 14));
       if (king || p.kind === 'monarch' || p.kind === 'prince') crate(king || p.kind === 'monarch' ? 'item-epic' : 'item-rare');
+      bottle();
       Save.persist();
       return;
     }
@@ -166,7 +169,7 @@ export class IslesResultScene extends Phaser.Scene {
       if (this.won) s.stats.wins += 1; else s.stats.losses += 1;
       if (!this.won) push('You limp back to where you stood.', '#d8c8b0');
       for (const n of Unrest.settle(p, this.won)) push(n.text, n.color, n.big);
-      if (this.won) crate(crateForWin(p.id.endsWith(':leader') ? 70 : 26));
+      if (this.won) crate(crateForWin(p.id.endsWith(':leader') ? 70 : 26)), bottle();
       Save.persist();
       return;
     }
@@ -311,6 +314,7 @@ export class IslesResultScene extends Phaser.Scene {
         }
       }
     }
+    bottle();
     // A day has passed: revolts elsewhere burn down their fuses, and a new one may rise.
     for (const n of Unrest.tick(p)) push(n.text, n.color, n.big);
     Save.persist();

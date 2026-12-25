@@ -195,7 +195,7 @@ export const rodPull = (rod: RodDef, isle: string | null): number => (rod.isle &
 /** Which plain fish makes which common potion. */
 const COMMON_FISH: Record<string, string> = { speed: 'fish-minnow', heal: 'fish-perch', clock: 'fish-eel', damage: 'fish-pike' };
 
-/** Everything an isle's angler will make: its own potion in every size, the common four, its Sea Potion for the Hub, and its rod. */
+/** Everything an isle's angler will make: its own potion in every size, the common four, its Sea Potion for the Hub, Splash Blasts for the mine, and its rod. */
 export function anglerRecipes(isle: string): RecipeDef[] {
   const own = ISLE_POTION[isle], mine = isleFish(isle).id, rare = rareFish(isle).id, one = !!getPotion(own)?.oneSize;
   const out: RecipeDef[] = one
@@ -204,6 +204,8 @@ export function anglerRecipes(isle: string): RecipeDef[] {
   out.push({ id: `${isle}-own-x`, potion: bottleKey([own], 'x'), inputs: [{ fish: rare, count: own === 'respite' ? 2 : 1 }, { fish: mine, count: 2 }], coins: 150 });
   for (const c of COMMON) out.push({ id: `${isle}-${c}`, potion: bottleKey([c], 'b'), inputs: [{ fish: COMMON_FISH[c], count: c === 'damage' || c === 'clock' ? 2 : 3 }], coins: 15 });
   out.push({ id: `${isle}-sea`, potion: bottleKey(['sea'], 'b', isle), inputs: [{ fish: mine, count: 2 }, { fish: 'fish-herring', count: 2 }], coins: 60 });
+  out.push({ id: `${isle}-blast`, potion: 'blast:b', inputs: [{ fish: 'fish-carp', count: 2 }, { fish: 'fish-pike', count: 1 }], coins: 30 });
+  out.push({ id: `${isle}-blast-x`, potion: 'blast:x', inputs: [{ fish: rare, count: 1 }, { fish: 'fish-pike', count: 2 }], coins: 150 });
   const rod = RODS.find((r) => r.isle === isle);
   if (rod) out.push({ id: `${isle}-rod`, rod: rod.id, inputs: [{ fish: rare, count: 1 }, { fish: mine, count: 6 }], coins: 400 });
   return out;

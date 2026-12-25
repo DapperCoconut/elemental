@@ -220,7 +220,7 @@ export function turnIn(id: GiverId): Quest | null {
 }
 
 /** Any X-Potion but the ones got in one way only. */
-const randomX = (): string => { const all = POTIONS.filter((p) => p.xText && !['slayer', 'respite', ...SEASONAL].includes(p.id)); return bottleKey([all[Math.floor(Math.random() * all.length)].id], 'x'); };
+const randomX = (): string => { const all = POTIONS.filter((p) => p.xText && !['slayer', 'respite', 'blast', ...SEASONAL].includes(p.id)); return bottleKey([all[Math.floor(Math.random() * all.length)].id], 'x'); };
 
 function pay(r: QuestReward): void {
   for (const p of r.potions ?? []) givePotion(p);

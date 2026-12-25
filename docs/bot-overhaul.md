@@ -1300,7 +1300,7 @@ Replaces `doElectricityAbilities` (deleted). The battery is the bot's real coold
 - **Binds → Conduit**: `npcCordAim` bends the cord to catch a conduit near the line.
 - **Flash Step** at <45% hp, when crowded, or empty with conduits already round the target; 9s between, and only the bot has that wait.
 - **Dragon → Battery** (Q+): `npcWantsRide` mounts under 3 battery, gets off beside the target with 12+ sparks.
-- **Discharge** under 150px, stopped past 230px or under 0.8 battery.
+- **Discharge** (sprays forward since 2026-12-24) under 210px, stopped past 290px or under 0.8 battery.
 
 ## Focuses that change bot play: Metal, Plasma, Echo (2026-12-23)
 

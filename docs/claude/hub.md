@@ -17,7 +17,7 @@ and whoever else is playing. No server: PeerJS rooms with known ids.
 | `hub/HubArenaKit.ts` | The arena half: opens the mine, reports a duel to the crowd |
 | `hub/HubMine.ts`, `HubPay.ts` | The gem table and rules; banking a broken gem |
 | `hub/MineKit.ts`, `MineFoes.ts`, `MineArt.ts` | The mine in the arena: floors and dungeons; what fights; how it looks |
-| `hub/HubGoods.ts`, `ShrineArt.ts` | Anything a stall can hold, elemental shards included; the shrine |
+| `hub/HubGoods.ts`, `ShrineArt.ts` | Anything that can be sold, traded or auctioned; the shrine |
 | `hub/HubBots.ts` | The bots: seven with a post, ten regulars who stroll; their stock, positions, builds |
 | `hub/HubStroll.ts` | The regulars on foot; `route` in `HubMap` finds their way |
 | `hub/HubCalls.ts`, `scenes/hub/CallPanel.ts` | Callouts: who comes, what they want, haggling; the menu and their offers |
@@ -61,7 +61,7 @@ Run `node .check-auction.mjs` after touching limits, timing, `HAUNTS` or anythin
 
 Sellers ask what they like; `worthOf(id, state)` is only the recommendation. It is the work of getting the thing, in shards: a court charm is
 the court's own champions' coins and difficulty against the shop price, plus the road there (180–720); fish 520–790; star signs 2400; elemental
-shards 800; seeds 70 % of the gardener's price; each ascension adds 224. The regulars buy from open stalls: `saleMs` is the average wait (1 min at 70 %, 4 at 100 %, 15 at
+shards 800; seeds 70 % of the gardener's price; potions `bottleWorth`; Item Crates 85 % of the Shop's price; fish their coin price; each ascension adds 224. The regulars buy from open stalls: `saleMs` is the average wait (1 min at 70 %, 4 at 100 %, 15 at
 130 %, never past 220 %), rolled by the stall owner's machine only. Bot asking prices (`asking`) wander from 62 % to 156 %.
 
 ## Trading face to face
@@ -80,7 +80,12 @@ xp and ascension (`takeCharm` / `receiveCharm`), out of the seller's collection 
 **Economy** unlocks at 1,000 shards earned by selling, all told (`noteEarned`, `SALES_FOR_ECONOMY` in `HubSave.ts`): stall sales, and goods traded
 face to face for shards, less any shards paid in the same trade. Your stall shows the count until then.
 
-Focuses are not sold yet: `Listing.kind` is there for them once they can be earned outside cheat mode.
+**Goods** (`HubGoods.ts`): a charm's id, or `shard:`, `seed:`, `potion:<bottle key>`, `crate:`, `fish:` or `stuff:` (nucleus, divine nucleus, nightmare
+fuel, corrupt shards by the fifty). `pileOf` holds everything about a sort that piles up. To make something new sellable, add it there, give it a price in
+`HubWorth`, add it to `allOwned`, let the bots deal it (`sundry` in `HubBots`) and bump `HUB_VERSION`: stalls, trades, auction and callouts follow.
+`noRoomFor` says why somebody cannot take a thing (a charm they own; fish with no campaign slot). A stall holds 8 (`MAX_LISTINGS`), a trader's 6–8.
+Bots buy everything but never deal seasonal potions, The Cure, golden or event seeds, Wax or the isles' own Vile Crates: each is meant to be got one way.
+Not goods: focuses, rods and chalices.
 
 ## The mine
 
@@ -112,7 +117,7 @@ The four platforms round the shrine (`VOID_PADS`, `VoidLobby`) and the seventh c
 
 ## Testing
 
-`.verify-hub.mjs <title|look|panels|market|sell|trade|swap|mine|floors|mimic|elder|dungeon|kick|shrine|garden|calls|auction|sweep|duel|watch|online|bids|exits>`. `swap` is two clients trading with the script as the wire (lost messages included). `online`, `bids` and `exits` run two clients over the public
+`.verify-hub.mjs <title|look|panels|market|sell|trade|goods|swap|mine|floors|mimic|elder|dungeon|kick|shrine|garden|calls|auction|sweep|duel|watch|online|bids|exits>`. `swap` is two clients trading with the script as the wire (lost messages included). `online`, `bids` and `exits` run two clients over the public
 PeerJS broker: run them alone. The other parts are cut off from it, so they can run side by side. `sweep 0/6` … `5/6` takes every element down the cave;
 `CONTROL=1` repeats it on an ordinary fighter. Some elements land nothing with the script's hands in either; that says nothing about gems.
 

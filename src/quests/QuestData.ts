@@ -136,31 +136,31 @@ const DEPTHS: Quest[] = [
   q('Fifteen Fathoms', 'Fifteen kinds in the book. Do that and take the rod off my wall.', { shards: 350, rod: 'rod-depths', potions: ['angler:g', 'sea@fire:b'] }, { on: 'logged', n: 15 }, { on: 'fish', n: 15 }),
   q('Deep Freight', 'Now you have a proper rod. Six hauls.', { shards: 330, fish: [f('glint-herring', 3)], potions: ['angler:g', 'sea@electricity:b'] }, { on: 'haul', n: 6 }),
   q('All Weathers', 'Six different waters. No sitting in one spot.', { shards: 350, potions: ['sea@slime:b', 'sea@fate:b', 'sea@sound:b', 'sea:b'] }, { on: 'fish', n: 6, each: 'isle' }),
-  q('Two of a Kind You Never See', 'Two rare ones, and not the same one twice.', { shards: 400, fish: [f('lanternfish', 1)], potions: ['angler:x', 'sea:b', 'sea@light:b'] }, { on: 'fish', n: 2, home: ['rare'], each: 'fish' }),
+  q('Two of a Kind You Never See', 'Two rare ones, and not the same one twice.', { shards: 400, fish: [f('lanternfish', 1)], potions: ['angler:x', 'sea:b', 'sea@light:b', 'blast:x'] }, { on: 'fish', n: 2, home: ['rare'], each: 'fish' }),
   q('A Full Hold', 'Forty. I will bring the ice.', { shards: 450, fish: [f('kingscale', 1), f('amber-carp', 1)], potions: ['sea:x', 'angler:g'] }, { on: 'fish', n: 40 }, { on: 'haul', n: 4 }),
-  q('What the Anchor Caught', 'Twenty kinds in the book and three rare ones on the deck. Then help me haul this up.', { shards: 850, element: 'corrosion', potions: ['angler:x', 'sea:x'] }, { on: 'logged', n: 20 }, { on: 'fish', n: 3, home: ['rare'] }, { on: 'haul', n: 5 }),
+  q('What the Anchor Caught', 'Twenty kinds in the book and three rare ones on the deck. Then help me haul this up.', { shards: 850, element: 'corrosion', potions: ['angler:x', 'sea:x', 'blast:x'] }, { on: 'logged', n: 20 }, { on: 'fish', n: 3, home: ['rare'] }, { on: 'haul', n: 5 }),
 ];
 
 const STONE: Quest[] = [
   q('Listen to the Rock', 'Break two crystals in the mine under the Hub. Listen while you do.', { shards: 70, crate: 'treasure-common', potions: ['mining:l'] }, { on: 'mine', n: 2, kind: 'gem' }),
   q('A Rune on the Wall', 'Some fights have a small rune on the edge of the arena. Press E beside it and beat what it makes.', { shards: 100, crate: 'item-common', potions: ['mining:l'] }, { on: 'anomaly', n: 1 }),
-  q('Rubble', 'Plain rocks. The spirits hide under dull things, and so do trapdoors.', { shards: 110, crate: 'treasure-common', potions: ['mining:l', 'mining:l'] }, { on: 'mine', n: 5, kind: 'rock' }),
-  q('The Second Floor', 'Go down one. The songs are lower there.', { shards: 130, crate: 'item-common', potions: ['mining:b'] }, { on: 'mine', n: 5, kind: 'gem', minFloor: 2 }),
+  q('Rubble', 'Plain rocks. The spirits hide under dull things, and so do trapdoors.', { shards: 110, crate: 'treasure-common', potions: ['mining:l', 'mining:l', 'blast:b'] }, { on: 'mine', n: 5, kind: 'rock' }),
+  q('The Second Floor', 'Go down one. The songs are lower there.', { shards: 130, crate: 'item-common', potions: ['mining:b', 'blast:b'] }, { on: 'mine', n: 5, kind: 'gem', minFloor: 2 }),
   q('Bound Hands', 'Twelve of anything. I am binding you a brace; your swings will land harder down there.', { shards: 160, brace: 1.35, potions: ['mining:b'] }, { on: 'mine', n: 12 }, { on: 'anomaly', n: 1 }),
   q('It Has Teeth', 'Not every crystal is a crystal. Break one that bites.', { shards: 170, crate: 'treasure-rare', potions: ['mining:l'] }, { on: 'mine', n: 1, kind: 'mimic' }),
   q('Two Marks', 'Two more runes. The ring of stones wants to hear about them.', { shards: 190, crate: 'item-rare', potions: ['mining:b'] }, { on: 'anomaly', n: 2 }),
-  q('The Red Seam', 'Third floor. Five.', { shards: 200, crate: 'treasure-rare', potions: ['mining:b', 'mining:l'] }, { on: 'mine', n: 5, minFloor: 3 }),
+  q('The Red Seam', 'Third floor. Five.', { shards: 200, crate: 'treasure-rare', potions: ['mining:b', 'mining:l', 'blast:b', 'blast:b'] }, { on: 'mine', n: 5, minFloor: 3 }),
   q('False Idols', 'Three mimics. They do not belong in my circle.', { shards: 220, crate: 'item-rare', potions: ['mining:b'] }, { on: 'mine', n: 3, kind: 'mimic' }),
   q('Older Than Bone', 'Something is asleep in the resin. Dig, and wake it kindly.', { shards: 320, element: 'amber', crate: 'treasure-rare', potions: ['mining:g'] }, { on: 'mine', n: 20 }, { on: 'anomaly', n: 2 }),
   q('Different Voices', 'There are four runes. Beat two that are not alike.', { shards: 250, crate: 'item-rare', potions: ['mining:b', 'mining:b'] }, { on: 'anomaly', n: 2, each: true }),
-  q('The Deepest Floor', 'Fourth floor. It is warm down there. It should not be.', { shards: 270, crate: 'treasure-rare', potions: ['mining:g'] }, { on: 'mine', n: 6, minFloor: 4 }),
+  q('The Deepest Floor', 'Fourth floor. It is warm down there. It should not be.', { shards: 270, crate: 'treasure-rare', potions: ['mining:g', 'blast:b', 'blast:b'] }, { on: 'mine', n: 6, minFloor: 4 }),
   q('Under the Trapdoor', 'Rocks hide trapdoors. Find one, and clear all five rooms before the time runs out.', { shards: 320, crate: 'item-epic', potions: ['mining:g'] }, { on: 'dungeon', n: 1 }),
-  q('Twenty Crystals', 'Crystals. Rocks do not count today.', { shards: 320, crate: 'treasure-epic', potions: ['mining:g', 'mining:b'] }, { on: 'mine', n: 20, kind: 'gem' }),
+  q('Twenty Crystals', 'Crystals. Rocks do not count today.', { shards: 320, crate: 'treasure-epic', potions: ['mining:g', 'mining:b', 'blast:b', 'blast:b', 'blast:b'] }, { on: 'mine', n: 20, kind: 'gem' }),
   q('The Second Binding', 'Three runes and ten from the deep floors. Then I bind your arms again, properly.', { shards: 380, brace: 1.8, potions: ['mining:g'] }, { on: 'anomaly', n: 3 }, { on: 'mine', n: 10, minFloor: 3 }),
   q('The Elder', 'The big one at the bottom. Bring friends, or bring a lot of potion.', { shards: 420, crate: 'treasure-epic', potions: ['mining:x'] }, { on: 'mine', n: 1, kind: 'elder' }),
   q('Against the Clock', 'Two dungeons.', { shards: 430, crate: 'item-epic', potions: ['mining:g', 'mining:g'] }, { on: 'dungeon', n: 2 }),
   q('Teeth on a String', 'Six mimics. I am making a necklace.', { shards: 440, crate: 'treasure-epic', potions: ['mining:g', 'mining:b'] }, { on: 'mine', n: 6, kind: 'mimic' }),
-  q('Three of the Four', 'Three runes, no two alike, and a dungeon to finish.', { shards: 480, crate: 'item-legend', potions: ['mining:x'] }, { on: 'anomaly', n: 3, each: true }, { on: 'dungeon', n: 1 }),
+  q('Three of the Four', 'Three runes, no two alike, and a dungeon to finish.', { shards: 480, crate: 'item-legend', potions: ['mining:x', 'blast:b', 'blast:b'] }, { on: 'anomaly', n: 3, each: true }, { on: 'dungeon', n: 1 }),
   q('The Whole Circle', 'All four runes, two dungeons, thirty stones. The spirits will teach you the rest themselves.', { shards: 900, element: 'arcana', crate: 'treasure-legend', potions: ['mining:x'] }, { on: 'anomaly', n: 4, each: true }, { on: 'dungeon', n: 2 }, { on: 'mine', n: 30 }),
 ];
 
@@ -180,22 +180,22 @@ const MYTH: Quest[] = [
 ];
 
 /**
- * Potions paid on top, by quest number. Hunt pays in quantity, Venom in mixtures, Silence in Slayers, Harvest in full bottles of
+ * Potions paid on top, by quest number. Hunt pays in quantity, Venom in mixtures, Silence in Slayers (both now and then in a Splash Weakening), Harvest in full bottles of
  * the common four with a Nightmare every fifth, Myth in Economy, Progression and surprises.
  */
 const POTIONS: Partial<Record<GiverId, Record<number, string[]>>> = {
   hunt: {
     1: ['damage:l', 'heal:l'], 2: ['speed:l', 'speed:l', 'heal:l'], 4: ['damage:b', 'clock:l', 'heal:l'], 5: ['heal:b', 'heal:l', 'speed:l'], 7: ['heal:b', 'heal:b', 'clock:l'],
-    8: ['speed:b', 'speed:l', 'clock:l'], 10: ['damage:b', 'damage:b', 'heal:b'], 11: ['clock:b', 'speed:b', 'heal:l', 'heal:l'], 13: ['damage:b', 'heal:b', 'speed:b', 'clock:b'],
-    15: ['heal:b', 'heal:b', 'damage:b', 'speed:l', 'clock:l'], 16: ['damage:b', 'clock:b', 'clock:b'], 18: ['damage:g', 'heal:g', 'speed:b', 'clock:b'], 19: ['damage:b', 'damage:b', 'heal:b', 'heal:b', 'speed:b', 'clock:b'],
+    8: ['speed:b', 'speed:l', 'clock:l'], 9: ['weaken:b'], 10: ['damage:b', 'damage:b', 'heal:b'], 11: ['clock:b', 'speed:b', 'heal:l', 'heal:l'], 13: ['damage:b', 'heal:b', 'speed:b', 'clock:b'],
+    14: ['weaken:b'], 15: ['heal:b', 'heal:b', 'damage:b', 'speed:l', 'clock:l'], 16: ['damage:b', 'clock:b', 'clock:b'], 18: ['damage:g', 'heal:g', 'speed:b', 'clock:b'], 19: ['damage:b', 'damage:b', 'heal:b', 'heal:b', 'speed:b', 'clock:b'], 20: ['weaken:b'],
   },
   venom: {
     3: ['damage+heal:l'], 5: ['clock+speed:l'], 7: ['clock+damage:b'], 9: ['heal+speed:b'], 11: ['damage+speed:b'], 13: ['clock+heal:b'], 15: ['damage+heal:b', 'clock+speed:b'],
     16: ['angler+economy:b'], 18: ['clock+damage:g'], 19: ['heal+speed:g'], 21: ['damage+speed:g'], 23: ['economy+progression:g'], 25: ['clock+heal:g', 'damage+heal:g'], 27: ['clock+damage:g', 'heal+speed:g'], 29: ['damage+heal:x'],
   },
   silence: {
-    1: ['slayer:l'], 2: ['slayer:l'], 4: ['slayer:b'], 6: ['slayer:l', 'slayer:l'], 8: ['slayer:b'], 9: ['slayer:b'], 11: ['slayer:b', 'slayer:l'], 12: ['slayer:g'], 14: ['slayer:b', 'slayer:b'],
-    15: ['slayer:g'], 17: ['slayer:g', 'slayer:b'], 18: ['slayer:x'], 19: ['slayer:g', 'slayer:g'],
+    1: ['slayer:l'], 2: ['slayer:l'], 4: ['slayer:b'], 6: ['slayer:l', 'slayer:l'], 8: ['slayer:b'], 9: ['slayer:b'], 10: ['weaken:b'], 11: ['slayer:b', 'slayer:l'], 12: ['slayer:g'], 14: ['slayer:b', 'slayer:b'],
+    15: ['slayer:g'], 16: ['weaken:b'], 17: ['slayer:g', 'slayer:b'], 18: ['slayer:x'], 19: ['slayer:g', 'slayer:g'], 20: ['weaken:b'],
   },
   harvest: {
     1: ['damage:b', 'heal:b'], 2: ['clock:b', 'speed:b'], 4: ['damage:b'], 5: ['nightmare:b', 'heal:g'], 6: ['damage:b', 'clock:b'], 7: ['speed:g', 'heal:b'], 9: ['damage:g', 'heal:b'],

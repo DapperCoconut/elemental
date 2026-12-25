@@ -1,7 +1,6 @@
 import Phaser from 'phaser';
 import { Sfx } from '../audio';
 import { getCharm } from '../data/charms/CharmDefs';
-import { ownedCount, ownsCharm } from '../data/charms/CharmSave';
 import { CHARMS } from '../data/charms/CharmDefs';
 import { CharmDef, describeCharm } from '../data/charms/CharmTypes';
 import { allSelectableElements, findElementDef } from '../data/ElementRoster';
@@ -13,8 +12,7 @@ import { Barter } from '../hub/HubBarter';
 import { getBot, STOCK_MS } from '../hub/HubBots';
 import { CallId, Calls } from '../hub/HubCalls';
 import { Duels } from '../hub/HubDuel';
-import { growMs, seedText, timeText } from '../hub/HubGarden';
-import { ALL_SEEDS, drawGoods, goodsColor, goodsCount, goodsKind, goodsName, goodsState, hasOnlyOne, ownsGoods, seedOf, SHARD_ELEMENTS, shardId, shardOf } from '../hub/HubGoods';
+import { allOwned, drawGoods, goodsColor, goodsCount, GoodsKind, goodsKind, goodsLabel, goodsName, goodsState, goodsText, hasOnlyOne, ownsGoods, SHARD_ELEMENTS, shardId } from '../hub/HubGoods';
 import { myPlot } from '../hub/HubMe';
 import { Hub } from '../hub/HubNet';
 import { hubElement, hubName, listCharm, myListings, mySales, SALES_FOR_ECONOMY, salesEarned, setHubElement, setHubName, setStallColor, stallColor, takeEconomyNews, unlist } from '../hub/HubSave';
@@ -61,6 +59,8 @@ export interface HubHost {
 const TEAL = 0x2ee6c0;
 const tint = (id: string): number => (hasOnlyOne(id) ? runeColor(getCharm(id)!) : goodsColor(id));
 const ownsElement = (id: string): boolean => allSelectableElements().some((e) => e.id === id);
+/** The headings over what you own. */
+const SHELVES: readonly [string, readonly GoodsKind[] | null][] = [['ALL', null], ['CHARMS', ['charm']], ['POTIONS', ['potion']], ['FISH', ['fish']], ['OTHER', ['shard', 'seed', 'crate', 'stuff']]];
 const LEVEL = (l: { xp: number; asc: number }): string => (l.asc >= 2 ? 'ASCENDED TWICE' : `${l.asc ? 'ASCENDED  ·  ' : ''}LEVEL ${l.xp >= 8 ? 3 : l.xp >= 3 ? 2 : 1}`);
 
 /** Everything in the Hub that is not ground: the readouts, chat, and the cards and counters you open. Runs over HubScene. */
@@ -72,6 +72,8 @@ export class HubUiScene extends Phaser.Scene {
   private panel: Phaser.GameObjects.GameObject[] = [];
   private portrait: ElementPortrait | null = null;
   private again: (() => void) | null = null;
+  /** Which of `SHELVES` your things are showing. */
+  private shelf = 0;
   private keep = false;
   private sel: string | null = null;
   private price = 300;
@@ -310,14 +312,12 @@ export class HubUiScene extends Phaser.Scene {
   }
 
   goodsDetail(id: string, state: { xp: number; asc: number }, x: number, y: number, w: number): void {
-    const el = shardOf(id), seed = seedOf(id);
-    if (!el && !seed) { this.charmDetail(getCharm(id)!, state, x, y, w); return; }
+    if (hasOnlyOne(id)) { this.charmDetail(getCharm(id)!, state, x, y, w); return; }
     const g = this.add.graphics().setDepth(DEPTH.modalContent);
     drawGoods(g, id, x + 34, y + 34, 27);
     this.label(x + 74, y + 18, goodsName(id), 15, hex(mix(goodsColor(id), 0xffffff, 0.6)), { wrap: w - 76 });
-    this.label(x + 74, y + 48, `${seed ? 'SEED' : 'ELEMENTAL SHARD'}   ·   YOU HOLD ${goodsCount(id)}`, 10, T.dim, { ui: true });
-    const text = seed ? `${seedText(seed)}\nRipe in ${timeText(growMs(seed))}.` : `Give it to the shrine to unlock the ${findElementDef(el!)?.name ?? el} element.${ownsElement(el!) ? ' You already have it.' : ''}`;
-    this.label(x, y + 78, text, 12, T.bright, { oy: 0, wrap: w, ui: true });
+    this.label(x + 74, y + 48, `${goodsLabel(id)}   ·   YOU HOLD ${goodsCount(id)}`, 10, T.dim, { ui: true });
+    this.label(x, y + 78, goodsText(id), 12, T.bright, { oy: 0, wrap: w, ui: true });
   }
 
   // ── Somebody's card ──────────────────────────────────────────────────
@@ -413,9 +413,11 @@ export class HubUiScene extends Phaser.Scene {
     g.fillStyle(on ? mix(0x1c1830, col, 0.26) : 0x131022, 0.95); g.fillRoundedRect(x, y, w, 41, 7);
     if (on) { g.lineStyle(2, mix(col, 0xffffff, 0.3), 0.9); g.strokeRoundedRect(x, y, w, 41, 7); }
     drawGoods(g, it.id, x + 24, y + 20, 15, it.asc > 0);
-    this.label(x + 50, y + 14, goodsName(it.id), 13, tag ? T.dim : T.bright); this.label(x + 50, y + 30, { shard: 'ELEMENTAL SHARD', seed: 'SEED', charm: LEVEL(it) }[goodsKind(it.id)], 9, T.dim, { ui: true });
-    if (tag) this.label(x + w - 14, y + 20, tag, 11, T.dim, { ox: 1 });
-    else { const t = this.label(x + w - 14, y + 20, it.price.toLocaleString('en-US'), 14, T.gold, { ox: 1 }); drawIcon(g, 'shard', x + w - 26 - t.width, y + 20, 7, C.gold); }
+    const name = this.label(x + 50, y + 14, goodsName(it.id), 13, tag ? T.dim : T.bright); this.label(x + 50, y + 30, goodsLabel(it.id) || LEVEL(it), 9, T.dim, { ui: true });
+    let end: number;
+    if (tag) end = x + w - 14 - this.label(x + w - 14, y + 20, tag, 11, T.dim, { ox: 1 }).width;
+    else { const t = this.label(x + w - 14, y + 20, it.price.toLocaleString('en-US'), 14, T.gold, { ox: 1 }); drawIcon(g, 'shard', x + w - 26 - t.width, y + 20, 7, C.gold); end = x + w - 36 - t.width; }
+    for (let size = 12; name.width > end - x - 54 && size > 8; size--) name.setFontSize(size);
     this.add.rectangle(x + w / 2, y + 20, w, 41, 0, 0).setDepth(DEPTH.modalContent).setInteractive({ useHandCursor: true })
       .on('pointerdown', () => { this.sel = it.id; this.price = it.price; Sfx.play('ui-click'); this.redo(); });
   }
@@ -482,18 +484,25 @@ export class HubUiScene extends Phaser.Scene {
 
   /** Everything you own, five across, under its own heading. */
   goodsGrid(g: Phaser.GameObjects.Graphics, px: number, top: number, accent: number, o: { on(id: string): boolean; marked(id: string): boolean; pick(id: string): void; hover?(id: string): void }): void {
-    const owned = [...ALL_SEEDS.filter(ownsGoods), ...SHARD_ELEMENTS.map(shardId).filter(ownsGoods), ...CHARMS.filter((c) => ownsCharm(c.id)).map((c) => c.id)], cols = 5, rows = 7, cell = 50, py = top + 18, most = Math.max(0, Math.ceil(owned.length / cols) - rows);
+    const all = allOwned(), kinds = SHELVES[this.shelf][1], owned = kinds ? all.filter((id) => kinds.includes(goodsKind(id))) : all, cols = 5, rows = 7, cell = 50, py = top + 18, most = Math.max(0, Math.ceil(owned.length / cols) - rows);
     this.scroll = Math.min(this.scroll, most);
-    this.label(px, top, [['CHARMS', ownedCount()], ['SHARDS', PlayerData.getElementShardTotal()], ['SEEDS', ALL_SEEDS.reduce((n, s) => n + goodsCount(s), 0)]].filter(([, n], i) => !i || n).map(([s, n]) => `${s}  ${n}`).join('   ·   '), 11, T.dim);
+    let tx = px;
+    SHELVES.forEach(([name], i) => {
+      const t = this.label(tx, top, name, 11, i === this.shelf ? T.gold : T.dim);
+      this.hit(tx + t.width / 2, top, t.width + 12, 24, () => { this.shelf = i; this.scroll = 0; Sfx.play('ui-click'); this.redo(); });
+      tx += t.width + 14;
+    });
     addWell(this, px + (cols * cell) / 2, py + (rows * cell) / 2, cols * cell + 8, rows * cell + 8, accent, DEPTH.modalContent - 2);
     owned.slice(this.scroll * cols, (this.scroll + rows) * cols).forEach((id, i) => {
       const x = px + (i % cols + 0.5) * cell, y = py + (Math.floor(i / cols) + 0.5) * cell;
       if (o.on(id)) { g.fillStyle(mix(0x1c1830, tint(id), 0.4), 1); g.fillRoundedRect(x - 24, y - 24, 48, 48, 7); }
       drawGoods(g, id, x, y, 18, goodsState(id).asc > 0);
+      const n = goodsCount(id);
+      if (n > 1) this.label(x + 22, y + 17, n > 999 ? '999+' : String(n), 10, T.bright, { ox: 1 }).setStroke('#0a0810', 4);
       if (o.marked(id)) { g.fillStyle(C.gold, 1); g.fillCircle(x + 16, y - 16, 6); g.fillStyle(0x3a2608, 1); g.fillCircle(x + 16, y - 16, 2.4); }
       this.hit(x, y, cell, cell, () => { Sfx.play('ui-click'); o.pick(id); }, o.hover && (() => o.hover!(id)));
     });
-    if (!owned.length) this.label(px + 125, py + 170, 'You own no charms yet.\nThe Ten Isles sell them,\nand so do the stalls here.', 13, T.dim, { ox: 0.5, ui: true });
+    if (!owned.length) this.label(px + 125, py + 170, all.length ? 'You have none of these.' : 'You have nothing to sell yet.\nThe stalls here have plenty.', 13, T.dim, { ox: 0.5, ui: true });
     if (!most) return;
     this.wheel = (d) => { const to = Phaser.Math.Clamp(this.scroll + d, 0, most); if (to !== this.scroll) { this.scroll = to; Sfx.play('ui-scroll'); this.redo(); } };
     const th = (rows / (most + rows)) * rows * cell; g.fillStyle(mix(accent, 0xffffff, 0.3), 0.7); g.fillRoundedRect(px + cols * cell + 7, py + (this.scroll / most) * (rows * cell - th), 4, th, 2);

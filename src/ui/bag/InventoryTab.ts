@@ -8,8 +8,7 @@ import * as PlayerData from '../../data/PlayerData';
 import { drawElementShard, SHARD_ELEMENTS } from '../../hub/HubGoods';
 import { drawFish } from '../../isles/art/FishArt';
 import { FISH } from '../../isles/content/stores';
-import { CRATES, CRATE_ORDER } from '../../potions/Crates';
-import { drawBottle, drawChalice, drawCrate } from '../../potions/PotionArt';
+import { drawBottle } from '../../potions/PotionArt';
 import {
   bottleColors, bottleKey, bottleName, bottleText, bottleWorth, brewLines, getPotion, lastsText, parseBottle, POTIONS, SIZES, TOXIC_DRAIN, TOXIC_TAKEN, useOf,
 } from '../../potions/PotionDefs';
@@ -18,14 +17,13 @@ import { drawIcon, type IconName } from '../Icons';
 import { drawRune } from '../charms/RuneArt';
 import { C, DEPTH, hex, mix, T } from '../Theme';
 import { BagHost, bagButton, bagHit, bagHush, bagSay, bagTabs, bagText } from './Bag';
+import { potionShelf, shelfReset, shelfWheel } from './PotionShelf';
 
 /** What a potion sells for in the Hub, in shards. */
 export const hubPays = (key: string): number => Math.max(1, Math.round(bottleWorth(key) * 0.4));
 
-type Page = 'potions' | 'crates' | 'shards';
+type Page = 'potions' | 'shards';
 let page: Page = 'potions';
-let picked = '';
-let scroll = 0;
 /** A potion waiting to be told which charm or which fish. */
 let asking: { key: string; into: 'drink' } | null = null;
 let askScroll = 0;
@@ -34,13 +32,13 @@ const order = new Map(POTIONS.map((p, i) => [p.id, i]));
 const rank = (k: string): number => { const b = parseBottle(k)!; return order.get(b.parts[0])! * 100 + (b.parts.length - 1) * 50 + (b.isle ? 20 : 0) + 'lbgx'.indexOf(b.size); };
 export const sortedBag = (): string[] => Object.keys(Potions.bag()).sort((a, b) => rank(a) - rank(b));
 
-export function inventoryWheel(dir: number): void { if (asking) askScroll = Math.max(0, askScroll + dir); else scroll = Math.max(0, scroll + dir); }
+export function inventoryWheel(dir: number): void { if (asking) askScroll = Math.max(0, askScroll + dir); else shelfWheel(dir); }
 export function inventoryLeft(): void { asking = null; bagHush(); }
 
 export function renderInventory(h: BagHost): void {
-  const top = bagTabs(h, [{ id: 'potions', label: 'POTIONS' }, { id: 'crates', label: 'CRATES' }, { id: 'shards', label: 'ELEMENT SHARDS' }], page, 0xe07aff, (p) => { page = p; scroll = 0; asking = null; h.render(); });
+  const top = bagTabs(h, [{ id: 'potions', label: 'POTIONS' }, { id: 'shards', label: 'ELEMENT SHARDS' }], page, 0xe07aff, (p) => { page = p; shelfReset(); asking = null; h.render(); });
   purse(h);
-  if (page === 'potions') { if (asking) ask(h, top); else potions(h, top); } else if (page === 'crates') crates(h, top); else shards(h, top);
+  if (page === 'potions') { if (asking) ask(h, top); else potions(h, top); } else shards(h, top);
 }
 
 function purse(h: BagHost): void {
@@ -52,25 +50,6 @@ function purse(h: BagHost): void {
   }
 }
 
-/** Tiles across the left of the page. */
-function grid(h: BagHost, top: number, bottom: number, keys: string[], draw: (k: string, x: number, y: number, r: number) => void, count: (k: string) => number, empty: string): void {
-  const x0 = h.box.x + 16, cols = 7, size = 68, rows = Math.floor((bottom - top) / size), w = cols * size;
-  if (!keys.length) { bagText(h, x0 + w / 2, (top + bottom) / 2, empty, 14, T.dim, { ox: 0.5, oy: 0.5, wrap: w - 80 }); return; }
-  if (!keys.includes(picked)) picked = keys[0];
-  scroll = Phaser.Math.Clamp(scroll, 0, Math.max(0, Math.ceil(keys.length / cols) - rows));
-  keys.slice(scroll * cols, (scroll + rows) * cols).forEach((k, i) => {
-    const x = x0 + (i % cols) * size, y = top + Math.floor(i / cols) * size, on = k === picked;
-    h.g.fillStyle(on ? 0x33263f : C.well, 1); h.g.fillRoundedRect(x + 2, y + 2, size - 5, size - 5, 8);
-    h.g.lineStyle(on ? 2 : 1, on ? 0xe07aff : C.line, 1); h.g.strokeRoundedRect(x + 2, y + 2, size - 5, size - 5, 8);
-    draw(k, x + size / 2, y + size / 2, 24);
-    const n = count(k);
-    if (n > 1) bagText(h, x + size - 9, y + size - 8, `${n}`, 12, T.bright, { display: true, ox: 1, oy: 1 }).setStroke('#0a0810', 4);
-    bagHit(h, x + 2, y + 2, size - 5, size - 5, () => { picked = k; Sfx.play('ui-hover'); h.render(); });
-  });
-  const all = Math.ceil(keys.length / cols);
-  if (all > rows) { const sx = x0 + w + 2, span = rows * size - 5, th = span * rows / all; h.g.fillStyle(C.well, 1); h.g.fillRoundedRect(sx, top, 5, span, 2); h.g.fillStyle(0xe07aff, 0.9); h.g.fillRoundedRect(sx, top + (span - th) * scroll / (all - rows), 5, th, 2); }
-}
-
 function card(h: BagHost, top: number, bottom: number): { x: number; w: number } {
   const x = h.box.x + 16 + 7 * 68 + 16, w = h.box.x + h.box.w - 16 - x;
   h.g.fillStyle(0x0e0b14, 1); h.g.fillRoundedRect(x, top, w, bottom - top, 8); h.g.lineStyle(1, 0x4a3a5a, 1); h.g.strokeRoundedRect(x, top, w, bottom - top, 8);
@@ -79,8 +58,7 @@ function card(h: BagHost, top: number, bottom: number): { x: number; w: number }
 
 function potions(h: BagHost, top: number): void {
   const strip = 82, bottom = h.box.y + h.box.h - strip - 10, keys = sortedBag();
-  grid(h, top, bottom, keys, (k, x, y, r) => { if (k.startsWith('chalice')) drawChalice(h.g, x, y, r, 0); else drawBottle(h.g, k, x, y, r); }, (k) => Potions.countOf(k), 'No potions. Win Item Crates from the campaign\'s bosses, buy them in the Shop, or do a quest.');
-  const c = card(h, top, bottom), key = keys.includes(picked) ? picked : '';
+  const key = potionShelf(h, top, bottom, keys), c = card(h, top, bottom);
   if (key) {
     drawBottle(h.g, key, c.x + 44, top + 48, 32);
     const col = bottleColors(key)[0] ?? 0xffffff;
@@ -91,11 +69,12 @@ function potions(h: BagHost, top: number): void {
     if (lasts) y += bagText(h, c.x + 16, y, `${lasts}. (${SIZES[b.size].vessel})`, 12, T.dim, { wrap: c.w - 32 }).height + 8;
     const fight = useOf(key) === 'fight', over = fight ? Potions.intoxicationAfter(key) : 0;
     if (over) bagText(h, c.x + 16, y, `Too many potions: you would take ${over * TOXIC_TAKEN}% more damage and lose ${(over * TOXIC_DRAIN).toFixed(1)} HP a second.`, 12, T.bad, { wrap: c.w - 32 });
-    const why = h.place === 'fight' ? 'Not during a fight.' : Potions.drinkBlocker(key), hub = h.place === 'hub', by = bottom - 28;
+    const thrown = useOf(key) === 'splash', why = thrown && h.splash ? h.splash.why(key) : h.place === 'fight' ? 'Not during a fight.' : Potions.drinkBlocker(key), hub = h.place === 'hub', by = bottom - 28;
     if (why) bagText(h, c.x + c.w / 2, by, why, 12, T.dim, { ox: 0.5, oy: 0.5, wrap: c.w - (hub ? 140 : 30) }).setX(c.x + (hub ? (c.w - 100) / 2 : c.w / 2));
+    else if (thrown) bagButton(h, c.x + c.w / 2, by, c.w - 40, 'HOLD OUT', 0xff7a5a, () => { h.splash!.hold(key); h.close?.(); });
     else bagButton(h, c.x + (hub ? (c.w - 100) / 2 : c.w / 2), by, hub ? c.w - 130 : c.w - 40, 'DRINK', over ? C.blood : 0xe07aff, () => drink(h, key));
     if (hub) bagButton(h, c.x + c.w - 60, by, 92, `SELL +${hubPays(key)}`, C.gold, () => { if (Potions.takePotion(key)) { PlayerData.addShards(hubPays(key), true); Sfx.play('money'); bagSay(h, `Sold for ${hubPays(key)} shards.`); h.render(); } }, { size: 11 });
-  }
+  } else if (keys.length) bagText(h, c.x + c.w / 2, (top + bottom) / 2, 'Press a potion to see the sizes you have.', 13, T.dim, { ox: 0.5, oy: 0.5, wrap: c.w - 40 });
   working(h, h.box.y + h.box.h - strip, strip - 12);
 }
 
@@ -151,27 +130,6 @@ function ask(h: BagHost, top: number): void {
       h.render();
     });
   });
-}
-
-function crates(h: BagHost, top: number): void {
-  const bottom = h.box.y + h.box.h - 14, have = Potions.crates(), keys = CRATE_ORDER.filter((c) => have[c]);
-  grid(h, top, bottom, keys, (k, x, y, r) => drawCrate(h.g, k as Potions.CrateId, x, y + r * 0.7, r * 1.9), (k) => have[k as Potions.CrateId] ?? 0, 'No crates. Every fight you win gives a Treasure Crate.');
-  const c = card(h, top, bottom);
-  const id = keys.find((k) => k === picked);
-  if (!id) return;
-  const d = CRATES[id];
-  drawCrate(h.g, id, c.x + c.w / 2, top + 130, 120);
-  bagText(h, c.x + c.w / 2, top + 156, d.name, 17, hex(mix(d.color, 0xffffff, 0.45)), { display: true, ox: 0.5 });
-  bagText(h, c.x + c.w / 2, top + 184, d.text, 13, T.normal, { ox: 0.5, wrap: c.w - 40 });
-  const blocked = h.place === 'fight';
-  bagButton(h, c.x + c.w / 2, bottom - 34, c.w - 50, blocked ? 'NOT DURING A FIGHT' : 'OPEN', d.color, () => openCrateShow(h, id), { disabled: blocked, h: 42, size: 16 });
-}
-
-/** The opening: `CrateScene` over the book, which waits. */
-export function openCrateShow(h: BagHost, id: Potions.CrateId): void {
-  h.scene.input.enabled = false;
-  h.scene.scene.launch('CrateScene', { id, campaign: h.place === 'campaign', done: () => { h.scene.input.enabled = true; h.render(); } });
-  h.scene.scene.bringToTop('CrateScene');
 }
 
 function shards(h: BagHost, top: number): void {

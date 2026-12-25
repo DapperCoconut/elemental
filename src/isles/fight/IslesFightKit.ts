@@ -12,6 +12,7 @@ import {
 import type {
   EncounterGimmick, GimmickCtx, IslesFightPayload, GeneGrant,
 } from '../IslesTypes';
+import { WEAKENED } from '../../potions/PotionDefs';
 import { genomeCastRules, genomeItems } from '../systems/Genome';
 import { vileOf } from '../systems/Quests';
 import { ItemsKit } from '../../elements/kits/ItemsKit';
@@ -148,6 +149,7 @@ export class IslesFightKit {
       }
     }
 
+    npc.splashWeakMult = payload.weak ? WEAKENED : 1;
     this.foePower = 1;
     if (payload.kind === 'encounter' || payload.kind === 'warden' || payload.kind === 'councilor' || payload.kind === 'unrest') {
       const enc = getEncounter(payload.id);
@@ -491,7 +493,7 @@ export class IslesFightKit {
     // A party's foe has more in it: every blow lands for less, on every screen.
     this.coop.update(time, (f, ms) => this.hold(f, ms));
     npc.islesIncomingMult = Phaser.Math.Clamp(foeTaken, 0.2, 4) * this.coop.foeTaken;
-    player.islesIncomingMult = Phaser.Math.Clamp((this.gimmick?.playerTakenMult?.() ?? 1) * this.foePower, 0.2, 4);
+    player.islesIncomingMult = Phaser.Math.Clamp((this.gimmick?.playerTakenMult?.() ?? 1) * this.foePower * (this.payload?.weak ? WEAKENED : 1), 0.2, 4);
     // Nothing reaches a fighter in the air.
     if (this.isAirborne(npc)) npc.islesIncomingMult = 0;
     if (this.isAirborne(player) || this.coop.down) player.islesIncomingMult = 0;

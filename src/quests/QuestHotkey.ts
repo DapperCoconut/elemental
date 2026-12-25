@@ -5,6 +5,7 @@ import { hasNews, nextNews } from './Quests';
 import * as IslesSave from '../isles/IslesSave';
 import type { LogTab } from '../scenes/QuestLogScene';
 import type { BagPlace } from '../ui/bag/Bag';
+import type { SplashHand } from '../potions/SplashHand';
 
 /**
  * The two things about quests that belong to no scene: TAB opens the log over whatever is on, and progress is told on
@@ -12,14 +13,24 @@ import type { BagPlace } from '../ui/bag/Bag';
  */
 
 /** In the Ten Isles J opens the log on its quests. */
-const ISLES = ['IsleWorldScene', 'IslesMapScene', 'IslesGeneScene', 'IslesResultScene', 'OblivionScene'];
+export const ISLES = ['IsleWorldScene', 'IslesMapScene', 'IslesGeneScene', 'IslesResultScene', 'OblivionScene'];
 const NEVER = ['BootScene', 'IslesCutsceneScene', 'PotionBenchScene', 'RespiteScene'];
 /** Fights say nothing about quests until they are over. */
-const QUIET = [...NEVER, 'ArenaScene', 'OblivionScene', 'StrongholdScene', 'PauseMenuScene', 'QuestLogScene', 'CrateScene', 'PotionBenchScene', 'AudioSettingsScene'];
+export const QUIET = [...NEVER, 'ArenaScene', 'OblivionScene', 'StrongholdScene', 'PauseMenuScene', 'QuestLogScene', 'CrateScene', 'PotionBenchScene', 'AudioSettingsScene'];
 
-type Held = Phaser.Scene & { pausedAt?: number; gameEnded?: boolean; isOnline?: boolean; ownsTab?(): boolean; close?(): void };
+type Held = Phaser.Scene & { pausedAt?: number; gameEnded?: boolean; isOnline?: boolean; ownsTab?(): boolean; close?(): void; splashHand?: SplashHand | null };
 
 const running = (game: Phaser.Game): Held[] => game.scene.getScenes(true) as Held[];
+
+/** Stops these scenes for an overlay. Call what it returns when the overlay has shut. */
+export function holdScenes(game: Phaser.Game, live: readonly Phaser.Scene[], after?: () => void): () => void {
+  for (const s of live) s.scene.pause();
+  // A frame late: the ESC that shut the overlay is still in the queue, and would open whatever ESC opens down there.
+  return () => game.events.once(Phaser.Core.Events.POST_STEP, () => {
+    for (const s of live) if (s.sys.isPaused()) { s.input.keyboard?.resetKeys(); s.sys.resume(); }
+    after?.();
+  });
+}
 
 /** Open the log over what is running, or do nothing when it cannot wait. */
 export function openQuestLog(game: Phaser.Game, tab: LogTab = 'inventory'): boolean {
@@ -29,19 +40,14 @@ export function openQuestLog(game: Phaser.Game, tab: LogTab = 'inventory'): bool
   const isles = ISLES.includes(top.scene.key);
   if ((Net.connected && !isles) || live.some((s) => s.isOnline && s.scene.key === 'ArenaScene')) return false;
   if (live.some((s) => (s.scene.key === 'ArenaScene' && s.gameEnded) || s.ownsTab?.())) return false;
-  for (const s of live) {
-    // The arena's cooldowns run on the wall clock; its own pause menu sets this too.
-    if (s.scene.key === 'ArenaScene') s.pausedAt = Date.now();
-    s.scene.pause();
-  }
+  // The arena's cooldowns run on the wall clock; its own pause menu sets this too.
+  for (const s of live) if (s.scene.key === 'ArenaScene') s.pausedAt = Date.now();
   const has = (k: string): boolean => live.some((s) => s.scene.key === k), hub = has('HubScene');
   const place: BagPlace = has('ArenaScene') || has('StrongholdScene') ? 'fight' : isles ? 'campaign' : hub ? 'hub' : 'menu';
   const campaign = (isles || hub) && IslesSave.hasActive(), was = campaign ? IslesSave.S().element : '';
   top.scene.launch('QuestLogScene', {
-    tab, place, campaign,
-    // A frame late: the ESC that shut the log is still in the queue, and would open whatever ESC opens down there.
-    onClosed: () => game.events.once(Phaser.Core.Events.POST_STEP, () => {
-      for (const s of live) if (s.sys.isPaused()) { s.input.keyboard?.resetKeys(); s.sys.resume(); }
+    tab, place, campaign, splash: live.find((s) => s.splashHand)?.splashHand ?? null,
+    onClosed: holdScenes(game, live, () => {
       // Somebody else walks out of the menu: the isle is built again around them. (At sea there is only the ship to see.)
       if (isles && campaign && IslesSave.S().element !== was && !has('OblivionScene')) { const s = IslesSave.S(); game.scene.getScene('IsleWorldScene').scene.restart({ area: s.area, pos: s.pos }); }
     }),

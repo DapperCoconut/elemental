@@ -32,7 +32,7 @@ const lightningBall: Ability = {
 const discharge: Ability = {
   id: 'discharge',
   name: 'Discharge',
-  description: 'Spray sparks that dart about at random (2 dmg each). Drains battery the whole time; press again to stop.',
+  description: 'Spray sparks ahead of you in a tight, jagged stream (3 dmg each). Drains battery the whole time; press again to stop.',
   displayKey: 'R',
   cooldown: 200,
   cast(ctx) { kit(ctx).doDischarge(ownerOf(ctx)); },
@@ -41,7 +41,7 @@ const discharge: Ability = {
 const flashStep: Ability = {
   id: 'flash-step',
   name: 'Flash Step',
-  description: 'Vanish into the sky and come down on your cursor as a bolt 3s later: 16 dmg and a shock around you, and two shocks in yourself that harm nobody but them.',
+  description: 'Vanish into the sky, untouchable, and strike down on your cursor as lightning 2s later: 16 dmg and a shock around you, and two shocks in yourself that harm nobody but them.',
   displayKey: 'F',
   cooldown: 200,
   cast(ctx) { kit(ctx).doFlash(ownerOf(ctx)); },

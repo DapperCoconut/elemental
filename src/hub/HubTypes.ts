@@ -45,7 +45,7 @@ export interface HubPos {
 
 export interface Listing {
   kind: GoodsKind;
-  /** A charm's id, `shard:<element>` or `seed:<id>`. */
+  /** A charm's id, or a sort and an id: see `HubGoods`. */
   id: string;
   price: number;
   xp: number;
@@ -160,6 +160,7 @@ export type FromHost =
   | { k: 'broke'; g: number; pay: string[]; m?: 1 }
   | { k: 'from'; from: string; m: HubDirect };
 
+/** The most a stall can have out at once, a player's or a regular's. */
 export const MAX_LISTINGS = 8;
 export const MAX_PRICE = 99_999;
 export const PLOTS = 12;

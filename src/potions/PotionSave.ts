@@ -31,6 +31,8 @@ interface PotionRecord {
   sea: { fish: string; left: number; pull: number } | null;
   /** The Hub pool is another isle's water for this much longer. */
   pool: { isle: string; ms: number } | null;
+  /** Cheat profiles: how far down `POTIONS` this one has been stocked. */
+  stocked?: number;
 }
 
 const fresh = (): PotionRecord => ({ v: 1, bag: {}, drunk: [], timed: {}, cures: 0, growth: 0, hp: 0, crates: {}, sea: null, pool: null });
@@ -46,7 +48,8 @@ function load(): PotionRecord {
   cache = { ...fresh(), ...(p ?? {}) };
   cache.bag = Object.fromEntries(Object.entries(cache.bag).filter(([key, n]) => n > 0 && parseBottle(key)));
   cacheKey = k;
-  if (isCheatMode() && !p) stockCheats(cache);
+  // One from before the splash potions had everything above them.
+  if (isCheatMode()) stockCheats(cache, p ? cache.stocked ?? POTIONS.findIndex((d) => d.id === 'blast') : 0);
   return cache;
 }
 export function persist(): void {
@@ -54,14 +57,14 @@ export function persist(): void {
   try { localStorage.setItem(cacheKey, JSON.stringify(cache)); } catch { /* storage full */ }
 }
 
-/** A cheat profile starts with plenty of everything. */
-function stockCheats(r: PotionRecord): void {
-  for (const p of POTIONS) {
+/** A cheat profile starts with plenty of everything, and is given plenty of whatever is new. */
+function stockCheats(r: PotionRecord, from: number): void {
+  r.stocked = POTIONS.length;
+  for (const p of POTIONS.slice(from)) {
     if (p.id === 'chalice') continue;
     for (const s of (p.oneSize ? ['b'] : ['l', 'b', 'g']) as PotionSize[]) r.bag[bottleKey([p.id], s)] = 20;
     if (p.xText) r.bag[bottleKey([p.id], 'x')] = 20;
   }
-  for (const c of ['treasure-common', 'treasure-rare', 'treasure-epic', 'treasure-legend', 'item-common', 'item-rare', 'item-epic', 'item-legend', 'vile'] as CrateId[]) r.crates[c] = 5;
 }
 
 // ── The bag ────────────────────────────────────────────────────────────
@@ -86,6 +89,7 @@ export function takePotion(key: string, n = 1): boolean {
 
 // ── Crates ─────────────────────────────────────────────────────────────
 
+/** Paid and not opened yet: `CrateOpener` empties this as soon as the screen allows. */
 export const crates = (): Readonly<Partial<Record<CrateId, number>>> => load().crates;
 export function giveCrate(id: CrateId, n = 1): void { const c = load().crates; c[id] = (c[id] ?? 0) + n; persist(); }
 export function takeCrate(id: CrateId): boolean {
@@ -132,6 +136,8 @@ export function drinkBlocker(key: string): string | null {
   if (u === 'quest') return 'Pour it on a quest, from the Quests tab.';
   if (id === 'respite') return 'It waits until you die.';
   if (id === 'chalice') return 'Pour a potion into it, from the Campaign tab.';
+  if (id === 'blast') return 'Throw it at the rocks of the Hub\'s mine.';
+  if (id === 'weaken') return 'Throw it at a campaign foe before the fight.';
   if (u === 'inert') return 'It does nothing yet.';
   if (b.isle) return 'Use it at the pool in the Hub.';
   return null;

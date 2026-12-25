@@ -11,7 +11,7 @@ import type { KitArenaApi, KitBot, KitModule, Owner } from './KitModule';
 import { GRAFT_MAX_STACKS, graftBoost, graftDamageMult, graftStacks } from '../../combat/SummonGraft';
 import { BoltTones, ElectricColorFn, ElectricityFx, LIVE_TONES, NPC_TONES, PLASMA_TONES, Pt } from './ElectricityVisuals';
 import {
-  ElectricityAvatar, drawBattery, drawConduit, drawCord, drawDragon, drawEmberBurn, drawLanding, drawLightningBall,
+  ElectricityAvatar, drawBattery, drawConduit, drawCord, drawDragon, drawEmberBurn, drawLanding, drawLeader, drawLightningBall,
   drawShocked, drawSpark, drawStrikeMark,
 } from './ElectricityRoman';
 
@@ -67,8 +67,17 @@ const BALL_CHARGE_PER_SEC = 2;
 // ── Discharge (R) ────────────────────────────────────────────────────────────
 const DISCHARGE_DRAIN = 1.3;
 const SPARK_EVERY_MS = 65;
-const SPARK_DMG = 2;
+const SPARK_DMG = 3;
+/** Sparks thrown all round (off the dragon, Skyfall's landing) rather than sprayed. */
+const LOOSE_SPARK_DMG = 2;
 const SPARK_MS = 1500;
+/** A sprayed spark's life: it goes somewhere, so it covers more ground than a loose one. */
+const SPRAY_MS = 1100;
+/** Half the angle the spray leaves in. */
+const SPRAY_CHOKE = 0.1;
+/** Each spurt kicks this far off the line, to the other side from the last: `min + random * var`. */
+const SPRAY_KICK_MIN = 0.2;
+const SPRAY_KICK_VAR = 0.65;
 const SPARK_BURST = 780;
 /** Speed lost per second (exponential) between spurts. */
 const SPARK_DRAG = 9;
@@ -76,10 +85,14 @@ const AFTERSHOCK_MS = 1000;
 const AFTERSHOCK_DMG = 1;
 
 // ── Flash Step (F) ───────────────────────────────────────────────────────────
-const FLASH_MS = 3000;
+const FLASH_MS = 2000;
 /** The landing spot stops moving this long before the bolt. */
-const FLASH_LOCK_MS = 450;
-const FLASH_STEER = 420;
+const FLASH_LOCK_MS = 300;
+/** Fast enough that it is always on the cursor by the time it locks. The bot's is slower, so it can be outrun. */
+const FLASH_STEER = 900;
+const FLASH_BOT_STEER = 420;
+/** The faint leader that feels its way down before the bolt. */
+const FLASH_LEADER_MS = 420;
 const FLASH_R = 92;
 const FLASH_DMG = 16;
 const FLASH_GAIN = 2;
@@ -115,7 +128,7 @@ const OVERLOAD_BACK_PER_SEC = 0.9;
 const OVERLOAD_SPEAR_DMG = 7;
 const OVERLOAD_CONDUIT_MS = 8000;
 /** Skyfall: down sooner, harder, and in pieces. */
-const SKYFALL_FLASH_MS = 1500;
+const SKYFALL_FLASH_MS = 1000;
 const SKYFALL_R = 125;
 const SKYFALL_DMG = 24;
 const SKYFALL_SPARKS = 16;
@@ -178,8 +191,13 @@ interface Spark {
   x: number; y: number; vx: number; vy: number;
   born: number;
   spurtAt: number;
+  /** The line a sprayed spark keeps to; null for a loose one, which goes anywhere. */
+  dir: number | null;
+  /** Which side of that line the next spurt goes. */
+  side: number;
   trail: Pt[];
 }
+const sparkLife = (k: Spark): number => (k.dir === null ? SPARK_MS : SPRAY_MS);
 interface Aftershock { owner: Owner; f: Fighter; at: number }
 interface Flash { x: number; y: number; at: number; wasInvisible: boolean }
 interface Dragon {
@@ -803,7 +821,7 @@ export class ElectricityKit implements KitModule {
   doDischarge(owner: Owner): void {
     // The copy waits for the owner's word on whether it is running.
     if (!this.simulates(owner)) return;
-    if (!this.isEl(owner)) { this.letFly(owner, 24); return; }
+    if (!this.isEl(owner)) { for (let i = 0; i < 24; i++) this.spray(owner); return; }
     this.setDischarge(owner, !this.side(owner).discharging);
   }
 
@@ -818,12 +836,18 @@ export class ElectricityKit implements KitModule {
     if (on) { this.fx(owner).ignite(f.x, f.y, 34, 6, this.tones(owner)); this.sfx(owner, 'plasma-arc', f.x, 1.2, 0.5); }
   }
 
-  private spawnSpark(owner: Owner, ang: number): void {
+  /** One spark down the line he is facing. */
+  private spray(owner: Owner): void {
+    const ang = this.aimOf(owner) + (Math.random() - 0.5) * 2 * SPRAY_CHOKE;
+    this.spawnSpark(owner, ang, ang);
+  }
+
+  private spawnSpark(owner: Owner, ang: number, dir: number | null = null): void {
     const f = this.fighter(owner);
     const x = f.x + Math.cos(ang) * 24, y = f.y + Math.sin(ang) * 24;
     this.sparks.push({
       owner, x, y, vx: Math.cos(ang) * SPARK_BURST, vy: Math.sin(ang) * SPARK_BURST, born: this.now,
-      spurtAt: this.now + 90 + Math.random() * 130, trail: [{ x, y }],
+      spurtAt: this.now + 90 + Math.random() * 130, dir, side: Math.random() < 0.5 ? 1 : -1, trail: [{ x, y }],
     });
   }
 
@@ -847,20 +871,23 @@ export class ElectricityKit implements KitModule {
       const s = this.side(owner);
       if (!s.discharging) continue;
       const every = this.focus(owner, 'overload') ? OVERLOAD_SPARK_EVERY_MS : SPARK_EVERY_MS;
-      while (now >= s.sparkAt) { s.sparkAt += every; this.spawnSpark(owner, Math.random() * TAU); }
+      while (now >= s.sparkAt) { s.sparkAt += every; this.spray(owner); }
     }
     if (this.sparks.length) {
       const b = this.api.bounds;
       const keep = Math.exp(-SPARK_DRAG * this.dt);
       const foes: Record<Owner, Fighter[]> = { player: this.targetsOf('player'), npc: this.targetsOf('npc') };
       this.sparks = this.sparks.filter((k) => {
-        if (now - k.born > SPARK_MS) return false;
+        if (now - k.born > sparkLife(k)) return false;
         if (now >= k.spurtAt) {
-          // A new spurt: anywhere at all, unless a conduit's aura has hold of it.
+          // A new spurt: zigzagging down its line, or anywhere at all if loose, unless a conduit's aura has hold of it.
           k.spurtAt = now + 120 + Math.random() * 170;
           const c = this.auraAt(k.owner, k.x, k.y);
           const f = c ? this.seekTarget(c, k.x, k.y) : null;
-          const a = f ? Math.atan2(f.y - k.y, f.x - k.x) : Math.random() * TAU;
+          k.side = -k.side;
+          const a = f ? Math.atan2(f.y - k.y, f.x - k.x)
+            : k.dir === null ? Math.random() * TAU
+              : k.dir + k.side * (SPRAY_KICK_MIN + Math.random() * SPRAY_KICK_VAR);
           const v = SPARK_BURST * (0.7 + Math.random() * 0.6);
           k.vx = Math.cos(a) * v; k.vy = Math.sin(a) * v;
           k.trail.unshift({ x: k.x, y: k.y });
@@ -869,11 +896,11 @@ export class ElectricityKit implements KitModule {
         k.vx *= keep; k.vy *= keep;
         const ox = k.x, oy = k.y;
         k.x += k.vx * this.dt; k.y += k.vy * this.dt;
-        if (k.x < b.left + 4 || k.x > b.right - 4) { k.vx = -k.vx; k.x = Phaser.Math.Clamp(k.x, b.left + 4, b.right - 4); }
-        if (k.y < b.top + 4 || k.y > b.bottom - 4) { k.vy = -k.vy; k.y = Phaser.Math.Clamp(k.y, b.top + 4, b.bottom - 4); }
+        if (k.x < b.left + 4 || k.x > b.right - 4) { k.vx = -k.vx; if (k.dir !== null) k.dir = Math.PI - k.dir; k.x = Phaser.Math.Clamp(k.x, b.left + 4, b.right - 4); }
+        if (k.y < b.top + 4 || k.y > b.bottom - 4) { k.vy = -k.vy; if (k.dir !== null) k.dir = -k.dir; k.y = Phaser.Math.Clamp(k.y, b.top + 4, b.bottom - 4); }
         for (const f of foes[k.owner]) {
           if (this.segDist(f.x, f.y, ox, oy, k.x, k.y) > this.bodyR(f) + 5) continue;
-          this.hurt(k.owner, f, SPARK_DMG, k.x, k.y);
+          this.hurt(k.owner, f, k.dir === null ? LOOSE_SPARK_DMG : SPARK_DMG, k.x, k.y);
           this.stat(k.owner, 'sparkHits');
           if (this.focus(k.owner, 'overload')) this.sparkFeed(k.owner);
           if (this.up(k.owner, 'r')) this.aftershocks.push({ owner: k.owner, f, at: now + AFTERSHOCK_MS });
@@ -902,8 +929,8 @@ export class ElectricityKit implements KitModule {
     this.dismount(owner);
     if (s.discharging) this.setDischarge(owner, false);
     s.chargingBall = false;
-    this.fx(owner).skyStrike(f.x, f.y, 460, 7, this.tones(owner));
-    this.fx(owner).scorch(f.x, f.y, 30, 1, this.tones(owner));
+    this.fx(owner).ascend(f.x, f.y, 7, this.tones(owner));
+    this.sfx(owner, 'thunder', f.x, 1.4, 0.4);
     s.flash = { x: f.x, y: f.y, at: this.now + this.flashMs(owner), wasInvisible: f.forceInvisible };
     f.glassAway = true;
     f.forceInvisible = true;
@@ -927,11 +954,11 @@ export class ElectricityKit implements KitModule {
     const body = f.body as Phaser.Physics.Arcade.Body | null;
     if (body) { body.enable = true; body.reset(fl.x, fl.y); }
     if (!land || !this.alive(f)) return;
-    this.fx(owner).skyStrike(fl.x, fl.y, 520, 7, this.tones(owner));
+    this.fx(owner).thunderbolt(fl.x, fl.y, this.flashR(owner), 7, this.tones(owner));
     this.fx(owner).ring(fl.x, fl.y, 12, this.flashR(owner), this.tones(owner).hot, 420, 5, 4.6);
     this.sfx(owner, 'thunder', fl.x, 0.9, 0.7);
     this.avatars[owner]?.play('slam');
-    if (owner === 'player') this.api.scene.cameras.main.shake(180, 0.006);
+    if (owner === 'player') this.api.scene.cameras.main.shake(240, 0.009);
     const wave = this.newWave();
     this.blast(owner, fl.x, fl.y, this.flashR(owner), this.focus(owner, 'skyfall') ? SKYFALL_DMG : FLASH_DMG, (t) => {
       this.applyShock(owner, t, wave);
@@ -954,11 +981,14 @@ export class ElectricityKit implements KitModule {
       const g = owner === 'player' ? { x: this.api.pointer.worldX, y: this.api.pointer.worldY } : this.nearest(owner, fl.x, fl.y);
       if (g) {
         const d = Math.hypot(g.x - fl.x, g.y - fl.y);
-        const step = Math.min(d, FLASH_STEER * this.dt);
+        const step = Math.min(d, (owner === 'player' ? FLASH_STEER : FLASH_BOT_STEER) * this.dt);
         if (d > 0.5) Object.assign(fl, this.clamp(fl.x + ((g.x - fl.x) / d) * step, fl.y + ((g.y - fl.y) / d) * step, 22));
       }
     }
     f.setPosition(fl.x, fl.y);
+    // Held every frame: other things (an online state packet, a hit's blink) put a body's alpha back.
+    f.forceInvisible = true;
+    f.setAlpha(0);
     if (this.now >= fl.at) this.endFlash(owner, true);
   }
 
@@ -1365,7 +1395,7 @@ export class ElectricityKit implements KitModule {
     for (const b of this.balls) {
       drawLightningBall(og, this.cols[b.owner], this.tones(b.owner), b.x, b.y, 17 + b.power * 4, t, b.power, BALL_REACH);
     }
-    for (const k of this.sparks) drawSpark(fg, this.cols[k.owner], this.tones(k.owner), k.trail, k.x, k.y, Math.min(1, (SPARK_MS - (now - k.born)) / 250));
+    for (const k of this.sparks) drawSpark(fg, this.cols[k.owner], this.tones(k.owner), k.trail, k.x, k.y, Math.min(1, (sparkLife(k) - (now - k.born)) / 250));
     for (const [f, h] of this.held) {
       const by = h.list[0]?.owner;
       if (!by || !this.alive(f) || f.glassAway || f.alpha <= 0) continue;
@@ -1387,6 +1417,10 @@ export class ElectricityKit implements KitModule {
           a: Math.min(1, (now - d.born) / 350, (d.until - now) / 500),
           ridable: owner === 'player' && !d.ridden && this.up(owner, 'q') && f2 <= DRAGON_MOUNT_R,
         });
+      }
+      if (s.flash) {
+        const left = s.flash.at - now;
+        if (left < FLASH_LEADER_MS) drawLeader(sg, col, tones, s.flash.x, s.flash.y, 1 - Math.max(0, left) / FLASH_LEADER_MS);
       }
       if (s.flash) drawLanding(gg, col, tones, s.flash.x, s.flash.y, this.flashR(owner), 1 - Phaser.Math.Clamp((s.flash.at - now) / this.flashMs(owner), 0, 1), t);
       if (!this.alive(f) || s.flash) continue;
@@ -1442,6 +1476,8 @@ export class ElectricityKit implements KitModule {
   private aimOf(owner: Owner): number {
     const f = this.fighter(owner);
     if (owner === 'player') { const p = this.api.pointer; return Math.atan2(p.worldY - f.y, p.worldX - f.x); }
+    // Online the owner sends where he is looking, which is where his spray goes.
+    if (f.netGhost) return f.facingAngle;
     const t = this.nearest(owner, f.x, f.y);
     return t ? Math.atan2(t.y - f.y, t.x - f.x) : f.facingAngle;
   }
@@ -1459,6 +1495,8 @@ export class ElectricityKit implements KitModule {
       if (!av) continue;
       const s = this.side(owner);
       const ang = this.aimOf(owner);
+      // Winded by Air, his facing is Air's to turn.
+      if (owner === 'player' && Date.now() >= f.airWindedUntil) f.facingAngle = ang;
       if (av instanceof RageAvatar) av.setHealth(f.hp, f.maxHp);
       if (av instanceof ElectricityAvatar) {
         av.spear += ((s.charge >= 1 ? 1 : 0) - av.spear) * Math.min(1, this.dt * 14);
@@ -1726,7 +1764,7 @@ export class ElectricityKit implements KitModule {
 
     // Stop spraying once they are out of it, or before it runs him dry.
     if (s.discharging) {
-      if (b.dist > 230 || s.charge < 0.8) this.setDischarge('npc', false);
+      if (b.dist > 290 || s.charge < 0.8) this.setDischarge('npc', false);
       if (b.dist > 70) b.moveToward(f.x, f.y, 60);
       return null;
     }
@@ -1765,7 +1803,7 @@ export class ElectricityKit implements KitModule {
         if (c) return c;
       }
       const spray = this.focus('npc', 'overload');
-      if (has('r') && b.dist < (spray ? 200 : 150) && s.charge >= (spray ? 2 : 3)) { const c = cast(ELECTRICITY_ID.r, 1); if (c) return c; }
+      if (has('r') && b.dist < (spray ? 250 : 210) && s.charge >= (spray ? 2 : 3)) { const c = cast(ELECTRICITY_ID.r, 1); if (c) return c; }
       if (b.dist < 330 && s.charge >= 3 && !this.balls.some((o) => o.owner === 'npc')) {
         // E+: whatever is over the price and one spear goes into it.
         const extra = this.up('npc', 'e') ? Math.min(BALL_EXTRA_MAX, Math.max(0, s.charge - COST.ball - 1)) : 0;

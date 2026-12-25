@@ -1854,6 +1854,8 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
    * favouring one side, a charm's damage window). Its own field so nothing else overwrites it.
    */
   public islesIncomingMult = 1;
+  /** Ten Isles: a Splash Weakening Potion, thrown before the fight. For the status tray: the player's `islesIncomingMult` does the work. */
+  public splashWeakMult = 1;
   /** Legends: the most of its max HP one hit may take, whatever the bonuses behind it. */
   public blowLimit: { blow: number; effect: number } | null = null;
   /**

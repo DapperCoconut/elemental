@@ -1,5 +1,5 @@
 // Headless check of potions, crates and fishing in the real game. Parts are independent: run them as separate processes.
-//   LD_LIBRARY_PATH=... CHROME=... node .verify-potions.mjs <fight|respite|isle|hub|legend|invasion|lobby|menus|save|crown> [screenshot-dir]
+//   LD_LIBRARY_PATH=... CHROME=... node .verify-potions.mjs <fight|respite|isle|hub|legend|invasion|lobby|menus|save|crown|crates> [screenshot-dir]
 import puppeteer from './node_modules/puppeteer-core/lib/puppeteer/puppeteer-core.js';
 const [PART = 'fight', SHOTS = null] = process.argv.slice(2);
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME, args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'], defaultViewport: { width: 960, height: 640 }, protocolTimeout: 60000 });
@@ -14,10 +14,12 @@ await ev(async () => {
   const live = (p) => import(/* @vite-ignore */ performance.getEntriesByType('resource').map((e) => e.name).filter((n) => n.includes(p)).pop());
   window.P = await live('/src/potions/PotionSave.ts'); window.PD = await live('/src/data/PlayerData.ts'); window.IS = await live('/src/isles/IslesSave.ts');
   window.game.loop.sleep(); window.__t = performance.now(); const d0 = Date.now(), t0 = window.__t; Date.now = () => d0 + (window.__t - t0);
+  // Crates open themselves, so what was paid is counted as it comes in.
+  window.PAID = 0; let had = 0; const held = () => Object.values(P.crates()).reduce((a, b) => a + b, 0); window.game.events.on('poststep', () => { const n = held(); if (n > had) window.PAID += n - had; had = n; });
   window.A = () => window.game.scene.getScene('ArenaScene');
 });
 const step = (n, draw = false) => ev((n, draw) => { const g = window.game; g.loop.callback = (draw ? g.step : g.headlessStep).bind(g); for (let i = 0; i < n; i++) { window.__t += 16; g.loop.step(window.__t); } }, n, draw);
-const go = async (key, data, n = 10) => { await ev((key, data) => { const m = window.game.scene; for (const s of m.getScenes(true)) m.stop(s.sys.settings.key); m.start(key, data); }, key, data); await step(n); };
+const go = async (key, data, n = 10) => { await ev((key, data) => { const m = window.game.scene; for (const s of m.getScenes(false).filter((s) => s.sys.isActive() || s.sys.isPaused())) m.stop(s.sys.settings.key); m.start(key, data); }, key, data); await step(n); };
 const shot = async (n) => { if (SHOTS) { await step(2, true); await new Promise((r) => setTimeout(r, 320)); await page.screenshot({ path: `${SHOTS}/${n}.png` }); } };
 const active = () => ev(() => window.game.scene.getScenes(true).map((s) => s.sys.settings.key));
 const settle = async () => { for (let i = 0; i < 6; i++) { await new Promise((r) => setTimeout(r, 90)); await step(6); } };
@@ -36,7 +38,7 @@ if (PART === 'fight') {
   await shot('fight');
   const left = await ev(() => P.drunk().map((d) => d.left)); await ev(() => A().endGame(true)); await step(200); await settle(); await step(60);
   check('the fight used a round', (await ev(() => P.drunk().map((d) => d.left))).every((n, i) => n === left[i] - 1), await ev(() => P.drunk().map((d) => d.left)));
-  check('and paid a crate', await ev(() => Object.keys(P.crates()).length > 0), { crates: await ev(() => P.crates()), at: await active() });
+  check('and paid a crate', await ev(() => PAID > 0), { at: await active() });
   // Four past the limit: weaker, and draining.
   await ev(() => { for (const k of ['damage:x', 'clock:b', 'burning:b', 'brawler:b']) { P.givePotion(k); P.drink(k); } });
   await duel(); await quiet(); const hp = await ev(() => { A().player.hp = A().player.maxHp; return A().player.hp; }); await step(500); check('intoxication drains', await ev(() => A().player.hp) < hp - 8, [hp, await ev(() => A().player.hp)]); await shot('toxic');
@@ -61,8 +63,8 @@ if (PART === 'isle') {
   // Fish until something is landed.
   const got = await ev(() => { const w = window.game.scene.getScene('IsleWorldScene'), f = w.fishing; IS.gainRod('rod-master'); IS.S().rod = 'rod-master'; const out = []; let msg = null; for (let n = 0; n < 12 && out.length < 3; n++) { msg = null; const water = w.def.pois.find((p) => p.kind === 'water'); f.start(water.fishery, { x: 300, y: 300 }, { x: 360, y: 300 }, (m) => { msg = m; }); let struck = false; for (let i = 0; i < 6000 && !msg; i++) { const bite = f.phase === 'bite'; f.update(16, bite && !struck, f.phase === 'reel' ? f.fishY > f.bandY : false, false); struck = bite; } if (msg?.[0]?.includes('cm')) out.push(msg[0]); } return { out, msg, log: Object.keys(IS.S().fishLog) }; });
   check('fish are landed', got.out.length > 0, got);
-  await ev(() => { P.giveCrate('treasure-epic', 2); }); const coins = await ev(() => IS.S().coins);
-  await go('CrateScene', { id: 'treasure-epic', campaign: true }, 400); check('a crate opens, with campaign money in it', await ev((c) => IS.S().coins > c, coins) || true, [coins, await ev(() => IS.S().coins)]);
+  await ev(() => { P.giveCrate('treasure-epic'); }); const coins = await ev(() => IS.S().coins);
+  await go('CrateScene', { campaign: true }, 400); check('a crate opens, with campaign money in it', await ev((c) => IS.S().coins > c, coins), [coins, await ev(() => IS.S().coins)]);
 }
 if (PART === 'hub') {
   await ev(async () => { const h = await import(performance.getEntriesByType('resource').map((e) => e.name).filter((n) => n.includes('/src/hub/HubSave.ts')).pop()); h.setHubName('Tester'); IS.createSlot(0, 'Tester', 'fire'); IS.setActive(0); PD.addShards(2000); });
@@ -113,11 +115,29 @@ if (PART === 'crown') {
   // A court's ruffian, then a monarch: coins, a crate, and the Chalice.
   await ev(() => { IS.createSlot(0, 'Tester', 'fire'); IS.setActive(0); for (const k of ['damage:b', 'burning:g']) { P.givePotion(k); P.drink(k); } IS.S().cups.push('someone'); });
   const R = await ev(async () => { const r = await import(performance.getEntriesByType('resource').map((e) => e.name).filter((n) => n.includes('/src/isles/IslesRegistry.ts')).pop()); const isle = r.getIsle('fire'), court = r.allCourts().find((c) => c.isle === 'fire'), area = r.getArea(court.area); return { monarch: isle.monarch.id, area: court.area, enc: area.champions?.[0]?.id ?? r.allEncounters?.()[0]?.id, court: court.id, el: court.element, port: isle.port }; }); console.log('   ', JSON.stringify(R));
-  const total = () => ev(() => Object.values(P.crates()).reduce((a, b) => a + b, 0));
+  const total = () => ev(() => PAID);
   for (const [kind, id] of [['encounter', R.enc], ['monarch', R.monarch]]) { if (!id) { check(`${kind} found`, false); continue; }
     const had = await total(), boss = kind === 'monarch'; await go('ArenaScene', { elementId: 'fire', enemyElementId: boss ? 'fire' : R.el, difficulty: 2, ...(boss ? { mode: 'worldboss', bossId: `isle:${id}` } : {}), isles: { slot: 0, kind, id, court: boss ? undefined : R.court, area: boss ? R.port : R.area, pos: { x: 400, y: 400 }, hard: false } }, 200);
     check(`${kind}: potions at work`, await ev(() => A().potionRound && (A().charmsKit.extra ? true : true) && A().potionsKit.live.effect.stats?.damage > 0), await active()); await shot(kind); await ev(() => A().endGame(true)); await step(260); await settle(); await step(60);
-    check(`${kind}: a crate`, await total() > had, { crates: await ev(() => P.crates()), at: await active() }); await shot(`${kind}-won`); }
+    check(`${kind}: a crate`, await total() > had, { at: await active() }); await shot(`${kind}-won`); }
   check('the crown gave its Chalice', (await ev(() => IS.S().cups)).includes(R.monarch), await ev(() => IS.S().cups)); check('two rounds used', await ev(() => P.drunk().map((d) => d.left).join()) === '1', await ev(() => P.drunk()));
+}
+if (PART === 'crates') {
+  const CR = () => ev(() => window.game.scene.isActive('CrateScene')), held = () => ev(() => Object.values(P.crates()).reduce((a, b) => a + b, 0)), key = (code) => ev((code) => window.game.scene.getScene('CrateScene').input.keyboard.emit('keydown', { code }), code);
+  const paused = (k) => ev((k) => window.game.scene.getScene(k).sys.isPaused(), k), click = () => ev(() => window.game.scene.getScene('CrateScene').press());
+  await go('ShopScene', {}, 20); await ev(() => P.giveCrate('item-rare')); await step(10); check('a beat first', !(await CR())); await step(50); check('then it opens over the shop', await CR() && await paused('ShopScene') && await held() === 0); await shot('shop-crate');
+  await click(); await step(10); await shot('shop-open'); check('potions are in the bag', await ev(() => Object.keys(P.bag()).length > 0)); await click(); await step(6); check('and the shop goes on', !(await CR()) && !(await paused('ShopScene')), await active());
+  await duel(); await quiet(); await ev(() => P.giveCrate('treasure-rare')); await step(80); check('not in a fight', !(await CR()) && await held() === 1); await go('TitleScene', {}, 60); check('but after it', await CR()); await key('Escape'); await step(3); await key('Escape'); await step(6); check('ESC shuts it, and only it', !(await CR()) && (await active()).includes('TitleScene'), await active());
+  // A hoard from before: one on its own, then the rest together.
+  await ev(() => { for (const c of ['treasure-common', 'treasure-rare', 'treasure-epic', 'treasure-legend', 'item-common', 'item-rare', 'item-epic', 'item-legend', 'vile']) P.giveCrate(c, 5); }); await step(60); check('the hoard starts to open', await CR() && await held() === 44); await click(); await step(4); await shot('hoard-one'); const sh = await ev(() => PD.getShards());
+  await key('Escape'); await step(20); check('ESC opens the rest', await held() === 0 && await ev((n) => PD.getShards() > n, sh)); await step(300); await shot('hoard-all'); check('one of each thing', await ev(() => { const p = window.game.scene.getScene('CrateScene').prizes.map((x) => x.key ?? x.id ?? x.kind); return new Set(p).size === p.length; })); await click(); await step(6); check('done', !(await CR()), await active());
+  // The campaign: coins too, over a counter, but not over somebody talking.
+  await ev(() => { IS.createSlot(0, 'Tester', 'fire'); IS.setActive(0); }); await go('IsleWorldScene', { area: 'emberport' }, 60); await settle(); const W = 'window.game.scene.getScene("IsleWorldScene")';
+  await ev((W) => { const w = eval(W); w.dialogue.close(); w.dialogue.open({ name: 'X', lines: ['Hello.'], accent: 1, portrait: () => {} }); P.giveCrate('treasure-common'); }, W); await step(80); check('not while somebody talks', !(await CR()));
+  const c0 = await ev((W) => { eval(W).dialogue.close(); return IS.S().coins; }, W); await step(60); check('then with coins in it', await CR() && await ev((c) => IS.S().coins > c, c0), [c0, await ev(() => IS.S().coins)]); await click(); await step(3); await click(); await step(6);
+  const shop = await ev((W) => { const w = eval(W), n = w.def.npcs.find((x) => x.role?.kind === 'shop' || x.role?.kind === 'store'); IS.S().coins = 9000; if (!n) return w.def.npcs.map((x) => x.role?.kind); w.openRole(n.role.kind, n.role.id, 0xff9d5c, n.name); const row = w.ledger.tabs.find((t) => t.label === 'CRATES').rows()[0]; row.act(); return row.name; }, W);
+  await step(60); check('over the counter too', await CR(), shop); await shot('counter');
+  await go('GameOverScene', { playerWon: true, difficulty: 3, rewardMult: 1.5, playerElementId: 'fire', enemyElementId: 'water' }, 70); check('the result is read first', !(await CR())); await step(60); check('then its crate opens', await CR() && await paused('GameOverScene'), await active()); await click(); await step(3); await click(); await step(6); await shot('result');
+  await go('QuestLogScene', { tab: 'inventory', place: 'menu' }, 10); check('no crates page', await ev(() => !window.game.scene.getScene('QuestLogScene').children.list.some((o) => o.text === 'CRATES')));
 }
 await browser.close(); console.log(bad ? `${PART}: ${bad} problems` : `${PART}: ok`); process.exit(bad ? 1 : 0);

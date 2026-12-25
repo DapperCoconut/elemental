@@ -8,6 +8,7 @@ import { GIVERS } from '../quests/QuestData';
 import { currentQuest, giverPhase, hasJournal, pour, pourBlocker, questsDone, refreshGivers } from '../quests/Quests';
 import { bottleName } from '../potions/PotionDefs';
 import { countOf } from '../potions/PotionSave';
+import type { SplashHand } from '../potions/SplashHand';
 import { type BagHost, bagButton, bagHush, type BagPlace, bagSaid } from '../ui/bag/Bag';
 import { campaignList, renderCampaign } from '../ui/bag/CampaignTab';
 import { inventoryLeft, inventoryWheel, renderInventory } from '../ui/bag/InventoryTab';
@@ -44,17 +45,19 @@ export class QuestLogScene extends Phaser.Scene {
   private tab: LogTab = 'inventory';
   private place: BagPlace = 'menu';
   private campaign = false;
+  private splash: SplashHand | null = null;
   private parts: Phaser.GameObjects.GameObject[] = [];
   private book: JournalBook | null = null;
   private onClosed: () => void = () => {};
 
   constructor() { super({ key: 'QuestLogScene' }); }
 
-  create(data: { onClosed?: () => void; tab?: LogTab; place?: BagPlace; campaign?: boolean }): void {
+  create(data: { onClosed?: () => void; tab?: LogTab; place?: BagPlace; campaign?: boolean; splash?: SplashHand | null }): void {
     this.onClosed = data.onClosed ?? (() => {});
     this.tab = data.tab ?? 'inventory';
     this.place = data.place ?? 'menu';
     this.campaign = !!data.campaign;
+    this.splash = data.splash ?? null;
     if (this.tab === 'campaign' && !this.campaign) this.tab = 'quests';
     this.parts = [];
     this.book = new JournalBook(this);
@@ -78,7 +81,6 @@ export class QuestLogScene extends Phaser.Scene {
   close(): void {
     if (this.book?.isOpen) { this.book.close(); return; }
     if (this.tab === 'hunter' && journalBack()) { this.render(); return; }
-    if (this.scene.isActive('CrateScene')) return;
     inventoryLeft();
     Sfx.play('ui-close');
     const done = this.onClosed;
@@ -130,7 +132,7 @@ export class QuestLogScene extends Phaser.Scene {
   }
 
   private host(g: Phaser.GameObjects.Graphics): BagHost {
-    return { scene: this, g, parts: this.parts, box: { x: L + 12, y: TOP + 12, w: W - 24, h: H - 24 }, place: this.place, render: () => this.render() };
+    return { scene: this, g, parts: this.parts, box: { x: L + 12, y: TOP + 12, w: W - 24, h: H - 24 }, place: this.place, splash: this.splash, close: () => this.close(), render: () => this.render() };
   }
 
   private text(x: number, y: number, s: string, size: number, color: string, o: { display?: boolean; center?: boolean; wrap?: number } = {}): Phaser.GameObjects.Text {

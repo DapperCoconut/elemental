@@ -609,6 +609,59 @@ export class ElectricityFx extends FxBase {
     this.scorch(x, y, 40, 1, tones);
   }
 
+  /** A body turned to current and gone up: a streak that leaves the ground and thins out into the sky. */
+  ascend(x: number, y: number, depth = 7, tones: BoltTones = LIVE_TONES): void {
+    const top = Math.min(-20, y - 460);
+    this.anim(depth, 340, (g, t) => {
+      const head = y + (top - y) * easeOut(Math.min(1, t * 1.7));
+      const tail = y + (top - y) * easeIn(t);
+      const fade = 1 - easeIn(t);
+      // The column he leaves by, narrowing as the last of him goes.
+      g.fillStyle(this.tint(tones.glow), 0.3 * fade);
+      g.fillTriangle(x - 20 * fade, head, x + 20 * fade, head, x, tail);
+      g.fillStyle(this.tint(tones.core), 0.75 * fade);
+      g.fillTriangle(x - 7 * fade, head, x + 7 * fade, head, x, tail);
+      boltLayered(g, this.tint, tones, boltPoints(x, tail, x, head, { amplitude: 20 }), 4 * fade + 1, fade, { branches: 2 });
+    });
+    this.flash(x, y, 34, depth + 1, tones);
+    this.ring(x, y, 46, 6, tones.hot, 260, 4, depth - 1);
+    this.sparks(x, y, 14, { speed: 320, size: 2.6, life: 380, spread: 0.9, angle: -Math.PI / 2, depth, tones });
+    this.scorch(x, y, 30, 1, tones);
+  }
+
+  /** A full lightning strike off the top of the screen: a white column, bolts wrapped round it, and current run out along the floor. */
+  thunderbolt(x: number, y: number, r: number, depth = 7, tones: BoltTones = STORM_TONES): void {
+    const top = Math.min(-20, y - 520);
+    this.anim(depth, 520, (g, t) => {
+      // Full, a dip, a second return stroke, then out: how real lightning flickers.
+      const lit = t < 0.22 ? 1 : t < 0.32 ? 0.35 : t < 0.5 ? 0.95 : 1 - (t - 0.5) / 0.5;
+      const w = 0.35 + 0.65 * (1 - t);
+      g.fillStyle(this.tint(tones.glow), 0.26 * lit);
+      g.fillRect(x - 38 * w, top, 76 * w, y - top);
+      g.fillStyle(this.tint(tones.hot), 0.4 * lit);
+      g.fillRect(x - 17 * w, top, 34 * w, y - top);
+      g.fillStyle(this.tint(tones.core), 0.9 * lit);
+      g.fillRect(x - 7 * w, top, 14 * w, y - top);
+      g.fillStyle(this.tint(tones.hot), 0.45 * lit);
+      g.fillEllipse(x, y, 90 * w, 40 * w);
+      boltLayered(g, this.tint, tones, boltPoints(x + (Math.random() - 0.5) * 40, top, x, y, { amplitude: 34 }), 6.5 * w, lit, { branches: 6 });
+      for (const o of [-60, 64]) {
+        boltLayered(g, this.tint, tones, boltPoints(x + o, top, x, y, { amplitude: 28 }), 2.6 * w, 0.8 * lit, { branches: 2, nodes: false });
+      }
+    });
+    // Ground current, out to the edge of what it hits.
+    const limbs = Array.from({ length: 9 }, (_, i) => (i / 9) * TAU + Math.random() * 0.4);
+    this.anim(depth - 1, 460, (g, t) => {
+      const d = r * easeOut(Math.min(1, t * 1.8));
+      for (const a of limbs) {
+        boltLayered(g, this.tint, tones, boltPoints(x, y, x + Math.cos(a) * d, y + Math.sin(a) * d, { segments: 6 }), 2.4, 0.9 * (1 - easeIn(t)), { nodes: false });
+      }
+    });
+    this.flash(x, y, 52, depth + 1, tones);
+    this.sparks(x, y, 26, { speed: 340, size: 3, life: 520, spread: Math.PI, angle: -Math.PI / 2, depth, tones });
+    this.scorch(x, y, 62, 1, tones);
+  }
+
   /** Ignition burst for a stance or a toggle: current locking into a shell around a body. */
   ignite(x: number, y: number, radius: number, depth = 5, tones: BoltTones = LIVE_TONES): void {
     this.anim(depth, 420, (g, t) => {

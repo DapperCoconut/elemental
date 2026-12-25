@@ -271,7 +271,7 @@ export class GameOverScene extends Phaser.Scene {
       const icon = this.add.text(L + 32, y, line.icon, { fontSize: line.big ? '21px' : '17px' }).setOrigin(0.5).setDepth(DEPTH.content);
       if (line.crate) drawCrate(g, line.crate, L + 32, y + h * 0.36, h * 0.86);
       const wrap = line.text.length > (line.crate ? 32 : 46) && rowH >= 40;
-      const text = this.add.text(L + (line.crate ? 66 : 54), y, line.crate ? `${line.text}  ·  TAB to open` : line.text, {
+      const text = this.add.text(L + (line.crate ? 66 : 54), y, line.text, {
         fontSize: wrap ? '13px' : line.big ? '18px' : '15px', fontFamily: line.big ? FONT_DISPLAY : FONT_UI, color: line.color === T.faint ? T.normal : line.color,
         ...(wrap ? { wordWrap: { width: R - L - 74 } } : {}),
       }).setOrigin(0, 0.5).setDepth(DEPTH.content);

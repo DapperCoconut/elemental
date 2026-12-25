@@ -2,8 +2,11 @@ import { charmPrice, getCharm } from '../data/charms/CharmDefs';
 import type { CharmState } from '../data/charms/CharmSave';
 import { SHARD_REWARDS } from '../data/Upgrades';
 import { ALL_ISLE_IDS, getCourt } from '../isles/IslesRegistry';
+import type { CrateId } from '../potions/PotionSave';
+import { bottleWorth } from '../potions/PotionDefs';
+import { CRATES } from '../potions/Crates';
 import { seedWorth } from './HubGarden';
-import { hasOnlyOne, seedOf, shardOf } from './HubGoods';
+import { crateOf, fishOf, hasOnlyOne, potionOf, seedOf, shardOf, stuffOf } from './HubGoods';
 
 /**
  * What everything is worth, in shards: the work of getting one yourself, priced at what a duel of the same difficulty
@@ -20,6 +23,13 @@ const FISH = 520;
 const STAR = 2400;
 /** One rock in ten hides a dungeon; five timed floors; one shard of five kinds. Wax takes about a hundred plants. */
 const SHARD = 800;
+/** A nucleus is 100 in the Shop; the rest by what pays them. Each is for one lot, so 50 corrupt shards. */
+const STUFF_WORTH: Record<string, number> = { nucleus: 85, divine: 450, fuel: 90, corrupt: 45 };
+/** Treasure and Vile Crates by what is in them, on average. An isle's own Vile Crate holds its element too. */
+const CRATE_WORTH: Partial<Record<CrateId, number>> = { 'treasure-common': 15, 'treasure-rare': 60, 'treasure-epic': 200, 'treasure-legend': 950, vile: 300 };
+const ISLE_CRATE = 1000;
+/** Item Crates, against the Shop's price. */
+const CRATE_USED = 0.85;
 /** A point toward a charm's next level: a won Isles fight, shared with whatever else is in the crest. */
 const PER_POINT = 28, POINTS_PER_ASCENSION = 8;
 
@@ -35,6 +45,15 @@ function courtWorth(id: string): number {
   return (charmPrice(c.tier) / coins) * (pay + TRIP) + isleReach(c.isle) + (c.tier - 1) * PER_TIER;
 }
 
+/** Potions, crates, fish and currencies: small change, so to the nearest five. Null for anything else. */
+function smallWorth(id: string): number | null {
+  const potion = potionOf(id), crate = crateOf(id), fish = fishOf(id), stuff = stuffOf(id);
+  if (potion) return bottleWorth(potion);
+  if (crate) return CRATE_WORTH[crate] ?? (CRATES[crate].shards !== undefined ? CRATES[crate].shards! * CRATE_USED : ISLE_CRATE);
+  if (fish) return fish.sell;
+  return stuff ? STUFF_WORTH[stuff.id] : null;
+}
+
 const cache = new Map<string, number>();
 function baseWorth(id: string): number {
   const had = cache.get(id);
@@ -48,8 +67,8 @@ function baseWorth(id: string): number {
 /** The recommended price of one of these, as far along as it is. */
 export function worthOf(id: string, s: Pick<CharmState, 'xp' | 'asc'>): number {
   // Not kept with the rest: an event seed's worth goes with the calendar.
-  const seed = seedOf(id);
-  if (seed) return Math.max(5, Math.round(seedWorth(seed) / 5) * 5);
+  const seed = seedOf(id), small = seed ? seedWorth(seed) : smallWorth(id);
+  if (small !== null) return Math.max(5, Math.round(small / 5) * 5);
   return tidy(baseWorth(id) + (!hasOnlyOne(id) ? 0 : (s.asc * POINTS_PER_ASCENSION + (s.asc >= 2 ? 0 : Math.min(s.xp, POINTS_PER_ASCENSION))) * PER_POINT));
 }
 

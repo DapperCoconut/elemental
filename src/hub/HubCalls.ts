@@ -1,11 +1,9 @@
-import { CHARMS } from '../data/charms/CharmDefs';
-import { ownsCharm } from '../data/charms/CharmSave';
 import * as PlayerData from '../data/PlayerData';
 import type { IconName } from '../ui';
 import { Auction } from './HubAuction';
 import { Barter } from './HubBarter';
 import { botPack, botPurse, BOTS, getBot, HubBot, stockSlot } from './HubBots';
-import { ALL_SEEDS, goodsKind, goodsName, goodsState, hasOnlyOne, ownsGoods, receiveGoods, SHARD_ELEMENTS, shardId, takeGoods } from './HubGoods';
+import { allOwned, goodsKind, goodsName, goodsState, noRoomFor, ownsGoods, receiveGoods, takeGoods } from './HubGoods';
 import { crowdOf } from './HubLots';
 import { myPlot } from './HubMe';
 import { Hub } from './HubNet';
@@ -122,11 +120,11 @@ class HubCalls {
 
   /** What of mine they would ask after: what is on my open stall first, else anything. */
   private mine(): Listing[] {
-    const out = myPlot() === null ? [] : myListings(), ids = out.length ? out.map((l) => l.id) : [...ALL_SEEDS, ...SHARD_ELEMENTS.map(shardId), ...CHARMS.filter((c) => ownsCharm(c.id)).map((c) => c.id)].filter(ownsGoods);
+    const out = myPlot() === null ? [] : myListings(), ids = out.length ? out.map((l) => l.id) : allOwned();
     return ids.filter((id) => !Trade.promised(id)).map((id) => { const s = goodsState(id); return { kind: goodsKind(id), id, price: out.find((l) => l.id === id)?.price ?? 0, xp: s.xp, asc: s.asc }; });
   }
 
-  private packOf(b: HubBot): Listing[] { const slot = stockSlot(Hub.now); return botPack(b, Hub.now).filter((g) => !boughtFrom(slot, g.id) && !(hasOnlyOne(g.id) && ownsGoods(g.id))); }
+  private packOf(b: HubBot): Listing[] { const slot = stockSlot(Hub.now); return botPack(b, Hub.now).filter((g) => !boughtFrom(slot, g.id) && !noRoomFor(g.id)); }
 
   private think(b: HubBot, call: CallId, used: Set<string>): Ask | null {
     if (call === 'sell') {
@@ -162,7 +160,8 @@ class HubCalls {
   /** Why their offer cannot be taken, or null. */
   dealBlocker(a: Ask): string | null {
     if (a.kind === 'sell') return !ownsGoods(a.it.id) ? 'YOU NO LONGER HAVE THAT' : Trade.promised(a.it.id) ? 'PROMISED TO SOMEBODY' : null;
-    return hasOnlyOne(a.it.id) && ownsGoods(a.it.id) ? 'YOU OWN THIS' : boughtFrom(stockSlot(Hub.now), a.it.id) ? 'IT HAS GONE' : PlayerData.getShards() < a.price ? 'NOT ENOUGH SHARDS' : null;
+    const full = noRoomFor(a.it.id);
+    return full ? (full === 'OWNED' ? 'YOU OWN THIS' : full) : boughtFrom(stockSlot(Hub.now), a.it.id) ? 'IT HAS GONE' : PlayerData.getShards() < a.price ? 'NOT ENOUGH SHARDS' : null;
   }
 
   take(v: Visit): void {

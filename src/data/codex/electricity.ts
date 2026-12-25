@@ -92,12 +92,12 @@ const electricity: ElementCodex = {
 
     discharge: {
       basics:
-        'Sparks pour out of you, 15 a second. Each moves in sudden spurts in random directions for 1.5s '
-        + 'and deals 2 to the first enemy it touches. Drains 1.3 battery a second until you press R again '
+        'Sparks pour out toward your cursor, 15 a second, in a tight stream. Each zigzags forward in sudden '
+        + 'spurts for 1.1s and deals 3 to the first enemy it touches. Drains 1.3 battery a second until you press R again '
         + 'or run dry.',
       cast: 'R to start (needs 1 battery), R again to stop.',
       effects: [
-        { tag: 'damage', label: 'Sparks', detail: '2 damage each, about 15 a second, for up to 3.8s on a full battery.' },
+        { tag: 'damage', label: 'Sparks', detail: '3 damage each, about 15 a second, for up to 3.8s on a full battery.' },
         { tag: 'cost', label: 'Drain', detail: '1.3 battery a second, and nothing refills meanwhile.' },
       ],
       upgrade: {
@@ -110,13 +110,13 @@ const electricity: ElementCodex = {
 
     'flash-step': {
       basics:
-        'You leave for the sky and cannot be hit. A mark on the ground follows your cursor at 420 px/s and '
-        + 'locks 0.45s before you land, 3 seconds after you left. The landing deals 16 within 92px and '
+        'You leave for the sky and cannot be hit. A mark on the ground follows your cursor and locks '
+        + '0.3s before you strike down as lightning, 2 seconds after you left. The landing deals 16 within 92px and '
         + 'shocks everyone it hits. You come down holding two shocks, which leave after 1s and 2s; they do '
         + 'not hurt or slow you. You cannot step again until both have gone. No battery cost.',
       cast: 'F. Move the cursor to choose where you land.',
       effects: [
-        { tag: 'shield', label: 'Away', detail: 'Untouchable for 3s.' },
+        { tag: 'shield', label: 'Away', detail: 'Invisible and untouchable for 2s.' },
         { tag: 'damage', label: 'Landing', detail: '16 damage and a shock within 92px.' },
         { tag: 'utility', label: 'Two shocks of your own', detail: 'Released from your body 1s and 2s after landing.' },
       ],
@@ -147,7 +147,7 @@ const electricity: ElementCodex = {
         effects: [
           { tag: 'movement', label: 'Ride', detail: '390 px/s, steered with your movement keys.', requiresUpgrade: 'q' },
           { tag: 'resource', label: 'Overcharge', detail: 'Refills 1.1 a second, up to 2 past the cap. The extra stays until spent.', requiresUpgrade: 'q' },
-          { tag: 'damage', label: 'Stored sparks', detail: 'Up to 28 Discharge sparks released at once when you get off.', requiresUpgrade: 'q' },
+          { tag: 'damage', label: 'Stored sparks', detail: 'Up to 28 loose sparks, 2 damage each, thrown all round at once when you get off.', requiresUpgrade: 'q' },
         ],
       },
     },

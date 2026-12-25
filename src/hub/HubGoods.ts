@@ -1,15 +1,25 @@
 import type Phaser from 'phaser';
-import { getCharm } from '../data/charms/CharmDefs';
+import { CHARMS, getCharm } from '../data/charms/CharmDefs';
 import { charmState, CharmState, ownsCharm, receiveCharm, takeCharm } from '../data/charms/CharmSave';
 import { findElementDef } from '../data/ElementRoster';
 import * as PlayerData from '../data/PlayerData';
+import { drawFish } from '../isles/art/FishArt';
+import { FISH } from '../isles/content/stores';
+import * as IslesSave from '../isles/IslesSave';
+import type { FishDef } from '../isles/IslesTypes';
+import { CRATE_ORDER, CRATES } from '../potions/Crates';
+import { drawBottle, drawCrate } from '../potions/PotionArt';
+import { bottleColors, bottleKey, bottleName, bottleText, ISLE_NAMES, lastsText, parseBottle, POTIONS } from '../potions/PotionDefs';
+import * as Potions from '../potions/PotionSave';
+import { drawIcon, type IconName } from '../ui/Icons';
 import { mix } from '../ui/Theme';
-import { getSeed, giveSeed, SeedDef, seedCount, SeedId, SEEDS, takeSeed } from './HubGarden';
+import { getSeed, giveSeed, growMs, SeedDef, seedCount, SeedId, SEEDS, seedText, takeSeed, timeText } from './HubGarden';
 import { drawRune } from '../ui/charms/RuneArt';
 
 /**
- * What can lie on a stall: a charm (its own id), an elemental shard (`shard:<element>`) or a seed (`seed:<id>`). Everything that trades
- * goes through here, so the counter does not care which it is holding.
+ * What can lie on a stall: a charm (its own id), an elemental shard (`shard:<element>`), a seed (`seed:<id>`), a potion
+ * (`potion:<bottle key>`), a crate (`crate:<id>`), a fish (`fish:<id>`, from the campaign slot last played) or a currency other than
+ * shards (`stuff:<id>`). Stalls, trades, the auction and the regulars all go through here, so none of them cares which it is holding.
  */
 
 /** What a dungeon's chest can hold, each worth its element at the shrine. */
@@ -27,28 +37,97 @@ export const seedId = (id: SeedId): string => `seed:${id}`;
 /** The seed this is, or null. */
 export const seedOf = (id: string): SeedDef | null => (id.startsWith('seed:') ? getSeed(id.slice(5)) ?? null : null);
 export const ALL_SEEDS: readonly string[] = SEEDS.map((s) => seedId(s.id));
-export type GoodsKind = 'charm' | 'shard' | 'seed';
-export const goodsKind = (id: string): GoodsKind => (shardOf(id) ? 'shard' : seedOf(id) ? 'seed' : 'charm');
-export const isGoods = (id: string): boolean => goodsKind(id) !== 'charm' || !!getCharm(id);
-/** Charms are one to a player; shards and seeds pile up. */
+
+/** Currencies that change hands, `lot` of them at a time. */
+export interface Stuff { id: string; name: string; icon: IconName; color: number; lot: number; text: string; have(): number; give(n: number): void; take(n: number): boolean }
+export const STUFF: readonly Stuff[] = [
+  { id: 'nucleus', name: 'Nucleus', icon: 'nucleus', color: 0x7df9ff, lot: 1, text: 'Spent in the Lab to fuse elements.', have: PlayerData.getNuclei, give: PlayerData.addNuclei, take: PlayerData.spendNuclei },
+  { id: 'divine', name: 'Divine Nucleus', icon: 'star', color: 0xc98aff, lot: 1, text: 'Spent in the Disgraced Lab.', have: PlayerData.getDivineNuclei, give: PlayerData.addDivineNuclei, take: PlayerData.spendDivineNuclei },
+  {
+    id: 'fuel', name: 'Nightmare Fuel', icon: 'moon', color: 0xa66ae0, lot: 1, text: 'What a mutation leaves behind.', have: PlayerData.getNightmareFuel, give: PlayerData.addNightmareFuel,
+    take: (n) => { if (PlayerData.getNightmareFuel() < n) return false; PlayerData.addNightmareFuel(-n); return true; },
+  },
+  { id: 'corrupt', name: '50 Corrupt Shards', icon: 'corrupt', color: 0xd85a7a, lot: 50, text: 'Sold fifty at a time. The Shop takes them.', have: PlayerData.getCorruptShards, give: (n) => PlayerData.addCorruptShards(n, true), take: PlayerData.spendCorruptShards },
+];
+
+export type GoodsKind = 'charm' | 'shard' | 'seed' | 'potion' | 'crate' | 'fish' | 'stuff';
+
+/** One sort of thing that piles up: everything a counter needs to know about the one with this id. */
+interface Pile { kind: GoodsKind; label: string; name: string; color: number; text: string; count(): number; take(): boolean; give(): void; draw(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number): void }
+
+const after = (id: string, head: string): string | null => (id.startsWith(head) ? id.slice(head.length) : null);
+export const potionId = (key: string): string => `potion:${key}`;
+/** The bottle this is, or null. A chalice belongs to a campaign, so it is not for sale; a key written any other way than ours is not a bottle. */
+export function potionOf(id: string): string | null {
+  const key = after(id, 'potion:'), b = key ? parseBottle(key) : null;
+  return b && b.parts[0] !== 'chalice' && (!b.isle || (b.parts[0] === 'sea' && b.isle in ISLE_NAMES)) && new Set(b.parts).size === b.parts.length && bottleKey(b.parts, b.size, b.isle) === key ? key : null;
+}
+export const crateOf = (id: string): Potions.CrateId | null => CRATE_ORDER.find((c) => c === after(id, 'crate:')) ?? null;
+export const fishOf = (id: string): FishDef | null => FISH.find((f) => f.id === after(id, 'fish:')) ?? null;
+export const stuffOf = (id: string): Stuff | null => STUFF.find((s) => s.id === after(id, 'stuff:')) ?? null;
+
+function pileOf(id: string): Pile | null {
+  const el = shardOf(id);
+  if (el) {
+    const def = findElementDef(el), color = def?.color ?? 0xffffff;
+    return {
+      kind: 'shard', label: 'ELEMENTAL SHARD', name: `${def?.name ?? el} Shard`, color, text: `Give it to the shrine to unlock the ${def?.name ?? el} element.${PlayerData.isElementUnlocked(el) ? ' You already have it.' : ''}`,
+      count: () => PlayerData.getElementShards(el), take: () => PlayerData.takeElementShard(el), give: () => PlayerData.addElementShard(el), draw: (g, x, y, r) => drawElementShard(g, x, y, r, color),
+    };
+  }
+  const seed = seedOf(id);
+  if (seed) return { kind: 'seed', label: 'SEED', name: seed.name, color: seed.color, text: `${seedText(seed)}\nRipe in ${timeText(growMs(seed))}.`, count: () => seedCount(seed.id), take: () => takeSeed(seed.id), give: () => giveSeed(seed.id), draw: (g, x, y, r) => drawSeed(g, seed, x, y, r) };
+  const key = potionOf(id);
+  if (key) {
+    const lasts = lastsText(key);
+    return { kind: 'potion', label: 'POTION', name: bottleName(key), color: bottleColors(key)[0] ?? 0xffffff, text: `${bottleText(key).join('\n')}${lasts ? `\n${lasts}.` : ''}`, count: () => Potions.countOf(key), take: () => Potions.takePotion(key), give: () => Potions.givePotion(key), draw: (g, x, y, r) => drawBottle(g, key, x, y, r) };
+  }
+  const crate = crateOf(id);
+  if (crate) return { kind: 'crate', label: 'CRATE', name: CRATES[crate].name, color: CRATES[crate].color, text: CRATES[crate].text, count: () => Potions.crates()[crate] ?? 0, take: () => Potions.takeCrate(crate), give: () => Potions.giveCrate(crate), draw: (g, x, y, r) => drawCrate(g, crate, x, y + r * 0.62, r * 1.7) };
+  const fish = fishOf(id);
+  if (fish) {
+    // In the bag of a campaign slot: with none, there is nowhere to put one.
+    return {
+      kind: 'fish', label: fish.home === 'rare' ? 'RARE FISH' : 'FISH', name: fish.name, color: fish.color, text: `${fish.flavor}\nAnglers brew with it. It goes in your campaign bag.`,
+      count: () => (IslesSave.hasActive() ? IslesSave.count(fish.id) : 0), take: () => IslesSave.hasActive() && IslesSave.take(fish.id), give: () => { if (IslesSave.hasActive()) IslesSave.give(fish.id); }, draw: (g, x, y, r) => drawFish(g, fish, x, y, r * 0.85),
+    };
+  }
+  const s = stuffOf(id);
+  if (s) return { kind: 'stuff', label: 'CURRENCY', name: s.name, color: s.color, text: s.text, count: () => Math.floor(s.have() / s.lot), take: () => s.take(s.lot), give: () => s.give(s.lot), draw: (g, x, y, r) => { g.fillStyle(s.color, 0.16); g.fillCircle(x, y, r); drawIcon(g, s.icon, x, y, r * 0.72, s.color); } };
+  return null;
+}
+
+export const goodsKind = (id: string): GoodsKind => pileOf(id)?.kind ?? 'charm';
+export const isGoods = (id: string): boolean => !!pileOf(id) || !!getCharm(id);
+/** Charms are one to a player; everything else piles up. */
 export const hasOnlyOne = (id: string): boolean => goodsKind(id) === 'charm';
 
-export function goodsName(id: string): string {
-  const el = shardOf(id);
-  return el ? `${findElementDef(el)?.name ?? el} Shard` : seedOf(id)?.name ?? getCharm(id)?.name ?? '?';
+/** Everything you hold that somebody else could have, in the order it is shown. */
+export function allOwned(): string[] {
+  const order = new Map(POTIONS.map((p, i) => [p.id, i])), rank = (k: string): number => { const b = parseBottle(k)!; return order.get(b.parts[0])! * 100 + (b.parts.length - 1) * 50 + (b.isle ? 20 : 0) + 'lbgx'.indexOf(b.size); };
+  return [
+    ...ALL_SEEDS, ...SHARD_ELEMENTS.map(shardId), ...STUFF.map((s) => `stuff:${s.id}`), ...CRATE_ORDER.map((c) => `crate:${c}`),
+    ...Object.keys(Potions.bag()).sort((a, b) => rank(a) - rank(b)).map(potionId).filter(isGoods), ...FISH.map((f) => `fish:${f.id}`), ...CHARMS.map((c) => c.id),
+  ].filter(ownsGoods);
 }
-export function goodsColor(id: string): number { return seedOf(id)?.color ?? findElementDef(shardOf(id) ?? '')?.color ?? 0xffffff; }
+
+export const goodsName = (id: string): string => pileOf(id)?.name ?? getCharm(id)?.name ?? '?';
+export const goodsColor = (id: string): number => pileOf(id)?.color ?? 0xffffff;
+/** What sort of thing it is, in capitals, and what it is for. Both empty for a charm. */
+export const goodsLabel = (id: string): string => pileOf(id)?.label ?? '';
+export const goodsText = (id: string): string => pileOf(id)?.text ?? '';
 /** How many you hold. */
-export function goodsCount(id: string): number { const el = shardOf(id), s = seedOf(id); return el ? PlayerData.getElementShards(el) : s ? seedCount(s.id) : ownsCharm(id) ? 1 : 0; }
+export const goodsCount = (id: string): number => pileOf(id)?.count() ?? (ownsCharm(id) ? 1 : 0);
 export const ownsGoods = (id: string): boolean => goodsCount(id) > 0;
+/** Why you could not be given one of these, or null. */
+export const noRoomFor = (id: string): 'OWNED' | 'NEEDS A CAMPAIGN' | null => (hasOnlyOne(id) ? (ownsGoods(id) ? 'OWNED' : null) : fishOf(id) && !IslesSave.hasActive() ? 'NEEDS A CAMPAIGN' : null);
 export function goodsState(id: string): CharmState { return (hasOnlyOne(id) ? charmState(id) : null) ?? { xp: 0, asc: 0 }; }
-export function takeGoods(id: string): boolean { const el = shardOf(id), s = seedOf(id); return el ? PlayerData.takeElementShard(el) : s ? takeSeed(s.id) : !!takeCharm(id); }
-export function receiveGoods(id: string, s: CharmState): void { const el = shardOf(id), seed = seedOf(id); if (el) PlayerData.addElementShard(el); else if (seed) giveSeed(seed.id); else receiveCharm(id, s); }
+export function takeGoods(id: string): boolean { const p = pileOf(id); return p ? p.take() : !!takeCharm(id); }
+export function receiveGoods(id: string, s: CharmState): void { const p = pileOf(id); if (p) p.give(); else receiveCharm(id, s); }
 
 export function drawGoods(g: Phaser.GameObjects.Graphics, id: string, x: number, y: number, r: number, greater = false): void {
-  const el = shardOf(id), s = seedOf(id), c = getCharm(id);
-  if (s) drawSeed(g, s, x, y, r);
-  else if (el) drawElementShard(g, x, y, r, goodsColor(id));
+  const p = pileOf(id), c = p ? null : getCharm(id);
+  if (p) p.draw(g, x, y, r);
   else if (c) drawRune(g, c, x, y, r, { greater });
 }
 

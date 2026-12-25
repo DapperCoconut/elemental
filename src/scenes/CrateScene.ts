@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { Sfx } from '../audio';
 import { findElementDef } from '../data/ElementRoster';
-import { CRATES, openCrate, type Prize } from '../potions/Crates';
+import { CRATES, CRATE_ORDER, openCrate, type Prize } from '../potions/Crates';
 import { drawBottle, drawCrate } from '../potions/PotionArt';
 import { bottleColors, bottleName } from '../potions/PotionDefs';
 import { crates, type CrateId } from '../potions/PotionSave';
@@ -9,10 +9,11 @@ import { drawIcon, FONT_DISPLAY, FONT_UI, hex, mix, type IconName } from '../ui'
 
 /**
  * Opening a crate. It drops in, rattles harder and harder against its straps, bursts, and throws its prizes out one at a
- * time into a row. The prizes were paid before the first frame, so a click only ever skips the show.
+ * time. The prizes were paid before the first frame, so a click only ever skips the show. `CrateOpener` launches this; it
+ * goes through every crate that is waiting, and ESC opens the rest of them together.
  */
 
-const DROP = 420, RATTLE = 1250, BURST = 260, EACH = 340, CX = 480, FLOOR = 430, SIZE = 210;
+const DROP = 420, RATTLE = 1250, BURST = 260, ROW = 9, CX = 480, FLOOR = 430, SIZE = 210;
 
 const CASH: Record<string, { icon: IconName; color: number; one: string; many: string }> = {
   shards: { icon: 'shard', color: 0xffd36a, one: 'Shard', many: 'Shards' }, corrupt: { icon: 'corrupt', color: 0xd85a7a, one: 'Corrupt Shard', many: 'Corrupt Shards' },
@@ -21,6 +22,16 @@ const CASH: Record<string, { icon: IconName; color: number; one: string; many: s
 };
 const colorOf = (p: Prize): number => (p.kind === 'potion' ? bottleColors(p.key)[0] ?? 0xffffff : p.kind === 'element' ? findElementDef(p.id)?.color ?? 0xffffff : CASH[p.kind].color);
 const wordOf = (p: Prize): string => (p.kind === 'potion' ? `${bottleName(p.key)}${p.n > 1 ? ` ×${p.n}` : ''}` : p.kind === 'element' ? `${findElementDef(p.id)?.name.toUpperCase()}\nnew element` : `${p.n} ${p.n === 1 ? CASH[p.kind].one : CASH[p.kind].many}`);
+
+/** The same things out of several crates, counted together. */
+function addUp(all: Prize[]): Prize[] {
+  const out = new Map<string, Prize>();
+  for (const p of all) {
+    const k = p.kind === 'potion' ? p.key : p.kind === 'element' ? p.id : p.kind, was = out.get(k);
+    if (was && 'n' in was && 'n' in p) was.n += p.n; else out.set(k, { ...p });
+  }
+  return [...out.values()];
+}
 
 interface Spark { x: number; y: number; vx: number; vy: number; c: number; r: number; life: number; plank: boolean; a: number }
 
@@ -42,20 +53,27 @@ export class CrateScene extends Phaser.Scene {
 
   constructor() { super({ key: 'CrateScene' }); }
 
-  create(data: { id: CrateId; campaign: boolean; done?: () => void }): void {
-    this.crate = data.id; this.campaign = data.campaign; this.done = data.done ?? (() => {});
+  create(data: { campaign: boolean; done?: () => void }): void {
+    this.campaign = data.campaign; this.done = data.done ?? (() => {});
     this.add.rectangle(480, 320, 960, 640, 0x06040c, 0.93).setInteractive();
     this.g = this.add.graphics();
     this.title = this.add.text(CX, 62, '', { fontFamily: FONT_DISPLAY, fontSize: '32px', color: '#ffffff', stroke: '#0a0610', strokeThickness: 6 }).setOrigin(0.5);
     this.hint = this.add.text(CX, 606, '', { fontFamily: FONT_UI, fontSize: '14px', color: '#c8c8e4' }).setOrigin(0.5);
     this.input.on('pointerdown', () => this.press());
-    this.input.keyboard!.on('keydown', (e: KeyboardEvent) => { if (['Space', 'Enter', 'KeyE'].includes(e.code)) this.press(); else if (e.code === 'Escape') { if (this.finished) this.close(); else this.skip(); } });
+    this.input.keyboard!.on('keydown', (e: KeyboardEvent) => { if (['Space', 'Enter', 'KeyE'].includes(e.code)) this.press(); else if (e.code === 'Escape') { if (!this.finished) this.skip(); else if (this.left) this.start(true); else this.close(); } });
     this.start();
   }
 
-  private start(): void {
-    const got = openCrate(this.crate, this.campaign);
-    if (!got) { this.close(); return; }
+  private get left(): number { return Object.values(crates()).reduce((a, b) => a + b, 0); }
+  private get each(): number { return Math.min(340, 2400 / Math.max(1, this.prizes.length)); }
+
+  /** The next crate, or everything that is left at once. */
+  private start(all = false): void {
+    const next = CRATE_ORDER.filter((c) => crates()[c]), n = all ? this.left : 1;
+    if (!next.length) { this.close(); return; }
+    this.crate = next[all ? next.length - 1 : 0];
+    let got: Prize[] = [];
+    if (all) { for (const c of next) while (crates()[c]) got.push(...openCrate(c, this.campaign)!); got = addUp(got); } else got = openCrate(this.crate, this.campaign)!;
     // The best thing in it comes out last.
     const weight = (p: Prize): number => (p.kind === 'element' ? 9 : p.kind === 'divine' ? 8 : p.kind === 'potion' ? 3 + 'lbgx'.indexOf(p.key.slice(-1)) : p.kind === 'nuclei' ? 5 : 1);
     this.prizes = got.sort((a, b) => weight(a) - weight(b));
@@ -63,18 +81,18 @@ export class CrateScene extends Phaser.Scene {
     this.words = []; this.sparks = [];
     this.t = 0; this.beat = 0; this.landed = 0; this.burst = false; this.rumble = 0;
     const d = CRATES[this.crate];
-    this.title.setText(d.name.toUpperCase()).setColor(hex(mix(d.color, 0xffffff, 0.45)));
+    this.title.setText(n > 1 ? `${n} CRATES` : d.name.toUpperCase()).setColor(hex(mix(d.color, 0xffffff, 0.45)));
     this.hint.setText('');
     Sfx.play('whoosh');
   }
 
   private get burstAt(): number { return DROP + RATTLE; }
-  private get finished(): boolean { return this.t > this.burstAt + BURST + this.prizes.length * EACH + 200; }
-  private skip(): void { this.t = Math.max(this.t, this.burstAt + BURST + this.prizes.length * EACH + 201); this.boom(); }
+  private get finished(): boolean { return this.t > this.burstAt + BURST + this.prizes.length * this.each + 200; }
+  private skip(): void { this.t = Math.max(this.t, this.burstAt + BURST + this.prizes.length * this.each + 201); this.boom(); }
   private press(): void {
     if (this.t < 180) return;
     if (!this.finished) { this.skip(); return; }
-    if (crates()[this.crate]) this.start(); else this.close();
+    if (this.left) this.start(); else this.close();
   }
   private close(): void { const done = this.done; this.scene.stop(); done(); }
 
@@ -91,9 +109,11 @@ export class CrateScene extends Phaser.Scene {
     }
   }
 
-  private slot(i: number): { x: number; y: number } {
-    const n = this.prizes.length, gap = Math.min(158, 860 / n);
-    return { x: CX + (i - (n - 1) / 2) * gap, y: 210 };
+  private slot(i: number): { x: number; y: number; r: number } {
+    const n = this.prizes.length;
+    if (n <= ROW) return { x: CX + (i - (n - 1) / 2) * Math.min(158, 860 / n), y: 210, r: 40 };
+    const rows = Math.ceil(n / ROW), row = Math.floor(i / ROW), inRow = Math.min(ROW, n - row * ROW), h = Math.min(104, 480 / rows);
+    return { x: CX + (i % ROW - (inRow - 1) / 2) * 100, y: 140 + row * h, r: Math.min(30, h * 0.36) };
   }
 
   update(_time: number, delta: number): void {
@@ -118,13 +138,14 @@ export class CrateScene extends Phaser.Scene {
     if (k > 0.35 && open === 0) for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + (i - 2) * 0.42 + Math.sin(t / 90 + i) * 0.05, l = 150 * k; g.fillStyle(mix(d.color, 0xffffff, 0.6), 0.14 * k); g.fillTriangle(CX + shake - 8, y - 118, CX + shake + 8, y - 118, CX + Math.cos(a) * l * 1.5, y - 118 + Math.sin(a) * l); }
     if (t >= at) this.boom();
     const settle = Phaser.Math.Clamp((t - at - BURST) / 300, 0, 1);
-    drawCrate(g, this.crate, CX, y - hop + settle * 60, SIZE * (1 - settle * 0.25), { open: Phaser.Math.Easing.Back.Out(open), shake, t });
+    // A haul that fills the screen needs the crate out of its way.
+    if (this.prizes.length <= ROW || settle < 1) drawCrate(g, this.crate, CX, y - hop + settle * 60, SIZE * (1 - settle * 0.25), { open: Phaser.Math.Easing.Back.Out(open), shake, t });
 
     // Prizes, thrown up out of it and across to their places.
     this.prizes.forEach((p, i) => {
-      const u = Phaser.Math.Clamp((t - at - BURST * 0.5 - i * EACH) / 460, 0, 1);
+      const u = Phaser.Math.Clamp((t - at - BURST * 0.5 - i * this.each) / 460, 0, 1);
       if (u <= 0) return;
-      const to = this.slot(i), e = Phaser.Math.Easing.Cubic.Out(u), x = CX + (to.x - CX) * e, py = FLOOR - 110 + (to.y - FLOOR + 110) * e - Math.sin(u * Math.PI) * 70 + (u >= 1 ? Math.sin(t / 420 + i) * 4 : 0), c = colorOf(p), r = 40 * (0.35 + 0.65 * e);
+      const to = this.slot(i), e = Phaser.Math.Easing.Cubic.Out(u), x = CX + (to.x - CX) * e, py = FLOOR - 110 + (to.y - FLOOR + 110) * e - Math.sin(u * Math.PI) * 70 + (u >= 1 ? Math.sin(t / 420 + i) * 4 : 0), c = colorOf(p), r = to.r * (0.35 + 0.65 * e);
       const special = p.kind === 'element' || p.kind === 'divine' || (p.kind === 'potion' && p.key.endsWith(':x'));
       if (special) for (let j = 0; j < 8; j++) { const a = j * Math.PI / 4 - t / 900; g.fillStyle(c, 0.16); g.fillTriangle(x, py, x + Math.cos(a - 0.14) * r * 2.1, py + Math.sin(a - 0.14) * r * 2.1, x + Math.cos(a + 0.14) * r * 2.1, py + Math.sin(a + 0.14) * r * 2.1); }
       for (let j = 3; j > 0; j--) { g.fillStyle(c, 0.09); g.fillCircle(x, py, r * (0.7 + j * 0.22)); }
@@ -133,7 +154,7 @@ export class CrateScene extends Phaser.Scene {
       if (u >= 1 && i >= this.landed) {
         this.landed = i + 1;
         if (!this.finished) Sfx.play(special ? 'star' : p.kind === 'potion' ? 'crystal-chime' : 'shard-gain');
-        this.words.push(this.add.text(to.x, to.y + 54, wordOf(p), { fontFamily: FONT_DISPLAY, fontSize: '14px', color: hex(mix(c, 0xffffff, 0.5)), align: 'center', stroke: '#0a0610', strokeThickness: 4, wordWrap: { width: Math.min(150, 850 / this.prizes.length) } }).setOrigin(0.5, 0));
+        this.words.push(this.add.text(to.x, to.y + to.r * 1.35, wordOf(p), { fontFamily: FONT_DISPLAY, fontSize: to.r < 40 ? '10px' : '14px', color: hex(mix(c, 0xffffff, 0.5)), align: 'center', stroke: '#0a0610', strokeThickness: 4, wordWrap: { width: to.r < 40 ? 96 : Math.min(150, 850 / this.prizes.length) } }).setOrigin(0.5, 0));
       }
     });
 
@@ -145,6 +166,6 @@ export class CrateScene extends Phaser.Scene {
       g.fillStyle(s.c, Math.max(0, s.life));
       if (s.plank) { const c = Math.cos(s.a) * s.r, q = Math.sin(s.a) * s.r; g.fillTriangle(s.x - c * 1.6, s.y - q * 1.6, s.x + c * 1.6, s.y + q * 1.6, s.x + q * 0.6, s.y - c * 0.6); } else g.fillCircle(s.x, s.y, s.r * s.life);
     }
-    if (this.finished && !this.hint.text) { const left = crates()[this.crate] ?? 0; this.hint.setText(left ? `Click to open the next one (${left} left)   ·   ESC to stop` : 'Click to close'); }
+    if (this.finished && !this.hint.text) { const left = this.left; this.hint.setText(left ? `Click for the next crate (${left} left)   ·   ESC opens them all` : 'Click to close'); }
   }
 }

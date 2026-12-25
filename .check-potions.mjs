@@ -49,6 +49,12 @@ P.givePotion('vile:b'); ok('a Vile Potion is not for drinking', P.drinkBlocker('
 P.givePotion('sea:b'); ok('a Sea Potion wants a fish', P.drink('sea:b') === null && P.drink('sea:b', { fish: 'fish-eel' }) !== null && P.seaCall().fish === 'fish-eel');
 for (let i = 0; i < 5; i++) P.spendSea(); ok('five catches', P.seaCall() === null);
 
+// ── Splash potions ──
+ok('a splash is thrown, not drunk', (() => { P.givePotion('blast:b'); P.givePotion('weaken:b'); return ['blast:b', 'weaken:b'].every((k) => P.drinkBlocker(k) !== null && P.drink(k) === null && P.countOf(k) === 1 && D.catalogueOf(k) === 'splash'); })());
+ok('the X blast is stronger', D.X_BLAST > D.BLAST && D.bottleName('blast:x') === 'X-Splash Blast Potion', D.bottleName('blast:x'));
+ok('they cannot be mixed', 'why' in D.mixOf('blast:b', 'heal:b'));
+for (const id of ['item-common', 'item-rare', 'item-epic', 'item-legend']) { const rng = seeded(5); let n = 0; for (let i = 0; i < 4000; i++) if (C.rollCrate(id, rng).some((p) => p.key === 'weaken:b')) n++; ok(`${id}: a weakening now and then`, id === 'item-common' ? n === 0 : n > 80 && n < 1000, n); }
+
 // ── The clock ──
 drink('economy:b'); ok('Economy pays', P.earned(100) > 100, P.earned(100));
 { const had = Save.getShards(); Save.addShards(100); ok('shards are boosted', Save.getShards() - had === P.earned(100)); const now = Save.getShards(); Save.addShards(100, true); ok('a sale is not', Save.getShards() - now === 100); }
@@ -60,6 +66,12 @@ const mixed = P.mix('damage:b', 'heal:b'); ok('two become one', mixed === 'damag
 ok('it does both, weaker', (() => { const b = D.brew([{ parts: ['damage', 'heal'], left: 1 }], 3), one = D.brew([{ parts: ['heal'], left: 1 }], 3); return b.healAt50 > 0 && b.healAt50 < one.healAt50 && b.effect.stats.damage > 0; })());
 for (const [a, b] of [['damage:b', 'damage:l'], ['damage:b', 'heal:g'], ['damage+heal:b', 'speed:b'], ['damage:b', 'economy:b'], ['vile:b', 'heal:b']]) ok(`${a} + ${b} is refused`, 'why' in D.mixOf(a, b));
 
+// ── Catalogues ──
+{
+  const at = (k) => D.catalogueOf(k), want = { 'damage:x': 'stats', 'sea@fire:b': 'isles', 'gamble:l': 'isles', 'economy:g': 'rates', 'damage+heal:b': 'mixed', 'frost:x': 'garden', 'cure:b': 'rare', 'nightmare:b': 'rare' };
+  for (const [k, c] of Object.entries(want)) ok(`${k} is under ${c}`, at(k) === c, at(k));
+  ok('sizes and X are one type', new Set(['heal:l', 'heal:b', 'heal:g', 'heal:x'].map(D.typeOf)).size === 1 && D.typeOf('sea@fire:b') === D.typeOf('sea:x') && D.typeOf('damage+heal:x') === 'damage+heal');
+}
 // ── Crates ──
 const mean = {};
 for (const id of C.CRATE_ORDER) {

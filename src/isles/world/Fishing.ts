@@ -202,7 +202,9 @@ export class Fishing {
   }
 
   /** It breaks the surface, swings over and drops into your hands. */
+  hauling = false;
   private showHaul(haul: { crate: CrateId } | { potion: string }): void {
+    this.hauling = true;
     const g = this.scene.add.graphics().setDepth(9600), k = { v: 0 }, { x, y } = this.bob, to = { x: this.from.x, y: this.from.y - 40 }, tint = WATER_TINT[this.fishery?.kind ?? 'sea'];
     this.scene.tweens.add({
       targets: k, v: 1, duration: 1100, ease: 'Sine.easeInOut',
@@ -215,7 +217,7 @@ export class Fishing {
         if ('crate' in haul) drawCrate(g, haul.crate, px, py + 14, 38); else drawBottle(g, haul.potion, px, py, 19);
         g.setAlpha(a);
       },
-      onComplete: () => g.destroy(),
+      onComplete: () => { g.destroy(); this.hauling = false; },
     });
   }
 

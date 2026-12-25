@@ -1,6 +1,6 @@
 import * as PlayerData from '../data/PlayerData';
 import { botPack, botPurse, botTaste, getBot, HubBot, stockSlot } from './HubBots';
-import { goodsKind, goodsName, goodsState, hasOnlyOne, ownsGoods, receiveGoods, takeGoods } from './HubGoods';
+import { goodsKind, goodsName, goodsState, noRoomFor, ownsGoods, receiveGoods, takeGoods } from './HubGoods';
 import { Hub } from './HubNet';
 import { boughtFrom, markBought, noteEarned, shiftPurse, unlist } from './HubSave';
 import { cleanListings, HubDirect, Listing, MAX_PRICE } from './HubTypes';
@@ -165,7 +165,7 @@ class HubBarter {
     const d = this.deal;
     if (!d?.bot) return;
     const had = d.theirs.goods.some((g) => g.id === id), it = this.pack(d).find((g) => g.id === id);
-    if (!had && (!it || d.theirs.goods.length >= MAX_GOODS || (hasOnlyOne(id) && ownsGoods(id)))) return;
+    if (!had && (!it || d.theirs.goods.length >= MAX_GOODS || noRoomFor(id))) return;
     // Asking for one thing in particular starts from that thing alone.
     if (d.auto && !had) d.theirs = side();
     d.auto = false;
@@ -198,7 +198,7 @@ class HubBarter {
     // Shards alone are not something to make an offer for: they buy whatever you point at.
     if (!d.mine.goods.length) return;
     const worth = this.botWorth(b, d.mine), want = worth * [0.98, 0.95, 1, 0.93, 0.97][d.pick % 5], purse = botPurse(b, Hub.now);
-    const free = this.pack(d).filter((g) => !(hasOnlyOne(g.id) && ownsGoods(g.id)));
+    const free = this.pack(d).filter((g) => !noRoomFor(g.id));
     const ways: { goods: Listing[]; shards: number; score: number }[] = [];
     const go = (from: number, goods: Listing[]): void => {
       const left = want - this.botWorth(b, { ...side(), goods });
@@ -235,8 +235,8 @@ class HubBarter {
     if (d.going) return 'SHAKING HANDS…';
     if (empty(d.mine) && empty(d.theirs)) return 'NOTHING OFFERED YET';
     if (d.mine.goods.some((g) => !ownsGoods(g.id)) || PlayerData.getShards() < d.mine.shards) return 'YOU NO LONGER HAVE THAT';
-    const twice = d.theirs.goods.find((g) => hasOnlyOne(g.id) && ownsGoods(g.id));
-    if (twice) return `YOU OWN THE ${goodsName(twice.id).toUpperCase()}`;
+    const twice = d.theirs.goods.find((g) => noRoomFor(g.id));
+    if (twice) return noRoomFor(twice.id) === 'OWNED' ? `YOU OWN THE ${goodsName(twice.id).toUpperCase()}` : 'FISH NEED A CAMPAIGN BAG';
     if (d.bot) return this.verdict().ok ? null : 'NO DEAL YET';
     if (d.mine.ok) return 'WAITING FOR THEM…';
     return Date.now() - d.changed < LOOK_MS ? 'THEY CHANGED IT…' : null;
@@ -337,7 +337,7 @@ class HubBarter {
       case 'tr-go': {
         const tx = String(m.tx).slice(0, 80);
         if (this.paid.has(tx) || this.owed.some((o) => o.tx === tx && o.to === from)) { Hub.sendTo(from, { k: 'tr-done', tx }); return; }
-        if (!d || d.lead || d.id !== m.id || !d.mine.ok || m.a !== d.theirs.v || m.b !== d.mine.v || d.theirs.goods.some((g) => hasOnlyOne(g.id) && ownsGoods(g.id))) { Hub.sendTo(from, { k: 'tr-void', tx }); return; }
+        if (!d || d.lead || d.id !== m.id || !d.mine.ok || m.a !== d.theirs.v || m.b !== d.mine.v || d.theirs.goods.some((g) => noRoomFor(g.id))) { Hub.sendTo(from, { k: 'tr-void', tx }); return; }
         this.take(d.theirs);
         this.bank(d.mine, d.theirs);
         this.owed.push({ tx, to: from, mine: d.mine, theirs: d.theirs, at: 0, tries: 0, settled: false });

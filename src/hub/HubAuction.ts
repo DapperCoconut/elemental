@@ -1,7 +1,7 @@
 import * as PlayerData from '../data/PlayerData';
 import { Barter } from './HubBarter';
 import { getBot, isBot } from './HubBots';
-import { goodsKind, goodsName, goodsState, hasOnlyOne, ownsGoods, receiveGoods, takeGoods } from './HubGoods';
+import { goodsKind, goodsName, goodsState, noRoomFor, ownsGoods, receiveGoods, takeGoods } from './HubGoods';
 import { nextBid } from './HubLots';
 import { Hub } from './HubNet';
 import { shiftPurse } from './HubSave';
@@ -68,7 +68,8 @@ class HubAuction {
     if (!l || l.end) return 'THE HAMMER HAS FALLEN';
     if (l.by === Hub.uid) return 'YOUR OWN LOT';
     if (l.b === Hub.uid) return 'YOU ARE AHEAD';
-    if (hasOnlyOne(l.it.id) && ownsGoods(l.it.id)) return 'YOU OWN THIS';
+    const full = noRoomFor(l.it.id);
+    if (full) return full === 'OWNED' ? 'YOU OWN THIS' : full;
     return PlayerData.getShards() < p ? 'NOT ENOUGH SHARDS' : null;
   }
 
@@ -105,7 +106,7 @@ class HubAuction {
       shiftPurse(l.b, Hub.now, -l.p);
       Trade.sold(l.it.id, l.p, getBot(l.b)?.name ?? l.bn);
     } else if (l.end === 'sold' && l.b === me) {
-      if (hasOnlyOne(l.it.id) && ownsGoods(l.it.id)) return;
+      if (noRoomFor(l.it.id)) return;
       if (PlayerData.getShards() < l.p) { Trade.events?.note(`You could not pay for the ${name}.`, false); return; }
       if (!isBot(l.by)) { this.due = { from: l.by, it: { ...l.it, price: l.p } }; this.tick(); return; }
       if (!PlayerData.spendShards(l.p)) return;

@@ -170,6 +170,7 @@ export class HubScene extends Phaser.Scene {
   }
 
   /** TAB waits until the line is in. */
+  crateWait(): boolean { return this.fishing.busy || this.fishing.hauling; }
   ownsTab(): boolean { return this.fishing.busy; }
 
   private pos(): { z: 'hub'; x: number; y: number; f: number; m: boolean } { return { z: 'hub', x: Math.round(this.me.x), y: Math.round(this.me.y), f: +this.face.toFixed(2), m: this.moving }; }

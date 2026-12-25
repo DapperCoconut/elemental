@@ -13,7 +13,7 @@ import { drawFish, drawRod } from '../art/FishArt';
 import { drawBottle, drawCrate } from '../../potions/PotionArt';
 import { bottleName, bottleText, bottleWorth, ISLE_NAMES, lastsText, parseBottle } from '../../potions/PotionDefs';
 import { CRATES } from '../../potions/Crates';
-import { bag, countOf, CrateId, crates, giveCrate, givePotion, takePotion } from '../../potions/PotionSave';
+import { bag, countOf, CrateId, giveCrate, givePotion, takePotion } from '../../potions/PotionSave';
 import { charmPrice, courtCharms } from '../../data/charms/CharmDefs';
 import { grantCharm, ownsCharm } from '../../data/charms/CharmSave';
 import { describeCharm } from '../../data/charms/CharmTypes';
@@ -267,10 +267,10 @@ function potionRow(key: string, markup = 1): Row {
 }
 
 function crateRow(id: CrateId, markup = 1): Row {
-  const price = Math.round(crateCoins(id) * markup), d = CRATES[id], have = crates()[id] ?? 0;
+  const price = Math.round(crateCoins(id) * markup), d = CRATES[id];
   return {
-    icon: '', draw: (g, x, y, r) => drawCrate(g, id, x, y, r * 1.7), name: d.name + (have ? `  ×${have}` : ''),
-    right: `${price} 🪙`, rightColor: afford(price), detail: [d.text, '', 'Open it from your inventory.'], verb: 'BUY',
+    icon: '', draw: (g, x, y, r) => drawCrate(g, id, x, y, r * 1.7), name: d.name,
+    right: `${price} 🪙`, rightColor: afford(price), detail: [d.text, '', 'It opens as soon as you have paid.'], verb: 'BUY',
     act: () => {
       if (!Save.spendCoins(price)) { Sfx.play('ui-denied'); return 'Not enough coins.'; }
       giveCrate(id);

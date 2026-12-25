@@ -325,6 +325,17 @@ export function drawLanding(g: G, tint: ElectricColorFn, tones: BoltTones, x: nu
   }
 }
 
+/** The leader feeling its way down to where he is about to land: `k` 0–1 is how far it has got. */
+export function drawLeader(g: G, tint: ElectricColorFn, tones: BoltTones, x: number, y: number, k: number): void {
+  const top = Math.min(-20, y - 460);
+  for (let i = 0; i < 2; i++) {
+    const sx = x + (i ? 34 : -22);
+    boltLayered(g, tint, tones,
+      boltPoints(sx, top, sx + (x - sx) * k, top + (y - top) * k, { amplitude: 16 }),
+      1.1 + k * 0.8, (0.2 + 0.4 * k) * (0.5 + Math.random() * 0.5), { branches: 2, nodes: false });
+  }
+}
+
 // ── The dragon ───────────────────────────────────────────────────────────────
 
 export interface DragonView {

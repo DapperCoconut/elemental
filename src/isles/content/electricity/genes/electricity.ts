@@ -11,7 +11,7 @@ import { behavior, cast, cut, effect, enlightened, fade, flat, gain, gene, linea
  *
  * Engine notes the tree is built round:
  * - His keys have a 0.2s cooldown; battery is the real price. A rule that heals or hits per cast sits
- *   on a key that costs something every time: Lightning Ball (2 battery) or Flash Step (5s round trip).
+ *   on a key that costs something every time: Lightning Ball (2 battery) or Flash Step (4s round trip).
  *   Discharge can be started and stopped for next to nothing, so it only ever carries a timed buff.
  * - Cooldown cuts and refunds are still worth having: the Dragon's charge is scaled by them.
  */

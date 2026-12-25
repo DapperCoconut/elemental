@@ -20,11 +20,11 @@ export default ({ start, step, sc, kit, shot, hp, cast, begin, check, hits, stil
       const left = await E((sc, k) => k.side('player').charge); check('23 sparks a second, fed by hits', seen === 0 && rate >= 21 && rate <= 25 && left > 5 - 2.6 + 0.8 && left < 5, [rate, left, o0 - await hp()]);
 
       await begin('electricity', 'electricity-skyfall');
-      await E((sc, k) => k.doFlash('player')); await step(60); await shot('electricity-skyfall-mark'); await step(30);
+      await E((sc, k) => k.doFlash('player')); await step(40); await shot('electricity-skyfall-mark'); await step(18);
       const up = await E((sc, k) => { const f = k.side('player').flash; if (f) sc.npc.setPosition(Math.min(f.x + 120, 900), f.y); return !!f; }); const s0 = await hp();
       await step(1); for (let i = 0; i < 8 && await E((sc, k) => !!k.side('player').flash); i++) await step(1);
       const s = await E((sc, k) => [!!k.side('player').flash, k.sparks.length]); const sd = s0 - await hp(); await step(3); await shot('electricity-skyfall-land');
-      check('down in 1.5s for 24 at 120px, 16 sparks', up && !s[0] && s[1] >= 12 && sd >= 24 && sd <= 32, [up, s, sd]);
+      check('down in 1s for 24 at 120px, 16 sparks', up && !s[0] && s[1] >= 12 && sd >= 24 && sd <= 32, [up, s, sd]);
     },
     async slime() {
       await begin('slime', 'slime-apothecary');

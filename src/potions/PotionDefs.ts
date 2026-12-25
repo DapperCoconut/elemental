@@ -19,12 +19,13 @@ export const SIZES: Record<PotionSize, { name: string; vessel: string; fights: n
 /**
  * What drinking one does with it:
  * `fight` lasts a number of fights; `timed` runs on a clock; `quest` is poured on a quest; `once` works there and then;
- * `held` waits in the bag for its moment (Divine Respite, the Chalice); `sea` is for fishing; `inert` does nothing yet.
+ * `held` waits in the bag for its moment (Divine Respite, the Chalice); `sea` is for fishing; `inert` does nothing yet;
+ * `splash` is held out and thrown (`SplashHand`), never in a fight.
  */
-export type PotionUse = 'fight' | 'timed' | 'quest' | 'once' | 'held' | 'sea' | 'inert';
+export type PotionUse = 'fight' | 'timed' | 'quest' | 'once' | 'held' | 'sea' | 'inert' | 'splash';
 export type PotionEmblem =
   | 'skull' | 'plus' | 'wing' | 'cog' | 'flame' | 'fish' | 'leaf' | 'feather' | 'fist' | 'bolt' | 'fang' | 'dice' | 'note' | 'halo'
-  | 'hook' | 'pick' | 'coin' | 'arrow' | 'sword' | 'heart' | 'eye' | 'cup' | 'pumpkin' | 'cauldron' | 'mug' | 'snowflake';
+  | 'hook' | 'pick' | 'coin' | 'arrow' | 'sword' | 'heart' | 'eye' | 'cup' | 'pumpkin' | 'cauldron' | 'mug' | 'snowflake' | 'burst' | 'wilt';
 
 export interface PotionDef {
   id: string;
@@ -82,10 +83,20 @@ const list: PotionDef[] = [
   { id: 'cure', name: 'The Cure', color: 0xf4f4ff, emblem: 'heart', use: 'once', worth: 1500, oneSize: true, text: 'You can hold one more potion before you are intoxicated, for good.' },
   { id: 'nightmare', name: 'Nightmare Potion', color: 0x5a2a8a, emblem: 'eye', use: 'inert', worth: 200, oneSize: true, text: 'It does nothing. For now.' },
   { id: 'chalice', name: 'Chalice of Eternity', color: 0xffd86a, emblem: 'cup', use: 'held', worth: 0, oneSize: true, text: 'Pour a potion into it and that potion never wears off in the campaign.' },
+
+  // Thrown. (New potions go at the end: a cheat profile is stocked from where it left off.)
+  { id: 'blast', name: 'Splash Blast Potion', color: 0xff5a3a, emblem: 'burst', use: 'splash', worth: 60, oneSize: true, text: 'Throw it in the mine: 650 damage to every rock and crystal it splashes.', xText: 'Throw it in the mine: 2,400 damage to every rock and crystal on the floor.' },
+  { id: 'weaken', name: 'Splash Weakening Potion', color: 0x9a7ae0, emblem: 'wilt', use: 'splash', worth: 220, oneSize: true, text: 'Throw it at a campaign foe before you fight: they do 20% less damage in that fight.' },
 ];
 export const POTIONS: readonly PotionDef[] = list;
 const byId = new Map(list.map((p) => [p.id, p]));
 export const getPotion = (id: string): PotionDef | undefined => byId.get(id);
+
+/** How far a thrown one reaches, and what the blast does to stone. The X blast reaches the whole floor. */
+export const SPLASH_REACH: Record<string, number> = { blast: 150, weaken: 80 };
+export const BLAST = 650, X_BLAST = 2400;
+/** What a weakened foe's damage is multiplied by. */
+export const WEAKENED = 0.8;
 
 /** From event seeds only: nothing else may roll them. */
 export const SEASONAL = ['pumpkin', 'witch', 'cocoa', 'frost'];
@@ -124,6 +135,7 @@ export function bottleName(key: string): string {
   const d = byId.get(b.parts[0])!;
   if (b.isle) return `Sea Potion of ${ISLE_NAMES[b.isle] ?? b.isle}`;
   const base = b.parts.length > 1 ? `${b.parts.map(short).join('-')} Potion` : d.name;
+  if (b.size === 'x' && d.use === 'splash') return `X-${base}`;
   if (b.size === 'x') return /Potion$/.test(base) ? base.replace(/Potion$/, 'X-Potion') : `${base} X`;
   return d.oneSize ? base : `${SIZES[b.size].name} ${base}`;
 }
@@ -146,6 +158,29 @@ export function bottleText(key: string): string[] {
   const out = b.parts.map((p) => { const d = byId.get(p)!; return b.size === 'x' ? d.xText ?? d.text : d.text; });
   if (b.parts.length > 1) out.push(`Mixed: each works at ${DILUTION * 100}% strength.`);
   return out;
+}
+
+// ── How the bag sorts them ─────────────────────────────────────────────
+
+/** Every size of a potion is one type; so is every isle's Sea Potion, and each mixture. */
+export const typeOf = (key: string): string => key.split(/[@:]/)[0];
+export const bottleTypeName = (type: string): string => (type.includes('+') ? type.split('+').map(short).join('-') : (byId.get(type)?.name ?? type).replace(/ Potion$/, ''));
+
+export type CatalogueId = 'stats' | 'isles' | 'rates' | 'mixed' | 'garden' | 'splash' | 'rare';
+export const CATALOGUES: readonly { id: CatalogueId; name: string; color: number }[] = [
+  { id: 'stats', name: 'BASIC BUFFS', color: 0xe2374a },
+  { id: 'isles', name: 'ISLE BREWS', color: 0x2aa8c8 },
+  { id: 'rates', name: 'TIMED RATES', color: 0xf0c030 },
+  { id: 'mixed', name: 'MIXED IN THE LAB', color: 0xd24ae0 },
+  { id: 'garden', name: 'GARDEN BREWS', color: 0x7ac943 },
+  { id: 'splash', name: 'SPLASH POTIONS', color: 0xff5a3a },
+  { id: 'rare', name: 'RARE', color: 0xf4f4ff },
+];
+export function catalogueOf(key: string): CatalogueId {
+  const parts = typeOf(key).split('+'), d = byId.get(parts[0]);
+  if (parts.length > 1) return 'mixed';
+  if (COMMON.includes(parts[0])) return 'stats';
+  return d?.use === 'splash' ? 'splash' : d?.isle ? 'isles' : d?.use === 'timed' ? 'rates' : SEASONAL.includes(parts[0]) ? 'garden' : 'rare';
 }
 
 /** Recommended price in shards. */

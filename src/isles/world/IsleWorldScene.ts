@@ -31,6 +31,7 @@ import { DARK_STOCK, shopStock } from '../content/stores';
 import { drawCrate } from '../../potions/PotionArt';
 import { giveCrate } from '../../potions/PotionSave';
 import { CRATES } from '../../potions/Crates';
+import { drawWeakened, SplashHand, splashReach } from '../../potions/SplashHand';
 import { Fishing } from './Fishing';
 import { CheatTravel } from './CheatTravel';
 import * as Quests from '../systems/Quests';
@@ -171,6 +172,8 @@ export class IsleWorldScene extends Phaser.Scene {
   private dialogue!: WorldDialogue;
   private ledger!: LedgerPanel;
   private fishing!: Fishing;
+  /** Throws a Splash Weakening Potion at somebody before you fight them. */
+  splashHand: SplashHand | null = null;
 
   private interactables: Interactable[] = [];
   private current: Interactable | null = null;
@@ -219,6 +222,7 @@ export class IsleWorldScene extends Phaser.Scene {
     this.gloomBrush = null;
     this.cheatTravel = null;
     this.coop = null;
+    this.splashHand = null;
   }
 
   create(): void {
@@ -265,6 +269,17 @@ export class IsleWorldScene extends Phaser.Scene {
     this.dialogue = new WorldDialogue(this);
     this.ledger = new LedgerPanel(this);
     this.fishing = new Fishing(this);
+    this.splashHand = new SplashHand({
+      scene: this, depth: 9300,
+      from: () => ({ x: this.px, y: this.py }),
+      why: (key) => (!key.startsWith('weaken') ? 'It is for the rocks of the Hub\'s mine.' : this.leaving || this.hudBusy() ? 'Not right now.' : null),
+      waste: (_key, x, y) => { const near = this.foesNear(x, y); return !near.length ? 'No foe there' : near.every((f) => Save.isWeak(f.id)) ? 'Already weakened' : null; },
+      land: (_key, x, y) => {
+        const hit = this.foesNear(x, y).filter((f) => !Save.isWeak(f.id));
+        for (const f of hit) Save.weaken(f.id);
+        if (hit.length) this.toast(`${hit.map((f) => f.name).join(' and ')}: 20% less damage in your next fight`);
+      },
+    });
     this.buildHud();
     // A cheat save carries a fast-travel menu to every area of every isle.
     this.cheatTravel = isCheatMode() ? new CheatTravel(this, def.id, HUD_Z + 10, (id) => this.cheatTravelTo(id)) : null;
@@ -802,6 +817,15 @@ export class IsleWorldScene extends Phaser.Scene {
 
   // ── Fights ───────────────────────────────────────────────────────────
 
+  /** Whoever here would be splashed by a bottle breaking on this spot. */
+  private foesNear(x: number, y: number): { id: string; name: string }[] {
+    const reach = splashReach('weaken:b'), near = (fx: number, fy: number, r: number): boolean => Math.hypot(fx - x, fy - y) < reach + r;
+    return [
+      ...this.champions.filter((c) => near(c.pos.x, c.pos.y - 16, 12)).map((c) => ({ id: c.enc.id, name: c.enc.foeName })),
+      ...this.bosses.filter((b) => near(b.at.x, b.at.y - 40, 30)).map((b) => ({ id: b.id, name: b.def.name })),
+    ];
+  }
+
   private approachChampion(c: Champion): void {
     const e = c.enc;
     const portrait = (g: Phaser.GameObjects.Graphics, x: number, y: number, t: number, talking: boolean) =>
@@ -818,7 +842,7 @@ export class IsleWorldScene extends Phaser.Scene {
       : `“${e.name}” — difficulty ${'★'.repeat(e.difficulty)}${'☆'.repeat(5 - e.difficulty)}`;
     const kind: IslesFightPayload['kind'] = e.unrest ? 'unrest' : e.mastered ? 'councilor' : getCourt(e.court) ? 'encounter' : 'warden';
     this.dialogue.open({
-      name: e.foeName, title: gimmick, portrait, accent: e.mastered ? OBS.seam : e.fallen ? 0xff5a3a : 0xff7a4a, lines,
+      name: e.foeName, title: gimmick + (Save.isWeak(e.id) ? ' — WEAKENED' : ''), portrait, accent: e.mastered ? OBS.seam : e.fallen ? 0xff5a3a : 0xff7a4a, lines,
       choices: [
         { label: c.beaten ? 'Rematch' : 'Fight!', pick: () => this.launchFight({ kind, id: e.id, court: e.court }, e.foeElement, e.difficulty, e) },
         { label: 'Not yet', pick: () => {} },
@@ -835,13 +859,13 @@ export class IsleWorldScene extends Phaser.Scene {
         const all = courtChampions(court);
         const n = all.filter((e) => Save.S().encounters.includes(e.id)).length;
         this.dialogue.open({
-          name: b.def.name, title: b.def.title, portrait, accent: b.def.color,
+          name: b.def.name, title: b.def.title + (Save.isWeak(b.id) ? ' — WEAKENED' : ''), portrait, accent: b.def.color,
           lines: [b.def.intro[0] ?? '…', `(The gate stays shut until all ${all.length === 10 ? 'ten' : 'five'} of ${court.name}'s champions fall — ${n}/${all.length}.)`],
         });
         return;
       }
       this.dialogue.open({
-        name: b.def.name, title: b.def.title, portrait, accent: b.def.color,
+        name: b.def.name, title: b.def.title + (Save.isWeak(b.id) ? ' — WEAKENED' : ''), portrait, accent: b.def.color,
         lines: [...b.def.intro.slice(0, 2)],
         choices: [
           { label: b.beaten ? `Rematch ${b.def.name}` : `Fight ${b.def.name}`, pick: () => this.launchFight({ kind: 'prince', id: b.id, court: court?.id }, court?.element ?? 'fire', 4) },
@@ -851,7 +875,7 @@ export class IsleWorldScene extends Phaser.Scene {
     } else {
       const isle = getIsle(isleOf(this.def.id) ?? '');
       this.dialogue.open({
-        name: b.def.name, title: b.def.title, portrait, accent: b.def.color,
+        name: b.def.name, title: b.def.title + (Save.isWeak(b.id) ? ' — WEAKENED' : ''), portrait, accent: b.def.color,
         lines: [...b.def.intro],
         choices: [
           { label: b.beaten ? `Rematch ${b.def.name}` : isle?.pinnacle ? 'Climb the steps' : `Challenge the ${isle ? 'monarch of ' + isle.name : 'monarch'}`, pick: () => this.launchFight({ kind: 'monarch', id: b.id, court: this.def.id }, isle?.element ?? 'fire', 5) },
@@ -867,25 +891,27 @@ export class IsleWorldScene extends Phaser.Scene {
     this.dialogue.close();
     this.ledger.close();
     const enc = call.kind === 'prince' || call.kind === 'monarch' ? undefined : getEncounter(call.id);
-    this.launchFight({ kind: call.kind, id: call.id, court: call.court }, call.foeElement, call.difficulty, enc, asked ? undefined : call);
+    this.launchFight({ kind: call.kind, id: call.id, court: call.court }, call.foeElement, call.difficulty, enc, asked ? undefined : call, call.weak);
   }
 
-  private launchFight(p: { kind: IslesFightPayload['kind']; id: string; court?: string }, foeElement: string, difficulty: number, enc?: EncounterDef, called?: FightCall): void {
+  private launchFight(p: { kind: IslesFightPayload['kind']; id: string; court?: string }, foeElement: string, difficulty: number, enc?: EncounterDef, called?: FightCall, askedWeak = false): void {
     const s = Save.S();
     // In a party a fight is everybody's. A guest asks the host for it; the host calls it for all.
     let call = called;
     if (!call && Coop.together) {
-      const ask: FightCall = { kind: p.kind, id: p.id, court: p.court, foeElement, difficulty, n: 1, seed: 0 };
+      const ask: FightCall = { kind: p.kind, id: p.id, court: p.court, foeElement, difficulty, n: 1, seed: 0, weak: askedWeak || Save.isWeak(p.id) };
       if (Coop.isGuest) { Coop.send({ k: 'fight', call: ask }); this.toast('Calling the party to the fight…'); return; }
       // Everyone out walking goes in; anyone still in a fight of their own sits it out.
       call = { ...ask, n: 1 + Coop.walkersReady(), seed: (Math.random() * 0x7fffffff) | 0 };
       if (call.n > 1) Coop.send({ k: 'fight', call });
     }
     Save.setPlace(this.def.id, { x: this.px, y: this.py });
+    const weak = Save.spendWeak(p.id) || askedWeak;
     const payload: IslesFightPayload = {
       slot: Save.activeIndex(), kind: p.kind, id: p.id, court: p.court, area: this.def.id,
       pos: { x: Math.round(this.px), y: Math.round(this.py) }, hard: s.hard,
       ...(call && call.n > 1 ? { coop: { n: call.n, seed: call.seed, guest: Coop.isGuest } } : {}),
+      ...(weak ? { weak } : {}),
     };
     const boss = p.kind === 'prince' || p.kind === 'monarch';
     this.leaving = true;
@@ -934,7 +960,7 @@ export class IsleWorldScene extends Phaser.Scene {
     if (p.orbs) { Save.addOrbs(p.orbs); got.push(`+${p.orbs} 🔮`); }
     Save.persist();
     Sfx.play('reward-big');
-    this.toast(`${got.join('  ')}. Open it from your inventory (TAB).`);
+    this.toast(`${got.join('  ')}`);
     this.refreshHud();
   }
 
@@ -1052,6 +1078,8 @@ export class IsleWorldScene extends Phaser.Scene {
   }
 
   /** TAB belongs to whatever is open over the world. */
+  /** A crate bought at a counter opens right over it. */
+  crateWait(): boolean { return this.leaving || this.dialogue.isOpen || this.fishing.busy || this.fishing.hauling; }
   ownsTab(): boolean { return this.dialogue.isOpen || this.ledger.isOpen || this.fishing.busy; }
 
   private openOverlay(key: string): void {
@@ -1093,7 +1121,7 @@ export class IsleWorldScene extends Phaser.Scene {
     const k = this.keys;
     const JD = Phaser.Input.Keyboard.JustDown;
     const act = JD(k.E) || JD(k.SPACE) || JD(k.ENTER);
-    const back = JD(k.ESC) || JD(k.Q);
+    let back = JD(k.ESC) || JD(k.Q);
     const up = JD(k.W) || JD(k.UP), down = JD(k.S) || JD(k.DOWN), left = JD(k.A) || JD(k.LEFT), right = JD(k.D) || JD(k.RIGHT);
 
     const lClick = this.leftClicked, rClick = this.rightClicked;
@@ -1138,6 +1166,7 @@ export class IsleWorldScene extends Phaser.Scene {
         return;
       }
     }
+    if (back && this.splashHand?.held) { this.splashHand.putAway(); back = false; }
     if (JD(k.I)) { openQuestLog(this.game, 'inventory'); return; }
     if (JD(k.G)) { this.openOverlay('IslesGeneScene'); return; }
     if (JD(k.C)) { this.openCharms(); return; }
@@ -1242,13 +1271,16 @@ export class IsleWorldScene extends Phaser.Scene {
       if (c.roam) c.plate.setPosition(c.pos.x, c.pos.y - 62);
       const walking = !!c.roam && c.roam.moving && live && !near;
       if (on) c.walker.update(dt, c.pos.x, c.pos.y, walking, walking ? c.roam!.face : Math.atan2(this.py - c.pos.y, this.px - c.pos.x));
+      if (on && Save.isWeak(c.enc.id)) drawWeakened(this.gOver, c.pos.x, c.pos.y - 14, 26, now);
     }
     for (const b of this.bosses) {
       const on = inView(view, b.at.x, b.at.y);
       b.g.clear();
       b.plate.setVisible(on);
       if (on) this.drawBossAt(b.g, b, b.at.x, b.at.y - 40, t, 1, dt);
+      if (on && Save.isWeak(b.id)) drawWeakened(this.gOver, b.at.x, b.at.y - 40, 52, now);
     }
+    this.splashHand?.update(dt);
     this.drawGloom();
     this.updateHud(now);
   }

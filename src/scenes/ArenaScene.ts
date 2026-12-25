@@ -1246,6 +1246,8 @@ export class ArenaScene extends Phaser.Scene {
           showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
           endOnlineMatch: (won, reason) => arena.endOnlineMatch(won, reason),
           isPlayerInvisible: () => (arena.playerIs('technology') && (arena.techKit.isPlayerSheltered() || arena.techKit.isPlayerAdminInvisible()))
+            // Out of the arena altogether: Electricity in the sky, Glass through the wall.
+            || arena.player.glassAway
             // Devotion: carried off by the chariot.
             || (arena.playerIs('passion') && arena.passionKit.isRiding('player'))
             // Fear: creeping.
@@ -1736,6 +1738,8 @@ export class ArenaScene extends Phaser.Scene {
 
   /** One of the Hub's own fights: the mine, or Perfect Void. */
   get hubRoom(): boolean { return !!this.hub && this.hub.mode !== 'duel'; }
+  /** Where the bag puts a splash potion: the mine is the one arena they can be thrown in. */
+  get splashHand(): import('../potions/SplashHand').SplashHand | null { return this.hubKit?.mine?.splash ?? null; }
   get inVoid(): boolean { return this.hub?.mode === 'void'; }
 
   /** Refresh the top health bar's width, colour, shield overlay and numeric readout. */
@@ -3416,6 +3420,12 @@ export class ArenaScene extends Phaser.Scene {
     if (this.kits.capturesPointer(pointer)) {
       pointer.isDown = false;
       pointer.buttons &= ~1;
+    }
+
+    // So does a splash potion held out in the mine, with either button.
+    if (this.splashHand?.captures()) {
+      pointer.isDown = false;
+      pointer.buttons &= ~3;
     }
 
     // Holding the left button re-casts a plain click ability each time it is ready.

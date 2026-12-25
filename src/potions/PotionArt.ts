@@ -45,6 +45,8 @@ export function drawEmblem(g: G, id: PotionEmblem, x: number, y: number, r: numb
     case 'cauldron': g.fillEllipse(x, y + r * 0.22, r * 1.5, r * 1.15); g.fillRoundedRect(x - r * 0.84, y - r * 0.42, r * 1.68, r * 0.26, r * 0.1); line(-0.45, 0.6, -0.58, 0.9); line(0.45, 0.6, 0.58, 0.9); dot(-0.25, -0.68, 0.15); dot(0.22, -0.8, 0.12); break;
     case 'mug': g.fillRoundedRect(x - r * 0.7, y - r * 0.25, r * 1.1, r * 1.05, r * 0.16); g.strokeCircle(x + r * 0.46, y + r * 0.24, r * 0.3); g.lineStyle(w * 0.7, c, 1); for (const k of [-0.42, -0.02]) line(k, -0.42, k + 0.12, -0.6, k, -0.76, k + 0.12, -0.94); break;
     case 'snowflake': g.lineStyle(w * 0.75, c, 1); for (let i = 0; i < 6; i++) { const q = i * TAU / 6 + Math.PI / 6, C = Math.cos(q), S = Math.sin(q); line(0, 0, C * 0.92, S * 0.92); for (const k of [-0.6, 0.6]) line(C * 0.52, S * 0.52, C * 0.52 + Math.cos(q + k) * 0.32, S * 0.52 + Math.sin(q + k) * 0.32); } break;
+    case 'burst': for (let i = 0; i < 8; i++) { const a = i * TAU / 8, l = i % 2 ? 0.62 : 0.98; tri(Math.cos(a) * l, Math.sin(a) * l, Math.cos(a + 0.6) * 0.36, Math.sin(a + 0.6) * 0.36, Math.cos(a - 0.6) * 0.36, Math.sin(a - 0.6) * 0.36); } dot(0, 0, 0.4); dot(0, 0, 0.2, back); break;
+    case 'wilt': tri(0, 0.9, -0.66, 0.16, 0.66, 0.16); g.fillRect(x - r * 0.25, y - r * 0.9, r * 0.5, r * 1.12); g.lineStyle(w * 0.6, back, 1); line(-0.3, -0.5, 0.05, -0.3, -0.05, -0.12, 0.3, 0.08); break;
     case 'cup': g.fillRect(x - r * 0.55, y - r * 0.7, r * 1.1, r * 0.45); tri(-0.55, -0.27, 0.55, -0.27, 0, 0.45); line(0, 0.2, 0, 0.7); g.fillRect(x - r * 0.42, y + r * 0.66, r * 0.84, r * 0.2); break;
   }
 }
@@ -60,8 +62,9 @@ export function drawBottle(g: G, key: string, x: number, y: number, r: number, o
   if (!b) return;
   const def = getPotion(b.parts[0])!, cols = bottleColors(key).map((c) => (o.dim ? mix(c, 0x1a1824, 0.6) : c));
   if (b.parts[0] === 'chalice') { drawChalice(g, x, y, r, o.t ?? 0); return; }
-  drawVessel(g, b.size, cols, x, y, r, o.t ?? 0);
-  const cy = y + r * { l: 0.24, b: 0.38, g: 0.16, x: 0.38 }[b.size], er = r * { l: 0.25, b: 0.33, g: 0.36, x: 0.33 }[b.size];
+  const splash = def.use === 'splash';
+  if (splash) drawGlobe(g, cols[0], b.size === 'x', x, y, r, o.t ?? 0); else drawVessel(g, b.size, cols, x, y, r, o.t ?? 0);
+  const cy = y + r * (splash ? 0.26 : { l: 0.24, b: 0.38, g: 0.16, x: 0.38 }[b.size]), er = r * (splash ? 0.34 : { l: 0.25, b: 0.33, g: 0.36, x: 0.33 }[b.size]);
   const badge = mix(cols[0], 0x0c0814, 0.72);
   if (b.parts.length > 1) {
     b.parts.forEach((p, i) => { const ex = x + (i ? 1 : -1) * er * 0.85; g.fillStyle(badge, 0.92); g.fillCircle(ex, cy, er * 0.88); drawEmblem(g, getPotion(p)!.emblem, ex, cy, er * 0.56, 0xffffff, badge); });
@@ -108,6 +111,20 @@ function drawVessel(g: G, size: PotionSize, cols: number[], x: number, y: number
   g.fillStyle(0xc8d4e4, 1); g.fillRoundedRect(x - r * 0.32, y - r * 0.8, r * 0.64, r * 0.14, r * 0.05);
   g.fillStyle(0x8a5a34, 1); g.fillRoundedRect(x - r * 0.2, y - r * 1.0, r * 0.4, r * 0.24, r * 0.05);
   g.lineStyle(r * 0.07, 0xffffff, 0.6); g.lineBetween(x - r * 0.3, y - r * 0.02, x - r * 0.56, y + r * 0.48);
+}
+
+/** A splash potion: thin round glass, made to break, with a rag tied at the neck. */
+function drawGlobe(g: G, c: number, strong: boolean, x: number, y: number, r: number, t: number): void {
+  const cy = y + r * 0.26, rim = 0x120c1c;
+  if (strong) { const p = 0.5 + 0.5 * Math.sin(t / 380); g.fillStyle(c, 0.14 + 0.1 * p); g.fillCircle(x, cy, r * 1.15); }
+  g.fillStyle(rim, 1); g.fillCircle(x, cy, r * 0.76); g.fillRoundedRect(x - r * 0.26, y - r * 0.86, r * 0.52, r * 0.6, r * 0.08);
+  g.fillStyle(0xdfeaf6, 0.4); g.fillCircle(x, cy, r * 0.68); g.fillRect(x - r * 0.18, y - r * 0.7, r * 0.36, r * 0.4);
+  g.fillStyle(c, 1); g.slice(x, cy, r * 0.66, -0.28, Math.PI + 0.28, false); g.fillPath();
+  const wob = Math.sin(t / 300) * r * 0.03;
+  g.fillStyle(mix(c, 0xffffff, 0.45), 1); g.fillEllipse(x, cy - r * 0.18 + wob, r * 1.24, r * 0.15);
+  g.fillStyle(0xe8d8b8, 1); g.fillRoundedRect(x - r * 0.28, y - r * 0.56, r * 0.56, r * 0.16, r * 0.05); g.fillTriangle(x + r * 0.2, y - r * 0.5, x + r * 0.62, y - r * 0.62, x + r * 0.52, y - r * 0.3);
+  g.fillStyle(0x8a5a34, 1); g.fillRoundedRect(x - r * 0.2, y - r * 0.98, r * 0.4, r * 0.28, r * 0.05);
+  g.fillStyle(0xffffff, 0.65); g.fillEllipse(x - r * 0.4, cy - r * 0.34, r * 0.16, r * 0.28);
 }
 
 export function drawChalice(g: G, x: number, y: number, r: number, t: number): void {

@@ -11,6 +11,7 @@ import { LegendsMapScene } from './scenes/LegendsMapScene';
 import { PauseMenuScene } from './scenes/PauseMenuScene';
 import { RealityPickScene } from './scenes/RealityPickScene';
 import { CrateScene } from './scenes/CrateScene';
+import { installCrateOpener } from './potions/CrateOpener';
 import { RespiteScene } from './scenes/RespiteScene';
 import { IslesSlotScene } from './isles/scenes/IslesSlotScene';
 import { IslesJoinScene } from './isles/scenes/IslesJoinScene';
@@ -75,6 +76,7 @@ const game = new Phaser.Game(config);
 maskLogicalSize(game.scale);
 installQuestHotkey(game);
 installPotionStrip(game);
+installCrateOpener(game);
 
 // Audio boots before the first scene so saved volumes are in place, but the
 // browser will not actually start playback until the player's first click or

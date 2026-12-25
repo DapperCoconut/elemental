@@ -58,6 +58,8 @@ export interface FightCall {
   n: number;
   /** One number for everybody's rule to roll from. */
   seed: number;
+  /** The caller had thrown a Splash Weakening Potion at the foe. */
+  weak?: boolean;
 }
 
 export type IslesMsg =

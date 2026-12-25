@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { Sfx } from '../../audio';
 import type { Row } from '../../isles/world/Counters';
+import type { SplashHand } from '../../potions/SplashHand';
 import { addButton } from '../Button';
 import { C, DEPTH, FONT_DISPLAY, FONT_UI, hex, mix, T } from '../Theme';
 
@@ -15,6 +16,10 @@ export interface BagHost {
   /** The leaf of the book. */
   box: { x: number; y: number; w: number; h: number };
   place: BagPlace;
+  /** What a splash potion would be thrown by, where there is anything to throw one at. */
+  splash?: SplashHand | null;
+  /** Shut the whole menu. */
+  close?(): void;
   render(): void;
 }
 

@@ -39,7 +39,7 @@ export const electricityToLight: FocusSet = {
       description: 'What goes up comes down on somebody.',
       showcase: 'flash-step',
       gains: [
-        'Flash Step comes down after 1.5 seconds instead of 3',
+        'Flash Step comes down after 1 second instead of 2',
         'It deals 24 instead of 16, over a 36% wider area',
         'Landing throws out 16 sparks',
       ],

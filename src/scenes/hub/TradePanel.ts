@@ -3,7 +3,7 @@ import { Sfx } from '../../audio';
 import * as PlayerData from '../../data/PlayerData';
 import { Barter, Deal, LOOK_MS, MAX_GOODS, Side, sideWorth } from '../../hub/HubBarter';
 import { botPurse } from '../../hub/HubBots';
-import { drawGoods, goodsKind, goodsState, hasOnlyOne, ownsGoods } from '../../hub/HubGoods';
+import { drawGoods, goodsKind, goodsState, noRoomFor } from '../../hub/HubGoods';
 import { Hub } from '../../hub/HubNet';
 import type { Listing } from '../../hub/HubTypes';
 import { worthOf } from '../../hub/HubWorth';
@@ -45,9 +45,9 @@ export function buildTrade(ui: HubUiScene): void {
   if (d.bot) {
     ui.label(rx, p.t + 16, `${name.toUpperCase()} HAS`, 11, T.dim);
     pack.forEach((it, i) => {
-      const x = rx + 27 + (i % 4) * 58, y = p.t + 60 + Math.floor(i / 4) * 58, on = d.theirs.goods.some((x2) => x2.id === it.id), have = hasOnlyOne(it.id) && ownsGoods(it.id);
-      cell(ui, g, it, x, y, on, have);
-      ui.hit(x, y, 56, 56, () => { if (have) { Sfx.play('ui-denied'); ui.toast('You already own that one.', C.blood); } else { Sfx.play('ui-click'); Barter.toggleTheirs(it.id); } }, () => read(it));
+      const x = rx + 27 + (i % 4) * 58, y = p.t + 60 + Math.floor(i / 4) * 58, on = d.theirs.goods.some((x2) => x2.id === it.id), have = noRoomFor(it.id);
+      cell(ui, g, it, x, y, on, have ? (have === 'OWNED' ? 'OWNED' : 'NO BAG') : '');
+      ui.hit(x, y, 56, 56, () => { if (have) { Sfx.play('ui-denied'); ui.toast(have === 'OWNED' ? 'You already own that one.' : 'Fish go in a campaign bag. Start the Ten Isles first.', C.blood); } else { Sfx.play('ui-click'); Barter.toggleTheirs(it.id); } }, () => read(it));
     });
     if (!pack.length) ui.label(rx, p.t + 50, 'Nothing left just now.', 12, T.dim, { ui: true });
   }
@@ -59,13 +59,13 @@ export function buildTrade(ui: HubUiScene): void {
   answer(ui, d, name, mx, p.t + 330, p.b);
 }
 
-function cell(ui: HubUiScene, g: Phaser.GameObjects.Graphics, it: Listing, x: number, y: number, on: boolean, dim = false): void {
+function cell(ui: HubUiScene, g: Phaser.GameObjects.Graphics, it: Listing, x: number, y: number, on: boolean, dim = ''): void {
   const c = ui.tint(it.id);
   g.fillStyle(on ? mix(0x1c1830, c, 0.4) : 0x131022, 0.95); g.fillRoundedRect(x - 27, y - 27, 54, 54, 7);
   if (on) { g.lineStyle(2, mix(c, 0xffffff, 0.3), 1); g.strokeRoundedRect(x - 27, y - 27, 54, 54, 7); }
   drawGoods(g, it.id, x, y - 7, 15, it.asc > 0);
   if (dim) { g.fillStyle(0x131022, 0.65); g.fillRoundedRect(x - 27, y - 27, 54, 54, 7); }
-  ui.label(x, y + 18, dim ? 'OWNED' : commas(worthOf(it.id, it)), 10, dim ? T.dim : T.gold, { ox: 0.5 });
+  ui.label(x, y + 18, dim || commas(worthOf(it.id, it)), 10, dim ? T.dim : T.gold, { ox: 0.5 });
 }
 
 /** One side of the table. */

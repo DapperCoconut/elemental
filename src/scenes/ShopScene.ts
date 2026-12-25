@@ -16,7 +16,7 @@ import { SpeechBubble, addHoverLabel } from '../ui/SpeechBubble';
 import { ElementKeeper } from '../ui/characters/ElementKeeper';
 import { CRATES } from '../potions/Crates';
 import { drawCrate } from '../potions/PotionArt';
-import { type CrateId, crates, giveCrate } from '../potions/PotionSave';
+import { type CrateId, giveCrate } from '../potions/PotionSave';
 import { Music, Sfx } from '../audio';
 
 const ELEMENT_COLORS: Record<string, number> = {
@@ -271,7 +271,7 @@ export class ShopScene extends Phaser.Scene {
   /** Page two: potions, by the crate. */
   private buildCratePage(): ShopPage {
     const crate = (id: CrateId): ShopItem => ({
-      name: CRATES[id].name, kind: 'dust', crate: id, color: CRATES[id].color, price: CRATES[id].shards!, currency: 'shards', description: `${CRATES[id].text} Open it from your inventory: press TAB.`, status: 'buy', repeatable: true,
+      name: CRATES[id].name, kind: 'dust', crate: id, color: CRATES[id].color, price: CRATES[id].shards!, currency: 'shards', description: `${CRATES[id].text} It opens on the spot.`, status: 'buy', repeatable: true,
       onBuy: () => { if (!PlayerData.spendShards(CRATES[id].shards!)) return false; giveCrate(id); return true; },
     });
     return {
@@ -663,8 +663,8 @@ export class ShopScene extends Phaser.Scene {
             this.purse.refresh();
             this.closeDetail();
             this.keeper?.setMood('greedy');
-            const held = item.crate ? `${crates()[item.crate] ?? 0} of those` : `${PlayerData.getNuclei()} nuclei`;
-            this.bubble?.say([`Sold. ${held} on you, ${left} shards left. Another?`]);
+            const held = item.crate ? '' : `${PlayerData.getNuclei()} nuclei on you, `;
+            this.bubble?.say([`Sold. ${held}${left} shards left. Another?`]);
             return;
           }
           commit([`Sold. ${item.name} is yours. ${left} ${item.currency === 'shards' ? 'shards' : 'corrupt shards'} left.`]);

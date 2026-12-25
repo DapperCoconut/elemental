@@ -14,7 +14,8 @@ import { drawElementShard, goodsName, MINE_SHARDS, shardId } from './HubGoods';
 import { DUNGEON_FLOOR, floorGems, FLOORS, gemMax, GEMS, MAX_BLOW, reward, trapdoorChance } from './HubMine';
 import { Hub, HubListener } from './HubNet';
 import { lastFind } from './HubPay';
-import { bottleName } from '../potions/PotionDefs';
+import { BLAST, bottleName, X_BLAST } from '../potions/PotionDefs';
+import { SplashHand, splashReach } from '../potions/SplashHand';
 import { rockMult } from '../potions/PotionSave';
 import { braceMult, note as noteQuest } from '../quests/Quests';
 import type { HubCard, HubPos } from './HubTypes';
@@ -33,6 +34,8 @@ const BODY_HP = 400;
 const BLANK = 'hub-blank';
 const USE_MS = 1000;
 const TRAP_MS = 45_000;
+/** A big blast is told to the keeper a piece at a time: it only believes so much at once. */
+const BLAST_PIECE = 1300;
 /** What a regular takes off a dungeon creature each second. */
 const HELP_DPS = 6;
 /** What each of those you called along takes off your gem a second. */
@@ -79,6 +82,9 @@ export class MineKit {
   /** Stone's pick-brace, if you have one. */
   private brace = 1;
   private fights: MineFoes;
+  /** The splash potion being held out, if there is one. */
+  splash: SplashHand;
+  private blasts: { o: Foe; left: number }[] = [];
 
   constructor(private api: HubArenaApi) {
     this.brace = braceMult();
@@ -98,6 +104,14 @@ export class MineKit {
     const text = (y: number, size: number): Phaser.GameObjects.Text => scene.add.text(W / 2, y, '', { fontFamily: FONT_DISPLAY, fontSize: `${size}px`, color: '#ffe2a0', stroke: '#120c20', strokeThickness: 4, align: 'center' }).setOrigin(0.5).setDepth(22);
     this.tally = text(54, 14);
     this.note = text(118, 24).setAlpha(0);
+    this.splash = new SplashHand({
+      scene, depth: 16,
+      from: () => api.player,
+      why: (key) => (!key.startsWith('blast') ? 'It is for a campaign foe, before the fight.' : this.dungeon ? 'Not in a dungeon: that is a fight.'
+        : this.foes.some((o) => o.up && o.awake) ? 'Not with something awake down here.' : this.busy || this.gone || api.gameEnded() || api.player.hp <= 0 ? 'Not right now.' : null),
+      waste: (key, x, y) => (this.inBlast(key, x, y).length ? null : 'No rocks there'),
+      land: (key, x, y) => this.blast(key, x, y),
+    });
     this.present.add(api.npc);
     this.wire(api.npc);
     Hub.listeners.add(this.listener);
@@ -165,6 +179,33 @@ export class MineKit {
     this.burst(o.x, o.y - o.r * 0.4, o.color, 3, 110);
   }
 
+  /** What a Splash Blast breaking here would hit. The X kind hits the whole floor. */
+  private inBlast(key: string, x: number, y: number): Foe[] {
+    return this.foes.filter((o) => o.up && o.gem >= 0 && (key.endsWith(':x') || Math.hypot(o.x - x, o.y - y) < splashReach(key) + o.r * 0.7));
+  }
+
+  private blast(key: string, x: number, y: number): void {
+    const strong = key.endsWith(':x'), left = (strong ? X_BLAST : BLAST) * rockMult() * this.brace;
+    for (const o of this.inBlast(key, x, y)) {
+      this.blasts.push({ o, left });
+      o.shake = 1;
+      this.burst(o.x, o.y, o.color, 16, 230);
+    }
+    Sfx.play(strong ? 'explosion-large' : 'explosion-small');
+    this.api.scene.cameras.main.shake(strong ? 500 : 200, strong ? 0.012 : 0.006);
+  }
+
+  private runBlasts(): void {
+    for (const b of this.blasts) {
+      if (Hub.undelivered(b.o.gem) > 0) continue;
+      const a = Math.min(BLAST_PIECE, b.left);
+      b.left -= a;
+      for (let n = a; n > 0; n -= MAX_BLOW) Hub.dig(b.o.gem, Math.min(MAX_BLOW, n));
+      b.o.shake = 1;
+    }
+    this.blasts = this.blasts.filter((b) => b.left > 0 && b.o.up);
+  }
+
   private burst(x: number, y: number, c: number, n: number, v: number): void {
     for (let k = 0; k < n; k++) { const a = Math.random() * 6.28, q = v * (0.3 + Math.random()); this.chips.push({ x, y, vx: Math.cos(a) * q, vy: Math.sin(a) * q - 80, life: 0.4 + Math.random() * 0.5, c: mix(c, 0xffffff, Math.random() * 0.6), s: 2 + Math.random() * (n > 10 ? 6 : 3) }); }
   }
@@ -185,6 +226,7 @@ export class MineKit {
     const { scene, player } = this.api;
     for (const o of this.foes) this.stand(o, false);
     this.foes = foes;
+    this.blasts = [];
     this.fights.clear();
     this.working = null;
     for (const p of this.pads) p.label.destroy();
@@ -262,8 +304,9 @@ export class MineKit {
       if (lastFind) this.got.potion = lastFind;
       if (r.fuel) this.say(`THE ELDER IS DEAD\n+${r.fuel} NIGHTMARE FUEL   +${r.corrupt} CORRUPT SHARDS${find}`, '#e0a8ff', 3400);
       else if (r.corrupt) this.say(`+${r.corrupt} CORRUPT SHARDS${find}`, '#d58cff', find ? 2600 : 1100);
+      else if (find) this.say(find.trim(), '#ffb08a', 2600);
       if (!o || mimic || this.busy || this.pads.some((p) => p.kind === 'trap') || Math.random() >= trapdoorChance(i)) return;
-      this.say('A TRAPDOOR!', '#ffc873', 2200);
+      this.say(`A TRAPDOOR!${find}`, '#ffc873', 2200);
       Sfx.play('fear-door');
       this.pad('trap', d.x, d.y, 'DUNGEON\n5 floors, against the clock', () => this.dark(() => this.enterDungeon()), TRAP_MS);
     },
@@ -352,7 +395,9 @@ export class MineKit {
       if (d) this.runDungeon(d, delta);
       this.stepPads(time, delta);
     }
+    this.runBlasts();
     this.draw(time, delta);
+    this.splash.update(delta);
   }
 
   private tend(o: Foe, time: number, delta: number, live: boolean): void {

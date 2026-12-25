@@ -685,7 +685,7 @@ export const STATUS_DESCRIPTORS: StatusDescriptor[] = [
     id: 'weakened', name: 'Weakened', emoji: '🥀', color: 0x886699, priority: 47, kind: 'amount',
     description: 'Your outgoing damage is reduced.',
     read: (f) => {
-      const mult = f.outgoingDamageMult * f.cardOutgoingDamageMult;
+      const mult = f.outgoingDamageMult * f.cardOutgoingDamageMult * f.splashWeakMult;
       return mult < 0.999 ? Math.round((1 - mult) * 100) : 0;
     },
     suffix: '%',

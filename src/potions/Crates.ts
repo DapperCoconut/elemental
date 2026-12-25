@@ -85,7 +85,10 @@ export function rollCrate(id: CrateId, rng: Rng = Math.random, campaign = false)
   const n = { common: 2, rare: 3, epic: 4, legend: 5 }[d.tier];
   const sizes: Partial<Record<PotionSize, number>> = { common: { l: 80, b: 20 }, rare: { l: 35, b: 50, g: 15 }, epic: { l: 15, b: 45, g: 37, x: 3 }, legend: { b: 35, g: 53, x: 12 } }[d.tier];
   const odd = { common: 0, rare: 0.12, epic: 0.2, legend: 0.3 }[d.tier];
+  /** The chance that one of the bottles is a Splash Weakening Potion. */
+  const splash = rng() < { common: 0, rare: 0.05, epic: 0.1, legend: 0.18 }[d.tier];
   for (let i = 0; i < n; i++) {
+    if (splash && i === n - 1) { out.push({ kind: 'potion', key: 'weaken:b', n: 1 }); break; }
     const p = rng() < odd ? pick([...TIMED.filter((t) => t !== 'slayer' && t !== 'mining'), 'charge', 'gamble'], rng) : pick(COMMON, rng);
     const size: PotionSize = i === 0 && d.tier === 'epic' ? 'g' : i === 0 && d.tier === 'legend' ? 'x' : weigh(rng, sizes);
     out.push({ kind: 'potion', key: bottleKey([p], size), n: 1 });

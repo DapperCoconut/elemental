@@ -799,6 +799,8 @@ export interface IslesFightPayload {
    * `guest` takes home coins and orbs but changes nothing in the world (it is the host's).
    */
   coop?: { n: number; seed: number; guest: boolean };
+  /** A Splash Weakening Potion was thrown at the foe before the fight. */
+  weak?: boolean;
 }
 
 /** Everything one court contributes. Each court folder exports one of these. */

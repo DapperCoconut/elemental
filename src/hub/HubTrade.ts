@@ -1,7 +1,7 @@
 import * as PlayerData from '../data/PlayerData';
 import { Barter } from './HubBarter';
 import { BOTS, getBot, stockSlot } from './HubBots';
-import { goodsName, goodsState, hasOnlyOne, ownsGoods, receiveGoods, takeGoods } from './HubGoods';
+import { goodsName, goodsState, noRoomFor, ownsGoods, receiveGoods, takeGoods } from './HubGoods';
 import { myPlot } from './HubMe';
 import { Hub } from './HubNet';
 import { boughtFrom, markBought, myListings, noteSale, unlist } from './HubSave';
@@ -50,7 +50,8 @@ class HubTrade {
   blocker(seller: string, item: Listing): string | null {
     if (seller === Hub.uid) return 'YOURS';
     if (getBot(seller) && boughtFrom(stockSlot(Hub.now), item.id)) return 'SOLD';
-    if (hasOnlyOne(item.id) && ownsGoods(item.id)) return 'OWNED';
+    const full = noRoomFor(item.id);
+    if (full) return full;
     if (PlayerData.getShards() < item.price) return 'TOO DEAR';
     return null;
   }
@@ -99,7 +100,7 @@ class HubTrade {
         if (!a || a.tx !== m.tx || a.from !== from) return;
         this.asking = null;
         // Paid what was agreed to, for what was agreed to, whatever the message says.
-        if ((hasOnlyOne(a.item.id) && ownsGoods(a.item.id)) || !PlayerData.spendShards(a.item.price)) { this.events?.changed(); return; }
+        if (noRoomFor(a.item.id) || !PlayerData.spendShards(a.item.price)) { this.events?.changed(); return; }
         receiveGoods(a.item.id, cleanState(m.st));
         this.owed.push({ tx: a.tx, to: from, id: a.item.id, tries: 0, at: 0 });
         this.tick();

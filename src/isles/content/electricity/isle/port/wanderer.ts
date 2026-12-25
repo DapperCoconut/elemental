@@ -492,7 +492,7 @@ export const WREN: WandererDef = {
       'If one court is too hard, try another and come back. The roads all go round. Like wires.',
     ] },
     { when: princes(1), lines: [
-      'One prince down! Every prince leaves crates behind. They are in your bag. Open them, it is allowed.',
+      'One prince down! Every prince leaves crates behind. You open them on the spot. It is allowed.',
       'And a key. Keys open things. Not my lantern. My lantern has no lock. That is the point of it.',
       'The Dynamo is gentlest. The Superposition is hardest — leave it. The rest are somewhere in between.',
     ] },
