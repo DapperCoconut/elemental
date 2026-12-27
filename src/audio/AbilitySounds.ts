@@ -70,10 +70,10 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
 
   // ── Metal ──
   'metal-slash': 'slash',
-  'metal-flail-craft': 'anvil',
-  'metal-blood-transfusion': ['status-drain', 0.9, 1.1],
-  'metal-chain-tether': 'chain',
-  'metal-clot-armor': ['shield-up', 0.8, 1.1],
+  'metal-siphon': ['status-drain', 0.9, 1.1],
+  'metal-chakram': ['spear-throw', 1.3, 0.9],
+  'metal-scrap-shield': ['shield-up', 0.8, 1.1],
+  'metal-bloodsteel': ['anvil', 0.8, 1.1],
 
   // ── Shadow ──
   // ShadowKit voices every cast itself (the claw's throw, the trap going down, the bomb, the
@@ -89,7 +89,7 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'soul-arise': 'ghost-wail',
   'soul-grave': 'bone',
   'soul-death-whistle': 'whistle',
-  'soul-turn': 'ghost-wail',
+  'soul-reaping': 'slash',
 
   // ── Time (element id `sand`) ──
   // Time: the kit voices each era's weapon itself; the cast sounds are for the shared three.
@@ -172,7 +172,7 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'fate-card-throw': 'card-throw',
   'fate-side-shuffle': 'card-shuffle',
   'fate-dice-of-doom': ['sparkle', 0.85],
-  'fate-cursed-talisman': 'card-throw',
+  'fate-clover-cleave': 'petal-burst',
   'fate-all-in': 'jackpot',
 
   // ── Math (element id `magic`) ──
@@ -747,7 +747,6 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'cycle': 'card-shuffle',
   'plague-pal': ['stab', 0.8, 0.9],
   'acid-walker': 'sizzle',
-  'natural-clot': 'status-regen',
   'springboard': ['boing', 1.1],
   'atom-nhilego': ['explosion-large', 1.2],
   'unstoppable': 'status-invincible',
@@ -770,10 +769,10 @@ export const ABILITY_SOUNDS: Record<string, Entry | null> = {
   'theseus-binds': 'whip',
   'grave-mistake': 'bone',
   'time-bomb': ['explosion-medium', 0.9, 1.05],
-  'tarot-of-fate': 'jackpot',
+  'fateweaver': 'incantation',
   'secret-upgrades': 'mutate',
   'shed-skin': ['acid-spray', 0.8, 1.2],
-  'steel-shield': ['shield-up', 0.85, 1.1],
+  'blood-letter': ['spear-throw', 1.1, 1],
   'vulcanization': ['boing', 0.75, 1.15],
   'fireworks': ['explosion-small', 1.3, 0.9],
   'killer-kebab': 'spear-throw',

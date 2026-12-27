@@ -779,29 +779,29 @@ export const FOCUSES: FocusDef[] = [
   {
     id: 'metal-wrecker', elementId: 'metal', name: 'Wrecker', emoji: '⛓️', tint: 0xf08028,
     description: 'Give it a push and stand well back.',
-    showcase: 'metal-flail-craft',
+    showcase: 'metal-chakram',
     gains: [
-      'The flail lasts 16 seconds instead of 10',
-      'A swing takes twice as long to slow down',
-      'Its head is bigger and reaches 35% further',
+      'The Chakram deals 40% more damage',
+      'It flies 35% further',
+      'It can bounce to 6 enemies instead of 4',
     ],
     costs: [
       'Your blades deal 35% less damage',
-      'Chain Tether takes 40% longer to come back',
+      'Scrap Shield takes 40% longer to come back',
     ],
-    stats: { cooldowns: { 'metal-chain-tether': 1.4 } },
+    stats: { cooldowns: { 'metal-scrap-shield': 1.4 } },
   },
   {
     id: 'metal-bloodletter', elementId: 'metal', name: 'Bloodletter', emoji: '🩸', tint: 0xe040a0,
     description: 'It was theirs. Now it is a puddle. Soon it is yours.',
     showcase: 'metal-slash',
     gains: [
-      'Bleeding deals 5 a second instead of 2, and lasts 6 seconds instead of 3',
-      'Slash makes them bleed too',
-      'Blood puddles are 35% wider and hold 40 blood instead of 25',
+      'Your sword makes them bleed: 3 damage a second for 6 seconds',
+      'Bleeding enemies drop small blood puddles as they go',
+      'Every blood puddle is worth 40% more',
     ],
     costs: [
-      'Blood Transfusion heals half as much for the same blood',
+      'Blood Siphon lasts 2 seconds instead of 3',
       'You take 10% more damage',
     ],
     stats: { taken: 1.1 },
@@ -809,17 +809,17 @@ export const FOCUSES: FocusDef[] = [
   {
     id: 'metal-ironblood', elementId: 'metal', name: 'Ironblood', emoji: '🛡️', tint: 0x4088e8,
     description: 'Let them hit you. It is the worst thing they could do.',
-    showcase: 'metal-clot-armor',
+    showcase: 'metal-bloodsteel',
     gains: [
-      'Clot Armor turns blood into twice its value in shield instead of 1.25 times',
-      'It bursts into shards every 18 shield lost instead of 25',
+      'Bloodsteel gives 40 more blood health',
+      'It bursts into shrapnel every 14 blood health lost instead of 20',
       'It costs 30% less to charge',
     ],
     costs: [
-      'Blood Transfusion works half as fast',
+      'Blood Siphon heals half as much',
       'You move 10% slower',
     ],
-    stats: { speed: 0.9, cooldowns: { 'metal-clot-armor': 0.7 } },
+    stats: { speed: 0.9, cooldowns: { 'metal-bloodsteel': 0.7 } },
   },
 
   // ── Plasma ────────────────────────────────────────────────────────

@@ -255,6 +255,8 @@ export interface MythArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  get shiftKey(): Phaser.Input.Keyboard.Key;
   get wKey(): Phaser.Input.Keyboard.Key;
   get aKey(): Phaser.Input.Keyboard.Key;
   get sKey(): Phaser.Input.Keyboard.Key;
@@ -282,7 +284,7 @@ export interface MythArenaApi {
   hasUpgrade(owner: Owner, slot: string): boolean;
   get masteryActive(): boolean;
   get npcMasteryActive(): boolean;
-  /** The mastery enhancement bound over `slot`, for the player and for the opponent. */
+  /** The mastery ability on `slot` (only `'shift'` has one), or null. */
   masteryBindFor(slot: string): string | null;
   npcMasteryBindFor(slot: string): string | null;
   /** Credits the local player's mastery progress (the adapter only counts it while they are Myth). */
@@ -874,23 +876,21 @@ export class MythKit {
       if (this.now < s.truthWindowUntil && s.shards > 0) this.doTruthPlus('player', mouseX, mouseY);
       else p.castAbility('myth-truth', ctx);
     }
-    // Mastery: the key Wormhole was dropped on throws the portal, not the ability under it.
-    const worm = this.wormSlot('player');
-    const wormKey = worm === 'r' ? this.api.rKey : worm === 'f' ? this.api.fKey : worm === 'q' ? this.api.qKey : null;
-    if (wormKey && Phaser.Input.Keyboard.JustDown(wormKey)) this.doWormhole('player', mouseX, mouseY);
-    if (worm !== 'r' && Phaser.Input.Keyboard.JustDown(this.api.rKey)) {
+    // Mastery: SHIFT throws the portal.
+    if (this.hasWormhole('player') && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.doWormhole('player', mouseX, mouseY);
+    if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) {
       // After a parry lands: the riposte. After one whiffs (R+): another parry. Else the parry.
       if (this.riposteReady('player') && s.shards > 0) this.doRiposte('player');
       else if (this.reparryReady('player') && s.shards > 0) this.doReparry('player');
       else p.castAbility('myth-determination', ctx);
     }
-    if (worm !== 'f' && Phaser.Input.Keyboard.JustDown(this.api.fKey)) {
+    if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) {
       const b = this.beastOf('player');
       if (b && !b.returning && s.shards > 0) this.doBeastRecall('player');
       else if (this.beyonderReady('player') && s.shards > 0) this.doBarrage('player', mouseX, mouseY);
       else p.castAbility('myth-beast', ctx);
     }
-    if (worm !== 'q' && Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('myth-destiny', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('myth-destiny', ctx);
   }
 
   private pointerWasDownBefore = false;
@@ -1664,13 +1664,9 @@ export class MythKit {
   }
 
   /** Which slot Wormhole was dropped on, or null. */
-  private wormSlot(owner: Owner): 'r' | 'f' | 'q' | null {
-    if (!this.is(owner) || !this.masteryOn(owner)) return null;
-    for (const sl of ['r', 'f', 'q'] as const) {
-      const bind = owner === 'player' ? this.api.masteryBindFor(sl) : this.api.npcMasteryBindFor(sl);
-      if (bind === WORMHOLE_ID) return sl;
-    }
-    return null;
+  private hasWormhole(owner: Owner): boolean {
+    if (!this.is(owner) || !this.masteryOn(owner)) return false;
+    return (owner === 'player' ? this.api.masteryBindFor('shift') : this.api.npcMasteryBindFor('shift')) === WORMHOLE_ID;
   }
 
   private wormReady(owner: Owner): boolean {
@@ -2122,7 +2118,7 @@ export class MythKit {
    * and never during Final Destiny. Not online — there the npc is a person.
    */
   private updateBotWormhole(): void {
-    if (this.api.isOnline || !this.wormSlot('npc') || !this.wormReady('npc')) return;
+    if (this.api.isOnline || !this.hasWormhole('npc') || !this.wormReady('npc')) return;
     const s = this.sides.npc;
     const f = this.api.npc;
     if (!this.alive(f) || s.destinyLive || this.worms.some((w) => w.owner === 'npc' && w.doneAt === 0)) return;
@@ -3052,16 +3048,13 @@ export class MythKit {
       });
       return;
     }
-    // Back to the sword: the key Wormhole was bound over keeps the Wormhole's name.
+    // Back to the sword.
     const abs = this.api.playerAbilities;
-    const worm = this.wormSlot('player');
-    const enh = getEnhancement('myth', WORMHOLE_ID);
     bars.forEach((bar, i) => {
       if (i >= abs.length || i >= 5) return;
       const ab = abs[i];
-      const bound = enh && worm && ab.displayKey.toLowerCase() === worm;
-      bar.lbl?.setText(`${ab.displayKey}  ${bound ? enh.name : ab.name}`);
-      bar.desc?.setText(bound ? (enh.hudDescription ?? enh.description) : ab.description);
+      bar.lbl?.setText(`${ab.displayKey}  ${ab.name}`);
+      bar.desc?.setText(ab.description);
     });
   }
 
@@ -3838,8 +3831,6 @@ export class MythKit {
   }
   destinyLive(owner: Owner): boolean { return this.side(owner).destinyLive; }
 
-  /** Mastery: the key Wormhole was bound over. The kit throws it; the rotation leaves that key alone. */
-  npcWormSlot(): 'r' | 'f' | 'q' | undefined { return this.wormSlot('npc') ?? undefined; }
   /** Mastery: Indomitable's eight seconds are running — there is nothing left to retreat for. */
   standLive(owner: Owner): boolean { return this.side(owner).stand === 'live'; }
   /** This body is in the Lands of Myth: out of the arena, untouchable and not acting. */

@@ -145,7 +145,7 @@ export const ELEMENT_PROFILES: Record<string, ElementProfile> = {
   },
   metal: {
     archetype: 'Bleeder',
-    blurb: 'Blood-fuelled bruiser whose health bar is also the ammunition.',
+    blurb: 'A knight who spills blood, drinks it back, and wears the rest as armor.',
     complexity: 3,
   },
   plasma: {

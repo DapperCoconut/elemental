@@ -239,8 +239,8 @@ const radiation: ElementCodex = {
         + 'attacking the dummy, enemy shots that hit it stop there, and blasts that reach it count as '
         + 'hits on you (so they go into the dummy too). It stands for 12 seconds if nobody breaks it. '
         + 'Like the Fallout Bunker, it also takes your own airdrop\'s 200 for you — and breaks doing it. '
-        + 'Bindable to R, F or Q. 16s cooldown.',
-      cast: 'The bound key (R, F or Q). It is thrown toward the cursor.',
+        + '16s cooldown.',
+      cast: 'SHIFT. It is thrown toward the cursor.',
       effects: [
         { tag: 'summon', label: 'The dummy', detail: '25 HP, thrown up to 230px; stands for 12 seconds.' },
         { tag: 'shield', label: 'The link', detail: 'While it stands, every hit on you goes into the dummy instead.' },
@@ -251,7 +251,7 @@ const radiation: ElementCodex = {
         'The killing hit is absorbed too — however big it is, the dummy takes all of it.',
         'Throw it between you and them: shots aimed at you hit it on the way.',
         'Pair it with the flare gun — you can walk right up and place all five flares without being hurt.',
-        'A Radiation NPC on Nightmare binds it over Fallout Bunker and throws it as its airdrop falls, while its flare gun is out, or when it is hurt and pressed.',
+        'A Radiation NPC on Nightmare throws it as its airdrop falls, while its flare gun is out, or when it is hurt and pressed.',
       ],
     },
   },

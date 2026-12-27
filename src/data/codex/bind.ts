@@ -288,7 +288,7 @@ const bind: ElementCodex = {
         + 'laser at you every 1.2 seconds for 8, until you come back. Bind (E) a soul to it from '
         + 'within 150px and the soul stands in the ring in your place — the favour keeps growing and '
         + 'the idol stays calm — but it drains the soul over 15 seconds.',
-      cast: 'The bound key. 18s cooldown. A new idol replaces the old one, and a soul standing at the old one comes back to you.',
+      cast: 'SHIFT. 18s cooldown. A new idol replaces the old one, and a soul standing at the old one comes back to you.',
       effects: [
         { tag: 'buff', label: 'Favour', detail: 'Fills over 8s in the ring: up to +35% damage, +20% move speed and ×0.75 damage taken while you stand in it. Drains over 12s out of it.' },
         { tag: 'area', label: 'The ring', detail: '110px round the idol\'s foot.' },

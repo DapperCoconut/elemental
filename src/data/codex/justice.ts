@@ -507,7 +507,7 @@ const justice: ElementCodex = {
         + 'In the air it is a barrage instead: 200 spears at 2 damage each released over 2.6 seconds, '
         + 'tightest at your cursor and thinning either side with a standard deviation of about 150px and '
         + 'a 20px hit radius per spear — 400 if all of them landed, which they will not. 28s cooldown.',
-      cast: 'The bound key, in either stance. The stance you are in when you press it decides which half you get. 28s cooldown.',
+      cast: 'SHIFT, in either stance. The stance you are in when you press it decides which half you get. 28s cooldown.',
       effects: [
         { tag: 'movement', label: 'The charge', detail: 'A 260px dash over 220ms along the aim, driven as a position delta so WASD cannot fight it. Catches the first body within 40px.' },
         { tag: 'damage', label: 'Run through', detail: '45 damage for the impalement and the kick together. They are held on the spear for 320ms first, stunned throughout.' },

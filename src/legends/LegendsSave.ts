@@ -1,3 +1,4 @@
+import { masteryBinds } from '../data/Mastery';
 import { saveKey } from '../data/Cheats';
 import * as PlayerData from '../data/PlayerData';
 import type { Build, Run } from './LegendsTypes';
@@ -14,6 +15,12 @@ export interface Inscription { element: string; sign: string; tier: number; at: 
 interface Record_ { v: 1; slots: (Run | null)[]; sky: Inscription[]; tier: number; bestDepth: number }
 
 /** A run begun when there were items and artifacts: each becomes a potion of the rank it had, here and on every foe and card. */
+/** Runs saved when the mastery ability took an R, F or Q slot: it is on SHIFT now. */
+function rebind(run: Run | null): Run | null {
+  if (run?.build.masteryOn) run.build.binds = masteryBinds(run.element);
+  return run;
+}
+
 function modernise(run: Run | null): Run | null {
   if (!run || run.build.potions) return run;
   const swap = (id: string, rank: 'rare' | 'legendary'): string => {
@@ -46,7 +53,7 @@ function load(): Record_ {
   cache = { v: 1, slots: [null, null, null], sky: [], tier: 0, bestDepth: 0 };
   try {
     const p = JSON.parse(localStorage.getItem(k) ?? 'null') as Partial<Record_> | null;
-    if (p?.slots) cache = { ...cache, ...p, slots: [0, 1, 2].map((i) => modernise(p.slots![i] ?? null)) };
+    if (p?.slots) cache = { ...cache, ...p, slots: [0, 1, 2].map((i) => rebind(modernise(p.slots![i] ?? null))) };
   } catch { /* a broken record starts over */ }
   cacheKey = k;
   return cache;

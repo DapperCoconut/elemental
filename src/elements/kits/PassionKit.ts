@@ -185,7 +185,7 @@ const BLESS_HEAL = 50;
 const BLESS_RAY_FAITH = 35;
 const ANSWERS = ['armour', 'heal', 'ray'] as const;
 type Answer = typeof ANSWERS[number];
-/** Ark of the Covenant (R/F/Q). */
+/** Ark of the Covenant (SHIFT). */
 export const ARK_ID = 'ark-of-the-covenant';
 const ARK_COOLDOWN_MS = 18000;
 const ARK_MS = 12000;
@@ -401,6 +401,8 @@ export interface PassionArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  get shiftKey(): Phaser.Input.Keyboard.Key;
   get pointerWasDown(): boolean;
   get elementId(): string;
   get npcElementId(): string;
@@ -433,7 +435,7 @@ export interface PassionArenaApi {
   setStatusIndicator(id: string, status: CustomStatus | null): void;
   get masteryActive(): boolean;
   get npcMasteryActive(): boolean;
-  /** Which mastery enhancement each side dropped over an R/F/Q slot, or null. */
+  /** Each side's mastery ability on `slot` (only `'shift'` has one), or null. */
   masteryBindFor(slot: string): string | null;
   npcMasteryBindFor(slot: string): string | null;
   /** Mastery progress. Gated on the element by the adapter, so the kit records unconditionally. */
@@ -732,12 +734,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
 
     const p = this.api.player;
     const ctx = (): CastContext => this.api.buildPlayerContext(mouseX, mouseY);
-    // Mastery: whichever of R/F/Q the Ark was dropped on is the Ark's key now — the pocket
-    // crucifix's pick-up and set-down included.
-    const bound = this.arkSlot('player');
-    for (const [k, key] of [['r', this.api.rKey], ['f', this.api.fKey], ['q', this.api.qKey]] as const) {
-      if (bound === k && Phaser.Input.Keyboard.JustDown(key)) this.tryArk('player', mouseX, mouseY);
-    }
+    if (this.hasArk('player') && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.tryArk('player', mouseX, mouseY);
 
     // F+ Pocket Crucifix: with the cross in hand, the click brandishes it instead of preaching.
     const held = this.crucifixes.find((c) => c.owner === 'player' && c.held);
@@ -771,11 +768,11 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
       if (s.waterCharges > 0) p.castAbility('passion-holy-water', ctx());
       else this.api.showFloatingText(p.x, p.y - 44, '💧 NO HOLY WATER', this.hex(DEV.water));
     }
-    if (bound !== 'r' && Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('passion-grenade', ctx());
-    if (bound !== 'f' && Phaser.Input.Keyboard.JustDown(this.api.fKey) && !this.pocketPress('player')) {
+    if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('passion-grenade', ctx());
+    if (Phaser.Input.Keyboard.JustDown(this.api.fKey) && !this.pocketPress('player')) {
       p.castAbility('passion-crucifix', ctx());
     }
-    if (bound !== 'q' && Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('passion-ascendance', ctx());
+    if (Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('passion-ascendance', ctx());
   }
 
   // ── Ability entry points (called from build*Context) ───────────────────────
@@ -1941,13 +1938,9 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
   }
 
   /** Which slot the Ark was dropped on, or null. */
-  private arkSlot(owner: Owner): 'r' | 'f' | 'q' | null {
-    if (!this.masteryOn(owner)) return null;
-    for (const k of ['r', 'f', 'q'] as const) {
-      const bind = owner === 'player' ? this.api.masteryBindFor(k) : this.api.npcMasteryBindFor(k);
-      if (bind === ARK_ID) return k;
-    }
-    return null;
+  private hasArk(owner: Owner): boolean {
+    if (!this.masteryOn(owner)) return false;
+    return (owner === 'player' ? this.api.masteryBindFor('shift') : this.api.npcMasteryBindFor('shift')) === ARK_ID;
   }
 
   /**
@@ -2041,7 +2034,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
   }
 
   /**
-   * Ark of the Covenant, from the bound key, the bot, or an online peer's replay. It never goes
+   * Ark of the Covenant, from SHIFT, the bot, or an online peer's replay. It never goes
    * through `castAbility` (the enhancement is not in the element's ability list), so the refusals
    * that gate every other key are repeated here. A replica's Ark is trusted: their sim checked.
    */
@@ -2156,7 +2149,7 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
    * list the AI casts from. Offline duels only; online the peer presses their own key.
    */
   private updateNpcMastery(time: number): void {
-    if (this.api.isOnline || this.api.isInvasion || !this.arkSlot('npc')) return;
+    if (this.api.isOnline || this.api.isInvasion || !this.hasArk('npc')) return;
     const s = this.sides.npc;
     if (time < s.nextArkThinkAt) return;
     s.nextArkThinkAt = time + NPC_ARK_THINK_MS;
@@ -2189,11 +2182,6 @@ export class PassionKit implements SummonPurgeTarget, SummonGraftTarget {
   /** The mastery card. */
   getArkCooldownRatio(): number {
     return Phaser.Math.Clamp((this.now - this.sides.player.arkAt) / ARK_COOLDOWN_MS, 0, 1);
-  }
-
-  /** Which slot the bot gave up for the Ark, so its rotation leaves that key alone. */
-  npcArkSlot(): 'r' | 'f' | 'q' | undefined {
-    return this.arkSlot('npc') ?? undefined;
   }
 
   /** The Ark, the sight-lines to it, the prayer waiting over the priest and the armour round them. */

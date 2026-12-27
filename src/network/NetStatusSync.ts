@@ -95,6 +95,17 @@ const NUMERIC_FIELDS: NetNumericField[] = [
     },
     clear: (f) => { f.despressStacks = 0; f.despressUntil = 0; },
   },
+  // Light's phase: the phased side's own sim decides which of its shots pass through.
+  {
+    i: 'lphase',
+    read: (f) => f.lightPhase,
+    apply: (f, v) => {
+      if (v <= 0) return;
+      f.lightPhaseStacks = v;
+      f.lightPhaseUntil = Math.max(f.lightPhaseUntil, Date.now() + 400);
+    },
+    clear: (f) => { f.lightPhaseStacks = 0; f.lightPhaseUntil = 0; },
+  },
   // Radiation's irradiated: the healing lock is read inside `Fighter.heal` on the victim's own
   // sim, so it has to travel. Sent as remaining ms and re-based on arrival.
   {
@@ -148,8 +159,6 @@ const NUMERIC_FIELDS: NetNumericField[] = [
   { i: 'fth', read: (f) => f.devotionFaith, apply: (f, v) => { f.devotionFaith = Math.max(f.devotionFaith, v); }, clear: () => {} },
   // Venom's toxin stacks (0–100): they never fade, and only the venom's sim lays them; a mirror only ever raises it.
   { i: 'tox', read: (f) => f.toxinStacks, apply: (f, v) => { f.toxinStacks = Math.max(f.toxinStacks, v); }, clear: () => {} },
-  // Venom's Disintegrating: the vulnerability stacks that ride with the `venom-vuln` timer.
-  { i: 'vvs', read: (f) => f.venomVulnStacks, apply: (f, v) => { f.venomVulnStacks = v; }, clear: (f) => { f.venomVulnStacks = 0; } },
   // Wood's Taint: permanent, decided on the ent's sim; a mirror only ever raises it.
   // Pressure Point's PainLock: what each cast costs rides with the timer above (a lock with no
   // price would jolt nothing). The slow's strength likewise.

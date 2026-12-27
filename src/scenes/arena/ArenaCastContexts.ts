@@ -145,7 +145,7 @@ export function buildPlayerCastContext(arena: ArenaScene, targetX: number, targe
     soulArise: () => arena.soulKit.doArise('player'),
     soulGrave: (tx, ty) => arena.soulKit.doGrave(tx, ty, 'player'),
     soulDeathWhistle: (tx, ty) => arena.soulKit.doDeathWhistle(tx, ty, 'player'),
-    soulTurn: () => arena.soulKit.doTurn('player'),
+    soulReaping: () => arena.soulKit.doReaping('player'),
     // Hunt — every form delegates straight into HuntKit
     huntCrossbow: (tx, ty) => arena.huntKit.doCrossbow(tx, ty, 'player'),
     huntBlast: (tx, ty, chargeMs) => arena.huntKit.doBlast(tx, ty, chargeMs, 'player'),
@@ -175,7 +175,7 @@ export function buildPlayerCastContext(arena: ArenaScene, targetX: number, targe
     fateThrowCard: (tx, ty) => arena.fateKit.doThrowCard(tx, ty, 'player'),
     fateSideShuffle: () => arena.fateKit.doSideShuffle('player'),
     fateDiceOfDoom: () => arena.fateKit.doDice('player'),
-    fateCursedTalisman: () => arena.fateKit.doTalisman('player'),
+    fateCloverCleave: () => arena.fateKit.doClover('player'),
     fateAllIn: () => arena.fateKit.doAllIn('player'),
     // Magnet
     magnetCoin: (tx, ty) => arena.magnetKit.doCoin('player', tx, ty),
@@ -186,13 +186,6 @@ export function buildPlayerCastContext(arena: ArenaScene, targetX: number, targe
     magnetRecall: () => arena.magnetKit.doRecall('player'),
     magnetZip: (tx, ty) => arena.magnetKit.doZip('player', tx, ty),
     magnetHover: (on) => arena.magnetKit.doHover('player', on),
-    // Metal
-    metalSlash: (tx, ty) => { arena.metalKit.doMetalSlash(tx, ty, 'player'); },
-    metalFlailCraft: () => { arena.metalKit.doMetalFlailCraft('player'); },
-    metalTriggerFlailSwing: () => { arena.metalKit.triggerFlailSwing('player'); },
-    metalBloodTransfusionTick: () => { arena.metalKit.doMetalBloodTransfusionTick('player'); },
-    metalChainTether: (tx, ty) => { arena.metalKit.doMetalChainTether(tx, ty, 'player'); },
-    metalClotArmor: () => { arena.metalKit.doMetalClotArmor('player'); },
     // Plasma
     plasmaBurst: (tx, ty) => { arena.plasmaKit.doPlasmaBurst(tx, ty, 'player'); },
     plasmaUnstableArena: (tx, ty) => { arena.plasmaKit.doPlasmaUnstableArena(tx, ty, 'player'); },
@@ -498,7 +491,7 @@ export function buildNpcCastContext(arena: ArenaScene, targetX: number, targetY:
     soulArise: () => arena.soulKit.doArise('npc'),
     soulGrave: (tx, ty) => arena.soulKit.doGrave(tx, ty, 'npc'),
     soulDeathWhistle: (tx, ty) => arena.soulKit.doDeathWhistle(tx, ty, 'npc'),
-    soulTurn: () => arena.soulKit.doTurn('npc'),
+    soulReaping: () => arena.soulKit.doReaping('npc'),
     // Hunt (NPC)
     huntCrossbow: (tx, ty) => arena.huntKit.doCrossbow(tx, ty, 'npc'),
     huntBlast: (tx, ty, chargeMs) => arena.huntKit.doBlast(tx, ty, chargeMs, 'npc'),
@@ -531,7 +524,7 @@ export function buildNpcCastContext(arena: ArenaScene, targetX: number, targetY:
     fateThrowCard: (tx, ty) => arena.fateKit.doThrowCard(tx, ty, 'npc'),
     fateSideShuffle: () => arena.fateKit.doSideShuffle('npc'),
     fateDiceOfDoom: () => arena.fateKit.doDice('npc'),
-    fateCursedTalisman: () => arena.fateKit.doTalisman('npc'),
+    fateCloverCleave: () => arena.fateKit.doClover('npc'),
     fateAllIn: () => arena.fateKit.doAllIn('npc'),
     // Magnet
     magnetCoin: (tx, ty) => arena.magnetKit.doCoin('npc', tx, ty),
@@ -542,13 +535,6 @@ export function buildNpcCastContext(arena: ArenaScene, targetX: number, targetY:
     magnetRecall: () => arena.magnetKit.doRecall('npc'),
     magnetZip: (tx, ty) => arena.magnetKit.doZip('npc', tx, ty),
     magnetHover: (on) => arena.magnetKit.doHover('npc', on),
-    // Metal
-    metalSlash: (tx, ty) => { arena.metalKit.doMetalSlash(tx, ty, 'npc'); },
-    metalFlailCraft: () => { arena.metalKit.doMetalFlailCraft('npc'); },
-    metalTriggerFlailSwing: () => { arena.metalKit.triggerFlailSwing('npc'); },
-    metalBloodTransfusionTick: () => { arena.metalKit.doMetalBloodTransfusionTick('npc'); },
-    metalChainTether: (tx, ty) => { arena.metalKit.doMetalChainTether(tx, ty, 'npc'); },
-    metalClotArmor: () => { arena.metalKit.doMetalClotArmor('npc'); },
     // Plasma
     plasmaBurst: (tx, ty) => { arena.plasmaKit.doPlasmaBurst(tx, ty, 'npc'); },
     plasmaUnstableArena: (tx, ty) => { arena.plasmaKit.doPlasmaUnstableArena(tx, ty, 'npc'); },
@@ -821,7 +807,7 @@ export function buildRaidCastContext(arena: ArenaScene, raidNpc: NpcOpponent, pr
     soulArise: () => {},
     soulGrave: () => {},
     soulDeathWhistle: () => {},
-    soulTurn: () => {},
+    soulReaping: () => {},
     huntCrossbow: () => {},
     huntBlast: () => {},
     huntGrenade: () => {},
@@ -846,7 +832,7 @@ export function buildRaidCastContext(arena: ArenaScene, raidNpc: NpcOpponent, pr
     fateThrowCard: () => {},
     fateSideShuffle: () => {},
     fateDiceOfDoom: () => {},
-    fateCursedTalisman: () => {},
+    fateCloverCleave: () => {},
     fateAllIn: () => {},
     // Echo (raid stubs)
     echoEcholocation: () => {},
@@ -863,13 +849,6 @@ export function buildRaidCastContext(arena: ArenaScene, raidNpc: NpcOpponent, pr
     magnetRecall: () => {},
     magnetZip: () => {},
     magnetHover: () => {},
-    // Metal stubs (no-ops for clone/raid)
-    metalSlash: () => {},
-    metalFlailCraft: () => {},
-    metalTriggerFlailSwing: () => {},
-    metalBloodTransfusionTick: () => {},
-    metalChainTether: () => {},
-    metalClotArmor: () => {},
     // Plasma stubs (no-ops for clone/raid)
     plasmaBurst: () => {},
     plasmaUnstableArena: () => {},

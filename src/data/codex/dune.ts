@@ -249,7 +249,7 @@ const dune: ElementCodex = {
         + 'shatter, returning 4 seconds later in the same place; and every slab loses 14% of its radius. '
         + 'And while you are glass, landing back on the floor off anything does not cost 20 damage — it '
         + 'kills you outright. 16s and 34s cooldowns counted from the cast.',
-      cast: 'Bindable to F or Q — never over E or R, which raise the courses this exists to enhance. Re-cast to temper back down early. 16s, 34s cooldown counted from the cast.',
+      cast: 'SHIFT. Re-cast to temper back down early. 16s, 34s cooldown counted from the cast.',
       effects: [
         { tag: 'damage', label: 'The burst', detail: 'Three balls a pull instead of one, each for half what the single shot would have hit for — 1.5× a normal pull. Every ball after the first tracks the cursor, so it is a stream rather than a shotgun.' },
         { tag: 'damage', label: 'With the golden orb', detail: 'Five balls instead of three, still at half apiece — 2.5×, on top of the orb\'s faster reload.' },

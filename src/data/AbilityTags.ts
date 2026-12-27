@@ -155,6 +155,7 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   // Fate
   'fate-dice-of-doom': ['hold', 'recast'],
   'fate-all-in': ['recast'],
+  'fateweaver': ['hold'],
   // Gravity: hold the click to keep stabbing; Apocalypse is pressed again to drop, right-click re-plans it
   'grav-pierce': ['hold'],
   apocalypse: ['recast', 'rmb'],
@@ -164,7 +165,7 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   'zeus-spear': ['rmb'],
   'lightning-ball': ['hold'],
   'discharge': ['recast'],
-  // Venom (right click on Inject is the Click+ Self-Inject; F drinks a Consume bottle before it dives)
+  // Venom (right click on Inject is the Click+ Self-Inject)
   'venom-inject': ['rmb', 'hold'],
   'pick-your-poison': ['hold'],
   'acid-reflux': ['recast'],
@@ -179,7 +180,7 @@ export const ABILITY_TAGS: Record<string, readonly AbilityTag[]> = {
   'magnet-nail': ['recast'],
   'magnet-spike': ['recast'],
   // Metal
-  'metal-blood-transfusion': ['hold'],
+  'metal-scrap-shield': ['hold'],
   // Plasma
   'plasma-current': ['hold', 'recast'],
   // Gunpowder

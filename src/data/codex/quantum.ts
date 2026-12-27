@@ -196,14 +196,14 @@ const quantum: ElementCodex = {
     },
     'sixth-slot': {
       basics:
-        'A sixth key, G. It carries any mastery ability from any entangled element whose mastery you '
-        + 'have completed. Pressing G makes you that element for the cast, the way the loadout slots do, and '
+        'A sixth slot, on SHIFT. It carries any mastery ability from any entangled element whose mastery you '
+        + 'have completed. Pressing SHIFT makes you that element for the cast, the way the loadout slots do, and '
         + 'the ability keeps its own cooldown and its own rules.',
-      cast: 'Press G. The arena hands the lending kit the G key in place of the key its ability is normally bound over (F where allowed, else R, else Q).',
+      cast: 'Press SHIFT.',
       effects: [
         { tag: 'utility', label: 'Any mastery ability', detail: 'Every bindable enhancement of every entangled, mastered element is on offer, 1 at a time.' },
-        { tag: 'utility', label: 'Its own key', detail: 'The five slots keep their base abilities. If the lending element also sits on the key the ability binds over, that key still casts the base ability and G casts the mastery one.' },
-        { tag: 'buff', label: 'Mastered while live', detail: 'The lending element counts as mastered while it is the element you reached through G, so its passive is on for that stretch.' },
+        { tag: 'utility', label: 'Its own key', detail: 'The five slots keep their base abilities, the lending element\'s own included.' },
+        { tag: 'buff', label: 'Mastered while live', detail: 'The lending element counts as mastered while it is the element you reached through SHIFT, so its passive is on for that stretch.' },
       ],
     },
     'alternate-collapse': {

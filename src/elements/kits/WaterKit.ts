@@ -117,6 +117,8 @@ export interface WaterArenaApi {
   readonly rKey: Phaser.Input.Keyboard.Key;
   readonly fKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  readonly shiftKey: Phaser.Input.Keyboard.Key;
   readonly geysers: Geyser[];
   readonly puddles: WaterPuddleLike[];
   readonly nukeChanneling: boolean;
@@ -124,7 +126,7 @@ export interface WaterArenaApi {
   readonly npcAimOffsetDeg: number;
   /** True only when the player is water AND Water Mastery is switched on. */
   readonly masteryActive: boolean;
-  /** Mastery enhancement id bound over the given ability slot, or null if that slot is unchanged. */
+  /** The mastery ability on `slot` (only `'shift'` has one), or null. */
   masteryBindFor(slot: string): string | null;
   /** Online: broadcast a bindable mastery cast so the peer's sim replays it. */
   broadcastMasteryCast(enhId: string): void;
@@ -407,9 +409,6 @@ export class WaterKit {
     this.lastMouseY = mouseY;
     const aim = Math.atan2(mouseY - player.y, mouseX - player.x);
 
-    // Water Mastery — Bubble Barrage takes over whichever slot the player bound it onto.
-    const bubbleSlot = this.arena.masteryActive ? this.masteryBubbleSlot() : null;
-
     if (!this.arena.nukeChanneling) {
       const playerCtx = this.arena.buildPlayerContext(mouseX, mouseY);
 
@@ -418,20 +417,16 @@ export class WaterKit {
         if (player.castAbility('water-cut', playerCtx)) this.playerAvatar?.play('punch', aim);
       }
 
-      // A slot bound to Bubble Barrage casts it instead of the slot's normal ability. The bind
-      // check must come first: JustDown() clears the flag, so testing the ability first would
-      // swallow the keypress before the bubble branch ever saw it.
       const eDown = Phaser.Input.Keyboard.JustDown(eKey);
       const rDown = Phaser.Input.Keyboard.JustDown(rKey);
       const qDown = Phaser.Input.Keyboard.JustDown(qKey);
-      const fDown = fKeyDown && !this.fKeyWasDown;
 
-      if (bubbleSlot === 'e' ? eDown : bubbleSlot === 'r' ? rDown
-        : bubbleSlot === 'q' ? qDown : bubbleSlot === 'f' ? fDown : false) {
+      // Water Mastery — Bubble Barrage.
+      if (this.arena.masteryActive && this.hasBubbles() && Phaser.Input.Keyboard.JustDown(this.arena.shiftKey)) {
         this.tryCastMasteryBubbles(time, aim, mouseX, mouseY);
       }
 
-      if (bubbleSlot !== 'e' && eDown) {
+      if (eDown) {
         if (player.castAbility('splash', playerCtx)) {
           this.splashActiveUntil = time + 2000;
           this.splashDropAccum = 0;
@@ -439,7 +434,7 @@ export class WaterKit {
           this.playerAvatar?.play('sweep', aim);
         }
       }
-      if (bubbleSlot !== 'r' && rDown) {
+      if (rDown) {
         // Tide Split (R+): pressing R again while the wave is out bursts it.
         if (this.arena.hasUpgrade('r') && this.wave.hasMainWave('player')) {
           if (this.wave.split('player')) {
@@ -450,7 +445,7 @@ export class WaterKit {
           this.playerAvatar?.play('sweep', aim);
         }
       }
-      if (bubbleSlot !== 'q' && qDown) {
+      if (qDown) {
         // Bubble Barrage rides in place of Pain Rain when the alternate Q is equipped.
         const ult = player.element.abilities.some((a) => a.id === 'bubble-barrage') ? 'bubble-barrage' : 'pain-rain';
         if (player.castAbility(ult, playerCtx)) {
@@ -463,12 +458,6 @@ export class WaterKit {
           this.tides.onUltimate('player', mouseX);
         }
       }
-    }
-
-    // Bound over F, Bubble Barrage displaces Pressure Dagger's charge-and-release entirely.
-    if (bubbleSlot === 'f') {
-      this.fKeyWasDown = fKeyDown;
-      return;
     }
 
     // If nukeChanneling was cleared externally while charging, abort
@@ -1194,12 +1183,9 @@ export class WaterKit {
     return Math.min(1, (time - this.bubbleLastCastAt) / MASTERY_BUBBLE_COOLDOWN_MS);
   }
 
-  /** The ability slot the mastery Bubble Barrage is bound over this match, or null. */
-  private masteryBubbleSlot(): string | null {
-    for (const slot of ['e', 'r', 'f', 'q']) {
-      if (this.arena.masteryBindFor(slot) === MASTERY_BUBBLE_ID) return slot;
-    }
-    return null;
+  /** Whether this side has the mastery ability this match. */
+  private hasBubbles(): boolean {
+    return this.arena.masteryBindFor('shift') === MASTERY_BUBBLE_ID;
   }
 
   private tryCastMasteryBubbles(time: number, aim: number, mouseX: number, mouseY: number): void {

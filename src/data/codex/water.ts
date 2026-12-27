@@ -230,7 +230,7 @@ const water: ElementCodex = {
         'A bindable Bubble Barrage: the alternate ultimate\'s volley, smaller and tighter. You blow 10 '
         + 'bubbles in a cone about 16° either side of your aim. Each sticks to the foe it reaches — up '
         + 'to 4 on one — and 50% of whatever damage a bubble takes passes on to its wearer. 12s cooldown.',
-      cast: 'Bindable to R, F or Q. Aimed at the cursor.',
+      cast: 'SHIFT. Aimed at the cursor.',
       effects: [
         { tag: 'area', label: 'The volley', detail: '10 bubbles inside about 16° either side of your aim, at 240–380 px/s and slowing.' },
         { tag: 'debuff', label: 'Clinging', detail: 'Up to 4 bubbles orbit one foe for 10s each; one arriving at a foe already wearing 4 pops on them for 8.' },

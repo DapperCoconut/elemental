@@ -194,6 +194,8 @@ export interface RubberArenaApi {
   readonly rKey: Phaser.Input.Keyboard.Key;
   readonly fKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  readonly shiftKey: Phaser.Input.Keyboard.Key;
   hasUpgrade(slot: string): boolean;
   hasPerk(owner: 'player' | 'npc', perkId: string): boolean;
   hasFocus(owner: 'player' | 'npc', focusId: string): boolean;
@@ -219,7 +221,7 @@ export interface RubberArenaApi {
   setStatusIndicator(id: string, status: CustomStatus | null): void;
   /** True when Rubber Mastery is unlocked, enabled, and Rubber is the local element. */
   readonly masteryActive: boolean;
-  /** The mastery enhancement bound over the given ability slot this match, or null. */
+  /** The mastery ability on `slot` (only `'shift'` has one), or null. */
   masteryBindFor(slot: string): string | null;
   /** Bank progress toward a Rubber Mastery requirement. */
   recordMasteryStat(key: string, amount: number): void;
@@ -697,8 +699,7 @@ export class RubberKit {
     const justReleased = !pointer.isDown && this.arena.pointerWasDown;
 
     const blocked = this.bounceFormActive;
-    // Mastery — whichever of E/R/F/Q Atom-Nhilego is bound over loses its base ability.
-    const nhilegoSlot = this.nhilegoSlot();
+    const nhilego = this.hasNhilego();
 
     // ── Punch: hold click to charge, release to fire ─────────────────────────
     if (this.slingState === 'idle' && !blocked) {
@@ -750,19 +751,19 @@ export class RubberKit {
     // ── E / R / F / Q abilities ───────────────────────────────────────────────
     const { eKey, rKey, fKey, qKey } = this.arena;
 
+    if (nhilego && Phaser.Input.Keyboard.JustDown(this.arena.shiftKey) && !blocked && time >= player.disarmedUntil) {
+      this.tryCastNhilego(time);
+    }
+
     if (Phaser.Input.Keyboard.JustDown(eKey) && !blocked && time >= player.disarmedUntil) {
-      if (nhilegoSlot === 'e') this.tryCastNhilego(time);
-      else player.castAbility('rubber-sling', this.arena.buildPlayerContext(mouseX, mouseY));
+      player.castAbility('rubber-sling', this.arena.buildPlayerContext(mouseX, mouseY));
     }
 
     if (Phaser.Input.Keyboard.JustDown(rKey) && !blocked && time >= player.disarmedUntil) {
       // R+ Bounce Combo: tapping R while the reeled-in anchor is flying at you bounces
-      // it off toward the cursor. It beats the mastery bind too — the combo window only
-      // opens while an anchor is mid-flight, so nothing else is competing for the key.
+      // it off toward the cursor.
       if (this.canBounceCombo()) {
         this.startBounceCombo(mouseX, mouseY);
-      } else if (nhilegoSlot === 'r') {
-        this.tryCastNhilego(time);
       } else {
         player.castAbility('rubber-bounce-form', this.arena.buildPlayerContext(mouseX, mouseY));
       }
@@ -770,40 +771,33 @@ export class RubberKit {
 
     // F: Rubber Banding — tap with no anchor plants one; tap while tethered snaps you
     // back to it; hold while tethered reels the anchor toward you instead.
-    if (nhilegoSlot === 'f') {
-      if (Phaser.Input.Keyboard.JustDown(fKey) && !blocked && time >= player.disarmedUntil) {
-        this.tryCastNhilego(time);
-      }
-    } else {
-      if (Phaser.Input.Keyboard.JustDown(fKey) && !blocked && time >= player.disarmedUntil) {
-        if (!this.bandActive) {
-          player.castAbility('rubber-band', this.arena.buildPlayerContext(mouseX, mouseY));
-        } else {
-          this.bandFHoldStart = time;
-          this.bandPullTriggeredThisPress = false;
-        }
-      }
-      if (fKey.isDown && this.bandActive && this.bandFHoldStart > 0 && !this.bandPullTriggeredThisPress) {
-        if (time - this.bandFHoldStart >= BAND_HOLD_THRESHOLD_MS) {
-          this.startBandPull(time);
-          this.bandPullTriggeredThisPress = true;
-        }
-      }
-      if (!fKey.isDown && this.bandFKeyWasDown && this.bandFHoldStart > 0) {
-        const heldMs = time - this.bandFHoldStart;
-        if (heldMs < BAND_HOLD_THRESHOLD_MS && this.bandActive) {
-          this.startBandRecall('player');
-        }
-        this.bandFHoldStart = 0;
+    if (Phaser.Input.Keyboard.JustDown(fKey) && !blocked && time >= player.disarmedUntil) {
+      if (!this.bandActive) {
+        player.castAbility('rubber-band', this.arena.buildPlayerContext(mouseX, mouseY));
+      } else {
+        this.bandFHoldStart = time;
         this.bandPullTriggeredThisPress = false;
       }
-      this.bandFKeyWasDown = fKey.isDown;
     }
+    if (fKey.isDown && this.bandActive && this.bandFHoldStart > 0 && !this.bandPullTriggeredThisPress) {
+      if (time - this.bandFHoldStart >= BAND_HOLD_THRESHOLD_MS) {
+        this.startBandPull(time);
+        this.bandPullTriggeredThisPress = true;
+      }
+    }
+    if (!fKey.isDown && this.bandFKeyWasDown && this.bandFHoldStart > 0) {
+      const heldMs = time - this.bandFHoldStart;
+      if (heldMs < BAND_HOLD_THRESHOLD_MS && this.bandActive) {
+        this.startBandRecall('player');
+      }
+      this.bandFHoldStart = 0;
+      this.bandPullTriggeredThisPress = false;
+    }
+    this.bandFKeyWasDown = fKey.isDown;
 
     // Q: Rubberage
     if (Phaser.Input.Keyboard.JustDown(qKey) && !blocked && time >= player.disarmedUntil) {
-      if (nhilegoSlot === 'q') this.tryCastNhilego(time);
-      else player.castAbility('rubberage', this.arena.buildPlayerContext(mouseX, mouseY));
+      player.castAbility('rubberage', this.arena.buildPlayerContext(mouseX, mouseY));
     }
   }
 
@@ -2510,13 +2504,10 @@ export class RubberKit {
 
   // ── Mastery: Atom-Nhilego ──────────────────────────────────────────────────
 
-  /** Which slot Atom-Nhilego is bound over this match, or null when it isn't bound. */
-  private nhilegoSlot(): 'e' | 'r' | 'f' | 'q' | null {
-    if (!this.arena.masteryActive) return null;
-    for (const s of ['e', 'r', 'f', 'q'] as const) {
-      if (this.arena.masteryBindFor(s) === 'atom-nhilego') return s;
-    }
-    return null;
+  /** Whether this side has the mastery ability this match. */
+  private hasNhilego(): boolean {
+    if (!this.arena.masteryActive) return false;
+    return this.arena.masteryBindFor('shift') === 'atom-nhilego';
   }
 
   /** HUD ability-bar fill for the bound Atom-Nhilego slot. */

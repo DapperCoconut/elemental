@@ -196,7 +196,7 @@ const life: ElementCodex = {
         + 'the plant is strapped to your back, still doing its job: shooting, linking, spinning, watering, '
         + 'ripening orbs where you stand. It rides for 20 seconds, +10s for every fertilizer star on it and '
         + '+10s if Fertilize was still on it, up to a minute. One at a time; 15s cooldown.',
-      cast: 'Bindable to R, F or Q. Harvests the plant under the cursor, or the nearest one.',
+      cast: 'SHIFT. Harvests the plant under the cursor, or the nearest one.',
       effects: [
         { tag: 'heal', label: 'Its HP is yours', detail: 'You heal for 100% of the harvested plant\'s remaining HP.' },
         { tag: 'summon', label: 'Strapped on', detail: 'The plant rides on your back and keeps attacking as it did in the ground; it cannot be hit and does not burn down.' },

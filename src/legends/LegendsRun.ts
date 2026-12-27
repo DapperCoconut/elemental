@@ -1,6 +1,6 @@
 import { ELEMENT_DATA_MAP, ELEMENTS } from '../data/ElementRoster';
 import { getElementUpgrades, getUpgradeDef } from '../data/Upgrades';
-import { getBindableEnhancements, getMasteryDef, MASTERY_SLOTS, MasterySlot } from '../data/Mastery';
+import { getMasteryDef, masteryBinds } from '../data/Mastery';
 import { CHARMS, getCharm } from '../data/charms/CharmDefs';
 import { effectOf, ownsCharm } from '../data/charms/CharmSave';
 import { CharmEffect, describeCharm } from '../data/charms/CharmTypes';
@@ -97,13 +97,6 @@ export function nextSocket(run: Run): number | undefined {
 }
 export function openSocket(run: Run, index: number): void { if (!(index in run.sockets)) { run.sockets[index] = ''; autoSet(run); } }
 
-/** Move the mastery ability `enhId` onto `slot` (or off, when it is already there). */
-export function bindMastery(run: Run, enhId: string, slot: MasterySlot): void {
-  const was = run.build.binds[slot] === enhId;
-  for (const k of Object.keys(run.build.binds)) if (run.build.binds[k] === enhId) delete run.build.binds[k];
-  if (!was) run.build.binds[slot] = enhId;
-}
-
 // ── Cards ──────────────────────────────────────────────────────────────
 
 export interface CardFace { tag: string; title: string; emoji: string; color: number; rarity: Rarity; lines: string[] }
@@ -149,11 +142,7 @@ export function takeCard(run: Run, c: Card): void {
     case 'upgrade': if (!b.upgrades.includes(c.slot)) b.upgrades.push(c.slot); break;
     case 'mastery': {
       b.masteryOn = true;
-      const taken = new Set<string>();
-      for (const e of getBindableEnhancements(run.element)) {
-        const slot = (['f', 'r', 'q'] as MasterySlot[]).find((s) => MASTERY_SLOTS.includes(s) && !taken.has(s) && !e.excludeSlots?.includes(s));
-        if (slot) { taken.add(slot); b.binds[slot] = e.id; }
-      }
+      b.binds = masteryBinds(run.element);
       autoSet(run);
       break;
     }

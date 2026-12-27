@@ -566,6 +566,8 @@ export interface PaperArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  get shiftKey(): Phaser.Input.Keyboard.Key;
   get pointerWasDown(): boolean;
   get rightPointerWasDown(): boolean;
   get elementId(): string;
@@ -584,7 +586,7 @@ export interface PaperArenaApi {
   get npcMasteryActive(): boolean;
   /** Which mastery enhancement the player dropped on a slot, so Restructure can take that key. */
   masteryBindFor(slot: string): string | null;
-  /** …and the online opponent's, so their bound key is dead on this sim too. */
+  /** …and the online opponent's, so their SHIFT is dead on this sim too. */
   npcMasteryBindFor(slot: string): string | null;
   /** Mastery progress. Recorded unconditionally; the adapter gates it on the element. */
   recordMasteryStat(key: string, amount: number): void;
@@ -751,18 +753,10 @@ export class PaperKit implements SummonPurgeTarget {
       : this.api.npcMasteryActive && this.isPaper('npc');
   }
 
-  /**
-   * Which slot Restructure was dropped on, or null. Q is not scanned — `excludeSlots` refuses it
-   * as a drop target, because the lotus is the only heal in the element and this ability's price
-   * is paid in health.
-   */
-  private restructureSlot(owner: Owner): 'e' | 'r' | 'f' | null {
-    if (!this.masteryOn(owner)) return null;
-    for (const s of ['e', 'r', 'f'] as const) {
-      const bind = owner === 'player' ? this.api.masteryBindFor(s) : this.api.npcMasteryBindFor(s);
-      if (bind === RESTRUCTURE_ID) return s;
-    }
-    return null;
+  /** Whether this side has Restructure this match. */
+  private hasRestructure(owner: Owner): boolean {
+    if (!this.masteryOn(owner)) return false;
+    return (owner === 'player' ? this.api.masteryBindFor('shift') : this.api.npcMasteryBindFor('shift')) === RESTRUCTURE_ID;
   }
 
   /** True while that side is a scatter of paper: no body, no hands, nothing to aim at. */
@@ -890,11 +884,12 @@ export class PaperKit implements SummonPurgeTarget {
       Phaser.Input.Keyboard.JustDown(this.api.rKey);
       Phaser.Input.Keyboard.JustDown(this.api.fKey);
       Phaser.Input.Keyboard.JustDown(this.api.qKey);
+      Phaser.Input.Keyboard.JustDown(this.api.shiftKey);
       return;
     }
 
     const ctx = this.api.buildPlayerContext(mouseX, mouseY);
-    const restructure = this.restructureSlot('player');
+    if (this.hasRestructure('player') && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.tryRestructure('player');
 
     // Right-click cycles the book. Free and instant on purpose: the cost of Storybook Summoning
     // is that only one of its three attacks is available at a time, not that switching is slow.
@@ -905,16 +900,13 @@ export class PaperKit implements SummonPurgeTarget {
 
     if (pointer.isDown && !this.api.pointerWasDown) p.castAbility('paper-storybook', ctx);
     if (Phaser.Input.Keyboard.JustDown(this.api.eKey)) {
-      if (restructure === 'e') this.tryRestructure('player');
-      else p.castAbility('paper-plane', ctx);
+      p.castAbility('paper-plane', ctx);
     }
     if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) {
-      if (restructure === 'r') this.tryRestructure('player');
-      else p.castAbility('paper-shuriken', ctx);
+      p.castAbility('paper-shuriken', ctx);
     }
     if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) {
-      if (restructure === 'f') this.tryRestructure('player');
-      else p.castAbility('paper-mache', ctx);
+      p.castAbility('paper-mache', ctx);
     }
     if (Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('paper-climax', ctx);
 
@@ -1338,11 +1330,10 @@ export class PaperKit implements SummonPurgeTarget {
   // ── Mastery — Restructure ──────────────────────────────────────────────────
 
   /**
-   * The bound key, or the bot's own decision. Answers whether the body actually came apart.
+   * SHIFT, or the bot's own decision. Answers whether the body actually came apart.
    *
-   * Nothing here goes through `castAbility`: the ability lives on a private timer because the
-   * slot it is bound over still owns the real cooldown map, and stamping that would put the
-   * dead ability underneath on cooldown instead.
+   * Nothing here goes through `castAbility`: the ability lives on a private timer because it is not one of
+   * the element's own abilities.
    */
   private tryRestructure(owner: Owner): boolean {
     const f = this.fighter(owner);
@@ -1575,7 +1566,7 @@ export class PaperKit implements SummonPurgeTarget {
   private updateNpcRestructure(time: number): void {
     // Online the npc is a remote player: their own client casts it and it arrives via replay.
     if (this.api.isOnline) return;
-    if (!this.restructureSlot('npc')) return;
+    if (!this.hasRestructure('npc')) return;
     const s = this.sides.npc;
     if (s.torn) return;
     if (time - s.restructureAt < RESTRUCTURE_COOLDOWN_MS) return;
@@ -3035,15 +3026,6 @@ export class PaperKit implements SummonPurgeTarget {
    * own rotation has to stand down rather than casting into a body that is not there.
    */
   isTorn(owner: Owner): boolean { return this.torn(owner); }
-
-  /**
-   * The slot the bot gave up for Restructure, so its AI stops casting what is no longer there.
-   * The kit is the only thing that knows: the bind lives on the scene, but whether Paper is even
-   * the element wearing it does not.
-   */
-  npcRestructureSlot(): 'e' | 'r' | 'f' | null {
-    return this.restructureSlot('npc');
-  }
 
   /**
    * Ability tray fill. The click spends most of its life showing the Alien book's two clocks

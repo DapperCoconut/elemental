@@ -26,9 +26,13 @@ async function startMatch(P, N) {
   await sleep(2500);
   await ev(() => { window.game.loop.sleep(); window.__t = performance.now(); });
 }
-const step = (n) => ev((n) => { for (let i = 0; i < n; i++) { window.__t += 16; window.game.loop.step(window.__t); } }, n);
+// The sim steps in full; only screenshots draw, since a software GL frame costs far more than the sim does.
+const step = (n, draw = false) => ev((n, draw) => {
+  if (!draw) window.game.scene.render = () => {};
+  try { for (let i = 0; i < n; i++) { window.__t += 16; window.game.loop.step(window.__t); } } finally { delete window.game.scene.render; }
+}, n, draw);
 const sc = (fn, ...a) => ev((src, ...a) => { const sc = window.game.scene.getScene('ArenaScene'); return (new Function('sc', ...a.map((_, i) => 'a' + i), 'return (' + src + ')(sc,' + a.map((_, i) => 'a' + i).join(',') + ')'))(sc, ...a); }, fn.toString(), ...a);
-const shot = async (name) => { if (SHOTS) { await step(1); await page.screenshot({ path: `${SHOTS}/${name}.png` }); } };
+const shot = async (name) => { if (SHOTS) { await step(1, true); await page.screenshot({ path: `${SHOTS}/${name}.png` }); } };
 /** Give the player a set of Earth upgrades for this match (the save is not touched). */
 const upgrades = (slots) => sc((sc, slots) => { const k = sc.kits.get('earth'); k.api.hasUpgrade = (o, s) => o === 'player' && slots.includes(s); }, slots);
 const freezeNpc = () => sc((sc) => {
@@ -199,7 +203,7 @@ check('Salvage: +25 past max, spiked', sv.hp === 100 && sv.spiked && sv.piles ==
 await shot('11-spiked');
 
 // Mastery: Unbreakable + Tectonic Shift.
-await sc((sc) => { const k = sc.kits.get('earth'); k.api.masteryOn = () => true; k.api.masteryBind = (s) => (s === 'r' ? 'tectonic-shift' : null); });
+await sc((sc) => { const k = sc.kits.get('earth'); k.api.masteryOn = () => true; k.api.masteryBind = (s) => (s === 'shift' ? 'tectonic-shift' : null); });
 await place(300, 320, 600, 320);
 await aimAt(600, 320);
 await step(3);

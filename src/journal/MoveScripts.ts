@@ -22,7 +22,7 @@ export interface MoveScript {
   foe: Spot;
   /** Upgrade slots owned. */
   upgrades?: string[];
-  /** Mastered, with these abilities on these keys. */
+  /** Mastered, with this ability on SHIFT (`{ shift: id }`), or none. */
   binds?: Record<string, string>;
   steps: Step[];
   /** When it starts over. */
@@ -93,8 +93,8 @@ export const MOVE_SCRIPTS: Record<string, MoveScript> = {
     steps: [{ at: 100, aim: 'foe' }, { at: 400, press: 'R' }, { at: 1200, aim: [330, 400], over: 300 }, { at: 1880, press: 'E' }],
   },
   'fire:heatwave': {
-    you: [330, 330], foe: [600, 300], length: 4400, binds: { r: 'heatwave' }, photo: { at: 1000, x: 480, y: 312, w: 380 },
-    steps: [{ at: 200, aim: 'foe' }, { at: 700, press: 'R' }, { at: 2000, press: 'Click' }, { at: 2900, press: 'Click' }],
+    you: [330, 330], foe: [600, 300], length: 4400, binds: { shift: 'heatwave' }, photo: { at: 1000, x: 480, y: 312, w: 380 },
+    steps: [{ at: 200, aim: 'foe' }, { at: 700, press: 'Shift' }, { at: 2000, press: 'Click' }, { at: 2900, press: 'Click' }],
   },
 
   // ── Combos ──
@@ -107,12 +107,12 @@ export const MOVE_SCRIPTS: Record<string, MoveScript> = {
     steps: [{ at: 200, aim: 'foe' }, { at: 600, press: 'F' }, { at: 1000, press: 'D', hold: 400 }, { at: 1500, press: 'Click', hold: 1800 }, { at: 4300, press: 'F' }],
   },
   'fire:sunstruck': {
-    you: [420, 330], foe: [590, 300], length: 5200, binds: { r: 'heatwave' }, photo: { at: 3180, x: 480, y: 320, w: 600 },
-    steps: [{ at: 200, aim: 'foe' }, { at: 500, press: 'R' }, { at: 1050, press: 'Q' }],
+    you: [420, 330], foe: [590, 300], length: 5200, binds: { shift: 'heatwave' }, photo: { at: 3180, x: 480, y: 320, w: 600 },
+    steps: [{ at: 200, aim: 'foe' }, { at: 500, press: 'Shift' }, { at: 1050, press: 'Q' }],
   },
   'fire:molten': {
-    you: [340, 330], foe: [600, 300], length: 5600, upgrades: ['click'], binds: { r: 'heatwave' }, photo: { at: 2500, x: 500, y: 312, w: 340 },
-    steps: [{ at: 200, aim: 'foe' }, { at: 700, press: 'R' }, { at: 1700, press: 'Click' }],
+    you: [340, 330], foe: [600, 300], length: 5600, upgrades: ['click'], binds: { shift: 'heatwave' }, photo: { at: 2500, x: 500, y: 312, w: 340 },
+    steps: [{ at: 200, aim: 'foe' }, { at: 700, press: 'Shift' }, { at: 1700, press: 'Click' }],
   },
   'fire:getaway': {
     you: [520, 330], foe: [640, 300], length: 7000, upgrades: ['f', 'q'], photo: { at: 4980, x: 460, y: 320, w: 660 },

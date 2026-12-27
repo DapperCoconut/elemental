@@ -309,20 +309,20 @@ const marrow: ElementCodex = {
         + 'stabs, a killer T throws its lunge when it is ready and jabs otherwise, and a T-cell hands '
         + 'its buff and top-up to the nearest of your cells it can touch. Meanwhile your body is a '
         + 'rooted, invincible bone flower. It ends when the cell dies, after 12 seconds, or when you '
-        + 'press the bound key again. Needs a cell on the board. 30 second cooldown from the end.',
-      cast: 'The bound key (R, F or Q) takes the cell nearest the cursor; the same key lets go. 30 second cooldown, counted from when the ride ends.',
+        + 'press SHIFT again. Needs a cell on the board. 30 second cooldown from the end.',
+      cast: 'SHIFT takes the cell nearest the cursor; SHIFT again lets go. 30 second cooldown, counted from when the ride ends.',
       effects: [
         { tag: 'summon', label: 'Ride a cell', detail: 'The summon in the bone bar nearest your cursor. Mast cells and B-cells cannot be taken. No cell, no cast — and no cooldown spent.' },
         { tag: 'movement', label: 'Your legs are its legs', detail: 'WASD walks the cell at its own speed, fever haste and T-cell buff included. It faces your cursor.' },
         { tag: 'damage', label: 'Your click is its attack', detail: 'Its own strike on the nearest enemy within its reach (+14px): macrophage 15 and a feed, neutrophil 25, killer T 28 — or its 22 lunge when that is ready. A swing at nothing costs 0.32s.' },
         { tag: 'buff', label: 'A T-cell nurses', detail: 'Riding a T-cell, Click hands its buff and top-up to the nearest of your cells within 48px.' },
         { tag: 'shield', label: 'The flower', detail: 'Your body is a bone flower for the whole ride: rooted where it stood and invincible.' },
-        { tag: 'cost', label: 'Until it dies', detail: 'Ends when the cell dies, at 12 seconds, or on a second press of the bound key. 30 second cooldown from the end.' },
+        { tag: 'cost', label: 'Until it dies', detail: 'Ends when the cell dies, at 12 seconds, or on a second press of SHIFT. 30 second cooldown from the end.' },
       ],
       notes: [
         'The other four cells keep fighting on their own while you drive the fifth.',
         'Macrosma\'s devour and the R+ cytokine spray still go off on their own while you ride those cells.',
-        'A Marrow NPC on Nightmare binds it over Mastacre and takes a macrophage or killer T when it drops under half health.',
+        'A Marrow NPC on Nightmare takes a macrophage or killer T when it drops under half health.',
       ],
     },
   },

@@ -219,6 +219,13 @@ The bot-overhaul roadmap (per-element batch checklist, remaining elements, and h
 
 ArenaScene reacts to certain returned cast IDs in the `npcCastId` block (e.g. `if (npcCastId === 'flame-body')`) to trigger state changes that couldn't happen inside the NPC context method.
 
+### Mastery abilities (SHIFT)
+
+An element's active mastery ability (at most one, `bindable: true` in `Mastery.ts`) is a sixth ability on **SHIFT**; it never replaces
+R, F or Q, for players or bots. Kits ask `masteryBind(For)('shift') === ID` and read `api.shiftKey`; nothing is saved, `masteryBinds(elementId)`
+answers it. An element with one must not use SHIFT for anything else (Adrenaline sprints on it). Bots play it if the element is in
+`NPC_MASTERY_ELEMENTS`. Run `node .verify-mastery-shift.mjs 1/4` (`BOTS=1` for bots).
+
 ### Fighter & Combat
 
 `Fighter` (base class for both `Player` and `NpcOpponent`) owns:

@@ -2,12 +2,17 @@ import Phaser from 'phaser';
 import { PreviewScript, PreviewCtx } from '../../../ui/AbilityPreview';
 import { BaseAvatar } from '../../../elements/kits/ElementVisuals';
 import {
-  FATE, FateAvatar, FateFx, HOUSE_TONES, TAROT_TONES, fateCardLayered, fateChip, fatePlayingCard, suitInk,
+  FATE, FateAvatar, FateFx, HOUSE_TONES, fateCardLayered, fateChip, fatePlayingCard, suitInk,
 } from '../../../elements/kits/FateVisuals';
 import {
   ALL_IN_PER_CARD, ALL_IN_PER_USE, BASE_HAND_SIZE, CARD_RANKS, CARD_SUITS, CARD_USES, DRAW_INTERVAL_MS,
-  FateCardType, SHUFFLE_DIST, UPGRADED_HAND_SIZE,
+  CLOVER_PASS_DMG, FateCardType, HOLD_MULT_PER_S, HOLD_SHRINK_PER_S, LEAF_ORBIT_R, LOAD_STEP_MS, SHUFFLE_DIST,
 } from '../../../elements/kits/FateKit';
+import { FATE_DECKS, TarotId } from '../../../elements/kits/FateCards';
+import {
+  CLOVER_COLORS, CloverKind, WEAVE, WeaverAvatar, WeaverFx, drawClover, drawCloverLeaf, drawCutter, drawFateBar, drawLuckButton,
+  drawTarotCard, drawWeaverShot,
+} from '../../../elements/kits/WeaverVisuals';
 
 /**
  * Fate's showcases.
@@ -26,44 +31,30 @@ import {
 
 // ── The kit's constants, mirrored ─────────────────────────────────────
 
-const GREAT_ENCHANT_MULT = 4;
-const TAROT_COOLDOWN_MS = 20000;
-const CYCLE_BIN_TARGET = 3;
-const CYCLE_DRAW_COUNT = 2;
-
 const ALL_IN_ORBIT_MS = 3000;
-const ALL_IN_ORBIT_PLUS_MS = 5000;
 const ALL_IN_ORBIT_R = 100;
 const ALL_IN_RADIUS = 50;
 
 /** The seventeen cards, exactly as `FATE_CARD_DEFS` lists them. */
-interface CardDef { type: string; name: string; emoji: string; color: number; blurb: string; dmg: number; nu: boolean }
+interface CardDef { type: string; name: string; emoji: string; color: number; blurb: string; dmg: number }
 const CARDS: CardDef[] = [
-  { type: 'laser', name: 'Laser', emoji: '🔴', color: 0xff3333, blurb: '15 dmg hitscan laser', dmg: 15, nu: false },
-  { type: 'burst', name: 'Burst', emoji: '💥', color: 0xff8800, blurb: '5× 7 dmg cone blast', dmg: 7, nu: false },
-  { type: 'barrier', name: 'Barrier', emoji: '🛡️', color: 0x4488ff, blurb: '18× 5 dmg ring + 1 shield', dmg: 5, nu: false },
-  { type: 'explosion', name: 'Explosion', emoji: '💣', color: 0xcc2222, blurb: '20 dmg AoE bomb', dmg: 20, nu: false },
-  { type: 'infect', name: 'Infect', emoji: '☠️', color: 0x55cc55, blurb: '3× 6 dmg + poison', dmg: 6, nu: false },
-  { type: 'coin', name: 'Coin', emoji: '🪙', color: 0xffcc00, blurb: 'Reflects bullets ×2 dmg', dmg: 0, nu: false },
-  { type: 'heal', name: 'Heal', emoji: '💚', color: 0x44dd88, blurb: '12 orbs, 10 HP each', dmg: 10, nu: false },
-  { type: 'buff', name: 'Buff', emoji: '💪', color: 0xdd88ff, blurb: '+20% spd/dmg/DR (8s)', dmg: 0, nu: false },
-  { type: 'lightning', name: 'Lightning', emoji: '⚡', color: 0xffee44, blurb: '20 dmg + 2s stun', dmg: 20, nu: false },
-  { type: 'boomerang', name: 'Boomerang', emoji: '🪃', color: 0xb87333, blurb: 'Orbits you 3s, 15 dmg', dmg: 15, nu: true },
-  { type: 'slash', name: 'Slash', emoji: '⚔️', color: 0x8b0000, blurb: 'Close red slash, 15 dmg', dmg: 15, nu: true },
-  { type: 'phase', name: 'Phase', emoji: '💨', color: 0x00c2c7, blurb: 'Dash at cursor, 10 dmg', dmg: 10, nu: true },
-  { type: 'striker', name: 'Striker', emoji: '⚫', color: 0x333344, blurb: 'Very slow shot, 35 dmg', dmg: 35, nu: true },
-  { type: 'pulse', name: 'Pulse', emoji: '🌀', color: 0x00a3ff, blurb: '10 dmg AoE + knockback', dmg: 10, nu: true },
-  { type: 'chill', name: 'Chill', emoji: '❄️', color: 0xa8e6ff, blurb: '5 dmg + big 50% slow', dmg: 5, nu: true },
-  { type: 'chain', name: 'Chain', emoji: '🔗', color: 0x7b2ff7, blurb: '10 dmg chaining lightning', dmg: 10, nu: true },
-  { type: 'emperor', name: 'Emperor', emoji: '👑', color: 0xffffff, blurb: '12× 3 dmg volley (rare)', dmg: 3, nu: true },
-];
-
-const CURSES = [
-  { emoji: '🩹', name: 'Painful' }, { emoji: '🔥', name: 'Immolating' },
-  { emoji: '🦠', name: 'Weakening' }, { emoji: '🌀', name: 'Confusing' },
-  { emoji: '🦴', name: 'Vulnerable' }, { emoji: '💀', name: 'Cursed' },
-  { emoji: '⭐', name: 'Stunning' }, { emoji: '😈', name: 'Cocky' },
-  { emoji: '✨', name: 'Purging' },
+  { type: 'laser', name: 'Laser', emoji: '🔴', color: 0xff3333, blurb: '15 dmg hitscan laser', dmg: 15 },
+  { type: 'burst', name: 'Burst', emoji: '💥', color: 0xff8800, blurb: '5× 7 dmg cone blast', dmg: 7 },
+  { type: 'barrier', name: 'Barrier', emoji: '🛡️', color: 0x4488ff, blurb: '18× 5 dmg ring + 1 shield', dmg: 5 },
+  { type: 'explosion', name: 'Explosion', emoji: '💣', color: 0xcc2222, blurb: '20 dmg AoE bomb', dmg: 20 },
+  { type: 'infect', name: 'Infect', emoji: '☠️', color: 0x55cc55, blurb: '3× 6 dmg + poison', dmg: 6 },
+  { type: 'coin', name: 'Coin', emoji: '🪙', color: 0xffcc00, blurb: 'Reflects bullets ×2 dmg', dmg: 0 },
+  { type: 'heal', name: 'Heal', emoji: '💚', color: 0x44dd88, blurb: '12 orbs, 10 HP each', dmg: 10 },
+  { type: 'buff', name: 'Buff', emoji: '💪', color: 0xdd88ff, blurb: '+20% spd/dmg/DR (8s)', dmg: 0 },
+  { type: 'lightning', name: 'Lightning', emoji: '⚡', color: 0xffee44, blurb: '20 dmg + 2s stun', dmg: 20 },
+  { type: 'boomerang', name: 'Boomerang', emoji: '🪃', color: 0xb87333, blurb: 'Orbits you 3s, 15 dmg', dmg: 15 },
+  { type: 'slash', name: 'Slash', emoji: '⚔️', color: 0x8b0000, blurb: 'Close red slash, 15 dmg', dmg: 15 },
+  { type: 'phase', name: 'Phase', emoji: '💨', color: 0x00c2c7, blurb: 'Dash at cursor, 10 dmg', dmg: 10 },
+  { type: 'striker', name: 'Striker', emoji: '⚫', color: 0x333344, blurb: 'Very slow shot, 35 dmg', dmg: 35 },
+  { type: 'pulse', name: 'Pulse', emoji: '🌀', color: 0x00a3ff, blurb: '10 dmg AoE + knockback', dmg: 10 },
+  { type: 'chill', name: 'Chill', emoji: '❄️', color: 0xa8e6ff, blurb: '5 dmg + big 50% slow', dmg: 5 },
+  { type: 'chain', name: 'Chain', emoji: '🔗', color: 0x7b2ff7, blurb: '10 dmg chaining lightning', dmg: 10 },
+  { type: 'emperor', name: 'Emperor', emoji: '👑', color: 0xffffff, blurb: '12× 3 dmg volley (rare)', dmg: 3 },
 ];
 
 interface Mark { x: number; y: number }
@@ -135,11 +126,11 @@ function dummy(ctx: PreviewCtx, at: Mark): void {
 
 /**
  * The fan of cards along the bottom of the screen, exactly as the arena draws it — face, emoji,
- * blurb, the gold rim of a wager, the purple of a glyph, the magenta of a Tarot, and the
+ * blurb, the gold rim of a wager, the purple of a glyph, and the
  * highlight on whichever one the click will throw.
  */
 interface HandCard {
-  def: CardDef; enchanted: boolean; great: boolean; curse: number;
+  def: CardDef; enchanted: boolean;
   uses: number; wear: number; seed: number;
 }
 
@@ -154,7 +145,7 @@ function hand(
   const texts: Phaser.GameObjects.Text[] = [];
   const ranks: Phaser.GameObjects.Text[] = [];
   const y = ctx.h - 28;
-  for (let i = 0; i < UPGRADED_HAND_SIZE; i++) {
+  for (let i = 0; i < BASE_HAND_SIZE; i++) {
     papers.push(ctx.adopt(ctx.scene.add.graphics().setDepth(18).setScale(PREVIEW_CARD_SCALE)));
     texts.push(ctx.adopt(ctx.scene.add.text(0, 0, '', {
       fontSize: '9px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif',
@@ -168,7 +159,7 @@ function hand(
   ctx.onFrame((_dt, elapsed) => {
     const t = elapsed / 1000;
     const st = read();
-    for (let i = 0; i < UPGRADED_HAND_SIZE; i++) {
+    for (let i = 0; i < BASE_HAND_SIZE; i++) {
       papers[i].clear().setVisible(false);
       texts[i].setVisible(false);
       ranks[i].setVisible(false);
@@ -182,13 +173,12 @@ function hand(
       const bet = !!st.wagered?.has(i);
       const cy = y - (bet ? 10 : sel ? 6 : 0);
       const suit = CARD_SUITS[c.def.type as FateCardType];
-      // The three coats: gold for wagered, purple for a glyph, magenta for a Tarot card.
       const pulse = 0.5 + 0.5 * Math.sin(t * 6 + i);
-      const border = bet ? FATE.gold : c.great ? FATE.great : c.enchanted ? FATE.enchant : FATE.ash;
+      const border = bet ? FATE.gold : c.enchanted ? FATE.enchant : FATE.ash;
       const p = papers[i].setVisible(true).setPosition(x, cy);
       const dmg = fatePlayingCard(p, {
         w: cw, h: ch, suit, face: c.def.color, border,
-        borderWidth: (bet || c.great || c.enchanted) ? 2 + pulse : 1.4,
+        borderWidth: (bet || c.enchanted) ? 2 + pulse : 1.4,
         wear: c.wear, seed: c.seed, selected: sel, uses: c.uses,
       });
       if (st.hovered === i) {
@@ -196,7 +186,7 @@ function hand(
         p.strokeRect(-cw / 2 - 5, -ch / 2 - 5, cw + 10, ch + 10);
       }
       texts[i].setVisible(true).setPosition(x, cy)
-        .setText(c.curse >= 0 ? `${c.def.emoji}\n${CURSES[c.curse].emoji}` : c.def.emoji);
+        .setText(c.def.emoji);
       if (!dmg.topLeftGone) {
         ranks[i].setVisible(true)
           .setPosition(x + (-cw / 2 + 7) * PREVIEW_CARD_SCALE, cy + (-ch / 2 + 9) * PREVIEW_CARD_SCALE)
@@ -207,13 +197,13 @@ function hand(
   });
 }
 
-function randomCard(pool: CardDef[] = CARDS.filter((c) => !c.nu)): HandCard {
+function randomCard(pool: CardDef[] = CARDS): HandCard {
   return fresh(pool[Math.floor(Math.random() * pool.length)]);
 }
 
 function fresh(def: CardDef): HandCard {
   return {
-    def, enchanted: false, great: false, curse: -1,
+    def, enchanted: false,
     uses: CARD_USES, wear: 0, seed: Math.floor(Math.random() * 0x7fffffff),
   };
 }
@@ -232,16 +222,15 @@ function wearCard(ctx: PreviewCtx, s: Stage, cards: HandCard[], i: number): bool
 
 /** The one card effect every loop reuses — the throw, drawn as the card's own colour. */
 function throwCard(ctx: PreviewCtx, s: Stage, from: Mark, foe: Mark, c: HandCard): void {
-  const mult = c.great ? GREAT_ENCHANT_MULT : c.enchanted ? 2 : 1;
+  const mult = c.enchanted ? 2 : 1;
   const dmg = c.def.dmg * mult;
   s.av.play('punch', Math.atan2(foe.y - from.y, foe.x - from.x));
-  s.fx.flick(from.x, from.y, Math.atan2(foe.y - from.y, foe.x - from.x), c.def.color, 1, 8,
-    c.great ? TAROT_TONES : HOUSE_TONES);
+  s.fx.flick(from.x, from.y, Math.atan2(foe.y - from.y, foe.x - from.x), c.def.color, 1, 8, HOUSE_TONES);
   ctx.at(160, () => {
     s.fx.ring(foe.x, foe.y, 6, 40, c.def.color, 380, 4, 6);
     s.fx.cards(foe.x, foe.y, 5, { face: c.def.color, tones: HOUSE_TONES, depth: 9 });
     tick(ctx, foe.x, foe.y - 16, dmg > 0 ? `${dmg}` : c.def.blurb,
-      c.great ? FATE.great : c.enchanted ? FATE.enchant : c.def.color);
+      c.enchanted ? FATE.enchant : c.def.color);
     tick(ctx, foe.x, foe.y - 34, `${c.def.emoji} ${c.def.name}${mult > 1 ? ` ×${mult}` : ''}`,
       c.def.color);
   });
@@ -249,12 +238,13 @@ function throwCard(ctx: PreviewCtx, s: Stage, from: Mark, foe: Mark, c: HandCard
 
 // ── Click — Card Throw ────────────────────────────────────────────────
 
-function throwLoop(ctx: PreviewCtx, opts: { newCards: boolean }): void {
+function throwLoop(ctx: PreviewCtx, opts: { deck: boolean }): void {
   const s = stageIt(ctx);
   const foe: Mark = { x: ctx.w * 0.76, y: ctx.h * 0.34 };
   dummy(ctx, foe);
 
-  const pool = opts.newCards ? CARDS : CARDS.filter((c) => !c.nu);
+  const deck = FATE_DECKS[0];
+  const pool = opts.deck ? CARDS.filter((c) => c.type in deck.cards!) : CARDS;
   const cards: HandCard[] = Array.from({ length: BASE_HAND_SIZE }, () => randomCard(pool));
   let selected = 0;
   hand(ctx, () => ({ cards, selected }));
@@ -276,8 +266,8 @@ function throwLoop(ctx: PreviewCtx, opts: { newCards: boolean }): void {
   });
 
   label(ctx, ctx.w * 0.5, 12,
-    opts.newCards ? `17 card types in the pool · Emperor is 10× rarer than any of them`
-      : `9 card types · one draw every ${DRAW_INTERVAL_MS / 1000}s · 0.35s between throws`,
+    opts.deck ? `${deck.name}: ${pool.map((c) => c.name).join(' · ')}`
+      : `17 card types · one draw every ${DRAW_INTERVAL_MS / 1000}s · 0.35s between throws`,
     FATE.mint);
 }
 
@@ -285,37 +275,31 @@ export const cardThrow: PreviewScript = {
   duration: 6600,
   scale: 0.9,
   caption: 'Click — whatever the highlighted card is. The key has no effect of its own',
-  run(ctx) { throwLoop(ctx, { newCards: false }); },
+  run(ctx) { throwLoop(ctx, { deck: false }); },
 };
 
 export const cardThrowUpgraded: PreviewScript = {
   duration: 6600,
   scale: 0.9,
-  caption: 'New Cards! — eight more types in the pool, including the 35-damage Striker and the Emperor',
-  run(ctx) { throwLoop(ctx, { newCards: true }); },
+  caption: 'Stacked Decks: choose a deck at the start, and every card you draw comes out of it',
+  run(ctx) { throwLoop(ctx, { deck: true }); },
 };
 
 // ── E — Side Shuffle ──────────────────────────────────────────────────
 
-function shuffleLoop(ctx: PreviewCtx, opts: { face: boolean }): void {
+function shuffleLoop(ctx: PreviewCtx, opts: { cutter: boolean }): void {
   const home: Mark = { x: ctx.w * 0.36, y: ctx.h * 0.36 };
   const s = drivenCaster(ctx, home);
   const foe: Mark = { x: ctx.w * 0.82, y: ctx.h * 0.36 };
   dummy(ctx, foe);
-  // Force the Hand of Fate: Ace is laser / coin / infect / striker — the decoys draw from it too.
-  const acePool = CARDS.filter((c) => ['laser', 'coin', 'infect', 'striker'].includes(c.type));
-  const pool = opts.face ? acePool : CARDS.filter((c) => !c.nu);
+  const pool = CARDS;
   const cards: HandCard[] = [randomCard(pool)];
   hand(ctx, () => ({ cards, selected: 0 }));
-  if (opts.face) {
-    label(ctx, ctx.w * 0.5, 12, '♠️ ACE — laser · coin · infect · striker', 0xd0d0e0);
-    label(ctx, ctx.w * 0.5, 26, 'every card the decoys draw comes from the chosen face', FATE.mint);
-  }
-
   interface Decoy { x: number; y: number; a: number; born: number; dead: boolean }
   interface Shot { x: number; y: number; vx: number; vy: number; dead: boolean }
   const decoys: Decoy[] = [];
   const shots: Shot[] = [];
+  const cutters: { x: number; y: number; born: number }[] = [];
   const g = ctx.adopt(ctx.scene.add.graphics().setDepth(4));
   const air = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
   let dashUntil = -1, dashVy = 0;
@@ -325,10 +309,21 @@ function shuffleLoop(ctx: PreviewCtx, opts: { face: boolean }): void {
     g.clear(); air.clear();
     for (const d of decoys) {
       if (d.dead) continue;
+      if (opts.cutter && elapsed - d.born > 1700) { d.dead = true; cutters.push({ x: d.x, y: d.y, born: elapsed }); continue; }
       const drop = Phaser.Math.Clamp((elapsed - d.born) / 140, 0, 1);
       fateCardLayered(g, ctx.tint, HOUSE_TONES, d.x, d.y - (1 - drop) * 14, d.a, 13, 18, 1, 0.9 * drop, { faceDown: true });
       g.lineStyle(1.2, ctx.tint(FATE.mint), 0.35);
       g.strokeCircle(d.x, d.y, 18);
+    }
+    for (let i = cutters.length - 1; i >= 0; i--) {
+      const c = cutters[i];
+      const a = Math.atan2(foe.y - c.y, foe.x - c.x), age = elapsed - c.born;
+      if (age > 320) { c.x += Math.cos(a) * 420 * step; c.y += Math.sin(a) * 420 * step; }
+      drawCutter(air, ctx.tint, c.x, c.y, a, elapsed / 60, Math.min(1, age / 320));
+      if (Phaser.Math.Distance.Between(c.x, c.y, foe.x, foe.y) > 20) continue;
+      cutters.splice(i, 1);
+      s.fx.cards(foe.x, foe.y, 3, { face: 0xd01528, tones: HOUSE_TONES, depth: 9 });
+      tick(ctx, foe.x + (Math.random() - 0.5) * 24, foe.y - 16, '6', 0xff5566);
     }
     for (const b of shots) {
       if (b.dead) continue;
@@ -365,11 +360,11 @@ function shuffleLoop(ctx: PreviewCtx, opts: { face: boolean }): void {
   fire(600, () => home.y);
   shuffle(1050);
   fire(3000, () => home.y);
-  ctx.at(3300, () => { home.y = ctx.h * 0.36; decoys.length = 0; });
+  ctx.at(3300, () => { home.y = ctx.h * 0.36; if (!opts.cutter) decoys.length = 0; });
   shuffle(3450);
 
   label(ctx, ctx.w * 0.5, ctx.h - 52,
-    'a sidestep right of your aim, five decoy cards left behind · a decoy that is shot draws you a card',
+    opts.cutter ? 'decoys nobody shot turn red and fly at the enemy' : 'a sidestep right of your aim, five decoy cards left behind · a decoy that is shot draws you a card',
     FATE.teal);
 }
 
@@ -378,15 +373,15 @@ export const sideShuffle: PreviewScript = {
   scale: 0.9,
   bodyTexture: '',
   caption: 'E — sidestep, and leave decoy cards where you stood. Every one that gets shot is a free draw',
-  run(ctx) { shuffleLoop(ctx, { face: false }); },
+  run(ctx) { shuffleLoop(ctx, { cutter: false }); },
 };
 
 export const sideShuffleUpgraded: PreviewScript = {
   duration: 6000,
   scale: 0.9,
   bodyTexture: '',
-  caption: 'Force the Hand of Fate — pick a face card at match start and the deck may only give you those',
-  run(ctx) { shuffleLoop(ctx, { face: true }); },
+  caption: 'Card Cutter: decoys that expire turn red and fly at the enemy',
+  run(ctx) { shuffleLoop(ctx, { cutter: true }); },
 };
 
 // ── R — Dice of Doom ──────────────────────────────────────────────────
@@ -411,13 +406,13 @@ function heldDie(ctx: PreviewCtx, read: () => { face: number; rolledAt: number; 
   });
 }
 
-function diceLoop(ctx: PreviewCtx, opts: { wonder: boolean }): void {
+function diceLoop(ctx: PreviewCtx, opts: { load: boolean }): void {
   const s = stageIt(ctx);
   const home: Mark = { x: ctx.cx, y: ctx.cy + 10 };
   const foe: Mark = { x: ctx.w * 0.8, y: ctx.h * 0.3 };
   dummy(ctx, foe);
   const barrier = CARDS.find((c) => c.type === 'barrier')!;
-  const size = opts.wonder ? UPGRADED_HAND_SIZE : BASE_HAND_SIZE;
+  const size = BASE_HAND_SIZE;
   const cards: HandCard[] = Array.from({ length: size }, () => randomCard());
   cards[1] = fresh(barrier);
   cards[0].uses = 1; cards[0].wear = 2;
@@ -440,7 +435,7 @@ function diceLoop(ctx: PreviewCtx, opts: { wonder: boolean }): void {
     s.fx.sparkle(home.x, home.y, 8, 30, 9, FATE.enchant);
     tick(ctx, home.x, home.y - 70, 'CLICK 1 · GLYPH: ×2', FATE.enchant);
   });
-  // The glyphed Barrier — and with Wonder Glyphs, its 36 slow bullets.
+  // The glyphed Barrier.
   interface Bullet { a: number; r: number; speed: number }
   const bullets: Bullet[] = [];
   const bg = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
@@ -455,8 +450,8 @@ function diceLoop(ctx: PreviewCtx, opts: { wonder: boolean }): void {
     }
   });
   ctx.at(1900, () => {
-    const count = opts.wonder ? 36 : 18;
-    const speed = opts.wonder ? 70 : 260;
+    const count = 18;
+    const speed = 260;
     for (let i = 0; i < count; i++) bullets.push({ a: (i / count) * Math.PI * 2, r: 14, speed });
     s.av.play('flex');
     s.fx.ring(home.x, home.y, 8, 44, barrier.color, 360, 4, 6);
@@ -471,8 +466,13 @@ function diceLoop(ctx: PreviewCtx, opts: { wonder: boolean }): void {
     s.fx.chips(home.x, home.y - 50, 6, 26, 9, FATE.gold);
     tick(ctx, home.x, home.y - 70, 'CLICK 2 · REPAIRED', FATE.gold);
   });
-  // 6 — dragged: a very slow, very heavy die.
-  roll(4400, 6);
+  // 6 — dragged: a very slow, very heavy die. Loaded, it is turned up there a face at a time.
+  if (opts.load) {
+    for (let f = 1; f <= 6; f++) ctx.at(4400 + (f - 1) * LOAD_STEP_MS * 0.3, () => {
+      die = { face: f, rolledAt: -9999, at: home };
+      if (f === 1 || f === 6) tick(ctx, home.x, home.y - 70, f === 1 ? 'HOLD R' : 'LET GO ON 6', FATE.gold);
+    });
+  } else roll(4400, 6);
   const shotG = ctx.adopt(ctx.scene.add.graphics().setDepth(10));
   let shot: { x: number; y: number; t0: number } | null = null;
   ctx.onFrame((_dt, elapsed) => {
@@ -488,15 +488,15 @@ function diceLoop(ctx: PreviewCtx, opts: { wonder: boolean }): void {
       tick(ctx, foe.x, foe.y - 16, '55', FATE.gold);
     }
   });
-  ctx.at(5200, () => {
+  ctx.at(5700, () => {
     die = null;
-    shot = { x: home.x, y: home.y, t0: 5200 };
+    shot = { x: home.x, y: home.y, t0: 5700 };
     s.av.play('punch', Math.atan2(foe.y - home.y, foe.x - home.x));
     tick(ctx, home.x, home.y - 70, 'DRAG 6 · 55 DAMAGE, VERY SLOW', FATE.gold);
   });
 
   label(ctx, ctx.w * 0.5, 12,
-    opts.wonder ? 'Wonder Glyphs — a glyphed card gets its own second gift · the hand is four wide'
+    opts.load ? `keep holding R: starts at 1, one higher every ${LOAD_STEP_MS / 1000}s, yours when you let go`
       : 'click it, drag it, or keep it held — six faces, three uses each', FATE.gold);
 }
 
@@ -504,124 +504,82 @@ export const diceOfDoom: PreviewScript = {
   duration: 7600,
   scale: 0.9,
   caption: 'R — roll a die over your head: click it for a boost, drag it to throw it, or hold it for a passive',
-  run(ctx) { diceLoop(ctx, { wonder: false }); },
+  run(ctx) { diceLoop(ctx, { load: false }); },
 };
 
 export const diceOfDoomUpgraded: PreviewScript = {
   duration: 7600,
   scale: 0.9,
-  caption: 'Wonder Glyphs — glyphed cards gain a second gift (Barrier: 36 bullets, 300% slower) and a 4th card slot',
-  run(ctx) { diceLoop(ctx, { wonder: true }); },
+  caption: 'Loaded Dice: hold R to turn the die up a face at a time, and let go on the one you want',
+  run(ctx) { diceLoop(ctx, { load: true }); },
 };
 
-// ── F — Cursed Talisman ───────────────────────────────────────────────
+// ── F — Clover Cleave ─────────────────────────────────────────────────
 
-function talismanLoop(ctx: PreviewCtx, opts: { hex: boolean }): void {
-  const s = stageIt(ctx);
-  const foe: Mark = { x: ctx.w * 0.74, y: ctx.h * 0.36 };
+function cloverLoop(ctx: PreviewCtx, kinds: [CloverKind, boolean][]): void {
+  const home: Mark = { x: ctx.w * 0.34, y: ctx.h * 0.42 };
+  const s = drivenCaster(ctx, home);
+  const foe: Mark = { x: ctx.w * 0.74, y: ctx.h * 0.42 };
   dummy(ctx, foe);
-  const burst = CARDS.find((c) => c.type === 'burst')!;
-  const cards: HandCard[] = [fresh(burst), randomCard(), randomCard()];
-  hand(ctx, () => ({ cards, selected: 0 }));
-  const pullR = (opts.hex ? 170 : 110) * 0.55;
-  const hp = opts.hex ? 66 : 33;
-
-  const g = ctx.adopt(ctx.scene.add.graphics().setDepth(10));
-  let flyFrom = -1;
-  let stuckAt = -1;
-  let ang = Math.PI;
-  const tal: Mark = { x: ctx.cx, y: ctx.cy };
-  interface Shot { x: number; y: number; vx: number; vy: number; caught: number; spin: number; dead: boolean }
-  const shots: Shot[] = [];
+  const g = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
+  const R = LEAF_ORBIT_R * 0.8, RUN = 2600, GAP = 3600;
+  let hitAt = 0;
   ctx.onFrame((dt, elapsed) => {
-    const step = dt / 1000;
-    const t = elapsed / 1000;
     g.clear();
-    if (flyFrom >= 0 && stuckAt < 0) {
-      const k = Phaser.Math.Clamp((elapsed - flyFrom) / 420, 0, 1);
-      tal.x = ctx.cx + (foe.x - ctx.cx) * k;
-      tal.y = ctx.cy + (foe.y - ctx.cy) * k;
-      FateFx.drawTalisman(g, ctx.tint, tal.x, tal.y, Math.PI, t);
-      if (k >= 1) {
-        stuckAt = elapsed;
-        s.fx.ring(foe.x, foe.y, 10, 44, FATE.curse, 380, 4, 8);
-        tick(ctx, foe.x, foe.y - 16, '12', FATE.curse);
-        tick(ctx, foe.x, foe.y - 34, `🧧 CURSED · ${opts.hex ? 25 : 15}% CRITS`, FATE.great);
-      }
-    }
-    if (stuckAt >= 0) {
-      ang += step * 2.4;
-      tal.x = foe.x + Math.cos(ang) * 24;
-      tal.y = foe.y + Math.sin(ang) * 24;
-      g.lineStyle(1, ctx.tint(FATE.great), 0.18);
-      g.strokeCircle(tal.x, tal.y, pullR);
-      FateFx.drawTalisman(g, ctx.tint, tal.x, tal.y, ang + Math.PI / 2, t, 0);
-    }
-    for (const b of shots) {
-      if (b.dead) continue;
-      if (b.caught < 0 && stuckAt >= 0 && Phaser.Math.Distance.Between(b.x, b.y, tal.x, tal.y) <= pullR) {
-        b.caught = elapsed; b.spin = Math.atan2(b.y - tal.y, b.x - tal.x);
-      }
-      if (b.caught >= 0) {
-        if (elapsed - b.caught < 340) {
-          b.spin += 0.32;
-          b.x = tal.x + Math.cos(b.spin) * 11; b.y = tal.y + Math.sin(b.spin) * 11;
-        } else {
-          b.dead = true;
-          const crit = Math.random() < (opts.hex ? 0.25 : 0.15) * 2.5;
-          tick(ctx, foe.x + (Math.random() - 0.5) * 20, foe.y - 14, crit ? '14 CRIT' : '7', crit ? FATE.great : burst.color);
-          s.fx.cards(foe.x, foe.y, 2, { face: burst.color, tones: HOUSE_TONES, depth: 9 });
-          continue;
+    const i = Math.floor(elapsed / GAP), t = elapsed - i * GAP;
+    const cast = kinds[i];
+    if (!cast) return;
+    const [kind, pass] = cast;
+    const tone = CLOVER_COLORS[kind];
+    // Walk the leaves into them to hand it over, or stay back to keep it.
+    const goal = pass && t < RUN ? foe.x - R - 26 : ctx.w * 0.34;
+    home.x += Phaser.Math.Clamp(goal - home.x, -0.17 * dt, 0.17 * dt);
+    if (t < RUN) {
+      g.lineStyle(4, ctx.tint(tone.leaf), 0.9);
+      g.beginPath(); g.arc(home.x, home.y, R + 20, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - t / RUN)); g.strokePath();
+      for (let k = 0; k < 4; k++) {
+        const a = elapsed / 240 + k * Math.PI / 2;
+        const x = home.x + Math.cos(a) * R, y = home.y + Math.sin(a) * R;
+        drawCloverLeaf(g, ctx.tint, x, y, a, 17, kind);
+        if (elapsed - hitAt > 340 && Phaser.Math.Distance.Between(x, y, foe.x, foe.y) < 30) {
+          hitAt = elapsed;
+          tick(ctx, foe.x + (k - 1.5) * 8, foe.y - 16, '5', tone.leaf);
+          s.fx.sparkle(x, y, 5, 18, 9, tone.lit);
         }
-      } else {
-        b.x += b.vx * step; b.y += b.vy * step;
-        if (b.x > ctx.w + 10 || b.y < -10 || b.y > ctx.h + 10) { b.dead = true; continue; }
       }
-      g.fillStyle(ctx.tint(burst.color), 0.95);
-      g.fillCircle(b.x, b.y, 3.4);
+    } else {
+      const at = pass ? foe : home;
+      drawClover(g, ctx.tint, at.x, at.y - 42, 11, Math.sin(elapsed / 400) * 0.25, kind);
     }
   });
-
-  ctx.at(500, () => {
-    flyFrom = 500;
-    s.av.play('punch', Math.atan2(foe.y - ctx.cy, foe.x - ctx.cx));
-    s.fx.flick(ctx.cx, ctx.cy, Math.atan2(foe.y - ctx.cy, foe.x - ctx.cx), FATE.curse, 1, 9, TAROT_TONES);
-  });
-  // A Burst thrown wide of the foe — the talisman drags the pellets back in.
-  for (let n = 0; n < 2; n++) {
-    ctx.at(1800 + n * 1500, () => {
-      const base = Math.atan2(foe.y - 40 - ctx.cy, foe.x - ctx.cx) - 0.18;
-      for (const deg of [-24, -12, 0, 12, 24]) {
-        const a = base + deg * Math.PI / 180;
-        shots.push({ x: ctx.cx, y: ctx.cy, vx: Math.cos(a) * 300, vy: Math.sin(a) * 300, caught: -1, spin: 0, dead: false });
-      }
-      s.av.play('sweep', base);
-      wearCard(ctx, s, cards, 0);
-    });
-  }
-
-  label(ctx, ctx.w * 0.5, 12,
-    `the curse orbits them · your shots within ${opts.hex ? 170 : 110}px are dragged in · ${hp} HP — they can shoot it off`,
-    FATE.great);
+  kinds.forEach(([kind, pass], i) => ctx.at(i * GAP + RUN, () => {
+    const at = pass ? foe : home;
+    s.fx.ring(at.x, at.y, 60, 12, CLOVER_COLORS[kind].leaf, 420, 5, 8);
+    s.fx.sparkle(at.x, at.y, 14, 40, 10, CLOVER_COLORS[kind].lit);
+    tick(ctx, at.x, at.y - 60, kind === 'bad' ? 'ALL STATS DOWN' : kind === 'good' ? 'ALL STATS UP' : 'JACKPOT', CLOVER_COLORS[kind].leaf);
+  }));
+  label(ctx, ctx.w * 0.5, 12, `5 seconds · deal ${CLOVER_PASS_DMG} damage to an enemy first and it happens to them`, FATE.mint);
 }
 
-export const cursedTalisman: PreviewScript = {
-  duration: 6200,
+export const cloverCleave: PreviewScript = {
+  duration: 7200,
   scale: 0.9,
-  caption: 'F — a talisman sticks to the foe: 15% crits, and your near-misses are dragged in to hit',
-  run(ctx) { talismanLoop(ctx, { hex: false }); },
+  bodyTexture: '',
+  caption: 'F: four leaves and a timer. Keep a green one, or hit them enough to make a red one theirs',
+  run(ctx) { cloverLoop(ctx, [['good', false], ['bad', true]]); },
 };
 
-export const cursedTalismanUpgraded: PreviewScript = {
-  duration: 6200,
+export const cloverCleaveUpgraded: PreviewScript = {
+  duration: 3600,
   scale: 0.9,
-  caption: 'Hex Talisman — 66 HP, 25% crits, and it grabs your shots from 170px away',
-  run(ctx) { talismanLoop(ctx, { hex: true }); },
+  bodyTexture: '',
+  caption: 'Jackpot!: one clover in ten comes up gold',
+  run(ctx) { cloverLoop(ctx, [['jackpot', false]]); },
 };
 
 // ── Q — All In! ───────────────────────────────────────────────────────
 
-function allInLoop(ctx: PreviewCtx, opts: { roulette: boolean }): void {
+function allInLoop(ctx: PreviewCtx, opts: { hold: boolean }): void {
   const s = stageIt(ctx);
   const foe: Mark = { x: ctx.w * 0.72, y: ctx.h * 0.36 };
   dummy(ctx, foe);
@@ -630,31 +588,12 @@ function allInLoop(ctx: PreviewCtx, opts: { roulette: boolean }): void {
   const picked = new Set<number>();
   hand(ctx, () => ({ cards, selected: -1, wagered: picked }));
 
-  const stakeHp = opts.roulette ? 40 : 0;
   const cardWorth = (c: HandCard) => (ALL_IN_PER_CARD + ALL_IN_PER_USE * c.uses) * (c.enchanted ? 2 : 1);
   let wager = 0;
-  const orbitMs = opts.roulette ? ALL_IN_ORBIT_PLUS_MS : ALL_IN_ORBIT_MS;
+  const orbitMs = ALL_IN_ORBIT_MS;
   let spinFrom = -1;
   const wheel: Mark = { x: ctx.cx + ALL_IN_ORBIT_R * 0.5, y: ctx.cy };
   const g = ctx.adopt(ctx.scene.add.graphics().setDepth(10));
-
-  // The health bar with the stake marker on it — the upgrade's whole interface.
-  const bar = ctx.adopt(ctx.scene.add.graphics().setDepth(19));
-  ctx.onFrame(() => {
-    bar.clear();
-    if (!opts.roulette) return;
-    const w = 90;
-    const x = ctx.cx - w / 2;
-    const y = ctx.cy - 40;
-    bar.fillStyle(ctx.tint(FATE.shade), 0.9);
-    bar.fillRect(x - 1, y - 1, w + 2, 7);
-    bar.fillStyle(0x44dd66, 1);
-    bar.fillRect(x, y, w, 5);
-    bar.fillStyle(ctx.tint(FATE.gold), 1);
-    bar.fillRect(x + w - (w * stakeHp) / 200, y, (w * stakeHp) / 200, 5);
-    bar.fillStyle(ctx.tint(FATE.glint), 1);
-    bar.fillRect(x + w - (w * stakeHp) / 200 - 1, y - 3, 2, 11);
-  });
 
   ctx.onFrame((_dt, elapsed) => {
     const t = elapsed / 1000;
@@ -664,8 +603,10 @@ function allInLoop(ctx: PreviewCtx, opts: { roulette: boolean }): void {
     wheel.x = ctx.cx + Math.cos(a) * ALL_IN_ORBIT_R * 0.55;
     wheel.y = ctx.cy + Math.sin(a) * ALL_IN_ORBIT_R * 0.55;
     const ready = Phaser.Math.Clamp((elapsed - spinFrom) / orbitMs, 0, 1);
-    FateFx.drawWheel(g, ctx.tint, wheel.x, wheel.y, ALL_IN_RADIUS * 0.55, t, ready, false, 1);
+    FateFx.drawWheel(g, ctx.tint, wheel.x, wheel.y, ALL_IN_RADIUS * 0.55 * (1 - held(elapsed) * HOLD_SHRINK_PER_S), t, ready, held(elapsed) > 0, 1);
   });
+
+  const held = (elapsed: number) => (opts.hold && spinFrom >= 0 ? Phaser.Math.Clamp((elapsed - spinFrom) / 1000, 0, orbitMs / 1000) : 0);
 
   // Q opens the table, the cards are clicked onto it one by one, Q again bets them.
   ctx.at(300, () => { s.fx.ring(ctx.cx, ctx.cy, 70, 30, FATE.gold, 360, 3, 5); tick(ctx, ctx.cx, ctx.cy - 34, 'Q · PICK THE WAGER', FATE.gold); });
@@ -673,16 +614,17 @@ function allInLoop(ctx: PreviewCtx, opts: { roulette: boolean }): void {
   const spinAt = 1900;
   ctx.at(spinAt, () => {
     const bet = [...picked].map((i) => cards[i]);
-    wager = bet.reduce((n, c) => n + cardWorth(c), 0) + stakeHp;
+    wager = bet.reduce((n, c) => n + cardWorth(c), 0);
     for (const i of [...picked].sort((a, b) => b - a)) cards.splice(i, 1);
     picked.clear();
     spinFrom = spinAt;
     s.av.play('raise', -Math.PI / 2, 900);
     s.fx.ante(ctx.cx, ctx.cy, 52, Math.min(1200, orbitMs), () => ({ x: ctx.cx, y: ctx.cy }), 5, HOUSE_TONES);
     s.fx.ring(ctx.cx, ctx.cy, 10, 96, FATE.gold, 480, 5, 5);
-    tick(ctx, ctx.cx, ctx.cy - 34, `🎰 ALL IN! 2 CARDS${stakeHp ? ` + ${stakeHp} HP` : ''} = ${wager}`, FATE.gold);
+    tick(ctx, ctx.cx, ctx.cy - 34, `🎰 ALL IN! 2 CARDS = ${wager}`, FATE.gold);
   });
   ctx.at(spinAt + orbitMs, () => {
+    if (opts.hold) wager = Math.round(wager * (1 + HOLD_MULT_PER_S * orbitMs / 1000));
     spinFrom = -1;
     s.fx.payout(wheel.x, wheel.y, ALL_IN_RADIUS, { cards: 14, chips: 12, depth: 9, face: FATE.gold, tones: HOUSE_TONES });
     s.fx.dealtBeam(wheel.x, wheel.y, foe.x, foe.y, FATE.gold, 10, HOUSE_TONES, 6);
@@ -691,7 +633,7 @@ function allInLoop(ctx: PreviewCtx, opts: { roulette: boolean }): void {
   });
 
   label(ctx, ctx.w * 0.5, 12,
-    opts.roulette ? `${ALL_IN_ORBIT_PLUS_MS / 1000}s of orbit, and HP staked on top of the cards — lost on a miss`
+    opts.hold ? `keep holding Q: +${HOLD_MULT_PER_S * 100}% damage and ${HOLD_SHRINK_PER_S * 100}% smaller every second`
       : `each card is worth ${ALL_IN_PER_CARD} + ${ALL_IN_PER_USE} per use left · a miss throws them away`,
     FATE.gold);
 }
@@ -700,14 +642,14 @@ export const allIn: PreviewScript = {
   duration: 6400,
   scale: 0.9,
   caption: 'Q — pick cards to wager and steer the wheel onto them. Land it for their worth, miss and they are gone',
-  run(ctx) { allInLoop(ctx, { roulette: false }); },
+  run(ctx) { allInLoop(ctx, { hold: false }); },
 };
 
 export const allInUpgraded: PreviewScript = {
-  duration: 8400,
+  duration: 6400,
   scale: 0.9,
-  caption: 'Roulette Expert — stake HP on top of the cards with a marker on your bar, and two more seconds to aim',
-  run(ctx) { allInLoop(ctx, { roulette: true }); },
+  caption: 'Never Quit!: hold Q while the wheel is out. It hits harder the longer you hold, and gets much smaller',
+  run(ctx) { allInLoop(ctx, { hold: true }); },
 };
 
 // ── Passives ──────────────────────────────────────────────────────────
@@ -715,7 +657,7 @@ export const allInUpgraded: PreviewScript = {
 export const theHand: PreviewScript = {
   duration: 9000,
   scale: 0.9,
-  caption: 'Three cards, dealt at random, one back every 2.5 seconds — and one of them is highlighted',
+  caption: 'Three cards, dealt at random, one back every 5 seconds — and one of them is highlighted',
   run(ctx) {
     const s = stageIt(ctx);
     const cards: HandCard[] = Array.from({ length: BASE_HAND_SIZE }, () => randomCard());
@@ -769,14 +711,14 @@ export const theDeck: PreviewScript = {
       color: '#ffffff', align: 'center',
     }).setOrigin(0.5).setDepth(9)));
 
-    // Every card in the pool, laid out — base nine on the top row, New Cards! below.
+    // Every card in the pool, laid out.
     ctx.onFrame((_dt, elapsed) => {
       const t = elapsed / 1000;
       g.clear();
       CARDS.forEach((c, i) => {
-        const row = c.nu ? 1 : 0;
-        const col = c.nu ? i - 9 : i;
-        const per = c.nu ? 8 : 9;
+        const row = i >= 9 ? 1 : 0;
+        const col = row ? i - 9 : i;
+        const per = row ? 8 : 9;
         const x = ctx.w * 0.5 + (col - (per - 1) / 2) * (ctx.w * 0.09);
         const y = ctx.h * (row === 0 ? 0.4 : 0.74);
         const lit = Math.floor(elapsed / 550) % CARDS.length === i;
@@ -790,8 +732,6 @@ export const theDeck: PreviewScript = {
       });
     });
 
-    label(ctx, ctx.w * 0.5, ctx.h * 0.4 - 30, 'the base nine — always drawable', FATE.mint);
-    label(ctx, ctx.w * 0.5, ctx.h * 0.74 - 30, 'New Cards! — only with the Click upgrade', FATE.gold);
     label(ctx, ctx.w * 0.5, ctx.h - 10,
       '👑 Emperor is 10× rarer than anything else · 🪙 💚 💪 deal no damage at all', FATE.teal);
   },
@@ -842,122 +782,92 @@ export const perkPaper: PreviewScript = {
 
 // ── Mastery ───────────────────────────────────────────────────────────
 
-export const masteryCycle: PreviewScript = {
+export const masteryLuck: PreviewScript = {
   duration: 8000,
   scale: 0.9,
-  caption: 'Right-click to bin a card. Every third one binned deals you two fresh ones at once',
+  caption: 'Bad breaks fill the bar. Pour it out and the next thing you do is very lucky',
   run(ctx) {
     const s = stageIt(ctx);
-    const cards: HandCard[] = Array.from({ length: BASE_HAND_SIZE }, () => randomCard());
-    let selected = 0;
-    let binned = 0;
-    hand(ctx, () => ({ cards, selected }));
-
-    const counter = ctx.adopt(ctx.scene.add.text(ctx.w * 0.5, 14, '', {
-      fontSize: '11px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif',
-      color: hex(FATE.mint),
-    }).setOrigin(0.5).setDepth(21));
-    ctx.onFrame(() => counter.setText(`binned ${binned % CYCLE_BIN_TARGET} / ${CYCLE_BIN_TARGET}`));
-
-    for (let i = 0; i < 6; i++) {
-      ctx.at(600 + i * 1100, () => {
-        if (!cards.length) return;
-        selected = 0;
-        const c = cards.shift()!;
-        binned++;
-        s.fx.cards(ctx.cx, ctx.cy - 6, 3, { face: FATE.ash, tones: HOUSE_TONES, depth: 8, fall: 120, life: 620 });
-        tick(ctx, ctx.cx, ctx.cy - 30, `🗑 ${c.def.emoji} BINNED`, FATE.ash);
-        if (binned % CYCLE_BIN_TARGET !== 0) return;
-        // Three thrown away, two dealt straight back — a net loss of one, bought instantly.
-        for (let k = 0; k < CYCLE_DRAW_COUNT; k++) cards.push(randomCard());
-        s.fx.fan(ctx.cx, ctx.cy - 10, 38, 460, 6, HOUSE_TONES);
-        s.fx.ring(ctx.cx, ctx.cy, 8, 46, FATE.mint, 340, 3, 5);
-        tick(ctx, ctx.cx, ctx.cy - 48, `🂠 +${CYCLE_DRAW_COUNT} DEALT`, FATE.mint);
-      });
-    }
-
-    label(ctx, ctx.w * 0.5, ctx.h - 52,
-      `3 binned for 2 dealt — a net loss of one card, bought instantly instead of over ${DRAW_INTERVAL_MS * 3 / 1000}s`,
-      FATE.teal);
+    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(20));
+    let luck = 0.35, stake = 0, pour = false;
+    let die: { face: number; rolledAt: number; at: Mark } | null = null;
+    const home: Mark = { x: ctx.cx, y: ctx.cy + 26 };
+    heldDie(ctx, () => die);
+    ctx.onFrame((dt, elapsed) => {
+      if (pour) { const n = Math.min(luck, dt / 2600); luck -= n; stake += n; }
+      const t = elapsed / 1000;
+      g.clear();
+      drawFateBar(g, ctx.tint, { x: ctx.w / 2, y: 16, w: Math.min(220, ctx.w * 0.7), h: 9, value: luck, staked: stake, karma: false, t });
+      drawLuckButton(g, ctx.tint, ctx.w / 2, 34, 110, 13, false, pour, stake, luck > 0);
+      for (let i = 0; i < Math.floor(stake * 6); i++) {
+        const a = -t * 2.4 + i * 1.05;
+        drawClover(g, ctx.tint, ctx.cx + Math.cos(a) * 36, ctx.cy + Math.sin(a) * 30, 6, a, 'jackpot');
+      }
+    });
+    const roll = (at: number, face: number, gain: number) => ctx.at(at, () => {
+      die = { face, rolledAt: at, at: home };
+      s.av.play('raise', -Math.PI / 2, 500);
+      ctx.at(560, () => { luck = Math.min(1, luck + gain); if (gain) tick(ctx, ctx.w / 2, 54, `ROLLED ${face} · LUCK UP`, FATE.gold); });
+    });
+    roll(400, 1, 0.3);
+    roll(1700, 2, 0.35);
+    ctx.at(3000, () => { pour = true; die = null; });
+    ctx.at(5700, () => {
+      pour = false; stake = 0; luck = 0;
+      s.fx.ring(ctx.cx, ctx.cy, 14, 100, FATE.gold, 420, 6, 6);
+      s.fx.chips(ctx.cx, ctx.cy, 12, 60, 9, FATE.gold);
+      die = { face: 6, rolledAt: 5700, at: { x: home.x - 14, y: home.y } };
+      const twin = { face: 6, rolledAt: 5700, at: { x: home.x + 14, y: home.y } };
+      heldDie(ctx, () => twin);
+      tick(ctx, ctx.w / 2, 54, 'WHOLE BAR: TWO SIXES', FATE.gold);
+    });
+    label(ctx, ctx.w * 0.5, ctx.h - 12, 'hold the button, or right-click, to pour', FATE.mint);
   },
 };
 
-export const masteryTarotOfFate: PreviewScript = {
-  duration: 10000,
+export const masteryFateweaver: PreviewScript = {
+  duration: 9000,
   scale: 0.9,
   bodyTexture: '',
-  caption: 'The hovered card becomes ×4 — and picks up a curse that fires the moment you play it',
+  caption: 'A hooded scribe with a deck of tarot cards, a price in karma, and every key changed',
   run(ctx) {
-    const home: Mark = { x: ctx.cx, y: ctx.cy };
-    const s = drivenCaster(ctx, home);
-    const foe: Mark = { x: ctx.w * 0.78, y: ctx.h * 0.3 };
+    const at: Mark = { x: ctx.w * 0.34, y: ctx.h * 0.42 };
+    const foe: Mark = { x: ctx.w * 0.76, y: ctx.h * 0.42 };
     dummy(ctx, foe);
-
-    const striker = CARDS.find((c) => c.type === 'striker')!;
-    const cards: HandCard[] = Array.from({ length: BASE_HAND_SIZE }, () => randomCard());
-    cards[2] = fresh(striker);
-    let selected = 2;
-    let hovered = 2;
-    hand(ctx, () => ({ cards, selected, hovered }));
-
-    // The curse is drawn on the card before you commit — this is a decision, not a punishment.
-    const curseIdx = 5; // 💀 Cursed
-    ctx.at(700, () => {
-      cards[2].great = true;
-      cards[2].curse = curseIdx;
-      s.av.play('flex');
-      s.fx.ring(home.x, home.y, 54, 18, FATE.great, 460, 5, 5);
-      s.fx.sparkle(home.x, home.y - 10, 12, 34, 10, FATE.great);
-      tick(ctx, home.x, home.y - 34, '🔮 GREATLY ENCHANTED', FATE.great);
-      tick(ctx, home.x, home.y - 52, `×${GREAT_ENCHANT_MULT} · ${CURSES[curseIdx].emoji} ${CURSES[curseIdx].name.toUpperCase()}`, FATE.curse);
+    if (ctx.scene.textures.exists('elem-fate')) ctx.adopt(ctx.scene.add.image(at.x, at.y, 'elem-fate').setDepth(5));
+    const wfx = ctx.capture(() => new WeaverFx(ctx.scene, ctx.tint).setSink(ctx.sink));
+    const rig: { av?: WeaverAvatar } = {};
+    const av = ctx.useAvatar(() => (rig.av = new WeaverAvatar(ctx.scene, ctx.tint)));
+    let karma = 0.1;
+    ctx.onFrame((dt) => { av.setFacing(0); rig.av?.setKarma(karma); av.update(dt, at.x, at.y, 1); });
+    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
+    const hud = ctx.adopt(ctx.scene.add.graphics().setDepth(20));
+    const cards = (['fool', 'stick', 'queen'] as TarotId[]).map((id, i) => {
+      const c = ctx.adopt(ctx.scene.add.graphics().setDepth(19).setPosition(ctx.w / 2 + (i - 1) * 42, ctx.h - 32));
+      drawTarotCard(c, id, { w: 34, h: 48 });
+      return c;
     });
-    ctx.at(2400, () => {
-      // A second Tarot is refused outright rather than stacking.
-      tick(ctx, home.x, home.y - 34, '🔮 ALREADY GREATLY ENCHANTED', FATE.enchant);
-    });
-
-    ctx.at(4000, () => {
-      selected = 2;
-      throwCard(ctx, s, home, foe, cards[2]);
-      cards[2].great = false;
-      cards[2].curse = -1;
-      wearCard(ctx, s, cards, 2);
-      selected = 0;
-      hovered = -1;
-    });
-    // …and the curse fires on the play, not on the enchant.
-    ctx.at(4400, () => {
-      tick(ctx, home.x, home.y - 34, `${CURSES[curseIdx].emoji} CURSED`, FATE.curse);
-      const g = ctx.adopt(ctx.scene.add.graphics().setDepth(11));
-      interface B { x: number; y: number; vx: number; vy: number; dead: boolean }
-      const bullets: B[] = [];
-      for (let i = 0; i < 15; i++) {
-        const left = i % 2 === 0;
-        const y = 20 + (i / 15) * (ctx.h - 40);
-        const a = Math.atan2(home.y - y, (left ? home.x : home.x) - (left ? 0 : ctx.w));
-        bullets.push({ x: left ? 0 : ctx.w, y, vx: Math.cos(a) * 300, vy: Math.sin(a) * 300, dead: false });
+    let balls = 0, fast = false;
+    let orb = -1;
+    ctx.onFrame((_dt, elapsed) => {
+      const t = elapsed / 1000;
+      g.clear(); hud.clear();
+      drawFateBar(hud, ctx.tint, { x: ctx.w / 2, y: 14, w: Math.min(220, ctx.w * 0.7), h: 9, value: karma, staked: 0, karma: true, t });
+      for (let i = 0; i < balls; i++) {
+        const a = t * (fast ? 11 : 3.8) + i * 2.09;
+        drawWeaverShot(g, ctx.tint, 'ball', at.x + Math.cos(a) * 46, at.y + Math.sin(a) * 46, a, 9, t, false, i);
       }
-      ctx.onFrame((dt, elapsed) => {
-        const step = dt / 1000;
-        g.clear();
-        for (const b of bullets) {
-          if (b.dead) continue;
-          b.x += b.vx * step;
-          b.y += b.vy * step;
-          if (Phaser.Math.Distance.Between(b.x, b.y, home.x, home.y) <= 20) {
-            b.dead = true;
-            tick(ctx, home.x + (Math.random() - 0.5) * 20, home.y - 12, '3', FATE.curse);
-            continue;
-          }
-          if (b.x < -20 || b.x > ctx.w + 20) { b.dead = true; continue; }
-          FateFx.drawCurseBullet(g, ctx.tint, b.x, b.y, Math.atan2(b.vy, b.vx), elapsed / 1000);
-        }
-      });
+      if (orb >= 0) {
+        const k = (elapsed - orb) / 700;
+        drawWeaverShot(g, ctx.tint, 'orb', at.x + (foe.x - at.x) * k, at.y, 0, 15, t, false);
+        if (k >= 1) { orb = -1; wfx.motes(foe.x, foe.y, 0xffc4ea, 14, 24, 30); tick(ctx, foe.x, foe.y - 16, '30', 0xff8ad0); }
+      }
     });
-
-    label(ctx, ctx.w * 0.5, 12,
-      `×${GREAT_ENCHANT_MULT} — a ${striker.dmg} Striker becomes ${striker.dmg * GREAT_ENCHANT_MULT}`, FATE.great);
-    label(ctx, ctx.w * 0.5, 26,
-      `${TAROT_COOLDOWN_MS / 1000}s cooldown · nine curses, and the card shows you which`, FATE.curse);
+    ctx.at(300, () => wfx.unfold(at.x, at.y, false));
+    ctx.at(1300, () => { balls = 3; av.play('raise', -Math.PI / 2, 500); cards[0].setAlpha(0.25); tick(ctx, at.x, at.y - 60, 'THE FOOL', WEAVE.glint); });
+    ctx.at(3100, () => { fast = true; av.play('sweep', 0, 320); wfx.staff(() => at, 0, 70, false); cards[1].setAlpha(0.25); tick(ctx, at.x, at.y - 60, 'THE STICK: FASTER, LONGER', WEAVE.glint); });
+    ctx.at(5200, () => { orb = 5200; av.play('clap', 0); cards[2].setAlpha(0.25); tick(ctx, at.x, at.y - 60, 'THE QUEEN', WEAVE.glint); });
+    ctx.at(6300, () => { karma = 0.85; tick(ctx, ctx.w / 2, 34, 'DRAW NOW · KARMA UP', WEAVE.karmaHot); for (const c of cards) c.setAlpha(1); });
+    ctx.at(7400, () => { wfx.bolt(at.x, at.y); karma = 0.7; tick(ctx, at.x, at.y - 60, 'KARMA STRIKES', WEAVE.karmaHot); });
   },
 };

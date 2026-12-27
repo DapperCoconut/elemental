@@ -847,21 +847,6 @@ export class BootScene extends Phaser.Scene {
     gfx.strokeCircle(24, 24, 22);
     gfx.generateTexture('elem-slime', 48, 48);
 
-    // Acid Whip lash: a drop, not a bar — a fat leading head with a thin tail dragging behind
-    // it, so a lash reads as flung liquid even at 16px.
-    gfx.clear();
-    gfx.fillStyle(0x143d0a);
-    gfx.fillEllipse(11, 6, 10, 9);
-    gfx.fillTriangle(0, 5, 0, 7, 8, 6);
-    gfx.fillStyle(0x66cc44);
-    gfx.fillEllipse(11, 6, 7.5, 6.6);
-    gfx.fillTriangle(2, 5.4, 2, 6.6, 8, 6);
-    gfx.fillStyle(0x88ff33);
-    gfx.fillEllipse(11.4, 5.6, 4.4, 3.8);
-    gfx.fillStyle(0xccff88, 0.95);
-    gfx.fillCircle(10.2, 4.6, 1.5);
-    gfx.generateTexture('proj-acid-whip', 16, 12);
-
     // Venom Inject blob: the hitbox sprite. SlimeKit draws the live, poison-coloured blob over it.
     gfx.clear();
     gfx.fillStyle(0x143d0a);
@@ -973,6 +958,23 @@ export class BootScene extends Phaser.Scene {
     gfx.fillTriangle(3, 6, 3, 11, 20, 10);
     gfx.generateTexture('proj-light-triangle', 24, 20);
 
+    // Sun blast (Light's click): a small sun, short rays off a hot rim round a white-gold core.
+    gfx.clear();
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), r = i % 2 ? 11.5 : 13.5;
+      gfx.fillStyle(i % 2 ? 0xff8800 : 0xffdd44, 1);
+      gfx.fillTriangle(14 + c * r, 14 + s * r, 14 - s * 3.4 + c * 6, 14 + c * 3.4 + s * 6, 14 + s * 3.4 + c * 6, 14 - c * 3.4 + s * 6);
+    }
+    gfx.fillStyle(0xffaa22, 1);
+    gfx.fillCircle(14, 14, 9);
+    gfx.fillStyle(0xffdd44, 1);
+    gfx.fillCircle(14, 14, 7.4);
+    gfx.fillStyle(0xfff4a8, 1);
+    gfx.fillCircle(14, 14, 5.4);
+    gfx.fillStyle(0xffffff, 1);
+    gfx.fillCircle(12.5, 12, 2.8);
+    gfx.generateTexture('proj-light-sun', 28, 28);
+
     // Magnet element texture: a plain orb of the element's crimson (MAGNET.red). The horseshoe
     // the rig wears on its crown and the red/blue pole hands carry the magnet; the body is clean.
     // (magnet-rod, proj-nail, magnet-orb and magnet-wall used to live here. MagnetKit draws
@@ -1033,42 +1035,16 @@ export class BootScene extends Phaser.Scene {
     gfx.generateTexture('proj-gunpowder-musket', 20, 5);
     gfx.clear();
 
-    // Metal chain link projectile — an oval link with a lit top edge
+    // Metal's bloodsteel shrapnel: a barbed red shard, point to the right. MetalKit paints the
+    // flying one over it, so this is mostly the body.
     gfx.clear();
-    gfx.lineStyle(3, 0x2b2228, 1);
-    gfx.strokeEllipse(7, 6, 12, 8);
-    gfx.lineStyle(2, 0x8fa0b0, 1);
-    gfx.strokeEllipse(7, 6, 11, 7);
-    gfx.lineStyle(1, 0xc9d6e2, 1);
-    gfx.beginPath();
-    gfx.moveTo(3, 3.5);
-    gfx.lineTo(11, 3.5);
-    gfx.strokePath();
-    gfx.generateTexture('proj-metal-chain', 14, 12);
-
-    // Metal grenade — small dark circle
-    gfx.clear();
-    gfx.fillStyle(0x445544);
-    gfx.fillCircle(9, 9, 9);
-    gfx.lineStyle(1, 0x88aa88);
-    gfx.strokeCircle(9, 9, 9);
-    gfx.generateTexture('proj-metal-grenade', 18, 18);
-
-    // Metal RPG rocket — elongated shape
-    gfx.clear();
-    gfx.fillStyle(0xcc5511);
-    gfx.fillRect(0, 3, 22, 7);
-    gfx.fillStyle(0xff8844);
-    gfx.fillTriangle(22, 0, 22, 13, 30, 6);
-    gfx.generateTexture('proj-metal-rpg', 30, 13);
-
-    // Metal taser bolt — electric yellow circle
-    gfx.clear();
-    gfx.fillStyle(0xffee22);
-    gfx.fillCircle(8, 8, 8);
-    gfx.lineStyle(2, 0xffffff);
-    gfx.strokeCircle(8, 8, 8);
-    gfx.generateTexture('proj-metal-taser', 16, 16);
+    gfx.fillStyle(0x2b0308);
+    gfx.fillPoints([{ x: 0, y: 6 }, { x: 6, y: 1 }, { x: 22, y: 6 }, { x: 6, y: 11 }], true);
+    gfx.fillStyle(0xd21f3c);
+    gfx.fillPoints([{ x: 2, y: 6 }, { x: 7, y: 2.5 }, { x: 20, y: 6 }, { x: 7, y: 9.5 }], true);
+    gfx.fillStyle(0xffb3bd);
+    gfx.fillPoints([{ x: 4, y: 5.6 }, { x: 7, y: 3 }, { x: 19, y: 5.8 }], true);
+    gfx.generateTexture('proj-metal-shard', 22, 12);
 
     // Rubber element texture — a plain glossy gum ball in the element's pink (RUBBER.maroon →
     // rose → blush). The spring on the rig's crown is the character; the body only says "rubber".

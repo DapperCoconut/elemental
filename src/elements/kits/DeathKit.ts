@@ -533,6 +533,8 @@ export interface DeathArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  get shiftKey(): Phaser.Input.Keyboard.Key;
   get pointerWasDown(): boolean;
   get elementId(): string;
   get npcElementId(): string;
@@ -558,7 +560,7 @@ export interface DeathArenaApi {
   setStatusIndicator(id: string, status: CustomStatus | null): void;
   get masteryActive(): boolean;
   get npcMasteryActive(): boolean;
-  /** Mastery: the enhancement bound over each of the player's slots this match. */
+  /** The mastery ability on `slot` (only `'shift'` has one), or null. */
   masteryBindFor(slot: string): string | null;
   /** …and the opponent's, for a Nightmare bot or a remote player running the mastery. */
   npcMasteryBindFor(slot: string): string | null;
@@ -727,22 +729,10 @@ export class DeathKit {
       && (owner === 'player' ? this.api.masteryActive : this.api.npcMasteryActive);
   }
 
-  /**
-   * Which slot Delay The Inevitable was dropped on, or null. Q is not scanned — `excludeSlots`
-   * refuses it, because the Deal is the only thing in the kit that can give the eight seconds back.
-   */
-  private delaySlot(owner: Owner): 'e' | 'r' | 'f' | null {
-    if (!this.masteryOn(owner)) return null;
-    for (const s of ['e', 'r', 'f'] as const) {
-      const bind = owner === 'player' ? this.api.masteryBindFor(s) : this.api.npcMasteryBindFor(s);
-      if (bind === DELAY_ID) return s;
-    }
-    return null;
-  }
-
-  /** The player's key for a bound slot. */
-  private keyFor(slot: 'e' | 'r' | 'f'): Phaser.Input.Keyboard.Key {
-    return slot === 'e' ? this.api.eKey : slot === 'r' ? this.api.rKey : this.api.fKey;
+  /** Whether this side has Delay The Inevitable this match. */
+  private hasDelay(owner: Owner): boolean {
+    if (!this.masteryOn(owner)) return false;
+    return (owner === 'player' ? this.api.masteryBindFor('shift') : this.api.npcMasteryBindFor('shift')) === DELAY_ID;
   }
 
   /** Only ever recorded for the player: the grind is the human's, not the bot's. */
@@ -975,9 +965,6 @@ export class DeathKit {
     if (s.deal?.phase === 'shake' || s.dash) return;
 
     const ctx = this.api.buildPlayerContext(mouseX, mouseY);
-    // Mastery: whichever of E/R/F the delay was dropped on stops being its own ability, so that
-    // key is skipped below and pressed for the delay instead.
-    const delayed = this.delaySlot('player');
 
     // ── The limb picker ──
     // Nothing here opens it. It is opened by a dash that actually landed (`landDash`), and what
@@ -1028,16 +1015,16 @@ export class DeathKit {
         this.api.showFloatingText(p.x, p.y - 46, '🗡️ LEFT IT', this.hex(DEA.pale));
         this.closePicker();
       }
-    } else if (delayed !== 'f' && Phaser.Input.Keyboard.JustDown(this.api.fKey)) {
+    } else if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) {
       // F is the dash, plainly. Whether it earns a menu is up to whether it hits anybody.
       p.castAbility('death-amputate', ctx);
     }
 
     if (pointer.isDown && !this.api.pointerWasDown && !clickTaken) p.castAbility('death-styx', ctx);
-    if (delayed !== 'e' && Phaser.Input.Keyboard.JustDown(this.api.eKey)) p.castAbility('death-disarm', ctx);
-    if (delayed !== 'r' && Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('death-riposte', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.eKey)) p.castAbility('death-disarm', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('death-riposte', ctx);
     if (Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('death-deal', ctx);
-    if (delayed && Phaser.Input.Keyboard.JustDown(this.keyFor(delayed))) this.tryDelay('player');
+    if (this.hasDelay('player') && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.tryDelay('player');
   }
 
   /**
@@ -2046,7 +2033,7 @@ export class DeathKit {
   // ── Mastery ────────────────────────────────────────────────────────────────
 
   /**
-   * Delay The Inevitable, from the bound key. Refuses rather than queues: the eight seconds are
+   * Delay The Inevitable, from SHIFT. Refuses rather than queues: the eight seconds are
    * a state, and pressing the key inside them would only pay the clock twice for one window.
    */
   private tryDelay(owner: Owner): void {
@@ -2103,7 +2090,7 @@ export class DeathKit {
     Sfx.playAt('status-haste', f.x, { volume: 0.7, rate: 0.7 });
   }
 
-  /** Online replay: the remote Death player pressed their bound key. */
+  /** Online replay: the remote Death player pressed their SHIFT. */
   doNpcDelay(): void {
     this.beginDelay('npc');
   }
@@ -2179,7 +2166,7 @@ export class DeathKit {
    */
   private updateNpcMastery(): void {
     const s = this.sides.npc;
-    if (!this.delaySlot('npc')) return;
+    if (!this.hasDelay('npc')) return;
     if (this.now < s.npcDelayCheckAt) return;
     s.npcDelayCheckAt = this.now + 250;
     const f = this.api.npc;
@@ -3686,15 +3673,6 @@ export class DeathKit {
    */
   getDodgeLengthMult(): number {
     return this.delaying('player') ? DELAY_DASH_MULT : 1;
-  }
-
-  /**
-   * Which of the bot's own slots the delay was dropped on, or undefined. Published into
-   * `NpcAiState` so `doDeathAbilities` stops pressing the ability that is no longer there — the
-   * kit casts the delay itself, so the AI only needs to know what it lost.
-   */
-  npcDelaySlot(): 'e' | 'r' | 'f' | undefined {
-    return this.delaySlot('npc') ?? undefined;
   }
 
   /**

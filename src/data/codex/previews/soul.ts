@@ -200,6 +200,16 @@ export const lantern: PreviewScript = {
           ctx.cx + Math.cos(ctx.aim) * 460, ctx.cy + Math.sin(ctx.aim) * 460, 22, life, elapsed / 1000);
       }
     });
+    // And the floor under it goes on burning.
+    const fire = ctx.adopt(ctx.scene.add.graphics().setDepth(2));
+    ctx.onFrame((_dt, elapsed) => {
+      fire.clear();
+      if (elapsed < 3800) return;
+      for (let d = 34; d <= 460; d += 34) {
+        SoulFx.drawSoulFire(fire, ctx.tint, SPIRIT_TONES, ctx.cx + Math.cos(ctx.aim) * d, ctx.cy + Math.sin(ctx.aim) * d, 20, elapsed / 1000 + d, 1);
+      }
+    });
+    ctx.at(4300, () => pop(ctx, ctx.tx, ctx.ty - 26, '−3', '#ff9c9c'));
     ctx.at(3800, () => {
       av.setHold(null);
       av.play('punch', ctx.aim, 260);
@@ -568,70 +578,63 @@ export const deathWhistleUpgraded: PreviewScript = {
 };
 
 /**
- * Turn's shared loop: three hostile bodies close in, the shriek goes out, and each is hauled
- * over on a thread and comes up in your colours, turning on the dummy. `tilt` adds Full Tilt (Q+):
- * the dummy is left half-turned.
+ * The Reaping's shared loop: a line of wounded bodies cut down one after another, the limit climbing
+ * with each, then the blow at the dummy. `harvest` adds the burst and the second soul (Q+).
  */
-function turnLoop(ctx: PreviewCtx, tilt: boolean): void {
+function reapLoop(ctx: PreviewCtx, harvest: boolean): void {
   const { fx, av } = stage(ctx);
-  const tiltGfx = tilt ? ctx.capture(() => ctx.scene.add.graphics().setDepth(7)) : null;
-  let tiltT = 0;
-  const crew = [
-    amalgam(ctx, { x: ctx.cx + 150, y: ctx.cy - 70 }),
-    amalgam(ctx, { x: ctx.cx + 190, y: ctx.cy + 50 }),
-    amalgam(ctx, { x: ctx.cx - 130, y: ctx.cy + 40 }),
-  ];
-  let turned = false;
-  for (const c of crew) c.st.tones = ROT_TONES;
-  ctx.onFrame((dt) => {
-    for (const c of crew) {
-      // Before the shriek they shamble at you; after it they go for the dummy.
-      const tx = turned ? ctx.tx : ctx.cx, ty = turned ? ctx.ty : ctx.cy;
-      const ang = Math.atan2(ty - c.y, tx - c.x);
-      const sp = 115;
-      c.vx = Math.cos(ang) * sp; c.vy = Math.sin(ang) * sp;
-      if (Phaser.Math.Distance.Between(c.x, c.y, tx, ty) > 40) {
-        c.x += c.vx * (dt / 1000) * 0.35; c.y += c.vy * (dt / 1000) * 0.35;
-      }
-    }
-    if (tiltGfx && turned) {
-      tiltT += dt / 1000;
-      tiltGfx.clear();
-      SoulFx.drawHalfTurned(tiltGfx, ctx.tint, ctx.tx, ctx.ty, 20, Math.atan2(crew[0].y - ctx.ty, crew[0].x - ctx.tx), tiltT, 1, 1);
-    }
+  const at = { x: ctx.cx, y: ctx.cy };
+  const spots = [[90, -62], [168, 48], [40, 66], [128, -14]];
+  const crew = spots.map(([dx, dy]) => ({ x: ctx.cx + dx, y: ctx.cy + dy, a: ctx.adopt(ctx.scene.add.image(ctx.cx + dx, ctx.cy + dy, 'husk').setDepth(5)) }));
+  const g = ctx.adopt(ctx.scene.add.graphics().setDepth(8));
+  let souls = 0, next = 0;
+  const label = ctx.adopt(ctx.scene.add.text(ctx.cx, 22, '', { fontSize: '12px', fontFamily: 'Arial Black', color: '#ccaaff' }).setOrigin(0.5).setDepth(12));
+  // The loop jumps the count ahead: a real chain runs from 20% to 100%.
+  const limits = [0.2, 0.3, 0.9, 1];
+  ctx.onFrame((_dt, elapsed) => {
+    g.clear();
+    const t = elapsed / 1000;
+    label.setText(next < crew.length ? `LIMIT ${Math.round(limits[next] * 100)}%   ☠ ${souls}` : `☠ ${souls}`);
+    const c = crew[next];
+    if (c) SoulFx.drawReapMark(g, ctx.tint, SPIRIT_TONES, c.x, c.y, 24, limits[next], Math.max(0.12, limits[next] - 0.08), true, t);
+    else if (elapsed < 5000) SoulFx.drawReapMark(g, ctx.tint, SPIRIT_TONES, ctx.tx, ctx.ty, 34, 0.15, 0.3, true, t);
   });
-  ctx.at(1300, () => {
-    av.play('raise', ctx.aim, 700);
-    fx.shriek(ctx.cx, ctx.cy, 200, 760, 8, SPIRIT_TONES);
-    fx.ring(ctx.cx, ctx.cy, 200, 16, SOUL.orchid, 620, 4, 6);
-    crew.forEach((c, i) => ctx.at(120 + i * 110, () => {
-      fx.tether(ctx.cx, ctx.cy, c.x, c.y, 420, 5, SPIRIT_TONES);
-      fx.soulRise(c.x, c.y + 6, 44, 560, 5, SPIRIT_TONES);
-      c.st.tones = SPIRIT_TONES;
-    }));
-    ctx.at(500, () => {
-      turned = true;
-      pop(ctx, ctx.cx, ctx.cy - 50, '🔄 3 TURNED', '#cc99ff', 12);
-      if (tilt) {
-        fx.immolate(ctx.tx, ctx.ty, 46, { tones: ROT_TONES, wisps: 12, motes: 4, duration: 560 });
-        fx.ring(ctx.tx, ctx.ty, 60, 8, SOUL.rot, 480, 4, 8);
-      }
-    });
-  });
+  const go = (x: number, y: number, final: boolean): void => {
+    const a = Math.atan2(y - at.y, x - at.x);
+    fx.tether(at.x, at.y, x, y, 260, 5, SPIRIT_TONES);
+    fx.wisps(at.x, at.y, 7, { speed: 90, size: 3, life: 460, rise: -30, depth: 6 });
+    at.x = x - Math.cos(a) * 36; at.y = y - Math.sin(a) * 36;
+    ctx.moveCaster(at.x, at.y, { facing: a });
+    av.play('sweep', a);
+    fx.scythe(x, y, a, final ? 78 : 55, final ? 420 : 320, 9);
+    fx.soulRise(x, y, final ? 130 : 74, final ? 1000 : 640, 7);
+  };
+  crew.forEach((c, i) => ctx.at(900 + i * 850, () => {
+    go(c.x, c.y, false);
+    c.a.setVisible(false);
+    next = i + 1;
+    souls += harvest ? 2 : 1;
+    pop(ctx, c.x, c.y - 30, harvest ? '+2 SOULS' : '+1 SOUL', '#ddbbff');
+    if (harvest) {
+      fx.immolate(c.x, c.y, 82, { wisps: 14, motes: 4, duration: 520 });
+      fx.ring(c.x, c.y, 14, 110, SOUL.lilac, 460, 5, 6);
+    }
+  }));
+  ctx.at(4900, () => { go(ctx.tx, ctx.ty, true); pop(ctx, ctx.tx, ctx.ty - 40, 'EXECUTED', '#ff9c9c', 13); });
 }
 
-export const turn: PreviewScript = {
-  duration: 5600,
+export const reaping: PreviewScript = {
+  duration: 6600,
   scale: 0.9,
-  caption: 'Q — every hostile amalgam and zombie within 240px turns and fights for you',
-  run(ctx) { turnLoop(ctx, false); },
+  caption: 'Q — cut down zombie after zombie: each execution readies it again and raises the limit, until it is the enemy\'s turn',
+  run(ctx) { reapLoop(ctx, false); },
 };
 
-export const turnUpgraded: PreviewScript = {
-  duration: 5600,
+export const reapingUpgraded: PreviewScript = {
+  duration: 6600,
   scale: 0.9,
-  caption: 'Full Tilt — the enemy is left half-turned, and every husk on the field hunts them',
-  run(ctx) { turnLoop(ctx, true); },
+  caption: 'Harvest of the Many — two souls for each execution, and a 110px burst of soul damage round the body',
+  run(ctx) { reapLoop(ctx, true); },
 };
 
 // ══ PASSIVES ══════════════════════════════════════════════════════════
@@ -909,31 +912,31 @@ export const masteryCorpsePrince: PreviewScript = {
 export const masteryGraveMistake: PreviewScript = {
   duration: 6800,
   scale: 0.9,
-  caption: 'Mastery — a hostile 200 HP Alpha; kill it and the key becomes a 25-damage Soul Screech',
+  caption: 'Mastery — a hostile 340 HP Alpha; it breaks into five husks, and the key becomes Soul Drain',
   run(ctx) {
     const { fx, av } = stage(ctx, { noDummy: true });
     const gx = ctx.cx + 180, gy = ctx.cy - 10;
     grave(ctx, { x: gx, y: gy, born: 200 });
-    let hostile = true;
+    let dead = false;
     const alpha = amalgam(ctx, { x: gx, y: gy, size: 30, alpha: true, born: 1000 });
     const crown = ctx.adopt(ctx.scene.add.graphics().setDepth(7));
     let hp = 1;
     ctx.onFrame((dt, elapsed) => {
       crown.clear();
-      if (elapsed < 1000) return;
+      if (elapsed < 1000 || dead) return;
       // 85 px/s, and it comes for you.
-      const target = hostile ? { x: ctx.cx, y: ctx.cy } : { x: ctx.tx, y: ctx.ty };
+      const target = { x: ctx.cx, y: ctx.cy };
       const ang = Math.atan2(target.y - alpha.y, target.x - alpha.x);
       const d = Phaser.Math.Distance.Between(alpha.x, alpha.y, target.x, target.y);
       if (d > 40) { alpha.vx = Math.cos(ang) * 85; alpha.vy = Math.sin(ang) * 85; }
       else { alpha.vx = 0; alpha.vy = 0; }
       alpha.x += alpha.vx * (dt / 1000); alpha.y += alpha.vy * (dt / 1000);
-      alpha.st.angered = hostile;
-      SoulFx.drawAlphaCrown(crown, ctx.tint, SPIRIT_TONES, alpha.x, alpha.y, 26, elapsed / 1000, hostile);
+      alpha.st.angered = true;
+      SoulFx.drawAlphaCrown(crown, ctx.tint, SPIRIT_TONES, alpha.x, alpha.y, 26, elapsed / 1000, true);
       // Its health bar, because the whole ability is a fight you have to win.
       crown.fillStyle(0x222222, 1);
       crown.fillRect(alpha.x - 24, alpha.y - 48, 48, 6);
-      crown.fillStyle(hostile ? 0xff2222 : 0x44ff88, 1);
+      crown.fillStyle(0xff2222, 1);
       crown.fillRect(alpha.x - 24, alpha.y - 48, 48 * hp, 6);
     });
     ctx.at(1000, () => {
@@ -952,29 +955,29 @@ export const masteryGraveMistake: PreviewScript = {
         ctx.scene.tweens.add({ targets: t, y: t.y - 12, alpha: 0, duration: 1600 });
       }));
     });
-    // Bring it down and it turns.
+    // Bring it down and it comes apart.
+    const bits: PreviewAmalgam[] = [];
     [2400, 3000, 3600, 4200].forEach((at, i) => ctx.at(at, () => {
       hp = 0.75 - i * 0.25;
       fx.flash(alpha.x, alpha.y, 30, 7, ANGERED_TONES);
-      if (i === 3) {
-        hostile = false;
-        hp = 1;
-        fx.wispBloom(alpha.x, alpha.y, 70, 720, 6, SPIRIT_TONES);
-        const t = ctx.adopt(ctx.scene.add.text(alpha.x, alpha.y - 62, '💀 IT RISES FOR YOU', {
-          fontSize: '11px', fontFamily: 'Arial Black', color: '#ccaaff',
-        }).setOrigin(0.5).setDepth(12));
-        ctx.scene.tweens.add({ targets: t, y: t.y - 14, alpha: 0, duration: 1800 });
+      if (i < 3) return;
+      dead = true;
+      fx.wispBloom(alpha.x, alpha.y, 70, 720, 6, SPIRIT_TONES);
+      pop(ctx, alpha.x, alpha.y - 62, '5 HUSKS, 5 CORPSES', '#ccaaff');
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2;
+        bits.push(amalgam(ctx, { x: alpha.x + Math.cos(a) * 54, y: alpha.y + Math.sin(a) * 54, size: 13 }));
       }
+      alpha.x = -999;
     }));
-    // And the key becomes Soul Screech.
-    ctx.at(5200, () => {
-      av.play('raise', ctx.aim, 500);
-      fx.shriek(ctx.cx, ctx.cy, 165, 720, 8, SPIRIT_TONES);
-      fx.ring(ctx.cx, ctx.cy, 14, 165, SOUL.lilac, 620, 5, 5);
-      const t = ctx.adopt(ctx.scene.add.text(ctx.cx, ctx.cy - 58, 'SOUL SCREECH — 25 DMG · HEALS ALLIES', {
-        fontSize: '10px', fontFamily: 'Arial Black', color: '#eeddff',
-      }).setOrigin(0.5).setDepth(12));
-      ctx.scene.tweens.add({ targets: t, y: t.y - 14, alpha: 0, duration: 1800 });
+    // And the key becomes Soul Drain.
+    const cord = ctx.adopt(ctx.scene.add.graphics().setDepth(7));
+    ctx.at(5200, () => av.play('punch', ctx.aim, 500));
+    ctx.onFrame((_dt, elapsed) => {
+      cord.clear();
+      const b = bits[0];
+      if (elapsed < 5200 || !b) return;
+      SoulFx.drawDrain(cord, ctx.tint, SPIRIT_TONES, ctx.cx, ctx.cy, b.x, b.y, 60, elapsed / 1000, 1);
     });
   },
 };

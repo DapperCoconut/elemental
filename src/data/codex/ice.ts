@@ -274,7 +274,7 @@ const ice: ElementCodex = {
         + 'every stack they take for the rest of the match last 10s. A Piton fired into it sticks: walk '
         + 'into it to climb on and ride it, and every shot you fire from on top launches you with it. '
         + 'Unlit, it melts after 20 seconds. 20s cooldown.',
-      cast: 'Bindable to R, F or Q. Sets the bomb down in front of you; shoot it to light and launch it.',
+      cast: 'SHIFT. Sets the bomb down in front of you; shoot it to light and launch it.',
       effects: [
         { tag: 'summon', label: 'The bomb', detail: 'A 15px bomb set down 62px ahead of you. It bounces off the walls and, unlit, melts after 20s.' },
         { tag: 'movement', label: 'Launching it', detail: 'A shot launches it at 330 px/s × (shot damage ÷ 8), between ×0.8 and ×2.2.' },

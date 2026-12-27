@@ -266,9 +266,9 @@ const fortune: ElementCodex = {
         + 'kills you). The blood sprays out of the other side of you — away from the cursor — in a '
         + 'rough, widening splatter about 165px long, with a few stray drops off to the sides. Half a '
         + 'second later it sets, from the near end outward, into gold. Standing on your gold pays 1 gold '
-        + 'every 2 seconds. The gold stays for the rest of the match, and you can lay more. Bindable to '
-        + 'R, F or Q. 7s cooldown.',
-      cast: 'The bound key (R, F or Q). Aim away from where you want the gold. 7s cooldown.',
+        + 'every 2 seconds. The gold stays for the rest of the match, and you can lay more. '
+        + '7s cooldown.',
+      cast: 'SHIFT. Aim away from where you want the gold. 7s cooldown.',
       effects: [
         { tag: 'cost', label: 'The stab', detail: '18 damage to yourself. Never the killing blow.' },
         { tag: 'summon', label: 'Golden blood', detail: '11 blots in a widening spray plus 3 strays, opposite the cursor. Permanent.' },
@@ -276,7 +276,7 @@ const fortune: ElementCodex = {
       ],
       notes: [
         'The dagger cuts gold health first, and cut gold health pays — after a Rebirth the stab partly pays for itself.',
-        'A Gold NPC on Nightmare binds it over Rebirth, stabs whenever it is above 60% health and walks onto its gold.',
+        'A Gold NPC on Nightmare stabs whenever it is above 60% health and walks onto its gold.',
         'Online the splatter is laid from the same seed on both machines, so both floors match.',
       ],
     },

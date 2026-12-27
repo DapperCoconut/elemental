@@ -235,8 +235,8 @@ const psychic: ElementCodex = {
         + '0.6s stun. An ability key also makes that ability\'s cooldown 50% longer — the one just '
         + 'started and every cast of it for 8 seconds. A movement key (Space included) slows them 30% '
         + 'for 3 seconds. Only fresh presses count: a key already held when you call it does not. '
-        + 'Choose within 4 seconds or it lapses. Bindable to R, F or Q. 14s cooldown.',
-      cast: 'The bound key (R, F or Q), then any key to make the call.',
+        + 'Choose within 4 seconds or it lapses. 14s cooldown.',
+      cast: 'SHIFT, then any key to make the call.',
       effects: [
         { tag: 'damage', label: 'Burst', detail: '25 damage to whoever pressed the called key.' },
         { tag: 'control', label: 'Stun', detail: '0.6 seconds: no moving, no casting.' },
@@ -247,7 +247,6 @@ const psychic: ElementCodex = {
       notes: [
         'Bots are read too: their "keys" are the directions they start moving in, the abilities they cast and, for Space, their projectile dodges. A husk\'s attack is its Click.',
         'A bot psychic predicts from what it has watched you press over the last few seconds.',
-        'Binding it over R, F or Q gives up the Knight, Rook or Queen for the match.',
       ],
     },
   },

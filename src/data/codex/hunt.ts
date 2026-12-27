@@ -590,7 +590,7 @@ const hunt: ElementCodex = {
         + 'enemy slow that multiplies with your own ×0.75, runs your trail marks at ×1.5 like you do, and '
         + 'under the Blood Moon grows to 1.4× size at ×1.35 speed and ×1.6 bite. 30s cooldown, one pup at '
         + 'a time.',
-      cast: 'Bindable to E, R or F in human form only. Q cannot take it, and the whistle does nothing while you are the beast or hybrid.',
+      cast: 'SHIFT, in human form only. The whistle does nothing while you are the beast or hybrid.',
       effects: [
         { tag: 'summon', label: 'The pup', detail: '15s of life, moving at 210 px/s. It aggroes anything within 420px and otherwise trots 46px behind you.' },
         { tag: 'damage', label: 'Bite', detail: '5 damage every 2s within 34px — 10 against any body that has a bolt buried in it.' },

@@ -251,12 +251,12 @@ const fire: ElementCodex = {
         'A bindable wave along your aim that deals no damage whatsoever. It pierces every enemy it '
         + 'passes through and leaves them Exposed for 5 seconds, so the next hit they take lands for '
         + '1.5×. 420px of range at 520 px/s, on its own 6s cooldown.',
-      cast: 'Bindable to R, F or Q. Fires along the aim and pierces every enemy it touches.',
+      cast: 'SHIFT. Fires along the aim and pierces every enemy it touches.',
       effects: [
         { tag: 'debuff', label: 'Exposed', detail: '5s of ☀️ Exposed on every enemy the wave passes through. The next hit they take deals 1.5×.' },
         { tag: 'damage', label: 'No damage of its own', detail: 'The wave deals 0. All of its value is in the multiplier it sets up.' },
         { tag: 'area', label: 'The wave', detail: '420px of range at 520 px/s, a 45px half-width band, 13px thick, with an 18px forgiveness pad on the target.' },
-        { tag: 'utility', label: 'Availability', detail: '6s cooldown, independent of whichever slot it is bound over.' },
+        { tag: 'utility', label: 'Availability', detail: '6s cooldown, on a clock of its own.' },
       ],
       notes: [
         'Fire damage over time ignores Exposed completely — burn and molten ticks are neither amplified nor consume the stack, so a burning target keeps its Exposed for a real hit.',

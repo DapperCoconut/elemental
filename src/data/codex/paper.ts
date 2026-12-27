@@ -318,9 +318,9 @@ const paper: ElementCodex = {
         + 'doubles as a slow, unstoppable, uninterruptible reposition. It costs 25 health off the bar and '
         + 'straight back on as weak HP, the grey layer that soaks a hit and drains at 3 a second, most of '
         + 'it draining while you are still in pieces — and it never takes your last point. 2.3 seconds of '
-        + 'scatter then one shard turning round every 0.185s, about 4.9 seconds all told. Cannot be bound '
-        + 'over Q. 32s cooldown.',
-      cast: 'The bound key, tapped. Cannot be bound over Q. 32s cooldown, on the kit\'s own timer rather than the slot\'s.',
+        + 'scatter then one shard turning round every 0.185s, about 4.9 seconds all told. '
+        + '32s cooldown.',
+      cast: 'SHIFT, tapped. 32s cooldown.',
       effects: [
         { tag: 'damage', label: 'The shards', detail: '14 pieces, 5 damage each, 13px reach against a normal body, launched in an even ring at 470–840 px/s and bouncing off the arena walls without losing speed.' },
         { tag: 'debuff', label: 'The bleed', detail: 'Every cut opens the pinwheel\'s bleed for 2 seconds: 2% of what the victim has left, every second. It refreshes rather than stacking.' },
@@ -335,8 +335,6 @@ const paper: ElementCodex = {
         'It is a panic button that hurts people, which is unusual: almost every escape in the game is a pure defensive spend. Fourteen shards bouncing around a small arena for five seconds is real damage, and the bleed on each of them is worth more against something with a big health pool.',
         'The reposition is the half that wins fights. Nothing can interrupt it, nothing can hit you during it, and you choose where it ends — so it is the answer to being cornered, to a Bombardment about to land, and to any ultimate with a wind-up.',
         'The weak HP is not a heal and is not meant to read as one. You are down 25 real health for the rest of the fight; what you get back is a few seconds of grey that you spend invincible and therefore mostly waste.',
-        'It is barred from Q by `excludeSlots`. The Herbology lotus is the only heal in the entire element, and binding a health cost over the one thing that pays it back would be a trap rather than a choice.',
-        'The cooldown lives on the kit\'s own timer, not the cooldown map, because the slot it is bound over still owns that — and it is broadcast by hand in online play for the same reason.',
         'Bots with the mastery on tear at 45% health or less, and put their rebuild point down 150px behind whoever they are fighting, so they come back somewhere useful rather than in the corner they were pinned in.',
       ],
     },

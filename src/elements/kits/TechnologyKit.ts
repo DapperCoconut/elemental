@@ -328,7 +328,7 @@ export interface TechArenaApi {
   buildPlayerContext(x: number, y: number): CastContext;
   /** True only when the player is technology AND Technology Mastery is switched on. */
   get masteryActive(): boolean;
-  /** Mastery enhancement id bound over the given ability slot, or null if that slot is unchanged. */
+  /** The mastery ability on `slot` (only `'shift'` has one), or null. */
   masteryBindFor(slot: string): string | null;
   /** Online: broadcast a bindable mastery cast so the peer's sim replays it. */
   broadcastMasteryCast(enhId: string): void;

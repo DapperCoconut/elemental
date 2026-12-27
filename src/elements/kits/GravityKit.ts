@@ -1575,12 +1575,9 @@ export class GravityKit implements KitModule {
 
   // ── Mastery: Apocalypse ────────────────────────────────────────────────────
 
-  private bindSlot(owner: Owner): string | null {
-    if (!this.mastered(owner)) return null;
-    for (const s of ['r', 'f', 'q']) {
-      if ((owner === 'player' ? this.api.masteryBind(s) : this.api.npcMasteryBind(s)) === APOCALYPSE_ID) return s;
-    }
-    return null;
+  private hasApocalypse(owner: Owner): boolean {
+    if (!this.mastered(owner)) return false;
+    return (owner === 'player' ? this.api.masteryBind('shift') : this.api.npcMasteryBind('shift')) === APOCALYPSE_ID;
   }
 
   /** What the camera shows. */
@@ -1621,7 +1618,7 @@ export class GravityKit implements KitModule {
     this.sfx(owner, 'black-hole', this.fighter(owner).x, 0.8, 0.5);
   }
 
-  /** The bound key: set the pattern, send it, or call it again. */
+  /** SHIFT: set the pattern, send it, or call it again. */
   private pressApocalypse(): boolean {
     const s = this.side('player'), p = this.api.player;
     if (s.placing) { this.skyGo('player'); return true; }
@@ -1848,11 +1845,11 @@ export class GravityKit implements KitModule {
   private relabelBars(): void {
     if (!this.isGrav('player')) { this.barsMode = ''; return; }
     const s = this.side('player');
-    const slot = this.bindSlot('player');
-    const mode = slot ? (s.placing ? 'Apocalypse: drop' : s.pattern ? 'Apocalypse' : 'Apocalypse: plan') : '';
+    const has = this.hasApocalypse('player');
+    const mode = has ? (s.placing ? 'Apocalypse: drop' : s.pattern ? 'Apocalypse' : 'Apocalypse: plan') : '';
     if (mode === this.barsMode) return;
     this.barsMode = mode;
-    if (slot) for (const bar of this.api.abilityBars) if (bar.abilityId === APOCALYPSE_ID) bar.lbl?.setText(`${slot.toUpperCase()}  ${mode}`);
+    if (has) for (const bar of this.api.abilityBars) if (bar.abilityId === APOCALYPSE_ID) bar.lbl?.setText(`SHIFT  ${mode}`);
   }
 
   // ── Drawing ────────────────────────────────────────────────────────────────
@@ -2008,7 +2005,7 @@ export class GravityKit implements KitModule {
       if (pressed && !this.placeMark('player', this.api.pointer.worldX, this.api.pointer.worldY, s.tier)) denied();
     } else if (down && !s.jet && p.getCooldownRatio(GRAVITY_ID.click) >= 1) cast(GRAVITY_ID.click);
 
-    const bound = this.bindSlot('player');
+    const bound = this.hasApocalypse('player');
     if (rightHit && !s.placing) {
       // A shot in hand goes first; with nothing held, right-click plans a new Apocalypse.
       if (s.held) this.launchHeld('player', Math.atan2(mouseY - p.y, mouseX - p.x));
@@ -2021,11 +2018,11 @@ export class GravityKit implements KitModule {
     if (just(eKey) && !cast(GRAVITY_ID.e)) denied();
     for (const [slot, key] of [['r', rKey], ['f', fKey], ['q', qKey]] as const) {
       if (!just(key)) continue;
-      if (slot === bound) { if (!this.pressApocalypse()) denied(); }
-      else if (slot === 'f') { if (s.slamArmedUntil <= this.now && !cast(GRAVITY_ID.f)) denied(); }
+      if (slot === 'f') { if (s.slamArmedUntil <= this.now && !cast(GRAVITY_ID.f)) denied(); }
       else if (slot === 'q') { if (s.jet || !cast(GRAVITY_ID.q)) denied(); }
       else if (!cast(GRAVITY_ID.r)) denied();
     }
+    if (bound && just(this.api.shiftKey) && !this.pressApocalypse()) denied();
     this.tickSlamArm();
   }
 
@@ -2202,33 +2199,33 @@ export class GravityKit implements KitModule {
     const tgt = b.target;
     if (s.placing) return null;
     const ready = (id: string): boolean => b.self.getCooldownRatio(id) >= 1;
-    const bound = this.bindSlot('npc');
+    const bound = this.hasApocalypse('npc');
     const aim = Math.atan2(b.aimY - b.self.y, b.aimX - b.self.x);
 
     if (!b.skipSpecials) {
       if (s.held && this.now - s.held.born > 350) {
-        const burst = bound !== 'r' && ready(GRAVITY_ID.r) && b.dist < 260;
+        const burst = ready(GRAVITY_ID.r) && b.dist < 260;
         if (burst) { const c = cast(GRAVITY_ID.r, tgt.x, tgt.y); if (c) return c; }
         else if (b.dist < 650) this.launchHeld('npc', aim);
       }
-      if (bound !== 'q' && !s.jet && ready(GRAVITY_ID.q) && (this.isAloft(tgt) || b.dist < 420 || b.hpRatio < 0.5)) {
+      if (!s.jet && ready(GRAVITY_ID.q) && (this.isAloft(tgt) || b.dist < 420 || b.hpRatio < 0.5)) {
         const c = cast(GRAVITY_ID.q, tgt.x, tgt.y); if (c) return c;
       }
       if (bound && this.now >= s.skyReadyAt && b.dist < 700 && (this.npcPinned(tgt) || Math.random() < 0.12)) {
         this.botApocalypse(tgt);
         return APOCALYPSE_ID;
       }
-      if (bound !== 'r' && ready(GRAVITY_ID.r) && !this.npcFloating(tgt)
+      if (ready(GRAVITY_ID.r) && !this.npcFloating(tgt)
         && (this.npcReapWorth(tgt) || this.inSwing('npc', Math.atan2(tgt.y - b.self.y, tgt.x - b.self.x), tgt.x, tgt.y, 0))) {
         const c = cast(GRAVITY_ID.r, tgt.x, tgt.y); if (c) return c;
       }
-      if (bound !== 'f' && ready(GRAVITY_ID.f) && !this.npcFloating(tgt) && (this.npcWrecksReady() || b.dist < 260)) {
+      if (ready(GRAVITY_ID.f) && !this.npcFloating(tgt) && (this.npcWrecksReady() || b.dist < 260)) {
         const c = cast(GRAVITY_ID.f); if (c) return c;
       }
       if (ready(GRAVITY_ID.e) && b.dist < 750 && !(this.npcFloating(tgt) && b.dist < PIERCE_REACH)) {
         if (this.npcPinned(tgt)) return cast(GRAVITY_ID.e, tgt.x, tgt.y);
         // With the scythe coming up, set the rock where the swing will find it.
-        if (bound !== 'r' && b.dist < 300 && b.self.getCooldownRatio(GRAVITY_ID.r) > 0.7) {
+        if (b.dist < 300 && b.self.getCooldownRatio(GRAVITY_ID.r) > 0.7) {
           const d = Math.min(130, b.dist);
           return cast(GRAVITY_ID.e, b.self.x + Math.cos(aim) * d, b.self.y + Math.sin(aim) * d);
         }

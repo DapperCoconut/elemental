@@ -187,17 +187,16 @@ const sand: ElementCodex = {
     },
     'time-bomb': {
       basics:
-        'A bindable bomb that takes its slot over from Time\'s own ability, in three presses: throw, '
+        'A bomb on SHIFT, in three presses: throw, '
         + 'arm, detonate. It flies 430 px/s and sticks to anything within 26px, dying unspent after '
         + '560px. Once stuck it ripens from 10 damage to 50 over 30 seconds, drawn live in the '
         + 'victim\'s status tray, and detonates for a 72px blast centred on their body. Arming closes a '
         + 'ring from 130px onto the 13px casing over 1.4 seconds; detonating while the ring is within '
         + '12px of the casing is ×1.5, so a ripe bomb on the beat is 75. Left alone the ring lands and '
         + 'the bomb goes off by itself for normal damage — waiting costs the bonus, not the bomb. 14s '
-        + 'cooldown from the throw, one bomb per side, and while yours is live the bound key belongs to '
-        + 'the bomb.',
+        + 'cooldown from the throw, one bomb per side.',
       cast:
-        'Bindable to R, F or Q, and it takes that slot over from Time\'s own ability. Three presses: '
+        'SHIFT. Three presses: '
         + 'throw, arm, detonate.',
       effects: [
         { tag: 'damage', label: 'Ripening', detail: '10 damage the moment it sticks, climbing linearly to 50 damage after 30 seconds on the victim. The number is drawn live in their status tray.' },
@@ -206,12 +205,12 @@ const sand: ElementCodex = {
         { tag: 'utility', label: 'The throw', detail: '430 px/s, sticking to anything it passes within 26px of. It dies unspent after 560px of travel.' },
         { tag: 'utility', label: 'Arming', detail: 'The ring starts at 130px and closes onto the 13px casing over 1.4 seconds. Left alone it lands and the bomb goes off by itself for normal damage — waiting costs you the bonus, not the bomb.' },
         { tag: 'utility', label: 'Availability', detail: '14 second cooldown, counted from the throw. A bomb left to ripen for half a minute is free.' },
-        { tag: 'cost', label: 'One at a time', detail: 'One bomb per side. While yours is live the bound key is the bomb\'s and cannot cast the ability it replaced.' },
+        { tag: 'cost', label: 'One at a time', detail: 'One bomb per side. While yours is live SHIFT arms and detonates it instead of throwing another.' },
       ],
       notes: [
         'The bomb dies with its victim. Killing somebody wearing a ripe bomb wastes it.',
         'A bomb still in flight ignores presses entirely — the arm press only registers once it has stuck.',
-        'The cooldown bar for the bound slot reads full for as long as a bomb is live, because the next press is an arm or a detonation rather than a new throw.',
+        'Its cooldown bar reads full for as long as a bomb is live, because the next press is an arm or a detonation rather than a new throw.',
       ],
     },
   },

@@ -757,7 +757,7 @@ export const masteryComboBreaker: PreviewScript = {
 export const masteryScreechingSteel: PreviewScript = {
   duration: 9000,
   scale: 0.9,
-  caption: 'The bound key — throw everyone within 190px clear, 3s immune to stuns and slows, then 10s of rust that blunts melee by 40%',
+  caption: 'SHIFT — throw everyone within 190px clear, 3s immune to stuns and slows, then 10s of rust that blunts melee by 40%',
   run(ctx) {
     const { fx, av } = stage(ctx, { noDummy: true });
     const reach = Math.min(190, ctx.w * 0.34);

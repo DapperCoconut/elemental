@@ -4,7 +4,7 @@ import { Ability } from './Ability';
 const cardThrow: Ability = {
   id: 'fate-card-throw',
   name: 'Card Throw',
-  description: 'Throw your highlighted card. You hold up to 3 cards, drawn randomly — click one (or press 1-3) to highlight it. Each card survives 3 throws, tearing a little more each time, before it is shredded.',
+  description: 'Throw your highlighted card. You hold 3 cards, drawn at random from 17: click one (or press 1-3) to highlight it. Each lasts 3 throws.',
   displayKey: 'Click',
   cooldown: 350,
   cast(ctx) { ctx.fateThrowCard(ctx.targetX, ctx.targetY); },
@@ -28,13 +28,13 @@ const diceOfDoom: Ability = {
   cast(ctx) { ctx.fateDiceOfDoom(); },
 };
 
-const cursedTalisman: Ability = {
-  id: 'fate-cursed-talisman',
-  name: 'Cursed Talisman',
-  description: 'Launch a cursed talisman. It sticks to the enemy it hits and orbits them: they take a 15% chance of 2x crits, and your bullets passing close to it are dragged in and flung at them. It has 33 HP — they can shoot it off.',
+const cloverCleave: Ability = {
+  id: 'fate-clover-cleave',
+  name: 'Clover Cleave',
+  description: 'Four clover leaves circle you and cut anyone they touch. After 5 seconds they buff all your stats if they are green, or weaken them if they are red. Deal 25 damage to an enemy before then and it happens to them instead.',
   displayKey: 'F',
   cooldown: 10000,
-  cast(ctx) { ctx.fateCursedTalisman(); },
+  cast(ctx) { ctx.fateCloverCleave(); },
 };
 
 const allIn: Ability = {
@@ -52,5 +52,5 @@ export const fateElement: Element = {
   name: 'Fate',
   color: 0x88eecc,
   emoji: '🃏',
-  abilities: [cardThrow, sideShuffle, diceOfDoom, cursedTalisman, allIn],
+  abilities: [cardThrow, sideShuffle, diceOfDoom, cloverCleave, allIn],
 };

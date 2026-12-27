@@ -334,6 +334,8 @@ export interface RuinArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  get shiftKey(): Phaser.Input.Keyboard.Key;
   get pointerWasDown(): boolean;
   get elementId(): string;
   get npcElementId(): string;
@@ -606,20 +608,13 @@ export class RuinKit {
     const ctx = this.api.buildPlayerContext(mouseX, mouseY);
     const clicked = pointer.isDown && !this.api.pointerWasDown;
 
-    // Mastery: Screeching Steel takes over whichever slot it was bound to. Read before the base
-    // keys, because `JustDown` consumes the flag — testing the bind afterwards eats the press.
-    const steel = this.steelSlot('player');
-    if (steel) {
-      const key = steel === 'e' ? this.api.eKey : steel === 'r' ? this.api.rKey
-        : steel === 'f' ? this.api.fKey : this.api.qKey;
-      if (Phaser.Input.Keyboard.JustDown(key)) this.tryScreechingSteel('player');
-    }
+    if (this.hasSteel('player') && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.tryScreechingSteel('player');
 
     if (clicked) p.castAbility('ruin-shred', ctx);
-    if (steel !== 'e' && Phaser.Input.Keyboard.JustDown(this.api.eKey)) p.castAbility('ruin-lockdown', ctx);
-    if (steel !== 'r' && Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('ruin-skewer', ctx);
-    if (steel !== 'f' && Phaser.Input.Keyboard.JustDown(this.api.fKey)) p.castAbility('ruin-spikes', ctx);
-    if (steel !== 'q' && Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('ruin-decay', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.eKey)) p.castAbility('ruin-lockdown', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('ruin-skewer', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) p.castAbility('ruin-spikes', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('ruin-decay', ctx);
   }
 
   // ── Ability entry points (called from build*Context) ───────────────────────
@@ -892,14 +887,10 @@ export class RuinKit {
       : this.api.npcMasteryActive && this.api.npcElementId === 'ruin';
   }
 
-  /** The slot Screeching Steel is bound over for this side, or null when the side hasn't bound it. */
-  private steelSlot(owner: Owner): 'e' | 'r' | 'f' | 'q' | null {
-    if (!this.masteryOn(owner)) return null;
-    for (const s of ['e', 'r', 'f', 'q'] as const) {
-      const bind = owner === 'player' ? this.api.masteryBindFor(s) : this.api.npcMasteryBindFor(s);
-      if (bind === 'screeching-steel') return s;
-    }
-    return null;
+  /** Whether this side has the mastery ability this match. */
+  private hasSteel(owner: Owner): boolean {
+    if (!this.masteryOn(owner)) return false;
+    return (owner === 'player' ? this.api.masteryBindFor('shift') : this.api.npcMasteryBindFor('shift')) === 'screeching-steel';
   }
 
   /**
@@ -921,10 +912,10 @@ export class RuinKit {
   }
 
   /**
-   * The bound key, or the bot's own decision. Answers whether the shriek went off.
+   * SHIFT, or the bot's own decision. Answers whether the shriek went off.
    *
-   * Nothing here goes through `castAbility` — the ability lives on a private timer because the
-   * slot it is bound over still owns the real cooldown map. That is also why it can be screamed
+   * Nothing here goes through `castAbility` — the ability lives on a private timer because
+   * it is not one of the element's abilities. That is also why it can be screamed
    * out of a stun: it is the escape, and an escape that a stun switches off is not one.
    */
   private tryScreechingSteel(owner: Owner): boolean {
@@ -1073,7 +1064,7 @@ export class RuinKit {
   private updateNpcSteel(time: number): void {
     // Online the npc is a remote player: their own client casts it and it arrives via replay.
     if (this.api.isOnline) return;
-    if (!this.steelSlot('npc')) return;
+    if (!this.hasSteel('npc')) return;
     if (time - this.sides.npc.steelCastAt < STEEL_COOLDOWN_MS) return;
     const f = this.api.npc;
     if (!this.alive(f)) return;
@@ -1757,7 +1748,7 @@ export class RuinKit {
     if (f.hardDamageCap > 0) { f.hardDamageCap = 0; n++; }
     if (f.shieldCharges > 0) { f.shieldCharges = 0; n++; }
     if (f.shieldHp > 0) { f.shieldHp = 0; n++; }
-    if (f.clottedHp > 0) { f.clottedHp = 0; n++; }
+    if (f.bloodHp > 0) { f.bloodHp = 0; n++; }
     if (f.unstoppable) { f.unstoppable = false; n++; }
     if (f.levitating) { f.levitating = false; n++; }
     if (f.selfDamageImmune) { f.selfDamageImmune = false; n++; }
@@ -2256,15 +2247,6 @@ export class RuinKit {
   /** Whether the AI has anything to lock — an untouched target is a wasted twenty-five seconds. */
   canLock(target: Fighter): boolean {
     return !!target.lastLockableAbilityId && target.lockRemaining(target.lastLockableAbilityId) <= 0;
-  }
-
-  /**
-   * The slot the bot gave up for Screeching Steel, so its AI stops casting what is no longer
-   * there. The kit is the only thing that knows: the bind lives on the scene, but whether Ruin is
-   * even the element wearing it does not. Side-effect-free.
-   */
-  npcSteelSlot(): 'e' | 'r' | 'f' | 'q' | null {
-    return this.steelSlot('npc');
   }
 
   /**

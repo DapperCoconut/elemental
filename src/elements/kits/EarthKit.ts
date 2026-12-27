@@ -332,14 +332,10 @@ export class EarthKit implements KitModule {
     return this.isEarth(owner) && (owner === 'player' ? this.api.masteryOn() : this.api.npcMasteryOn());
   }
 
-  /** The slot Tectonic Shift is bound over for this owner, or null. */
-  shiftSlot(owner: Owner): string | null {
-    if (!this.masteryFor(owner)) return null;
-    for (const s of ['r', 'f', 'q']) {
-      const b = owner === 'player' ? this.api.masteryBind(s) : this.api.npcMasteryBind(s);
-      if (b === TECTONIC_SHIFT_ID) return s;
-    }
-    return null;
+  /** This side has Tectonic Shift, the mastery ability on SHIFT. */
+  hasTectonic(owner: Owner): boolean {
+    if (!this.masteryFor(owner)) return false;
+    return (owner === 'player' ? this.api.masteryBind('shift') : this.api.npcMasteryBind('shift')) === TECTONIC_SHIFT_ID;
   }
 
   private nearest(list: Fighter[], x: number, y: number, max = Infinity): Fighter | null {
@@ -1050,7 +1046,7 @@ export class EarthKit implements KitModule {
   private dredgeOut(owner: Owner): boolean {
     if (!this.up(owner, 'f')) return false;
     const s = this.side(owner);
-    if (owner === 'player') return this.shiftSlot('player') !== 'f' && this.api.fKey.isDown;
+    if (owner === 'player') return this.api.fKey.isDown;
     return s.dredgeHold;
   }
 
@@ -1722,10 +1718,8 @@ export class EarthKit implements KitModule {
       } else {
         if (idx >= original.length) return;
         const ab = original[idx];
-        const slot = ab.displayKey.toLowerCase();
-        const enh = this.shiftSlot('player') === slot ? getEnhancement('earth', TECTONIC_SHIFT_ID) : undefined;
-        bar.lbl?.setText(`[${ab.displayKey}] ${enh ? enh.name : ab.name}`);
-        bar.desc?.setText(enh ? enh.hudDescription ?? enh.description : ab.description);
+        bar.lbl?.setText(`[${ab.displayKey}] ${ab.name}`);
+        bar.desc?.setText(ab.description);
       }
     });
   }
@@ -1755,7 +1749,6 @@ export class EarthKit implements KitModule {
       }
       return;
     }
-    const bound = this.shiftSlot('player');
     const busy = !!s.dash || !!s.rush;
 
     // Click: the flurry when split; otherwise Bash (or a rock launch).
@@ -1793,13 +1786,10 @@ export class EarthKit implements KitModule {
     if (just(eKey)) {
       if (!this.canStrike('player') || !p.castAbility(EARTH_ID.e, ctx())) denied();
     }
-    if (bound !== 'r' && just(rKey) && !p.castAbility(EARTH_ID.r, ctx())) denied();
-    if (bound !== 'f' && just(fKey) && !s.rush && !p.castAbility(EARTH_ID.f, ctx())) denied();
-    if (bound !== 'q' && just(qKey) && !p.castAbility(EARTH_ID.q, ctx())) denied();
-    if (bound) {
-      const key = bound === 'r' ? rKey : bound === 'f' ? fKey : qKey;
-      if (just(key)) this.toggleShift('player');
-    }
+    if (just(rKey) && !p.castAbility(EARTH_ID.r, ctx())) denied();
+    if (just(fKey) && !s.rush && !p.castAbility(EARTH_ID.f, ctx())) denied();
+    if (just(qKey) && !p.castAbility(EARTH_ID.q, ctx())) denied();
+    if (this.hasTectonic('player') && just(this.api.shiftKey)) this.toggleShift('player');
   }
 
   getPlayerSpeedMult(): number {
@@ -2030,7 +2020,7 @@ export class EarthKit implements KitModule {
     const ready = (id: string): boolean => b.self.getCooldownRatio(id) >= 1;
     const cast = (id: string, x?: number, y?: number): string | null => (b.cast(id, x, y) ? id : null);
 
-    const bound = this.shiftSlot('npc');
+    const bound = this.hasTectonic('npc');
     if (bound && this.now - s.shiftAt > 2500) {
       if (!s.split && b.dist < 120 && this.frontUp('npc')) this.toggleShift('npc');
       else if (s.split && b.dist > 260) this.toggleShift('npc');
@@ -2046,14 +2036,14 @@ export class EarthKit implements KitModule {
         if (full && b.dist < 460 && b.dist > 90) { const c = cast(EARTH_ID.e, b.aimX, b.aimY); if (c) return c; }
       }
       // Bull Rush when the target has a wall at their back (Dredge: the hand goes out).
-      if (ready(EARTH_ID.f) && b.dist > 120 && b.dist < 460 && bound !== 'f') {
+      if (ready(EARTH_ID.f) && b.dist > 120 && b.dist < 460) {
         const lane = this.npcWallBehind(tgt, 240);
         if (lane || this.up('npc', 'f') || b.dist < 260) {
           s.dredgeHold = this.up('npc', 'f');
           const c = cast(EARTH_ID.f, tgt.x, tgt.y); if (c) return c;
         }
       }
-      if (ready(EARTH_ID.r) && s.rocks.length === 0 && bound !== 'r') { const c = cast(EARTH_ID.r); if (c) return c; }
+      if (ready(EARTH_ID.r) && s.rocks.length === 0) { const c = cast(EARTH_ID.r); if (c) return c; }
     }
 
     // Rock shot: launched off the plate instead of a Bash.

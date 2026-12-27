@@ -223,7 +223,6 @@ const sound: ElementCodex = {
       ],
       notes: [
         'It does not change songs on the solo stage.',
-        'With Forte Piano bound over F you have no Hum at all — Autotune is how the song changes.',
         'Online, each change it makes travels to the other player as the song itself, so both screens agree.',
       ],
     },
@@ -241,9 +240,9 @@ const sound: ElementCodex = {
         + 'everyone it crushes is Out of Tune for 8 seconds, and pressing the key again detonates them '
         + 'for 30 and a 0.5s stun. An enemy out of tune from both a Fermata and the piano is Dissonant: '
         + '40% slower and bleeding 6 HP a second until it is detonated or a stack runs out — and either '
-        + 'recast (R or the piano key) sets both stacks off at once, for 55. Bindable to R, F or Q. '
+        + 'recast (R or the piano key) sets both stacks off at once, for 55. '
         + '12 second cooldown, from the crash.',
-      cast: 'The bound key (R, F or Q). Click the white keys while seated; press the key again to fling early, and again after the crash to detonate.',
+      cast: 'SHIFT. Click the white keys while seated; press SHIFT again to fling early, and again after the crash to detonate.',
       effects: [
         { tag: 'resource', label: 'At the keys', detail: '5s rooted. Melodious white keys build charge; black keys count for nothing.' },
         { tag: 'damage', label: 'The crash', detail: '20 → 110 by charge in 90px, 2s after the fling, on the cursor.' },
@@ -253,8 +252,7 @@ const sound: ElementCodex = {
       notes: [
         'Slam first, then crash the piano on them: the Dissonance bleed runs until you choose to cash it.',
         'You are not protected while you play. Sit down with room to spare.',
-        'Binding it over R gives up Fermata — and with it the double stack.',
-        'A Sound NPC on Nightmare binds it over Hum and lets Autotune pick its songs; it sits down at the piano right after a slam, for the Dissonance.',
+        'A Sound NPC on Nightmare sits down at the piano right after a slam, for the Dissonance.',
       ],
     },
   },

@@ -1,7 +1,7 @@
 import { drunkKeys } from '../potions/PotionSave';
 import * as PlayerData from '../data/PlayerData';
 import { crestCharms, charmState, ownedCount } from '../data/charms/CharmSave';
-import { isMasteryComplete } from '../data/Mastery';
+import { isMasteryComplete, masteryBinds } from '../data/Mastery';
 import { getQuantumLoadout, loadoutElements, upgradesFor } from '../data/QuantumLoadout';
 import { getProfile } from '../data/RankedData';
 import type { NetPartySel } from '../network/NetworkManager';
@@ -38,6 +38,6 @@ export function mySelection(): NetPartySel {
   const masteryOn = PlayerData.isMasteryEnabled(el) && (!REDONE.has(el) || isMasteryComplete(el));
   return {
     elementId: el, focusId: PlayerData.getEquippedFocus(el), upgrades: PlayerData.getActiveUpgrades(el),
-    masteryOn, masteryBinds: masteryOn ? PlayerData.getMasteryBinds(el) : {}, skin: PlayerData.getEquippedSkin(el), bond: null, potions: drunkKeys(),
+    masteryOn, masteryBinds: masteryOn ? masteryBinds(el) : {}, skin: PlayerData.getEquippedSkin(el), bond: null, potions: drunkKeys(),
   };
 }

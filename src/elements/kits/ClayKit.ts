@@ -41,7 +41,6 @@ import { drawGoldenBear } from './skins/AnimatronicFx';
 export type ClayOwner = 'player' | 'npc';
 type WallSide = 'top' | 'right' | 'bottom' | 'left';
 type Slot = 'click' | 'e' | 'r' | 'f' | 'q';
-type MasterySlot = 'e' | 'r' | 'f' | 'q';
 
 const PAD = 32;
 /** Where a fighter's body actually stops against the arena wall: the pad plus its 22px radius. */
@@ -234,6 +233,8 @@ export interface ClayArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  get shiftKey(): Phaser.Input.Keyboard.Key;
   get pointerWasDown(): boolean;
   get elementId(): string;
   get npcElementId(): string;
@@ -254,8 +255,8 @@ export interface ClayArenaApi {
   hasNpcUpgrade(slot: string): boolean;
   get masteryActive(): boolean;
   get npcMasteryActive(): boolean;
-  masteryBindFor(slot: MasterySlot): string | null;
-  npcMasteryBindFor(slot: MasterySlot): string | null;
+  masteryBindFor(slot: string): string | null;
+  npcMasteryBindFor(slot: string): string | null;
   recordMasteryStat(key: string, amount: number): void;
   broadcastMasteryCast(enhId: string): void;
 }
@@ -320,12 +321,8 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
   private mastered(owner: ClayOwner): boolean {
     return owner === 'player' ? this.api.masteryActive : this.api.npcMasteryActive;
   }
-  private masterySlot(owner: ClayOwner): MasterySlot | null {
-    for (const slot of ['e', 'r', 'f', 'q'] as const) {
-      const id = owner === 'player' ? this.api.masteryBindFor(slot) : this.api.npcMasteryBindFor(slot);
-      if (id === GIVE_LIFE_ID) return slot;
-    }
-    return null;
+  private hasGiveLife(owner: ClayOwner): boolean {
+    return (owner === 'player' ? this.api.masteryBindFor('shift') : this.api.npcMasteryBindFor('shift')) === GIVE_LIFE_ID;
   }
   private targets(owner: ClayOwner): Fighter[] {
     return (owner === 'player' ? this.api.enemies : this.api.player.bodies()).filter((f) => !!f && f.active && f.hp > 0);
@@ -415,21 +412,19 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
     if (s.drawing) { if (pointer.isDown) this.feedDrawing('player', mouseX, mouseY); return; }
     if (s.fusing || s.leap) return;
 
-    const giveLifeSlot = this.mastered('player') ? this.masterySlot('player') : null;
-    const keyOf = (slot: MasterySlot) => slot === 'e' ? this.api.eKey : slot === 'r' ? this.api.rKey : slot === 'f' ? this.api.fKey : this.api.qKey;
-    if (giveLifeSlot && Phaser.Input.Keyboard.JustDown(keyOf(giveLifeSlot))) { this.tryGiveLife('player', mouseX, mouseY); return; }
+    if (this.mastered('player') && this.hasGiveLife('player') && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) { this.tryGiveLife('player', mouseX, mouseY); return; }
 
     // Recasts end a form rather than starting the ability again, so they bypass the cooldown
     // the first press stamped.
-    if (s.fused && giveLifeSlot !== 'q' && Phaser.Input.Keyboard.JustDown(this.api.qKey)) { this.endFuse('player', true); return; }
-    if (!s.fused && s.slink !== 'none' && giveLifeSlot !== 'f' && Phaser.Input.Keyboard.JustDown(this.api.fKey)) { this.leaveWall('player'); return; }
+    if (s.fused && Phaser.Input.Keyboard.JustDown(this.api.qKey)) { this.endFuse('player', true); return; }
+    if (!s.fused && s.slink !== 'none' && Phaser.Input.Keyboard.JustDown(this.api.fKey)) { this.leaveWall('player'); return; }
 
     const ctx = this.api.buildPlayerContext(mouseX, mouseY);
     if (clicked) p.castAbility('clay-slam', ctx);
-    if (giveLifeSlot !== 'e' && Phaser.Input.Keyboard.JustDown(this.api.eKey)) p.castAbility('clay-rupture', ctx);
-    if (giveLifeSlot !== 'r' && Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('clay-clot', ctx);
-    if (giveLifeSlot !== 'f' && Phaser.Input.Keyboard.JustDown(this.api.fKey)) p.castAbility('clay-slink', ctx);
-    if (giveLifeSlot !== 'q' && !s.fused && Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('clay-fuse', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.eKey)) p.castAbility('clay-rupture', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('clay-clot', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) p.castAbility('clay-slink', ctx);
+    if (!s.fused && Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('clay-fuse', ctx);
   }
 
   // ── Casts ─────────────────────────────────────────────────────────────────
@@ -1161,7 +1156,7 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
 
   private tryGiveLife(owner: ClayOwner, tx: number, ty: number): void {
     const s = this.side(owner);
-    if (!this.mastered(owner) || this.masterySlot(owner) === null || this.now < s.lastGiveLifeAt + GIVE_LIFE_CD || s.lifeDrawing) return;
+    if (!this.mastered(owner) || !this.hasGiveLife(owner) || this.now < s.lastGiveLifeAt + GIVE_LIFE_CD || s.lifeDrawing) return;
     const f = this.fighter(owner);
     const wall = Date.now();
     if (wall < f.disarmedUntil || wall < f.silencedUntil || wall < f.chickenUntil) return;
@@ -1210,7 +1205,7 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
     const s = this.side(owner);
     if (!s.lifeDrawing) {
       // The bot's cast path: enhancement ids are not in `element.abilities`, so the kit presses it.
-      if (owner === 'npc' && this.api.npcAutonomous && this.mastered(owner) && this.masterySlot(owner) && time >= s.lastGiveLifeAt + GIVE_LIFE_CD) {
+      if (owner === 'npc' && this.api.npcAutonomous && this.mastered(owner) && this.hasGiveLife(owner) && time >= s.lastGiveLifeAt + GIVE_LIFE_CD) {
         const p = this.aimPoint(owner);
         this.tryGiveLife(owner, p.x, p.y);
       }
@@ -1478,7 +1473,6 @@ export class ClayKit implements SummonPurgeTarget, SummonGraftTarget, FormRevert
   slinkBurstsLeft(owner: ClayOwner): number { return Math.max(0, this.burstMax(owner) - this.side(owner).slinkBursts); }
   shieldPieces(owner: ClayOwner): number { return this.side(owner).shield.length; }
   fuseHitsLeft(owner: ClayOwner): number { return this.side(owner).hitsLeft; }
-  npcGiveLifeSlot(): MasterySlot | null { return this.mastered('npc') ? this.masterySlot('npc') : null; }
   /** The golem stands on the target: a Slam pressed now lands. */
   golemOnTarget(owner: ClayOwner): boolean {
     const g = this.side(owner).golem;

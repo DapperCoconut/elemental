@@ -456,11 +456,13 @@ export interface LifeArenaApi {
   readonly rKey: Phaser.Input.Keyboard.Key;
   readonly fKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  readonly shiftKey: Phaser.Input.Keyboard.Key;
   isPlayerLife(): boolean;
   isNpcLife(): boolean;
   /** True only when the player is life AND Life Mastery is switched on. */
   readonly masteryActive: boolean;
-  /** Mastery enhancement id bound over the given ability slot, or null if that slot is unchanged. */
+  /** The mastery ability on `slot` (only `'shift'` has one), or null. */
   masteryBindFor(slot: string): string | null;
   recordMasteryStat(key: string, amount: number): void;
   hasUpgrade(slot: string): boolean;
@@ -1685,19 +1687,9 @@ export class LifeKit {
     this.lastMouseX = mouseX;
     this.lastMouseY = mouseY;
 
-    // Reap (mastery) — bound over one of E/R/F/Q; the displaced base ability is
-    // suppressed in ArenaScene, so this kit owns the keypress for that slot.
-    if (this.api.masteryActive) {
-      const slot = this.reapSlot();
-      if (slot) {
-        const key = slot === 'e' ? this.api.eKey
-          : slot === 'r' ? this.api.rKey
-          : slot === 'q' ? this.api.qKey
-          : this.api.fKey;
-        if (Phaser.Input.Keyboard.JustDown(key)) {
-          this.tryCastReap(this.api.scene.time.now, mouseX, mouseY);
-        }
-      }
+    // Reap (mastery).
+    if (this.api.masteryActive && this.hasReap() && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) {
+      this.tryCastReap(this.api.scene.time.now, mouseX, mouseY);
     }
   }
 
@@ -3017,12 +3009,9 @@ export class LifeKit {
     return Math.min(1, (time - this.reapLastCastAt) / REAP_COOLDOWN_MS);
   }
 
-  /** The ability slot Reap is bound over this match, or null. */
-  private reapSlot(): string | null {
-    for (const slot of ['e', 'r', 'f', 'q']) {
-      if (this.api.masteryBindFor(slot) === 'reap') return slot;
-    }
-    return null;
+  /** Whether this side has the mastery ability this match. */
+  private hasReap(): boolean {
+    return this.api.masteryBindFor('shift') === 'reap';
   }
 
   /**

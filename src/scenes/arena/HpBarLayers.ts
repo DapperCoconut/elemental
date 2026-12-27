@@ -4,7 +4,7 @@ import type { Fighter } from '../../entities/Fighter';
 /**
  * Layers on the big top-of-screen health bar — the one place to customise it.
  *
- * The bar's own parts are the health fill, Metal's clotted slice and the blue shield (ArenaScene
+ * The bar's own parts are the health fill and the blue shield (ArenaScene
  * owns those, and the gauge frames them). Everything else an element hangs on a fighter's health
  * is a layer here: add an entry to `HP_BAR_LAYERS` (or call `registerHpBarLayer` from a kit) and
  * the top bar draws it, clips it to the bar, makes room for it before the shield and appends its
@@ -18,7 +18,7 @@ import type { Fighter } from '../../entities/Fighter';
 export type HpBarPlace =
   /** Part of your health: painted over the right end of the health fill (Atom's frail health). */
   | 'inside'
-  /** A second pool counted with your health: rides right after the fill and clotted slice, before the shield (sap, gold, tempered). */
+  /** A second pool counted with your health: rides right after the fill, before the shield (sap, gold, bloodsteel, tempered). */
   | 'pool'
   /** Temporary extra past the shield (weak hp). */
   | 'bonus';
@@ -82,6 +82,20 @@ export const HP_BAR_LAYERS: HpBarLayer[] = [
       for (let sx = x + (joined ? 0 : 8); sx < x + w - 0.5; sx += 8) g.fillRect(sx, y, 1, h);
     },
     label: (n) => `  🪙${Math.ceil(n)}`,
+  },
+  {
+    // Metal's Bloodsteel: red plate, riveted.
+    id: 'bloodsteel',
+    place: 'pool',
+    amount: (f) => f.bloodHp,
+    paint: (g, x, y, w, h, joined) => {
+      band(g, x, y, w, h, 0xa3122a, 0xff6a7e, joined ? 0x3a0008 : null, 0x3a0008);
+      for (let sx = x + 14; sx < x + w - 2; sx += 14) {
+        g.fillStyle(0x3a0008, 0.8).fillRect(sx, y, 1.2, h);
+        g.fillStyle(0xffb3bd, 0.9).fillCircle(sx - 4, y + h * 0.5, 1.4);
+      }
+    },
+    label: (n) => `  🩸${Math.ceil(n)}`,
   },
   {
     id: 'tempered',

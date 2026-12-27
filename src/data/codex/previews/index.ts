@@ -164,8 +164,8 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'soul:soul-grave:up': soul.graveUpgraded,
   'soul:soul-death-whistle': soul.deathWhistle,
   'soul:soul-death-whistle:up': soul.deathWhistleUpgraded,
-  'soul:soul-turn': soul.turn,
-  'soul:soul-turn:up': soul.turnUpgraded,
+  'soul:soul-reaping': soul.reaping,
+  'soul:soul-reaping:up': soul.reapingUpgraded,
 
   // ── Hunt (three forms; keyed by ability id, since the keys repeat) ──
   'hunt:hunt-crossbow': hunt.crossbow,
@@ -244,16 +244,16 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'passion:mastery:ark-of-the-covenant': passion.masteryArk,
 
   // ── Metal ──
-  'metal:metal-slash': metal.metalSlash,
-  'metal:metal-slash:up': metal.metalSlashUpgraded,
-  'metal:metal-flail-craft': metal.flailCraft,
-  'metal:metal-flail-craft:up': metal.flailCraftUpgraded,
-  'metal:metal-blood-transfusion': metal.bloodTransfusion,
-  'metal:metal-blood-transfusion:up': metal.bloodTransfusionUpgraded,
-  'metal:metal-chain-tether': metal.chainTether,
-  'metal:metal-chain-tether:up': metal.chainTetherUpgraded,
-  'metal:metal-clot-armor': metal.clotArmor,
-  'metal:metal-clot-armor:up': metal.clotArmorUpgraded,
+  'metal:metal-slash': metal.slash,
+  'metal:metal-slash:up': metal.slashUp,
+  'metal:metal-siphon': metal.siphon,
+  'metal:metal-siphon:up': metal.siphonUp,
+  'metal:metal-chakram': metal.chakram,
+  'metal:metal-chakram:up': metal.chakramUp,
+  'metal:metal-scrap-shield': metal.shield,
+  'metal:metal-scrap-shield:up': metal.shieldUp,
+  'metal:metal-bloodsteel': metal.bloodsteel,
+  'metal:metal-bloodsteel:up': metal.bloodsteelUp,
 
   // ── Plasma ──
   'plasma:plasma-burst': plasma.plasmaBurst,
@@ -627,8 +627,8 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'fate:fate-side-shuffle:up': fate.sideShuffleUpgraded,
   'fate:fate-dice-of-doom': fate.diceOfDoom,
   'fate:fate-dice-of-doom:up': fate.diceOfDoomUpgraded,
-  'fate:fate-cursed-talisman': fate.cursedTalisman,
-  'fate:fate-cursed-talisman:up': fate.cursedTalismanUpgraded,
+  'fate:fate-clover-cleave': fate.cloverCleave,
+  'fate:fate-clover-cleave:up': fate.cloverCleaveUpgraded,
   'fate:fate-all-in': fate.allIn,
   'fate:fate-all-in:up': fate.allInUpgraded,
 
@@ -683,8 +683,7 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'slime:passive:acidification': slime.passiveAcidification,
   'light:passive:the-acceleration-meter': light.passiveAccelMeter,
   'magnet:passive:scrap': magnet.passiveScrap,
-  'metal:passive:the-blood-bar': metal.passiveBloodBar,
-  'metal:passive:aggressive-bleeding': metal.passiveAggressiveBleeding,
+  'metal:passive:blood-puddles': metal.passivePuddles,
   'plasma:passive:it-hits-you-too': plasma.passiveItHitsYouToo,
   'plasma:passive:chaos': plasma.passiveChaos,
   'magic:passive:the-graph': magic.passiveTheGraph,
@@ -771,7 +770,6 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'hunt:perk:hell': hunt.perkHell,
   'light:perk:flicker': light.perkFlicker,
   'magnet:perk:blade': magnet.perkBlade,
-  'metal:perk:gunpowder': metal.perkExsanguinate,
   'plasma:perk:solar': plasma.perkSolar,
 
   'echo:perk:beacon': echo.perkBeacon,
@@ -807,8 +805,8 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'slime:mastery:shed-skin': slime.masteryShedSkin,
   'light:mastery:unstoppable': light.masteryUnstoppable,
   'light:mastery:killer-kebab': light.masteryKillerKebab,
-  'metal:mastery:natural-clot': metal.masteryNaturalClot,
-  'metal:mastery:steel-shield': metal.masterySteelShield,
+  'metal:mastery:bloodsteel-flail': metal.masteryFlail,
+  'metal:mastery:blood-letter': metal.masterySpear,
   'plasma:mastery:chaos-storm': plasma.masteryChaosStorm,
   'plasma:mastery:unstable-orbital': plasma.masteryUnstableOrbital,
   'gunpowder:mastery:fireworks': gunpowder.masteryFireworks,
@@ -818,8 +816,8 @@ export const PREVIEWS: Record<string, PreviewScript> = {
   'subterfuge:mastery:hijack': subterfuge.masteryHijack,
   'rubber:mastery:vulcanization': rubber.masteryVulcanization,
   'rubber:mastery:atom-nhilego': rubber.masteryAtomNhilego,
-  'fate:mastery:cycle': fate.masteryCycle,
-  'fate:mastery:tarot-of-fate': fate.masteryTarotOfFate,
+  'fate:mastery:force-the-hand': fate.masteryLuck,
+  'fate:mastery:fateweaver': fate.masteryFateweaver,
   'technology:mastery:glitch-abuse': technology.masteryGlitchAbuse,
 };
 

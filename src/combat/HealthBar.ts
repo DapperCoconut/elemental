@@ -16,7 +16,7 @@ export class HealthBar {
     this.graphics.setDepth(10);
   }
 
-  update(x: number, y: number, hp: number, shieldHp = 0, chargeRatio = 0, clottedHp = 0, weakHp = 0, chargeColor = 0xffdd00, sapHp = 0, goldHp = 0, temperedHp = 0, moneyPerHp = 0, frailHp = 0, brittleHp = 0): void {
+  update(x: number, y: number, hp: number, shieldHp = 0, chargeRatio = 0, bloodHp = 0, weakHp = 0, chargeColor = 0xffdd00, sapHp = 0, goldHp = 0, temperedHp = 0, moneyPerHp = 0, frailHp = 0, brittleHp = 0): void {
     this.graphics.clear();
     if (!this.visible) return;
     if (moneyPerHp > 0) { this.drawMoney(x, y, hp * moneyPerHp, shieldHp, chargeRatio, chargeColor); return; }
@@ -41,7 +41,7 @@ export class HealthBar {
     // lying over the top of it: when health + sap runs past max health the whole bar rescales
     // to hold both, and nothing is ever hidden.
     const safeHp = Math.max(0, hp);
-    const span = Math.max(this.maxHp, safeHp + clottedHp + sapHp + goldHp + temperedHp + brittleHp);
+    const span = Math.max(this.maxHp, safeHp + bloodHp + sapHp + goldHp + temperedHp + brittleHp);
 
     // HP fill — coloured by real health against max health, whatever the bar's scale.
     const hpFrac = safeHp / this.maxHp;
@@ -65,13 +65,19 @@ export class HealthBar {
       this.graphics.fillRect(fx, by, 1, this.barH);
     }
 
-    // Clotted HP (dark red — Metal R+ Blood Clottage). Part of your health, not
-    // a bonus: drawn right after normal HP, turning that slice of the bar dark red.
-    if (clottedHp > 0) {
-      const clottedRatio = Math.min(clottedHp / span, 1 - fillEnd);
-      this.graphics.fillStyle(0x770011, 1);
-      this.graphics.fillRect(bx + this.barW * fillEnd, by, this.barW * clottedRatio, this.barH);
-      fillEnd += clottedRatio;
+    // Bloodsteel (Metal): plate the colour of blood — a lit top edge, a dark foot and rivet seams.
+    if (bloodHp > 0) {
+      const bloodRatio = Math.min(bloodHp / span, 1 - fillEnd);
+      const rx = bx + this.barW * fillEnd;
+      const rw = this.barW * bloodRatio;
+      this.graphics.fillStyle(0xa3122a, 1);
+      this.graphics.fillRect(rx, by, rw, this.barH);
+      this.graphics.fillStyle(0xff6a7e, 0.95);
+      this.graphics.fillRect(rx, by, rw, 1.5);
+      this.graphics.fillStyle(0x3a0008, 1);
+      this.graphics.fillRect(rx, by + this.barH - 1.5, rw, 1.5);
+      for (let sx = rx + (fillEnd > 0 ? 0 : 7); sx < rx + rw - 0.5; sx += 7) this.graphics.fillRect(sx, by, 1, this.barH);
+      fillEnd += bloodRatio;
     }
 
     // Sap HP (amber): solid like health, with a lit top edge and a notch where it begins.

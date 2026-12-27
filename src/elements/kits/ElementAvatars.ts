@@ -82,7 +82,7 @@ import { ClothAvatar } from './ClothVisuals';
 import { MarrowAvatar } from './MarrowVisuals';
 import { TempestAvatar } from './TempestVisuals';
 import { MythAvatar } from './MythVisuals';
-import { MetalAvatar } from './MetalVisuals';
+import { MetalAvatar } from './MetalKnight';
 import { OilAvatar } from './OilVisuals';
 import { PaperAvatar } from './PaperVisuals';
 import { PassionAvatar } from './PassionVisuals';

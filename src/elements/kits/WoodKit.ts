@@ -412,7 +412,7 @@ export class WoodKit implements KitModule {
     f.heal(amount);
     const healed = Math.max(0, f.hp - before);
     const left = amount - healed;
-    if (left <= 0.01 || f.hp < f.maxHp - f.clottedHp - 0.5) return healed;
+    if (left <= 0.01 || f.hp < f.maxHp - 0.5) return healed;
     const cap = (SAP_CAP as Record<string, number>)[src] ?? 0;
     const b = this.bucketsOf(f);
     const hold = b.get(src) ?? 0;

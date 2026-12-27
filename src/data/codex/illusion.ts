@@ -288,7 +288,7 @@ const illusion: ElementCodex = {
         + 'by your size, one reach per person every 1.2 seconds — and a wrong guess costs the reacher 15 '
         + 'damage. The 14-second cooldown runs from the moment it goes on, so a mask stripped after 3 '
         + 'seconds is 11 seconds away from the next one.',
-      cast: 'The bound key. 14 second cooldown, counted from the moment it goes on. There is no duration — the mask stays until somebody takes it off you.',
+      cast: 'SHIFT. 14 second cooldown, counted from the moment it goes on. There is no duration — the mask stays until somebody takes it off you.',
       effects: [
         { tag: 'buff', label: 'The mask', detail: '×1.5 on all damage you deal, for as long as it is on. No duration and no upkeep.' },
         { tag: 'utility', label: 'What they see', detail: 'Nothing. No mask on your sprite, no cast flash, no sound, and damage indicators over them divided straight back down by 1.5 before they are drawn.' },

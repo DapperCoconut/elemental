@@ -428,14 +428,14 @@ export class ItemsKit {
     const { player } = this.api;
     if (this.reviveFrac <= 0 || this.reviveUsed || player.hp <= 0) return false;
     if (player.shieldCharges > 0) return false;
-    const soak = player.shieldHp + player.weakHp + player.clottedHp * 2;
+    const soak = player.shieldHp + player.weakHp + player.bloodHp;
     if (amount < player.hp + soak) return false;
 
     this.reviveUsed = true;
     player.hp = Math.max(1, Math.round(player.maxHp * this.reviveFrac));
     player.shieldHp = 0;
     player.weakHp = 0;
-    player.clottedHp = 0;
+    player.bloodHp = 0;
     this.api.showFloatingText(player.x, player.y - 46, '✦ SECOND WIND', '#ffdd66');
     this.api.scene.cameras.main.flash(280, 255, 220, 120);
     this.refreshHud();

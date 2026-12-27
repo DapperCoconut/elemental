@@ -48,9 +48,7 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcIceBlastNow: arena.iceKit.npcBlastNow(),
     npcIcePitonAim: arena.iceKit.npcPitonAim() ?? undefined,
     iceSeekPoint: arena.iceKit.npcKickPoint() ?? arena.iceKit.npcMountPoint() ?? undefined,
-    npcIceBombSlot: arena.iceKit.npcBombSlot(),
     npcIceBombAim: arena.iceKit.npcBombShotAim(),
-    npcCrystalShredderSlot: arena.crystalKit.npcShredderSlot(),
     npcGrowthDna: arena.growthKit.getDna('npc'),
     npcGrowthAuxCost: arena.growthKit.auxCost('npc'),
     npcGrowthSporesEager: arena.growthKit.npcSporesEager(),
@@ -64,7 +62,7 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcSoulGraveCount: arena.soulKit.graveCount('npc'),
     npcSoulLanternTarget: arena.soulKit.npcLanternTarget(),
     npcSoulBeamAim: arena.soulKit.npcBeamAim(),
-    npcSoulTurnValue: arena.soulKit.npcTurnValue(),
+    npcSoulReapReady: arena.soulKit.npcReapReady(),
     npcHuntBeastForm: arena.huntKit.isBeastForm('npc'),
     npcHuntTrailActive: arena.huntKit.isTrailActive('npc'),
     npcHuntBlastCharges: arena.huntKit.getBlastCharges('npc'),
@@ -72,10 +70,6 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     // Fate
     fateNpcHandTypes: arena.npcElement.id === 'fate' ? arena.fateKit.getNpcHandTypes() : undefined,
     fateNpcHints: arena.npcElement.id === 'fate' ? arena.fateKit.getNpcAiHints() : undefined,
-    npcMetalHasFlail: arena.metalKit.hasFlail('npc'),
-    npcMetalFlailSwinging: arena.metalKit.isFlailSwinging('npc'),
-    npcMetalBlood: arena.metalKit.getBlood('npc'),
-    npcMetalArmorEager: arena.metalKit.npcArmorEager(),
     npcPlasmaBurstRange: arena.plasmaKit.npcBurstRange(),
     npcEchoBankAim: arena.npcElement.id === 'echo' ? arena.echoKit.npcBankAim() : null,
     // Radiation Mastery — X-Ray Vision: a radiologist bot sees an outline whether or not there is a body.
@@ -117,12 +111,10 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcClayShieldPieces: arena.clayKit.shieldPieces('npc'),
     npcClayGolemOnTarget: arena.clayKit.golemOnTarget('npc'),
     npcClayShotsIncoming: arena.clayKit.shotsIncoming('npc'),
-    npcClayGiveLifeSlot: arena.clayKit.npcGiveLifeSlot() ?? undefined,
     npcPaintBusy: arena.chalkKit.isBusy('npc'),
     npcPaintMasterpiece: arena.chalkKit.isMasterpieceActive('npc'),
     npcPaintTargetStilled: arena.npcElement.id === 'chalk' && arena.chalkKit.npcTargetStilled(),
     npcPaintShotsIncoming: arena.npcElement.id === 'chalk' ? arena.chalkKit.npcShotsIncoming() : 0,
-    npcPaintYinYangSlot: arena.chalkKit.npcYinYangSlot(),
     npcIllusionDancing: arena.illusionKit.isDancing('npc'),
     npcIllusionHasVeil: arena.illusionKit.hasVeil('npc'),
     npcIllusionGuised: arena.illusionKit.isGuised('npc'),
@@ -131,7 +123,6 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcIllusionDanceBombs: arena.illusionKit.npcDanceRelocateReady(),
     // The player's Guise: their shots are invisible, so there is nothing for a bot to dodge.
     playerShotsUnseen: arena.playerIs('illusion') && arena.illusionKit.isGuised('player'),
-    npcIllusionMaskSlot: arena.illusionKit.npcMaskSlot(),
     // Math: the kit owns the graph and the ring; these are its reads of what each key would do.
     npcMathBusy: arena.mathKit.npcMathBusy(),
     npcMathPillars: arena.mathKit.npcMathPillars(),
@@ -143,7 +134,8 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcMathDeriveHits: arena.mathKit.npcMathDeriveHits(),
     npcMathDeriveCovers: arena.mathKit.npcMathDeriveCovers(),
     npcMathExamRunning: arena.mathKit.npcMathExamRunning(),
-    npcLightTrickRamp: arena.npcElement.id === 'light' && arena.lightKit.npcTrickRampReady(),
+    npcLightTrickReady: arena.npcElement.id === 'light' && arena.lightKit.npcTrickReady(),
+    npcLightBlastReady: arena.npcElement.id === 'light' && arena.lightKit.npcBlastReady(),
     npcLightNovaReady: arena.npcElement.id === 'light' && arena.lightKit.npcNovaReady(),
     // Magma: the kit's reads of its own synergies — a core still holding (damage now cracks
     // it), a gun worth lighting and the deck beside it, and the anchor lined up on the player.
@@ -207,7 +199,6 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcAcidBombShot: arena.slimeKit.npcBombShotAim() ?? undefined,
     npcAcidPoisonWorth: arena.slimeKit.npcPoisonWorth(),
     npcAcidBombWorth: arena.slimeKit.npcBombWorth(),
-    npcAcidShedSlot: arena.slimeKit.npcShedSlot(),
     // Emotion: the kit plays the army; these are what the bot's own casts hang on.
     npcEmotionBusy: arena.emotionKit.npcEmotionBusy(),
     npcEmotionStance: arena.emotionKit.npcEmotionStance(),
@@ -225,30 +216,25 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcSoundHarmonyRelease: arena.soundKit.npcHarmonyRelease(),
     npcSoundDeaf: arena.soundKit.npcDeaf(),
     npcSoundVictimDancing: arena.soundKit.npcVictimDancing(),
-    npcSoundPianoSlot: arena.soundKit.npcPianoSlot(),
     npcSoundDoubleStack: arena.soundKit.npcWantsDoubleStack(),
     // Devotion: faith decides everything, and the kit computes every synergy cast point.
     npcDevotionFaith: arena.passionKit.faithRatio(arena.player),
     npcDevotionRiding: arena.passionKit.isRiding('npc'),
     npcDevotionWaterCharges: arena.passionKit.npcWaterCharges(),
     npcDevotion: arena.npcElement.id === 'passion' ? arena.passionKit.npcOpportunities() : undefined,
-    npcDevotionArkSlot: arena.passionKit.npcArkSlot(),
     // Ruin: three of its five refuse to be cast twice, so the bot is told what is already out.
     npcRuinRingUp: arena.ruinKit.hasRing('npc'),
     npcRuinSkewerOut: arena.ruinKit.hasSkewer('npc'),
     npcRuinDecayStacks: arena.ruinKit.decayStacks('npc'),
     npcRuinCanLock: arena.ruinKit.canLock(arena.player),
-    npcRuinSteelSlot: arena.ruinKit.npcSteelSlot(),
     // Paper: which book is open decides what the click and the Q even are, so the bot has to
     // be told rather than guessing — and the Alien book refuses the click on its own clocks.
     npcPaperBook: arena.paperKit.getBook('npc'),
     npcPaperLaserBusy: arena.paperKit.isLaserBusy('npc'),
     npcPaperRiding: arena.paperKit.isRiding('npc'),
     npcPaperMaches: arena.paperKit.macheCount('npc'),
-    // Mastery: a bot in pieces has no hands, and the key it gave up for Restructure no longer
-    // holds the ability underneath it.
+    // Mastery: a bot in pieces has no hands.
     npcPaperTorn: arena.paperKit.isTorn('npc'),
-    npcPaperRestructureSlot: arena.paperKit.npcRestructureSlot(),
     // Sand: a course in progress owns the body, and three of its five live behind kit state
     // (a reloading gun, a worm already in the sand, an idol already awake) that no cooldown
     // could tell the bot about.
@@ -266,7 +252,6 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcDeathClock: arena.deathKit.clockSeconds('npc'),
     // Mastery: the slot Delay The Inevitable was dropped on. The kit presses the delay itself,
     // so all the AI needs is to stop pressing the ability that is no longer under that key.
-    npcDeathDelaySlot: arena.deathKit.npcDelaySlot(),
     // Disarmed by the Death upgrade: its weapon is on the floor and none of its keys work
     // until it walks over it, so fetching the thing outranks fighting entirely.
     deathWeaponPoint: arena.deathKit.weaponPointFor(arena.npc),
@@ -281,7 +266,6 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcMagnetSpikeAt: arena.magnetKit.npcSpikeAt(),
     npcMagnetCoinAim: arena.magnetKit.npcCoinAim(),
     npcMagnetHover: arena.magnetKit.npcWantsHover(),
-    npcMagnetMagLevSlot: arena.magnetKit.npcMagLevSlot(),
 
     // Gold: the purse, and every synergy the kit can see — a hearted target to plume, a curse
     // laying floor to stand on, loot to collect, and a gravity-corrected aim for the grass.
@@ -293,7 +277,6 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcGoldCueOut: arena.fortuneKit.npcCueOut(),
     npcGoldFrayAim: arena.fortuneKit.npcFrayAim(),
     goldSeekPoint: arena.fortuneKit.npcSeekPoint(),
-    npcGoldPainSlot: arena.fortuneKit.npcPainSlot(),
 
     // Cloth: bind then throw, cushion then punch, burn then needle. The kit owns the reach and
     // the geometry, so the AI is handed each opportunity rather than left to re-derive it.
@@ -309,7 +292,6 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcMarrowMasts: arena.marrowKit.mastCount('npc'),
     npcMarrowInflammation: arena.marrowKit.inflammationOf('npc'),
     npcMarrowTcellArmed: arena.marrowKit.isTcellArmed('npc'),
-    npcMarrowBrainstemSlot: arena.marrowKit.npcBrainstemSlot(),
 
     // Tempest: altitude, charges and every combination worth flying for are the kit's to
     // know, so the bot is handed them rather than left to re-derive the geometry.
@@ -325,7 +307,6 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     tempestFloatPoint: arena.tempestKit.floatPoint('npc') ?? undefined,
     npcTempestCloudShot: arena.tempestKit.cloudShot('npc'),
     npcTempestCycloneReady: arena.tempestKit.cycloneReady('npc'),
-    npcTempestUppercutSlot: arena.tempestKit.npcUppercutSlot(),
     tempestJuggleShot: arena.tempestKit.juggleShot('npc') ?? undefined,
 
     // Technology: an open console, a ban that would land, a file to haul, a target that cannot leave.
@@ -346,7 +327,6 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcMythCheerClose: arena.mythKit.cheerClose('npc'),
     npcMythVulnStacks: arena.mythKit.vulnStacksOn(arena.player),
     mythFlipPoint: arena.mythKit.flipPoint('npc') ?? undefined,
-    npcMythWormSlot: arena.mythKit.npcWormSlot(),
     npcMythLastStand: arena.mythKit.standLive('npc'),
     mythPortalPoint: arena.mythKit.portalPoint('npc') ?? undefined,
 
@@ -358,7 +338,6 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcPsychicBishopAt: arena.psychicKit.npcPlaceFor('bishop'),
     npcPsychicKnightAt: arena.psychicKit.npcPlaceFor('knight'),
     npcPsychicRookAt: arena.psychicKit.npcPlaceFor('rook'),
-    npcPsychicMasterySlot: arena.psychicKit.npcMasterySlot(),
     npcPsychicCheckmate: arena.psychicKit.npcCheckmateSetup(),
 
     // Radiation: two chains the arena cannot see (tracers planted, flare gun out), the Barrage
@@ -374,7 +353,6 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcRadiationFlickReady: arena.radiationKit.flickReady('npc'),
     npcRadiationWantsDose: arena.radiationKit.wantsDose('npc'),
     npcRadiationKeepDose: arena.radiationKit.keepDose('npc'),
-    npcRadiationDummySlot: arena.radiationKit.npcDummySlot(),
     npcRadiationDummyCoverReady: arena.radiationKit.npcDummyCoverReady(),
 
     // Bind: souls to walk to and chain, what to drink, and how much the ritual would be paid.
@@ -386,7 +364,6 @@ export function buildNpcAiState(arena: ArenaScene, time: number): NpcAiState {
     npcBindSeek: arena.bindKit.npcSoulSeek() ?? undefined,
     npcBindChainAim: arena.bindKit.npcBindAim() ?? undefined,
     npcBindSiphonAim: arena.bindKit.npcSiphonAim() ?? undefined,
-    npcBindIdolSlot: arena.bindKit.npcIdolSlot() ?? undefined,
     // Slime: the bot's whole decision surface is what its one hand is currently able to do.
   };
 }

@@ -37,6 +37,8 @@ export interface SoundArenaApi {
   readonly rKey: Phaser.Input.Keyboard.Key;
   readonly fKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  readonly shiftKey: Phaser.Input.Keyboard.Key;
   readonly width: number;
   readonly height: number;
   readonly isOnline: boolean;
@@ -61,7 +63,7 @@ export interface SoundArenaApi {
   skinId(owner: Owner): string | null;
   /** Online: presses that are not cooldown casts travel as pseudo-cast ids. */
   broadcastMasteryCast(id: string): void;
-  /** Which mastery enhancement each side dropped over an R/F/Q slot, or null. */
+  /** Each side's mastery ability on `slot` (only `'shift'` has one), or null. */
   masteryBindFor(slot: string): string | null;
   npcMasteryBindFor(slot: string): string | null;
   /** Mastery progress. Gated on the element by the adapter, so the kit records unconditionally. */
@@ -698,18 +700,17 @@ export class SoundKit {
       if (autotuneOn) s.autotuneHoldUntil = 0;
       return;
     }
-    // Mastery: whichever of R/F/Q Forte Piano was dropped on is the piano's key now.
-    const bound = this.pianoSlot('player');
-    const boundKey = bound === 'r' ? rKey : bound === 'f' ? fKey : bound === 'q' ? qKey : null;
+    // Mastery: Forte Piano, on SHIFT.
+    const pianoKey = this.hasPiano('player') ? this.arena.shiftKey : null;
     if (s.piano?.phase === 'play') {
       if (justDown) this.pianoClick('player', mouseX, mouseY);
-      if (boundKey && Phaser.Input.Keyboard.JustDown(boundKey)) this.flingPiano('player');
+      if (pianoKey && Phaser.Input.Keyboard.JustDown(pianoKey)) this.flingPiano('player');
       return;
     }
 
     if (s.solo) {
       this.soloInput(time, justDown, down);
-      if (bound !== 'q' && Phaser.Input.Keyboard.JustDown(qKey)) this.endSolo('player', true, true);
+      if (Phaser.Input.Keyboard.JustDown(qKey)) this.endSolo('player', true, true);
       return;
     }
     if (s.dash) return;
@@ -717,20 +718,20 @@ export class SoundKit {
     const ctx = () => this.arena.buildPlayerContext(mouseX, mouseY);
     if (justDown) player.castAbility('baton', ctx());
     if (Phaser.Input.Keyboard.JustDown(eKey)) player.castAbility('crescendo', ctx());
-    if (boundKey && Phaser.Input.Keyboard.JustDown(boundKey)) {
+    if (pianoKey && Phaser.Input.Keyboard.JustDown(pianoKey)) {
       // The piano's recast pops its own Out of Tune first — free, and it outranks a fresh piano.
       if (this.tunedAlive('player', 'piano')) this.detonate('player', 'piano');
       else this.tryPiano('player');
     }
-    if (bound !== 'r' && Phaser.Input.Keyboard.JustDown(rKey)) {
+    if (Phaser.Input.Keyboard.JustDown(rKey)) {
       // Harmony's recast comes first — its timing is the whole game. Then the detonation, which is
       // free and outranks a fresh slam: anyone still out of tune gets it.
       if (s.inTune) this.releaseInTune('player');
       else if (this.tunedAlive('player')) this.detonate('player');
       else player.castAbility('fermata', ctx());
     }
-    if (bound !== 'f' && Phaser.Input.Keyboard.JustDown(fKey)) player.castAbility('hum', ctx());
-    if (bound !== 'q' && Phaser.Input.Keyboard.JustDown(qKey)) player.castAbility('call-of-the-void', ctx());
+    if (Phaser.Input.Keyboard.JustDown(fKey)) player.castAbility('hum', ctx());
+    if (Phaser.Input.Keyboard.JustDown(qKey)) player.castAbility('call-of-the-void', ctx());
   }
 
   /** Every ability of the element lands here, from `ctx.soundCast`, for either side. */
@@ -1802,13 +1803,9 @@ export class SoundKit {
   }
 
   /** Which slot Forte Piano was dropped on, or null. */
-  private pianoSlot(owner: Owner): 'r' | 'f' | 'q' | null {
-    if (!this.masteryOn(owner)) return null;
-    for (const k of ['r', 'f', 'q'] as const) {
-      const bind = owner === 'player' ? this.arena.masteryBindFor(k) : this.arena.npcMasteryBindFor(k);
-      if (bind === PIANO_ID) return k;
-    }
-    return null;
+  private hasPiano(owner: Owner): boolean {
+    if (!this.masteryOn(owner)) return false;
+    return (owner === 'player' ? this.arena.masteryBindFor('shift') : this.arena.npcMasteryBindFor('shift')) === PIANO_ID;
   }
 
   /**
@@ -1862,7 +1859,7 @@ export class SoundKit {
   // ── Forte Piano ──
 
   /**
-   * Forte Piano, from the bound key, the bot, or an online peer's replay. It never goes through
+   * Forte Piano, from SHIFT, the bot, or an online peer's replay. It never goes through
    * `castAbility` (the enhancement is not in the element's ability list), so the refusals that
    * gate every other key are repeated here.
    */
@@ -2127,12 +2124,12 @@ export class SoundKit {
 
   /**
    * The bot's half of Forte Piano, fired here rather than from `NpcOpponent` (the rotation only
-   * has to leave the bound key alone and stand down while it is seated). The synergy it is cast
+   * has to leave SHIFT alone and stand down while it is seated). The synergy it is cast
    * for: a player the bot has already slammed out of tune — the crash makes it a double stack,
    * Dissonance. Its own recast is kit-fired too, held while the Dissonance bleed works.
    */
   private updateNpcMastery(): void {
-    if (this.arena.isOnline || this.arena.isInvasion || !this.pianoSlot('npc')) return;
+    if (this.arena.isOnline || this.arena.isInvasion || !this.hasPiano('npc')) return;
     const n = this.arena.npc;
     const p = this.arena.player;
     const s = this.sides.npc;
@@ -2156,11 +2153,6 @@ export class SoundKit {
     const p = this.arena.player;
     const now = Date.now();
     return (s.pianoTuned.get(p) ?? 0) > now + 1000 && (s.tuned.get(p) ?? 0) <= now;
-  }
-
-  /** Which slot the bot gave up for Forte Piano, so its rotation leaves that key alone. */
-  npcPianoSlot(): 'r' | 'f' | 'q' | undefined {
-    return this.pianoSlot('npc') ?? undefined;
   }
 
   /** The mastery card: empty while the piano is out, filling from the crash. */

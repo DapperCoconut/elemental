@@ -1,5 +1,5 @@
 import { getElementUpgrades } from './Upgrades';
-import { MASTERY_DEFS, MasterySlot } from './Mastery';
+import { MASTERY_DEFS, masteryBinds } from './Mastery';
 
 /**
  * What a solo 1v1 bot brings into the arena beyond its base kit. Shaped exactly like the
@@ -14,122 +14,23 @@ export interface NpcLoadout {
 }
 
 /**
- * The bindable mastery ability a Nightmare bot fights with, and the slot it gives up for
- * it. Curated by hand: the slot is one whose base ability a bot leans on least, and every entry respects the
- * enhancement's `excludeSlots`. Elements missing from this table run passive-only —
- * their bindable needs player-only input: Fate's tarot enchants the card under the
- * mouse, Silence's Puppetmaster hand-steers a possessed body, and Soul's Grave Mistake
- * spawns a hostile Alpha the AI would have to out-fight.
+ * The elements whose mastery ability a Nightmare bot can play. It is on SHIFT, so the bot keeps its
+ * whole base kit too. The kit decides when to cast it. The rest run passive-only: Growth's Plague
+ * Pal has no bot code, a bot cannot drive Subterfuge's Hijack, and Soul's Grave Mistake wakes a
+ * hostile Alpha the AI would have to out-fight.
  *
  * Sand (`dune`) is missing for a different reason: its course autopilot falls off pillars
  * on purpose — a bot that never missed would make the element's one real cost invisible —
  * and Tempered Temptation makes a fall lethal. Handing it to the AI would be handing it a
  * suicide button. Nightmare Sand still gets the mastered look and Unsatiable's chain.
  */
-const NPC_MASTERY_BINDS: Record<string, { enhId: string; slot: MasterySlot }> = {
-  fire: { enhId: 'heatwave', slot: 'f' },
-  water: { enhId: 'siphon', slot: 'f' },
-  oil: { enhId: 'turret', slot: 'f' },
-  life: { enhId: 'reap', slot: 'f' },
-  // Over R: the flurry wants the plate split up close, and Bull Rush (F) is the bot's way in.
-  earth: { enhId: 'tectonic-shift', slot: 'r' },
-  ice: { enhId: 'curling-bomb', slot: 'r' },
-  // Over F: Reap (R) is what the bot's launches, bursts and rockets all start from.
-  gravity: { enhId: 'apocalypse', slot: 'f' },
-  // Over Q rather than F: the chakram's kidnapping needs the bot's portals, which live on F.
-  crystal: { enhId: 'crystal-shredder', slot: 'q' },
-  // Over R: Discharge is the easiest of his keys to do without, and Flash Step is the bot's way out.
-  electricity: { enhId: 'theseus-binds', slot: 'r' },
-  sand: { enhId: 'time-bomb', slot: 'f' },
-  // Magnet has no mastery since its 2026-10-15 scrap rework, so nothing to bind.
-  // Growth's bindable is Plague Pal (2026-11-25), which the growth bot does not drive yet — passive-only.
-  // Venom keeps its bomb (it is what earns the shed milestones) and its ultimate; Shed Skin goes over Burrow (F).
-  slime: { enhId: 'shed-skin', slot: 'f' },
-  metal: { enhId: 'steel-shield', slot: 'f' },
-  // Math (`magic`) has no mastery yet — it replaced Magic on 2026-11-23.
-  rubber: { enhId: 'atom-nhilego', slot: 'f' },
-  // Technology's mastery is one passive (Glitch Abuse) since 2026-11-25 — nothing to bind.
-  // Gunpowder's mastery is one passive (Fireworks) since its 2026-12-14 revamp — nothing to bind.
-  light: { enhId: 'killer-kebab', slot: 'f' },
-  echo: { enhId: 'echo-bloom', slot: 'r' },
-  // Subterfuge's mastery ability is Hijack (2026-11-25): a bot cannot drive, so it keeps Bribe.
-  plasma: { enhId: 'unstable-orbital', slot: 'f' },
-  hunt: { enhId: 'beastling', slot: 'f' },
-  // Illusion, Chalk and Radiation used to give up their E. E is never replaceable now
-  // (2026-10-15), so each binds over F instead — except Illusion, whose F is Guise (its best
-  // escape and its whole decoy game), so it gives up Relocate, the escape Guise replaces.
-  illusion: { enhId: 'masquerade', slot: 'r' },
-  // Bind gives up Siphon for False Idol: the eyes and the chain are what feed the Ritual, and the
-  // kit plants the idol at the bot's feet and parks a spare soul in it.
-  bind: { enhId: 'false-idol', slot: 'f' },
-  // Death gives up Riposte. It is the one ability in the kit whose whole value is aiming a 70px
-  // line at the shot that is actually coming, which is exactly what a state machine is worst at
-  // — and the delay does the same job (half damage taken for eight seconds) without asking the
-  // bot to guess. The two clock abilities and the permanent amputation all survive.
-  death: { enhId: 'delay-the-inevitable', slot: 'r' },
-  // Paint gives up Congealed Paint: the wall's whole value is placing a line across a shot that
-  // is actually coming, and Yin-Yang's bar painting is the one thing a bot does as well as anyone.
-  chalk: { enhId: 'yin-yang', slot: 'r' },
-  // Psychic gives up the Knight. Pre-move is a read on the player, which is the one thing a bot
-  // psychic can do better than its pieces: it has been watching every key they pressed.
-  psychic: { enhId: 'pre-move', slot: 'r' },
-  // Clay gives up Slink. The wall run is the one ability a movement state machine plays worst —
-  // its whole value is choosing when to drop off, which a bot does on a timer — while the
-  // creature Give Life wakes is a summon the bot plays perfectly by standing still. The golem,
-  // the shield and the fuse all survive.
-  clay: { enhId: 'give-life', slot: 'f' },
-  // Marrow gives up Mastacre. The mast cells' value is a fever bar the Cellular Defense wall
-  // already feeds every time a brick dies, and Brainstem — fired by the kit when the bot is losing
-  // and has a macrophage or killer worth riding — turns the board it builds into an invincible
-  // stall. Macrosma, Neutralize and Dendricles, the T-cell synergy included, all survive.
-  marrow: { enhId: 'marrow-brainstem', slot: 'q' },
-  // Tempest gives up Summon Front. The front's two synergies (the slam, and Float with R+) are
-  // the airborne half of a kit the bot already plays from the current; Gale Uppercut, thrown by
-  // the kit and juggled by the rotation's Click, is a second way to get a foe off the floor that
-  // pays out in the same height. The current, the kick, the grapple and the wall all survive.
-  tempest: { enhId: 'tempest-gale-uppercut', slot: 'r' },
-  // Dream gives up Sleep Tight. The dagger is the finisher that tips a drowsy foe over, and the
-  // music box — wound and thrown by the kit — does the same job slowly and, over a sleeper, holds
-  // them under for as long as it plays. The pillow, Delve and Nightmare — the bedtime-then-dream
-  // rhythm the rotation is built on — all survive.
-  dream: { enhId: 'dream-music-box', slot: 'f' },
-  // Myth gives up the Beast of Myth. The beast's flip is a walk the bot half makes; the Wormhole,
-  // thrown by the kit, takes the target out of the fight for eight seconds while the realm feeds
-  // the crowd, and the portal point walks the bot to the exit with Excalibur ready. The parry,
-  // its riposte, the slash and Final Destiny all survive.
-  myth: { enhId: 'myth-wormhole', slot: 'f' },
-  // Gold (id `fortune`) gives up Rebirth. A rebirth costs a finished tycoon, which a duel rarely
-  // lasts long enough to buy twice; No Pain, No Gain is gold on the floor from the first seconds,
-  // fired by the kit whenever the bot is healthy, and with Q gone the finished tycoon pours into
-  // Advance instead. The heart and the billiards — the synergy the rotation is built on — survive.
-  fortune: { enhId: 'no-pain-no-gain', slot: 'q' },
-  // Magnet gives up Steel Spike (and its zip). The spike's value is a cursor dragged over a moving
-  // target and a ride timed to it, which the bot plays loosely; Mag-Lev is fired by the kit at a
-  // target the bot has already nailed or magnetised — the track slows exactly the bodies the rest of
-  // the rotation marks — and doubles as its escape, kicked off by a Repulse. Nails, Repulse and the
-  // mech, which the rotation's synergies are built on, all survive.
-  magnet: { enhId: 'mag-lev', slot: 'f' },
-  // Sound gives up Hum. Autotune (the mastery passive) picks the soul song the moment calls for —
-  // which is all the bot's Hum was ever pressed for — so the F key is free for the piano. The kit
-  // fires it at a target the bot has already put out of tune with a slam, for the Dissonance
-  // double stack. Fermata, the solo and the dance, which the rotation's synergies are built on,
-  // all survive.
-  sound: { enhId: 'forte-piano', slot: 'f' },
-  // Devotion (id `passion`) gives up Mount Crucifix. At range the crucifix is a wall planted between
-  // them so the shots fired across it pay faith; the Ark does that job with the player's own aim —
-  // set on their sightline every shot they line up at the bot is a stare, and past half faith it is
-  // set off the line so the pull drags their aim off the bot. Holy water, the grenade and the
-  // chariot, which the rotation's synergies are built on, all survive.
-  passion: { enhId: 'ark-of-the-covenant', slot: 'f' },
-  // Radiation gives up Fallout Bunker. The bunker is cover the bot has to stand still inside; the
-  // Test Dummy is the same "nothing can hurt me" trade that it can keep walking with, it takes the
-  // airdrop's self-hit exactly as the bunker did (the kit throws it as the drop falls), and it pulls
-  // fire off the bot while the flare gun is out. The rod and the flares, which the rotation's
-  // synergies are built on, both survive.
-  radiation: { enhId: 'test-dummy', slot: 'r' },
-  // Pain (id `sugar`) gives up Torture: it fills its bar from being hit anyway, and the wave feeds on the Barrage.
-  sugar: { enhId: 'pain-amplifier', slot: 'r' },
-};
+const NPC_MASTERY_ELEMENTS = new Set([
+  'fire', 'water', 'oil', 'life', 'earth', 'ice', 'gravity', 'crystal',
+  'electricity', 'sand', 'slime', 'fate', 'metal', 'rubber', 'light', 'echo',
+  'plasma', 'hunt', 'illusion', 'bind', 'death', 'chalk', 'psychic', 'clay',
+  'marrow', 'tempest', 'dream', 'myth', 'fortune', 'magnet', 'sound', 'passion',
+  'radiation', 'sugar',
+]);
 
 /** Upgrade slots granted per difficulty level. Below Hard a bot fights bare. */
 const UPGRADE_SLOTS_BY_LEVEL: Record<number, number> = { 3: 3, 4: 4, 5: Infinity };
@@ -138,7 +39,7 @@ const UPGRADE_SLOTS_BY_LEVEL: Record<number, number> = { 3: 3, 4: 4, 5: Infinity
  * The loadout a solo 1v1 bot of `elementId` fights with at `difficultyLevel` (1–5).
  * Hard draws 3 of the element's upgrade slots at random, Expert 4, Nightmare all of
  * them — regardless of what the player owns. Nightmare additionally switches the
- * element's mastery on (mastered look + passive) and binds the curated enhancement.
+ * element's mastery on (mastered look + passive) and the mastery ability it can play.
  */
 export function buildNpcLoadout(elementId: string, difficultyLevel: number): NpcLoadout {
   const grant = UPGRADE_SLOTS_BY_LEVEL[difficultyLevel] ?? 0;
@@ -156,16 +57,14 @@ export function buildNpcLoadout(elementId: string, difficultyLevel: number): Npc
   }
 
   const masteryOn = difficultyLevel >= 5 && !!MASTERY_DEFS[elementId];
-  const bind = masteryOn ? NPC_MASTERY_BINDS[elementId] : undefined;
   return {
     upgrades,
     masteryOn,
-    masteryBinds: bind ? { [bind.slot]: bind.enhId } : {},
+    masteryBinds: masteryOn ? npcMasteryBinds(elementId) : {},
   };
 }
 
 /** The mastery ability a bot can be trusted with, as binds. Empty: it fights with the passives alone. */
 export function npcMasteryBinds(elementId: string): Record<string, string> {
-  const bind = MASTERY_DEFS[elementId] ? NPC_MASTERY_BINDS[elementId] : undefined;
-  return bind ? { [bind.slot]: bind.enhId } : {};
+  return NPC_MASTERY_ELEMENTS.has(elementId) ? masteryBinds(elementId) : {};
 }

@@ -298,6 +298,8 @@ export interface IceArenaApi {
   readonly fKey: Phaser.Input.Keyboard.Key;
   readonly rKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  readonly shiftKey: Phaser.Input.Keyboard.Key;
   readonly spaceKey: Phaser.Input.Keyboard.Key;
   readonly pointerWasDown: boolean;
   readonly nukeChanneling: boolean;
@@ -317,7 +319,7 @@ export interface IceArenaApi {
   pointToSegmentDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number;
   /** True only when the player is ice AND Ice Mastery is switched on. */
   get masteryActive(): boolean;
-  /** Mastery enhancement id bound over the given ability slot, or null if that slot is unchanged. */
+  /** The mastery ability on `slot` (only `'shift'` has one), or null. */
   masteryBindFor(slot: string): string | null;
   recordMasteryStat(key: string, amount: number): void;
   /** True when the opponent is ice with Element Mastery on (a Nightmare bot or an online peer). */
@@ -437,7 +439,7 @@ export class IceKit {
   /** Space dismounts while the player hangs off a piton, so the dodge roll must leave it alone. */
   claimsSpace(): boolean { return !!this.sides.player.mount; }
 
-  /** 0 = just cast, 1 = ready. Drives the HUD bar when Curling Bomb is bound to a slot. */
+  /** 0 = just cast, 1 = ready. Drives the HUD barfor Curling Bomb. */
   getCurlingBombCooldownRatio(time: number): number {
     return Math.min(1, (time - this.curlingBombLastCastAt) / CURLING_BOMB_COOLDOWN_MS);
   }
@@ -771,17 +773,17 @@ export class IceKit {
     this.aimY = mouseY;
     // Space drops off a piton (the dodge roll stands aside while mounted — see claimsSpace).
     if (this.sides.player.mount && Phaser.Input.Keyboard.JustDown(spaceKey)) this.dismount('player', true);
-    // Ice Mastery abilities may be bound over any of E/R/F/Q, suppressing that slot's base ability.
-    if (Phaser.Input.Keyboard.JustDown(fKey) && !this.castMasteryBind('f', time)) {
+    if (this.hasCurlingBomb() && Phaser.Input.Keyboard.JustDown(this.arena.shiftKey)) this.tryCastCurlingBomb(time);
+    if (Phaser.Input.Keyboard.JustDown(fKey)) {
       player.castAbility('piton', playerCtx);
     }
-    if (Phaser.Input.Keyboard.JustDown(eKey) && !this.castMasteryBind('e', time)) {
+    if (Phaser.Input.Keyboard.JustDown(eKey)) {
       player.castAbility('frost-blast', playerCtx);
     }
-    if (Phaser.Input.Keyboard.JustDown(rKey) && !this.castMasteryBind('r', time)) {
+    if (Phaser.Input.Keyboard.JustDown(rKey)) {
       player.castAbility('crackshot', playerCtx);
     }
-    if (Phaser.Input.Keyboard.JustDown(qKey) && !this.castMasteryBind('q', time)) {
+    if (Phaser.Input.Keyboard.JustDown(qKey)) {
       player.castAbility('frozen-solid', playerCtx);
     }
     // Mounted, the click is the ice rifle — no slush spray from the wall.
@@ -1580,22 +1582,6 @@ export class IceKit {
     }
   }
 
-  // ── Ice Mastery: bound slot ─────────────────────────────────────────
-
-  /**
-   * Fires whichever mastery ability is bound over `slot` and reports whether the slot was
-   * taken over — a bound slot swallows the keypress even on cooldown.
-   */
-  private castMasteryBind(slot: 'e' | 'r' | 'f' | 'q', time: number): boolean {
-    if (!this.arena.masteryActive) return false;
-    switch (this.arena.masteryBindFor(slot)) {
-      case 'curling-bomb':
-        this.tryCastCurlingBomb(time);
-        return true;
-      default: return false;
-    }
-  }
-
   // ── Ice Mastery: Curling Bomb ───────────────────────────────────────
 
   private tryCastCurlingBomb(time: number): void {
@@ -1619,13 +1605,12 @@ export class IceKit {
     this.spawnCurlingBomb(npc.x + Math.cos(angle) * 62, npc.y + Math.sin(angle) * 62, 'npc');
   }
 
-  /** The slot the bot's Curling Bomb is bound over, so the AI leaves that base ability alone. */
-  npcBombSlot(): 'r' | 'f' | 'q' | undefined {
-    if (!this.arena.npcMasteryActive) return undefined;
-    for (const sl of ['r', 'f', 'q'] as const) {
-      if (this.arena.npcMasteryBindFor(sl) === 'curling-bomb') return sl;
-    }
-    return undefined;
+  private hasCurlingBomb(): boolean {
+    return this.arena.masteryActive && this.arena.masteryBindFor('shift') === 'curling-bomb';
+  }
+
+  private npcHasCurlingBomb(): boolean {
+    return this.arena.npcMasteryActive && this.arena.npcMasteryBindFor('shift') === 'curling-bomb';
   }
 
   /**
@@ -1650,7 +1635,7 @@ export class IceKit {
 
   /** Nightmare bot: sets its bomb down ahead of itself when the player is in launch range. */
   private updateNpcBomb(time: number): void {
-    if (!this.arena.npcAutonomous || !this.npcBombSlot()) return;
+    if (!this.arena.npcAutonomous || !this.npcHasCurlingBomb()) return;
     if (time - this.npcBombLastCastAt < CURLING_BOMB_COOLDOWN_MS) return;
     const { npc, player } = this.arena;
     if (!this.alive(npc) || !this.alive(player)) return;

@@ -4,7 +4,7 @@ import { getCharm } from '../data/charms/CharmDefs';
 import { grantCharm, ownsCharm } from '../data/charms/CharmSave';
 import { describeCharm } from '../data/charms/CharmTypes';
 import { findElementDef } from '../data/ElementRoster';
-import { getBindableEnhancements, MASTERY_SLOTS } from '../data/Mastery';
+import { getBindableEnhancements } from '../data/Mastery';
 import { mutationLevel } from '../data/MutationTree';
 import { DIFFICULTY_PRESETS } from '../entities/NpcOpponent';
 import { drawGlyph, KIND_INFO, paintMap, star, themeOf } from '../legends/LegendsArt';
@@ -463,17 +463,11 @@ export class LegendsMapScene extends Phaser.Scene {
     });
     const below = 256 + Math.ceil(cats.length / 5) * 56 - 22;
     add(this.add.text(36, below, 'Click a charm to set it or pull it.', { fontSize: '12px', fontFamily: FONT_UI, color: '#8a8ab0' }).setDepth(d + 2));
-    if (run.build.masteryOn) {
-      label(below + 24, 'MASTERY KEYS');
-      getBindableEnhancements(run.element).slice(0, 4).forEach((e, i) => {
-        const y = below + 58 + i * 36;
-        const t = add(this.add.text(36, y, e.name, { fontSize: '14px', fontFamily: FONT_UI, color: '#ffffff', wordWrap: { width: 140 } }).setOrigin(0, 0.5).setDepth(d + 2));
-        fit(t, 34, 14);
-        MASTERY_SLOTS.forEach((s, k) => {
-          const on = run.build.binds[s] === e.id;
-          add(addButton(this, { x: 200 + k * 50, y, w: 44, h: 30, label: s.toUpperCase(), accent: color, variant: on ? 'solid' : 'quiet', fontSize: 14, disabled: e.excludeSlots?.includes(s), depth: d + 3, onClick: () => { L.bindMastery(run, e.id, s); this.openBuild(); } }));
-        });
-      });
+    const own = run.build.masteryOn ? getBindableEnhancements(run.element)[0] : undefined;
+    if (own) {
+      label(below + 24, 'MASTERY ABILITY');
+      const t = add(this.add.text(36, below + 58, `SHIFT  ${own.name}`, { fontSize: '14px', fontFamily: FONT_UI, color: '#ffffff' }).setOrigin(0, 0.5).setDepth(d + 2));
+      fit(t, 280, 14);
     }
     for (const o of addBuildSheet(this, run.element, run.build, {
       x: 346, y: 84, w: W - 346 - 30, h: H - 102, depth: d + 2, dim: (c) => c.kind === 'charm' && !worn.has(c.id),

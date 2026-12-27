@@ -431,6 +431,8 @@ export interface FortuneArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  get shiftKey(): Phaser.Input.Keyboard.Key;
   get elementId(): string;
   get npcElementId(): string;
   get width(): number;
@@ -453,7 +455,7 @@ export interface FortuneArenaApi {
   // ── Mastery ──
   get masteryActive(): boolean;
   get npcMasteryActive(): boolean;
-  /** Which mastery enhancement each side dropped over an R/F/Q slot, or null. */
+  /** Each side's mastery ability on `slot` (only `'shift'` has one), or null. */
   masteryBindFor(slot: string): string | null;
   npcMasteryBindFor(slot: string): string | null;
   /** Mastery progress. Gated on the element by the adapter, so the kit records unconditionally. */
@@ -818,19 +820,15 @@ export class FortuneKit {
         p.castAbility('fortune-advance', ctx);
       }
     }
-    // Mastery: whichever of R/F/Q No Pain, No Gain was dropped on stops being its own ability.
-    const bound = this.painSlot('player');
+    if (this.hasPainAbility('player') && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.tryPain('player', mouseX, mouseY);
     if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) {
-      if (bound === 'r') this.tryPain('player', mouseX, mouseY);
-      else p.castAbility('fortune-billiards', ctx);
+      p.castAbility('fortune-billiards', ctx);
     }
     if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) {
-      if (bound === 'f') this.tryPain('player', mouseX, mouseY);
-      else p.castAbility('fortune-heart', ctx);
+      p.castAbility('fortune-heart', ctx);
     }
     if (Phaser.Input.Keyboard.JustDown(this.api.qKey)) {
-      if (bound === 'q') this.tryPain('player', mouseX, mouseY);
-      else if (this.canRebirth('player')) p.castAbility('fortune-rebirth', ctx);
+      if (this.canRebirth('player')) p.castAbility('fortune-rebirth', ctx);
       else Sfx.playAt('ui-denied', p.x, { volume: 0.4 });
     }
   }
@@ -1765,13 +1763,9 @@ export class FortuneKit {
   }
 
   /** Which slot No Pain, No Gain was dropped on, or null. */
-  private painSlot(owner: Owner): 'r' | 'f' | 'q' | null {
-    if (!this.masteryOn(owner)) return null;
-    for (const k of ['r', 'f', 'q'] as const) {
-      const bind = owner === 'player' ? this.api.masteryBindFor(k) : this.api.npcMasteryBindFor(k);
-      if (bind === PAIN_ID) return k;
-    }
-    return null;
+  private hasPainAbility(owner: Owner): boolean {
+    if (!this.masteryOn(owner)) return false;
+    return (owner === 'player' ? this.api.masteryBindFor('shift') : this.api.npcMasteryBindFor('shift')) === PAIN_ID;
   }
 
   /**
@@ -1783,7 +1777,7 @@ export class FortuneKit {
   }
 
   /**
-   * No Pain, No Gain, from the bound key, the bot, or an online peer's replay.
+   * No Pain, No Gain, from SHIFT, the bot, or an online peer's replay.
    *
    * It never goes through `castAbility` — the enhancement is not in the element's ability list —
    * so the refusals that gate every other key are repeated here. The dagger goes in on the cursor's
@@ -1923,7 +1917,7 @@ export class FortuneKit {
     }
 
     // Mastery: the dagger, thrown away from the target so the gold lands behind the bot.
-    if (!this.painSlot('npc') || s.offer || s.lunge) return;
+    if (!this.hasPainAbility('npc') || s.offer || s.lunge) return;
     if (n.hp / Math.max(1, n.maxHp) < NPC_PAIN_HP || this.now - s.painAt < PAIN_COOLDOWN_MS) return;
     const t = this.targetsOf('npc')[0];
     if (t) this.tryPain('npc', t.x, t.y);
@@ -1965,11 +1959,6 @@ export class FortuneKit {
   /** The mastery card: cooling down, and greyed while the dagger would be the killing blow. */
   getPainCooldownRatio(): number {
     return Phaser.Math.Clamp((this.now - this.sides.player.painAt) / PAIN_COOLDOWN_MS, 0, 1);
-  }
-
-  /** Which slot the bot gave up for No Pain, No Gain, so its rotation leaves that key alone. */
-  npcPainSlot(): 'r' | 'f' | 'q' | undefined {
-    return this.painSlot('npc') ?? undefined;
   }
 
   // ── Painting ───────────────────────────────────────────────────────────────
@@ -2065,7 +2054,7 @@ export class FortuneKit {
       if (hover) {
         const unit = hover.currency === 'shards' ? 'shards' : 'gold';
         caption = `${hover.name.toUpperCase()}  ·  ${this.padBlurb(hover.id)}  ·  ${hover.price} ${unit}`;
-      } else if (this.canRebirth('player') && !this.painBoundOverQ()) {
+      } else if (this.canRebirth('player')) {
         caption = 'TYCOON COMPLETE  ·  Q: REBIRTH';
       } else if (s.tycoon.lifeSupport) {
         caption = 'LIFE-SUPPORT  ·  RIGHT CLICK TO EARN GOLD AGAIN';
@@ -2091,8 +2080,6 @@ export class FortuneKit {
     const secs = (heavy ? HEAVY_MS : DROP_MS) / this.dropRate('player') / 1000;
     return `${heavy ? HEAVY_VALUE : DROP_VALUE} gold every ${Math.round(secs * 10) / 10}s`;
   }
-
-  private painBoundOverQ(): boolean { return this.painSlot('player') === 'q'; }
 
   private padLabel(i: number): Phaser.GameObjects.Text {
     while (this.padLabels.length <= i) {

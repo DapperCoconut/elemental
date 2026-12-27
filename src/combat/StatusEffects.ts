@@ -383,8 +383,8 @@ export const STATUS_DESCRIPTORS: StatusDescriptor[] = [
     read: (f) => (f.vulnerableNextHit ? 1 : 0),
   },
   {
-    id: 'fate-cursed', name: 'Cursed Talisman', emoji: '🧧', color: 0x7733cc, priority: 39.5, kind: 'flag',
-    description: 'A cursed talisman orbits you. Every hit you take has a chance to crit for double — break the talisman to lift it.',
+    id: 'fate-cursed', name: 'Karma', emoji: '👁️', color: 0xc22a3a, priority: 39.5, kind: 'flag',
+    description: 'Every hit you take has a chance to crit for double. Taking damage pays karma off, and so does Purge.',
     read: (f) => (f.fateCurseCrit > 0 ? 1 : 0),
   },
   {
@@ -399,6 +399,12 @@ export const STATUS_DESCRIPTORS: StatusDescriptor[] = [
     readUntil: (f) => f.mythVulnUntil,
   },
   {
+    id: 'light-phase', name: 'Phased', emoji: '🌤️', color: 0xfff4a8, priority: 41.55, kind: 'stack',
+    description: 'Sun energy has you half out of phase. Light loses less speed by ramming you, and each stack gives your shots a 20% chance to pass through a Light user who is moving fast.',
+    read: (f) => f.lightPhase,
+    readUntil: (f) => f.lightPhaseUntil,
+  },
+  {
     id: 'jeered', name: 'Jeered', emoji: '👎', color: 0xff4a5e, priority: 41.6, kind: 'timer',
     description: 'The crowd turned on you. 10% more damage taken while the booing lasts.',
     read: (f) => f.mythJeeredUntil,
@@ -410,39 +416,28 @@ export const STATUS_DESCRIPTORS: StatusDescriptor[] = [
     read: (f) => Math.floor(f.toxinStacks),
   },
   {
-    id: 'purged', name: 'Purged', emoji: '☠️', color: 0xe8f4ff, priority: 42, kind: 'timer',
-    description: 'Purging poison — every positive effect is stripped off you and kept off, and speed boosts stay suppressed while this lasts.',
+    id: 'purged', name: 'Vomiting', emoji: '☠️', color: 0xe8f4ff, priority: 42, kind: 'timer',
+    description: 'Purging poison. Every two seconds you throw up: one positive effect goes, and acid sprays across the floor in front of you.',
     read: (f) => f.purgedUntil,
     write: (f, t) => { f.purgedUntil = t; },
   },
   {
-    id: 'venom-rot', name: 'Disintegrating', emoji: '🧪', color: 0xff5533, priority: 42.1, kind: 'timer',
-    description: 'Disintegrating poison. 5 damage a second, and every tick makes you take 3% more damage (up to 15%) for 8 seconds.',
+    id: 'venom-rot', name: 'Falling Apart', emoji: '🧪', color: 0xff5533, priority: 42.1, kind: 'timer',
+    description: 'Disintegrating poison. Every second a chunk of you drops off, taking a sliver of your max health for the rest of the match.',
     read: (f) => f.venomRotUntil,
     write: (f, t) => { f.venomRotUntil = t; },
   },
   {
-    id: 'venom-vuln', name: 'Disintegrated', emoji: '🩻', color: 0xff7744, priority: 42.2, kind: 'timer',
-    description: 'Eaten through. Taking 3% more damage per tick of Disintegrating that landed, up to 15%. Every new tick restarts the clock.',
-    read: (f) => (f.venomVulnStacks > 0 ? f.venomVulnUntil : 0),
-    write: (f, t) => { f.venomVulnUntil = t; },
-  },
-  {
-    id: 'venom-paralyzed', name: 'Paralyzed', emoji: '🦵', color: 0xffdd33, priority: 42.3, kind: 'timer',
-    description: 'Paralyzing poison. Your dodge and every dash or leap in your abilities do nothing — the rest of the ability still happens. On the venom\'s acid you are slowed and the floor is slippery.',
+    id: 'venom-paralyzed', name: 'Seizures', emoji: '🦵', color: 0xffdd33, priority: 42.3, kind: 'timer',
+    description: 'Paralyzing poison. You twitch, then collapse for a moment and one of your abilities goes off in a random direction.',
     read: (f) => f.venomParalyzedUntil,
     write: (f, t) => { f.venomParalyzedUntil = t; },
   },
   {
-    id: 'venom-melting', name: 'Melting', emoji: '🫠', color: 0xcc55ff, priority: 42.4, kind: 'timer',
-    description: 'Melting poison. You take double damage while you stand on the venom\'s acid, and you drip puddles of it wherever you go.',
+    id: 'venom-melting', name: 'Turning to Goo', emoji: '🫠', color: 0xcc55ff, priority: 42.4, kind: 'timer',
+    description: 'Melting poison. You sag into a puddle: slower, easier to hit, and leaving acid wherever you go.',
     read: (f) => f.venomMeltingUntil,
     write: (f, t) => { f.venomMeltingUntil = t; },
-  },
-  {
-    id: 'venom-locked', name: 'Locked Down', emoji: '⛓️', color: 0xf2e89a, priority: 42.5, kind: 'timer',
-    description: 'Paralyzing and Purging together. Every ability of yours that moves you cannot be used at all until one of the two poisons runs out.',
-    read: (f) => f.venomLockUntil,
   },
   {
     id: 'heal-block', name: 'Heal Block', emoji: '💔', color: 0x992233, priority: 43, kind: 'timer',
@@ -735,26 +730,26 @@ export const STATUS_DESCRIPTORS: StatusDescriptor[] = [
     read: (f) => Math.floor(f.venomSelfToxin),
   },
   {
-    id: 'venom-boon-rot', name: 'Corroded Hide', emoji: '🧪', color: 0xff5533, priority: 100.6, kind: 'timer',
-    description: 'Disintegrating, turned on yourself. 30% less damage taken while you stand on your own acid.',
+    id: 'venom-boon-rot', name: 'Loose Flesh', emoji: '🧪', color: 0xff5533, priority: 100.6, kind: 'timer',
+    description: 'Disintegrating, turned on yourself. When you are hit, a chunk of you drops off, crawls to the enemy and bursts for 4 toxin.',
     read: (f) => f.venomBoonUntil[0],
     write: (f, t) => { f.venomBoonUntil[0] = t; },
   },
   {
-    id: 'venom-boon-para', name: 'Quickened', emoji: '⚡', color: 0xffdd33, priority: 100.7, kind: 'timer',
-    description: 'Paralyzing, turned on yourself. 30% faster while you stand on your own acid.',
+    id: 'venom-boon-para', name: 'Twitch Reflex', emoji: '⚡', color: 0xffdd33, priority: 100.7, kind: 'timer',
+    description: 'Paralyzing, turned on yourself. Every 2 seconds you jerk out of the way of the next shot.',
     read: (f) => f.venomBoonUntil[1],
     write: (f, t) => { f.venomBoonUntil[1] = t; },
   },
   {
-    id: 'venom-boon-purge', name: 'Purified', emoji: '☠️', color: 0xe8f4ff, priority: 100.8, kind: 'timer',
-    description: 'Purging, turned on yourself. 25% more damage dealt while you stand on your own acid.',
+    id: 'venom-boon-purge', name: 'Projectile Vomit', emoji: '☠️', color: 0xe8f4ff, priority: 100.8, kind: 'timer',
+    description: 'Purging, turned on yourself. Your negative effects came straight up, and Inject is a short spray of acid.',
     read: (f) => f.venomBoonUntil[2],
     write: (f, t) => { f.venomBoonUntil[2] = t; },
   },
   {
-    id: 'venom-boon-melt', name: 'Rendered', emoji: '🫠', color: 0xcc55ff, priority: 100.9, kind: 'timer',
-    description: 'Melting, turned on yourself. Heals 4 a second while you stand on your own acid.',
+    id: 'venom-boon-melt', name: 'Goo Form', emoji: '🫠', color: 0xcc55ff, priority: 100.9, kind: 'timer',
+    description: 'Melting, turned on yourself. Shots deal half damage, and on your own acid you slide 40% faster and heal 4 a second.',
     read: (f) => f.venomBoonUntil[3],
     write: (f, t) => { f.venomBoonUntil[3] = t; },
   },
@@ -774,9 +769,9 @@ export const STATUS_DESCRIPTORS: StatusDescriptor[] = [
     read: (f) => Math.round(f.shieldHp),
   },
   {
-    id: 'clotted', name: 'Clotted', emoji: '🫀', color: 0x882233, priority: 103, kind: 'amount',
-    description: 'Clotted health. Spent before normal health and soaks damage at half rate.',
-    read: (f) => Math.round(f.clottedHp),
+    id: 'bloodsteel', name: 'Bloodsteel', emoji: '🩸', color: 0xa3122a, priority: 103, kind: 'amount',
+    description: 'Blood health, worn as armor. Spent before your real health and can go past your maximum. Losing it drops blood puddles and fires shrapnel.',
+    read: (f) => Math.round(f.bloodHp),
   },
   {
     id: 'weak-hp', name: 'Weak HP', emoji: '🩶', color: 0x999999, priority: 104, kind: 'amount',
@@ -802,7 +797,7 @@ export const STATUS_DESCRIPTORS: StatusDescriptor[] = [
     id: 'armored', name: 'Armored', emoji: '🪖', color: 0x88aacc, priority: 106, kind: 'amount',
     description: 'Incoming damage is reduced by an active armor effect.',
     read: (f) => {
-      const mult = f.droneArmorMult * f.kineticShieldMult * f.steelShieldMult
+      const mult = f.droneArmorMult * f.kineticShieldMult
         * f.bribeIncomingMult * f.cardDamageTakenMult * f.potionArmorMult * f.hopelessIncomingMult;
       return mult < 0.999 ? Math.round((1 - mult) * 100) : 0;
     },
@@ -876,10 +871,14 @@ export const STATUS_DESCRIPTORS: StatusDescriptor[] = [
 
   // ── Soul ─────────────────────────────────────────────────────────
   {
-    id: 'soul-tilt', name: 'Half-Turned', emoji: '🧟', color: 0x77aa55, priority: 40, kind: 'timer',
-    description: 'Full Tilt: you smell of the grave. Every zombie, amalgam and Alpha on the field hunts you — even your own.',
-    read: (f) => f.soulTiltUntil,
-    write: (f, t) => { f.soulTiltUntil = t; },
+    id: 'soul-reap', name: 'Reaping Limit', emoji: '💀', color: 0x9955ee, priority: 90, kind: 'amount', suffix: '%',
+    description: 'The next Reaping executes a summon at or below this health. Every execution adds 10%; a miss ends the chain.',
+    read: (f) => f.soulReapLimit,
+  },
+  {
+    id: 'soul-reap-final', name: 'Your Turn', emoji: '⚰️', color: 0xff4455, priority: 30, kind: 'flag',
+    description: 'The next Reaping goes for the enemy itself.',
+    read: (f) => (f.soulReapFinal ? 1 : 0),
   },
   {
     id: 'soul-shield', name: 'Soul Shield', emoji: '🛡️', color: 0x9955ee, priority: 120, kind: 'amount', suffix: '%',
@@ -898,7 +897,7 @@ export const STATUS_DESCRIPTORS: StatusDescriptor[] = [
     read: (f) => Math.round(f.hardDamageCap),
   },
   {
-    id: 'natural-clot', name: 'Natural Clot', emoji: '🧷', color: 0xaa7788, priority: 152, kind: 'amount',
+    id: 'flat-armor', name: 'Flat Armor', emoji: '🧷', color: 0xaa7788, priority: 152, kind: 'amount',
     description: 'This much damage is subtracted from every hit you take.',
     read: (f) => Math.round(f.flatDamageReduction),
   },
@@ -1107,7 +1106,7 @@ export function clearDebuffs(f: Fighter): number {
  * Venom's Purging poison: strip every buff a fighter is carrying, and report how many came off.
  *
  * The mirror of {@link clearDebuffs}: every `timer` buff with a writer is expired, and the
- * protective pools — shield charges, shield HP, clotted, weak and sap HP, evasion — are emptied.
+ * protective pools — shield charges, shield HP, blood, weak and sap HP, evasion — are emptied.
  * The co-owned multiplier fields (`walkSpeedMult`, `outgoingDamageMult`, `cooldownMult`, crit) are
  * left alone (as is regeneration, which items grant as a standing stat) for the reason `clearDebuffs` leaves them: kits rewrite them every frame, so the
  * Purged timer suppresses speed boosts for its duration instead.
@@ -1122,13 +1121,26 @@ export function stripBuffs(f: Fighter): number {
   }
   if (f.shieldCharges > 0) { f.shieldCharges = 0; n++; }
   if (f.shieldHp > 0) { f.shieldHp = 0; n++; }
-  if (f.clottedHp > 0) { f.clottedHp = 0; n++; }
+  if (f.bloodHp > 0) { f.bloodHp = 0; n++; }
   if (f.weakHp > 0) { f.weakHp = 0; n++; }
   if (f.sapHp > 0) { f.sapHp = 0; n++; }
   if (f.cogHp > 0) { f.cogHp = 0; n++; }
   if (f.dodgeChance > 0) { f.dodgeChance = 0; n++; }
   if (f.windDodge > 0) { f.windDodge = 0; n++; }
   return n;
+}
+
+/** Take one buff off a fighter: a shield first, then the timed buff that would have shown first in the tray. */
+export function stripOneBuff(f: Fighter): boolean {
+  if (f.shieldCharges > 0) { f.shieldCharges--; return true; }
+  for (const pool of ['shieldHp', 'bloodHp', 'weakHp', 'sapHp', 'cogHp', 'dodgeChance', 'windDodge'] as const) {
+    if (f[pool] > 0) { f[pool] = 0; return true; }
+  }
+  const wall = Date.now(), game = f.scene.time.now;
+  const buffs = STATUS_DESCRIPTORS.filter((d) => !isDebuff(d) && d.priority < 150 && d.kind === 'timer' && !!d.write && remainingMs(d.read(f), wall, game) > 0);
+  if (buffs.length === 0) return false;
+  buffs.sort((a, b) => a.priority - b.priority)[0].write!(f, 0);
+  return true;
 }
 
 /**

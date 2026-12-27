@@ -20,6 +20,8 @@ export interface EchoArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  get shiftKey(): Phaser.Input.Keyboard.Key;
   get spaceKey(): Phaser.Input.Keyboard.Key;
   get projectiles(): Phaser.Physics.Arcade.Group;
   get nukeChanneling(): boolean;
@@ -132,7 +134,7 @@ const BLOOM_COOLDOWN_MS = 12000;
 /** Blooms one owner may keep planted. Planting past this replaces the oldest. */
 const BLOOM_MAX = 3;
 const BLOOM_SEED_SPEED = 540;
-/** Hold the bound key this long to open the bloom's eye instead of planting a seed. */
+/** Hold SHIFT this long to open the bloom's eye instead of planting a seed. */
 const BLOOM_HOLD_MS = 220;
 const BLOOM_VIEW_RADIUS = 76;
 /** Terror blooms see by heat trail, so their own pool of light is deliberately meaner. */
@@ -626,11 +628,11 @@ export class EchoKit {
     this.lastAimX = mx;
     this.lastAimY = my;
 
-    // Mastery — Echo Bloom owns whichever slot it is bound to, and while its eye is
+    // Mastery — Echo Bloom. While its eye is
     // open it owns click/right-click/Space too. Run it before the bat-attach guard so
     // the eye can still be closed if something roots you mid-view.
-    const bloomSlot = this.arena.masteryActive ? this.bloomSlot() : null;
-    if (bloomSlot) this.handleBloomInput(time, bloomSlot, pointer, mx, my);
+    const bloom = this.arena.masteryActive ? this.hasBloom() : null;
+    if (bloom) this.handleBloomInput(time, pointer, mx, my);
     if (this.viewing) {
       this._prevPointerDown = pointer.isDown;
       this._prevRightDown = pointer.rightButtonDown();
@@ -668,7 +670,7 @@ export class EchoKit {
 
     if (!batBlocked) {
       // E — Guess
-      if (bloomSlot !== 'e' && Phaser.Input.Keyboard.JustDown(this.arena.eKey)) {
+      if (Phaser.Input.Keyboard.JustDown(this.arena.eKey)) {
         if (player.getCooldownRatio('echo-guess') >= 1) {
           let etx = mx, ety = my;
           if (this.playerEyePowerUpArmed) { etx = enemy.x; ety = enemy.y; this.playerEyePowerUpArmed = false; }
@@ -683,7 +685,7 @@ export class EchoKit {
       }
 
       // R — Lantern (Beacon perk: battery-gated)
-      if (bloomSlot !== 'r' && Phaser.Input.Keyboard.JustDown(this.arena.rKey)) {
+      if (Phaser.Input.Keyboard.JustDown(this.arena.rKey)) {
         if (player.getCooldownRatio('echo-lantern') >= 1) {
           let rtx = mx, rty = my;
           if (this.playerEyePowerUpArmed) { rtx = enemy.x; rty = enemy.y; this.playerEyePowerUpArmed = false; }
@@ -708,7 +710,7 @@ export class EchoKit {
       }
 
       // Q — Eclipse
-      if (bloomSlot !== 'q' && Phaser.Input.Keyboard.JustDown(this.arena.qKey)) {
+      if (Phaser.Input.Keyboard.JustDown(this.arena.qKey)) {
         if (player.getCooldownRatio('echo-eclipse') >= 1) {
           let qtx = mx, qty = my;
           if (this.playerEyePowerUpArmed) { qtx = enemy.x; qty = enemy.y; this.playerEyePowerUpArmed = false; }
@@ -719,7 +721,7 @@ export class EchoKit {
     }
 
     // F — Bat Form (F+ allows recast to cancel; otherwise only usable outside bat form)
-    if (bloomSlot !== 'f' && Phaser.Input.Keyboard.JustDown(this.arena.fKey)) {
+    if (Phaser.Input.Keyboard.JustDown(this.arena.fKey)) {
       if (this.playerBatFormActive && !this.playerBatAttach && this.arena.hasUpgrade('f')) {
         // Alpha Bat cancel — free, no cooldown spent
         this.playerBatFormActive = false;
@@ -1866,11 +1868,8 @@ export class EchoKit {
 
   // ── Mastery — Echo Bloom ──────────────────────────────────────────────────
 
-  private bloomSlot(): 'e' | 'r' | 'f' | 'q' | null {
-    for (const s of ['e', 'r', 'f', 'q'] as const) {
-      if (this.arena.masteryBindFor(s) === 'echo-bloom') return s;
-    }
-    return null;
+  private hasBloom(): boolean {
+    return this.arena.masteryBindFor('shift') === 'echo-bloom';
   }
 
   /** Ability-bar fill: full while the eye is open, otherwise the seed recharge. */
@@ -1886,15 +1885,11 @@ export class EchoKit {
 
   private handleBloomInput(
     time: number,
-    slot: 'e' | 'r' | 'f' | 'q',
     pointer: Phaser.Input.Pointer,
     mx: number,
     my: number,
   ): void {
-    const key = slot === 'e' ? this.arena.eKey
-      : slot === 'r' ? this.arena.rKey
-      : slot === 'f' ? this.arena.fKey
-      : this.arena.qKey;
+    const key = this.arena.shiftKey;
 
     if (Phaser.Input.Keyboard.JustDown(key)) {
       this.bloomKeyDownAt = time;

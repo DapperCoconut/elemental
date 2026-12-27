@@ -11,7 +11,7 @@ import { ALL_UPGRADES } from './Upgrades';
 import { ALL_PERKS } from './Perks';
 import { DIVINE_PERKS } from './DivinePerks';
 import { ALT_ULTS } from './AltUlts';
-import { MASTERY_DEFS, MASTERY_SLOTS, isMasteryComplete } from './Mastery';
+import { MASTERY_DEFS, isMasteryComplete } from './Mastery';
 import { ACHIEVEMENTS } from './Achievements';
 import { SKINS, isSkinUnlocked } from './Skins';
 import { SECRET_MODES, SCREWS_PER_PLATE } from './SecretModes';
@@ -105,11 +105,6 @@ function maxOutCurrentProfile(): void {
       PlayerData.recordMasteryBest(elementId, req.key, req.target);
     }
     PlayerData.setMasteryEnabled(elementId, true);
-    // Give each bindable mastery ability a default home so the cheat save is playable as-is.
-    def.enhancements.filter((e) => e.bindable).forEach((enh, i) => {
-      const slot = MASTERY_SLOTS[i];
-      if (slot) PlayerData.setMasteryBind(elementId, slot, enh.id);
-    });
   }
 
   // ── Passion's Exhibition toggle (found by tapping, not by playing) ──

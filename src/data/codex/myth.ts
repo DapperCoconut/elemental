@@ -325,7 +325,7 @@ const myth: ElementCodex = {
         + 'plain of obsidian against things that never stop coming: tanky slow brutes, fast little stalkers, '
         + 'mounted beyonders that throw spears and beyonders on foot that stab. The damage is real. Stand '
         + 'within 110px of the red portal and a window opens above it so you can watch.',
-      cast: 'Press the bound key (R, F or Q) to throw at the cursor. 20 second cooldown from the throw. One portal at a time, and not during Final Destiny.',
+      cast: 'Press SHIFT to throw at the cursor. 20 second cooldown from the throw. One portal at a time, and not during Final Destiny.',
       effects: [
         { tag: 'control', label: 'Trapped', detail: '8 seconds out of the arena: hidden, untouchable, no abilities. They come back where the portal stands.' },
         { tag: 'damage', label: 'The Lands of Myth', detail: 'Brute 12 a hit (slow, 70 HP), stalker 4 (fast, 14 HP), spearman 8 (28 HP), mounted beyonder 6 a spear (34 HP). Four at least, up to seven.' },
@@ -336,7 +336,7 @@ const myth: ElementCodex = {
       notes: [
         'Anything that cannot be moved (bosses, Unstoppable bodies) bounces the portal off.',
         'Online, the captive\'s own machine runs their realm; what you see through the portal is your side\'s copy of it.',
-        'A Myth NPC on Nightmare binds it over the Beast of Myth, throws it at you in range, and waits beside the portal for you to come out.',
+        'A Myth NPC on Nightmare throws it at you in range, and waits beside the portal for you to come out.',
       ],
     },
   },

@@ -35,8 +35,8 @@ const STATUS_SOUNDS: Record<string, string> = {
   'in-menu': 'shield-up',
   unbreakable: 'status-invincible', unstoppable: 'status-invincible',
   'shield-charge': 'shield-up', 'shield-hp': 'shield-up', absorbing: 'shield-up',
-  armored: 'shield-up', clotted: 'shield-up', 'weak-hp': 'shield-up',
-  'natural-clot': 'status-regen', regen: 'status-regen',
+  armored: 'shield-up', bloodsteel: 'shield-up', 'weak-hp': 'shield-up',
+  'flat-armor': 'status-regen', regen: 'status-regen',
   thorns: 'status-buff', empowered: 'status-buff', crit: 'status-buff', dodge: 'status-buff',
   haste: 'status-haste', swift: 'status-haste',
 };

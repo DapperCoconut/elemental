@@ -340,6 +340,21 @@ export class SoulFx extends FxBase {
     });
   }
 
+  /** The Reaping's cut: a scythe swung through a third of a turn over `x, y`, trailing a crescent. */
+  scythe(x: number, y: number, ang: number, r: number, duration = 320, depth = 9, tones: SoulTones = SPIRIT_TONES): void {
+    this.anim(depth, duration, (g, t) => {
+      const swing = easeOut(Math.min(1, t * 1.6)), fade = 1 - Math.max(0, t - 0.5) * 2;
+      const from = ang - 1.5, to = from + swing * 3;
+      for (let i = 0; i < 12; i++) {
+        const f0 = i / 12, f1 = (i + 1) / 12;
+        const a0 = from + (to - from) * f0, a1 = from + (to - from) * f1;
+        g.lineStyle(r * 0.34 * f1, this.tint(f1 > 0.8 ? tones.core : tones.glow), 0.65 * f1 * fade);
+        g.lineBetween(x + Math.cos(a0) * r, y + Math.sin(a0) * r, x + Math.cos(a1) * r, y + Math.sin(a1) * r);
+      }
+      SoulFx.paintScythe(g, this.tint, tones, x + Math.cos(to) * r * 0.62, y + Math.sin(to) * r * 0.62, to + Math.PI / 2, r * 0.5, fade);
+    });
+  }
+
   /**
    * Ectoplasm left where something died: a dark irregular stain that keeps a couple of wisps
    * curling out of it before it soaks away. Soul's equivalent of a scorch mark.
@@ -845,72 +860,127 @@ export class SoulFx extends FxBase {
   }
 
   /**
-   * Full Tilt: a fighter left half-turned. Its orb goes grey-green and blotched, a stitched seam
-   * runs across it, a button is sewn over one eye, flies circle it, and two rotten zombie hands
-   * reach out from it toward whatever is mobbing it. `fade` eases the whole look out at the end.
+   * Soul fire: a patch of burning floor a beam has gone over. Tongues of spirit lick up off a
+   * scorched bed; `life` lowers them as the patch burns out.
    */
-  static drawHalfTurned(
-    g: Phaser.GameObjects.Graphics, tint: SoulColorFn,
-    x: number, y: number, r: number, ang: number, t: number, fade: number, alpha: number,
+  static drawSoulFire(
+    g: Phaser.GameObjects.Graphics, tint: SoulColorFn, tones: SoulTones,
+    x: number, y: number, r: number, t: number, life: number,
   ): void {
-    const a = alpha * fade;
-    if (a <= 0.02) return;
-    const rot = tint(0x7a9a5a);
-    // Rotten wash over the body, with blotches.
-    g.fillStyle(rot, a * 0.42);
-    g.fillCircle(x, y, r * 1.02);
-    g.fillStyle(tint(0x4a5e34), a * 0.55);
-    g.fillCircle(x + r * 0.42, y + r * 0.3, r * 0.26);
-    g.fillCircle(x - r * 0.5, y - r * 0.15, r * 0.18);
-    g.fillCircle(x - r * 0.1, y + r * 0.6, r * 0.14);
-    // A seam with bone cross-stitches.
-    g.lineStyle(2, tint(0x2a2018), a * 0.9);
-    g.beginPath();
-    g.moveTo(x - r * 0.75, y - r * 0.5);
-    g.lineTo(x - r * 0.2, y - r * 0.1);
-    g.lineTo(x + r * 0.15, y + r * 0.45);
-    g.lineTo(x + r * 0.35, y + r * 0.85);
-    g.strokePath();
-    g.lineStyle(1.5, tint(SOUL.bone), a);
-    for (const [sx, sy] of [[-0.55, -0.34], [-0.05, 0.12], [0.24, 0.62]] as const) {
-      g.lineBetween(x + (sx - 0.12) * r, y + (sy + 0.12) * r, x + (sx + 0.12) * r, y + (sy - 0.12) * r);
+    g.fillStyle(tint(tones.shroud), 0.45 * life);
+    g.fillEllipse(x, y + 3, r * 2.2, r * 1.2);
+    g.fillStyle(tint(tones.glow), 0.22 * life);
+    g.fillEllipse(x, y + 2, r * 1.7, r * 0.85);
+    const up = -Math.PI / 2;
+    for (let i = 0; i < 3; i++) {
+      const lick = 0.75 + 0.25 * Math.sin(t * 9 + i * 2.1);
+      const bx = x + (i - 1) * r * 0.55, by = y + 3 - (i === 1 ? 2 : 0);
+      const len = r * (i === 1 ? 1.7 : 1.15) * lick * life;
+      g.fillStyle(tint(tones.body), 0.75 * life);
+      soulWisp(g, bx, by, up + (i - 1) * 0.22, len, r * 0.4, t * 10 + i, 0.8);
+      g.fillStyle(tint(tones.core), 0.85 * life);
+      soulWisp(g, bx, by, up + (i - 1) * 0.16, len * 0.6, r * 0.2, t * 12 + i, 0.7);
     }
-    // A button sewn over one eye.
-    const ex = x - r * 0.36 + Math.cos(ang) * r * 0.28, ey = y - r * 0.12 + Math.sin(ang) * r * 0.14;
-    g.fillStyle(tint(SOUL.void), a);
-    g.fillCircle(ex, ey, r * 0.3);
-    g.fillStyle(tint(SOUL.bone), a);
-    g.fillCircle(ex, ey, r * 0.26);
-    g.lineStyle(1.5, tint(SOUL.void), a);
-    g.lineBetween(ex - r * 0.1, ey - r * 0.1, ex + r * 0.1, ey + r * 0.1);
-    g.lineBetween(ex + r * 0.1, ey - r * 0.1, ex - r * 0.1, ey + r * 0.1);
-    // Zombie hands reaching out toward the mob, bobbing.
-    const ca = Math.cos(ang), sa = Math.sin(ang);
-    for (const side of [-1, 1]) {
-      const reach = r * (1.45 + 0.12 * Math.sin(t * 5 + side));
-      const hx = x + ca * reach - sa * side * r * 0.55;
-      const hy = y + sa * reach * 0.8 + ca * side * r * 0.5 + r * 0.15;
-      g.fillStyle(tint(0x34462a), a);
-      g.fillCircle(hx, hy, r * 0.3);
-      g.fillStyle(rot, a);
-      g.fillCircle(hx, hy - r * 0.03, r * 0.23);
-      g.fillStyle(0xffffff, a * 0.4);
-      g.fillCircle(hx - r * 0.08, hy - r * 0.1, r * 0.07);
+    const f = (t * 1.1) % 1;
+    g.fillStyle(tint(tones.spark), (1 - f) * life);
+    g.fillCircle(x + Math.sin(t * 5) * r * 0.5, y - f * r * 2, 1.7 * (1 - f * 0.5));
+  }
+
+  /**
+   * Soul Drain: a rope of spirit from the drained to the drainer, little souls sliding down it, and
+   * the healing aura round whoever is on the end (rising crosses, so it reads as a place to stand).
+   */
+  static drawDrain(
+    g: Phaser.GameObjects.Graphics, tint: SoulColorFn, tones: SoulTones,
+    cx: number, cy: number, x: number, y: number, auraR: number, t: number, fade: number,
+  ): void {
+    g.fillStyle(tint(tones.core), 0.1 * fade);
+    g.fillCircle(x, y, auraR);
+    g.lineStyle(2.5, tint(tones.core), (0.5 + 0.2 * Math.sin(t * 6)) * fade);
+    g.strokeCircle(x, y, auraR * (0.97 + 0.03 * Math.sin(t * 5)));
+    for (let i = 0; i < 7; i++) {
+      const f = (t * 0.6 + i / 7) % 1, a = i * 2.4, d = auraR * (0.35 + 0.5 * ((i * 0.37) % 1));
+      const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d - f * 26, k = 4 * (1 - f * 0.4);
+      g.fillStyle(tint(tones.spark), Math.sin(f * Math.PI) * 0.9 * fade);
+      g.fillRect(px - k, py - k * 0.3, k * 2, k * 0.6);
+      g.fillRect(px - k * 0.3, py - k, k * 0.6, k * 2);
     }
-    // Flies.
-    for (let i = 0; i < 4; i++) {
-      const fa = t * (3 + i * 0.7) + i * 1.7;
-      const fx = x + Math.cos(fa) * r * (1.2 + 0.2 * Math.sin(t * 4 + i));
-      const fy = y - r * 0.9 + Math.sin(fa * 1.3) * r * 0.5;
-      g.fillStyle(tint(0x111111), a);
-      g.fillCircle(fx, fy, 1.6);
-      g.fillStyle(0xffffff, a * 0.5);
-      g.fillEllipse(fx - 1.5, fy - 1.5, 2.6, 1.4);
-      g.fillEllipse(fx + 1.5, fy - 1.5, 2.6, 1.4);
+    const dx = cx - x, dy = cy - y, len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len, ny = dx / len;
+    const at = (f: number, side: number): [number, number] => {
+      const off = Math.sin(f * Math.PI) * Math.sin(f * 9 - t * 11 + side * Math.PI) * 9;
+      return [x + dx * f + nx * off, y + dy * f + ny * off];
+    };
+    const STEPS = Phaser.Math.Clamp(Math.round(len / 14), 6, 34);
+    for (const [side, w, c, a] of [[0, 9, tones.shroud, 0.4], [0, 5, tones.glow, 0.8], [1, 4, tones.body, 0.8], [0, 2, tones.spark, 0.95]] as const) {
+      g.lineStyle(w, tint(c), a * fade);
+      g.beginPath();
+      for (let i = 0; i <= STEPS; i++) {
+        const [px, py] = at(i / STEPS, side);
+        if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+      }
+      g.strokePath();
     }
-    // A green ring at the feet, so the state reads even under another kit's art.
-    g.lineStyle(2, tint(SOUL.rot), a * (0.4 + 0.25 * Math.sin(t * 6)));
-    g.strokeEllipse(x, y + r * 0.95, r * 2.2, r * 0.7);
+    // Souls on their way over, faces and all.
+    const heading = Math.atan2(dy, dx);
+    for (let i = 0; i < 3; i++) SoulFx.drawLantern(g, tint, tones, ...at((t * 0.9 + i / 3) % 1, 0), heading, 5, t + i);
+  }
+
+  /**
+   * The Reaping's mark on the next body: a ring that is its health, the reaping limit notched on it
+   * in red, and a scythe over its head that lights up once the cut would execute.
+   */
+  static drawReapMark(
+    g: Phaser.GameObjects.Graphics, tint: SoulColorFn, tones: SoulTones,
+    x: number, y: number, r: number, limit: number, hp: number, sure: boolean, t: number,
+  ): void {
+    const top = -Math.PI / 2, a = sure ? 0.95 : 0.55;
+    const arc = (w: number, c: number, al: number, f: number): void => {
+      if (f <= 0.001) return;
+      g.lineStyle(w, tint(c), al);
+      g.beginPath();
+      g.arc(x, y, r, top, top + TAU * Math.min(0.9999, f), false);
+      g.strokePath();
+    };
+    arc(6, tones.shroud, 0.5, 1);
+    arc(5, SOUL.blood, 0.45, limit);
+    arc(2.5, sure ? tones.spark : tones.glow, a, hp);
+    const la = top + TAU * Math.min(1, limit);
+    g.lineStyle(2.5, tint(SOUL.blood), 0.95);
+    g.lineBetween(x + Math.cos(la) * (r - 5), y + Math.sin(la) * (r - 5), x + Math.cos(la) * (r + 5), y + Math.sin(la) * (r + 5));
+    const bob = Math.sin(t * (sure ? 7 : 3)) * 2;
+    SoulFx.paintScythe(g, tint, tones, x + 5, y - r - 27 + bob, -0.5 + Math.sin(t * 3) * 0.08, sure ? 13 : 10, a);
+  }
+
+  /** A scythe: a snath with a grip, and a crescent blade off its head. `s` is about half its height. */
+  static paintScythe(
+    g: Phaser.GameObjects.Graphics, tint: SoulColorFn, tones: SoulTones,
+    x: number, y: number, ang: number, s: number, alpha: number,
+  ): void {
+    const c = Math.cos(ang), n = Math.sin(ang);
+    const P = (px: number, py: number): Phaser.Geom.Point => new Phaser.Geom.Point(x + (px * c - py * n) * s, y + (px * n + py * c) * s);
+    const line = (w: number, col: number, x1: number, y1: number, x2: number, y2: number): void => {
+      const p = P(x1, y1), q = P(x2, y2);
+      g.lineStyle(w, tint(col), alpha);
+      g.lineBetween(p.x, p.y, q.x, q.y);
+    };
+    line(s * 0.26, SOUL.void, 0, 1.1, 0, -1);
+    line(s * 0.14, SOUL.stone, 0, 1.1, 0, -1);
+    line(s * 0.14, SOUL.bone, 0, 0.25, 0.3, 0.15);
+    // Outer edge out to the point, inner edge back.
+    const blade = (k: number): Phaser.Geom.Point[] => {
+      const pts: Phaser.Geom.Point[] = [];
+      for (let i = 0; i <= 8; i++) { const f = i / 8; pts.push(P(0.12 - f * 1.75, -1.05 - Math.sin(f * 2.2) * 0.42 * k + f * f * 0.85)); }
+      for (let i = 8; i >= 0; i--) { const f = i / 8; pts.push(P(0.12 - f * 1.75, -0.68 - Math.sin(f * 2.2) * 0.22 + f * f * 0.5)); }
+      return pts;
+    };
+    g.fillStyle(tint(tones.glow), alpha * 0.45);
+    g.fillPoints(blade(1.6), true);
+    g.fillStyle(tint(tones.core), alpha);
+    g.fillPoints(blade(1), true);
+    g.fillStyle(tint(tones.spark), alpha);
+    const hub = P(0, -0.92);
+    g.fillCircle(hub.x, hub.y, s * 0.17);
   }
 
   /**

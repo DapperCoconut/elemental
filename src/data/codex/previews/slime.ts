@@ -2,10 +2,11 @@ import Phaser from 'phaser';
 import { PreviewScript, PreviewCtx } from '../../../ui/AbilityPreview';
 import {
   ACID, AcidAura, AcidAvatar, AcidFx, POISONS, PoisonKind, STING_TONES, VILE_TONES,
-  drawAcidBar, drawAcidBomb, drawAcidFloor, drawAfflictions, drawBloodBottle, drawBombFill, drawBoons, drawPoisonWheel,
+  drawAcidBar, drawAcidBomb, drawAcidFloor, drawBombFill, drawBoons, drawPoisonWheel,
   drawSynergy, drawToxinMark, drawVenomBlob,
 } from '../../../elements/kits/AcidVisuals';
 import { AcidGrid, CellState } from '../../../elements/kits/AcidGrid';
+import { drawCrawler, drawGib, drawHost, drawOrgan, drawSick, drawSubject, drawZone } from '../../../elements/kits/VenomSymptomVisuals';
 
 /**
  * Venom's showcases (element id `slime`).
@@ -74,8 +75,7 @@ function label(ctx: PreviewCtx, x: number, y: number, color: string, size = 11):
   }).setOrigin(0.5).setDepth(14));
 }
 
-/** `red` is not a pool of its own: it boils whatever acid was already inside the circle, as a Melting bomb does. */
-interface Pool { x: number; y: number; radius: number; hot: boolean; seed: number; alpha?: number; red?: boolean }
+interface Pool { x: number; y: number; radius: number; hot: boolean; seed: number; alpha?: number }
 
 /**
  * One grid for a whole board of splashes, rasterised from the circles whenever they change and
@@ -87,13 +87,12 @@ function poolLayer(ctx: PreviewCtx, pools: Pool[]): AcidGrid {
   const grid = new AcidGrid(0, 0, ctx.w, ctx.h);
   let sig = '';
   ctx.onFrame(() => {
-    const next = pools.map((p) => `${p.x | 0},${p.y | 0},${p.radius | 0},${p.hot ? 1 : 0}${p.red ? 'r' : ''}`).join(';');
+    const next = pools.map((p) => `${p.x | 0},${p.y | 0},${p.radius | 0},${p.hot ? 1 : 0}`).join(';');
     if (next === sig) return;
     sig = next;
     grid.clear();
-    for (const p of pools) if (!p.hot && !p.red) grid.paintCircle(p.x, p.y, p.radius, CellState.Cool);
-    for (const p of pools) if (p.red) grid.reddenCircle(p.x, p.y, p.radius);
-    for (const p of pools) if (p.hot && !p.red) grid.paintCircle(p.x, p.y, p.radius, CellState.Hot);
+    for (const p of pools) if (!p.hot) grid.paintCircle(p.x, p.y, p.radius, CellState.Cool);
+    for (const p of pools) if (p.hot) grid.paintCircle(p.x, p.y, p.radius, CellState.Hot);
     drawAcidFloor(g, ctx.tint, grid, VILE_TONES);
   });
   return grid;
@@ -201,21 +200,21 @@ export const inject: PreviewScript = {
 };
 
 /** The venom's own boons, drawn on the caster with the kit's own veins. */
-function boonMarks(ctx: PreviewCtx, at: () => { x: number; y: number }, read: () => boolean[], onAcid: () => boolean): void {
+function boonMarks(ctx: PreviewCtx, at: () => { x: number; y: number }, read: () => boolean[]): void {
   const g = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
   ctx.onFrame((_dt, elapsed) => {
     g.clear();
     const on = read();
     const p = at();
-    if (on.some(Boolean)) drawBoons(g, p.x, p.y, elapsed / 1000, on, onAcid());
+    if (on.some(Boolean)) drawBoons(g, p.x, p.y, elapsed / 1000, on);
   });
 }
 
 const BOON_LINES = [
-  'CORRODED HIDE — 30% less damage taken on your acid',
-  'QUICKENED — 30% faster on your acid',
-  'PURIFIED — 25% more damage dealt on your acid',
-  'RENDERED — heals 4 a second on your acid',
+  'LOOSE FLESH — a hit sends a chunk after them',
+  'TWITCH REFLEX — you jerk out of a shot\'s way',
+  'PROJECTILE VOMIT — cleansed; Inject is a spray',
+  'GOO FORM — half damage from shots',
 ];
 
 export const injectUpgraded: PreviewScript = {
@@ -228,7 +227,7 @@ export const injectUpgraded: PreviewScript = {
     let loaded: PoisonKind | null = null;
     const mag = magazine(ctx, av, () => loaded);
     const boons = [false, false, false, false];
-    boonMarks(ctx, () => ({ x: ctx.cx, y: ctx.cy }), () => boons, () => pools.length > 0);
+    boonMarks(ctx, () => ({ x: ctx.cx, y: ctx.cy }), () => boons);
     let selfToxin = 0;
     const count = label(ctx, ctx.cx, ctx.cy - 44, '#99ee44', 11);
     const line = label(ctx, ctx.w * 0.5, 14, '#ffffff', 10);
@@ -250,9 +249,24 @@ export const injectUpgraded: PreviewScript = {
       fx.ring(ctx.cx, ctx.cy, 44, 10, p.color, 420, 4, 8);
       line.setText(BOON_LINES[carried]).setColor(`#${p.color.toString(16).padStart(6, '0')}`);
     };
+    // Loose Flesh at work: a lump of the venom on its way across the board.
+    const cg = ctx.adopt(ctx.scene.add.graphics().setDepth(4.6));
+    let lump = -1;
+    dummy(ctx, ctx.tx, ctx.ty);
+    ctx.onFrame((dt, elapsed) => {
+      cg.clear();
+      if (lump < 0) return;
+      lump += 165 * (dt / 1000);
+      const x = ctx.cx + 20 + lump;
+      if (x < ctx.tx - 24) { drawCrawler(cg, x, ctx.cy, 0, elapsed / 1000, 1, false); return; }
+      lump = -1;
+      pools.push({ x: ctx.tx, y: ctx.ty, radius: 20, hot: true, seed: seeded() });
+      float(ctx, ctx.tx, ctx.ty - 26, '+4 toxin', '#88ff33', 10);
+    });
+    ctx.at(3000, () => { fx.ring(ctx.cx, ctx.cy, 6, 26, POISONS[0].color, 220, 3, 8); lump = 0; });
     // A plain stab first: the puddle and the toxin. Then one with each of two vials loaded.
     ctx.at(500, stab);
-    ctx.at(1400, () => openWheel(ctx, fx, 1, 650, () => { loaded = 1; }));
+    ctx.at(1400, () => openWheel(ctx, fx, 0, 650, () => { loaded = 0; }));
     ctx.at(2500, stab);
     ctx.at(4000, () => openWheel(ctx, fx, 3, 650, () => { loaded = 3; }));
     ctx.at(5100, stab);
@@ -262,10 +276,10 @@ export const injectUpgraded: PreviewScript = {
 // ══ E — Pick Your Poison ══════════════════════════════════════════════
 
 const POISON_LINES = [
-  '5 / s for 5s · each tick +3% damage taken (max 15%)',
-  '8s · no dash, no dodge · slow and slipping on acid',
-  '8s · every positive effect stripped',
-  '8s · ×2 damage on acid · drips puddles',
+  'chunks drop off, and max health with them',
+  'seizures that fire random abilities',
+  'throws up a positive effect and acid',
+  'slow, wide, dripping acid',
 ];
 
 /** Opens the real wheel round the caster for `ms`, leaning toward `kind`, then loads it. */
@@ -291,15 +305,66 @@ function openWheel(ctx: PreviewCtx, fx: AcidFx, kind: PoisonKind, ms: number, on
   });
 }
 
-/** The kit's own marks on a poisoned dummy, one flag per poison. */
-function afflicted(ctx: PreviewCtx, x: number, y: number, state: { on: [number, number, number, number]; vuln: number }): void {
+interface Sickness { on: [number, number, number, number]; fit?: boolean; warn?: boolean; mire?: number }
+
+const DUMMY_COLOR = 0x8e97ad;
+
+/** The kit's own symptoms on a poisoned dummy, one flag per poison. Chunks fall by themselves while the first is on. */
+function afflicted(ctx: PreviewCtx, x: number, y: number, state: Sickness): void {
   const g = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
   const aura = ctx.capture(() => new AcidAura(ctx.scene, ctx.tint, 'purge', VILE_TONES, 28, 4));
+  const gibs = chunks(ctx);
+  let next = 0, eaten = 0;
   ctx.onFrame((dt, elapsed) => {
     g.clear();
-    drawAfflictions(g, x, y, elapsed / 1000, state.on[0], state.vuln, state.on[1], state.on[3]);
+    if (state.on[0] && elapsed >= next) { if (next > 0) { gibs(x, y); eaten = Math.min(1, eaten + 0.12); } next = elapsed + 700; }
+    drawSick(g, x, y, elapsed / 1000, {
+      rot: !!state.on[0], para: !!state.on[1], purge: !!state.on[2], melt: !!state.on[3],
+      fit: !!state.fit, warn: !!state.warn, eaten, mire: state.mire ?? 0, color: DUMMY_COLOR, face: Math.PI,
+    });
     aura.update(dt, x, y, state.on[2] ? 1 : 0);
   });
+}
+
+/** Chunks in the air and on the floor. Returns the call that drops one off a body. */
+function chunks(ctx: PreviewCtx): (x: number, y: number) => void {
+  const g = ctx.adopt(ctx.scene.add.graphics().setDepth(4.5));
+  const live: { x0: number; y0: number; a: number; age: number; seed: number }[] = [];
+  ctx.onFrame((dt) => {
+    g.clear();
+    for (const c of live) {
+      c.age += dt;
+      const p = Math.min(1, c.age / 380);
+      if (c.age < 2600) drawGib(g, c.x0 + Math.cos(c.a) * 44 * p, c.y0 + (Math.sin(c.a) * 30 + 8) * p - Math.sin(p * Math.PI) * 26, DUMMY_COLOR, c.seed, p, Phaser.Math.Clamp((2600 - c.age) / 600, 0, 1));
+    }
+  });
+  return (x, y) => { live.push({ x0: x, y0: y, a: seeded(), age: 0, seed: seeded() }); };
+}
+
+/** A mouthful of acid: a cone of dabs from (x, y), as the kit paints one. */
+function spew(fx: AcidFx, pools: Pool[], x: number, y: number, ang: number, range: number, half: number): void {
+  for (let d = 24; d <= range; d += 16) {
+    pools.push({ x: x + Math.cos(ang) * d, y: y + Math.sin(ang) * d, radius: Math.max(9, Math.tan(half) * d), hot: true, seed: seeded() });
+  }
+  fx.muzzleSpray(x + Math.cos(ang) * 16, y + Math.sin(ang) * 16, ang, range / 80, 8, VILE_TONES);
+}
+
+/** What one poison visibly does, once, after it lands on a dummy. */
+function showSymptom(ctx: PreviewCtx, fx: AcidFx, pools: Pool[], state: Sickness, kind: PoisonKind): void {
+  if (kind === 1) {
+    ctx.at(200, () => { state.warn = true; });
+    ctx.at(650, () => {
+      state.warn = false;
+      state.fit = true;
+      fx.ring(ctx.tx, ctx.ty, 6, 54, POISONS[1].color, 360, 4, 8);
+      ctx.fly({ texture: 'proj-venom-blob', from: { x: ctx.tx, y: ctx.ty }, to: { x: ctx.tx + 60, y: ctx.ty - 300 }, speed: 420, pierce: true });
+    });
+    ctx.at(1500, () => { state.fit = false; });
+  } else if (kind === 2) {
+    ctx.at(350, () => spew(fx, pools, ctx.tx, ctx.ty, Math.PI, 95, 0.45));
+  } else if (kind === 3) {
+    ctx.at(300, () => pools.push({ x: ctx.tx, y: ctx.ty + 10, radius: 24, hot: true, seed: seeded() }));
+  }
 }
 
 export const pickYourPoison: PreviewScript = {
@@ -308,12 +373,11 @@ export const pickYourPoison: PreviewScript = {
   run(ctx) {
     const { fx, av } = stage(ctx, { noDummy: true });
     dummy(ctx, ctx.tx, ctx.ty);
-    // The target stands on acid, which is where Paralyzing and Melting bite.
-    const pools: Pool[] = [{ x: ctx.tx, y: ctx.ty, radius: 60, hot: false, seed: seeded() }];
+    const pools: Pool[] = [];
     poolLayer(ctx, pools);
     let loaded: PoisonKind | null = null;
     const mag = magazine(ctx, av, () => loaded);
-    const state = { on: [0, 0, 0, 0] as [number, number, number, number], vuln: 0 };
+    const state: Sickness = { on: [0, 0, 0, 0] };
     afflicted(ctx, ctx.tx, ctx.ty, state);
     const line = label(ctx, ctx.w * 0.5, 14, '#ffffff', 10);
 
@@ -322,7 +386,6 @@ export const pickYourPoison: PreviewScript = {
       const t0 = 300 + k * 2300;
       ctx.at(t0, () => {
         state.on = [0, 0, 0, 0];
-        state.vuln = 0;
         line.setText('');
         av.play('clap');
         openWheel(ctx, fx, kind, 650, () => { loaded = kind; });
@@ -336,11 +399,7 @@ export const pickYourPoison: PreviewScript = {
           const p = POISONS[kind];
           fx.ring(ctx.tx, ctx.ty, 8, 46, p.color, 380, 3.5, 8);
           line.setText(`${p.name} — ${POISON_LINES[kind]}`).setColor(`#${p.color.toString(16).padStart(6, '0')}`);
-          if (kind === 0) {
-            for (let i = 1; i <= 3; i++) {
-              ctx.at(i * 320, () => { state.vuln = Math.min(1, state.vuln + 0.2); float(ctx, ctx.tx, ctx.ty - 26, '5', '#ff5533', 12); });
-            }
-          }
+          showSymptom(ctx, fx, pools, state, kind);
         });
       });
     }
@@ -349,12 +408,12 @@ export const pickYourPoison: PreviewScript = {
 
 /** What each pair of poisons does on one body with Poison Synergy, keyed `low-high` by poison index. */
 const SYNERGY_LINES: Record<string, string> = {
-  '0-1': 'up to +30% damage taken, the faster they move',
-  '0-2': '12 damage for every buff stripped',
-  '0-3': '+3% damage taken a second on your acid (max 30%)',
-  '1-2': 'abilities that move them cannot be cast',
-  '1-3': 'a wider, faster trail of acid',
-  '2-3': 'every hit adds 0.25s to their negative effects',
+  '0-1': 'fits shake chunks loose',
+  '0-2': 'an organ to eat for 10 HP',
+  '0-3': 'chunks melt into acid',
+  '1-2': 'vomit in a full circle',
+  '1-3': 'they slide on acid',
+  '2-3': 'a long stream of vomit',
 };
 
 export const pickYourPoisonUpgraded: PreviewScript = {
@@ -367,7 +426,7 @@ export const pickYourPoisonUpgraded: PreviewScript = {
     poolLayer(ctx, pools);
     let loaded: PoisonKind | null = null;
     const mag = magazine(ctx, av, () => loaded);
-    const state = { on: [0, 0, 0, 0] as [number, number, number, number], vuln: 0 };
+    const state: Sickness = { on: [0, 0, 0, 0] };
     afflicted(ctx, ctx.tx, ctx.ty, state);
     const braid = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
     const pairs: [PoisonKind, PoisonKind][] = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]];
@@ -377,8 +436,12 @@ export const pickYourPoisonUpgraded: PreviewScript = {
       for (const [a, b] of pairs) if (state.on[a] && state.on[b]) drawSynergy(braid, ctx.tx, ctx.ty, elapsed / 1000, a, b, slot++);
     });
     const line = label(ctx, ctx.w * 0.5, 14, '#ffffff', 10);
-    // Disintegrating, then Melting on top of it, then Paralyzing on top of both.
-    const order: PoisonKind[] = [0, 3, 1];
+    const organ = ctx.adopt(ctx.scene.add.graphics().setDepth(4.4));
+    let organUp = false;
+    ctx.onFrame((_dt, elapsed) => { organ.clear(); if (organUp) drawOrgan(organ, ctx.tx - 74, ctx.ty, elapsed / 1000, 1, 1); });
+    const gibs = chunks(ctx);
+    // Disintegrating, then Purging on top of it, then Paralyzing on top of both.
+    const order: PoisonKind[] = [0, 2, 1];
     order.forEach((kind, n) => {
       const t0 = 300 + n * 2900;
       ctx.at(t0, () => { av.play('clap'); openWheel(ctx, fx, kind, 650, () => { loaded = kind; }); });
@@ -395,6 +458,13 @@ export const pickYourPoisonUpgraded: PreviewScript = {
           const lo = Math.min(kind, partner), hi = Math.max(kind, partner);
           line.setText(`${POISONS[lo].name} + ${POISONS[hi].name} — ${SYNERGY_LINES[`${lo}-${hi}`]}`).setColor('#ffffff');
           fx.ring(ctx.tx, ctx.ty, 30, 6, POISONS[partner].color, 300, 3, 9);
+          showSymptom(ctx, fx, pools, state, kind);
+          if (kind === 2) ctx.at(420, () => { organUp = true; });
+          if (kind === 1) ctx.at(650, () => {
+            for (let i = 0; i < 3; i++) gibs(ctx.tx, ctx.ty);
+            pools.push({ x: ctx.tx, y: ctx.ty, radius: 85, hot: true, seed: seeded() });
+            fx.splash(ctx.tx, ctx.ty, 85, { droplets: 18, fizz: 5, depth: 8, tones: VILE_TONES });
+          });
         });
       });
     });
@@ -420,8 +490,7 @@ function throwBomb(
   const g = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
   const def = BOMB_SIZES[tier - 1];
   const bomb = { x: ctx.cx - 16, y: ctx.cy - 30, held: true, live: true, grow: 0, spin: 0, fill: null as PoisonKind | null };
-  // A Melting bomb splashes 30% wider and boils the acid already under it.
-  const blast = def.radius * (opts.fill?.kind === 3 ? 1.3 : 1);
+  const blast = def.radius;
   if (opts.fill) ctx.at(opts.fill.at, () => { bomb.fill = opts.fill!.kind; });
   const lets: { x0: number; y0: number; x1: number; y1: number; p: number }[] = [];
   av.play('flex');
@@ -450,7 +519,6 @@ function throwBomb(
     if (bomb.fill !== null) drawBombFill(g, bomb.x, by, def.size * bomb.grow, bomb.fill, t);
     if (!bomb.held && bomb.x >= burstX) {
       bomb.live = false;
-      if (bomb.fill === 3) pools.push({ x: burstX, y: ctx.cy, radius: blast, hot: false, red: true, seed: seeded() });
       pools.push({ x: burstX, y: ctx.cy, radius: blast, hot: true, seed: seeded() });
       fx.splash(burstX, ctx.cy, blast, { droplets: 14 + tier * 6, fizz: 6, duration: 520, depth: 6, tones: tier >= 3 ? STING_TONES : VILE_TONES });
       fx.ring(burstX, ctx.cy, blast * 0.2, blast * 1.1, tier >= 3 ? ACID.sting : ACID.neon, 420, 5 + tier, 7);
@@ -515,34 +583,50 @@ export const acidReflux: PreviewScript = {
   },
 };
 
+const BOMB_LINES = [
+  'FLESH-EATING CLOUD — hangs 4s; chunks fall off anyone inside',
+  'NERVE GAS — everyone in it has a seizure',
+  'THE HEAVE — sucks them in, throws them out a positive effect lighter',
+  'SINKHOLE — 4s; they sink slowly until they are stuck',
+];
+
 export const acidRefluxUpgraded: PreviewScript = {
-  duration: 7600,
+  duration: 11200,
   scale: 0.8,
-  caption: 'Poison bombs — pick a vial with the bomb in hand and it goes into the bomb. Melting: a 30% wider blast that boils the acid already there red',
+  caption: 'Poison bombs — pick a vial with the bomb in hand and it goes into the bomb. Each leaves something different behind',
   run(ctx) {
     const { fx, av } = stage(ctx, { noDummy: true });
     dummy(ctx, ctx.tx, ctx.ty);
-    // Acid already down around the target — what a Melting bomb turns red.
-    const pools: Pool[] = [
-      { x: ctx.tx - 30, y: ctx.ty - 26, radius: 62, hot: false, seed: seeded() },
-      { x: ctx.tx + 34, y: ctx.ty + 30, radius: 56, hot: false, seed: seeded() },
-      { x: ctx.tx - 96, y: ctx.ty + 44, radius: 40, hot: false, seed: seeded() },
-    ];
+    const pools: Pool[] = [];
     poolLayer(ctx, pools);
+    const state: Sickness = { on: [0, 0, 0, 0] };
+    afflicted(ctx, ctx.tx, ctx.ty, state);
     const line = label(ctx, ctx.w * 0.5, 14, '#ffffff', 9);
-    line.setText('Disintegrating ×1.5 damage, 15% vulnerable  ·  Paralyzing 1.5s stun  ·  Purging true damage, then 33% of yours for 8s');
-    ctx.at(300, () => {
+    const zg = ctx.adopt(ctx.scene.add.graphics().setDepth(3.2));
+    let zone: { kind: PoisonKind; born: number } | null = null;
+    let now = 0;
+    ctx.onFrame((_dt, elapsed) => {
+      now = elapsed;
+      zg.clear();
+      if (!zone) return;
+      const age = elapsed - zone.born;
+      if (age > 2000) { zone = null; state.mire = 0; state.on = [0, 0, 0, 0]; return; }
+      drawZone(zg, zone.kind, ctx.tx - 20, ctx.cy, 105, elapsed / 1000, Math.min(1, age / 220, (2000 - age) / 300), Math.min(1, age / 700));
+      if (zone.kind === 3) state.mire = Math.min(1, age / 1600);
+    });
+    ([0, 3] as PoisonKind[]).forEach((kind, n) => ctx.at(300 + n * 5400, () => {
       throwBomb(ctx, fx, av, pools, 2, ctx.tx - 20, {
         holdMs: 1900,
-        fill: { kind: 3, at: 1250 },
+        fill: { kind, at: 1250 },
         onBurst: () => {
-          float(ctx, ctx.tx, ctx.ty - 26, '38', '#cc55ff', 13);
-          float(ctx, ctx.tx, ctx.ty - 62, 'RED ACID — sears the first to touch it', '#ff6a3d', 10);
+          zone = { kind, born: now };
+          if (kind === 0) state.on = [1, 0, 0, 0];
+          line.setText(BOMB_LINES[kind]).setColor(`#${POISONS[kind].color.toString(16).padStart(6, '0')}`);
         },
       });
       // The wheel opens with the bomb still in hand; the vial runs into the bomb, not the gun.
-      ctx.at(600, () => openWheel(ctx, fx, 3, 650, () => float(ctx, ctx.cx, ctx.cy - 60, 'BOMB FILLED', '#cc55ff', 10)));
-    });
+      ctx.at(600, () => openWheel(ctx, fx, kind, 650, () => undefined));
+    }));
   },
 };
 
@@ -567,7 +651,7 @@ const burrowScript = (): PreviewScript => {
       let toxin = 40;
       toxinMeter(ctx, () => ({ x: vx, y: ctx.cy }), () => toxin);
       // A Melting poison already on them, most of the way run down.
-      const state = { on: [0, 0, 0, 1] as [number, number, number, number], vuln: 0 };
+      const state: Sickness = { on: [0, 0, 0, 1] };
       afflicted(ctx, vx, ctx.cy, state);
       let left = 3.2;
       const bar = ctx.adopt(ctx.scene.add.graphics().setDepth(13));
@@ -619,84 +703,58 @@ const burrowScript = (): PreviewScript => {
 
 export const burrow = burrowScript();
 
-/** Consume (F+): a dive on clean floor, the half-second tunnel, the bite, the bottle, the drink. */
+/** Shed Host (F+): a dive on clean floor, the skin left standing, and what happens to whoever shoots it. */
 export const burrowUpgraded: PreviewScript = {
-  duration: 7600,
+  duration: 6400,
   scale: 0.9,
   bodyTexture: '',
-  caption: 'Consume — tunnel 0.5s under clean floor, trailing acid. The bite fills a bottle: F again drinks their buffs at double length, and your poisons in them as boons',
+  caption: 'Shed Host — tunnel 0.5s under clean floor, leaving an empty skin behind. Whoever bursts it catches a random poison',
   run(ctx) {
     const fx = ctx.capture(() => new AcidFx(ctx.scene, ctx.tint).setSink(ctx.sink));
     const at = { x: ctx.cx, y: ctx.cy, alpha: 1 };
     const av = drivenCaster(ctx, () => at);
     av.setHold('gun', ctx.aim);
-    // No acid anywhere: the whole dive is the half-second Consume allows.
     const pools: Pool[] = [];
     poolLayer(ctx, pools);
-    const vx = ctx.cx + 205;
-    dummy(ctx, vx, ctx.cy);
-    // They are Melting, and carrying a shield with four seconds left on it.
-    const state = { on: [0, 0, 0, 1] as [number, number, number, number], vuln: 0 };
-    afflicted(ctx, vx, ctx.cy, state);
-    const theirs = label(ctx, vx, ctx.cy - 44, '#66aaff', 10).setText('🛡 4.0s');
-    const mine = label(ctx, ctx.cx, ctx.cy - 60, '#ffffff', 10);
-    const boons = [false, false, false, false];
-    boonMarks(ctx, () => at, () => boons, () => true);
-    let bottle = -1;
-    const bg = ctx.adopt(ctx.scene.add.graphics().setDepth(9));
-    ctx.onFrame((_dt, elapsed) => {
-      bg.clear();
-      mine.setPosition(at.x, at.y - 60);
-      if (bottle < 0) return;
-      drawBloodBottle(bg, at.x - 24, at.y + 8, elapsed / 1000, [POISONS[3].color], Phaser.Math.Clamp((elapsed - bottle) / 260, 0, 1));
-    });
+    dummy(ctx, ctx.tx, ctx.ty);
+    const state: Sickness = { on: [0, 0, 0, 0] };
+    afflicted(ctx, ctx.tx, ctx.ty, state);
+    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(4.6));
+    let host = false;
+    ctx.onFrame((_dt, elapsed) => { g.clear(); if (host) drawHost(g, ctx.tint, VILE_TONES, ctx.cx, ctx.cy, elapsed / 1000, 0, 1); });
 
     ctx.at(600, () => {
+      host = true;
       at.alpha = 0.4;
       av.setHold('brace', ctx.aim);
       fx.gather(at.x, at.y, 46, 400, () => ({ x: at.x, y: at.y }), 5, VILE_TONES);
       const aura = ctx.capture(() => new AcidAura(ctx.scene, ctx.tint, 'burrow', VILE_TONES, 30, 4));
       let under = true;
-      let laid = at.x;
-      const trail: { x: number; at: number }[] = [];
-      let clock = 0;
-      ctx.onFrame((dt, elapsed) => {
-        clock = elapsed;
-        // The trail comes up a beat behind the burrower, as it does in the kit.
-        while (trail.length > 0 && elapsed - trail[0].at >= 650) pools.push({ x: trail.shift()!.x, y: ctx.cy, radius: 13, hot: true, seed: seeded() });
+      ctx.onFrame((dt) => {
         if (!under) return;
         aura.update(dt, at.x, at.y, 1);
-        at.x += 150 * 1.35 * (dt / 1000);
-        while (at.x - laid >= 8) { laid += 8; trail.push({ x: laid, at: elapsed }); }
+        at.y += 150 * 1.35 * (dt / 1000);
+        pools.push({ x: at.x, y: at.y, radius: 13, hot: true, seed: 1 });
       });
-      // Half a second off the acid and it is forced up — into the bite.
       ctx.at(500, () => {
         under = false;
         aura.destroy();
         at.alpha = 1;
-        for (const dab of trail.splice(0)) pools.push({ x: dab.x, y: ctx.cy, radius: 13, hot: true, seed: seeded() });
         av.setHold('gun', ctx.aim);
-        av.play('slam', ctx.aim);
         fx.splash(at.x, at.y, 56, { droplets: 12, fizz: 4, etch: false, depth: 6, tones: VILE_TONES });
-        fx.bite(at.x, at.y, 0, 113, 3, 8, VILE_TONES);
-        fx.punctures(vx, ctx.cy, 0, 9, VILE_TONES);
-        float(ctx, vx, ctx.cy - 24, '30', '#66ff33', 13);
-        fx.ring(at.x, at.y, 40, 8, 0xd81c2c, 320, 3.5, 9);
-        bottle = clock;
-        mine.setText('BOTTLED: 🛡 4.0s · MELTING').setColor('#ff8a8a');
-      });
-      // F again: drink it.
-      ctx.at(2300, () => {
-        bottle = -1;
-        av.play('raise', -Math.PI / 2, 420);
-        fx.ring(at.x, at.y, 8, 52, 0xd81c2c, 420, 5, 8);
-        fx.ring(at.x, at.y, 46, 12, 0x7a0a12, 360, 4, 8);
-        fx.ring(at.x, at.y, 44, 10, POISONS[3].color, 420, 4, 8);
-        boons[3] = true;
-        mine.setText('🛡 8.0s  ·  RENDERED — heals 4 a second on your acid').setColor('#cc55ff');
-        theirs.setText('🛡 4.0s');
       });
     });
+    ctx.at(1700, () => ctx.fly({
+      texture: 'proj-venom-blob', from: { x: ctx.tx - 20, y: ctx.ty }, to: { x: ctx.cx + 14, y: ctx.cy }, speed: 420,
+      onHit: () => {
+        host = false;
+        pools.push({ x: ctx.cx, y: ctx.cy, radius: 40, hot: true, seed: seeded() });
+        fx.splash(ctx.cx, ctx.cy, 60, { droplets: 18, fizz: 5, depth: 8, tones: VILE_TONES });
+        fx.ring(ctx.tx, ctx.ty, 8, 46, POISONS[1].color, 380, 3.5, 8);
+        state.on = [0, 1, 0, 0];
+        showSymptom(ctx, fx, pools, state, 1);
+      },
+    }));
   },
 };
 
@@ -856,7 +914,7 @@ export const passiveAcidFloor: PreviewScript = {
 export const passiveAcidification: PreviewScript = {
   duration: 9000,
   scale: 0.9,
-  caption: 'The gauge: at 15% and 35% acid the bomb grows a size; with the mastery, 20/40/60/80% each earn a shed',
+  caption: 'The gauge: at 15% and 35% acid the bomb grows a size; with the mastery, 20/40/60/80% each earn a Test Subject',
   run(ctx) {
     const { fx, av } = stage(ctx, { noDummy: true });
     const pools: Pool[] = [];
@@ -870,7 +928,7 @@ export const passiveAcidification: PreviewScript = {
       bar.clear();
       drawAcidBar(bar, ctx.tint, ctx.w * 0.5 - 110, 10, 220, 8, cov, elapsed / 1000, VILE_TONES, [0.2, 0.4, 0.6, 0.8], reached, [0.15, 0.35]);
       const size = cov < 0.15 ? 1 : cov < 0.35 ? 2 : 3;
-      readout.setText(`${Math.round(cov * 100)}% acid · bomb size ${size} · sheds ${reached}`);
+      readout.setText(`${Math.round(cov * 100)}% acid · bomb size ${size} · subjects ${reached}`);
     });
     for (let s2 = 0; s2 < 7; s2++) {
       ctx.at(400 + s2 * 1100, () => {
@@ -942,43 +1000,42 @@ export const masteryAcidWalker: PreviewScript = {
   },
 };
 
+/** Test Subject (id `shed-skin`): a poisoned shot into the copy, and the real one across the room catching it. */
 export const masteryShedSkin: PreviewScript = {
-  duration: 5600,
+  duration: 6800,
   scale: 0.9,
-  bodyTexture: '',
-  caption: 'Shed Skin — one per milestone (20/40/60/80%): +15% speed, 48 venom darts and a ring of acid',
+  caption: 'Test Subject — one per milestone (20/40/60/80%): poison the copy and the real one catches it at half length',
   run(ctx) {
-    const fx = ctx.capture(() => new AcidFx(ctx.scene, ctx.tint).setSink(ctx.sink));
-    const at = { x: ctx.cx, y: ctx.cy, alpha: 1 };
-    const av = drivenCaster(ctx, () => at);
+    const { fx, av } = stage(ctx, { noDummy: true });
     av.setMastered(true);
-    av.setHold('gun', ctx.aim);
-    dummy(ctx, ctx.cx + 130, ctx.cy);
-    const pools: Pool[] = [];
+    const real = { x: ctx.tx, y: ctx.cy - 96 };
+    dummy(ctx, real.x, real.y);
+    const pools: Pool[] = [{ x: ctx.tx, y: ctx.ty + 16, radius: 44, hot: false, seed: seeded() }];
     poolLayer(ctx, pools);
-
-    ctx.at(700, () => {
-      av.play('flex');
-      float(ctx, ctx.cx, ctx.cy - 44, '+15% speed', '#99ff66', 11);
-      fx.splash(ctx.cx, ctx.cy, 90, { droplets: 20, fizz: 6, duration: 560, depth: 6, tones: VILE_TONES });
-      fx.ring(ctx.cx, ctx.cy, 20, 110, ACID.glow, 520, 5, 6);
-      pools.push({ x: ctx.cx, y: ctx.cy, radius: 48, hot: true, seed: seeded() });
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        pools.push({ x: ctx.cx + Math.cos(a) * 60, y: ctx.cy + Math.sin(a) * 60, radius: 22, hot: true, seed: seeded() });
-      }
-      // 48 darts spiralling out over 0.6s.
-      for (let i = 0; i < 48; i++) {
-        ctx.at(Math.floor((i * 600) / 48), () => {
-          const ang = (i / 48) * Math.PI * 6;
-          ctx.fly({
-            texture: 'proj-acid-whip',
-            from: { x: ctx.cx + Math.cos(ang) * 24, y: ctx.cy + Math.sin(ang) * 24 },
-            to: { x: ctx.cx + Math.cos(ang) * 700, y: ctx.cy + Math.sin(ang) * 700 },
-            speed: 650, pierce: true,
-          });
-        });
-      }
+    const state: Sickness = { on: [0, 0, 0, 0] };
+    afflicted(ctx, real.x, real.y, state);
+    const g = ctx.adopt(ctx.scene.add.graphics().setDepth(4.6));
+    const dosed = [false, false, false, false];
+    let born = -1, up = false;
+    ctx.onFrame((_dt, elapsed) => {
+      g.clear();
+      if (!up) return;
+      if (born < 0) born = elapsed;
+      drawSubject(g, ctx.tint, VILE_TONES, ctx.tx, ctx.ty, DUMMY_COLOR, elapsed / 1000, Math.min(1, (elapsed - born) / 420), 1, dosed);
+    });
+    ctx.at(500, () => {
+      up = true;
+      av.play('raise', -Math.PI / 2, 420);
+      fx.gather(ctx.tx, ctx.ty, 60, 420, () => ({ x: ctx.tx, y: ctx.ty }), 5, VILE_TONES);
+    });
+    ([0, 3] as PoisonKind[]).forEach((kind, n) => {
+      ctx.at(1400 + n * 2300, () => openWheel(ctx, fx, kind, 650, () => undefined));
+      ctx.at(2300 + n * 2300, () => injectShot(ctx, fx, pools, kind, () => {
+        dosed[kind] = true;
+        state.on[kind] = 1;
+        fx.ring(ctx.tx, ctx.ty, 8, 46, POISONS[kind].color, 380, 3.5, 8);
+        fx.ring(real.x, real.y, 46, 8, POISONS[kind].color, 420, 3.5, 8);
+      }));
     });
   },
 };

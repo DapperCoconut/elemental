@@ -1,21 +1,16 @@
 import Phaser from 'phaser';
-import { AvatarSpec, ArmHold, ArmPose, BaseAvatar, ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
+import { ColorFn, FxBase, TAU, easeIn, easeOut } from './ElementVisuals';
 
 /**
- * Shared drawing kit for everything Metal renders: the butcher's rig (gauntlet fists, eyes, a
- * chain slung over the crown), the blood and armour auras, and every one-shot effect its
- * abilities throw off.
+ * Shared drawing kit for everything Metal renders: the longsword, the chakram, the mastery flail,
+ * the scrap shield, the siphon, the spear, blood in all its forms, and every one-shot effect. The
+ * knight himself is in `MetalKnight.ts`.
  *
- * The generic halves — the tween-backed animation runner and the character rig itself — live in
- * ElementVisuals.ts and are shared with the other elements. What stays here is what makes metal
- * metal: the honed blade shard, the interlocking chain, and the blood that coats both.
- *
- * Every structural colour must come from the METAL palette below. Metal has no skin yet,
- * but every call still routes through the owner's `metalColor` mapper, so the day
- * one lands it is a table edit in SkinsKit rather than a sweep through this file.
+ * Every structural colour must come from the METAL palette below and go through the owner's
+ * colour mapper, so a skin or a focus tint can repaint all of it.
  */
 
-/** `(base) => displayed` — SkinsKit.metalColor bound to one owner. */
+/** `(base) => displayed`, bound to one owner (skin and focus tint). */
 export type MetalColorFn = ColorFn;
 
 export type { ArmGesture, ArmHold } from './ElementVisuals';
@@ -36,7 +31,7 @@ export const METAL = {
   crimson: 0xcc0022,
   rose: 0xff3355,
   blush: 0xff8899,
-  /** Heat — the sabre charge, and the mace once it goes molten. */
+  /** Heat — a flail head that is really moving. */
   ember: 0xff6600,
   flame: 0xffaa33,
   gold: 0xffdd44,
@@ -44,16 +39,13 @@ export const METAL = {
   /** Grips, pommels and everything that isn't the blade itself. */
   leather: 0x6b4a2b,
   brass: 0xd9b25a,
-  /** Conduit perk — the only cold, live colour metal ever wears. */
-  live: 0x66ccff,
-  liveHi: 0xccf0ff,
 } as const;
 
 export interface Pt { x: number; y: number }
 
 // ── Path helpers ──────────────────────────────────────────────────────────
 
-function fillPts(g: Phaser.GameObjects.Graphics, pts: Pt[]): void {
+export function fillPts(g: Phaser.GameObjects.Graphics, pts: Pt[]): void {
   if (pts.length < 3) return;
   g.beginPath();
   g.moveTo(pts[0].x, pts[0].y);
@@ -62,7 +54,7 @@ function fillPts(g: Phaser.GameObjects.Graphics, pts: Pt[]): void {
   g.fillPath();
 }
 
-function strokePts(g: Phaser.GameObjects.Graphics, pts: Pt[], close = false): void {
+export function strokePts(g: Phaser.GameObjects.Graphics, pts: Pt[], close = false): void {
   if (pts.length < 2) return;
   g.beginPath();
   g.moveTo(pts[0].x, pts[0].y);
@@ -72,7 +64,7 @@ function strokePts(g: Phaser.GameObjects.Graphics, pts: Pt[], close = false): vo
 }
 
 /** Local-to-world for a shape drawn along `angle` at (cx, cy). */
-function frame(cx: number, cy: number, angle: number): (lx: number, ly: number) => Pt {
+export function frame(cx: number, cy: number, angle: number): (lx: number, ly: number) => Pt {
   const cos = Math.cos(angle), sin = Math.sin(angle);
   return (lx, ly) => ({ x: cx + lx * cos - ly * sin, y: cy + lx * sin + ly * cos });
 }
@@ -240,43 +232,150 @@ export function bloodDrop(
 }
 
 /**
- * A sword: leather grip, brass pommel and crossguard, and a blade built from the primitive so it
- * shares the element's edge and blood runnel. `bleed` paints the blade wet.
+ * The knight's longsword: a wheel pommel, a wire-wrapped grip, quillons that sweep forward round a
+ * ruby, and a broad two-bevel blade with a fuller down it. `blood` is the Bloodborne blade: the
+ * same sword grown over with bloodsteel — barbs down both edges and a fuller that burns.
  */
 export function sword(
   g: Phaser.GameObjects.Graphics, tint: MetalColorFn,
   cx: number, cy: number, angle: number, len: number,
-  blade: number, alpha: number, serrated: boolean, bleed: boolean,
+  blade: number, alpha: number, blood: boolean, wet: boolean,
 ): void {
   const at = frame(cx, cy, angle);
-  const hilt = len * 0.18;
+  const k = Phaser.Math.Clamp(len / 90, 0.45, 1.3);
+  const grip = len * 0.2;
+  const root = grip + 4 * k;
+  const w = (blood ? 7.4 : 6.2) * k;
+  const shoulder = len * 0.78;
 
-  // Grip and pommel, behind the guard.
-  g.fillStyle(tint(METAL.leather), alpha);
-  fillPts(g, [at(-2, -3.2), at(hilt, -3.2), at(hilt, 3.2), at(-2, 3.2)]);
-  const pom = at(-3, 0);
-  g.fillStyle(tint(METAL.brass), alpha);
-  g.fillCircle(pom.x, pom.y, 5);
-  g.fillStyle(tint(METAL.goldHi), alpha * 0.7);
-  g.fillCircle(pom.x - 1.4, pom.y - 1.6, 2);
+  if (blood) {
+    g.fillStyle(tint(METAL.rose), alpha * 0.2);
+    fillPts(g, [at(root, -w * 2.1), at(shoulder, -w * 1.9), at(len * 1.06, 0), at(shoulder, w * 1.9), at(root, w * 2.1)]);
+  }
+  // Grip: leather, with wire wound round it.
+  g.fillStyle(tint(METAL.shadow), alpha);
+  fillPts(g, [at(-1, -2.9 * k), at(root, -2.9 * k), at(root, 2.9 * k), at(-1, 2.9 * k)]);
+  g.fillStyle(tint(blood ? METAL.clot : METAL.leather), alpha);
+  fillPts(g, [at(-1, -2.1 * k), at(root, -2.1 * k), at(root, 2.1 * k), at(-1, 2.1 * k)]);
+  g.lineStyle(0.9 * k, tint(METAL.brass), alpha * 0.8);
+  for (let i = 1; i < 5; i++) {
+    const d = (grip * i) / 5;
+    strokePts(g, [at(d - 1.2 * k, -2.2 * k), at(d + 1.2 * k, 2.2 * k)]);
+  }
+  // Wheel pommel.
+  const pom = at(-3.4 * k, 0);
+  g.fillStyle(tint(METAL.shadow), alpha); g.fillCircle(pom.x, pom.y, 5 * k);
+  g.fillStyle(tint(blood ? METAL.crimson : METAL.brass), alpha); g.fillCircle(pom.x, pom.y, 4 * k);
+  g.fillStyle(tint(blood ? METAL.blush : METAL.goldHi), alpha * 0.9); g.fillCircle(pom.x, pom.y, 1.6 * k);
 
-  // Crossguard — a swept bar with lit tips.
-  g.fillStyle(tint(METAL.brass), alpha);
-  fillPts(g, [at(hilt - 1, -12), at(hilt + 5, -10), at(hilt + 5, 10), at(hilt - 1, 12)]);
-  g.fillStyle(tint(METAL.goldHi), alpha * 0.6);
-  fillPts(g, [at(hilt - 1, -12), at(hilt + 5, -10), at(hilt + 5, -7), at(hilt - 1, -8.5)]);
-
-  // Blade.
-  const root = at(hilt + 4, 0);
-  bladeShardLayered(g, tint, root.x, root.y, angle, len - hilt - 4, 6.4, blade, alpha, 0.02, bleed);
-
-  if (serrated) {
-    g.fillStyle(tint(blade), alpha);
-    for (let d = hilt + 12; d < len - 10; d += len * 0.11) {
-      const w = 5.5 * (1 - (d - hilt) / (len - hilt)) + 1.4;
-      fillPts(g, [at(d, w), at(d + w * 1.6, w + 5), at(d + w * 2.4, w)]);
+  // Blade: outline, dark bevel, lit bevel, then the fuller.
+  const edge = (o: number): Pt[] => [
+    at(root, -w - o), at(shoulder, -w * 0.78 - o), at(len + o, 0), at(shoulder, w * 0.78 + o), at(root, w + o),
+  ];
+  g.fillStyle(tint(METAL.shadow), alpha);
+  fillPts(g, edge(1.3 * k));
+  if (blood) {
+    // Barbs raked back toward the hilt, down both edges.
+    for (let i = 0; i < 5; i++) {
+      const d = root + (shoulder - root) * (0.12 + i * 0.2);
+      for (const s of [-1, 1]) {
+        g.fillStyle(tint(METAL.clot), alpha);
+        fillPts(g, [at(d + 7 * k, s * w * 0.8), at(d - 5 * k, s * (w + 5.4 * k)), at(d - 2 * k, s * w * 0.8)]);
+        g.fillStyle(tint(METAL.rose), alpha);
+        fillPts(g, [at(d + 5 * k, s * w * 0.8), at(d - 3.4 * k, s * (w + 3.8 * k)), at(d, s * w * 0.8)]);
+      }
     }
   }
+  const lit = blood ? METAL.crimson : blade;
+  g.fillStyle(tint(lit), alpha);
+  fillPts(g, edge(0));
+  g.fillStyle(tint(blood ? METAL.gore : METAL.iron), alpha * 0.75);
+  fillPts(g, [at(root, 0), at(len, 0), at(shoulder, w * 0.78), at(root, w)]);
+  g.fillStyle(tint(METAL.white), alpha * 0.85);
+  fillPts(g, [at(root, -w), at(shoulder, -w * 0.78), at(len, 0), at(shoulder, -w * 0.5), at(root, -w * 0.72)]);
+  g.lineStyle(1.8 * k, tint(blood ? METAL.blush : METAL.shadow), alpha * (blood ? 0.95 : 0.5));
+  strokePts(g, [at(root + 2 * k, 0), at(len * 0.66, 0)]);
+  if (wet && !blood) {
+    // Blood run down the fuller and beaded on the point.
+    g.lineStyle(1.8 * k, tint(METAL.crimson), alpha * 0.9);
+    strokePts(g, [at(len * 0.3, 0), at(len * 0.62, 0)]);
+    g.fillStyle(tint(METAL.blood), alpha * 0.9);
+    fillPts(g, [at(len * 0.8, -w * 0.5), at(len, 0), at(len * 0.74, w * 0.55), at(len * 0.86, 0)]);
+  }
+
+  // Quillons sweeping forward, round a ruby.
+  for (const s of [-1, 1]) {
+    g.fillStyle(tint(METAL.shadow), alpha);
+    fillPts(g, [at(grip - 1.4 * k, 0), at(grip - 0.4 * k, s * 11 * k), at(grip + 7.4 * k, s * 16.4 * k), at(grip + 6 * k, s * 9 * k), at(grip + 5.6 * k, 0)]);
+    g.fillStyle(tint(blood ? METAL.blood : METAL.brass), alpha);
+    fillPts(g, [at(grip, 0), at(grip + 0.8 * k, s * 10.4 * k), at(grip + 6 * k, s * 15 * k), at(grip + 4.8 * k, s * 8.6 * k), at(grip + 4.6 * k, 0)]);
+    g.fillStyle(tint(blood ? METAL.rose : METAL.goldHi), alpha * 0.8);
+    fillPts(g, [at(grip + 3.4 * k, s * 2 * k), at(grip + 3.8 * k, s * 8.8 * k), at(grip + 6 * k, s * 15 * k), at(grip + 5 * k, s * 8.6 * k), at(grip + 4.6 * k, s * 2 * k)]);
+  }
+  const gem = at(grip + 2.2 * k, 0);
+  g.fillStyle(tint(METAL.shadow), alpha); g.fillCircle(gem.x, gem.y, 3.7 * k);
+  g.fillStyle(tint(METAL.crimson), alpha); g.fillCircle(gem.x, gem.y, 2.8 * k);
+  g.fillStyle(tint(METAL.white), alpha * 0.9); g.fillCircle(gem.x - 0.9 * k, gem.y - 0.9 * k, 0.9 * k);
+}
+
+/**
+ * One frame of a swing, `t` 0→1: the blade coming round (`dir` 1 or -1 is which way), torn air
+ * behind it and a thread of blood off the tip.
+ */
+export function drawSwing(
+  g: Phaser.GameObjects.Graphics, tint: MetalColorFn,
+  cx: number, cy: number, angle: number, reach: number, t: number,
+  o: { dir?: number; arc?: number; color?: number; blood?: boolean; wet?: boolean } = {},
+): void {
+  const dir = o.dir ?? 1;
+  const arc = o.arc ?? Phaser.Math.DegToRad(130);
+  const color = o.color ?? METAL.chrome;
+  const swing = t < 0.55 ? easeOut(t / 0.55) : 1;
+  const fade = t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45;
+  const a = angle + dir * (-arc / 2 + arc * swing);
+  const trail = Math.min(arc * swing, Phaser.Math.DegToRad(95));
+  const band = (r0: number, r1: number, c: number, al: number): void => {
+    const outer: Pt[] = [], inner: Pt[] = [];
+    for (let i = 0; i <= 18; i++) {
+      const u = i / 18, aa = a - dir * trail * u;
+      const thin = 1 - u;
+      const ro = reach * r1, ri = reach * (r1 - (r1 - r0) * thin);
+      outer.push({ x: cx + Math.cos(aa) * ro, y: cy + Math.sin(aa) * ro });
+      inner.push({ x: cx + Math.cos(aa) * ri, y: cy + Math.sin(aa) * ri });
+    }
+    g.fillStyle(tint(c), al * fade);
+    fillPts(g, outer.concat(inner.reverse()));
+  };
+  band(0.42, 1.02, o.blood ? METAL.blood : METAL.iron, 0.3);
+  band(0.66, 1.0, o.blood ? METAL.rose : color, 0.5);
+  band(0.9, 1.0, METAL.white, 0.85);
+  band(1.0, 1.05, METAL.crimson, 0.9);
+  for (let i = 0; i < 5; i++) {
+    const aa = a - dir * trail * (0.12 + i * 0.17);
+    const r = reach * (1.04 + 0.05 * Math.sin(i * 2.3) + t * 0.1);
+    bloodDrop(g, tint, cx + Math.cos(aa) * r, cy + Math.sin(aa) * r, aa + dir * Math.PI / 2, 2.6 * fade, METAL.crimson, fade);
+  }
+  sword(g, tint, cx + Math.cos(a) * 14, cy + Math.sin(a) * 14, a, reach - 14, color, fade, !!o.blood, o.wet !== false);
+}
+
+/** One frame of the combo's third part: the point driven straight out, air splitting off it. */
+export function drawStab(
+  g: Phaser.GameObjects.Graphics, tint: MetalColorFn,
+  cx: number, cy: number, angle: number, reach: number, t: number, blood = false,
+): void {
+  const at = frame(cx, cy, angle);
+  const out = t < 0.3 ? easeOut(t / 0.3) : 1;
+  const fade = t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4;
+  const tip = 30 + (reach - 30) * out;
+  for (const [w, c, al] of [[22, blood ? METAL.blood : METAL.iron, 0.3], [13, blood ? METAL.rose : METAL.chrome, 0.5], [5, METAL.white, 0.8]] as const) {
+    g.fillStyle(tint(c), al * fade);
+    fillPts(g, [at(tip + 12, 0), at(tip - 34, -w * out), at(-46, 0), at(tip - 34, w * out)]);
+  }
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
+    g.lineStyle(2 - i * 0.5, tint(i % 2 ? METAL.crimson : METAL.white), 0.75 * fade);
+    strokePts(g, [at(-12 - i * 20, s * (12 + i * 6)), at(tip - 30 - i * 22, s * (10 + i * 5))]);
+  }
+  sword(g, tint, at(tip - 84, 0).x, at(tip - 84, 0).y, angle, 84, METAL.chrome, fade, blood, true);
 }
 
 /**
@@ -473,60 +572,12 @@ export class MetalFx extends FxBase {
     });
   }
 
-  /**
-   * A sword swing: the blade sweeps an arc, a crescent of torn air follows the tip, and a couple
-   * of afterimages lag behind the swing so it reads as one motion rather than a static prop.
-   */
+  /** A sword swing left behind where it was made (the arena's own swings follow the knight). */
   slash(
     cx: number, cy: number, angle: number, reach: number,
-    o: { color?: number; serrated?: boolean; bleed?: boolean; arc?: number; duration?: number; depth?: number } = {},
+    o: { color?: number; blood?: boolean; arc?: number; dir?: number; duration?: number; depth?: number } = {},
   ): void {
-    const color = o.color ?? METAL.chrome;
-    const arc = o.arc ?? Phaser.Math.DegToRad(105);
-    const dur = o.duration ?? 260;
-    const depth = o.depth ?? 9;
-
-    this.anim(depth, dur, (g, t) => {
-      // Fast on the way through, then a short hang at the end of the swing.
-      const swing = t < 0.55 ? easeOut(t / 0.55) : 1;
-      const fade = t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45;
-      const a = angle - arc / 2 + arc * swing;
-
-      // Crescent of torn air trailing the tip.
-      const trail = Phaser.Math.DegToRad(52);
-      const inner: Pt[] = [];
-      const outer: Pt[] = [];
-      for (let i = 0; i <= 16; i++) {
-        const u = i / 16;
-        const aa = a - trail * u;
-        const w = (1 - u) * (1 - u);
-        inner.push({ x: cx + Math.cos(aa) * reach * 0.42, y: cy + Math.sin(aa) * reach * 0.42 });
-        outer.push({ x: cx + Math.cos(aa) * (reach * (0.98 + 0.06 * w)), y: cy + Math.sin(aa) * (reach * (0.98 + 0.06 * w)) });
-      }
-      inner.reverse();
-      g.fillStyle(this.tint(color), 0.2 * fade);
-      fillPts(g, outer.concat(inner));
-      g.fillStyle(this.tint(METAL.white), 0.42 * fade);
-      const lip: Pt[] = [];
-      for (let i = 0; i <= 16; i++) {
-        const u = i / 16;
-        const aa = a - trail * u;
-        lip.push({ x: cx + Math.cos(aa) * reach * (1 - 0.04 * u), y: cy + Math.sin(aa) * reach * (1 - 0.04 * u) });
-      }
-      for (let i = 16; i >= 0; i--) {
-        const u = i / 16;
-        const aa = a - trail * u;
-        const r = reach * (0.9 - 0.05 * u);
-        lip.push({ x: cx + Math.cos(aa) * r, y: cy + Math.sin(aa) * r });
-      }
-      fillPts(g, lip);
-
-      // Two ghost blades behind the live one.
-      for (let k = 2; k >= 1; k--) {
-        sword(g, this.tint, cx, cy, a - k * 0.2, reach, color, 0.16 * fade, !!o.serrated, false);
-      }
-      sword(g, this.tint, cx, cy, a, reach, color, fade, !!o.serrated, o.bleed !== false);
-    });
+    this.anim(o.depth ?? 9, o.duration ?? 260, (g, t) => drawSwing(g, this.tint, cx, cy, angle, reach, t, o));
   }
 
   /**
@@ -569,59 +620,39 @@ export class MetalFx extends FxBase {
     });
   }
 
-  /** A chain snapping taut between two points — the tether landing, the anchor biting. */
-  chainSnap(x1: number, y1: number, x2: number, y2: number, depth = 7, color: number = METAL.steel): void {
-    this.anim(depth, 300, (g, t) => {
-      const fade = 1 - easeIn(t);
-      chainRun(g, this.tint, x1, y1, x2, y2, 46 * (1 - easeOut(t)), color, 0.95 * fade, 1);
-    });
-    this.sparks(x2, y2, 5, Math.atan2(y1 - y2, x1 - x2), depth + 1, METAL.goldHi);
-  }
-
   // ── Per-frame painters ──────────────────────────────────────────────────
   // Drawn into a Graphics the caller already owns, because these ride on live gameplay state:
   // a flail's spin, a puddle's remaining blood, how far a shard has flown.
 
-  /** A blood puddle on the floor, drying down as its blood is drained out of it. */
+  /** A blood puddle on the floor. `pulled` stretches it toward `dir`: it is on its way to somebody. */
   static drawPuddle(
     g: Phaser.GameObjects.Graphics, tint: MetalColorFn,
-    x: number, y: number, radius: number, fullness: number, seed: number, draining: boolean, t: number,
+    x: number, y: number, r: number, seed: number, t: number, pulled = false, dir = 0,
   ): void {
-    const r = radius * (0.28 + fullness * 0.72);
-    bloodSplat(g, tint, x, y, r * 1.12, seed, METAL.clot, 0.4);
-    bloodSplat(g, tint, x, y, r, seed + 1.3, METAL.gore, 0.72);
-    bloodSplat(g, tint, x - r * 0.12, y - r * 0.14, r * 0.55, seed + 2.7, METAL.blood, 0.6, false);
-    // A wet highlight so it reads as liquid rather than as a stain.
-    g.fillStyle(tint(METAL.rose), 0.22 + (draining ? 0.16 * Math.abs(Math.sin(t * 6)) : 0));
-    g.fillEllipse(x - r * 0.24, y - r * 0.3, r * 0.5, r * 0.22);
-    if (draining) {
-      // Threads of blood being pulled up out of it.
-      for (let i = 0; i < 4; i++) {
-        const a = t * 2 + (i / 4) * TAU;
-        const p = (t * 1.4 + i / 4) % 1;
-        g.fillStyle(tint(METAL.crimson), 0.7 * (1 - p));
-        bloodDrop(g, tint, x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.4 - p * 22, -Math.PI / 2, 2.6 * (1 - p * 0.5), METAL.crimson, 0.8 * (1 - p));
-      }
+    if (pulled) {
+      // Running: a comet of blood, its fat end where it is headed.
+      const at = frame(x, y, dir);
+      g.fillStyle(tint(METAL.gore), 0.8);
+      fillPts(g, [at(-r * 2.4, 0), at(-r * 0.3, -r * 0.8), at(r * 0.9, 0), at(-r * 0.3, r * 0.8)]);
+      g.fillStyle(tint(METAL.crimson), 0.9);
+      fillPts(g, [at(-r * 1.7, 0), at(-r * 0.2, -r * 0.5), at(r * 0.7, 0), at(-r * 0.2, r * 0.5)]);
+      g.fillStyle(tint(METAL.rose), 0.7);
+      g.fillCircle(x, y, r * 0.3);
+      return;
     }
+    bloodSplat(g, tint, x, y + 1.5, r * 1.14, seed, METAL.clot, 0.5);
+    bloodSplat(g, tint, x, y, r, seed, METAL.gore, 0.9);
+    bloodSplat(g, tint, x - r * 0.05, y - r * 0.07, r * 0.76, seed, METAL.blood, 0.85, false);
+    // Wet: a slow ripple and a highlight, so it reads as liquid rather than as a stain.
+    const rip = (t * 0.35 + seed) % 1;
+    g.lineStyle(1.2, tint(METAL.rose), 0.4 * (1 - rip));
+    g.strokeEllipse(x, y, r * 1.3 * rip, r * 0.95 * rip);
+    g.fillStyle(tint(METAL.blush), 0.5);
+    g.fillEllipse(x - r * 0.3, y - r * 0.32, r * 0.5, r * 0.17);
+    g.fillEllipse(x + r * 0.28, y - r * 0.18, r * 0.18, r * 0.09);
   }
 
-  /** A pool of burning slag dripped by the molten mace. */
-  static drawFirePuddle(
-    g: Phaser.GameObjects.Graphics, tint: MetalColorFn,
-    x: number, y: number, radius: number, life: number, t: number,
-  ): void {
-    bloodSplat(g, tint, x, y, radius, x * 0.03, METAL.char, 0.55 * life, false);
-    bloodSplat(g, tint, x, y, radius * 0.78, x * 0.03 + 1.1, METAL.ember, 0.6 * life, false);
-    g.fillStyle(tint(METAL.flame), (0.4 + 0.25 * Math.sin(t * 8 + x)) * life);
-    g.fillEllipse(x, y, radius * 0.9, radius * 0.5);
-    for (let i = 0; i < 3; i++) {
-      const p = (t * 0.8 + i / 3) % 1;
-      g.fillStyle(tint(METAL.gold), 0.8 * (1 - p) * life);
-      g.fillCircle(x + Math.sin(t * 3 + i * 2.1) * radius * 0.5, y - p * 20, 1.8 * (1 - p) + 0.6);
-    }
-  }
-
-  /** A blood shard in flight, tail streaming behind it. */
+  /** A shard of bloodsteel in flight. */
   static drawShardBolt(
     g: Phaser.GameObjects.Graphics, tint: MetalColorFn,
     x: number, y: number, angle: number, size: number, color: number, t: number,
@@ -635,396 +666,181 @@ export class MetalFx extends FxBase {
     g.fillStyle(tint(METAL.rose), 0.35 + 0.2 * Math.sin(t * 12 + x * 0.1));
     g.fillCircle(x, y, size * 0.2);
   }
-
-  /** The Ground Anchor stake: a chain-wrapped spike driven into the floor. */
-  static drawStake(
-    g: Phaser.GameObjects.Graphics, tint: MetalColorFn,
-    x: number, y: number, reach: number, t: number,
-  ): void {
-    // The reach ring, marked so it reads even at low alpha.
-    g.lineStyle(1.5, tint(METAL.crimson), 0.18 + 0.08 * Math.sin(t * 3));
-    g.strokeCircle(x, y, reach);
-    for (let i = 0; i < 10; i++) {
-      const a = t * 0.5 + (i / 10) * TAU;
-      g.lineStyle(2, tint(METAL.gore), 0.3);
-      strokePts(g, [
-        { x: x + Math.cos(a) * (reach - 8), y: y + Math.sin(a) * (reach - 8) },
-        { x: x + Math.cos(a) * reach, y: y + Math.sin(a) * reach },
-      ]);
-    }
-    g.fillStyle(tint(METAL.shadow), 0.5);
-    g.fillEllipse(x, y + 6, 26, 10);
-    bladeShardLayered(g, tint, x, y - 22, Math.PI / 2, 30, 6, METAL.iron, 1, 0, false);
-    // A short length of chain coiled at its foot.
-    chainRun(g, tint, x - 14, y + 2, x + 14, y + 2, 6 + Math.sin(t * 2) * 2, METAL.steel, 0.9, 0.8);
-    g.fillStyle(tint(METAL.crimson), 0.45 + 0.3 * Math.abs(Math.sin(t * 4)));
-    g.fillCircle(x, y - 20, 4);
-  }
-
-  /** The Steel Shield barrier: a riveted kite plate the caster holds out in front. */
-  static drawBarrier(
-    g: Phaser.GameObjects.Graphics, tint: MetalColorFn,
-    x: number, y: number, angle: number, red: boolean, t: number, alpha = 1,
-  ): void {
-    const at = frame(x, y, angle);
-    const face = red ? METAL.crimson : METAL.steel;
-    const rim = red ? METAL.rose : METAL.chrome;
-    const h = 34, w = 8;
-
-    g.fillStyle(tint(METAL.shadow), alpha * 0.5);
-    fillPts(g, [at(-w + 2, -h), at(w + 2, -h * 0.75), at(w + 2, h * 0.75), at(-w + 2, h)]);
-    g.fillStyle(tint(METAL.char), alpha);
-    fillPts(g, [at(-w, -h), at(w, -h * 0.72), at(w, h * 0.72), at(-w, h)]);
-    g.fillStyle(tint(face), alpha);
-    fillPts(g, [at(-w + 2, -h + 3), at(w - 1, -h * 0.68), at(w - 1, h * 0.68), at(-w + 2, h - 3)]);
-    // Lit leading edge, plus a boss and rivets down the spine.
-    g.fillStyle(tint(rim), alpha * 0.9);
-    fillPts(g, [at(w - 3, -h * 0.7), at(w, -h * 0.68), at(w, h * 0.68), at(w - 3, h * 0.7)]);
-    const boss = at(0, 0);
-    g.fillStyle(tint(METAL.brass), alpha);
-    g.fillCircle(boss.x, boss.y, 5.5);
-    g.fillStyle(tint(METAL.goldHi), alpha * 0.8);
-    g.fillCircle(boss.x - 1.5, boss.y - 1.7, 2.2);
-    for (const oy of [-h * 0.5, h * 0.5]) {
-      const p = at(-w * 0.3, oy);
-      g.fillStyle(tint(METAL.chrome), alpha * 0.85);
-      g.fillCircle(p.x, p.y, 1.7);
-    }
-    // A red shield is wet, and it drips.
-    if (red) {
-      for (let i = 0; i < 3; i++) {
-        const p = (t * 0.7 + i / 3) % 1;
-        const d = at(w - 2, -h * 0.5 + i * h * 0.5);
-        bloodDrop(g, tint, d.x, d.y + p * 16, Math.PI / 2, 2.4 * (1 - p * 0.4), METAL.blood, alpha * (1 - p));
-      }
-    }
-    g.lineStyle(1.6, tint(rim), alpha * (0.55 + 0.25 * Math.sin(t * 5)));
-    strokePts(g, [at(-w, -h), at(w, -h * 0.72), at(w, h * 0.72), at(-w, h)], true);
-  }
 }
 
-// ── MetalAura ─────────────────────────────────────────────────────────────
+// ── Weapons in play ───────────────────────────────────────────────────────
 
-export type MetalAuraStyle =
-  | 'bleed'      // Aggressive Bleeding: open wounds and a steady drip
-  | 'clot'       // Clot Armor: a shell of scabbed plate with shards ready to burst
-  | 'charge'     // Mighty Sabre / Ground Anchor / Blood Blade wind-up
-  | 'transfuse'; // Blood Transfusion: blood being drawn up out of the ground
-
-/**
- * A persistent metal effect riding on a fighter. One Graphics, driven by whoever owns it.
- *
- * The styles differ in *shape*: bleeding runs downward, clot armour encloses, a charge converges
- * and a transfusion rises. Several can be up at once, so they must stay separable at a glance.
- */
-export class MetalAura {
-  private g: Phaser.GameObjects.Graphics;
-  private t = 0;
-  private intensity = 1;
-  private angle = 0;
-
-  constructor(
-    scene: Phaser.Scene,
-    private tint: MetalColorFn,
-    private style: MetalAuraStyle,
-    private radius: number,
-    depth = 3,
-  ) {
-    this.g = scene.add.graphics().setDepth(depth);
+/** The chakram: a ring of hooked blades round a brass hub. `power` 1+ heats it; `blood` is bloodsteel. */
+export function drawChakram(
+  g: Phaser.GameObjects.Graphics, tint: MetalColorFn,
+  x: number, y: number, r: number, spin: number, ang: number, power: number, blood: boolean, alpha = 1,
+): void {
+  const hot = Phaser.Math.Clamp(power - 1, 0, 1.2);
+  // Motion: ghosts back along the flight.
+  for (let k = 3; k >= 1; k--) {
+    g.lineStyle(r * 0.5, tint(blood ? METAL.crimson : hot > 0.3 ? METAL.flame : METAL.chrome), alpha * 0.1 * (4 - k));
+    g.strokeCircle(x - Math.cos(ang) * k * 9, y - Math.sin(ang) * k * 9, r * 0.72);
   }
-
-  /** Usually how far along the effect is — a charge ratio, or the shield's remaining fraction. */
-  setIntensity(v: number): void { this.intensity = v; }
-  /** Facing, for the styles that have a front. */
-  setAngle(a: number): void { this.angle = a; }
-
-  update(delta: number, x: number, y: number, alpha = 1): void {
-    if (!this.g.active) return;
-    this.t += delta / 1000;
-    const g = this.g;
-    g.clear();
-    if (alpha <= 0.02) return;
-    const k = Phaser.Math.Clamp(this.intensity, 0, 1);
-    const r = this.radius;
-
-    switch (this.style) {
-      case 'bleed': {
-        // Wounds around the body, each weeping a drop that falls and fades.
-        g.fillStyle(this.tint(METAL.gore), 0.2 * alpha);
-        g.fillCircle(x, y, r);
-        for (let i = 0; i < 5; i++) {
-          const a = (i / 5) * TAU + Math.sin(this.t * 0.7 + i) * 0.2;
-          const wx = x + Math.cos(a) * r * 0.66;
-          const wy = y + Math.sin(a) * r * 0.6;
-          g.fillStyle(this.tint(METAL.blood), 0.85 * alpha);
-          g.fillCircle(wx, wy, 2.6 + Math.sin(this.t * 5 + i * 2) * 0.7);
-          const p = (this.t * 1.1 + i / 5) % 1;
-          bloodDrop(g, this.tint, wx, wy + p * 24, Math.PI / 2, 2.4 * (1 - p * 0.5), METAL.crimson, 0.85 * alpha * (1 - p));
-        }
-        g.lineStyle(2, this.tint(METAL.crimson), (0.3 + 0.2 * Math.sin(this.t * 5)) * alpha);
-        g.strokeCircle(x, y, r);
-        break;
-      }
-      case 'clot': {
-        // Overlapping scabbed plates, with blade shards standing ready under them.
-        for (let i = 0; i < 9; i++) {
-          const a = (i / 9) * TAU + this.t * 0.35;
-          const px = x + Math.cos(a) * r * 0.9;
-          const py = y + Math.sin(a) * r * 0.9;
-          g.fillStyle(this.tint(i % 2 === 0 ? METAL.clot : METAL.gore), (0.55 + 0.35 * k) * alpha);
-          fillPts(g, [
-            { x: px + Math.cos(a + 1.1) * 8, y: py + Math.sin(a + 1.1) * 8 },
-            { x: px + Math.cos(a) * 7, y: py + Math.sin(a) * 7 },
-            { x: px + Math.cos(a - 1.1) * 8, y: py + Math.sin(a - 1.1) * 8 },
-            { x: px - Math.cos(a) * 6, y: py - Math.sin(a) * 6 },
-          ]);
-        }
-        // The shards it will spit when the plate cracks — tighter the more armour is left.
-        for (let i = 0; i < 6; i++) {
-          const a = (i / 6) * TAU - this.t * 0.6;
-          const d = r * (0.5 + (1 - k) * 0.45);
-          bladeShardLayered(g, this.tint, x + Math.cos(a) * d, y + Math.sin(a) * d, a,
-            11, 2.6, METAL.crimson, 0.75 * alpha, 0.08, false);
-        }
-        g.lineStyle(2.4, this.tint(METAL.rose), (0.35 + 0.3 * k) * alpha);
-        g.strokeCircle(x, y, r);
-        break;
-      }
-      case 'charge': {
-        // Steel converging on the fists, closing tighter the fuller the charge.
-        g.fillStyle(this.tint(METAL.gold), 0.1 * alpha * (0.4 + k));
-        g.fillCircle(x, y, r * (1.5 - k * 0.5));
-        for (let i = 0; i < 7; i++) {
-          const a = this.t * 3.2 + (i / 7) * TAU;
-          const d = r * (1.7 - k * 1.1) + Math.sin(this.t * 8 + i) * 2;
-          bladeShardLayered(g, this.tint, x + Math.cos(a) * d, y + Math.sin(a) * d, a + Math.PI,
-            10 + k * 8, 2.4, k >= 1 ? METAL.goldHi : METAL.gold, (0.5 + 0.5 * k) * alpha, 0.1, false);
-        }
-        g.lineStyle(2, this.tint(k >= 1 ? METAL.goldHi : METAL.brass), (0.35 + 0.5 * k) * alpha);
-        g.strokeCircle(x, y, r * (1.5 - k * 0.5));
-        if (k >= 1) {
-          // Full charge: a hard rim and a bright edge on the aim.
-          g.fillStyle(this.tint(METAL.goldHi), 0.5 * alpha * (0.5 + 0.5 * Math.sin(this.t * 18)));
-          g.fillCircle(x + Math.cos(this.angle) * r, y + Math.sin(this.angle) * r, 6);
-        }
-        break;
-      }
-      case 'transfuse': {
-        // Blood climbing the body — the opposite direction to bleeding, so the two never blur.
-        g.fillStyle(this.tint(METAL.crimson), 0.12 * alpha);
-        g.fillEllipse(x, y + 12, r * 2.2, r * 0.7);
-        for (let i = 0; i < 7; i++) {
-          const p = (this.t * 1.6 + i / 7) % 1;
-          const a = (i / 7) * TAU + Math.sin(this.t + i) * 0.3;
-          const d = r * (1 - p * 0.7);
-          bloodDrop(g, this.tint, x + Math.cos(a) * d, y + 16 - p * 34, -Math.PI / 2,
-            2.6 * (1 - p * 0.4), METAL.rose, 0.9 * alpha * (1 - p * 0.7));
-        }
-        g.lineStyle(2, this.tint(METAL.rose), (0.25 + 0.2 * Math.sin(this.t * 7)) * alpha);
-        g.strokeCircle(x, y, r);
-        break;
-      }
-    }
+  if (hot > 0.05 || blood) {
+    g.fillStyle(tint(blood ? METAL.rose : METAL.ember), alpha * (0.16 + hot * 0.16));
+    g.fillCircle(x, y, r * 1.7);
   }
-
-  destroy(): void { this.g.destroy(); }
+  for (let i = 0; i < 6; i++) {
+    const at = frame(x, y, spin + (i / 6) * TAU);
+    g.fillStyle(tint(METAL.shadow), alpha);
+    fillPts(g, [at(r * 0.6, -r * 0.42), at(r * 1.36, r * 0.34), at(r * 0.94, r * 0.44), at(r * 0.6, r * 0.42)]);
+    g.fillStyle(tint(blood ? METAL.crimson : METAL.steel), alpha);
+    fillPts(g, [at(r * 0.66, -r * 0.3), at(r * 1.24, r * 0.3), at(r * 0.92, r * 0.34), at(r * 0.66, r * 0.34)]);
+    g.fillStyle(tint(blood ? METAL.blush : METAL.white), alpha * 0.9);
+    fillPts(g, [at(r * 0.7, -r * 0.26), at(r * 1.24, r * 0.3), at(r * 0.78, r * 0.02)]);
+  }
+  g.lineStyle(r * 0.34, tint(METAL.shadow), alpha); g.strokeCircle(x, y, r * 0.68);
+  g.lineStyle(r * 0.22, tint(blood ? METAL.blood : METAL.iron), alpha); g.strokeCircle(x, y, r * 0.68);
+  g.lineStyle(1.2, tint(blood ? METAL.rose : METAL.chrome), alpha); g.strokeCircle(x, y, r * 0.72);
+  const cross = frame(x, y, spin);
+  g.lineStyle(r * 0.16, tint(METAL.brass), alpha);
+  strokePts(g, [cross(-r * 0.62, 0), cross(r * 0.62, 0)]);
+  strokePts(g, [cross(0, -r * 0.62), cross(0, r * 0.62)]);
+  g.fillStyle(tint(METAL.brass), alpha); g.fillCircle(x, y, r * 0.2);
+  g.fillStyle(tint(METAL.crimson), alpha); g.fillCircle(x, y, r * 0.11);
 }
 
-// ── MetalAvatar ───────────────────────────────────────────────────────────
-
-/** Concentric discs of one gauntleted fist, outermost first. */
-const METAL_AVATAR: AvatarSpec = {
-  hands: [
-    { r: 11.5, color: METAL.crimson, alpha: 0.2 },
-    { r: 7.6, color: METAL.char, alpha: 1 },
-    { r: 4.8, color: METAL.iron, alpha: 1 },
-    { r: 1.8, color: METAL.chrome, alpha: 1, ox: -2.1, oy: -2.2 },
-  ],
-  eyeWhite: METAL.white,
-  eyePupil: METAL.shadow,
-  // Armoured hands: heavy, so they lag and smear like something with weight behind them.
-  squash: { div: 17, x: 0.42, y: 0.24 },
-};
-
 /**
- * The metal character rig: a plain orb of forged steel (the baked `elem-metal` texture), two
- * gauntleted ball fists, a pair of eyes, and one accessory — a **crest of three blades** fanned
- * up off the crown. This element's whole vocabulary is *edges*, and a fighter crowned with
- * knives reads as metal before it has swung anything.
- *
- * Mastery (Natural Clot) enhances the crest rather than adding to it: longer blades with
- * crimson edges and blood run down their spines, blood-red eyes, and a wider corona with a
- * crimson rim on each fist. A divine perk's finish (gold dagger, live Conduit plate) recolours
- * the crest's edges, since it is the one piece of steel always on screen.
+ * Scrap Shield: plates, bolts, a cog and a broken blade wheeling round the knight in two layers.
+ * `clot` 0..1 is how much blood has gone into it (it knits the scraps together); `flash` 0..1 is a
+ * hit it has just stopped.
  */
-export class MetalAvatar extends BaseAvatar {
-  private fx: MetalFx;
-  /** Warm for the player, cold for the NPC, so two metal fighters never blur together. */
-  private accent: number;
-
-  /**
-   * Which divine perk this fighter's steel is wearing, if any: `gold` for the golden dagger,
-   * `live` for Conduit's charged plate. Only ever one, since only one perk is equipped.
-   */
-  private metalFinish: 'none' | 'gold' | 'live' = 'none';
-
-  constructor(scene: Phaser.Scene, tint: MetalColorFn, owner: 'player' | 'npc' = 'player', depth = 6) {
-    super(scene, tint, depth, METAL_AVATAR);
-    this.fx = new MetalFx(scene, tint);
-    this.accent = owner === 'player' ? METAL.crimson : METAL.steel;
+export function drawScrapShield(
+  g: Phaser.GameObjects.Graphics, tint: MetalColorFn,
+  x: number, y: number, t: number, grow: number, clot: number, flash: number, alpha = 1,
+): void {
+  const R = 37 * grow;
+  g.fillStyle(tint(clot > 0 ? METAL.blood : METAL.steel), alpha * (0.1 + flash * 0.25));
+  g.fillCircle(x, y, R + 4);
+  if (clot > 0) {
+    // Sinews of blood holding it all together.
+    g.lineStyle(2 + clot * 2.5, tint(METAL.crimson), alpha * (0.45 + clot * 0.4));
+    g.beginPath();
+    for (let i = 0; i <= 40; i++) {
+      const a = (i / 40) * TAU;
+      const r = R + Math.sin(a * 6 + t * 5) * (2 + clot * 2.5);
+      if (i) g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); else g.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+    }
+    g.strokePath();
   }
-
-  /** Safe to call every frame — it only stores a flag the painter reads. */
-  setFinish(finish: 'none' | 'gold' | 'live'): void { this.metalFinish = finish; }
-
-  /**
-   * Mastery tell — Natural Clot, made visible: the fists grow a wider corona and a crimson rim,
-   * the eyes go blood-red, and (in `drawExtras`) the blade crest lengthens and bleeds. Shape
-   * changes, not brighter tints — a tint alone vanishes at gameplay zoom.
-   */
-  protected applyMastery(on: boolean): void {
-    this.setEyeWhite(on ? METAL.rose : METAL.white);
-    this.forEachHandLayer(0, (glow) => glow.setRadius(on ? 15 : 11.5));
-    this.forEachHandLayer(1, (shell) => {
-      if (on) shell.setStrokeStyle(2, this.tint(METAL.crimson), 0.95);
-      else shell.setStrokeStyle();
-    });
-  }
-
-  /** Fast-moving fists sling blood off the blades. */
-  protected emitTrail(x: number, y: number): void {
-    this.fx.spray(x, y, 1, { speed: 40, size: 2.4, life: 380, depth: 5, color: METAL.blood });
-  }
-
-  /** Both fists hauled in behind the guard, shaking — the charged sabre and the raised shield. */
-  protected extraHoldPose(hold: ArmHold, side: number, idle: ArmPose): ArmPose | null {
-    if (hold !== 'brace') return null;
-    const grip = 0.5 + 0.5 * Math.sin(this.t * 6);
-    return {
-      ang: this.facing + side * (0.42 + grip * 0.16),
-      dist: 20 + grip * 6,
-      scale: idle.scale * (1.12 + grip * 0.14),
+  for (let i = 0; i < 13; i++) {
+    const outer = i % 2 === 0;
+    const a = t * (outer ? 2.6 : -3.4) + (i / 13) * TAU;
+    const r = R + (outer ? 4 : -4) + Math.sin(t * 7 + i * 1.7) * 1.6;
+    const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+    const at = frame(px, py, a + Math.PI / 2 + Math.sin(t * 3 + i) * 0.4);
+    const face = clot > 0.02 && i % 3 === 0 ? METAL.crimson : [METAL.iron, METAL.steel, METAL.chrome][i % 3];
+    const poly = (s: number, c: number, al: number): void => {
+      g.fillStyle(tint(c), al);
+      switch (i % 4) {
+        case 0: fillPts(g, [at(-9 * s, -4 * s), at(7 * s, -5.5 * s), at(9 * s, 3 * s), at(-6 * s, 5 * s)]); break;
+        case 1: fillPts(g, [at(-7 * s, -2.4 * s), at(10 * s, 0), at(-7 * s, 3 * s), at(-4 * s, 0)]); break;
+        case 2: { // a cog
+          const pts: Pt[] = [];
+          for (let k = 0; k < 16; k++) { const q = (k / 16) * TAU; const rr = (k % 4 < 2 ? 6.4 : 4.6) * s; pts.push(at(Math.cos(q) * rr, Math.sin(q) * rr)); }
+          fillPts(g, pts); break;
+        }
+        default: fillPts(g, [at(-8 * s, -3 * s), at(-2 * s, -5 * s), at(8 * s, -2 * s), at(5 * s, 4 * s), at(-5 * s, 3 * s)]);
+      }
     };
+    poly(1.25, METAL.shadow, alpha);
+    poly(1, face, alpha);
+    const hi = at(-3, -2.4);
+    g.fillStyle(tint(METAL.white), alpha * (0.5 + flash * 0.5)); g.fillCircle(hi.x, hi.y, 1.3);
+    if (i % 4 === 2) { const c = at(0, 0); g.fillStyle(tint(METAL.shadow), alpha); g.fillCircle(c.x, c.y, 2); }
   }
+  if (flash > 0) { g.lineStyle(3 * flash, tint(METAL.white), alpha * flash); g.strokeCircle(x, y, R + 8 * (1 - flash)); }
+}
 
-  /** A soft under-glow in the owner's accent, deepening to gore once mastered. */
-  protected drawGlow(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number): void {
-    const k = this.intensity * (this.mastered ? 1.15 : 1);
-    g.fillStyle(this.tint(this.mastered ? METAL.gore : this.accent), a * (this.mastered ? 0.26 : 0.16) * k);
-    g.fillCircle(x, y, 28 * k);
-    // Mastered: a slow ring of blood drops circling at the feet, like a clot forming.
-    if (this.mastered) {
-      g.lineStyle(1.4, this.tint(METAL.crimson), a * 0.55);
-      g.strokeEllipse(x, y + 14, 50, 15);
-      for (let i = 0; i < 8; i++) {
-        const oa = this.t * 0.9 + (i / 8) * Math.PI * 2;
-        g.fillStyle(this.tint(i % 2 ? METAL.blood : METAL.rose), a * 0.9);
-        g.fillCircle(x + Math.cos(oa) * 25, y + 14 + Math.sin(oa) * 7.5, i % 2 ? 1.6 : 2.2);
-      }
-    }
+/** Blood Siphon: the orb in the hand, the cone it draws from, and blood running down the cone into it. */
+export function drawSiphon(
+  g: Phaser.GameObjects.Graphics, tint: MetalColorFn,
+  x: number, y: number, ang: number, half: number, range: number, t: number, fill: number, alpha = 1,
+): void {
+  const at = frame(x, y, ang);
+  const wedge = (r: number): Pt[] => {
+    const pts: Pt[] = [{ x, y }];
+    for (let i = 0; i <= 14; i++) { const a = -half + (i / 14) * half * 2; pts.push(at(Math.cos(a) * r, Math.sin(a) * r)); }
+    return pts;
+  };
+  g.fillStyle(tint(METAL.blood), alpha * 0.13); fillPts(g, wedge(range));
+  g.fillStyle(tint(METAL.crimson), alpha * 0.1); fillPts(g, wedge(range * 0.62));
+  // Bands closing on the orb, bowed the way they are being sucked.
+  for (let i = 0; i < 5; i++) {
+    const p = 1 - ((t * 0.9 + i / 5) % 1);
+    const r = range * p;
+    const pts: Pt[] = [];
+    for (let k = 0; k <= 12; k++) { const a = -half + (k / 12) * half * 2; const rr = r * (0.93 + 0.07 * Math.cos((a / half) * Math.PI)); pts.push(at(Math.cos(a) * rr, Math.sin(a) * rr)); }
+    g.lineStyle(1 + 2.4 * (1 - p), tint(METAL.rose), alpha * 0.55 * Math.min(1, (1 - p) * 3) * (0.4 + 0.6 * (1 - p)));
+    strokePts(g, pts);
   }
-
-  /**
-   * Forged plate painted on the orb: a curved gorget seam under the eyes and a centre seam
-   * running down from it, each studded with rivets, plus a couple of scratch marks. Mastered,
-   * the seams weep — blood beads at the rivets and runs down the plate in slow drips.
-   */
-  protected drawBody(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
-    void a;
-    const A = alpha;
-    const m = this.mastered;
-    const lean = Math.cos(this.facing) * 1.4;
-    const cx = x + lean;
-    // Gorget seam: a dark groove with a lit lower lip.
-    g.lineStyle(1.6, this.tint(METAL.char), A * 0.85);
-    g.beginPath(); g.arc(cx, y - 14, 20, Math.PI * 0.22, Math.PI * 0.78, false); g.strokePath();
-    g.lineStyle(1, this.tint(METAL.chrome), A * 0.45);
-    g.beginPath(); g.arc(cx, y - 13, 20, Math.PI * 0.25, Math.PI * 0.75, false); g.strokePath();
-    // Centre seam.
-    g.lineStyle(1.4, this.tint(METAL.char), A * 0.8);
-    g.lineBetween(cx, y + 6, cx, y + 19);
-    g.lineStyle(0.8, this.tint(METAL.chrome), A * 0.4);
-    g.lineBetween(cx + 1, y + 7, cx + 1, y + 18);
-    // Rivets along the gorget.
-    const rivets: Pt[] = [];
-    for (let i = 0; i < 5; i++) {
-      const ang = Math.PI * (0.27 + i * 0.115);
-      rivets.push({ x: cx + Math.cos(ang) * 20, y: y - 14 + Math.sin(ang) * 20 });
-    }
-    for (const r of rivets) {
-      g.fillStyle(this.tint(METAL.char), A); g.fillCircle(r.x, r.y + 0.4, 1.5);
-      g.fillStyle(this.tint(m ? METAL.crimson : METAL.chrome), A); g.fillCircle(r.x - 0.3, r.y - 0.3, 1);
-    }
-    // Scratches.
-    g.lineStyle(0.8, this.tint(METAL.chrome), A * 0.35);
-    g.lineBetween(cx - 13, y + 10, cx - 8, y + 14);
-    g.lineBetween(cx + 8, y + 9, cx + 12, y + 12);
-    if (!m) return;
-    // Mastered: blood runs from the rivets.
-    for (let i = 0; i < rivets.length; i++) {
-      if (i === 2) continue;
-      const r = rivets[i];
-      const u = (this.t * 0.35 + i * 0.37) % 1;
-      const len = 3 + u * 9;
-      g.lineStyle(1.2, this.tint(METAL.blood), A * 0.9);
-      g.lineBetween(r.x, r.y + 1, r.x, r.y + len);
-      g.fillStyle(this.tint(METAL.crimson), A * (1 - u * 0.5));
-      g.fillCircle(r.x, r.y + len + 0.6, 1.3);
-    }
+  for (let i = 0; i < 16; i++) {
+    const p = 1 - ((t * 1.25 + i * 0.137) % 1);
+    const a = half * Math.sin(i * 2.4) * (0.35 + 0.65 * p) + Math.sin(t * 5 + i) * 0.05;
+    const c = at(Math.cos(a) * range * p * 0.95, Math.sin(a) * range * p * 0.95);
+    bloodDrop(g, tint, c.x, c.y, ang + a + Math.PI, 1.6 + 1.6 * (1 - p), METAL.crimson, alpha * Math.min(1, (1 - p) * 4));
   }
+  bloodOrb(g, tint, x, y, 10 + fill * 6, t, alpha);
+}
 
-  /** The blade crest, rooted at the crown (`y - 16`) so the blades fan up and clear the face. */
-  protected drawExtras(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, alpha: number): void {
-    void a;
-    const m = this.mastered;
-    const rootY = y - 16;
-    const lean = Math.cos(this.facing) * 1.5;
-    const sway = Math.sin(this.t * 1.6) * 0.05;
-    // A divine perk's finish wins over mastery's crimson: it says which weapon is in play.
-    const edge = this.metalFinish === 'gold' ? METAL.gold
-      : this.metalFinish === 'live' ? METAL.live
-      : m ? METAL.crimson : METAL.chrome;
-    for (let k = -1; k <= 1; k++) {
-      const len = (k === 0 ? 14 : 11) * (m ? 1.25 : 1);
-      const bx = x + lean + k * 5;
-      bladeShardLayered(g, this.tint, bx, rootY + Math.abs(k) * 1.5, -Math.PI / 2 + k * 0.5 + sway, len, k === 0 ? 3 : 2.6,
-        edge, alpha, 0.06, m);
-    }
-    // Mastered: a spiked iron circlet clamps the crest's roots, set with a blood jewel.
-    if (m) {
-      const cy = rootY + 1;
-      g.fillStyle(this.tint(METAL.char), alpha);
-      g.fillRoundedRect(x + lean - 11, cy - 1.5, 22, 5, 2);
-      g.fillStyle(this.tint(METAL.steel), alpha);
-      g.fillRoundedRect(x + lean - 10, cy - 1, 20, 3.4, 1.5);
-      g.fillStyle(this.tint(METAL.chrome), alpha * 0.7);
-      g.fillRect(x + lean - 9, cy - 0.8, 18, 0.9);
-      for (const sx of [-9, -4.5, 4.5, 9]) {
-        g.fillStyle(this.tint(METAL.iron), alpha);
-        g.fillTriangle(x + lean + sx - 1.8, cy - 1, x + lean + sx + 1.8, cy - 1, x + lean + sx, cy - 6.5);
-        g.fillStyle(this.tint(METAL.chrome), alpha * 0.8);
-        g.fillTriangle(x + lean + sx - 0.6, cy - 1, x + lean + sx + 0.4, cy - 1, x + lean + sx, cy - 6);
-      }
-      const pulse = 0.75 + 0.25 * Math.sin(this.t * 4);
-      g.fillStyle(this.tint(METAL.rose), alpha * 0.35 * pulse);
-      g.fillCircle(x + lean, cy + 0.8, 4.4);
-      g.fillStyle(this.tint(METAL.blood), alpha);
-      g.fillCircle(x + lean, cy + 0.8, 2.6);
-      g.fillStyle(this.tint(METAL.rose), alpha * pulse);
-      g.fillCircle(x + lean, cy + 0.6, 1.7);
-      g.fillStyle(this.tint(METAL.white), alpha * 0.9);
-      g.fillCircle(x + lean - 0.7, cy, 0.6);
-    }
+/** A ball of blood held together by nothing: a boiling rim, a bright core, drops circling it. */
+export function bloodOrb(g: Phaser.GameObjects.Graphics, tint: MetalColorFn, x: number, y: number, r: number, t: number, alpha = 1): void {
+  g.fillStyle(tint(METAL.rose), alpha * 0.22); g.fillCircle(x, y, r * 1.8 + Math.sin(t * 9) * 1.5);
+  const pts: Pt[] = [];
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * TAU, rr = r * (1 + 0.13 * Math.sin(a * 3 + t * 8) + 0.07 * Math.sin(a * 5 - t * 11));
+    pts.push({ x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr });
+  }
+  g.fillStyle(tint(METAL.gore), alpha); fillPts(g, pts);
+  g.fillStyle(tint(METAL.crimson), alpha); g.fillCircle(x, y, r * 0.76);
+  g.fillStyle(tint(METAL.rose), alpha * 0.9); g.fillCircle(x - r * 0.12, y - r * 0.12, r * 0.42);
+  g.fillStyle(tint(METAL.white), alpha * 0.9); g.fillEllipse(x - r * 0.32, y - r * 0.4, r * 0.42, r * 0.24);
+  for (let i = 0; i < 4; i++) {
+    const a = t * 4.4 + (i / 4) * TAU;
+    g.fillStyle(tint(METAL.crimson), alpha); g.fillCircle(x + Math.cos(a) * r * 1.5, y + Math.sin(a) * r * 1.05, 1.9);
+  }
+}
 
-    // Conduit: charge crawling across the roots of the crest.
-    if (this.metalFinish === 'live') {
-      const arc = this.t * 9;
-      g.lineStyle(1.4, this.tint(METAL.liveHi), alpha * (0.35 + 0.35 * Math.sin(arc)));
-      g.beginPath();
-      g.moveTo(x + lean - 7, rootY - 2);
-      g.lineTo(x + lean + Math.sin(arc) * 3, rootY - 5);
-      g.lineTo(x + lean + 7, rootY - 2);
-      g.strokePath();
+/** Blood Letter: a barbed steel spear, `len` from the hand to the point. `stuck` runs blood down it. */
+export function drawSpear(
+  g: Phaser.GameObjects.Graphics, tint: MetalColorFn,
+  x: number, y: number, ang: number, len: number, t: number, stuck: boolean, alpha = 1,
+): void {
+  const at = frame(x, y, ang);
+  const head = 34;
+  const neck = Math.max(4, len - head);
+  g.lineStyle(6, tint(METAL.shadow), alpha); strokePts(g, [at(-20, 0), at(neck, 0)]);
+  g.lineStyle(3.6, tint(METAL.iron), alpha); strokePts(g, [at(-20, 0), at(neck, 0)]);
+  g.lineStyle(1.2, tint(METAL.chrome), alpha * 0.9); strokePts(g, [at(-20, -1), at(neck, -1)]);
+  for (let d = 0; d < neck - 8; d += 22) {
+    g.lineStyle(2, tint(METAL.brass), alpha);
+    strokePts(g, [at(d, -2.6), at(d + 3, 2.6)]);
+  }
+  // Collar, with a knot of red cloth under the head.
+  g.fillStyle(tint(METAL.brass), alpha); fillPts(g, [at(neck - 3, -4.6), at(neck + 4, -3.6), at(neck + 4, 3.6), at(neck - 3, 4.6)]);
+  for (const s of [-1, 1]) {
+    g.fillStyle(tint(METAL.crimson), alpha);
+    fillPts(g, [at(neck - 2, 0), at(neck - 13, s * (7 + Math.sin(t * 9 + s) * 2)), at(neck - 19, s * (4 + Math.sin(t * 9 + s) * 3)), at(neck - 6, 0)]);
+  }
+  const L = neck + head;
+  for (const [o, c] of [[1.6, METAL.shadow], [0, METAL.steel]] as const) {
+    g.fillStyle(tint(c), alpha);
+    fillPts(g, [at(neck + 3, -3 - o), at(neck + 9, -9 - o), at(L + o * 1.5, 0), at(neck + 9, 9 + o), at(neck + 3, 3 + o)]);
+    for (const s of [-1, 1]) fillPts(g, [at(neck + 9, s * 8), at(neck - 4 - o, s * (13 + o)), at(neck + 3, s * 5)]);
+  }
+  g.fillStyle(tint(METAL.white), alpha * 0.85); fillPts(g, [at(neck + 9, -9), at(L, 0), at(neck + 9, -4.6)]);
+  g.lineStyle(1.6, tint(METAL.crimson), alpha); strokePts(g, [at(neck + 6, 0), at(L - 4, 0)]);
+  if (stuck) {
+    g.fillStyle(tint(METAL.blood), alpha * 0.95); fillPts(g, [at(neck + 14, -6), at(L, 0), at(neck + 14, 6)]);
+    for (let i = 0; i < 4; i++) {
+      const p = (t * 1.3 + i / 4) % 1;
+      const c = at(L - 8 - p * neck * 0.8, 0);
+      bloodDrop(g, tint, c.x, c.y, ang + Math.PI, 2.6 * (1 - p * 0.5), METAL.crimson, alpha * (1 - p));
     }
   }
 }

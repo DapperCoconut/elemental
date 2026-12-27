@@ -27,6 +27,8 @@ export interface SubterfugeArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  get shiftKey(): Phaser.Input.Keyboard.Key;
   /** Space — climbs in and out of a Hijack ride. */
   get spaceKey(): Phaser.Input.Keyboard.Key;
   /** WASD as an axis pair: x = right minus left, y = down minus up. Steers a Hijack ride. */
@@ -929,39 +931,31 @@ export class SubterfugeKit {
       this.rolodexOpen = false;
     }
 
-    // ── Mastery: Hijack / Smoke Break take over whichever slot they are bound to ──
-    const hijackSlot = this._bindSlot('hijack');
-    if (hijackSlot) this._hijackInput(time, this._keyOf(hijackSlot), pointer);
-    const smokeSlot = this._bindSlot('smoke-break');
-    if (smokeSlot && !riding && Phaser.Input.Keyboard.JustDown(this._keyOf(smokeSlot))) {
-      this._trySmokeBreak(time, pointer.worldX, pointer.worldY);
-    }
-    const bound = (slot: string): boolean => hijackSlot === slot || smokeSlot === slot;
+    // ── Mastery: Hijack, on SHIFT ──
+    if (api.masteryActive && api.masteryBindFor('shift') === 'hijack') this._hijackInput(time, api.shiftKey, pointer);
 
     // ── E: Spray — hold to fire; press with nothing loaded to buy a reload ──
     // The one thing you can still do from the driver's seat.
-    if (!bound('e')) {
-      const loaded = this.bullets + this.lux.player;
-      if (Phaser.Input.Keyboard.JustDown(api.eKey) && loaded <= 0 && player.getCooldownRatio('sub-spray') >= 1
-          && this.money >= 1) {
-        this._spendMoney('player', 1);
-        this.bullets = this._reload('player');
-        player.startCooldown('sub-spray');
-      }
-      if (api.eKey.isDown && this.bullets + this.lux.player > 0) {
-        if (!this.sprayHeld && player.getCooldownRatio('sub-spray') < 1) {
-          // still cooling down from the previous burst
-        } else {
-          this.sprayHeld = true;
-          if (time >= this.nextSprayShotAt) {
-            this.nextSprayShotAt = time + (this._focus('player', 'triggerman') ? TRIGGER_INTERVAL_MS : SPRAY_INTERVAL_MS);
-            this._fireSprayShot('player', pointer.worldX, pointer.worldY);
-          }
+    const loaded = this.bullets + this.lux.player;
+    if (Phaser.Input.Keyboard.JustDown(api.eKey) && loaded <= 0 && player.getCooldownRatio('sub-spray') >= 1
+        && this.money >= 1) {
+      this._spendMoney('player', 1);
+      this.bullets = this._reload('player');
+      player.startCooldown('sub-spray');
+    }
+    if (api.eKey.isDown && this.bullets + this.lux.player > 0) {
+      if (!this.sprayHeld && player.getCooldownRatio('sub-spray') < 1) {
+        // still cooling down from the previous burst
+      } else {
+        this.sprayHeld = true;
+        if (time >= this.nextSprayShotAt) {
+          this.nextSprayShotAt = time + (this._focus('player', 'triggerman') ? TRIGGER_INTERVAL_MS : SPRAY_INTERVAL_MS);
+          this._fireSprayShot('player', pointer.worldX, pointer.worldY);
         }
-      } else if (this.sprayHeld) {
-        this.sprayHeld = false;
-        player.startCooldown('sub-spray');
       }
+    } else if (this.sprayHeld) {
+      this.sprayHeld = false;
+      player.startCooldown('sub-spray');
     }
 
     if (riding) {
@@ -973,12 +967,12 @@ export class SubterfugeKit {
     }
 
     // ── R: Recruit — a Thug, standing where you stand ────────────────────
-    if (!bound('r') && Phaser.Input.Keyboard.JustDown(api.rKey) && player.getCooldownRatio('sub-recruit') >= 1) {
+    if (Phaser.Input.Keyboard.JustDown(api.rKey) && player.getCooldownRatio('sub-recruit') >= 1) {
       if (this._tryHire('player', 'thug', pointer.worldX, pointer.worldY)) player.startCooldown('sub-recruit');
     }
 
     // ── F: Bribe ─────────────────────────────────────────────────────────
-    if (!bound('f') && Phaser.Input.Keyboard.JustDown(api.fKey)
+    if (Phaser.Input.Keyboard.JustDown(api.fKey)
         && player.getCooldownRatio('sub-bribe') >= 1 && this.money >= 1) {
       if (this._doBribe('player', pointer.worldX, pointer.worldY, time)) {
         this._spendMoney('player', 1);
@@ -987,7 +981,7 @@ export class SubterfugeKit {
     }
 
     // ── Q: Dark Treachery — or a retainer recast while the contract is open ──
-    if (!bound('q') && Phaser.Input.Keyboard.JustDown(api.qKey) && this.treacheryFiresAt === 0) {
+    if (Phaser.Input.Keyboard.JustDown(api.qKey) && this.treacheryFiresAt === 0) {
       if (this.retainerElementId && time < this.retainerUntil) {
         if (this._buyRetainer('player')) api.broadcastMasteryCast('subx-retainer');
       } else if (player.getCooldownRatio('sub-treachery') >= 1) {
@@ -3031,20 +3025,6 @@ export class SubterfugeKit {
   }
 
   // ── Mastery: Hijack (bindable) ───────────────────────────────────────────
-
-  /** The slot a mastery ability is bound over this match, or null when it isn't bound anywhere. */
-  private _bindSlot(enhId: string): 'e' | 'r' | 'f' | 'q' | null {
-    if (!this.api.masteryActive) return null;
-    for (const s of ['e', 'r', 'f', 'q'] as const) {
-      if (this.api.masteryBindFor(s) === enhId) return s;
-    }
-    return null;
-  }
-
-  private _keyOf(slot: 'e' | 'r' | 'f' | 'q'): Phaser.Input.Keyboard.Key {
-    const { api } = this;
-    return slot === 'e' ? api.eKey : slot === 'r' ? api.rKey : slot === 'f' ? api.fKey : api.qKey;
-  }
 
   /** Which ride the current hold has earned: time buys the tier, the wallet caps it. */
   private _hijackTier(time: number): number {

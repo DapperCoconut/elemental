@@ -346,6 +346,8 @@ export interface MagnetArenaApi {
   readonly fKey: Phaser.Input.Keyboard.Key;
   readonly rKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  readonly shiftKey: Phaser.Input.Keyboard.Key;
   readonly width: number;
   readonly height: number;
   readonly elementId: string;
@@ -374,7 +376,7 @@ export interface MagnetArenaApi {
   // ── Mastery ──
   readonly masteryActive: boolean;
   readonly npcMasteryActive: boolean;
-  /** Which mastery enhancement each side dropped over an R/F/Q slot, or null. */
+  /** Each side's mastery ability on `slot` (only `'shift'` has one), or null. */
   masteryBindFor(slot: string): string | null;
   npcMasteryBindFor(slot: string): string | null;
   /** Mastery progress. Gated on the element by the adapter, so the kit records unconditionally. */
@@ -663,14 +665,9 @@ export class MagnetKit {
 
     if (Phaser.Input.Keyboard.JustDown(eKey)) player.castAbility('magnet-repulse', ctx());
 
-    // Mastery: whichever of R/F/Q Mag-Lev was dropped on stops being its own ability — second
-    // jobs (the rip-out, the zip) included.
-    const bound = this.magLevSlot('player');
-    for (const [k, key] of [['r', rKey], ['f', fKey], ['q', qKey]] as const) {
-      if (bound === k && Phaser.Input.Keyboard.JustDown(key)) this.tryMagLev('player', mouseX, mouseY);
-    }
+    if (this.hasMagLev('player') && Phaser.Input.Keyboard.JustDown(this.arena.shiftKey)) this.tryMagLev('player', mouseX, mouseY);
 
-    if (bound !== 'r' && Phaser.Input.Keyboard.JustDown(rKey)) {
+    if (Phaser.Input.Keyboard.JustDown(rKey)) {
       if (this.nails.some((n) => n.owner === 'player' && n.state === 'stuck')) {
         this.doRecall('player');
         this.arena.broadcast('magnet-recall');
@@ -679,7 +676,7 @@ export class MagnetKit {
       }
     }
 
-    if (bound !== 'f' && Phaser.Input.Keyboard.JustDown(fKey)) {
+    if (Phaser.Input.Keyboard.JustDown(fKey)) {
       if (this.zipTarget('player', mouseX, mouseY)) {
         this.doZip('player', mouseX, mouseY);
         this.arena.broadcast('magnet-zip');
@@ -688,7 +685,7 @@ export class MagnetKit {
       }
     }
 
-    if (bound !== 'q' && Phaser.Input.Keyboard.JustDown(qKey)) player.castAbility('magnet-mecha', ctx());
+    if (Phaser.Input.Keyboard.JustDown(qKey)) player.castAbility('magnet-mecha', ctx());
   }
 
   private setHover(owner: Owner, on: boolean): void {
@@ -1255,10 +1252,8 @@ export class MagnetKit {
       } else {
         if (idx >= original.length) return;
         const ab = original[idx];
-        // A slot Mag-Lev was bound over goes back to being Mag-Lev's card.
-        const enh = this.magLevSlot('player') === ab.displayKey.toLowerCase() ? getEnhancement('magnet', MAGLEV_ID) : undefined;
-        bar.lbl?.setText(`[${ab.displayKey}] ${enh ? enh.name : ab.name}`);
-        bar.desc?.setText(enh ? enh.hudDescription ?? enh.description : ab.description);
+        bar.lbl?.setText(`[${ab.displayKey}] ${ab.name}`);
+        bar.desc?.setText(ab.description);
       }
     });
   }
@@ -1900,13 +1895,9 @@ export class MagnetKit {
   }
 
   /** Which slot Mag-Lev was dropped on, or null. */
-  private magLevSlot(owner: Owner): 'r' | 'f' | 'q' | null {
-    if (!this.masteryOn(owner)) return null;
-    for (const k of ['r', 'f', 'q'] as const) {
-      const bind = owner === 'player' ? this.arena.masteryBindFor(k) : this.arena.npcMasteryBindFor(k);
-      if (bind === MAGLEV_ID) return k;
-    }
-    return null;
+  private hasMagLev(owner: Owner): boolean {
+    if (!this.masteryOn(owner)) return false;
+    return (owner === 'player' ? this.arena.masteryBindFor('shift') : this.arena.npcMasteryBindFor('shift')) === MAGLEV_ID;
   }
 
   /**
@@ -1918,7 +1909,7 @@ export class MagnetKit {
   }
 
   /**
-   * Mag-Lev, from the bound key, the bot, or an online peer's replay. It never goes through
+   * Mag-Lev, from SHIFT, the bot, or an online peer's replay. It never goes through
    * `castAbility` (the enhancement is not in the element's ability list), so the refusals that
    * gate every other key are repeated here. A replica's track is laid by its relayed steps.
    */
@@ -2075,13 +2066,13 @@ export class MagnetKit {
 
   /**
    * The bot's half of Mag-Lev, fired here rather than from `NpcOpponent` (the rotation only has to
-   * leave the bound key alone). The synergy it is cast for: a target the bot has already
+   * leave SHIFT alone). The synergy it is cast for: a target the bot has already
    * magnetised or nailed — the track is laid at them (its aim is the target), and on it they crawl
    * at half speed while the bot rides it in at +50%. Hurt and cornered, it lays one to kick off
    * (see {@link npcRepulseAt}).
    */
   private updateNpcMastery(): void {
-    if (this.arena.isOnline || this.arena.isInvasion || !this.magLevSlot('npc')) return;
+    if (this.arena.isOnline || this.arena.isInvasion || !this.hasMagLev('npc')) return;
     const n = this.arena.npc;
     const p = this.arena.player;
     const s = this.sides.npc;
@@ -2098,11 +2089,6 @@ export class MagnetKit {
   /** The mastery card. */
   getMagLevCooldownRatio(): number {
     return Phaser.Math.Clamp((this.now - this.sides.player.maglevAt) / MAGLEV_COOLDOWN_MS, 0, 1);
-  }
-
-  /** Which slot the bot gave up for Mag-Lev, so its rotation leaves that key alone. */
-  npcMagLevSlot(): 'r' | 'f' | 'q' | undefined {
-    return this.magLevSlot('npc') ?? undefined;
   }
 
   // ── Painting ───────────────────────────────────────────────────────────

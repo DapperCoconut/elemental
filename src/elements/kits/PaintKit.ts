@@ -527,6 +527,8 @@ export interface PaintArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  get shiftKey(): Phaser.Input.Keyboard.Key;
   get pointerWasDown(): boolean;
   get rightPointerWasDown(): boolean;
   get elementId(): string;
@@ -683,14 +685,10 @@ export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
     return owner === 'player' ? this.api.masteryActive : this.api.npcMasteryActive;
   }
 
-  /** The slot Yin-Yang is bound over for this side, or null. */
-  private yySlot(owner: Owner): Slot | null {
-    if (!this.masteryOn(owner)) return null;
-    for (const s of SLOTS) {
-      const bind = owner === 'player' ? this.api.masteryBindFor(s) : this.api.npcMasteryBindFor(s);
-      if (bind === 'yin-yang') return s;
-    }
-    return null;
+  /** Whether this side has the mastery ability this match. */
+  private hasYinYang(owner: Owner): boolean {
+    if (!this.masteryOn(owner)) return false;
+    return (owner === 'player' ? this.api.masteryBindFor('shift') : this.api.npcMasteryBindFor('shift')) === 'yin-yang';
   }
 
   /** Online, the npc side is somebody else's hands — its strokes and canvases arrive by message. */
@@ -820,22 +818,13 @@ export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
     }
 
     const ctx = this.api.buildPlayerContext(mouseX, mouseY);
-    // Mastery: read the bound key first — `JustDown` consumes the flag.
-    const yy = this.yySlot('player');
-    if (yy && jd(this.keyFor(yy))) this.tryCastYinYang('player');
+    if (this.hasYinYang('player') && jd(this.api.shiftKey)) this.tryCastYinYang('player');
 
     if (clicked) p.castAbility('paint-splotch', ctx);
-    if (yy !== 'e' && jd(this.api.eKey)) p.castAbility('paint-orange', ctx);
-    if (yy !== 'r' && jd(this.api.rKey)) p.castAbility('paint-congeal', ctx);
-    if (yy !== 'f' && jd(this.api.fKey)) p.castAbility('paint-still-life', ctx);
-    if (yy !== 'q' && jd(this.api.qKey)) p.castAbility('paint-masterpiece', ctx);
-  }
-
-  private keyFor(slot: Slot): Phaser.Input.Keyboard.Key {
-    if (slot === 'e') return this.api.eKey;
-    if (slot === 'r') return this.api.rKey;
-    if (slot === 'f') return this.api.fKey;
-    return this.api.qKey;
+    if (jd(this.api.eKey)) p.castAbility('paint-orange', ctx);
+    if (jd(this.api.rKey)) p.castAbility('paint-congeal', ctx);
+    if (jd(this.api.fKey)) p.castAbility('paint-still-life', ctx);
+    if (jd(this.api.qKey)) p.castAbility('paint-masterpiece', ctx);
   }
 
   /** Change the paint on the brush mid-window. Each change starts a fresh stroke. */
@@ -2262,7 +2251,7 @@ export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
 
   /** The bot casts Yin-Yang itself, off a private clock, when there are bars worth painting. */
   private updateNpcYinYang(time: number): void {
-    if (this.remote('npc') || !this.isPaint('npc') || !this.yySlot('npc')) return;
+    if (this.remote('npc') || !this.isPaint('npc') || !this.hasYinYang('npc')) return;
     const s = this.sides.npc;
     if (time - s.yyCastAt < YY_COOLDOWN_MS || s.session || s.mpOn || s.stillDraw || s.mpDraw) return;
     const p = this.api.player;
@@ -2839,7 +2828,7 @@ export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
       description: 'Flakes of your Masterpiece on legs. Red rush in, blue keep their distance and shoot, green ride on you and heal.',
       count: chips, priority: 108,
     } : null);
-    const yyOn = this.yySlot('player') && (s.yyOwn.length > 0 || s.yyFoe.length > 0);
+    const yyOn = this.hasYinYang('player') && (s.yyOwn.length > 0 || s.yyFoe.length > 0);
     this.api.setStatusIndicator('paint-yinyang', playerIs && yyOn ? {
       name: 'Yin-Yang', emoji: '☯️', color: PNT.white,
       description: 'White paint on your own bars makes those abilities recharge faster; black on theirs makes them recharge slower. It flakes off 30 seconds after it was painted.',
@@ -2983,8 +2972,6 @@ export class PaintKit implements SummonPurgeTarget, SummonGraftTarget {
     }
     return n;
   }
-
-  npcYinYangSlot(): Slot | null { return this.yySlot('npc'); }
 
   /** Ruin's Spikes of Ruin: Paint Chips are the only thing Paint summons. */
   purgeSummons(

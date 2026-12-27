@@ -20,7 +20,7 @@ const slime: ElementCodex = {
       emoji: '☠️',
       name: 'Toxin',
       basics:
-        'Stacks laid by Inject (2 a hit), the bomb (5 to 25), cluster bombs (2), Shed Skin darts (1) and '
+        'Stacks laid by Inject (2 a hit), the bomb (5 to 25), cluster bombs (2), loose chunks (4) and '
         + 'standing on your acid (1 a second). They never fade and cap at 100. Each stack makes every new '
         + 'negative effect that lands on that body last 2% longer — at 100 stacks, 200% longer. The '
         + 'Burrow bite raises the count by 25%.',
@@ -49,7 +49,7 @@ const slime: ElementCodex = {
         { tag: 'utility', label: 'Re-lighting', detail: 'Laying acid over spent acid makes it fresh again.' },
       ],
       notes: [
-        'Your acid only hurts your enemies. Standing in it is the precondition for Burrow, and it is what Paralyzing and Melting need under the victim.',
+        'Your acid only hurts your enemies. Standing in it is the precondition for Burrow, and it is what feeds goo form.',
       ],
     },
     {
@@ -58,11 +58,11 @@ const slime: ElementCodex = {
       basics:
         'The gauge across the top of the screen is the share of the arena that is your acid. At 15% and '
         + '35% (the red lines) Acid Reflux\'s bomb grows a size, and the toxin a bomb lays climbs with every '
-        + 'point of coverage. With Venom Mastery, 20%, 40%, 60% and 80% each earn one Shed Skin.',
+        + 'point of coverage. With Venom Mastery, 20%, 40%, 60% and 80% each earn one Test Subject.',
       effects: [
         { tag: 'buff', label: 'Bomb sizes', detail: 'Under 15%: 25 damage in 80px. 15–35%: 38 in 105px. 35% or more: 52 in 130px.' },
         { tag: 'debuff', label: 'Bomb toxin', detail: '5 toxin plus 0.4 per percent of coverage, up to 25 — 9 at 10% acid, 19 at 35%.' },
-        { tag: 'utility', label: 'Milestones', detail: '20%, 40%, 60% and 80% each hand over one Shed Skin, once per match — the diamonds on the gauge appear with the mastery.' },
+        { tag: 'utility', label: 'Milestones', detail: '20%, 40%, 60% and 80% each hand over one Test Subject, once per match — the diamonds on the gauge appear with the mastery.' },
       ],
       notes: [
         'Venom Mastery tracks it two ways: 500% laid down across all matches, and a single-match high of 80%.',
@@ -87,18 +87,24 @@ const slime: ElementCodex = {
       ],
       upgrade: {
         basics:
-          'Right click turns a shot on yourself. It spends one shot from the barrel, leaves a 40px puddle of '
-          + 'fresh acid under you and gives you 5 self-toxin: each stack makes every new positive effect on '
-          + 'you last 2% longer, up to three times as long at 100. If a poison was loaded it goes into you as '
-          + 'a boon instead — 8 seconds of that poison working for you, but only while you stand on your own acid.',
+          'Right click turns a shot on yourself. It spends one shot, leaves a 40px puddle of fresh acid under '
+          + 'you and gives you 5 self-toxin: each stack makes every new positive effect on you last 2% longer. '
+          + 'If a poison was loaded you get its symptom as an 8s boon instead of its harm. With Poison Synergy '
+          + 'owned, boons running together react in pairs, and each new one adds 4s to the others.',
         effects: [
           { tag: 'cost', label: 'One shot', detail: 'Uses 1 of the 3 shots in the barrel (the last one starts the 1s reload) and any loaded poison. 0.42s between stabs.', requiresUpgrade: 'click' },
           { tag: 'summon', label: 'Puddle', detail: 'A 40px puddle of fresh acid at your feet.', requiresUpgrade: 'click' },
           { tag: 'buff', label: 'Self-toxin', detail: '+5 a stab, capped at 100, never fading. +2% duration per stack on every timed positive effect that lands on you, from any source.', requiresUpgrade: 'click' },
-          { tag: 'shield', label: 'Disintegrating boon', detail: '8s: 30% less damage taken while you stand on your acid.', requiresUpgrade: 'click' },
-          { tag: 'buff', label: 'Paralyzing boon', detail: '8s: ×1.3 move speed while you stand on your acid.', requiresUpgrade: 'click' },
-          { tag: 'buff', label: 'Purging boon', detail: '8s: ×1.25 damage from everything in the kit while you stand on your acid.', requiresUpgrade: 'click' },
-          { tag: 'heal', label: 'Melting boon', detail: '8s: 2 HP every 0.5s while you stand on your acid.', requiresUpgrade: 'click' },
+          { tag: 'summon', label: 'Loose Flesh (Disintegrating)', detail: '8s: losing health drops a chunk of you, at most one every 0.4s and 6 at a time. It crawls to the nearest enemy and bursts for 4 toxin and a 20px pool.', requiresUpgrade: 'click' },
+          { tag: 'movement', label: 'Twitch Reflex (Paralyzing)', detail: '8s: every 2s you jerk 46px aside from a shot about to hit you, and that shot misses.', requiresUpgrade: 'click' },
+          { tag: 'utility', label: 'Projectile Vomit (Purging)', detail: 'Clears every negative effect at once. For 8s Inject is a 135px cone: 9 damage and 2 toxin to everyone in it, painting it with acid.', requiresUpgrade: 'click' },
+          { tag: 'shield', label: 'Goo Form (Melting)', detail: '8s: shots deal 50% damage to you. On your acid, ×1.4 speed and 2 HP every 0.5s.', requiresUpgrade: 'click' },
+          { tag: 'summon', label: 'Combo: Loose Flesh + Twitch', detail: 'Each jerk throws a chunk back at the shooter, moving at 360 px/s instead of 165.', requiresUpgrade: 'e' },
+          { tag: 'summon', label: 'Combo: Loose Flesh + Vomit', detail: 'Each spray brings up 1 fast chunk with it.', requiresUpgrade: 'e' },
+          { tag: 'heal', label: 'Combo: Loose Flesh + Goo', detail: 'Chunks crawl home after bursting and are reabsorbed for 6 HP each.', requiresUpgrade: 'e' },
+          { tag: 'area', label: 'Combo: Twitch + Vomit', detail: 'Each jerk also sprays acid all round you: 85px, 6 damage, 2 toxin.', requiresUpgrade: 'e' },
+          { tag: 'movement', label: 'Combo: Twitch + Goo', detail: 'You jerk every 1s instead of 2, 74px instead of 46, leaving acid behind you.', requiresUpgrade: 'e' },
+          { tag: 'area', label: 'Combo: Vomit + Goo', detail: 'The spray becomes a narrow 290px stream.', requiresUpgrade: 'e' },
         ],
       },
       notes: [
@@ -110,37 +116,35 @@ const slime: ElementCodex = {
     'pick-your-poison': {
       basics:
         'Four vials circle you: Disintegrating above, Paralyzing to the right, Purging below, Melting to '
-        + 'the left. Release toward one and your next Inject shot carries it. Disintegrating burns 5 a '
-        + 'second for 5s and each tick adds 3% damage taken (up to 15%) for 8s. Paralyzing blocks every '
-        + 'dash and dodge for 8s, with a 40% slow and slipping on your acid. Purging strips every positive '
-        + 'effect for 8s. Melting doubles the damage they take on your acid for 8s while they drip it. 7s cooldown.',
+        + 'the left. Release toward one and your next Inject shot carries it. Each does one thing to a body '
+        + 'for 8 seconds: chunks fall off it, it has seizures, it throws up, or it turns to goo. 7s cooldown.',
       cast: 'Hold E to open the wheel, release toward a vial. A tap picks whichever the cursor is nearest.',
       effects: [
-        { tag: 'dot', label: 'Disintegrating', detail: '5 damage a second for 5s — 5 ticks, 25 damage. Each tick is +3% damage taken for 8s, refreshing all stacks, up to 15%.' },
-        { tag: 'debuff', label: 'Paralyzing', detail: '8s: their dodge and every dash in their abilities does not move them (the rest of the ability still happens). On your acid they are slowed 40% and the floor is slippery.' },
-        { tag: 'debuff', label: 'Purging', detail: '8s of Purged: shields, evasion and every timed buff are stripped on the hit and again every 0.3s, and speed boosts are suppressed.' },
-        { tag: 'debuff', label: 'Melting', detail: '8s: ×2 damage taken while they stand on your acid, and a 13px puddle of it drips off them every 0.45s.' },
+        { tag: 'dot', label: 'Disintegrating: falling apart', detail: 'Every 1s a chunk drops off: 3 damage and 1.5% of max health (at most 4) gone for the rest of the match. Chunks can take at most 20% of a body\'s max health in total.' },
+        { tag: 'control', label: 'Paralyzing: seizures', detail: '2 a dose, at 1.8s and 5.2s, each with a 0.6s twitch first. They collapse for 0.9s and one ready ability goes off in a random direction, never the ultimate. Never more than 2 in 8s, whatever causes them.' },
+        { tag: 'debuff', label: 'Purging: vomiting', detail: 'Every 2s they throw up, losing 1 positive effect (a shield first) and spraying your acid 95px in front of them.' },
+        { tag: 'debuff', label: 'Melting: turning to goo', detail: '35% slower with a 35% wider body, leaving a 17px puddle of acid every 0.35s.' },
         { tag: 'utility', label: 'Availability', detail: '7s cooldown, starting when the vial is loaded. 1 shot is loaded per pick.' },
       ],
       upgrade: {
         basics:
           'Two of your poisons running on the same enemy react, and each of the six pairs does something '
-          + 'of its own for as long as both last: more damage the faster they move, damage for every buff '
-          + 'stripped, vulnerability that builds on your acid, a lock on every ability that moves them, a '
-          + 'wider trail of acid, or negative effects that grow each time they are hit.',
+          + 'of its own for as long as both last. Boons you inject into yourself pair up the same way; those '
+          + 'six are listed under Inject.',
         effects: [
-          { tag: 'debuff', label: 'Disintegrating + Paralyzing', detail: 'Up to +30% damage taken, scaling with their speed: nothing at a standstill, all of it at 260 px/s.', requiresUpgrade: 'e' },
-          { tag: 'damage', label: 'Disintegrating + Purging', detail: '12 damage for each buff Purging strips off them, counting at most 3 per strip (36). Purging strips every 0.3s.', requiresUpgrade: 'e' },
-          { tag: 'debuff', label: 'Disintegrating + Melting', detail: '+3% damage taken for every second they stand on your acid, up to +30%. It holds while both poisons run and is lost when either ends.', requiresUpgrade: 'e' },
-          { tag: 'control', label: 'Paralyzing + Purging', detail: 'Every ability of theirs that moves them refuses to cast at all — not just the movement in it — until one of the two runs out.', requiresUpgrade: 'e' },
-          { tag: 'summon', label: 'Paralyzing + Melting', detail: 'Their Melting drip becomes a 24px puddle every 0.3s instead of 13px every 0.45s.', requiresUpgrade: 'e' },
-          { tag: 'debuff', label: 'Purging + Melting', detail: 'Each time they take damage, every timed negative effect running on them gains 0.25s.', requiresUpgrade: 'e' },
+          { tag: 'damage', label: 'Disintegrating + Paralyzing', detail: 'Each seizure shakes 3 extra chunks loose.', requiresUpgrade: 'e' },
+          { tag: 'heal', label: 'Disintegrating + Purging', detail: 'They vomit up an organ. Walk within 32px in the next 7s to eat it for 10 HP; 2 can be on the floor at once.', requiresUpgrade: 'e' },
+          { tag: 'summon', label: 'Disintegrating + Melting', detail: 'Each fallen chunk melts into a 24px pool of acid.', requiresUpgrade: 'e' },
+          { tag: 'area', label: 'Paralyzing + Purging', detail: 'A seizure makes them vomit in a full circle, 85px, losing 1 more positive effect.', requiresUpgrade: 'e' },
+          { tag: 'control', label: 'Paralyzing + Melting', detail: 'On your acid they slide: turning and stopping slowly for as long as they stand on it, and 0.2s after.', requiresUpgrade: 'e' },
+          { tag: 'area', label: 'Purging + Melting', detail: 'They vomit a narrow 220px stream instead of a 95px splash.', requiresUpgrade: 'e' },
+          { tag: 'buff', label: 'Self-injected boons', detail: 'Each new boon adds 4s to the others already in you, so 2 can overlap. Needs Self-Inject.', requiresUpgrade: 'e' },
         ],
       },
       notes: [
-        'All four are timed negative effects, so toxin stretches them: at 100 toxin Disintegrating runs 15 ticks and the others 24s.',
+        'All four are timed negative effects, so toxin stretches them: at 100 toxin they run 24s. The number of seizures does not grow with it.',
         'A loaded shot that bursts your bomb hands its poison to all 5 cluster bombs.',
-        'Against a Purged invasion husk the hit also cancels a baked-in speed bonus and removes a variant\'s bonus max HP, once per husk.',
+        'Against an invasion husk the first vomit also cancels a baked-in speed bonus and removes a variant\'s bonus max HP.',
       ],
     },
 
@@ -161,17 +165,15 @@ const slime: ElementCodex = {
       ],
       upgrade: {
         basics:
-          'Use Pick Your Poison while the bomb is in your hand and the vial goes into the bomb instead of '
-          + 'the gun. Everyone the blast catches gets that poison, and the bomb itself changes: Disintegrating '
-          + 'hits half as hard again and leaves them fully vulnerable, Paralyzing stuns, Purging is true '
-          + 'damage and makes a third of all your damage true for 8 seconds, and Melting splashes wider and '
-          + 'boils the acid already on the floor red.',
+          'Use Pick Your Poison while the bomb is in your hand and the vial goes into the bomb instead of the '
+          + 'gun. The blast then leaves one thing behind: a cloud that eats flesh, a burst of nerve gas, a drain '
+          + 'that swallows and spits, or a sinkhole.',
         effects: [
-          { tag: 'utility', label: 'Filling it', detail: 'E with the bomb held fills the bomb and spends Pick Your Poison\'s 7s cooldown; the gun is not loaded. The blast applies the poison to everyone it hits.', requiresUpgrade: 'r' },
-          { tag: 'damage', label: 'Disintegrating bomb', detail: '×1.5 blast damage (37 / 57 / 78), and the full 15% damage-taken vulnerability for 8s at once.', requiresUpgrade: 'r' },
-          { tag: 'control', label: 'Paralyzing bomb', detail: 'A 1.5s stun on everyone caught: no moving, no casting.', requiresUpgrade: 'r' },
-          { tag: 'damage', label: 'Purging bomb', detail: 'The blast is true damage. For 8s after it bursts, one third of every hit the kit deals is true damage.', requiresUpgrade: 'r' },
-          { tag: 'area', label: 'Melting bomb', detail: '×1.3 blast radius (104 / 137 / 169px). Acid already inside it turns red: 1.5 damage per cell to the first enemy to touch it — five times fresh acid — and then it is ordinary acid again.', requiresUpgrade: 'r' },
+          { tag: 'utility', label: 'Filling it', detail: 'E with the bomb held fills the bomb and spends Pick Your Poison\'s 7s cooldown; the gun is not loaded. The blast itself is unchanged.', requiresUpgrade: 'r' },
+          { tag: 'dot', label: 'Flesh-eating cloud (Disintegrating)', detail: 'Hangs over the crater for 4s. Anyone inside drops a chunk every 0.5s.', requiresUpgrade: 'r' },
+          { tag: 'control', label: 'Nerve gas (Paralyzing)', detail: 'Everyone in the blast has a seizure at once: 0.9s down. It counts toward the 2-in-8s limit.', requiresUpgrade: 'r' },
+          { tag: 'control', label: 'The Heave (Purging)', detail: 'For 0.7s everyone within 1.35× the blast is dragged in, then thrown out, losing 1 positive effect.', requiresUpgrade: 'r' },
+          { tag: 'area', label: 'Sinkhole (Melting)', detail: '4s. Enemies inside slow by up to 70% as they sink; after 1.6s they are stuck fast for 1.2s, once per hole.', requiresUpgrade: 'r' },
         ],
       },
       notes: [
@@ -188,7 +190,7 @@ const slime: ElementCodex = {
         + 'up biting everything within 95px: 30 damage, every negative effect on them restored to the '
         + 'length it was applied at, and their toxin raised by 25%. 5s cooldown, and 1.5s after surfacing '
         + 'before you can go under again.',
-      cast: 'F to submerge, F again to surface and bite. With the upgrade, F while holding a bottle drinks it first.',
+      cast: 'F to submerge, F again to surface and bite.',
       effects: [
         { tag: 'shield', label: 'Invincible', detail: '100% immune while burrowed — a flat immunity, not a reduction.' },
         { tag: 'movement', label: 'Faster underground', detail: '×1.35 move speed while under.' },
@@ -200,15 +202,13 @@ const slime: ElementCodex = {
       upgrade: {
         basics:
           'Burrow no longer needs acid: dive anywhere and tunnel under clean floor, trailing acid, for up to '
-          + 'half a second before you are forced up. Biting someone fills a bottle with their blood, and '
-          + 'pressing F again drinks it: every timed positive effect they had lands on you for twice the time '
-          + 'it had left, and each of your poisons that was running in them becomes that poison\'s boon on you.',
+          + 'half a second before you are forced up. Diving leaves an empty skin standing where you were. An '
+          + 'enemy who hits it or walks into it bursts it, and catches a random poison.',
         effects: [
           { tag: 'movement', label: 'Tunnelling', detail: 'Burrow can be entered off acid. Off your acid you surface (with the bite) after 0.5s; back on it the clock resets.', requiresUpgrade: 'f' },
           { tag: 'summon', label: 'The trail', detail: 'A 13px line of fresh acid along the tunnel, appearing 0.65s behind you or all at once when you surface.', requiresUpgrade: 'f' },
-          { tag: 'resource', label: 'The bottle', detail: 'A bite on anyone carrying a timed buff or one of your poisons fills it. One bottle at a time; several bodies bitten at once share it.', requiresUpgrade: 'f' },
-          { tag: 'buff', label: 'Drinking it', detail: 'F with a bottle in hand: each stolen buff runs on you for 2× what it had left on them. Shields and other pools are not timed and are not copied.', requiresUpgrade: 'f' },
-          { tag: 'buff', label: 'Boons', detail: 'Each of your four poisons that was in them gives you its 8s boon — see Inject\'s upgrade for what each does. Self-Inject is not needed.', requiresUpgrade: 'f' },
+          { tag: 'summon', label: 'The skin', detail: 'Stands for up to 4s. Bots go after it instead of you.', requiresUpgrade: 'f' },
+          { tag: 'debuff', label: 'Bursting it', detail: 'A shot, a blast or a touch bursts it into a 40px pool and gives the nearest enemy 1 random poison they do not already have, at its full 8s.', requiresUpgrade: 'f' },
         ],
       },
       notes: [
@@ -281,19 +281,18 @@ const slime: ElementCodex = {
     },
     'shed-skin': {
       basics:
-        'No cooldown. Each acidification milestone — 20%, 40%, 60% and 80% — banks one shed, so a match '
-        + 'holds at most four. Shedding makes you 15% faster for the rest of the match, stacking each '
-        + 'time, while 48 venom darts spiral out of you over 0.6s and a 48px pool and six 22px splashes of '
-        + 'acid land around you.',
-      cast: 'Bindable to R, F or Q, replacing that slot\'s ability for the match. Does nothing without a banked shed.',
+        'No cooldown. Each acidification milestone (20%, 40%, 60% and 80%) banks one Test Subject, so a match '
+        + 'holds at most four. It is a sickly copy of the nearest enemy, grown out of your acid, that stands '
+        + 'still for 10 seconds. Poison it and the real one catches the same thing for half as long.',
+      cast: 'SHIFT. Aim at the acid you want it to grow from. Does nothing without one banked.',
       effects: [
-        { tag: 'utility', label: 'Charges', detail: 'One shed at each of 20%, 40%, 60% and 80% coverage — four per match at most, no cooldown between them.' },
-        { tag: 'movement', label: 'Quicker', detail: '+15% move speed per shed, stacking: +60% after all four.' },
-        { tag: 'damage', label: 'The barrage', detail: '48 darts spiralling out over 0.6s at 650 px/s, each 1 damage and 1 toxin.' },
-        { tag: 'summon', label: 'Acid', detail: 'A 48px pool under you and six 22px splashes 40–80px around.' },
+        { tag: 'utility', label: 'Charges', detail: '1 at each of 20%, 40%, 60% and 80% coverage: four per match at most, no cooldown between them.' },
+        { tag: 'summon', label: 'The copy', detail: 'Grows from your acid nearest the cursor (within 420px) and stands for 10s, then falls into a 30px pool. A new one replaces the old.' },
+        { tag: 'debuff', label: 'Shared poison', detail: 'A poisoned Inject, cluster bomb, filled bomb or spray that reaches it gives the real enemy that poison for 4s. A half dose of Paralyzing is 1 seizure.' },
       ],
       notes: [
-        'The gauge shows the four milestones as diamonds while Shed Skin is bound.',
+        'Plain shots fly straight through it. Only poisoned ones go in.',
+        'The gauge shows the four milestones as diamonds while Test Subject is bound.',
       ],
     },
   },

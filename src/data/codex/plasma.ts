@@ -276,7 +276,7 @@ const plasma: ElementCodex = {
         + 'for 20 damage on a 1.2s per-target cooldown. 20s cooldown, counted from the summon rather than '
         + 'the detonation.',
       cast:
-        'Bindable to R, F or Q, replacing that slot\'s base ability for the match. Summoned onto '
+        'SHIFT. Summoned onto '
         + 'its ring instantly.',
       effects: [
         { tag: 'summon', label: 'The ring', detail: 'Starts at 190px and orbits at 2.5 rad/s. That opening radius is also the furthest out it can ever be pushed back.' },

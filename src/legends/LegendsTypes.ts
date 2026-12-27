@@ -5,7 +5,7 @@ export interface Build {
   /** Upgrade slots owned: `click/e/r/f/q`. */
   upgrades: string[];
   masteryOn: boolean;
-  /** Slot → mastery ability bound over it. */
+  /** The mastery ability, as `{ shift: id }`. */
   binds: Record<string, string>;
   focus: string | null;
   charms: { id: string; form: CharmForm }[];

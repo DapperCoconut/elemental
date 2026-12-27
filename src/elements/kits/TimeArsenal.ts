@@ -1575,7 +1575,7 @@ export class TimeArsenal {
     const s = this.side(o);
     const tgt = b.target;
     const now = this.now;
-    const eReady = b.self.getCooldownRatio(TIME_ID.e) >= 1 && !limited && !b.skipSpecials && this.k.bombSlotFor(o) !== 'e';
+    const eReady = b.self.getCooldownRatio(TIME_ID.e) >= 1 && !limited && !b.skipSpecials;
     const era = this.era(o);
 
     // Viking: a held hammer releases on schedule.

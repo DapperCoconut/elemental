@@ -395,6 +395,8 @@ export interface HuntArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  get shiftKey(): Phaser.Input.Keyboard.Key;
   get pointerWasDown(): boolean;
   get elementId(): string;
   get npcElementId(): string;
@@ -1639,13 +1641,10 @@ export class HuntKit {
   // Input (player only)
   // ═══════════════════════════════════════════════════════════════════════════
 
-  /** The slot Beastling is bound over this match, or null when it isn't bound. */
-  private pupSlot(): 'e' | 'r' | 'f' | 'q' | null {
-    if (!this.api.masteryActive) return null;
-    for (const s of ['e', 'r', 'f', 'q'] as const) {
-      if (this.api.masteryBindFor(s) === 'beastling') return s;
-    }
-    return null;
+  /** Whether this side has the mastery ability this match. */
+  private hasPupAbility(): boolean {
+    if (!this.api.masteryActive) return false;
+    return this.api.masteryBindFor('shift') === 'beastling';
   }
 
   handleInput(time: number, pointer: Phaser.Input.Pointer, mouseX: number, mouseY: number): void {
@@ -1653,14 +1652,8 @@ export class HuntKit {
     const s = this.sides.player;
     const p = this.api.player;
 
-    // Mastery: Beastling takes over whichever human-form slot it is bound to. Runs first —
-    // JustDown() clears the flag, so testing the bind afterwards would swallow the keypress.
-    const pup = this.pupSlot();
-    if (pup && s.form === 'human') {
-      const key = pup === 'e' ? this.api.eKey : pup === 'r' ? this.api.rKey
-        : pup === 'f' ? this.api.fKey : this.api.qKey;
-      if (Phaser.Input.Keyboard.JustDown(key)) this.trySummonPup(time);
-    }
+    // Mastery: Beastling, in human form only.
+    if (this.hasPupAbility() && s.form === 'human' && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.trySummonPup(time);
 
     // The spirit has the wheel. Nothing you press matters for three seconds.
     if (s.spiritUntil > time) return;
@@ -1675,7 +1668,7 @@ export class HuntKit {
 
       // E: Blast. Plain tap without E+, hold-and-release with it.
       if (this.up('player', 'e')) {
-        if (Phaser.Input.Keyboard.JustDown(this.api.eKey) && s.blastCharges > 0 && pup !== 'e') {
+        if (Phaser.Input.Keyboard.JustDown(this.api.eKey) && s.blastCharges > 0) {
           s.charging = true;
           s.chargeStartedAt = time;
         }
@@ -1688,12 +1681,12 @@ export class HuntKit {
             this.reloadCrossbow('player');
           }
         }
-      } else if (pup !== 'e' && Phaser.Input.Keyboard.JustDown(this.api.eKey)) {
+      } else if (Phaser.Input.Keyboard.JustDown(this.api.eKey)) {
         if (s.blastCharges > 0 && p.castAbility('hunt-blast', ctx)) this.reloadCrossbow('player');
       }
 
       // R: pull the pin on press, throw on release. Holding cooks the fuse down.
-      if (pup !== 'r' && Phaser.Input.Keyboard.JustDown(this.api.rKey)
+      if (Phaser.Input.Keyboard.JustDown(this.api.rKey)
         && p.getCooldownRatio('hunt-grenade') >= 1) {
         s.cooking = true;
         s.cookStartedAt = time;
@@ -1702,11 +1695,11 @@ export class HuntKit {
         s.cooking = false;
         this.throwCooked(time);
       }
-      if (pup !== 'f' && Phaser.Input.Keyboard.JustDown(this.api.fKey)) {
+      if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) {
         if (p.castAbility('hunt-trail', ctx)) this.reloadCrossbow('player');
       }
       // Q is the beast's clock — unless Q+ is owned, in which case it is the door to hybrid.
-      if (pup !== 'q' && Phaser.Input.Keyboard.JustDown(this.api.qKey) && this.api.hasUpgrade('q')) {
+      if (Phaser.Input.Keyboard.JustDown(this.api.qKey) && this.api.hasUpgrade('q')) {
         this.enterHybrid('player');
       }
       return;

@@ -17,6 +17,8 @@ export interface PlasmaArenaApi {
   readonly rKey: Phaser.Input.Keyboard.Key;
   readonly fKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  readonly shiftKey: Phaser.Input.Keyboard.Key;
   readonly nukeChanneling: boolean;
   readonly pointerWasDown: boolean;
   readonly width: number;
@@ -38,7 +40,7 @@ export interface PlasmaArenaApi {
   get masteryActive(): boolean;
   /** Online: true when the opponent is plasma and has their mastery switched on. */
   get npcMasteryActive(): boolean;
-  /** Mastery enhancement id bound over the given ability slot, or null if that slot is unchanged. */
+  /** The mastery ability on `slot` (only `'shift'` has one), or null. */
   masteryBindFor(slot: string): string | null;
   /** Online: broadcast a bindable mastery cast so the peer's sim replays it. */
   broadcastMasteryCast(enhId: string): void;
@@ -465,12 +467,8 @@ export class PlasmaKit {
 
     const playerCtx = this.arena.buildPlayerContext(mouseX, mouseY);
 
-    // Mastery — Unstable Orbital takes over whichever slot it is bound to.
-    const orbitalSlot = this.arena.masteryActive ? this.orbitalSlot() : null;
-    if (orbitalSlot) {
-      const key = orbitalSlot === 'e' ? eKey : orbitalSlot === 'r' ? rKey : orbitalSlot === 'f' ? fKey : qKey;
-      if (Phaser.Input.Keyboard.JustDown(key)) this.tryCastOrbital(time);
-    }
+    // Mastery — Unstable Orbital.
+    if (this.arena.masteryActive && this.hasOrbital() && Phaser.Input.Keyboard.JustDown(this.arena.shiftKey)) this.tryCastOrbital(time);
 
     // Click: Plasma Burst
     if (pointer.isDown && !pointerWasDown) {
@@ -478,21 +476,19 @@ export class PlasmaKit {
     }
 
     // E: Unstable Arena at cursor
-    if (orbitalSlot !== 'e' && Phaser.Input.Keyboard.JustDown(eKey)) {
+    if (Phaser.Input.Keyboard.JustDown(eKey)) {
       player.castAbility('plasma-arena', playerCtx);
     }
 
-    // R: Plasma Current — hold to widen gap, release to fire. The whole hold/release
-    // dance is gated on `rFree` so the mastery ability can own the slot outright.
-    const rFree = orbitalSlot !== 'r';
+    // R: Plasma Current — hold to widen gap, release to fire.
     // Recast R while a current is in flight: it stops moving forward and holds where it is
     // (Solar perk: and later bursts at both ends). Relayed so the peer's sim halts it too.
-    if (rFree && Phaser.Input.Keyboard.JustDown(rKey) && !this.plasmaRHolding && this.haltCurrents('player')) {
+    if (Phaser.Input.Keyboard.JustDown(rKey) && !this.plasmaRHolding && this.haltCurrents('player')) {
       this.plasmaRStopLatch = true;
       this.arena.broadcastMasteryCast('plasma-current-halt');
     }
     if (!rKey.isDown) this.plasmaRStopLatch = false;
-    if (rFree && rKey.isDown && !this.plasmaRHolding && !this.plasmaRStopLatch) {
+    if (rKey.isDown && !this.plasmaRHolding && !this.plasmaRStopLatch) {
       if (player.getCooldownRatio('plasma-current') >= 1) {
         this.plasmaRHolding = true;
         this.plasmaRHeldSince = time;
@@ -516,7 +512,7 @@ export class PlasmaKit {
       // them, so the wind-up shows exactly what is about to launch.
       this.plasmaRPreview = { ax, ay, bx, by, ratio: voltMode ? 1 : Math.min(1, heldMs / 1500) };
     }
-    if ((!rKey.isDown || !rFree) && this.plasmaRHolding) {
+    if (!rKey.isDown && this.plasmaRHolding) {
       this.plasmaRHolding = false;
       this.plasmaRPreview = null;
       const totalHeldMs = time - this.plasmaRHeldSince;
@@ -531,12 +527,12 @@ export class PlasmaKit {
     }
 
     // F: Chaos Blades
-    if (orbitalSlot !== 'f' && Phaser.Input.Keyboard.JustDown(fKey)) {
+    if (Phaser.Input.Keyboard.JustDown(fKey)) {
       player.castAbility('plasma-chaos-blades', playerCtx);
     }
 
     // Q: Pure CHAOS!
-    if (orbitalSlot !== 'q' && Phaser.Input.Keyboard.JustDown(qKey)) {
+    if (Phaser.Input.Keyboard.JustDown(qKey)) {
       player.castAbility('plasma-pure-chaos', playerCtx);
     }
   }
@@ -1479,11 +1475,8 @@ export class PlasmaKit {
 
   // ── Mastery — Unstable Orbital ────────────────────────────────────
 
-  private orbitalSlot(): 'e' | 'r' | 'f' | 'q' | null {
-    for (const s of ['e', 'r', 'f', 'q'] as const) {
-      if (this.arena.masteryBindFor(s) === 'unstable-orbital') return s;
-    }
-    return null;
+  private hasOrbital(): boolean {
+    return this.arena.masteryBindFor('shift') === 'unstable-orbital';
   }
 
   /** Ability-bar fill: full while it is circling, otherwise the recharge. */

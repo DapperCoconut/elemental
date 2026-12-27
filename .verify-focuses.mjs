@@ -275,17 +275,16 @@ const T = {
   },
   async metal() {
     await begin('metal', 'metal-wrecker');
-    const w0 = await hp(); await sc((sc) => { sc.npc.setPosition(360, 320); sc.metalKit.doMetalSlash(600, 320, 'player'); }); const sl = w0 - await hp();
-    await sc((sc) => { sc.metalKit.doMetalFlailCraft('player'); sc.metalKit.triggerFlailSwing('player'); }); await step(40); await shot('metal-wrecker-flail'); await step(220);
-    const spin = await sc((sc) => sc.metalKit.playerFlail?.swinging); await step(500);
-    check('slash 16, still swinging at 4s, still there at 12s', sl === 16 && spin === true && await sc((sc) => !!sc.metalKit.playerFlail), [sl, spin]);
+    const w0 = await hp(); await sc((sc) => { sc.npc.setPosition(360, 320); sc.kits.get('metal').doClick('player', 600, 320); }); const sl = w0 - await hp(); await step(20);
+    const w1 = await hp(); await sc((sc) => { sc.player.setPosition(300, 320); sc.npc.setPosition(560, 320); const k = sc.kits.get('metal'); k.doR('player', 900, 320); }); await step(12); await shot('metal-wrecker-chakram'); await step(80); const ck = w1 - await hp();
+    check('slash 16, chakram 28', sl === 16 && ck === 28, [sl, ck]);
     await begin('metal', 'metal-bloodletter');
-    const b0 = await hp(); await sc((sc) => { sc.npc.setPosition(360, 320); sc.metalKit.doMetalSlash(600, 320, 'player'); }); await step(200); await shot('metal-bloodletter-puddle'); await step(200);
-    const b = await sc((sc) => { const p = sc.metalKit.metalBloodPuddles[0]; return p && [p.radius, p.blood]; }); const bl = b0 - await hp() - 25;
-    check('slash bleeds 5 a second for 6s, big puddles', bl >= 25 && bl <= 30 && b?.[0] >= 40 && b[1] > 25, [bl, b]);
+    const b0 = await hp(); await sc((sc) => { sc.npc.setPosition(360, 320); sc.kits.get('metal').doClick('player', 600, 320); }); await step(200); await shot('metal-bloodletter-puddle'); await step(200);
+    const n = await sc((sc) => sc.kits.get('metal').puddles.length); const bl = b0 - await hp() - 25;
+    check('slash bleeds 3 a second for 6s and drops puddles', bl >= 15 && bl <= 20 && n >= 2, [bl, n]);
     await begin('metal', 'metal-ironblood');
-    const i = await sc((sc) => { const k = sc.metalKit; k.blood.player = 50; k.doMetalClotArmor('player'); const a = sc.player.shieldHp; const n = k.metalShardProjectiles.length; sc.player.damageAbsorber(18); return [a, k.metalShardProjectiles.length - n, sc.focusKit.speedMult('player')]; });
-    check('50 blood is 100 shield, bursts at 18', i.join() === '100,5,0.9', i); await step(4); await shot('metal-ironblood-armor');
+    const i = await sc((sc) => { const k = sc.kits.get('metal'); k.puddles = []; k.doQ('player'); const a = sc.player.bloodHp; sc.player.takeDamage(14); return [a, k.pending.length, sc.focusKit.speedMult('player')]; });
+    check('90 blood health from a dry floor, bursts at 14', i.join() === '90,1,0.9', i); await step(4); await shot('metal-ironblood-armor');
   },
   async plasma() {
     await begin('plasma', 'plasma-livewire');

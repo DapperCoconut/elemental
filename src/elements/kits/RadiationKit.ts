@@ -347,6 +347,8 @@ export interface RadiationArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  get shiftKey(): Phaser.Input.Keyboard.Key;
   get elementId(): string;
   get npcElementId(): string;
   get width(): number;
@@ -376,7 +378,7 @@ export interface RadiationArenaApi {
   // ── Mastery ──
   readonly masteryActive: boolean;
   readonly npcMasteryActive: boolean;
-  /** Which mastery enhancement each side dropped over an R/F/Q slot, or null. */
+  /** Each side's mastery ability on `slot` (only `'shift'` has one), or null. */
   masteryBindFor(slot: string): string | null;
   npcMasteryBindFor(slot: string): string | null;
   /** Mastery progress. Gated on the element by the adapter, so the kit records unconditionally. */
@@ -689,13 +691,10 @@ export class RadiationKit {
     const ctx = this.api.buildPlayerContext(mouseX, mouseY);
     if (pointer.isDown) p.castAbility('radiation-railgun', ctx);
     if (Phaser.Input.Keyboard.JustDown(this.api.eKey)) p.castAbility('radiation-barrage', ctx);
-    // Mastery: whichever of R/F/Q the Test Dummy was dropped on stops being its own ability.
-    const bound = this.dummySlot('player');
-    const keys = { r: this.api.rKey, f: this.api.fKey, q: this.api.qKey };
-    if (bound && Phaser.Input.Keyboard.JustDown(keys[bound])) this.tryTestDummy('player', mouseX, mouseY);
-    if (bound !== 'r' && Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('radiation-bunker', ctx);
-    if (bound !== 'f' && Phaser.Input.Keyboard.JustDown(this.api.fKey)) p.castAbility('radiation-baton', ctx);
-    if (bound !== 'q' && Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('radiation-extermination', ctx);
+    if (this.hasDummy('player') && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.tryTestDummy('player', mouseX, mouseY);
+    if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('radiation-bunker', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) p.castAbility('radiation-baton', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('radiation-extermination', ctx);
   }
 
   // ── Ability entry points (called from build*Context) ───────────────────────
@@ -1593,13 +1592,9 @@ export class RadiationKit {
   }
 
   /** Which slot the Test Dummy was dropped on, or null. */
-  private dummySlot(owner: Owner): 'r' | 'f' | 'q' | null {
-    if (!this.masteryOn(owner)) return null;
-    for (const k of ['r', 'f', 'q'] as const) {
-      const bind = owner === 'player' ? this.api.masteryBindFor(k) : this.api.npcMasteryBindFor(k);
-      if (bind === DUMMY_ID) return k;
-    }
-    return null;
+  private hasDummy(owner: Owner): boolean {
+    if (!this.masteryOn(owner)) return false;
+    return (owner === 'player' ? this.api.masteryBindFor('shift') : this.api.npcMasteryBindFor('shift')) === DUMMY_ID;
   }
 
   /**
@@ -1627,7 +1622,7 @@ export class RadiationKit {
   }
 
   /**
-   * Test Dummy, from the bound key, the bot, or an online peer's replay. It never goes through
+   * Test Dummy, from SHIFT, the bot, or an online peer's replay. It never goes through
    * `castAbility` (the enhancement is not in the element's ability list), so the refusals that
    * gate every other key are repeated here.
    */
@@ -1853,7 +1848,7 @@ export class RadiationKit {
    * close, or it is hurt and pressed. Thrown between itself and the target, where shots land.
    */
   private updateNpcMastery(): void {
-    if (this.api.isOnline || this.api.isInvasion || !this.dummySlot('npc')) return;
+    if (this.api.isOnline || this.api.isInvasion || !this.hasDummy('npc')) return;
     const n = this.api.npc;
     const p = this.api.player;
     const s = this.sides.npc;
@@ -2308,11 +2303,6 @@ export class RadiationKit {
   /** The mastery card. */
   getDummyCooldownRatio(): number {
     return Phaser.Math.Clamp((this.now - this.sides.player.dummyAt) / DUMMY_COOLDOWN_MS, 0, 1);
-  }
-
-  /** Which slot the bot gave up for the Test Dummy, so its rotation leaves that key alone. */
-  npcDummySlot(): 'r' | 'f' | 'q' | undefined {
-    return this.dummySlot('npc') ?? undefined;
   }
 
   /**

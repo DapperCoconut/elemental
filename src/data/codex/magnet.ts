@@ -284,9 +284,9 @@ const magnet: ElementCodex = {
         + 'cannot touch you — and move 50% faster. A foe on it who is magnetised (by E+ Magnetize) or '
         + 'carrying one of your nails moves 50% slower. A coin over the track never lands: it rises to '
         + 'its peak and hangs there until the ground goes dead. And Repulse the track — let the cone '
-        + 'touch it — and it throws you backward, away from where you aimed. Bindable to R, F or Q. '
+        + 'touch it — and it throws you backward, away from where you aimed. '
         + '14s cooldown.',
-      cast: 'The bound key (R, F or Q). Steer the track with the cursor while it lays.',
+      cast: 'SHIFT. Steer the track with the cursor while it lays.',
       effects: [
         { tag: 'area', label: 'Maglev ground', detail: '16 patches of 30px, steered by the cursor; 10s.' },
         { tag: 'buff', label: 'Float', detail: 'On your track: +50% speed, and floor hazards skip you.' },
@@ -297,8 +297,7 @@ const magnet: ElementCodex = {
       notes: [
         'Lay it under a nailed foe, then walk the coins over it: they hang there until Repulse fires them.',
         'The kick and the Repulse happen together — fire the coins forward and fly out the back.',
-        'Binding it over a key takes that key\'s second job too (the nail rip-out on R, the zip on F).',
-        'A Magnet NPC on Nightmare binds it over Steel Spike and lays it at targets it has nailed or magnetised; hurt and cornered, it kicks off it.',
+        'A Magnet NPC on Nightmare lays it at targets it has nailed or magnetised; hurt and cornered, it kicks off it.',
       ],
     },
   },

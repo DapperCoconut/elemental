@@ -353,6 +353,8 @@ export interface PsychicArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  get shiftKey(): Phaser.Input.Keyboard.Key;
   get elementId(): string;
   get npcElementId(): string;
   get width(): number;
@@ -633,19 +635,12 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
       && (owner === 'player' ? this.api.masteryActive : this.api.npcMasteryActive);
   }
 
-  /** Which of R/F/Q Pre-move was dropped on, or null. */
-  private premoveSlot(owner: Owner): 'r' | 'f' | 'q' | null {
-    if (!this.masteryOn(owner)) return null;
-    for (const s of ['r', 'f', 'q'] as const) {
-      const bind = owner === 'player' ? this.api.masteryBindFor(s) : this.api.npcMasteryBindFor(s);
-      if (bind === PREMOVE_ID) return s;
-    }
-    return null;
+  /** Whether this side has the mastery ability this match. */
+  private hasPremove(owner: Owner): boolean {
+    if (!this.masteryOn(owner)) return false;
+    return (owner === 'player' ? this.api.masteryBindFor('shift') : this.api.npcMasteryBindFor('shift')) === PREMOVE_ID;
   }
 
-  private keyFor(slot: 'r' | 'f' | 'q'): Phaser.Input.Keyboard.Key {
-    return slot === 'r' ? this.api.rKey : slot === 'f' ? this.api.fKey : this.api.qKey;
-  }
 
   private focus(owner: Owner, name: 'promotion' | 'blitz' | 'matriarch'): boolean {
     return this.isPsychic(owner) && this.api.hasFocus(owner, `psychic-${name}`);
@@ -736,8 +731,8 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
 
     const ctx = this.api.buildPlayerContext(mouseX, mouseY);
 
-    const bound = this.premoveSlot('player');
-    if (bound && Phaser.Input.Keyboard.JustDown(this.keyFor(bound))) this.tryCastPremove('player');
+    const bound = this.hasPremove('player');
+    if (bound && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.tryCastPremove('player');
 
     if (pressed) {
       this.pressMode = 'spent';
@@ -761,11 +756,11 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
     }
 
     if (Phaser.Input.Keyboard.JustDown(this.api.eKey)) p.castAbility('psychic-bishop', ctx);
-    if (bound !== 'r' && Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('psychic-knight', ctx);
-    if (bound !== 'f' && Phaser.Input.Keyboard.JustDown(this.api.fKey) && !this.tryCastle('player')) {
+    if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('psychic-knight', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.fKey) && !this.tryCastle('player')) {
       p.castAbility('psychic-rook', ctx);
     }
-    if (bound !== 'q' && Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('psychic-queen', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('psychic-queen', ctx);
   }
 
   /** Space is not a dash while crowned — the queen only moves the way a queen moves. */
@@ -1976,11 +1971,11 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
   private trackPresses(): void {
     this.framePresses.clear();
     const watch = new Set<Fighter>();
-    if (this.premoveSlot('player')) {
+    if (this.hasPremove('player')) {
       watch.add(this.api.player);
       for (const t of this.targetsOf('player')) if (!this.isNetReplica(t)) watch.add(t);
     }
-    if (this.premoveSlot('npc')) for (const t of this.targetsOf('npc')) watch.add(t);
+    if (this.hasPremove('npc')) for (const t of this.targetsOf('npc')) watch.add(t);
     for (const f of [...this.tracks.keys()]) if (!watch.has(f) || !this.alive(f)) this.tracks.delete(f);
     for (const f of watch) {
       if (!this.alive(f)) continue;
@@ -1988,7 +1983,7 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
       if (keys.length) this.framePresses.set(f, keys);
     }
     // The bot's read on the player, offline only — online there is no bot.
-    if (this.premoveSlot('npc') && !this.api.isOnline) {
+    if (this.hasPremove('npc') && !this.api.isOnline) {
       for (const k of this.framePresses.get(this.api.player) ?? []) this.pressLog.push({ key: k, at: this.now });
       while (this.pressLog.length && this.now - this.pressLog[0].at > PRESS_MEMORY_MS) this.pressLog.shift();
     }
@@ -2168,7 +2163,7 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
    */
   private updateNpcMastery(): void {
     const s = this.sides.npc;
-    if (!this.premoveSlot('npc') || this.api.isOnline) return;
+    if (!this.hasPremove('npc') || this.api.isOnline) return;
     if (this.now < s.npcPremoveCheckAt) return;
     s.npcPremoveCheckAt = this.now + NPC_PREMOVE_CHECK_MS;
     const f = this.api.npc;
@@ -2658,9 +2653,6 @@ export class PsychicKit implements SummonPurgeTarget, SummonGraftTarget, FormRev
     return !!t && t.maxHp > 0 && t.hp / t.maxHp <= NPC_CHECKMATE_SETUP;
   }
 
-  npcMasterySlot(): 'r' | 'f' | 'q' | undefined {
-    return this.premoveSlot('npc') ?? undefined;
-  }
 
   /**
    * Ability tray fill. The Queen card shows the crown's remaining time while it is worn, and

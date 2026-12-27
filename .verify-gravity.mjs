@@ -252,7 +252,7 @@ const SECTIONS = {
   async mastery() {
     await startMatch('gravity', 'fire');
     await step(10); await dummy(); await step(5);
-    await sc((sc, k) => { k.mastered = (o) => o === 'player'; k.bindSlot = (o) => (o === 'player' ? 'f' : null); });
+    await sc((sc, k) => { k.mastered = (o) => o === 'player'; k.hasApocalypse = (o) => o === 'player'; });
     await place(300, 320, 640, 320); await aim(640, 320);
     const fire = () => sc((sc) => sc.npc.element.abilities[0].cast(sc.buildNpcContext(sc.player.x, sc.player.y)));
     const wait = async () => { for (let i = 0; i < 30; i++) { await step(4); if (await sc((sc, k) => !!k.sides.player.held)) return true; if (i % 10 === 9) await fire(); } return false; };
@@ -302,13 +302,13 @@ const SECTIONS = {
       const pd = await import('/src/data/PlayerData.ts');
       const { MASTERY_DEFS, isMasteryComplete } = await import('/src/data/Mastery.ts'); void MASTERY_DEFS;
       for (const [k, n] of [['pierceHits', 400], ['meteorsReaped', 60], ['floatLaunches', 40], ['jetRams', 15]]) pd.addMasteryStat('gravity', k, n);
-      pd.setMasteryEnabled('gravity', true); pd.setMasteryBind('gravity', 'f', 'apocalypse');
+      pd.setMasteryEnabled('gravity', true);
       for (const s of ['click', 'e', 'r', 'f', 'q']) if (!pd.isUpgradeOwned('gravity', s)) pd.purchaseUpgrade('gravity', s);
       window.__done = isMasteryComplete('gravity');
     });
     await startMatch('gravity', 'fire'); await step(10); await dummy(); await step(5);
-    const w = await sc((sc, k) => ({ done: window.__done, m: k.mastered('player'), bind: k.bindSlot('player'), ups: ['click', 'e', 'r', 'f', 'q'].filter((x) => k.up('player', x)).length, bars: k.api.abilityBars.map((b) => b.abilityId) }));
-    check('save: mastery on, Apocalypse on F, five upgrades', w.done && w.m && w.bind === 'f' && w.ups === 5 && w.bars.includes('apocalypse'), JSON.stringify(w));
+    const w = await sc((sc, k) => ({ done: window.__done, m: k.mastered('player'), bind: k.hasApocalypse('player'), ups: ['click', 'e', 'r', 'f', 'q'].filter((x) => k.up('player', x)).length, bars: k.api.abilityBars.map((b) => b.abilityId) }));
+    check('save: mastery on, Apocalypse on SHIFT, five upgrades', w.done && w.m && w.bind && w.ups === 5 && w.bars.includes('apocalypse'), JSON.stringify(w));
     await place(300, 320, 640, 320);
     await sc((sc, k) => { k.sides.player.recatchAt = Infinity; });
     const press = async (key) => { await page.keyboard.down(key); await step(2); await page.keyboard.up(key); await step(2); };
@@ -318,7 +318,7 @@ const SECTIONS = {
     await page.mouse.down(); await step(80); await page.mouse.up(); await step(2);
     const x = await sc((sc) => sc.player.x);
     check('holding Click walks it along', x > 380, `x ${x.toFixed(0)}`);
-    await press('f');
+    await press("Shift");
     check('F opens the plan', await sc((sc, k) => k.sides.player.placing));
     const t0 = await sc((sc, k) => k.sides.player.tier);
     await page.mouse.wheel({ deltaY: -100 }); await step(2);
@@ -327,12 +327,12 @@ const SECTIONS = {
     await page.mouse.down(); await step(2); await page.mouse.up(); await step(2);
     await shot('50-plan');
     const n = await sc((sc, k) => k.meteors.filter((m) => m.held).length);
-    await press('f'); await step(5);
+    await press("Shift"); await step(5);
     check('Click places, F drops', n >= 1 && await sc((sc, k) => !k.sides.player.placing && k.sides.player.pattern?.length > 0), `${n} placed`);
     await sc((sc, k) => { k.sides.player.skyReadyAt = 0; });
     await page.mouse.down({ button: 'right' }); await step(2); await page.mouse.up({ button: 'right' }); await step(2);
     check('right-click plans again', await sc((sc, k) => k.sides.player.placing));
-    await press('f'); await step(5);
+    await press("Shift"); await step(5);
     await press('r'); await step(3);
     check('R reaps', (await sc((sc) => sc.player.getCooldownRatio('grav-reap'))) < 1);
     await sc((sc) => { sc.player.ultCharge = 9999; });
@@ -349,7 +349,7 @@ const SECTIONS = {
     await startMatch('fire', 'gravity');
     await sc((sc, k) => {
       sc.player.maxHp = 50000; sc.player.hp = 50000; sc.npc.maxHp = 50000; sc.npc.hp = 50000;
-      k.up = () => true; k.mastered = (o) => o === 'npc'; k.bindSlot = (o) => (o === 'npc' ? 'f' : null);
+      k.up = () => true; k.mastered = (o) => o === 'npc'; k.hasApocalypse = (o) => o === 'npc';
       window.__casts = {};
       for (const m of ['doPierce', 'doMeteor', 'doReap', 'doUnbound', 'botApocalypse', 'launchHeld', 'burstHeld', 'shatter', 'capture', 'floatStruck', 'crashLand']) {
         const o = k[m].bind(k); k[m] = (...a) => { window.__casts[m] = (window.__casts[m] ?? 0) + 1; return o(...a); };

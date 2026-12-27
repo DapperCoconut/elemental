@@ -21,13 +21,10 @@ const ULT_MIN_TIMER_MS = 5000;
 /** Ultimate price: a flat floor plus a little for every second of the old cooldown. */
 const ULT_BASE_COST = 60;
 const ULT_COST_PER_SEC = 6;
-/**
- * Ultimates charged by a resource of their own kit, which keep it: Metal's
- * blood bar — and Myth's rocket, a Final Destiny gun that only wears a Q.
- */
 /** Atom's frail health: damage landing on it is multiplied by this. */
 export const ATOM_FRAIL_MULT = 1.5;
-const SELF_CHARGED_ULTIMATES = new Set(['metal-clot-armor', 'myth-rocket', 'astra-singularity']);
+/** Q abilities that are not paid for in ult charge: Myth's rocket (a Final Destiny gun that only wears a Q) and Astra's Singularity. */
+const SELF_CHARGED_ULTIMATES = new Set(['myth-rocket', 'astra-singularity']);
 
 const stationaryTrackers = new WeakMap<object, { x: number; y: number; lastMovedAt: number }>();
 
@@ -67,7 +64,7 @@ export interface DamageOpts {
    * Online PvP: this hit was computed on the attacker's machine and relayed. Every
    * multiplier stage (crit, vulnerability, armour, caps) already ran there against a
    * replica carrying the same passives, so only the local absorb layers — invincibility,
-   * absorber, shields, clotted/weak HP — are applied again here.
+   * absorber, shields, weak HP — are applied again here.
    */
   netApplied?: boolean;
   /**
@@ -144,6 +141,10 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
    */
   public mythVulnStacks = 0;
   public mythVulnUntil = 0;
+  /** Light's sun blasts: phase stacks (0–3) and their shared `Date.now()` expiry. Read through `lightPhase`. */
+  public lightPhaseStacks = 0;
+  public lightPhaseUntil = 0;
+  get lightPhase(): number { return Date.now() < this.lightPhaseUntil ? this.lightPhaseStacks : 0; }
   /** Myth — The Crowd: jeered until this `Date.now()` timestamp, 10% more damage taken. */
   public mythJeeredUntil = 0;
   /**
@@ -168,8 +169,6 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
   }
   public shieldCharges = 0;
   public shieldHp = 0;
-  /** Metal R+ (Blood Clottage): dark-red HP layer. Absorbs damage at half rate and is spent before normal HP. */
-  public clottedHp = 0;
   /** Gray "weak HP" layer. Absorbs damage like shield HP (bonus), but decays 3/s. */
   public weakHp = 0;
   /**
@@ -305,11 +304,18 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
   public goldSpeedMult = 1;
   /**
    * Gold's Rebirth (and Gilded Augment): gold health, a layer of its own spent after Sap HP and
-   * before clotted HP. Like Sap it is health, not a shield — what it loses is damage taken — and
+   * before blood health. Like Sap it is health, not a shield — what it loses is damage taken — and
    * whatever it loses is reported to {@link onGoldHpAbsorb}, which is how it pays the alchemist.
    */
   public goldHp = 0;
   public onGoldHpAbsorb: ((spent: number) => void) | null = null;
+  /**
+   * Metal's Bloodsteel: blood health, the same kind of layer, on top of max health and spent before
+   * real health. While there is any, the knight is wearing the armour; MetalKit reads the rest from
+   * {@link onBloodHpAbsorb}. Called from inside `takeDamage`, so it must not deal damage itself.
+   */
+  public bloodHp = 0;
+  public onBloodHpAbsorb: ((spent: number) => void) | null = null;
   /**
    * Magnet Mastery (Mag-Lev): a magnetised body caught on the magnet's maglev ground is held back.
    * Written every frame by MagnetKit (its one writer), read by Husk.moveSpeed; the duel pair is
@@ -686,7 +692,7 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
   public onPinnedAbsorb: ((spent: number) => void) | null = null;
   /**
    * Cloth's Thick Skin artwork: incoming hits stop counting as piercing, so every absorb layer
-   * — invincibility, the absorber, shields, weak HP, clotted HP and Pinned HP — gets to see them.
+   * — invincibility, the absorber, shields, weak HP, blood health and Pinned HP — gets to see them.
    */
   public pierceImmune = false;
   /** Cloth's Quick artworks, multiplied into every cooldown the tailor pays. */
@@ -713,7 +719,7 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
    */
   public devotionFaith = 0;
   /**
-   * Wood: Sap HP, amber health of its own — spent after weak HP and before clotted HP, but a hit
+   * Wood: Sap HP, amber health of its own — spent after weak HP and before blood health, but a hit
    * it takes is damage taken, not a block. It takes 25% less than the hit ({@link SAP_TAKEN}).
    * Whatever it loses is reported to {@link onSapAbsorb}.
    */
@@ -934,8 +940,10 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
    * onto the nearest summons off this fighter's 'damaged' event.
    */
   public soulTankIncomingMult = 1;
-  /** Soul's Full Tilt (Q+): scene time until which this fighter is half-turned and every husk hunts it. */
-  public soulTiltUntil = 0;
+  /** Soul's Reaping, for the status tray: the execution limit of a running chain in %, 0 with none. */
+  public soulReapLimit = 0;
+  /** A body was executed at 100%, so the next Reaping goes for the enemy. */
+  public soulReapFinal = false;
   /**
    * World-boss wards. Owned solely by WorldBossKit's `wards` phase gimmick, which is why it
    * is not folded into `wardIncomingMult` — Soul rewrites that one every frame on both
@@ -1489,7 +1497,7 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
   public slimeConfuseVy = 0;
   public slimeConfuseDirUntil = 0;
 
-  /** Venom Purge (the Purging poison, element `slime`): until this scene-clock time every buff is stripped and kept off, and positive speed boosts are suppressed (SlimeKit). */
+  /** Venom — Purging: until this scene-clock time they keep throwing up, losing a buff each time (VenomSymptoms). */
   public purgedUntil = 0;
   /** Venom Purge: multiplier applied on top of a fighter's own speed calc — used to cancel a baked-in variant speed bonus (invasion husks). Default 1. */
   public purgeSpeedMult = 1;
@@ -1499,37 +1507,21 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
    * only the count, so the status tray and the online mirror can read it.
    */
   public toxinStacks = 0;
-  /** Venom — Disintegrating: rotting for 5 a second until this scene-clock time. SlimeKit ticks it. */
+  /** Venom's four poisons (scene clock); VenomSymptoms does what they do. Disintegrating: chunks drop off, taking max health. */
   public venomRotUntil = 0;
-  /** Venom — Disintegrating: 3% more damage taken per stack (max 5) until `venomVulnUntil` (scene clock). */
-  public venomVulnStacks = 0;
-  public venomVulnUntil = 0;
-  /** Venom — Paralyzing: no dashes or dodges, and acid underfoot is slow and slippery (scene clock). */
+  /** Venom — Paralyzing: seizures. */
   public venomParalyzedUntil = 0;
-  /** Venom — Melting: double damage while on the venom's acid, and the body drips acid (scene clock). */
+  /** Venom — Melting: slow, wide and dripping acid. */
   public venomMeltingUntil = 0;
-  /** SlimeKit writes this every frame: 2 while melting *and* standing on the poisoner's acid. */
-  public venomMeltIncomingMult = 1;
+  /** SlimeKit writes this every frame: 0.5 while a venom is in goo form, for shots only (read where a Projectile lands). */
+  public venomShotMult = 1;
   /**
-   * Venom's own boons (scene clock), indexed like the poisons: 0 Disintegrating (damage reduction
-   * on its acid), 1 Paralyzing (speed on its acid), 2 Purging (damage dealt on its acid), 3 Melting
-   * (healing on its acid). Self-Inject (Click+) and a drunk blood bottle (F+) set them; SlimeKit reads them.
+   * Venom's own boons (scene clock), indexed like the poisons: 0 Disintegrating (loose flesh),
+   * 1 Paralyzing (twitch reflex), 2 Purging (projectile vomit), 3 Melting (goo form). Self-Inject (Click+) sets them.
    */
   public venomBoonUntil: number[] = [0, 0, 0, 0];
   /** Venom — Self-Inject (Click+): the venom's own toxin, 0–100. Each stack makes every new positive effect on it last 2% longer. */
   public venomSelfToxin = 0;
-  /**
-   * Venom — Poison Synergy (E+), Paralyzing + Purging: until this scene-clock time every ability
-   * in `venomLockIds` (the ones that move their caster) refuses to cast. SlimeKit writes both.
-   */
-  public venomLockUntil = 0;
-  public venomLockIds: ReadonlySet<string> | null = null;
-  /** What Disintegrating's vulnerability does to incoming damage right now. */
-  venomVulnMult(): number {
-    return this.venomVulnStacks > 0 && this.scene.time.now < this.venomVulnUntil
-      ? 1 + 0.03 * Math.min(5, this.venomVulnStacks) : 1;
-  }
-
   public earthStunnedUntil = 0;
   /** Earth Mastery — Dust Screen: while active, Husk AI wanders/misfires instead of pathfinding normally. */
   public confusedWanderUntil = 0;
@@ -1549,10 +1541,17 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
   /** Fate Mastery — Vulnerable curse: the next hit taken is doubled, then this clears. */
   public vulnerableNextHit = false;
   /**
-   * Fate's Cursed Talisman: while one orbits this fighter, every hit it takes has this chance to
-   * crit for 2x. Written only by FateKit (set on attach, zeroed when the talisman breaks).
+   * Fateweaver's karma: every hit this fighter takes has this chance to crit for 2x. Written only
+   * by FateKit, from its own karma bar.
    */
   public fateCurseCrit = 0;
+  /**
+   * Clover Cleave, the Buff card, the dice and the tarot cards, whichever side they landed on.
+   * Written every frame by FateKit. `fateOutgoingMult` is for bodies that are not a duellist.
+   */
+  public fateIncomingMult = 1;
+  public fateOutgoingMult = 1;
+  public fateCooldownMult = 1;
   /**
    * Fate's Dice of Doom: the chance a hit misses outright (a held 5, a clicked 5), plus
    * `fateSureDodges` — hits that are guaranteed to miss (the 5's dice barrage). Written only by
@@ -1839,10 +1838,8 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
    */
   public starIncomingMult = 1;
 
-  /** Metal Mastery — Natural Clot: flat amount subtracted from every incoming hit. Default 0. */
+  /** Flat amount subtracted from every incoming hit. Default 0. */
   public flatDamageReduction = 0;
-  /** Metal Mastery — Steel Shield: incoming damage multiplier while the shield is up. Default 1. */
-  public steelShieldMult = 1;
 
   // ── Gauntlet card stat fields ────────────────────────────────────────
   /** Card: reduces all incoming damage. Default 1 (Protected card). */
@@ -2142,7 +2139,7 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
       if (isCrit) {
         amount = Math.round(amount * (critCtx?.mult ?? 2));
       }
-      // Fate's Cursed Talisman: the cursed take a 2x crit on any hit, whoever threw it.
+      // Fateweaver's karma: they take a 2x crit on any hit, whoever threw it.
       if (!isCrit && !opts?.selfInflicted && amount > 0 && this.fateCurseCrit > 0 && Math.random() < this.fateCurseCrit) {
         isCrit = true;
         amount = Math.round(amount * 2);
@@ -2151,8 +2148,8 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
       // Tallied here: after the crit roll (a crit really is a bigger hit) but before every
       // mitigation multiplier on the line below, which is what "damage aimed at you" means.
       this.rawDamageTaken += amount;
-      let mitigation = trueDamage ? 1 : this.incomingDamageMultiplier * this.gauntletDamageTakenMult * this.bribeIncomingMult * this.smokeIncomingMult * this.cardDamageTakenMult * this.droneArmorMult * this.kineticShieldMult * this.steelShieldMult * this.empoweredIncomingMult * this.potionArmorMult * this.hopelessIncomingMult * this.justiceIncomingMult * this.magmaIncomingMult * this.waxIncomingMult * this.clayIncomingMult * this.conquestIncomingMult * this.passionIncomingMult * this.quantumIncomingMult * this.deathIncomingMult * this.journalIncomingMult * this.paperIncomingMult * this.psychicIncomingMult * this.bindIncomingMult * this.illusionIncomingMult * this.soundIncomingMult * this.artifactIncomingMult * this.clothIncomingMult * this.marrowIncomingMult * this.woodIncomingMult * this.orderIncomingMult * this.wardIncomingMult * this.soulTankIncomingMult * this.bossWardIncomingMult * this.fortuneIncomingMult * this.dreamIncomingMult * this.duneIncomingMult * this.radiationIncomingMult * this.lifeIncomingMult * this.magicIncomingMult * this.mutationIncomingMult * this.mapArmorMult * this.starIncomingMult * this.perkIncomingMult * this.paintIncomingMult * this.venomMeltIncomingMult * this.venomVulnMult() * this.savorArmorMult * this.savorIncomingMult * this.netDefenseMult * this.islesIncomingMult * this.bossSigIncomingMult * this.giftIncomingMult * this.leatherIncomingMult * this.romanceIncomingMult * this.gooIncomingMult * this.alcoholIncomingMult * this.amberIncomingMult * this.corrosionIncomingMult * this.eclipseIncomingMult * this.glassIncomingMult * this.stoneIncomingMult * this.timeIncomingMult * this.atomArmorMult * this.atomVulnMult * this.mercuryIncomingMult * this.alkalineIncomingMult * this.shadowIncomingMult * this.iceIncomingMult * this.painIncomingMult * (1 + 0.05 * this.glassShards)
-        * (opts?.source instanceof Fighter && opts.source !== this ? opts.source.romanceOutgoingMult * opts.source.savorOutgoingMult * opts.source.codeOutgoingMult * opts.source.forsakeOutgoingMult * opts.source.alkalineOutgoingMult * opts.source.mirrorOutgoingMult * opts.source.spliceOutgoingMult : 1);
+      let mitigation = trueDamage ? 1 : this.incomingDamageMultiplier * this.gauntletDamageTakenMult * this.bribeIncomingMult * this.smokeIncomingMult * this.cardDamageTakenMult * this.droneArmorMult * this.kineticShieldMult * this.empoweredIncomingMult * this.potionArmorMult * this.hopelessIncomingMult * this.justiceIncomingMult * this.magmaIncomingMult * this.waxIncomingMult * this.clayIncomingMult * this.conquestIncomingMult * this.passionIncomingMult * this.quantumIncomingMult * this.deathIncomingMult * this.journalIncomingMult * this.paperIncomingMult * this.psychicIncomingMult * this.bindIncomingMult * this.illusionIncomingMult * this.soundIncomingMult * this.artifactIncomingMult * this.clothIncomingMult * this.marrowIncomingMult * this.woodIncomingMult * this.orderIncomingMult * this.wardIncomingMult * this.soulTankIncomingMult * this.bossWardIncomingMult * this.fortuneIncomingMult * this.dreamIncomingMult * this.duneIncomingMult * this.radiationIncomingMult * this.lifeIncomingMult * this.magicIncomingMult * this.mutationIncomingMult * this.mapArmorMult * this.starIncomingMult * this.perkIncomingMult * this.paintIncomingMult * this.savorArmorMult * this.savorIncomingMult * this.netDefenseMult * this.islesIncomingMult * this.bossSigIncomingMult * this.giftIncomingMult * this.leatherIncomingMult * this.romanceIncomingMult * this.gooIncomingMult * this.alcoholIncomingMult * this.amberIncomingMult * this.corrosionIncomingMult * this.eclipseIncomingMult * this.glassIncomingMult * this.stoneIncomingMult * this.timeIncomingMult * this.atomArmorMult * this.atomVulnMult * this.mercuryIncomingMult * this.alkalineIncomingMult * this.shadowIncomingMult * this.iceIncomingMult * this.painIncomingMult * this.fateIncomingMult * (1 + 0.05 * this.glassShards)
+        * (opts?.source instanceof Fighter && opts.source !== this ? opts.source.romanceOutgoingMult * opts.source.savorOutgoingMult * opts.source.codeOutgoingMult * opts.source.forsakeOutgoingMult * opts.source.alkalineOutgoingMult * opts.source.mirrorOutgoingMult * opts.source.spliceOutgoingMult * opts.source.fateOutgoingMult : 1);
       // Ruin's spikes turn armour inside out — 25% less damage taken comes back as 25% more.
       // Only a net *buff* is flipped; a fighter already taking extra damage is left alone.
       if (mitigation < 1 && this.scene.time.now < this.buffsInvertedUntil) mitigation = 2 - mitigation;
@@ -2188,7 +2185,7 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
         this.vulnerableNextHit = false;
       }
       // Metal Mastery — Natural Clot: flat reduction on the final amount. A fully-absorbed
-      // hit spends nothing (no shield charge, no clotted HP) — it simply bounces off.
+      // hit spends nothing (no shield charge, no blood health) — it simply bounces off.
       const flatReduction = trueDamage ? 0 : Math.max(this.flatDamageReduction, this.netFlatReduction);
       if (flatReduction > 0) {
         amount = Math.max(0, amount - flatReduction);
@@ -2257,8 +2254,7 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
 
     if (!pierce && this.shieldCharges > 0) {
       this.shieldCharges--;
-      // A charge blocking a hit rings; the layers below (shield HP, weak HP,
-      // clotted HP) only soak it, so they get the duller absorb thud instead.
+      // A charge blocking a hit rings; the layers below (shield HP, weak HP) only soak it, so they get the duller absorb thud instead.
       Sfx.playAt('shield-block', this.x);
       if (this.shieldCharges === 0) Sfx.playAt('shield-break', this.x, { volume: 0.7 });
       if (!this.forceInvisible) {
@@ -2323,6 +2319,15 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
       sapSpent += goldSpent;
       this.onGoldHpAbsorb?.(goldSpent);
     }
+    // Metal: Bloodsteel, the same kind of layer.
+    if (!pierce && this.bloodHp > 0 && amount > 0) {
+      const bloodSpent = Math.min(this.bloodHp, amount);
+      this.bloodHp -= bloodSpent;
+      amount -= bloodSpent;
+      sapSpent += bloodSpent;
+      Sfx.playAt('clang', this.x, { rate: 0.9, volume: 0.4 });
+      this.onBloodHpAbsorb?.(bloodSpent);
+    }
     // Creation: cog health, the same kind of layer at the full rate of the hit.
     if (!pierce && this.cogHp > 0 && amount > 0) {
       const cogSpent = Math.min(this.cogHp, amount);
@@ -2340,23 +2345,6 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
       amount = spent >= bite - 0.001 ? 0 : Math.max(0, Math.round(amount - spent / 0.6));
       sapSpent += spent;
       if (spent > 0) Sfx.playAt('shield-absorb', this.x, { rate: 1.5, volume: 0.7 });
-    }
-
-    // Metal R+ (Blood Clottage): clotted HP is spent before normal HP and soaks
-    // damage at half rate — 50 incoming removes 25 clotted and deals 25 through.
-    if (!pierce && this.clottedHp > 0 && amount > 0) {
-      const clotAbsorb = Math.min(this.clottedHp, amount / 2);
-      this.clottedHp = Math.max(0, this.clottedHp - clotAbsorb);
-      amount = Math.max(0, amount - clotAbsorb * 2);
-      if (clotAbsorb > 0) Sfx.playAt('shield-absorb', this.x, { rate: 0.8, volume: 0.85 });
-      if (amount === 0) {
-        this.emit('damaged', 0);
-        if (!this.forceInvisible) {
-          this.setAlpha(0.7);
-          this.scene.time.delayedCall(200, () => { if (this.active) this.setAlpha(this.forceInvisible ? 0 : 1); });
-        }
-        return;
-      }
     }
 
     // Cloth F (Pin Cushion): Pinned HP is spent before normal HP, and spent *faster* than the
@@ -2486,9 +2474,7 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
       this.healBoostCarry = owed - amount;
     }
     const before = this.hp;
-    // Clotted HP occupies part of the max-HP pool — normal HP can only refill
-    // up to what isn't clotted, so total (hp + clottedHp) never exceeds maxHp.
-    this.hp = this.uncappedHp ? this.hp + amount : Math.min(this.maxHp - this.clottedHp, this.hp + amount);
+    this.hp = this.uncappedHp ? this.hp + amount : Math.min(this.maxHp, this.hp + amount);
     // Already above max (an uncapped body that lost the flag): a heal never takes health away.
     if (this.hp < before) this.hp = before;
     const actual = this.hp - before;
@@ -2569,6 +2555,14 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
     this.disarmedUntil = Math.max(this.disarmedUntil, Date.now() + ms);
   }
 
+  /** An ability fired for this fighter rather than by it: relayed online at the point it went, not at the cursor. */
+  castAimed(abilityId: string, ctx: CastContext): boolean {
+    this.pendingCastAim = { x: ctx.targetX, y: ctx.targetY };
+    const ok = this.castAbility(abilityId, ctx);
+    this.pendingCastAim = null;
+    return ok;
+  }
+
   castAbility(abilityId: string, ctx: CastContext): boolean {
     const ability = this.element.abilities.find((a) => a.id === abilityId);
     if (!ability) return false;
@@ -2581,9 +2575,6 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
     if (now < this.disarmedUntil || now < this.chickenUntil) return false;
     if (now < this.silencedUntil && ability.displayKey !== 'Click') return false;
     if (now < (this.lockouts.get(abilityId)?.until ?? 0)) return false;
-    // Venom's Paralyzing + Purging synergy: anything that moves its caster is simply off. A replica's
-    // casts were already allowed on its own machine.
-    if (!this.netGhost && this.venomLockIds?.has(abilityId) && this.scene && this.scene.time.now < this.venomLockUntil) return false;
     if (this.isChargedUltimate(ability)) {
       if (this.ultCharge + 0.001 < this.ultCost(ability)) return false;
     } else if (now - (this.cooldowns.get(abilityId) ?? 0) < this.storedCooldown(abilityId, ability)) return false;
@@ -2657,7 +2648,7 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
     const ultimateExtra = ability.isUltimate ? this.ultimateCooldownMult : 1;
     return ability.cooldown * (this.cooldownMult || 1) * this.netCooldownMult
       * this.amputationCooldownMult * this.deathDelayCooldownMult * this.dreamCooldownMult
-      * this.justiceCooldownMult * this.perkCooldownMult * this.psychicCooldownMult * this.techCooldownMult * this.clothCooldownMult * this.goldCooldownMult * this.bindCooldownMult * this.giftCooldownMult * this.amberCooldownMult * this.creationCooldownMult * this.airShredCooldownMult() * ultimateExtra
+      * this.justiceCooldownMult * this.perkCooldownMult * this.psychicCooldownMult * this.techCooldownMult * this.clothCooldownMult * this.goldCooldownMult * this.bindCooldownMult * this.giftCooldownMult * this.amberCooldownMult * this.creationCooldownMult * this.fateCooldownMult * this.airShredCooldownMult() * ultimateExtra
       * this.woodCooldownMult * (ability.displayKey === 'Click' ? this.woodClickCooldownMult : 1)
       * (this.focusCooldown?.((ability as { id?: string }).id ?? '') ?? 1);
   }
@@ -3006,7 +2997,7 @@ export class Fighter extends Phaser.Physics.Arcade.Sprite {
     if (this.atomFrailHp > 0 && (Date.now() >= this.atomFrailUntil || this.hp <= 0)) this.atomFrailHp = 0;
     if (this.atomFrailHp > this.hp) this.atomFrailHp = Math.max(0, this.hp);
     if (this.glassAway || this.atomInside || this.forsakeHell) this.healthBar.blank();
-    else this.healthBar.update(this.x, this.y, this.hp, this.shieldHp, this.chargeRatio, this.clottedHp, this.weakHp, this.chargeColor, this.sapHp, this.goldHp, this.temperedHp, this.moneyPerHp, this.atomFrailHp, this.brittleChunks.length > 0 ? this.brittleHp : 0);
+    else this.healthBar.update(this.x, this.y, this.hp, this.shieldHp, this.chargeRatio, this.bloodHp, this.weakHp, this.chargeColor, this.sapHp, this.goldHp, this.temperedHp, this.moneyPerHp, this.atomFrailHp, this.brittleChunks.length > 0 ? this.brittleHp : 0);
   }
 
   destroy(fromScene?: boolean): void {

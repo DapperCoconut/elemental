@@ -104,7 +104,6 @@ export class SkinsKit {
   soundColor(owner: Owner, base: number): number { return this.remap(owner, base); }
   lightColor(owner: Owner, base: number): number { return this.remap(owner, base); }
   magnetColor(owner: Owner, base: number): number { return this.remap(owner, base); }
-  metalColor(owner: Owner, base: number): number { return this.remap(owner, base); }
   plasmaColor(owner: Owner, base: number): number { return this.remap(owner, base); }
   gunpowderColor(owner: Owner, base: number): number { return this.remap(owner, base); }
   echoColor(owner: Owner, base: number): number { return this.remap(owner, base); }

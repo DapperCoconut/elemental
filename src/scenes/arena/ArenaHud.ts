@@ -4,9 +4,9 @@ import Phaser from 'phaser';
 import { Ability } from '../../elements/Ability';
 import { quantumElement } from '../../elements/quantum';
 import { ELEMENT_MAP } from '../../elements/ElementRegistry';
-import { slotAbility, QUANTUM_SLOTS, SIXTH_SLOT_KEY } from '../../data/QuantumLoadout';
+import { slotAbility, QUANTUM_SLOTS } from '../../data/QuantumLoadout';
 import * as PlayerData from '../../data/PlayerData';
-import { getEnhancement } from '../../data/Mastery';
+import { getEnhancement, MASTERY_SLOT, masteryBinds } from '../../data/Mastery';
 import * as UI from '../../ui';
 import { abilityTags } from '../../data/AbilityTags';
 import type { ArenaScene, AbilityBarEntry } from '../ArenaScene';
@@ -30,17 +30,18 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
   const cards: Array<{ ab: Ability; el: string }> = lo
     ? QUANTUM_SLOTS.flatMap((k) => { const ab = slotAbility(lo.slots[k], k, lo.altQ); return ab ? [{ ab, el: lo.slots[k] }] : []; })
     : trayAbilities(arena.elementId).map((ab) => ({ ab, el: arena.elementId }));
-  // Quantum Mastery's sixth key gets a card of its own: a stand-in ability carrying the
-  // enhancement's text, so the loop below can draw it like any other and the bind lookup
-  // (keyed off the G slot) gold-frames it.
+  // The mastery ability gets a sixth card on SHIFT (Quantum's belongs to its sixth slot's element):
+  // a stand-in ability carrying the enhancement's text, so the loop below draws it like any other.
+  // A City run drafts its mastery mid-match, so the card is built hidden and shown when it lands.
   const six = lo?.sixth;
-  const sixEnh = six ? getEnhancement(six.elementId, six.enhId) : undefined;
-  if (six && sixEnh) {
-    cards.push({
-      el: six.elementId,
-      ab: { id: sixEnh.id, name: sixEnh.name, description: sixEnh.description, displayKey: SIXTH_SLOT_KEY, cooldown: 0, cast: () => {} },
-    });
-  }
+  const masteryEl = lo ? six?.elementId ?? '' : arena.elementId;
+  const cityHidden = !!arena.cityRun && !arena.cityLoadout().masteryOn();
+  const masteryId = lo ? six?.enhId : cityHidden ? masteryBinds(masteryEl)[MASTERY_SLOT] : arena.masteryBindFor(MASTERY_SLOT);
+  const masteryEnh = getEnhancement(masteryEl, masteryId ?? '');
+  const masteryAb: Ability | null = masteryEnh
+    ? { id: masteryEnh.id, name: masteryEnh.name, description: masteryEnh.hudDescription ?? masteryEnh.description, displayKey: 'SHIFT', cooldown: 0, cast: () => {} }
+    : null;
+  if (masteryAb) cards.push({ ab: masteryAb, el: masteryEl });
   const abilities = cards.map((c) => c.ab);
 
   // Ability tray: a machined band, not a flat strip. Lit rule along the top
@@ -50,7 +51,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
   const trayAccent = lo ? quantumElement.color : (ELEMENT_MAP[arena.elementId]?.color ?? UI.C.arcane);
   UI.drawAbilityTrayBand(arena.add.graphics().setDepth(20), W, trayTop, cardH + 4, trayAccent);
 
-  const totalWidth = Math.max(5, abilities.length) * cardW; // 5-wide, or 6 for a mastered Quantum
+  const totalWidth = Math.max(5, abilities.length) * cardW; // 5-wide, or 6 with a mastery ability
   const startX = W / 2 - totalWidth / 2 + cardW / 2;
 
   const fillColors: Record<string, number> = {
@@ -249,7 +250,7 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'soul-arise':           0x9966cc,
     'soul-grave':           0x7722aa,
     'soul-death-whistle':   0x553388,
-    'soul-turn':            0x9955ee,
+    'soul-reaping':         0x9955ee,
     // Hunt — human
     'hunt-crossbow':      0xcc4400,
     'hunt-blast':         0xff6600,
@@ -298,7 +299,8 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'fate-card-throw':   0x88eecc,
     'fate-side-shuffle': 0x44aacc,
     'fate-dice-of-doom': 0xffcc44,
-    'fate-cursed-talisman': 0x7733cc,
+    'fate-clover-cleave': 0x3fbf5a,
+    'fateweaver':        0xc22a3a,
     'fate-all-in':       0xff4400,
     'baton':              0xa82c48,
     'crescendo':          0xf0c04e,
@@ -313,10 +315,11 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     'magnet-mecha':       0x1f5fbf,
     // Metal
     'metal-slash':        0x8899aa,
-    'metal-fire-at-will': 0xffcc66,
-    'metal-reinforce':    0x446688,
-    'metal-chain-tether': 0x667788,
-    'metal-blood-clot':   0x882233,
+    'metal-siphon':       0xd21f3c,
+    'metal-chakram':      0xc9a24a,
+    'metal-scrap-shield': 0x667788,
+    'metal-bloodsteel':   0x8b0f1e,
+    'blood-letter':       0xff5a70,
     // Plasma
     'plasma-burst':           0xcc44ff,
     'plasma-arena':           0xaa22cc,
@@ -677,21 +680,16 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     const x = startX + i * cardW;
     const compact = !!row;
 
-    // A bound mastery ability takes over this slot's card entirely — name, blurb, and cooldown id.
-    const slotKey = ab.displayKey.toLowerCase();
-    // Quantum's five slots carry no binds of their own; its one mastery ability is the sixth card.
-    const bind = lo ? (slotKey === SIXTH_SLOT_KEY.toLowerCase() ? lo.sixth?.enhId ?? null : null)
-      : arena.masteryBindFor(slotKey);
-    const boundEnh = getEnhancement(cardEl, bind ?? '');
-    const cardId = boundEnh ? boundEnh.id : ab.id;
-    const cardColor = boundEnh ? 0xffaa00 : (fillColors[ab.id] ?? 0x4466aa);
+    const mastery = ab === masteryAb;
+    const cardId = ab.id;
+    const cardColor = mastery ? 0xffaa00 : (fillColors[ab.id] ?? 0x4466aa);
 
     // The card is its own accent: a notched plate tinted by the ability
-    // colour, gold-framed when a mastery ability has taken the slot.
+    // colour, gold-framed for the mastery ability.
     const bg = arena.add.graphics().setDepth(21);
     const px = x - (cardW - 4) / 2;
     const py = top;
-    UI.drawAbilityCardPlate(bg, px, py, cardW - 4, h, cardColor, !!boundEnh);
+    UI.drawAbilityCardPlate(bg, px, py, cardW - 4, h, cardColor, mastery);
     if (row) arena.spliceTrayRows?.[row].push(new Phaser.Geom.Rectangle(px, py, cardW - 4, h));
 
     const fill = arena.add
@@ -701,20 +699,25 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
 
     // The label and sub-label are kept as hidden text: kits still rename cards by writing
     // them, and the face reads the label back. The tray itself prints no descriptions.
-    const lbl = arena.add.text(x, hudY, `${ab.displayKey}  ${boundEnh ? boundEnh.name : ab.name}`, {
+    const lbl = arena.add.text(x, hudY, `${ab.displayKey}  ${ab.name}`, {
       fontSize: '11px', fontFamily: UI.FONT_DISPLAY,
     }).setVisible(false);
-    const desc = arena.add.text(x, hudY, boundEnh ? (boundEnh.hudDescription ?? boundEnh.description) : ab.description, {
+    const desc = arena.add.text(x, hudY, ab.description, {
       fontSize: '9px', fontFamily: UI.FONT_UI,
     }).setVisible(false);
-    cardNames.set(cardId, boundEnh ? boundEnh.name : ab.name);
+    cardNames.set(cardId, ab.name);
     const face = new UI.AbilityCardFace(arena, px, py, cardW - 4, h, cardColor,
-      ab.displayKey, !!boundEnh, resolveCard, 23, compact);
+      ab.displayKey, mastery, resolveCard, 23, compact);
 
     arena.abilityBars.push({
       fill, abilityId: cardId, maxWidth: cardW - 4, lbl, desc, baseFillColor: cardColor,
-      ability: lo && !boundEnh ? ab : undefined, face,
+      ability: lo && !mastery ? ab : undefined, face,
     });
+    if (mastery && cityHidden) {
+      const parts = [bg, fill, ...face.objects()] as unknown as Phaser.GameObjects.Components.Visible[];
+      for (const o of parts) o.setVisible(false);
+      arena.showMasteryCard = () => { for (const o of parts) o.setVisible(true); arena.showMasteryCard = null; };
+    }
     if (arena.elementId === 'ink') {
       arena.inkHudCards.push({ objs: [bg, fill, ...face.objects()], x, y: hudY, w: cardW - 4, h: cardH - 4, key: ab.displayKey, abilityId: cardId, lbl });
     }
@@ -730,34 +733,30 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
   // as the first row so a transform swaps the tray's contents without changing its look.
   const buildRow = (
     list: Ability[], fills: AbilityBarEntry[], cards: Phaser.GameObjects.GameObject[], fallback: number,
-    elId?: string,
   ) => {
-    // A row belonging to another element carries that element's binds, not the live one's —
-    // Quantum's dormant half is a different element with its own mastery loadout.
-    const binds = arena.legends ? (elId === arena.elementId ? arena.masterySlotBinds : {}) : elId && PlayerData.isMasteryEnabled(elId) ? PlayerData.getMasteryBinds(elId) : {};
     list.forEach((ab, i) => {
       const x = startX + i * cardW;
-      const boundEnh = elId ? getEnhancement(elId, binds[ab.displayKey.toLowerCase()] ?? '') : null;
-      const cardColor = boundEnh ? 0xffaa00 : (fillColors[ab.id] ?? fallback);
+      const mastery = ab === masteryAb;
+      const cardColor = mastery ? 0xffaa00 : (fillColors[ab.id] ?? fallback);
       const bg = arena.add.graphics().setDepth(21).setVisible(false);
       const px = x - (cardW - 4) / 2;
       const py = hudY - (cardH - 4) / 2;
-      UI.drawAbilityCardPlate(bg, px, py, cardW - 4, cardH - 4, cardColor, !!boundEnh);
+      UI.drawAbilityCardPlate(bg, px, py, cardW - 4, cardH - 4, cardColor, mastery);
       const fill = arena.add.rectangle(px, hudY, 0, cardH - 4, cardColor, 0.45)
         .setOrigin(0, 0.5).setDepth(22).setVisible(false);
-      const lbl = arena.add.text(x, hudY, `${ab.displayKey}  ${boundEnh ? boundEnh.name : ab.name}`, {
+      const lbl = arena.add.text(x, hudY, `${ab.displayKey}  ${ab.name}`, {
         fontSize: '11px', fontFamily: UI.FONT_DISPLAY,
       }).setVisible(false);
       const desc = arena.add.text(x, hudY,
-        boundEnh ? (boundEnh.hudDescription ?? boundEnh.description) : ab.description, {
+        ab.description, {
           fontSize: '9px', fontFamily: UI.FONT_UI,
         }).setVisible(false);
-      cardNames.set(boundEnh ? boundEnh.id : ab.id, boundEnh ? boundEnh.name : ab.name);
+      cardNames.set(ab.id, ab.name);
       const face = new UI.AbilityCardFace(arena, px, py, cardW - 4, cardH - 4, cardColor,
-        ab.displayKey, !!boundEnh, resolveCard);
+        ab.displayKey, mastery, resolveCard);
       face.setVisible(false);
       fills.push({
-        fill, abilityId: boundEnh ? boundEnh.id : ab.id,
+        fill, abilityId: ab.id,
         maxWidth: cardW - 4, lbl, desc, baseFillColor: cardColor, face,
       });
       cards.push(bg, fill, ...face.objects());
@@ -770,10 +769,9 @@ export function createArenaHud(arena: ArenaScene, W: number, H: number): void {
     buildRow(arena.playerElement.abilities.slice(10, 15), arena.huntHybridFills, arena.huntHybridHudCards, 0xcc5522);
   } else if (arena.elementId === 'justice') {
     arena.justiceGroundFills = [...arena.abilityBars];
-    // The element id is passed so the flight row carries the mastery bind too: Vigilante
-    // Vengeance is one ability sitting on one slot, and that slot exists in both stances.
-    buildRow(arena.playerElement.abilities.slice(5, 10), arena.justiceFlightFills,
-      arena.justiceFlightHudCards, 0xa8ccff, 'justice');
+    // Vigilante Vengeance is on SHIFT in both stances, so the flight row carries its card too.
+    buildRow([...arena.playerElement.abilities.slice(5, 10), ...(masteryAb ? [masteryAb] : [])], arena.justiceFlightFills,
+      arena.justiceFlightHudCards, 0xa8ccff);
   }
 
   UI.drawDodgeKeycap(arena.add.graphics().setDepth(21), W - 50, hudY, trayAccent);

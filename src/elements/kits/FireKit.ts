@@ -210,6 +210,8 @@ export interface FireArenaApi {
   readonly fKey: Phaser.Input.Keyboard.Key;
   readonly rKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  readonly shiftKey: Phaser.Input.Keyboard.Key;
   readonly nukeChanneling: boolean;
   readonly width: number;
   readonly height: number;
@@ -218,7 +220,7 @@ export interface FireArenaApi {
   readonly isOnline: boolean;
   /** The player's burn lives on the arena (playerBurningUntil), not on the Fighter. */
   readonly playerBurning: boolean;
-  /** Mastery enhancement id bound over the given ability slot, or null if that slot is unchanged. */
+  /** The mastery ability on `slot` (only `'shift'` has one), or null. */
   masteryBindFor(slot: string): string | null;
   /** Online: broadcast a bindable mastery cast so the peer's sim replays it. */
   broadcastMasteryCast(enhId: string): void;
@@ -623,8 +625,7 @@ export class FireKit {
   handleInput(time: number, delta: number, pointer: Phaser.Input.Pointer, mouseX: number, mouseY: number): void {
     const { player, scene, eKey, fKey, rKey, qKey, nukeChanneling } = this.arena;
     const playerCtx = this.arena.buildPlayerContext(mouseX, mouseY);
-    // Whichever slot the player bound Heatwave onto replaces that slot's normal ability.
-    const hwSlot = this.arena.masteryActive ? this.heatwaveSlot() : null;
+    const heatwave = this.arena.masteryActive ? this.hasHeatwave() : null;
     // Cached for the avatar rig, which runs in update() and has no pointer of its own.
     this.aimX = mouseX;
     this.aimY = mouseY;
@@ -704,12 +705,13 @@ export class FireKit {
         this.playerAvatar?.setHold(null);
       }
 
+      // ── SHIFT: Heatwave (mastery) ──
+      if (heatwave && Phaser.Input.Keyboard.JustDown(this.arena.shiftKey)) this.tryCastHeatwave(time, mouseX, mouseY);
+
       // ── E: Flame Dash ─────────────────────────────────────────────
       const eJustDown = Phaser.Input.Keyboard.JustDown(eKey);
 
-      if (hwSlot === 'e') {
-        if (eJustDown) this.tryCastHeatwave(time, mouseX, mouseY);
-      } else if (eJustDown) {
+      if (eJustDown) {
         const dashStartX = player.x;
         const dashStartY = player.y;
         const dashed = player.castAbility('flame-dash', playerCtx);
@@ -743,18 +745,14 @@ export class FireKit {
       // The upgrade changes what the charge does when it goes off, not how it is thrown,
       // so both paths are one cast — everything else happens on the fuse in update().
       if (Phaser.Input.Keyboard.JustDown(rKey)) {
-        if (hwSlot === 'r') {
-          this.tryCastHeatwave(time, mouseX, mouseY);
-        } else if (player.castAbility('pressure-bomb', playerCtx)) {
+        if (player.castAbility('pressure-bomb', playerCtx)) {
           this.playerAvatar?.play('slam', aimAngle);
         }
       }
 
       // ── F: Flame Body / Flame Affinity upgrade ────────────────────
       if (Phaser.Input.Keyboard.JustDown(fKey)) {
-        if (hwSlot === 'f') {
-          this.tryCastHeatwave(time, mouseX, mouseY);
-        } else if (this.arena.hasUpgrade('f')) {
+        if (this.arena.hasUpgrade('f')) {
           // Flame Affinity: toggle with enhanced effects
           this.flameBodyActive = !this.flameBodyActive;
           this.enhancedFlameBody = this.flameBodyActive;
@@ -773,9 +771,7 @@ export class FireKit {
 
       // ── Q: Flame Nuke / Flame Charge upgrade ──────────────────────
       if (Phaser.Input.Keyboard.JustDown(qKey)) {
-        if (hwSlot === 'q') {
-          this.tryCastHeatwave(time, mouseX, mouseY);
-        } else if (this.hasSupernova(player)) {
+        if (this.hasSupernova(player)) {
           // Alternate ultimate: Flame Nuke (and its Q+ Flame Charge) is not on this body at all.
           if (player.castAbility('supernova', playerCtx)) this.playerAvatar?.play('raise', aimAngle, 300);
         } else if (this.arena.hasUpgrade('q') && (this.flameBodyActive || this.enhancedFlameBody) && player.getCooldownRatio('flame-nuke') >= 1) {
@@ -804,12 +800,9 @@ export class FireKit {
     this.firePointerWasDown = pointer.isDown;
   }
 
-  /** The ability slot Heatwave is bound over this match, or null if it isn't bound anywhere. */
-  private heatwaveSlot(): string | null {
-    for (const slot of ['e', 'r', 'f', 'q']) {
-      if (this.arena.masteryBindFor(slot) === 'heatwave') return slot;
-    }
-    return null;
+  /** Whether this side has the mastery ability this match. */
+  private hasHeatwave(): boolean {
+    return this.arena.masteryBindFor('shift') === 'heatwave';
   }
 
   /**

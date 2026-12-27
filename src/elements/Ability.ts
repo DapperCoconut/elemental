@@ -116,7 +116,7 @@ export interface CastContext {
   soulArise: () => void;
   soulGrave: (tx: number, ty: number) => void;
   soulDeathWhistle: (tx: number, ty: number) => void;
-  soulTurn: () => void;
+  soulReaping: () => void;
   // Hunt — human form
   huntCrossbow: (tx: number, ty: number) => void;
   /** `chargeMs` is the E+ Mine Blast hold; 0 for the uncharged cone. */
@@ -146,7 +146,7 @@ export interface CastContext {
   fateThrowCard: (tx: number, ty: number) => void;
   fateSideShuffle: () => void;
   fateDiceOfDoom: () => void;
-  fateCursedTalisman: () => void;
+  fateCloverCleave: () => void;
   fateAllIn: () => void;
   // Magnet (abstract combined: electricity + slime)
   magnetCoin: (tx: number, ty: number) => void;
@@ -158,14 +158,6 @@ export interface CastContext {
   magnetRecall: () => void;
   magnetZip: (tx: number, ty: number) => void;
   magnetHover: (on: boolean) => void;
-  // Metal (abstract combined: electricity + fate)
-  metalSlash: (tx: number, ty: number) => void;
-  metalFlailCraft: () => void;
-  /** NPC-only: trigger an idle flail into a swing (the player does this by clicking directly in MetalKit). */
-  metalTriggerFlailSwing: () => void;
-  metalBloodTransfusionTick: () => void;
-  metalChainTether: (tx: number, ty: number) => void;
-  metalClotArmor: () => void;
   // Plasma (abstract combined: electricity + light)
   plasmaBurst: (tx: number, ty: number) => void;
   plasmaUnstableArena: (tx: number, ty: number) => void;

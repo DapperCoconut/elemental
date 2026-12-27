@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 import { drawBottle } from '../potions/PotionArt';
 import { cleanKeys, drunkKeys } from '../potions/PotionSave';
 import * as PlayerData from '../data/PlayerData';
-import { isMasteryComplete } from '../data/Mastery';
+import { isMasteryComplete, masteryBinds } from '../data/Mastery';
 import { getQuantumLoadout, loadoutElements, upgradesFor } from '../data/QuantumLoadout';
 import { focusLabel } from '../data/Focuses';
 import { Net, NetMsg, NetStatus, NetMatchMode, NetPartyMember, NetPartySel, MAX_PLAYERS } from '../network/NetworkManager';
@@ -397,7 +397,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
     // being finished, so the lobby does too.
     this.mySel.masteryOn = PlayerData.isMasteryEnabled(elementId)
       && ((elementId !== 'fortune' && elementId !== 'gluttony' && elementId !== 'psychic' && elementId !== 'magnet' && elementId !== 'radiation' && elementId !== 'passion' && elementId !== 'sound' && elementId !== 'dream') || isMasteryComplete(elementId));
-    this.mySel.masteryBinds = this.mySel.masteryOn ? PlayerData.getMasteryBinds(elementId) : {};
+    this.mySel.masteryBinds = this.mySel.masteryOn ? masteryBinds(elementId) : {};
     this.mySel.skin = PlayerData.getEquippedSkin(elementId);
 
     this.loadFocuses(elementId);

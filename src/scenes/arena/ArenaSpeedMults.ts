@@ -40,8 +40,7 @@ export function computeSpeedMults(arena: ArenaScene, time: number, delta: number
   } else if (arena.elementId === 'slime') {
     arena.playerSpeedMult = arena.slimeKit.getPlayerSpeedMult();
   } else if (arena.elementId === 'fate') {
-    arena.playerSpeedMult = 1;
-    // Kit applies Buff/Dice of Doom speed mods via applyPlayerSpeedMult
+    arena.playerSpeedMult = 1; // clovers, the Buff card and the dice come in with the kits below
   } else if (arena.elementId === 'light') {
     // Light Lance drives the player body directly (car-mode physics) while held —
     // see LightKit.update(). This mult only matters for the moments it isn't.
@@ -83,12 +82,15 @@ export function computeSpeedMults(arena: ArenaScene, time: number, delta: number
   // Registered kits, while either side is their element (Fear: the slasher's crawl, cut legs).
   const kitsInPlay = arena.kits.all.filter((k) => arena.playerIs(k.id) || arena.npcElement.id === k.id);
   for (const k of kitsInPlay) arena.playerSpeedMult *= k.getPlayerSpeedMult?.() ?? 1;
+  // Fate's clover can end up on either side, whatever that side's element is.
+  arena.playerSpeedMult *= arena.fateKit.speedMult('player');
 
   arena.npcSpeedMult = 1;
   const fireNpcSpeed = arena.fireKit.getNpcSpeedMult();
   if (fireNpcSpeed !== null) arena.npcSpeedMult = fireNpcSpeed;
   else if (time < arena.npcGeyserBuffUntil) arena.npcSpeedMult = 1.5;
   for (const k of kitsInPlay) arena.npcSpeedMult *= k.getNpcSpeedMult?.() ?? 1;
+  arena.npcSpeedMult *= arena.fateKit.speedMult('npc');
   arena.npcSpeedMult *= arena.focusKit.speedMult('npc');
   // Air NPC: likewise, while the kit is jabbing for it.
   if (arena.npcElement.id === 'air') {
@@ -313,11 +315,8 @@ export function computeSpeedMults(arena: ArenaScene, time: number, delta: number
   // generic multiplier in the game is covered without any kit having to know about it. After
   // Ruin's flip on purpose — a split buff turned inside out should still be a split.
 
-  // ── Venom: an npc serpent under the acid, or shed down to quicker scales ──
+  // ── Venom: an npc serpent under the acid, or pouring along it as goo ──
   arena.npcSpeedMult *= arena.slimeKit.getNpcSpeedMult();
-  // ── Venom Purge: suppress positive speed multipliers while purged ──
-  if (time < arena.player.purgedUntil) arena.playerSpeedMult = Math.min(arena.playerSpeedMult, 1);
-  if (time < arena.npc.purgedUntil) arena.npcSpeedMult = Math.min(arena.npcSpeedMult, 1);
   // ── Silence F+ Despress: 10% slower per stack ──
   arena.playerSpeedMult *= arena.player.despressSlowMult();
   arena.npcSpeedMult *= arena.npc.despressSlowMult();

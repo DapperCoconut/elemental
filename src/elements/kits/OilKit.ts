@@ -142,6 +142,8 @@ export interface OilArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  get shiftKey(): Phaser.Input.Keyboard.Key;
   get wKey(): Phaser.Input.Keyboard.Key;
   get aKey(): Phaser.Input.Keyboard.Key;
   get sKey(): Phaser.Input.Keyboard.Key;
@@ -177,7 +179,7 @@ export interface OilArenaApi {
   getSceneHeight(): number;
   /** True only when the player is oil AND Oil Mastery is switched on. */
   get masteryActive(): boolean;
-  /** Mastery enhancement id bound over the given ability slot, or null if that slot is unchanged. */
+  /** The mastery ability on `slot` (only `'shift'` has one), or null. */
   masteryBindFor(slot: string): string | null;
   /** Online: broadcast a bindable mastery cast so the peer's sim replays it. */
   broadcastMasteryCast(enhId: string): void;
@@ -698,11 +700,8 @@ export class OilKit {
     const onDial = this.fleetDialCaptures(pointer);
     if (pointer.leftButtonDown() && !right && !onDial) this.triggerArmLaser('player', mx, my);
 
-    // A slot the Turret is bound over no longer fires its base ability.
-    const turretSlot = this.arena.masteryActive ? this.turretSlot() : null;
-
     // E: On a Roll (barrel)
-    if (turretSlot !== 'e' && Phaser.Input.Keyboard.JustDown(this.arena.eKey)) {
+    if (Phaser.Input.Keyboard.JustDown(this.arena.eKey)) {
       if (player.getCooldownRatio('barrel-roll') >= 1) {
         if (this.playerBarrel?.active) {
           this.explodeBarrel(this.playerBarrel, 'player', false);
@@ -716,7 +715,7 @@ export class OilKit {
     }
 
     // R: Drone Destroy (unchanged)
-    if (turretSlot !== 'r' && Phaser.Input.Keyboard.JustDown(this.arena.rKey)) {
+    if (Phaser.Input.Keyboard.JustDown(this.arena.rKey)) {
       if (player.getCooldownRatio('drone-destroy') >= 1 && this.playerDrones.length > 0) {
         this.playPlayerGesture('punch', this.aimFrom(player, mx, my));
         this.doLaunchDrone(mx, my, 'player');
@@ -725,7 +724,7 @@ export class OilKit {
     }
 
     // F: Shredder
-    if (turretSlot !== 'f' && Phaser.Input.Keyboard.JustDown(this.arena.fKey)) {
+    if (Phaser.Input.Keyboard.JustDown(this.arena.fKey)) {
       if (player.getCooldownRatio('shield-gen') >= 1) {
         // Heaved out in front, so the arm swings across rather than jabbing.
         this.playPlayerGesture('sweep', this.aimFrom(player, mx, my));
@@ -735,7 +734,7 @@ export class OilKit {
     }
 
     // Q: Train Morph
-    if (turretSlot !== 'q' && Phaser.Input.Keyboard.JustDown(this.arena.qKey)) {
+    if (Phaser.Input.Keyboard.JustDown(this.arena.qKey)) {
       if (player.getCooldownRatio('train-morph') >= 1 && !this.playerTrainActive) {
         this.playPlayerGesture('raise', this.aimFrom(player, mx, my), 900);
         this.doStartTrainMorph('player');
@@ -2857,19 +2856,9 @@ export class OilKit {
 
   // ── Oil Mastery: Turret ───────────────────────────────────────────────────
 
-  /** The slot the Turret is bound over this match, or null when it is unbound. */
-  private turretSlot(): 'e' | 'r' | 'f' | 'q' | null {
-    for (const s of ['e', 'r', 'f', 'q'] as const) {
-      if (this.arena.masteryBindFor(s) === 'turret') return s;
-    }
-    return null;
-  }
-
-  private turretKey(slot: 'e' | 'r' | 'f' | 'q'): Phaser.Input.Keyboard.Key {
-    return slot === 'e' ? this.arena.eKey
-      : slot === 'r' ? this.arena.rKey
-      : slot === 'f' ? this.arena.fKey
-      : this.arena.qKey;
+  /** Whether this side has the mastery ability this match. */
+  private hasTurret(): boolean {
+    return this.arena.masteryBindFor('shift') === 'turret';
   }
 
   /** 0 = just cast, 1 = ready. Drives the HUD bar for the bound slot. */
@@ -2884,11 +2873,10 @@ export class OilKit {
   private handleTurretInput(
     time: number, delta: number, pointer: Phaser.Input.Pointer, mx: number, my: number,
   ): void {
-    const slot = this.turretSlot();
-    if (!slot) return;
+    if (!this.hasTurret()) return;
 
     // Cast: straight into the seat. Recast: climb out, and the turret comes apart.
-    if (Phaser.Input.Keyboard.JustDown(this.turretKey(slot)) && !this.playerTrainActive) {
+    if (Phaser.Input.Keyboard.JustDown(this.arena.shiftKey) && !this.playerTrainActive) {
       if (this.turret) this.destroyTurret('Dismount', '#2fd6c0');
       else this.trySummonTurret(time);
     }

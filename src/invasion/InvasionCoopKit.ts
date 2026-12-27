@@ -117,10 +117,11 @@ interface GhostShot {
  * Kit-private relays (pseudo-casts) that are also sent between co-op allies. Most of a kit's
  * online relays were written for a mirrored duel against an enemy; only the ones checked
  * against a shared, unmirrored arena belong here. `emx-`: Emotion's army. `wdx-`: Wood (cosmetic).
+ * `fte-`: Fate, whose replayed side has no targets while it is an ally. `soul-reap/drain`: the same.
  */
 export function isCoopRelayId(id: string): boolean {
   // Alkaline's relays share the `alk-` prefix with its real cast ids, so they are named one by one.
-  return id.startsWith('emx-') || id.startsWith('wdx-') || id.startsWith('elx-') || /^alk-(s|x|fm|db|ig|ak)(:|$)/.test(id);
+  return id.startsWith('emx-') || id.startsWith('wdx-') || id.startsWith('elx-') || id.startsWith('fte-') || /^soul-(reap|drain):/.test(id) || /^alk-(s|x|fm|db|ig|ak)(:|$)/.test(id);
 }
 
 /**
@@ -724,6 +725,7 @@ export class InvasionCoopKit {
       fa: p.facingAngle,
       sap: Math.round(p.sapHp),
       ghp: Math.round(p.goldHp),
+      bhp: Math.round(p.bloodHp),
       tmp: Math.round(p.temperedHp),
     });
   }
@@ -1110,6 +1112,7 @@ export class InvasionCoopKit {
         ally.fighter.netSyncVitals(msg.hp, msg.maxHp, msg.shieldHp, msg.shieldCharges);
         ally.fighter.sapHp = msg.sap ?? 0;
         ally.fighter.goldHp = msg.ghp ?? 0;
+        ally.fighter.bloodHp = msg.bhp ?? 0;
         ally.fighter.temperedHp = msg.tmp ?? 0;
         ally.downed = msg.downed ?? false;
         ally.fighter.downed = ally.downed;

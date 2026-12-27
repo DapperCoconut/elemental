@@ -114,11 +114,11 @@ export const electricityToLight: FocusSet = {
     {
       id: 'fate-hexer', elementId: 'fate', name: 'Hexer', emoji: '🪬', tint: 0xa858f0,
       description: 'Take it off, if you like. It would prefer you did.',
-      showcase: 'fate-cursed-talisman',
+      showcase: 'fate-clover-cleave',
       gains: [
-        'The talisman adds 20% more crit chance, 35% in all',
-        'It stays on for 20 seconds instead of 12',
-        'Shoot it off and it bursts, dealing 30 to whoever wore it',
+        'Clover leaves hit 60% harder',
+        'A clover is theirs after 15 damage instead of 25',
+        'It lasts 50% longer on an enemy',
       ],
       costs: [
         'Side Shuffle deals three cards behind you instead of five',
@@ -193,8 +193,8 @@ export const electricityToLight: FocusSet = {
       description: 'Set them up like dominoes.',
       showcase: 'prism-ramp',
       gains: [
-        'Prism Ramps launch five lances instead of three',
-        'A lance that flies into another of your ramps sets it off too, for 12 damage a lance',
+        'Landing off a Prism Ramp also throws five lances of 12 damage each',
+        'A lance that flies into one of your ramps sets it off for five more',
         'Prism Ramp comes back 30% sooner',
       ],
       costs: [
@@ -208,8 +208,8 @@ export const electricityToLight: FocusSet = {
       description: 'Burn at both ends.',
       showcase: 'light-supernova',
       gains: [
-        'Supernova fires a second beam out of your back',
-        'It turns twice as fast after your cursor',
+        'Supernova throws a second star that bounces the opposite way and hits as hard as you do',
+        'You both bounce 25% faster',
         'It costs 25% less to charge',
       ],
       costs: [
@@ -228,7 +228,7 @@ export const electricityToLight: FocusSet = {
         'Each one refills in 3 seconds instead of 5',
       ],
       costs: [
-        'Supernova burns for 4 seconds from top speed instead of 6',
+        'Supernova lasts 4 seconds from top speed instead of 6',
         'Only three Prism Ramps can stand instead of five',
       ],
       stats: { cooldowns: { blink: 0.6 } },

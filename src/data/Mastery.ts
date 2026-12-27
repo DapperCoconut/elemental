@@ -9,21 +9,16 @@ export interface MasteryRequirement {
   isBest?: boolean;
 }
 
-/** Ability slots a mastery ability can be bound to. Click is deliberately excluded. */
-export type MasterySlot = 'e' | 'r' | 'f' | 'q';
-/** The slots a bindable may take. Click and E are never replaceable — `'e'` stays in the type only so
- *  kits that scan every key keep compiling; an old save's E bind is ignored on read. */
-export const MASTERY_SLOTS: MasterySlot[] = ['r', 'f', 'q'];
+/** The one slot a mastery ability sits on: SHIFT, a key of its own. It never replaces an ability. */
+export const MASTERY_SLOT = 'shift';
 
 export interface MasteryEnhancement {
-  /** Stable id — used as the ability id when this enhancement is bound to a slot. */
+  /** Stable id — also the ability id of an active one. */
   id: string;
   name: string;
   description: string;
-  /** True for active abilities the player binds over one of their R/F/Q abilities (never Click or E). Passives omit it. */
+  /** True for the active ability, cast on SHIFT (at most one per element). Passives omit it. */
   bindable?: boolean;
-  /** Slots this enhancement may not be bound to — the MenuScene loadout refuses them as drop targets. */
-  excludeSlots?: MasterySlot[];
   /** Short blurb for the in-arena ability card (falls back to `description`). */
   hudDescription?: string;
 }
@@ -436,8 +431,8 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
       },
       {
         key: 'amalgamsTurned',
-        label: 'Turncoat',
-        howTo: 'Turn hostile bodies to your side with Turn (Q)',
+        label: 'Grim Harvest',
+        howTo: 'Execute summons with The Reaping (Q)',
         target: 50,
       },
     ],
@@ -445,14 +440,14 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
       {
         id: 'corpse-prince',
         name: 'Corpse Prince',
-        description: 'Passive: you start every match with a special corpse at the front of your queue — the Corpse Prince, an amalgam that still looks human, crowned and carrying a sword. 50 HP, a 6-damage sword and a 10-damage lunge. He cannot be Turned, never falls off a full queue, and when he dies he returns to your queue 12 seconds later — a permanent defender, on a cooldown.',
+        description: 'Passive: you start every match with a special corpse at the front of your queue — the Corpse Prince, an amalgam that still looks human, crowned and carrying a sword. 50 HP, a 6-damage sword and a 10-damage lunge. He never falls off a full queue, and when he dies he returns to your queue 12 seconds later — a permanent defender, on a cooldown.',
       },
       {
         id: 'grave-mistake',
         name: 'Grave Mistake',
         bindable: true,
-        hudDescription: 'Awaken a hostile Alpha; slay it to claim Soul Screech',
-        description: 'Destroy your nearest grave to awaken the Alpha Amalgam — a 340 HP mini-boss that turns on you. It bites for 20, blasts cones of green bullets that anti-heal you for 5s, crouches and leaps onto you (watch the cracked ring where it will land), and at 66% and 33% health howls the dead up out of the ground to help it. Under 33% it enrages: faster, wider cones, more leaps. Kill it for +10 Lantern kills and its corpse at the front of your queue: Arise raises it as your own Alpha with every one of those attacks. The ability then becomes Soul Screech: a 25-damage scream that heals nearby allies for half the HP you\'re missing this round, spilling the excess into weak HP. 12 second cooldown.',
+        hudDescription: 'Awaken a hostile Alpha; slay it to claim Soul Drain',
+        description: 'Destroy your nearest grave to awaken the Alpha Amalgam — a 340 HP mini-boss that turns on you. It bites for 20, blasts cones of green bullets that anti-heal you for 5s, crouches and leaps onto you (watch the cracked ring where it will land), and at 66% and 33% health howls the dead up out of the ground to help it. Under 33% it enrages: faster, wider cones, more leaps. Kill it for 10 souls. It breaks into five small husks that still hunt you, and each one leaves a corpse for your queue. The ability then becomes Soul Drain: a beam that holds onto whatever is nearest your cursor for 5 seconds, draining 4 damage every half second and healing every Amalgam near the target. Drain one of your own summons and the health comes to you instead. Souls make it stronger. 12 second cooldown.',
       },
     ],
   },
@@ -535,16 +530,16 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
     ],
     enhancements: [
       {
-        id: 'cycle',
-        name: 'Cycle',
-        description: 'Passive: right-click a card in your hand to bin it. Every third card you bin, the deck immediately deals you 2 fresh ones — so a hand full of dead draws can be churned straight back into something playable.',
+        id: 'force-the-hand',
+        name: 'Force the Hand of Fate',
+        description: 'Passive: a golden luck bar. Drawing plain cards, rolling 1 to 3, missing All In (more if you held it) and red clovers all fill it, and the fuller it is the more often an attack crits for 2x, which spends some. Now and then a card is dealt with a modifier: Twin throws twice, Lasting has 2 more throws, Honed hits 50% harder, Drawing deals you a card, Crimson sends out red cutting cards, Blessed heals you. Hold the button under the bar, or right-click, to pour luck into your next throw, die, clover or All In. Pour most of a bar for a sure modified card, a 5 or 6, or a clover that is never red. Pour a whole bar for three modifiers, two 6 dice, or a jackpot.',
       },
       {
-        id: 'tarot-of-fate',
-        name: 'Tarot of Fate',
+        id: 'fateweaver',
+        name: 'Fateweaver',
         bindable: true,
-        hudDescription: 'Greatly enchant the hovered card — 4x power, one curse',
-        description: 'The card your mouse is hovering becomes GREATLY ENCHANTED for its next throw: 4x a normal card, overruling (and never stacking with) a glyph. It also picks up a curse, shown as a small emoji on the card, which fires the moment you play it (or wager it). Painful 🩹 deals you 30. Immolating 🔥 burns every other card out of your hand. Weakening 🦠 slows you 33% for 10s. Confusing 🌀 inverts your WASD for 5s. Vulnerable 🦴 makes the next hit you take double. Cursed 💀 rains 15 purple bullets at you from the sides of the arena for 3 each. Stunning ⭐ locks you out of playing cards for 5s. Cocky 😈 makes All In stake your entire health bar on top of the cards for the rest of the match. Purging ✨ strips glyphs and great enchants off your whole hand and puts Tarot, Dice of Doom and Cursed Talisman on 20s cooldowns. 20 second cooldown.',
+        hudDescription: 'Put up the hood: tarot cards, a deck you build, and karma',
+        description: 'Become a hooded scribe with a deck of tarot cards. You start with 3 random cards and each has one use; a used card goes back round. Right-click draws one now, for karma. E dashes back and offers three cards for your deck, R rolls a permanent modifier onto the card you hold, F swirls dark orbs and redraws your hand, and Q burns cards out of your deck to drain karma. Karma makes hits on you crit, bends enemy shots toward you and, when high, calls down red lightning; taking damage pays it off. Tap this key for the ability it replaced, hold it to take the hood off. 20 second cooldown after leaving.',
       },
     ],
   },
@@ -591,9 +586,8 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
         id: 'plague-pal',
         name: 'Plague Pal',
         bindable: true,
-        excludeSlots: ['e'],
         hudDescription: 'Your pet virus dashes ahead and lashes nearby enemies with its tentacles',
-        description: 'A blobby virus pet follows you around. Casting sends it dashing out in front of you, where it throws out all its tentacles for 18 damage to every enemy nearby. 7 second cooldown. Equipping it adds a Plague Pal tree to the Evolve screen — Offensive, Defensive and Efficiency — that upgrades the pet on its own: harder lashes, rage from your viruses, exploding spores, a projectile-blocking shell that eats what it stops, healing, dodge, auto-aim, two charges, and the ultimates Zoochosis (it shoots bacteria by itself), Symbiosis (you merge with it) and Mitosis (two Pals). Cannot be bound over E.',
+        description: 'A blobby virus pet follows you around. Casting sends it dashing out in front of you, where it throws out all its tentacles for 18 damage to every enemy nearby. 7 second cooldown. Equipping it adds a Plague Pal tree to the Evolve screen — Offensive, Defensive and Efficiency — that upgrades the pet on its own: harder lashes, rage from your viruses, exploding spores, a projectile-blocking shell that eats what it stops, healing, dodge, auto-aim, two charges, and the ultimates Zoochosis (it shoots bacteria by itself), Symbiosis (you merge with it) and Mitosis (two Pals).',
       },
     ],
   },
@@ -636,11 +630,12 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
         description: 'Passive: after stepping through acid, you leave burning acid footprints for 5 seconds as you walk onto clean ground. Each print lasts ~3s and eats anyone standing on it like an acid puddle. Footprints laid within 3s of surfacing from Burrow are larger, darker, and hurt more.',
       },
       {
+        // Test Subject replaced Shed Skin; the id stays so saved bindings still work.
         id: 'shed-skin',
-        name: 'Shed Skin',
+        name: 'Test Subject',
         bindable: true,
-        hudDescription: 'Slough your skin: +15% speed, a ring of venom darts and a pool of acid',
-        description: 'No cooldown — instead, one shed is earned at each acidification milestone: 20%, 40%, 60% and 80% of the arena. Shedding makes you quicker: you move 15% faster for the rest of the match, stacking with every shed. You throw a spiralling barrage of 48 venom darts in every direction as you do — 1 damage and 1 toxin each — and leave a pool of acid and six splashes around you.',
+        hudDescription: 'Grow a sickly copy of the enemy: poison it and the real one catches it',
+        description: 'No cooldown. Instead, one Test Subject is earned at each acidification milestone: 20%, 40%, 60% and 80% of the arena. A sickly copy of the enemy grows out of your acid nearest the cursor and stands there for 10 seconds. Any poison you put in it, by shot, cluster or bomb, also goes into the real enemy at half length.',
       },
     ],
   },
@@ -652,41 +647,41 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
     requirements: [
       {
         key: 'flailHits',
-        label: 'Flail Master',
-        howTo: 'Smack enemies with a swinging flail',
+        label: 'Ring Thrower',
+        howTo: 'Hit enemies with the Chakram (R)',
         target: 150,
       },
       {
         key: 'transfusionHealed',
         label: 'Blood Doctor',
-        howTo: 'Heal HP by draining your blood bar with Blood Transfusion (R)',
+        howTo: 'Heal health with Blood Siphon (E)',
         target: 500,
       },
       {
         key: 'parries',
         label: 'Duelist',
-        howTo: 'Parry enemy projectiles with a Max-Charge Mighty Sabre (Click+)',
+        howTo: 'Slice Bounce your chakram (R+)',
         target: 25,
       },
       {
         key: 'bloodBladeKills',
         label: 'Forbidden Reaper',
-        howTo: 'Land the killing blow on enemies with the Blood Blade (Q+)',
+        howTo: 'Land the killing blow while wearing Bloodsteel (Q)',
         target: 5,
       },
     ],
     enhancements: [
       {
-        id: 'natural-clot',
-        name: 'Natural Clot',
-        description: 'Passive: all damage you take is reduced by 3. Chip hits and weak damage-over-time bounce off you entirely.',
+        id: 'bloodsteel-flail',
+        name: 'Bloodsteel Flail',
+        description: 'Passive: a flail hangs off you on a loose chain. Hit it with your sword to send it flying: the faster it goes, the harder it hits. It also bats your chakrams at enemies with more power. While you wear Bloodsteel it turns bloodsteel: it hits harder, drinks the puddles it touches into blood health, and any chakram it bats bounces off nearby blood puddles to hit again.',
       },
       {
-        id: 'steel-shield',
-        name: 'Steel Shield',
+        id: 'blood-letter',
+        name: 'Blood Letter',
         bindable: true,
-        hudDescription: 'Plant a shield that blocks shots and cuts damage 25%',
-        description: 'Spends 25% of your blood bar (needs at least that much) to plant a shield in front of you for 5 seconds. It blocks enemy projectiles outright and reduces all damage you take by 25% while it stands. Cast it while Clot Armor (Q) is active and the shield turns red — every projectile it blocks then sprays a full burst of blood shards. 8 second cooldown.',
+        hudDescription: 'Stab with a spear and hold it in them to bleed puddles',
+        description: 'Poke a metal spear forward for 18 damage and a medium blood puddle. If it hits, it stays out for 3 seconds: keep it on them to deal constant damage and spill small puddles. They bleed for 15 seconds after, dropping a small puddle every few seconds. It can also push your flail. 10 second cooldown.',
       },
     ],
   },
@@ -824,13 +819,13 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
       {
         key: 'trickHits',
         label: 'Showboat',
-        howTo: 'Hit entities with a sick trick — the Light Trick (F) burst',
+        howTo: 'Land a Light Trick (F), off a ramp or beside a foe',
         target: 100,
       },
       {
         key: 'drillHits',
-        label: 'Driller',
-        howTo: 'Skewer entities with a Prism Drill (hold R and drive your lance onto your own ramp)',
+        label: 'Hard Landing',
+        howTo: 'Hit foes with the light blast as you land off a Prism Ramp (R)',
         target: 50,
       },
       {
@@ -842,7 +837,7 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
       {
         key: 'speedOLightKills',
         label: 'Hit and Run',
-        howTo: 'Land the killing blow with a Supernova (Q) beam',
+        howTo: 'Land the killing blow by striking a foe during Supernova (Q)',
         target: 5,
       },
     ],
@@ -857,7 +852,7 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
         name: 'Killer Kebab',
         bindable: true,
         hudDescription: 'Enhance your lance — stabbed enemies ride it until you hit a wall',
-        description: 'Enhance your lance for 5 seconds. Anything you stab during that window is skewered onto it instead of taking the hit: they are dragged along wherever you drive, disarmed the whole time, and you can carry up to 3 at once. Ram a wall to rip them off for heavy damage — the more acceleration you have banked, the worse it is for them — and you take no wall damage at all while anything is on the lance. Riders that survive slide free on their own after 12 seconds. 20 second cooldown.',
+        description: 'Enhance your lance for 5 seconds. Anything you stab during that window is skewered onto it instead of taking the hit: they are dragged along wherever you drive, disarmed the whole time, and you can carry up to 3 at once. Every rider drags on you, steadily draining your speed, though phased ones weigh far less. Ram a wall to rip them off for heavy damage — the more speed you still have, the worse it is for them. The slam uses up all of your speed, but you take no wall damage while anything is on the lance. Riders that survive slide free on their own after 12 seconds. 20 second cooldown.',
       },
     ],
   },
@@ -1042,7 +1037,6 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
         id: 'beastling',
         name: 'Beastling',
         bindable: true,
-        excludeSlots: ['q'],
         hudDescription: 'Summon a beastling pup for 15s — it bites, fetches your grenades, and roars',
         description: 'Whistle up a beastling — a small, eager pup that trots after you and goes for whoever is closest. It bites for 5 every 2 seconds, double against anything with one of your bolts still in it, and it runs faster over a Hunter\'s Trail. Throw a grenade and it will fetch it: the fuse stops dead in its mouth while it sprints the thing to the enemy and sets it off on them. Roar makes it roar too, for a 20% slow over 5 seconds that stacks with your own. Under a Blood Moon it grows, speeds up and hits harder. Lasts 15 seconds, 30 second cooldown.',
       },
@@ -1136,9 +1130,6 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
         id: 'tempered-temptation',
         name: 'Tempered Temptation',
         bindable: true,
-        // The two course keys are the thing this ability exists to enhance; binding it over
-        // either one would leave it with nothing to work on.
-        excludeSlots: ['e', 'r'],
         hudDescription: 'Turn to glass for 16s: every course on the board goes cruel, your flintlock bursts, and a fall kills you',
         description: 'You temper. Your body goes to glass, and so does every course standing on the board — yours, theirs, all of it.\n\nA tempered course is a worse course. Flamethrowers open up across every gap between two pillars, burning for 13 a tick and cycling on and off on their own clock, so the only way past is to jump while they are down. Roughly half of the slabs become tempered glass that holds for two and a half seconds under your feet and then shatters out from under you — they come back four seconds later, and the grey starter block and the prize at the end never crumble. Every slab is a little narrower than it was.\n\nAnd while you are glass, a fall is not 20. It is the end of you.\n\nWhat you get for it: the flintlock fires a burst of three instead of one shot, each for half what the single would have hit for — five instead of three while the golden orb is on the barrel. And a Cursed Pyramid claimed while you are tempered leaves a mini idol behind, orbiting you with a 5-damage beam every 1.5 seconds, for the rest of the match.\n\nRe-cast to temper back down early. Casting Final Trail ends it too — that race clears the board, and it is not a course you built. 16 seconds, 34 second cooldown.',
       },
@@ -1231,10 +1222,6 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
         id: 'delay-the-inevitable',
         name: 'Delay The Inevitable',
         bindable: true,
-        // Q is the only thing in the entire element that moves the clock *back*. Bound over it,
-        // this ability would be eight seconds of pure cost with nothing left in the kit able to
-        // give them back — and it would take the other defensive window with it.
-        excludeSlots: ['q'],
         hudDescription: 'Put 8 seconds back on the clock, and spend them at half damage taken, +50% speed and a quarter dodge',
         description: 'Hold the hand of the clock back. Midnight moves 8 seconds further away — the only thing in the kit that ever makes the minute longer — and you spend those 8 seconds as something that cannot be finished off.\n\nWhile it runs: you take 50% less damage, move 50% faster, dodge 25% of everything, and regenerate 5 health a second. Space dodges carry three times as far, so the arena is one roll wide. The price on top of the clock is that your own cooldowns run 25% slower for the whole window — the delay is on everything, not only on them.\n\nThe katana never leaves the saya for it, so it is the one cast in the element that does not empty the sheath. 26 second cooldown.',
       },
@@ -1281,7 +1268,6 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
         id: 'yin-yang',
         name: 'Yin-Yang',
         bindable: true,
-        excludeSlots: ['e'],
         hudDescription: '3.5s to paint the ability bars — white on yours recharges them faster, black on theirs slower',
         description: 'For three and a half seconds your brush paints on cooldown bars instead of the floor. Hold the mouse over your own ability bars to paint them white, or over your opponent\'s — their tray appears at the top of the screen — to paint them black.\n\nOnly the bars you painted are touched. A fully white bar recharges twice as fast; a fully black one recharges at half speed. A few strokes is a little; covering the whole bar is the most.\n\nThe paint flakes off 30 seconds after it was laid. In Invasion there is no opponent tray, so black paint goes on the horde\'s one bar and slows every husk\'s attacks instead.\n\n40 second cooldown.',
       },
@@ -1448,10 +1434,6 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
         id: 'restructure',
         name: 'Restructure',
         bindable: true,
-        // The Herbology lotus is the only heal in the whole element, and this ability's price is
-        // paid in health. Bound over Q it would delete the one thing that pays it back — and take
-        // the Climax kills the mastery was earned with along with it.
-        excludeSlots: ['q'],
         hudDescription: 'Come apart into 14 sharp shards. Invisible and invincible while they are out; they reassemble at your cursor. Costs 25 HP, returned as weak HP',
         description: 'Tear yourself up.\n\nThe body goes into **14 shards** that fly out across the whole arena and ricochet off the walls. Each one cuts for **5** and opens the same bleed the pinwheel does — 2% of what the victim has left, every second, for 2 seconds. A shard can cut the same body twice, but not inside half a second, so a room full of them is a grinder rather than a single enormous hit.\n\nThere is nothing left of you while they are out. **Invisible and invincible** — no body, no health bar, and a bot has nothing to aim at, so it stops fighting and wanders. You cannot act either: no clicks, no keys, no book. You are a scatter of paper.\n\nAfter a couple of seconds they start turning round, one at a time, and coming to **your cursor**. You reassemble where they land — the pieces rebuild you as they arrive, so the whole thing doubles as a slow, unstoppable reposition that finishes wherever you were pointing. When the last one is back on, you are whole and the tray comes back.\n\nThe price is written into what comes back: **25 of your health is returned as weak HP**, the grey layer that soaks a hit and then drains away at 3 a second. You spend the reassembly watching it go. 32 second cooldown.',
       },
@@ -1555,7 +1537,7 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
         name: 'Brainstem',
         bindable: true,
         hudDescription: 'Ride the cell nearest your cursor: WASD walks it, Click is its attack. You become an invincible bone flower until it dies',
-        description: 'Take over **the summon nearest your cursor** and fight as it. **WASD walks the cell, Click is its attack** — a macrophage bites and feeds, a neutrophil stabs, a killer T throws its lunge when it is ready, and a T-cell hands its buff to the nearest cell it can touch.\n\nWhile you are out, your body folds into a **bone flower**: rooted to the spot and **invincible**. The ride lasts **until the cell dies** (at most 12 seconds), or press the bound key again to let go.\n\nNo cell on the board, no ride. **30 second cooldown**, counted from when the ride ends.',
+        description: 'Take over **the summon nearest your cursor** and fight as it. **WASD walks the cell, Click is its attack** — a macrophage bites and feeds, a neutrophil stabs, a killer T throws its lunge when it is ready, and a T-cell hands its buff to the nearest cell it can touch.\n\nWhile you are out, your body folds into a **bone flower**: rooted to the spot and **invincible**. The ride lasts **until the cell dies** (at most 12 seconds), or press SHIFT again to let go.\n\nNo cell on the board, no ride. **30 second cooldown**, counted from when the ride ends.',
       },
     ],
   },
@@ -1644,7 +1626,7 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
         name: 'Music-box',
         bindable: true,
         hudDescription: 'Hold to wind a music box, release to throw it. Its lullaby makes anyone standing in it drowsy — up to 20s after a 5s wind',
-        description: 'Hold the bound key to **wind up a music box** — the longer you wind it, the longer it plays. Let go to **throw it to your cursor**, where it opens and plays a lullaby: everyone standing in its reach grows **a little drowsy**, 4 every second.\n\nFive seconds of winding is the most it takes — **20 seconds of music** — and at five seconds it throws itself. **12 second cooldown.**',
+        description: 'Hold SHIFT to **wind up a music box** — the longer you wind it, the longer it plays. Let go to **throw it to your cursor**, where it opens and plays a lullaby: everyone standing in its reach grows **a little drowsy**, 4 every second.\n\nFive seconds of winding is the most it takes — **20 seconds of music** — and at five seconds it throws itself. **12 second cooldown.**',
       },
     ],
   },
@@ -1989,8 +1971,8 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
   },
   // Quantum's mastery is unlike every other: its three enhancements are not a passive and a
   // bindable of Quantum's own but three *permissions* on the customization page — see
-  // `QuantumLoadout.ts`. None of them is bindable, so the generic mastery loadout section
-  // (drag a chip onto R/F/Q) stays empty for it; the sixth key is a slot of its own.
+  // `QuantumLoadout.ts`. None of them is bindable, so Quantum
+  // has no SHIFT ability of its own: its sixth slot puts another element's there.
   quantum: {
     elementId: 'quantum',
     name: 'Quantum Mastery',
@@ -2032,7 +2014,7 @@ export const MASTERY_DEFS: Record<string, MasteryDef> = {
       {
         id: 'sixth-slot',
         name: 'Sixth Slot',
-        description: 'A sixth key, G, carrying any mastery ability from any entangled element whose mastery you have completed. Pressing G makes you that element for the cast, exactly as the five slots do; the ability keeps its own cooldown.',
+        description: 'A sixth slot, on SHIFT, carrying any mastery ability from any entangled element whose mastery you have completed. Pressing SHIFT makes you that element for the cast, exactly as the five slots do; the ability keeps its own cooldown.',
       },
       {
         id: 'alternate-collapse',
@@ -2099,7 +2081,13 @@ export function getMasteryDef(elementId: string): MasteryDef | undefined {
   return MASTERY_DEFS[elementId];
 }
 
-/** The mastery abilities for an element that the player can bind onto an ability slot. */
+/** `{ shift: ability id }` for an element with an active mastery ability, else empty. What the arena and the wire carry. */
+export function masteryBinds(elementId: string): Record<string, string> {
+  const enh = getBindableEnhancements(elementId)[0];
+  return enh ? { [MASTERY_SLOT]: enh.id } : {};
+}
+
+/** The active mastery ability of an element (a list of at most one). */
 export function getBindableEnhancements(elementId: string): MasteryEnhancement[] {
   return (MASTERY_DEFS[elementId]?.enhancements ?? []).filter((e) => e.bindable);
 }

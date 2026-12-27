@@ -149,7 +149,7 @@ const TAG_STYLE: Record<AbilityTag, { label: string; color: number }> = {
   recast: { label: 'RECAST', color: 0xc58bff },
 };
 
-const KEY_LABEL = /^\s*\[?(Click|Space|[A-Z0-9])\]?\s+([\s\S]+)$/;
+const KEY_LABEL = /^\s*\[?(Click|Space|SHIFT|[A-Z0-9])\]?\s+([\s\S]+)$/;
 const KEYCAP = 22;
 const NAME_X = 35;
 
@@ -191,10 +191,9 @@ export class AbilityCardFace {
     private readonly compact = false,
   ) {
     this.cy = y0 + h / 2;
-    const KEYCAP = this.KEYCAP;
     const NAME_X = this.NAME_X;
     this.key = scene.add.graphics().setDepth(depth);
-    this.keyText = scene.add.text(x0 + 7 + KEYCAP / 2, this.cy - 1, '', {
+    this.keyText = scene.add.text(x0 + 7 + this.capW / 2, this.cy - 1, '', {
       fontSize: '12px', fontFamily: FONT_DISPLAY, color: T.bright,
     }).setOrigin(0.5).setDepth(depth);
     this.name = scene.add.text(x0 + NAME_X, this.cy, '', {
@@ -248,7 +247,9 @@ export class AbilityCardFace {
   }
 
   private get KEYCAP(): number { return this.compact ? 15 : KEYCAP; }
-  private get NAME_X(): number { return this.compact ? 26 : NAME_X; }
+  /** SHIFT, the mastery ability's key, is a word: its cap is wider and the name moves over. */
+  private get capW(): number { return this.KEYCAP + (this.fallbackKey === 'SHIFT' ? 14 : 0); }
+  private get NAME_X(): number { return (this.compact ? 26 : NAME_X) + this.capW - this.KEYCAP; }
 
   private fitName(name: string): void {
     const avail = this.w - this.NAME_X - 7 - (this.compact && this.isUlt ? 38 : 0);
@@ -266,21 +267,21 @@ export class AbilityCardFace {
   }
 
   private drawKeycap(): void {
-    const KEYCAP = this.KEYCAP;
+    const KEYCAP = this.KEYCAP, capW = this.capW;
     const g = this.key;
     g.clear();
     const kx = this.x0 + 7;
     const ky = this.cy - KEYCAP / 2;
     const ready = this.ultReady;
     const rim = this.isUlt ? C.gold : lighten(this.accent, 0.25);
-    fillNotched(g, kx, ky + 2, KEYCAP, KEYCAP, 0x000000, 0.5, 5);
-    if (ready) drawGlow(g, kx, ky, KEYCAP, KEYCAP, C.gold, 0.5, 3, 2, 5);
-    fillNotchedGradient(g, kx, ky, KEYCAP, KEYCAP,
+    fillNotched(g, kx, ky + 2, capW, KEYCAP, 0x000000, 0.5, 5);
+    if (ready) drawGlow(g, kx, ky, capW, KEYCAP, C.gold, 0.5, 3, 2, 5);
+    fillNotchedGradient(g, kx, ky, capW, KEYCAP,
       mix(tintPlate(this.isUlt ? C.gold : this.accent, 0.32), 0xffffff, 0.1),
       darken(tintPlate(this.isUlt ? C.gold : this.accent, 0.14), 0.45), 1, 5, ALL_CORNERS, 6);
     // The dished face of the key.
-    fillNotched(g, kx + 3, ky + 2, KEYCAP - 6, KEYCAP - 7, 0xffffff, 0.06, 3);
-    strokeNotched(g, kx, ky, KEYCAP, KEYCAP, rim, ready ? 1 : 0.7, 1.25, 5);
+    fillNotched(g, kx + 3, ky + 2, capW - 6, KEYCAP - 7, 0xffffff, 0.06, 3);
+    strokeNotched(g, kx, ky, capW, KEYCAP, rim, ready ? 1 : 0.7, 1.25, 5);
 
     if (this.keyId === 'Click') {
       // A little mouse with its left button lit, rather than a word that will not fit.
@@ -302,7 +303,7 @@ export class AbilityCardFace {
       this.keyText.setFontSize(this.keyId.length > 1 ? 8 : this.compact ? 10 : 12);
       this.keyText.setColor(this.isUlt ? T.gold : T.bright);
     }
-    if (this.bound) fillStar(g, kx + KEYCAP - 1, ky + 1, 3.5, C.gold, 1);
+    if (this.bound) fillStar(g, kx + capW - 1, ky + 1, 3.5, C.gold, 1);
   }
 
   /** The ult pill (if any) leads, then the control tags, all on one row under the name. */

@@ -352,6 +352,8 @@ export interface IllusionArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  get shiftKey(): Phaser.Input.Keyboard.Key;
   get pointerWasDown(): boolean;
   get elementId(): string;
   get npcElementId(): string;
@@ -380,7 +382,7 @@ export interface IllusionArenaApi {
   hasUpgrade(slot: string): boolean;
   /** …and the online opponent's, so their upgraded tricks reproduce on this sim. */
   hasNpcUpgrade(slot: string): boolean;
-  /** Mastery: the enhancement bound over each of the player's slots this match. */
+  /** The mastery ability on `slot` (only `'shift'` has one), or null. */
   masteryBindFor(slot: string): string | null;
   /** …and the opponent's, so a Nightmare bot or a remote player wears its own mask. */
   npcMasteryBindFor(slot: string): string | null;
@@ -627,24 +629,17 @@ export class IllusionKit {
     const ctx = this.api.buildPlayerContext(mouseX, mouseY);
     const clicked = pointer.isDown && !this.api.pointerWasDown;
 
-    // Mastery: Masquerade takes over whichever slot it was bound to. Handled before the base
-    // keys because `JustDown` consumes the flag — testing the bind afterwards eats the press.
-    const mask = this.maskSlot('player');
-    if (mask) {
-      const key = mask === 'e' ? this.api.eKey : mask === 'r' ? this.api.rKey
-        : mask === 'f' ? this.api.fKey : this.api.qKey;
-      if (Phaser.Input.Keyboard.JustDown(key)) this.tryMasquerade('player', time);
-    }
+    if (this.hasMask('player') && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.tryMasquerade('player', time);
 
     if (clicked) p.castAbility('illusion-crack-shot', ctx);
-    if (mask !== 'e' && Phaser.Input.Keyboard.JustDown(this.api.eKey)) p.castAbility('illusion-veil', ctx);
-    if (mask !== 'r' && Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('illusion-relocate', ctx);
-    if (mask !== 'f' && Phaser.Input.Keyboard.JustDown(this.api.fKey)) {
+    if (Phaser.Input.Keyboard.JustDown(this.api.eKey)) p.castAbility('illusion-veil', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('illusion-relocate', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) {
       // F+ (Re-Trick): with a clone out, F is the swap — a recast, so the cooldown is not asked.
       if (this.guised('player') && this.up('player', 'f')) this.doRetrick('player');
       else p.castAbility('illusion-guise', ctx);
     }
-    if (mask !== 'q' && Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('illusion-dance', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('illusion-dance', ctx);
   }
 
   // ── Ability entry points (called from build*Context) ───────────────────────
@@ -1278,16 +1273,12 @@ export class IllusionKit {
 
   // ── Mastery: Masquerade ────────────────────────────────────────────────────
 
-  /** The slot Masquerade is bound over for this side, or null when it isn't bound. */
-  private maskSlot(owner: Owner): 'e' | 'r' | 'f' | 'q' | null {
+  /** Whether this side has the mastery ability this match. */
+  private hasMask(owner: Owner): boolean {
     const on = owner === 'player' ? this.api.masteryActive
       : this.api.npcMasteryActive && this.isIllusion('npc');
-    if (!on) return null;
-    for (const s of ['e', 'r', 'f', 'q'] as const) {
-      const bind = owner === 'player' ? this.api.masteryBindFor(s) : this.api.npcMasteryBindFor(s);
-      if (bind === 'masquerade') return s;
-    }
-    return null;
+    if (!on) return false;
+    return (owner === 'player' ? this.api.masteryBindFor('shift') : this.api.npcMasteryBindFor('shift')) === 'masquerade';
   }
 
   private tryMasquerade(owner: Owner, time: number): void {
@@ -1385,7 +1376,7 @@ export class IllusionKit {
       const alive = !!f && f.active && f.hp > 0;
 
       // A bot wears one on its own initiative. A remote player's mask belongs to their sim.
-      if (alive && !this.api.isOnline && this.maskSlot('npc') && !this.sides.npc.masked) {
+      if (alive && !this.api.isOnline && this.hasMask('npc') && !this.sides.npc.masked) {
         if (this.npcMaskAt === 0) this.npcMaskAt = time + NPC_MASK_OPENING_MS;
         else if (time >= this.npcMaskAt && time - this.sides.npc.maskCastAt >= MASK_COOLDOWN_MS) {
           this.sides.npc.maskCastAt = time;
@@ -1411,7 +1402,7 @@ export class IllusionKit {
     }
 
     // ── Us as illusionist: the bot deciding, blindly, when to reach ──
-    if (playerIll && !this.api.isOnline && this.maskSlot('player')) {
+    if (playerIll && !this.api.isOnline && this.hasMask('player')) {
       const bot = this.api.npc;
       if (bot && bot.active && bot.hp > 0) {
         if (this.sides.player.masked) {
@@ -2371,13 +2362,6 @@ export class IllusionKit {
     const victim: Owner = owner === 'player' ? 'npc' : 'player';
     if (this.onClone(victim, cx, cy, radius - CLONE_HIT_R)) this.cloneAbsorb(victim, damage);
   }
-
-  /**
-   * The slot the opponent gave up to Masquerade, so its AI stops casting what used to be
-   * there. Deliberately not "is it wearing one" — that is the one thing the other side of the
-   * fight is never allowed to be told, bot or not.
-   */
-  npcMaskSlot(): 'e' | 'r' | 'f' | 'q' | null { return this.maskSlot('npc'); }
 
   /**
    * R+ (Phantom): the blast's slow, on whoever is wearing the mark. Pulled by ArenaScene

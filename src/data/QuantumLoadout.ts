@@ -2,7 +2,7 @@ import { ELEMENT_MAP } from '../elements/ElementRegistry';
 import { withAltUlt } from '../elements/AltUltimates';
 import { Ability } from '../elements/Ability';
 import { ALT_ULT_SLOT } from './AltUlts';
-import { MASTERY_SLOTS, MasterySlot, getEnhancement, getMasteryDef, isMasteryComplete } from './Mastery';
+import { getEnhancement, getMasteryDef, isMasteryComplete } from './Mastery';
 import * as PlayerData from './PlayerData';
 
 /**
@@ -18,7 +18,7 @@ import * as PlayerData from './PlayerData';
  * - Plain Quantum carries abilities only — no upgrades, no perks, no masteries.
  * - Third State (Quantum's one shop upgrade) lets each slot's upgrade be switched on, when the
  *   player owns that upgrade for that element, and makes Quantum's own kit slottable.
- * - Quantum Mastery adds one borrowed mastery passive, a sixth key (G) carrying any mastery
+ * - Quantum Mastery adds one borrowed mastery passive, a sixth key (SHIFT) carrying any mastery
  *   ability, and an alternate-ultimate mode for the Q slot.
  *
  * The raw choices live in the save (`PlayerData.getQuantumSlots` and friends); this module
@@ -29,18 +29,11 @@ export type QuantumSlot = 'click' | 'e' | 'r' | 'f' | 'q';
 export const QUANTUM_SLOTS: QuantumSlot[] = ['click', 'e', 'r', 'f', 'q'];
 
 /** The sixth slot's key, as the tray and the customization page print it. */
-export const SIXTH_SLOT_KEY = 'G';
+export const SIXTH_SLOT_KEY = 'SHIFT';
 
 export interface QuantumSixth {
   elementId: string;
   enhId: string;
-  /**
-   * The slot the owning kit is told the ability is bound over. Kits cast a mastery ability by
-   * seeing their own R/F/Q key pressed while `masteryBindFor` names it there; the arena hands
-   * the kit the G key in that slot's place. F where the enhancement allows it, else R, else Q —
-   * preferring a slot the same element does not also occupy, so its base ability stays reachable.
-   */
-  over: MasterySlot;
 }
 
 export interface QuantumLoadout {
@@ -96,7 +89,7 @@ export function getQuantumLoadout(): QuantumLoadout {
   const passive = mastered && rawPassive && isMasteryCandidate(rawPassive) ? rawPassive : null;
 
   const rawSixth = PlayerData.getQuantumSixth();
-  const sixth = mastered && rawSixth ? resolveSixth(rawSixth, slots) : null;
+  const sixth = mastered && rawSixth ? resolveSixth(rawSixth) : null;
 
   const altQ = mastered && PlayerData.isQuantumAltQ() && PlayerData.isAltUltUnlocked(slots.q);
 
@@ -137,18 +130,11 @@ export function passiveEnhancements(elementId: string): { id: string; name: stri
   return (getMasteryDef(elementId)?.enhancements ?? []).filter((e) => !e.bindable);
 }
 
-function resolveSixth(pick: { elementId: string; enhId: string }, slots: Record<QuantumSlot, string>): QuantumSixth | null {
+function resolveSixth(pick: { elementId: string; enhId: string }): QuantumSixth | null {
   if (!isMasteryCandidate(pick.elementId)) return null;
   const enh = getEnhancement(pick.elementId, pick.enhId);
   if (!enh?.bindable) return null;
-  const allowed = MASTERY_SLOTS.filter((s) => !enh.excludeSlots?.includes(s));
-  if (!allowed.length) return null;
-  // F first — it is the "F-bound" slot — but never over the same element's own key if any
-  // other allowed key is free of it.
-  const order: MasterySlot[] = ['f', 'r', 'q'];
-  const ranked = order.filter((s) => allowed.includes(s));
-  const over = ranked.find((s) => slots[s as QuantumSlot] !== pick.elementId) ?? ranked[0];
-  return { elementId: pick.elementId, enhId: pick.enhId, over };
+  return { elementId: pick.elementId, enhId: pick.enhId };
 }
 
 /**

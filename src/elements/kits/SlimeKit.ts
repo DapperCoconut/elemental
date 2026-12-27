@@ -3,14 +3,14 @@ import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import { Projectile } from '../../combat/Projectile';
 import type { ProjectileRegistry } from '../../combat/ProjectileRegistry';
-import { STATUS_DESCRIPTORS, StatusDescriptor, isDebuff, remainingMs, stripBuffs } from '../../combat/StatusEffects';
-import { getElementCodex } from '../../data/AbilityCodex';
+import { STATUS_DESCRIPTORS, StatusDescriptor, isDebuff, remainingMs } from '../../combat/StatusEffects';
 import { AcidGrid, CellState } from './AcidGrid';
 import {
   ACID, AcidAura, AcidAvatar, AcidColorFn, AcidFx, AcidTones, NPC_TONES, POISONS, PoisonKind, STING_TONES, VILE_TONES,
-  drawAcidBar, drawAcidBomb, drawAcidBubbles, drawAcidFloor, drawAfflictions, drawBloodBottle, drawBombFill, drawBoons,
+  drawAcidBar, drawAcidBomb, drawAcidBubbles, drawAcidFloor, drawBombFill, drawBoons,
   drawPoisonWheel, drawSynergy, drawToxinMark, drawVenomBlob,
 } from './AcidVisuals';
+import { VenomSymptoms } from './VenomSymptoms';
 
 type Owner = 'player' | 'npc';
 const BOTH: Owner[] = ['player', 'npc'];
@@ -92,19 +92,6 @@ interface ElectroArc {
   seed: number;
 }
 
-interface HuskLikeVariant {
-  hpMult?: number;
-  speedMult?: number;
-}
-
-/** Consume (F+): what a bite drew off — the bitten's buffs (ms left) and which of the venom's poisons ran in them. */
-interface Bottle {
-  /** Per buff descriptor id: time left on the bitten, and whether its expiry is on the wall clock. */
-  buffs: Map<string, { ms: number; wall: boolean }>;
-  poisons: boolean[];
-  filledAt: number;
-}
-
 /** Venom Mastery — Acid Walker: a short-lived acid print left in the walker's tracks. */
 interface AcidFootprint {
   owner: Owner;
@@ -160,20 +147,17 @@ interface Side {
   bombHeldAt: number;
   /** R+: what the bomb in hand has been filled with. */
   bombPoison: PoisonKind | null;
-  /** R+, Purging bomb: until then a third of every hit this side deals is true damage. */
-  trueUntil: number;
   /** Click+ — Self-Inject: the right button's last state, and the gap between two stabs. */
   rmbWas: boolean;
   selfInjectAt: number;
   boonHealAt: number;
-  /** F+ — Consume: how long this burrow has run off acid, and the trail still waiting to be laid. */
+  /** F+ — Shed Host: how long this burrow has run off acid, and the trail still waiting to be laid. */
   offAcidMs: number;
   tunnel: { x: number; y: number; at: number }[];
-  bottle: Bottle | null;
   botThinkAt: number;
-  /** Shed Skin: the speed bonus banked this match. */
-  shedSpeed: number;
-  /** How many of the four coverage milestones this side has reached, and how many it has spent. */
+  /** R+: a bot's vials go to the gun and the bomb in turn. */
+  botVialForBomb: boolean;
+  /** How many of the four coverage milestones this side has reached, and how many Test Subjects it has spent. */
   shedReached: number;
   shedUsed: number;
   /** When each body standing on this side's acid next takes its burn and toxin. */
@@ -196,9 +180,9 @@ function makeSide(): Side {
     rainUntil: 0, rainTickAt: 0, rainDropAccum: 0, aimX: 0, aimY: 0,
     ammo: MAG_SIZE, reloadStart: 0, reloadUntil: 0, triggerHeld: false,
     loaded: null, loadedShots: 0, wheelOpen: false, wheelAt: 0, pickRelayAt: -9999, pickRelayKind: 0,
-    bombHeld: false, bombHeldAt: 0, bombPoison: null, trueUntil: 0, rmbWas: false, selfInjectAt: 0, boonHealAt: 0,
-    offAcidMs: 0, tunnel: [], bottle: null, botThinkAt: 0,
-    shedSpeed: 0, shedReached: 0, shedUsed: 0,
+    bombHeld: false, bombHeldAt: 0, bombPoison: null, rmbWas: false, selfInjectAt: 0, boonHealAt: 0,
+    offAcidMs: 0, tunnel: [], botThinkAt: 0, botVialForBomb: false,
+    shedReached: 0, shedUsed: 0,
     standAt: new Map(), hotOwed: new Map(), bubbles: [], bubbleAccum: 0,
     wasInAcid: false, footprintTrailUntil: 0, lastPrintX: 0, lastPrintY: 0, lastUnburrowAt: -FOOTPRINT_BOOST_MS,
   };
@@ -231,12 +215,16 @@ export interface SlimeArenaApi {
   readonly fKey: Phaser.Input.Keyboard.Key;
   readonly rKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  readonly shiftKey: Phaser.Input.Keyboard.Key;
   readonly pointerWasDown: boolean;
   /** The player's shop upgrade, or the opponent's (online handshake / Hard+ bot loadout). */
   hasUpgrade(owner: Owner, slot: string): boolean;
   hasPerk(owner: Owner, perkId: string): boolean;
   spawnHitFlash(x: number, y: number, color: number): void;
   buildPlayerContext(x: number, y: number): CastContext;
+  /** Fire one of a fighter's own abilities at a point (a Paralyzing fit). False when that body has no kit to fire. */
+  castFor(f: Fighter, abilityId: string, x: number, y: number): boolean;
   /** Online: relay something only the owner's sim decides as a pseudo-cast. */
   broadcast(id: string): void;
   /** True only when the player is Venom AND Venom Mastery is switched on. */
@@ -272,19 +260,8 @@ const HIT_PUDDLE_RADIUS = 34;
 
 // E — Pick Your Poison
 const WHEEL_RADIUS = 64;
-const ROT_MS = 5000;
-const ROT_TICK_MS = 1000;
-const ROT_DAMAGE = 5;
-const VULN_MS = 8000;
-const VULN_MAX_STACKS = 5;
-const PARA_MS = 8000;
-const PARA_SLOW_MULT = 0.6;
-const PURGE_MS = 8000;
-/** While Purged, buffs are stripped again this often — nothing positive sticks. */
-const PURGE_STRIP_MS = 300;
-const MELT_MS = 8000;
-const MELT_DRIP_MS = 450;
-const MELT_DRIP_RADIUS = 13;
+/** All four run this long; `VenomSymptoms` is what they do. */
+const POISON_MS = 8000;
 
 // R — Acid Reflux
 /** A lob, not a shot: slow enough that an Inject fired after the throw catches it in the air. */
@@ -318,9 +295,6 @@ const STAND_DAMAGE = 1;
 const STAND_TOXIN = 1;
 const MAX_SPLATS = 60;
 
-/** Gap between droplet puffs shed out of the back of a live Shed Skin dart. */
-const TRAIL_INTERVAL_MS = 45;
-
 // F — Burrow, and the bite it ends in
 const BURROW_SPEED_MULT = 1.35;
 const BURROW_LOCK_MS = 1500;
@@ -342,46 +316,17 @@ const SELF_TOXIN = 5;
 const SELF_PUDDLE_RADIUS = 40;
 /** A boon's base length — the same eight seconds its poison runs on an enemy. */
 const BOON_MS = 8000;
-/** What each boon is worth while the venom stands on its own acid. */
-const BOON_GUARD_MULT = 0.7;
-const BOON_SPEED_MULT = 1.3;
-const BOON_DAMAGE_MULT = 1.25;
+/** With Poison Synergy (E+), a new self-injection adds this to the ones already in you, so two can overlap. */
+const BOON_RENEW_MS = 4000;
 const BOON_HEAL = 2;
 const BOON_HEAL_MS = 500;
 
-// Poison Synergy (E+): what each pair of poisons does on one body.
-/** Disintegrating + Paralyzing: this much more damage taken at `SYN_SPEED_FULL` px/s, scaled down to none at a standstill. */
-const SYN_SPEED_VULN = 0.3;
-const SYN_SPEED_FULL = 260;
-/** Disintegrating + Purging: damage for each buff a strip takes off, and the most one strip can charge for. */
-const SYN_STRIP_DAMAGE = 12;
-const SYN_STRIP_MAX = 3;
-/** Disintegrating + Melting: vulnerability gained per second on the acid, and its cap. */
-const SYN_ACID_VULN_PER_S = 0.03;
-const SYN_ACID_VULN_MAX = 0.3;
-/** Paralyzing + Melting: the drip is this big and this often instead. */
-const SYN_DRIP_RADIUS = 24;
-const SYN_DRIP_MS = 300;
-/** Purging + Melting: every hit adds this to each negative effect still running. */
-const SYN_EXTEND_MS = 250;
-
-// Poison bombs (R+): what a filled Acid Reflux adds to its blast.
-const ROT_BOMB_DAMAGE_MULT = 1.5;
-const PARA_BOMB_STUN_MS = 1500;
-const PURGE_BOMB_TRUE_MS = 8000;
-const PURGE_BOMB_TRUE_SHARE = 1 / 3;
-const MELT_BOMB_RADIUS_MULT = 1.3;
-/** Red acid: damage per cell the first body to touch it walks over — five times a fresh cell's nip. */
-const RED_DAMAGE_PER_CELL = 1.5;
-
-// Consume (F+)
+// Shed Host (F+)
 /** How long a burrow may run off the acid before it is forced up. */
 const TUNNEL_MAX_MS = 500;
 const TUNNEL_RADIUS = 13;
 /** The trail is laid this long after the tunnel passed, so a burrower is never standing on its own fresh trail. */
 const TUNNEL_LAY_MS = 650;
-/** A drunk bottle gives each stolen buff what it had left, plus this much again. */
-const BOTTLE_DURATION_MULT = 2;
 
 // Acid Flood (Q+): each rain beat, every clean cell touching acid has this chance to fill.
 const FLOOD_CREEP_CHANCE = 0.15;
@@ -430,23 +375,14 @@ const FOOTPRINT_BOOST_MS = 3000;
 const FOOTPRINT_BOOST_RADIUS = 26;
 const FOOTPRINT_BOOST_DAMAGE = 4;
 
-// Mastery — Shed Skin
-/** The acidification milestones that each hand over one shed. */
+// Mastery — Test Subject (its id is still `shed-skin`)
+/** The acidification milestones that each hand over one Test Subject. */
 export const SHED_MILESTONES = [0.2, 0.4, 0.6, 0.8];
-const SHED_SPEED_BONUS = 0.15;
-const SHED_DART_COUNT = 48;
-const SHED_DART_DAMAGE = 1;
-const SHED_DART_SPEED = 650;
-const SHED_BARRAGE_MS = 600;
-const SHED_POOL_RADIUS = 48;
-const SHED_SPLATS = 6;
-/** Bot: shed when the target is this close, so the barrage actually lands. */
-const NPC_SHED_RANGE = 220;
 
 /** Every timed debuff the tray knows — what toxin stretches and the bite restores. */
 const DEBUFF_TIMERS: StatusDescriptor[] = STATUS_DESCRIPTORS
   .filter((d) => isDebuff(d) && d.kind === 'timer' && !!d.write);
-/** Every timed buff — what self-toxin stretches and a blood bottle carries off. Standing passives (150+) are neither. */
+/** Every timed buff — what self-toxin stretches. Standing passives (150+) are neither. */
 const BUFF_TIMERS: StatusDescriptor[] = STATUS_DESCRIPTORS
   .filter((d) => !isDebuff(d) && d.priority < 150 && d.kind === 'timer' && !!d.write);
 /** The six pairs of poisons, for the synergy marks. */
@@ -463,7 +399,8 @@ const POISON_PAIRS: [PoisonKind, PoisonKind][] = [[0, 1], [0, 2], [0, 3], [1, 2]
  * - **The floor** is a grid of acid cells per owner (`AcidGrid`). Inject shots trickle it, bombs
  *   flood it, melting bodies drip it. Coverage sizes the bomb and feeds the mastery.
  * - **Inject** (click) fires blobs from a three-shot syringe gun that is refilled by a self-stab.
- *   **Pick Your Poison** (E) loads the next shot with one of four poisons. **Acid Reflux** (R) is a
+ *   **Pick Your Poison** (E) loads the next shot with one of four poisons, each with one symptom of
+ *   its own (`VenomSymptoms`). **Acid Reflux** (R) is a
  *   held bomb thrown on recast, burst into clusters by shooting it. **Burrow** (F) dives under the
  *   acid and comes up biting. **Acid Apocalypse** (Q) rains on all of it.
  *
@@ -489,7 +426,8 @@ export class SlimeKit {
   /** The acidification gauge across the top of the screen. */
   private barGfx: Phaser.GameObjects.Graphics | null = null;
   private barText: Record<Owner, Phaser.GameObjects.Text | null> = { player: null, npc: null };
-  private trailAccum = 0;
+  /** What the poisons do to a body, and everything the upgrades build from that. */
+  private readonly symptoms: VenomSymptoms;
 
   private sides: Record<Owner, Side> = { player: makeSide(), npc: makeSide() };
   private blobs: Blob[] = [];
@@ -499,25 +437,6 @@ export class SlimeKit {
   private debuffSeen = new Map<Fighter, Map<string, DebuffSeen>>();
   /** Self-toxin's bookkeeping: the same, for the buff timers on a venom's own body. */
   private buffSeen = new Map<Fighter, Map<string, DebuffSeen>>();
-  /** Poison Synergy — Disintegrating + Melting: the vulnerability each body has built up on the acid. */
-  private synVuln = new Map<Fighter, number>();
-  /** Poison Synergy — Purging + Melting: each body's health last frame, to see a hit land. */
-  private synHp = new Map<Fighter, number>();
-  /** Which abilities of an element move their caster, read once from the Codex. */
-  private moveIds = new Map<string, ReadonlySet<string>>();
-  /** Paralyzing bomb: bodies stunned where they stand, and until when. */
-  private stuns = new Map<Fighter, number>();
-  private lastUpdateAt = 0;
-  /** Disintegrating: when each rotting body takes its next tick. */
-  private rotNext = new Map<Fighter, number>();
-  /** Melting: where each melting body last dripped. */
-  private meltDrip = new Map<Fighter, { at: number; x: number; y: number }>();
-  /** Paralyzing: bodies this kit is currently holding slow on acid. */
-  private paraSlowed = new Set<Fighter>();
-  private purgeStripAt = 0;
-  /** The last `purgedUntil` each body was stripped for — a fresh Purge (local or mirrored) strips at once. */
-  private purgeSeen = new WeakMap<Fighter, number>();
-  private purgeHpStripped: WeakSet<Fighter> = new WeakSet();
   private murkToad: MurkToad | null = null;
   private electroArcs: ElectroArc[] = [];
   private electroNextAt = 0;
@@ -532,6 +451,39 @@ export class SlimeKit {
     this.ncol = (base) => arena.acidColor('npc', base);
     this.pfx = new AcidFx(arena.scene, this.pcol);
     this.nfx = new AcidFx(arena.scene, this.ncol);
+    const kit = this;
+    this.symptoms = new VenomSymptoms({
+      get scene() { return arena.scene; },
+      get now() { return kit.now; },
+      get bounds() { return arena.bounds; },
+      get player() { return arena.player; },
+      get projectiles() { return arena.projectiles; },
+      get isOnline() { return arena.isOnline; },
+      get isInvasion() { return arena.isInvasion; },
+      fighter: (o) => this.fighter(o),
+      allFighters: () => this.allFighters(),
+      targetsOf: (o) => this.targetsOf(o),
+      poisonerOf: (f) => this.poisonerOf(f),
+      alive: (f) => this.alive(f),
+      bodyR: (f) => this.bodyR(f),
+      isVenom: (o) => this.isAcid(o),
+      isReplica: (o) => this.isReplica(o),
+      isBurrowed: (o) => this.isBurrowed(o),
+      up: (o, slot) => this.up(o, slot),
+      onAcid: (o, x, y) => this.onAcid(o, x, y),
+      nearestAcid: (o, x, y, d) => this.side(o).grid?.nearestAcid(x, y, d) ?? null,
+      paint: (o, x, y, r) => this.paint(o, x, y, r),
+      splat: (o, x, y, r) => this.addSplat(o, x, y, r),
+      fx: (o) => this.fx(o),
+      tones: (o) => this.tones(o),
+      col: (o) => this.col(o),
+      hit: (o, t, n, opts) => this.hit(o, t, n, opts),
+      addToxin: (t, n) => this.addToxin(t, n),
+      applyPoison: (o, t, kind, scale) => this.applyPoison(o, t, kind, scale),
+      noteHit: (o, t) => this.noteAcidHit(o, t),
+      relay: (o, id) => this.relay(o, id),
+      castFor: (f, id, x, y) => arena.castFor(f, id, x, y),
+    });
   }
 
   // ── Small helpers ──────────────────────────────────────────────────────
@@ -644,28 +596,21 @@ export class SlimeKit {
     }
   }
 
-  /** A boon is running on this side's venom *and* it is standing on its own acid — the only place one counts. */
-  private boon(owner: Owner, kind: PoisonKind): boolean {
-    const f = this.fighter(owner);
-    return this.isAcid(owner) && this.alive(f) && this.now < f.venomBoonUntil[kind] && this.onAcid(owner, f.x, f.y);
-  }
-
-  /**
-   * Every hit this kit deals for a side goes through here: the Purging boon's damage, and — for
-   * eight seconds after a Purging bomb — a third of it landing as true damage.
-   */
-  private hit(owner: Owner, t: Fighter, amount: number, opts: { source?: object; sourceX?: number; sourceY?: number; dot?: boolean }): void {
-    const total = Math.round(amount * (this.boon(owner, 2) ? BOON_DAMAGE_MULT : 1));
-    const pure = this.now < this.side(owner).trueUntil ? Math.round(total * PURGE_BOMB_TRUE_SHARE) : 0;
-    if (total - pure > 0) t.takeDamage(total - pure, opts);
-    if (pure > 0) t.takeDamage(pure, { ...opts, trueDamage: true });
+  /** Every hit this kit deals for a side goes through here. */
+  private hit(_owner: Owner, t: Fighter, amount: number, opts: { source?: object; sourceX?: number; sourceY?: number; dot?: boolean }): void {
+    t.takeDamage(Math.round(amount), opts);
   }
 
   /** Turn one of the four poisons on the venom itself. Self-toxin stretches it like any other buff. */
   private grantBoon(owner: Owner, kind: PoisonKind): void {
     const f = this.fighter(owner);
     if (!this.alive(f)) return;
+    // Poison Synergy (E+): several self-injections at once react, so a new one renews the others.
+    if (this.up(owner, 'e')) {
+      for (let k = 0; k < 4; k++) if (k !== kind && this.now < f.venomBoonUntil[k]) f.venomBoonUntil[k] += BOON_RENEW_MS;
+    }
     f.venomBoonUntil[kind] = Math.max(f.venomBoonUntil[kind], this.now + BOON_MS);
+    this.symptoms.boonGranted(owner, kind);
     const p = POISONS[kind];
     this.fx(owner).ring(f.x, f.y, 44, 10, p.color, 420, 4, 8);
     this.fx(owner).ring(f.x, f.y, 10, 30, p.dark, 300, 5, 8);
@@ -678,10 +623,19 @@ export class SlimeKit {
 
   private speedMult(owner: Owner): number {
     const s = this.side(owner);
-    return (s.burrowed ? BURROW_SPEED_MULT : 1) * (1 + s.shedSpeed) * (this.boon(owner, 1) ? BOON_SPEED_MULT : 1);
+    return (s.burrowed ? BURROW_SPEED_MULT : 1) * this.symptoms.speedMult(owner);
   }
 
   isBurrowed(owner: Owner = 'player'): boolean { return this.side(owner).burrowed; }
+
+  /** What a bot goes after while the player's Shed Host stands: the empty skin. */
+  npcDecoyTarget(): Fighter | null { return this.symptoms.decoyTarget(); }
+  huskTargetsView(list: Fighter[]): Fighter[] {
+    const decoy = this.symptoms.decoyTarget();
+    return decoy ? list.map((f) => (f === this.arena.player ? decoy : f)) : list;
+  }
+  absorbDecoyHit(t: Fighter): boolean { return this.symptoms.absorbDecoyHit(t); }
+  notifyAoe(x: number, y: number, r: number, attacker: Owner): void { this.symptoms.notifyAoe(x, y, r, attacker); }
 
   // ── reset ────────────────────────────────────────────────────────────
 
@@ -708,38 +662,24 @@ export class SlimeKit {
     this.overlayGfx = this.shotGfx = this.barGfx = null;
     this.wheelText?.destroy();
     this.wheelText = null;
-    this.trailAccum = 0;
+    this.symptoms.reset();
 
     // `reset()` runs before the new fighters exist: plain fields only on whatever is still here.
     for (const f of this.allFighters()) {
       f.toxinStacks = 0;
       f.venomRotUntil = 0;
-      f.venomVulnStacks = 0;
-      f.venomVulnUntil = 0;
       f.venomParalyzedUntil = 0;
       f.venomMeltingUntil = 0;
-      f.venomMeltIncomingMult = 1;
+      f.purgedUntil = 0;
+      f.venomShotMult = 1;
       f.venomBoonUntil = [0, 0, 0, 0];
       f.venomSelfToxin = 0;
-      f.venomLockUntil = 0;
-      f.venomLockIds = null;
     }
     this.buffSeen.clear();
-    this.synVuln.clear();
-    this.synHp.clear();
-    this.stuns.clear();
-    this.lastUpdateAt = 0;
-    for (const f of this.paraSlowed) if (f.active) f.walkSpeedMult = 1;
-    this.paraSlowed.clear();
     this.blobs = [];
     this.bombs = [];
     this.bomblets = [];
     this.debuffSeen.clear();
-    this.rotNext.clear();
-    this.meltDrip.clear();
-    this.purgeStripAt = 0;
-    this.purgeSeen = new WeakMap();
-    this.purgeHpStripped = new WeakSet();
     this.murkToad = null;
     for (const f of this.electroJolted.keys()) if (f.active) f.walkSpeedMult = 1;
     this.electroArcs = [];
@@ -763,11 +703,6 @@ export class SlimeKit {
 
   // ── Projectile hooks (ArenaScene's hit pipeline) ──────────────────────
 
-  /** A Shed Skin dart landed on `target`: one toxin. */
-  onWhipHit(target: Fighter, _proj: Projectile): void {
-    this.addToxin(target, 1);
-  }
-
   /**
    * An Inject shot landed on `target` (the generic pipeline already dealt its damage): two toxin,
    * whatever poison it was carrying, and a puddle under them.
@@ -775,9 +710,6 @@ export class SlimeKit {
   onInjectHit(target: Fighter, proj: Projectile): void {
     const owner: Owner = proj.isFromPlayer ? 'player' : 'npc';
     const poison = (proj as unknown as { venomPoison?: PoisonKind | null }).venomPoison ?? null;
-    // The share of the shot a Purging bomb turned into true damage rides behind the hit itself.
-    const pure = (proj as unknown as { venomPure?: number }).venomPure ?? 0;
-    if (pure > 0) target.takeDamage(pure, { source: this.fighter(owner), sourceX: proj.x, sourceY: proj.y, trueDamage: true });
     this.addToxin(target, INJECT_TOXIN);
     if (this.focus(owner, 'apothecary')) {
       const running = [target.venomRotUntil, target.venomParalyzedUntil, target.purgedUntil, target.venomMeltingUntil]
@@ -806,43 +738,22 @@ export class SlimeKit {
     f.toxinStacks = Math.min(TOXIN_MAX, f.toxinStacks + n);
   }
 
-  /** Lay one of the four poisons on a body. Same ownership rule as toxin: the attacker's sim decides. */
-  private applyPoison(owner: Owner, t: Fighter, kind: PoisonKind): void {
+  /** Lay one of the four poisons on a body, `scale` of its full length. Same ownership rule as toxin: the attacker's sim decides. */
+  private applyPoison(owner: Owner, t: Fighter, kind: PoisonKind, scale = 1): void {
     if (!this.alive(t) || t.netAuthoritativeDamage || t.isInvincible) return;
     const now = this.now;
-    if (kind === 0) {
-      t.venomRotUntil = Math.max(t.venomRotUntil, now + Math.round(ROT_MS * t.statusDurMult) + 80);
-      if (!this.rotNext.has(t)) this.rotNext.set(t, now + ROT_TICK_MS);
-    } else if (kind === 1) {
-      t.venomParalyzedUntil = Math.max(t.venomParalyzedUntil, now + PARA_MS);
-    } else if (kind === 2) {
-      this.purge(owner, t, PURGE_MS);
-    } else {
-      t.venomMeltingUntil = Math.max(t.venomMeltingUntil, now + MELT_MS);
-    }
+    const until = now + POISON_MS * scale;
+    const was = [t.venomRotUntil, t.venomParalyzedUntil, t.purgedUntil, t.venomMeltingUntil][kind];
+    if (kind === 0) t.venomRotUntil = Math.max(was, now + Math.round(POISON_MS * scale * t.statusDurMult) + 80);
+    else if (kind === 1) t.venomParalyzedUntil = Math.max(was, until);
+    else if (kind === 2) {
+      t.purgedUntil = Math.max(was, until);
+      if (!this.purgeAuras.has(t)) this.purgeAuras.set(t, new AcidAura(this.arena.scene, this.col(owner), 'purge', this.tones(owner), 28, 4));
+    } else t.venomMeltingUntil = Math.max(was, until);
+    this.symptoms.dosed(t, kind, now < was, scale);
     const p = POISONS[kind];
     this.fx(owner).ring(t.x, t.y, 8, 46, p.color, 380, 3.5, 8);
     this.fx(owner).ring(t.x, t.y, 4, 28, p.dark, 300, 5, 8);
-  }
-
-  /** Purged: every buff stripped now and kept off for `ms`, speed boosts held down, a husk's baked bonuses gone. */
-  private purge(owner: Owner, target: Fighter, ms: number): void {
-    // The strip itself is `updateAfflictions`' — it sees the timer jump this same frame — so the
-    // Disintegrating + Purging synergy counts what came off in one place.
-    target.purgedUntil = Math.max(target.purgedUntil, this.now + ms);
-    if (!this.purgeAuras.has(target)) {
-      this.purgeAuras.set(target, new AcidAura(this.arena.scene, this.col(owner), 'purge', this.tones(owner), 28, 4));
-    }
-    const variant = (target as unknown as { variant?: HuskLikeVariant }).variant;
-    if (!variant) return;
-    if (variant.speedMult && variant.speedMult > 1) {
-      target.purgeSpeedMult = Math.min(target.purgeSpeedMult, 1 / variant.speedMult);
-    }
-    if (variant.hpMult && variant.hpMult > 1 && !this.purgeHpStripped.has(target)) {
-      this.purgeHpStripped.add(target);
-      const baseMax = Math.max(1, Math.round(target.maxHp / variant.hpMult));
-      target.reduceMaxHp(target.maxHp - baseMax);
-    }
   }
 
   /**
@@ -906,37 +817,6 @@ export class SlimeKit {
     }
   }
 
-  /** Poison Synergy — Purging + Melting: every negative effect still running on `t` gains `ms`. */
-  private extendDebuffs(t: Fighter, ms: number): void {
-    const time = this.now;
-    const wall = Date.now();
-    const seen = this.debuffSeen.get(t);
-    for (const desc of DEBUFF_TIMERS) {
-      const until = desc.read(t);
-      if (remainingMs(until, wall, time) <= 0) continue;
-      desc.write!(t, until + ms);
-      // Not a fresh application: toxin must not stretch the extension as well.
-      const rec = seen?.get(desc.id);
-      if (rec) rec.until = until + ms;
-    }
-  }
-
-  /** The abilities of this body's element that move their caster — what the Paralyzing + Purging lock refuses. */
-  private moveIdsFor(f: Fighter): ReadonlySet<string> {
-    const id = f.element?.id ?? '';
-    let ids = this.moveIds.get(id);
-    if (!ids) {
-      const set = new Set<string>();
-      for (const [abilityId, entry] of Object.entries(getElementCodex(id)?.abilities ?? {})) {
-        const rows = [...entry.effects, ...(entry.upgrade?.effects ?? [])];
-        if (rows.some((e) => e.tag === 'movement')) set.add(abilityId);
-      }
-      ids = set;
-      this.moveIds.set(id, ids);
-    }
-    return ids;
-  }
-
   /** The bite: every negative effect still running on `t` goes back to the full length it was applied at. */
   private refreshDebuffs(t: Fighter): number {
     if (t.netAuthoritativeDamage) return 0;
@@ -955,137 +835,6 @@ export class SlimeKit {
       n++;
     }
     return n;
-  }
-
-  /** The four poisons, ticking on whoever carries them. */
-  private updateAfflictions(time: number, delta: number): void {
-    const wall = Date.now();
-    const strip = time >= this.purgeStripAt;
-    if (strip) this.purgeStripAt = time + PURGE_STRIP_MS;
-    for (const f of this.allFighters()) {
-      if (!f.active) continue;
-      if (f.hp <= 0) { f.venomMeltIncomingMult = 1; f.venomLockUntil = 0; continue; }
-      const poisoner = this.poisonerOf(f);
-      const onAcid = this.onAcid(poisoner, f.x, f.y);
-      // Whether this sim owns what happens to this body (an online victim's is the attacker's).
-      const mine = !f.netAuthoritativeDamage;
-      // Poison Synergy (E+): which of the poisoner's four are running together on this body.
-      const synergy = this.up(poisoner, 'e');
-      const rotting = time < f.venomRotUntil;
-      const purged = time < f.purgedUntil;
-
-      // Disintegrating: 5 a second, and each tick is 3% more damage taken for 8s (max 15%).
-      if (time < f.venomRotUntil) {
-        let next = this.rotNext.get(f);
-        if (next === undefined) { next = time + ROT_TICK_MS; this.rotNext.set(f, next); }
-        if (time >= next) {
-          this.rotNext.set(f, next + ROT_TICK_MS);
-          if (mine) {
-            this.hit(poisoner, f, ROT_DAMAGE, { source: this.rotNext, dot: true });
-            f.venomVulnStacks = Math.min(VULN_MAX_STACKS, f.venomVulnStacks + 1);
-            f.venomVulnUntil = Math.max(f.venomVulnUntil, time + VULN_MS);
-            this.noteAcidHit(poisoner, f);
-          }
-          this.fx(poisoner).droplets(f.x, f.y - 4, 5, {
-            speed: 70, angle: Math.PI / 2, spread: 1.6, size: 2.6, life: 420, fall: 30, depth: 8, tones: STING_TONES,
-          });
-        }
-      } else {
-        this.rotNext.delete(f);
-      }
-      if (mine && f.venomVulnStacks > 0 && time >= f.venomVulnUntil) f.venomVulnStacks = 0;
-
-      // Paralyzing: no dashes or dodges anywhere; slow and slippery on the acid. A Paralyzing
-      // bomb's stun holds the body where it stands through the same walk-speed write.
-      const paralyzed = time < f.venomParalyzedUntil;
-      const stunned = time < (this.stuns.get(f) ?? 0);
-      if (!stunned) this.stuns.delete(f);
-      if (paralyzed) f.mobilityBlockedUntil = Math.max(f.mobilityBlockedUntil, time + 120);
-      if (stunned || (paralyzed && onAcid)) {
-        f.walkSpeedMult = Math.min(f.walkSpeedMult, stunned ? 0 : PARA_SLOW_MULT);
-        if (!stunned) f.inkSlipUntil = Math.max(f.inkSlipUntil, wall + 220);
-        this.paraSlowed.add(f);
-      } else if (this.paraSlowed.delete(f)) {
-        f.walkSpeedMult = 1;
-      }
-
-      // Purged: a fresh one — ours, or the opponent's arriving through the mirror — strips at
-      // once, and nothing positive sticks for as long as it runs.
-      let seenPurge = this.purgeSeen.get(f) ?? 0;
-      // A Purge that has run out is forgotten, so the next one — however short — strips on the hit.
-      if (!purged && seenPurge !== 0) { this.purgeSeen.delete(f); seenPurge = 0; }
-      let stripped = 0;
-      if (f.purgedUntil > seenPurge) {
-        this.purgeSeen.set(f, f.purgedUntil);
-        if (purged) stripped = stripBuffs(f);
-      } else if (strip && purged) {
-        stripped = stripBuffs(f);
-      }
-      // Synergy — Disintegrating + Purging: every buff that comes off costs them.
-      if (synergy && mine && rotting && stripped > 0) {
-        this.hit(poisoner, f, SYN_STRIP_DAMAGE * Math.min(SYN_STRIP_MAX, stripped), { source: this.purgeSeen, sourceX: f.x, sourceY: f.y });
-        this.fx(poisoner).ring(f.x, f.y, 6, 40, POISONS[2].color, 260, 4, 8);
-        this.fx(poisoner).ring(f.x, f.y, 4, 26, POISONS[0].color, 320, 4, 8);
-        this.noteAcidHit(poisoner, f);
-      }
-
-      // Synergy — Paralyzing + Purging: whatever moves its caster cannot be cast at all. Written
-      // on every sim, because the refusal happens on the victim's own.
-      if (synergy && paralyzed && purged) {
-        f.venomLockIds = this.moveIdsFor(f);
-        f.venomLockUntil = Math.min(f.venomParalyzedUntil, f.purgedUntil);
-      } else if (f.venomLockUntil !== 0) {
-        f.venomLockUntil = 0;
-      }
-
-      // Melting: double damage on the acid, and the body drips more of it wherever it goes.
-      const melting = time < f.venomMeltingUntil;
-      let incoming = melting && onAcid ? 2 : 1;
-      // Synergy — Paralyzing + Melting: a wider, faster trail.
-      const wide = synergy && paralyzed && melting;
-      if (melting && this.isAcid(poisoner)) {
-        const every = wide ? SYN_DRIP_MS : MELT_DRIP_MS;
-        let st = this.meltDrip.get(f);
-        if (!st) { st = { at: time + every, x: f.x, y: f.y }; this.meltDrip.set(f, st); }
-        if (time >= st.at) {
-          st.at = time + every;
-          this.paint(poisoner, st.x, st.y, wide ? SYN_DRIP_RADIUS : MELT_DRIP_RADIUS);
-          st.x = f.x;
-          st.y = f.y;
-        }
-      } else {
-        this.meltDrip.delete(f);
-      }
-
-      // Synergy — Disintegrating + Paralyzing: the faster they move, the more it hurts.
-      if (synergy && rotting && paralyzed) {
-        const v = (f.body as Phaser.Physics.Arcade.Body | null)?.velocity;
-        const speed = v ? Math.hypot(v.x, v.y) : 0;
-        incoming *= 1 + SYN_SPEED_VULN * Phaser.Math.Clamp(speed / SYN_SPEED_FULL, 0, 1);
-      }
-      // Synergy — Disintegrating + Melting: vulnerability that builds for as long as they stand in it.
-      if (synergy && rotting && melting) {
-        let v = this.synVuln.get(f) ?? 0;
-        if (onAcid) v = Math.min(SYN_ACID_VULN_MAX, v + SYN_ACID_VULN_PER_S * delta / 1000);
-        this.synVuln.set(f, v);
-        incoming *= 1 + v;
-      } else {
-        this.synVuln.delete(f);
-      }
-      // Synergy — Purging + Melting: each hit they take drags their negative effects out a little.
-      if (synergy && purged && melting) {
-        const was = this.synHp.get(f);
-        if (mine && was !== undefined && f.hp < was) this.extendDebuffs(f, SYN_EXTEND_MS);
-        this.synHp.set(f, f.hp);
-      } else {
-        this.synHp.delete(f);
-      }
-
-      // The Disintegrating boon: the venom itself shrugs off damage while it stands on its own acid.
-      const self: Owner | null = f === this.arena.player ? 'player' : f === this.arena.npc ? 'npc' : null;
-      if (self && this.boon(self, 0)) incoming *= BOON_GUARD_MULT;
-      f.venomMeltIncomingMult = incoming;
-    }
   }
 
   // ── Abilities (every one reachable from the player, a bot and an online replay) ──
@@ -1107,11 +856,19 @@ export class SlimeKit {
     const poison = s.loadedShots > 0 ? s.loaded : null;
     if (s.loadedShots > 0 && --s.loadedShots === 0) s.loaded = null;
 
-    const total = Math.round((this.focus(owner, 'cluster') ? CLUSTER_INJECT_DAMAGE : INJECT_DAMAGE) * (this.boon(owner, 2) ? BOON_DAMAGE_MULT : 1));
-    const pure = this.now < s.trueUntil ? Math.round(total * PURGE_BOMB_TRUE_SHARE) : 0;
-    const proj = new Projectile(this.arena.scene, mx, my, 'proj-venom-blob', total - pure, owner === 'player');
+    const damage = this.focus(owner, 'cluster') ? CLUSTER_INJECT_DAMAGE : INJECT_DAMAGE;
+    s.ammo--;
+    if (s.ammo <= 0) {
+      s.reloadStart = this.now;
+      s.reloadUntil = this.now + RELOAD_MS;
+    }
+    // Purging, turned on yourself (Click+): it comes up instead of out of the needle.
+    if (this.symptoms.boon(owner, 2)) {
+      this.symptoms.spray(owner, ang, poison, damage, INJECT_TOXIN);
+      return;
+    }
+    const proj = new Projectile(this.arena.scene, mx, my, 'proj-venom-blob', damage, owner === 'player');
     (proj as unknown as { venomPoison: PoisonKind | null }).venomPoison = poison;
-    (proj as unknown as { venomPure: number }).venomPure = pure;
     this.arena.projectiles.add(proj);
     proj.launch(Math.cos(ang) * INJECT_SPEED, Math.sin(ang) * INJECT_SPEED);
     proj.setRotation(ang);
@@ -1120,12 +877,6 @@ export class SlimeKit {
     this.blobs.push({ owner, proj, poison, lastX: mx, lastY: my, seed: Math.random() * 6 });
     this.fx(owner).muzzleSpray(mx, my, ang, 1.15, 7, this.tones(owner));
     if (poison !== null) this.fx(owner).ring(mx, my, 3, 20, POISONS[poison].color, 220, 3, 8);
-
-    s.ammo--;
-    if (s.ammo <= 0) {
-      s.reloadStart = this.now;
-      s.reloadUntil = this.now + RELOAD_MS;
-    }
   }
 
   /**
@@ -1177,7 +928,7 @@ export class SlimeKit {
     // A replica's pick is the owner's: it arrives as its own message, because the two sims never
     // agree exactly on where the caster stood when the aim was read.
     const relayed = this.isReplica(owner) && this.now - s.pickRelayAt < 1500;
-    const kind = relayed ? s.pickRelayKind : this.isBot(owner) ? this.botPoisonPick() : this.wheelPick(f, tx, ty);
+    const kind = relayed ? s.pickRelayKind : this.isBot(owner) ? this.botBoonPick() ?? this.botPoisonPick() : this.wheelPick(f, tx, ty);
     this.relay(owner, `acid-pick-${kind}`);
     s.wheelOpen = false;
     this.loadPoison(owner, kind);
@@ -1198,21 +949,37 @@ export class SlimeKit {
       s.bombPoison = kind;
     } else {
       s.loaded = kind;
+      s.botVialForBomb = this.up(owner, 'r');
       s.loadedShots = this.focus(owner, 'apothecary') ? APOTHECARY_SHOTS : 1;
     }
   }
 
   /** The bot's pick: strip a shield if there is one, otherwise whichever poison is not already running. */
+  /** The vial a bot wants inside itself: what cleanses it if it is suffering, else goo, else whichever pairs up. Null when it wants none. */
+  private botBoonPick(): PoisonKind | null {
+    if (!this.npcBoonDue()) return null;
+    const npc = this.arena.npc;
+    const free = ([0, 1, 2, 3] as PoisonKind[]).filter((k) => this.now >= npc.venomBoonUntil[k]);
+    const suffering = this.debuffsOf(npc);
+    if (suffering && free.includes(2)) return 2;
+    return free.includes(3) ? 3 : free[Math.floor(Math.random() * free.length)];
+  }
+
+  private debuffsOf(f: Fighter): boolean {
+    const wall = Date.now();
+    return STATUS_DESCRIPTORS.some((d) => d.kind === 'timer' && isDebuff(d) && remainingMs(d.read(f), wall, this.now) > 1000);
+  }
+
   private botPoisonPick(): PoisonKind {
     const t = this.arena.player;
     const time = this.now;
     if ((t.shieldHp > 0 || t.shieldCharges > 0) && time >= t.purgedUntil) return 2;
     const opts: PoisonKind[] = [];
     if (time >= t.venomRotUntil) opts.push(0);
-    if (this.onAcid('npc', t.x, t.y) || this.coverage('npc') >= 0.1) {
-      if (time >= t.venomMeltingUntil) opts.push(3);
-      if (time >= t.venomParalyzedUntil) opts.push(1);
-    }
+    if (time >= t.venomParalyzedUntil) opts.push(1);
+    if (time >= t.venomMeltingUntil) opts.push(3);
+    // Poison Synergy: with one already running, any other makes a pair, vomiting included.
+    if (opts.length < 3 && time >= t.purgedUntil && this.up('npc', 'e')) opts.push(2);
     return opts.length === 0 ? 0 : opts[Math.floor(Math.random() * opts.length)];
   }
 
@@ -1246,8 +1013,9 @@ export class SlimeKit {
     if (!this.alive(f)) return;
     // R+: a bot never stands holding the bomb, so it fills it on the way out if a vial is ready.
     if (this.isBot(owner) && this.up(owner, 'r') && s.bombPoison === null
-        && this.shedSlot(owner) !== 'e' && f.getCooldownRatio('pick-your-poison') >= 1) {
+        && f.getCooldownRatio('pick-your-poison') >= 1) {
       s.bombPoison = this.botPoisonPick();
+      s.botVialForBomb = false;
       f.triggerCooldown('pick-your-poison');
     }
     s.bombHeld = false;
@@ -1308,13 +1076,10 @@ export class SlimeKit {
     const { owner, tier, poison } = bomb;
     const def = BOMB_TIERS[tier - 1];
     const f = this.fighter(owner);
-    const s = this.side(owner);
     const fx = this.fx(owner);
     const tones = tier >= 3 ? STING_TONES : this.tones(owner);
-    // A Melting bomb splashes wider, and boils the acid that was already there red.
-    const baseR = def.radius * (poison === 3 ? MELT_BOMB_RADIUS_MULT : 1);
+    const baseR = def.radius;
     const radius = splashOf(f, baseR);
-    if (poison === 3) this.grid(owner).reddenCircle(x, y, radius);
     this.addSplat(owner, x, y, baseR, true);
     // Gouts thrown past the rim, so the crater has a ragged edge instead of a compass circle.
     const gouts = 4 + tier * 2;
@@ -1331,36 +1096,18 @@ export class SlimeKit {
       fx.ring(x, y, radius * 0.1, radius * 0.8, POISONS[poison].dark, 420, 9, 7);
     }
     this.arena.scene.cameras.main.shake(160 + tier * 60, 0.003 + tier * 0.002);
-    // A Purging bomb: for eight seconds a third of everything this venom deals is true damage.
-    if (poison === 2) s.trueUntil = this.now + PURGE_BOMB_TRUE_MS;
     const toxin = this.bombToxin(bomb.coverage);
-    const damage = def.damage * (poison === 0 ? ROT_BOMB_DAMAGE_MULT : 1);
     for (const t of this.targetsOf(owner)) {
       if (Phaser.Math.Distance.Between(x, y, t.x, t.y) > radius + this.bodyR(t)) continue;
-      const opts = { source: f, sourceX: x, sourceY: y };
-      if (poison === 2) {
-        // The whole blast is true damage.
-        t.takeDamage(Math.round(damage * (this.boon(owner, 2) ? BOON_DAMAGE_MULT : 1)), { ...opts, trueDamage: true });
-      } else {
-        this.hit(owner, t, damage, opts);
-      }
+      this.hit(owner, t, def.damage, { source: f, sourceX: x, sourceY: y });
       this.addToxin(t, toxin);
-      if (poison !== null) this.applyPoison(owner, t, poison);
-      const lands = this.alive(t) && !t.netAuthoritativeDamage && !t.isInvincible;
-      if (poison === 0 && lands) {
-        // Disintegrating: eaten through on the spot, not a tick at a time.
-        t.venomVulnStacks = VULN_MAX_STACKS;
-        t.venomVulnUntil = Math.max(t.venomVulnUntil, this.now + VULN_MS);
-      }
-      if (poison === 1 && lands && !t.unstoppable) {
-        // Paralyzing: stopped in their tracks.
-        this.stuns.set(t, Math.max(this.stuns.get(t) ?? 0, this.now + PARA_BOMB_STUN_MS));
-        t.applyDisarm(PARA_BOMB_STUN_MS);
-        t.stunnedUntil = Math.max(t.stunnedUntil, Date.now() + PARA_BOMB_STUN_MS);
-        if (t !== this.arena.player) t.earthStunnedUntil = Math.max(t.earthStunnedUntil, this.now + PARA_BOMB_STUN_MS);
-      }
       this.arena.spawnHitFlash(t.x, t.y, poison !== null ? POISONS[poison].color : this.col(owner)(tier >= 3 ? ACID.sting : ACID.neon));
       this.noteAcidHit(owner, t);
+    }
+    // A filled bomb (R+) leaves its one effect behind, and a Test Subject in the blast is dosed with it.
+    if (poison !== null) {
+      this.symptoms.burst(owner, poison, x, y, radius);
+      if (this.symptoms.subjectIn(owner, x, y, radius)) this.symptoms.doseSubject(owner, poison);
     }
   }
 
@@ -1402,6 +1149,7 @@ export class SlimeKit {
         this.arena.spawnHitFlash(t.x, t.y, this.col(c.owner)(ACID.neon));
         this.noteAcidHit(c.owner, t);
       }
+      if (c.poison !== null && this.symptoms.subjectIn(c.owner, c.x1, c.y1, r)) this.symptoms.doseSubject(c.owner, c.poison);
     }
   }
 
@@ -1412,6 +1160,12 @@ export class SlimeKit {
       const p = blob.proj;
       if (!p.active) { this.blobs.splice(i, 1); continue; }
       this.trickleTo(blob, p.x, p.y);
+      // Test Subject: a poisoned shot goes into the copy. A plain one flies on through.
+      if (blob.poison !== null && this.symptoms.subjectIn(blob.owner, p.x, p.y, 4)) {
+        this.symptoms.doseSubject(blob.owner, blob.poison);
+        this.blobs.splice(i, 1);
+        p.destroy();
+      }
     }
   }
 
@@ -1434,12 +1188,13 @@ export class SlimeKit {
     const f = this.fighter(owner);
     if (s.burrowed || !this.alive(f)) return;
     // The player is checked before the cooldown is spent; a replica was in acid on its own sim.
-    // Consume (F+) tunnels under clean floor too.
+    // Shed Host (F+) tunnels under clean floor too.
     if (owner === 'npc' && !this.isReplica('npc') && !this.up('npc', 'f') && !this.onAcid('npc', f.x, f.y)) return;
     s.burrowed = true;
     s.burrowedAt = this.now;
     s.offAcidMs = 0;
     s.wheelOpen = false;
+    if (this.up(owner, 'f')) this.symptoms.leaveHost(owner);
     f.isInvincible = true;
     f.setAlpha(0.4);
     if (owner === 'player' && this.arena.hasPerk('player', 'murk')) this.spawnMurkToad();
@@ -1476,7 +1231,6 @@ export class SlimeKit {
     if (!bite) return;
 
     // The bite: damage, every negative effect back to full length, toxin up by a quarter.
-    const consume = this.up(owner, 'f');
     const reach = this.biteReach(owner);
     let bitten = 0;
     for (const t of this.targetsOf(owner)) {
@@ -1484,10 +1238,8 @@ export class SlimeKit {
       const ang = Math.atan2(t.y - f.y, t.x - f.x);
       if (bitten === 0) {
         this.avatar(owner)?.play('slam', ang);
-        fx.bite(f.x, f.y, ang, reach, consume ? 3 : 2, 8, tones);
+        fx.bite(f.x, f.y, ang, reach, this.up(owner, 'f') ? 3 : 2, 8, tones);
       }
-      // Consume (F+): the bottle is filled from what they carried the moment the teeth went in.
-      if (consume) this.fillBottle(owner, t);
       this.hit(owner, t, this.biteDamage(owner), { source: f, sourceX: f.x, sourceY: f.y });
       this.refreshDebuffs(t);
       this.addToxin(t, t.toxinStacks * (BITE_TOXIN_MULT - 1));
@@ -1499,68 +1251,6 @@ export class SlimeKit {
     }
     if (bitten === 0) this.avatar(owner)?.play('flex');
     else if (this.focus(owner, 'lurker')) this.addSplat(owner, f.x, f.y, LURKER_POOL_RADIUS);
-  }
-
-  /**
-   * Consume (F+): draw a bitten body's blood off into the bottle — every timed buff it is carrying
-   * (with how long each has left) and which of this venom's poisons are running in it. Several
-   * bodies bitten at once share the one bottle. A body with neither leaves it empty, and an empty
-   * bottle is not kept.
-   */
-  private fillBottle(owner: Owner, t: Fighter): void {
-    const s = this.side(owner);
-    const time = this.now;
-    const wall = Date.now();
-    const bottle: Bottle = s.bottle ?? { buffs: new Map(), poisons: [false, false, false, false], filledAt: time };
-    for (const desc of BUFF_TIMERS) {
-      const until = desc.read(t);
-      const left = remainingMs(until, wall, time);
-      if (left <= 0) continue;
-      const had = bottle.buffs.get(desc.id);
-      if (!had || left > had.ms) bottle.buffs.set(desc.id, { ms: left, wall: until > 1e11 });
-    }
-    const running = [t.venomRotUntil, t.venomParalyzedUntil, t.purgedUntil, t.venomMeltingUntil];
-    running.forEach((until, k) => { if (time < until) bottle.poisons[k] = true; });
-    if (bottle.buffs.size === 0 && !bottle.poisons.some(Boolean)) return;
-    if (!s.bottle) {
-      const f = this.fighter(owner);
-      this.fx(owner).ring(f.x, f.y, 40, 8, 0xd81c2c, 320, 3.5, 9);
-    }
-    s.bottle = bottle;
-  }
-
-  /**
-   * Consume (F+), the recast: drink it. Every buff the bitten carried lands on the venom for what
-   * it had left plus as much again, and each of the venom's own poisons that was in the blood comes
-   * back as that poison's boon. `relayed` is an online replica being told which boons the owner got
-   * — the stolen buffs live on the owner's own machine.
-   */
-  private drinkBottle(owner: Owner, relayed?: number): void {
-    const s = this.side(owner);
-    const f = this.fighter(owner);
-    const bottle = s.bottle;
-    s.bottle = null;
-    if (!this.alive(f)) return;
-    const replica = relayed !== undefined;
-    if (!replica && !bottle) return;
-    const poisons = replica ? [0, 1, 2, 3].map((k) => (relayed & (1 << k)) !== 0) : bottle!.poisons;
-    this.relay(owner, `acid-drink-${poisons.reduce((m, on, k) => m | (on ? 1 << k : 0), 0)}`);
-    if (!replica) {
-      const time = this.now;
-      const wall = Date.now();
-      for (const desc of BUFF_TIMERS) {
-        const got = bottle!.buffs.get(desc.id);
-        if (!got) continue;
-        const give = got.ms * BOTTLE_DURATION_MULT;
-        if (give > remainingMs(desc.read(f), wall, time)) desc.write!(f, (got.wall ? wall : time) + give);
-      }
-    }
-    poisons.forEach((on, k) => { if (on) this.grantBoon(owner, k as PoisonKind); });
-    const fx = this.fx(owner);
-    this.avatar(owner)?.play('raise', -Math.PI / 2, 420);
-    fx.ring(f.x, f.y, 8, 52, 0xd81c2c, 420, 5, 8);
-    fx.ring(f.x, f.y, 46, 12, 0x7a0a12, 360, 4, 8);
-    fx.droplets(f.x, f.y - 10, 8, { speed: 90, angle: -Math.PI / 2, spread: 1.8, size: 2.6, life: 460, fall: 60, depth: 8, tones: STING_TONES });
   }
 
   doApocalypse(owner: Owner): void {
@@ -1576,15 +1266,11 @@ export class SlimeKit {
     this.arena.scene.cameras.main.shake(320, 0.005);
   }
 
-  // ── Mastery — Shed Skin ──────────────────────────────────────────────
+  // ── Mastery — Test Subject (id `shed-skin`) ──────────────────────────────────────────────
 
-  private shedSlot(owner: Owner): 'e' | 'r' | 'f' | 'q' | null {
-    if (!this.masteryOn(owner)) return null;
-    for (const s of ['e', 'r', 'f', 'q'] as const) {
-      const bind = owner === 'player' ? this.arena.masteryBindFor(s) : this.arena.npcMasteryBindFor(s);
-      if (bind === 'shed-skin') return s;
-    }
-    return null;
+  private hasTestSubject(owner: Owner): boolean {
+    if (!this.masteryOn(owner)) return false;
+    return (owner === 'player' ? this.arena.masteryBindFor('shift') : this.arena.npcMasteryBindFor('shift')) === 'shed-skin';
   }
 
   private shedCharges(owner: Owner): number {
@@ -1592,7 +1278,7 @@ export class SlimeKit {
     return s.shedReached - s.shedUsed;
   }
 
-  /** The bound slot's HUD bar: full while a shed is banked, otherwise progress to the next milestone. */
+  /** The bound slot's HUD bar: full while a Test Subject is banked, otherwise progress to the next milestone. */
   getShedRatio(): number {
     if (this.shedCharges('player') > 0) return 1;
     const s = this.side('player');
@@ -1602,49 +1288,22 @@ export class SlimeKit {
     return Phaser.Math.Clamp((this.coverage('player') - prev) / (next - prev), 0, 1);
   }
 
-  private tryShed(owner: Owner): void {
+  private tryShed(owner: Owner, x: number, y: number): void {
     const f = this.fighter(owner);
     if (this.shedCharges(owner) <= 0) return;
     this.side(owner).shedUsed++;
     // triggerCooldown broadcasts the cast online; the peer replays through `doNpcShed`.
     if (owner === 'player') f.triggerCooldown('shed-skin');
-    this.shed(owner);
+    this.growSubject(owner, x, y);
   }
 
-  /** Online replay: the remote venom shed. Their sim already checked the charge. */
-  doNpcShed(): void { this.shed('npc'); }
+  /** Online replay: the remote venom grew a Test Subject at its aim. Their sim already checked the charge. */
+  doNpcShed(x: number, y: number): void { this.growSubject('npc', x, y); }
 
-  private shed(owner: Owner): void {
-    const f = this.fighter(owner);
-    const s = this.side(owner);
-    if (!this.alive(f)) return;
-    const { scene } = this.arena;
-    s.shedSpeed += SHED_SPEED_BONUS;
-    const fx = this.fx(owner);
-    const tones = this.tones(owner);
-    this.avatar(owner)?.play('flex');
-    fx.splash(f.x, f.y, 90, { droplets: 20, fizz: 6, duration: 560, depth: 6, tones });
-    fx.ring(f.x, f.y, 20, 110, ACID.glow, 520, 5, 6);
-    scene.cameras.main.shake(220, 0.005);
-
-    for (let i = 0; i < SHED_DART_COUNT; i++) {
-      scene.time.delayedCall(Math.floor((i * SHED_BARRAGE_MS) / SHED_DART_COUNT), () => {
-        if (!this.alive(f)) return;
-        // Spiralling out, so the barrage sweeps the whole ring instead of clumping.
-        const ang = (i / SHED_DART_COUNT) * Math.PI * 6 + Math.random() * 0.2;
-        const proj = new Projectile(scene, f.x + Math.cos(ang) * 24, f.y + Math.sin(ang) * 24, 'proj-acid-whip', SHED_DART_DAMAGE, owner === 'player');
-        this.arena.projectiles.add(proj);
-        proj.launch(Math.cos(ang) * SHED_DART_SPEED, Math.sin(ang) * SHED_DART_SPEED);
-        proj.setRotation(ang);
-      });
-    }
-    // The acid it came out of.
-    this.paint(owner, f.x, f.y, SHED_POOL_RADIUS);
-    for (let i = 0; i < SHED_SPLATS; i++) {
-      const a = (i / SHED_SPLATS) * Math.PI * 2 + Math.random() * 0.5;
-      const d = 40 + Math.random() * 40;
-      this.addSplat(owner, f.x + Math.cos(a) * d, f.y + Math.sin(a) * d, 22, false);
-    }
+  private growSubject(owner: Owner, x: number, y: number): void {
+    if (!this.alive(this.fighter(owner))) return;
+    this.avatar(owner)?.play('raise', -Math.PI / 2, 420);
+    this.symptoms.growSubject(owner, x, y);
   }
 
   // ── update ────────────────────────────────────────────────────────────
@@ -1657,7 +1316,8 @@ export class SlimeKit {
     this.updateBlobs();
     if (this.bombs.length > 0) this.updateBombs(time, delta);
     if (this.bomblets.length > 0) this.updateBomblets(time);
-    this.updateAfflictions(time, delta);
+    this.symptoms.update(time, delta);
+    for (const owner of BOTH) { const f = this.fighter(owner); if (f) f.venomShotMult = this.symptoms.shotMult(owner); }
     this.trackDebuffs(time);
     this.trackBuffs(time);
     this.updateElectrolysis(time);
@@ -1683,42 +1343,42 @@ export class SlimeKit {
       s.ammo = this.magSize(owner);
       if (this.alive(f)) this.fx(owner).ring(f.x, f.y, 26, 8, ACID.glow, 220, 3, 7);
     }
-    if (!this.alive(f)) { s.bombHeld = false; s.bombPoison = null; s.wheelOpen = false; s.bottle = null; }
+    if (!this.alive(f)) { s.bombHeld = false; s.bombPoison = null; s.wheelOpen = false; }
 
-    // Consume (F+): the tunnel's trail surfaces a beat behind the burrower.
+    // Shed Host (F+): the tunnel's trail surfaces a beat behind the burrower.
     while (s.tunnel.length > 0 && time - s.tunnel[0].at >= TUNNEL_LAY_MS) {
       const dab = s.tunnel.shift()!;
       this.paint(owner, dab.x, dab.y, TUNNEL_RADIUS);
     }
 
-    // The Melting boon: the venom's own acid knits it back together.
-    if (!this.isReplica(owner) && time >= s.boonHealAt && this.boon(owner, 3)) {
+    // Goo form: the venom's own acid knits it back together.
+    if (!this.isReplica(owner) && time >= s.boonHealAt && this.symptoms.boon(owner, 3) && this.onAcid(owner, f.x, f.y)) {
       s.boonHealAt = time + BOON_HEAL_MS;
       f.heal(BOON_HEAL);
       this.fx(owner).droplets(f.x, f.y + 10, 2, { speed: 50, angle: -Math.PI / 2, spread: 0.8, size: 2.2, life: 420, depth: 8, tones: this.tones(owner) });
     }
 
-    // A bot's own presses: drink what it bit off, and stab itself when a shot is better spent that way.
+    // A bot's own presses: stab itself when a shot is better spent that way.
     if (this.isBot(owner) && this.alive(f) && !s.burrowed && time >= s.botThinkAt) {
       s.botThinkAt = time + 400;
-      if (s.bottle) this.drinkBottle(owner);
-      else if (this.npcSelfInjectWorth()) this.doSelfInject(owner);
+      if (this.npcSelfInjectWorth()) {
+        this.doSelfInject(owner);
+        // The next vial pairs with this boon before any goes in a bomb.
+        s.botVialForBomb = false;
+      }
     }
 
-    // The floor: fresh cells nip and cool, red ones sear, standing burns and poisons.
+    // The floor: fresh cells nip and cool, standing burns and poisons.
     for (const t of this.targetsOf(owner)) {
       const r = this.bodyR(t) * 0.8;
       const cooled = grid.coolUnder(t.x, t.y, r);
-      const seared = grid.coolUnder(t.x, t.y, r, CellState.Red);
-      if (cooled > 0 || seared > 0) {
-        const owed = (s.hotOwed.get(t) ?? 0) + cooled * HOT_DAMAGE_PER_CELL + seared * RED_DAMAGE_PER_CELL;
+      if (cooled > 0) {
+        const owed = (s.hotOwed.get(t) ?? 0) + cooled * HOT_DAMAGE_PER_CELL;
         const dmg = Math.floor(owed);
         s.hotOwed.set(t, owed - dmg);
         if (dmg > 0) {
           this.hit(owner, t, dmg, { source: grid, sourceX: t.x, sourceY: t.y, dot: true });
-          this.fx(owner).splash(t.x, t.y + 6, seared > 0 ? 34 : 26, {
-            droplets: seared > 0 ? 8 : 4, fizz: 2, etch: false, depth: 8, tones: seared > 0 ? STING_TONES : this.tones(owner),
-          });
+          this.fx(owner).splash(t.x, t.y + 6, 26, { droplets: 4, fizz: 2, etch: false, depth: 8, tones: this.tones(owner) });
           this.noteAcidHit(owner, t);
         }
       }
@@ -1739,11 +1399,11 @@ export class SlimeKit {
     }
 
     // Burrow: invincible while under, and the end of the acid is the end of the tunnel — or, with
-    // Consume (F+), half a second past it, trailing acid. A bot comes up inside its own bite.
+    // Shed Host (F+), half a second past it, trailing acid. A bot comes up inside its own bite.
     if (s.burrowed) {
-      const consume = this.up(owner, 'f');
+      const tunnels = this.up(owner, 'f');
       const under = grid.isAcid(f.x, f.y);
-      if (consume && this.alive(f)) {
+      if (tunnels && this.alive(f)) {
         if (under) {
           s.offAcidMs = 0;
         } else {
@@ -1755,7 +1415,7 @@ export class SlimeKit {
       if (!this.alive(f)) {
         s.burrowed = false;
         s.tunnel = [];
-      } else if (!this.isReplica(owner) && !under && (!consume || s.offAcidMs >= TUNNEL_MAX_MS)) {
+      } else if (!this.isReplica(owner) && !under && (!tunnels || s.offAcidMs >= TUNNEL_MAX_MS)) {
         this.surface(owner);
       } else {
         f.isInvincible = true;
@@ -1793,15 +1453,15 @@ export class SlimeKit {
       }
     }
 
-    // Shed Skin milestones: each first crossing banks one shed.
+    // Mastery milestones: each first crossing banks one Test Subject.
     const cov = grid.coverage;
     let reached = 0;
     for (const m of SHED_MILESTONES) if (cov >= m) reached++;
     if (reached > s.shedReached) s.shedReached = reached;
-    // A bot sheds itself, close enough that the barrage lands.
-    if (this.isBot(owner) && this.shedSlot(owner) && this.shedCharges(owner) > 0 && this.alive(f) && !s.burrowed) {
-      const tgt = this.arena.player;
-      if (this.alive(tgt) && Phaser.Math.Distance.Between(f.x, f.y, tgt.x, tgt.y) < NPC_SHED_RANGE) this.tryShed(owner);
+    // A bot grows one beside itself the moment it has a poison to put in it, with none standing.
+    if (this.isBot(owner) && this.hasTestSubject(owner) && this.shedCharges(owner) > 0 && this.alive(f) && !s.burrowed
+        && s.loaded !== null && !this.symptoms.subjectAt(owner) && this.alive(this.arena.player)) {
+      this.tryShed(owner, f.x, f.y);
     }
 
     // Venom Mastery — Acid Walker: prints for 5s after stepping off acid.
@@ -2012,7 +1672,6 @@ export class SlimeKit {
     const { scene } = this.arena;
     this.updateAvatars(delta);
     this.updateAuras(delta, time);
-    this.updateProjectileTrails(delta);
 
     // The floors — only repainted when their grid moved.
     for (const owner of (['npc', 'player'] as const)) {
@@ -2049,6 +1708,7 @@ export class SlimeKit {
       const life = Phaser.Math.Clamp(1 - (time - arc.bornAt) / ELECTRO_ARC_MS, 0, 1);
       AcidFx.drawElectroArc(g, this.pcol, arc.x1, arc.y1, arc.x2, arc.y2, t, arc.seed, arc.surge, life);
     }
+    this.symptoms.drawFloor(g, time);
     this.drawMurkToad(g, time);
     for (const f of this.allFighters()) {
       if (!f.active || f.hp <= 0 || f.forceInvisible || f.alpha < 0.05) continue;
@@ -2062,14 +1722,10 @@ export class SlimeKit {
     sg.clear();
     for (const f of this.allFighters()) {
       if (!f.active || f.hp <= 0 || f.forceInvisible || f.alpha < 0.05) continue;
-      const rot = time < f.venomRotUntil ? 1 : 0;
-      const vuln = f.venomVulnStacks > 0 && time < f.venomVulnUntil ? f.venomVulnStacks / VULN_MAX_STACKS : 0;
-      const para = time < f.venomParalyzedUntil ? 1 : 0;
-      const melt = time < f.venomMeltingUntil ? 1 : 0;
-      if (rot || vuln || para || melt) drawAfflictions(sg, f.x, f.y, t, rot, vuln, para, melt);
+      this.symptoms.drawOn(sg, f, time);
       // Poison Synergy (E+): a braid for every pair reacting on this body.
       if (this.up(this.poisonerOf(f), 'e')) {
-        const on = [rot === 1, para === 1, time < f.purgedUntil, melt === 1];
+        const on = [time < f.venomRotUntil, time < f.venomParalyzedUntil, time < f.purgedUntil, time < f.venomMeltingUntil];
         let slot = 0;
         for (const [a, b] of POISON_PAIRS) if (on[a] && on[b]) drawSynergy(sg, f.x, f.y, t, a, b, slot++);
       }
@@ -2111,12 +1767,10 @@ export class SlimeKit {
         ? Math.atan2(s.aimY - f.y, s.aimX - f.x) : Math.atan2(this.arena.player.y - f.y, this.arena.player.x - f.x);
       // The venom's own boons, climbing it.
       const boons = f.venomBoonUntil.map((until) => time < until);
-      if (!s.burrowed && boons.some(Boolean)) drawBoons(sg, f.x, f.y, t, boons, this.onAcid(owner, f.x, f.y), f.alpha);
-      // Consume's bottle, hanging at the hip away from the gun.
-      if (s.bottle && !s.burrowed) {
-        const flecks = s.bottle.poisons.flatMap((on, k) => (on ? [POISONS[k].color as number] : []));
-        const pop = Phaser.Math.Clamp((time - s.bottle.filledAt) / 260, 0, 1);
-        drawBloodBottle(sg, f.x + Math.cos(facing + 2.2) * 27, f.y + 6 + Math.sin(facing + 2.2) * 12, t, flecks, pop, f.alpha);
+      if (!s.burrowed && boons.some(Boolean)) {
+        drawBoons(sg, f.x, f.y, t, boons, f.alpha);
+        // Poison Synergy (E+): self-injections react too.
+        if (this.up(owner, 'e')) { let slot = 0; for (const [a, b] of POISON_PAIRS) if (boons[a] && boons[b]) drawSynergy(sg, f.x, f.y, t, a, b, slot++); }
       }
       // The bomb in hand, hefted over the off shoulder and swelling as it is pulled out.
       if (s.bombHeld && !s.burrowed) {
@@ -2175,7 +1829,7 @@ export class SlimeKit {
       const s = this.side(owner);
       const cov = this.coverage(owner);
       const x = W / 2 - bw / 2;
-      const shedding = !!this.shedSlot(owner);
+      const shedding = !!this.hasTestSubject(owner);
       drawAcidBar(g, this.col(owner), x, y, bw, bh, cov, t, this.tones(owner), shedding ? SHED_MILESTONES : [], s.shedReached,
         this.focus(owner, 'apothecary') ? [] : BOMB_MARKS);
       if (!this.barText[owner]) {
@@ -2183,7 +1837,7 @@ export class SlimeKit {
           fontSize: '10px', fontFamily: 'Arial Black', color: '#ccff88', stroke: '#0a1406', strokeThickness: 3,
         }).setOrigin(0, 0.5).setDepth(20).setScrollFactor(0);
       }
-      const shed = shedding ? ` · SHED ${this.shedCharges(owner)}` : '';
+      const shed = shedding ? ` · SUBJECTS ${this.shedCharges(owner)}` : '';
       const load = s.loaded !== null ? ` · ${POISONS[s.loaded].name}${s.loadedShots > 1 ? ` ×${s.loadedShots}` : ''}` : '';
       const who = owner === 'player' ? 'ACID' : 'FOE ACID';
       this.barText[owner]!.setVisible(true).setPosition(x + bw + 10, y + bh / 2)
@@ -2219,10 +1873,10 @@ export class SlimeKit {
       const fill = reloadP > 0 ? Phaser.Math.Clamp((reloadP - 0.4) / 0.6, 0, 1) : s.ammo / this.magSize(owner);
       av.setSyringe(fill, s.loaded !== null ? POISONS[s.loaded].color : null, reloadP);
       av.setFacing(facing);
-      av.setIntensity(this.now < s.rainUntil ? 1.25 : 1 + s.shedSpeed);
+      av.setIntensity(this.now < s.rainUntil ? 1.25 : 1);
       av.setMastered(this.masteryOn(owner));
       av.setHold(s.burrowed ? 'brace' : 'gun', facing);
-      av.update(delta, f.x, f.y, f.forceInvisible ? 0 : f.alpha);
+      av.update(delta, f.x, f.y, f.forceInvisible ? 0 : f.alpha * (this.symptoms.boon(owner, 3) ? 0.4 : 1));
     }
   }
 
@@ -2249,24 +1903,6 @@ export class SlimeKit {
     }
   }
 
-  /** Live Shed Skin darts shed droplets out of their back — what makes a bead of green read as travelling. */
-  private updateProjectileTrails(delta: number): void {
-    this.trailAccum += delta;
-    if (this.trailAccum < TRAIL_INTERVAL_MS) return;
-    this.trailAccum = 0;
-    for (const child of this.arena.projectiles.getChildren()) {
-      const proj = child as Projectile;
-      if (!proj.active || proj.texture?.key !== 'proj-acid-whip' || Math.random() > 0.3) continue;
-      const body = proj.body as Phaser.Physics.Arcade.Body | null;
-      if (!body) continue;
-      const back = Math.atan2(-body.velocity.y, -body.velocity.x);
-      const owner: Owner = proj.isFromPlayer ? 'player' : 'npc';
-      this.fx(owner).droplets(proj.x, proj.y, 1, {
-        speed: 50, spread: 0.45, angle: back, size: 2.2, life: 320, fall: 22, depth: 5, tones: this.tones(owner),
-      });
-    }
-  }
-
   // ── handleInput ───────────────────────────────────────────────────────
 
   handleInput(_time: number, pointer: Phaser.Input.Pointer, mouseX: number, mouseY: number): void {
@@ -2278,13 +1914,11 @@ export class SlimeKit {
     s.aimY = mouseY;
     const ctx = this.arena.buildPlayerContext(mouseX, mouseY);
     const ready = (id: string): boolean => player.getCooldownRatio(id) >= 1;
-    const shedSlot = this.shedSlot('player');
 
     // F: under, and back up. Entering needs acid underfoot, checked before the cooldown is spent.
-    // With Consume (F+) a bottle in hand is drunk first, and the dive needs no acid.
-    if (shedSlot !== 'f' && Phaser.Input.Keyboard.JustDown(fKey)) {
+    // With Shed Host (F+) the dive needs no acid.
+    if (Phaser.Input.Keyboard.JustDown(fKey)) {
       if (s.burrowed) this.surface('player');
-      else if (s.bottle) this.drinkBottle('player');
       else if (now >= s.burrowLockUntil && (this.up('player', 'f') || this.onAcid('player', player.x, player.y))) {
         player.castAbility('venom-burrow', ctx);
       }
@@ -2302,11 +1936,8 @@ export class SlimeKit {
     // Click+ — Self-Inject: right click turns the next shot on yourself.
     if (stab) this.doSelfInject('player');
 
-    // Venom Mastery — Shed Skin takes over whichever slot it is bound to.
-    if (shedSlot) {
-      const key = shedSlot === 'e' ? eKey : shedSlot === 'r' ? rKey : shedSlot === 'f' ? fKey : qKey;
-      if (Phaser.Input.Keyboard.JustDown(key)) this.tryShed('player');
-    }
+    // Venom Mastery — Test Subject.
+    if (this.hasTestSubject('player') && Phaser.Input.Keyboard.JustDown(this.arena.shiftKey)) this.tryShed('player', mouseX, mouseY);
 
     // Click: hold to keep firing. The burst has to start on a fresh press.
     const lmb = pointer.leftButtonDown();
@@ -2315,28 +1946,27 @@ export class SlimeKit {
     if (s.triggerHeld && now >= s.reloadUntil && ready('venom-inject')) player.castAbility('venom-inject', ctx);
 
     // E: hold to open the wheel, release toward a vial. A tap picks whatever the cursor is nearest.
-    if (shedSlot !== 'e') {
-      if (Phaser.Input.Keyboard.JustDown(eKey) && ready('pick-your-poison')) {
-        s.wheelOpen = true;
-        s.wheelAt = now;
-      }
-      if (s.wheelOpen && !eKey.isDown) {
-        s.wheelOpen = false;
-        player.castAbility('pick-your-poison', ctx);
-      }
+    if (Phaser.Input.Keyboard.JustDown(eKey) && ready('pick-your-poison')) {
+      s.wheelOpen = true;
+      s.wheelAt = now;
+    }
+    if (s.wheelOpen && !eKey.isDown) {
+      s.wheelOpen = false;
+      player.castAbility('pick-your-poison', ctx);
     }
 
     // R: pull the bomb out, then throw it.
-    if (shedSlot !== 'r' && Phaser.Input.Keyboard.JustDown(rKey)) {
+    if (Phaser.Input.Keyboard.JustDown(rKey)) {
       if (s.bombHeld) player.castAbility('acid-reflux', ctx);
       else if (ready('acid-reflux')) this.holdBomb('player');
     }
 
-    if (shedSlot !== 'q' && Phaser.Input.Keyboard.JustDown(qKey)) player.castAbility('acid-apocalypse', ctx);
+    if (Phaser.Input.Keyboard.JustDown(qKey)) player.castAbility('acid-apocalypse', ctx);
   }
 
   /** Online: the presses only the owner's sim decides. */
   replayNet(id: string): void {
+    if (this.symptoms.replayNet(id)) return;
     if (id === 'acid-surface') {
       this.surface('npc');
     } else if (id === 'acid-bomb-hold') {
@@ -2353,9 +1983,6 @@ export class SlimeKit {
     } else if (id.startsWith('acid-self-')) {
       const k = Number(id.slice('acid-self-'.length));
       this.doSelfInject('npc', Number.isInteger(k) && k >= 0 && k <= 3 ? k as PoisonKind : null);
-    } else if (id.startsWith('acid-drink-')) {
-      const mask = Number(id.slice('acid-drink-'.length));
-      this.drinkBottle('npc', Number.isInteger(mask) ? mask & 15 : 0);
     } else if (id.startsWith('acid-cluster-')) {
       const bomb = this.bombs.find((b) => b.owner === 'npc' && !b.clustered);
       const k = Number(id.slice('acid-cluster-'.length));
@@ -2367,18 +1994,18 @@ export class SlimeKit {
 
   npcBurrowed(): boolean { return this.isAcid('npc') && this.side('npc').burrowed; }
 
-  /** Which slot the bot's Shed Skin took over, so the rotation leaves that key alone. */
-  npcShedSlot(): string | undefined { return this.shedSlot('npc') ?? undefined; }
-
-  /** The syringe has a shot in it — a click during the self-stab would be a wasted cooldown. */
-  npcInjectReady(): boolean { return this.isAcid('npc') && !this.reloading('npc'); }
+  /** The syringe has a shot in it, and that shot is not about to go into the bot itself. */
+  npcInjectReady(): boolean { return this.isAcid('npc') && !this.reloading('npc') && !this.npcWantsBoon(); }
 
   /**
    * Synergy — bomb + Inject: the bot's own bomb is in the air and unburst. Where to shoot to hit
    * it, led by the shot's flight time.
    */
   npcBombShotAim(): { x: number; y: number } | null {
-    if (!this.isAcid('npc') || this.reloading('npc')) return null;
+    if (!this.isAcid('npc') || this.reloading('npc') || this.npcWantsBoon()) return null;
+    // Test Subject: the copy stands still, so a loaded poison goes into it rather than at a moving target.
+    const subject = this.symptoms.subjectAt('npc');
+    if (subject && this.side('npc').loaded !== null && !this.symptoms.boon('npc', 2)) return { x: subject.x, y: subject.y };
     const npc = this.arena.npc;
     const bomb = this.bombs.find((b) => b.owner === 'npc' && !b.clustered);
     if (!bomb || !this.alive(npc)) return null;
@@ -2387,9 +2014,10 @@ export class SlimeKit {
   }
 
   /**
-   * Synergy — Self-Inject (Click+). Two reasons a bot turns a shot on itself: it wants to dive and
-   * has no acid to dive into (the stab leaves a puddle underfoot), or the barrel is down to a last
-   * shot the target is too far away to be hit by.
+   * Synergy — Self-Inject (Click+). A bot turns a shot on itself when it wants to dive and has no
+   * acid to dive into (the stab leaves a puddle underfoot), when the barrel is down to a last shot
+   * the target is too far away to be hit by, or for the poison itself: hurt, it takes the loaded one
+   * as a boon; and with Poison Synergy and one boon already running, a second makes a combo.
    */
   npcSelfInjectWorth(): boolean {
     const s = this.side('npc');
@@ -2398,19 +2026,39 @@ export class SlimeKit {
     const tgt = this.arena.player;
     if (!this.alive(npc) || !this.alive(tgt)) return false;
     const d = Phaser.Math.Distance.Between(npc.x, npc.y, tgt.x, tgt.y);
-    const wantsDive = npc.getCooldownRatio('venom-burrow') >= 1 && this.now >= s.burrowLockUntil && this.npcShedSlot() !== 'f'
+    const wantsDive = npc.getCooldownRatio('venom-burrow') >= 1 && this.now >= s.burrowLockUntil
       && !this.up('npc', 'f') && !this.onAcid('npc', npc.x, npc.y) && !s.grid?.nearestAcid(npc.x, npc.y, 160)
       && (npc.hp / Math.max(1, npc.maxHp) < 0.35 || this.focus('npc', 'lurker') || (tgt.toxinStacks >= 12 && d < 380));
-    return wantsDive || (s.ammo === 1 && d > 420);
+    return wantsDive || this.npcWantsBoon() || (s.ammo === 1 && s.loaded === null && d > 420);
   }
 
-  /** Nothing is loaded: Pick Your Poison is worth the press. */
+  /** The loaded poison is better inside the bot: it is hurt, or (with Poison Synergy) a boon is already running to pair it with. */
+  private npcWantsBoon(): boolean {
+    const loaded = this.side('npc').loaded;
+    return loaded !== null && this.now >= this.arena.npc.venomBoonUntil[loaded] && this.npcBoonDue();
+  }
+
+  /** One boon when hurt, a second to pair with it (E+), and after that the vials go back to the enemy. */
+  private npcBoonDue(): boolean {
+    const npc = this.arena.npc;
+    if (!this.up('npc', 'click') || this.side('npc').burrowed || !this.alive(npc) || this.symptoms.subjectAt('npc')) return false;
+    const running = npc.venomBoonUntil.filter((until) => this.now < until).length;
+    return running === 0 ? npc.hp / Math.max(1, npc.maxHp) < 0.6 : running === 1 && this.up('npc', 'e');
+  }
+
+  /** Nothing is loaded, and the vial is not being kept for a bomb that is ready to go: Pick Your Poison is worth the press. */
   npcPoisonWorth(): boolean {
+    const npc = this.arena.npc;
+    const d = this.alive(npc) ? Phaser.Math.Distance.Between(npc.x, npc.y, this.arena.player.x, this.arena.player.y) : 0;
+    if (this.side('npc').botVialForBomb && this.up('npc', 'r')
+        && d > 120 && d < 460 && npc.getCooldownRatio('acid-reflux') >= 0.6) return false;
     return this.isAcid('npc') && this.side('npc').loaded === null && this.alive(this.arena.player);
   }
 
-  /** No bomb of the bot's is already flying. */
+  /** No bomb of the bot's is already flying, and (R+) the vial meant for this one is not just about to be ready. */
   npcBombWorth(): boolean {
+    const vial = this.arena.npc.getCooldownRatio('pick-your-poison');
+    if (this.side('npc').botVialForBomb && this.up('npc', 'r') && vial >= 0.4 && vial < 1) return false;
     return this.isAcid('npc') && !this.bombs.some((b) => b.owner === 'npc');
   }
 
@@ -2425,7 +2073,7 @@ export class SlimeKit {
     const npc = this.arena.npc;
     const tgt = this.arena.player;
     const onAcid = this.onAcid('npc', npc.x, npc.y);
-    // Consume (F+) can start a tunnel on clean floor, but it only runs half a second.
+    // Shed Host (F+) can start a tunnel on clean floor, but it only runs half a second.
     if (!this.alive(npc) || !this.alive(tgt) || (!onAcid && !this.up('npc', 'f'))) return false;
     const d = Phaser.Math.Distance.Between(npc.x, npc.y, tgt.x, tgt.y);
     const time = this.now;
@@ -2439,11 +2087,16 @@ export class SlimeKit {
   /** Burrowing is wanted but there is no acid underfoot: the nearest of its own, if it is close. */
   npcAcidSeekPoint(): { x: number; y: number } | null {
     const s = this.side('npc');
+    // Synergy — Disintegrating + Purging: an organ on the floor is health, if it is hurt enough to want it.
+    if (this.isAcid('npc') && this.alive(this.arena.npc) && this.arena.npc.hp < this.arena.npc.maxHp * 0.75) {
+      const organ = this.symptoms.organPoint('npc', 240);
+      if (organ) return organ;
+    }
     if (!this.isAcid('npc') || s.burrowed || this.now < s.burrowLockUntil) return null;
     const npc = this.arena.npc;
     const tgt = this.arena.player;
     if (!this.alive(npc) || !this.alive(tgt) || this.onAcid('npc', npc.x, npc.y)) return null;
-    if (npc.getCooldownRatio('venom-burrow') < 1 || this.npcShedSlot() === 'f') return null;
+    if (npc.getCooldownRatio('venom-burrow') < 1) return null;
     if (npc.hp / Math.max(1, npc.maxHp) >= 0.35 && tgt.toxinStacks < 12 && !this.focus('npc', 'lurker')) return null;
     return s.grid?.nearestAcid(npc.x, npc.y, 160) ?? null;
   }

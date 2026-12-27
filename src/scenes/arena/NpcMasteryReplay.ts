@@ -43,6 +43,10 @@ export function replayNpcMastery(arena: ArenaScene, enhId: string, tx: number, t
     return;
   }
   // Venom: surfacing from Burrow, pulling the bomb out and bursting it are presses, not casts.
+  if (enhId.startsWith('fte-')) {
+    if (arena.npcElement.id === 'fate') arena.fateKit.replayNet(enhId, tx, ty);
+    return;
+  }
   if (enhId.startsWith('acid-')) {
     if (arena.npcElement.id === 'slime') arena.slimeKit.replayNet(enhId);
     return;
@@ -115,13 +119,18 @@ export function replayNpcMastery(arena: ArenaScene, enhId: string, tx: number, t
     if (arena.npcElement.id === 'soul') arena.soulKit.replayBeam(enhId, tx, ty);
     return;
   }
+  // Soul: what The Reaping cut down and what Soul Drain took hold of. Coordinates ride in the id.
+  if (/^soul-(reap|drain):/.test(enhId)) {
+    if (arena.npcElement.id === 'soul') arena.soulKit.replayReaping(enhId);
+    return;
+  }
   // Fire: Supernova's aim and its early stop never touch a cooldown.
   if (enhId.startsWith('fire-')) {
     if (arena.npcElement.id === 'fire') arena.fireKit.replayNet(enhId, tx, ty);
     return;
   }
-  // Light: likewise its Supernova's aim, and the stop — the replica can't know the speed it had.
-  if (enhId.startsWith('light-nova-')) {
+  // Light: jumps, landings, bombs, photons, rails and the Supernova's stop — the owner's sim decides them all.
+  if (/^light-(air|land|bomb|photon|ray|rail|nova-stop)(:|$)/.test(enhId)) {
     if (arena.npcElement.id === 'light') arena.lightKit.replayNet(enhId, tx, ty);
     return;
   }
@@ -226,11 +235,8 @@ export function replayNpcMastery(arena: ArenaScene, enhId: string, tx: number, t
     case 'turret':
       if (arena.npcElement.id === 'oil') arena.oilKit.doNpcTurret(tx, ty);
       break;
-    case 'steel-shield':
-      if (arena.npcElement.id === 'metal') arena.metalKit.doNpcSteelShield(tx, ty);
-      break;
     case 'shed-skin':
-      if (arena.npcElement.id === 'slime') arena.slimeKit.doNpcShed();
+      if (arena.npcElement.id === 'slime') arena.slimeKit.doNpcShed(tx, ty);
       break;
     // Magnet: the presses that never touch a cooldown — holding coins, ripping nails out,
     // riding to a spike, and every key of the mech.

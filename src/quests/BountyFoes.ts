@@ -1,7 +1,7 @@
 import { crestCharms, formFor } from '../data/charms/CharmSave';
 import { findElementDef } from '../data/ElementRoster';
 import { bountyDifficulty, type EncounterFight, type EncounterFoe, rollEncounter } from '../data/Encounters';
-import { isMasteryComplete } from '../data/Mastery';
+import { isMasteryComplete, masteryBinds } from '../data/Mastery';
 import { seededRng } from '../data/MutationTree';
 import * as PlayerData from '../data/PlayerData';
 import { emptyBuild } from '../legends/LegendsTypes';
@@ -20,7 +20,7 @@ function reflection(element: string): EncounterFoe {
   return {
     ...emptyBuild(), elementId: element, difficulty: 5, mutationLevel: 0, masteryOn,
     upgrades: PlayerData.getActiveUpgrades(element),
-    binds: masteryOn ? PlayerData.getMasteryBinds(element) : {},
+    binds: masteryOn ? masteryBinds(element) : {},
     focus: PlayerData.getEquippedFocus(element),
     charms: crestCharms(element, 'other').flatMap((id, socket) => (id ? [{ id, form: formFor(id, 'other')!, socket }] : [])),
   };

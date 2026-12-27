@@ -2,14 +2,21 @@ import Phaser from 'phaser';
 import { Fighter, splashOf } from '../../entities/Fighter';
 import { Projectile } from '../../combat/Projectile';
 import type { CastContext } from '../Ability';
-import { TAU } from './ElementVisuals';
+import { Sfx } from '../../audio';
+import type { CustomStatus } from './StatusHudKit';
+import { BaseAvatar, TAU } from './ElementVisuals';
 import {
   ArmGesture, CardTones, FATE, FateAura, FateAvatar, FateColorFn, FateFx,
-  HOUSE_TONES, NPC_TONES, Suit, TAROT_TONES, fateCardLayered, fatePlayingCard, suitGlyph, suitInk, tonesFor,
+  HOUSE_TONES, NPC_TONES, Suit, fateCardLayered, fatePlayingCard, suitGlyph, suitInk, tonesFor,
 } from './FateVisuals';
-// Ash (divine perk) burns discarded cards — real fire, so it borrows fire's own painter
-// rather than approximating one out of the card palette.
-import { FireFx, FIRE } from './FireVisuals';
+import {
+  BLESSED_HEAL, CARD_MODS, CardModId, DECK_BY_ID, FATE_DECKS, FateDeckDef, LASTING_USES, MOD_BY_ID, SHARP_MULT, TWIN_DELAY_MS, rollMods,
+} from './FateCards';
+import { FatePicker } from './FatePicker';
+import { FateWeaver } from './FateWeaver';
+import {
+  CLOVER_COLORS, CloverKind, WeaverAvatar, drawClover, drawCloverLeaf, drawCutter, drawFateBar, drawLuckButton, drawModBadges,
+} from './WeaverVisuals';
 
 // Stub context passed to castAbility() so that cast() calls become no-ops.
 // FateKit handles the real logic itself; cast() just needs to not throw.
@@ -20,10 +27,8 @@ const FATE_STUB_CTX: CastContext = new Proxy({} as CastContext, {
 // ── Card catalogue ────────────────────────────────────────────────────────────
 
 export type FateCardType =
-  // ── Base nine (always drawable) ──
   | 'laser' | 'burst' | 'barrier' | 'explosion' | 'infect'
   | 'coin' | 'heal' | 'buff' | 'lightning'
-  // ── New Cards! (Click+ upgrade adds these to the draw pool) ──
   | 'boomerang' | 'slash' | 'phase' | 'striker'
   | 'pulse' | 'chill' | 'chain' | 'emperor';
 
@@ -45,7 +50,6 @@ export const FATE_CARD_DEFS: FateCardDef[] = [
   { type: 'heal',      name: 'Heal',      emoji: '💚', color: 0x44dd88, blurb: '12 orbs, 10 HP each' },
   { type: 'buff',      name: 'Buff',      emoji: '💪', color: 0xdd88ff, blurb: '+20% spd/dmg/DR (8s)' },
   { type: 'lightning', name: 'Lightning', emoji: '⚡', color: 0xffee44, blurb: '20 dmg + 2s stun' },
-  // New Cards — colours chosen distinct from every base card above.
   { type: 'boomerang', name: 'Boomerang', emoji: '🪃', color: 0xb87333, blurb: 'Orbits you 3s, 15 dmg on hit' },
   { type: 'slash',     name: 'Slash',     emoji: '⚔️', color: 0x8b0000, blurb: 'Close red slash, 15 dmg' },
   { type: 'phase',     name: 'Phase',     emoji: '💨', color: 0x00c2c7, blurb: 'Dash at cursor, 10 dmg through' },
@@ -57,10 +61,7 @@ export const FATE_CARD_DEFS: FateCardDef[] = [
 ];
 const DEF_BY_TYPE = new Map<FateCardType, FateCardDef>(FATE_CARD_DEFS.map((d) => [d.type, d]));
 
-// Base pool (always drawable) vs. New Cards (only with the Click+ "New Cards!" upgrade).
-const BASE_CARD_TYPES: FateCardType[] = ['laser', 'burst', 'barrier', 'explosion', 'infect', 'coin', 'heal', 'buff', 'lightning'];
-const NEW_CARD_TYPES: FateCardType[] = ['boomerang', 'slash', 'phase', 'striker', 'pulse', 'chill', 'chain', 'emperor'];
-const ALL_CARD_TYPES: FateCardType[] = [...BASE_CARD_TYPES, ...NEW_CARD_TYPES];
+const ALL_CARD_TYPES: FateCardType[] = FATE_CARD_DEFS.map((d) => d.type);
 
 const ATTACK_TYPES: FateCardType[] = [
   'laser', 'burst', 'barrier', 'explosion', 'infect', 'lightning',
@@ -73,59 +74,9 @@ const BASE_DMG: Record<FateCardType, number> = {
   pulse: 10, chill: 5, chain: 10, emperor: 3,
 };
 
-// Emperor is 10× rarer than any other card in the draw pool.
+// Emperor is 10× rarer than any other card, except in a deck (Click+), which sets its own odds.
 const EMPEROR_RARITY = 10;
 
-// ── E+ "Force the Hand of Fate" — face cards that restrict the draw pool ──
-export type FateFaceCard = 'king' | 'queen' | 'jack' | 'ace' | 'jester';
-export interface FateFaceCardDef { face: FateFaceCard; name: string; emoji: string; color: number; allow: FateCardType[] | null; }
-export const FATE_FACE_CARDS: FateFaceCardDef[] = [
-  { face: 'king',   name: 'King',   emoji: '🤴', color: 0xffd54a, allow: ['heal', 'buff', 'barrier', 'phase', 'emperor'] },
-  { face: 'queen',  name: 'Queen',  emoji: '👸', color: 0xff6fae, allow: ['explosion', 'lightning', 'chill', 'chain'] },
-  { face: 'jack',   name: 'Jack',   emoji: '🃏', color: 0x66d38a, allow: ['boomerang', 'slash', 'burst', 'pulse'] },
-  { face: 'ace',    name: 'Ace',    emoji: '♠️', color: 0xd0d0e0, allow: ['laser', 'coin', 'infect', 'striker'] },
-  { face: 'jester', name: 'Jester', emoji: '🎭', color: 0xaa77ff, allow: null },
-];
-const FACE_BY_ID = new Map<FateFaceCard, FateFaceCardDef>(FATE_FACE_CARDS.map((f) => [f.face, f]));
-
-// ── Fate Mastery — "Tarot of Fate" curses ────────────────────────────────────
-export type FateCurse =
-  | 'painful' | 'immolating' | 'weakening' | 'confusing' | 'vulnerable'
-  | 'cursed' | 'stunning' | 'cocky' | 'purging';
-
-export interface FateCurseDef { curse: FateCurse; name: string; emoji: string; blurb: string; }
-export const FATE_CURSES: FateCurseDef[] = [
-  { curse: 'painful',    name: 'Painful',    emoji: '🩹', blurb: 'Deals 30 damage to you' },
-  { curse: 'immolating', name: 'Immolating', emoji: '🔥', blurb: 'Burns every other card out of your hand' },
-  { curse: 'weakening',  name: 'Weakening',  emoji: '🦠', blurb: '33% slower for 10s' },
-  { curse: 'confusing',  name: 'Confusing',  emoji: '🌀', blurb: 'Inverts WASD for 5s' },
-  { curse: 'vulnerable', name: 'Vulnerable', emoji: '🦴', blurb: 'Next hit you take is doubled' },
-  { curse: 'cursed',     name: 'Cursed',     emoji: '💀', blurb: '15 purple bullets hunt you for 3 each' },
-  { curse: 'stunning',   name: 'Stunning',   emoji: '⭐', blurb: 'No cards for 5s' },
-  { curse: 'cocky',      name: 'Cocky',      emoji: '😈', blurb: 'All In also wagers all your HP for the rest of the match' },
-  { curse: 'purging',    name: 'Purging',    emoji: '✨', blurb: 'Strips your hand\'s glyphs; locks Tarot/Dice/Talisman for 20s' },
-];
-const CURSE_BY_ID = new Map<FateCurse, FateCurseDef>(FATE_CURSES.map((c) => [c.curse, c]));
-
-/** Multiplier a greatly-enchanted (Tarot) card applies, in place of Enchant's 2x. */
-const GREAT_ENCHANT_MULT = 4;
-const TAROT_COOLDOWN_MS = 20000;
-/** How long Purging locks Tarot / Dice of Doom / Cursed Talisman out for. */
-const PURGE_LOCK_MS = 20000;
-/** How long Stunning blocks card throws for. */
-const STUN_LOCK_MS = 5000;
-/** Cards binned by the Cycle passive before it deals a fresh pair. */
-// ── Ash (divine perk) ────────────────────────────────────────────────────────
-const ASH_DAMAGE = 25;
-const ASH_RADIUS = 70;
-const ASH_BURN_MS = 3000;
-/** How far a falling card can drift from the caster before it catches. */
-const ASH_SCATTER = 46;
-/** Ceiling per discard event, so a full reroll is a spread of fires and not a bombardment. */
-const ASH_MAX_BLASTS = 3;
-
-const CYCLE_BIN_TARGET = 3;
-const CYCLE_DRAW_COUNT = 2;
 /** Damage one card has to rack up to tick the "Big Hand" mastery requirement. */
 const BIG_HAND_THRESHOLD = 50;
 /** How long a card's damage keeps counting toward Big Hand after it is played. */
@@ -135,7 +86,6 @@ const LEDGER_WINDOW_MS = 10000;
 export const CARD_USES = 3;
 
 export const BASE_HAND_SIZE = 3;
-export const UPGRADED_HAND_SIZE = 4; // R+ "Wonder Glyphs"
 export const DRAW_INTERVAL_MS = 5000;
 
 // ── E: Side Shuffle ──
@@ -170,21 +120,40 @@ export const DIE_FACES: { click: string; held: string; launch: string }[] = [
   { click: 'Star the card type (+15% forever)', held: 'Star boosts doubled', launch: 'Very slow 55 dmg die' },
 ];
 
-// ── F: Cursed Talisman ──
-const TALISMAN_SPEED = 460;
-const TALISMAN_FLIGHT_MS = 1400;
-const TALISMAN_HIT_DMG = 12;
-const TALISMAN_HP = 33;
-const TALISMAN_HP_PLUS = 66;   // F+ "Hex Talisman"
-const TALISMAN_CRIT = 0.15;
-const TALISMAN_CRIT_PLUS = 0.25;
-const TALISMAN_PULL_R = 110;
-const TALISMAN_PULL_R_PLUS = 170;
-const TALISMAN_ORBIT_R = 42;
-/** A curse left unbroken lifts on its own after this long. */
-const TALISMAN_LIFE_MS = 12000;
-/** How long a captured bullet circles the talisman before it is flung into the victim. */
-const CAPTURE_SPIN_MS = 340;
+/** R+ Loaded Dice: hold R this long and it stops being a throw; then the face climbs one per step. */
+const LOAD_AFTER_MS = 220;
+export const LOAD_STEP_MS = 500;
+
+// ── E+: Card Cutter ──
+const CUTTER_DMG = 6;
+const CUTTER_TURN_MS = 320;
+
+// ── F: Clover Cleave ──
+export const CLOVER_MS = 5000;
+const LEAF_DMG = 5;
+export const LEAF_ORBIT_R = 58;
+const LEAF_SIZE = 20;
+/** Damage you have to deal to one enemy inside the timer for it to become theirs. */
+export const CLOVER_PASS_DMG = 25;
+const CLOVER_BAD = 0.5;
+const CLOVER_JACKPOT = 0.1;
+const CLOVER_STATS: Record<CloverKind, { deal: number; take: number; speed: number; cd: number; ms: number; regen: number }> = {
+  good: { deal: 1.3, take: 0.75, speed: 1.3, cd: 0.75, ms: 8000, regen: 0 },
+  bad: { deal: 0.75, take: 1.3, speed: 0.75, cd: 1.3, ms: 8000, regen: 0 },
+  jackpot: { deal: 1.75, take: 0.5, speed: 1.6, cd: 0.5, ms: 10000, regen: 5 },
+};
+
+// ── Mastery passive: Force the Hand of Fate ──
+const LUCK_MAX = 100;
+/** Luck poured out per second while the button (or right-click) is held. */
+const POUR_PER_S = 34;
+const LUCK = { draw: 3, die: [14, 9, 5], miss: 30, missHeld: 25, badOnFoe: 12, badOnMe: 22 };
+const LUCK_CRIT_PER = 0.002;
+const LUCK_CRIT_COST = 12;
+/** How much has to be poured out before the good things are promised. */
+const STAKE_HIGH = 0.6;
+const STAKE_FULL = 0.99;
+const MOD_CHANCE = 0.06;
 
 // ── Q: All In! ──
 /** Each wagered card is worth this much, plus ALL_IN_PER_USE for every throw left on it. */
@@ -195,20 +164,20 @@ export const ALL_IN_PER_USE = 6;
 /** Snake Eyes: a die that lands is rolled again, this many times a cast. */
 const SNAKE_REROLLS = 3;
 const SNAKE_CARD_USES = 2;
-/** Hexer: the curse holds, and shooting it off sets it off. */
-const HEX_EXTRA_CRIT = 0.2;
-const HEX_LIFE_MS = 20000;
-const HEX_BURST_DMG = 30;
+/** Hexer: clover that lands on somebody stays on them, and gets there sooner. */
+const HEX_FOE_MULT = 1.5;
+const HEX_LEAF_MULT = 1.6;
+const HEX_PASS_DMG = 15;
 const HEX_TRAIL_CARDS = 3;
 /** High Stakes: win and the wager comes back; lose and it costs blood too. */
 const STAKES_RADIUS = 70;
 const STAKES_LOSS_HP = 30;
 const STAKES_DRAW_MS = 7000;
 
-// Health-bar geometry (mirrors HealthBar.ts) so the Q+ gamble marker lines up.
-const HB_W = 52;
-const HB_H = 7;
-const HB_OFFSET_Y = -38;
+/** Q+ Never Quit!: what each second of holding is worth, and what it costs in size. */
+export const HOLD_MULT_PER_S = 0.4;
+export const HOLD_SHRINK_PER_S = 0.25;
+const HOLD_MIN_SIZE = 0.25;
 
 interface FateCard {
   type: FateCardType;
@@ -220,15 +189,38 @@ interface FateCard {
   seed: number;
   /** Glyph-enhanced (Dice of Doom face 1): double effect for every throw it has left. */
   enchanted: boolean;
-  /** Fate Mastery — Tarot of Fate: 4x power, overrules `enchanted`, always paired with a curse. */
-  greatEnchanted: boolean;
-  /** The curse Tarot stapled on, resolved when this card is played. */
-  curse: FateCurse | null;
+  /** Mastery: what luck has written on it, for every throw it has left. */
+  mods: CardModId[];
 }
 
 /** `dodge` is additive chance rather than a multiplier — see `dodgeChanceFor`. */
 type FateModStat = 'dmgTaken' | 'dmgDealt' | 'speed' | 'cd' | 'dodge';
-interface FateMod { stat: FateModStat; mult: number; until: number; }
+interface FateMod { stat: FateModStat; mult: number; until: number; key?: string }
+
+/** Clover or plague on a body that is not one of the two duellists (husks, foes of the mine). */
+interface FateBodyMod { inc: number; out: number; until: number; key: string }
+
+/** F: four leaves and a five-second clock. Which way it goes is settled when it is cast. */
+interface FateClover {
+  owner: 'player' | 'npc';
+  kind: CloverKind;
+  endsAt: number;
+  dealt: Map<Fighter, number>;
+  /** Whoever has taken enough damage for it to be their problem (or their luck). */
+  passedTo: Fighter | null;
+  spin: number;
+  hitAt: Map<Fighter, number>;
+}
+
+/** A clover that has landed, riding over the head of whoever got it. */
+interface FateCloverMark { kind: CloverKind; until: number; regen: number }
+
+/** A red card on its way to somebody: Card Cutter, Crimson cards, and the Fateweaver's passed-over three. */
+interface FateCutter {
+  owner: 'player' | 'npc'; x: number; y: number; ang: number; spin: number; speed: number; dmg: number; goAt: number; expiresAt: number;
+}
+
+interface FateLuck { luck: number; stake: number; pouring: boolean }
 
 /**
  * Everything below is pure data — no sprites. Fate's world objects are repainted from scratch
@@ -240,8 +232,6 @@ interface FateHealOrb {
   owner: 'player' | 'npc';
   expiresAt: number;
   amount: number;
-  /** R+ "Heal: orbs will very slowly move towards the player". */
-  homing: boolean;
   /** Own beat, so a scattered field of orbs doesn't pulse in lockstep. */
   phase: number;
 }
@@ -276,6 +266,10 @@ interface FateHeldDie {
   decideAt: number;
   /** Snake Eyes: fresh rolls this cast still has in it. */
   rerolls: number;
+  /** A whole bar of luck: two of them came up, and this one has a twin still to spend. */
+  pair?: boolean;
+  /** R+ Loaded Dice: being turned up by hand since this moment. */
+  loadingSince?: number;
 }
 
 /** R: a launched die. Kit-managed so it can tumble and carry its face's on-hit rider. */
@@ -291,28 +285,6 @@ interface FateDieShot {
   rerolls: number;
 }
 
-/** F: a talisman in flight, or stuck orbiting the fighter it hit. */
-interface FateTalisman {
-  owner: 'player' | 'npc';
-  x: number; y: number;
-  vx: number; vy: number;
-  victim: Fighter | null;
-  hp: number;
-  maxHp: number;
-  angle: number;
-  expiresAt: number;
-  crit: number;
-  pullR: number;
-}
-
-/** F: an owner bullet the talisman has grabbed; it circles the talisman, then is flung. */
-interface FateCaptured {
-  proj: Projectile;
-  tal: FateTalisman;
-  ang: number;
-  releaseAt: number;
-}
-
 interface FateAllIn {
   owner: 'player' | 'npc';
   activatesAt: number;
@@ -321,16 +293,17 @@ interface FateAllIn {
   orbitAngle: number;
   x: number; y: number;
   radius: number;
-  /** Damage it deals on a hit: the wagered cards' worth plus any HP staked on top. */
+  baseRadius: number;
+  /** Damage it deals on a hit: the wagered cards' worth. */
   wager: number;
-  /** HP staked on top of the cards (Q+ gamble bar, or Cocky's whole health bar). Lost on a miss. */
-  hpStake: number;
+  /** Q+ Never Quit!: seconds Q has been held since the bet. */
+  held: number;
+  /** Being held right now. Online, their game tells this one. */
+  holding?: boolean;
   /** Cards thrown on the table — they are gone either way. */
   cards: number;
   /** High Stakes: the cards themselves, to be handed back on a win. */
   staked: FateCard[];
-  /** Cocky curse: the whole health bar is on the table, and the wheel says so. */
-  cocky: boolean;
 }
 
 interface FateLightningStrike {
@@ -350,8 +323,6 @@ interface FatePoison {
   tickAccum: number;
   ledgerId: number;
 }
-
-// ── New Cards! kit-managed objects ─────────────────────────────────────────
 
 interface FateBoomerang {
   owner: 'player' | 'npc';
@@ -373,18 +344,6 @@ interface FateSnowball {
   slowMs: number;
   expiresAt: number;
   ledgerId: number;
-}
-
-/**
- * Fate Mastery — Cursed: a purple bullet swept in from the arena edge that only ever
- * damages the fighter the curse fired on. Kit-managed rather than a real `Projectile`
- * so it can never clip the wrong side.
- */
-interface FateCurseBullet {
-  x: number; y: number;
-  vx: number; vy: number;
-  victim: Fighter;
-  expiresAt: number;
 }
 
 /** Running damage total for one played card — drives the Big Hand mastery requirement. */
@@ -413,6 +372,8 @@ export interface FateArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  get shiftKey(): Phaser.Input.Keyboard.Key;
   get nukeChanneling(): boolean;
   get rightPointerWasDown(): boolean;
   get isPlayerFate(): boolean;
@@ -425,12 +386,22 @@ export interface FateArenaApi {
   hasNpcUpgrade(slot: string): boolean;
   /** True when the local player is Fate and has Element Mastery switched on. */
   get masteryActive(): boolean;
-  /** The mastery enhancement bound over the given ability slot this match, or null. */
+  /** The mastery ability on `slot` (only `'shift'` has one), or null. */
   masteryBindFor(slot: string): string | null;
   /** Adds to a Fate mastery progress counter (no-op when the player isn't Fate). */
   recordMasteryStat(key: string, amount: number): void;
-  applyPlayerSpeedMult(f: number): void;
-  applyNpcSpeedMult(f: number): void;
+  /** The opponent has Element Mastery on and is Fate. */
+  get npcMasteryActive(): boolean;
+  npcMasteryBindFor(slot: string): string | null;
+  /** The `npc` slot is another person's fighter: their game decides what it does. */
+  get isOnline(): boolean;
+  broadcast(id: string): void;
+  /** Rename an ability card for as long as a form has changed what it does. */
+  setAbilityCardLabel(abilityId: string, name: string, description: string): void;
+  setStatusIndicator(id: string, status: CustomStatus | null): void;
+  /** Set a body alight / is it alight? The player's burn is kept apart from everybody else's. */
+  ignite(f: Fighter, ms: number): void;
+  isBurning(f: Fighter): boolean;
   spawnHitFlash(x: number, y: number, color: number): void;
   showFloatingText(x: number, y: number, text: string, color: string): void;
   spawnDamageNumber(x: number, y: number, amount: number): void;
@@ -467,8 +438,26 @@ const CARD_W = 46;
 const CARD_H = 64;
 const CARD_GAP = 8;
 // Clears ArenaScene's player health bar (centred at y=18, 24 tall, plus its housing and glow),
-// which shares the top-centre of the screen with the hand.
+// which shares the top-centre of the screen with the hand. With mastery the luck bar and its
+// button sit between the two.
 const BAR_Y = 80;
+const BAR_Y_MASTERED = 112;
+const LUCK_Y = 45;
+const LUCK_W = 250;
+const POUR_Y = 63;
+const POUR_W = 132;
+const POUR_H = 14;
+
+/** What the five keys are called while the hood is up. */
+const FORM_CARDS: [slot: string, id: string, name: string, desc: string][] = [
+  ['click', 'fate-card-throw', 'Tarot', 'Play the card you are holding. One use each'],
+  ['e', 'fate-side-shuffle', 'Draw', 'Dash back and add one of three cards to your deck'],
+  ['r', 'fate-dice-of-doom', 'Modify', 'Roll a modifier onto your held card for good'],
+  ['f', 'fate-clover-cleave', 'Reroll', 'Dark orbs, and a fresh hand'],
+  ['q', 'fate-all-in', 'Purge', 'Burn cards out of your deck, and karma with them'],
+];
+
+type Owner = 'player' | 'npc';
 
 export class FateKit {
   // ── Visuals ───────────────────────────────────────────────────────
@@ -478,12 +467,11 @@ export class FateKit {
   private readonly pfx: FateFx;
   private readonly nfx: FateFx;
   /** The card-sharp rig (chip arms, eyes, card crown) for each fate fighter. */
-  private playerAvatar: FateAvatar | null = null;
-  private npcAvatar: FateAvatar | null = null;
-  /** Buff-card aura per side, plus the Tarot ring while a loaded card sits in hand. */
+  private playerAvatar: BaseAvatar | null = null;
+  private npcAvatar: BaseAvatar | null = null;
+  /** Buff-card aura per side. */
   private playerBuffAura: FateAura | null = null;
   private npcBuffAura: FateAura | null = null;
-  private tarotAura: FateAura | null = null;
   /** Poison tell riding on each infected fighter — one aura per victim. */
   private poisonAuras = new Map<Fighter, FateAura>();
   /**
@@ -500,14 +488,12 @@ export class FateKit {
   private playerSelected = 0;
   private playerDrawAccum = 0;
   private npcDrawAccum = 0;
-  // Hand size grows 3 → 4 with the R+ "Wonder Glyphs" upgrade (per side).
-  private playerHandSize = BASE_HAND_SIZE;
-  private npcHandSize = BASE_HAND_SIZE;
+  private readonly playerHandSize = BASE_HAND_SIZE;
+  private readonly npcHandSize = BASE_HAND_SIZE;
 
-  // ── E+ "Force the Hand of Fate" (player only) ─────────────────────
-  private forceHand: FateFaceCard | null = null;
-  private forceHandPending = false;
-  private forceOverlay: Phaser.GameObjects.GameObject[] = [];
+  // ── Click+: decks ─────────────────────────────────────────────────
+  private decks: Record<Owner, FateDeckDef | null> = { player: null, npc: null };
+  private picker: FatePicker | null = null;
 
   // ── New Cards! world objects ──────────────────────────────────────
   private boomerangs: FateBoomerang[] = [];
@@ -515,12 +501,6 @@ export class FateKit {
   // Pulse knockback + Slash/Chill slows, enforced per-frame in update().
   private knocks = new Map<Fighter, FateKnock>();
   private slows = new Map<Fighter, FateSlow>();
-
-  // ── Q+ "Roulette Expert" gamble bar (player only) ─────────────────
-  private gambleHp = 0;
-  private gambleGraphics: Phaser.GameObjects.Graphics | null = null;
-  private gambleLabel: Phaser.GameObjects.Text | null = null;
-  private draggingGamble = false;
 
   // ── Timed stat modifiers (Buff card, Dice of Doom clicks) ──────────
   private playerMods: FateMod[] = [];
@@ -552,7 +532,6 @@ export class FateKit {
     rankTop: Phaser.GameObjects.Text;
     rankBottom: Phaser.GameObjects.Text;
     icon: Phaser.GameObjects.Text;
-    curse: Phaser.GameObjects.Text;
     /** Stars the card's type carries (Dice of Doom face 6). */
     stars: Phaser.GameObjects.Text;
     /** Everything the paint depends on — the paper is only redrawn when this changes. */
@@ -562,22 +541,14 @@ export class FateKit {
   private barLabel: Phaser.GameObjects.Text | null = null;
   private barBounds = { x1: 0, y1: 0, x2: 0, y2: 0 };
   private numberKeys: Phaser.Input.Keyboard.Key[] = [];
-  /** Slot the mouse is currently over — Tarot of Fate enchants whatever card sits here. */
+  /** Slot the mouse is currently over. */
   private hoveredSlot = -1;
 
-  // ── Fate Mastery ───────────────────────────────────────────────────
-  /** Cycle passive: cards binned since the last free pair was dealt. */
-  private cycleBinned = 0;
-  private tarotLastCastAt = -TAROT_COOLDOWN_MS;
-  /** Stunning curse: no card may be played before this timestamp. */
-  private cardLockUntil = 0;
-  /** Purging curse: Tarot / Dice of Doom / Cursed Talisman lockouts. */
-  private tarotLockUntil = 0;
-  private diceLockUntil = 0;
-  private talismanLockUntil = 0;
-  /** Cocky curse: All In wagers the player's entire health bar for the rest of the match. */
-  private cockyAllIn = false;
-  private curseBullets: FateCurseBullet[] = [];
+  // ── Mastery: luck, and the Fateweaver ──────────────────────────────
+  private luck: Record<Owner, FateLuck> = { player: { luck: 0, stake: 0, pouring: false }, npc: { luck: 0, stake: 0, pouring: false } };
+  private luckGfx: Phaser.GameObjects.Graphics | null = null;
+  private pourText: Phaser.GameObjects.Text | null = null;
+  readonly weaver: FateWeaver;
 
   // ── Big Hand ledger (damage attributed to a single played card) ────
   private ledgers = new Map<number, FateCardLedger>();
@@ -602,11 +573,11 @@ export class FateKit {
   private npcRegenAccum = 0;
   private dieLabel: Phaser.GameObjects.Text | null = null;
 
-  // ── F: Cursed Talisman ─────────────────────────────────────────────
-  private talismans: FateTalisman[] = [];
-  private captured: FateCaptured[] = [];
-  /** Bullets already flung by a talisman — never grabbed twice. */
-  private flung = new WeakSet<Projectile>();
+  // ── E+ / F ─────────────────────────────────────────────────────────
+  private cutters: FateCutter[] = [];
+  private clovers: Record<Owner, FateClover | null> = { player: null, npc: null };
+  private cloverMarks = new Map<Fighter, FateCloverMark>();
+  private bodyMods = new Map<Fighter, FateBodyMod[]>();
 
   // ── Q: All In! card selection ──────────────────────────────────────
   private allInSelecting = false;
@@ -622,6 +593,33 @@ export class FateKit {
     this.ncol = (base) => arena.fateColor('npc', base);
     this.pfx = new FateFx(arena.scene, this.pcol);
     this.nfx = new FateFx(arena.scene, this.ncol);
+    this.weaver = new FateWeaver({
+      get scene() { return arena.scene; },
+      get projectiles() { return arena.projectiles; },
+      casterOf: (o) => this.casterOf(o),
+      opponentsOf: (o) => this.opponentsOf(o),
+      aim: (o) => this.aimOf(o),
+      col: (o) => this.col(o),
+      fx: (o) => this.fx(o),
+      avatar: (o) => this.avatar(o),
+      hasUpgrade: (o, slot) => this.ownerHasUpgrade(o, slot),
+      mirror: (o) => this.mirror(o),
+      relay: (id) => arena.broadcast(id),
+      power: (o) => this.dmgMultFor(o, arena.scene.time.now),
+      addMod: (o, stat, mult, ms) => this.addMod(o, stat, mult, ms, `weave-${stat}`),
+      slow: (t, factor, ms) => this.applySlow(t, factor, ms),
+      shove: (t, vx, vy, ms) => this.applyKnockback(t, vx, vy, ms),
+      weaken: (t, _by, mult, ms) => this.weaken(t, mult, ms),
+      poison: (t, dps, ms) => this.applyPoison(t, dps, arena.scene.time.now, ms),
+      ignite: (t, ms) => arena.ignite(t, ms),
+      burning: (t) => arena.isBurning(t),
+      cutters: (o, x, y, n, dmg) => this.spawnCutters(o, x, y, n, dmg),
+      flash: (x, y, c) => arena.spawnHitFlash(x, y, c),
+      setFormLabels: (on) => this.setFormLabels(on),
+      handY: () => this.barY,
+      countDraw: () => arena.recordMasteryStat('cardsDrawn', 1),
+    });
+    this.weaver.payForPurge = () => arena.player.castAbility('fate-all-in', FATE_STUB_CTX);
     this.reset();
   }
 
@@ -634,15 +632,19 @@ export class FateKit {
   /** Card stock for a side. */
   private tones(owner: 'player' | 'npc'): CardTones { return tonesFor(owner); }
   /** The rig for a side, if that side is playing Fate. */
-  private avatar(owner: 'player' | 'npc'): FateAvatar | null {
+  private avatar(owner: 'player' | 'npc'): BaseAvatar | null {
     return owner === 'player' ? this.playerAvatar : this.npcAvatar;
   }
   private casterOf(owner: 'player' | 'npc'): Fighter {
     return owner === 'player' ? this.arena.player : this.arena.npc;
   }
-
-  /** Ash (divine perk): fire's own painter, built on the first discard that needs it. */
-  private ashFx: FireFx | null = null;
+  /** Online the npc slot is somebody else's fighter: it acts on their relays, never on its own. */
+  private mirror(owner: Owner): boolean { return owner === 'npc' && this.arena.isOnline; }
+  private mastered(owner: Owner): boolean { return owner === 'player' ? this.arena.masteryActive : this.arena.npcMasteryActive; }
+  private aimOf(owner: Owner): { x: number; y: number } {
+    return owner === 'player' ? { x: this.lastMouseX, y: this.lastMouseY } : { x: this.arena.player.x, y: this.arena.player.y };
+  }
+  private get barY(): number { return this.arena.masteryActive ? BAR_Y_MASTERED : BAR_Y; }
 
   /** The table layer, under the fighters. Rebuilt lazily after a reset. */
   private ground(): Phaser.GameObjects.Graphics {
@@ -668,15 +670,10 @@ export class FateKit {
     if (this.npcAvatar) { this.npcAvatar.destroy(); this.npcAvatar = null; }
     if (this.playerBuffAura) { this.playerBuffAura.destroy(); this.playerBuffAura = null; }
     if (this.npcBuffAura) { this.npcBuffAura.destroy(); this.npcBuffAura = null; }
-    if (this.tarotAura) { this.tarotAura.destroy(); this.tarotAura = null; }
     for (const a of this.poisonAuras.values()) a.destroy();
     this.poisonAuras.clear();
     if (this.groundGfx) { this.groundGfx.destroy(); this.groundGfx = null; }
     if (this.airGfx) { this.airGfx.destroy(); this.airGfx = null; }
-
-    // R+ "Wonder Glyphs": hand grows 3 → 4 for whichever side owns it.
-    this.playerHandSize = this.ownerHasUpgrade('player', 'r') ? UPGRADED_HAND_SIZE : BASE_HAND_SIZE;
-    this.npcHandSize = this.ownerHasUpgrade('npc', 'r') ? UPGRADED_HAND_SIZE : BASE_HAND_SIZE;
 
     this.playerSelected = 0;
     this.playerDrawAccum = 0;
@@ -701,18 +698,15 @@ export class FateKit {
     this.slows.clear();
 
     this.poison.clear();
-    this.curseBullets = [];
     this.ledgers.clear();
     this.activeLedgerId = 0;
-    this.cycleBinned = 0;
-    // Absolute-clock readiness: the kit's first match runs the constructor, not reset(),
-    // so seed the last-cast stamp a full cooldown in the past or Tarot starts locked.
-    this.tarotLastCastAt = -TAROT_COOLDOWN_MS;
-    this.cardLockUntil = 0;
-    this.tarotLockUntil = 0;
-    this.diceLockUntil = 0;
-    this.talismanLockUntil = 0;
-    this.cockyAllIn = false;
+
+    this.weaver.reset();
+    this.luck = { player: { luck: 0, stake: 0, pouring: false }, npc: { luck: 0, stake: 0, pouring: false } };
+    this.cutters = [];
+    this.clovers = { player: null, npc: null };
+    this.cloverMarks.clear();
+    this.bodyMods.clear();
 
     this.trail = [];
     this.playerDie = null;
@@ -723,39 +717,25 @@ export class FateKit {
     this.npcStars.clear();
     this.playerRegenAccum = 0;
     this.npcRegenAccum = 0;
-    // Talismans lift their crit off whoever they were on; last match's fighters are gone anyway.
-    for (const t of this.talismans) if (t.victim) t.victim.fateCurseCrit = 0;
-    this.talismans = [];
-    this.captured = [];
-    this.flung = new WeakSet<Projectile>();
     this.allInSelecting = false;
     this.allInPicks.clear();
     this.hoveredSlot = -1;
-    // No need to clear `invertedControlsUntil` / `vulnerableNextHit` here: reset() runs
-    // before ArenaScene builds the match's Player, so `arena.player` is either absent or
-    // last match's object — the fresh Fighter starts with both fields already clear.
+    this.picker?.destroy();
+    this.picker = null;
 
-    this.teardownForceOverlay();
-    this.forceHand = null;
-    this.forceHandPending = false;
+    // A bot (or a mirrored opponent, whose hand is never read) takes a deck at random.
+    this.decks = {
+      player: null,
+      npc: this.ownerHasUpgrade('npc', 'click') ? FATE_DECKS[Math.floor(Math.random() * FATE_DECKS.length)] : null,
+    };
+    this.npcHand = Array.from({ length: this.npcHandSize }, () => this.drawCardFor('npc', true));
 
-    // Q+: the HP staked on top of the cards. Starts at nothing — dragging the marker adds to it.
-    this.gambleHp = 0;
-    this.draggingGamble = false;
-    if (this.gambleGraphics) { this.gambleGraphics.destroy(); this.gambleGraphics = null; }
-    if (this.gambleLabel) { this.gambleLabel.destroy(); this.gambleLabel = null; }
-
-    // NPC hand always deals immediately; it has no Force-the-Hand choice.
-    this.npcHand = Array.from({ length: this.npcHandSize }, () => this.drawCardFor('npc'));
-
-    // Player: with E+ "Force the Hand of Fate" the opening hand is withheld until a
-    // face card is chosen (it restricts the pool), so deal nothing yet and prompt.
-    if (this.arena.isPlayerFate && this.arena.hasUpgrade('e')) {
+    // Click+: the opening hand waits for a deck to be dealt from.
+    if (this.arena.isPlayerFate && this.arena.hasUpgrade('click')) {
       this.playerHand = [];
-      this.forceHandPending = true;
-      this.buildForceOverlay();
+      this.openDeckPicker();
     } else {
-      this.playerHand = Array.from({ length: this.playerHandSize }, () => this.drawCardFor('player'));
+      this.playerHand = Array.from({ length: this.playerHandSize }, () => this.drawCardFor('player', true));
     }
 
     this.teardownBar();
@@ -764,7 +744,6 @@ export class FateKit {
     if (this.arena.isPlayerFate) {
       this.buildBar();
       this.setupNumberKeys();
-      if (this.arena.hasUpgrade('q')) this.gambleGraphics = this.arena.scene.add.graphics().setDepth(11);
     }
 
     this.lastMouseX = 0;
@@ -785,39 +764,76 @@ export class FateKit {
   private cardUses(owner: 'player' | 'npc'): number { return this.focus(owner, 'snakeeyes') ? SNAKE_CARD_USES : CARD_USES; }
   private drawMs(owner: 'player' | 'npc'): number { return this.focus(owner, 'highstakes') ? STAKES_DRAW_MS : DRAW_INTERVAL_MS; }
 
-  // ── Draw pool (Click+ New Cards, E+ Force the Hand) ───────────────
+  // ── Draw pool (Click+ decks) ──────────────────────────────────────
 
-  /** The card types the given side may currently draw. */
-  private allowedTypesFor(owner: 'player' | 'npc'): FateCardType[] {
-    let pool = this.ownerHasUpgrade(owner, 'click') ? ALL_CARD_TYPES : BASE_CARD_TYPES;
-    if (owner === 'player' && this.forceHand) {
-      const def = FACE_BY_ID.get(this.forceHand);
-      if (def?.allow) {
-        const filtered = pool.filter((t) => def.allow!.includes(t));
-        if (filtered.length) pool = filtered;
-      }
-    }
-    return pool;
+  private openDeckPicker(): void {
+    this.picker = new FatePicker(this.arena.scene, 'Choose your deck', 'Every card you draw this fight comes out of it.',
+      FATE_DECKS.map((d) => {
+        const types = d.cards ? (Object.keys(d.cards) as FateCardType[]) : null;
+        const fan: FateCardType[] = types ? types.slice(0, 5) : ['emperor', 'lightning', 'coin', 'striker', 'heal'];
+        const total = types ? types.reduce((n, t) => n + d.cards![t]!, 0) : 0;
+        return {
+          name: d.name, tagline: d.tagline, color: d.color,
+          fan: fan.map((t) => ({
+            emoji: DEF_BY_TYPE.get(t)!.emoji,
+            paint: (g: Phaser.GameObjects.Graphics, w: number, h: number) => {
+              fatePlayingCard(g, { w, h, suit: CARD_SUITS[t], face: DEF_BY_TYPE.get(t)!.color, border: FATE.ash, borderWidth: 1.4, wear: 0, seed: 1, selected: false, uses: 0 });
+            },
+          })),
+          lines: types
+            ? types.map((t) => ({ text: DEF_BY_TYPE.get(t)!.name, note: `${Math.round((d.cards![t]! / total) * 100)}%`, color: DEF_BY_TYPE.get(t)!.color }))
+            : [
+              { text: 'All 17 cards', note: '', color: 0xc79bff },
+              { text: 'Emperor, not rare', note: '6%', color: 0xffffff },
+              { text: 'Everything else', note: '6%', color: 0xffcc44 },
+            ],
+        };
+      }),
+      (i) => {
+        this.picker?.destroy();
+        this.picker = null;
+        this.decks.player = FATE_DECKS[i];
+        this.playerHand = Array.from({ length: this.playerHandSize }, () => this.drawCardFor('player', true));
+        this.playerSelected = 0;
+        this.playerDrawAccum = 0;
+        this.refreshBar();
+        this.pfx.riffle(this.arena.player.x, this.arena.player.y - 6, 40, 10, HOUSE_TONES);
+        Sfx.play('card-shuffle');
+      }, 14000, FATE_DECKS.indexOf(DECK_BY_ID.get('wild')!));
   }
 
-  /** Weighted random draw from the side's allowed pool (Emperor is 10× rarer). */
-  private drawCardFor(owner: 'player' | 'npc'): FateCard {
-    const pool = this.allowedTypesFor(owner);
-    let total = 0;
-    for (const t of pool) total += t === 'emperor' ? 1 : EMPEROR_RARITY;
-    let roll = Math.random() * total;
-    let pick: FateCardType = pool[0];
-    for (const t of pool) {
-      roll -= t === 'emperor' ? 1 : EMPEROR_RARITY;
-      if (roll < 0) { pick = t; break; }
-    }
+  /** How likely each card is, for a side: its deck's odds, or every card with the Emperor rare. */
+  private oddsFor(owner: Owner): [FateCardType, number][] {
+    const deck = this.decks[owner];
+    if (deck?.cards) return Object.entries(deck.cards) as [FateCardType, number][];
+    return ALL_CARD_TYPES.map((t) => [t, t === 'emperor' && !deck ? 1 : EMPEROR_RARITY]);
+  }
+
+  /** A weighted random draw. `opening` hands come without luck, either way. */
+  private drawCardFor(owner: Owner, opening = false): FateCard {
+    const odds = this.oddsFor(owner);
+    let roll = Math.random() * odds.reduce((n, [, w]) => n + w, 0);
+    let pick = odds[0][0];
+    for (const [t, w] of odds) { roll -= w; if (roll < 0) { pick = t; break; } }
     // Mastery "Fortune Teller": every card that lands in the player's hand counts,
     // including every card a Side Shuffle decoy pays out.
     if (owner === 'player') this.arena.recordMasteryStat('cardsDrawn', 1);
-    return {
-      type: pick, uses: this.cardUses(owner), wear: 0, seed: Math.floor(Math.random() * 0x7fffffff),
-      enchanted: false, greatEnchanted: false, curse: null,
+    const card: FateCard = {
+      type: pick, uses: this.cardUses(owner), wear: 0, seed: Math.floor(Math.random() * 0x7fffffff), enchanted: false, mods: [],
     };
+    // Force the Hand of Fate: now and then luck has written on it. A plain card is a little luck instead.
+    if (!opening && this.mastered(owner)) {
+      const l = this.luck[owner];
+      if (Math.random() < MOD_CHANCE + (l.luck / LUCK_MAX) * 0.05 + l.stake * 0.5) this.modify(card, 1);
+      else this.gainLuck(owner, LUCK.draw);
+    }
+    return card;
+  }
+
+  private modify(card: FateCard, n: number): void {
+    const add = rollMods(card.mods, n);
+    card.mods.push(...add);
+    if (add.includes('lasting')) card.uses += LASTING_USES;
   }
 
   // ── Card selection bar (mirrors Life's seed bar) ──────────────────
@@ -829,6 +845,10 @@ export class FateKit {
     this.barLabel = null;
     this.dieLabel?.destroy();
     this.dieLabel = null;
+    this.luckGfx?.destroy();
+    this.luckGfx = null;
+    this.pourText?.destroy();
+    this.pourText = null;
     this.barBounds = { x1: 0, y1: 0, x2: 0, y2: 0 };
   }
 
@@ -837,7 +857,7 @@ export class FateKit {
     const n = this.playerHandSize;
     const total = n * CARD_W + (n - 1) * CARD_GAP;
     const startX = scene.scale.width / 2 - total / 2 + CARD_W / 2;
-    const y = BAR_Y;
+    const y = this.barY;
     this.barBounds = {
       x1: startX - CARD_W / 2, y1: y - CARD_H / 2 - 4,
       x2: startX - CARD_W / 2 + total, y2: y + CARD_H / 2 + 10,
@@ -854,17 +874,14 @@ export class FateKit {
       const rankTop = scene.add.text(-CARD_W / 2 + 7, -CARD_H / 2 + 9, '', rankStyle).setOrigin(0.5);
       const rankBottom = scene.add.text(CARD_W / 2 - 7, CARD_H / 2 - 9, '', rankStyle).setOrigin(0.5).setAngle(180);
       const icon = scene.add.text(0, 0, '', { fontSize: '18px' }).setOrigin(0.5);
-      // Top-right: the Tarot curse riding on this card, when it has one.
-      const curse = scene.add.text(CARD_W / 2 - 8, -CARD_H / 2 + 9, '', { fontSize: '10px' }).setOrigin(0.5);
       const stars = scene.add.text(0, -CARD_H / 2 + 9, '', {
         fontSize: '9px', fontFamily: 'Georgia, serif', color: '#ffcc44', stroke: '#3a2a00', strokeThickness: 2,
       }).setOrigin(0.5);
-      const card = scene.add.container(x, y, [paper, rankTop, rankBottom, icon, curse, stars])
+      const card = scene.add.container(x, y, [paper, rankTop, rankBottom, icon, stars])
         .setDepth(200)
         .setScrollFactor(0, 0, true);
       hit.on('pointerdown', (p: Phaser.Input.Pointer) => {
-        // Mastery "Cycle": right-click bins the card instead of selecting it.
-        if (p.rightButtonDown()) { this.tryCycleDelete(i); return; }
+        if (p.rightButtonDown() || this.weaver.isActive('player')) return;
         // A grabbed die dropped here is resolved on release, not as a selection.
         if (this.dieDrag) return;
         // All In: while picking the wager, a click puts the card on the table (or takes it back).
@@ -873,7 +890,7 @@ export class FateKit {
       });
       hit.on('pointerover', () => { this.hoveredSlot = i; });
       hit.on('pointerout', () => { if (this.hoveredSlot === i) this.hoveredSlot = -1; });
-      this.barSlots.push({ hit, card, paper, rankTop, rankBottom, icon, curse, stars, key: '' });
+      this.barSlots.push({ hit, card, paper, rankTop, rankBottom, icon, stars, key: '' });
     }
     this.barLabel = scene.add.text(scene.scale.width / 2, y + CARD_H / 2 + 22, '', {
       fontSize: '10px', fontFamily: 'Georgia, serif', color: '#f2eddd',
@@ -883,6 +900,35 @@ export class FateKit {
       fontSize: '10px', fontFamily: 'Georgia, serif', color: '#ffe9a8',
       stroke: '#0d0d14', strokeThickness: 3,
     }).setOrigin(0.5).setDepth(201).setScrollFactor(0).setVisible(false);
+    if (this.arena.masteryActive) {
+      this.luckGfx = scene.add.graphics().setDepth(200).setScrollFactor(0);
+      this.pourText = scene.add.text(scene.scale.width / 2, POUR_Y, 'Pour out luck (hold)', {
+        fontSize: '10px', fontFamily: 'Georgia, serif', fontStyle: 'bold', color: '#2a1a04',
+      }).setOrigin(0.5).setDepth(201).setScrollFactor(0);
+    }
+  }
+
+  /** The luck bar and its button, or the karma bar while the hood is up. */
+  private drawLuck(time: number): void {
+    const g = this.luckGfx;
+    if (!g || !this.pourText) return;
+    const x = this.arena.scene.scale.width / 2, t = time / 1000;
+    const l = this.luck.player;
+    g.clear();
+    const form = this.weaver.isActive('player');
+    this.pourText.setVisible(!form);
+    drawFateBar(g, this.pcol, { x, y: form ? LUCK_Y + 6 : LUCK_Y, w: LUCK_W, h: form ? 11 : 9, value: form ? this.weaver.karma('player') : l.luck / LUCK_MAX, staked: form ? 0 : l.stake, karma: form, t });
+    if (form) return;
+    const over = this.overPour(this.lastMouseX, this.lastMouseY);
+    drawLuckButton(g, this.pcol, x, POUR_Y, POUR_W, POUR_H, over, l.pouring, l.stake, l.luck > 0 || l.stake > 0);
+    this.pourText.setY(POUR_Y + (l.pouring ? 1.5 : 0)).setText(
+      l.stake >= STAKE_FULL ? 'Jackpot next!' : l.stake >= STAKE_HIGH ? 'Very lucky next' : l.stake > 0.05 ? 'Luckier next' : 'Pour out luck (hold)')
+      .setColor(l.luck > 0 || l.stake > 0 ? '#2a1a04' : '#a89a80');
+  }
+
+  private overPour(mx: number, my: number): boolean {
+    return this.arena.masteryActive && !this.weaver.isActive('player')
+      && Math.abs(mx - this.arena.scene.scale.width / 2) <= POUR_W / 2 + 4 && Math.abs(my - POUR_Y) <= POUR_H / 2 + 3;
   }
 
   /** The hand slot under a screen point, or -1. */
@@ -895,6 +941,13 @@ export class FateKit {
   }
 
   private refreshBar(): void {
+    if (this.weaver.isActive('player')) {
+      // The tarot hand is the Fateweaver's own; the playing cards wait underneath.
+      for (const s of this.barSlots) s.card.setVisible(false);
+      this.barLabel?.setVisible(false);
+      this.dieLabel?.setVisible(false);
+      return;
+    }
     for (let i = 0; i < this.barSlots.length; i++) {
       const slot = this.barSlots[i];
       const card = this.playerHand[i];
@@ -907,24 +960,23 @@ export class FateKit {
       // The highlighted card is pulled out of the fan toward the arena; a wagered one is pushed
       // forward further still, onto the table.
       slot.card.setScale(wagered ? 1.14 : isSel ? 1.12 : hover ? 1.05 : 1);
-      slot.card.y = BAR_Y + (wagered ? 14 : isSel ? 7 : hover ? 3 : 0);
+      slot.card.y = this.barY + (wagered ? 14 : isSel ? 7 : hover ? 3 : 0);
       slot.card.setAngle(wagered ? (i - 1) * 4 : 0);
       const starCount = this.starsFor('player', card.type);
       slot.stars.setVisible(starCount > 0).setText('★'.repeat(starCount));
 
-      const key = `${card.type}|${card.uses}|${card.wear}|${card.seed}|${card.enchanted}|${card.greatEnchanted}|${card.curse}|${isSel}|${wagered}`;
+      const key = `${card.type}|${card.uses}|${card.wear}|${card.seed}|${card.enchanted}|${card.mods.join()}|${isSel}|${wagered}`;
       if (key === slot.key) continue;
       slot.key = key;
 
       const suit = CARD_SUITS[card.type];
       const border = wagered ? FATE.gold
-        : card.greatEnchanted ? FATE.great
         : card.enchanted ? FATE.enchant
         : FATE.ash;
       slot.paper.clear();
       const dmg = fatePlayingCard(slot.paper, {
         w: CARD_W, h: CARD_H, suit, face: def.color, border,
-        borderWidth: wagered || card.greatEnchanted ? 3 : card.enchanted ? 2.5 : 1.4,
+        borderWidth: wagered ? 3 : card.enchanted ? 2.5 : 1.4,
         wear: card.wear, seed: card.seed, selected: isSel, uses: card.uses,
       });
       // Glyphs: violet runes inked round the border of a glyph-enhanced card.
@@ -945,14 +997,13 @@ export class FateKit {
       slot.rankBottom.setText(rank).setColor(ink).setVisible(!dmg.bottomRightGone);
       // Worn cards fade: the art is the last thing to go.
       slot.icon.setText(def.emoji).setAlpha(Math.max(0.45, 1 - card.wear * 0.08));
-      const curseDef = card.curse ? CURSE_BY_ID.get(card.curse) : undefined;
-      slot.curse.setVisible(!!curseDef).setText(curseDef?.emoji ?? '');
+      drawModBadges(slot.paper, card.mods, CARD_W, CARD_H);
     }
 
     if (this.dieLabel) {
       const die = this.playerDie;
       const now = this.arena.scene.time.now;
-      if (!die || now < die.settleAt) this.dieLabel.setVisible(false);
+      if (!die || now < die.settleAt || die.loadingSince) this.dieLabel.setVisible(false);
       else {
         const f = DIE_FACES[die.face - 1];
         this.dieLabel.setVisible(true)
@@ -971,12 +1022,13 @@ export class FateKit {
       const card = this.playerHand[this.playerSelected];
       if (!card) { this.barLabel.setVisible(false); return; }
       const def = DEF_BY_TYPE.get(card.type)!;
-      const tag = card.greatEnchanted ? ' ×4' : card.enchanted ? ' ×2' : '';
+      const tag = card.enchanted ? ' ×2' : '';
+      const mods = card.mods.map((m) => MOD_BY_ID.get(m)!);
       const stars = this.starsFor('player', card.type);
       const uses = card.uses === 1 ? 'last use' : `${card.uses} uses`;
       this.barLabel.setVisible(true)
-        .setText(`${def.name}${tag}${stars ? ' ' + '★'.repeat(stars) : ''} · ${uses}`)
-        .setColor(card.greatEnchanted ? '#ff88dd' : card.uses === 1 ? '#ff9a7a' : '#f2eddd');
+        .setText(`${mods.map((m) => m.name + ' ').join('')}${def.name}${tag}${stars ? ' ' + '★'.repeat(stars) : ''} · ${uses}${mods.length ? ` · ${mods.map((m) => m.blurb).join(', ')}` : ''}`)
+        .setColor(card.uses === 1 ? '#ff9a7a' : '#f2eddd');
     }
   }
 
@@ -994,6 +1046,8 @@ export class FateKit {
 
   /** True when the pointer is over the card bar or the held die — clicks there never fire an attack. */
   consumedPointer(): boolean {
+    if (this.weaver.isActive('player')) return this.weaver.overHud(this.lastMouseX, this.lastMouseY);
+    if (this.overPour(this.lastMouseX, this.lastMouseY)) return true;
     if (this.dieDrag || this.overHeldDie(this.lastMouseX, this.lastMouseY)) return true;
     const b = this.barBounds;
     return this.lastMouseX >= b.x1 && this.lastMouseX <= b.x2
@@ -1020,11 +1074,32 @@ export class FateKit {
     this.lastMouseY = mouseY;
     if (this.arena.nukeChanneling) { this.clickWasDown = pointer.isDown; return; }
 
-    // While the Force-the-Hand overlay is up, ignore all combat input.
-    if (this.forceHandPending) { this.clickWasDown = pointer.isDown; return; }
+    // While a deck is being chosen, ignore all combat input.
+    if (this.picker) { this.clickWasDown = pointer.isDown; return; }
 
     const player = this.arena.player;
     const justDown = pointer.isDown && !this.clickWasDown && !pointer.rightButtonDown();
+
+    if (this.hasWeaver('player') && this.handleFormKey()) { this.clickWasDown = pointer.isDown; return; }
+    if (this.weaver.isActive('player')) {
+      this.luck.player.pouring = false;
+      const right = pointer.rightButtonDown() && !this.arena.rightPointerWasDown;
+      if (!this.weaver.handleInput(mouseX, mouseY, justDown, right, this.numberKeys)) {
+        // The Purge table: Q burns what is marked.
+        if (Phaser.Input.Keyboard.JustDown(this.arena.qKey)) this.weaver.confirmPurge();
+        this.clickWasDown = pointer.isDown;
+        return;
+      }
+      if (pointer.isDown && !this.consumedPointer() && player.castAbility('fate-card-throw', FATE_STUB_CTX)) this.weaver.useCard('player', mouseX, mouseY);
+      if (Phaser.Input.Keyboard.JustDown(this.arena.fKey)) this.formAbility('f');
+      if (Phaser.Input.Keyboard.JustDown(this.arena.qKey)) this.formAbility('q');
+      this.clickWasDown = pointer.isDown;
+      return;
+    }
+
+    // ── Mastery: pour luck out into whatever comes next ──
+    this.luck.player.pouring = this.arena.masteryActive && this.luck.player.luck > 0
+      && ((pointer.isDown && this.overPour(mouseX, mouseY)) || (pointer.rightButtonDown() && !this.arena.hasPerk('player', 'paper')));
 
     // ── Number keys: select card by slot (or put it on the table while picking All In) ──
     for (let i = 0; i < this.numberKeys.length; i++) {
@@ -1034,21 +1109,10 @@ export class FateKit {
       }
     }
 
-    // ── Q+ Roulette Expert: drag the gamble marker on your health bar ──
-    if (this.gambleGraphics) {
-      if (pointer.isDown && (this.draggingGamble || this.overGambleBar(mouseX, mouseY))) {
-        this.draggingGamble = true;
-        const left = player.x - HB_W / 2;
-        const ratio = Phaser.Math.Clamp((mouseX - left) / HB_W, 0, 1);
-        this.gambleHp = Math.min(Math.round(ratio * player.maxHp), Math.ceil(player.hp));
-      } else {
-        this.draggingGamble = false;
-      }
-    }
-
     // ── R: the held die — press on it to grab; release decides what it does ──
     const now = this.arena.scene.time.now;
-    if (this.playerDie && now >= this.playerDie.settleAt && justDown && this.overHeldDie(mouseX, mouseY)) {
+    this.loadDie(now);
+    if (this.playerDie && !this.playerDie.loadingSince && now >= this.playerDie.settleAt && justDown && this.overHeldDie(mouseX, mouseY)) {
       this.dieDrag = { sx: mouseX, sy: mouseY, moved: false };
     }
     if (this.dieDrag) {
@@ -1072,31 +1136,20 @@ export class FateKit {
       this.doPaperCardThrow(mouseX, mouseY, time);
     }
 
-    // ── Mastery: Tarot of Fate, on whichever slot it was bound over ──
-    const tSlot = this.tarotSlot();
-    if (tSlot) {
-      const key = tSlot === 'e' ? this.arena.eKey
-        : tSlot === 'r' ? this.arena.rKey
-        : tSlot === 'f' ? this.arena.fKey
-        : this.arena.qKey;
-      if (Phaser.Input.Keyboard.JustDown(key)) this.tryCastTarot(time);
-    }
-
     // ── Click (hold): throw the highlighted card ────────────────────
-    if (pointer.isDown && !this.consumedPointer() && !this.draggingGamble && time >= this.cardLockUntil) {
+    if (pointer.isDown && !this.consumedPointer()) {
       if (player.castAbility('fate-card-throw', FATE_STUB_CTX)) {
         this.doThrowCard(mouseX, mouseY, 'player');
       }
     }
     this.clickWasDown = pointer.isDown;
 
-    // ── F: Cursed Talisman ───────────────────────────────────────────
-    if (tSlot !== 'f' && now >= this.talismanLockUntil && Phaser.Input.Keyboard.JustDown(this.arena.fKey)) {
-      if (player.castAbility('fate-cursed-talisman', FATE_STUB_CTX)) this.doTalisman('player', mouseX, mouseY);
-    }
+    // ── F: Clover Cleave ─────────────────────────────────────────────
+    if (Phaser.Input.Keyboard.JustDown(this.arena.fKey)
+      && player.castAbility('fate-clover-cleave', FATE_STUB_CTX)) this.doClover('player');
 
     // ── Q: All In — first press opens the wager, second press bets it ──
-    if (tSlot !== 'q' && Phaser.Input.Keyboard.JustDown(this.arena.qKey)) this.onAllInKey();
+    if (Phaser.Input.Keyboard.JustDown(this.arena.qKey)) this.onAllInKey();
 
     this.refreshBar();
   }
@@ -1129,15 +1182,16 @@ export class FateKit {
   }
 
   onEKey(): void {
-    if (this.tarotSlot() === 'e') return;
+    if (this.weaver.isActive('player')) { this.formAbility('e'); return; }
+    if (this.picker) return;
     if (this.arena.player.castAbility('fate-side-shuffle', FATE_STUB_CTX)) {
       this.doSideShuffle('player', this.lastMouseX, this.lastMouseY);
     }
   }
 
   onRKey(): void {
-    if (this.tarotSlot() === 'r') return;
-    if (this.arena.scene.time.now < this.diceLockUntil) return;
+    if (this.weaver.isActive('player')) { this.formAbility('r'); return; }
+    if (this.picker) return;
     if (this.arena.player.castAbility('fate-dice-of-doom', FATE_STUB_CTX)) this.doDice('player');
   }
 
@@ -1147,14 +1201,17 @@ export class FateKit {
 
   /**
    * The bot's read of its own kit (side-effect free). The kit owns the geometry, the AI only acts:
-   * - `shuffleThreat`: a player bullet is about to land on the bot — Side Shuffle drops a decoy
+   * - `shuffleThreat`: a player bullet is about to land on the bot, so Side Shuffle drops a decoy
    *   trail across its path, which both dodges it and draws a card.
-   * - `targetCursed`: the bot's talisman is on the player — the window for All In, since the
-   *   curse's 2x crit can land on the wager.
-   * - `talismanOnMe`: where the player's talisman is orbiting the bot, so it can shoot it off.
-   * - `wagerCards`: cards the bot could put on the table right now.
+   * - `clover`: close enough to deal the damage that hands a bad clover over.
+   * - `holdFire`: a good clover is one more hit away from being the player's, or luck is being poured.
+   * - `allIn`: the player is held or slowed, so the wheel can actually land.
+   * - `form`: what the Fateweaver wants to do next, while the hood is up.
    */
-  getNpcAiHints(): { shuffleThreat: boolean; targetCursed: boolean; talismanOnMe: { x: number; y: number } | null; wagerCards: number } {
+  getNpcAiHints(): {
+    shuffleThreat: boolean; clover: boolean; holdFire: boolean; allIn: boolean; wagerCards: number;
+    form: { play: boolean; draft: boolean; modify: boolean; reroll: boolean; purge: boolean } | null; 
+  } {
     const npc = this.arena.npc;
     const player = this.arena.player;
     let shuffleThreat = false;
@@ -1170,13 +1227,18 @@ export class FateKit {
         if ((v.x * dx + v.y * dy) / (sp * d) > 0.93) { shuffleThreat = true; break; }
       }
     }
-    const targetCursed = this.talismans.some((t) => t.owner === 'npc' && t.victim === player);
-    const onMe = this.talismans.find((t) => t.owner === 'player' && t.victim === npc);
+    const now = this.arena.scene.time.now;
+    const c = this.clovers.npc;
+    const dealt = c?.dealt.get(player) ?? 0;
+    const slow = this.slows.get(player);
     return {
       shuffleThreat,
-      targetCursed,
-      talismanOnMe: onMe ? { x: onMe.x, y: onMe.y } : null,
+      clover: !c && !this.cloverMarks.has(npc) && this.npcHand.length > 0
+        && Phaser.Math.Distance.Between(npc.x, npc.y, player.x, player.y) < 430,
+      holdFire: this.luck.npc.pouring || (!!c && c.kind !== 'bad' && !c.passedTo && dealt >= this.passDamage('npc') - 16),
+      allIn: now < this.playerStunUntil || (!!slow && slow.factor <= 0.6 && slow.until > now + 1200),
       wagerCards: this.npcHand.length,
+      form: this.weaver.isActive('npc') ? this.weaver.npcReads() : null,
     };
   }
 
@@ -1195,205 +1257,177 @@ export class FateKit {
   /** The face of a side's settled, held die, or 0. */
   private heldFace(owner: 'player' | 'npc'): number {
     const die = owner === 'player' ? this.playerDie : this.npcDie;
-    return die && this.arena.scene.time.now >= die.settleAt ? die.face : 0;
+    return die && !die.loadingSince && this.arena.scene.time.now >= die.settleAt && !this.weaver.isActive(owner) ? die.face : 0;
   }
 
   // ═══════════════════════════════════════════════════════════════════
-  //  Fate Mastery — Cycle (passive) + Tarot of Fate (bindable)
+  //  Mastery — Force the Hand of Fate (luck)
   // ═══════════════════════════════════════════════════════════════════
 
-  /** The slot Tarot of Fate is bound over this match, or null when it isn't bound anywhere. */
-  private tarotSlot(): 'e' | 'r' | 'f' | 'q' | null {
-    for (const s of ['e', 'r', 'f', 'q'] as const) {
-      if (this.arena.masteryBindFor(s) === 'tarot-of-fate') return s;
+  private gainLuck(owner: Owner, n: number): void {
+    if (!this.mastered(owner) || this.mirror(owner)) return;
+    const l = this.luck[owner];
+    l.luck = Phaser.Math.Clamp(l.luck + n, 0, LUCK_MAX);
+  }
+
+  /** What has been poured out so far, 0–1, spent by whatever asked for it. */
+  private takeStake(owner: Owner): number {
+    const l = this.luck[owner];
+    const s = l.stake;
+    if (s <= 0) return 0;
+    l.stake = 0;
+    l.pouring = false;
+    const c = this.casterOf(owner);
+    this.fx(owner).ring(c.x, c.y, 14, 40 + s * 70, FATE.gold, 420, 3 + s * 4, 6);
+    this.fx(owner).sparkle(c.x, c.y, 6 + Math.round(s * 16), 40, 10, FATE.gold);
+    Sfx.playAt(s >= STAKE_HIGH ? 'jackpot' : 'sparkle', c.x, { volume: 0.4 + s * 0.4 });
+    return s;
+  }
+
+  /** The luck you are sitting on, making one attack count double — and costing some of itself. */
+  private luckCrit(owner: Owner): number {
+    const l = this.luck[owner];
+    if (!this.mastered(owner) || Math.random() >= l.luck * LUCK_CRIT_PER) return 1;
+    l.luck = Math.max(0, l.luck - LUCK_CRIT_COST);
+    const c = this.casterOf(owner);
+    this.fx(owner).flash(c.x, c.y, 34, 9, FATE.glint);
+    this.fx(owner).chips(c.x, c.y, 8, 48, 9, FATE.gold);
+    Sfx.crit(c.x);
+    return 2;
+  }
+
+  private updateLuck(delta: number, isPlayer: boolean, isNpc: boolean): void {
+    if (isNpc && this.arena.npcMasteryActive && !this.mirror('npc') && !this.weaver.isActive('npc')) {
+      // The bot saves up, then pours the lot: a half-spent bar promises nothing.
+      const l = this.luck.npc;
+      if (l.luck >= 75 && l.stake === 0) l.pouring = true;
+      if (l.stake >= STAKE_FULL || l.luck <= 0) l.pouring = false;
+    } else this.luck.npc.pouring = false;
+    for (const o of ['player', 'npc'] as const) {
+      const l = this.luck[o];
+      if (!l.pouring || !(o === 'player' ? isPlayer : isNpc)) continue;
+      const n = Math.min(l.luck, POUR_PER_S * (delta / 1000), (1 - l.stake) * LUCK_MAX);
+      l.luck -= n;
+      l.stake = Math.min(1, l.stake + n / LUCK_MAX);
+      if (l.stake > 0.995) l.stake = 1;
     }
-    return null;
   }
 
-  /** 0 = just cast, 1 = ready. Drives the HUD bar on whichever slot Tarot is bound to. */
-  getTarotCooldownRatio(time: number): number {
-    const lockLeft = this.tarotLockUntil - time;
-    if (lockLeft > 0) return Math.max(0, 1 - lockLeft / PURGE_LOCK_MS);
-    return Math.min(1, (time - this.tarotLastCastAt) / TAROT_COOLDOWN_MS);
+  // ═══════════════════════════════════════════════════════════════════
+  //  Mastery — Fateweaver (bindable): the kit's side of the form
+  // ═══════════════════════════════════════════════════════════════════
+
+  /** Whether this side has the mastery ability this match. */
+  private hasWeaver(owner: Owner): boolean {
+    return (owner === 'player' ? this.arena.masteryBindFor('shift') : this.arena.npcMasteryBindFor('shift')) === 'fateweaver';
   }
 
-  /** True while the Purging curse has Dice of Doom (R) or Cursed Talisman (F) locked out. */
-  isCurseLocked(abilityId: string): boolean {
-    const now = this.arena.scene.time.now;
-    if (abilityId === 'fate-dice-of-doom') return now < this.diceLockUntil;
-    if (abilityId === 'fate-cursed-talisman') return now < this.talismanLockUntil;
-    return false;
+  /** SHIFT puts the hood up, and takes it back down. */
+  private handleFormKey(): boolean {
+    if (!Phaser.Input.Keyboard.JustDown(this.arena.shiftKey)) return false;
+    if (this.weaver.isActive('player')) { this.weaver.leave('player'); return true; }
+    if (!this.weaver.canEnter('player') || this.playerAllIn) return false;
+    this.allInSelecting = false;
+    this.allInPicks.clear();
+    this.dieDrag = null;
+    this.weaver.enter('player');
+    return true;
   }
 
-  /** 0 = just locked, 1 = free again. Drives the HUD bar for a Purging-locked ability. */
-  getCurseLockRatio(abilityId: string, time: number): number {
-    const until = abilityId === 'fate-dice-of-doom' ? this.diceLockUntil : this.talismanLockUntil;
-    return Phaser.Math.Clamp(1 - (until - time) / PURGE_LOCK_MS, 0, 1);
-  }
-
-  private tryCastTarot(time: number): void {
-    if (time < this.tarotLockUntil) return;
-    if (time - this.tarotLastCastAt < TAROT_COOLDOWN_MS) return;
-    const player = this.arena.player;
-    const idx = this.hoveredSlot;
-    const card = idx >= 0 ? this.playerHand[idx] : undefined;
-    if (!card) {
-      this.arena.showFloatingText(player.x, player.y - 36, '🔮 Hover a card!', '#cc99ff');
-      return;
+  private formAbility(slot: 'e' | 'r' | 'f' | 'q'): void {
+    const p = this.arena.player;
+    const w = this.weaver;
+    if (w.purging) { if (slot === 'q') w.confirmPurge(); return; }
+    if (w.blocking) return;
+    switch (slot) {
+      case 'e':
+        if (w.passKey()) return;
+        if (p.castAbility('fate-side-shuffle', FATE_STUB_CTX)) w.doDraw('player', this.lastMouseX, this.lastMouseY);
+        break;
+      case 'r': if (w.canModify('player') && p.castAbility('fate-dice-of-doom', FATE_STUB_CTX)) w.doModify('player'); break;
+      case 'f': if (p.castAbility('fate-clover-cleave', FATE_STUB_CTX)) w.doReroll('player'); break;
+      case 'q': if (w.canPurge('player') && p.getCooldownRatio('fate-all-in') >= 1) w.openPurge(); break;
     }
-    if (card.greatEnchanted) {
-      this.arena.showFloatingText(player.x, player.y - 36, '🔮 Already greatly enchanted', '#cc99ff');
-      return;
-    }
-    this.tarotLastCastAt = time;
-
-    // Great enchant overrules a glyph (×4, not ×8) for its one throw; the glyph survives it.
-    card.greatEnchanted = true;
-    card.curse = FATE_CURSES[Math.floor(Math.random() * FATE_CURSES.length)].curse;
-    const def = CURSE_BY_ID.get(card.curse)!;
-    this.arena.showFloatingText(player.x, player.y - 36, '🔮 TAROT OF FATE ×4', '#ff88dd');
-    this.arena.showFloatingText(player.x, player.y - 56, `${def.emoji} ${def.name}: ${def.blurb}`, '#ffaa66');
-    // Loading a card: the whole deck draws in around the caster, then a magenta ring seals it.
-    // The Tarot aura takes over from here and stays up until the card is actually played.
-    this.playerAvatar?.play('raise', -Math.PI / 2, 900);
-    this.pfx.ante(player.x, player.y, 56, 700,
-      () => (player.active ? { x: player.x, y: player.y } : null), 5, TAROT_TONES);
-    this.pfx.ring(player.x, player.y, 74, 20, FATE.great, 520, 5, 6);
-    this.pfx.sparkle(player.x, player.y, 14, 44, 10, FATE.great);
-    this.refreshBar();
   }
 
-  /**
-   * Cycle passive: right-clicking a card bins it. Every third bin the deck immediately
-   * deals two fresh cards, so a hand of dead draws can be churned back into something live.
-   */
-  private tryCycleDelete(idx: number): void {
-    if (!this.arena.masteryActive) return;
-    if (idx < 0 || idx >= this.playerHand.length) return;
-    const player = this.arena.player;
-    this.playerHand.splice(idx, 1);
-    if (this.playerSelected >= this.playerHand.length) {
-      this.playerSelected = Math.max(0, this.playerHand.length - 1);
+  private setFormLabels(on: boolean): void {
+    for (const [, id, name, desc] of FORM_CARDS) {
+      const ab = this.arena.player.element.abilities.find((a) => a.id === id);
+      this.arena.setAbilityCardLabel(id, on ? name : ab?.name ?? name, on ? desc : ab?.description ?? '');
     }
-    this.burnDiscards('player', 1);
-    this.cycleBinned++;
-    if (this.cycleBinned >= CYCLE_BIN_TARGET) {
-      this.cycleBinned -= CYCLE_BIN_TARGET;
-      let drawn = 0;
-      for (let i = 0; i < CYCLE_DRAW_COUNT && this.playerHand.length < this.playerHandSize; i++) {
-        this.playerHand.push(this.drawCardFor('player'));
-        drawn++;
+  }
+
+  /** The tray bar for Fateweaver's card: full while the hood is up, else its own clock. */
+  weaverBarRatio(): number {
+    return this.weaver.isActive('player') ? 1 : this.weaver.readyRatio('player');
+  }
+
+  /** Anything that breaks a transformation takes the hood off. */
+  revertForms(f: Fighter): string[] {
+    const o = this.sideOf(f);
+    if (!o || !this.weaver.isActive(o)) return [];
+    this.weaver.leave(o, true);
+    return ['Fateweaver'];
+  }
+
+  /** Every hit that lands on anybody: what a clover is counting, and what karma is paid off with. */
+  noteDamage(victim: Fighter, amount: number): void {
+    for (const o of ['player', 'npc'] as const) {
+      if (victim === this.casterOf(o)) this.weaver.onHurt(o, amount);
+      const c = this.clovers[o];
+      if (!c || c.passedTo || !this.opponentsOf(o).includes(victim)) continue;
+      const n = (c.dealt.get(victim) ?? 0) + amount;
+      c.dealt.set(victim, n);
+      if (n < this.passDamage(o)) continue;
+      c.passedTo = victim;
+      this.fx(o).ring(victim.x, victim.y, 50, 16, CLOVER_COLORS[c.kind].leaf, 360, 4, 8);
+      Sfx.playAt('status-mark', victim.x, { volume: 0.6 });
+    }
+  }
+
+  // ── Online: what the other player's own game says their Fate did ────
+
+  replayNet(id: string, tx: number, ty: number): void {
+    const parts = id.slice('fte-'.length).split('.');
+    const num = (i: number) => Number(parts[i]) || 0;
+    switch (parts[0]) {
+      case 'c': {
+        if (!DEF_BY_TYPE.has(parts[1] as FateCardType)) return;
+        const mods = [...(parts[3] ?? '')].map((d) => CARD_MODS[Number(d)]?.id).filter((m): m is CardModId => !!m);
+        this.throwCard({ type: parts[1] as FateCardType, uses: 1, wear: 0, seed: 1, enchanted: parts[2] === '1', mods }, tx, ty, 'npc');
+        break;
       }
-      this.arena.showFloatingText(player.x, player.y - 36, `🔁 Cycle! +${drawn}`, '#88eecc');
-      // Hitting the third bin deals fresh cards, so it gets the riffle rather than the discard.
-      this.pfx.riffle(player.x, player.y - 6, 40, 10, HOUSE_TONES);
-      this.pfx.ring(player.x, player.y, 8, 44, FATE.mint, 340, 3, 5);
-    } else {
-      this.arena.showFloatingText(player.x, player.y - 36, `🗑️ Binned (${this.cycleBinned}/${CYCLE_BIN_TARGET})`, '#99aabb');
-      // A binned card is thrown away face-down: no gold, no sparkle, nothing gained.
-      this.pfx.cards(player.x, player.y - 10, 1, {
-        speed: 90, angle: -Math.PI / 2, spread: 0.5, size: 12, life: 520, fall: 80,
-        depth: 9, face: FATE.ash, tones: HOUSE_TONES,
-      });
-    }
-    this.refreshBar();
-  }
-
-  /**
-   * Fires the curse riding on a greatly-enchanted card, the moment that card is played.
-   * `survivor` is the played card when Preserve kept it in hand — Immolating spares it,
-   * since the curse burns every *other* card.
-   */
-  private resolveCurse(curse: FateCurse, time: number, survivor: FateCard | null = null): void {
-    const player = this.arena.player;
-    const def = CURSE_BY_ID.get(curse)!;
-    this.arena.showFloatingText(player.x, player.y - 52, `${def.emoji} ${def.name.toUpperCase()}`, '#ff6688');
-    switch (curse) {
-      case 'painful':
-        player.applySelfDamage(30);
-        break;
-      case 'immolating': {
-        // Deliberately does NOT feed the Cycle counter — these cards burn, they aren't binned.
-        const kept = survivor && this.playerHand.includes(survivor) ? [survivor] : [];
-        const burned = this.playerHand.length - kept.length;
-        this.playerHand = kept;
-        this.playerSelected = 0;
-        if (burned > 0) this.arena.showFloatingText(player.x, player.y - 68, `🔥 −${burned} cards`, '#ff7733');
-        // Ash: cards burning out of your hand are still cards leaving it.
-        this.burnDiscards('player', burned);
+      case 'd': {
+        const now = this.arena.scene.time.now;
+        // Turned up by hand: the second word on the same die is only where it stopped.
+        if (this.npcDie && now - this.npcDie.rolledAt < 4500 && this.npcDie.rolledAt > 0 && !num(2) && now > this.npcDie.rolledAt + 200) {
+          this.npcDie = { ...this.npcDie, face: num(1), settleAt: now, rolledAt: 0 };
+        } else this.rollDie('npc', Phaser.Math.Clamp(num(1), 1, 6), 0, num(2) === 1);
         break;
       }
-      case 'weakening':
-        this.addMod('player', 'speed', 0.67, 10000);
+      case 'du': {
+        const p = this.diePos('npc');
+        this.spendDie('npc');
+        this.nfx.chips(p.x, p.y, 6, 26, 9, FATE.gold);
         break;
-      case 'confusing':
-        player.invertedControlsUntil = Math.max(player.invertedControlsUntil, time + 5000);
-        break;
-      case 'vulnerable':
-        player.vulnerableNextHit = true;
-        break;
-      case 'cursed':
-        this.spawnCurseBullets(player);
-        break;
-      case 'stunning':
-        this.cardLockUntil = Math.max(this.cardLockUntil, time + STUN_LOCK_MS);
-        break;
-      case 'cocky':
-        this.cockyAllIn = true;
-        break;
-      case 'purging':
-        for (const c of this.playerHand) {
-          c.enchanted = false;
-          c.greatEnchanted = false;
-          c.curse = null;
-        }
-        this.tarotLockUntil = time + PURGE_LOCK_MS;
-        this.diceLockUntil = time + PURGE_LOCK_MS;
-        this.talismanLockUntil = time + PURGE_LOCK_MS;
-        break;
-    }
-  }
-
-  /** Cursed: 15 purple bullets sweep in from the arena's left and right edges, homing on the victim once. */
-  private spawnCurseBullets(victim: Fighter): void {
-    const scene = this.arena.scene;
-    const W = scene.scale.width;
-    const H = scene.scale.height;
-    for (let i = 0; i < 15; i++) {
-      scene.time.delayedCall(i * 70, () => {
-        if (!victim.active || victim.hp <= 0) return;
-        const fromLeft = i % 2 === 0;
-        const x = fromLeft ? -12 : W + 12;
-        const y = 40 + Math.random() * (H - 80);
-        const ang = Math.atan2(victim.y - y, victim.x - x);
-        const speed = 300;
-        this.curseBullets.push({
-          x, y,
-          vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
-          victim, expiresAt: scene.time.now + 6000,
-        });
-      });
-    }
-  }
-
-  private updateCurseBullets(time: number, delta: number): void {
-    const dt = delta / 1000;
-    const W = this.arena.scene.scale.width;
-    const H = this.arena.scene.scale.height;
-    for (let i = this.curseBullets.length - 1; i >= 0; i--) {
-      const b = this.curseBullets[i];
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
-      const hit = b.victim.active && b.victim.hp > 0
-        && Phaser.Math.Distance.Between(b.x, b.y, b.victim.x, b.victim.y) <= 24;
-      const gone = time > b.expiresAt || b.x < -40 || b.x > W + 40 || b.y < -40 || b.y > H + 40;
-      if (hit) {
-        b.victim.takeDamage(3);
-        this.arena.spawnHitFlash(b.x, b.y, FATE.curse);
-        // The seal breaks on the victim, so a curse bullet landing is not just a number.
-        this.pfx.payout(b.x, b.y, 34, { cards: 4, chips: 2, litter: false, depth: 8, face: FATE.curse, tones: TAROT_TONES });
       }
-      if (hit || gone) this.curseBullets.splice(i, 1);
+      case 'dl':
+        this.npcDie ??= { face: num(1), rolledAt: 0, settleAt: 0, decideAt: 0, rerolls: 0 };
+        this.npcDie.face = Phaser.Math.Clamp(num(1), 1, 6);
+        this.launchDie('npc', tx, ty);
+        break;
+      case 'qh': if (this.npcAllIn) this.npcAllIn.holding = num(1) === 1; break;
+      case 'f': this.castClover('npc', (['good', 'bad', 'jackpot'] as const)[num(1)] ?? 'good'); break;
+      case 'ft': {
+        const c = this.clovers.npc;
+        this.clovers.npc = null;
+        const kind = (['good', 'bad', 'jackpot'] as const)[num(2)] ?? c?.kind ?? 'good';
+        const onUs = parts[1] === '1';
+        if (onUs && this.arena.player.allyDamageBlocked) return;
+        this.landClover('npc', onUs ? this.arena.player : this.arena.npc, kind, num(3) || CLOVER_STATS[kind].ms);
+        break;
+      }
+      default: this.weaver.replay(parts, tx, ty);
     }
   }
 
@@ -1429,16 +1463,18 @@ export class FateKit {
   // ── Per-frame update ───────────────────────────────────────────────
 
   update(time: number, delta: number, isPlayer: boolean, isNpc: boolean): void {
-    // Draw timers (Force-the-Hand withholds the player's deal until a face card is picked)
-    if (isPlayer && !this.forceHandPending) {
+    this.picker?.update(delta);
+    if (isPlayer) this.arena.player.setMenuGuard('fate-cards', !!this.picker || this.weaver.menuOpen);
+    // Draw timers (the deal waits for a deck to be picked, and for the hood to come down)
+    if (isPlayer && !this.picker && !this.weaver.isActive('player')) {
       this.playerDrawAccum += delta;
       if (this.playerDrawAccum >= this.drawMs('player')) {
         this.playerDrawAccum -= this.drawMs('player');
         if (this.playerHand.length < this.playerHandSize) this.playerHand.push(this.drawCardFor('player'));
       }
-      this.refreshBar();
     }
-    if (isNpc) {
+    if (isPlayer) { this.refreshBar(); this.drawLuck(time); }
+    if (isNpc && !this.weaver.isActive('npc')) {
       this.npcDrawAccum += delta;
       if (this.npcDrawAccum >= this.drawMs('npc')) {
         this.npcDrawAccum -= this.drawMs('npc');
@@ -1458,8 +1494,8 @@ export class FateKit {
     }
 
     // Timed stat modifiers
-    if (isPlayer) this.recomputeMods('player', time);
-    if (isNpc) this.recomputeMods('npc', time);
+    this.recomputeMods(time);
+    this.updateLuck(delta, isPlayer, isNpc);
 
     // Stun enforcement
     if (time < this.playerStunUntil) (this.arena.player.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
@@ -1474,12 +1510,14 @@ export class FateKit {
     // Heal orbs
     this.updateHealOrbs(time);
 
-    // Coins, Side Shuffle trails and talismans share a single pass over active projectiles
+    // Coins and Side Shuffle trails share a single pass over active projectiles
     this.updateProjectileInteractions(time);
     this.updateCoins(time, delta);
     this.updateTrail(time);
-    this.updateTalismans(time, delta);
-    this.updateCaptured(time);
+    this.updateCutters(time, delta);
+    for (const o of ['player', 'npc'] as const) this.updateClover(o, time, delta);
+    this.updateCloverMarks(time, delta);
+    this.weaver.update(time, delta, isNpc && this.arena.npcMasteryActive && this.hasWeaver('npc'));
 
     // Dice of Doom: held dice (regen, the bot's decision), launched dice
     if (isPlayer) this.updateHeldDie('player', time, delta);
@@ -1489,20 +1527,15 @@ export class FateKit {
     // Lightning strikes
     this.updateLightningStrikes(time);
 
-    // New Cards! world objects
     this.updateBoomerangs(time);
     this.updateSnowballs(time, delta);
 
-    // Fate Mastery: Cursed bullets + expiring Big Hand tallies
-    this.updateCurseBullets(time, delta);
+    // Expiring Big Hand tallies
     this.pruneLedgers(time);
 
     // All In orbits
-    if (this.playerAllIn) this.updateAllIn(this.playerAllIn, time, 'player');
-    if (this.npcAllIn) this.updateAllIn(this.npcAllIn, time, 'npc');
-
-    // Q+ gamble bar overlay (player only)
-    if (this.gambleGraphics && isPlayer) this.drawGambleBar();
+    if (this.playerAllIn) this.updateAllIn(this.playerAllIn, time, delta, 'player');
+    if (this.npcAllIn) this.updateAllIn(this.npcAllIn, time, delta, 'npc');
 
     // ── Visuals: rigs, auras, and one repaint of every world object ──
     this.updateAvatars(delta, isPlayer, isNpc);
@@ -1516,10 +1549,10 @@ export class FateKit {
    * wager is on the table, which widens the arms and lifts the card crown.
    */
   private updateAvatars(delta: number, isPlayer: boolean, isNpc: boolean): void {
-    const { player, npc, scene } = this.arena;
+    const { player, npc } = this.arena;
 
     if (isPlayer && player?.active) {
-      if (!this.playerAvatar) this.playerAvatar = new FateAvatar(scene, this.pcol, HOUSE_TONES);
+      this.playerAvatar = this.rigFor('player', this.playerAvatar);
       const aimX = this.lastMouseX || player.x + 1;
       const aimY = this.lastMouseY || player.y;
       this.playerAvatar.setFacing(Math.atan2(aimY - player.y, aimX - player.x));
@@ -1532,7 +1565,8 @@ export class FateKit {
     }
 
     if (isNpc && npc?.active) {
-      if (!this.npcAvatar) this.npcAvatar = new FateAvatar(scene, this.ncol, NPC_TONES);
+      this.npcAvatar = this.rigFor('npc', this.npcAvatar);
+      this.npcAvatar.setMastered(this.arena.npcMasteryActive);
       this.npcAvatar.setFacing(Math.atan2(player.y - npc.y, player.x - npc.x));
       this.npcAvatar.setIntensity(this.npcAllIn ? 1.4 : 1);
       this.npcAvatar.update(delta, npc.x, npc.y, npc.forceInvisible ? 0 : npc.alpha);
@@ -1542,9 +1576,19 @@ export class FateKit {
     }
   }
 
+  /** The dealer's rig, or the hooded scribe's while that side is a Fateweaver. */
+  private rigFor(owner: Owner, cur: BaseAvatar | null): BaseAvatar {
+    const form = this.weaver.isActive(owner);
+    let rig = cur;
+    if (rig && (rig instanceof WeaverAvatar) !== form) { rig.destroy(); rig = null; }
+    rig ??= form ? new WeaverAvatar(this.arena.scene, this.col(owner))
+      : new FateAvatar(this.arena.scene, this.col(owner), owner === 'player' ? HOUSE_TONES : NPC_TONES);
+    if (rig instanceof WeaverAvatar) rig.setKarma(this.weaver.karma(owner));
+    return rig;
+  }
+
   /**
-   * Persistent tells: the Buff card's rising suits, the Tarot ring while a loaded card is still
-   * in hand, and a drip on every poisoned fighter. Poison in particular has to be readable
+   * Persistent tells: the Buff card's rising suits, and a drip on every poisoned fighter. Poison in particular has to be readable
    * between ticks, not only on the frame it fires.
    */
   private updateAuras(delta: number, time: number, isPlayer: boolean, isNpc: boolean): void {
@@ -1569,16 +1613,6 @@ export class FateKit {
       && (m.stat === 'dodge' ? m.mult > 0 : m.stat === 'dmgTaken' || m.stat === 'cd' ? m.mult < 1 : m.mult > 1));
     driveBuff('player', isPlayer && buffed(this.playerMods));
     driveBuff('npc', isNpc && buffed(this.npcMods));
-
-    // Tarot ring: up for as long as a greatly-enchanted card is still waiting to be played.
-    const loaded = isPlayer && this.playerHand.some((c) => c.greatEnchanted);
-    if (loaded && player?.active) {
-      if (!this.tarotAura) this.tarotAura = new FateAura(scene, this.pcol, 'tarot', 38, 2);
-      this.tarotAura.update(delta, player.x, player.y, player.forceInvisible ? 0 : player.alpha);
-    } else if (this.tarotAura) {
-      this.tarotAura.destroy();
-      this.tarotAura = null;
-    }
 
     for (const [victim, aura] of this.poisonAuras) {
       if (!this.poison.has(victim) || !victim.active || victim.hp <= 0) {
@@ -1668,17 +1702,13 @@ export class FateKit {
       }
     }
 
-    for (const b of this.curseBullets) {
-      FateFx.drawCurseBullet(air, this.pcol, b.x, b.y, Math.atan2(b.vy, b.vx), t);
-    }
-
     // Held dice: tumbling while they roll, then floating face-up above the head with a gilt rim.
     for (const owner of ['player', 'npc'] as const) {
       const die = owner === 'player' ? this.playerDie : this.npcDie;
       if (!die) continue;
       const caster = this.casterOf(owner);
       if (!caster?.active) continue;
-      const rolling = time < die.settleAt;
+      const rolling = time < die.settleAt && !die.loadingSince;
       let pos = this.diePos(owner);
       if (owner === 'player' && this.dieDrag?.moved) {
         // Grabbed and dragged: the die follows the cursor, with a dotted aim line back to you.
@@ -1703,6 +1733,17 @@ export class FateKit {
       FateFx.drawDie(air, this.col(owner), pos.x, pos.y - lift, DIE_SIZE, face,
         rolling ? rollT * 9 : Math.sin(t * 1.6) * 0.12,
         { tumble: rolling ? (rollT * 4) % 1 : 0, rim: rolling ? undefined : FATE.gold, shadow: false });
+      if (die.pair) {
+        FateFx.drawDie(air, this.col(owner), caster.x + 30, caster.y - DIE_LIFT - lift + Math.sin(t * 3) * 3, DIE_SIZE, face,
+          rolling ? -rollT * 8 : 0.14, { tumble: rolling ? (rollT * 4 + 0.4) % 1 : 0, rim: FATE.gold, shadow: false });
+      }
+      if (die.loadingSince) {
+        // Loaded Dice: a ring filling toward the next face.
+        const p = ((time - die.loadingSince) % LOAD_STEP_MS) / LOAD_STEP_MS;
+        air.lineStyle(3.5, this.col(owner)(FATE.shade), 0.8); air.strokeCircle(pos.x, pos.y, 21);
+        air.lineStyle(3.5, this.col(owner)(FATE.gold), 1);
+        air.beginPath(); air.arc(pos.x, pos.y, 21, -Math.PI / 2, -Math.PI / 2 + TAU * (die.face >= 6 ? 1 : p)); air.strokePath();
+      }
     }
 
     for (const d of this.dieShots) {
@@ -1716,31 +1757,28 @@ export class FateKit {
       FateFx.drawDie(air, col, d.x, d.y, d.size, d.face, d.spin, { tumble: (d.spin / 2) % 1, shadow: false });
     }
 
-    // Talismans: a sealed strip flying, then orbiting its victim with a tether of violet sparks.
-    for (const tal of this.talismans) {
-      const col = this.col(tal.owner);
-      const crack = 1 - tal.hp / tal.maxHp;
-      if (tal.victim) {
-        const v = tal.victim;
-        for (let k = 0; k < 4; k++) {
-          const f = (k + 1) / 5;
-          air.fillStyle(col(FATE.curse), 0.5);
-          air.fillCircle(v.x + (tal.x - v.x) * f, v.y + (tal.y - v.y) * f + Math.sin(t * 8 + k) * 2, 1.6);
-        }
-        // The pull field, so it is clear how close a shot has to pass to be dragged in.
-        air.lineStyle(1, col(FATE.great), 0.12 + 0.06 * Math.sin(t * 3));
-        air.strokeCircle(tal.x, tal.y, tal.pullR);
-        FateFx.drawTalisman(air, col, tal.x, tal.y, tal.angle + Math.PI / 2, t, crack);
-      } else {
-        FateFx.drawTalisman(air, col, tal.x, tal.y, Math.atan2(tal.vy, tal.vx) + Math.PI / 2 + Math.sin(t * 20) * 0.3, t, crack);
-      }
+    this.drawClovers(g, air, time);
+    for (const c of this.cutters) {
+      const heat = Phaser.Math.Clamp(1 - (c.goAt - time) / CUTTER_TURN_MS, 0, 1);
+      drawCutter(air, this.col(c.owner), c.x, c.y, c.ang, c.spin, heat, 1 + (1 - heat) * 0.15);
     }
+    this.weaver.drawWorld(g, air, time);
 
     for (const allIn of [this.playerAllIn, this.npcAllIn]) {
       if (!allIn) continue;
       const span = Math.max(1, allIn.orbitMs);
       const ready = Phaser.Math.Clamp(1 - (allIn.activatesAt - time) / span, 0, 1);
-      FateFx.drawWheel(air, this.col(allIn.owner), allIn.x, allIn.y, allIn.radius, t, ready, allIn.cocky);
+      FateFx.drawWheel(air, this.col(allIn.owner), allIn.x, allIn.y, allIn.radius, t, ready, allIn.held > 0);
+      if (allIn.held > 0) {
+        // Never Quit!: where its edge was, and how hot it has got.
+        const c = this.col(allIn.owner);
+        air.lineStyle(1.4, c(FATE.gold), 0.4); air.strokeCircle(allIn.x, allIn.y, allIn.baseRadius);
+        const n = Math.min(12, 3 + Math.floor(allIn.held * 3));
+        for (let i = 0; i < n; i++) {
+          const a = t * 5 + (i / n) * TAU, r = allIn.radius + 5 + ((t * 40 + i * 7) % 14);
+          air.fillStyle(c(i % 2 ? FATE.blood : FATE.glint), 0.9); air.fillCircle(allIn.x + Math.cos(a) * r, allIn.y + Math.sin(a) * r, 2.4);
+        }
+      }
     }
   }
 
@@ -1771,10 +1809,13 @@ export class FateKit {
 
   // ── Mods (Buff card, Dice of Doom) ────────────────────────────────
 
-  private addMod(owner: 'player' | 'npc', stat: FateModStat, mult: number, durationMs: number): void {
+  private addMod(owner: 'player' | 'npc', stat: FateModStat, mult: number, durationMs: number, key?: string): void {
     const now = this.arena.scene.time.now;
     const list = owner === 'player' ? this.playerMods : this.npcMods;
-    list.push({ stat, mult, until: now + durationMs });
+    // A keyed one replaces itself, so a second helping lasts longer rather than counting twice.
+    const old = key ? list.findIndex((m) => m.key === key && m.stat === stat) : -1;
+    if (old >= 0) list.splice(old, 1);
+    list.push({ stat, mult, until: now + durationMs, key });
   }
 
   private combinedMult(owner: 'player' | 'npc', stat: FateModStat, time: number): number {
@@ -1784,20 +1825,56 @@ export class FateKit {
     return m;
   }
 
-  private recomputeMods(owner: 'player' | 'npc', time: number): void {
-    const list = owner === 'player' ? this.playerMods : this.npcMods;
-    for (let i = list.length - 1; i >= 0; i--) if (list[i].until <= time) list.splice(i, 1);
+  /**
+   * Everything the kit has done to anybody's numbers, written fresh each frame to Fighter fields of
+   * its own. Either duellist can be carrying some whether or not they are Fate, since a clover can
+   * be handed over. A replica's own share arrives from its owner's game, so it is left alone here.
+   */
+  private recomputeMods(time: number): void {
+    const fates = { player: this.arena.isPlayerFate, npc: this.npcIsFate() };
+    for (const owner of ['player', 'npc'] as const) {
+      const list = owner === 'player' ? this.playerMods : this.npcMods;
+      for (let i = list.length - 1; i >= 0; i--) if (list[i].until <= time) list.splice(i, 1);
+    }
+    for (const owner of ['player', 'npc'] as const) {
+      const f = this.casterOf(owner), foe: Owner = owner === 'player' ? 'npc' : 'player';
+      if (!f) continue;
+      // A weakened Fate counts it in `dmgMultFor`; anyone else's blows are cut where they land.
+      const foeDeals = fates[foe] ? 1 : this.combinedMult(foe, 'dmgDealt', time);
+      f.fateIncomingMult = f.netGhost ? 1 : this.combinedMult(owner, 'dmgTaken', time) * foeDeals;
+      f.fateCooldownMult = this.combinedMult(owner, 'cd', time) * (this.heldFace(owner) === 4 ? 0.9 : 1);
+      if (fates[owner]) {
+        f.fateDodge = this.dodgeChanceFor(owner, time);
+        f.fateCurseCrit = this.weaver.critOn(owner);
+      }
+    }
+    for (const [f, list] of this.bodyMods) {
+      const live = list.filter((m) => m.until > time && f.active);
+      f.fateIncomingMult = live.reduce((n, m) => n * m.inc, 1);
+      f.fateOutgoingMult = live.reduce((n, m) => n * m.out, 1);
+      if (live.length) this.bodyMods.set(f, live); else this.bodyMods.delete(f);
+    }
+  }
 
-    const fighter = owner === 'player' ? this.arena.player : this.arena.npc;
-    const held = this.heldFace(owner);
-    let speedMult = this.combinedMult(owner, 'speed', time);
-    if (held === 3) speedMult *= 1.15;
-    fighter.incomingDamageMultiplier = this.combinedMult(owner, 'dmgTaken', time);
-    fighter.cooldownMult = this.combinedMult(owner, 'cd', time) * (held === 4 ? 0.9 : 1);
-    fighter.fateDodge = this.dodgeChanceFor(owner, time);
+  private npcIsFate(): boolean { return this.arena.npc?.element?.id === 'fate'; }
 
-    if (owner === 'player') this.arena.applyPlayerSpeedMult(speedMult);
-    else this.arena.applyNpcSpeedMult(speedMult);
+  /** Read by the scene's speed chain, for whichever side a clover or a Buff card is on. */
+  speedMult(owner: Owner): number {
+    return this.combinedMult(owner, 'speed', this.arena.scene.time.now) * (this.heldFace(owner) === 3 ? 1.15 : 1);
+  }
+
+  private sideOf(f: Fighter): Owner | null { return f === this.arena.player ? 'player' : f === this.arena.npc ? 'npc' : null; }
+
+  private bodyMod(f: Fighter, key: string, inc: number, out: number, ms: number): void {
+    const list = (this.bodyMods.get(f) ?? []).filter((m) => m.key !== key);
+    list.push({ key, inc, out, until: this.arena.scene.time.now + ms });
+    this.bodyMods.set(f, list);
+  }
+
+  private weaken(f: Fighter, mult: number, ms: number): void {
+    const side = this.sideOf(f);
+    if (side) this.addMod(side, 'dmgDealt', mult, ms, 'plague');
+    else this.bodyMod(f, 'plague', 1, mult, ms);
   }
 
   private dmgMultFor(owner: 'player' | 'npc', time: number): number {
@@ -1827,46 +1904,70 @@ export class FateKit {
       if (ATTACK_TYPES.includes(c.type)) s += 2;
       if (c.type === 'heal' && hpRatio < 0.5) s += 3;
       if (c.enchanted) s += 1;
+      s += c.mods.length;
+      // Bank shot: a Coin goes up first when there is something in the hand to bounce off it.
+      if (c.type === 'coin') s += this.coins.some((k) => k.owner === 'npc') ? -3 : hand.some((h) => h.type === 'striker' || h.type === 'burst' || h.type === 'laser') ? 2.4 : 0;
+      if (this.coins.some((k) => k.owner === 'npc') && c.type === 'laser') s += 2;
       if (s > bestScore) { bestScore = s; bestIdx = i; }
     });
     return bestIdx;
   }
 
   doThrowCard(tx: number, ty: number, owner: 'player' | 'npc'): void {
+    if (this.mirror(owner)) return; // their relay says which card it was
+    if (this.weaver.isActive(owner)) { this.weaver.useCard(owner, tx, ty); return; }
     const hand = owner === 'player' ? this.playerHand : this.npcHand;
     const idx = owner === 'player' ? this.playerSelected : this.pickNpcIndex(hand);
     if (idx < 0 || idx >= hand.length) return;
     const card = hand[idx];
-    const time = this.arena.scene.time.now;
-    // Stunning curse: the hand is frozen out entirely for a few seconds.
-    if (owner === 'player' && time < this.cardLockUntil) return;
 
-    // Open a damage tally so everything this one card ends up dealing — including
-    // delayed projectiles, poison ticks and coin bounces — feeds the Big Hand stat.
-    const ledgerId = owner === 'player' ? this.openLedger(time) : 0;
-    this.activeLedgerId = ledgerId;
-    this.paintCardPlayed(card, tx, ty, owner);
-    this.executeCard(card, tx, ty, owner, time);
-    this.activeLedgerId = 0;
+    // Force the Hand of Fate: luck poured out before this throw writes on the card in your hand.
+    const stake = this.takeStake(owner);
+    if (stake > 0) {
+      const n = stake >= STAKE_FULL ? 3 : stake >= STAKE_HIGH ? 2 : Math.random() < stake * 2.2 ? 1 : 0;
+      this.modify(card, n);
+    }
+    const crit = this.luckCrit(owner) * (1 + stake * 0.25);
+    if (owner === 'player') this.arena.broadcast(`fte-c.${card.type}.${card.enchanted ? 1 : 0}.${card.mods.map((m) => CARD_MODS.findIndex((d) => d.id === m)).join('')}`);
+    this.throwCard(card, tx, ty, owner, crit);
 
-    // A glyph lasts the card's whole life; Tarot's great enchant is spent on the one throw.
-    const curse = card.curse;
-    if (card.greatEnchanted) { card.greatEnchanted = false; card.curse = null; }
     card.uses -= 1;
     card.wear += 1;
-    let survivor: FateCard | null = null;
-    if (card.uses > 0) {
-      survivor = card;
-    } else {
-      hand.splice(idx, 1);
+    if (card.uses <= 0) {
+      hand.splice(hand.indexOf(card), 1);
       if (owner === 'player' && this.playerSelected >= hand.length) {
         this.playerSelected = Math.max(0, hand.length - 1);
       }
       this.paintCardShredded(card, owner);
     }
+    if (card.mods.includes('drawing')) this.dodgeDraw(owner);
+  }
 
-    // The curse fires once the hand has settled, so Immolating/Purging see the real hand.
-    if (owner === 'player' && curse) this.resolveCurse(curse, time, survivor);
+  /** What a throw does, from the card alone — which is also all an online opponent's relay carries. */
+  private throwCard(card: FateCard, tx: number, ty: number, owner: Owner, crit = 1): void {
+    const time = this.arena.scene.time.now;
+    const caster = this.casterOf(owner);
+    // Open a damage tally so everything this one card ends up dealing — including
+    // delayed projectiles, poison ticks and coin bounces — feeds the Big Hand stat.
+    const ledgerId = owner === 'player' ? this.openLedger(time) : 0;
+    const go = (): void => {
+      this.activeLedgerId = ledgerId;
+      this.executeCard(card, tx, ty, owner, this.arena.scene.time.now, crit);
+      this.activeLedgerId = 0;
+    };
+    this.paintCardPlayed(card, tx, ty, owner);
+    go();
+    if (card.mods.includes('twin')) this.arena.scene.time.delayedCall(TWIN_DELAY_MS, () => {
+      if (!caster.active || caster.hp <= 0) return;
+      if (owner === 'player') { tx = this.lastMouseX; ty = this.lastMouseY; }
+      this.paintCardPlayed(card, tx, ty, owner);
+      go();
+    });
+    if (card.mods.includes('slicing')) this.spawnCutters(owner, caster.x, caster.y, 2, 8);
+    if (card.mods.includes('blessed')) {
+      if (!this.mirror(owner)) caster.heal(BLESSED_HEAL);
+      this.fx(owner).sparkle(caster.x, caster.y, 7, 26, 9, 0xfff0a8);
+    }
   }
 
   /** A card's last throw tears it apart: scraps of it flutter off the caster's hand. */
@@ -1882,87 +1983,39 @@ export class FateKit {
     }
   }
 
-  private executeCard(card: FateCard, tx: number, ty: number, owner: 'player' | 'npc', time: number): void {
-    // A greatly-enchanted (Tarot) card is 4x and replaces Enchant's 2x entirely; for the
-    // non-damage "enchanted" perks on individual cards it counts as enchanted too, since
-    // it is strictly the stronger version of the same effect.
-    const mult = card.greatEnchanted ? GREAT_ENCHANT_MULT : card.enchanted ? 2 : 1;
-    const strong = card.enchanted || card.greatEnchanted;
-    // R+ "Wonder Glyphs" gives small extra bonuses: only when the card is glyphed AND the side owns R+.
-    const ep = strong && this.ownerHasUpgrade(owner, 'r');
+  private executeCard(card: FateCard, tx: number, ty: number, owner: 'player' | 'npc', time: number, crit = 1): void {
+    const strong = card.enchanted;
+    const mult = (strong ? 2 : 1) * (card.mods.includes('sharp') ? SHARP_MULT : 1) * crit;
     const dmg = Math.round(BASE_DMG[card.type] * mult * this.starMult(owner, card.type) * this.dmgMultFor(owner, time));
     switch (card.type) {
-      case 'laser': this.castLaser(tx, ty, owner, dmg, ep); break;
-      case 'burst': this.castBurst(tx, ty, owner, dmg, ep); break;
-      case 'barrier': this.castBarrier(owner, dmg, strong, ep); break;
-      case 'explosion': this.castExplosion(tx, ty, owner, dmg, ep); break;
-      case 'infect': this.castInfect(tx, ty, owner, dmg, strong, ep); break;
-      case 'coin': this.castCoin(owner, strong, ep); break;
-      case 'heal': this.castHeal(owner, dmg, ep); break;
-      case 'buff': this.castBuff(owner, mult * this.starMult(owner, card.type), ep); break;
-      case 'lightning': this.castLightning(tx, ty, owner, dmg, strong ? 4000 : 2000, ep); break;
-      case 'boomerang': this.castBoomerang(owner, dmg, ep); break;
-      case 'slash': this.castSlash(tx, ty, owner, dmg, ep); break;
-      case 'phase': this.castPhase(tx, ty, owner, dmg, ep); break;
-      case 'striker': this.castStriker(tx, ty, owner, dmg, ep); break;
-      case 'pulse': this.castPulse(owner, dmg, ep); break;
-      case 'chill': this.castChill(tx, ty, owner, dmg, ep); break;
-      case 'chain': this.castChain(tx, ty, owner, dmg, ep); break;
-      case 'emperor': this.castEmperor(tx, ty, owner, dmg, ep); break;
+      case 'laser': this.castLaser(tx, ty, owner, dmg); break;
+      case 'burst': this.castBurst(tx, ty, owner, dmg); break;
+      case 'barrier': this.castBarrier(owner, dmg, strong); break;
+      case 'explosion': this.castExplosion(tx, ty, owner, dmg); break;
+      case 'infect': this.castInfect(tx, ty, owner, dmg, strong); break;
+      case 'coin': this.castCoin(owner, strong); break;
+      case 'heal': this.castHeal(owner, dmg); break;
+      case 'buff': this.castBuff(owner, mult * this.starMult(owner, card.type)); break;
+      case 'lightning': this.castLightning(tx, ty, owner, dmg, strong ? 4000 : 2000); break;
+      case 'boomerang': this.castBoomerang(owner, dmg); break;
+      case 'slash': this.castSlash(tx, ty, owner, dmg); break;
+      case 'phase': this.castPhase(tx, ty, owner, dmg); break;
+      case 'striker': this.castStriker(tx, ty, owner, dmg); break;
+      case 'pulse': this.castPulse(owner, dmg); break;
+      case 'chill': this.castChill(tx, ty, owner, dmg); break;
+      case 'chain': this.castChain(tx, ty, owner, dmg); break;
+      case 'emperor': this.castEmperor(tx, ty, owner, dmg); break;
     }
   }
 
   private opponentsOf(owner: 'player' | 'npc'): Fighter[] {
-    return owner === 'player' ? this.arena.enemies : [this.arena.player];
-  }
-
-  // ── Ash (divine perk) ─────────────────────────────────────────────────────
-
-  /**
-   * Ash: a card that leaves a hand without being played doesn't just vanish — it burns where it
-   * falls. Blasts land around the caster's own feet, which makes churning a dead hand into a
-   * zoning tool rather than a free ranged nuke, and staggered/capped so a whole rerolled hand
-   * reads as a spread of little fires instead of one stacked detonation.
-   */
-  private burnDiscards(owner: 'player' | 'npc', count: number): void {
-    if (count <= 0 || !this.arena.hasPerk(owner, 'ash')) return;
-    const caster = this.casterOf(owner);
-    if (!caster?.active) return;
-    if (!this.ashFx) this.ashFx = new FireFx(this.arena.scene);
-    const blasts = Math.min(ASH_MAX_BLASTS, count);
-    for (let i = 0; i < blasts; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const d = 14 + Math.random() * ASH_SCATTER;
-      const bx = caster.x + Math.cos(a) * d;
-      const by = caster.y + Math.sin(a) * d;
-      this.arena.scene.time.delayedCall(i * 90, () => this.ashBlast(bx, by, owner));
-    }
-  }
-
-  private ashBlast(x: number, y: number, owner: 'player' | 'npc'): void {
-    const fx = this.ashFx;
-    if (!fx) return;
-    const time = this.arena.scene.time.now;
-    const r = splashOf(this.casterOf(owner), ASH_RADIUS);
-    fx.explosion(x, y, r, { shards: 10, smoke: 4, duration: 420 });
-    fx.scorch(x, y, r * 0.5);
-    fx.embers(x, y, 7, { speed: 180, size: 3, life: 520, rise: 40 });
-
-    for (const v of this.opponentsOf(owner)) {
-      if (!v?.active || v.hp <= 0) continue;
-      if (Phaser.Math.Distance.Between(x, y, v.x, v.y) > r) continue;
-      v.takeDamage(ASH_DAMAGE);
-      v.burningUntil = Math.max(v.burningUntil, time + Math.round(ASH_BURN_MS * v.statusDurMult));
-      this.arena.spawnHitFlash(v.x, v.y, this.col(owner)(FIRE.orange));
-      this.arena.showFloatingText(v.x, v.y - 34, '🌫️ ASH', '#ff8844');
-    }
+    // A co-op ally sits in the npc slot too; nothing of theirs may touch us, slows and stuns included.
+    return owner === 'player' ? this.arena.enemies : this.arena.player.allyDamageBlocked ? [] : [this.arena.player];
   }
 
   /**
    * The flourish every card shares: the caster's gesture, the card leaving their hand, and an
-   * escalation that scales with how loaded the card was. A greatly-enchanted card is 4× and has
-   * to *look* like it — more cards in the flourish, a Tarot-coloured ring, a rain of chips —
-   * rather than simply dealing a bigger number.
+   * escalation that scales with how loaded the card was.
    */
   private paintCardPlayed(card: FateCard, tx: number, ty: number, owner: 'player' | 'npc'): void {
     const caster = this.casterOf(owner);
@@ -1977,23 +2030,22 @@ export class FateKit {
 
     this.avatar(owner)?.play(CARD_GESTURES[card.type], gestureAng);
 
-    const tier = card.greatEnchanted ? 2 : card.enchanted ? 1 : 0;
-    const tones = card.greatEnchanted ? TAROT_TONES : this.tones(owner);
+    const tier = Math.min(2, (card.enchanted ? 1 : 0) + card.mods.length);
+    const tones = this.tones(owner);
     const hand = this.avatar(owner)?.castHand() ?? { x: caster.x, y: caster.y };
     fx.flick(hand.x, hand.y, gestureAng, def.color, 1 + tier * 0.35, 9, tones, CARD_SUITS[card.type]);
 
     if (tier > 0) {
-      // Enchanted: gold. Greatly enchanted: the Tarot magenta, plus chips on the table.
-      const glow = card.greatEnchanted ? FATE.great : FATE.gold;
+      const glow = card.mods.length ? MOD_BY_ID.get(card.mods[0])!.color : FATE.gold;
       fx.ring(caster.x, caster.y, 12, 44 + tier * 22, glow, 320 + tier * 140, 3 + tier, 5);
       fx.sparkle(caster.x, caster.y, 5 + tier * 6, 34 + tier * 14, 10, glow);
-      if (card.greatEnchanted) fx.chips(caster.x, caster.y, 7, 52, 6, FATE.great);
+      if (tier > 1) fx.chips(caster.x, caster.y, 7, 52, 6, FATE.gold);
     }
   }
 
   // ── Laser ──────────────────────────────────────────────────────────
 
-  private castLaser(tx: number, ty: number, owner: 'player' | 'npc', dmg: number, ep = false): void {
+  private castLaser(tx: number, ty: number, owner: 'player' | 'npc', dmg: number): void {
     const caster = owner === 'player' ? this.arena.player : this.arena.npc;
     const scene = this.arena.scene;
     const lid = this.activeLedgerId;
@@ -2001,23 +2053,14 @@ export class FateKit {
     const range = 1400;
     const W = scene.scale.width; const H = scene.scale.height;
 
-    // R+ "Laser can now bounce off of 3 walls": trace a reflecting polyline.
-    const bounces = ep ? 3 : 0;
     const pts: { x: number; y: number }[] = [{ x: caster.x, y: caster.y }];
-    let px = caster.x, py = caster.y, dx = Math.cos(angle), dy = Math.sin(angle);
-    let remaining = range, segCount = 0;
-    for (;;) {
-      let tHit = remaining, axis = 0;
-      if (dx > 1e-6) { const t = (W - px) / dx; if (t < tHit) { tHit = t; axis = 1; } }
-      if (dx < -1e-6) { const t = (0 - px) / dx; if (t < tHit) { tHit = t; axis = 1; } }
-      if (dy > 1e-6) { const t = (H - py) / dy; if (t < tHit) { tHit = t; axis = 2; } }
-      if (dy < -1e-6) { const t = (0 - py) / dy; if (t < tHit) { tHit = t; axis = 2; } }
-      px += dx * tHit; py += dy * tHit; remaining -= tHit;
-      pts.push({ x: px, y: py });
-      if (axis === 0 || remaining <= 1 || segCount >= bounces) break;
-      if (axis === 1) dx = -dx; else dy = -dy;
-      segCount++;
-    }
+    const px = caster.x, py = caster.y, dx = Math.cos(angle), dy = Math.sin(angle);
+    let far = range;
+    if (dx > 1e-6) far = Math.min(far, (W - px) / dx);
+    if (dx < -1e-6) far = Math.min(far, -px / dx);
+    if (dy > 1e-6) far = Math.min(far, (H - py) / dy);
+    if (dy < -1e-6) far = Math.min(far, -py / dy);
+    pts.push({ x: px + dx * far, y: py + dy * far });
 
     // Damage each opponent at most once across all beam segments.
     for (const target of this.opponentsOf(owner)) {
@@ -2049,8 +2092,7 @@ export class FateKit {
     }
     if (bestCoinIdx >= 0) this.reflectCoin(bestCoinIdx, dmg);
 
-    // Each leg of the beam is a stream of cards dealt down it — bank shots off the walls read
-    // as separate legs rather than as one bent rectangle.
+    // The beam is a stream of cards dealt down it.
     const fx = this.fx(owner);
     for (let s = 0; s + 1 < pts.length; s++) {
       const p0 = pts[s], p1 = pts[s + 1];
@@ -2070,13 +2112,12 @@ export class FateKit {
 
   // ── Burst ──────────────────────────────────────────────────────────
 
-  private castBurst(tx: number, ty: number, owner: 'player' | 'npc', dmg: number, ep = false): void {
+  private castBurst(tx: number, ty: number, owner: 'player' | 'npc', dmg: number): void {
     const isPlayer = owner === 'player';
     const caster = isPlayer ? this.arena.player : this.arena.npc;
     const baseAngle = Math.atan2(ty - caster.y, tx - caster.x);
     const speed = 480;
-    // R+ "Burst: +2 extra bullets" → 7 pellets instead of 5.
-    const degs = ep ? [-30, -20, -10, 0, 10, 20, 30] : [-24, -12, 0, 12, 24];
+    const degs = [-24, -12, 0, 12, 24];
     for (const deg of degs) {
       const angle = baseAngle + deg * (Math.PI / 180);
       const proj = new Projectile(this.arena.scene, caster.x, caster.y, 'proj-fate-burst', dmg, isPlayer);
@@ -2087,19 +2128,18 @@ export class FateKit {
     }
     // The cone the pellets left through, so a spray reads as one shot rather than five beads.
     this.fx(owner).cards(caster.x, caster.y, degs.length, {
-      speed: 240, spread: (degs.length > 5 ? 0.55 : 0.44), angle: baseAngle,
+      speed: 240, spread: 0.44, angle: baseAngle,
       size: 10, life: 340, fall: 6, depth: 7, face: 0xff8800, tones: this.tones(owner),
     });
   }
 
   // ── Barrier ────────────────────────────────────────────────────────
 
-  private castBarrier(owner: 'player' | 'npc', dmg: number, strong: boolean, ep = false): void {
+  private castBarrier(owner: 'player' | 'npc', dmg: number, strong: boolean): void {
     const isPlayer = owner === 'player';
     const caster = isPlayer ? this.arena.player : this.arena.npc;
-    // R+ "Barrier: 2× the bullets, bullets move 300% slower".
-    const speed = ep ? 380 / 4 : 380;
-    const count = ep ? 36 : 18;
+    const speed = 380;
+    const count = 18;
     // The defence: a shield charge that eats the next whole hit (two if glyphed), capped so a
     // hand of Barriers can't stockpile immunity.
     caster.shieldCharges = Math.min(3, caster.shieldCharges + (strong ? 2 : 1));
@@ -2112,12 +2152,12 @@ export class FateKit {
       proj.setRotation(angle);
     }
     // The wall going up: a full ring of cards laid out around the caster.
-    this.fx(owner).ring(caster.x, caster.y, 8, ep ? 70 : 50, 0x4488ff, 420, 4, 6);
+    this.fx(owner).ring(caster.x, caster.y, 8, 50, 0x4488ff, 420, 4, 6);
   }
 
   // ── Explosion ──────────────────────────────────────────────────────
 
-  private castExplosion(tx: number, ty: number, owner: 'player' | 'npc', dmg: number, ep = false): void {
+  private castExplosion(tx: number, ty: number, owner: 'player' | 'npc', dmg: number): void {
     const caster = owner === 'player' ? this.arena.player : this.arena.npc;
     const scene = this.arena.scene;
     const dist = Phaser.Math.Distance.Between(caster.x, caster.y, tx, ty);
@@ -2159,8 +2199,7 @@ export class FateKit {
 
     scene.time.delayedCall(travelMs, () => {
       if (flight.reflected) return;
-      // R+ "Explosion: 2× AOE range".
-      const radius = splashOf(this.casterOf(owner), ep ? 180 : 90);
+      const radius = splashOf(this.casterOf(owner), 90);
       for (const target of this.opponentsOf(owner)) {
         if (!target.active || target.hp <= 0) continue;
         if (Phaser.Math.Distance.Between(tx, ty, target.x, target.y) <= radius) {
@@ -2168,25 +2207,22 @@ export class FateKit {
           this.creditCardDamage(lid, dmg);
         }
       }
-      // A doubled blast radius earns a correspondingly bigger hand thrown down, not just a
-      // wider circle: more cards, more chips, a longer burn and a harder shake.
       fx.payout(tx, ty, radius, {
-        cards: ep ? 16 : 9, chips: ep ? 8 : 4,
-        duration: ep ? 620 : 400, depth: 9, face: 0xff8800, tones,
+        cards: 9, chips: 4,
+        duration: 400, depth: 9, face: 0xff8800, tones,
       });
       this.arena.spawnHitFlash(tx, ty, this.col(owner)(0xff4400));
-      scene.cameras.main.shake(ep ? 260 : 150, ep ? 0.008 : 0.004);
+      scene.cameras.main.shake(150, 0.004);
     });
   }
 
   // ── Infect ─────────────────────────────────────────────────────────
 
-  private castInfect(tx: number, ty: number, owner: 'player' | 'npc', dmg: number, enchanted: boolean, ep = false): void {
+  private castInfect(tx: number, ty: number, owner: 'player' | 'npc', dmg: number, enchanted: boolean): void {
     const isPlayer = owner === 'player';
     const caster = isPlayer ? this.arena.player : this.arena.npc;
     const dotDps = enchanted ? 6 : 3;
-    // R+ "Infect: 2× infect effect duration" (3s → 6s).
-    const durMs = ep ? 6000 : 3000;
+    const durMs = 3000;
     const lid = this.activeLedgerId;
     for (let i = 0; i < 3; i++) {
       this.arena.scene.time.delayedCall(i * 100, () => {
@@ -2245,19 +2281,17 @@ export class FateKit {
 
   // ── Coin ───────────────────────────────────────────────────────────
 
-  private castCoin(owner: 'player' | 'npc', enchanted: boolean, ep = false): void {
+  private castCoin(owner: 'player' | 'npc', enchanted: boolean): void {
     const caster = owner === 'player' ? this.arena.player : this.arena.npc;
     const scene = this.arena.scene;
     const time = scene.time.now;
     const count = enchanted ? 2 : 1;
     const pairId = this.coinPairCounter++;
-    // R+ "Coin: moves 50% slower" (both the rise speed and the hover-time).
-    const slow = ep ? 0.5 : 1;
     for (let i = 0; i < count; i++) {
       const x = caster.x + (i - (count - 1) / 2) * 26;
       this.coins.push({
-        x, y: caster.y, vy: -260 * slow,
-        risingUntil: time + 500 / slow, expiresAt: time + 6000,
+        x, y: caster.y, vy: -260,
+        risingUntil: time + 500, expiresAt: time + 6000,
         owner, pairId, ledgerId: this.activeLedgerId,
       });
       // The toss: sparks off the hand as the coin leaves it.
@@ -2335,7 +2369,7 @@ export class FateKit {
 
   // ── Heal ───────────────────────────────────────────────────────────
 
-  private castHeal(owner: 'player' | 'npc', amountPerOrb: number, ep = false): void {
+  private castHeal(owner: 'player' | 'npc', amountPerOrb: number): void {
     const scene = this.arena.scene;
     const time = scene.time.now;
     const W = scene.scale.width; const H = scene.scale.height;
@@ -2345,8 +2379,7 @@ export class FateKit {
       const y = Phaser.Math.Between(90, H - 60);
       this.healOrbs.push({
         x, y, owner, expiresAt: time + 8000, amount: amountPerOrb,
-        // R+ "Heal: orbs will very slowly move towards the player".
-        homing: ep, phase: Math.random() * Math.PI * 2,
+        phase: Math.random() * Math.PI * 2,
       });
       // Each orb is dealt onto the table rather than simply appearing there.
       fx.ring(x, y, 22, 6, 0x44dd88, 300, 2.5, 4);
@@ -2359,12 +2392,6 @@ export class FateKit {
       const o = this.healOrbs[i];
       if (time > o.expiresAt) { this.healOrbs.splice(i, 1); continue; }
       const fighter = o.owner === 'player' ? this.arena.player : this.arena.npc;
-      // R+ homing: drift very slowly toward the owner.
-      if (o.homing) {
-        const ang = Math.atan2(fighter.y - o.y, fighter.x - o.x);
-        o.x += Math.cos(ang) * 0.6;
-        o.y += Math.sin(ang) * 0.6;
-      }
       if (Phaser.Math.Distance.Between(fighter.x, fighter.y, o.x, o.y) <= 24) {
         fighter.heal(o.amount);
         this.arena.showFloatingText(o.x, o.y - 16, `+${o.amount} HP`, '#44dd88');
@@ -2377,11 +2404,10 @@ export class FateKit {
 
   // ── Buff ───────────────────────────────────────────────────────────
 
-  private castBuff(owner: 'player' | 'npc', power: number, ep = false): void {
+  private castBuff(owner: 'player' | 'npc', power: number): void {
     const pct = Math.min(0.6, 0.20 * power);
     const enchanted = power > 1;
-    // R+ "Buff: 1.5× buff duration".
-    const duration = ep ? 12000 : 8000;
+    const duration = 8000;
     this.addMod(owner, 'speed', 1 + pct, duration);
     this.addMod(owner, 'dmgDealt', 1 + pct, duration);
     this.addMod(owner, 'dmgTaken', 1 - Math.min(0.5, pct), duration);
@@ -2395,13 +2421,12 @@ export class FateKit {
 
   // ── Lightning ──────────────────────────────────────────────────────
 
-  private castLightning(tx: number, ty: number, owner: 'player' | 'npc', dmg: number, stunMs: number, ep = false): void {
+  private castLightning(tx: number, ty: number, owner: 'player' | 'npc', dmg: number, stunMs: number): void {
     const now = this.arena.scene.time.now;
-    // R+ "Lightning: 1.5× AOE duration" (telegraph window before the bolt lands). The ring
-    // itself is repainted every frame in drawWorld so it can wind up as the timer runs out.
+    // The ring is repainted every frame in drawWorld so it can wind up as the timer runs out.
     this.lightningStrikes.push({
       x: tx, y: ty, owner, dmg, stunMs,
-      openedAt: now, resolveAt: now + (ep ? 3000 : 2000),
+      openedAt: now, resolveAt: now + 2000,
       ledgerId: this.activeLedgerId,
     });
   }
@@ -2436,10 +2461,10 @@ export class FateKit {
     }
   }
 
-  // ── Shared projectile-interaction pass (coins, shuffle trails, talismans) ──
+  // ── Shared projectile-interaction pass (coins, shuffle trails) ──
 
   private updateProjectileInteractions(time: number): void {
-    if (this.coins.length === 0 && this.trail.length === 0 && this.talismans.length === 0) return;
+    if (this.coins.length === 0 && this.trail.length === 0) return;
     const children = this.arena.projectiles.getChildren() as Projectile[];
     const kill = (proj: Projectile) => {
       proj.setActive(false).setVisible(false);
@@ -2450,7 +2475,6 @@ export class FateKit {
       if (this.coins.length > 0 && this.tryReflectOffCoin(proj, time)) { kill(proj); continue; }
 
       // Side Shuffle: an enemy bullet finding a decoy card is a dodge that pays out a draw.
-      let dodged = false;
       for (let i = this.trail.length - 1; i >= 0; i--) {
         const c = this.trail[i];
         if ((c.owner === 'player') === proj.isFromPlayer) continue;
@@ -2458,28 +2482,6 @@ export class FateKit {
         this.trail.splice(i, 1);
         this.onTrailDodged(c);
         kill(proj);
-        dodged = true;
-        break;
-      }
-      if (dodged) continue;
-
-      for (const tal of this.talismans) {
-        if (!tal.victim) continue;
-        const ownerShot = (tal.owner === 'player') === proj.isFromPlayer;
-        const d = Phaser.Math.Distance.Between(proj.x, proj.y, tal.x, tal.y);
-        if (!ownerShot) {
-          // The cursed side shooting its own talisman off.
-          if (d > 16) continue;
-          tal.hp -= Math.max(1, proj.damage);
-          this.arena.spawnHitFlash(tal.x, tal.y, this.col(tal.owner)(FATE.curse));
-          kill(proj);
-          break;
-        }
-        // The talisman's own side: a bullet passing close enough is dragged into its orbit.
-        if (d > tal.pullR || this.flung.has(proj) || this.captured.some((c) => c.proj === proj)) continue;
-        this.captured.push({
-          proj, tal, ang: Math.atan2(proj.y - tal.y, proj.x - tal.x), releaseAt: time + CAPTURE_SPIN_MS,
-        });
         break;
       }
     }
@@ -2500,6 +2502,7 @@ export class FateKit {
     const foe = owner === 'player' ? this.arena.npc : this.arena.player;
     const ax = aimX ?? foe?.x ?? caster.x + 1;
     const ay = aimY ?? foe?.y ?? caster.y;
+    if (this.weaver.isActive(owner)) { this.weaver.doDraw(owner, ax, ay); return; }
     const aim = Math.atan2(ay - caster.y, ax - caster.x);
     // Right of the aim, on a y-down screen, is a quarter turn clockwise.
     const dir = aim + Math.PI / 2;
@@ -2530,7 +2533,54 @@ export class FateKit {
   }
 
   private updateTrail(time: number): void {
-    for (let i = this.trail.length - 1; i >= 0; i--) if (time > this.trail[i].expiresAt) this.trail.splice(i, 1);
+    for (let i = this.trail.length - 1; i >= 0; i--) {
+      const c = this.trail[i];
+      if (time <= c.expiresAt) continue;
+      this.trail.splice(i, 1);
+      // E+ Card Cutter: a decoy nobody shot turns red and goes looking for them.
+      if (this.ownerHasUpgrade(c.owner, 'e')) this.pushCutter(c.owner, c.x, c.y, c.angle, CUTTER_DMG);
+    }
+  }
+
+  private pushCutter(owner: Owner, x: number, y: number, ang: number, dmg: number, wait = CUTTER_TURN_MS): void {
+    const now = this.arena.scene.time.now;
+    this.cutters.push({ owner, x, y, ang, spin: ang, speed: 0, dmg: Math.round(dmg * this.dmgMultFor(owner, now)), goAt: now + wait, expiresAt: now + wait + 2600 });
+  }
+
+  /** Red cards thrown up around a point, each off after the nearest enemy a beat after the last. */
+  private spawnCutters(owner: Owner, x: number, y: number, n: number, dmg: number): void {
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI / 2 + (i - (n - 1) / 2) * 0.9;
+      this.pushCutter(owner, x + Math.cos(a) * 34, y + Math.sin(a) * 34, a, dmg, 160 + i * 110);
+    }
+  }
+
+  private updateCutters(time: number, delta: number): void {
+    const dt = delta / 1000;
+    for (let i = this.cutters.length - 1; i >= 0; i--) {
+      const c = this.cutters[i];
+      let foe: Fighter | null = null, near = Infinity;
+      for (const t of this.opponentsOf(c.owner)) {
+        if (!t?.active || t.hp <= 0) continue;
+        const d = Phaser.Math.Distance.Between(c.x, c.y, t.x, t.y);
+        if (d < near) { near = d; foe = t; }
+      }
+      const want = foe ? Math.atan2(foe.y - c.y, foe.x - c.x) : c.ang;
+      if (time < c.goAt) { c.spin += dt * 9; c.ang = want; continue; }
+      if (c.speed === 0) { c.speed = 260; Sfx.playAt('card-throw', c.x, { volume: 0.35, rate: 1.5 }); }
+      c.speed = Math.min(640, c.speed + 900 * dt);
+      // It curves, but a hard sidestep still beats it.
+      c.ang = Phaser.Math.Angle.RotateTo(c.ang, want, 2.6 * dt);
+      c.spin += dt * 24;
+      c.x += Math.cos(c.ang) * c.speed * dt;
+      c.y += Math.sin(c.ang) * c.speed * dt;
+      if (foe && near <= 26) {
+        foe.takeDamage(c.dmg);
+        this.arena.spawnHitFlash(foe.x, foe.y, this.col(c.owner)(0xff3b4e));
+        this.fx(c.owner).cards(c.x, c.y, 3, { speed: 130, angle: c.ang, spread: 0.6, size: 7, life: 320, depth: 9, face: 0xd01528, tones: this.tones(c.owner) });
+        this.cutters.splice(i, 1);
+      } else if (time > c.expiresAt) this.cutters.splice(i, 1);
+    }
   }
 
   /** A decoy took the shot: the card flips up and flies back into the hand. */
@@ -2554,7 +2604,7 @@ export class FateKit {
   private dodgeDraw(owner: 'player' | 'npc'): void {
     const hand = owner === 'player' ? this.playerHand : this.npcHand;
     const size = owner === 'player' ? this.playerHandSize : this.npcHandSize;
-    if (owner === 'player' && this.forceHandPending) return;
+    if (owner === 'player' && this.picker) return;
     if (hand.length < size) {
       hand.push(this.drawCardFor(owner));
     } else {
@@ -2573,19 +2623,33 @@ export class FateKit {
 
   /** Throws a die up over the head. A die already held is replaced by the new roll. */
   doDice(owner: 'player' | 'npc', rerolls = this.focus(owner, 'snakeeyes') ? SNAKE_REROLLS : 0): void {
+    if (this.weaver.isActive(owner)) { this.weaver.doModify(owner); return; }
+    if (this.mirror(owner)) return; // their relay carries the face
+    const stake = this.takeStake(owner);
+    const loaded = owner === 'npc' && stake < STAKE_HIGH && this.ownerHasUpgrade('npc', 'r') ? this.npcLoadedFace() : 0;
+    // Luck poured in throws the die again and keeps the best; enough of it promises a high one.
+    let face = 1 + Math.floor(Math.random() * 6);
+    for (let i = 0; i < Math.floor(stake * 6); i++) face = Math.max(face, 1 + Math.floor(Math.random() * 6));
+    if (stake >= STAKE_FULL) face = 6; else if (stake >= STAKE_HIGH) face = Math.max(5, face);
+    this.rollDie(owner, loaded || face, rerolls, stake >= STAKE_FULL, loaded ? (loaded - 1) * LOAD_STEP_MS : 0);
+    if (!loaded && face <= 3) this.gainLuck(owner, LUCK.die[face - 1]);
+  }
+
+  private rollDie(owner: Owner, face: number, rerolls: number, pair: boolean, extraMs = 0): void {
     const now = this.arena.scene.time.now;
+    if (owner === 'player') this.arena.broadcast(`fte-d.${face}.${pair ? 1 : 0}`);
+    const settle = DIE_ROLL_MS + extraMs;
     const die: FateHeldDie = {
-      face: 1 + Math.floor(Math.random() * 6),
-      rolledAt: now, settleAt: now + DIE_ROLL_MS,
-      decideAt: now + DIE_ROLL_MS + 450 + Math.random() * 500, rerolls,
+      face, rolledAt: now, settleAt: now + settle,
+      decideAt: now + settle + 450 + Math.random() * 500, rerolls, pair: pair || undefined,
     };
     if (owner === 'player') { this.playerDie = die; this.dieDrag = null; } else this.npcDie = die;
     const caster = this.casterOf(owner);
     this.avatar(owner)?.play('raise', -Math.PI / 2, 500);
     this.fx(owner).sparkle(caster.x, caster.y - DIE_LIFT, 6, 20, 9, FATE.gold);
-    this.arena.scene.time.delayedCall(DIE_ROLL_MS, () => {
+    this.arena.scene.time.delayedCall(settle, () => {
       const cur = owner === 'player' ? this.playerDie : this.npcDie;
-      if (cur !== die || !caster.active) return;
+      if (cur !== die || die.loadingSince || !caster.active) return;
       // The die lands face-up: a gilt snap ring so you see the moment the face counts.
       const p = this.diePos(owner);
       this.fx(owner).ring(p.x, p.y, 6, 28, FATE.gold, 260, 2.5, 9);
@@ -2593,19 +2657,60 @@ export class FateKit {
     });
   }
 
+  /** R+: still holding R after the throw? Then the die is being turned up by hand, one face at a time. */
+  private loadDie(now: number): void {
+    const die = this.playerDie;
+    if (!die) return;
+    const down = this.arena.rKey.isDown;
+    if (!die.loadingSince) {
+      if (!down || die.pair || !this.ownerHasUpgrade('player', 'r') || now < die.rolledAt + LOAD_AFTER_MS || now >= die.settleAt) return;
+      // A roll that was never let go of is not a roll: any luck it paid out goes back.
+      if (die.face <= 3 && this.mastered('player')) this.luck.player.luck = Math.max(0, this.luck.player.luck - LUCK.die[die.face - 1]);
+      die.loadingSince = now;
+      die.face = 1;
+      return;
+    }
+    const face = Math.min(6, 1 + Math.floor((now - die.loadingSince) / LOAD_STEP_MS));
+    if (face !== die.face) {
+      die.face = face;
+      Sfx.play('dice', { volume: 0.35, rate: 0.9 + face * 0.1 });
+    }
+    if (down) return;
+    die.loadingSince = undefined;
+    die.settleAt = now;
+    this.arena.broadcast(`fte-d.${die.face}.0`);
+    const p = this.diePos('player');
+    this.pfx.ring(p.x, p.y, 6, 28, FATE.gold, 260, 2.5, 9);
+  }
+
+  /** What the bot turns its loaded die to: mend itself, glyph a good card, or wait out a star. */
+  private npcLoadedFace(): number {
+    const npc = this.arena.npc, card = this.npcHand[this.pickNpcIndex(this.npcHand)];
+    if (npc.hp / Math.max(1, npc.maxHp) < 0.45) return 2;
+    if (card && !card.enchanted && card.uses >= 2 && ATTACK_TYPES.includes(card.type)) return 1;
+    return card && this.starsFor('npc', card.type) < MAX_STARS ? 6 : 4;
+  }
+
+  /** One die off the head: the twin a full bar of luck bought steps up into its place. */
+  private spendDie(owner: Owner): void {
+    const die = owner === 'player' ? this.playerDie : this.npcDie;
+    const next = die?.pair ? { ...die, pair: undefined, decideAt: this.arena.scene.time.now + 700 } : null;
+    if (owner === 'player') this.playerDie = next; else this.npcDie = next;
+  }
+
   /** Per-frame for a held die: the 2's regen, and — for the bot — when and how to spend it. */
   private updateHeldDie(owner: 'player' | 'npc', time: number, delta: number): void {
     const die = owner === 'player' ? this.playerDie : this.npcDie;
     const caster = this.casterOf(owner);
     if (!die || !caster?.active || caster.hp <= 0) return;
-    if (time < die.settleAt) return;
+    if (time < die.settleAt || die.loadingSince || this.mirror(owner)) return;
     if (die.face === 2) {
       const acc = (owner === 'player' ? this.playerRegenAccum : this.npcRegenAccum) + 3 * (delta / 1000);
       const whole = Math.floor(acc);
       if (whole > 0 && caster.hp < caster.maxHp) caster.heal(whole);
       if (owner === 'player') this.playerRegenAccum = acc - whole; else this.npcRegenAccum = acc - whole;
     }
-    if (owner === 'npc' && time >= die.decideAt) this.npcSpendDie(die);
+    if (owner === 'npc' && time >= die.decideAt && !this.weaver.isActive('npc')) this.npcSpendDie(die);
   }
 
   /**
@@ -2655,7 +2760,8 @@ export class FateKit {
       fx.ring(this.diePos(owner).x, this.diePos(owner).y, 26, 18, FATE.blood, 220, 2, 9);
       return;
     }
-    if (owner === 'player') this.playerDie = null; else this.npcDie = null;
+    this.spendDie(owner);
+    if (owner === 'player') this.arena.broadcast('fte-du');
     const p = this.diePos(owner);
     switch (face) {
       case 1: card!.enchanted = true; break;
@@ -2682,12 +2788,12 @@ export class FateKit {
   private launchDie(owner: 'player' | 'npc', tx: number, ty: number): void {
     const die = owner === 'player' ? this.playerDie : this.npcDie;
     if (!die) return;
-    if (owner === 'player') this.playerDie = null; else this.npcDie = null;
-    const caster = this.casterOf(owner);
+    this.spendDie(owner);
+    if (owner === 'player') this.arena.broadcast(`fte-dl.${die.face}`);
     const now = this.arena.scene.time.now;
     const from = this.diePos(owner);
     const ang = Math.atan2(ty - from.y, tx - from.x);
-    const mult = this.dmgMultFor(owner, now);
+    const mult = this.dmgMultFor(owner, now) * this.luckCrit(owner);
     const shot = (a: number, speed: number, dmg: number, size: number, life: number) => {
       this.dieShots.push({
         x: from.x, y: from.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
@@ -2702,7 +2808,6 @@ export class FateKit {
     }
     this.avatar(owner)?.play('punch', ang);
     this.fx(owner).flick(from.x, from.y, ang, FATE.gold, 1, 9, this.tones(owner));
-    void caster;
   }
 
   private updateDieShots(time: number, delta: number): void {
@@ -2729,12 +2834,12 @@ export class FateKit {
     target.takeDamage(d.dmg);
     this.arena.spawnHitFlash(target.x, target.y, this.col(d.owner)(FATE.gold));
     switch (d.face) {
-      case 2: if (caster.active) caster.heal(d.dmg); fx.sparkle(caster.x, caster.y, 7, 24, 9, 0x44dd88); break;
+      case 2: if (caster.active && !this.mirror(d.owner)) caster.heal(d.dmg); fx.sparkle(caster.x, caster.y, 7, 24, 9, 0x44dd88); break;
       case 3: this.applySlow(target, 0.6, 3000); break;
       case 4: caster.reduceCooldowns(3000); fx.ring(caster.x, caster.y, 34, 10, FATE.mint, 300, 3, 5); break;
       case 5: caster.fateSureDodges = Math.min(3, caster.fateSureDodges + 1); break;
     }
-    if (d.rerolls > 0 && caster.active && !(d.owner === 'player' ? this.playerDie : this.npcDie)) this.doDice(d.owner, d.rerolls - 1);
+    if (d.rerolls > 0 && caster.active && !this.mirror(d.owner) && !this.weaver.isActive(d.owner) && !(d.owner === 'player' ? this.playerDie : this.npcDie)) this.doDice(d.owner, d.rerolls - 1);
     const big = d.face === 1 || d.face === 6;
     fx.payout(target.x, target.y, big ? 56 : 30, {
       cards: big ? 8 : 3, chips: big ? 6 : 2, litter: false, depth: 9, face: FATE.gold, tones: this.tones(d.owner),
@@ -2744,125 +2849,189 @@ export class FateKit {
   }
 
   // ═══════════════════════════════════════════════════════════════════
-  //  F — Cursed Talisman
+  //  F — Clover Cleave
   // ═══════════════════════════════════════════════════════════════════
 
-  doTalisman(owner: 'player' | 'npc', tx?: number, ty?: number): void {
+  private passDamage(owner: Owner): number { return this.focus(owner, 'hexer') ? HEX_PASS_DMG : CLOVER_PASS_DMG; }
+
+  /**
+   * Four leaves round the body and a five-second clock. Which way it will go is rolled now and worn
+   * on the leaves, so there is something to decide: keep a green one by holding back, or deal enough
+   * damage to make a red one theirs.
+   */
+  doClover(owner: Owner): void {
+    if (this.weaver.isActive(owner)) { this.weaver.doReroll(owner); return; }
+    if (this.mirror(owner)) return; // their relay says which kind
+    const stake = this.takeStake(owner);
+    const jackpot = stake >= STAKE_FULL ? 1
+      : (this.ownerHasUpgrade(owner, 'f') ? CLOVER_JACKPOT : 0) + (stake >= STAKE_HIGH ? stake * 0.45 : 0);
+    const bad = stake >= STAKE_HIGH ? 0
+      : Math.max(0, CLOVER_BAD - (this.ownerHasUpgrade(owner, 'f') ? CLOVER_JACKPOT : 0) - stake * 0.6);
+    const roll = Math.random();
+    const kind: CloverKind = roll < jackpot ? 'jackpot' : roll < jackpot + bad ? 'bad' : 'good';
+    if (owner === 'player') this.arena.broadcast(`fte-f.${kind === 'good' ? 0 : kind === 'bad' ? 1 : 2}`);
+    this.castClover(owner, kind);
+  }
+
+  private castClover(owner: Owner, kind: CloverKind): void {
     const caster = this.casterOf(owner);
     if (!caster?.active) return;
-    const foe = owner === 'player' ? this.arena.npc : this.arena.player;
-    const ax = tx ?? foe?.x ?? caster.x + 1;
-    const ay = ty ?? foe?.y ?? caster.y;
-    const ang = Math.atan2(ay - caster.y, ax - caster.x);
-    const plus = this.ownerHasUpgrade(owner, 'f');
-    const now = this.arena.scene.time.now;
-    this.talismans.push({
-      owner, x: caster.x, y: caster.y,
-      vx: Math.cos(ang) * TALISMAN_SPEED, vy: Math.sin(ang) * TALISMAN_SPEED,
-      victim: null, hp: plus ? TALISMAN_HP_PLUS : TALISMAN_HP, maxHp: plus ? TALISMAN_HP_PLUS : TALISMAN_HP,
-      angle: 0, expiresAt: now + TALISMAN_FLIGHT_MS,
-      crit: (plus ? TALISMAN_CRIT_PLUS : TALISMAN_CRIT) + (this.focus(owner, 'hexer') ? HEX_EXTRA_CRIT : 0), pullR: plus ? TALISMAN_PULL_R_PLUS : TALISMAN_PULL_R,
-    });
-    this.avatar(owner)?.play('punch', ang);
-    this.fx(owner).flick(caster.x, caster.y, ang, FATE.curse, 1, 9, TAROT_TONES);
+    this.clovers[owner] = {
+      owner, kind, endsAt: this.arena.scene.time.now + CLOVER_MS, dealt: new Map(), passedTo: null, spin: 0, hitAt: new Map(),
+    };
+    this.avatar(owner)?.play('sweep', -Math.PI / 2, 420);
+    this.fx(owner).ring(caster.x, caster.y, 10, LEAF_ORBIT_R + LEAF_SIZE, CLOVER_COLORS[kind].leaf, 380, 4, 6);
+    if (kind === 'jackpot') Sfx.playAt('jackpot', caster.x, { volume: 0.7 });
   }
 
-  private updateTalismans(time: number, delta: number): void {
-    const dt = delta / 1000;
-    const W = this.arena.scene.scale.width, H = this.arena.scene.scale.height;
-    for (let i = this.talismans.length - 1; i >= 0; i--) {
-      const tal = this.talismans[i];
-      const fx = this.fx(tal.owner);
-      if (!tal.victim) {
-        tal.x += tal.vx * dt; tal.y += tal.vy * dt;
-        let hit: Fighter | null = null;
-        for (const t of this.opponentsOf(tal.owner)) {
-          if (!t?.active || t.hp <= 0) continue;
-          if (Phaser.Math.Distance.Between(tal.x, tal.y, t.x, t.y) <= 26) { hit = t; break; }
-        }
-        if (hit) {
-          // One curse per fighter: a second talisman replaces the first rather than stacking.
-          for (let j = this.talismans.length - 1; j >= 0; j--) {
-            const o = this.talismans[j];
-            if (o !== tal && o.victim === hit) { this.talismans.splice(j, 1); if (j < i) i--; }
-          }
-          tal.victim = hit;
-          tal.expiresAt = time + (this.focus(tal.owner, 'hexer') ? HEX_LIFE_MS : TALISMAN_LIFE_MS);
-          tal.angle = Math.atan2(tal.y - hit.y, tal.x - hit.x);
-          hit.fateCurseCrit = tal.crit;
-          hit.takeDamage(TALISMAN_HIT_DMG);
-          this.arena.spawnHitFlash(hit.x, hit.y, this.col(tal.owner)(FATE.curse));
-          fx.ring(hit.x, hit.y, 10, 50, FATE.curse, 380, 4, 8);
-          fx.sparkle(hit.x, hit.y, 8, 30, 9, FATE.great);
-          continue;
-        }
-        if (time > tal.expiresAt || tal.x < -20 || tal.x > W + 20 || tal.y < -20 || tal.y > H + 20) {
-          this.talismans.splice(i, 1);
-        }
-        continue;
+  /** Where leaf `i` is: they spring out of the body, then hold their ring. */
+  private leafAt(c: FateClover, i: number, time: number): { x: number; y: number; ang: number; out: number } {
+    const me = this.casterOf(c.owner);
+    const out = Phaser.Math.Clamp((CLOVER_MS - (c.endsAt - time)) / 260, 0, 1);
+    const ang = c.spin + (i / 4) * TAU;
+    const r = LEAF_ORBIT_R * (1 - (1 - out) ** 3);
+    return { x: me.x + Math.cos(ang) * r, y: me.y + Math.sin(ang) * r, ang, out };
+  }
+
+  private updateClover(owner: Owner, time: number, delta: number): void {
+    const c = this.clovers[owner];
+    if (!c) return;
+    const me = this.casterOf(owner);
+    if (!me?.active || me.hp <= 0) { this.clovers[owner] = null; return; }
+    c.spin += (delta / 1000) * 4.2;
+    const dmg = Math.round(LEAF_DMG * (this.focus(owner, 'hexer') ? HEX_LEAF_MULT : 1) * this.dmgMultFor(owner, time));
+    for (let i = 0; i < 4; i++) {
+      const l = this.leafAt(c, i, time);
+      for (const t of this.opponentsOf(owner)) {
+        if (!t?.active || t.hp <= 0 || time - (c.hitAt.get(t) ?? -9999) < 340) continue;
+        if (Phaser.Math.Distance.Between(l.x, l.y, t.x, t.y) > LEAF_SIZE * 0.6 + 22) continue;
+        c.hitAt.set(t, time);
+        t.takeDamage(dmg);
+        this.arena.spawnHitFlash(t.x, t.y, this.col(owner)(CLOVER_COLORS[c.kind].leaf));
+        this.fx(owner).sparkle(l.x, l.y, 5, 18, 9, CLOVER_COLORS[c.kind].lit);
+        Sfx.playAt('petal-burst', l.x, { volume: 0.4 });
       }
-      const v = tal.victim;
-      const broken = tal.hp <= 0;
-      if (broken || time > tal.expiresAt || !v.active || v.hp <= 0) {
-        v.fateCurseCrit = 0;
-        // Broken: the strip tears in two and its scraps blow away. Expired: it simply burns out.
-        if (broken) {
-          fx.cards(tal.x, tal.y, 6, { speed: 120, size: 6, life: 520, fall: 30, depth: 9, face: 0xf1dc95, tones: TAROT_TONES });
-          fx.flash(tal.x, tal.y, 22, 9, FATE.great);
-          if (this.focus(tal.owner, 'hexer') && v.active && v.hp > 0) {
-            v.takeDamage(HEX_BURST_DMG);
-            this.arena.spawnHitFlash(v.x, v.y, this.col(tal.owner)(FATE.curse));
-            fx.ring(v.x, v.y, 14, 70, FATE.curse, 420, 5, 8);
-          }
-        } else {
-          fx.sparkle(tal.x, tal.y, 6, 18, 9, FATE.curse);
-        }
-        this.talismans.splice(i, 1);
-        continue;
-      }
-      v.fateCurseCrit = tal.crit;
-      tal.angle += dt * 2.4;
-      tal.x = v.x + Math.cos(tal.angle) * TALISMAN_ORBIT_R;
-      tal.y = v.y + Math.sin(tal.angle) * TALISMAN_ORBIT_R;
     }
+    if (time < c.endsAt || this.mirror(owner)) return;
+    this.clovers[owner] = null;
+    const to = c.passedTo?.active && c.passedTo.hp > 0 ? c.passedTo : me;
+    const ms = Math.round(CLOVER_STATS[c.kind].ms * (to !== me && this.focus(owner, 'hexer') ? HEX_FOE_MULT : 1));
+    if (owner === 'player') this.arena.broadcast(`fte-ft.${to === me ? 0 : 1}.${c.kind === 'good' ? 0 : c.kind === 'bad' ? 1 : 2}.${ms}`);
+    if (c.kind === 'bad') this.gainLuck(owner, to === me ? LUCK.badOnMe : LUCK.badOnFoe);
+    this.landClover(owner, to, c.kind, ms);
   }
 
-  /** Bullets the talisman grabbed: a fast circle round it, then flung straight into the victim. */
-  private updateCaptured(time: number): void {
-    for (let i = this.captured.length - 1; i >= 0; i--) {
-      const c = this.captured[i];
-      const proj = c.proj;
-      const tal = c.tal;
-      const v = tal.victim;
-      if (!proj.active || !v || !this.talismans.includes(tal) || !v.active) {
-        this.captured.splice(i, 1);
-        continue;
+  /** The clock runs out: all four leaves fold into one clover over whoever it belongs to now. */
+  private landClover(owner: Owner, to: Fighter, kind: CloverKind, ms: number): void {
+    const st = CLOVER_STATS[kind];
+    const side = this.sideOf(to);
+    const dur = kind === 'bad' ? Math.round(ms * to.statusDurMult) : ms;
+    if (side) {
+      this.addMod(side, 'dmgDealt', st.deal, dur, 'clover');
+      this.addMod(side, 'dmgTaken', st.take, dur, 'clover');
+      this.addMod(side, 'speed', st.speed, dur, 'clover');
+      this.addMod(side, 'cd', st.cd, dur, 'clover');
+    } else {
+      this.bodyMod(to, 'clover', st.take, st.deal, dur);
+      if (st.speed < 1 || !this.slows.has(to)) this.applySlow(to, st.speed, dur);
+    }
+    this.cloverMarks.set(to, { kind, until: this.arena.scene.time.now + dur, regen: 0 });
+    const c = CLOVER_COLORS[kind];
+    const fx = this.fx(owner);
+    fx.flash(to.x, to.y, 36, 9, c.lit);
+    fx.ring(to.x, to.y, 70, 12, c.leaf, 440, 6, 8);
+    fx.sparkle(to.x, to.y, kind === 'jackpot' ? 22 : 12, 44, 10, c.lit);
+    if (kind === 'jackpot') fx.chips(to.x, to.y, 14, 70, 9, FATE.gold);
+    Sfx.playAt(kind === 'jackpot' ? 'jackpot' : kind === 'good' ? 'status-buff' : 'status-curse', to.x);
+  }
+
+  private updateCloverMarks(time: number, delta: number): void {
+    for (const [f, m] of this.cloverMarks) {
+      if (time >= m.until || !f.active || f.hp <= 0) { this.cloverMarks.delete(f); continue; }
+      const regen = CLOVER_STATS[m.kind].regen;
+      if (!regen || f.netGhost) continue;
+      m.regen += regen * (delta / 1000);
+      const n = Math.floor(m.regen);
+      if (n > 0) { m.regen -= n; if (f.hp < f.maxHp) f.heal(n); }
+    }
+    const mine = this.cloverMarks.get(this.arena.player);
+    if (!mine) { if (this.cloverShown) { this.arena.setStatusIndicator('fate-clover', null); this.cloverShown = false; } return; }
+    this.cloverShown = true;
+    const st = CLOVER_STATS[mine.kind];
+    const pct = (n: number) => `${n >= 1 ? '+' : '−'}${Math.round(Math.abs(n - 1) * 100)}%`;
+    this.arena.setStatusIndicator('fate-clover', {
+      name: mine.kind === 'jackpot' ? 'Jackpot' : mine.kind === 'good' ? 'Good Clover' : 'Bad Clover', emoji: '🍀', color: CLOVER_COLORS[mine.kind].leaf,
+      description: `${pct(st.deal)} damage dealt, ${pct(st.take)} damage taken, ${pct(st.speed)} speed, ${pct(st.cd)} cooldowns${st.regen ? `, and ${st.regen} health a second` : ''}.`,
+      until: mine.until,
+    });
+  }
+  private cloverShown = false;
+
+  private drawClovers(ground: Phaser.GameObjects.Graphics, air: Phaser.GameObjects.Graphics, time: number): void {
+    const t = time / 1000;
+    for (const o of ['player', 'npc'] as const) {
+      const c = this.clovers[o];
+      if (c) {
+        const me = this.casterOf(o), col = this.col(o), tone = CLOVER_COLORS[c.kind];
+        const left = Phaser.Math.Clamp((c.endsAt - time) / CLOVER_MS, 0, 1);
+        // The clock, laid on the floor round the caster, and how close it is to changing hands.
+        ground.lineStyle(5, col(tone.dark), 0.5);
+        ground.strokeCircle(me.x, me.y, LEAF_ORBIT_R + 24);
+        ground.lineStyle(5, col(tone.leaf), 0.95);
+        ground.beginPath(); ground.arc(me.x, me.y, LEAF_ORBIT_R + 24, -Math.PI / 2, -Math.PI / 2 + TAU * left); ground.strokePath();
+        for (let i = 0; i < 4; i++) {
+          const l = this.leafAt(c, i, time);
+          for (let k = 3; k >= 1; k--) {
+            const a = l.ang - k * 0.13;
+            air.fillStyle(col(tone.leaf), 0.2 - k * 0.04);
+            air.fillCircle(me.x + Math.cos(a) * LEAF_ORBIT_R * l.out, me.y + Math.sin(a) * LEAF_ORBIT_R * l.out, LEAF_SIZE * 0.55);
+          }
+          drawCloverLeaf(air, col, l.x - Math.cos(l.ang) * LEAF_SIZE * 0.5, l.y - Math.sin(l.ang) * LEAF_SIZE * 0.5,
+            l.ang + 0.35 + Math.sin(t * 7 + i) * 0.12, LEAF_SIZE * (0.4 + 0.6 * l.out), c.kind);
+        }
+        for (const [f, n] of c.dealt) {
+          if (!f.active) continue;
+          const k = Math.min(1, n / this.passDamage(o)), y = f.y + 34;
+          for (let i = 0; i < 4; i++) {
+            const on = k >= (i + 1) / 4;
+            air.fillStyle(col(on ? tone.leaf : tone.dark), on ? 1 : 0.6);
+            air.fillCircle(f.x + (i - 1.5) * 9, y, on ? 3.8 : 2.8);
+          }
+          if (c.passedTo === f) drawClover(air, col, f.x, f.y - 50 + Math.sin(t * 5) * 2, 9, Math.sin(t * 2) * 0.3, c.kind, 0.95);
+        }
       }
-      const body = proj.body as Phaser.Physics.Arcade.Body;
-      if (time >= c.releaseAt) {
-        const ang = Math.atan2(v.y - proj.y, v.x - proj.x);
-        const sp = Math.max(520, body.velocity.length());
-        body.setVelocity(Math.cos(ang) * sp, Math.sin(ang) * sp);
-        proj.setRotation(ang);
-        this.flung.add(proj);
-        this.captured.splice(i, 1);
-        continue;
+      // Luck poured out and waiting: little gold clovers circling whoever is about to spend it.
+      const stake = this.luck[o].stake;
+      if (stake > 0.04) {
+        const me = this.casterOf(o), n = 1 + Math.floor(stake * 5);
+        for (let i = 0; i < n; i++) {
+          const a = -t * 2.4 + (i / n) * TAU;
+          drawClover(air, this.col(o), me.x + Math.cos(a) * 36, me.y + Math.sin(a) * 30, 5 + stake * 2.4, a, 'jackpot', 0.95);
+        }
       }
-      c.ang += 0.32;
-      const x = tal.x + Math.cos(c.ang) * 20;
-      const y = tal.y + Math.sin(c.ang) * 20;
-      body.reset(x, y);
-      proj.setPosition(x, y);
+    }
+    for (const [f, m] of this.cloverMarks) {
+      if (f.forceInvisible) continue;
+      const left = (m.until - time) / 1000, tone = CLOVER_COLORS[m.kind];
+      const a = left < 1.5 ? 0.5 + 0.5 * Math.sin(t * 14) : 1;
+      drawClover(air, (c) => c, f.x, f.y - 52 + Math.sin(t * 3) * 2, m.kind === 'jackpot' ? 11 : 9, Math.sin(t * 1.6) * 0.25, m.kind, a);
+      ground.lineStyle(2, tone.leaf, 0.55 * a); ground.strokeEllipse(f.x, f.y + 18, 58, 20);
+      // Leaves rising for a good one, falling for a bad one.
+      for (let i = 0; i < (m.kind === 'jackpot' ? 7 : 4); i++) {
+        const p = (t * 0.7 + i * 0.27) % 1;
+        const y = m.kind === 'bad' ? f.y - 26 + p * 46 : f.y + 20 - p * 46;
+        drawCloverLeaf(air, (c) => c, f.x + Math.sin(i * 5 + t * 1.5) * 24, y, t * 2 + i, 7, m.kind, (1 - p) * 0.85);
+      }
     }
   }
 
   // ── All In (Q) ─────────────────────────────────────────────────────
 
-  /** What a wager of these cards is worth: per card, plus per throw left, times glyph/Tarot/stars. */
+  /** What a wager of these cards is worth: per card, plus per throw left, times glyph, Honed and stars. */
   private wagerValue(owner: 'player' | 'npc', cards: FateCard[]): number {
     let total = 0;
     for (const c of cards) {
-      const mult = c.greatEnchanted ? GREAT_ENCHANT_MULT : c.enchanted ? 2 : 1;
+      const mult = (c.enchanted ? 2 : 1) * (c.mods.includes('sharp') ? SHARP_MULT : 1);
       total += (ALL_IN_PER_CARD + ALL_IN_PER_USE * c.uses) * mult * this.starMult(owner, c.type);
     }
     return Math.round(total);
@@ -2873,6 +3042,8 @@ export class FateKit {
    * are gone either way — a hit is their worth in damage, a miss is a hand thrown away for nothing.
    */
   doAllIn(owner: 'player' | 'npc', picks?: FateCard[]): void {
+    if (this.weaver.isActive(owner)) { if (owner === 'npc' && !this.mirror('npc')) this.weaver.npcPurge(); return; }
+    if (this.mirror(owner) && !this.npcHand.length) this.npcHand.push(this.drawCardFor('npc', true));
     const caster = owner === 'player' ? this.arena.player : this.arena.npc;
     const scene = this.arena.scene;
     const hand = owner === 'player' ? this.playerHand : this.npcHand;
@@ -2883,15 +3054,10 @@ export class FateKit {
     if (owner === 'player') {
       this.playerSelected = Math.min(this.playerSelected, Math.max(0, hand.length - 1));
     }
-    // Q+ "Roulette Expert": HP staked on top via the gamble bar, and +2s of orbit.
-    const rouletteExpert = owner === 'player' && this.arena.hasUpgrade('q');
-    // Cocky curse: the bet is no longer yours to size — the whole health bar goes on too.
-    const cocky = owner === 'player' && this.cockyAllIn;
-    const hpStake = cocky ? Math.max(1, Math.ceil(caster.hp))
-      : rouletteExpert ? Math.max(0, this.gambleHp)
-      : 0;
-    const wager = cardValue + hpStake;
-    const orbitMs = rouletteExpert ? 5000 : 3000;
+    const stake = this.takeStake(owner);
+    const wager = Math.round(cardValue * this.dmgMultFor(owner, time) * (1 + stake * 0.5) * this.luckCrit(owner));
+    const orbitMs = 3000;
+    const radius = splashOf(caster, this.focus(owner, 'highstakes') ? STAKES_RADIUS : 50) * (1 + stake * 0.3);
     const foe = owner === 'player' ? this.arena.npc : this.arena.player;
     const startAng = owner === 'player'
       ? Math.atan2(this.lastMouseY - caster.y, this.lastMouseX - caster.x)
@@ -2899,7 +3065,7 @@ export class FateKit {
     const allIn: FateAllIn = {
       owner, activatesAt: time + orbitMs, orbitMs, orbitAngle: startAng,
       x: caster.x + Math.cos(startAng) * 100, y: caster.y + Math.sin(startAng) * 100,
-      radius: splashOf(caster, this.focus(owner, 'highstakes') ? STAKES_RADIUS : 50), wager, hpStake, cards: cards.length, cocky,
+      radius, baseRadius: radius, wager, held: 0, cards: cards.length,
       staked: this.focus(owner, 'highstakes') ? cards : [],
     };
     if (owner === 'player') this.playerAllIn = allIn; else this.npcAllIn = allIn;
@@ -2914,15 +3080,11 @@ export class FateKit {
     });
     fx.ante(caster.x, caster.y, 52, Math.min(1200, orbitMs),
       () => (caster.active ? { x: caster.x, y: caster.y } : null), 5, tones);
-    fx.ring(caster.x, caster.y, 10, 96, cocky ? FATE.blood : FATE.gold, 480, 5, 5);
-    // Tarot curses riding on a wagered card fire as it is played — the table is a play.
-    if (owner === 'player') {
-      for (const c of cards) if (c.curse) this.resolveCurse(c.curse, time, null);
-      this.refreshBar();
-    }
+    fx.ring(caster.x, caster.y, 10, 96, FATE.gold, 480, 5, 5);
+    if (owner === 'player') this.refreshBar();
   }
 
-  private updateAllIn(allIn: FateAllIn, time: number, owner: 'player' | 'npc'): void {
+  private updateAllIn(allIn: FateAllIn, time: number, delta: number, owner: 'player' | 'npc'): void {
     const caster = owner === 'player' ? this.arena.player : this.arena.npc;
     const target = owner === 'player' ? this.arena.npc : this.arena.player;
     const orbitR = 100;
@@ -2940,7 +3102,19 @@ export class FateKit {
     allIn.x = ax;
     allIn.y = ay;
 
+    // Q+ Never Quit!: every second Q stays down makes it worth more and gives it less to hit with.
+    const hold = this.ownerHasUpgrade(owner, 'q') && (owner === 'player' ? this.arena.qKey.isDown && !this.weaver.isActive('player')
+      : this.mirror('npc') ? !!allIn.holding : !!target && allIn.held < 1.3 && Phaser.Math.Distance.Between(ax, ay, target.x, target.y) < 46);
+    if (owner === 'player' && hold !== !!allIn.holding) this.arena.broadcast(`fte-qh.${hold ? 1 : 0}`);
+    allIn.holding = hold;
+    if (hold) {
+      if (allIn.held === 0) Sfx.playAt('beam-charge', ax, { volume: 0.5 });
+      allIn.held += delta / 1000;
+      allIn.radius = allIn.baseRadius * Math.max(HOLD_MIN_SIZE, 1 - HOLD_SHRINK_PER_S * allIn.held);
+    }
+
     if (time < allIn.activatesAt) return;
+    const dmg = Math.round(allIn.wager * (1 + HOLD_MULT_PER_S * allIn.held));
 
     const victims = this.opponentsOf(owner).filter((t) => t?.active && t.hp > 0
       && Phaser.Math.Distance.Between(ax, ay, t.x, t.y) <= allIn.radius);
@@ -2948,7 +3122,7 @@ export class FateKit {
     const fx = this.fx(owner);
     if (hit) {
       for (const v of victims) {
-        v.takeDamage(allIn.wager);
+        v.takeDamage(dmg);
         this.arena.spawnHitFlash(v.x, v.y, this.col(owner)(0xffcc44));
         fx.dealtBeam(ax, ay, v.x, v.y, FATE.gold, 10, this.tones(owner), 6);
       }
@@ -2957,20 +3131,19 @@ export class FateKit {
       const hand = owner === 'player' ? this.playerHand : this.npcHand;
       const room = (owner === 'player' ? this.playerHandSize : this.npcHandSize) - hand.length;
       for (const c of allIn.staked.slice(0, Math.max(0, room))) {
-        c.greatEnchanted = false;
-        c.curse = null;
         hand.push(c);
       }
       // A won bet pays out in proportion to what was staked.
-      const stake = Phaser.Math.Clamp(allIn.wager / 120, 0.3, 1.6);
-      fx.payout(ax, ay, allIn.radius * 2, {
+      const stake = Phaser.Math.Clamp(dmg / 120, 0.3, 1.6);
+      fx.payout(ax, ay, allIn.baseRadius * 2, {
         cards: Math.round(10 * stake) + 6, chips: Math.round(10 * stake) + 4,
         duration: 480 + Math.round(stake * 240), depth: 9,
         face: FATE.gold, tones: this.tones(owner),
       });
       this.arena.scene.cameras.main.shake(180 + stake * 140, 0.005 + stake * 0.004);
     } else {
-      const lost = allIn.hpStake + (this.focus(owner, 'highstakes') ? STAKES_LOSS_HP : 0);
+      this.gainLuck(owner, LUCK.miss + LUCK.missHeld * Math.min(1, allIn.held / 3));
+      const lost = this.focus(owner, 'highstakes') ? STAKES_LOSS_HP : 0;
       if (lost > 0) caster.applySelfDamage(lost);
       // A lost bet is swept off the table: dead cards, no chips, no sparkle.
       fx.cards(ax, ay, 6 + allIn.cards * 3, {
@@ -2985,14 +3158,14 @@ export class FateKit {
   }
 
   // ═══════════════════════════════════════════════════════════════════
-  //  New Cards! (Click+ upgrade card pool)
+  //  The other eight cards
   // ═══════════════════════════════════════════════════════════════════
 
   // ── Boomerang: a yellow orb orbits the caster for 3s, 15 dmg on contact ──
-  private castBoomerang(owner: 'player' | 'npc', dmg: number, ep: boolean): void {
+  private castBoomerang(owner: 'player' | 'npc', dmg: number): void {
     const scene = this.arena.scene;
     const time = scene.time.now;
-    const count = ep ? 2 : 1; // R+ "Boomerang: summon 2 projectiles instead of 1"
+    const count = 1;
     const caster = this.casterOf(owner);
     for (let i = 0; i < count; i++) {
       const angle = (i / count) * Math.PI * 2;
@@ -3039,7 +3212,7 @@ export class FateKit {
   }
 
   // ── Slash: a close red arc in front of the caster, 15 dmg ──
-  private castSlash(tx: number, ty: number, owner: 'player' | 'npc', dmg: number, ep: boolean): void {
+  private castSlash(tx: number, ty: number, owner: 'player' | 'npc', dmg: number): void {
     const caster = owner === 'player' ? this.arena.player : this.arena.npc;
     const scene = this.arena.scene;
     const lid = this.activeLedgerId;
@@ -3054,8 +3227,6 @@ export class FateKit {
       target.takeDamage(dmg);
       this.creditCardDamage(lid, dmg);
       this.arena.spawnHitFlash(target.x, target.y, this.col(owner)(0xff2222));
-      // R+ "Slash: applies a 50% slow for 5 seconds".
-      if (ep) { this.applySlow(target, 0.5, 5000); this.arena.showFloatingText(target.x, target.y - 40, '🐌 SLOW', '#88ddff'); }
       this.fx(owner).payout(target.x, target.y, 34, {
         cards: 4, chips: 1, litter: false, depth: 9, face: 0x8b0000, tones: this.tones(owner),
       });
@@ -3085,13 +3256,12 @@ export class FateKit {
   }
 
   // ── Phase: a short blink toward the cursor, 10 dmg to anyone dashed through ──
-  private castPhase(tx: number, ty: number, owner: 'player' | 'npc', dmg: number, ep: boolean): void {
+  private castPhase(tx: number, ty: number, owner: 'player' | 'npc', dmg: number): void {
     const caster = owner === 'player' ? this.arena.player : this.arena.npc;
     const scene = this.arena.scene;
     const ang = Math.atan2(ty - caster.y, tx - caster.x);
     const full = Phaser.Math.Distance.Between(caster.x, caster.y, tx, ty);
-    let dist = Math.min(full * 0.7, 220);
-    if (ep) dist *= 1.5; // R+ "Phase: 1.5× the dash distance"
+    const dist = Math.min(full * 0.7, 220);
     const startX = caster.x, startY = caster.y;
     let nx = caster.x + Math.cos(ang) * dist;
     let ny = caster.y + Math.sin(ang) * dist;
@@ -3139,7 +3309,7 @@ export class FateKit {
   }
 
   // ── Striker: a very slow black projectile, 35 dmg on hit ──
-  private castStriker(tx: number, ty: number, owner: 'player' | 'npc', dmg: number, ep: boolean): void {
+  private castStriker(tx: number, ty: number, owner: 'player' | 'npc', dmg: number): void {
     const isPlayer = owner === 'player';
     const caster = isPlayer ? this.arena.player : this.arena.npc;
     const ang = Math.atan2(ty - caster.y, tx - caster.x);
@@ -3147,49 +3317,43 @@ export class FateKit {
     const proj = new Projectile(this.arena.scene, caster.x, caster.y, 'proj-fate-striker', dmg, isPlayer);
     (proj as any).fateLedgerId = this.activeLedgerId;
     this.arena.projectiles.add(proj);
-    if (ep) proj.setScale(1.2); // R+ "Striker: 20% larger projectile"
     proj.launch(Math.cos(ang) * speed, Math.sin(ang) * speed);
     proj.setRotation(ang);
   }
 
   // ── Pulse: an AoE at the caster, 10 dmg + knockback ──
-  private castPulse(owner: 'player' | 'npc', dmg: number, ep: boolean): void {
+  private castPulse(owner: 'player' | 'npc', dmg: number): void {
     const caster = owner === 'player' ? this.arena.player : this.arena.npc;
-    const scene = this.arena.scene;
     const radius = splashOf(caster, 130);
-    const kbMult = ep ? 2 : 1; // R+ "Pulse: 2× knockback"
     for (const target of this.opponentsOf(owner)) {
       if (!target.active || target.hp <= 0) continue;
       if (Phaser.Math.Distance.Between(caster.x, caster.y, target.x, target.y) > radius) continue;
       target.takeDamage(dmg);
       this.creditCardDamage(this.activeLedgerId, dmg);
       const ang = Math.atan2(target.y - caster.y, target.x - caster.x);
-      const speed = 520 * kbMult;
+      const speed = 520;
       this.applyKnockback(target, Math.cos(ang) * speed, Math.sin(ang) * speed, 260);
       this.arena.spawnHitFlash(target.x, target.y, this.col(owner)(0x00a3ff));
       // Cards blown off the target in the direction they were shoved.
       this.fx(owner).cards(target.x, target.y, 5, {
-        speed: 220 * kbMult, angle: ang, spread: 0.7, size: 10, life: 460, depth: 9,
+        speed: 220, angle: ang, spread: 0.7, size: 10, life: 460, depth: 9,
         face: 0x00a3ff, tones: this.tones(owner),
       });
     }
-    // The shove: a hard front plus a second, wider one when the knockback is doubled.
     const fx = this.fx(owner);
     fx.ring(caster.x, caster.y, 10, radius, 0x00a3ff, 320, 5, 7);
-    if (ep) scene.time.delayedCall(90, () => fx.ring(caster.x, caster.y, 20, radius * 1.4, 0x66ccff, 400, 3.5, 7));
     fx.flash(caster.x, caster.y, 24, 8, 0x66ccff);
   }
 
   // ── Chill: an explosive snowball, 5 dmg + a very large 50% slow AoE ──
-  private castChill(tx: number, ty: number, owner: 'player' | 'npc', dmg: number, ep: boolean): void {
+  private castChill(tx: number, ty: number, owner: 'player' | 'npc', dmg: number): void {
     const caster = owner === 'player' ? this.arena.player : this.arena.npc;
     const scene = this.arena.scene;
     const ang = Math.atan2(ty - caster.y, tx - caster.x);
     const speed = 360;
-    // R+ "Chill: +3 second slow duration" (5s → 8s).
     this.snowballs.push({
       x: caster.x, y: caster.y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
-      owner, dmg, slowMs: ep ? 8000 : 5000, expiresAt: scene.time.now + 2000,
+      owner, dmg, slowMs: 5000, expiresAt: scene.time.now + 2000,
       ledgerId: this.activeLedgerId,
     });
   }
@@ -3241,10 +3405,10 @@ export class FateKit {
   }
 
   // ── Chain: an electric hitscan that arcs between nearby enemies, 10 dmg each ──
-  private castChain(tx: number, ty: number, owner: 'player' | 'npc', dmg: number, ep: boolean): void {
+  private castChain(tx: number, ty: number, owner: 'player' | 'npc', dmg: number): void {
     const caster = owner === 'player' ? this.arena.player : this.arena.npc;
     const scene = this.arena.scene;
-    const chainRange = ep ? 340 : 210; // R+ "Chain: Increased range of chaining"
+    const chainRange = 210;
     const pool = this.opponentsOf(owner).filter((t) => t.active && t.hp > 0);
     const aimAng = Math.atan2(ty - caster.y, tx - caster.x);
 
@@ -3285,11 +3449,11 @@ export class FateKit {
   }
 
   // ── Emperor: 12 bullets fired in quick succession, 3 dmg each ──
-  private castEmperor(tx: number, ty: number, owner: 'player' | 'npc', dmg: number, ep: boolean): void {
+  private castEmperor(tx: number, ty: number, owner: 'player' | 'npc', dmg: number): void {
     const isPlayer = owner === 'player';
     const caster = isPlayer ? this.arena.player : this.arena.npc;
     const scene = this.arena.scene;
-    const count = ep ? 17 : 12; // R+ "Emperor: +5 bullets launched"
+    const count = 12;
     const speed = 540;
     const lid = this.activeLedgerId;
     for (let i = 0; i < count; i++) {
@@ -3308,100 +3472,7 @@ export class FateKit {
     }
     // The crown announcing itself: a gilt ring and a shower of chips at the caster.
     this.fx(owner).ring(caster.x, caster.y, 12, 76, FATE.gold, 520, 5, 6);
-    this.fx(owner).chips(caster.x, caster.y, ep ? 12 : 8, 56, 7, FATE.gold);
-  }
-
-  // ═══════════════════════════════════════════════════════════════════
-  //  E+ "Force the Hand of Fate" — pre-game card-choice overlay
-  // ═══════════════════════════════════════════════════════════════════
-
-  private buildForceOverlay(): void {
-    const scene = this.arena.scene;
-    const W = scene.scale.width, H = scene.scale.height;
-    const dim = scene.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.65).setScrollFactor(0).setDepth(500).setInteractive();
-    const title = scene.add.text(W / 2, H / 2 - 150, 'Force the Hand of Fate', {
-      fontSize: '28px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif', color: '#ffcc66',
-    }).setOrigin(0.5).setScrollFactor(0).setDepth(501);
-    const sub = scene.add.text(W / 2, H / 2 - 118, 'Choose a card to limit which cards you can draw this match:', {
-      fontSize: '13px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#ddddee',
-    }).setOrigin(0.5).setScrollFactor(0).setDepth(501);
-    this.forceOverlay.push(dim, title, sub);
-
-    const n = FATE_FACE_CARDS.length;
-    const cw = 148, gap = 14;
-    const total = n * cw + (n - 1) * gap;
-    const startX = W / 2 - total / 2 + cw / 2;
-    const y = H / 2 + 10;
-    FATE_FACE_CARDS.forEach((f, i) => {
-      const x = startX + i * (cw + gap);
-      const hex = '#' + f.color.toString(16).padStart(6, '0');
-      const box = scene.add.rectangle(x, y, cw, 190, 0x1a1030, 0.96).setStrokeStyle(3, f.color, 1)
-        .setScrollFactor(0).setDepth(501).setInteractive({ useHandCursor: true });
-      const emoji = scene.add.text(x, y - 58, f.emoji, { fontSize: '40px' }).setOrigin(0.5).setScrollFactor(0).setDepth(502);
-      const name = scene.add.text(x, y - 14, f.name, { fontSize: '20px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif', color: hex }).setOrigin(0.5).setScrollFactor(0).setDepth(502);
-      const allowTxt = f.allow ? f.allow.map((t) => DEF_BY_TYPE.get(t)!.name).join(', ') : 'No limit — all cards can be drawn';
-      const desc = scene.add.text(x, y + 44, allowTxt, {
-        fontSize: '11px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#ccccdd', align: 'center', wordWrap: { width: cw - 18 },
-      }).setOrigin(0.5).setScrollFactor(0).setDepth(502);
-      box.on('pointerover', () => box.setFillStyle(0x2a1a44, 0.98));
-      box.on('pointerout', () => box.setFillStyle(0x1a1030, 0.96));
-      box.on('pointerdown', () => this.chooseForceHand(f.face));
-      this.forceOverlay.push(box, emoji, name, desc);
-    });
-  }
-
-  private chooseForceHand(face: FateFaceCard): void {
-    this.forceHand = face;
-    this.forceHandPending = false;
-    this.playerHand = Array.from({ length: this.playerHandSize }, () => this.drawCardFor('player'));
-    this.playerSelected = 0;
-    this.playerDrawAccum = 0;
-    this.teardownForceOverlay();
-    this.refreshBar();
-    const def = FACE_BY_ID.get(face);
-    this.arena.showFloatingText(this.arena.player.x, this.arena.player.y - 40, `${def?.emoji} ${def?.name}!`, '#ffcc66');
-  }
-
-  private teardownForceOverlay(): void {
-    for (const o of this.forceOverlay) o.destroy();
-    this.forceOverlay = [];
-  }
-
-  // ═══════════════════════════════════════════════════════════════════
-  //  Q+ "Roulette Expert" — draggable gamble marker on the health bar
-  // ═══════════════════════════════════════════════════════════════════
-
-  private overGambleBar(mx: number, my: number): boolean {
-    const p = this.arena.player;
-    const left = p.x - HB_W / 2;
-    const top = p.y + HB_OFFSET_Y;
-    return mx >= left - 6 && mx <= left + HB_W + 6 && my >= top - 8 && my <= top + HB_H + 8;
-  }
-
-  private drawGambleBar(): void {
-    const g = this.gambleGraphics;
-    if (!g) return;
-    g.clear();
-    const p = this.arena.player;
-    if (!p.active || p.hp <= 0) { if (this.gambleLabel) this.gambleLabel.setVisible(false); return; }
-    // Never gamble more HP than you currently have.
-    this.gambleHp = Math.min(this.gambleHp, Math.ceil(p.hp));
-    const left = p.x - HB_W / 2;
-    const top = p.y + HB_OFFSET_Y;
-    const ratio = Phaser.Math.Clamp(this.gambleHp / p.maxHp, 0, 1);
-    // Tint the gambled slice of the bar yellow.
-    g.fillStyle(0xffee00, 0.5);
-    g.fillRect(left, top, HB_W * ratio, HB_H);
-    // Draggable handle.
-    const hx = left + HB_W * ratio;
-    g.fillStyle(0xffffff, 1);
-    g.fillRect(hx - 2, top - 4, 4, HB_H + 8);
-    g.lineStyle(1, 0x000000, 1);
-    g.strokeRect(hx - 2, top - 4, 4, HB_H + 8);
-    if (!this.gambleLabel) {
-      this.gambleLabel = this.arena.scene.add.text(0, 0, '', { fontSize: '10px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif', color: '#ffee66' }).setOrigin(0.5, 1).setDepth(12);
-    }
-    this.gambleLabel.setVisible(true).setText(`🎰 ${this.gambleHp}`).setPosition(p.x, top - 6);
+    this.fx(owner).chips(caster.x, caster.y, 8, 56, 7, FATE.gold);
   }
 
   // ── Paper perk (right-click poker hand throw) ─────────────────────

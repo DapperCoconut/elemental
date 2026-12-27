@@ -116,6 +116,8 @@ export interface CrystalArenaApi {
   readonly fKey: Phaser.Input.Keyboard.Key;
   readonly rKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  readonly shiftKey: Phaser.Input.Keyboard.Key;
   readonly nukeChanneling: boolean;
   readonly elementId: string;
   readonly npcElementId: string;
@@ -134,7 +136,7 @@ export interface CrystalArenaApi {
   buildPlayerContext(x: number, y: number): CastContext;
   /** True only when the player is crystal AND Crystal Mastery is switched on. */
   get masteryActive(): boolean;
-  /** Mastery enhancement id bound over the given ability slot, or null if that slot is unchanged. */
+  /** The mastery ability on `slot` (only `'shift'` has one), or null. */
   masteryBindFor(slot: string): string | null;
   recordMasteryStat(key: string, amount: number): void;
   /** True when the opponent is crystal with Element Mastery on (a Nightmare bot or an online peer). */
@@ -446,15 +448,15 @@ export class CrystalKit {
     }
 
     // ── Crystal Mastery — Crystal Shredder takes over whichever slot it's bound to ──
-    const shredderSlot = this.arena.masteryActive ? this.shredderSlot() : null;
-    if (shredderSlot) {
-      const sKey = shredderSlot === 'e' ? eKey : shredderSlot === 'r' ? rKey : shredderSlot === 'f' ? fKey : qKey;
+    const shredder = this.arena.masteryActive ? this.hasShredder() : null;
+    if (shredder) {
+      const sKey = this.arena.shiftKey;
       if (Phaser.Input.Keyboard.JustDown(sKey)) {
         this.tryCastShredder(time, mouseX, mouseY);
       }
     }
 
-    if (shredderSlot !== 'e' && Phaser.Input.Keyboard.JustDown(eKey)) {
+    if (Phaser.Input.Keyboard.JustDown(eKey)) {
       // E+: if any halt-able (non-attuned) moving crystals exist, halt them; otherwise place a new one.
       // R+ Lattice Lace: an attuned crystal can no longer be halted by E — recasting just adds another.
       if (this.arena.hasUpgrade('e') && this.crystalNodes.some((n) => n.moving && !n.attuned)) {
@@ -465,10 +467,10 @@ export class CrystalKit {
         player.castAbility('crystal-place', playerCtx);
       }
     }
-    if (shredderSlot !== 'r' && Phaser.Input.Keyboard.JustDown(rKey)) {
+    if (Phaser.Input.Keyboard.JustDown(rKey)) {
       player.castAbility('crystal-atune', playerCtx);
     }
-    if (shredderSlot !== 'f' && Phaser.Input.Keyboard.JustDown(fKey)) {
+    if (Phaser.Input.Keyboard.JustDown(fKey)) {
       // F+: with 2 portals active → teleport to nearest portal instead of placing a new one
       const playerPortals = this.crystalPortals.filter((p) => p.owner === 'player');
       if (this.arena.hasUpgrade('f') && playerPortals.length >= 2 && time - this.crystalPortalCooldown > 1000) {
@@ -490,7 +492,7 @@ export class CrystalKit {
         player.castAbility('crystal-portal', playerCtx);
       }
     }
-    if (shredderSlot !== 'q' && Phaser.Input.Keyboard.JustDown(qKey)) {
+    if (Phaser.Input.Keyboard.JustDown(qKey)) {
       player.castAbility('crystal-trick', playerCtx);
     }
   }
@@ -1476,12 +1478,9 @@ export class CrystalKit {
   private static readonly SHREDDER_SHARD_HIT_R = 15;
   private static readonly SHREDDER_ROTATE_SPEED = 3.2; // rad/s
 
-  /** The slot Crystal Shredder is bound over this match, or null when it isn't bound anywhere. */
-  private shredderSlot(): 'e' | 'r' | 'f' | 'q' | null {
-    for (const s of ['e', 'r', 'f', 'q'] as const) {
-      if (this.arena.masteryBindFor(s) === 'crystal-shredder') return s;
-    }
-    return null;
+  /** Whether this side has the mastery ability this match. */
+  private hasShredder(): boolean {
+    return this.arena.masteryBindFor('shift') === 'crystal-shredder';
   }
 
   /** 0 = just cast, 1 = ready. Drives the HUD bar for the bound slot. */
@@ -1520,15 +1519,6 @@ export class CrystalKit {
     this.arena.showFloatingText(player.x, player.y - 30, '🔷 CRYSTAL SHREDDER', '#88eeff');
   }
 
-  /** The slot the bot's Crystal Shredder is bound over, so the AI leaves that base ability alone. */
-  npcShredderSlot(): 'r' | 'f' | 'q' | undefined {
-    if (!this.arena.npcMasteryActive) return undefined;
-    for (const sl of ['r', 'f', 'q'] as const) {
-      if (this.arena.npcMasteryBindFor(sl) === 'crystal-shredder') return sl;
-    }
-    return undefined;
-  }
-
   /**
    * Bot synergy — a chakram through a gate is a kidnapping. Where the bot should throw: the
    * player, unless one of its own gates stands a little beyond them on the same line, in which
@@ -1555,7 +1545,7 @@ export class CrystalKit {
 
   /** Nightmare bot: throws its chakram whenever it is up and there is a line to throw along. */
   private updateNpcShredder(time: number): void {
-    if (!this.arena.npcAutonomous || this.arena.npcElementId !== 'crystal' || !this.npcShredderSlot()) return;
+    if (!this.arena.npcAutonomous || this.arena.npcElementId !== 'crystal' || !(this.arena.npcMasteryActive && this.arena.npcMasteryBindFor('shift') === 'crystal-shredder')) return;
     if (time - this.npcShredderLastCastAt < CrystalKit.SHREDDER_COOLDOWN_MS) return;
     const { npc } = this.arena;
     if (!npc.active || npc.hp <= 0) return;

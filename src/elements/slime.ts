@@ -24,7 +24,7 @@ const inject: Ability = {
 const pickYourPoison: Ability = {
   id: 'pick-your-poison',
   name: 'Pick Your Poison',
-  description: 'Hold for four vials around you and release toward one to load your next Inject. Up — Disintegrating: 5 damage a second for 5s, each tick +3% damage taken (max 15%) for 8s. Right — Paralyzing: 8s of no dashes or dodges, slow and slipping on acid. Down — Purging: 8s with every positive effect stripped. Left — Melting: 8s of double damage on acid, dripping puddles.',
+  description: 'Hold for four vials around you and release toward one to load your next Inject. All last 8s. Up — Disintegrating: a chunk of them drops off every second, taking a sliver of max health for the rest of the match. Right — Paralyzing: two seizures, each firing a random ability of theirs in a random direction. Down — Purging: they vomit every 2s, losing a positive effect and spraying acid. Left — Melting: they turn to goo, slow, easier to hit and leaving acid.',
   displayKey: 'E',
   cooldown: 7000,
   cast(ctx: CastContext) { ctx.acidPoison(ctx.targetX, ctx.targetY); },

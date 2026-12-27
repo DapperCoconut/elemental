@@ -409,8 +409,6 @@ export interface DreamNpcInfo {
   featherShots: boolean;
   /** R+ in a dream: scratch them before the pistols, every scratch adds 3 to every hit. */
   clawFirst: boolean;
-  /** Mastery: the key the music box was bound over, which the rotation leaves alone. */
-  boxSlot?: 'r' | 'f' | 'q';
 }
 
 // ── Arena API ────────────────────────────────────────────────────────────────
@@ -427,6 +425,8 @@ export interface DreamArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  get shiftKey(): Phaser.Input.Keyboard.Key;
   get elementId(): string;
   get npcElementId(): string;
   get width(): number;
@@ -597,13 +597,9 @@ export class DreamKit {
   }
 
   /** Which slot the music box was dropped on, or null. */
-  private boxSlot(owner: Owner): 'r' | 'f' | 'q' | null {
-    if (!this.masteryOn(owner)) return null;
-    for (const sl of ['r', 'f', 'q'] as const) {
-      const bind = owner === 'player' ? this.api.masteryBindFor(sl) : this.api.npcMasteryBindFor(sl);
-      if (bind === BOX_ID) return sl;
-    }
-    return null;
+  private hasMusicBox(owner: Owner): boolean {
+    if (!this.masteryOn(owner)) return false;
+    return (owner === 'player' ? this.api.masteryBindFor('shift') : this.api.npcMasteryBindFor('shift')) === BOX_ID;
   }
 
   /** How many of a list of expiry times are still running. */
@@ -834,12 +830,11 @@ export class DreamKit {
         this.deny('💤 NOBODY ASLEEP NEARBY');
       }
     }
-    // Mastery: the key the music box was dropped on winds the box instead.
-    const box = this.boxSlot('player');
-    if (box) this.handleBoxKey(box === 'r' ? this.api.rKey : box === 'f' ? this.api.fKey : this.api.qKey);
-    if (box !== 'r' && Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('dream-pillow-fight', ctx);
-    if (box !== 'f' && Phaser.Input.Keyboard.JustDown(this.api.fKey)) p.castAbility('dream-sleep-tight', ctx);
-    if (box !== 'q' && Phaser.Input.Keyboard.JustDown(this.api.qKey)) {
+    // Mastery: SHIFT winds the music box.
+    if (this.hasMusicBox('player')) this.handleBoxKey(this.api.shiftKey);
+    if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('dream-pillow-fight', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) p.castAbility('dream-sleep-tight', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.qKey)) {
       if (this.nightmareTarget('player')) p.castAbility('dream-nightmare', ctx);
       else if (p.getCooldownRatio('dream-nightmare') >= 1) this.deny(`👁️ NEEDS ${this.nightmareNeeds('player')}% DROWSY`);
     }
@@ -1721,7 +1716,7 @@ export class DreamKit {
   // ── Mastery: the music box ─────────────────────────────────────────────────
 
   private boxReady(owner: Owner): boolean {
-    return !!this.boxSlot(owner) && this.now - this.boxLastAt[owner] >= BOX_CD_MS;
+    return !!this.hasMusicBox(owner) && this.now - this.boxLastAt[owner] >= BOX_CD_MS;
   }
 
   private releaseBox(owner: Owner, tx: number, ty: number): void {
@@ -1755,7 +1750,7 @@ export class DreamKit {
       const w = this.winds[owner];
       if (!w) continue;
       const f = this.fighter(owner);
-      if (!this.alive(f) || !this.boxSlot(owner) || (f.dreamAsleep && !this.isDreaming(f))) { delete this.winds[owner]; continue; }
+      if (!this.alive(f) || !this.hasMusicBox(owner) || (f.dreamAsleep && !this.isDreaming(f))) { delete this.winds[owner]; continue; }
       if (this.now - w.startAt >= w.planMs) {
         const aim = owner === 'player' ? { x: this.lastAimX, y: this.lastAimY } : this.npcBoxAim();
         this.releaseBox(owner, aim.x, aim.y);
@@ -2425,10 +2420,10 @@ export class DreamKit {
       description: `Digested nightmares: +${Math.round(MIGHT_PER * 100)}% damage each, up to ${MIGHT_MAX}. Each lasts ${MIGHT_MS / 1000}s.`,
       count: mightN, until: Math.max(...c.might), priority: 109,
     } : null);
-    const boxed = playerIs && !!this.boxSlot('player') && !this.winds.player && !this.boxReady('player');
+    const boxed = playerIs && !!this.hasMusicBox('player') && !this.winds.player && !this.boxReady('player');
     this.api.setStatusIndicator('dream-box', boxed ? {
       name: 'Music-box', emoji: '🎶', color: DRM.purple,
-      description: 'Winding up again. Hold the bound key to wind it — the longer, the longer it plays — and let go to throw it.',
+      description: 'Winding up again. Hold SHIFT to wind it — the longer, the longer it plays — and let go to throw it.',
       until: this.boxLastAt.player + BOX_CD_MS, priority: 108,
     } : null);
 
@@ -2511,7 +2506,6 @@ export class DreamKit {
       leechOut: this.leeches.some((l) => l.owner === 'npc'),
       featherShots: !realm && !!t && !t.dreamAsleep && this.up('npc', 'r') && this.live(this.marks.get(t)?.feathers ?? []) > 0,
       clawFirst: !!realm && this.up('npc', 'r') && this.live(this.marks.get(realm.victim)?.scratches ?? []) < 2,
-      boxSlot: this.boxSlot('npc') ?? undefined,
     };
   }
 

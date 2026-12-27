@@ -3,11 +3,16 @@ import { Fighter, splashOf } from '../../entities/Fighter';
 import { CastContext } from '../Ability';
 import { Projectile } from '../../combat/Projectile';
 import type { CustomStatus } from './StatusHudKit';
+import { lightAim } from '../light';
+import { LightRail, LightStunts, RAIL_LIFE_MS, distToSegment } from './LightStunts';
 import {
   ArmGesture, LIGHT, LightAura, LightAvatar, LightColorFn, LightFx, mixColor,
 } from './LightVisuals';
 
 // ── LightArenaApi ─────────────────────────────────────────────────────────
+
+type Owner = 'player' | 'npc';
+const BOTH: readonly Owner[] = ['player', 'npc'];
 
 export interface LightArenaApi {
   /** That side fights with this focus (data/Focuses.ts); its plain numbers are already applied. */
@@ -21,6 +26,8 @@ export interface LightArenaApi {
   readonly fKey: Phaser.Input.Keyboard.Key;
   readonly rKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  readonly shiftKey: Phaser.Input.Keyboard.Key;
   readonly npcCastId: string | null;
   readonly width: number;
   readonly height: number;
@@ -43,7 +50,7 @@ export interface LightArenaApi {
   masteryBindFor(slot: string): string | null;
   recordMasteryStat(key: string, amount: number): void;
   broadcastMasteryCast(enhId: string): void;
-  /** Online PvP: the npc is a replica, so its beam's length and aim arrive over the wire. */
+  /** Online the npc is a replica: its jumps, landings, tricks and rails arrive over the wire. */
   readonly isOnline: boolean;
   setStatusIndicator(id: string, status: CustomStatus | null): void;
 }
@@ -69,38 +76,91 @@ const FLICKER_FLARE_RADIUS = 62;
 const FLICKER_FLARE_DAMAGE = 12;
 const BLINK_BOOST_MS = 600;
 
+/** Blink holds you where you are for this long, so there is time to turn the mouse round. */
+const BLINK_HOLD_MS = 1000;
+
+// ── Click: sun blast + phase ────────────────────────────────────────────
+const BLAST_DAMAGE = 6;
+const BLAST_SPEED = 680;
+/** Held past this, the press becomes the lance; the blast has already gone. */
+const LANCE_HOLD_MS = 120;
+const PHASE_MAX = 3;
+const PHASE_MS = 15000;
+/** Chance, per stack, that a phased foe's shot comes out phased. */
+const PHASE_SHOT_CHANCE = 0.2;
+/** A phased shot passes through a Light moving at least this fast. */
+const PHASE_SHOT_SPEED = CAR_MAX_SPEED / 2;
+/** Share of your speed a lance hit costs, and what each phase stack takes off that. */
+const RAM_SPEED_LOSS = 0.4;
+const RAM_LOSS_PER_PHASE = 0.1;
+
+// ── R: ramps, air time and the landing blast ────────────────────────────
 const MAX_RAMPS = 5;
-const RAMP_TRIGGER_RADIUS = 34;
-const RAMP_OFFSET = 56;
+const RAMP_TRIGGER_RADIUS = 46;
+const RAMP_OFFSET = 74;
+/** How close a photon has to pass to split on a ramp. */
+const RAMP_SPLIT_RADIUS = 34;
 const RAMP_BOOST_MS = 1500;
 const RAMP_LANCE_SPEED = 520;
 const RAMP_LANCE_SPREAD_DEG = 22;
+const AIR_MS = 900;
+/** Extra hang time at the stock top speed. */
+const AIR_BONUS_MS = 500;
+const AIR_ACCEL_MULT = 2.4;
+const AIR_HEIGHT = 48;
+const LAND_DAMAGE = 15;
+const LAND_BONUS_DAMAGE = 45;       // at the stock top speed; Redline can carry it to 1.5×
+const LAND_RADIUS = 80;
+const LAND_BONUS_RADIUS = 45;
+const LAND_RATIO_CAP = 1.5;
 
-const TRICK_RADIUS = 50;
-const TRICK_DAMAGE = 5;
+// ── R+ Solar Bombs ──────────────────────────────────────────────────────
+const BOMB_EVERY_MS = 500;
+const BOMB_FIRST_MS = 200;
+
+// ── F: tricks ───────────────────────────────────────────────────────────
+const TRICK_RADIUS = 70;
 const TRICK_BOOST_MS = 1200;
+const TRICK_SPEED = 80;
 
-// ── Q Supernova ─────────────────────────────────────────────────────────
-/** Beam time bought by speed: a car at the stock top speed stops dead into six seconds of it. */
+// ── F+ Perfect Landing ──────────────────────────────────────────────────
+/** The second trick counts this long before touchdown, and a hair after it. */
+const PERFECT_BEFORE_MS = 240;
+const PERFECT_AFTER_MS = 140;
+const PERFECT_SPEED = 200;
+const PERFECT_DAMAGE_MULT = 1.8;
+const PERFECT_RADIUS_MULT = 1.5;
+/** How often a bot sticks it. */
+const PERFECT_BOT_CHANCE = 0.55;
+
+// ── Q: Supernova ────────────────────────────────────────────────────────
+/** Time bought by speed: a car at the stock top speed gets six seconds of it. */
 const NOVA_MS_AT_TOP_SPEED = 6000;
-/** Redline banks past the stock top end; this is the longest a beam will ever run. */
+/** Redline banks past the stock top end; this is the longest a run will ever be. */
 const NOVA_MAX_MS = 9000;
 /** Below this there is nothing to convert, and the press is refused rather than wasted. */
 const NOVA_MIN_SPEED = 40;
-/** Subterfuge's Dark Treachery puts the beam on a body that was never driving. */
+/** Subterfuge's Dark Treachery puts it on a body that was never driving. */
 const NOVA_FOREIGN_MS = 3000;
-/** Palms sit this far out along the aim, so the beam leaves the hands rather than the chest. */
-const NOVA_PALM_OFFSET = 22;
-const NOVA_HALF_WIDTH = 18;
-const NOVA_HIT_PAD = 16;
-/** Fire's Supernova turning radius: radians per second the beam may swing toward the aim. */
-const NOVA_TURN_RATE = 0.85;
-const NOVA_TICK_MS = 200;
-const NOVA_TICK_DAMAGE = 9;           // 45 a second
-/** Online: how often the owner re-sends where the beam is being pulled. */
-const NOVA_NET_AIM_MS = 150;
-/** A bot only stops into a beam once it has this much of its top speed banked. */
+const NOVA_SPEED = 1500;
+const NOVA_HIT_RADIUS = 44;
+const NOVA_DAMAGE = 6;
+/** One pass is one strike: a body can't be struck again by the same star inside this. */
+const NOVA_REHIT_MS = 200;
+/** Neither axis ever gets less than this share of the speed, or it would shuttle down one line. */
+const NOVA_MIN_AXIS = 0.42;
+/** A bot only spends its speed once it has this much of its top speed banked. */
 const NOVA_BOT_MIN_RATIO = 0.6;
+
+// ── Q+ Light Rail ───────────────────────────────────────────────────────
+const RAIL_EVERY_DASHES = 3;
+/** Speed gained per second on your own rail — on top of the car's own, turning or not. */
+const RAIL_ACCEL = 240;
+/** Time on a rail before it takes you. Drains at the same rate off it. */
+const RAIL_ENGAGE_MS = 1400;
+const RAIL_RIDE_SPEED = 1500;
+const RAIL_SLAM_DAMAGE = 40;
+const RAIL_SLAM_RADIUS = 110;
 
 const BOOST_TARGET_SPEED = CAR_MAX_SPEED / 3; // Prism Ramp / Light Trick boosts now only push you to 1/3 top speed
 
@@ -118,39 +178,11 @@ const CLICK_PLUS_DANGER_RATIO = 0.75;
 const CLICK_PLUS_WALL_DAMAGE = 50;
 
 // ── E+ Steam Charge ─────────────────────────────────────────────────────
-const E_PLUS_MAX_HOLD_MS = 2000;
+/** Counted from the end of the first second, which every Blink holds. */
+const E_PLUS_MAX_HOLD_MS = 1500;
 const E_PLUS_BOOST_MIN_MS = 400;
 const E_PLUS_BOOST_MAX_MS = 1600;
 const E_PLUS_STEAM_INTERVAL_MS = 130;
-
-// ── R+ Prism Drill ──────────────────────────────────────────────────────
-const DRILL_SPEED = 900;
-/** Crawl speed while the drill is inside somebody — back to full speed once it is out the far side. */
-const DRILL_GRIND_SPEED = 25;
-const DRILL_HIT_RADIUS = 26;
-const DRILL_STUN_MS = 500;
-const DRILL_STUN_TICK_MS = 500;
-/** Damage is ground in on this tick for as long as the drill is inside a body. */
-const DRILL_DAMAGE_TICK_MS = 100;
-const DRILL_MIN_DAMAGE = 2;
-const DRILL_MAX_DAMAGE = 6;
-const DRILL_LIFETIME_MS = 6000;
-/** R must be let go within this long of reaching the ramp (either side of it) to fire the drill. */
-const DRILL_RELEASE_WINDOW_MS = 180;
-
-// ── F+ Javelin Burst ────────────────────────────────────────────────────
-const F_PLUS_JAVELIN_COUNT = 12;
-const F_PLUS_JAVELIN_SPEED = 480;
-
-// ── Q+ Solar Dynamo ─────────────────────────────────────────────────────
-/** A live beam burns its current line into the floor on this beat. */
-const SCORCH_EVERY_MS = 500;
-const SCORCH_LIFE_MS = 14000;
-/** Per side; the oldest strip cools first. */
-const SCORCH_MAX = 14;
-const SCORCH_HALF_WIDTH = 26;
-/** Speed gained per second on your own scorch — on top of the car's own, turning or not. */
-const SCORCH_ACCEL = 240;
 
 // ── Aurora (divine perk) ────────────────────────────────────────────────
 /** Speed handed over for being hit at all, before the size of the hit is counted. */
@@ -169,15 +201,20 @@ const KEBAB_RIDER_SPACING = 30; // gap between riders along the shaft
 const KEBAB_FIRST_OFFSET = 46;  // distance from the caster to the first rider
 const KEBAB_BASE_DAMAGE = 25;
 const KEBAB_MAX_BONUS_DAMAGE = 130; // added at full acceleration (scales with ratio^2)
+/** Dead weight: speed lost a second with one rider on, and for each one after. */
+const KEBAB_DRAIN = 240;
+const KEBAB_DRAIN_EXTRA = 60;
+/** Share of a rider's drag each stack of phase on them takes off. */
+const KEBAB_LIGHTER_PER_PHASE = 0.3;
 const KEBAB_COLOR = LIGHT.amber;
 
 // ── Focuses ─────────────────────────────────────────────────────────────
-/** Prismatic: wider fans, and a lance that flies into another ramp sets it off. */
+/** Prismatic: the landing blast throws a fan of lances, and one that flies into a ramp sets it off. */
 const PRISMATIC_LANCES = 5;
 const PRISMATIC_CHAIN_DAMAGE = 12;
 const PRISMATIC_LANCE_BONUS = 60;
-/** Pulsar: the beam leaves the back of him too, and swings faster. */
-const PULSAR_TURN_MULT = 2;
+/** Pulsar: a second star goes the other way, and both move faster. */
+const PULSAR_SPEED_MULT = 1.25;
 /** Afterimage: more blinks, each leaving a burst where it started. */
 const AFTERIMAGE_CHARGES = 4;
 const AFTERIMAGE_RECHARGE_MS = 3000;
@@ -187,13 +224,14 @@ const AFTERIMAGE_RAMPS = 3;
 
 /** Every ability drives an arm gesture, on the NPC rig as well as the player's. */
 const CAST_GESTURES: Record<string, ArmGesture> = {
+  'light-lance': 'punch',
   blink: 'dash',
   'prism-ramp': 'slam',
   'light-trick': 'clap',
 };
 
 // Every world object below is plain data painted into the kit's own Graphics layers — nothing
-// here owns a sprite, so a ramp can refract and a drill can spin instead of sitting there.
+// here owns a sprite, so a ramp can refract instead of sitting there.
 
 interface KebabRider {
   fighter: Fighter;
@@ -205,49 +243,57 @@ interface LightRamp {
   y: number;
   angle: number;
   owner: 'player' | 'npc';
-  overlapping: Set<Fighter>;
+  /** Its owner is standing in it. */
+  overlapping: boolean;
 }
 
-/** Prismatic: a ramp's lance in flight, and every ramp its chain has already set off. */
-interface PrismLance { proj: Projectile; owner: 'player' | 'npc'; spent: Set<LightRamp> }
+/** Prismatic: a landing's lance in flight, and every ramp its chain has already set off. */
+interface PrismLance { proj: Projectile; owner: Owner; spent: Set<LightRamp> }
 
-/** A live Supernova beam. Owner-agnostic: the NPC's (bot or online replica) runs here too. */
+/** Click: a sun blast in flight and where it has been. */
+interface SunBlast { proj: Projectile; owner: Owner; trail: { x: number; y: number }[] }
+
+/** One star of a Supernova: the caster's own body, or Pulsar's twin. */
+interface NovaStar {
+  x: number; y: number;
+  dx: number; dy: number;
+  trail: { x: number; y: number }[];
+  hits: Map<Fighter, number>;
+}
+
+/** A live Supernova. Owner-agnostic: the NPC's (bot or online replica) runs here too. */
 interface LightNova {
-  owner: 'player' | 'npc';
-  angle: number;
+  owner: Owner;
   startedAt: number;
-  /** The banked speed, spent: the beam goes out at this timestamp whatever happens. */
+  /** The banked speed, spent: it is over at this timestamp whatever happens. */
   endsAt: number;
-  /** Where the beam is being pulled toward — the cursor, the bot's target, or a relayed aim. */
-  pullX: number;
-  pullY: number;
-  tickAccum: number;
-  netAccum: number;
-  scorchAccum: number;
+  star: NovaStar;
+  twin: NovaStar | null;
+  dashes: number;
+  /** Where the current dash left the wall. */
+  fromX: number;
+  fromY: number;
 }
 
-interface LightDrill {
-  x: number;
-  y: number;
-  angle: number;
-  speed: number;
-  dmg: number;
-  hitTarget: Fighter | null;
-  nextStunAt: number;
-  nextTickAt: number;
-  until: number;
+/** Everything a side is in the middle of: held by Blink, in the air, or locked to a rail. */
+interface Stunt {
+  /** Blink (or a rail's end) is holding the body still. `key` = E+ is waiting on the key. */
+  hold: { from: number; until: number; key: boolean } | null;
+  /** In the air off a ramp, or null on the ground. */
+  air: { from: number; until: number; height: number; nextBombAt: number; tricks: number; fluffed: boolean; perfect: boolean; botPerfect: boolean } | null;
+  /** Touched down at this time having done a trick, so a hair-late second one still counts. */
+  graceUntil: number;
+  /** We raised this fighter's hover flags, so we take them down again. */
+  hovering: boolean;
+  railMs: number;
+  ride: { toX: number; toY: number; until: number } | null;
+  /** Last position and measured speed: a replica's speed is only visible in how it moves. */
+  lastX: number;
+  lastY: number;
 }
-
-/** Solar Dynamo: one line a Supernova burned into the floor. */
-interface LightScorch {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-  owner: 'player' | 'npc';
-  until: number;
-  seed: number;
-}
+const newStunt = (): Stunt => ({
+  hold: null, air: null, graceUntil: 0, hovering: false, railMs: 0, ride: null, lastX: NaN, lastY: NaN,
+});
 
 /** What the lance looks like this frame, or null when it isn't out. */
 interface LanceView {
@@ -256,26 +302,6 @@ interface LanceView {
   angle: number;
   ratio: number;
   enhanced: boolean;
-}
-
-function distToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const lenSq = dx * dx + dy * dy;
-  if (lenSq === 0) return Phaser.Math.Distance.Between(px, py, x1, y1);
-  const t = Phaser.Math.Clamp(((px - x1) * dx + (py - y1) * dy) / lenSq, 0, 1);
-  return Phaser.Math.Distance.Between(px, py, x1 + t * dx, y1 + t * dy);
-}
-
-/** How far a ray from (x, y) at `angle` travels before it leaves the w × h arena. */
-function rayToWall(x: number, y: number, angle: number, w: number, h: number): number {
-  const cos = Math.cos(angle), sin = Math.sin(angle);
-  let t = Infinity;
-  if (cos > 1e-6) t = Math.min(t, (w - x) / cos);
-  else if (cos < -1e-6) t = Math.min(t, -x / cos);
-  if (sin > 1e-6) t = Math.min(t, (h - y) / sin);
-  else if (sin < -1e-6) t = Math.min(t, -y / sin);
-  return t === Infinity ? 0 : Math.max(0, t);
 }
 
 // ── LightKit ──────────────────────────────────────────────────────────────
@@ -298,7 +324,7 @@ export class LightKit {
   private npcKebabAura: LightAura | null = null;
   /**
    * Two layers, because these objects are not all in the same place. Ramps and Solar Dynamo
-   * scorch lie on the floor and must pass *under* the fighters; lances, drills and the kebab
+   * rails lie on the floor and must pass *under* the fighters; lances, photons and the kebab
    * shaft are held out in front of them and must pass over.
    */
   private groundGfx: Phaser.GameObjects.Graphics | null = null;
@@ -330,7 +356,15 @@ export class LightKit {
   /** Q — Supernova, per side. Null when no beam is open. */
   private playerNova: LightNova | null = null;
   private npcNova: LightNova | null = null;
-  /** The beam layer: over the floor, under the fighters' held-out layer. */
+  private stunts: Record<Owner, Stunt> = { player: newStunt(), npc: newStunt() };
+  /** Photons, solar bombs and light rails. */
+  private readonly loose: LightStunts;
+  private blasts: SunBlast[] = [];
+  /** Shots already rolled for phase. */
+  private seenShots = new WeakSet<Projectile>();
+  private clickAt = -1;
+  private netSeq = 0;
+  /** The star layer: over the floor, under the fighters' held-out layer. */
   private novaGfx: Phaser.GameObjects.Graphics | null = null;
 
   /** The lance tachometer under the HP bar — one Graphics repainted every frame it is shown. */
@@ -339,23 +373,7 @@ export class LightKit {
   // ── Click+ Redline ───────────────────────────────────────────────────────
   private dangerVignette: Phaser.GameObjects.Graphics | null = null;
 
-  // ── E+ Steam Charge ──────────────────────────────────────────────────────
-  private ePlusHolding = false;
-  private ePlusHoldStart = 0;
   private nextSteamAt = 0;
-
-  // ── R+ Prism Drill ───────────────────────────────────────────────────────
-  private drills: LightDrill[] = [];
-  private playerStunUntil = 0;
-  private npcStunUntil = 0;
-  /** R's state last frame, so the moment it is let go can be timed against a ramp contact. */
-  private rWasDown = false;
-  private rReleasedAt = -Infinity;
-  /** A ramp reached with R still held: rides normally unless R is let go inside the window. */
-  private pendingDrill: { ramp: LightRamp; until: number } | null = null;
-
-  // ── Q+ Solar Dynamo ──────────────────────────────────────────────────────
-  private scorches: LightScorch[] = [];
 
   // ── Aurora (perk) ────────────────────────────────────────────────────────
   /** Last seen player HP, so a drop can be read as "you were hit" without a damage hook. */
@@ -384,6 +402,48 @@ export class LightKit {
     this.pfx = new LightFx(arena.scene, this.pcol);
     this.nfx = new LightFx(arena.scene, this.ncol);
     this.blinkCharges = this.blinkMaxCharges();
+    this.loose = new LightStunts({
+      fighter: (o) => this.body(o),
+      targets: (o) => this.targets(o),
+      fx: (o) => this.fx(o),
+      tint: (o) => this.col(o),
+      give: (o, speed) => this.addSpeed(o, speed),
+      onRamp: (o, x, y) => (o === 'player' ? this.ramps : this.npcRamps)
+        .some((r) => Phaser.Math.Distance.Between(r.x, r.y, x, y) <= RAMP_SPLIT_RADIUS),
+    });
+  }
+
+  // ── Either side ────────────────────────────────────────────────────────
+
+  private body(owner: Owner): Fighter { return owner === 'player' ? this.arena.player : this.arena.npc; }
+  private targets(owner: Owner): Fighter[] { return owner === 'player' ? this.arena.enemies : [this.arena.player]; }
+  /** The other player's half of an online match: it only shows what their machine decided. */
+  private isReplica(owner: Owner): boolean { return owner === 'npc' && this.arena.isOnline; }
+  private speedOf(owner: Owner): number { return owner === 'player' ? this.carSpeed : this.npcCarSpeed; }
+  private setSpeed(owner: Owner, v: number): void { if (owner === 'player') this.carSpeed = v; else this.npcCarSpeed = v; }
+  private angleOf(owner: Owner): number { return owner === 'player' ? this.carAngle : this.npcCarAngle; }
+  private setAngle(owner: Owner, a: number): void { if (owner === 'player') this.carAngle = a; else this.npcCarAngle = a; }
+  private boost(owner: Owner, until: number): void {
+    if (owner === 'player') this.carBoostUntil = Math.max(this.carBoostUntil, until);
+    else this.npcCarBoostUntil = Math.max(this.npcCarBoostUntil, until);
+  }
+  /** Click+ Redline doubles the top end of the player's meter. */
+  private maxSpeed(owner: Owner): number {
+    return owner === 'player' && this.arena.hasUpgrade('click') ? CAR_MAX_SPEED * CLICK_PLUS_MAX_SPEED_MULT : CAR_MAX_SPEED;
+  }
+  private addSpeed(owner: Owner, v: number): void {
+    if (this.isReplica(owner)) return;
+    this.setSpeed(owner, Math.min(this.maxSpeed(owner), this.speedOf(owner) + v));
+  }
+  /** How fast that side is really moving, whatever is moving it. */
+  private movingAt(owner: Owner): number {
+    if (this.isReplica(owner)) return this.npcCarSpeed;
+    const v = (this.body(owner).body as Phaser.Physics.Arcade.Body | null)?.velocity;
+    return v ? Math.hypot(v.x, v.y) : 0;
+  }
+  /** Tell the peer. Ids are deduped by text over there, so each one carries a counter. */
+  private relay(owner: Owner, id: string): void {
+    if (owner === 'player' && this.arena.isOnline) this.arena.broadcastMasteryCast(`${id}:${this.netSeq++}`);
   }
 
   private focus(owner: 'player' | 'npc', name: 'prismatic' | 'pulsar' | 'afterimage'): boolean {
@@ -442,6 +502,12 @@ export class LightKit {
     this.lanceView = null;
     this.npcLanceView = null;
 
+    for (const o of BOTH) { this.endAir(o); this.stunts[o] = newStunt(); }
+    this.loose.reset();
+    this.blasts = [];
+    this.seenShots = new WeakSet();
+    this.clickAt = -1;
+
     this.lanceHeld = false;
     this.carAngle = 0;
     this.carSpeed = 0;
@@ -463,18 +529,7 @@ export class LightKit {
 
     this.destroyDangerVignette();
 
-    this.ePlusHolding = false;
-    this.ePlusHoldStart = 0;
     this.nextSteamAt = 0;
-
-    this.drills = [];
-    this.playerStunUntil = 0;
-    this.npcStunUntil = 0;
-    this.rWasDown = false;
-    this.rReleasedAt = -Infinity;
-    this.pendingDrill = null;
-
-    this.scorches = [];
 
     this.auroraLastHp = -1;
     this.auroraSurge = 0;
@@ -527,23 +582,25 @@ export class LightKit {
         this.blinkCharges = Math.min(this.blinkMaxCharges(), this.blinkCharges + 1);
       }
 
-      if (this.playerNova) {
-        // Supernova: stopped dead and rooted. The beam itself is run below, for either side.
-        playerBody.setVelocity(0, 0);
+      const st = this.stunts.player;
+      if (this.playerNova || st.ride) {
+        // Supernova or a rail has the body; both are run below, for either side.
         this.destroyAccelBar();
         this.destroyDangerVignette();
-      } else if (this.ePlusHolding) {
-        // E+ Steam Charge: rooted in place, aiming at the cursor, acceleration frozen (not lost)
+      } else if (st.hold) {
+        // Blink: held in place, turning to the cursor, speed frozen (not lost). E+ holds on for steam.
         playerBody.setVelocity(0, 0);
         const ptr = scene.input.activePointer;
         this.carAngle = Math.atan2(ptr.worldY - player.y, ptr.worldX - player.x);
-        this.lanceView = this.buildLanceView(player, this.carAngle, this.carSpeed / CAR_MAX_SPEED, time < this.kebabWindowUntil);
-        if (time >= this.nextSteamAt) {
+        this.lanceView = this.buildLanceView(player, this.carAngle, this.carSpeed / this.maxSpeed('player'), time < this.kebabWindowUntil);
+        this.updateAccelBar(this.lanceView.ratio);
+        const heat = this.steamHeat(time);
+        if (st.hold.key && heat > 0 && time >= this.nextSteamAt) {
           this.nextSteamAt = time + E_PLUS_STEAM_INTERVAL_MS;
-          const heat = Phaser.Math.Clamp((time - this.ePlusHoldStart) / E_PLUS_MAX_HOLD_MS, 0, 1);
           this.pfx.steam(player.x + Phaser.Math.Between(-6, 6), player.y - 16, heat);
         }
         this.destroyDangerVignette();
+        if (time >= st.hold.until && !(st.hold.key && this.arena.eKey.isDown)) this.releaseHold('player', time);
       } else if (this.lanceHeld) {
         const ptr = scene.input.activePointer;
         const desired = Math.atan2(ptr.worldY - player.y, ptr.worldX - player.x);
@@ -559,15 +616,7 @@ export class LightKit {
             ? Phaser.Math.Clamp((ratio - CLICK_PLUS_DANGER_RATIO) / (1 - CLICK_PLUS_DANGER_RATIO), 0, 1) * 0.4
             : 0;
           this.updateDangerVignette(dangerAlpha);
-          if (dangerAlpha > 0 && (playerBody.blocked.up || playerBody.blocked.down || playerBody.blocked.left || playerBody.blocked.right)) {
-            player.takeDamage(CLICK_PLUS_WALL_DAMAGE);
-            // Redlining into a wall: the lance shatters against it.
-            this.pfx.boom(player.x, player.y, 78, { color: LIGHT.red, shards: 12 });
-            scene.cameras.main.shake(200, 0.007);
-            this.arena.showFloatingText(player.x, player.y - 34, `💥 WALL CRASH -${CLICK_PLUS_WALL_DAMAGE}`, '#ff3333');
-            this.carSpeed = 0;
-            this.updateDangerVignette(0);
-          }
+          if (dangerAlpha > 0 && (playerBody.blocked.up || playerBody.blocked.down || playerBody.blocked.left || playerBody.blocked.right)) this.wallCrash();
         } else {
           this.destroyDangerVignette();
         }
@@ -578,13 +627,21 @@ export class LightKit {
     }
 
     if (isNpcLight) {
-      if (this.npcNova) {
+      const st = this.stunts.npc;
+      if (this.arena.isOnline) {
+        // A replica is placed by its own machine: read its heading and speed off how it moves.
+        this.readReplicaMotion(delta);
+      } else if (st.hold) {
         npcBody.setVelocity(0, 0);
-      } else {
-        const desired = Math.atan2(player.y - npc.y, player.x - npc.x);
-        const ratio = this.stepCar(npcBody, time, delta, desired, false);
+        this.npcCarAngle = Math.atan2(player.y - npc.y, player.x - npc.x);
+        if (time >= st.hold.until) this.releaseHold('npc', time);
+      } else if (!this.npcNova && !st.ride) {
+        this.stepCar(npcBody, time, delta, this.npcSteer(), false);
+      }
+      if (!this.npcNova && !st.ride) {
+        const ratio = this.npcCarSpeed / CAR_MAX_SPEED;
         this.npcLanceView = this.buildLanceView(npc, this.npcCarAngle, ratio, time < this.npcKebabWindowUntil);
-        this.checkLanceContact(time, this.npcLanceView.x, this.npcLanceView.y, ratio, [player], this.npcLanceHitCooldowns, 'npc');
+        if (!st.hold) this.checkLanceContact(time, this.npcLanceView.x, this.npcLanceView.y, ratio, [player], this.npcLanceHitCooldowns, 'npc');
       }
 
       const npcCastId = this.arena.npcCastId;
@@ -595,20 +652,16 @@ export class LightKit {
       const flare = this.focus('npc', 'afterimage') && !this.arena.isOnline && !this.npcNova && Date.now() >= npc.disarmedUntil
         && npc.getCooldownRatio('blink') >= 1 && Phaser.Math.Distance.Between(npc.x, npc.y, player.x, player.y) < FLICKER_FLARE_RADIUS * 0.7;
       if (flare) npc.triggerCooldown('blink');
-      if (npcCastId === 'blink' || flare) {
-        this.leaveFlickerGhost('npc', npc.x, npc.y, this.npcCarAngle, time);
-        this.npcCarAngle = Math.atan2(player.y - npc.y, player.x - npc.x);
-        this.npcCarBoostUntil = time + BLINK_BOOST_MS;
-        this.blinkFlash('npc', npc.x, npc.y, this.npcCarAngle);
-        this.arena.showFloatingText(npc.x, npc.y - 30, '⚡ BLINK', '#88ddff');
+      if ((npcCastId === 'blink' || flare) && !this.npcNova) this.startHold('npc', time, false);
+      if (npcCastId === 'light-lance') {
+        // A replica's shot goes where its owner aimed; a bot's is a little wild.
+        const a = this.arena.isOnline
+          ? Math.atan2(lightAim.y - npc.y, lightAim.x - npc.x)
+          : Math.atan2(player.y - npc.y, player.x - npc.x) + (Math.random() - 0.5) * 0.16;
+        this.fireBlast('npc', a);
       }
-      if (npcCastId === 'prism-ramp') {
-        this.placeRamp('npc', npc.x, npc.y, this.npcCarAngle);
-        this.arena.showFloatingText(npc.x, npc.y - 30, '🔺 PRISM RAMP', '#88ddff');
-      }
-      if (npcCastId === 'light-trick') {
-        this.triggerLightTrick('npc', time, npc, [player]);
-      }
+      if (npcCastId === 'prism-ramp') this.placeRamp('npc', npc.x, npc.y, this.npcCarAngle);
+      if (npcCastId === 'light-trick' && !this.arena.isOnline) this.trick('npc', time);
       if (npcCastId === 'light-supernova' && !this.npcNova) {
         // A replica's banked speed lives on the other machine: run it long and let the
         // owner's relayed stop end it.
@@ -622,28 +675,23 @@ export class LightKit {
     this.updateNova(this.npcNova, time, delta);
     this.paintNovas(time);
 
-    // R+ Prism Drill is timed off the moment R comes up, so track that edge every frame.
-    const rDown = this.arena.rKey.isDown;
-    if (this.rWasDown && !rDown) this.rReleasedAt = time;
-    this.rWasDown = rDown;
-
-    // Ramp overlap checks run unconditionally — each array is naturally empty
-    // on whichever side isn't playing Light this match.
-    this.updateRampArray(time, this.ramps, player, this.arena.enemies);
-    this.updateRampArray(time, this.npcRamps, npc, [player]);
+    // Everything a ramp, a trick or a rail started runs whether or not Light is the live element,
+    // so nobody is left hanging in the air when Splice or Mirror hands the keys on.
+    if (!isPlayerLight) { this.stunts.player.hold = null; this.stunts.player.ride = null; }
+    this.updateRampArray(time, this.ramps, 'player');
+    this.updateRampArray(time, this.npcRamps, 'npc');
     this.updatePrismChains();
-    this.resolvePendingDrill(time);
-
-    this.updateScorches(time);
-    this.updateDrills(time, delta);
+    for (const o of BOTH) {
+      this.updateAir(o, time);
+      this.updateRide(o, time, delta, o === 'player' ? isPlayerLight && this.lanceHeld : isNpcLight);
+    }
+    this.loose.update(time, delta);
+    this.updateBlasts();
+    this.phaseShots(isPlayerLight, isNpcLight);
 
     // Mastery — Killer Kebab. Runs after the car step so riders land on this frame's lance.
     this.updateKebab(time, 'player');
     this.updateKebab(time, 'npc');
-
-    // R+ Prism Drill stun — same "zero velocity while stunned" approach used elsewhere in this codebase
-    if (time < this.playerStunUntil && !player.unstoppable) playerBody.setVelocity(0, 0);
-    if (time < this.npcStunUntil && !npc.unstoppable) npcBody.setVelocity(0, 0);
 
     this.updateFlickerGhosts(time);
     this.paintWorld(time);
@@ -662,7 +710,7 @@ export class LightKit {
 
   /**
    * Every per-frame painter in one pass. The two layers are cleared and redrawn from live state,
-   * so a ramp refracts, a streak pulses and a drill spins rather than sitting there as a sprite.
+   * so a ramp refracts, a rail runs and a photon spins rather than sitting there as a sprite.
    */
   // ── Flicker (perk) ───────────────────────────────────────────────────────
 
@@ -742,38 +790,43 @@ export class LightKit {
 
     const auroraUp = this.arena.hasPerk('player', 'aurora') && player.active && player.hp > 0;
     const hasGround = this.ramps.length > 0 || this.npcRamps.length > 0
-      || this.scorches.length > 0 || this.flickerGhosts.length > 0
+      || this.loose.busy || this.flickerGhosts.length > 0 || !!this.stunts.player.air || !!this.stunts.npc.air
       || auroraUp;
     if (hasGround || this.groundGfx) {
       const g = this.ground();
       g.clear();
       // The curtain is worn, so it goes down first and everything else lies over it.
       if (auroraUp) LightFx.drawAurora(g, this.pcol, player.x, player.y, this.vizT, this.auroraSurge);
-      // Scorch is burned into the floor itself, so it sits under the ramps.
-      for (const s of this.scorches) {
-        const life = Phaser.Math.Clamp((s.until - time) / SCORCH_LIFE_MS, 0, 1);
-        LightFx.drawScorch(g, this.col(s.owner), s.x1, s.y1, s.x2, s.y2, SCORCH_HALF_WIDTH, life, this.vizT, s.seed);
-      }
+      // Rails and bomb marks lie on the floor itself, so they sit under the ramps.
+      this.loose.paintGround(g, time, this.vizT);
       for (const r of this.ramps) LightFx.drawRamp(g, this.pcol, r.x, r.y, r.angle, this.vizT);
       for (const r of this.npcRamps) LightFx.drawRamp(g, this.ncol, r.x, r.y, r.angle, this.vizT);
       this.paintFlickerGhosts(g, time);
+      for (const o of BOTH) {
+        const f = this.body(o), air = this.stunts[o].air;
+        if (air) LightFx.drawAirtime(g, this.col(o), f.x, f.y, this.liftOf(o, time), this.airK(air, time), this.blastRadius(o, 1));
+      }
     }
 
     const hasAir = this.lanceView !== null || this.npcLanceView !== null
-      || this.drills.length > 0 || this.kebabRiders.length > 0 || this.npcKebabRiders.length > 0;
+      || this.blasts.length > 0 || this.loose.busy || !!this.stunts.player.air || !!this.stunts.npc.air || this.kebabRiders.length > 0 || this.npcKebabRiders.length > 0;
     if (hasAir || this.airGfx) {
       const g = this.air();
       g.clear();
-      for (const d of this.drills) {
-        LightFx.drawDrill(g, this.pcol, d.x, d.y, d.angle, this.vizT, d.hitTarget !== null);
+      const pUp = this.liftOf('player', time), nUp = this.liftOf('npc', time);
+      for (const b of this.blasts) LightFx.drawSunTrail(g, this.col(b.owner), b.trail, this.vizT);
+      this.loose.paintAir(g, time, this.vizT);
+      for (const o of BOTH) {
+        const air = this.stunts[o].air, f = this.body(o);
+        if (air) LightFx.drawCharge(g, this.col(o), f.x, f.y - this.liftOf(o, time), this.airK(air, time), this.vizT);
       }
       if (this.lanceView) {
         const v = this.lanceView;
-        LightFx.drawLance(g, this.pcol, player.x, player.y, v.angle, v.ratio, this.vizT, v.enhanced);
+        LightFx.drawLance(g, this.pcol, player.x, player.y - pUp, v.angle, v.ratio, this.vizT, v.enhanced);
       }
       if (this.npcLanceView) {
         const v = this.npcLanceView;
-        LightFx.drawLance(g, this.ncol, npc.x, npc.y, v.angle, v.ratio, this.vizT, v.enhanced);
+        LightFx.drawLance(g, this.ncol, npc.x, npc.y - nUp, v.angle, v.ratio, this.vizT, v.enhanced);
       }
       // The spit runs from the caster out past the last rider, with a spike through each one.
       for (const owner of ['player', 'npc'] as const) {
@@ -803,26 +856,28 @@ export class LightKit {
       if (!this.playerAvatar) this.playerAvatar = new LightAvatar(scene, this.pcol, 'player');
       const ratio = Phaser.Math.Clamp(this.carSpeed / CAR_MAX_SPEED, 0, 1);
       const nova = this.playerNova;
-      const driving = this.lanceHeld && !nova;
-      const aim = nova ? nova.angle : driving || this.ePlusHolding
+      const st = this.stunts.player;
+      const riding = !!nova || !!st.ride;
+      const driving = this.lanceHeld && !riding;
+      const charging = !!st.hold;
+      const aim = nova ? Math.atan2(nova.star.dy, nova.star.dx) : driving || charging || riding
         ? this.carAngle
         : Math.atan2(this.lastAimY - player.y, this.lastAimX - player.x);
       this.playerAvatar.setFacing(aim);
-      this.playerAvatar.setSpeed(driving ? ratio : 0);
+      this.playerAvatar.setSpeed(riding ? 1 : driving ? ratio : 0);
       this.playerAvatar.setIntensity(nova ? 1.5 : time < this.carBoostUntil ? 1.2 : 1);
       this.playerAvatar.setMastered(this.arena.masteryActive);
-      // Single owner of setHold: a Supernova throws both palms out down the beam, driving pins
-      // them to the wheel, a steam charge hauls them back into the chest, and otherwise the
-      // idle sway runs.
-      this.playerAvatar.setHold(nova ? 'spray' : this.ePlusHolding ? 'charge' : driving ? 'ride' : null, aim);
+      // Single owner of setHold: driving, a Supernova and a rail all pin the hands to the wheel, a
+      // Blink hauls them back into the chest, and otherwise the idle sway runs.
+      this.playerAvatar.setHold(charging ? 'charge' : driving || riding ? 'ride' : null, aim);
       // The car itself shrinks to half size while driving, so the rig follows it down.
-      this.playerAvatar.update(delta, player.x, player.y, player.forceInvisible ? 0 : player.alpha);
+      const up = this.liftOf('player', time);
+      this.playerAvatar.update(delta, player.x, player.y - up, player.forceInvisible ? 0 : player.alpha);
 
       this.syncAura('boost', driving && time < this.carBoostUntil, player, delta, ratio, aim);
       this.syncAura('redline', driving && this.arena.hasUpgrade('click') && ratio > CLICK_PLUS_DANGER_RATIO,
         player, delta, (ratio - CLICK_PLUS_DANGER_RATIO) / (1 - CLICK_PLUS_DANGER_RATIO), aim);
-      this.syncAura('charge', this.ePlusHolding, player, delta,
-        (time - this.ePlusHoldStart) / E_PLUS_MAX_HOLD_MS, aim);
+      this.syncAura('charge', charging, player, delta, Math.max(0.15, this.steamHeat(time)), aim);
       this.syncAura('kebab', time < this.kebabWindowUntil, player, delta, 1, aim);
     } else if (this.playerAvatar) {
       this.playerAvatar.destroy();
@@ -836,12 +891,13 @@ export class LightKit {
 
     if (isNpcLight && npc.active) {
       if (!this.npcAvatar) this.npcAvatar = new LightAvatar(scene, this.ncol, 'npc');
-      const npcAim = this.npcNova ? this.npcNova.angle : this.npcCarAngle;
+      const riding = !!this.npcNova || !!this.stunts.npc.ride;
+      const npcAim = this.npcNova ? Math.atan2(this.npcNova.star.dy, this.npcNova.star.dx) : this.npcCarAngle;
       this.npcAvatar.setFacing(npcAim);
-      this.npcAvatar.setSpeed(this.npcNova ? 0 : Phaser.Math.Clamp(this.npcCarSpeed / CAR_MAX_SPEED, 0, 1));
+      this.npcAvatar.setSpeed(riding ? 1 : Phaser.Math.Clamp(this.npcCarSpeed / CAR_MAX_SPEED, 0, 1));
       this.npcAvatar.setMastered(this.arena.npcMasteryActive);
-      this.npcAvatar.setHold(this.npcNova ? 'spray' : 'ride', npcAim);
-      this.npcAvatar.update(delta, npc.x, npc.y, npc.forceInvisible ? 0 : npc.alpha);
+      this.npcAvatar.setHold(this.stunts.npc.hold ? 'charge' : 'ride', npcAim);
+      this.npcAvatar.update(delta, npc.x, npc.y - this.liftOf('npc', time), npc.forceInvisible ? 0 : npc.alpha);
 
       if (time < this.npcKebabWindowUntil) {
         if (!this.npcKebabAura) this.npcKebabAura = new LightAura(scene, this.ncol, 'kebab', 28, 4);
@@ -884,7 +940,7 @@ export class LightKit {
     }
     aura.setIntensity(intensity);
     aura.setAngle(angle);
-    aura.update(delta, f.x, f.y, f.forceInvisible ? 0 : f.alpha);
+    aura.update(delta, f.x, f.y - this.liftOf('player', this.arena.scene.time.now), f.forceInvisible ? 0 : f.alpha);
   }
 
   private stepCar(body: Phaser.Physics.Arcade.Body, time: number, delta: number, desiredAngle: number, isPlayer: boolean): number {
@@ -893,35 +949,39 @@ export class LightKit {
     let speed = isPlayer ? this.carSpeed : this.npcCarSpeed;
     const boostUntil = isPlayer ? this.carBoostUntil : this.npcCarBoostUntil;
 
-    // Click+ Redline: doubles the top end of the meter (and the risk that comes with it)
-    const maxSpeed = isPlayer && this.arena.hasUpgrade('click') ? CAR_MAX_SPEED * CLICK_PLUS_MAX_SPEED_MULT : CAR_MAX_SPEED;
+    const owner: Owner = isPlayer ? 'player' : 'npc';
+    const maxSpeed = this.maxSpeed(owner);
+    // Off the ground there is nothing to lose grip on: free turns, and speed comes quicker.
+    const flying = this.stunts[owner].air !== null;
 
     const diff = Phaser.Math.Angle.Wrap(desiredAngle - angle);
     const absDiff = Math.abs(diff);
     const speedRatio = speed / maxSpeed;
-    const turnRate = CAR_BASE_TURN_RATE - (CAR_BASE_TURN_RATE - CAR_FAST_TURN_RATE) * speedRatio;
+    const turnRate = flying ? CAR_BASE_TURN_RATE : CAR_BASE_TURN_RATE - (CAR_BASE_TURN_RATE - CAR_FAST_TURN_RATE) * speedRatio;
     const maxTurnStep = turnRate * dtS;
     angle += Phaser.Math.Clamp(diff, -maxTurnStep, maxTurnStep);
 
-    const owner = isPlayer ? 'player' : 'npc';
-    const accelRate = CAR_ACCEL_RATE;
+    const accelRate = CAR_ACCEL_RATE * (flying ? AIR_ACCEL_MULT : 1);
 
     // Mastery — Unstoppable: the lance bites into the corner, so a hard turn costs far less speed.
     const unstoppable = isPlayer ? this.arena.masteryActive : this.arena.npcMasteryActive;
     const brakeRate = unstoppable ? CAR_TURN_BRAKE_RATE * UNSTOPPABLE_BRAKE_MULT : CAR_TURN_BRAKE_RATE;
 
-    if (absDiff < STRAIGHT_THRESHOLD) {
+    if (flying || absDiff < STRAIGHT_THRESHOLD) {
       speed = Math.min(maxSpeed, speed + accelRate * dtS);
     } else {
       speed = Math.max(CAR_MIN_COAST, speed - brakeRate * dtS * (absDiff / Math.PI));
     }
 
-    // Q+ Solar Dynamo: your own scorch keeps feeding you speed — on a straightaway or mid-drift.
-    if (this.scorches.length > 0 && this.isOnScorch(owner, body.center.x, body.center.y)) {
-      speed += SCORCH_ACCEL * dtS;
-    }
+    // Q+ Light Rail: your own rail feeds you speed — on a straightaway or mid-drift.
+    if (!flying && this.loose.railAt(owner, body.center.x, body.center.y)) speed += RAIL_ACCEL * dtS;
 
     if (time < boostUntil) speed = Math.max(speed, BOOST_TARGET_SPEED);
+    // Killer Kebab: whoever is on the lance is dead weight, straight or not.
+    // Phase makes them lighter: at three stacks a rider keeps a tenth of its drag.
+    const drag = (isPlayer ? this.kebabRiders : this.npcKebabRiders).reduce((sum, r, i) => (
+      sum + (i === 0 ? KEBAB_DRAIN : KEBAB_DRAIN_EXTRA) * Math.max(0, 1 - KEBAB_LIGHTER_PER_PHASE * r.fighter.lightPhase)), 0);
+    if (drag > 0) speed = Math.max(CAR_MIN_COAST, speed - drag * dtS);
     speed = Phaser.Math.Clamp(speed, 0, maxSpeed);
 
     body.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
@@ -961,7 +1021,6 @@ export class LightKit {
       // The hit throws the curtain up: a wash off the ground and sparks riding it.
       this.pfx.ring(player.x, player.y, 16, 74, LIGHT.auroraGreen, 420, 4, 4);
       this.pfx.sparkle(player.x, player.y - 10, 6, 40, 11, LIGHT.auroraViolet);
-      this.arena.showFloatingText(player.x, player.y - 46, `🌌 +${Math.round(gain)} ACCEL`, '#66ffcc');
     }
     this.auroraLastHp = hp;
   }
@@ -977,6 +1036,7 @@ export class LightKit {
 
   /** Contact damage for the held/driven lance tip — scales with the current acceleration ratio. */
   private checkLanceContact(time: number, lanceX: number, lanceY: number, ratio: number, targets: Fighter[], hitCooldowns: Map<Fighter, number>, owner: 'player' | 'npc'): void {
+    if (this.stunts[owner].air) return; // you sail over them
     const kebabOpen = time < (owner === 'player' ? this.kebabWindowUntil : this.npcKebabWindowUntil);
     for (const t of targets) {
       if (!t.active || t.hp <= 0) continue;
@@ -993,6 +1053,11 @@ export class LightKit {
         const dmg = LANCE_BASE_DAMAGE + Math.round(bonus * ratio * ratio);
         const hx = t.x, hy = t.y;
         t.takeDamage(dmg);
+        // Running into somebody costs you speed; less so if the sun blasts have phased them.
+        if (!this.isReplica(owner)) {
+          const loss = Math.max(0, RAM_SPEED_LOSS - RAM_LOSS_PER_PHASE * t.lightPhase);
+          this.setSpeed(owner, Math.max(CAR_MIN_COAST, this.speedOf(owner) * (1 - loss)));
+        }
         // A lance run through at speed spits far more of itself out the other side.
         const fx = this.fx(owner);
         fx.flare(hx, hy, 0.5 + ratio * 0.9, 11, mixColor(LANCE_COLOR_SLOW, LANCE_COLOR_FAST, ratio));
@@ -1145,166 +1210,229 @@ export class LightKit {
     fx.flare(x, y, 0.7, 11, LIGHT.cyan, angle);
     fx.sparkle(x, y, 6, 26, 11, LIGHT.cyan);
     this.avatar(owner)?.play('slam', angle);
-    arr.push({ x, y, angle, owner, overlapping: new Set() });
+    arr.push({ x, y, angle, owner, overlapping: false });
   }
 
-  private updateRampArray(time: number, arr: LightRamp[], ownerFighter: Fighter, otherFighters: Fighter[]): void {
-    if (arr.length === 0) return;
-    const candidates = [ownerFighter, ...otherFighters];
-    const shattered: LightRamp[] = [];
+  private updateRampArray(time: number, arr: LightRamp[], owner: Owner): void {
+    const f = this.body(owner);
+    const st = this.stunts[owner];
+    const driving = owner === 'npc' ? !this.isReplica('npc') : this.lanceHeld;
+    const can = driving && f.active && f.hp > 0 && !st.air && !st.hold && !st.ride && !this.novaOf(owner);
     for (const ramp of arr) {
-      for (const f of candidates) {
-        if (!f.active || f.hp <= 0) continue;
-        const within = Phaser.Math.Distance.Between(ramp.x, ramp.y, f.x, f.y) <= RAMP_TRIGGER_RADIUS;
-        const was = ramp.overlapping.has(f);
-        if (within && !was) {
-          ramp.overlapping.add(f);
-          // R+ Prism Drill: letting go of R right as your held lance reaches your own ramp fires the
-          // drill instead. Just let go → fire now; still held → wait out the window for the release.
-          const drillable = f === ownerFighter && f === this.arena.player && this.lanceHeld &&
-            this.arena.hasUpgrade('r');
-          if (drillable && time - this.rReleasedAt <= DRILL_RELEASE_WINDOW_MS) {
-            this.launchPrismDrill(ramp, time);
-            shattered.push(ramp);
-          } else if (drillable && this.arena.rKey.isDown && !this.pendingDrill) {
-            this.pendingDrill = { ramp, until: time + DRILL_RELEASE_WINDOW_MS };
-          } else {
-            this.rideRamp(ramp, f, f === ownerFighter, time);
-          }
-        } else if (!within && was) {
-          ramp.overlapping.delete(f);
+      const within = Phaser.Math.Distance.Between(ramp.x, ramp.y, f.x, f.y) <= RAMP_TRIGGER_RADIUS;
+      if (!within) ramp.overlapping = false;
+      // Landing on top of one is not driving over it: you have to leave it and come back.
+      else if (!ramp.overlapping) { ramp.overlapping = true; if (can && !st.air) this.rideRamp(ramp, owner, time); }
+    }
+  }
+
+  /** Driving over your own ramp: off the lip and into the air. */
+  private rideRamp(ramp: LightRamp, owner: Owner, time: number): void {
+    const ms = Math.round(AIR_MS + AIR_BONUS_MS * Math.min(1, this.speedOf(owner) / CAR_MAX_SPEED));
+    this.boost(owner, time + RAMP_BOOST_MS);
+    this.startAir(owner, time, ms);
+    this.relay(owner, `light-air:${ms}`);
+    if (owner === 'player') this.arena.recordMasteryStat('rampRides', 1);
+    const fx = this.fx(owner);
+    fx.boom(ramp.x, ramp.y, 60, { color: LIGHT.cyan, shards: 8, mark: false });
+    fx.flare(ramp.x, ramp.y, 0.9, 11, LIGHT.white, ramp.angle);
+  }
+
+  // ── Air time ─────────────────────────────────────────────────────────────
+
+  private startAir(owner: Owner, time: number, ms: number): void {
+    this.stunts[owner].air = {
+      from: time, until: time + ms, height: AIR_HEIGHT * (ms / AIR_MS), nextBombAt: time + BOMB_FIRST_MS,
+      tricks: 0, fluffed: false, perfect: false, botPerfect: Math.random() < PERFECT_BOT_CHANCE,
+    };
+    this.fx(owner).speedLines(this.body(owner).x, this.body(owner).y, this.angleOf(owner), 1.3, 8, LIGHT.sky);
+  }
+
+  private airK(air: NonNullable<Stunt['air']>, time: number): number {
+    return Phaser.Math.Clamp((time - air.from) / Math.max(1, air.until - air.from), 0, 1);
+  }
+
+  /** How far off the ground a side is drawn, in px. */
+  private liftOf(owner: Owner, time: number): number {
+    const air = this.stunts[owner].air;
+    if (!air) return 0;
+    const k = this.airK(air, time);
+    return 4 * air.height * k * (1 - k);
+  }
+
+  /**
+   * Hover flags and the body's drawn height. The sprite is lifted by its display origin with the
+   * physics body shifted back by as much, so the hitbox never leaves the ground under it.
+   */
+  private setHover(owner: Owner, on: boolean, lift: number): void {
+    const f = this.body(owner);
+    const st = this.stunts[owner];
+    if (!on && !st.hovering) return;
+    st.hovering = on;
+    if (!f) return;
+    f.levitating = on;
+    f.airborne = on;
+    const b = f.body as Phaser.Physics.Arcade.Body | null;
+    if (!b) return;
+    const px = lift / Math.max(0.05, f.scaleY);
+    f.setDisplayOrigin(f.width / 2, f.height / 2 + px);
+    b.setOffset(b.offset.x, f.height / 2 - b.sourceHeight / 2 + px);
+  }
+
+  private endAir(owner: Owner): void {
+    this.stunts[owner].air = null;
+    this.setHover(owner, false, 0);
+  }
+
+  private updateAir(owner: Owner, time: number): void {
+    const st = this.stunts[owner];
+    const air = st.air;
+    if (!air) return;
+    const f = this.body(owner);
+    if (!f.active || f.hp <= 0) { this.endAir(owner); return; }
+    this.setHover(owner, true, this.liftOf(owner, time));
+    if (!this.isReplica(owner)) {
+      // R+ Solar Bombs: one off the back every half second you are up.
+      if (this.upgraded(owner, 'r') && time >= air.nextBombAt && time < air.until) {
+        air.nextBombAt += BOMB_EVERY_MS;
+        this.loose.dropBomb(owner, f.x, f.y, this.liftOf(owner, time), time);
+        this.relay(owner, `light-bomb:${Math.round(f.x)}:${Math.round(f.y)}`);
+      }
+      if (owner === 'npc') {
+        const p = this.arena.player;
+        // Bot synergy (F+): it sticks the landing or it doesn't, decided at take-off.
+        if (this.upgraded('npc', 'f') && air.botPerfect && air.tricks === 1 && !air.perfect && air.until - time < PERFECT_BEFORE_MS / 2) {
+          air.perfect = true;
+          this.avatar('npc')?.play('clap');
+        }
+        // Bot synergy (R+): slam down the moment the target is under it.
+        if (this.upgraded('npc', 'r') && time - air.from > 250
+          && Phaser.Math.Distance.Between(f.x, f.y, p.x, p.y) < LAND_RADIUS * 0.7) { this.land('npc', time); return; }
+      }
+      if (time >= air.until) this.land(owner, time);
+    } else if (time >= air.until + 250) {
+      // Their landing never arrived: put them down anyway.
+      this.endAir(owner);
+    }
+  }
+
+  private blastRadius(owner: Owner, mult: number): number {
+    const r = Math.min(LAND_RATIO_CAP, this.speedOf(owner) / CAR_MAX_SPEED);
+    return splashOf(this.body(owner), (LAND_RADIUS + LAND_BONUS_RADIUS * r) * mult);
+  }
+
+  /** Touchdown: the light you carried down goes off, harder the faster you were going. */
+  private land(owner: Owner, time: number): void {
+    const st = this.stunts[owner];
+    const air = st.air;
+    if (!air) return;
+    this.endAir(owner);
+    st.graceUntil = air.tricks > 0 && !air.fluffed && !air.perfect ? time + PERFECT_AFTER_MS : 0;
+    this.blast(owner, air.perfect ? PERFECT_DAMAGE_MULT : 1, air.perfect ? PERFECT_RADIUS_MULT : 1);
+    if (air.perfect) this.perfectReward(owner, time);
+    if (this.focus(owner, 'prismatic')) this.launchLances(owner, this.body(owner).x, this.body(owner).y, this.angleOf(owner), new Set());
+  }
+
+  private blast(owner: Owner, dmgMult: number, radiusMult: number): void {
+    const f = this.body(owner);
+    const ratio = Math.min(LAND_RATIO_CAP, this.speedOf(owner) / CAR_MAX_SPEED);
+    const r = this.blastRadius(owner, radiusMult);
+    this.relay(owner, `light-land:${Math.round(r)}:${radiusMult > 1 ? 1 : 0}`);
+    this.blastFx(owner, r, radiusMult > 1);
+    const dmg = Math.round((LAND_DAMAGE + LAND_BONUS_DAMAGE * ratio) * dmgMult);
+    for (const t of [...this.targets(owner)]) {
+      if (!t.active || t.hp <= 0 || Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) > r) continue;
+      t.takeDamage(dmg);
+      if (owner === 'player') this.arena.recordMasteryStat('drillHits', 1);
+    }
+  }
+
+  private blastFx(owner: Owner, r: number, perfect: boolean): void {
+    const f = this.body(owner);
+    this.fx(owner).boom(f.x, f.y, r, { color: perfect ? LIGHT.ember : LIGHT.gold, shards: perfect ? 18 : 11 });
+    this.arena.scene.cameras.main.shake(perfect ? 220 : 130, perfect ? 0.007 : 0.004);
+  }
+
+  // ── Click: sun blast ─────────────────────────────────────────────────────
+
+  private fireBlast(owner: Owner, angle: number): void {
+    const { scene, projectiles } = this.arena;
+    const f = this.body(owner);
+    const up = this.liftOf(owner, scene.time.now);
+    const x = f.x + Math.cos(angle) * 24, y = f.y - up + Math.sin(angle) * 24;
+    const proj = new Projectile(scene, x, y, 'proj-light-sun', BLAST_DAMAGE, owner === 'player');
+    proj.setTint(this.col(owner)(0xffffff));
+    projectiles.add(proj);
+    proj.launch(Math.cos(angle) * BLAST_SPEED, Math.sin(angle) * BLAST_SPEED);
+    (proj.body as Phaser.Physics.Arcade.Body).setAngularVelocity(420);
+    // The phase goes on first; the hit itself is an ordinary one.
+    proj.hitOverride = (t) => {
+      if (t instanceof Fighter && !this.isReplica(owner)) {
+        t.lightPhaseStacks = Math.min(PHASE_MAX, t.lightPhase + 1);
+        t.lightPhaseUntil = Date.now() + PHASE_MS;
+        this.fx(owner).ring(t.x, t.y, 40, 14, LIGHT.pale, 300, 3, 8);
+      }
+      return false;
+    };
+    this.blasts.push({ proj, owner, trail: [{ x, y }] });
+    const fx = this.fx(owner);
+    fx.flare(x, y, 0.55, 11, LIGHT.gold, angle);
+    fx.shards(x, y, 4, { speed: 150, angle, spread: 0.6, size: 10, color: LIGHT.amber, depth: 9 });
+    this.avatar(owner)?.play('punch', angle);
+  }
+
+  private updateBlasts(): void {
+    this.blasts = this.blasts.filter((b) => {
+      if (!b.proj.active) return false;
+      b.trail.push({ x: b.proj.x, y: b.proj.y });
+      if (b.trail.length > 13) b.trail.shift();
+      return true;
+    });
+  }
+
+  /**
+   * Phase, the other half: shots a phased foe has just fired may come out phased themselves, and a
+   * phased shot has nothing to hit when Light is moving fast. Each shot is rolled once.
+   */
+  private phaseShots(isPlayerLight: boolean, isNpcLight: boolean): void {
+    for (const o of this.arena.projectiles.getChildren()) {
+      const p = o as Projectile;
+      if (!p.active || this.seenShots.has(p)) continue;
+      this.seenShots.add(p);
+      const light: Owner = p.isFromPlayer ? 'npc' : 'player';
+      if (p.isHeal || !(light === 'player' ? isPlayerLight : isNpcLight)) continue;
+      let shooter = p.isFromPlayer ? this.arena.player : this.arena.npc;
+      if (!p.isFromPlayer) {
+        // Several foes can share that side: it is whoever the shot has just left.
+        let best = Infinity;
+        for (const e of this.arena.enemies) {
+          const d = Phaser.Math.Distance.Between(p.x, p.y, e.x, e.y);
+          if (e.active && d < best) { best = d; shooter = e; }
         }
       }
-    }
-    for (const r of shattered) {
-      const idx = arr.indexOf(r);
-      if (idx >= 0) arr.splice(idx, 1);
-    }
-  }
-
-  /** Driving over a ramp: three lances out of the prism, and a boost if it was your own. */
-  private rideRamp(ramp: LightRamp, f: Fighter, isOwner: boolean, time: number): void {
-    this.launchRampLances(ramp);
-    // Hitting the ramp: the light breaks apart into its spectrum along the heading.
-    this.fx(ramp.owner).boom(ramp.x, ramp.y, 54, { color: LIGHT.cyan, shards: 8, mark: false });
-    if (!isOwner) return;
-    if (ramp.owner === 'player') {
-      this.carBoostUntil = time + RAMP_BOOST_MS;
-      this.arena.recordMasteryStat('rampRides', 1);
-    } else this.npcCarBoostUntil = time + RAMP_BOOST_MS;
-    this.arena.showFloatingText(f.x, f.y - 30, '⚡ RAMP BOOST', '#66ddff');
-  }
-
-  /** A ramp reached with R held: R let go in time fires the drill, otherwise it is ridden as normal. */
-  private resolvePendingDrill(time: number): void {
-    const pending = this.pendingDrill;
-    if (!pending) return;
-    const { ramp } = pending;
-    if (!this.ramps.includes(ramp)) { this.pendingDrill = null; return; }
-    if (this.lanceHeld && !this.arena.rKey.isDown && time <= pending.until) {
-      this.pendingDrill = null;
-      this.launchPrismDrill(ramp, time);
-      this.ramps.splice(this.ramps.indexOf(ramp), 1);
-    } else if (time > pending.until || !this.lanceHeld) {
-      this.pendingDrill = null;
-      this.rideRamp(ramp, this.arena.player, true, time);
+      if (Math.random() >= PHASE_SHOT_CHANCE * shooter.lightPhase) continue;
+      const prev = p.hitOverride;
+      p.hitOverride = (t) => (t === this.body(light) && this.movingAt(light) >= PHASE_SHOT_SPEED) || (prev?.(t) ?? false);
+      p.setAlpha(0.45);
+      p.setTint(this.col(light)(LIGHT.pale));
+      this.fx(light).sparkle(p.x, p.y, 3, 16, 11, LIGHT.pale);
     }
   }
 
-  private launchPrismDrill(ramp: LightRamp, time: number): void {
-    const { scene, player } = this.arena;
-    const ratio = this.carSpeed / CAR_MAX_SPEED;
-    this.carSpeed = 0;
-    this.lanceHeld = false;
-    player.setScale(1);
-    this.lanceView = null;
-    this.destroyAccelBar();
-    this.updateDangerVignette(0);
-
-    const dmg = DRILL_MIN_DAMAGE + Math.round((DRILL_MAX_DAMAGE - DRILL_MIN_DAMAGE) * ratio);
-    // The lance being fed into the ramp and coming out the far side as a drill.
-    this.pfx.flash(ramp.x, ramp.y, 26, 11, LIGHT.red);
-    this.pfx.beam(player.x, player.y, ramp.x, ramp.y, LIGHT.red, 9, 220);
-    this.pfx.shards(ramp.x, ramp.y, 8, { speed: 300, angle: ramp.angle, spread: 0.8, color: LIGHT.ember, depth: 10 });
-    scene.cameras.main.shake(140, 0.004);
-    this.drills.push({
-      x: ramp.x, y: ramp.y, angle: ramp.angle, speed: DRILL_SPEED, dmg,
-      hitTarget: null, nextStunAt: 0, nextTickAt: 0, until: time + DRILL_LIFETIME_MS,
-    });
-    this.arena.showFloatingText(player.x, player.y - 30, '🔻 PRISM DRILL', '#ff4422');
-  }
-
-  private updateDrills(time: number, delta: number): void {
-    if (this.drills.length === 0) return;
-    const dtS = delta / 1000;
-    const { width: W, height: H } = this.arena;
-    for (let i = this.drills.length - 1; i >= 0; i--) {
-      const d = this.drills[i];
-      if (time >= d.until) { this.drills.splice(i, 1); continue; }
-
-      d.x += Math.cos(d.angle) * d.speed * dtS;
-      d.y += Math.sin(d.angle) * d.speed * dtS;
-
-      if (d.x < -20 || d.x > W + 20 || d.y < -20 || d.y > H + 20) {
-        this.drills.splice(i, 1);
-        continue;
-      }
-
-      // Inside somebody the drill crawls and grinds damage in on a fast tick; once it is out the far
-      // side it picks its full speed back up.
-      let inside: Fighter | null = null;
-      for (const t of this.arena.enemies) {
-        if (!t.active || t.hp <= 0) continue;
-        if (Phaser.Math.Distance.Between(d.x, d.y, t.x, t.y) <= DRILL_HIT_RADIUS) { inside = t; break; }
-      }
-      if (!inside) {
-        d.hitTarget = null;
-        d.speed = DRILL_SPEED;
-        continue;
-      }
-      const t = inside;
-      if (d.hitTarget !== t) {
-        d.hitTarget = t;
-        d.nextTickAt = time;
-        d.nextStunAt = time;
-        // Biting in: the drill throws its spectrum back out of the wound.
-        this.pfx.boom(t.x, t.y, 46, { color: LIGHT.red, shards: 7, mark: false, duration: 300 });
-        this.arena.recordMasteryStat('drillHits', 1);
-      }
-      d.speed = DRILL_GRIND_SPEED;
-      if (time >= d.nextTickAt) {
-        d.nextTickAt = time + DRILL_DAMAGE_TICK_MS;
-        t.takeDamage(d.dmg);
-        this.pfx.shards(t.x, t.y, 2, { speed: 220, angle: d.angle + Math.PI, spread: 1.2, color: LIGHT.ember, depth: 10 });
-      }
-      if (time >= d.nextStunAt) {
-        d.nextStunAt = time + DRILL_STUN_TICK_MS;
-        if (t === this.arena.player) this.playerStunUntil = Math.max(this.playerStunUntil, time + DRILL_STUN_MS);
-        else this.npcStunUntil = Math.max(this.npcStunUntil, time + DRILL_STUN_MS);
-      }
-    }
-  }
-
-  private launchRampLances(ramp: LightRamp, chain?: Set<LightRamp>): void {
+  /** Prismatic: five lances fanned out along a heading, whether from a landing or a ramp they set off. */
+  private launchLances(owner: Owner, x: number, y: number, angle: number, spent: Set<LightRamp>): void {
     const { scene, projectiles } = this.arena;
-    const prismatic = this.focus(ramp.owner, 'prismatic');
-    const n = prismatic ? PRISMATIC_LANCES : 3;
-    const colors = prismatic ? [LIGHT.prismR, LIGHT.gold, LIGHT.prismG, LIGHT.cyan, LIGHT.prismB] : [LIGHT.prismR, LIGHT.prismG, LIGHT.prismB];
-    const spent = chain ?? new Set<LightRamp>();
-    spent.add(ramp);
-    const isPlayerOwned = ramp.owner === 'player';
-    const ratio = (ramp.owner === 'player' ? this.carSpeed : this.npcCarSpeed) / CAR_MAX_SPEED;
-    const dmg = chain ? PRISMATIC_CHAIN_DAMAGE : LANCE_BASE_DAMAGE + Math.round(LANCE_MAX_BONUS_DAMAGE * ratio * ratio);
-    for (let i = 0; i < n; i++) {
-      const a = ramp.angle + (i - (n - 1) / 2) * Phaser.Math.DegToRad(RAMP_LANCE_SPREAD_DEG);
-      const proj = new Projectile(scene, ramp.x, ramp.y, 'proj-light-triangle', dmg, isPlayerOwned);
-      proj.setTint(colors[i]);
+    const colors = [LIGHT.prismR, LIGHT.gold, LIGHT.prismG, LIGHT.cyan, LIGHT.prismB];
+    for (let i = 0; i < PRISMATIC_LANCES; i++) {
+      const a = angle + (i - (PRISMATIC_LANCES - 1) / 2) * Phaser.Math.DegToRad(RAMP_LANCE_SPREAD_DEG);
+      const proj = new Projectile(scene, x, y, 'proj-light-triangle', PRISMATIC_CHAIN_DAMAGE, owner === 'player');
+      proj.setTint(colors[i]).setRotation(a);
       projectiles.add(proj);
       proj.launch(Math.cos(a) * RAMP_LANCE_SPEED, Math.sin(a) * RAMP_LANCE_SPEED);
-      if (prismatic) this.prismLances.push({ proj, owner: ramp.owner, spent });
+      this.prismLances.push({ proj, owner, spent });
     }
-    // The prism doing its one job: white in, three colours out.
-    this.fx(ramp.owner).flare(ramp.x, ramp.y, 0.8, 11, LIGHT.white, ramp.angle);
+    // The prism doing its one job: white in, every colour out.
+    this.fx(owner).flare(x, y, 0.8, 11, LIGHT.white, angle);
   }
 
   /** Prismatic: a lance flying into another of its owner's ramps sets that one off, once each per chain. */
@@ -1314,87 +1442,131 @@ export class LightKit {
     for (const l of [...this.prismLances]) {
       for (const r of l.owner === 'player' ? this.ramps : this.npcRamps) {
         if (l.spent.has(r) || Phaser.Math.Distance.Between(l.proj.x, l.proj.y, r.x, r.y) > RAMP_TRIGGER_RADIUS) continue;
-        this.launchRampLances(r, l.spent);
+        l.spent.add(r);
+        this.launchLances(l.owner, r.x, r.y, r.angle, l.spent);
         this.fx(l.owner).boom(r.x, r.y, 54, { color: LIGHT.cyan, shards: 8, mark: false });
       }
     }
   }
 
-  // ── Light Trick ──────────────────────────────────────────────────────────
+  // ── F: Light Trick ───────────────────────────────────────────────────────
 
-  private triggerLightTrick(owner: 'player' | 'npc', time: number, caster: Fighter, targets: Fighter[]): void {
+  private nearFoe(owner: Owner): boolean {
+    const f = this.body(owner);
+    const r = splashOf(f, TRICK_RADIUS);
+    return this.targets(owner).some((t) => t.active && t.hp > 0 && Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) <= r);
+  }
+
+  /** A trick needs a stage: the first one of a jump, or somebody close enough to show off to. */
+  private trickCounts(owner: Owner): boolean {
+    const air = this.stunts[owner].air;
+    return air ? air.tricks === 0 : this.nearFoe(owner);
+  }
+
+  private trick(owner: Owner, time: number): void {
+    const f = this.body(owner);
     const fx = this.fx(owner);
-    // A flick of the wrist that pops the light around you.
+    const counts = this.trickCounts(owner);
+    const y = f.y - this.liftOf(owner, time);
     this.avatar(owner)?.play('clap');
-    const trickR = splashOf(caster, TRICK_RADIUS);
-    fx.flash(caster.x, caster.y, trickR * 0.5, 9, LIGHT.pale);
-    fx.ring(caster.x, caster.y, 10, trickR, LIGHT.pale, 320, 4, 8);
-    fx.sparkle(caster.x, caster.y, 7, trickR * 0.8, 11, LIGHT.glow);
-
-    let hit = false;
-    for (const t of targets) {
-      if (!t.active || t.hp <= 0) continue;
-      if (Phaser.Math.Distance.Between(caster.x, caster.y, t.x, t.y) <= trickR) {
-        const hx = t.x, hy = t.y;
-        t.takeDamage(TRICK_DAMAGE);
-        fx.shards(hx, hy, 4, { speed: 190, size: 11, color: LIGHT.pale, depth: 10 });
-        if (owner === 'player') this.arena.recordMasteryStat('trickHits', 1);
-        hit = true;
-      }
-    }
-
-    // F+ Javelin Burst: if the trick also catches a prism ramp — either fighter's — that ramp
-    // fires 12 javelins (owned by the ramp's owner) and both boosts are granted at once.
-    const rampHit = this.upgraded(owner, 'f') ? this.trickRampNear(caster.x, caster.y) : null;
-
-    if (rampHit) {
-      this.launchJavelinBurst(rampHit);
-      fx.boom(rampHit.x, rampHit.y, 70, { color: LIGHT.cyan, shards: 12, mark: false });
-      const boostUntil = time + Math.max(TRICK_BOOST_MS, RAMP_BOOST_MS);
-      if (owner === 'player') this.carBoostUntil = boostUntil; else this.npcCarBoostUntil = boostUntil;
-      this.arena.showFloatingText(caster.x, caster.y - 30, '🌟 JAVELIN BURST', '#66ddff');
-    } else if (hit) {
-      if (owner === 'player') this.carBoostUntil = time + TRICK_BOOST_MS;
-      else this.npcCarBoostUntil = time + TRICK_BOOST_MS;
-      this.arena.showFloatingText(caster.x, caster.y - 30, '✨ LIGHT TRICK', '#fff4a8');
-    }
+    if (!counts) { fx.sparkle(f.x, y, 4, 22, 11, LIGHT.steel); return; }
+    const air = this.stunts[owner].air;
+    if (air) air.tricks++;
+    this.addSpeed(owner, TRICK_SPEED);
+    this.boost(owner, time + TRICK_BOOST_MS);
+    this.summonPhotons(owner, false, time);
+    fx.flash(f.x, y, 26, 9, LIGHT.pale);
+    fx.ring(f.x, y, 10, 60, LIGHT.pale, 320, 4, 8);
+    fx.speedLines(f.x, y, this.angleOf(owner), 1.2);
+    if (owner === 'player') this.arena.recordMasteryStat('trickHits', 1);
   }
 
-  private trickRampNear(x: number, y: number): LightRamp | null {
-    for (const r of this.ramps) if (Phaser.Math.Distance.Between(x, y, r.x, r.y) <= TRICK_RADIUS) return r;
-    for (const r of this.npcRamps) if (Phaser.Math.Distance.Between(x, y, r.x, r.y) <= TRICK_RADIUS) return r;
-    return null;
+  private summonPhotons(owner: Owner, orange: boolean, time: number): void {
+    this.loose.summon(owner, orange, time);
+    this.relay(owner, `light-photon:${orange ? 1 : 0}`);
   }
 
-  private launchJavelinBurst(ramp: LightRamp): void {
-    const { scene, projectiles } = this.arena;
-    const isPlayerOwned = ramp.owner === 'player';
-    for (let i = 0; i < F_PLUS_JAVELIN_COUNT; i++) {
-      const a = (i / F_PLUS_JAVELIN_COUNT) * Math.PI * 2;
-      const proj = new Projectile(scene, ramp.x, ramp.y, 'proj-light-triangle', TRICK_DAMAGE, isPlayerOwned);
-      proj.setTint(LIGHT.cyan);
-      projectiles.add(proj);
-      proj.launch(Math.cos(a) * F_PLUS_JAVELIN_SPEED, Math.sin(a) * F_PLUS_JAVELIN_SPEED);
-    }
+  private perfectReward(owner: Owner, time: number): void {
+    this.addSpeed(owner, PERFECT_SPEED);
+    this.boost(owner, time + TRICK_BOOST_MS);
+    this.summonPhotons(owner, true, time);
+    this.fx(owner).speedLines(this.body(owner).x, this.body(owner).y, this.angleOf(owner), 1.8, 8, LIGHT.ember);
+    if (owner === 'player') this.arena.recordMasteryStat('trickHits', 1);
   }
 
   /**
-   * Bot synergy (F+ Javelin Burst): the bot is standing on a ramp close enough for Light Trick
-   * to pop it. Side-effect-free; the kit owns the radius and the upgrade check.
+   * F+ Perfect Landing: the second press of a jump. True when the press was spent on it, whether or
+   * not it was on time — one go per jump, so it can't be mashed.
    */
-  npcTrickRampReady(): boolean {
-    const npc = this.arena.npc;
-    return this.upgraded('npc', 'f') && this.trickRampNear(npc.x, npc.y) !== null;
+  private tryPerfect(time: number): boolean {
+    if (!this.arena.hasUpgrade('f')) return false;
+    const st = this.stunts.player;
+    if (st.air) {
+      if (st.air.tricks === 0) return false;
+      if (st.air.perfect || st.air.fluffed) return true;
+      this.playerAvatar?.play('clap');
+      if (st.air.until - time <= PERFECT_BEFORE_MS) {
+        st.air.perfect = true;
+        this.pfx.flash(this.arena.player.x, this.arena.player.y, 22, 9, LIGHT.ember);
+      } else {
+        st.air.fluffed = true;
+        this.pfx.steam(this.arena.player.x, this.arena.player.y - 20, 0);
+      }
+      return true;
+    }
+    if (time > st.graceUntil) return false;
+    // A hair late: the first blast has gone, so what the timing was worth goes off on top of it.
+    st.graceUntil = 0;
+    this.playerAvatar?.play('clap');
+    this.blast('player', PERFECT_DAMAGE_MULT - 1, PERFECT_RADIUS_MULT);
+    this.perfectReward('player', time);
+    return true;
   }
 
-  // ── Q — Supernova ────────────────────────────────────────────────────────
+  // ── E: Blink's hold ──────────────────────────────────────────────────────
 
-  private novaOf(owner: 'player' | 'npc'): LightNova | null {
+  /** Root where you are, facing the aim, for a second (and on for as long as E+ holds the key). */
+  private startHold(owner: Owner, time: number, key: boolean): void {
+    const f = this.body(owner);
+    this.stunts[owner].hold = { from: time, until: time + BLINK_HOLD_MS, key };
+    this.leaveFlickerGhost(owner, f.x, f.y, this.angleOf(owner), time);
+    this.fx(owner).ring(f.x, f.y, 50, 12, LIGHT.glass, 340, 3, 8);
+  }
+
+  /** E+: 0 through the first second, then up to 1 as the steam builds. */
+  private steamHeat(time: number): number {
+    const hold = this.stunts.player.hold;
+    return hold?.key ? Phaser.Math.Clamp((time - hold.until) / E_PLUS_MAX_HOLD_MS, 0, 1) : 0;
+  }
+
+  private releaseHold(owner: Owner, time: number): void {
+    const st = this.stunts[owner];
+    const hold = st.hold;
+    if (!hold) return;
+    const f = this.body(owner);
+    const heat = hold.key ? this.steamHeat(time) : 0;
+    st.hold = null;
+    const angle = this.angleOf(owner);
+    this.boost(owner, time + (hold.key ? Phaser.Math.Linear(E_PLUS_BOOST_MIN_MS, E_PLUS_BOOST_MAX_MS, heat) : BLINK_BOOST_MS));
+    this.blinkFlash(owner, f.x, f.y, angle, 1 + heat * 0.8);
+    if (heat > 0) {
+      // Everything wound in comes out at once, scaled by how long it was held.
+      this.addSpeed(owner, TRICK_SPEED * heat);
+      this.fx(owner).boom(f.x, f.y, 40 + heat * 70, {
+        color: mixColor(LIGHT.ember, LIGHT.red, heat), shards: 5 + Math.round(heat * 10), mark: false,
+      });
+      this.arena.scene.cameras.main.shake(120 + heat * 160, 0.003 + heat * 0.004);
+    }
+  }
+
+  // ── Q: Supernova ─────────────────────────────────────────────────────────
+
+  private novaOf(owner: Owner): LightNova | null {
     return owner === 'player' ? this.playerNova : this.npcNova;
   }
 
-  /** How long a beam this much speed buys. Redline's doubled top end is capped at NOVA_MAX_MS. */
-  private novaMsFor(owner: 'player' | 'npc', speed: number): number {
+  /** How long this much speed buys. Redline's doubled top end is capped at NOVA_MAX_MS. */
+  private novaMsFor(owner: Owner, speed: number): number {
     return Math.min(NOVA_MAX_MS, (speed / CAR_MAX_SPEED) * (this.focus(owner, 'afterimage') ? AFTERIMAGE_NOVA_MS : NOVA_MS_AT_TOP_SPEED));
   }
 
@@ -1403,230 +1575,320 @@ export class LightKit {
    * whatever the body is actually moving at on foot.
    */
   private playerSpeedNow(): number {
-    const body = this.arena.player.body as Phaser.Physics.Arcade.Body;
-    const onFoot = body ? Math.hypot(body.velocity.x, body.velocity.y) : 0;
-    return Math.max(this.lanceHeld ? this.carSpeed : 0, onFoot);
+    return Math.max(this.lanceHeld ? this.carSpeed : 0, this.movingAt('player'));
   }
 
-  /** True while either side has a beam open — keeps the kit ticking for a borrowed one. */
-  hasActiveNova(): boolean {
-    return this.playerNova !== null || this.npcNova !== null;
+  /** Something of ours is still running, Light in the match or not — keeps the kit ticking for it. */
+  busy(): boolean {
+    return !!(this.playerNova || this.npcNova || this.stunts.player.air || this.stunts.npc.air)
+      || this.loose.busy || this.blasts.length > 0;
   }
 
-  /**
-   * Bot synergy, owner-side: the bot's car has banked enough speed that stopping dead buys a
-   * beam worth the charge. Ramps, tricks, blinks and its own scorch all feed this. Side-effect-free.
-   */
+  // ── Bot reads. All side-effect-free; the kit owns the geometry and the upgrade checks. ──
+
+  /** R → F: a trick would count this instant. */
+  npcTrickReady(): boolean { return !this.npcNova && this.trickCounts('npc'); }
+
+  /** Click: a sun blast would add a stack, or keep the ones there from running out. */
+  npcBlastReady(): boolean {
+    const { player, npc } = this.arena;
+    return !this.npcNova && !this.stunts.npc.ride
+      && (player.lightPhase < PHASE_MAX || player.lightPhaseUntil - Date.now() < 4000)
+      && Phaser.Math.Distance.Between(npc.x, npc.y, player.x, player.y) < 520;
+  }
+
+  /** Everything → Q: enough speed banked that spending it buys a run worth the charge. */
   npcNovaReady(): boolean {
-    return !this.npcNova && this.npcCarSpeed / CAR_MAX_SPEED >= NOVA_BOT_MIN_RATIO;
+    return !this.npcNova && !this.stunts.npc.air && this.npcCarSpeed / CAR_MAX_SPEED >= NOVA_BOT_MIN_RATIO;
   }
 
   /**
-   * Open a Supernova: stop on a dime and let the speed out as light. `durationMs` is the speed
-   * already converted; the default is Subterfuge's Dark Treachery, which borrows the beam onto a
-   * body that was never driving. Public for that reason.
+   * Where the bot points its car: at you, unless one of its own ramps (R) or rails (Q+) lies on the
+   * way — then over the ramp, or down the rail until it takes hold.
    */
-  startNova(owner: 'player' | 'npc', time: number, durationMs = NOVA_FOREIGN_MS): void {
+  private npcSteer(): number {
+    const { player, npc } = this.arena;
+    const to = Math.atan2(player.y - npc.y, player.x - npc.x);
+    if (this.stunts.npc.air) return to;
+    const dist = Phaser.Math.Distance.Between(npc.x, npc.y, player.x, player.y);
+    for (const r of this.npcRamps) {
+      const a = Math.atan2(r.y - npc.y, r.x - npc.x);
+      const d = Phaser.Math.Distance.Between(npc.x, npc.y, r.x, r.y);
+      if (!r.overlapping && d < dist && d < 320 && Math.abs(Phaser.Math.Angle.Wrap(a - to)) < 0.5) return a;
+    }
+    const rail = this.loose.railAt('npc', npc.x, npc.y);
+    if (rail) {
+      const end = this.railEnd(rail, npc.x, npc.y, this.npcCarAngle);
+      return Math.atan2(end.y - npc.y, end.x - npc.x);
+    }
+    return to;
+  }
+
+  /** An online replica's heading and speed, smoothed off its streamed position. */
+  private readReplicaMotion(delta: number): void {
+    const st = this.stunts.npc;
+    const { npc } = this.arena;
+    if (Number.isFinite(st.lastX) && delta > 0) {
+      const dx = npc.x - st.lastX, dy = npc.y - st.lastY;
+      const v = Math.min(NOVA_SPEED, Math.hypot(dx, dy) / (delta / 1000));
+      this.npcCarSpeed += (v - this.npcCarSpeed) * 0.25;
+      if (v > 40) this.npcCarAngle = Phaser.Math.Angle.RotateTo(this.npcCarAngle, Math.atan2(dy, dx), 0.35);
+    }
+    st.lastX = npc.x;
+    st.lastY = npc.y;
+  }
+
+  /**
+   * Go nova: all the speed there is, let out at once. `durationMs` is the speed already converted;
+   * the default is Subterfuge's Dark Treachery, which borrows it onto a body that was never
+   * driving. Public for that reason.
+   */
+  startNova(owner: Owner, time: number, durationMs = NOVA_FOREIGN_MS): void {
     if (this.novaOf(owner)) return;
-    const { player, npc, scene } = this.arena;
-    const f = owner === 'player' ? player : npc;
+    const { player, scene } = this.arena;
+    const f = this.body(owner);
     if (!f?.active || f.hp <= 0) return;
+    this.endAir(owner);
+    const st = this.stunts[owner];
+    st.hold = null; st.ride = null; st.railMs = 0;
     const ptr = scene.input.activePointer;
-    const aimX = owner === 'player' ? ptr.worldX : player.x;
-    const aimY = owner === 'player' ? ptr.worldY : player.y;
+    const aim = owner === 'player' ? Math.atan2(ptr.worldY - f.y, ptr.worldX - f.x) : Math.atan2(player.y - f.y, player.x - f.x);
+    // Corner to corner like a screensaver: never flat enough to shuttle down one line.
+    let dx = Math.cos(aim), dy = Math.sin(aim);
+    dx = (dx < 0 ? -1 : 1) * Math.max(NOVA_MIN_AXIS, Math.abs(dx));
+    dy = (dy < 0 ? -1 : 1) * Math.max(NOVA_MIN_AXIS, Math.abs(dy));
+    const n = Math.hypot(dx, dy);
+    const star = (sx: number): NovaStar => ({ x: f.x, y: f.y, dx: sx * dx / n, dy: sx * dy / n, trail: [], hits: new Map() });
     const nova: LightNova = {
-      owner,
-      angle: Math.atan2(aimY - f.y, aimX - f.x),
-      startedAt: time,
-      endsAt: time + Math.max(250, durationMs),
-      pullX: aimX, pullY: aimY,
-      tickAccum: 0, netAccum: 0, scorchAccum: 0,
+      owner, startedAt: time, endsAt: time + Math.max(250, durationMs),
+      star: star(1), twin: this.focus(owner, 'pulsar') ? star(-1) : null,
+      dashes: 0, fromX: f.x, fromY: f.y,
     };
     if (owner === 'player') this.playerNova = nova; else this.npcNova = nova;
-
-    // Stopped on a dime: every bit of the speed is in the beam now, none of it in the car.
-    (f.body as Phaser.Physics.Arcade.Body | null)?.setVelocity(0, 0);
-    if (owner === 'player') this.carSpeed = 0; else this.npcCarSpeed = 0;
+    this.setSpeed(owner, 0);
 
     const fx = this.fx(owner);
-    fx.flare(f.x, f.y, 1.5, 12, LIGHT.white, nova.angle);
+    fx.flare(f.x, f.y, 1.5, 12, LIGHT.white, aim);
     fx.ring(f.x, f.y, 10, 96, LIGHT.gold, 360, 5, 9);
-    fx.speedLines(f.x, f.y, nova.angle + Math.PI, 1.2, 10, LIGHT.pale);
+    fx.speedLines(f.x, f.y, aim, 1.6, 10, LIGHT.pale);
     scene.cameras.main.shake(220, 0.006);
-    this.arena.showFloatingText(f.x, f.y - 46, `🌟 SUPERNOVA ${(durationMs / 1000).toFixed(1)}s`, '#fff4a8');
   }
 
-  /** End a beam: Q again, the banked speed running out, its caster going down, or a relayed stop. */
-  stopNova(owner: 'player' | 'npc'): void {
+  /** End it: Q again, the banked speed running out, its caster going down, or a relayed stop. */
+  stopNova(owner: Owner): void {
     const nova = this.novaOf(owner);
     if (!nova) return;
+    const f = this.body(owner);
     if (owner === 'player') {
       this.playerNova = null;
       this.arena.setStatusIndicator('light-supernova', null);
       // The replica on the other machine never knew how long this one was going to run.
-      this.arena.broadcastMasteryCast('light-nova-stop');
+      this.relay('player', 'light-nova-stop');
     } else {
       this.npcNova = null;
     }
-    const f = owner === 'player' ? this.arena.player : this.arena.npc;
-    if (f?.active) {
-      // The star goes out: a last flash at the palms and the light scattering off them.
-      const fx = this.fx(owner);
-      fx.flare(f.x, f.y, 0.9, 11, LIGHT.pale, nova.angle);
-      fx.shards(f.x, f.y, 6, { speed: 160, angle: nova.angle, spread: 1.4, size: 11, color: LIGHT.gold, depth: 9 });
+    if (!this.isReplica(owner)) {
+      this.setAngle(owner, Math.atan2(nova.star.dy, nova.star.dx));
+      (f.body as Phaser.Physics.Arcade.Body | null)?.setVelocity(0, 0);
     }
-  }
-
-  /** Beam endpoints for this frame: palms → the wall, however far that is. `back` is Pulsar's second one. */
-  private novaSegment(nova: LightNova, f: Fighter, back = false): { x0: number; y0: number; x1: number; y1: number } {
-    const ang = back ? nova.angle + Math.PI : nova.angle;
-    const cos = Math.cos(ang), sin = Math.sin(ang);
-    const x0 = f.x + cos * NOVA_PALM_OFFSET, y0 = f.y + sin * NOVA_PALM_OFFSET;
-    const len = rayToWall(x0, y0, ang, this.arena.width, this.arena.height);
-    return { x0, y0, x1: x0 + cos * len, y1: y0 + sin * len };
+    if (f?.active) {
+      const fx = this.fx(owner);
+      fx.flare(f.x, f.y, 0.9, 11, LIGHT.pale);
+      fx.shards(f.x, f.y, 9, { speed: 190, size: 12, color: LIGHT.gold, depth: 9 });
+    }
   }
 
   private updateNova(nova: LightNova | null, time: number, delta: number): void {
     if (!nova) return;
     const owner = nova.owner;
-    const { player, npc, scene } = this.arena;
-    const f = owner === 'player' ? player : npc;
-    const isReplica = owner === 'npc' && this.arena.isOnline;
+    const f = this.body(owner);
+    const replica = this.isReplica(owner);
     if (!f?.active || f.hp <= 0 || time >= nova.endsAt) { this.stopNova(owner); return; }
-    // A stunned or frozen caster lets go — unless Unstoppable says nothing sticks. A replica
-    // waits for the owner's own stop instead, since the hold lands on the owner's sim.
+    // A stunned or frozen caster drops out of it — unless Unstoppable says nothing sticks. A
+    // replica waits for the owner's own stop instead, since the hold lands on the owner's sim.
     const held = !f.unstoppable
       && (f.stunnedUntil > Date.now() || f.earthStunnedUntil > time || f.frozenUntil > time);
-    if (held && !isReplica) { this.stopNova(owner); return; }
+    if (held && !replica) { this.stopNova(owner); return; }
 
-    // Where the beam is being pulled: the cursor, or the bot's quarry. A replica's pull point
-    // arrives over the wire (light-nova-aim).
-    if (owner === 'player') {
-      const ptr = scene.input.activePointer;
-      nova.pullX = ptr.worldX; nova.pullY = ptr.worldY;
-    } else if (!isReplica) {
-      nova.pullX = player.x; nova.pullY = player.y;
+    const speed = NOVA_SPEED * (this.focus(owner, 'pulsar') ? PULSAR_SPEED_MULT : 1);
+    const star = nova.star;
+    const px = star.x, py = star.y;
+    star.x = f.x; star.y = f.y;
+    if (!replica) {
+      const b = f.body as Phaser.Physics.Arcade.Body;
+      // Off whatever stopped it: the arena's edge, or any wall a mode has put up. A bot is held in
+      // from the edge by a clamp that never sets `blocked`, so stopping dead near one counts too.
+      const { width: W, height: H } = this.arena;
+      const least = star.trail.length > 1 ? speed * (delta / 1000) * 0.1 : -1;
+      const stopX = Math.abs(star.x - px) < least, stopY = Math.abs(star.y - py) < least;
+      let bounced = false;
+      if (star.dx < 0 ? b.blocked.left || (stopX && star.x < 45) : b.blocked.right || (stopX && star.x > W - 45)) { star.dx = -star.dx; bounced = true; }
+      if (star.dy < 0 ? b.blocked.up || (stopY && star.y < 45) : b.blocked.down || (stopY && star.y > H - 45)) { star.dy = -star.dy; bounced = true; }
+      if (bounced) this.novaBounce(nova, time);
+      b.setVelocity(star.dx * speed, star.dy * speed);
+    } else if (Math.hypot(star.x - px, star.y - py) > 4) {
+      const a = Math.atan2(star.y - py, star.x - px);
+      star.dx = Math.cos(a); star.dy = Math.sin(a);
     }
-    const want = Math.atan2(nova.pullY - f.y, nova.pullX - f.x);
-    const diff = Phaser.Math.Angle.Wrap(want - nova.angle);
-    const pulsar = this.focus(owner, 'pulsar');
-    const maxTurn = NOVA_TURN_RATE * (pulsar ? PULSAR_TURN_MULT : 1) * (delta / 1000);
-    nova.angle += Phaser.Math.Clamp(diff, -maxTurn, maxTurn);
-    (f.body as Phaser.Physics.Arcade.Body | null)?.setVelocity(0, 0);
+    this.novaStrike(nova, star, px, py, time);
 
-    // Online: keep the peer's replica of the beam pointing where ours points.
-    if (owner === 'player' && this.arena.isOnline) {
-      nova.netAccum += delta;
-      if (nova.netAccum >= NOVA_NET_AIM_MS) { nova.netAccum = 0; this.arena.broadcastMasteryCast('light-nova-aim'); }
-    }
-
-    const seg = this.novaSegment(nova, f);
-    const cos = Math.cos(nova.angle), sin = Math.sin(nova.angle);
-
-    // Damage ticks, the full length of the beam.
-    nova.tickAccum += delta;
-    while (nova.tickAccum >= NOVA_TICK_MS) {
-      nova.tickAccum -= NOVA_TICK_MS;
-      const targets = owner === 'player' ? this.arena.enemies : [player];
-      for (const t of targets) {
-        if (!t?.active || t.hp <= 0) continue;
-        const dx = t.x - seg.x0, dy = t.y - seg.y0;
-        // Pulsar's back beam lies on the same line, starting a palm's width behind him.
-        const ahead = dx * cos + dy * sin;
-        const along = pulsar ? Math.max(ahead, -ahead - NOVA_PALM_OFFSET * 2) : ahead;
-        const perp = Math.abs(-dx * sin + dy * cos);
-        if (along < -NOVA_HIT_PAD || perp > NOVA_HALF_WIDTH + NOVA_HIT_PAD) continue;
-        const hx = t.x, hy = t.y;
-        t.takeDamage(NOVA_TICK_DAMAGE);
-        this.fx(owner).flare(hx, hy, 0.55, 11, LIGHT.pale, nova.angle);
-        if (owner === 'player' && t.hp <= 0) this.arena.recordMasteryStat('speedOLightKills', 1);
-      }
-    }
-
-    // Q+ Solar Dynamo: the beam burns its line into the floor on a beat.
-    if (this.upgraded(owner, 'q')) {
-      nova.scorchAccum += delta;
-      if (nova.scorchAccum >= SCORCH_EVERY_MS) {
-        nova.scorchAccum -= SCORCH_EVERY_MS;
-        const from = pulsar ? this.novaSegment(nova, f, true) : null;
-        this.layScorch(owner, from?.x1 ?? f.x, from?.y1 ?? f.y, seg.x1, seg.y1, time);
-      }
+    if (nova.twin) {
+      const tw = nova.twin, ox = tw.x, oy = tw.y, R = 24;
+      const { width: W, height: H } = this.arena;
+      tw.x += tw.dx * speed * delta / 1000;
+      tw.y += tw.dy * speed * delta / 1000;
+      if (tw.x < R || tw.x > W - R) { tw.dx = tw.x < R ? Math.abs(tw.dx) : -Math.abs(tw.dx); tw.x = Phaser.Math.Clamp(tw.x, R, W - R); }
+      if (tw.y < R || tw.y > H - R) { tw.dy = tw.y < R ? Math.abs(tw.dy) : -Math.abs(tw.dy); tw.y = Phaser.Math.Clamp(tw.y, R, H - R); }
+      this.novaStrike(nova, tw, ox, oy, time);
     }
 
     if (owner === 'player') {
       this.arena.setStatusIndicator('light-supernova', {
         name: 'Supernova', emoji: '🌟', color: LIGHT.gold, priority: 119, until: nova.endsAt,
-        description: 'Stopped dead, pouring your banked speed out as a beam that reaches the wall. It turns slowly after your cursor. Press Q to let go early.',
+        description: 'All your speed at once: bouncing off every wall and striking whatever is in the way. Press Q to stop early.',
       });
     }
   }
 
-  /** The beam layer and the fuel gauge over each caster. */
+  /** Everything a star passed over this frame, struck once per pass. */
+  private novaStrike(nova: LightNova, star: NovaStar, px: number, py: number, time: number): void {
+    star.trail.push({ x: star.x, y: star.y });
+    if (star.trail.length > 26) star.trail.shift();
+    for (const t of [...this.targets(nova.owner)]) {
+      if (!t?.active || t.hp <= 0) continue;
+      if (distToSegment(t.x, t.y, px, py, star.x, star.y) > NOVA_HIT_RADIUS) continue;
+      const again = time < (star.hits.get(t) ?? 0);
+      star.hits.set(t, time + NOVA_REHIT_MS);
+      if (again) continue;
+      const hx = t.x, hy = t.y;
+      t.takeDamage(NOVA_DAMAGE);
+      this.fx(nova.owner).flare(hx, hy, 0.6, 11, LIGHT.pale, Math.atan2(star.dy, star.dx));
+      this.fx(nova.owner).shards(hx, hy, 5, { speed: 260, angle: Math.atan2(star.dy, star.dx), spread: 0.8, size: 12, color: LIGHT.gold, depth: 10 });
+      if (nova.owner === 'player' && t.hp <= 0) this.arena.recordMasteryStat('speedOLightKills', 1);
+    }
+  }
+
+  /** Off a wall: one dash done. Q+ leaves every third one behind as a rail. */
+  private novaBounce(nova: LightNova, time: number): void {
+    const { owner, star } = nova;
+    nova.dashes++;
+    this.fx(owner).ring(star.x, star.y, 8, 46, LIGHT.gold, 240, 4, 8);
+    this.fx(owner).shards(star.x, star.y, 5, { speed: 200, angle: Math.atan2(star.dy, star.dx), spread: 1, size: 11, depth: 9 });
+    this.arena.scene.cameras.main.shake(60, 0.002);
+    if (this.upgraded(owner, 'q') && nova.dashes % RAIL_EVERY_DASHES === 0) {
+      this.loose.layRail(owner, nova.fromX, nova.fromY, star.x, star.y, time);
+      this.relay(owner, `light-ray:${[nova.fromX, nova.fromY, star.x, star.y].map(Math.round).join(':')}`);
+    }
+    nova.fromX = star.x;
+    nova.fromY = star.y;
+  }
+
   private paintNovas(time: number): void {
     if (!this.playerNova && !this.npcNova) {
       if (this.novaGfx) this.novaGfx.clear();
       return;
     }
-    if (!this.novaGfx || !this.novaGfx.active) this.novaGfx = this.arena.scene.add.graphics().setDepth(6);
+    // Under the fighters: the star burns behind the body, which stays readable in the middle of it.
+    if (!this.novaGfx || !this.novaGfx.active) this.novaGfx = this.arena.scene.add.graphics().setDepth(4.5);
     const g = this.novaGfx;
     g.clear();
     for (const nova of [this.playerNova, this.npcNova]) {
       if (!nova) continue;
-      const f = nova.owner === 'player' ? this.arena.player : this.arena.npc;
-      if (!f?.active) continue;
-      const tint = this.col(nova.owner);
-      const seg = this.novaSegment(nova, f);
-      const span = Math.max(1, nova.endsAt - nova.startedAt);
-      const fuel = Phaser.Math.Clamp((nova.endsAt - time) / span, 0, 1);
-      LightFx.drawNova(g, tint, seg.x0, seg.y0, seg.x1, seg.y1, fuel, this.vizT);
-      if (this.focus(nova.owner, 'pulsar')) {
-        const back = this.novaSegment(nova, f, true);
-        LightFx.drawNova(g, tint, back.x0, back.y0, back.x1, back.y1, fuel, this.vizT);
-      }
-      // The fuel gauge: the speed that is left, burning down from gold to ember.
-      if (nova.owner === 'npc' && this.arena.isOnline) continue;
-      const bw = 52, bh = 6, bx = f.x - bw / 2, by = f.y - 56;
-      g.fillStyle(0x000000, 0.55);
-      g.fillRoundedRect(bx - 2, by - 2, bw + 4, bh + 4, 3);
-      g.fillStyle(tint(mixColor(LIGHT.ember, LIGHT.gold, fuel)), 1);
-      g.fillRoundedRect(bx, by, Math.max(2, bw * fuel), bh, 2);
-      g.fillStyle(tint(LIGHT.white), 0.9);
-      g.fillCircle(bx + bw * fuel, by + bh / 2, 3 + Math.sin(this.vizT * 20));
+      const fuel = this.isReplica(nova.owner) ? 1
+        : Phaser.Math.Clamp((nova.endsAt - time) / Math.max(1, nova.endsAt - nova.startedAt), 0, 1);
+      const f = this.body(nova.owner);
+      LightFx.drawNovaStar(g, this.col(nova.owner), f.x, f.y, nova.star.trail, fuel, this.vizT);
+      if (nova.twin) LightFx.drawNovaStar(g, this.col(nova.owner), nova.twin.x, nova.twin.y, nova.twin.trail, fuel, -this.vizT, 0.85);
     }
   }
 
-  // ── Q+ Solar Dynamo ──────────────────────────────────────────────────────
+  // ── Q+ Light Rail ────────────────────────────────────────────────────────
 
-  private layScorch(owner: 'player' | 'npc', x0: number, y0: number, x1: number, y1: number, time: number): void {
-    this.scorches.push({ x1: x0, y1: y0, x2: x1, y2: y1, owner, until: time + SCORCH_LIFE_MS, seed: Math.random() * 99 });
-    const mine = this.scorches.filter((s) => s.owner === owner);
-    if (mine.length > SCORCH_MAX) this.scorches.splice(this.scorches.indexOf(mine[0]), 1);
-    // A puff of embers off the fresh line.
-    const k = 0.3 + Math.random() * 0.5;
-    this.fx(owner).sparkle(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, 4, 30, 5, LIGHT.ember);
+  /** The end of a rail you are headed for — or the far one, if you are all but there already. */
+  private railEnd(r: LightRail, x: number, y: number, heading: number): { x: number; y: number } {
+    const a = { x: r.x1, y: r.y1 }, b = { x: r.x2, y: r.y2 };
+    const forward = (r.x2 - r.x1) * Math.cos(heading) + (r.y2 - r.y1) * Math.sin(heading) >= 0;
+    const [near, far] = forward ? [b, a] : [a, b];
+    return Math.hypot(near.x - x, near.y - y) < 130 ? far : near;
   }
 
-  private updateScorches(time: number): void {
-    for (let i = this.scorches.length - 1; i >= 0; i--) {
-      if (time >= this.scorches[i].until) this.scorches.splice(i, 1);
+  private updateRide(owner: Owner, time: number, delta: number, driving: boolean): void {
+    if (this.isReplica(owner)) return;
+    const st = this.stunts[owner];
+    const f = this.body(owner);
+    const b = f.body as Phaser.Physics.Arcade.Body | null;
+    if (!b || !f.active || f.hp <= 0) { st.ride = null; return; }
+    if (st.ride) {
+      const dx = st.ride.toX - f.x, dy = st.ride.toY - f.y;
+      const d = Math.hypot(dx, dy);
+      if (d <= RAIL_RIDE_SPEED * delta / 1000 + 6 || time >= st.ride.until) { this.railSlam(owner, time); return; }
+      this.setAngle(owner, Math.atan2(dy, dx));
+      b.setVelocity(dx / d * RAIL_RIDE_SPEED, dy / d * RAIL_RIDE_SPEED);
+      this.fx(owner).speedLines(f.x, f.y, this.angleOf(owner), 1.1, 8, LIGHT.gold);
+      return;
     }
+    const rail = driving && !st.air && !st.hold && !this.novaOf(owner) ? this.loose.railAt(owner, f.x, f.y) : null;
+    st.railMs = Phaser.Math.Clamp(st.railMs + (rail ? delta : -delta), 0, RAIL_ENGAGE_MS);
+    if (!rail || st.railMs < RAIL_ENGAGE_MS) return;
+    st.railMs = 0;
+    const end = this.railEnd(rail, f.x, f.y, this.angleOf(owner));
+    st.ride = { toX: end.x, toY: end.y, until: time + 1300 };
+    this.fx(owner).flare(f.x, f.y, 1.2, 12, LIGHT.white, this.angleOf(owner));
   }
 
-  private isOnScorch(owner: 'player' | 'npc', x: number, y: number): boolean {
-    for (const s of this.scorches) {
-      if (s.owner === owner && distToSegment(x, y, s.x1, s.y1, s.x2, s.y2) <= SCORCH_HALF_WIDTH) return true;
+  /** The end of the line. Your speed comes through it untouched — unless you were redlining. */
+  private railSlam(owner: Owner, time: number): void {
+    const st = this.stunts[owner];
+    const f = this.body(owner);
+    st.ride = null;
+    (f.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+    const r = splashOf(f, RAIL_SLAM_RADIUS);
+    this.railSlamFx(owner, f.x, f.y, r);
+    this.relay(owner, `light-rail:${Math.round(f.x)}:${Math.round(f.y)}`);
+    for (const t of [...this.targets(owner)]) {
+      if (t.active && t.hp > 0 && !this.isSkewered(t) && Phaser.Math.Distance.Between(f.x, f.y, t.x, t.y) <= r) t.takeDamage(RAIL_SLAM_DAMAGE);
     }
-    return false;
+    const riders = owner === 'player' ? this.kebabRiders : this.npcKebabRiders;
+    if (riders.length > 0) this.slamKebab(owner, Phaser.Math.Clamp(this.speedOf(owner) / CAR_MAX_SPEED, 0, 1));
+    else if (owner === 'player' && this.arena.hasUpgrade('click') && this.carSpeed / this.maxSpeed('player') > CLICK_PLUS_DANGER_RATIO) this.wallCrash();
+    if (f.active && f.hp > 0) st.hold = { from: time, until: time + BLINK_HOLD_MS, key: false };
   }
 
-  /** Online replay of the peer's beam: where it is being pulled, and the moment it goes out. */
-  replayNet(id: string, tx: number, ty: number): void {
-    if (id === 'light-nova-aim' && this.npcNova) { this.npcNova.pullX = tx; this.npcNova.pullY = ty; }
-    else if (id === 'light-nova-stop') this.stopNova('npc');
+  private railSlamFx(owner: Owner, x: number, y: number, r: number): void {
+    this.fx(owner).boom(x, y, r, { color: LIGHT.amber, shards: 16 });
+    this.arena.scene.cameras.main.shake(240, 0.008);
+  }
+
+  /** Click+ Redline: into a wall past three quarters of the meter. */
+  private wallCrash(): void {
+    const { player, scene } = this.arena;
+    player.takeDamage(CLICK_PLUS_WALL_DAMAGE);
+    this.pfx.boom(player.x, player.y, 78, { color: LIGHT.red, shards: 12 });
+    scene.cameras.main.shake(200, 0.007);
+    this.carSpeed = 0;
+    this.updateDangerVignette(0);
+  }
+
+  /** Online replay of what the peer's sim decided. Coordinates ride in the id and mirror here. */
+  replayNet(id: string, _tx: number, _ty: number): void {
+    const [head, ...rest] = id.split(':');
+    const n = rest.map((v) => Number(v) || 0);
+    const time = this.arena.scene.time.now;
+    const mx = (x: number): number => this.arena.width - x;
+    const npc = this.arena.npc;
+    switch (head) {
+      case 'light-air': this.startAir('npc', time, Phaser.Math.Clamp(n[0], 200, 3000)); break;
+      case 'light-land': this.endAir('npc'); this.blastFx('npc', Phaser.Math.Clamp(n[0], 20, 400), n[1] > 0); break;
+      case 'light-bomb': this.loose.dropBomb('npc', mx(n[0]), n[1], this.liftOf('npc', time), time); break;
+      case 'light-photon': this.loose.summon('npc', n[0] > 0, time); this.npcAvatar?.play('clap'); this.nfx.ring(npc.x, npc.y, 10, 60, LIGHT.pale, 320, 4, 8); break;
+      case 'light-ray': this.loose.layRail('npc', mx(n[0]), n[1], mx(n[2]), n[3], time); break;
+      case 'light-rail': this.railSlamFx('npc', mx(n[0]), n[1], RAIL_SLAM_RADIUS); break;
+      case 'light-nova-stop': this.stopNova('npc'); break;
+    }
   }
 
   /**
-   * Ruin's FormRevert contract. A Supernova is a stance, not a body — nothing here is a form,
+   * Ruin's FormRevert contract. A Supernova is a state, not a body — nothing here is a form,
    * and car-mode is held on the mouse rather than cast, so breaking it would last one frame.
    */
   revertForms(f: Fighter): string[] {
@@ -1641,11 +1903,8 @@ export class LightKit {
 
   // ── Mastery — Killer Kebab ───────────────────────────────────────────────
 
-  private kebabSlot(): 'e' | 'r' | 'f' | 'q' | null {
-    for (const s of ['e', 'r', 'f', 'q'] as const) {
-      if (this.arena.masteryBindFor(s) === 'killer-kebab') return s;
-    }
-    return null;
+  private hasKebab(): boolean {
+    return this.arena.masteryBindFor('shift') === 'killer-kebab';
   }
 
   /** Ability-bar fill: full while the lance is still enhanced, otherwise the recharge. */
@@ -1677,7 +1936,6 @@ export class LightKit {
     fx.flare(caster.x, caster.y, 1.1, 12, KEBAB_COLOR, angle);
     fx.ring(caster.x, caster.y, 14, 62, KEBAB_COLOR, 420, 5, 9);
     fx.shards(caster.x, caster.y, 8, { speed: 220, size: 15, color: KEBAB_COLOR, depth: 11 });
-    this.arena.showFloatingText(caster.x, caster.y - 40, '🍢 KILLER KEBAB', '#ffaa22');
   }
 
   private isSkewered(f: Fighter): boolean {
@@ -1703,7 +1961,6 @@ export class LightKit {
       speed: 200, angle: owner === 'player' ? this.carAngle : this.npcCarAngle, spread: 1.2,
       size: 13, color: KEBAB_COLOR, depth: 11,
     });
-    this.arena.showFloatingText(target.x, target.y - 30, '🍢 SKEWERED', '#ffaa22');
     return true;
   }
 
@@ -1751,7 +2008,6 @@ export class LightKit {
     r.fighter.skeweredUntil = 0;
     if (timedOut && r.fighter.active && r.fighter.hp > 0) {
       this.fx(owner).shards(r.fighter.x, r.fighter.y, 4, { speed: 130, size: 11, color: KEBAB_COLOR, depth: 11 });
-      this.arena.showFloatingText(r.fighter.x, r.fighter.y - 30, '🍢 SLID FREE', '#ccbb88');
     }
   }
 
@@ -1785,22 +2041,30 @@ export class LightKit {
     fx.flare(caster.x, caster.y, 1.3, 12, LANCE_COLOR_FAST, owner === 'player' ? this.carAngle : this.npcCarAngle);
     fx.ring(caster.x, caster.y, 16, 90, LANCE_COLOR_FAST, 400, 5, 9);
     scene.cameras.main.shake(220, 0.006 + ratio * 0.004);
-    this.arena.showFloatingText(caster.x, caster.y - 44, `💥 KEBAB SLAM ${dmg}`, '#ff6622');
-    // The impact eats all your speed, riders or not.
-    if (owner === 'player') this.carSpeed = 0; else this.npcCarSpeed = 0;
+    // The impact eats all your speed, and any boost that would hand it straight back.
+    this.setSpeed(owner, 0);
+    if (owner === 'player') this.carBoostUntil = 0; else this.npcCarBoostUntil = 0;
   }
 
   // ── Input ────────────────────────────────────────────────────────────────
 
   handleInput(time: number, pointer: Phaser.Input.Pointer, mouseX: number, mouseY: number): void {
-    const { player, scene, eKey, rKey, fKey, qKey } = this.arena;
+    const { player, eKey, rKey, fKey, qKey } = this.arena;
     const playerCtx = this.arena.buildPlayerContext(mouseX, mouseY);
     this.lastAimX = mouseX;
     this.lastAimY = mouseY;
 
-    // Click (hold): Light Lance / car-mode
+    // Click: a sun blast on the press. Keep holding and it becomes the lance (car-mode).
     const down = pointer.leftButtonDown();
-    if (down && !this.lanceHeld) {
+    if (down && this.clickAt < 0) {
+      this.clickAt = time;
+      if (!this.playerNova && player.castAbility('light-lance', playerCtx)) {
+        this.fireBlast('player', Math.atan2(mouseY - player.y, mouseX - player.x));
+      }
+    } else if (!down) {
+      this.clickAt = -1;
+    }
+    if (down && !this.lanceHeld && time - this.clickAt >= LANCE_HOLD_MS) {
       this.lanceHeld = true;
       player.setScale(0.5);
       if (this.carSpeed < 40) {
@@ -1820,83 +2084,46 @@ export class LightKit {
       });
     }
 
-    // Mastery — Killer Kebab takes over whichever slot it is bound to.
-    const kebabSlot = this.arena.masteryActive ? this.kebabSlot() : null;
-    if (kebabSlot) {
-      const kk = kebabSlot === 'e' ? eKey : kebabSlot === 'r' ? rKey : kebabSlot === 'f' ? fKey : qKey;
+    // Mastery — Killer Kebab.
+    const kebab = this.arena.masteryActive ? this.hasKebab() : null;
+    if (kebab) {
+      const kk = this.arena.shiftKey;
       if (Phaser.Input.Keyboard.JustDown(kk)) this.tryCastKebab(time);
     }
 
-    // E: Blink — instantly snap heading to cursor, preserving speed
-    // E+ Steam Charge: hold instead of tap — root in place aiming at the cursor, then release for a
-    // stronger boost the longer you held.
-    if (kebabSlot === 'e') {
-      // slot taken over by the mastery ability
-    } else if (this.arena.hasUpgrade('e')) {
-      if (Phaser.Input.Keyboard.JustDown(eKey)) {
-        if (!this.ePlusHolding && this.blinkCharges > 0 && !this.playerNova) {
-          this.ePlusHolding = true;
-          this.ePlusHoldStart = time;
-          this.pfx.ring(player.x, player.y, 50, 12, LIGHT.glass, 340, 3, 8);
-          this.blinkCharges--;
-          this.blinkRechargeQueue.push(time + this.blinkRechargeMs());
-          this.leaveFlickerGhost('player', player.x, player.y, this.carAngle, time);
-          this.arena.showFloatingText(player.x, player.y - 30, '👁️ FOCUSING', '#88ddff');
-        }
-      }
-      if (Phaser.Input.Keyboard.JustUp(eKey) && this.ePlusHolding) {
-        const heldMs = Phaser.Math.Clamp(time - this.ePlusHoldStart, 0, E_PLUS_MAX_HOLD_MS);
-        const holdRatio = heldMs / E_PLUS_MAX_HOLD_MS;
-        this.ePlusHolding = false;
-        this.carAngle = Math.atan2(mouseY - player.y, mouseX - player.x);
-        this.carBoostUntil = time + Phaser.Math.Linear(E_PLUS_BOOST_MIN_MS, E_PLUS_BOOST_MAX_MS, holdRatio);
-        // Everything wound in comes out at once, scaled by how long it was held.
-        this.blinkFlash('player', player.x, player.y, this.carAngle, 0.8 + holdRatio);
-        this.pfx.boom(player.x, player.y, 40 + holdRatio * 70, {
-          color: mixColor(LIGHT.ember, LIGHT.red, holdRatio),
-          shards: 5 + Math.round(holdRatio * 10), mark: false,
-        });
-        scene.cameras.main.shake(120 + holdRatio * 160, 0.003 + holdRatio * 0.004);
-        this.arena.showFloatingText(player.x, player.y - 30, '🔥 STEAM RELEASE', '#ff6622');
-      }
-    } else if (Phaser.Input.Keyboard.JustDown(eKey)) {
-      if (this.blinkCharges > 0 && !this.playerNova) {
+    // E: Blink — held still for a second to turn round, speed kept. E+ Steam Charge: hold on for more.
+    if (Phaser.Input.Keyboard.JustDown(eKey)) {
+      const st = this.stunts.player;
+      if (this.blinkCharges > 0 && !this.playerNova && !st.hold && !st.ride) {
         this.blinkCharges--;
         this.blinkRechargeQueue.push(time + this.blinkRechargeMs());
-        // Flicker: the shape you were still standing there when you left.
-        this.leaveFlickerGhost('player', player.x, player.y, this.carAngle, time);
-        this.carAngle = Math.atan2(mouseY - player.y, mouseX - player.x);
-        this.carBoostUntil = time + BLINK_BOOST_MS;
-        this.blinkFlash('player', player.x, player.y, this.carAngle);
-        this.arena.showFloatingText(player.x, player.y - 30, '⚡ BLINK', '#88ddff');
+        this.startHold('player', time, this.arena.hasUpgrade('e'));
       }
     }
 
-    // R: Prism Ramp
-    if (kebabSlot !== 'r' && Phaser.Input.Keyboard.JustDown(rKey)) {
-      if (player.castAbility('prism-ramp', playerCtx)) {
-        const angle = this.lanceHeld ? this.carAngle : Math.atan2(mouseY - player.y, mouseX - player.x);
-        this.placeRamp('player', player.x, player.y, angle);
-        this.arena.showFloatingText(player.x, player.y - 30, '🔺 PRISM RAMP', '#88ddff');
+    // R: Prism Ramp. R+ Solar Bombs: in the air it slams you down instead.
+    if (Phaser.Input.Keyboard.JustDown(rKey)) {
+      if (this.stunts.player.air && this.arena.hasUpgrade('r')) {
+        this.land('player', time);
+      } else if (!this.playerNova && !this.stunts.player.ride && player.castAbility('prism-ramp', playerCtx)) {
+        this.placeRamp('player', player.x, player.y, this.lanceHeld ? this.carAngle : Math.atan2(mouseY - player.y, mouseX - player.x));
       }
     }
 
     // F: Light Trick
-    if (kebabSlot !== 'f' && Phaser.Input.Keyboard.JustDown(fKey)) {
-      if (player.castAbility('light-trick', playerCtx)) {
-        this.triggerLightTrick('player', time, player, this.arena.enemies);
-      }
+    if (Phaser.Input.Keyboard.JustDown(fKey)) {
+      if (!this.playerNova && !this.tryPerfect(time) && player.castAbility('light-trick', playerCtx)) this.trick('player', time);
     }
 
-    // Q: Supernova — stop on a dime and spend the speed as a beam. Q again lets go early.
-    if (kebabSlot !== 'q' && Phaser.Input.Keyboard.JustDown(qKey)) {
+    // Q: Supernova — every bit of speed at once. Q again stops early.
+    if (Phaser.Input.Keyboard.JustDown(qKey)) {
       if (this.playerNova) {
         this.stopNova('player');
       } else {
         const speed = this.playerSpeedNow();
         if (speed < NOVA_MIN_SPEED) {
           // Nothing to convert: refused here, so the charge isn't spent on a quarter-second flash.
-          this.arena.showFloatingText(player.x, player.y - 34, '🌟 NO SPEED TO BURN', '#bbaa77');
+          this.pfx.steam(player.x, player.y - 20, 0);
         } else if (player.castAbility('light-supernova', playerCtx)) {
           this.startNova('player', time, this.novaMsFor('player', speed));
         }

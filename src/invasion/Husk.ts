@@ -469,7 +469,7 @@ export class Husk extends Fighter {
     // Out of tune (Sound's Fermata): a quarter of bites misfire.
     if (Date.now() < this.outOfTuneUntil && Math.random() < 0.25) { this.lastTuneMissAt = Date.now(); return; }
     this.look?.onBite(target.x, target.y);
-    this.onBite?.(Math.round(this.biteDamage * damageMult * this.effectDamageMult), target);
+    this.onBite?.(Math.round(this.biteDamage * damageMult * this.effectDamageMult * this.fateOutgoingMult), target);
   }
 
   // ── Per-variant behaviour ────────────────────────────────────────

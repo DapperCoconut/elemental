@@ -27,8 +27,6 @@ export function updateArenaHud(arena: ArenaScene, time: number, delta: number): 
       entry.fill.setSize(entry.maxWidth * arena.iceKit.getCurlingBombCooldownRatio(time), entry.fill.height);
     } else if (entry.abilityId === 'crystal-shredder') {
       entry.fill.setSize(entry.maxWidth * arena.crystalKit.getShredderCooldownRatio(time), entry.fill.height);
-    } else if (entry.abilityId === 'steel-shield') {
-      entry.fill.setSize(entry.maxWidth * arena.metalKit.getSteelShieldCooldownRatio(time), entry.fill.height);
     } else if (entry.abilityId === 'shed-skin') {
       entry.fill.setSize(entry.maxWidth * arena.slimeKit.getShedRatio(), entry.fill.height);
     } else if ((entry.abilityId === 'growth-virus' || entry.abilityId === 'spore-spray')
@@ -150,12 +148,8 @@ export function updateArenaHud(arena: ArenaScene, time: number, delta: number): 
       entry.fill.setSize(entry.maxWidth * arena.psychicKit.getBarRatio(entry.abilityId, time), entry.fill.height);
     } else if (entry.abilityId === 'unstable-orbital') {
       entry.fill.setSize(entry.maxWidth * arena.plasmaKit.getOrbitalCooldownRatio(time), entry.fill.height);
-    } else if (entry.abilityId === 'tarot-of-fate') {
-      entry.fill.setSize(entry.maxWidth * arena.fateKit.getTarotCooldownRatio(time), entry.fill.height);
-    } else if ((entry.abilityId === 'fate-dice-of-doom' || entry.abilityId === 'fate-cursed-talisman')
-        && arena.playerIs('fate') && arena.fateKit.isCurseLocked(entry.abilityId)) {
-      // Purging curse holds these shut for 20s, well past their own cooldowns.
-      entry.fill.setSize(entry.maxWidth * arena.fateKit.getCurseLockRatio(entry.abilityId, time), entry.fill.height);
+    } else if (entry.abilityId === 'fateweaver') {
+      entry.fill.setSize(entry.maxWidth * arena.fateKit.weaverBarRatio(), entry.fill.height);
     } else if (entry.abilityId === 'flame-body') {
       entry.fill.setSize(arena.fireKit.isFlameBodyActive() ? entry.maxWidth : 0, entry.fill.height);
     } else if (entry.abilityId === 'splash') {

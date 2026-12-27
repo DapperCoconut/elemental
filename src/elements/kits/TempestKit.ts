@@ -216,6 +216,8 @@ export interface TempestArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  get shiftKey(): Phaser.Input.Keyboard.Key;
   get elementId(): string;
   get npcElementId(): string;
   get width(): number;
@@ -234,7 +236,7 @@ export interface TempestArenaApi {
   get npcMasteryActive(): boolean;
   /** This side owns the shop upgrade for `slot` (the player's loadout, or a bot/remote one). */
   hasUpgrade(owner: Owner, slot: string): boolean;
-  /** The mastery enhancement bound over `slot`, for the player and for the opponent. */
+  /** The mastery ability on `slot` (only `'shift'` has one), or null. */
   masteryBindFor(slot: string): string | null;
   npcMasteryBindFor(slot: string): string | null;
   /** Credits the local player's mastery progress (the adapter only counts it while they are Tempest). */
@@ -656,16 +658,15 @@ export class TempestKit {
     // One burst per press: two charges held down would otherwise go in one frame.
     if (clicked) p.castAbility('tempest-gale', ctx);
     if (Phaser.Input.Keyboard.JustDown(this.api.eKey)) p.castAbility('tempest-kick', ctx);
-    // Mastery: the key Gale Uppercut was dropped on is the uppercut's, not the ability under it.
-    const up = this.uppercutSlot('player');
+    if (this.hasUppercut('player') && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.doUppercut('player', mouseX, mouseY);
     if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) {
-      if (up === 'r') this.doUppercut('player', mouseX, mouseY); else p.castAbility('tempest-front', ctx);
+      p.castAbility('tempest-front', ctx);
     }
     if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) {
-      if (up === 'f') this.doUppercut('player', mouseX, mouseY); else p.castAbility('tempest-updraft', ctx);
+      p.castAbility('tempest-updraft', ctx);
     }
     if (Phaser.Input.Keyboard.JustDown(this.api.qKey)) {
-      if (up === 'q') this.doUppercut('player', mouseX, mouseY); else p.castAbility('tempest-forecast', ctx);
+      p.castAbility('tempest-forecast', ctx);
     }
   }
 
@@ -1613,13 +1614,9 @@ export class TempestKit {
   }
 
   /** Which slot Gale Uppercut was dropped on, or null. */
-  private uppercutSlot(owner: Owner): 'r' | 'f' | 'q' | null {
-    if (!this.masteryOn(owner)) return null;
-    for (const sl of ['r', 'f', 'q'] as const) {
-      const bind = owner === 'player' ? this.api.masteryBindFor(sl) : this.api.npcMasteryBindFor(sl);
-      if (bind === UPPERCUT_ID) return sl;
-    }
-    return null;
+  private hasUppercut(owner: Owner): boolean {
+    if (!this.masteryOn(owner)) return false;
+    return (owner === 'player' ? this.api.masteryBindFor('shift') : this.api.npcMasteryBindFor('shift')) === UPPERCUT_ID;
   }
 
   private uppercutReady(owner: Owner): boolean {
@@ -1877,7 +1874,7 @@ export class TempestKit {
    * throw holds them there for the juggle and the slam.
    */
   private updateNpcUppercut(): void {
-    if (this.api.isOnline || !this.uppercutSlot('npc') || !this.uppercutReady('npc')) return;
+    if (this.api.isOnline || !this.hasUppercut('npc') || !this.uppercutReady('npc')) return;
     const s = this.sides.npc;
     const f = this.api.npc;
     if (!this.alive(f) || s.grab || s.slam || s.diving || s.rollUntil > this.now || s.dashUntil > this.now) return;
@@ -2259,8 +2256,8 @@ export class TempestKit {
       name: 'Unrelenting Storm', emoji: '🌩️', color: TMP.cloudLit,
       description: 'Your storm never lifts: a rare bolt, the odd hailstone and a few puddles hit your foes, and a breeze leans them toward the right of the screen. It turns black while your Herald\'s weather is live.',
     } : null);
-    const upSlot = this.uppercutSlot('player');
-    set('tempest-uppercut', playerIs && upSlot && !this.uppercutReady('player') ? {
+    const uppercut = this.hasUppercut('player');
+    set('tempest-uppercut', playerIs && uppercut && !this.uppercutReady('player') ? {
       name: 'Gale Uppercut', emoji: '🌪️', color: TMP.white,
       description: 'Recharging. Throw a foe into the air, juggle them higher with Click, and they take damage when they hit the floor.',
       until: this.side('player').upLastAt + UPPERCUT_CD_MS,
@@ -2409,9 +2406,6 @@ export class TempestKit {
     const c = this.nearestCurrent(f.x, f.y, 480);
     return c ? { x: c.x, y: c.y } : null;
   }
-
-  /** Mastery: the key Gale Uppercut was bound over. The kit throws it; the rotation leaves that key alone. */
-  npcUppercutSlot(): 'r' | 'f' | 'q' | undefined { return this.uppercutSlot('npc') ?? undefined; }
 
   /**
    * Mastery synergy: a body this side's uppercut has in the air, inside a burst's reach, with a

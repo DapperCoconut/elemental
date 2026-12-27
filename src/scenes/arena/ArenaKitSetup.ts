@@ -58,10 +58,10 @@ import { InkKit, InkArenaApi } from '../../elements/kits/InkKit';
 import { MathKit, MathArenaApi } from '../../elements/kits/MathKit';
 import type { TimeKit } from '../../elements/kits/TimeKit';
 import { PlasmaKit, PlasmaArenaApi } from '../../elements/kits/PlasmaKit';
-import { MetalKit, MetalArenaApi } from '../../elements/kits/MetalKit';
 import { SoulKit, SoulArenaApi } from '../../elements/kits/SoulKit';
 import { SkinsKit, SkinsArenaApi } from '../../elements/kits/SkinsKit';
 import { StatusHudKit, StatusHudArenaApi } from '../../elements/kits/StatusHudKit';
+import { masteryBinds } from '../../data/Mastery';
 import * as PlayerData from '../../data/PlayerData';
 import type { ArenaScene, ArenaSceneData } from '../ArenaScene';
 
@@ -81,10 +81,10 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       get rKey() { return arena.keyFor('soul', arena.rKey); },
       get fKey() { return arena.keyFor('soul', arena.fKey); },
       get qKey() { return arena.keyFor('soul', arena.qKey); },
+      get shiftKey() { return arena.keyFor('soul', arena.shiftKey); },
       get elementId() { return arena.liveElementFor('soul'); },
       get npcElementId() { return arena.npcElementId; },
       get isInvasion() { return arena.isInvasion; },
-      get isAmalgamBoss() { return arena.worldBossId === 'amalgam'; },
       get width() { return arena.scale.width; },
       get height() { return arena.scale.height; },
       hasUpgrade: (slot) => arena.hasUpgradeFor('soul', slot),
@@ -96,7 +96,6 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
       spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
       showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-      dealAoeDamageFromOwner: (x, y, r, d, owner) => arena.dealAoeDamageFromOwner(x, y, r, d, owner),
       buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
       buildNpcContext: (x, y) => arena.buildNpcContext(x, y),
       get masteryActive() { return arena.soulMasteryOn && arena.playerIs('soul'); },
@@ -129,6 +128,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       get rKey() { return arena.keyFor('hunt', arena.rKey); },
       get fKey() { return arena.keyFor('hunt', arena.fKey); },
       get qKey() { return arena.keyFor('hunt', arena.qKey); },
+      get shiftKey() { return arena.keyFor('hunt', arena.shiftKey); },
       get pointerWasDown() { return arena.pointerWasDown; },
       get elementId() { return arena.liveElementFor('hunt'); },
       get npcElementId() { return arena.npcElementId; },
@@ -186,6 +186,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       get rKey() { return arena.keyFor('growth', arena.rKey); },
       get fKey() { return arena.keyFor('growth', arena.fKey); },
       get qKey() { return arena.keyFor('growth', arena.qKey); },
+      get shiftKey() { return arena.keyFor('growth', arena.shiftKey); },
       get spaceKey() { return arena.keyFor('growth', arena.spaceKey); },
       get pointerWasDown() { return arena.pointerWasDown; },
       get nukeChanneling() { return arena.nukeChanneling; },
@@ -233,7 +234,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
   arena.fKeyWasDown = false;
   // Quantum's binds are answered live by `quantumBindFor` rather than read from a table.
   arena.masterySlotBinds = arena.showcase ? arena.showcase.script.binds ?? {} : arena.legends ? { ...arena.legends.you.binds } : PlayerData.isMasteryEnabled(arena.elementId) && !arena.cityRun && !arena.inVoid && !arena.playerLoadout
-    ? PlayerData.getMasteryBinds(arena.elementId)
+    ? masteryBinds(arena.elementId)
     : {};
   arena.fireBurstWindow = [];
   arena.fireMasteryTrackedEnemies = new WeakSet<Fighter>();
@@ -255,6 +256,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       get fKey() { return arena.keyFor('fire', arena.fKey); },
       get rKey() { return arena.keyFor('fire', arena.rKey); },
       get qKey() { return arena.keyFor('fire', arena.qKey); },
+      get shiftKey() { return arena.keyFor('fire', arena.shiftKey); },
       get nukeChanneling() { return arena.nukeChanneling; },
       get width() { return arena.scale.width; },
       get height() { return arena.scale.height; },
@@ -334,6 +336,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       get rKey() { return arena.keyFor('water', arena.rKey); },
       get fKey() { return arena.keyFor('water', arena.fKey); },
       get qKey() { return arena.keyFor('water', arena.qKey); },
+      get shiftKey() { return arena.keyFor('water', arena.shiftKey); },
       get geysers() { return arena.geysers; },
       get puddles() { return arena.puddles; },
       get nukeChanneling() { return arena.nukeChanneling; },
@@ -420,6 +423,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       get rKey() { return arena.keyFor('life', arena.rKey); },
       get fKey() { return arena.keyFor('life', arena.fKey); },
       get qKey() { return arena.keyFor('life', arena.qKey); },
+      get shiftKey() { return arena.keyFor('life', arena.shiftKey); },
       isPlayerLife: () => arena.playerIs('life'),
       isNpcLife: () => arena.npcElementId === 'life',
       get masteryActive() { return arena.lifeMasteryOn && arena.playerIs('life'); },
@@ -456,6 +460,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       get rKey() { return arena.keyFor('sound', arena.rKey); },
       get fKey() { return arena.keyFor('sound', arena.fKey); },
       get qKey() { return arena.keyFor('sound', arena.qKey); },
+      get shiftKey() { return arena.keyFor('sound', arena.shiftKey); },
       get width() { return arena.scale.width; },
       get height() { return arena.scale.height; },
       get isOnline() { return arena.isOnline; },
@@ -497,6 +502,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       get fKey() { return arena.keyFor('light', arena.fKey); },
       get rKey() { return arena.keyFor('light', arena.rKey); },
       get qKey() { return arena.keyFor('light', arena.qKey); },
+      get shiftKey() { return arena.keyFor('light', arena.shiftKey); },
       get npcCastId() { return arena.npcCastId; },
       get enemies() { return arena.reachableEnemies; },
       get width() { return arena.scale.width; },
@@ -538,6 +544,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       get fKey() { return arena.keyFor('ice', arena.fKey); },
       get rKey() { return arena.keyFor('ice', arena.rKey); },
       get qKey() { return arena.keyFor('ice', arena.qKey); },
+      get shiftKey() { return arena.keyFor('ice', arena.shiftKey); },
       get spaceKey() { return arena.keyFor('ice', arena.spaceKey); },
       get pointerWasDown() { return arena.pointerWasDown; },
       get nukeChanneling() { return arena.nukeChanneling; },
@@ -581,6 +588,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       get fKey() { return arena.keyFor('crystal', arena.fKey); },
       get rKey() { return arena.keyFor('crystal', arena.rKey); },
       get qKey() { return arena.keyFor('crystal', arena.qKey); },
+      get shiftKey() { return arena.keyFor('crystal', arena.shiftKey); },
       get nukeChanneling() { return arena.nukeChanneling; },
       get elementId() { return arena.liveElementFor('crystal'); },
       get npcElementId() { return arena.npcElement.id; },
@@ -619,6 +627,7 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       get fKey() { return arena.keyFor('slime', arena.fKey); },
       get rKey() { return arena.keyFor('slime', arena.rKey); },
       get qKey() { return arena.keyFor('slime', arena.qKey); },
+      get shiftKey() { return arena.keyFor('slime', arena.shiftKey); },
       get pointerWasDown() { return arena.pointerWasDown; },
       get projectiles() { return arena.projectiles; },
       get projectileRegistry() { return arena.techProjReg; },
@@ -634,6 +643,13 @@ export function setUpCoreKits(arena: ArenaScene, data: ArenaSceneData): void {
       hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
       spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
       buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
+      castFor: (f, id, x, y) => {
+        if (f === arena.player) return f.castAimed(id, arena.buildPlayerContext(x, y));
+        // Only a duelling bot has a kit behind it: a boss, a husk or a practice dummy just goes down.
+        const bare = arena.isInvasion || arena.isBossFight || !!arena.worldBossId || arena.isles?.kind === 'voyage'
+          || !!arena.reality || arena.dummyPractice || arena.hubRoom;
+        return f === arena.npc && !arena.isOnline && !bare && f.castAimed(id, arena.buildNpcContext(x, y));
+      },
       broadcast: (id) => arena.broadcastMasteryCast(id),
       get masteryActive() { return arena.slimeMasteryOn && arena.playerIs('slime'); },
       get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'slime'; },
@@ -685,6 +701,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get fKey() { return arena.keyFor('magnet', arena.fKey); },
       get rKey() { return arena.keyFor('magnet', arena.rKey); },
       get qKey() { return arena.keyFor('magnet', arena.qKey); },
+      get shiftKey() { return arena.keyFor('magnet', arena.shiftKey); },
       get width() { return arena.scale.width; },
       get height() { return arena.scale.height; },
       get elementId() { return arena.liveElementFor('magnet'); },
@@ -715,43 +732,6 @@ export function setUpLaterKits(arena: ArenaScene): void {
     arena.magnetKit = new MagnetKit(magnetApi);
   }
 
-  // Metal kit
-  if (arena.metalKit) {
-    arena.metalKit.reset();
-  } else {
-    const metalApi: MetalArenaApi = {
-      get player() { return arena.player; },
-      get npc() { return arena.npc; },
-      get enemies() { return arena.reachableEnemies; },
-      get scene(): Phaser.Scene { return arena; },
-      get eKey() { return arena.keyFor('metal', arena.eKey); },
-      get fKey() { return arena.keyFor('metal', arena.fKey); },
-      get rKey() { return arena.keyFor('metal', arena.rKey); },
-      get qKey() { return arena.keyFor('metal', arena.qKey); },
-      get pointerWasDown() { return arena.pointerWasDown; },
-      get elementId() { return arena.liveElementFor('metal'); },
-      get npcElementId() { return arena.npcElement.id; },
-      get npcCastId() { return arena.npcCastId; },
-      metalColor: (owner, base) => arena.skinsKit.metalColor(owner, base),
-      skinId: (owner) => arena.skinsKit.skinId(owner),
-      hasUpgrade: (slot) => arena.hasUpgradeFor('metal', slot),
-      hasPerk: (owner, perkId) => arena.hasPerk(owner, perkId),
-      hasFocus: (owner, focusId) => arena.focusKit.has(owner, focusId),
-      spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
-      spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),
-      showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
-      buildPlayerContext: (x, y) => arena.buildPlayerContext(x, y),
-      get projectiles() { return arena.projectiles; },
-      get masteryActive() { return arena.metalMasteryOn && arena.playerIs('metal'); },
-      get npcMasteryActive() { return arena.npcMasteryOn && arena.npcElement.id === 'metal'; },
-      masteryBindFor: (slot) => arena.masteryBindForElement('metal', slot),
-      recordMasteryStat: (key, amount) => {
-        if (arena.playerIs('metal')) PlayerData.addMasteryStat('metal', key, amount);
-      },
-    };
-    arena.metalKit = new MetalKit(metalApi);
-  }
-
   // Plasma kit
   if (arena.plasmaKit) {
     arena.plasmaKit.reset();
@@ -765,6 +745,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.keyFor('plasma', arena.rKey); },
       get fKey() { return arena.keyFor('plasma', arena.fKey); },
       get qKey() { return arena.keyFor('plasma', arena.qKey); },
+      get shiftKey() { return arena.keyFor('plasma', arena.shiftKey); },
       get nukeChanneling() { return arena.nukeChanneling; },
       get pointerWasDown() { return arena.pointerWasDown; },
       get width() { return arena.scale.width; },
@@ -807,6 +788,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.keyFor('justice', arena.rKey); },
       get fKey() { return arena.keyFor('justice', arena.fKey); },
       get qKey() { return arena.keyFor('justice', arena.qKey); },
+      get shiftKey() { return arena.keyFor('justice', arena.shiftKey); },
       get pointerWasDown() { return arena.pointerWasDown; },
       get elementId() { return arena.liveElementFor('justice'); },
       get npcElementId() { return arena.npcElement.id; },
@@ -849,6 +831,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.keyFor('dream', arena.rKey); },
       get fKey() { return arena.keyFor('dream', arena.fKey); },
       get qKey() { return arena.keyFor('dream', arena.qKey); },
+      get shiftKey() { return arena.keyFor('dream', arena.shiftKey); },
       get elementId() { return arena.liveElementFor('dream'); },
       get npcElementId() { return arena.npcElement.id; },
       get width() { return arena.scale.width; },
@@ -891,6 +874,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.keyFor('chalk', arena.rKey); },
       get fKey() { return arena.keyFor('chalk', arena.fKey); },
       get qKey() { return arena.keyFor('chalk', arena.qKey); },
+      get shiftKey() { return arena.keyFor('chalk', arena.shiftKey); },
       get pointerWasDown() { return arena.pointerWasDown; },
       get rightPointerWasDown() { return arena.rightPointerWasDown; },
       get elementId() { return arena.liveElementFor('chalk'); },
@@ -936,6 +920,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.keyFor('clay', arena.rKey); },
       get fKey() { return arena.keyFor('clay', arena.fKey); },
       get qKey() { return arena.keyFor('clay', arena.qKey); },
+      get shiftKey() { return arena.keyFor('clay', arena.shiftKey); },
       get pointerWasDown() { return arena.pointerWasDown; },
       get elementId() { return arena.liveElementFor('clay'); },
       get npcElementId() { return arena.npcElement.id; },
@@ -1011,6 +996,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.keyFor('illusion', arena.rKey); },
       get fKey() { return arena.keyFor('illusion', arena.fKey); },
       get qKey() { return arena.keyFor('illusion', arena.qKey); },
+      get shiftKey() { return arena.keyFor('illusion', arena.shiftKey); },
       get pointerWasDown() { return arena.pointerWasDown; },
       get elementId() { return arena.liveElementFor('illusion'); },
       get npcElementId() { return arena.npcElement.id; },
@@ -1232,6 +1218,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.keyFor('passion', arena.rKey); },
       get fKey() { return arena.keyFor('passion', arena.fKey); },
       get qKey() { return arena.keyFor('passion', arena.qKey); },
+      get shiftKey() { return arena.keyFor('passion', arena.shiftKey); },
       get pointerWasDown() { return arena.pointerWasDown; },
       get elementId() { return arena.liveElementFor('passion'); },
       get npcElementId() { return arena.npcElement.id; },
@@ -1280,6 +1267,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.keyFor('ruin', arena.rKey); },
       get fKey() { return arena.keyFor('ruin', arena.fKey); },
       get qKey() { return arena.keyFor('ruin', arena.qKey); },
+      get shiftKey() { return arena.keyFor('ruin', arena.shiftKey); },
       get pointerWasDown() { return arena.pointerWasDown; },
       get elementId() { return arena.liveElementFor('ruin'); },
       get npcElementId() { return arena.npcElement.id; },
@@ -1331,6 +1319,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.keyFor('dune', arena.rKey); },
       get fKey() { return arena.keyFor('dune', arena.fKey); },
       get qKey() { return arena.keyFor('dune', arena.qKey); },
+      get shiftKey() { return arena.keyFor('dune', arena.shiftKey); },
       get spaceKey() { return arena.keyFor('dune', arena.spaceKey); },
       get pointerWasDown() { return arena.pointerWasDown; },
       get elementId() { return arena.liveElementFor('dune'); },
@@ -1372,6 +1361,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.keyFor('paper', arena.rKey); },
       get fKey() { return arena.keyFor('paper', arena.fKey); },
       get qKey() { return arena.keyFor('paper', arena.qKey); },
+      get shiftKey() { return arena.keyFor('paper', arena.shiftKey); },
       get pointerWasDown() { return arena.pointerWasDown; },
       get rightPointerWasDown() { return arena.rightPointerWasDown; },
       get elementId() { return arena.liveElementFor('paper'); },
@@ -1420,6 +1410,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.keyFor('death', arena.rKey); },
       get fKey() { return arena.keyFor('death', arena.fKey); },
       get qKey() { return arena.keyFor('death', arena.qKey); },
+      get shiftKey() { return arena.keyFor('death', arena.shiftKey); },
       get pointerWasDown() { return arena.pointerWasDown; },
       get elementId() { return arena.liveElementFor('death'); },
       get npcElementId() { return arena.npcElement.id; },
@@ -1462,6 +1453,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.keyFor('fortune', arena.rKey); },
       get fKey() { return arena.keyFor('fortune', arena.fKey); },
       get qKey() { return arena.keyFor('fortune', arena.qKey); },
+      get shiftKey() { return arena.keyFor('fortune', arena.shiftKey); },
       get elementId() { return arena.liveElementFor('fortune'); },
       get npcElementId() { return arena.npcElement.id; },
       get width() { return arena.scale.width; },
@@ -1546,6 +1538,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.keyFor('marrow', arena.rKey); },
       get fKey() { return arena.keyFor('marrow', arena.fKey); },
       get qKey() { return arena.keyFor('marrow', arena.qKey); },
+      get shiftKey() { return arena.keyFor('marrow', arena.shiftKey); },
       get wKey() { return arena.wKey; },
       get aKey() { return arena.aKey; },
       get sKey() { return arena.sKey; },
@@ -1592,6 +1585,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.keyFor('tempest', arena.rKey); },
       get fKey() { return arena.keyFor('tempest', arena.fKey); },
       get qKey() { return arena.keyFor('tempest', arena.qKey); },
+      get shiftKey() { return arena.keyFor('tempest', arena.shiftKey); },
       get elementId() { return arena.liveElementFor('tempest'); },
       get npcElementId() { return arena.npcElement.id; },
       get width() { return arena.scale.width; },
@@ -1633,6 +1627,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.keyFor('myth', arena.rKey); },
       get fKey() { return arena.keyFor('myth', arena.fKey); },
       get qKey() { return arena.keyFor('myth', arena.qKey); },
+      get shiftKey() { return arena.keyFor('myth', arena.shiftKey); },
       get wKey() { return arena.wKey; },
       get aKey() { return arena.aKey; },
       get sKey() { return arena.sKey; },
@@ -1679,6 +1674,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.keyFor('psychic', arena.rKey); },
       get fKey() { return arena.keyFor('psychic', arena.fKey); },
       get qKey() { return arena.keyFor('psychic', arena.qKey); },
+      get shiftKey() { return arena.keyFor('psychic', arena.shiftKey); },
       get elementId() { return arena.liveElementFor('psychic'); },
       get npcElementId() { return arena.npcElement.id; },
       get width() { return arena.scale.width; },
@@ -1726,6 +1722,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.keyFor('radiation', arena.rKey); },
       get fKey() { return arena.keyFor('radiation', arena.fKey); },
       get qKey() { return arena.keyFor('radiation', arena.qKey); },
+      get shiftKey() { return arena.keyFor('radiation', arena.shiftKey); },
       get elementId() { return arena.liveElementFor('radiation'); },
       get npcElementId() { return arena.npcElement.id; },
       get width() { return arena.scale.width; },
@@ -1771,6 +1768,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.keyFor('bind', arena.rKey); },
       get fKey() { return arena.keyFor('bind', arena.fKey); },
       get qKey() { return arena.keyFor('bind', arena.qKey); },
+      get shiftKey() { return arena.keyFor('bind', arena.shiftKey); },
       get elementId() { return arena.liveElementFor('bind'); },
       get npcElementId() { return arena.npcElement.id; },
       get bounds() { return arena.physics.world.bounds; },
@@ -1848,6 +1846,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.keyFor('rubber', arena.rKey); },
       get fKey() { return arena.keyFor('rubber', arena.fKey); },
       get qKey() { return arena.keyFor('rubber', arena.qKey); },
+      get shiftKey() { return arena.keyFor('rubber', arena.shiftKey); },
       setIsDodging: (v) => { arena.isDodging = v; },
       applyPlayerSpeedMult: (f) => { arena.playerSpeedMult *= f; },
       applyNpcSpeedMult: (f) => { arena.npcSpeedMult *= f; },
@@ -1956,6 +1955,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.keyFor('echo', arena.rKey); },
       get fKey() { return arena.keyFor('echo', arena.fKey); },
       get qKey() { return arena.keyFor('echo', arena.qKey); },
+      get shiftKey() { return arena.keyFor('echo', arena.shiftKey); },
       get spaceKey() { return arena.keyFor('echo', arena.spaceKey); },
       get projectiles() { return arena.projectiles; },
       get nukeChanneling() { return arena.nukeChanneling; },
@@ -2021,6 +2021,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.keyFor('subterfuge', arena.rKey); },
       get fKey() { return arena.keyFor('subterfuge', arena.fKey); },
       get qKey() { return arena.keyFor('subterfuge', arena.qKey); },
+      get shiftKey() { return arena.keyFor('subterfuge', arena.shiftKey); },
       get spaceKey() { return arena.keyFor('subterfuge', arena.spaceKey); },
       moveAxis: () => ({
         x: (arena.keyFor('subterfuge', arena.dKey).isDown ? 1 : 0) - (arena.keyFor('subterfuge', arena.aKey).isDown ? 1 : 0),
@@ -2137,6 +2138,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.keyFor('oil', arena.rKey); },
       get fKey() { return arena.keyFor('oil', arena.fKey); },
       get qKey() { return arena.keyFor('oil', arena.qKey); },
+      get shiftKey() { return arena.keyFor('oil', arena.shiftKey); },
       get wKey() { return arena.wKey; },
       get aKey() { return arena.aKey; },
       get sKey() { return arena.sKey; },
@@ -2191,6 +2193,7 @@ export function setUpLaterKits(arena: ArenaScene): void {
       get rKey() { return arena.rKey; },
       get fKey() { return arena.fKey; },
       get qKey() { return arena.qKey; },
+      get shiftKey() { return arena.shiftKey; },
       get nukeChanneling() { return arena.nukeChanneling; },
       get rightPointerWasDown() { return arena.rightPointerWasDown; },
       get isPlayerFate() { return arena.playerIs('fate'); },
@@ -2203,8 +2206,18 @@ export function setUpLaterKits(arena: ArenaScene): void {
       recordMasteryStat: (key, amount) => {
         if (arena.playerIs('fate')) PlayerData.addMasteryStat('fate', key, amount);
       },
-      applyPlayerSpeedMult: (f) => { arena.playerSpeedMult *= f; },
-      applyNpcSpeedMult: (f) => { arena.npcSpeedMult *= f; },
+      get npcMasteryActive() { return arena.npcMasteryActive && arena.npcElement.id === 'fate'; },
+      npcMasteryBindFor: (slot) => arena.npcMasteryBindFor(slot),
+      get isOnline() { return arena.isOnline; },
+      broadcast: (id) => arena.broadcastMasteryCast(id),
+      setAbilityCardLabel: (id, name, desc) => arena.setAbilityCardLabel(id, name, desc),
+      setStatusIndicator: (id, status) => arena.setStatusIndicator(id, status),
+      ignite: (f, ms) => {
+        const until = arena.time.now + ms * f.statusDurMult;
+        // Online, the burn on us ticks in the game of whoever lit it.
+        if (f === arena.player) { if (!arena.isOnline) arena.playerBurningUntil = Math.max(arena.playerBurningUntil, until); } else f.burningUntil = Math.max(f.burningUntil, until);
+      },
+      isBurning: (f) => (f === arena.player ? arena.playerBurningUntil : f.burningUntil) > arena.time.now,
       spawnHitFlash: (x, y, c) => arena.spawnHitFlash(x, y, c),
       showFloatingText: (x, y, t, c) => arena.showFloatingText(x, y, t, c),
       spawnDamageNumber: (x, y, a) => arena.spawnDamageNumber(x, y, a),

@@ -510,6 +510,8 @@ export interface SandArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  get shiftKey(): Phaser.Input.Keyboard.Key;
   /**
    * Sand's Space is a jump, not a dodge — ArenaScene hands the key over rather than running its
    * own dodge block, so the two can never both fire off one press.
@@ -532,7 +534,7 @@ export interface SandArenaApi {
   hasNpcUpgrade(slot: string): boolean;
   get masteryActive(): boolean;
   get npcMasteryActive(): boolean;
-  /** Sand Mastery: the enhancement bound over an E/R/F/Q slot, for each side. */
+  /** The mastery ability on `slot` (only `'shift'` has one), or null. */
   masteryBindFor(slot: string): string | null;
   npcMasteryBindFor(slot: string): string | null;
   /** Online: tell the peer's sim that the local player cast a bindable mastery ability. */
@@ -695,14 +697,10 @@ export class SandKit implements SummonPurgeTarget {
     return owner === 'player' ? this.api.masteryActive : this.api.npcMasteryActive;
   }
 
-  /** The slot Tempered Temptation is bound over for this side, or null when it is not bound. */
-  private glassSlot(owner: Owner): 'e' | 'r' | 'f' | 'q' | null {
-    if (!this.mastered(owner)) return null;
-    for (const s of ['e', 'r', 'f', 'q'] as const) {
-      const bind = owner === 'player' ? this.api.masteryBindFor(s) : this.api.npcMasteryBindFor(s);
-      if (bind === 'tempered-temptation') return s;
-    }
-    return null;
+  /** Whether this side has the mastery ability this match. */
+  private hasGlass(owner: Owner): boolean {
+    if (!this.mastered(owner)) return false;
+    return (owner === 'player' ? this.api.masteryBindFor('shift') : this.api.npcMasteryBindFor('shift')) === 'tempered-temptation';
   }
 
   /** Whether this side is currently made of glass. */
@@ -2329,21 +2327,19 @@ export class SandKit implements SummonPurgeTarget {
       return;
     }
 
-    // Sand Mastery: whichever slot Tempered Temptation was dragged over answers to it instead
-    // of to the base ability. Its own cooldown is private (the enhancement id is not in
+    // Sand Mastery: Tempered Temptation, on SHIFT. Its own cooldown is private (the enhancement id is not in
     // `element.abilities`, so `castAbility` would find nothing to stamp), which is why the cast
     // has to be broadcast by hand for the online sim.
-    const glassSlot = this.glassSlot('player');
     const key = (slot: 'e' | 'r' | 'f' | 'q'): boolean => {
       const k = slot === 'e' ? this.api.eKey : slot === 'r' ? this.api.rKey
         : slot === 'f' ? this.api.fKey : this.api.qKey;
-      if (!Phaser.Input.Keyboard.JustDown(k)) return false;
-      if (glassSlot !== slot) return true;
-      // Only broadcast a press that actually landed — a refused cast replayed on the peer's sim
-      // would leave them tempered while we are not, and every fall after that would disagree.
-      if (this.tryGlass('player')) this.api.broadcastMasteryCast('tempered-temptation');
-      return false;
+      return Phaser.Input.Keyboard.JustDown(k);
     };
+    // Only broadcast a press that actually landed — a refused cast replayed on the peer's sim
+    // would leave them tempered while we are not, and every fall after that would disagree.
+    if (this.hasGlass('player') && Phaser.Input.Keyboard.JustDown(this.api.shiftKey) && this.tryGlass('player')) {
+      this.api.broadcastMasteryCast('tempered-temptation');
+    }
 
     if (this.api.pointerWasDown && time >= s.nextShotAt) p.castAbility('dune-striker', ctx());
     if (key('e')) p.castAbility('dune-ruins', ctx());

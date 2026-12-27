@@ -56,6 +56,9 @@ export const LIGHT = {
 
 export interface Pt { x: number; y: number }
 
+/** How much bigger than its base drawing a ramp stands. */
+const RAMP_SCALE = 1.45;
+
 // ── Path helpers ──────────────────────────────────────────────────────────
 
 function fillPts(g: Phaser.GameObjects.Graphics, pts: Pt[]): void {
@@ -506,10 +509,10 @@ export class LightFx extends FxBase {
     x: number, y: number, angle: number, t: number, alpha = 1,
   ): void {
     const cos = Math.cos(angle), sin = Math.sin(angle);
-    const at = (lx: number, ly: number): Pt => ({ x: x + lx * cos - ly * sin, y: y + lx * sin + ly * cos });
+    const at = (lx: number, ly: number): Pt => ({ x: x + (lx * cos - ly * sin) * RAMP_SCALE, y: y + (lx * sin + ly * cos) * RAMP_SCALE });
 
     g.fillStyle(tint(LIGHT.shade), alpha * 0.35);
-    g.fillEllipse(x, y + 8, 52, 16);
+    g.fillEllipse(x, y + 12, 74, 24);
 
     // The wedge: low at the back, high at the leading lip.
     const body = [at(-24, -9), at(24, -14), at(24, 14), at(-24, 9)];
@@ -524,6 +527,13 @@ export class LightFx extends FxBase {
       const f = -20 + ((i * 9 + t * 22) % 40);
       g.fillStyle(tint(bands[i]), alpha * 0.5);
       fillPts(g, [at(f, -11), at(f + 5, -11), at(f + 5, 11), at(f, 11)]);
+    }
+
+    // Two take-off chevrons climbing the glass: this is a jump, and this is the way over it.
+    for (let i = 0; i < 2; i++) {
+      const f = -14 + ((t * 26 + i * 16) % 32);
+      g.lineStyle(2.4, tint(LIGHT.white), alpha * 0.8 * (1 - Math.abs(f - 2) / 18));
+      strokePts(g, [at(f - 5, -7), at(f, 0), at(f - 5, 7)]);
     }
 
     // Lit leading lip, pulsing so an armed ramp is readable from across the arena.
@@ -606,30 +616,6 @@ export class LightFx extends FxBase {
     }
   }
 
-  /** The prism drill: a boring head of stacked shards, spinning as it grinds forward. */
-  static drawDrill(
-    g: Phaser.GameObjects.Graphics, tint: LightColorFn,
-    x: number, y: number, angle: number, t: number, biting: boolean, alpha = 1,
-  ): void {
-    const spin = t * (biting ? 26 : 11);
-    // Three flutes around the axis, each catching the light on its own phase.
-    for (let i = 0; i < 3; i++) {
-      const ph = spin + (i / 3) * TAU;
-      const off = Math.sin(ph) * 7;
-      const nx = -Math.sin(angle), ny = Math.cos(angle);
-      g.fillStyle(tint(Math.cos(ph) > 0 ? LIGHT.white : LIGHT.ember), alpha * 0.85);
-      lightShard(g, x + nx * off, y + ny * off, angle, 30, 5, 0.28);
-    }
-    lightShardLayered(g, tint, x, y, angle, 40, 9, LIGHT.red, alpha, 0.22, 2);
-    if (biting) {
-      // Grinding: sparks and a spectrum spray off the contact point.
-      const tipX = x + Math.cos(angle) * 20, tipY = y + Math.sin(angle) * 20;
-      prismFan(g, tint, tipX, tipY, angle, 0.9, 22 + Math.sin(t * 30) * 6, alpha * 0.8);
-      g.fillStyle(tint(LIGHT.white), alpha * (0.5 + 0.5 * Math.sin(t * 40)));
-      g.fillCircle(tipX, tipY, 4);
-    }
-  }
-
   /**
    * The Killer Kebab shaft: a gold spit running out past the last rider, with a spiral of heat
    * turning along it and a barbed point on the end.
@@ -668,95 +654,205 @@ export class LightFx extends FxBase {
     g.fillCircle(x, y, 9);
   }
 
-  /**
-   * Supernova: a star's worth of light let out through the hands, running all the way to the
-   * wall. Four bands from a wide amber haze to a white spine, a prism fringe either side, bright
-   * knots racing down its length, a starburst at the palms and a splash where it hits the wall.
-   * `fuel` (1 → 0) is what is left of the banked speed — the beam thins as it runs dry.
-   */
-  static drawNova(
-    g: Phaser.GameObjects.Graphics, tint: LightColorFn,
-    x0: number, y0: number, x1: number, y1: number, fuel: number, t: number, alpha = 1,
+  /** A sun blast's wake (Click): a comet tail of shards back along where it has flown, hot to pale. */
+  static drawSunTrail(
+    g: Phaser.GameObjects.Graphics, tint: LightColorFn, pts: Pt[], t: number, width = 9,
   ): void {
-    const ang = Math.atan2(y1 - y0, x1 - x0);
-    const len = Phaser.Math.Distance.Between(x0, y0, x1, y1) || 1;
-    const cos = Math.cos(ang), sin = Math.sin(ang);
-    const nx = -sin, ny = cos;
-    const swell = 0.55 + 0.45 * fuel;
-    const bands: Array<[number, number, number]> = [
-      [44, LIGHT.amber, 0.18],
-      [28, LIGHT.gold, 0.45],
-      [15, LIGHT.pale, 0.85],
-      [5, LIGHT.white, 1],
-    ];
-    bands.forEach(([w, col, a], i) => {
-      g.lineStyle(w * swell * (1 + Math.sin(t * (13 + i * 4) + i) * 0.07), tint(col), a * alpha);
-      g.lineBetween(x0, y0, x1, y1);
-    });
-    // The prism fringe: a red edge on one side and a blue one on the other, as light splits.
-    const edge = 15 * swell;
-    g.lineStyle(2, tint(LIGHT.prismR), 0.45 * alpha);
-    g.lineBetween(x0 + nx * edge, y0 + ny * edge, x1 + nx * edge, y1 + ny * edge);
-    g.lineStyle(2, tint(LIGHT.prismB), 0.45 * alpha);
-    g.lineBetween(x0 - nx * edge, y0 - ny * edge, x1 - nx * edge, y1 - ny * edge);
-    // Knots of light racing out to the wall, so the beam reads as flowing, not standing.
-    for (let k = 0; k < 8; k++) {
-      const d = (t * 900 + k * (len / 8)) % len;
-      g.fillStyle(tint(LIGHT.white), 0.75 * alpha);
-      lightShard(g, x0 + cos * d, y0 + sin * d, ang, 34 * swell, 6 * swell, 0.5);
+    const n = pts.length;
+    if (n < 2) return;
+    for (let i = 1; i < n; i++) {
+      const k = i / (n - 1);
+      const a = pts[i - 1], b = pts[i];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      g.fillStyle(tint(LIGHT.ember), 0.22 * k);
+      lightShard(g, mx, my, ang, len * 1.9 + 6, width * 1.25 * k, 0.5);
+      g.fillStyle(tint(mixColor(LIGHT.hot, LIGHT.pale, k)), 0.75 * k);
+      lightShard(g, mx, my, ang, len * 1.6 + 4, width * 0.7 * k, 0.5);
+      g.fillStyle(tint(LIGHT.white), 0.8 * k * k);
+      lightShard(g, mx, my, ang, len * 1.4, width * 0.25 * k, 0.5);
+      // Embers wandering off the wake.
+      if (i % 3 === 0) {
+        const off = Math.sin(t * 14 + i * 2.1) * width * (1.4 - k);
+        g.fillStyle(tint(LIGHT.gold), 0.6 * k);
+        g.fillCircle(mx - Math.sin(ang) * off, my + Math.cos(ang) * off, 1.8);
+      }
     }
-    // Palm starburst: eight rays turning slowly around a white core.
+    const head = pts[n - 1];
+    g.fillStyle(tint(LIGHT.amber), 0.25);
+    g.fillCircle(head.x, head.y, width * 1.9 + Math.sin(t * 22) * 1.5);
+  }
+
+  /** A photon (F): a ball of light in two crossed electron rings, dragging a short tail. */
+  static drawPhoton(
+    g: Phaser.GameObjects.Graphics, tint: LightColorFn, x: number, y: number, trail: Pt[], orange: boolean, t: number,
+  ): void {
+    const body = orange ? LIGHT.ember : LIGHT.pale;
+    const rim = orange ? LIGHT.red : LIGHT.gold;
+    const R = orange ? 11 : 9;
+    for (let i = 0; i < trail.length; i++) {
+      const k = (i + 1) / trail.length;
+      g.fillStyle(tint(rim), 0.28 * k);
+      g.fillCircle(trail[i].x, trail[i].y, R * 0.75 * k);
+    }
+    g.fillStyle(tint(body), 0.2);
+    g.fillCircle(x, y, R * 2 + Math.sin(t * 9) * 2);
+    g.fillStyle(tint(rim), 0.95);
+    g.fillCircle(x, y, R);
+    g.fillStyle(tint(body), 1);
+    g.fillCircle(x, y, R * 0.76);
+    g.fillStyle(tint(LIGHT.white), 1);
+    g.fillCircle(x - R * 0.22, y - R * 0.24, R * 0.4);
+    for (let r = 0; r < 2; r++) {
+      const tilt = t * 1.4 + r * Math.PI / 2;
+      const c = Math.cos(tilt), s = Math.sin(tilt);
+      const pts: Pt[] = [];
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * TAU;
+        const ex = Math.cos(a) * R * 1.75, ey = Math.sin(a) * R * 0.55;
+        pts.push({ x: x + ex * c - ey * s, y: y + ex * s + ey * c });
+      }
+      g.lineStyle(1.3, tint(r ? LIGHT.prismB : LIGHT.prismR), 0.55);
+      strokePts(g, pts, true);
+      const bead = pts[Math.floor(((t * 1.8 + r * 0.5) % 1) * 18) % 18];
+      g.fillStyle(tint(LIGHT.white), 0.95);
+      g.fillCircle(bead.x, bead.y, 2);
+    }
+  }
+
+  /** A solar bomb on its way down (R+): a cracked little sun with a spinning corona. */
+  static drawSolarBomb(g: Phaser.GameObjects.Graphics, tint: LightColorFn, x: number, y: number, t: number): void {
     for (let i = 0; i < 8; i++) {
-      const a = t * 1.6 + (i / 8) * TAU;
-      g.fillStyle(tint(i % 2 ? LIGHT.gold : LIGHT.pale), 0.6 * alpha);
-      lightShard(g, x0 + Math.cos(a) * 12, y0 + Math.sin(a) * 12, a, (i % 2 ? 18 : 28) * swell, 4, 0.3);
+      const a = t * 7 + (i / 8) * TAU;
+      g.fillStyle(tint(i % 2 ? LIGHT.ember : LIGHT.gold), 0.9);
+      lightShard(g, x + Math.cos(a) * 12, y + Math.sin(a) * 12, a, i % 2 ? 9 : 13, 3, 0.4);
     }
-    g.fillStyle(tint(LIGHT.glow), 0.55 * alpha);
-    g.fillCircle(x0, y0, 15 * swell + Math.sin(t * 20) * 2);
-    g.fillStyle(tint(LIGHT.white), alpha);
-    g.fillCircle(x0, y0, 7 * swell);
-    // Where it meets the wall: a splash fanning back off the surface.
-    prismFan(g, tint, x1, y1, ang + Math.PI, 1.1, 30 * swell + Math.sin(t * 17) * 5, 0.7 * alpha);
-    g.fillStyle(tint(LIGHT.pale), 0.6 * alpha);
-    g.fillCircle(x1, y1, 16 * swell);
+    g.fillStyle(tint(LIGHT.hot), 1);
+    g.fillCircle(x, y, 10);
+    g.fillStyle(tint(LIGHT.gold), 1);
+    g.fillCircle(x, y, 7.6);
+    g.lineStyle(1.4, tint(LIGHT.red), 0.8);
+    g.lineBetween(x - 5, y + 2, x - 1, y - 1);
+    g.lineBetween(x - 1, y - 1, x + 1, y + 4);
+    g.lineBetween(x - 1, y - 1, x + 5, y - 3);
+    g.fillStyle(tint(LIGHT.white), 0.95);
+    g.fillCircle(x - 3, y - 4, 2.2);
+  }
+
+  /** Where a solar bomb will land: its true radius, with a ring closing on the moment. */
+  static drawSolarBombMark(
+    g: Phaser.GameObjects.Graphics, tint: LightColorFn, x: number, y: number, r: number, k: number,
+  ): void {
+    g.fillStyle(tint(LIGHT.amber), 0.07 + 0.12 * k);
+    g.fillCircle(x, y, r);
+    g.lineStyle(1.5, tint(LIGHT.gold), 0.55);
+    g.strokeCircle(x, y, r);
+    g.lineStyle(2, tint(LIGHT.white), 0.7 * k);
+    g.strokeCircle(x, y, Math.max(4, r * (1 - k)));
+    g.fillStyle(tint(LIGHT.shade), 0.3);
+    g.fillEllipse(x, y + 4, 12 + 10 * k, 5 + 4 * k);
   }
 
   /**
-   * Solar Dynamo (Q+): the line a Supernova burned into the floor. A charred band with a seam of
-   * live gold down the middle and chevrons crawling along it — a lane that still has the beam's
-   * speed in it. `life` (1 → 0) fades the seam first, then the char.
+   * Off the ground: the shadow left on the floor and, around the lifted body, the light it is
+   * carrying down with it. `k` runs 0 → 1 from take-off to touchdown, so the charge tightens and
+   * the closing ring on the floor calls the landing.
    */
-  static drawScorch(
+  static drawAirtime(
+    g: Phaser.GameObjects.Graphics, tint: LightColorFn, x: number, y: number, lift: number, k: number, blastR: number,
+  ): void {
+    const s = 1 - Math.min(0.5, lift / 160);
+    g.fillStyle(tint(LIGHT.shade), 0.4 * s);
+    g.fillEllipse(x, y + 10, 44 * s, 16 * s);
+    g.lineStyle(1.5, tint(LIGHT.gold), 0.2 + 0.4 * k);
+    g.strokeCircle(x, y, blastR);
+    g.lineStyle(2 + k * 2, tint(LIGHT.white), 0.25 + 0.55 * k);
+    g.strokeCircle(x, y, 16 + (blastR - 16) * (1 - k));
+  }
+
+  /** The charge itself, worn by whoever is in the air: arcs of light winding in on the body. */
+  static drawCharge(g: Phaser.GameObjects.Graphics, tint: LightColorFn, x: number, y: number, k: number, t: number): void {
+    const R = 34 - 10 * k;
+    for (let i = 0; i < 6; i++) {
+      const a = t * (5 + k * 6) + (i / 6) * TAU;
+      g.fillStyle(tint(i % 2 ? LIGHT.gold : LIGHT.white), 0.35 + 0.5 * k);
+      lightShard(g, x + Math.cos(a) * R, y + Math.sin(a) * R, a + Math.PI / 2, 15 + 8 * k, 3, 0.45);
+    }
+  }
+
+  /**
+   * Supernova (Q): the body gone nova. A long prismatic wake over its last bounces, a starburst
+   * turning round a white core, and an arc that shows how much of the spent speed is left.
+   */
+  static drawNovaStar(
+    g: Phaser.GameObjects.Graphics, tint: LightColorFn, x: number, y: number, trail: Pt[], fuel: number, t: number, alpha = 1,
+  ): void {
+    const n = trail.length;
+    for (let i = 1; i < n; i++) {
+      const k = i / n;
+      const a = trail[i - 1], b = trail[i];
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      const nx = -Math.sin(ang) * 9 * k, ny = Math.cos(ang) * 9 * k;
+      g.lineStyle(26 * k, tint(LIGHT.amber), 0.16 * k * alpha);
+      g.lineBetween(a.x, a.y, b.x, b.y);
+      g.lineStyle(3 * k, tint(LIGHT.prismR), 0.55 * k * alpha);
+      g.lineBetween(a.x + nx, a.y + ny, b.x + nx, b.y + ny);
+      g.lineStyle(3 * k, tint(LIGHT.prismB), 0.55 * k * alpha);
+      g.lineBetween(a.x - nx, a.y - ny, b.x - nx, b.y - ny);
+      g.lineStyle(10 * k, tint(LIGHT.pale), 0.7 * k * alpha);
+      g.lineBetween(a.x, a.y, b.x, b.y);
+      g.lineStyle(4 * k, tint(LIGHT.white), 0.9 * k * alpha);
+      g.lineBetween(a.x, a.y, b.x, b.y);
+    }
+    g.fillStyle(tint(LIGHT.amber), 0.28 * alpha);
+    g.fillCircle(x, y, 40 + Math.sin(t * 24) * 3);
+    for (let i = 0; i < 12; i++) {
+      const a = t * 6 + (i / 12) * TAU;
+      g.fillStyle(tint(i % 2 ? LIGHT.gold : LIGHT.pale), 0.85 * alpha);
+      lightShard(g, x + Math.cos(a) * 26, y + Math.sin(a) * 26, a, i % 2 ? 20 : 32, 5, 0.35);
+    }
+    g.lineStyle(3, tint(mixColor(LIGHT.ember, LIGHT.white, fuel)), 0.95 * alpha);
+    g.beginPath();
+    g.arc(x, y, 46, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0.01, fuel));
+    g.strokePath();
+  }
+
+  /** Light Rail (Q+): a hovering beam between two walls, chevrons racing both ways, a buffer at each end. */
+  static drawRail(
     g: Phaser.GameObjects.Graphics, tint: LightColorFn,
     x1: number, y1: number, x2: number, y2: number, halfW: number, life: number, t: number, seed: number,
   ): void {
+    const a = Math.min(1, life * 5) * (life < 0.2 ? 0.7 + 0.3 * Math.sin(t * 18) : 1);
     const ang = Math.atan2(y2 - y1, x2 - x1);
-    const len = Phaser.Math.Distance.Between(x1, y1, x2, y2) || 1;
-    const cos = Math.cos(ang), sin = Math.sin(ang);
-    const nx = -sin, ny = cos;
-    const char = Math.min(1, life * 2.5);
-    g.lineStyle(halfW * 2, tint(LIGHT.night), 0.5 * char);
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const cos = Math.cos(ang), sin = Math.sin(ang), nx = -sin, ny = cos;
+    g.lineStyle(halfW * 2, tint(LIGHT.gold), 0.1 * a);
     g.lineBetween(x1, y1, x2, y2);
-    g.lineStyle(halfW * 1.1, tint(LIGHT.hot), 0.12 * char);
-    g.lineBetween(x1, y1, x2, y2);
-    // The seam: broken into glowing cracks rather than one clean line.
-    const seam = life * (0.55 + 0.25 * Math.sin(t * 3 + seed));
-    const step = 26;
-    for (let d = 0; d < len - step; d += step) {
-      const wob = Math.sin(seed + d * 0.09) * halfW * 0.25;
-      const wob2 = Math.sin(seed + (d + step) * 0.09) * halfW * 0.25;
-      g.lineStyle(2.4, tint(LIGHT.gold), seam);
-      g.lineBetween(x1 + cos * d + nx * wob, y1 + sin * d + ny * wob,
-        x1 + cos * (d + step * 0.8) + nx * wob2, y1 + sin * (d + step * 0.8) + ny * wob2);
+    for (const [side, col] of [[1, LIGHT.prismR], [-1, LIGHT.prismB]] as const) {
+      const o = halfW * 0.72 * side;
+      g.lineStyle(2, tint(col), 0.4 * a);
+      g.lineBetween(x1 + nx * o, y1 + ny * o, x2 + nx * o, y2 + ny * o);
+      g.lineStyle(1.2, tint(LIGHT.white), 0.45 * a);
+      g.lineBetween(x1 + nx * o * 0.8, y1 + ny * o * 0.8, x2 + nx * o * 0.8, y2 + ny * o * 0.8);
     }
-    // Chevrons running with the beam's direction: the lane wants you to go this way.
-    for (let k = 0; k < Math.floor(len / 70); k++) {
-      const d = (t * 120 + k * 70) % len;
-      const cx = x1 + cos * d, cy = y1 + sin * d;
-      const bx = cx - cos * 9, by = cy - sin * 9;
-      g.lineStyle(2, tint(LIGHT.amber), 0.55 * life);
-      g.lineBetween(bx + nx * halfW * 0.5, by + ny * halfW * 0.5, cx, cy);
-      g.lineBetween(bx - nx * halfW * 0.5, by - ny * halfW * 0.5, cx, cy);
+    g.lineStyle(5 + Math.sin(t * 6 + seed), tint(LIGHT.pale), 0.45 * a);
+    g.lineBetween(x1, y1, x2, y2);
+    g.lineStyle(1.8, tint(LIGHT.white), 0.8 * a);
+    g.lineBetween(x1, y1, x2, y2);
+    for (let d = (t * 210 + seed * 9) % 64; d < len; d += 64) {
+      for (const way of [1, -1]) {
+        const at = way > 0 ? d : len - d;
+        const o = halfW * 0.36 * way;
+        g.fillStyle(tint(LIGHT.amber), 0.75 * a);
+        lightShard(g, x1 + cos * at + nx * o, y1 + sin * at + ny * o, way > 0 ? ang : ang + Math.PI, 15, 3.4, 0.3);
+      }
+    }
+    for (const [ex, ey] of [[x1, y1], [x2, y2]]) {
+      g.fillStyle(tint(LIGHT.amber), 0.3 * a);
+      g.fillCircle(ex, ey, halfW * 0.7);
+      g.fillStyle(tint(LIGHT.white), 0.85 * a);
+      twinkle(g, ex, ey, 11 + Math.sin(t * 8 + seed) * 2, 0);
     }
   }
 }

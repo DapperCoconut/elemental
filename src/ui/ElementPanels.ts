@@ -13,7 +13,7 @@ import { AbilityVariantSet, getAbilityVariants } from '../data/AbilityVariants';
 import { CreationJournalPanel } from './CreationJournal';
 import {
   getMasteryDef, isMasteryComplete, MasteryRequirement,
-  getBindableEnhancements, getEnhancement, MASTERY_SLOTS, MasterySlot, MasteryEnhancement,
+  getBindableEnhancements, getEnhancement, MasteryEnhancement,
 } from '../data/Mastery';
 import { FATE_CARD_DEFS } from '../elements/kits/FateKit';
 import {
@@ -98,9 +98,6 @@ export class ElementPanels {
   private masteryScrollY = 0;
   private infoOverlayObjects: Phaser.GameObjects.GameObject[] = [];
   private infoScrollHandler: (...args: unknown[]) => void = () => {};
-  private masteryDragMove: ((...args: unknown[]) => void) | null = null;
-  private masteryDragUp: ((...args: unknown[]) => void) | null = null;
-  private masteryDragGhost: Phaser.GameObjects.GameObject[] | null = null;
   private expandedJournal = new Set<string>();
   private elementInfoHuntForm: 0 | 1 | 2 = 0;
   /** Info screen: which page, which rail entry, and whether the dossier is in upgraded mode. */
@@ -159,7 +156,6 @@ export class ElementPanels {
   }
 
   closeElementInfo(): void {
-    this.endMasteryDrag();
     // Before the display list goes, so the box can stop driving avatars that are about to die.
     this.infoPreview?.destroy();
     this.infoPreview = null;
@@ -435,14 +431,12 @@ export class ElementPanels {
 
     if (enhancements.length) {
       const on = PlayerData.isMasteryEnabled(elementId);
-      const binds = PlayerData.getMasteryBinds(elementId);
       for (const enh of enhancements) {
-        const slot = enh.bindable ? Object.keys(binds).find((sl) => binds[sl] === enh.id) : undefined;
         card({
-          badge: enh.bindable ? (slot ? slot.toUpperCase() : '—') : '∞',
+          badge: enh.bindable ? 'SHIFT' : '∞',
           badgeColor: on ? '#ffd479' : '#5a5a70',
           title: enh.name,
-          sub: enh.bindable ? (slot ? `bound to ${slot.toUpperCase()}` : 'unbound') : 'always on',
+          sub: enh.bindable ? 'mastery ability' : 'always on',
           accent: C.gold, on: sel.kind === 'mastery' && sel.id === enh.id,
           pick: () => onPick({ kind: 'mastery', id: enh.id }),
         });
@@ -496,7 +490,7 @@ export class ElementPanels {
       : passive ? 'always on — not bound to a key'
       : focus ? this.focusState(focus, 'choose it on the customize screen')
       : enh ? (PlayerData.isMasteryEnabled(elementId)
-        ? (enh.bindable ? 'mastery active — bindable to a key' : 'mastery active — passive')
+        ? (enh.bindable ? 'mastery active — press SHIFT' : 'mastery active — passive')
         : '🔒 mastery switched off for this element')
       : '';
     if (subtitle) {
@@ -1106,11 +1100,8 @@ export class ElementPanels {
       });
       const rowH = 24 + descText.height + 12;
       const rowBg = this.overlayRow(cx, innerY + rowH / 2, COL_W, rowH - 6, C.ember).g;
-      const boundSlot = enh.bindable
-        ? Object.keys(PlayerData.getMasteryBinds(elementId)).find((s) => PlayerData.getMasteryBinds(elementId)[s] === enh.id)
-        : undefined;
       const title = enh.bindable
-        ? `${enh.name}  [${boundSlot ? boundSlot.toUpperCase() : 'unbound'}]`
+        ? `${enh.name}  [SHIFT]`
         : `${enh.name}  [Passive]`;
       const nameText = this.scene.add.text(COL_X + 14, innerY + 13, title, {
         fontSize: '12px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif', color: '#ffaa66',
@@ -1130,16 +1121,9 @@ export class ElementPanels {
     scrollContainer.add([previewCard, previewEmoji, previewLbl]);
     innerY = previewY + 70;
 
-    // ── Loadout (last section, scrolls with the rest) ──
-    innerY = this.buildMasteryLoadout({
-      elementId, element, container: scrollContainer, cx, innerY,
-      width, height, scrollTop: SCROLL_TOP, scrollBot: SCROLL_BOT,
-      masteryOn: PlayerData.isMasteryEnabled(elementId), emoji: def.enhancedEmoji,
-    });
-
     // ── Scroll logic ──
-    // Restores the scroll offset from before this rebuild (e.g. binding/clearing a mastery
-    // ability) so those actions don't jerk the view back to the top.
+    // Restores the scroll offset from before this rebuild (e.g. switching the mastery
+    // on or off) so that doesn't jerk the view back to the top.
     const totalContentH = innerY;
     const maxScroll = Math.max(0, totalContentH - SCROLL_H);
     let scrollY = Phaser.Math.Clamp(this.masteryScrollY, 0, maxScroll);
@@ -1186,237 +1170,12 @@ export class ElementPanels {
     this.infoOverlayObjects.push(enableBtn.container);
   }
 
-  /**
-   * Final section of the mastery scroll: drag a mastery ability chip onto one of the
-   * element's R/F/Q slots to replace that ability with it. Click and E are not valid targets.
-   *
-   * Everything lives inside the scroll container, so drags are driven manually off scene
-   * pointer events with a floating ghost rather than Phaser's `draggable` — container-local
-   * drag coordinates would have to be unwound against the live scroll offset otherwise.
-   * Returns the updated innerY so the caller can keep laying out below.
-   */
-  private buildMasteryLoadout(opts: {
-    elementId: string; element: Element; container: Phaser.GameObjects.Container;
-    cx: number; innerY: number; width: number; height: number;
-    scrollTop: number; scrollBot: number; masteryOn: boolean; emoji: string;
-  }): number {
-    const { elementId, element, container, cx, width, height, scrollTop, scrollBot, masteryOn, emoji } = opts;
-    let innerY = opts.innerY;
-
-    const bindables = getBindableEnhancements(elementId);
-    if (bindables.length === 0) return innerY;
-
-    const unlocked = isMasteryComplete(elementId);
-    const COL_X = 40;
-    const COL_W = width - 80;
-
-    innerY += 16;
-    const hdr = this.scene.add.text(cx, innerY, '— LOADOUT —', {
-      fontSize: '11px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif',
-      color: unlocked ? '#ffcc00' : '#555566',
-    }).setOrigin(0.5);
-    container.add(hdr);
-    innerY += 20;
-
-    const sub = this.scene.add.text(cx, innerY, unlocked
-      ? 'Drag a mastery ability onto a slot to replace that ability. Click and E cannot be replaced.'
-      : 'Complete the challenges above to bind mastery abilities.', {
-      fontSize: '10px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif',
-      color: unlocked ? '#aaaacc' : '#555566',
-    }).setOrigin(0.5);
-    container.add(sub);
-    innerY += 24;
-
-    const panel = this.scene.add.rectangle(cx, innerY + 54, COL_W, 116, 0x0b0b18, 0.85)
-      .setStrokeStyle(1, unlocked ? 0x775522 : 0x222233, 0.7);
-    container.add(panel);
-
-    // ── Draggable mastery ability chips ──
-    const chipY = innerY + 20;
-    const chipW = 170, chipH = 24;
-    const chipTotal = bindables.length * chipW + (bindables.length - 1) * 10;
-    const chipFirstX = cx - chipTotal / 2 + chipW / 2;
-
-    // ── Ability slots (drop targets) ──
-    const binds = PlayerData.getMasteryBinds(elementId);
-    const slotW = 150, slotGap = 8, slotH = 44;
-    const slotY = innerY + 72;
-    const baseAbilities = element.abilities.slice(0, 5);
-    const totalW = baseAbilities.length * slotW + (baseAbilities.length - 1) * slotGap;
-    const firstX = cx - totalW / 2 + slotW / 2;
-
-    const dropTargets: { x: number; slot: MasterySlot }[] = [];
-
-    baseAbilities.forEach((ab, i) => {
-      const x = firstX + i * (slotW + slotGap);
-      const key = ab.displayKey.toLowerCase();
-      const slot = (MASTERY_SLOTS as string[]).includes(key) ? (key as MasterySlot) : null;
-      const boundEnh = slot ? getEnhancement(elementId, binds[slot] ?? '') : undefined;
-
-      const box = this.scene.add.rectangle(x, slotY, slotW, slotH,
-        boundEnh ? 0x2a1a00 : slot ? 0x14142a : 0x0d0d16, 0.95)
-        .setStrokeStyle(2, boundEnh ? 0xffaa00 : slot ? 0x334466 : 0x22222e, 0.9);
-
-      const keyLbl = this.scene.add.text(x - slotW / 2 + 8, slotY - 12, `[${ab.displayKey}]`, {
-        fontSize: '10px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif',
-        color: slot ? '#8899cc' : '#444455',
-      }).setOrigin(0, 0.5);
-
-      const nameLbl = this.scene.add.text(x, slotY + 8, boundEnh ? boundEnh.name : ab.name, {
-        fontSize: '11px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif',
-        color: boundEnh ? '#ffcc00' : slot ? '#ccccdd' : '#555566',
-      }).setOrigin(0.5);
-
-      container.add([box, keyLbl, nameLbl]);
-
-      if (!slot) {
-        const lock = this.scene.add.text(x + slotW / 2 - 8, slotY - 12, '🔒', { fontSize: '10px' })
-          .setOrigin(1, 0.5);
-        container.add(lock);
-        return;
-      }
-
-      dropTargets.push({ x, slot });
-
-      if (boundEnh) {
-        // ✕ unbinds, restoring the element's own ability to this slot.
-        const clear = this.scene.add.text(x + slotW / 2 - 8, slotY - 12, '✕', {
-          fontSize: '12px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif', color: '#ff8866',
-        }).setOrigin(1, 0.5).setInteractive({ useHandCursor: true });
-        clear.on('pointerdown', () => {
-          // Ignore clicks on rows scrolled out of the visible window.
-          if (!this.isInScrollWindow(container, slotY, scrollTop, scrollBot)) return;
-          PlayerData.clearMasteryBind(elementId, slot);
-          this.showMasteryScreen(elementId, width, height, cx);
-        });
-        container.add(clear);
-      }
-    });
-
-    bindables.forEach((enh, i) => {
-      const homeX = chipFirstX + i * (chipW + 10);
-      const chip = this.scene.add.rectangle(homeX, chipY, chipW, chipH, 0x552200, 0.95)
-        .setStrokeStyle(2, 0xffaa00, 0.9);
-      const chipLbl = this.scene.add.text(homeX, chipY, `${emoji} ${enh.name}`, {
-        fontSize: '11px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif', color: '#ffcc00',
-      }).setOrigin(0.5);
-      container.add([chip, chipLbl]);
-
-      if (!unlocked) {
-        chip.setAlpha(0.4);
-        chipLbl.setAlpha(0.4);
-        return;
-      }
-
-      chip.setInteractive({ useHandCursor: true });
-      chip.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-        if (!this.isInScrollWindow(container, chipY, scrollTop, scrollBot)) return;
-        this.beginMasteryDrag({
-          enh, elementId, pointer, chip, chipLbl, emoji,
-          // Some enhancements refuse particular slots (Creation's Mortar Command can't take E).
-          dropTargets: dropTargets.filter((t) => !(enh.excludeSlots ?? []).includes(t.slot)),
-          slotY, slotW, slotH, container,
-          width, height, cx,
-        });
-      });
-    });
-
-    innerY += 116;
-
-    if (unlocked && !masteryOn) {
-      const note = this.scene.add.text(cx, innerY + 4, 'Mastery is disabled — bindings apply once enabled.', {
-        fontSize: '9px', fontFamily: '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif', color: '#775544',
-      }).setOrigin(0.5);
-      container.add(note);
-      innerY += 18;
-    }
-
-    return innerY + 10;
-  }
-
   /** True when a scroll-container row at local y is inside the visible (unmasked) window. */
   private isInScrollWindow(
     container: Phaser.GameObjects.Container, localY: number, top: number, bottom: number,
   ): boolean {
     const worldY = container.y + localY;
     return worldY >= top && worldY <= bottom;
-  }
-
-  /**
-   * Manual drag: the chip stays put and a top-level ghost follows the pointer, so the drag
-   * is unaffected by the scroll container's transform and mask.
-   */
-  private beginMasteryDrag(args: {
-    enh: MasteryEnhancement; elementId: string; pointer: Phaser.Input.Pointer;
-    chip: Phaser.GameObjects.Rectangle; chipLbl: Phaser.GameObjects.Text; emoji: string;
-    dropTargets: { x: number; slot: MasterySlot }[];
-    slotY: number; slotW: number; slotH: number;
-    container: Phaser.GameObjects.Container;
-    width: number; height: number; cx: number;
-  }): void {
-    const {
-      enh, elementId, pointer, chip, chipLbl, emoji, dropTargets,
-      slotY, slotW, slotH, container, width, height, cx,
-    } = args;
-
-    this.endMasteryDrag(); // never allow two drags at once
-
-    chip.setAlpha(0.35);
-    chipLbl.setAlpha(0.35);
-
-    const ghost = this.scene.add.rectangle(pointer.worldX, pointer.worldY, chip.width, chip.height, 0x552200, 0.95)
-      .setStrokeStyle(2, 0xffcc44, 1).setDepth(70);
-    const ghostLbl = this.scene.add.text(pointer.worldX, pointer.worldY, `${emoji} ${enh.name}`, {
-      fontSize: '11px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif', color: '#ffdd66',
-    }).setOrigin(0.5).setDepth(71);
-    this.masteryDragGhost = [ghost, ghostLbl];
-
-    // Highlight whichever slot the pointer is currently over.
-    const hitTest = (p: Phaser.Input.Pointer) => {
-      const worldSlotY = container.y + slotY;
-      return dropTargets.find((t) =>
-        Math.abs(p.worldX - t.x) <= slotW / 2 && Math.abs(p.worldY - worldSlotY) <= slotH / 2) ?? null;
-    };
-
-    this.masteryDragMove = (...a: unknown[]) => {
-      const p = a[0] as Phaser.Input.Pointer;
-      ghost.setPosition(p.worldX, p.worldY);
-      ghostLbl.setPosition(p.worldX, p.worldY);
-      const over = hitTest(p);
-      ghost.setStrokeStyle(2, over ? 0x66ff88 : 0xffcc44, 1);
-    };
-
-    this.masteryDragUp = (...a: unknown[]) => {
-      const p = a[0] as Phaser.Input.Pointer;
-      const hit = hitTest(p);
-      this.endMasteryDrag();
-      if (hit) {
-        PlayerData.setMasteryBind(elementId, hit.slot, enh.id);
-        this.showMasteryScreen(elementId, width, height, cx);
-      } else {
-        chip.setAlpha(1);
-        chipLbl.setAlpha(1);
-      }
-    };
-
-    this.scene.input.on('pointermove', this.masteryDragMove);
-    this.scene.input.on('pointerup', this.masteryDragUp);
-  }
-
-  /** Tears down any in-flight mastery drag: removes handlers and destroys the ghost. */
-  private endMasteryDrag(): void {
-    if (this.masteryDragMove) {
-      this.scene.input.off('pointermove', this.masteryDragMove);
-      this.masteryDragMove = null;
-    }
-    if (this.masteryDragUp) {
-      this.scene.input.off('pointerup', this.masteryDragUp);
-      this.masteryDragUp = null;
-    }
-    if (this.masteryDragGhost) {
-      for (const o of this.masteryDragGhost) o.destroy();
-      this.masteryDragGhost = null;
-    }
   }
 
   /**
@@ -1856,7 +1615,7 @@ export class ElementPanels {
       }
       innerY += rowH;
 
-      const link = this.scene.add.text(COL_X + 14, innerY + 4, 'View challenges & mastery loadout ▸', {
+      const link = this.scene.add.text(COL_X + 14, innerY + 4, 'View challenges & mastery abilities ▸', {
         fontSize: '10px', fontFamily: '"Arial Black", "Segoe UI Black", Impact, sans-serif', color: '#66ccff',
       }).setInteractive({ useHandCursor: true });
       const linkLocalY = innerY + 4;

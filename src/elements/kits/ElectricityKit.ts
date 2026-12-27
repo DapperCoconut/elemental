@@ -385,13 +385,9 @@ export class ElectricityKit implements KitModule {
     if (owner === 'player' && this.isEl('player')) this.api.addMasteryStat(key, n);
   }
   /** The slot Theseus' Binds sits on, or null. */
-  private bindSlot(owner: Owner): string | null {
-    if (!this.mastered(owner)) return null;
-    for (const s of ['r', 'f', 'q']) {
-      const b = owner === 'player' ? this.api.masteryBind(s) : this.api.npcMasteryBind(s);
-      if (b === THESEUS_BINDS_ID) return s;
-    }
-    return null;
+  private hasTheseus(owner: Owner): boolean {
+    if (!this.mastered(owner)) return false;
+    return (owner === 'player' ? this.api.masteryBind('shift') : this.api.npcMasteryBind('shift')) === THESEUS_BINDS_ID;
   }
 
   private clamp(x: number, y: number, pad: number): Pt {
@@ -1561,13 +1557,11 @@ export class ElectricityKit implements KitModule {
       }
     }
 
-    const bound = this.bindSlot('player');
+    if (this.hasTheseus('player') && just(this.api.shiftKey) && Date.now() >= Math.max(p.disarmedUntil, p.silencedUntil)
+      && !this.doBinds('player', Math.atan2(mouseY - p.y, mouseX - p.x))) denied();
     for (const [slot, key] of [['r', rKey], ['f', fKey], ['q', qKey]] as const) {
       if (!just(key)) continue;
-      if (slot === bound) {
-        if (Date.now() < Math.max(p.disarmedUntil, p.silencedUntil)) continue;
-        if (!this.doBinds('player', Math.atan2(mouseY - p.y, mouseX - p.x))) denied();
-      } else if (slot === 'r') {
+      if (slot === 'r') {
         // Stopping is not a cast.
         if (s.discharging) this.setDischarge('player', false); else cast(ELECTRICITY_ID.r, 1);
       }
@@ -1748,8 +1742,7 @@ export class ElectricityKit implements KitModule {
     if (s.flash) return null;
     const cast = (id: string, cost: number, x?: number, y?: number): string | null =>
       (this.canPay('npc', cost) && b.cast(id, x, y) ? id : null);
-    const bound = this.bindSlot('npc');
-    const has = (slot: string): boolean => bound !== slot;
+    const bound = this.hasTheseus('npc');
     const strike = (x: number, y: number): string | null => {
       if (!this.canPay('npc', COST.strike)) return null;
       s.strikeNext = true;
@@ -1770,7 +1763,7 @@ export class ElectricityKit implements KitModule {
     }
 
     if (!b.skipSpecials) {
-      if (has('q') && !dragon && b.self.getCooldownRatio(ELECTRICITY_ID.q) >= 1) {
+      if (!dragon && b.self.getCooldownRatio(ELECTRICITY_ID.q) >= 1) {
         const c = cast(ELECTRICITY_ID.q, 0);
         if (c) return c;
       }
@@ -1786,7 +1779,7 @@ export class ElectricityKit implements KitModule {
         }
       }
       // Up and out when hurt or crowded, coming down among his conduits.
-      if (has('f') && b.time >= s.botFlashAt && b.time >= s.flashReadyAt
+      if (b.time >= s.botFlashAt && b.time >= s.flashReadyAt
         && (b.hpRatio < 0.45 || b.dist < 90 || this.focus('npc', 'skyfall') || (s.charge < 1 && !this.npcWantsConduit(f)))) {
         const c = cast(ELECTRICITY_ID.f, 0);
         if (c) { s.botFlashAt = b.time + (this.focus('npc', 'skyfall') ? 5000 : 9000); return c; }
@@ -1803,7 +1796,7 @@ export class ElectricityKit implements KitModule {
         if (c) return c;
       }
       const spray = this.focus('npc', 'overload');
-      if (has('r') && b.dist < (spray ? 250 : 210) && s.charge >= (spray ? 2 : 3)) { const c = cast(ELECTRICITY_ID.r, 1); if (c) return c; }
+      if (b.dist < (spray ? 250 : 210) && s.charge >= (spray ? 2 : 3)) { const c = cast(ELECTRICITY_ID.r, 1); if (c) return c; }
       if (b.dist < 330 && s.charge >= 3 && !this.balls.some((o) => o.owner === 'npc')) {
         // E+: whatever is over the price and one spear goes into it.
         const extra = this.up('npc', 'e') ? Math.min(BALL_EXTRA_MAX, Math.max(0, s.charge - COST.ball - 1)) : 0;

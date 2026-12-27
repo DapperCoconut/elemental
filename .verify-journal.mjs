@@ -139,7 +139,7 @@ const affinity = part('affinity', false, async ({ page, step }) => {
   };
   const cases = {
     Fireball: [[{ at: 600, press: 'Click' }], [20]], 'Flame Dash': [[{ at: 600, press: 'E' }], [18]], 'Pressure Bomb': [[{ at: 600, press: 'R' }], [32]], 'Flame Nuke': [[{ at: 600, press: 'Q' }], [80]],
-    'the burn': [[{ at: 600, press: 'Click' }], [20, 3, 3, 3, 3, 3, 3], { upgrades: ['click'] }], Molten: [[{ at: 600, press: 'R' }, { at: 1500, press: 'Click' }], [30, 5, 5, 5], { upgrades: ['click'], binds: { r: 'heatwave' }, ms: 5500 }],
+    'the burn': [[{ at: 600, press: 'Click' }], [20, 3, 3, 3, 3, 3, 3], { upgrades: ['click'] }], Molten: [[{ at: 600, press: 'Shift' }, { at: 1500, press: 'Click' }], [30, 5, 5, 5], { upgrades: ['click'], binds: { shift: 'heatwave' }, ms: 5500 }],
   };
   for (const [name, [steps, want, extra]] of Object.entries(cases)) {
     // The doubled hits can set off mastery's bomblets; only the ones the move itself makes are compared.

@@ -317,10 +317,10 @@ const death: ElementCodex = {
         + 'lending, and 5 health a second for 40 in total, or 80 second-for-second alongside '
         + 'Inevitability. The cost beyond the clock is +25% to every cooldown you own for the window, on '
         + 'a field of its own so it multiplies honestly with the penalty two missing arms would already '
-        + 'be charging. Cannot be bound over Q. 26s cooldown, refused while it is already running, while '
+        + 'be charging. 26s cooldown, refused while it is already running, while '
         + 'the handshake or the amputating dash owns the body, and — like every other key — while you are '
         + 'disarmed, silenced or a chicken.',
-      cast: 'The bound key, tapped. Cannot be bound over Q. 8 second window, 26 second cooldown counted from the cast. Refused while it is already running, while the handshake or the amputating dash owns the body, and — like every other key in the game — while you are disarmed, silenced or a chicken.',
+      cast: 'SHIFT, tapped. 8 second window, 26 second cooldown counted from the cast. Refused while it is already running, while the handshake or the amputating dash owns the body, and — like every other key in the game — while you are disarmed, silenced or a chicken.',
       effects: [
         { tag: 'cost', label: 'The clock goes backwards', detail: '+8 seconds onto your own countdown to midnight, immediately. The tolls re-arm, so 30/10/5/4/3/2/1 will all announce themselves again.' },
         { tag: 'shield', label: 'Half damage', detail: '×0.5 damage taken for the 8 seconds, worn on the same field the Styx brand and the missing arms already ride — so a full brand and the window together are ×0.55 × ×0.5 = 72% off.' },
@@ -332,9 +332,7 @@ const death: ElementCodex = {
       notes: [
         'The eight seconds are bought from the only resource the element has, which is the sixty seconds it is playing for. An honoured Deal is −10; this is +8. Pressed twice in a minute it is most of a Deal handed back.',
         'It is the one cast in the kit that does not touch the sheath. The katana never comes out for it, so a saya that was three seconds from full still fills — every other ability in the element, hit or miss, empties it.',
-        '`excludeSlots` bars it from Q, and not for balance: the Deal is the only thing in the element that can give the eight seconds back, and giving up the ultimate to press this would leave it as a pure cost.',
-        'Over R it costs you Riposte, which is the honest trade — half damage taken for eight seconds does the same job as three seconds of cutting bullets, without needing the blade pointed the right way. Over F it costs the permanent amputation, which is the most expensive slot in the element to give up.',
-        'A bot with the mastery gives up Riposte and presses this when it has taken 25 damage in the last two seconds or has dropped below 55% health — never on cooldown, because the eight seconds cost it the clock it is playing for.',
+        'A bot with the mastery presses this when it has taken 25 damage in the last two seconds or has dropped below 55% health — never on cooldown, because the eight seconds cost it the clock it is playing for.',
       ],
     },
   },

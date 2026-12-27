@@ -222,15 +222,11 @@ export interface NpcAiState {
   npcIcePitonAim?: { x: number; y: number };
   /** Ice synergy: walk here — onto the impaled player to kick off, or onto its own wall piton to climb it. */
   iceSeekPoint?: { x: number; y: number };
-  /** Ice: the slot Curling Bomb is bound over, so the bot leaves that base ability alone. */
-  npcIceBombSlot?: 'r' | 'f' | 'q';
   /**
    * Curling Bomb synergy: a spike through the bot's own bomb lights it and sends it on into the
    * player — where to aim that spike (IceKit-owned; null without a bomb on the line).
    */
   npcIceBombAim?: { x: number; y: number } | null;
-  /** Crystal: the slot Crystal Shredder is bound over, so the bot leaves that base ability alone. */
-  npcCrystalShredderSlot?: 'r' | 'f' | 'q';
   npcGrowthDna?: number;
   /** What Auxiliary Growth costs the bot in DNA. */
   npcGrowthAuxCost?: number;
@@ -250,8 +246,8 @@ export interface NpcAiState {
   npcSoulLanternTarget?: { x: number; y: number } | null;
   /** Soul: a beam aim lining up 2+ targets, or a Soul Lord hemorrhage setup; null when not worth it. */
   npcSoulBeamAim?: { x: number; y: number } | null;
-  /** Soul: hostile bodies a Turn cast right now would take, weighted (enemy Amalgams count double). */
-  npcSoulTurnValue?: number;
+  /** Soul: The Reaping would execute its next body right now, or its final blow is ready. */
+  npcSoulReapReady?: boolean;
   npcHuntBeastForm?: boolean;
   npcHuntTrailActive?: boolean;
   /** Blast is charge-gated inside HuntKit; its ability cooldown says nothing about that. */
@@ -259,14 +255,11 @@ export interface NpcAiState {
   playerBleeding?: boolean;
   // Fate (alt-life)
   fateNpcHandTypes?: string[];
-  /** FateKit.getNpcAiHints — the kit's read of its own synergies (dodge window, curse window, counter-aim). */
-  fateNpcHints?: { shuffleThreat: boolean; targetCursed: boolean; talismanOnMe: { x: number; y: number } | null; wagerCards: number };
-  // Metal
-  npcMetalHasFlail?: boolean;
-  npcMetalFlailSwinging?: boolean;
-  npcMetalBlood?: number;
-  /** Ironblood focus: enough blood to be worth wearing now. */
-  npcMetalArmorEager?: boolean;
+  /** FateKit.getNpcAiHints: the kit's read of its own synergies, and of what the Fateweaver wants next. */
+  fateNpcHints?: {
+    shuffleThreat: boolean; clover: boolean; holdFire: boolean; allIn: boolean; wagerCards: number;
+    form: { play: boolean; draft: boolean; modify: boolean; reroll: boolean; purge: boolean } | null;
+  };
   /** How far off Plasma Burst is worth throwing (Livewire focus: far). */
   npcPlasmaBurstRange?: number;
   /** Resonance focus: where to shout so it comes back off a wall into the target. */
@@ -374,8 +367,6 @@ export interface NpcAiState {
     featherShots: boolean;
     /** R+ in a dream: the claw's scratches add to every hit after them, so it goes first. */
     clawFirst: boolean;
-    /** Mastery: the key the music box was bound over — the kit fires it, the rotation skips it. */
-    boxSlot?: 'r' | 'f' | 'q';
   };
   /** Walk to a sleeper to Delve into its dream, or to a leech of ours to pull it back out. */
   dreamSeekPoint?: { x: number; y: number };
@@ -396,11 +387,6 @@ export interface NpcAiState {
    * with Protector every one it meets is three shards back.
    */
   npcClayShotsIncoming?: number;
-  /**
-   * Clay Mastery: the slot Give Life was bound over. The kit casts the enhancement itself off
-   * its own timer; the AI only has to stop spending a key that no longer belongs to it.
-   */
-  npcClayGiveLifeSlot?: string;
   // Paint (element id `chalk`)
   /** A window, a Masterpiece or a Still Life is in progress — the bot's hands are full. */
   npcPaintBusy?: boolean;
@@ -412,8 +398,6 @@ export interface NpcAiState {
   npcPaintTargetStilled?: boolean;
   /** Synergy: hostile shots bearing down on the bot — a Congealed wall eats them. */
   npcPaintShotsIncoming?: number;
-  /** Paint Mastery — the slot Yin-Yang has taken over. The kit casts it on its own clock. */
-  npcPaintYinYangSlot?: 'e' | 'r' | 'f' | 'q' | null;
   // Magma
   /** Going into the floor for Limoncello: nothing can be cast until it is back up. */
   npcMagmaBusy?: boolean;
@@ -459,16 +443,13 @@ export interface NpcAiState {
   npcIllusionDanceBombs?: boolean;
   /** The player is behind an Illusion Guise: their shots cannot be seen, so none are dodged. */
   playerShotsUnseen?: boolean;
+  /** Light: a trick would count this instant — in the air off a ramp, or beside the target. */
+  npcLightTrickReady?: boolean;
+  /** Light: a sun blast would add or refresh phase on the target from here. */
+  npcLightBlastReady?: boolean;
   /**
-   * The slot Masquerade is bound over for this bot, if any. The mask itself is put on by the
-   * kit on a blind timer — the AI's only job is to stop casting the base ability it replaced.
-   */
-  npcIllusionMaskSlot?: 'e' | 'r' | 'f' | 'q' | null;
-  /** Light (F+ Javelin Burst): a ramp sits inside Light Trick's radius — popping it fires 12 javelins. */
-  npcLightTrickRamp?: boolean;
-  /**
-   * Light: the car has banked enough speed that stopping dead into a Supernova buys a beam worth
-   * the charge. Ramps, tricks, blinks and its own Solar Dynamo scorch are what fill it.
+   * Light: the car has banked enough speed that spending it on a Supernova buys a run worth the
+   * charge. Ramps, tricks, photons and its own Light Rails are what fill it.
    */
   npcLightNovaReady?: boolean;
   // Pressure
@@ -558,8 +539,6 @@ export interface NpcAiState {
   npcAcidPoisonWorth?: boolean;
   /** No bomb of the bot's is already flying. */
   npcAcidBombWorth?: boolean;
-  /** Venom Mastery: the slot Shed Skin was bound over (the kit casts it). */
-  npcAcidShedSlot?: string;
 
   // Ruin
   /** A spike ring is already counting down; a second F would only replace it with itself. */
@@ -570,12 +549,6 @@ export interface NpcAiState {
   npcRuinDecayStacks?: number;
   /** The target has actually used something that isn't already locked. */
   npcRuinCanLock?: boolean;
-  /**
-   * Mastery: the slot Screeching Steel was bound over, so the rotation stops casting an ability
-   * that is no longer on the tray. The kit fires the shriek itself off its own timer — see
-   * `RuinKit.updateNpcSteel` — because it has no aim to pass through here.
-   */
-  npcRuinSteelSlot?: 'e' | 'r' | 'f' | 'q' | null;
 
   // Sand (element id `dune`)
   /** A course is standing and unclaimed — the kit is flying the body up it, so stay off the keys. */
@@ -601,11 +574,6 @@ export interface NpcAiState {
   /** Seconds left before midnight — the bot plays for time once it is close. */
   npcDeathClock?: number;
   /**
-   * Mastery: the slot Delay The Inevitable was bound over, so the base ability under it is no
-   * longer there to press. The kit casts the delay itself off its own read of the fight.
-   */
-  npcDeathDelaySlot?: 'e' | 'r' | 'f';
-  /**
    * Its own weapon, lying where a Death's Disarm upgrade put it. Nothing it presses works until
    * it is standing on this, so fetching it overrides chase/strafe the way Venom's acid seek does.
    */
@@ -628,8 +596,6 @@ export interface NpcAiState {
   npcGoldFrayAim?: { x: number; y: number };
   /** Where to stand: behind the ball it means to shoot, or on its own gilded blood. Soft seek. */
   goldSeekPoint?: { x: number; y: number };
-  /** Gold Mastery: which of R/F/Q No Pain, No Gain was bound over. The kit fires it; the rotation leaves that key alone. */
-  npcGoldPainSlot?: 'r' | 'f' | 'q';
 
   // Magnet
   /** Gathering scrap or piloting the mech — hands off (the kit pilots the mech itself). */
@@ -646,8 +612,6 @@ export interface NpcAiState {
   npcMagnetCoinAim?: { x: number; y: number };
   /** Synergy: hold the coins in the air — a Repulse is nearly back and there are coins worth keeping. */
   npcMagnetHover?: boolean;
-  /** Magnet Mastery: which of R/F/Q Mag-Lev was bound over. The kit fires it; the rotation leaves that key alone. */
-  npcMagnetMagLevSlot?: 'r' | 'f' | 'q';
 
   // Cloth
   /** Needles lying within the scarf's reach — Click throws one. */
@@ -670,8 +634,6 @@ export interface NpcAiState {
   npcMarrowInflammation?: number;
   /** Dendricles has transformed: F is a T-cell summon, not a strike. */
   npcMarrowTcellArmed?: boolean;
-  /** Mastery: the key Brainstem was bound over. The kit fires it; the rotation leaves it alone. */
-  npcMarrowBrainstemSlot?: 'r' | 'f' | 'q';
 
   // Tempest
   /** Off the floor: every key is its airborne form, and F does nothing. */
@@ -714,8 +676,6 @@ export interface NpcAiState {
   npcTempestCloudShot?: boolean;
   /** F+: time to fly with no current in reach — F makes a Cyclone where it stands. */
   npcTempestCycloneReady?: boolean;
-  /** Mastery: the key Gale Uppercut was bound over. The kit throws it; the rotation leaves it alone. */
-  npcTempestUppercutSlot?: 'r' | 'f' | 'q';
   /**
    * Mastery synergy: a foe its uppercut has in the air, inside a burst's reach. A Click on them
    * now juggles them higher — and the height is the slam's damage.
@@ -748,8 +708,6 @@ export interface NpcAiState {
    * path where it will be run over and flip for 20% speed. Offered only while the flip is possible.
    */
   mythFlipPoint?: { x: number; y: number };
-  /** Mastery: the key Wormhole was bound over. The kit throws it; the rotation leaves it alone. */
-  npcMythWormSlot?: 'r' | 'f' | 'q';
   /** Mastery: Indomitable's last stand is running — 75 damage or death, so it never backs off. */
   npcMythLastStand?: boolean;
   /**
@@ -773,11 +731,6 @@ export interface NpcAiState {
   npcPsychicBishopAt?: { x: number; y: number };
   npcPsychicKnightAt?: { x: number; y: number };
   npcPsychicRookAt?: { x: number; y: number };
-  /**
-   * Mastery: the slot Pre-move was dropped over, if any. The kit casts and calls it itself, so
-   * this is only here to stop the AI pressing the ability that is no longer in that slot.
-   */
-  npcPsychicMasterySlot?: 'r' | 'f' | 'q';
   /**
    * Checkmate (Q upgrade): the target is low enough that a reign started now should end with
    * them under 15% — and the end of the reign kills them. Crown regardless of the board.
@@ -805,8 +758,6 @@ export interface NpcAiState {
   npcRadiationWantsDose?: boolean;
   /** F+ Mutation would strip a dose the turrets or the falling drop still need — hold the hot rod. */
   npcRadiationKeepDose?: boolean;
-  /** Mastery: the slot the Test Dummy was bound over. The kit throws the dummy; the rotation leaves that key alone. */
-  npcRadiationDummySlot?: 'r' | 'f' | 'q';
   /** Mastery: the dummy is ready or standing — the airdrop's cover when it took the bunker's slot. */
   npcRadiationDummyCoverReady?: boolean;
 
@@ -826,8 +777,6 @@ export interface NpcAiState {
   npcBindChainAim?: { x: number; y: number };
   /** Kit-chosen F target: a revenant to bring to faith (F+), a wild soul, or a spare bound one. */
   npcBindSiphonAim?: { x: number; y: number };
-  /** Bind Mastery: the slot False Idol took. The kit plants the idol; the rotation leaves that key alone. */
-  npcBindIdolSlot?: string;
 
   // Paper
   /** Which storybook is open: 0 Knight, 1 Alien, 2 Fantasy. Decides what Click and Q even are. */
@@ -840,8 +789,6 @@ export interface NpcAiState {
   npcPaperMaches?: number;
   /** Paper Mastery: the bot is in pieces — no hands, nothing to cast with. */
   npcPaperTorn?: boolean;
-  /** Paper Mastery: the slot Restructure took, which no longer holds the ability under it. */
-  npcPaperRestructureSlot?: 'e' | 'r' | 'f' | null;
 
   // Devotion (id `passion`)
   /** 0–1 of the target's faith. The whole element is this number. */
@@ -857,8 +804,6 @@ export interface NpcAiState {
    * whether the target is level for Ascendance, and the line to hold during its wind-up so the
    * chariot carries the bot down onto them.
    */
-  /** Devotion Mastery: the slot the Ark took, which the rotation leaves alone (the kit casts it). */
-  npcDevotionArkSlot?: 'r' | 'f' | 'q';
   npcDevotion?: {
     waterPoint?: { x: number; y: number };
     crucifixPoint?: { x: number; y: number };
@@ -886,12 +831,6 @@ export interface NpcAiState {
   npcSoundHarmonyRelease?: boolean;
   npcSoundDeaf?: boolean;
   npcSoundVictimDancing?: boolean;
-  /**
-   * Sound Mastery. The slot Forte Piano was bound over — the rotation leaves that key alone (the kit
-   * plays the piano) — and the double-stack synergy: the player wears the piano's Out of Tune but
-   * not a slam's, so a Fermata now makes it Dissonance.
-   */
-  npcSoundPianoSlot?: 'r' | 'f' | 'q';
   npcSoundDoubleStack?: boolean;
 
   /**
@@ -1568,9 +1507,6 @@ export class NpcOpponent extends Fighter {
     if (this.element.id === 'magnet') {
       return this.doMagnetAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
     }
-    if (this.element.id === 'metal') {
-      return this.doMetalAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
-    }
     if (this.element.id === 'plasma') {
       return this.doPlasmaAbilities(target, buildContext, time, dist, hpRatio, aimX, aimY, aiState);
     }
@@ -1970,22 +1906,17 @@ export class NpcOpponent extends Fighter {
     // Mid-Barrage the kit steers the cone; anything pressed now would only distract from it, and
     // a stray tracer would scrub the board on top.
     if (aiState.npcRadiationBarraging) return null;
-    // Mastery: the key the Test Dummy was bound over is the kit's now — it throws the dummy itself.
-    const bound = aiState.npcRadiationDummySlot;
-    const bunkerFree = bound !== 'r';
-    const batonFree = bound !== 'f';
-    const flaresFree = bound !== 'q';
     const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
 
     // ── Synergy: the airdrop is falling and the bunker eats the self-hit ──
     // Checked before everything, including the flare gun: 200 damage to ourselves is the one
     // thing in the kit that can lose the match on its own.
-    if (aiState.npcRadiationNeedsCover && bunkerFree) {
+    if (aiState.npcRadiationNeedsCover) {
       if (this.castAbility('radiation-bunker', buildContext(aimX, aimY))) return 'radiation-bunker';
     }
 
     // ── Synergy: turrets standing or a Q+ drop falling — both only pay out on a dosed target ──
-    if (aiState.npcRadiationWantsDose && batonFree && dist < 125) {
+    if (aiState.npcRadiationWantsDose && dist < 125) {
       if (this.castAbility('radiation-baton', buildContext(aimX, aimY))) return 'radiation-baton';
     }
 
@@ -2009,7 +1940,7 @@ export class NpcOpponent extends Fighter {
 
     // ── Synergy: a dosed target in reach — the rod stuns instead of dosing (and with F+ mutates,
     // unless the dose is still wanted by the turrets or the falling drop) ──
-    if (aiState.npcRadiationTargetDosed && !aiState.npcRadiationKeepDose && batonFree && dist < 125) {
+    if (aiState.npcRadiationTargetDosed && !aiState.npcRadiationKeepDose && dist < 125) {
       if (this.castAbility('radiation-baton', buildContext(aimX, aimY))) return 'radiation-baton';
     }
 
@@ -2020,21 +1951,21 @@ export class NpcOpponent extends Fighter {
 
     // The ultimate is only worth drawing where five rounds can actually be placed — and with the
     // bunker ready, so the drop it calls can be sat out.
-    // With the dummy in the bunker's slot, the dummy is the cover (the kit throws it as the drop falls).
-    const coverReady = bunkerFree ? this.getCooldownRatio('radiation-bunker') >= 1 : !!aiState.npcRadiationDummyCoverReady;
-    if (!skipSpecials && flaresFree && dist < 380 && coverReady) {
+    // The Test Dummy is cover too (the kit throws it as the drop falls).
+    const coverReady = this.getCooldownRatio('radiation-bunker') >= 1 || !!aiState.npcRadiationDummyCoverReady;
+    if (!skipSpecials && dist < 380 && coverReady) {
       if (this.castAbility('radiation-extermination', buildContext(aimX, aimY))) {
         return 'radiation-extermination';
       }
     }
 
     // Cover when hurt and pressed, rather than as a reflex.
-    if (!skipSpecials && bunkerFree && hpRatio < 0.5 && dist < 260 && !aiState.npcRadiationSheltered) {
+    if (!skipSpecials && hpRatio < 0.5 && dist < 260 && !aiState.npcRadiationSheltered) {
       if (this.castAbility('radiation-bunker', buildContext(aimX, aimY))) return 'radiation-bunker';
     }
 
     // Too close: the rod as an opener, which doses the target for everything above.
-    if (dist < 110 && batonFree) {
+    if (dist < 110) {
       if (this.castAbility('radiation-baton', buildContext(aimX, aimY))) return 'radiation-baton';
     }
 
@@ -2077,13 +2008,12 @@ export class NpcOpponent extends Fighter {
     void target;
     void time;
     const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-    const idol = aiState.npcBindIdolSlot;
     const souls = aiState.npcBindSouls ?? 0;
     const offering = aiState.npcBindOffering ?? 0;
 
     // The Ritual: three souls lifts the curse, five brings the god for good. Paid early only to
     // save itself — one or two souls costs an ability for the rest of the match.
-    if (!skipSpecials && idol !== 'q' && dist < 620 && (offering >= 3 || (offering >= 1 && hpRatio < 0.3))) {
+    if (!skipSpecials && dist < 620 && (offering >= 3 || (offering >= 1 && hpRatio < 0.3))) {
       if (this.castAbility('bind-ritual', buildContext(aimX, aimY))) return 'bind-ritual';
     }
 
@@ -2094,12 +2024,12 @@ export class NpcOpponent extends Fighter {
     }
 
     // Eyes open to go looking, while there is room on the chain.
-    if (!skipSpecials && idol !== 'r' && !aiState.npcBindEyesOpen && souls < 6) {
+    if (!skipSpecials && !aiState.npcBindEyesOpen && souls < 6) {
       if (this.castAbility('bind-eyes', buildContext(aimX, aimY))) return 'bind-eyes';
     }
 
     const siphonAim = aiState.npcBindSiphonAim;
-    if (!skipSpecials && idol !== 'f' && !aiState.npcBindSiphoning && siphonAim) {
+    if (!skipSpecials && !aiState.npcBindSiphoning && siphonAim) {
       if (this.castAbility('bind-siphon', buildContext(siphonAim.x, siphonAim.y))) return 'bind-siphon';
     }
 
@@ -2139,7 +2069,6 @@ export class NpcOpponent extends Fighter {
     void time;
     void target;
     const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-    const taken = aiState.npcPsychicMasterySlot;
     const pieces = aiState.npcPsychicPieces ?? 0;
 
     // A planned move first: it is free (no cooldown) and it is where the damage is.
@@ -2150,7 +2079,7 @@ export class NpcOpponent extends Fighter {
     }
 
     // The crown, once there is a board for it to multiply — or when the bot is in trouble.
-    if (taken !== 'q' && !aiState.npcPsychicQueen && !skipSpecials && dist < 460
+    if (!aiState.npcPsychicQueen && !skipSpecials && dist < 460
         && (pieces >= 2 || hpRatio < 0.45 || aiState.npcPsychicCheckmate)) {
       if (this.castAbility('psychic-queen', buildContext(aimX, aimY))) return 'psychic-queen';
     }
@@ -2161,13 +2090,12 @@ export class NpcOpponent extends Fighter {
       return this.castAbility(id, buildContext(at.x, at.y)) ? id : null;
     };
     if (!skipSpecials && dist < 560) {
-      const order: [string, { x: number; y: number } | undefined, string | undefined][] = hpRatio < 0.7
-        ? [['psychic-bishop', aiState.npcPsychicBishopAt, undefined],
-          ['psychic-rook', aiState.npcPsychicRookAt, 'f'], ['psychic-knight', aiState.npcPsychicKnightAt, 'r']]
-        : [['psychic-rook', aiState.npcPsychicRookAt, 'f'], ['psychic-knight', aiState.npcPsychicKnightAt, 'r'],
-          ['psychic-bishop', aiState.npcPsychicBishopAt, undefined]];
-      for (const [id, at, slot] of order) {
-        if (slot && taken === slot) continue;
+      const order: [string, { x: number; y: number } | undefined][] = hpRatio < 0.7
+        ? [['psychic-bishop', aiState.npcPsychicBishopAt],
+          ['psychic-rook', aiState.npcPsychicRookAt], ['psychic-knight', aiState.npcPsychicKnightAt]]
+        : [['psychic-rook', aiState.npcPsychicRookAt], ['psychic-knight', aiState.npcPsychicKnightAt],
+          ['psychic-bishop', aiState.npcPsychicBishopAt]];
+      for (const [id, at] of order) {
         const cast = place(id, at);
         if (cast) return cast;
       }
@@ -2194,7 +2122,7 @@ export class NpcOpponent extends Fighter {
    *    tycoon is complete) and picks the card.
    * K. **Click+ life-support** and **No Pain, No Gain** (mastery) are the kit's too: it throws the
    *    switch when the bot is hurt, and stabs when it is healthy; the soft seek then walks the bot
-   *    onto its own gold. The rotation only leaves the bound key alone.
+   *    onto its own gold. The rotation only leaves SHIFT alone.
    *
    * After those the rotation is ordinary: the cane inside its reach, a rack thrown at mid range,
    * and grass thrown at the kit's gravity-corrected aim.
@@ -2215,20 +2143,15 @@ export class NpcOpponent extends Fighter {
     if (aiState.npcGoldLunging) return null;
     // 2. The cue is out: the kit has the click.
     if (aiState.npcGoldCueOut) return null;
-    // Mastery: the key No Pain, No Gain was bound over is the kit's now.
-    const bound = aiState.npcGoldPainSlot;
-    const billiards = bound !== 'r';
-    const heart = bound !== 'f';
-    const rebirth = bound !== 'q';
     const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
 
     // 1. Tycoon → Rebirth.
-    if (rebirth && aiState.npcGoldCanRebirth) {
+    if (aiState.npcGoldCanRebirth) {
       if (this.castAbility('fortune-rebirth', buildContext(aimX, aimY))) return 'fortune-rebirth';
     }
 
     // 3. Heart → Billiards.
-    if (billiards && aiState.npcGoldHeartLive && dist > 110 && dist < 420) {
+    if (aiState.npcGoldHeartLive && dist > 110 && dist < 420) {
       if (this.castAbility('fortune-billiards', buildContext(aimX, aimY))) return 'fortune-billiards';
     }
 
@@ -2238,12 +2161,12 @@ export class NpcOpponent extends Fighter {
     }
 
     // The cane, inside its reach (150px lunge + the cane).
-    if (heart && !skipSpecials && dist < 185) {
+    if (!skipSpecials && dist < 185) {
       if (this.castAbility('fortune-heart', buildContext(aimX, aimY))) return 'fortune-heart';
     }
 
     // A rack between the bot and the target: far enough to walk round it, near enough to reach.
-    if (billiards && !skipSpecials && dist > 150 && dist < 400) {
+    if (!skipSpecials && dist > 150 && dist < 400) {
       if (this.castAbility('fortune-billiards', buildContext(aimX, aimY))) return 'fortune-billiards';
     }
 
@@ -2378,22 +2301,20 @@ export class NpcOpponent extends Fighter {
     }
     // ── Synergy: something is about to land — parry it (the kit spends the riposte) ──
     // A reaction, so it is rolled on difficulty: an Easy bot reads the swing far less often.
-    if (aiState.npcMythParryCue && !aiState.npcMythParrying && !aiState.npcMythIndomitable && aiState.npcMythWormSlot !== 'r'
+    if (aiState.npcMythParryCue && !aiState.npcMythParrying && !aiState.npcMythIndomitable
         && Math.random() < 0.25 + 0.15 * this.difficulty.level) {
       if (this.castAbility('myth-determination', buildContext(aimX, aimY))) return 'myth-determination';
     }
-    // Mastery: the key Wormhole was bound over is the kit's now.
-    const worm = aiState.npcMythWormSlot;
     // ── Synergy (mastery): the last stand — the true-damage slash is the fastest 75 there is ──
     if (aiState.npcMythLastStand && dist < 170) {
       if (this.castAbility('myth-truth', buildContext(aimX, aimY))) return 'myth-truth';
     }
     // The ultimate: with shards banked (nothing to spend them on in there) and someone to shoot.
-    if (worm !== 'q' && !skipSpecials && dist < 420 && hpRatio > 0.2 && (aiState.npcMythShards ?? 0) <= 1 && !aiState.npcMythBeastLive) {
+    if (!skipSpecials && dist < 420 && hpRatio > 0.2 && (aiState.npcMythShards ?? 0) <= 1 && !aiState.npcMythBeastLive) {
       if (this.castAbility('myth-destiny', buildContext(aimX, aimY))) return 'myth-destiny';
     }
     // The beast: mid range, aimed through the target, so the kit can walk the bot into its path.
-    if (worm !== 'f' && !skipSpecials && !aiState.npcMythBeastLive && dist > 120 && dist < 380) {
+    if (!skipSpecials && !aiState.npcMythBeastLive && dist > 120 && dist < 380) {
       if (this.castAbility('myth-beast', buildContext(aimX, aimY))) return 'myth-beast';
     }
     // The slash: inside its arc.
@@ -2440,8 +2361,6 @@ export class NpcOpponent extends Fighter {
     const charges = aiState.npcTempestCharges ?? 0;
     const lead = this.difficulty.level >= 4 ? { x: this.leadX, y: this.leadY } : { x: aimX, y: aimY };
 
-    // Mastery: the key Gale Uppercut was bound over is the kit's now.
-    const bound = aiState.npcTempestUppercutSlot;
     // ── Synergy (mastery): a foe the uppercut threw — juggle them higher ──
     if (aiState.tempestJuggleShot && charges > 0 && !aiState.npcTempestGrabbing) {
       const j = aiState.tempestJuggleShot;
@@ -2450,7 +2369,7 @@ export class NpcOpponent extends Fighter {
 
     if (aiState.npcTempestAirborne) {
       // ── Synergy: a front of its own under it ──
-      if (bound !== 'r' && aiState.npcTempestCanSlam && dist < 460) {
+      if (aiState.npcTempestCanSlam && dist < 460) {
         if (this.castAbility('tempest-front', buildContext(aimX, aimY))) return 'tempest-front';
       }
       // ── Synergy (E+): a foe under it — the hop drops a thundercloud on them ──
@@ -2472,7 +2391,7 @@ export class NpcOpponent extends Fighter {
         if (this.castAbility('tempest-kick', buildContext(aimX, aimY))) return 'tempest-kick';
       }
       // A target underneath: the dive, and the Eye. The only reason to come down early.
-      if (bound !== 'q' && !skipSpecials && dist < 150 && !aiState.npcTempestEyeLive) {
+      if (!skipSpecials && dist < 150 && !aiState.npcTempestEyeLive) {
         if (this.castAbility('tempest-forecast', buildContext(aimX, aimY))) return 'tempest-forecast';
       }
       if (charges > 0 && dist < 400) {
@@ -2487,14 +2406,14 @@ export class NpcOpponent extends Fighter {
       if (this.castAbility('tempest-gale', buildContext(w.x, w.y))) return 'tempest-gale';
     }
     // F only ever where the kit walked it to.
-    if (bound !== 'f' && aiState.tempestCurrentPoint) {
+    if (aiState.tempestCurrentPoint) {
       const c = aiState.tempestCurrentPoint;
       if (Phaser.Math.Distance.Between(this.x, this.y, c.x, c.y) <= 70) {
         if (this.castAbility('tempest-updraft', buildContext(aimX, aimY))) return 'tempest-updraft';
       }
     }
     // ── Synergy (F+): no current in reach on its flight schedule — make a Cyclone ──
-    if (bound !== 'f' && aiState.npcTempestCycloneReady && !aiState.tempestCurrentPoint) {
+    if (aiState.npcTempestCycloneReady && !aiState.tempestCurrentPoint) {
       if (this.castAbility('tempest-updraft', buildContext(aimX, aimY))) return 'tempest-updraft';
     }
     // The kick: inside its roll, and more so when the click is empty.
@@ -2502,11 +2421,11 @@ export class NpcOpponent extends Fighter {
       if (this.castAbility('tempest-kick', buildContext(aimX, aimY))) return 'tempest-kick';
     }
     // The grapple: mid range, where the dash lands on them rather than past them.
-    if (bound !== 'q' && !skipSpecials && dist > 90 && dist < 380 && !aiState.npcTempestEyeLive) {
+    if (!skipSpecials && dist > 90 && dist < 380 && !aiState.npcTempestEyeLive) {
       if (this.castAbility('tempest-forecast', buildContext(aimX, aimY))) return 'tempest-forecast';
     }
     // A front toward the target: a highway now, and something to slam onto from the air later.
-    if (bound !== 'r' && !skipSpecials && (aiState.npcTempestFronts ?? 0) < 2 && dist > 150 && dist < 420) {
+    if (!skipSpecials && (aiState.npcTempestFronts ?? 0) < 2 && dist > 150 && dist < 420) {
       if (this.castAbility('tempest-front', buildContext(aimX, aimY))) return 'tempest-front';
     }
     if (charges > 0 && dist < 420) {
@@ -2543,24 +2462,20 @@ export class NpcOpponent extends Fighter {
     const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
     const cells = aiState.npcMarrowCells ?? 0;
     const full = cells >= 5;
-    // Mastery: the key Brainstem was bound over is the kit's now.
-    const bound = aiState.npcMarrowBrainstemSlot;
 
     // ── Q ──
     // Five mast cells that home and then detonate. They cost no socket, so the only question is
     // whether it is worth spending: in range it is 125 damage, and out of range it is still a
     // full fever bar — which is why a bot whose inflammation has run dry casts it anyway.
     const fever = aiState.npcMarrowInflammation ?? 0;
-    if (bound !== 'q' && !skipSpecials && (aiState.npcMarrowMasts ?? 0) === 0 && (dist < 520 || fever < 30)) {
+    if (!skipSpecials && (aiState.npcMarrowMasts ?? 0) === 0 && (dist < 520 || fever < 30)) {
       if (this.castAbility('marrow-mastacre', buildContext(aimX, aimY))) return 'marrow-mastacre';
     }
 
     // ── F ──
     // Armed, it is a T-cell and worth a socket. Unarmed it is a short-range strike that is only
     // worth pressing in somebody's face, where all five tentacles land and arm the next one.
-    if (bound === 'f') {
-      // Given up for Brainstem.
-    } else if (aiState.npcMarrowTcellArmed) {
+    if (aiState.npcMarrowTcellArmed) {
       if (!full && this.castAbility('marrow-dendricles', buildContext(aimX, aimY))) return 'marrow-dendricles';
     } else if (dist < 150) {
       if (this.castAbility('marrow-dendricles', buildContext(aimX, aimY))) return 'marrow-dendricles';
@@ -2577,7 +2492,7 @@ export class NpcOpponent extends Fighter {
 
     // ── R ──
     // Cheap, fast, hits hardest, and leaves a web where it falls. The bot's default spend.
-    if (bound !== 'r' && !skipSpecials) {
+    if (!skipSpecials) {
       if (this.castAbility('marrow-neutralize', buildContext(aimX, aimY))) return 'marrow-neutralize';
     }
     if (this.castAbility('marrow-macrosma', buildContext(aimX, aimY))) return 'marrow-macrosma';
@@ -2626,9 +2541,6 @@ export class NpcOpponent extends Fighter {
       if (this.castAbility('death-deal', buildContext(aimX, aimY))) return 'death-deal';
     }
 
-    // Whichever slot the mastery took is no longer an ability — the kit presses the delay for
-    // itself out of `updateNpcMastery`, off the same two-second damage window the passive reads.
-    const gone = aiState.npcDeathDelaySlot;
 
     // Taking a leg off is permanent and the dash closes the gap for free, so it outranks
     // everything except the deal — but only twice, because that is all the body has.
@@ -2636,21 +2548,21 @@ export class NpcOpponent extends Fighter {
     // Inside 340, not 400: the dash is clamped to a 340px reach, so a cast from further out is a
     // guaranteed whiff. It always was, but the limb is now decided by the *pass* landing rather
     // than at the cast, so a whiff spends the full 15s for nothing at all.
-    if (!skipSpecials && gone !== 'f' && (aiState.npcDeathLimbsTaken ?? 0) < 2 && dist < 340) {
+    if (!skipSpecials && (aiState.npcDeathLimbsTaken ?? 0) < 2 && dist < 340) {
       if (this.castAbility('death-amputate', buildContext(aimX, aimY))) return 'death-amputate';
     }
 
     // A cleave, not a poke: it only exists inside its own arc. The stun is now bought with Styx
     // stacks, so swinging at an unbranded target is worth only the speed boost — still worth
     // something, just not worth committing to, hence the roll.
-    if (!skipSpecials && gone !== 'e' && dist < 120
+    if (!skipSpecials && dist < 120
       && ((aiState.npcDeathTargetStyx ?? 0) > 0 || Math.random() < 0.3)) {
       if (this.castAbility('death-disarm', buildContext(aimX, aimY))) return 'death-disarm';
     }
 
     // Holding a blade out at somebody standing next to you cuts nothing — the ability is for
     // the range they are shooting from.
-    if (!skipSpecials && gone !== 'r' && !aiState.npcDeathGuarding && dist > 210) {
+    if (!skipSpecials && !aiState.npcDeathGuarding && dist > 210) {
       if (this.castAbility('death-riposte', buildContext(aimX, aimY))) return 'death-riposte';
     }
 
@@ -2689,10 +2601,6 @@ export class NpcOpponent extends Fighter {
     if (aiState.npcPaperTorn) return null;
     const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
     const book = aiState.npcPaperBook ?? 0;
-    // Mastery: whichever key Restructure was dropped on no longer holds the ability below it.
-    // The tear itself is the kit's decision, not this one — it is spent on a health threshold
-    // and needs a rebuild point, neither of which is visible from out here.
-    const torn = aiState.npcPaperRestructureSlot ?? null;
 
     // The Climax, spent on whichever book's terms make sense. The charge wants the target out in
     // the open, the bombardment wants them anywhere at all, and the spirit is worth casting early
@@ -2706,19 +2614,19 @@ export class NpcOpponent extends Fighter {
 
     // Monsters, but only when there is a field worth having. Cast low as a panic zoning tool too:
     // six mines between you and a pursuer is the cheapest disengage in the kit.
-    if (torn !== 'f' && !skipSpecials && (aiState.npcPaperMaches ?? 0) < 2 && (dist < 260 || hpRatio < 0.5)) {
+    if (!skipSpecials && (aiState.npcPaperMaches ?? 0) < 2 && (dist < 260 || hpRatio < 0.5)) {
       if (this.castAbility('paper-mache', buildContext(aimX, aimY))) return 'paper-mache';
     }
 
     // The shuriken is a straight line, so it wants a gap to cross — and the bleed is worth most
     // against a target that still has health left for 2% of it to mean something.
-    if (torn !== 'r' && !skipSpecials && dist > 150 && dist < 620) {
+    if (!skipSpecials && dist > 150 && dist < 620) {
       if (this.castAbility('paper-shuriken', buildContext(aimX, aimY))) return 'paper-shuriken';
     }
 
     // E is thrown at mid range for the 10 and ridden at long range to close — the kit reads which
     // one was meant off the distance, so there is nothing more to decide here.
-    if (torn !== 'e' && !skipSpecials && dist > 200) {
+    if (!skipSpecials && dist > 200) {
       if (this.castAbility('paper-plane', buildContext(aimX, aimY))) return 'paper-plane';
     }
 
@@ -2820,27 +2728,25 @@ export class NpcOpponent extends Fighter {
     void time;
     void hpRatio;
     const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-    // Mastery: whichever key Screeching Steel was dropped on no longer holds the ability below it.
-    const skin = aiState.npcRuinSteelSlot ?? null;
 
     // Permanent, stacking and never wasted — the first thing off cooldown every time.
-    if (skin !== 'q' && (aiState.npcRuinDecayStacks ?? 0) < 10) {
+    if ((aiState.npcRuinDecayStacks ?? 0) < 10) {
       if (this.castAbility('ruin-decay', buildContext(aimX, aimY))) return 'ruin-decay';
     }
 
     // The ring is worn rather than thrown, so it only ever pays when the target is already
     // close enough that walking out of 160px in two seconds is a real decision.
-    if (skin !== 'f' && !skipSpecials && !aiState.npcRuinRingUp && dist < 210) {
+    if (!skipSpecials && !aiState.npcRuinRingUp && dist < 210) {
       if (this.castAbility('ruin-spikes', buildContext(aimX, aimY))) return 'ruin-spikes';
     }
 
     // The skewer needs room to reach a wall with somebody on it — point blank it beaches
     // itself immediately and the ride is over before it starts.
-    if (skin !== 'r' && !skipSpecials && !aiState.npcRuinSkewerOut && dist > 90 && dist < 520) {
+    if (!skipSpecials && !aiState.npcRuinSkewerOut && dist > 90 && dist < 520) {
       if (this.castAbility('ruin-skewer', buildContext(aimX, aimY))) return 'ruin-skewer';
     }
 
-    if (skin !== 'e' && !skipSpecials && aiState.npcRuinCanLock && dist < 440) {
+    if (!skipSpecials && aiState.npcRuinCanLock && dist < 440) {
       if (this.castAbility('ruin-lockdown', buildContext(aimX, aimY))) return 'ruin-lockdown';
     }
 
@@ -2870,21 +2776,19 @@ export class NpcOpponent extends Fighter {
     const faith = aiState.npcDevotionFaith ?? 0;
     const water = aiState.npcDevotionWaterCharges ?? 0;
     const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-    // Mastery: the key the Ark was bound over is the kit's now.
-    const ark = aiState.npcDevotionArkSlot;
 
     // ── Synergies first ──
     // Level with the target: the chariot runs them over and carries the bot down onto them.
-    if (ark !== 'q' && op?.ascendNow && !skipSpecials) {
+    if (op?.ascendNow && !skipSpecials) {
       if (this.castAbility('passion-ascendance', buildContext(target.x, target.y))) return 'passion-ascendance';
     }
     // Up close the crucifix is a sanctuary on its own feet; at range it is a wall that taxes shots.
-    if (ark !== 'f' && op?.crucifixPoint && !skipSpecials) {
+    if (op?.crucifixPoint && !skipSpecials) {
       const c = op.crucifixPoint;
       if (this.castAbility('passion-crucifix', buildContext(c.x, c.y))) return 'passion-crucifix';
     }
     // A target pinned in holy water or on the crucifix's rim cannot leave the blast.
-    if (ark !== 'r' && op?.grenadePoint && !skipSpecials) {
+    if (op?.grenadePoint && !skipSpecials) {
       const g = op.grenadePoint;
       if (this.castAbility('passion-grenade', buildContext(g.x, g.y))) return 'passion-grenade';
     }
@@ -2894,7 +2798,7 @@ export class NpcOpponent extends Fighter {
     }
 
     // ── Generic rotation ──
-    if (ark !== 'r' && !skipSpecials && dist < 360 && faith >= 0.25) {
+    if (!skipSpecials && dist < 360 && faith >= 0.25) {
       if (this.castAbility('passion-grenade', buildContext(aimX, aimY))) return 'passion-grenade';
     }
     if (this.castAbility('passion-sermon', buildContext(aimX, aimY))) return 'passion-sermon';
@@ -2973,20 +2877,17 @@ export class NpcOpponent extends Fighter {
     void target;
     void time;
     const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-    // Mastery: whichever key Masquerade was bound over is no longer that ability. The mask is
-    // put on by IllusionKit rather than decided here — see the note on `npcIllusionMaskSlot`.
-    const masked = aiState.npcIllusionMaskSlot ?? null;
 
     // Synergy: Guise → Re-Trick. The kit says when the swap is worth it; the recast skips
     // `castAbility` because the cooldown is already running from the Guise itself.
-    if (aiState.npcIllusionRetrick && masked !== 'f') {
+    if (aiState.npcIllusionRetrick) {
       buildContext(aimX, aimY).illusionRetrick();
       return null;
     }
     // Synergy: Dance → Relocate. With Bomb Dance every teleport mid-Dance is a volley, so the
     // escape hatch becomes the attack. The kit holds it back while a pane is there to walk
     // through first, because Duplication doubles the volley.
-    if (aiState.npcIllusionDanceBombs && masked !== 'r') {
+    if (aiState.npcIllusionDanceBombs) {
       if (this.castAbility('illusion-relocate', buildContext(aimX, aimY))) return 'illusion-relocate';
     }
     // Hidden behind the clone, every special would only be noise. Keep the bullets coming.
@@ -2997,24 +2898,24 @@ export class NpcOpponent extends Fighter {
 
     // Twenty seconds of bullets passing through is the answer to being caught, so it is
     // spent on being caught — and while it runs, everything else is just the click.
-    if (masked !== 'q' && !aiState.npcIllusionDancing && !skipSpecials && (hpRatio < 0.45 || dist < 140)) {
+    if (!aiState.npcIllusionDancing && !skipSpecials && (hpRatio < 0.45 || dist < 140)) {
       if (this.castAbility('illusion-dance', buildContext(aimX, aimY))) return 'illusion-dance';
     }
 
     // Guise is the other way out: being found up close, or getting low, is when a clone to
     // chase is worth the most. It also pays back a fifth of whatever the player wastes on it.
-    if (masked !== 'f' && !skipSpecials && !aiState.npcIllusionDancing && (dist < 200 || hpRatio < 0.55)) {
+    if (!skipSpecials && !aiState.npcIllusionDancing && (dist < 200 || hpRatio < 0.55)) {
       if (this.castAbility('illusion-guise', buildContext(aimX, aimY))) return 'illusion-guise';
     }
 
     // Relocate is an escape hatch. Mid-dance it is redundant — the dance hops on its own.
-    if (masked !== 'r' && !aiState.npcIllusionDancing && !skipSpecials && dist < 170 && hpRatio < 0.8) {
+    if (!aiState.npcIllusionDancing && !skipSpecials && dist < 170 && hpRatio < 0.8) {
       if (this.castAbility('illusion-relocate', buildContext(aimX, aimY))) return 'illusion-relocate';
     }
 
     // The pane goes up between us, and it is worth most when there is a gap for a shot to
     // cross before it arrives.
-    if (masked !== 'e' && !skipSpecials && !aiState.npcIllusionHasVeil && dist > 170) {
+    if (!skipSpecials && !aiState.npcIllusionHasVeil && dist > 170) {
       if (this.castAbility('illusion-veil', buildContext(aimX, aimY))) return 'illusion-veil';
     }
 
@@ -3113,11 +3014,10 @@ export class NpcOpponent extends Fighter {
     void target;
     if (aiState.npcClayFusing) return null;
     const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-    const gone = aiState.npcClayGiveLifeSlot;
 
     // ── Synergy: shots in the air ──
     // A clot drawn into incoming fire stops it, and with Protector throws it back as shards.
-    if ((aiState.npcClayShotsIncoming ?? 0) >= 2 && (aiState.npcClayShieldPieces ?? 0) < 8 && gone !== 'r') {
+    if ((aiState.npcClayShotsIncoming ?? 0) >= 2 && (aiState.npcClayShieldPieces ?? 0) < 8) {
       if (this.castAbility('clay-clot', buildContext(aimX, aimY))) return 'clay-clot';
     }
 
@@ -3128,10 +3028,10 @@ export class NpcOpponent extends Fighter {
 
     if (aiState.npcClayFused) {
       // Fused: everything comes from the body, so close the gap with the dash and keep swinging.
-      if (!skipSpecials && dist > 170 && gone !== 'f') {
+      if (!skipSpecials && dist > 170) {
         if (this.castAbility('clay-slink', buildContext(aimX, aimY))) return 'clay-slink';
       }
-      if (dist < 360 && gone !== 'e') {
+      if (dist < 360) {
         if (this.castAbility('clay-rupture', buildContext(aimX, aimY))) return 'clay-rupture';
       }
       if (dist < 150) {
@@ -3150,18 +3050,18 @@ export class NpcOpponent extends Fighter {
 
     if (!skipSpecials) {
       // Fuse is the answer to losing, and the way to finish winning.
-      if (gone !== 'q' && (hpRatio < 0.45 || (hpRatio > 0.7 && target.hp / target.maxHp < 0.35))) {
+      if ((hpRatio < 0.45 || (hpRatio > 0.7 && target.hp / target.maxHp < 0.35))) {
         if (this.castAbility('clay-fuse', buildContext(aimX, aimY))) return 'clay-fuse';
       }
       // A shield before the trouble arrives, while it is cheap to draw.
-      if (gone !== 'r' && (aiState.npcClayShieldPieces ?? 0) === 0 && (dist < 320 || hpRatio < 0.7)) {
+      if ((aiState.npcClayShieldPieces ?? 0) === 0 && (dist < 320 || hpRatio < 0.7)) {
         if (this.castAbility('clay-clot', buildContext(aimX, aimY))) return 'clay-clot';
       }
       // A big gap is what the wall run is for.
-      if (gone !== 'f' && dist > 300) {
+      if (dist > 300) {
         if (this.castAbility('clay-slink', buildContext(aimX, aimY))) return 'clay-slink';
       }
-      if (gone !== 'e' && dist < 360) {
+      if (dist < 360) {
         if (this.castAbility('clay-rupture', buildContext(aimX, aimY))) return 'clay-rupture';
       }
     }
@@ -3193,31 +3093,29 @@ export class NpcOpponent extends Fighter {
     if (aiState.npcPaintBusy || aiState.npcPaintMasterpiece) return null;
 
     const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-    // Paint Mastery: Yin-Yang owns its key; the kit casts it.
-    const taken = aiState.npcPaintYinYangSlot ?? null;
     const ctx = () => buildContext(aimX, aimY);
 
     // Synergy: the player is our picture — a huge, slow hitbox. Fuse it.
-    if (aiState.npcPaintTargetStilled && taken !== 'e') {
+    if (aiState.npcPaintTargetStilled) {
       if (this.castAbility('paint-orange', ctx())) return 'paint-orange';
     }
     // Synergy: shots incoming — a wall across them.
-    if (!skipSpecials && taken !== 'r' && (aiState.npcPaintShotsIncoming ?? 0) >= 2) {
+    if (!skipSpecials && (aiState.npcPaintShotsIncoming ?? 0) >= 2) {
       if (this.castAbility('paint-congeal', ctx())) return 'paint-congeal';
     }
     // Eight untouchable seconds are the answer to losing.
-    if (!skipSpecials && taken !== 'q' && (hpRatio < 0.45 || (dist < 260 && hpRatio < 0.7))) {
+    if (!skipSpecials && (hpRatio < 0.45 || (dist < 260 && hpRatio < 0.7))) {
       if (this.castAbility('paint-masterpiece', ctx())) return 'paint-masterpiece';
     }
     // Set up: turn them into something big before spending the fuse.
-    if (!skipSpecials && taken !== 'f' && dist < 420) {
+    if (!skipSpecials && dist < 420) {
       if (this.castAbility('paint-still-life', ctx())) return 'paint-still-life';
     }
-    if (!skipSpecials && taken !== 'e' && dist > 140) {
+    if (!skipSpecials && dist > 140) {
       if (this.castAbility('paint-orange', ctx())) return 'paint-orange';
     }
     // A wall to keep a rusher off.
-    if (!skipSpecials && taken !== 'r' && dist < 200) {
+    if (!skipSpecials && dist < 200) {
       if (this.castAbility('paint-congeal', ctx())) return 'paint-congeal';
     }
     if (dist < 520) {
@@ -3250,10 +3148,7 @@ export class NpcOpponent extends Fighter {
     const info = aiState.npcDream;
     if (!info) return null;
     const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-    // Mastery: the key the music box was bound over belongs to the kit, which winds and throws it.
-    const slotOf: Record<string, 'r' | 'f' | 'q'> = { 'dream-pillow-fight': 'r', 'dream-sleep-tight': 'f', 'dream-nightmare': 'q' };
     const cast = (id: string): string | null => {
-      if (info.boxSlot && slotOf[id] === info.boxSlot) return null;
       return this.castAbility(id, buildContext(aimX, aimY)) ? id : null;
     };
 
@@ -3392,7 +3287,6 @@ export class NpcOpponent extends Fighter {
     // Under the acid the kit has the bot's hands; it surfaces (biting) when it arrives.
     if (aiState.npcAcidBurrowed) return null;
     const skip = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-    const bound = aiState.npcAcidShedSlot;
     const tx = target.x, ty = target.y;
     const canShoot = aiState.npcAcidInjectReady !== false;
 
@@ -3402,17 +3296,17 @@ export class NpcOpponent extends Fighter {
       if (this.castAbility('venom-inject', buildContext(shot.x, shot.y))) return 'venom-inject';
     }
     // Burrow toward a poisoned target: the bite restores every poison and multiplies the toxin.
-    if (!skip && bound !== 'f' && aiState.npcAcidBurrowReady) {
+    if (!skip && aiState.npcAcidBurrowReady) {
       if (this.castAbility('venom-burrow', buildContext(tx, ty))) return 'venom-burrow';
     }
-    if (!skip && bound !== 'q' && aiState.npcAcidApocalypseReady) {
+    if (!skip && aiState.npcAcidApocalypseReady) {
       if (this.castAbility('acid-apocalypse', buildContext(tx, ty))) return 'acid-apocalypse';
     }
     // Load a poison before the next shot goes out.
-    if (!skip && bound !== 'e' && aiState.npcAcidPoisonWorth && dist < 560) {
+    if (!skip && aiState.npcAcidPoisonWorth && dist < 560) {
       if (this.castAbility('pick-your-poison', buildContext(tx, ty))) return 'pick-your-poison';
     }
-    if (!skip && bound !== 'r' && aiState.npcAcidBombWorth && dist > 120 && dist < 460) {
+    if (!skip && aiState.npcAcidBombWorth && dist > 120 && dist < 460) {
       if (this.castAbility('acid-reflux', buildContext(aimX, aimY))) return 'acid-reflux';
     }
     if (canShoot && dist < 560) {
@@ -3435,39 +3329,37 @@ export class NpcOpponent extends Fighter {
     const skip = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
     const hand = aiState.fateNpcHandTypes ?? [];
     const hints = aiState.fateNpcHints;
+    const go = (id: string): string | null => (this.castAbility(id, buildContext(aimX, aimY)) ? id : null);
 
-    if (!skip && hints) {
-      // 1. Synergy: a shot is about to land — Side Shuffle drops its decoys across the line, which
-      //    is both the dodge and a free card.
-      if (hints.shuffleThreat) {
-        if (this.castAbility('fate-side-shuffle', buildContext(aimX, aimY))) return 'fate-side-shuffle';
-      }
-      // 2. Counterplay: the player's talisman is orbiting us — shoot it off before it crits us.
-      if (hints.talismanOnMe && hand.length > 0 && Math.random() < 0.55) {
-        const t = hints.talismanOnMe;
-        if (this.castAbility('fate-card-throw', buildContext(t.x, t.y))) return 'fate-card-throw';
-      }
-      // 3. Synergy: the curse is on the player — All In now, while the wager can crit for 2x.
-      if (hints.targetCursed && hints.wagerCards >= 2 && dist < 320) {
-        if (this.castAbility('fate-all-in', buildContext(aimX, aimY))) return 'fate-all-in';
-      }
-      // 4. Curse the player once they are in throwing range and not already cursed.
-      if (!hints.targetCursed && dist < 440) {
-        if (this.castAbility('fate-cursed-talisman', buildContext(aimX, aimY))) return 'fate-cursed-talisman';
-      }
-      // 5. Roll the die whenever it is up; the kit spends it (card faces, launches, held boosts).
-      if (dist < 600) {
-        if (this.castAbility('fate-dice-of-doom', buildContext(this.x, this.y))) return 'fate-dice-of-doom';
-      }
-      // 6. Desperation All In, on whatever is left.
-      if (hpRatio < 0.3 && hints.wagerCards >= 1 && dist < 260) {
-        if (this.castAbility('fate-all-in', buildContext(aimX, aimY))) return 'fate-all-in';
-      }
+    // The hood is up: five different abilities on the same five ids, and the kit says when each is worth it.
+    if (hints?.form) {
+      const f = hints.form;
+      return (!skip && (
+        // Karma off before it buries us, then the deck, then the card in hand, then the card itself.
+        (f.purge && go('fate-all-in'))
+        || (f.modify && go('fate-dice-of-doom'))
+        || (f.draft && (hints.shuffleThreat || dist < 260 || !f.play) && go('fate-side-shuffle'))
+        || (f.reroll && dist < 260 && go('fate-clover-cleave'))))
+        || (f.play ? go('fate-card-throw') : null);
     }
 
-    // 7. Throw a card as the primary attack
-    if (hand.length > 0 && (this.aiState === 'attack' || this.aiState === 'chase')) {
-      if (this.castAbility('fate-card-throw', buildContext(aimX, aimY))) return 'fate-card-throw';
+    if (!skip && hints) {
+      // 1. Synergy: a shot is about to land. Side Shuffle drops its decoys across the line, which
+      //    is both the dodge and a free card.
+      if (hints.shuffleThreat && go('fate-side-shuffle')) return 'fate-side-shuffle';
+      // 2. Synergy: they are held or slowed, so the wheel can actually land.
+      if (hints.allIn && hints.wagerCards >= 2 && dist < 320 && go('fate-all-in')) return 'fate-all-in';
+      // 3. Clover while in range to work on them: a red one is theirs after 25 damage.
+      if (hints.clover && go('fate-clover-cleave')) return 'fate-clover-cleave';
+      // 4. Roll the die whenever it is up; the kit spends it (card faces, launches, held boosts).
+      if (dist < 600 && go('fate-dice-of-doom')) return 'fate-dice-of-doom';
+      // 5. Desperation All In, on whatever is left.
+      if (hpRatio < 0.3 && hints.wagerCards >= 1 && dist < 260 && go('fate-all-in')) return 'fate-all-in';
+    }
+
+    // 6. Throw a card as the primary attack, unless one more hit would hand them a green clover.
+    if (hand.length > 0 && !(hints?.holdFire && !skip) && (this.aiState === 'attack' || this.aiState === 'chase')) {
+      return go('fate-card-throw');
     }
 
     return null;
@@ -3511,33 +3403,30 @@ export class NpcOpponent extends Fighter {
     const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
     if (skipSpecials) return null;
 
-    // Mastery: the key Forte Piano was bound over is the kit's now.
-    const bound = aiState.npcSoundPianoSlot;
-    const canR = bound !== 'r', canF = bound !== 'f', canQ = bound !== 'q';
 
     // ── Mastery synergy: the piano left them out of tune — slam them for the double stack.
-    if (canR && aiState.npcSoundDoubleStack && dist < 300
+    if (aiState.npcSoundDoubleStack && dist < 300
       && this.castAbility('fermata', buildContext(target.x, target.y))) return 'fermata';
 
     // ── R+ synergy: the kit has brought the baton home — R now tunes up instead of slamming.
-    if (canR && aiState.npcSoundHarmonyReady && this.castAbility('fermata', buildContext(target.x, target.y))) return 'fermata';
+    if (aiState.npcSoundHarmonyReady && this.castAbility('fermata', buildContext(target.x, target.y))) return 'fermata';
 
     // Hum until the song matches what the kit wants for the moment.
-    if (canF && aiState.npcSoundWantedSong && aiState.npcSoundWantedSong !== aiState.npcSoundSong
+    if (aiState.npcSoundWantedSong && aiState.npcSoundWantedSong !== aiState.npcSoundSong
       && this.castAbility('hum', buildContext(target.x, target.y))) return 'hum';
 
     // ── Q+ aftermath: deaf after the gong, nothing would land — keep the cooldowns for later.
     if (aiState.npcSoundDeaf) return null;
 
     // ── E+ synergy: the player is dancing and cannot hit back — close in and slam.
-    if (canR && aiState.npcSoundVictimDancing && dist < 320
+    if (aiState.npcSoundVictimDancing && dist < 320
       && this.castAbility('fermata', buildContext(target.x, target.y))) return 'fermata';
 
     // Call of the Void — the solo hits wherever they are, so it is worth playing whenever it is up.
-    if (canQ && this.castAbility('call-of-the-void', buildContext(target.x, target.y))) return 'call-of-the-void';
+    if (this.castAbility('call-of-the-void', buildContext(target.x, target.y))) return 'call-of-the-void';
 
     // Fermata — dash to the baton and slam, when the target is near the baton's reach.
-    if (canR && dist < 230 && this.castAbility('fermata', buildContext(target.x, target.y))) return 'fermata';
+    if (dist < 230 && this.castAbility('fermata', buildContext(target.x, target.y))) return 'fermata';
 
     // Crescendo — dance in close so the wave lands at the end of it.
     if (dist < 260 && this.castAbility('crescendo', buildContext(target.x, target.y))) return 'crescendo';
@@ -3794,20 +3683,18 @@ export class NpcOpponent extends Fighter {
     // Light Lance (car-mode) is always active for an NPC playing Light — see LightKit.update().
     // NPC Light AI just decides when to cast the other 4 abilities; LightKit reacts to npcCastId.
     void target;
-    // Synergy (F+): a ramp is in reach of the trick — pop it into a javelin burst, near the target or not.
-    if (aiState.npcLightTrickRamp && this.castAbility('light-trick', buildContext(aimX, aimY))) return 'light-trick';
+    // Synergy (R → F): a trick counts right now — in the air, or beside the target.
+    if (aiState.npcLightTrickReady && this.castAbility('light-trick', buildContext(aimX, aimY))) return 'light-trick';
     const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
 
-    // Synergy (Q): the speed the kit banked is the beam's length — spend it the moment it's worth it.
+    // Synergy (Q): the speed the kit banked is how long it bounces — spend it the moment it's worth it.
     if (aiState.npcLightNovaReady && this.castAbility('light-supernova', buildContext(aimX, aimY))) return 'light-supernova';
     void hpRatio;
 
     if (!skipSpecials) {
-      // 1. Light Trick — close-range burst
-      if (dist < 90) {
-        if (this.castAbility('light-trick', buildContext(aimX, aimY))) return 'light-trick';
-      }
-      // 2. Prism Ramp — lay down hazards opportunistically
+      // 1. Sun blast — phase first, so ramming costs less and the target's shots start missing
+      if (aiState.npcLightBlastReady && this.castAbility('light-lance', buildContext(aimX, aimY))) return 'light-lance';
+      // 2. Prism Ramp — dropped right ahead of the car, so it is ridden at once
       if (this.castAbility('prism-ramp', buildContext(aimX, aimY))) return 'prism-ramp';
       // 3. Blink — reposition toward the target when not already close
       if (dist > 150) {
@@ -3894,8 +3781,6 @@ export class NpcOpponent extends Fighter {
     const sharpY = this.y + Math.sin(sharpAngle) * dist;
 
     const playerFrostStacks = aiState.playerFrostStacks ?? 0;
-    // Mastery: the key Curling Bomb was bound over is the kit's now (the bomb is set down from IceKit).
-    const bomb = aiState.npcIceBombSlot;
 
     // ── Synergy: a spike through the bomb is a launch ──
     // The kit has a bomb sitting on the line to the player: the spike lights the wick and sends
@@ -3915,13 +3800,13 @@ export class NpcOpponent extends Fighter {
     }
 
     // ── Synergy: Crackshot stays on — every spike then builds brittle health for the blast ──
-    if (bomb !== 'r' && !aiState.npcIceCrackOn) {
+    if (!aiState.npcIceCrackOn) {
       if (this.castAbility('crackshot', buildContext(this.x, this.y))) return 'crackshot';
     }
 
     if (!skipSpecials) {
       // Frozen Solid — the statue is the set-up for the blast above.
-      if (bomb !== 'q' && dist < 500) {
+      if (dist < 500) {
         if (this.castAbility('frozen-solid', buildContext(target.x, target.y))) return 'frozen-solid';
       }
 
@@ -3932,7 +3817,7 @@ export class NpcOpponent extends Fighter {
 
       // Piton — into the player in reach (the kit walks the bot in to kick off once they are
       // frosted), else into the wall behind it for a rifle perch. Not while hanging already.
-      if (bomb !== 'f' && !aiState.npcIceMounted && aiState.npcIcePitonAim) {
+      if (!aiState.npcIceMounted && aiState.npcIcePitonAim) {
         const a = aiState.npcIcePitonAim;
         if (this.castAbility('piton', buildContext(a.x, a.y))) return 'piton';
       }
@@ -4016,12 +3901,10 @@ export class NpcOpponent extends Fighter {
     const beamAim = aiState.npcSoulBeamAim;
     if (beamAim && !skipSpecials && Math.random() < 0.08) buildContext(beamAim.x, beamAim.y).soulBeam(beamAim.x, beamAim.y);
 
-    // Synergy — the kit says a Turn right now would steal the enemy's risen (or flip our own
-    // grave zombies into Amalgams). Taking their crew is worth more than anything else on the bar.
-    const turnValue = aiState.npcSoulTurnValue ?? 0;
-    if (!skipSpecials && (turnValue >= 3 || (turnValue >= 2 && hpRatio < 0.6))) {
-      if (this.castAbility('soul-turn', buildContext(this.x, this.y))) return 'soul-turn';
-    }
+    // Synergy — the kit says The Reaping would execute its next body (which hands the cast back and
+    // builds toward the final blow), or that blow is ready. Nothing else on the bar is worth more.
+    if (!skipSpecials && aiState.npcSoulReapReady
+      && this.castAbility('soul-reaping', buildContext(this.x, this.y))) return 'soul-reaping';
 
     if (!skipSpecials) {
       // 1. Place a grave early if none are out yet.
@@ -4073,17 +3956,15 @@ export class NpcOpponent extends Fighter {
     const sharpX = this.x + Math.cos(sharpAngle) * dist;
     const sharpY = this.y + Math.sin(sharpAngle) * dist;
 
-    // Mastery: the key Crystal Shredder was bound over is the kit's now (it is thrown from CrystalKit).
-    const shredder = aiState.npcCrystalShredderSlot;
 
     if (!skipSpecials) {
       // 1. Trick of the Light — when low HP
-      if (shredder !== 'q' && (hpRatio < 0.55 || aiState.npcCrystalTrickEager)) {
+      if ((hpRatio < 0.55 || aiState.npcCrystalTrickEager)) {
         if (this.castAbility('crystal-trick', buildContext(this.x, this.y))) return 'crystal-trick';
       }
 
       // 2. Atune — when in range, stop/redirect shards in flight
-      if (shredder !== 'r' && dist < 380) {
+      if (dist < 380) {
         if (this.castAbility('crystal-atune', buildContext(target.x, target.y))) return 'crystal-atune';
       }
 
@@ -4096,7 +3977,7 @@ export class NpcOpponent extends Fighter {
       }
 
       // 4. Portal — place occasionally
-      if (shredder !== 'f' && this.castAbility('crystal-portal', buildContext(
+      if (this.castAbility('crystal-portal', buildContext(
         this.x + (Math.random() - 0.5) * 200,
         this.y + (Math.random() - 0.5) * 200,
       ))) return 'crystal-portal';
@@ -4199,28 +4080,26 @@ export class NpcOpponent extends Fighter {
       buildContext(aimX, aimY).magnetHover(hover);
     }
 
-    // Mastery: the key Mag-Lev was bound over is the kit's now — second jobs included.
-    const bound = aiState.npcMagnetMagLevSlot;
-    if (bound !== 'r' && aiState.npcMagnetRecall) {
+    if (aiState.npcMagnetRecall) {
       buildContext(aimX, aimY).magnetRecall();
       return 'magnet-recall';
     }
     const rp = aiState.npcMagnetRepulseAt;
     if (rp && this.castAbility('magnet-repulse', buildContext(rp.x, rp.y))) return 'magnet-repulse';
     const zip = aiState.npcMagnetZipTo;
-    if (bound !== 'f' && zip) {
+    if (zip) {
       buildContext(zip.x, zip.y).magnetZip(zip.x, zip.y);
       return 'magnet-zip';
     }
 
     const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
     if (!skipSpecials) {
-      if (bound !== 'q' && dist < 420 && hpRatio > 0.35) {
+      if (dist < 420 && hpRatio > 0.35) {
         if (this.castAbility('magnet-mecha', buildContext(aimX, aimY))) return 'magnet-mecha';
       }
       const sp = aiState.npcMagnetSpikeAt;
-      if (bound !== 'f' && sp && dist < 520 && this.castAbility('magnet-spike', buildContext(sp.x, sp.y))) return 'magnet-spike';
-      if (bound !== 'r' && dist < 520 && this.castAbility('magnet-nail', buildContext(aimX, aimY))) return 'magnet-nail';
+      if (sp && dist < 520 && this.castAbility('magnet-spike', buildContext(sp.x, sp.y))) return 'magnet-spike';
+      if (dist < 520 && this.castAbility('magnet-nail', buildContext(aimX, aimY))) return 'magnet-nail';
     }
 
     const coin = aiState.npcMagnetCoinAim;
@@ -4264,53 +4143,6 @@ export class NpcOpponent extends Fighter {
     // Click: Plasma Burst when close
     if (dist <= (aiState.npcPlasmaBurstRange ?? 130)) {
       if (this.castAbility('plasma-burst', buildContext(aimX, aimY))) return 'plasma-burst';
-    }
-
-    return null;
-  }
-
-  private doMetalAbilities(
-    _target: Fighter,
-    buildContext: (tX: number, tY: number) => CastContext,
-    _time: number,
-    dist: number,
-    hpRatio: number,
-    aimX: number,
-    aimY: number,
-    aiState: NpcAiState,
-  ): string | null {
-    const skipSpecials = this.difficulty.castSkipChance > 0 && Math.random() < this.difficulty.castSkipChance;
-    const hasFlail = aiState.npcMetalHasFlail === true;
-    const flailSwinging = aiState.npcMetalFlailSwinging === true;
-    const blood = aiState.npcMetalBlood ?? 0;
-
-    if (!skipSpecials) {
-      // Clot Armor when low HP and blood is worth converting
-      if ((hpRatio < 0.35 && blood >= 20) || aiState.npcMetalArmorEager) {
-        if (this.castAbility('metal-clot-armor', buildContext(aimX, aimY))) return 'metal-clot-armor';
-      }
-      // Blood Transfusion when hurt, safe distance, and blood available
-      if (hpRatio < 0.6 && dist > 150 && blood > 0) {
-        if (this.castAbility('metal-blood-transfusion', buildContext(aimX, aimY))) return 'metal-blood-transfusion';
-      }
-      // Trigger an idle flail into a swing once the enemy is in range
-      if (hasFlail && !flailSwinging && dist < 200) {
-        buildContext(aimX, aimY).metalTriggerFlailSwing();
-        return 'metal-flail-craft';
-      }
-      // Craft a flail as the main reach/damage option
-      if (!hasFlail && dist < 320) {
-        if (this.castAbility('metal-flail-craft', buildContext(aimX, aimY))) return 'metal-flail-craft';
-      }
-      // Chain Tether at medium range
-      if (dist < 230) {
-        if (this.castAbility('metal-chain-tether', buildContext(aimX, aimY))) return 'metal-chain-tether';
-      }
-    }
-
-    // Slash is melee filler
-    if (dist <= 95) {
-      if (this.castAbility('metal-slash', buildContext(aimX, aimY))) return 'metal-slash';
     }
 
     return null;

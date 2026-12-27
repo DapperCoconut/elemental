@@ -182,7 +182,7 @@ import { InkKit, InkArenaApi, InkHudCard } from '../elements/kits/InkKit';
 import { MathKit, MathArenaApi } from '../elements/kits/MathKit';
 import { TimeKit } from '../elements/kits/TimeKit';
 import { PlasmaKit, PlasmaArenaApi } from '../elements/kits/PlasmaKit';
-import { MetalKit, MetalArenaApi } from '../elements/kits/MetalKit';
+import { MetalKit } from '../elements/kits/MetalKit';
 import { GravityKit } from '../elements/kits/GravityKit';
 import { CreationKit } from '../elements/kits/CreationKit';
 import { SoulKit, SoulArenaApi } from '../elements/kits/SoulKit';
@@ -212,7 +212,7 @@ import { gumElement } from '../elements/gum';
 import { gluttonyElement } from '../elements/gluttony';
 import { recordJournalResult } from '../data/PaperJournal';
 import * as PlayerData from '../data/PlayerData';
-import { getEnhancement, isMasteryComplete } from '../data/Mastery';
+import { getEnhancement, MASTERY_SLOT, masteryBinds, isMasteryComplete } from '../data/Mastery';
 import { mutationCapstones, mutationEffects, mutationLevel, mutationRewardMult, sortedBuild } from '../data/MutationTree';
 import { HP_SCALE } from '../data/Balance';
 import type { PotionsKit } from '../elements/kits/PotionsKit';
@@ -449,10 +449,10 @@ export class ArenaScene extends Phaser.Scene {
   eKey!: Phaser.Input.Keyboard.Key;
   rKey!: Phaser.Input.Keyboard.Key;
   fKey!: Phaser.Input.Keyboard.Key;
-  /** Quantum Mastery's sixth slot. Unused by any kit directly — see `keyFor`, which hands it over as a kit's R/F/Q. */
-  private gKey!: Phaser.Input.Keyboard.Key;
+  /** The mastery ability's key, for every element (and Splice's sixth slot). */
+  shiftKey!: Phaser.Input.Keyboard.Key;
   spaceKey!: Phaser.Input.Keyboard.Key;
-  /** slot ('e'/'r'/'f'/'q') -> mastery enhancement id bound over that ability this match. */
+  /** The mastery ability in play this match: `{ shift: enhancement id }`, or empty. */
   masterySlotBinds: Record<string, string> = {};
   pausedAt = 0;
 
@@ -461,7 +461,7 @@ export class ArenaScene extends Phaser.Scene {
   // Top-of-screen player health bar
   private hpBarFill?: Phaser.GameObjects.Rectangle;
   private hpBarShield?: Phaser.GameObjects.Rectangle;
-  private hpBarClotted?: Phaser.GameObjects.Rectangle;
+  private hpBarUnder?: Phaser.GameObjects.Rectangle;
   private hpBarText?: Phaser.GameObjects.Text;
   /** Economy: the bill ticks and million pips over the top bar (made on first need). */
   private hpBarMoney?: Phaser.GameObjects.Graphics;
@@ -668,9 +668,6 @@ export class ArenaScene extends Phaser.Scene {
   // ── Magnet (electricity + slime abstract combined) ───────────────────
   magnetKit!: MagnetKit;
 
-  // ── Metal (electricity + fate abstract combined) — managed by MetalKit ─
-  metalKit!: MetalKit;
-
   // ── Soul — managed by SoulKit ─────────────────────────────────────────
   soulKit!: SoulKit;
 
@@ -771,7 +768,7 @@ export class ArenaScene extends Phaser.Scene {
   earthMasteryOn = false;
   gravityMasteryOn = false;
   // ── Metal mastery ─────────────────────────────────────────────────────
-  metalMasteryOn = false;
+  private metalMasteryOn = false;
   // ── Acid (slime) mastery ──────────────────────────────────────────────
   slimeMasteryOn = false;
   // ── Magnet mastery ────────────────────────────────────────────────────
@@ -998,7 +995,7 @@ export class ArenaScene extends Phaser.Scene {
     this.inkHudCards = [];
     this.hpBarFill = undefined;
     this.hpBarShield = undefined;
-    this.hpBarClotted = undefined;
+    this.hpBarUnder = undefined;
     this.hpBarLayers = undefined;
     this.hpBarText = undefined;
     this.hpGauge = undefined;
@@ -1328,7 +1325,7 @@ export class ArenaScene extends Phaser.Scene {
     this.fKey     = kb.addKey(Phaser.Input.Keyboard.KeyCodes.F);
     this.inkKeyBase = null;
     this.borrowKeySwap = null;
-    this.gKey     = kb.addKey(Phaser.Input.Keyboard.KeyCodes.G);
+    this.shiftKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT);
     this.spaceKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
     // Key objects outlive a scene restart; a City run seals R/F/Q, so every match unseals first.
     this.qKey.enabled = this.rKey.enabled = this.fKey.enabled = true;
@@ -1390,10 +1387,6 @@ export class ArenaScene extends Phaser.Scene {
 
     // Soul: corpse-queue HUD is built lazily by SoulKit itself.
     // Time element: charge bar rendered per-frame above player; no separate HUD text needed
-    // Metal: arsenal HUD bar
-    if (this.playerIs('metal')) {
-      this.metalKit.initHud();
-    }
 
     // ── Audio ──────────────────────────────────────────────────────
     // The fight opens with a stinger and the groove that matches the mode; the
@@ -1583,30 +1576,22 @@ export class ArenaScene extends Phaser.Scene {
     this.applyMasteryFlags();
   }
 
-  /**
-   * Quantum's one mastery bind: the sixth key's ability, reported to its element's kit as bound
-   * over `sixth.over`. Static when that element does not also sit on that slot, so a kit that
-   * caches its bound slot still finds it; when it does — Fire on F and Fire's mastery ability
-   * on G — only while G is what the player pressed, so F still casts Fire's own F.
-   */
+  /** Quantum's one mastery ability: the sixth slot's, reported to its own element's kit. */
   private quantumBindFor(elementId: string, slot: string): string | null {
-    const lo = this.playerLoadout;
-    const six = lo?.sixth;
-    if (!lo || !six || six.elementId !== elementId || six.over !== slot) return null;
-    if (lo.slots[slot as keyof typeof lo.slots] === elementId && this.quantumLiveSlot !== 'x6') return null;
-    return six.enhId;
+    const six = this.playerLoadout?.sixth;
+    return slot === MASTERY_SLOT && six?.elementId === elementId ? six.enhId : null;
   }
 
-  /** The mastery enhancement id bound over the given ability slot this match, or null. */
+  /** The mastery ability on the given slot this match, or null. Only `'shift'` ever has one. */
   masteryBindFor(slot: string): string | null {
-    if (slot === 'e') return null; // E is never replaceable, like Click
+    if (slot !== MASTERY_SLOT) return null;
     if (this.playerLoadout) return this.quantumBindFor(this.elementId, slot);
     return this.masterySlotBinds[slot] ?? null;
   }
 
-  /** The mastery enhancement the opponent (remote player or Nightmare bot) bound over the given slot, or null. */
+  /** The opponent's (remote player or Nightmare bot) mastery ability on the given slot, or null. */
   npcMasteryBindFor(slot: string): string | null {
-    if (!this.npcMasteryOn || slot === 'e') return null;
+    if (!this.npcMasteryOn || slot !== MASTERY_SLOT) return null;
     return this.npcMasteryBinds[slot] ?? null;
   }
 
@@ -1645,7 +1630,7 @@ export class ArenaScene extends Phaser.Scene {
     const drains: [string, { rebirthDrain(o: 'player' | 'npc'): string | null } | undefined][] = [
       ['fortune', this.fortuneKit], ['subterfuge', this.subterfugeKit],
       ['sound', this.soundKit], ['soul', this.soulKit], ['conquest', this.emotionKit],
-      ['metal', this.metalKit], ['electricity', this.electricityKit], ['light', this.lightKit],
+      ['metal', this.kits.get('metal') as MetalKit], ['electricity', this.electricityKit], ['light', this.lightKit],
       ['growth', this.growthKit], ['marrow', this.marrowKit], ['justice', this.justiceKit],
       ['pressure', this.pressureKit], ['astra', this.astraKit], ['bind', this.bindKit],
       ['magnet', this.magnetKit], ['myth', this.mythKit],
@@ -1669,6 +1654,7 @@ export class ArenaScene extends Phaser.Scene {
   private creditUltDamage(victim: Fighter, amount: number): void {
     // Striking a lever is not fighting anyone.
     if (isStrikeTarget(victim)) return;
+    this.fateKit?.noteDamage(victim, amount);
     const npcHostile = !this.npc?.allyDamageBlocked;
     if (victim === this.player) {
       this.player.addUltCharge(amount);
@@ -1712,8 +1698,8 @@ export class ArenaScene extends Phaser.Scene {
       .setOrigin(0, 0.5)
       .setDepth(21);
 
-    // Clotted HP (Metal R+): dark-red layer riding past the shield.
-    this.hpBarClotted = this.add
+    // Under the fill: the finished million (Economy) or the swarm's empty cells (Wax).
+    this.hpBarUnder = this.add
       .rectangle(left + this.hpBarW, barY, 0, this.hpBarH, 0x770011, 0.95)
       .setOrigin(0, 0.5)
       .setDepth(21);
@@ -1744,7 +1730,7 @@ export class ArenaScene extends Phaser.Scene {
 
   /** Refresh the top health bar's width, colour, shield overlay and numeric readout. */
   updatePlayerHpBar(): void {
-    if (!this.hpBarFill || !this.hpBarShield || !this.hpBarClotted || !this.hpBarText) return;
+    if (!this.hpBarFill || !this.hpBarShield || !this.hpBarUnder || !this.hpBarText) return;
 
     const maxHp = Math.max(1, this.player.maxHp);
     const hp = Math.max(0, this.player.hp);
@@ -1752,14 +1738,14 @@ export class ArenaScene extends Phaser.Scene {
     if (this.player.moneyPerHp > 0 || this.hpBarMoney?.visible) {
       if (!this.hpBarMoney) this.hpBarMoney = this.add.graphics().setDepth(21.5).setScrollFactor(this.hpBarFill.scrollFactorX);
       if (updateMoneyHpBar(this, {
-        fill: this.hpBarFill, under: this.hpBarClotted, shield: this.hpBarShield, text: this.hpBarText,
+        fill: this.hpBarFill, under: this.hpBarUnder, shield: this.hpBarShield, text: this.hpBarText,
         marks: this.hpBarMoney, gauge: this.hpGauge, w: this.hpBarW, h: this.hpBarH,
       })) return;
     }
     if (this.player.waxCells || this.hpBarSwarm?.visible) {
       if (!this.hpBarSwarm) this.hpBarSwarm = this.add.graphics().setDepth(21.5).setScrollFactor(this.hpBarFill.scrollFactorX);
       if (updateSwarmHpBar(this, {
-        fill: this.hpBarFill, under: this.hpBarClotted, shield: this.hpBarShield, text: this.hpBarText,
+        fill: this.hpBarFill, under: this.hpBarUnder, shield: this.hpBarShield, text: this.hpBarText,
         marks: this.hpBarSwarm, gauge: this.hpGauge, w: this.hpBarW, h: this.hpBarH,
       })) return;
     }
@@ -1769,12 +1755,7 @@ export class ArenaScene extends Phaser.Scene {
     const hpColor = ratio > 0.5 ? 0x2fd65c : ratio > 0.25 ? 0xffc23d : 0xff3b2f;
     this.hpBarFill.setFillStyle(hpColor, 1);
 
-    // Clotted HP (Metal R+) turns the right slice of the health fill dark red —
-    // it's part of your health total, so it sits right after the green fill.
-    const clottedHp = this.player.clottedHp;
-    const clottedRatio = clottedHp > 0 ? Math.min(clottedHp / maxHp, 1 - ratio) : 0;
-    this.hpBarClotted!.x = this.hpBarFill.x + this.hpBarW * ratio;
-    this.hpBarClotted!.setSize(this.hpBarW * clottedRatio, this.hpBarH);
+    this.hpBarUnder.setSize(0, this.hpBarH);
 
     // Layers (arena/HpBarLayers.ts): `inside` over the fill's end, `pool` before the shield,
     // `bonus` after it.
@@ -1783,9 +1764,9 @@ export class ArenaScene extends Phaser.Scene {
       w: this.hpBarW, h: this.hpBarH, maxHp,
     };
     const inside = frame ? drawHpBarLayers(frame, 'inside', ratio) : { end: ratio, labels: '' };
-    const pools = frame ? drawHpBarLayers(frame, 'pool', ratio + clottedRatio) : { end: ratio + clottedRatio, labels: '' };
+    const pools = frame ? drawHpBarLayers(frame, 'pool', ratio) : { end: ratio, labels: '' };
 
-    // Shield rides just past the health total (green + clotted + pools), bonus HP.
+    // Shield rides just past the health total (green + pools), bonus HP.
     const shieldHp = this.player.shieldHp;
     const shieldRatio = shieldHp > 0 ? Math.min(shieldHp / maxHp, 1 - pools.end) : 0;
     this.hpBarShield.x = this.hpBarFill.x + this.hpBarW * pools.end;
@@ -1794,9 +1775,8 @@ export class ArenaScene extends Phaser.Scene {
     this.hpGauge?.update(this.time.now, ratio, pools.end - ratio, bonus.end - pools.end, hpColor);
 
     const shieldLabel = shieldHp > 0 ? `  +${Math.ceil(shieldHp)} 🛡` : '';
-    const clottedLabel = clottedHp > 0 ? `  🩸${Math.ceil(clottedHp)}` : '';
     const chargeLabel = this.player.shieldCharges > 0 ? `  ✦${this.player.shieldCharges}` : '';
-    this.hpBarText.setText(`${Math.ceil(hp)} / ${Math.ceil(maxHp)}${inside.labels}${shieldLabel}${clottedLabel}${pools.labels}${bonus.labels}${chargeLabel}`);
+    this.hpBarText.setText(`${Math.ceil(hp)} / ${Math.ceil(maxHp)}${inside.labels}${shieldLabel}${pools.labels}${bonus.labels}${chargeLabel}`);
   }
 
   // ── Context builders ────────────────────────────────────────────
@@ -2051,6 +2031,14 @@ export class ArenaScene extends Phaser.Scene {
       },
       floorHazards: (owner: 'player' | 'npc') => floorHazards(this, owner),
     })));
+    this.kits.add(new MetalKit(this.kitApi('metal', {
+      masteryOn: () => this.metalMasteryOn && this.playerIs('metal'),
+      npcMasteryOn: () => this.npcMasteryOn && this.npcElement.id === 'metal',
+      npcMasteryBind: (slot: string) => this.npcMasteryBindFor(slot),
+      addMasteryStat: (key: string, amount: number) => {
+        if (this.playerIs('metal')) PlayerData.addMasteryStat('metal', key, amount);
+      },
+    })));
     this.kits.add(new AdrenalineKit(this.kitApi('adrenaline', {
       stripTop: () => this.hpBarY + this.hpBarH / 2 + 8,
       lastDodgeAt: () => this.lastDodgeAt,
@@ -2157,6 +2145,7 @@ export class ArenaScene extends Phaser.Scene {
       get aKey() { return arena.aKey; },
       get sKey() { return arena.sKey; },
       get dKey() { return arena.dKey; },
+      get shiftKey() { return arena.keyFor(id, arena.shiftKey); },
       get spaceKey() { return arena.keyFor(id, arena.spaceKey); },
       get pointer() { return arena.pointerFor(id); },
       get elementId() { return arena.liveElementFor(id); },
@@ -2205,7 +2194,6 @@ export class ArenaScene extends Phaser.Scene {
 
   /** `masteryBindFor` for a kit that knows which element it is — a carried kit reads its own binds. */
   masteryBindForElement(elementId: string, slot: string): string | null {
-    if (slot === 'e') return null;
     if (this.playerLoadout) return this.quantumBindFor(elementId, slot);
     if (this.borrowHost && elementId !== this.borrowHost) return null;
     return this.masteryBindFor(slot);
@@ -2239,15 +2227,7 @@ export class ArenaScene extends Phaser.Scene {
     const lo = this.playerLoadout;
     // Mirror's borrowed kits use the same live/carried split as a Quantum loadout.
     if (!lo && !this.loadoutSet.size) return key;
-    if (elementId === this.elementId) {
-      // The sixth slot: while its element is live through G, the kit is handed G in place of
-      // the key its mastery ability is "bound" over, so the one press reads as that key.
-      const six = lo?.sixth;
-      if (six && this.quantumLiveSlot === 'x6' && six.elementId === elementId && key === this.slotKey(six.over)) {
-        return this.gKey;
-      }
-      return key;
-    }
+    if (elementId === this.elementId) return key;
     let inert = this.inertKeys.get(key);
     if (!inert) {
       const dead: Record<string, unknown> = {
@@ -2265,11 +2245,6 @@ export class ArenaScene extends Phaser.Scene {
       this.inertKeys.set(key, inert);
     }
     return inert;
-  }
-
-  /** The real key object for a slot name. */
-  private slotKey(slot: 'r' | 'f' | 'q' | 'e'): Phaser.Input.Keyboard.Key {
-    return slot === 'r' ? this.rKey : slot === 'f' ? this.fKey : slot === 'q' ? this.qKey : this.eKey;
   }
 
   /** The pointer a kit may read — see `keyFor`. The stand-in still aims (worldX/worldY) but no button is ever down. */
@@ -3160,7 +3135,6 @@ export class ArenaScene extends Phaser.Scene {
       magic: (t, d) => { if (!skip('magic')) this.mathKit.update(t, d); },
       soul: (t, d) => { if (!skip('soul')) this.soulKit.update(t, d); },
       hunt: (t, d) => { if (!skip('hunt')) this.huntKit.update(t, d); },
-      metal: (t, d) => { if (!skip('metal')) this.metalKit.update(t, d); },
       plasma: (t, d) => { if (!skip('plasma')) this.plasmaKit.update(t, d); },
       justice: (t, d) => { if (!skip('justice')) this.justiceKit.update(t, d); },
       dream: (t, d) => { if (!skip('dream')) this.dreamKit.update(t, d); },
@@ -3188,17 +3162,19 @@ export class ArenaScene extends Phaser.Scene {
     if (field in this) (this as unknown as Record<string, boolean>)[field] = on;
   }
 
-  /** Re-label one tray card after the draft changed what sits on its key (alt ult, mastery bind). */
+  /** City: brings in the SHIFT card, built hidden, once the draft grants the mastery. */
+  showMasteryCard: (() => void) | null = null;
+
+  /** Re-label one tray card after the draft changed what sits on its key (alt ult). */
   private cityRefreshTrayCard(key: string): void {
     const row = this.playerElement.abilities.slice(0, 5);
     const idx = row.findIndex((a) => a.displayKey === key);
     const bar = this.abilityBars[idx];
     if (idx < 0 || !bar) return;
     const ab = row[idx];
-    const enh = getEnhancement(this.elementId, this.masteryBindFor(key.toLowerCase()) ?? '');
-    bar.abilityId = enh ? enh.id : ab.id;
-    bar.lbl?.setText(`${ab.displayKey}  ${enh ? enh.name : ab.name}`);
-    bar.desc?.setText(enh ? (enh.hudDescription ?? enh.description) : ab.description);
+    bar.abilityId = ab.id;
+    bar.lbl?.setText(`${ab.displayKey}  ${ab.name}`);
+    bar.desc?.setText(ab.description);
   }
 
   cityLoadout(): CityLoadoutApi {
@@ -3229,8 +3205,8 @@ export class ArenaScene extends Phaser.Scene {
       enableMastery: () => {
         arena.cityMasteryOn = true;
         arena.setOwnMastery(true);
-        arena.masterySlotBinds = PlayerData.getMasteryBinds(arena.elementId);
-        for (const k of ['R', 'F', 'Q']) arena.cityRefreshTrayCard(k);
+        arena.masterySlotBinds = masteryBinds(arena.elementId);
+        arena.showMasteryCard?.();
       },
     };
   }
@@ -3257,7 +3233,7 @@ export class ArenaScene extends Phaser.Scene {
     // cannot derive any of this — our upgrades and binds live in our save, not on the wire.
     if (this.isOnline) {
       const six = lo?.sixth;
-      const binds: Record<string, string> = six && six.elementId === id ? { [six.over]: six.enhId } : {};
+      const binds: Record<string, string> = six && six.elementId === id ? { [MASTERY_SLOT]: six.enhId } : {};
       this.onlineKit?.sendQuantumSwap(
         id, this.activeUpgrades, binds, this.masteryOnFor(id), PlayerData.getEquippedSkin(id),
       );
@@ -3685,7 +3661,7 @@ export class ArenaScene extends Phaser.Scene {
     // context is built and the keys are dispatched, so the kit that owns the ability is the
     // one that sees the press.
     if (this.playerLoadout && !invasionDowned && !invasionProp && !this.mythKit.ownsPlayerInput()) {
-      this.quantumKit.routeInput({ e: this.eKey, r: this.rKey, f: this.fKey, q: this.qKey, x6: this.gKey }, pointer.isDown,
+      this.quantumKit.routeInput({ e: this.eKey, r: this.rKey, f: this.fKey, q: this.qKey, x6: this.shiftKey }, pointer.isDown,
         pointer.rightButtonDown());
     }
     if (!invasionDowned && !invasionProp && !this.mythKit.ownsPlayerInput()) this.kits.routeInput(pointer);
@@ -3715,10 +3691,8 @@ export class ArenaScene extends Phaser.Scene {
         this.lifeKit.doPetalShotgun(mouseX, mouseY);
       }
 
-      // A slot bound to Reap is handled by LifeKit.handleInput above — the
-      // normal ability there is displaced, so its cast must be skipped here.
       // ── E: plant the selected seed ───────────────────────────────
-      if (this.masteryBindFor('e') !== 'reap' && Phaser.Input.Keyboard.JustDown(this.eKey)) {
+      if (Phaser.Input.Keyboard.JustDown(this.eKey)) {
         if (this.lifeKit.isPlantCooldownFree('player')) {
           // Mycology drops the cooldown; createPlant charges 15 HP instead.
           this.lifeKit.createPlant(mouseX, mouseY, 'player');
@@ -3728,17 +3702,17 @@ export class ArenaScene extends Phaser.Scene {
       }
 
       // ── R: Fertilize ─────────────────────────────────────────────
-      if (this.masteryBindFor('r') !== 'reap' && Phaser.Input.Keyboard.JustDown(this.rKey)) {
+      if (Phaser.Input.Keyboard.JustDown(this.rKey)) {
         this.player.castAbility('grow', playerCtx);
       }
 
       // ── F: Vine Swing ────────────────────────────────────────────
-      if (this.masteryBindFor('f') !== 'reap' && Phaser.Input.Keyboard.JustDown(this.fKey)) {
+      if (Phaser.Input.Keyboard.JustDown(this.fKey)) {
         this.player.castAbility('thorns', playerCtx);
       }
 
       // ── Q: Thrive! ───────────────────────────────────────────────
-      if (this.masteryBindFor('q') !== 'reap' && Phaser.Input.Keyboard.JustDown(this.qKey)) {
+      if (Phaser.Input.Keyboard.JustDown(this.qKey)) {
         this.player.castAbility('thorn-drag', playerCtx);
       }
 
@@ -3754,8 +3728,6 @@ export class ArenaScene extends Phaser.Scene {
       this.soundKit.handleInput(time, pointer, mouseX, mouseY);
     } else if (this.elementId === 'magnet') {
       this.magnetKit.handleInput(time, pointer, mouseX, mouseY);
-    } else if (this.elementId === 'metal') {
-      this.metalKit.handleInput(time, pointer, mouseX, mouseY);
     } else if (this.elementId === 'plasma') {
       this.plasmaKit.handleInput(time, delta, pointer, mouseX, mouseY);
     } else if (this.elementId === 'rubber') {
@@ -4037,6 +4009,7 @@ export class ArenaScene extends Phaser.Scene {
     // Radiation's Test Dummy is the same trick: bots switch to beating on the dummy.
     const npcTarget = this.illusionKit.npcDecoyTarget()
       ?? this.radiationKit.npcDecoyTarget()
+      ?? this.slimeKit.npcDecoyTarget()
       ?? this.secretMapKit.aiTargetOverride(this.npc, this.player) ?? this.player;
 
     const npcPreDashX = this.npc.x;
@@ -4075,8 +4048,8 @@ export class ArenaScene extends Phaser.Scene {
 
 
     // Light kit update (after npcCastId is known).
-    // A Supernova borrowed by Subterfuge keeps the kit awake with no Light in the match.
-    if (this.playerIs('light') || this.npcElement.id === 'light' || this.lightKit.hasActiveNova()) {
+    // A Supernova borrowed by Subterfuge, or a jump still in the air, keeps the kit awake with no Light in the match.
+    if (this.playerIs('light') || this.npcElement.id === 'light' || this.lightKit.busy()) {
       this.lightKit.update(time, delta, this.playerIs('light'), this.npcElement.id === 'light');
     }
 
@@ -4222,11 +4195,6 @@ export class ArenaScene extends Phaser.Scene {
     // ── Magnet per-frame ──────────────────────────────────────────
     if (this.playerIs('magnet') || this.npcElement.id === 'magnet') {
       this.magnetKit.update(time, delta, this.playerIs('magnet'), this.npcElement.id === 'magnet');
-    }
-
-    // ── Metal per-frame ───────────────────────────────────────────
-    if (this.playerIs('metal') || this.npcElement.id === 'metal') {
-      this.metalKit.update(time, delta);
     }
 
     // ── Plasma per-frame ─────────────────────────────────────────
@@ -4490,6 +4458,8 @@ export class ArenaScene extends Phaser.Scene {
     let _npcDmg = Math.round(proj.damage * this.player.cardOutgoingDamageMult);
     // Paint's Still Life F+: a shot landing on a painted-red part of the target hits harder.
     if (target.paintZoneMult) _npcDmg = Math.round(_npcDmg * target.paintZoneMult(proj.x, proj.y));
+    // Venom's goo form: a shot goes in and half of it does nothing.
+    _npcDmg = Math.round(_npcDmg * target.venomShotMult);
     // Fireball: Blaze's bonus on burning targets, and the Flameshredder (Click+) burn — molten
     // fire instead when the shot is a Blaze fireball.
     if (proj.texture.key === 'proj-fire') _npcDmg = this.fireKit.onFireballHit(proj, target, _npcDmg, this.hasUpgrade('click'));
@@ -4525,10 +4495,7 @@ export class ArenaScene extends Phaser.Scene {
       (proj as any).demonPierceLeft--;
       return;
     }
-    // Venom: a Shed Skin dart lays toxin; an Inject shot lays toxin, its poison and a puddle.
-    if (proj.texture.key === 'proj-acid-whip') {
-      this.slimeKit.onWhipHit(target, proj);
-    }
+    // Venom: an Inject shot lays toxin, its poison and a puddle.
     if (proj.texture.key === 'proj-venom-blob') {
       this.slimeKit.onInjectHit(target, proj);
     }
@@ -4642,7 +4609,7 @@ export class ArenaScene extends Phaser.Scene {
     // Rubber's uber, Depths' megalodon) are deliberately absent: none of those is a body.
     const kits: FormRevertTarget[] = [
       this.huntKit, this.justiceKit, this.fireKit, this.clayKit,
-      this.magnetKit, this.slimeKit, this.lightKit,
+      this.magnetKit, this.slimeKit, this.lightKit, this.fateKit,
       this.sandKit, this.growthKit, this.illusionKit, this.psychicKit,
       this.clothKit, ...this.kits.revertTargets(),
     ];
@@ -4742,6 +4709,7 @@ export class ArenaScene extends Phaser.Scene {
     this.illusionKit.notifyAoe(cx, cy, radius, damage, owner);
     // ...and a Radiation Test Dummy, which is a hit on its owner down the link.
     this.radiationKit.notifyAoe(cx, cy, radius, damage, owner);
+    this.slimeKit.notifyAoe(cx, cy, radius, owner);
     // ...and Bubble Barrage bubbles, which pass half of it on to whoever wears them.
     this.waterKit.notifyAoe(cx, cy, radius, damage, owner);
     // ...and Trick of the Light's mirage clones, which have real health.

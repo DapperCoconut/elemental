@@ -295,7 +295,7 @@ const echo: ElementCodex = {
         + 'to the eye rather than to you. Looking through a terror bloom also paints every step the enemy '
         + 'has taken over the last 6 seconds as a heat trail, sampled 14 times a second. 12s cooldown on '
         + 'the plant.',
-      cast: 'Tap the bound key to launch a seed at the cursor; hold it for 0.22s to open a bloom\'s eye. 12s cooldown on the plant.',
+      cast: 'Tap SHIFT to launch a seed at the cursor; hold it for 0.22s to open a bloom\'s eye. 12s cooldown on the plant.',
       effects: [
         { tag: 'summon', label: 'Echo blooms', detail: 'A seed at 540 px/s planting on the first wall or body it touches. Up to 3 at once; a fourth replaces the oldest. They never wilt.' },
         { tag: 'debuff', label: 'Terror blooms', detail: 'Aiming the cast within 35px of a body sprouts one straight out of them for 15 seconds, cutting their damage dealt by 25% for the whole time it is rooted.' },

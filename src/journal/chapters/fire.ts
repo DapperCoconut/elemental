@@ -38,7 +38,7 @@ const fire: Chapter = {
       intro: 'Only the ones who have lived in it for years can do these.',
       entries: [
         { id: 'fire:burning-body', kind: 'mastery', ref: 'burning-body', name: 'Blazing Blasts', key: 'Always on', note: 'Hurt something enough in one second and it throws bombs of its own.' },
-        { id: 'fire:heatwave', kind: 'mastery', ref: 'heatwave', name: 'Heatwave', key: 'R, F or Q', note: 'Does no harm by itself. The next hit is the one to fear.' },
+        { id: 'fire:heatwave', kind: 'mastery', ref: 'heatwave', name: 'Heatwave', key: 'SHIFT', note: 'Does no harm by itself. The next hit is the one to fear.' },
       ],
     },
     {

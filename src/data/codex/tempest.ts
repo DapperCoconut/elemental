@@ -274,7 +274,7 @@ const tempest: ElementCodex = {
         + 'does, only with no top speed short of a dive. When they hit the floor they take 6 to 60 damage, '
         + 'by how fast they were falling. Burst a Gale Burst (Click) on them while they are up and they go '
         + '360 higher every time — a juggle is a bigger slam.',
-      cast: 'Press the bound key (R, F or Q) to dash at the cursor. 9 second cooldown from the press.',
+      cast: 'Press SHIFT to dash at the cursor. 9 second cooldown from the press.',
       effects: [
         { tag: 'movement', label: 'The dash', detail: '250px in 0.22s toward the cursor; stops on the first enemy within 46px.' },
         { tag: 'damage', label: 'Uppercut', detail: '8 damage on contact.' },
@@ -285,7 +285,7 @@ const tempest: ElementCodex = {
       notes: [
         'Another Tempest is thrown on its own height sim: its own landing is the slam, and it is credited to you.',
         'Anything that cannot be moved (bosses, Unstoppable bodies) takes the 8 and stays on the floor.',
-        'A Tempest NPC on Nightmare binds it over Summon Front, throws it at foes inside the dash, and spends its Click juggling them.',
+        'A Tempest NPC on Nightmare throws it at foes inside the dash, and spends its Click juggling them.',
       ],
     },
   },

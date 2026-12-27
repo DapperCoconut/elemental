@@ -411,6 +411,8 @@ export interface BindArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  get shiftKey(): Phaser.Input.Keyboard.Key;
   get elementId(): string;
   get npcElementId(): string;
   /** The arena's walls — daggers stick in them. */
@@ -430,7 +432,7 @@ export interface BindArenaApi {
   broadcast(id: string): void;
   get masteryActive(): boolean;
   get npcMasteryActive(): boolean;
-  /** Mastery: the enhancement bound over each of the player's slots this match. */
+  /** The mastery ability on `slot` (only `'shift'` has one), or null. */
   masteryBindFor(slot: string): string | null;
   /** …and the opponent's, for a bot or remote player running the mastery. */
   npcMasteryBindFor(slot: string): string | null;
@@ -555,12 +557,10 @@ export class BindKit {
     return owner === 'player' ? this.api.masteryActive : this.api.npcMasteryActive;
   }
 
-  /** The slot False Idol was bound over, if any. */
-  private idolSlot(owner: Owner): 'r' | 'f' | 'q' | null {
-    if (!this.masteryOn(owner)) return null;
-    const look = owner === 'player' ? this.api.masteryBindFor.bind(this.api) : this.api.npcMasteryBindFor.bind(this.api);
-    for (const slot of ['r', 'f', 'q'] as const) if (look(slot) === IDOL_ID) return slot;
-    return null;
+  /** This side has False Idol, the mastery ability on SHIFT. */
+  private hasIdol(owner: Owner): boolean {
+    if (!this.masteryOn(owner)) return false;
+    return (owner === 'player' ? this.api.masteryBindFor('shift') : this.api.npcMasteryBindFor('shift')) === IDOL_ID;
   }
 
   private targetsOf(owner: Owner): Fighter[] {
@@ -822,7 +822,7 @@ export class BindKit {
     }
 
     const ctx = this.api.buildPlayerContext(mouseX, mouseY);
-    const idol = this.idolSlot('player');
+    if (this.hasIdol('player') && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) this.tryIdol('player', mouseX, mouseY);
 
     if (pointer.leftButtonDown()) p.castAbility('bind-daggers', ctx);
 
@@ -838,13 +838,11 @@ export class BindKit {
     }
 
     if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) {
-      if (idol === 'r') this.tryIdol('player', mouseX, mouseY);
-      else p.castAbility('bind-eyes', ctx);
+      p.castAbility('bind-eyes', ctx);
     }
 
     if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) {
-      if (idol === 'f') this.tryIdol('player', mouseX, mouseY);
-      else if (this.siphoning('player')) this.stopSiphon('player', true);
+      if (this.siphoning('player')) this.stopSiphon('player', true);
       else if (p.getCooldownRatio('bind-siphon') >= 1) {
         if (this.pickSiphon('player', mouseX, mouseY)) p.castAbility('bind-siphon', ctx);
         else this.deny('player', '⛓ NO SOUL TO DRINK');
@@ -852,8 +850,7 @@ export class BindKit {
     }
 
     if (Phaser.Input.Keyboard.JustDown(this.api.qKey)) {
-      if (idol === 'q') this.tryIdol('player', mouseX, mouseY);
-      else if (p.getCooldownRatio('bind-ritual') >= 1) {
+      if (p.getCooldownRatio('bind-ritual') >= 1) {
         if (this.offeringSize('player') > 0) p.castAbility('bind-ritual', ctx);
         else this.deny('player', '⛓ NO SOULS TO OFFER');
       }
@@ -2039,8 +2036,7 @@ export class BindKit {
     if (s.siphonSoul >= 0 && s.gain >= this.gainMax('npc') && so && so.boundTo === 'npc') this.stopSiphon('npc', false);
 
     // False Idol: planted at its feet in the fight, fed a soul when it has spare.
-    const slot = this.idolSlot('npc');
-    if (slot && this.now >= s.nextBotIdolAt) {
+    if (this.hasIdol('npc') && this.now >= s.nextBotIdolAt) {
       s.nextBotIdolAt = this.now + 1500;
       if (foe && (!s.idol || this.dist(f.x, f.y, s.idol.x, s.idol.y) > 320) && this.now >= s.idolReadyAt) {
         this.tryIdol('npc', f.x, f.y - 10);
@@ -2536,11 +2532,6 @@ export class BindKit {
 
   getNpcSpeedMult(): number {
     return this.speedOf.get(this.api.npc) ?? 1;
-  }
-
-  /** Bot: the slot False Idol took, so the rotation leaves that key alone. */
-  npcIdolSlot(): 'r' | 'f' | 'q' | null {
-    return this.idolSlot('npc');
   }
 
   npcEyesOpen(): boolean { return this.eyesOpen('npc'); }

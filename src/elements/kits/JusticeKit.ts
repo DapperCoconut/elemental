@@ -19,7 +19,6 @@ type Owner = 'player' | 'npc';
 export type JusticeForm = 'ground' | 'flight';
 type Edge = 'top' | 'bottom' | 'left' | 'right';
 /** The four slots a mastery ability may be dropped on. Click is deliberately not one of them. */
-type MasterySlotKey = 'e' | 'r' | 'f' | 'q';
 
 // ── Willpower ────────────────────────────────────────────────────────────────
 const WILL_MAX = 100;
@@ -455,6 +454,8 @@ export interface JusticeArenaApi {
   get rKey(): Phaser.Input.Keyboard.Key;
   get fKey(): Phaser.Input.Keyboard.Key;
   get qKey(): Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  get shiftKey(): Phaser.Input.Keyboard.Key;
   get pointerWasDown(): boolean;
   get elementId(): string;
   get npcElementId(): string;
@@ -476,7 +477,7 @@ export interface JusticeArenaApi {
   hasNpcUpgrade(slot: string): boolean;
   get masteryActive(): boolean;
   get npcMasteryActive(): boolean;
-  /** Mastery: the enhancement bound over each of the player's slots this match. */
+  /** The mastery ability on `slot` (only `'shift'` has one), or null. */
   masteryBindFor(slot: string): string | null;
   recordMasteryStat(key: string, amount: number): void;
   recordMasteryBestStat(key: string, value: number): void;
@@ -1026,19 +1027,11 @@ export class JusticeKit {
   // ── Mastery: Vigilante Vengeance ───────────────────────────────────────────
 
   /** Which slot Vigilante Vengeance was dropped on, or null. */
-  private vengeanceSlot(): MasterySlotKey | null {
-    if (!this.mastered) return null;
-    for (const s of ['e', 'r', 'f', 'q'] as const) {
-      if (this.api.masteryBindFor(s) === VENGEANCE_ID) return s;
-    }
-    return null;
+  private hasVengeance(): boolean {
+    if (!this.mastered) return false;
+    return this.api.masteryBindFor('shift') === VENGEANCE_ID;
   }
 
-  private keyFor(slot: MasterySlotKey): Phaser.Input.Keyboard.Key {
-    return slot === 'e' ? this.api.eKey
-      : slot === 'r' ? this.api.rKey
-      : slot === 'f' ? this.api.fKey : this.api.qKey;
-  }
 
   private vengeanceReady(time: number): boolean {
     return time >= this.vengeanceAt + VENGEANCE_COOLDOWN_MS && !this.vengeance && !this.barrage;
@@ -1293,10 +1286,9 @@ export class JusticeKit {
 
     const ctx = this.api.buildPlayerContext(mouseX, mouseY);
     const clicked = pointer.isDown && !this.api.pointerWasDown;
-    // Vigilante Vengeance takes its slot outright in *both* stances, because it is one ability
-    // with two halves rather than two abilities that happen to share a key.
-    const veng = this.vengeanceSlot();
-    if (veng && Phaser.Input.Keyboard.JustDown(this.keyFor(veng))) {
+    // Vigilante Vengeance is on SHIFT in both stances: one ability with two halves.
+    const veng = this.hasVengeance();
+    if (veng && Phaser.Input.Keyboard.JustDown(this.api.shiftKey)) {
       this.castVengeance(mouseX, mouseY);
       return;
     }
@@ -1320,22 +1312,22 @@ export class JusticeKit {
       } else if (clicked) {
         p.castAbility('justice-stab', ctx);
       }
-      if (veng !== 'e' && Phaser.Input.Keyboard.JustDown(this.api.eKey)) p.castAbility('justice-coliseum', ctx);
-      if (veng !== 'r' && Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('justice-sheer-will', ctx);
-      if (veng !== 'f' && Phaser.Input.Keyboard.JustDown(this.api.fKey)) p.castAbility('justice-flight', ctx);
-      if (veng !== 'q' && Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('justice-judgement-day', ctx);
+      if (Phaser.Input.Keyboard.JustDown(this.api.eKey)) p.castAbility('justice-coliseum', ctx);
+      if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('justice-sheer-will', ctx);
+      if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) p.castAbility('justice-flight', ctx);
+      if (Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('justice-judgement-day', ctx);
       return;
     }
 
     if (clicked) p.castAbility('justice-spear-throw', ctx);
-    if (veng !== 'e' && Phaser.Input.Keyboard.JustDown(this.api.eKey)) {
+    if (Phaser.Input.Keyboard.JustDown(this.api.eKey)) {
       // A chain already hooked into a wall recasts for free — the cooldown bought the throw.
       if (this.anchors.some((a) => a.owner === 'player')) this.doBind(mouseX, mouseY, 'player');
       else p.castAbility('justice-bind', ctx);
     }
-    if (veng !== 'r' && Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('justice-pillar', ctx);
-    if (veng !== 'f' && Phaser.Input.Keyboard.JustDown(this.api.fKey)) p.castAbility('justice-descend', ctx);
-    if (veng !== 'q' && Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('justice-seraphim', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.rKey)) p.castAbility('justice-pillar', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.fKey)) p.castAbility('justice-descend', ctx);
+    if (Phaser.Input.Keyboard.JustDown(this.api.qKey)) p.castAbility('justice-seraphim', ctx);
   }
 
   // ── Ability entry points (called from build*Context) ───────────────────────

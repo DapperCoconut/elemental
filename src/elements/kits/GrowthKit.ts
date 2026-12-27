@@ -488,6 +488,8 @@ export interface GrowthArenaApi {
   readonly rKey: Phaser.Input.Keyboard.Key;
   readonly fKey: Phaser.Input.Keyboard.Key;
   readonly qKey: Phaser.Input.Keyboard.Key;
+  /** The mastery ability's own key. */
+  readonly shiftKey: Phaser.Input.Keyboard.Key;
   readonly spaceKey: Phaser.Input.Keyboard.Key;
   readonly pointerWasDown: boolean;
   readonly nukeChanneling: boolean;
@@ -882,15 +884,12 @@ export class GrowthKit {
   }
 
   // ── Mastery: Plague Pal ──────────────────────────────────────────────
-  // A virus pet that tags along behind you. The bound key sends it dashing ahead, where it
+  // A virus pet that tags along behind you. SHIFT sends it dashing ahead, where it
   // throws every tentacle out at once. Its own Evolve tab upgrades it; those levels are the
   // player's only (a remote growth player's Pal is the base one, like their other trees).
 
-  private palSlot(): 'r' | 'f' | 'q' | null {
-    for (const s of ['r', 'f', 'q'] as const) {
-      if (this.arena.masteryBindFor(s) === 'plague-pal') return s;
-    }
-    return null;
+  private hasPal(): boolean {
+    return this.arena.masteryBindFor('shift') === 'plague-pal';
   }
 
   /** Pal-tree tier. Only the local player has a tree. */
@@ -900,7 +899,7 @@ export class GrowthKit {
 
   /** The local player is fielding a Pal this match. */
   private palOn(): boolean {
-    return this.arena.masteryActive && this.palSlot() !== null;
+    return this.arena.masteryActive && this.hasPal();
   }
 
   private palSymbiosis(): boolean {
@@ -1504,14 +1503,8 @@ export class GrowthKit {
       this.swapBodies(playerClones[this.cloneCycle]);
     }
 
-    // Plague Pal (mastery) takes over one of R/F/Q — that slot's base ability is
-    // suppressed below, so the kit owns the keypress for it.
-    const palSlot = this.arena.masteryActive ? this.palSlot() : null;
-    if (palSlot) {
-      const key = palSlot === 'r' ? rKey : palSlot === 'f' ? fKey : qKey;
-      if (Phaser.Input.Keyboard.JustDown(key)) this.tryCastPal(time, mouseX, mouseY);
-    }
-    const taken = (slot: 'r' | 'f' | 'q') => palSlot === slot;
+    // Plague Pal (mastery).
+    if (this.arena.masteryActive && this.hasPal() && Phaser.Input.Keyboard.JustDown(this.arena.shiftKey)) this.tryCastPal(time, mouseX, mouseY);
 
     // Cached for the avatar rig, which runs in update() and has no pointer of its own.
     this.aimX = mouseX;
@@ -1520,9 +1513,9 @@ export class GrowthKit {
     const ctx = () => this.arena.buildPlayerContext(mouseX, mouseY);
     if (pointer.isDown && player.castAbility('growth-click', ctx())) this.shaveCooldown('growth-click');
     if (Phaser.Input.Keyboard.JustDown(eKey)) player.castAbility('growth-evolve', ctx());
-    if (!taken('r') && Phaser.Input.Keyboard.JustDown(rKey)) this.castChargeable('growth-virus', time, mouseX, mouseY);
-    if (!taken('f') && Phaser.Input.Keyboard.JustDown(fKey)) this.castChargeable('spore-spray', time, mouseX, mouseY);
-    if (!taken('q') && Phaser.Input.Keyboard.JustDown(qKey)) {
+    if (Phaser.Input.Keyboard.JustDown(rKey)) this.castChargeable('growth-virus', time, mouseX, mouseY);
+    if (Phaser.Input.Keyboard.JustDown(fKey)) this.castChargeable('spore-spray', time, mouseX, mouseY);
+    if (Phaser.Input.Keyboard.JustDown(qKey)) {
       if (this.playerDna < this.auxCost('player')) {
         this.floatText(player.x, player.y - 30, 'Not enough DNA', '#ff6666');
       } else if (this.cloneSlotsFull('player')) {

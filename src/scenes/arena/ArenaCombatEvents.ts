@@ -144,6 +144,8 @@ export function wireCombatEvents(arena: ArenaScene): void {
       let _playerDmg = Math.round(proj.damage * arena.npc.outgoingDamageMult * partMult);
       // Paint's Still Life F+: a shot landing on a painted-red part of you hits harder.
       if (arena.player.paintZoneMult) _playerDmg = Math.round(_playerDmg * arena.player.paintZoneMult(proj.x, proj.y));
+      // Venom's goo form: a shot goes in and half of it does nothing.
+      _playerDmg = Math.round(_playerDmg * arena.player.venomShotMult);
       // An opponent's Blaze fireball: bonus on a burning target, molten fire with their Click+.
       if (proj.texture.key === 'proj-fire' && (proj as Projectile & { fireBlaze?: boolean }).fireBlaze) {
         _playerDmg = arena.fireKit.onFireballHit(proj, arena.player, _playerDmg, arena.hasNpcUpgrade('click'));
@@ -161,8 +163,7 @@ export function wireCombatEvents(arena: ArenaScene): void {
       if (proj.texture.key === 'proj-ice') {
         arena.iceKit.onIceSpikeHitPlayer(arena.time.now, proj);
       }
-      // Venom: a Shed Skin dart lays toxin; an Inject shot lays toxin, its poison and a puddle.
-      if (proj.texture.key === 'proj-acid-whip') arena.slimeKit.onWhipHit(arena.player, proj);
+      // Venom: an Inject shot lays toxin, its poison and a puddle.
       if (proj.texture.key === 'proj-venom-blob') {
         arena.slimeKit.onInjectHit(arena.player, proj);
       }
@@ -271,16 +272,6 @@ export function wireCombatEvents(arena: ArenaScene): void {
   arena.player.on('damaged', (amount: number) => {
     if (arena.player.damageWasSelfInflicted) return;
     arena.plasmaKit.onDamageDealt('npc', amount);
-  });
-
-  // Metal: passive blood puddle every 50 damage dealt
-  arena.npc.on('damaged', (amount: number) => {
-    if (!arena.playerIs('metal') || amount <= 0) return;
-    arena.metalKit.onDamageDealt('player', amount);
-  });
-  arena.player.on('damaged', (amount: number) => {
-    if (arena.npcElement.id !== 'metal' || amount <= 0) return;
-    arena.metalKit.onDamageDealt('npc', amount);
   });
 
   // Reality decides for itself what an npc death means: the trials' fifth

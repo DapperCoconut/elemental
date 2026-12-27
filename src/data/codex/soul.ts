@@ -14,7 +14,8 @@ const soul: ElementCodex = {
     + 'that fight at your side. Every zombie the lantern kills makes it hit harder, and with Soul Lord '
     + 'the kill count climbs through splitting wisps, bleeding beams and orbiting souls to a golden, '
     + 'angelic ascension. The payoff is the only genuine crew in the game — three bodies that heal, '
-    + 'soak a fifth of every hit meant for you, and — with Turn — can be stolen from the other side.',
+    + 'soak part of every hit meant for you, and can be cut down one after another by The Reaping until '
+    + 'it earns a swing at the enemy itself.',
 
   passives: [
     {
@@ -53,8 +54,7 @@ const soul: ElementCodex = {
         { tag: 'utility', label: 'Arise refuses for free', detail: 'Arise at the cap does nothing and does not spend the corpse — you lose the 3 second cooldown and nothing else.' },
       ],
       notes: [
-        'The friendly Alpha from Grave Mistake is the one exemption: it is the payout for beating a 340 HP mini-boss, not something you can raise on demand, and it replaced a body that was already on the field.',
-        'Turn ignores the ceiling: bodies it steals still stand even if that puts you over three, and Arise simply refuses until the count drops back under it.',
+        'The five husks a beaten Alpha breaks into, and the dead its howl calls, arrive over the ceiling. Graves and Arise simply wait until the count is back under it.',
       ],
     },
     {
@@ -91,13 +91,14 @@ const soul: ElementCodex = {
         + 'It hits the first foe or zombie it touches for 8. Hold right click instead to charge a soul '
         + 'beam (1.2s to full) and release to fire it: a 460px line that pierces everything along it for '
         + '6 to 22 depending on charge, on a 1.5s cooldown. Every zombie the lantern family kills this '
-        + 'match — wisps, beam, and the Soul Lord effects — adds 5% damage to all of it, up to ×3.',
+        + 'match — wisps, beam, and the Soul Lord effects — adds 5% damage to all of it, up to ×3. Those souls strengthen The Reaping and Soul Drain too.',
       cast: 'Click for a wisp. Hold right click to charge the beam, release to fire it at the cursor.',
       effects: [
         { tag: 'damage', label: 'Wisp', detail: '8 damage to the first foe or zombie it touches. 330 px/s, 0.35s between wisps.' },
         { tag: 'utility', label: 'It follows the cursor — once', detail: 'Bends toward the live cursor until it reaches it, then flies straight. If the cursor swings more than ~100° off its heading it stops chasing instead of circling back.' },
         { tag: 'damage', label: 'Soul beam', detail: 'Right click: hold to charge (1.2s), release to fire a 460px piercing line for 6–22 by charge. Released under 15% charge it fizzles for free. 1.5s cooldown.' },
-        { tag: 'resource', label: 'Kills', detail: 'Every zombie (grave zombies, enemy Amalgams, Invasion husks, the Alpha) killed by any lantern-family damage counts. The count shows left of the corpse queue.' },
+        { tag: 'dot', label: 'Soul fire', detail: 'The floor under the beam burns for 4s: 3 damage every 0.5s (×souls bonus) to foes and zombies standing in it. It never burns you or your Amalgams.' },
+        { tag: 'resource', label: 'Souls', detail: 'Every zombie (grave zombies, enemy Amalgams, Invasion husks, the Alpha) killed by any lantern-family damage counts. The count shows left of the corpse queue.' },
         { tag: 'buff', label: 'It grows', detail: '+5% wisp and beam damage per kill this match, up to +200% (×3) at 40 kills.' },
       ],
       upgrade: {
@@ -190,10 +191,12 @@ const soul: ElementCodex = {
     'soul-death-whistle': {
       basics:
         'Recalls every living Amalgam to the mark at the cursor; each one that arrives within 30px is '
-        + 'healed 75% of its max HP and then resumes fighting from there. 8s cooldown.',
+        + 'healed 75% of its max HP and then resumes fighting from there. Blow it at an enemy and they all '
+        + 'hunt that one for 10 seconds after they arrive. 8s cooldown.',
       cast: 'F at the cursor. Every living Amalgam is recalled.',
       effects: [
         { tag: 'heal', label: 'Arrival heal', detail: '75% of an Amalgam\'s max HP restored when it gets within 30px of the shriek point.' },
+        { tag: 'utility', label: 'The quarry', detail: 'An enemy within 70px of the shriek becomes the only thing your Amalgams attack until 10s after they arrive, or until it dies.' },
         { tag: 'movement', label: 'The recall', detail: 'Every Amalgam breaks off and runs to the mark, then resumes fighting from there.' },
         { tag: 'utility', label: 'Availability', detail: '8s cooldown.' },
       ],
@@ -212,36 +215,38 @@ const soul: ElementCodex = {
       ],
     },
 
-    'soul-turn': {
+    'soul-reaping': {
       basics:
-        'Every hostile body within 240px of you changes sides on the spot and rises as one of your own '
-        + 'Amalgams, keeping the health, tier and variant it had. That means the enemy\'s Amalgams and '
-        + 'grave zombies, your own grave zombies (which hunt you until turned), a loose Grave Mistake '
-        + 'Alpha and an enemy\'s friendly Alpha. A Corpse Prince is too proud to turn. The Amalgam — the '
-        + 'campaign\'s final boss — is too big to take: it loses 50% of its current health instead. 20s '
-        + 'cooldown.',
-      cast: 'Q. Instant, centred on you, 240px reach.',
+        'Teleport to the nearest zombie from your graves or enemy summon, never one of your own Amalgams, and cut it for 12. If that leaves '
+        + 'it at 20% health or less it is executed: you take its soul, The Reaping is ready again at once, '
+        + 'and the limit goes up by 10% for the next one. A body that survives ends the chain, puts The '
+        + 'Reaping on cooldown and drops the limit back. Execute one at a 100% limit and the next cast '
+        + 'goes for the enemy instead: 40 damage, and an execution at 15% health or less. Every soul you '
+        + 'hold adds to all of it. A ring marks the body you would cut next.',
+      cast: 'Q. Goes to the nearest body by itself, no aim needed. With nothing to reap it costs nothing.',
       effects: [
-        { tag: 'summon', label: 'They change sides', detail: 'Enemy Amalgams and grave zombies, your own grave zombies, and Alphas within 240px become your Amalgams at the health they already had.' },
-        { tag: 'utility', label: 'Over the ceiling', detail: 'Turned bodies are not refused at the three-body cap — Arise waits until you are back under it instead.' },
-        { tag: 'utility', label: 'The Alpha', detail: 'Turning a loose Grave Mistake Alpha counts as beating it: it joins you and Soul Screech unlocks.' },
-        { tag: 'damage', label: 'The Amalgam', detail: 'The final boss cannot be turned. Turn tears away 50% of its current health instead (it must be within reach).' },
-        { tag: 'utility', label: 'Princes refuse', detail: 'A Corpse Prince — yours or theirs — is never turned.' },
-        { tag: 'utility', label: 'Availability', detail: '20s cooldown.' },
+        { tag: 'movement', label: 'The step', detail: 'Teleports you to 36px short of the target, from any distance.' },
+        { tag: 'damage', label: 'The cut', detail: '12 damage, +5% for each soul, up to ×3.' },
+        { tag: 'damage', label: 'Execution', detail: 'At 20% health or less after the cut, through anything. Each soul adds 0.5% to the limit, up to +20%.' },
+        { tag: 'buff', label: 'The chain', detail: 'An execution readies The Reaping again and adds 10% to the limit, up to 100%.' },
+        { tag: 'cost', label: 'A miss', detail: 'A body left standing spends the cast and resets the limit to 20%.' },
+        { tag: 'damage', label: 'The enemy', detail: 'After an execution at 100%, the next cast hits the enemy for 40 (up to 80 with souls) and executes at 15% or less (up to 25%). Then the chain starts over.' },
+        { tag: 'utility', label: 'What counts', detail: 'Grave zombies, the enemy\'s Amalgams and princes, a loose Alpha, and Invasion husks other than bosses. It passes over your own Amalgams.' },
+        { tag: 'utility', label: 'Availability', detail: '20s cooldown, paid for in ultimate charge.' },
       ],
       upgrade: {
         basics:
-          'Full Tilt: Turn also leaves the enemy half-turned for 15 seconds — rotten, stitched and '
-          + 'button-eyed. While it lasts every husk on the field hunts them instead of anyone else: your '
-          + 'grave zombies, your Amalgams, their own Amalgams, and a loose Grave Mistake Alpha. Duels only.',
+          'Harvest of the Many: an executed body gives two souls instead of one and bursts, hurting '
+          + 'every foe and hostile zombie within 110px for 16, more with souls. Whatever the burst kills '
+          + 'gives its soul as well.',
         effects: [
-          { tag: 'debuff', label: 'Half-turned', detail: 'The enemy is marked for 15s. Casting Turn again refreshes it.', requiresUpgrade: 'q' },
-          { tag: 'debuff', label: 'Mobbed', detail: 'Every zombie, Amalgam and Alpha — whoever raised it — targets the half-turned, and hostile zombie shots hit them instead of you.', requiresUpgrade: 'q' },
+          { tag: 'resource', label: 'Double souls', detail: '2 souls for each execution, or 20 for a loose Alpha.', requiresUpgrade: 'q' },
+          { tag: 'damage', label: 'The burst', detail: '16 damage within 110px of the body, +5% for each soul, up to ×3.', requiresUpgrade: 'q' },
         ],
       },
       notes: [
-        'Turning bodies is one of the four Soul Mastery requirements (50 turned).',
-        'In a fight with no enemy necromancer, Turn is how a field of your own grave zombies becomes a crew in one press.',
+        'Your own graves feed it, so a field of wounded zombies is a chain waiting to happen. Executed grave zombies still leave corpses.',
+        'Executing bodies is one of the four Soul Mastery requirements (50 executed).',
       ],
     },
   },
@@ -286,7 +291,6 @@ const soul: ElementCodex = {
         { tag: 'summon', label: 'The Prince', detail: '50 HP at 105 px/s. Sword for 6 on a 0.9s cooldown, and a lunge for 10 every 4–6s.', requiresMastery: true },
         { tag: 'resource', label: 'Starts in the queue', detail: 'He is the one corpse you begin a match with. Raise him with Arise (E).', requiresMastery: true },
         { tag: 'utility', label: 'He comes back', detail: '12s after he falls he returns to the front of the queue. A full queue never pushes him out.', requiresMastery: true },
-        { tag: 'utility', label: 'Loyal', detail: 'Turn cannot take him from you — or take an enemy prince for you.', requiresMastery: true },
       ],
       notes: [
         'Passive — no bind and no key. He still counts toward the three-body ceiling while he stands.',
@@ -299,27 +303,27 @@ const soul: ElementCodex = {
         + 'mini-boss with its own health bar: 340 HP at 85 px/s, hostile to you, biting for 20, firing '
         + '5 green anti-heal bullets every 3 seconds, and leaping onto you after a telegraphed crouch. '
         + 'At 66% and 33% it howls the dead up around it; under 33% it enrages. Killing it is worth 10 '
-        + 'Lantern kills and puts its corpse at the front of your queue — Arise raises it as your own '
-        + 'Alpha, every attack intact. From then on the same key is Soul Screech: 25 damage in a 165px radius, healing '
-        + 'allies inside that radius for half the health you are personally missing (150 each at 400 max '
-        + 'and 100 remaining), with the excess spilling into weak HP rather than being wasted. 12s '
-        + 'cooldown on both forms.',
-      cast: 'Bindable to R, F or Q. The first cast destroys your nearest grave to wake the Alpha. Once the Alpha is killed the same key becomes Soul Screech.',
+        + 'souls, and it breaks into five small husks that hunt you and leave a corpse each. From then on '
+        + 'the same key is Soul Drain: a beam that takes hold of whatever is nearest your cursor for 5 '
+        + 'seconds, hurting it and healing your Amalgams around it. Drain one of your own summons and its '
+        + 'health comes to you. 12s cooldown.',
+      cast: 'SHIFT. The first cast destroys your nearest grave to wake the Alpha. Once the Alpha is killed the same key becomes Soul Drain, cast at the cursor.',
       effects: [
         { tag: 'summon', label: 'The Alpha', detail: '340 HP, moving at 85 px/s, hostile to you, with a boss bar across the top. It bites for 20.' },
         { tag: 'damage', label: 'Grave Leap', detail: 'Every 7s (4.8s enraged) it crouches for 0.75s over a cracked ring where it will land, then crashes down for 18 in 92px (22 enraged). It cannot be hit mid-air.' },
         { tag: 'summon', label: 'Death Howl', detail: 'At 66% and 33% health it screams and drags two of your dead up as zombies that hunt you — burn them for corpses.' },
         { tag: 'buff', label: 'Enrage', detail: 'Under 33% it moves 35% faster and fires a wider 7-bullet cone every 2s.' },
-        { tag: 'resource', label: 'The bounty', detail: '+10 Lantern kills, and an Alpha corpse at the front of your queue that ignores the body cap. Arise raises a 220 HP Alpha with the same cone, leap, howl and enrage, fighting for you.' },
+        { tag: 'resource', label: 'The bounty', detail: '+10 souls. It comes apart into 5 small husks of 30 HP that hunt you; each one you kill goes into your corpse queue. The Alpha itself does not.' },
         { tag: 'debuff', label: 'Anti-heal cones', detail: 'Every 3s it fires 5 green bullets at 5 damage each. Being hit blocks all healing — yours and your allies\' — for 5s.' },
         { tag: 'utility', label: 'Bringing it down', detail: 'Your own zombies and your own shots both damage it.' },
-        { tag: 'damage', label: 'Soul Screech', detail: 'After the Alpha falls the key becomes a 25-damage scream in a 165px radius.' },
-        { tag: 'heal', label: 'Screech healing', detail: 'Allies inside the same 165px radius are healed for 50% of the health you are personally missing this round — at 400 max HP and 100 remaining, that is 150 each. Excess spills into weak HP rather than being wasted.' },
-        { tag: 'utility', label: 'Availability', detail: '12s cooldown on both forms.' },
+        { tag: 'dot', label: 'Soul Drain', detail: '4 damage every 0.5s for 5s, +5% for each soul up to ×3. Attaches within 360px and snaps past 480px.' },
+        { tag: 'heal', label: 'Healing aura', detail: 'Your Amalgams within 120px of the target heal 5 every 0.5s, +5% for each soul up to ×3. The target is never healed.' },
+        { tag: 'heal', label: 'Draining your own', detail: 'A summon of yours loses 7 every 0.5s instead, and you are healed for 1.5 times what it loses.' },
+        { tag: 'utility', label: 'Availability', detail: '12s cooldown. With nothing in reach it costs nothing.' },
       ],
       notes: [
         'It costs you a grave, which is the resource the whole element runs on — an early Alpha is a real setback if it goes badly.',
-        'The Screech heals *more* the worse your own health is, so it is at its strongest exactly when the horde is losing.',
+        'Anti-heal bile stops Soul Drain healing anyone until it wears off.',
       ],
     },
   },

@@ -4,12 +4,17 @@ Status (2026-08-11): **framework complete, Silence (Batch 0) complete.** Every o
 element still needs its batch pass (checklist below). This file is the durable copy of
 the roadmap — it must be kept current as batches land.
 
+
+> **Since 2026-12-27 mastery abilities are on SHIFT and replace nothing** (`NPC_MASTERY_BINDS` is now the set `NPC_MASTERY_ELEMENTS`).
+> Entries below that say a bot "binds X over F", "gives up R" or publishes an `npc…Slot` field are history: the bot keeps all five of its
+> own abilities, those fields are gone, and the kit casts the mastery ability itself.
+
 ## What the framework already does
 
 - **Loadouts** (`src/data/NpcLoadout.ts`): solo 1v1 bots get upgrade slots by
   difficulty — Hard 3 random, Expert 4, Nightmare all — plus, at Nightmare, mastery on
   (mastered look + passive) and a curated bindable-ability bind from
-  `NPC_MASTERY_BINDS`. Soul / Fate / Silence are passive-only (their bindables need
+  `NPC_MASTERY_BINDS`. Soul / Silence are passive-only (their bindables need
   player input). MenuScene passes `npcLoadout` (plain 1v1 + secret plates only — never
   dummy practice, stabilisation, campaign, gauntlet, bosses, online). ArenaScene feeds
   it into the same `npcUpgrades` / `npcMasteryBinds` / `npcMasteryOn` fields the online
@@ -37,7 +42,7 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
    through the `up(owner, slot)` pattern (`hasUpgrade` vs `hasNpcUpgrade`). Kits still
    player-only as of Batch 0: Fire, Water, Life, Air, Earth, Oil, Ice, Growth, Crystal,
    Soul, Hunt, Sound, Light, Magnet,
-   Metal, Plasma, Rubber, Magic, Technology, Echo, Fate. (Gunpowder left this list on
+   Plasma, Rubber, Magic, Technology, Echo, Fate. (Gunpowder left this list on
    2026-12-14: revamped onto the kit registry with a synergy-first `bot()`; it has no upgrades.
    Time left it the same day: the evolution revamp, `TimeKit.bot()` + `TimeArsenal.bot()`.
    Gravity left it on 2026-12-18 (reworked 2026-12-23): registered `GravityKit`, upgrades and
@@ -75,13 +80,15 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
 
 ## Partial passes landed outside a batch
 
-- **Fate (2026-11-22 kit revamp: Side Shuffle / Dice of Doom / Cursed Talisman / card-wager All In), steps 3 and 4.**
-  One bundled field, `fateNpcHints` (`FateKit.getNpcAiHints`): `shuffleThreat` (a player bullet within
-  200px is heading at the bot → Side Shuffle, whose decoys eat it and draw a card), `targetCursed`
-  (the bot's talisman is on the player → All In while the wager can crit), `talismanOnMe` (counter-aim:
-  throw cards at the player's talisman to break it). The die is spent kit-side (`npcSpendDie`: card
-  faces on the best card, 3 held, damage faces launched in range). No NPC mastery; kit still not
-  owner-aware for New Cards beyond `ownerHasUpgrade`.
+- **Fate (2026-12-26 rework: decks, Clover Cleave, luck, Fateweaver), all steps.**
+  One bundled field, `fateNpcHints` (`FateKit.getNpcAiHints`). Base kit: `shuffleThreat` (sidestep the
+  shot and draw), `clover` (in range to hand a red one over), `holdFire` (a green clover is one hit from
+  being the player's, or luck is being poured), `allIn` (player stunned or slowed). `pickNpcIndex` bounces
+  guns off its own Coin. The bot saves luck to 75 and pours it all; with R+ it picks its die face.
+  Fateweaver is bound over Q. While `form` is set the same five ids mean something else: purge, modify,
+  draft, reroll, then a card. `FateWeaver.npcChoice` plays the pairs in order (Reaper before Flame or
+  Demon, Flame before Demon, Fool before Stick, Angel before Martyr, King or Queen with a Traitor held)
+  and `npcWants` drafts toward them. Test: `.verify-fate.mjs bot`.
 
 - **Creation (2026-12-19 crafting revamp), steps 1, 3 and 4.** Now a registered kit with a
   synergy-first `CreationKit.bot()`: Eureka on sight; craft the best recipe the hotbar can pay for
@@ -265,20 +272,18 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
   already running, Melting/Paralyzing only once there is acid for them), `npcAcidBombWorth` (no bomb
   already flying). `npcAcidInjectReady` keeps clicks out of the 1s self-stab reload, and
   `npcAcidBurrowed` silences the rotation while under. A bot throws the bomb on the one cast (no
-  held stage). Shed Skin (bound over F by `NPC_MASTERY_BINDS` — the bomb is what earns the
-  milestones, so the bot keeps it and gives up the burrow) is **cast kit-side** at a banked
-  milestone within 220px; `npcAcidShedSlot` keeps the rotation off that key. Profile
-  `skirmisher [100, 240]`. The ×3 Serpentine dodge is gone; a Paralyzed bot (`mobilityBlockedUntil`)
-  does not dodge at all.
-  **Upgrade rework (2026-11-24): Self-Inject / Poison Synergy / Poison Bomb / Consume.** All four are
-  played **kit-side**, so `doSlimeAbilities` did not change: `npcSelfInjectWorth()` (Click+ — stab
-  itself when it wants to dive and has no acid near, since the stab leaves a puddle underfoot, or to
-  spend a last shot the target is out of reach of), the bomb is filled on the throw when Pick Your
-  Poison is ready (R+, `doBomb`), a bottle is drunk on the next 400ms think (F+), and
-  `npcAcidBurrowReady` lets an F+ bot start a tunnel on clean floor when the target is within the
-  half-second it lasts. Poison Synergy needs no bot code — `botPoisonPick` already prefers a poison
-  that is not running, which is what stacks pairs. A bot (or anyone) under Paralyzing + Purging has
-  its movement abilities refused in `Fighter.castAbility` (`venomLockIds`).
+  held stage). Profile `skirmisher [100, 240]`. The ×3 Serpentine dodge is gone; a Paralyzed bot
+  (`mobilityBlockedUntil`) does not dodge at all.
+  **Symptoms rework (2026-12-25).** The poisons, upgrades and mastery were rebuilt in `VenomSymptoms`.
+  Still played **kit-side**, so `doSlimeAbilities` did not change. Click+: `npcBoonDue()` gives a hurt
+  bot one boon, then a second to pair with it (E+), then sends the vials back to the enemy;
+  `botBoonPick()` loads the vial for it and `npcInjectReady` holds the gun until it is in. R+: vials
+  alternate between gun and bomb (`botVialForBomb`), and the bomb waits a moment for its vial. F+: a
+  dive leaves the skin by itself, and a tunnel can start on clean floor when the target is within reach
+  of half a second. Mastery, Test Subject (id `shed-skin`, bound over F by `NPC_MASTERY_BINDS`): grown
+  the moment a poison is loaded, and `npcAcidBombShot` then points at it. Organs (E+) are an
+  `acidSeekPoint` when the bot is below 75% health. Enemy bots chase a player's Shed Host through
+  `npcDecoyTarget`.
 
 - **Savor / `gum` (2026-10-26, replaces Slime).** No upgrades or mastery, so steps 1–2 do not
   apply. Rotation `doSavorAbilities` rewritten for the two rows; profile `skirmisher [140, 320]`.
@@ -365,6 +370,10 @@ fate, creation, growth, rubber, acid, hunt, time; then the remainder). For each 
   illusion bullets need nothing from the AI: the bot's veil already hangs between it and the
   player, so its own Crack Shots cross it. Reality Shift is automatic (50 damage in 2.5s).
 
+- **Soul (2026-12-26), Q → The Reaping, Q+ → Harvest of the Many; Turn and Full Tilt deleted.**
+  `SoulKit.npcReapReady()` → `npcSoulReapReady`: true when the bot's next cut is a sure execution
+  (which refunds the cast), or the blow at the player is primed. It waits 500ms between cuts; its own
+  Amalgams are never targets. The `npcTurnValue` entry below is historical.
 - **Soul, Reaper focus (2026-12-23):** `npcBeamAim()` needs only one body in line (normally two), since the focus
   makes the beam worth a wind-up on its own.
 - **Soul (2026-10-17), Q → Turn (Hell's Torment deleted), Q+ → We are Legion, mastery passive →
@@ -1306,7 +1315,7 @@ Replaces `doElectricityAbilities` (deleted). The battery is the bot's real coold
 
 - **Echo, Resonance**: `EchoKit.npcBankAim()` aims the shout at the target mirrored in the nearest useful wall, so it lands after a bounce.
 - **Plasma, Livewire**: `npcBurstRange()` lets it throw Plasma Burst from 420px (normally 130), since a miss costs nothing.
-- **Metal, Ironblood**: `npcArmorEager()` puts Clot Armor on at any health once it holds 50 blood.
+- **Metal, Ironblood**: puts Bloodsteel on once 16 blood is on the floor, instead of 40.
 
 ## Focuses that change bot play: Rubber to Subterfuge (2026-12-23)
 
@@ -1317,3 +1326,23 @@ Replaces `doElectricityAbilities` (deleted). The battery is the bot's real coold
 - **Subterfuge, Kingpin:** the payroll cap is the kit's (`getNpcCanRecruit`); the AI's own `lackeys < 3` is gone.
   Triggerman bursts ten rounds instead of eight.
 - **Technology, Superuser:** the bot buys the phaser whenever 50 abuse is left on its bar, whatever the bar's size.
+
+## Light rework (2026-12-26)
+
+Legacy kit, so the reads are published through `NpcAiState`; `LightKit` owns the geometry.
+
+- **Blast → ram**: `npcLightBlastReady` throws sun blasts while the target has under three phase, so the ram that follows costs 10% of its speed and not 40%.
+- **Ramp → trick → landing**: `npcLightTrickReady` is true once per jump (or within 70px of the target). With F+ it goes for the second trick on 55% of jumps.
+- **R+**: in the air over its target it slams down on them.
+- **Steering** (`npcSteer`): goes for its own ramps and rails when one is worth the detour.
+- **A bot's body never sets `blocked` at the arena edge** (a clamp holds it in), so anything that bounces a bot off a wall must also check for it stopping dead there. Supernova does.
+
+## Metal: blood knight rework (2026-12-27)
+
+Registered kit, bot in `MetalKit.bot()`; every read below is kit-side.
+
+- **Slash → Slice Bounce** (R+): `npcSliceReady()` swings the moment its own chakram is within reach on the way home. Checked before everything else. It throws only when the sword will be ready for the return, holds its slash while one is within 330px, and commits to the swing early (`sliceBy`) because decisions are ~300ms apart and the window is ~100ms; `npcSlicePlan()` carries it out.
+- **Puddles → Blood Siphon**: below 80% health `npcSiphonAim()` turns the cone on whichever line holds the most blood. With Sanguine Strike it also points it at an enemy in range.
+- **Puddles → Bloodsteel**: waits for 40 blood on the floor, or 40% health.
+- **Scrap Shield**: goes up against a shot that will land, or when cornered below half health; with Blood Clot it always drinks while it is up.
+- **Flail** (mastery): swings when the head is in front of the blade, even with the enemy out of sword reach. **Blood Letter** follows the target while it is in.

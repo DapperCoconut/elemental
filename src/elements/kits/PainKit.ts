@@ -280,13 +280,10 @@ export class PainKit implements KitModule {
     return this.isPain(owner) && (owner === 'player' ? this.api.masteryOn() : this.api.npcMasteryOn());
   }
 
-  /** The slot Pain Amplifier is bound over, or null. */
-  ampSlot(owner: Owner): string | null {
-    if (!this.mastered(owner)) return null;
-    for (const s of ['r', 'f', 'q']) {
-      if ((owner === 'player' ? this.api.masteryBind(s) : this.api.npcMasteryBind(s)) === PAIN_AMPLIFIER_ID) return s;
-    }
-    return null;
+  /** Whether this side has the mastery ability this match. */
+  hasAmp(owner: Owner): boolean {
+    if (!this.mastered(owner)) return false;
+    return (owner === 'player' ? this.api.masteryBind('shift') : this.api.npcMasteryBind('shift')) === PAIN_AMPLIFIER_ID;
   }
 
   /** This sim decides `owner`'s hits: always our own; the npc's only when it is a local bot. */
@@ -883,7 +880,7 @@ export class PainKit implements KitModule {
 
   /** Q+: a death is still owed one refusal, and the ultimate is charged. */
   private damnationReady(owner: Owner): boolean {
-    return this.up(owner, 'q') && !this.side(owner).damned && this.ampSlot(owner) !== 'q'
+    return this.up(owner, 'q') && !this.side(owner).damned
       && this.fighter(owner).getCooldownRatio(PAIN_ID.q) >= 1;
   }
 
@@ -1383,7 +1380,7 @@ export class PainKit implements KitModule {
     const ctx = (): CastContext => this.api.buildPlayerContext(mouseX, mouseY);
     const just = (k: Phaser.Input.Keyboard.Key): boolean => Phaser.Input.Keyboard.JustDown(k);
     const denied = (): void => Sfx.play('ui-denied', { volume: 0.3 });
-    const amp = this.ampSlot('player');
+    const amp = this.hasAmp('player');
 
     if (s.frenzy && !rKey.isDown) this.endFrenzy('player');
     if (pointer.leftButtonDown() && !this.busy('player') && !s.barrage) p.castAbility(PAIN_ID.click, ctx());
@@ -1397,28 +1394,26 @@ export class PainKit implements KitModule {
     }
 
     // Torture: let go quickly for one stab; keep holding and it becomes the frenzy.
-    if (amp !== 'r') {
-      if (just(rKey)) {
-        if (!this.busy('player') && p.getCooldownRatio(PAIN_ID.r) >= 1) s.rDownAt = this.now;
-        else denied();
-      }
-      if (s.rDownAt > 0) {
-        if (!rKey.isDown) {
-          s.rDownAt = 0;
-          p.castAbility(PAIN_ID.r, ctx());
-        } else if (this.now - s.rDownAt >= HOLD_AFTER) {
-          s.rDownAt = 0;
-          this.startFrenzy('player', () => p.castAbility(PAIN_ID.r, ctx()));
-        }
+    if (just(rKey)) {
+      if (!this.busy('player') && p.getCooldownRatio(PAIN_ID.r) >= 1) s.rDownAt = this.now;
+      else denied();
+    }
+    if (s.rDownAt > 0) {
+      if (!rKey.isDown) {
+        s.rDownAt = 0;
+        p.castAbility(PAIN_ID.r, ctx());
+      } else if (this.now - s.rDownAt >= HOLD_AFTER) {
+        s.rDownAt = 0;
+        this.startFrenzy('player', () => p.castAbility(PAIN_ID.r, ctx()));
       }
     }
-    if (amp !== 'f' && just(fKey)) {
+    if (just(fKey)) {
       if (this.comboOf('player')) {
         if (Date.now() < p.disarmedUntil || !this.recastF('player')) denied();
       } else if (this.busy('player') || !p.castAbility(PAIN_ID.f, ctx())) denied();
     }
-    if (amp !== 'q' && just(qKey) && (this.standing('player') || !p.castAbility(PAIN_ID.q, ctx()))) denied();
-    if (amp && just(amp === 'r' ? rKey : amp === 'f' ? fKey : qKey)) {
+    if (just(qKey) && (this.standing('player') || !p.castAbility(PAIN_ID.q, ctx()))) denied();
+    if (amp && just(this.api.shiftKey)) {
       if (this.ampReady('player')) this.doAmplifier('player', Math.atan2(mouseY - p.y, mouseX - p.x));
       else denied();
     }
@@ -1574,7 +1569,7 @@ export class PainKit implements KitModule {
 
   private npcMartyr(): boolean {
     const s = this.side('npc');
-    return this.standing('npc') && this.up('npc', 'r') && this.ampSlot('npc') !== 'r'
+    return this.standing('npc') && this.up('npc', 'r')
       && s.pain >= 45 && s.standUntil - this.now < 3200;
   }
 
@@ -1608,7 +1603,7 @@ export class PainKit implements KitModule {
     const s = this.side('npc');
     const tgt = b.target;
     const cast = (id: string, x?: number, y?: number): string | null => (b.cast(id, x, y) ? id : null);
-    const amp = this.ampSlot('npc');
+    const amp = this.hasAmp('npc');
     const max = this.painMax('npc');
     if (s.leap || s.dash) return null;
 
@@ -1625,7 +1620,7 @@ export class PainKit implements KitModule {
       return null;
     }
     if (!b.skipSpecials) {
-      if (amp !== 'q' && !this.standing('npc') && b.hpRatio < 0.35 && s.pain >= 40) {
+      if (!this.standing('npc') && b.hpRatio < 0.35 && s.pain >= 40) {
         const c = cast(PAIN_ID.q); if (c) return c;
       }
       if (amp && this.ampReady('npc') && b.dist < WAVE_RANGE - 40) {
@@ -1635,14 +1630,14 @@ export class PainKit implements KitModule {
       if (!s.barrage && b.dist < 200 && s.pain >= Math.min(max * 0.5, 80)) {
         const c = cast(PAIN_ID.e); if (c) return c;
       }
-      if (amp !== 'f' && ((b.dist > 80 && b.dist < 290) || (b.dist < 400 && this.npcIncoming(130)))) {
+      if (((b.dist > 80 && b.dist < 290) || (b.dist < 400 && this.npcIncoming(130)))) {
         const c = cast(PAIN_ID.f, tgt.x, tgt.y); if (c) return c;
       }
       // Grudge: a stab whenever the next Bout is close enough to deliver it.
-      if (amp !== 'r' && this.focus('npc', 'grudge') && b.hpRatio > 0.45 && s.grudge === 0 && b.dist > 90 && b.dist < 300) {
+      if (this.focus('npc', 'grudge') && b.hpRatio > 0.45 && s.grudge === 0 && b.dist > 90 && b.dist < 300) {
         const c = cast(PAIN_ID.r); if (c) return c;
       }
-      if (amp !== 'r' && b.hpRatio > 0.7 && s.pain < max * 0.25 && (b.dist > 220 || (this.up('npc', 'r') && b.dist < 150))
+      if (b.hpRatio > 0.7 && s.pain < max * 0.25 && (b.dist > 220 || (this.up('npc', 'r') && b.dist < 150))
         && this.startFrenzy('npc', () => b.cast(PAIN_ID.r))) return PAIN_ID.r;
     }
 

@@ -255,12 +255,12 @@ const dream: ElementCodex = {
     },
     'dream-music-box': {
       basics:
-        'Hold the bound key to wind up a music box — every second wound is 4 seconds of music, up to 20 seconds '
+        'Hold SHIFT to wind up a music box — every second wound is 4 seconds of music, up to 20 seconds '
         + 'after a 5-second wind, at which point it throws itself. Let go to lob it to your cursor; it lands '
         + 'about half a second later, opens, and plays a lullaby across 110px: everybody of theirs standing in it '
         + 'gains 4 drowsiness a second. A tap still plays for 2 seconds. Two of your boxes can play at once; a '
         + 'third replaces the oldest. 12 second cooldown from the throw.',
-      cast: 'Hold the bound key (R, F or Q), release to throw at the cursor. 12s cooldown.',
+      cast: 'Hold SHIFT, release to throw at the cursor. 12s cooldown.',
       effects: [
         { tag: 'utility', label: 'Winding', detail: '4s of music per second held: 2s at the least, 20s after the full 5s wind, which throws it.' },
         { tag: 'debuff', label: 'Lullaby', detail: '+4 drowsiness a second to every enemy within 110px of the box.' },
@@ -269,7 +269,7 @@ const dream: ElementCodex = {
       ],
       notes: [
         'Somebody whose dream you are in is not here to hear it — it only reaches bodies in the waking world.',
-        'A Dream NPC on Nightmare binds it over Sleep Tight, winds it long over a sleeper and short over a drowsy foe.',
+        'A Dream NPC on Nightmare winds it long over a sleeper and short over a drowsy foe.',
       ],
     },
   },

@@ -168,7 +168,7 @@ const electricity: ElementCodex = {
         + '0.3s for 3 seconds, move at half speed and are jolted to a stop for 0.12s about twice a second. '
         + 'Any shock they take while bound, the cord\'s own included, leaves an orange burn: 1 damage every '
         + '0.7s for 3s, and each stack makes it bite more often.',
-      cast: 'Bindable to R, F or Q.',
+      cast: 'SHIFT.',
       effects: [
         { tag: 'damage', label: 'Through the cord', detail: '2 damage every 0.3s for 3s.' },
         { tag: 'dot', label: 'Orange burn', detail: '1 damage every 0.7s divided by the stacks, 3s per stack.' },

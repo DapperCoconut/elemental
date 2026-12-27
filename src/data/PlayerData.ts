@@ -41,7 +41,7 @@ interface SaveData {
   infinityBestFightHard: number;     // furthest fight reached in Infinity (hard)
   masteryProgress: Record<string, Record<string, number>>; // elementId -> statKey -> count
   masteryEnabled: Record<string, boolean>;                 // elementId -> enabled
-  masteryBinds: Record<string, Record<string, string>>;    // elementId -> slot -> enhancement id
+  masteryBinds: Record<string, Record<string, string>>;    // retired: mastery abilities are always on SHIFT; old saves keep their binds unread
   achievements: string[];                                  // unlocked achievement ids
   equippedSkins: Record<string, string>;                   // elementId -> equipped skin id
   divineNuclei: number;                // Divine Nucleus count — fuel for the Disgraced Lab
@@ -875,58 +875,6 @@ export function isMasteryEnabled(elementId: string): boolean {
 export function setMasteryEnabled(elementId: string, on: boolean): void {
   const data = load();
   data.masteryEnabled = { ...data.masteryEnabled, [elementId]: on };
-  save(data);
-}
-
-/** slot ('e'/'r'/'f'/'q') -> mastery enhancement id, for one element. */
-export function getMasteryBinds(elementId: string): Record<string, string> {
-  // E can no longer be replaced; an old save's E bind is ignored rather than deleted.
-  const { e: _e, ...binds } = load().masteryBinds[elementId] ?? {};
-  void _e;
-  // Ice's mastery was redone as the Curling Bomb; the old Curling Stone / Icicle Impale binds read as it.
-  for (const s of Object.keys(binds)) if (binds[s] === 'icicle-impale' || binds[s] === 'curling-stone') binds[s] = 'curling-bomb';
-  // Air's mastery was redone as the Weather Cycle; an old Winds of Change bind reads as it.
-  for (const s of Object.keys(binds)) if (binds[s] === 'winds-of-change') binds[s] = 'weather-cycle';
-  // Gravity's mastery was redone: an old Starfall bind reads as its replacement, Apocalypse.
-  for (const s of Object.keys(binds)) if (binds[s] === 'starfall') binds[s] = 'apocalypse';
-  // Psychic's mastery was redone: an old Utter Focus bind reads as its replacement, Pre-move.
-  for (const s of Object.keys(binds)) if (binds[s] === 'utter-focus') binds[s] = 'pre-move';
-  // Bind's mastery was redone: an old Ritual Sacrifice bind reads as its replacement, False Idol.
-  for (const s of Object.keys(binds)) if (binds[s] === 'ritual-sacrifice') binds[s] = 'false-idol';
-  // Ruin's bindable was redone: an old Second Skin bind reads as its replacement, Screeching Steel.
-  for (const s of Object.keys(binds)) if (binds[s] === 'second-skin') binds[s] = 'screeching-steel';
-  // Subterfuge's bindable was redone: an old Smoke Break bind reads as its replacement, Hijack.
-  for (const s of Object.keys(binds)) if (binds[s] === 'smoke-break') binds[s] = 'hijack';
-  // Growth's Syringe Shot was replaced by Plague Pal: an old bind reads as it (unless Pal is already bound).
-  for (const s of Object.keys(binds)) {
-    if (binds[s] !== 'syringe-shot') continue;
-    if (Object.values(binds).includes('plague-pal')) delete binds[s];
-    else binds[s] = 'plague-pal';
-  }
-  // Technology's bindable (Byte-Bomb) was replaced by a passive, Glitch Abuse: an old bind is
-  // ignored, not deleted, so the slot simply keeps its own ability.
-  for (const s of Object.keys(binds)) if (binds[s] === 'byte-bomb') delete binds[s];
-  return binds;
-}
-
-/** Binds a mastery ability onto a slot, replacing whatever ability that slot held. */
-export function setMasteryBind(elementId: string, slot: string, enhId: string): void {
-  const data = load();
-  const binds: Record<string, string> = { ...(data.masteryBinds[elementId] ?? {}) };
-  // An enhancement lives in at most one slot — clear its previous home first.
-  for (const s of Object.keys(binds)) {
-    if (binds[s] === enhId) delete binds[s];
-  }
-  binds[slot] = enhId;
-  data.masteryBinds = { ...data.masteryBinds, [elementId]: binds };
-  save(data);
-}
-
-export function clearMasteryBind(elementId: string, slot: string): void {
-  const data = load();
-  const binds: Record<string, string> = { ...(data.masteryBinds[elementId] ?? {}) };
-  delete binds[slot];
-  data.masteryBinds = { ...data.masteryBinds, [elementId]: binds };
   save(data);
 }
 

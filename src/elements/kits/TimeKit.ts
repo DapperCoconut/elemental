@@ -1091,13 +1091,9 @@ export class TimeKit implements KitModule {
 
   // ── Mastery: Time Bomb (bindable) ──────────────────────────────────────────
 
-  bombSlotFor(owner: Owner): string | null {
-    if (!this.masteryFor(owner)) return null;
-    for (const s of ['e', 'r', 'f', 'q']) {
-      const bind = owner === 'player' ? this.api.masteryBind(s) : this.api.npcMasteryBind(s);
-      if (bind === BOMB_ID) return s;
-    }
-    return null;
+  hasTimeBomb(owner: Owner): boolean {
+    if (!this.masteryFor(owner)) return false;
+    return (owner === 'player' ? this.api.masteryBind('shift') : this.api.npcMasteryBind('shift')) === BOMB_ID;
   }
 
   private bombDamage(b: Bomb): number {
@@ -1486,31 +1482,28 @@ export class TimeKit implements KitModule {
     const just = (k: Phaser.Input.Keyboard.Key): boolean => Phaser.Input.Keyboard.JustDown(k);
     const { eKey, rKey, fKey, qKey, spaceKey } = this.api;
     const denied = (): void => Sfx.play('ui-denied', { volume: 0.3 });
-    const bombSlot = this.bombSlotFor('player');
+    if (this.hasTimeBomb('player') && just(this.api.shiftKey)) this.pressBomb('player', mouseX, mouseY);
 
     if (just(spaceKey)) this.cycleEra();
 
     this.arsenal.pointer('player', down, pressed, released, ctx, mouseX, mouseY);
     const locked = this.arsenal.locksAbilities('player');
 
-    const slot = (key: Phaser.Input.Keyboard.Key, name: string, cast: () => void): void => {
+    const slot = (key: Phaser.Input.Keyboard.Key, cast: () => void): void => {
       if (!just(key)) return;
-      if (bombSlot === name) { this.pressBomb('player', mouseX, mouseY); return; }
       if (locked) { denied(); return; }
       cast();
     };
 
-    slot(eKey, 'e', () => {
+    slot(eKey, () => {
       if (this.arsenal.recastE('player', mouseX, mouseY)) return;
       if (!p.castAbility(TIME_ID.e, ctx())) denied();
     });
-    slot(rKey, 'r', () => { if (!p.castAbility(TIME_ID.r, ctx())) denied(); });
-    slot(qKey, 'q', () => { if (!p.castAbility(TIME_ID.q, ctx())) denied(); });
+    slot(rKey, () => { if (!p.castAbility(TIME_ID.r, ctx())) denied(); });
+    slot(qKey, () => { if (!p.castAbility(TIME_ID.q, ctx())) denied(); });
 
     // F: hold to gather, release to throw.
-    if (bombSlot === 'f') {
-      if (just(fKey)) this.pressBomb('player', mouseX, mouseY);
-    } else if (fKey.isDown) {
+    if (fKey.isDown) {
       if (s.fChargeStart === null && just(fKey)) {
         if (locked || p.getCooldownRatio(TIME_ID.f) < 1) denied();
         else this.beginAnomaly('player');
@@ -1667,7 +1660,7 @@ export class TimeKit implements KitModule {
     const now = this.now;
     if (this.stoppedOut('npc')) return null;
     const ready = (id: string): boolean => b.self.getCooldownRatio(id) >= 1;
-    const bombSlot = this.bombSlotFor('npc');
+    const hasBomb = this.hasTimeBomb('npc');
 
     // A held F: release it on schedule.
     if (s.fChargeStart !== null) {
@@ -1684,23 +1677,23 @@ export class TimeKit implements KitModule {
     if (this.arsenal.locksAbilities('npc')) return this.arsenal.bot('npc', b, true);
 
     if (!b.skipSpecials) {
-      // Time Bomb, when bound.
-      if (bombSlot && !s.bomb && now - s.bombLastCastAt >= BOMB_COOLDOWN_MS && b.dist < 420) {
+      // Time Bomb.
+      if (hasBomb && !s.bomb && now - s.bombLastCastAt >= BOMB_COOLDOWN_MS && b.dist < 420) {
         this.pressBomb('npc', tgt.x, tgt.y);
         return null;
       }
-      if (bombSlot && s.bomb?.phase === 'stuck' && now - s.bomb.stuckAt > 6000) { this.pressBomb('npc', tgt.x, tgt.y); return null; }
-      if (bombSlot && s.bomb?.phase === 'armed' && this.bombOnBeat(s.bomb)) { this.pressBomb('npc', tgt.x, tgt.y); return null; }
+      if (hasBomb && s.bomb?.phase === 'stuck' && now - s.bomb.stuckAt > 6000) { this.pressBomb('npc', tgt.x, tgt.y); return null; }
+      if (hasBomb && s.bomb?.phase === 'armed' && this.bombOnBeat(s.bomb)) { this.pressBomb('npc', tgt.x, tgt.y); return null; }
 
       // Full Stop: worth most with the target in our bubbles.
-      if (bombSlot !== 'q' && ready(TIME_ID.q) && (this.npcStopValue(tgt) >= 1 || b.hpRatio < 0.3) && b.dist < 600) {
+      if (ready(TIME_ID.q) && (this.npcStopValue(tgt) >= 1 || b.hpRatio < 0.3) && b.dist < 600) {
         const c = cast(TIME_ID.q); if (c) return c;
       }
       // During our own stop: pile bubbles onto the frozen target.
-      if (this.stop?.owner === 'npc' && bombSlot !== 'r' && ready(TIME_ID.r) && this.npcStopValue(tgt) < 2) {
+      if (this.stop?.owner === 'npc' && ready(TIME_ID.r) && this.npcStopValue(tgt) < 2) {
         const c = cast(TIME_ID.r, tgt.x, tgt.y); if (c) return c;
       }
-      if (bombSlot !== 'f' && ready(TIME_ID.f)) {
+      if (ready(TIME_ID.f)) {
         const flip = this.npcFlipForToxin(tgt) ?? this.npcFlipForSelf(tgt);
         if (flip) { this.beginAnomaly('npc'); s.botHoldF = { until: now + 150, x: flip.x, y: flip.y }; return null; }
         const line = this.npcBurstLine(tgt);
@@ -1711,7 +1704,7 @@ export class TimeKit implements KitModule {
         }
         if (b.dist < 200) { this.beginAnomaly('npc'); s.botHoldF = { until: now + 120, x: b.aimX, y: b.aimY }; return null; }
       }
-      if (bombSlot !== 'r' && ready(TIME_ID.r) && b.dist < 620 && this.npcStopValue(tgt) === 0) {
+      if (ready(TIME_ID.r) && b.dist < 620 && this.npcStopValue(tgt) === 0) {
         const tv = (tgt.body as Phaser.Physics.Arcade.Body | null)?.velocity;
         const c = cast(TIME_ID.r, tgt.x + (tv?.x ?? 0) * 0.4, tgt.y + (tv?.y ?? 0) * 0.4);
         if (c) return c;

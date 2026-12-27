@@ -49,9 +49,10 @@ export default ({ start, step, sc, kit, shot, hp, cast, begin, check, hits, stil
       check('32 die rolls again, twice more, then stops; two-throw cards', d === 32 && die === 2 && !last && uses.length === 3 && uses.every((u) => u === 2), [d, die, last, uses]);
 
       await begin('fate', 'fate-hexer');
-      await sc((sc) => sc.fateKit.doTalisman('player', 600, 320)); await step(60); await shot('fate-hexer-curse');
-      const h = await sc((sc) => { const t = sc.fateKit.talismans[0]; return [t.victim === sc.npc, Math.round(sc.npc.fateCurseCrit * 100), Math.round((t.expiresAt - sc.time.now) / 1000)]; });
-      const h0 = await hp(); await sc((sc) => { sc.fateKit.talismans[0].hp = 0; }); await step(2); check('35% crits, 20s, bursts for 30', h[0] && h[1] === 35 && h[2] >= 19 && h0 - await hp() === 30, [h, h0 - await hp()]);
+      const h0 = await hp(); await sc((sc) => { sc.npc.setPosition(sc.player.x + 58, sc.player.y); sc.fateKit.castClover('player', 'bad'); }); await step(30); await shot('fate-hexer-clover');
+      const leaf = await firstHit(); await step(290);
+      const h = await sc((sc) => { const m = sc.fateKit.cloverMarks.get(sc.npc); return [m?.kind, Math.round((m?.until - sc.time.now) / 1000), sc.fateKit.cloverMarks.has(sc.player)]; });
+      check('leaves hit 8, a red clover lands on them for 12s', leaf === 8 && h[0] === 'bad' && h[1] >= 11 && h[1] <= 12 && !h[2], [leaf, h, h0 - await hp()]);
 
       await begin('fate', 'fate-highstakes');
       const bet = (x) => sc((sc, x) => { const k = sc.fateKit; sc.npc.setPosition(x, 320); k.playerHand.forEach((c) => { c.uses = 3; c.enchanted = false; }); k.doAllIn('player', [...k.playerHand]); const h = k.playerHand.length; for (const [m, v] of [['lastMouseX', 600], ['lastMouseY', 320]]) Object.defineProperty(k, m, { get: () => v, set: () => {}, configurable: true }); return h; }, x);
@@ -80,17 +81,15 @@ export default ({ start, step, sc, kit, shot, hp, cast, begin, check, hits, stil
     },
     async light() {
       await begin('light', 'light-prismatic');
-      const r1 = await sc((sc) => { const k = sc.lightKit; sc.npc.setPosition(860, 560); k.placeRamp('player', 100, 200, 0); k.placeRamp('player', 340, 200, 0.5); k.rideRamp(k.ramps[0], sc.player, true, sc.time.now); return k.prismLances.length; });
-      await step(20); const early = await sc((sc) => sc.lightKit.prismLances.length); await step(14); await shot('light-prismatic-chain');
-      const r2 = await sc((sc) => { const l = sc.lightKit.prismLances; return [l.length, l.at(-1).proj.damage]; }); check('five lances, the next ramp adds five of 12', r1 === 5 && early === 5 && r2[0] === 10 && r2[1] === 12, [r1, early, r2]);
+      const r1 = await sc((sc) => { const k = sc.lightKit; sc.npc.setPosition(860, 560); sc.player.setPosition(100, 200); k.placeRamp('player', 266, 200, 0); k.carAngle = 0; k.startAir('player', sc.time.now, 900); k.land('player', sc.time.now); return k.prismLances.length; });
+      await step(8); const early = await sc((sc) => sc.lightKit.prismLances.length); await step(24); await shot('light-prismatic-chain');
+      const r2 = await sc((sc) => { const l = sc.lightKit.prismLances; return [l.length, l.at(-1).proj.damage]; }); check('five lances off a landing, the next ramp adds five, 12 each', r1 === 5 && early === 5 && r2[0] === 10 && r2[1] === 12, [r1, early, r2]);
 
       await begin('light', 'light-pulsar');
-      await sc((sc) => sc.lightKit.startNova('player', sc.time.now, 6000)); const n0 = await hp();
-      const behind = (o) => sc((sc, o) => { const a = sc.lightKit.playerNova.angle + o; sc.npc.setPosition(sc.player.x + Math.cos(a) * 120, sc.player.y + Math.sin(a) * 120); }, o);
-      for (let i = 0; i < 26; i++) { await behind(Math.PI); await step(1); } const back = n0 - await hp(); await shot('light-pulsar-beams');
-      const s0 = await hp(); for (let i = 0; i < 26; i++) { await behind(Math.PI / 2); await step(1); } const side = s0 - await hp();
-      const turn = await sc((sc) => { const k = sc.lightKit, v = k.playerNova; v.angle += 2.5; const a = v.angle; k.updateNova(v, sc.time.now, 100); return Math.round(Math.abs(v.angle - a) * 1000); });
-      check('hits behind, not beside, turns at twice the rate', back === 18 && side === 0 && turn === 170, [back, side, turn]);
+      await sc((sc) => sc.lightKit.startNova('player', sc.time.now, 6000)); await step(6); await shot('light-pulsar-stars');
+      const tw = await sc((sc) => { const v = sc.lightKit.playerNova, b = sc.player.body.velocity; return [Math.round(Math.hypot(b.x, b.y)), v.twin.dx * v.star.dx < 0, v.twin.dy * v.star.dy < 0]; });
+      const n0 = await hp(); await sc((sc) => { const k = sc.lightKit, v = k.playerNova, n = sc.npc; v.twin.hits.clear(); k.novaStrike(v, v.twin, n.x - 60, n.y, sc.time.now); v.twin.x = n.x; v.twin.y = n.y; k.novaStrike(v, v.twin, n.x - 60, n.y, sc.time.now + 1); });
+      check('a second star the other way, 25% faster, same strike', tw.join() === '1875,true,true' && n0 - await hp() === 6, [tw, n0 - await hp()]);
 
       await begin('light', 'light-afterimage');
       const a0 = await hp(); const f = await sc((sc) => { const k = sc.lightKit; const n = k.blinkCharges; k.leaveFlickerGhost('player', 570, 320, 0, sc.time.now); for (let i = 0; i < 5; i++) k.placeRamp('player', 200, 150 + i * 60, 0); return [n, k.blinkRechargeMs(), k.ramps.length, k.novaMsFor('player', 620)]; });

@@ -235,8 +235,8 @@ const passion: ElementCodex = {
         + 'Ark. Over half faith the Ark pulls the other way: their sight is drawn 5°–14° toward it, '
         + 'more the more devout they are. A player never looks away, but once past half they feel '
         + 'the pull too — their aim bends toward the Ark, and a small gold ring shows where it has '
-        + 'actually gone. Bindable to R, F or Q. 18s cooldown.',
-      cast: 'The bound key (R, F or Q). Placed toward the cursor.',
+        + 'actually gone. 18s cooldown.',
+      cast: 'SHIFT. Placed toward the cursor.',
       effects: [
         { tag: 'summon', label: 'The Ark', detail: 'One at a time; 12 seconds. Its own sight-lines show who is looking.' },
         { tag: 'resource', label: 'Stare', detail: '5 faith a second to anyone looking within about 18° of it.' },
@@ -246,8 +246,7 @@ const passion: ElementCodex = {
       notes: [
         'Put it between you and them: a player aiming at you is staring through it.',
         'Past half faith, put it off to the side instead — the pull drags their aim off you, and the dragged aim is still a stare.',
-        'Binding it over a key takes that key\'s second job too (the pocket crucifix\'s pick-up and set-down on F).',
-        'A Devotion NPC on Nightmare binds it over Mount Crucifix and plays it exactly that way.',
+        'A Devotion NPC on Nightmare plays it exactly that way.',
         'Online the faith is counted on the priest\'s machine, from the facing the other player\'s machine sends.',
       ],
     },

@@ -230,7 +230,7 @@ const crystal: ElementCodex = {
         + 'Atune re-cuts it once — 40% wider, half again as many blades (all restored), violet, 4 damage '
         + 'each — and sends it, parked or still flying, at your cursor, taking anyone in its hub along, and with Trick of the Light every clone throws a mini chakram of 4 shards as '
         + 'well. 14s cooldown.',
-      cast: 'Bindable to R, F or Q. Flies to the cursor and stops there, dropping whoever it caught.',
+      cast: 'SHIFT. Flies to the cursor and stops there, dropping whoever it caught.',
       effects: [
         { tag: 'damage', label: 'Per shard', detail: '2 damage per shard, within 15px of it, and that shard is consumed. 12 shards is 24 damage if every one connects.' },
         { tag: 'movement', label: 'The throw', detail: '260 px/s to the cursor, rotating at 3.2 radians a second, then it parks where it arrived.' },

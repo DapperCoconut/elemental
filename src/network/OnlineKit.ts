@@ -279,7 +279,7 @@ export class OnlineKit {
       spr: p.splashRadiusMult !== 1 ? Math.round(p.splashRadiusMult * 100) / 100 : undefined,
       // Our own damage reduction travels with us: the peer resolves their hits against
       // their replica, which has no copy of the armour buffs we granted ourselves.
-      dm: Math.round(p.droneArmorMult * p.kineticShieldMult * p.steelShieldMult
+      dm: Math.round(p.droneArmorMult * p.kineticShieldMult
         * p.potionArmorMult * p.smokeIncomingMult * p.cardDamageTakenMult
         // Quantum instability is a self-granted *vulnerability* rather than armour, but it
         // travels for exactly the same reason: the peer's replica of us has no copy of it.
@@ -305,11 +305,14 @@ export class OnlineKit {
         // Atom's big-body armour, likewise self-granted.
         // Pain's Endure: resistance from the pain bar.
         * p.painIncomingMult
+        // Fate's clovers, dice and Buff card, whichever of the two of us put them there.
+        * p.fateIncomingMult
         * p.atomArmorMult * 1000) / 1000,
       fr: p.flatDamageReduction,
       dc: p.hardDamageCap,
       sap: Math.round(p.sapHp),
       ghp: Math.round(p.goldHp),
+      bhp: Math.round(p.bloodHp),
       tmp: Math.round(p.temperedHp),
       cog: Math.round(p.cogHp),
     });
@@ -413,6 +416,7 @@ export class OnlineKit {
         // never spends it — hits on it are resolved, and soaked, on their own sim.
         npc.sapHp = msg.sap ?? 0;
         npc.goldHp = msg.ghp ?? 0;
+        npc.bloodHp = msg.bhp ?? 0;
         npc.temperedHp = msg.tmp ?? 0;
         npc.cogHp = msg.cog ?? 0;
         // Their defences, applied when our sim resolves a hit on them.
